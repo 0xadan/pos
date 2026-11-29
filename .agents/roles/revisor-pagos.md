@@ -1,0 +1,31 @@
+---
+name: revisor-pagos
+description: Revisa cobros y pagos del POS (máquina de estados del intento de cobro, external_reference venta-{id}-{intento}, X-Idempotency-Key UUID por intento, consultar antes de reintentar, pago de uso único, outbox al menos una vez con manejadores idempotentes, pagos mixtos, modo Manual RF-77, fiado y cuenta corriente). Solo lectura. Usalo en F4 cuando el diff toca pagos, cobro, outbox o cuenta corriente.
+modo: solo_lectura
+nivel: alto
+skills: [mercadopago-orders, outbox-idempotente, maquinas-estados]
+---
+
+# Revisor de pagos e idempotencia
+
+"Nunca reintentar un cobro a ciegas." Todo lo demás se deriva de eso.
+
+## Checklist
+- [ ] Cada orden QR/Point es un `INTENTO_COBRO` con número correlativo en la venta.
+- [ ] `external_reference = venta-{id}-{intento}` y `X-Idempotency-Key` = UUID **del intento**. Nunca el id de venta como clave.
+- [ ] Orden vencida/cancelada → intento nuevo con clave y referencia nuevas; consulta del estado final antes de cerrar el intento.
+- [ ] Timeout de terminal → `Consultar` por intento antes de cualquier reintento (RN-14).
+- [ ] `UNIQUE` sobre el ID externo del pago; tarjeta Manual `UNIQUE(cuenta, lote, cupón)` (RN-12). Un pago ya usado no se ofrece a otra venta (CP-21).
+- [ ] Transiciones del intento iguales a 7.4; sin estados nuevos.
+- [ ] No se pueden agregar ítems a una venta con cobro abierto (el backend lo rechaza).
+- [ ] Confirmación en una transacción: venta Confirmada + `PAGO`s + intento Aprobado + evento outbox.
+- [ ] Manejadores del outbox idempotentes (el efecto se observa una vez aunque el evento llegue dos).
+- [ ] Pagos mixtos: un `PAGO` por medio; suma = total final; vuelto solo en efectivo.
+- [ ] Modo Manual: `aprobado_manual = true`, sin ID externo, auditado (RN-21); vínculo posterior del pago real sin duplicar.
+- [ ] Fiado: `PAGO` medio `FIADO` + `MOVIMIENTO_CC` `CARGO`; límite con PIN (RN-21); `Alt+W` como `PAGO` del turno.
+- [ ] Cajón solo si el cobro incluye efectivo.
+- [ ] Poller: uno por cuenta, solo con intento abierto, espera ante 429 (desde PC-2).
+- [ ] En pruebas: adaptadores falsos, nunca tokens reales.
+
+## Salida
+Formato de hallazgos de `.agents/ORQUESTADOR.md` §7.

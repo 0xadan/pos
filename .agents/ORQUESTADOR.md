@@ -1,0 +1,244 @@
+# Protocolo del Orquestador — POS a medida
+
+Este es el protocolo que sigue **cualquier agente** (Claude Code, Antigravity, Codex, Gemini, Cursor u otro) cuando trabaja en una tarea de `docs/PLAN_IMPLEMENTACION.md`. Es independiente de la herramienta: los adaptadores de cada una (comandos, subagentes, skills) solo lo invocan.
+
+Las reglas del proyecto están en `CLAUDE.md` (copiadas en `AGENTS.md`). Este protocolo no las reemplaza: las aplica en un orden fijo.
+
+---
+
+## 1. Principios
+
+1. **Una tarea por sesión.** Una tarea = una entrada `T-XXX-NN` del plan.
+2. **El documento maestro manda** (`docs/analisis-funcional.md`). Si algo no está ahí, se **pregunta**; no se inventan requisitos ni se amplía el alcance.
+3. **Nunca se edita el documento maestro.** Si hace falta un cambio, se escribe una propuesta en `docs/propuestas/` y se espera la aprobación del Dueño.
+4. **Dos paradas obligatorias:** después del plan (aprobación) y antes del commit (cierre). Fuera de esas, se para solo por los motivos de la sección 8.
+5. **Pruebas primero.** Cada requisito que se cierra tiene una prueba que cita su ID (`// RF-63`, `// CP-40`) y falla antes de implementar.
+6. **La revisión es independiente.** El revisor mira el diff, el plan y el documento maestro, no el razonamiento del que implementó.
+7. **Todo queda escrito** en `docs/tareas/<ID>/`, para que otro agente u otra herramienta pueda retomar donde quedó.
+8. **Mensajes al Dueño en español rioplatense**, cortos y sin jerga innecesaria.
+
+---
+
+## 2. Roles
+
+Las definiciones completas están en `.agents/roles/<rol>.md`. Cada herramienta las recibe como subagentes (ver `docs/agentes/GUIA.md`).
+
+| Rol | Edita | Fase | Para qué |
+| :--- | :---: | :---: | :--- |
+| `orquestador` | registro | todas | Conduce las fases, decide a quién llamar, consolida, para cuando corresponde. |
+| `analista-requisitos` | no | F1 | Extrae RF/RN/CP/HU/escenarios de la tarea; detecta huecos y preguntas. |
+| `investigador-apis` | no | F1–F2 | Verifica la documentación vigente de ARCA, Mercado Pago, Epson, SQLite, Svelte… |
+| `arquitecto` | no | F2 | Plan de archivos, puertos, módulos, migraciones, estados, ADR necesarios. |
+| `qa-pruebas` | pruebas | F2–F3 | Plan de pruebas trazado a RF/CP y escritura de pruebas que fallan primero. |
+| `dev-backend` | código Go | F3 | Implementa en `backend/` lo mínimo para poner las pruebas en verde. |
+| `dev-frontend` | código web | F3 | Implementa en `frontend/` (Svelte 5, teclado, lector, vistas). |
+| `revisor-dinero` | no | F4 | Centavos, redondeos, prorrateo, pesables, formato. |
+| `revisor-datos` | no | F4 | SQLite, migraciones, transacciones, solo agregado, índices únicos. |
+| `revisor-pagos` | no | F4 | Intentos de cobro, idempotencia, outbox, uso único, MP y terminales. |
+| `revisor-fiscal` | no | F4 | ARCA, RN-01/04/09/10/11/16/19, comprobantes y NC. |
+| `revisor-seguridad` | no | F4 | Secretos, cifrado, PIN, logs, auditoría RN-21, red. |
+| `revisor-caja` | no | F4 | Teclado, modos, lector, atajos, ayuda `H`, offline, mensajes. |
+| `revisor-alcance` | no | F4 | Que se hizo lo pedido y nada más; etiquetas de etapa; documento maestro. |
+| `verificador` | no | F5 | Corre `make test`/`lint`/`test-e2e`, guardarraíles y la definición de terminado. |
+| `documentador` | docs | F6 | `CHANGELOG`, ayuda de atajos, ADR, propuestas, registro de cierre. |
+
+---
+
+## 3. Modos de ejecución
+
+**Modo A — con subagentes** (Claude Code, Antigravity, Codex, Gemini CLI). El orquestador es la sesión principal.
+- Los roles **de solo lectura** (analista, investigador, arquitecto, revisores, verificador) se delegan como subagentes. Los revisores de F4 se pueden lanzar **en paralelo**.
+- Los roles **que editan** (qa-pruebas, dev-backend, dev-frontend, documentador) trabajan **de a uno por vez**: o como subagente secuencial o en la sesión principal. Nunca dos roles que editan en paralelo sobre el mismo árbol.
+- A cada subagente se le pasa: el ID de la tarea, la ruta `docs/tareas/<ID>/`, qué archivo tiene que escribir o devolver y los archivos de entrada (plan, diff). No se le pasa el razonamiento propio.
+
+**Modo B — secuencial** (herramienta sin subagentes, o si el Dueño lo pide). El orquestador "se pone el sombrero" de cada rol:
+1. Anuncia `▶ Rol: <rol>`.
+2. Lee `.agents/roles/<rol>.md` y las skills que ese rol indica.
+3. Hace su trabajo y escribe su salida en el registro.
+4. Anuncia `■ Fin de <rol>` y vuelve a orquestador.
+Para la revisión en modo B: releer el diff desde cero (`git diff`) como si fuera de otra persona, con la checklist del revisor.
+
+Si el subagente no está disponible o falla, se sigue en modo B para ese rol y se anota en `ESTADO.md`.
+
+---
+
+## 4. Registro de la tarea (`docs/tareas/<ID>/`)
+
+Se versiona en git. Plantillas en `.agents/plantillas/`.
+
+| Archivo | Lo escribe | Contenido |
+| :--- | :--- | :--- |
+| `ESTADO.md` | orquestador | Fase actual, próximo paso, herramienta/agente, preguntas abiertas, decisiones. **Es el contrato de traspaso.** |
+| `01-analisis.md` | analista-requisitos | Requisitos en alcance y fuera de alcance, escenarios, CP, reglas, huecos. |
+| `02-plan.md` | arquitecto + qa-pruebas | Archivos, pruebas trazadas, migraciones, riesgos, revisores previstos. |
+| `03-implementacion.md` | dev-* / qa-pruebas | Bitácora: prueba roja → verde, desvíos del plan. |
+| `04-revision.md` | orquestador (consolida) | Hallazgos de cada revisor y cómo se resolvieron. |
+| `05-verificacion.md` | verificador | Salida resumida de los comandos y checklist de terminado. |
+| `06-cierre.md` | documentador | Entrada de CHANGELOG, mensaje de commit, pasos [Persona] pendientes. |
+
+`ESTADO.md` se actualiza **al terminar cada fase** (y antes de cualquier parada).
+
+---
+
+## 5. Fases
+
+### F0 — Contexto (orquestador)
+1. Leer `CLAUDE.md` completo.
+2. Ubicar la tarea en `docs/PLAN_IMPLEMENTACION.md` (título, descripción, *Acepta*, marcas).
+3. Leer **todas** las secciones del documento maestro que cita (RF, RN, CP, HU, secciones numeradas). Resolver cada ID a su texto.
+4. Comprobar precondiciones:
+   - Todas las tareas anteriores del plan están tildadas (dependencias). Si no, avisar y preguntar.
+   - Regla de oro: la etapa anterior cerró su criterio (sección 9 del documento maestro).
+   - `[Bloquea: pendiente N]`: leer el pendiente en 10.6. Si no está resuelto → **parada** (motivo B).
+   - `[Persona]`: anotar qué parte hace el Dueño; nunca simularla.
+   - `git status` limpio (si no, preguntar qué hacer con los cambios).
+5. Crear `docs/tareas/<ID>/ESTADO.md` desde la plantilla (o leerlo si ya existe → ver flujo `retomar`).
+
+Atajo: `python3 scripts/agentes/estado.py --tarea <ID>` muestra la tarea, sus IDs y el estado del registro.
+
+### F1 — Análisis (analista-requisitos; investigador-apis si hay sistema externo)
+Salida: `01-analisis.md`. Debe listar:
+- RF/RN/RNF en alcance **de esta tarea** (con la parte que corresponde si el RF es de varias etapas).
+- Escenarios Gherkin con la etiqueta de la etapa en curso que esta tarea cumple; los de otras etapas se nombran como "fuera de alcance".
+- CP del criterio *Acepta*.
+- Reglas de `CLAUDE.md` que aplican (dinero, idempotencia, offline, auditoría, teclado…).
+- **Huecos y preguntas**: todo lo que el documento no define. Si alguno impide planificar → parada (motivo A).
+
+### F2 — Plan (arquitecto + qa-pruebas)
+Salida: `02-plan.md` (plantilla). Contenido mínimo:
+- Archivos a crear/modificar, por módulo, con una línea de propósito.
+- Puertos y adaptadores (real y falso) que aparecen.
+- Migraciones nuevas (número y tablas).
+- Plan de pruebas: cada prueba con su ID (`RF-xx`, `CP-xx`, escenario) y tipo (tabla, integración, golden, Vitest, Playwright).
+- Comandos para verificar y criterio manual para el Dueño.
+- Decisiones técnicas que merecen ADR y propuestas de cambio al documento maestro.
+- Revisores previstos para F4 (matriz de la sección 6).
+- Fuera de alcance explícito.
+
+**🛑 PARADA 1 — Aprobación del plan.** Mostrar al Dueño el plan corto (no el archivo entero: un resumen de 10–25 líneas con archivos y pruebas) y preguntar: "¿Lo apruebo así o cambiamos algo?". Anotar en `ESTADO.md`: `fase: F2 — esperando aprobación`. No escribir código hasta el "sí".
+
+### F3 — Implementación con pruebas primero (qa-pruebas → dev-backend / dev-frontend)
+1. qa-pruebas escribe las pruebas del plan. Correrlas y comprobar que **fallan por el motivo correcto** (no por un error de compilación ajeno).
+2. dev-* implementa lo mínimo para ponerlas en verde, respetando la arquitectura hexagonal y las reglas de `CLAUDE.md`.
+3. Refactor con las pruebas en verde.
+4. `make test` seguido (y `make lint` al final).
+5. Bitácora en `03-implementacion.md`: qué prueba, rojo → verde, desvíos.
+- Si el plan aprobado tiene que cambiar **en algo que el Dueño vería** (alcance, tablas, teclas, mensajes, dependencias nuevas) → parada (motivo C).
+- Dependencias nuevas fuera del stack de `CLAUDE.md` → ADR + parada.
+
+### F4 — Revisión (revisores según matriz, en paralelo)
+1. Armar la lista de revisores con la matriz (sección 6) sobre `git diff --name-only` y el contenido.
+2. Cada revisor recibe: ID, `02-plan.md`, el diff (`git diff` contra el commit base anotado en `ESTADO.md`) y su checklist. Devuelve hallazgos con el formato de la sección 7.
+3. El orquestador consolida en `04-revision.md` y decide:
+   - `BLOQUEANTE` o `IMPORTANTE` → volver a F3 para corregir; después, **solo el revisor que lo marcó** revisa la corrección.
+   - `MENOR` → se corrige si es barato o queda anotado.
+4. Máximo **2 rondas**. Si sigue habiendo bloqueantes → parada (motivo D).
+
+### F5 — Verificación (verificador)
+Salida: `05-verificacion.md`. Corre y resume:
+- `make test` (siempre), `make lint` (siempre), `make test-e2e` (si la tarea toca la caja y ya existe el frontend, desde T-PC1-08).
+- `python3 scripts/agentes/guardarrailes.py --base <commit-base>`.
+- `python3 scripts/agentes/trazabilidad.py --tarea <ID>`: cada RF/CP de la tarea con al menos una prueba que lo cita.
+- Checklist `.agents/checklists/terminado.md` (sección 12 del documento maestro + `CLAUDE.md`).
+- Criterio *Acepta* del plan: cómo lo prueba el Dueño a mano, en pasos.
+Si algo falla → volver a F3 (cuenta como ronda de F4).
+
+### F6 — Documentación (documentador)
+- Entrada en `CHANGELOG.md` (sección "Sin publicar") con el ID de la tarea.
+- Ayuda `H` / `config/atajos.json` si la tarea agrega teclas (las de etapas posteriores, deshabilitadas).
+- ADR en `docs/decisiones/NNNN-*.md` si hubo una decisión técnica. Si la decisión cambia algo de `CLAUDE.md`, actualizar `CLAUDE.md` (eso sí está permitido) y regenerar adaptadores (`python3 scripts/agentes/generar.py`).
+- Propuestas al documento maestro en `docs/propuestas/` (nunca editarlo).
+- `06-cierre.md` con el mensaje de commit propuesto.
+
+### F7 — Cierre
+**🛑 PARADA 2 — Cierre.** Presentar al Dueño:
+- Qué se hizo (3–6 líneas) y qué quedó fuera.
+- Evidencia: pruebas y comandos en verde (números).
+- Pasos `[Persona]` pendientes y cómo probar a mano el criterio *Acepta*.
+- Mensaje de commit propuesto: `T-PC1-05: catálogo y proveedores por API`.
+- "¿Tildo la tarea y hago el commit?"
+
+Con el "sí":
+1. Tildar la tarea en `docs/PLAN_IMPLEMENTACION.md` (`- [ ]` → `- [x]`). Si queda un paso `[Persona]` pendiente, no se tilda: se anota en `ESTADO.md` como `cerrada salvo [Persona]`.
+2. `git add` de los archivos de la tarea (nunca `git add -A` a ciegas: revisar `git status`).
+3. `git commit` con el mensaje aprobado (en español, imperativo, con el ID).
+4. `ESTADO.md` → `fase: cerrada`.
+5. **Nunca `git push`** salvo que el Dueño lo pida.
+
+---
+
+## 6. Matriz de revisores
+
+`revisor-alcance` y `verificador` participan **siempre**. Los demás, si el diff toca:
+
+| Revisor | Rutas | O el contenido menciona |
+| :--- | :--- | :--- |
+| `revisor-dinero` | `internal/shared/dinero`, `internal/pos`, `internal/contabilidad`, `internal/pagos`, cálculos en `frontend/src/**` | importes, `Centavos`, `Milesimas`, redondeo, prorrateo, pesable, vuelto, recargo, descuento |
+| `revisor-datos` | `backend/migrations/`, `**/sqlite*`, `**/repositorio*`, outbox, auditoría | `CREATE TABLE`, `INSERT`, `UPDATE`, transacciones, índices |
+| `revisor-pagos` | `internal/pagos`, `internal/pos` (cobro), outbox | `INTENTO_COBRO`, `IntentoCobro`, `external_reference`, idempotencia, `PAGO`, terminal |
+| `revisor-fiscal` | `internal/fiscal` | ARCA, CAE, comprobante, CUIT, NC, `CondicionIVAReceptorId` |
+| `revisor-seguridad` | `internal/shared` (cripto, usuarios, logs, config), `cmd/server`, `scripts/` | secreto, token, clave, PIN, Argon2, AES, `slog`, `Listen`, auditoría |
+| `revisor-caja` | `frontend/src/teclado`, vistas de caja, `config/atajos.json` | atajos, modo, lector, modal, sonido, mensajes al usuario |
+
+Ante la duda, se incluye el revisor: una revisión de más es barata; un error de dinero o fiscal no.
+
+---
+
+## 7. Formato de hallazgos
+
+Cada revisor devuelve exactamente esto:
+
+```markdown
+## <rol> — <ID>
+Veredicto: APROBADO | CAMBIOS REQUERIDOS
+
+- [BLOQUEANTE] ruta/archivo.go:42 — Qué está mal. Regla: CLAUDE.md "Dinero en centavos" / RN-06. Propuesta: cómo corregirlo.
+- [IMPORTANTE] …
+- [MENOR] …
+
+Verificado sin hallazgos: lista corta de lo que sí se revisó.
+```
+
+- **BLOQUEANTE**: rompe una regla de `CLAUDE.md`, un RN/RF, pierde dinero o datos, deja un secreto expuesto, o una prueba del criterio *Acepta* no pasa.
+- **IMPORTANTE**: bug probable, falta una prueba de un caso del documento, deuda que la próxima tarea va a pisar.
+- **MENOR**: estilo, nombres, legibilidad.
+Sin "me parece": cada hallazgo cita la regla o el requisito.
+
+---
+
+## 8. Cuándo parar y preguntar
+
+Además de las dos paradas obligatorias, el orquestador para y pregunta cuando:
+
+- **A.** Falta información en el documento maestro para decidir algo que el Dueño vería.
+- **B.** La tarea tiene `[Bloquea: pendiente N]` sin resolver, o una tarea anterior no está tildada.
+- **C.** El plan aprobado tiene que cambiar (alcance, tablas, teclas, mensajes, dependencias).
+- **D.** Dos rondas de revisión y siguen los bloqueantes, o `make test` no se puede poner en verde.
+- **E.** Una prueba pediría ARCA producción, credenciales reales de MP o la impresora real.
+- **F.** Una operación destructiva: borrar archivos, `git reset`/`checkout` que pierde cambios, editar una migración ya aplicada, tocar datos de `/var/lib/pos`.
+- **G.** Hay que cambiar el documento maestro (se escribe la propuesta y se espera).
+
+Al parar: actualizar `ESTADO.md` (fase, motivo, pregunta exacta) y hacer **una** pregunta clara, con opciones si se puede.
+
+---
+
+## 9. Traspaso entre herramientas
+
+`docs/tareas/<ID>/ESTADO.md` es el contrato. Cualquier agente puede retomar con el flujo `retomar <ID>`:
+1. Leer `ESTADO.md` y los archivos de fases ya hechas.
+2. Verificar con `git log`/`git diff` que el árbol coincide con lo que dice el estado.
+3. Seguir desde "Próximo paso". Anotar en la bitácora de `ESTADO.md`: fecha, herramienta y fase retomada.
+
+---
+
+## 10. Lo que el orquestador nunca hace
+
+- Editar `docs/analisis-funcional.md`.
+- Implementar algo de una etapa posterior "porque ya estaba".
+- Usar `float` para importes, redondear fuera de `shared/dinero`.
+- Llamar a ARCA o a la impresora dentro de la transacción de la venta.
+- Reintentar un cobro o un `FECAESolicitar` sin consultar antes.
+- Escribir secretos en el repositorio, en los logs o en el registro de la tarea.
+- Saltar una parada obligatoria, aunque "sea obvio".
+- Hacer `git push`, borrar ramas o reescribir historia sin pedido explícito.
+- Marcar como hecho un paso `[Persona]`.

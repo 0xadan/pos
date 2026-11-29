@@ -1,0 +1,14 @@
+---
+description: "Implementa una tarea con el plan ya aprobado, con pruebas primero, y la lleva por revisión y verificación hasta la parada de cierre."
+argument-hint: "<ID de la tarea>"
+---
+<!-- GENERADO por scripts/agentes/generar.py desde .agents/flujos/implementar.md. No editar a mano: editá la fuente y regenerá. -->
+
+> En Claude Code vos sos el **orquestador** (`.agents/roles/orquestador.md`). Delegá en los subagentes del plugin `pos` (analista-requisitos, arquitecto, qa-pruebas, dev-backend, dev-frontend, revisores, verificador, documentador) con la herramienta de subagentes; los revisores de F4 pueden ir en paralelo.
+
+# Implementar $ARGUMENTS
+
+1. Leé `docs/tareas/$ARGUMENTS/ESTADO.md` y `02-plan.md`. **Si el plan no figura como aprobado, pará** y pedí la aprobación (mostrá el resumen).
+2. F3: `qa-pruebas` escribe las pruebas y confirma rojo; `dev-backend`/`dev-frontend` hasta verde; bitácora en `03-implementacion.md`.
+3. F4 revisión, F5 verificación y F6 documentación según `.agents/ORQUESTADOR.md`.
+4. **🛑 F7: parada de cierre** (qué se hizo, evidencia, [Persona], commit propuesto, "¿Tildo y commiteo?").

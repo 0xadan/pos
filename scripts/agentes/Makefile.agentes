@@ -1,0 +1,25 @@
+# Objetivos del kit de agentes. Sumalo al Makefile del proyecto con:
+#   include scripts/agentes/Makefile.agentes
+
+BASE ?= HEAD
+TAREA ?=
+
+.PHONY: agentes agentes-check guardarrailes trazabilidad estado hooks-agentes
+
+agentes: ## Regenera AGENTS.md y los adaptadores (Claude, Antigravity, Codex, Gemini)
+	python3 scripts/agentes/generar.py
+
+agentes-check: ## Falla si los adaptadores no están al día
+	python3 scripts/agentes/generar.py --check
+
+guardarrailes: ## Guardarraíles sobre los cambios desde BASE (make guardarrailes BASE=abc123)
+	python3 scripts/agentes/guardarrailes.py --base $(BASE)
+
+trazabilidad: ## Trazabilidad de una tarea o de la etapa en curso (make trazabilidad TAREA=T-PC1-05)
+	python3 scripts/agentes/trazabilidad.py $(if $(TAREA),--tarea $(TAREA),)
+
+estado: ## Próxima tarea y avance del plan
+	python3 scripts/agentes/estado.py
+
+hooks-agentes: ## Activa los hooks de git del kit
+	sh scripts/agentes/instalar-hooks.sh

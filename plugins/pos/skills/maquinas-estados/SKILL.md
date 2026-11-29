@@ -1,0 +1,85 @@
+---
+name: maquinas-estados
+description: Las tres máquinas de estados explícitas del POS (venta, intento de cobro y comprobante fiscal, documento maestro 7.4) como tablas de transición en Go, con actualización controlada en SQLite, invariantes y pruebas exhaustivas de transiciones válidas e inválidas. Usala al tocar estados de ventas, cobros o comprobantes.
+---
+
+# Máquinas de estados (documento maestro 7.4)
+
+**No se agregan estados ni transiciones sin actualizar el diagrama del documento maestro con aprobación del Dueño.** El estado fiscal vive en cada comprobante, no en la venta.
+
+## Venta
+| Desde | Evento | Hacia |
+| :--- | :--- | :--- |
+| (nueva) | escaneo o genérico | `EnCurso` |
+| `EnCurso` | `F3` | `Pausada` |
+| `Pausada` | `Q` y retomar | `EnCurso` |
+| `EnCurso` | `F11` (motivo si tiene ítems) | `Cancelada` |
+| `EnCurso` | cobro QR/Point/Transferencia **integrados** | `EsperandoPago` |
+| `EsperandoPago` | intento vencido, cancelado o rechazado | `EnCurso` |
+| `EsperandoPago` | todos los pagos aprobados (uso único) | `Confirmada` |
+| `EnCurso` | efectivo, fiado o medios en modo Manual | `Confirmada` |
+| `Confirmada` | devolución parcial | `DevueltaParcial` |
+| `DevueltaParcial` | otra devolución parcial | `DevueltaParcial` |
+| `Confirmada` | devolución total | `Anulada` |
+| `DevueltaParcial` | se devuelve el resto | `Anulada` |
+
+Invariantes:
+- `Confirmada` es el único punto de no retorno: venta + pagos + intento + evento del outbox en **una** transacción.
+- Con un cobro abierto (`EsperandoPago`) el backend **rechaza** agregar o quitar ítems.
+- No se devuelve una venta con un comprobante `PendienteCAE` (hasta CAE o descarte).
+- En PC-1 no existe `EsperandoPago` (todo es Manual): no implementarlo antes de PC-2.
+
+## Intento de cobro (QR, Point, Payway, Transferencia integrada)
+| Desde | Evento | Hacia |
+| :--- | :--- | :--- |
+| (nuevo) | — | `Creado` |
+| `Creado` | orden creada / enviada a la terminal | `EsperandoPago` |
+| `EsperandoPago` | `processed` / terminal aprueba / transferencia elegida | `Aprobado` |
+| `EsperandoPago` | pago rechazado | `Rechazado` |
+| `EsperandoPago` | `expiration_time` | `Vencido` |
+| `EsperandoPago` | cambio de medio (cancelar por API y consultar) | `Cancelado` |
+| `EsperandoPago` | sin respuesta | `Timeout` |
+| `Timeout` | `Consultar` confirma | `Aprobado` |
+| `Timeout` | `Consultar` sin aprobación → carga manual | `Cancelado` |
+
+## Comprobante fiscal
+| Desde | Evento | Hacia |
+| :--- | :--- | :--- |
+| (nuevo) | pago a facturar (RN-01) | `PendienteCAE` |
+| `PendienteCAE` | CAE obtenido o recuperado con `FECompConsultar` | `FacturadaCAE` |
+| `PendienteCAE` | error de validación | `RechazadaARCA` |
+| `RechazadaARCA` | corregir y reenviar | `PendienteCAE` |
+| `RechazadaARCA` | el Dueño decide no facturar (PIN, auditado) | `Descartado` |
+| `FacturadaCAE` | NC parcial | `ConNCParcial` |
+| `ConNCParcial` | otra NC parcial | `ConNCParcial` |
+| `FacturadaCAE` | NC total | `AnuladaConNC` |
+| `ConNCParcial` | NC por el resto | `AnuladaConNC` |
+
+## Patrón en Go
+```go
+type EstadoVenta string
+const (
+	VentaEnCurso EstadoVenta = "EnCurso"
+	// …
+)
+type EventoVenta string
+
+var transicionesVenta = map[EstadoVenta]map[EventoVenta]EstadoVenta{
+	VentaEnCurso: {EvPausar: VentaPausada, EvCancelar: VentaCancelada, EvConfirmarDirecto: VentaConfirmada},
+	// …
+}
+
+func (e EstadoVenta) Aplicar(ev EventoVenta) (EstadoVenta, error) {
+	if hacia, ok := transicionesVenta[e][ev]; ok {
+		return hacia, nil
+	}
+	return e, fmt.Errorf("%w: %s → %s", ErrTransicionInvalida, e, ev)
+}
+```
+- La tabla es la **única** fuente; el resto del código llama `Aplicar`.
+- Persistencia: `UPDATE … SET estado = :hacia WHERE id = :id AND estado = :desde` y verificar 1 fila.
+- Guardas (motivo obligatorio, PIN) se validan antes de `Aplicar`, en el servicio.
+
+## Pruebas
+- Tabla con **todas** las combinaciones (estado × evento): las válidas llegan al destino del diagrama; las demás devuelven `ErrTransicionInvalida`.
+- Una prueba que compara la tabla de Go con la tabla de este archivo (o con un JSON en `testdata/estados/`) para detectar estados agregados sin aprobación.

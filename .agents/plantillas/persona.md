@@ -1,0 +1,26 @@
+# [Persona] — <ID> <qué hay que hacer>
+
+**Lo hace el Dueño.** Ningún agente simula este paso.
+
+## Qué necesitás
+- …
+- Tiempo estimado: …
+
+## Pasos
+1. …
+   ```bash
+   <comando para copiar y pegar>
+   ```
+2. …
+
+## Qué deberías ver
+- Si sale bien: …
+- Si no: …
+
+## Qué anotar y devolver
+- … (números, salida del comando, foto del ticket)
+- ⚠️ No pegues tokens, contraseñas ni certificados en el chat ni en el repositorio.
+
+## Resultado (lo completa el agente con lo que informa el Dueño)
+- Fecha: …
+- Resultado: …

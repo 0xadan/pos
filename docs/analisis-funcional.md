@@ -1,0 +1,1747 @@
+# Documento Funcional Maestro — Sistema POS & Gestión Comercial a Medida
+
+> **Proyecto:** Sistema de Punto de Venta (POS) y Gestión para Autoservicio, Almacén, Verdulería y Fiambrería (Reemplazo de StarPOS Market)
+> **Versión:** 3.3 (revisión de consistencia de la 3.2: una factura por pago digital, intentos de cobro, Mercado Pago manual en PC-1, PIN del Dueño desde PC-1, modelo de datos completo y escenarios faltantes)
+> **Metodología:** Híbrida (Historias de Usuario en Gherkin + Casos de Uso Críticos)
+> **Arquitectura Objetivo:** Monolito Modular en Go (Puertos y Adaptadores) en Linux Mint + SQLite WAL + Outbox persistente + Frontend Único (Svelte; Tauri o navegador en kiosco / PWA)
+> **Propósito del Documento:** Especificación maestra de traspaso (*handoff*) lista para desarrollo por etapas sin dependencia de contexto externo.
+
+### Cambios respecto de la versión 3.2
+
+| Área | Cambio principal |
+| :--- | :--- |
+| Fiscal | **Una factura por cada pago digital** (RN-04): en una venta mixta solo se factura la parte digital, con el CUIT de la cuenta que la cobró. El estado fiscal vive en cada comprobante, no en la venta (7.4). Validaciones de `CUIT_RUBRO`, condición IVA y DNI se hacen **al abrir el cobro**, no en el worker (RN-16, RN-09). Identificación del Consumidor Final cuando el importe es **igual o superior** a $10.000.000. Recordatorio de recategorización en **enero y julio** (vence el 5 de febrero y el 5 de agosto). |
+| Pagos | Nueva entidad `INTENTO_COBRO`: cada intento de QR/Point tiene su propia `external_reference` y su propia `X-Idempotency-Key` (MP exige que `external_reference` sea única por orden). La orden aprobada de la API de Orders tiene estado `processed`. Alta previa de sucursal y caja en MP. Detección de transferencias sujeta a una prueba de concepto. Nuevo **RF-77**: Transferencia y QR en modo Manual desde la PC-1. |
+| Caja | El lector **no** agrega al ticket con el modal de cobro abierto ni dentro de formularios con campo de código (RN-15). Agrupación de escaneos iguales aunque no sean consecutivos (RF-60). Stock en la búsqueda pasa a `Alt+S`. Orden de búsqueda de códigos (RN-20). Pesable por importe conserva el importe pedido (RN-06). Lista de acciones sensibles (RN-21). |
+| Seguridad | Usuario Dueño con PIN desde la PC-1 (RF-26); roles de Cajero en PC-4. Esquema de claves: clave de datos local para operar y frase del Dueño solo para backups y restauración (RNF-04). |
+| Balanza | Se quita el peso en vivo por puerto serie de la fase PC (la balanza recomendada no lo envía). Queda como futuro por feature flag. |
+| Datos | Modelo completo sin referencias a la v2.0: `USUARIO`, `PROVEEDOR`, `HISTORIAL_PRECIO`, `COMPRA`, `COLA_ETIQUETA`, `CACHE_EAN`, `DISPOSITIVO`, `INTENTO_COBRO`, etc. Recargos y descuentos como líneas. Pagos de cuenta corriente con su propio registro. |
+| Migración | Los códigos con letras que equivalen a un genérico (por ejemplo, `Ver1356` = Verdulería) se descartan y se usa el genérico (`04`); el resto se renumera. |
+| Pruebas | Escenarios nuevos HU-16 a HU-22 para los RF que no tenían; CP-35 a CP-47; CP-31 a CP-34 incorporados a la matriz; escenarios etiquetados por etapa (`@PC-1`…). |
+| Android | Nuevos RF-78 (lista de compras) y RF-79 (tablero del Dueño en el celular). |
+
+### Cambios respecto de la versión 2.0
+
+| Área | Cambio principal |
+| :--- | :--- |
+| Fiscal | Condición IVA del receptor obligatoria (RG 5616); tope Monotributo **anual** en ventana móvil de 12 meses; tope Consumidor Final $10.000.000 (RG 5700/2025); CUIT definido por la cuenta que cobra; CUITs compartidos entre rubros; contingencia CAEA y límite de 5 días. |
+| Pagos | QR y Point con la API de Orders de Mercado Pago; transferencias con pago de uso único; puerto `TerminalTarjeta` (Manual, MP Point, Payway). |
+| Arquitectura | Outbox persistente en lugar de Event Bus en memoria; idempotencia con ARCA, MP y terminales; cola por CUIT + Punto de Venta; medición de RAM Tauri vs kiosco. |
+| Caja | Atajos con letras basados en StarPOS; modos de teclado (Escaneo / Búsqueda / Modal); impresión opcional con "No imprimir" preseleccionado; genéricos de precio libre con margen estimado; agrupación de escaneos iguales. |
+| Alcance | Fiado (cuenta corriente) pasa a la primera etapa; IA de boletas se adelanta; nuevo módulo Ofertas + publicación en WhatsApp por compartir (sin API); fotos de productos; rubros. |
+| Datos reales | Sección 1.6 con el perfil de operación medido en los exportes de StarPOS. |
+| Plan | Fase PC completa (PC-1 a PC-6) y luego fase Android como PWA (AND-1 a AND-3). Nuevos RF-63 a RF-76. Secciones nuevas: pantallas (11), definición de terminado (12), instalación y operación (13). |
+
+---
+
+## 1. Resumen Ejecutivo y Encuadre
+
+### 1.1 Descripción General
+Sistema de Punto de Venta (POS) y gestión operativa diseñado a medida para un **autoservicio, almacén, verdulería y fiambrería** que opera sobre una PC principal con **Linux Mint** de recursos modestos, impresora térmica **Epson TM-T20 (80 mm, USB)**, lector de código de barras, cajón de dinero, terminales de tarjeta (**Payway** y **Mercado Pago Point**) y futura **balanza etiquetadora**, complementado con acceso móvil (**PWA** en red local y fuera de red) y soporte para **segunda pantalla de cliente**.
+
+El sistema reemplaza a **StarPOS Market** (v1.3.1, base PostgreSQL local), conservando sus atajos de teclado y resolviendo los dolores reales de la operación diaria en Argentina:
+- **Migración y carga rápida:** Importador desde CSV de StarPOS (con detección de formato y codificación) y categorización asistida por IA; alta de productos por código de barras con autocompletado desde API externa.
+- **Cobro ágil:** Atajos idénticos a StarPOS, genéricos de precio libre (fiambres, pan, verdulería), Mercado Pago multi-cuenta (QR dinámico, transferencias y Point) y Payway.
+- **Facturación electrónica multi-CUIT (ARCA):** Factura C con el CUIT dueño de la cuenta que cobró, política de facturación configurable, alertas de tope anual de Monotributo y Notas de Crédito en 1 clic.
+- **Ofertas que se publican solas en caja y en WhatsApp:** La oferta es una entidad que la caja aplica al escanear y que genera una imagen lista para compartir en el canal o lista de difusión.
+- **Modo Mayorista offline (Celular):** Escaneo con cámara fuera de la red local, consulta de costos/márgenes y calculadora de pack/bulto.
+- **Inteligencia Artificial bajo demanda:** Categorización del catálogo en la migración, lectura de boletas de compra (carga de costos), listas de corredores y textos de publicaciones.
+- **Respaldos automáticos:** Backup cifrado local y en Google Drive al cerrar cada jornada.
+
+### 1.2 Objetivos del Proyecto (`OBJ-XX`)
+
+| ID | Objetivo | Resultado / Indicador Esperado |
+| :--- | :--- | :--- |
+| **OBJ-01** | **Agilizar el cobro en mostrador y reducir errores de caja** | Cobrar productos con código, genéricos de precio libre y pesables en < 300 ms por ítem, operando offline sin caídas. |
+| **OBJ-02** | **Automatizar la verificación de pagos digitales** | Detectar pagos QR, transferencias y tarjeta (Point/Payway) sin revisar el celular ni recargar montos a mano. |
+| **OBJ-03** | **Controlar la facturación fiscal multi-CUIT y límites de Monotributo** | Facturar con el CUIT correcto según la cuenta que cobra y alertar antes de superar el tope anual de cada CUIT. |
+| **OBJ-04** | **Acelerar la migración, carga y actualización de catálogo y precios** | Migrar el catálogo de StarPOS categorizado, dar de alta por EAN y actualizar precios masivamente sin perder márgenes. |
+| **OBJ-05** | **Conocer y mejorar márgenes reales** | Cargar costos (boletas con IA), estimar margen de genéricos y comparar listas de corredores. |
+| **OBJ-06** | **Gestionar el negocio desde PC y celular** | Operar caja, editar productos, imprimir etiquetas y publicar ofertas desde ambos dispositivos. |
+| **OBJ-07** | **Controlar contabilidad operativa, fiado, respaldo y consulta en mayorista** | Caja, sangría, gastos, mermas, cuenta corriente, ranking, backup automático y escaneo offline en el mayorista. |
+
+### 1.3 Actores y Sistemas Externos
+
+#### Actores Humanos
+* **Dueño / Administrador:** Acceso total. Configura CUITs, cuentas de cobro, rubros, precios, costos, ofertas, usuarios, feature flags y backups.
+* **Cajero *(preparado para escalar)*:** Opera la caja (vender, pesar, cobrar, pausar tickets, imprimir, fiado). Sin acceso a costos, márgenes ni configuración fiscal. Anulaciones, descuentos manuales y apertura manual de cajón requieren PIN del Dueño.
+
+> Los usuarios **no se migran** desde StarPOS: se crean de cero en el sistema nuevo.
+
+#### Sistemas Externos y Hardware
+* **ARCA — Web Services `WSAA` / `WSFEv1`:** Factura C (cód. 11) y Nota de Crédito C (cód. 13) con CAE para cada CUIT/Punto de Venta. `WSFEv1` autoriza comprobantes **sin detalle de ítems**: ARCA recibe totales; los ítems y el rubro quedan en el sistema y en el ticket impreso.
+* **Mercado Pago (multi-cuenta, una cuenta por CUIT):** API de Orders (`POST /v1/orders`) para QR dinámico y Point (requiere sucursal y caja creadas en cada cuenta); `GET /v1/payments/search` para transferencias recibidas. **La detección de transferencias al CVU por esta vía no está confirmada en la documentación de MP**: se valida con una prueba de concepto al inicio de la PC-2 (T-PC2-01) y, si no funciona, las transferencias siguen en modo Manual (RF-77).
+* **Payway:** Terminal de tarjetas. Integración por adaptador (ver RF-53); inicialmente carga manual del cupón.
+* **API de Catálogo de Códigos de Barras:** Open Food Facts u otra base pública (cobertura argentina limitada; es un complemento).
+* **Servicio de IA (LLM Multimodal):** Categorización del catálogo, boletas de compra, listas de corredores, textos de ofertas, quitar fondo de fotos.
+* **Google Drive API:** Copia externa del backup cifrado (alcance `drive.file`).
+* **WhatsApp (cuenta personal, sin API):** Publicación de ofertas mediante el menú *Compartir* del celular o WhatsApp Web; envío de tickets y saldos de fiado mediante enlaces `wa.me`. No se usa WhatsApp Business Platform.
+* **Hardware Local (Linux Mint):** Epson 80mm (ESC/POS), cajón RJ11, lector HID, balanza genérica actual (sin conexión) y futura balanza etiquetadora (EAN-13 con importe), impresora A4 / PDF, monitor secundario opcional, UPS con apagado automático.
+
+### 1.4 Alcance General (Fase PC completa → Fase Android)
+
+El proyecto se construye en dos fases. **Primero la versión PC completa** (todas las funciones que se usan desde la computadora del local, incluida la segunda pantalla) y **después la fase Android** (PWA en el celular). StarPOS se apaga al terminar la etapa PC-4; la versión PC está completa al terminar la PC-6.
+
+#### Fase PC (versión de escritorio completa)
+* **PC-1 Fundaciones y caja en efectivo:** esqueleto hexagonal + SQLite + outbox, cifrado de secretos, usuario Dueño con PIN, importador StarPOS con categorización IA, catálogo, caja con atajos StarPOS y modos de teclado, panel lateral de pesables, genéricos, billetes rápidos, Epson TM-T20 + cajón, fondo fijo/retiro/ingreso/pago a proveedores/arqueo ciego/Cierre X y Z, cuenta corriente con límite y lista de deudores, proveedores, carga manual de compras, informe básico de ventas, auditoría, backup local cifrado, actualización con vuelta atrás, tarjeta, transferencia y QR en **modo Manual** (el cajero confirma el cobro viendo el celular o la terminal, como hoy).
+* **PC-2 Mercado Pago:** QR dinámico y Point (API de Orders), transferencias con pago de uso único.
+* **PC-3 ARCA:** Factura C y NC C multi-CUIT, condición IVA del receptor, cola CUIT/PV, idempotencia, tope anual con proyección y recordatorio de recategorización, rubros y `CUIT_RUBRO`, entrega digital.
+* **PC-4 Balanza, roles y continuidad:** etiquetas EAN-13 de balanza y exportación de PLU, usuarios Cajero y cambio de operador, backup a Drive con restauración probada, resumen diario, avisos de salud del sistema, informe de aperturas de cajón y anulaciones. **Fin de StarPOS.**
+* **PC-5 Ofertas, analítica y costos:** Ofertas (precio, combo, cantidad) aplicadas en caja, imagen para WhatsApp (canal y Estados) copiada a WhatsApp Web, carteles A4, fotos de productos desde la PC, segunda pantalla, ranking y rentabilidad, mermas, exportación por CUIT, IA de boletas, alerta de costo que subió.
+* **PC-6 Compras inteligentes y control:** IA de listas de corredores, lista de reposición, agenda de proveedores, stock opcional, vencimientos, precios desactualizados, tablero de auditoría, adaptador Payway integrado (si hay credenciales). **Versión PC completa.**
+
+#### Fase Android (PWA instalable desde Chrome)
+* **AND-1 PWA en red local:** acceso seguro por Tailscale (HTTPS), consulta y edición de productos, impresión remota de etiquetas, cobro desde el celular.
+* **AND-2 Modo Mayorista offline:** snapshot en IndexedDB, escáner con cámara, calculadora de pack, lista de compras con tildes.
+* **AND-3 Celular del Dueño:** foto rápida de productos, publicar ofertas con *Compartir*, tablero del día.
+
+> **Decisión Android:** PWA (no APK). Reutiliza el mismo frontend y backend, se instala desde Chrome como ícono, no requiere Play Store ni mantener dos aplicaciones. Si más adelante se necesita una app en la tienda, la PWA puede empaquetarse como APK (Trusted Web Activity) sin reescribir.
+
+#### Out-of-Scope
+* Multi-sucursal con replicación en tiempo real.
+* Contabilidad fiscal compleja (IVA Responsable Inscripto, sueldos, asientos).
+* Tienda online, PedidosYa/Rappi.
+* WhatsApp Business Platform (API) y gateways no oficiales de WhatsApp.
+* Listas de precios múltiples y reparto: extensión futura por feature flag.
+* Migración de usuarios, del medio de pago "VALE OFERTAS" y de configuraciones de StarPOS.
+* App Android nativa (APK) en esta versión.
+
+### 1.5 Supuestos y Decisiones de Arquitectura Aprobadas
+
+* **`[S1 — Facturación ARCA Directa]`:** `WSAA` + `WSFEv1` con certificado por CUIT. Costo $0 de terceros. Desarrollo y pruebas primero en **Homologación**.
+* **`[S2 — Balanza]`:** Hoy la fiambrería usa una balanza genérica sin conexión y se cobra por importe. Etapa PC-1: cada fiambre, pan o verdura por kilo es un producto `PESABLE` con PLU y precio por kg, elegido desde el panel lateral (RF-63) ingresando gramos o importe. Etapa PC-4: balanza etiquetadora sincronizada por archivo (ver 10.4) y lectura de sus etiquetas EAN-13 con importe embebido; los PLU son los mismos que en el panel.
+* **`[S3 — Pagos MP]`:** QR dinámico y Point con la **API de Orders**. Transferencias por *polling* centralizado en el backend (un poller por cuenta, solo mientras hay un cobro abierto). Sin abrir puertos. Hasta la PC-2, y como respaldo permanente, los cobros digitales se confirman a mano (RF-77).
+* **`[S4 — Monolito Go sin Docker]`:** Un binario Go gestionado por `systemd`, SQLite en WAL, una conexión de escritura.
+* **`[S5 — Interfaz Única]`:** Svelte + Vite. En la PC se elige entre **Tauri** (WebKitGTK) o **navegador en kiosco** según la medición de RAM y la captura de atajos (RNF-02, T-PC1-08). El backend expone toda la funcionalidad por API (HTTP + WebSocket), así la fase Android reutiliza el mismo frontend como PWA sin cambios en el servidor.
+* **`[S6 — Snapshot Mayorista]`:** La PWA guarda el snapshot en IndexedDB cada vez que el celular está en el WiFi del local o conectado por Tailscale. Google Drive se usa solo para backups.
+* **`[S7 — IA Bajo Demanda]`:** El LLM nunca participa del flujo de cobro.
+* **`[S8 — Migración]`:** Fuente principal: exportación CSV completa y actual de StarPOS. Fuente opcional: lectura de solo lectura de la base PostgreSQL de StarPOS (`localhost:5432/starpos`) para traer historial de ventas.
+* **`[S9 — WhatsApp sin API]`:** El Dueño usa WhatsApp personal. Toda interacción con WhatsApp se hace por *Compartir* (Web Share API) o enlaces `wa.me`.
+* **`[S10 — Política fiscal decidida por el Dueño]`:** Por defecto se factura **cada pago digital por su monto**; el efectivo y el fiado emiten ticket no fiscal salvo que se marque "Facturar". Ejemplo: venta de $20.000 pagada con $7.000 en efectivo y $13.000 por transferencia → Factura C por $13.000 con el CUIT de la cuenta que recibió la transferencia; los $7.000 van en ticket no fiscal. La política es configurable y el riesgo quedó informado al Dueño (ver 10.3).
+
+### 1.6 Perfil Real de la Operación (exportes StarPOS del 27/11/2026, 09:02–13:16)
+
+| Indicador | Valor | Implicancia |
+| :--- | :--- | :--- |
+| Ventas | 59 en 4 h 14 min; pico 21 ventas entre 12 y 13 h | Carga baja: el cuello es la velocidad del cajero, no del sistema. |
+| Ticket promedio / mediana | $7.805 / $5.300; 2,9 líneas por venta | Canastas chicas: los genéricos deben cargarse en 2 teclas. |
+| Medios de pago | Efectivo 72,5%, Mercado Pago 25,8%, Vale Ofertas 1,7%; 1 pago por venta | Pagos mixtos raros: soportados, no optimizados. |
+| Genéricos | 51,5% del monto (Fiambres 31,4%, Oferta 9,5%, Pan 4,8%, Verdulería 3,2%, Facturas 2,2%, Huevos 0,4%) | Margen estimado obligatorio (RN-17) y Ofertas como entidad. |
+| Costos | 70,5% del monto vendido con costo $0 | Carga manual de compras en PC-1 e IA de boletas en PC-5; reportes muestran "costo estimado" vs "costo real". |
+| Líneas repetidas | 23 casos del mismo producto en 2 líneas de una venta | Agrupar escaneos iguales (RF-60). |
+| Montos | 59/59 totales múltiplos de $50 | Redondeo de efectivo casi sin uso. |
+| Catálogo recibido | `ARTICULOS1.csv`: 1.934 artículos de 2021–2022 (desactualizado); IDs vigentes hasta 3.964 | Pedir exportación actual completa antes de migrar. |
+| Calidad del catálogo | Todo en categoría "General"; 1.768 sin marca; 3 códigos con letras (por ejemplo `Ver1356`, genérico de verdulería); 37 códigos internos cortos | Categorización por IA; los códigos con letras que equivalen a un genérico se descartan y se usa el genérico; el resto se renumera (RF-49). |
+| Formatos | CSV con `,` y comillas o con `;`; codificación Windows-1252 | Importador con autodetección. |
+
+---
+
+## 2. Requisitos Funcionales (`RF-XX`)
+
+Priorización **MoSCoW**. La columna Etapa indica en qué etapa se construye (PC-1 a PC-6 en la fase PC; AND-1 a AND-3 en la fase Android).
+
+### 2.1 Módulo POS, Caja Rápida y Hardware
+
+| ID | Requisito Funcional | Prioridad | Etapa | Objetivo |
+| :--- | :--- | :--- | :--- | :--- |
+| **RF-01** | Registrar ventas por lector, búsqueda por nombre/código y panel de botones rápidos. | Must | PC-1 | OBJ-01 |
+| **RF-02** | Pausar y retomar múltiples tickets en espera, persistidos en SQLite (sobreviven a un corte de luz). | Must | PC-1 | OBJ-01 |
+| **RF-03** | Leer etiquetas EAN-13 de balanza (importe o peso embebido, formato configurable en `balanza_ean`). El peso en vivo por USB/serie queda **fuera de la fase PC** (la balanza recomendada no lo envía, ver 10.4); se deja previsto detrás del flag `balanza_serie_enabled`. | Must | PC-4 | OBJ-01 |
+| **RF-04** | Imprimir tickets no fiscales y facturas en Epson 80mm (ESC/POS, página de códigos CP850/PC858). QR de factura con `GS ( k` si el modelo lo soporta; si no, como imagen rasterizada (`GS v 0`). Contenido mínimo del ticket no fiscal en 11.1. | Must | PC-1/PC-3 | OBJ-01 |
+| **RF-05** | Operar sin internet: cobros en efectivo, fiado y medios en modo Manual, encolando lo que requiera red. El ticket en curso se guarda en SQLite en cada cambio. | Must | PC-1 | OBJ-01 |
+| **RF-27** | Atajos de teclado con letras compatibles con StarPOS (sección 5) y tres modos de teclado: Escaneo, Búsqueda y Modal. Mapa configurable. | Must | PC-1 | OBJ-01 |
+| **RF-28** | Genéricos de precio libre accesibles con su código (`01`–`09` + `Enter`) y como botones en el panel lateral; la pestaña **Más usados** es la de RF-63. Atajos configurables. | Must | PC-1 | OBJ-01 |
+| **RF-29** | Venta por importe directo para genéricos y pesables. | Must | PC-1 | OBJ-01 |
+| **RF-30** | Consultor de precios (`V`) sin sumar al ticket. | Should | PC-1 | OBJ-01 |
+| **RF-31** | Sonidos diferenciados: código inexistente y pago aprobado. | Should | PC-1 | OBJ-01 |
+| **RF-33** | Devoluciones y anulaciones (ítem o venta, total o parcial) con motivo obligatorio. El dinero devuelto sale por el medio elegido (efectivo descuenta del arqueo; fiado genera un ajuste a favor en la cuenta corriente). Requieren PIN del Dueño (RN-21). | Must | PC-1 | OBJ-01 |
+| **RF-35** | Señas y envases retornables como botones rápidos que no afectan estadísticas de venta pero sí el arqueo: la seña o el depósito del envase es un ingreso de caja y su devolución, un egreso. | Could | PC-1 | OBJ-01 |
+| **RF-39** | Pulso al cajón RJ11 solo cuando el cobro incluye efectivo (la impresora debe estar encendida aunque no se imprima). | Should | PC-1 | OBJ-01 |
+| **RF-40** | Redondeo configurable de efectivo al múltiplo `redondeo_efectivo_multiplo`, **siempre hacia abajo** (a favor del cliente), registrado como línea de ajuste. Solo afecta al pago en efectivo. | Could | PC-1 | OBJ-01 |
+| **RF-47** | Impresión opcional: modo Siempre / Nunca / Preguntar; en "Preguntar", "No imprimir" preseleccionado (`Enter`), `P` imprime. Reimprimir último ticket con `P` en modo Escaneo. | Must | PC-1 | OBJ-01 |
+| **RF-52** | Segunda pantalla `/visor-cliente` (ítems, total, QR) por WebSocket, solo lectura. | Could | PC-5 | OBJ-01 |
+| **RF-59** | Genéricos de precio libre con códigos numéricos cortos, cada uno con rubro y margen estimado. Tabla inicial (editable): `01` Fiambres, `02` Pan, `03` Facturas, `04` Verdulería, `05` Huevos, `06` Oferta, `07`–`09` libres. Los fiambres, panes y verduras por kilo con PLU (RF-63) conviven con estos genéricos: el genérico se usa cuando no se quiere elegir el producto. | Must | PC-1 | OBJ-05 |
+| **RF-60** | Agrupar escaneos del mismo producto en una sola línea con cantidad, **aunque no sean consecutivos**, siempre que tengan el mismo precio unitario y la misma oferta. No se agrupan genéricos, pesables ni líneas con descuento propio. | Should | PC-1 | OBJ-01 |
+| **RF-67** | Billetes rápidos en el cobro en efectivo: `F5` $1.000, `F6` $2.000, `F7` $10.000, `F8` $20.000 (se **acumulan**: `F5` dos veces = $2.000) y `J` justo (dentro del modal de cobro), con vuelto inmediato. `Retroceso` borra el importe entregado. | Should | PC-1 | OBJ-01 |
+| **RF-68** | Contador de unidades del ticket y último ítem destacado en grande. | Should | PC-1 | OBJ-01 |
+| **RF-63** | Panel lateral derecho con pestañas: **Más usados** (16 productos de los últimos 7 días, recalculado solo al abrir la caja; si hay menos de 16 con ventas, se completa con los genéricos y luego con los pesables por PLU) y una pestaña por categoría de pesables/genéricos (Fiambrería, Panadería, Verdulería, Otros). Cada botón muestra nombre, precio por kg (y por 100 g en fiambres), PLU y foto opcional. Al elegir un pesable (toque o PLU + `Enter`) se abre un recuadro con **gramos** (foco) e **importe** que se calculan entre sí. `Alt+1`…`Alt+5` cambian de pestaña. | Must | PC-1 | OBJ-01 |
+
+### 2.2 Módulo Cobros y Medios de Pago
+
+| ID | Requisito Funcional | Prioridad | Etapa | Objetivo |
+| :--- | :--- | :--- | :--- | :--- |
+| **RF-06** | Medios: Efectivo (vuelto), Transferencia MP, QR MP, Tarjeta (Point o Payway), Fiado y pagos mixtos. Cada medio se registra por separado como un `PAGO`. | Must | PC-1/PC-2 | OBJ-02 |
+| **RF-07** | Múltiples cuentas de cobro (MP y terminales), cada una asociada a un CUIT. En la PC-1 existen como cuentas de tipo `MANUAL` (alias y CUIT); en la PC-2 se completan con token y, para QR/Point, con la sucursal y la caja creadas en MP (`external_pos_id`). | Must | PC-1/PC-2 | OBJ-02 |
+| **RF-08** | QR dinámico por API de Orders con un `INTENTO_COBRO` por orden: `external_reference = venta-{id}-{intento}` (única por orden, como exige MP) y `X-Idempotency-Key` = UUID del intento; vencimiento explícito (`mp_qr_vencimiento`). Detección de transferencias por polling con pago de uso único, sujeta a la prueba de concepto de T-PC2-01. | Must | PC-2 | OBJ-02 |
+| **RF-77** | Cobros digitales en **modo Manual**: Transferencia (`2`) y QR (`3`) se confirman a mano eligiendo la cuenta de cobro, como hoy con el celular a la vista. Desde la PC-2 sigue disponible como respaldo (con PIN si el operador es Cajero, RN-21). | Must | PC-1 | OBJ-02 |
+| **RF-53** | Puerto `TerminalTarjeta` (`Cobrar`, `Consultar`, `Cancelar`, `Devolver`) con adaptadores: **Manual** (PC-1), **MP Point** por API de Orders (PC-2) y **Payway** (PC-6, sujeto a credenciales). | Must | PC-1/PC-2/PC-6 | OBJ-02 |
+
+### 2.3 Módulo Fiscal Multi-CUIT (ARCA)
+
+| ID | Requisito Funcional | Prioridad | Etapa | Objetivo |
+| :--- | :--- | :--- | :--- | :--- |
+| **RF-09** | Administrar CUITs de Monotributo: certificado, punto de venta, categoría, tope anual con vigencia, vencimiento de certificado. | Must | PC-3 | OBJ-03 |
+| **RF-10** | Emitir Factura C con CAE **por cada pago digital**, por su monto y con el CUIT de la cuenta que cobró (RN-01, RN-04); ticket no fiscal en los demás casos, con opción "Facturar esta venta" (`C`), que factura también la parte en efectivo o fiado. | Must | PC-3 | OBJ-03 |
+| **RF-11** | Calcular el **facturado** de cada CUIT en ventana móvil de 12 meses y alertar al 80% y 95% del tope anual; sugerir el CUIT con más margen. La pantalla aclara que mide lo facturado, no los ingresos brutos totales que usa ARCA para recategorizar. | Must | PC-3 | OBJ-03 |
+| **RF-38** | Nota de Crédito C en 1 clic (total o parcial) asociada al comprobante del pago que se devuelve; si la venta tiene varios comprobantes, el operador elige cuál. El monto de la NC no puede superar el del comprobante asociado. | Must | PC-3 | OBJ-03 |
+| **RF-48** | Exportación mensual CSV/Excel de comprobantes por CUIT. | Should | PC-5 | OBJ-03 |
+| **RF-54** | Rubros (Almacén, Verdulería, Fiambrería, Panadería…) y tabla `CUIT_RUBRO` con los rubros que cada CUIT puede facturar. **Al abrir el cobro** el modal solo preselecciona cuentas cuyo CUIT tenga habilitados todos los rubros del ticket y avisa si se elige otra (RN-16). | Must | PC-3 | OBJ-03 |
+| **RF-70** | Proyección de tope por CUIT ("a este ritmo llega al tope en N meses") y recordatorio de recategorización al inicio de **enero y julio** (vence el 5 de febrero y el 5 de agosto) con el facturado de 12 meses. | Should | PC-3 | OBJ-03 |
+| **RF-55** | Registrar la entrega del comprobante facturado (`impreso`, `digital`, `rechazado`) y ofrecer entrega digital (QR en visor o envío `wa.me`). | Should | PC-3 | OBJ-03 |
+
+### 2.4 Módulo Catálogo, Migración, Precios, Ofertas y Etiquetas
+
+| ID | Requisito Funcional | Prioridad | Etapa | Objetivo |
+| :--- | :--- | :--- | :--- | :--- |
+| **RF-12** | Consultar API de códigos de barras al dar de alta un EAN (con caché local en `CACHE_EAN`). Sin internet, el alta sigue con los campos vacíos. | Should | PC-1 | OBJ-04 |
+| **RF-13** | Aumento masivo (% o $) por categoría, rubro, marca o proveedor, enviando las etiquetas afectadas a la cola de impresión. | Must | PC-1 | OBJ-04 |
+| **RF-14** | Ofertas como entidad: productos, precio o combo, precio por cantidad, vigencia; la caja aplica el precio al escanear. | Must | PC-5 | OBJ-04 |
+| **RF-15** | Etiquetas de góndola en Epson 80mm desde PC y, en la fase Android, desde el celular, con precio por kg/100 g en fiambres. | Must | PC-1/AND-1 | OBJ-06 |
+| **RF-16** | Carteles A4/PDF generados desde las Ofertas. | Should | PC-5 | OBJ-06 |
+| **RF-34** | Múltiples códigos por producto, con precio de pack opcional. | Should | PC-1 | OBJ-04 |
+| **RF-36** | Nota opcional de vencimiento próximo. | Could | PC-6 | OBJ-05 |
+| **RF-37** | Historial de cambios de precio y costo. | Should | PC-1 | OBJ-04 |
+| **RF-45** | Alerta de precio desactualizado (> X días). | Should | PC-6 | OBJ-04 |
+| **RF-49** | Importador StarPOS: autodetección de separador (`,`/`;`) y codificación (Windows-1252/UTF-8), mapeo de columnas, reporte de duplicados y errores. Códigos con letras: si equivalen a un genérico (por ejemplo `Ver1356` = Verdulería) **no se importan** y quedan cubiertos por el genérico (`04`); el resto se renumera con un código libre. Códigos cortos que chocan con genéricos (`01`–`09`) o PLU (`100`–`399`) también se renumeran. Todo queda en el resumen. | Must | PC-1 | OBJ-04 |
+| **RF-56** | Fotos de productos: en la PC, subir archivo o usar la webcam (PC-5); en el celular, modo "foto rápida" (escanear → foto → quitar fondo) (AND-3). Quitar fondo con IA; respaldo de Open Food Facts. | Should | PC-5/AND-3 | OBJ-06 |
+| **RF-73** | Plantillas de oferta en formato Estado de WhatsApp (1080×1920) además del formato posteo. | Could | PC-5 | OBJ-06 |
+| **RF-57** | Publicar una Oferta en WhatsApp: generar imagen (plantillas 1080×1350) y texto; en la PC, copiar imagen y texto y abrir WhatsApp Web (PC-5); en el celular, *Compartir* (AND-3). | Should | PC-5/AND-3 | OBJ-06 |
+| **RF-61** | Migración opcional desde la base PostgreSQL de StarPOS (solo lectura): catálogo, clientes con saldo (como movimiento `SALDO_INICIAL`) e historial de ventas (que alimenta Más usados). | Could | PC-1 | OBJ-04 |
+| **RF-62** | Categorización asistida por IA en la migración: rubro, categoría y marca sugeridos para revisión del Dueño. | Should | PC-1 | OBJ-04 |
+
+### 2.5 Módulo Compras, Stock Opcional e Inteligencia Artificial
+
+| ID | Requisito Funcional | Prioridad | Etapa | Objetivo |
+| :--- | :--- | :--- | :--- | :--- |
+| **RF-17** | IA para listas de corredores (PDF/foto) con comparación entre proveedores. | Should | PC-6 | OBJ-05 |
+| **RF-18** | Lista de reposición basada en ventas + sugerencias IA. | Should | PC-6 | OBJ-05 |
+| **RF-19** | Control de stock opcional (global/categoría/producto). Hasta la PC-6 queda apagado. | Could | PC-6 | OBJ-05 |
+| **RF-41** | IA para boletas de compra: costos nuevos, alerta de margen bajo, precio sugerido. | Should | PC-5 | OBJ-05 |
+| **RF-43** | Agenda de proveedores y pagos pendientes. | Could | PC-6 | OBJ-05 |
+| **RF-65** | Carga manual de compras: proveedor, ítems, cantidades y costo unitario; actualiza costo e historial. | Must | PC-1 | OBJ-05 |
+| **RF-66** | Alta, baja y modificación de proveedores (necesario para `Y` pago a proveedores y compras). | Must | PC-1 | OBJ-05 |
+| **RF-72** | Alerta cuando un costo sube más de X% respecto de la compra anterior, con precio sugerido. | Should | PC-5 | OBJ-05 |
+
+### 2.6 Módulo Contabilidad Operativa, Analítica, Móvil, Backups y Seguridad
+
+| ID | Requisito Funcional | Prioridad | Etapa | Objetivo |
+| :--- | :--- | :--- | :--- | :--- |
+| **RF-20** | Apertura (fondo fijo), movimientos, pago a proveedores, arqueo ciego y cierre discriminado por medio y cuenta. No se puede vender sin turno abierto (la caja ofrece `F`). Los tickets en espera sobreviven al Cierre Z y pasan al turno siguiente, con aviso en el cierre. Fórmula del efectivo esperado en RN-22. | Must | PC-1 | OBJ-07 |
+| **RF-21** | Cuenta corriente (fiado): saldo como suma de movimientos, pagos parciales, búsqueda de cliente (`W`) y cobro (`Alt+W`). Cada cobro de cuenta corriente es un `PAGO` con su medio y turno (entra al arqueo si es efectivo). | Must | PC-1 | OBJ-07 |
+| **RF-22** | Ranking de más vendidos (unidades, monto, ganancia real o estimada) y rentabilidad neta. | Must | PC-5 | OBJ-07 |
+| **RF-23** | PWA en red local: productos, cobro, etiquetas, consultas. | Must | AND-1 | OBJ-06 |
+| **RF-24** | Modo Mayorista offline en la PWA. | Must | AND-2 | OBJ-07 |
+| **RF-25** | Backup al cierre: `VACUUM INTO` + config + plantillas + clave de datos envuelta, cifrado con la frase del Dueño, copia local (PC-1) y Google Drive (PC-4); aviso mensual para hacer la restauración de prueba. | Must | PC-1/PC-4 | OBJ-07 |
+| **RF-26** | Usuarios y roles. **PC-1:** usuario Dueño creado en la instalación, con PIN (Argon2id), que autoriza las acciones sensibles (RN-21). **PC-4:** usuarios Cajero con permisos restringidos y bloqueo tras 5 PIN fallidos. | Must | PC-1/PC-4 | OBJ-01 |
+| **RF-32** | Cambio de operador con PIN (`U`) sin perder el ticket activo. | Should | PC-4 | OBJ-01 |
+| **RF-42** | Calculadora pack/bulto en Modo Mayorista. | Should | AND-2 | OBJ-07 |
+| **RF-44** | Enviar ticket o saldo de fiado por WhatsApp mediante enlace `wa.me` con texto prearmado. | Should | PC-1 | OBJ-07 |
+| **RF-46** | Registro de auditoría de las acciones sensibles de RN-21 desde PC-1 (cada tarea registra las suyas); tablero de consulta en PC-6. | Must | PC-1/PC-6 | OBJ-01 |
+| **RF-50** | Sangría (`R`) con ticket interno y descuento en arqueo. | Must | PC-1 | OBJ-07 |
+| **RF-51** | Mermas y consumo interno. | Should | PC-5 | OBJ-07 |
+| **RF-64** | Informe básico de ventas: por día, medio de pago, producto y rubro, con exportación CSV. | Must | PC-1 | OBJ-07 |
+| **RF-69** | Ingreso de valores a caja (`Alt+I`), con concepto. | Should | PC-1 | OBJ-07 |
+| **RF-71** | Límite de fiado por cliente, aviso al asignar con `W` un cliente con deuda y lista semanal de deudores con enlace `wa.me` por cliente. | Should | PC-1 | OBJ-07 |
+| **RF-74** | Actualización del sistema con un comando que conserva la versión anterior y permite volver atrás: backup antes de migrar la base y, si hay vuelta atrás, se restaura ese backup junto con el binario anterior (ver 13). | Must | PC-1 | OBJ-07 |
+| **RF-75** | Avisos de salud en pantalla y en el Cierre Z: backup fallido, disco casi lleno, certificado ARCA por vencer, comprobantes `PendienteCAE`. | Should | PC-4 | OBJ-07 |
+| **RF-76** | Informe de aperturas de cajón sin venta, anulaciones y descuentos por usuario. | Should | PC-4 | OBJ-01 |
+| **RF-58** | Resumen diario al Dueño al cierre (ventas por medio, diferencia de caja, % de tope por CUIT, estado del backup), enviable por `wa.me`. | Should | PC-4 | OBJ-07 |
+| **RF-78** | Lista de compras con tildes en la PWA, generada desde las ventas y la lista de reposición; funciona offline. | Should | AND-2 | OBJ-07 |
+| **RF-79** | Tablero del Dueño en el celular: ventas del día por medio, diferencia de caja, % de tope por CUIT y avisos de salud. | Should | AND-3 | OBJ-06 |
+
+---
+
+## 3. Requisitos No Funcionales y Diseño de Arquitectura (`RNF-XX`)
+
+| ID | Categoría | Requisito No Funcional |
+| :--- | :--- | :--- |
+| **RNF-01** | Rendimiento | Escaneo y agregado < 300 ms; consultas SQLite < 10 ms. |
+| **RNF-02** | Recursos | Medido en la PC real con la caja abierta y un ticket de 50 ítems: backend ≤ 100 MB de RSS. La interfaz (Tauri o navegador en kiosco) se mide igual y se elige la de menor consumo que cumpla RNF-01 y capture todos los atajos de la sección 5; el total backend + interfaz no supera el 50% de la RAM libre con el sistema operativo en reposo. Resultado y decisión en `docs/decisiones/0001-interfaz-pc.md`. |
+| **RNF-03** | Offline | Efectivo, fiado, medios en modo Manual, búsqueda, cierre y consultas sin internet; Modo Mayorista desde IndexedDB. |
+| **RNF-04** | Seguridad | **Clave de datos** aleatoria de 256 bits, guardada en `/var/lib/pos/secretos/clave-datos` (dueño `pos`, permisos `0600`; con `systemd-creds` si está disponible): cifra certificados, tokens y credenciales (AES-256-GCM) y permite que el servicio arranque solo después de un corte. **Frase del Dueño** (guardada fuera de la PC): con Argon2id deriva la clave que cifra los backups y envuelve la clave de datos dentro de cada backup; se pide solo para restaurar. PINs con Argon2id; bloqueo tras 5 PIN fallidos; token por dispositivo para PWA y visor. En PC-1 el backend escucha solo en `127.0.0.1`; desde AND-1 también en la interfaz de Tailscale. Nunca se escriben secretos en logs. |
+| **RNF-05** | Hardware Linux | Epson TM-T20 por USB vía el módulo `usblp` (`/dev/usb/lp0`, ESC/POS crudo, sin driver ni CUPS); reglas `udev` con nombres persistentes (`/dev/epson-pos`, `/dev/balanza-pos`); usuario del servicio en los grupos `lp` y `dialout`. |
+| **RNF-06** | Costos IA | LLM solo bajo demanda. |
+| **RNF-07** | Monolito Modular | Módulos: `pos`, `catalogo`, `ofertas`, `pagos`, `fiscal`, `hardware`, `contabilidad`, `compras_ia`, `backups`, `shared`. Los mismos nombres en código y documentación. |
+| **RNF-08** | Patrones | Hexagonal (Adapter: hardware, ARCA, MP, Payway, API EAN, IA, Drive); Strategy (política de facturación, medios de pago, promociones, redondeo); **Transactional Outbox** para efectos posteriores a `VentaConfirmada` (entrega *al menos una vez*; cada manejador es idempotente); máquinas de estados explícitas para la venta, el intento de cobro y el comprobante fiscal (7.4). |
+| **RNF-09** | Frontend | Biblioteca de componentes compartida (Buscador, ModalCobro, PanelGenéricos, EscánerCámara, DiseñadorEtiquetas, DiseñadorOfertas) entre PC, celular y visor. |
+| **RNF-10** | Feature Flags | Stock, Balanza serie (futuro), Fiado, IA, Multi-CUIT, Integración MP, Visor, Listas de precios, Reparto. Lista completa y valores por defecto en 10.5. |
+| **RNF-11** | Recuperación | Restaurar en PC nueva en < 15 minutos con el último backup y la frase del Dueño. |
+| **RNF-12** | Dinero | Importes en centavos (`INTEGER`); cantidades en milésimas (1 unidad = 1000; en pesables, 1 g = 1); porcentajes en puntos básicos (1% = 100). Redondeo al centavo **mitad lejos de cero** (para positivos equivale a "mitad hacia arriba"; −2,5 → −3). |
+| **RNF-13** | Idempotencia | Toda operación externa lleva clave idempotente y se consulta antes de reintentar: ARCA (`FECompConsultar`), MP (`X-Idempotency-Key` = UUID del `INTENTO_COBRO`; `external_reference` única por orden), terminales (`Consultar` por intento). |
+| **RNF-14** | Durabilidad | `synchronous=FULL` siempre (la carga es baja) + UPS con apagado ordenado (NUT); una sola conexión de escritura y un pool de lectura. |
+| **RNF-15** | Reloj | NTP activo: WSAA rechaza tickets con hora desfasada. Fechas guardadas en UTC; se muestran y se informan a ARCA en America/Argentina/Buenos_Aires. |
+| **RNF-16** | Teclado | Todas las teclas de la sección 5 se capturan en la interfaz elegida (incluidas `F3`, `F6`, `F7`, `F11`, `Alt+E`, `Alt+T`, `Alt+V`), sin que el navegador o el escritorio abran menús o diálogos. Se verifica en T-PC1-08. |
+
+---
+
+## 4. Reglas de Negocio (`RN-XX`)
+
+* **RN-01 (Política de facturación configurable):** Por defecto, **cada pago** con Transferencia, QR o Tarjeta genera una Factura C por su monto. Efectivo y Fiado emiten ticket no fiscal salvo que el operador presione `C` ("Facturar esta venta"); en ese caso la parte en efectivo o fiado se factura en un comprobante aparte con el CUIT sugerido (RN-16). Los cobros digitales de cuenta corriente (`Alt+W`) se imputan a los cargos más viejos (FIFO) y se factura la parte imputada a cargos que no se facturaron. La política es una Strategy configurable por el Dueño.
+* **RN-02 (Tope anual de Monotributo):** El facturado de cada CUIT se calcula sumando sus comprobantes (Facturas − NC) de los últimos 12 meses. Umbrales: 80% alerta amarilla, 95% alerta roja. Los topes se cargan con fecha de vigencia (ARCA los actualiza dos veces al año). El sistema sugiere pero nunca cambia de CUIT por sí solo.
+* **RN-03 (Conciliación MP):**
+  * **Intento de cobro:** cada orden QR o Point es un `INTENTO_COBRO` con número correlativo dentro de la venta, `external_reference = venta-{id}-{intento}` y `X-Idempotency-Key` = UUID del intento. Si una orden vence o se cancela, el próximo cobro crea un intento nuevo; nunca se reutiliza la clave de un intento anterior.
+  * **QR / Point:** la venta se confirma cuando la orden pasa a `processed` (pago aprobado en la API de Orders). Si la orden vence (`mp_qr_vencimiento`) o se cambia de medio, se cancela por API (`POST /v1/orders/{id}/cancel`) y se consulta su estado antes de cerrar el intento.
+  * **Transferencia:** se buscan pagos aprobados de transferencia en la cuenta elegida (con su token), con monto exacto, desde `transferencia_ventana.antes_min` minutos **antes** de abrir el cobro (el cliente suele transferir apenas escucha el total) y hasta `transferencia_ventana.despues_min` minutos después. Los pagos ya asociados a otra venta se descartan (RN-12). El nombre del pagador se muestra solo si MP lo informa. Con 2+ coincidencias se exige selección manual. Opcional: sumar centavos aleatorios al monto pedido para evitar empates.
+* **RN-04 (Pagos mixtos y una factura por pago):** Cada pago digital genera su propio comprobante, por su monto y con el CUIT de su cuenta; una venta puede tener varios comprobantes. El efectivo y el fiado siguen RN-01. El recargo por cuotas forma parte del pago con tarjeta y de su factura; el redondeo de efectivo (RF-40) solo afecta al pago en efectivo. Ejemplo: venta de $20.000 = $7.000 en efectivo + $13.000 por transferencia → Factura C por $13.000 con el CUIT de la cuenta que recibió la transferencia; con `C`, además, Factura C por $7.000 con el CUIT sugerido.
+* **RN-05 (Stock opcional):** Con stock desactivado no se descuenta inventario ni se bloquea el cobro. Hasta la PC-6 está desactivado globalmente.
+* **RN-06 (Pesables):** Por gramos: `Subtotal = Precio_por_Kg × Peso_en_gramos / 1000`, en enteros, redondeo al centavo (RNF-12). **Por importe:** el subtotal es el importe pedido por el cliente, sin recalcular; la cantidad se calcula como `importe × 1000 / precio_por_kg` redondeada al gramo y es informativa (ejemplo: $1.000 de jamón a $12.000/kg → línea de $1.000 con 83 g). En etiquetas de balanza con importe embebido se toma el importe tal cual y la cantidad se deriva igual.
+* **RN-07 (Backup al cierre):** Al confirmar el Cierre Z: `VACUUM INTO`, empaquetado, cifrado con la clave derivada de la frase del Dueño (RNF-04), copia local y, desde la PC-4, subida a Drive (en cola si no hay internet).
+* **RN-08 (Recargos y descuentos):** `%` o `$`, por ítem o total, siempre como **líneas** `AJUSTE` en `ITEM_VENTA` (con `item_ajustado_id` si es por ítem). Para los informes por producto y rubro, un ajuste total se prorratea entre los ítems en proporción a su importe; el resto del redondeo va al ítem de mayor importe. El recargo por cuotas de tarjeta es un recargo.
+* **RN-09 (Identificación del Consumidor Final):** Si el monto de un comprobante es **igual o superior** al tope vigente (configurable; hoy $10.000.000 según RG 5700/2025), se exige DNI/CUIT/CUIL **al abrir el cobro**, con el cliente presente; el worker fiscal solo verifica que el dato esté. Un valor 0 en la configuración significa "sin tope", no "pedir siempre".
+* **RN-10 (Secuencialidad ARCA):** Una cola por **CUIT + Punto de Venta**; antes de reintentar se consulta si el número ya tiene CAE.
+* **RN-11 (Condición IVA del receptor):** Todo `FECAESolicitar` informa `CondicionIVAReceptorId`: 5 = Consumidor Final por defecto; si el operador identifica al receptor al abrir el cobro, elige su condición entre los valores vigentes de `FEParamGetCondicionIvaReceptor` (por ejemplo 1 = Responsable Inscripto, 4 = Exento, 6 = Responsable Monotributo). Desde el 01/12/2026 ARCA rechaza los pedidos sin ese dato.
+* **RN-12 (Pago de uso único):** Un pago externo (MP, Point, Payway) se asocia a una sola venta: `UNIQUE` sobre su ID externo. En tarjeta Manual la clave única es (cuenta de cobro, lote, cupón).
+* **RN-13 (Impresión y entrega):** Imprimir es opcional por venta. En ventas facturadas se registra cómo se entregó cada comprobante. Si el comprobante todavía está `PendienteCAE` cuando el cliente se va, se entrega el ticket con la leyenda "Comprobante en trámite" y, al obtener el CAE, se ofrece reimprimirlo (`Alt+T`) o enviarlo por `wa.me`.
+* **RN-14 (Terminal sin respuesta):** Ante timeout se ejecuta `Consultar`; nunca se reintenta un cobro sin consultar. Si la terminal no responde, se pasa a carga manual con el monto completo.
+* **RN-15 (Modos de teclado y lector):** En Escaneo, las letras son comandos; en Búsqueda y Modal, no. Una lectura del lector es una ráfaga de teclas a menos de `lector_umbral_ms` (50 ms) terminada en `Enter`. Destino de la lectura según dónde está el foco:
+  * **Escaneo y Búsqueda:** se agrega al ticket (la búsqueda queda abierta).
+  * **Modal con campo de código** (alta o edición de producto, "Crear producto ahora", consultor `V`, carga de compra): llena ese campo y **no** toca el ticket.
+  * **Modal de cobro, recuadro de pesable y demás modales:** se ignora, con sonido de error y el aviso "Terminá el cobro antes de escanear". Así el total no cambia con una orden QR abierta.
+* **RN-16 (CUIT emisor):** El CUIT de la factura es el dueño de la cuenta que cobró; nunca se factura con otro CUIT lo que cobró una cuenta. Por eso la elección se valida **al abrir el cobro**: el modal preselecciona la cuenta del CUIT sugerido (más margen hasta su tope) que tenga habilitados todos los rubros del ticket (`CUIT_RUBRO`); si el operador elige una cuenta cuyo CUIT no los tiene, se avisa antes de cobrar. En efectivo facturado a pedido se usa el CUIT sugerido con el mismo criterio, modificable por el operador.
+* **RN-17 (Margen estimado):** Los genéricos y los productos sin costo usan el margen estimado de su genérico o categoría. Los reportes distinguen ganancia real de estimada.
+* **RN-18 (Ofertas):** Si un producto escaneado tiene una oferta vigente, se aplica su precio o la regla de cantidad; la línea guarda el ID de la oferta.
+* **RN-19 (Contingencia ARCA):** Un comprobante `PendienteCAE` genera alerta a las 24 h; ARCA no acepta comprobantes transmitidos con más de 5 días corridos de su fecha. La contingencia por CAEA (RG 5782/5785) se evalúa con el contador.
+* **RN-20 (Orden de búsqueda de códigos):**
+  1. **Lectura del lector:** si es un EAN-13 con prefijo de balanza (`balanza_ean.prefijos`, desde PC-4) se interpreta como etiqueta de balanza; si no, se busca en `CODIGO_BARRA`.
+  2. **Tecleado + `Enter`:** exactamente 2 dígitos `01`–`09` → genérico; 3 dígitos `100`–`399` → PLU de pesable; cualquier otro → `CODIGO_BARRA` y luego `PRODUCTO.referencia`.
+  3. **Sin coincidencia:** sonido de error y "Crear producto ahora" sin limpiar el ticket (CP-02).
+
+  El importador (RF-49) garantiza que no haya referencias que choquen con genéricos o PLU.
+* **RN-21 (Acciones sensibles):** Quedan en `LOG_AUDITORIA` con usuario, autorizante, dispositivo y detalle. Las marcadas con PIN piden el PIN del Dueño (en PC-1 también, como confirmación; desde PC-4 no lo piden si el operador ya es el Dueño).
+
+  | Acción | PIN del Dueño | Auditoría |
+  | :--- | :--- | :--- |
+  | Anular una venta confirmada o hacer una devolución (total o parcial) | Sí | Sí |
+  | Descuento manual (`D`) | Sí | Sí |
+  | Recargo manual (`E`) | No | Sí |
+  | Abrir cajón sin venta (`G`) | Sí | Sí |
+  | Vender fiado por encima del límite del cliente | Sí | Sí |
+  | Confirmar a mano un cobro digital (RF-77) | Solo si el operador es Cajero | Sí |
+  | Cancelar un ticket con ítems (`F11`, con motivo) | No | Sí |
+  | Borrar un ítem del ticket en curso (`Supr`) | No | Sí |
+  | Retiro (`R`), pago a proveedor (`Y`), ingreso (`Alt+I`) | No | Sí |
+  | Cierre X y Cierre Z | No | Sí |
+  | Cambio de precio o costo | No | Sí (además del historial) |
+  | Reimpresión de ticket o de cierre | No | Sí |
+  | Cambio de configuración, feature flags o usuarios | Sí | Sí |
+  | Restaurar un backup o actualizar el sistema | Sí | Sí |
+* **RN-22 (Efectivo esperado en el arqueo):** fondo fijo + pagos en efectivo de ventas (neto de vuelto; incluye las líneas de seña y envase) + cobros de cuenta corriente en efectivo + ingresos (`Alt+I`) − retiros (`R`) − pagos a proveedores (`Y`) − gastos − devoluciones en efectivo. El arqueo de los demás medios se discrimina por cuenta de cobro; la tarjeta Manual se concilia por lote.
+
+---
+
+## 5. Mapa de Atajos de Teclado (Caja POS, base StarPOS)
+
+Modo **Escaneo** (por defecto): el campo de código acepta solo números, `*`, `,` y `.` (`,` y `.` son ambos separador decimal); las letras son comandos. Modo **Búsqueda** (abierto con `A`, `M` o `B`): las letras escriben; `Esc` vuelve. Modo **Modal**: solo las teclas del modal (las mismas teclas pueden significar otra cosa adentro de un modal, por ejemplo `F6` y `P`). Indicador de modo siempre visible. Qué pasa con las lecturas del lector en cada modo: RN-15. Mapa configurable en `config/atajos.json`. Las teclas de etapas posteriores se muestran deshabilitadas en la ayuda `H` hasta que existan.
+
+| Tecla | Acción | Origen |
+| :--- | :--- | :--- |
+| `N*` + código | Multiplicador (`3*`, `0,5*`) | StarPOS |
+| `01`, `02`… + `Enter` | Genérico de precio libre: pide el importe | StarPOS |
+| `Espacio` | Cobrar. En el modal: `1` Efectivo, `2` Transferencia, `3` QR, `4` Tarjeta, `5` Fiado (`2`, `3` y `4` en modo Manual en PC-1, RF-77); en efectivo, `F5`…`F8` billetes rápidos (se acumulan) y `J` justo; `Enter` confirma sin imprimir, `P` confirma e imprime | StarPOS |
+| `A` | Buscar artículo (nombre o código) | StarPOS |
+| `M` | Buscar por nombre | StarPOS |
+| `B` | Buscar por código de referencia | StarPOS |
+| `W` | Buscar / asignar cliente | StarPOS |
+| `C` | Alternar Ticket ↔ Factura (desde PC-3) | StarPOS |
+| `G` | Abrir cajón sin venta (PIN del Dueño; auditado, RN-21) | StarPOS |
+| `Q` | Ver tickets en espera | StarPOS |
+| `F3` | Enviar ticket a espera | StarPOS |
+| `Alt+S` | Stock del artículo seleccionado (dentro de la búsqueda, si el stock está activo; PC-6). Reemplaza a la `I` de StarPOS porque en Búsqueda las letras escriben | Cambiado |
+| `E` / `D` | Recargo / Descuento (`D` pide PIN, RN-21) | StarPOS |
+| `R` | Retiro de valores (sangría) | StarPOS |
+| `Y` | Pago a proveedores | StarPOS |
+| `F` | Fondo fijo (apertura) | StarPOS |
+| `F2` | Declaración de caja (arqueo ciego) | StarPOS |
+| `X` | Cierre X (informe sin cerrar) | StarPOS |
+| `Z` | Cierre Z (cierre + backup) | StarPOS |
+| `F6` | Reimpresión de cierres (en modo Escaneo; en el modal de efectivo es el billete de $2.000) | StarPOS |
+| `F11` | Cancelar el ticket en curso (motivo si tiene ítems; auditado) | StarPOS |
+| `Alt+W` | Cobro de cuenta corriente | StarPOS |
+| `Alt+E` | Etiquetas | StarPOS |
+| `Alt+T` | Consultar ventas (reimprimir, anular, NC) | StarPOS |
+| `Alt+Z` | Reportes y exportaciones | StarPOS |
+| `Alt+V` / `Esc` | Volver a ventas / cancelar modal | StarPOS |
+| `Alt+I` | Ingreso de valores | Nuevo (botón "Ingreso val." de StarPOS) |
+| `P` | Reimprimir último ticket | Nuevo |
+| `V` | Consultar precio sin sumar | Nuevo |
+| `U` | Cambiar usuario (PIN; desde PC-4) | Nuevo |
+| `H` | Ayuda con el mapa de teclas | Nuevo |
+| `Supr` | Borrar el ítem seleccionado del ticket en curso (si la línea agrupa varias unidades, resta una; auditado) | Nuevo |
+| `↑` / `↓` | Seleccionar línea del ticket | Nuevo |
+
+Eliminados respecto de StarPOS: `N` (el lector entra solo), `L` (listas de precios, feature flag futuro), `F9` (reparto, feature flag futuro), `F4` y `F12` (pantalla fija en kiosco), `I` (reemplazada por `Alt+S`). Reservada para el futuro: `K` (tomar peso de una balanza por puerto serie, solo si se habilita `balanza_serie_enabled`). Se bloquean `F5`, `Ctrl+R`, `F12` y los atajos propios del navegador o del escritorio (RNF-16).
+
+---
+## 6. Especificación Funcional (Enfoque Híbrido)
+
+### Parte A: Épicas e Historias de Usuario (`HU-XX`)
+
+#### Etapas PC-1 a PC-4 — Caja, cobros, fiscal y continuidad
+
+> Cada escenario lleva la etiqueta de la etapa en que se cumple (`@PC-1`, `@PC-4`…). La definición de terminado de una etapa exige solo los escenarios con su etiqueta.
+
+* **HU-01 — Venta rápida por escaneo, genéricos y atajos** *(RF-01, RF-27, RF-28, RF-29, RF-31, RF-59, RF-60, RN-15, RN-20)*
+  ```gherkin
+  @PC-1
+  Escenario: Multiplicador, genérico de precio libre y agrupación no consecutiva
+    Dado que la caja está abierta en modo Escaneo
+    Cuando escribo "3*" y escaneo "Coca-Cola 2.25L"
+    Y escribo "02" + Enter e ingreso "$1500"
+    Y vuelvo a escanear "Coca-Cola 2.25L"
+    Entonces el ticket muestra una línea "Coca-Cola 2.25L x4" y una línea "Pan $1.500" en menos de 300 ms por acción
+
+  @PC-1
+  Escenario: Código inexistente
+    Dado que escaneo un código no registrado
+    Entonces suena la alerta y se ofrece "Crear producto ahora" sin limpiar el ticket
+    Y si en el alta escaneo el mismo código, llena el campo código y no se suma al ticket
+
+  @PC-1
+  Escenario: Letras en modo Búsqueda no disparan comandos
+    Dado que presioné "M" y estoy en modo Búsqueda
+    Cuando escribo "Rexona"
+    Entonces el buscador muestra resultados y no se aplica ningún recargo ni retiro
+
+  @PC-1
+  Escenario: El lector no cambia el total durante el cobro
+    Dado que abrí el modal de cobro de una venta de $4.950
+    Cuando escaneo "Coca-Cola 2.25L"
+    Entonces suena la alerta, se muestra "Terminá el cobro antes de escanear" y el total sigue en $4.950
+  ```
+
+* **HU-02 — Fiambrería y balanza** *(RF-03, RF-59, RF-63, RN-06, RN-17)*
+  ```gherkin
+  @PC-1
+  Escenario: Fiambre desde el panel lateral por gramos
+    Dado que "101 Jamón cocido" es pesable a $12.000/kg
+    Cuando lo toco en la pestaña "Fiambrería" (o escribo "101" + Enter) e ingreso "250" gramos
+    Entonces el recuadro muestra $3.000 y Enter agrega "Jamón cocido 0,250 kg $3.000" con rubro "Fiambrería"
+
+  @PC-1
+  Escenario: Fiambre por importe
+    Dado que el cliente pide "$3.000 de jamón"
+    Cuando elijo "101", paso con Tab al campo importe y escribo "3000"
+    Entonces el recuadro muestra 250 g y la línea se agrega igual que por gramos
+
+  @PC-1
+  Escenario: Fiambre por importe que no da gramos exactos
+    Dado que el cliente pide "$1.000 de jamón" a $12.000/kg
+    Cuando escribo "1000" en el campo importe
+    Entonces la línea queda en $1.000 con 0,083 kg (el importe no se recalcula)
+
+  @PC-4
+  Escenario: Etiqueta de balanza con importe embebido
+    Dado que la balanza etiquetadora imprime EAN-13 con prefijo "20", PLU de 5 dígitos e importe de 5 dígitos
+    Cuando escaneo la etiqueta de "Jamón Cocido"
+    Entonces se agrega "Jamón Cocido" con el importe de la etiqueta, la cantidad derivada del precio por kg y su costo real por kg
+  ```
+
+* **HU-03 — Tickets en espera, consultor y permisos** *(RF-02, RF-26, RF-30, RF-32, RN-21)*
+  ```gherkin
+  @PC-1
+  Escenario: Pausar y retomar un ticket
+    Dado que tengo un ticket con 4 ítems
+    Cuando presiono F3, atiendo otra venta y luego presiono "Q"
+    Entonces veo el ticket en espera (persistido) y lo retomo con sus 4 ítems
+
+  @PC-1
+  Escenario: Acción sensible con PIN del Dueño
+    Dado que la caja opera con el usuario Dueño
+    Cuando intento aplicar "D" o abrir el cajón con "G"
+    Entonces se pide el PIN del Dueño y la acción queda en LOG_AUDITORIA
+
+  @PC-4
+  Escenario: Cambiar operador sin perder el ticket
+    Dado que tengo un ticket con 4 ítems en espera
+    Cuando presiono "U" e ingreso un PIN válido de Cajero
+    Entonces el nuevo operador lo ve con "Q"
+
+  @PC-4
+  Escenario: Acción sensible bloqueada para Cajero
+    Dado que el operador activo es Cajero
+    Cuando intenta anular una venta, aplicar "D" o abrir el cajón con "G"
+    Entonces se exige PIN del Dueño y la acción queda en LOG_AUDITORIA con el Cajero como usuario y el Dueño como autorizante
+  ```
+
+* **HU-04 — Offline, impresión opcional y cajón** *(RF-04, RF-05, RF-39, RF-47)*
+  ```gherkin
+  @PC-1
+  Escenario: Venta en efectivo offline sin imprimir
+    Dado que no hay internet y el modo de impresión es "Preguntar"
+    Cuando presiono Espacio, "1" e ingreso $5.000 para una venta de $4.950
+    Y presiono Enter
+    Entonces se abre el cajón, se muestra vuelto $50, no se imprime nada y la venta queda en SQLite
+    Y "P" en modo Escaneo reimprime ese ticket si el cliente lo pide
+  ```
+
+* **HU-05 — Migración desde StarPOS y alta por EAN** *(RF-12, RF-34, RF-49, RF-61, RF-62)*
+  ```gherkin
+  @PC-1
+  Escenario: Importación con formato y codificación de StarPOS
+    Dado un CSV de artículos separado por ";" en Windows-1252
+    Cuando lo subo al importador
+    Entonces detecta formato y codificación, muestra "Azúcar" correctamente
+    Y descarta "Ver1356" porque lo cubre el genérico "04" Verdulería, informándolo en el resumen
+    Y renumera los demás códigos con letras y los que chocan con genéricos o PLU, informándolo en el resumen
+
+  @PC-1
+  Escenario: Categorización asistida
+    Dado que todos los artículos llegan en la categoría "General"
+    Cuando solicito "Sugerir categorías"
+    Entonces la IA propone rubro, categoría y marca por artículo y nada se guarda sin mi confirmación
+  ```
+
+* **HU-06 — Aumento masivo, sangría, cierre y backup** *(RF-13, RF-15, RF-20, RF-25, RF-37, RF-50, RN-07)*
+  ```gherkin
+  @PC-1
+  Escenario: Aumento, sangría y Cierre Z
+    Dado que aumenté 10% la categoría "Bebidas" y registré con "R" un retiro de $50.000
+    Cuando confirmo "Z" después del arqueo ciego ("F2")
+    Entonces el arqueo descuenta el retiro, los precios previos quedan en historial, las etiquetas de Bebidas quedan en cola
+    Y se genera el backup cifrado y se guarda localmente
+
+  @PC-4
+  Escenario: Backup del Cierre Z en Drive
+    Dado que hay internet al confirmar "Z"
+    Entonces el backup cifrado además se sube a Drive; sin internet queda en cola y se sube al volver
+  ```
+
+* **HU-07 — Cuenta corriente (fiado)** *(RF-21, RF-44, RF-71)*
+  ```gherkin
+  @PC-1
+  Escenario: Venta a cuenta y cobro parcial
+    Dado que el cliente "Juan Pérez" debe $15.000
+    Cuando con "W" lo asigno a una venta de $3.000 y cobro con "5" Fiado
+    Y luego con "Alt+W" registro un pago de $10.000 en efectivo
+    Entonces su saldo queda en $8.000, ingresan $10.000 a caja y puedo enviarle el resumen por enlace wa.me
+
+  @PC-1
+  Escenario: Fiado por encima del límite
+    Dado que el cliente tiene límite $20.000 y saldo $18.000
+    Cuando cobro con "5" Fiado una venta de $5.000
+    Entonces se pide el PIN del Dueño y, si se autoriza, la acción queda en LOG_AUDITORIA
+  ```
+
+* **HU-16 — Cobros digitales en modo Manual** *(RF-06, RF-07, RF-77)*
+  ```gherkin
+  @PC-1
+  Escenario: Transferencia confirmada a mano
+    Dado que la venta es de $13.000 y el cliente transfiere a la cuenta "B"
+    Cuando presiono Espacio, "2", elijo la cuenta "B" y confirmo que vi la transferencia en el celular
+    Entonces la venta queda Confirmada con un pago de Transferencia en la cuenta "B" marcado como manual
+    Y no se abre el cajón
+
+  @PC-1
+  Escenario: Pago mixto efectivo + QR manual
+    Dado una venta de $20.000
+    Cuando cobro $7.000 con "1" Efectivo y $13.000 con "3" QR en la cuenta "B" confirmado a mano
+    Entonces la venta queda Confirmada con dos pagos, se abre el cajón y el arqueo suma $7.000 en efectivo y $13.000 en la cuenta "B"
+  ```
+
+* **HU-08 — Facturación con CUIT de la cuenta que cobra** *(RF-07, RF-10, RF-11, RF-54, RN-04, RN-09, RN-16)*
+  ```gherkin
+  @PC-3
+  Escenario: Cobro QR en la cuenta del CUIT B
+    Dado que la venta tiene productos de Almacén y Verdulería
+    Y la cuenta MP "B" pertenece al CUIT B, habilitado para ambos rubros
+    Cuando el cliente paga con el QR de la cuenta B
+    Entonces se emite Factura C del CUIT B por el total con CondicionIVAReceptorId = 5
+
+  @PC-3
+  Escenario: Pago mixto, se factura solo la parte digital
+    Dado una venta de $20.000
+    Cuando el cliente paga $7.000 en efectivo y $13.000 por transferencia a la cuenta "B" del CUIT B
+    Entonces se emite una Factura C del CUIT B por $13.000
+    Y los $7.000 en efectivo van en ticket no fiscal y abren el cajón
+
+  @PC-3
+  Escenario: Pago mixto con dos medios digitales
+    Dado una venta de $20.000
+    Cuando el cliente paga $8.000 con QR de la cuenta "A" y $12.000 con tarjeta en la terminal del CUIT B
+    Entonces se emiten dos Facturas C: CUIT A por $8.000 y CUIT B por $12.000
+
+  @PC-3
+  Escenario: Rubro no habilitado se detecta al abrir el cobro
+    Dado que el CUIT A no tiene habilitado el rubro Fiambrería
+    Cuando abro el cobro de una venta con fiambres
+    Entonces el modal no preselecciona la cuenta del CUIT A
+    Y si la elijo a mano, avisa "El CUIT A no puede facturar Fiambrería" antes de crear el cobro
+
+  @PC-3
+  Escenario: Identificación del Consumidor Final al abrir el cobro
+    Dado que el tope de identificación es $10.000.000
+    Cuando abro el cobro de una venta de $10.000.000 con transferencia
+    Entonces el modal pide DNI/CUIT/CUIL y condición IVA antes de cobrar
+  ```
+
+#### Etapa PC-5 y fase Android — Ofertas, analítica, costos y celular
+
+* **HU-09 — PWA e impresión remota (Android, AND-1)** *(RF-15, RF-23)*
+  ```gherkin
+  @AND-1
+  Escenario: Etiqueta desde el celular
+    Dado que estoy en la PWA en la red local y cambio el precio de "Yerba 500g"
+    Cuando toco "Imprimir etiqueta"
+    Entonces la Epson del local la imprime en menos de 3 segundos
+  ```
+
+* **HU-10 — Modo Mayorista offline (Android, AND-2)** *(RF-24, RF-42)*
+  ```gherkin
+  @AND-2
+  Escenario: Escaneo en el mayorista
+    Dado que la PWA tiene el snapshot de la última sincronización
+    Cuando escaneo un aceite e ingreso "Pack x 12 a $24.000"
+    Entonces muestra costo unitario $2.000 vs último costo $1.850 (+8,1%) y precio sugerido
+  ```
+
+* **HU-11 — Oferta publicada en WhatsApp** *(RF-14, RF-16, RF-56, RF-57, RN-18)*
+  ```gherkin
+  @AND-3
+  Escenario: Crear y compartir una oferta
+    Dado que creo la oferta "2 Yogures Tregar 900ml a $3.500" vigente de viernes a domingo
+    Cuando toco "Publicar" en el celular
+    Entonces se genera la imagen con foto, precio y vigencia, la IA propone el texto
+    Y se abre el menú Compartir del teléfono para elegir el canal o la lista de difusión
+
+  @PC-5
+  Escenario: Publicar una oferta desde la PC
+    Dado que la oferta "2 Yogures Tregar 900ml a $3.500" está creada
+    Cuando hago clic en "Copiar imagen", luego en "Copiar texto" y en "Abrir WhatsApp Web"
+    Entonces la imagen y el texto quedan en el portapapeles en ese orden y se abre WhatsApp Web para pegarlos
+
+  @PC-5
+  Escenario: La oferta se aplica en caja
+    Dado que la oferta está vigente
+    Cuando escaneo dos "Tregar Yogur Bebible 900ml"
+    Entonces el ticket aplica $3.500 y la venta queda asociada a la oferta
+  ```
+
+* **HU-12 — Costos con IA y rentabilidad** *(RF-22, RF-41, RF-48, RF-51, RN-17)*
+  ```gherkin
+  @PC-5
+  Escenario: Boleta de compra actualiza costos
+    Dado que subo la foto de una boleta del mayorista
+    Cuando confirmo los ítems reconocidos
+    Entonces se actualizan los costos, se marcan márgenes bajo el mínimo y el ranking pasa de "estimado" a "real" para esos productos
+  ```
+
+* **HU-13 — Visor cliente** *(RF-52)*
+  ```gherkin
+  @PC-5
+  Escenario: QR en segunda pantalla
+    Dado que "/visor-cliente" está abierto
+    Cuando cobro con "3" QR
+    Entonces el visor muestra ítems, total y el QR a pantalla completa
+  ```
+
+#### Etapa PC-6 — Compras inteligentes y control
+
+* **HU-14 — Reposición y stock opcional** *(RF-18, RF-19, RF-36, RF-43, RN-05)*
+  ```gherkin
+  @PC-6
+  Escenario: Reposición por rotación
+    Dado que el stock está desactivado para "Verdulería"
+    Cuando pido la "Lista de Reposición Semanal"
+    Entonces las ventas no exigen stock pero alimentan la lista según los más vendidos
+  ```
+
+* **HU-15 — Auditoría y precios viejos** *(RF-45, RF-46)*
+  ```gherkin
+  @PC-6
+  Escenario: Panel del Dueño
+    Dado que pasaron 45 días sin cambiar "Arroz 1kg" y un cajero anuló un ítem con PIN
+    Cuando abro el panel de control
+    Entonces veo "Arroz 1kg" como precio desactualizado y la anulación en el tablero de auditoría
+  ```
+
+#### Escenarios agregados en la v3.3 para requisitos que no tenían
+
+* **HU-17 — Devoluciones, anulaciones, señas y envases** *(RF-33, RF-35, RF-46, RN-21, RN-22)*
+  ```gherkin
+  @PC-1
+  Escenario: Devolución parcial de una venta en efectivo
+    Dado una venta confirmada de $10.000 en efectivo con "Yerba 1kg $3.000" y otros ítems
+    Cuando desde "Alt+T" devuelvo "Yerba 1kg" con motivo "Producto vencido" e ingreso el PIN del Dueño
+    Entonces salen $3.000 del cajón, el efectivo esperado baja $3.000 y la venta queda "Devuelta parcial"
+    Y la devolución queda en LOG_AUDITORIA con el motivo
+
+  @PC-1
+  Escenario: Devolución de una venta fiada
+    Dado una venta fiada de $3.000 al cliente "Juan Pérez"
+    Cuando la anulo con motivo y PIN
+    Entonces se registra un movimiento AJUSTE a favor de $3.000 en su cuenta corriente y no sale dinero del cajón
+
+  @PC-1
+  Escenario: Cancelar un ticket en curso
+    Dado un ticket en curso con 3 ítems
+    Cuando presiono "F11" y escribo el motivo
+    Entonces el ticket queda Cancelado, no suma ventas y la cancelación queda en LOG_AUDITORIA
+
+  @PC-1
+  Escenario: Seña y envase no son ventas
+    Dado que cobro una seña de $5.000 y un depósito de envase de $1.000
+    Entonces el efectivo esperado sube $6.000
+    Y el informe de ventas del día no los incluye
+  ```
+
+* **HU-18 — Caja: ingresos, redondeo y contador** *(RF-40, RF-67, RF-68, RF-69, RN-22)*
+  ```gherkin
+  @PC-1
+  Escenario: Ingreso de valores
+    Dado un turno abierto con fondo fijo $20.000
+    Cuando con "Alt+I" ingreso $10.000 con concepto "Cambio del banco"
+    Entonces el efectivo esperado pasa a $30.000 y el movimiento figura en el Cierre X
+
+  @PC-1
+  Escenario: Redondeo de efectivo a favor del cliente
+    Dado que el redondeo de efectivo está configurado en múltiplos de $50
+    Cuando cobro en efectivo una venta de $4.980
+    Entonces se agrega la línea "Redondeo −$30" y el total a cobrar es $4.950
+
+  @PC-1
+  Escenario: Billetes rápidos acumulados
+    Dado una venta de $1.700 en efectivo
+    Cuando presiono "F5" dos veces
+    Entonces el importe entregado es $2.000 y el vuelto $300
+
+  @PC-1
+  Escenario: Contador de unidades
+    Dado un ticket con "Coca-Cola 2.25L x3" y "Jamón cocido 0,250 kg"
+    Entonces el contador muestra 4 unidades (cada pesable cuenta 1) y la última línea se ve destacada en grande
+  ```
+
+* **HU-19 — Informes, resumen diario y avisos** *(RF-58, RF-64, RF-75, RF-76)*
+  ```gherkin
+  @PC-1
+  Escenario: Informe del día coincide con las ventas
+    Dado un día con 59 ventas confirmadas y una devolución
+    Cuando abro el informe del día
+    Entonces el total coincide con la suma de ventas menos la devolución
+    Y el total por medio de pago coincide con la suma de los pagos, y puedo exportarlo a CSV
+
+  @PC-4
+  Escenario: Aviso de backup fallido
+    Dado que el backup del último Cierre Z no se pudo subir a Drive
+    Cuando abro la caja
+    Entonces veo el aviso "El último backup no se subió a Drive" y también figura en el próximo Cierre Z
+
+  @PC-4
+  Escenario: Resumen diario por WhatsApp
+    Dado que confirmé el Cierre Z
+    Cuando toco "Enviar resumen"
+    Entonces se abre un enlace wa.me con ventas por medio, diferencia de caja, % de tope por CUIT y estado del backup
+
+  @PC-4
+  Escenario: Informe de aperturas de cajón y anulaciones
+    Dado que en la semana hubo 3 aperturas de cajón sin venta y 2 anulaciones
+    Cuando abro el informe de control
+    Entonces veo cada evento con fecha, usuario, autorizante y motivo
+  ```
+
+* **HU-20 — Proveedores y alerta de costo** *(RF-65, RF-66, RF-72)*
+  ```gherkin
+  @PC-1
+  Escenario: Proveedor usado en el pago a proveedores
+    Dado que doy de alta el proveedor "Distribuidora Sur"
+    Cuando con "Y" registro un pago de $40.000 a "Distribuidora Sur"
+    Entonces el efectivo esperado baja $40.000 y el pago figura en el Cierre X con el proveedor
+
+  @PC-5
+  Escenario: Costo que subió más del umbral
+    Dado que el umbral de alerta de costo es 10% y el último costo de "Aceite 1,5L" fue $1.000
+    Cuando cargo una compra con costo $1.150
+    Entonces se muestra "Subió 15%" y un precio sugerido que mantiene el margen objetivo de su categoría
+  ```
+
+* **HU-21 — Proyección de tope y recategorización** *(RF-70)*
+  ```gherkin
+  @PC-3
+  Escenario: Recordatorio de recategorización
+    Dado que es 1 de julio
+    Cuando abro la caja
+    Entonces veo el recordatorio "Recategorización hasta el 5 de agosto" con el facturado de 12 meses de cada CUIT
+
+  @PC-3
+  Escenario: Proyección de tope
+    Dado que un CUIT lleva facturado el 60% de su tope y factura en promedio el 8% del tope por mes
+    Cuando abro la pantalla Fiscal
+    Entonces muestra "A este ritmo llega al tope en 5 meses"
+  ```
+
+* **HU-22 — Plantilla de Estado de WhatsApp** *(RF-73)*
+  ```gherkin
+  @PC-5
+  Escenario: Oferta en formato Estado
+    Dado una oferta creada
+    Cuando elijo la plantilla "Estado"
+    Entonces se genera una imagen de 1080×1920 con foto, precio y vigencia
+  ```
+
+---
+
+### Parte B: Casos de Uso Detallados (`CU-XX`)
+
+#### `CU-01`: Cobro con Mercado Pago (QR, Point y Transferencia)
+* **Requisitos:** RF-06, RF-07, RF-08, RF-31, RF-77, RN-03, RN-09, RN-12, RN-16.
+* **Precondiciones:** Ticket con monto > $0; cuenta MP con token válido, sucursal y caja creadas (`external_pos_id`); internet.
+* **Flujo Principal (QR dinámico):**
+  1. El operador presiona `Espacio` y `3`. El modal preselecciona la cuenta del CUIT sugerido que tenga habilitados todos los rubros del ticket (RN-16); el operador puede cambiarla (con aviso si su CUIT no los tiene). Si el monto alcanza el tope de RN-09, pide DNI/CUIT/CUIL y condición IVA. Desde aquí el lector queda bloqueado (RN-15).
+  2. El módulo `pagos` crea un `INTENTO_COBRO` y la orden (`POST /v1/orders`, `type: qr`, `config.qr.mode: dynamic`, `config.qr.external_pos_id`, `external_reference = venta-{id}-{intento}`, `expiration_time = mp_qr_vencimiento`, header `X-Idempotency-Key` = UUID del intento).
+  3. Se muestra el QR a partir de `qr_data` (y en `/visor-cliente`).
+  4. El poller consulta `GET /v1/orders/{id}` cada 2 s hasta `processed` (o recibe la notificación si en el futuro hay webhook).
+  5. Suena el pago aprobado; en una sola transacción se guarda el `PAGO` con su ID externo (`UNIQUE`), se cierra el intento, se confirma la venta y se escribe el evento en el outbox.
+* **Alternativo A (Point):** igual, con `type: point` y la orden asignada a la terminal en modo PDV.
+* **Alternativo B (Transferencia):** `2` → se muestra alias/CVU y monto; el poller busca transferencias aprobadas con monto exacto en esa cuenta dentro de la ventana de RN-03; con 1 coincidencia no usada se ofrece confirmar; con 2+ se pide elegir; el nombre del pagador se muestra si MP lo informa.
+* **Alternativo C (Vence / Cancela):** si la orden vence o el operador cambia de medio, se cancela por API, se consulta el estado final (por si se pagó justo antes) y el intento queda `Cancelado` o `Vencido`; la venta vuelve a En curso. Un nuevo cobro crea un intento nuevo con clave nueva.
+* **Alternativo D (Modo Manual, RF-77):** sin integración o sin internet, el operador elige la cuenta y confirma a mano que vio el pago; el `PAGO` queda con `aprobado_manual = true` y sin ID externo.
+* **Excepciones:** sin respuesta de MP → "Aprobar manualmente" (Alternativo D; con PIN si el operador es Cajero), registrado en auditoría. Si más tarde aparece el pago real en MP, se vincula su ID al `PAGO` manual en lugar de crear otro.
+
+#### `CU-02`: Facturación Electrónica Multi-CUIT
+* **Requisitos:** RF-09, RF-10, RF-11, RF-38, RF-54, RF-55, RN-01, RN-02, RN-04, RN-09, RN-10, RN-11, RN-16, RN-19.
+* **Disparador:** evento `VentaConfirmada` leído del outbox por el worker fiscal. Las validaciones que necesitan al cliente o al operador (CUIT de la cuenta, `CUIT_RUBRO`, DNI de RN-09, condición IVA) ya se hicieron al abrir el cobro (CU-01 paso 1); el worker solo las verifica.
+* **Flujo Principal:**
+  1. Aplica la política (RN-01) a **cada pago**. Los pagos que no se facturan van en ticket no fiscal (RN-13). Por cada pago a facturar crea un `COMPROBANTE_FISCAL` en estado `PendienteCAE` con `pago_id`, CUIT de la cuenta (RN-16) y monto del pago (RN-04), en la misma transacción que marca el evento como tomado.
+  2. Encola cada comprobante en la cola del CUIT + Punto de Venta (RN-10). Obtiene el TA cacheado de WSAA (renueva si venció).
+  3. Pide `FECompUltimoAutorizado`, arma el comprobante (tipo 11, concepto 1, `DocTipo` 99 o el informado, `CondicionIVAReceptorId` RN-11), **guarda el número que va a usar** y llama a `FECAESolicitar`.
+  4. Guarda CAE, vencimiento, request y response; el comprobante pasa a `FacturadaCAE`.
+  5. Imprime o entrega digitalmente con QR de ARCA (RN-13) y recalcula el % de tope (RN-02).
+  6. Cuando todos los comprobantes del evento quedan resueltos, marca el evento del outbox como procesado.
+* **Alternativo (Respuesta perdida):** antes de reintentar se consulta `FECompConsultar` con el número guardado; si existe, se recupera el CAE.
+* **Alternativo (Nota de Crédito):** devolución total → una NC C (tipo 13) por cada comprobante de la venta, cada una con `CbtesAsoc` a su original. Devolución parcial → NC C sobre el comprobante del pago que se devuelve (el operador elige si hay varios), por un monto no mayor al del comprobante.
+* **Excepciones:** ARCA caído → `PendienteCAE` con reintentos y alerta a las 24 h (RN-19); rechazo por datos → `RechazadaARCA` con el mensaje de ARCA para corregir y reenviar.
+
+#### `CU-03`: Análisis de Boletas y Listas de Corredores con IA
+* **Requisitos:** RF-17 (PC-6), RF-41 (PC-5).
+* **Flujo Principal:**
+  1. El Dueño sube PDF o foto y elige proveedor y tipo.
+  2. El adaptador LLM devuelve JSON (`descripcion`, `codigo`, `unidad_pack`, `precio_costo`, `confianza`).
+  3. Se cruza con el catálogo (código, luego nombre normalizado) y se muestra la revisión: boletas → costo unitario, margen y precio sugerido; listas → comparación entre proveedores.
+  4. Ítems de baja confianza en amarillo; nada se aplica sin confirmación.
+  5. Se actualizan costos/precios con historial y las etiquetas afectadas van a la cola.
+
+#### `CU-04`: Publicar Oferta en WhatsApp
+* **Requisitos:** RF-14, RF-16, RF-56, RF-57, RN-18.
+* **Actor:** Dueño (celular o PC). **Sistemas externos:** LLM (texto, fondo de fotos), WhatsApp del teléfono.
+* **Flujo Principal:**
+  1. El Dueño crea la oferta: productos, precio o regla, vigencia. La IA puede sugerir candidatos (baja rotación, buen margen, vencimiento próximo).
+  2. Elige una plantilla (oferta única, combo, grilla, fin de semana). El frontend dibuja la imagen 1080×1350 con logo, foto sin fondo, precio y vigencia.
+  3. La IA propone el texto; el Dueño lo edita.
+  4. En la PC (PC-5): "Copiar imagen" + "Copiar texto" y se abre WhatsApp Web para pegar en el canal, la lista o el Estado. En el celular (AND-3): "Publicar" invoca la Web Share API con la imagen y el texto.
+  5. Se registra la publicación y, al terminar la vigencia, las ventas asociadas.
+* **Excepciones:** producto sin foto → plantilla sin foto o "Tomar foto ahora"; navegador sin Web Share → descarga de la imagen.
+
+#### `CU-05`: Cobro con Terminal de Tarjeta
+* **Requisitos:** RF-53, RN-08, RN-12, RN-14.
+* **Flujo Principal (adaptador integrado):**
+  1. `Espacio` → `4` → elige terminal (cada una asociada a un CUIT) y cuotas; el recargo por cuotas se agrega como línea.
+  2. Se crea un `INTENTO_COBRO` y `Cobrar(monto, id_intento)` envía el monto a la terminal.
+  3. Estados del intento: `EsperandoTerminal` → `Aprobado` / `Rechazado` / `Timeout` (7.4).
+  4. Aprobado → se guardan marca, últimos 4, cuotas, lote, cupón y autorización; se confirma la venta.
+* **Alternativo (Timeout):** `Consultar(id_intento)`; si aprobó, se confirma; si no responde, pase a carga manual con el monto completo. Nunca se reintenta sin consultar.
+* **Flujo con adaptador Manual (PC-1):** el cajero cobra en la terminal y carga marca, cuotas, cupón y lote; no hay `EsperandoPago`, la venta se confirma directo. Al cierre se concilia contra el cierre de lote. (cuenta, lote, cupón) es única (RN-12).
+
+---
+
+## 7. Modelado Visual (Diagramas Mermaid)
+
+### 7.1 Arquitectura
+
+```mermaid
+flowchart LR
+    subgraph Clientes ["Frontend Svelte - Componentes Compartidos"]
+        PC["PC Linux Mint - Tauri o Kiosco"]
+        VISOR["2da Pantalla - /visor-cliente"]
+        MOV["Celular PWA - Red local / Tailscale"]
+        MAY["Celular PWA - Modo Mayorista Offline"]
+    end
+
+    subgraph LinuxMint ["Servidor Local - Linux Mint (systemd)"]
+        subgraph Monolito ["Monolito Go + Outbox"]
+            M_POS["pos"]
+            M_CAT["catalogo"]
+            M_OFE["ofertas"]
+            M_PAG["pagos"]
+            M_FIS["fiscal (cola CUIT+PV)"]
+            M_CON["contabilidad"]
+            M_IA["compras_ia"]
+            M_BAK["backups"]
+            M_HW["hardware"]
+        end
+        DB[("SQLite WAL + OUTBOX")]
+    end
+
+    subgraph Hardware ["Mostrador"]
+        IMP["Epson 80mm"]
+        CAJ["Cajon RJ11"]
+        BAL["Balanza etiquetadora"]
+        LEC["Lector HID"]
+        TER["Terminal Payway / Point"]
+        UPS["UPS"]
+    end
+
+    subgraph Externos ["Servicios Externos"]
+        ARCA["ARCA WSAA / WSFEv1"]
+        MP["Mercado Pago Orders / Payments"]
+        PW["Payway"]
+        EAN["API Codigos"]
+        LLM["LLM Multimodal"]
+        DRIVE["Google Drive"]
+        WA["WhatsApp del celular (Compartir / wa.me)"]
+    end
+
+    PC --> Monolito
+    VISOR --> M_POS
+    MOV --> Monolito
+    MAY -.->|"snapshot al estar en WiFi/Tailscale"| Monolito
+    MOV -.->|"Web Share"| WA
+    Monolito <--> DB
+    M_HW --> IMP
+    IMP --> CAJ
+    BAL -.->|"etiqueta EAN-13"| LEC
+    LEC --> PC
+    M_FIS --> ARCA
+    M_PAG --> MP
+    M_PAG --> PW
+    MP --> TER
+    M_CAT --> EAN
+    M_IA --> LLM
+    M_BAK --> DRIVE
+```
+
+### 7.2 Modelo de Datos (`erDiagram`)
+
+> **Convenciones.** Importes en centavos (`INTEGER`), cantidades en milésimas (1 unidad = 1000; en pesables 1 g = 1), porcentajes en puntos básicos (`_pb`, 1% = 100). Fechas en UTC.
+> **Maestros** (catálogo, clientes, proveedores, usuarios, cuentas, CUITs, ofertas) llevan `created_at`, `updated_at` y `deleted_at` (borrado lógico) para sincronizar el snapshot por diferencias.
+> **Registros** (`VENTA`, `ITEM_VENTA`, `PAGO`, `INTENTO_COBRO`, `DEVOLUCION`, `COMPROBANTE_FISCAL`, `MOVIMIENTO_CAJA`, `MOVIMIENTO_CC`, `HISTORIAL_PRECIO`, `OUTBOX`, `LOG_AUDITORIA`) son de solo agregado: llevan `created_at`, cambian de estado pero **nunca se borran**.
+
+```mermaid
+erDiagram
+    USUARIO ||--o{ CAJA_TURNO : opera
+    USUARIO ||--o{ VENTA : registra
+    USUARIO ||--o{ LOG_AUDITORIA : genera
+    DISPOSITIVO ||--o{ CAJA_TURNO : usa
+    DISPOSITIVO ||--o{ LOG_AUDITORIA : origina
+    CAJA_TURNO ||--o{ VENTA : agrupa
+    CAJA_TURNO ||--o{ MOVIMIENTO_CAJA : registra
+    CAJA_TURNO ||--o{ PAGO : recibe
+
+    RUBRO ||--o{ CATEGORIA : agrupa
+    CATEGORIA ||--o{ PRODUCTO : clasifica
+    PRODUCTO ||--o{ CODIGO_BARRA : posee
+    PRODUCTO ||--o{ HISTORIAL_PRECIO : registra
+    PRODUCTO ||--o{ ITEM_VENTA : incluido_en
+    PRODUCTO ||--o{ MERMA_CONSUMO : sufre
+    PRODUCTO ||--o{ OFERTA_ITEM : participa
+    PRODUCTO ||--o{ COLA_ETIQUETA : espera
+    PRODUCTO ||--o{ COMPRA_ITEM : comprado_en
+    PROVEEDOR ||--o{ PRODUCTO : provee
+    PROVEEDOR ||--o{ COMPRA : vende
+    PROVEEDOR ||--o{ LISTA_PROVEEDOR_ITEM : cotiza
+    PROVEEDOR ||--o{ MOVIMIENTO_CAJA : cobra
+    COMPRA ||--|{ COMPRA_ITEM : contiene
+    OFERTA ||--|{ OFERTA_ITEM : contiene
+    OFERTA ||--o{ ITEM_VENTA : aplicada_en
+
+    VENTA ||--|{ ITEM_VENTA : contiene
+    VENTA ||--o{ PAGO : se_cobra_con
+    VENTA ||--o{ INTENTO_COBRO : intenta
+    VENTA ||--o{ DEVOLUCION : tiene
+    DEVOLUCION ||--o{ PAGO : reintegra
+    INTENTO_COBRO ||--o| PAGO : produce
+    PAGO ||--o| COMPROBANTE_FISCAL : se_factura_en
+    VENTA ||--o{ COMPROBANTE_FISCAL : genera
+    COMPROBANTE_FISCAL ||--o{ COMPROBANTE_FISCAL : nota_de_credito_de
+    CLIENTE ||--o{ VENTA : compra
+    CLIENTE ||--o{ MOVIMIENTO_CC : tiene
+    MOVIMIENTO_CC ||--o| PAGO : cobrado_con
+
+    CUIT_MONOTRIBUTO ||--o{ CUENTA_COBRO : posee
+    CUIT_MONOTRIBUTO ||--o{ CUIT_RUBRO : habilita
+    RUBRO ||--o{ CUIT_RUBRO : habilitado_en
+    CUENTA_COBRO ||--o{ PAGO : recibe
+    CUENTA_COBRO ||--o{ INTENTO_COBRO : usa
+    CUIT_MONOTRIBUTO ||--o{ COMPROBANTE_FISCAL : emite
+
+    USUARIO {
+        int id PK
+        string nombre
+        string rol "DUENO | CAJERO"
+        string pin_hash "Argon2id"
+        int intentos_fallidos
+        datetime bloqueado_hasta
+        boolean activo
+    }
+    DISPOSITIVO {
+        int id PK
+        string nombre
+        string tipo "CAJA | VISOR | PWA"
+        string token_hash
+        datetime ultimo_uso
+        boolean activo
+    }
+    PRODUCTO {
+        int id PK
+        string referencia UK
+        string nombre
+        string marca
+        int categoria_id FK
+        int proveedor_id FK
+        string tipo "NORMAL | PRECIO_LIBRE | PESABLE"
+        string codigo_generico "01-09, solo PRECIO_LIBRE"
+        int plu "100-399, solo PESABLE"
+        int costo_centavos "por unidad; por kg en PESABLE"
+        boolean costo_real "false = costo estimado"
+        int precio_venta_centavos
+        int precio_kg_centavos
+        int margen_estimado_pb
+        boolean controla_stock
+        int stock_milesimas
+        string foto_path
+        string nota_vencimiento
+        datetime precio_actualizado_en
+        boolean activo
+    }
+    CODIGO_BARRA {
+        string codigo PK
+        int producto_id FK
+        int unidades_por_pack
+        int precio_pack_centavos
+    }
+    HISTORIAL_PRECIO {
+        int id PK
+        int producto_id FK
+        int usuario_id FK
+        string campo "PRECIO | PRECIO_KG | COSTO"
+        int valor_anterior_centavos
+        int valor_nuevo_centavos
+        string origen "MANUAL | AUMENTO_MASIVO | COMPRA | IMPORTACION | BOLETA_IA"
+        datetime fecha_hora
+    }
+    CACHE_EAN {
+        string codigo PK
+        string fuente
+        string respuesta_json
+        datetime consultado_en
+    }
+    COLA_ETIQUETA {
+        int id PK
+        int producto_id FK
+        string motivo
+        string estado "PENDIENTE | IMPRESA | DESCARTADA"
+        datetime impresa_en
+    }
+    RUBRO {
+        int id PK
+        string nombre
+    }
+    CATEGORIA {
+        int id PK
+        int rubro_id FK
+        string nombre
+        int margen_objetivo_pb
+        boolean controla_stock
+    }
+    PROVEEDOR {
+        int id PK
+        string nombre
+        string cuit
+        string telefono
+        string contacto
+        string dias_visita
+        string notas
+        boolean activo
+    }
+    COMPRA {
+        int id PK
+        int proveedor_id FK
+        int usuario_id FK
+        date fecha
+        string numero_comprobante
+        int total_centavos
+        string origen "MANUAL | BOLETA_IA"
+        string archivo_path
+    }
+    COMPRA_ITEM {
+        int id PK
+        int compra_id FK
+        int producto_id FK
+        string descripcion
+        int cantidad_milesimas
+        int unidades_por_pack
+        int costo_unitario_centavos
+    }
+    LISTA_PROVEEDOR_ITEM {
+        int id PK
+        int proveedor_id FK
+        int producto_id FK
+        string codigo_proveedor
+        string descripcion
+        int unidades_por_pack
+        int precio_costo_centavos
+        date vigencia_desde
+        int confianza_pb
+    }
+    MERMA_CONSUMO {
+        int id PK
+        int producto_id FK
+        int usuario_id FK
+        string tipo "MERMA | CONSUMO_INTERNO"
+        int cantidad_milesimas
+        int costo_unitario_centavos
+        string motivo
+        datetime fecha_hora
+    }
+    VENTA {
+        int id PK
+        int numero_ticket UK
+        int turno_id FK
+        int usuario_id FK
+        int dispositivo_id FK
+        int cliente_id FK
+        datetime fecha_hora
+        int total_bruto_centavos
+        int ajustes_centavos "suma de lineas AJUSTE y REDONDEO"
+        int total_final_centavos
+        string estado "ver 7.4"
+        boolean facturar_manual "tecla C"
+        string motivo_cancelacion
+    }
+    ITEM_VENTA {
+        int id PK
+        int venta_id FK
+        int producto_id FK
+        int rubro_id FK
+        int oferta_id FK
+        int item_ajustado_id FK "ajuste por item"
+        string tipo "PRODUCTO | GENERICO | PESABLE | AJUSTE | REDONDEO | SENA | ENVASE"
+        string descripcion "congelada al vender"
+        int cantidad_milesimas
+        int precio_unitario_centavos
+        int importe_centavos
+        int costo_unitario_centavos
+        boolean costo_estimado
+        int devuelto_milesimas
+    }
+    INTENTO_COBRO {
+        int id PK
+        int venta_id FK
+        int numero "correlativo en la venta"
+        string medio "QR | POINT | PAYWAY | TRANSFERENCIA"
+        int cuenta_cobro_id FK
+        int monto_centavos
+        string idempotency_key UK "UUID"
+        string external_reference UK "venta-id-intento"
+        string mp_order_id
+        string estado "ver 7.4"
+        datetime vence_en
+        string respuesta_json
+    }
+    PAGO {
+        int id PK
+        int venta_id FK "una de las tres"
+        int movimiento_cc_id FK "una de las tres"
+        int devolucion_id FK "una de las tres"
+        int turno_id FK
+        int intento_cobro_id FK
+        int cuenta_cobro_id FK
+        string medio "EFECTIVO | TRANSFERENCIA | QR | TARJETA | FIADO"
+        int monto_centavos "negativo en devoluciones"
+        int vuelto_centavos
+        string estado
+        string id_externo UK
+        boolean aprobado_manual
+        int autorizado_por FK
+        string marca_tarjeta
+        string ultimos4
+        int cuotas
+        string lote
+        string cupon
+    }
+    DEVOLUCION {
+        int id PK
+        int venta_id FK
+        int usuario_id FK
+        int autorizado_por FK
+        string motivo
+        boolean total
+        int monto_centavos
+        datetime fecha_hora
+    }
+    CUENTA_COBRO {
+        int id PK
+        string cuit FK
+        string tipo "MP | POINT | PAYWAY | MANUAL"
+        string nombre
+        string alias
+        string cvu
+        string mp_user_id
+        string mp_store_id
+        string mp_external_pos_id
+        string terminal_id
+        string token_cifrado
+        boolean activo
+    }
+    CUIT_MONOTRIBUTO {
+        string cuit PK
+        string razon_social
+        string domicilio
+        date inicio_actividades
+        string iibb
+        int punto_venta
+        string categoria
+        string cert_cifrado
+        string clave_privada_cifrada
+        date cert_vence
+        string ta_cifrado
+        boolean activo
+    }
+    TOPE_MONOTRIBUTO {
+        int id PK
+        string categoria "se busca por categoria y fecha"
+        int tope_anual_centavos
+        date vigencia_desde
+    }
+    CUIT_RUBRO {
+        string cuit FK
+        int rubro_id FK
+    }
+    COMPROBANTE_FISCAL {
+        int id PK
+        int venta_id FK
+        int pago_id FK "null si factura efectivo con C"
+        string cuit FK
+        int punto_venta
+        int tipo_cbte "11 Factura C | 13 NC C"
+        int numero "se guarda antes de FECAESolicitar"
+        date fecha_cbte
+        int doc_tipo
+        string doc_nro
+        int condicion_iva_receptor
+        int monto_centavos
+        string cae
+        date cae_vto
+        int cbte_asociado_id FK
+        string estado "ver 7.4"
+        string entrega "IMPRESO | DIGITAL | RECHAZADO"
+        int intentos
+        string request_xml
+        string response_xml
+    }
+    OFERTA {
+        int id PK
+        string titulo
+        string tipo "PRECIO | COMBO | CANTIDAD"
+        int precio_centavos
+        int cantidad_minima
+        datetime vigencia_desde
+        datetime vigencia_hasta
+        datetime publicada_en
+        string imagen_path
+    }
+    OFERTA_ITEM {
+        int oferta_id FK
+        int producto_id FK
+        int cantidad_milesimas
+    }
+    CLIENTE {
+        int id PK
+        string nombre
+        string telefono
+        string doc_nro
+        int limite_centavos "0 = sin limite"
+        boolean activo
+    }
+    MOVIMIENTO_CC {
+        int id PK
+        int cliente_id FK
+        int venta_id FK
+        int turno_id FK
+        int usuario_id FK
+        string tipo "CARGO | PAGO | AJUSTE | SALDO_INICIAL"
+        int monto_centavos "positivo aumenta la deuda"
+        boolean facturado "solo CARGO"
+        string nota
+        datetime fecha_hora
+    }
+    CAJA_TURNO {
+        int id PK
+        int usuario_id FK
+        int dispositivo_id FK
+        string estado "ABIERTO | CERRADO"
+        int fondo_fijo_centavos
+        int esperado_efectivo_centavos
+        int contado_efectivo_centavos
+        int diferencia_centavos
+        datetime apertura
+        datetime cierre
+    }
+    MOVIMIENTO_CAJA {
+        int id PK
+        int turno_id FK
+        int usuario_id FK
+        string tipo "RETIRO | PAGO_PROVEEDOR | GASTO | INGRESO"
+        int proveedor_id FK
+        int monto_centavos
+        string concepto
+        datetime fecha_hora
+    }
+    OUTBOX {
+        int id PK
+        string evento
+        string payload_json
+        string estado "PENDIENTE | EN_PROCESO | PROCESADO | ERROR"
+        int intentos
+        datetime proximo_intento
+        string ultimo_error
+        datetime procesado_en
+    }
+    LOG_AUDITORIA {
+        int id PK
+        int usuario_id FK
+        int autorizado_por FK
+        int dispositivo_id FK
+        string accion "ver RN-21"
+        string entidad
+        int entidad_id
+        string detalle_json
+        datetime fecha_hora
+    }
+```
+
+Notas del modelo:
+* **Pagos.** Un `PAGO` pertenece a una venta, a un cobro de cuenta corriente (`MOVIMIENTO_CC` tipo `PAGO`) o a una devolución; exactamente uno de los tres. El fiado es un `PAGO` con medio `FIADO` y su `MOVIMIENTO_CC` tipo `CARGO`. El arqueo (RN-22) suma los `PAGO` del turno por medio y cuenta.
+* **Señas y envases** (RF-35) son líneas `SENA` / `ENVASE` de una venta: entran al arqueo por su pago y se excluyen de los informes de ventas y del ranking.
+* **Unicidad:** `PAGO.id_externo` (los `NULL` no chocan); en tarjeta Manual, `UNIQUE(cuenta_cobro_id, lote, cupon)`; `INTENTO_COBRO.idempotency_key` y `external_reference`; `CODIGO_BARRA.codigo`; `PRODUCTO.referencia`, `PRODUCTO.codigo_generico` y `PRODUCTO.plu` entre productos activos.
+* **Topes de Monotributo:** dependen de la categoría y de la fecha de vigencia, no del CUIT; el CUIT aporta su categoría.
+
+### 7.3 Secuencia: Cobro QR + Outbox + Facturación
+
+```mermaid
+sequenceDiagram
+    actor Cajero
+    participant POS as pos
+    participant PAG as pagos
+    participant MP as MP Orders API
+    participant DB as SQLite + Outbox
+    participant FIS as worker fiscal
+    participant ARCA as ARCA WSFEv1
+    participant HW as Epson
+
+    Cajero->>POS: Espacio + 3 (cuenta del CUIT sugerido con rubros habilitados)
+    POS->>POS: Valida CUIT_RUBRO y tope CF (RN-16, RN-09) y bloquea el lector
+    POS->>PAG: Cobrar QR (id_venta, monto, cuenta)
+    PAG->>DB: INTENTO_COBRO n (idempotency_key UUID, external_reference venta-id-n)
+    PAG->>MP: POST /v1/orders (X-Idempotency-Key = UUID del intento)
+    MP-->>PAG: order_id + qr_data
+    PAG-->>POS: Mostrar QR (y en visor)
+    loop cada 2 s mientras el intento esta abierto
+        PAG->>MP: GET /v1/orders/{order_id}
+    end
+    MP-->>PAG: status processed
+    PAG->>DB: Venta Confirmada + Pago (id_externo UNIQUE) + intento Aprobado + evento OUTBOX (una transaccion)
+    POS-->>Cajero: Sonido aprobado
+    FIS->>DB: Lee evento pendiente
+    FIS->>DB: Un COMPROBANTE_FISCAL PendienteCAE por pago a facturar (RN-01, RN-04)
+    FIS->>ARCA: FECompUltimoAutorizado
+    FIS->>DB: Guarda numero a usar
+    FIS->>ARCA: FECAESolicitar (CondicionIVAReceptorId)
+    alt respuesta recibida
+        ARCA-->>FIS: CAE + vencimiento
+    else respuesta perdida
+        FIS->>ARCA: FECompConsultar(numero guardado)
+        ARCA-->>FIS: CAE existente
+    end
+    FIS->>DB: Comprobante FacturadaCAE + evento procesado
+    FIS->>HW: Imprimir o entregar digital (RN-13)
+```
+
+### 7.4 Ciclos de Vida
+
+El estado de la **venta** y el estado **fiscal** son independientes: una venta puede tener varios comprobantes (uno por pago digital, RN-04), cada uno con su propio ciclo. Tampoco hay que confundir "no facturada" con "no impresa": imprimir es otra decisión (RN-13).
+
+**Venta**
+
+```mermaid
+stateDiagram-v2
+    [*] --> EnCurso: escaneo o genérico
+    EnCurso --> Pausada: F3
+    Pausada --> EnCurso: Q y retomar
+    EnCurso --> Cancelada: F11 (motivo si tiene ítems)
+    EnCurso --> EsperandoPago: Espacio + QR, Point o Transferencia integrados
+    EsperandoPago --> EnCurso: intento vencido, cancelado o rechazado
+    EsperandoPago --> Confirmada: todos los pagos aprobados (uso único)
+    EnCurso --> Confirmada: efectivo, fiado o medios en modo Manual
+    Confirmada --> DevueltaParcial: devolución parcial
+    DevueltaParcial --> DevueltaParcial: otra devolución parcial
+    Confirmada --> Anulada: devolución total
+    DevueltaParcial --> Anulada: se devuelve el resto
+```
+
+> "Confirmada" es el único punto de no retorno: venta, pagos, intento y evento del outbox se guardan en la misma transacción. Una venta con algún comprobante `PendienteCAE` no puede devolverse hasta que ese comprobante tenga CAE o se descarte. Una devolución de una venta facturada genera las NC de CU-02.
+
+**Intento de cobro (QR, Point, Payway, Transferencia integrada)**
+
+```mermaid
+stateDiagram-v2
+    [*] --> Creado
+    Creado --> EsperandoPago: orden creada o enviada a la terminal
+    EsperandoPago --> Aprobado: processed / terminal aprueba / transferencia elegida
+    EsperandoPago --> Rechazado: pago rechazado
+    EsperandoPago --> Vencido: expiration_time
+    EsperandoPago --> Cancelado: cambio de medio (cancelar por API y consultar)
+    EsperandoPago --> Timeout: sin respuesta
+    Timeout --> Aprobado: Consultar confirma la aprobación
+    Timeout --> Cancelado: Consultar sin aprobación, pasa a carga manual
+```
+
+**Comprobante fiscal**
+
+```mermaid
+stateDiagram-v2
+    [*] --> PendienteCAE: pago a facturar (RN-01)
+    PendienteCAE --> FacturadaCAE: CAE obtenido o recuperado con FECompConsultar
+    PendienteCAE --> RechazadaARCA: error de validación
+    RechazadaARCA --> PendienteCAE: corregir y reenviar
+    RechazadaARCA --> Descartado: el Dueño decide no facturar (PIN, auditado)
+    FacturadaCAE --> ConNCParcial: NC parcial
+    ConNCParcial --> ConNCParcial: otra NC parcial
+    FacturadaCAE --> AnuladaConNC: NC total
+    ConNCParcial --> AnuladaConNC: NC por el resto
+```
+
+---
+## 8. Plan de Pruebas (`CP-XX`) y Matriz de Trazabilidad
+
+### 8.1 Casos de Prueba Funcionales
+
+| ID | Escenario | Precondición | Resultado Esperado | Tipo |
+| :--- | :--- | :--- | :--- | :--- |
+| **CP-01** | `3*` + EAN + genérico `02` + mismo EAN | Caja abierta | Línea agrupada x4 (aunque los escaneos no sean consecutivos) + Pan; < 300 ms por acción. | Positivo |
+| **CP-02** | Código inexistente | Caja abierta | Alerta y "Crear producto" sin borrar el ticket. | Negativo |
+| **CP-03** | *(Diferido)* Balanza serie desconectada | Solo si se habilita `balanza_serie_enabled` (fuera de la fase PC) | "Balanza no disponible" + gramos manuales. | Negativo |
+| **CP-04** | Efectivo offline sin imprimir | Sin internet; impresión "Preguntar" | Cajón abre, vuelto correcto, nada impreso, venta en SQLite; `P` reimprime. | Borde |
+| **CP-05** | QR detectado | Cuenta MP activa con sucursal y caja | Orden en `processed` → venta confirmada, intento `Aprobado` y sonido. | Positivo |
+| **CP-06** | Dos transferencias del mismo monto | 2 pagos iguales en la ventana | Exige elegir; no cierra solo. | Borde |
+| **CP-07** | Pago mixto efectivo + digital | Venta de $20.000: $7.000 efectivo + $13.000 transferencia a la cuenta del CUIT B | Cajón abre; una sola Factura C del CUIT B por $13.000; los $7.000 en ticket no fiscal. | Borde |
+| **CP-08** | Monto en el tope de Consumidor Final | Comprobante de exactamente $10.000.000 | Pide DNI/CUIT/CUIL al abrir el cobro (igual o superior); con $9.999.999,99 no pide; con tope 0 no pide nunca. | Borde |
+| **CP-09** | Alerta 80% de tope anual | CUIT al 79% en 12 meses | Alerta amarilla; no cambia de CUIT solo; sugiere otro. | Positivo |
+| **CP-10** | ARCA caído | WSFEv1 sin respuesta | `PendienteCAE`, caja libre, alerta a las 24 h. | Negativo |
+| **CP-11** | NC total y parcial | Venta con CAE | NC C con comprobante asociado; acumulado descontado. | Positivo |
+| **CP-12** | Importación StarPOS | CSV `;` Windows-1252 y CSV `,` con comillas | Ambos importan; acentos correctos; `Ver1356` descartado (lo cubre el genérico `04`); demás códigos con letras y choques con genéricos o PLU renumerados; todo en el resumen. | Positivo |
+| **CP-13** | Alta por API EAN | Internet OK | Autocompleta y deja el foco en costo y precio. | Positivo |
+| **CP-14** | Etiqueta desde celular | Red local | Imprime en < 3 s. | Positivo |
+| **CP-15** | Retiro y merma | Turno abierto | Retiro descuenta del arqueo; merma de la ganancia. | Positivo |
+| **CP-16** | Visor cliente | Visor abierto | Ítems en vivo y QR a pantalla completa. | Positivo |
+| **CP-17** | Boleta borrosa con IA | Foto parcialmente ilegible | Ítems dudosos en amarillo; nada se aplica sin confirmar. | Negativo |
+| **CP-18** | Modo Mayorista offline | Snapshot cargado | Escanea y calcula pack con variación %. | Positivo |
+| **CP-19** | Cierre Z + backup en Drive (PC-4) | Fin de jornada | Backup cifrado local + Drive (en cola si no hay internet); restauración de prueba exitosa. | Positivo |
+| **CP-20** | Cajero sin permiso (PC-4) | Sesión Cajero | `D`, `G` o anulación piden PIN del Dueño y quedan auditados con usuario y autorizante. | Negativo |
+| **CP-21** | Un pago no cierra dos ventas | Transferencia ya usada | La segunda venta no la ofrece. | Negativo |
+| **CP-22** | Timeout de terminal | Terminal aprueba y se pierde la respuesta | `Consultar` recupera la aprobación; no hay segundo cobro. | Borde |
+| **CP-23** | Condición IVA del receptor | Homologación ARCA | Todo CAE incluye `CondicionIVAReceptorId`; sin él, la prueba falla. | Positivo |
+| **CP-24** | Respuesta ARCA perdida | Corte de red tras enviar | `FECompConsultar` recupera el CAE; numeración sin duplicados. | Borde |
+| **CP-25** | Letras en modo Búsqueda | `M` abierto | Escribir "Rexona" no dispara `R` ni `E`. | Negativo |
+| **CP-26** | Oferta aplicada al escanear | Oferta vigente 2x$3.500 | Precio aplicado y venta asociada a la oferta. | Positivo |
+| **CP-27** | Compartir oferta | Celular Android con HTTPS | Se abre el menú Compartir con imagen y texto. | Positivo |
+| **CP-28** | Rubro no habilitado | CUIT A sin Fiambrería; venta con fiambres | Al abrir el cobro no se preselecciona la cuenta del CUIT A; si se elige a mano, aviso antes de crear el cobro. | Negativo |
+| **CP-29** | Fiado | Cliente con saldo | `W` + `5` suma cargo; `Alt+W` registra pago; saldo = suma de movimientos. | Positivo |
+| **CP-30** | Corte de luz con tickets en espera | 2 tickets pausados | Al reiniciar, ambos siguen en `Q`. | Borde |
+| **CP-31** | Billete rápido | Venta de $7.300 en efectivo | `F7` ($10.000) muestra vuelto $2.700 y `Enter` cierra. | Positivo |
+| **CP-32** | Compra manual actualiza costo | Producto con costo $0 | Al cargar la compra, el costo se actualiza, queda en historial y el producto pasa a "costo real". | Positivo |
+| **CP-33** | Actualización con vuelta atrás | Versión N instalada | Se instala N+1; si falla el arranque, el comando de vuelta atrás deja N funcionando sin pérdida de datos. | Borde |
+| **CP-34** | Límite de fiado | Cliente con límite $20.000 y saldo $18.000 | Una venta fiada de $5.000 pide PIN del Dueño. | Negativo |
+| **CP-35** | Dos medios digitales en una venta | $8.000 QR cuenta del CUIT A + $12.000 tarjeta CUIT B | Dos Facturas C, una por pago, cada una con su CUIT y su monto. | Borde |
+| **CP-36** | Orden QR vencida y nuevo intento | Intento 1 vencido | El intento 2 usa `external_reference` `venta-{id}-2` y una `X-Idempotency-Key` nueva; MP acepta la orden; nunca hay dos pagos para la venta. | Borde |
+| **CP-37** | Lector durante el cobro | Modal de cobro abierto | La lectura se ignora con alerta; el total no cambia. | Negativo |
+| **CP-38** | Lector en el alta de producto | "Crear producto ahora" abierto | La lectura llena el campo código; el ticket no cambia. | Positivo |
+| **CP-39** | Mercado Pago en modo Manual (PC-1) | Sin integración MP | Transferencia y QR confirmados a mano con la cuenta elegida; aparecen en el arqueo por cuenta; no abren el cajón. | Positivo |
+| **CP-40** | Pesable por importe | Jamón a $12.000/kg; el cliente pide $1.000 | Línea de $1.000 con 0,083 kg; el importe no se recalcula. | Borde |
+| **CP-41** | Devolución parcial en efectivo | Venta de $10.000 en efectivo | Devolver un ítem de $3.000 con motivo y PIN: el efectivo esperado baja $3.000, la venta queda "Devuelta parcial" y queda auditado. | Positivo |
+| **CP-42** | Informe del día | Día con ventas y una devolución | Total = ventas − devoluciones; total por medio = suma de pagos; CSV igual a la pantalla. | Positivo |
+| **CP-43** | Redondeo de efectivo | Múltiplo $50 | Venta de $4.980 en efectivo → línea "Redondeo −$30", total $4.950. | Positivo |
+| **CP-44** | Restaurar en otra PC | Backup del último Z y frase del Dueño | Restaura en < 15 minutos con las mismas ventas; sin la frase no se puede abrir el backup. | Positivo |
+| **CP-45** | Tickets en espera al Cierre Z | 1 ticket en espera | El Cierre Z avisa; el ticket aparece en `Q` en el turno siguiente. | Borde |
+| **CP-46** | Atajos capturados | Interfaz elegida en T-PC1-08 | Todas las teclas de la sección 5 llegan a la caja sin abrir menús ni diálogos del navegador o del escritorio. | Positivo |
+| **CP-47** | Cobro digital de cuenta corriente (PC-3) | Cliente con $8.000 en cargos no facturados | `Alt+W` con QR por $5.000 → Factura C por $5.000 con el CUIT de la cuenta; los cargos quedan marcados como facturados (FIFO). | Borde |
+
+### 8.2 Matriz de Trazabilidad
+
+| Objetivo | Requisitos (`RF`) | Reglas (`RN`) | Especificación | Casos de Prueba |
+| :--- | :--- | :--- | :--- | :--- |
+| **OBJ-01** | RF-01 a 05, 26 a 33, 35, 39, 40, 46, 47, 52, 60, 63, 67, 68, 76 | RN-06, 08, 13, 15, 20, 21, 22 | HU-01 a 04, HU-13, HU-15, HU-17, HU-18, HU-19 | CP-01 a 04, 16, 20, 25, 30, 31, 34, 37, 38, 40, 41, 43, 45, 46 |
+| **OBJ-02** | RF-06, 07, 08, 31, 53, 77 | RN-03, 12, 14 | CU-01, CU-05, HU-16 | CP-05, 06, 21, 22, 36, 39 |
+| **OBJ-03** | RF-09, 10, 11, 38, 48, 54, 55, 70 | RN-01, 02, 04, 09, 10, 11, 16, 19 | CU-02, HU-08, HU-21 | CP-07 a 11, 23, 24, 28, 35, 47 |
+| **OBJ-04** | RF-12, 13, 14, 34, 37, 45, 49, 61, 62 | RN-18 | HU-05, HU-06, HU-11 | CP-12, 13, 26 |
+| **OBJ-05** | RF-17, 18, 19, 36, 41, 43, 59, 65, 66, 72 | RN-05, 17 | HU-02, HU-12, HU-14, HU-20, CU-03 | CP-17, 32 |
+| **OBJ-06** | RF-15, 16, 23, 56, 57, 73, 79 | RN-18 | HU-09, HU-11, HU-22, CU-04 | CP-14, 27 |
+| **OBJ-07** | RF-20, 21, 22, 24, 25, 42, 44, 50, 51, 58, 64, 69, 71, 74, 75, 78 | RN-07, 22 | HU-06, HU-07, HU-10, HU-18, HU-19 | CP-15, 18, 19, 29, 33, 42, 44 |
+
+---
+
+## 9. Hoja de Ruta
+
+**Transición sin carga doble:** StarPOS hoy no factura, así que el sistema nuevo puede reemplazarlo en caja desde el fin de la PC-1: todos los medios se registran en el sistema nuevo (Mercado Pago y tarjeta en modo Manual, RF-77 y RF-53) y la facturación sigue por la vía actual hasta la PC-3. StarPOS queda instalado como respaldo hasta el fin de la PC-4. No hay fecha límite: cada etapa avanza cuando cumple su criterio.
+
+### Fase PC
+
+| Etapa | Requisitos | Criterio de cierre |
+| :--- | :--- | :--- |
+| **PC-1 Fundaciones y caja en efectivo** | RF-01, 02, 04 (ticket), 05, 06 (todos los medios; digitales en Manual), 07 (cuentas Manual), 12, 13, 15 (PC), 20, 21, 25 (local), 26 (Dueño con PIN), 27–31, 33–35, 37, 39, 40, 44, 46 (registro), 47, 49, 50, 53 (Manual), 59–69, 71, 74, 77 | Una semana registrando **todas** las ventas en el sistema nuevo (efectivo, fiado, tarjeta y Mercado Pago en modo Manual); arqueo diario sin diferencias atribuibles al sistema; restauración de backup probada en otra PC. |
+| **PC-2 Mercado Pago** | RF-06 (digitales integrados), 07 (tokens, sucursal y caja), 08, 53 (Point) | Prueba de concepto de transferencias documentada; 50 cobros QR seguidos sin intervención; ningún pago asociado a dos ventas. |
+| **PC-3 ARCA** | RF-04 (factura), 09, 10, 11, 38, 54, 55, 70 | 100 comprobantes en homologación con cortes de red simulados y cero duplicados; luego una semana en producción. |
+| **PC-4 Balanza, roles y continuidad** | RF-03, 25 (Drive), 26 (Cajero), 32, 58, 75, 76 | Dos semanas sin StarPOS. **Se apaga StarPOS.** |
+| **PC-5 Ofertas, analítica y costos** | RF-14, 16, 22, 41, 48, 51, 52, 56 (PC), 57 (PC), 72, 73 | Una oferta creada, aplicada en caja y publicada en menos de 5 minutos desde la PC; ≥ 50% del monto vendido con costo real. |
+| **PC-6 Compras inteligentes y control** | RF-17, 18, 19, 36, 43, 45, 46 (tablero), 53 (Payway) | Lista de reposición semanal generada en minutos; todos los RF de la fase PC cerrados: **versión PC completa**. |
+
+### Fase Android (PWA)
+
+| Etapa | Requisitos | Criterio de cierre |
+| :--- | :--- | :--- |
+| **AND-1 PWA en red local** | RF-15 (celular), 23 | Desde el celular, por Tailscale, cambiar un precio e imprimir su etiqueta en < 3 s. |
+| **AND-2 Modo Mayorista** | RF-24, 42, 78 | Escanear y calcular un pack en el mayorista sin conexión al local. |
+| **AND-3 Celular del Dueño** | RF-56 (celular), 57 (celular), 79 | Foto de producto y publicación de una oferta con *Compartir* en < 2 minutos. |
+
+---
+
+## 10. Guía Técnica, Patrones y Riesgos
+
+### 10.1 Stack y Estructura
+
+* **Backend:** Go (binario único, goroutines para pollers y cola fiscal). Versiones y librerías fijadas en `CLAUDE.md`.
+* **Base de datos:** SQLite 3 (`journal_mode=WAL`, `foreign_keys=ON`, `synchronous=FULL`, `busy_timeout`), una conexión de escritura y un pool de lectura.
+* **Frontend:** Svelte + Vite + TailwindCSS → Tauri o navegador en kiosco en la PC; PWA en el celular. Los modos de teclado y la detección del lector viven en el frontend; el backend valida las reglas.
+* **Acceso remoto y HTTPS:** Tailscale (HTTPS válido para cámara y Web Share; acceso fuera del local), desde AND-1.
+
+```text
+pos-autoservicio/
+├── CLAUDE.md
+├── CHANGELOG.md
+├── Makefile
+├── backend/
+│   ├── cmd/server/              # Punto de entrada + inyección de adaptadores
+│   ├── internal/
+│   │   ├── shared/              # Outbox, Feature Flags, Cifrado, Auditoría, Dinero, Usuarios/PIN
+│   │   ├── pos/                 # Venta, ticket, tickets en espera, intentos de cobro, estrategias
+│   │   ├── catalogo/            # Productos, EAN, rubros, importador StarPOS, etiquetas
+│   │   ├── ofertas/             # Ofertas, plantillas, publicación
+│   │   ├── pagos/               # MP Orders/Payments, TerminalTarjeta (Manual, Point, Payway)
+│   │   ├── fiscal/              # WSAA/WSFEv1, cola CUIT+PV, topes, CUIT_RUBRO
+│   │   ├── hardware/            # Epson ESC/POS, cajón, balanza
+│   │   ├── contabilidad/        # Turnos, arqueo, retiros, fiado, mermas, analítica
+│   │   ├── compras_ia/          # Adaptador LLM (boletas, listas, categorización, textos)
+│   │   └── backups/             # VACUUM INTO, cifrado, Drive, restauración
+│   └── migrations/
+├── frontend/
+│   ├── src/
+│   │   ├── components/          # Buscador, ModalCobro, PanelGenericos, EscanerCamara, Etiquetas, DisenadorOfertas
+│   │   ├── views/               # CajaPC, VisorCliente, MovilLocal, ModoMayorista, Admin
+│   │   ├── teclado/             # Modos Escaneo/Búsqueda/Modal, detección del lector, atajos
+│   │   └── stores/              # Estado + IndexedDB
+│   └── src-tauri/               # Solo si la decisión 0001 elige Tauri
+├── config/                      # features.json, atajos.json, plantillas (valores por defecto)
+├── scripts/                     # instalar, actualizar, volver-atras, restaurar, reglas udev, unidad systemd
+├── testdata/
+│   ├── starpos/                 # CSV reales de StarPOS (Windows-1252, "," y ";")
+│   └── escpos/                  # Archivos golden de la impresora
+└── docs/
+    ├── analisis-funcional.md    # Este documento
+    ├── PLAN_IMPLEMENTACION.md
+    └── decisiones/              # Registro de decisiones técnicas (0001-interfaz-pc.md, …)
+```
+
+En producción, la configuración vigente está en `/var/lib/pos/config/` (se crea copiando `config/` en la instalación y se edita desde la pantalla Configuración); los secretos, en `/var/lib/pos/secretos/`. Todas las rutas son configurables para desarrollo y pruebas.
+
+### 10.2 Riesgos Técnicos y Mitigaciones
+
+| Riesgo | Impacto | Mitigación |
+| :--- | :--- | :--- |
+| Cámara y Web Share bloqueadas sin HTTPS | No funciona el escáner del celular ni Compartir | Tailscale con HTTPS o `mkcert`. |
+| Permisos USB/serie | El servicio no accede a Epson o balanza | Reglas `udev` y grupos `lp`/`dialout`. |
+| Duplicados en ARCA | Rechazo o doble factura | Cola por CUIT+PV + `FECompConsultar` antes de reintentar. |
+| CAE sin condición IVA del receptor | Rechazo automático desde 01/12/2026 | RN-11 + CP-23. |
+| Certificados ARCA vencidos | Se frena la facturación | Alerta 30 días antes, visible en el cierre. |
+| Event bus en memoria | Ventas sin factura tras un corte | Outbox persistente. |
+| Transferencias sin datos del pagador | Confusión al confirmar | RN-03: monto + hora; preferir QR; centavos aleatorios. |
+| Un pago usado dos veces | Venta cobrada sin dinero | `UNIQUE(id_externo)`. |
+| API QR legacy de MP | Discontinuación | API de Orders desde el inicio. |
+| Rate limit MP | HTTP 429 | Un poller por cuenta, solo con cobro abierto. |
+| Tauri/WebKitGTK consume más de lo esperado | RNF-02 no se cumple | Medir en T-PC1-08; alternativa kiosco. |
+| El navegador en kiosco se queda con atajos (`F7` navegación con cursor, `F11`, `F3`, `F6`, `Alt+E`/`Alt+F` menú) | Teclas de caja que no responden o abren diálogos | RNF-16 + CP-46 en T-PC1-08; si no se pueden capturar, Tauri o reasignar en `atajos.json`. |
+| `external_reference` repetida al reintentar un QR | MP rechaza la orden nueva o devuelve la vieja | `INTENTO_COBRO` con referencia y clave idempotente propias (RN-03, CP-36). |
+| Las transferencias al CVU no aparecen en la búsqueda de pagos | No hay detección automática | Prueba de concepto al inicio de PC-2 (T-PC2-01); si falla, sigue el modo Manual (RF-77). |
+| Lector que escanea con el modal de cobro abierto | Total distinto del monto cobrado | RN-15 + CP-37. |
+| Vuelta atrás después de migrar la base | La versión anterior no arranca con el esquema nuevo | Backup antes de migrar y restauración en la vuelta atrás (RF-74, sección 13). |
+| CUPS toma la impresora USB | El servicio no puede abrir `/dev/epson-pos` | No dar de alta la TM-T20 en CUPS; la instalación lo verifica. |
+| Corte de luz | Pérdida de las últimas ventas | UPS + `synchronous=FULL`. |
+| Catálogo desactualizado | Migración con precios de 2022 | Exportación actual obligatoria antes de PC-1. |
+| Costos en cero | Ganancias falsas | RN-17 + carga manual de compras (PC-1) + IA de boletas (PC-5). |
+| Gateways de WhatsApp no oficiales | Bloqueo del número | Fuera de alcance; solo Compartir y `wa.me`. |
+| Token de Drive vence a los 7 días | Backups que no suben | App de Google Cloud en modo producción, alcance `drive.file`. |
+| Backup con secretos | Exposición de certificados | Paquete cifrado con la clave derivada de la frase del Dueño, guardada fuera de la PC (RNF-04). |
+| Acentos rotos en la Epson | Tickets ilegibles | Página de códigos CP850/PC858. |
+
+### 10.3 Decisiones del Dueño (registro)
+
+| Fecha | Decisión |
+| :--- | :--- |
+| 27/11/2026 | Se mantiene: efectivo y fiado sin facturar por defecto (política configurable). Riesgo informado y aceptado. |
+| 27/11/2026 | CUITs compartidos entre rubros; una cuenta MP y terminal por CUIT. |
+| 27/11/2026 | **Una factura por cada pago digital** (reemplaza "una factura por venta"): en una venta de $20.000 con $7.000 en efectivo y $13.000 por transferencia o tarjeta, se factura solo $13.000 con el CUIT de la cuenta que cobró. |
+| 27/11/2026 | Migración: `Ver1356` (y cualquier código con letras que sea un genérico) se descarta; queda el genérico `04` Verdulería. |
+| 27/11/2026 | Impresión de ticket opcional; atajos con letras compatibles con StarPOS. |
+| 27/11/2026 | Tarjetas por Payway y Point mediante adaptadores. |
+| 27/11/2026 | Fiado se usa a diario (PC-1). Listas de precios y reparto no se usan hoy. |
+| 27/11/2026 | Primero la versión PC completa; después Android como PWA. Sin fecha límite. |
+| 27/11/2026 | El Dueño programa con Claude Code usando este documento, `CLAUDE.md` y `docs/PLAN_IMPLEMENTACION.md`. |
+| 27/11/2026 | Impresora: Epson TM-T20 por USB. |
+| 27/11/2026 | Se suman a la PC-1 las funciones que StarPOS tiene y faltaban (RF-64 a RF-69) y las ideas de alto valor y bajo esfuerzo (RF-70 a RF-76). |
+| 27/11/2026 | Usuarios se crean de cero. Catálogo se exporta de nuevo antes de migrar. |
+| 27/11/2026 | WhatsApp personal, sin cuenta de negocio: publicación por Compartir. |
+| 27/11/2026 | Balanza actual genérica; se comprará una etiquetadora recomendada. |
+
+**Decisiones de la revisión v3.3 (propuestas por el análisis; el Dueño puede cambiarlas):**
+
+| Tema | Decisión tomada | Dónde |
+| :--- | :--- | :--- |
+| Mercado Pago en PC-1 | Transferencia y QR en modo Manual | RF-77 |
+| PIN en PC-1 | Usuario Dueño con PIN desde la instalación | RF-26, RN-21 |
+| Claves | Clave de datos local + frase del Dueño solo para backups | RNF-04 |
+| Redondeo de efectivo | Siempre hacia abajo (a favor del cliente) | RF-40 |
+| Genéricos | `01` Fiambres, `02` Pan, `03` Facturas, `04` Verdulería, `05` Huevos, `06` Oferta | RF-59 |
+| Stock en la búsqueda | `Alt+S` en lugar de `I` | Sección 5 |
+| Balanza por puerto serie | Fuera de la fase PC | RF-03 |
+| Fiado pagado con medio digital | Se factura la parte imputada (FIFO) a cargos no facturados | RN-01 |
+| Ventana de transferencias | Desde 3 minutos antes de abrir el cobro hasta 5 minutos después | RN-03 |
+| Tickets en espera al Cierre Z | Pasan al turno siguiente | RF-20 |
+| Comprobante rechazado sin corrección | El Dueño puede descartarlo con PIN | 7.4 |
+
+### 10.4 Hardware Recomendado: Balanza Etiquetadora
+
+**Sincronización con el POS (unidireccional, por archivo):**
+1. El sistema exporta a una carpeta un archivo de PLU (PLU, nombre, precio por kg, tipo) cada vez que cambia un precio de pesable.
+2. El software del fabricante lo importa y lo transmite: Kretz **iTegra** (gratuito, hecho en Java, importa archivos de texto a la tabla de PLU y los envía a los equipos) o Systel **Qendra** (importación automática desde un CSV en una carpeta + "transmisión de novedades").
+3. La balanza imprime la etiqueta EAN-13 (prefijo + PLU + importe); en caja se escanea y el sistema identifica el producto por su PLU.
+4. El PLU de la balanza debe ser el mismo que el del sistema (plan de numeración: `100`–`199` fiambrería, `200`–`299` panadería, `300`–`399` verdulería).
+5. La balanza no envía el peso en vivo; el dato vuelve por la etiqueta.
+
+Requisitos para la compra (verificar con el vendedor antes de pagar):
+1. Imprime **etiqueta autoadhesiva con código de barras EAN-13** con importe (o peso) embebido y prefijo configurable.
+2. Permite **cargar PLUs y precios desde la PC** (USB o red), para que el sistema sincronice precios.
+3. Aprobación metrológica para uso comercial en Argentina.
+4. Que el software de carga de precios corra en Linux Mint (iTegra, al ser Java, es candidato); si no, prever una máquina virtual con Windows.
+5. Evitar variantes "solo ticket" (por ejemplo, Systel Cuora Max ST no imprime etiqueta autoadhesiva).
+
+Modelos de referencia en el mercado (precios de noviembre 2026, orientativos): Kretz Report LT 30 kg (etiqueta, USB) ~$1,25 M a $1,64 M; Kretz Report NX (USB + WiFi + TCP/IP, etiqueta) ~$1,46 M a $1,96 M; Systel Cuora Max (impresor dual etiqueta/ticket) ~$1,7 M a $2,06 M; opción económica Kretz Delta Eco 2 con impresor de etiqueta ~$0,5 M a $0,73 M. **Recomendación:** Kretz Report NX o Systel Cuora Max por la carga de precios en red; Report LT si el presupuesto es ajustado. Comprarla cuando se encare la PC-4.
+
+### 10.5 Feature Flags (`config/features.json`)
+
+```json
+{
+  "politica_facturacion": "digitales",
+  "impresion_modo": "preguntar",
+  "impresion_default": "no_imprimir",
+  "redondeo_efectivo_multiplo": 0,
+  "arca_tope_consumidor_final_centavos": 1000000000,
+  "arca_condicion_iva_receptor_default": 5,
+  "monotributo_alerta_pct": [80, 95],
+  "stock_control_global": false,
+  "balanza_serie_enabled": false,
+  "balanza_ean": { "prefijos": ["20"], "plu_digitos": 5, "valor": "importe", "valor_digitos": 5, "decimales": 0 },
+  "fiado_enabled": true,
+  "listas_precios_enabled": false,
+  "reparto_enabled": false,
+  "visor_cliente_enabled": false,
+  "ia_module_enabled": true,
+  "multi_cuit_enabled": true,
+  "terminales": ["manual"],
+  "mp_integracion_enabled": false,
+  "mp_qr_vencimiento": "PT10M",
+  "transferencia_ventana": { "antes_min": 3, "despues_min": 5 },
+  "agrupar_escaneos": true,
+  "lector_umbral_ms": 50,
+  "mas_usados": { "cantidad": 16, "dias": 7 },
+  "pin_intentos_max": 5,
+  "alerta_costo_pb": 1000,
+  "precio_desactualizado_dias": 30,
+  "pendiente_cae_alerta_horas": 24,
+  "cert_arca_alerta_dias": 30
+}
+```
+
+Todos los valores son configurables desde la pantalla Configuración (cambio auditado, RN-21). `redondeo_efectivo_multiplo: 0` = sin redondeo.
+
+### 10.6 Pendientes Abiertos
+
+1. Exportación completa y actual del catálogo de StarPOS (y, si es posible, acceso de solo lectura a su base para traer ventas históricas).
+2. Significado del medio "VALE OFERTAS" (no se migra hasta aclararlo; las ventas históricas lo mapean a "Otro").
+3. Qué sistema se usa hoy para facturar y cuántos CUITs, cuentas MP y terminales habrá al arrancar.
+4. Actividades inscriptas de cada CUIT para cargar `CUIT_RUBRO` (con el contador).
+5. Credenciales de desarrollador de Payway para el adaptador integrado.
+6. Lista de fiambres, panes y verduras por kilo con su precio para cargar el panel lateral (RF-63).
+7. Modelo exacto de la TM-T20 (II, III, IV o X): figura en la etiqueta de abajo; cambia la página de códigos, el corte y si imprime QR nativo (RF-04).
+8. **Urgente, fuera del sistema:** verificar que el sistema que se usa hoy para facturar envíe `CondicionIVAReceptorId`; ARCA rechaza los pedidos sin ese dato desde el 01/12/2026.
+9. RAM total y modelo de la PC del local (para RNF-02).
+10. CSV de StarPOS actuales copiados en `testdata/starpos/` (necesarios para T-PC1-06).
+11. Datos del comercio para el encabezado del ticket (nombre de fantasía, dirección, teléfono).
+12. Qué es "Oferta" en el genérico `06` hoy (hasta la PC-5 se usa como genérico; después lo reemplazan las Ofertas).
+
+---
+
+## 11. Inventario de Pantallas (Fase PC)
+
+| Pantalla | Contenido principal | Etapa |
+| :--- | :--- | :--- |
+| Caja | Campo de código, ticket, totales y unidades, panel lateral (Más usados + categorías), indicador de modo de teclado, avisos | PC-1 |
+| Modal de cobro | Medios `1`–`5`, pagos mixtos, billetes rápidos, cuentas de cobro (filtradas por rubros), DNI si corresponde, vuelto, impresión sí/no, QR | PC-1/PC-2/PC-3 |
+| Recuadro de pesable | Gramos ↔ importe, precio por kg | PC-1 |
+| Búsqueda de artículos | Resultados por nombre/código, stock (`Alt+S`) si está activo | PC-1 |
+| Tickets en espera | Lista y retomar | PC-1 |
+| Clientes y cuenta corriente | Alta, límite, movimientos, cobro, lista de deudores | PC-1 |
+| Caja: apertura, movimientos y cierres | Fondo fijo, retiros, ingresos, pagos a proveedores, arqueo ciego, X, Z | PC-1 |
+| Consultar ventas | Búsqueda, reimprimir, anular, NC | PC-1/PC-3 |
+| Productos | ABM, códigos, pesables/PLU, categorías y rubros, historial, aumento masivo, etiquetas | PC-1 |
+| Importador | Archivo, mapeo, vista previa, categorización IA, resumen | PC-1 |
+| Proveedores y compras | ABM de proveedores, carga manual de compras | PC-1 |
+| Informes | Ventas por día/medio/producto/rubro, exportación | PC-1 |
+| Configuración | Feature flags, atajos, impresora, datos del comercio, genéricos, cuentas de cobro, PIN del Dueño, backups, actualización (usuarios Cajero en PC-4) | PC-1/PC-4 |
+| Fiscal | CUITs, certificados, topes, rubros habilitados, comprobantes, proyección | PC-3 |
+| Salud del sistema | Backups, disco, certificados, pendientes | PC-4 |
+| Ofertas | ABM, plantillas, imagen, publicación, carteles A4 | PC-5 |
+| Analítica | Ranking, rentabilidad real/estimada, mermas, exportación por CUIT | PC-5 |
+| Compras IA | Subida de boletas y listas, revisión, aplicación | PC-5/PC-6 |
+| Reposición y proveedores | Lista sugerida, agenda | PC-6 |
+| Auditoría | Tablero de acciones sensibles | PC-6 |
+| Visor cliente (`/visor-cliente`) | Ítems, total, QR | PC-5 |
+
+### 11.1 Contenido mínimo de los impresos
+
+**Ticket no fiscal (PC-1):** nombre de fantasía, dirección y teléfono del comercio; fecha y hora; número de ticket; operador; ítems (descripción, cantidad o peso, precio unitario, importe); líneas de ajuste; total; pagos por medio y vuelto; cliente y saldo si es fiado; leyenda **"Documento no válido como factura"**; si algún comprobante quedó `PendienteCAE`, la leyenda "Comprobante en trámite".
+
+**Factura C (PC-3):** además, razón social, CUIT, domicilio, IIBB, inicio de actividades y condición frente al IVA del emisor; tipo y número (`PV-número`); datos y condición IVA del receptor; leyenda "A CONSUMIDOR FINAL" cuando corresponda; CAE, vencimiento del CAE y QR de ARCA. Una factura por cada pago digital (RN-04); si la venta tiene varias, se imprimen seguidas.
+
+**Etiqueta de góndola 80 mm (PC-1):** nombre, precio grande, precio por kg y por 100 g en pesables y fiambres, código de barras si tiene EAN, fecha de actualización del precio.
+
+**Ticket interno de retiro, ingreso o pago a proveedor:** tipo, monto, concepto o proveedor, operador, fecha y hora.
+
+## 12. Definición de Terminado (aplica a cada requisito)
+
+Un requisito está terminado cuando:
+1. Cumple su descripción y sus escenarios Gherkin con la etiqueta de la etapa en curso.
+2. Tiene pruebas automáticas del dominio y, si toca un sistema externo, pruebas con el adaptador falso (ARCA, MP, terminal, balanza, impresora).
+3. Los importes están en centavos y las operaciones externas son idempotentes.
+4. Funciona sin internet cuando el requisito no depende de la red.
+5. Las acciones sensibles de RN-21 quedan en `LOG_AUDITORIA`.
+6. Los atajos y la ayuda (`H`) están actualizados si el requisito agrega teclas.
+7. El `CHANGELOG` refleja el cambio. Si hizo falta cambiar el documento maestro, el cambio se propuso y el Dueño lo aprobó antes de editarlo.
+
+## 13. Instalación y Operación en Linux Mint
+
+1. **Usuario del servicio:** `pos`, en los grupos `lp` y `dialout`.
+2. **Impresora TM-T20 (USB):** al conectarla, el módulo `usblp` crea `/dev/usb/lp0`. Regla `udev` para el nombre fijo `/dev/epson-pos`. La impresora **no** se da de alta en CUPS. Prueba: `echo "prueba" > /dev/epson-pos`.
+3. **Servicio:** binario en `/opt/pos/current/`, unidad `systemd` `pos.service` con `Restart=always`, datos en `/var/lib/pos/` (base, backups, `config/`, `secretos/`). El backend escucha en `127.0.0.1` (RNF-04).
+4. **Primer arranque:** se genera la clave de datos (`/var/lib/pos/secretos/clave-datos`, `0600`), se pide al Dueño su PIN y la frase para backups (se le recuerda anotarla fuera de la PC) y se cargan los datos del comercio.
+5. **Interfaz:** inicio de sesión automático del usuario de caja y apertura de la caja a pantalla completa (Tauri o navegador en modo kiosco, según `docs/decisiones/0001-interfaz-pc.md`).
+6. **Reloj:** NTP activo (`timedatectl set-ntp true`); zona horaria America/Argentina/Buenos_Aires.
+7. **UPS:** NUT configurado para apagar ordenadamente.
+8. **Actualización (RF-74):** el comando descarga la versión nueva a `/opt/pos/releases/<versión>` y verifica su suma de control, hace un backup completo, cambia el enlace `current` y reinicia; la versión nueva aplica sus migraciones al arrancar. Si el servicio no levanta en 60 s, vuelve al enlace anterior **y restaura el backup previo a la migración** (como el servicio no arrancó, no hubo ventas que perder).
+9. **Restauración (RNF-11):** instalar en PC nueva, copiar el último backup, ingresar la frase del Dueño y ejecutar la restauración; se recupera también la clave de datos envuelta en el backup.

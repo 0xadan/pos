@@ -1,0 +1,48 @@
+---
+name: arca-wsfev1
+description: Facturación electrónica ARCA para monotributistas del POS — WSAA (TRA firmado, TA cacheado), WSFEv1 (FECompUltimoAutorizado, FECAESolicitar con CondicionIVAReceptorId, FECompConsultar, FEParamGetCondicionIvaReceptor), Factura C 11 y NC C 13, cola por CUIT+PV, idempotencia por número guardado, QR de ARCA, contingencia y topes de Monotributo. Usala en todo el módulo fiscal (etapa PC-3) y cuando se planifique algo que dependa de él.
+---
+
+# ARCA: WSAA + WSFEv1
+
+Fuentes: documento maestro CU-02, RF-09/10/11/38/54/55/70, RN-01/02/04/09/10/11/16/19, 7.3, 7.4. **Verificar con `investigador-apis` lo vigente antes de implementar** (ARCA cambia normas y URLs).
+
+## Entornos
+| Servicio | Homologación (pruebas) | Producción |
+| :--- | :--- | :--- |
+| WSAA | `https://wsaahomo.afip.gov.ar/ws/services/LoginCms` | `https://wsaa.afip.gov.ar/ws/services/LoginCms` |
+| WSFEv1 | `https://wswhomo.afip.gov.ar/wsfev1/service.asmx` | `https://servicios1.afip.gov.ar/wsfev1/service.asmx` |
+`make test` usa el **adaptador falso**; la homologación se usa en pruebas manuales/controladas. Producción **nunca** en pruebas (guardarraíles lo bloquea).
+
+## WSAA
+- TRA (XML con `uniqueId`, `generationTime`, `expirationTime`, `service=wsfe`) firmado CMS/PKCS#7 con el certificado y la clave del CUIT → `loginCms` → TA (`token`, `sign`, vence ~12 h).
+- La biblioteca estándar de Go no firma CMS: hace falta una librería o `openssl` → **ADR en T-PC3-01**.
+- TA cacheado **cifrado** en disco (`ta_cifrado`) y reutilizado hasta vencer (criterio de T-PC3-01). WSAA rechaza horas desfasadas: NTP activo (RNF-15).
+
+## WSFEv1 — Factura C (11) / NC C (13)
+1. `FECompUltimoAutorizado(PtoVta, CbteTipo)` → `n`.
+2. **Guardar `n+1` en el comprobante** (estado `PendienteCAE`) antes de enviar.
+3. `FECAESolicitar` con: `CantReg 1`, `CbteTipo`, `Concepto 1` (productos), `DocTipo` (99 sin identificar / 96 DNI / 80 CUIT / 86 CUIL) y `DocNro` (0 si 99), `CbteDesde = CbteHasta = n+1`, `CbteFch` (aaaammdd, hora de Buenos Aires), `ImpTotal = ImpNeto` (C sin IVA discriminado), `ImpIVA 0`, `ImpTrib 0`, `ImpOpEx 0`, `MonId PES`, `MonCotiz 1`, **`CondicionIVAReceptorId`** (5 = Consumidor Final por defecto, RN-11), y en NC `CbtesAsoc` con el comprobante original.
+4. Respuesta `A` → CAE + `CAEFchVto` → `FacturadaCAE`. `R` → `RechazadaARCA` con observaciones legibles.
+5. **Respuesta perdida / error de red** → `FECompConsultar(CbteTipo, PtoVta, n+1)`: si existe, recuperar el CAE; si no, reintentar con el mismo número (RN-10, CP-24).
+- Valores de condición IVA desde `FEParamGetCondicionIvaReceptor` (cacheados).
+- Importes como string con 2 decimales **desde centavos sin float**.
+
+## Cola y orden
+Una cola por **CUIT + Punto de Venta**, procesada de a un comprobante (la numeración es secuencial). Varias colas en paralelo están bien.
+
+## Política (Strategy, RN-01 / RN-04 / RN-16)
+- Cada pago digital (Transferencia, QR, Tarjeta) → su comprobante, por su monto, con el CUIT **de la cuenta que cobró**.
+- Efectivo y fiado → ticket no fiscal; con `C`, comprobante aparte con el CUIT sugerido.
+- `Alt+W` digital: imputación FIFO a cargos y factura la parte imputada a cargos no facturados.
+- Validaciones con el cliente presente **al abrir el cobro** (`CUIT_RUBRO`, DNI desde el tope **igual o superior**, condición IVA). El worker solo verifica.
+
+## QR de ARCA (en la factura impresa)
+`https://www.afip.gob.ar/fe/qr/?p=` + base64 de un JSON `{ver, fecha, cuit, ptoVta, tipoCmp, nroCmp, importe, moneda, ctz, tipoDocRec, nroDocRec, tipoCodAut:"E", codAut}`. Verificar formato vigente.
+
+## Contingencia y topes
+- `PendienteCAE` → alerta a las 24 h; ARCA no acepta comprobantes con más de 5 días corridos (RN-19).
+- Tope anual: Facturas − NC de los últimos 12 meses por CUIT; topes por categoría con vigencia; alertas 80/95%; proyección; recordatorio en enero y julio. Nunca cambia de CUIT solo.
+
+## Secretos
+Certificado, clave privada y TA cifrados con la clave de datos; nunca en logs, en la API ni en el repositorio. Request/response XML guardados sin `token`/`sign`.

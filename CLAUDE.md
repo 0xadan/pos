@@ -1,0 +1,103 @@
+# CLAUDE.md — POS a medida (reemplazo de StarPOS)
+
+Sistema de punto de venta para un almacén, verdulería y fiambrería en Argentina. Corre en una PC con Linux Mint. Primero se construye la **versión PC completa** (etapas PC-1 a PC-6) y después la **fase Android como PWA** (AND-1 a AND-3).
+
+## Documentos que mandan
+
+- `docs/analisis-funcional.md`: documento maestro (v3.3). Es la fuente de verdad de requisitos (`RF-XX`), reglas (`RN-XX`), casos de uso y pruebas (`CP-XX`).
+- `docs/PLAN_IMPLEMENTACION.md`: lista de tareas en orden. **Trabajar una tarea por sesión.**
+- `docs/decisiones/`: decisiones técnicas registradas (`0001-interfaz-pc.md`, …). Si una decisión cambia algo de este archivo, se actualiza este archivo.
+- `CHANGELOG.md`: anotar cada cambio visible.
+
+Antes de programar una tarea: leer su entrada en el plan y las secciones del documento maestro que cita. Si algo no está en el documento, **preguntar**; no inventar requisitos ni ampliar el alcance. **No editar el documento maestro por cuenta propia**: si hace falta un cambio, proponerlo y esperar la aprobación del Dueño.
+
+Los escenarios Gherkin llevan la etiqueta de su etapa (`@PC-1`, `@PC-4`…). Una tarea cumple solo los escenarios de la etapa en curso; las teclas de etapas posteriores se muestran deshabilitadas en la ayuda `H`.
+
+## Stack (versiones fijas)
+
+Las versiones exactas se anotan acá en T-PC1-01 y no se cambian sin una decisión en `docs/decisiones/`.
+
+- **Backend:** Go (versión estable al iniciar T-PC1-01, fijada en `go.mod`), un solo binario (`backend/cmd/server`).
+  - HTTP: `net/http` de la biblioteca estándar (patrones de ruta con método), sin framework.
+  - SQLite: `modernc.org/sqlite` (sin CGO). WAL, una conexión de escritura y un pool de lectura.
+  - Migraciones: SQL numeradas en `backend/migrations/`, embebidas con `embed` y aplicadas por un runner propio al arrancar.
+  - Logs: `log/slog` con un filtro que nunca escribe secretos.
+  - Cripto: `crypto/aes` + `crypto/cipher` (GCM) y `golang.org/x/crypto/argon2` (Argon2id).
+  - WebSocket: `github.com/coder/websocket`.
+- **Frontend:** Svelte 5 (runas) + TypeScript + Vite + Tailwind CSS 4, en `frontend/`, con `pnpm` y Node LTS. Se usa en la PC (Tauri 2 o navegador en kiosco, según `docs/decisiones/0001-interfaz-pc.md`) y, más adelante, como PWA.
+- **Comunicación:** HTTP JSON + WebSocket. Toda función disponible en la PC tiene que estar expuesta por API, porque la fase Android reutiliza el mismo backend.
+
+## Comandos
+
+- `make dev`: backend + frontend en modo desarrollo con adaptadores falsos.
+- `make test`: pruebas unitarias y de integración (Go + Vitest). Tiene que pasar antes de cerrar una tarea.
+- `make test-e2e`: flujos de caja con Playwright (más lentos). Tiene que pasar antes de cerrar una tarea que toque la caja.
+- `make lint`: `go vet`, `staticcheck`, `eslint`.
+- `make build`: binario + frontend compilado en `dist/`.
+
+Hasta T-PC1-08 no existe el frontend: `test` y `lint` corren solo la parte de Go. Si un comando todavía no existe, crearlo en el `Makefile` como parte de T-PC1-01.
+
+## Arquitectura (hexagonal)
+
+- Módulos en `backend/internal/`: `shared`, `pos`, `catalogo`, `ofertas`, `pagos`, `fiscal`, `hardware`, `contabilidad`, `compras_ia`, `backups`.
+- El dominio no importa adaptadores. Cada sistema externo es un **puerto** (interfaz) con un adaptador real y uno falso: impresora, cajón, balanza, ARCA, Mercado Pago, terminal de tarjeta, API de códigos, LLM, Google Drive.
+- Los efectos posteriores a confirmar una venta (facturar, imprimir, auditar) van por el **outbox**: el evento se guarda en la misma transacción que la venta y lo procesan workers. El outbox entrega **al menos una vez**: cada manejador tiene que ser idempotente. Nunca llamar a ARCA o a la impresora dentro de la transacción de la venta.
+- Hay tres máquinas de estados explícitas (documento maestro 7.4): **venta**, **intento de cobro** y **comprobante fiscal**. El estado fiscal vive en cada comprobante, no en la venta. No agregar estados sin actualizar el diagrama (con aprobación).
+- Los modos de teclado y la detección del lector viven en el frontend (`frontend/src/teclado/`); el backend valida las reglas igual (por ejemplo, rechaza agregar ítems a una venta con un cobro abierto).
+
+## Reglas que no se rompen
+
+- **Dinero en centavos `int64`**, cantidades en milésimas y porcentajes en puntos básicos. Nada de `float` para importes. El redondeo (al centavo, **mitad lejos de cero**) vive solo en `shared/dinero`. El redondeo de efectivo es siempre hacia abajo.
+- **Una factura por cada pago digital** (RN-04): una venta mixta puede tener varios comprobantes; el efectivo y el fiado no se facturan salvo con `C`.
+- **Validaciones fiscales al abrir el cobro**, con el cliente presente: cuenta cuyo CUIT tenga los rubros del ticket (`CUIT_RUBRO`), DNI desde el tope de RN-09 (**igual o superior**), condición IVA. El worker fiscal solo verifica.
+- **Idempotencia** en toda operación externa:
+  - ARCA: guardar el número antes de `FECAESolicitar` y consultar `FECompConsultar` antes de reintentar.
+  - Mercado Pago: cada orden es un `INTENTO_COBRO`; `external_reference = venta-{id}-{intento}` (MP la exige única por orden) y `X-Idempotency-Key` = UUID del intento. **Nunca usar el id de venta como clave**: si una orden vence, el próximo intento lleva clave y referencia nuevas.
+  - Terminales: `Consultar` por intento antes de reintentar.
+
+  Nunca reintentar un cobro a ciegas.
+- **Un pago externo, una venta**: `UNIQUE` sobre el ID externo del pago; en tarjeta Manual, `UNIQUE(cuenta, lote, cupón)`.
+- **ARCA**: todo `FECAESolicitar` lleva `CondicionIVAReceptorId` (5 = Consumidor Final por defecto). Una cola por CUIT + Punto de Venta. El CUIT emisor es el dueño de la cuenta que cobró (RN-16).
+- **Pruebas automáticas** (`make test`, `make test-e2e`): nunca ARCA producción, nunca credenciales reales de Mercado Pago, nunca la impresora real. Se usan homologación o adaptadores falsos. Las pruebas manuales que el plan marca **[Persona]** (impresión real en T-PC1-17, transferencias reales en T-PC2-01) las hace el Dueño, fuera de `make test`, y sus credenciales nunca entran al repositorio.
+- **Secretos** (certificados, tokens, claves) nunca en el repositorio ni en logs. Se cifran (AES-256-GCM) con la **clave de datos** local (`/var/lib/pos/secretos/clave-datos`, `0600`); la **frase del Dueño** solo cifra backups (RNF-04). Las rutas son configurables: en pruebas se usan carpetas temporales.
+- **Auditoría**: las acciones de RN-21 quedan en `LOG_AUDITORIA` y las que lo indican piden PIN del Dueño. Las tablas de registro (ventas, pagos, comprobantes, movimientos, historial, outbox, auditoría) son de solo agregado: nunca se borran.
+- **Offline primero**: efectivo, fiado, medios en modo Manual, búsqueda y cierre funcionan sin internet.
+- **Teclado** (RN-15): el mapa de atajos vive en `config/atajos.json` (documento maestro sección 5). En modo Escaneo las letras son comandos; en Búsqueda y Modal no. Una lectura del lector (ráfaga a menos de `lector_umbral_ms` terminada en `Enter`):
+  - en Escaneo y Búsqueda, se agrega al ticket;
+  - en un modal con campo de código (alta de producto, consultor, compras), llena ese campo;
+  - en el modal de cobro, el recuadro de pesable y los demás modales, se ignora con sonido de error.
+- **Red**: en la fase PC el backend escucha solo en `127.0.0.1`.
+
+## Hardware
+
+- Impresora Epson TM-T20 por USB: `/dev/epson-pos` (regla udev sobre `/dev/usb/lp0`), ESC/POS crudo, página de códigos PC858 para acentos y ñ. No se da de alta en CUPS. El cajón se abre con `ESC p` a través de la impresora, solo cuando el cobro incluye efectivo o con `G`.
+- QR de la factura con `GS ( k` si el modelo lo soporta; si no, como imagen (`GS v 0`).
+- En desarrollo, `FakeImpresora` escribe los bytes a un archivo; las pruebas comparan contra archivos "golden" en `testdata/escpos/`.
+- Balanza (PC-4): lectura de etiquetas EAN-13 (formato en `config/features.json` → `balanza_ean`) y exportación de PLU a archivo para el software del fabricante. No hay peso en vivo por puerto serie en la fase PC.
+
+## Pruebas
+
+- Go: pruebas de tabla para el dominio; pruebas de integración con SQLite en un archivo temporal y adaptadores falsos.
+- Frontend: Vitest para lógica (modos de teclado, detección del lector, cálculo de pesables) y Playwright para flujos de caja.
+- Cada requisito que se cierra tiene al menos una prueba que cita su ID (`// RF-63`) y cubre los `CP-XX` relacionados.
+- Datos de prueba de StarPOS en `testdata/starpos/` (CSV en Windows-1252, separadores `,` y `;`).
+
+## Convenciones
+
+- Nombres de dominio en español, iguales al documento maestro (`Venta`, `ItemVenta`, `IntentoCobro`, `Comprobante`, `CuentaCobro`). Infraestructura puede ir en inglés.
+- IDs: enteros autoincrementales en SQLite; los UUID solo para claves idempotentes y tokens.
+- Fechas: se guardan en UTC; se muestran y se informan a ARCA en America/Argentina/Buenos_Aires.
+- Configuración: valores por defecto en `config/` del repositorio; en producción, la vigente está en `/var/lib/pos/config/`.
+- Commits en español, en imperativo, con el ID de la tarea: `T-PC1-10: agrupación de escaneos`.
+- Migraciones SQL numeradas en `backend/migrations/`; nunca editar una migración ya aplicada; solo hacia adelante (la vuelta atrás de una actualización restaura el backup previo, RF-74).
+- Mensajes al usuario en español rioplatense, cortos y sin jerga técnica.
+
+## Definición de terminado
+
+Ver documento maestro, sección 12. En resumen:
+- escenarios Gherkin de la etapa cumplidos y pruebas en verde;
+- centavos e idempotencia respetados;
+- funciona offline si corresponde;
+- auditoría y PIN según RN-21;
+- ayuda de atajos y `CHANGELOG` actualizados;
+- cambios al documento maestro solo con aprobación.

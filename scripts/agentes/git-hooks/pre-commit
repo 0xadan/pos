@@ -1,0 +1,17 @@
+#!/bin/sh
+# Hook de pre-commit del kit de agentes del POS (vale para cualquier herramienta o persona).
+# Se activa con: sh scripts/agentes/instalar-hooks.sh
+set -e
+RAIZ="$(git rev-parse --show-toplevel)"
+cd "$RAIZ"
+
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "pre-commit: falta python3; no se pudieron correr los guardarraíles." >&2
+  exit 1
+fi
+
+# 1. Adaptadores (AGENTS.md, plugin, subagentes) sincronizados con .agents/ y CLAUDE.md
+python3 -B scripts/agentes/generar.py --check
+
+# 2. Guardarraíles sobre lo que se va a commitear
+python3 -B scripts/agentes/guardarrailes.py --staged

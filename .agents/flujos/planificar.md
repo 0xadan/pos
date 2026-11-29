@@ -1,0 +1,13 @@
+---
+name: planificar
+description: Fases de contexto, análisis y plan de una tarea, terminando en la parada de aprobación del plan. No escribe código.
+argumento: "<ID de la tarea>"
+---
+
+# Planificar {{ARGUMENTOS}}
+
+1. F0 y F1 de `.agents/ORQUESTADOR.md` (si `01-analisis.md` ya existe y está vigente, reutilizalo).
+2. F2: `arquitecto` + `qa-pruebas` → `docs/tareas/{{ARGUMENTOS}}/02-plan.md`.
+3. **🛑 Resumen del plan (archivos + pruebas, 10–25 líneas) y "¿Lo apruebo así o cambiamos algo?".**
+4. Con la aprobación, anotá en `ESTADO.md`: `plan aprobado: sí (fecha)` y `fase: F3 — lista para implementar`. Si pide cambios, ajustá el plan y volvé a preguntar.
+5. No implementes en este flujo: para eso está `implementar` o `tarea`.

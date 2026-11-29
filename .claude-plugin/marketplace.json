@@ -1,0 +1,13 @@
+{
+  "name": "pos-local",
+  "owner": {
+    "name": "Dueño del POS"
+  },
+  "plugins": [
+    {
+      "name": "pos",
+      "source": "./plugins/pos",
+      "description": "Kit multiagente del POS a medida"
+    }
+  ]
+}

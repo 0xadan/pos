@@ -1,0 +1,8 @@
+{
+  "name": "pos",
+  "version": "1.0.0",
+  "description": "POS a medida: orquestador multiagente, subagentes especialistas, comandos por tarea, skills de dominio y guardarraíles. Generado desde .agents/.",
+  "author": {
+    "name": "Dueño del POS"
+  }
+}

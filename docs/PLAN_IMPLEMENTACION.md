@@ -1,0 +1,220 @@
+# Plan de Implementación — POS a medida (para trabajar con Claude Code)
+
+Este plan parte el documento maestro (`docs/analisis-funcional.md`, v3.3) en tareas chicas, en orden de dependencias. Cada tarea entra en una sesión de Claude Code, deja el sistema funcionando y tiene un criterio de aceptación verificable.
+
+## Cómo usar este plan
+
+1. Elegí la primera tarea no tildada.
+2. Abrí una sesión nueva de Claude Code en el repositorio y pegá:
+
+   ```text
+   Tarea T-PC1-XX del docs/PLAN_IMPLEMENTACION.md.
+   Leé CLAUDE.md, la tarea y las secciones del documento maestro que cita.
+   Antes de programar, mostrame un plan corto de archivos y pruebas.
+   No amplíes el alcance; si falta información, preguntame.
+   Si creés que hay que cambiar el documento maestro, proponé el cambio y esperá mi aprobación.
+   ```
+
+3. Revisá el plan que te propone, aprobalo y dejalo trabajar.
+4. Corré `make test` y probá a mano el criterio de aceptación.
+5. Tildá la tarea, hacé commit y pasá a la siguiente.
+
+Regla de oro: **no empezar una etapa hasta cerrar el criterio de la anterior** (documento maestro, sección 9).
+
+Marcas:
+- **[Persona]**: la tarea necesita que vos hagas algo que Claude Code no puede (medir en la PC del local, probar la impresora real, operar la caja, hacer transferencias reales, cargar certificados).
+- **[Bloquea]**: no se puede empezar sin el pendiente indicado (documento maestro 10.6).
+
+Dependencias entre etapas: cada tarea supone hechas todas las anteriores de la lista.
+
+---
+
+## Fase PC
+
+### PC-1 — Fundaciones y caja
+
+**Base técnica**
+
+- [ ] **T-PC1-01 Repositorio y esqueleto.** Estructura de carpetas (doc 10.1), módulo Go en `backend/`, router HTTP con `/salud`, carga de configuración (rutas configurables para desarrollo y pruebas), logs con `slog` y filtro de secretos, `Makefile` (`dev`, `test`, `lint`, `build`; hasta T-PC1-08 `test` y `lint` corren solo Go), `CHANGELOG.md`, `docs/decisiones/`.
+  *Acepta:* `make test` y `make lint` en verde; `GET /salud` responde 200.
+- [ ] **T-PC1-02 Dinero y cantidades.** Tipos `Centavos`, `Milesimas` y `PuntosBasicos`; redondeo al centavo mitad lejos de cero; formato `$1.250,50`; pesables por gramos y por importe (RN-06); prorrateo de ajustes (RN-08); redondeo de efectivo hacia abajo (RF-40).
+  *Acepta:* pruebas de tabla, incluidas: $12.000/kg × 250 g = $3.000; $1.000 a $12.000/kg = línea de $1.000 con 83 g; −2,5 → −3; un prorrateo siempre suma exacto; $4.980 con múltiplo $50 → $4.950.
+- [ ] **T-PC1-03 Base de datos, outbox y auditoría.** SQLite WAL, `PRAGMA`s (doc 10.1), una conexión de escritura y pool de lectura, migraciones numeradas, tabla `OUTBOX` y worker genérico con reintentos y espera creciente, servicio de `LOG_AUDITORIA` de solo agregado, tabla `DISPOSITIVO`.
+  *Acepta:* un evento escrito en la misma transacción que un dato de prueba se entrega **al menos una vez** y, con un manejador idempotente, su efecto se observa **una sola vez** aun si el proceso se reinicia a mitad; no existe operación que borre o modifique registros de auditoría.
+- [ ] **T-PC1-04 Secretos, usuario Dueño y PIN.** Clave de datos local y cifrado AES-256-GCM (RNF-04); derivación con Argon2id desde la frase del Dueño (se usa en T-PC1-25); `USUARIO` con el Dueño creado en el primer arranque; PIN con Argon2id; verificación "requiere PIN" reutilizable para RN-21 (RF-26 parte PC-1).
+  *Acepta:* un secreto cifrado se descifra después de reiniciar sin pedir la frase; un PIN incorrecto se rechaza y queda auditado; una prueba verifica que ningún secreto aparece en los logs.
+
+**Catálogo y migración**
+
+- [ ] **T-PC1-05 Catálogo y proveedores.** Rubros, categorías, productos (`NORMAL`, `PRECIO_LIBRE` con código `01`–`09`, `PESABLE` con PLU y precio/kg), margen estimado, marca, códigos múltiples con pack (RF-34), historial de precio y costo (RF-37), genéricos iniciales de RF-59, ABM de proveedores (RF-66). Todo por API.
+  *Acepta:* ABM por API con pruebas; cambiar un precio deja historial; no se pueden repetir referencia, código genérico ni PLU entre productos activos.
+- [ ] **T-PC1-06 Importador StarPOS (CSV).** Detección de separador y codificación, mapeo de columnas, descarte de códigos con letras que son genéricos (`Ver1356` → lo cubre `04`), renumeración del resto y de los choques con genéricos o PLU, duplicados, resumen (RF-49). **[Bloquea: pendiente 10]**
+  *Acepta:* importa los CSV de `testdata/starpos/` con acentos correctos y cumple CP-12.
+- [ ] **T-PC1-07 Categorización con IA.** Puerto LLM + adaptador real + falso; clave del LLM guardada cifrada; sugerencias de rubro, categoría y marca con revisión antes de guardar (RF-62).
+  *Acepta:* con el adaptador falso, nada se guarda sin confirmar; la clave nunca aparece en logs ni en la API.
+
+**Interfaz**
+
+- [ ] **T-PC1-08 Frontend base, WebSocket y decisión de interfaz.** Esqueleto Svelte en `frontend/` con Vitest y Playwright, WebSocket, sesión por dispositivo, empaquetado Tauri y modo kiosco para comparar. Se suman al `Makefile` las pruebas y el lint del frontend. **[Persona]** medir RAM en la PC del local (RNF-02) y verificar que lleguen todas las teclas de la sección 5 en las dos opciones (RNF-16). **[Bloquea: pendiente 9]**
+  *Acepta:* `docs/decisiones/0001-interfaz-pc.md` con los números medidos, la tabla de teclas verificadas (CP-46) y la opción elegida.
+
+**Caja**
+
+- [ ] **T-PC1-09 Turno de caja: apertura.** `CAJA_TURNO`, fondo fijo con `F`, no se vende sin turno abierto, recálculo de Más usados al abrir (RF-20 parte apertura, RF-63 parte cálculo).
+  *Acepta:* sin turno la caja ofrece `F`; la apertura queda auditada; Más usados se recalcula solo al abrir.
+- [ ] **T-PC1-10 Caja I: ticket y escaneo.** Ticket con ítems, orden de búsqueda de códigos (RN-20), `N*`, agrupación no consecutiva (RF-60), contador de unidades y último ítem destacado (RF-68), `Supr` y `↑`/`↓`, ticket en curso guardado en cada cambio (RF-05), sonidos (RF-31), "Crear producto ahora" con alta mínima (RF-01).
+  *Acepta:* CP-01 y CP-02; un corte con un ticket en curso lo recupera al reiniciar.
+- [ ] **T-PC1-11 Caja II: modos de teclado y lector.** Modos Escaneo/Búsqueda/Modal con indicador, `config/atajos.json`, ayuda `H`, detección del lector por velocidad y destino de cada lectura según RN-15 (RF-27).
+  *Acepta:* CP-25, CP-37 y CP-38 (pruebas de Vitest y Playwright).
+- [ ] **T-PC1-12 Caja III: genéricos, panel lateral y pesables.** Genéricos `01`–`09` con importe (RF-28, RF-29, RF-59); panel lateral con Más usados y pestañas por categoría; recuadro gramos ↔ importe; `Alt+1`…`Alt+5` (RF-63).
+  *Acepta:* escenarios `@PC-1` de HU-02 y CP-40.
+- [ ] **T-PC1-13 Búsqueda y consultor.** `A`, `M`, `B` y `V` (RF-30).
+  *Acepta:* buscar "yerba" y agregar con `Enter`; `V` muestra el precio sin sumar.
+- [ ] **T-PC1-14 Tickets en espera.** `F3` y `Q`, persistidos en SQLite (RF-02).
+  *Acepta:* CP-30 y el escenario `@PC-1` "Pausar y retomar un ticket" de HU-03.
+- [ ] **T-PC1-15 Clientes y cuenta corriente.** ABM de clientes, `W` con aviso de deuda, límite, `Alt+W` cobro en efectivo como `PAGO` del turno, lista de deudores con `wa.me`, envío de saldo (RF-21, RF-44, RF-71).
+  *Acepta:* `Alt+W` de $10.000 en efectivo baja el saldo y suma al efectivo esperado; la lista de deudores abre un enlace `wa.me` por cliente.
+- [ ] **T-PC1-16 Cobro en efectivo y fiado; máquina de estados.** `Espacio`, medios `1` y `5`, pagos mixtos entre ellos, billetes rápidos acumulables, `J`, vuelto, impresión sí/no según configuración, `F11` cancela, estado Confirmada + evento en outbox en una transacción (7.4), redondeo de efectivo (RF-40), funciona sin internet (RF-05, RF-06, RF-47, RF-67).
+  *Acepta:* CP-04 (sin impresión real), CP-29, CP-31, CP-34, CP-43 y "Billetes rápidos acumulados" de HU-18.
+- [ ] **T-PC1-17 Impresora TM-T20 y cajón.** Puerto `Impresora`, adaptador ESC/POS sobre `/dev/epson-pos`, `FakeImpresora` con golden files, ticket no fiscal con el contenido de 11.1, corte, PC858, pulso de cajón solo con efectivo, reimpresión `P` (RF-04, RF-39, RF-47). **[Persona]** imprimir un ticket de prueba en la TM-T20 real (fuera de las pruebas automáticas). **[Bloquea: pendiente 7]**
+  *Acepta:* golden tests en verde y un ticket real impreso con acentos y ñ correctos.
+- [ ] **T-PC1-18 Caja: movimientos y cierres.** Retiro `R`, ingreso `Alt+I`, pago a proveedores `Y`, arqueo ciego `F2`, Cierre `X` y `Z`, reimpresión de cierres `F6`, efectivo esperado según RN-22, tickets internos (11.1), tickets en espera que pasan al turno siguiente (RF-20, RF-50, RF-69).
+  *Acepta:* CP-15 (parte de retiro), CP-45, escenarios `@PC-1` de HU-18 ("Ingreso de valores") y HU-20, y un Cierre Z con diferencia calculada.
+- [ ] **T-PC1-19 Ajustes, devoluciones y anulaciones.** `E`/`D` como líneas `AJUSTE`, devoluciones totales y parciales con motivo (efectivo y fiado), `G` cajón, señas y envases retornables, PIN y auditoría para cada acción de RN-21 que exista hasta acá (RF-33, RF-35, RF-46, RN-08).
+  *Acepta:* escenarios de HU-17, CP-41 y una prueba que recorre la tabla de RN-21 y verifica PIN y auditoría para cada acción ya implementada.
+- [ ] **T-PC1-20 Productos y etiquetas.** Pantalla de productos completa, alta por EAN con API y `CACHE_EAN` (RF-12), aumento masivo con `COLA_ETIQUETA` (RF-13), etiquetas de 80 mm (11.1, RF-15), `Alt+E`.
+  *Acepta:* CP-13 y un aumento del 10% que deja historial y etiquetas en cola.
+- [ ] **T-PC1-21 Compras manuales.** `COMPRA` y `COMPRA_ITEM`; la carga actualiza costo, marca "costo real" y deja historial (RF-65).
+  *Acepta:* CP-32.
+- [ ] **T-PC1-22 Consultar ventas e informe básico.** `Alt+T` (buscar, reimprimir, devolver desde T-PC1-19) y `Alt+Z` con informe por día, medio, producto y rubro, exportable a CSV (RF-64).
+  *Acepta:* CP-42.
+- [ ] **T-PC1-23 Cuentas de cobro y medios en modo Manual.** `CUIT_MONOTRIBUTO` mínimo (CUIT y razón social), `CUENTA_COBRO` tipo `MANUAL`, puerto `TerminalTarjeta` con adaptador Manual (marca, cuotas, cupón, lote; recargo por cuotas), Transferencia y QR confirmados a mano (RF-07 parte PC-1, RF-53, RF-77), pagos mixtos con todos los medios, arqueo por cuenta y conciliación por lote.
+  *Acepta:* CP-39, escenarios de HU-16 y una venta con tarjeta que se concilia en el cierre.
+- [ ] **T-PC1-24 Pantalla de Configuración.** Feature flags, atajos, datos del comercio, genéricos, cuentas de cobro, modo de impresión, cambio de PIN del Dueño; cada cambio pide PIN y queda auditado (sección 11).
+  *Acepta:* un cambio de `impresion_modo` se aplica en la caja y queda en `LOG_AUDITORIA`.
+- [ ] **T-PC1-25 Backup local y restauración.** `VACUUM INTO` al Cierre Z, paquete con config, plantillas y clave de datos envuelta, cifrado con la frase del Dueño, restauración, aviso mensual de restauración de prueba (RF-25 parte local, RN-07, RNF-11). **[Persona]** restaurar en otra PC.
+  *Acepta:* CP-44.
+- [ ] **T-PC1-26 Instalación y actualización.** Scripts en `scripts/`: usuario `pos`, `udev`, `systemd`, kiosco o Tauri según la decisión 0001, NTP y zona horaria, verificación de que CUPS no tome la impresora, primer arranque (sección 13); comando de actualización con backup previo y vuelta atrás que restaura ese backup (RF-74). **[Persona]** instalar en la PC del local.
+  *Acepta:* CP-33, incluida una versión N+1 con migración que falla al arrancar y vuelve a N sin pérdida de datos.
+- [ ] **T-PC1-27 (Opcional) Migración desde la base de StarPOS.** Lectura de solo lectura de PostgreSQL: catálogo, clientes con `SALDO_INICIAL` e historial de ventas para Más usados (RF-61). **[Bloquea: pendiente 1]**
+  *Acepta:* los saldos de clientes coinciden con StarPOS y Más usados refleja la última semana.
+- [ ] **T-PC1-28 Piloto.** **[Persona]** Una semana registrando todas las ventas en el sistema nuevo con StarPOS de respaldo; medir tiempo por venta y diferencias de caja.
+  *Acepta:* criterio de PC-1 (doc sección 9).
+
+### PC-2 — Mercado Pago
+
+- [ ] **T-PC2-01 Prueba de concepto de transferencias y preparación de cuentas.** **[Persona]** Con una cuenta real y transferencias chicas, verificar si las transferencias al CVU aparecen en `/v1/payments/search` y con qué campos; crear sucursal y caja en cada cuenta MP. Es la única excepción a "no usar credenciales reales": prueba manual, fuera de `make test`, con el token cargado a mano y sin guardarlo en el repositorio.
+  *Acepta:* `docs/decisiones/0002-deteccion-transferencias.md` con el resultado (funciona o no) y los filtros a usar.
+- [ ] **T-PC2-02 Cuentas de cobro MP.** Token cifrado, `mp_user_id`, `mp_store_id`, `mp_external_pos_id`, verificación del token con el adaptador falso en pruebas (RF-07).
+  *Acepta:* alta de cuenta con token verificado; el token nunca aparece en logs ni en la API.
+- [ ] **T-PC2-03 Intentos de cobro y QR dinámico.** `INTENTO_COBRO`, orden por API de Orders con `external_reference` por intento, `X-Idempotency-Key` UUID, vencimiento, cancelación y consulta final (RF-08, RN-03, CU-01).
+  *Acepta:* CP-05 y CP-36 con el adaptador falso de MP.
+- [ ] **T-PC2-04 Poller central y eventos por WebSocket.** Un poller por cuenta, solo con un intento abierto; espera ante HTTP 429; avisos al modal y al visor.
+  *Acepta:* con dos cobros abiertos en la misma cuenta hay un solo poller; al cerrar el cobro el poller se detiene.
+- [ ] **T-PC2-05 Transferencias automáticas.** Según la decisión 0002: búsqueda por monto exacto, ventana de RN-03, `UNIQUE` del pago (RN-12). Si la prueba de concepto falló, esta tarea se cancela y sigue el modo Manual.
+  *Acepta:* CP-06 y CP-21.
+- [ ] **T-PC2-06 MP Point.** Adaptador `TerminalTarjeta` para Point por API de Orders, con `Consultar` antes de reintentar (RF-53, RN-14).
+  *Acepta:* CP-22 con el adaptador falso de Point.
+- [ ] **T-PC2-07 Aprobación manual y pagos mixtos digitales.** "Aprobar manualmente" (CU-01 Alternativo D), vínculo posterior del pago real sin duplicar, pagos mixtos con varios medios digitales.
+  *Acepta:* un pago aprobado a mano y luego detectado queda como un solo `PAGO` con su ID externo; una venta QR + efectivo se confirma con dos pagos.
+- [ ] **T-PC2-08 Medición y criterio de PC-2.** **[Persona]** 50 cobros QR seguidos.
+  *Acepta:* criterio de PC-2 (doc sección 9).
+
+### PC-3 — ARCA
+
+- [ ] **T-PC3-01 CUITs, certificados y WSAA.** Datos completos de `CUIT_MONOTRIBUTO`, certificado y clave privada cifrados, alerta de vencimiento a 30 días, TA de WSAA cacheado en disco (RF-09). **[Persona]** generar los certificados de homologación.
+  *Acepta:* el TA se reutiliza hasta que vence; un certificado que vence en 29 días genera alerta.
+- [ ] **T-PC3-02 Cliente WSFEv1 en homologación.** `FECompUltimoAutorizado`, `FECAESolicitar` con `CondicionIVAReceptorId`, `FECompConsultar` y `FEParamGetCondicionIvaReceptor` (RN-11).
+  *Acepta:* CP-23.
+- [ ] **T-PC3-03 Cola por CUIT + PV e idempotencia.** Número guardado antes de enviar; `FECompConsultar` antes de reintentar (RN-10).
+  *Acepta:* CP-24.
+- [ ] **T-PC3-04 Política de facturación por pago.** Strategy de RN-01, un `COMPROBANTE_FISCAL` por pago digital (RN-04), tecla `C`, CUIT de la cuenta que cobró (RN-16), cobros digitales de cuenta corriente con imputación FIFO (RF-10).
+  *Acepta:* CP-07, CP-35, CP-47 y los escenarios de pago mixto de HU-08.
+- [ ] **T-PC3-05 Validaciones al abrir el cobro.** Filtro de cuentas por `CUIT_RUBRO`, aviso si se elige otra, DNI/CUIT/CUIL desde el tope de RN-09, condición IVA del receptor (RF-54, RN-09, RN-11, RN-16).
+  *Acepta:* CP-08 y CP-28.
+- [ ] **T-PC3-06 Factura impresa y entrega digital.** Contenido de 11.1, QR de ARCA (nativo o imagen según el modelo), entrega `impreso`/`digital`/`rechazado`, leyenda "Comprobante en trámite" (RF-55, RN-13).
+  *Acepta:* golden test de una Factura C y envío `wa.me` con el enlace del comprobante.
+- [ ] **T-PC3-07 Nota de Crédito total y parcial.** Una NC por comprobante en devolución total; parcial sobre el comprobante elegido, sin superar su monto (RF-38).
+  *Acepta:* CP-11.
+- [ ] **T-PC3-08 Estados del comprobante y contingencia.** `PendienteCAE`, `RechazadaARCA`, `Descartado` con PIN, reintentos, alerta a las 24 h, límite de 5 días (RN-19, 7.4).
+  *Acepta:* CP-10.
+- [ ] **T-PC3-09 Tope anual, proyección y recategorización.** Ventana de 12 meses, alertas 80/95%, CUIT sugerido, proyección, recordatorio en enero y julio (RF-11, RF-70, RN-02).
+  *Acepta:* CP-09 y escenarios de HU-21.
+- [ ] **T-PC3-10 Homologación completa y paso a producción.** **[Persona]** 100 comprobantes en homologación con cortes de red simulados; certificados de producción.
+  *Acepta:* criterio de PC-3 (doc sección 9).
+
+### PC-4 — Balanza, roles y continuidad
+
+- [ ] **T-PC4-01 Etiquetas de balanza y exportación de PLU.** Lectura de EAN-13 configurable (`balanza_ean`) y archivo de PLU para iTegra/Qendra (RF-03, 10.4). **[Persona]** probar con la balanza comprada.
+  *Acepta:* escenario `@PC-4` de HU-02.
+- [ ] **T-PC4-02 Usuarios Cajero, roles y cambio de operador.** Permisos de Cajero, bloqueo tras 5 PIN fallidos, `U` (RF-26 parte PC-4, RF-32).
+  *Acepta:* CP-20 y escenarios `@PC-4` de HU-03.
+- [ ] **T-PC4-03 Backup a Google Drive.** Subida con cola offline, alcance `drive.file` (RF-25).
+  *Acepta:* CP-19 y escenario `@PC-4` de HU-06.
+- [ ] **T-PC4-04 Resumen diario y avisos de salud.** RF-58 y RF-75.
+  *Acepta:* escenarios "Aviso de backup fallido" y "Resumen diario por WhatsApp" de HU-19.
+- [ ] **T-PC4-05 Informe de aperturas de cajón y anulaciones.** RF-76.
+  *Acepta:* escenario "Informe de aperturas de cajón y anulaciones" de HU-19.
+- [ ] **T-PC4-06 Dos semanas sin StarPOS.** **[Persona]** **Apagar StarPOS.**
+  *Acepta:* criterio de PC-4 (doc sección 9).
+
+### PC-5 — Ofertas, analítica y costos
+
+- [ ] **T-PC5-01 Ofertas en caja.** Precio, combo, cantidad y vigencia aplicados al escanear, convivencia con la agrupación de RF-60 (RF-14, RN-18).
+  *Acepta:* CP-26 y escenario "La oferta se aplica en caja" de HU-11.
+- [ ] **T-PC5-02 Diseñador de imagen.** Plantillas de posteo y de Estado, copiar imagen y texto, abrir WhatsApp Web (RF-57, RF-73).
+  *Acepta:* escenario "Publicar una oferta desde la PC" de HU-11 y HU-22.
+- [ ] **T-PC5-03 Carteles A4/PDF.** Desde las ofertas (RF-16).
+  *Acepta:* PDF A4 de una oferta con producto, precio y vigencia.
+- [ ] **T-PC5-04 Fotos de productos desde la PC.** Archivo o webcam, quitar fondo con el adaptador LLM (falso en pruebas) (RF-56).
+  *Acepta:* foto cargada desde archivo y desde webcam, con el fondo quitado por el adaptador falso.
+- [ ] **T-PC5-05 Visor cliente.** Segunda pantalla por WebSocket (RF-52).
+  *Acepta:* CP-16.
+- [ ] **T-PC5-06 Ranking y rentabilidad.** Real y estimada, con ajustes prorrateados (RF-22, RN-17, RN-08).
+  *Acepta:* el ranking distingue ganancia real de estimada y suma igual que el informe de ventas.
+- [ ] **T-PC5-07 Mermas y consumo interno.** RF-51.
+  *Acepta:* CP-15 (parte de merma).
+- [ ] **T-PC5-08 Exportación mensual por CUIT.** RF-48.
+  *Acepta:* el CSV de cada CUIT suma facturas − NC del mes.
+- [ ] **T-PC5-09 IA de boletas y alerta de costo.** RF-41 y RF-72.
+  *Acepta:* CP-17 y escenario `@PC-5` de HU-20.
+
+### PC-6 — Compras inteligentes y control
+
+- [ ] **T-PC6-01 IA de listas de corredores.** RF-17.
+  *Acepta:* comparación entre dos proveedores con el adaptador falso; nada se aplica sin confirmar.
+- [ ] **T-PC6-02 Lista de reposición.** RF-18.
+  *Acepta:* escenario de HU-14.
+- [ ] **T-PC6-03 Agenda de proveedores.** Pagos pendientes con vencimiento y aviso (RF-43).
+  *Acepta:* un pago pendiente que vence mañana aparece en los avisos.
+- [ ] **T-PC6-04 Stock opcional.** Global, por categoría o producto; `Alt+S` en la búsqueda (RF-19, RN-05).
+  *Acepta:* con stock apagado no se bloquea ni se descuenta; con stock activo se descuenta al confirmar.
+- [ ] **T-PC6-05 Vencimientos y precios desactualizados.** RF-36 y RF-45.
+  *Acepta:* parte de precio desactualizado de HU-15.
+- [ ] **T-PC6-06 Tablero de auditoría.** RF-46.
+  *Acepta:* parte de auditoría de HU-15.
+- [ ] **T-PC6-07 Adaptador Payway integrado.** Si hay credenciales (RF-53). **[Bloquea: pendiente 5]**
+  *Acepta:* CP-22 con Payway.
+- [ ] **T-PC6-08 Revisión final.** Todos los RF de la fase PC cerrados y todos los escenarios `@PC-1` a `@PC-6` en verde. **Versión PC completa.**
+  *Acepta:* criterio de PC-6 (doc sección 9).
+
+---
+
+## Fase Android (PWA)
+
+- [ ] **T-AND1-01 PWA instalable por Tailscale.** HTTPS, manifest e instalación, diseño adaptable, backend escuchando también en la interfaz de Tailscale, token por dispositivo (RNF-04).
+  *Acepta:* la PWA instalada abre por HTTPS desde el celular; un dispositivo sin token es rechazado.
+- [ ] **T-AND1-02 Productos, cobro y etiquetas desde el celular.** RF-15 y RF-23.
+  *Acepta:* CP-14 y HU-09.
+- [ ] **T-AND2-01 Snapshot offline.** IndexedDB y sincronización por diferencias con `updated_at`/`deleted_at` (RF-24).
+  *Acepta:* después de sincronizar, en modo avión se consulta un producto; un producto borrado en la PC desaparece en la próxima sincronización.
+- [ ] **T-AND2-02 Escáner con cámara y calculadora de pack.** Librería WASM (RF-42).
+  *Acepta:* CP-18 y HU-10.
+- [ ] **T-AND2-03 Lista de compras con tildes.** RF-78.
+  *Acepta:* la lista se genera desde las ventas y las tildes se conservan sin conexión.
+- [ ] **T-AND3-01 Foto rápida de productos.** Escanear → foto → quitar fondo (RF-56).
+  *Acepta:* la foto queda asociada al producto escaneado y se ve en la PC.
+- [ ] **T-AND3-02 Publicar ofertas con Compartir.** RF-57.
+  *Acepta:* CP-27.
+- [ ] **T-AND3-03 Tablero del Dueño en el celular.** RF-79.
+  *Acepta:* los totales del día coinciden con el Cierre X de la PC.

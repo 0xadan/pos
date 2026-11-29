@@ -1,0 +1,18 @@
+---
+name: pos-retomar
+description: "Retoma una tarea que quedó a medias (en esta u otra herramienta o agente) leyendo su registro en docs/tareas/<ID>/ESTADO.md y continúa desde el próximo paso. Se invoca a pedido: /pos-retomar (Antigravity), $pos-retomar (Codex)."
+---
+<!-- GENERADO por scripts/agentes/generar.py desde .agents/flujos/retomar.md. No editar a mano: editá la fuente y regenerá. -->
+
+> **Argumento:** <ID de la tarea>. Es lo que el usuario escribió al invocar esta skill; donde dice `<argumento>`, usá ese valor. Si falta y hace falta, preguntalo (o usá `pos-siguiente`).
+
+# Retomar <argumento>
+
+1. Leé `CLAUDE.md`, `.agents/ORQUESTADOR.md` y todo `docs/tareas/<argumento>/` (empezando por `ESTADO.md`).
+2. Comprobá que el árbol coincide con el estado:
+   - `git log --oneline <commit-base>..HEAD` y `git status`.
+   - Si `ESTADO.md` dice F3 o posterior, corré `make test` para ver dónde está.
+   - Si algo no coincide (archivos que el estado no menciona, pruebas que no deberían fallar), contalo y preguntá antes de seguir.
+3. Agregá una línea a la bitácora de `ESTADO.md`: fecha, herramienta/agente, fase retomada.
+4. Si la fase era una parada (plan o cierre esperando aprobación), volvé a mostrar el resumen y repetí la pregunta.
+5. Si no, seguí el flujo `tarea` desde "Próximo paso".
