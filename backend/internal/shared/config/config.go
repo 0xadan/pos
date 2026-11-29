@@ -1,0 +1,99 @@
+// Package config carga la configuración del servidor desde variables POS_*.
+package config
+
+import (
+	"fmt"
+	"log/slog"
+	"net"
+	"path/filepath"
+	"strconv"
+)
+
+// DirDatosProduccion es la carpeta de datos por defecto en producción.
+const DirDatosProduccion = "/var/lib/pos"
+
+// DireccionPorDefecto es la dirección de escucha por defecto (RNF-04: solo 127.0.0.1).
+const DireccionPorDefecto = "127.0.0.1:7070"
+
+// hostPermitido es el único host en el que escucha el backend en la fase PC.
+const hostPermitido = "127.0.0.1"
+
+// Config es la configuración tipada del servidor.
+type Config struct {
+	DirDatos    string
+	DirConfig   string
+	DirSecretos string
+	Direccion   string
+	LogFormato  string // "json" | "texto"
+	LogNivel    slog.Level
+}
+
+// Cargar lee la configuración con getenv (os.Getenv en producción).
+// Una variable vacía cuenta como no definida. No crea carpetas.
+func Cargar(getenv func(string) string) (Config, error) {
+	leer := func(clave, porDefecto string) string {
+		if v := getenv(clave); v != "" {
+			return v
+		}
+		return porDefecto
+	}
+
+	c := Config{
+		DirDatos:   leer("POS_DIR_DATOS", DirDatosProduccion),
+		Direccion:  leer("POS_DIRECCION", DireccionPorDefecto),
+		LogFormato: leer("POS_LOG_FORMATO", "json"),
+	}
+	c.DirConfig = leer("POS_DIR_CONFIG", filepath.Join(c.DirDatos, "config"))
+	c.DirSecretos = leer("POS_DIR_SECRETOS", filepath.Join(c.DirDatos, "secretos"))
+
+	for _, r := range []struct{ variable, ruta string }{
+		{"POS_DIR_DATOS", c.DirDatos},
+		{"POS_DIR_CONFIG", c.DirConfig},
+		{"POS_DIR_SECRETOS", c.DirSecretos},
+	} {
+		if !filepath.IsAbs(r.ruta) {
+			return Config{}, fmt.Errorf("%s tiene que ser una ruta absoluta: %q", r.variable, r.ruta)
+		}
+	}
+
+	if err := ValidarDireccion(c.Direccion); err != nil {
+		return Config{}, fmt.Errorf("POS_DIRECCION: %w", err)
+	}
+
+	switch c.LogFormato {
+	case "json", "texto":
+	default:
+		return Config{}, fmt.Errorf("POS_LOG_FORMATO desconocido: %q (json o texto)", c.LogFormato)
+	}
+
+	switch nivel := leer("POS_LOG_NIVEL", "info"); nivel {
+	case "debug":
+		c.LogNivel = slog.LevelDebug
+	case "info":
+		c.LogNivel = slog.LevelInfo
+	case "warn":
+		c.LogNivel = slog.LevelWarn
+	case "error":
+		c.LogNivel = slog.LevelError
+	default:
+		return Config{}, fmt.Errorf("POS_LOG_NIVEL desconocido: %q (debug, info, warn o error)", nivel)
+	}
+
+	return c, nil
+}
+
+// ValidarDireccion exige host exactamente 127.0.0.1 y un puerto entre 0 y 65535 (RNF-04).
+func ValidarDireccion(direccion string) error {
+	host, puerto, err := net.SplitHostPort(direccion)
+	if err != nil {
+		return fmt.Errorf("dirección inválida %q: %w", direccion, err)
+	}
+	if host != hostPermitido {
+		return fmt.Errorf("dirección %q: el backend escucha solo en %s", direccion, hostPermitido)
+	}
+	n, err := strconv.Atoi(puerto)
+	if err != nil || n < 0 || n > 65535 {
+		return fmt.Errorf("dirección %q: puerto inválido", direccion)
+	}
+	return nil
+}

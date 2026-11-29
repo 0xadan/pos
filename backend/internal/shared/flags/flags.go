@@ -1,0 +1,150 @@
+// Package flags carga config/features.json (documento maestro 10.5, RNF-10).
+package flags
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"reflect"
+	"strings"
+)
+
+// BalanzaEAN es el formato de las etiquetas EAN-13 de la balanza.
+type BalanzaEAN struct {
+	Prefijos     []string `json:"prefijos"`
+	PLUDigitos   int      `json:"plu_digitos"`
+	Valor        string   `json:"valor"`
+	ValorDigitos int      `json:"valor_digitos"`
+	Decimales    int      `json:"decimales"`
+}
+
+// TransferenciaVentana es la ventana de búsqueda de transferencias (RN-03).
+type TransferenciaVentana struct {
+	AntesMin   int `json:"antes_min"`
+	DespuesMin int `json:"despues_min"`
+}
+
+// MasUsados configura el panel de Más usados.
+type MasUsados struct {
+	Cantidad int `json:"cantidad"`
+	Dias     int `json:"dias"`
+}
+
+// Features son los feature flags de 10.5.
+type Features struct {
+	PoliticaFacturacion             string               `json:"politica_facturacion"`
+	ImpresionModo                   string               `json:"impresion_modo"`
+	ImpresionDefault                string               `json:"impresion_default"`
+	RedondeoEfectivoMultiplo        int64                `json:"redondeo_efectivo_multiplo"`
+	ArcaTopeConsumidorFinalCentavos int64                `json:"arca_tope_consumidor_final_centavos"`
+	ArcaCondicionIVAReceptorDefault int                  `json:"arca_condicion_iva_receptor_default"`
+	MonotributoAlertaPct            []int                `json:"monotributo_alerta_pct"`
+	StockControlGlobal              bool                 `json:"stock_control_global"`
+	BalanzaSerieEnabled             bool                 `json:"balanza_serie_enabled"`
+	BalanzaEAN                      BalanzaEAN           `json:"balanza_ean"`
+	FiadoEnabled                    bool                 `json:"fiado_enabled"`
+	ListasPreciosEnabled            bool                 `json:"listas_precios_enabled"`
+	RepartoEnabled                  bool                 `json:"reparto_enabled"`
+	VisorClienteEnabled             bool                 `json:"visor_cliente_enabled"`
+	IAModuleEnabled                 bool                 `json:"ia_module_enabled"`
+	MultiCUITEnabled                bool                 `json:"multi_cuit_enabled"`
+	Terminales                      []string             `json:"terminales"`
+	MPIntegracionEnabled            bool                 `json:"mp_integracion_enabled"`
+	MPQRVencimiento                 string               `json:"mp_qr_vencimiento"`
+	TransferenciaVentana            TransferenciaVentana `json:"transferencia_ventana"`
+	AgruparEscaneos                 bool                 `json:"agrupar_escaneos"`
+	LectorUmbralMs                  int                  `json:"lector_umbral_ms"`
+	MasUsados                       MasUsados            `json:"mas_usados"`
+	PinIntentosMax                  int                  `json:"pin_intentos_max"`
+	AlertaCostoPB                   int                  `json:"alerta_costo_pb"`
+	PrecioDesactualizadoDias        int                  `json:"precio_desactualizado_dias"`
+	PendienteCAEAlertaHoras         int                  `json:"pendiente_cae_alerta_horas"`
+	CertArcaAlertaDias              int                  `json:"cert_arca_alerta_dias"`
+}
+
+// Cargar lee y valida el archivo de flags en ruta. La carga es estricta:
+// un campo desconocido, faltante o nulo, un decimal en un entero o un número
+// negativo es un error (el servicio no arranca).
+func Cargar(ruta string) (Features, error) {
+	b, err := os.ReadFile(ruta)
+	if err != nil {
+		return Features{}, fmt.Errorf("feature flags: %w", err)
+	}
+
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	var f Features
+	if err := dec.Decode(&f); err != nil {
+		return Features{}, fmt.Errorf("feature flags %s: %w", ruta, err)
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return Features{}, fmt.Errorf("feature flags %s: datos después del objeto", ruta)
+	}
+
+	if err := exigirCampos(b, reflect.TypeFor[Features](), ""); err != nil {
+		return Features{}, fmt.Errorf("feature flags %s: %w", ruta, err)
+	}
+	if err := sinNegativos(reflect.ValueOf(f), ""); err != nil {
+		return Features{}, fmt.Errorf("feature flags %s: %w", ruta, err)
+	}
+	return f, nil
+}
+
+// exigirCampos verifica que cada campo del struct esté presente y no sea null,
+// también en los objetos anidados.
+func exigirCampos(crudo []byte, tipo reflect.Type, ruta string) error {
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(crudo, &m); err != nil {
+		return err
+	}
+	if m == nil {
+		return fmt.Errorf("%s: se esperaba un objeto", nombreRuta(ruta))
+	}
+	for i := range tipo.NumField() {
+		campo := tipo.Field(i)
+		clave := campo.Tag.Get("json")
+		valor, ok := m[clave]
+		if !ok || string(bytes.TrimSpace(valor)) == "null" {
+			return fmt.Errorf("falta el campo %s", ruta+clave)
+		}
+		if campo.Type.Kind() == reflect.Struct {
+			if err := exigirCampos(valor, campo.Type, ruta+clave+"."); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// sinNegativos rechaza cualquier entero negativo (ningún flag de 10.5 lo admite).
+func sinNegativos(v reflect.Value, ruta string) error {
+	switch v.Kind() {
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		if v.Int() < 0 {
+			return fmt.Errorf("%s no puede ser negativo", nombreRuta(ruta))
+		}
+	case reflect.Struct:
+		for i := range v.NumField() {
+			if err := sinNegativos(v.Field(i), ruta+"."+v.Type().Field(i).Tag.Get("json")); err != nil {
+				return err
+			}
+		}
+	case reflect.Slice:
+		for i := range v.Len() {
+			if err := sinNegativos(v.Index(i), fmt.Sprintf("%s[%d]", ruta, i)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func nombreRuta(ruta string) string {
+	ruta = strings.Trim(ruta, ".")
+	if ruta == "" {
+		return "el archivo"
+	}
+	return ruta
+}

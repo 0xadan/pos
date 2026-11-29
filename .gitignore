@@ -1,0 +1,29 @@
+# Compilados
+dist/
+
+# Datos de desarrollo (make dev)
+.dev-data/
+
+# Bases SQLite
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+
+# Entorno y secretos: nunca en el repositorio (RNF-04)
+.env
+.env.*
+clave-datos*
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.csr
+secretos/
+
+# Frontend
+node_modules/

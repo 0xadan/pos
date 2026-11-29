@@ -1,0 +1,200 @@
+// Pruebas de configuración: documento maestro 10.1 (rutas configurables) y
+// RNF-04 (el backend escucha solo en 127.0.0.1 en la fase PC). T-PC1-01.
+package config_test
+
+import (
+	"log/slog"
+	"path/filepath"
+	"testing"
+
+	"pos/backend/internal/shared/config"
+)
+
+func entorno(m map[string]string) func(string) string {
+	return func(k string) string { return m[k] }
+}
+
+// 10.1: sin variables, rutas de producción derivadas de DirDatosProduccion.
+func TestCargarDefaults(t *testing.T) {
+	if want := filepath.Join("/", "var", "lib", "pos"); config.DirDatosProduccion != want {
+		t.Fatalf("DirDatosProduccion = %q; quiero %q", config.DirDatosProduccion, want)
+	}
+
+	c, err := config.Cargar(entorno(nil))
+	if err != nil {
+		t.Fatalf("Cargar sin variables: %v", err)
+	}
+	quiero := config.Config{
+		DirDatos:    config.DirDatosProduccion,
+		DirConfig:   filepath.Join(config.DirDatosProduccion, "config"),
+		DirSecretos: filepath.Join(config.DirDatosProduccion, "secretos"),
+		Direccion:   "127.0.0.1:7070",
+		LogFormato:  "json",
+		LogNivel:    slog.LevelInfo,
+	}
+	if c != quiero {
+		t.Errorf("Cargar sin variables =\n %+v\nquiero\n %+v", c, quiero)
+	}
+}
+
+// 10.1: una variable vacía cuenta como no definida.
+func TestCargarVariableVaciaEsNoDefinida(t *testing.T) {
+	c, err := config.Cargar(entorno(map[string]string{
+		"POS_DIR_DATOS":    "",
+		"POS_DIR_CONFIG":   "",
+		"POS_DIR_SECRETOS": "",
+		"POS_DIRECCION":    "",
+		"POS_LOG_FORMATO":  "",
+		"POS_LOG_NIVEL":    "",
+	}))
+	if err != nil {
+		t.Fatalf("Cargar con variables vacías: %v", err)
+	}
+	d, _ := config.Cargar(entorno(nil))
+	if c != d || c.Direccion == "" {
+		t.Errorf("variables vacías = %+v; quiero los defaults %+v", c, d)
+	}
+}
+
+// 10.1: anulación de rutas, dirección, formato y nivel.
+func TestCargarAnulaciones(t *testing.T) {
+	base := t.TempDir()
+	datos := filepath.Join(base, "datos")
+	otraConfig := filepath.Join(base, "otra-config")
+	otrosSecretos := filepath.Join(base, "otros-secretos")
+
+	t.Run("solo POS_DIR_DATOS deriva config y secretos", func(t *testing.T) {
+		c, err := config.Cargar(entorno(map[string]string{"POS_DIR_DATOS": datos}))
+		if err != nil {
+			t.Fatalf("Cargar: %v", err)
+		}
+		if c.DirDatos != datos {
+			t.Errorf("DirDatos = %q; quiero %q", c.DirDatos, datos)
+		}
+		if want := filepath.Join(datos, "config"); c.DirConfig != want {
+			t.Errorf("DirConfig = %q; quiero %q", c.DirConfig, want)
+		}
+		if want := filepath.Join(datos, "secretos"); c.DirSecretos != want {
+			t.Errorf("DirSecretos = %q; quiero %q", c.DirSecretos, want)
+		}
+	})
+
+	t.Run("todas las variables", func(t *testing.T) {
+		c, err := config.Cargar(entorno(map[string]string{
+			"POS_DIR_DATOS":    datos,
+			"POS_DIR_CONFIG":   otraConfig,
+			"POS_DIR_SECRETOS": otrosSecretos,
+			"POS_DIRECCION":    "127.0.0.1:0",
+			"POS_LOG_FORMATO":  "texto",
+			"POS_LOG_NIVEL":    "debug",
+		}))
+		if err != nil {
+			t.Fatalf("Cargar: %v", err)
+		}
+		quiero := config.Config{
+			DirDatos:    datos,
+			DirConfig:   otraConfig,
+			DirSecretos: otrosSecretos,
+			Direccion:   "127.0.0.1:0",
+			LogFormato:  "texto",
+			LogNivel:    slog.LevelDebug,
+		}
+		if c != quiero {
+			t.Errorf("Cargar =\n %+v\nquiero\n %+v", c, quiero)
+		}
+	})
+
+	niveles := []struct {
+		valor string
+		nivel slog.Level
+	}{
+		{"debug", slog.LevelDebug},
+		{"info", slog.LevelInfo},
+		{"warn", slog.LevelWarn},
+		{"error", slog.LevelError},
+	}
+	for _, n := range niveles {
+		t.Run("nivel "+n.valor, func(t *testing.T) {
+			c, err := config.Cargar(entorno(map[string]string{"POS_DIR_DATOS": datos, "POS_LOG_NIVEL": n.valor}))
+			if err != nil {
+				t.Fatalf("Cargar: %v", err)
+			}
+			if c.LogNivel != n.nivel {
+				t.Errorf("LogNivel = %v; quiero %v", c.LogNivel, n.nivel)
+			}
+		})
+	}
+
+	t.Run("formato json", func(t *testing.T) {
+		c, err := config.Cargar(entorno(map[string]string{"POS_DIR_DATOS": datos, "POS_LOG_FORMATO": "json"}))
+		if err != nil {
+			t.Fatalf("Cargar: %v", err)
+		}
+		if c.LogFormato != "json" {
+			t.Errorf("LogFormato = %q; quiero json", c.LogFormato)
+		}
+	})
+}
+
+// 10.1: rutas relativas y valores desconocidos se rechazan (el servicio no arranca).
+func TestValoresInvalidos(t *testing.T) {
+	datos := t.TempDir()
+	casos := []struct {
+		nombre string
+		env    map[string]string
+	}{
+		{"datos relativa", map[string]string{"POS_DIR_DATOS": "datos"}},
+		{"datos relativa con punto", map[string]string{"POS_DIR_DATOS": "./.dev-data"}},
+		{"config relativa", map[string]string{"POS_DIR_DATOS": datos, "POS_DIR_CONFIG": "config"}},
+		{"secretos relativa", map[string]string{"POS_DIR_DATOS": datos, "POS_DIR_SECRETOS": "../secretos"}},
+		{"formato desconocido", map[string]string{"POS_DIR_DATOS": datos, "POS_LOG_FORMATO": "xml"}},
+		{"nivel desconocido", map[string]string{"POS_DIR_DATOS": datos, "POS_LOG_NIVEL": "ruidoso"}},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			if _, err := config.Cargar(entorno(c.env)); err == nil {
+				t.Errorf("Cargar(%v) no devolvió error", c.env)
+			}
+		})
+	}
+}
+
+// RNF-04: POS_DIRECCION solo acepta host exactamente 127.0.0.1 y un puerto válido.
+func TestDireccionSoloLoopback(t *testing.T) {
+	datos := t.TempDir()
+	rechazadas := []string{
+		"0.0.0.0:7070", // guardarrailes:permitir caso rechazado a propósito (RNF-04)
+		":7070",        // guardarrailes:permitir caso rechazado a propósito (RNF-04)
+		"localhost:7070",
+		"[::1]:7070",
+		"::1",
+		"127.0.0.2:7070",
+		"192.168.0.10:7070",
+		"127.0.0.1",
+		"127.0.0.1:",
+		"127.0.0.1:70000",
+		"127.0.0.1:-1",
+		"127.0.0.1:abc",
+	}
+	for _, d := range rechazadas {
+		t.Run("rechaza "+d, func(t *testing.T) {
+			_, err := config.Cargar(entorno(map[string]string{"POS_DIR_DATOS": datos, "POS_DIRECCION": d}))
+			if err == nil {
+				t.Errorf("POS_DIRECCION=%q no devolvió error", d)
+			}
+		})
+	}
+
+	aceptadas := []string{"127.0.0.1:0", "127.0.0.1:7070", "127.0.0.1:65535"}
+	for _, d := range aceptadas {
+		t.Run("acepta "+d, func(t *testing.T) {
+			c, err := config.Cargar(entorno(map[string]string{"POS_DIR_DATOS": datos, "POS_DIRECCION": d}))
+			if err != nil {
+				t.Fatalf("POS_DIRECCION=%q: %v", d, err)
+			}
+			if c.Direccion != d {
+				t.Errorf("Direccion = %q; quiero %q", c.Direccion, d)
+			}
+		})
+	}
+}

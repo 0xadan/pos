@@ -35,7 +35,7 @@ Dependencias entre etapas: cada tarea supone hechas todas las anteriores de la l
 
 **Base técnica**
 
-- [ ] **T-PC1-01 Repositorio y esqueleto.** Estructura de carpetas (doc 10.1), módulo Go en `backend/`, router HTTP con `/salud`, carga de configuración (rutas configurables para desarrollo y pruebas), logs con `slog` y filtro de secretos, `Makefile` (`dev`, `test`, `lint`, `build`; hasta T-PC1-08 `test` y `lint` corren solo Go), `CHANGELOG.md`, `docs/decisiones/`.
+- [x] **T-PC1-01 Repositorio y esqueleto.** Estructura de carpetas (doc 10.1), módulo Go en `backend/`, router HTTP con `/salud`, carga de configuración (rutas configurables para desarrollo y pruebas), logs con `slog` y filtro de secretos, `Makefile` (`dev`, `test`, `lint`, `build`; hasta T-PC1-08 `test` y `lint` corren solo Go), `CHANGELOG.md`, `docs/decisiones/`.
   *Acepta:* `make test` y `make lint` en verde; `GET /salud` responde 200.
 - [ ] **T-PC1-02 Dinero y cantidades.** Tipos `Centavos`, `Milesimas` y `PuntosBasicos`; redondeo al centavo mitad lejos de cero; formato `$1.250,50`; pesables por gramos y por importe (RN-06); prorrateo de ajustes (RN-08); redondeo de efectivo hacia abajo (RF-40).
   *Acepta:* pruebas de tabla, incluidas: $12.000/kg × 250 g = $3.000; $1.000 a $12.000/kg = línea de $1.000 con 83 g; −2,5 → −3; un prorrateo siempre suma exacto; $4.980 con múltiplo $50 → $4.950.

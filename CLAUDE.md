@@ -15,9 +15,9 @@ Los escenarios Gherkin llevan la etiqueta de su etapa (`@PC-1`, `@PC-4`…). Una
 
 ## Stack (versiones fijas)
 
-Las versiones exactas se anotan acá en T-PC1-01 y no se cambian sin una decisión en `docs/decisiones/`.
+Las versiones exactas se anotan acá: Go y staticcheck en T-PC1-01; las demás librerías, al incorporar cada una (con aprobación del Dueño). No se cambian sin una decisión en `docs/decisiones/`.
 
-- **Backend:** Go (versión estable al iniciar T-PC1-01, fijada en `go.mod`), un solo binario (`backend/cmd/server`).
+- **Backend:** Go 1.27.4 (fijada en `go.mod`), un solo binario (`backend/cmd/server`). Análisis estático: staticcheck 2026.2.2 (`honnef.co/go/tools` v0.8.2), como `tool` en `go.mod`.
   - HTTP: `net/http` de la biblioteca estándar (patrones de ruta con método), sin framework.
   - SQLite: `modernc.org/sqlite` (sin CGO). WAL, una conexión de escritura y un pool de lectura.
   - Migraciones: SQL numeradas en `backend/migrations/`, embebidas con `embed` y aplicadas por un runner propio al arrancar.
