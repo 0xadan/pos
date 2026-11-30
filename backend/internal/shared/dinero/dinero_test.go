@@ -1,0 +1,237 @@
+// Pruebas de aritmética de dinero: RNF-12 (centavos, milésimas, puntos básicos,
+// mitad lejos de cero), RN-06 (pesables), RN-08 (porcentajes). T-PC1-02.
+package dinero_test
+
+import (
+	"errors"
+	"math"
+	"testing"
+
+	"pos/backend/internal/shared/dinero"
+)
+
+// Los errores sentinela tienen que existir y ser distintos; si no,
+// errors.Is(nil, nil) haría pasar en falso las pruebas de error.
+func TestErrores_SonDistintosYNoNulos(t *testing.T) {
+	errs := map[string]error{
+		"ErrDesborde":         dinero.ErrDesborde,
+		"ErrDivisorInvalido":  dinero.ErrDivisorInvalido,
+		"ErrPrecioInvalido":   dinero.ErrPrecioInvalido,
+		"ErrPesosInvalidos":   dinero.ErrPesosInvalidos,
+		"ErrMultiploInvalido": dinero.ErrMultiploInvalido,
+		"ErrImporteNegativo":  dinero.ErrImporteNegativo,
+	}
+	vistos := map[error]string{}
+	for nombre, e := range errs {
+		if e == nil {
+			t.Errorf("%s es nil", nombre)
+			continue
+		}
+		if otro, ok := vistos[e]; ok {
+			t.Errorf("%s y %s son el mismo error", nombre, otro)
+		}
+		vistos[e] = nombre
+	}
+}
+
+// RNF-12: redondeo al centavo mitad lejos de cero, una sola división,
+// producto intermedio a 128 bits.
+func TestMultiplicarDividir_RNF12(t *testing.T) {
+	casos := []struct {
+		nombre  string
+		a, b, d int64
+		want    int64
+		err     error
+	}{
+		{"2,5 → 3", 5, 1, 2, 3, nil},
+		{"−2,5 → −3 (a negativo)", -5, 1, 2, -3, nil},
+		{"−2,5 → −3 (b negativo)", 5, -1, 2, -3, nil},
+		{"dos negativos 2,5 → 3", -5, -1, 2, 3, nil},
+		{"2,4 → 2", 12, 1, 5, 2, nil},
+		{"2,6 → 3", 13, 1, 5, 3, nil},
+		{"−2,4 → −2", -12, 1, 5, -2, nil},
+		{"−2,6 → −3", -13, 1, 5, -3, nil},
+		{"0,5 → 1", 1, 1, 2, 1, nil},
+		{"−0,5 → −1", -1, 1, 2, -1, nil},
+		{"0,4 → 0", 2, 1, 5, 0, nil},
+		{"−0,4 → 0", -2, 1, 5, 0, nil},
+		{"exacto", 300, 7, 3, 700, nil},
+		{"cero", 0, 123, 7, 0, nil},
+		// El producto no entra en int64 pero el cociente sí.
+		{"intermedio > int64, mitad", math.MaxInt64, 2, 4, 4611686018427387904, nil},
+		{"intermedio > int64, exacto", math.MaxInt64, math.MaxInt64, math.MaxInt64, math.MaxInt64, nil},
+		{"intermedio < int64 negativo", math.MinInt64, 2, 2, math.MinInt64, nil},
+		{"MinInt64 × −1 / 2", math.MinInt64, -1, 2, 4611686018427387904, nil},
+		{"MinInt64 × 1 / 1", math.MinInt64, 1, 1, math.MinInt64, nil},
+		// 4294967295 × 4294967297 = 2^64 − 1; / 2 = (2^63 − 1) + 0,5.
+		{"la mitad empuja a 2^63: desborde", 4294967295, 4294967297, 2, 0, dinero.ErrDesborde},
+		{"la mitad negativa llega justo a MinInt64", -4294967295, 4294967297, 2, math.MinInt64, nil},
+		// Resto casi del tamaño del divisor: 2·r no puede desbordar.
+		{"2^62 / (2^63−1) apenas más de 0,5 → 1", 1, 1 << 62, math.MaxInt64, 1, nil},
+		{"(2^62−1) / (2^63−1) apenas menos de 0,5 → 0", 1, 1<<62 - 1, math.MaxInt64, 0, nil},
+		{"−2^62 / (2^63−1) → −1", -1, 1 << 62, math.MaxInt64, -1, nil},
+		{"cociente > int64", math.MaxInt64, 2, 1, 0, dinero.ErrDesborde},
+		{"cociente > int64 con divisor", math.MaxInt64, 3, 2, 0, dinero.ErrDesborde},
+		{"cociente < int64", math.MinInt64, 2, 1, 0, dinero.ErrDesborde},
+		{"MinInt64 × −1 / 1", math.MinInt64, -1, 1, 0, dinero.ErrDesborde},
+		{"divisor 0", 5, 1, 0, 0, dinero.ErrDivisorInvalido},
+		{"divisor negativo", 5, 1, -2, 0, dinero.ErrDivisorInvalido},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			got, err := dinero.MultiplicarDividir(c.a, c.b, c.d)
+			if c.err != nil {
+				if !errors.Is(err, c.err) {
+					t.Fatalf("MultiplicarDividir(%d, %d, %d): err = %v, want %v", c.a, c.b, c.d, err, c.err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("MultiplicarDividir(%d, %d, %d): err inesperado %v", c.a, c.b, c.d, err)
+			}
+			if got != c.want {
+				t.Errorf("MultiplicarDividir(%d, %d, %d) = %d, want %d", c.a, c.b, c.d, got, c.want)
+			}
+		})
+	}
+}
+
+// RN-06 RNF-12 @PC-1 HU-02 "Fiambre desde el panel lateral por gramos"
+func TestImporteLinea_RN06(t *testing.T) {
+	casos := []struct {
+		nombre   string
+		precio   dinero.Centavos
+		cantidad dinero.Milesimas
+		want     dinero.Centavos
+		err      error
+	}{
+		{"$12.000/kg × 250 g = $3.000 (HU-02)", 1_200_000, 250, 300_000, nil},
+		{"$12.000/kg × 1 kg", 1_200_000, 1000, 1_200_000, nil},
+		{"3 unidades de $1.500", 150_000, 3000, 450_000, nil},
+		{"precio 0 es válido", 0, 250, 0, nil},
+		{"cantidad 0", 1_200_000, 0, 0, nil},
+		{"mitad: 1 ¢ × 0,500 → 1 ¢", 1, 500, 1, nil},
+		{"mitad negativa: 1 ¢ × −0,500 → −1 ¢", 1, -500, -1, nil},
+		{"mitad: 3 ¢ × 0,500 → 2 ¢", 3, 500, 2, nil},
+		{"mitad negativa: 3 ¢ × −0,500 → −2 ¢", 3, -500, -2, nil},
+		{"debajo de la mitad: 1 ¢ × 0,499 → 0", 1, 499, 0, nil},
+		{"cantidad negativa (devolución)", 1_200_000, -250, -300_000, nil},
+		{"precio negativo", -1, 250, 0, dinero.ErrPrecioInvalido},
+		{"desborde", math.MaxInt64, 2000, 0, dinero.ErrDesborde},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			got, err := dinero.ImporteLinea(c.precio, c.cantidad)
+			if c.err != nil {
+				if !errors.Is(err, c.err) {
+					t.Fatalf("ImporteLinea(%d, %d): err = %v, want %v", c.precio, c.cantidad, err, c.err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("ImporteLinea(%d, %d): err inesperado %v", c.precio, c.cantidad, err)
+			}
+			if got != c.want {
+				t.Errorf("ImporteLinea(%d, %d) = %d, want %d", c.precio, c.cantidad, got, c.want)
+			}
+		})
+	}
+}
+
+// RN-06 CP-40 @PC-1 HU-02 "Fiambre por importe" y "Fiambre por importe que no da gramos exactos"
+func TestGramosPorImporte_RN06_CP40(t *testing.T) {
+	casos := []struct {
+		nombre   string
+		importe  dinero.Centavos
+		precioKg dinero.Centavos
+		want     dinero.Milesimas
+		err      error
+	}{
+		{"$1.000 a $12.000/kg → 83 g (CP-40)", 100_000, 1_200_000, 83, nil},
+		{"$3.000 a $12.000/kg → 250 g (HU-02)", 300_000, 1_200_000, 250, nil},
+		{"83,5 g → 84 g", 100_200, 1_200_000, 84, nil},
+		{"0,5 g → 1 g", 600, 1_200_000, 1, nil},
+		{"menos de medio gramo → 0 g", 500, 1_200_000, 0, nil},
+		{"importe 0 → 0 g", 0, 1_200_000, 0, nil},
+		{"precio/kg 0", 100_000, 0, 0, dinero.ErrPrecioInvalido},
+		{"precio/kg negativo", 100_000, -1, 0, dinero.ErrPrecioInvalido},
+		{"importe negativo", -100_000, 1_200_000, 0, dinero.ErrImporteNegativo},
+		{"desborde", math.MaxInt64, 1, 0, dinero.ErrDesborde},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			got, err := dinero.GramosPorImporte(c.importe, c.precioKg)
+			if c.err != nil {
+				if !errors.Is(err, c.err) {
+					t.Fatalf("GramosPorImporte(%d, %d): err = %v, want %v", c.importe, c.precioKg, err, c.err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("GramosPorImporte(%d, %d): err inesperado %v", c.importe, c.precioKg, err)
+			}
+			if got != c.want {
+				t.Errorf("GramosPorImporte(%d, %d) = %d, want %d", c.importe, c.precioKg, got, c.want)
+			}
+		})
+	}
+}
+
+// RN-06 CP-40 @PC-1 HU-02 "Fiambre por importe que no da gramos exactos":
+// la línea queda en $1.000 aunque 83 g × $12.000/kg den $996. Prueba documental:
+// quien arma la línea por importe usa el importe pedido, nunca ImporteLinea(gramos).
+func TestPesablePorImporte_NoSeRecalcula_CP40(t *testing.T) {
+	const precioKg, pedido dinero.Centavos = 1_200_000, 100_000
+	gramos, err := dinero.GramosPorImporte(pedido, precioKg)
+	if err != nil || gramos != 83 {
+		t.Fatalf("GramosPorImporte = %d, %v; want 83 g", gramos, err)
+	}
+	recalculado, err := dinero.ImporteLinea(precioKg, gramos)
+	if err != nil || recalculado != 99_600 {
+		t.Fatalf("ImporteLinea(83 g) = %d, %v; want 99_600 ($996)", recalculado, err)
+	}
+	if recalculado == pedido {
+		t.Fatal("el caso de CP-40 tiene que dar distinto al recalcular; si no, la prueba no demuestra nada")
+	}
+}
+
+// RN-08 RNF-12: porcentaje (puntos básicos) → importe, mitad lejos de cero.
+func TestAplicarPorcentaje_RN08(t *testing.T) {
+	casos := []struct {
+		nombre string
+		base   dinero.Centavos
+		pb     dinero.PuntosBasicos
+		want   dinero.Centavos
+		err    error
+	}{
+		{"10 % de $3.000 = $300", 300_000, 1000, 30_000, nil},
+		{"100 % es la base", 300_000, 10_000, 300_000, nil},
+		{"0 %", 300_000, 0, 0, nil},
+		{"12,5 % de $1.000", 100_000, 1250, 12_500, nil},
+		{"mitad: 10 % de 5 ¢ → 1 ¢", 5, 1000, 1, nil},
+		{"mitad: 10 % de 15 ¢ → 2 ¢", 15, 1000, 2, nil},
+		{"mitad: 10 % de 25 ¢ → 3 ¢", 25, 1000, 3, nil},
+		{"base negativa: 10 % de −25 ¢ → −3 ¢", -25, 1000, -3, nil},
+		{"pb negativo: −10 % de 25 ¢ → −3 ¢", 25, -1000, -3, nil},
+		{"ambos negativos: → 3 ¢", -25, -1000, 3, nil},
+		{"debajo de la mitad: 10 % de 4 ¢ → 0", 4, 1000, 0, nil},
+		{"desborde", math.MaxInt64, 20_000, 0, dinero.ErrDesborde},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			got, err := dinero.AplicarPorcentaje(c.base, c.pb)
+			if c.err != nil {
+				if !errors.Is(err, c.err) {
+					t.Fatalf("AplicarPorcentaje(%d, %d): err = %v, want %v", c.base, c.pb, err, c.err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("AplicarPorcentaje(%d, %d): err inesperado %v", c.base, c.pb, err)
+			}
+			if got != c.want {
+				t.Errorf("AplicarPorcentaje(%d, %d) = %d, want %d", c.base, c.pb, got, c.want)
+			}
+		})
+	}
+}

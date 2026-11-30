@@ -1,0 +1,108 @@
+package dinero
+
+import (
+	"errors"
+	"math"
+	"math/bits"
+)
+
+// Centavos es un importe: 1 = $0,01.
+type Centavos int64
+
+// Milesimas es una cantidad: 1 unidad = 1000; en pesables 1 g = 1.
+type Milesimas int64
+
+// PuntosBasicos es un porcentaje: 10000 = 100 %.
+type PuntosBasicos int64
+
+// Errores del paquete. Son técnicos: no se muestran al cajero.
+var (
+	ErrDesborde         = errors.New("dinero: el resultado no entra en int64")
+	ErrDivisorInvalido  = errors.New("dinero: divisor no positivo")
+	ErrPrecioInvalido   = errors.New("dinero: precio inválido")
+	ErrPesosInvalidos   = errors.New("dinero: pesos de prorrateo inválidos")
+	ErrMultiploInvalido = errors.New("dinero: múltiplo de redondeo negativo")
+	ErrImporteNegativo  = errors.New("dinero: importe negativo")
+)
+
+// MultiplicarDividir devuelve a×b/d redondeado mitad lejos de cero (RNF-12).
+// El producto se calcula a 128 bits y se divide una sola vez; solo da
+// ErrDesborde si el resultado no entra en int64. d tiene que ser positivo.
+func MultiplicarDividir(a, b, d int64) (int64, error) {
+	return multiplicarDividir(a, b, d, true)
+}
+
+// multiplicarDividirTruncado devuelve a×b/d truncado hacia cero, con el mismo
+// cálculo a 128 bits. Solo lo usa Prorratear (RN-08).
+func multiplicarDividirTruncado(a, b, d int64) (int64, error) {
+	return multiplicarDividir(a, b, d, false)
+}
+
+func multiplicarDividir(a, b, d int64, redondear bool) (int64, error) {
+	if d <= 0 {
+		return 0, ErrDivisorInvalido
+	}
+	negativo := (a < 0) != (b < 0)
+	ua, ub, ud := abs(a), abs(b), uint64(d)
+
+	hi, lo := bits.Mul64(ua, ub)
+	if hi >= ud { // el cociente no entra en 64 bits
+		return 0, ErrDesborde
+	}
+	q, r := bits.Div64(hi, lo, ud)
+	if redondear && r >= ud-r { // 2·r >= d sin desbordar: mitad o más, lejos de cero
+		q++
+		if q == 0 {
+			return 0, ErrDesborde
+		}
+	}
+
+	if negativo {
+		if q > 1<<63 {
+			return 0, ErrDesborde
+		}
+		return int64(-q), nil // -2^63 da justo MinInt64
+	}
+	if q > math.MaxInt64 {
+		return 0, ErrDesborde
+	}
+	return int64(q), nil
+}
+
+// abs devuelve |x| como uint64 (MinInt64 incluido).
+func abs(x int64) uint64 {
+	if x < 0 {
+		return -uint64(x)
+	}
+	return uint64(x)
+}
+
+// ImporteLinea devuelve precio × cantidad (RN-06). Precio por unidad o por kg;
+// la cantidad puede ser negativa (devolución).
+func ImporteLinea(precio Centavos, cantidad Milesimas) (Centavos, error) {
+	if precio < 0 {
+		return 0, ErrPrecioInvalido
+	}
+	v, err := MultiplicarDividir(int64(precio), int64(cantidad), 1000)
+	return Centavos(v), err
+}
+
+// GramosPorImporte devuelve los gramos informativos de un pesable vendido por
+// importe (RN-06, CP-40). La línea queda con el importe pedido: no se recalcula.
+func GramosPorImporte(importe, precioKg Centavos) (Milesimas, error) {
+	if precioKg <= 0 {
+		return 0, ErrPrecioInvalido
+	}
+	if importe < 0 {
+		return 0, ErrImporteNegativo
+	}
+	v, err := MultiplicarDividir(int64(importe), 1000, int64(precioKg))
+	return Milesimas(v), err
+}
+
+// AplicarPorcentaje devuelve base × pb / 10000 (RN-08). El signo lo decide
+// quien llama (descuento con pb negativo, por ejemplo).
+func AplicarPorcentaje(base Centavos, pb PuntosBasicos) (Centavos, error) {
+	v, err := MultiplicarDividir(int64(base), int64(pb), 10_000)
+	return Centavos(v), err
+}

@@ -10,3 +10,4 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0001 | Interfaz de la PC (Tauri 2 o navegador en kiosco) | reservado, sin archivo todavía | T-PC1-08 |
 | 0002 | Detección de transferencias (nombre fijado por el plan) | reservado, sin archivo todavía | T-PC2-01 |
 | 0003 | Estructura del backend, variables `POS_*` y módulo `pos/backend` | aceptada (2026-11-29) | T-PC1-01 |
+| 0004 | Dinero, cantidades y redondeos (`shared/dinero`) | aceptada (2026-11-29) | T-PC1-02 |
