@@ -1,6 +1,7 @@
 // Pruebas de proceso de run: criterio Acepta de T-PC1-01 (GET /salud 200),
-// RNF-04 (solo 127.0.0.1), 10.1 (rutas configurables, no se crean carpetas)
-// y RNF-10 (sin features.json no arranca).
+// RNF-04 (solo 127.0.0.1), 10.1 (rutas configurables, no se crean carpetas),
+// RNF-10 (sin features.json no arranca) y, desde T-PC1-03, RNF-14 (crea y
+// migra pos.db; no arranca con una migración alterada o permisos abiertos).
 package main
 
 import (
@@ -13,9 +14,14 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
+
+	"pos/backend/internal/shared/db"
+	"pos/backend/migrations"
 )
 
 // bufferSeguro es un io.Writer concurrente para capturar stderr.
@@ -97,8 +103,8 @@ func apagar(t *testing.T, e ejecucion) {
 	}
 }
 
-// esperarError corre run y exige que falle sin llamar a listo.
-func esperarError(t *testing.T, env map[string]string) {
+// esperarError corre run y exige que falle sin llamar a listo. Devuelve stderr.
+func esperarError(t *testing.T, env map[string]string) string {
 	t.Helper()
 	stderr := &bufferSeguro{}
 	llamado := make(chan string, 1)
@@ -119,6 +125,7 @@ func esperarError(t *testing.T, env map[string]string) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("run no terminó en 10 s con configuración inválida")
 	}
+	return stderr.String()
 }
 
 // listar devuelve las rutas relativas de todo lo que hay bajo dir.
@@ -240,13 +247,30 @@ func TestRunNoCreaCarpetas(t *testing.T) {
 		e := arrancar(t, map[string]string{"POS_DIR_DATOS": dir, "POS_DIRECCION": "127.0.0.1:0", "POS_LOG_FORMATO": "texto"})
 		apagar(t, e)
 
+		// T-PC1-03: lo único nuevo puede ser la base (pos.db y sus -wal/-shm), como archivos.
 		despues := listar(t, dir)
-		if len(antes) != len(despues) {
-			t.Fatalf("run cambió el contenido de POS_DIR_DATOS:\nantes   %v\ndespués %v", antes, despues)
+		habia := map[string]bool{}
+		for _, r := range antes {
+			habia[r] = true
 		}
-		for i := range antes {
-			if antes[i] != despues[i] {
-				t.Fatalf("run cambió el contenido de POS_DIR_DATOS:\nantes   %v\ndespués %v", antes, despues)
+		quedan := map[string]bool{}
+		for _, r := range despues {
+			quedan[r] = true
+			if habia[r] {
+				continue
+			}
+			switch r {
+			case "pos.db", "pos.db-wal", "pos.db-shm":
+				if info, err := os.Stat(filepath.Join(dir, r)); err != nil || info.IsDir() {
+					t.Errorf("%s no es un archivo (err=%v)", r, err)
+				}
+			default:
+				t.Errorf("run creó %q en POS_DIR_DATOS:\nantes   %v\ndespués %v", r, antes, despues)
+			}
+		}
+		for _, r := range antes {
+			if !quedan[r] {
+				t.Errorf("run borró %q de POS_DIR_DATOS", r)
 			}
 		}
 	})
@@ -259,4 +283,111 @@ func TestRunNoCreaCarpetas(t *testing.T) {
 			t.Errorf("run creó %s (err=%v)", datos, err)
 		}
 	})
+}
+
+// envBase arma un entorno válido con la config copiada en dir/config.
+func envBase(t *testing.T) (map[string]string, string) {
+	t.Helper()
+	dir := t.TempDir()
+	dirConfig := filepath.Join(dir, "config")
+	copiarFeatures(t, dirConfig)
+	return map[string]string{
+		"POS_DIR_DATOS":   dir,
+		"POS_DIR_CONFIG":  dirConfig,
+		"POS_DIRECCION":   "127.0.0.1:0",
+		"POS_LOG_FORMATO": "json",
+	}, dir
+}
+
+// RNF-14 10.1 y plan T-PC1-03 "Arranque": al arrancar crea <POS_DIR_DATOS>/pos.db
+// en 0600 y la migra; al apagar la cierra limpia; un segundo arranque no
+// vuelve a migrar.
+func TestRunCreaYMigraLaBase(t *testing.T) {
+	anterior := syscall.Umask(0o022)
+	t.Cleanup(func() { syscall.Umask(anterior) })
+
+	env, dir := envBase(t)
+	ruta := filepath.Join(dir, "pos.db")
+
+	e := arrancar(t, env)
+	info, err := os.Stat(ruta)
+	if err != nil {
+		t.Fatalf("con el servidor escuchando no está pos.db: %v", err)
+	}
+	if p := info.Mode().Perm(); p != 0o600 {
+		t.Errorf("pos.db con permisos %04o; quiero 0600", p)
+	}
+	apagar(t, e)
+
+	if _, err := os.Stat(ruta + "-wal"); !os.IsNotExist(err) {
+		t.Errorf("después de apagar quedó pos.db-wal (err=%v); quiero la base cerrada limpia", err)
+	}
+
+	// Segundo arranque sobre la misma base.
+	apagar(t, arrancar(t, env))
+
+	b, err := db.Abrir(t.Context(), ruta, migrations.Archivos)
+	if err != nil {
+		t.Fatalf("abrir la base que dejó run: %v", err)
+	}
+	defer b.Cerrar()
+	entradas, err := fs.ReadDir(migrations.Archivos, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := b.Lector().QueryRowContext(t.Context(), "SELECT count(*) FROM schema_migraciones").Scan(&n); err != nil {
+		t.Fatalf("leer schema_migraciones: %v", err)
+	}
+	if n != len(entradas) {
+		t.Errorf("schema_migraciones tiene %d filas; quiero %d", n, len(entradas))
+	}
+	if err := b.Lector().QueryRowContext(t.Context(), "SELECT count(*) FROM dispositivo WHERE nombre = 'Caja PC'").Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Errorf("hay %d dispositivos Caja PC después de dos arranques; quiero 1", n)
+	}
+}
+
+// RNF-14 10.1 y hueco 12: si una migración aplicada cambió, el servicio no arranca.
+func TestRunNoArrancaConMigracionAlterada(t *testing.T) {
+	env, dir := envBase(t)
+	ruta := filepath.Join(dir, "pos.db")
+	apagar(t, arrancar(t, env))
+
+	b, err := db.Abrir(t.Context(), ruta, migrations.Archivos)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Escritor().ExecContext(t.Context(),
+		"UPDATE schema_migraciones SET checksum = 'alterado' WHERE version = 1"); err != nil {
+		t.Fatalf("alterar el checksum: %v", err)
+	}
+	if err := b.Cerrar(); err != nil {
+		t.Fatal(err)
+	}
+
+	salida := esperarError(t, env)
+	if !strings.Contains(salida, "0001_inicial.sql") {
+		t.Errorf("el registro no dice qué migración cambió:\n%s", salida)
+	}
+}
+
+// RNF-14 y plan "Conexiones": si pos.db existe con permisos más abiertos que
+// 0600, el servicio no arranca.
+func TestRunNoArrancaConPermisosAbiertos(t *testing.T) {
+	env, dir := envBase(t)
+	ruta := filepath.Join(dir, "pos.db")
+	if err := os.WriteFile(ruta, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(ruta, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	salida := esperarError(t, env)
+	if !strings.Contains(salida, ruta) {
+		t.Errorf("el registro no dice qué archivo tiene los permisos abiertos:\n%s", salida)
+	}
 }

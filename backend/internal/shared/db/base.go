@@ -1,0 +1,189 @@
+// Package db maneja la base SQLite local del POS (10.1, RNF-14): una conexión
+// de escritura, un pool de lectura, transacciones, fechas y migraciones.
+package db
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"strings"
+
+	_ "modernc.org/sqlite" // driver "sqlite", sin CGO
+)
+
+// ErrPermisos: el archivo de la base existe con permisos más abiertos que 0600.
+var ErrPermisos = errors.New("la base de datos tiene permisos más abiertos que 0600")
+
+// lectoras es el tamaño del pool de lectura.
+const lectoras = 4
+
+// Parámetros del DSN. Los PRAGMAs se aplican en cada conexión nueva.
+const (
+	pragmasComunes = "_pragma=foreign_keys(ON)&_pragma=busy_timeout(5000)"
+	dsnEscritor    = "_pragma=journal_mode(WAL)&" + pragmasComunes +
+		"&_pragma=synchronous(FULL)&_pragma=recursive_triggers(ON)&_txlock=immediate"
+	dsnLector = "mode=ro&" + pragmasComunes + "&_pragma=query_only(1)"
+)
+
+// Valores que tienen que quedar en cada conexión (se verifican al abrir).
+var (
+	pragmasEscritor = map[string]string{
+		"journal_mode":       "wal",
+		"foreign_keys":       "1",
+		"synchronous":        "2",
+		"busy_timeout":       "5000",
+		"recursive_triggers": "1",
+		"query_only":         "0",
+	}
+	pragmasLector = map[string]string{
+		"journal_mode": "wal",
+		"foreign_keys": "1",
+		"busy_timeout": "5000",
+		"query_only":   "1",
+	}
+)
+
+// Base agrupa la conexión de escritura y el pool de lectura.
+type Base struct {
+	escritor *sql.DB
+	lector   *sql.DB
+}
+
+// Abrir abre (o crea con 0600) la base en ruta, verifica los PRAGMAs y aplica
+// las migraciones de migraciones. No crea carpetas.
+func Abrir(ctx context.Context, ruta string, migraciones fs.FS) (*Base, error) {
+	if err := prepararArchivo(ruta); err != nil {
+		return nil, err
+	}
+	uri := uriArchivo(ruta)
+
+	escritor, err := sql.Open("sqlite", uri+"?"+dsnEscritor)
+	if err != nil {
+		return nil, fmt.Errorf("abrir la base %s: %w", ruta, err)
+	}
+	escritor.SetMaxOpenConns(1)
+	escritor.SetMaxIdleConns(1)
+	escritor.SetConnMaxLifetime(0)
+	escritor.SetConnMaxIdleTime(0)
+
+	if err := verificarPragmas(ctx, escritor, 1, pragmasEscritor); err != nil {
+		escritor.Close()
+		return nil, fmt.Errorf("base %s, conexión de escritura: %w", ruta, err)
+	}
+	if err := Migrar(ctx, escritor, migraciones); err != nil {
+		escritor.Close()
+		return nil, err
+	}
+
+	// El lector se abre después de migrar: la base ya está en WAL.
+	lector, err := sql.Open("sqlite", uri+"?"+dsnLector)
+	if err != nil {
+		escritor.Close()
+		return nil, fmt.Errorf("abrir la base %s para lectura: %w", ruta, err)
+	}
+	lector.SetMaxOpenConns(lectoras)
+	lector.SetMaxIdleConns(lectoras)
+	lector.SetConnMaxLifetime(0)
+	lector.SetConnMaxIdleTime(0)
+
+	if err := verificarPragmas(ctx, lector, lectoras, pragmasLector); err != nil {
+		lector.Close()
+		escritor.Close()
+		return nil, fmt.Errorf("base %s, conexiones de lectura: %w", ruta, err)
+	}
+	return &Base{escritor: escritor, lector: lector}, nil
+}
+
+// Escritor devuelve la única conexión de escritura.
+func (b *Base) Escritor() *sql.DB { return b.escritor }
+
+// Lector devuelve el pool de lectura (solo consulta).
+func (b *Base) Lector() *sql.DB { return b.lector }
+
+// Cerrar cierra el pool de lectura y después la conexión de escritura: el
+// último cierre hace el checkpoint y borra el -wal.
+func (b *Base) Cerrar() error {
+	return errors.Join(b.lector.Close(), b.escritor.Close())
+}
+
+// prepararArchivo crea la base vacía en 0600 si no existe (sin crear
+// carpetas) o, si existe, exige que no sea legible por otros.
+func prepararArchivo(ruta string) error {
+	f, err := os.OpenFile(ruta, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
+	if err == nil {
+		return f.Close()
+	}
+	if !errors.Is(err, fs.ErrExist) {
+		return fmt.Errorf("crear la base %s: %w", ruta, err)
+	}
+	for _, r := range []string{ruta, ruta + "-wal", ruta + "-shm"} {
+		info, err := os.Lstat(r)
+		if errors.Is(err, fs.ErrNotExist) && r != ruta {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("revisar la base %s: %w", r, err)
+		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("la base %s no es un archivo común", r)
+		}
+		if p := info.Mode().Perm(); p&0o077 != 0 {
+			return fmt.Errorf("%w: %s tiene %04o", ErrPermisos, r, p)
+		}
+	}
+	return nil
+}
+
+// uriArchivo arma "file:<ruta escapada>" para que espacios, ?, # y % de la
+// ruta no se lean como parámetros del DSN (SQLite decodifica los %XX).
+func uriArchivo(ruta string) string {
+	const hex = "0123456789ABCDEF"
+	var s strings.Builder
+	s.WriteString("file:")
+	for i := 0; i < len(ruta); i++ {
+		c := ruta[i]
+		switch {
+		case 'a' <= c && c <= 'z', 'A' <= c && c <= 'Z', '0' <= c && c <= '9',
+			c == '/', c == '-', c == '_', c == '.', c == '~':
+			s.WriteByte(c)
+		default:
+			s.WriteByte('%')
+			s.WriteByte(hex[c>>4])
+			s.WriteByte(hex[c&0x0f])
+		}
+	}
+	return s.String()
+}
+
+// verificarPragmas toma n conexiones a la vez (así son distintas) y revisa
+// en cada una los valores esperados.
+func verificarPragmas(ctx context.Context, d *sql.DB, n int, quiero map[string]string) error {
+	conns := make([]*sql.Conn, 0, n)
+	defer func() {
+		for _, c := range conns {
+			c.Close()
+		}
+	}()
+	for range n {
+		c, err := d.Conn(ctx)
+		if err != nil {
+			return err
+		}
+		conns = append(conns, c)
+	}
+	for i, c := range conns {
+		for nombre, valor := range quiero {
+			var v string
+			if err := c.QueryRowContext(ctx, "PRAGMA "+nombre).Scan(&v); err != nil {
+				return fmt.Errorf("conexión %d, PRAGMA %s: %w", i+1, nombre, err)
+			}
+			if v != valor {
+				return fmt.Errorf("conexión %d: PRAGMA %s = %q; se esperaba %q", i+1, nombre, v, valor)
+			}
+		}
+	}
+	return nil
+}

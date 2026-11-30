@@ -19,7 +19,7 @@ Las versiones exactas se anotan acá: Go y staticcheck en T-PC1-01; las demás l
 
 - **Backend:** Go 1.27.4 (fijada en `go.mod`), un solo binario (`backend/cmd/server`). Análisis estático: staticcheck 2026.2.2 (`honnef.co/go/tools` v0.8.2), como `tool` en `go.mod`.
   - HTTP: `net/http` de la biblioteca estándar (patrones de ruta con método), sin framework.
-  - SQLite: `modernc.org/sqlite` (sin CGO). WAL, una conexión de escritura y un pool de lectura.
+  - SQLite: `modernc.org/sqlite` v1.63.0 (sin CGO), con `modernc.org/libc` v1.80.1 fijada (es la que exige sqlite v1.63.0). WAL, una conexión de escritura y un pool de lectura (`docs/decisiones/0005-base-outbox-auditoria.md`).
   - Migraciones: SQL numeradas en `backend/migrations/`, embebidas con `embed` y aplicadas por un runner propio al arrancar.
   - Logs: `log/slog` con un filtro que nunca escribe secretos.
   - Cripto: `crypto/aes` + `crypto/cipher` (GCM) y `golang.org/x/crypto/argon2` (Argon2id).

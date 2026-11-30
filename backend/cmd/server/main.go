@@ -14,9 +14,11 @@ import (
 	"time"
 
 	"pos/backend/internal/shared/config"
+	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/flags"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/servidor"
+	"pos/backend/migrations"
 )
 
 // version se fija al compilar con -ldflags "-X main.version=…".
@@ -33,6 +35,9 @@ func main() {
 		os.Exit(1)
 	}
 }
+
+// archivoBase es el nombre de la base dentro de POS_DIR_DATOS.
+const archivoBase = "pos.db"
 
 // run arranca el servidor y bloquea hasta que ctx se cancela (apagado ordenado).
 // listo, si no es nil, recibe la dirección real en la que quedó escuchando.
@@ -60,6 +65,27 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		logger.Error("no arranca: feature flags inválidos", "error", err)
 		return err
 	}
+
+	// La base se abre (y migra) antes de escuchar: si falla, no arranca.
+	base, err := db.Abrir(ctx, filepath.Join(cfg.DirDatos, archivoBase), migrations.Archivos)
+	if err != nil {
+		logger.Error("no arranca: no se pudo abrir la base de datos", "error", err)
+		return err
+	}
+	// Apagado: primero el servidor, al final la base (también si algo falla).
+	baseCerrada := false
+	cerrarBase := func() error {
+		if baseCerrada {
+			return nil
+		}
+		baseCerrada = true
+		if err := base.Cerrar(); err != nil {
+			logger.Error("no se pudo cerrar la base de datos", "error", err)
+			return err
+		}
+		return nil
+	}
+	defer cerrarBase()
 
 	ln, err := servidor.Escuchar(cfg.Direccion)
 	if err != nil {
@@ -92,6 +118,9 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	}
 	if err := <-errServir; err != nil && !errors.Is(err, http.ErrServerClosed) {
 		logger.Error("el servidor se detuvo", "error", err)
+		return err
+	}
+	if err := cerrarBase(); err != nil {
 		return err
 	}
 	logger.Info("apagado")

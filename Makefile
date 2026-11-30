@@ -28,9 +28,10 @@ test: ## Pruebas unitarias y de integración (Go)
 test-e2e: ## Flujos de caja con Playwright (llega en T-PC1-08)
 	@echo "test-e2e todavía no existe: llega con el frontend en T-PC1-08."
 
-lint: ## go vet, staticcheck y gofmt
+lint: ## go vet, staticcheck, gofmt y compilación sin CGO
 	cd $(BACKEND) && go vet ./...
 	cd $(BACKEND) && go tool staticcheck ./...
+	cd $(BACKEND) && CGO_ENABLED=0 go build ./...
 	@cd $(BACKEND) && fuera=$$(gofmt -l .); \
 		if [ -n "$$fuera" ]; then echo "Archivos sin gofmt:"; echo "$$fuera"; exit 1; fi
 
