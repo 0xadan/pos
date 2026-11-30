@@ -16,7 +16,9 @@ import (
 	"pos/backend/internal/shared/config"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/flags"
+	"pos/backend/internal/shared/outbox"
 	"pos/backend/internal/shared/registro"
+	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/servidor"
 	"pos/backend/migrations"
 )
@@ -26,6 +28,9 @@ var version = "dev"
 
 // tiempoApagado es el tope del apagado ordenado.
 const tiempoApagado = 10 * time.Second
+
+// tickOutbox es cada cuánto el worker del outbox revisa la cola.
+const tickOutbox = time.Second
 
 func main() {
 	ctx, parar := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -72,7 +77,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		logger.Error("no arranca: no se pudo abrir la base de datos", "error", err)
 		return err
 	}
-	// Apagado: primero el servidor, al final la base (también si algo falla).
+	// Apagado: primero el servidor, después el worker y al final la base
+	// (también si algo falla).
 	baseCerrada := false
 	cerrarBase := func() error {
 		if baseCerrada {
@@ -86,6 +92,33 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		return nil
 	}
 	defer cerrarBase()
+
+	// Outbox: los manejadores se registran acá a medida que llegan las tareas.
+	// Antes de escuchar, lo que quedó EN_PROCESO vuelve a PENDIENTE (RNF-08).
+	cola := outbox.Nuevo(base, reloj.Sistema{}, logger)
+	if _, err := cola.RecuperarHuerfanos(ctx); err != nil {
+		logger.Error("no arranca: no se pudo recuperar el outbox", "error", err)
+		return err
+	}
+	ctxWorker, pararWorker := context.WithCancel(context.WithoutCancel(ctx))
+	ticker := time.NewTicker(tickOutbox)
+	finWorker := make(chan error, 1)
+	go func() { finWorker <- cola.Correr(ctxWorker, ticker.C) }()
+	workerParado := false
+	pararCola := func() {
+		if workerParado {
+			return
+		}
+		workerParado = true
+		pararWorker()
+		ticker.Stop()
+		if err := <-finWorker; err != nil {
+			logger.Error("el worker del outbox terminó con error", "error", err)
+		}
+	}
+	// Si algo falla antes del apagado ordenado, el worker para antes que la
+	// base (los defer corren al revés).
+	defer pararCola()
 
 	ln, err := servidor.Escuchar(cfg.Direccion)
 	if err != nil {
@@ -120,6 +153,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		logger.Error("el servidor se detuvo", "error", err)
 		return err
 	}
+	// Orden: servidor → worker → base.
+	pararCola()
 	if err := cerrarBase(); err != nil {
 		return err
 	}

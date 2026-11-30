@@ -18,8 +18,13 @@ var segmentosSensibles = map[string]bool{
 	"token": true, "clave": true, "secreto": true, "secret": true, "password": true,
 	"contrasena": true, "pin": true, "frase": true, "cert": true, "certificado": true,
 	"privada": true, "authorization": true, "apikey": true, "sign": true,
-	"credencial": true, "credenciales": true,
+	"credencial": true, "credenciales": true, "contraseña": true, "pass": true,
+	"passwd": true, "pwd": true, "cookie": true, "session": true,
 }
+
+// compuestosSensibles son pares de segmentos seguidos que juntos son
+// sensibles ("api" + "key", "private" + "key"), aunque cada uno solo no lo sea.
+var compuestosSensibles = map[string]bool{"apikey": true, "privatekey": true}
 
 // Secreto es un valor que nunca se escribe en logs ni en salidas formateadas.
 type Secreto string
@@ -76,15 +81,22 @@ func reemplazar(grupos []string, a slog.Attr) slog.Attr {
 			return slog.String(a.Key, Redactado)
 		}
 	}
+	// Los errores suelen traer respuestas o URLs con secretos: se redactan
+	// con la heurística de RedactarTexto.
+	if a.Value.Kind() == slog.KindAny {
+		if err, ok := a.Value.Any().(error); ok && err != nil {
+			return slog.String(a.Key, RedactarTexto(err.Error()))
+		}
+	}
 	return a
 }
 
-// esSensible indica si algún segmento de la clave es sensible. "api" seguido
-// de "key" cuenta como "apikey".
+// esSensible indica si algún segmento de la clave es sensible, o dos
+// segmentos seguidos forman un compuesto sensible ("api" + "key").
 func esSensible(clave string) bool {
 	anterior := ""
 	for _, s := range segmentos(clave) {
-		if segmentosSensibles[s] || segmentosSensibles[anterior+s] && anterior == "api" {
+		if segmentosSensibles[s] || anterior != "" && compuestosSensibles[anterior+s] {
 			return true
 		}
 		anterior = s
@@ -92,7 +104,7 @@ func esSensible(clave string) bool {
 	return false
 }
 
-// segmentos parte la clave por _, - y . y por los cambios de camelCase
+// segmentos parte la clave por _, -, ., espacios y por los cambios de camelCase
 // (accessToken, mpAPIKey), en minúsculas.
 func segmentos(clave string) []string {
 	var b strings.Builder
@@ -104,5 +116,7 @@ func segmentos(clave string) []string {
 		}
 		b.WriteRune(unicode.ToLower(c))
 	}
-	return strings.FieldsFunc(b.String(), func(c rune) bool { return c == '_' || c == '-' || c == '.' })
+	return strings.FieldsFunc(b.String(), func(c rune) bool {
+		return c == '_' || c == '-' || c == '.' || unicode.IsSpace(c)
+	})
 }

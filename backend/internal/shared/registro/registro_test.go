@@ -1,5 +1,6 @@
 // Pruebas del logger: RNF-04 (nunca se escriben secretos en logs) y
-// RNF-15 (fechas en UTC). T-PC1-01.
+// RNF-15 (fechas en UTC). T-PC1-01. Desde T-PC1-03 (b): EsSensible,
+// RedactarJSON y RedactarTexto para ultimo_error del outbox y detalle_json.
 package registro_test
 
 import (
@@ -8,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -311,4 +313,113 @@ func TestNuevo_FormatoYNivel(t *testing.T) {
 			t.Error("Nuevo con formato xml no devolvió error")
 		}
 	})
+}
+
+// RNF-04, T-PC1-03 (b): EsSensible es el mismo criterio del filtro de slog.
+func TestEsSensible(t *testing.T) {
+	sensibles := []string{
+		"token", "clave", "secreto", "secret", "password", "contrasena", "pin", "frase", "cert",
+		"certificado", "privada", "authorization", "apikey", "api_key", "sign", "credencial",
+		"credenciales", "TOKEN", "Authorization", "mp_api_key", "x-api-key", "accessToken",
+		"mpAPIKey", "access_token", "pinDueno", "clave_privada", "MP_ACCESS_TOKEN",
+	}
+	neutras := []string{
+		"opinion", "spinner", "signo", "design", "apiRest", "keyboard", "clavel", "pinta",
+		"certeza", "total_centavos", "estado", "producto", "venta_id", "",
+	}
+	for _, k := range sensibles {
+		if !registro.EsSensible(k) {
+			t.Errorf("EsSensible(%q) = false; quiero true", k)
+		}
+	}
+	for _, k := range neutras {
+		if registro.EsSensible(k) {
+			t.Errorf("EsSensible(%q) = true; quiero false", k)
+		}
+	}
+}
+
+// RNF-04, T-PC1-03 (b): RedactarJSON redacta valores bajo claves sensibles en
+// cualquier nivel (objetos y listas) y deja el resto igual, sin perder
+// precisión en enteros grandes (centavos).
+func TestRedactarJSON(t *testing.T) {
+	casos := []struct {
+		nombre, entrada, quiero string
+	}{
+		{"plano", `{"pin":"1234","producto":"yerba"}`, `{"pin":"[REDACTADO]","producto":"yerba"}`},
+		{"anidado", `{"cuenta":{"alias":"almacen","access_token":"SECRETO"}}`,
+			`{"cuenta":{"alias":"almacen","access_token":"[REDACTADO]"}}`},
+		{"en lista", `{"pagos":[{"medio":"MP","clave":"SECRETO"},{"medio":"efectivo"}]}`,
+			`{"pagos":[{"medio":"MP","clave":"[REDACTADO]"},{"medio":"efectivo"}]}`},
+		{"objeto bajo clave sensible", `{"credenciales":{"usuario":"ana","x":[1,2]}}`, `{"credenciales":"[REDACTADO]"}`},
+		{"número bajo clave sensible", `{"pin":987654}`, `{"pin":"[REDACTADO]"}`},
+		{"lista arriba", `[{"token":"x"},{"n":1}]`, `[{"token":"[REDACTADO]"},{"n":1}]`},
+		{"entero grande intacto", `{"total_centavos":9007199254740993}`, `{"total_centavos":9007199254740993}`},
+		{"sin claves sensibles", `{"opinion":"buena","signo":"+","n":null,"ok":true}`, `{"opinion":"buena","signo":"+","n":null,"ok":true}`},
+		{"escalar", `"hola"`, `"hola"`},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			got, err := registro.RedactarJSON([]byte(c.entrada))
+			if err != nil {
+				t.Fatalf("RedactarJSON: %v", err)
+			}
+			if !json.Valid(got) {
+				t.Fatalf("salida no es JSON: %s", got)
+			}
+			var a, b any
+			da := json.NewDecoder(strings.NewReader(string(got)))
+			da.UseNumber()
+			db := json.NewDecoder(strings.NewReader(c.quiero))
+			db.UseNumber()
+			if da.Decode(&a) != nil || db.Decode(&b) != nil || !reflect.DeepEqual(a, b) {
+				t.Errorf("RedactarJSON(%s) = %s; quiero %s", c.entrada, got, c.quiero)
+			}
+		})
+	}
+
+	for _, malo := range []string{``, `{`, `{"pin":}`, `no es json`} {
+		if _, err := registro.RedactarJSON([]byte(malo)); err == nil {
+			t.Errorf("RedactarJSON(%q) no dio error", malo)
+		}
+	}
+}
+
+// RNF-04, T-PC1-03 (b): RedactarTexto (heurística para mensajes de error)
+// redacta clave=valor, clave: valor, "clave":"valor" y Bearer.
+func TestRedactarTexto(t *testing.T) {
+	casos := []struct {
+		nombre, entrada string
+		ocultos         []string
+		visibles        []string
+	}{
+		{"clave=valor", "respuesta 401: token=SECRETO-1 rechazado", []string{"SECRETO-1"}, []string{"respuesta 401", "rechazado"}},
+		{"clave: valor", "fallo al firmar, clave: SECRETO-2", []string{"SECRETO-2"}, []string{"fallo al firmar"}},
+		{"json", `body {"access_token":"SECRETO-3","status":"rejected"}`, []string{"SECRETO-3"}, []string{"rejected"}},
+		{"json con espacios", `{"pin" : "SECRETO-4"}`, []string{"SECRETO-4"}, nil},
+		{"query", "GET /v1/orders?api_key=SECRETO-5&estado=ok", []string{"SECRETO-5"}, []string{"estado=ok"}},
+		{"bearer", "Authorization: Bearer SECRETO-6", []string{"SECRETO-6"}, nil},
+		{"varios", "pin=SECRETO-7 cert=SECRETO-8 venta=15", []string{"SECRETO-7", "SECRETO-8"}, []string{"venta=15"}},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			got := registro.RedactarTexto(c.entrada)
+			for _, o := range c.ocultos {
+				if strings.Contains(got, o) {
+					t.Errorf("RedactarTexto(%q) = %q; filtra %q", c.entrada, got, o)
+				}
+			}
+			for _, v := range append(c.visibles, registro.Redactado) {
+				if !strings.Contains(got, v) {
+					t.Errorf("RedactarTexto(%q) = %q; falta %q", c.entrada, got, v)
+				}
+			}
+		})
+	}
+
+	for _, neutro := range []string{"opinion=buena signo=+ total_centavos=250000", "sin conexión con el servicio", ""} {
+		if got := registro.RedactarTexto(neutro); got != neutro {
+			t.Errorf("RedactarTexto(%q) = %q; quiero el texto igual", neutro, got)
+		}
+	}
 }

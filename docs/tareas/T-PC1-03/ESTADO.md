@@ -2,10 +2,10 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | parte (a) cerrada; parte (b) pendiente (F3) |
-| Próximo paso | en otra sesión (retomar T-PC1-03): qa-pruebas escribe las pruebas de (b) |
+| Fase actual | cerrada |
+| Próximo paso | ninguno; sigue T-PC1-04 en otra sesión |
 | Plan aprobado | sí (2026-11-29) |
-| Commit base | 8fd825f127c81f20597db5f5f91836af6527072b |
+| Commit base | (a) 8fd825f127c81f20597db5f5f91836af6527072b · (b) 5fe6a04 |
 | Etapa | PC-1 |
 | Marcas | ninguna |
 | Revisores previstos | revisor-alcance, revisor-datos, revisor-seguridad, revisor-pagos, verificador |
@@ -32,3 +32,9 @@
 | 2026-11-29 | Claude Code | F5 | Parte (a) verificada. |
 | 2026-11-29 | Claude Code | F7 | Documentada (a); se espera aprobación del commit. |
 | 2026-11-29 | Claude Code | F7 | El Dueño aprobó el commit de (a). La tarea no se tilda hasta cerrar (b). |
+| 2026-11-29 | Claude Code | F3 | Retomada. Árbol coincide y make test en verde. Empieza la parte (b). |
+| 2026-11-29 | Claude Code | F3 | qa-pruebas dejó las pruebas de (b) en rojo (sin commit). Pausa por límite de uso. |
+| 2026-11-30 | Claude Code | F3→F4 | Parte (b) implementada en verde. Empieza la revisión. |
+| 2026-11-30 | Claude Code | F4→F5 | Revisión aprobada en la ronda 2. |
+| 2026-11-30 | Claude Code | F5→F7 | Verificada y documentada; se espera aprobación del commit. |
+| 2026-11-30 | Claude Code | F7 | El Dueño aprobó: tarea tildada y commit de (b). |

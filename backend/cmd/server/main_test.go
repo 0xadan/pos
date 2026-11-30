@@ -1,7 +1,8 @@
 // Pruebas de proceso de run: criterio Acepta de T-PC1-01 (GET /salud 200),
 // RNF-04 (solo 127.0.0.1), 10.1 (rutas configurables, no se crean carpetas),
 // RNF-10 (sin features.json no arranca) y, desde T-PC1-03, RNF-14 (crea y
-// migra pos.db; no arranca con una migración alterada o permisos abiertos).
+// migra pos.db; no arranca con una migración alterada o permisos abiertos) y
+// RNF-08 (recupera huérfanos del outbox, apagado servidor → worker → base).
 package main
 
 import (
@@ -389,5 +390,101 @@ func TestRunNoArrancaConPermisosAbiertos(t *testing.T) {
 	salida := esperarError(t, env)
 	if !strings.Contains(salida, ruta) {
 		t.Errorf("el registro no dice qué archivo tiene los permisos abiertos:\n%s", salida)
+	}
+}
+
+// RNF-08 y plan T-PC1-03 "Arranque": antes de escuchar, lo que quedó EN_PROCESO
+// vuelve a PENDIENTE y se avisa (Warn) de los pendientes sin manejador.
+func TestRunRecuperaHuerfanos(t *testing.T) {
+	env, dir := envBase(t)
+	ruta := filepath.Join(dir, "pos.db")
+	apagar(t, arrancar(t, env)) // crea y migra la base
+
+	b, err := db.Abrir(t.Context(), ruta, migrations.Archivos)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ahora := db.Fecha(time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)) // fecha fija, no la hora real
+	r, err := b.Escritor().ExecContext(t.Context(), `INSERT INTO outbox
+		(evento, payload_json, estado, intentos, proximo_intento, created_at)
+		VALUES ('PruebaHuerfano', '{}', 'EN_PROCESO', 1, ?, ?)`, ahora, ahora)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := r.LastInsertId()
+	if err := b.Cerrar(); err != nil {
+		t.Fatal(err)
+	}
+
+	e := arrancar(t, env) // listo llega después de recuperar
+	apagar(t, e)
+
+	b, err = db.Abrir(t.Context(), ruta, migrations.Archivos)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Cerrar()
+	var estado string
+	var intentos int
+	if err := b.Lector().QueryRowContext(t.Context(), "SELECT estado, intentos FROM outbox WHERE id = ?", id).
+		Scan(&estado, &intentos); err != nil {
+		t.Fatal(err)
+	}
+	if estado != "PENDIENTE" {
+		t.Errorf("el evento huérfano quedó %s; quiero PENDIENTE", estado)
+	}
+
+	aviso := false
+	for _, l := range strings.Split(strings.TrimSpace(e.stderr.String()), "\n") {
+		var m map[string]any
+		if json.Unmarshal([]byte(l), &m) == nil && m["level"] == "WARN" && strings.Contains(l, "PruebaHuerfano") {
+			aviso = true
+		}
+	}
+	if !aviso {
+		t.Errorf("no hay aviso Warn del pendiente sin manejador PruebaHuerfano:\n%s", e.stderr.String())
+	}
+}
+
+// Plan T-PC1-03 "Arranque": apagado ordenado servidor → worker → base. El
+// worker avisa al detenerse (mensaje con "outbox") entre "apagando" y
+// "apagado", y la base queda cerrada limpia.
+func TestRunApagadoOrdenado(t *testing.T) {
+	env, dir := envBase(t)
+	e := arrancar(t, env)
+	apagar(t, e)
+
+	var mensajes []string
+	for _, l := range strings.Split(strings.TrimSpace(e.stderr.String()), "\n") {
+		var m map[string]any
+		if err := json.Unmarshal([]byte(l), &m); err != nil {
+			t.Fatalf("línea de registro no es JSON: %q", l)
+		}
+		if m["level"] == "ERROR" {
+			t.Errorf("error en el apagado: %s", l)
+		}
+		msg, _ := m["msg"].(string)
+		mensajes = append(mensajes, msg)
+	}
+	pos := func(pred func(string) bool, desde int) int {
+		for i := desde; i < len(mensajes); i++ {
+			if pred(mensajes[i]) {
+				return i
+			}
+		}
+		return -1
+	}
+	apagando := pos(func(s string) bool { return s == "apagando" }, 0)
+	worker := pos(func(s string) bool { return strings.Contains(strings.ToLower(s), "outbox") }, apagando+1)
+	apagado := pos(func(s string) bool { return s == "apagado" }, 0)
+	if apagando < 0 || worker < 0 || apagado < 0 || !(apagando < worker && worker < apagado) {
+		t.Errorf("orden de apagado: apagando=%d, worker del outbox=%d, apagado=%d; quiero apagando < outbox < apagado\n%v",
+			apagando, worker, apagado, mensajes)
+	}
+	if apagado != len(mensajes)-1 {
+		t.Errorf("\"apagado\" no es el último mensaje: %v", mensajes)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "pos.db-wal")); !os.IsNotExist(err) {
+		t.Errorf("después de apagar quedó pos.db-wal (err=%v); quiero la base cerrada", err)
 	}
 }
