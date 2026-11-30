@@ -41,7 +41,7 @@ Dependencias entre etapas: cada tarea supone hechas todas las anteriores de la l
   *Acepta:* pruebas de tabla, incluidas: $12.000/kg × 250 g = $3.000; $1.000 a $12.000/kg = línea de $1.000 con 83 g; −2,5 → −3; un prorrateo siempre suma exacto; $4.980 con múltiplo $50 → $4.950.
 - [x] **T-PC1-03 Base de datos, outbox y auditoría.** SQLite WAL, `PRAGMA`s (doc 10.1), una conexión de escritura y pool de lectura, migraciones numeradas, tabla `OUTBOX` y worker genérico con reintentos y espera creciente, servicio de `LOG_AUDITORIA` de solo agregado, tabla `DISPOSITIVO`.
   *Acepta:* un evento escrito en la misma transacción que un dato de prueba se entrega **al menos una vez** y, con un manejador idempotente, su efecto se observa **una sola vez** aun si el proceso se reinicia a mitad; no existe operación que borre o modifique registros de auditoría.
-- [ ] **T-PC1-04 Secretos, usuario Dueño y PIN.** Clave de datos local y cifrado AES-256-GCM (RNF-04); derivación con Argon2id desde la frase del Dueño (se usa en T-PC1-25); `USUARIO` con el Dueño creado en el primer arranque; PIN con Argon2id; verificación "requiere PIN" reutilizable para RN-21 (RF-26 parte PC-1).
+- [x] **T-PC1-04 Secretos, usuario Dueño y PIN.** Clave de datos local y cifrado AES-256-GCM (RNF-04); derivación con Argon2id desde la frase del Dueño (se usa en T-PC1-25); `USUARIO` con el Dueño creado en el primer arranque; PIN con Argon2id; verificación "requiere PIN" reutilizable para RN-21 (RF-26 parte PC-1).
   *Acepta:* un secreto cifrado se descifra después de reiniciar sin pedir la frase; un PIN incorrecto se rechaza y queda auditado; una prueba verifica que ningún secreto aparece en los logs.
 
 **Catálogo y migración**

@@ -30,9 +30,24 @@ const tiempoApagado = 10 * time.Second
 // tickOutbox es cada cuánto el worker del outbox revisa la cola.
 const tickOutbox = time.Second
 
+// msjAvisoSinPIN se registra al arrancar si el Dueño no tiene PIN.
+const msjAvisoSinPIN = "Falta configurar el PIN del Dueño: corré pos-server dueno-pin"
+
+// subcomandoDuenoPIN carga el primer PIN del Dueño por terminal.
+const subcomandoDuenoPIN = "dueno-pin"
+
 func main() {
 	ctx, parar := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	err := run(ctx, os.Getenv, os.Stderr, nil)
+	var err error
+	switch {
+	case len(os.Args) < 2:
+		err = run(ctx, os.Getenv, os.Stderr, nil)
+	case len(os.Args) == 2 && os.Args[1] == subcomandoDuenoPIN:
+		err = runDuenoPIN(ctx, os.Getenv, nuevoLectorTerminal(os.Stdin, os.Stderr), os.Stdout, os.Stderr)
+	default:
+		fmt.Fprintln(os.Stderr, "Uso: pos-server [dueno-pin]")
+		err = errors.New("argumentos desconocidos")
+	}
 	parar()
 	if err != nil {
 		os.Exit(1)
@@ -60,13 +75,17 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		return err
 	}
 
-	// Carpetas, base (abierta y migrada) y clave de datos antes de escuchar:
-	// si algo falla, no arranca. La clave la usan los consumidores de secretos
-	// (desde T-PC1-04 b).
-	base, _, err := inicializar(ctx, cfg, logger)
+	// Carpetas, base (abierta y migrada), clave de datos y Dueño antes de
+	// escuchar: si algo falla, no arranca.
+	ini, err := inicializar(ctx, cfg, logger)
 	if err != nil {
 		registrarNoArranca(logger, err)
 		return err
+	}
+	base := ini.base
+	// Sin PIN arranca igual; las acciones que lo piden se rechazan.
+	if !ini.dueno.TienePIN {
+		logger.Warn(msjAvisoSinPIN)
 	}
 	// Apagado: primero el servidor, después el worker y al final la base
 	// (también si algo falla).

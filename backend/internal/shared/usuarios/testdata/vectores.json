@@ -1,0 +1,23 @@
+{
+  "_nota": "RNF-04, RF-26, T-PC1-04 (b). Vectores fijos del pin_hash (PHC) para proteger el formato contra cambios accidentales. La clave 00..1f es de prueba y no es un secreto (la misma de cifrado/testdata). Generados una vez con crypto/hkdf, crypto/hmac y golang.org/x/crypto/argon2 v0.59.0 siguiendo el plan (Formatos): pepper = HKDF-SHA256(clave, info \"pos/pin/pepper/v1\"), contraseña = HMAC-SHA256(pepper, pin), Argon2id de 32 bytes, base64 estándar sin relleno. No regenerar: un cambio acá deja inválidos los PIN ya guardados.",
+  "clave_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "pepper_hex": "9ab835c73d305a02f01b97c6b1dea336e1d7526bd59b4633dd3870e28a8b4abb",
+  "pin": "7391",
+  "sal_hex": "73616c2d70696e2d31362d6279746573",
+  "hashes": [
+    {
+      "nombre": "liviano",
+      "memoria_kib": 64,
+      "pasadas": 1,
+      "hilos": 1,
+      "phc": "$argon2id$v=19$m=64,t=1,p=1$c2FsLXBpbi0xNi1ieXRlcw$QC70zkmHd7jLZuCgLLtu4SydQ0KN4uTb5tO449Th8FE"
+    },
+    {
+      "nombre": "por defecto",
+      "memoria_kib": 19456,
+      "pasadas": 2,
+      "hilos": 1,
+      "phc": "$argon2id$v=19$m=19456,t=2,p=1$c2FsLXBpbi0xNi1ieXRlcw$LqOU3egvBUHjxd5mIuyoEZFLRhpG3uqkeCffioV0MQ4"
+    }
+  ]
+}

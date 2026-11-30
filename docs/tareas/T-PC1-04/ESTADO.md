@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — parte (b) pendiente de empezar |
-| Próximo paso | parte (b): qa-pruebas escribe b1…b37; después dev-backend |
+| Fase actual | cerrada |
+| Próximo paso | ninguno; sigue T-PC1-05 en otra sesión |
 | Plan aprobado | sí (2026-11-30) |
 | Commit base | 62aa1dc292d658e12a162d6b72f1aae27b106bff |
 | Etapa | PC-1 |
@@ -33,3 +33,9 @@
 | 2026-11-30 | Claude Code | F4→F6 | Parte (a) aprobada (2 rondas) y verificada. Pasa a documentación. |
 | 2026-11-30 | Claude Code | F7 | Documentada la parte (a); se espera aprobación del commit. |
 | 2026-11-30 | Claude Code | F7 | El Dueño aprobó el commit de (a). La tarea no se tilda hasta cerrar (b). |
+| 2026-11-30 | Claude Code | F3 | Retomada la parte (b). Árbol limpio, make test en verde. |
+| 2026-11-30 | Claude Code | F3 | Pruebas de (b) escritas (39 funciones, rojas). Empieza dev-backend. PIN_DUENO_CONFIGURADO lleva entidad=usuario y entidad_id=Dueño. |
+| 2026-11-30 | Claude Code | F3→F4 | Parte (b) implementada en verde (39 funciones, make test, lint y -race). Empieza la revisión. |
+| 2026-11-30 | Claude Code | F4→F5 | Parte (b) aprobada (2 rondas). Empieza la verificación. |
+| 2026-11-30 | Claude Code | F5→F7 | Parte (b) verificada y documentada; se espera aprobación del commit. |
+| 2026-11-30 | Claude Code | F7 | El Dueño aprobó los 3 puntos y el commit de (b). Tarea tildada y cerrada. |

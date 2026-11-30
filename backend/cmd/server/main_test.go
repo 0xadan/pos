@@ -6,6 +6,7 @@
 // Desde T-PC1-04 (a): las pruebas preparan secretos/ en 0700 (el programa no
 // crea carpetas) y se suman las del primer arranque y la clave de datos
 // (RNF-04, 13 paso 4, Acepta 1, huecos 5, 10 y 11) y Host/Origin (ADR 0003).
+// Desde T-PC1-04 (b): aviso de "falta PIN" al arrancar (decisión del Dueño).
 package main
 
 import (
@@ -543,8 +544,10 @@ func revisarClave(t *testing.T, dir string) []byte {
 	return b
 }
 
-// insertarDueno agrega un usuario DUENO por SQL (en la parte a todavía no hay
-// AsegurarDueno). Con deBaja, el Dueño queda con deleted_at.
+// insertarDueno deja en la base un usuario DUENO activo o, con deBaja, solo
+// Dueños dados de baja. En la parte (a) lo insertaba por SQL; desde la parte
+// (b) run ya crea el Dueño (AsegurarDueno), así que si hay uno se reutiliza y,
+// con deBaja, se le pone deleted_at.
 func insertarDueno(t *testing.T, dir string, deBaja bool) {
 	t.Helper()
 	b, err := db.Abrir(t.Context(), filepath.Join(dir, "pos.db"), migrations.Archivos)
@@ -553,18 +556,27 @@ func insertarDueno(t *testing.T, dir string, deBaja bool) {
 	}
 	ahora := db.Fecha(time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC))
 	if _, err := b.Escritor().ExecContext(t.Context(),
-		`INSERT INTO usuario (nombre, rol, created_at, updated_at, deleted_at)
-		 VALUES ('Dueño', 'DUENO', ?, ?, CASE WHEN ? THEN ? END)`, ahora, ahora, deBaja, ahora); err != nil {
+		`INSERT INTO usuario (nombre, rol, created_at, updated_at)
+		 SELECT 'Dueño', 'DUENO', ?, ? WHERE NOT EXISTS (SELECT 1 FROM usuario WHERE rol = 'DUENO')`,
+		ahora, ahora); err != nil {
 		t.Fatalf("insertar el Dueño: %v", err)
 	}
-	// Cada subcaso tiene que probar lo que dice: la baja quedó o no quedó.
-	var quedoDeBaja bool
+	if deBaja {
+		if _, err := b.Escritor().ExecContext(t.Context(),
+			`UPDATE usuario SET deleted_at = ?, updated_at = ? WHERE rol = 'DUENO'`, ahora, ahora); err != nil {
+			t.Fatalf("dar de baja al Dueño: %v", err)
+		}
+	}
+	// Cada subcaso tiene que probar lo que dice: todos los Dueños quedaron
+	// de baja, o hay uno activo.
+	var activos, total int
 	if err := b.Escritor().QueryRowContext(t.Context(),
-		`SELECT deleted_at IS NOT NULL FROM usuario WHERE rol = 'DUENO'`).Scan(&quedoDeBaja); err != nil {
+		`SELECT count(*) FILTER (WHERE deleted_at IS NULL), count(*) FROM usuario WHERE rol = 'DUENO'`).
+		Scan(&activos, &total); err != nil {
 		t.Fatalf("leer el Dueño: %v", err)
 	}
-	if quedoDeBaja != deBaja {
-		t.Fatalf("Dueño de baja = %v, se esperaba %v", quedoDeBaja, deBaja)
+	if total == 0 || deBaja && activos != 0 || !deBaja && activos == 0 {
+		t.Fatalf("Dueños: %d activos de %d; se esperaba deBaja = %v", activos, total, deBaja)
 	}
 	if err := b.Cerrar(); err != nil {
 		t.Fatal(err)
@@ -776,5 +788,54 @@ func TestRun_SaludRechazaHostAjeno(t *testing.T) {
 	}
 	if c := pedir("", "http://evil.example"); c != http.StatusForbidden {
 		t.Errorf("GET /salud con Origin ajeno = %d; quiero 403", c)
+	}
+}
+
+// --- T-PC1-04 (b): aviso de PIN sin configurar ---
+
+// avisoFaltaPIN es el texto del plan ("Primer arranque", paso 5).
+const avisoFaltaPIN = "Falta configurar el PIN del Dueño: corré pos-server dueno-pin"
+
+// lineasConAviso devuelve las líneas JSON del registro cuyo mensaje contiene
+// el aviso de falta de PIN, con su nivel.
+func lineasConAviso(t *testing.T, salida string) []string {
+	t.Helper()
+	var niveles []string
+	for _, l := range strings.Split(strings.TrimSpace(salida), "\n") {
+		var m map[string]any
+		if err := json.Unmarshal([]byte(l), &m); err != nil {
+			t.Fatalf("línea de registro no es JSON: %q", l)
+		}
+		if msg, _ := m["msg"].(string); strings.Contains(msg, "Falta configurar el PIN") {
+			nivel, _ := m["level"].(string)
+			niveles = append(niveles, nivel)
+			if msg != avisoFaltaPIN {
+				t.Errorf("aviso = %q; quiero %q", msg, avisoFaltaPIN)
+			}
+		}
+	}
+	return niveles
+}
+
+// Decisión del Dueño (b36): con el Dueño sin PIN, el servidor avisa en Warn
+// cómo configurarlo y arranca igual.
+func TestRun_AvisaFaltaPIN(t *testing.T) {
+	env, _ := envBase(t)
+	e := arrancar(t, env) // si no arrancara, arrancar corta la prueba
+	apagar(t, e)
+	niveles := lineasConAviso(t, e.stderr.String())
+	if len(niveles) != 1 || niveles[0] != "WARN" {
+		t.Errorf("avisos de falta de PIN con niveles %v; quiero uno en WARN\n%s", niveles, e.stderr.String())
+	}
+}
+
+// Decisión del Dueño (b36): con el PIN configurado, no hay aviso.
+func TestRun_SinAvisoConPIN(t *testing.T) {
+	env, _ := envBase(t)
+	fijarPINPrevio(t, env) // dueno-pin desde cero
+	e := arrancar(t, env)
+	apagar(t, e)
+	if niveles := lineasConAviso(t, e.stderr.String()); len(niveles) != 0 {
+		t.Errorf("con el PIN configurado hay %d avisos de falta de PIN; quiero 0\n%s", len(niveles), e.stderr.String())
 	}
 }

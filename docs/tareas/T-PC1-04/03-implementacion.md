@@ -130,3 +130,125 @@ Pasan ya con los esqueletos porque prueban ausencias o rechazos: a4, a18, los ca
 | 5 | (alcance) Bitácora | — | Mensajes de carpeta completos en "Notas" y ubicación de a29. |
 
 No se corrigen (van al ADR): temporales `.clave-datos-*.tmp` que pueden quedar tras un corte, y `pos.db` creada antes de validar la clave.
+
+## Parte (b): Dueño y PIN
+
+| Fecha | Agente | Nota |
+| :--- | :--- | :--- |
+| 2026-11-30 | qa-pruebas | Pruebas b1 a b37 (39 funciones) y vectores golden del PHC, sin código de producción. Validadas contra un prototipo descartable fuera del árbol (verde con `-race -count=3`; staticcheck sin avisos en los `_test.go`); el prototipo no queda en el repositorio. Mutaciones comprobadas: sin semáforo, b9 falla; con el PIN impreso en la salida de `dueno-pin`, b37 falla. |
+| 2026-11-30 | dev-backend | Implementación de la parte (b). b1–b37 (39 funciones) en verde; `make test`, `make lint` y `go test -race -count=1 ./...` en verde. Guardarraíles: 0 errores, 3 avisos (falsos positivos, ver abajo). |
+
+### Archivos de prueba
+| Archivo | Pruebas |
+| :--- | :--- |
+| `backend/internal/shared/usuarios/pin_test.go` | b1 a b9 |
+| `backend/internal/shared/usuarios/servicio_test.go` | b10 a b27 (b21 son dos funciones: `TestRequierePIN_SinPINConfigurado` y `TestRequierePIN_SinDueno`) |
+| `backend/internal/shared/usuarios/export_test.go` | costuras de P2 (`package usuarios`) |
+| `backend/internal/shared/usuarios/testdata/vectores.json` | clave de prueba 00..1f (la misma de `cifrado`), pepper, PIN `7391`, sal fija y dos PHC (liviano 64/1/1 y por defecto 19456/2/1) |
+| `backend/cmd/server/duenopin_test.go` | b28 a b35, lector falso y ayudas compartidas |
+| `backend/cmd/server/main_test.go` | b36 (`TestRun_AvisaFaltaPIN`, `TestRun_SinAvisoConPIN`) y ajuste de `insertarDueno` (ver abajo) |
+| `backend/cmd/server/logs_test.go` | b37 (**Acepta 3**), formatos texto y JSON |
+
+Los PHC golden se calcularon una sola vez con la biblioteca estándar (`crypto/hkdf`, `crypto/hmac`) y `x/crypto/argon2` siguiendo "Formatos" del plan, no con la implementación. El pepper coincide con la subclave `pin/pepper/v1` de `cifrado/testdata/vectores.json`.
+
+### Símbolos que las pruebas esperan (los crea dev-backend)
+`shared/usuarios`: todo lo de "API de los paquetes" del plan, con estas precisiones:
+```go
+// Hasheador: dos campos sin exportar (costuras de P2, usadas desde export_test.go).
+type Hasheador struct {
+    // …pepper, params, semáforo…
+    aleatorio io.Reader // sal; por defecto crypto/rand.Reader. Hashear lee 16 bytes (io.ReadFull).
+    calcular  func(clave, sal []byte, pasadas, memoriaKiB uint32, hilos uint8, largo uint32) []byte // por defecto argon2.IDKey
+}
+// calcular se llama con el semáforo tomado (contrato 7), una vez por Hashear o Verificar.
+```
+`cmd/server`:
+```go
+type LectorPIN interface {
+    LeerPIN(ctx context.Context, mensaje string) (registro.Secreto, error) // muestra mensaje y lee sin eco
+}
+func runDuenoPIN(ctx context.Context, getenv func(string) string, lector LectorPIN, stdout, stderr io.Writer) error
+func nuevoLectorTerminal(entrada *os.File, salida io.Writer) LectorPIN // el real, con x/term
+var errSinTerminal error // LeerPIN sobre algo que no es terminal; su texto habla de "terminal"
+```
+Y en `run`: `AsegurarDueno` (vía `inicializar`) y el Warn con el texto exacto "Falta configurar el PIN del Dueño: corré pos-server dueno-pin".
+
+### Contratos que las pruebas precisan (dentro del plan)
+- **Mensajes de `dueno-pin`:** el lector recibe exactamente "PIN del Dueño (4 a 8 números):" y "Repetilo:". "Listo: el PIN quedó guardado.", "El PIN ya está configurado. Para cambiarlo, usá Configuración." y, ante formato inválido, el texto de `ErrFormatoPIN` aparecen en stdout o stderr (las pruebas miran los dos juntos).
+- **Reintentos (b29):** las secuencias del lector sirven tanto si un PIN de formato inválido pide "Repetilo" como si vuelve a empezar. Tope: 6 lecturas. Después de 3 fallos, error y nada escrito.
+- **Error del lector (b31):** cualquier error del lector (EOF o interrupción) corta sin reintentar y `runDuenoPIN` lo devuelve envuelto (`errors.Is`).
+- **Ya configurado (b30):** `runDuenoPIN` devuelve un error con `errors.Is(err, usuarios.ErrPINYaConfigurado)` y no llama al lector. Sin clave y con Dueño (b33), tampoco lo llama.
+- **b24 (P3):** con el PIN incorrecto dentro de una transacción, `errors.Is(err, context.DeadlineExceeded)` y vuelve antes de plazo + 5 s. Con el correcto, dentro de la transacción autoriza: la lectura del Dueño va por el pool de lectura.
+- **b25 (P4):** acción vacía da un error que no es `ErrPINIncorrecto` ni `ErrFormatoPIN`, no autoriza y no audita, con cualquier PIN. No se fija un sentinela.
+- **b26 (P4):** hash dañado → `ErrHashInvalido`, sin autorizar ni auditar. No se prueba el log Error: `Servicio` no recibe logger en la firma del plan.
+- **b7:** además de los casos del plan, `t=0` y `p=0` (con `argon2.IDKey` entran en pánico), `m` negativa, que desborda `uint32` o no numérica, `p` faltante, parámetro de más, hash de 33 bytes y base64 URL. Todos `ErrHashInvalido` sin calcular Argon2.
+- **b15:** la fila `PIN_DUENO_CONFIGURADO` lleva `usuario_id` = Dueño, `entidad` = `usuario` y `entidad_id` = Dueño. El plan fija `entidad` solo para `PIN_RECHAZADO`; se usa el mismo criterio. Subcaso "misma transacción": con la auditoría fallando (catálogo vacío), el `pin_hash` no queda.
+- **b12:** la concurrencia se prueba con dos `db.Base` sobre el mismo archivo (como dos procesos), además de varias goroutines.
+- **b37:** el PIN se busca como número suelto (sin dígitos pegados), para no confundirlo con un puerto, una hora o una carpeta temporal. La frase también se busca por su prefijo ASCII (`frase-centinela-`), por si la `ñ` sale escapada. Las líneas que registran valores secretos a propósito llevan la marca `guardarrailes:permitir`.
+
+### Desvíos del plan
+1. **Ajuste de `insertarDueno` (a32, `main_test.go`).** Con la parte (b), `run` crea el Dueño. El helper anterior insertaba otro y leía "el" Dueño con `QueryRow`, así que el caso "Dueño dado de baja" fallaría con la implementación correcta. Ahora reutiliza el Dueño si ya hay uno, le pone `deleted_at` en el caso de baja y verifica que no quede ninguno activo. **No debilita la prueba:** sigue cubriendo los dos casos de a32.
+2. **ST1005:** los textos de los sentinelas del plan (`ErrFormatoPIN`, `ErrPINIncorrecto`, …) empiezan con mayúscula y terminan en punto, así que staticcheck los marca. Las pruebas usan `errors.Is` y solo buscan el texto en la salida de `dueno-pin`. dev-backend puede resolverlo como en la parte (a), con un tipo de error propio.
+
+### Rojo obtenido (árbol real, sin código de producción)
+`go test ./...`: todos los paquetes en verde salvo:
+- `internal/shared/usuarios` [build failed]: `export_test.go: undefined: Hasheador` (falta todo el paquete).
+- `cmd/server` [build failed]: `internal/shared/usuarios: no non-test Go files` (y faltan `LectorPIN`, `runDuenoPIN`, `nuevoLectorTerminal`, `errSinTerminal`).
+
+No hay otro motivo de rojo. Contra el prototipo, las 39 funciones pasan, y las pruebas existentes de `cmd/server` (incluida a32 con el helper ajustado) siguen en verde.
+
+### Implementación (dev-backend)
+
+#### Dependencia
+`golang.org/x/term v0.48.0` (aprobada). `go get` + `go mod tidy`: pasa a directa en `backend/go.mod` y suma sus dos líneas en `go.sum`. No cambia ninguna otra versión (x/sys sigue en v0.50.0).
+
+#### Archivos tocados
+| Archivo | Qué |
+| :--- | :--- |
+| `backend/internal/shared/usuarios/doc.go` (nuevo) | Paquete "Usuarios/PIN" (10.1). |
+| `backend/internal/shared/usuarios/pin.go` (nuevo) | `ValidarFormatoPIN` (dígitos ASCII, 4 a 8), sentinelas, `Hasheador` (pepper `pin/pepper/v1`, HMAC-SHA256 + Argon2id, PHC con base64 estándar sin relleno y estricto, límites m/t/p/sal/hash, `subtle.ConstantTimeCompare`, semáforo de 1 alrededor de `calcular`) y las costuras `aleatorio`/`calcular` de P2. |
+| `backend/internal/shared/usuarios/servicio.go` (nuevo) | `Acciones`, `Usuario`, `Servicio` (`HayDueno`, `Dueno`, `AsegurarDueno`, `FijarPINDueno`, `RequierePIN`), `Solicitud`, `Autorizacion`. |
+| `backend/cmd/server/lectorpin.go` (nuevo) | `LectorPIN`, `errSinTerminal`, `nuevoLectorTerminal` (x/term: `IsTerminal`, `GetState`, `ReadPassword`, `Restore` al cancelarse el ctx). |
+| `backend/cmd/server/duenopin.go` (nuevo) | `runDuenoPIN`: `inicializar`, "ya configurado", hasta 3 intentos, `FijarPINDueno` con «Caja PC». |
+| `backend/cmd/server/inicio.go` | `inicializar` devuelve `*arranque` y hace `AsegurarDueno` (paso 4). Arma la auditoría con `usuarios.Acciones()` y el `Hasheador` con `ParametrosPIN`. |
+| `backend/cmd/server/main.go` | Despacho por `os.Args` (`dueno-pin`), Warn "Falta configurar el PIN del Dueño: corré pos-server dueno-pin" si el Dueño no tiene PIN. |
+| `Makefile` | Objetivo `dev-pin` (mismo entorno que `dev`, corre `go run ./cmd/server dueno-pin`). |
+| `backend/go.mod`, `backend/go.sum` | x/term v0.48.0. |
+
+#### Desvíos del plan
+1. **Firma de `inicializar`:** devuelve `(*arranque, error)` con base, clave, auditoría, servicio de usuarios y el Dueño, en lugar de `(base, clave, error)`. Así `run` y `dueno-pin` comparten el mismo armado. Si `AsegurarDueno` falla (por ejemplo, dos Dueños activos), no arranca con "No se pudo preparar el usuario Dueño.".
+2. **`main` rechaza argumentos desconocidos** ("Uso: pos-server [dueno-pin]", código 1). Antes se ignoraban; así un error de tipeo (`dueno_pin`) no levanta el servidor.
+3. **`dueno-pin` con formato inválido no pide "Repetilo"**: avisa con el texto de `ErrFormatoPIN` y cuenta como intento. Las pruebas admiten las dos variantes.
+4. **Textos extra de `dueno-pin`** (no fijados por el plan): "Los dos PIN no coinciden.", "Demasiados intentos: el PIN no quedó guardado.", "Se canceló: el PIN no quedó guardado.", "Corré dueno-pin desde una terminal: el PIN no se puede pasar por un pipe." y "No se pudo guardar el PIN.". Los mensajes de lectura van a stderr (junto con los avisos); "Listo…" va a stdout. Si `inicializar` falla, además del log imprime el mensaje corto en stderr.
+5. **`FijarPINDueno` calcula Argon2 fuera de la transacción** (no retiene la conexión de escritura) y adentro vuelve a leer el Dueño y hace `UPDATE … WHERE pin_hash IS NULL`; si no afecta una fila, `ErrPINYaConfigurado`.
+6. **`Hashear` también valida el formato del PIN** (`ErrFormatoPIN`) y que los parámetros del hasheador estén en los límites del PHC.
+7. **`leerPHC` exige números canónicos** en m/t/p (sin ceros adelante ni signos), además de los límites del plan.
+8. **ST1005:** los sentinelas con texto para el usuario (`ErrFormatoPIN`, `ErrPINIncorrecto`, `ErrPINSinConfigurar`, `ErrPINYaConfigurado`) usan un tipo propio comparable (`errUsuario`), como en la parte (a). `ErrSinDueno` y `ErrHashInvalido` son `errors.New`.
+9. **Log Info nuevo** al crear el Dueño: "primer arranque: usuario Dueño creado" con `usuario_id`.
+10. **Si la auditoría del rechazo falla**, `RequierePIN` devuelve `errors.Join(ErrPINIncorrecto|ErrFormatoPIN, err)`; con eso b24 ve `context.DeadlineExceeded`.
+
+#### Notas
+- `hayDueno` de `inicio.go` (todos los DUENO, también con baja) sigue decidiendo si se genera la clave; `usuarios.HayDueno` filtra `deleted_at`, como dice el plan. No se reemplazó uno por el otro.
+- Ctrl+C: `main` ya captura SIGINT/SIGTERM con `signal.NotifyContext`. `LeerPIN` lee en una goroutine y, si el ctx se cancela, hace `term.Restore` y devuelve `ctx.Err()`; la goroutine queda bloqueada en la lectura hasta que el proceso termina (enseguida). Queda para la verificación manual (P6).
+- Probado a mano con el binario: `echo 1234 | pos-server dueno-pin` → "Corré dueno-pin desde una terminal…", código 1; `pos-server foo` → uso, código 1. La terminal real (sin eco y Ctrl+C) no se pudo probar acá (sin pty).
+- Guardarraíles, 3 avisos "log que menciona un secreto", falsos positivos: `duenopin.go` (dos `logger.Error` con un mensaje que dice "PIN" y solo el error, sin valores) e `inicio.go` (el log de la clave generada de la parte a, solo la carpeta).
+
+#### Dudas para el arquitecto
+- ~~Un Dueño con `activo = 0` autoriza con `RequierePIN`.~~ Resuelta en la ronda 1 de revisión (b), hallazgo 1.
+
+### Ronda 1 de revisión (parte b)
+| Fecha | Agente | Nota |
+| :--- | :--- | :--- |
+| 2026-11-30 | dev-backend | Hallazgos 1 a 3 corregidos (el 1 con la prueba primero). `make test`, `make lint` y `go test -race -count=1 ./...` en verde: 40 funciones de (b). |
+
+| # | Hallazgo | Prueba (rojo → verde) | Corrección |
+| :--- | :--- | :--- | :--- |
+| 1 | (seguridad, importante) Un Dueño con `activo = 0` autorizaba | `TestDuenoInactivo_NoAutoriza` en `usuarios/servicio_test.go` (RN-21), con tres subpruebas. `RequierePIN`: con PIN correcto, incorrecto o de formato inválido da `ErrSinDueno`, sin autorizar, sin auditar y sin calcular Argon2. `FijarPINDueno`: `ErrSinDueno` y sin `pin_hash`. `AsegurarDueno`: devuelve el mismo Dueño inactivo y no crea otro. Rojo: autorizaba con el correcto, auditaba los otros dos, calculaba Argon2 dos veces y fijaba el PIN. | `RequierePIN` revisa `Activo` después de leer el Dueño y antes del PIN. `FijarPINDueno` lo revisa antes de hashear y otra vez dentro de la transacción. `AsegurarDueno` no cambia. |
+| 2 | (datos, menor) `RowsAffected` mezclado con "ya configurado" | — (no se puede provocar el error de `RowsAffected` con el driver) | Un error de `RowsAffected` se envuelve con `%w` ("guardar el PIN del Dueño"); solo `n != 1` da `ErrPINYaConfigurado`. |
+| 3 | (menor) Nombre de `hayDueno` en `cmd/server/inicio.go` | — (renombre) | Ahora se llama `huboDueno`; el comentario explica que cuenta también los dados de baja y que no hay que unificarlo con `usuarios.HayDueno`. |
+
+#### Desvío nuevo
+11. **`hayDueno` → `huboDueno`** (`cmd/server/inicio.go`, revisión b, hallazgo 3): es la función que decide si se genera la clave de datos y cuenta todos los DUENO, también con `deleted_at`. El nombre distinto evita confundirla con `usuarios.HayDueno`, que filtra las bajas como dice el plan. El comportamiento no cambia (desvío 3 de la parte a).
+
+#### Nota
+- Con el Dueño inactivo y sin PIN, `dueno-pin` pide el PIN y recién al guardarlo falla con "No se pudo guardar el PIN." (`ErrSinDueno`), sin escribir nada. No se agregó un chequeo previo porque no estaba pedido; si se quiere, va junto al de "ya configurado".

@@ -8,7 +8,7 @@ DIST     := $(CURDIR)/dist
 DEV_DATA := $(CURDIR)/.dev-data
 VERSION  ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
-.PHONY: help dev test test-e2e lint fmt build
+.PHONY: help dev dev-pin test test-e2e lint fmt build
 
 help: ## Lista los objetivos disponibles
 	@grep -hE '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -22,6 +22,16 @@ dev: ## Backend en modo desarrollo (datos en ./.dev-data, config del repo, 127.0
 		POS_LOG_FORMATO=texto \
 		POS_LOG_NIVEL=debug \
 		go run ./cmd/server
+
+dev-pin: ## Carga el PIN del Dueño en ./.dev-data (pide el PIN dos veces, sin eco)
+	@mkdir -p -m 0700 $(DEV_DATA)/secretos
+	@chmod 0700 $(DEV_DATA) $(DEV_DATA)/secretos
+	cd $(BACKEND) && \
+		POS_DIR_DATOS=$(DEV_DATA) \
+		POS_DIR_CONFIG=$(CURDIR)/config \
+		POS_LOG_FORMATO=texto \
+		POS_LOG_NIVEL=info \
+		go run ./cmd/server dueno-pin
 
 test: ## Pruebas unitarias y de integración (Go)
 	cd $(BACKEND) && go test ./...

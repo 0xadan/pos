@@ -23,3 +23,27 @@
 | MENOR (ronda 2) | datos | El subcaso de baja no confirmaba la baja | Corregido en main_test.go |
 
 Ronda 2 (2026-11-30): revisor-datos APROBADO.
+
+## Parte (b): Dueño y PIN — ronda 1 (2026-11-30)
+
+| Revisor | Veredicto | Hallazgos |
+| :--- | :--- | :--- |
+| revisor-alcance | APROBADO | 1 IMPORTANTE, 4 MENOR |
+| revisor-datos | APROBADO | 3 MENOR |
+| revisor-seguridad | APROBADO | 1 IMPORTANTE, 3 MENOR |
+
+| Sev. | Quién | Hallazgo | Resolución |
+| :--- | :--- | :--- | :--- |
+| IMPORTANTE | seguridad (y alcance, datos como MENOR) | Un Dueño con `activo = 0` autorizaba | Corregido: `ErrSinDueno`, sin auditoría; `TestDuenoInactivo_NoAutoriza` |
+| IMPORTANTE | alcance | Mensajes nuevos y argumento desconocido con código 1, no fijados en el plan | Se muestran al Dueño en la parada de cierre |
+| MENOR | datos | Error de `RowsAffected` tapado como "ya configurado" | Corregido |
+| MENOR | alcance, seguridad | `hayDueno` y `HayDueno` con nombres parecidos | Corregido: `huboDueno` |
+| MENOR | seguridad | El semáforo de Argon2 no mira `ctx` | Se acepta hasta que haya API (AND-1); ADR 0006 |
+| MENOR | seguridad | `OperadorID` inexistente: rechazo sin fila de auditoría (el error se devuelve) | Se acepta; ADR 0006 |
+| MENOR | datos | b34 no genera contención real entre procesos | Se acepta |
+| MENOR | alcance | Argumento desconocido sin prueba automática | Se verifica a mano en F5 |
+| MENOR | alcance | Ctrl+C y lectura sin eco sin probar en terminal real | Criterio manual del Dueño (P6) |
+| MENOR (ronda 2) | seguridad | Comentarios decían "Dueño activo" | Corregido |
+
+Ronda 2 (2026-11-30): revisor-seguridad APROBADO.
+Conocido y no corregido: con el Dueño inactivo y sin PIN (solo editando la base a mano), `dueno-pin` pide el PIN y falla al guardar sin escribir.
