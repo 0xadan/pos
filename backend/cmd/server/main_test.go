@@ -3,12 +3,16 @@
 // RNF-10 (sin features.json no arranca) y, desde T-PC1-03, RNF-14 (crea y
 // migra pos.db; no arranca con una migración alterada o permisos abiertos) y
 // RNF-08 (recupera huérfanos del outbox, apagado servidor → worker → base).
+// Desde T-PC1-04 (a): las pruebas preparan secretos/ en 0700 (el programa no
+// crea carpetas) y se suman las del primer arranque y la clave de datos
+// (RNF-04, 13 paso 4, Acepta 1, huecos 5, 10 y 11) y Host/Origin (ADR 0003).
 package main
 
 import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"net"
 	"net/http"
@@ -45,6 +49,20 @@ func (b *bufferSeguro) String() string {
 
 func entorno(m map[string]string) func(string) string {
 	return func(k string) string { return m[k] }
+}
+
+// prepararSecretos crea <dir>/secretos con 0700 (T-PC1-04: el programa no
+// crea carpetas; la instalación la deja así).
+func prepararSecretos(t *testing.T, dir string) string {
+	t.Helper()
+	sec := filepath.Join(dir, "secretos")
+	if err := os.Mkdir(sec, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(sec, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return sec
 }
 
 // copiarFeatures copia config/features.json del repositorio a dir.
@@ -153,6 +171,7 @@ func TestRunArrancaYApaga(t *testing.T) {
 	dir := t.TempDir()
 	dirConfig := filepath.Join(dir, "config")
 	copiarFeatures(t, dirConfig)
+	prepararSecretos(t, dir)
 
 	e := arrancar(t, map[string]string{
 		"POS_DIR_DATOS":   dir,
@@ -243,12 +262,14 @@ func TestRunNoCreaCarpetas(t *testing.T) {
 	t.Run("arranque y apagado completos", func(t *testing.T) {
 		dir := t.TempDir()
 		copiarFeatures(t, filepath.Join(dir, "config")) // config derivada de POS_DIR_DATOS
+		prepararSecretos(t, dir)                        // secretos derivada de POS_DIR_DATOS
 		antes := listar(t, dir)
 
 		e := arrancar(t, map[string]string{"POS_DIR_DATOS": dir, "POS_DIRECCION": "127.0.0.1:0", "POS_LOG_FORMATO": "texto"})
 		apagar(t, e)
 
 		// T-PC1-03: lo único nuevo puede ser la base (pos.db y sus -wal/-shm), como archivos.
+		// T-PC1-04: y la clave de datos del primer arranque, dentro de secretos/.
 		despues := listar(t, dir)
 		habia := map[string]bool{}
 		for _, r := range antes {
@@ -261,7 +282,7 @@ func TestRunNoCreaCarpetas(t *testing.T) {
 				continue
 			}
 			switch r {
-			case "pos.db", "pos.db-wal", "pos.db-shm":
+			case "pos.db", "pos.db-wal", "pos.db-shm", filepath.Join("secretos", "clave-datos"):
 				if info, err := os.Stat(filepath.Join(dir, r)); err != nil || info.IsDir() {
 					t.Errorf("%s no es un archivo (err=%v)", r, err)
 				}
@@ -292,6 +313,7 @@ func envBase(t *testing.T) (map[string]string, string) {
 	dir := t.TempDir()
 	dirConfig := filepath.Join(dir, "config")
 	copiarFeatures(t, dirConfig)
+	prepararSecretos(t, dir)
 	return map[string]string{
 		"POS_DIR_DATOS":   dir,
 		"POS_DIR_CONFIG":  dirConfig,
@@ -486,5 +508,273 @@ func TestRunApagadoOrdenado(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "pos.db-wal")); !os.IsNotExist(err) {
 		t.Errorf("después de apagar quedó pos.db-wal (err=%v); quiero la base cerrada", err)
+	}
+}
+
+// --- T-PC1-04 (a): primer arranque, clave de datos y Host/Origin ---
+
+// mensajeSinClave es el texto acordado con el Dueño (hueco 5).
+const mensajeSinClave = "Falta la clave de datos. Restaurá un backup con tu frase."
+
+// rutaClave es <POS_DIR_DATOS>/secretos/clave-datos (POS_DIR_SECRETOS por defecto).
+func rutaClave(dir string) string { return filepath.Join(dir, "secretos", "clave-datos") }
+
+// revisarClave exige secretos/clave-datos como archivo común 0600 de 32 bytes
+// y devuelve sus bytes.
+func revisarClave(t *testing.T, dir string) []byte {
+	t.Helper()
+	info, err := os.Lstat(rutaClave(dir))
+	if err != nil {
+		t.Fatalf("no está la clave de datos: %v", err)
+	}
+	if !info.Mode().IsRegular() {
+		t.Errorf("la clave no es un archivo común: %v", info.Mode())
+	}
+	if p := info.Mode().Perm(); p != 0o600 {
+		t.Errorf("la clave tiene %04o; quiero 0600", p)
+	}
+	b, err := os.ReadFile(rutaClave(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b) != 32 {
+		t.Errorf("la clave tiene %d bytes; quiero 32", len(b))
+	}
+	return b
+}
+
+// insertarDueno agrega un usuario DUENO por SQL (en la parte a todavía no hay
+// AsegurarDueno). Con deBaja, el Dueño queda con deleted_at.
+func insertarDueno(t *testing.T, dir string, deBaja bool) {
+	t.Helper()
+	b, err := db.Abrir(t.Context(), filepath.Join(dir, "pos.db"), migrations.Archivos)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ahora := db.Fecha(time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC))
+	if _, err := b.Escritor().ExecContext(t.Context(),
+		`INSERT INTO usuario (nombre, rol, created_at, updated_at, deleted_at)
+		 VALUES ('Dueño', 'DUENO', ?, ?, CASE WHEN ? THEN ? END)`, ahora, ahora, deBaja, ahora); err != nil {
+		t.Fatalf("insertar el Dueño: %v", err)
+	}
+	// Cada subcaso tiene que probar lo que dice: la baja quedó o no quedó.
+	var quedoDeBaja bool
+	if err := b.Escritor().QueryRowContext(t.Context(),
+		`SELECT deleted_at IS NOT NULL FROM usuario WHERE rol = 'DUENO'`).Scan(&quedoDeBaja); err != nil {
+		t.Fatalf("leer el Dueño: %v", err)
+	}
+	if quedoDeBaja != deBaja {
+		t.Fatalf("Dueño de baja = %v, se esperaba %v", quedoDeBaja, deBaja)
+	}
+	if err := b.Cerrar(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// 13 paso 4, RNF-04 (a30): sin clave ni Dueño, el primer arranque genera
+// secretos/clave-datos en 0600 con 32 bytes.
+func TestRun_PrimerArranqueGeneraClave(t *testing.T) {
+	anterior := syscall.Umask(0o022)
+	t.Cleanup(func() { syscall.Umask(anterior) })
+
+	env, dir := envBase(t)
+	if _, err := os.Lstat(rutaClave(dir)); !os.IsNotExist(err) {
+		t.Fatalf("la clave ya existía antes de arrancar (err=%v)", err)
+	}
+	e := arrancar(t, env)
+	revisarClave(t, dir) // con el servidor escuchando
+	apagar(t, e)
+}
+
+// Acepta 1 (a31): dos arranques seguidos usan la misma clave; no se regenera.
+func TestRun_ReinicioUsaLaMismaClave(t *testing.T) {
+	env, dir := envBase(t)
+	apagar(t, arrancar(t, env))
+	primera := revisarClave(t, dir)
+	infoAntes, _ := os.Stat(rutaClave(dir))
+
+	apagar(t, arrancar(t, env))
+	segunda := revisarClave(t, dir)
+	infoDespues, _ := os.Stat(rutaClave(dir))
+
+	if !bytes.Equal(primera, segunda) {
+		t.Error("el segundo arranque cambió la clave de datos")
+	}
+	if !os.SameFile(infoAntes, infoDespues) {
+		t.Error("el segundo arranque reemplazó el archivo de la clave")
+	}
+}
+
+// Hueco 5, decisión del Dueño (a32): con un Dueño en la base y sin clave, no
+// arranca, lo dice con el mensaje acordado y no genera otra clave. Revisión
+// (a), hallazgo 1: un Dueño dado de baja también cuenta (la base ya se
+// inicializó y puede tener datos cifrados con la clave perdida).
+func TestRun_SinClaveConDuenoNoArranca(t *testing.T) {
+	for _, c := range []struct {
+		nombre string
+		deBaja bool
+	}{{"Dueño activo", false}, {"Dueño dado de baja", true}} {
+		t.Run(c.nombre, func(t *testing.T) {
+			env, dir := envBase(t)
+			apagar(t, arrancar(t, env)) // crea la base y la clave
+			insertarDueno(t, dir, c.deBaja)
+			if err := os.Remove(rutaClave(dir)); err != nil {
+				t.Fatal(err)
+			}
+
+			salida := esperarError(t, env)
+			if !strings.Contains(salida, mensajeSinClave) {
+				t.Errorf("el registro no dice %q:\n%s", mensajeSinClave, salida)
+			}
+			if _, err := os.Lstat(rutaClave(dir)); !os.IsNotExist(err) {
+				t.Errorf("run generó una clave nueva con un Dueño ya cargado (err=%v)", err)
+			}
+		})
+	}
+}
+
+// Huecos 10 y 11 (a33): problemas con secretos/ o con la clave → no arranca y
+// no toca la clave existente.
+func TestRun_NoArrancaPorSecretos(t *testing.T) {
+	clave32 := bytes.Repeat([]byte{0x5a}, 32)
+
+	t.Run("sin carpeta de secretos", func(t *testing.T) {
+		env, dir := envBase(t)
+		if err := os.Remove(filepath.Join(dir, "secretos")); err != nil {
+			t.Fatal(err)
+		}
+		salida := esperarError(t, env)
+		if !strings.Contains(salida, "Falta la carpeta de secretos") {
+			t.Errorf("el registro no dice \"Falta la carpeta de secretos\":\n%s", salida)
+		}
+		if _, err := os.Lstat(filepath.Join(dir, "secretos")); !os.IsNotExist(err) {
+			t.Errorf("run creó la carpeta de secretos (err=%v)", err)
+		}
+		if _, err := os.Lstat(filepath.Join(dir, "pos.db")); !os.IsNotExist(err) {
+			t.Errorf("run creó pos.db antes de verificar secretos/ (err=%v)", err)
+		}
+	})
+
+	t.Run("secretos 0755", func(t *testing.T) {
+		env, dir := envBase(t)
+		if err := os.Chmod(filepath.Join(dir, "secretos"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		esperarError(t, env)
+		if _, err := os.Lstat(rutaClave(dir)); !os.IsNotExist(err) {
+			t.Errorf("run generó la clave en una carpeta 0755 (err=%v)", err)
+		}
+	})
+
+	casos := []struct {
+		nombre string
+		armar  func(t *testing.T, ruta string)
+	}{
+		{"clave 0644", func(t *testing.T, r string) {
+			if err := os.WriteFile(r, clave32, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(r, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"clave de 31 bytes", func(t *testing.T, r string) {
+			if err := os.WriteFile(r, clave32[:31], 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"clave enlace", func(t *testing.T, r string) {
+			otra := filepath.Join(t.TempDir(), "otra")
+			if err := os.WriteFile(otra, clave32, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(otra, r); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			env, dir := envBase(t)
+			c.armar(t, rutaClave(dir))
+			infoAntes, _ := os.Lstat(rutaClave(dir))
+			antes, _ := os.ReadFile(rutaClave(dir))
+
+			esperarError(t, env)
+
+			infoDespues, err := os.Lstat(rutaClave(dir))
+			if err != nil || !os.SameFile(infoAntes, infoDespues) || infoAntes.Mode() != infoDespues.Mode() {
+				t.Errorf("run reemplazó o cambió la clave existente (err=%v)", err)
+			}
+			if despues, _ := os.ReadFile(rutaClave(dir)); !bytes.Equal(antes, despues) {
+				t.Error("run cambió los bytes de la clave existente")
+			}
+		})
+	}
+}
+
+// Hueco 10, ADR 0005 (a34): carpeta de datos escribible por grupo u otros → no arranca.
+func TestRun_NoArrancaConDatosEscribiblesPorOtros(t *testing.T) {
+	for _, perm := range []os.FileMode{0o777, 0o775, 0o757} {
+		t.Run(fmt.Sprintf("%04o", perm), func(t *testing.T) {
+			env, dir := envBase(t)
+			if err := os.Chmod(dir, perm); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+			esperarError(t, env)
+			if _, err := os.Lstat(filepath.Join(dir, "pos.db")); !os.IsNotExist(err) {
+				t.Errorf("run creó pos.db en una carpeta %04o (err=%v)", perm, err)
+			}
+			if _, err := os.Lstat(rutaClave(dir)); !os.IsNotExist(err) {
+				t.Errorf("run generó la clave con la carpeta de datos %04o (err=%v)", perm, err)
+			}
+		})
+	}
+}
+
+// ADR 0003 (a35): con el servidor real (puerto 0), /salud responde 200 con el
+// Host correcto y 403 con un Host o un Origin ajenos.
+func TestRun_SaludRechazaHostAjeno(t *testing.T) {
+	env, _ := envBase(t)
+	e := arrancar(t, env)
+	defer apagar(t, e)
+	_, puerto, err := net.SplitHostPort(e.addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cliente := &http.Client{Timeout: 5 * time.Second}
+	pedir := func(host, origin string) int {
+		t.Helper()
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+e.addr+"/salud", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if host != "" {
+			req.Host = host
+		}
+		if origin != "" {
+			req.Header.Set("Origin", origin)
+		}
+		resp, err := cliente.Do(req)
+		if err != nil {
+			t.Fatalf("GET /salud: %v", err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+
+	if c := pedir("", ""); c != http.StatusOK {
+		t.Errorf("GET /salud con Host %s = %d; quiero 200", e.addr, c)
+	}
+	if c := pedir("", "http://"+e.addr); c != http.StatusOK {
+		t.Errorf("GET /salud con Origin propio = %d; quiero 200", c)
+	}
+	if c := pedir("localhost:"+puerto, ""); c != http.StatusForbidden {
+		t.Errorf("GET /salud con Host localhost:%s = %d; quiero 403", puerto, c)
+	}
+	if c := pedir("", "http://evil.example"); c != http.StatusForbidden {
+		t.Errorf("GET /salud con Origin ajeno = %d; quiero 403", c)
 	}
 }

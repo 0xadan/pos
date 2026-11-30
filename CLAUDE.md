@@ -22,7 +22,7 @@ Las versiones exactas se anotan acá: Go y staticcheck en T-PC1-01; las demás l
   - SQLite: `modernc.org/sqlite` v1.63.0 (sin CGO), con `modernc.org/libc` v1.80.1 fijada (es la que exige sqlite v1.63.0). WAL, una conexión de escritura y un pool de lectura (`docs/decisiones/0005-base-outbox-auditoria.md`).
   - Migraciones: SQL numeradas en `backend/migrations/`, embebidas con `embed` y aplicadas por un runner propio al arrancar.
   - Logs: `log/slog` con un filtro que nunca escribe secretos.
-  - Cripto: `crypto/aes` + `crypto/cipher` (GCM) y `golang.org/x/crypto/argon2` (Argon2id).
+  - Cripto: `crypto/aes` + `crypto/cipher` (GCM) y `golang.org/x/crypto` v0.59.0 (`argon2`, Argon2id; ver `docs/decisiones/0006-secretos-pin-primer-arranque.md`).
   - WebSocket: `github.com/coder/websocket`.
 - **Frontend:** Svelte 5 (runas) + TypeScript + Vite + Tailwind CSS 4, en `frontend/`, con `pnpm` y Node LTS. Se usa en la PC (Tauri 2 o navegador en kiosco, según `docs/decisiones/0001-interfaz-pc.md`) y, más adelante, como PWA.
 - **Comunicación:** HTTP JSON + WebSocket. Toda función disponible en la PC tiene que estar expuesta por API, porque la fase Android reutiliza el mismo backend.

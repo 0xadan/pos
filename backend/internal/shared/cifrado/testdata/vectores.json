@@ -1,0 +1,55 @@
+{
+  "_nota": "RNF-04, T-PC1-04 (a). Vectores fijos para proteger el formato contra cambios accidentales. La clave 00..1f es de prueba y no es un secreto. Generados una vez con crypto/hkdf, cipher.NewGCMWithRandomNonce y golang.org/x/crypto/argon2 v0.59.0 siguiendo el plan (Formatos); no regenerar: un cambio acá deja ilegibles los datos ya guardados.",
+  "clave_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "subclaves": {
+    "secretos/aes-256-gcm/v1": "3340db712aac171df292591fb15d70ac8cb814169a642efd1c86042ab80971f6",
+    "pin/pepper/v1": "9ab835c73d305a02f01b97c6b1dea336e1d7526bd59b4633dd3870e28a8b4abb"
+  },
+  "cifrados": [
+    {
+      "proposito": "llm.clave_api",
+      "plano": "secreto-centinela-llm",
+      "texto": "v1:daJG_yOEmurhJiCaTXUMZtAfkx5ErZZwWzE1EPBoBbFsmBERZocu47_R-qBKk7ekPg"
+    },
+    {
+      "proposito": "mp.token:cuenta=3",
+      "plano": "token-de-prueba-ñandú áéíóú",
+      "texto": "v1:HF3CbfPUUr207T2JWypw_CaFFPawAAUqj5pQj_iMMv97Ty5tlfMf3GEQFroqd4YZUGJLpAu13kJMrDqkUz0"
+    },
+    {
+      "proposito": "prueba.vacio",
+      "plano": "",
+      "texto": "v1:BGddRWZux8dEoYiBBmYl8BP9Ddl44xElKOXjeA"
+    }
+  ],
+  "argon2": [
+    {
+      "nombre": "liviano",
+      "frase": "frase-centinela-ñandú",
+      "sal_hex": "73616c2d66696a612d31366279746573",
+      "memoria_kib": 64,
+      "pasadas": 1,
+      "hilos": 1,
+      "clave_hex": "9822802a5bdd0f4a00f78d5ffcecc8d7e814263d947fabf0518cccaf750c5e6c"
+    },
+    {
+      "nombre": "por defecto de la frase",
+      "frase": "frase-centinela-ñandú",
+      "sal_hex": "73616c2d66696a612d31366279746573",
+      "memoria_kib": 65536,
+      "pasadas": 3,
+      "hilos": 1,
+      "clave_hex": "7e344be663d8786db34377b40e4db8e6e43abae4f36abc12776c21f7b67cb617"
+    }
+  ],
+  "argon2_referencia": {
+    "_fuente": "phc-winner-argon2, src/test.c, Argon2id v=0x13 sin secret ni ad (P5)",
+    "password": "password",
+    "sal": "somesalt",
+    "memoria_kib": 65536,
+    "pasadas": 2,
+    "hilos": 1,
+    "hash_hex": "09316115d5cf24ed5a15a31a3ba326e5cf32edc24702987c02b6566f61913cf7",
+    "phc": "$argon2id$v=19$m=65536,t=2,p=1$c29tZXNhbHQ$CTFhFdXPJO1aFaMaO6Mm5c8y7cJHAph8ArZWb2GRPPc"
+  }
+}

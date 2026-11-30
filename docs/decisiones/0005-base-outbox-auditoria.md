@@ -121,3 +121,5 @@ Límites conocidos (anotados por la revisión, ronda 2 de la parte b):
 - Parte (b): revertir el código no alcanza si ya hay filas en `outbox` o `log_auditoria`, porque son de solo agregado y no se borran. La vuelta atrás es restaurar el backup previo (RF-74).
 - En producción, la vuelta atrás de una actualización restaura el backup previo (RF-74, T-PC1-26); no se revierten migraciones.
 - Para volver a `modernc.org/sqlite` anterior, revertir `go.mod` y `go.sum` al commit previo a T-PC1-03 y actualizar esta sección de CLAUDE.md.
+
+Actualización (T-PC1-04, parte a, 2026-11-30): queda cerrado el pendiente de verificar el dueño de los archivos. `db.Abrir` exige que `pos.db`, `-wal` y `-shm` pertenezcan al uid del proceso; revisa `-wal` y `-shm` antes de crear `pos.db`. El mensaje de `ErrPermisos` pasó a «permisos o dueño inseguros». Los permisos de la carpeta de datos y de `secretos/` se verifican en el primer arranque. Ver ADR 0006.

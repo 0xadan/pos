@@ -14,7 +14,8 @@ help: ## Lista los objetivos disponibles
 	@grep -hE '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*## "}; {printf "  %-16s %s\n", $$1, $$2}'
 
 dev: ## Backend en modo desarrollo (datos en ./.dev-data, config del repo, 127.0.0.1:7070)
-	@mkdir -p $(DEV_DATA)
+	@mkdir -p -m 0700 $(DEV_DATA)/secretos
+	@chmod 0700 $(DEV_DATA) $(DEV_DATA)/secretos
 	cd $(BACKEND) && \
 		POS_DIR_DATOS=$(DEV_DATA) \
 		POS_DIR_CONFIG=$(CURDIR)/config \

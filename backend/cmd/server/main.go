@@ -14,13 +14,11 @@ import (
 	"time"
 
 	"pos/backend/internal/shared/config"
-	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/flags"
 	"pos/backend/internal/shared/outbox"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/servidor"
-	"pos/backend/migrations"
 )
 
 // version se fija al compilar con -ldflags "-X main.version=…".
@@ -41,9 +39,6 @@ func main() {
 	}
 }
 
-// archivoBase es el nombre de la base dentro de POS_DIR_DATOS.
-const archivoBase = "pos.db"
-
 // run arranca el servidor y bloquea hasta que ctx se cancela (apagado ordenado).
 // listo, si no es nil, recibe la dirección real en la que quedó escuchando.
 // No crea carpetas: eso es de la instalación.
@@ -60,21 +55,17 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		return err
 	}
 
-	if info, err := os.Stat(cfg.DirDatos); err != nil || !info.IsDir() {
-		err = fmt.Errorf("la carpeta de datos %s no existe o no es una carpeta", cfg.DirDatos)
-		logger.Error("no arranca", "error", err)
-		return err
-	}
-
 	if _, err := flags.Cargar(filepath.Join(cfg.DirConfig, "features.json")); err != nil {
 		logger.Error("no arranca: feature flags inválidos", "error", err)
 		return err
 	}
 
-	// La base se abre (y migra) antes de escuchar: si falla, no arranca.
-	base, err := db.Abrir(ctx, filepath.Join(cfg.DirDatos, archivoBase), migrations.Archivos)
+	// Carpetas, base (abierta y migrada) y clave de datos antes de escuchar:
+	// si algo falla, no arranca. La clave la usan los consumidores de secretos
+	// (desde T-PC1-04 b).
+	base, _, err := inicializar(ctx, cfg, logger)
 	if err != nil {
-		logger.Error("no arranca: no se pudo abrir la base de datos", "error", err)
+		registrarNoArranca(logger, err)
 		return err
 	}
 	// Apagado: primero el servidor, después el worker y al final la base
@@ -126,7 +117,9 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		return err
 	}
 
-	srv := servidor.Nuevo(servidor.NuevoMux(version), logger)
+	// Host y Origin se comparan contra la dirección real (ADR 0003).
+	h := servidor.ProtegerOrigen(ln.Addr().String(), servidor.NuevoMux(version), logger)
+	srv := servidor.Nuevo(h, logger)
 	errServir := make(chan error, 1)
 	go func() { errServir <- srv.Serve(ln) }()
 

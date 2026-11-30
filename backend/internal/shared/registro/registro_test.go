@@ -339,6 +339,22 @@ func TestEsSensible(t *testing.T) {
 	}
 }
 
+// RNF-04, T-PC1-04 (a26, plan "Logs"): las claves de esta tarea son sensibles
+// (pin_hash, frase, clave_datos, pepper) y los campos del detalle de auditoría
+// del PIN rechazado no lo son (accion_solicitada, motivo).
+func TestEsSensible_ClavesDeEstaTarea(t *testing.T) {
+	for _, k := range []string{"pin_hash", "PinHash", "pinHash", "frase", "clave_datos", "ClaveDatos", "pepper", "pin_pepper", "Pepper"} {
+		if !registro.EsSensible(k) {
+			t.Errorf("EsSensible(%q) = false; quiero true", k)
+		}
+	}
+	for _, k := range []string{"accion_solicitada", "motivo", "accion", "entidad", "dispositivo_id"} {
+		if registro.EsSensible(k) {
+			t.Errorf("EsSensible(%q) = true; quiero false", k)
+		}
+	}
+}
+
 // RNF-04, T-PC1-03 (b): RedactarJSON redacta valores bajo claves sensibles en
 // cualquier nivel (objetos y listas) y deja el resto igual, sin perder
 // precisión en enteros grandes (centavos).

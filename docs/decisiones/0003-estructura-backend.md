@@ -37,3 +37,5 @@ Opción B.
 
 ## Cómo se revierte
 Cambiar la estructura implica mover carpetas y actualizar imports en `backend/`, `make test` y `make lint`. Renombrar una variable `POS_*` exige cambiar `Makefile` (`dev`) y `config.Cargar`. Para `POS_DIRECCION` no se revierte la restricción a loopback sin un ADR que la reemplace (RNF-04).
+
+Actualización (T-PC1-04, parte a, 2026-11-30): la deuda de Host y Origin queda cerrada. `ProtegerOrigen` envuelve todo el mux (incluido `/salud`) antes de cualquier ruta con efectos: Host exacto `127.0.0.1:<puerto>` y Origin exacto si viene. `make dev` crea `.dev-data/secretos` con 0700. El arranque sigue sin crear carpetas: si falta `secretos/`, no arranca. Ver ADR 0006.

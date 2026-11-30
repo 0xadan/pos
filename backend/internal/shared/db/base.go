@@ -10,12 +10,23 @@ import (
 	"io/fs"
 	"os"
 	"strings"
+	"syscall"
 
 	_ "modernc.org/sqlite" // driver "sqlite", sin CGO
 )
 
-// ErrPermisos: el archivo de la base existe con permisos más abiertos que 0600.
-var ErrPermisos = errors.New("la base de datos tiene permisos más abiertos que 0600")
+// ErrPermisos: el archivo de la base (o su -wal o -shm) tiene permisos más
+// abiertos que 0600 o es de otro usuario.
+var ErrPermisos = errors.New("la base de datos tiene permisos o dueño inseguros")
+
+// uidDe es la costura del dueño (uid) de pos.db, -wal y -shm (T-PC1-04, P1):
+// las pruebas la reemplazan para simular un dueño ajeno sin ser root.
+var uidDe = func(info fs.FileInfo) int {
+	if st, ok := info.Sys().(*syscall.Stat_t); ok {
+		return int(st.Uid)
+	}
+	return -1
+}
 
 // lectoras es el tamaño del pool de lectura.
 const lectoras = 4
@@ -109,9 +120,16 @@ func (b *Base) Cerrar() error {
 	return errors.Join(b.lector.Close(), b.escritor.Close())
 }
 
-// prepararArchivo crea la base vacía en 0600 si no existe (sin crear
-// carpetas) o, si existe, exige que no sea legible por otros.
+// prepararArchivo exige que pos.db, -wal y -shm, si existen, sean archivos
+// comunes del uid del proceso y no sean legibles por otros. Los -wal y -shm se
+// revisan aunque pos.db no exista (restos de otra base). Después, si pos.db no
+// existe, la crea vacía en 0600 (sin crear carpetas).
 func prepararArchivo(ruta string) error {
+	for _, r := range []string{ruta + "-wal", ruta + "-shm"} {
+		if err := revisarArchivo(r, true); err != nil {
+			return err
+		}
+	}
 	f, err := os.OpenFile(ruta, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
 	if err == nil {
 		return f.Close()
@@ -119,20 +137,27 @@ func prepararArchivo(ruta string) error {
 	if !errors.Is(err, fs.ErrExist) {
 		return fmt.Errorf("crear la base %s: %w", ruta, err)
 	}
-	for _, r := range []string{ruta, ruta + "-wal", ruta + "-shm"} {
-		info, err := os.Lstat(r)
-		if errors.Is(err, fs.ErrNotExist) && r != ruta {
-			continue
-		}
-		if err != nil {
-			return fmt.Errorf("revisar la base %s: %w", r, err)
-		}
-		if !info.Mode().IsRegular() {
-			return fmt.Errorf("la base %s no es un archivo común", r)
-		}
-		if p := info.Mode().Perm(); p&0o077 != 0 {
-			return fmt.Errorf("%w: %s tiene %04o", ErrPermisos, r, p)
-		}
+	return revisarArchivo(ruta, false)
+}
+
+// revisarArchivo verifica tipo, dueño y permisos de r. Con opcional, que no
+// exista no es error.
+func revisarArchivo(r string, opcional bool) error {
+	info, err := os.Lstat(r)
+	if opcional && errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("revisar la base %s: %w", r, err)
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("la base %s no es un archivo común", r)
+	}
+	if uidDe(info) != os.Geteuid() {
+		return fmt.Errorf("%w: %s es de otro usuario", ErrPermisos, r)
+	}
+	if p := info.Mode().Perm(); p&0o077 != 0 {
+		return fmt.Errorf("%w: %s tiene %04o", ErrPermisos, r, p)
 	}
 	return nil
 }
