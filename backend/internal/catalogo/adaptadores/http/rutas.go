@@ -1,0 +1,201 @@
+// Package http expone el catálogo por la API JSON (plan T-PC1-05, "API").
+// Importes en *_centavos y márgenes en *_pb (enteros); fechas RFC 3339 UTC;
+// errores {"error":{"codigo","mensaje"}}. Las rutas se montan bajo
+// servidor.ProtegerOrigen (ADR 0003).
+package http
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"time"
+	"unicode/utf8"
+
+	"pos/backend/internal/catalogo/dominio"
+	"pos/backend/internal/catalogo/servicio"
+	"pos/backend/internal/shared/servidor"
+)
+
+// manejador junta el servicio y el registro de errores internos.
+type manejador struct {
+	svc    *servicio.Servicio
+	logger *slog.Logger
+}
+
+// Rutas devuelve el registrador de las rutas del catálogo; los errores
+// internos van al registro por defecto de slog.
+func Rutas(svc *servicio.Servicio) func(*http.ServeMux) {
+	return RutasConRegistro(svc, nil)
+}
+
+// RutasConRegistro es Rutas con el registro del servidor (nil = slog.Default()).
+func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.ServeMux) {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	m := &manejador{svc: svc, logger: logger}
+	return func(mux *http.ServeMux) {
+		mux.HandleFunc("GET /api/rubros", m.listarRubros)
+		mux.HandleFunc("POST /api/rubros", m.crearRubro)
+		mux.HandleFunc("GET /api/rubros/{id}", m.verRubro)
+		mux.HandleFunc("PUT /api/rubros/{id}", m.modificarRubro)
+		mux.HandleFunc("POST /api/rubros/{id}/baja", m.bajaRubro)
+		mux.HandleFunc("POST /api/rubros/{id}/reactivar", m.reactivarRubro)
+
+		mux.HandleFunc("GET /api/categorias", m.listarCategorias)
+		mux.HandleFunc("POST /api/categorias", m.crearCategoria)
+		mux.HandleFunc("GET /api/categorias/{id}", m.verCategoria)
+		mux.HandleFunc("PUT /api/categorias/{id}", m.modificarCategoria)
+		mux.HandleFunc("POST /api/categorias/{id}/baja", m.bajaCategoria)
+		mux.HandleFunc("POST /api/categorias/{id}/reactivar", m.reactivarCategoria)
+
+		mux.HandleFunc("GET /api/productos", m.listarProductos)
+		mux.HandleFunc("POST /api/productos", m.crearProducto)
+		mux.HandleFunc("GET /api/productos/{id}", m.verProducto)
+		mux.HandleFunc("PUT /api/productos/{id}", m.modificarProducto)
+		mux.HandleFunc("POST /api/productos/{id}/baja", m.bajaProducto)
+		mux.HandleFunc("POST /api/productos/{id}/reactivar", m.reactivarProducto)
+		mux.HandleFunc("GET /api/productos/{id}/historial", m.historial)
+	}
+}
+
+// estadoDe traduce el código de un error de dominio al estado HTTP.
+func estadoDe(codigo string) int {
+	switch codigo {
+	case dominio.CodigoDatosInvalidos:
+		return http.StatusBadRequest
+	case dominio.CodigoNoExiste:
+		return http.StatusNotFound
+	default:
+		return http.StatusConflict
+	}
+}
+
+// responderFallo responde un error de dominio con su código o, si es otro
+// error, 500 con un mensaje genérico y el detalle solo en el registro.
+func (m *manejador) responderFallo(w http.ResponseWriter, r *http.Request, err error) {
+	if e, ok := errors.AsType[*dominio.Error](err); ok {
+		servidor.ResponderError(w, estadoDe(e.Codigo), e.Codigo, e.Mensaje)
+		return
+	}
+	m.logger.Error("catálogo: error interno", "metodo", r.Method, "ruta", r.URL.Path, "error", err)
+	servidor.ResponderError(w, http.StatusInternalServerError, "error_interno", "Algo falló. Probá de nuevo.")
+}
+
+// invalido responde 400 datos_invalidos.
+func invalido(w http.ResponseWriter, mensaje string) {
+	servidor.ResponderError(w, http.StatusBadRequest, dominio.CodigoDatosInvalidos, mensaje)
+}
+
+// idDe lee el {id} de la ruta (entero positivo).
+func idDe(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		invalido(w, "Ese número no es válido.")
+		return 0, false
+	}
+	return id, true
+}
+
+// booleano lee un parámetro true/false (ausente = false).
+func booleano(w http.ResponseWriter, r *http.Request, nombre string) (bool, bool) {
+	v := r.URL.Query().Get(nombre)
+	if v == "" {
+		return false, true
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		invalido(w, "Usá true o false en "+nombre+".")
+		return false, false
+	}
+	return b, true
+}
+
+// enteroParam lee un parámetro entero no negativo (ausente = 0).
+func enteroParam(w http.ResponseWriter, r *http.Request, nombre string) (int64, bool) {
+	v := r.URL.Query().Get(nombre)
+	if v == "" {
+		return 0, true
+	}
+	n, err := strconv.ParseInt(v, 10, 64)
+	if err != nil || n < 0 {
+		invalido(w, "El valor de "+nombre+" no es válido.")
+		return 0, false
+	}
+	return n, true
+}
+
+// leerCompleto lee un cuerpo JSON que trae exactamente los campos indicados
+// (PUT completo, resolución 7): si falta o sobra uno, datos_invalidos. El
+// valor de campos dice si admite null.
+func leerCompleto(w http.ResponseWriter, r *http.Request, destino any, campos map[string]bool) bool {
+	var crudo map[string]json.RawMessage
+	if err := servidor.LeerJSON(w, r, &crudo); err != nil || crudo == nil {
+		invalido(w, "Los datos enviados no son válidos.")
+		return false
+	}
+	for k := range crudo {
+		if _, ok := campos[k]; !ok {
+			invalido(w, "Sobra el dato "+recortarClave(k)+".")
+			return false
+		}
+	}
+	for k, admiteNulo := range campos {
+		v, ok := crudo[k]
+		if !ok {
+			invalido(w, "Falta el dato "+k+".")
+			return false
+		}
+		if !admiteNulo && bytes.Equal(bytes.TrimSpace(v), []byte("null")) {
+			invalido(w, "El dato "+k+" no puede ir vacío.")
+			return false
+		}
+	}
+	b, err := json.Marshal(crudo)
+	if err == nil {
+		dec := json.NewDecoder(bytes.NewReader(b))
+		dec.DisallowUnknownFields()
+		err = dec.Decode(destino)
+	}
+	if err != nil {
+		invalido(w, "Los datos enviados no son válidos.")
+		return false
+	}
+	return true
+}
+
+// maxClave acota cuánto de una clave del cliente se repite en un mensaje.
+const maxClave = 40
+
+// recortarClave limita una clave que mandó el cliente (en caracteres, sin
+// cortar una letra al medio) antes de devolverla en un mensaje.
+func recortarClave(k string) string {
+	if utf8.RuneCountInString(k) <= maxClave {
+		return k
+	}
+	return string([]rune(k)[:maxClave]) + "…"
+}
+
+// fecha formatea una fecha en RFC 3339 UTC con milisegundos.
+func fecha(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.000Z07:00") }
+
+// fechaNula formatea una fecha opcional (nil = null).
+func fechaNula(t *time.Time) *string {
+	if t == nil {
+		return nil
+	}
+	s := fecha(*t)
+	return &s
+}
+
+// sinCuerpo responde 204 o el error.
+func (m *manejador) sinCuerpo(w http.ResponseWriter, r *http.Request, err error) {
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

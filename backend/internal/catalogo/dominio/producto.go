@@ -1,0 +1,202 @@
+package dominio
+
+import (
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"pos/backend/internal/shared/dinero"
+)
+
+// Tipo de producto (7.2).
+type Tipo string
+
+// Tipos de PRODUCTO.tipo.
+const (
+	TipoNormal      Tipo = "NORMAL"
+	TipoPrecioLibre Tipo = "PRECIO_LIBRE"
+	TipoPesable     Tipo = "PESABLE"
+)
+
+// Valido dice si el tipo es uno de los de 7.2.
+func (t Tipo) Valido() bool {
+	return t == TipoNormal || t == TipoPrecioLibre || t == TipoPesable
+}
+
+// Rangos reservados (RN-20).
+const (
+	MaxReferencia = 20
+	PLUMinimo     = 100
+	PLUMaximo     = 399
+)
+
+// DatosProducto es lo que se escribe de un producto (PUT completo).
+// Los punteros nil son "no aplica" (NULL en la base).
+type DatosProducto struct {
+	Referencia          *string
+	Nombre              string
+	Marca               *string
+	CategoriaID         int64
+	Tipo                Tipo
+	CodigoGenerico      *string
+	PLU                 *int64
+	CostoCentavos       dinero.Centavos
+	PrecioVentaCentavos *dinero.Centavos
+	PrecioKgCentavos    *dinero.Centavos
+	MargenEstimadoPB    *dinero.PuntosBasicos
+}
+
+// Producto es un PRODUCTO guardado (7.2), sin las columnas de etapas futuras.
+type Producto struct {
+	ID int64
+	DatosProducto
+	CostoReal           bool
+	PrecioActualizadoEn time.Time
+	Activo              bool
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
+	DeletedAt           *time.Time
+}
+
+// Precios devuelve los importes del producto que llevan historial.
+func (d DatosProducto) Precios() Precios {
+	return Precios{
+		CostoCentavos:       d.CostoCentavos,
+		PrecioVentaCentavos: d.PrecioVentaCentavos,
+		PrecioKgCentavos:    d.PrecioKgCentavos,
+	}
+}
+
+// ConPrecios devuelve una copia de d con los precios reemplazados.
+func (d DatosProducto) ConPrecios(p Precios) DatosProducto {
+	d.CostoCentavos = p.CostoCentavos
+	d.PrecioVentaCentavos = p.PrecioVentaCentavos
+	d.PrecioKgCentavos = p.PrecioKgCentavos
+	return d
+}
+
+// soloDigitos dice si s tiene solo dígitos ASCII (y al menos uno).
+func soloDigitos(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// esGenerico dice si s tiene la forma de un código genérico (01–09).
+func esGenerico(s string) bool {
+	return len(s) == 2 && s[0] == '0' && s[1] >= '1' && s[1] <= '9'
+}
+
+// esPLU dice si s tiene la forma de un PLU (tres dígitos, 100–399).
+func esPLU(s string) bool {
+	return len(s) == 3 && soloDigitos(s) && s[0] >= '1' && s[0] <= '3'
+}
+
+// ValidarReferencia exige de 1 a 20 dígitos fuera de los rangos reservados
+// por cantidad de dígitos: 01–09 (genéricos) y 100–399 (PLU). RN-20.
+func ValidarReferencia(ref string) error {
+	if !soloDigitos(ref) || len(ref) > MaxReferencia {
+		return DatosInvalidos("La referencia lleva solo números, hasta 20.")
+	}
+	if esGenerico(ref) {
+		return DatosInvalidos("De 01 a 09 son códigos genéricos: usá otra referencia.")
+	}
+	if esPLU(ref) {
+		return DatosInvalidos("De 100 a 399 son PLU de pesables: usá otra referencia.")
+	}
+	return nil
+}
+
+// ValidarProducto recorta nombre y marca y aplica las reglas por tipo
+// (criterios 6, 16 y 18; RN-17; RN-20). Una marca en blanco queda nil.
+func ValidarProducto(d DatosProducto) (DatosProducto, error) {
+	n, err := ValidarNombre(d.Nombre)
+	if err != nil {
+		return d, err
+	}
+	d.Nombre = n
+	if d.Marca != nil {
+		m := strings.TrimSpace(*d.Marca)
+		if utf8.RuneCountInString(m) > MaxMarca {
+			return d, DatosInvalidos("La marca es muy larga (hasta 60 letras).")
+		}
+		if m == "" {
+			d.Marca = nil
+		} else {
+			d.Marca = &m
+		}
+	}
+	if d.Referencia != nil {
+		if err := ValidarReferencia(*d.Referencia); err != nil {
+			return d, err
+		}
+	}
+	if d.CategoriaID <= 0 {
+		return d, DatosInvalidos("Falta la categoría.")
+	}
+	if d.CostoCentavos < 0 ||
+		(d.PrecioVentaCentavos != nil && *d.PrecioVentaCentavos < 0) ||
+		(d.PrecioKgCentavos != nil && *d.PrecioKgCentavos < 0) {
+		return d, DatosInvalidos("Los importes no pueden ser negativos.")
+	}
+	if d.MargenEstimadoPB != nil {
+		if err := ValidarMargen(*d.MargenEstimadoPB); err != nil {
+			return d, err
+		}
+	}
+	if d.CodigoGenerico != nil && !esGenerico(*d.CodigoGenerico) {
+		return d, DatosInvalidos("El código genérico va de 01 a 09.")
+	}
+	if d.PLU != nil && (*d.PLU < PLUMinimo || *d.PLU > PLUMaximo) {
+		return d, DatosInvalidos("El PLU va de 100 a 399.")
+	}
+	return d, validarTipo(d)
+}
+
+// validarTipo aplica las reglas de cada tipo (criterio 6).
+func validarTipo(d DatosProducto) error {
+	switch d.Tipo {
+	case TipoNormal:
+		switch {
+		case d.PrecioVentaCentavos == nil:
+			return DatosInvalidos("Falta el precio.")
+		case d.CodigoGenerico != nil:
+			return DatosInvalidos("Solo los de precio libre llevan código genérico.")
+		case d.PLU != nil:
+			return DatosInvalidos("Solo los pesables llevan PLU.")
+		case d.PrecioKgCentavos != nil:
+			return DatosInvalidos("Solo los pesables llevan precio por kilo.")
+		}
+	case TipoPrecioLibre:
+		switch {
+		case d.CodigoGenerico == nil:
+			return DatosInvalidos("Falta el código genérico (01 a 09).")
+		case d.MargenEstimadoPB == nil:
+			return DatosInvalidos("Falta el margen estimado.")
+		case d.PrecioVentaCentavos != nil || d.PrecioKgCentavos != nil:
+			return DatosInvalidos("Un producto de precio libre no lleva precio.")
+		case d.PLU != nil:
+			return DatosInvalidos("Solo los pesables llevan PLU.")
+		}
+	case TipoPesable:
+		switch {
+		case d.PLU == nil:
+			return DatosInvalidos("Falta el PLU (100 a 399).")
+		case d.PrecioKgCentavos == nil:
+			return DatosInvalidos("Falta el precio por kilo.")
+		case d.PrecioVentaCentavos != nil:
+			return DatosInvalidos("Un pesable lleva precio por kilo, no por unidad.")
+		case d.CodigoGenerico != nil:
+			return DatosInvalidos("Solo los de precio libre llevan código genérico.")
+		}
+	default:
+		return DatosInvalidos("El tipo tiene que ser NORMAL, PRECIO_LIBRE o PESABLE.")
+	}
+	return nil
+}

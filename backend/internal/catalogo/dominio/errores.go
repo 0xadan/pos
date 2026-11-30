@@ -1,0 +1,37 @@
+// Package dominio tiene las entidades y reglas del catálogo (documento
+// maestro 7.2: PRODUCTO, RUBRO, CATEGORIA, HISTORIAL_PRECIO). No importa
+// infraestructura: ni base, ni HTTP, ni JSON (RNF-07).
+package dominio
+
+// Error es un error del catálogo con código de API y mensaje para el cajero
+// (rioplatense, corto y sin jerga). El detalle técnico va al log, no acá.
+type Error struct {
+	Codigo  string
+	Mensaje string
+}
+
+func (e *Error) Error() string { return e.Codigo + ": " + e.Mensaje }
+
+// Códigos de API (plan T-PC1-05, "API").
+const (
+	CodigoDatosInvalidos = "datos_invalidos"
+	CodigoNoExiste       = "no_existe"
+)
+
+// Errores fijos del catálogo. Se comparan con errors.Is (identidad).
+var (
+	ErrNoExiste               = &Error{CodigoNoExiste, "Eso no existe."}
+	ErrReferenciaRepetida     = &Error{"referencia_repetida", "Esa referencia ya la tiene otro producto."}
+	ErrCodigoGenericoRepetido = &Error{"codigo_generico_repetido", "Ese código genérico ya lo tiene otro producto."}
+	ErrPLURepetido            = &Error{"plu_repetido", "Ese PLU ya lo tiene otro producto."}
+	ErrNombreRepetido         = &Error{"nombre_repetido", "Ya hay otro con ese nombre."}
+	ErrTieneActivos           = &Error{"tiene_activos", "Todavía tiene cosas activas adentro: primero dalas de baja."}
+	ErrPadreInactivo          = &Error{"padre_inactivo", "Está dentro de algo dado de baja: reactivalo primero."}
+	ErrFaltaDueno             = &Error{"falta_dueno", "Primero configurá el PIN del Dueño."}
+)
+
+// DatosInvalidos devuelve un error datos_invalidos con un mensaje que dice
+// qué corregir.
+func DatosInvalidos(mensaje string) *Error {
+	return &Error{CodigoDatosInvalidos, mensaje}
+}

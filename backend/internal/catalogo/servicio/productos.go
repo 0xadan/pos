@@ -1,0 +1,286 @@
+package servicio
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"pos/backend/internal/catalogo/dominio"
+	"pos/backend/internal/shared/auditoria"
+	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
+)
+
+// Producto devuelve un producto (también de baja).
+func (s *Servicio) Producto(ctx context.Context, id int64) (dominio.Producto, error) {
+	return s.repo.LeerProducto(ctx, s.base.Lector(), id)
+}
+
+// Productos lista productos en orden de id según el filtro.
+func (s *Servicio) Productos(ctx context.Context, f FiltroProductos) ([]dominio.Producto, error) {
+	if f.Tipo != "" && !f.Tipo.Valido() {
+		return nil, dominio.DatosInvalidos("Ese tipo de producto no existe.")
+	}
+	if f.Limite < 0 {
+		return nil, dominio.DatosInvalidos("El límite no puede ser negativo.")
+	}
+	return s.repo.ListarProductos(ctx, s.base.Lector(), f)
+}
+
+// Historial devuelve el historial de precios de un producto en orden (RF-37).
+func (s *Servicio) Historial(ctx context.Context, id int64) ([]dominio.HistorialPrecio, error) {
+	if _, err := s.repo.LeerProducto(ctx, s.base.Lector(), id); err != nil {
+		return nil, err
+	}
+	return s.repo.ListarHistorial(ctx, s.base.Lector(), id)
+}
+
+// categoriaActiva exige que la categoría exista y esté activa.
+func (s *Servicio) categoriaActiva(ctx context.Context, tx db.Ejecutor, id int64) error {
+	c, err := s.repo.LeerCategoria(ctx, tx, id)
+	if errors.Is(err, dominio.ErrNoExiste) {
+		return dominio.DatosInvalidos("Esa categoría no existe.")
+	}
+	if err != nil {
+		return err
+	}
+	if !c.Activo {
+		return dominio.ErrPadreInactivo
+	}
+	return nil
+}
+
+// sinRepetidos revisa referencia, genérico y PLU contra los demás productos
+// activos, dentro de la transacción de escritura (los índices únicos de la
+// base son el respaldo).
+func (s *Servicio) sinRepetidos(ctx context.Context, tx db.Ejecutor, d dominio.DatosProducto, excepto int64) error {
+	u, err := s.repo.BuscarRepetidos(ctx, tx, d, excepto)
+	if err != nil {
+		return err
+	}
+	switch {
+	case u.Referencia:
+		return dominio.ErrReferenciaRepetida
+	case u.CodigoGenerico:
+		return dominio.ErrCodigoGenericoRepetido
+	case u.PLU:
+		return dominio.ErrPLURepetido
+	}
+	return nil
+}
+
+// CrearProducto da de alta un producto. El alta no genera historial y
+// precio_actualizado_en es la hora del alta (criterio 8). Costo > 0 = real
+// (criterio 15).
+func (s *Servicio) CrearProducto(ctx context.Context, d dominio.DatosProducto) (dominio.Producto, error) {
+	d, err := dominio.ValidarProducto(d)
+	if err != nil {
+		return dominio.Producto{}, err
+	}
+	var p dominio.Producto
+	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		if err := s.categoriaActiva(ctx, tx, d.CategoriaID); err != nil {
+			return err
+		}
+		if err := s.sinRepetidos(ctx, tx, d, 0); err != nil {
+			return err
+		}
+		ahora := s.ahora()
+		nuevo := dominio.Producto{
+			DatosProducto:       d,
+			CostoReal:           d.CostoCentavos > 0,
+			PrecioActualizadoEn: ahora,
+			Activo:              true,
+			CreatedAt:           ahora,
+			UpdatedAt:           ahora,
+		}
+		id, err := s.repo.InsertarProducto(ctx, tx, nuevo)
+		if err != nil {
+			return err
+		}
+		p, err = s.repo.LeerProducto(ctx, tx, id)
+		return err
+	})
+	if err != nil {
+		return dominio.Producto{}, fmt.Errorf("crear producto: %w", err)
+	}
+	return p, nil
+}
+
+// ModificarProducto reemplaza los datos del producto (PUT completo). Si
+// cambian precio, precio/kg o costo, deja historial MANUAL y auditoría en la
+// misma transacción (RF-37, RN-21).
+func (s *Servicio) ModificarProducto(ctx context.Context, id int64, d dominio.DatosProducto) (dominio.Producto, error) {
+	d, err := dominio.ValidarProducto(d)
+	if err != nil {
+		return dominio.Producto{}, err
+	}
+	var p dominio.Producto
+	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		actual, err := s.repo.LeerProducto(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		p, err = s.guardar(ctx, tx, actual, d, dominio.OrigenManual)
+		return err
+	})
+	if err != nil {
+		return dominio.Producto{}, fmt.Errorf("modificar producto %d: %w", id, err)
+	}
+	return p, nil
+}
+
+// CambiarPrecios cambia solo los precios, con el origen que corresponda
+// (importador, aumento masivo, compras). Contrato (ADR 0007): un importe nil
+// no se modifica; no sirve para dejar un precio en NULL (eso es un cambio de
+// tipo, por ModificarProducto). El resultado se valida contra el tipo.
+func (s *Servicio) CambiarPrecios(ctx context.Context, id int64, pedido dominio.PreciosACambiar, origen dominio.OrigenPrecio) (dominio.Producto, error) {
+	if !origen.Valido() {
+		return dominio.Producto{}, dominio.DatosInvalidos("Ese origen de precio no existe.")
+	}
+	var p dominio.Producto
+	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		actual, err := s.repo.LeerProducto(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		d, err := dominio.ValidarProducto(actual.DatosProducto.ConPrecios(actual.Precios().Con(pedido)))
+		if err != nil {
+			return err
+		}
+		if len(dominio.CambiosDePrecio(actual.Precios(), d.Precios())) == 0 {
+			p = actual // nada cambió: no se escribe ni se toca updated_at
+			return nil
+		}
+		p, err = s.guardar(ctx, tx, actual, d, origen)
+		return err
+	})
+	if err != nil {
+		return dominio.Producto{}, fmt.Errorf("cambiar precios del producto %d: %w", id, err)
+	}
+	return p, nil
+}
+
+// detalleCambio es el detalle_json de PRECIO_CAMBIADO y COSTO_CAMBIADO.
+type detalleCambio struct {
+	Campo    dominio.CampoPrecio  `json:"campo"`
+	Anterior *dinero.Centavos     `json:"valor_anterior_centavos"`
+	Nuevo    *dinero.Centavos     `json:"valor_nuevo_centavos"`
+	Origen   dominio.OrigenPrecio `json:"origen"`
+}
+
+// guardar escribe d sobre actual (datos ya validados) dentro de tx, con
+// historial y auditoría por cada campo de precio que cambió.
+func (s *Servicio) guardar(ctx context.Context, tx db.Ejecutor, actual dominio.Producto, d dominio.DatosProducto, origen dominio.OrigenPrecio) (dominio.Producto, error) {
+	if d.CategoriaID != actual.CategoriaID && actual.Activo {
+		if err := s.categoriaActiva(ctx, tx, d.CategoriaID); err != nil {
+			return dominio.Producto{}, err
+		}
+	} else if d.CategoriaID != actual.CategoriaID {
+		if _, err := s.repo.LeerCategoria(ctx, tx, d.CategoriaID); errors.Is(err, dominio.ErrNoExiste) {
+			return dominio.Producto{}, dominio.DatosInvalidos("Esa categoría no existe.")
+		} else if err != nil {
+			return dominio.Producto{}, err
+		}
+	}
+	if actual.Activo {
+		if err := s.sinRepetidos(ctx, tx, d, actual.ID); err != nil {
+			return dominio.Producto{}, err
+		}
+	}
+
+	cambios := dominio.CambiosDePrecio(actual.Precios(), d.Precios())
+	var quien Actor
+	if len(cambios) > 0 {
+		var err error
+		if quien, err = s.actor(ctx, tx); err != nil {
+			return dominio.Producto{}, err
+		}
+	}
+
+	ahora := s.ahora()
+	nuevo := actual
+	nuevo.DatosProducto = d
+	nuevo.UpdatedAt = ahora
+	for _, c := range cambios {
+		switch c.Campo {
+		case dominio.CampoPrecioVenta, dominio.CampoPrecioKg:
+			// precio_actualizado_en sigue al precio, no al costo.
+			nuevo.PrecioActualizadoEn = ahora
+		case dominio.CampoCosto:
+			nuevo.CostoReal = d.CostoCentavos > 0
+		}
+	}
+	if err := s.repo.ActualizarProducto(ctx, tx, nuevo); err != nil {
+		return dominio.Producto{}, err
+	}
+
+	for _, c := range cambios {
+		if _, err := s.repo.InsertarHistorial(ctx, tx, dominio.HistorialPrecio{
+			ProductoID:            actual.ID,
+			UsuarioID:             quien.UsuarioID,
+			Campo:                 c.Campo,
+			ValorAnteriorCentavos: c.Anterior,
+			ValorNuevoCentavos:    c.Nuevo,
+			Origen:                origen,
+			FechaHora:             ahora,
+		}); err != nil {
+			return dominio.Producto{}, err
+		}
+		accion := AccionPrecioCambiado
+		if c.Campo == dominio.CampoCosto {
+			accion = AccionCostoCambiado
+		}
+		pid := actual.ID
+		if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
+			UsuarioID:     quien.UsuarioID,
+			DispositivoID: quien.DispositivoID,
+			Accion:        accion,
+			Entidad:       entidadProducto,
+			EntidadID:     &pid,
+			Detalle:       detalleCambio{c.Campo, c.Anterior, c.Nuevo, origen},
+		}); err != nil {
+			return dominio.Producto{}, err
+		}
+	}
+	return s.repo.LeerProducto(ctx, tx, actual.ID)
+}
+
+// BajaProducto da de baja un producto (activo 0 + deleted_at). Un genérico
+// también: su código queda libre (resolución 4).
+func (s *Servicio) BajaProducto(ctx context.Context, id int64) error {
+	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		p, err := s.repo.LeerProducto(ctx, tx, id)
+		if err != nil || !p.Activo {
+			return err
+		}
+		ahora := s.ahora()
+		return s.repo.FijarBajaProducto(ctx, tx, id, &ahora, ahora)
+	})
+	if err != nil {
+		return fmt.Errorf("baja de producto %d: %w", id, err)
+	}
+	return nil
+}
+
+// ReactivarProducto reactiva un producto con la categoría activa y sin
+// choques de referencia, genérico o PLU.
+func (s *Servicio) ReactivarProducto(ctx context.Context, id int64) error {
+	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		p, err := s.repo.LeerProducto(ctx, tx, id)
+		if err != nil || p.Activo {
+			return err
+		}
+		if err := s.categoriaActiva(ctx, tx, p.CategoriaID); err != nil {
+			return err
+		}
+		if err := s.sinRepetidos(ctx, tx, p.DatosProducto, id); err != nil {
+			return err
+		}
+		return s.repo.FijarBajaProducto(ctx, tx, id, nil, s.ahora())
+	})
+	if err != nil {
+		return fmt.Errorf("reactivar producto %d: %w", id, err)
+	}
+	return nil
+}

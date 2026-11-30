@@ -1,0 +1,62 @@
+package servidor
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+)
+
+// MaxCuerpo es el tope de un cuerpo JSON de la API (64 KiB).
+const MaxCuerpo = 64 << 10
+
+// errVariosValores: el cuerpo trae algo más después del primer valor JSON.
+var errVariosValores = errors.New("el cuerpo trae más de un valor JSON")
+
+// LeerJSON decodifica el cuerpo en destino: hasta MaxCuerpo bytes, sin
+// campos desconocidos y un solo valor. Los importes son enteros: un número
+// con decimales o exponente no entra en un int64 y da error (RNF-12).
+func LeerJSON(w http.ResponseWriter, r *http.Request, destino any) error {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, MaxCuerpo))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(destino); err != nil {
+		return err
+	}
+	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		if err == nil {
+			return errVariosValores
+		}
+		return err
+	}
+	return nil
+}
+
+// ResponderJSON escribe v como JSON con el estado dado.
+func ResponderJSON(w http.ResponseWriter, estado int, v any) {
+	cuerpo, err := json.Marshal(v)
+	if err != nil {
+		ResponderError(w, http.StatusInternalServerError, "error_interno", "Algo falló. Probá de nuevo.")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(estado)
+	_, _ = w.Write(append(cuerpo, '\n'))
+}
+
+// cuerpoError es el formato de error de la API (ADR 0003).
+type cuerpoError struct {
+	Error detalleError `json:"error"`
+}
+
+type detalleError struct {
+	Codigo  string `json:"codigo"`
+	Mensaje string `json:"mensaje"`
+}
+
+// ResponderError escribe {"error":{"codigo","mensaje"}} con el estado dado.
+func ResponderError(w http.ResponseWriter, estado int, codigo, mensaje string) {
+	cuerpo, _ := json.Marshal(cuerpoError{detalleError{codigo, mensaje}})
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(estado)
+	_, _ = w.Write(append(cuerpo, '\n'))
+}

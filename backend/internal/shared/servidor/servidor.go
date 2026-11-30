@@ -11,8 +11,12 @@ import (
 	"pos/backend/internal/shared/config"
 )
 
-// NuevoMux devuelve el mux con las rutas del servidor (GET /salud).
-func NuevoMux(version string) *http.ServeMux {
+// Registrador agrega las rutas de un módulo al mux común (RNF-07).
+type Registrador = func(*http.ServeMux)
+
+// NuevoMux devuelve el mux con las rutas del servidor (GET /salud) y las de
+// cada módulo, en el orden de los registradores.
+func NuevoMux(version string, registradores ...Registrador) *http.ServeMux {
 	mux := http.NewServeMux()
 	cuerpo, _ := json.Marshal(map[string]string{"estado": "ok", "version": version})
 	mux.HandleFunc("GET /salud", func(w http.ResponseWriter, _ *http.Request) {
@@ -20,6 +24,9 @@ func NuevoMux(version string) *http.ServeMux {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(cuerpo)
 	})
+	for _, registrar := range registradores {
+		registrar(mux)
+	}
 	return mux
 }
 

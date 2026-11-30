@@ -1,0 +1,241 @@
+package http
+
+import (
+	"net/http"
+
+	"pos/backend/internal/catalogo/dominio"
+	"pos/backend/internal/catalogo/servicio"
+	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/servidor"
+)
+
+// MaxLimite es el tope de productos por página (resolución 8); también es el
+// valor si no viene limite.
+const MaxLimite = 500
+
+// productoEntrada es el cuerpo de POST y PUT (todos los campos; los
+// opcionales como null). No hay origen: por HTTP siempre es MANUAL.
+type productoEntrada struct {
+	Referencia          *string `json:"referencia"`
+	Nombre              string  `json:"nombre"`
+	Marca               *string `json:"marca"`
+	CategoriaID         int64   `json:"categoria_id"`
+	Tipo                string  `json:"tipo"`
+	CodigoGenerico      *string `json:"codigo_generico"`
+	PLU                 *int64  `json:"plu"`
+	CostoCentavos       int64   `json:"costo_centavos"`
+	PrecioVentaCentavos *int64  `json:"precio_venta_centavos"`
+	PrecioKgCentavos    *int64  `json:"precio_kg_centavos"`
+	MargenEstimadoPB    *int64  `json:"margen_estimado_pb"`
+}
+
+// camposProducto: campo → admite null.
+var camposProducto = map[string]bool{
+	"referencia": true, "nombre": false, "marca": true, "categoria_id": false, "tipo": false,
+	"codigo_generico": true, "plu": true, "costo_centavos": false, "precio_venta_centavos": true,
+	"precio_kg_centavos": true, "margen_estimado_pb": true,
+}
+
+func convertir[T ~int64](v *int64) *T {
+	if v == nil {
+		return nil
+	}
+	x := T(*v)
+	return &x
+}
+
+func plano[T ~int64](v *T) *int64 {
+	if v == nil {
+		return nil
+	}
+	x := int64(*v)
+	return &x
+}
+
+func (e productoEntrada) datos() dominio.DatosProducto {
+	return dominio.DatosProducto{
+		Referencia:          e.Referencia,
+		Nombre:              e.Nombre,
+		Marca:               e.Marca,
+		CategoriaID:         e.CategoriaID,
+		Tipo:                dominio.Tipo(e.Tipo),
+		CodigoGenerico:      e.CodigoGenerico,
+		PLU:                 e.PLU,
+		CostoCentavos:       dinero.Centavos(e.CostoCentavos),
+		PrecioVentaCentavos: convertir[dinero.Centavos](e.PrecioVentaCentavos),
+		PrecioKgCentavos:    convertir[dinero.Centavos](e.PrecioKgCentavos),
+		MargenEstimadoPB:    convertir[dinero.PuntosBasicos](e.MargenEstimadoPB),
+	}
+}
+
+type productoSalida struct {
+	ID                  int64   `json:"id"`
+	Referencia          *string `json:"referencia"`
+	Nombre              string  `json:"nombre"`
+	Marca               *string `json:"marca"`
+	CategoriaID         int64   `json:"categoria_id"`
+	Tipo                string  `json:"tipo"`
+	CodigoGenerico      *string `json:"codigo_generico"`
+	PLU                 *int64  `json:"plu"`
+	CostoCentavos       int64   `json:"costo_centavos"`
+	CostoReal           bool    `json:"costo_real"`
+	PrecioVentaCentavos *int64  `json:"precio_venta_centavos"`
+	PrecioKgCentavos    *int64  `json:"precio_kg_centavos"`
+	MargenEstimadoPB    *int64  `json:"margen_estimado_pb"`
+	PrecioActualizadoEn string  `json:"precio_actualizado_en"`
+	Activo              bool    `json:"activo"`
+	CreatedAt           string  `json:"created_at"`
+	UpdatedAt           string  `json:"updated_at"`
+	DeletedAt           *string `json:"deleted_at"`
+}
+
+func salidaProducto(p dominio.Producto) productoSalida {
+	return productoSalida{
+		ID:                  p.ID,
+		Referencia:          p.Referencia,
+		Nombre:              p.Nombre,
+		Marca:               p.Marca,
+		CategoriaID:         p.CategoriaID,
+		Tipo:                string(p.Tipo),
+		CodigoGenerico:      p.CodigoGenerico,
+		PLU:                 p.PLU,
+		CostoCentavos:       int64(p.CostoCentavos),
+		CostoReal:           p.CostoReal,
+		PrecioVentaCentavos: plano(p.PrecioVentaCentavos),
+		PrecioKgCentavos:    plano(p.PrecioKgCentavos),
+		MargenEstimadoPB:    plano(p.MargenEstimadoPB),
+		PrecioActualizadoEn: fecha(p.PrecioActualizadoEn),
+		Activo:              p.Activo,
+		CreatedAt:           fecha(p.CreatedAt),
+		UpdatedAt:           fecha(p.UpdatedAt),
+		DeletedAt:           fechaNula(p.DeletedAt),
+	}
+}
+
+type historialSalida struct {
+	ID                    int64  `json:"id"`
+	ProductoID            int64  `json:"producto_id"`
+	UsuarioID             int64  `json:"usuario_id"`
+	Campo                 string `json:"campo"`
+	ValorAnteriorCentavos *int64 `json:"valor_anterior_centavos"`
+	ValorNuevoCentavos    *int64 `json:"valor_nuevo_centavos"`
+	Origen                string `json:"origen"`
+	FechaHora             string `json:"fecha_hora"`
+}
+
+func (m *manejador) listarProductos(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	f := servicio.FiltroProductos{Tipo: dominio.Tipo(q.Get("tipo")), Limite: MaxLimite}
+	var ok bool
+	if f.CategoriaID, ok = enteroParam(w, r, "categoria_id"); !ok {
+		return
+	}
+	if f.DesdeID, ok = enteroParam(w, r, "desde_id"); !ok {
+		return
+	}
+	if f.IncluirBajas, ok = booleano(w, r, "incluir_bajas"); !ok {
+		return
+	}
+	if q.Has("limite") {
+		n, ok := enteroParam(w, r, "limite")
+		if !ok {
+			return
+		}
+		if n < 1 || n > MaxLimite {
+			invalido(w, "El límite va de 1 a 500.")
+			return
+		}
+		f.Limite = int(n)
+	}
+	ps, err := m.svc.Productos(r.Context(), f)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	out := make([]productoSalida, 0, len(ps))
+	for _, p := range ps {
+		out = append(out, salidaProducto(p))
+	}
+	servidor.ResponderJSON(w, http.StatusOK, out)
+}
+
+func (m *manejador) verProducto(w http.ResponseWriter, r *http.Request) {
+	id, ok := idDe(w, r)
+	if !ok {
+		return
+	}
+	p, err := m.svc.Producto(r.Context(), id)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, salidaProducto(p))
+}
+
+func (m *manejador) crearProducto(w http.ResponseWriter, r *http.Request) {
+	var e productoEntrada
+	if !leerCompleto(w, r, &e, camposProducto) {
+		return
+	}
+	p, err := m.svc.CrearProducto(r.Context(), e.datos())
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusCreated, salidaProducto(p))
+}
+
+func (m *manejador) modificarProducto(w http.ResponseWriter, r *http.Request) {
+	id, ok := idDe(w, r)
+	if !ok {
+		return
+	}
+	var e productoEntrada
+	if !leerCompleto(w, r, &e, camposProducto) {
+		return
+	}
+	p, err := m.svc.ModificarProducto(r.Context(), id, e.datos())
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, salidaProducto(p))
+}
+
+func (m *manejador) bajaProducto(w http.ResponseWriter, r *http.Request) {
+	if id, ok := idDe(w, r); ok {
+		m.sinCuerpo(w, r, m.svc.BajaProducto(r.Context(), id))
+	}
+}
+
+func (m *manejador) reactivarProducto(w http.ResponseWriter, r *http.Request) {
+	if id, ok := idDe(w, r); ok {
+		m.sinCuerpo(w, r, m.svc.ReactivarProducto(r.Context(), id))
+	}
+}
+
+func (m *manejador) historial(w http.ResponseWriter, r *http.Request) {
+	id, ok := idDe(w, r)
+	if !ok {
+		return
+	}
+	hs, err := m.svc.Historial(r.Context(), id)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	out := make([]historialSalida, 0, len(hs))
+	for _, h := range hs {
+		out = append(out, historialSalida{
+			ID:                    h.ID,
+			ProductoID:            h.ProductoID,
+			UsuarioID:             h.UsuarioID,
+			Campo:                 string(h.Campo),
+			ValorAnteriorCentavos: plano(h.ValorAnteriorCentavos),
+			ValorNuevoCentavos:    plano(h.ValorNuevoCentavos),
+			Origen:                string(h.Origen),
+			FechaHora:             fecha(h.FechaHora),
+		})
+	}
+	servidor.ResponderJSON(w, http.StatusOK, out)
+}

@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"path/filepath"
 
+	catalogo "pos/backend/internal/catalogo/servicio"
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/config"
@@ -101,7 +102,8 @@ func inicializar(ctx context.Context, cfg config.Config, logger *slog.Logger) (*
 
 	// El catálogo de auditoría crece con cada tarea que suma acciones de RN-21.
 	r := reloj.Sistema{}
-	aud := auditoria.NuevoServicio(r, base, usuarios.Acciones()...)
+	acciones := append(usuarios.Acciones(), catalogo.Acciones()...)
+	aud := auditoria.NuevoServicio(r, base, acciones...)
 	svc := usuarios.NuevoServicio(base, r, usuarios.NuevoHasheador(clave, cifrado.ParametrosPIN), aud)
 	dueno, creado, err := svc.AsegurarDueno(ctx)
 	if err != nil {

@@ -183,7 +183,8 @@ func TestEsquema_SeAplicaUnaVez(t *testing.T) {
 	}
 }
 
-// 7.2 y plan: 0001 crea exactamente usuario, dispositivo, outbox y log_auditoria, todas STRICT.
+// 7.2 y plan: 0001 crea exactamente usuario, dispositivo, outbox y log_auditoria;
+// 0002 (T-PC1-05) suma las seis del catálogo. Todas STRICT.
 func TestEsquema_TablasStrict(t *testing.T) {
 	b := abrir(t)
 	filas, err := b.Escritor().QueryContext(t.Context(),
@@ -204,7 +205,10 @@ func TestEsquema_TablasStrict(t *testing.T) {
 			t.Errorf("la tabla %s no es STRICT", nombre)
 		}
 	}
-	quiero := []string{"dispositivo", "log_auditoria", "outbox", "schema_migraciones", "usuario"}
+	quiero := []string{
+		"categoria", "codigo_barra", "dispositivo", "historial_precio", "log_auditoria",
+		"outbox", "producto", "proveedor", "rubro", "schema_migraciones", "usuario",
+	}
 	if !slices.Equal(tablas, quiero) {
 		t.Errorf("tablas = %v; quiero %v", tablas, quiero)
 	}

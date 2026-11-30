@@ -63,3 +63,65 @@ func TestModulosRNF07(t *testing.T) {
 		})
 	}
 }
+
+// importsDe devuelve los imports de los .go (sin pruebas) de una carpeta.
+// Falla si la carpeta no existe o no tiene código.
+func importsDe(t *testing.T, dir string) map[string][]string {
+	t.Helper()
+	entradas, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("leer %s: %v", dir, err)
+	}
+	imps := map[string][]string{}
+	for _, e := range entradas {
+		n := e.Name()
+		if e.IsDir() || filepath.Ext(n) != ".go" || len(n) > 8 && n[len(n)-8:] == "_test.go" {
+			continue
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), filepath.Join(dir, n), nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, i := range f.Imports {
+			imps[n] = append(imps[n], i.Path.Value[1:len(i.Path.Value)-1])
+		}
+		if _, ok := imps[n]; !ok {
+			imps[n] = nil
+		}
+	}
+	if len(imps) == 0 {
+		t.Fatalf("%s no tiene código Go", dir)
+	}
+	return imps
+}
+
+// RNF-07 y CLAUDE.md (arquitectura hexagonal), plan T-PC1-05 (a): el dominio
+// del catálogo no importa infraestructura ni adaptadores; el servicio no
+// importa adaptadores ni HTTP.
+func TestCatalogo_DominioSinInfraestructura(t *testing.T) {
+	prohibidos := map[string][]string{
+		filepath.Join("catalogo", "dominio"): {
+			"database/sql", "net/http", "encoding/json", "modernc.org/",
+			"pos/backend/internal/shared/db", "pos/backend/internal/shared/auditoria",
+			"pos/backend/internal/shared/servidor", "pos/backend/internal/catalogo/adaptadores",
+			"pos/backend/internal/catalogo/servicio",
+		},
+		filepath.Join("catalogo", "servicio"): {
+			"net/http", "modernc.org/", "pos/backend/internal/catalogo/adaptadores",
+			"pos/backend/internal/shared/servidor",
+		},
+	}
+	for dir, malos := range prohibidos {
+		t.Run(dir, func(t *testing.T) {
+			for archivo, imps := range importsDe(t, dir) {
+				for _, i := range imps {
+					for _, m := range malos {
+						if i == m || len(i) > len(m) && i[:len(m)] == m && (m[len(m)-1] == '/' || i[len(m)] == '/') {
+							t.Errorf("%s/%s importa %s", dir, archivo, i)
+						}
+					}
+				}
+			}
+		})
+	}
+}

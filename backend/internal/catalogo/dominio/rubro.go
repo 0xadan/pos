@@ -1,0 +1,90 @@
+package dominio
+
+import (
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"pos/backend/internal/shared/dinero"
+)
+
+// Límites de texto (plan T-PC1-05, "Reglas del servicio"), en caracteres.
+const (
+	MaxNombre = 100
+	MaxMarca  = 60
+	MaxNotas  = 500
+)
+
+// MaxMargenPB es el tope de los márgenes (resolución 13: 1.000.000 pb).
+const MaxMargenPB dinero.PuntosBasicos = 1_000_000
+
+// Rubro (RF-54). Activo = sin deleted_at.
+type Rubro struct {
+	ID        int64
+	Nombre    string
+	Activo    bool
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	DeletedAt *time.Time
+}
+
+// DatosCategoria es lo que se escribe de una categoría.
+type DatosCategoria struct {
+	RubroID          int64
+	Nombre           string
+	MargenObjetivoPB dinero.PuntosBasicos
+}
+
+// Categoria (RF-54, RN-17). Activa = sin deleted_at.
+type Categoria struct {
+	ID               int64
+	RubroID          int64
+	Nombre           string
+	MargenObjetivoPB dinero.PuntosBasicos
+	Activo           bool
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	DeletedAt        *time.Time
+}
+
+// ValidarNombre recorta el nombre y exige de 1 a MaxNombre caracteres.
+func ValidarNombre(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return "", DatosInvalidos("Falta el nombre.")
+	}
+	if utf8.RuneCountInString(s) > MaxNombre {
+		return "", DatosInvalidos("El nombre es muy largo (hasta 100 letras).")
+	}
+	return s, nil
+}
+
+// MismoNombre compara sin distinguir mayúsculas (también las acentuadas),
+// pero sí acentos: «Almacén» = «ALMACÉN» ≠ «Almacen» (resolución 9).
+func MismoNombre(a, b string) bool {
+	return strings.EqualFold(strings.TrimSpace(a), strings.TrimSpace(b))
+}
+
+// ValidarMargen exige un margen entre 0 y MaxMargenPB.
+func ValidarMargen(m dinero.PuntosBasicos) error {
+	if m < 0 || m > MaxMargenPB {
+		return DatosInvalidos("El margen tiene que estar entre 0% y 10.000%.")
+	}
+	return nil
+}
+
+// ValidarCategoria recorta el nombre y valida rubro y margen objetivo.
+func ValidarCategoria(d DatosCategoria) (DatosCategoria, error) {
+	if d.RubroID <= 0 {
+		return d, DatosInvalidos("Falta el rubro.")
+	}
+	n, err := ValidarNombre(d.Nombre)
+	if err != nil {
+		return d, err
+	}
+	d.Nombre = n
+	if err := ValidarMargen(d.MargenObjetivoPB); err != nil {
+		return d, err
+	}
+	return d, nil
+}

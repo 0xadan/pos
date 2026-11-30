@@ -13,6 +13,9 @@ import (
 	"syscall"
 	"time"
 
+	catalogohttp "pos/backend/internal/catalogo/adaptadores/http"
+	catalogosqlite "pos/backend/internal/catalogo/adaptadores/sqlite"
+	catalogo "pos/backend/internal/catalogo/servicio"
 	"pos/backend/internal/shared/config"
 	"pos/backend/internal/shared/flags"
 	"pos/backend/internal/shared/outbox"
@@ -136,8 +139,13 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		return err
 	}
 
+	// Módulos con API. Hasta T-PC1-08 toda ruta actúa como el Dueño en
+	// «Caja PC» (criterio 21 de T-PC1-05).
+	svcCatalogo := catalogo.Nuevo(base, catalogosqlite.NuevoRepositorio(base), reloj.Sistema{}, ini.auditoria)
+	mux := servidor.NuevoMux(version, catalogohttp.RutasConRegistro(svcCatalogo, logger))
+
 	// Host y Origin se comparan contra la dirección real (ADR 0003).
-	h := servidor.ProtegerOrigen(ln.Addr().String(), servidor.NuevoMux(version), logger)
+	h := servidor.ProtegerOrigen(ln.Addr().String(), mux, logger)
 	srv := servidor.Nuevo(h, logger)
 	errServir := make(chan error, 1)
 	go func() { errServir <- srv.Serve(ln) }()

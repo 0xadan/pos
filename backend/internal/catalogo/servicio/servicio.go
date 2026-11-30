@@ -1,0 +1,128 @@
+// Package servicio tiene los casos de uso del catálogo (T-PC1-05): ABM de
+// rubros, categorías y productos, historial de precios (RF-37) y auditoría
+// del cambio de precio o costo (RN-21), todo en la misma transacción.
+package servicio
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"pos/backend/internal/catalogo/dominio"
+	"pos/backend/internal/shared/auditoria"
+	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/reloj"
+)
+
+// Acciones de auditoría del catálogo (RN-21: sin PIN).
+const (
+	AccionPrecioCambiado = "PRECIO_CAMBIADO"
+	AccionCostoCambiado  = "COSTO_CAMBIADO"
+)
+
+// Acciones devuelve el catálogo de acciones de este módulo para auditoria.NuevoServicio.
+func Acciones() []string {
+	return []string{AccionPrecioCambiado, AccionCostoCambiado}
+}
+
+// entidadProducto es LOG_AUDITORIA.entidad de los cambios de precio.
+const entidadProducto = "producto"
+
+// ErrSinDueno lo devuelve el repositorio cuando no hay un Dueño sin baja.
+var ErrSinDueno = errors.New("no hay usuario Dueño")
+
+// FiltroProductos filtra la lista de productos. Los ceros son "sin filtro".
+// DesdeID es exclusivo (paginación por id).
+type FiltroProductos struct {
+	Tipo         dominio.Tipo
+	CategoriaID  int64
+	IncluirBajas bool
+	DesdeID      int64
+	Limite       int
+}
+
+// Unicidad dice qué valores de un producto ya usa otro producto activo.
+type Unicidad struct {
+	Referencia     bool
+	CodigoGenerico bool
+	PLU            bool
+}
+
+// Repositorio es el puerto de persistencia del catálogo. Cada método recibe
+// el ejecutor (transacción de escritura o pool de lectura) de quien llama.
+// Los métodos Leer* devuelven dominio.ErrNoExiste si no está la fila.
+type Repositorio interface {
+	LeerRubro(ctx context.Context, q db.Ejecutor, id int64) (dominio.Rubro, error)
+	ListarRubros(ctx context.Context, q db.Ejecutor, incluirBajas bool) ([]dominio.Rubro, error)
+	InsertarRubro(ctx context.Context, q db.Ejecutor, nombre string, ahora time.Time) (int64, error)
+	ActualizarRubro(ctx context.Context, q db.Ejecutor, id int64, nombre string, ahora time.Time) error
+	// FijarBajaRubro: baja con ahora; reactivar con nil.
+	FijarBajaRubro(ctx context.Context, q db.Ejecutor, id int64, baja *time.Time, ahora time.Time) error
+
+	LeerCategoria(ctx context.Context, q db.Ejecutor, id int64) (dominio.Categoria, error)
+	ListarCategorias(ctx context.Context, q db.Ejecutor, rubroID int64, incluirBajas bool) ([]dominio.Categoria, error)
+	InsertarCategoria(ctx context.Context, q db.Ejecutor, d dominio.DatosCategoria, ahora time.Time) (int64, error)
+	ActualizarCategoria(ctx context.Context, q db.Ejecutor, id int64, d dominio.DatosCategoria, ahora time.Time) error
+	FijarBajaCategoria(ctx context.Context, q db.Ejecutor, id int64, baja *time.Time, ahora time.Time) error
+
+	LeerProducto(ctx context.Context, q db.Ejecutor, id int64) (dominio.Producto, error)
+	ListarProductos(ctx context.Context, q db.Ejecutor, f FiltroProductos) ([]dominio.Producto, error)
+	ContarProductosActivos(ctx context.Context, q db.Ejecutor, categoriaID int64) (int, error)
+	// BuscarRepetidos revisa referencia, genérico y PLU contra los demás activos.
+	BuscarRepetidos(ctx context.Context, q db.Ejecutor, d dominio.DatosProducto, exceptoID int64) (Unicidad, error)
+	InsertarProducto(ctx context.Context, q db.Ejecutor, p dominio.Producto) (int64, error)
+	ActualizarProducto(ctx context.Context, q db.Ejecutor, p dominio.Producto) error
+	FijarBajaProducto(ctx context.Context, q db.Ejecutor, id int64, baja *time.Time, ahora time.Time) error
+
+	InsertarHistorial(ctx context.Context, q db.Ejecutor, h dominio.HistorialPrecio) (int64, error)
+	ListarHistorial(ctx context.Context, q db.Ejecutor, productoID int64) ([]dominio.HistorialPrecio, error)
+
+	// Dueno devuelve el Dueño sin baja lógica y si tiene PIN; ErrSinDueno si no hay.
+	Dueno(ctx context.Context, q db.Ejecutor) (id int64, tienePIN bool, err error)
+	// CajaPCID devuelve el dispositivo «Caja PC» (0001_inicial.sql).
+	CajaPCID(ctx context.Context, q db.Ejecutor) (int64, error)
+}
+
+// Servicio es el catálogo.
+type Servicio struct {
+	base  *db.Base
+	repo  Repositorio
+	reloj reloj.Reloj
+	aud   *auditoria.Servicio
+}
+
+// Nuevo arma el servicio. La auditoría tiene que aceptar Acciones().
+func Nuevo(b *db.Base, repo Repositorio, r reloj.Reloj, aud *auditoria.Servicio) *Servicio {
+	return &Servicio{base: b, repo: repo, reloj: r, aud: aud}
+}
+
+// Actor es quien hace un cambio auditado. Hasta T-PC1-08 no hay sesiones:
+// siempre el Dueño en «Caja PC» (criterio 21).
+type Actor struct {
+	UsuarioID     int64
+	DispositivoID int64
+}
+
+// actor resuelve el Dueño y «Caja PC» dentro de la transacción. Sin Dueño o
+// con el Dueño sin PIN (como lo deja el primer arranque), falta_dueno
+// (resolución 1; revisión a, hallazgo 1).
+func (s *Servicio) actor(ctx context.Context, tx db.Ejecutor) (Actor, error) {
+	u, tienePIN, err := s.repo.Dueno(ctx, tx)
+	if errors.Is(err, ErrSinDueno) || (err == nil && !tienePIN) {
+		return Actor{}, dominio.ErrFaltaDueno
+	}
+	if err != nil {
+		return Actor{}, err
+	}
+	d, err := s.repo.CajaPCID(ctx, tx)
+	if err != nil {
+		return Actor{}, err
+	}
+	return Actor{UsuarioID: u, DispositivoID: d}, nil
+}
+
+// ahora es la hora del reloj truncada a milisegundos (precisión de la base),
+// para que lo devuelto sea igual a lo que se lee después.
+func (s *Servicio) ahora() time.Time {
+	return s.reloj.Ahora().UTC().Truncate(time.Millisecond)
+}
