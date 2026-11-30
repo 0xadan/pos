@@ -1,6 +1,6 @@
 ---
 name: revisor-dinero
-description: Revisa que todo importe, cantidad y porcentaje respete las reglas de dinero del POS (centavos int64, milésimas, puntos básicos, redondeo mitad lejos de cero solo en shared/dinero, efectivo hacia abajo, prorrateo exacto RN-08, pesables RN-06, formato $1.250,50). Solo lectura. Usalo en F4 cuando el diff toca cálculos, cobros, informes o pesables.
+description: Revisa que todo importe, cantidad y porcentaje respete las reglas de dinero del POS (centavos int64, milésimas, puntos básicos, redondeo mitad lejos de cero solo en shared/dinero, precios calculados hacia arriba, prorrateo exacto RN-08, pesables RN-06, formato $1.250,50). Solo lectura. Usalo en F4 cuando el diff toca cálculos, cobros, informes o pesables.
 modo: solo_lectura
 nivel: alto
 skills: [dinero-centavos]
@@ -18,10 +18,10 @@ ID, `02-plan.md`, el diff. Leé `.agents/skills/dinero-centavos/SKILL.md` antes 
 - [ ] Tipos `Centavos`, `Milesimas`, `PuntosBasicos`; no `int` sueltos que mezclen unidades.
 - [ ] Todo redondeo pasa por `shared/dinero` (ningún `math.Round`, `/` entera con truncamiento silencioso fuera de ahí).
 - [ ] Mitad lejos de cero: −2,5 → −3; 2,5 → 3.
-- [ ] Efectivo: redondeo **hacia abajo** al múltiplo, como línea `REDONDEO`, solo sobre la parte en efectivo; múltiplo 0 = sin redondeo.
+- [ ] Precios calculados (costo + margen, aumento por %): redondeo **hacia arriba** al múltiplo `redondeo_precio_multiplo_centavos` (`RedondearPrecio`); múltiplo 0 = sin redondeo. El aumento en `$` y los precios escritos a mano no se redondean. **Los cobros no se redondean**: ninguna línea `REDONDEO` en la caja (RF-40, propuesta 0002).
 - [ ] Pesable por gramos: `precio_kg × gramos / 1000` redondeado. Por importe: el importe queda **tal cual**, los gramos son informativos (`importe × 1000 / precio_kg`, al gramo).
 - [ ] Prorrateo de ajustes (RN-08): proporcional al importe, el resto al ítem de mayor importe, **la suma da exacto**.
-- [ ] Ajustes, recargos, descuentos, redondeo, seña y envase como **líneas** de `ITEM_VENTA` con su tipo.
+- [ ] Ajustes, recargos, descuentos, seña y envase como **líneas** de `ITEM_VENTA` con su tipo.
 - [ ] Recargo por cuotas dentro del pago con tarjeta (y de su factura).
 - [ ] Desbordes: productos de `int64` acotados (precio × cantidad) o verificados.
 - [ ] Formato de pantalla e impresión con una sola función (`$1.250,50`).

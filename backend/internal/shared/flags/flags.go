@@ -37,7 +37,7 @@ type Features struct {
 	PoliticaFacturacion             string               `json:"politica_facturacion"`
 	ImpresionModo                   string               `json:"impresion_modo"`
 	ImpresionDefault                string               `json:"impresion_default"`
-	RedondeoEfectivoMultiplo        int64                `json:"redondeo_efectivo_multiplo"` // en centavos: 5000 = $50; 0 = sin redondeo (RF-40)
+	RedondeoPrecioMultiploCentavos  int64                `json:"redondeo_precio_multiplo_centavos"` // múltiplo del precio calculado, en centavos: 5000 = $50; 0 = sin redondeo (RF-40)
 	ArcaTopeConsumidorFinalCentavos int64                `json:"arca_tope_consumidor_final_centavos"`
 	ArcaCondicionIVAReceptorDefault int                  `json:"arca_condicion_iva_receptor_default"`
 	MonotributoAlertaPct            []int                `json:"monotributo_alerta_pct"`

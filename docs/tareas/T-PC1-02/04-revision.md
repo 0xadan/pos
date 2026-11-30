@@ -18,3 +18,8 @@ revisor-dinero: APROBADO.
 | # | Severidad | Hallazgo | Resolución |
 | :--- | :--- | :--- | :--- |
 | 6 | MENOR | Al truncar, el ítem mayor puede recibir hasta n−1 centavos de resto | Anotar en ADR 0004 |
+
+## Corrección 0002
+- revisor-alcance: APROBADO. MENORES: dejar escrita en el plan (T-PC1-20) la regla "solo precios calculados, aumento en `$` no se redondea"; marcar como reemplazados los textos viejos del registro; textos inconsistentes en AGENTS.md, docs/agentes/GUIA.md, docs/agentes/OBSERVACIONES.md, copias generadas del rol y la skill.
+- revisor-dinero: código sin hallazgos; IMPORTANTES de documentación (ADR 0004, CHANGELOG, plan T-PC1-02/T-PC1-16). MENORES: ESTADO.md y fila 12 de la bitácora.
+- Resolución: todo es documentación; se corrige en F6 antes de la verificación final.

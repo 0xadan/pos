@@ -6,6 +6,7 @@
 //   - PuntosBasicos: 10000 = 100 %.
 //
 // El redondeo es al centavo, mitad lejos de cero, con una sola división y el
-// producto intermedio a 128 bits. El redondeo de efectivo es siempre hacia
-// abajo (RF-40). No se usa punto flotante.
+// producto intermedio a 128 bits. El precio de venta calculado se redondea
+// siempre hacia arriba al múltiplo configurado (RF-40); los cobros no se
+// redondean. No se usa punto flotante.
 package dinero

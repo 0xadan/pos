@@ -15,7 +15,7 @@ Revisión de `CLAUDE.md`, `docs/PLAN_IMPLEMENTACION.md` y el documento maestro v
 6. **Gastos:** RN-22 resta "gastos" y `MOVIMIENTO_CAJA` tiene tipo `GASTO`, pero no hay tecla, RF ni tarea para registrarlos en PC-1.
 7. **Devolución de seña o envase (RF-35):** es un egreso, pero no está definido cómo se registra (¿línea negativa en una venta? ¿`MOVIMIENTO_CAJA`?).
 8. **Bloqueo del PIN en PC-1:** RNF-04 dice "bloqueo tras 5 PIN fallidos", RF-26 lo ubica en PC-4. En PC-1 hay un solo usuario (el Dueño): si se bloquea, nadie puede autorizar. Recomendación: en PC-1 solo auditar los fallos, sin bloquear.
-9. **Redondeo de efectivo en pago mixto (RF-40):** "solo afecta al pago en efectivo", pero no dice sobre qué base se redondea cuando hay otro medio (¿el resto a pagar en efectivo?).
+9. **Redondeo de efectivo en pago mixto (RF-40):** resuelto por la propuesta 0002 (aprobada 2026-11-29). El redondeo es del precio de venta calculado, hacia arriba; los cobros no se redondean, así que el pago mixto no tiene redondeo.
 10. **Formato de importes:** el documento usa "$3.000" y "$1.250,50": definir si se muestran los `,00`. El signo "−" (U+2212) de "Redondeo −$30" no existe en PC858: en el ticket va "-".
 11. **Formato de fechas en SQLite:** no está fijado (propuesta: texto RFC 3339 UTC). Decidir en T-PC1-03 con ADR.
 

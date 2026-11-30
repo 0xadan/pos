@@ -46,3 +46,27 @@ Hoy el paquete `dinero` solo tiene archivos `_test.go`: `go test ./internal/shar
 | Desvío | Motivo | ¿Visible para el Dueño? | Aprobado |
 | :--- | :--- | :--- | :--- |
 | (ninguno) | | | |
+
+## Corrección 0002
+Propuesta `docs/propuestas/0002-redondeo-de-precios.md` (aplicada en f7fb6f2): RF-40, CP-43, HU-06 "Precio redondeado hacia arriba al múltiplo".
+
+### Pruebas en rojo
+| Prueba | Archivo | Falla por | OK |
+| :--- | :--- | :--- | :---: |
+| `TestRedondearPrecio_RF40_CP43` (23 casos: $1.130→$1.150, $1.180→$1.200, $1.150 igual, múltiplo 0, múltiplo $100, precio 0, $30→$50, 1 ¢→$50, mayor múltiplo de $50 en int64 igual, `MaxInt64` con múltiplo 0 y 1 ¢, `ErrDesborde` 1 ¢ sobre el mayor múltiplo y con `MaxInt64`, `ErrImporteNegativo` también con múltiplo 0, `ErrMultiploInvalido`) | `precio_test.go` | `undefined: dinero.RedondearPrecio` | ✅ |
+| `TestRedondearPrecio_Propiedades_RF40` (5000 casos: múltiplo 0 no cambia; si no, menor múltiplo >= precio; un múltiplo no cambia) | `precio_test.go` | `undefined: dinero.RedondearPrecio` | ✅ |
+| `TestFeatures_*` con clave `redondeo_precio_multiplo_centavos` y campo `RedondeoPrecioMultiploCentavos` | `flags_test.go` | `unknown field RedondeoPrecioMultiploCentavos in struct literal of type flags.Features` | ✅ |
+
+Se borró `efectivo_test.go`: no queda ninguna prueba de `RedondearEfectivo`.
+
+### Bitácora
+| Paso | Qué | Resultado |
+| :--- | :--- | :--- |
+| 10 | qa-pruebas: `precio_test.go` en lugar de `efectivo_test.go`; renombre de clave y campo en `flags_test.go` | `go test ./internal/shared/dinero ./internal/shared/flags`: los dos [build failed] por los motivos de arriba |
+| 11 | Copia descartable (fuera del repo) con `RedondearPrecio` de referencia, sin `efectivo.go`, campo y `config/features.json` renombrados | `go vet` limpio y `go test ./...` en verde: los números esperados son correctos |
+| 12 | dev-backend: `dinero/precio.go` con `RedondearPrecio` (negativo → múltiplo → 0 → ya múltiplo → control `precio > MaxInt64 − falta` antes de sumar); se borra `efectivo.go`; `doc.go` sin redondeo de efectivo; campo `RedondeoPrecioMultiploCentavos` / clave `redondeo_precio_multiplo_centavos` en `flags.go` y `config/features.json` | `make test` y `make lint` (`go vet`, `staticcheck`) en verde. Sin desvíos del plan; grep sin otros usos en `backend/` ni `config/` |
+
+### Notas para dev-backend
+- Orden de validación: precio negativo antes que múltiplo (caso "precio negativo y múltiplo 0" → `ErrImporteNegativo`).
+- Desborde: controlar `precio + falta` contra `MaxInt64` antes de sumar.
+- Además de `precio.go` y `flags.go`, hay que renombrar la clave en `config/features.json` (lo lee `TestFeaturesRepo`) y borrar `efectivo.go`.

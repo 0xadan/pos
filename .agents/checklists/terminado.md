@@ -16,7 +16,7 @@ Cada punto con evidencia (archivo, prueba o salida de comando). "N/A" con motivo
 - [ ] Ninguna prueba usa ARCA producción, credenciales reales de MP ni la impresora real.
 
 ## Reglas
-- [ ] Importes en centavos `int64`; redondeo solo en `shared/dinero`; efectivo hacia abajo.
+- [ ] Importes en centavos `int64`; redondeo solo en `shared/dinero`; precios calculados hacia arriba (RF-40); los cobros no se redondean.
 - [ ] Operaciones externas idempotentes y "consultar antes de reintentar".
 - [ ] Efectos posteriores por outbox; manejadores idempotentes.
 - [ ] Funciona sin internet si el requisito no depende de la red.

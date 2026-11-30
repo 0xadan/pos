@@ -2,7 +2,7 @@
   "politica_facturacion": "digitales",
   "impresion_modo": "preguntar",
   "impresion_default": "no_imprimir",
-  "redondeo_efectivo_multiplo": 0,
+  "redondeo_precio_multiplo_centavos": 0,
   "arca_tope_consumidor_final_centavos": 1000000000,
   "arca_condicion_iva_receptor_default": 5,
   "monotributo_alerta_pct": [80, 95],

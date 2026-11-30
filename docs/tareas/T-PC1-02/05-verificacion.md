@@ -1,5 +1,7 @@
 # Verificación — T-PC1-02
 
+> **Nota (propuesta 0002, 2026-11-29):** RF-40 fue reemplazado. El redondeo de efectivo que describe este registro ya no aplica: el redondeo es del precio de venta calculado, hacia arriba (`RedondearPrecio`), y los cobros no se redondean. La versión vigente está en `03-implementacion.md`, sección «Corrección 0002».
+
 Commit base: `11eb7ab` · Verificado sobre: working tree (HEAD = `11eb7ab`, cambios sin commit) · Fecha: 2026-11-29
 
 ## Comandos
@@ -68,3 +70,35 @@ Para revisar cómo se ven los importes: abrir `testdata/dinero/formato.json` (co
 
 ## Veredicto
 **LISTO PARA CERRAR**: el código y las pruebas cumplen el *Acepta*. Antes del commit, F6 tiene que completar `CHANGELOG.md`, ADR 0004 con su índice, la propuesta sobre RF-40 y el cierre del registro, y agregar al índice de git los archivos sin seguimiento (`04-revision.md`, este archivo).
+
+## Verificación de la corrección 0002
+
+Base: `f7fb6f2` · Fecha: 2026-11-29 · Propuesta: `docs/propuestas/0002-redondeo-de-precios.md` (aprobada).
+
+| Comando | Resultado |
+|---|---|
+| `make test` | OK: todos los paquetes con pruebas en `ok` (`config`, `dinero`, `flags`, `registro`, `servidor`); el resto, sin archivos de prueba |
+| `make lint` | OK: `go vet` y `staticcheck` sin salida |
+| `guardarrailes.py --base f7fb6f2` | 29 archivos, 0 errores, 0 avisos |
+| `trazabilidad.py --tarea T-PC1-02` | 3/3 cubiertos: RN-06, RN-08 y RF-40 (`precio_test.go`) |
+| `make test-e2e` | No aplica: no hay frontend ni caja |
+
+Pruebas nuevas: `TestRedondearPrecio_RF40_CP43` y `TestRedondearPrecio_Propiedades_RF40`, ambas PASS.
+
+**Referencias viejas (redondeo de efectivo, `redondeo_efectivo_multiplo`, `RedondearEfectivo`, línea `REDONDEO`).**
+- Código y config: ninguna. `config/features.json` y `flags.go` usan `redondeo_precio_multiplo_centavos`; `efectivo.go` y su prueba ya no existen.
+- Documento maestro: solo la línea 132 (dato de negocio: "Redondeo de efectivo casi sin uso"), como se acordó. RF-40, 10.5 y la tabla de decisiones están con el texto nuevo.
+- Reglas de agentes (skill `dinero-centavos`, roles, adaptadores): solo aparece "los cobros no se redondean", que es la regla vigente.
+- Registros históricos con nota de reemplazo: `01` a `06` de `docs/tareas/T-PC1-02/` y ADR 0004 (historial marcado) y la propuesta 0001.
+- Observación (no bloquea): en este mismo archivo, el *Acepta* de arriba (paso 2 y los puntos de `PASS`) cita `RedondearEfectivo_RF40` y "$4.980 → $4.950". Esa prueba ya no existe. Para probar a mano hoy, usar el criterio de abajo.
+
+### Criterio manual vigente
+1. `cd /home/arod/Projects/pos/backend`
+2. `go test -count=1 -v -run 'RedondearPrecio|ImporteLinea|GramosPorImporte|Prorratear' ./internal/shared/dinero`
+3. Debería ver `PASS` en `TestRedondearPrecio_RF40_CP43` y `TestRedondearPrecio_Propiedades_RF40` (ej.: $1.130 con múltiplo $50 da $1.150; $1.150 queda igual; múltiplo 0 no redondea), ningún `FAIL` y `ok` al final.
+
+### [Persona] pendiente
+- Ninguno.
+
+### Veredicto de la corrección
+**LISTO PARA CERRAR.**

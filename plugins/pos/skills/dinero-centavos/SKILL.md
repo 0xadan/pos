@@ -1,11 +1,11 @@
 ---
 name: dinero-centavos
-description: Reglas y patrones de dinero del POS — Centavos int64, Milesimas y PuntosBasicos, redondeo al centavo mitad lejos de cero solo en shared/dinero, efectivo redondeado hacia abajo, pesables por gramos y por importe (RN-06), prorrateo exacto de ajustes (RN-08), formato $1.250,50 y conversión a string decimal para APIs. Usala siempre que el código calcule, guarde, muestre o envíe importes, cantidades o porcentajes.
+description: Reglas y patrones de dinero del POS — Centavos int64, Milesimas y PuntosBasicos, redondeo al centavo mitad lejos de cero solo en shared/dinero, precios de venta calculados redondeados hacia arriba (los cobros no se redondean), pesables por gramos y por importe (RN-06), prorrateo de ajustes con partes truncadas (RN-08), formato $1.250,50 y conversión a string decimal para APIs. Usala siempre que el código calcule, guarde, muestre o envíe importes, cantidades o porcentajes.
 ---
 
 # Dinero, cantidades y porcentajes
 
-Fuentes: `CLAUDE.md` ("Reglas que no se rompen"), RNF-12, RN-06, RN-08, RF-40, T-PC1-02.
+Fuentes: `CLAUDE.md` ("Reglas que no se rompen"), RNF-12, RN-06, RN-08, RF-40 (propuesta 0002), T-PC1-02.
 
 ## Unidades
 
@@ -54,23 +54,24 @@ Desborde: `precio × cantidad` cabe holgado en `int64` para este negocio, pero l
   $1.000 a $12.000/kg → línea de **$1.000** con **83 g** (`100_000 × 1000 / 1_200_000 = 83,33`).
 - Etiqueta de balanza con importe (PC-4): importe tal cual, gramos derivados igual.
 
-## Redondeo de efectivo (RF-40)
+## Redondeo de precios (RF-40, propuesta 0002)
 
-- Siempre **hacia abajo** al múltiplo `redondeo_efectivo_multiplo` (a favor del cliente). `0` = sin redondeo.
-- Solo sobre el importe que se paga en efectivo; se registra como línea `REDONDEO` (negativa).
-- $4.980 con múltiplo $50: `498_000 − (498_000 mod 5_000)` = `495_000` → línea **−$30**, total $4.950 (CP-43).
-- Pago mixto: el documento dice "solo afecta al pago en efectivo"; si la tarea necesita el caso mixto y no está claro cuál es la base, **preguntar**.
+- Se aplica **solo al precio de venta que calcula el sistema** (costo + margen al crear un producto; aumento masivo por %; también el precio por kg de un pesable cuando se calcula), **hacia arriba** al múltiplo `redondeo_precio_multiplo_centavos` (centavos: 5000 = $50; 0 = sin redondeo).
+- `RedondearPrecio(precio, multiplo)` en `shared/dinero/precio.go`. Un precio que ya es múltiplo no cambia.
+- $1.130 con múltiplo $50 → $1.150; $1.180 → $1.200; $1.150 → $1.150 (CP-43).
+- Un aumento en `$` no se redondea. Un precio escrito a mano se guarda tal cual.
+- **Los cobros no se redondean**: no hay línea `REDONDEO` ni diferencia de efectivo, en ningún medio de pago (tampoco en pago mixto).
 
 ## Prorrateo de ajustes (RN-08)
 
 Para informes por producto/rubro, un ajuste total `A` se reparte entre ítems con importes `w_i` (total `W`):
-1. `parte_i = dividirRedondeando(A × w_i, W)`.
+1. `parte_i = truncar(A × w_i / W)`: se trunca **hacia cero**, así cada parte tiene el signo de `A` y `|parte_i| <= |A|`. Es la única excepción al redondeo mitad lejos de cero (ADR 0004, aprobada por el Dueño).
 2. `resto = A − Σ parte_i`, se suma al ítem de **mayor importe** (empate: el primero).
 3. Invariante probado: `Σ parte_i == A` siempre (incluido `A` negativo, `W` con un solo ítem, ítems de importe 0).
 
 ## Recargos, descuentos y otras líneas
 
-Recargo `E`, descuento `D`, redondeo, seña, envase y recargo por cuotas son **líneas** de `ITEM_VENTA` (`AJUSTE`, `REDONDEO`, `SENA`, `ENVASE`), con `item_ajustado_id` si son por ítem. Porcentaje → importe con `dividirRedondeando(base × pb, 10_000)`.
+Recargo `E`, descuento `D`, seña, envase y recargo por cuotas son **líneas** de `ITEM_VENTA` (`AJUSTE`, `SENA`, `ENVASE`), con `item_ajustado_id` si son por ítem. Porcentaje → importe con `dividirRedondeando(base × pb, 10_000)`.
 
 ## Formato
 
@@ -94,5 +95,5 @@ El backend es la fuente de verdad. Si el frontend calcula una vista previa (recu
 | $1.000 a $12.000/kg | línea $1.000, 83 g |
 | −2,5 centavos | −3 |
 | Prorrateo de −$100 entre $333, $333, $334 | suma exacta −$100 |
-| $4.980, múltiplo $50 | $4.950 (línea −$30) |
-| Múltiplo 0 | sin línea de redondeo |
+| Precio calculado $1.130, múltiplo $50 | $1.150; $1.150 no cambia |
+| Múltiplo 0 | sin redondeo; el cobro nunca se redondea |

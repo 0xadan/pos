@@ -47,7 +47,7 @@ Hasta T-PC1-08 no existe el frontend: `test` y `lint` corren solo la parte de Go
 
 ## Reglas que no se rompen
 
-- **Dinero en centavos `int64`**, cantidades en milésimas y porcentajes en puntos básicos. Nada de `float` para importes. El redondeo (al centavo, **mitad lejos de cero**) vive solo en `shared/dinero`. El redondeo de efectivo es siempre hacia abajo.
+- **Dinero en centavos `int64`**, cantidades en milésimas y porcentajes en puntos básicos. Nada de `float` para importes. El redondeo (al centavo, **mitad lejos de cero**) vive solo en `shared/dinero`. El redondeo de precios calculados (costo + margen, aumento por %) es siempre hacia arriba al múltiplo (RF-40, propuesta 0002); los cobros no se redondean.
 - **Una factura por cada pago digital** (RN-04): una venta mixta puede tener varios comprobantes; el efectivo y el fiado no se facturan salvo con `C`.
 - **Validaciones fiscales al abrir el cobro**, con el cliente presente: cuenta cuyo CUIT tenga los rubros del ticket (`CUIT_RUBRO`), DNI desde el tope de RN-09 (**igual o superior**), condición IVA. El worker fiscal solo verifica.
 - **Idempotencia** en toda operación externa:

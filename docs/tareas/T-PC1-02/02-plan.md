@@ -1,5 +1,7 @@
 # Plan — T-PC1-02 Dinero y cantidades
 
+> **Nota (propuesta 0002, 2026-11-29):** RF-40 fue reemplazado. El redondeo de efectivo que describe este registro ya no aplica: el redondeo es del precio de venta calculado, hacia arriba (`RedondearPrecio`), y los cobros no se redondean. La versión vigente está en `03-implementacion.md`, sección «Corrección 0002».
+
 ## Archivos
 | Archivo | N/M | Para qué |
 | :--- | :--- | :--- |

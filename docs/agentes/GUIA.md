@@ -165,7 +165,7 @@ Se cargan solas cuando el tema aparece (o las nombrás). Todas en `.agents/skill
 
 | Skill | Tema |
 | :--- | :--- |
-| `dinero-centavos` | Centavos, redondeo mitad lejos de cero, efectivo hacia abajo, pesables, prorrateo, formato |
+| `dinero-centavos` | Centavos, redondeo mitad lejos de cero, precios calculados hacia arriba, pesables, prorrateo, formato |
 | `sqlite-migraciones` | WAL, PRAGMAs, escritura única, migraciones con checksum, solo agregado, índices únicos |
 | `outbox-idempotente` | Outbox, worker, al menos una vez, manejadores idempotentes |
 | `maquinas-estados` | Venta, intento de cobro y comprobante (7.4) como tablas |

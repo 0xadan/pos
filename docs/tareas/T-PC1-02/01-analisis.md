@@ -1,5 +1,7 @@
 # Análisis — T-PC1-02 Dinero y cantidades
 
+> **Nota (propuesta 0002, 2026-11-29):** RF-40 fue reemplazado. El redondeo de efectivo que describe este registro ya no aplica: el redondeo es del precio de venta calculado, hacia arriba (`RedondearPrecio`), y los cobros no se redondean. La versión vigente está en `03-implementacion.md`, sección «Corrección 0002».
+
 ## Tarea (del plan)
 > Tipos `Centavos`, `Milesimas` y `PuntosBasicos`; redondeo al centavo mitad lejos de cero; formato `$1.250,50`; pesables por gramos y por importe (RN-06); prorrateo de ajustes (RN-08); redondeo de efectivo hacia abajo (RF-40).
 > *Acepta:* $12.000/kg × 250 g = $3.000; $1.000 a $12.000/kg = línea de $1.000 con 83 g; −2,5 → −3; un prorrateo siempre suma exacto; $4.980 con múltiplo $50 → $4.950.

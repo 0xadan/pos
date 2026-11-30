@@ -37,7 +37,7 @@ Dependencias entre etapas: cada tarea supone hechas todas las anteriores de la l
 
 - [x] **T-PC1-01 Repositorio y esqueleto.** Estructura de carpetas (doc 10.1), módulo Go en `backend/`, router HTTP con `/salud`, carga de configuración (rutas configurables para desarrollo y pruebas), logs con `slog` y filtro de secretos, `Makefile` (`dev`, `test`, `lint`, `build`; hasta T-PC1-08 `test` y `lint` corren solo Go), `CHANGELOG.md`, `docs/decisiones/`.
   *Acepta:* `make test` y `make lint` en verde; `GET /salud` responde 200.
-- [x] **T-PC1-02 Dinero y cantidades.** Tipos `Centavos`, `Milesimas` y `PuntosBasicos`; redondeo al centavo mitad lejos de cero; formato `$1.250,50`; pesables por gramos y por importe (RN-06); prorrateo de ajustes (RN-08); redondeo de efectivo hacia abajo (RF-40).
+- [x] **T-PC1-02 Dinero y cantidades.** Tipos `Centavos`, `Milesimas` y `PuntosBasicos`; redondeo al centavo mitad lejos de cero; formato `$1.250,50`; pesables por gramos y por importe (RN-06); prorrateo de ajustes (RN-08); redondeo de precios de venta calculados hacia arriba al múltiplo (RF-40, propuesta 0002; sin redondeo de efectivo: los cobros no se redondean).
   *Acepta:* pruebas de tabla, incluidas: $12.000/kg × 250 g = $3.000; $1.000 a $12.000/kg = línea de $1.000 con 83 g; −2,5 → −3; un prorrateo siempre suma exacto; $4.980 con múltiplo $50 → $4.950.
 - [ ] **T-PC1-03 Base de datos, outbox y auditoría.** SQLite WAL, `PRAGMA`s (doc 10.1), una conexión de escritura y pool de lectura, migraciones numeradas, tabla `OUTBOX` y worker genérico con reintentos y espera creciente, servicio de `LOG_AUDITORIA` de solo agregado, tabla `DISPOSITIVO`.
   *Acepta:* un evento escrito en la misma transacción que un dato de prueba se entrega **al menos una vez** y, con un manejador idempotente, su efecto se observa **una sola vez** aun si el proceso se reinicia a mitad; no existe operación que borre o modifique registros de auditoría.
@@ -74,7 +74,7 @@ Dependencias entre etapas: cada tarea supone hechas todas las anteriores de la l
   *Acepta:* CP-30 y el escenario `@PC-1` "Pausar y retomar un ticket" de HU-03.
 - [ ] **T-PC1-15 Clientes y cuenta corriente.** ABM de clientes, `W` con aviso de deuda, límite, `Alt+W` cobro en efectivo como `PAGO` del turno, lista de deudores con `wa.me`, envío de saldo (RF-21, RF-44, RF-71).
   *Acepta:* `Alt+W` de $10.000 en efectivo baja el saldo y suma al efectivo esperado; la lista de deudores abre un enlace `wa.me` por cliente.
-- [ ] **T-PC1-16 Cobro en efectivo y fiado; máquina de estados.** `Espacio`, medios `1` y `5`, pagos mixtos entre ellos, billetes rápidos acumulables, `J`, vuelto, impresión sí/no según configuración, `F11` cancela, estado Confirmada + evento en outbox en una transacción (7.4), redondeo de efectivo (RF-40), funciona sin internet (RF-05, RF-06, RF-47, RF-67).
+- [ ] **T-PC1-16 Cobro en efectivo y fiado; máquina de estados.** `Espacio`, medios `1` y `5`, pagos mixtos entre ellos, billetes rápidos acumulables, `J`, vuelto, impresión sí/no según configuración, `F11` cancela, estado Confirmada + evento en outbox en una transacción (7.4), sin redondeo de cobro (RF-40, propuesta 0002), funciona sin internet (RF-05, RF-06, RF-47, RF-67).
   *Acepta:* CP-04 (sin impresión real), CP-29, CP-31, CP-34, CP-43 y "Billetes rápidos acumulados" de HU-18.
 - [ ] **T-PC1-17 Impresora TM-T20 y cajón.** Puerto `Impresora`, adaptador ESC/POS sobre `/dev/epson-pos`, `FakeImpresora` con golden files, ticket no fiscal con el contenido de 11.1, corte, PC858, pulso de cajón solo con efectivo, reimpresión `P` (RF-04, RF-39, RF-47). **[Persona]** imprimir un ticket de prueba en la TM-T20 real (fuera de las pruebas automáticas). **[Bloquea: pendiente 7]**
   *Acepta:* golden tests en verde y un ticket real impreso con acentos y ñ correctos.
@@ -82,7 +82,7 @@ Dependencias entre etapas: cada tarea supone hechas todas las anteriores de la l
   *Acepta:* CP-15 (parte de retiro), CP-45, escenarios `@PC-1` de HU-18 ("Ingreso de valores") y HU-20, y un Cierre Z con diferencia calculada.
 - [ ] **T-PC1-19 Ajustes, devoluciones y anulaciones.** `E`/`D` como líneas `AJUSTE`, devoluciones totales y parciales con motivo (efectivo y fiado), `G` cajón, señas y envases retornables, PIN y auditoría para cada acción de RN-21 que exista hasta acá (RF-33, RF-35, RF-46, RN-08).
   *Acepta:* escenarios de HU-17, CP-41 y una prueba que recorre la tabla de RN-21 y verifica PIN y auditoría para cada acción ya implementada.
-- [ ] **T-PC1-20 Productos y etiquetas.** Pantalla de productos completa, alta por EAN con API y `CACHE_EAN` (RF-12), aumento masivo con `COLA_ETIQUETA` (RF-13), etiquetas de 80 mm (11.1, RF-15), `Alt+E`.
+- [ ] **T-PC1-20 Productos y etiquetas.** Pantalla de productos completa, alta por EAN con API y `CACHE_EAN` (RF-12), aumento masivo con `COLA_ETIQUETA` (RF-13) con redondeo hacia arriba del precio calculado por % (`RedondearPrecio`, RF-40, propuesta 0002: solo precios calculados; el aumento en `$` no se redondea y un precio escrito a mano se guarda tal cual), etiquetas de 80 mm (11.1, RF-15), `Alt+E`.
   *Acepta:* CP-13 y un aumento del 10% que deja historial y etiquetas en cola.
 - [ ] **T-PC1-21 Compras manuales.** `COMPRA` y `COMPRA_ITEM`; la carga actualiza costo, marca "costo real" y deja historial (RF-65).
   *Acepta:* CP-32.
