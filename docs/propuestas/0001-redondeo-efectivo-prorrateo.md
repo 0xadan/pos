@@ -1,6 +1,6 @@
 # Propuesta 0001 — Redondeo de efectivo (importe menor que el múltiplo), unidad de la clave y prorrateo de RN-08
 
-- Estado: propuesta
+- Estado: reemplazada por 0002 (RF-40 y 10.5); el punto de RN-08 pasa a 0002
 - Detectada en: T-PC1-02 (revisión ronda 1, hallazgo 5; verificación 05-verificacion.md)
 - Sección del documento maestro: RF-40 (con CP-43 y HU-18), RN-08, sección 10.5 (feature flags)
 

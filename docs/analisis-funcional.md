@@ -157,7 +157,7 @@ Priorización **MoSCoW**. La columna Etapa indica en qué etapa se construye (PC
 | **RF-33** | Devoluciones y anulaciones (ítem o venta, total o parcial) con motivo obligatorio. El dinero devuelto sale por el medio elegido (efectivo descuenta del arqueo; fiado genera un ajuste a favor en la cuenta corriente). Requieren PIN del Dueño (RN-21). | Must | PC-1 | OBJ-01 |
 | **RF-35** | Señas y envases retornables como botones rápidos que no afectan estadísticas de venta pero sí el arqueo: la seña o el depósito del envase es un ingreso de caja y su devolución, un egreso. | Could | PC-1 | OBJ-01 |
 | **RF-39** | Pulso al cajón RJ11 solo cuando el cobro incluye efectivo (la impresora debe estar encendida aunque no se imprima). | Should | PC-1 | OBJ-01 |
-| **RF-40** | Redondeo configurable de efectivo al múltiplo `redondeo_efectivo_multiplo`, **siempre hacia abajo** (a favor del cliente), registrado como línea de ajuste. Solo afecta al pago en efectivo. | Could | PC-1 | OBJ-01 |
+| **RF-40** | Redondeo configurable del **precio de venta calculado** (costo + margen al crear un producto, o aumento masivo por %) al múltiplo `redondeo_precio_multiplo_centavos`, **siempre hacia arriba**. Un precio que ya es múltiplo no cambia; un precio escrito a mano o un aumento en `$` no se redondean; vale también para el precio por kg de los pesables. Cambia el precio del producto: no genera líneas en el ticket ni depende del medio de pago. Los cobros no se redondean. | Could | PC-1 | OBJ-04 |
 | **RF-47** | Impresión opcional: modo Siempre / Nunca / Preguntar; en "Preguntar", "No imprimir" preseleccionado (`Enter`), `P` imprime. Reimprimir último ticket con `P` en modo Escaneo. | Must | PC-1 | OBJ-01 |
 | **RF-52** | Segunda pantalla `/visor-cliente` (ítems, total, QR) por WebSocket, solo lectura. | Could | PC-5 | OBJ-01 |
 | **RF-59** | Genéricos de precio libre con códigos numéricos cortos, cada uno con rubro y margen estimado. Tabla inicial (editable): `01` Fiambres, `02` Pan, `03` Facturas, `04` Verdulería, `05` Huevos, `06` Oferta, `07`–`09` libres. Los fiambres, panes y verduras por kilo con PLU (RF-63) conviven con estos genéricos: el genérico se usa cuando no se quiere elegir el producto. | Must | PC-1 | OBJ-05 |
@@ -282,11 +282,11 @@ Priorización **MoSCoW**. La columna Etapa indica en qué etapa se construye (PC
   * **Intento de cobro:** cada orden QR o Point es un `INTENTO_COBRO` con número correlativo dentro de la venta, `external_reference = venta-{id}-{intento}` y `X-Idempotency-Key` = UUID del intento. Si una orden vence o se cancela, el próximo cobro crea un intento nuevo; nunca se reutiliza la clave de un intento anterior.
   * **QR / Point:** la venta se confirma cuando la orden pasa a `processed` (pago aprobado en la API de Orders). Si la orden vence (`mp_qr_vencimiento`) o se cambia de medio, se cancela por API (`POST /v1/orders/{id}/cancel`) y se consulta su estado antes de cerrar el intento.
   * **Transferencia:** se buscan pagos aprobados de transferencia en la cuenta elegida (con su token), con monto exacto, desde `transferencia_ventana.antes_min` minutos **antes** de abrir el cobro (el cliente suele transferir apenas escucha el total) y hasta `transferencia_ventana.despues_min` minutos después. Los pagos ya asociados a otra venta se descartan (RN-12). El nombre del pagador se muestra solo si MP lo informa. Con 2+ coincidencias se exige selección manual. Opcional: sumar centavos aleatorios al monto pedido para evitar empates.
-* **RN-04 (Pagos mixtos y una factura por pago):** Cada pago digital genera su propio comprobante, por su monto y con el CUIT de su cuenta; una venta puede tener varios comprobantes. El efectivo y el fiado siguen RN-01. El recargo por cuotas forma parte del pago con tarjeta y de su factura; el redondeo de efectivo (RF-40) solo afecta al pago en efectivo. Ejemplo: venta de $20.000 = $7.000 en efectivo + $13.000 por transferencia → Factura C por $13.000 con el CUIT de la cuenta que recibió la transferencia; con `C`, además, Factura C por $7.000 con el CUIT sugerido.
+* **RN-04 (Pagos mixtos y una factura por pago):** Cada pago digital genera su propio comprobante, por su monto y con el CUIT de su cuenta; una venta puede tener varios comprobantes. El efectivo y el fiado siguen RN-01. El recargo por cuotas forma parte del pago con tarjeta y de su factura. Ejemplo: venta de $20.000 = $7.000 en efectivo + $13.000 por transferencia → Factura C por $13.000 con el CUIT de la cuenta que recibió la transferencia; con `C`, además, Factura C por $7.000 con el CUIT sugerido.
 * **RN-05 (Stock opcional):** Con stock desactivado no se descuenta inventario ni se bloquea el cobro. Hasta la PC-6 está desactivado globalmente.
 * **RN-06 (Pesables):** Por gramos: `Subtotal = Precio_por_Kg × Peso_en_gramos / 1000`, en enteros, redondeo al centavo (RNF-12). **Por importe:** el subtotal es el importe pedido por el cliente, sin recalcular; la cantidad se calcula como `importe × 1000 / precio_por_kg` redondeada al gramo y es informativa (ejemplo: $1.000 de jamón a $12.000/kg → línea de $1.000 con 83 g). En etiquetas de balanza con importe embebido se toma el importe tal cual y la cantidad se deriva igual.
 * **RN-07 (Backup al cierre):** Al confirmar el Cierre Z: `VACUUM INTO`, empaquetado, cifrado con la clave derivada de la frase del Dueño (RNF-04), copia local y, desde la PC-4, subida a Drive (en cola si no hay internet).
-* **RN-08 (Recargos y descuentos):** `%` o `$`, por ítem o total, siempre como **líneas** `AJUSTE` en `ITEM_VENTA` (con `item_ajustado_id` si es por ítem). Para los informes por producto y rubro, un ajuste total se prorratea entre los ítems en proporción a su importe; el resto del redondeo va al ítem de mayor importe. El recargo por cuotas de tarjeta es un recargo.
+* **RN-08 (Recargos y descuentos):** `%` o `$`, por ítem o total, siempre como **líneas** `AJUSTE` en `ITEM_VENTA` (con `item_ajustado_id` si es por ítem). Para los informes por producto y rubro, un ajuste total se prorratea entre los ítems en proporción a su importe; cada parte se trunca hacia cero y el resto va al ítem de mayor importe (la suma de las partes es exacta). El recargo por cuotas de tarjeta es un recargo.
 * **RN-09 (Identificación del Consumidor Final):** Si el monto de un comprobante es **igual o superior** al tope vigente (configurable; hoy $10.000.000 según RG 5700/2025), se exige DNI/CUIT/CUIL **al abrir el cobro**, con el cliente presente; el worker fiscal solo verifica que el dato esté. Un valor 0 en la configuración significa "sin tope", no "pedir siempre".
 * **RN-10 (Secuencialidad ARCA):** Una cola por **CUIT + Punto de Venta**; antes de reintentar se consulta si el número ya tiene CAE.
 * **RN-11 (Condición IVA del receptor):** Todo `FECAESolicitar` informa `CondicionIVAReceptorId`: 5 = Consumidor Final por defecto; si el operador identifica al receptor al abrir el cobro, elige su condición entre los valores vigentes de `FEParamGetCondicionIvaReceptor` (por ejemplo 1 = Responsable Inscripto, 4 = Exento, 6 = Responsable Monotributo). Desde el 01/12/2026 ARCA rechaza los pedidos sin ese dato.
@@ -491,8 +491,15 @@ Eliminados respecto de StarPOS: `N` (el lector entra solo), `L` (listas de preci
     Entonces la IA propone rubro, categoría y marca por artículo y nada se guarda sin mi confirmación
   ```
 
-* **HU-06 — Aumento masivo, sangría, cierre y backup** *(RF-13, RF-15, RF-20, RF-25, RF-37, RF-50, RN-07)*
+* **HU-06 — Aumento masivo, sangría, cierre y backup** *(RF-13, RF-15, RF-20, RF-25, RF-37, RF-40, RF-50, RN-07)*
   ```gherkin
+  @PC-1
+  Escenario: Precio redondeado hacia arriba al múltiplo
+    Dado que el redondeo de precios está configurado en múltiplos de $50
+    Cuando un aumento del 13% sobre un precio de $1.000 da $1.130
+    Entonces el nuevo precio es $1.150
+    Y si el cálculo da $1.180, el nuevo precio es $1.200
+
   @PC-1
   Escenario: Aumento, sangría y Cierre Z
     Dado que aumenté 10% la categoría "Bebidas" y registré con "R" un retiro de $50.000
@@ -684,19 +691,13 @@ Eliminados respecto de StarPOS: `N` (el lector entra solo), `L` (listas de preci
     Y el informe de ventas del día no los incluye
   ```
 
-* **HU-18 — Caja: ingresos, redondeo y contador** *(RF-40, RF-67, RF-68, RF-69, RN-22)*
+* **HU-18 — Caja: ingresos y contador** *(RF-67, RF-68, RF-69, RN-22)*
   ```gherkin
   @PC-1
   Escenario: Ingreso de valores
     Dado un turno abierto con fondo fijo $20.000
     Cuando con "Alt+I" ingreso $10.000 con concepto "Cambio del banco"
     Entonces el efectivo esperado pasa a $30.000 y el movimiento figura en el Cierre X
-
-  @PC-1
-  Escenario: Redondeo de efectivo a favor del cliente
-    Dado que el redondeo de efectivo está configurado en múltiplos de $50
-    Cuando cobro en efectivo una venta de $4.980
-    Entonces se agrega la línea "Redondeo −$30" y el total a cobrar es $4.950
 
   @PC-1
   Escenario: Billetes rápidos acumulados
@@ -1100,7 +1101,7 @@ erDiagram
         int cliente_id FK
         datetime fecha_hora
         int total_bruto_centavos
-        int ajustes_centavos "suma de lineas AJUSTE y REDONDEO"
+        int ajustes_centavos "suma de lineas AJUSTE"
         int total_final_centavos
         string estado "ver 7.4"
         boolean facturar_manual "tecla C"
@@ -1113,7 +1114,7 @@ erDiagram
         int rubro_id FK
         int oferta_id FK
         int item_ajustado_id FK "ajuste por item"
-        string tipo "PRODUCTO | GENERICO | PESABLE | AJUSTE | REDONDEO | SENA | ENVASE"
+        string tipo "PRODUCTO | GENERICO | PESABLE | AJUSTE | SENA | ENVASE"
         string descripcion "congelada al vender"
         int cantidad_milesimas
         int precio_unitario_centavos
@@ -1458,7 +1459,7 @@ stateDiagram-v2
 | **CP-40** | Pesable por importe | Jamón a $12.000/kg; el cliente pide $1.000 | Línea de $1.000 con 0,083 kg; el importe no se recalcula. | Borde |
 | **CP-41** | Devolución parcial en efectivo | Venta de $10.000 en efectivo | Devolver un ítem de $3.000 con motivo y PIN: el efectivo esperado baja $3.000, la venta queda "Devuelta parcial" y queda auditado. | Positivo |
 | **CP-42** | Informe del día | Día con ventas y una devolución | Total = ventas − devoluciones; total por medio = suma de pagos; CSV igual a la pantalla. | Positivo |
-| **CP-43** | Redondeo de efectivo | Múltiplo $50 | Venta de $4.980 en efectivo → línea "Redondeo −$30", total $4.950. | Positivo |
+| **CP-43** | Redondeo de precio | Múltiplo $50 | Un cálculo de $1.130 da $1.150 y uno de $1.180 da $1.200; $1.150 no cambia; con múltiplo 0 no se redondea; ningún cobro se redondea. | Positivo |
 | **CP-44** | Restaurar en otra PC | Backup del último Z y frase del Dueño | Restaura en < 15 minutos con las mismas ventas; sin la frase no se puede abrir el backup. | Positivo |
 | **CP-45** | Tickets en espera al Cierre Z | 1 ticket en espera | El Cierre Z avisa; el ticket aparece en `Q` en el turno siguiente. | Borde |
 | **CP-46** | Atajos capturados | Interfaz elegida en T-PC1-08 | Todas las teclas de la sección 5 llegan a la caja sin abrir menús ni diálogos del navegador o del escritorio. | Positivo |
@@ -1468,10 +1469,10 @@ stateDiagram-v2
 
 | Objetivo | Requisitos (`RF`) | Reglas (`RN`) | Especificación | Casos de Prueba |
 | :--- | :--- | :--- | :--- | :--- |
-| **OBJ-01** | RF-01 a 05, 26 a 33, 35, 39, 40, 46, 47, 52, 60, 63, 67, 68, 76 | RN-06, 08, 13, 15, 20, 21, 22 | HU-01 a 04, HU-13, HU-15, HU-17, HU-18, HU-19 | CP-01 a 04, 16, 20, 25, 30, 31, 34, 37, 38, 40, 41, 43, 45, 46 |
+| **OBJ-01** | RF-01 a 05, 26 a 33, 35, 39, 46, 47, 52, 60, 63, 67, 68, 76 | RN-06, 08, 13, 15, 20, 21, 22 | HU-01 a 04, HU-13, HU-15, HU-17, HU-18, HU-19 | CP-01 a 04, 16, 20, 25, 30, 31, 34, 37, 38, 40, 41, 45, 46 |
 | **OBJ-02** | RF-06, 07, 08, 31, 53, 77 | RN-03, 12, 14 | CU-01, CU-05, HU-16 | CP-05, 06, 21, 22, 36, 39 |
 | **OBJ-03** | RF-09, 10, 11, 38, 48, 54, 55, 70 | RN-01, 02, 04, 09, 10, 11, 16, 19 | CU-02, HU-08, HU-21 | CP-07 a 11, 23, 24, 28, 35, 47 |
-| **OBJ-04** | RF-12, 13, 14, 34, 37, 45, 49, 61, 62 | RN-18 | HU-05, HU-06, HU-11 | CP-12, 13, 26 |
+| **OBJ-04** | RF-12, 13, 14, 34, 37, 40, 45, 49, 61, 62 | RN-18 | HU-05, HU-06, HU-11 | CP-12, 13, 26, 43 |
 | **OBJ-05** | RF-17, 18, 19, 36, 41, 43, 59, 65, 66, 72 | RN-05, 17 | HU-02, HU-12, HU-14, HU-20, CU-03 | CP-17, 32 |
 | **OBJ-06** | RF-15, 16, 23, 56, 57, 73, 79 | RN-18 | HU-09, HU-11, HU-22, CU-04 | CP-14, 27 |
 | **OBJ-07** | RF-20, 21, 22, 24, 25, 42, 44, 50, 51, 58, 64, 69, 71, 74, 75, 78 | RN-07, 22 | HU-06, HU-07, HU-10, HU-18, HU-19 | CP-15, 18, 19, 29, 33, 42, 44 |
@@ -1606,7 +1607,7 @@ En producción, la configuración vigente está en `/var/lib/pos/config/` (se cr
 | Mercado Pago en PC-1 | Transferencia y QR en modo Manual | RF-77 |
 | PIN en PC-1 | Usuario Dueño con PIN desde la instalación | RF-26, RN-21 |
 | Claves | Clave de datos local + frase del Dueño solo para backups | RNF-04 |
-| Redondeo de efectivo | Siempre hacia abajo (a favor del cliente) | RF-40 |
+| Redondeo de precios | Siempre hacia arriba al múltiplo; los cobros no se redondean | RF-40 |
 | Genéricos | `01` Fiambres, `02` Pan, `03` Facturas, `04` Verdulería, `05` Huevos, `06` Oferta | RF-59 |
 | Stock en la búsqueda | `Alt+S` en lugar de `I` | Sección 5 |
 | Balanza por puerto serie | Fuera de la fase PC | RF-03 |
@@ -1640,7 +1641,7 @@ Modelos de referencia en el mercado (precios de noviembre 2026, orientativos): K
   "politica_facturacion": "digitales",
   "impresion_modo": "preguntar",
   "impresion_default": "no_imprimir",
-  "redondeo_efectivo_multiplo": 0,
+  "redondeo_precio_multiplo_centavos": 0,
   "arca_tope_consumidor_final_centavos": 1000000000,
   "arca_condicion_iva_receptor_default": 5,
   "monotributo_alerta_pct": [80, 95],
@@ -1668,7 +1669,7 @@ Modelos de referencia en el mercado (precios de noviembre 2026, orientativos): K
 }
 ```
 
-Todos los valores son configurables desde la pantalla Configuración (cambio auditado, RN-21). `redondeo_efectivo_multiplo: 0` = sin redondeo.
+Todos los valores son configurables desde la pantalla Configuración (cambio auditado, RN-21). `redondeo_precio_multiplo_centavos` va en centavos (5000 = $50, 10000 = $100); 0 = sin redondeo.
 
 ### 10.6 Pendientes Abiertos
 
