@@ -15,6 +15,7 @@ import (
 
 	catalogohttp "pos/backend/internal/catalogo/adaptadores/http"
 	catalogosqlite "pos/backend/internal/catalogo/adaptadores/sqlite"
+	catalogodom "pos/backend/internal/catalogo/dominio"
 	catalogo "pos/backend/internal/catalogo/servicio"
 	"pos/backend/internal/shared/config"
 	"pos/backend/internal/shared/flags"
@@ -75,6 +76,19 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 
 	if _, err := flags.Cargar(filepath.Join(cfg.DirConfig, "features.json")); err != nil {
 		logger.Error("no arranca: feature flags inválidos", "error", err)
+		return err
+	}
+
+	cfgImportador := catalogodom.ConfigImportadorPorDefecto()
+	rutaImportador := filepath.Join(cfg.DirConfig, "importador_starpos.json")
+	if _, err := os.Stat(rutaImportador); err == nil {
+		cfgImportador, err = catalogo.CargarConfigImportador(rutaImportador)
+		if err != nil {
+			logger.Error("no arranca: configuración del importador StarPOS inválida", "error", err)
+			return err
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		logger.Error("no arranca: no se pudo leer la configuración del importador StarPOS", "error", err)
 		return err
 	}
 
@@ -141,7 +155,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 
 	// Módulos con API. Hasta T-PC1-08 toda ruta actúa como el Dueño en
 	// «Caja PC» (criterio 21 de T-PC1-05).
-	svcCatalogo := catalogo.Nuevo(base, catalogosqlite.NuevoRepositorio(base), reloj.Sistema{}, ini.auditoria)
+	svcCatalogo := catalogo.NuevoConConfig(base, catalogosqlite.NuevoRepositorio(base), reloj.Sistema{}, ini.auditoria, cfgImportador)
 	mux := servidor.NuevoMux(version, catalogohttp.RutasConRegistro(svcCatalogo, logger))
 
 	// Host y Origin se comparan contra la dirección real (ADR 0003).

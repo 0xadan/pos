@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"pos/backend/internal/catalogo/dominio"
+	"pos/backend/internal/shared/dinero"
 )
 
 // RF-34 criterio 4 resolución 5: mismo formato y rangos que la referencia.
@@ -77,6 +78,46 @@ func TestValidarPack_RF34(t *testing.T) {
 			if !c.ok {
 				quiereCodigo(t, err, "datos_invalidos")
 			}
+		})
+	}
+}
+
+// RF-34, RNF-12, RF-49: tope máximo de 10.000 unidades/pack y $100.000.000
+// en precio de pack. T-PC1-06.
+func TestValidarPack_TopeMaximoUnidadesYPrecio(t *testing.T) {
+	if dominio.MaxUnidadesPorPack != 10_000 {
+		t.Fatalf("MaxUnidadesPorPack = %d; quiero 10_000", dominio.MaxUnidadesPorPack)
+	}
+	topeImporte := int64(dinero.MaxImporteCentavos)
+
+	validos := []struct {
+		nombre string
+		d      dominio.DatosCodigoBarra
+	}{
+		{"unidades en el tope sin precio", dominio.DatosCodigoBarra{UnidadesPorPack: 10_000}},
+		{"unidades y precio en el tope", dominio.DatosCodigoBarra{UnidadesPorPack: 10_000, PrecioPackCentavos: centavos(topeImporte)}},
+		{"pack de 6 con precio en el tope", dominio.DatosCodigoBarra{UnidadesPorPack: 6, PrecioPackCentavos: centavos(topeImporte)}},
+	}
+	for _, c := range validos {
+		t.Run("acepta "+c.nombre, func(t *testing.T) {
+			if err := dominio.ValidarPack(c.d); err != nil {
+				t.Errorf("ValidarPack(%+v) = %v; quiero nil", c.d, err)
+			}
+		})
+	}
+
+	invalidos := []struct {
+		nombre string
+		d      dominio.DatosCodigoBarra
+	}{
+		{"unidades superan tope sin precio", dominio.DatosCodigoBarra{UnidadesPorPack: 10_001}},
+		{"unidades superan tope con precio", dominio.DatosCodigoBarra{UnidadesPorPack: 10_001, PrecioPackCentavos: centavos(250_000)}},
+		{"precio pack supera tope", dominio.DatosCodigoBarra{UnidadesPorPack: 6, PrecioPackCentavos: centavos(topeImporte + 1)}},
+	}
+	for _, c := range invalidos {
+		t.Run("rechaza "+c.nombre, func(t *testing.T) {
+			err := dominio.ValidarPack(c.d)
+			quiereCodigo(t, err, "datos_invalidos")
 		})
 	}
 }

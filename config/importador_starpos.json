@@ -1,0 +1,18 @@
+{
+  "equivalencias": {
+    "prefijos": {
+      "Ver": "04",
+      "HU": "05"
+    },
+    "exactos": {
+      "01": "01",
+      "02": "02",
+      "000000002": "02"
+    }
+  },
+  "sumar_iva_al_costo": true,
+  "incluir_inactivos": false,
+  "actualizar_existentes": false,
+  "referencia_inicial": 4000,
+  "max_archivo_bytes": 10485760
+}

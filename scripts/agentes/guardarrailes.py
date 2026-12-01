@@ -212,7 +212,10 @@ def archivos_cambiados(raiz: Path, modo: str, base: str | None) -> list[tuple[st
 
 def leer(raiz: Path, ruta: str, staged: bool) -> str | None:
     if staged:
-        contenido = git(raiz, "show", f":{ruta}", check=False)
+        try:
+            contenido = git(raiz, "show", f":{ruta}", check=False)
+        except UnicodeDecodeError:
+            return None
         return contenido if contenido else None
     p = raiz / ruta
     if not p.is_file():

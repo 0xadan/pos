@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"pos/backend/internal/catalogo/dominio"
+	"pos/backend/internal/shared/dinero"
 )
 
 // normal, libre y pesable devuelven datos válidos de cada tipo.
@@ -265,5 +266,69 @@ func TestValidarProducto_CambioDeTipo(t *testing.T) {
 	d.PrecioVentaCentavos = nil
 	if _, err := dominio.ValidarProducto(d); err != nil {
 		t.Errorf("PESABLE sin precio por unidad: err = %v; quiero nil", err)
+	}
+}
+
+// RNF-12, RF-49: tope máximo de importes ($100.000.000 = 10_000_000_000 centavos)
+// en costo, precio de venta y precio por kilo. T-PC1-06.
+func TestValidarProducto_TopeMaximoImportes(t *testing.T) {
+	tope := dinero.MaxImporteCentavos
+	if tope != 10_000_000_000 {
+		t.Fatalf("MaxImporteCentavos = %d; quiero 10_000_000_000", tope)
+	}
+
+	validos := []struct {
+		nombre string
+		armar  func() dominio.DatosProducto
+	}{
+		{"costo en el tope", func() dominio.DatosProducto {
+			d := normal()
+			d.CostoCentavos = tope
+			return d
+		}},
+		{"precio venta en el tope", func() dominio.DatosProducto {
+			d := normal()
+			d.PrecioVentaCentavos = centavos(int64(tope))
+			return d
+		}},
+		{"precio/kg en el tope", func() dominio.DatosProducto {
+			d := pesable()
+			d.PrecioKgCentavos = centavos(int64(tope))
+			return d
+		}},
+	}
+	for _, c := range validos {
+		t.Run("acepta "+c.nombre, func(t *testing.T) {
+			if _, err := dominio.ValidarProducto(c.armar()); err != nil {
+				t.Errorf("ValidarProducto(%s) = %v; quiero nil", c.nombre, err)
+			}
+		})
+	}
+
+	invalidos := []struct {
+		nombre string
+		armar  func() dominio.DatosProducto
+	}{
+		{"costo supera tope", func() dominio.DatosProducto {
+			d := normal()
+			d.CostoCentavos = tope + 1
+			return d
+		}},
+		{"precio venta supera tope", func() dominio.DatosProducto {
+			d := normal()
+			d.PrecioVentaCentavos = centavos(int64(tope) + 1)
+			return d
+		}},
+		{"precio/kg supera tope", func() dominio.DatosProducto {
+			d := pesable()
+			d.PrecioKgCentavos = centavos(int64(tope) + 1)
+			return d
+		}},
+	}
+	for _, c := range invalidos {
+		t.Run("rechaza "+c.nombre, func(t *testing.T) {
+			_, err := dominio.ValidarProducto(c.armar())
+			quiereCodigo(t, err, "datos_invalidos")
+		})
 	}
 }

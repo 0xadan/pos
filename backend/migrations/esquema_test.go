@@ -184,7 +184,8 @@ func TestEsquema_SeAplicaUnaVez(t *testing.T) {
 }
 
 // 7.2 y plan: 0001 crea exactamente usuario, dispositivo, outbox y log_auditoria;
-// 0002 (T-PC1-05) suma las seis del catálogo. Todas STRICT.
+// 0002 (T-PC1-05) suma las seis del catálogo; 0003 (T-PC1-06) suma
+// importacion_mapeo. Todas STRICT.
 func TestEsquema_TablasStrict(t *testing.T) {
 	b := abrir(t)
 	filas, err := b.Escritor().QueryContext(t.Context(),
@@ -206,8 +207,8 @@ func TestEsquema_TablasStrict(t *testing.T) {
 		}
 	}
 	quiero := []string{
-		"categoria", "codigo_barra", "dispositivo", "historial_precio", "log_auditoria",
-		"outbox", "producto", "proveedor", "rubro", "schema_migraciones", "usuario",
+		"categoria", "codigo_barra", "dispositivo", "historial_precio", "importacion_mapeo",
+		"log_auditoria", "outbox", "producto", "proveedor", "rubro", "schema_migraciones", "usuario",
 	}
 	if !slices.Equal(tablas, quiero) {
 		t.Errorf("tablas = %v; quiero %v", tablas, quiero)

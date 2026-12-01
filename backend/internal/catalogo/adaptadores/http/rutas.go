@@ -71,6 +71,12 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("PUT /api/proveedores/{id}", m.modificarProveedor)
 		mux.HandleFunc("POST /api/proveedores/{id}/baja", m.bajaProveedor)
 		mux.HandleFunc("POST /api/proveedores/{id}/reactivar", m.reactivarProveedor)
+
+		// T-PC1-06: importador StarPOS (CSV).
+		mux.HandleFunc("GET /api/catalogo/importar/starpos/config", m.configImportadorStarPOS)
+		mux.HandleFunc("POST /api/catalogo/importar/starpos/previsualizar", m.previsualizarImportacionStarPOS)
+		mux.HandleFunc("POST /api/catalogo/importar/starpos", m.importarStarPOS)
+		mux.HandleFunc("POST /api/catalogo/importar/starpos/exportar", m.exportarResumenStarPOS)
 	}
 }
 
@@ -81,6 +87,8 @@ func estadoDe(codigo string) int {
 		return http.StatusBadRequest
 	case dominio.CodigoNoExiste:
 		return http.StatusNotFound
+	case dominio.CodigoArchivoMuyGrande:
+		return http.StatusRequestEntityTooLarge
 	default:
 		return http.StatusConflict
 	}

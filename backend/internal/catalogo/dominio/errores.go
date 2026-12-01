@@ -12,11 +12,12 @@ type Error struct {
 
 func (e *Error) Error() string { return e.Codigo + ": " + e.Mensaje }
 
-// Códigos de API (plan T-PC1-05, "API").
+// Códigos de API (plan T-PC1-05, "API" y T-PC1-06).
 const (
-	CodigoDatosInvalidos = "datos_invalidos"
-	CodigoNoExiste       = "no_existe"
-	CodigoPadreInactivo  = "padre_inactivo"
+	CodigoDatosInvalidos   = "datos_invalidos"
+	CodigoNoExiste         = "no_existe"
+	CodigoPadreInactivo    = "padre_inactivo"
+	CodigoArchivoMuyGrande = "archivo_muy_grande"
 )
 
 // Errores fijos del catálogo. Se comparan con errors.Is (identidad).

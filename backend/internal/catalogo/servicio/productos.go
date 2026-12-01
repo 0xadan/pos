@@ -147,25 +147,31 @@ func (s *Servicio) CambiarPrecios(ctx context.Context, id int64, pedido dominio.
 	}
 	var p dominio.Producto
 	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
-		actual, err := s.repo.LeerProducto(ctx, tx, id)
-		if err != nil {
-			return err
-		}
-		d, err := dominio.ValidarProducto(actual.DatosProducto.ConPrecios(actual.Precios().Con(pedido)))
-		if err != nil {
-			return err
-		}
-		if len(dominio.CambiosDePrecio(actual.Precios(), d.Precios())) == 0 {
-			p = actual // nada cambió: no se escribe ni se toca updated_at
-			return nil
-		}
-		p, err = s.guardar(ctx, tx, actual, d, origen)
+		var err error
+		p, err = s.cambiarPreciosTx(ctx, tx, id, pedido, origen)
 		return err
 	})
 	if err != nil {
 		return dominio.Producto{}, fmt.Errorf("cambiar precios del producto %d: %w", id, err)
 	}
 	return p, nil
+}
+
+// cambiarPreciosTx ejecuta CambiarPrecios dentro de una transacción ya abierta
+// (evita abrir una segunda transacción sobre MaxOpenConns=1).
+func (s *Servicio) cambiarPreciosTx(ctx context.Context, tx db.Ejecutor, id int64, pedido dominio.PreciosACambiar, origen dominio.OrigenPrecio) (dominio.Producto, error) {
+	actual, err := s.repo.LeerProducto(ctx, tx, id)
+	if err != nil {
+		return dominio.Producto{}, err
+	}
+	d, err := dominio.ValidarProducto(actual.DatosProducto.ConPrecios(actual.Precios().Con(pedido)))
+	if err != nil {
+		return dominio.Producto{}, err
+	}
+	if len(dominio.CambiosDePrecio(actual.Precios(), d.Precios())) == 0 {
+		return actual, nil // nada cambió: no se escribe ni se toca updated_at
+	}
+	return s.guardar(ctx, tx, actual, d, origen)
 }
 
 // detalleCambio es el detalle_json de PRECIO_CAMBIADO y COSTO_CAMBIADO.

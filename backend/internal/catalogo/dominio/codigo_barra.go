@@ -9,6 +9,9 @@ import (
 // MaxCodigoBarra es el largo máximo de un código de barras (7.2).
 const MaxCodigoBarra = 20
 
+// MaxUnidadesPorPack es el tope máximo de unidades en un pack (RF-34, T-PC1-06).
+const MaxUnidadesPorPack int64 = 10_000
+
 // DatosCodigoBarra es lo que se escribe de un código, además del código y
 // del producto (RF-34). PrecioPackCentavos nil = sin precio de pack (se
 // calcula al escanear, T-PC1-10).
@@ -42,11 +45,14 @@ func ValidarCodigoBarra(cod string) error {
 	return nil
 }
 
-// ValidarPack exige al menos una unidad, y un precio de pack (opcional) solo
-// con más de una unidad y nunca negativo (criterio 13).
+// ValidarPack exige al menos una unidad (hasta MaxUnidadesPorPack), y un precio
+// de pack (opcional) solo con más de una unidad y entre 0 y MaxImporteCentavos.
 func ValidarPack(d DatosCodigoBarra) error {
 	if d.UnidadesPorPack < 1 {
 		return DatosInvalidos("Las unidades por pack son 1 o más.")
+	}
+	if d.UnidadesPorPack > MaxUnidadesPorPack {
+		return DatosInvalidos("Las unidades por pack no pueden superar 10.000.")
 	}
 	if d.PrecioPackCentavos == nil {
 		return nil
@@ -56,6 +62,9 @@ func ValidarPack(d DatosCodigoBarra) error {
 	}
 	if *d.PrecioPackCentavos < 0 {
 		return DatosInvalidos("El precio de pack no puede ser negativo.")
+	}
+	if *d.PrecioPackCentavos > dinero.MaxImporteCentavos {
+		return DatosInvalidos("El precio de pack no puede superar $100.000.000.")
 	}
 	return nil
 }

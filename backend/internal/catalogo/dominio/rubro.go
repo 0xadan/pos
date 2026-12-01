@@ -3,6 +3,7 @@ package dominio
 import (
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"pos/backend/internal/shared/dinero"
@@ -57,6 +58,25 @@ func ValidarNombre(s string) (string, error) {
 		return "", DatosInvalidos("El nombre es muy largo (hasta 100 letras).")
 	}
 	return s, nil
+}
+
+// ClaveNombre normaliza un nombre para usarlo como clave sin distinguir
+// mayúsculas (con el mismo plegado Unicode que MismoNombre), conservando
+// acentos: ClaveNombre(a) == ClaveNombre(b) equivale a MismoNombre(a, b).
+func ClaveNombre(s string) string {
+	s = strings.TrimSpace(s)
+	var b strings.Builder
+	b.Grow(len(s))
+	for _, r := range s {
+		min := r
+		for f := unicode.SimpleFold(r); f != r; f = unicode.SimpleFold(f) {
+			if f < min {
+				min = f
+			}
+		}
+		b.WriteRune(min)
+	}
+	return b.String()
 }
 
 // MismoNombre compara sin distinguir mayúsculas (también las acentuadas),

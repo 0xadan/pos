@@ -149,6 +149,11 @@ func ValidarProducto(d DatosProducto) (DatosProducto, error) {
 		(d.PrecioKgCentavos != nil && *d.PrecioKgCentavos < 0) {
 		return d, DatosInvalidos("Los importes no pueden ser negativos.")
 	}
+	if d.CostoCentavos > dinero.MaxImporteCentavos ||
+		(d.PrecioVentaCentavos != nil && *d.PrecioVentaCentavos > dinero.MaxImporteCentavos) ||
+		(d.PrecioKgCentavos != nil && *d.PrecioKgCentavos > dinero.MaxImporteCentavos) {
+		return d, DatosInvalidos("Los importes no pueden superar $100.000.000.")
+	}
 	if d.MargenEstimadoPB != nil {
 		if err := ValidarMargen(*d.MargenEstimadoPB); err != nil {
 			return d, err

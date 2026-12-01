@@ -1,0 +1,312 @@
+package servicio
+
+import (
+	"bytes"
+	"context"
+	"encoding/csv"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+
+	"pos/backend/internal/catalogo/dominio"
+	"pos/backend/internal/shared/db"
+)
+
+// OrigenImportacionStarPOS identifica las filas de importacion_mapeo de StarPOS.
+const OrigenImportacionStarPOS = "STARPOS"
+
+// margenCategoriaImportadaPB es el margen objetivo provisorio (30%) de las
+// categorías creadas automáticamente durante la importación (0002_catalogo.sql).
+const margenCategoriaImportadaPB = 3000
+
+func (s *Servicio) validarTamanoCSV(csvBytes []byte) error {
+	maxBytes := s.cfgImp.MaxArchivoBytes
+	if maxBytes <= 0 {
+		maxBytes = dominio.ConfigImportadorPorDefecto().MaxArchivoBytes
+	}
+	if int64(len(csvBytes)) > maxBytes {
+		return &dominio.Error{
+			Codigo:  dominio.CodigoArchivoMuyGrande,
+			Mensaje: dominio.MensajeArchivoMuyGrande(maxBytes),
+		}
+	}
+	return nil
+}
+
+func (s *Servicio) cargarEstadoImportacion(ctx context.Context, q db.Ejecutor) (dominio.EstadoCatalogoImportacion, error) {
+	prods, err := s.repo.ListarProductosParaImportar(ctx, q)
+	if err != nil {
+		return dominio.EstadoCatalogoImportacion{}, err
+	}
+	cods, err := s.repo.ListarCodigosParaImportar(ctx, q)
+	if err != nil {
+		return dominio.EstadoCatalogoImportacion{}, err
+	}
+	mapeos, err := s.repo.ListarMapeosImportacion(ctx, q, OrigenImportacionStarPOS)
+	if err != nil {
+		return dominio.EstadoCatalogoImportacion{}, err
+	}
+	rubros, err := s.repo.ListarRubros(ctx, q, false)
+	if err != nil {
+		return dominio.EstadoCatalogoImportacion{}, err
+	}
+	rubroNombre := make(map[int64]string, len(rubros))
+	for _, r := range rubros {
+		rubroNombre[r.ID] = r.Nombre
+	}
+	cats, err := s.repo.ListarCategorias(ctx, q, 0, false)
+	if err != nil {
+		return dominio.EstadoCatalogoImportacion{}, err
+	}
+	catsExistentes := make([]dominio.CategoriaExistente, 0, len(cats))
+	for _, c := range cats {
+		catsExistentes = append(catsExistentes, dominio.CategoriaExistente{
+			ID:     c.ID,
+			Rubro:  rubroNombre[c.RubroID],
+			Nombre: c.Nombre,
+		})
+	}
+	return dominio.EstadoCatalogoImportacion{
+		Productos:  prods,
+		Codigos:    cods,
+		Mapeos:     mapeos,
+		Categorias: catsExistentes,
+	}, nil
+}
+
+// PrevisualizarImportacionStarPOS analiza un CSV de StarPOS y devuelve el resumen
+// proyectado sin escribir nada en la base de datos (RF-49, CP-12).
+func (s *Servicio) PrevisualizarImportacionStarPOS(ctx context.Context, csvBytes []byte, opts dominio.OpcionesImportacion) (dominio.ResumenImportacion, error) {
+	if err := s.validarTamanoCSV(csvBytes); err != nil {
+		return dominio.ResumenImportacion{}, err
+	}
+	archivo, err := dominio.ParsearCSVStarPOS(csvBytes)
+	if err != nil {
+		return dominio.ResumenImportacion{}, err
+	}
+	estado, err := s.cargarEstadoImportacion(ctx, s.base.Lector())
+	if err != nil {
+		return dominio.ResumenImportacion{}, fmt.Errorf("previsualizar importación StarPOS: %w", err)
+	}
+	plan, err := dominio.PlanificarImportacion(archivo, opts, estado, s.cfgImp)
+	if err != nil {
+		return dominio.ResumenImportacion{}, err
+	}
+	return plan.Resumen, nil
+}
+
+// ImportarStarPOS importa artículos desde un CSV de StarPOS en una única
+// transacción atómica (RF-49, CP-12, RF-37, RN-21).
+func (s *Servicio) ImportarStarPOS(ctx context.Context, csvBytes []byte, opts dominio.OpcionesImportacion) (dominio.ResumenImportacion, error) {
+	if err := s.validarTamanoCSV(csvBytes); err != nil {
+		return dominio.ResumenImportacion{}, err
+	}
+	archivo, err := dominio.ParsearCSVStarPOS(csvBytes)
+	if err != nil {
+		return dominio.ResumenImportacion{}, err
+	}
+
+	var resumen dominio.ResumenImportacion
+	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		estado, err := s.cargarEstadoImportacion(ctx, tx)
+		if err != nil {
+			return err
+		}
+		plan, err := dominio.PlanificarImportacion(archivo, opts, estado, s.cfgImp)
+		if err != nil {
+			return err
+		}
+
+		ahora := s.ahora()
+		catsCreadasID := make(map[string]int64, len(plan.CategoriasACrear))
+		catsCreadas := make([]string, 0, len(plan.CategoriasACrear))
+
+		if len(plan.CategoriasACrear) > 0 {
+			rubros, err := s.repo.ListarRubros(ctx, tx, false)
+			if err != nil {
+				return err
+			}
+			var rubroAlmacenID int64
+			for _, r := range rubros {
+				if dominio.MismoNombre(r.Nombre, "Almacén") {
+					rubroAlmacenID = r.ID
+					break
+				}
+			}
+			if rubroAlmacenID == 0 {
+				return dominio.ErrPadreInactivo
+			}
+			for _, nombreCat := range plan.CategoriasACrear {
+				catID, err := s.repo.InsertarCategoria(ctx, tx, dominio.DatosCategoria{
+					RubroID:          rubroAlmacenID,
+					Nombre:           nombreCat,
+					MargenObjetivoPB: margenCategoriaImportadaPB,
+				}, ahora)
+				if err != nil {
+					return err
+				}
+				catsCreadasID[dominio.ClaveNombre(nombreCat)] = catID
+				catsCreadas = append(catsCreadas, nombreCat)
+			}
+		}
+
+		for _, alta := range plan.Altas {
+			datos := alta.Datos
+			if datos.CategoriaID == 0 {
+				datos.CategoriaID = catsCreadasID[dominio.ClaveNombre(alta.CategoriaNombre)]
+			}
+			datosVal, err := dominio.ValidarProducto(datos)
+			if err != nil {
+				return err
+			}
+			var deletedAt *time.Time
+			if !alta.Activo {
+				t := ahora
+				deletedAt = &t
+			}
+			prod := dominio.Producto{
+				DatosProducto:       datosVal,
+				CostoReal:           datosVal.CostoCentavos > 0,
+				PrecioActualizadoEn: ahora,
+				Activo:              alta.Activo,
+				CreatedAt:           ahora,
+				UpdatedAt:           ahora,
+				DeletedAt:           deletedAt,
+			}
+			prodID, err := s.repo.InsertarProducto(ctx, tx, prod)
+			if err != nil {
+				return err
+			}
+			if alta.Barra != nil && alta.Activo {
+				if err := s.repo.InsertarCodigo(ctx, tx, dominio.CodigoBarra{
+					Codigo:     *alta.Barra,
+					ProductoID: prodID,
+					DatosCodigoBarra: dominio.DatosCodigoBarra{
+						UnidadesPorPack: 1,
+					},
+					CreatedAt: ahora,
+					UpdatedAt: ahora,
+				}); err != nil {
+					return err
+				}
+			}
+			if alta.ClaveOrigen != nil && *alta.ClaveOrigen != "" && alta.Activo {
+				if err := s.repo.GuardarMapeoImportacion(ctx, tx, OrigenImportacionStarPOS, *alta.ClaveOrigen, prodID, ahora); err != nil {
+					return err
+				}
+			}
+		}
+
+		for _, act := range plan.Actualizaciones {
+			if _, err := s.cambiarPreciosTx(ctx, tx, act.ProductoID, act.Precios, dominio.OrigenImportacion); err != nil {
+				return err
+			}
+		}
+
+		resumen = plan.Resumen
+		resumen.Totales.CategoriasCreadas = catsCreadas
+		resumen.Totales.CategoriasACrear = []string{}
+		return nil
+	})
+	if err != nil {
+		return dominio.ResumenImportacion{}, fmt.Errorf("importar StarPOS: %w", err)
+	}
+	return resumen, nil
+}
+
+// sanitizarCeldaCSV neutraliza disparadores de fórmulas en hojas de cálculo
+// (CWE-1236) anteponiendo "'" cuando la celda comienza con '=', '+', '-', '@',
+// '\t' o '\r' (incluyendo espacios iniciales antes de '=', '+', '-', '@').
+func sanitizarCeldaCSV(s string) string {
+	if s == "" {
+		return s
+	}
+	if s[0] == '\t' || s[0] == '\r' {
+		return "'" + s
+	}
+	recortado := strings.TrimLeftFunc(s, unicode.IsSpace)
+	if recortado != "" {
+		switch recortado[0] {
+		case '=', '+', '-', '@':
+			return "'" + s
+		}
+	}
+	return s
+}
+
+// ExportarResumenStarPOSCSV genera un CSV UTF-8 con los totales del resumen y
+// la tabla uniforme de detalle por fila (RF-49, CP-12).
+func ExportarResumenStarPOSCSV(res dominio.ResumenImportacion) ([]byte, error) {
+	var buf bytes.Buffer
+	w := csv.NewWriter(&buf)
+
+	tot := res.Totales
+	filas := [][]string{
+		{
+			"resumen_codificacion", "resumen_separador", "leidos", "importados", "actualizados",
+			"sin_cambios", "descartados", "descartados_genericos", "inactivos_omitidos", "renumerados",
+			"advertencias", "duplicados", "errores", "categorias_a_crear", "categorias_creadas", "nota",
+		},
+		{
+			sanitizarCeldaCSV(res.Formato.Codificacion),
+			sanitizarCeldaCSV(res.Formato.Separador),
+			strconv.Itoa(tot.Leidos),
+			strconv.Itoa(tot.Importados),
+			strconv.Itoa(tot.Actualizados),
+			strconv.Itoa(tot.SinCambios),
+			strconv.Itoa(tot.Descartados),
+			strconv.Itoa(tot.DescartadosGenericos),
+			strconv.Itoa(tot.InactivosOmitidos),
+			strconv.Itoa(tot.Renumerados),
+			strconv.Itoa(tot.Advertencias),
+			strconv.Itoa(tot.Duplicados),
+			strconv.Itoa(tot.Errores),
+			sanitizarCeldaCSV(strings.Join(tot.CategoriasACrear, " | ")),
+			sanitizarCeldaCSV(strings.Join(tot.CategoriasCreadas, " | ")),
+			"",
+		},
+		{
+			"fila", "resultado", "renumerado", "advertencia", "referencia_original", "referencia_final",
+			"barra_original", "barra_final", "nombre", "tipo_csv", "tipo_final", "categoria",
+			"marca", "precio_centavos", "costo_centavos", "mensaje",
+		},
+	}
+
+	for _, f := range filas {
+		if err := w.Write(f); err != nil {
+			return nil, fmt.Errorf("exportar resumen CSV: %w", err)
+		}
+	}
+
+	for _, d := range res.Detalle {
+		rec := []string{
+			strconv.Itoa(d.Fila),
+			sanitizarCeldaCSV(string(d.Resultado)),
+			strconv.FormatBool(d.Renumerado),
+			strconv.FormatBool(d.Advertencia),
+			sanitizarCeldaCSV(d.ReferenciaOriginal),
+			sanitizarCeldaCSV(d.ReferenciaFinal),
+			sanitizarCeldaCSV(d.BarraOriginal),
+			sanitizarCeldaCSV(d.BarraFinal),
+			sanitizarCeldaCSV(d.Nombre),
+			sanitizarCeldaCSV(d.TipoCSV),
+			sanitizarCeldaCSV(d.TipoFinal),
+			sanitizarCeldaCSV(d.Categoria),
+			sanitizarCeldaCSV(d.Marca),
+			strconv.FormatInt(int64(d.PrecioCentavos), 10),
+			strconv.FormatInt(int64(d.CostoCentavos), 10),
+			sanitizarCeldaCSV(d.Mensaje),
+		}
+		if err := w.Write(rec); err != nil {
+			return nil, fmt.Errorf("exportar resumen CSV: %w", err)
+		}
+	}
+
+	w.Flush()
+	if err := w.Error(); err != nil {
+		return nil, fmt.Errorf("exportar resumen CSV: %w", err)
+	}
+	return buf.Bytes(), nil
+}

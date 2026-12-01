@@ -1,0 +1,3 @@
+id;referencia;nombre;barra;precio;iva;impint;categoria_cod;categoria_nombre;tipo;codigo_envase;fraccionable;activo;unidad;costo;familia;familia_nombre;marca;marca_nombre;fecha_hora_novedad;dias_vencimiento;extrafield;groupid;unitmeasure;unitmeasure2;fractionunit2;conversionbtwunits;marginbtwunits;discounttolerance;salesqty;applyoffers
+c28c3072-c902-4e34-8bd1-b54cecccca9a;3740;Mendia Tapa De Empanadas 390g;7790522001168;1400.0;21.0;0.0;1;General;NORMAL;;N;S;1.0;0.0;1;0General;;;2026/11/27 12:52:03;0;;;;;1.0;1.0;1.0;1.0;0.0;S
+1e635562-037f-4681-a18f-f5f044005fba;3686;Mendia Pascualina Criolla 400g;7790522000802;1700.0;21.0;0.0;1;General;NORMAL;;N;S;1.0;0.0;1;0General;;;2026/11/27 12:51:56;0;;;;;1.0;1.0;1.0;1.0;0.0;S

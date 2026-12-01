@@ -15,6 +15,10 @@ type Milesimas int64
 // PuntosBasicos es un porcentaje: 10000 = 100 %.
 type PuntosBasicos int64
 
+// MaxImporteCentavos es el tope máximo permitido para importes en el catálogo
+// ($100.000.000,00 = 10_000_000_000 centavos, T-PC1-06).
+const MaxImporteCentavos Centavos = 10_000_000_000
+
 // Errores del paquete. Son técnicos: no se muestran al cajero.
 var (
 	ErrDesborde         = errors.New("dinero: el resultado no entra en int64")
@@ -23,6 +27,7 @@ var (
 	ErrPesosInvalidos   = errors.New("dinero: pesos de prorrateo inválidos")
 	ErrMultiploInvalido = errors.New("dinero: múltiplo de redondeo negativo")
 	ErrImporteNegativo  = errors.New("dinero: importe negativo")
+	ErrImporteInvalido  = errors.New("dinero: importe inválido")
 )
 
 // MultiplicarDividir devuelve a×b/d redondeado mitad lejos de cero (RNF-12).

@@ -97,6 +97,12 @@ type Repositorio interface {
 	InsertarHistorial(ctx context.Context, q db.Ejecutor, h dominio.HistorialPrecio) (int64, error)
 	ListarHistorial(ctx context.Context, q db.Ejecutor, productoID int64) ([]dominio.HistorialPrecio, error)
 
+	// Importador StarPOS (T-PC1-06).
+	ListarProductosParaImportar(ctx context.Context, q db.Ejecutor) ([]dominio.ProductoImportable, error)
+	ListarCodigosParaImportar(ctx context.Context, q db.Ejecutor) (map[string]int64, error)
+	ListarMapeosImportacion(ctx context.Context, q db.Ejecutor, origen string) (map[string]int64, error)
+	GuardarMapeoImportacion(ctx context.Context, q db.Ejecutor, origen, claveOrigen string, productoID int64, ahora time.Time) error
+
 	// Dueno devuelve el Dueño sin baja lógica y si tiene PIN; ErrSinDueno si no hay.
 	Dueno(ctx context.Context, q db.Ejecutor) (id int64, tienePIN bool, err error)
 	// CajaPCID devuelve el dispositivo «Caja PC» (0001_inicial.sql).
@@ -105,15 +111,26 @@ type Repositorio interface {
 
 // Servicio es el catálogo.
 type Servicio struct {
-	base  *db.Base
-	repo  Repositorio
-	reloj reloj.Reloj
-	aud   *auditoria.Servicio
+	base   *db.Base
+	repo   Repositorio
+	reloj  reloj.Reloj
+	aud    *auditoria.Servicio
+	cfgImp dominio.ConfigImportador
 }
 
-// Nuevo arma el servicio. La auditoría tiene que aceptar Acciones().
+// Nuevo arma el servicio con configuración de importador por defecto. La auditoría tiene que aceptar Acciones().
 func Nuevo(b *db.Base, repo Repositorio, r reloj.Reloj, aud *auditoria.Servicio) *Servicio {
-	return &Servicio{base: b, repo: repo, reloj: r, aud: aud}
+	return NuevoConConfig(b, repo, r, aud, dominio.ConfigImportadorPorDefecto())
+}
+
+// NuevoConConfig arma el servicio inyectando la configuración del importador StarPOS.
+func NuevoConConfig(b *db.Base, repo Repositorio, r reloj.Reloj, aud *auditoria.Servicio, cfg dominio.ConfigImportador) *Servicio {
+	return &Servicio{base: b, repo: repo, reloj: r, aud: aud, cfgImp: cfg}
+}
+
+// ConfigImportador devuelve la configuración vigente del importador StarPOS.
+func (s *Servicio) ConfigImportador() dominio.ConfigImportador {
+	return s.cfgImp
 }
 
 // Actor es quien hace un cambio auditado. Hasta T-PC1-08 no hay sesiones:

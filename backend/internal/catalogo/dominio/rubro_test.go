@@ -32,6 +32,15 @@ func TestMismoNombre_Resolucion9(t *testing.T) {
 		if got := dominio.MismoNombre(c.b, c.a); got != c.mismo {
 			t.Errorf("MismoNombre(%q, %q) = %v; quiero %v (simétrico)", c.b, c.a, got, c.mismo)
 		}
+		if got := dominio.ClaveNombre(c.a) == dominio.ClaveNombre(c.b); got != c.mismo {
+			t.Errorf("ClaveNombre(%q) == ClaveNombre(%q) = %v; quiero %v", c.a, c.b, got, c.mismo)
+		}
+	}
+	if dominio.ClaveNombre("  Lácteos \t") != dominio.ClaveNombre("LÁCTEOS") {
+		t.Errorf("ClaveNombre no normalizó espacios/mayúsculas con acento")
+	}
+	if dominio.ClaveNombre("s") != dominio.ClaveNombre("\u017f") || dominio.ClaveNombre("k") != dominio.ClaveNombre("\u212a") {
+		t.Errorf("ClaveNombre difiere de strings.EqualFold en plegado Unicode")
 	}
 }
 
