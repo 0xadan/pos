@@ -31,6 +31,7 @@ func TestCargarDefaults(t *testing.T) {
 		Direccion:   "127.0.0.1:7070",
 		LogFormato:  "json",
 		LogNivel:    slog.LevelInfo,
+		LLM:         "gemini",
 	}
 	if c != quiero {
 		t.Errorf("Cargar sin variables =\n %+v\nquiero\n %+v", c, quiero)
@@ -46,6 +47,7 @@ func TestCargarVariableVaciaEsNoDefinida(t *testing.T) {
 		"POS_DIRECCION":    "",
 		"POS_LOG_FORMATO":  "",
 		"POS_LOG_NIVEL":    "",
+		"POS_LLM":          "",
 	}))
 	if err != nil {
 		t.Fatalf("Cargar con variables vacías: %v", err)
@@ -98,6 +100,7 @@ func TestCargarAnulaciones(t *testing.T) {
 			Direccion:   "127.0.0.1:0",
 			LogFormato:  "texto",
 			LogNivel:    slog.LevelDebug,
+			LLM:         "gemini",
 		}
 		if c != quiero {
 			t.Errorf("Cargar =\n %+v\nquiero\n %+v", c, quiero)
@@ -194,6 +197,38 @@ func TestDireccionSoloLoopback(t *testing.T) {
 			}
 			if c.Direccion != d {
 				t.Errorf("Direccion = %q; quiero %q", c.Direccion, d)
+			}
+		})
+	}
+}
+
+// RNF-07 RNF-08, plan T-PC1-07 (a): POS_LLM elige el adaptador del LLM.
+// Vacío o sin definir = gemini (el real); "falso" para desarrollo; cualquier
+// otro valor no arranca.
+func TestPOSLLM(t *testing.T) {
+	datos := t.TempDir()
+	validos := []struct {
+		valor, quiero string
+	}{
+		{"", "gemini"},
+		{"gemini", "gemini"},
+		{"falso", "falso"},
+	}
+	for _, v := range validos {
+		t.Run("acepta "+v.valor, func(t *testing.T) {
+			c, err := config.Cargar(entorno(map[string]string{"POS_DIR_DATOS": datos, "POS_LLM": v.valor}))
+			if err != nil {
+				t.Fatalf("POS_LLM=%q: %v", v.valor, err)
+			}
+			if c.LLM != v.quiero {
+				t.Errorf("POS_LLM=%q → LLM = %q; quiero %q", v.valor, c.LLM, v.quiero)
+			}
+		})
+	}
+	for _, malo := range []string{"Gemini", "FALSO", "openai", "fake", " gemini", "falso "} {
+		t.Run("rechaza "+malo, func(t *testing.T) {
+			if _, err := config.Cargar(entorno(map[string]string{"POS_DIR_DATOS": datos, "POS_LLM": malo})); err == nil {
+				t.Errorf("POS_LLM=%q no devolvió error", malo)
 			}
 		})
 	}

@@ -1,0 +1,107 @@
+package servicio
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"strings"
+)
+
+// Topes de config/ia.json (plan T-PC1-07, "Datos").
+const (
+	loteMin, loteMax       = 1, 100
+	timeoutMin, timeoutMax = 5, 300
+	tokensMin, tokensMax   = 256, 65536
+)
+
+// Config es la configuración de la IA (config/ia.json). Es comparable.
+type Config struct {
+	Modelo          string
+	Endpoint        string
+	APIRevision     string
+	Lote            int
+	TimeoutSegundos int
+	MaxOutputTokens int
+}
+
+// ConfigPorDefecto son los valores del config/ia.json del repositorio.
+func ConfigPorDefecto() Config {
+	return Config{
+		Modelo:          "gemini-3.5-flash-lite",
+		Endpoint:        "https://generativelanguage.googleapis.com/v1beta/interactions",
+		APIRevision:     "2026-05-20",
+		Lote:            50,
+		TimeoutSegundos: 60,
+		MaxOutputTokens: 8192,
+	}
+}
+
+// configJSON usa punteros para distinguir un campo que falta o es null.
+type configJSON struct {
+	Modelo          *string `json:"modelo"`
+	Endpoint        *string `json:"endpoint"`
+	APIRevision     *string `json:"api_revision"`
+	Lote            *int    `json:"lote"`
+	TimeoutSegundos *int    `json:"timeout_segundos"`
+	MaxOutputTokens *int    `json:"max_output_tokens"`
+}
+
+// CargarConfig lee config/ia.json. Sin archivo, devuelve ConfigPorDefecto.
+// La carga es estricta: un campo desconocido, faltante o null, un valor
+// fuera de tope o datos después del objeto dan error.
+func CargarConfig(ruta string) (Config, error) {
+	b, err := os.ReadFile(ruta)
+	if errors.Is(err, fs.ErrNotExist) {
+		return ConfigPorDefecto(), nil
+	}
+	if err != nil {
+		return Config{}, fmt.Errorf("config ia: %w", err)
+	}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	var cj configJSON
+	if err := dec.Decode(&cj); err != nil {
+		return Config{}, fmt.Errorf("config ia %s: %w", ruta, err)
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return Config{}, fmt.Errorf("config ia %s: datos después del objeto", ruta)
+	}
+	if cj.Modelo == nil || cj.Endpoint == nil || cj.APIRevision == nil ||
+		cj.Lote == nil || cj.TimeoutSegundos == nil || cj.MaxOutputTokens == nil {
+		return Config{}, fmt.Errorf("config ia %s: faltan campos o hay campos nulos", ruta)
+	}
+	c := Config{
+		Modelo:          *cj.Modelo,
+		Endpoint:        *cj.Endpoint,
+		APIRevision:     *cj.APIRevision,
+		Lote:            *cj.Lote,
+		TimeoutSegundos: *cj.TimeoutSegundos,
+		MaxOutputTokens: *cj.MaxOutputTokens,
+	}
+	if err := c.validar(); err != nil {
+		return Config{}, fmt.Errorf("config ia %s: %w", ruta, err)
+	}
+	return c, nil
+}
+
+func (c Config) validar() error {
+	switch {
+	case strings.TrimSpace(c.Modelo) == "":
+		return errors.New("modelo vacío")
+	case strings.TrimSpace(c.APIRevision) == "":
+		return errors.New("api_revision vacía")
+	case !strings.HasPrefix(c.Endpoint, "https://") || len(c.Endpoint) == len("https://"):
+		return errors.New("endpoint tiene que empezar con https://")
+	case c.Lote < loteMin || c.Lote > loteMax:
+		return fmt.Errorf("lote fuera de %d a %d", loteMin, loteMax)
+	case c.TimeoutSegundos < timeoutMin || c.TimeoutSegundos > timeoutMax:
+		return fmt.Errorf("timeout_segundos fuera de %d a %d", timeoutMin, timeoutMax)
+	case c.MaxOutputTokens < tokensMin || c.MaxOutputTokens > tokensMax:
+		return fmt.Errorf("max_output_tokens fuera de %d a %d", tokensMin, tokensMax)
+	}
+	return nil
+}

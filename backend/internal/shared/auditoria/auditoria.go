@@ -98,3 +98,8 @@ func detalleJSON(d any) (string, error) {
 	}
 	return string(b), nil
 }
+
+// AccionConfiguracionCambiada es el cambio de configuración, flags o
+// usuarios (RN-21: PIN del Dueño y auditoría). Se define acá porque la
+// comparten varios módulos (T-PC1-07, T-PC1-24); se registra una sola vez.
+const AccionConfiguracionCambiada = "CONFIGURACION_CAMBIADA"

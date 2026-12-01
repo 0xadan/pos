@@ -17,6 +17,9 @@ import (
 	catalogosqlite "pos/backend/internal/catalogo/adaptadores/sqlite"
 	catalogodom "pos/backend/internal/catalogo/dominio"
 	catalogo "pos/backend/internal/catalogo/servicio"
+	lectorcat "pos/backend/internal/compras_ia/adaptadores/catalogo"
+	iahttp "pos/backend/internal/compras_ia/adaptadores/http"
+	ia "pos/backend/internal/compras_ia/servicio"
 	"pos/backend/internal/shared/config"
 	"pos/backend/internal/shared/flags"
 	"pos/backend/internal/shared/outbox"
@@ -40,6 +43,9 @@ const msjAvisoSinPIN = "Falta configurar el PIN del Dueño: corré pos-server du
 // subcomandoDuenoPIN carga el primer PIN del Dueño por terminal.
 const subcomandoDuenoPIN = "dueno-pin"
 
+// txtUso es la ayuda de los subcomandos.
+const txtUso = "Uso: pos-server [dueno-pin | llm-clave [borrar]]"
+
 func main() {
 	ctx, parar := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	var err error
@@ -48,8 +54,10 @@ func main() {
 		err = run(ctx, os.Getenv, os.Stderr, nil)
 	case len(os.Args) == 2 && os.Args[1] == subcomandoDuenoPIN:
 		err = runDuenoPIN(ctx, os.Getenv, nuevoLectorTerminal(os.Stdin, os.Stderr), os.Stdout, os.Stderr)
+	case len(os.Args) >= 2 && os.Args[1] == subcomandoLLMClave:
+		err = runLLMClave(ctx, os.Getenv, nuevoLectorTerminal(os.Stdin, os.Stderr), os.Args[2:], os.Stdout, os.Stderr)
 	default:
-		fmt.Fprintln(os.Stderr, "Uso: pos-server [dueno-pin]")
+		fmt.Fprintln(os.Stderr, txtUso)
 		err = errors.New("argumentos desconocidos")
 	}
 	parar()
@@ -74,8 +82,16 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		return err
 	}
 
-	if _, err := flags.Cargar(filepath.Join(cfg.DirConfig, "features.json")); err != nil {
+	features, err := flags.Cargar(filepath.Join(cfg.DirConfig, "features.json"))
+	if err != nil {
 		logger.Error("no arranca: feature flags inválidos", "error", err)
+		return err
+	}
+
+	// config/ia.json: sin archivo, valores por defecto; inválido, no arranca.
+	cfgIA, err := ia.CargarConfig(filepath.Join(cfg.DirConfig, "ia.json"))
+	if err != nil {
+		logger.Error("no arranca: configuración de la IA inválida", "error", err)
 		return err
 	}
 
@@ -147,6 +163,16 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// base (los defer corren al revés).
 	defer pararCola()
 
+	// Catálogo antes que la IA: el lector de la IA lee por su servicio.
+	svcCatalogo := catalogo.NuevoConConfig(base, catalogosqlite.NuevoRepositorio(base), reloj.Sistema{}, ini.auditoria, cfgImportador)
+
+	// IA (compras_ia): antes de escuchar, para no dejar el listener abierto si falla.
+	svcIA, err := armarIA(ctx, ini, cfg.LLM, cfgIA, features.IAModuleEnabled, lectorcat.NuevoLector(svcCatalogo), logger)
+	if err != nil {
+		logger.Error("no arranca: no se pudo preparar la IA", "error", err)
+		return err
+	}
+
 	ln, err := servidor.Escuchar(cfg.Direccion)
 	if err != nil {
 		logger.Error("no arranca: no se pudo escuchar", "direccion", cfg.Direccion, "error", err)
@@ -155,8 +181,9 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 
 	// Módulos con API. Hasta T-PC1-08 toda ruta actúa como el Dueño en
 	// «Caja PC» (criterio 21 de T-PC1-05).
-	svcCatalogo := catalogo.NuevoConConfig(base, catalogosqlite.NuevoRepositorio(base), reloj.Sistema{}, ini.auditoria, cfgImportador)
-	mux := servidor.NuevoMux(version, catalogohttp.RutasConRegistro(svcCatalogo, logger))
+	mux := servidor.NuevoMux(version,
+		catalogohttp.RutasConRegistro(svcCatalogo, logger),
+		iahttp.Rutas(svcIA, logger))
 
 	// Host y Origin se comparan contra la dirección real (ADR 0003).
 	h := servidor.ProtegerOrigen(ln.Addr().String(), mux, logger)

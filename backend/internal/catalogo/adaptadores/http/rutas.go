@@ -77,6 +77,9 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("POST /api/catalogo/importar/starpos/previsualizar", m.previsualizarImportacionStarPOS)
 		mux.HandleFunc("POST /api/catalogo/importar/starpos", m.importarStarPOS)
 		mux.HandleFunc("POST /api/catalogo/importar/starpos/exportar", m.exportarResumenStarPOS)
+
+		// T-PC1-07: aplicar lo confirmado de la categorización con IA.
+		mux.HandleFunc("POST /api/catalogo/categorizacion/aplicar", m.aplicarCategorizacion)
 	}
 }
 

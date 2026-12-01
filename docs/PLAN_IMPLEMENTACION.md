@@ -50,7 +50,7 @@ Dependencias entre etapas: cada tarea supone hechas todas las anteriores de la l
   *Acepta:* ABM por API con pruebas; cambiar un precio deja historial; no se pueden repetir referencia, código genérico ni PLU entre productos activos.
 - [x] **T-PC1-06 Importador StarPOS (CSV).** Detección de separador y codificación, mapeo de columnas, descarte de códigos con letras que son genéricos (`Ver1356` → lo cubre `04`), renumeración del resto y de los choques con genéricos o PLU, duplicados, resumen (RF-49). **[Bloquea: pendiente 10]**
   *Acepta:* importa los CSV de `testdata/starpos/` con acentos correctos y cumple CP-12.
-- [ ] **T-PC1-07 Categorización con IA.** Puerto LLM + adaptador real + falso; clave del LLM guardada cifrada; sugerencias de rubro, categoría y marca con revisión antes de guardar (RF-62).
+- [x] **T-PC1-07 Categorización con IA.** Puerto LLM + adaptador real + falso; clave del LLM guardada cifrada; sugerencias de rubro, categoría y marca con revisión antes de guardar (RF-62).
   *Acepta:* con el adaptador falso, nada se guarda sin confirmar; la clave nunca aparece en logs ni en la API.
 
 **Interfaz**

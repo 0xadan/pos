@@ -1,0 +1,194 @@
+// Package servicio tiene los casos de uso de la IA de compras_ia: la clave
+// del LLM (RN-21, RNF-04; parte (a) de T-PC1-07) y la categorización
+// (RF-62; parte (b)).
+package servicio
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"pos/backend/internal/compras_ia/dominio"
+	"pos/backend/internal/shared/auditoria"
+	"pos/backend/internal/shared/cifrado"
+	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/registro"
+	"pos/backend/internal/shared/reloj"
+	"pos/backend/internal/shared/usuarios"
+)
+
+// Orígenes de un cambio de la clave (detalle de auditoría).
+const (
+	OrigenAPI      = "api"
+	OrigenTerminal = "terminal"
+)
+
+// Estados de la clave en Estado.
+const (
+	ClaveConfigurada = "configurada"
+	ClaveFalta       = "falta"
+	ClaveDanada      = "danada"
+)
+
+// AlmacenClave guarda la clave del LLM cifrada.
+type AlmacenClave interface {
+	// Leer: dominio.ErrSinClave si no hay; cifrado.ErrSecretoDanado si no descifra.
+	Leer(ctx context.Context, q db.Ejecutor) (registro.Secreto, error)
+	Guardar(ctx context.Context, tx db.Ejecutor, c registro.Secreto, ahora time.Time) (reemplazo bool, err error)
+	Borrar(ctx context.Context, tx db.Ejecutor) (habia bool, err error)
+}
+
+// LectorCatalogo lee lo que el LLM necesita del catálogo (RF-62). No escribe.
+type LectorCatalogo interface {
+	// CategoriaGeneral devuelve la categoría "General" del rubro "Almacén".
+	CategoriaGeneral(ctx context.Context) (int64, error)
+	// ProductosACategorizar: activos sin genéricos, id > desdeID, en orden de
+	// id, hasta limite (categoriaID 0 = todas). Siguiente nil = no hay más.
+	ProductosACategorizar(ctx context.Context, categoriaID, desdeID int64, limite int) ([]dominio.ProductoCatalogo, *int64, error)
+	// RubrosConCategorias: rubros activos con sus categorías activas, por id.
+	RubrosConCategorias(ctx context.Context) ([]dominio.RubroCatalogo, error)
+}
+
+// Autorizador verifica el PIN del Dueño (usuarios.Servicio).
+type Autorizador interface {
+	RequierePIN(ctx context.Context, s usuarios.Solicitud) (usuarios.Autorizacion, error)
+}
+
+// Deps son las dependencias del servicio.
+type Deps struct {
+	Base          *db.Base
+	Reloj         reloj.Reloj
+	Auditoria     *auditoria.Servicio
+	Almacen       AlmacenClave
+	Catalogo      LectorCatalogo
+	LLM           dominio.LLM
+	Autorizador   Autorizador
+	Config        Config
+	IAHabilitada  bool
+	DuenoID       int64
+	DispositivoID int64
+	Logger        *slog.Logger
+}
+
+// Servicio es el caso de uso de la IA.
+type Servicio struct{ d Deps }
+
+// Nuevo arma el servicio. Sin Logger usa slog.Default().
+func Nuevo(d Deps) *Servicio {
+	if d.Logger == nil {
+		d.Logger = slog.Default()
+	}
+	return &Servicio{d: d}
+}
+
+// EstadoIA es lo que se muestra de la IA: nunca la clave.
+type EstadoIA struct {
+	Habilitada bool
+	Clave      string // ClaveConfigurada | ClaveFalta | ClaveDanada
+	Modelo     string
+	Lote       int
+}
+
+// Estado dice si la IA está habilitada y si la clave está cargada.
+func (s *Servicio) Estado(ctx context.Context) (EstadoIA, error) {
+	est := EstadoIA{Habilitada: s.d.IAHabilitada, Modelo: s.d.Config.Modelo, Lote: s.d.Config.Lote}
+	_, err := s.d.Almacen.Leer(ctx, s.d.Base.Lector())
+	switch {
+	case err == nil:
+		est.Clave = ClaveConfigurada
+	case errors.Is(err, dominio.ErrSinClave):
+		est.Clave = ClaveFalta
+	case errors.Is(err, cifrado.ErrSecretoDanado):
+		s.d.Logger.Warn("la clave de la IA guardada no se puede descifrar")
+		est.Clave = ClaveDanada
+	default:
+		return EstadoIA{}, err
+	}
+	return est, nil
+}
+
+// Valores del detalle de auditoría de la clave.
+const (
+	ajusteClave        = "ia_clave"
+	operacionCargada   = "cargada"
+	operacionReemplazo = "reemplazada"
+	operacionBorrada   = "borrada"
+	entidadAuditoria   = "configuracion"
+)
+
+// detalleClave es el detalle_json de CONFIGURACION_CAMBIADA (sin la clave).
+type detalleClave struct {
+	Ajuste    string `json:"ajuste"`
+	Operacion string `json:"operacion"`
+	Origen    string `json:"origen"`
+}
+
+// GuardarClave valida la clave, pide el PIN del Dueño y, en una
+// transacción, la guarda cifrada y audita "cargada" o "reemplazada".
+// Errores: dominio.ErrClaveInvalida (sin pedir el PIN) y los de
+// RequierePIN envueltos. Nunca llevan la clave.
+func (s *Servicio) GuardarClave(ctx context.Context, pin, clave registro.Secreto, origen string) error {
+	if err := dominio.ValidarClave(clave); err != nil {
+		return err
+	}
+	aut, err := s.autorizar(ctx, pin)
+	if err != nil {
+		return err
+	}
+	return s.d.Base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		reemplazo, err := s.d.Almacen.Guardar(ctx, tx, clave, s.d.Reloj.Ahora())
+		if err != nil {
+			return err
+		}
+		op := operacionCargada
+		if reemplazo {
+			op = operacionReemplazo
+		}
+		return s.auditar(ctx, tx, aut, op, origen)
+	})
+}
+
+// BorrarClave pide el PIN del Dueño y borra la clave, auditando "borrada".
+// Si no había clave, termina bien sin auditar.
+func (s *Servicio) BorrarClave(ctx context.Context, pin registro.Secreto, origen string) error {
+	aut, err := s.autorizar(ctx, pin)
+	if err != nil {
+		return err
+	}
+	return s.d.Base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		habia, err := s.d.Almacen.Borrar(ctx, tx)
+		if err != nil || !habia {
+			return err
+		}
+		return s.auditar(ctx, tx, aut, operacionBorrada, origen)
+	})
+}
+
+// autorizar pide el PIN del Dueño para CONFIGURACION_CAMBIADA (RN-21).
+func (s *Servicio) autorizar(ctx context.Context, pin registro.Secreto) (usuarios.Autorizacion, error) {
+	aut, err := s.d.Autorizador.RequierePIN(ctx, usuarios.Solicitud{
+		Accion:        auditoria.AccionConfiguracionCambiada,
+		OperadorID:    s.d.DuenoID,
+		DispositivoID: s.d.DispositivoID,
+		PIN:           pin,
+	})
+	if err != nil {
+		return usuarios.Autorizacion{}, fmt.Errorf("autorizar el cambio de la clave de la IA: %w", err)
+	}
+	return aut, nil
+}
+
+func (s *Servicio) auditar(ctx context.Context, tx db.Ejecutor, aut usuarios.Autorizacion, operacion, origen string) error {
+	por := aut.AutorizadoPor
+	_, err := s.d.Auditoria.Registrar(ctx, tx, auditoria.Entrada{
+		UsuarioID:     s.d.DuenoID,
+		AutorizadoPor: &por,
+		DispositivoID: s.d.DispositivoID,
+		Accion:        auditoria.AccionConfiguracionCambiada,
+		Entidad:       entidadAuditoria,
+		Detalle:       detalleClave{Ajuste: ajusteClave, Operacion: operacion, Origen: origen},
+	})
+	return err
+}

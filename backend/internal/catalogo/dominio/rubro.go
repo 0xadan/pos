@@ -81,6 +81,10 @@ func ClaveNombre(s string) string {
 
 // MismoNombre compara sin distinguir mayúsculas (también las acentuadas),
 // pero sí acentos: «Almacén» = «ALMACÉN» ≠ «Almacen» (resolución 9).
+// Es más amplio que el COLLATE NOCASE de los índices únicos (que solo pliega
+// ASCII) a propósito: el servicio encuentra el duplicado «ALMACÉN»/«almacén»
+// que el índice dejaría pasar; todo lo que NOCASE da por igual, EqualFold
+// también, así que el índice nunca rechaza algo que el servicio aceptó.
 func MismoNombre(a, b string) bool {
 	return strings.EqualFold(strings.TrimSpace(a), strings.TrimSpace(b))
 }

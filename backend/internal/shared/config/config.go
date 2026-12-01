@@ -26,6 +26,7 @@ type Config struct {
 	Direccion   string
 	LogFormato  string // "json" | "texto"
 	LogNivel    slog.Level
+	LLM         string // adaptador del LLM: "gemini" (por defecto) | "falso"
 }
 
 // Cargar lee la configuración con getenv (os.Getenv en producción).
@@ -79,8 +80,20 @@ func Cargar(getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("POS_LOG_NIVEL desconocido: %q (debug, info, warn o error)", nivel)
 	}
 
+	switch c.LLM = leer("POS_LLM", LLMGemini); c.LLM {
+	case LLMGemini, LLMFalso:
+	default:
+		return Config{}, fmt.Errorf("POS_LLM desconocido: %q (gemini o falso)", c.LLM)
+	}
+
 	return c, nil
 }
+
+// Adaptadores del LLM (POS_LLM).
+const (
+	LLMGemini = "gemini"
+	LLMFalso  = "falso"
+)
 
 // ValidarDireccion exige host exactamente 127.0.0.1 y un puerto entre 0 y 65535 (RNF-04).
 func ValidarDireccion(direccion string) error {

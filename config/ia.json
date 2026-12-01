@@ -1,0 +1,8 @@
+{
+  "modelo": "gemini-3.5-flash-lite",
+  "endpoint": "https://generativelanguage.googleapis.com/v1beta/interactions",
+  "api_revision": "2026-05-20",
+  "lote": 50,
+  "timeout_segundos": 60,
+  "max_output_tokens": 8192
+}

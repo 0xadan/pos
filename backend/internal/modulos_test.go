@@ -125,3 +125,69 @@ func TestCatalogo_DominioSinInfraestructura(t *testing.T) {
 		})
 	}
 }
+
+// RNF-07 y CLAUDE.md (hexagonal), plan T-PC1-07 (a): el dominio de
+// compras_ia no importa infraestructura ni adaptadores; el servicio no
+// importa adaptadores ni HTTP.
+func TestComprasIA_DominioSinInfraestructura(t *testing.T) {
+	prohibidos := map[string][]string{
+		filepath.Join("compras_ia", "dominio"): {
+			"database/sql", "net/http", "encoding/json", "modernc.org/", "os",
+			"pos/backend/internal/shared/db", "pos/backend/internal/shared/auditoria",
+			"pos/backend/internal/shared/servidor", "pos/backend/internal/shared/cifrado",
+			"pos/backend/internal/compras_ia/adaptadores", "pos/backend/internal/compras_ia/servicio",
+			"pos/backend/internal/catalogo/adaptadores", "pos/backend/internal/catalogo/servicio",
+		},
+		filepath.Join("compras_ia", "servicio"): {
+			"net/http", "modernc.org/", "pos/backend/internal/compras_ia/adaptadores",
+			"pos/backend/internal/shared/servidor",
+		},
+	}
+	for dir, malos := range prohibidos {
+		t.Run(dir, func(t *testing.T) {
+			for archivo, imps := range importsDe(t, dir) {
+				for _, i := range imps {
+					for _, m := range malos {
+						if i == m || len(i) > len(m) && i[:len(m)] == m && (m[len(m)-1] == '/' || i[len(m)] == '/') {
+							t.Errorf("%s/%s importa %s", dir, archivo, i)
+						}
+					}
+				}
+			}
+		})
+	}
+}
+
+// S7 y RNF-06 (plan T-PC1-07): nada de caja depende de la IA. Ningún paquete
+// fuera de internal/compras_ia importa compras_ia (el cableado vive en
+// cmd/server).
+func TestNingunModuloImportaComprasIA(t *testing.T) {
+	const prefijo = "pos/backend/internal/compras_ia"
+	for _, m := range modulosRNF07 {
+		if m == "compras_ia" {
+			continue
+		}
+		err := filepath.WalkDir(m, func(ruta string, d os.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() || filepath.Ext(ruta) != ".go" {
+				return nil
+			}
+			f, err := parser.ParseFile(token.NewFileSet(), ruta, nil, parser.ImportsOnly)
+			if err != nil {
+				return err
+			}
+			for _, i := range f.Imports {
+				p := i.Path.Value[1 : len(i.Path.Value)-1]
+				if p == prefijo || len(p) > len(prefijo) && p[:len(prefijo)+1] == prefijo+"/" {
+					t.Errorf("%s importa %s (S7: la caja no depende de la IA)", ruta, p)
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
