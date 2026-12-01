@@ -59,6 +59,18 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("POST /api/productos/{id}/baja", m.bajaProducto)
 		mux.HandleFunc("POST /api/productos/{id}/reactivar", m.reactivarProducto)
 		mux.HandleFunc("GET /api/productos/{id}/historial", m.historial)
+
+		// Parte b: códigos de barras (sin GET por ahora: T-PC1-10/20) y proveedores.
+		mux.HandleFunc("POST /api/productos/{id}/codigos", m.agregarCodigo)
+		mux.HandleFunc("PUT /api/codigos/{codigo}", m.modificarCodigo)
+		mux.HandleFunc("DELETE /api/codigos/{codigo}", m.quitarCodigo)
+
+		mux.HandleFunc("GET /api/proveedores", m.listarProveedores)
+		mux.HandleFunc("POST /api/proveedores", m.crearProveedor)
+		mux.HandleFunc("GET /api/proveedores/{id}", m.verProveedor)
+		mux.HandleFunc("PUT /api/proveedores/{id}", m.modificarProveedor)
+		mux.HandleFunc("POST /api/proveedores/{id}/baja", m.bajaProveedor)
+		mux.HandleFunc("POST /api/proveedores/{id}/reactivar", m.reactivarProveedor)
 	}
 }
 

@@ -21,3 +21,20 @@ Para la parte b: resolución 3 (cambio de tipo con códigos) toca `ModificarProd
 
 ## Ronda 2
 Alcance (hallazgo 1) y dinero (hallazgo 2): APROBADO. Dinero marcó un MENOR (CambiarPrecios sin cambios tocaba `updated_at`): corregido por el orquestador, con prueba.
+
+## Parte b (diff contra a2c2984)
+
+Veredictos: alcance, datos, dinero, seguridad y fiscal (CUIT): APROBADO. Sin bloqueantes. Una ronda.
+
+| # | Sev. | Revisor | Hallazgo | Resolución |
+| :--- | :--- | :--- | :--- | :--- |
+| b1 | IMPORTANTE | fiscal | `shared/cuit` parece validación fiscal completa y no mira prefijos | corregido (comentario y pruebas); fiscal volvió a revisar: APROBADO |
+| b2 | MENOR | seguridad | `detalle_json` de pack sin unidades | corregido |
+| b3 | MENOR | seguridad | cambiar solo las unidades de un pack con precio no se audita | corregido en el cierre (decisión delegada por el Dueño), con prueba |
+| b4 | MENOR | datos | respaldo `traducirUnico` sin prueba | corregido |
+| b5 | MENOR | alcance | cambiar pack en producto de baja sin prueba | corregido (se permite; se le avisa al Dueño) |
+| b6 | MENOR | alcance | CHANGELOG incompleto | corregido |
+| b7 | MENOR | alcance | no hay consulta por API de los códigos de un producto | queda para T-PC1-10/20; se le avisa al Dueño |
+| b8 | MENOR | alcance, seguridad | ESTADO/ADR/cierre desactualizados; criterio 400 al mover a producto inexistente | F6 |
+| b9 | MENOR | dinero | `unidades_por_pack` sin tope | sumar al pendiente del tope de importes (antes de T-PC1-06) |
+| b10 | MENOR | fiscal | comentario de cabecera de `cuit_test.go` sin la salvedad | anotado |

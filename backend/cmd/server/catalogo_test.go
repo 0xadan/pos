@@ -89,10 +89,11 @@ func TestRun_CatalogoPorAPI(t *testing.T) {
 		t.Fatalf("categorías de Fiambrería = %d %s", s, b)
 	}
 
-	// HU-02: PLU 101 Jamón cocido $12.000/kg.
+	// HU-02: PLU 101 Jamón cocido $12.000/kg. proveedor_id es de la parte b
+	// (PUT completo, resolución 7).
 	jamon := map[string]any{
 		"referencia": nil, "nombre": "Jamón cocido", "marca": nil, "categoria_id": cats[0].ID,
-		"tipo": "PESABLE", "codigo_generico": nil, "plu": 101, "costo_centavos": 0,
+		"proveedor_id": nil, "tipo": "PESABLE", "codigo_generico": nil, "plu": 101, "costo_centavos": 0,
 		"precio_venta_centavos": nil, "precio_kg_centavos": 1_200_000, "margen_estimado_pb": nil,
 	}
 	if s, _ := c.pedir("POST", "/api/productos", jamon, map[string]string{"Origin": "http://evil.example"}); s != http.StatusForbidden {

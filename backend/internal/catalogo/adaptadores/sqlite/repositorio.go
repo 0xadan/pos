@@ -17,16 +17,15 @@ import (
 )
 
 // Repositorio es el adaptador SQLite del catálogo.
-type Repositorio struct {
-	base *db.Base
-}
+type Repositorio struct{}
 
 // El adaptador cumple el puerto del servicio.
 var _ servicio.Repositorio = (*Repositorio)(nil)
 
-// NuevoRepositorio arma el repositorio. La base se guarda para futuras
-// consultas propias; hoy todo pasa por el ejecutor que recibe cada método.
-func NuevoRepositorio(b *db.Base) *Repositorio { return &Repositorio{base: b} }
+// NuevoRepositorio arma el repositorio. No guarda la base: cada método usa
+// el ejecutor que le pasa el servicio (hallazgo 10 de la revisión de la
+// parte a). El parámetro queda para no cambiar el armado.
+func NuevoRepositorio(*db.Base) *Repositorio { return &Repositorio{} }
 
 // fechaNula convierte una fecha opcional al valor de la columna.
 func fechaNula(t *time.Time) any {
@@ -73,6 +72,8 @@ func traducirUnico(err error) error {
 		return dominio.ErrCodigoGenericoRepetido
 	case strings.Contains(m, "producto.plu"):
 		return dominio.ErrPLURepetido
+	case strings.Contains(m, "codigo_barra.codigo"):
+		return dominio.ErrCodigoBarraRepetido
 	case strings.Contains(m, ".nombre"):
 		return dominio.ErrNombreRepetido
 	}

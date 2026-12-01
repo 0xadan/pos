@@ -13,7 +13,7 @@ import (
 	"pos/backend/internal/shared/dinero"
 )
 
-const columnasProducto = `id, referencia, nombre, marca, categoria_id, tipo, codigo_generico, plu,
+const columnasProducto = `id, referencia, nombre, marca, categoria_id, proveedor_id, tipo, codigo_generico, plu,
 	costo_centavos, costo_real, precio_venta_centavos, precio_kg_centavos, margen_estimado_pb,
 	precio_actualizado_en, activo, created_at, updated_at, deleted_at`
 
@@ -52,18 +52,20 @@ func leerProducto(f escaneable) (dominio.Producto, error) {
 		p                         dominio.Producto
 		ref, marca, gen           sql.NullString
 		plu, precio, precioKg, mg sql.NullInt64
+		proveedor                 sql.NullInt64
 		tipo                      string
 		costo, costoReal, activo  int64
 		actualizado, creado, modi string
 		baja                      sql.NullString
 	)
-	if err := f.Scan(&p.ID, &ref, &p.Nombre, &marca, &p.CategoriaID, &tipo, &gen, &plu,
+	if err := f.Scan(&p.ID, &ref, &p.Nombre, &marca, &p.CategoriaID, &proveedor, &tipo, &gen, &plu,
 		&costo, &costoReal, &precio, &precioKg, &mg,
 		&actualizado, &activo, &creado, &modi, &baja); err != nil {
 		return p, err
 	}
 	p.Referencia = textoNulo(ref)
 	p.Marca = textoNulo(marca)
+	p.ProveedorID = enteroNulo[int64](proveedor)
 	p.Tipo = dominio.Tipo(tipo)
 	p.CodigoGenerico = textoNulo(gen)
 	p.PLU = enteroNulo[int64](plu)
@@ -179,11 +181,11 @@ func bit(b bool) int64 {
 
 // InsertarProducto da de alta un producto.
 func (*Repositorio) InsertarProducto(ctx context.Context, q db.Ejecutor, p dominio.Producto) (int64, error) {
-	r, err := q.ExecContext(ctx, `INSERT INTO producto (referencia, nombre, marca, categoria_id, tipo,
-		codigo_generico, plu, costo_centavos, costo_real, precio_venta_centavos, precio_kg_centavos,
+	r, err := q.ExecContext(ctx, `INSERT INTO producto (referencia, nombre, marca, categoria_id, proveedor_id,
+		tipo, codigo_generico, plu, costo_centavos, costo_real, precio_venta_centavos, precio_kg_centavos,
 		margen_estimado_pb, precio_actualizado_en, activo, created_at, updated_at, deleted_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		texto(p.Referencia), p.Nombre, texto(p.Marca), p.CategoriaID, string(p.Tipo),
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		texto(p.Referencia), p.Nombre, texto(p.Marca), p.CategoriaID, entero(p.ProveedorID), string(p.Tipo),
 		texto(p.CodigoGenerico), entero(p.PLU), int64(p.CostoCentavos), bit(p.CostoReal),
 		entero(p.PrecioVentaCentavos), entero(p.PrecioKgCentavos), entero(p.MargenEstimadoPB),
 		db.Fecha(p.PrecioActualizadoEn), bit(p.Activo), db.Fecha(p.CreatedAt), db.Fecha(p.UpdatedAt),
@@ -197,10 +199,10 @@ func (*Repositorio) InsertarProducto(ctx context.Context, q db.Ejecutor, p domin
 // ActualizarProducto reemplaza los datos (no toca activo, deleted_at ni created_at).
 func (*Repositorio) ActualizarProducto(ctx context.Context, q db.Ejecutor, p dominio.Producto) error {
 	return unaFila(q.ExecContext(ctx, `UPDATE producto SET referencia = ?, nombre = ?, marca = ?,
-		categoria_id = ?, tipo = ?, codigo_generico = ?, plu = ?, costo_centavos = ?, costo_real = ?,
+		categoria_id = ?, proveedor_id = ?, tipo = ?, codigo_generico = ?, plu = ?, costo_centavos = ?, costo_real = ?,
 		precio_venta_centavos = ?, precio_kg_centavos = ?, margen_estimado_pb = ?,
 		precio_actualizado_en = ?, updated_at = ? WHERE id = ?`,
-		texto(p.Referencia), p.Nombre, texto(p.Marca), p.CategoriaID, string(p.Tipo),
+		texto(p.Referencia), p.Nombre, texto(p.Marca), p.CategoriaID, entero(p.ProveedorID), string(p.Tipo),
 		texto(p.CodigoGenerico), entero(p.PLU), int64(p.CostoCentavos), bit(p.CostoReal),
 		entero(p.PrecioVentaCentavos), entero(p.PrecioKgCentavos), entero(p.MargenEstimadoPB),
 		db.Fecha(p.PrecioActualizadoEn), db.Fecha(p.UpdatedAt), p.ID))

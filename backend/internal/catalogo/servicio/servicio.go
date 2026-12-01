@@ -18,11 +18,15 @@ import (
 const (
 	AccionPrecioCambiado = "PRECIO_CAMBIADO"
 	AccionCostoCambiado  = "COSTO_CAMBIADO"
+	// AccionPrecioPackCambiado: alta con precio, cambio, quita o movida de un
+	// código con precio de pack. Va solo a la auditoría, no a HISTORIAL_PRECIO
+	// (decisión del Dueño, parte b).
+	AccionPrecioPackCambiado = "PRECIO_PACK_CAMBIADO"
 )
 
 // Acciones devuelve el catálogo de acciones de este módulo para auditoria.NuevoServicio.
 func Acciones() []string {
-	return []string{AccionPrecioCambiado, AccionCostoCambiado}
+	return []string{AccionPrecioCambiado, AccionCostoCambiado, AccionPrecioPackCambiado}
 }
 
 // entidadProducto es LOG_AUDITORIA.entidad de los cambios de precio.
@@ -73,6 +77,22 @@ type Repositorio interface {
 	InsertarProducto(ctx context.Context, q db.Ejecutor, p dominio.Producto) (int64, error)
 	ActualizarProducto(ctx context.Context, q db.Ejecutor, p dominio.Producto) error
 	FijarBajaProducto(ctx context.Context, q db.Ejecutor, id int64, baja *time.Time, ahora time.Time) error
+
+	// ContarCodigos cuenta los códigos de barras de un producto.
+	ContarCodigos(ctx context.Context, q db.Ejecutor, productoID int64) (int, error)
+	LeerCodigo(ctx context.Context, q db.Ejecutor, codigo string) (dominio.CodigoBarra, error)
+	// InsertarCodigo: un código repetido da dominio.ErrCodigoBarraRepetido.
+	InsertarCodigo(ctx context.Context, q db.Ejecutor, c dominio.CodigoBarra) error
+	// ActualizarCodigo cambia producto, pack y updated_at (no created_at).
+	ActualizarCodigo(ctx context.Context, q db.Ejecutor, c dominio.CodigoBarra) error
+	// BorrarCodigo es DELETE real (ADR 0007).
+	BorrarCodigo(ctx context.Context, q db.Ejecutor, codigo string) error
+
+	LeerProveedor(ctx context.Context, q db.Ejecutor, id int64) (dominio.Proveedor, error)
+	ListarProveedores(ctx context.Context, q db.Ejecutor, incluirBajas bool) ([]dominio.Proveedor, error)
+	InsertarProveedor(ctx context.Context, q db.Ejecutor, d dominio.DatosProveedor, ahora time.Time) (int64, error)
+	ActualizarProveedor(ctx context.Context, q db.Ejecutor, id int64, d dominio.DatosProveedor, ahora time.Time) error
+	FijarBajaProveedor(ctx context.Context, q db.Ejecutor, id int64, baja *time.Time, ahora time.Time) error
 
 	InsertarHistorial(ctx context.Context, q db.Ejecutor, h dominio.HistorialPrecio) (int64, error)
 	ListarHistorial(ctx context.Context, q db.Ejecutor, productoID int64) ([]dominio.HistorialPrecio, error)

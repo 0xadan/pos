@@ -834,3 +834,128 @@ func TestCatalogo_ProveedorTopesDeTexto(t *testing.T) {
 		}
 	}
 }
+
+// 7.2 CODIGO_BARRA, RF-34, criterios 4 y 13, resolución 5: CHECKs del código
+// (solo dígitos 1–20, fuera de 01–09 y 100–399), unidades ≥ 1 (1 por
+// defecto), precio de pack ≥ 0 solo con más de una unidad, producto que
+// exista y código único (PK). T-PC1-05 (b).
+func TestCatalogo_CodigoBarraChecks(t *testing.T) {
+	b := abrir(t)
+	prod, err := insertarProducto(t, b, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ins := `INSERT INTO codigo_barra (codigo, producto_id, unidades_por_pack, precio_pack_centavos, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?)`
+	debeAndar(t, b, ins, "7790387000013", prod, 1, nil, ahora, ahora)
+	debeAndar(t, b, ins, "17790387000010", prod, 6, 2_500_000, ahora, ahora)
+	debeAndar(t, b, ins, "27790387000017", prod, 2, 0, ahora, ahora)
+	debeAndar(t, b, ins, "12345678901234567890", prod, 1, nil, ahora, ahora)
+	for _, cod := range []string{"1", "00", "10", "099", "400", "0100"} {
+		debeAndar(t, b, ins, cod, prod, 1, nil, ahora, ahora)
+	}
+	debeAndar(t, b, `INSERT INTO codigo_barra (codigo, producto_id, created_at, updated_at) VALUES ('7790387000020', ?, ?, ?)`, prod, ahora, ahora)
+	if n := contar(t, b, "SELECT unidades_por_pack FROM codigo_barra WHERE codigo = '7790387000020'"); n != 1 {
+		t.Errorf("unidades_por_pack por defecto = %d; quiero 1", n)
+	}
+
+	rechazos := []struct {
+		nombre   string
+		codigo   any
+		producto any
+		unidades any
+		precio   any
+	}{
+		{"repetido (PK)", "7790387000013", prod, 1, nil},
+		{"genérico 01", "01", prod, 1, nil},
+		{"genérico 09", "09", prod, 1, nil},
+		{"PLU 100", "100", prod, 1, nil},
+		{"PLU 399", "399", prod, 1, nil},
+		{"vacío", "", prod, 1, nil},
+		{"21 dígitos", "123456789012345678901", prod, 1, nil},
+		{"con letras", "77903870000AB", prod, 1, nil},
+		{"con espacio", " 7790387000037", prod, 1, nil},
+		{"nulo", nil, prod, 1, nil},
+		{"cero unidades", "7790387000051", prod, 0, nil},
+		{"precio con una unidad", "7790387000068", prod, 1, 45000},
+		{"precio negativo", "7790387000075", prod, 6, -1},
+		{"producto inexistente", "7790387000082", 99999, 1, nil},
+	}
+	for _, c := range rechazos {
+		t.Run(c.nombre, func(t *testing.T) {
+			if err := exec(t, b, ins, c.codigo, c.producto, c.unidades, c.precio, ahora, ahora); err == nil {
+				t.Errorf("se aceptó el código %v", c.codigo)
+			}
+		})
+	}
+	if err := exec(t, b, "UPDATE codigo_barra SET precio_pack_centavos = 100 WHERE codigo = '7790387000013'"); err == nil {
+		t.Error("se aceptó precio de pack en un código de una unidad")
+	}
+}
+
+// ADR 0007, RF-34: quitar un código es DELETE real (no es un maestro con
+// baja lógica, no tiene trigger _sin_delete). T-PC1-05 (b).
+func TestCatalogo_CodigoBarraDeleteReal(t *testing.T) {
+	b := abrir(t)
+	prod, err := insertarProducto(t, b, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	debeAndar(t, b, `INSERT INTO codigo_barra (codigo, producto_id, created_at, updated_at) VALUES ('7790387000013', ?, ?, ?)`, prod, ahora, ahora)
+	if err := exec(t, b, "DELETE FROM codigo_barra WHERE codigo = '7790387000013'"); err != nil {
+		t.Fatalf("DELETE de un código: %v; quiero que ande", err)
+	}
+	if n := contar(t, b, "SELECT count(*) FROM codigo_barra"); n != 0 {
+		t.Errorf("codigo_barra = %d filas; quiero 0", n)
+	}
+	if n := contar(t, b, "SELECT count(*) FROM sqlite_schema WHERE type = 'trigger' AND tbl_name = 'codigo_barra'"); n != 0 {
+		t.Errorf("codigo_barra tiene %d triggers; quiero ninguno", n)
+	}
+	// El producto queda (baja lógica aparte).
+	if n := contar(t, b, "SELECT count(*) FROM producto WHERE id = ?", prod); n != 1 {
+		t.Error("se borró el producto")
+	}
+}
+
+// 7.2 PROVEEDOR, RF-66, resoluciones 6 y 12: CUIT NULL u 11 dígitos sin
+// guiones; activo = 0 si y solo si deleted_at no es nulo; nombre 1–100 y
+// único entre activos (NOCASE, el servicio cubre los acentos); notas ≤ 500.
+// T-PC1-05 (b).
+func TestCatalogo_ProveedorChecks(t *testing.T) {
+	b := abrir(t)
+	ins := `INSERT INTO proveedor (nombre, cuit, notas, activo, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?)`
+	sur := debeAndar(t, b, ins, "Distribuidora Sur", "30712345671", nil, 1, ahora, ahora, nil)
+	debeAndar(t, b, ins, "Sin CUIT", nil, strings.Repeat("ñ", 500), 1, ahora, ahora, nil)
+	debeAndar(t, b, ins, "De baja", nil, nil, 0, ahora, ahora, luego)
+
+	rechazos := []struct {
+		nombre string
+		args   []any
+	}{
+		{"CUIT con guiones", []any{"P1", "30-71234567-1", nil, 1, ahora, ahora, nil}},
+		{"CUIT de 10", []any{"P2", "3071234567", nil, 1, ahora, ahora, nil}},
+		{"CUIT de 12", []any{"P3", "307123456710", nil, 1, ahora, ahora, nil}},
+		{"CUIT con letras", []any{"P4", "3071234567A", nil, 1, ahora, ahora, nil}},
+		{"CUIT vacío", []any{"P5", "", nil, 1, ahora, ahora, nil}},
+		{"activo con deleted_at", []any{"P6", nil, nil, 1, ahora, ahora, luego}},
+		{"inactivo sin deleted_at", []any{"P7", nil, nil, 0, ahora, ahora, nil}},
+		{"activo 2", []any{"P8", nil, nil, 2, ahora, ahora, nil}},
+		{"nombre vacío", []any{"", nil, nil, 1, ahora, ahora, nil}},
+		{"nombre de 101", []any{strings.Repeat("a", 101), nil, nil, 1, ahora, ahora, nil}},
+		{"notas de 501", []any{"P9", nil, strings.Repeat("a", 501), 1, ahora, ahora, nil}},
+		{"nombre repetido entre activos", []any{"DISTRIBUIDORA SUR", nil, nil, 1, ahora, ahora, nil}},
+	}
+	for _, c := range rechazos {
+		t.Run(c.nombre, func(t *testing.T) {
+			if err := exec(t, b, ins, c.args...); err == nil {
+				t.Errorf("se aceptó %v", c.args)
+			}
+		})
+	}
+	// Con el primero de baja, el nombre queda libre; reactivarlo choca.
+	debeAndar(t, b, "UPDATE proveedor SET activo = 0, deleted_at = ? WHERE id = ?", luego, sur)
+	debeAndar(t, b, ins, "distribuidora sur", nil, nil, 1, ahora, ahora, nil)
+	if err := exec(t, b, "UPDATE proveedor SET activo = 1, deleted_at = NULL WHERE id = ?", sur); err == nil {
+		t.Error("se reactivó un proveedor con el nombre de otro activo")
+	}
+}

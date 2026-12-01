@@ -206,9 +206,10 @@ func (a *api) categoria(rubro, nombre string) int64 {
 }
 
 // producto es el cuerpo completo de POST/PUT (resolución 7: los opcionales van como null).
+// proveedor_id es de la parte b (RF-66).
 func producto(campos map[string]any) map[string]any {
 	m := map[string]any{
-		"referencia": nil, "nombre": "", "marca": nil, "categoria_id": 0, "tipo": "NORMAL",
+		"referencia": nil, "nombre": "", "marca": nil, "categoria_id": 0, "proveedor_id": nil, "tipo": "NORMAL",
 		"codigo_generico": nil, "plu": nil, "costo_centavos": 0, "precio_venta_centavos": nil,
 		"precio_kg_centavos": nil, "margen_estimado_pb": nil,
 	}

@@ -16,6 +16,7 @@ func (e *Error) Error() string { return e.Codigo + ": " + e.Mensaje }
 const (
 	CodigoDatosInvalidos = "datos_invalidos"
 	CodigoNoExiste       = "no_existe"
+	CodigoPadreInactivo  = "padre_inactivo"
 )
 
 // Errores fijos del catálogo. Se comparan con errors.Is (identidad).
@@ -26,8 +27,12 @@ var (
 	ErrPLURepetido            = &Error{"plu_repetido", "Ese PLU ya lo tiene otro producto."}
 	ErrNombreRepetido         = &Error{"nombre_repetido", "Ya hay otro con ese nombre."}
 	ErrTieneActivos           = &Error{"tiene_activos", "Todavía tiene cosas activas adentro: primero dalas de baja."}
-	ErrPadreInactivo          = &Error{"padre_inactivo", "Está dentro de algo dado de baja: reactivalo primero."}
+	ErrPadreInactivo          = &Error{CodigoPadreInactivo, "Está dentro de algo dado de baja: reactivalo primero."}
 	ErrFaltaDueno             = &Error{"falta_dueno", "Primero configurá el PIN del Dueño."}
+	ErrCodigoBarraRepetido    = &Error{"codigo_barra_repetido", "Ese código de barras ya está cargado."}
+	// Variantes de padre_inactivo con mensaje propio (T-PC1-05 b).
+	ErrProductoDeBaja  = &Error{CodigoPadreInactivo, "El producto está dado de baja."}
+	ErrProveedorDeBaja = &Error{CodigoPadreInactivo, "El proveedor está dado de baja."}
 )
 
 // DatosInvalidos devuelve un error datos_invalidos con un mensaje que dice

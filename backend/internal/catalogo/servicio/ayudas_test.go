@@ -156,6 +156,7 @@ func datosDe(p dominio.Producto) dominio.DatosProducto {
 		Nombre:              p.Nombre,
 		Marca:               p.Marca,
 		CategoriaID:         p.CategoriaID,
+		ProveedorID:         p.ProveedorID, // T-PC1-05 (b)
 		Tipo:                p.Tipo,
 		CodigoGenerico:      p.CodigoGenerico,
 		PLU:                 p.PLU,

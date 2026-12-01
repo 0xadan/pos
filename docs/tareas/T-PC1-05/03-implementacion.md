@@ -160,6 +160,85 @@ Hallazgos 1, 2, 4, 5, 6, 7 y 8 de `04-revision.md`. En cada uno escribí primero
 - `make lint`: en verde.
 - Guardarraíles: 0 errores y el mismo aviso de antes en `inicio.go:164`, una línea que viene de T-PC1-04.
 
+## Parte b — pruebas primero (qa-pruebas, 2026-11-30)
+Decisión del Dueño aplicada: el precio de pack se audita (`PRECIO_PACK_CAMBIADO`) y **no** va a `HISTORIAL_PRECIO`. Incluye la resolución 3.
+
+| Archivo (`backend/`) | Pruebas | Cubre |
+| :--- | :--- | :--- |
+| `internal/shared/cuit/cuit_test.go` (nuevo) | 2 | RF-66, resolución 6 |
+| `internal/catalogo/dominio/codigo_barra_test.go` (nuevo) | 2 | RF-34, criterios 4 y 13, resolución 5 |
+| `internal/catalogo/dominio/proveedor_test.go` (nuevo) | 4 | RF-66, criterio 19, resolución 6, HU-20 |
+| `internal/catalogo/dominio/errores_test.go` | +1 caso | `codigo_barra_repetido` |
+| `internal/catalogo/servicio/codigos_test.go` (nuevo) | 12 | RF-34, RN-21, criterios 12–14, resoluciones 1, 3, 5 y 11 |
+| `internal/catalogo/servicio/proveedores_test.go` (nuevo) | 6 | RF-66, HU-20, resoluciones 2, 6, 9 y 12 |
+| `internal/catalogo/adaptadores/http/codigos_test.go` (nuevo) | 4 | API de códigos, resoluciones 1, 3 y 7 |
+| `internal/catalogo/adaptadores/http/proveedores_test.go` (nuevo) | 3 | API de proveedores, `proveedor_id`, resolución 2 |
+| `migrations/catalogo_test.go` | +3 | CHECKs de `codigo_barra` y `proveedor`, DELETE real |
+| `servicio/ayudas_test.go`, `http/ayudas_test.go` | ajuste | `datosDe` copia `ProveedorID`; el cuerpo de producto lleva `proveedor_id` (PUT completo) |
+
+**Rojo (antes de implementar), `go test -count=1 ./...`:**
+- `shared/cuit`: no compila, no existe el paquete (`no non-test Go files`).
+- `catalogo/dominio`: no compila: faltan `ValidarCodigoBarra`, `ValidarPack`, `DatosCodigoBarra`, `DatosProveedor`, `Proveedor`, `ValidarProveedor`, `ErrCodigoBarraRepetido` y `DatosProducto.ProveedorID`.
+- `catalogo/servicio`: no compila: faltan `AgregarCodigo`, `ModificarCodigo`, `QuitarCodigo`, `CrearProveedor`, `ModificarProveedor`, `Proveedor`, `Proveedores`, `BajaProveedor`, `ReactivarProveedor`, `AccionPrecioPackCambiado` y `ProveedorID`.
+- `catalogo/adaptadores/http`: compila; fallan 16 pruebas. Las de productos (también las de la parte a) dan 400 «Sobra el dato proveedor_id.». Las de proveedores dan 404 en `/api/proveedores`, porque la ruta no existe.
+- `migrations`: en verde. Es lo esperado: el esquema de 0002 ya trae las tablas.
+- El resto, en verde.
+
+**Decisiones nuevas (ESTADO.md), con pruebas en rojo:**
+- **Quitar un código con precio de pack:** una `PRECIO_PACK_CAMBIADO` con `entidad_id` = producto que lo tenía y `detalle_json` `{codigo, valor_anterior_centavos: precio, valor_nuevo_centavos: null}`.
+- **Moverlo:** dos filas en orden. La del origen (precio → null) y la del destino (null → precio nuevo).
+- **Sin precio:** no se audita. Sin PIN, 409 `falta_dueno`.
+  - Servicio: `TestQuitarCodigo_ConPrecio_Auditado`, `TestMoverCodigo_ConPrecio_Auditado`, `TestPrecioPack_FaltaDueno_Resolucion1` y `TestPrecioPack_Atomico_RN21`.
+  - HTTP: `TestAPI_Codigos_ProductoDeBajaYAuditoria` y `TestAPI_Codigos_FaltaDueno_Resolucion1`.
+- **Agregar o mover hacia un producto dado de baja:** 409 `padre_inactivo`. Quitar y mover desde uno dado de baja anda (`TestCodigo_ProductoDeBaja_Decision`, más la prueba HTTP de arriba).
+- **Proveedor dado de baja:** 409 `padre_inactivo` con el mensaje «El proveedor está dado de baja.» (`TestProducto_ProveedorID_Resolucion2` y `TestAPI_ProductoConProveedor_Resolucion2`).
+- **CUIT:** sin validar prefijos (casos `99`, `11` y `00` en `cuit_test.go` y en el dominio) y puede repetirse (`TestProveedor_CUITRepetible` y `TestAPI_Proveedores_Errores`).
+- **Rojo:** `cuit`, `dominio` y `servicio` siguen sin compilar por los mismos símbolos que faltan. `http` tiene 17 pruebas en rojo: «Sobra el dato proveedor_id.» y 404 en `/api/proveedores`.
+
+## Implementación parte b — dev-backend (2026-11-30)
+Contra las pruebas de qa-pruebas de la parte b, sin cambiar expectativas ni `0002_catalogo.sql`.
+
+| Archivo (`backend/`, salvo los que se indican) | Qué |
+| :--- | :--- |
+| `internal/shared/cuit/cuit.go` (nuevo) | `Normalizar` (guiones fuera, 11 dígitos ASCII, dígito verificador; sin prefijos) y `ErrInvalido`. |
+| `internal/catalogo/dominio/codigo_barra.go` (nuevo) | `DatosCodigoBarra`, `CodigoBarra`, `ValidarCodigoBarra` (mismas reglas que la referencia), `ValidarPack`, `MismoPrecioPack`. |
+| `internal/catalogo/dominio/proveedor.go` (nuevo) | `DatosProveedor`, `Proveedor`, `ValidarProveedor` (recorta, blancos → nil, topes de 0002, CUIT sin guiones). |
+| `internal/catalogo/dominio/{errores,producto}.go` | `ErrCodigoBarraRepetido`; `ErrProductoDeBaja` y `ErrProveedorDeBaja` (código `padre_inactivo`, mensajes «El producto está dado de baja.» y «El proveedor está dado de baja.»); `DatosProducto.ProveedorID` (> 0 si viene). |
+| `internal/catalogo/servicio/servicio.go` | `AccionPrecioPackCambiado` en `Acciones()`; el puerto suma códigos y proveedores. |
+| `internal/catalogo/servicio/codigos.go` (nuevo) | `AgregarCodigo`, `ModificarCodigo` (cambia pack y mueve), `QuitarCodigo`. `PRECIO_PACK_CAMBIADO` en la misma transacción, detalle `{codigo, valor_anterior_centavos, valor_nuevo_centavos}`, entidad = producto: alta con precio (null→p), cambio (a→b), quitar (p→null), mover (origen p→null y destino null→p', en ese orden). Sin precio no se audita ni pide Dueño. |
+| `internal/catalogo/servicio/proveedores.go` (nuevo) | ABM de proveedores sin auditoría; nombre único entre activos con `MismoNombre`; baja con productos permitida; `proveedorActivo`. |
+| `internal/catalogo/servicio/productos.go` | Alta: proveedor activo si viene. `guardar`: proveedor activo solo si cambia (resolución 2); NORMAL → otro tipo con códigos da `datos_invalidos` (resolución 3, pendiente 5 de 06-cierre). |
+| `internal/catalogo/adaptadores/sqlite/{codigos,proveedores}.go` (nuevos), `productos.go`, `repositorio.go` | Persistencia; `proveedor_id` en producto; `codigo_barra.codigo` repetido → `codigo_barra_repetido` (respaldo). Se quitó `Repositorio.base` (hallazgo 10, pendiente 5): `NuevoRepositorio(*db.Base)` conserva la firma. |
+| `internal/catalogo/adaptadores/http/{codigos,proveedores}.go` (nuevos), `productos.go`, `rutas.go` | `POST /api/productos/{id}/codigos` (201), `PUT|DELETE /api/codigos/{codigo}` (200 / 204), `/api/proveedores` (lista con `incluir_bajas`, alta 201, `GET`/`PUT {id}`, `POST …/baja|reactivar` 204). `proveedor_id` en el cuerpo y la respuesta de producto. Sin GET de códigos. |
+| `cmd/server/catalogo_test.go` | Ajuste mecánico: el cuerpo del Jamón suma `"proveedor_id": nil` (PUT completo). Lo anticipó QA (supuesto 9); la expectativa no cambia. |
+| `CHANGELOG.md` | Entrada de la segunda parte. |
+
+**Reglas aplicadas (decisiones de ESTADO.md):**
+- Agregar o mover hacia un producto dado de baja: 409 `padre_inactivo`, «El producto está dado de baja.». Cambiar el pack de un código que sigue en un producto dado de baja, quitarlo o moverlo desde ahí: permitido.
+- Destino de un movimiento inexistente: 400 (`datos_invalidos`, como la categoría); producto inexistente en el alta (`POST productos/{id}/codigos`): 404.
+- Orden de chequeos del destino: existe → activo → NORMAL.
+- `ModificarCodigo` sin cambios (mismo producto, unidades y precio) no escribe ni toca `updated_at`.
+- Código mal formado: `PUT` da 400; `DELETE` da 404 (no puede estar cargado).
+
+**Resultado:**
+- `make test`: en verde, 1424 pruebas y subpruebas, sin fallas.
+- `go test -race -count=1` en catálogo y `cmd/server`: en verde.
+- `make lint` (vet, staticcheck, build sin CGO, gofmt): en verde.
+- `make guardarrailes BASE=a2c2984`: 0 errores, 0 avisos.
+
+## Correcciones de la revisión, parte b (dev-backend, 2026-11-30)
+Todos los revisores aprobaron; estas son las correcciones pedidas.
+
+| # | Prueba | Corrección |
+| :--- | :--- | :--- |
+| 1 (IMPORTANTE, fiscal) | `shared/cuit`: `TestNormalizar_GuionesEnCualquierPosicion_RF66` y `TestNormalizar_NoRecortaEspacios_RF66` (pasan: fijan lo que ya hacía) | Comentario del paquete: `Normalizar` solo verifica 11 dígitos, guiones en cualquier posición y dígito verificador; no valida prefijos ni recorta espacios (recorta quien llama, como `ValidarProveedor`). PC-3 decide si agrega validación propia para la CUIT emisora (RN-16). |
+| 2 | `servicio`: `TestPrecioPack_DetalleConUnidades_RN21`. **Falló antes** (claves ausentes) | `detalle_json` de `PRECIO_PACK_CAMBIADO` suma `unidades_anterior` y `unidades_nueva` (siempre presentes; null cuando el producto no tenía o no se queda con el código: alta, quitar y cada lado de una movida). Cuándo se audita no cambió. |
+| 3 | `adaptadores/sqlite/respaldo_test.go` (nuevo): `TestRespaldo_CodigoRepetido_RF34`, `TestRespaldo_ProveedorRepetido_RF66` (alta y modificación, con mayúsculas) | Sin cambio de código. Comprobé con una mutación (sin los casos de `traducirUnico`) que las dos fallan. |
+| 4 | `servicio`: `TestCodigo_CambiarPackEnProductoDeBaja` (pasa: fija la decisión) | Sin cambio de código: cambiar el pack de un código que sigue en un producto dado de baja anda y deja `PRECIO_PACK_CAMBIADO`. |
+| 5 | — | CHANGELOG: la parte b dice que un código no puede ser 01–09 ni 100–399; de la parte a se sacó «Los proveedores y los códigos de barras llegan en la segunda parte». |
+
+**Resultado:** `make test` en verde (1442 pruebas y subpruebas, sin fallas); `make lint` en verde; `-race` en catálogo y `shared/cuit` en verde; guardarraíles 0 errores y 0 avisos.
+
 ## Desvíos del plan
 | Desvío | Motivo | ¿Visible para el Dueño? | Aprobado |
 | :--- | :--- | :--- | :--- |
@@ -174,3 +253,6 @@ Hallazgos 1, 2, 4, 5, 6, 7 y 8 de `04-revision.md`. En cada uno escribí primero
 | `CambiarPrecios` recibe `PreciosACambiar` (nil = no cambia) en lugar de `Precios` | Hallazgo 2 de la revisión; contrato en el ADR 0007 | No | Revisión ronda 1 |
 | Triggers `*_sin_reemplazo` también en los maestros | Hallazgo 4: sin ellos, una conexión sin `recursive_triggers` pisaba un maestro | No | Revisión ronda 1 |
 | ADR 0007 queda en "propuesta" | Se acepta en el cierre (hallazgo 9) | No | — |
+| `cmd/server/catalogo_test.go` suma `proveedor_id: null` al cuerpo (parte b, dev-backend) | La resolución 7 exige el PUT completo; QA lo anticipó en el supuesto 9. No cambia la expectativa | No | — |
+| `NuevoRepositorio(*db.Base)` conserva el parámetro aunque ya no lo guarda | Pendiente 5 (hallazgo 10): se quitó `Repositorio.base`, sin tocar el armado ni las pruebas | No | — |
+| Movimiento a un producto inexistente da 400 y alta en uno inexistente da 404 | Lo fijan las pruebas (el destino del PUT va en el cuerpo, como la categoría) | No | — |

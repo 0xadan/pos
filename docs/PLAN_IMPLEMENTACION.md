@@ -46,7 +46,7 @@ Dependencias entre etapas: cada tarea supone hechas todas las anteriores de la l
 
 **Catálogo y migración**
 
-- [ ] **T-PC1-05 Catálogo y proveedores.** Rubros, categorías, productos (`NORMAL`, `PRECIO_LIBRE` con código `01`–`09`, `PESABLE` con PLU y precio/kg), margen estimado, marca, códigos múltiples con pack (RF-34), historial de precio y costo (RF-37), genéricos iniciales de RF-59, ABM de proveedores (RF-66). Todo por API.
+- [x] **T-PC1-05 Catálogo y proveedores.** Rubros, categorías, productos (`NORMAL`, `PRECIO_LIBRE` con código `01`–`09`, `PESABLE` con PLU y precio/kg), margen estimado, marca, códigos múltiples con pack (RF-34), historial de precio y costo (RF-37), genéricos iniciales de RF-59, ABM de proveedores (RF-66). Todo por API.
   *Acepta:* ABM por API con pruebas; cambiar un precio deja historial; no se pueden repetir referencia, código genérico ni PLU entre productos activos.
 - [ ] **T-PC1-06 Importador StarPOS (CSV).** Detección de separador y codificación, mapeo de columnas, descarte de códigos con letras que son genéricos (`Ver1356` → lo cubre `04`), renumeración del resto y de los choques con genéricos o PLU, duplicados, resumen (RF-49). **[Bloquea: pendiente 10]**
   *Acepta:* importa los CSV de `testdata/starpos/` con acentos correctos y cumple CP-12.

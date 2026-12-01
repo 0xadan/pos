@@ -37,6 +37,7 @@ type DatosProducto struct {
 	Nombre              string
 	Marca               *string
 	CategoriaID         int64
+	ProveedorID         *int64 // opcional (RF-66)
 	Tipo                Tipo
 	CodigoGenerico      *string
 	PLU                 *int64
@@ -139,6 +140,9 @@ func ValidarProducto(d DatosProducto) (DatosProducto, error) {
 	}
 	if d.CategoriaID <= 0 {
 		return d, DatosInvalidos("Falta la categoría.")
+	}
+	if d.ProveedorID != nil && *d.ProveedorID <= 0 {
+		return d, DatosInvalidos("Ese proveedor no existe.")
 	}
 	if d.CostoCentavos < 0 ||
 		(d.PrecioVentaCentavos != nil && *d.PrecioVentaCentavos < 0) ||

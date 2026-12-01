@@ -13,4 +13,4 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0004 | Dinero, cantidades y redondeos (`shared/dinero`) | aceptada (2026-11-29); punto de redondeo de efectivo reemplazado por la propuesta 0002 | T-PC1-02 |
 | 0005 | Base SQLite, migraciones, outbox y auditoría | aceptada (2026-11-29); implementada en las partes (a) y (b) de T-PC1-03 (la (b), 2026-11-30). La cola fiscal con orden por CUIT + PV va en un ADR de PC-3 | T-PC1-03 |
 | 0006 | Secretos, PIN del Dueño y primer arranque (PIN, pepper y `dueno-pin`, pendientes de la parte (b)) | aceptada en la parte (a) (2026-11-30); la (b) completa el PIN | T-PC1-04 |
-| 0007 | Módulo de catálogo: paquetes, API y esquema | aceptada (2026-11-30); implementada la parte (a) | T-PC1-05 |
+| 0007 | Módulo de catálogo: paquetes, API y esquema | aceptada (2026-11-30); implementadas las partes (a) y (b). Destino inexistente: mover da 400, agregar da 404. La auditoría del pack incluye las unidades | T-PC1-05 |

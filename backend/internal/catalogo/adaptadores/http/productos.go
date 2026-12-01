@@ -20,6 +20,7 @@ type productoEntrada struct {
 	Nombre              string  `json:"nombre"`
 	Marca               *string `json:"marca"`
 	CategoriaID         int64   `json:"categoria_id"`
+	ProveedorID         *int64  `json:"proveedor_id"`
 	Tipo                string  `json:"tipo"`
 	CodigoGenerico      *string `json:"codigo_generico"`
 	PLU                 *int64  `json:"plu"`
@@ -31,7 +32,7 @@ type productoEntrada struct {
 
 // camposProducto: campo → admite null.
 var camposProducto = map[string]bool{
-	"referencia": true, "nombre": false, "marca": true, "categoria_id": false, "tipo": false,
+	"referencia": true, "nombre": false, "marca": true, "categoria_id": false, "proveedor_id": true, "tipo": false,
 	"codigo_generico": true, "plu": true, "costo_centavos": false, "precio_venta_centavos": true,
 	"precio_kg_centavos": true, "margen_estimado_pb": true,
 }
@@ -58,6 +59,7 @@ func (e productoEntrada) datos() dominio.DatosProducto {
 		Nombre:              e.Nombre,
 		Marca:               e.Marca,
 		CategoriaID:         e.CategoriaID,
+		ProveedorID:         e.ProveedorID,
 		Tipo:                dominio.Tipo(e.Tipo),
 		CodigoGenerico:      e.CodigoGenerico,
 		PLU:                 e.PLU,
@@ -74,6 +76,7 @@ type productoSalida struct {
 	Nombre              string  `json:"nombre"`
 	Marca               *string `json:"marca"`
 	CategoriaID         int64   `json:"categoria_id"`
+	ProveedorID         *int64  `json:"proveedor_id"`
 	Tipo                string  `json:"tipo"`
 	CodigoGenerico      *string `json:"codigo_generico"`
 	PLU                 *int64  `json:"plu"`
@@ -96,6 +99,7 @@ func salidaProducto(p dominio.Producto) productoSalida {
 		Nombre:              p.Nombre,
 		Marca:               p.Marca,
 		CategoriaID:         p.CategoriaID,
+		ProveedorID:         p.ProveedorID,
 		Tipo:                string(p.Tipo),
 		CodigoGenerico:      p.CodigoGenerico,
 		PLU:                 p.PLU,

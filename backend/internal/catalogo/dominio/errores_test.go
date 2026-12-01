@@ -28,6 +28,7 @@ func TestErrores_CodigosYMensajes(t *testing.T) {
 		{dominio.ErrTieneActivos, "tiene_activos"},
 		{dominio.ErrPadreInactivo, "padre_inactivo"},
 		{dominio.ErrFaltaDueno, "falta_dueno"},
+		{dominio.ErrCodigoBarraRepetido, "codigo_barra_repetido"}, // T-PC1-05 (b), RF-34
 	}
 	jerga := []string{"sql", "constraint", "unique", "null", "foreign", "error:", "tx", "check"}
 	vistos := map[string]bool{}

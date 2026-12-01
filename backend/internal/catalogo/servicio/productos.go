@@ -82,6 +82,11 @@ func (s *Servicio) CrearProducto(ctx context.Context, d dominio.DatosProducto) (
 		if err := s.categoriaActiva(ctx, tx, d.CategoriaID); err != nil {
 			return err
 		}
+		if d.ProveedorID != nil {
+			if err := s.proveedorActivo(ctx, tx, *d.ProveedorID); err != nil {
+				return err
+			}
+		}
 		if err := s.sinRepetidos(ctx, tx, d, 0); err != nil {
 			return err
 		}
@@ -109,7 +114,9 @@ func (s *Servicio) CrearProducto(ctx context.Context, d dominio.DatosProducto) (
 
 // ModificarProducto reemplaza los datos del producto (PUT completo). Si
 // cambian precio, precio/kg o costo, deja historial MANUAL y auditoría en la
-// misma transacción (RF-37, RN-21).
+// misma transacción (RF-37, RN-21). Un NORMAL con códigos de barras no pasa
+// a otro tipo (resolución 3) y un proveedor nuevo tiene que estar activo
+// (resolución 2).
 func (s *Servicio) ModificarProducto(ctx context.Context, id int64, d dominio.DatosProducto) (dominio.Producto, error) {
 	d, err := dominio.ValidarProducto(d)
 	if err != nil {
@@ -181,6 +188,22 @@ func (s *Servicio) guardar(ctx context.Context, tx db.Ejecutor, actual dominio.P
 			return dominio.Producto{}, dominio.DatosInvalidos("Esa categoría no existe.")
 		} else if err != nil {
 			return dominio.Producto{}, err
+		}
+	}
+	if d.ProveedorID != nil && (actual.ProveedorID == nil || *actual.ProveedorID != *d.ProveedorID) {
+		// Resolución 2: el proveedor activo se exige solo si cambia.
+		if err := s.proveedorActivo(ctx, tx, *d.ProveedorID); err != nil {
+			return dominio.Producto{}, err
+		}
+	}
+	if actual.Tipo == dominio.TipoNormal && d.Tipo != dominio.TipoNormal {
+		// Resolución 3: solo los NORMAL llevan códigos; primero se quitan.
+		n, err := s.repo.ContarCodigos(ctx, tx, actual.ID)
+		if err != nil {
+			return dominio.Producto{}, err
+		}
+		if n > 0 {
+			return dominio.Producto{}, dominio.DatosInvalidos("Primero quitá los códigos de barras: solo los productos normales los llevan.")
 		}
 	}
 	if actual.Activo {
