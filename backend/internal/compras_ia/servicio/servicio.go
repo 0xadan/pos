@@ -16,6 +16,7 @@ import (
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/reloj"
+	"pos/backend/internal/shared/sesion"
 	"pos/backend/internal/shared/usuarios"
 )
 
@@ -58,18 +59,17 @@ type Autorizador interface {
 
 // Deps son las dependencias del servicio.
 type Deps struct {
-	Base          *db.Base
-	Reloj         reloj.Reloj
-	Auditoria     *auditoria.Servicio
-	Almacen       AlmacenClave
-	Catalogo      LectorCatalogo
-	LLM           dominio.LLM
-	Autorizador   Autorizador
-	Config        Config
-	IAHabilitada  bool
-	DuenoID       int64
-	DispositivoID int64
-	Logger        *slog.Logger
+	Base         *db.Base
+	Reloj        reloj.Reloj
+	Auditoria    *auditoria.Servicio
+	Almacen      AlmacenClave
+	Catalogo     LectorCatalogo
+	LLM          dominio.LLM
+	Autorizador  Autorizador
+	Config       Config
+	IAHabilitada bool
+	DuenoID      int64
+	Logger       *slog.Logger
 }
 
 // Servicio es el caso de uso de la IA.
@@ -125,6 +125,11 @@ type detalleClave struct {
 	Origen    string `json:"origen"`
 }
 
+// ErrSinDispositivo: el pedido no trae el dispositivo de la sesión (una ruta
+// que no pasó por sesion.Exigir, o la terminal sin sesion.ConDispositivo).
+// Es un error de armado: sale como 500.
+var ErrSinDispositivo = errors.New("pedido sin dispositivo de sesión")
+
 // GuardarClave valida la clave, pide el PIN del Dueño y, en una
 // transacción, la guarda cifrada y audita "cargada" o "reemplazada".
 // Errores: dominio.ErrClaveInvalida (sin pedir el PIN) y los de
@@ -133,7 +138,7 @@ func (s *Servicio) GuardarClave(ctx context.Context, pin, clave registro.Secreto
 	if err := dominio.ValidarClave(clave); err != nil {
 		return err
 	}
-	aut, err := s.autorizar(ctx, pin)
+	disp, aut, err := s.autorizar(ctx, pin)
 	if err != nil {
 		return err
 	}
@@ -146,14 +151,14 @@ func (s *Servicio) GuardarClave(ctx context.Context, pin, clave registro.Secreto
 		if reemplazo {
 			op = operacionReemplazo
 		}
-		return s.auditar(ctx, tx, aut, op, origen)
+		return s.auditar(ctx, tx, disp, aut, op, origen)
 	})
 }
 
 // BorrarClave pide el PIN del Dueño y borra la clave, auditando "borrada".
 // Si no había clave, termina bien sin auditar.
 func (s *Servicio) BorrarClave(ctx context.Context, pin registro.Secreto, origen string) error {
-	aut, err := s.autorizar(ctx, pin)
+	disp, aut, err := s.autorizar(ctx, pin)
 	if err != nil {
 		return err
 	}
@@ -162,30 +167,35 @@ func (s *Servicio) BorrarClave(ctx context.Context, pin registro.Secreto, origen
 		if err != nil || !habia {
 			return err
 		}
-		return s.auditar(ctx, tx, aut, operacionBorrada, origen)
+		return s.auditar(ctx, tx, disp, aut, operacionBorrada, origen)
 	})
 }
 
-// autorizar pide el PIN del Dueño para CONFIGURACION_CAMBIADA (RN-21).
-func (s *Servicio) autorizar(ctx context.Context, pin registro.Secreto) (usuarios.Autorizacion, error) {
+// autorizar toma el dispositivo de la sesión y pide el PIN del Dueño para
+// CONFIGURACION_CAMBIADA (RN-21). Sin dispositivo no pide el PIN.
+func (s *Servicio) autorizar(ctx context.Context, pin registro.Secreto) (int64, usuarios.Autorizacion, error) {
+	disp, ok := sesion.DispositivoDe(ctx)
+	if !ok {
+		return 0, usuarios.Autorizacion{}, ErrSinDispositivo
+	}
 	aut, err := s.d.Autorizador.RequierePIN(ctx, usuarios.Solicitud{
 		Accion:        auditoria.AccionConfiguracionCambiada,
 		OperadorID:    s.d.DuenoID,
-		DispositivoID: s.d.DispositivoID,
+		DispositivoID: disp.ID,
 		PIN:           pin,
 	})
 	if err != nil {
-		return usuarios.Autorizacion{}, fmt.Errorf("autorizar el cambio de la clave de la IA: %w", err)
+		return 0, usuarios.Autorizacion{}, fmt.Errorf("autorizar el cambio de la clave de la IA: %w", err)
 	}
-	return aut, nil
+	return disp.ID, aut, nil
 }
 
-func (s *Servicio) auditar(ctx context.Context, tx db.Ejecutor, aut usuarios.Autorizacion, operacion, origen string) error {
+func (s *Servicio) auditar(ctx context.Context, tx db.Ejecutor, dispositivoID int64, aut usuarios.Autorizacion, operacion, origen string) error {
 	por := aut.AutorizadoPor
 	_, err := s.d.Auditoria.Registrar(ctx, tx, auditoria.Entrada{
 		UsuarioID:     s.d.DuenoID,
 		AutorizadoPor: &por,
-		DispositivoID: s.d.DispositivoID,
+		DispositivoID: dispositivoID,
 		Accion:        auditoria.AccionConfiguracionCambiada,
 		Entidad:       entidadAuditoria,
 		Detalle:       detalleClave{Ajuste: ajusteClave, Operacion: operacion, Origen: origen},

@@ -22,11 +22,24 @@ import (
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/servidor"
+	"pos/backend/internal/shared/sesion"
 	"pos/backend/internal/shared/usuarios"
 	"pos/backend/migrations"
 )
 
 var inicio = time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+
+// cajaPC es «Caja PC» (0001_inicial.sql: la primera fila de dispositivo).
+var cajaPC = sesion.Dispositivo{ID: 1, Nombre: "Caja PC", Tipo: "CAJA"}
+
+// conCaja hace de sesion.Exigir con la cookie de «Caja PC»: pone el
+// dispositivo en el contexto de cada pedido (T-PC1-08 a: el dispositivo de
+// la auditoría sale de la sesión).
+func conCaja(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.ServeHTTP(w, r.WithContext(sesion.ConDispositivo(r.Context(), cajaPC)))
+	})
+}
 
 type api struct {
 	t     *testing.T
@@ -62,7 +75,7 @@ func armarAPI(t *testing.T, conDueno bool) *api {
 	r := reloj.NuevoFalso(inicio)
 	aud := auditoria.NuevoServicio(r, b, servicio.Acciones()...)
 	svc := servicio.Nuevo(b, sqlite.NuevoRepositorio(b), r, aud)
-	a := &api{t: t, base: b, reloj: r, mux: servidor.NuevoMux("v-prueba", catalogohttp.Rutas(svc))}
+	a := &api{t: t, base: b, reloj: r, mux: conCaja(servidor.NuevoMux("v-prueba", catalogohttp.Rutas(svc)))}
 	if conDueno {
 		u, _, err := usuarios.NuevoServicio(b, r, nil, aud).AsegurarDueno(t.Context())
 		if err != nil {

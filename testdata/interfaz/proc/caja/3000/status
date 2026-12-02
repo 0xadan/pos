@@ -1,0 +1,18 @@
+Name:	bash
+Umask:	0022
+State:	S (sleeping)
+Tgid:	3000
+Ngid:	0
+Pid:	3000
+PPid:	20000
+TracerPid:	0
+Uid:	1000	1000	1000	1000
+Gid:	1000	1000	1000	1000
+VmPeak:	 24576 kB
+VmSize:	 18432 kB
+VmHWM:	 6144 kB
+VmRSS:	 6144 kB
+RssAnon:	 3072 kB
+RssFile:	 3072 kB
+RssShmem:	       0 kB
+Threads:	4

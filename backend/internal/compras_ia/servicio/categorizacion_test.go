@@ -43,18 +43,17 @@ func nuevoEntornoCat(t *testing.T, ajustar func(*servicio.Deps)) *entorno {
 	catSvc := catservicio.Nuevo(e.base, catsqlite.NuevoRepositorio(e.base), e.reloj,
 		auditoria.NuevoServicio(e.reloj, e.base, catservicio.Acciones()...))
 	d := servicio.Deps{
-		Base:          e.base,
-		Reloj:         e.reloj,
-		Auditoria:     auditoria.NuevoServicio(e.reloj, e.base, append(usuarios.Acciones(), auditoria.AccionConfiguracionCambiada)...),
-		Almacen:       sqlite.NuevoAlmacenClave(e.cifrador),
-		Catalogo:      lectorcat.NuevoLector(catSvc),
-		LLM:           e.llm,
-		Autorizador:   e.aut,
-		Config:        servicio.ConfigPorDefecto(),
-		IAHabilitada:  true,
-		DuenoID:       e.dueno,
-		DispositivoID: e.caja,
-		Logger:        slog.New(slog.NewTextHandler(e.log, &slog.HandlerOptions{Level: slog.LevelDebug})),
+		Base:         e.base,
+		Reloj:        e.reloj,
+		Auditoria:    auditoria.NuevoServicio(e.reloj, e.base, append(usuarios.Acciones(), auditoria.AccionConfiguracionCambiada)...),
+		Almacen:      sqlite.NuevoAlmacenClave(e.cifrador),
+		Catalogo:     lectorcat.NuevoLector(catSvc),
+		LLM:          e.llm,
+		Autorizador:  e.aut,
+		Config:       servicio.ConfigPorDefecto(),
+		IAHabilitada: true,
+		DuenoID:      e.dueno,
+		Logger:       slog.New(slog.NewTextHandler(e.log, &slog.HandlerOptions{Level: slog.LevelDebug})),
 	}
 	if ajustar != nil {
 		ajustar(&d)
@@ -65,7 +64,7 @@ func nuevoEntornoCat(t *testing.T, ajustar func(*servicio.Deps)) *entorno {
 
 func (e *entorno) cargarClave() {
 	e.t.Helper()
-	if err := e.svc.GuardarClave(e.t.Context(), pinBueno, centinela, servicio.OrigenAPI); err != nil {
+	if err := e.svc.GuardarClave(conCaja(e.t), pinBueno, centinela, servicio.OrigenAPI); err != nil {
 		e.t.Fatalf("GuardarClave = %v", err)
 	}
 }
@@ -166,7 +165,7 @@ func TestSugerir_NoEscribe_HU05(t *testing.T) {
 	antes := e.foto()
 
 	// Sin Responder: el falso propone Almacén / "Almacén" (primera ≠ General), sin marca, 50 %.
-	res, err := e.svc.SugerirCategorias(t.Context(), servicio.PedidoSugerencia{})
+	res, err := e.svc.SugerirCategorias(conCaja(t), servicio.PedidoSugerencia{})
 	if err != nil {
 		t.Fatalf("SugerirCategorias = %v", err)
 	}
@@ -217,7 +216,7 @@ func TestSugerir_NoEscribe_HU05(t *testing.T) {
 			}
 			return out, nil
 		}
-		res, err := e.svc.SugerirCategorias(t.Context(), servicio.PedidoSugerencia{})
+		res, err := e.svc.SugerirCategorias(conCaja(t), servicio.PedidoSugerencia{})
 		if err != nil {
 			t.Fatalf("SugerirCategorias = %v", err)
 		}
@@ -242,7 +241,7 @@ func TestSugerir_Paginacion(t *testing.T) {
 	c := e.producto("Galletitas Criollitas", "", general)
 	arroz := e.producto("Arroz Gallo 1kg", "Gallo", catAlmacen)
 
-	res, err := e.svc.SugerirCategorias(t.Context(), servicio.PedidoSugerencia{})
+	res, err := e.svc.SugerirCategorias(conCaja(t), servicio.PedidoSugerencia{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,7 +251,7 @@ func TestSugerir_Paginacion(t *testing.T) {
 	if res.SiguienteDesdeID == nil || *res.SiguienteDesdeID < b {
 		t.Fatalf("siguiente = %v; quiero ≥ %d", res.SiguienteDesdeID, b)
 	}
-	res, err = e.svc.SugerirCategorias(t.Context(), servicio.PedidoSugerencia{DesdeID: *res.SiguienteDesdeID})
+	res, err = e.svc.SugerirCategorias(conCaja(t), servicio.PedidoSugerencia{DesdeID: *res.SiguienteDesdeID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +259,7 @@ func TestSugerir_Paginacion(t *testing.T) {
 		t.Errorf("segundo lote = %+v; quiero solo %d", res.Sugerencias, c)
 	}
 
-	res, err = e.svc.SugerirCategorias(t.Context(), servicio.PedidoSugerencia{Limite: 1})
+	res, err = e.svc.SugerirCategorias(conCaja(t), servicio.PedidoSugerencia{Limite: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,14 +270,14 @@ func TestSugerir_Paginacion(t *testing.T) {
 	// Otra categoría: no es General, así que la categoría viene destildada.
 	// (Límite 2: en Almacén/Almacén están antes los genéricos 05 y 06 del
 	// inicio, que no se mandan; un lote puede venir vacío con siguiente.)
-	res, err = e.svc.SugerirCategorias(t.Context(), servicio.PedidoSugerencia{CategoriaID: &catAlmacen, Limite: 2})
+	res, err = e.svc.SugerirCategorias(conCaja(t), servicio.PedidoSugerencia{CategoriaID: &catAlmacen, Limite: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(res.Sugerencias) != 0 || res.SiguienteDesdeID == nil {
 		t.Errorf("primer lote de Almacén = %+v; quiero vacío (solo genéricos) y con siguiente", res)
 	}
-	res, err = e.svc.SugerirCategorias(t.Context(), servicio.PedidoSugerencia{CategoriaID: &catAlmacen, Limite: 10})
+	res, err = e.svc.SugerirCategorias(conCaja(t), servicio.PedidoSugerencia{CategoriaID: &catAlmacen, Limite: 10})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -298,7 +297,7 @@ func TestSugerir_FlagApagado(t *testing.T) {
 	e.cargarClave()
 	e.producto("Yerba Playadito 1kg", "", e.categoriaID("Almacén", "General"))
 	antes := e.foto()
-	_, err := e.svc.SugerirCategorias(t.Context(), servicio.PedidoSugerencia{})
+	_, err := e.svc.SugerirCategorias(conCaja(t), servicio.PedidoSugerencia{})
 	if !errors.Is(err, dominio.ErrIADesactivada) {
 		t.Fatalf("SugerirCategorias = %v; quiero ErrIADesactivada", err)
 	}
@@ -313,7 +312,7 @@ func TestSugerir_SinClave(t *testing.T) {
 	e := nuevoEntornoCat(t, nil)
 	e.producto("Yerba Playadito 1kg", "", e.categoriaID("Almacén", "General"))
 	antes := e.foto()
-	_, err := e.svc.SugerirCategorias(t.Context(), servicio.PedidoSugerencia{})
+	_, err := e.svc.SugerirCategorias(conCaja(t), servicio.PedidoSugerencia{})
 	if !errors.Is(err, dominio.ErrSinClave) {
 		t.Fatalf("SugerirCategorias = %v; quiero ErrSinClave", err)
 	}
@@ -337,7 +336,7 @@ func TestSugerir_ClaveDanada(t *testing.T) {
 	antes := e.foto()
 	e.log.Reset()
 
-	_, err = e.svc.SugerirCategorias(t.Context(), servicio.PedidoSugerencia{})
+	_, err = e.svc.SugerirCategorias(conCaja(t), servicio.PedidoSugerencia{})
 	if !errors.Is(err, cifrado.ErrSecretoDanado) {
 		t.Fatalf("SugerirCategorias = %v; quiero ErrSecretoDanado", err)
 	}
@@ -358,7 +357,7 @@ func TestSugerir_LoteVacio_NoLlama(t *testing.T) {
 	// Solo el arroz, fuera de General; en General solo hay genéricos del inicio o nada.
 	e.producto("Arroz Gallo 1kg", "Gallo", e.categoriaID("Almacén", "Almacén"))
 	antes := e.foto()
-	res, err := e.svc.SugerirCategorias(t.Context(), servicio.PedidoSugerencia{})
+	res, err := e.svc.SugerirCategorias(conCaja(t), servicio.PedidoSugerencia{})
 	if err != nil {
 		t.Fatalf("SugerirCategorias = %v", err)
 	}
@@ -388,7 +387,7 @@ func TestSugerir_Timeout(t *testing.T) {
 			return nil, nil
 		}
 		desde := time.Now()
-		res, err := e.svc.SugerirCategorias(t.Context(), servicio.PedidoSugerencia{})
+		res, err := e.svc.SugerirCategorias(conCaja(t), servicio.PedidoSugerencia{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -431,7 +430,7 @@ func TestSugerir_ErroresLLM(t *testing.T) {
 				return []dominio.SugerenciaCruda{{ProductoID: 1, RubroID: 1, Categoria: "x"}}, errLLM
 			}
 			antes := e.foto()
-			res, err := e.svc.SugerirCategorias(t.Context(), servicio.PedidoSugerencia{})
+			res, err := e.svc.SugerirCategorias(conCaja(t), servicio.PedidoSugerencia{})
 			if !errors.Is(err, errLLM) {
 				t.Fatalf("SugerirCategorias = %v; quiero %v", err, errLLM)
 			}
@@ -464,7 +463,7 @@ func TestSugerir_PedidoInvalido(t *testing.T) {
 		"categoría 0":     {CategoriaID: &cero},
 	} {
 		t.Run(nombre, func(t *testing.T) {
-			if _, err := e.svc.SugerirCategorias(t.Context(), p); !errors.Is(err, dominio.ErrPedidoInvalido) {
+			if _, err := e.svc.SugerirCategorias(conCaja(t), p); !errors.Is(err, dominio.ErrPedidoInvalido) {
 				t.Errorf("SugerirCategorias = %v; quiero ErrPedidoInvalido", err)
 			}
 		})
@@ -472,7 +471,7 @@ func TestSugerir_PedidoInvalido(t *testing.T) {
 	if n := len(e.llm.Llamadas()); n != 0 {
 		t.Errorf("el LLM se llamó %d veces", n)
 	}
-	if _, err := e.svc.SugerirCategorias(t.Context(), servicio.PedidoSugerencia{Limite: servicio.MaxLimite}); err != nil {
+	if _, err := e.svc.SugerirCategorias(conCaja(t), servicio.PedidoSugerencia{Limite: servicio.MaxLimite}); err != nil {
 		t.Errorf("límite %d = %v; quiero sin error", servicio.MaxLimite, err)
 	}
 }

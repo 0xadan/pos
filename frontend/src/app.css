@@ -1,0 +1,14 @@
+/* Tailwind 4 y base de la caja. Fuentes del sistema (offline, sin @font-face). */
+@import 'tailwindcss';
+
+html,
+body {
+  touch-action: manipulation;
+  overscroll-behavior: none;
+  user-select: none;
+}
+
+input,
+textarea {
+  user-select: text;
+}

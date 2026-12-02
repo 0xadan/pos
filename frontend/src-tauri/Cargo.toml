@@ -1,0 +1,24 @@
+# Ventana de la caja con Tauri 2 (ADR 0001, opción Tauri). Abre la interfaz
+# que sirve el backend local en http://127.0.0.1:7070/ (mismo origen, sin
+# IPC). Versiones exactas (CLAUDE.md, Stack); Cargo.lock versionado.
+# T-PC1-08 (b).
+[package]
+name = "pos-caja"
+version = "0.1.0"
+description = "Ventana de la caja del POS"
+edition = "2021"
+rust-version = "1.92"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "=2.8.0", features = [] }
+
+[dependencies]
+tauri = { version = "=2.13.0", features = [] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

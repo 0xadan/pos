@@ -16,12 +16,23 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"pos/backend/internal/shared/registro"
+	"pos/backend/internal/shared/sesion"
 )
 
 type clienteAPI struct {
 	t      *testing.T
 	addr   string
 	client *http.Client
+	cookie registro.Secreto // pos_sesion; vacío = sin sesión
+}
+
+// ponerCookie agrega la cookie de sesión (si hay) salvo que el pedido ya traiga una.
+func (c clienteAPI) ponerCookie(req *http.Request) {
+	if c.cookie != "" && req.Header.Get("Cookie") == "" {
+		req.AddCookie(&http.Cookie{Name: sesion.NombreCookie, Value: string(c.cookie)})
+	}
 }
 
 func (c clienteAPI) pedir(metodo, ruta string, cuerpo any, cabeceras map[string]string) (int, []byte) {
@@ -48,6 +59,7 @@ func (c clienteAPI) pedir(metodo, ruta string, cuerpo any, cabeceras map[string]
 		}
 		req.Header.Set(k, v)
 	}
+	c.ponerCookie(req)
 	resp, err := c.client.Do(req)
 	if err != nil {
 		c.t.Fatalf("%s %s: %v", metodo, ruta, err)
@@ -61,6 +73,7 @@ func TestRun_CatalogoPorAPI(t *testing.T) {
 	env, dir := envBase(t)
 	e := arrancar(t, env)
 	c := clienteAPI{t: t, addr: e.addr, client: &http.Client{Timeout: 5 * time.Second}}
+	c.cookie = sembrarSesion(t, dir)
 
 	// Host u Origin ajenos: 403 también en /api.
 	if s, _ := c.pedir("GET", "/api/rubros", nil, map[string]string{"Host": "localhost"}); s != http.StatusForbidden {
@@ -181,6 +194,7 @@ func (c clienteAPI) pedirMultipart(ruta, nombreArchivo string, archivo []byte, o
 		}
 		req.Header.Set(k, v)
 	}
+	c.ponerCookie(req)
 	resp, err := c.client.Do(req)
 	if err != nil {
 		c.t.Fatalf("POST %s: %v", ruta, err)
@@ -198,6 +212,7 @@ func TestRun_ImportadorStarPOS_ProtegerOrigenYConfig(t *testing.T) {
 	env, dir := envBase(t)
 	e := arrancar(t, env)
 	c := clienteAPI{t: t, addr: e.addr, client: &http.Client{Timeout: 5 * time.Second}}
+	c.cookie = sembrarSesion(t, dir)
 
 	if s, _ := c.pedir("GET", "/api/catalogo/importar/starpos/config", nil, map[string]string{"Host": "localhost"}); s != http.StatusForbidden {
 		t.Errorf("GET config con Host ajeno = %d; quiero 403", s)

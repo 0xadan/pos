@@ -1,0 +1,18 @@
+Name:	pos-server
+Umask:	0022
+State:	S (sleeping)
+Tgid:	1500
+Ngid:	0
+Pid:	1500
+PPid:	1
+TracerPid:	0
+Uid:	1000	1000	1000	1000
+Gid:	1000	1000	1000	1000
+VmPeak:	 245760 kB
+VmSize:	 184320 kB
+VmHWM:	 61440 kB
+VmRSS:	 61440 kB
+RssAnon:	 30720 kB
+RssFile:	 30720 kB
+RssShmem:	       0 kB
+Threads:	4

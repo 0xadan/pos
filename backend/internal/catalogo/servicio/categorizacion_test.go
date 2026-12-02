@@ -36,7 +36,7 @@ func (e *entorno) sinMarca(ref, nombre string) dominio.Producto {
 
 func (e *entorno) leer(id int64) dominio.Producto {
 	e.t.Helper()
-	p, err := e.svc.Producto(e.t.Context(), id)
+	p, err := e.svc.Producto(conCaja(e.t), id)
 	if err != nil {
 		e.t.Fatalf("Producto(%d): %v", id, err)
 	}
@@ -80,7 +80,7 @@ func conMarca(c dominio.CambioCategorizacion, m string) dominio.CambioCategoriza
 
 func (e *entorno) aplicar(items ...dominio.CambioCategorizacion) dominio.ResultadoCategorizacion {
 	e.t.Helper()
-	res, err := e.svc.AplicarCategorizacion(e.t.Context(), items)
+	res, err := e.svc.AplicarCategorizacion(conCaja(e.t), items)
 	if err != nil {
 		e.t.Fatalf("AplicarCategorizacion = %v", err)
 	}
@@ -188,11 +188,11 @@ func TestAplicar_ReutilizaActiva(t *testing.T) {
 	}
 
 	t.Run("de baja no se reutiliza", func(t *testing.T) {
-		vieja, err := e.svc.CrearCategoria(t.Context(), dominio.DatosCategoria{RubroID: almacen, Nombre: "Viejas", MargenObjetivoPB: 2500})
+		vieja, err := e.svc.CrearCategoria(conCaja(t), dominio.DatosCategoria{RubroID: almacen, Nombre: "Viejas", MargenObjetivoPB: 2500})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := e.svc.BajaCategoria(t.Context(), vieja.ID); err != nil {
+		if err := e.svc.BajaCategoria(conCaja(t), vieja.ID); err != nil {
 			t.Fatal(err)
 		}
 		yerba := e.sinMarca("4001", "Yerba Playadito 1kg")
@@ -259,7 +259,7 @@ func TestAplicar_Invalidos(t *testing.T) {
 	}{
 		{"producto de baja", func(e *entorno) (dominio.CambioCategorizacion, *dominio.Producto) {
 			p := e.sinMarca("4010", "Fideos")
-			if err := e.svc.BajaProducto(e.t.Context(), p.ID); err != nil {
+			if err := e.svc.BajaProducto(conCaja(e.t), p.ID); err != nil {
 				e.t.Fatal(err)
 			}
 			p = e.leer(p.ID)
@@ -274,22 +274,22 @@ func TestAplicar_Invalidos(t *testing.T) {
 			return conCategoria(cambio(p), 99999), &p
 		}},
 		{"categoría de baja", func(e *entorno) (dominio.CambioCategorizacion, *dominio.Producto) {
-			c, err := e.svc.CrearCategoria(e.t.Context(), dominio.DatosCategoria{RubroID: e.rubro("Almacén"), Nombre: "Viejas", MargenObjetivoPB: 3000})
+			c, err := e.svc.CrearCategoria(conCaja(e.t), dominio.DatosCategoria{RubroID: e.rubro("Almacén"), Nombre: "Viejas", MargenObjetivoPB: 3000})
 			if err != nil {
 				e.t.Fatal(err)
 			}
-			if err := e.svc.BajaCategoria(e.t.Context(), c.ID); err != nil {
+			if err := e.svc.BajaCategoria(conCaja(e.t), c.ID); err != nil {
 				e.t.Fatal(err)
 			}
 			p := e.sinMarca("4010", "Fideos")
 			return conCategoria(cambio(p), c.ID), &p
 		}},
 		{"categoría nueva en rubro de baja", func(e *entorno) (dominio.CambioCategorizacion, *dominio.Producto) {
-			r, err := e.svc.CrearRubro(e.t.Context(), "Kiosco")
+			r, err := e.svc.CrearRubro(conCaja(e.t), "Kiosco")
 			if err != nil {
 				e.t.Fatal(err)
 			}
-			if err := e.svc.BajaRubro(e.t.Context(), r.ID); err != nil {
+			if err := e.svc.BajaRubro(conCaja(e.t), r.ID); err != nil {
 				e.t.Fatal(err)
 			}
 			p := e.sinMarca("4010", "Fideos")
@@ -398,7 +398,7 @@ func TestAplicar_ErrorDeBaseRevierteTodo(t *testing.T) {
 	}
 	categorias := e.contar("SELECT count(*) FROM categoria")
 
-	_, err := e.svc.AplicarCategorizacion(t.Context(), []dominio.CambioCategorizacion{
+	_, err := e.svc.AplicarCategorizacion(conCaja(t), []dominio.CambioCategorizacion{
 		conNueva(cambio(leche), almacen, "Lácteos"),
 		conMarca(conCategoria(cambio(yerba), e.categoria("Almacén", "Almacén")), "Playadito"),
 	})
@@ -479,7 +479,7 @@ func TestAplicar_LoteInvalido(t *testing.T) {
 		"101":      make([]dominio.CambioCategorizacion, dominio.MaxItemsCategorizacion+1),
 	} {
 		t.Run(nombre, func(t *testing.T) {
-			_, err := e.svc.AplicarCategorizacion(t.Context(), items)
+			_, err := e.svc.AplicarCategorizacion(conCaja(t), items)
 			if de, ok := errors.AsType[*dominio.Error](err); !ok || de.Codigo != dominio.CodigoDatosInvalidos {
 				t.Errorf("AplicarCategorizacion = %v; quiero datos_invalidos", err)
 			}

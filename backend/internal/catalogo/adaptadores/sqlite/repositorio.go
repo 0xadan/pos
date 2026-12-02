@@ -111,14 +111,3 @@ func (*Repositorio) Dueno(ctx context.Context, q db.Ejecutor) (int64, bool, erro
 	}
 	return id, tienePIN, nil
 }
-
-// CajaPCID devuelve el dispositivo «Caja PC».
-func (*Repositorio) CajaPCID(ctx context.Context, q db.Ejecutor) (int64, error) {
-	var id int64
-	err := q.QueryRowContext(ctx, `SELECT id FROM dispositivo
-		WHERE nombre = 'Caja PC' AND tipo = 'CAJA' AND deleted_at IS NULL ORDER BY id LIMIT 1`).Scan(&id)
-	if err != nil {
-		return 0, fmt.Errorf("buscar el dispositivo Caja PC: %w", err)
-	}
-	return id, nil
-}

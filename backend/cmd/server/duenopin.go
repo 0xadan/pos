@@ -10,6 +10,7 @@ import (
 	"pos/backend/internal/shared/config"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/registro"
+	"pos/backend/internal/shared/sesion"
 	"pos/backend/internal/shared/usuarios"
 )
 
@@ -25,7 +26,6 @@ const (
 	txtDemasiados    = "Demasiados intentos: el PIN no quedó guardado."
 	txtNoSeGuardo    = "No se pudo guardar el PIN."
 	intentosDuenoPIN = 3
-	nombreCajaPC     = "Caja PC"
 )
 
 // errDemasiadosIntentos: tres intentos fallidos (formato o diferencia).
@@ -133,11 +133,13 @@ func errLectura(stderr io.Writer, err error) error {
 // idCajaPC devuelve el id del dispositivo «Caja PC» (sembrado por la
 // migración 0001).
 func idCajaPC(ctx context.Context, base *db.Base) (int64, error) {
-	var id int64
-	if err := base.Lector().QueryRowContext(ctx,
-		"SELECT id FROM dispositivo WHERE nombre = ? AND deleted_at IS NULL ORDER BY id LIMIT 1",
-		nombreCajaPC).Scan(&id); err != nil {
-		return 0, fmt.Errorf("buscar el dispositivo %s: %w", nombreCajaPC, err)
-	}
-	return id, nil
+	d, err := cajaPC(ctx, base)
+	return d.ID, err
+}
+
+// cajaPC devuelve el dispositivo «Caja PC»: los comandos de terminal corren
+// en la PC y lo ponen en el contexto (sesion.ConDispositivo). Mismo criterio
+// que el emparejar (sesion.CajaPC: tipo CAJA, activa, sin baja).
+func cajaPC(ctx context.Context, base *db.Base) (sesion.Dispositivo, error) {
+	return sesion.CajaPC(ctx, base.Lector())
 }

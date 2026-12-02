@@ -362,7 +362,7 @@ func TestAPI_ImportarStarPOS_ExportarSanitizaFormulas_CWE1236(t *testing.T) {
 	cfg.MaxArchivoBytes = 2048
 	aud := auditoria.NuevoServicio(a.reloj, a.base, servicio.Acciones()...)
 	svc := servicio.NuevoConConfig(a.base, sqlite.NuevoRepositorio(a.base), a.reloj, aud, cfg)
-	mux := servidor.NuevoMux("v-prueba", catalogohttp.Rutas(svc))
+	mux := conCaja(servidor.NuevoMux("v-prueba", catalogohttp.Rutas(svc)))
 
 	req := httptest.NewRequest(http.MethodPost, "/api/catalogo/importar/starpos/previsualizar", bytes.NewReader(bytes.Repeat([]byte("a"), 2049)))
 	req.Header.Set("Content-Type", "text/csv")

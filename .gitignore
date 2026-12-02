@@ -27,3 +27,11 @@ secretos/
 
 # Frontend
 node_modules/
+
+# Interfaz compilada embebida en el binario (make build la copia; T-PC1-08)
+backend/internal/shared/web/interfaz/*
+!backend/internal/shared/web/interfaz/.gitkeep
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+frontend/src-tauri/target/

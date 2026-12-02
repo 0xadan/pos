@@ -41,6 +41,7 @@ func TestRun_ClaveIAPorAPI(t *testing.T) {
 	env, dir := envBase(t)
 	e := arrancar(t, env)
 	c := clienteAPI{t: t, addr: e.addr, client: &http.Client{Timeout: 5 * time.Second}}
+	c.cookie = sembrarSesion(t, dir)
 
 	if s, _ := c.pedir("GET", "/api/ia/estado", nil, map[string]string{"Host": "localhost"}); s != http.StatusForbidden {
 		t.Errorf("GET /api/ia/estado con Host ajeno = %d; quiero 403", s)
@@ -111,6 +112,7 @@ func TestRun_POSLLM(t *testing.T) {
 		env["POS_LLM"] = "falso"
 		e := arrancar(t, env)
 		c := clienteAPI{t: t, addr: e.addr, client: &http.Client{Timeout: 5 * time.Second}}
+		c.cookie = sembrarSesion(t, env["POS_DIR_DATOS"])
 		if got := leerEstadoIA(t, c); got.Modelo == "" {
 			t.Errorf("estado = %+v", got)
 		}
@@ -136,6 +138,7 @@ func TestRun_ConfigIA(t *testing.T) {
 		}
 		e := arrancar(t, env)
 		c := clienteAPI{t: t, addr: e.addr, client: &http.Client{Timeout: 5 * time.Second}}
+		c.cookie = sembrarSesion(t, env["POS_DIR_DATOS"])
 		if got := leerEstadoIA(t, c); got.Modelo != "otro-modelo" || got.Lote != 20 {
 			t.Errorf("estado = %+v; quiero modelo otro-modelo y lote 20", got)
 		}

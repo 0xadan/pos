@@ -76,6 +76,7 @@ func TestFlujo_SugerirYConfirmar_HU05(t *testing.T) {
 	fijarPINPrevio(t, env)
 	e := arrancar(t, env)
 	c := clienteAPI{t: t, addr: e.addr, client: &http.Client{Timeout: 10 * time.Second}}
+	c.cookie = sembrarSesion(t, env["POS_DIR_DATOS"])
 
 	if s, b := c.pedir("PUT", "/api/ia/clave", map[string]string{"clave": claveCentinela, "pin": pinBueno}, nil); s != http.StatusNoContent {
 		t.Fatalf("PUT /api/ia/clave = %d %s", s, b)

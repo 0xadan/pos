@@ -7,6 +7,7 @@
 package servicio_test
 
 import (
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"pos/backend/internal/catalogo/dominio"
 	"pos/backend/internal/catalogo/servicio"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/sesion"
 )
 
 // RN-21: el catálogo de acciones del módulo incluye las de cambio de precio y costo.
@@ -59,7 +61,7 @@ func TestAlta_SinHistorial_Criterio8(t *testing.T) {
 		t.Error("alta con costo $3.000 quedó estimado; quiero real (criterio 15)")
 	}
 
-	leido, err := e.svc.Producto(t.Context(), p.ID)
+	leido, err := e.svc.Producto(conCaja(t), p.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +81,7 @@ func TestCambioPrecioKg_HistorialYAuditoria_RF37(t *testing.T) {
 
 	d := datosDe(p)
 	d.PrecioKgCentavos = centavos(1_300_000)
-	m, err := e.svc.ModificarProducto(t.Context(), p.ID, d)
+	m, err := e.svc.ModificarProducto(conCaja(t), p.ID, d)
 	if err != nil {
 		t.Fatalf("ModificarProducto: %v", err)
 	}
@@ -111,7 +113,7 @@ func TestCambioPrecioKg_HistorialYAuditoria_RF37(t *testing.T) {
 			a[0], p.ID, e.dueno, e.caja)
 	}
 
-	hs, err := e.svc.Historial(t.Context(), p.ID)
+	hs, err := e.svc.Historial(conCaja(t), p.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +134,7 @@ func TestCambioCosto_RF37(t *testing.T) {
 
 	d := datosDe(p)
 	d.CostoCentavos = 800000
-	m, err := e.svc.ModificarProducto(t.Context(), p.ID, d)
+	m, err := e.svc.ModificarProducto(conCaja(t), p.ID, d)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +159,7 @@ func TestCambioCosto_RF37(t *testing.T) {
 	// Volver a 0 es volver a estimado (criterio 15).
 	d = datosDe(m)
 	d.CostoCentavos = 0
-	m, err = e.svc.ModificarProducto(t.Context(), p.ID, d)
+	m, err = e.svc.ModificarProducto(conCaja(t), p.ID, d)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +176,7 @@ func TestCambioPrecioYCosto_DosFilas(t *testing.T) {
 	d := datosDe(p)
 	d.PrecioVentaCentavos = centavos(480000)
 	d.CostoCentavos = 300000
-	if _, err := e.svc.ModificarProducto(t.Context(), p.ID, d); err != nil {
+	if _, err := e.svc.ModificarProducto(conCaja(t), p.ID, d); err != nil {
 		t.Fatal(err)
 	}
 	var got []string
@@ -202,7 +204,7 @@ func TestSinCambioDePrecio_NoRegistra(t *testing.T) {
 	e.reloj.Avanzar(time.Minute)
 	d := datosDe(p)
 	d.Nombre = "Yerba Playadito suave 1 kg"
-	m, err := e.svc.ModificarProducto(t.Context(), p.ID, d)
+	m, err := e.svc.ModificarProducto(conCaja(t), p.ID, d)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -210,7 +212,7 @@ func TestSinCambioDePrecio_NoRegistra(t *testing.T) {
 		t.Errorf("modificado = %+v", m)
 	}
 	// El mismo PUT otra vez, sin cambios.
-	if _, err := e.svc.ModificarProducto(t.Context(), p.ID, datosDe(m)); err != nil {
+	if _, err := e.svc.ModificarProducto(conCaja(t), p.ID, datosDe(m)); err != nil {
 		t.Fatal(err)
 	}
 	if h, a := e.historial(p.ID), e.auditoria(p.ID); len(h) != 0 || len(a) != 0 {
@@ -225,10 +227,10 @@ func TestCambioPrecio_Atomico_RN21(t *testing.T) {
 	p := e.crear(e.yerba("7790387000013"))
 	d := datosDe(p)
 	d.PrecioVentaCentavos = centavos(480000)
-	if _, err := e.svc.ModificarProducto(t.Context(), p.ID, d); err == nil {
+	if _, err := e.svc.ModificarProducto(conCaja(t), p.ID, d); err == nil {
 		t.Fatal("ModificarProducto sin poder auditar devolvió nil; quiero error")
 	}
-	leido, err := e.svc.Producto(t.Context(), p.ID)
+	leido, err := e.svc.Producto(conCaja(t), p.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -248,18 +250,18 @@ func TestSinDueno_FaltaDueno_Resolucion1(t *testing.T) {
 
 	d := datosDe(p)
 	d.PrecioVentaCentavos = centavos(480000)
-	_, err := e.svc.ModificarProducto(t.Context(), p.ID, d)
+	_, err := e.svc.ModificarProducto(conCaja(t), p.ID, d)
 	quiereCodigo(t, err, "falta_dueno")
 
 	d = datosDe(p)
 	d.CostoCentavos = 1
-	_, err = e.svc.ModificarProducto(t.Context(), p.ID, d)
+	_, err = e.svc.ModificarProducto(conCaja(t), p.ID, d)
 	quiereCodigo(t, err, "falta_dueno")
 
-	_, err = e.svc.CambiarPrecios(t.Context(), p.ID, dominio.PreciosACambiar{PrecioVentaCentavos: centavos(1)}, dominio.OrigenImportacion)
+	_, err = e.svc.CambiarPrecios(conCaja(t), p.ID, dominio.PreciosACambiar{PrecioVentaCentavos: centavos(1)}, dominio.OrigenImportacion)
 	quiereCodigo(t, err, "falta_dueno")
 
-	leido, _ := e.svc.Producto(t.Context(), p.ID)
+	leido, _ := e.svc.Producto(conCaja(t), p.ID)
 	if *leido.PrecioVentaCentavos != 450000 || leido.CostoCentavos != 0 {
 		t.Errorf("sin Dueño cambió el producto: %+v", leido)
 	}
@@ -269,7 +271,7 @@ func TestSinDueno_FaltaDueno_Resolucion1(t *testing.T) {
 
 	d = datosDe(p)
 	d.Nombre = "Yerba suave"
-	if _, err := e.svc.ModificarProducto(t.Context(), p.ID, d); err != nil {
+	if _, err := e.svc.ModificarProducto(conCaja(t), p.ID, d); err != nil {
 		t.Errorf("cambio de nombre sin Dueño: %v; quiero nil (no se audita)", err)
 	}
 }
@@ -282,29 +284,29 @@ func TestDuenoSinPIN_FaltaDueno_Resolucion1(t *testing.T) {
 
 	d := datosDe(p)
 	d.PrecioVentaCentavos = centavos(480000)
-	_, err := e.svc.ModificarProducto(t.Context(), p.ID, d)
+	_, err := e.svc.ModificarProducto(conCaja(t), p.ID, d)
 	quiereCodigo(t, err, "falta_dueno")
 
 	d = datosDe(p)
 	d.CostoCentavos = 1
-	_, err = e.svc.ModificarProducto(t.Context(), p.ID, d)
+	_, err = e.svc.ModificarProducto(conCaja(t), p.ID, d)
 	quiereCodigo(t, err, "falta_dueno")
 
-	_, err = e.svc.CambiarPrecios(t.Context(), p.ID,
+	_, err = e.svc.CambiarPrecios(conCaja(t), p.ID,
 		dominio.PreciosACambiar{PrecioVentaCentavos: centavos(1)}, dominio.OrigenImportacion)
 	quiereCodigo(t, err, "falta_dueno")
 
 	if n := e.contar("SELECT count(*) FROM historial_precio"); n != 0 {
 		t.Errorf("historial con %d filas con el Dueño sin PIN", n)
 	}
-	leido, _ := e.svc.Producto(t.Context(), p.ID)
+	leido, _ := e.svc.Producto(conCaja(t), p.ID)
 	if *leido.PrecioVentaCentavos != 450000 || leido.CostoCentavos != 0 {
 		t.Errorf("con el Dueño sin PIN cambió el producto: %+v", leido)
 	}
 	// Lo que no se audita sigue andando.
 	d = datosDe(p)
 	d.Nombre = "Yerba suave"
-	if _, err := e.svc.ModificarProducto(t.Context(), p.ID, d); err != nil {
+	if _, err := e.svc.ModificarProducto(conCaja(t), p.ID, d); err != nil {
 		t.Errorf("cambio de nombre con el Dueño sin PIN: %v; quiero nil", err)
 	}
 }
@@ -317,7 +319,7 @@ func TestCambiarPrecios_NoEnviadoNoCambia(t *testing.T) {
 	d.CostoCentavos = 300000
 	p := e.crear(d)
 
-	m, err := e.svc.CambiarPrecios(t.Context(), p.ID,
+	m, err := e.svc.CambiarPrecios(conCaja(t), p.ID,
 		dominio.PreciosACambiar{PrecioVentaCentavos: centavos(480000)}, dominio.OrigenImportacion)
 	if err != nil {
 		t.Fatal(err)
@@ -335,7 +337,7 @@ func TestCambiarPrecios_NoEnviadoNoCambia(t *testing.T) {
 	}
 
 	// Solo el costo: el precio queda.
-	m, err = e.svc.CambiarPrecios(t.Context(), p.ID,
+	m, err = e.svc.CambiarPrecios(conCaja(t), p.ID,
 		dominio.PreciosACambiar{CostoCentavos: centavos(320000)}, dominio.OrigenCompra)
 	if err != nil {
 		t.Fatal(err)
@@ -346,7 +348,7 @@ func TestCambiarPrecios_NoEnviadoNoCambia(t *testing.T) {
 
 	// Nada enviado: no cambia nada (ni updated_at) ni deja historial.
 	e.reloj.Avanzar(time.Minute)
-	igual, err := e.svc.CambiarPrecios(t.Context(), p.ID, dominio.PreciosACambiar{}, dominio.OrigenImportacion)
+	igual, err := e.svc.CambiarPrecios(conCaja(t), p.ID, dominio.PreciosACambiar{}, dominio.OrigenImportacion)
 	if err != nil {
 		t.Errorf("CambiarPrecios vacío: %v; quiero nil", err)
 	}
@@ -369,7 +371,7 @@ func TestCambioDeTipo_Criterio18(t *testing.T) {
 	d.PLU = ptr(int64(102))
 	d.PrecioVentaCentavos = nil
 	d.PrecioKgCentavos = centavos(900000)
-	m, err := e.svc.ModificarProducto(t.Context(), p.ID, d)
+	m, err := e.svc.ModificarProducto(conCaja(t), p.ID, d)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -391,7 +393,7 @@ func TestCambioDeTipo_Criterio18(t *testing.T) {
 	// Un cambio de tipo inválido no toca nada.
 	d = datosDe(m)
 	d.Tipo = dominio.TipoNormal // sin precio por unidad
-	_, err = e.svc.ModificarProducto(t.Context(), p.ID, d)
+	_, err = e.svc.ModificarProducto(conCaja(t), p.ID, d)
 	quiereCodigo(t, err, "datos_invalidos")
 }
 
@@ -400,7 +402,7 @@ func TestCambioDeTipo_Criterio18(t *testing.T) {
 func TestCambiarPrecios_OrigenImportacion_RF37(t *testing.T) {
 	e := nuevoEntorno(t, true)
 	p := e.crear(e.yerba("7790387000013"))
-	m, err := e.svc.CambiarPrecios(t.Context(), p.ID,
+	m, err := e.svc.CambiarPrecios(conCaja(t), p.ID,
 		dominio.PreciosACambiar{CostoCentavos: centavos(310000), PrecioVentaCentavos: centavos(470000)}, dominio.OrigenImportacion)
 	if err != nil {
 		t.Fatal(err)
@@ -419,13 +421,13 @@ func TestCambiarPrecios_OrigenImportacion_RF37(t *testing.T) {
 		t.Errorf("auditoría = %+v; quiero 2 filas", a)
 	}
 
-	_, err = e.svc.CambiarPrecios(t.Context(), p.ID, dominio.PreciosACambiar{PrecioVentaCentavos: centavos(1)}, "OTRO")
+	_, err = e.svc.CambiarPrecios(conCaja(t), p.ID, dominio.PreciosACambiar{PrecioVentaCentavos: centavos(1)}, "OTRO")
 	quiereCodigo(t, err, "datos_invalidos")
 	// Los precios se validan contra el tipo: un NORMAL no tiene precio/kg.
-	_, err = e.svc.CambiarPrecios(t.Context(), p.ID,
+	_, err = e.svc.CambiarPrecios(conCaja(t), p.ID,
 		dominio.PreciosACambiar{PrecioVentaCentavos: centavos(1), PrecioKgCentavos: centavos(1)}, dominio.OrigenImportacion)
 	quiereCodigo(t, err, "datos_invalidos")
-	_, err = e.svc.CambiarPrecios(t.Context(), 99999, dominio.PreciosACambiar{PrecioVentaCentavos: centavos(1)}, dominio.OrigenImportacion)
+	_, err = e.svc.CambiarPrecios(conCaja(t), 99999, dominio.PreciosACambiar{PrecioVentaCentavos: centavos(1)}, dominio.OrigenImportacion)
 	quiereCodigo(t, err, "no_existe")
 }
 
@@ -438,53 +440,53 @@ func TestUnicidad_EntreActivos(t *testing.T) {
 
 	otra := e.yerba("7790387000013")
 	otra.Nombre = "Yerba Taragüi 1 kg"
-	_, err := e.svc.CrearProducto(t.Context(), otra)
+	_, err := e.svc.CrearProducto(conCaja(t), otra)
 	quiereCodigo(t, err, "referencia_repetida")
 
 	j := e.crear(e.jamon())
 	crudo := e.jamon()
 	crudo.Nombre = "Jamón crudo"
-	_, err = e.svc.CrearProducto(t.Context(), crudo)
+	_, err = e.svc.CrearProducto(conCaja(t), crudo)
 	quiereCodigo(t, err, "plu_repetido")
 
 	pan := dominio.DatosProducto{Nombre: "Pan casero", CategoriaID: e.categoria("Panadería", "Panadería"),
 		Tipo: dominio.TipoPrecioLibre, CodigoGenerico: ptr("02"), MargenEstimadoPB: pb(3000)}
-	_, err = e.svc.CrearProducto(t.Context(), pan)
+	_, err = e.svc.CrearProducto(conCaja(t), pan)
 	quiereCodigo(t, err, "codigo_generico_repetido")
 
 	// Modificar hacia un valor ocupado también choca.
 	b := e.crear(e.yerba("7790387000099"))
 	d := datosDe(b)
 	d.Referencia = ptr("7790387000013")
-	_, err = e.svc.ModificarProducto(t.Context(), b.ID, d)
+	_, err = e.svc.ModificarProducto(conCaja(t), b.ID, d)
 	quiereCodigo(t, err, "referencia_repetida")
 	// Modificarse a sí mismo con su propia referencia no choca.
-	if _, err := e.svc.ModificarProducto(t.Context(), a.ID, datosDe(a)); err != nil {
+	if _, err := e.svc.ModificarProducto(conCaja(t), a.ID, datosDe(a)); err != nil {
 		t.Errorf("PUT sin cambios sobre sí mismo: %v", err)
 	}
 
 	// Baja de A: la referencia queda libre.
 	e.reloj.Avanzar(time.Minute)
-	if err := e.svc.BajaProducto(t.Context(), a.ID); err != nil {
+	if err := e.svc.BajaProducto(conCaja(t), a.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.CrearProducto(t.Context(), otra); err != nil {
+	if _, err := e.svc.CrearProducto(conCaja(t), otra); err != nil {
 		t.Errorf("con A dado de baja: %v; quiero nil", err)
 	}
-	err = e.svc.ReactivarProducto(t.Context(), a.ID)
+	err = e.svc.ReactivarProducto(conCaja(t), a.ID)
 	quiereCodigo(t, err, "referencia_repetida")
-	if leido, _ := e.svc.Producto(t.Context(), a.ID); leido.Activo {
+	if leido, _ := e.svc.Producto(conCaja(t), a.ID); leido.Activo {
 		t.Error("A quedó activo después de un reactivar rechazado")
 	}
 
 	// Lo mismo con el PLU.
-	if err := e.svc.BajaProducto(t.Context(), j.ID); err != nil {
+	if err := e.svc.BajaProducto(conCaja(t), j.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.CrearProducto(t.Context(), crudo); err != nil {
+	if _, err := e.svc.CrearProducto(conCaja(t), crudo); err != nil {
 		t.Errorf("PLU 101 con el Jamón cocido de baja: %v", err)
 	}
-	quiereCodigo(t, e.svc.ReactivarProducto(t.Context(), j.ID), "plu_repetido")
+	quiereCodigo(t, e.svc.ReactivarProducto(conCaja(t), j.ID), "plu_repetido")
 
 	// Ninguna fila de historial por todo esto.
 	if n := e.contar("SELECT count(*) FROM historial_precio"); n != 0 {
@@ -499,17 +501,17 @@ func TestBajaYReactivar_Producto(t *testing.T) {
 	p := e.crear(e.yerba("7790387000013"))
 	e.reloj.Avanzar(time.Minute)
 	baja := e.reloj.Ahora()
-	if err := e.svc.BajaProducto(t.Context(), p.ID); err != nil {
+	if err := e.svc.BajaProducto(conCaja(t), p.ID); err != nil {
 		t.Fatal(err)
 	}
-	b, err := e.svc.Producto(t.Context(), p.ID)
+	b, err := e.svc.Producto(conCaja(t), p.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if b.Activo || b.DeletedAt == nil || !b.DeletedAt.Equal(baja) || !b.UpdatedAt.Equal(baja) {
 		t.Errorf("después de la baja: activo=%v deleted_at=%v updated_at=%v; quiero false y %v", b.Activo, b.DeletedAt, b.UpdatedAt, baja)
 	}
-	lista, err := e.svc.Productos(t.Context(), servicio.FiltroProductos{})
+	lista, err := e.svc.Productos(conCaja(t), servicio.FiltroProductos{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -518,7 +520,7 @@ func TestBajaYReactivar_Producto(t *testing.T) {
 			t.Error("la lista por defecto incluye un producto de baja")
 		}
 	}
-	lista, _ = e.svc.Productos(t.Context(), servicio.FiltroProductos{IncluirBajas: true})
+	lista, _ = e.svc.Productos(conCaja(t), servicio.FiltroProductos{IncluirBajas: true})
 	vio := false
 	for _, x := range lista {
 		vio = vio || x.ID == p.ID
@@ -528,10 +530,10 @@ func TestBajaYReactivar_Producto(t *testing.T) {
 	}
 
 	e.reloj.Avanzar(time.Minute)
-	if err := e.svc.ReactivarProducto(t.Context(), p.ID); err != nil {
+	if err := e.svc.ReactivarProducto(conCaja(t), p.ID); err != nil {
 		t.Fatal(err)
 	}
-	r, _ := e.svc.Producto(t.Context(), p.ID)
+	r, _ := e.svc.Producto(conCaja(t), p.ID)
 	if !r.Activo || r.DeletedAt != nil {
 		t.Errorf("después de reactivar: %+v", r)
 	}
@@ -543,7 +545,7 @@ func TestBajaYReactivar_Producto(t *testing.T) {
 // Plan "Reglas del servicio": reactivar exige el padre (categoría) activo.
 func TestReactivarProducto_PadreInactivo(t *testing.T) {
 	e := nuevoEntorno(t, true)
-	cat, err := e.svc.CrearCategoria(t.Context(), dominio.DatosCategoria{
+	cat, err := e.svc.CrearCategoria(conCaja(t), dominio.DatosCategoria{
 		RubroID: e.rubro("Almacén"), Nombre: "Bebidas", MargenObjetivoPB: 3000})
 	if err != nil {
 		t.Fatal(err)
@@ -552,50 +554,111 @@ func TestReactivarProducto_PadreInactivo(t *testing.T) {
 	d.Nombre = "Agua mineral 2 l"
 	d.CategoriaID = cat.ID
 	p := e.crear(d)
-	if err := e.svc.BajaProducto(t.Context(), p.ID); err != nil {
+	if err := e.svc.BajaProducto(conCaja(t), p.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.BajaCategoria(t.Context(), cat.ID); err != nil {
+	if err := e.svc.BajaCategoria(conCaja(t), cat.ID); err != nil {
 		t.Fatalf("baja de categoría sin productos activos: %v", err)
 	}
-	quiereCodigo(t, e.svc.ReactivarProducto(t.Context(), p.ID), "padre_inactivo")
+	quiereCodigo(t, e.svc.ReactivarProducto(conCaja(t), p.ID), "padre_inactivo")
 }
 
 // 404 y validaciones que llegan al servicio.
 func TestProducto_NoExisteYDatosInvalidos(t *testing.T) {
 	e := nuevoEntorno(t, true)
-	_, err := e.svc.Producto(t.Context(), 99999)
+	_, err := e.svc.Producto(conCaja(t), 99999)
 	quiereCodigo(t, err, "no_existe")
-	_, err = e.svc.ModificarProducto(t.Context(), 99999, e.yerba("7790387000013"))
+	_, err = e.svc.ModificarProducto(conCaja(t), 99999, e.yerba("7790387000013"))
 	quiereCodigo(t, err, "no_existe")
-	quiereCodigo(t, e.svc.BajaProducto(t.Context(), 99999), "no_existe")
-	quiereCodigo(t, e.svc.ReactivarProducto(t.Context(), 99999), "no_existe")
-	_, err = e.svc.Historial(t.Context(), 99999)
+	quiereCodigo(t, e.svc.BajaProducto(conCaja(t), 99999), "no_existe")
+	quiereCodigo(t, e.svc.ReactivarProducto(conCaja(t), 99999), "no_existe")
+	_, err = e.svc.Historial(conCaja(t), 99999)
 	quiereCodigo(t, err, "no_existe")
 
 	// RN-20: referencia en un rango reservado.
-	_, err = e.svc.CrearProducto(t.Context(), e.yerba("05"))
+	_, err = e.svc.CrearProducto(conCaja(t), e.yerba("05"))
 	quiereCodigo(t, err, "datos_invalidos")
-	_, err = e.svc.CrearProducto(t.Context(), e.yerba("250"))
+	_, err = e.svc.CrearProducto(conCaja(t), e.yerba("250"))
 	quiereCodigo(t, err, "datos_invalidos")
 
 	// Un PUT inválido no toca nada.
 	p := e.crear(e.yerba("7790387000013"))
 	d := datosDe(p)
 	d.PrecioVentaCentavos = nil
-	_, err = e.svc.ModificarProducto(t.Context(), p.ID, d)
+	_, err = e.svc.ModificarProducto(conCaja(t), p.ID, d)
 	quiereCodigo(t, err, "datos_invalidos")
-	if leido, _ := e.svc.Producto(t.Context(), p.ID); leido.PrecioVentaCentavos == nil || *leido.PrecioVentaCentavos != 450000 {
+	if leido, _ := e.svc.Producto(conCaja(t), p.ID); leido.PrecioVentaCentavos == nil || *leido.PrecioVentaCentavos != 450000 {
 		t.Errorf("un PUT inválido cambió el producto: %+v", leido)
 	}
 
 	// Categoría inexistente: se rechaza.
 	d = e.yerba("7790387000020")
 	d.CategoriaID = 99999
-	if _, err := e.svc.CrearProducto(t.Context(), d); err == nil {
+	if _, err := e.svc.CrearProducto(conCaja(t), d); err == nil {
 		t.Error("alta con categoría inexistente aceptada")
 	}
 	if n := e.contar("SELECT count(*) FROM producto WHERE activo = 1"); n != 7 {
 		t.Errorf("hay %d productos activos; quiero los 6 genéricos + 1", n)
+	}
+}
+
+// RN-21, criterio 21 de T-PC1-05 reemplazado por T-PC1-08 (a): el
+// dispositivo de la auditoría sale de la sesión (sesion.DispositivoDe), no
+// de «Caja PC» fijo. Con un segundo dispositivo sembrado, el cambio de
+// precio se audita con ese dispositivo. Sin dispositivo en el contexto:
+// error interno y nada escrito (no hay vuelta a «Caja PC»).
+func TestActor_DispositivoDeLaSesion(t *testing.T) {
+	e := nuevoEntorno(t, true)
+	p := e.crear(e.jamon())
+	ahora := db.Fecha(e.reloj.Ahora())
+	r, err := e.base.Escritor().ExecContext(t.Context(), `INSERT INTO dispositivo (nombre, tipo, activo, created_at, updated_at)
+		VALUES ('Caja 2', 'CAJA', 1, ?, ?)`, ahora, ahora)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otra, err := r.LastInsertId()
+	if err != nil || otra == e.caja {
+		t.Fatalf("segundo dispositivo = %d, %v", otra, err)
+	}
+	ctxOtra := sesion.ConDispositivo(t.Context(), sesion.Dispositivo{ID: otra, Nombre: "Caja 2", Tipo: "CAJA"})
+
+	e.reloj.Avanzar(time.Minute)
+	d := datosDe(p)
+	d.PrecioKgCentavos = centavos(1_300_000)
+	if _, err := e.svc.ModificarProducto(ctxOtra, p.ID, d); err != nil {
+		t.Fatalf("ModificarProducto desde «Caja 2»: %v", err)
+	}
+	a := e.auditoria(p.ID)
+	if len(a) != 1 || a[0].dispositivo != otra || a[0].usuario != e.dueno {
+		t.Fatalf("auditoría = %+v; quiero 1 fila del Dueño con dispositivo_id %d («Caja 2», de la sesión)", a, otra)
+	}
+
+	// Sin dispositivo en el contexto: error (interno, no de dominio) y nada escrito.
+	e.reloj.Avanzar(time.Minute)
+	d.PrecioKgCentavos = centavos(1_400_000)
+	_, err = e.svc.ModificarProducto(t.Context(), p.ID, d)
+	if err == nil {
+		t.Fatal("ModificarProducto sin dispositivo en el contexto = nil; quiero error interno")
+	}
+	// Un *dominio.Error se respondería como 4xx con mensaje al cajero; esto
+	// es un error de programación (pedido sin sesión que pasó Exigir): 500.
+	if de, ok := errors.AsType[*dominio.Error](err); ok {
+		t.Errorf("sin dispositivo = %v (código %s); quiero un error interno, no de dominio", err, de.Codigo)
+	}
+	pp, err := e.svc.Producto(conCaja(t), p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *pp.PrecioKgCentavos != 1_300_000 {
+		t.Errorf("precio/kg = %d; quiero 1300000 (sin cambios)", *pp.PrecioKgCentavos)
+	}
+	if h := e.historial(p.ID); len(h) != 1 {
+		t.Errorf("historial = %d filas; quiero 1 (nada nuevo)", len(h))
+	}
+	if a := e.auditoria(p.ID); len(a) != 1 {
+		t.Errorf("auditoría = %d filas; quiero 1 (nada nuevo)", len(a))
+	}
+	if n := e.contar("SELECT count(*) FROM log_auditoria WHERE dispositivo_id = ?", e.caja); n != 0 {
+		t.Errorf("filas de auditoría con «Caja PC» = %d; quiero 0 (no hay vuelta a «Caja PC» fijo)", n)
 	}
 }

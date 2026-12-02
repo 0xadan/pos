@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "caja",
+  "description": "Ventana de la caja: sin permisos de IPC (la interfaz habla solo con el backend por HTTP y WebSocket). T-PC1-08 (b).",
+  "windows": ["caja"],
+  "permissions": []
+}

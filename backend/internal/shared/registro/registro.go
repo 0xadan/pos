@@ -20,6 +20,7 @@ var segmentosSensibles = map[string]bool{
 	"privada": true, "authorization": true, "apikey": true, "sign": true,
 	"credencial": true, "credenciales": true, "contraseña": true, "pass": true,
 	"passwd": true, "pwd": true, "cookie": true, "session": true, "pepper": true,
+	"sesion": true,
 }
 
 // compuestosSensibles son pares de segmentos seguidos que juntos son

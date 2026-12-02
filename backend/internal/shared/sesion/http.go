@@ -1,0 +1,210 @@
+package sesion
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"path"
+	"strings"
+
+	"pos/backend/internal/shared/registro"
+	"pos/backend/internal/shared/servidor"
+	"pos/backend/internal/shared/usuarios"
+)
+
+// NombreCookie es la cookie que lleva el token de sesión.
+const NombreCookie = "pos_sesion"
+
+// maxEdadCookie son 400 días (el tope de Chromium); GET /api/sesion la renueva.
+const maxEdadCookie = 400 * 24 * 60 * 60
+
+// Rutas públicas de la sesión (exactas: método y ruta).
+const (
+	rutaSesion    = "/api/sesion"
+	rutaEmparejar = "/api/sesion/emparejar"
+)
+
+// Mensajes al usuario.
+const (
+	msjSinSesion      = "Esta pantalla no está emparejada. Pedile al Dueño que la empareje."
+	msjFaltaDueno     = "Primero configurá el PIN del Dueño."
+	msjDatosInvalidos = "Los datos enviados no son válidos."
+	msjErrorInterno   = "Algo falló. Probá de nuevo."
+)
+
+// Desconectador corta los WebSocket de un dispositivo (lo cumple *tiemporeal.Difusor).
+type Desconectador interface {
+	CerrarDispositivo(id int64)
+}
+
+// Verificador valida un token (lo cumple *Servicio).
+type Verificador interface {
+	Verificar(ctx context.Context, token registro.Secreto) (Dispositivo, error)
+}
+
+// Exigir deja pasar a /api/* y /ws solo con una cookie de sesión válida y
+// pone el dispositivo en el contexto (ConDispositivo). Son públicas GET
+// /api/sesion, POST /api/sesion/emparejar, /salud y los archivos de la
+// interfaz. Sin sesión: 401 sin_sesion. Nunca registra la cookie.
+func Exigir(v Verificador, h http.Handler, logger *slog.Logger) http.Handler {
+	if logger == nil {
+		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !protegida(r) {
+			h.ServeHTTP(w, r)
+			return
+		}
+		d, err := verificarCookie(r, v)
+		switch {
+		case err == nil:
+			h.ServeHTTP(w, r.WithContext(ConDispositivo(r.Context(), d)))
+		case errors.Is(err, ErrSinSesion):
+			logger.Debug("pedido sin sesión", "metodo", r.Method, "ruta", recortar(r.URL.Path))
+			servidor.ResponderError(w, http.StatusUnauthorized, "sin_sesion", msjSinSesion)
+		default:
+			logger.Error("sesión: no se pudo verificar", "error", err)
+			servidor.ResponderError(w, http.StatusInternalServerError, "error_interno", msjErrorInterno)
+		}
+	})
+}
+
+// protegida dice si el pedido exige sesión. Mira la ruta tal cual y
+// también limpia (path.Clean), así "//api/x" o "/assets/../api/x" no se
+// cuelan; las excepciones públicas se comparan exactas, sin limpiar.
+func protegida(r *http.Request) bool {
+	p := r.URL.Path
+	if (r.Method == http.MethodGet && p == rutaSesion) || (r.Method == http.MethodPost && p == rutaEmparejar) {
+		return false
+	}
+	return bajoProtegido(p) || bajoProtegido(path.Clean("/"+p))
+}
+
+func bajoProtegido(p string) bool {
+	return p == "/api" || strings.HasPrefix(p, "/api/") || p == "/ws" || strings.HasPrefix(p, "/ws/")
+}
+
+// verificarCookie lee pos_sesion y la verifica. ErrSinSesion si falta o no vale.
+func verificarCookie(r *http.Request, v Verificador) (Dispositivo, error) {
+	c, err := r.Cookie(NombreCookie)
+	if err != nil || c.Value == "" {
+		return Dispositivo{}, ErrSinSesion
+	}
+	return v.Verificar(r.Context(), registro.Secreto(c.Value))
+}
+
+// ponerCookie manda la cookie de sesión: HttpOnly, SameSite=Strict, 400
+// días, sin Secure (HTTP en loopback; la PWA con HTTPS lo suma en AND-1).
+func ponerCookie(w http.ResponseWriter, tok registro.Secreto) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     NombreCookie,
+		Value:    string(tok),
+		Path:     "/",
+		MaxAge:   maxEdadCookie,
+		HttpOnly: true,
+		SameSite: http.SameSiteStrictMode,
+	})
+}
+
+type manejador struct {
+	svc    *Servicio
+	desc   Desconectador
+	logger *slog.Logger
+}
+
+// Rutas registra GET /api/sesion y POST /api/sesion/emparejar (nil logger = slog.Default()).
+func Rutas(s *Servicio, d Desconectador, logger *slog.Logger) servidor.Registrador {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	m := &manejador{svc: s, desc: d, logger: logger}
+	return func(mux *http.ServeMux) {
+		mux.HandleFunc("GET "+rutaSesion, m.estado)
+		mux.HandleFunc("POST "+rutaEmparejar, m.emparejar)
+	}
+}
+
+type dispositivoJSON struct {
+	ID     int64  `json:"id"`
+	Nombre string `json:"nombre"`
+	Tipo   string `json:"tipo"`
+}
+
+type estadoJSON struct {
+	Emparejado  bool             `json:"emparejado"`
+	Dispositivo *dispositivoJSON `json:"dispositivo,omitempty"`
+}
+
+func aJSON(d Dispositivo) *dispositivoJSON {
+	return &dispositivoJSON{ID: d.ID, Nombre: d.Nombre, Tipo: d.Tipo}
+}
+
+// estado responde si la pantalla está emparejada y, si lo está, renueva la
+// cookie con el mismo token (para que no venza en una caja en uso).
+func (m *manejador) estado(w http.ResponseWriter, r *http.Request) {
+	d, err := verificarCookie(r, m.svc)
+	switch {
+	case errors.Is(err, ErrSinSesion):
+		servidor.ResponderJSON(w, http.StatusOK, estadoJSON{Emparejado: false})
+	case err != nil:
+		m.logger.Error("sesión: no se pudo verificar", "error", err)
+		servidor.ResponderError(w, http.StatusInternalServerError, "error_interno", msjErrorInterno)
+	default:
+		c, _ := r.Cookie(NombreCookie)
+		ponerCookie(w, registro.Secreto(c.Value))
+		servidor.ResponderJSON(w, http.StatusOK, estadoJSON{Emparejado: true, Dispositivo: aJSON(d)})
+	}
+}
+
+type pedidoEmparejar struct {
+	PIN registro.Secreto `json:"pin"`
+}
+
+// emparejar pide el PIN del Dueño, guarda el token nuevo, corta los
+// WebSocket del token anterior y manda la cookie. El token no va en el cuerpo.
+func (m *manejador) emparejar(w http.ResponseWriter, r *http.Request) {
+	var p pedidoEmparejar
+	// El error de decodificación no se registra: puede citar el PIN.
+	if err := servidor.LeerJSON(w, r, &p); err != nil {
+		servidor.ResponderError(w, http.StatusBadRequest, "datos_invalidos", msjDatosInvalidos)
+		return
+	}
+	em, err := m.svc.Emparejar(r.Context(), p.PIN)
+	if err != nil {
+		m.responderError(w, err)
+		return
+	}
+	if m.desc != nil {
+		m.desc.CerrarDispositivo(em.Dispositivo.ID)
+	}
+	m.logger.Info("dispositivo emparejado", "dispositivo_id", em.Dispositivo.ID, "reemparejado", em.Reemparejado)
+	ponerCookie(w, em.Token)
+	servidor.ResponderJSON(w, http.StatusOK, estadoJSON{Emparejado: true, Dispositivo: aJSON(em.Dispositivo)})
+}
+
+// responderError traduce los errores de Emparejar (mismos códigos que la IA).
+func (m *manejador) responderError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, usuarios.ErrFormatoPIN):
+		servidor.ResponderError(w, http.StatusBadRequest, "pin_formato", usuarios.ErrFormatoPIN.Error())
+	case errors.Is(err, usuarios.ErrPINIncorrecto):
+		servidor.ResponderError(w, http.StatusForbidden, "pin_incorrecto", usuarios.ErrPINIncorrecto.Error())
+	case errors.Is(err, usuarios.ErrSinDueno), errors.Is(err, usuarios.ErrPINSinConfigurar):
+		servidor.ResponderError(w, http.StatusConflict, "falta_dueno", msjFaltaDueno)
+	default:
+		m.logger.Error("sesión: no se pudo emparejar", "error", err)
+		servidor.ResponderError(w, http.StatusInternalServerError, "error_interno", msjErrorInterno)
+	}
+}
+
+// maxValorLog acota la ruta que se registra (viene del cliente).
+const maxValorLog = 100
+
+func recortar(s string) string {
+	if len(s) > maxValorLog {
+		return s[:maxValorLog] + "…"
+	}
+	return s
+}

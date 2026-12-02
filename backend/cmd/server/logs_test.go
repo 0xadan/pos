@@ -9,6 +9,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
@@ -21,10 +22,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
+
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/reloj"
+	"pos/backend/internal/shared/sesion"
 	"pos/backend/internal/shared/usuarios"
 )
 
@@ -288,4 +292,104 @@ func recortar(s string) string {
 		return s[:max] + "…"
 	}
 	return s
+}
+
+// RNF-04, T-PC1-08 (a): el token de sesión nunca aparece en el registro del
+// servidor ni en log_auditoria (ni crudo ni su hash), en texto y JSON, nivel
+// Debug. Recorre emparejar (PIN malo y bueno), GET /api/sesion (renueva la
+// cookie), API con sesión, cookie inválida, reemparejar y abrir/cerrar /ws.
+func TestRun_TokenNuncaEnLogs(t *testing.T) {
+	for _, formato := range []string{"texto", "json"} {
+		t.Run(formato, func(t *testing.T) {
+			env, dir := envBase(t)
+			env["POS_LOG_FORMATO"] = formato
+			env["POS_LOG_NIVEL"] = "debug"
+			fijarPINPrevio(t, env)
+			e := arrancar(t, env)
+			c := clienteAPI{t: t, addr: e.addr, client: &http.Client{Timeout: 5 * time.Second}}
+
+			const cookieFalsa = "cookie-centinela-que-no-existe-T08"
+			var tokens []string
+			if s, _, _ := emparejarPorAPI(t, c, pinMalo); s != http.StatusForbidden {
+				t.Errorf("emparejar con PIN malo = %d; quiero 403", s)
+			}
+			s, tok, b := emparejarPorAPI(t, c, pinBueno)
+			if s < 200 || s > 299 || tok == "" {
+				t.Fatalf("emparejar = %d %s", s, b)
+			}
+			tokens = append(tokens, string(tok))
+			c.cookie = tok
+			c.pedir("GET", "/api/sesion", nil, nil)
+			c.pedir("GET", "/api/rubros", nil, nil)
+			c.pedir("POST", "/api/rubros", map[string]any{"nombre": ""}, nil) // 400: registra algo
+			ws, _, err := abrirWS(t.Context(), e.addr, tok)
+			if err != nil {
+				t.Fatalf("Dial /ws: %v", err)
+			}
+			ctx, cancelar := context.WithTimeout(t.Context(), 5*time.Second)
+			_, _, _ = ws.Read(ctx)
+			cancelar()
+			_ = ws.Close(websocket.StatusNormalClosure, "")
+
+			c.cookie = cookieFalsa
+			c.pedir("GET", "/api/rubros", nil, nil)
+			c.pedir("GET", "/api/sesion", nil, nil)
+			_, _, _ = abrirWS(t.Context(), e.addr, cookieFalsa)
+
+			// Reemparejar con el WS abierto (corta) y usar el token nuevo.
+			c.cookie = tok
+			ws2, _, err := abrirWS(t.Context(), e.addr, tok)
+			if err == nil {
+				defer ws2.CloseNow()
+			}
+			s, tok2, _ := emparejarPorAPI(t, c, pinBueno)
+			if s < 200 || s > 299 || tok2 == "" {
+				t.Fatalf("reemparejar = %d", s)
+			}
+			tokens = append(tokens, string(tok2))
+			c.cookie = tok2
+			c.pedir("GET", "/api/rubros", nil, nil)
+			c.cookie = tok // el viejo: 401
+			c.pedir("GET", "/api/rubros", nil, nil)
+			apagar(t, e)
+
+			var detalles []string
+			b2 := abrirBase(t, dir)
+			rows, err := b2.Lector().QueryContext(t.Context(), "SELECT detalle_json || ' ' || entidad FROM log_auditoria ORDER BY id")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for rows.Next() {
+				var d string
+				if err := rows.Scan(&d); err != nil {
+					t.Fatal(err)
+				}
+				detalles = append(detalles, d)
+			}
+			rows.Close()
+
+			salidas := map[string]string{
+				"servidor":                   e.stderr.String(),
+				"log_auditoria.detalle_json": strings.Join(detalles, "\n"),
+			}
+			var agujas []aguja
+			for _, tk := range tokens {
+				agujas = append(agujas,
+					literal("token de sesión", tk),
+					literal("hash del token", sesion.HashToken(registro.Secreto(tk))),
+					literal("token (primeros 16)", tk[:16]))
+			}
+			agujas = append(agujas, literal("cookie falsa", cookieFalsa), numeroSuelto("PIN", pinBueno), numeroSuelto("PIN malo", pinMalo))
+			for donde, txt := range salidas {
+				if strings.TrimSpace(txt) == "" {
+					t.Errorf("no se capturó nada en %s", donde)
+				}
+				for _, a := range agujas {
+					if a.buscar(txt) {
+						t.Errorf("[%s] aparece %s en %s:\n%s", formato, a.nombre, donde, recortar(txt))
+					}
+				}
+			}
+		})
+	}
 }

@@ -26,6 +26,9 @@ import (
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/servidor"
+	"pos/backend/internal/shared/sesion"
+	"pos/backend/internal/shared/tiemporeal"
+	"pos/backend/internal/shared/web"
 )
 
 // version se fija al compilar con -ldflags "-X main.version=…".
@@ -57,6 +60,10 @@ func main() {
 	case len(os.Args) >= 2 && os.Args[1] == subcomandoLLMClave:
 		err = runLLMClave(ctx, os.Getenv, nuevoLectorTerminal(os.Stdin, os.Stderr), os.Args[2:], os.Stdout, os.Stderr)
 	default:
+		if extra, ok := subcomandoExtra(os.Args[1:]); ok { // solo con -tags e2e
+			err = extra(ctx, os.Getenv, os.Stdout, os.Stderr)
+			break
+		}
 		fmt.Fprintln(os.Stderr, txtUso)
 		err = errors.New("argumentos desconocidos")
 	}
@@ -179,21 +186,30 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		return err
 	}
 
-	// Módulos con API. Hasta T-PC1-08 toda ruta actúa como el Dueño en
-	// «Caja PC» (criterio 21 de T-PC1-05).
+	// Sesión por dispositivo y WebSocket (T-PC1-08). El usuario sigue siendo
+	// el Dueño; el dispositivo de la auditoría sale de la sesión.
+	addr := ln.Addr().String()
+	svcSesion := sesion.NuevoServicio(base, reloj.Sistema{}, ini.usuarios, ini.auditoria)
+	difusor := tiemporeal.NuevoDifusor()
 	mux := servidor.NuevoMux(version,
+		sesion.Rutas(svcSesion, difusor, logger),
+		tiemporeal.Rutas(difusor, svcSesion, version, tiemporeal.Opciones{}, logger),
+		web.Rutas(web.Interfaz(), addr),
 		catalogohttp.RutasConRegistro(svcCatalogo, logger),
 		iahttp.Rutas(svcIA, logger))
 
-	// Host y Origin se comparan contra la dirección real (ADR 0003).
-	h := servidor.ProtegerOrigen(ln.Addr().String(), mux, logger)
+	// Host y Origin se comparan contra la dirección real (ADR 0003) antes que
+	// la sesión: un pedido ajeno da 403 aunque traiga cookie.
+	h := servidor.ProtegerOrigen(addr, sesion.Exigir(svcSesion, mux, logger), logger)
 	srv := servidor.Nuevo(h, logger)
+	// Shutdown no cierra las conexiones secuestradas (WebSocket).
+	srv.RegisterOnShutdown(difusor.Cerrar)
 	errServir := make(chan error, 1)
 	go func() { errServir <- srv.Serve(ln) }()
 
-	logger.Info("servidor escuchando", "direccion", ln.Addr().String(), "version", version)
+	logger.Info("servidor escuchando", "direccion", addr, "version", version)
 	if listo != nil {
-		listo(ln.Addr().String())
+		listo(addr)
 	}
 
 	select {

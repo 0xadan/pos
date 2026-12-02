@@ -7,7 +7,7 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 
 | Nº | Título | Estado | Tarea |
 | :--- | :--- | :--- | :--- |
-| 0001 | Interfaz de la PC (Tauri 2 o navegador en kiosco) | reservado, sin archivo todavía | T-PC1-08 |
+| 0001 | Interfaz de la PC (Tauri 2 o navegador en kiosco) | propuesta (2026-12-01): método y tablas listos; números, teclas y elección pendientes de la medición [Persona] | T-PC1-08 |
 | 0002 | Detección de transferencias (nombre fijado por el plan) | reservado, sin archivo todavía | T-PC2-01 |
 | 0003 | Estructura del backend, variables `POS_*` y módulo `pos/backend` | aceptada (2026-11-29) | T-PC1-01 |
 | 0004 | Dinero, cantidades y redondeos (`shared/dinero`) | aceptada (2026-11-29); punto de redondeo de efectivo reemplazado por la propuesta 0002 | T-PC1-02 |
@@ -16,3 +16,4 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0007 | Módulo de catálogo: paquetes, API y esquema | aceptada (2026-11-30); implementadas las partes (a) y (b). Destino inexistente: mover da 400, agregar da 404. La auditoría del pack incluye las unidades | T-PC1-05 |
 | 0008 | Importador de catálogo StarPOS (CSV), migración 0003 y topes máximos | aceptada (2026-12-01) | T-PC1-06 |
 | 0009 | IA de categorización: clave de Gemini en tabla `secreto` (migración 0004), carga con PIN y lote de 100 | aceptada (2026-12-01) | T-PC1-07 |
+| 0010 | Sesión por dispositivo, WebSocket, frontend embebido y versiones del frontend | aceptada (2026-12-01) | T-PC1-08 |

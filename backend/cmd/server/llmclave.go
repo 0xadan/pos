@@ -18,6 +18,7 @@ import (
 	"pos/backend/internal/shared/config"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/reloj"
+	"pos/backend/internal/shared/sesion"
 	"pos/backend/internal/shared/usuarios"
 )
 
@@ -53,10 +54,6 @@ func armarIA(ctx context.Context, ini *arranque, llm string, cfgIA ia.Config, ha
 	if err != nil {
 		return nil, err
 	}
-	caja, err := idCajaPC(ctx, ini.base)
-	if err != nil {
-		return nil, err
-	}
 	var puerto dominio.LLM
 	switch llm {
 	case config.LLMFalso:
@@ -70,18 +67,17 @@ func armarIA(ctx context.Context, ini *arranque, llm string, cfgIA ia.Config, ha
 		}, &http.Client{Timeout: time.Duration(cfgIA.TimeoutSegundos) * time.Second}, logger)
 	}
 	return ia.Nuevo(ia.Deps{
-		Base:          ini.base,
-		Reloj:         reloj.Sistema{},
-		Auditoria:     ini.auditoria,
-		Almacen:       iasqlite.NuevoAlmacenClave(cif),
-		Catalogo:      catalogo,
-		LLM:           puerto,
-		Autorizador:   ini.usuarios,
-		Config:        cfgIA,
-		IAHabilitada:  habilitada,
-		DuenoID:       ini.dueno.ID,
-		DispositivoID: caja,
-		Logger:        logger,
+		Base:         ini.base,
+		Reloj:        reloj.Sistema{},
+		Auditoria:    ini.auditoria,
+		Almacen:      iasqlite.NuevoAlmacenClave(cif),
+		Catalogo:     catalogo,
+		LLM:          puerto,
+		Autorizador:  ini.usuarios,
+		Config:       cfgIA,
+		IAHabilitada: habilitada,
+		DuenoID:      ini.dueno.ID,
+		Logger:       logger,
 	}), nil
 }
 
@@ -135,6 +131,14 @@ func runLLMClave(ctx context.Context, getenv func(string) string, lector LectorP
 		fmt.Fprintln(stderr, txtClaveIANoCambio)
 		return err
 	}
+	// La terminal es la PC: el cambio se audita en «Caja PC» (T-PC1-08).
+	caja, err := cajaPC(ctx, ini.base)
+	if err != nil {
+		logger.Error("IA por terminal: no se encontró el dispositivo", "error", err)
+		fmt.Fprintln(stderr, txtClaveIANoCambio)
+		return err
+	}
+	ctx = sesion.ConDispositivo(ctx, caja)
 
 	if borrar {
 		pin, err := lector.LeerPIN(ctx, txtPedirPINIA)

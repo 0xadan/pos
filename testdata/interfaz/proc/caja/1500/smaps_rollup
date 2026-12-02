@@ -1,0 +1,16 @@
+00400000-7ffd5c5f2000 ---p 00000000 00:00 0                              [rollup]
+Rss:              61440 kB
+Pss:              51200 kB
+Pss_Dirty:        25600 kB
+Pss_Anon:         25600 kB
+Pss_File:         25600 kB
+Pss_Shmem:             0 kB
+Shared_Clean:     10240 kB
+Shared_Dirty:          0 kB
+Private_Clean:         0 kB
+Private_Dirty:    51200 kB
+Referenced:       61440 kB
+Anonymous:        30720 kB
+Swap:                  0 kB
+SwapPss:               0 kB
+Locked:                0 kB

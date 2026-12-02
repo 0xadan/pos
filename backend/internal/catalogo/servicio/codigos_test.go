@@ -98,7 +98,7 @@ func pack(unidades int64, precio *int64) dominio.DatosCodigoBarra {
 
 func (e *entorno) agregar(producto int64, cod string, d dominio.DatosCodigoBarra) dominio.CodigoBarra {
 	e.t.Helper()
-	c, err := e.svc.AgregarCodigo(e.t.Context(), producto, cod, d)
+	c, err := e.svc.AgregarCodigo(conCaja(e.t), producto, cod, d)
 	if err != nil {
 		e.t.Fatalf("AgregarCodigo(%d, %s): %v", producto, cod, err)
 	}
@@ -162,15 +162,15 @@ func TestAgregarCodigo_Repetido_Criterio12(t *testing.T) {
 	o := e.crear(e.tostadas())
 	e.agregar(y.ID, eanYerba, uno())
 
-	_, err := e.svc.AgregarCodigo(t.Context(), y.ID, eanYerba, pack(6, nil))
+	_, err := e.svc.AgregarCodigo(conCaja(t), y.ID, eanYerba, pack(6, nil))
 	quiereCodigo(t, err, "codigo_barra_repetido")
-	_, err = e.svc.AgregarCodigo(t.Context(), o.ID, eanYerba, uno())
+	_, err = e.svc.AgregarCodigo(conCaja(t), o.ID, eanYerba, uno())
 	quiereCodigo(t, err, "codigo_barra_repetido")
 
-	if err := e.svc.BajaProducto(t.Context(), y.ID); err != nil {
+	if err := e.svc.BajaProducto(conCaja(t), y.ID); err != nil {
 		t.Fatal(err)
 	}
-	_, err = e.svc.AgregarCodigo(t.Context(), o.ID, eanYerba, uno())
+	_, err = e.svc.AgregarCodigo(conCaja(t), o.ID, eanYerba, uno())
 	quiereCodigo(t, err, "codigo_barra_repetido")
 
 	if f, ok := e.codigoBarra(eanYerba); !ok || f.producto != y.ID || f.unidades != 1 {
@@ -182,9 +182,9 @@ func TestAgregarCodigo_Repetido_Criterio12(t *testing.T) {
 func TestAgregarCodigo_SoloNormal_Criterio13(t *testing.T) {
 	e := nuevoEntorno(t, true)
 	j := e.crear(e.jamon())
-	_, err := e.svc.AgregarCodigo(t.Context(), j.ID, "2010100000005", uno())
+	_, err := e.svc.AgregarCodigo(conCaja(t), j.ID, "2010100000005", uno())
 	quiereCodigo(t, err, "datos_invalidos")
-	_, err = e.svc.AgregarCodigo(t.Context(), e.generico("02"), "7791234000012", uno())
+	_, err = e.svc.AgregarCodigo(conCaja(t), e.generico("02"), "7791234000012", uno())
 	quiereCodigo(t, err, "datos_invalidos")
 	if n := e.contar("SELECT count(*) FROM codigo_barra"); n != 0 {
 		t.Errorf("codigo_barra = %d filas; quiero 0", n)
@@ -210,11 +210,11 @@ func TestAgregarCodigo_Invalidos_RF34(t *testing.T) {
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {
-			_, err := e.svc.AgregarCodigo(t.Context(), p.ID, c.cod, c.d)
+			_, err := e.svc.AgregarCodigo(conCaja(t), p.ID, c.cod, c.d)
 			quiereCodigo(t, err, "datos_invalidos")
 		})
 	}
-	_, err := e.svc.AgregarCodigo(t.Context(), 99999, eanYerba, uno())
+	_, err := e.svc.AgregarCodigo(conCaja(t), 99999, eanYerba, uno())
 	quiereCodigo(t, err, "no_existe")
 	if n := e.contar("SELECT count(*) FROM codigo_barra"); n != 0 {
 		t.Errorf("codigo_barra = %d filas; quiero 0", n)
@@ -239,7 +239,7 @@ func TestPrecioPack_Auditado_SinHistorial_RN21(t *testing.T) {
 
 	e.reloj.Avanzar(time.Minute)
 	cambio := e.reloj.Ahora()
-	m, err := e.svc.ModificarCodigo(t.Context(), packYerba, p.ID, pack(6, ptr(int64(2_600_000))))
+	m, err := e.svc.ModificarCodigo(conCaja(t), packYerba, p.ID, pack(6, ptr(int64(2_600_000))))
 	if err != nil {
 		t.Fatalf("ModificarCodigo: %v", err)
 	}
@@ -248,19 +248,19 @@ func TestPrecioPack_Auditado_SinHistorial_RN21(t *testing.T) {
 	}
 
 	// Mismo precio (y mismas unidades): nada que auditar.
-	if _, err := e.svc.ModificarCodigo(t.Context(), packYerba, p.ID, pack(6, ptr(int64(2_600_000)))); err != nil {
+	if _, err := e.svc.ModificarCodigo(conCaja(t), packYerba, p.ID, pack(6, ptr(int64(2_600_000)))); err != nil {
 		t.Fatal(err)
 	}
 	// Solo cambian las unidades de un pack con precio: se audita, porque
 	// cambia lo que sale cada unidad.
 	e.reloj.Avanzar(time.Minute)
 	unidades := e.reloj.Ahora()
-	if _, err := e.svc.ModificarCodigo(t.Context(), packYerba, p.ID, pack(12, ptr(int64(2_600_000)))); err != nil {
+	if _, err := e.svc.ModificarCodigo(conCaja(t), packYerba, p.ID, pack(12, ptr(int64(2_600_000)))); err != nil {
 		t.Fatal(err)
 	}
 	e.reloj.Avanzar(time.Minute)
 	sinPrecio := e.reloj.Ahora()
-	if _, err := e.svc.ModificarCodigo(t.Context(), packYerba, p.ID, pack(12, nil)); err != nil {
+	if _, err := e.svc.ModificarCodigo(conCaja(t), packYerba, p.ID, pack(12, nil)); err != nil {
 		t.Fatal(err)
 	}
 	if f, _ := e.codigoBarra(packYerba); f.unidades != 12 || f.precio != nil {
@@ -294,7 +294,7 @@ func TestPrecioPack_Auditado_SinHistorial_RN21(t *testing.T) {
 		t.Errorf("auditorías de precio/costo = %+v; quiero 0", as)
 	}
 	// El precio del producto no se tocó.
-	if l, _ := e.svc.Producto(t.Context(), p.ID); *l.PrecioVentaCentavos != 450000 || !l.PrecioActualizadoEn.Equal(inicio) {
+	if l, _ := e.svc.Producto(conCaja(t), p.ID); *l.PrecioVentaCentavos != 450000 || !l.PrecioActualizadoEn.Equal(inicio) {
 		t.Errorf("producto = %+v; quiero el precio y su fecha sin tocar", l)
 	}
 }
@@ -311,19 +311,19 @@ func precioPackSinDueno(t *testing.T, modo modoDueno) {
 	e := armar(t, modo, servicio.Acciones())
 	p := e.crear(e.yerba(eanYerba))
 
-	_, err := e.svc.AgregarCodigo(t.Context(), p.ID, packYerba, pack(6, ptr(int64(2_500_000))))
+	_, err := e.svc.AgregarCodigo(conCaja(t), p.ID, packYerba, pack(6, ptr(int64(2_500_000))))
 	quiereCodigo(t, err, "falta_dueno")
 	if _, ok := e.codigoBarra(packYerba); ok {
 		t.Error("quedó el código con precio sin Dueño")
 	}
 
 	e.agregar(p.ID, packYerba, pack(6, nil))
-	_, err = e.svc.ModificarCodigo(t.Context(), packYerba, p.ID, pack(6, ptr(int64(2_500_000))))
+	_, err = e.svc.ModificarCodigo(conCaja(t), packYerba, p.ID, pack(6, ptr(int64(2_500_000))))
 	quiereCodigo(t, err, "falta_dueno")
 	if f, _ := e.codigoBarra(packYerba); f.precio != nil {
 		t.Errorf("el precio de pack cambió sin Dueño: %+v", f)
 	}
-	if _, err := e.svc.ModificarCodigo(t.Context(), packYerba, p.ID, pack(12, nil)); err != nil {
+	if _, err := e.svc.ModificarCodigo(conCaja(t), packYerba, p.ID, pack(12, nil)); err != nil {
 		t.Errorf("cambiar solo las unidades sin Dueño: %v; quiero nil", err)
 	}
 
@@ -335,15 +335,15 @@ func precioPackSinDueno(t *testing.T, modo modoDueno) {
 		"UPDATE codigo_barra SET precio_pack_centavos = 2500000 WHERE codigo = ?", packYerba); err != nil {
 		t.Fatal(err)
 	}
-	quiereCodigo(t, e.svc.QuitarCodigo(t.Context(), packYerba), "falta_dueno")
-	_, err = e.svc.ModificarCodigo(t.Context(), packYerba, o.ID, pack(12, ptr(int64(2_500_000))))
+	quiereCodigo(t, e.svc.QuitarCodigo(conCaja(t), packYerba), "falta_dueno")
+	_, err = e.svc.ModificarCodigo(conCaja(t), packYerba, o.ID, pack(12, ptr(int64(2_500_000))))
 	quiereCodigo(t, err, "falta_dueno")
 	if f, ok := e.codigoBarra(packYerba); !ok || f.producto != p.ID || f.precio == nil || *f.precio != 2_500_000 {
 		t.Errorf("sin Dueño se quitó o movió el código con precio: %+v (está=%v)", f, ok)
 	}
 	// Sin precio de pack, quitar no se audita y anda.
 	e.agregar(p.ID, eanYerba, uno())
-	if err := e.svc.QuitarCodigo(t.Context(), eanYerba); err != nil {
+	if err := e.svc.QuitarCodigo(conCaja(t), eanYerba); err != nil {
 		t.Errorf("quitar un código sin precio sin Dueño: %v; quiero nil", err)
 	}
 	if n := e.contar("SELECT count(*) FROM log_auditoria WHERE accion = 'PRECIO_PACK_CAMBIADO'"); n != 0 {
@@ -362,14 +362,14 @@ func TestPrecioPack_Atomico_RN21(t *testing.T) {
 	}
 	e := armar(t, duenoConPIN, acciones)
 	p := e.crear(e.yerba(eanYerba))
-	if _, err := e.svc.AgregarCodigo(t.Context(), p.ID, packYerba, pack(6, ptr(int64(2_500_000)))); err == nil {
+	if _, err := e.svc.AgregarCodigo(conCaja(t), p.ID, packYerba, pack(6, ptr(int64(2_500_000)))); err == nil {
 		t.Fatal("AgregarCodigo sin poder auditar devolvió nil; quiero error")
 	}
 	if _, ok := e.codigoBarra(packYerba); ok {
 		t.Error("quedó el código sin auditoría")
 	}
 	e.agregar(p.ID, packYerba, pack(6, nil))
-	if _, err := e.svc.ModificarCodigo(t.Context(), packYerba, p.ID, pack(6, ptr(int64(2_500_000)))); err == nil {
+	if _, err := e.svc.ModificarCodigo(conCaja(t), packYerba, p.ID, pack(6, ptr(int64(2_500_000)))); err == nil {
 		t.Fatal("ModificarCodigo sin poder auditar devolvió nil; quiero error")
 	}
 	if f, _ := e.codigoBarra(packYerba); f.precio != nil || f.actualizado != db.Fecha(inicio) {
@@ -380,7 +380,7 @@ func TestPrecioPack_Atomico_RN21(t *testing.T) {
 		"UPDATE codigo_barra SET precio_pack_centavos = 2500000 WHERE codigo = ?", packYerba); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.QuitarCodigo(t.Context(), packYerba); err == nil {
+	if err := e.svc.QuitarCodigo(conCaja(t), packYerba); err == nil {
 		t.Fatal("QuitarCodigo con precio sin poder auditar devolvió nil; quiero error")
 	}
 	if _, ok := e.codigoBarra(packYerba); !ok {
@@ -423,14 +423,14 @@ func TestQuitarCodigo_ConPrecio_Auditado(t *testing.T) {
 	e.agregar(y.ID, packYerba, pack(6, ptr(int64(2_500_000))))
 	e.reloj.Avanzar(time.Minute)
 
-	if err := e.svc.QuitarCodigo(t.Context(), packYerba); err != nil {
+	if err := e.svc.QuitarCodigo(conCaja(t), packYerba); err != nil {
 		t.Fatalf("QuitarCodigo: %v", err)
 	}
 	e.quierePack(1, packYerba, []packAud{{y.ID, "2500000", "NULL"}})
 	if a := e.auditoriaPack(); a[1].fecha != db.Fecha(e.reloj.Ahora()) {
 		t.Errorf("fecha = %s; quiero %s", a[1].fecha, db.Fecha(e.reloj.Ahora()))
 	}
-	if err := e.svc.QuitarCodigo(t.Context(), eanYerba); err != nil {
+	if err := e.svc.QuitarCodigo(conCaja(t), eanYerba); err != nil {
 		t.Fatal(err)
 	}
 	if n := len(e.auditoriaPack()); n != 2 {
@@ -452,17 +452,17 @@ func TestMoverCodigo_ConPrecio_Auditado(t *testing.T) {
 	e.agregar(y.ID, packYerba, pack(6, ptr(int64(2_500_000))))
 	e.agregar(y.ID, eanYerba, uno())
 
-	if _, err := e.svc.ModificarCodigo(t.Context(), packYerba, o.ID, pack(6, ptr(int64(2_500_000)))); err != nil {
+	if _, err := e.svc.ModificarCodigo(conCaja(t), packYerba, o.ID, pack(6, ptr(int64(2_500_000)))); err != nil {
 		t.Fatalf("mover con el mismo precio: %v", err)
 	}
 	e.quierePack(1, packYerba, []packAud{{y.ID, "2500000", "NULL"}, {o.ID, "NULL", "2500000"}})
 
-	if _, err := e.svc.ModificarCodigo(t.Context(), packYerba, y.ID, pack(6, ptr(int64(2_600_000)))); err != nil {
+	if _, err := e.svc.ModificarCodigo(conCaja(t), packYerba, y.ID, pack(6, ptr(int64(2_600_000)))); err != nil {
 		t.Fatalf("mover y cambiar el precio: %v", err)
 	}
 	e.quierePack(3, packYerba, []packAud{{o.ID, "2500000", "NULL"}, {y.ID, "NULL", "2600000"}})
 
-	if _, err := e.svc.ModificarCodigo(t.Context(), eanYerba, o.ID, uno()); err != nil {
+	if _, err := e.svc.ModificarCodigo(conCaja(t), eanYerba, o.ID, uno()); err != nil {
 		t.Fatal(err)
 	}
 	if n := len(e.auditoriaPack()); n != 5 {
@@ -483,27 +483,27 @@ func TestCodigo_ProductoDeBaja_Decision(t *testing.T) {
 	e.agregar(b.ID, "7790040000015", uno())
 	e.agregar(b.ID, "17790040000012", pack(10, ptr(int64(1_500_000))))
 	e.agregar(y.ID, eanYerba, uno())
-	if err := e.svc.BajaProducto(t.Context(), b.ID); err != nil {
+	if err := e.svc.BajaProducto(conCaja(t), b.ID); err != nil {
 		t.Fatal(err)
 	}
 
-	_, err := e.svc.AgregarCodigo(t.Context(), b.ID, eanYerba2, uno())
+	_, err := e.svc.AgregarCodigo(conCaja(t), b.ID, eanYerba2, uno())
 	quiereCodigo(t, err, "padre_inactivo")
 	if _, ok := e.codigoBarra(eanYerba2); ok {
 		t.Error("se agregó un código a un producto dado de baja")
 	}
-	_, err = e.svc.ModificarCodigo(t.Context(), eanYerba, b.ID, uno())
+	_, err = e.svc.ModificarCodigo(conCaja(t), eanYerba, b.ID, uno())
 	quiereCodigo(t, err, "padre_inactivo")
 	if f, _ := e.codigoBarra(eanYerba); f.producto != y.ID {
 		t.Errorf("se movió un código hacia un producto dado de baja: %+v", f)
 	}
 
 	// Desde el dado de baja: quitar (con precio, auditado) y mover.
-	if err := e.svc.QuitarCodigo(t.Context(), "17790040000012"); err != nil {
+	if err := e.svc.QuitarCodigo(conCaja(t), "17790040000012"); err != nil {
 		t.Errorf("quitar desde un producto dado de baja: %v; quiero nil", err)
 	}
 	e.quierePack(1, "17790040000012", []packAud{{b.ID, "1500000", "NULL"}})
-	if _, err := e.svc.ModificarCodigo(t.Context(), "7790040000015", y.ID, uno()); err != nil {
+	if _, err := e.svc.ModificarCodigo(conCaja(t), "7790040000015", y.ID, uno()); err != nil {
 		t.Errorf("mover desde un producto dado de baja: %v; quiero nil", err)
 	}
 }
@@ -516,20 +516,20 @@ func TestMoverCodigo_Criterio12(t *testing.T) {
 	o := e.crear(e.tostadas())
 	j := e.crear(e.jamon())
 	e.agregar(y.ID, eanYerba, uno())
-	if err := e.svc.BajaProducto(t.Context(), y.ID); err != nil {
+	if err := e.svc.BajaProducto(conCaja(t), y.ID); err != nil {
 		t.Fatal(err)
 	}
 
-	_, err := e.svc.ModificarCodigo(t.Context(), eanYerba, j.ID, uno())
+	_, err := e.svc.ModificarCodigo(conCaja(t), eanYerba, j.ID, uno())
 	quiereCodigo(t, err, "datos_invalidos") // criterio 13
-	_, err = e.svc.ModificarCodigo(t.Context(), eanYerba, 99999, uno())
+	_, err = e.svc.ModificarCodigo(conCaja(t), eanYerba, 99999, uno())
 	quiereCodigo(t, err, "datos_invalidos") // como una categoría que no existe
 	if f, _ := e.codigoBarra(eanYerba); f.producto != y.ID {
 		t.Fatalf("un movimiento rechazado cambió el código: %+v", f)
 	}
 
 	e.reloj.Avanzar(time.Minute)
-	m, err := e.svc.ModificarCodigo(t.Context(), eanYerba, o.ID, uno())
+	m, err := e.svc.ModificarCodigo(conCaja(t), eanYerba, o.ID, uno())
 	if err != nil {
 		t.Fatalf("mover: %v", err)
 	}
@@ -540,7 +540,7 @@ func TestMoverCodigo_Criterio12(t *testing.T) {
 		t.Errorf("código = %+v; quiero del producto %d", f, o.ID)
 	}
 
-	_, err = e.svc.ModificarCodigo(t.Context(), "7799999999994", o.ID, uno())
+	_, err = e.svc.ModificarCodigo(conCaja(t), "7799999999994", o.ID, uno())
 	quiereCodigo(t, err, "no_existe")
 }
 
@@ -553,7 +553,7 @@ func TestQuitarCodigo_RF34(t *testing.T) {
 	e.agregar(y.ID, eanYerba, uno())
 	e.agregar(y.ID, eanYerba2, uno())
 
-	if err := e.svc.QuitarCodigo(t.Context(), eanYerba); err != nil {
+	if err := e.svc.QuitarCodigo(conCaja(t), eanYerba); err != nil {
 		t.Fatalf("QuitarCodigo: %v", err)
 	}
 	if _, ok := e.codigoBarra(eanYerba); ok {
@@ -562,7 +562,7 @@ func TestQuitarCodigo_RF34(t *testing.T) {
 	if _, ok := e.codigoBarra(eanYerba2); !ok {
 		t.Error("se borró también el otro código del producto")
 	}
-	quiereCodigo(t, e.svc.QuitarCodigo(t.Context(), eanYerba), "no_existe")
+	quiereCodigo(t, e.svc.QuitarCodigo(conCaja(t), eanYerba), "no_existe")
 	e.agregar(o.ID, eanYerba, uno())
 }
 
@@ -572,13 +572,13 @@ func TestBajaProducto_ConservaCodigos_Criterio12(t *testing.T) {
 	e := nuevoEntorno(t, true)
 	y := e.crear(e.yerba(eanYerba))
 	e.agregar(y.ID, eanYerba, uno())
-	if err := e.svc.BajaProducto(t.Context(), y.ID); err != nil {
+	if err := e.svc.BajaProducto(conCaja(t), y.ID); err != nil {
 		t.Fatal(err)
 	}
 	if f, ok := e.codigoBarra(eanYerba); !ok || f.producto != y.ID {
 		t.Errorf("después de la baja el código = %+v (está=%v)", f, ok)
 	}
-	if err := e.svc.ReactivarProducto(t.Context(), y.ID); err != nil {
+	if err := e.svc.ReactivarProducto(conCaja(t), y.ID); err != nil {
 		t.Fatal(err)
 	}
 	if f, ok := e.codigoBarra(eanYerba); !ok || f.producto != y.ID {
@@ -595,7 +595,7 @@ func TestCambioDeTipo_ConCodigos_Resolucion3(t *testing.T) {
 
 	d := datosDe(p)
 	d.Nombre = "Yerba Playadito suave 1 kg"
-	p, err := e.svc.ModificarProducto(t.Context(), p.ID, d)
+	p, err := e.svc.ModificarProducto(conCaja(t), p.ID, d)
 	if err != nil {
 		t.Fatalf("modificar sin cambiar el tipo: %v", err)
 	}
@@ -612,23 +612,23 @@ func TestCambioDeTipo_ConCodigos_Resolucion3(t *testing.T) {
 	aLibre.MargenEstimadoPB = pb(3000)
 	aLibre.PrecioVentaCentavos = nil
 	for _, d := range []dominio.DatosProducto{aPesable, aLibre} {
-		_, err := e.svc.ModificarProducto(t.Context(), p.ID, d)
+		_, err := e.svc.ModificarProducto(conCaja(t), p.ID, d)
 		quiereCodigo(t, err, "datos_invalidos")
 		if m := err.Error(); !strings.Contains(strings.ToLower(m), "código") {
 			t.Errorf("mensaje %q; quiero que diga que primero se quiten los códigos", m)
 		}
 	}
-	if l, _ := e.svc.Producto(t.Context(), p.ID); l.Tipo != dominio.TipoNormal || *l.PrecioVentaCentavos != 450000 {
+	if l, _ := e.svc.Producto(conCaja(t), p.ID); l.Tipo != dominio.TipoNormal || *l.PrecioVentaCentavos != 450000 {
 		t.Errorf("un cambio de tipo rechazado tocó el producto: %+v", l)
 	}
 	if h := e.historial(p.ID); len(h) != 0 {
 		t.Errorf("historial = %+v; quiero 0", h)
 	}
 
-	if err := e.svc.QuitarCodigo(t.Context(), eanYerba); err != nil {
+	if err := e.svc.QuitarCodigo(conCaja(t), eanYerba); err != nil {
 		t.Fatal(err)
 	}
-	if m, err := e.svc.ModificarProducto(t.Context(), p.ID, aPesable); err != nil || m.Tipo != dominio.TipoPesable {
+	if m, err := e.svc.ModificarProducto(conCaja(t), p.ID, aPesable); err != nil || m.Tipo != dominio.TipoPesable {
 		t.Errorf("sin códigos, cambio a PESABLE = %+v, %v; quiero que ande", m.Tipo, err)
 	}
 }
@@ -669,13 +669,13 @@ func TestPrecioPack_DetalleConUnidades_RN21(t *testing.T) {
 	y := e.crear(e.yerba(eanYerba))
 	o := e.crear(e.tostadas())
 	e.agregar(y.ID, packYerba, pack(6, ptr(int64(2_500_000)))) // alta: null → 6
-	if _, err := e.svc.ModificarCodigo(t.Context(), packYerba, y.ID, pack(12, ptr(int64(2_600_000)))); err != nil {
+	if _, err := e.svc.ModificarCodigo(conCaja(t), packYerba, y.ID, pack(12, ptr(int64(2_600_000)))); err != nil {
 		t.Fatal(err) // cambio: 6 → 12
 	}
-	if _, err := e.svc.ModificarCodigo(t.Context(), packYerba, o.ID, pack(10, ptr(int64(2_600_000)))); err != nil {
+	if _, err := e.svc.ModificarCodigo(conCaja(t), packYerba, o.ID, pack(10, ptr(int64(2_600_000)))); err != nil {
 		t.Fatal(err) // mover: origen 12 → null, destino null → 10
 	}
-	if err := e.svc.QuitarCodigo(t.Context(), packYerba); err != nil {
+	if err := e.svc.QuitarCodigo(conCaja(t), packYerba); err != nil {
 		t.Fatal(err) // quitar: 10 → null
 	}
 	quiero := [][2]string{{"NULL", "6"}, {"6", "12"}, {"12", "NULL"}, {"NULL", "10"}, {"10", "NULL"}}
@@ -690,10 +690,10 @@ func TestCodigo_CambiarPackEnProductoDeBaja(t *testing.T) {
 	e := nuevoEntorno(t, true)
 	y := e.crear(e.yerba(eanYerba))
 	e.agregar(y.ID, packYerba, pack(6, ptr(int64(2_500_000))))
-	if err := e.svc.BajaProducto(t.Context(), y.ID); err != nil {
+	if err := e.svc.BajaProducto(conCaja(t), y.ID); err != nil {
 		t.Fatal(err)
 	}
-	m, err := e.svc.ModificarCodigo(t.Context(), packYerba, y.ID, pack(6, ptr(int64(2_600_000))))
+	m, err := e.svc.ModificarCodigo(conCaja(t), packYerba, y.ID, pack(6, ptr(int64(2_600_000))))
 	if err != nil {
 		t.Fatalf("cambiar el pack en un producto dado de baja: %v; quiero nil", err)
 	}
@@ -709,7 +709,7 @@ func TestPrecioPack_UnidadesSinPrecio_NoAudita_RN21(t *testing.T) {
 	e := nuevoEntorno(t, true)
 	y := e.crear(e.yerba(eanYerba))
 	e.agregar(y.ID, packYerba, pack(6, nil))
-	if _, err := e.svc.ModificarCodigo(t.Context(), packYerba, y.ID, pack(12, nil)); err != nil {
+	if _, err := e.svc.ModificarCodigo(conCaja(t), packYerba, y.ID, pack(12, nil)); err != nil {
 		t.Fatal(err)
 	}
 	e.quierePack(0, packYerba, nil)

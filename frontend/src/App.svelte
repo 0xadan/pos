@@ -1,0 +1,43 @@
+<script lang="ts">
+  // Raíz: si la pantalla no está emparejada pide el PIN; si lo está, abre la
+  // conexión en vivo y muestra la pantalla del hash (Inicio o una de las
+  // pantallas de prueba). T-PC1-08 (a) y (b).
+  import { onMount } from 'svelte'
+  import IndicadorConexion from './components/IndicadorConexion.svelte'
+  import Emparejar from './views/Emparejar.svelte'
+  import Inicio from './views/Inicio.svelte'
+  import PruebaRam from './views/PruebaRam.svelte'
+  import PruebaTeclas from './views/PruebaTeclas.svelte'
+  import { conectar, desconectar } from './stores/conexion.svelte'
+  import { ruta, seguirRuta } from './stores/ruta.svelte'
+  import { cargarSesion, sesion } from './stores/sesion.svelte'
+
+  onMount(() => {
+    void cargarSesion()
+    return seguirRuta()
+  })
+
+  $effect(() => {
+    if (sesion.estado !== 'emparejado') return
+    conectar()
+    return () => desconectar()
+  })
+</script>
+
+<main class="min-h-screen bg-slate-100 text-slate-900">
+  {#if sesion.estado === 'emparejado'}
+    {#if ruta.actual === 'prueba-ram'}
+      <PruebaRam />
+    {:else if ruta.actual === 'prueba-teclas'}
+      <PruebaTeclas />
+    {:else}
+      <Inicio />
+    {/if}
+  {:else if sesion.estado === 'no_emparejado'}
+    <Emparejar />
+  {:else if sesion.sinConexion}
+    <div class="flex justify-center pt-24"><IndicadorConexion estado="sin_conexion" /></div>
+  {:else}
+    <p class="pt-24 text-center text-lg text-slate-600">Cargando…</p>
+  {/if}
+</main>

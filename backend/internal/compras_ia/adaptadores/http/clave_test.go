@@ -27,6 +27,7 @@ import (
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/reloj"
+	"pos/backend/internal/shared/sesion"
 	"pos/backend/internal/shared/usuarios"
 	"pos/backend/migrations"
 )
@@ -38,6 +39,18 @@ const (
 )
 
 var inicio = time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+
+// cajaPC es «Caja PC» (0001_inicial.sql: la primera fila de dispositivo).
+var cajaPC = sesion.Dispositivo{ID: 1, Nombre: "Caja PC", Tipo: "CAJA"}
+
+// conCaja hace de sesion.Exigir con la cookie de «Caja PC»: pone el
+// dispositivo en el contexto de cada pedido (T-PC1-08 a: el dispositivo de
+// la auditoría sale de la sesión).
+func conCaja(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.ServeHTTP(w, r.WithContext(sesion.ConDispositivo(r.Context(), cajaPC)))
+	})
+}
 
 // autorizadorFalso: PIN correcto → Dueño; formato inválido → ErrFormatoPIN;
 // otro → ErrPINIncorrecto; con err fijo, ese error.
@@ -96,11 +109,11 @@ func nuevaAPI(t *testing.T, iaHabilitada bool) *api {
 	svc := servicio.Nuevo(servicio.Deps{
 		Base: b, Reloj: r, Auditoria: aud, Almacen: sqlite.NuevoAlmacenClave(c), LLM: falso.Nuevo(),
 		Autorizador: a.aut, Config: servicio.ConfigPorDefecto(), IAHabilitada: iaHabilitada,
-		DuenoID: u.ID, DispositivoID: caja, Logger: logger,
+		DuenoID: u.ID, Logger: logger,
 	})
 	mux := http.NewServeMux()
 	iahttp.Rutas(svc, logger)(mux)
-	a.mux = mux
+	a.mux = conCaja(mux)
 	return a
 }
 

@@ -38,7 +38,7 @@ func (e *entorno) productoPorNombre(nombre string) dominio.Producto {
 		"SELECT id FROM producto WHERE nombre = ? AND activo = 1 ORDER BY id LIMIT 1", nombre).Scan(&id); err != nil {
 		e.t.Fatalf("buscar producto %q: %v", nombre, err)
 	}
-	p, err := e.svc.Producto(e.t.Context(), id)
+	p, err := e.svc.Producto(conCaja(e.t), id)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func (e *entorno) productoPorRef(ref string) dominio.Producto {
 		"SELECT id FROM producto WHERE referencia = ? AND activo = 1", ref).Scan(&id); err != nil {
 		e.t.Fatalf("buscar producto ref %q: %v", ref, err)
 	}
-	p, err := e.svc.Producto(e.t.Context(), id)
+	p, err := e.svc.Producto(conCaja(e.t), id)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func TestImportarStarPOS_ArchivosReales_CP12(t *testing.T) {
 	rawArt1 := leerCSVRepo(t, "ARTICULOS1.csv")
 
 	// Previsualizar NO debe modificar la base.
-	prev, err := e.svc.PrevisualizarImportacionStarPOS(t.Context(), rawArt1, dominio.OpcionesImportacion{})
+	prev, err := e.svc.PrevisualizarImportacionStarPOS(conCaja(t), rawArt1, dominio.OpcionesImportacion{})
 	if err != nil {
 		t.Fatalf("PrevisualizarImportacionStarPOS(ARTICULOS1): %v", err)
 	}
@@ -92,7 +92,7 @@ func TestImportarStarPOS_ArchivosReales_CP12(t *testing.T) {
 	}
 
 	// Importar ARTICULOS.csv (UTF-8 / ASCII, ;).
-	res0, err := e.svc.ImportarStarPOS(t.Context(), rawArt, dominio.OpcionesImportacion{})
+	res0, err := e.svc.ImportarStarPOS(conCaja(t), rawArt, dominio.OpcionesImportacion{})
 	if err != nil {
 		t.Fatalf("ImportarStarPOS(ARTICULOS.csv): %v", err)
 	}
@@ -105,7 +105,7 @@ func TestImportarStarPOS_ArchivosReales_CP12(t *testing.T) {
 	}
 
 	// Importar ARTICULOS1.csv (Windows-1252, ,).
-	res1, err := e.svc.ImportarStarPOS(t.Context(), rawArt1, dominio.OpcionesImportacion{})
+	res1, err := e.svc.ImportarStarPOS(conCaja(t), rawArt1, dominio.OpcionesImportacion{})
 	if err != nil {
 		t.Fatalf("ImportarStarPOS(ARTICULOS1.csv): %v", err)
 	}
@@ -205,7 +205,7 @@ func TestImportarStarPOS_ArchivosReales_CP12(t *testing.T) {
 
 	// Categoría faltante: preview la lista en CategoriasACrear sin crearla; importar la crea en Almacén con 3000 pb.
 	csvCat := []byte("referencia;nombre;barra;precio;categoria_nombre\n6000;Queso Cremoso;7790009000011;800.0;Lácteos Importados\n")
-	prevCat, err := e.svc.PrevisualizarImportacionStarPOS(t.Context(), csvCat, dominio.OpcionesImportacion{})
+	prevCat, err := e.svc.PrevisualizarImportacionStarPOS(conCaja(t), csvCat, dominio.OpcionesImportacion{})
 	if err != nil {
 		t.Fatalf("preview categoría nueva: %v", err)
 	}
@@ -216,7 +216,7 @@ func TestImportarStarPOS_ArchivosReales_CP12(t *testing.T) {
 		t.Fatal("Previsualizar creó la categoría en SQLite")
 	}
 
-	resCat, err := e.svc.ImportarStarPOS(t.Context(), csvCat, dominio.OpcionesImportacion{})
+	resCat, err := e.svc.ImportarStarPOS(conCaja(t), csvCat, dominio.OpcionesImportacion{})
 	if err != nil {
 		t.Fatalf("importar categoría nueva: %v", err)
 	}
@@ -251,7 +251,7 @@ func TestImportarStarPOS_CSVWindows1252PuntoYComa_HU05(t *testing.T) {
 		[]byte("5000;Az\xfacar Duplicada;7792540000097;999.0;0.0;21.0;General;NORMAL;S"),
 	}, []byte("\r\n"))
 
-	res, err := e.svc.ImportarStarPOS(t.Context(), raw, dominio.OpcionesImportacion{})
+	res, err := e.svc.ImportarStarPOS(conCaja(t), raw, dominio.OpcionesImportacion{})
 	if err != nil {
 		t.Fatalf("ImportarStarPOS: %v", err)
 	}
@@ -287,12 +287,12 @@ func TestImportarStarPOS_ReimportacionYActualizacion_RF37_RN21(t *testing.T) {
 	e := nuevoEntorno(t, true)
 	rawArt1 := leerCSVRepo(t, "ARTICULOS1.csv")
 
-	if _, err := e.svc.ImportarStarPOS(t.Context(), rawArt1, dominio.OpcionesImportacion{}); err != nil {
+	if _, err := e.svc.ImportarStarPOS(conCaja(t), rawArt1, dominio.OpcionesImportacion{}); err != nil {
 		t.Fatalf("primera importación: %v", err)
 	}
 
 	// Reimportación idempotente con actualizar_existentes=false.
-	reimp, err := e.svc.ImportarStarPOS(t.Context(), rawArt1, dominio.OpcionesImportacion{})
+	reimp, err := e.svc.ImportarStarPOS(conCaja(t), rawArt1, dominio.OpcionesImportacion{})
 	if err != nil {
 		t.Fatalf("reimportación: %v", err)
 	}
@@ -310,10 +310,10 @@ func TestImportarStarPOS_ReimportacionYActualizacion_RF37_RN21(t *testing.T) {
 
 	// Conflicto de barra contra otro producto (activo y dado de baja) → DUPLICADO sin pisar.
 	bajaProd := e.crear(e.yerba("7799998888777"))
-	if _, err := e.svc.AgregarCodigo(t.Context(), bajaProd.ID, "7799998888777", dominio.DatosCodigoBarra{UnidadesPorPack: 1}); err != nil {
+	if _, err := e.svc.AgregarCodigo(conCaja(t), bajaProd.ID, "7799998888777", dominio.DatosCodigoBarra{UnidadesPorPack: 1}); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.BajaProducto(t.Context(), bajaProd.ID); err != nil {
+	if err := e.svc.BajaProducto(conCaja(t), bajaProd.ID); err != nil {
 		t.Fatal(err)
 	}
 	conflictoCSV := []byte(
@@ -321,7 +321,7 @@ func TestImportarStarPOS_ReimportacionYActualizacion_RF37_RN21(t *testing.T) {
 			"6001;Choque Barra De Baja;7799998888777;500.0\n" +
 			"6002;Choque Barra Activo;7790580127541;500.0\n",
 	)
-	resConf, err := e.svc.ImportarStarPOS(t.Context(), conflictoCSV, dominio.OpcionesImportacion{})
+	resConf, err := e.svc.ImportarStarPOS(conCaja(t), conflictoCSV, dominio.OpcionesImportacion{})
 	if err != nil {
 		t.Fatalf("importar con conflictos de barra: %v", err)
 	}
@@ -336,7 +336,7 @@ func TestImportarStarPOS_ReimportacionYActualizacion_RF37_RN21(t *testing.T) {
 	df.Nombre = "Fugaz Azúcar Curado 1kg"
 	df.Marca = ptr("Marca Curada")
 	df.CategoriaID = e.categoria("Almacén", "Almacén")
-	if _, err := e.svc.ModificarProducto(t.Context(), fugaz.ID, df); err != nil {
+	if _, err := e.svc.ModificarProducto(conCaja(t), fugaz.ID, df); err != nil {
 		t.Fatal(err)
 	}
 	pesableCurado := e.crear(dominio.DatosProducto{
@@ -368,7 +368,7 @@ func TestImportarStarPOS_ReimportacionYActualizacion_RF37_RN21(t *testing.T) {
 			"5001;Queso Por Peso;;120.0;60.0;0;Fiambrería;\n" +
 			"5002;Oferta Especial;;999.0;55.0;0;Almacén;\n",
 	)
-	resAct, err := e.svc.ImportarStarPOS(t.Context(), csvAct, dominio.OpcionesImportacion{
+	resAct, err := e.svc.ImportarStarPOS(conCaja(t), csvAct, dominio.OpcionesImportacion{
 		ActualizarExistentes: &actualizar,
 	})
 	if err != nil {
@@ -379,7 +379,7 @@ func TestImportarStarPOS_ReimportacionYActualizacion_RF37_RN21(t *testing.T) {
 	}
 
 	// 505: precios actualizados, nombre/marca/categoría curados conservados.
-	fugazAct, _ := e.svc.Producto(t.Context(), fugaz.ID)
+	fugazAct, _ := e.svc.Producto(conCaja(t), fugaz.ID)
 	if *fugazAct.PrecioVentaCentavos != 15_000 || fugazAct.CostoCentavos != 10_000 ||
 		fugazAct.Nombre != "Fugaz Azúcar Curado 1kg" || *fugazAct.Marca != "Marca Curada" ||
 		fugazAct.CategoriaID != e.categoria("Almacén", "Almacén") {
@@ -394,7 +394,7 @@ func TestImportarStarPOS_ReimportacionYActualizacion_RF37_RN21(t *testing.T) {
 	}
 
 	// 105 (renumerado, encontrado por importacion_mapeo): actualizado con IMPORTACION.
-	fideoAct, _ := e.svc.Producto(t.Context(), fideo.ID)
+	fideoAct, _ := e.svc.Producto(conCaja(t), fideo.ID)
 	if *fideoAct.PrecioVentaCentavos != 13_500 || fideoAct.CostoCentavos != 6050 {
 		t.Errorf("fideo actualizado = %+v; quiero precio 13500 costo 6050", fideoAct)
 	}
@@ -403,7 +403,7 @@ func TestImportarStarPOS_ReimportacionYActualizacion_RF37_RN21(t *testing.T) {
 	}
 
 	// 5001 (PESABLE): actualiza PrecioKgCentavos y CostoCentavos.
-	pesAct, _ := e.svc.Producto(t.Context(), pesableCurado.ID)
+	pesAct, _ := e.svc.Producto(conCaja(t), pesableCurado.ID)
 	if pesAct.PrecioVentaCentavos != nil || *pesAct.PrecioKgCentavos != 12_000 || pesAct.CostoCentavos != 6000 {
 		t.Errorf("pesable actualizado = %+v; quiero precio_kg 12000 y costo 6000", pesAct)
 	}
@@ -412,7 +412,7 @@ func TestImportarStarPOS_ReimportacionYActualizacion_RF37_RN21(t *testing.T) {
 	}
 
 	// 5002 (PRECIO_LIBRE): actualiza solo CostoCentavos y deja advertencia.
-	libAct, _ := e.svc.Producto(t.Context(), libreCurado.ID)
+	libAct, _ := e.svc.Producto(conCaja(t), libreCurado.ID)
 	if libAct.PrecioVentaCentavos != nil || libAct.PrecioKgCentavos != nil || libAct.CostoCentavos != 5500 {
 		t.Errorf("libre actualizado = %+v; quiero solo costo 5500", libAct)
 	}
@@ -422,7 +422,7 @@ func TestImportarStarPOS_ReimportacionYActualizacion_RF37_RN21(t *testing.T) {
 
 	// Reimportar otra vez con actualizar_existentes=true sin cambios → sin_cambios, sin nuevo historial.
 	histAntes := e.contar("SELECT count(*) FROM historial_precio")
-	resIgual, err := e.svc.ImportarStarPOS(t.Context(), csvAct, dominio.OpcionesImportacion{
+	resIgual, err := e.svc.ImportarStarPOS(conCaja(t), csvAct, dominio.OpcionesImportacion{
 		ActualizarExistentes: &actualizar,
 	})
 	if err != nil {
@@ -445,7 +445,7 @@ func TestImportarStarPOS_ActualizarSinPINRollback_RN21(t *testing.T) {
 
 	// Alta inicial sin PIN anda (no audita cambios de precio).
 	csvInicial := []byte("referencia;nombre;barra;precio\n5001;Yerba Test;7790001000011;100.0\n")
-	if _, err := e.svc.ImportarStarPOS(t.Context(), csvInicial, dominio.OpcionesImportacion{}); err != nil {
+	if _, err := e.svc.ImportarStarPOS(conCaja(t), csvInicial, dominio.OpcionesImportacion{}); err != nil {
 		t.Fatalf("alta inicial sin PIN: %v", err)
 	}
 
@@ -455,7 +455,7 @@ func TestImportarStarPOS_ActualizarSinPINRollback_RN21(t *testing.T) {
 			"105;Nuevo Renumerado;;200.0;Nueva Categoria Rollback\n" +
 			"5001;Yerba Test;7790001000011;150.0;General\n",
 	)
-	_, err := e.svc.ImportarStarPOS(t.Context(), csvMixto, dominio.OpcionesImportacion{
+	_, err := e.svc.ImportarStarPOS(conCaja(t), csvMixto, dominio.OpcionesImportacion{
 		ActualizarExistentes: &actualizar,
 	})
 	quiereCodigo(t, err, "falta_dueno")
@@ -608,7 +608,7 @@ func TestImportarStarPOS_ActualizarSinCostoConservaExistente_RNF12(t *testing.T)
 			"5002;Pesable Con Costo;250.0\n" +
 			"5003;Libre Con Costo;999.0\n",
 	)
-	res1, err := e.svc.ImportarStarPOS(t.Context(), csvSinCol, dominio.OpcionesImportacion{
+	res1, err := e.svc.ImportarStarPOS(conCaja(t), csvSinCol, dominio.OpcionesImportacion{
 		ActualizarExistentes: &actualizar,
 	})
 	if err != nil {
@@ -618,15 +618,15 @@ func TestImportarStarPOS_ActualizarSinCostoConservaExistente_RNF12(t *testing.T)
 		t.Fatalf("totales sin columna costo = %+v", res1.Totales)
 	}
 
-	normAct, _ := e.svc.Producto(t.Context(), norm.ID)
+	normAct, _ := e.svc.Producto(conCaja(t), norm.ID)
 	if *normAct.PrecioVentaCentavos != 12_000 || normAct.CostoCentavos != 5_000 {
 		t.Errorf("normal actualizado = %+v; quiero precio 12000 y costo 5000 intacto", normAct)
 	}
-	pesAct, _ := e.svc.Producto(t.Context(), pes.ID)
+	pesAct, _ := e.svc.Producto(conCaja(t), pes.ID)
 	if *pesAct.PrecioKgCentavos != 25_000 || pesAct.CostoCentavos != 8_000 {
 		t.Errorf("pesable actualizado = %+v; quiero precio_kg 25000 y costo 8000 intacto", pesAct)
 	}
-	libAct, _ := e.svc.Producto(t.Context(), lib.ID)
+	libAct, _ := e.svc.Producto(conCaja(t), lib.ID)
 	if libAct.CostoCentavos != 4_000 {
 		t.Errorf("libre = %+v; quiero costo 4000 intacto", libAct)
 	}
@@ -647,7 +647,7 @@ func TestImportarStarPOS_ActualizarSinCostoConservaExistente_RNF12(t *testing.T)
 			"5001;Normal Con Costo;130.0;\n" +
 			"5003;Libre Con Costo;999.0;\n",
 	)
-	res2, err := e.svc.ImportarStarPOS(t.Context(), csvCeldaVacia, dominio.OpcionesImportacion{
+	res2, err := e.svc.ImportarStarPOS(conCaja(t), csvCeldaVacia, dominio.OpcionesImportacion{
 		ActualizarExistentes: &actualizar,
 	})
 	if err != nil {
@@ -656,7 +656,7 @@ func TestImportarStarPOS_ActualizarSinCostoConservaExistente_RNF12(t *testing.T)
 	if res2.Totales.Actualizados != 1 || res2.Totales.SinCambios != 1 || res2.Totales.Advertencias != 0 {
 		t.Fatalf("totales celda vacía = %+v", res2.Totales)
 	}
-	normAct2, _ := e.svc.Producto(t.Context(), norm.ID)
+	normAct2, _ := e.svc.Producto(conCaja(t), norm.ID)
 	if *normAct2.PrecioVentaCentavos != 13_000 || normAct2.CostoCentavos != 5_000 {
 		t.Errorf("normal tras celda vacía = %+v; quiero precio 13000 y costo 5000", normAct2)
 	}
@@ -690,7 +690,7 @@ func TestImportarStarPOS_IncluirInactivos_RN20(t *testing.T) {
 	}, "\n")
 
 	incluir, act := true, true
-	res, err := e.svc.ImportarStarPOS(t.Context(), []byte(csv), dominio.OpcionesImportacion{
+	res, err := e.svc.ImportarStarPOS(conCaja(t), []byte(csv), dominio.OpcionesImportacion{
 		IncluirInactivos:     &incluir,
 		ActualizarExistentes: &act,
 	})
@@ -705,7 +705,7 @@ func TestImportarStarPOS_IncluirInactivos_RN20(t *testing.T) {
 	}
 
 	// El activo existente 5000 no fue modificado por la fila inactiva.
-	p5000, _ := e.svc.Producto(t.Context(), activoExistente.ID)
+	p5000, _ := e.svc.Producto(conCaja(t), activoExistente.ID)
 	if *p5000.PrecioVentaCentavos != 10_000 || p5000.CostoCentavos != 3_000 {
 		t.Errorf("5000 fue alterado por fila inactiva: %+v", p5000)
 	}
@@ -841,7 +841,7 @@ func TestImportarStarPOS_MensajeLimiteConfigurado(t *testing.T) {
 	)
 
 	grande := bytes.Repeat([]byte("a"), 2049)
-	_, err := svc.PrevisualizarImportacionStarPOS(t.Context(), grande, dominio.OpcionesImportacion{})
+	_, err := svc.PrevisualizarImportacionStarPOS(conCaja(t), grande, dominio.OpcionesImportacion{})
 	quiereCodigo(t, err, dominio.CodigoArchivoMuyGrande)
 	de, ok := errors.AsType[*dominio.Error](err)
 	if !ok {

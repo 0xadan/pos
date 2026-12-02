@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Backend para Playwright (make test-e2e). Compila la interfaz y el binario
+# con -tags e2e, arma datos en una carpeta temporal nueva, fija el PIN del
+# Dueño con `e2e-semilla` (POS_E2E_PIN) y arranca en 127.0.0.1:7171 con
+# adaptadores falsos. Al terminar borra la carpeta temporal. Nunca toca
+# /var/lib/pos ni .dev-data. T-PC1-08 (a).
+set -euo pipefail
+
+raiz="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/pos-e2e.XXXXXX")"
+pid=""
+
+limpiar() {
+  if [[ -n "$pid" ]]; then
+    kill -TERM "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+  fi
+  rm -rf "$tmp"
+}
+trap limpiar EXIT
+trap 'exit 0' INT TERM
+
+cd "$raiz/frontend"
+pnpm run --silent build >/dev/null
+./scripts/copiar-interfaz.sh
+
+cd "$raiz/backend"
+CGO_ENABLED=0 go build -tags e2e -o "$tmp/pos-server-e2e" ./cmd/server
+
+# e2e-semilla exige que el último segmento de POS_DIR_DATOS empiece con pos-e2e.
+mkdir -p -m 0700 "$tmp/pos-e2e-datos/secretos"
+export POS_DIR_DATOS="$tmp/pos-e2e-datos"
+export POS_DIR_CONFIG="$raiz/config"
+export POS_DIRECCION="127.0.0.1:7171"
+export POS_LOG_FORMATO=texto
+export POS_LOG_NIVEL=warn
+export POS_LLM=falso
+export POS_E2E_PIN="${POS_E2E_PIN:-7391}"
+
+"$tmp/pos-server-e2e" e2e-semilla >/dev/null
+unset POS_E2E_PIN
+
+"$tmp/pos-server-e2e" &
+pid=$!
+wait "$pid"

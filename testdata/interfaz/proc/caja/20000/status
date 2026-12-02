@@ -1,0 +1,18 @@
+Name:	firefox
+Umask:	0022
+State:	S (sleeping)
+Tgid:	20000
+Ngid:	0
+Pid:	20000
+PPid:	1
+TracerPid:	0
+Uid:	1000	1000	1000	1000
+Gid:	1000	1000	1000	1000
+VmPeak:	 3600000 kB
+VmSize:	 2700000 kB
+VmHWM:	 900000 kB
+VmRSS:	 900000 kB
+RssAnon:	 450000 kB
+RssFile:	 450000 kB
+RssShmem:	       0 kB
+Threads:	4

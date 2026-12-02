@@ -77,6 +77,8 @@ func TestFiltroSecretos(t *testing.T) {
 		// api key compuesta y camelCase
 		"mp_api_key", "x_api_key", "x-api-key", "mp.api.key", "accessToken", "mpAPIKey", "APIKey", "pinDueno",
 		"mp_token", "clave_datos", "cert_arca", "token_acceso", "pin_dueno", "clave_privada", "MP_ACCESS_TOKEN",
+		// T-PC1-08 (a), deuda del ADR 0005: token de sesión por dispositivo y su cookie
+		"sesion", "token_sesion", "pos_sesion", "Sesion", "sesionToken", "cookie", "Cookie", "Set-Cookie", "set_cookie",
 	}
 	for _, f := range formatos {
 		for _, k := range claves {
@@ -97,7 +99,9 @@ func TestFiltroSecretos(t *testing.T) {
 // RNF-04: claves que contienen las letras pero no el segmento no se redactan.
 func TestFiltroSecretos_SinFalsosPositivos(t *testing.T) {
 	const valor = "valor-visible-77"
-	claves := []string{"opinion", "spinner", "signo", "design", "apiRest", "keyboard", "concierto", "clavel", "pinta", "certeza", "total_centavos", "estado", "producto"}
+	claves := []string{"opinion", "spinner", "signo", "design", "apiRest", "keyboard", "concierto", "clavel", "pinta", "certeza", "total_centavos", "estado", "producto",
+		// T-PC1-08 (a): campos de la sesión que se pueden registrar
+		"dispositivo", "dispositivo_id", "emparejado", "operacion", "ajuste", "tipo", "nombre"}
 	for _, f := range formatos {
 		for _, k := range claves {
 			t.Run(f+"/"+k, func(t *testing.T) {
@@ -336,6 +340,27 @@ func TestEsSensible(t *testing.T) {
 		if registro.EsSensible(k) {
 			t.Errorf("EsSensible(%q) = true; quiero false", k)
 		}
+	}
+}
+
+// RNF-04, T-PC1-08 (a), deuda del ADR 0005: el token de sesión viaja como
+// "sesion"/"pos_sesion" y en cabeceras Cookie/Set-Cookie: sensibles. Los
+// campos del detalle de auditoría de emparejar no lo son.
+func TestEsSensible_SesionT08(t *testing.T) {
+	for _, k := range []string{"sesion", "pos_sesion", "token_sesion", "Sesion", "SESION", "sesionToken", "cookie", "Set-Cookie", "Cookie"} {
+		if !registro.EsSensible(k) {
+			t.Errorf("EsSensible(%q) = false; quiero true", k)
+		}
+	}
+	for _, k := range []string{"dispositivo", "dispositivo_id", "emparejado", "operacion", "ajuste", "entidad"} {
+		if registro.EsSensible(k) {
+			t.Errorf("EsSensible(%q) = true; quiero false", k)
+		}
+	}
+	// detalle_json y textos: RedactarJSON también oculta "sesion".
+	got, err := registro.RedactarJSON([]byte(`{"pos_sesion":"abc","ajuste":"dispositivo_emparejado"}`))
+	if err != nil || string(got) != `{"ajuste":"dispositivo_emparejado","pos_sesion":"[REDACTADO]"}` {
+		t.Errorf("RedactarJSON = %s, %v", got, err)
 	}
 }
 

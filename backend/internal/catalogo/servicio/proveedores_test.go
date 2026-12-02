@@ -29,7 +29,7 @@ func distribuidoraSur() dominio.DatosProveedor {
 
 func (e *entorno) crearProveedor(d dominio.DatosProveedor) dominio.Proveedor {
 	e.t.Helper()
-	p, err := e.svc.CrearProveedor(e.t.Context(), d)
+	p, err := e.svc.CrearProveedor(conCaja(e.t), d)
 	if err != nil {
 		e.t.Fatalf("CrearProveedor(%s): %v", d.Nombre, err)
 	}
@@ -65,11 +65,11 @@ func TestProveedor_AltaDistribuidoraSur_HU20(t *testing.T) {
 	if n := e.contar("SELECT count(*) FROM proveedor WHERE cuit = '30712345671' AND activo = 1 AND deleted_at IS NULL"); n != 1 {
 		t.Errorf("proveedor en la base = %d filas; quiero 1 con el CUIT sin guiones", n)
 	}
-	leido, err := e.svc.Proveedor(t.Context(), p.ID)
+	leido, err := e.svc.Proveedor(conCaja(t), p.ID)
 	if err != nil || leido.Nombre != p.Nombre || leido.CUIT == nil || *leido.CUIT != "30712345671" {
 		t.Errorf("Proveedor(%d) = %+v, %v", p.ID, leido, err)
 	}
-	ps, err := e.svc.Proveedores(t.Context(), false)
+	ps, err := e.svc.Proveedores(conCaja(t), false)
 	if err != nil || len(ps) != 1 || ps[0].ID != p.ID {
 		t.Errorf("Proveedores = %+v, %v; quiero solo Distribuidora Sur", ps, err)
 	}
@@ -77,7 +77,7 @@ func TestProveedor_AltaDistribuidoraSur_HU20(t *testing.T) {
 		t.Errorf("el alta de proveedor auditó (%d → %d); quiero sin auditoría (criterio 19)", antes, n)
 	}
 
-	solo, err := e.svc.CrearProveedor(t.Context(), dominio.DatosProveedor{Nombre: "Verdulería Mercado Central"})
+	solo, err := e.svc.CrearProveedor(conCaja(t), dominio.DatosProveedor{Nombre: "Verdulería Mercado Central"})
 	if err != nil || solo.CUIT != nil || solo.Telefono != nil {
 		t.Errorf("proveedor solo con nombre = %+v, %v", solo, err)
 	}
@@ -95,7 +95,7 @@ func TestProveedor_DatosInvalidos_RF66(t *testing.T) {
 		t.Run(nombre, func(t *testing.T) {
 			d := distribuidoraSur()
 			f(&d)
-			_, err := e.svc.CrearProveedor(t.Context(), d)
+			_, err := e.svc.CrearProveedor(conCaja(t), d)
 			quiereCodigo(t, err, "datos_invalidos")
 		})
 	}
@@ -112,20 +112,20 @@ func TestProveedor_NombreUnico_Resolucion9(t *testing.T) {
 	nandu := e.crearProveedor(dominio.DatosProveedor{Nombre: "Ñandú Lácteos"})
 
 	for _, n := range []string{"DISTRIBUIDORA SUR", " distribuidora sur ", "ÑANDÚ LÁCTEOS", "ñandú lácteos"} {
-		_, err := e.svc.CrearProveedor(t.Context(), dominio.DatosProveedor{Nombre: n})
+		_, err := e.svc.CrearProveedor(conCaja(t), dominio.DatosProveedor{Nombre: n})
 		quiereCodigo(t, err, "nombre_repetido")
 	}
 	e.crearProveedor(dominio.DatosProveedor{Nombre: "Ñandu Lacteos"}) // distinto por acentos
 
 	d := datosProveedor(nandu)
 	d.Nombre = "distribuidora SUR"
-	_, err := e.svc.ModificarProveedor(t.Context(), nandu.ID, d)
+	_, err := e.svc.ModificarProveedor(conCaja(t), nandu.ID, d)
 	quiereCodigo(t, err, "nombre_repetido")
 
 	// Cambiar solo las mayúsculas del propio nombre anda.
 	d = datosProveedor(sur)
 	d.Nombre = "DISTRIBUIDORA SUR"
-	if m, err := e.svc.ModificarProveedor(t.Context(), sur.ID, d); err != nil || m.Nombre != "DISTRIBUIDORA SUR" {
+	if m, err := e.svc.ModificarProveedor(conCaja(t), sur.ID, d); err != nil || m.Nombre != "DISTRIBUIDORA SUR" {
 		t.Errorf("renombrar a sí mismo = %+v, %v", m, err)
 	}
 }
@@ -139,7 +139,7 @@ func TestProveedor_Modificar_RF66(t *testing.T) {
 	d.CUIT = nil
 	d.Telefono = ptr("011 4567-0000")
 	d.Notas = ptr("Pedidos hasta el lunes.")
-	m, err := e.svc.ModificarProveedor(t.Context(), p.ID, d)
+	m, err := e.svc.ModificarProveedor(conCaja(t), p.ID, d)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,9 +149,9 @@ func TestProveedor_Modificar_RF66(t *testing.T) {
 	if !m.UpdatedAt.Equal(e.reloj.Ahora()) || !m.CreatedAt.Equal(inicio) {
 		t.Errorf("fechas = %v / %v", m.CreatedAt, m.UpdatedAt)
 	}
-	_, err = e.svc.ModificarProveedor(t.Context(), 99999, d)
+	_, err = e.svc.ModificarProveedor(conCaja(t), 99999, d)
 	quiereCodigo(t, err, "no_existe")
-	_, err = e.svc.Proveedor(t.Context(), 99999)
+	_, err = e.svc.Proveedor(conCaja(t), 99999)
 	quiereCodigo(t, err, "no_existe")
 }
 
@@ -165,40 +165,40 @@ func TestProveedor_BajaYReactivar(t *testing.T) {
 	e.crear(y)
 
 	e.reloj.Avanzar(time.Minute)
-	if err := e.svc.BajaProveedor(t.Context(), p.ID); err != nil {
+	if err := e.svc.BajaProveedor(conCaja(t), p.ID); err != nil {
 		t.Fatalf("baja con productos: %v; quiero nil", err)
 	}
-	b, _ := e.svc.Proveedor(t.Context(), p.ID)
+	b, _ := e.svc.Proveedor(conCaja(t), p.ID)
 	if b.Activo || b.DeletedAt == nil || !b.DeletedAt.Equal(e.reloj.Ahora()) {
 		t.Errorf("después de la baja: %+v", b)
 	}
-	if err := e.svc.BajaProveedor(t.Context(), p.ID); err != nil {
+	if err := e.svc.BajaProveedor(conCaja(t), p.ID); err != nil {
 		t.Errorf("segunda baja = %v; quiero nil (no hace nada)", err)
 	}
-	if ps, _ := e.svc.Proveedores(t.Context(), false); len(ps) != 0 {
+	if ps, _ := e.svc.Proveedores(conCaja(t), false); len(ps) != 0 {
 		t.Errorf("activos = %+v; quiero ninguno", ps)
 	}
-	if ps, _ := e.svc.Proveedores(t.Context(), true); len(ps) != 1 {
+	if ps, _ := e.svc.Proveedores(conCaja(t), true); len(ps) != 1 {
 		t.Errorf("con bajas = %+v; quiero 1", ps)
 	}
 
 	// Con el de baja, el nombre queda libre; al reactivar, choca.
 	otro := e.crearProveedor(dominio.DatosProveedor{Nombre: "distribuidora sur"})
-	quiereCodigo(t, e.svc.ReactivarProveedor(t.Context(), p.ID), "nombre_repetido")
-	if err := e.svc.BajaProveedor(t.Context(), otro.ID); err != nil {
+	quiereCodigo(t, e.svc.ReactivarProveedor(conCaja(t), p.ID), "nombre_repetido")
+	if err := e.svc.BajaProveedor(conCaja(t), otro.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.ReactivarProveedor(t.Context(), p.ID); err != nil {
+	if err := e.svc.ReactivarProveedor(conCaja(t), p.ID); err != nil {
 		t.Fatalf("reactivar: %v", err)
 	}
-	if r, _ := e.svc.Proveedor(t.Context(), p.ID); !r.Activo || r.DeletedAt != nil {
+	if r, _ := e.svc.Proveedor(conCaja(t), p.ID); !r.Activo || r.DeletedAt != nil {
 		t.Errorf("después de reactivar: %+v", r)
 	}
 	if n := e.contar("SELECT count(*) FROM proveedor WHERE (activo = 1) <> (deleted_at IS NULL)"); n != 0 {
 		t.Errorf("%d proveedores con activo y deleted_at desparejos (resolución 12)", n)
 	}
-	quiereCodigo(t, e.svc.BajaProveedor(t.Context(), 99999), "no_existe")
-	quiereCodigo(t, e.svc.ReactivarProveedor(t.Context(), 99999), "no_existe")
+	quiereCodigo(t, e.svc.BajaProveedor(conCaja(t), 99999), "no_existe")
+	quiereCodigo(t, e.svc.ReactivarProveedor(conCaja(t), 99999), "no_existe")
 }
 
 // 7.2 PRODUCTO.proveedor_id y resolución 2: el proveedor tiene que existir;
@@ -218,50 +218,50 @@ func TestProducto_ProveedorID_Resolucion2(t *testing.T) {
 
 	inexistente := e.tostadas()
 	inexistente.ProveedorID = ptr(int64(99999))
-	_, err := e.svc.CrearProducto(t.Context(), inexistente)
+	_, err := e.svc.CrearProducto(conCaja(t), inexistente)
 	quiereCodigo(t, err, "datos_invalidos")
 
-	if err := e.svc.BajaProveedor(t.Context(), sur.ID); err != nil {
+	if err := e.svc.BajaProveedor(conCaja(t), sur.ID); err != nil {
 		t.Fatal(err)
 	}
 	// Mismo proveedor (ahora de baja): se puede seguir modificando el producto.
 	d := datosDe(p)
 	d.Nombre = "Yerba Playadito suave 1 kg"
-	if m, err := e.svc.ModificarProducto(t.Context(), p.ID, d); err != nil || m.ProveedorID == nil || *m.ProveedorID != sur.ID {
+	if m, err := e.svc.ModificarProducto(conCaja(t), p.ID, d); err != nil || m.ProveedorID == nil || *m.ProveedorID != sur.ID {
 		t.Errorf("modificar con el mismo proveedor de baja = %+v, %v; quiero que ande", m.ProveedorID, err)
 	}
 	// Alta o cambio hacia un proveedor de baja: padre_inactivo.
 	nuevo := e.tostadas()
 	nuevo.ProveedorID = &sur.ID
-	_, err = e.svc.CrearProducto(t.Context(), nuevo)
+	_, err = e.svc.CrearProducto(conCaja(t), nuevo)
 	quiereCodigo(t, err, "padre_inactivo")
 	quiereProveedorDeBaja(t, err)
 	tost := e.crear(e.tostadas())
 	d = datosDe(tost)
 	d.ProveedorID = &sur.ID
-	_, err = e.svc.ModificarProducto(t.Context(), tost.ID, d)
+	_, err = e.svc.ModificarProducto(conCaja(t), tost.ID, d)
 	quiereCodigo(t, err, "padre_inactivo")
 	quiereProveedorDeBaja(t, err)
 	d.ProveedorID = ptr(int64(99999))
-	_, err = e.svc.ModificarProducto(t.Context(), tost.ID, d)
+	_, err = e.svc.ModificarProducto(conCaja(t), tost.ID, d)
 	quiereCodigo(t, err, "datos_invalidos")
 
 	// Cambio a otro activo y a ninguno.
 	d = datosDe(tost)
 	d.ProveedorID = &otro.ID
-	if m, err := e.svc.ModificarProducto(t.Context(), tost.ID, d); err != nil || m.ProveedorID == nil || *m.ProveedorID != otro.ID {
+	if m, err := e.svc.ModificarProducto(conCaja(t), tost.ID, d); err != nil || m.ProveedorID == nil || *m.ProveedorID != otro.ID {
 		t.Errorf("cambio a %d = %+v, %v", otro.ID, m.ProveedorID, err)
 	}
 	d.ProveedorID = nil
-	if m, err := e.svc.ModificarProducto(t.Context(), tost.ID, d); err != nil || m.ProveedorID != nil {
+	if m, err := e.svc.ModificarProducto(conCaja(t), tost.ID, d); err != nil || m.ProveedorID != nil {
 		t.Errorf("sin proveedor = %+v, %v", m.ProveedorID, err)
 	}
 
 	// Reactivar un producto con su proveedor de baja: no cambia, así que anda.
-	if err := e.svc.BajaProducto(t.Context(), p.ID); err != nil {
+	if err := e.svc.BajaProducto(conCaja(t), p.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.ReactivarProducto(t.Context(), p.ID); err != nil {
+	if err := e.svc.ReactivarProducto(conCaja(t), p.ID); err != nil {
 		t.Errorf("reactivar con el proveedor de baja: %v; quiero nil (resolución 2)", err)
 	}
 

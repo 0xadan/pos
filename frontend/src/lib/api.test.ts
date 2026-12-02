@@ -1,0 +1,153 @@
+// RNF-04 (cookie de sesión HttpOnly, mismo origen) y ADR 0003 (errores
+// {"error":{"codigo","mensaje"}}): cliente HTTP de la interfaz. Plan T-PC1-08
+// (a), "Frontend" (lib/api.ts): fetch al mismo origen con credentials
+// 'same-origin'; 401 sin_sesion → estado "no emparejado"; sin red → "sin
+// conexión"; respuesta no JSON → error genérico en castellano. fetch falso,
+// sin red ni DOM. T-PC1-08 (a).
+//
+// Contrato que asumen estas pruebas (frontend/src/lib/api.ts):
+//
+//   export class ErrorApi extends Error { readonly codigo: string; readonly estado: number } // message = mensaje
+//   export const MENSAJE_SIN_CONEXION = 'Sin conexión con el sistema.'
+//   export const MENSAJE_GENERICO = 'Algo falló. Probá de nuevo.'
+//   export interface Api { pedir<T>(metodo: string, ruta: string, cuerpo?: unknown): Promise<T> }
+//   // ruta tiene que ser relativa ("/api/…"); 204 → undefined.
+//   // Errores: ErrorApi(codigo, mensaje, estado). Sin red: codigo 'sin_conexion', estado 0.
+//   // 401 con codigo sin_sesion: llama a alSinSesion() y tira ErrorApi('sin_sesion').
+//   export function crearApi(op: { fetch: typeof fetch; alSinSesion?: () => void }): Api
+import { describe, expect, it, vi } from 'vitest'
+import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION, crearApi } from './api'
+
+const SIN_SESION = {
+  error: {
+    codigo: 'sin_sesion',
+    mensaje: 'Esta pantalla no está emparejada. Pedile al Dueño que la empareje.',
+  },
+}
+
+function respuesta(estado: number, cuerpo?: unknown, tipo = 'application/json'): Response {
+  if (cuerpo === undefined) return new Response(null, { status: estado })
+  const texto = typeof cuerpo === 'string' ? cuerpo : JSON.stringify(cuerpo)
+  return new Response(texto, { status: estado, headers: { 'Content-Type': tipo } })
+}
+
+function fetchFalso(...respuestas: Array<Response | Error>) {
+  const f = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => {
+    const r = respuestas.shift()
+    if (r === undefined) throw new Error('fetch falso sin respuestas')
+    if (r instanceof Error) throw r
+    return r
+  })
+  return f
+}
+
+async function capturar(p: Promise<unknown>): Promise<ErrorApi> {
+  try {
+    await p
+  } catch (e) {
+    expect(e).toBeInstanceOf(ErrorApi)
+    return e as ErrorApi
+  }
+  throw new Error('quería un ErrorApi y no falló')
+}
+
+describe('api: mismo origen y credenciales', () => {
+  it('GET con URL relativa y credentials same-origin, devuelve el JSON', async () => {
+    const f = fetchFalso(respuesta(200, { emparejado: false }))
+    const api = crearApi({ fetch: f as unknown as typeof fetch })
+    await expect(api.pedir('GET', '/api/sesion')).resolves.toEqual({ emparejado: false })
+    expect(f).toHaveBeenCalledTimes(1)
+    const [url, init] = f.mock.calls[0]
+    expect(String(url)).toBe('/api/sesion')
+    expect(init?.method).toBe('GET')
+    expect(init?.credentials).toBe('same-origin')
+    expect(init?.body ?? undefined).toBeUndefined()
+  })
+
+  it('POST manda JSON con Content-Type y el cuerpo serializado', async () => {
+    const f = fetchFalso(respuesta(200, { emparejado: true }))
+    const api = crearApi({ fetch: f as unknown as typeof fetch })
+    await api.pedir('POST', '/api/sesion/emparejar', { pin: '7391' })
+    const [, init] = f.mock.calls[0]
+    expect(init?.method).toBe('POST')
+    expect(init?.credentials).toBe('same-origin')
+    expect(new Headers(init?.headers).get('Content-Type')).toBe('application/json')
+    expect(JSON.parse(String(init?.body))).toEqual({ pin: '7391' })
+  })
+
+  it('204 sin cuerpo → undefined', async () => {
+    const api = crearApi({ fetch: fetchFalso(respuesta(204)) as unknown as typeof fetch })
+    await expect(api.pedir('PUT', '/api/ia/clave', { clave: 'x', pin: '7391' })).resolves.toBeUndefined()
+  })
+
+  it.each(['http://127.0.0.1:7070/api/sesion', 'https://evil.example/api', '//evil.example/api', 'api/sesion'])(
+    'rechaza la ruta no relativa al origen %s sin llamar a fetch',
+    async (ruta) => {
+      const f = fetchFalso(respuesta(200, {}))
+      const api = crearApi({ fetch: f as unknown as typeof fetch })
+      await expect(api.pedir('GET', ruta)).rejects.toThrow()
+      expect(f).not.toHaveBeenCalled()
+    },
+  )
+})
+
+describe('api: errores', () => {
+  it('{error:{codigo,mensaje}} → ErrorApi con el mensaje del backend', async () => {
+    const api = crearApi({
+      fetch: fetchFalso(respuesta(403, { error: { codigo: 'pin_incorrecto', mensaje: 'PIN incorrecto.' } })) as unknown as typeof fetch,
+    })
+    const e = await capturar(api.pedir('POST', '/api/sesion/emparejar', { pin: '0000' }))
+    expect(e.codigo).toBe('pin_incorrecto')
+    expect(e.message).toBe('PIN incorrecto.')
+    expect(e.estado).toBe(403)
+  })
+
+  it('401 sin_sesion → avisa "no emparejado" y tira sin_sesion', async () => {
+    const alSinSesion = vi.fn()
+    const api = crearApi({ fetch: fetchFalso(respuesta(401, SIN_SESION)) as unknown as typeof fetch, alSinSesion })
+    const e = await capturar(api.pedir('GET', '/api/rubros'))
+    expect(e.codigo).toBe('sin_sesion')
+    expect(e.message).toBe(SIN_SESION.error.mensaje)
+    expect(alSinSesion).toHaveBeenCalledTimes(1)
+  })
+
+  it('otro error no llama a alSinSesion', async () => {
+    const alSinSesion = vi.fn()
+    const api = crearApi({
+      fetch: fetchFalso(respuesta(409, { error: { codigo: 'falta_dueno', mensaje: 'Primero configurá el PIN del Dueño.' } })) as unknown as typeof fetch,
+      alSinSesion,
+    })
+    const e = await capturar(api.pedir('POST', '/api/sesion/emparejar', { pin: '7391' }))
+    expect(e.codigo).toBe('falta_dueno')
+    expect(alSinSesion).not.toHaveBeenCalled()
+  })
+
+  it('fallo de red → sin_conexion con mensaje en castellano', async () => {
+    const api = crearApi({ fetch: fetchFalso(new TypeError('Failed to fetch')) as unknown as typeof fetch })
+    const e = await capturar(api.pedir('GET', '/api/sesion'))
+    expect(e.codigo).toBe('sin_conexion')
+    expect(e.estado).toBe(0)
+    expect(e.message).toBe(MENSAJE_SIN_CONEXION)
+    expect(e.message).not.toMatch(/fetch/i)
+  })
+
+  it.each([
+    ['HTML de un proxy', respuesta(502, '<html>Bad Gateway</html>', 'text/html')],
+    ['JSON sin error', respuesta(500, { otra: 'cosa' })],
+    ['JSON roto', respuesta(500, '{"error":', 'application/json')],
+    ['vacío', respuesta(500)],
+  ])('respuesta de error no reconocible (%s) → error genérico', async (_n, r) => {
+    const api = crearApi({ fetch: fetchFalso(r) as unknown as typeof fetch })
+    const e = await capturar(api.pedir('GET', '/api/sesion'))
+    expect(e.codigo).toBe('error_interno')
+    expect(e.message).toBe(MENSAJE_GENERICO)
+    expect(e.message).not.toMatch(/Bad Gateway|JSON|Unexpected/)
+  })
+
+  it('200 con cuerpo no JSON → error genérico (no revienta con SyntaxError)', async () => {
+    const api = crearApi({ fetch: fetchFalso(respuesta(200, '<html></html>', 'text/html')) as unknown as typeof fetch })
+    const e = await capturar(api.pedir('GET', '/api/sesion'))
+    expect(e.codigo).toBe('error_interno')
+    expect(e.message).toBe(MENSAJE_GENERICO)
+  })
+})

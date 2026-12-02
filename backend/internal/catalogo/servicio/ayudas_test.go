@@ -1,8 +1,11 @@
 // Ayudas de las pruebas del servicio del catálogo: SQLite en t.TempDir(),
 // reloj falso, auditoría con el catálogo del módulo. RN-21 RF-37. T-PC1-05 (a).
+// Desde T-PC1-08 (a): el dispositivo de la auditoría sale de la sesión
+// (sesion.DispositivoDe(ctx)); las pruebas llaman al servicio con conCaja(t).
 package servicio_test
 
 import (
+	"context"
 	"errors"
 	"path/filepath"
 	"strconv"
@@ -16,11 +19,21 @@ import (
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/reloj"
+	"pos/backend/internal/shared/sesion"
 	"pos/backend/internal/shared/usuarios"
 	"pos/backend/migrations"
 )
 
 var inicio = time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+
+// cajaPC es «Caja PC» (0001_inicial.sql: la primera fila de dispositivo).
+var cajaPC = sesion.Dispositivo{ID: 1, Nombre: "Caja PC", Tipo: "CAJA"}
+
+// conCaja es el contexto de un pedido con sesión de «Caja PC» (T-PC1-08 a:
+// el actor toma el dispositivo de la sesión, ya no «Caja PC» fijo).
+func conCaja(t *testing.T) context.Context {
+	return sesion.ConDispositivo(t.Context(), cajaPC)
+}
 
 type entorno struct {
 	t     *testing.T
@@ -65,6 +78,9 @@ func armar(t *testing.T, modo modoDueno, acciones []string) *entorno {
 	if err := b.Lector().QueryRowContext(t.Context(),
 		"SELECT id FROM dispositivo WHERE nombre = 'Caja PC'").Scan(&e.caja); err != nil {
 		t.Fatal(err)
+	}
+	if e.caja != cajaPC.ID {
+		t.Fatalf("«Caja PC» tiene id %d; conCaja supone %d", e.caja, cajaPC.ID)
 	}
 	if modo != sinDueno {
 		u, _, err := usuarios.NuevoServicio(b, r, nil, aud).AsegurarDueno(t.Context())
@@ -192,7 +208,7 @@ func (e *entorno) jamon() dominio.DatosProducto {
 
 func (e *entorno) crear(d dominio.DatosProducto) dominio.Producto {
 	e.t.Helper()
-	p, err := e.svc.CrearProducto(e.t.Context(), d)
+	p, err := e.svc.CrearProducto(conCaja(e.t), d)
 	if err != nil {
 		e.t.Fatalf("CrearProducto(%s): %v", d.Nombre, err)
 	}

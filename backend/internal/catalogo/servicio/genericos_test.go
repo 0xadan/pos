@@ -15,7 +15,7 @@ import (
 // RF-59: la lista de PRECIO_LIBRE trae los seis iniciales con su margen.
 func TestGenericos_Iniciales_RF59(t *testing.T) {
 	e := nuevoEntorno(t, true)
-	lista, err := e.svc.Productos(t.Context(), servicio.FiltroProductos{Tipo: dominio.TipoPrecioLibre})
+	lista, err := e.svc.Productos(conCaja(t), servicio.FiltroProductos{Tipo: dominio.TipoPrecioLibre})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func TestGenericos_Iniciales_RF59(t *testing.T) {
 	}
 
 	// HU-01: el 02 es Pan, de Panadería.
-	pan, err := e.svc.Producto(t.Context(), e.generico("02"))
+	pan, err := e.svc.Producto(conCaja(t), e.generico("02"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,11 +54,11 @@ func TestGenericos_Iniciales_RF59(t *testing.T) {
 func TestGenericos_Edicion_RF59(t *testing.T) {
 	e := nuevoEntorno(t, true)
 	id := e.generico("02")
-	p, _ := e.svc.Producto(t.Context(), id)
+	p, _ := e.svc.Producto(conCaja(t), id)
 	d := datosDe(p)
 	d.Nombre = "Pan francés"
 	d.MargenEstimadoPB = pb(3500)
-	m, err := e.svc.ModificarProducto(t.Context(), id, d)
+	m, err := e.svc.ModificarProducto(conCaja(t), id, d)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,27 +72,27 @@ func TestGenericos_Edicion_RF59(t *testing.T) {
 	// Margen obligatorio en PRECIO_LIBRE (criterio 16).
 	d = datosDe(m)
 	d.MargenEstimadoPB = nil
-	_, err = e.svc.ModificarProducto(t.Context(), id, d)
+	_, err = e.svc.ModificarProducto(conCaja(t), id, d)
 	quiereCodigo(t, err, "datos_invalidos")
 
 	// Pasar el 06 al 07 (libre) deja el 06 libre.
 	oferta := e.generico("06")
-	o, _ := e.svc.Producto(t.Context(), oferta)
+	o, _ := e.svc.Producto(conCaja(t), oferta)
 	d = datosDe(o)
 	d.CodigoGenerico = ptr("07")
-	if _, err := e.svc.ModificarProducto(t.Context(), oferta, d); err != nil {
+	if _, err := e.svc.ModificarProducto(conCaja(t), oferta, d); err != nil {
 		t.Fatalf("06 → 07: %v", err)
 	}
 	nuevo := dominio.DatosProducto{Nombre: "Promo del día", CategoriaID: e.categoria("Almacén", "Almacén"),
 		Tipo: dominio.TipoPrecioLibre, CodigoGenerico: ptr("06"), MargenEstimadoPB: pb(2000)}
-	if _, err := e.svc.CrearProducto(t.Context(), nuevo); err != nil {
+	if _, err := e.svc.CrearProducto(conCaja(t), nuevo); err != nil {
 		t.Errorf("06 libre después de mover la Oferta: %v", err)
 	}
 	// Y pasar otro al 07 ocupado choca.
-	f, _ := e.svc.Producto(t.Context(), e.generico("03"))
+	f, _ := e.svc.Producto(conCaja(t), e.generico("03"))
 	d = datosDe(f)
 	d.CodigoGenerico = ptr("07")
-	_, err = e.svc.ModificarProducto(t.Context(), f.ID, d)
+	_, err = e.svc.ModificarProducto(conCaja(t), f.ID, d)
 	quiereCodigo(t, err, "codigo_generico_repetido")
 }
 
@@ -100,13 +100,13 @@ func TestGenericos_Edicion_RF59(t *testing.T) {
 func TestGenericos_BajaLiberaCodigo_Resolucion4(t *testing.T) {
 	e := nuevoEntorno(t, true)
 	huevos := e.generico("05")
-	if err := e.svc.BajaProducto(t.Context(), huevos); err != nil {
+	if err := e.svc.BajaProducto(conCaja(t), huevos); err != nil {
 		t.Fatalf("baja del genérico 05: %v", err)
 	}
 	d := dominio.DatosProducto{Nombre: "Huevos de campo", CategoriaID: e.categoria("Almacén", "Almacén"),
 		Tipo: dominio.TipoPrecioLibre, CodigoGenerico: ptr("05"), MargenEstimadoPB: pb(2500)}
-	if _, err := e.svc.CrearProducto(t.Context(), d); err != nil {
+	if _, err := e.svc.CrearProducto(conCaja(t), d); err != nil {
 		t.Errorf("05 con el inicial de baja: %v", err)
 	}
-	quiereCodigo(t, e.svc.ReactivarProducto(t.Context(), huevos), "codigo_generico_repetido")
+	quiereCodigo(t, e.svc.ReactivarProducto(conCaja(t), huevos), "codigo_generico_repetido")
 }

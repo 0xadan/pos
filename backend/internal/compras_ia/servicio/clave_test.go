@@ -29,6 +29,7 @@ import (
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/reloj"
+	"pos/backend/internal/shared/sesion"
 	"pos/backend/internal/shared/usuarios"
 	"pos/backend/migrations"
 )
@@ -42,6 +43,15 @@ const (
 )
 
 var inicio = time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+
+// cajaPC es «Caja PC» (0001_inicial.sql: la primera fila de dispositivo).
+var cajaPC = sesion.Dispositivo{ID: 1, Nombre: "Caja PC", Tipo: "CAJA"}
+
+// conCaja es el contexto de un pedido con sesión de «Caja PC». Desde
+// T-PC1-08 (a) el dispositivo sale del contexto (no hay Deps.DispositivoID).
+func conCaja(t *testing.T) context.Context {
+	return sesion.ConDispositivo(t.Context(), cajaPC)
+}
 
 // autorizadorFalso simula usuarios.RequierePIN: PIN correcto → Dueño;
 // otro → ErrPINIncorrecto; con err fijo, devuelve ese error.
@@ -101,6 +111,9 @@ func nuevoEntorno(t *testing.T) *entorno {
 	if err := b.Lector().QueryRowContext(t.Context(), "SELECT id FROM dispositivo WHERE nombre = 'Caja PC'").Scan(&caja); err != nil {
 		t.Fatal(err)
 	}
+	if caja != cajaPC.ID {
+		t.Fatalf("«Caja PC» tiene id %d; conCaja supone %d", caja, cajaPC.ID)
+	}
 	c, err := cifrado.NuevoCifrador(cifrado.ClaveAleatoria())
 	if err != nil {
 		t.Fatal(err)
@@ -108,17 +121,16 @@ func nuevoEntorno(t *testing.T) *entorno {
 	e := &entorno{t: t, base: b, reloj: r, cifrador: c, aut: &autorizadorFalso{dueno: u.ID},
 		llm: falso.Nuevo(), log: &bytes.Buffer{}, dueno: u.ID, caja: caja}
 	e.svc = servicio.Nuevo(servicio.Deps{
-		Base:          b,
-		Reloj:         r,
-		Auditoria:     aud,
-		Almacen:       sqlite.NuevoAlmacenClave(c),
-		LLM:           e.llm,
-		Autorizador:   e.aut,
-		Config:        servicio.ConfigPorDefecto(),
-		IAHabilitada:  true,
-		DuenoID:       u.ID,
-		DispositivoID: caja,
-		Logger:        slog.New(slog.NewTextHandler(e.log, &slog.HandlerOptions{Level: slog.LevelDebug})),
+		Base:         b,
+		Reloj:        r,
+		Auditoria:    aud,
+		Almacen:      sqlite.NuevoAlmacenClave(c),
+		LLM:          e.llm,
+		Autorizador:  e.aut,
+		Config:       servicio.ConfigPorDefecto(),
+		IAHabilitada: true,
+		DuenoID:      u.ID,
+		Logger:       slog.New(slog.NewTextHandler(e.log, &slog.HandlerOptions{Level: slog.LevelDebug})),
 	})
 	return e
 }
@@ -213,7 +225,7 @@ func (e *entorno) sinFuga() {
 // "cargada"; volver a cargar audita "reemplazada". La clave queda cifrada.
 func TestGuardarClave_PINYAuditoria(t *testing.T) {
 	e := nuevoEntorno(t)
-	if err := e.svc.GuardarClave(t.Context(), pinBueno, centinela, servicio.OrigenAPI); err != nil {
+	if err := e.svc.GuardarClave(conCaja(t), pinBueno, centinela, servicio.OrigenAPI); err != nil {
 		t.Fatalf("GuardarClave = %v", err)
 	}
 	ps := e.aut.pedidos()
@@ -234,7 +246,7 @@ func TestGuardarClave_PINYAuditoria(t *testing.T) {
 	e.revisarAudit(fs[0], "cargada", "api")
 
 	e.reloj.Avanzar(time.Hour)
-	if err := e.svc.GuardarClave(t.Context(), pinBueno, otraClave, servicio.OrigenTerminal); err != nil {
+	if err := e.svc.GuardarClave(conCaja(t), pinBueno, otraClave, servicio.OrigenTerminal); err != nil {
 		t.Fatalf("GuardarClave (reemplazo) = %v", err)
 	}
 	if got, _ := e.claveGuardada(); got != string(otraClave) {
@@ -264,7 +276,7 @@ func TestGuardarClave_PINIncorrecto_NoGuarda(t *testing.T) {
 		t.Run(c.nombre, func(t *testing.T) {
 			e := nuevoEntorno(t)
 			e.aut.err = c.err
-			err := e.svc.GuardarClave(t.Context(), pinMalo, centinela, servicio.OrigenAPI)
+			err := e.svc.GuardarClave(conCaja(t), pinMalo, centinela, servicio.OrigenAPI)
 			if !errors.Is(err, c.err) {
 				t.Fatalf("GuardarClave = %v; quiero %v", err, c.err)
 			}
@@ -283,10 +295,10 @@ func TestGuardarClave_PINIncorrecto_NoGuarda(t *testing.T) {
 
 	t.Run("reemplazo con PIN incorrecto conserva la anterior", func(t *testing.T) {
 		e := nuevoEntorno(t)
-		if err := e.svc.GuardarClave(t.Context(), pinBueno, centinela, servicio.OrigenAPI); err != nil {
+		if err := e.svc.GuardarClave(conCaja(t), pinBueno, centinela, servicio.OrigenAPI); err != nil {
 			t.Fatal(err)
 		}
-		if err := e.svc.GuardarClave(t.Context(), pinMalo, otraClave, servicio.OrigenAPI); !errors.Is(err, usuarios.ErrPINIncorrecto) {
+		if err := e.svc.GuardarClave(conCaja(t), pinMalo, otraClave, servicio.OrigenAPI); !errors.Is(err, usuarios.ErrPINIncorrecto) {
 			t.Fatalf("GuardarClave = %v; quiero ErrPINIncorrecto", err)
 		}
 		if got, _ := e.claveGuardada(); got != string(centinela) {
@@ -304,7 +316,7 @@ func TestGuardarClave_SinDueno(t *testing.T) {
 		t.Run(c.Error(), func(t *testing.T) {
 			e := nuevoEntorno(t)
 			e.aut.err = c
-			if err := e.svc.GuardarClave(t.Context(), pinBueno, centinela, servicio.OrigenAPI); !errors.Is(err, c) {
+			if err := e.svc.GuardarClave(conCaja(t), pinBueno, centinela, servicio.OrigenAPI); !errors.Is(err, c) {
 				t.Fatalf("GuardarClave = %v; quiero %v", err, c)
 			}
 			if _, ok := e.claveGuardada(); ok {
@@ -322,7 +334,7 @@ func TestGuardarClave_SinDueno(t *testing.T) {
 func TestGuardarClave_Invalida_NoPidePIN(t *testing.T) {
 	for _, mala := range []registro.Secreto{"", centinela + " ", "CLAVE\tCENTINELA", registro.Secreto(strings.Repeat("k", 257))} {
 		e := nuevoEntorno(t)
-		err := e.svc.GuardarClave(t.Context(), pinBueno, mala, servicio.OrigenAPI)
+		err := e.svc.GuardarClave(conCaja(t), pinBueno, mala, servicio.OrigenAPI)
 		if !errors.Is(err, dominio.ErrClaveInvalida) {
 			t.Errorf("GuardarClave(inválida) = %v; quiero ErrClaveInvalida", err)
 		}
@@ -344,16 +356,16 @@ func TestGuardarClave_Invalida_NoPidePIN(t *testing.T) {
 func TestBorrarClave(t *testing.T) {
 	t.Run("con clave", func(t *testing.T) {
 		e := nuevoEntorno(t)
-		if err := e.svc.GuardarClave(t.Context(), pinBueno, centinela, servicio.OrigenAPI); err != nil {
+		if err := e.svc.GuardarClave(conCaja(t), pinBueno, centinela, servicio.OrigenAPI); err != nil {
 			t.Fatal(err)
 		}
-		if err := e.svc.BorrarClave(t.Context(), pinMalo, servicio.OrigenAPI); !errors.Is(err, usuarios.ErrPINIncorrecto) {
+		if err := e.svc.BorrarClave(conCaja(t), pinMalo, servicio.OrigenAPI); !errors.Is(err, usuarios.ErrPINIncorrecto) {
 			t.Fatalf("BorrarClave con PIN incorrecto = %v; quiero ErrPINIncorrecto", err)
 		}
 		if _, ok := e.claveGuardada(); !ok {
 			t.Fatal("borró la clave con un PIN incorrecto")
 		}
-		if err := e.svc.BorrarClave(t.Context(), pinBueno, servicio.OrigenTerminal); err != nil {
+		if err := e.svc.BorrarClave(conCaja(t), pinBueno, servicio.OrigenTerminal); err != nil {
 			t.Fatalf("BorrarClave = %v", err)
 		}
 		if _, ok := e.claveGuardada(); ok {
@@ -373,7 +385,7 @@ func TestBorrarClave(t *testing.T) {
 
 	t.Run("sin clave", func(t *testing.T) {
 		e := nuevoEntorno(t)
-		if err := e.svc.BorrarClave(t.Context(), pinBueno, servicio.OrigenAPI); err != nil {
+		if err := e.svc.BorrarClave(conCaja(t), pinBueno, servicio.OrigenAPI); err != nil {
 			t.Fatalf("BorrarClave sin clave = %v; quiero nil", err)
 		}
 		if n := len(e.auditorias()); n != 0 {
@@ -388,7 +400,7 @@ func TestEstado(t *testing.T) {
 	e := nuevoEntorno(t)
 	ver := func(quiero string) {
 		t.Helper()
-		est, err := e.svc.Estado(t.Context())
+		est, err := e.svc.Estado(conCaja(t))
 		if err != nil {
 			t.Fatalf("Estado = %v", err)
 		}
@@ -397,7 +409,7 @@ func TestEstado(t *testing.T) {
 		}
 	}
 	ver("falta")
-	if err := e.svc.GuardarClave(t.Context(), pinBueno, centinela, servicio.OrigenAPI); err != nil {
+	if err := e.svc.GuardarClave(conCaja(t), pinBueno, centinela, servicio.OrigenAPI); err != nil {
 		t.Fatal(err)
 	}
 	ver("configurada")
@@ -412,7 +424,7 @@ func TestEstado(t *testing.T) {
 	}
 	ver("danada")
 
-	if err := e.svc.BorrarClave(t.Context(), pinBueno, servicio.OrigenAPI); err != nil {
+	if err := e.svc.BorrarClave(conCaja(t), pinBueno, servicio.OrigenAPI); err != nil {
 		t.Fatalf("BorrarClave con la clave dañada = %v", err)
 	}
 	ver("falta")
@@ -423,10 +435,10 @@ func TestEstado(t *testing.T) {
 		svc := servicio.Nuevo(servicio.Deps{
 			Base: b.base, Reloj: b.reloj, Auditoria: auditoria.NuevoServicio(b.reloj, b.base, auditoria.AccionConfiguracionCambiada),
 			Almacen: sqlite.NuevoAlmacenClave(b.cifrador), LLM: b.llm, Autorizador: b.aut,
-			Config: servicio.ConfigPorDefecto(), IAHabilitada: false, DuenoID: b.dueno, DispositivoID: b.caja,
+			Config: servicio.ConfigPorDefecto(), IAHabilitada: false, DuenoID: b.dueno,
 			Logger: slog.New(slog.NewTextHandler(b.log, nil)),
 		})
-		est, err := svc.Estado(t.Context())
+		est, err := svc.Estado(conCaja(t))
 		if err != nil || est.Habilitada {
 			t.Errorf("Estado con el flag apagado = %+v, %v; quiero habilitada = false", est, err)
 		}

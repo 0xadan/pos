@@ -12,6 +12,7 @@ import (
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/reloj"
+	"pos/backend/internal/shared/sesion"
 )
 
 // Acciones de auditoría del catálogo (RN-21: sin PIN).
@@ -105,8 +106,6 @@ type Repositorio interface {
 
 	// Dueno devuelve el Dueño sin baja lógica y si tiene PIN; ErrSinDueno si no hay.
 	Dueno(ctx context.Context, q db.Ejecutor) (id int64, tienePIN bool, err error)
-	// CajaPCID devuelve el dispositivo «Caja PC» (0001_inicial.sql).
-	CajaPCID(ctx context.Context, q db.Ejecutor) (int64, error)
 }
 
 // Servicio es el catálogo.
@@ -133,17 +132,27 @@ func (s *Servicio) ConfigImportador() dominio.ConfigImportador {
 	return s.cfgImp
 }
 
-// Actor es quien hace un cambio auditado. Hasta T-PC1-08 no hay sesiones:
-// siempre el Dueño en «Caja PC» (criterio 21).
+// ErrSinDispositivo: el pedido no trae el dispositivo de la sesión. Es un
+// error de armado (una ruta que no pasó por sesion.Exigir): sale como 500.
+var ErrSinDispositivo = errors.New("pedido sin dispositivo de sesión")
+
+// Actor es quien hace un cambio auditado. El usuario sigue siendo el Dueño
+// (usuarios y U llegan en PC-4); el dispositivo sale de la sesión
+// (T-PC1-08, reemplaza el criterio 21 de T-PC1-05).
 type Actor struct {
 	UsuarioID     int64
 	DispositivoID int64
 }
 
-// actor resuelve el Dueño y «Caja PC» dentro de la transacción. Sin Dueño o
-// con el Dueño sin PIN (como lo deja el primer arranque), falta_dueno
-// (resolución 1; revisión a, hallazgo 1).
+// actor resuelve el Dueño dentro de la transacción y el dispositivo del
+// contexto (sesion.DispositivoDe). Sin dispositivo, ErrSinDispositivo (no
+// hay vuelta a «Caja PC» fijo). Sin Dueño o con el Dueño sin PIN (como lo
+// deja el primer arranque), falta_dueno (resolución 1; revisión a, hallazgo 1).
 func (s *Servicio) actor(ctx context.Context, tx db.Ejecutor) (Actor, error) {
+	disp, ok := sesion.DispositivoDe(ctx)
+	if !ok {
+		return Actor{}, ErrSinDispositivo
+	}
 	u, tienePIN, err := s.repo.Dueno(ctx, tx)
 	if errors.Is(err, ErrSinDueno) || (err == nil && !tienePIN) {
 		return Actor{}, dominio.ErrFaltaDueno
@@ -151,11 +160,7 @@ func (s *Servicio) actor(ctx context.Context, tx db.Ejecutor) (Actor, error) {
 	if err != nil {
 		return Actor{}, err
 	}
-	d, err := s.repo.CajaPCID(ctx, tx)
-	if err != nil {
-		return Actor{}, err
-	}
-	return Actor{UsuarioID: u, DispositivoID: d}, nil
+	return Actor{UsuarioID: u, DispositivoID: disp.ID}, nil
 }
 
 // ahora es la hora del reloj truncada a milisegundos (precisión de la base),

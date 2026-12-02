@@ -1,0 +1,18 @@
+Name:	chromium
+Umask:	0022
+State:	S (sleeping)
+Tgid:	2000
+Ngid:	0
+Pid:	2000
+PPid:	1
+TracerPid:	0
+Uid:	1000	1000	1000	1000
+Gid:	1000	1000	1000	1000
+VmPeak:	 819200 kB
+VmSize:	 614400 kB
+VmHWM:	 204800 kB
+VmRSS:	 204800 kB
+RssAnon:	 102400 kB
+RssFile:	 102400 kB
+RssShmem:	       0 kB
+Threads:	4
