@@ -55,7 +55,7 @@ Dependencias entre etapas: cada tarea supone hechas todas las anteriores de la l
 
 **Interfaz**
 
-- [x] **T-PC1-08 Frontend base, WebSocket y decisión de interfaz.** Esqueleto Svelte en `frontend/` con Vitest y Playwright, WebSocket, sesión por dispositivo, empaquetado Tauri y modo kiosco para comparar. Se suman al `Makefile` las pruebas y el lint del frontend. **[Persona]** medir RAM en la PC del local (RNF-02) y verificar que lleguen todas las teclas de la sección 5 en las dos opciones (RNF-16). **[Bloquea: pendiente 9]** *Cierre (2026-12-01): el Dueño no pudo medir y eligió Tauri 2 de forma provisoria (ADR 0001); la medición de RAM y teclas se hace en T-PC1-26 y puede cambiar la opción.*
+- [x] **T-PC1-08 Frontend base, WebSocket y decisión de interfaz.** Esqueleto Svelte en `frontend/` con Vitest y Playwright, WebSocket, sesión por dispositivo, empaquetado Tauri y modo kiosco para comparar. Se suman al `Makefile` las pruebas y el lint del frontend. **[Persona]** medir RAM en la PC del local (RNF-02) y verificar que lleguen todas las teclas de la sección 5 en las dos opciones (RNF-16). **[Bloquea: pendiente 9]** *Cierre (2026-12-01): el Dueño eligió Tauri 2 de forma definitiva (ADR 0001) sin medición comparativa previa; kiosco queda como plan B opcional.*
   *Acepta:* `docs/decisiones/0001-interfaz-pc.md` con los números medidos, la tabla de teclas verificadas (CP-46) y la opción elegida.
 
 **Caja**
@@ -94,7 +94,7 @@ Dependencias entre etapas: cada tarea supone hechas todas las anteriores de la l
   *Acepta:* un cambio de `impresion_modo` se aplica en la caja y queda en `LOG_AUDITORIA`.
 - [ ] **T-PC1-25 Backup local y restauración.** `VACUUM INTO` al Cierre Z, paquete con config, plantillas y clave de datos envuelta, cifrado con la frase del Dueño, restauración, aviso mensual de restauración de prueba (RF-25 parte local, RN-07, RNF-11). **[Persona]** restaurar en otra PC.
   *Acepta:* CP-44.
-- [ ] **T-PC1-26 Instalación y actualización.** Scripts en `scripts/`: usuario `pos`, `udev`, `systemd`, kiosco o Tauri según la decisión 0001, NTP y zona horaria, verificación de que CUPS no tome la impresora, primer arranque (sección 13); comando de actualización con backup previo y vuelta atrás que restaura ese backup (RF-74). **[Persona]** instalar en la PC del local y completar la medición de RAM y teclas pendiente de T-PC1-08 (ADR 0001: confirmar Tauri o pasar a kiosco).
+- [ ] **T-PC1-26 Instalación y actualización.** Scripts en `scripts/`: usuario `pos`, `udev`, `systemd`, Tauri según la decisión 0001, NTP y zona horaria, verificación de que CUPS no tome la impresora, primer arranque (sección 13); comando de actualización con backup previo y vuelta atrás que restaura ese backup (RF-74). **[Persona]** instalar en la PC del local.
   *Acepta:* CP-33, incluida una versión N+1 con migración que falla al arrancar y vuelve a N sin pérdida de datos.
 - [ ] **T-PC1-27 (Opcional) Migración desde la base de StarPOS.** Lectura de solo lectura de PostgreSQL: catálogo, clientes con `SALDO_INICIAL` e historial de ventas para Más usados (RF-61). **[Bloquea: pendiente 1]**
   *Acepta:* los saldos de clientes coinciden con StarPOS y Más usados refleja la última semana.

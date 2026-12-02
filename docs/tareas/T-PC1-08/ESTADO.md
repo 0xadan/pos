@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | cerrada (medición [Persona] movida a T-PC1-26) |
-| Próximo paso | Ninguno; la medición se completa en T-PC1-26 |
+| Fase actual | cerrada |
+| Próximo paso | Ninguno |
 | Plan aprobado | sí (2026-12-01) |
 | Commit base | 8849bc9611cc9cb7de494a7c675018d9109a525b |
 | Etapa | PC-1 |

@@ -1,15 +1,15 @@
 # 0001 — Interfaz de la PC: Tauri 2 o Chromium en kiosco
 
-- Estado: **aceptada con carácter provisorio** (2026-12-01): el Dueño eligió Tauri sin esperar la medición de la parte (c) de T-PC1-08; se confirma o se cambia con la medición en T-PC1-26
+- Estado: **aceptada** (2026-12-01): el Dueño confirmó **Tauri 2** sin medición comparativa previa; `kiosco.sh` y las herramientas de diagnóstico quedan disponibles como plan B opcional si surgiera un problema al instalar en T-PC1-26
 - Tarea: T-PC1-08
 - Requisitos: RNF-02, RNF-16, RNF-01 (como dato), CP-46, sección 5 (último párrafo), 10.1, 10.2, 13.5
 
-## Decisión (provisoria)
-**Tauri 2** (`frontend/src-tauri/`). La eligió el Dueño el 2026-12-01 sin haber medido RAM ni teclas en la PC del local, priorizando que ande liviano y arranque rápido en una PC de entrada con HDD y 8 GB, y que sea una ventana propia sin barra ni atajos del navegador. El Dueño puede seguir una guía paso a paso para instalar.
+## Decisión
+**Tauri 2** (`frontend/src-tauri/`). El Dueño decidió el 2026-12-01 usar Tauri 2 directamente sin hacer la medición comparativa formal en la PC del local, priorizando que ande liviano y arranque rápido en una PC de entrada con HDD y 8 GB, y que sea una ventana propia sin barra ni atajos del navegador. El Dueño puede seguir una guía paso a paso para instalar.
 - A favor: ventana propia sin menús ni pestañas; no existen los atajos reservados de Chromium; en teoría menos RAM (WebKitGTK).
-- En contra, aceptado: hay que compilar el `.deb` en Mint o Ubuntu 24.04 con Rust y `webkit2gtk-4.1`; no hay Keyboard Lock; WebKitGTK está menos probado con `F3`, `F6`, `F7` en Linux; la persistencia de la cookie tras reiniciar está sin verificar; las actualizaciones dependen del paquete `webkit2gtk` del sistema.
+- En contra, aceptado: hay que compilar el `.deb` en Mint o Ubuntu 24.04 con Rust y `webkit2gtk-4.1`; no hay Keyboard Lock; WebKitGTK está menos probado con `F3`, `F6`, `F7` en Linux; la persistencia de la cookie tras reiniciar se verifica al instalar; las actualizaciones dependen del paquete `webkit2gtk` del sistema.
 
-**Cuándo se revisa:** en T-PC1-26, con la caja real, se corre `medir-ram.sh` y se completa la tabla de teclas. Si backend + interfaz pasan del 50 % de la RAM libre en reposo, si alguna tecla de la sección 5 no llega, o si la cookie no persiste, se pasa a Chromium en kiosco (`scripts/interfaz/kiosco.sh` queda sin borrar y funcionando como plan B).
+**Plan B opcional:** `scripts/interfaz/kiosco.sh`, `scripts/interfaz/medir-ram.sh` y las pantallas `#/prueba-ram` / `#/prueba-teclas` se conservan en el repo sin borrar. Si al instalar en la PC del local (T-PC1-26) apareciera algún problema con WebKitGTK (RAM, alguna tecla de la sección 5 o persistencia de la cookie), se puede diagnosticar con esas herramientas o pasar a Chromium en kiosco.
 
 ## Contexto
 La caja corre en una PC todo en uno con pantalla táctil, procesador de entrada, 8 GB de RAM y disco HDD (pendiente 9, datos aproximados del Dueño). Hay dos formas de mostrar la interfaz (Svelte, servida por el propio backend en `http://127.0.0.1:7070/`):
@@ -183,12 +183,8 @@ Una fila por tecla de `teclasVerificar.ts`. En Tauri y Kiosco: `✔` llega sin a
 | `Super` | | | |
 | `Ctrl+Alt+…` | | | |
 
-## Decisión
-Pendiente de la medición [Persona]. Regla (RNF-02): entre las opciones que cumplen los dos criterios de RAM, RNF-01 y CP-46, la de **menor total**; el arranque en frío es solo un dato (hueco 9a). Si gana el kiosco, se borra `frontend/src-tauri/` y `@tauri-apps/cli` (10.1: "solo si la decisión 0001 elige Tauri").
-
 ## Consecuencias
-- Hasta completar este ADR conviven las dos opciones: `frontend/src-tauri/` (Tauri 2.13.0) y `scripts/interfaz/kiosco.sh`.
-- La medición es con un ticket simulado: T-PC1-26 la repite con la caja real.
+- La interfaz elegida para la PC es **Tauri 2** (`frontend/src-tauri/`, Tauri 2.13.0). `scripts/interfaz/kiosco.sh` y las herramientas de diagnóstico quedan disponibles como plan B opcional.
 - Kiosco: `kiosco.sh` usa `--password-store=basic`, así que Chromium guarda las cookies (incluida `pos_sesion`, ADR 0010) **sin** cifrar con el llavero del escritorio. El token queda en disco protegido solo por los permisos del perfil (`POS_KIOSCO_PERFIL`, `0700`, del usuario de la caja). **Riesgo aceptado** en esta tarea: quien lea el perfil con ese usuario (o root) puede usar la sesión desde la PC, que igual solo escucha en `127.0.0.1`. Lo resuelve T-PC1-26 (usuario dedicado de la caja y endurecimiento de la sesión). Con Tauri pasa lo mismo con el almacén de WebKitGTK.
 - Si una tecla de la sección 5 no llega en la opción elegida, se reasigna en `config/atajos.json` (10.2) con aprobación del Dueño.
-- Cambios en `CLAUDE.md`: cuando se decida, la línea "Tauri 2 o navegador en kiosco, según `docs/decisiones/0001-interfaz-pc.md`" pasa a nombrar la opción elegida.
+- Cambios en `CLAUDE.md`: actualizado para nombrar Tauri 2 como interfaz elegida (ADR 0001).
