@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | cerrada salvo [Persona] (partes a y b commiteadas; falta parte c) |
-| Próximo paso | Dueño hace la parte (c) en la PC del local, completa docs/decisiones/0001-interfaz-pc.md y recién entonces se tilda la tarea en el plan |
+| Fase actual | cerrada (medición [Persona] movida a T-PC1-26) |
+| Próximo paso | Ninguno; la medición se completa en T-PC1-26 |
 | Plan aprobado | sí (2026-12-01) |
 | Commit base | 8849bc9611cc9cb7de494a7c675018d9109a525b |
 | Etapa | PC-1 |
@@ -38,3 +38,4 @@
 | 2026-12-01 | Claude Code | F5 | Verificación en verde (Go 2070, Vitest 498, Playwright 10, traza 3/3). Pasa a F6. |
 | 2026-12-01 | Claude Code | F6 | CHANGELOG y 06-cierre.md listos. Parada 2. |
 | 2026-12-01 | Claude Code | F7 | Dueño aprobó el commit de (a)+(b). Tarea sin tildar: falta [Persona] (RNF-02, RNF-16). |
+| 2026-12-01 | Claude Code | F7 | Dueño no pudo hacer la parte (c), eligió Tauri 2 provisorio y pidió tildar. Medición movida a T-PC1-26. |

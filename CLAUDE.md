@@ -25,9 +25,9 @@ Las versiones exactas se anotan acá: Go y staticcheck en T-PC1-01; las demás l
   - Cripto: `crypto/aes` + `crypto/cipher` (GCM) y `golang.org/x/crypto` v0.59.0 (`argon2`, Argon2id; ver `docs/decisiones/0006-secretos-pin-primer-arranque.md`).
   - Terminal: `golang.org/x/term` v0.48.0 (lectura del PIN sin eco en `pos-server dueno-pin`; ver `docs/decisiones/0006-secretos-pin-primer-arranque.md`).
   - WebSocket: `github.com/coder/websocket` v1.8.15 (`/ws`; sesión por dispositivo con cookie `pos_sesion`, interfaz embebida en el binario; ver `docs/decisiones/0010-sesion-ws-frontend.md`).
-- **Frontend:** Svelte 5 (runas) + TypeScript + Vite + Tailwind CSS 4, en `frontend/`, con `pnpm` y Node LTS. Se usa en la PC (Tauri 2 o navegador en kiosco, según `docs/decisiones/0001-interfaz-pc.md`) y, más adelante, como PWA.
+- **Frontend:** Svelte 5 (runas) + TypeScript + Vite + Tailwind CSS 4, en `frontend/`, con `pnpm` y Node LTS. Se usa en la PC con Tauri 2 (decisión provisoria de `docs/decisiones/0001-interfaz-pc.md`, a confirmar con la medición de T-PC1-26; el plan B es Chromium en kiosco) y, más adelante, como PWA.
   - Versiones exactas (`pnpm-lock.yaml` versionado, `pnpm install --frozen-lockfile`): Node 26.14.0 (solo para compilar; `devEngines`), pnpm 12.25.1, svelte 5.59.2, vite 8.4.0, `@sveltejs/vite-plugin-svelte` 7.3.2, tailwindcss y `@tailwindcss/vite` 4.3.5, typescript 6.0.3 (no 7: incompatible con svelte-check y typescript-eslint), vitest 5.1.2, `@playwright/test` 1.65.2, svelte-check 4.7.9, eslint 10.16.0 + `@eslint/js` 10.0.1, typescript-eslint 8.74.0, eslint-plugin-svelte 3.24.1, svelte-eslint-parser 1.13.0, globals 17.15.0, `@types/node` 26.6.11.
-  - Tauri (mientras se compara con el kiosco, ADR 0001): `@tauri-apps/cli` 2.13.0; crates `tauri` 2.13.0 y `tauri-build` 2.8.0 (`rust-version` 1.92, `Cargo.lock` versionado), en `frontend/src-tauri/`.
+  - Tauri (interfaz elegida de forma provisoria, ADR 0001): `@tauri-apps/cli` 2.13.0; crates `tauri` 2.13.0 y `tauri-build` 2.8.0 (`rust-version` 1.92, `Cargo.lock` versionado), en `frontend/src-tauri/`.
   - El build de Vite va embebido en el binario (`make build`): la PC del local no necesita Node.
 - **Comunicación:** HTTP JSON + WebSocket. Toda función disponible en la PC tiene que estar expuesta por API, porque la fase Android reutiliza el mismo backend.
 

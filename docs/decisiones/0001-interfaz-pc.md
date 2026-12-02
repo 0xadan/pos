@@ -1,8 +1,15 @@
 # 0001 — Interfaz de la PC: Tauri 2 o Chromium en kiosco
 
-- Estado: **propuesta, pendiente de medición** (la completa el Dueño en la parte (c) de T-PC1-08 [Persona])
+- Estado: **aceptada con carácter provisorio** (2026-12-01): el Dueño eligió Tauri sin esperar la medición de la parte (c) de T-PC1-08; se confirma o se cambia con la medición en T-PC1-26
 - Tarea: T-PC1-08
 - Requisitos: RNF-02, RNF-16, RNF-01 (como dato), CP-46, sección 5 (último párrafo), 10.1, 10.2, 13.5
+
+## Decisión (provisoria)
+**Tauri 2** (`frontend/src-tauri/`). La eligió el Dueño el 2026-12-01 sin haber medido RAM ni teclas en la PC del local, priorizando que ande liviano y arranque rápido en una PC de entrada con HDD y 8 GB, y que sea una ventana propia sin barra ni atajos del navegador. El Dueño puede seguir una guía paso a paso para instalar.
+- A favor: ventana propia sin menús ni pestañas; no existen los atajos reservados de Chromium; en teoría menos RAM (WebKitGTK).
+- En contra, aceptado: hay que compilar el `.deb` en Mint o Ubuntu 24.04 con Rust y `webkit2gtk-4.1`; no hay Keyboard Lock; WebKitGTK está menos probado con `F3`, `F6`, `F7` en Linux; la persistencia de la cookie tras reiniciar está sin verificar; las actualizaciones dependen del paquete `webkit2gtk` del sistema.
+
+**Cuándo se revisa:** en T-PC1-26, con la caja real, se corre `medir-ram.sh` y se completa la tabla de teclas. Si backend + interfaz pasan del 50 % de la RAM libre en reposo, si alguna tecla de la sección 5 no llega, o si la cookie no persiste, se pasa a Chromium en kiosco (`scripts/interfaz/kiosco.sh` queda sin borrar y funcionando como plan B).
 
 ## Contexto
 La caja corre en una PC todo en uno con pantalla táctil, procesador de entrada, 8 GB de RAM y disco HDD (pendiente 9, datos aproximados del Dueño). Hay dos formas de mostrar la interfaz (Svelte, servida por el propio backend en `http://127.0.0.1:7070/`):

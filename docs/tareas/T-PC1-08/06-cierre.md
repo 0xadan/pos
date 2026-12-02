@@ -222,5 +222,5 @@ Criterio: backend RSS ≤ 100 MB; backend + interfaz ≤ 50 % de la RAM libre en
 
 ## Aprobación
 - Dueño aprobó (parte a/b): sí, 2026-12-01
-- Dueño aprobó (parte c, cierre de la tarea): <pendiente>
+- Dueño aprobó (parte c, cierre de la tarea): 2026-12-01, sin medir; Tauri 2 provisorio, medición movida a T-PC1-26
 - Commit: `<pendiente>`
