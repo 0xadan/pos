@@ -1,16 +1,17 @@
 <script lang="ts">
   // Raíz: si la pantalla no está emparejada pide el PIN; si lo está, abre la
-  // conexión en vivo y muestra la pantalla del hash (Inicio o una de las
-  // pantallas de prueba). T-PC1-08 (a) y (b).
+  // conexión en vivo y muestra la pantalla del hash (la caja o una de las
+  // pantallas de prueba). T-PC1-08 (a) y (b); la caja desde T-PC1-09.
   import { onMount } from 'svelte'
   import IndicadorConexion from './components/IndicadorConexion.svelte'
+  import CajaPC from './views/CajaPC.svelte'
   import Emparejar from './views/Emparejar.svelte'
-  import Inicio from './views/Inicio.svelte'
   import PruebaRam from './views/PruebaRam.svelte'
   import PruebaTeclas from './views/PruebaTeclas.svelte'
-  import { conectar, desconectar } from './stores/conexion.svelte'
+  import { conectar, conexion, desconectar } from './stores/conexion.svelte'
   import { ruta, seguirRuta } from './stores/ruta.svelte'
   import { cargarSesion, sesion } from './stores/sesion.svelte'
+  import { turno } from './stores/turno.svelte'
 
   onMount(() => {
     void cargarSesion()
@@ -22,6 +23,12 @@
     conectar()
     return () => desconectar()
   })
+
+  // Al volver la conexión en vivo se relee el turno (otra pantalla pudo
+  // abrirlo mientras tanto). T-PC1-09.
+  $effect(() => {
+    turno.alCambiarConexion(conexion.estado)
+  })
 </script>
 
 <main class="min-h-screen bg-slate-100 text-slate-900">
@@ -31,7 +38,7 @@
     {:else if ruta.actual === 'prueba-teclas'}
       <PruebaTeclas />
     {:else}
-      <Inicio />
+      <CajaPC />
     {/if}
   {:else if sesion.estado === 'no_emparejado'}
     <Emparejar />

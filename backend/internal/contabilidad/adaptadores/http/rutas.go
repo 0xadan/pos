@@ -1,0 +1,51 @@
+// Package http expone el turno de caja por la API JSON (plan T-PC1-09,
+// "API"): importes enteros en *_centavos, fechas UTC 2006-01-02T15:04:05.000Z
+// y errores {"error":{"codigo","mensaje"}}. Las rutas se montan bajo
+// servidor.ProtegerOrigen y sesion.Exigir (ADR 0003, ADR 0010).
+package http
+
+import (
+	"errors"
+	"log/slog"
+	"net/http"
+
+	"pos/backend/internal/contabilidad/dominio"
+	"pos/backend/internal/contabilidad/servicio"
+	"pos/backend/internal/shared/servidor"
+)
+
+// manejador junta el servicio y el registro de errores internos.
+type manejador struct {
+	svc    *servicio.Servicio
+	logger *slog.Logger
+}
+
+// Rutas devuelve el registrador de las rutas del turno de caja (nil logger =
+// slog.Default()).
+func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	m := &manejador{svc: svc, logger: logger}
+	return func(mux *http.ServeMux) {
+		mux.HandleFunc("GET /api/caja/turno", m.verTurno)
+		mux.HandleFunc("POST /api/caja/turno/apertura", m.abrirTurno)
+		mux.HandleFunc("GET /api/caja/turno/mas-usados", m.masUsados)
+	}
+}
+
+// responderFallo responde un error de dominio con su código (400 si es un
+// dato inválido, 409 si no) o, si es otro error, 500 con un mensaje genérico
+// y el detalle solo en el registro.
+func (m *manejador) responderFallo(w http.ResponseWriter, r *http.Request, err error) {
+	if e, ok := errors.AsType[*dominio.Error](err); ok {
+		estado := http.StatusConflict
+		if e.Codigo == dominio.CodigoDatosInvalidos {
+			estado = http.StatusBadRequest
+		}
+		servidor.ResponderError(w, estado, e.Codigo, e.Mensaje)
+		return
+	}
+	m.logger.Error("contabilidad: error interno", "metodo", r.Method, "ruta", r.URL.Path, "error", err)
+	servidor.ResponderError(w, http.StatusInternalServerError, "error_interno", "Algo falló. Probá de nuevo.")
+}

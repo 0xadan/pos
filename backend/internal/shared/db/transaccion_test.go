@@ -105,3 +105,47 @@ func TestEnTransaccion_RollbackPorPanico(t *testing.T) {
 		t.Errorf("hay %d filas; quiero 1", n)
 	}
 }
+
+// T-PC1-09 F4 r1: EnLectura corre fn en una transacción del pool de lectura,
+// con una sola instantánea: lo que se confirma en el medio no se ve hasta
+// terminar. Sirve para leer varias tablas de forma consistente.
+func TestEnLectura_InstantaneaUnica(t *testing.T) {
+	b, _ := abrir(t, fsPrueba())
+	ctx := t.Context()
+	if err := insertar(ctx, b.Escritor(), "Ana"); err != nil {
+		t.Fatal(err)
+	}
+
+	err := b.EnLectura(ctx, func(q db.Ejecutor) error {
+		if n := contar(t, q, "SELECT count(*) FROM prueba"); n != 1 {
+			t.Errorf("primera lectura: %d filas; quiero 1", n)
+		}
+		if err := insertar(ctx, b.Escritor(), "Beto"); err != nil {
+			return err
+		}
+		if n := contar(t, q, "SELECT count(*) FROM prueba"); n != 1 {
+			t.Errorf("segunda lectura: %d filas; quiero 1 (la misma instantánea)", n)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("EnLectura: %v", err)
+	}
+	if n := contar(t, b.Lector(), "SELECT count(*) FROM prueba"); n != 2 {
+		t.Errorf("después: %d filas; quiero 2", n)
+	}
+}
+
+// T-PC1-09 F4 r1: el error de fn vuelve tal cual y el pool no queda tomado.
+func TestEnLectura_DevuelveElError(t *testing.T) {
+	b, _ := abrir(t, fsPrueba())
+	errPrueba := errors.New("falló")
+	for range 20 { // más vueltas que conexiones del pool
+		if err := b.EnLectura(t.Context(), func(db.Ejecutor) error { return errPrueba }); !errors.Is(err, errPrueba) {
+			t.Fatalf("EnLectura = %v; quiero el error de fn", err)
+		}
+	}
+	if n := contar(t, b.Lector(), "SELECT count(*) FROM prueba"); n != 0 {
+		t.Errorf("hay %d filas; quiero 0", n)
+	}
+}

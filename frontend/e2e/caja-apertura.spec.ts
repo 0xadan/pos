@@ -1,0 +1,359 @@
+// RF-20 (apertura del turno con fondo fijo; no se vende sin turno abierto),
+// RF-63 (Más usados calculado al abrir), RF-59 (genéricos 01–06), sección 5
+// (F «Fondo fijo (apertura)»; Esc / Alt+V cancelan), CP-46 (la F capturada
+// recibe su acción solo en la caja), RNF-12 (importe entero; «20.000» no se
+// entiende), criterio Acepta de T-PC1-09 (A1 sin turno ofrece F, A2 apertura
+// auditada, A3 Más usados solo al abrir) y confirmaciones C4 (campo vacío,
+// $0 a $100.000.000) y C5 (aviso + botón/atajo F; el modal no se abre solo).
+// Plan T-PC1-09, "E2E". T-PC1-09.
+//
+// Es la única spec que abre turno (no hay cierre hasta T-PC1-18): corre en
+// modo serial y primero por orden alfabético; el orden de las pruebas importa.
+// La semilla e2e no tiene pesables ni ventas.
+//
+// Contrato de la pantalla que asume la spec (views/CajaPC.svelte y
+// components/ModalFondoFijo.svelte):
+//   - Título (heading) "Caja" (ayudas.tituloCaja).
+//   - Sin turno: texto "Sin turno abierto" y botón "Abrir turno (F)"; nada de
+//     data-testid="resumen-turno".
+//   - Modal: role="dialog" con nombre "Abrir turno"; campo con etiqueta
+//     "Fondo fijo" (vacío y con foco al abrir); vista previa del importe en
+//     data-testid="vista-previa-fondo" (formatearPantalla); botón
+//     "Confirmar (Enter)" (deshabilitado mientras espera); "Cancelar (Esc)"
+//     deshabilitado mientras espera (Esc y Alt+V tampoco cierran); texto
+//     ilegible → "Ingresá un importe válido" sin pedir nada al backend; tocar
+//     fuera del campo no le saca el foco (PC táctil, F4 ronda 1).
+//   - Si no se pudo leer el turno: "No se pudo saber si la caja está
+//     abierta."; Enter, F o el botón "Reintentar (Enter)" vuelven a leer.
+//   - Con turno: data-testid="resumen-turno" con el fondo ("$20.000"), el
+//     operador ("Dueño") y el dispositivo ("Caja PC").
+//   - 409 turno_abierto: muestra "La caja ya está abierta." y pasa al resumen
+//     sin reemparejar; el aviso se cierra con Esc o tocándolo.
+import { expect, test, type Page, type Request } from '@playwright/test'
+import { abrirEmparejada, TXT_CONECTADO, tituloCaja } from './ayudas'
+
+test.describe.configure({ mode: 'serial' })
+
+const TXT_SIN_TURNO = 'Sin turno abierto'
+const TXT_ILEGIBLE = 'Ingresá un importe válido'
+const TXT_YA_ABIERTA = 'La caja ya está abierta.'
+const TXT_ERROR_LECTURA = 'No se pudo saber si la caja está abierta.'
+const TXT_GENERICO = 'Algo falló. Probá de nuevo.'
+const RUTA_APERTURA = '/api/caja/turno/apertura'
+const BTN_CONFIRMAR = 'Confirmar (Enter)'
+const BTN_CANCELAR = 'Cancelar (Esc)'
+
+function modal(page: Page) {
+  return page.getByRole('dialog', { name: 'Abrir turno' })
+}
+
+function campoFondo(page: Page) {
+  return modal(page).getByLabel('Fondo fijo')
+}
+
+function botonModal(page: Page, nombre: string) {
+  return modal(page).getByRole('button', { name: nombre, exact: true })
+}
+
+function resumen(page: Page) {
+  return page.getByTestId('resumen-turno')
+}
+
+/** Cuenta los POST de apertura que salen de la página. */
+function contarAperturas(page: Page): { n: number } {
+  const c = { n: 0 }
+  page.on('request', (r: Request) => {
+    if (r.method() === 'POST' && new URL(r.url()).pathname === RUTA_APERTURA) c.n++
+  })
+  return c
+}
+
+async function turnoDelBackend(page: Page): Promise<{ turno: null | { id: number; fondo_fijo_centavos: number } }> {
+  const r = await page.request.get('/api/caja/turno')
+  expect(r.status()).toBe(200)
+  return r.json()
+}
+
+// RF-20 A1 C5: sin turno la caja lo dice, ofrece F y no hay venta.
+test('caja: sin turno ofrece F', async ({ page }) => {
+  await abrirEmparejada(page)
+  await expect(tituloCaja(page)).toBeVisible()
+  await expect(page.getByText(TXT_SIN_TURNO)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Abrir turno (F)' })).toBeVisible()
+  await expect(resumen(page)).toHaveCount(0)
+  await expect(modal(page)).toHaveCount(0) // C5: no se abre solo
+
+  expect((await turnoDelBackend(page)).turno).toBeNull()
+  const mu = await page.request.get('/api/caja/turno/mas-usados')
+  expect(mu.status()).toBe(409)
+  expect((await mu.json()).error.codigo).toBe('sin_turno')
+})
+
+// Sección 5 CP-46: la F solo abre el modal en la vista de caja.
+test('caja: F en prueba-teclas no abre el modal', async ({ page }) => {
+  await abrirEmparejada(page)
+  await page.goto('/#/prueba-teclas')
+  await expect(page.getByRole('heading', { name: 'Verificación de teclas' })).toBeVisible()
+  await page.keyboard.press('f')
+  await page.keyboard.press('Shift+F')
+  await expect(modal(page)).toHaveCount(0)
+  expect((await turnoDelBackend(page)).turno).toBeNull()
+
+  await page.goto('/#/')
+  await expect(tituloCaja(page)).toBeVisible()
+  await expect(modal(page)).toHaveCount(0)
+})
+
+// RF-20 C4 C5 sección 5: F abre con el campo vacío y con foco; Esc y Alt+V
+// cancelan sin abrir; el botón táctil también abre; recargar no lo abre solo.
+test('caja: Esc cancela', async ({ page }) => {
+  await abrirEmparejada(page)
+  await expect(page.getByText(TXT_SIN_TURNO)).toBeVisible()
+
+  await page.keyboard.press('f')
+  await expect(modal(page)).toBeVisible()
+  await expect(campoFondo(page)).toHaveValue('')
+  await expect(campoFondo(page)).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(modal(page)).toHaveCount(0)
+
+  // Shift+F (o Bloq Mayús) también abre; Alt+V cancela.
+  await page.keyboard.press('Shift+F')
+  await expect(modal(page)).toBeVisible()
+  await campoFondo(page).fill('500')
+  await page.keyboard.press('Alt+v')
+  await expect(modal(page)).toHaveCount(0)
+
+  // Botón táctil; al reabrir, el campo vuelve vacío.
+  await page.getByRole('button', { name: 'Abrir turno (F)' }).click()
+  await expect(modal(page)).toBeVisible()
+  await expect(campoFondo(page)).toHaveValue('')
+  await page.keyboard.press('Escape')
+  await expect(modal(page)).toHaveCount(0)
+
+  expect((await turnoDelBackend(page)).turno).toBeNull()
+  await page.reload()
+  await expect(page.getByText(TXT_SIN_TURNO)).toBeVisible()
+  await expect(modal(page)).toHaveCount(0)
+})
+
+// RF-20 RNF-12, riesgo de miles: «20.000» no se entiende (no abre con $20)
+// y no sale ningún pedido.
+test('caja: importe ilegible', async ({ page }) => {
+  await abrirEmparejada(page)
+  const aperturas = contarAperturas(page)
+  await page.keyboard.press('f')
+  await expect(modal(page)).toBeVisible()
+  await campoFondo(page).fill('20.000')
+  await page.keyboard.press('Enter')
+  await expect(modal(page).getByText(TXT_ILEGIBLE)).toBeVisible()
+  await expect(modal(page)).toBeVisible()
+  // Letras en el modal van al campo, no son comandos (RN-15, modo Modal).
+  await campoFondo(page).fill('')
+  await campoFondo(page).pressSequentially('abc')
+  await page.keyboard.press('Enter')
+  await expect(modal(page).getByText(TXT_ILEGIBLE)).toBeVisible()
+  expect(aperturas.n).toBe(0)
+  await page.keyboard.press('Escape')
+  await expect(modal(page)).toHaveCount(0)
+  expect((await turnoDelBackend(page)).turno).toBeNull()
+})
+
+// F4 ronda 1 (PC táctil): tocar «Confirmar (Enter)» con un importe ilegible
+// muestra el error y el campo sigue con el foco: lo tecleado entra. Tocar el
+// título o el fondo tampoco le saca el foco.
+test.describe('caja: táctil', () => {
+  test.use({ hasTouch: true })
+
+  test('caja: el campo conserva el foco al tocar', async ({ page }) => {
+    await abrirEmparejada(page)
+    const aperturas = contarAperturas(page)
+    await page.keyboard.press('f')
+    await expect(campoFondo(page)).toBeFocused()
+    await page.keyboard.type('20.000')
+
+    await botonModal(page, BTN_CONFIRMAR).tap()
+    await expect(modal(page).getByText(TXT_ILEGIBLE)).toBeVisible()
+    await expect(campoFondo(page)).toBeFocused()
+    await page.keyboard.type('5')
+    await expect(campoFondo(page)).toHaveValue('20.0005')
+
+    // Con el mouse (también en la PC del local) pasa lo mismo.
+    await botonModal(page, BTN_CONFIRMAR).click()
+    await expect(campoFondo(page)).toBeFocused()
+    await modal(page).getByRole('heading', { name: 'Abrir turno' }).tap()
+    await expect(campoFondo(page)).toBeFocused()
+    await page.mouse.click(5, 5) // fondo oscuro, fuera del cuadro
+    await expect(campoFondo(page)).toBeFocused()
+    await expect(modal(page)).toBeVisible()
+    await page.keyboard.press('Backspace')
+    await expect(campoFondo(page)).toHaveValue('20.000')
+
+    // Tocar el campo no lo bloquea (sigue editable).
+    await campoFondo(page).tap()
+    await expect(campoFondo(page)).toBeFocused()
+    expect(aperturas.n).toBe(0)
+
+    await botonModal(page, BTN_CANCELAR).tap()
+    await expect(modal(page)).toHaveCount(0)
+    expect((await turnoDelBackend(page)).turno).toBeNull()
+  })
+})
+
+// F4 ronda 1: mientras la apertura espera respuesta, Esc, Alt+V y «Cancelar»
+// no cierran el modal. Si el backend falla, el error se ve con el campo
+// enfocado. El POST se retiene y se responde con un 500 simulado: no llega al
+// backend.
+test('caja: mientras espera no se cierra', async ({ page }) => {
+  await abrirEmparejada(page)
+  let soltar: () => void = () => {}
+  const retenido = new Promise<void>((r) => (soltar = r))
+  await page.route('**' + RUTA_APERTURA, async (r) => {
+    await retenido
+    await r.fulfill({ status: 500, contentType: 'application/json', body: '' })
+  })
+
+  await page.keyboard.press('f')
+  await page.keyboard.type('1000')
+  const pedido = page.waitForRequest((r) => new URL(r.url()).pathname === RUTA_APERTURA)
+  await page.keyboard.press('Enter')
+  await pedido
+  await expect(botonModal(page, BTN_CONFIRMAR)).toBeDisabled()
+  await expect(botonModal(page, BTN_CANCELAR)).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Alt+v')
+  await expect(modal(page)).toBeVisible()
+
+  soltar()
+  await expect(modal(page).getByText(TXT_GENERICO)).toBeVisible()
+  await expect(modal(page)).toBeVisible()
+  await expect(campoFondo(page)).toBeFocused()
+  await expect(campoFondo(page)).toHaveValue('1000')
+  await expect(botonModal(page, BTN_CANCELAR)).toBeEnabled()
+  await page.unroute('**' + RUTA_APERTURA)
+
+  await page.keyboard.press('Escape')
+  await expect(modal(page)).toHaveCount(0)
+  expect((await turnoDelBackend(page)).turno).toBeNull()
+})
+
+// F4 ronda 1: si no se pudo leer el turno, Enter o F reintentan (F no abre el
+// modal). La lectura se hace fallar con page.route.
+test('caja: Enter o F reintentan la lectura', async ({ page }) => {
+  await abrirEmparejada(page)
+  for (const tecla of ['Enter', 'f']) {
+    await page.route('**/api/caja/turno', (r) => r.abort())
+    await page.reload()
+    await expect(page.getByText(TXT_ERROR_LECTURA)).toBeVisible()
+    await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+    await page.unroute('**/api/caja/turno')
+    await expect(page.getByText(TXT_ERROR_LECTURA)).toBeVisible()
+
+    await page.keyboard.press(tecla)
+    await expect(page.getByText(TXT_SIN_TURNO)).toBeVisible()
+    await expect(page.getByText(TXT_ERROR_LECTURA)).toHaveCount(0)
+    await expect(modal(page)).toHaveCount(0)
+  }
+})
+
+// RF-20 A2, decisión 9: 20000 se ve como $20.000; dos Enter seguidos hacen un
+// solo POST; queda el resumen y sobrevive a recargar; F ya no abre el modal.
+test('caja: abre con $20.000', async ({ page }) => {
+  await abrirEmparejada(page)
+  const aperturas = contarAperturas(page)
+  await page.keyboard.press('f')
+  await expect(campoFondo(page)).toBeFocused()
+  await page.keyboard.type('20000')
+  await expect(modal(page).getByTestId('vista-previa-fondo')).toHaveText('$20.000')
+
+  const respuesta = page.waitForResponse((r) => new URL(r.url()).pathname === RUTA_APERTURA)
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
+  expect((await respuesta).status()).toBe(201)
+
+  await expect(resumen(page)).toBeVisible()
+  await expect(modal(page)).toHaveCount(0)
+  await expect(resumen(page)).toContainText('$20.000')
+  await expect(resumen(page)).toContainText('Dueño')
+  await expect(resumen(page)).toContainText('Caja PC')
+  await expect(page.getByText(TXT_SIN_TURNO)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Abrir turno (F)' })).toHaveCount(0)
+  expect(aperturas.n).toBe(1)
+
+  const t = (await turnoDelBackend(page)).turno
+  expect(t?.fondo_fijo_centavos).toBe(2_000_000)
+
+  await page.reload()
+  await expect(resumen(page)).toBeVisible()
+  await expect(resumen(page)).toContainText('$20.000')
+  await page.keyboard.press('f')
+  await expect(modal(page)).toHaveCount(0)
+  expect(aperturas.n).toBe(1)
+})
+
+// RF-20, decisión 9: una pestaña que todavía cree que no hay turno confirma,
+// recibe 409, avisa «La caja ya está abierta.» y pasa al resumen sin
+// reemparejar. Su primera lectura del turno se simula vieja ({"turno":null}).
+// F4 ronda 1: el aviso se cierra con Esc o tocándolo.
+async function confirmarConTurnoViejo(b: Page): Promise<void> {
+  await b.route('**/api/caja/turno', (r) =>
+    r.fulfill({ status: 200, contentType: 'application/json', body: '{"turno":null}' }),
+  )
+  await b.goto('/')
+  await expect(tituloCaja(b)).toBeVisible()
+  await expect(b.getByText(TXT_SIN_TURNO)).toBeVisible()
+  await b.keyboard.press('f')
+  await expect(campoFondo(b)).toBeFocused()
+  await b.keyboard.type('15000')
+  await b.unroute('**/api/caja/turno')
+
+  const respuesta = b.waitForResponse((r) => new URL(r.url()).pathname === RUTA_APERTURA)
+  await b.keyboard.press('Enter')
+  expect((await respuesta).status()).toBe(409)
+  await expect(b.getByText(TXT_YA_ABIERTA)).toBeVisible()
+  await expect(resumen(b)).toBeVisible()
+  await expect(resumen(b)).toContainText('$20.000')
+  await expect(b.getByRole('button', { name: 'Emparejar' })).toHaveCount(0)
+}
+
+test('caja: otra pestaña recibe 409', async ({ page, context }) => {
+  await abrirEmparejada(page)
+  await expect(resumen(page)).toBeVisible()
+
+  const b = await context.newPage()
+  await confirmarConTurnoViejo(b)
+  await b.keyboard.press('Escape')
+  await expect(b.getByText(TXT_YA_ABIERTA)).toHaveCount(0)
+  await expect(resumen(b)).toBeVisible()
+
+  await confirmarConTurnoViejo(b)
+  await b.getByText(TXT_YA_ABIERTA).click()
+  await expect(b.getByText(TXT_YA_ABIERTA)).toHaveCount(0)
+  await expect(resumen(b)).toBeVisible()
+  await b.close()
+
+  // Sigue siendo el turno de $20.000.
+  expect((await turnoDelBackend(page)).turno?.fondo_fijo_centavos).toBe(2_000_000)
+})
+
+// RF-63 A3 RF-59: sin ventas ni pesables en la semilla, la lista del turno son
+// los genéricos 01–06 en orden.
+test('caja: Más usados al abrir', async ({ page }) => {
+  await abrirEmparejada(page)
+  const t = (await turnoDelBackend(page)).turno
+  expect(t).not.toBeNull()
+  const r = await page.request.get('/api/caja/turno/mas-usados')
+  expect(r.status()).toBe(200)
+  const m = (await r.json()) as {
+    turno_id: number
+    productos: Array<{ posicion: number; tipo: string; codigo_generico: string | null; plu: number | null; activo: boolean }>
+  }
+  expect(m.turno_id).toBe(t?.id)
+  expect(m.productos.map((p) => p.codigo_generico)).toEqual(['01', '02', '03', '04', '05', '06'])
+  expect(m.productos.map((p) => p.posicion)).toEqual([1, 2, 3, 4, 5, 6])
+  for (const p of m.productos) {
+    expect(p.tipo).toBe('PRECIO_LIBRE')
+    expect(p.plu).toBeNull()
+    expect(p.activo).toBe(true)
+  }
+})

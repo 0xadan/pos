@@ -185,7 +185,8 @@ func TestEsquema_SeAplicaUnaVez(t *testing.T) {
 
 // 7.2 y plan: 0001 crea exactamente usuario, dispositivo, outbox y log_auditoria;
 // 0002 (T-PC1-05) suma las seis del catálogo; 0003 (T-PC1-06) suma
-// importacion_mapeo; 0004 (T-PC1-07) suma secreto. Todas STRICT.
+// importacion_mapeo; 0004 (T-PC1-07) suma secreto; 0005 (T-PC1-09, RF-20,
+// RF-63, ADR 0011) suma caja_turno y caja_turno_mas_usado. Todas STRICT.
 func TestEsquema_TablasStrict(t *testing.T) {
 	b := abrir(t)
 	filas, err := b.Escritor().QueryContext(t.Context(),
@@ -207,6 +208,7 @@ func TestEsquema_TablasStrict(t *testing.T) {
 		}
 	}
 	quiero := []string{
+		"caja_turno", "caja_turno_mas_usado",
 		"categoria", "codigo_barra", "dispositivo", "historial_precio", "importacion_mapeo",
 		"log_auditoria", "outbox", "producto", "proveedor", "rubro", "schema_migraciones", "secreto", "usuario",
 	}
@@ -224,6 +226,9 @@ type columna struct {
 
 // 7.2: columnas de USUARIO (solo esquema), DISPOSITIVO, OUTBOX y LOG_AUDITORIA,
 // con created_at en todas. Fechas TEXT, ids y contadores INTEGER.
+// T-PC1-09 (RF-20, RF-63, ADR 0011): CAJA_TURNO de 7.2 más created_at, con
+// las columnas de cierre nulas (decisión 9), y CAJA_TURNO_MAS_USADO con PK
+// (turno_id, posicion).
 func TestEsquema_Columnas(t *testing.T) {
 	b := abrir(t)
 	tablas := map[string][]columna{
@@ -271,6 +276,25 @@ func TestEsquema_Columnas(t *testing.T) {
 			{"entidad_id", "INTEGER", 0, 0},
 			{"detalle_json", "TEXT", -1, 0},
 			{"fecha_hora", "TEXT", 1, 0},
+			{"created_at", "TEXT", 1, 0},
+		},
+		"caja_turno": {
+			{"id", "INTEGER", -1, 1},
+			{"usuario_id", "INTEGER", 1, 0},
+			{"dispositivo_id", "INTEGER", 1, 0},
+			{"estado", "TEXT", 1, 0},
+			{"fondo_fijo_centavos", "INTEGER", 1, 0},
+			{"esperado_efectivo_centavos", "INTEGER", 0, 0},
+			{"contado_efectivo_centavos", "INTEGER", 0, 0},
+			{"diferencia_centavos", "INTEGER", 0, 0},
+			{"apertura", "TEXT", 1, 0},
+			{"cierre", "TEXT", 0, 0},
+			{"created_at", "TEXT", 1, 0},
+		},
+		"caja_turno_mas_usado": {
+			{"turno_id", "INTEGER", -1, 1},
+			{"posicion", "INTEGER", -1, 2},
+			{"producto_id", "INTEGER", 1, 0},
 			{"created_at", "TEXT", 1, 0},
 		},
 	}

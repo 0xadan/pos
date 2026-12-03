@@ -43,3 +43,16 @@ func enTransaccion(ctx context.Context, escritor *sql.DB, fn func(tx Ejecutor) e
 	terminada = true
 	return tx.Commit()
 }
+
+// EnLectura corre fn en una transacción del pool de lectura: todas las
+// consultas de fn ven la misma instantánea (WAL), aunque el escritor confirme
+// en el medio. Siempre termina con rollback (no hay nada que confirmar) y
+// devuelve el error de fn tal cual.
+func (b *Base) EnLectura(ctx context.Context, fn func(q Ejecutor) error) error {
+	tx, err := b.lector.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	return fn(tx)
+}

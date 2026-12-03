@@ -20,6 +20,9 @@ import (
 	lectorcat "pos/backend/internal/compras_ia/adaptadores/catalogo"
 	iahttp "pos/backend/internal/compras_ia/adaptadores/http"
 	ia "pos/backend/internal/compras_ia/servicio"
+	contabilidadhttp "pos/backend/internal/contabilidad/adaptadores/http"
+	contabilidadsqlite "pos/backend/internal/contabilidad/adaptadores/sqlite"
+	contabilidad "pos/backend/internal/contabilidad/servicio"
 	"pos/backend/internal/shared/config"
 	"pos/backend/internal/shared/flags"
 	"pos/backend/internal/shared/outbox"
@@ -180,6 +183,16 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		return err
 	}
 
+	// Contabilidad (T-PC1-09): turno de caja y Más usados. Sin tablas de venta
+	// todavía, VentasRecientes es SinVentas{} (decisión 7; T-PC1-10 conecta la
+	// consulta real). Con mas_usados inválido no arranca (10.5, RNF-10).
+	svcContabilidad, err := contabilidad.Nuevo(base, contabilidadsqlite.NuevoRepositorio(base),
+		contabilidadsqlite.SinVentas{}, reloj.Sistema{}, ini.auditoria, features.MasUsados)
+	if err != nil {
+		logger.Error("no arranca: configuración de mas_usados inválida", "error", err)
+		return err
+	}
+
 	ln, err := servidor.Escuchar(cfg.Direccion)
 	if err != nil {
 		logger.Error("no arranca: no se pudo escuchar", "direccion", cfg.Direccion, "error", err)
@@ -196,7 +209,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		tiemporeal.Rutas(difusor, svcSesion, version, tiemporeal.Opciones{}, logger),
 		web.Rutas(web.Interfaz(), addr),
 		catalogohttp.RutasConRegistro(svcCatalogo, logger),
-		iahttp.Rutas(svcIA, logger))
+		iahttp.Rutas(svcIA, logger),
+		contabilidadhttp.Rutas(svcContabilidad, logger))
 
 	// Host y Origin se comparan contra la dirección real (ADR 0003) antes que
 	// la sesión: un pedido ajeno da 403 aunque traiga cookie.

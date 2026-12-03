@@ -3,8 +3,13 @@
 package dinero_test
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -213,5 +218,52 @@ func TestMaxImporteCentavos_RNF12(t *testing.T) {
 		if errors.Is(o, dinero.ErrImporteInvalido) {
 			t.Errorf("ErrImporteInvalido coincide con %v", o)
 		}
+	}
+}
+
+// vectorParseo es una fila de testdata/dinero/parseo.json: texto → centavos o
+// inválido. Lo leen esta prueba y frontend/src/lib/dinero.test.ts (T-PC1-09).
+type vectorParseo struct {
+	Texto    string `json:"texto"`
+	Centavos *int64 `json:"centavos"`
+	Invalido bool   `json:"invalido"`
+}
+
+// RNF-12, RF-20 (fondo fijo en el modal de apertura), T-PC1-09: vectores
+// compartidos Go ↔ frontend de texto a centavos. Solo casos en los que el
+// parseo de Go y el del frontend coinciden y con hasta 2 decimales; los
+// rechazos propios del frontend (3 decimales, signos) se prueban en Vitest.
+// "1,15", "4,35" y "0,29" detectan un parseFloat × 100.
+func TestParsearCentavos_VectoresCompartidos(t *testing.T) {
+	ruta := filepath.Join("..", "..", "..", "..", "testdata", "dinero", "parseo.json")
+	datos, err := os.ReadFile(ruta)
+	if err != nil {
+		t.Fatalf("leer vectores: %v", err)
+	}
+	dec := json.NewDecoder(bytes.NewReader(datos))
+	dec.DisallowUnknownFields()
+	var vs []vectorParseo
+	if err := dec.Decode(&vs); err != nil {
+		t.Fatalf("decodificar %s: %v", ruta, err)
+	}
+	if len(vs) < 20 {
+		t.Fatalf("hay %d vectores; quiero al menos 20", len(vs))
+	}
+	for _, v := range vs {
+		t.Run(fmt.Sprintf("%q", v.Texto), func(t *testing.T) {
+			if (v.Centavos == nil) == !v.Invalido {
+				t.Fatalf("vector %q: tiene que traer centavos o invalido, uno solo", v.Texto)
+			}
+			got, err := dinero.ParsearCentavos(v.Texto)
+			if v.Invalido {
+				if err == nil {
+					t.Errorf("ParsearCentavos(%q) = %d; quiero error", v.Texto, got)
+				}
+				return
+			}
+			if err != nil || int64(got) != *v.Centavos {
+				t.Errorf("ParsearCentavos(%q) = %d, %v; quiero %d", v.Texto, got, err, *v.Centavos)
+			}
+		})
 	}
 }

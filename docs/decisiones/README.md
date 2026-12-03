@@ -17,3 +17,4 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0008 | Importador de catálogo StarPOS (CSV), migración 0003 y topes máximos | aceptada (2026-12-01) | T-PC1-06 |
 | 0009 | IA de categorización: clave de Gemini en tabla `secreto` (migración 0004), carga con PIN y lote de 100 | aceptada (2026-12-01) | T-PC1-07 |
 | 0010 | Sesión por dispositivo, WebSocket, frontend embebido y versiones del frontend | aceptada (2026-12-01) | T-PC1-08 |
+| 0011 | Turno de caja (apertura) y Más usados fijo al abrir (`caja_turno`, `caja_turno_mas_usado`, migración 0005) | aceptada (2026-12-02) | T-PC1-09 |

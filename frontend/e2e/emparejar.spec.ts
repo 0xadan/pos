@@ -2,8 +2,9 @@
 // cookie HttpOnly: JS no lo ve). Plan T-PC1-08 (a), Playwright "emparejar":
 // sin cookie muestra Emparejar; PIN equivocado → mensaje y sigue ahí; PIN
 // correcto → Inicio con "Conectado"; recargar no pide PIN. T-PC1-08 (a).
+// Desde T-PC1-09 el inicio es la vista de caja (título «Caja», decisión 11).
 import { expect, test } from '@playwright/test'
-import { PIN_E2E, TXT_CONECTADO, TXT_INICIO, emparejar } from './ayudas'
+import { PIN_E2E, TXT_CONECTADO, emparejar, tituloCaja } from './ayudas'
 
 const TXT_SIN_CONEXION_EMPAREJAR = 'Sin conexión con el sistema.'
 
@@ -15,7 +16,7 @@ test('emparejar: primera vez, PIN malo y bueno', async ({ page, context }) => {
   await expect(page.getByRole('button', { name: 'Emparejar' })).toBeVisible()
   await expect(pin).toHaveAttribute('type', 'password')
   await expect(pin).toHaveAttribute('inputmode', 'numeric')
-  await expect(page.getByText(TXT_INICIO)).toHaveCount(0)
+  await expect(tituloCaja(page)).toHaveCount(0)
 
   // PIN equivocado: mensaje del backend y sigue en Emparejar, sin cookie.
   const malo = PIN_E2E === '0000' ? '1111' : '0000'
@@ -30,7 +31,7 @@ test('emparejar: primera vez, PIN malo y bueno', async ({ page, context }) => {
 
   // PIN correcto: Inicio conectado.
   await emparejar(page)
-  await expect(page.getByText(TXT_INICIO)).toBeVisible()
+  await expect(tituloCaja(page)).toBeVisible()
   await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
 
   // Cookie con los atributos del plan; JS no la ve (HttpOnly).
@@ -48,7 +49,7 @@ test('emparejar: primera vez, PIN malo y bueno', async ({ page, context }) => {
 
   // Recargar no vuelve a pedir el PIN.
   await page.reload()
-  await expect(page.getByText(TXT_INICIO)).toBeVisible()
+  await expect(tituloCaja(page)).toBeVisible()
   await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Emparejar' })).toHaveCount(0)
 })
@@ -88,5 +89,5 @@ test('emparejar: sin conexión con el sistema', async ({ page, context }) => {
   // Vuelve la conexión: empareja normalmente.
   await page.unroute('**/api/sesion/emparejar')
   await emparejar(page)
-  await expect(page.getByText(TXT_INICIO)).toBeVisible()
+  await expect(tituloCaja(page)).toBeVisible()
 })

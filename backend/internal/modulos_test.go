@@ -191,3 +191,72 @@ func TestNingunModuloImportaComprasIA(t *testing.T) {
 		}
 	}
 }
+
+// RNF-07 RNF-08 y CLAUDE.md (hexagonal), plan T-PC1-09 decisión 12: el
+// dominio de contabilidad no importa infraestructura ni adaptadores; el
+// servicio no importa adaptadores ni HTTP.
+func TestContabilidad_DominioSinInfraestructura(t *testing.T) {
+	prohibidos := map[string][]string{
+		filepath.Join("contabilidad", "dominio"): {
+			"database/sql", "net/http", "encoding/json", "modernc.org/", "os",
+			"pos/backend/internal/shared/db", "pos/backend/internal/shared/auditoria",
+			"pos/backend/internal/shared/servidor", "pos/backend/internal/shared/sesion",
+			"pos/backend/internal/contabilidad/adaptadores", "pos/backend/internal/contabilidad/servicio",
+		},
+		filepath.Join("contabilidad", "servicio"): {
+			"net/http", "modernc.org/", "pos/backend/internal/contabilidad/adaptadores",
+			"pos/backend/internal/shared/servidor",
+		},
+	}
+	for dir, malos := range prohibidos {
+		t.Run(dir, func(t *testing.T) {
+			for archivo, imps := range importsDe(t, dir) {
+				for _, i := range imps {
+					for _, m := range malos {
+						if i == m || len(i) > len(m) && i[:len(m)] == m && (m[len(m)-1] == '/' || i[len(m)] == '/') {
+							t.Errorf("%s/%s importa %s", dir, archivo, i)
+						}
+					}
+				}
+			}
+		})
+	}
+}
+
+// RNF-07, plan T-PC1-09 ("Módulos"): contabilidad lee producto y
+// codigo_barra con su propio adaptador, solo lectura; no importa el módulo
+// catálogo (tampoco en pruebas).
+func TestContabilidad_NoImportaCatalogo(t *testing.T) {
+	const prefijo = "pos/backend/internal/catalogo"
+	var archivos int
+	err := filepath.WalkDir("contabilidad", func(ruta string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() || filepath.Ext(ruta) != ".go" {
+			return nil
+		}
+		archivos++
+		f, err := parser.ParseFile(token.NewFileSet(), ruta, nil, parser.ImportsOnly)
+		if err != nil {
+			return err
+		}
+		for _, i := range f.Imports {
+			p := i.Path.Value[1 : len(i.Path.Value)-1]
+			if p == prefijo || len(p) > len(prefijo) && p[:len(prefijo)+1] == prefijo+"/" {
+				t.Errorf("%s importa %s (contabilidad no depende del catálogo)", ruta, p)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Control: que la prueba mire código de verdad (doc.go + dominio, servicio y adaptadores).
+	if _, err := os.Stat(filepath.Join("contabilidad", "servicio", "turno.go")); err != nil {
+		t.Errorf("falta contabilidad/servicio/turno.go: %v", err)
+	}
+	if archivos < 2 {
+		t.Errorf("contabilidad tiene %d archivos Go; la prueba no está mirando el módulo", archivos)
+	}
+}

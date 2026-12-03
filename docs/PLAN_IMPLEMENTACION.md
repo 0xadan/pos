@@ -60,10 +60,11 @@ Dependencias entre etapas: cada tarea supone hechas todas las anteriores de la l
 
 **Caja**
 
-- [ ] **T-PC1-09 Turno de caja: apertura.** `CAJA_TURNO`, fondo fijo con `F`, no se vende sin turno abierto, recálculo de Más usados al abrir (RF-20 parte apertura, RF-63 parte cálculo).
+- [x] **T-PC1-09 Turno de caja: apertura.** `CAJA_TURNO`, fondo fijo con `F`, no se vende sin turno abierto, recálculo de Más usados al abrir (RF-20 parte apertura, RF-63 parte cálculo).
   *Acepta:* sin turno la caja ofrece `F`; la apertura queda auditada; Más usados se recalcula solo al abrir.
 - [ ] **T-PC1-10 Caja I: ticket y escaneo.** Ticket con ítems, orden de búsqueda de códigos (RN-20), `N*`, agrupación no consecutiva (RF-60), contador de unidades y último ítem destacado (RF-68), `Supr` y `↑`/`↓`, ticket en curso guardado en cada cambio (RF-05), sonidos (RF-31), "Crear producto ahora" con alta mínima (RF-01).
   *Acepta:* CP-01 y CP-02; un corte con un ticket en curso lo recupera al reiniciar.
+  *Viene de T-PC1-09 (ADR 0011):* rechazar ventas sin turno abierto con `ExigirTurnoAbierto` (RF-20); conectar el adaptador real de `VentasRecientes` para Más usados (RF-63) con sus filtros (ventas `Confirmada`/`DevueltaParcial`; ítems `PRODUCTO`/`GENERICO`/`PESABLE` no devueltos por completo; sin `AJUSTE`/`SENA`/`ENVASE`) y sus pruebas.
 - [ ] **T-PC1-11 Caja II: modos de teclado y lector.** Modos Escaneo/Búsqueda/Modal con indicador, `config/atajos.json`, ayuda `H`, detección del lector por velocidad y destino de cada lectura según RN-15 (RF-27).
   *Acepta:* CP-25, CP-37 y CP-38 (pruebas de Vitest y Playwright).
 - [ ] **T-PC1-12 Caja III: genéricos, panel lateral y pesables.** Genéricos `01`–`09` con importe (RF-28, RF-29, RF-59); panel lateral con Más usados y pestañas por categoría; recuadro gramos ↔ importe; `Alt+1`…`Alt+5` (RF-63).
