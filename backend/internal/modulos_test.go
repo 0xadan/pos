@@ -260,3 +260,74 @@ func TestContabilidad_NoImportaCatalogo(t *testing.T) {
 		t.Errorf("contabilidad tiene %d archivos Go; la prueba no está mirando el módulo", archivos)
 	}
 }
+
+// RNF-07 RNF-08 y CLAUDE.md (hexagonal), plan T-PC1-10: pos/dominio no importa
+// infraestructura, adaptadores, catalogo ni contabilidad; pos/servicio no
+// importa net/http, modernc.org/, adaptadores, catalogo ni contabilidad.
+func TestPos_DominioSinInfraestructura(t *testing.T) {
+	prohibidos := map[string][]string{
+		filepath.Join("pos", "dominio"): {
+			"database/sql", "net/http", "encoding/json", "modernc.org/", "os",
+			"github.com/coder/websocket",
+			"pos/backend/internal/shared/db", "pos/backend/internal/shared/auditoria",
+			"pos/backend/internal/shared/servidor", "pos/backend/internal/shared/sesion",
+			"pos/backend/internal/pos/adaptadores", "pos/backend/internal/pos/servicio",
+			"pos/backend/internal/catalogo", "pos/backend/internal/contabilidad",
+		},
+		filepath.Join("pos", "servicio"): {
+			"net/http", "modernc.org/",
+			"pos/backend/internal/pos/adaptadores", "pos/backend/internal/shared/servidor",
+			"pos/backend/internal/catalogo", "pos/backend/internal/contabilidad",
+		},
+	}
+	for dir, malos := range prohibidos {
+		t.Run(dir, func(t *testing.T) {
+			for archivo, imps := range importsDe(t, dir) {
+				for _, i := range imps {
+					for _, m := range malos {
+						if i == m || len(i) > len(m) && i[:len(m)] == m && (m[len(m)-1] == '/' || i[len(m)] == '/') {
+							t.Errorf("%s/%s importa %s", dir, archivo, i)
+						}
+					}
+				}
+			}
+		})
+	}
+}
+
+// RNF-07 RNF-08, plan T-PC1-10: ni catalogo ni contabilidad importan pos
+// (tampoco en pruebas).
+func TestCatalogoYContabilidad_NoImportanPos(t *testing.T) {
+	const prefijo = "pos/backend/internal/pos"
+	for _, mod := range []string{"catalogo", "contabilidad"} {
+		t.Run(mod, func(t *testing.T) {
+			var archivos int
+			err := filepath.WalkDir(mod, func(ruta string, d os.DirEntry, err error) error {
+				if err != nil {
+					return err
+				}
+				if d.IsDir() || filepath.Ext(ruta) != ".go" {
+					return nil
+				}
+				archivos++
+				f, err := parser.ParseFile(token.NewFileSet(), ruta, nil, parser.ImportsOnly)
+				if err != nil {
+					return err
+				}
+				for _, i := range f.Imports {
+					p := i.Path.Value[1 : len(i.Path.Value)-1]
+					if p == prefijo || len(p) > len(prefijo) && p[:len(prefijo)+1] == prefijo+"/" {
+						t.Errorf("%s importa %s (%s no depende de pos)", ruta, p, mod)
+					}
+				}
+				return nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if archivos < 2 {
+				t.Errorf("%s tiene %d archivos Go; la prueba no está mirando el módulo", mod, archivos)
+			}
+		})
+	}
+}

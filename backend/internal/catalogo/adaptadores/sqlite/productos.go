@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -47,7 +48,24 @@ func enteroNulo[T ~int64](n sql.NullInt64) *T {
 	return &v
 }
 
+func columnasProductoPrefijo(prefijo string) string {
+	cols := []string{
+		"id", "referencia", "nombre", "marca", "categoria_id", "proveedor_id", "tipo",
+		"codigo_generico", "plu", "costo_centavos", "costo_real", "precio_venta_centavos",
+		"precio_kg_centavos", "margen_estimado_pb", "precio_actualizado_en", "activo",
+		"created_at", "updated_at", "deleted_at",
+	}
+	for i, c := range cols {
+		cols[i] = prefijo + c
+	}
+	return strings.Join(cols, ", ")
+}
+
 func leerProducto(f escaneable) (dominio.Producto, error) {
+	return leerProductoConExtras(f)
+}
+
+func leerProductoConExtras(f escaneable, extras ...any) (dominio.Producto, error) {
 	var (
 		p                         dominio.Producto
 		ref, marca, gen           sql.NullString
@@ -58,9 +76,13 @@ func leerProducto(f escaneable) (dominio.Producto, error) {
 		actualizado, creado, modi string
 		baja                      sql.NullString
 	)
-	if err := f.Scan(&p.ID, &ref, &p.Nombre, &marca, &p.CategoriaID, &proveedor, &tipo, &gen, &plu,
+	dest := []any{
+		&p.ID, &ref, &p.Nombre, &marca, &p.CategoriaID, &proveedor, &tipo, &gen, &plu,
 		&costo, &costoReal, &precio, &precioKg, &mg,
-		&actualizado, &activo, &creado, &modi, &baja); err != nil {
+		&actualizado, &activo, &creado, &modi, &baja,
+	}
+	dest = append(dest, extras...)
+	if err := f.Scan(dest...); err != nil {
 		return p, err
 	}
 	p.Referencia = textoNulo(ref)
@@ -212,4 +234,33 @@ func (*Repositorio) ActualizarProducto(ctx context.Context, q db.Ejecutor, p dom
 func (*Repositorio) FijarBajaProducto(ctx context.Context, q db.Ejecutor, id int64, baja *time.Time, ahora time.Time) error {
 	return unaFila(q.ExecContext(ctx, "UPDATE producto SET activo = ?, deleted_at = ?, updated_at = ? WHERE id = ?",
 		bit(baja == nil), fechaNula(baja), db.Fecha(ahora), id))
+}
+
+func buscarActivoPorColumna(ctx context.Context, q db.Ejecutor, columna, valor string) (servicio.ProductoParaVenta, bool, error) {
+	var rubroID int64
+	p, err := leerProductoConExtras(q.QueryRowContext(ctx, `SELECT `+columnasProductoPrefijo("p.")+`, c.rubro_id
+		FROM producto p
+		JOIN categoria c ON c.id = p.categoria_id
+		WHERE p.`+columna+` = ? AND p.activo = 1 AND p.deleted_at IS NULL`, valor), &rubroID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return servicio.ProductoParaVenta{}, false, nil
+	}
+	if err != nil {
+		return servicio.ProductoParaVenta{}, false, err
+	}
+	return servicio.ProductoParaVenta{
+		Producto:        p,
+		RubroID:         rubroID,
+		UnidadesPorPack: 1,
+	}, true, nil
+}
+
+// BuscarActivoPorReferencia busca un producto activo por referencia con su rubro.
+func (*Repositorio) BuscarActivoPorReferencia(ctx context.Context, q db.Ejecutor, ref string) (servicio.ProductoParaVenta, bool, error) {
+	return buscarActivoPorColumna(ctx, q, "referencia", ref)
+}
+
+// BuscarActivoPorGenerico busca un producto activo por código genérico con su rubro.
+func (*Repositorio) BuscarActivoPorGenerico(ctx context.Context, q db.Ejecutor, codigo string) (servicio.ProductoParaVenta, bool, error) {
+	return buscarActivoPorColumna(ctx, q, "codigo_generico", codigo)
 }

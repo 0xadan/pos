@@ -3,9 +3,11 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 
 	"pos/backend/internal/catalogo/dominio"
+	"pos/backend/internal/catalogo/servicio"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
 )
@@ -70,4 +72,32 @@ func (*Repositorio) ActualizarCodigo(ctx context.Context, q db.Ejecutor, c domin
 // BorrarCodigo quita el código (DELETE real, ADR 0007).
 func (*Repositorio) BorrarCodigo(ctx context.Context, q db.Ejecutor, codigo string) error {
 	return unaFila(q.ExecContext(ctx, "DELETE FROM codigo_barra WHERE codigo = ?", codigo))
+}
+
+// BuscarActivoPorCodigoBarra busca un producto activo por código de barras,
+// trayendo su rubro y los datos de pack del código.
+func (*Repositorio) BuscarActivoPorCodigoBarra(ctx context.Context, q db.Ejecutor, codigo string) (servicio.ProductoParaVenta, bool, error) {
+	var (
+		rubroID      int64
+		unidadesPack int64
+		precioPack   sql.NullInt64
+	)
+	p, err := leerProductoConExtras(q.QueryRowContext(ctx, `SELECT `+columnasProductoPrefijo("p.")+`, c.rubro_id, cb.unidades_por_pack, cb.precio_pack_centavos
+		FROM codigo_barra cb
+		JOIN producto p ON p.id = cb.producto_id
+		JOIN categoria c ON c.id = p.categoria_id
+		WHERE cb.codigo = ? AND p.activo = 1 AND p.deleted_at IS NULL`, codigo),
+		&rubroID, &unidadesPack, &precioPack)
+	if errors.Is(err, sql.ErrNoRows) {
+		return servicio.ProductoParaVenta{}, false, nil
+	}
+	if err != nil {
+		return servicio.ProductoParaVenta{}, false, err
+	}
+	return servicio.ProductoParaVenta{
+		Producto:           p,
+		RubroID:            rubroID,
+		UnidadesPorPack:    unidadesPack,
+		PrecioPackCentavos: enteroNulo[dinero.Centavos](precioPack),
+	}, true, nil
 }

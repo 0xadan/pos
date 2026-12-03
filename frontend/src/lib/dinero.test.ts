@@ -15,9 +15,12 @@
 //   // como separador decimal (hasta 2 decimales). Aritmética entera sobre el
 //   // texto: nada de parseFloat, Number(…) * 100 ni toFixed.
 //   export function parsearCentavos(texto: string): number | null
+//   // T-PC1-10 (RF-27, Sección 5, RF-68, RNF-12):
+//   export function parsearMultiplicador(texto: string): number | null // enteros 1..1000
+//   export function formatearCantidadEntera(milesimas: number): string // 1000 → "1", 250 → "0,250 kg"
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { MAX_IMPORTE_CENTAVOS, formatearPantalla, parsearCentavos } from './dinero'
+import { MAX_IMPORTE_CENTAVOS, formatearCantidadEntera, formatearPantalla, parsearCentavos, parsearMultiplicador } from './dinero'
 
 interface VectorParseo {
   texto: string
@@ -130,4 +133,39 @@ describe('formatearPantalla: vectores de formato.json', () => {
       expect(formatearPantalla(v.centavos)).toBe(v.pantalla)
     })
   }
+})
+
+// RF-27, Sección 5, RNF-12: multiplicador entero positivo 1..1000.
+describe('parsearMultiplicador: enteros positivos 1..1000', () => {
+  it('acepta enteros 1..1000 con espacios y ceros a la izquierda', () => {
+    expect(parsearMultiplicador('1')).toBe(1)
+    expect(parsearMultiplicador('3')).toBe(3)
+    expect(parsearMultiplicador(' 12 ')).toBe(12)
+    expect(parsearMultiplicador('03')).toBe(3)
+    expect(parsearMultiplicador('1000')).toBe(1000)
+  })
+
+  it('rechaza vacío, 0, negativos, > 1000, decimales, texto y desbordes', () => {
+    for (const malo of ['', '   ', '0', '-2', '-1', '1001', '0,5', '1.5', 'abc', '+3', '3*', '999999999999999999999']) {
+      expect(parsearMultiplicador(malo), `parsearMultiplicador(${JSON.stringify(malo)})`).toBeNull()
+    }
+  })
+})
+
+// RF-68, RNF-12: formateo de milésimas enteras sin punto flotante.
+describe('formatearCantidadEntera: milésimas enteras sin float', () => {
+  it('formatea unidades enteras y gramos con aritmética entera', () => {
+    expect(formatearCantidadEntera(1000)).toBe('1')
+    expect(formatearCantidadEntera(4000)).toBe('4')
+    expect(formatearCantidadEntera(0)).toBe('0')
+    expect(formatearCantidadEntera(250)).toBe('0,250 kg')
+    expect(formatearCantidadEntera(83)).toBe('0,083 kg')
+    expect(formatearCantidadEntera(1500)).toBe('1,500 kg')
+  })
+
+  it('rechaza valores no enteros o negativos', () => {
+    expect(() => formatearCantidadEntera(-1)).toThrow(RangeError)
+    expect(() => formatearCantidadEntera(1.5)).toThrow(RangeError)
+    expect(() => formatearCantidadEntera(Number.NaN)).toThrow(RangeError)
+  })
 })

@@ -11,6 +11,7 @@ import (
 	"pos/backend/internal/catalogo/dominio"
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/sesion"
 )
@@ -53,6 +54,15 @@ type Unicidad struct {
 	PLU            bool
 }
 
+// ProductoParaVenta es un producto activo listo para vender en caja, con su
+// rubro y los datos de pack si se leyó por código de barras.
+type ProductoParaVenta struct {
+	Producto           dominio.Producto
+	RubroID            int64
+	UnidadesPorPack    int64
+	PrecioPackCentavos *dinero.Centavos
+}
+
 // Repositorio es el puerto de persistencia del catálogo. Cada método recibe
 // el ejecutor (transacción de escritura o pool de lectura) de quien llama.
 // Los métodos Leer* devuelven dominio.ErrNoExiste si no está la fila.
@@ -78,6 +88,9 @@ type Repositorio interface {
 	InsertarProducto(ctx context.Context, q db.Ejecutor, p dominio.Producto) (int64, error)
 	ActualizarProducto(ctx context.Context, q db.Ejecutor, p dominio.Producto) error
 	FijarBajaProducto(ctx context.Context, q db.Ejecutor, id int64, baja *time.Time, ahora time.Time) error
+	BuscarActivoPorCodigoBarra(ctx context.Context, q db.Ejecutor, codigo string) (ProductoParaVenta, bool, error)
+	BuscarActivoPorReferencia(ctx context.Context, q db.Ejecutor, ref string) (ProductoParaVenta, bool, error)
+	BuscarActivoPorGenerico(ctx context.Context, q db.Ejecutor, codigo string) (ProductoParaVenta, bool, error)
 
 	// ContarCodigos cuenta los códigos de barras de un producto.
 	ContarCodigos(ctx context.Context, q db.Ejecutor, productoID int64) (int, error)

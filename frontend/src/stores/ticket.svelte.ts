@@ -1,0 +1,297 @@
+// Estado del ticket en curso (RF-01, RF-05, RF-20, RF-28, RF-31, RF-60, RF-68,
+// RN-20, RN-21, CP-01, CP-02, RNF-03). El backend es la fuente de verdad de
+// ítems, totales, contador de unidades y último destacado. Importar este
+// módulo no dispara pedidos HTTP. Plan T-PC1-10.
+import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
+import { crearAudioWeb, type ReproductorAudio } from '../lib/audio'
+import { MAX_IMPORTE_CENTAVOS, MAX_MULTIPLICADOR } from '../lib/dinero'
+import {
+  crearClienteTicket,
+  type ClienteTicket,
+  type OrigenCodigo,
+  type PedidoProductoRapido,
+  type VentaTicket,
+} from '../lib/ticket'
+import type { EstadoConexion } from '../lib/ws'
+import { parsearEntradaCodigo } from '../teclado/caja'
+import { api } from './sesion.svelte'
+import type { CargaTurno } from './turno.svelte'
+
+export type ResultadoEscanear = 'agregado' | 'pedir_importe' | 'inexistente' | 'aviso' | 'error'
+
+export interface EstadoTicketDatos {
+  venta: VentaTicket | null
+  cargando: boolean
+  enviando: boolean
+  itemSeleccionadoId: number | null
+  multiplicador: number
+  codigoInexistente: string | null
+  aviso: string | null
+  error: string | null
+}
+
+export interface EstadoTicket {
+  readonly estado: EstadoTicketDatos
+  cargar(): Promise<void>
+  limpiar(): void
+  alCambiarEstadoTurno(carga: CargaTurno): void
+  alCambiarConexion(e: EstadoConexion, turnoAbierto: boolean): void
+  fijarMultiplicador(n: number): void
+  limpiarEntrada(): void
+  cerrarAviso(): void
+  moverSeleccion(delta: -1 | 1): void
+  seleccionarItem(itemId: number): void
+  escanear(entrada: string, origen: OrigenCodigo, importeCentavos?: number | null): Promise<ResultadoEscanear>
+  suprimirSeleccionado(): Promise<void>
+  crearProductoRapido(p: Omit<PedidoProductoRapido, 'multiplicador'>): Promise<boolean>
+}
+
+function seleccionPorDefecto(v: VentaTicket | null): number | null {
+  if (v === null || v.items.length === 0) return null
+  if (v.ultimoItemId !== null && v.items.some((i) => i.id === v.ultimoItemId)) {
+    return v.ultimoItemId
+  }
+  return v.items[v.items.length - 1].id
+}
+
+export function crearEstadoTicket(cliente: ClienteTicket, audio: ReproductorAudio): EstadoTicket {
+  const estado = $state<EstadoTicketDatos>({
+    venta: null,
+    cargando: false,
+    enviando: false,
+    itemSeleccionadoId: null,
+    multiplicador: 1,
+    codigoInexistente: null,
+    aviso: null,
+    error: null,
+  })
+
+  let lectura = 0
+  let turnoPrevio: CargaTurno | null = null
+  let conexionPrevia: EstadoConexion | null = null
+
+  function limpiar(): void {
+    lectura++
+    estado.venta = null
+    estado.cargando = false
+    estado.itemSeleccionadoId = null
+    estado.multiplicador = 1
+    estado.codigoInexistente = null
+    estado.aviso = null
+    estado.error = null
+  }
+
+  async function cargar(): Promise<void> {
+    const mia = ++lectura
+    estado.cargando = true
+    try {
+      const v = await cliente.obtener()
+      if (mia !== lectura) return
+      estado.venta = v
+      estado.error = null
+      if (v === null || v.items.length === 0) {
+        estado.itemSeleccionadoId = null
+      } else if (estado.itemSeleccionadoId === null || !v.items.some((i) => i.id === estado.itemSeleccionadoId)) {
+        estado.itemSeleccionadoId = seleccionPorDefecto(v)
+      }
+    } catch (e) {
+      if (mia !== lectura) return
+      if (e instanceof ErrorApi && e.codigo === 'sin_turno') {
+        limpiar()
+        return
+      }
+      estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+    } finally {
+      if (mia === lectura) estado.cargando = false
+    }
+  }
+
+  return {
+    get estado() {
+      return estado
+    },
+
+    cargar,
+    limpiar,
+
+    alCambiarEstadoTurno(carga) {
+      const previo = turnoPrevio
+      turnoPrevio = carga
+      if (carga === 'abierto') {
+        if (previo !== 'abierto') void cargar()
+      } else if (carga === 'sin_turno') {
+        limpiar()
+      }
+    },
+
+    alCambiarConexion(e, turnoAbierto) {
+      const previa = conexionPrevia
+      conexionPrevia = e
+      if (e === 'conectado' && previa !== 'conectado' && turnoAbierto) {
+        void cargar()
+      }
+    },
+
+    fijarMultiplicador(n) {
+      if (!Number.isSafeInteger(n) || n < 1 || n > MAX_MULTIPLICADOR) return
+      estado.multiplicador = n
+      estado.error = null
+    },
+
+    limpiarEntrada() {
+      estado.multiplicador = 1
+      estado.codigoInexistente = null
+      estado.error = null
+    },
+
+    cerrarAviso() {
+      estado.aviso = null
+    },
+
+    moverSeleccion(delta) {
+      const items = estado.venta?.items ?? []
+      if (items.length === 0) return
+      const idx = items.findIndex((i) => i.id === estado.itemSeleccionadoId)
+      if (idx === -1) {
+        estado.itemSeleccionadoId = seleccionPorDefecto(estado.venta)
+        return
+      }
+      const siguiente = Math.max(0, Math.min(items.length - 1, idx + delta))
+      estado.itemSeleccionadoId = items[siguiente].id
+    },
+
+    seleccionarItem(itemId) {
+      if (!estado.venta?.items.some((i) => i.id === itemId)) return
+      estado.itemSeleccionadoId = itemId
+    },
+
+    async escanear(entrada, origen, importeCentavos = null) {
+      if (estado.enviando) return 'error'
+      const parsed = parsearEntradaCodigo(entrada)
+      if (parsed === null) {
+        audio.error()
+        estado.codigoInexistente = null
+        estado.error = 'Ingresá un código válido.'
+        return 'error'
+      }
+
+      const tieneMult = entrada.includes('*')
+      const mult = tieneMult ? parsed.multiplicador : estado.multiplicador
+
+      if (origen === 'teclado' && parsed.esGenerico && (importeCentavos === undefined || importeCentavos === null)) {
+        if (tieneMult) estado.multiplicador = parsed.multiplicador
+        estado.error = null
+        estado.codigoInexistente = null
+        estado.aviso = null
+        return 'pedir_importe'
+      }
+
+      if (importeCentavos !== undefined && importeCentavos !== null) {
+        if (!Number.isSafeInteger(importeCentavos) || importeCentavos <= 0 || importeCentavos > MAX_IMPORTE_CENTAVOS) {
+          audio.error()
+          estado.error = 'Ingresá un importe mayor a $0.'
+          return 'error'
+        }
+      }
+
+      estado.enviando = true
+      estado.error = null
+      estado.aviso = null
+      try {
+        const v = await cliente.escanear({
+          codigo: parsed.codigo,
+          origen,
+          multiplicador: mult,
+          importeCentavos: importeCentavos ?? null,
+        })
+        lectura++
+        estado.venta = v
+        estado.itemSeleccionadoId = seleccionPorDefecto(v)
+        estado.multiplicador = 1
+        estado.codigoInexistente = null
+        estado.error = null
+        return 'agregado'
+      } catch (e) {
+        audio.error()
+        if (e instanceof ErrorApi) {
+          if (e.codigo === 'codigo_inexistente') {
+            estado.codigoInexistente = parsed.codigo
+            estado.multiplicador = mult
+            estado.error = null
+            return 'inexistente'
+          }
+          if (e.codigo === 'no_disponible') {
+            estado.aviso = e.message
+            estado.codigoInexistente = null
+            estado.multiplicador = 1
+            estado.error = null
+            return 'aviso'
+          }
+          estado.error = e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
+          estado.codigoInexistente = null
+          return 'error'
+        }
+        estado.error = MENSAJE_GENERICO
+        return 'error'
+      } finally {
+        estado.enviando = false
+      }
+    },
+
+    async suprimirSeleccionado() {
+      if (estado.enviando || estado.venta === null || estado.itemSeleccionadoId === null) return
+      const itemId = estado.itemSeleccionadoId
+      const idxPrevio = estado.venta.items.findIndex((i) => i.id === itemId)
+      if (idxPrevio === -1) return
+
+      estado.enviando = true
+      estado.error = null
+      try {
+        const v = await cliente.suprimirItem(itemId)
+        lectura++
+        estado.venta = v
+        if (v.items.length === 0) {
+          estado.itemSeleccionadoId = null
+        } else if (v.items.some((i) => i.id === itemId)) {
+          estado.itemSeleccionadoId = itemId
+        } else {
+          const vecino = Math.min(idxPrevio, v.items.length - 1)
+          estado.itemSeleccionadoId = v.items[vecino].id
+        }
+      } catch (e) {
+        audio.error()
+        estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+      } finally {
+        estado.enviando = false
+      }
+    },
+
+    async crearProductoRapido(p) {
+      if (estado.enviando) return false
+      estado.enviando = true
+      estado.error = null
+      try {
+        const res = await cliente.crearProductoRapido({
+          ...p,
+          multiplicador: estado.multiplicador,
+        })
+        lectura++
+        estado.venta = res.venta
+        estado.itemSeleccionadoId = seleccionPorDefecto(res.venta)
+        estado.codigoInexistente = null
+        estado.multiplicador = 1
+        estado.error = null
+        return true
+      } catch (e) {
+        audio.error()
+        estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+        return false
+      } finally {
+        estado.enviando = false
+      }
+    },
+  }
+}
+
+export const clienteTicket = crearClienteTicket(api)
+export const ticket = crearEstadoTicket(clienteTicket, crearAudioWeb())

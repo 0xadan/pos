@@ -23,6 +23,11 @@ import (
 	contabilidadhttp "pos/backend/internal/contabilidad/adaptadores/http"
 	contabilidadsqlite "pos/backend/internal/contabilidad/adaptadores/sqlite"
 	contabilidad "pos/backend/internal/contabilidad/servicio"
+	poscat "pos/backend/internal/pos/adaptadores/catalogo"
+	poscont "pos/backend/internal/pos/adaptadores/contabilidad"
+	poshttp "pos/backend/internal/pos/adaptadores/http"
+	possqlite "pos/backend/internal/pos/adaptadores/sqlite"
+	pos "pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/config"
 	"pos/backend/internal/shared/flags"
 	"pos/backend/internal/shared/outbox"
@@ -183,15 +188,19 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		return err
 	}
 
-	// Contabilidad (T-PC1-09): turno de caja y Más usados. Sin tablas de venta
-	// todavía, VentasRecientes es SinVentas{} (decisión 7; T-PC1-10 conecta la
-	// consulta real). Con mas_usados inválido no arranca (10.5, RNF-10).
+	// Contabilidad (T-PC1-09, T-PC1-10): turno de caja y Más usados con consulta
+	// real sobre venta e item_venta (ADR 0011). Con mas_usados inválido no
+	// arranca (10.5, RNF-10).
 	svcContabilidad, err := contabilidad.Nuevo(base, contabilidadsqlite.NuevoRepositorio(base),
-		contabilidadsqlite.SinVentas{}, reloj.Sistema{}, ini.auditoria, features.MasUsados)
+		contabilidadsqlite.NuevoVentas(), reloj.Sistema{}, ini.auditoria, features.MasUsados)
 	if err != nil {
 		logger.Error("no arranca: configuración de mas_usados inválida", "error", err)
 		return err
 	}
+
+	// Caja / POS (T-PC1-10): ticket en curso, escaneo, agrupación y alta rápida.
+	svcPOS := pos.Nuevo(base, possqlite.NuevoRepositorio(base), poscont.Nuevo(svcContabilidad),
+		poscat.Nuevo(svcCatalogo), reloj.Sistema{}, ini.auditoria, features.AgruparEscaneos)
 
 	ln, err := servidor.Escuchar(cfg.Direccion)
 	if err != nil {
@@ -210,7 +219,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		web.Rutas(web.Interfaz(), addr),
 		catalogohttp.RutasConRegistro(svcCatalogo, logger),
 		iahttp.Rutas(svcIA, logger),
-		contabilidadhttp.Rutas(svcContabilidad, logger))
+		contabilidadhttp.Rutas(svcContabilidad, logger),
+		poshttp.Rutas(svcPOS, logger))
 
 	// Host y Origin se comparan contra la dirección real (ADR 0003) antes que
 	// la sesión: un pedido ajeno da 403 aunque traiga cookie.

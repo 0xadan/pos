@@ -169,10 +169,11 @@ func TestRun_TurnoSobreviveReinicio(t *testing.T) {
 	}
 }
 
-// RF-63, decisión 7 (control): hasta T-PC1-10 no existen venta/item_venta y
-// el servidor cablea contabilidad con el adaptador SinVentas. Cuando T-PC1-10
-// cree item_venta, esta prueba falla mientras siga cableado SinVentas: ahí
-// se conecta el VentasRecientes real con sus filtros (y se ajusta este control).
+// RF-63, ADR 0011: desde T-PC1-10 existe item_venta y cmd/server cablea
+// contabilidadsqlite.NuevoVentas() en lugar de SinVentas{}. Además verifica
+// el ranking real en GET /api/caja/turno/mas-usados sembrando ventas
+// Confirmada/DevueltaParcial (excluyendo Cancelada, AJUSTE, ítems en 0 por
+// Supr e ítems devueltos por completo).
 func TestVentasRecientes_PendienteT_PC1_10(t *testing.T) {
 	_, dir := envBase(t)
 	base := abrirBase(t, dir)
@@ -181,12 +182,15 @@ func TestVentasRecientes_PendienteT_PC1_10(t *testing.T) {
 		"SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'item_venta')").Scan(&hayItemVenta); err != nil {
 		t.Fatal(err)
 	}
+	if !hayItemVenta {
+		t.Error("falta la tabla item_venta (migración 0006_ventas.sql de T-PC1-10)")
+	}
 
 	entradas, err := os.ReadDir(".")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var cableaSinVentas, cableaContabilidad bool
+	var cableaSinVentas, cableaNuevoVentas, cableaContabilidad bool
 	for _, en := range entradas {
 		n := en.Name()
 		if en.IsDir() || filepath.Ext(n) != ".go" || strings.HasSuffix(n, "_test.go") {
@@ -208,14 +212,130 @@ func TestVentasRecientes_PendienteT_PC1_10(t *testing.T) {
 		if strings.Contains(string(fuente), "SinVentas{}") {
 			cableaSinVentas = true
 		}
+		if strings.Contains(string(fuente), "NuevoVentas()") {
+			cableaNuevoVentas = true
+		}
 	}
 	if !cableaContabilidad {
 		t.Fatal("cmd/server no cablea el módulo contabilidad")
 	}
-	switch {
-	case hayItemVenta && cableaSinVentas:
-		t.Error("ya existe item_venta (T-PC1-10) y sigue cableado SinVentas: conectá el VentasRecientes real (decisión 7)")
-	case !hayItemVenta && !cableaSinVentas:
-		t.Error("sin item_venta, contabilidad tiene que usar SinVentas{} (decisión 7)")
+	if cableaSinVentas || !cableaNuevoVentas {
+		t.Errorf("cmd/server debe cablear contabilidadsqlite.NuevoVentas() en lugar de SinVentas{} (SinVentas=%v NuevoVentas=%v)",
+			cableaSinVentas, cableaNuevoVentas)
 	}
+
+	t.Run("ranking real en mas-usados", func(t *testing.T) {
+		if !hayItemVenta {
+			t.Skip("pendiente migración 0006_ventas.sql")
+		}
+		env, dir2 := envBase(t)
+		fijarPINPrevio(t, env)
+		b := abrirBase(t, dir2)
+
+		var dueno, caja, cat, rubro int64
+		if err := b.Lector().QueryRowContext(t.Context(), "SELECT id FROM usuario WHERE rol = 'DUENO'").Scan(&dueno); err != nil {
+			t.Fatal(err)
+		}
+		if err := b.Lector().QueryRowContext(t.Context(), "SELECT id FROM dispositivo WHERE nombre = 'Caja PC'").Scan(&caja); err != nil {
+			t.Fatal(err)
+		}
+		if err := b.Lector().QueryRowContext(t.Context(), "SELECT id, rubro_id FROM categoria WHERE nombre = 'General'").Scan(&cat, &rubro); err != nil {
+			t.Fatal(err)
+		}
+		hace2h := db.Fecha(time.Now().UTC().Add(-2 * time.Hour))
+		hace30d := db.Fecha(time.Now().UTC().Add(-30 * 24 * time.Hour))
+
+		exec := func(q string, args ...any) int64 {
+			r, err := b.Escritor().ExecContext(t.Context(), q, args...)
+			if err != nil {
+				t.Fatalf("%s: %v", q, err)
+			}
+			id, _ := r.LastInsertId()
+			return id
+		}
+		hielo := exec(`INSERT INTO producto (nombre, categoria_id, tipo, costo_centavos, costo_real,
+			precio_venta_centavos, precio_actualizado_en, activo, created_at, updated_at)
+			VALUES ('Hielo 2 kg', ?, 'NORMAL', 0, 0, 100000, ?, 1, ?, ?)`, cat, hace30d, hace30d, hace30d)
+		jamon := exec(`INSERT INTO producto (nombre, categoria_id, tipo, plu, costo_centavos, costo_real,
+			precio_kg_centavos, precio_actualizado_en, activo, created_at, updated_at)
+			VALUES ('Jamón cocido', ?, 'PESABLE', 120, 0, 0, 1200000, ?, 1, ?, ?)`, cat, hace30d, hace30d, hace30d)
+		turnoPrev := exec(`INSERT INTO caja_turno (usuario_id, dispositivo_id, estado, fondo_fijo_centavos,
+			esperado_efectivo_centavos, contado_efectivo_centavos, diferencia_centavos, apertura, cierre, created_at)
+			VALUES (?, ?, 'CERRADO', 0, 0, 0, 0, ?, ?, ?)`, dueno, caja, hace30d, hace30d, hace30d)
+
+		var pan, facturas, huevos int64
+		_ = b.Lector().QueryRowContext(t.Context(), "SELECT id FROM producto WHERE codigo_generico = '02'").Scan(&pan)
+		_ = b.Lector().QueryRowContext(t.Context(), "SELECT id FROM producto WHERE codigo_generico = '03'").Scan(&facturas)
+		_ = b.Lector().QueryRowContext(t.Context(), "SELECT id FROM producto WHERE codigo_generico = '05'").Scan(&huevos)
+
+		// Hielo en 2 ventas (Confirmada + DevueltaParcial); Jamón parcialmente
+		// devuelto en 1 venta; Facturas en 0 por Supr; Pan devuelto completo;
+		// Huevos en venta Cancelada; línea AJUSTE excluida.
+		v1 := exec(`INSERT INTO venta (numero_ticket, turno_id, usuario_id, dispositivo_id, fecha_hora,
+			total_bruto_centavos, ajustes_centavos, total_final_centavos, estado, facturar_manual, created_at)
+			VALUES (1, ?, ?, ?, ?, 100000, 0, 100000, 'Confirmada', 0, ?)`, turnoPrev, dueno, caja, hace2h, hace2h)
+		exec(`INSERT INTO item_venta (venta_id, producto_id, rubro_id, tipo, descripcion, cantidad_milesimas,
+			unidades_por_pack, precio_unitario_centavos, importe_centavos, costo_unitario_centavos, costo_estimado, devuelto_milesimas, created_at)
+			VALUES (?, ?, ?, 'PRODUCTO', 'Hielo 2 kg', 1000, 1, 100000, 100000, 0, 1, 0, ?)`, v1, hielo, rubro, hace2h)
+		exec(`INSERT INTO item_venta (venta_id, producto_id, rubro_id, tipo, descripcion, cantidad_milesimas,
+			unidades_por_pack, precio_unitario_centavos, importe_centavos, costo_unitario_centavos, costo_estimado, devuelto_milesimas, created_at)
+			VALUES (?, NULL, NULL, 'AJUSTE', 'Recargo', 1000, 1, 10000, 10000, 0, 0, 0, ?)`, v1, hace2h)
+
+		v2 := exec(`INSERT INTO venta (numero_ticket, turno_id, usuario_id, dispositivo_id, fecha_hora,
+			total_bruto_centavos, ajustes_centavos, total_final_centavos, estado, facturar_manual, created_at)
+			VALUES (2, ?, ?, ?, ?, 400000, 0, 400000, 'DevueltaParcial', 0, ?)`, turnoPrev, dueno, caja, hace2h, hace2h)
+		exec(`INSERT INTO item_venta (venta_id, producto_id, rubro_id, tipo, descripcion, cantidad_milesimas,
+			unidades_por_pack, precio_unitario_centavos, importe_centavos, costo_unitario_centavos, costo_estimado, devuelto_milesimas, created_at)
+			VALUES (?, ?, ?, 'PRODUCTO', 'Hielo 2 kg', 1000, 1, 100000, 100000, 0, 1, 0, ?),
+			       (?, ?, ?, 'PESABLE', 'Jamón cocido', 500, 1, 1200000, 600000, 0, 1, 250, ?),
+			       (?, ?, ?, 'GENERICO', 'Facturas', 0, 1, 50000, 0, 0, 1, 0, ?),
+			       (?, ?, ?, 'GENERICO', 'Pan', 1000, 1, 150000, 150000, 0, 1, 1000, ?)`,
+			v2, hielo, rubro, hace2h,
+			v2, jamon, rubro, hace2h,
+			v2, facturas, rubro, hace2h,
+			v2, pan, rubro, hace2h)
+
+		v3 := exec(`INSERT INTO venta (numero_ticket, turno_id, usuario_id, dispositivo_id, fecha_hora,
+			total_bruto_centavos, ajustes_centavos, total_final_centavos, estado, facturar_manual, created_at)
+			VALUES (3, ?, ?, ?, ?, 100000, 0, 100000, 'Cancelada', 0, ?)`, turnoPrev, dueno, caja, hace2h, hace2h)
+		exec(`INSERT INTO item_venta (venta_id, producto_id, rubro_id, tipo, descripcion, cantidad_milesimas,
+			unidades_por_pack, precio_unitario_centavos, importe_centavos, costo_unitario_centavos, costo_estimado, devuelto_milesimas, created_at)
+			VALUES (?, ?, ?, 'GENERICO', 'Huevos', 1000, 1, 100000, 100000, 0, 1, 0, ?)`, v3, huevos, rubro, hace2h)
+
+		if err := b.Cerrar(); err != nil {
+			t.Fatal(err)
+		}
+
+		e := arrancar(t, env)
+		defer apagar(t, e)
+		c := clienteAPI{t: t, addr: e.addr, client: &http.Client{Timeout: 5 * time.Second}}
+		c.cookie = sembrarSesion(t, dir2)
+		if s, body := c.pedir("POST", "/api/caja/turno/apertura", json.RawMessage(aperturaCuerpo), map[string]string{"Origin": "http://" + e.addr}); s != http.StatusCreated {
+			t.Fatalf("POST apertura = %d %s", s, body)
+		}
+		s, body := c.pedir("GET", "/api/caja/turno/mas-usados", nil, nil)
+		if s != 200 {
+			t.Fatalf("GET mas-usados = %d %s", s, body)
+		}
+		var mu struct {
+			Productos []struct {
+				Posicion       int     `json:"posicion"`
+				ProductoID     int64   `json:"producto_id"`
+				Nombre         string  `json:"nombre"`
+				CodigoGenerico *string `json:"codigo_generico"`
+			} `json:"productos"`
+		}
+		if err := json.Unmarshal(body, &mu); err != nil {
+			t.Fatalf("JSON mas-usados: %v (%s)", err, body)
+		}
+		if len(mu.Productos) != 8 {
+			t.Fatalf("productos = %d; quiero 8 (%s)", len(mu.Productos), body)
+		}
+		if mu.Productos[0].ProductoID != hielo || mu.Productos[1].ProductoID != jamon {
+			t.Errorf("ranking real = [%s, %s]; quiero [Hielo 2 kg, Jamón cocido]", mu.Productos[0].Nombre, mu.Productos[1].Nombre)
+		}
+		if mu.Productos[2].CodigoGenerico == nil || *mu.Productos[2].CodigoGenerico != "01" {
+			t.Errorf("posición 3 = %+v; quiero relleno desde genérico 01", mu.Productos[2])
+		}
+	})
 }

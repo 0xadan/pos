@@ -1,7 +1,7 @@
 <script lang="ts">
   // Raíz: si la pantalla no está emparejada pide el PIN; si lo está, abre la
   // conexión en vivo y muestra la pantalla del hash (la caja o una de las
-  // pantallas de prueba). T-PC1-08 (a) y (b); la caja desde T-PC1-09.
+  // pantallas de prueba). T-PC1-08 (a) y (b); turno en T-PC1-09; ticket en T-PC1-10.
   import { onMount } from 'svelte'
   import IndicadorConexion from './components/IndicadorConexion.svelte'
   import CajaPC from './views/CajaPC.svelte'
@@ -11,6 +11,7 @@
   import { conectar, conexion, desconectar } from './stores/conexion.svelte'
   import { ruta, seguirRuta } from './stores/ruta.svelte'
   import { cargarSesion, sesion } from './stores/sesion.svelte'
+  import { ticket } from './stores/ticket.svelte'
   import { turno } from './stores/turno.svelte'
 
   onMount(() => {
@@ -28,6 +29,16 @@
   // abrirlo mientras tanto). T-PC1-09.
   $effect(() => {
     turno.alCambiarConexion(conexion.estado)
+  })
+
+  // Carga el ticket solo con turno abierto (RF-20, evita 409) y lo recarga al
+  // reconectar WebSocket mientras el turno sigue abierto (RF-05). T-PC1-10.
+  $effect(() => {
+    ticket.alCambiarEstadoTurno(turno.estado.carga)
+  })
+
+  $effect(() => {
+    ticket.alCambiarConexion(conexion.estado, turno.estado.carga === 'abierto')
   })
 </script>
 

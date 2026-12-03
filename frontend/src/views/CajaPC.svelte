@@ -1,22 +1,22 @@
 <script lang="ts">
-  // Vista de caja (decisión 11 de T-PC1-09; git mv de Inicio.svelte). Sin
-  // turno dice «Sin turno abierto» y ofrece F (tecla o botón); el modal no se
-  // abre solo (C5). Con turno muestra fondo, apertura, quién abrió y en qué
-  // caja. Si otra pantalla ya abrió (409), lo avisa y pasa al resumen. La
-  // venta llega en T-PC1-10. Enlaces a las pantallas de prueba de T-PC1-08.
-  // F4 ronda 1: el aviso se cierra con Esc o tocándolo; si no se pudo leer el
-  // turno, Enter o F reintentan; con la apertura en vuelo el modal no se cierra.
+  // Vista de caja (T-PC1-09 apertura de turno; T-PC1-10 ticket en curso,
+  // escaneo, multiplicador N*, genéricos 01–09, alta rápida CP-02, ↑/↓ y Supr).
   import { onMount } from 'svelte'
   import IndicadorConexion from '../components/IndicadorConexion.svelte'
   import ModalFondoFijo from '../components/ModalFondoFijo.svelte'
+  import ModalGenericoImporte from '../components/ModalGenericoImporte.svelte'
+  import ModalProductoRapido from '../components/ModalProductoRapido.svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
-  import { formatearPantalla, parsearCentavos } from '../lib/dinero'
-  import { accionCaja } from '../teclado/caja'
+  import { formatearCantidadEntera, formatearPantalla, parsearCentavos, parsearMultiplicador } from '../lib/dinero'
+  import type { CategoriaActiva } from '../lib/ticket'
   import { conexion } from '../stores/conexion.svelte'
   import { sesion } from '../stores/sesion.svelte'
+  import { clienteTicket, ticket } from '../stores/ticket.svelte'
   import { turno } from '../stores/turno.svelte'
+  import { accionCaja, esCaracterCodigoValido, filtrarEntradaCodigo, parsearEntradaCodigo } from '../teclado/caja'
 
   const TXT_ILEGIBLE = 'Ingresá un importe válido'
+  const PATRON_MULT_PARCIAL = /^([0-9]+)\*$/
 
   const fechaHora = new Intl.DateTimeFormat('es-AR', {
     timeZone: 'America/Argentina/Buenos_Aires',
@@ -28,65 +28,288 @@
     hour12: false,
   })
 
-  let modalAbierto = $state(false)
-  let texto = $state('')
-  let errorModal: string | null = $state(null)
-  let aviso: string | null = $state(null)
+  // Estado de apertura de turno (T-PC1-09).
+  let modalFondoAbierto = $state(false)
+  let textoFondo = $state('')
+  let errorFondo: string | null = $state(null)
+  let avisoTurno: string | null = $state(null)
+
+  // Estado del ticket en curso y modales de escaneo (T-PC1-10).
+  let campoCodigo: HTMLInputElement | undefined = $state()
+  let entradaCodigo = $state('')
+
+  let genericoPendiente: string | null = $state(null)
+  let genericoTexto = $state('')
+  let genericoError: string | null = $state(null)
+
+  let modalRapidoAbierto = $state(false)
+  let rapidoCodigo = $state('')
+  let rapidoNombre = $state('')
+  let rapidoPrecio = $state('')
+  let rapidoCategoriaId: number | null = $state(null)
+  let rapidoMarca = $state('')
+  let rapidoCosto = $state('')
+  let rapidoError: string | null = $state(null)
+  let categorias = $state<CategoriaActiva[]>([])
+  let cargandoCategorias = $state(false)
+
+  const modalAbierto = $derived(modalFondoAbierto || genericoPendiente !== null || modalRapidoAbierto)
+  const enviandoModal = $derived(turno.estado.enviando || ticket.estado.enviando)
+  const avisoActivo = $derived(avisoTurno ?? ticket.estado.aviso)
+
+  const itemDestacado = $derived.by(() => {
+    const v = ticket.estado.venta
+    if (!v || v.items.length === 0) return null
+    return v.items.find((i) => i.id === v.ultimoItemId) ?? v.items[v.items.length - 1]
+  })
 
   onMount(() => {
     void turno.cargar()
+    if (turno.estado.carga === 'abierto') {
+      void ticket.cargar()
+    }
   })
 
-  function abrirModal(): void {
-    texto = ''
-    errorModal = null
-    aviso = null
-    modalAbierto = true
+  $effect(() => {
+    if (turno.estado.carga === 'abierto' && !modalAbierto) {
+      campoCodigo?.focus()
+    }
+  })
+
+  function enfocarCodigo(): void {
+    if (turno.estado.carga === 'abierto' && !modalAbierto) {
+      campoCodigo?.focus()
+    }
   }
 
-  function cerrarModal(): void {
-    if (turno.estado.enviando) return
-    modalAbierto = false
-    errorModal = null
+  function abrirModalFondo(): void {
+    textoFondo = ''
+    errorFondo = null
+    avisoTurno = null
+    modalFondoAbierto = true
   }
 
-  async function confirmar(): Promise<void> {
+  function cerrarModalFondo(): void {
     if (turno.estado.enviando) return
-    const centavos = parsearCentavos(texto)
+    modalFondoAbierto = false
+    errorFondo = null
+  }
+
+  async function confirmarFondo(): Promise<void> {
+    if (turno.estado.enviando) return
+    const centavos = parsearCentavos(textoFondo)
     if (centavos === null) {
-      errorModal = TXT_ILEGIBLE
+      errorFondo = TXT_ILEGIBLE
       return
     }
-    errorModal = null
+    errorFondo = null
     try {
       await turno.abrir(centavos)
-      modalAbierto = false
+      modalFondoAbierto = false
     } catch (e) {
       if (e instanceof ErrorApi && e.codigo === 'turno_abierto') {
-        aviso = e.message
-        modalAbierto = false
+        avisoTurno = e.message
+        modalFondoAbierto = false
       } else if (e instanceof ErrorApi) {
-        errorModal = e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
+        errorFondo = e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
       } else {
-        errorModal = MENSAJE_GENERICO
+        errorFondo = MENSAJE_GENERICO
       }
     }
+  }
+
+  async function enviarCodigoActual(): Promise<void> {
+    const entrada = entradaCodigo.trim()
+    if (entrada === '' || ticket.estado.enviando) return
+    const parsed = parsearEntradaCodigo(entrada)
+    const res = await ticket.escanear(entrada, 'teclado')
+    if (res === 'pedir_importe' && parsed !== null) {
+      genericoPendiente = parsed.codigo
+      genericoTexto = ''
+      genericoError = null
+      entradaCodigo = ''
+    } else if (res === 'agregado' || res === 'inexistente' || res === 'aviso') {
+      entradaCodigo = ''
+    }
+  }
+
+  function cerrarModalGenerico(): void {
+    if (ticket.estado.enviando) return
+    genericoPendiente = null
+    genericoError = null
+  }
+
+  async function confirmarGenerico(): Promise<void> {
+    if (genericoPendiente === null || ticket.estado.enviando) return
+    const centavos = parsearCentavos(genericoTexto)
+    if (centavos === null || centavos <= 0) {
+      genericoError = 'Ingresá un importe mayor a $0.'
+      return
+    }
+    genericoError = null
+    const res = await ticket.escanear(genericoPendiente, 'teclado', centavos)
+    if (res === 'agregado') {
+      genericoPendiente = null
+      genericoTexto = ''
+    } else if (res === 'inexistente') {
+      genericoPendiente = null
+      genericoTexto = ''
+    } else {
+      genericoError = ticket.estado.error ?? ticket.estado.aviso ?? MENSAJE_GENERICO
+    }
+  }
+
+  async function cargarCategoriasParaRapido(): Promise<void> {
+    if (categorias.length > 0 || cargandoCategorias) return
+    cargandoCategorias = true
+    try {
+      categorias = await clienteTicket.listarCategoriasActivas()
+      const general = categorias.find((c) => c.nombre.toLowerCase() === 'general') ?? categorias[0]
+      if (rapidoCategoriaId === null && general) {
+        rapidoCategoriaId = general.id
+      }
+    } catch (e) {
+      rapidoError = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+    } finally {
+      cargandoCategorias = false
+    }
+  }
+
+  function abrirModalRapido(): void {
+    rapidoCodigo = ticket.estado.codigoInexistente ?? ''
+    rapidoNombre = ''
+    rapidoPrecio = ''
+    rapidoMarca = ''
+    rapidoCosto = ''
+    rapidoError = null
+    const general = categorias.find((c) => c.nombre.toLowerCase() === 'general') ?? categorias[0]
+    rapidoCategoriaId = general ? general.id : null
+    modalRapidoAbierto = true
+    void cargarCategoriasParaRapido()
+  }
+
+  function cerrarModalRapido(): void {
+    if (ticket.estado.enviando) return
+    modalRapidoAbierto = false
+    rapidoError = null
+  }
+
+  async function confirmarProductoRapido(): Promise<void> {
+    if (ticket.estado.enviando) return
+    const codigo = rapidoCodigo.trim()
+    if (codigo === '') {
+      rapidoError = 'Ingresá un código válido.'
+      return
+    }
+    const nombre = rapidoNombre.trim()
+    if (nombre === '') {
+      rapidoError = 'Ingresá el nombre del producto.'
+      return
+    }
+    const precioCentavos = parsearCentavos(rapidoPrecio)
+    if (precioCentavos === null || precioCentavos <= 0) {
+      rapidoError = 'Ingresá un precio mayor a $0.'
+      return
+    }
+    if (rapidoCategoriaId === null) {
+      rapidoError = 'Elegí una categoría.'
+      return
+    }
+    let costoCentavos = 0
+    if (rapidoCosto.trim() !== '') {
+      const c = parsearCentavos(rapidoCosto)
+      if (c === null) {
+        rapidoError = 'Ingresá un costo válido.'
+        return
+      }
+      costoCentavos = c
+    }
+    rapidoError = null
+    const ok = await ticket.crearProductoRapido({
+      codigo,
+      nombre,
+      precioVentaCentavos: precioCentavos,
+      categoriaId: rapidoCategoriaId,
+      marca: rapidoMarca.trim() === '' ? null : rapidoMarca.trim(),
+      costoCentavos,
+    })
+    if (ok) {
+      modalRapidoAbierto = false
+      rapidoError = null
+    } else {
+      rapidoError = ticket.estado.error ?? MENSAJE_GENERICO
+    }
+  }
+
+  function cancelarModalActivo(): void {
+    if (modalFondoAbierto) cerrarModalFondo()
+    else if (genericoPendiente !== null) cerrarModalGenerico()
+    else if (modalRapidoAbierto) cerrarModalRapido()
+  }
+
+  async function confirmarModalActivo(): Promise<void> {
+    if (modalFondoAbierto) await confirmarFondo()
+    else if (genericoPendiente !== null) await confirmarGenerico()
+    else if (modalRapidoAbierto) await confirmarProductoRapido()
+  }
+
+  function cerrarAvisoActivo(): void {
+    avisoTurno = null
+    ticket.cerrarAviso()
+    enfocarCodigo()
+  }
+
+  function limpiarTodoEntrada(): void {
+    entradaCodigo = ''
+    ticket.limpiarEntrada()
+    enfocarCodigo()
+  }
+
+  function alTeclearCodigo(ev: KeyboardEvent): void {
+    if (!ev.ctrlKey && !ev.altKey && !ev.metaKey && ev.key.length === 1 && !esCaracterCodigoValido(ev.key)) {
+      ev.preventDefault()
+    }
+  }
+
+  function alEditarCodigo(ev: Event): void {
+    const input = ev.currentTarget as HTMLInputElement
+    const filtrado = filtrarEntradaCodigo(input.value)
+    const multMatch = PATRON_MULT_PARCIAL.exec(filtrado)
+    if (multMatch !== null) {
+      const mult = parsearMultiplicador(multMatch[1])
+      if (mult !== null) {
+        ticket.fijarMultiplicador(mult)
+        entradaCodigo = ''
+        input.value = ''
+        return
+      }
+    }
+    entradaCodigo = filtrado
+    if (input.value !== filtrado) input.value = filtrado
   }
 
   function alTeclear(ev: KeyboardEvent): void {
     const accion = accionCaja(ev, {
       turno: turno.estado.carga,
       modalAbierto,
-      enviando: turno.estado.enviando,
-      aviso: aviso !== null,
+      enviando: enviandoModal,
+      aviso: avisoActivo !== null,
+      hayEntrada: entradaCodigo.trim().length > 0,
+      tieneMultiplicador: ticket.estado.multiplicador > 1,
+      hayInexistente: ticket.estado.codigoInexistente !== null || ticket.estado.error !== null,
     })
     if (accion === 'ninguna') return
     ev.preventDefault()
-    if (accion === 'abrir_modal') abrirModal()
-    else if (accion === 'cancelar') cerrarModal()
+    if (accion === 'abrir_modal') abrirModalFondo()
+    else if (accion === 'cancelar') cancelarModalActivo()
+    else if (accion === 'confirmar') void confirmarModalActivo()
     else if (accion === 'reintentar') void turno.cargar()
-    else if (accion === 'cerrar_aviso') aviso = null
-    else void confirmar()
+    else if (accion === 'cerrar_aviso') cerrarAvisoActivo()
+    else if (accion === 'subir') ticket.moverSeleccion(-1)
+    else if (accion === 'bajar') ticket.moverSeleccion(1)
+    else if (accion === 'suprimir') void ticket.suprimirSeleccionado()
+    else if (accion === 'enviar_codigo') void enviarCodigoActual()
+    else if (accion === 'limpiar_entrada') limpiarTodoEntrada()
   }
 </script>
 
@@ -96,52 +319,199 @@
   <span class="text-lg font-semibold">{sesion.dispositivo?.nombre ?? ''}</span>
   <IndicadorConexion estado={conexion.estado} />
 </header>
-<section class="mx-auto mt-16 max-w-xl text-center">
-  <h1 class="text-3xl font-bold">Caja</h1>
 
-  {#if aviso}
-    <div class="mt-6" role="alert">
+<section class="mx-auto mt-6 max-w-4xl px-4 pb-10">
+  <h1 class="text-center text-3xl font-bold">Caja</h1>
+
+  {#if avisoActivo}
+    <div class="mt-4" role="alert">
       <button
         type="button"
         class="w-full rounded-lg bg-amber-50 px-4 py-3 text-lg font-medium text-amber-800"
         tabindex="-1"
-        onclick={() => (aviso = null)}
+        onclick={cerrarAvisoActivo}
       >
-        {aviso} <span class="text-base font-normal text-amber-700">Cerrar (Esc)</span>
+        {avisoActivo} <span class="text-base font-normal text-amber-700">Cerrar (Esc)</span>
       </button>
     </div>
   {/if}
 
   {#if turno.estado.carga === 'abierto' && turno.estado.turno}
     {@const t = turno.estado.turno}
-    <dl class="mt-8 grid grid-cols-2 gap-x-6 gap-y-3 rounded-xl bg-white p-6 text-left text-lg shadow" data-testid="resumen-turno">
-      <dt class="text-slate-600">Fondo fijo</dt>
-      <dd class="text-right text-2xl font-bold">{formatearPantalla(t.fondoFijoCentavos)}</dd>
-      <dt class="text-slate-600">Apertura</dt>
-      <dd class="text-right">{fechaHora.format(new Date(t.apertura))}</dd>
-      <dt class="text-slate-600">Abrió</dt>
-      <dd class="text-right">{t.usuario.nombre}</dd>
-      <dt class="text-slate-600">Pantalla</dt>
-      <dd class="text-right">{t.dispositivo.nombre}</dd>
-    </dl>
-    <p class="mt-6 text-slate-600">La venta llega en la próxima versión.</p>
-  {:else if turno.estado.carga === 'sin_turno'}
-    <p class="mt-8 text-2xl">Sin turno abierto</p>
-    <button
-      type="button"
-      class="mt-6 rounded-lg bg-slate-900 px-6 py-4 text-xl font-semibold text-white"
-      tabindex="-1"
-      onclick={abrirModal}
+    {@const venta = ticket.estado.venta}
+    {@const items = venta?.items ?? []}
+
+    <dl
+      class="mt-4 grid grid-cols-2 gap-x-6 gap-y-2 rounded-xl bg-white px-5 py-3 text-sm shadow sm:grid-cols-4"
+      data-testid="resumen-turno"
     >
-      Abrir turno (F)
-    </button>
+      <div>
+        <dt class="text-slate-500">Fondo fijo</dt>
+        <dd class="text-lg font-bold">{formatearPantalla(t.fondoFijoCentavos)}</dd>
+      </div>
+      <div>
+        <dt class="text-slate-500">Apertura</dt>
+        <dd class="font-medium">{fechaHora.format(new Date(t.apertura))}</dd>
+      </div>
+      <div>
+        <dt class="text-slate-500">Abrió</dt>
+        <dd class="font-medium">{t.usuario.nombre}</dd>
+      </div>
+      <div>
+        <dt class="text-slate-500">Pantalla</dt>
+        <dd class="font-medium">{t.dispositivo.nombre}</dd>
+      </div>
+    </dl>
+
+    <div class="mt-4 rounded-xl bg-white p-4 shadow">
+      <label class="block text-sm font-medium text-slate-700" for="campo-codigo">Código</label>
+      <div class="mt-1 flex items-center gap-3">
+        {#if ticket.estado.multiplicador > 1}
+          <span class="rounded-lg bg-slate-900 px-3 py-2 text-xl font-bold text-white" data-testid="multiplicador-activo">
+            {ticket.estado.multiplicador}×
+          </span>
+        {/if}
+        <input
+          id="campo-codigo"
+          bind:this={campoCodigo}
+          value={entradaCodigo}
+          onkeydown={alTeclearCodigo}
+          oninput={alEditarCodigo}
+          class="w-full rounded-lg border border-slate-400 px-4 py-3 text-2xl tracking-wide"
+          type="text"
+          inputmode="decimal"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="Escaneá o ingresá un código (ej: 3*779... o 02)"
+        />
+      </div>
+
+      {#if ticket.estado.codigoInexistente}
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-amber-900">
+          <p class="text-lg font-medium">
+            Ese código no existe.
+            <span class="font-mono text-base font-normal">({ticket.estado.codigoInexistente})</span>
+          </p>
+          <div class="flex items-center gap-2">
+            <button
+              type="button"
+              class="rounded-lg bg-slate-900 px-4 py-2 text-base font-semibold text-white"
+              tabindex="-1"
+              onclick={abrirModalRapido}
+            >
+              Crear producto ahora
+            </button>
+            <button
+              type="button"
+              class="rounded-lg px-3 py-2 text-sm text-amber-800 underline"
+              tabindex="-1"
+              onclick={limpiarTodoEntrada}
+            >
+              Descartar (Esc)
+            </button>
+          </div>
+        </div>
+      {/if}
+
+      {#if ticket.estado.error && !modalAbierto}
+        <p class="mt-3 rounded-lg bg-red-50 px-4 py-2 font-medium text-red-700" role="alert">
+          {ticket.estado.error}
+        </p>
+      {/if}
+    </div>
+
+    <div class="mt-4 rounded-xl bg-slate-900 px-5 py-4 text-white shadow" data-testid="item-destacado">
+      {#if itemDestacado}
+        <div class="flex items-baseline justify-between gap-4">
+          <div class="min-w-0">
+            <p class="truncate text-2xl font-bold">{itemDestacado.descripcion}</p>
+            <p class="mt-0.5 text-base text-slate-300">
+              x{formatearCantidadEntera(itemDestacado.cantidadMilesimas)} · {formatearPantalla(itemDestacado.precioUnitarioCentavos)}
+            </p>
+          </div>
+          <p class="shrink-0 text-3xl font-extrabold">{formatearPantalla(itemDestacado.importeCentavos)}</p>
+        </div>
+      {:else}
+        <p class="text-lg text-slate-300">Ticket vacío. Escaneá o escribí un código para empezar.</p>
+      {/if}
+    </div>
+
+    <div class="mt-4 overflow-hidden rounded-xl bg-white shadow">
+      <table class="w-full border-collapse text-lg" data-testid="ticket-lista">
+        <thead>
+          <tr class="border-b bg-slate-50 text-left text-sm font-semibold text-slate-600">
+            <th class="px-4 py-2">Artículo</th>
+            <th class="px-4 py-2 text-right">Cant.</th>
+            <th class="px-4 py-2 text-right">Precio</th>
+            <th class="px-4 py-2 text-right">Subtotal</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#if items.length === 0}
+            <tr>
+              <td colspan="4" class="px-4 py-6 text-center text-slate-500">Todavía no hay ítems en este ticket.</td>
+            </tr>
+          {:else}
+            {#each items as it (it.id)}
+              {@const seleccionado = it.id === ticket.estado.itemSeleccionadoId}
+              <tr
+                data-testid="ticket-item"
+                data-seleccionado={seleccionado ? 'true' : 'false'}
+                class="cursor-pointer border-b {seleccionado ? 'bg-amber-100 font-semibold' : 'hover:bg-slate-50'}"
+                onclick={() => {
+                  ticket.seleccionarItem(it.id)
+                  enfocarCodigo()
+                }}
+              >
+                <td class="px-4 py-2.5">
+                  {it.descripcion}
+                  {#if it.unidadesPorPack > 1}
+                    <span class="ml-1 text-sm font-normal text-slate-500">(pack ×{it.unidadesPorPack})</span>
+                  {/if}
+                </td>
+                <td class="px-4 py-2.5 text-right">x{formatearCantidadEntera(it.cantidadMilesimas)}</td>
+                <td class="px-4 py-2.5 text-right text-slate-600">{formatearPantalla(it.precioUnitarioCentavos)}</td>
+                <td class="px-4 py-2.5 text-right font-bold">{formatearPantalla(it.importeCentavos)}</td>
+              </tr>
+            {/each}
+          {/if}
+        </tbody>
+      </table>
+
+      <div class="flex flex-wrap items-center justify-between gap-4 border-t bg-slate-50 px-5 py-4">
+        <p class="text-lg font-medium text-slate-700">
+          Unidades: <span class="font-bold text-slate-900" data-testid="contador-unidades">{venta?.unidades ?? 0}</span>
+        </p>
+        <p class="text-2xl font-bold text-slate-900">
+          Total: <span class="text-3xl font-extrabold" data-testid="ticket-total">{formatearPantalla(venta?.totalFinalCentavos ?? 0)}</span>
+        </p>
+      </div>
+    </div>
+
+    <p class="mt-3 text-center text-sm text-slate-500">
+      ↑ ↓ seleccionar línea · Supr borrar unidad · N* multiplicar · Esc limpiar
+    </p>
+  {:else if turno.estado.carga === 'sin_turno'}
+    <div class="mt-10 text-center">
+      <p class="text-2xl">Sin turno abierto</p>
+      <button
+        type="button"
+        class="mt-6 rounded-lg bg-slate-900 px-6 py-4 text-xl font-semibold text-white"
+        tabindex="-1"
+        onclick={abrirModalFondo}
+      >
+        Abrir turno (F)
+      </button>
+    </div>
   {:else if turno.estado.carga === 'error'}
-    <p class="mt-8 text-xl text-red-700">No se pudo saber si la caja está abierta.</p>
-    <button type="button" class="mt-4 rounded-lg px-4 py-3 text-lg underline" tabindex="-1" onclick={() => void turno.cargar()}>
-      Reintentar (Enter)
-    </button>
+    <div class="mt-10 text-center">
+      <p class="text-xl text-red-700">No se pudo saber si la caja está abierta.</p>
+      <button type="button" class="mt-4 rounded-lg px-4 py-3 text-lg underline" tabindex="-1" onclick={() => void turno.cargar()}>
+        Reintentar (Enter)
+      </button>
+    </div>
   {:else}
-    <p class="mt-8 text-lg text-slate-600">Cargando…</p>
+    <p class="mt-10 text-center text-lg text-slate-600">Cargando…</p>
   {/if}
 
   <nav class="mt-10 flex justify-center gap-6 text-slate-600">
@@ -150,13 +520,45 @@
   </nav>
 </section>
 
-{#if modalAbierto}
+{#if modalFondoAbierto}
   <ModalFondoFijo
-    bind:texto
-    error={errorModal}
+    bind:texto={textoFondo}
+    error={errorFondo}
     enviando={turno.estado.enviando}
-    onConfirmar={() => void confirmar()}
-    onCancelar={cerrarModal}
-    onEditar={() => (errorModal = null)}
+    onConfirmar={() => void confirmarFondo()}
+    onCancelar={cerrarModalFondo}
+    onEditar={() => (errorFondo = null)}
+  />
+{/if}
+
+{#if genericoPendiente !== null}
+  <ModalGenericoImporte
+    codigo={genericoPendiente}
+    multiplicador={ticket.estado.multiplicador}
+    bind:texto={genericoTexto}
+    error={genericoError}
+    enviando={ticket.estado.enviando}
+    onConfirmar={() => void confirmarGenerico()}
+    onCancelar={cerrarModalGenerico}
+    onEditar={() => (genericoError = null)}
+  />
+{/if}
+
+{#if modalRapidoAbierto}
+  <ModalProductoRapido
+    bind:codigo={rapidoCodigo}
+    bind:nombre={rapidoNombre}
+    bind:precioTexto={rapidoPrecio}
+    bind:categoriaId={rapidoCategoriaId}
+    bind:marca={rapidoMarca}
+    bind:costoTexto={rapidoCosto}
+    multiplicador={ticket.estado.multiplicador}
+    categorias={categorias}
+    cargandoCategorias={cargandoCategorias}
+    error={rapidoError}
+    enviando={ticket.estado.enviando}
+    onConfirmar={() => void confirmarProductoRapido()}
+    onCancelar={cerrarModalRapido}
+    onEditar={() => (rapidoError = null)}
   />
 {/if}

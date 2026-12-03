@@ -313,3 +313,128 @@ func (s *Servicio) ReactivarProducto(ctx context.Context, id int64) error {
 	}
 	return nil
 }
+
+// DatosProductoRapido es el alta mínima desde caja ("Crear producto ahora", CP-02).
+type DatosProductoRapido struct {
+	Codigo              string
+	Nombre              string
+	PrecioVentaCentavos dinero.Centavos
+	CategoriaID         int64
+	Marca               *string
+	CostoCentavos       dinero.Centavos
+}
+
+// ProductoRapido es el producto y el código de barras creados atómicamente.
+type ProductoRapido struct {
+	Producto dominio.Producto
+	RubroID  int64
+	Codigo   dominio.CodigoBarra
+}
+
+func (s *Servicio) ejecutorLectura(q db.Ejecutor) db.Ejecutor {
+	if q != nil {
+		return q
+	}
+	return s.base.Lector()
+}
+
+// BuscarActivoPorCodigoBarra busca un producto activo por código de barras (RN-20).
+func (s *Servicio) BuscarActivoPorCodigoBarra(ctx context.Context, q db.Ejecutor, codigo string) (ProductoParaVenta, bool, error) {
+	return s.repo.BuscarActivoPorCodigoBarra(ctx, s.ejecutorLectura(q), codigo)
+}
+
+// BuscarActivoPorReferencia busca un producto activo por referencia (RN-20).
+func (s *Servicio) BuscarActivoPorReferencia(ctx context.Context, q db.Ejecutor, ref string) (ProductoParaVenta, bool, error) {
+	return s.repo.BuscarActivoPorReferencia(ctx, s.ejecutorLectura(q), ref)
+}
+
+// BuscarActivoPorGenerico busca un producto activo por código genérico (01–09).
+func (s *Servicio) BuscarActivoPorGenerico(ctx context.Context, q db.Ejecutor, codigo string) (ProductoParaVenta, bool, error) {
+	return s.repo.BuscarActivoPorGenerico(ctx, s.ejecutorLectura(q), codigo)
+}
+
+// CrearProductoConCodigoTx da de alta un producto NORMAL y su código de barras
+// dentro de la transacción de quien llama (CP-02, RNF-14).
+func (s *Servicio) CrearProductoConCodigoTx(ctx context.Context, tx db.Ejecutor, d DatosProductoRapido) (ProductoRapido, error) {
+	if err := dominio.ValidarCodigoBarra(d.Codigo); err != nil {
+		return ProductoRapido{}, err
+	}
+	if d.PrecioVentaCentavos <= 0 {
+		return ProductoRapido{}, dominio.DatosInvalidos("El precio tiene que ser mayor a $0.")
+	}
+	precio := d.PrecioVentaCentavos
+	dp, err := dominio.ValidarProducto(dominio.DatosProducto{
+		Nombre:              d.Nombre,
+		Marca:               d.Marca,
+		CategoriaID:         d.CategoriaID,
+		Tipo:                dominio.TipoNormal,
+		CostoCentavos:       d.CostoCentavos,
+		PrecioVentaCentavos: &precio,
+	})
+	if err != nil {
+		return ProductoRapido{}, err
+	}
+	cat, err := s.repo.LeerCategoria(ctx, tx, dp.CategoriaID)
+	if errors.Is(err, dominio.ErrNoExiste) {
+		return ProductoRapido{}, dominio.DatosInvalidos("Esa categoría no existe.")
+	}
+	if err != nil {
+		return ProductoRapido{}, err
+	}
+	if !cat.Activo {
+		return ProductoRapido{}, dominio.ErrPadreInactivo
+	}
+	if _, err := s.repo.LeerCodigo(ctx, tx, d.Codigo); err == nil {
+		return ProductoRapido{}, dominio.ErrCodigoBarraRepetido
+	} else if !errors.Is(err, dominio.ErrNoExiste) {
+		return ProductoRapido{}, err
+	}
+
+	ahora := s.ahora()
+	nuevo := dominio.Producto{
+		DatosProducto:       dp,
+		CostoReal:           dp.CostoCentavos > 0,
+		PrecioActualizadoEn: ahora,
+		Activo:              true,
+		CreatedAt:           ahora,
+		UpdatedAt:           ahora,
+	}
+	prodID, err := s.repo.InsertarProducto(ctx, tx, nuevo)
+	if err != nil {
+		return ProductoRapido{}, err
+	}
+	cod := dominio.CodigoBarra{
+		Codigo:           d.Codigo,
+		ProductoID:       prodID,
+		DatosCodigoBarra: dominio.DatosCodigoBarra{UnidadesPorPack: 1},
+		CreatedAt:        ahora,
+		UpdatedAt:        ahora,
+	}
+	if err := s.repo.InsertarCodigo(ctx, tx, cod); err != nil {
+		return ProductoRapido{}, err
+	}
+	prod, err := s.repo.LeerProducto(ctx, tx, prodID)
+	if err != nil {
+		return ProductoRapido{}, err
+	}
+	codGuardado, err := s.repo.LeerCodigo(ctx, tx, d.Codigo)
+	if err != nil {
+		return ProductoRapido{}, err
+	}
+	return ProductoRapido{Producto: prod, RubroID: cat.RubroID, Codigo: codGuardado}, nil
+}
+
+// CrearProductoConCodigo da de alta un producto NORMAL con código de barras en
+// su propia transacción.
+func (s *Servicio) CrearProductoConCodigo(ctx context.Context, d DatosProductoRapido) (ProductoRapido, error) {
+	var res ProductoRapido
+	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		var err error
+		res, err = s.CrearProductoConCodigoTx(ctx, tx, d)
+		return err
+	})
+	if err != nil {
+		return ProductoRapido{}, fmt.Errorf("crear producto con código %s: %w", d.Codigo, err)
+	}
+	return res, nil
+}

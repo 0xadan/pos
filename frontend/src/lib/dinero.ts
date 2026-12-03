@@ -8,6 +8,9 @@
 /** Tope de un importe tecleado: $100.000.000 (como dinero.MaxImporteCentavos). */
 export const MAX_IMPORTE_CENTAVOS = 10_000_000_000
 
+/** Tope del multiplicador de caja N* (RF-27, Sección 5). */
+export const MAX_MULTIPLICADOR = 1000
+
 /** Texto más largo que se intenta entender. */
 const MAX_LARGO = 64
 
@@ -15,6 +18,7 @@ const MAX_LARGO = 64
 const MAX_DIGITOS_PESOS = 9
 
 const PATRON = /^([0-9]+)(?:[.,]([0-9]{1,2}))?$/
+const PATRON_ENTERO = /^[0-9]+$/
 
 /** Agrupa de a tres con punto: "1234567" → "1.234.567". */
 function agrupar(digitos: string): string {
@@ -51,4 +55,33 @@ export function parsearCentavos(texto: string): number | null {
   const centavos = Number(entero) * 100 + Number(decimales)
   if (!Number.isSafeInteger(centavos) || centavos < 0 || centavos > MAX_IMPORTE_CENTAVOS) return null
   return centavos
+}
+
+/**
+ * Multiplicador entero positivo N* (1..1000). Acepta espacios y ceros a la
+ * izquierda; rechaza 0, negativos, decimales y desbordes.
+ */
+export function parsearMultiplicador(texto: string): number | null {
+  if (texto.length > MAX_LARGO) return null
+  const limpio = texto.trim()
+  if (!PATRON_ENTERO.test(limpio)) return null
+  const sinCeros = limpio.replace(/^0+(?=\d)/, '')
+  if (sinCeros.length > 4) return null
+  const n = Number(sinCeros)
+  if (!Number.isSafeInteger(n) || n < 1 || n > MAX_MULTIPLICADOR) return null
+  return n
+}
+
+/**
+ * Formatea una cantidad en milésimas enteras sin punto flotante:
+ * 1000 → "1", 4000 → "4", 250 → "0,250 kg", 1500 → "1,500 kg".
+ */
+export function formatearCantidadEntera(milesimas: number): string {
+  if (!Number.isSafeInteger(milesimas) || milesimas < 0) {
+    throw new RangeError(`milésimas no válidas: ${milesimas}`)
+  }
+  const resto = milesimas % 1000
+  const enteros = (milesimas - resto) / 1000
+  if (resto === 0) return String(enteros)
+  return `${enteros},${String(resto).padStart(3, '0')} kg`
 }

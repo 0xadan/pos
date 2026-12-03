@@ -186,7 +186,8 @@ func TestEsquema_SeAplicaUnaVez(t *testing.T) {
 // 7.2 y plan: 0001 crea exactamente usuario, dispositivo, outbox y log_auditoria;
 // 0002 (T-PC1-05) suma las seis del catálogo; 0003 (T-PC1-06) suma
 // importacion_mapeo; 0004 (T-PC1-07) suma secreto; 0005 (T-PC1-09, RF-20,
-// RF-63, ADR 0011) suma caja_turno y caja_turno_mas_usado. Todas STRICT.
+// RF-63, ADR 0011) suma caja_turno y caja_turno_mas_usado; 0006 (T-PC1-10,
+// RF-05) suma venta e item_venta. Todas STRICT.
 func TestEsquema_TablasStrict(t *testing.T) {
 	b := abrir(t)
 	filas, err := b.Escritor().QueryContext(t.Context(),
@@ -210,7 +211,7 @@ func TestEsquema_TablasStrict(t *testing.T) {
 	quiero := []string{
 		"caja_turno", "caja_turno_mas_usado",
 		"categoria", "codigo_barra", "dispositivo", "historial_precio", "importacion_mapeo",
-		"log_auditoria", "outbox", "producto", "proveedor", "rubro", "schema_migraciones", "secreto", "usuario",
+		"item_venta", "log_auditoria", "outbox", "producto", "proveedor", "rubro", "schema_migraciones", "secreto", "usuario", "venta",
 	}
 	if !slices.Equal(tablas, quiero) {
 		t.Errorf("tablas = %v; quiero %v", tablas, quiero)
