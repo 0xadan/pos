@@ -22,7 +22,8 @@
   },
   "antigravity": {
     "_nota": "Nombres de herramientas documentados por Antigravity. Un nombre mal escrito puede colgar al subagente: si tu versión tiene write_to_file u otras, agregalas acá y regenerá.",
-    "modelos": { "alto": "pro", "medio": "inherit", "rapido": "flash" },
+    "_nota_modelos": "El campo model de los subagentes de Antigravity solo acepta niveles (inherit, flash, pro), no IDs (antigravity.google/docs/subagents, 2026-12-02). Con Google AI Pro pago, pro incluye Gemini 4 Carbon/Neon.",
+    "modelos": { "alto": "pro", "medio": "flash", "rapido": "flash" },
     "herramientas": {
       "solo_lectura": ["view_file", "grep_search", "run_command"],
       "edita": ["view_file", "grep_search", "run_command", "replace_file_content"],
@@ -35,7 +36,8 @@
     "esfuerzo": { "alto": "high", "medio": "medium", "rapido": "low" }
   },
   "gemini": {
-    "modelos": { "alto": "inherit", "medio": "inherit", "rapido": "inherit" }
+    "_nota": "IDs de la API de Gemini vigentes al 2026-12-02 (aistudio.google.com/docs/models). gemini-4-argon queda deprecado el 2026-12-15 (pasa a carbon). Si la cuenta no tiene acceso a un modelo, poner \"inherit\" y regenerar.",
+    "modelos": { "alto": "gemini-4-carbon", "medio": "gemini-4-hydrogen", "rapido": "gemini-3.5-flash-lite" }
   },
   "guardarrailes": {
     "paquetes_dominio": ["backend/internal/*/dominio/"],

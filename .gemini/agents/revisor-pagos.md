@@ -1,7 +1,7 @@
 ---
 name: revisor-pagos
 description: "Revisa cobros y pagos del POS (máquina de estados del intento de cobro, external_reference venta-{id}-{intento}, X-Idempotency-Key UUID por intento, consultar antes de reintentar, pago de uso único, outbox al menos una vez con manejadores idempotentes, pagos mixtos, modo Manual RF-77, fiado y cuenta corriente). Solo lectura. Usalo en F4 cuando el diff toca pagos, cobro, outbox o cuenta corriente."
-model: inherit
+model: gemini-4-carbon
 ---
 <!-- GENERADO por scripts/agentes/generar.py desde .agents/roles/revisor-pagos.md. No editar a mano: editá la fuente y regenerá. -->
 

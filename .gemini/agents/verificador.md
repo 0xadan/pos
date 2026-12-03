@@ -1,7 +1,7 @@
 ---
 name: verificador
 description: "Corre la verificación final de una tarea (make test, make lint, make test-e2e cuando toca la caja, guardarraíles, trazabilidad) y recorre la definición de terminado del documento maestro y de CLAUDE.md, dejando evidencia en 05-verificacion.md. No modifica código. Usalo en F5 y antes de cualquier cierre."
-model: inherit
+model: gemini-4-hydrogen
 ---
 <!-- GENERADO por scripts/agentes/generar.py desde .agents/roles/verificador.md. No editar a mano: editá la fuente y regenerá. -->
 

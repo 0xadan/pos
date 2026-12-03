@@ -1,7 +1,7 @@
 ---
 name: investigador-apis
 description: "Verifica en la documentación oficial vigente cómo funcionan los sistemas externos y librerías (ARCA WSAA/WSFEv1, Mercado Pago Orders y Payments, Epson ESC/POS, SQLite/modernc, Svelte 5, Tauri, Playwright, Google Drive, Open Food Facts) y devuelve un resumen con fuentes. Solo lectura. Usalo antes de planificar una tarea que toca una API externa o una librería cuyo comportamiento no está claro."
-model: inherit
+model: gemini-4-hydrogen
 ---
 <!-- GENERADO por scripts/agentes/generar.py desde .agents/roles/investigador-apis.md. No editar a mano: editá la fuente y regenerá. -->
 

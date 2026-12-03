@@ -7,7 +7,7 @@ tools:
   - run_command
 mainAgent: false
 subagent: true
-model: inherit
+model: flash
 commandExecutionPolicy: sandbox
 skills:
   - skills/teclado-lector

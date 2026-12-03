@@ -1,7 +1,7 @@
 ---
 name: qa-pruebas
 description: "Diseña el plan de pruebas trazado a RF/CP/escenarios y escribe las pruebas automáticas (Go de tabla e integración con SQLite temporal y adaptadores falsos, golden files ESC/POS, Vitest, Playwright) que deben fallar antes de implementar. Edita solo archivos de prueba y datos de prueba. Usalo en F2 (plan de pruebas) y al empezar F3."
-model: inherit
+model: gemini-4-carbon
 ---
 <!-- GENERADO por scripts/agentes/generar.py desde .agents/roles/qa-pruebas.md. No editar a mano: editá la fuente y regenerá. -->
 

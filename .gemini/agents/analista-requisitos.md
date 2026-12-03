@@ -1,7 +1,7 @@
 ---
 name: analista-requisitos
 description: "Analiza una tarea del plan contra el documento maestro y devuelve los RF/RN/CP/HU y escenarios Gherkin en alcance, lo que queda fuera, las reglas de CLAUDE.md que aplican y los huecos que hay que preguntar. Solo lectura. Usalo en la fase F1 de cada tarea o cuando haya dudas de alcance."
-model: inherit
+model: gemini-4-carbon
 ---
 <!-- GENERADO por scripts/agentes/generar.py desde .agents/roles/analista-requisitos.md. No editar a mano: editá la fuente y regenerá. -->
 

@@ -1,7 +1,7 @@
 ---
 name: arquitecto
 description: "Diseña el plan técnico de una tarea respetando la arquitectura hexagonal del POS (módulos, puertos y adaptadores real/falso, migraciones SQLite, outbox, máquinas de estados) y lista archivos, riesgos, ADR y revisores. Solo lectura. Usalo en la fase F2 después del análisis."
-model: inherit
+model: gemini-4-carbon
 ---
 <!-- GENERADO por scripts/agentes/generar.py desde .agents/roles/arquitecto.md. No editar a mano: editá la fuente y regenerá. -->
 

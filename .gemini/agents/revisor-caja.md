@@ -1,7 +1,7 @@
 ---
 name: revisor-caja
 description: "Revisa la experiencia de caja del POS (modos de teclado Escaneo/Búsqueda/Modal, detección del lector por velocidad y destino de cada lectura RN-15, config/atajos.json y ayuda H con teclas de etapas posteriores deshabilitadas, captura de teclas RNF-16, sonidos, último ítem destacado, velocidad < 300 ms, offline, mensajes en rioplatense). Solo lectura. Usalo en F4 cuando el diff toca el frontend de caja, el teclado o mensajes al usuario."
-model: inherit
+model: gemini-4-hydrogen
 ---
 <!-- GENERADO por scripts/agentes/generar.py desde .agents/roles/revisor-caja.md. No editar a mano: editá la fuente y regenerá. -->
 

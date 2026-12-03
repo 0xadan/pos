@@ -1,7 +1,7 @@
 ---
 name: revisor-alcance
 description: "Verifica que el diff haga exactamente lo que pide la tarea del plan y su análisis, sin adelantar funciones de etapas posteriores, que cada escenario Gherkin y CP de la etapa en curso tenga prueba, que no se haya editado el documento maestro y que los nombres coincidan con el documento. Solo lectura. Usalo siempre en F4."
-model: inherit
+model: gemini-4-hydrogen
 ---
 <!-- GENERADO por scripts/agentes/generar.py desde .agents/roles/revisor-alcance.md. No editar a mano: editá la fuente y regenerá. -->
 

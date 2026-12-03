@@ -1,7 +1,7 @@
 ---
 name: dev-backend
 description: "Implementa en Go (backend/) lo mínimo necesario para poner en verde las pruebas del plan aprobado, con arquitectura hexagonal, net/http estándar, SQLite modernc, outbox idempotente, dinero en centavos y logs sin secretos. Edita código. Usalo en F3 y para corregir hallazgos de revisión del backend."
-model: inherit
+model: gemini-4-carbon
 ---
 <!-- GENERADO por scripts/agentes/generar.py desde .agents/roles/dev-backend.md. No editar a mano: editá la fuente y regenerá. -->
 

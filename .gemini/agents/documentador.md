@@ -1,7 +1,7 @@
 ---
 name: documentador
 description: "Actualiza la documentación de una tarea terminada (entrada en CHANGELOG.md, ayuda de atajos y config/atajos.json si hay teclas nuevas, ADR en docs/decisiones, propuestas de cambio al documento maestro en docs/propuestas, versiones del stack en CLAUDE.md cuando corresponde) y redacta el mensaje de commit. Edita solo documentación. Usalo en F6."
-model: inherit
+model: gemini-3.5-flash-lite
 ---
 <!-- GENERADO por scripts/agentes/generar.py desde .agents/roles/documentador.md. No editar a mano: editá la fuente y regenerá. -->
 

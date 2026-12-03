@@ -1,7 +1,7 @@
 ---
 name: revisor-fiscal
 description: "Revisa la facturación electrónica ARCA del POS (Factura C y NC C multi-CUIT, una factura por cada pago digital RN-04, CUIT de la cuenta que cobró RN-16, validaciones al abrir el cobro, CondicionIVAReceptorId, cola por CUIT+PV, número guardado antes de FECAESolicitar y FECompConsultar antes de reintentar, estados del comprobante, topes de Monotributo). Solo lectura. Usalo en F4 cuando el diff toca el módulo fiscal o la política de facturación."
-model: inherit
+model: gemini-4-carbon
 ---
 <!-- GENERADO por scripts/agentes/generar.py desde .agents/roles/revisor-fiscal.md. No editar a mano: editá la fuente y regenerá. -->
 
