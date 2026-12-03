@@ -296,7 +296,9 @@ Priorización **MoSCoW**. La columna Etapa indica en qué etapa se construye (PC
 * **RN-15 (Modos de teclado y lector):** En Escaneo, las letras son comandos; en Búsqueda y Modal, no. Una lectura del lector es una ráfaga de teclas a menos de `lector_umbral_ms` (50 ms) terminada en `Enter`. Destino de la lectura según dónde está el foco:
   * **Escaneo y Búsqueda:** se agrega al ticket (la búsqueda queda abierta).
   * **Modal con campo de código** (alta o edición de producto, "Crear producto ahora", consultor `V`, carga de compra): llena ese campo y **no** toca el ticket.
-  * **Modal de cobro, recuadro de pesable y demás modales:** se ignora, con sonido de error y el aviso "Terminá el cobro antes de escanear". Así el total no cambia con una orden QR abierta.
+  * **Modal de cobro:** se ignora, con sonido de error y el aviso "Terminá el cobro antes de escanear". Así el total no cambia con una orden QR abierta.
+  * **Recuadro de pesable y demás modales** (fondo fijo, genérico, ayuda `H`, etc.): se ignora, con sonido de error y el aviso "Cerrá esta ventana antes de escanear.".
+  * **Sin turno abierto** (en Escaneo o Búsqueda): la lectura se ignora, con sonido de error y el aviso "Abrí la caja con F antes de escanear.". No se agrega nada al ticket.
 * **RN-16 (CUIT emisor):** El CUIT de la factura es el dueño de la cuenta que cobró; nunca se factura con otro CUIT lo que cobró una cuenta. Por eso la elección se valida **al abrir el cobro**: el modal preselecciona la cuenta del CUIT sugerido (más margen hasta su tope) que tenga habilitados todos los rubros del ticket (`CUIT_RUBRO`); si el operador elige una cuenta cuyo CUIT no los tiene, se avisa antes de cobrar. En efectivo facturado a pedido se usa el CUIT sugerido con el mismo criterio, modificable por el operador.
 * **RN-17 (Margen estimado):** Los genéricos y los productos sin costo usan el margen estimado de su genérico o categoría. Los reportes distinguen ganancia real de estimada.
 * **RN-18 (Ofertas):** Si un producto escaneado tiene una oferta vigente, se aplica su precio o la regla de cantidad; la línea guarda el ID de la oferta.

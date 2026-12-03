@@ -1,6 +1,6 @@
 # Propuesta 0004 — Los avisos del lector fuera del cobro se separan por situación, y sin turno hay un aviso propio
 
-- Estado: aprobada por el Dueño (2026-12-03), pendiente de aplicar.
+- Estado: aprobada por el Dueño (2026-12-03) y aplicada al documento maestro (RN-15).
 - Detectada en: T-PC1-11 (análisis, huecos 8 y 14; revisión ronda 1, hallazgo 5)
 - Sección del documento maestro: RN-15 (modos de teclado y lector). Relacionado: RF-27, CP-37, CP-38, HU-01 @PC-1.
 
