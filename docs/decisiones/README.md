@@ -20,3 +20,4 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0011 | Turno de caja (apertura) y Más usados fijo al abrir (`caja_turno`, `caja_turno_mas_usado`, migración 0005) | aceptada (2026-12-02) | T-PC1-09 |
 | 0012 | Ventas, ticket en curso, escaneo, `Supr` sin borrado físico y audio local (`venta`, `item_venta`, migración 0006) | aceptada (2026-12-03) | T-PC1-10 |
 | 0013 | Atajos por modo, ayuda `H` y detección del lector (`shared/atajos`, `config/atajos.json`, `GET /api/caja/teclado`) | aceptada (2026-12-03); límites conocidos y `F5` pendientes de decisión del Dueño | T-PC1-11 |
+| 0014 | Panel lateral, pesables y genéricos (`GET /api/caja/panel`, `POST /api/caja/ticket/pesables`, `BigInt`) | aceptada (2026-12-03) | T-PC1-12 |

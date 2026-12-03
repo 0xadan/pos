@@ -145,6 +145,7 @@ type escanearEntrada struct {
 	Origen          *string `json:"origen"`
 	Multiplicador   *int64  `json:"multiplicador"`
 	ImporteCentavos *int64  `json:"importe_centavos"`
+	GramosMilesimas *int64  `json:"gramos_milesimas"`
 }
 
 func (m *manejador) escanear(w http.ResponseWriter, r *http.Request) {
@@ -162,11 +163,205 @@ func (m *manejador) escanear(w http.ResponseWriter, r *http.Request) {
 		c := dinero.Centavos(*e.ImporteCentavos)
 		imp = &c
 	}
+	var gr *dinero.Milesimas
+	if e.GramosMilesimas != nil {
+		g := dinero.Milesimas(*e.GramosMilesimas)
+		gr = &g
+	}
 	v, err := m.svc.EscanearCodigo(r.Context(), servicio.EscanearPedido{
 		Codigo:          *e.Codigo,
 		Origen:          dominio.OrigenCodigo(*e.Origen),
 		Multiplicador:   mult,
 		ImporteCentavos: imp,
+		GramosMilesimas: gr,
+	})
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, respuestaVenta{Venta: salidaVenta(&v)})
+}
+
+func centavosPtr(c *dinero.Centavos) *int64 {
+	if c == nil {
+		return nil
+	}
+	v := int64(*c)
+	return &v
+}
+
+type productoPanelSalida struct {
+	Posicion            int     `json:"posicion,omitempty"`
+	ProductoID          int64   `json:"producto_id"`
+	Nombre              string  `json:"nombre"`
+	Tipo                string  `json:"tipo"`
+	CodigoGenerico      *string `json:"codigo_generico"`
+	PLU                 *int64  `json:"plu"`
+	PrecioVentaCentavos *int64  `json:"precio_venta_centavos"`
+	PrecioKgCentavos    *int64  `json:"precio_kg_centavos"`
+	CategoriaID         int64   `json:"categoria_id"`
+	CategoriaNombre     string  `json:"categoria_nombre"`
+	RubroID             int64   `json:"rubro_id"`
+	RubroNombre         string  `json:"rubro_nombre"`
+	Activo              bool    `json:"activo"`
+}
+
+type categoriaPanelSalida struct {
+	CategoriaID     int64                 `json:"categoria_id"`
+	CategoriaNombre string                `json:"categoria_nombre"`
+	RubroID         int64                 `json:"rubro_id"`
+	RubroNombre     string                `json:"rubro_nombre"`
+	Atajo           *string               `json:"atajo"`
+	Productos       []productoPanelSalida `json:"productos"`
+}
+
+type panelSalida struct {
+	TurnoID    int64                  `json:"turno_id"`
+	MasUsados  []productoPanelSalida  `json:"mas_usados"`
+	Categorias []categoriaPanelSalida `json:"categorias"`
+}
+
+func salidaProductoPanel(p dominio.ProductoPanel) productoPanelSalida {
+	return productoPanelSalida{
+		Posicion:            p.Posicion,
+		ProductoID:          p.ProductoID,
+		Nombre:              p.Nombre,
+		Tipo:                p.Tipo,
+		CodigoGenerico:      p.CodigoGenerico,
+		PLU:                 p.PLU,
+		PrecioVentaCentavos: centavosPtr(p.PrecioVentaCentavos),
+		PrecioKgCentavos:    centavosPtr(p.PrecioKgCentavos),
+		CategoriaID:         p.CategoriaID,
+		CategoriaNombre:     p.CategoriaNombre,
+		RubroID:             p.RubroID,
+		RubroNombre:         p.RubroNombre,
+		Activo:              p.Activo,
+	}
+}
+
+func (m *manejador) panel(w http.ResponseWriter, r *http.Request) {
+	p, err := m.svc.PanelLateral(r.Context())
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	masUsados := make([]productoPanelSalida, 0, len(p.MasUsados))
+	for _, prod := range p.MasUsados {
+		masUsados = append(masUsados, salidaProductoPanel(prod))
+	}
+	cats := make([]categoriaPanelSalida, 0, len(p.Categorias))
+	for _, c := range p.Categorias {
+		prods := make([]productoPanelSalida, 0, len(c.Productos))
+		for _, prod := range c.Productos {
+			prods = append(prods, salidaProductoPanel(prod))
+		}
+		cats = append(cats, categoriaPanelSalida{
+			CategoriaID:     c.CategoriaID,
+			CategoriaNombre: c.CategoriaNombre,
+			RubroID:         c.RubroID,
+			RubroNombre:     c.RubroNombre,
+			Atajo:           c.Atajo,
+			Productos:       prods,
+		})
+	}
+	servidor.ResponderJSON(w, http.StatusOK, panelSalida{
+		TurnoID:    p.TurnoID,
+		MasUsados:  masUsados,
+		Categorias: cats,
+	})
+}
+
+type codigoCajaSalida struct {
+	ProductoID          int64   `json:"producto_id"`
+	Nombre              string  `json:"nombre"`
+	Tipo                string  `json:"tipo"`
+	CodigoGenerico      *string `json:"codigo_generico"`
+	PLU                 *int64  `json:"plu"`
+	PrecioVentaCentavos *int64  `json:"precio_venta_centavos"`
+	PrecioKgCentavos    *int64  `json:"precio_kg_centavos"`
+	RubroID             int64   `json:"rubro_id"`
+	RubroNombre         string  `json:"rubro_nombre"`
+	CategoriaNombre     string  `json:"categoria_nombre"`
+}
+
+type respuestaCodigoCaja struct {
+	Producto codigoCajaSalida `json:"producto"`
+}
+
+func (m *manejador) consultarCodigo(w http.ResponseWriter, r *http.Request) {
+	prod, err := m.svc.ConsultarCodigoCaja(r.Context(), r.PathValue("codigo"))
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, respuestaCodigoCaja{
+		Producto: codigoCajaSalida{
+			ProductoID:          prod.ProductoID,
+			Nombre:              prod.Nombre,
+			Tipo:                prod.Tipo,
+			CodigoGenerico:      prod.CodigoGenerico,
+			PLU:                 prod.PLU,
+			PrecioVentaCentavos: centavosPtr(prod.PrecioVentaCentavos),
+			PrecioKgCentavos:    centavosPtr(prod.PrecioKgCentavos),
+			RubroID:             prod.RubroID,
+			RubroNombre:         prod.RubroNombre,
+			CategoriaNombre:     prod.CategoriaNombre,
+		},
+	})
+}
+
+type agregarPesableEntrada struct {
+	ProductoID      *int64 `json:"producto_id"`
+	GramosMilesimas *int64 `json:"gramos_milesimas"`
+	ImporteCentavos *int64 `json:"importe_centavos"`
+}
+
+func (m *manejador) agregarPesable(w http.ResponseWriter, r *http.Request) {
+	var e agregarPesableEntrada
+	if err := servidor.LeerJSON(w, r, &e); err != nil || e.ProductoID == nil {
+		m.responderFallo(w, r, dominio.DatosInvalidos("Faltan datos del pesable."))
+		return
+	}
+	var gr *dinero.Milesimas
+	if e.GramosMilesimas != nil {
+		g := dinero.Milesimas(*e.GramosMilesimas)
+		gr = &g
+	}
+	var imp *dinero.Centavos
+	if e.ImporteCentavos != nil {
+		c := dinero.Centavos(*e.ImporteCentavos)
+		imp = &c
+	}
+	v, err := m.svc.AgregarPesable(r.Context(), servicio.AgregarPesablePedido{
+		ProductoID:      *e.ProductoID,
+		GramosMilesimas: gr,
+		ImporteCentavos: imp,
+	})
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, respuestaVenta{Venta: salidaVenta(&v)})
+}
+
+type agregarProductoEntrada struct {
+	ProductoID    *int64 `json:"producto_id"`
+	Multiplicador *int64 `json:"multiplicador"`
+}
+
+func (m *manejador) agregarProducto(w http.ResponseWriter, r *http.Request) {
+	var e agregarProductoEntrada
+	if err := servidor.LeerJSON(w, r, &e); err != nil || e.ProductoID == nil {
+		m.responderFallo(w, r, dominio.DatosInvalidos("Faltan datos del producto."))
+		return
+	}
+	mult := int64(1)
+	if e.Multiplicador != nil {
+		mult = *e.Multiplicador
+	}
+	v, err := m.svc.AgregarProductoPorID(r.Context(), servicio.AgregarProductoPedido{
+		ProductoID:    *e.ProductoID,
+		Multiplicador: mult,
 	})
 	if err != nil {
 		m.responderFallo(w, r, err)

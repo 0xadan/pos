@@ -3,8 +3,12 @@
 package dinero_test
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"math"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"pos/backend/internal/shared/dinero"
@@ -234,4 +238,120 @@ func TestAplicarPorcentaje_RN08(t *testing.T) {
 			}
 		})
 	}
+}
+
+type vectorPesables struct {
+	ImporteLinea []struct {
+		Nombre           string `json:"nombre"`
+		PrecioKgCentavos int64  `json:"precio_kg_centavos"`
+		GramosMilesimas  int64  `json:"gramos_milesimas"`
+		EsperadoCentavos int64  `json:"esperado_centavos"`
+	} `json:"importe_linea"`
+	GramosPorImporte []struct {
+		Nombre                   string `json:"nombre"`
+		ImporteCentavos          int64  `json:"importe_centavos"`
+		PrecioKgCentavos         int64  `json:"precio_kg_centavos"`
+		EsperadoGramos           int64  `json:"esperado_gramos"`
+		SubtotalEsperadoCentavos int64  `json:"subtotal_esperado_centavos"`
+		NoRecalcula              bool   `json:"no_recalcula"`
+	} `json:"gramos_por_importe"`
+	PrecioCada100g []struct {
+		Nombre           string `json:"nombre"`
+		PrecioKgCentavos int64  `json:"precio_kg_centavos"`
+		EsperadoCentavos int64  `json:"esperado_centavos"`
+	} `json:"precio_cada_100g"`
+}
+
+// RF-29, RF-63, RN-06, RNF-12, CP-40, HU-02 "Fiambre desde el panel lateral por gramos",
+// "Fiambre por importe", "Fiambre por importe que no da gramos exactos":
+// vectores compartidos Go ↔ frontend en testdata/dinero/pesables.json.
+func TestPesablesVectorCompartido_RN06_CP40(t *testing.T) {
+	ruta := filepath.Join("..", "..", "..", "..", "testdata", "dinero", "pesables.json")
+	datos, err := os.ReadFile(ruta)
+	if err != nil {
+		t.Fatalf("leer %s: %v", ruta, err)
+	}
+	dec := json.NewDecoder(bytes.NewReader(datos))
+	dec.DisallowUnknownFields()
+	var v vectorPesables
+	if err := dec.Decode(&v); err != nil {
+		t.Fatalf("decodificar %s: %v", ruta, err)
+	}
+	if len(v.ImporteLinea) == 0 || len(v.GramosPorImporte) == 0 || len(v.PrecioCada100g) == 0 {
+		t.Fatalf("vectores incompletos en %s", ruta)
+	}
+
+	for _, c := range v.ImporteLinea {
+		t.Run("ImporteLinea/"+c.Nombre, func(t *testing.T) {
+			got, err := dinero.ImporteLinea(dinero.Centavos(c.PrecioKgCentavos), dinero.Milesimas(c.GramosMilesimas))
+			if err != nil {
+				t.Fatalf("ImporteLinea(%d, %d): %v", c.PrecioKgCentavos, c.GramosMilesimas, err)
+			}
+			if got != dinero.Centavos(c.EsperadoCentavos) {
+				t.Errorf("ImporteLinea(%d, %d) = %d; quiero %d", c.PrecioKgCentavos, c.GramosMilesimas, got, c.EsperadoCentavos)
+			}
+		})
+	}
+
+	var vioCP40 bool
+	for _, c := range v.GramosPorImporte {
+		t.Run("GramosPorImporte/"+c.Nombre, func(t *testing.T) {
+			got, err := dinero.GramosPorImporte(dinero.Centavos(c.ImporteCentavos), dinero.Centavos(c.PrecioKgCentavos))
+			if err != nil {
+				t.Fatalf("GramosPorImporte(%d, %d): %v", c.ImporteCentavos, c.PrecioKgCentavos, err)
+			}
+			if got != dinero.Milesimas(c.EsperadoGramos) {
+				t.Errorf("GramosPorImporte(%d, %d) = %d; quiero %d", c.ImporteCentavos, c.PrecioKgCentavos, got, c.EsperadoGramos)
+			}
+			if c.SubtotalEsperadoCentavos != c.ImporteCentavos {
+				t.Fatalf("vector inválido: subtotal_esperado_centavos=%d debe igualar importe_centavos=%d",
+					c.SubtotalEsperadoCentavos, c.ImporteCentavos)
+			}
+			if c.NoRecalcula {
+				recalc, err := dinero.ImporteLinea(dinero.Centavos(c.PrecioKgCentavos), got)
+				if err != nil {
+					t.Fatalf("ImporteLinea control: %v", err)
+				}
+				if recalc == dinero.Centavos(c.SubtotalEsperadoCentavos) {
+					t.Errorf("se esperaba recálculo (%d) distinto del importe pedido (%d)", recalc, c.SubtotalEsperadoCentavos)
+				}
+				if c.ImporteCentavos == 100_000 && c.PrecioKgCentavos == 1_200_000 && got == 83 && recalc == 99_600 {
+					vioCP40 = true
+				}
+			}
+		})
+	}
+	if !vioCP40 {
+		t.Error("falta caso CP-40 ($1.000 / $12.000/kg → 83 g sin recalcular a $996) en pesables.json")
+	}
+
+	for _, c := range v.PrecioCada100g {
+		t.Run("PrecioCada100g/"+c.Nombre, func(t *testing.T) {
+			got, err := dinero.ImporteLinea(dinero.Centavos(c.PrecioKgCentavos), 100)
+			if err != nil {
+				t.Fatalf("ImporteLinea(%d, 100): %v", c.PrecioKgCentavos, err)
+			}
+			if got != dinero.Centavos(c.EsperadoCentavos) {
+				t.Errorf("ImporteLinea(%d, 100) = %d; quiero %d", c.PrecioKgCentavos, got, c.EsperadoCentavos)
+			}
+		})
+	}
+
+	t.Run("errores y desbordes sin float", func(t *testing.T) {
+		if _, err := dinero.ImporteLinea(-1, 250); !errors.Is(err, dinero.ErrPrecioInvalido) {
+			t.Errorf("ImporteLinea precio negativo = %v; quiero ErrPrecioInvalido", err)
+		}
+		if _, err := dinero.ImporteLinea(math.MaxInt64, 2000); !errors.Is(err, dinero.ErrDesborde) {
+			t.Errorf("ImporteLinea desborde = %v; quiero ErrDesborde", err)
+		}
+		if _, err := dinero.GramosPorImporte(100_000, 0); !errors.Is(err, dinero.ErrPrecioInvalido) {
+			t.Errorf("GramosPorImporte precio 0 = %v; quiero ErrPrecioInvalido", err)
+		}
+		if _, err := dinero.GramosPorImporte(-1, 1_200_000); !errors.Is(err, dinero.ErrImporteNegativo) {
+			t.Errorf("GramosPorImporte importe negativo = %v; quiero ErrImporteNegativo", err)
+		}
+		if _, err := dinero.GramosPorImporte(math.MaxInt64, 1); !errors.Is(err, dinero.ErrDesborde) {
+			t.Errorf("GramosPorImporte desborde = %v; quiero ErrDesborde", err)
+		}
+	})
 }

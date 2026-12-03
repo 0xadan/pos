@@ -121,11 +121,26 @@ func nuevaAPI(t *testing.T, abrirTurno bool) *api {
 }
 
 func (a *api) categoriaGeneral() int64 {
+	return a.categoriaPorNombre("Almacén", "General")
+}
+
+func (a *api) categoriaPorNombre(rubro, nombre string) int64 {
+	a.t.Helper()
+	var id int64
+	if err := a.base.Lector().QueryRowContext(a.t.Context(), `SELECT c.id FROM categoria c
+		JOIN rubro r ON r.id = c.rubro_id
+		WHERE r.nombre = ? AND c.nombre = ? AND c.deleted_at IS NULL`, rubro, nombre).Scan(&id); err != nil {
+		a.t.Fatalf("categoría %s/%s: %v", rubro, nombre, err)
+	}
+	return id
+}
+
+func (a *api) rubroPorNombre(nombre string) int64 {
 	a.t.Helper()
 	var id int64
 	if err := a.base.Lector().QueryRowContext(a.t.Context(),
-		"SELECT id FROM categoria WHERE nombre = 'General' AND deleted_at IS NULL").Scan(&id); err != nil {
-		a.t.Fatal(err)
+		"SELECT id FROM rubro WHERE nombre = ? AND deleted_at IS NULL", nombre).Scan(&id); err != nil {
+		a.t.Fatalf("rubro %s: %v", nombre, err)
 	}
 	return id
 }
@@ -147,6 +162,41 @@ func (a *api) sembrarProducto(nombre string, precio int64, cod string) {
 	if _, err := a.cat.AgregarCodigo(ctx, p.ID, cod, catdominio.DatosCodigoBarra{UnidadesPorPack: 1}); err != nil {
 		a.t.Fatal(err)
 	}
+}
+
+func (a *api) sembrarNormalSinCodigo(nombre string, precio int64) int64 {
+	a.t.Helper()
+	ctx := sesion.ConDispositivo(a.t.Context(), cajaPC)
+	pVal := dinero.Centavos(precio)
+	p, err := a.cat.CrearProducto(ctx, catdominio.DatosProducto{
+		Nombre:              nombre,
+		CategoriaID:         a.categoriaGeneral(),
+		Tipo:                catdominio.TipoNormal,
+		CostoCentavos:       40_000,
+		PrecioVentaCentavos: &pVal,
+	})
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	return p.ID
+}
+
+func (a *api) sembrarPesable(nombre string, plu int64, precioKg int64, catID int64) int64 {
+	a.t.Helper()
+	ctx := sesion.ConDispositivo(a.t.Context(), cajaPC)
+	pKg := dinero.Centavos(precioKg)
+	p, err := a.cat.CrearProducto(ctx, catdominio.DatosProducto{
+		Nombre:           nombre,
+		CategoriaID:      catID,
+		Tipo:             catdominio.TipoPesable,
+		PLU:              &plu,
+		CostoCentavos:    750_000,
+		PrecioKgCentavos: &pKg,
+	})
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	return p.ID
 }
 
 type respuesta struct {
@@ -201,7 +251,8 @@ func (a *api) get(ruta string) respuesta {
 func (a *api) post(ruta, cuerpo string) respuesta {
 	a.t.Helper()
 	var ptr *string
-	if cuerpo != "" || strings.HasSuffix(ruta, "/escanear") || strings.HasSuffix(ruta, "/producto-rapido") {
+	if cuerpo != "" || strings.HasSuffix(ruta, "/escanear") || strings.HasSuffix(ruta, "/producto-rapido") ||
+		strings.HasSuffix(ruta, "/pesables") || strings.HasSuffix(ruta, "/productos") {
 		ptr = &cuerpo
 	}
 	return a.hacer(pedido{metodo: "POST", ruta: ruta, cuerpo: ptr, cabeceras: map[string]string{"Origin": "http://" + hostPropio}})
@@ -244,6 +295,10 @@ func TestRutasTicket_SinSesionYOrigenAjeno(t *testing.T) {
 		{metodo: "POST", ruta: "/api/caja/ticket/escanear", cuerpo: &cuerpo},
 		{metodo: "POST", ruta: "/api/caja/ticket/items/1/supr", cuerpo: &vacio},
 		{metodo: "POST", ruta: "/api/caja/ticket/producto-rapido", cuerpo: &vacio},
+		{metodo: "GET", ruta: "/api/caja/panel"},
+		{metodo: "GET", ruta: "/api/caja/ticket/codigo/101"},
+		{metodo: "POST", ruta: "/api/caja/ticket/pesables", cuerpo: &vacio},
+		{metodo: "POST", ruta: "/api/caja/ticket/productos", cuerpo: &vacio},
 	} {
 		t.Run("sin sesión "+p.metodo+" "+p.ruta, func(t *testing.T) {
 			p.sinCookie = true
@@ -272,6 +327,14 @@ func TestRutasTicket_MetodoIncorrecto(t *testing.T) {
 		{metodo: "DELETE", ruta: "/api/caja/ticket/items/1/supr"},
 		{metodo: "GET", ruta: "/api/caja/ticket/producto-rapido"},
 		{metodo: "PUT", ruta: "/api/caja/ticket/producto-rapido", cuerpo: &cuerpo},
+		{metodo: "POST", ruta: "/api/caja/panel", cuerpo: &cuerpo},
+		{metodo: "DELETE", ruta: "/api/caja/panel"},
+		{metodo: "POST", ruta: "/api/caja/ticket/codigo/101", cuerpo: &cuerpo},
+		{metodo: "DELETE", ruta: "/api/caja/ticket/codigo/101"},
+		{metodo: "GET", ruta: "/api/caja/ticket/pesables"},
+		{metodo: "PUT", ruta: "/api/caja/ticket/pesables", cuerpo: &cuerpo},
+		{metodo: "GET", ruta: "/api/caja/ticket/productos"},
+		{metodo: "PUT", ruta: "/api/caja/ticket/productos", cuerpo: &cuerpo},
 	} {
 		if r := a.hacer(p); r.codigo != http.StatusMethodNotAllowed {
 			t.Errorf("%s %s = %d; quiero 405", p.metodo, p.ruta, r.codigo)
@@ -379,15 +442,40 @@ func TestPostEscanear_CodigosEstadoYValidacion(t *testing.T) {
 		})
 	}
 
-	// 404 codigo_inexistente
+	// 404 codigo_inexistente / plu_no_cargado / generico_no_cargado
 	if cod := a.post("/api/caja/ticket/escanear", `{"codigo":"7799999000011","origen":"lector"}`).
 		quiere(t, http.StatusNotFound).codigoError(t); cod != "codigo_inexistente" {
 		t.Errorf("inexistente = %s; quiero codigo_inexistente", cod)
 	}
-	// 409 no_disponible (PLU 100-399)
 	if cod := a.post("/api/caja/ticket/escanear", `{"codigo":"101","origen":"teclado"}`).
-		quiere(t, http.StatusConflict).codigoError(t); cod != "no_disponible" {
-		t.Errorf("PLU 101 = %s; quiero no_disponible", cod)
+		quiere(t, http.StatusNotFound).codigoError(t); cod != "plu_no_cargado" {
+		t.Errorf("PLU 101 sin cargar = %s; quiero plu_no_cargado", cod)
+	}
+	if cod := a.post("/api/caja/ticket/escanear", `{"codigo":"07","origen":"teclado","importe_centavos":100000}`).
+		quiere(t, http.StatusNotFound).codigoError(t); cod != "generico_no_cargado" {
+		t.Errorf("genérico 07 sin cargar = %s; quiero generico_no_cargado", cod)
+	}
+	if cod := a.post("/api/caja/ticket/escanear", `{"codigo":"101","origen":"lector"}`).
+		quiere(t, http.StatusNotFound).codigoError(t); cod != "codigo_inexistente" {
+		t.Errorf("PLU 101 por lector = %s; quiero codigo_inexistente", cod)
+	}
+
+	// Con PLU 101 cargado: teclado acepta gramos o importe, rechaza multiplicador != 1 y ambos campos.
+	a.sembrarPesable("Jamón cocido", 101, 1_200_000, a.categoriaPorNombre("Fiambrería", "Fiambrería"))
+	r101 := a.post("/api/caja/ticket/escanear", `{"codigo":"101","origen":"teclado","gramos_milesimas":250}`).quiere(t, http.StatusOK)
+	if !strings.Contains(string(r101.cuerpo), `"total_final_centavos":1050000`) || !strings.Contains(string(r101.cuerpo), `"unidades":6`) {
+		t.Errorf("101 teclado 250g = %s", r101.cuerpo)
+	}
+	for _, c := range []struct{ nombre, cuerpo string }{
+		{"pesable con multiplicador != 1", `{"codigo":"101","origen":"teclado","multiplicador":2,"gramos_milesimas":250}`},
+		{"pesable con gramos e importe", `{"codigo":"101","origen":"teclado","gramos_milesimas":250,"importe_centavos":300000}`},
+		{"pesable sin gramos ni importe", `{"codigo":"101","origen":"teclado"}`},
+	} {
+		t.Run(c.nombre, func(t *testing.T) {
+			if cod := a.post("/api/caja/ticket/escanear", c.cuerpo).quiere(t, http.StatusBadRequest).codigoError(t); cod != "datos_invalidos" {
+				t.Errorf("codigo = %s; quiero datos_invalidos", cod)
+			}
+		})
 	}
 }
 
@@ -500,5 +588,337 @@ func TestPostProductoRapido_201YValidacion(t *testing.T) {
 				t.Errorf("codigo = %s; quiero datos_invalidos", cod)
 			}
 		})
+	}
+}
+
+// RF-01, RF-05, RF-20, RF-28, RF-29, RF-59, RF-60, RF-63, RF-68, RN-06, RN-17,
+// RN-20, RN-21, RNF-04, RNF-12, RNF-15, HU-02, HU-18, CP-40.
+func TestGetPanel_200YOrden_RF63(t *testing.T) {
+	sin := nuevaAPI(t, false)
+	if cod := sin.get("/api/caja/panel").quiere(t, http.StatusConflict).codigoError(t); cod != "sin_turno" {
+		t.Errorf("sin turno = %s; quiero sin_turno", cod)
+	}
+
+	a := nuevaAPI(t, true)
+	ctx := sesion.ConDispositivo(t.Context(), cajaPC)
+	catBeb, err := a.cat.CrearCategoria(ctx, catdominio.DatosCategoria{
+		RubroID: a.rubroPorNombre("Almacén"), Nombre: "Bebidas y Copetín", MargenObjetivoPB: 3000,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	catRot, err := a.cat.CrearCategoria(ctx, catdominio.DatosCategoria{
+		RubroID: a.rubroPorNombre("Almacén"), Nombre: "Rotisería", MargenObjetivoPB: 3000,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	jamonID := a.sembrarPesable("Jamón cocido", 101, 1_200_000, a.categoriaPorNombre("Fiambrería", "Fiambrería"))
+	a.sembrarPesable("Aceitunas", 310, 650_000, catBeb.ID)
+	a.sembrarPesable("Pollo arrollado", 350, 900_000, catRot.ID)
+	a.sembrarNormalSinCodigo("Hielo 2 kg", 100_000)
+
+	r := a.get("/api/caja/panel").quiere(t, http.StatusOK)
+	if regexp.MustCompile(`":\s*-?\d+\.\d+`).Match(r.cuerpo) {
+		t.Errorf("el panel contiene números decimales: %s", r.cuerpo)
+	}
+	var resp struct {
+		TurnoID   int64 `json:"turno_id"`
+		MasUsados []struct {
+			Posicion            int     `json:"posicion"`
+			ProductoID          int64   `json:"producto_id"`
+			Nombre              string  `json:"nombre"`
+			Tipo                string  `json:"tipo"`
+			CodigoGenerico      *string `json:"codigo_generico"`
+			PLU                 *int64  `json:"plu"`
+			PrecioVentaCentavos *int64  `json:"precio_venta_centavos"`
+			PrecioKgCentavos    *int64  `json:"precio_kg_centavos"`
+			CategoriaID         int64   `json:"categoria_id"`
+			CategoriaNombre     string  `json:"categoria_nombre"`
+			RubroID             int64   `json:"rubro_id"`
+			RubroNombre         string  `json:"rubro_nombre"`
+			Activo              bool    `json:"activo"`
+		} `json:"mas_usados"`
+		Categorias []struct {
+			CategoriaID     int64   `json:"categoria_id"`
+			CategoriaNombre string  `json:"categoria_nombre"`
+			RubroID         int64   `json:"rubro_id"`
+			RubroNombre     string  `json:"rubro_nombre"`
+			Atajo           *string `json:"atajo"`
+			Productos       []struct {
+				ProductoID       int64   `json:"producto_id"`
+				Nombre           string  `json:"nombre"`
+				Tipo             string  `json:"tipo"`
+				CodigoGenerico   *string `json:"codigo_generico"`
+				PLU              *int64  `json:"plu"`
+				PrecioKgCentavos *int64  `json:"precio_kg_centavos"`
+				RubroNombre      string  `json:"rubro_nombre"`
+			} `json:"productos"`
+		} `json:"categorias"`
+	}
+	if err := json.Unmarshal(r.cuerpo, &resp); err != nil {
+		t.Fatalf("JSON inválido: %v (%s)", err, r.cuerpo)
+	}
+	if resp.TurnoID <= 0 || len(resp.MasUsados) < 6 {
+		t.Fatalf("panel = %+v", resp)
+	}
+	wantCats := []string{"Fiambrería", "Panadería", "Verdulería", "Almacén", "Bebidas y Copetín", "Rotisería"}
+	if len(resp.Categorias) != len(wantCats) {
+		t.Fatalf("categorias = %d; quiero %d (%+v)", len(resp.Categorias), len(wantCats), resp.Categorias)
+	}
+	for i, w := range wantCats {
+		c := resp.Categorias[i]
+		if c.CategoriaNombre != w {
+			t.Errorf("categoria[%d] = %q; quiero %q", i, c.CategoriaNombre, w)
+		}
+		if i < 4 && (c.Atajo == nil || *c.Atajo != fmt.Sprintf("Alt+%d", 2+i)) {
+			t.Errorf("categoria[%d] atajo = %v; quiero Alt+%d", i, c.Atajo, 2+i)
+		}
+		if i >= 4 && c.Atajo != nil {
+			t.Errorf("categoria[%d] atajo = %q; quiero nil", i, *c.Atajo)
+		}
+	}
+	fiam := resp.Categorias[0].Productos
+	if len(fiam) != 2 || fiam[0].CodigoGenerico == nil || *fiam[0].CodigoGenerico != "01" ||
+		fiam[1].ProductoID != jamonID || fiam[1].PLU == nil || *fiam[1].PLU != 101 ||
+		fiam[1].PrecioKgCentavos == nil || *fiam[1].PrecioKgCentavos != 1_200_000 ||
+		fiam[1].RubroNombre != "Fiambrería" {
+		t.Errorf("Fiambrería = %+v", fiam)
+	}
+}
+
+// RN-20, RF-28, RF-59, RF-63, HU-02: GET /api/caja/ticket/codigo/{codigo}
+// devuelve 200 con producto, 404 generico_no_cargado / plu_no_cargado,
+// 409 sin_turno / pesable_sin_precio o 400 datos_invalidos.
+func TestGetCodigoCaja_200YErrores_RN20(t *testing.T) {
+	sin := nuevaAPI(t, false)
+	if cod := sin.get("/api/caja/ticket/codigo/02").quiere(t, http.StatusConflict).codigoError(t); cod != "sin_turno" {
+		t.Errorf("sin turno = %s; quiero sin_turno", cod)
+	}
+
+	a := nuevaAPI(t, true)
+	catFiam := a.categoriaPorNombre("Fiambrería", "Fiambrería")
+	jamonID := a.sembrarPesable("Jamón cocido", 101, 1_200_000, catFiam)
+	a.sembrarPesable("Salame sin precio", 105, 0, catFiam)
+
+	r02 := a.get("/api/caja/ticket/codigo/02").quiere(t, http.StatusOK)
+	var p02 struct {
+		Producto struct {
+			Nombre         string  `json:"nombre"`
+			Tipo           string  `json:"tipo"`
+			CodigoGenerico *string `json:"codigo_generico"`
+			RubroNombre    string  `json:"rubro_nombre"`
+		} `json:"producto"`
+	}
+	if err := json.Unmarshal(r02.cuerpo, &p02); err != nil {
+		t.Fatal(err)
+	}
+	if p02.Producto.Nombre != "Pan" || p02.Producto.Tipo != "PRECIO_LIBRE" || p02.Producto.CodigoGenerico == nil || *p02.Producto.CodigoGenerico != "02" {
+		t.Errorf("02 = %+v", p02.Producto)
+	}
+
+	r101 := a.get("/api/caja/ticket/codigo/101").quiere(t, http.StatusOK)
+	if regexp.MustCompile(`":\s*-?\d+\.\d+`).Match(r101.cuerpo) {
+		t.Errorf("respuesta con decimales: %s", r101.cuerpo)
+	}
+	var p101 struct {
+		Producto struct {
+			ProductoID       int64  `json:"producto_id"`
+			Nombre           string `json:"nombre"`
+			Tipo             string `json:"tipo"`
+			PLU              *int64 `json:"plu"`
+			PrecioKgCentavos *int64 `json:"precio_kg_centavos"`
+			RubroNombre      string `json:"rubro_nombre"`
+			CategoriaNombre  string `json:"categoria_nombre"`
+		} `json:"producto"`
+	}
+	if err := json.Unmarshal(r101.cuerpo, &p101); err != nil {
+		t.Fatal(err)
+	}
+	if p101.Producto.ProductoID != jamonID || p101.Producto.PLU == nil || *p101.Producto.PLU != 101 ||
+		p101.Producto.PrecioKgCentavos == nil || *p101.Producto.PrecioKgCentavos != 1_200_000 ||
+		p101.Producto.RubroNombre != "Fiambrería" {
+		t.Errorf("101 = %+v", p101.Producto)
+	}
+
+	if r := a.get("/api/caja/ticket/codigo/07").quiere(t, http.StatusNotFound); r.codigoError(t) != "generico_no_cargado" {
+		t.Errorf("07 = %s; quiero generico_no_cargado", r.cuerpo)
+	}
+	r199 := a.get("/api/caja/ticket/codigo/199").quiere(t, http.StatusNotFound)
+	if r199.codigoError(t) != "plu_no_cargado" || !strings.Contains(string(r199.cuerpo), "PLU 199") {
+		t.Errorf("199 = %s; quiero plu_no_cargado con PLU 199", r199.cuerpo)
+	}
+	if cod := a.get("/api/caja/ticket/codigo/105").quiere(t, http.StatusConflict).codigoError(t); cod != "pesable_sin_precio" {
+		t.Errorf("105 sin precio = %s; quiero pesable_sin_precio", cod)
+	}
+	for _, malo := range []string{"abc", "400", "00", "7790895000997"} {
+		if cod := a.get("/api/caja/ticket/codigo/"+malo).quiere(t, http.StatusBadRequest).codigoError(t); cod != "datos_invalidos" {
+			t.Errorf("%s = %s; quiero datos_invalidos", malo, cod)
+		}
+	}
+}
+
+// RF-29, RF-60, RF-63, RF-68, RN-06, RNF-12, HU-02, HU-18, CP-40:
+// POST /api/caja/ticket/pesables por gramos y por importe exacto sin recálculo.
+func TestPostPesables_GramosEImporte_RF29_CP40(t *testing.T) {
+	sin := nuevaAPI(t, false)
+	if cod := sin.post("/api/caja/ticket/pesables", `{"producto_id":1,"gramos_milesimas":250}`).
+		quiere(t, http.StatusConflict).codigoError(t); cod != "sin_turno" {
+		t.Errorf("sin turno = %s; quiero sin_turno", cod)
+	}
+
+	a := nuevaAPI(t, true)
+	catFiam := a.categoriaPorNombre("Fiambrería", "Fiambrería")
+	rubroFiam := a.rubroPorNombre("Fiambrería")
+	jamonID := a.sembrarPesable("Jamón cocido", 101, 1_200_000, catFiam)
+	sinPrecioID := a.sembrarPesable("Salame sin precio", 105, 0, catFiam)
+	hieloID := a.sembrarNormalSinCodigo("Hielo 2 kg", 100_000)
+
+	// HU-02 por gramos: 250 g -> $3.000.
+	r1 := a.post("/api/caja/ticket/pesables", fmt.Sprintf(`{"producto_id":%d,"gramos_milesimas":250}`, jamonID)).quiere(t, http.StatusOK)
+	if !strings.Contains(string(r1.cuerpo), `"total_final_centavos":300000`) || !strings.Contains(string(r1.cuerpo), `"unidades":1`) {
+		t.Errorf("250 g = %s", r1.cuerpo)
+	}
+
+	// CP-40 por importe: $1.000 -> 83 g por $1.000 exacto, línea separada.
+	r2 := a.post("/api/caja/ticket/pesables", fmt.Sprintf(`{"producto_id":%d,"importe_centavos":100000}`, jamonID)).quiere(t, http.StatusOK)
+	if regexp.MustCompile(`":\s*-?\d+\.\d+`).Match(r2.cuerpo) {
+		t.Errorf("respuesta con decimales: %s", r2.cuerpo)
+	}
+	var resp struct {
+		Venta struct {
+			TotalFinalCentavos int64 `json:"total_final_centavos"`
+			Unidades           int64 `json:"unidades"`
+			Items              []struct {
+				ID                     int64  `json:"id"`
+				RubroID                *int64 `json:"rubro_id"`
+				Tipo                   string `json:"tipo"`
+				CantidadMilesimas      int64  `json:"cantidad_milesimas"`
+				PrecioUnitarioCentavos int64  `json:"precio_unitario_centavos"`
+				ImporteCentavos        int64  `json:"importe_centavos"`
+			} `json:"items"`
+		} `json:"venta"`
+	}
+	if err := json.Unmarshal(r2.cuerpo, &resp); err != nil {
+		t.Fatal(err)
+	}
+	if len(resp.Venta.Items) != 2 || resp.Venta.Unidades != 2 || resp.Venta.TotalFinalCentavos != 400_000 {
+		t.Fatalf("CP-40 venta = %+v; quiero 2 ítems, 2 unidades y $4.000", resp.Venta)
+	}
+	cp40 := resp.Venta.Items[1]
+	if cp40.Tipo != "PESABLE" || cp40.RubroID == nil || *cp40.RubroID != rubroFiam ||
+		cp40.CantidadMilesimas != 83 || cp40.ImporteCentavos != 100_000 || cp40.PrecioUnitarioCentavos != 1_200_000 {
+		t.Errorf("ítem CP-40 = %+v", cp40)
+	}
+
+	if cod := a.post("/api/caja/ticket/pesables", `{"producto_id":999999,"gramos_milesimas":250}`).quiere(t, http.StatusNotFound).codigoError(t); cod != "no_existe" {
+		t.Errorf("inexistente = %s; quiero no_existe", cod)
+	}
+	if cod := a.post("/api/caja/ticket/pesables", fmt.Sprintf(`{"producto_id":%d,"gramos_milesimas":250}`, sinPrecioID)).quiere(t, http.StatusConflict).codigoError(t); cod != "pesable_sin_precio" {
+		t.Errorf("sin precio = %s; quiero pesable_sin_precio", cod)
+	}
+
+	invalidos := []struct{ nombre, cuerpo string }{
+		{"cuerpo vacío", ``},
+		{"sin gramos ni importe", fmt.Sprintf(`{"producto_id":%d}`, jamonID)},
+		{"ambos nulos", fmt.Sprintf(`{"producto_id":%d,"gramos_milesimas":null,"importe_centavos":null}`, jamonID)},
+		{"ambos presentes", fmt.Sprintf(`{"producto_id":%d,"gramos_milesimas":250,"importe_centavos":300000}`, jamonID)},
+		{"gramos 0", fmt.Sprintf(`{"producto_id":%d,"gramos_milesimas":0}`, jamonID)},
+		{"gramos > 1.000.000", fmt.Sprintf(`{"producto_id":%d,"gramos_milesimas":1000001}`, jamonID)},
+		{"gramos decimal", fmt.Sprintf(`{"producto_id":%d,"gramos_milesimas":250.5}`, jamonID)},
+		{"importe 0", fmt.Sprintf(`{"producto_id":%d,"importe_centavos":0}`, jamonID)},
+		{"importe decimal", fmt.Sprintf(`{"producto_id":%d,"importe_centavos":100.5}`, jamonID)},
+		{"importe que da 0 g", fmt.Sprintf(`{"producto_id":%d,"importe_centavos":100}`, jamonID)},
+		{"campo desconocido", fmt.Sprintf(`{"producto_id":%d,"gramos_milesimas":250,"extra":1}`, jamonID)},
+		{"producto NORMAL", fmt.Sprintf(`{"producto_id":%d,"gramos_milesimas":250}`, hieloID)},
+	}
+	for _, c := range invalidos {
+		t.Run(c.nombre, func(t *testing.T) {
+			if cod := a.post("/api/caja/ticket/pesables", c.cuerpo).quiere(t, http.StatusBadRequest).codigoError(t); cod != "datos_invalidos" {
+				t.Errorf("codigo = %s; quiero datos_invalidos", cod)
+			}
+		})
+	}
+}
+
+// RF-01, RF-27, RF-60, RF-63, RF-68: POST /api/caja/ticket/productos agrega
+// producto NORMAL directo por producto_id con multiplicador y agrupación.
+func TestPostProductosPanel_200YValidacion_RF63(t *testing.T) {
+	sin := nuevaAPI(t, false)
+	if cod := sin.post("/api/caja/ticket/productos", `{"producto_id":1}`).
+		quiere(t, http.StatusConflict).codigoError(t); cod != "sin_turno" {
+		t.Errorf("sin turno = %s; quiero sin_turno", cod)
+	}
+
+	a := nuevaAPI(t, true)
+	hieloID := a.sembrarNormalSinCodigo("Hielo 2 kg", 100_000)
+	jamonID := a.sembrarPesable("Jamón cocido", 101, 1_200_000, a.categoriaPorNombre("Fiambrería", "Fiambrería"))
+
+	r := a.post("/api/caja/ticket/productos", fmt.Sprintf(`{"producto_id":%d,"multiplicador":2}`, hieloID)).quiere(t, http.StatusOK)
+	if !strings.Contains(string(r.cuerpo), `"total_final_centavos":200000`) || !strings.Contains(string(r.cuerpo), `"unidades":2`) {
+		t.Errorf("2* Hielo = %s", r.cuerpo)
+	}
+	// Sin multiplicador toma default 1 y agrupa a x3.
+	r = a.post("/api/caja/ticket/productos", fmt.Sprintf(`{"producto_id":%d}`, hieloID)).quiere(t, http.StatusOK)
+	if !strings.Contains(string(r.cuerpo), `"total_final_centavos":300000`) || !strings.Contains(string(r.cuerpo), `"unidades":3`) {
+		t.Errorf("Hielo agrupado = %s", r.cuerpo)
+	}
+
+	if cod := a.post("/api/caja/ticket/productos", `{"producto_id":999999}`).quiere(t, http.StatusNotFound).codigoError(t); cod != "no_existe" {
+		t.Errorf("inexistente = %s; quiero no_existe", cod)
+	}
+	for _, c := range []struct{ nombre, cuerpo string }{
+		{"multiplicador 0", fmt.Sprintf(`{"producto_id":%d,"multiplicador":0}`, hieloID)},
+		{"multiplicador 1001", fmt.Sprintf(`{"producto_id":%d,"multiplicador":1001}`, hieloID)},
+		{"multiplicador decimal", fmt.Sprintf(`{"producto_id":%d,"multiplicador":1.5}`, hieloID)},
+		{"campo desconocido", fmt.Sprintf(`{"producto_id":%d,"extra":1}`, hieloID)},
+		{"pesable en /productos", fmt.Sprintf(`{"producto_id":%d}`, jamonID)},
+	} {
+		t.Run(c.nombre, func(t *testing.T) {
+			if cod := a.post("/api/caja/ticket/productos", c.cuerpo).quiere(t, http.StatusBadRequest).codigoError(t); cod != "datos_invalidos" {
+				t.Errorf("codigo = %s; quiero datos_invalidos", cod)
+			}
+		})
+	}
+}
+
+// RN-21: Supr por HTTP borra línea completa en PESABLE > 1 kg (1.500 g) y
+// en PESABLE por importe (83 g / $1.000), dejando ITEM_BORRADO en auditoría.
+func TestPostSuprimirItem_PesableCompleto_RN21(t *testing.T) {
+	a := nuevaAPI(t, true)
+	jamonID := a.sembrarPesable("Jamón cocido", 101, 1_200_000, a.categoriaPorNombre("Fiambrería", "Fiambrería"))
+
+	a.post("/api/caja/ticket/pesables", fmt.Sprintf(`{"producto_id":%d,"gramos_milesimas":1500}`, jamonID)).quiere(t, http.StatusOK)
+	r := a.post("/api/caja/ticket/pesables", fmt.Sprintf(`{"producto_id":%d,"importe_centavos":100000}`, jamonID)).quiere(t, http.StatusOK)
+
+	var esc struct {
+		Venta struct {
+			Items []struct {
+				ID int64 `json:"id"`
+			} `json:"items"`
+		} `json:"venta"`
+	}
+	_ = json.Unmarshal(r.cuerpo, &esc)
+	if len(esc.Venta.Items) != 2 {
+		t.Fatalf("items = %+v; quiero 2", esc.Venta.Items)
+	}
+
+	// Borra completo el pesable de 1.500 g; queda solo el de $1.000.
+	r1 := a.post(fmt.Sprintf("/api/caja/ticket/items/%d/supr", esc.Venta.Items[0].ID), "").quiere(t, http.StatusOK)
+	if !strings.Contains(string(r1.cuerpo), `"total_final_centavos":100000`) || !strings.Contains(string(r1.cuerpo), `"unidades":1`) {
+		t.Errorf("supr 1.500 g = %s", r1.cuerpo)
+	}
+	// Borra completo el de $1.000 -> ticket vacío en $0.
+	r2 := a.post(fmt.Sprintf("/api/caja/ticket/items/%d/supr", esc.Venta.Items[1].ID), "").quiere(t, http.StatusOK)
+	if !strings.Contains(string(r2.cuerpo), `"total_final_centavos":0`) || !strings.Contains(string(r2.cuerpo), `"unidades":0`) {
+		t.Errorf("supr importe = %s", r2.cuerpo)
+	}
+	var n int
+	if err := a.base.Lector().QueryRowContext(t.Context(),
+		"SELECT count(*) FROM log_auditoria WHERE accion = 'ITEM_BORRADO' AND autorizado_por IS NULL").Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 2 {
+		t.Errorf("ITEM_BORRADO = %d; quiero 2", n)
 	}
 }

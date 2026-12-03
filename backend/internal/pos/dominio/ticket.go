@@ -11,6 +11,7 @@ import (
 const (
 	MaxCodigo        = 20
 	MaxMultiplicador = int64(1000)
+	MaxGramosPesable = dinero.Milesimas(1_000_000)
 )
 
 // OrigenCodigo indica si la lectura vino del lector de barras o por teclado (RN-20).
@@ -102,9 +103,14 @@ const (
 type ProductoTicket struct {
 	ProductoID          int64
 	RubroID             int64
+	RubroNombre         string
+	CategoriaNombre     string
 	Nombre              string
 	Tipo                string
+	CodigoGenerico      *string
+	PLU                 *int64
 	PrecioVentaCentavos *dinero.Centavos
+	PrecioKgCentavos    *dinero.Centavos
 	CostoCentavos       dinero.Centavos
 	CostoReal           bool
 	UnidadesPorPack     int64
@@ -193,6 +199,20 @@ func (v *Venta) ultimoItemActivoID() *int64 {
 		}
 	}
 	return nil
+}
+
+func (v *Venta) agregarItem(nuevo ItemVenta) (ItemVenta, error) {
+	prevLen := len(v.Items)
+	prevUlt := v.UltimoItemID
+	v.Items = append(v.Items, nuevo)
+	id := nuevo.ID
+	v.UltimoItemID = &id
+	if err := v.RecalcularTotales(); err != nil {
+		v.Items = v.Items[:prevLen]
+		v.UltimoItemID = prevUlt
+		return ItemVenta{}, err
+	}
+	return nuevo, nil
 }
 
 // AgregarProducto suma un producto NORMAL (suelto o en pack RF-34) al ticket
@@ -311,17 +331,8 @@ func (v *Venta) AgregarProducto(p ProductoTicket, multiplicador int64, agrupar b
 		CostoEstimado:          !p.CostoReal,
 		CreatedAt:              ahora.UTC().Truncate(time.Millisecond),
 	}
-	prevLen := len(v.Items)
-	prevUlt := v.UltimoItemID
-	v.Items = append(v.Items, nuevo)
-	id := nuevo.ID
-	v.UltimoItemID = &id
-	if err := v.RecalcularTotales(); err != nil {
-		v.Items = v.Items[:prevLen]
-		v.UltimoItemID = prevUlt
-		return ItemVenta{}, false, err
-	}
-	return nuevo, false, nil
+	it, err := v.agregarItem(nuevo)
+	return it, false, err
 }
 
 // AgregarGenerico agrega un producto genérico (01–09) con importe directo al ticket (CP-01).
@@ -366,21 +377,102 @@ func (v *Venta) AgregarGenerico(p ProductoTicket, importe dinero.Centavos, multi
 		CostoEstimado:          !p.CostoReal,
 		CreatedAt:              ahora.UTC().Truncate(time.Millisecond),
 	}
-	prevLen := len(v.Items)
-	prevUlt := v.UltimoItemID
-	v.Items = append(v.Items, nuevo)
-	id := nuevo.ID
-	v.UltimoItemID = &id
-	if err := v.RecalcularTotales(); err != nil {
-		v.Items = v.Items[:prevLen]
-		v.UltimoItemID = prevUlt
-		return ItemVenta{}, err
-	}
-	return nuevo, nil
+	return v.agregarItem(nuevo)
 }
 
-// SuprimirItem decrementa en 1 unidad un ítem > 1 o lo deja en cantidad 0
-// (sin borrado físico, RN-21 / solo agregado) y recalcula totales y destacado.
+// validarPesableParaVenta valida las precondiciones comunes para agregar un pesable.
+func (v *Venta) validarPesableParaVenta(p ProductoTicket) (dinero.Centavos, error) {
+	if v.Estado != VentaEnCurso {
+		return 0, ErrTransicionInvalida
+	}
+	if p.Tipo != "PESABLE" {
+		return 0, DatosInvalidos("Ese producto no es un pesable.")
+	}
+	if p.PrecioKgCentavos == nil || *p.PrecioKgCentavos <= 0 {
+		return 0, ErrPesableSinPrecio
+	}
+	if p.CostoCentavos < 0 {
+		return 0, DatosInvalidos("El costo no puede ser negativo.")
+	}
+	return *p.PrecioKgCentavos, nil
+}
+
+// AgregarPesablePorGramos agrega un ítem PESABLE indicando gramos enteros (1..1.000.000, RN-06, RF-60).
+func (v *Venta) AgregarPesablePorGramos(p ProductoTicket, gramos dinero.Milesimas, ahora time.Time) (ItemVenta, error) {
+	precioKg, err := v.validarPesableParaVenta(p)
+	if err != nil {
+		return ItemVenta{}, err
+	}
+	if gramos < 1 || gramos > MaxGramosPesable {
+		return ItemVenta{}, DatosInvalidos("Ingresá entre 1 y 1.000.000 gramos.")
+	}
+	importe, err := dinero.ImporteLinea(precioKg, gramos)
+	if err != nil {
+		return ItemVenta{}, err
+	}
+	prodID := p.ProductoID
+	rubroID := p.RubroID
+	nuevo := ItemVenta{
+		ID:                     v.siguienteItemID(),
+		VentaID:                v.ID,
+		ProductoID:             &prodID,
+		RubroID:                &rubroID,
+		Tipo:                   ItemPesable,
+		Descripcion:            p.Nombre,
+		CantidadMilesimas:      gramos,
+		UnidadesPorPack:        1,
+		PrecioUnitarioCentavos: precioKg,
+		ImporteCentavos:        importe,
+		CostoUnitarioCentavos:  p.CostoCentavos,
+		CostoEstimado:          !p.CostoReal,
+		CreatedAt:              ahora.UTC().Truncate(time.Millisecond),
+	}
+	return v.agregarItem(nuevo)
+}
+
+// AgregarPesablePorImporte agrega un ítem PESABLE por importe directo preservando
+// el importe exacto sin recalcular (CP-40, RF-29, RN-06, RF-60).
+func (v *Venta) AgregarPesablePorImporte(p ProductoTicket, importe dinero.Centavos, ahora time.Time) (ItemVenta, error) {
+	precioKg, err := v.validarPesableParaVenta(p)
+	if err != nil {
+		return ItemVenta{}, err
+	}
+	if importe <= 0 {
+		return ItemVenta{}, DatosInvalidos("El importe tiene que ser mayor a $0.")
+	}
+	if importe > dinero.MaxImporteCentavos {
+		return ItemVenta{}, DatosInvalidos("El importe no puede superar $100.000.000.")
+	}
+	gramos, err := dinero.GramosPorImporte(importe, precioKg)
+	if err != nil {
+		return ItemVenta{}, err
+	}
+	if gramos < 1 {
+		return ItemVenta{}, DatosInvalidos("Ese importe da menos de 1 gramo.")
+	}
+	prodID := p.ProductoID
+	rubroID := p.RubroID
+	nuevo := ItemVenta{
+		ID:                     v.siguienteItemID(),
+		VentaID:                v.ID,
+		ProductoID:             &prodID,
+		RubroID:                &rubroID,
+		Tipo:                   ItemPesable,
+		Descripcion:            p.Nombre,
+		CantidadMilesimas:      gramos,
+		UnidadesPorPack:        1,
+		PrecioUnitarioCentavos: precioKg,
+		ImporteCentavos:        importe,
+		CostoUnitarioCentavos:  p.CostoCentavos,
+		CostoEstimado:          !p.CostoReal,
+		CreatedAt:              ahora.UTC().Truncate(time.Millisecond),
+	}
+	return v.agregarItem(nuevo)
+}
+
+// SuprimirItem decrementa en 1 unidad un producto > 1 o borra la línea completa
+// (y siempre la línea completa en PESABLE y GENERICO, RN-21 / solo agregado) y
+// recalcula totales y destacado.
 func (v *Venta) SuprimirItem(itemID int64) (ItemVenta, error) {
 	if v.Estado != VentaEnCurso {
 		return ItemVenta{}, ErrTransicionInvalida
@@ -392,10 +484,14 @@ func (v *Venta) SuprimirItem(itemID int64) (ItemVenta, error) {
 		if v.Items[i].CantidadMilesimas <= 0 {
 			return ItemVenta{}, ErrNoExiste
 		}
-		if v.Items[i].CantidadMilesimas > 1000 {
+		prevItem := v.Items[i]
+		prevUlt := v.UltimoItemID
+		esLineaCompleta := v.Items[i].Tipo == ItemPesable || v.Items[i].Tipo == ItemGenerico
+		if !esLineaCompleta && v.Items[i].CantidadMilesimas > 1000 {
 			v.Items[i].CantidadMilesimas -= 1000
 			imp, err := dinero.ImporteLinea(v.Items[i].PrecioUnitarioCentavos, v.Items[i].CantidadMilesimas)
 			if err != nil {
+				v.Items[i] = prevItem
 				return ItemVenta{}, err
 			}
 			v.Items[i].ImporteCentavos = imp
@@ -409,6 +505,8 @@ func (v *Venta) SuprimirItem(itemID int64) (ItemVenta, error) {
 			}
 		}
 		if err := v.RecalcularTotales(); err != nil {
+			v.Items[i] = prevItem
+			v.UltimoItemID = prevUlt
 			return ItemVenta{}, err
 		}
 		return v.Items[i], nil

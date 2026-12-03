@@ -18,9 +18,30 @@
 //   // T-PC1-10 (RF-27, Sección 5, RF-68, RNF-12):
 //   export function parsearMultiplicador(texto: string): number | null // enteros 1..1000
 //   export function formatearCantidadEntera(milesimas: number): string // 1000 → "1", 250 → "0,250 kg"
+//   // T-PC1-12 (RF-29, RF-63, RN-06, RNF-12, CP-40, HU-02):
+//   export const MAX_GRAMOS_PESABLE = 1_000_000
+//   export function importeLinea(precioCentavos: number, cantidadMilesimas: number): number
+//   export function gramosPorImporte(importeCentavos: number, precioKgCentavos: number): number
+//   export function precioCada100g(precioKgCentavos: number): number
+//   export function parsearGramosEnteros(texto: string): number | null
+//   export function formatearKg(gramosMilesimas: number): string
+//   export function centavosAEntrada(centavos: number): string
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { MAX_IMPORTE_CENTAVOS, formatearCantidadEntera, formatearPantalla, parsearCentavos, parsearMultiplicador } from './dinero'
+import {
+  MAX_GRAMOS_PESABLE,
+  MAX_IMPORTE_CENTAVOS,
+  centavosAEntrada,
+  formatearCantidadEntera,
+  formatearKg,
+  formatearPantalla,
+  gramosPorImporte,
+  importeLinea,
+  parsearCentavos,
+  parsearGramosEnteros,
+  parsearMultiplicador,
+  precioCada100g,
+} from './dinero'
 
 interface VectorParseo {
   texto: string
@@ -112,7 +133,18 @@ describe('parsearCentavos: rechazos propios del frontend', () => {
 
   it('el código no usa aritmética de punto flotante para importes', () => {
     const fuente = readFileSync(new URL('./dinero.ts', import.meta.url), 'utf8')
-    for (const prohibido of ['parseFloat', 'toFixed', 'Math.round', 'Number.parseFloat']) {
+    for (const prohibido of [
+      'parseFloat',
+      'Number.parseFloat',
+      'toFixed',
+      'toExponential',
+      'toPrecision',
+      'Math.round',
+      'Math.floor',
+      'Math.ceil',
+      'Math.trunc',
+      'Math.fround',
+    ]) {
       expect(fuente, `dinero.ts usa ${prohibido}`).not.toContain(prohibido)
     }
   })
@@ -167,5 +199,174 @@ describe('formatearCantidadEntera: milésimas enteras sin float', () => {
     expect(() => formatearCantidadEntera(-1)).toThrow(RangeError)
     expect(() => formatearCantidadEntera(1.5)).toThrow(RangeError)
     expect(() => formatearCantidadEntera(Number.NaN)).toThrow(RangeError)
+  })
+})
+
+interface VectorPesables {
+  importe_linea: Array<{
+    nombre: string
+    precio_kg_centavos: number
+    gramos_milesimas: number
+    esperado_centavos: number
+  }>
+  gramos_por_importe: Array<{
+    nombre: string
+    importe_centavos: number
+    precio_kg_centavos: number
+    esperado_gramos: number
+    subtotal_esperado_centavos: number
+    no_recalcula: boolean
+  }>
+  precio_cada_100g: Array<{
+    nombre: string
+    precio_kg_centavos: number
+    esperado_centavos: number
+  }>
+}
+
+function leerObjeto<T>(archivo: string): T {
+  const ruta = new URL(`../../../testdata/dinero/${archivo}`, import.meta.url)
+  return JSON.parse(readFileSync(ruta, 'utf8')) as T
+}
+
+// RF-29, RF-63, RN-06, RNF-12, CP-40, HU-02: vectores compartidos Go ↔ frontend
+// en testdata/dinero/pesables.json usando aritmética entera BigInt sin float.
+describe('pesables: vectores compartidos de pesables.json', () => {
+  const vectores = leerObjeto<VectorPesables>('pesables.json')
+
+  it('el archivo tiene los vectores esperados e incluye CP-40', () => {
+    expect(vectores.importe_linea.length).toBeGreaterThanOrEqual(10)
+    expect(vectores.gramos_por_importe.length).toBeGreaterThanOrEqual(8)
+    expect(vectores.precio_cada_100g.length).toBeGreaterThanOrEqual(5)
+    expect(
+      vectores.gramos_por_importe.some(
+        (c) =>
+          c.importe_centavos === 100_000 &&
+          c.precio_kg_centavos === 1_200_000 &&
+          c.esperado_gramos === 83 &&
+          c.subtotal_esperado_centavos === 100_000 &&
+          c.no_recalcula,
+      ),
+    ).toBe(true)
+  })
+
+  for (const c of vectores.importe_linea) {
+    it(`importeLinea: ${c.nombre}`, () => {
+      const got = importeLinea(c.precio_kg_centavos, c.gramos_milesimas)
+      expect(got).toBe(c.esperado_centavos)
+      expect(Number.isSafeInteger(got)).toBe(true)
+    })
+  }
+
+  for (const c of vectores.gramos_por_importe) {
+    it(`gramosPorImporte: ${c.nombre}`, () => {
+      const got = gramosPorImporte(c.importe_centavos, c.precio_kg_centavos)
+      expect(got).toBe(c.esperado_gramos)
+      expect(Number.isSafeInteger(got)).toBe(true)
+      expect(c.subtotal_esperado_centavos).toBe(c.importe_centavos)
+      if (c.no_recalcula) {
+        expect(importeLinea(c.precio_kg_centavos, got)).not.toBe(c.subtotal_esperado_centavos)
+      }
+    })
+  }
+
+  for (const c of vectores.precio_cada_100g) {
+    it(`precioCada100g: ${c.nombre}`, () => {
+      const got = precioCada100g(c.precio_kg_centavos)
+      expect(got).toBe(c.esperado_centavos)
+      expect(Number.isSafeInteger(got)).toBe(true)
+    })
+  }
+
+  it('rechaza precios/importes inválidos, no enteros y desbordes fuera de safe integer', () => {
+    expect(() => importeLinea(-1, 250)).toThrow(RangeError)
+    expect(() => importeLinea(1200, 1.5)).toThrow(RangeError)
+    expect(() => importeLinea(Number.MAX_SAFE_INTEGER, 2000)).toThrow(RangeError)
+    expect(() => gramosPorImporte(100_000, 0)).toThrow(RangeError)
+    expect(() => gramosPorImporte(100_000, -1200)).toThrow(RangeError)
+    expect(() => gramosPorImporte(-1, 1_200_000)).toThrow(RangeError)
+    expect(() => gramosPorImporte(100.5, 1_200_000)).toThrow(RangeError)
+    expect(() => gramosPorImporte(Number.MAX_SAFE_INTEGER, 1)).toThrow(RangeError)
+    expect(() => precioCada100g(-1)).toThrow(RangeError)
+    expect(() => precioCada100g(120.5)).toThrow(RangeError)
+  })
+})
+
+// RF-63, RNF-12, HU-02: parseo estricto de gramos enteros (1..1.000.000).
+describe('parsearGramosEnteros: enteros positivos 1..1.000.000', () => {
+  it('acepta enteros 1..1.000.000 con espacios y ceros a la izquierda', () => {
+    expect(MAX_GRAMOS_PESABLE).toBe(1_000_000)
+    expect(parsearGramosEnteros('1')).toBe(1)
+    expect(parsearGramosEnteros('83')).toBe(83)
+    expect(parsearGramosEnteros('250')).toBe(250)
+    expect(parsearGramosEnteros(' 0250 ')).toBe(250)
+    expect(parsearGramosEnteros('1500')).toBe(1500)
+    expect(parsearGramosEnteros('1000000')).toBe(1_000_000)
+  })
+
+  it('rechaza vacío, 0, negativos, decimales, unidades, exceso y desbordes', () => {
+    for (const malo of [
+      '',
+      '   ',
+      '0',
+      '00',
+      '-1',
+      '-250',
+      '+250',
+      '0,250',
+      '250.5',
+      '250,0',
+      '1000001',
+      'abc',
+      '250g',
+      '999999999999999999999',
+    ]) {
+      expect(parsearGramosEnteros(malo), `parsearGramosEnteros(${JSON.stringify(malo)})`).toBeNull()
+    }
+  })
+})
+
+// RF-63, HU-02, RNF-12: formato de kg en pesables (sin "x" delante).
+describe('formatearKg: milésimas a kg con coma', () => {
+  it('formatea pesables incluyendo 1,000 kg exacto y sub-kilo', () => {
+    expect(formatearKg(0)).toBe('0,000 kg')
+    expect(formatearKg(1)).toBe('0,001 kg')
+    expect(formatearKg(83)).toBe('0,083 kg')
+    expect(formatearKg(250)).toBe('0,250 kg')
+    expect(formatearKg(1000)).toBe('1,000 kg')
+    expect(formatearKg(1500)).toBe('1,500 kg')
+    expect(formatearKg(12500)).toBe('12,500 kg')
+  })
+
+  it('rechaza negativos y no enteros', () => {
+    expect(() => formatearKg(-1)).toThrow(RangeError)
+    expect(() => formatearKg(250.5)).toThrow(RangeError)
+    expect(() => formatearKg(Number.NaN)).toThrow(RangeError)
+  })
+})
+
+// RF-29, RF-63, CP-40, RNF-12: formato editable para el campo de importe.
+describe('centavosAEntrada: edición bidireccional de importes', () => {
+  it('convierte centavos enteros a texto editable y preserva ida y vuelta con parsearCentavos', () => {
+    const casos: Array<[number, string]> = [
+      [0, '0'],
+      [50, '0,50'],
+      [100, '1'],
+      [12_505, '125,05'],
+      [12_550, '125,50'],
+      [100_000, '1000'],
+      [300_000, '3000'],
+      [MAX_IMPORTE_CENTAVOS, '100000000'],
+    ]
+    for (const [centavos, texto] of casos) {
+      expect(centavosAEntrada(centavos)).toBe(texto)
+      expect(parsearCentavos(centavosAEntrada(centavos))).toBe(centavos)
+    }
+  })
+
+  it('rechaza negativos y no enteros', () => {
+    expect(() => centavosAEntrada(-1)).toThrow(RangeError)
+    expect(() => centavosAEntrada(100.5)).toThrow(RangeError)
+    expect(() => centavosAEntrada(Number.NaN)).toThrow(RangeError)
   })
 })

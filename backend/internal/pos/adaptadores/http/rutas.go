@@ -1,6 +1,8 @@
-// Package http expone la API JSON del ticket de caja (T-PC1-10):
-// GET /api/caja/ticket, POST /api/caja/ticket/escanear,
-// POST /api/caja/ticket/items/{id}/supr y POST /api/caja/ticket/producto-rapido.
+// Package http expone la API JSON del ticket y panel de caja (T-PC1-10, T-PC1-12):
+// GET /api/caja/panel, GET /api/caja/ticket, GET /api/caja/ticket/codigo/{codigo},
+// POST /api/caja/ticket/escanear, POST /api/caja/ticket/pesables,
+// POST /api/caja/ticket/productos, POST /api/caja/ticket/items/{id}/supr
+// y POST /api/caja/ticket/producto-rapido.
 // Importes enteros *_centavos / *_milesimas; fechas UTC 2006-01-02T15:04:05.000Z.
 package http
 
@@ -19,15 +21,19 @@ type manejador struct {
 	logger *slog.Logger
 }
 
-// Rutas registra los endpoints del ticket de caja en el mux del servidor.
+// Rutas registra los endpoints del ticket y panel de caja en el mux del servidor.
 func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 	if logger == nil {
 		logger = slog.Default()
 	}
 	m := &manejador{svc: svc, logger: logger}
 	return func(mux *http.ServeMux) {
+		mux.HandleFunc("GET /api/caja/panel", m.panel)
 		mux.HandleFunc("GET /api/caja/ticket", m.verTicket)
+		mux.HandleFunc("GET /api/caja/ticket/codigo/{codigo}", m.consultarCodigo)
 		mux.HandleFunc("POST /api/caja/ticket/escanear", m.escanear)
+		mux.HandleFunc("POST /api/caja/ticket/pesables", m.agregarPesable)
+		mux.HandleFunc("POST /api/caja/ticket/productos", m.agregarProducto)
 		mux.HandleFunc("POST /api/caja/ticket/items/{id}/supr", m.suprimirItem)
 		mux.HandleFunc("POST /api/caja/ticket/producto-rapido", m.productoRapido)
 	}
@@ -37,7 +43,8 @@ func estadoDe(codigo string) int {
 	switch codigo {
 	case dominio.CodigoDatosInvalidos:
 		return http.StatusBadRequest
-	case dominio.CodigoNoExiste, dominio.CodigoCodigoInexistente:
+	case dominio.CodigoNoExiste, dominio.CodigoCodigoInexistente,
+		dominio.CodigoGenericoNoCargado, dominio.CodigoPLUNoCargado:
 		return http.StatusNotFound
 	default:
 		return http.StatusConflict

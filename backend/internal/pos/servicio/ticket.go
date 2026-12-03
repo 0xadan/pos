@@ -2,6 +2,7 @@ package servicio
 
 import (
 	"context"
+	"strconv"
 
 	"pos/backend/internal/pos/dominio"
 	"pos/backend/internal/shared/auditoria"
@@ -9,12 +10,26 @@ import (
 	"pos/backend/internal/shared/dinero"
 )
 
-// EscanearPedido es la entrada para agregar un producto o genérico al ticket.
+// EscanearPedido es la entrada para agregar un producto, genérico o pesable al ticket.
 type EscanearPedido struct {
 	Codigo          string
 	Origen          dominio.OrigenCodigo
 	Multiplicador   int64
 	ImporteCentavos *dinero.Centavos
+	GramosMilesimas *dinero.Milesimas
+}
+
+// AgregarPesablePedido es la entrada para agregar un pesable por gramos o por importe (RF-29, RF-63, CP-40).
+type AgregarPesablePedido struct {
+	ProductoID      int64
+	GramosMilesimas *dinero.Milesimas
+	ImporteCentavos *dinero.Centavos
+}
+
+// AgregarProductoPedido es la entrada para agregar un NORMAL directo por producto_id (RF-63).
+type AgregarProductoPedido struct {
+	ProductoID    int64
+	Multiplicador int64
 }
 
 // ProductoRapidoPedido es la entrada para crear producto y sumarlo al ticket (CP-02).
@@ -88,7 +103,7 @@ func (s *Servicio) EscanearCodigo(ctx context.Context, p EscanearPedido) (domini
 			return err
 		}
 
-		prod, esGenerico, err := s.resolverProducto(ctx, tx, destino, p)
+		prod, err := s.resolverProducto(ctx, tx, destino, p)
 		if err != nil {
 			return err
 		}
@@ -98,29 +113,26 @@ func (s *Servicio) EscanearCodigo(ctx context.Context, p EscanearPedido) (domini
 			return err
 		}
 		ahora := s.ahora()
-		if esGenerico {
-			item, err := v.AgregarGenerico(prod, *p.ImporteCentavos, p.Multiplicador, ahora)
-			if err != nil {
-				return err
+		var (
+			item     dominio.ItemVenta
+			agrupado bool
+		)
+		switch prod.Tipo {
+		case "PRECIO_LIBRE":
+			item, err = v.AgregarGenerico(prod, *p.ImporteCentavos, p.Multiplicador, ahora)
+		case "PESABLE":
+			if p.GramosMilesimas != nil {
+				item, err = v.AgregarPesablePorGramos(prod, *p.GramosMilesimas, ahora)
+			} else {
+				item, err = v.AgregarPesablePorImporte(prod, *p.ImporteCentavos, ahora)
 			}
-			if err := s.persistirItemNuevo(ctx, tx, v, item); err != nil {
-				return err
-			}
-		} else {
-			item, agrupado, err := v.AgregarProducto(prod, p.Multiplicador, s.agruparEscaneos, ahora)
-			if err != nil {
-				return err
-			}
-			if agrupado {
-				if err := s.repo.ActualizarCantidadItem(ctx, tx, item); err != nil {
-					return err
-				}
-			} else if err := s.persistirItemNuevo(ctx, tx, v, item); err != nil {
-				return err
-			}
+		default:
+			item, agrupado, err = v.AgregarProducto(prod, p.Multiplicador, s.agruparEscaneos, ahora)
 		}
-
-		if err := s.repo.ActualizarTotalesVenta(ctx, tx, *v); err != nil {
+		if err != nil {
+			return err
+		}
+		if err := s.guardarItemYActualizarVenta(ctx, tx, v, item, agrupado); err != nil {
 			return err
 		}
 		salida = *v
@@ -132,63 +144,303 @@ func (s *Servicio) EscanearCodigo(ctx context.Context, p EscanearPedido) (domini
 	return salida, nil
 }
 
-func (s *Servicio) resolverProducto(ctx context.Context, tx db.Ejecutor, destino dominio.DestinoBusqueda, p EscanearPedido) (dominio.ProductoTicket, bool, error) {
+func (s *Servicio) resolverProducto(ctx context.Context, tx db.Ejecutor, destino dominio.DestinoBusqueda, p EscanearPedido) (dominio.ProductoTicket, error) {
 	switch destino {
 	case dominio.BuscarPLUReservado:
-		return dominio.ProductoTicket{}, false, dominio.ErrNoDisponible
+		if p.Multiplicador != 1 {
+			return dominio.ProductoTicket{}, dominio.DatosInvalidos("El multiplicador no aplica a productos pesables.")
+		}
+		plu, err := strconv.ParseInt(p.Codigo, 10, 64)
+		if err != nil {
+			return dominio.ProductoTicket{}, dominio.DatosInvalidos("El PLU no es válido.")
+		}
+		prod, ok, err := s.cat.BuscarActivoPorPLU(ctx, tx, plu)
+		if err != nil {
+			return dominio.ProductoTicket{}, err
+		}
+		if !ok {
+			return dominio.ProductoTicket{}, dominio.PLUNoCargado(p.Codigo)
+		}
+		if prod.PrecioKgCentavos == nil || *prod.PrecioKgCentavos <= 0 {
+			return dominio.ProductoTicket{}, dominio.ErrPesableSinPrecio
+		}
+		if (p.GramosMilesimas == nil) == (p.ImporteCentavos == nil) {
+			return dominio.ProductoTicket{}, dominio.DatosInvalidos("Ingresá los gramos o el importe del pesable.")
+		}
+		return prod, nil
 	case dominio.BuscarGenerico:
+		if p.GramosMilesimas != nil {
+			return dominio.ProductoTicket{}, dominio.DatosInvalidos("Un genérico se vende por importe, no por gramos.")
+		}
 		if p.ImporteCentavos == nil || *p.ImporteCentavos <= 0 {
-			return dominio.ProductoTicket{}, false, dominio.DatosInvalidos("Ingresá un importe mayor a $0.")
+			return dominio.ProductoTicket{}, dominio.DatosInvalidos("Ingresá un importe mayor a $0.")
 		}
 		if *p.ImporteCentavos > dinero.MaxImporteCentavos {
-			return dominio.ProductoTicket{}, false, dominio.DatosInvalidos("El importe no puede superar $100.000.000.")
+			return dominio.ProductoTicket{}, dominio.DatosInvalidos("El importe no puede superar $100.000.000.")
 		}
 		prod, ok, err := s.cat.BuscarActivoPorGenerico(ctx, tx, p.Codigo)
 		if err != nil {
-			return dominio.ProductoTicket{}, false, err
+			return dominio.ProductoTicket{}, err
 		}
 		if !ok {
-			return dominio.ProductoTicket{}, false, dominio.ErrCodigoInexistente
+			return dominio.ProductoTicket{}, dominio.GenericoNoCargado(p.Codigo)
 		}
-		return prod, true, nil
+		return prod, nil
 	case dominio.BuscarCodigoBarra:
 		prod, ok, err := s.cat.BuscarActivoPorCodigoBarra(ctx, tx, p.Codigo)
 		if err != nil {
-			return dominio.ProductoTicket{}, false, err
+			return dominio.ProductoTicket{}, err
 		}
 		if !ok {
-			return dominio.ProductoTicket{}, false, dominio.ErrCodigoInexistente
+			return dominio.ProductoTicket{}, dominio.ErrCodigoInexistente
 		}
-		return s.validarProductoEscaneable(prod)
+		return s.validarProductoEscaneable(prod, p)
 	case dominio.BuscarCodigoBarraOReferencia:
 		prod, ok, err := s.cat.BuscarActivoPorCodigoBarra(ctx, tx, p.Codigo)
 		if err != nil {
-			return dominio.ProductoTicket{}, false, err
+			return dominio.ProductoTicket{}, err
 		}
 		if !ok {
 			prod, ok, err = s.cat.BuscarActivoPorReferencia(ctx, tx, p.Codigo)
 			if err != nil {
-				return dominio.ProductoTicket{}, false, err
+				return dominio.ProductoTicket{}, err
 			}
 			if !ok {
-				return dominio.ProductoTicket{}, false, dominio.ErrCodigoInexistente
+				return dominio.ProductoTicket{}, dominio.ErrCodigoInexistente
 			}
 		}
-		return s.validarProductoEscaneable(prod)
+		return s.validarProductoEscaneable(prod, p)
 	default:
-		return dominio.ProductoTicket{}, false, dominio.DatosInvalidos("El código no es válido.")
+		return dominio.ProductoTicket{}, dominio.DatosInvalidos("El código no es válido.")
 	}
 }
 
-func (s *Servicio) validarProductoEscaneable(prod dominio.ProductoTicket) (dominio.ProductoTicket, bool, error) {
+func (s *Servicio) validarProductoEscaneable(prod dominio.ProductoTicket, p EscanearPedido) (dominio.ProductoTicket, error) {
 	switch prod.Tipo {
 	case "NORMAL":
-		return prod, false, nil
+		if p.GramosMilesimas != nil {
+			return dominio.ProductoTicket{}, dominio.DatosInvalidos("Ese producto no es un pesable.")
+		}
+		return prod, nil
 	case "PESABLE":
-		return dominio.ProductoTicket{}, false, dominio.ErrNoDisponible
+		return dominio.ProductoTicket{}, dominio.ErrNoDisponible
 	default:
-		return dominio.ProductoTicket{}, false, dominio.DatosInvalidos("Ese producto no se puede agregar por código.")
+		return dominio.ProductoTicket{}, dominio.DatosInvalidos("Ese producto no se puede agregar por código.")
 	}
+}
+
+func (s *Servicio) guardarItemYActualizarVenta(ctx context.Context, tx db.Ejecutor, v *dominio.Venta, item dominio.ItemVenta, agrupado bool) error {
+	if agrupado {
+		if err := s.repo.ActualizarCantidadItem(ctx, tx, item); err != nil {
+			return err
+		}
+	} else if err := s.persistirItemNuevo(ctx, tx, v, item); err != nil {
+		return err
+	}
+	return s.repo.ActualizarTotalesVenta(ctx, tx, *v)
+}
+
+// PanelLateral arma el panel lateral derecho (Más usados + categorías activas con
+// genéricos o pesables) en una única instantánea de lectura exigiendo turno abierto (RF-63).
+func (s *Servicio) PanelLateral(ctx context.Context) (dominio.PanelLateral, error) {
+	var out dominio.PanelLateral
+	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		turnoID, err := s.turno.ExigirTurnoAbierto(ctx, q)
+		if err != nil {
+			return err
+		}
+		mu, err := s.turno.MasUsadosDeTurno(ctx, q, turnoID)
+		if err != nil {
+			return err
+		}
+		ids := make([]int64, 0, len(mu))
+		for _, m := range mu {
+			ids = append(ids, m.ProductoID)
+		}
+		leidos, err := s.cat.LeerProductosPanelPorIDs(ctx, q, ids)
+		if err != nil {
+			return err
+		}
+		porID := make(map[int64]dominio.ProductoPanel, len(leidos))
+		for _, p := range leidos {
+			porID[p.ProductoID] = p
+		}
+		masUsados := make([]dominio.ProductoPanel, 0, len(mu))
+		for _, m := range mu {
+			p, ok := porID[m.ProductoID]
+			if !ok {
+				continue
+			}
+			p.Posicion = m.Posicion
+			if !m.Activo {
+				p.Activo = false
+			}
+			masUsados = append(masUsados, p)
+		}
+		productos, err := s.cat.ListarProductosPanel(ctx, q)
+		if err != nil {
+			return err
+		}
+		out = dominio.ArmarPanelLateral(turnoID, masUsados, productos)
+		return nil
+	})
+	if err != nil {
+		return dominio.PanelLateral{}, err
+	}
+	return out, nil
+}
+
+// ConsultarCodigoCaja resuelve un código genérico (01–09) o PLU (100–399) desde
+// teclado sin mutar el ticket, validando turno abierto y precio cargado (RN-20, RF-63).
+func (s *Servicio) ConsultarCodigoCaja(ctx context.Context, codigo string) (dominio.ProductoTicket, error) {
+	var out dominio.ProductoTicket
+	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		if _, err := s.turno.ExigirTurnoAbierto(ctx, q); err != nil {
+			return err
+		}
+		destino, err := dominio.ClasificarCodigo(codigo, dominio.OrigenTeclado)
+		if err != nil {
+			return err
+		}
+		switch destino {
+		case dominio.BuscarGenerico:
+			prod, ok, err := s.cat.BuscarActivoPorGenerico(ctx, q, codigo)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return dominio.GenericoNoCargado(codigo)
+			}
+			out = prod
+			return nil
+		case dominio.BuscarPLUReservado:
+			plu, err := strconv.ParseInt(codigo, 10, 64)
+			if err != nil {
+				return dominio.DatosInvalidos("El PLU no es válido.")
+			}
+			prod, ok, err := s.cat.BuscarActivoPorPLU(ctx, q, plu)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return dominio.PLUNoCargado(codigo)
+			}
+			if prod.PrecioKgCentavos == nil || *prod.PrecioKgCentavos <= 0 {
+				return dominio.ErrPesableSinPrecio
+			}
+			out = prod
+			return nil
+		default:
+			return dominio.DatosInvalidos("Ingresá un código genérico (01–09) o un PLU (100–399).")
+		}
+	})
+	if err != nil {
+		return dominio.ProductoTicket{}, err
+	}
+	return out, nil
+}
+
+// AgregarPesable agrega al ticket EnCurso un producto PESABLE por gramos o por
+// importe directo sin agrupar (RF-29, RF-60, RF-63, RN-06, CP-40).
+func (s *Servicio) AgregarPesable(ctx context.Context, p AgregarPesablePedido) (dominio.Venta, error) {
+	disp, err := dispositivoDe(ctx)
+	if err != nil {
+		return dominio.Venta{}, err
+	}
+	var salida dominio.Venta
+	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		turnoID, err := s.turno.ExigirTurnoAbierto(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if p.ProductoID <= 0 {
+			return dominio.DatosInvalidos("Ese producto no es válido.")
+		}
+		if (p.GramosMilesimas == nil) == (p.ImporteCentavos == nil) {
+			return dominio.DatosInvalidos("Ingresá los gramos o el importe del pesable.")
+		}
+		prod, ok, err := s.cat.BuscarActivoPorID(ctx, tx, p.ProductoID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return dominio.ErrNoExiste
+		}
+		if prod.Tipo != "PESABLE" {
+			return dominio.DatosInvalidos("Ese producto no es un pesable.")
+		}
+		v, err := s.obtenerOCrearEnCurso(ctx, tx, turnoID, disp.ID)
+		if err != nil {
+			return err
+		}
+		var item dominio.ItemVenta
+		if p.GramosMilesimas != nil {
+			item, err = v.AgregarPesablePorGramos(prod, *p.GramosMilesimas, s.ahora())
+		} else {
+			item, err = v.AgregarPesablePorImporte(prod, *p.ImporteCentavos, s.ahora())
+		}
+		if err != nil {
+			return err
+		}
+		if err := s.guardarItemYActualizarVenta(ctx, tx, v, item, false); err != nil {
+			return err
+		}
+		salida = *v
+		return nil
+	})
+	if err != nil {
+		return dominio.Venta{}, err
+	}
+	return salida, nil
+}
+
+// AgregarProductoPorID agrega un producto NORMAL directo al ticket por su ID
+// (usado desde Más usados para productos sin código de barras, RF-63, RF-60).
+func (s *Servicio) AgregarProductoPorID(ctx context.Context, p AgregarProductoPedido) (dominio.Venta, error) {
+	disp, err := dispositivoDe(ctx)
+	if err != nil {
+		return dominio.Venta{}, err
+	}
+	var salida dominio.Venta
+	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		turnoID, err := s.turno.ExigirTurnoAbierto(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if p.ProductoID <= 0 {
+			return dominio.DatosInvalidos("Ese producto no es válido.")
+		}
+		if err := dominio.ValidarMultiplicador(p.Multiplicador); err != nil {
+			return err
+		}
+		prod, ok, err := s.cat.BuscarActivoPorID(ctx, tx, p.ProductoID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return dominio.ErrNoExiste
+		}
+		if prod.Tipo != "NORMAL" {
+			return dominio.DatosInvalidos("Ese producto no se puede agregar directo.")
+		}
+		v, err := s.obtenerOCrearEnCurso(ctx, tx, turnoID, disp.ID)
+		if err != nil {
+			return err
+		}
+		item, agrupado, err := v.AgregarProducto(prod, p.Multiplicador, s.agruparEscaneos, s.ahora())
+		if err != nil {
+			return err
+		}
+		if err := s.guardarItemYActualizarVenta(ctx, tx, v, item, agrupado); err != nil {
+			return err
+		}
+		salida = *v
+		return nil
+	})
+	if err != nil {
+		return dominio.Venta{}, err
+	}
+	return salida, nil
 }
 
 func (s *Servicio) obtenerOCrearEnCurso(ctx context.Context, tx db.Ejecutor, turnoID, dispositivoID int64) (*dominio.Venta, error) {

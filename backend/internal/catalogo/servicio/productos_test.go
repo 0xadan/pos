@@ -662,3 +662,192 @@ func TestActor_DispositivoDeLaSesion(t *testing.T) {
 		t.Errorf("filas de auditoría con «Caja PC» = %d; quiero 0 (no hay vuelta a «Caja PC» fijo)", n)
 	}
 }
+
+// RF-28, RF-59, RF-63, RN-17, RN-20, HU-02: consultas de caja por PLU e ID,
+// listado del panel (solo PRECIO_LIBRE y PESABLE activos con padre activo) y
+// lectura por IDs para Más usados conservando dados de baja con Activo=false.
+func TestCatalogo_PanelYConsultasPLU_RF63(t *testing.T) {
+	e := nuevoEntorno(t, true)
+	ctx := conCaja(t)
+
+	catRot, err := e.svc.CrearCategoria(ctx, dominio.DatosCategoria{
+		RubroID: e.rubro("Almacén"), Nombre: "Rotisería", MargenObjetivoPB: 3000,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	catTemp, err := e.svc.CrearCategoria(ctx, dominio.DatosCategoria{
+		RubroID: e.rubro("Almacén"), Nombre: "Temporada", MargenObjetivoPB: 3000,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	dJamon := e.jamon()
+	dJamon.CostoCentavos = 750_000
+	jamon := e.crear(dJamon)
+
+	queso := e.crear(dominio.DatosProducto{
+		Nombre:           "Queso cremoso",
+		CategoriaID:      catTemp.ID,
+		Tipo:             dominio.TipoPesable,
+		PLU:              ptr(int64(102)),
+		PrecioKgCentavos: centavos(950_000),
+	})
+	hielo := e.crear(dominio.DatosProducto{
+		Nombre:              "Hielo 2 kg",
+		CategoriaID:         e.categoria("Almacén", "General"),
+		Tipo:                dominio.TipoNormal,
+		PrecioVentaCentavos: centavos(100_000),
+	})
+	coca := e.crear(dominio.DatosProducto{
+		Referencia:          ptr("7790895000997"),
+		Nombre:              "Coca-Cola 2.25L",
+		CategoriaID:         e.categoria("Almacén", "General"),
+		Tipo:                dominio.TipoNormal,
+		CostoCentavos:       95_000,
+		PrecioVentaCentavos: centavos(150_000),
+	})
+	g07 := e.crear(dominio.DatosProducto{
+		Nombre:           "Rotisería",
+		CategoriaID:      catRot.ID,
+		Tipo:             dominio.TipoPrecioLibre,
+		CodigoGenerico:   ptr("07"),
+		MargenEstimadoPB: pb(3000),
+	})
+
+	// Bajas lógicas: queso (+ su categoría Temporada) y hielo.
+	if err := e.svc.BajaProducto(ctx, queso.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.BajaCategoria(ctx, catTemp.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.BajaProducto(ctx, hielo.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("BuscarActivoPorPLU", func(t *testing.T) {
+		pv, ok, err := e.svc.BuscarActivoPorPLU(ctx, nil, 101)
+		if err != nil || !ok {
+			t.Fatalf("PLU 101 = ok=%v err=%v; quiero true, nil", ok, err)
+		}
+		if pv.Producto.ID != jamon.ID || pv.RubroID != e.rubro("Fiambrería") ||
+			pv.RubroNombre != "Fiambrería" || pv.CategoriaNombre != "Fiambrería" ||
+			pv.Producto.PrecioKgCentavos == nil || *pv.Producto.PrecioKgCentavos != 1_200_000 ||
+			pv.Producto.CostoCentavos != 750_000 || !pv.Producto.CostoReal {
+			t.Errorf("PLU 101 = %+v", pv)
+		}
+		if _, ok, err := e.svc.BuscarActivoPorPLU(ctx, nil, 102); err != nil || ok {
+			t.Errorf("PLU 102 de baja = ok=%v err=%v; quiero false, nil", ok, err)
+		}
+		if _, ok, err := e.svc.BuscarActivoPorPLU(ctx, nil, 199); err != nil || ok {
+			t.Errorf("PLU 199 inexistente = ok=%v err=%v; quiero false, nil", ok, err)
+		}
+	})
+
+	t.Run("BuscarActivoPorID dentro de EnLectura", func(t *testing.T) {
+		err := e.base.EnLectura(ctx, func(q db.Ejecutor) error {
+			pv, ok, err := e.svc.BuscarActivoPorID(ctx, q, jamon.ID)
+			if err != nil || !ok {
+				t.Fatalf("BuscarActivoPorID(jamon) = ok=%v err=%v", ok, err)
+			}
+			if pv.RubroNombre != "Fiambrería" || pv.CategoriaNombre != "Fiambrería" {
+				t.Errorf("jamon = %+v", pv)
+			}
+
+			pvCoca, ok, err := e.svc.BuscarActivoPorID(ctx, q, coca.ID)
+			if err != nil || !ok {
+				t.Fatalf("BuscarActivoPorID(coca) = ok=%v err=%v", ok, err)
+			}
+			if pvCoca.RubroNombre != "Almacén" || pvCoca.CategoriaNombre != "General" || pvCoca.Producto.Tipo != dominio.TipoNormal {
+				t.Errorf("coca = %+v", pvCoca)
+			}
+
+			if _, ok, err := e.svc.BuscarActivoPorID(ctx, q, queso.ID); err != nil || ok {
+				t.Errorf("queso de baja = ok=%v err=%v; quiero false", ok, err)
+			}
+			if _, ok, err := e.svc.BuscarActivoPorID(ctx, q, 999999); err != nil || ok {
+				t.Errorf("id inexistente = ok=%v err=%v; quiero false", ok, err)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	t.Run("ListarProductosPanel solo PRECIO_LIBRE y PESABLE activos", func(t *testing.T) {
+		lista, err := e.svc.ListarProductosPanel(ctx, nil)
+		if err != nil {
+			t.Fatalf("ListarProductosPanel: %v", err)
+		}
+		porID := map[int64]servicio.ProductoPanel{}
+		for _, p := range lista {
+			porID[p.ProductoID] = p
+			if !p.Activo {
+				t.Errorf("ListarProductosPanel devolvió inactivo: %+v", p)
+			}
+			if p.Tipo != dominio.TipoPrecioLibre && p.Tipo != dominio.TipoPesable {
+				t.Errorf("ListarProductosPanel incluyó tipo %s: %+v", p.Tipo, p)
+			}
+		}
+		if _, ok := porID[coca.ID]; ok {
+			t.Error("ListarProductosPanel no debe incluir productos NORMAL")
+		}
+		if _, ok := porID[queso.ID]; ok {
+			t.Error("ListarProductosPanel no debe incluir PESABLE de baja")
+		}
+		if _, ok := porID[hielo.ID]; ok {
+			t.Error("ListarProductosPanel no debe incluir NORMAL de baja")
+		}
+		pJamon, ok := porID[jamon.ID]
+		if !ok {
+			t.Fatalf("falta Jamón cocido (%d) en ListarProductosPanel", jamon.ID)
+		}
+		if pJamon.Nombre != "Jamón cocido" || pJamon.Tipo != dominio.TipoPesable ||
+			pJamon.PLU == nil || *pJamon.PLU != 101 || pJamon.CodigoGenerico != nil ||
+			pJamon.PrecioKgCentavos == nil || *pJamon.PrecioKgCentavos != 1_200_000 ||
+			pJamon.PrecioVentaCentavos != nil ||
+			pJamon.CategoriaNombre != "Fiambrería" || pJamon.RubroNombre != "Fiambrería" {
+			t.Errorf("ProductoPanel jamon = %+v", pJamon)
+		}
+		p07, ok := porID[g07.ID]
+		if !ok || p07.CodigoGenerico == nil || *p07.CodigoGenerico != "07" ||
+			p07.CategoriaNombre != "Rotisería" || p07.RubroNombre != "Almacén" {
+			t.Errorf("ProductoPanel g07 = %+v (ok=%v)", p07, ok)
+		}
+	})
+
+	t.Run("LeerProductosPanelPorIDs conserva inactivos para Más usados", func(t *testing.T) {
+		vac, err := e.svc.LeerProductosPanelPorIDs(ctx, nil, nil)
+		if err != nil || len(vac) != 0 {
+			t.Fatalf("slice vacío = %+v, %v; quiero vacío, nil", vac, err)
+		}
+
+		panID := e.generico("02")
+		leidos, err := e.svc.LeerProductosPanelPorIDs(ctx, nil, []int64{jamon.ID, queso.ID, hielo.ID, coca.ID, panID})
+		if err != nil {
+			t.Fatalf("LeerProductosPanelPorIDs: %v", err)
+		}
+		porID := map[int64]servicio.ProductoPanel{}
+		for _, p := range leidos {
+			porID[p.ProductoID] = p
+		}
+		if len(porID) != 5 {
+			t.Fatalf("len = %d; quiero 5 (%+v)", len(porID), leidos)
+		}
+		if p, ok := porID[queso.ID]; !ok || p.Activo || p.CategoriaNombre != "Temporada" {
+			t.Errorf("queso de baja = %+v (ok=%v); quiero Activo=false", p, ok)
+		}
+		if p, ok := porID[hielo.ID]; !ok || p.Activo || p.PrecioVentaCentavos == nil || *p.PrecioVentaCentavos != 100_000 {
+			t.Errorf("hielo de baja = %+v (ok=%v); quiero Activo=false y precio 100000", p, ok)
+		}
+		if p, ok := porID[coca.ID]; !ok || !p.Activo || p.Tipo != dominio.TipoNormal || p.PrecioVentaCentavos == nil || *p.PrecioVentaCentavos != 150_000 {
+			t.Errorf("coca activo = %+v (ok=%v)", p, ok)
+		}
+		if p, ok := porID[panID]; !ok || !p.Activo || p.Tipo != dominio.TipoPrecioLibre || p.CodigoGenerico == nil || *p.CodigoGenerico != "02" || p.RubroNombre != "Panadería" {
+			t.Errorf("pan 02 = %+v (ok=%v)", p, ok)
+		}
+	})
+}

@@ -75,19 +75,22 @@ func (*Repositorio) BorrarCodigo(ctx context.Context, q db.Ejecutor, codigo stri
 }
 
 // BuscarActivoPorCodigoBarra busca un producto activo por código de barras,
-// trayendo su rubro y los datos de pack del código.
+// trayendo su rubro, categoría y los datos de pack del código.
 func (*Repositorio) BuscarActivoPorCodigoBarra(ctx context.Context, q db.Ejecutor, codigo string) (servicio.ProductoParaVenta, bool, error) {
 	var (
-		rubroID      int64
-		unidadesPack int64
-		precioPack   sql.NullInt64
+		rubroID         int64
+		rubroNombre     string
+		categoriaNombre string
+		unidadesPack    int64
+		precioPack      sql.NullInt64
 	)
-	p, err := leerProductoConExtras(q.QueryRowContext(ctx, `SELECT `+columnasProductoPrefijo("p.")+`, c.rubro_id, cb.unidades_por_pack, cb.precio_pack_centavos
+	p, err := leerProductoConExtras(q.QueryRowContext(ctx, `SELECT `+columnasProductoPrefijo("p.")+`, c.rubro_id, r.nombre, c.nombre, cb.unidades_por_pack, cb.precio_pack_centavos
 		FROM codigo_barra cb
 		JOIN producto p ON p.id = cb.producto_id
 		JOIN categoria c ON c.id = p.categoria_id
-		WHERE cb.codigo = ? AND p.activo = 1 AND p.deleted_at IS NULL`, codigo),
-		&rubroID, &unidadesPack, &precioPack)
+		JOIN rubro r ON r.id = c.rubro_id
+		WHERE cb.codigo = ? AND p.activo = 1 AND p.deleted_at IS NULL AND c.deleted_at IS NULL AND r.deleted_at IS NULL`, codigo),
+		&rubroID, &rubroNombre, &categoriaNombre, &unidadesPack, &precioPack)
 	if errors.Is(err, sql.ErrNoRows) {
 		return servicio.ProductoParaVenta{}, false, nil
 	}
@@ -97,6 +100,8 @@ func (*Repositorio) BuscarActivoPorCodigoBarra(ctx context.Context, q db.Ejecuto
 	return servicio.ProductoParaVenta{
 		Producto:           p,
 		RubroID:            rubroID,
+		RubroNombre:        rubroNombre,
+		CategoriaNombre:    categoriaNombre,
 		UnidadesPorPack:    unidadesPack,
 		PrecioPackCentavos: enteroNulo[dinero.Centavos](precioPack),
 	}, true, nil

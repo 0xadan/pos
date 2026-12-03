@@ -5,19 +5,28 @@
 import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
 import { crearAudioWeb, type ReproductorAudio } from '../lib/audio'
 import { MAX_IMPORTE_CENTAVOS, MAX_MULTIPLICADOR } from '../lib/dinero'
+import type { ClientePanel, ProductoCodigoCaja } from '../lib/panel'
 import {
   crearClienteTicket,
   type ClienteTicket,
   type OrigenCodigo,
+  type PedidoAgregarPesable,
   type PedidoProductoRapido,
   type VentaTicket,
 } from '../lib/ticket'
 import type { EstadoConexion } from '../lib/ws'
 import { parsearEntradaCodigo } from '../teclado/caja'
+import { clientePanel } from './panel.svelte'
 import { api } from './sesion.svelte'
 import type { CargaTurno } from './turno.svelte'
 
 export type ResultadoEscanear = 'agregado' | 'pedir_importe' | 'inexistente' | 'aviso' | 'error'
+
+export type ResultadoConsultaCodigo =
+  | { tipo: 'generico'; producto: ProductoCodigoCaja; multiplicador: number }
+  | { tipo: 'pesable'; producto: ProductoCodigoCaja }
+  | { tipo: 'aviso' }
+  | { tipo: 'error' }
 
 export interface EstadoTicketDatos {
   venta: VentaTicket | null
@@ -46,6 +55,10 @@ export interface EstadoTicket {
   escanear(entrada: string, origen: OrigenCodigo, importeCentavos?: number | null): Promise<ResultadoEscanear>
   suprimirSeleccionado(): Promise<void>
   crearProductoRapido(p: Omit<PedidoProductoRapido, 'multiplicador'>): Promise<boolean>
+  consultarCodigo(entrada: string): Promise<ResultadoConsultaCodigo>
+  agregarPesable(p: PedidoAgregarPesable): Promise<boolean>
+  agregarProductoPanel(productoId: number): Promise<boolean>
+  rechazarMultiplicadorPesable(): void
 }
 
 function seleccionPorDefecto(v: VentaTicket | null): number | null {
@@ -56,7 +69,11 @@ function seleccionPorDefecto(v: VentaTicket | null): number | null {
   return v.items[v.items.length - 1].id
 }
 
-export function crearEstadoTicket(cliente: ClienteTicket, audio: ReproductorAudio): EstadoTicket {
+export function crearEstadoTicket(
+  cliente: ClienteTicket,
+  audio: ReproductorAudio,
+  panel?: Pick<ClientePanel, 'consultarCodigo'>,
+): EstadoTicket {
   const estado = $state<EstadoTicketDatos>({
     venta: null,
     cargando: false,
@@ -298,8 +315,125 @@ export function crearEstadoTicket(cliente: ClienteTicket, audio: ReproductorAudi
         estado.enviando = false
       }
     },
+
+    async consultarCodigo(entrada) {
+      if (estado.enviando || panel === undefined) return { tipo: 'error' }
+      const parsed = parsearEntradaCodigo(entrada)
+      if (parsed === null) {
+        audio.error()
+        estado.codigoInexistente = null
+        estado.error = 'Ingresá un código válido.'
+        return { tipo: 'error' }
+      }
+
+      const tieneMult = entrada.includes('*')
+      const mult = tieneMult ? parsed.multiplicador : estado.multiplicador
+
+      if (parsed.esPLU && mult > 1) {
+        audio.error()
+        estado.codigoInexistente = null
+        estado.aviso = null
+        estado.error = 'El multiplicador no aplica a productos pesables.'
+        return { tipo: 'error' }
+      }
+
+      estado.enviando = true
+      estado.error = null
+      estado.aviso = null
+      estado.codigoInexistente = null
+      try {
+        const producto = await panel.consultarCodigo(parsed.codigo)
+        if (producto.tipo === 'PESABLE') {
+          if (mult > 1) {
+            audio.error()
+            estado.error = 'El multiplicador no aplica a productos pesables.'
+            return { tipo: 'error' }
+          }
+          return { tipo: 'pesable', producto }
+        }
+        if (tieneMult) estado.multiplicador = mult
+        return { tipo: 'generico', producto, multiplicador: mult }
+      } catch (e) {
+        audio.error()
+        if (e instanceof ErrorApi) {
+          if (
+            e.codigo === 'generico_no_cargado' ||
+            e.codigo === 'plu_no_cargado' ||
+            e.codigo === 'pesable_sin_precio' ||
+            e.codigo === 'no_disponible'
+          ) {
+            estado.aviso = e.message
+            estado.codigoInexistente = null
+            estado.multiplicador = 1
+            estado.error = null
+            return { tipo: 'aviso' }
+          }
+          estado.error = e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
+          estado.codigoInexistente = null
+          return { tipo: 'error' }
+        }
+        estado.error = MENSAJE_GENERICO
+        return { tipo: 'error' }
+      } finally {
+        estado.enviando = false
+      }
+    },
+
+    async agregarPesable(p) {
+      if (estado.enviando) return false
+      estado.enviando = true
+      estado.error = null
+      estado.aviso = null
+      estado.codigoInexistente = null
+      try {
+        const v = await cliente.agregarPesable(p)
+        lectura++
+        estado.venta = v
+        estado.itemSeleccionadoId = seleccionPorDefecto(v)
+        estado.multiplicador = 1
+        estado.error = null
+        return true
+      } catch (e) {
+        audio.error()
+        estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+        return false
+      } finally {
+        estado.enviando = false
+      }
+    },
+
+    async agregarProductoPanel(productoId) {
+      if (estado.enviando) return false
+      const mult = estado.multiplicador
+      estado.enviando = true
+      estado.error = null
+      estado.aviso = null
+      estado.codigoInexistente = null
+      try {
+        const v = await cliente.agregarProducto({ productoId, multiplicador: mult })
+        lectura++
+        estado.venta = v
+        estado.itemSeleccionadoId = seleccionPorDefecto(v)
+        estado.multiplicador = 1
+        estado.error = null
+        return true
+      } catch (e) {
+        audio.error()
+        estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+        return false
+      } finally {
+        estado.enviando = false
+      }
+    },
+
+    rechazarMultiplicadorPesable() {
+      audio.error()
+      estado.codigoInexistente = null
+      estado.aviso = null
+      estado.error = 'El multiplicador no aplica a productos pesables.'
+    },
   }
 }
 
 export const clienteTicket = crearClienteTicket(api)
-export const ticket = crearEstadoTicket(clienteTicket, crearAudioWeb())
+export const ticket = crearEstadoTicket(clienteTicket, crearAudioWeb(), clientePanel)

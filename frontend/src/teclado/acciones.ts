@@ -12,4 +12,9 @@ export const ACCIONES_IMPLEMENTADAS: ReadonlySet<string> = new Set([
   'borrar_item',
   'linea_anterior',
   'linea_siguiente',
+  'panel_pestana_1',
+  'panel_pestana_2',
+  'panel_pestana_3',
+  'panel_pestana_4',
+  'panel_pestana_5',
 ])

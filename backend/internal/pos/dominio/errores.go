@@ -12,11 +12,21 @@ type Error struct {
 
 func (e *Error) Error() string { return e.Codigo + ": " + e.Mensaje }
 
+// Is permite comparar errores construidos (como GenericoNoCargado y PLUNoCargado)
+// con errors.Is manteniendo identidad de código y mensaje.
+func (e *Error) Is(target error) bool {
+	t, ok := target.(*Error)
+	return ok && e != nil && t != nil && e.Codigo == t.Codigo && e.Mensaje == t.Mensaje
+}
+
 // Códigos de API del módulo pos.
 const (
 	CodigoDatosInvalidos      = "datos_invalidos"
 	CodigoNoExiste            = "no_existe"
 	CodigoCodigoInexistente   = "codigo_inexistente"
+	CodigoGenericoNoCargado   = "generico_no_cargado"
+	CodigoPLUNoCargado        = "plu_no_cargado"
+	CodigoPesableSinPrecio    = "pesable_sin_precio"
 	CodigoSinTurno            = "sin_turno"
 	CodigoNoDisponible        = "no_disponible"
 	CodigoTransicionInvalida  = "transicion_invalida"
@@ -28,6 +38,7 @@ const (
 var (
 	ErrNoExiste            = &Error{CodigoNoExiste, "Eso no existe en el ticket."}
 	ErrCodigoInexistente   = &Error{CodigoCodigoInexistente, "Ese código no existe."}
+	ErrPesableSinPrecio    = &Error{CodigoPesableSinPrecio, "Ese pesable no tiene precio por kilo cargado."}
 	ErrSinTurno            = &Error{CodigoSinTurno, "Abrí la caja con F antes de vender."}
 	ErrNoDisponible        = &Error{CodigoNoDisponible, "Los pesables por código llegan en una próxima versión."}
 	ErrTransicionInvalida  = &Error{CodigoTransicionInvalida, "No se puede hacer ese cambio en el estado actual de la venta."}
@@ -38,4 +49,14 @@ var (
 // DatosInvalidos devuelve un error datos_invalidos con un mensaje claro para el cajero.
 func DatosInvalidos(mensaje string) *Error {
 	return &Error{CodigoDatosInvalidos, mensaje}
+}
+
+// GenericoNoCargado indica que un código genérico 01–09 no tiene un producto activo asignado (RN-20).
+func GenericoNoCargado(codigo string) *Error {
+	return &Error{CodigoGenericoNoCargado, "No hay un genérico cargado con el código " + codigo + "."}
+}
+
+// PLUNoCargado indica que un PLU 100–399 no tiene un pesable activo asignado (RN-20, RF-63).
+func PLUNoCargado(plu string) *Error {
+	return &Error{CodigoPLUNoCargado, "No hay un pesable cargado con el PLU " + plu + "."}
 }

@@ -1,0 +1,36 @@
+{
+  "importe_linea": [
+    { "nombre": "HU-02: $12.000/kg x 250 g = $3.000", "precio_kg_centavos": 1200000, "gramos_milesimas": 250, "esperado_centavos": 300000 },
+    { "nombre": "1 kg exacto", "precio_kg_centavos": 1200000, "gramos_milesimas": 1000, "esperado_centavos": 1200000 },
+    { "nombre": "1,500 kg (> 1 kg)", "precio_kg_centavos": 1200000, "gramos_milesimas": 1500, "esperado_centavos": 1800000 },
+    { "nombre": "borde 0 g = $0", "precio_kg_centavos": 1200000, "gramos_milesimas": 0, "esperado_centavos": 0 },
+    { "nombre": "control CP-40: 83 g recalculados darían $996", "precio_kg_centavos": 1200000, "gramos_milesimas": 83, "esperado_centavos": 99600 },
+    { "nombre": "mitad positiva 2,5 -> 3", "precio_kg_centavos": 5, "gramos_milesimas": 500, "esperado_centavos": 3 },
+    { "nombre": "mitad negativa -2,5 -> -3", "precio_kg_centavos": 5, "gramos_milesimas": -500, "esperado_centavos": -3 },
+    { "nombre": "borde 0,5 -> 1", "precio_kg_centavos": 1, "gramos_milesimas": 500, "esperado_centavos": 1 },
+    { "nombre": "borde -0,5 -> -1", "precio_kg_centavos": 1, "gramos_milesimas": -500, "esperado_centavos": -1 },
+    { "nombre": "borde debajo de mitad 0,499 -> 0", "precio_kg_centavos": 1, "gramos_milesimas": 499, "esperado_centavos": 0 },
+    { "nombre": "borde negativo -0,499 -> 0", "precio_kg_centavos": 1, "gramos_milesimas": -499, "esperado_centavos": 0 },
+    { "nombre": "precio $0", "precio_kg_centavos": 0, "gramos_milesimas": 250, "esperado_centavos": 0 },
+    { "nombre": "producto intermedio > 2^53 sin float", "precio_kg_centavos": 10000000000, "gramos_milesimas": 1000000, "esperado_centavos": 10000000000000 }
+  ],
+  "gramos_por_importe": [
+    { "nombre": "CP-40: $1.000 a $12.000/kg -> 83 g sin recálculo a $996", "importe_centavos": 100000, "precio_kg_centavos": 1200000, "esperado_gramos": 83, "subtotal_esperado_centavos": 100000, "no_recalcula": true },
+    { "nombre": "HU-02: $3.000 a $12.000/kg -> 250 g", "importe_centavos": 300000, "precio_kg_centavos": 1200000, "esperado_gramos": 250, "subtotal_esperado_centavos": 300000, "no_recalcula": false },
+    { "nombre": "mitad 83,5 g -> 84 g", "importe_centavos": 100200, "precio_kg_centavos": 1200000, "esperado_gramos": 84, "subtotal_esperado_centavos": 100200, "no_recalcula": true },
+    { "nombre": "mitad 2,5 g -> 3 g", "importe_centavos": 3000, "precio_kg_centavos": 1200000, "esperado_gramos": 3, "subtotal_esperado_centavos": 3000, "no_recalcula": true },
+    { "nombre": "borde 0,5 g -> 1 g", "importe_centavos": 600, "precio_kg_centavos": 1200000, "esperado_gramos": 1, "subtotal_esperado_centavos": 600, "no_recalcula": true },
+    { "nombre": "borde < 0,5 g -> 0 g", "importe_centavos": 500, "precio_kg_centavos": 1200000, "esperado_gramos": 0, "subtotal_esperado_centavos": 500, "no_recalcula": true },
+    { "nombre": "borde $1 a $12.000/kg -> 0 g", "importe_centavos": 100, "precio_kg_centavos": 1200000, "esperado_gramos": 0, "subtotal_esperado_centavos": 100, "no_recalcula": true },
+    { "nombre": "borde importe $0 -> 0 g", "importe_centavos": 0, "precio_kg_centavos": 1200000, "esperado_gramos": 0, "subtotal_esperado_centavos": 0, "no_recalcula": false },
+    { "nombre": "importe tope $100.000.000 a $12.000/kg", "importe_centavos": 10000000000, "precio_kg_centavos": 1200000, "esperado_gramos": 8333333, "subtotal_esperado_centavos": 10000000000, "no_recalcula": true }
+  ],
+  "precio_cada_100g": [
+    { "nombre": "RF-63 Fiambrería: $12.000/kg -> $1.200 / 100 g", "precio_kg_centavos": 1200000, "esperado_centavos": 120000 },
+    { "nombre": "$1.255/kg -> $125,50 / 100 g", "precio_kg_centavos": 125500, "esperado_centavos": 12550 },
+    { "nombre": "mitad 2,5 -> 3 / 100 g", "precio_kg_centavos": 25, "esperado_centavos": 3 },
+    { "nombre": "mitad 1,5 -> 2 / 100 g", "precio_kg_centavos": 15, "esperado_centavos": 2 },
+    { "nombre": "debajo mitad 1,4 -> 1 / 100 g", "precio_kg_centavos": 14, "esperado_centavos": 1 },
+    { "nombre": "precio $0 -> $0 / 100 g", "precio_kg_centavos": 0, "esperado_centavos": 0 }
+  ]
+}

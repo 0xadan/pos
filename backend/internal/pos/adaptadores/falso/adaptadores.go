@@ -14,9 +14,10 @@ import (
 
 // Turno es un VerificadorTurno falso programable.
 type Turno struct {
-	mu      sync.Mutex
-	turnoID int64
-	falla   error
+	mu        sync.Mutex
+	turnoID   int64
+	masUsados []servicio.MasUsadoTurno
+	falla     error
 }
 
 var _ servicio.VerificadorTurno = (*Turno)(nil)
@@ -33,7 +34,14 @@ func (t *Turno) FijarTurno(turnoID int64) {
 	t.turnoID = turnoID
 }
 
-// FallarCon hace que ExigirTurnoAbierto devuelva err (nil vuelve a la normalidad).
+// FijarMasUsados configura la lista simulada de Más usados del turno.
+func (t *Turno) FijarMasUsados(lista ...servicio.MasUsadoTurno) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.masUsados = append([]servicio.MasUsadoTurno(nil), lista...)
+}
+
+// FallarCon hace que ExigirTurnoAbierto y MasUsadosDeTurno devuelvan err (nil vuelve a la normalidad).
 func (t *Turno) FallarCon(err error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -53,12 +61,30 @@ func (t *Turno) ExigirTurnoAbierto(context.Context, db.Ejecutor) (int64, error) 
 	return t.turnoID, nil
 }
 
+// MasUsadosDeTurno simula la lectura de Más usados del turno abierto.
+func (t *Turno) MasUsadosDeTurno(_ context.Context, _ db.Ejecutor, turnoID int64) ([]servicio.MasUsadoTurno, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.falla != nil {
+		return nil, t.falla
+	}
+	if t.turnoID <= 0 || t.turnoID != turnoID {
+		return nil, dominio.ErrSinTurno
+	}
+	out := make([]servicio.MasUsadoTurno, len(t.masUsados))
+	copy(out, t.masUsados)
+	return out, nil
+}
+
 // Catalogo es un puerto Catalogo falso programable en memoria.
 type Catalogo struct {
 	mu        sync.Mutex
 	porCodigo map[string]dominio.ProductoTicket
 	porRef    map[string]dominio.ProductoTicket
 	porGen    map[string]dominio.ProductoTicket
+	porPLU    map[int64]dominio.ProductoTicket
+	porID     map[int64]dominio.ProductoTicket
+	panel     map[int64]dominio.ProductoPanel
 	siguiente int64
 	falla     error
 }
@@ -71,6 +97,9 @@ func NuevoCatalogo() *Catalogo {
 		porCodigo: map[string]dominio.ProductoTicket{},
 		porRef:    map[string]dominio.ProductoTicket{},
 		porGen:    map[string]dominio.ProductoTicket{},
+		porPLU:    map[int64]dominio.ProductoTicket{},
+		porID:     map[int64]dominio.ProductoTicket{},
+		panel:     map[int64]dominio.ProductoPanel{},
 		siguiente: 1000,
 	}
 }
@@ -87,6 +116,9 @@ func (c *Catalogo) AgregarCodigoBarra(codigo string, p dominio.ProductoTicket) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.porCodigo[codigo] = p
+	if p.ProductoID > 0 {
+		c.porID[p.ProductoID] = p
+	}
 }
 
 // AgregarReferencia registra un producto para búsqueda por referencia.
@@ -94,6 +126,9 @@ func (c *Catalogo) AgregarReferencia(ref string, p dominio.ProductoTicket) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.porRef[ref] = p
+	if p.ProductoID > 0 {
+		c.porID[p.ProductoID] = p
+	}
 }
 
 // AgregarGenerico registra un producto para búsqueda por genérico.
@@ -101,6 +136,26 @@ func (c *Catalogo) AgregarGenerico(codigo string, p dominio.ProductoTicket) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.porGen[codigo] = p
+	if p.ProductoID > 0 {
+		c.porID[p.ProductoID] = p
+	}
+}
+
+// AgregarPesable registra un producto para búsqueda por PLU e ID.
+func (c *Catalogo) AgregarPesable(plu int64, p dominio.ProductoTicket) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.porPLU[plu] = p
+	if p.ProductoID > 0 {
+		c.porID[p.ProductoID] = p
+	}
+}
+
+// AgregarProductoPanel registra un producto en el panel lateral falso.
+func (c *Catalogo) AgregarProductoPanel(p dominio.ProductoPanel) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.panel[p.ProductoID] = p
 }
 
 // BuscarActivoPorCodigoBarra busca en memoria por código de barras.
@@ -136,6 +191,60 @@ func (c *Catalogo) BuscarActivoPorGenerico(_ context.Context, _ db.Ejecutor, cod
 	return p, ok, nil
 }
 
+// BuscarActivoPorPLU busca en memoria por PLU.
+func (c *Catalogo) BuscarActivoPorPLU(_ context.Context, _ db.Ejecutor, plu int64) (dominio.ProductoTicket, bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.falla != nil {
+		return dominio.ProductoTicket{}, false, c.falla
+	}
+	p, ok := c.porPLU[plu]
+	return p, ok, nil
+}
+
+// BuscarActivoPorID busca en memoria por ID.
+func (c *Catalogo) BuscarActivoPorID(_ context.Context, _ db.Ejecutor, id int64) (dominio.ProductoTicket, bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.falla != nil {
+		return dominio.ProductoTicket{}, false, c.falla
+	}
+	p, ok := c.porID[id]
+	return p, ok, nil
+}
+
+// ListarProductosPanel lista los genéricos y pesables activos del catálogo falso.
+func (c *Catalogo) ListarProductosPanel(_ context.Context, _ db.Ejecutor) ([]dominio.ProductoPanel, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.falla != nil {
+		return nil, c.falla
+	}
+	out := make([]dominio.ProductoPanel, 0, len(c.panel))
+	for _, p := range c.panel {
+		if p.Activo && (p.Tipo == "PRECIO_LIBRE" || p.Tipo == "PESABLE") {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
+// LeerProductosPanelPorIDs devuelve las fichas de panel para los IDs solicitados.
+func (c *Catalogo) LeerProductosPanelPorIDs(_ context.Context, _ db.Ejecutor, ids []int64) ([]dominio.ProductoPanel, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.falla != nil {
+		return nil, c.falla
+	}
+	out := make([]dominio.ProductoPanel, 0, len(ids))
+	for _, id := range ids {
+		if p, ok := c.panel[id]; ok {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
 // CrearProductoConCodigoTx crea en memoria el producto rápido y lo registra por código.
 func (c *Catalogo) CrearProductoConCodigoTx(_ context.Context, _ db.Ejecutor, d servicio.AltaProductoRapido) (servicio.ProductoRapidoCreado, error) {
 	c.mu.Lock()
@@ -149,7 +258,7 @@ func (c *Catalogo) CrearProductoConCodigoTx(_ context.Context, _ db.Ejecutor, d 
 	c.siguiente++
 	id := c.siguiente
 	precio := d.PrecioVentaCentavos
-	c.porCodigo[d.Codigo] = dominio.ProductoTicket{
+	prod := dominio.ProductoTicket{
 		ProductoID:          id,
 		RubroID:             1,
 		Nombre:              d.Nombre,
@@ -159,6 +268,8 @@ func (c *Catalogo) CrearProductoConCodigoTx(_ context.Context, _ db.Ejecutor, d 
 		CostoReal:           d.CostoCentavos > 0,
 		UnidadesPorPack:     1,
 	}
+	c.porCodigo[d.Codigo] = prod
+	c.porID[id] = prod
 	return servicio.ProductoRapidoCreado{
 		ID:                  id,
 		RubroID:             1,

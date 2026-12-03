@@ -534,3 +534,90 @@ func TestExigirTurnoAbierto_A1(t *testing.T) {
 		}
 	}
 }
+
+// RF-20, RF-59, RF-63: MasUsadosDeTurno(ctx, q, turnoID) dentro de una
+// transacción EnLectura externa respeta el orden de posicion fijado al abrir,
+// refleja bajas posteriores (Activo=false) y falla si el turno no coincide o
+// está cerrado.
+func TestMasUsadosDeTurno_EnLectura_RF63(t *testing.T) {
+	e := nuevoEntorno(t)
+	ctx := t.Context()
+
+	// Sin turno abierto -> ErrSinTurno.
+	if err := e.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		_, err := e.svc.MasUsadosDeTurno(ctx, q, 1)
+		if !errors.Is(err, dominio.ErrSinTurno) {
+			t.Errorf("sin turno = %v; quiero ErrSinTurno", err)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	hielo := e.suelto("Hielo 2 kg")
+	jamon := e.pesable("Jamón cocido", 120)
+	e.ventas.Fijar(
+		vendido(1, jamon, time.Hour),
+		vendido(2, jamon, 2*time.Hour),
+		vendido(3, hielo, 3*time.Hour),
+	)
+	t1 := e.abrir(2_000_000)
+
+	// Baja posterior de Hielo: no sale del snapshot, se refleja Activo=false.
+	e.reloj.Avanzar(time.Minute)
+	e.desactivar(hielo)
+
+	quiero := append([]int64{jamon, hielo}, e.genericosIniciales()...)
+	if err := e.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		lista, err := e.svc.MasUsadosDeTurno(ctx, q, t1.ID)
+		if err != nil {
+			return fmt.Errorf("MasUsadosDeTurno(%d): %w", t1.ID, err)
+		}
+		quiereIDs(t, "MasUsadosDeTurno orden por posicion", idsDe(lista), quiero)
+		for i, p := range lista {
+			if p.Posicion != i+1 {
+				t.Errorf("ítem %d: posicion=%d; quiero %d", i, p.Posicion, i+1)
+			}
+		}
+		if lista[1].ProductoID != hielo || lista[1].Activo {
+			t.Errorf("posición 2 = %+v; quiero hielo (%d) con Activo=false", lista[1], hielo)
+		}
+		if !lista[0].Activo {
+			t.Errorf("jamon debía seguir activo: %+v", lista[0])
+		}
+		if _, err := e.svc.MasUsadosDeTurno(ctx, q, t1.ID+999); !errors.Is(err, dominio.ErrSinTurno) {
+			t.Errorf("turno distinto (%d) = %v; quiero ErrSinTurno", t1.ID+999, err)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Cerrado t1 -> falla.
+	e.cerrar(t1.ID)
+	if err := e.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		if _, err := e.svc.MasUsadosDeTurno(ctx, q, t1.ID); !errors.Is(err, dominio.ErrSinTurno) {
+			t.Errorf("turno cerrado = %v; quiero ErrSinTurno", err)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Abierto t2 -> consultar por t1 sigue fallando; consultar por t2 devuelve su propia lista.
+	e.reloj.Avanzar(time.Minute)
+	t2 := e.abrir(1_000_000)
+	if err := e.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		if _, err := e.svc.MasUsadosDeTurno(ctx, q, t1.ID); !errors.Is(err, dominio.ErrSinTurno) {
+			t.Errorf("t1 viejo con t2 abierto = %v; quiero ErrSinTurno", err)
+		}
+		lista2, err := e.svc.MasUsadosDeTurno(ctx, q, t2.ID)
+		if err != nil {
+			return err
+		}
+		quiereIDs(t, "MasUsadosDeTurno(t2)", idsDe(lista2), append([]int64{jamon}, e.genericosIniciales()...))
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}

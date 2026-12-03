@@ -353,6 +353,35 @@ func (s *Servicio) BuscarActivoPorGenerico(ctx context.Context, q db.Ejecutor, c
 	return s.repo.BuscarActivoPorGenerico(ctx, s.ejecutorLectura(q), codigo)
 }
 
+// BuscarActivoPorPLU busca un producto activo por PLU (100–399) con rubro y categoría (RF-63, RN-20).
+func (s *Servicio) BuscarActivoPorPLU(ctx context.Context, q db.Ejecutor, plu int64) (ProductoParaVenta, bool, error) {
+	if plu < dominio.PLUMinimo || plu > dominio.PLUMaximo {
+		return ProductoParaVenta{}, false, nil
+	}
+	return s.repo.BuscarActivoPorPLU(ctx, s.ejecutorLectura(q), plu)
+}
+
+// BuscarActivoPorID busca un producto activo por id con rubro y categoría (RF-63).
+func (s *Servicio) BuscarActivoPorID(ctx context.Context, q db.Ejecutor, id int64) (ProductoParaVenta, bool, error) {
+	if id <= 0 {
+		return ProductoParaVenta{}, false, nil
+	}
+	return s.repo.BuscarActivoPorID(ctx, s.ejecutorLectura(q), id)
+}
+
+// ListarProductosPanel lista los genéricos y pesables activos con categoría y rubro activos (RF-63).
+func (s *Servicio) ListarProductosPanel(ctx context.Context, q db.Ejecutor) ([]ProductoPanel, error) {
+	return s.repo.ListarProductosPanel(ctx, s.ejecutorLectura(q))
+}
+
+// LeerProductosPanelPorIDs lee los datos de panel para los IDs indicados, conservando dados de baja (RF-63).
+func (s *Servicio) LeerProductosPanelPorIDs(ctx context.Context, q db.Ejecutor, ids []int64) ([]ProductoPanel, error) {
+	if len(ids) == 0 {
+		return []ProductoPanel{}, nil
+	}
+	return s.repo.LeerProductosPanelPorIDs(ctx, s.ejecutorLectura(q), ids)
+}
+
 // CrearProductoConCodigoTx da de alta un producto NORMAL y su código de barras
 // dentro de la transacción de quien llama (CP-02, RNF-14).
 func (s *Servicio) CrearProductoConCodigoTx(ctx context.Context, tx db.Ejecutor, d DatosProductoRapido) (ProductoRapido, error) {

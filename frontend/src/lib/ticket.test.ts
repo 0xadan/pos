@@ -62,12 +62,23 @@
 //     costoCentavos?: number
 //     multiplicador?: number
 //   }
+//   export interface PedidoAgregarPesable {
+//     productoId: number
+//     gramosMilesimas?: number
+//     importeCentavos?: number
+//   }
+//   export interface PedidoAgregarProducto {
+//     productoId: number
+//     multiplicador?: number
+//   }
 //   export interface ClienteTicket {
 //     obtener(): Promise<VentaTicket | null>
 //     escanear(p: PedidoEscanear): Promise<VentaTicket>
 //     suprimirItem(itemId: number): Promise<VentaTicket>
 //     crearProductoRapido(p: PedidoProductoRapido): Promise<{ venta: VentaTicket; producto: ProductoRapidoCreado }>
 //     listarCategoriasActivas(): Promise<CategoriaActiva[]>
+//     agregarPesable(p: PedidoAgregarPesable): Promise<VentaTicket>
+//     agregarProducto(p: PedidoAgregarProducto): Promise<VentaTicket>
 //   }
 //   export function crearClienteTicket(api: Api): ClienteTicket
 import { describe, expect, it, vi } from 'vitest'
@@ -300,5 +311,164 @@ describe('ticket API: listarCategoriasActivas', () => {
       { id: 1, rubroId: 1, nombre: 'General', margenObjetivoPb: 3000 },
       { id: 2, rubroId: 1, nombre: 'Almacén', margenObjetivoPb: 3000 },
     ])
+  })
+})
+
+// RF-29, RF-60, RF-63, RF-68, RN-06, RNF-12, HU-02, CP-40:
+// POST /api/caja/ticket/pesables por gramos o por importe sin recálculo ni reintentos.
+describe('ticket API: agregarPesable', () => {
+  const VENTA_PESABLE_GRAMOS = {
+    ...VENTA_JSON,
+    total_bruto_centavos: 300_000,
+    total_final_centavos: 300_000,
+    unidades: 1,
+    ultimo_item_id: 5,
+    items: [
+      {
+        id: 5,
+        producto_id: 11,
+        tipo: 'PESABLE' as const,
+        descripcion: 'Jamón cocido',
+        cantidad_milesimas: 250,
+        unidades_por_pack: 1,
+        precio_unitario_centavos: 1_200_000,
+        importe_centavos: 300_000,
+      },
+    ],
+  }
+
+  const VENTA_PESABLE_CP40 = {
+    ...VENTA_JSON,
+    total_bruto_centavos: 100_000,
+    total_final_centavos: 100_000,
+    unidades: 1,
+    ultimo_item_id: 6,
+    items: [
+      {
+        id: 6,
+        producto_id: 11,
+        tipo: 'PESABLE' as const,
+        descripcion: 'Jamón cocido',
+        cantidad_milesimas: 83,
+        unidades_por_pack: 1,
+        precio_unitario_centavos: 1_200_000,
+        importe_centavos: 100_000,
+      },
+    ],
+  }
+
+  it('envía solo gramos_milesimas o solo importe_centavos (CP-40) y mapea la venta', async () => {
+    const f = fetchFalso(
+      respuesta(200, { venta: VENTA_PESABLE_GRAMOS }),
+      respuesta(200, { venta: VENTA_PESABLE_CP40 }),
+    )
+    const c = cliente(f)
+
+    const vGramos = await c.agregarPesable({ productoId: 11, gramosMilesimas: 250 })
+    expect(f.mock.calls[0][0]).toBe('/api/caja/ticket/pesables')
+    expect(f.mock.calls[0][1]?.method).toBe('POST')
+    const body1 = JSON.parse(String(f.mock.calls[0][1]?.body))
+    expect(body1).toEqual({ producto_id: 11, gramos_milesimas: 250 })
+    expect('importe_centavos' in body1).toBe(false)
+    expect(vGramos.items[0]).toMatchObject({
+      id: 5,
+      productoId: 11,
+      tipo: 'PESABLE',
+      cantidadMilesimas: 250,
+      precioUnitarioCentavos: 1_200_000,
+      importeCentavos: 300_000,
+    })
+
+    const vCP40 = await c.agregarPesable({ productoId: 11, importeCentavos: 100_000 })
+    expect(f.mock.calls[1][0]).toBe('/api/caja/ticket/pesables')
+    const body2 = JSON.parse(String(f.mock.calls[1][1]?.body))
+    expect(body2).toEqual({ producto_id: 11, importe_centavos: 100_000 })
+    expect('gramos_milesimas' in body2).toBe(false)
+    expect(vCP40.items[0]).toMatchObject({
+      id: 6,
+      tipo: 'PESABLE',
+      cantidadMilesimas: 83,
+      importeCentavos: 100_000,
+    })
+  })
+
+  it('exige enteros estrictos y exactamente un campo antes de llamar a fetch; no reintenta POST', async () => {
+    const fNoLlamar = fetchFalso(respuesta(200, { venta: VENTA_PESABLE_GRAMOS }))
+    const cNoLlamar = cliente(fNoLlamar)
+
+    const invalidos = [
+      { productoId: 11 },
+      { productoId: 11, gramosMilesimas: 250, importeCentavos: 300_000 },
+      { productoId: 0, gramosMilesimas: 250 },
+      { productoId: 1.5, gramosMilesimas: 250 },
+      { productoId: 11, gramosMilesimas: 0 },
+      { productoId: 11, gramosMilesimas: -10 },
+      { productoId: 11, gramosMilesimas: 1_000_001 },
+      { productoId: 11, gramosMilesimas: 250.5 },
+      { productoId: 11, gramosMilesimas: Number.NaN },
+      { productoId: 11, importeCentavos: 0 },
+      { productoId: 11, importeCentavos: -100 },
+      { productoId: 11, importeCentavos: 10_000_000_001 },
+      { productoId: 11, importeCentavos: 100.5 },
+      { productoId: 11, importeCentavos: Number.NaN },
+    ]
+    for (const p of invalidos) {
+      const err = await capturar(cNoLlamar.agregarPesable(p))
+      expect(err.codigo).toBe('datos_invalidos')
+    }
+    expect(fNoLlamar).not.toHaveBeenCalled()
+
+    const fError = fetchFalso(
+      respuesta(409, { error: { codigo: 'pesable_sin_precio', mensaje: 'Ese pesable no tiene precio por kilo cargado.' } }),
+    )
+    const errApi = await capturar(cliente(fError).agregarPesable({ productoId: 11, gramosMilesimas: 250 }))
+    expect(errApi.codigo).toBe('pesable_sin_precio')
+    expect(errApi.estado).toBe(409)
+
+    const fRed = fetchFalso(new TypeError('Failed to fetch'), respuesta(200, { venta: VENTA_PESABLE_GRAMOS }))
+    const errRed = await capturar(cliente(fRed).agregarPesable({ productoId: 11, gramosMilesimas: 250 }))
+    expect(errRed.codigo).toBe('sin_conexion')
+    expect(fRed).toHaveBeenCalledTimes(1)
+  })
+})
+
+// RF-01, RF-60, RF-63, RF-68, RNF-12: POST /api/caja/ticket/productos para
+// NORMAL sin código desde Más usados, con multiplicador y sin reintentos.
+describe('ticket API: agregarProducto', () => {
+  it('envía producto_id y multiplicador entero (default 1) y mapea la venta', async () => {
+    const f = fetchFalso(respuesta(200, { venta: VENTA_JSON }), respuesta(200, { venta: VENTA_JSON }))
+    const c = cliente(f)
+
+    expect(await c.agregarProducto({ productoId: 25 })).toEqual(VENTA_ESP)
+    expect(f.mock.calls[0][0]).toBe('/api/caja/ticket/productos')
+    expect(f.mock.calls[0][1]?.method).toBe('POST')
+    expect(JSON.parse(String(f.mock.calls[0][1]?.body))).toEqual({ producto_id: 25, multiplicador: 1 })
+
+    expect(await c.agregarProducto({ productoId: 25, multiplicador: 3 })).toEqual(VENTA_ESP)
+    expect(JSON.parse(String(f.mock.calls[1][1]?.body))).toEqual({ producto_id: 25, multiplicador: 3 })
+  })
+
+  it('rechaza valores no enteros o fuera de rango sin llamar y no reintenta POST', async () => {
+    const fNoLlamar = fetchFalso(respuesta(200, { venta: VENTA_JSON }))
+    const cNoLlamar = cliente(fNoLlamar)
+
+    for (const p of [
+      { productoId: 0 },
+      { productoId: -1 },
+      { productoId: 2.5 },
+      { productoId: 25, multiplicador: 0 },
+      { productoId: 25, multiplicador: -2 },
+      { productoId: 25, multiplicador: 1001 },
+      { productoId: 25, multiplicador: 1.5 },
+    ]) {
+      const err = await capturar(cNoLlamar.agregarProducto(p))
+      expect(err.codigo).toBe('datos_invalidos')
+    }
+    expect(fNoLlamar).not.toHaveBeenCalled()
+
+    const fRed = fetchFalso(new TypeError('Failed to fetch'), respuesta(200, { venta: VENTA_JSON }))
+    const errRed = await capturar(cliente(fRed).agregarProducto({ productoId: 25, multiplicador: 2 }))
+    expect(errRed.codigo).toBe('sin_conexion')
+    expect(fRed).toHaveBeenCalledTimes(1)
   })
 })

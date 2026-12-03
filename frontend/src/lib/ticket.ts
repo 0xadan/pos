@@ -2,7 +2,7 @@
 // RF-68, RN-20, RN-21, CP-01, CP-02, RNF-12). Sin reintentos automáticos en POST.
 // Plan T-PC1-10.
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
-import { MAX_IMPORTE_CENTAVOS, MAX_MULTIPLICADOR } from './dinero'
+import { MAX_GRAMOS_PESABLE, MAX_IMPORTE_CENTAVOS, MAX_MULTIPLICADOR } from './dinero'
 
 export type TipoItem = 'PRODUCTO' | 'GENERICO' | 'PESABLE' | 'AJUSTE' | 'SENA' | 'ENVASE'
 export type OrigenCodigo = 'lector' | 'teclado'
@@ -67,12 +67,25 @@ export interface PedidoProductoRapido {
   multiplicador?: number
 }
 
+export interface PedidoAgregarPesable {
+  productoId: number
+  gramosMilesimas?: number
+  importeCentavos?: number
+}
+
+export interface PedidoAgregarProducto {
+  productoId: number
+  multiplicador?: number
+}
+
 export interface ClienteTicket {
   obtener(): Promise<VentaTicket | null>
   escanear(p: PedidoEscanear): Promise<VentaTicket>
   suprimirItem(itemId: number): Promise<VentaTicket>
   crearProductoRapido(p: PedidoProductoRapido): Promise<{ venta: VentaTicket; producto: ProductoRapidoCreado }>
   listarCategoriasActivas(): Promise<CategoriaActiva[]>
+  agregarPesable(p: PedidoAgregarPesable): Promise<VentaTicket>
+  agregarProducto(p: PedidoAgregarProducto): Promise<VentaTicket>
 }
 
 interface ItemVentaJSON {
@@ -256,6 +269,56 @@ export function crearClienteTicket(api: Api): ClienteTicket {
           nombre: c.nombre,
           margenObjetivoPb: c.margen_objetivo_pb,
         }))
+    },
+
+    async agregarPesable(p) {
+      if (!Number.isSafeInteger(p.productoId) || p.productoId <= 0) {
+        throw new ErrorApi('datos_invalidos', 'Ese producto no es válido.', 0)
+      }
+      const tieneGramos = p.gramosMilesimas !== undefined
+      const tieneImporte = p.importeCentavos !== undefined
+      if (tieneGramos === tieneImporte) {
+        throw new ErrorApi('datos_invalidos', 'Indicá gramos o importe.', 0)
+      }
+
+      const cuerpo: { producto_id: number; gramos_milesimas?: number; importe_centavos?: number } = {
+        producto_id: p.productoId,
+      }
+      if (tieneGramos) {
+        exigirEnteroEnRango(
+          p.gramosMilesimas!,
+          1,
+          MAX_GRAMOS_PESABLE,
+          'Ingresá un peso entero entre 1 g y 1.000 kg.',
+        )
+        cuerpo.gramos_milesimas = p.gramosMilesimas
+      } else {
+        exigirEnteroEnRango(p.importeCentavos!, 1, MAX_IMPORTE_CENTAVOS, 'Ingresá un importe mayor a $0.')
+        cuerpo.importe_centavos = p.importeCentavos
+      }
+
+      const r = await api.pedir<RespuestaVentaJSON>('POST', '/api/caja/ticket/pesables', cuerpo)
+      if (r.venta === null) throw new ErrorApi('error_interno', MENSAJE_GENERICO, 0)
+      return mapearVenta(r.venta)
+    },
+
+    async agregarProducto(p) {
+      if (!Number.isSafeInteger(p.productoId) || p.productoId <= 0) {
+        throw new ErrorApi('datos_invalidos', 'Ese producto no es válido.', 0)
+      }
+      const multiplicador = p.multiplicador ?? 1
+      exigirEnteroEnRango(
+        multiplicador,
+        1,
+        MAX_MULTIPLICADOR,
+        'El multiplicador tiene que ser un entero entre 1 y 1000.',
+      )
+      const r = await api.pedir<RespuestaVentaJSON>('POST', '/api/caja/ticket/productos', {
+        producto_id: p.productoId,
+        multiplicador,
+      })
+      if (r.venta === null) throw new ErrorApi('error_interno', MENSAJE_GENERICO, 0)
+      return mapearVenta(r.venta)
     },
   }
 }

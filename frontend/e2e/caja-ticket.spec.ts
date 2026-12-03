@@ -168,11 +168,24 @@ test('ticket: CP-02 código inexistente, alerta sonora, ticket intacto y Crear p
   expect(ajenas).toEqual([])
 })
 
-// RN-20, RF-01: códigos 100-399 muestran aviso corto cerrable con Esc sin borrar ticket.
-test('ticket: código reservado 100-399 avisa próxima versión sin borrar ticket', async ({ page }) => {
+// RN-20, RF-01, RF-59, RF-63, @PC-1 HU-02: PLU 101 y genérico 07 sin cargar muestran aviso
+// corto sin alta rápida ni borrar el ticket, cerrable con Esc.
+test('ticket: PLU 101 y genérico 07 sin cargar avisan sin alta rápida ni borrar ticket', async ({ page }) => {
   await abrirEmparejada(page)
   await asegurarTurnoAbierto(page)
   await asegurarCocaCola(page)
+
+  // Asegura que no quede ningún pesable activo con PLU 101 antes de consultar 101.
+  const prodsRes = await page.request.get('/api/productos?tipo=PESABLE')
+  expect(prodsRes.status()).toBe(200)
+  const pesables = (await prodsRes.json()) as Array<{ id: number; plu: number | null; activo: boolean }>
+  for (const p of pesables) {
+    if (p.plu === 101 && p.activo) {
+      const baja = await page.request.post(`/api/productos/${p.id}/baja`, { headers: { Origin: ORIGEN } })
+      expect(baja.status()).toBe(204)
+    }
+  }
+
   await limpiarTicketSiExiste(page)
   await page.reload()
 
@@ -183,13 +196,27 @@ test('ticket: código reservado 100-399 avisa próxima versión sin borrar ticke
 
   await teclearHumano(campoCodigo, '101')
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('alert')).toContainText('próxima versión')
+  await expect(page.getByRole('alert')).toContainText('No hay un pesable cargado con el PLU 101.')
   await expect(page.getByRole('button', { name: 'Crear producto ahora' })).toHaveCount(0)
+  await expect(page.getByTestId('ticket-item')).toHaveCount(1)
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
 
   await page.keyboard.press('Escape')
   await expect(page.getByRole('alert')).toHaveCount(0)
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
+
+  await teclearHumano(campoCodigo, '07')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('alert')).toContainText('No hay un genérico cargado con el código 07.')
+  await expect(page.getByRole('button', { name: 'Crear producto ahora' })).toHaveCount(0)
+  await expect(page.getByTestId('ticket-item')).toHaveCount(1)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
+
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
+
+  await limpiarTicketSiExiste(page)
 })
 
 // RF-05, RF-27, RF-68, Sección 5, RNF-03: ↑/↓, Supr y persistencia tras recarga.

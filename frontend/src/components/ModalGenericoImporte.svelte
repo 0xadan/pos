@@ -7,6 +7,7 @@
 
   let {
     codigo,
+    nombre = null,
     multiplicador = 1,
     texto = $bindable(''),
     error,
@@ -16,6 +17,7 @@
     onEditar,
   }: {
     codigo: string
+    nombre?: string | null
     multiplicador?: number
     texto: string
     error: string | null
@@ -54,7 +56,11 @@
     aria-labelledby="titulo-generico-importe"
   >
     <h2 id="titulo-generico-importe" class="text-2xl font-bold">
-      Genérico {codigo}{#if multiplicador > 1}<span class="ml-2 text-lg font-semibold text-slate-600">×{multiplicador}</span>{/if}
+      {#if nombre}
+        {codigo} — {nombre}
+      {:else}
+        Genérico {codigo}
+      {/if}{#if multiplicador > 1}<span class="ml-2 text-lg font-semibold text-slate-600">×{multiplicador}</span>{/if}
     </h2>
     <label class="mt-6 flex flex-col gap-1 text-lg font-medium" for="campo-generico-importe">Importe</label>
     <input

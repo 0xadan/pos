@@ -174,11 +174,26 @@ func (e *entorno) abrirTurno() int64 {
 }
 
 func (e *entorno) categoriaGeneral() int64 {
+	return e.categoriaPorNombre("Almacén", "General")
+}
+
+func (e *entorno) categoriaPorNombre(rubro, nombre string) int64 {
+	e.t.Helper()
+	var id int64
+	if err := e.base.Lector().QueryRowContext(e.t.Context(), `SELECT c.id FROM categoria c
+		JOIN rubro r ON r.id = c.rubro_id
+		WHERE r.nombre = ? AND c.nombre = ? AND c.deleted_at IS NULL`, rubro, nombre).Scan(&id); err != nil {
+		e.t.Fatalf("categoría %s/%s: %v", rubro, nombre, err)
+	}
+	return id
+}
+
+func (e *entorno) rubroPorNombre(nombre string) int64 {
 	e.t.Helper()
 	var id int64
 	if err := e.base.Lector().QueryRowContext(e.t.Context(),
-		"SELECT id FROM categoria WHERE nombre = 'General' AND deleted_at IS NULL").Scan(&id); err != nil {
-		e.t.Fatalf("categoría General: %v", err)
+		"SELECT id FROM rubro WHERE nombre = ? AND deleted_at IS NULL", nombre).Scan(&id); err != nil {
+		e.t.Fatalf("rubro %s: %v", nombre, err)
 	}
 	return id
 }
@@ -200,6 +215,22 @@ func (e *entorno) sembrarNormal(nombre string, ref *string, precio, costo int64,
 		if _, err := e.cat.AgregarCodigo(conCaja(e.t), p.ID, cod, catdominio.DatosCodigoBarra{UnidadesPorPack: 1}); err != nil {
 			e.t.Fatalf("AgregarCodigo(%s): %v", cod, err)
 		}
+	}
+	return p
+}
+
+func (e *entorno) sembrarPesable(nombre string, plu int64, precioKg, costo int64, catID int64) catdominio.Producto {
+	e.t.Helper()
+	p, err := e.cat.CrearProducto(conCaja(e.t), catdominio.DatosProducto{
+		Nombre:           nombre,
+		CategoriaID:      catID,
+		Tipo:             catdominio.TipoPesable,
+		PLU:              ptr(plu),
+		CostoCentavos:    dinero.Centavos(costo),
+		PrecioKgCentavos: cent(precioKg),
+	})
+	if err != nil {
+		e.t.Fatalf("CrearProducto pesable (%s): %v", nombre, err)
 	}
 	return p
 }
@@ -237,6 +268,23 @@ func TestTicket_SinTurnoRechazaTodo_RF20(t *testing.T) {
 				CategoriaID: e.categoriaGeneral(), Multiplicador: 1,
 			}); !errors.Is(err, dominio.ErrSinTurno) {
 				t.Errorf("CrearProductoRapidoYAgregar = %v; quiero ErrSinTurno", err)
+			}
+			if _, err := e.pos.PanelLateral(conCaja(t)); !errors.Is(err, dominio.ErrSinTurno) {
+				t.Errorf("PanelLateral = %v; quiero ErrSinTurno", err)
+			}
+			if _, err := e.pos.ConsultarCodigoCaja(conCaja(t), "02"); !errors.Is(err, dominio.ErrSinTurno) {
+				t.Errorf("ConsultarCodigoCaja = %v; quiero ErrSinTurno", err)
+			}
+			g250 := dinero.Milesimas(250)
+			if _, err := e.pos.AgregarPesable(conCaja(t), servicio.AgregarPesablePedido{
+				ProductoID: 1, GramosMilesimas: &g250,
+			}); !errors.Is(err, dominio.ErrSinTurno) {
+				t.Errorf("AgregarPesable = %v; quiero ErrSinTurno", err)
+			}
+			if _, err := e.pos.AgregarProductoPorID(conCaja(t), servicio.AgregarProductoPedido{
+				ProductoID: 1, Multiplicador: 1,
+			}); !errors.Is(err, dominio.ErrSinTurno) {
+				t.Errorf("AgregarProductoPorID = %v; quiero ErrSinTurno", err)
 			}
 		})
 	}
@@ -362,16 +410,65 @@ func TestTicket_EscanearRN20_OrdenYProductosDeBaja(t *testing.T) {
 		}
 	}
 
-	// PLU 101 por teclado -> ErrNoDisponible; lector "101" -> ErrCodigoInexistente.
+	// PLU 101 sin cargar por teclado -> plu_no_cargado; genérico 07 sin cargar -> generico_no_cargado;
+	// lector "101" sigue buscando en CODIGO_BARRA -> ErrCodigoInexistente.
 	if _, err := e.pos.EscanearCodigo(conCaja(t), servicio.EscanearPedido{
 		Codigo: "101", Origen: dominio.OrigenTeclado, Multiplicador: 1,
-	}); !errors.Is(err, dominio.ErrNoDisponible) {
-		t.Errorf("101 teclado = %v; quiero ErrNoDisponible", err)
+	}); !errors.Is(err, dominio.PLUNoCargado("101")) {
+		var de *dominio.Error
+		if !errors.As(err, &de) || de.Codigo != dominio.CodigoPLUNoCargado {
+			t.Errorf("101 teclado sin cargar = %v; quiero %s", err, dominio.CodigoPLUNoCargado)
+		}
+	}
+	if _, err := e.pos.EscanearCodigo(conCaja(t), servicio.EscanearPedido{
+		Codigo: "07", Origen: dominio.OrigenTeclado, Multiplicador: 1, ImporteCentavos: cent(100_000),
+	}); !errors.Is(err, dominio.GenericoNoCargado("07")) {
+		var de *dominio.Error
+		if !errors.As(err, &de) || de.Codigo != dominio.CodigoGenericoNoCargado {
+			t.Errorf("07 teclado sin cargar = %v; quiero %s", err, dominio.CodigoGenericoNoCargado)
+		}
 	}
 	if _, err := e.pos.EscanearCodigo(conCaja(t), servicio.EscanearPedido{
 		Codigo: "101", Origen: dominio.OrigenLector, Multiplicador: 1,
 	}); !errors.Is(err, dominio.ErrCodigoInexistente) {
 		t.Errorf("101 lector = %v; quiero ErrCodigoInexistente", err)
+	}
+
+	// Con PLU 101 cargado: teclado resuelve pesable por gramos/importe, rechaza N != 1 o ambos campos.
+	jamon := e.sembrarPesable("Jamón cocido", 101, 1_200_000, 750_000, e.categoriaPorNombre("Fiambrería", "Fiambrería"))
+	gramos250 := dinero.Milesimas(250)
+	v, err = e.pos.EscanearCodigo(conCaja(t), servicio.EscanearPedido{
+		Codigo: "101", Origen: dominio.OrigenTeclado, Multiplicador: 1, GramosMilesimas: &gramos250,
+	})
+	if err != nil {
+		t.Fatalf("101 teclado con 250g: %v", err)
+	}
+	if len(v.Items) != 2 || v.Items[1].Tipo != dominio.ItemPesable || v.Items[1].ImporteCentavos != 300_000 {
+		t.Errorf("101 teclado = %+v", v.Items)
+	}
+	if _, err := e.pos.EscanearCodigo(conCaja(t), servicio.EscanearPedido{
+		Codigo: "101", Origen: dominio.OrigenTeclado, Multiplicador: 3, GramosMilesimas: &gramos250,
+	}); err == nil {
+		t.Error("se aceptó multiplicador != 1 en pesable por teclado")
+	} else if de, ok := errors.AsType[*dominio.Error](err); !ok || de.Codigo != dominio.CodigoDatosInvalidos {
+		t.Errorf("multiplicador != 1 en pesable = %v; quiero datos_invalidos", err)
+	}
+	if _, err := e.pos.EscanearCodigo(conCaja(t), servicio.EscanearPedido{
+		Codigo: "101", Origen: dominio.OrigenTeclado, Multiplicador: 1, GramosMilesimas: &gramos250, ImporteCentavos: cent(300_000),
+	}); err == nil {
+		t.Error("se aceptaron gramos e importe simultáneos")
+	} else if de, ok := errors.AsType[*dominio.Error](err); !ok || de.Codigo != dominio.CodigoDatosInvalidos {
+		t.Errorf("ambos campos en pesable = %v; quiero datos_invalidos", err)
+	}
+	if err := e.cat.BajaProducto(conCaja(t), jamon.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pos.EscanearCodigo(conCaja(t), servicio.EscanearPedido{
+		Codigo: "101", Origen: dominio.OrigenTeclado, Multiplicador: 1, GramosMilesimas: &gramos250,
+	}); err == nil {
+		t.Error("pesable de baja se vendió por PLU")
+	} else if de, ok := errors.AsType[*dominio.Error](err); !ok || de.Codigo != dominio.CodigoPLUNoCargado {
+		t.Errorf("pesable de baja = %v; quiero plu_no_cargado", err)
 	}
 
 	// Producto dado de baja (por código o por referencia) -> ErrCodigoInexistente.
@@ -811,5 +908,408 @@ func TestPosServicio_SinFloat_RNF12(t *testing.T) {
 	}
 	if revisados == 0 {
 		t.Fatal("no hay archivos de producción en pos/servicio")
+	}
+}
+
+// RF-01, RF-05, RF-20, RF-28, RF-29, RF-59, RF-60, RF-63, RF-68, RN-05, RN-06,
+// RN-17, RN-20, RN-21, RNF-03, RNF-12, RNF-15, HU-02, HU-18, CP-40.
+func TestPanelLateral_ArmadoYEstados_RF63(t *testing.T) {
+	e := nuevoEntorno(t, true)
+	if _, err := e.pos.PanelLateral(conCaja(t)); !errors.Is(err, dominio.ErrSinTurno) {
+		t.Fatalf("PanelLateral sin turno = %v; quiero ErrSinTurno", err)
+	}
+
+	catFiam := e.categoriaPorNombre("Fiambrería", "Fiambrería")
+	catBeb, err := e.cat.CrearCategoria(conCaja(t), catdominio.DatosCategoria{
+		RubroID: e.rubroPorNombre("Almacén"), Nombre: "Bebidas y Copetín", MargenObjetivoPB: 3000,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	catRot, err := e.cat.CrearCategoria(conCaja(t), catdominio.DatosCategoria{
+		RubroID: e.rubroPorNombre("Almacén"), Nombre: "Rotisería", MargenObjetivoPB: 3000,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	hielo := e.sembrarNormal("Hielo 2 kg", nil, 100_000, 40_000)
+	jalea := e.sembrarNormal("Jalea sin stock", nil, 80_000, 30_000)
+	e.sembrarNormal("Coca-Cola 2.25L", nil, 150_000, 95_000, "7790895000997")
+	jamon := e.sembrarPesable("Jamón cocido", 101, 1_200_000, 750_000, catFiam)
+	queso := e.sembrarPesable("Queso de baja", 102, 900_000, 500_000, catFiam)
+	e.sembrarPesable("Aceitunas", 310, 650_000, 300_000, catBeb.ID)
+	e.sembrarPesable("Pollo arrollado", 350, 900_000, 500_000, catRot.ID)
+	if err := e.cat.BajaProducto(conCaja(t), queso.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	// Sembrar ventas previas confirmadas para que Más usados ponga Hielo 1º y Jalea 2º.
+	hace2h := db.Fecha(fechaRef.Add(-2 * time.Hour))
+	hace1d := db.Fecha(fechaRef.Add(-24 * time.Hour))
+	exec := func(q string, args ...any) int64 {
+		r, err := e.base.Escritor().ExecContext(t.Context(), q, args...)
+		if err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+		id, _ := r.LastInsertId()
+		return id
+	}
+	turnoPrev := exec(`INSERT INTO caja_turno (usuario_id, dispositivo_id, estado, fondo_fijo_centavos,
+		esperado_efectivo_centavos, contado_efectivo_centavos, diferencia_centavos, apertura, cierre, created_at)
+		VALUES (?, ?, 'CERRADO', 0, 0, 0, 0, ?, ?, ?)`, e.dueno, e.caja, hace1d, hace1d, hace1d)
+	for i := int64(1); i <= 2; i++ {
+		vID := exec(`INSERT INTO venta (numero_ticket, turno_id, usuario_id, dispositivo_id, fecha_hora,
+			total_bruto_centavos, ajustes_centavos, total_final_centavos, estado, facturar_manual, created_at)
+			VALUES (?, ?, ?, ?, ?, 100000, 0, 100000, 'Confirmada', 0, ?)`, i, turnoPrev, e.dueno, e.caja, hace2h, hace2h)
+		exec(`INSERT INTO item_venta (venta_id, producto_id, rubro_id, tipo, descripcion, cantidad_milesimas,
+			unidades_por_pack, precio_unitario_centavos, importe_centavos, costo_unitario_centavos, costo_estimado, devuelto_milesimas, created_at)
+			VALUES (?, ?, 1, 'PRODUCTO', 'Hielo 2 kg', 1000, 1, 100000, 100000, 40000, 0, 0, ?)`, vID, hielo.ID, hace2h)
+	}
+	v3 := exec(`INSERT INTO venta (numero_ticket, turno_id, usuario_id, dispositivo_id, fecha_hora,
+		total_bruto_centavos, ajustes_centavos, total_final_centavos, estado, facturar_manual, created_at)
+		VALUES (3, ?, ?, ?, ?, 80000, 0, 80000, 'Confirmada', 0, ?)`, turnoPrev, e.dueno, e.caja, hace2h, hace2h)
+	exec(`INSERT INTO item_venta (venta_id, producto_id, rubro_id, tipo, descripcion, cantidad_milesimas,
+		unidades_por_pack, precio_unitario_centavos, importe_centavos, costo_unitario_centavos, costo_estimado, devuelto_milesimas, created_at)
+		VALUES (?, ?, 1, 'PRODUCTO', 'Jalea sin stock', 1000, 1, 80000, 80000, 30000, 0, 0, ?)`, v3, jalea.ID, hace2h)
+
+	turnoID := e.abrirTurno()
+	// Baja de Jalea posterior a la apertura: sigue en Más usados con Activo=false.
+	if err := e.cat.BajaProducto(conCaja(t), jalea.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	panel, err := e.pos.PanelLateral(conCaja(t))
+	if err != nil {
+		t.Fatalf("PanelLateral: %v", err)
+	}
+	if panel.TurnoID != turnoID {
+		t.Errorf("TurnoID = %d; quiero %d", panel.TurnoID, turnoID)
+	}
+	if len(panel.MasUsados) < 8 || panel.MasUsados[0].ProductoID != hielo.ID || panel.MasUsados[1].ProductoID != jalea.ID {
+		t.Fatalf("MasUsados orden = %+v; quiero Hielo 1º y Jalea 2º", panel.MasUsados)
+	}
+	if !panel.MasUsados[0].Activo || panel.MasUsados[0].PrecioVentaCentavos == nil || *panel.MasUsados[0].PrecioVentaCentavos != 100_000 {
+		t.Errorf("Hielo en Más usados = %+v", panel.MasUsados[0])
+	}
+	if panel.MasUsados[1].Activo {
+		t.Errorf("Jalea dada de baja debe salir con Activo=false: %+v", panel.MasUsados[1])
+	}
+
+	// Categorías dinámicas: Fiambrería (Alt+2), Panadería (Alt+3), Verdulería (Alt+4),
+	// Almacén (Alt+5), Bebidas y Copetín (nil), Rotisería (nil). General excluida.
+	wantCats := []string{"Fiambrería", "Panadería", "Verdulería", "Almacén", "Bebidas y Copetín", "Rotisería"}
+	if len(panel.Categorias) != len(wantCats) {
+		t.Fatalf("Categorias = %d; quiero %d (%+v)", len(panel.Categorias), len(wantCats), panel.Categorias)
+	}
+	for i, w := range wantCats {
+		c := panel.Categorias[i]
+		if c.CategoriaNombre != w {
+			t.Errorf("Categorias[%d] = %q; quiero %q", i, c.CategoriaNombre, w)
+		}
+		if i < 4 && (c.Atajo == nil || *c.Atajo != "Alt+"+string(rune('2'+i))) {
+			t.Errorf("Categorias[%d] Atajo = %v; quiero Alt+%d", i, c.Atajo, 2+i)
+		}
+		if i >= 4 && c.Atajo != nil {
+			t.Errorf("Categorias[%d] Atajo = %q; quiero nil", i, *c.Atajo)
+		}
+	}
+	fiam := panel.Categorias[0].Productos
+	if len(fiam) != 2 || fiam[0].CodigoGenerico == nil || *fiam[0].CodigoGenerico != "01" ||
+		fiam[1].ProductoID != jamon.ID || fiam[1].PLU == nil || *fiam[1].PLU != 101 ||
+		fiam[1].PrecioKgCentavos == nil || *fiam[1].PrecioKgCentavos != 1_200_000 {
+		t.Errorf("Fiambrería productos = %+v; quiero [01 Fiambres, 101 Jamón cocido]", fiam)
+	}
+}
+
+// RN-20, RF-28, RF-59, RF-63, HU-02: ConsultarCodigoCaja resuelve 01–09 y 100–399
+// con datos para abrir el recuadro; 07/199 sin cargar → generico_no_cargado /
+// plu_no_cargado; pesable sin precio → ErrPesableSinPrecio.
+func TestConsultarCodigoCaja_RN20(t *testing.T) {
+	e := nuevoEntorno(t, true)
+	if _, err := e.pos.ConsultarCodigoCaja(conCaja(t), "02"); !errors.Is(err, dominio.ErrSinTurno) {
+		t.Fatalf("sin turno = %v; quiero ErrSinTurno", err)
+	}
+
+	e.abrirTurno()
+	catFiam := e.categoriaPorNombre("Fiambrería", "Fiambrería")
+	jamon := e.sembrarPesable("Jamón cocido", 101, 1_200_000, 750_000, catFiam)
+	e.sembrarPesable("Salame sin precio", 105, 0, 0, catFiam)
+	baja := e.sembrarPesable("Queso de baja", 102, 950_000, 0, catFiam)
+	if err := e.cat.BajaProducto(conCaja(t), baja.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	p02, err := e.pos.ConsultarCodigoCaja(conCaja(t), "02")
+	if err != nil {
+		t.Fatalf("ConsultarCodigoCaja(02): %v", err)
+	}
+	if p02.Tipo != "PRECIO_LIBRE" || p02.CodigoGenerico == nil || *p02.CodigoGenerico != "02" ||
+		p02.Nombre != "Pan" || p02.RubroNombre != "Panadería" {
+		t.Errorf("02 = %+v", p02)
+	}
+
+	p101, err := e.pos.ConsultarCodigoCaja(conCaja(t), "101")
+	if err != nil {
+		t.Fatalf("ConsultarCodigoCaja(101): %v", err)
+	}
+	if p101.ProductoID != jamon.ID || p101.Tipo != "PESABLE" || p101.PLU == nil || *p101.PLU != 101 ||
+		p101.PrecioKgCentavos == nil || *p101.PrecioKgCentavos != 1_200_000 ||
+		p101.RubroNombre != "Fiambrería" || p101.CategoriaNombre != "Fiambrería" {
+		t.Errorf("101 = %+v", p101)
+	}
+
+	if _, err := e.pos.ConsultarCodigoCaja(conCaja(t), "07"); err == nil {
+		t.Error("07 sin cargar debía fallar")
+	} else if de, ok := errors.AsType[*dominio.Error](err); !ok || de.Codigo != dominio.CodigoGenericoNoCargado {
+		t.Errorf("07 = %v; quiero generico_no_cargado", err)
+	}
+
+	for _, plu := range []string{"199", "102"} {
+		if _, err := e.pos.ConsultarCodigoCaja(conCaja(t), plu); err == nil {
+			t.Errorf("PLU %s debía fallar", plu)
+		} else if de, ok := errors.AsType[*dominio.Error](err); !ok || de.Codigo != dominio.CodigoPLUNoCargado {
+			t.Errorf("PLU %s = %v; quiero plu_no_cargado", plu, err)
+		}
+	}
+
+	if _, err := e.pos.ConsultarCodigoCaja(conCaja(t), "105"); !errors.Is(err, dominio.ErrPesableSinPrecio) {
+		t.Errorf("105 sin precio = %v; quiero ErrPesableSinPrecio", err)
+	}
+
+	for _, malo := range []string{"", "7790895000997", "00", "400", "abc"} {
+		if _, err := e.pos.ConsultarCodigoCaja(conCaja(t), malo); err == nil {
+			t.Errorf("código %q debía fallar", malo)
+		} else if de, ok := errors.AsType[*dominio.Error](err); !ok || de.Codigo != dominio.CodigoDatosInvalidos {
+			t.Errorf("código %q = %v; quiero datos_invalidos", malo, err)
+		}
+	}
+}
+
+// RF-29, RF-60, RF-63, RF-68, RN-05, RN-06, RN-17, RNF-12, HU-02, HU-18, CP-40:
+// venta de pesables por gramos y por importe exacto sin recálculo ni agrupación,
+// con persistencia en item_venta.
+func TestAgregarPesable_PorGramosEImporte_RF29_CP40(t *testing.T) {
+	e := nuevoEntorno(t, true)
+	gramos250 := dinero.Milesimas(250)
+	if _, err := e.pos.AgregarPesable(conCaja(t), servicio.AgregarPesablePedido{
+		ProductoID: 1, GramosMilesimas: &gramos250,
+	}); !errors.Is(err, dominio.ErrSinTurno) {
+		t.Fatalf("sin turno = %v; quiero ErrSinTurno", err)
+	}
+
+	e.abrirTurno()
+	catFiam := e.categoriaPorNombre("Fiambrería", "Fiambrería")
+	rubroFiam := e.rubroPorNombre("Fiambrería")
+	jamon := e.sembrarPesable("Jamón cocido", 101, 1_200_000, 750_000, catFiam)
+	sinPrecio := e.sembrarPesable("Salame sin precio", 105, 0, 0, catFiam)
+	coca := e.sembrarNormal("Coca-Cola 2.25L", nil, 150_000, 95_000, "7790895000997")
+
+	// HU-18 precondición: Coca-Cola x3.
+	if _, err := e.pos.EscanearCodigo(conCaja(t), servicio.EscanearPedido{
+		Codigo: "7790895000997", Origen: dominio.OrigenTeclado, Multiplicador: 3,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// HU-02 por gramos: 250 g de Jamón ($12.000/kg) = $3.000.
+	v, err := e.pos.AgregarPesable(conCaja(t), servicio.AgregarPesablePedido{
+		ProductoID: jamon.ID, GramosMilesimas: &gramos250,
+	})
+	if err != nil {
+		t.Fatalf("AgregarPesable 250g: %v", err)
+	}
+	if len(v.Items) != 2 || v.Unidades() != 4 || v.TotalFinalCentavos != 750_000 {
+		t.Errorf("HU-18 Coca x3 + Jamón 250g = %+v (unidades=%d)", v, v.Unidades())
+	}
+
+	// CP-40 por importe: $1.000 de Jamón ($12.000/kg) -> 83 g por $1.000 exacto, línea separada (RF-60).
+	v, err = e.pos.AgregarPesable(conCaja(t), servicio.AgregarPesablePedido{
+		ProductoID: jamon.ID, ImporteCentavos: cent(100_000),
+	})
+	if err != nil {
+		t.Fatalf("AgregarPesable CP-40: %v", err)
+	}
+	if len(v.Items) != 3 || v.Unidades() != 5 || v.TotalFinalCentavos != 850_000 {
+		t.Fatalf("tras CP-40: items=%d unidades=%d total=%d; quiero 3, 5, 850000",
+			len(v.Items), v.Unidades(), v.TotalFinalCentavos)
+	}
+	cp40 := v.Items[2]
+	if cp40.Tipo != dominio.ItemPesable || cp40.RubroID == nil || *cp40.RubroID != rubroFiam ||
+		cp40.CantidadMilesimas != 83 || cp40.ImporteCentavos != 100_000 ||
+		cp40.PrecioUnitarioCentavos != 1_200_000 || cp40.CostoUnitarioCentavos != 750_000 || cp40.CostoEstimado {
+		t.Errorf("ítem CP-40 = %+v", cp40)
+	}
+
+	// Relectura directa desde SQLite confirma CP-40 y RN-17 persistidos.
+	var tipoBD string
+	var rubroBD, cantBD, precioBD, impBD, costoBD, costoEstBD int64
+	if err := e.base.Lector().QueryRowContext(t.Context(), `SELECT tipo, rubro_id, cantidad_milesimas,
+		precio_unitario_centavos, importe_centavos, costo_unitario_centavos, costo_estimado
+		FROM item_venta WHERE id = ?`, cp40.ID).
+		Scan(&tipoBD, &rubroBD, &cantBD, &precioBD, &impBD, &costoBD, &costoEstBD); err != nil {
+		t.Fatal(err)
+	}
+	if tipoBD != "PESABLE" || rubroBD != rubroFiam || cantBD != 83 || precioBD != 1_200_000 || impBD != 100_000 || costoBD != 750_000 || costoEstBD != 0 {
+		t.Errorf("BD item CP-40 = tipo=%s rubro=%d cant=%d precio=%d imp=%d costo=%d est=%d",
+			tipoBD, rubroBD, cantBD, precioBD, impBD, costoBD, costoEstBD)
+	}
+
+	// Validaciones: ambos nil, ambos presentes, 0 g por importe, no pesable, sin precio, inexistente.
+	if _, err := e.pos.AgregarPesable(conCaja(t), servicio.AgregarPesablePedido{ProductoID: jamon.ID}); err == nil {
+		t.Error("ambos nil debía fallar")
+	}
+	if _, err := e.pos.AgregarPesable(conCaja(t), servicio.AgregarPesablePedido{
+		ProductoID: jamon.ID, GramosMilesimas: &gramos250, ImporteCentavos: cent(300_000),
+	}); err == nil {
+		t.Error("ambos presentes debía fallar")
+	}
+	if _, err := e.pos.AgregarPesable(conCaja(t), servicio.AgregarPesablePedido{
+		ProductoID: jamon.ID, ImporteCentavos: cent(100),
+	}); err == nil {
+		t.Error("$1 que redondea a 0 g debía fallar")
+	}
+	if _, err := e.pos.AgregarPesable(conCaja(t), servicio.AgregarPesablePedido{
+		ProductoID: coca.ID, GramosMilesimas: &gramos250,
+	}); err == nil {
+		t.Error("producto NORMAL no debe aceptarse en AgregarPesable")
+	}
+	if _, err := e.pos.AgregarPesable(conCaja(t), servicio.AgregarPesablePedido{
+		ProductoID: sinPrecio.ID, GramosMilesimas: &gramos250,
+	}); !errors.Is(err, dominio.ErrPesableSinPrecio) {
+		t.Errorf("pesable sin precio = %v; quiero ErrPesableSinPrecio", err)
+	}
+	if _, err := e.pos.AgregarPesable(conCaja(t), servicio.AgregarPesablePedido{
+		ProductoID: 999999, GramosMilesimas: &gramos250,
+	}); !errors.Is(err, dominio.ErrNoExiste) {
+		t.Errorf("producto inexistente = %v; quiero ErrNoExiste", err)
+	}
+}
+
+// RF-01, RF-20, RF-27, RF-60, RF-63, RF-68, RN-17: agregar NORMAL sin código
+// desde Más usados por producto_id con N* y agrupación configurable.
+func TestAgregarProductoPorID_NormalDesdeMasUsados_RF63(t *testing.T) {
+	e := nuevoEntorno(t, true)
+	if _, err := e.pos.AgregarProductoPorID(conCaja(t), servicio.AgregarProductoPedido{
+		ProductoID: 1, Multiplicador: 1,
+	}); !errors.Is(err, dominio.ErrSinTurno) {
+		t.Fatalf("sin turno = %v; quiero ErrSinTurno", err)
+	}
+
+	e.abrirTurno()
+	hielo := e.sembrarNormal("Hielo 2 kg", nil, 100_000, 0)
+	jamon := e.sembrarPesable("Jamón cocido", 101, 1_200_000, 0, e.categoriaPorNombre("Fiambrería", "Fiambrería"))
+
+	v, err := e.pos.AgregarProductoPorID(conCaja(t), servicio.AgregarProductoPedido{
+		ProductoID: hielo.ID, Multiplicador: 2,
+	})
+	if err != nil {
+		t.Fatalf("AgregarProductoPorID Hielo 2*: %v", err)
+	}
+	if len(v.Items) != 1 || v.Items[0].CantidadMilesimas != 2000 || v.TotalFinalCentavos != 200_000 || !v.Items[0].CostoEstimado {
+		t.Errorf("Hielo 2* = %+v", v)
+	}
+
+	// Segundo toque agrupa a x3 (RF-60).
+	v, err = e.pos.AgregarProductoPorID(conCaja(t), servicio.AgregarProductoPedido{
+		ProductoID: hielo.ID, Multiplicador: 1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(v.Items) != 1 || v.Items[0].CantidadMilesimas != 3000 || v.TotalFinalCentavos != 300_000 || v.Unidades() != 3 {
+		t.Errorf("Hielo agrupado x3 = %+v", v)
+	}
+
+	// Rechaza multiplicador inválido, tipo != NORMAL, producto de baja o inexistente.
+	if _, err := e.pos.AgregarProductoPorID(conCaja(t), servicio.AgregarProductoPedido{
+		ProductoID: hielo.ID, Multiplicador: 0,
+	}); err == nil {
+		t.Error("multiplicador 0 debía fallar")
+	}
+	if _, err := e.pos.AgregarProductoPorID(conCaja(t), servicio.AgregarProductoPedido{
+		ProductoID: jamon.ID, Multiplicador: 1,
+	}); err == nil {
+		t.Error("pesable en AgregarProductoPorID debía fallar")
+	}
+	if err := e.cat.BajaProducto(conCaja(t), hielo.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pos.AgregarProductoPorID(conCaja(t), servicio.AgregarProductoPedido{
+		ProductoID: hielo.ID, Multiplicador: 1,
+	}); !errors.Is(err, dominio.ErrNoExiste) {
+		t.Errorf("producto dado de baja = %v; quiero ErrNoExiste", err)
+	}
+}
+
+// RN-21, RF-46, RF-60, HU-18: Supr sobre PESABLE > 1 kg (1.500 g), PESABLE por
+// importe (83 g / $1.000) y GENERICO con 2* borra la línea completa en SQLite y
+// registra ITEM_BORRADO sin PIN en log_auditoria.
+func TestSuprimirItem_PesableMasDe1KgAuditado_RN21(t *testing.T) {
+	e := nuevoEntorno(t, true)
+	e.abrirTurno()
+	jamon := e.sembrarPesable("Jamón cocido", 101, 1_200_000, 750_000, e.categoriaPorNombre("Fiambrería", "Fiambrería"))
+
+	gramos1500 := dinero.Milesimas(1_500)
+	v, err := e.pos.AgregarPesable(conCaja(t), servicio.AgregarPesablePedido{
+		ProductoID: jamon.ID, GramosMilesimas: &gramos1500,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err = e.pos.AgregarPesable(conCaja(t), servicio.AgregarPesablePedido{
+		ProductoID: jamon.ID, ImporteCentavos: cent(100_000),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err = e.pos.EscanearCodigo(conCaja(t), servicio.EscanearPedido{
+		Codigo: "02", Origen: dominio.OrigenTeclado, Multiplicador: 2, ImporteCentavos: cent(150_000),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(v.Items) != 3 || v.TotalFinalCentavos != 2_200_000 {
+		t.Fatalf("antes de Supr: items=%d total=%d", len(v.Items), v.TotalFinalCentavos)
+	}
+
+	idGrande, idImp, idPan := v.Items[0].ID, v.Items[1].ID, v.Items[2].ID
+
+	// Supr sobre 1.500 g borra línea completa (no resta 1 kg).
+	v, err = e.pos.SuprimirItem(conCaja(t), idGrande)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(v.Items) != 2 || v.TotalFinalCentavos != 400_000 || v.Unidades() != 2 {
+		t.Errorf("tras suprimir 1.500 g = %+v", v)
+	}
+
+	// Supr sobre CP-40 (83 g / $1.000) y sobre Pan 2* -> vacío.
+	v, err = e.pos.SuprimirItem(conCaja(t), idImp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err = e.pos.SuprimirItem(conCaja(t), idPan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(v.Items) != 0 || v.TotalFinalCentavos != 0 || v.Unidades() != 0 {
+		t.Errorf("ticket tras suprimir todo = %+v", v)
+	}
+
+	// Sin DELETE físico en BD y 3 filas auditadas ITEM_BORRADO sin PIN.
+	for _, id := range []int64{idGrande, idImp, idPan} {
+		var cant, imp int64
+		if err := e.base.Lector().QueryRowContext(t.Context(),
+			"SELECT cantidad_milesimas, importe_centavos FROM item_venta WHERE id = ?", id).Scan(&cant, &imp); err != nil {
+			t.Fatal(err)
+		}
+		if cant != 0 || imp != 0 {
+			t.Errorf("item %d en BD: cant=%d imp=%d; quiero 0, 0", id, cant, imp)
+		}
+	}
+	if n := e.contar(`SELECT count(*) FROM log_auditoria WHERE accion = 'ITEM_BORRADO' AND usuario_id = ? AND dispositivo_id = ? AND autorizado_por IS NULL`,
+		e.dueno, e.caja); n != 3 {
+		t.Errorf("ITEM_BORRADO = %d; quiero 3", n)
 	}
 }

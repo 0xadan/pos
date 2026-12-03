@@ -30,13 +30,35 @@ func aProductoTicket(pv catservicio.ProductoParaVenta) dominio.ProductoTicket {
 	return dominio.ProductoTicket{
 		ProductoID:          pv.Producto.ID,
 		RubroID:             pv.RubroID,
+		RubroNombre:         pv.RubroNombre,
+		CategoriaNombre:     pv.CategoriaNombre,
 		Nombre:              pv.Producto.Nombre,
 		Tipo:                string(pv.Producto.Tipo),
+		CodigoGenerico:      pv.Producto.CodigoGenerico,
+		PLU:                 pv.Producto.PLU,
 		PrecioVentaCentavos: pv.Producto.PrecioVentaCentavos,
+		PrecioKgCentavos:    pv.Producto.PrecioKgCentavos,
 		CostoCentavos:       pv.Producto.CostoCentavos,
 		CostoReal:           pv.Producto.CostoReal,
 		UnidadesPorPack:     pv.UnidadesPorPack,
 		PrecioPackCentavos:  pv.PrecioPackCentavos,
+	}
+}
+
+func aProductoPanel(p catservicio.ProductoPanel) dominio.ProductoPanel {
+	return dominio.ProductoPanel{
+		ProductoID:          p.ProductoID,
+		Nombre:              p.Nombre,
+		Tipo:                string(p.Tipo),
+		CodigoGenerico:      p.CodigoGenerico,
+		PLU:                 p.PLU,
+		PrecioVentaCentavos: p.PrecioVentaCentavos,
+		PrecioKgCentavos:    p.PrecioKgCentavos,
+		CategoriaID:         p.CategoriaID,
+		CategoriaNombre:     p.CategoriaNombre,
+		RubroID:             p.RubroID,
+		RubroNombre:         p.RubroNombre,
+		Activo:              p.Activo,
 	}
 }
 
@@ -92,6 +114,56 @@ func (a *Adaptador) BuscarActivoPorGenerico(ctx context.Context, q db.Ejecutor, 
 		return dominio.ProductoTicket{}, false, nil
 	}
 	return aProductoTicket(pv), true, nil
+}
+
+// BuscarActivoPorPLU busca un producto activo por PLU (100–399).
+func (a *Adaptador) BuscarActivoPorPLU(ctx context.Context, q db.Ejecutor, plu int64) (dominio.ProductoTicket, bool, error) {
+	pv, ok, err := a.svc.BuscarActivoPorPLU(ctx, q, plu)
+	if err != nil {
+		return dominio.ProductoTicket{}, false, traducirError(err)
+	}
+	if !ok {
+		return dominio.ProductoTicket{}, false, nil
+	}
+	return aProductoTicket(pv), true, nil
+}
+
+// BuscarActivoPorID busca un producto activo por ID.
+func (a *Adaptador) BuscarActivoPorID(ctx context.Context, q db.Ejecutor, id int64) (dominio.ProductoTicket, bool, error) {
+	pv, ok, err := a.svc.BuscarActivoPorID(ctx, q, id)
+	if err != nil {
+		return dominio.ProductoTicket{}, false, traducirError(err)
+	}
+	if !ok {
+		return dominio.ProductoTicket{}, false, nil
+	}
+	return aProductoTicket(pv), true, nil
+}
+
+// ListarProductosPanel lista los genéricos y pesables activos del catálogo para armar el panel lateral.
+func (a *Adaptador) ListarProductosPanel(ctx context.Context, q db.Ejecutor) ([]dominio.ProductoPanel, error) {
+	lista, err := a.svc.ListarProductosPanel(ctx, q)
+	if err != nil {
+		return nil, traducirError(err)
+	}
+	out := make([]dominio.ProductoPanel, 0, len(lista))
+	for _, p := range lista {
+		out = append(out, aProductoPanel(p))
+	}
+	return out, nil
+}
+
+// LeerProductosPanelPorIDs lee la ficha de panel para los productos indicados (conserva dados de baja).
+func (a *Adaptador) LeerProductosPanelPorIDs(ctx context.Context, q db.Ejecutor, ids []int64) ([]dominio.ProductoPanel, error) {
+	lista, err := a.svc.LeerProductosPanelPorIDs(ctx, q, ids)
+	if err != nil {
+		return nil, traducirError(err)
+	}
+	out := make([]dominio.ProductoPanel, 0, len(lista))
+	for _, p := range lista {
+		out = append(out, aProductoPanel(p))
+	}
+	return out, nil
 }
 
 // CrearProductoConCodigoTx crea producto y código en la misma transacción.

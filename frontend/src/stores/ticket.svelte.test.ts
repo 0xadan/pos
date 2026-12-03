@@ -30,12 +30,35 @@
 //     escanear(entrada: string, origen: OrigenCodigo, importeCentavos?: number | null): Promise<'agregado' | 'pedir_importe' | 'inexistente' | 'aviso' | 'error'>
 //     suprimirSeleccionado(): Promise<void>
 //     crearProductoRapido(p: Omit<PedidoProductoRapido, 'multiplicador'>): Promise<boolean>
+//     // T-PC1-12 (RF-28, RF-29, RF-59, RF-60, RF-63, RF-68, RN-06, RN-20, RN-21, HU-02, HU-18, CP-40):
+//     consultarCodigo(entrada: string): Promise<ResultadoConsultaCodigo>
+//     agregarPesable(p: PedidoAgregarPesable): Promise<boolean>
+//     agregarProductoPanel(productoId: number): Promise<boolean>
 //   }
-//   export function crearEstadoTicket(cliente: ClienteTicket, audio: ReproductorAudio): EstadoTicket
+//   export type ResultadoConsultaCodigo =
+//     | { tipo: 'generico'; producto: ProductoCodigoCaja; multiplicador: number }
+//     | { tipo: 'pesable'; producto: ProductoCodigoCaja }
+//     | { tipo: 'aviso' }
+//     | { tipo: 'error' }
+//   export function crearEstadoTicket(
+//     cliente: ClienteTicket,
+//     audio: ReproductorAudio,
+//     panel?: Pick<ClientePanel, 'consultarCodigo'>,
+//   ): EstadoTicket
 import { describe, expect, it, vi } from 'vitest'
 import { ErrorApi } from '../lib/api'
 import { crearAudioFalso } from '../lib/audio'
-import type { CategoriaActiva, ClienteTicket, PedidoEscanear, PedidoProductoRapido, ProductoRapidoCreado, VentaTicket } from '../lib/ticket'
+import type { ClientePanel, ProductoCodigoCaja } from '../lib/panel'
+import type {
+  CategoriaActiva,
+  ClienteTicket,
+  PedidoAgregarPesable,
+  PedidoAgregarProducto,
+  PedidoEscanear,
+  PedidoProductoRapido,
+  ProductoRapidoCreado,
+  VentaTicket,
+} from '../lib/ticket'
 import { crearEstadoTicket } from './ticket.svelte'
 
 function ventaCon(items: VentaTicket['items'], ultimoItemId: number | null, unidades: number, total: number): VentaTicket {
@@ -88,6 +111,8 @@ function clienteFalso(op: {
   suprimirItem?: (id: number) => Promise<VentaTicket>
   crearProductoRapido?: (p: PedidoProductoRapido) => Promise<{ venta: VentaTicket; producto: ProductoRapidoCreado }>
   categorias?: CategoriaActiva[]
+  agregarPesable?: (p: PedidoAgregarPesable) => Promise<VentaTicket>
+  agregarProducto?: (p: PedidoAgregarProducto) => Promise<VentaTicket>
 } = {}) {
   const obtenerResp = [...(op.obtener ?? [null])]
   return {
@@ -115,7 +140,20 @@ function clienteFalso(op: {
         })),
     ),
     listarCategoriasActivas: vi.fn(async () => op.categorias ?? [{ id: 1, rubroId: 1, nombre: 'General', margenObjetivoPb: 3000 }]),
+    agregarPesable: vi.fn(op.agregarPesable ?? (async () => ventaCon([], null, 0, 0))),
+    agregarProducto: vi.fn(op.agregarProducto ?? (async () => ventaCon([], null, 0, 0))),
   } satisfies ClienteTicket
+}
+
+function panelFalso(consultarCodigo?: (codigo: string) => Promise<ProductoCodigoCaja>) {
+  return {
+    consultarCodigo: vi.fn(
+      consultarCodigo ??
+        (async () => {
+          throw new Error('consultarCodigo inesperado')
+        }),
+    ),
+  } satisfies Pick<ClientePanel, 'consultarCodigo'>
 }
 
 describe('ticket store: carga solo con turno abierto y recarga al reconectar WS', () => {
@@ -294,5 +332,231 @@ describe('ticket store: tomarMultiplicador (hallazgo 9)', () => {
     expect(s.tomarMultiplicador()).toBe(3)
     expect(s.estado.multiplicador).toBe(1)
     expect(s.tomarMultiplicador()).toBe(1)
+  })
+})
+
+const PROD_PAN_CODIGO: ProductoCodigoCaja = {
+  productoId: 2,
+  nombre: 'Pan',
+  tipo: 'PRECIO_LIBRE',
+  codigoGenerico: '02',
+  plu: null,
+  precioVentaCentavos: null,
+  precioKgCentavos: null,
+  rubroId: 3,
+  rubroNombre: 'Panadería',
+  categoriaNombre: 'Panadería',
+}
+
+const PROD_JAMON_CODIGO: ProductoCodigoCaja = {
+  productoId: 11,
+  nombre: 'Jamón cocido',
+  tipo: 'PESABLE',
+  codigoGenerico: null,
+  plu: 101,
+  precioVentaCentavos: null,
+  precioKgCentavos: 1_200_000,
+  rubroId: 2,
+  rubroNombre: 'Fiambrería',
+  categoriaNombre: 'Fiambrería',
+}
+
+// RF-28, RF-31, RF-59, RF-63, RN-20, HU-02: consultarCodigo para 01–09 y PLU 100–399.
+describe('ticket store: consultarCodigo (genéricos, PLU, sin cargar y 3*101)', () => {
+  it('resuelve genérico 02 (con N*) y pesable PLU 101 con sus datos para el modal', async () => {
+    const audio = crearAudioFalso()
+    const p = panelFalso(async (cod) => {
+      if (cod === '02') return PROD_PAN_CODIGO
+      if (cod === '101') return PROD_JAMON_CODIGO
+      throw new Error(`código inesperado: ${cod}`)
+    })
+    const s = crearEstadoTicket(clienteFalso(), audio, p)
+
+    expect(await s.consultarCodigo('2*02')).toEqual({
+      tipo: 'generico',
+      producto: PROD_PAN_CODIGO,
+      multiplicador: 2,
+    })
+    expect(p.consultarCodigo).toHaveBeenCalledWith('02')
+    expect(s.estado.multiplicador).toBe(2)
+    expect(audio.errores).toBe(0)
+
+    s.limpiarEntrada()
+    expect(await s.consultarCodigo('101')).toEqual({
+      tipo: 'pesable',
+      producto: PROD_JAMON_CODIGO,
+    })
+    expect(p.consultarCodigo).toHaveBeenCalledWith('101')
+    expect(audio.errores).toBe(0)
+  })
+
+  it('07 y 199 sin cargar suenan audio.error() y muestran aviso sin alta rápida ni borrar ticket', async () => {
+    const audio = crearAudioFalso()
+    const vInicial = ventaCon([ITEM_COCA_3], 1, 3, 450_000)
+    const p = panelFalso(async (cod) => {
+      if (cod === '07') throw new ErrorApi('generico_no_cargado', 'No hay un genérico cargado con el código 07.', 404)
+      if (cod === '199') throw new ErrorApi('plu_no_cargado', 'No hay un pesable cargado con el PLU 199.', 404)
+      throw new ErrorApi('pesable_sin_precio', 'Ese pesable no tiene precio por kilo cargado.', 409)
+    })
+    const s = crearEstadoTicket(clienteFalso({ obtener: [vInicial] }), audio, p)
+    await s.cargar()
+
+    expect(await s.consultarCodigo('07')).toEqual({ tipo: 'aviso' })
+    expect(audio.errores).toBe(1)
+    expect(s.estado.aviso).toBe('No hay un genérico cargado con el código 07.')
+    expect(s.estado.codigoInexistente).toBeNull()
+    expect(s.estado.error).toBeNull()
+    expect(s.estado.venta).toEqual(vInicial)
+
+    expect(await s.consultarCodigo('199')).toEqual({ tipo: 'aviso' })
+    expect(audio.errores).toBe(2)
+    expect(s.estado.aviso).toBe('No hay un pesable cargado con el PLU 199.')
+    expect(s.estado.codigoInexistente).toBeNull()
+    expect(s.estado.venta).toEqual(vInicial)
+
+    expect(await s.consultarCodigo('105')).toEqual({ tipo: 'aviso' })
+    expect(audio.errores).toBe(3)
+    expect(s.estado.aviso).toBe('Ese pesable no tiene precio por kilo cargado.')
+    expect(s.estado.codigoInexistente).toBeNull()
+  })
+
+  it('rechaza 3*101 (y N* fijado + 101) con audio.error() sin llamar al backend', async () => {
+    const audio = crearAudioFalso()
+    const p = panelFalso()
+    const s = crearEstadoTicket(clienteFalso(), audio, p)
+
+    expect(await s.consultarCodigo('3*101')).toEqual({ tipo: 'error' })
+    expect(audio.errores).toBe(1)
+    expect(s.estado.error).toBe('El multiplicador no aplica a productos pesables.')
+    expect(s.estado.codigoInexistente).toBeNull()
+    expect(p.consultarCodigo).not.toHaveBeenCalled()
+
+    s.fijarMultiplicador(3)
+    expect(await s.consultarCodigo('101')).toEqual({ tipo: 'error' })
+    expect(audio.errores).toBe(2)
+    expect(s.estado.error).toBe('El multiplicador no aplica a productos pesables.')
+    expect(p.consultarCodigo).not.toHaveBeenCalled()
+  })
+})
+
+// RF-29, RF-60, RF-63, RF-68, RN-06, HU-02, HU-18, CP-40: agregarPesable y agregarProductoPanel.
+describe('ticket store: agregarPesable y agregarProductoPanel', () => {
+  const ITEM_JAMON_250G = {
+    id: 3,
+    productoId: 11,
+    tipo: 'PESABLE' as const,
+    descripcion: 'Jamón cocido',
+    cantidadMilesimas: 250,
+    unidadesPorPack: 1,
+    precioUnitarioCentavos: 1_200_000,
+    importeCentavos: 300_000,
+  }
+
+  const ITEM_JAMON_CP40 = {
+    id: 4,
+    productoId: 11,
+    tipo: 'PESABLE' as const,
+    descripcion: 'Jamón cocido',
+    cantidadMilesimas: 83,
+    unidadesPorPack: 1,
+    precioUnitarioCentavos: 1_200_000,
+    importeCentavos: 100_000,
+  }
+
+  it('agrega pesable por gramos y por importe CP-40 preservando $1.000 / 83 g', async () => {
+    const audio = crearAudioFalso()
+    const vGramos = ventaCon([ITEM_COCA_3, ITEM_JAMON_250G], 3, 4, 750_000)
+    const vCP40 = ventaCon([ITEM_COCA_3, ITEM_JAMON_250G, ITEM_JAMON_CP40], 4, 5, 850_000)
+    const c = clienteFalso({
+      agregarPesable: async (p) => {
+        if (p.productoId === 11 && p.gramosMilesimas === 250 && p.importeCentavos === undefined) return vGramos
+        if (p.productoId === 11 && p.importeCentavos === 100_000 && p.gramosMilesimas === undefined) return vCP40
+        throw new Error(`pedido inesperado: ${JSON.stringify(p)}`)
+      },
+    })
+    const s = crearEstadoTicket(c, audio, panelFalso())
+
+    expect(await s.agregarPesable({ productoId: 11, gramosMilesimas: 250 })).toBe(true)
+    expect(s.estado.venta).toEqual(vGramos)
+    expect(s.estado.venta?.unidades).toBe(4) // HU-18: Coca x3 + Jamón = 4
+    expect(s.estado.itemSeleccionadoId).toBe(3)
+
+    expect(await s.agregarPesable({ productoId: 11, importeCentavos: 100_000 })).toBe(true)
+    expect(s.estado.venta).toEqual(vCP40)
+    expect(s.estado.venta?.items[2].importeCentavos).toBe(100_000)
+    expect(s.estado.venta?.items[2].cantidadMilesimas).toBe(83)
+    expect(s.estado.itemSeleccionadoId).toBe(4)
+    expect(audio.errores).toBe(0)
+  })
+
+  it('propaga error del backend en agregarPesable con audio.error()', async () => {
+    const audio = crearAudioFalso()
+    const c = clienteFalso({
+      agregarPesable: async () => {
+        throw new ErrorApi('datos_invalidos', 'Ese importe da menos de 1 gramo.', 400)
+      },
+    })
+    const s = crearEstadoTicket(c, audio, panelFalso())
+
+    expect(await s.agregarPesable({ productoId: 11, importeCentavos: 100 })).toBe(false)
+    expect(audio.errores).toBe(1)
+    expect(s.estado.error).toBe('Ese importe da menos de 1 gramo.')
+  })
+
+  it('agregarProductoPanel envía producto NORMAL con N* vigente y resetea el multiplicador', async () => {
+    const audio = crearAudioFalso()
+    const itemHielo = {
+      id: 5,
+      productoId: 25,
+      tipo: 'PRODUCTO' as const,
+      descripcion: 'Hielo 2 kg',
+      cantidadMilesimas: 2000,
+      unidadesPorPack: 1,
+      precioUnitarioCentavos: 100_000,
+      importeCentavos: 200_000,
+    }
+    const vConHielo = ventaCon([itemHielo], 5, 2, 200_000)
+    const c = clienteFalso({
+      agregarProducto: async () => vConHielo,
+    })
+    const s = crearEstadoTicket(c, audio, panelFalso())
+
+    s.fijarMultiplicador(2)
+    expect(await s.agregarProductoPanel(25)).toBe(true)
+    expect(c.agregarProducto).toHaveBeenCalledWith({ productoId: 25, multiplicador: 2 })
+    expect(s.estado.multiplicador).toBe(1)
+    expect(s.estado.venta).toEqual(vConHielo)
+    expect(s.estado.itemSeleccionadoId).toBe(5)
+    expect(audio.errores).toBe(0)
+  })
+})
+
+// RN-21, RF-60, HU-02: Supr borra la línea PESABLE completa (aun > 1 kg).
+describe('ticket store: suprimirSeleccionado borra PESABLE completo', () => {
+  it('borra línea PESABLE de 1,500 kg completa en un solo Supr', async () => {
+    const itemJamon1500 = {
+      id: 7,
+      productoId: 11,
+      tipo: 'PESABLE' as const,
+      descripcion: 'Jamón cocido',
+      cantidadMilesimas: 1500,
+      unidadesPorPack: 1,
+      precioUnitarioCentavos: 1_200_000,
+      importeCentavos: 1_800_000,
+    }
+    const vConPesable = ventaCon([ITEM_COCA_3, itemJamon1500], 7, 4, 2_250_000)
+    const vSinPesable = ventaCon([ITEM_COCA_3], 1, 3, 450_000)
+    const c = clienteFalso({
+      obtener: [vConPesable],
+      suprimirItem: async () => vSinPesable,
+    })
+    const s = crearEstadoTicket(c, crearAudioFalso(), panelFalso())
+    await s.cargar()
+
+    expect(s.estado.itemSeleccionadoId).toBe(7)
+    await s.suprimirSeleccionado()
+    expect(c.suprimirItem).toHaveBeenCalledWith(7)
+    expect(s.estado.venta).toEqual(vSinPesable)
+    expect(s.estado.itemSeleccionadoId).toBe(1)
   })
 })

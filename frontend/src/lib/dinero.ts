@@ -11,6 +11,9 @@ export const MAX_IMPORTE_CENTAVOS = 10_000_000_000
 /** Tope del multiplicador de caja N* (RF-27, Sección 5). */
 export const MAX_MULTIPLICADOR = 1000
 
+/** Tope de peso en un pesable: 1.000.000 g = 1.000 kg (RF-63, RN-06). */
+export const MAX_GRAMOS_PESABLE = 1_000_000
+
 /** Texto más largo que se intenta entender. */
 const MAX_LARGO = 64
 
@@ -19,6 +22,32 @@ const MAX_DIGITOS_PESOS = 9
 
 const PATRON = /^([0-9]+)(?:[.,]([0-9]{1,2}))?$/
 const PATRON_ENTERO = /^[0-9]+$/
+
+const MAX_SEGURO_BIG = BigInt(Number.MAX_SAFE_INTEGER)
+const MIN_SEGURO_BIG = BigInt(Number.MIN_SAFE_INTEGER)
+
+function exigirEnteroSeguro(n: number, nombre: string): void {
+  if (!Number.isSafeInteger(n)) throw new RangeError(`${nombre} no es un entero seguro: ${n}`)
+}
+
+function aEnteroSeguro(b: bigint, nombre: string): number {
+  if (b > MAX_SEGURO_BIG || b < MIN_SEGURO_BIG) {
+    throw new RangeError(`${nombre} desborda entero seguro`)
+  }
+  return Number(b)
+}
+
+/** División entera con redondeo mitad lejos de cero usando BigInt (den > 0n). */
+function dividirRedondeandoBig(num: bigint, den: bigint): bigint {
+  if (den <= 0n) throw new RangeError('divisor no positivo')
+  let q = num / den
+  let r = num % den
+  if (r < 0n) r = -r
+  if (2n * r >= den) {
+    q += num < 0n ? -1n : 1n
+  }
+  return q
+}
 
 /** Agrupa de a tres con punto: "1234567" → "1.234.567". */
 function agrupar(digitos: string): string {
@@ -80,8 +109,89 @@ export function formatearCantidadEntera(milesimas: number): string {
   if (!Number.isSafeInteger(milesimas) || milesimas < 0) {
     throw new RangeError(`milésimas no válidas: ${milesimas}`)
   }
-  const resto = milesimas % 1000
-  const enteros = (milesimas - resto) / 1000
-  if (resto === 0) return String(enteros)
+  const b = BigInt(milesimas)
+  const resto = b % 1000n
+  const enteros = b / 1000n
+  if (resto === 0n) return String(enteros)
   return `${enteros},${String(resto).padStart(3, '0')} kg`
+}
+
+/**
+ * Vista previa de importe para pesable (RN-06, RNF-12):
+ * redondea precioCentavos * cantidadMilesimas / 1000 mitad lejos de cero con BigInt.
+ */
+export function importeLinea(precioCentavos: number, cantidadMilesimas: number): number {
+  exigirEnteroSeguro(precioCentavos, 'precioCentavos')
+  exigirEnteroSeguro(cantidadMilesimas, 'cantidadMilesimas')
+  if (precioCentavos < 0) throw new RangeError(`precio negativo: ${precioCentavos}`)
+  const res = dividirRedondeandoBig(BigInt(precioCentavos) * BigInt(cantidadMilesimas), 1000n)
+  return aEnteroSeguro(res, 'importeLinea')
+}
+
+/**
+ * Vista previa de gramos para venta por importe (RN-06, CP-40, RNF-12):
+ * redondea importeCentavos * 1000 / precioKgCentavos mitad lejos de cero con BigInt.
+ */
+export function gramosPorImporte(importeCentavos: number, precioKgCentavos: number): number {
+  exigirEnteroSeguro(importeCentavos, 'importeCentavos')
+  exigirEnteroSeguro(precioKgCentavos, 'precioKgCentavos')
+  if (importeCentavos < 0) throw new RangeError(`importe negativo: ${importeCentavos}`)
+  if (precioKgCentavos <= 0) throw new RangeError(`precio/kg inválido: ${precioKgCentavos}`)
+  const res = dividirRedondeandoBig(BigInt(importeCentavos) * 1000n, BigInt(precioKgCentavos))
+  return aEnteroSeguro(res, 'gramosPorImporte')
+}
+
+/**
+ * Precio informativo cada 100 g para fiambres (RF-63, RNF-12):
+ * redondea precioKgCentavos / 10 mitad lejos de cero con BigInt.
+ */
+export function precioCada100g(precioKgCentavos: number): number {
+  exigirEnteroSeguro(precioKgCentavos, 'precioKgCentavos')
+  if (precioKgCentavos < 0) throw new RangeError(`precio/kg negativo: ${precioKgCentavos}`)
+  const res = dividirRedondeandoBig(BigInt(precioKgCentavos), 10n)
+  return aEnteroSeguro(res, 'precioCada100g')
+}
+
+/**
+ * Gramos enteros positivos (1..MAX_GRAMOS_PESABLE) desde input de pesable.
+ * Acepta espacios alrededor y ceros a la izquierda; rechaza 0, signos, decimales y exceso.
+ */
+export function parsearGramosEnteros(texto: string): number | null {
+  if (texto.length > MAX_LARGO) return null
+  const limpio = texto.trim()
+  if (!PATRON_ENTERO.test(limpio)) return null
+  const sinCeros = limpio.replace(/^0+(?=\d)/, '')
+  if (sinCeros.length > 7) return null
+  const n = Number(sinCeros)
+  if (!Number.isSafeInteger(n) || n < 1 || n > MAX_GRAMOS_PESABLE) return null
+  return n
+}
+
+/**
+ * Formatea milésimas de kg siempre en kilos con 3 decimales y coma, sin "x" delante:
+ * 250 → "0,250 kg", 1000 → "1,000 kg", 1500 → "1,500 kg".
+ */
+export function formatearKg(gramosMilesimas: number): string {
+  if (!Number.isSafeInteger(gramosMilesimas) || gramosMilesimas < 0) {
+    throw new RangeError(`gramos no válidos: ${gramosMilesimas}`)
+  }
+  const b = BigInt(gramosMilesimas)
+  const enteros = b / 1000n
+  const resto = b % 1000n
+  return `${enteros},${String(resto).padStart(3, '0')} kg`
+}
+
+/**
+ * Convierte centavos enteros a texto editable para el campo de importe:
+ * 0 → "0", 50 → "0,50", 300_000 → "3000", 12_505 → "125,05".
+ */
+export function centavosAEntrada(centavos: number): string {
+  if (!Number.isSafeInteger(centavos) || centavos < 0) {
+    throw new RangeError(`centavos no válidos: ${centavos}`)
+  }
+  const b = BigInt(centavos)
+  const pesos = b / 100n
+  const resto = b % 100n
+  if (resto === 0n) return String(pesos)
+  return `${pesos},${String(resto).padStart(2, '0')}`
 }

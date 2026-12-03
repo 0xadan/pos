@@ -9,6 +9,7 @@
   import PruebaRam from './views/PruebaRam.svelte'
   import PruebaTeclas from './views/PruebaTeclas.svelte'
   import { conectar, conexion, desconectar } from './stores/conexion.svelte'
+  import { panel } from './stores/panel.svelte'
   import { ruta, seguirRuta } from './stores/ruta.svelte'
   import { cargarSesion, sesion } from './stores/sesion.svelte'
   import { ticket } from './stores/ticket.svelte'
@@ -35,10 +36,13 @@
   // reconectar WebSocket mientras el turno sigue abierto (RF-05). T-PC1-10.
   $effect(() => {
     ticket.alCambiarEstadoTurno(turno.estado.carga)
+    panel.alCambiarEstadoTurno(turno.estado.carga)
   })
 
   $effect(() => {
-    ticket.alCambiarConexion(conexion.estado, turno.estado.carga === 'abierto')
+    const abierto = turno.estado.carga === 'abierto'
+    ticket.alCambiarConexion(conexion.estado, abierto)
+    panel.alCambiarConexion(conexion.estado, abierto)
   })
 </script>
 

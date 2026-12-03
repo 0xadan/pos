@@ -236,12 +236,18 @@ func (*Repositorio) FijarBajaProducto(ctx context.Context, q db.Ejecutor, id int
 		bit(baja == nil), fechaNula(baja), db.Fecha(ahora), id))
 }
 
-func buscarActivoPorColumna(ctx context.Context, q db.Ejecutor, columna, valor string) (servicio.ProductoParaVenta, bool, error) {
-	var rubroID int64
-	p, err := leerProductoConExtras(q.QueryRowContext(ctx, `SELECT `+columnasProductoPrefijo("p.")+`, c.rubro_id
+func buscarActivoPor(ctx context.Context, q db.Ejecutor, condicion string, valor any) (servicio.ProductoParaVenta, bool, error) {
+	var (
+		rubroID         int64
+		rubroNombre     string
+		categoriaNombre string
+	)
+	p, err := leerProductoConExtras(q.QueryRowContext(ctx, `SELECT `+columnasProductoPrefijo("p.")+`, c.rubro_id, r.nombre, c.nombre
 		FROM producto p
 		JOIN categoria c ON c.id = p.categoria_id
-		WHERE p.`+columna+` = ? AND p.activo = 1 AND p.deleted_at IS NULL`, valor), &rubroID)
+		JOIN rubro r ON r.id = c.rubro_id
+		WHERE `+condicion+` AND p.activo = 1 AND p.deleted_at IS NULL AND c.deleted_at IS NULL AND r.deleted_at IS NULL`, valor),
+		&rubroID, &rubroNombre, &categoriaNombre)
 	if errors.Is(err, sql.ErrNoRows) {
 		return servicio.ProductoParaVenta{}, false, nil
 	}
@@ -251,16 +257,109 @@ func buscarActivoPorColumna(ctx context.Context, q db.Ejecutor, columna, valor s
 	return servicio.ProductoParaVenta{
 		Producto:        p,
 		RubroID:         rubroID,
+		RubroNombre:     rubroNombre,
+		CategoriaNombre: categoriaNombre,
 		UnidadesPorPack: 1,
 	}, true, nil
 }
 
-// BuscarActivoPorReferencia busca un producto activo por referencia con su rubro.
+// BuscarActivoPorReferencia busca un producto activo por referencia con su rubro y categoría.
 func (*Repositorio) BuscarActivoPorReferencia(ctx context.Context, q db.Ejecutor, ref string) (servicio.ProductoParaVenta, bool, error) {
-	return buscarActivoPorColumna(ctx, q, "referencia", ref)
+	return buscarActivoPor(ctx, q, "p.referencia = ?", ref)
 }
 
-// BuscarActivoPorGenerico busca un producto activo por código genérico con su rubro.
+// BuscarActivoPorGenerico busca un producto activo por código genérico con su rubro y categoría.
 func (*Repositorio) BuscarActivoPorGenerico(ctx context.Context, q db.Ejecutor, codigo string) (servicio.ProductoParaVenta, bool, error) {
-	return buscarActivoPorColumna(ctx, q, "codigo_generico", codigo)
+	return buscarActivoPor(ctx, q, "p.codigo_generico = ?", codigo)
+}
+
+// BuscarActivoPorPLU busca un producto activo por PLU con su rubro y categoría.
+func (*Repositorio) BuscarActivoPorPLU(ctx context.Context, q db.Ejecutor, plu int64) (servicio.ProductoParaVenta, bool, error) {
+	return buscarActivoPor(ctx, q, "p.plu = ?", plu)
+}
+
+// BuscarActivoPorID busca un producto activo por id con su rubro y categoría.
+func (*Repositorio) BuscarActivoPorID(ctx context.Context, q db.Ejecutor, id int64) (servicio.ProductoParaVenta, bool, error) {
+	return buscarActivoPor(ctx, q, "p.id = ?", id)
+}
+
+const selectProductoPanel = `SELECT p.id, p.nombre, p.tipo, p.codigo_generico, p.plu,
+	p.precio_venta_centavos, p.precio_kg_centavos,
+	p.categoria_id, c.nombre, c.rubro_id, r.nombre,
+	(p.activo = 1 AND p.deleted_at IS NULL AND c.deleted_at IS NULL AND r.deleted_at IS NULL)
+	FROM producto p
+	JOIN categoria c ON c.id = p.categoria_id
+	JOIN rubro r ON r.id = c.rubro_id`
+
+func leerProductoPanel(f escaneable) (servicio.ProductoPanel, error) {
+	var (
+		p         servicio.ProductoPanel
+		tipo      string
+		gen       sql.NullString
+		plu       sql.NullInt64
+		precioVta sql.NullInt64
+		precioKg  sql.NullInt64
+		activo    int64
+	)
+	if err := f.Scan(
+		&p.ProductoID, &p.Nombre, &tipo, &gen, &plu,
+		&precioVta, &precioKg,
+		&p.CategoriaID, &p.CategoriaNombre, &p.RubroID, &p.RubroNombre,
+		&activo,
+	); err != nil {
+		return p, err
+	}
+	p.Tipo = dominio.Tipo(tipo)
+	p.CodigoGenerico = textoNulo(gen)
+	p.PLU = enteroNulo[int64](plu)
+	p.PrecioVentaCentavos = enteroNulo[dinero.Centavos](precioVta)
+	p.PrecioKgCentavos = enteroNulo[dinero.Centavos](precioKg)
+	p.Activo = activo == 1
+	return p, nil
+}
+
+func leerListaPanel(filas *sql.Rows) ([]servicio.ProductoPanel, error) {
+	defer filas.Close()
+	out := []servicio.ProductoPanel{}
+	for filas.Next() {
+		p, err := leerProductoPanel(filas)
+		if err != nil {
+			return nil, fmt.Errorf("leer producto panel: %w", err)
+		}
+		out = append(out, p)
+	}
+	return out, filas.Err()
+}
+
+// ListarProductosPanel lista los genéricos y pesables activos con categoría y rubro activos.
+func (*Repositorio) ListarProductosPanel(ctx context.Context, q db.Ejecutor) ([]servicio.ProductoPanel, error) {
+	filas, err := q.QueryContext(ctx, selectProductoPanel+`
+		WHERE p.activo = 1 AND p.deleted_at IS NULL AND c.deleted_at IS NULL AND r.deleted_at IS NULL
+		  AND p.tipo IN ('PRECIO_LIBRE', 'PESABLE')
+		ORDER BY p.id`)
+	if err != nil {
+		return nil, fmt.Errorf("listar productos del panel: %w", err)
+	}
+	return leerListaPanel(filas)
+}
+
+// LeerProductosPanelPorIDs lee los datos de panel de los productos indicados, conservando dados de baja.
+func (*Repositorio) LeerProductosPanelPorIDs(ctx context.Context, q db.Ejecutor, ids []int64) ([]servicio.ProductoPanel, error) {
+	vistos := make(map[int64]bool, len(ids))
+	args := make([]any, 0, len(ids))
+	for _, id := range ids {
+		if id > 0 && !vistos[id] {
+			vistos[id] = true
+			args = append(args, id)
+		}
+	}
+	if len(args) == 0 {
+		return []servicio.ProductoPanel{}, nil
+	}
+	marcas := strings.Repeat("?,", len(args)-1) + "?"
+	filas, err := q.QueryContext(ctx, selectProductoPanel+` WHERE p.id IN (`+marcas+`) ORDER BY p.id`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("leer productos del panel por IDs: %w", err)
+	}
+	return leerListaPanel(filas)
 }

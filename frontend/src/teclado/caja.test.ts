@@ -15,8 +15,8 @@
 //   export type AccionCaja =
 //     'abrir_modal' | 'confirmar' | 'cancelar' | 'reintentar' | 'cerrar_aviso' |
 //     'subir' | 'bajar' | 'suprimir' | 'enviar_codigo' | 'limpiar_entrada' |
-//     'abrir_busqueda' | 'cerrar_busqueda' | 'abrir_ayuda' | 'no_disponible' |   // T-PC1-11
-//     'ninguna'
+//     'abrir_busqueda' | 'cerrar_busqueda' | 'abrir_ayuda' | 'cambiar_pestana' |
+//     'no_disponible' | 'ninguna'   // T-PC1-11 / T-PC1-12
 //   export interface TeclaCaja extends EventoTecla { repeat: boolean }   // EventoTecla de ./teclasVerificar
 //   export interface ContextoCaja {
 //     turno: 'cargando' | 'sin_turno' | 'abierto' | 'error'
@@ -35,13 +35,14 @@
 //   }
 //   // frontend/src/teclado/acciones.ts:
 //   export const ACCIONES_IMPLEMENTADAS: ReadonlySet<string>
-//     // en esta versión: fondo_fijo, buscar_articulo, buscar_nombre, buscar_referencia,
-//     // ayuda, volver, borrar_item, linea_anterior, linea_siguiente
+//     // en T-PC1-12 suma: panel_pestana_1..panel_pestana_5
 //   export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja
-//   // T-PC1-10 (RF-27, Sección 5, CP-01, RNF-12):
+//   export function pestanaDeAccion(accion: string): number | null // 0..4 para panel_pestana_1..5
+//   // T-PC1-10 / T-PC1-12 (RF-27, Sección 5, CP-01, RN-20, RF-63, RNF-12):
 //   export function esCaracterCodigoValido(tecla: string): boolean // solo [0-9*,.]
 //   export function filtrarEntradaCodigo(texto: string): string
-//   export interface EntradaCodigo { multiplicador: number; codigo: string; esGenerico: boolean }
+//   export function esCodigoPLU(codigo: string): boolean // exactamente 100..399
+//   export interface EntradaCodigo { multiplicador: number; codigo: string; esGenerico: boolean; esPLU: boolean }
 //   export function parsearEntradaCodigo(texto: string): EntradaCodigo | null
 //
 // Reglas: sin modal, F (f o F: Shift o Bloq Mayús) sin Ctrl/Alt/Meta y sin
@@ -59,8 +60,10 @@ import { ACCIONES_IMPLEMENTADAS } from './acciones'
 import {
   accionCaja,
   esCaracterCodigoValido,
+  esCodigoPLU,
   filtrarEntradaCodigo,
   parsearEntradaCodigo,
+  pestanaDeAccion,
   type ContextoCaja,
   type TeclaCaja,
 } from './caja'
@@ -282,31 +285,54 @@ describe('teclado caja: filtro de campo de código [0-9*,.]', () => {
 
 // CP-01, RF-27, Sección 5, RNF-12: parsearEntradaCodigo (N* y código).
 describe('teclado caja: parsearEntradaCodigo (N* y código)', () => {
-  it('separa multiplicador y detecta genérico 01–09', () => {
+  it('separa multiplicador y detecta genérico 01–09 y PLU 100–399', () => {
     expect(parsearEntradaCodigo('3*7790895000997')).toEqual({
       multiplicador: 3,
       codigo: '7790895000997',
       esGenerico: false,
+      esPLU: false,
     })
     expect(parsearEntradaCodigo('02')).toEqual({
       multiplicador: 1,
       codigo: '02',
       esGenerico: true,
+      esPLU: false,
     })
     expect(parsearEntradaCodigo(' 1000*4500 ')).toEqual({
       multiplicador: 1000,
       codigo: '4500',
       esGenerico: false,
+      esPLU: false,
     })
     expect(parsearEntradaCodigo('00')).toEqual({
       multiplicador: 1,
       codigo: '00',
       esGenerico: false,
+      esPLU: false,
     })
     expect(parsearEntradaCodigo('002')).toEqual({
       multiplicador: 1,
       codigo: '002',
       esGenerico: false,
+      esPLU: false,
+    })
+    expect(parsearEntradaCodigo('101')).toEqual({
+      multiplicador: 1,
+      codigo: '101',
+      esGenerico: false,
+      esPLU: true,
+    })
+    expect(parsearEntradaCodigo('3*101')).toEqual({
+      multiplicador: 3,
+      codigo: '101',
+      esGenerico: false,
+      esPLU: true,
+    })
+    expect(parsearEntradaCodigo('400')).toEqual({
+      multiplicador: 1,
+      codigo: '400',
+      esGenerico: false,
+      esPLU: false,
     })
   })
 
@@ -346,8 +372,8 @@ const AYUDA: ContextoCaja = { ...ESCANEO, modalAbierto: true, ayudaAbierta: true
 
 // RF-27 hueco 7: acciones implementadas en esta versión (las demás se ven
 // deshabilitadas en la ayuda y avisan «Todavía no está disponible.»).
-describe('teclado caja: acciones implementadas en T-PC1-11', () => {
-  it('son exactamente las de esta versión', () => {
+describe('teclado caja: acciones implementadas en T-PC1-12', () => {
+  it('son exactamente las de esta versión (incluye panel_pestana_1..5)', () => {
     expect([...ACCIONES_IMPLEMENTADAS].sort()).toEqual(
       [
         'ayuda',
@@ -358,6 +384,11 @@ describe('teclado caja: acciones implementadas en T-PC1-11', () => {
         'fondo_fijo',
         'linea_anterior',
         'linea_siguiente',
+        'panel_pestana_1',
+        'panel_pestana_2',
+        'panel_pestana_3',
+        'panel_pestana_4',
+        'panel_pestana_5',
         'volver',
       ].sort(),
     )
@@ -438,7 +469,6 @@ describe('teclado caja: teclas todavía no disponibles', () => {
       t('u'), // PC-4
       t(' '), t('F2'), t('F3'), t('F6'), t('F11'),
       t('w', { alt: true }), t('e', { alt: true }), t('t', { alt: true }), t('z', { alt: true }), t('i', { alt: true }),
-      t('1', { alt: true }), t('5', { alt: true }),
     ]
     for (const k of teclas) {
       expect(accionCaja(k, ESCANEO), JSON.stringify(k)).toBe('no_disponible')
@@ -551,5 +581,58 @@ describe('teclado caja: letra dentro de una ráfaga del lector', () => {
     expect(accionCaja(t('m'), { ...ESCANEO, enRafaga: false })).toBe('abrir_busqueda')
     expect(accionCaja(t('f'), { ...ESCANEO, turno: 'sin_turno', enRafaga: false })).toBe('abrir_modal')
     expect(accionCaja(t('r'), { ...ESCANEO, enRafaga: false })).toBe('no_disponible')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// T-PC1-12: Alt+1..Alt+5 (RF-63, CP-46, RNF-16) y esCodigoPLU (RN-20).
+// ---------------------------------------------------------------------------
+
+// RF-27, RF-63, RN-15, CP-46, RNF-16, HU-02: Alt+1..Alt+5 cambian de pestaña
+// solo en Escaneo con turno abierto, fuera de modales y fuera de ráfagas.
+describe('teclado caja: Alt+1..Alt+5 cambian pestaña del panel (CP-46)', () => {
+  it('en Escaneo con turno abierto devuelven cambiar_pestana y mapean 0..4', () => {
+    for (const d of ['1', '2', '3', '4', '5']) {
+      expect(accionCaja(t(d, { alt: true }), ESCANEO), `Alt+${d}`).toBe('cambiar_pestana')
+      expect(pestanaDeAccion(`panel_pestana_${d}`)).toBe(Number(d) - 1)
+    }
+    expect(pestanaDeAccion('ayuda')).toBeNull()
+    expect(pestanaDeAccion('panel_pestana_6')).toBeNull()
+  })
+
+  it('se ignoran sin turno, en Modal, en Búsqueda, en ráfaga, repetidas o sin mapa', () => {
+    for (const d of ['1', '2', '3', '4', '5']) {
+      const k = t(d, { alt: true })
+      expect(accionCaja(k, { ...ESCANEO, turno: 'sin_turno' }), `sin_turno Alt+${d}`).toBe('ninguna')
+      expect(accionCaja(k, { ...ESCANEO, turno: 'cargando' }), `cargando Alt+${d}`).toBe('ninguna')
+      expect(accionCaja(k, { ...ESCANEO, turno: 'error' }), `error Alt+${d}`).toBe('ninguna')
+      expect(accionCaja(k, { ...ESCANEO, modalAbierto: true }), `modal Alt+${d}`).toBe('ninguna')
+      expect(accionCaja(k, { ...ESCANEO, modalAbierto: true, ayudaAbierta: true }), `ayuda Alt+${d}`).toBe('ninguna')
+      expect(accionCaja(k, BUSQUEDA), `busqueda Alt+${d}`).toBe('ninguna')
+      expect(accionCaja(k, { ...ESCANEO, enRafaga: true }), `rafaga Alt+${d}`).toBe('ninguna')
+      expect(accionCaja(t(d, { alt: true, repeat: true }), ESCANEO), `repeat Alt+${d}`).toBe('ninguna')
+      expect(accionCaja(k, { ...ESCANEO, mapa: null }), `sin mapa Alt+${d}`).toBe('ninguna')
+    }
+  })
+
+  it('respeta reasignación en el mapa para panel_pestana_2', () => {
+    const MAPA_REASIGNADO = crearMapa(
+      ATAJOS.map((a) => (a.accion === 'panel_pestana_2' ? { ...a, tecla: 'F9' } : a)),
+    )
+    const R: ContextoCaja = { ...ESCANEO, mapa: MAPA_REASIGNADO }
+    expect(accionCaja(t('F9'), R)).toBe('cambiar_pestana')
+    expect(accionCaja(t('2', { alt: true }), R)).toBe('ninguna')
+  })
+})
+
+// RN-20, RF-63, HU-02: esCodigoPLU reconoce exclusivamente 100..399.
+describe('teclado caja: esCodigoPLU (100–399)', () => {
+  it('devuelve true en 100..399 y false fuera del rango', () => {
+    for (const ok of ['100', '101', '199', '200', '250', '300', '399']) {
+      expect(esCodigoPLU(ok), ok).toBe(true)
+    }
+    for (const no of ['', '01', '09', '99', '099', '000', '400', '999', '1010', '0101', '10a', ' 101 ']) {
+      expect(esCodigoPLU(no), JSON.stringify(no)).toBe(false)
+    }
   })
 })

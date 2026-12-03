@@ -27,9 +27,18 @@ const entidadItemVenta = "item_venta"
 // ErrSinDispositivo: el pedido HTTP no pasó por el middleware de sesión (error de armado, 500).
 var ErrSinDispositivo = errors.New("pos: pedido sin dispositivo de sesión")
 
-// VerificadorTurno verifica que exista un turno de caja ABIERTO (RF-20, ADR 0011).
+// MasUsadoTurno es la referencia de un producto en Más usados fijada al abrir turno (RF-63).
+type MasUsadoTurno struct {
+	Posicion   int
+	ProductoID int64
+	Activo     bool
+}
+
+// VerificadorTurno verifica que exista un turno de caja ABIERTO (RF-20, ADR 0011)
+// y lee los Más usados fijados en su apertura (RF-63).
 type VerificadorTurno interface {
 	ExigirTurnoAbierto(ctx context.Context, q db.Ejecutor) (int64, error)
+	MasUsadosDeTurno(ctx context.Context, q db.Ejecutor, turnoID int64) ([]MasUsadoTurno, error)
 }
 
 // AltaProductoRapido son los datos mínimos para dar de alta un producto desde caja (CP-02).
@@ -60,6 +69,10 @@ type Catalogo interface {
 	BuscarActivoPorCodigoBarra(ctx context.Context, q db.Ejecutor, codigo string) (dominio.ProductoTicket, bool, error)
 	BuscarActivoPorReferencia(ctx context.Context, q db.Ejecutor, ref string) (dominio.ProductoTicket, bool, error)
 	BuscarActivoPorGenerico(ctx context.Context, q db.Ejecutor, codigo string) (dominio.ProductoTicket, bool, error)
+	BuscarActivoPorPLU(ctx context.Context, q db.Ejecutor, plu int64) (dominio.ProductoTicket, bool, error)
+	BuscarActivoPorID(ctx context.Context, q db.Ejecutor, id int64) (dominio.ProductoTicket, bool, error)
+	ListarProductosPanel(ctx context.Context, q db.Ejecutor) ([]dominio.ProductoPanel, error)
+	LeerProductosPanelPorIDs(ctx context.Context, q db.Ejecutor, ids []int64) ([]dominio.ProductoPanel, error)
 	CrearProductoConCodigoTx(ctx context.Context, tx db.Ejecutor, d AltaProductoRapido) (ProductoRapidoCreado, error)
 }
 

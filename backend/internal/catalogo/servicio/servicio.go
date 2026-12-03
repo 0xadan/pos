@@ -55,12 +55,31 @@ type Unicidad struct {
 }
 
 // ProductoParaVenta es un producto activo listo para vender en caja, con su
-// rubro y los datos de pack si se leyó por código de barras.
+// rubro, categoría y los datos de pack si se leyó por código de barras.
 type ProductoParaVenta struct {
 	Producto           dominio.Producto
 	RubroID            int64
+	RubroNombre        string
+	CategoriaNombre    string
 	UnidadesPorPack    int64
 	PrecioPackCentavos *dinero.Centavos
+}
+
+// ProductoPanel es la vista liviana de un producto para armar los botones del
+// panel lateral (y Más usados) en caja (RF-63).
+type ProductoPanel struct {
+	ProductoID          int64
+	Nombre              string
+	Tipo                dominio.Tipo
+	CodigoGenerico      *string
+	PLU                 *int64
+	PrecioVentaCentavos *dinero.Centavos
+	PrecioKgCentavos    *dinero.Centavos
+	CategoriaID         int64
+	CategoriaNombre     string
+	RubroID             int64
+	RubroNombre         string
+	Activo              bool
 }
 
 // Repositorio es el puerto de persistencia del catálogo. Cada método recibe
@@ -91,6 +110,10 @@ type Repositorio interface {
 	BuscarActivoPorCodigoBarra(ctx context.Context, q db.Ejecutor, codigo string) (ProductoParaVenta, bool, error)
 	BuscarActivoPorReferencia(ctx context.Context, q db.Ejecutor, ref string) (ProductoParaVenta, bool, error)
 	BuscarActivoPorGenerico(ctx context.Context, q db.Ejecutor, codigo string) (ProductoParaVenta, bool, error)
+	BuscarActivoPorPLU(ctx context.Context, q db.Ejecutor, plu int64) (ProductoParaVenta, bool, error)
+	BuscarActivoPorID(ctx context.Context, q db.Ejecutor, id int64) (ProductoParaVenta, bool, error)
+	ListarProductosPanel(ctx context.Context, q db.Ejecutor) ([]ProductoPanel, error)
+	LeerProductosPanelPorIDs(ctx context.Context, q db.Ejecutor, ids []int64) ([]ProductoPanel, error)
 
 	// ContarCodigos cuenta los códigos de barras de un producto.
 	ContarCodigos(ctx context.Context, q db.Ejecutor, productoID int64) (int, error)

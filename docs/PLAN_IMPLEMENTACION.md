@@ -67,7 +67,7 @@ Dependencias entre etapas: cada tarea supone hechas todas las anteriores de la l
   *Viene de T-PC1-09 (ADR 0011):* rechazar ventas sin turno abierto con `ExigirTurnoAbierto` (RF-20); conectar el adaptador real de `VentasRecientes` para Más usados (RF-63) con sus filtros (ventas `Confirmada`/`DevueltaParcial`; ítems `PRODUCTO`/`GENERICO`/`PESABLE` no devueltos por completo; sin `AJUSTE`/`SENA`/`ENVASE`) y sus pruebas.
 - [x] **T-PC1-11 Caja II: modos de teclado y lector.** Modos Escaneo/Búsqueda/Modal con indicador, `config/atajos.json`, ayuda `H`, detección del lector por velocidad y destino de cada lectura según RN-15 (RF-27).
   *Acepta:* CP-25, CP-37 y CP-38 (pruebas de Vitest y Playwright).
-- [ ] **T-PC1-12 Caja III: genéricos, panel lateral y pesables.** Genéricos `01`–`09` con importe (RF-28, RF-29, RF-59); panel lateral con Más usados y pestañas por categoría; recuadro gramos ↔ importe; `Alt+1`…`Alt+5` (RF-63).
+- [x] **T-PC1-12 Caja III: genéricos, panel lateral y pesables.** Genéricos `01`–`09` con importe (RF-28, RF-29, RF-59); panel lateral con Más usados y pestañas por categoría; recuadro gramos ↔ importe; `Alt+1`…`Alt+5` (RF-63).
   *Acepta:* escenarios `@PC-1` de HU-02 y CP-40.
 - [ ] **T-PC1-13 Búsqueda y consultor.** `A`, `M`, `B` y `V` (RF-30).
   *Acepta:* buscar "yerba" y agregar con `Enter`; `V` muestra el precio sin sumar.

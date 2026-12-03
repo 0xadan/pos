@@ -22,6 +22,7 @@ export type AccionCaja =
   | 'abrir_busqueda'
   | 'cerrar_busqueda'
   | 'abrir_ayuda'
+  | 'cambiar_pestana'
   | 'no_disponible'
   | 'ninguna'
 
@@ -56,11 +57,29 @@ export interface EntradaCodigo {
   multiplicador: number
   codigo: string
   esGenerico: boolean
+  esPLU: boolean
 }
 
 const CARACTER_CODIGO = /^[0-9*,.]$/
 const CODIGO_DIGITOS = /^[0-9]{1,20}$/
 const CODIGO_GENERICO = /^0[1-9]$/
+const CODIGO_PLU = /^[1-3][0-9]{2}$/
+
+const PESTANA_POR_ACCION: Readonly<Record<string, number>> = {
+  panel_pestana_1: 0,
+  panel_pestana_2: 1,
+  panel_pestana_3: 2,
+  panel_pestana_4: 3,
+  panel_pestana_5: 4,
+}
+
+export function pestanaDeAccion(accion: string): number | null {
+  return PESTANA_POR_ACCION[accion] ?? null
+}
+
+export function esCodigoPLU(codigo: string): boolean {
+  return CODIGO_PLU.test(codigo)
+}
 
 export function esCaracterCodigoValido(tecla: string): boolean {
   return CARACTER_CODIGO.test(tecla)
@@ -93,6 +112,7 @@ export function parsearEntradaCodigo(texto: string): EntradaCodigo | null {
     multiplicador,
     codigo,
     esGenerico: CODIGO_GENERICO.test(codigo),
+    esPLU: esCodigoPLU(codigo),
   }
 }
 
@@ -160,5 +180,6 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
   if (acc === 'linea_anterior') return 'subir'
   if (acc === 'linea_siguiente') return 'bajar'
   if (acc === 'borrar_item') return 'suprimir'
+  if (pestanaDeAccion(acc) !== null) return 'cambiar_pestana'
   return ACCIONES_IMPLEMENTADAS.has(acc) ? 'ninguna' : 'no_disponible'
 }

@@ -76,6 +76,19 @@ func panGenerico() dominio.ProductoTicket {
 	}
 }
 
+func jamonPesable() dominio.ProductoTicket {
+	return dominio.ProductoTicket{
+		ProductoID:       30,
+		RubroID:          2,
+		Nombre:           "Jamón cocido",
+		Tipo:             "PESABLE",
+		PLU:              ptrID(101),
+		PrecioKgCentavos: ptrCentavos(1_200_000), // $12.000/kg
+		CostoCentavos:    750_000,
+		CostoReal:        true,
+	}
+}
+
 // RN-20, RF-01, RF-28, RF-59: lector solo busca CODIGO_BARRA; teclado clasifica
 // 01-09 genérico, 100-399 PLU reservado, resto CODIGO_BARRA -> referencia;
 // rechaza vacío, largo > 20, no dígitos u origen inválido.
@@ -712,6 +725,277 @@ func TestTicket_ValidacionesImportesYDesborde_RNF12(t *testing.T) {
 			})
 		}
 	})
+}
+
+// RF-28, RF-29, RF-59, RF-60, RF-63, RF-68, RN-06, RN-17, RN-20, RN-21, RNF-12, HU-02, HU-18, CP-40
+// HU-02 "Fiambre desde el panel lateral por gramos" y HU-18 "Contador de unidades".
+func TestAgregarPesablePorGramos_RN06_HU02(t *testing.T) {
+	t.Run("casos válidos, bordes y sin agrupación RF-60", func(t *testing.T) {
+		casos := []struct {
+			nombre string
+			gramos dinero.Milesimas
+			want   dinero.Centavos
+		}{
+			{"HU-02: $12.000/kg × 250 g = $3.000", 250, 300_000},
+			{"borde mínimo 1 g", 1, 1_200},
+			{"borde máximo 1.000.000 g (1000 kg)", 1_000_000, 1_200_000_000},
+			{"> 1 kg: 1.500 g", 1_500, 1_800_000},
+		}
+		for _, c := range casos {
+			t.Run(c.nombre, func(t *testing.T) {
+				v := &dominio.Venta{Estado: dominio.VentaEnCurso}
+				it, err := v.AgregarPesablePorGramos(jamonPesable(), c.gramos, tRef)
+				if err != nil {
+					t.Fatalf("AgregarPesablePorGramos(%d): %v", c.gramos, err)
+				}
+				if it.Tipo != dominio.ItemPesable || it.RubroID == nil || *it.RubroID != 2 ||
+					it.CantidadMilesimas != c.gramos || it.UnidadesPorPack != 1 ||
+					it.PrecioUnitarioCentavos != 1_200_000 || it.ImporteCentavos != c.want ||
+					it.CostoUnitarioCentavos != 750_000 || it.CostoEstimado {
+					t.Errorf("item = %+v; quiero PESABLE rubro=2 cant=%d imp=%d costo=750000 est=false", it, c.gramos, c.want)
+				}
+				if v.TotalFinalCentavos != c.want || v.UltimoItemID == nil || *v.UltimoItemID != it.ID {
+					t.Errorf("venta = total=%d ultimo=%v; quiero %d y %d", v.TotalFinalCentavos, v.UltimoItemID, c.want, it.ID)
+				}
+			})
+		}
+
+		// No agrupa líneas PESABLE (RF-60) y contador HU-18: Coca x3 + Jamón 250 g = 4 unidades.
+		v := &dominio.Venta{Estado: dominio.VentaEnCurso}
+		if _, _, err := v.AgregarProducto(cocaCola(), 3, true, tRef); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := v.AgregarPesablePorGramos(jamonPesable(), 250, tRef); err != nil {
+			t.Fatal(err)
+		}
+		if v.Unidades() != 4 || v.TotalFinalCentavos != 750_000 {
+			t.Errorf("HU-18 Coca x3 + Jamón 250g: unidades=%d total=%d; quiero 4 y 750000", v.Unidades(), v.TotalFinalCentavos)
+		}
+		// Segundo Jamón de 250 g con distinto costo estimado: queda en otra línea y CostoEstimado=true.
+		jamonSinCosto := jamonPesable()
+		jamonSinCosto.CostoCentavos = 0
+		jamonSinCosto.CostoReal = false
+		it2, err := v.AgregarPesablePorGramos(jamonSinCosto, 250, tRef)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(v.Items) != 3 || !it2.CostoEstimado || v.Unidades() != 5 {
+			t.Errorf("no debía agrupar pesables: items=%d costo_est=%v unidades=%d", len(v.Items), it2.CostoEstimado, v.Unidades())
+		}
+	})
+
+	t.Run("rechaza fuera de rango, sin precio, tipo incorrecto, estado o desborde", func(t *testing.T) {
+		sinPrecioNil := jamonPesable()
+		sinPrecioNil.PrecioKgCentavos = nil
+		sinPrecioCero := jamonPesable()
+		sinPrecioCero.PrecioKgCentavos = ptrCentavos(0)
+		costoNeg := jamonPesable()
+		costoNeg.CostoCentavos = -1
+
+		casos := []struct {
+			nombre    string
+			venta     *dominio.Venta
+			prod      dominio.ProductoTicket
+			gramos    dinero.Milesimas
+			errCod    string
+			errTarget error
+		}{
+			{"0 g", &dominio.Venta{Estado: dominio.VentaEnCurso}, jamonPesable(), 0, dominio.CodigoDatosInvalidos, nil},
+			{"negativo -1 g", &dominio.Venta{Estado: dominio.VentaEnCurso}, jamonPesable(), -1, dominio.CodigoDatosInvalidos, nil},
+			{"sobre 1.000.000 g", &dominio.Venta{Estado: dominio.VentaEnCurso}, jamonPesable(), 1_000_001, dominio.CodigoDatosInvalidos, nil},
+			{"sin precio (nil)", &dominio.Venta{Estado: dominio.VentaEnCurso}, sinPrecioNil, 250, "", dominio.ErrPesableSinPrecio},
+			{"sin precio ($0)", &dominio.Venta{Estado: dominio.VentaEnCurso}, sinPrecioCero, 250, "", dominio.ErrPesableSinPrecio},
+			{"tipo no pesable", &dominio.Venta{Estado: dominio.VentaEnCurso}, cocaCola(), 250, dominio.CodigoDatosInvalidos, nil},
+			{"costo negativo", &dominio.Venta{Estado: dominio.VentaEnCurso}, costoNeg, 250, dominio.CodigoDatosInvalidos, nil},
+			{"venta no EnCurso", &dominio.Venta{Estado: dominio.VentaPausada}, jamonPesable(), 250, "", dominio.ErrTransicionInvalida},
+			{
+				nombre: "desborde en RecalcularTotales",
+				venta: &dominio.Venta{
+					Estado: dominio.VentaEnCurso,
+					Items:  []dominio.ItemVenta{{ID: 1, Tipo: dominio.ItemProducto, CantidadMilesimas: 1000, ImporteCentavos: math.MaxInt64 - 10}},
+				},
+				prod: jamonPesable(), gramos: 250, errTarget: dinero.ErrDesborde,
+			},
+		}
+		for _, c := range casos {
+			t.Run(c.nombre, func(t *testing.T) {
+				prev := len(c.venta.Items)
+				_, err := c.venta.AgregarPesablePorGramos(c.prod, c.gramos, tRef)
+				if c.errTarget != nil {
+					if !errors.Is(err, c.errTarget) {
+						t.Fatalf("err = %v; quiero %v", err, c.errTarget)
+					}
+					if len(c.venta.Items) != prev {
+						t.Errorf("items mutados tras error: %d; quiero %d", len(c.venta.Items), prev)
+					}
+					return
+				}
+				var de *dominio.Error
+				if !errors.As(err, &de) || de.Codigo != c.errCod {
+					t.Errorf("err = %v; quiero código %s", err, c.errCod)
+				}
+			})
+		}
+	})
+}
+
+// RF-29, RN-06, RNF-12, CP-40, HU-02 "Fiambre por importe" y "Fiambre por
+// importe que no da gramos exactos": el subtotal queda en el importe pedido sin
+// recalcular a $996, exige >= 1 g y <= MaxImporteCentavos, y no agrupa (RF-60).
+func TestAgregarPesablePorImporte_RF29_RN06_CP40(t *testing.T) {
+	t.Run("CP-40 ($1.000 -> 83 g exacto), HU-02 ($3.000 -> 250 g), borde 0,5 g -> 1 g y sin agrupación", func(t *testing.T) {
+		casos := []struct {
+			nombre     string
+			importe    dinero.Centavos
+			wantGramos dinero.Milesimas
+		}{
+			{"CP-40: $1.000 a $12.000/kg -> 83 g sin recalcular a $996", 100_000, 83},
+			{"HU-02: $3.000 a $12.000/kg -> 250 g", 300_000, 250},
+			{"borde 0,5 g -> 1 g ($6 a $12.000/kg)", 600, 1},
+		}
+		for _, c := range casos {
+			t.Run(c.nombre, func(t *testing.T) {
+				v := &dominio.Venta{Estado: dominio.VentaEnCurso}
+				it, err := v.AgregarPesablePorImporte(jamonPesable(), c.importe, tRef)
+				if err != nil {
+					t.Fatalf("AgregarPesablePorImporte(%d): %v", c.importe, err)
+				}
+				if it.Tipo != dominio.ItemPesable || it.CantidadMilesimas != c.wantGramos ||
+					it.ImporteCentavos != c.importe || it.PrecioUnitarioCentavos != 1_200_000 ||
+					v.TotalFinalCentavos != c.importe {
+					t.Errorf("item = %+v total=%d; quiero cant=%d imp=%d", it, v.TotalFinalCentavos, c.wantGramos, c.importe)
+				}
+			})
+		}
+
+		// Dos ventas seguidas de $1.000 de Jamón no se agrupan y suman exactamente $2.000.
+		v := &dominio.Venta{Estado: dominio.VentaEnCurso}
+		if _, err := v.AgregarPesablePorImporte(jamonPesable(), 100_000, tRef); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := v.AgregarPesablePorImporte(jamonPesable(), 100_000, tRef); err != nil {
+			t.Fatal(err)
+		}
+		if len(v.Items) != 2 || v.TotalFinalCentavos != 200_000 || v.Unidades() != 2 {
+			t.Errorf("dos pesables por importe: items=%d total=%d unidades=%d; quiero 2, 200000, 2",
+				len(v.Items), v.TotalFinalCentavos, v.Unidades())
+		}
+	})
+
+	t.Run("rechaza <= $0, > MaxImporteCentavos, importe que redondea a 0 g, sin precio y desborde", func(t *testing.T) {
+		sinPrecio := jamonPesable()
+		sinPrecio.PrecioKgCentavos = ptrCentavos(0)
+
+		casos := []struct {
+			nombre    string
+			venta     *dominio.Venta
+			prod      dominio.ProductoTicket
+			importe   dinero.Centavos
+			errCod    string
+			errTarget error
+		}{
+			{"importe $0", &dominio.Venta{Estado: dominio.VentaEnCurso}, jamonPesable(), 0, dominio.CodigoDatosInvalidos, nil},
+			{"importe negativo", &dominio.Venta{Estado: dominio.VentaEnCurso}, jamonPesable(), -500, dominio.CodigoDatosInvalidos, nil},
+			{"supera MaxImporteCentavos", &dominio.Venta{Estado: dominio.VentaEnCurso}, jamonPesable(), dinero.MaxImporteCentavos + 1, dominio.CodigoDatosInvalidos, nil},
+			{"redondea a 0 g ($1 en $12.000/kg)", &dominio.Venta{Estado: dominio.VentaEnCurso}, jamonPesable(), 100, dominio.CodigoDatosInvalidos, nil},
+			{"redondea a 0 g ($5 en $12.000/kg)", &dominio.Venta{Estado: dominio.VentaEnCurso}, jamonPesable(), 500, dominio.CodigoDatosInvalidos, nil},
+			{"sin precio", &dominio.Venta{Estado: dominio.VentaEnCurso}, sinPrecio, 100_000, "", dominio.ErrPesableSinPrecio},
+			{"venta no EnCurso", &dominio.Venta{Estado: dominio.VentaConfirmada}, jamonPesable(), 100_000, "", dominio.ErrTransicionInvalida},
+			{
+				nombre: "desborde en RecalcularTotales",
+				venta: &dominio.Venta{
+					Estado: dominio.VentaEnCurso,
+					Items:  []dominio.ItemVenta{{ID: 1, Tipo: dominio.ItemProducto, CantidadMilesimas: 1000, ImporteCentavos: math.MaxInt64 - 10}},
+				},
+				prod: jamonPesable(), importe: 100_000, errTarget: dinero.ErrDesborde,
+			},
+		}
+		for _, c := range casos {
+			t.Run(c.nombre, func(t *testing.T) {
+				prev := len(c.venta.Items)
+				_, err := c.venta.AgregarPesablePorImporte(c.prod, c.importe, tRef)
+				if c.errTarget != nil {
+					if !errors.Is(err, c.errTarget) {
+						t.Fatalf("err = %v; quiero %v", err, c.errTarget)
+					}
+					if len(c.venta.Items) != prev {
+						t.Errorf("items mutados tras error: %d; quiero %d", len(c.venta.Items), prev)
+					}
+					return
+				}
+				var de *dominio.Error
+				if !errors.As(err, &de) || de.Codigo != c.errCod {
+					t.Errorf("err = %v; quiero código %s", err, c.errCod)
+				}
+			})
+		}
+	})
+}
+
+// RN-21, RF-60, HU-18: Supr sobre PESABLE (aun > 1 kg o vendido por importe)
+// y sobre GENERICO (aun con N* > 1) borra la línea completa (cantidad = 0,
+// importe = 0) sin borrado físico y reajusta UltimoItemID y totales.
+func TestSuprimirItem_PesableYGenerico_RN21(t *testing.T) {
+	v := &dominio.Venta{Estado: dominio.VentaEnCurso}
+	itCoca, _, err := v.AgregarProducto(cocaCola(), 2, true, tRef)
+	if err != nil {
+		t.Fatal(err)
+	}
+	itPesableGrande, err := v.AgregarPesablePorGramos(jamonPesable(), 1_500, tRef)
+	if err != nil {
+		t.Fatal(err)
+	}
+	itPesableImporte, err := v.AgregarPesablePorImporte(jamonPesable(), 100_000, tRef)
+	if err != nil {
+		t.Fatal(err)
+	}
+	itGenMult, err := v.AgregarGenerico(panGenerico(), 150_000, 2, tRef) // 2* Pan ($3.000)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Supr sobre GENERICO con multiplicador 2*: borra línea completa (no resta 1000).
+	supGen, err := v.SuprimirItem(itGenMult.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if supGen.CantidadMilesimas != 0 || supGen.ImporteCentavos != 0 {
+		t.Errorf("GENERICO 2* tras Supr = %+v; quiero cantidad=0, importe=0", supGen)
+	}
+	if v.UltimoItemID == nil || *v.UltimoItemID != itPesableImporte.ID {
+		t.Errorf("UltimoItemID = %v; quiero %d", v.UltimoItemID, itPesableImporte.ID)
+	}
+
+	// Supr sobre PESABLE por importe (83 g / $1.000): borra línea completa.
+	supImp, err := v.SuprimirItem(itPesableImporte.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if supImp.CantidadMilesimas != 0 || supImp.ImporteCentavos != 0 {
+		t.Errorf("PESABLE importe tras Supr = %+v; quiero cantidad=0, importe=0", supImp)
+	}
+	if v.UltimoItemID == nil || *v.UltimoItemID != itPesableGrande.ID {
+		t.Errorf("UltimoItemID = %v; quiero %d", v.UltimoItemID, itPesableGrande.ID)
+	}
+
+	// Supr sobre PESABLE 1.500 g (> 1 kg): borra línea completa, NO resta 1 kg.
+	supGrande, err := v.SuprimirItem(itPesableGrande.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if supGrande.CantidadMilesimas != 0 || supGrande.ImporteCentavos != 0 {
+		t.Errorf("PESABLE 1.500 g tras Supr = %+v; quiero cantidad=0, importe=0", supGrande)
+	}
+	if v.UltimoItemID == nil || *v.UltimoItemID != itCoca.ID {
+		t.Errorf("UltimoItemID = %v; quiero %d", v.UltimoItemID, itCoca.ID)
+	}
+	if v.TotalFinalCentavos != 300_000 || v.Unidades() != 2 || len(v.Items) != 4 {
+		t.Errorf("totales finales = total=%d unidades=%d len=%d; quiero 300000, 2, 4",
+			v.TotalFinalCentavos, v.Unidades(), len(v.Items))
+	}
+	if _, err := v.SuprimirItem(itPesableGrande.ID); !errors.Is(err, dominio.ErrNoExiste) {
+		t.Errorf("re-suprimir pesable en 0 = %v; quiero ErrNoExiste", err)
+	}
 }
 
 // RNF-12: el dominio de pos no usa float32/float64 ni literales flotantes.

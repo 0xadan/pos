@@ -77,3 +77,58 @@ func TestRespaldo_ProveedorRepetido_RF66(t *testing.T) {
 		t.Errorf("modificación repetida = %v; quiero ErrNombreRepetido", err)
 	}
 }
+
+// RF-59, RF-63, RN-20: el índice único producto_plu_activo frena PLU repetido
+// entre activos (devolviendo ErrPLURepetido) y permite reutilizar el PLU tras
+// la baja lógica (activo = 0).
+func TestRespaldo_PLUActivoUnicoYReutilizableTrasBaja_RF63(t *testing.T) {
+	b, repo := abrir(t)
+	ctx := t.Context()
+	var cat int64
+	if err := b.Lector().QueryRowContext(ctx, "SELECT id FROM categoria WHERE nombre = 'Fiambrería'").Scan(&cat); err != nil {
+		t.Fatal(err)
+	}
+	plu := int64(101)
+	precioKg := dinero.Centavos(1_200_000)
+	jamonID, err := repo.InsertarProducto(ctx, b.Escritor(), dominio.Producto{
+		DatosProducto: dominio.DatosProducto{
+			Nombre: "Jamón cocido", CategoriaID: cat, Tipo: dominio.TipoPesable,
+			PLU: &plu, PrecioKgCentavos: &precioKg,
+		},
+		PrecioActualizadoEn: ahora, Activo: true, CreatedAt: ahora, UpdatedAt: ahora,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	otroPrecio := dinero.Centavos(950_000)
+	if _, err := repo.InsertarProducto(ctx, b.Escritor(), dominio.Producto{
+		DatosProducto: dominio.DatosProducto{
+			Nombre: "Queso cremoso", CategoriaID: cat, Tipo: dominio.TipoPesable,
+			PLU: &plu, PrecioKgCentavos: &otroPrecio,
+		},
+		PrecioActualizadoEn: ahora, Activo: true, CreatedAt: ahora, UpdatedAt: ahora,
+	}); !errors.Is(err, dominio.ErrPLURepetido) {
+		t.Fatalf("PLU duplicado entre activos = %v; quiero ErrPLURepetido", err)
+	}
+
+	// Baja lógica del primero: el PLU 101 queda libre para otro producto activo.
+	baja := ahora.Add(time.Minute)
+	if err := repo.FijarBajaProducto(ctx, b.Escritor(), jamonID, &baja, baja); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.InsertarProducto(ctx, b.Escritor(), dominio.Producto{
+		DatosProducto: dominio.DatosProducto{
+			Nombre: "Queso cremoso", CategoriaID: cat, Tipo: dominio.TipoPesable,
+			PLU: &plu, PrecioKgCentavos: &otroPrecio,
+		},
+		PrecioActualizadoEn: baja, Activo: true, CreatedAt: baja, UpdatedAt: baja,
+	}); err != nil {
+		t.Fatalf("reutilizar PLU 101 tras baja lógica: %v", err)
+	}
+
+	// Reactivar el primero vuelve a chocar con producto_plu_activo.
+	if err := repo.FijarBajaProducto(ctx, b.Escritor(), jamonID, nil, baja.Add(time.Minute)); !errors.Is(err, dominio.ErrPLURepetido) {
+		t.Errorf("reactivar con PLU ocupado = %v; quiero ErrPLURepetido", err)
+	}
+}

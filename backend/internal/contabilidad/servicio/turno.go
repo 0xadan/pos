@@ -123,6 +123,24 @@ func (s *Servicio) MasUsados(ctx context.Context) (dominio.MasUsadosTurno, error
 	return out, nil
 }
 
+// MasUsadosDeTurno lee la lista fijada al abrir el turno abierto indicado,
+// dentro del ejecutor de lectura de quien llama (para componer en una
+// instantánea externa, RF-63). Si no hay turno abierto o no coincide con
+// turnoID, devuelve dominio.ErrSinTurno.
+func (s *Servicio) MasUsadosDeTurno(ctx context.Context, q db.Ejecutor, turnoID int64) ([]dominio.ProductoMasUsado, error) {
+	if q == nil {
+		q = s.base.Lector()
+	}
+	abiertoID, err := s.ExigirTurnoAbierto(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	if abiertoID != turnoID {
+		return nil, dominio.ErrSinTurno
+	}
+	return s.repo.MasUsados(ctx, q, turnoID)
+}
+
 // ExigirTurnoAbierto devuelve el id del turno abierto o dominio.ErrSinTurno
 // (RF-20, A1). Anda con el pool de lectura y dentro de la transacción de
 // quien llama (contrato para T-PC1-10).
