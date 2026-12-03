@@ -1,21 +1,42 @@
 <script lang="ts">
   // Vista de caja (T-PC1-09 apertura de turno; T-PC1-10 ticket en curso,
-  // escaneo, multiplicador N*, genéricos 01–09, alta rápida CP-02, ↑/↓ y Supr).
+  // escaneo, multiplicador N*, genéricos 01–09, alta rápida CP-02, ↑/↓ y Supr;
+  // T-PC1-11 modos de teclado, mapa de atajos, ayuda H y lector por velocidad).
   import { onMount } from 'svelte'
+  import AvisoLector from '../components/AvisoLector.svelte'
   import IndicadorConexion from '../components/IndicadorConexion.svelte'
+  import IndicadorModo from '../components/IndicadorModo.svelte'
+  import ModalAyuda from '../components/ModalAyuda.svelte'
   import ModalFondoFijo from '../components/ModalFondoFijo.svelte'
   import ModalGenericoImporte from '../components/ModalGenericoImporte.svelte'
   import ModalProductoRapido from '../components/ModalProductoRapido.svelte'
+  import PanelBusqueda, { type TipoBusqueda } from '../components/PanelBusqueda.svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
+  import { crearAudioWeb } from '../lib/audio'
+  import { crearColaSerial } from '../lib/colaSerial'
   import { formatearCantidadEntera, formatearPantalla, parsearCentavos, parsearMultiplicador } from '../lib/dinero'
   import type { CategoriaActiva } from '../lib/ticket'
   import { conexion } from '../stores/conexion.svelte'
   import { sesion } from '../stores/sesion.svelte'
   import { clienteTicket, ticket } from '../stores/ticket.svelte'
+  import { teclado } from '../stores/teclado.svelte'
   import { turno } from '../stores/turno.svelte'
+  import { ACCIONES_IMPLEMENTADAS } from '../teclado/acciones'
   import { accionCaja, esCaracterCodigoValido, filtrarEntradaCodigo, parsearEntradaCodigo } from '../teclado/caja'
+  import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
+  import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
+  import { accionPara, filasAyuda, filasFijas, idDeEvento, teclaDe } from '../teclado/mapa'
+  import { type DestinoLectura, destinoLectura, entradaParaLectura, modoDe, type TipoModal } from '../teclado/modos'
 
   const TXT_ILEGIBLE = 'Ingresá un importe válido'
+  const TXT_NO_DISPONIBLE = 'Todavía no está disponible.'
+  // Cola de lecturas llena o alta rápida confirmándose (hallazgo 11).
+  const TXT_ESPERA = 'Esperá un momento y volvé a escanear.'
+  const TIPO_BUSQUEDA: Readonly<Record<string, TipoBusqueda>> = {
+    buscar_articulo: 'articulo',
+    buscar_nombre: 'nombre',
+    buscar_referencia: 'referencia',
+  }
   const PATRON_MULT_PARCIAL = /^([0-9]+)\*$/
 
   const fechaHora = new Intl.DateTimeFormat('es-AR', {
@@ -32,7 +53,8 @@
   let modalFondoAbierto = $state(false)
   let textoFondo = $state('')
   let errorFondo: string | null = $state(null)
-  let avisoTurno: string | null = $state(null)
+  // Aviso de caja: «La caja ya está abierta.» (T-PC1-09) o «Todavía no está disponible.» (T-PC1-11).
+  let avisoCaja: string | null = $state(null)
 
   // Estado del ticket en curso y modales de escaneo (T-PC1-10).
   let campoCodigo: HTMLInputElement | undefined = $state()
@@ -53,9 +75,26 @@
   let categorias = $state<CategoriaActiva[]>([])
   let cargandoCategorias = $state(false)
 
-  const modalAbierto = $derived(modalFondoAbierto || genericoPendiente !== null || modalRapidoAbierto)
+  // Modos de teclado (T-PC1-11).
+  let busqueda: TipoBusqueda | null = $state(null)
+  let panelBusqueda: { enfocar(): void } | undefined = $state()
+  let textoBusqueda = $state('')
+  let ayudaAbierta = $state(false)
+  let avisoLector: { texto: string; marca: number } | null = $state(null)
+  let marcaAviso = 0
+
+  const audio = crearAudioWeb()
+
+  const modalAbierto = $derived(modalFondoAbierto || genericoPendiente !== null || modalRapidoAbierto || ayudaAbierta)
+  const tipoModal: TipoModal | null = $derived(
+    modalRapidoAbierto ? 'campo_codigo' : modalFondoAbierto || genericoPendiente !== null || ayudaAbierta ? 'ignorar' : null,
+  )
+  const modo = $derived(modoDe({ modal: tipoModal, busqueda: busqueda !== null }))
+  const teclaAyuda = $derived(teclado.estado.mapa ? teclaDe(teclado.estado.mapa, 'ayuda') : null)
+  const filas = $derived(teclado.estado.config ? filasAyuda(teclado.estado.config.atajos, ACCIONES_IMPLEMENTADAS) : [])
+  const fijas = $derived(teclado.estado.config ? filasFijas(teclado.estado.config.fijas) : [])
   const enviandoModal = $derived(turno.estado.enviando || ticket.estado.enviando)
-  const avisoActivo = $derived(avisoTurno ?? ticket.estado.aviso)
+  const avisoActivo = $derived(avisoCaja ?? ticket.estado.aviso)
 
   const itemDestacado = $derived.by(() => {
     const v = ticket.estado.venta
@@ -63,29 +102,105 @@
     return v.items.find((i) => i.id === v.ultimoItemId) ?? v.items[v.items.length - 1]
   })
 
+  // Lecturas del lector en orden, de a una, sin perderse (hueco 11).
+  const colaLecturas = crearColaSerial<string>(async (entrada) => {
+    // Si hay otro envío en vuelo (Enter a mano, Supr), la lectura espera su turno.
+    while (ticket.estado.enviando) await new Promise((r) => setTimeout(r, 10))
+    await ticket.escanear(entrada, 'lector')
+  })
+
   onMount(() => {
     void turno.cargar()
+    void teclado.cargar()
     if (turno.estado.carga === 'abierto') {
       void ticket.cargar()
     }
+    return instalarLector<DestinoLectura>({
+      umbralMs: () => teclado.estado.config?.lectorUmbralMs ?? UMBRAL_POR_DEFECTO_MS,
+      // El destino se fija con el modo en que arrancó la ráfaga: si su primera
+      // letra abrió la Búsqueda o cerró la ayuda, la lectura entera va adonde
+      // iba (hallazgo 1).
+      contexto: () => destinoLectura({ modal: tipoModal, busqueda: busqueda !== null, turno: turno.estado.carga }),
+      alLeer,
+    })
   })
 
+  // Si el mapa no cargó, se reintenta cuando vuelve la conexión en vivo.
+  let conexionPrevia = conexion.estado
+  $effect(() => {
+    const e = conexion.estado
+    if (e === 'conectado' && conexionPrevia !== 'conectado' && teclado.estado.carga === 'error') void teclado.cargar()
+    conexionPrevia = e
+  })
+
+  // Sin modal, el foco vive en Buscar (Búsqueda abierta) o en Código (hallazgo 3).
   $effect(() => {
     if (turno.estado.carga === 'abierto' && !modalAbierto) {
-      campoCodigo?.focus()
+      if (busqueda !== null) panelBusqueda?.enfocar()
+      else campoCodigo?.focus()
     }
   })
 
-  function enfocarCodigo(): void {
-    if (turno.estado.carga === 'abierto' && !modalAbierto) {
-      campoCodigo?.focus()
+  function enfocarCampo(): void {
+    if (turno.estado.carga !== 'abierto' || modalAbierto) return
+    if (busqueda !== null) panelBusqueda?.enfocar()
+    else campoCodigo?.focus()
+  }
+
+  function mostrarAvisoLector(texto: string): void {
+    avisoLector = { texto, marca: ++marcaAviso }
+  }
+
+  // Destino de cada lectura según el modo en que arrancó (RN-15, CP-37, CP-38).
+  function alLeer(codigo: string, d: DestinoLectura): void {
+    if (d.tipo === 'campo_codigo') {
+      // Mientras se confirma el alta, la lectura no se pierde en silencio (hallazgo 11).
+      if (!modalRapidoAbierto || ticket.estado.enviando) {
+        audio.error()
+        mostrarAvisoLector(TXT_ESPERA)
+        return
+      }
+      rapidoCodigo = codigo
+      rapidoError = null
+      return
     }
+    if (d.tipo === 'ignorar') {
+      audio.error()
+      mostrarAvisoLector(d.aviso)
+      return
+    }
+    // Al ticket: reemplaza lo tecleado a mano (conserva N*) y se lleva el
+    // multiplicador fijado (hallazgo 9); en Búsqueda, la búsqueda sigue abierta.
+    const entrada = entradaParaLectura(busqueda === null ? entradaCodigo : '', codigo, ticket.estado.multiplicador)
+    if (busqueda === null) {
+      entradaCodigo = ''
+      if (campoCodigo) campoCodigo.value = ''
+    }
+    if (entrada.includes('*')) ticket.tomarMultiplicador()
+    if (!colaLecturas.encolar(entrada)) {
+      audio.error()
+      mostrarAvisoLector(TXT_ESPERA)
+    }
+  }
+
+  function abrirBusqueda(ev: KeyboardEvent): void {
+    const mapa = teclado.estado.mapa
+    const acc = mapa ? accionPara(mapa, idDeEvento(ev), 'escaneo') : null
+    const tipo = acc ? TIPO_BUSQUEDA[acc] : undefined
+    if (tipo === undefined) return
+    textoBusqueda = ''
+    busqueda = tipo
+  }
+
+  function cerrarBusqueda(): void {
+    busqueda = null
+    textoBusqueda = ''
   }
 
   function abrirModalFondo(): void {
     textoFondo = ''
     errorFondo = null
-    avisoTurno = null
+    avisoCaja = null
     modalFondoAbierto = true
   }
 
@@ -108,7 +223,7 @@
       modalFondoAbierto = false
     } catch (e) {
       if (e instanceof ErrorApi && e.codigo === 'turno_abierto') {
-        avisoTurno = e.message
+        avisoCaja = e.message
         modalFondoAbierto = false
       } else if (e instanceof ErrorApi) {
         errorFondo = e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
@@ -242,27 +357,29 @@
   }
 
   function cancelarModalActivo(): void {
-    if (modalFondoAbierto) cerrarModalFondo()
+    if (ayudaAbierta) ayudaAbierta = false
+    else if (modalFondoAbierto) cerrarModalFondo()
     else if (genericoPendiente !== null) cerrarModalGenerico()
     else if (modalRapidoAbierto) cerrarModalRapido()
   }
 
   async function confirmarModalActivo(): Promise<void> {
-    if (modalFondoAbierto) await confirmarFondo()
+    if (ayudaAbierta) ayudaAbierta = false
+    else if (modalFondoAbierto) await confirmarFondo()
     else if (genericoPendiente !== null) await confirmarGenerico()
     else if (modalRapidoAbierto) await confirmarProductoRapido()
   }
 
   function cerrarAvisoActivo(): void {
-    avisoTurno = null
+    avisoCaja = null
     ticket.cerrarAviso()
-    enfocarCodigo()
+    enfocarCampo()
   }
 
   function limpiarTodoEntrada(): void {
     entradaCodigo = ''
     ticket.limpiarEntrada()
-    enfocarCodigo()
+    enfocarCampo()
   }
 
   function alTeclearCodigo(ev: KeyboardEvent): void {
@@ -297,6 +414,10 @@
       hayEntrada: entradaCodigo.trim().length > 0,
       tieneMultiplicador: ticket.estado.multiplicador > 1,
       hayInexistente: ticket.estado.codigoInexistente !== null || ticket.estado.error !== null,
+      mapa: teclado.estado.mapa,
+      busqueda: busqueda !== null,
+      ayudaAbierta,
+      enRafaga: esDeRafaga(ev),
     })
     if (accion === 'ninguna') return
     ev.preventDefault()
@@ -310,18 +431,32 @@
     else if (accion === 'suprimir') void ticket.suprimirSeleccionado()
     else if (accion === 'enviar_codigo') void enviarCodigoActual()
     else if (accion === 'limpiar_entrada') limpiarTodoEntrada()
+    else if (accion === 'abrir_busqueda') abrirBusqueda(ev)
+    else if (accion === 'cerrar_busqueda') cerrarBusqueda()
+    else if (accion === 'abrir_ayuda') ayudaAbierta = true
+    else if (accion === 'no_disponible') avisoCaja = TXT_NO_DISPONIBLE
   }
 </script>
 
 <svelte:window onkeydown={alTeclear} />
 
 <header class="flex items-center justify-between bg-white px-6 py-3 shadow">
-  <span class="text-lg font-semibold">{sesion.dispositivo?.nombre ?? ''}</span>
+  <div class="flex items-center gap-4">
+    <span class="text-lg font-semibold">{sesion.dispositivo?.nombre ?? ''}</span>
+    <IndicadorModo {modo} />
+  </div>
   <IndicadorConexion estado={conexion.estado} />
 </header>
 
 <section class="mx-auto mt-6 max-w-4xl px-4 pb-10">
   <h1 class="text-center text-3xl font-bold">Caja</h1>
+
+  {#if teclado.estado.carga === 'error'}
+    <div class="mt-4 flex items-center justify-between gap-3 rounded-lg bg-red-50 px-4 py-3 text-red-800" role="alert">
+      <span class="text-lg font-medium">{teclado.estado.error}</span>
+      <button type="button" class="rounded-lg px-3 py-2 underline" tabindex="-1" onclick={() => void teclado.cargar()}>Reintentar</button>
+    </div>
+  {/if}
 
   {#if avisoActivo}
     <div class="mt-4" role="alert">
@@ -362,6 +497,10 @@
         <dd class="font-medium">{t.dispositivo.nombre}</dd>
       </div>
     </dl>
+
+    {#if busqueda !== null}
+      <PanelBusqueda bind:this={panelBusqueda} tipo={busqueda} bind:texto={textoBusqueda} />
+    {/if}
 
     <div class="mt-4 rounded-xl bg-white p-4 shadow">
       <label class="block text-sm font-medium text-slate-700" for="campo-codigo">Código</label>
@@ -460,7 +599,7 @@
                 class="cursor-pointer border-b {seleccionado ? 'bg-amber-100 font-semibold' : 'hover:bg-slate-50'}"
                 onclick={() => {
                   ticket.seleccionarItem(it.id)
-                  enfocarCodigo()
+                  enfocarCampo()
                 }}
               >
                 <td class="px-4 py-2.5">
@@ -514,6 +653,10 @@
     <p class="mt-10 text-center text-lg text-slate-600">Cargando…</p>
   {/if}
 
+  {#if teclaAyuda}
+    <p class="mt-6 text-center text-base font-medium text-slate-700" data-testid="pie-caja">{teclaAyuda} Ayuda</p>
+  {/if}
+
   <nav class="mt-10 flex justify-center gap-6 text-slate-600">
     <a class="underline" href="#/prueba-ram" tabindex="-1">Prueba de memoria</a>
     <a class="underline" href="#/prueba-teclas" tabindex="-1">Prueba de teclas</a>
@@ -561,4 +704,21 @@
     onCancelar={cerrarModalRapido}
     onEditar={() => (rapidoError = null)}
   />
+{/if}
+
+{#if ayudaAbierta}
+  <ModalAyuda
+    {filas}
+    {fijas}
+    eliminadas={teclado.estado.config?.eliminadas ?? []}
+    bloqueadas={teclado.estado.config?.bloqueadas ?? []}
+    reservadas={teclado.estado.config?.reservadas ?? []}
+    teclaCerrar={teclaAyuda ?? 'H'}
+  />
+{/if}
+
+{#if avisoLector}
+  {#key avisoLector.marca}
+    <AvisoLector texto={avisoLector.texto} marca={avisoLector.marca} onCerrar={() => (avisoLector = null)} />
+  {/key}
 {/if}

@@ -4,6 +4,13 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- T-PC1-11: la caja ya muestra en qué modo estás (**ESCANEO**, **BÚSQUEDA** o **MODAL**) y las teclas cambian según el modo. Las teclas están en `config/atajos.json`.
+  - **Escaneo (por defecto):** las letras son comandos. `Espacio` cobra (todavía no), `F` abre el fondo fijo, y lo que todavía no existe avisa «Todavía no está disponible.».
+  - **Búsqueda con `A`, `M` o `B`:** abre el recuadro de búsqueda vacío (por código, por nombre o por referencia). Ahí las letras escriben y no disparan comandos, así que podés tipear «Rexona» sin problema. Los resultados llegan en una próxima versión. `Esc` o `Alt+V` vuelven a Escaneo. Con la búsqueda abierta, los códigos escaneados siguen sumándose al ticket. Sin turno abierto, `A`, `M` y `B` no hacen nada.
+  - **Ayuda con `H`:** muestra la lista de teclas, tomada del archivo de atajos. Lo que todavía no funciona aparece como «Próximamente» o «Desde PC-x»; `H`, `Esc` o `Alt+V` la cierran.
+  - **Lector de códigos:** el programa reconoce el lector porque escribe muy rápido. En Escaneo y en Búsqueda, la lectura va al ticket. Con «Crear producto ahora» abierto, llena el campo Código y no confirma nada. En el cobro y en las demás ventanas se ignora con un sonido y un aviso: «Terminá el cobro antes de escanear», «Cerrá esta ventana antes de escanear.» o, sin turno, «Abrí la caja con F antes de escanear.».
+  - **Límite por ahora:** un código que empieza con letra no se carga. Si empieza con `A`, `M` o `B` abre la búsqueda; con `H` abre la ayuda; con `F` sin turno abre el fondo fijo. Los códigos de barras con números no tienen este problema.
+  - **Archivo de teclas:** si `config/atajos.json` falta, se usan las teclas de fábrica. Si tiene un error, el programa no arranca y te dice cuál tecla es.
 - T-PC1-10: con la caja abierta, ya podés armar el ticket escaneando o escribiendo códigos (y todavía no se cobra, no se imprime ni se ve el panel lateral: eso llega en las próximas tareas).
   - **Escaneo y multiplicador `N*`:** escribís un código de barras o una referencia y `Enter` lo agrega al ticket. Podés anteponer un multiplicador entero de `1` a `1000` (por ejemplo `3*` y luego el código, o `3*779...` junto). `Esc` limpia lo escrito y el multiplicador.
   - **Agrupación y packs:** si cargás el mismo producto más de una vez en el ticket, aunque haya otros artículos en el medio, se suma en una sola línea (salvo si cambia el precio o es un pack con precio propio). Los códigos de pack sin precio propio suman sus unidades al precio unitario; los packs con precio propio entran como una línea de pack exacta y suman todas sus unidades al contador.

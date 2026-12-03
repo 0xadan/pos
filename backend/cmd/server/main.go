@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -28,6 +30,7 @@ import (
 	poshttp "pos/backend/internal/pos/adaptadores/http"
 	possqlite "pos/backend/internal/pos/adaptadores/sqlite"
 	pos "pos/backend/internal/pos/servicio"
+	"pos/backend/internal/shared/atajos"
 	"pos/backend/internal/shared/config"
 	"pos/backend/internal/shared/flags"
 	"pos/backend/internal/shared/outbox"
@@ -100,6 +103,18 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	features, err := flags.Cargar(filepath.Join(cfg.DirConfig, "features.json"))
 	if err != nil {
 		logger.Error("no arranca: feature flags inválidos", "error", err)
+		return err
+	}
+
+	// Teclado de la caja (T-PC1-11): umbral del lector entre 1 y 500 ms (10.5);
+	// config/atajos.json: sin archivo, el mapa por defecto; inválido, no
+	// arranca nombrando la acción (RF-27).
+	if err := atajos.ValidarUmbral(features.LectorUmbralMs); err != nil {
+		logger.Error("no arranca: lector_umbral_ms inválido", "error", err)
+		return err
+	}
+	mapaAtajos, err := cargarAtajos(filepath.Join(cfg.DirConfig, "atajos.json"), logger)
+	if err != nil {
 		return err
 	}
 
@@ -220,7 +235,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		catalogohttp.RutasConRegistro(svcCatalogo, logger),
 		iahttp.Rutas(svcIA, logger),
 		contabilidadhttp.Rutas(svcContabilidad, logger),
-		poshttp.Rutas(svcPOS, logger))
+		poshttp.Rutas(svcPOS, logger),
+		atajos.Rutas(mapaAtajos, features.LectorUmbralMs, logger))
 
 	// Host y Origin se comparan contra la dirección real (ADR 0003) antes que
 	// la sesión: un pedido ajeno da 403 aunque traiga cookie.
@@ -261,4 +277,21 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	}
 	logger.Info("apagado")
 	return nil
+}
+
+// cargarAtajos lee el mapa de teclas vigente: sin archivo usa el mapa por
+// defecto y lo registra; inválido, registra el error (con la acción) y el
+// servidor no arranca (RF-27, hueco 5 de T-PC1-11).
+func cargarAtajos(ruta string, logger *slog.Logger) (atajos.Mapa, error) {
+	m, err := atajos.Cargar(ruta)
+	switch {
+	case err == nil:
+		return m, nil
+	case errors.Is(err, fs.ErrNotExist):
+		logger.Info("no hay atajos.json; se usa el mapa de atajos por defecto", "ruta", ruta)
+		return atajos.PorDefecto(), nil
+	default:
+		logger.Error("no arranca: atajos.json inválido", "error", err)
+		return atajos.Mapa{}, err
+	}
 }

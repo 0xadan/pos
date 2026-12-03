@@ -37,6 +37,8 @@ export interface EstadoTicket {
   alCambiarEstadoTurno(carga: CargaTurno): void
   alCambiarConexion(e: EstadoConexion, turnoAbierto: boolean): void
   fijarMultiplicador(n: number): void
+  /** Devuelve el multiplicador vigente y lo deja en 1 (la lectura se lo lleva). */
+  tomarMultiplicador(): number
   limpiarEntrada(): void
   cerrarAviso(): void
   moverSeleccion(delta: -1 | 1): void
@@ -136,6 +138,12 @@ export function crearEstadoTicket(cliente: ClienteTicket, audio: ReproductorAudi
       if (!Number.isSafeInteger(n) || n < 1 || n > MAX_MULTIPLICADOR) return
       estado.multiplicador = n
       estado.error = null
+    },
+
+    tomarMultiplicador() {
+      const n = estado.multiplicador
+      estado.multiplicador = 1
+      return n
     },
 
     limpiarEntrada() {

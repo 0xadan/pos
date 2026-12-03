@@ -1,0 +1,15 @@
+// Acciones del mapa (config/atajos.json) que ya funcionan en esta versión
+// (RF-27, hueco 7). Las demás se ven deshabilitadas en la ayuda H y avisan
+// «Todavía no está disponible.». Cada tarea que implementa una acción la suma
+// acá. T-PC1-11.
+export const ACCIONES_IMPLEMENTADAS: ReadonlySet<string> = new Set([
+  'fondo_fijo',
+  'buscar_articulo',
+  'buscar_nombre',
+  'buscar_referencia',
+  'ayuda',
+  'volver',
+  'borrar_item',
+  'linea_anterior',
+  'linea_siguiente',
+])

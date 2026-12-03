@@ -1,0 +1,216 @@
+// Mapa de atajos de la caja: RF-27 (atajos de la sección 5, mapa
+// configurable en config/atajos.json, tres modos), hueco 17 (mayúscula =
+// minúscula, con Shift o Bloq Mayús), RF-63 (Alt+1…Alt+5), RF-67 (F6 y P
+// significan otra cosa en el cobro) y hueco 6 (en la ayuda H, las teclas de
+// otra etapa se ven «Desde PC-x» y las de PC-1 todavía sin hacer,
+// «Próximamente»). Los atajos salen del vector testdata/teclado/catalogo.json
+// (el mismo que lee el backend). Lógica pura, sin DOM. Plan T-PC1-11,
+// "Teclas" y "Plan de pruebas". T-PC1-11.
+//
+// Contrato que asumen estas pruebas:
+//
+//   frontend/src/lib/teclado.ts:
+//     export type ModoAtajo = 'escaneo' | 'busqueda' | 'cobro' | 'global'
+//     export interface Atajo { accion: string; tecla: string; modo: ModoAtajo; descripcion: string; etapa: string }
+//
+//   frontend/src/teclado/mapa.ts:
+//     export function idDeEvento(ev: EventoTecla): string | null   // EventoTecla de ./teclasVerificar
+//       // Id con la gramática de atajos.json: 'A'…'Z' (letra sin Ctrl/Alt/Meta,
+//       // Shift y Bloq Mayús dan lo mismo), 'Alt+A'…'Alt+Z', 'Alt+0'…'Alt+9',
+//       // 'F1'…'F12', 'Espacio', 'Supr', '↑', '↓', y las fijas '0'…'9', '*',
+//       // ',', '.', 'Enter', 'Esc'. Ctrl o Meta → null; otra tecla → null.
+//     export interface MapaTeclas { … }
+//     export function crearMapa(atajos: readonly Atajo[]): MapaTeclas
+//     export function accionPara(mapa: MapaTeclas, id: string | null, modo: 'escaneo' | 'busqueda' | 'cobro'): string | null
+//       // la acción de ese modo o de 'global' con esa tecla; si no, null
+//     export const ETAPA_ACTUAL = 'PC-1'
+//     export interface FilaAyuda {
+//       accion: string; tecla: string; descripcion: string; modo: ModoAtajo
+//       disponible: boolean
+//       nota: string | null   // null si está disponible; 'Desde PC-x' si es de otra etapa; si no, 'Próximamente'
+//     }
+//     export function filasAyuda(atajos: readonly Atajo[], implementadas: ReadonlySet<string>, etapaActual?: string): FilaAyuda[]
+//       // una fila por atajo, en el mismo orden; etapaActual por defecto ETAPA_ACTUAL
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import type { Atajo } from '../lib/teclado'
+import { ETAPA_ACTUAL, accionPara, crearMapa, filasAyuda, filasFijas, idDeEvento } from './mapa'
+
+function atajosVector(): Atajo[] {
+  const ruta = new URL('../../../testdata/teclado/catalogo.json', import.meta.url)
+  return (JSON.parse(readFileSync(ruta, 'utf8')) as { acciones: Atajo[] }).acciones
+}
+
+type Mods = { alt?: boolean; ctrl?: boolean; shift?: boolean; meta?: boolean }
+function ev(key: string, m: Mods = {}) {
+  return { key, altKey: !!m.alt, ctrlKey: !!m.ctrl, shiftKey: !!m.shift, metaKey: !!m.meta }
+}
+
+const ATAJOS = atajosVector()
+const MAPA = crearMapa(ATAJOS)
+
+describe('mapa: idDeEvento (hueco 17)', () => {
+  const casos: Array<[string, ReturnType<typeof ev>, string | null]> = [
+    ['letra minúscula', ev('r'), 'R'],
+    ['letra con Bloq Mayús', ev('R'), 'R'],
+    ['letra con Shift', ev('R', { shift: true }), 'R'],
+    ['Alt+letra', ev('v', { alt: true }), 'Alt+V'],
+    ['Alt+letra con Bloq Mayús', ev('V', { alt: true }), 'Alt+V'],
+    ['Alt+1 (RF-63)', ev('1', { alt: true }), 'Alt+1'],
+    ['Alt+5', ev('5', { alt: true }), 'Alt+5'],
+    ['F3', ev('F3'), 'F3'],
+    ['F11', ev('F11'), 'F11'],
+    ['Espacio', ev(' '), 'Espacio'],
+    ['Supr', ev('Delete'), 'Supr'],
+    ['↑', ev('ArrowUp'), '↑'],
+    ['↓', ev('ArrowDown'), '↓'],
+    ['Enter', ev('Enter'), 'Enter'],
+    ['Esc', ev('Escape'), 'Esc'],
+    ['dígito', ev('7'), '7'],
+    ['* con Shift', ev('*', { shift: true }), '*'],
+    ['coma', ev(','), ','],
+    ['punto', ev('.'), '.'],
+    ['Ctrl+letra', ev('r', { ctrl: true }), null],
+    ['Ctrl+Alt+letra', ev('r', { ctrl: true, alt: true }), null],
+    ['Meta+letra', ev('r', { meta: true }), null],
+    ['Tab', ev('Tab'), null],
+    ['Shift sola', ev('Shift', { shift: true }), null],
+    ['Backspace', ev('Backspace'), null],
+    ['símbolo fuera del mapa', ev('!', { shift: true }), null],
+  ]
+  for (const [nombre, e, quiero] of casos) {
+    it(nombre, () => {
+      expect(idDeEvento(e)).toBe(quiero)
+    })
+  }
+})
+
+describe('mapa: accionPara por modo (RF-27, sección 5)', () => {
+  const casos: Array<[string, 'escaneo' | 'busqueda' | 'cobro', string | null]> = [
+    ['R', 'escaneo', 'retiro'],
+    ['A', 'escaneo', 'buscar_articulo'],
+    ['M', 'escaneo', 'buscar_nombre'],
+    ['B', 'escaneo', 'buscar_referencia'],
+    ['F', 'escaneo', 'fondo_fijo'],
+    ['H', 'escaneo', 'ayuda'],
+    ['Supr', 'escaneo', 'borrar_item'],
+    ['↑', 'escaneo', 'linea_anterior'],
+    ['↓', 'escaneo', 'linea_siguiente'],
+    ['Espacio', 'escaneo', 'cobrar'],
+    ['Alt+1', 'escaneo', 'panel_pestana_1'],
+    ['F6', 'escaneo', 'reimprimir_cierres'],
+    ['P', 'escaneo', 'reimprimir_ultimo'],
+    // Global: vale en todos los modos.
+    ['Alt+V', 'escaneo', 'volver'],
+    ['Alt+V', 'busqueda', 'volver'],
+    ['Alt+V', 'cobro', 'volver'],
+    // Búsqueda: las letras escriben; solo Alt+S y las globales.
+    ['R', 'busqueda', null],
+    ['E', 'busqueda', null],
+    ['M', 'busqueda', null],
+    ['Alt+S', 'busqueda', 'stock_articulo'],
+    ['Alt+S', 'escaneo', null],
+    ['F3', 'busqueda', null],
+    // Cobro: F6 es $2.000 y P confirma e imprime (RF-67, sección 5).
+    ['F6', 'cobro', 'billete_2000'],
+    ['F5', 'cobro', 'billete_1000'],
+    ['J', 'cobro', 'justo'],
+    ['P', 'cobro', 'confirmar_imprimir'],
+    ['J', 'escaneo', null],
+    // Eliminadas, reservada y fijas no son acciones.
+    ['N', 'escaneo', null],
+    ['I', 'escaneo', null],
+    ['K', 'escaneo', null],
+    ['F4', 'escaneo', null],
+    ['Enter', 'escaneo', null],
+    ['5', 'escaneo', null],
+  ]
+  for (const [id, modo, quiero] of casos) {
+    it(`${id} en ${modo} → ${quiero}`, () => {
+      expect(accionPara(MAPA, id, modo)).toBe(quiero)
+    })
+  }
+
+  it('id null → null', () => {
+    expect(accionPara(MAPA, null, 'escaneo')).toBeNull()
+  })
+
+  it('el evento resuelve de punta a punta (r, R y Shift+R → retiro)', () => {
+    for (const e of [ev('r'), ev('R'), ev('R', { shift: true })]) {
+      expect(accionPara(MAPA, idDeEvento(e), 'escaneo')).toBe('retiro')
+    }
+  })
+})
+
+describe('mapa: reasignación desde atajos.json (RF-27)', () => {
+  const reasignado = crearMapa(ATAJOS.map((a) => (a.accion === 'retiro' ? { ...a, tecla: 'Alt+R' } : a)))
+  it('R ya no es retiro; Alt+R sí', () => {
+    expect(accionPara(reasignado, 'R', 'escaneo')).toBeNull()
+    expect(accionPara(reasignado, 'Alt+R', 'escaneo')).toBe('retiro')
+    expect(accionPara(reasignado, idDeEvento(ev('r', { alt: true })), 'escaneo')).toBe('retiro')
+  })
+  it('las demás teclas no cambian', () => {
+    expect(accionPara(reasignado, 'E', 'escaneo')).toBe('recargo')
+    expect(accionPara(reasignado, 'F', 'escaneo')).toBe('fondo_fijo')
+  })
+})
+
+describe('mapa: filas de la ayuda H (RF-27, hueco 6)', () => {
+  const IMPLEMENTADAS = new Set(['fondo_fijo', 'ayuda', 'buscar_nombre'])
+
+  it('la etapa en curso es PC-1', () => {
+    expect(ETAPA_ACTUAL).toBe('PC-1')
+  })
+
+  it('una fila por cada acción del mapa, en el mismo orden', () => {
+    const filas = filasAyuda(ATAJOS, IMPLEMENTADAS)
+    expect(filas.map((f) => f.accion)).toEqual(ATAJOS.map((a) => a.accion))
+    for (const [i, f] of filas.entries()) {
+      expect(f.tecla).toBe(ATAJOS[i].tecla)
+      expect(f.descripcion).toBe(ATAJOS[i].descripcion)
+      expect(f.modo).toBe(ATAJOS[i].modo)
+    }
+  })
+
+  it('implementada → disponible, sin nota', () => {
+    const f = filasAyuda(ATAJOS, IMPLEMENTADAS).find((x) => x.accion === 'fondo_fijo')
+    expect(f).toMatchObject({ disponible: true, nota: null, tecla: 'F' })
+  })
+
+  it('de PC-1 sin hacer → «Próximamente»', () => {
+    const filas = filasAyuda(ATAJOS, IMPLEMENTADAS)
+    for (const acc of ['retiro', 'recargo', 'cobrar', 'panel_pestana_1', 'billete_2000']) {
+      expect(filas.find((x) => x.accion === acc), acc).toMatchObject({ disponible: false, nota: 'Próximamente' })
+    }
+  })
+
+  it('de otra etapa → «Desde PC-x»', () => {
+    const filas = filasAyuda(ATAJOS, IMPLEMENTADAS)
+    expect(filas.find((x) => x.accion === 'alternar_factura')).toMatchObject({ disponible: false, nota: 'Desde PC-3' })
+    expect(filas.find((x) => x.accion === 'cambiar_usuario')).toMatchObject({ disponible: false, nota: 'Desde PC-4' })
+    expect(filas.find((x) => x.accion === 'stock_articulo')).toMatchObject({ disponible: false, nota: 'Desde PC-6' })
+  })
+
+  it('la tecla de la fila sigue al mapa (reasignada)', () => {
+    const atajos = ATAJOS.map((a) => (a.accion === 'retiro' ? { ...a, tecla: 'Alt+R' } : a))
+    expect(filasAyuda(atajos, IMPLEMENTADAS).find((x) => x.accion === 'retiro')?.tecla).toBe('Alt+R')
+  })
+})
+
+// Revisión ronda 1, hallazgo 6 (RF-27, hueco 15, sección 5): la ayuda H
+// muestra también las teclas fijas que entrega la API (dígitos, *, ',', '.',
+// Enter, Esc), agrupadas como las describe la sección 5.
+describe('mapa: filas de teclas fijas en la ayuda (hallazgo 6)', () => {
+  const FIJAS = (JSON.parse(readFileSync(new URL('../../../testdata/teclado/catalogo.json', import.meta.url), 'utf8')) as { fijas: string[] }).fijas
+
+  it('con las fijas del catálogo: N*, genéricos, Enter, Esc y separador decimal', () => {
+    expect(filasFijas(FIJAS).map((f) => f.tecla)).toEqual(['N*', '01…09 + Enter', 'Enter', 'Esc', ', .'])
+    for (const f of filasFijas(FIJAS)) expect(f.descripcion.length).toBeGreaterThan(0)
+  })
+
+  it('cada fila sale solo si la API entrega sus teclas', () => {
+    expect(filasFijas(['Enter', 'Esc']).map((f) => f.tecla)).toEqual(['Enter', 'Esc'])
+    expect(filasFijas(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '*']).map((f) => f.tecla)).toEqual(['N*'])
+    expect(filasFijas([])).toEqual([])
+  })
+})

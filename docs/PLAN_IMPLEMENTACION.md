@@ -65,7 +65,7 @@ Dependencias entre etapas: cada tarea supone hechas todas las anteriores de la l
 - [x] **T-PC1-10 Caja I: ticket y escaneo.** Ticket con ítems, orden de búsqueda de códigos (RN-20), `N*`, agrupación no consecutiva (RF-60), contador de unidades y último ítem destacado (RF-68), `Supr` y `↑`/`↓`, ticket en curso guardado en cada cambio (RF-05), sonidos (RF-31), "Crear producto ahora" con alta mínima (RF-01).
   *Acepta:* CP-01 y CP-02; un corte con un ticket en curso lo recupera al reiniciar.
   *Viene de T-PC1-09 (ADR 0011):* rechazar ventas sin turno abierto con `ExigirTurnoAbierto` (RF-20); conectar el adaptador real de `VentasRecientes` para Más usados (RF-63) con sus filtros (ventas `Confirmada`/`DevueltaParcial`; ítems `PRODUCTO`/`GENERICO`/`PESABLE` no devueltos por completo; sin `AJUSTE`/`SENA`/`ENVASE`) y sus pruebas.
-- [ ] **T-PC1-11 Caja II: modos de teclado y lector.** Modos Escaneo/Búsqueda/Modal con indicador, `config/atajos.json`, ayuda `H`, detección del lector por velocidad y destino de cada lectura según RN-15 (RF-27).
+- [x] **T-PC1-11 Caja II: modos de teclado y lector.** Modos Escaneo/Búsqueda/Modal con indicador, `config/atajos.json`, ayuda `H`, detección del lector por velocidad y destino de cada lectura según RN-15 (RF-27).
   *Acepta:* CP-25, CP-37 y CP-38 (pruebas de Vitest y Playwright).
 - [ ] **T-PC1-12 Caja III: genéricos, panel lateral y pesables.** Genéricos `01`–`09` con importe (RF-28, RF-29, RF-59); panel lateral con Más usados y pestañas por categoría; recuadro gramos ↔ importe; `Alt+1`…`Alt+5` (RF-63).
   *Acepta:* escenarios `@PC-1` de HU-02 y CP-40.
@@ -77,6 +77,7 @@ Dependencias entre etapas: cada tarea supone hechas todas las anteriores de la l
   *Acepta:* `Alt+W` de $10.000 en efectivo baja el saldo y suma al efectivo esperado; la lista de deudores abre un enlace `wa.me` por cliente.
 - [ ] **T-PC1-16 Cobro en efectivo y fiado; máquina de estados.** `Espacio`, medios `1` y `5`, pagos mixtos entre ellos, billetes rápidos acumulables, `J`, vuelto, impresión sí/no según configuración, `F11` cancela, estado Confirmada + evento en outbox en una transacción (7.4), sin redondeo de cobro (RF-40, propuesta 0002), funciona sin internet (RF-05, RF-06, RF-47, RF-67).
   *Acepta:* CP-04 (sin impresión real), CP-29, CP-31, CP-34, CP-43 y "Billetes rápidos acumulados" de HU-18.
+  *Viene de T-PC1-11 (ADR 0013):* sumar la prueba E2E de CP-37 con el cobro real (el lector se ignora con "Terminá el cobro antes de escanear" y el total no cambia).
 - [ ] **T-PC1-17 Impresora TM-T20 y cajón.** Puerto `Impresora`, adaptador ESC/POS sobre `/dev/epson-pos`, `FakeImpresora` con golden files, ticket no fiscal con el contenido de 11.1, corte, PC858, pulso de cajón solo con efectivo, reimpresión `P` (RF-04, RF-39, RF-47). **[Persona]** imprimir un ticket de prueba en la TM-T20 real (fuera de las pruebas automáticas). **[Bloquea: pendiente 7]**
   *Acepta:* golden tests en verde y un ticket real impreso con acentos y ñ correctos.
 - [ ] **T-PC1-18 Caja: movimientos y cierres.** Retiro `R`, ingreso `Alt+I`, pago a proveedores `Y`, arqueo ciego `F2`, Cierre `X` y `Z`, reimpresión de cierres `F6`, efectivo esperado según RN-22, tickets internos (11.1), tickets en espera que pasan al turno siguiente (RF-20, RF-50, RF-69).

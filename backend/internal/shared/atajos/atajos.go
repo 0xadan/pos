@@ -1,0 +1,199 @@
+package atajos
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"regexp"
+	"slices"
+	"sort"
+)
+
+// Versión del formato de atajos.json.
+const versionFormato = "1"
+
+// Rango válido de lector_umbral_ms (10.5).
+const (
+	UmbralMinMs = 1
+	UmbralMaxMs = 500
+)
+
+// Atajo es una acción del catálogo con la tecla vigente.
+type Atajo struct {
+	Accion      string
+	Tecla       string
+	Modo        Modo
+	Descripcion string
+	Etapa       string
+}
+
+// Mapa es el mapa de atajos vigente (inmutable).
+type Mapa struct {
+	atajos []Atajo
+}
+
+// teclaValida es la gramática de atajos.json: A–Z, F1–F11, Alt+A–Alt+Z,
+// Alt+1–Alt+9, Espacio, Supr, ↑ y ↓.
+var teclaValida = regexp.MustCompile(`^(?:[A-Z]|F(?:[1-9]|1[01])|Alt\+[A-Z1-9]|Espacio|Supr|↑|↓)$`)
+
+// letraSola: una letra sin modificador escribe en la Búsqueda.
+var letraSola = regexp.MustCompile(`^[A-Z]$`)
+
+// PorDefecto devuelve el mapa con las teclas por defecto del catálogo.
+func PorDefecto() Mapa {
+	teclas := make(map[string]string, len(catalogo))
+	for _, a := range catalogo {
+		teclas[a.ID] = a.Tecla
+	}
+	return armar(teclas)
+}
+
+// armar junta el catálogo con las teclas dadas (una por acción).
+func armar(teclas map[string]string) Mapa {
+	out := make([]Atajo, 0, len(catalogo))
+	for _, a := range catalogo {
+		out = append(out, Atajo{Accion: a.ID, Tecla: teclas[a.ID], Modo: a.Modo, Descripcion: a.Descripcion, Etapa: a.Etapa})
+	}
+	return Mapa{atajos: out}
+}
+
+// Atajos devuelve los atajos en el orden del catálogo (copia).
+func (m Mapa) Atajos() []Atajo { return slices.Clone(m.atajos) }
+
+// Tecla devuelve la tecla de la acción, o "" si la acción no existe.
+func (m Mapa) Tecla(accion string) string {
+	for _, a := range m.atajos {
+		if a.Accion == accion {
+			return a.Tecla
+		}
+	}
+	return ""
+}
+
+// Cargar lee y valida atajos.json: {"version":1,"teclas":{<acción>:<tecla>}}
+// con exactamente las acciones del catálogo. Si el archivo no existe, el
+// error cumple errors.Is(err, fs.ErrNotExist) y el llamador usa PorDefecto().
+// Cualquier otro problema es un error que nombra la acción (el servidor no
+// arranca).
+func Cargar(ruta string) (Mapa, error) {
+	b, err := os.ReadFile(ruta)
+	if err != nil {
+		return Mapa{}, fmt.Errorf("atajos: %w", err)
+	}
+	teclas, err := decodificar(b)
+	if err != nil {
+		return Mapa{}, fmt.Errorf("atajos %s: %w", ruta, err)
+	}
+	if err := validar(teclas); err != nil {
+		return Mapa{}, fmt.Errorf("atajos %s: %w", ruta, err)
+	}
+	return armar(teclas), nil
+}
+
+// decodificar lee la forma del archivo y devuelve {acción: tecla} con
+// exactamente las acciones del catálogo.
+func decodificar(b []byte) (map[string]string, error) {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	var raiz map[string]json.RawMessage
+	if err := dec.Decode(&raiz); err != nil {
+		return nil, fmt.Errorf("JSON inválido: %w", err)
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return nil, errors.New("datos después del objeto")
+	}
+	if raiz == nil {
+		return nil, errors.New("se esperaba un objeto")
+	}
+	for clave := range raiz {
+		if clave != "version" && clave != "teclas" {
+			return nil, fmt.Errorf("campo desconocido %q", clave)
+		}
+	}
+	v, ok := raiz["version"]
+	if !ok {
+		return nil, errors.New("falta el campo version")
+	}
+	if string(bytes.TrimSpace(v)) != versionFormato {
+		return nil, fmt.Errorf("version %s no soportada; quiero %s", bytes.TrimSpace(v), versionFormato)
+	}
+	t, ok := raiz["teclas"]
+	if !ok || string(bytes.TrimSpace(t)) == "null" {
+		return nil, errors.New("falta el campo teclas")
+	}
+	var crudas map[string]json.RawMessage
+	if err := json.Unmarshal(t, &crudas); err != nil {
+		return nil, fmt.Errorf("teclas: se esperaba un objeto: %w", err)
+	}
+
+	desconocidas := make([]string, 0)
+	for accion := range crudas {
+		if !slices.ContainsFunc(catalogo, func(a Accion) bool { return a.ID == accion }) {
+			desconocidas = append(desconocidas, accion)
+		}
+	}
+	if len(desconocidas) > 0 {
+		sort.Strings(desconocidas)
+		return nil, fmt.Errorf("acción desconocida %q", desconocidas[0])
+	}
+
+	teclas := make(map[string]string, len(catalogo))
+	for _, a := range catalogo {
+		cruda, ok := crudas[a.ID]
+		if !ok {
+			return nil, fmt.Errorf("falta la acción %s", a.ID)
+		}
+		if string(bytes.TrimSpace(cruda)) == "null" {
+			return nil, fmt.Errorf("%s: la tecla no puede ser null", a.ID)
+		}
+		var tecla string
+		if err := json.Unmarshal(cruda, &tecla); err != nil {
+			return nil, fmt.Errorf("%s: la tecla tiene que ser un texto", a.ID)
+		}
+		teclas[a.ID] = tecla
+	}
+	return teclas, nil
+}
+
+// validar revisa cada tecla (gramática y listas especiales) y los choques
+// dentro de un modo (global choca con todos).
+func validar(teclas map[string]string) error {
+	for _, a := range catalogo {
+		tecla := teclas[a.ID]
+		switch {
+		case slices.Contains(fijas, tecla):
+			return fmt.Errorf("%s: %q es una tecla fija y no se reasigna", a.ID, tecla)
+		case slices.Contains(bloqueadas, tecla):
+			return fmt.Errorf("%s: %q está bloqueada", a.ID, tecla)
+		case slices.Contains(eliminadas, tecla):
+			return fmt.Errorf("%s: %q es una tecla eliminada", a.ID, tecla)
+		case slices.Contains(reservadas, tecla):
+			return fmt.Errorf("%s: %q está reservada", a.ID, tecla)
+		case !teclaValida.MatchString(tecla):
+			return fmt.Errorf("%s: %q no es una tecla válida", a.ID, tecla)
+		case (a.Modo == ModoBusqueda || a.Modo == ModoGlobal) && letraSola.MatchString(tecla):
+			return fmt.Errorf("%s: en el modo %s una letra sola escribe; usá Alt o una F", a.ID, a.Modo)
+		}
+	}
+	for i, a := range catalogo {
+		for _, b := range catalogo[:i] {
+			if teclas[a.ID] != teclas[b.ID] {
+				continue
+			}
+			if a.Modo == b.Modo || a.Modo == ModoGlobal || b.Modo == ModoGlobal {
+				return fmt.Errorf("%s y %s usan la misma tecla %q", b.ID, a.ID, teclas[a.ID])
+			}
+		}
+	}
+	return nil
+}
+
+// ValidarUmbral revisa lector_umbral_ms (10.5): entre UmbralMinMs y UmbralMaxMs.
+func ValidarUmbral(ms int) error {
+	if ms < UmbralMinMs || ms > UmbralMaxMs {
+		return fmt.Errorf("lector_umbral_ms = %d fuera de rango (%d…%d)", ms, UmbralMinMs, UmbralMaxMs)
+	}
+	return nil
+}

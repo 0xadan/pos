@@ -27,6 +27,12 @@
 //   // id de la tecla de la lista, o null. Letras sin importar mayúscula (Bloq Mayús);
 //   // Shift no cuenta en los símbolos ('*' con Shift+8 es '*'). Una modificadora sola
 //   // ('Alt') se identifica por su key.
+//
+// Desde T-PC1-11 (RF-27, sección 5): config/atajos.json y el vector
+// compartido con Go (testdata/teclado/catalogo.json) usan exactamente las
+// teclas de esta lista (sin las fijas del campo de código): toda tecla del
+// mapa se captura (CP-46) y toda tecla capturada de la sección 5 tiene acción.
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { GESTOS, TECLAS, identificar } from './teclasVerificar'
 
@@ -206,5 +212,33 @@ describe('teclasVerificar: gestos (hueco 5a)', () => {
 
   it('los ids de gestos no chocan con los de teclas', () => {
     for (const g of GESTOS) expect(ids).not.toContain(g.id)
+  })
+})
+
+// RF-27 sección 5 CP-46 (T-PC1-11): teclasVerificar ↔ config/atajos.json ↔ vector.
+describe('teclasVerificar: coincide con config/atajos.json y el vector compartido', () => {
+  function leer<T>(rel: string): T {
+    return JSON.parse(readFileSync(new URL(rel, import.meta.url), 'utf8')) as T
+  }
+  const vector = leer<{ acciones: Array<{ accion: string; tecla: string }>; fijas: string[] }>(
+    '../../../testdata/teclado/catalogo.json',
+  )
+  const capturadas = TECLAS.filter((t) => t.grupo !== 'bloqueada').map((t) => t.id)
+  const fijas = new Set(vector.fijas)
+
+  it('las teclas del vector son las capturadas de la sección 5, el cobro y el panel, sin las fijas', () => {
+    const delVector = new Set(vector.acciones.map((a) => a.tecla))
+    const esperadas = new Set(capturadas.filter((id) => !fijas.has(id)))
+    expect([...delVector].sort()).toEqual([...esperadas].sort())
+  })
+
+  it('las fijas del vector están todas en la lista', () => {
+    for (const f of vector.fijas) expect(capturadas, f).toContain(f)
+  })
+
+  it('config/atajos.json tiene las mismas acciones y teclas que el vector', () => {
+    const repo = leer<{ version: number; teclas: Record<string, string> }>('../../../config/atajos.json')
+    expect(repo.version).toBe(1)
+    expect(repo.teclas).toEqual(Object.fromEntries(vector.acciones.map((a) => [a.accion, a.tecla])))
   })
 })

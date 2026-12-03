@@ -5,6 +5,10 @@
 // RN-15 (aislamiento de letras en modal), RN-20 (orden de búsqueda y 100-399),
 // RNF-01 (< 300 ms por acción), RNF-03 (offline, sin peticiones externas),
 // CP-01, CP-02, @PC-1 HU-01: pruebas E2E Playwright de Caja I. Plan T-PC1-10.
+// T-PC1-11 (regresión, RN-15): los EAN entran con escanearConLector (ráfaga
+// de lector) y lo tecleado a mano (3*, 02, 101, 1500, nombres) con
+// teclearHumano; las aserciones son las mismas. Las ayudas de datos
+// (turno, ticket, Coca-Cola) pasaron a e2e/ayudas.ts.
 //
 // Contrato de pantalla que asume la spec (CajaPC.svelte, ModalGenericoImporte.svelte,
 // ModalProductoRapido.svelte):
@@ -23,86 +27,22 @@
 //     campos "Código" (precargado), "Nombre", "Precio de venta", "Categoría"
 //     ("General" preseleccionada), "Marca (opcional)", "Costo (opcional)",
 //     botones "Confirmar (Enter)" y "Cancelar (Esc)".
-import { expect, test, type Page } from '@playwright/test'
-import { ORIGEN, TXT_CONECTADO, abrirEmparejada, tituloCaja } from './ayudas'
+import { expect, test } from '@playwright/test'
+import {
+  EAN_COCA,
+  ORIGEN,
+  TXT_CONECTADO,
+  abrirEmparejada,
+  asegurarCocaCola,
+  asegurarTurnoAbierto,
+  escanearConLector,
+  limpiarTicketSiExiste,
+  teclearHumano,
+} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
-const EAN_COCA = '7790895000997'
 const EAN_INEXISTENTE = '7799999000088'
-
-async function asegurarTurnoAbierto(page: Page): Promise<void> {
-  const res = await page.request.get('/api/caja/turno')
-  expect(res.status()).toBe(200)
-  const data = (await res.json()) as { turno: null | { id: number } }
-  if (data.turno === null) {
-    const ap = await page.request.post('/api/caja/turno/apertura', {
-      headers: { Origin: ORIGEN },
-      data: { fondo_fijo_centavos: 2_000_000 },
-    })
-    expect(ap.status()).toBe(201)
-    await page.reload()
-    await expect(tituloCaja(page)).toBeVisible()
-    await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
-  }
-  await expect(page.getByTestId('resumen-turno')).toBeVisible()
-}
-
-async function limpiarTicketSiExiste(page: Page): Promise<void> {
-  for (;;) {
-    const r = await page.request.get('/api/caja/ticket')
-    if (r.status() !== 200) return
-    const data = (await r.json()) as { venta: null | { items: Array<{ id: number }> } }
-    if (!data.venta || data.venta.items.length === 0) return
-    const item = data.venta.items[0]
-    const s = await page.request.post(`/api/caja/ticket/items/${item.id}/supr`, {
-      headers: { Origin: ORIGEN },
-    })
-    expect(s.status()).toBe(200)
-  }
-}
-
-async function asegurarCocaCola(page: Page): Promise<void> {
-  const catsRes = await page.request.get('/api/categorias')
-  expect(catsRes.status()).toBe(200)
-  const cats = (await catsRes.json()) as Array<{ id: number; nombre: string }>
-  const general = cats.find((c) => c.nombre === 'General') ?? cats[0]
-
-  const prodsRes = await page.request.get('/api/productos')
-  expect(prodsRes.status()).toBe(200)
-  const prods = (await prodsRes.json()) as Array<{ id: number; nombre: string }>
-  const existente = prods.find((p) => p.nombre === 'Coca-Cola 2.25L')
-  if (existente) return
-
-  const creado = await page.request.post('/api/productos', {
-    headers: { Origin: ORIGEN },
-    data: {
-      referencia: null,
-      nombre: 'Coca-Cola 2.25L',
-      marca: null,
-      categoria_id: general.id,
-      proveedor_id: null,
-      tipo: 'NORMAL',
-      codigo_generico: null,
-      plu: null,
-      costo_centavos: 95_000,
-      precio_venta_centavos: 150_000,
-      precio_kg_centavos: null,
-      margen_estimado_pb: null,
-    },
-  })
-  expect(creado.status()).toBe(201)
-  const prod = (await creado.json()) as { id: number }
-  const cod = await page.request.post(`/api/productos/${prod.id}/codigos`, {
-    headers: { Origin: ORIGEN },
-    data: {
-      codigo: EAN_COCA,
-      unidades_por_pack: 1,
-      precio_pack_centavos: null,
-    },
-  })
-  expect([201, 409]).toContain(cod.status())
-}
 
 // CP-01, RF-01, RF-28, RF-59, RF-60, RF-68, RNF-01, @PC-1 HU-01
 test('ticket: CP-01 multiplicador 3*, genérico 02 y agrupación no consecutiva en < 300 ms', async ({ page }) => {
@@ -118,20 +58,19 @@ test('ticket: CP-01 multiplicador 3*, genérico 02 y agrupación no consecutiva 
   await campoCodigo.click()
 
   // 1) 3* + EAN + Enter
-  await campoCodigo.pressSequentially(`3*${EAN_COCA}`)
-  const t1 = performance.now()
-  await page.keyboard.press('Enter')
+  await teclearHumano(campoCodigo, '3*')
+  const t1 = await escanearConLector(page, EAN_COCA)
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
   expect(performance.now() - t1).toBeLessThan(300)
 
   // 2) 02 + Enter -> ModalGenericoImporte -> 1500 + Enter
-  await campoCodigo.pressSequentially('02')
+  await teclearHumano(campoCodigo, '02')
   await page.keyboard.press('Enter')
   const modalGen = page.getByRole('dialog')
   await expect(modalGen).toBeVisible()
   const campoImp = modalGen.getByLabel('Importe')
   await expect(campoImp).toBeFocused()
-  await campoImp.pressSequentially('1500')
+  await teclearHumano(campoImp, '1500')
   await expect(modalGen.getByTestId('vista-previa-generico')).toHaveText('$1.500')
   const t2 = performance.now()
   await page.keyboard.press('Enter')
@@ -140,9 +79,7 @@ test('ticket: CP-01 multiplicador 3*, genérico 02 y agrupación no consecutiva 
   expect(performance.now() - t2).toBeLessThan(300)
 
   // 3) mismo EAN + Enter -> agrupa en x4 sin crear 3ra fila
-  await campoCodigo.pressSequentially(EAN_COCA)
-  const t3 = performance.now()
-  await page.keyboard.press('Enter')
+  const t3 = await escanearConLector(page, EAN_COCA)
   await expect(page.getByTestId('ticket-item').first()).toContainText('$6.000')
   expect(performance.now() - t3).toBeLessThan(300)
 
@@ -183,13 +120,11 @@ test('ticket: CP-02 código inexistente, alerta sonora, ticket intacto y Crear p
 
   const campoCodigo = page.getByLabel('Código')
   await campoCodigo.click()
-  await campoCodigo.pressSequentially(EAN_COCA)
-  await page.keyboard.press('Enter')
+  await escanearConLector(page, EAN_COCA)
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
 
   // Ingresa código inexistente: oferta visible, ticket intacto, audio local sin errores.
-  await campoCodigo.pressSequentially(EAN_INEXISTENTE)
-  await page.keyboard.press('Enter')
+  await escanearConLector(page, EAN_INEXISTENTE)
   await expect(page.getByText('Ese código no existe.')).toBeVisible()
   const btnCrear = page.getByRole('button', { name: 'Crear producto ahora' })
   await expect(btnCrear).toBeVisible()
@@ -218,7 +153,7 @@ test('ticket: CP-02 código inexistente, alerta sonora, ticket intacto y Crear p
   await expect(modal).toBeVisible()
   const campoNombre = modal.getByLabel('Nombre')
   await campoNombre.click()
-  await campoNombre.pressSequentially('Alfajor fam')
+  await teclearHumano(campoNombre, 'Alfajor fam')
   await expect(campoNombre).toHaveValue('Alfajor fam')
   await modal.getByLabel('Precio de venta').fill('800')
   await page.keyboard.press('Enter')
@@ -243,11 +178,10 @@ test('ticket: código reservado 100-399 avisa próxima versión sin borrar ticke
 
   const campoCodigo = page.getByLabel('Código')
   await campoCodigo.click()
-  await campoCodigo.pressSequentially(EAN_COCA)
-  await page.keyboard.press('Enter')
+  await escanearConLector(page, EAN_COCA)
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
 
-  await campoCodigo.pressSequentially('101')
+  await teclearHumano(campoCodigo, '101')
   await page.keyboard.press('Enter')
   await expect(page.getByRole('alert')).toContainText('próxima versión')
   await expect(page.getByRole('button', { name: 'Crear producto ahora' })).toHaveCount(0)
@@ -268,15 +202,15 @@ test('ticket: ↑/↓, Supr y persistencia tras recarga de página (RF-05)', asy
 
   const campoCodigo = page.getByLabel('Código')
   await campoCodigo.click()
-  await campoCodigo.pressSequentially(`2*${EAN_COCA}`)
-  await page.keyboard.press('Enter')
+  await teclearHumano(campoCodigo, '2*')
+  await escanearConLector(page, EAN_COCA)
   await expect(page.getByTestId('ticket-total')).toHaveText('$3.000')
 
-  await campoCodigo.pressSequentially('02')
+  await teclearHumano(campoCodigo, '02')
   await page.keyboard.press('Enter')
   const modalGen = page.getByRole('dialog')
   await expect(modalGen).toBeVisible()
-  await modalGen.getByLabel('Importe').pressSequentially('1500')
+  await teclearHumano(modalGen.getByLabel('Importe'), '1500')
   await page.keyboard.press('Enter')
   await expect(page.getByTestId('ticket-total')).toHaveText('$4.500')
 

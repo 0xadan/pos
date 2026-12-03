@@ -1,7 +1,11 @@
 // Teclas de la vista de caja para apertura y operación de ticket (RF-20, RF-27,
-// sección 5, CP-01, CP-02, RN-15, RNF-12). Los modos formales y
-// config/atajos.json llegan en T-PC1-11. Pura, sin DOM. T-PC1-09 / T-PC1-10.
+// sección 5, CP-01, CP-02, CP-25, RN-15, RNF-12). Desde T-PC1-11 los comandos
+// salen del mapa de atajos (config/atajos.json) y del modo (Escaneo,
+// Búsqueda, Modal); las teclas fijas (dígitos, *, ',', '.', Enter, Esc) no
+// dependen del mapa. Pura, sin DOM. T-PC1-09 / T-PC1-10 / T-PC1-11.
 import { parsearMultiplicador } from '../lib/dinero'
+import { ACCIONES_IMPLEMENTADAS } from './acciones'
+import { accionPara, idDeEvento, type MapaTeclas } from './mapa'
 import type { EventoTecla } from './teclasVerificar'
 
 export type AccionCaja =
@@ -15,6 +19,10 @@ export type AccionCaja =
   | 'suprimir'
   | 'enviar_codigo'
   | 'limpiar_entrada'
+  | 'abrir_busqueda'
+  | 'cerrar_busqueda'
+  | 'abrir_ayuda'
+  | 'no_disponible'
   | 'ninguna'
 
 export interface TeclaCaja extends EventoTecla {
@@ -34,6 +42,14 @@ export interface ContextoCaja {
   tieneMultiplicador?: boolean
   /** Está visible la oferta de código inexistente (T-PC1-10). */
   hayInexistente?: boolean
+  /** Mapa de atajos vigente; null = no cargó: solo andan las teclas fijas (T-PC1-11). */
+  mapa: MapaTeclas | null
+  /** Modo Búsqueda abierto (A/M/B) (T-PC1-11). */
+  busqueda?: boolean
+  /** El modal abierto es la ayuda H (va con modalAbierto: true) (T-PC1-11). */
+  ayudaAbierta?: boolean
+  /** El detector del lector marcó la tecla como parte de una ráfaga (T-PC1-11). */
+  enRafaga?: boolean
 }
 
 export interface EntradaCodigo {
@@ -80,16 +96,38 @@ export function parsearEntradaCodigo(texto: string): EntradaCodigo | null {
   }
 }
 
+const BUSCAR: ReadonlySet<string> = new Set(['buscar_articulo', 'buscar_nombre', 'buscar_referencia'])
+
+/** Volver: la tecla del mapa; sin mapa, Alt+V (para no dejar un modal sin salida). */
+function esVolver(id: string | null, mapa: MapaTeclas | null): boolean {
+  if (mapa === null) return id === 'Alt+V'
+  return accionPara(mapa, id, 'escaneo') === 'volver'
+}
+
 export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
-  const k = t.key.toLowerCase()
   const sinMods = !t.altKey && !t.ctrlKey && !t.metaKey
+  const id = idDeEvento(t)
+  const mapa = ctx.mapa
+
   if (ctx.modalAbierto) {
     if (ctx.enviando) return 'ninguna'
     if (t.key === 'Escape') return 'cancelar'
-    if (t.altKey && !t.ctrlKey && !t.metaKey && k === 'v') return 'cancelar'
+    if (esVolver(id, mapa)) return 'cancelar'
+    if (ctx.ayudaAbierta && !t.repeat && !ctx.enRafaga && mapa !== null && accionPara(mapa, id, 'escaneo') === 'ayuda') return 'cancelar'
     if (t.key === 'Enter' && !t.repeat && sinMods) return 'confirmar'
     return 'ninguna'
   }
+
+  if (ctx.busqueda) {
+    if (t.repeat) return 'ninguna'
+    if (t.key === 'Escape' && sinMods) return 'cerrar_busqueda'
+    if (esVolver(id, mapa)) return 'cerrar_busqueda'
+    if (mapa === null) return 'ninguna'
+    const acc = accionPara(mapa, id, 'busqueda')
+    if (acc === null || acc === 'volver') return 'ninguna'
+    return ACCIONES_IMPLEMENTADAS.has(acc) ? 'ninguna' : 'no_disponible'
+  }
+
   if (t.key === 'Escape' && !t.repeat && sinMods) {
     if (ctx.aviso) return 'cerrar_aviso'
     if (ctx.turno === 'abierto' && (ctx.hayEntrada || ctx.tieneMultiplicador || ctx.hayInexistente)) {
@@ -97,14 +135,30 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
     }
     return 'ninguna'
   }
-  if (t.repeat || !sinMods) return 'ninguna'
-  if (ctx.turno === 'error' && (k === 'f' || t.key === 'Enter')) return 'reintentar'
-  if (k === 'f' && ctx.turno === 'sin_turno') return 'abrir_modal'
-  if (ctx.turno === 'abierto') {
-    if (t.key === 'ArrowUp') return 'subir'
-    if (t.key === 'ArrowDown') return 'bajar'
-    if (t.key === 'Delete') return 'suprimir'
-    if (t.key === 'Enter' && ctx.hayEntrada) return 'enviar_codigo'
+  if (t.repeat) return 'ninguna'
+  if (t.key === 'Enter') {
+    if (!sinMods) return 'ninguna'
+    if (ctx.turno === 'error') return 'reintentar'
+    if (ctx.turno === 'abierto' && ctx.hayEntrada) return 'enviar_codigo'
+    return 'ninguna'
   }
-  return 'ninguna'
+  // Protección para códigos con letras: un carácter dentro de una ráfaga del
+  // lector nunca es comando.
+  if (ctx.enRafaga && t.key.length === 1) return 'ninguna'
+  if (mapa === null) return 'ninguna'
+
+  const acc = accionPara(mapa, id, 'escaneo')
+  if (acc === null || acc === 'volver') return 'ninguna'
+  if (acc === 'fondo_fijo') {
+    if (ctx.turno === 'sin_turno') return 'abrir_modal'
+    if (ctx.turno === 'error') return 'reintentar'
+    return 'ninguna'
+  }
+  if (acc === 'ayuda') return 'abrir_ayuda'
+  if (ctx.turno !== 'abierto') return 'ninguna'
+  if (BUSCAR.has(acc)) return 'abrir_busqueda'
+  if (acc === 'linea_anterior') return 'subir'
+  if (acc === 'linea_siguiente') return 'bajar'
+  if (acc === 'borrar_item') return 'suprimir'
+  return ACCIONES_IMPLEMENTADAS.has(acc) ? 'ninguna' : 'no_disponible'
 }

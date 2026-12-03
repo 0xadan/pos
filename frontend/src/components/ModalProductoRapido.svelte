@@ -2,7 +2,9 @@
   // Modal "Crear producto ahora" (CP-02, RF-01, RN-15). Código precargado,
   // Categoría "General" preseleccionada, Nombre, Precio (> $0) y opcionales
   // Marca y Costo. En modo Modal las letras van al campo sin disparar atajos.
-  // Plan T-PC1-10.
+  // Plan T-PC1-10. Desde T-PC1-11 (RN-15, CP-38) es el modal «campo_codigo»:
+  // una lectura del lector reemplaza Código (vía bind:codigo desde la caja),
+  // sin mover el foco ni confirmar; el campo con foco vuelve a su valor.
   import { onMount } from 'svelte'
   import { formatearPantalla, parsearCentavos } from '../lib/dinero'
   import type { CategoriaActiva } from '../lib/ticket'

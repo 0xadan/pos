@@ -284,3 +284,15 @@ describe('ticket store: Supr actualiza ticket, reajusta selección y limpia al q
     expect(s.estado.itemSeleccionadoId).toBeNull()
   })
 })
+
+// Revisión ronda 1, hallazgo 9 (RN-15, CP-01): la caja toma el multiplicador
+// al leer (viaja con la lectura) y el ticket vuelve a 1.
+describe('ticket store: tomarMultiplicador (hallazgo 9)', () => {
+  it('devuelve el multiplicador vigente y lo deja en 1', () => {
+    const s = crearEstadoTicket(clienteFalso(), crearAudioFalso())
+    s.fijarMultiplicador(3)
+    expect(s.tomarMultiplicador()).toBe(3)
+    expect(s.estado.multiplicador).toBe(1)
+    expect(s.tomarMultiplicador()).toBe(1)
+  })
+})

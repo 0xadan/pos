@@ -102,7 +102,7 @@ const MODAL: Def[] = [
   ['J', 'j', 'Justo (efectivo exacto)'],
 ]
 
-const PANEL: Def[] = [1, 2, 3, 4, 5].map((n): Def => [`Alt+${n}`, String(n), `Panel de genéricos, botón ${n}`])
+const PANEL: Def[] = [1, 2, 3, 4, 5].map((n): Def => [`Alt+${n}`, String(n), `Panel lateral, pestaña ${n}`])
 
 const BLOQUEADAS_SIN_MOD: Def[] = [
   ['F12', 'F12', 'Herramientas del navegador'],

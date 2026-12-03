@@ -4,12 +4,19 @@
 // campo), C5 (el modal no se abre solo) y CP-46 (la F, ya capturada en
 // T-PC1-08, recibe su acción de caja). Los modos formales y config/atajos.json
 // llegan en T-PC1-11. Lógica pura, sin DOM. T-PC1-09.
+// Desde T-PC1-11 (RF-27, RN-15, CP-25, huecos 6, 7, 15 y 17, protección
+// para códigos con letras): las teclas se resuelven desde el mapa de
+// atajos (testdata/teclado/catalogo.json = config/atajos.json por defecto)
+// y el modo; los bloques de T-PC1-09/10 son los mismos casos con el mismo
+// resultado, con el mapa por defecto en el contexto.
 //
 // Contrato que asumen estas pruebas (frontend/src/teclado/caja.ts):
 //
 //   export type AccionCaja =
 //     'abrir_modal' | 'confirmar' | 'cancelar' | 'reintentar' | 'cerrar_aviso' |
-//     'subir' | 'bajar' | 'suprimir' | 'enviar_codigo' | 'limpiar_entrada' | 'ninguna'
+//     'subir' | 'bajar' | 'suprimir' | 'enviar_codigo' | 'limpiar_entrada' |
+//     'abrir_busqueda' | 'cerrar_busqueda' | 'abrir_ayuda' | 'no_disponible' |   // T-PC1-11
+//     'ninguna'
 //   export interface TeclaCaja extends EventoTecla { repeat: boolean }   // EventoTecla de ./teclasVerificar
 //   export interface ContextoCaja {
 //     turno: 'cargando' | 'sin_turno' | 'abierto' | 'error'
@@ -19,7 +26,17 @@
 //     hayEntrada?: boolean     // el campo de código tiene texto (T-PC1-10)
 //     tieneMultiplicador?: boolean // hay multiplicador N* pendiente (T-PC1-10)
 //     hayInexistente?: boolean // está visible la oferta de código inexistente (T-PC1-10)
+//     // T-PC1-11:
+//     mapa: MapaTeclas | null  // de ./mapa; null = el mapa no cargó: ningún comando del mapa
+//                              // (Enter, Esc y la confirmación de modales siguen andando)
+//     busqueda?: boolean       // modo Búsqueda abierto (A/M/B)
+//     ayudaAbierta?: boolean   // el modal abierto es la ayuda H (va con modalAbierto: true)
+//     enRafaga?: boolean       // el detector del lector marcó la tecla como parte de una ráfaga
 //   }
+//   // frontend/src/teclado/acciones.ts:
+//   export const ACCIONES_IMPLEMENTADAS: ReadonlySet<string>
+//     // en esta versión: fondo_fijo, buscar_articulo, buscar_nombre, buscar_referencia,
+//     // ayuda, volver, borrar_item, linea_anterior, linea_siguiente
 //   export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja
 //   // T-PC1-10 (RF-27, Sección 5, CP-01, RNF-12):
 //   export function esCaracterCodigoValido(tecla: string): boolean // solo [0-9*,.]
@@ -35,7 +52,10 @@
 // Enter o F reintentan la lectura; con un aviso visible, Esc lo cierra; con
 // turno 'abierto', ArrowUp/ArrowDown/Delete/Enter operan el ticket y Esc
 // limpia entrada/multiplicador/aviso inexistente si no hay modal ni aviso.
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import type { Atajo } from '../lib/teclado'
+import { ACCIONES_IMPLEMENTADAS } from './acciones'
 import {
   accionCaja,
   esCaracterCodigoValido,
@@ -44,14 +64,24 @@ import {
   type ContextoCaja,
   type TeclaCaja,
 } from './caja'
+import { crearMapa } from './mapa'
+
+function atajosVector(): Atajo[] {
+  const ruta = new URL('../../../testdata/teclado/catalogo.json', import.meta.url)
+  return (JSON.parse(readFileSync(ruta, 'utf8')) as { acciones: Atajo[] }).acciones
+}
+
+// Mapa por defecto (config/atajos.json = vector compartido con Go).
+const ATAJOS = atajosVector()
+const MAPA = crearMapa(ATAJOS)
 
 type Mods = { alt?: boolean; ctrl?: boolean; shift?: boolean; meta?: boolean; repeat?: boolean }
 function t(key: string, m: Mods = {}): TeclaCaja {
   return { key, altKey: !!m.alt, ctrlKey: !!m.ctrl, shiftKey: !!m.shift, metaKey: !!m.meta, repeat: !!m.repeat }
 }
 
-const SIN_TURNO: ContextoCaja = { turno: 'sin_turno', modalAbierto: false, enviando: false }
-const MODAL: ContextoCaja = { turno: 'sin_turno', modalAbierto: true, enviando: false }
+const SIN_TURNO: ContextoCaja = { turno: 'sin_turno', modalAbierto: false, enviando: false, mapa: MAPA }
+const MODAL: ContextoCaja = { turno: 'sin_turno', modalAbierto: true, enviando: false, mapa: MAPA }
 
 describe('accionCaja: F abre sin turno', () => {
   it('f', () => {
@@ -165,7 +195,7 @@ describe('accionCaja: reintentar la lectura del turno', () => {
 
 // F4 ronda 1: el aviso «La caja ya está abierta.» se cierra con Esc.
 describe('accionCaja: aviso', () => {
-  const CON_AVISO: ContextoCaja = { turno: 'abierto', modalAbierto: false, enviando: false, aviso: true }
+  const CON_AVISO: ContextoCaja = { turno: 'abierto', modalAbierto: false, enviando: false, aviso: true, mapa: MAPA }
   it('Esc cierra el aviso', () => {
     expect(accionCaja(t('Escape'), CON_AVISO)).toBe('cerrar_aviso')
   })
@@ -176,15 +206,19 @@ describe('accionCaja: aviso', () => {
     expect(accionCaja(t('Escape'), { ...CON_AVISO, turno: 'sin_turno', modalAbierto: true })).toBe('cancelar')
   })
   it('otras teclas no cierran el aviso', () => {
-    for (const k of ['Enter', 'f', 'v']) {
+    for (const k of ['Enter', 'f']) {
       expect(accionCaja(t(k), CON_AVISO), k).toBe('ninguna')
     }
+    // T-PC1-11 (hueco 7): V (consultar precio, T-PC1-13) ya no es «ninguna»
+    // sino «no_disponible»; sigue sin cerrar el aviso.
+    expect(accionCaja(t('v'), CON_AVISO)).not.toBe('cerrar_aviso')
+    expect(accionCaja(t('v'), CON_AVISO)).toBe('no_disponible')
   })
 })
 
 // RF-27, Sección 5: ↑, ↓, Supr, Enter y prioridad de Esc con turno abierto.
 describe('teclado caja: ↑, ↓, Supr, Enter y prioridad de Esc con turno abierto', () => {
-  const ABIERTO: ContextoCaja = { turno: 'abierto', modalAbierto: false, enviando: false }
+  const ABIERTO: ContextoCaja = { turno: 'abierto', modalAbierto: false, enviando: false, mapa: MAPA }
 
   it('↑, ↓, Supr operan solo con turno abierto y sin modificadores', () => {
     expect(accionCaja(t('ArrowUp'), ABIERTO)).toBe('subir')
@@ -212,6 +246,7 @@ describe('teclado caja: ↑, ↓, Supr, Enter y prioridad de Esc con turno abier
         enviando: false,
         aviso: true,
         hayEntrada: true,
+        mapa: MAPA,
       }),
     ).toBe('cancelar')
     expect(
@@ -222,6 +257,7 @@ describe('teclado caja: ↑, ↓, Supr, Enter y prioridad de Esc con turno abier
         aviso: true,
         hayEntrada: true,
         tieneMultiplicador: true,
+        mapa: MAPA,
       }),
     ).toBe('cerrar_aviso')
     expect(accionCaja(t('Escape'), { ...ABIERTO, hayEntrada: true })).toBe('limpiar_entrada')
@@ -283,7 +319,7 @@ describe('teclado caja: parsearEntradaCodigo (N* y código)', () => {
 
 // RF-01, RN-15, CP-02: los modales aíslan comandos (f, a, m, Delete, ↑, ↓).
 describe('teclado caja: modales producto rápido y genérico aíslan comandos', () => {
-  const MODAL_ABIERTO: ContextoCaja = { turno: 'abierto', modalAbierto: true, enviando: false }
+  const MODAL_ABIERTO: ContextoCaja = { turno: 'abierto', modalAbierto: true, enviando: false, mapa: MAPA }
 
   it('letras y comandos de ticket van al campo; Esc y Alt+V cancelan salvo enviando', () => {
     for (const k of ['f', 'a', 'm', 'v', 'Delete', 'ArrowUp', 'ArrowDown', '0', '9']) {
@@ -297,5 +333,223 @@ describe('teclado caja: modales producto rápido y genérico aíslan comandos', 
     expect(accionCaja(t('Escape'), ENVIANDO)).toBe('ninguna')
     expect(accionCaja(t('v', { alt: true }), ENVIANDO)).toBe('ninguna')
     expect(accionCaja(t('Enter'), ENVIANDO)).toBe('ninguna')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// T-PC1-11: modos, mapa, ayuda H y protección para códigos con letras.
+// ---------------------------------------------------------------------------
+
+const ESCANEO: ContextoCaja = { turno: 'abierto', modalAbierto: false, enviando: false, mapa: MAPA }
+const BUSQUEDA: ContextoCaja = { ...ESCANEO, busqueda: true }
+const AYUDA: ContextoCaja = { ...ESCANEO, modalAbierto: true, ayudaAbierta: true }
+
+// RF-27 hueco 7: acciones implementadas en esta versión (las demás se ven
+// deshabilitadas en la ayuda y avisan «Todavía no está disponible.»).
+describe('teclado caja: acciones implementadas en T-PC1-11', () => {
+  it('son exactamente las de esta versión', () => {
+    expect([...ACCIONES_IMPLEMENTADAS].sort()).toEqual(
+      [
+        'ayuda',
+        'borrar_item',
+        'buscar_articulo',
+        'buscar_nombre',
+        'buscar_referencia',
+        'fondo_fijo',
+        'linea_anterior',
+        'linea_siguiente',
+        'volver',
+      ].sort(),
+    )
+  })
+  it('todas existen en el mapa', () => {
+    const acciones = new Set(ATAJOS.map((a) => a.accion))
+    for (const a of ACCIONES_IMPLEMENTADAS) expect(acciones.has(a), a).toBe(true)
+  })
+})
+
+// CP-25 RN-15 @PC-1 HU-01 "Letras en modo Búsqueda no disparan comandos".
+describe('teclado caja: CP-25 en Búsqueda las letras escriben', () => {
+  it('"Rexona" letra por letra no da ninguna acción (ni R retiro ni E recargo)', () => {
+    for (const k of 'Rexona') {
+      expect(accionCaja(t(k), BUSQUEDA), k).toBe('ninguna')
+    }
+    for (const k of 'REXONA') {
+      expect(accionCaja(t(k, { shift: true }), BUSQUEDA), k).toBe('ninguna')
+    }
+  })
+  it('ninguna letra del mapa es comando en Búsqueda (H, F, M, A, B incluidas)', () => {
+    for (const k of 'abcdefghijklmnopqrstuvwxyz') {
+      expect(accionCaja(t(k), BUSQUEDA), k).toBe('ninguna')
+    }
+  })
+  it('Esc y Alt+V vuelven a Escaneo', () => {
+    expect(accionCaja(t('Escape'), BUSQUEDA)).toBe('cerrar_busqueda')
+    expect(accionCaja(t('v', { alt: true }), BUSQUEDA)).toBe('cerrar_busqueda')
+    expect(accionCaja(t('V', { alt: true }), BUSQUEDA)).toBe('cerrar_busqueda')
+  })
+  it('Enter a mano no hace nada (los resultados llegan en T-PC1-13)', () => {
+    expect(accionCaja(t('Enter'), BUSQUEDA)).toBe('ninguna')
+    expect(accionCaja(t('Enter'), { ...BUSQUEDA, hayEntrada: true })).toBe('ninguna')
+  })
+  it('Supr, ↑, ↓ y teclas de Escaneo no operan el ticket en Búsqueda', () => {
+    for (const k of ['Delete', 'ArrowUp', 'ArrowDown', 'F3', 'F2', ' ']) {
+      expect(accionCaja(t(k), BUSQUEDA), k).toBe('ninguna')
+    }
+  })
+  it('Alt+S (stock, PC-6) es de Búsqueda pero no está disponible', () => {
+    expect(accionCaja(t('s', { alt: true }), BUSQUEDA)).toBe('no_disponible')
+  })
+})
+
+// RF-27 sección 5 CP-25: A, M y B abren la Búsqueda solo con turno abierto.
+describe('teclado caja: A, M y B abren la Búsqueda', () => {
+  it('con turno abierto (minúscula, Bloq Mayús, Shift)', () => {
+    for (const k of ['a', 'm', 'b', 'A', 'M', 'B']) {
+      expect(accionCaja(t(k), ESCANEO), k).toBe('abrir_busqueda')
+    }
+    expect(accionCaja(t('M', { shift: true }), ESCANEO)).toBe('abrir_busqueda')
+  })
+  it('sin turno, cargando o con error no abren', () => {
+    for (const turno of ['sin_turno', 'cargando', 'error'] as const) {
+      for (const k of ['a', 'm', 'b']) {
+        expect(accionCaja(t(k), { ...ESCANEO, turno }), `${k} ${turno}`).toBe('ninguna')
+      }
+    }
+  })
+  it('con un modal abierto no abren (van al campo)', () => {
+    for (const k of ['a', 'm', 'b']) {
+      expect(accionCaja(t(k), { ...ESCANEO, modalAbierto: true }), k).toBe('ninguna')
+    }
+  })
+  it('repetida o con Ctrl no abre', () => {
+    expect(accionCaja(t('m', { repeat: true }), ESCANEO)).toBe('ninguna')
+    expect(accionCaja(t('m', { ctrl: true }), ESCANEO)).toBe('ninguna')
+  })
+})
+
+// RF-27 huecos 6 y 7: tecla del mapa sin implementar → «no_disponible» (con
+// turno abierto); teclas fuera del mapa → nada.
+describe('teclado caja: teclas todavía no disponibles', () => {
+  it('comandos de PC-1 sin hacer y de otras etapas avisan', () => {
+    const teclas: TeclaCaja[] = [
+      t('r'), t('e'), t('d'), t('g'), t('q'), t('w'), t('y'), t('x'), t('z'), t('p'), t('v'),
+      t('c'), // PC-3
+      t('u'), // PC-4
+      t(' '), t('F2'), t('F3'), t('F6'), t('F11'),
+      t('w', { alt: true }), t('e', { alt: true }), t('t', { alt: true }), t('z', { alt: true }), t('i', { alt: true }),
+      t('1', { alt: true }), t('5', { alt: true }),
+    ]
+    for (const k of teclas) {
+      expect(accionCaja(k, ESCANEO), JSON.stringify(k)).toBe('no_disponible')
+    }
+  })
+  it('eliminadas, reservada y teclas fuera del mapa no hacen nada', () => {
+    for (const k of [t('n'), t('l'), t('i'), t('k'), t('F4'), t('F9'), t('j'), t('s', { alt: true }), t('F1')]) {
+      expect(accionCaja(k, ESCANEO), JSON.stringify(k)).toBe('ninguna')
+    }
+  })
+  it('sin turno no avisan (como en T-PC1-09)', () => {
+    for (const k of [t('r'), t('F2'), t('g')]) {
+      expect(accionCaja(k, { ...ESCANEO, turno: 'sin_turno' }), k.key).toBe('ninguna')
+    }
+  })
+  it('repetida no avisa de nuevo', () => {
+    expect(accionCaja(t('r', { repeat: true }), ESCANEO)).toBe('ninguna')
+  })
+  it('Alt+V en Escaneo sin nada abierto no hace nada', () => {
+    expect(accionCaja(t('v', { alt: true }), ESCANEO)).toBe('ninguna')
+  })
+})
+
+// RF-27 hueco 15: H abre la ayuda; adentro, H, Esc y Alt+V la cierran.
+describe('teclado caja: ayuda H', () => {
+  it('H abre la ayuda con o sin turno', () => {
+    expect(accionCaja(t('h'), ESCANEO)).toBe('abrir_ayuda')
+    expect(accionCaja(t('H'), ESCANEO)).toBe('abrir_ayuda')
+    expect(accionCaja(t('h'), { ...ESCANEO, turno: 'sin_turno' })).toBe('abrir_ayuda')
+  })
+  it('H no abre la ayuda en Búsqueda ni en otro modal', () => {
+    expect(accionCaja(t('h'), BUSQUEDA)).toBe('ninguna')
+    expect(accionCaja(t('h'), { ...ESCANEO, modalAbierto: true })).toBe('ninguna')
+  })
+  it('con la ayuda abierta, H, Esc y Alt+V la cierran', () => {
+    expect(accionCaja(t('h'), AYUDA)).toBe('cancelar')
+    expect(accionCaja(t('H'), AYUDA)).toBe('cancelar')
+    expect(accionCaja(t('Escape'), AYUDA)).toBe('cancelar')
+    expect(accionCaja(t('v', { alt: true }), AYUDA)).toBe('cancelar')
+  })
+  it('con la ayuda abierta, las demás letras no son comandos', () => {
+    for (const k of ['r', 'f', 'm', 'a']) {
+      expect(accionCaja(t(k), AYUDA), k).toBe('ninguna')
+    }
+  })
+})
+
+// RF-27: las teclas salen del mapa (config/atajos.json), no del código.
+describe('teclado caja: resuelve desde el mapa', () => {
+  const MAPA_REASIGNADO = crearMapa(
+    ATAJOS.map((a) => {
+      if (a.accion === 'fondo_fijo') return { ...a, tecla: 'F1' }
+      if (a.accion === 'ayuda') return { ...a, tecla: 'F10' }
+      if (a.accion === 'buscar_nombre') return { ...a, tecla: 'Alt+N' }
+      return a
+    }),
+  )
+  const R: ContextoCaja = { ...ESCANEO, mapa: MAPA_REASIGNADO }
+
+  it('fondo fijo en F1: F1 abre sin turno, F ya no', () => {
+    expect(accionCaja(t('F1'), { ...R, turno: 'sin_turno' })).toBe('abrir_modal')
+    expect(accionCaja(t('f'), { ...R, turno: 'sin_turno' })).toBe('ninguna')
+  })
+  it('con error de lectura del turno, F1 reintenta (y F ya no)', () => {
+    expect(accionCaja(t('F1'), { ...R, turno: 'error' })).toBe('reintentar')
+    expect(accionCaja(t('f'), { ...R, turno: 'error' })).toBe('ninguna')
+  })
+  it('ayuda en F10: abre y cierra con F10', () => {
+    expect(accionCaja(t('F10'), R)).toBe('abrir_ayuda')
+    expect(accionCaja(t('h'), R)).toBe('ninguna')
+    expect(accionCaja(t('F10'), { ...R, modalAbierto: true, ayudaAbierta: true })).toBe('cancelar')
+  })
+  it('buscar por nombre en Alt+N', () => {
+    expect(accionCaja(t('n', { alt: true }), R)).toBe('abrir_busqueda')
+    expect(accionCaja(t('m'), R)).toBe('ninguna')
+  })
+})
+
+// RF-27 (plan "Si el mapa no cargó"): sin mapa no hay comandos de letra; las
+// teclas fijas siguen andando.
+describe('teclado caja: sin mapa', () => {
+  const SIN_MAPA: ContextoCaja = { ...ESCANEO, mapa: null }
+  it('letras y teclas del mapa no hacen nada', () => {
+    for (const k of [t('f'), t('h'), t('m'), t('r'), t('Delete'), t('ArrowUp')]) {
+      expect(accionCaja(k, SIN_MAPA), k.key).toBe('ninguna')
+    }
+    expect(accionCaja(t('f'), { ...SIN_MAPA, turno: 'sin_turno' })).toBe('ninguna')
+  })
+  it('Enter, Esc y los modales siguen andando', () => {
+    expect(accionCaja(t('Enter'), { ...SIN_MAPA, hayEntrada: true })).toBe('enviar_codigo')
+    expect(accionCaja(t('Escape'), { ...SIN_MAPA, hayEntrada: true })).toBe('limpiar_entrada')
+    expect(accionCaja(t('Enter'), { ...SIN_MAPA, turno: 'error' })).toBe('reintentar')
+    expect(accionCaja(t('Escape'), { ...SIN_MAPA, modalAbierto: true })).toBe('cancelar')
+    expect(accionCaja(t('Enter'), { ...SIN_MAPA, modalAbierto: true })).toBe('confirmar')
+  })
+})
+
+// Protección para códigos con letras (Parada 1, RN-15): una letra que el
+// detector marcó como parte de una ráfaga no es comando; a ≥ umbral, sí.
+describe('teclado caja: letra dentro de una ráfaga del lector', () => {
+  it('H, M, F, R dentro de la ráfaga no dan acción', () => {
+    for (const k of ['h', 'm', 'f', 'r', 'a']) {
+      expect(accionCaja(t(k), { ...ESCANEO, enRafaga: true }), k).toBe('ninguna')
+    }
+    expect(accionCaja(t('f'), { ...ESCANEO, turno: 'sin_turno', enRafaga: true })).toBe('ninguna')
+    expect(accionCaja(t('h'), { ...ESCANEO, turno: 'sin_turno', enRafaga: true })).toBe('ninguna')
+  })
+  it('la misma letra fuera de la ráfaga sí es comando', () => {
+    expect(accionCaja(t('h'), { ...ESCANEO, enRafaga: false })).toBe('abrir_ayuda')
+    expect(accionCaja(t('m'), { ...ESCANEO, enRafaga: false })).toBe('abrir_busqueda')
+    expect(accionCaja(t('f'), { ...ESCANEO, turno: 'sin_turno', enRafaga: false })).toBe('abrir_modal')
+    expect(accionCaja(t('r'), { ...ESCANEO, enRafaga: false })).toBe('no_disponible')
   })
 })

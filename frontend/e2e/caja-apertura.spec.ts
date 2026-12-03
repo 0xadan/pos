@@ -29,8 +29,12 @@
 //     operador ("Dueño") y el dispositivo ("Caja PC").
 //   - 409 turno_abierto: muestra "La caja ya está abierta." y pasa al resumen
 //     sin reemparejar; el aviso se cierra con Esc o tocándolo.
+//
+// T-PC1-11 (regresión, RN-15): los importes se escriben con teclearHumano
+// (120 ms entre teclas): 4 o más caracteres de un tirón + Enter serían una
+// lectura del lector y el modal la ignoraría. Las aserciones no cambian.
 import { expect, test, type Page, type Request } from '@playwright/test'
-import { abrirEmparejada, TXT_CONECTADO, tituloCaja } from './ayudas'
+import { abrirEmparejada, TXT_CONECTADO, teclearHumano, tituloCaja } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -170,7 +174,7 @@ test.describe('caja: táctil', () => {
     const aperturas = contarAperturas(page)
     await page.keyboard.press('f')
     await expect(campoFondo(page)).toBeFocused()
-    await page.keyboard.type('20.000')
+    await teclearHumano(campoFondo(page), '20.000')
 
     await botonModal(page, BTN_CONFIRMAR).tap()
     await expect(modal(page).getByText(TXT_ILEGIBLE)).toBeVisible()
@@ -214,7 +218,7 @@ test('caja: mientras espera no se cierra', async ({ page }) => {
   })
 
   await page.keyboard.press('f')
-  await page.keyboard.type('1000')
+  await teclearHumano(campoFondo(page), '1000')
   const pedido = page.waitForRequest((r) => new URL(r.url()).pathname === RUTA_APERTURA)
   await page.keyboard.press('Enter')
   await pedido
@@ -263,7 +267,7 @@ test('caja: abre con $20.000', async ({ page }) => {
   const aperturas = contarAperturas(page)
   await page.keyboard.press('f')
   await expect(campoFondo(page)).toBeFocused()
-  await page.keyboard.type('20000')
+  await teclearHumano(campoFondo(page), '20000')
   await expect(modal(page).getByTestId('vista-previa-fondo')).toHaveText('$20.000')
 
   const respuesta = page.waitForResponse((r) => new URL(r.url()).pathname === RUTA_APERTURA)
@@ -304,7 +308,7 @@ async function confirmarConTurnoViejo(b: Page): Promise<void> {
   await expect(b.getByText(TXT_SIN_TURNO)).toBeVisible()
   await b.keyboard.press('f')
   await expect(campoFondo(b)).toBeFocused()
-  await b.keyboard.type('15000')
+  await teclearHumano(campoFondo(b), '15000')
   await b.unroute('**/api/caja/turno')
 
   const respuesta = b.waitForResponse((r) => new URL(r.url()).pathname === RUTA_APERTURA)

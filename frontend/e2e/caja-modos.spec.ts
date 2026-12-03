@@ -1,0 +1,670 @@
+// Caja II: modos de teclado y lector (T-PC1-11). RF-27 (tres modos con
+// indicador siempre visible, mapa de config/atajos.json, ayuda H), RN-15
+// (letras en Búsqueda no son comandos; destino de cada lectura del lector),
+// RN-20 (una ráfaga viaja con origen 'lector'), RF-31 (sonido de error al
+// ignorar una lectura), RNF-01 (< 300 ms desde el Enter), sección 11
+// (indicador de modo) y la protección para códigos con letras (Parada 1).
+// CP-25, CP-37 (parcial: genérico y fondo fijo; el cobro real lo suma
+// T-PC1-16), CP-38 y CP-01 con lector; @PC-1 HU-01 "Letras en modo
+// Búsqueda no disparan comandos", "El lector no cambia el total durante el
+// cobro" (parcial), "Código inexistente" (segunda mitad) y "Multiplicador,
+// genérico…". Plan T-PC1-11, "Playwright". T-PC1-11.
+//
+// Convención (e2e/ayudas.ts): lector = escanearConLector (5 ms por tecla +
+// Enter); persona = teclearHumano (120 ms) o fill().
+//
+// Contrato de pantalla que asume la spec (CajaPC.svelte y componentes nuevos):
+//   - IndicadorModo: data-testid="indicador-modo" con el texto exacto
+//     "ESCANEO", "BÚSQUEDA" o "MODAL"; visible con y sin turno.
+//   - Pie de la caja con el texto "H Ayuda".
+//   - PanelBusqueda: data-testid="panel-busqueda", heading "Buscar artículo"
+//     (A), "Buscar por nombre" (M) o "Buscar por código de referencia" (B),
+//     campo con etiqueta "Buscar" (con foco al abrir) y el texto "Los
+//     resultados llegan en una próxima versión.".
+//   - ModalAyuda: role="dialog" con nombre "Ayuda de teclas"; una fila por
+//     acción del mapa con data-testid="ayuda-fila" y data-accion="<accion>",
+//     que muestra la tecla, la descripción y la nota ("Próximamente" o
+//     "Desde PC-x"); las eliminadas en data-testid="ayuda-eliminadas".
+//   - AvisoLector: data-testid="aviso-lector" con el aviso de la lectura
+//     ignorada ("Cerrá esta ventana antes de escanear.", "Terminá el cobro
+//     antes de escanear", "Abrí la caja con F antes de escanear.").
+//   - Tecla del mapa sin implementar: texto "Todavía no está disponible.".
+//   - Lo ya existente: "Código" (campo), "ticket-item", "ticket-total",
+//     diálogos "Abrir turno" (campo "Fondo fijo"), genérico (campo
+//     "Importe") y "Crear producto ahora" (campos "Código" y "Nombre").
+import { expect, test, type Page } from '@playwright/test'
+import {
+  EAN_COCA,
+  abrirEmparejada,
+  asegurarCocaCola,
+  asegurarTurnoAbierto,
+  contarTonosError,
+  escanearConLector,
+  limpiarTicketSiExiste,
+  MS_HUMANO,
+  teclearHumano,
+  tituloCaja,
+  tonosError,
+} from './ayudas'
+
+test.describe.configure({ mode: 'serial' })
+
+const AVISO_MODAL = 'Cerrá esta ventana antes de escanear.'
+const AVISO_SIN_TURNO = 'Abrí la caja con F antes de escanear.'
+const TXT_NO_DISPONIBLE = 'Todavía no está disponible.'
+const TXT_RESULTADOS = 'Los resultados llegan en una próxima versión.'
+const EAN_NUEVO_1 = '7799999000071'
+const EAN_NUEVO_2 = '7799999000064'
+const EAN_NUEVO_3 = '7799999000056'
+const TXT_ESPERA = 'Esperá un momento y volvé a escanear.'
+const TXT_INVALIDO = 'Ingresá un código válido.'
+
+interface PostCapturado {
+  ruta: string
+  cuerpo: unknown
+}
+
+/** Registra los POST que salen de la página (ruta y cuerpo JSON). */
+function capturarPosts(page: Page): PostCapturado[] {
+  const out: PostCapturado[] = []
+  page.on('request', (r) => {
+    if (r.method() !== 'POST') return
+    let cuerpo: unknown
+    try {
+      cuerpo = r.postDataJSON()
+    } catch {
+      cuerpo = r.postData()
+    }
+    out.push({ ruta: new URL(r.url()).pathname, cuerpo })
+  })
+  return out
+}
+
+function indicador(page: Page) {
+  return page.getByTestId('indicador-modo')
+}
+
+function panelBusqueda(page: Page) {
+  return page.getByTestId('panel-busqueda')
+}
+
+function avisoLector(page: Page) {
+  return page.getByTestId('aviso-lector')
+}
+
+/** Pausa de persona entre dos teclas (más que lector_umbral_ms). */
+async function pausaHumana(page: Page): Promise<void> {
+  await page.waitForTimeout(MS_HUMANO)
+}
+
+/** Caja emparejada, con turno, Coca-Cola en el catálogo y ticket vacío. */
+async function cajaLista(page: Page): Promise<void> {
+  await contarTonosError(page)
+  await abrirEmparejada(page)
+  await asegurarTurnoAbierto(page)
+  await asegurarCocaCola(page)
+  await limpiarTicketSiExiste(page)
+  await page.reload()
+  await expect(page.getByTestId('resumen-turno')).toBeVisible()
+  await expect(page.getByLabel('Código')).toBeFocused()
+}
+
+/** La página pasa a creer que no hay turno (GET /api/caja/turno simulado {"turno":null}). */
+async function simularSinTurno(page: Page): Promise<void> {
+  await page.route('**/api/caja/turno', (r) =>
+    r.fulfill({ status: 200, contentType: 'application/json', body: '{"turno":null}' }),
+  )
+  await page.reload()
+  await expect(tituloCaja(page)).toBeVisible()
+  await expect(page.getByText('Sin turno abierto')).toBeVisible()
+}
+
+/** Caja emparejada que se cree sin turno. */
+async function cajaSinTurno(page: Page): Promise<void> {
+  await contarTonosError(page)
+  await abrirEmparejada(page)
+  await simularSinTurno(page)
+}
+
+/** Agrega una Coca-Cola con el lector y espera $1.500. */
+async function ticketConCoca(page: Page): Promise<void> {
+  await escanearConLector(page, EAN_COCA)
+  await expect(page.getByTestId('ticket-item')).toHaveCount(1)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
+}
+
+// RF-27 sección 11: el indicador acompaña al modo; Esc y Alt+V vuelven.
+test('modos: indicador ESCANEO → M → BÚSQUEDA → Esc → ESCANEO', async ({ page }) => {
+  await cajaLista(page)
+  await expect(indicador(page)).toHaveText('ESCANEO')
+  // Hallazgo 8 (hueco 15): "H Ayuda" va en el pie, no en el encabezado.
+  await expect(page.getByTestId('pie-caja')).toContainText('H Ayuda')
+  await expect(page.locator('header')).not.toContainText('Ayuda')
+
+  await page.keyboard.press('m')
+  await expect(indicador(page)).toHaveText('BÚSQUEDA')
+  await expect(panelBusqueda(page)).toBeVisible()
+  await expect(panelBusqueda(page).getByRole('heading', { name: 'Buscar por nombre' })).toBeVisible()
+  await expect(panelBusqueda(page).getByText(TXT_RESULTADOS)).toBeVisible()
+  await expect(panelBusqueda(page).getByLabel('Buscar')).toBeFocused()
+
+  await page.keyboard.press('Escape')
+  await expect(indicador(page)).toHaveText('ESCANEO')
+  await expect(panelBusqueda(page)).toHaveCount(0)
+  await expect(page.getByLabel('Código')).toBeFocused()
+
+  // A y B también abren; Alt+V vuelve.
+  await page.keyboard.press('a')
+  await expect(panelBusqueda(page).getByRole('heading', { name: 'Buscar artículo' })).toBeVisible()
+  await page.keyboard.press('Alt+v')
+  await expect(indicador(page)).toHaveText('ESCANEO')
+  await page.keyboard.press('Shift+B')
+  await expect(panelBusqueda(page).getByRole('heading', { name: 'Buscar por código de referencia' })).toBeVisible()
+  await expect(indicador(page)).toHaveText('BÚSQUEDA')
+  await page.keyboard.press('Escape')
+  await expect(indicador(page)).toHaveText('ESCANEO')
+})
+
+// CP-25 RN-15 @PC-1 HU-01 "Letras en modo Búsqueda no disparan comandos":
+// con M abierto, "Rexona" tecleado a mano no dispara R ni E y el ticket no
+// cambia; Enter a mano no hace nada (los resultados son de T-PC1-13).
+test('modos: CP-25 M + "Rexona" humano no dispara comandos; ticket igual', async ({ page }) => {
+  await cajaLista(page)
+  await ticketConCoca(page)
+  const posts = capturarPosts(page)
+
+  await page.keyboard.press('m')
+  const campo = panelBusqueda(page).getByLabel('Buscar')
+  await expect(campo).toBeFocused()
+  await teclearHumano(campo, 'Rexona')
+  await expect(campo).toHaveValue('Rexona')
+  await expect(indicador(page)).toHaveText('BÚSQUEDA')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByText(TXT_NO_DISPONIBLE)).toHaveCount(0)
+
+  await page.keyboard.press('Enter')
+  await expect(indicador(page)).toHaveText('BÚSQUEDA')
+  await expect(campo).toHaveValue('Rexona')
+
+  await expect(page.getByTestId('ticket-item')).toHaveCount(1)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
+  expect(posts).toEqual([])
+
+  await page.keyboard.press('Escape')
+  await expect(indicador(page)).toHaveText('ESCANEO')
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
+})
+
+// RN-15: en Búsqueda la lectura va al ticket (origen 'lector', RN-20) y la
+// Búsqueda sigue abierta con lo que el cajero había escrito.
+test('modos: lector con Búsqueda abierta suma al ticket y la Búsqueda sigue', async ({ page }) => {
+  await cajaLista(page)
+  const posts = capturarPosts(page)
+
+  await page.keyboard.press('m')
+  const campo = panelBusqueda(page).getByLabel('Buscar')
+  await teclearHumano(campo, 'Rex')
+  await escanearConLector(page, EAN_COCA)
+
+  await expect(page.getByTestId('ticket-item')).toHaveCount(1)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
+  await expect(indicador(page)).toHaveText('BÚSQUEDA')
+  await expect(panelBusqueda(page)).toBeVisible()
+  await expect(campo).toHaveValue('Rex')
+  await expect(campo).toBeFocused()
+
+  const escaneos = posts.filter((p) => p.ruta === '/api/caja/ticket/escanear')
+  expect(escaneos).toHaveLength(1)
+  expect(escaneos[0].cuerpo).toMatchObject({ codigo: EAN_COCA, origen: 'lector' })
+})
+
+// CP-37 RN-15 RF-31 @PC-1 HU-01 "El lector no cambia el total durante el
+// cobro" (parcial, decisión 2 del Dueño): con el genérico abierto la lectura
+// se ignora con sonido y aviso, el importe queda vacío, no confirma y el
+// total no cambia.
+test('modos: CP-37 lector en genérico 02 → error, aviso, importe vacío, total igual', async ({ page }) => {
+  await cajaLista(page)
+  await ticketConCoca(page)
+  const posts = capturarPosts(page)
+
+  await teclearHumano(page.getByLabel('Código'), '02')
+  await page.keyboard.press('Enter')
+  const modal = page.getByRole('dialog')
+  const importe = modal.getByLabel('Importe')
+  await expect(importe).toBeFocused()
+  await expect(indicador(page)).toHaveText('MODAL')
+
+  const antes = await tonosError(page)
+  await escanearConLector(page, EAN_COCA)
+  await expect(avisoLector(page)).toHaveText(AVISO_MODAL)
+  await expect.poll(() => tonosError(page)).toBeGreaterThan(antes)
+  await expect(importe).toHaveValue('')
+  await expect(importe).toBeFocused()
+  await expect(modal).toBeVisible()
+  await expect(modal.getByText('Ingresá un importe mayor a $0.')).toHaveCount(0)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
+  expect(posts.filter((p) => p.ruta === '/api/caja/ticket/escanear')).toEqual([])
+
+  // El aviso se va solo (3 s) y el modal sigue usable.
+  await expect(avisoLector(page)).toHaveCount(0, { timeout: 6_000 })
+  await page.keyboard.press('Escape')
+  await expect(modal).toHaveCount(0)
+  await expect(indicador(page)).toHaveText('ESCANEO')
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
+})
+
+// CP-37 RN-15: con el fondo fijo abierto la lectura se ignora; el campo
+// queda intacto y no se abre el turno.
+test('modos: CP-37 lector en fondo fijo → ignorado, campo intacto, no confirma', async ({ page }) => {
+  await cajaSinTurno(page)
+  const posts = capturarPosts(page)
+  await expect(indicador(page)).toHaveText('ESCANEO')
+
+  await page.keyboard.press('f')
+  const modal = page.getByRole('dialog', { name: 'Abrir turno' })
+  const fondo = modal.getByLabel('Fondo fijo')
+  await expect(fondo).toBeFocused()
+  await expect(indicador(page)).toHaveText('MODAL')
+  await teclearHumano(fondo, '5')
+
+  const antes = await tonosError(page)
+  await escanearConLector(page, EAN_COCA)
+  await expect(avisoLector(page)).toHaveText(AVISO_MODAL)
+  await expect.poll(() => tonosError(page)).toBeGreaterThan(antes)
+  await expect(fondo).toHaveValue('5')
+  await expect(modal).toBeVisible()
+  expect(posts.filter((p) => p.ruta === '/api/caja/turno/apertura')).toEqual([])
+
+  await page.keyboard.press('Escape')
+  await expect(modal).toHaveCount(0)
+  await page.unroute('**/api/caja/turno')
+})
+
+// CP-38 CP-02 RN-15 @PC-1 HU-01 "Código inexistente": en «Crear producto
+// ahora» la lectura llena Código (el mismo código y otro), no toca Nombre,
+// el foco no se mueve, no confirma y no se suma al ticket.
+test('modos: CP-38 inexistente → Crear producto ahora → lector llena Código, Nombre intacto, foco igual, no confirma, ticket igual', async ({
+  page,
+}) => {
+  await cajaLista(page)
+  await ticketConCoca(page)
+
+  await escanearConLector(page, EAN_NUEVO_1)
+  await expect(page.getByText('Ese código no existe.')).toBeVisible()
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
+  await page.getByRole('button', { name: 'Crear producto ahora' }).click()
+
+  const modal = page.getByRole('dialog', { name: 'Crear producto ahora' })
+  const codigo = modal.getByLabel('Código')
+  const nombre = modal.getByLabel('Nombre')
+  await expect(codigo).toHaveValue(EAN_NUEVO_1)
+  await expect(nombre).toBeFocused()
+  await expect(indicador(page)).toHaveText('MODAL')
+  const posts = capturarPosts(page)
+
+  // El escenario: con el alta abierta, se escanea el mismo código.
+  await codigo.fill('')
+  await nombre.focus()
+  await teclearHumano(nombre, 'Alfa')
+  await escanearConLector(page, EAN_NUEVO_1)
+  await expect(codigo).toHaveValue(EAN_NUEVO_1)
+  await expect(nombre).toHaveValue('Alfa')
+  await expect(nombre).toBeFocused()
+  await expect(modal).toBeVisible()
+
+  // Otro código reemplaza el del campo.
+  await escanearConLector(page, EAN_NUEVO_2)
+  await expect(codigo).toHaveValue(EAN_NUEVO_2)
+  await expect(nombre).toHaveValue('Alfa')
+  await expect(nombre).toBeFocused()
+  await expect(modal).toBeVisible()
+  await expect(avisoLector(page)).toHaveCount(0)
+
+  await expect(page.getByTestId('ticket-item')).toHaveCount(1)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
+  expect(posts).toEqual([])
+
+  await page.keyboard.press('Escape')
+  await expect(modal).toHaveCount(0)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
+})
+
+// CP-01 RN-15 RN-20 RNF-01 @PC-1 HU-01 "Multiplicador, genérico de precio
+// libre y agrupación no consecutiva" con lector real: 3* a mano + ráfaga da
+// x3, 02 a mano pide importe, la segunda ráfaga agrupa en x4; cada acción en
+// menos de 300 ms desde el Enter.
+test('modos: CP-01 con lector real (3* humano + ráfaga) → x4 y Pan; < 300 ms desde el Enter', async ({ page }) => {
+  await cajaLista(page)
+  const posts = capturarPosts(page)
+  const campo = page.getByLabel('Código')
+
+  await teclearHumano(campo, '3*')
+  const t1 = await escanearConLector(page, EAN_COCA)
+  await expect(page.getByTestId('ticket-item')).toHaveCount(1)
+  expect(performance.now() - t1).toBeLessThan(300)
+  await expect(page.getByTestId('ticket-item').first()).toContainText('x3')
+
+  await teclearHumano(campo, '02')
+  await page.keyboard.press('Enter')
+  const modal = page.getByRole('dialog')
+  await teclearHumano(modal.getByLabel('Importe'), '1500')
+  const t2 = performance.now()
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('ticket-item')).toHaveCount(2)
+  expect(performance.now() - t2).toBeLessThan(300)
+
+  const t3 = await escanearConLector(page, EAN_COCA)
+  await expect(page.getByTestId('ticket-item').first()).toContainText('x4')
+  expect(performance.now() - t3).toBeLessThan(300)
+
+  const items = page.getByTestId('ticket-item')
+  await expect(items).toHaveCount(2)
+  await expect(items.nth(0)).toContainText('Coca-Cola 2.25L')
+  await expect(items.nth(0)).toContainText('$6.000')
+  await expect(items.nth(1)).toContainText('Pan')
+  await expect(items.nth(1)).toContainText('$1.500')
+  await expect(page.getByTestId('ticket-total')).toHaveText('$7.500')
+
+  const escaneos = posts.filter((p) => p.ruta === '/api/caja/ticket/escanear').map((p) => p.cuerpo)
+  expect(escaneos).toHaveLength(3)
+  expect(escaneos[0]).toMatchObject({ codigo: EAN_COCA, origen: 'lector', multiplicador: 3 })
+  expect(escaneos[1]).toMatchObject({ codigo: '02', origen: 'teclado' })
+  expect(escaneos[2]).toMatchObject({ codigo: EAN_COCA, origen: 'lector' })
+})
+
+// RN-15 hueco 14: sin turno la lectura se ignora con sonido y aviso.
+test('modos: lector sin turno → "Abrí la caja con F antes de escanear."', async ({ page }) => {
+  await cajaSinTurno(page)
+  const posts = capturarPosts(page)
+
+  const antes = await tonosError(page)
+  await escanearConLector(page, EAN_COCA)
+  await expect(avisoLector(page)).toHaveText(AVISO_SIN_TURNO)
+  await expect.poll(() => tonosError(page)).toBeGreaterThan(antes)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(indicador(page)).toHaveText('ESCANEO')
+  expect(posts.filter((p) => p.ruta === '/api/caja/ticket/escanear')).toEqual([])
+  await page.unroute('**/api/caja/turno')
+})
+
+// RF-27 huecos 6, 7 y 15: H abre la ayuda generada del mapa (disponibles,
+// "Próximamente", "Desde PC-x", eliminadas); H, Esc y Alt+V la cierran; una
+// tecla del mapa sin implementar avisa y no toca el ticket.
+test('modos: H abre la ayuda generada del mapa; tecla no disponible avisa', async ({ page }) => {
+  await cajaLista(page)
+  await ticketConCoca(page)
+  const ayuda = page.getByRole('dialog', { name: 'Ayuda de teclas' })
+  const fila = (accion: string) => ayuda.locator(`[data-testid="ayuda-fila"][data-accion="${accion}"]`)
+
+  await page.keyboard.press('h')
+  await expect(ayuda).toBeVisible()
+  await expect(indicador(page)).toHaveText('MODAL')
+  await expect(fila('fondo_fijo')).toContainText('F')
+  await expect(fila('fondo_fijo')).toContainText('Fondo fijo (apertura)')
+  await expect(fila('fondo_fijo')).not.toContainText('Próximamente')
+  await expect(fila('buscar_nombre')).not.toContainText('Próximamente')
+  await expect(fila('retiro')).toContainText('Retiro de valores (sangría)')
+  await expect(fila('retiro')).toContainText('Próximamente')
+  await expect(fila('alternar_factura')).toContainText('Desde PC-3')
+  await expect(fila('cambiar_usuario')).toContainText('Desde PC-4')
+  await expect(fila('stock_articulo')).toContainText('Desde PC-6')
+  await expect(fila('panel_pestana_1')).toContainText('Alt+1')
+  await expect(ayuda.locator('[data-testid="ayuda-fila"]')).toHaveCount(44)
+  for (const k of ['N', 'L', 'F9', 'F4', 'F12', 'I']) {
+    await expect(ayuda.getByTestId('ayuda-eliminadas')).toContainText(k)
+  }
+  // Hallazgo 6 (hueco 15): también las teclas fijas, las bloqueadas y las reservadas de la API.
+  const fijas = ayuda.getByTestId('ayuda-fija')
+  await expect(fijas).toHaveCount(5)
+  for (const [tecla, texto] of [
+    ['N*', 'Multiplicador'],
+    ['01…09 + Enter', 'Genérico de precio libre'],
+    ['Enter', 'Agregar el código escrito'],
+    ['Esc', 'Volver'],
+    [', .', 'Separador decimal'],
+  ]) {
+    await expect(fijas.filter({ hasText: tecla }).filter({ hasText: texto })).toHaveCount(1)
+  }
+  for (const k of ['F12', 'Ctrl+R', 'Ctrl+W']) {
+    await expect(ayuda.getByTestId('ayuda-bloqueadas')).toContainText(k)
+  }
+  await expect(ayuda.getByTestId('ayuda-reservadas')).toContainText('K')
+
+  // Entre dos H, una pausa de persona: a menos de 50 ms la segunda sería
+  // parte de una ráfaga del lector (protección para códigos con letras).
+  await pausaHumana(page)
+  await page.keyboard.press('h')
+  await expect(ayuda).toHaveCount(0)
+  await expect(indicador(page)).toHaveText('ESCANEO')
+  await pausaHumana(page)
+  await page.keyboard.press('h')
+  await expect(ayuda).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(ayuda).toHaveCount(0)
+  await pausaHumana(page)
+  await page.keyboard.press('h')
+  await expect(ayuda).toBeVisible()
+  await page.keyboard.press('Alt+v')
+  await expect(ayuda).toHaveCount(0)
+
+  // R (retiro, T-PC1-18) todavía no existe.
+  await page.keyboard.press('r')
+  await expect(page.getByText(TXT_NO_DISPONIBLE)).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
+})
+
+// Protección para códigos con letras (Parada 1, RN-15): una lectura con
+// letras después de un dígito no dispara H, M ni F: se trata como lectura
+// (al ticket, que la rechaza por no ser numérica; sin turno, se ignora con
+// aviso). La primera letra de un código que empieza con letra sí es
+// comando (límite conocido, ADR 0013): lo prueban los casos del hallazgo 1.
+test('modos: lectura con letras tras un dígito no dispara H/M/F y se trata como lectura', async ({ page }) => {
+  await cajaLista(page)
+  await ticketConCoca(page)
+
+  await escanearConLector(page, '7HMF1234')
+  await expect(page.getByText('Ingresá un código válido.')).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(panelBusqueda(page)).toHaveCount(0)
+  await expect(indicador(page)).toHaveText('ESCANEO')
+  await expect(page.getByText(TXT_NO_DISPONIBLE)).toHaveCount(0)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
+  await page.keyboard.press('Escape')
+
+  // Sin turno: la F dentro de la ráfaga no abre el fondo fijo.
+  await simularSinTurno(page)
+  await escanearConLector(page, '7F123456')
+  await expect(avisoLector(page)).toHaveText(AVISO_SIN_TURNO)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.unroute('**/api/caja/turno')
+})
+
+// Hallazgo 1 (RN-15, protección para códigos con letras): una lectura que
+// empieza con letra llega entera. La primera letra sí es comando (A abre la
+// Búsqueda: límite conocido), pero el resto no se pierde ni se trunca: la
+// lectura completa va al destino del modo en que arrancó (Escaneo → ticket,
+// que la rechaza por no ser numérica). No queda nada escrito en el buscador.
+test('modos: lectura que empieza con A en Escaneo llega entera; ticket y total igual', async ({ page }) => {
+  await cajaLista(page)
+  await ticketConCoca(page)
+  const posts = capturarPosts(page)
+  const buscar = panelBusqueda(page).getByLabel('Buscar')
+
+  await escanearConLector(page, 'A123456')
+  await expect(page.getByText(TXT_INVALIDO)).toBeVisible()
+  await expect(panelBusqueda(page)).toBeVisible()
+  await expect(buscar).toHaveValue('')
+  await expect(page.getByText('Ese código no existe.')).toHaveCount(0)
+  await expect(page.getByTestId('ticket-item')).toHaveCount(1)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
+
+  // Con un EAN que existe: truncado sumaría una Coca-Cola.
+  await page.keyboard.press('Escape')
+  await expect(indicador(page)).toHaveText('ESCANEO')
+  await pausaHumana(page)
+  await escanearConLector(page, `A${EAN_COCA}`)
+  await expect(page.getByText(TXT_INVALIDO)).toBeVisible()
+  await expect(buscar).toHaveValue('')
+  await expect(page.getByTestId('ticket-item')).toHaveCount(1)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
+  expect(posts.filter((p) => p.ruta === '/api/caja/ticket/escanear')).toEqual([])
+})
+
+// Hallazgo 1 (RN-15): con la ayuda abierta, una lectura que empieza con H
+// cierra la ayuda (la H sí es comando) pero arrancó en un modal: se ignora
+// con sonido y aviso, el resto no queda en Código y el ticket no cambia.
+test('modos: lectura que empieza con H con la ayuda abierta se ignora; ticket y total igual', async ({ page }) => {
+  await cajaLista(page)
+  await ticketConCoca(page)
+  const posts = capturarPosts(page)
+  const ayuda = page.getByRole('dialog', { name: 'Ayuda de teclas' })
+  const codigo = page.getByLabel('Código')
+
+  await page.keyboard.press('h')
+  await expect(ayuda).toBeVisible()
+  await pausaHumana(page)
+  const antes = await tonosError(page)
+  await escanearConLector(page, 'H123456')
+  await expect(avisoLector(page)).toHaveText(AVISO_MODAL)
+  await expect.poll(() => tonosError(page)).toBeGreaterThan(antes)
+  await expect(codigo).toHaveValue('')
+  await expect(page.getByTestId('ticket-item')).toHaveCount(1)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
+
+  // Con un EAN que existe.
+  await pausaHumana(page)
+  if ((await ayuda.count()) === 0) await page.keyboard.press('h')
+  await expect(ayuda).toBeVisible()
+  await pausaHumana(page)
+  await escanearConLector(page, `H${EAN_COCA}`)
+  await expect(codigo).toHaveValue('')
+  await page.waitForTimeout(300)
+  await expect(page.getByTestId('ticket-item')).toHaveCount(1)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
+  expect(posts.filter((p) => p.ruta === '/api/caja/ticket/escanear')).toEqual([])
+})
+
+// Hallazgo 2 (RF-27): la ayuda toma el foco (se desplaza con las flechas),
+// lo que se teclea no llega al código de atrás y al cerrar el foco vuelve.
+test('modos: la ayuda toma el foco, se desplaza con flechas y lo devuelve al cerrar', async ({ page }) => {
+  await cajaLista(page)
+  const ayuda = page.getByRole('dialog', { name: 'Ayuda de teclas' })
+  const codigo = page.getByLabel('Código')
+
+  await page.keyboard.press('h')
+  const cuerpo = ayuda.getByTestId('ayuda-cuerpo')
+  await expect(cuerpo).toBeFocused()
+  for (const k of ['1', '2', '3']) {
+    await pausaHumana(page)
+    await page.keyboard.press(k)
+  }
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowDown')
+  await expect.poll(() => cuerpo.evaluate((e) => e.scrollTop)).toBeGreaterThan(0)
+  await expect(cuerpo).toBeFocused()
+
+  await page.keyboard.press('Escape')
+  await expect(ayuda).toHaveCount(0)
+  await expect(codigo).toBeFocused()
+  await expect(codigo).toHaveValue('')
+})
+
+// Hallazgo 3 (RF-27, RN-15): con la Búsqueda abierta y sin modal, el foco
+// vuelve a Buscar después de tocar el ticket y de cerrar «Crear producto ahora».
+test('modos: con la Búsqueda abierta el foco vuelve a Buscar', async ({ page }) => {
+  await cajaLista(page)
+  await ticketConCoca(page)
+
+  await page.keyboard.press('m')
+  const buscar = panelBusqueda(page).getByLabel('Buscar')
+  await expect(buscar).toBeFocused()
+
+  await page.getByTestId('ticket-item').first().click()
+  await expect(buscar).toBeFocused()
+
+  await escanearConLector(page, EAN_NUEVO_1)
+  await expect(page.getByText('Ese código no existe.')).toBeVisible()
+  await page.getByRole('button', { name: 'Crear producto ahora' }).click()
+  const modal = page.getByRole('dialog', { name: 'Crear producto ahora' })
+  await expect(modal).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(modal).toHaveCount(0)
+  await expect(indicador(page)).toHaveText('BÚSQUEDA')
+  await expect(buscar).toBeFocused()
+  await page.keyboard.press('Escape')
+})
+
+// Hallazgo 9 (CP-01, RN-15): el multiplicador se toma al leer; no se pierde
+// si la lectura espera en la cola detrás de otra que todavía no volvió.
+test('modos: el multiplicador viaja con la lectura aunque espere en la cola', async ({ page }) => {
+  await cajaLista(page)
+  const posts = capturarPosts(page)
+  const campo = page.getByLabel('Código')
+  let primera = true
+  await page.route('**/api/caja/ticket/escanear', async (r) => {
+    if (primera) {
+      primera = false
+      await new Promise((res) => setTimeout(res, 1000))
+    }
+    await r.continue()
+  })
+
+  await escanearConLector(page, EAN_COCA)
+  await teclearHumano(campo, '3*')
+  await expect(page.getByTestId('multiplicador-activo')).toHaveText('3×')
+  await escanearConLector(page, EAN_COCA)
+
+  await expect(page.getByTestId('ticket-item').first()).toContainText('x4')
+  await expect(page.getByTestId('ticket-total')).toHaveText('$6.000')
+  const escaneos = posts.filter((p) => p.ruta === '/api/caja/ticket/escanear').map((p) => p.cuerpo)
+  expect(escaneos).toHaveLength(2)
+  expect(escaneos[1]).toMatchObject({ codigo: EAN_COCA, origen: 'lector', multiplicador: 3 })
+  await page.unroute('**/api/caja/ticket/escanear')
+})
+
+// Hallazgo 10 (RN-15): una lectura con el foco en Categoría (un <select>)
+// llena Código y no cambia la categoría elegida.
+test('modos: lectura con el foco en Categoría no cambia la categoría', async ({ page }) => {
+  await cajaLista(page)
+  await escanearConLector(page, EAN_NUEVO_2)
+  await page.getByRole('button', { name: 'Crear producto ahora' }).click()
+  const modal = page.getByRole('dialog', { name: 'Crear producto ahora' })
+  const categoria = modal.getByLabel('Categoría')
+  await expect(categoria.locator('option:checked')).toHaveText('General')
+
+  await categoria.focus()
+  await escanearConLector(page, 'P1234')
+  await expect(modal.getByLabel('Código')).toHaveValue('P1234')
+  await expect(categoria.locator('option:checked')).toHaveText('General')
+  await expect(categoria).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(modal).toHaveCount(0)
+})
+
+// Hallazgo 11 (RN-15, RF-31): una lectura mientras se confirma «Crear
+// producto ahora» no se pierde en silencio: sonido de error y aviso.
+test('modos: lectura mientras se confirma el alta rápida avisa', async ({ page }) => {
+  await cajaLista(page)
+  await escanearConLector(page, EAN_NUEVO_3)
+  await page.getByRole('button', { name: 'Crear producto ahora' }).click()
+  const modal = page.getByRole('dialog', { name: 'Crear producto ahora' })
+  await modal.getByLabel('Nombre').fill('Gamma')
+  await modal.getByLabel('Precio de venta').fill('100')
+  await expect(modal.getByRole('button', { name: 'Confirmar (Enter)' })).toBeEnabled()
+  await page.route('**/api/caja/ticket/producto-rapido', async (r) => {
+    await new Promise((res) => setTimeout(res, 1000))
+    await r.continue()
+  })
+
+  await pausaHumana(page)
+  await page.keyboard.press('Enter')
+  const antes = await tonosError(page)
+  await escanearConLector(page, EAN_COCA)
+  await expect(avisoLector(page)).toHaveText(TXT_ESPERA)
+  await expect.poll(() => tonosError(page)).toBeGreaterThan(antes)
+
+  await expect(modal).toHaveCount(0)
+  await expect(page.getByTestId('ticket-item')).toHaveCount(1)
+  await expect(page.getByTestId('ticket-item').first()).toContainText('Gamma')
+  await page.unroute('**/api/caja/ticket/producto-rapido')
+})
