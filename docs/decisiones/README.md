@@ -21,3 +21,4 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0012 | Ventas, ticket en curso, escaneo, `Supr` sin borrado físico y audio local (`venta`, `item_venta`, migración 0006) | aceptada (2026-12-03) | T-PC1-10 |
 | 0013 | Atajos por modo, ayuda `H` y detección del lector (`shared/atajos`, `config/atajos.json`, `GET /api/caja/teclado`) | aceptada (2026-12-03); límites conocidos y `F5` pendientes de decisión del Dueño | T-PC1-11 |
 | 0014 | Panel lateral, pesables y genéricos (`GET /api/caja/panel`, `POST /api/caja/ticket/pesables`, `BigInt`) | aceptada (2026-12-03) | T-PC1-12 |
+| 0015 | Búsqueda por texto, consultor `V` y excepción de RNF-01 (sin migración, `GET /api/caja/busqueda` y `GET /api/caja/consultor/{codigo}`) | aceptada (2026-12-04); excepción de RNF-01 (`articulo` "779"/"7" ~13–14 ms, objetivo 10) aceptada por el Dueño el 2026-12-04, a volver a medir en la PC del local | T-PC1-13 |

@@ -74,6 +74,8 @@ type Catalogo interface {
 	ListarProductosPanel(ctx context.Context, q db.Ejecutor) ([]dominio.ProductoPanel, error)
 	LeerProductosPanelPorIDs(ctx context.Context, q db.Ejecutor, ids []int64) ([]dominio.ProductoPanel, error)
 	CrearProductoConCodigoTx(ctx context.Context, tx db.Ejecutor, d AltaProductoRapido) (ProductoRapidoCreado, error)
+	// BuscarProductos busca por texto (A, M, B) solo entre activos (RF-01).
+	BuscarProductos(ctx context.Context, q db.Ejecutor, f dominio.FiltroBusqueda) (dominio.ResultadoBusqueda, error)
 }
 
 // Repositorio es el puerto de persistencia de venta e item_venta.

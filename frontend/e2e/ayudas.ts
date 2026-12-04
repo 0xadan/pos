@@ -172,3 +172,137 @@ export async function asegurarCocaCola(page: Page): Promise<void> {
   })
   expect([201, 409]).toContain(cod.status())
 }
+
+// --- Productos de prueba con marca, referencia, códigos y packs (T-PC1-13) ---
+//
+// RF-01 (búsqueda A/M/B), RF-30 (consultor V), RF-34 (pack), RF-63 (pesable),
+// CP-25 (M + "Rexona" muestra resultados). asegurarProducto da de alta por la
+// API del catálogo un producto si no hay uno activo con ese nombre (o, si es
+// PESABLE, con ese PLU) y le agrega los códigos que falten (409 = ya estaba).
+// Devuelve el id. Plan T-PC1-13 ("Datos"). T-PC1-13.
+
+export interface CodigoE2E {
+  codigo: string
+  /** 1 = unidad (por defecto); > 1 = pack. */
+  unidadesPorPack?: number
+  precioPackCentavos?: number | null
+}
+
+export interface ProductoE2E {
+  nombre: string
+  marca?: string | null
+  referencia?: string | null
+  /** NORMAL por defecto. */
+  tipo?: 'NORMAL' | 'PESABLE'
+  /** Nombre de la categoría (por defecto «General»). */
+  categoria?: string
+  /** Precio de venta (NORMAL). */
+  precioCentavos?: number
+  /** Precio por kilo (PESABLE). */
+  precioKgCentavos?: number
+  /** PLU 100–399 (PESABLE). */
+  plu?: number | null
+  codigos?: CodigoE2E[]
+}
+
+interface ProductoListadoE2E {
+  id: number
+  nombre: string
+  plu: number | null
+  activo: boolean
+}
+
+export async function asegurarProducto(page: Page, p: ProductoE2E): Promise<number> {
+  const tipo = p.tipo ?? 'NORMAL'
+  const prodsRes = await page.request.get(`/api/productos?tipo=${tipo}`)
+  expect(prodsRes.status()).toBe(200)
+  const prods = (await prodsRes.json()) as ProductoListadoE2E[]
+  const existente = prods.find((x) => x.activo && (tipo === 'PESABLE' ? x.plu === p.plu : x.nombre === p.nombre))
+  let id = existente?.id
+  if (id === undefined) {
+    const catsRes = await page.request.get('/api/categorias')
+    expect(catsRes.status()).toBe(200)
+    const cats = (await catsRes.json()) as Array<{ id: number; nombre: string }>
+    const cat = cats.find((c) => c.nombre === (p.categoria ?? 'General'))
+    if (!cat) throw new Error(`categoría no encontrada: ${p.categoria ?? 'General'}`)
+    const precio = tipo === 'PESABLE' ? (p.precioKgCentavos ?? 0) : (p.precioCentavos ?? 0)
+    const creado = await page.request.post('/api/productos', {
+      headers: { Origin: ORIGEN },
+      data: {
+        referencia: p.referencia ?? null,
+        nombre: p.nombre,
+        marca: p.marca ?? null,
+        categoria_id: cat.id,
+        proveedor_id: null,
+        tipo,
+        codigo_generico: null,
+        plu: tipo === 'PESABLE' ? (p.plu ?? null) : null,
+        costo_centavos: Math.floor(precio / 2),
+        precio_venta_centavos: tipo === 'NORMAL' ? precio : null,
+        precio_kg_centavos: tipo === 'PESABLE' ? precio : null,
+        margen_estimado_pb: null,
+      },
+    })
+    expect(creado.status(), await creado.text()).toBe(201)
+    id = ((await creado.json()) as { id: number }).id
+  }
+  for (const c of p.codigos ?? []) {
+    const r = await page.request.post(`/api/productos/${id}/codigos`, {
+      headers: { Origin: ORIGEN },
+      data: {
+        codigo: c.codigo,
+        unidades_por_pack: c.unidadesPorPack ?? 1,
+        precio_pack_centavos: c.precioPackCentavos ?? null,
+      },
+    })
+    expect([201, 409]).toContain(r.status())
+  }
+  return id
+}
+
+/** CP-25: «Rexona Desodorante Aerosol», marca Rexona, ref. 9110, $3.200. */
+export const PRODUCTO_REXONA: ProductoE2E = {
+  nombre: 'Rexona Desodorante Aerosol',
+  marca: 'Rexona',
+  referencia: '9110',
+  precioCentavos: 320_000,
+  codigos: [{ codigo: '7791293000011' }],
+}
+/** Orden alfabético sin acentos: Mañanita < Mate Playadito < Rosamonte. */
+export const PRODUCTO_YERBA_MANANITA: ProductoE2E = {
+  nombre: 'Yerba Mañanita 500 g',
+  referencia: '9103',
+  precioCentavos: 230_000,
+  codigos: [{ codigo: '7790387015324' }],
+}
+export const PRODUCTO_YERBA_PLAYADITO: ProductoE2E = {
+  nombre: 'Yerba Mate Playadito 1 kg',
+  marca: 'Playadito',
+  referencia: '9101',
+  precioCentavos: 450_000,
+  codigos: [{ codigo: '7793704000928' }],
+}
+export const PRODUCTO_YERBA_ROSAMONTE: ProductoE2E = {
+  nombre: 'Yerba Rosamonte 500 g',
+  marca: 'Rosamonte',
+  referencia: '9102',
+  precioCentavos: 280_000,
+  codigos: [{ codigo: '7790411001507' }],
+}
+/** RF-34: unidad $1.000 (EAN_CERVEZA) y pack x6 a $5.000 (EAN_CERVEZA_PACK). */
+export const EAN_CERVEZA = '7792799000011'
+export const EAN_CERVEZA_PACK = '7792799000028'
+export const PRODUCTO_CERVEZA: ProductoE2E = {
+  nombre: 'Cerveza Quilmes lata 473',
+  referencia: '4730',
+  precioCentavos: 100_000,
+  codigos: [{ codigo: EAN_CERVEZA }, { codigo: EAN_CERVEZA_PACK, unidadesPorPack: 6, precioPackCentavos: 500_000 }],
+}
+/** HU-02: PLU 101 Jamón cocido $12.000/kg en Fiambrería (darlo de baja al terminar: caja-ticket lo quiere libre). */
+export const PRODUCTO_JAMON: ProductoE2E = {
+  nombre: 'Jamón cocido',
+  tipo: 'PESABLE',
+  categoria: 'Fiambrería',
+  plu: 101,
+  precioKgCentavos: 1_200_000,
+}

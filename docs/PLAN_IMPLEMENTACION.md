@@ -69,7 +69,7 @@ Dependencias entre etapas: cada tarea supone hechas todas las anteriores de la l
   *Acepta:* CP-25, CP-37 y CP-38 (pruebas de Vitest y Playwright).
 - [x] **T-PC1-12 Caja III: genéricos, panel lateral y pesables.** Genéricos `01`–`09` con importe (RF-28, RF-29, RF-59); panel lateral con Más usados y pestañas por categoría; recuadro gramos ↔ importe; `Alt+1`…`Alt+5` (RF-63).
   *Acepta:* escenarios `@PC-1` de HU-02 y CP-40.
-- [ ] **T-PC1-13 Búsqueda y consultor.** `A`, `M`, `B` y `V` (RF-30).
+- [x] **T-PC1-13 Búsqueda y consultor.** `A`, `M`, `B` y `V` (RF-30).
   *Acepta:* buscar "yerba" y agregar con `Enter`; `V` muestra el precio sin sumar.
 - [ ] **T-PC1-14 Tickets en espera.** `F3` y `Q`, persistidos en SQLite (RF-02).
   *Acepta:* CP-30 y el escenario `@PC-1` "Pausar y retomar un ticket" de HU-03.

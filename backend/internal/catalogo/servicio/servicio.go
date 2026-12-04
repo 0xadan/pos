@@ -115,6 +115,15 @@ type Repositorio interface {
 	ListarProductosPanel(ctx context.Context, q db.Ejecutor) ([]ProductoPanel, error)
 	LeerProductosPanelPorIDs(ctx context.Context, q db.Ejecutor, ids []int64) ([]ProductoPanel, error)
 
+	// Búsqueda de la caja (T-PC1-13, RF-01). Solo productos vendibles.
+	// ListarCandidatos: una fila por producto que coincide por prefijo de
+	// referencia, de CODIGO_BARRA o por el prefiltro de palabras (puede traer
+	// de más por palabras, nunca de menos; el servicio confirma en Go).
+	ListarCandidatos(ctx context.Context, q db.Ejecutor, f FiltroCandidatos) ([]CandidatoBusqueda, error)
+	// LeerResultadosBusqueda: fichas de los ids vendibles (en cualquier orden),
+	// con el primer código de unidad del producto y la unidad (sin pack).
+	LeerResultadosBusqueda(ctx context.Context, q db.Ejecutor, ids []int64) ([]FilaBusqueda, error)
+
 	// ContarCodigos cuenta los códigos de barras de un producto.
 	ContarCodigos(ctx context.Context, q db.Ejecutor, productoID int64) (int, error)
 	LeerCodigo(ctx context.Context, q db.Ejecutor, codigo string) (dominio.CodigoBarra, error)

@@ -3,6 +3,8 @@
 // salen del mapa de atajos (config/atajos.json) y del modo (Escaneo,
 // Búsqueda, Modal); las teclas fijas (dígitos, *, ',', '.', Enter, Esc) no
 // dependen del mapa. Pura, sin DOM. T-PC1-09 / T-PC1-10 / T-PC1-11.
+// T-PC1-13: en Búsqueda, Enter elige y ↑/↓ mueven la selección (teclas
+// fijas); en Escaneo, consultar_precio (V) abre el consultor con o sin turno.
 import { parsearMultiplicador } from '../lib/dinero'
 import { ACCIONES_IMPLEMENTADAS } from './acciones'
 import { accionPara, idDeEvento, type MapaTeclas } from './mapa'
@@ -23,6 +25,10 @@ export type AccionCaja =
   | 'cerrar_busqueda'
   | 'abrir_ayuda'
   | 'cambiar_pestana'
+  | 'abrir_consultor'
+  | 'elegir_resultado'
+  | 'resultado_anterior'
+  | 'resultado_siguiente'
   | 'no_disponible'
   | 'ninguna'
 
@@ -139,7 +145,11 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
   }
 
   if (ctx.busqueda) {
+    // ↑/↓ mueven la selección de resultados (se puede mantener apretada).
+    if (t.key === 'ArrowUp') return sinMods ? 'resultado_anterior' : 'ninguna'
+    if (t.key === 'ArrowDown') return sinMods ? 'resultado_siguiente' : 'ninguna'
     if (t.repeat) return 'ninguna'
+    if (t.key === 'Enter') return sinMods && !ctx.enviando ? 'elegir_resultado' : 'ninguna'
     if (t.key === 'Escape' && sinMods) return 'cerrar_busqueda'
     if (esVolver(id, mapa)) return 'cerrar_busqueda'
     if (mapa === null) return 'ninguna'
@@ -175,6 +185,8 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
     return 'ninguna'
   }
   if (acc === 'ayuda') return 'abrir_ayuda'
+  // RF-30: el consultor no toca el ticket; anda sin turno y con un aviso visible.
+  if (acc === 'consultar_precio') return 'abrir_consultor'
   if (ctx.turno !== 'abierto') return 'ninguna'
   if (BUSCAR.has(acc)) return 'abrir_busqueda'
   if (acc === 'linea_anterior') return 'subir'

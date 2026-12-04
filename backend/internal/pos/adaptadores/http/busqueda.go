@@ -1,0 +1,108 @@
+package http
+
+import (
+	"net/http"
+
+	"pos/backend/internal/pos/dominio"
+	"pos/backend/internal/shared/servidor"
+)
+
+type filaBusquedaSalida struct {
+	ProductoID          int64   `json:"producto_id"`
+	Nombre              string  `json:"nombre"`
+	Marca               *string `json:"marca"`
+	Tipo                string  `json:"tipo"`
+	PrecioVentaCentavos *int64  `json:"precio_venta_centavos"`
+	PrecioKgCentavos    *int64  `json:"precio_kg_centavos"`
+	CodigoGenerico      *string `json:"codigo_generico"`
+	PLU                 *int64  `json:"plu"`
+	Referencia          *string `json:"referencia"`
+	Codigo              *string `json:"codigo"`
+	CodigoExacto        bool    `json:"codigo_exacto"`
+	UnidadesPorPack     int64   `json:"unidades_por_pack"`
+	PrecioPackCentavos  *int64  `json:"precio_pack_centavos"`
+	RubroNombre         string  `json:"rubro_nombre"`
+	CategoriaNombre     string  `json:"categoria_nombre"`
+}
+
+type respuestaBusqueda struct {
+	Resultados []filaBusquedaSalida `json:"resultados"`
+	HayMas     bool                 `json:"hay_mas"`
+}
+
+// buscar atiende GET /api/caja/busqueda?tipo=…&texto=… (RF-01; exige turno).
+func (m *manejador) buscar(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	res, err := m.svc.BuscarProductos(r.Context(), dominio.FiltroBusqueda{
+		Tipo:  dominio.TipoBusqueda(q.Get("tipo")),
+		Texto: q.Get("texto"),
+	})
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	out := respuestaBusqueda{Resultados: make([]filaBusquedaSalida, 0, len(res.Filas)), HayMas: res.HayMas}
+	for _, f := range res.Filas {
+		out.Resultados = append(out.Resultados, filaBusquedaSalida{
+			ProductoID:          f.ProductoID,
+			Nombre:              f.Nombre,
+			Marca:               f.Marca,
+			Tipo:                f.Tipo,
+			PrecioVentaCentavos: centavosPtr(f.PrecioVentaCentavos),
+			PrecioKgCentavos:    centavosPtr(f.PrecioKgCentavos),
+			CodigoGenerico:      f.CodigoGenerico,
+			PLU:                 f.PLU,
+			Referencia:          f.Referencia,
+			Codigo:              f.Codigo,
+			CodigoExacto:        f.CodigoExacto,
+			UnidadesPorPack:     f.UnidadesPorPack,
+			PrecioPackCentavos:  centavosPtr(f.PrecioPackCentavos),
+			RubroNombre:         f.RubroNombre,
+			CategoriaNombre:     f.CategoriaNombre,
+		})
+	}
+	servidor.ResponderJSON(w, http.StatusOK, out)
+}
+
+type consultorSalida struct {
+	codigoCajaSalida
+	Codigo             string `json:"codigo"`
+	UnidadesPorPack    int64  `json:"unidades_por_pack"`
+	PrecioPackCentavos *int64 `json:"precio_pack_centavos"`
+}
+
+type respuestaConsultor struct {
+	Producto consultorSalida `json:"producto"`
+}
+
+// consultor atiende GET /api/caja/consultor/{codigo}?origen=… (RF-30, RN-20;
+// sin turno, no toca el ticket).
+func (m *manejador) consultor(w http.ResponseWriter, r *http.Request) {
+	codigo := r.PathValue("codigo")
+	prod, err := m.svc.ConsultarPrecio(r.Context(), codigo, dominio.OrigenCodigo(r.URL.Query().Get("origen")))
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	unidades := prod.UnidadesPorPack
+	if unidades < 1 {
+		unidades = 1
+	}
+	servidor.ResponderJSON(w, http.StatusOK, respuestaConsultor{Producto: consultorSalida{
+		codigoCajaSalida: codigoCajaSalida{
+			ProductoID:          prod.ProductoID,
+			Nombre:              prod.Nombre,
+			Tipo:                prod.Tipo,
+			CodigoGenerico:      prod.CodigoGenerico,
+			PLU:                 prod.PLU,
+			PrecioVentaCentavos: centavosPtr(prod.PrecioVentaCentavos),
+			PrecioKgCentavos:    centavosPtr(prod.PrecioKgCentavos),
+			RubroID:             prod.RubroID,
+			RubroNombre:         prod.RubroNombre,
+			CategoriaNombre:     prod.CategoriaNombre,
+		},
+		Codigo:             codigo,
+		UnidadesPorPack:    unidades,
+		PrecioPackCentavos: centavosPtr(prod.PrecioPackCentavos),
+	}})
+}

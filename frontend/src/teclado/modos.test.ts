@@ -1,3 +1,4 @@
+// T-PC1-13: suma el modal 'consultor' (RF-30, RN-15).
 // Modos de teclado y destino de cada lectura del lector: RF-27 (tres modos:
 // Escaneo, Búsqueda y Modal; prioridad modal > búsqueda > escaneo), RN-15
 // (en Escaneo y Búsqueda la lectura va al ticket; en un modal con campo de
@@ -10,7 +11,9 @@
 // Contrato que asumen estas pruebas (frontend/src/teclado/modos.ts):
 //
 //   export type ModoTeclado = 'escaneo' | 'busqueda' | 'modal'
-//   export type TipoModal = 'campo_codigo' | 'ignorar' | 'cobro' | 'pesable'
+//   export type TipoModal = 'campo_codigo' | 'ignorar' | 'cobro' | 'pesable' | 'consultor'
+//     // 'consultor' (T-PC1-13, RF-30): modal V con campo de código; la lectura
+//     // llena su campo y consulta, también sin turno (destino 'campo_codigo')
 //   export interface EstadoModos { modal: TipoModal | null; busqueda: boolean }
 //   export function modoDe(e: EstadoModos): ModoTeclado
 //   export type DestinoLectura =
@@ -36,7 +39,7 @@ import {
   type TipoModal,
 } from './modos'
 
-const TIPOS: TipoModal[] = ['campo_codigo', 'ignorar', 'cobro', 'pesable']
+const TIPOS: TipoModal[] = ['campo_codigo', 'ignorar', 'cobro', 'pesable', 'consultor']
 
 describe('modos: modoDe (RF-27, prioridad modal > búsqueda > escaneo)', () => {
   it('sin modal ni búsqueda → escaneo', () => {
@@ -81,6 +84,11 @@ describe('modos: destinoLectura (RN-15)', () => {
     ['ayuda sobre la búsqueda', { modal: 'ignorar', busqueda: true, turno: 'abierto' }, { tipo: 'ignorar', aviso: AVISO_MODAL }],
     // Fondo fijo: se abre sin turno; manda el modal (hueco 8).
     ['fondo fijo sin turno', { modal: 'ignorar', busqueda: false, turno: 'sin_turno' }, { tipo: 'ignorar', aviso: AVISO_MODAL }],
+    // T-PC1-13 RF-30 RN-15: consultor V (modal con campo de código): la
+    // lectura llena su campo, con o sin turno, también abierto sobre la búsqueda.
+    ['consultor con turno', { modal: 'consultor', busqueda: false, turno: 'abierto' }, { tipo: 'campo_codigo' }],
+    ['consultor sin turno', { modal: 'consultor', busqueda: false, turno: 'sin_turno' }, { tipo: 'campo_codigo' }],
+    ['consultor cargando el turno', { modal: 'consultor', busqueda: false, turno: 'cargando' }, { tipo: 'campo_codigo' }],
   ]
   for (const [nombre, estado, quiero] of casos) {
     it(nombre, () => {

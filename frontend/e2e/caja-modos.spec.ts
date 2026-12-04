@@ -9,6 +9,8 @@
 // Búsqueda no disparan comandos", "El lector no cambia el total durante el
 // cobro" (parcial), "Código inexistente" (segunda mitad) y "Multiplicador,
 // genérico…". Plan T-PC1-11, "Playwright". T-PC1-11.
+// T-PC1-13 (RF-01, RF-30): CP-25 con resultados, panel de búsqueda sin el
+// aviso provisorio y V habilitada en la ayuda H.
 //
 // Convención (e2e/ayudas.ts): lector = escanearConLector (5 ms por tecla +
 // Enter); persona = teclearHumano (120 ms) o fill().
@@ -19,8 +21,9 @@
 //   - Pie de la caja con el texto "H Ayuda".
 //   - PanelBusqueda: data-testid="panel-busqueda", heading "Buscar artículo"
 //     (A), "Buscar por nombre" (M) o "Buscar por código de referencia" (B),
-//     campo con etiqueta "Buscar" (con foco al abrir) y el texto "Los
-//     resultados llegan en una próxima versión.".
+//     campo con etiqueta "Buscar" (con foco al abrir). Desde T-PC1-13 ya no
+//     muestra "Los resultados llegan en una próxima versión." sino las filas
+//     data-testid="resultado-busqueda" (caja-busqueda.spec.ts).
 //   - ModalAyuda: role="dialog" con nombre "Ayuda de teclas"; una fila por
 //     acción del mapa con data-testid="ayuda-fila" y data-accion="<accion>",
 //     que muestra la tecla, la descripción y la nota ("Próximamente" o
@@ -35,8 +38,10 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
   EAN_COCA,
+  PRODUCTO_REXONA,
   abrirEmparejada,
   asegurarCocaCola,
+  asegurarProducto,
   asegurarTurnoAbierto,
   contarTonosError,
   escanearConLector,
@@ -145,7 +150,8 @@ test('modos: indicador ESCANEO → M → BÚSQUEDA → Esc → ESCANEO', async (
   await expect(indicador(page)).toHaveText('BÚSQUEDA')
   await expect(panelBusqueda(page)).toBeVisible()
   await expect(panelBusqueda(page).getByRole('heading', { name: 'Buscar por nombre' })).toBeVisible()
-  await expect(panelBusqueda(page).getByText(TXT_RESULTADOS)).toBeVisible()
+  // T-PC1-13: el aviso provisorio de T-PC1-11 ya no está.
+  await expect(panelBusqueda(page).getByText(TXT_RESULTADOS)).toHaveCount(0)
   await expect(panelBusqueda(page).getByLabel('Buscar')).toBeFocused()
 
   await page.keyboard.press('Escape')
@@ -166,10 +172,12 @@ test('modos: indicador ESCANEO → M → BÚSQUEDA → Esc → ESCANEO', async (
 })
 
 // CP-25 RN-15 @PC-1 HU-01 "Letras en modo Búsqueda no disparan comandos":
-// con M abierto, "Rexona" tecleado a mano no dispara R ni E y el ticket no
-// cambia; Enter a mano no hace nada (los resultados son de T-PC1-13).
-test('modos: CP-25 M + "Rexona" humano no dispara comandos; ticket igual', async ({ page }) => {
+// con M abierto, "Rexona" tecleado a mano no dispara R ni E, el buscador
+// muestra el resultado (T-PC1-13) y el ticket no cambia. Enter con
+// resultados agrega (lo prueba caja-busqueda.spec.ts); acá se sale con Esc.
+test('modos: CP-25 M + "Rexona" humano no dispara comandos; muestra resultados; ticket igual', async ({ page }) => {
   await cajaLista(page)
+  await asegurarProducto(page, PRODUCTO_REXONA)
   await ticketConCoca(page)
   const posts = capturarPosts(page)
 
@@ -182,7 +190,7 @@ test('modos: CP-25 M + "Rexona" humano no dispara comandos; ticket igual', async
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByText(TXT_NO_DISPONIBLE)).toHaveCount(0)
 
-  await page.keyboard.press('Enter')
+  await expect(panelBusqueda(page).getByTestId('resultado-busqueda').filter({ hasText: 'Rexona' }).first()).toBeVisible()
   await expect(indicador(page)).toHaveText('BÚSQUEDA')
   await expect(campo).toHaveValue('Rexona')
 
@@ -403,6 +411,10 @@ test('modos: H abre la ayuda generada del mapa; tecla no disponible avisa', asyn
   await expect(fila('fondo_fijo')).toContainText('Fondo fijo (apertura)')
   await expect(fila('fondo_fijo')).not.toContainText('Próximamente')
   await expect(fila('buscar_nombre')).not.toContainText('Próximamente')
+  // T-PC1-13 RF-30: V (consultar precio) habilitada.
+  await expect(fila('consultar_precio')).toContainText('V')
+  await expect(fila('consultar_precio')).toContainText('Consultar precio sin sumar')
+  await expect(fila('consultar_precio')).not.toContainText('Próximamente')
   await expect(fila('retiro')).toContainText('Retiro de valores (sangría)')
   await expect(fila('retiro')).toContainText('Próximamente')
   await expect(fila('alternar_factura')).toContainText('Desde PC-3')

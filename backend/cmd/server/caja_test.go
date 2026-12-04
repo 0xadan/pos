@@ -25,6 +25,8 @@ const aperturaCuerpo = `{"fondo_fijo_centavos":2000000}`
 
 // RF-20 RN-21 RNF-04: con sesión, GET y POST andan y la apertura queda
 // auditada con «Caja PC»; sin cookie, 401 sin_sesion en las tres rutas.
+// T-PC1-13 (RF-01, RF-30): GET /api/caja/busqueda (exige turno) y GET
+// /api/caja/consultor/{codigo} (sin turno) montadas con sesión.
 func TestRun_RutasCajaMontadas(t *testing.T) {
 	env, dir := envBase(t)
 	fijarPINPrevio(t, env)
@@ -33,6 +35,8 @@ func TestRun_RutasCajaMontadas(t *testing.T) {
 
 	for _, r := range []struct{ metodo, ruta string }{
 		{"GET", "/api/caja/turno"}, {"POST", "/api/caja/turno/apertura"}, {"GET", "/api/caja/turno/mas-usados"},
+		// T-PC1-13 (RF-01, RF-30): búsqueda y consultor también exigen sesión.
+		{"GET", "/api/caja/busqueda?tipo=nombre&texto=pan"}, {"GET", "/api/caja/consultor/02?origen=teclado"},
 	} {
 		s, b := c.pedir(r.metodo, r.ruta, map[string]any{"fondo_fijo_centavos": 2000000}, nil)
 		if s != http.StatusUnauthorized || !mismoJSONProceso(b, cuerpoSinSesion) {
@@ -47,12 +51,22 @@ func TestRun_RutasCajaMontadas(t *testing.T) {
 	if s, b := c.pedir("GET", "/api/caja/turno/mas-usados", nil, nil); s != http.StatusConflict || !strings.Contains(string(b), `"sin_turno"`) {
 		t.Errorf("GET mas-usados sin turno = %d %s; quiero 409 sin_turno", s, b)
 	}
+	// T-PC1-13 RF-20 RF-30: sin turno la búsqueda da 409 sin_turno y el consultor anda (rutas montadas).
+	if s, b := c.pedir("GET", "/api/caja/busqueda?tipo=nombre&texto=pan", nil, nil); s != http.StatusConflict || !strings.Contains(string(b), `"sin_turno"`) {
+		t.Errorf("GET /api/caja/busqueda sin turno = %d %s; quiero 409 sin_turno", s, b)
+	}
+	if s, b := c.pedir("GET", "/api/caja/consultor/02?origen=teclado", nil, nil); s != 200 || !strings.Contains(string(b), `"nombre":"Pan"`) {
+		t.Errorf("GET /api/caja/consultor/02 sin turno = %d %s; quiero 200 con Pan", s, b)
+	}
 	s, b := c.pedir("POST", "/api/caja/turno/apertura", json.RawMessage(aperturaCuerpo), map[string]string{"Origin": "http://" + e.addr})
 	if s != http.StatusCreated || !strings.Contains(string(b), `"fondo_fijo_centavos":2000000`) || !strings.Contains(string(b), `"nombre":"Caja PC"`) {
 		t.Fatalf("POST /api/caja/turno/apertura = %d %s; quiero 201 con el turno", s, b)
 	}
 	if s, b := c.pedir("GET", "/api/caja/turno/mas-usados", nil, nil); s != 200 || !strings.Contains(string(b), `"codigo_generico":"01"`) {
 		t.Errorf("GET mas-usados = %d %s; quiero 200 con los genéricos", s, b)
+	}
+	if s, b := c.pedir("GET", "/api/caja/busqueda?tipo=nombre&texto=pan", nil, nil); s != 200 || !strings.Contains(string(b), `"nombre":"Pan"`) || !strings.Contains(string(b), `"hay_mas":false`) {
+		t.Errorf("GET /api/caja/busqueda con turno = %d %s; quiero 200 con Pan", s, b)
 	}
 	apagar(t, e)
 

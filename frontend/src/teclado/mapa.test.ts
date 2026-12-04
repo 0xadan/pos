@@ -5,7 +5,8 @@
 // otra etapa se ven «Desde PC-x» y las de PC-1 todavía sin hacer,
 // «Próximamente»). Los atajos salen del vector testdata/teclado/catalogo.json
 // (el mismo que lee el backend). Lógica pura, sin DOM. Plan T-PC1-11,
-// "Teclas" y "Plan de pruebas". T-PC1-11.
+// "Teclas" y "Plan de pruebas". T-PC1-11. T-PC1-13: V (consultar_precio)
+// habilitada en la ayuda con ACCIONES_IMPLEMENTADAS (RF-30).
 //
 // Contrato que asumen estas pruebas:
 //
@@ -34,6 +35,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { Atajo } from '../lib/teclado'
+import { ACCIONES_IMPLEMENTADAS } from './acciones'
 import { ETAPA_ACTUAL, accionPara, crearMapa, filasAyuda, filasFijas, idDeEvento } from './mapa'
 
 function atajosVector(): Atajo[] {
@@ -189,6 +191,13 @@ describe('mapa: filas de la ayuda H (RF-27, hueco 6)', () => {
     expect(filas.find((x) => x.accion === 'alternar_factura')).toMatchObject({ disponible: false, nota: 'Desde PC-3' })
     expect(filas.find((x) => x.accion === 'cambiar_usuario')).toMatchObject({ disponible: false, nota: 'Desde PC-4' })
     expect(filas.find((x) => x.accion === 'stock_articulo')).toMatchObject({ disponible: false, nota: 'Desde PC-6' })
+  })
+
+  // RF-27 RF-30 (T-PC1-13): con las acciones implementadas de esta versión,
+  // V (consultar_precio) se ve habilitada en la ayuda H.
+  it('consultar_precio (V) habilitada con ACCIONES_IMPLEMENTADAS de T-PC1-13', () => {
+    const f = filasAyuda(ATAJOS, ACCIONES_IMPLEMENTADAS).find((x) => x.accion === 'consultar_precio')
+    expect(f).toMatchObject({ disponible: true, nota: null, tecla: 'V', descripcion: 'Consultar precio sin sumar' })
   })
 
   it('la tecla de la fila sigue al mapa (reasignada)', () => {

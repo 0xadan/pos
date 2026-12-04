@@ -1,0 +1,46 @@
+package dominio
+
+import "pos/backend/internal/shared/dinero"
+
+// TipoBusqueda es el tipo de búsqueda por texto de la caja: A, M o B (RF-01, RF-27).
+type TipoBusqueda string
+
+// Tipos de búsqueda (los mismos valores que el catálogo).
+const (
+	BusquedaArticulo   TipoBusqueda = "articulo"
+	BusquedaNombre     TipoBusqueda = "nombre"
+	BusquedaReferencia TipoBusqueda = "referencia"
+)
+
+// FiltroBusqueda es el pedido de búsqueda de la caja.
+type FiltroBusqueda struct {
+	Tipo  TipoBusqueda
+	Texto string
+}
+
+// FilaBusqueda es un producto encontrado por la búsqueda de la caja. Si
+// CodigoExacto, el texto era un CODIGO_BARRA de este producto y el pack es
+// el de ese código (RF-34); si no, la unidad.
+type FilaBusqueda struct {
+	ProductoID          int64
+	Nombre              string
+	Marca               *string
+	Tipo                string // NORMAL | PRECIO_LIBRE | PESABLE
+	PrecioVentaCentavos *dinero.Centavos
+	PrecioKgCentavos    *dinero.Centavos
+	CodigoGenerico      *string
+	PLU                 *int64
+	Referencia          *string
+	Codigo              *string
+	CodigoExacto        bool
+	UnidadesPorPack     int64
+	PrecioPackCentavos  *dinero.Centavos
+	RubroNombre         string
+	CategoriaNombre     string
+}
+
+// ResultadoBusqueda son las filas (nunca nil) y si había más que el tope.
+type ResultadoBusqueda struct {
+	Filas  []FilaBusqueda
+	HayMas bool
+}

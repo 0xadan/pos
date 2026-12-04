@@ -129,6 +129,24 @@ export function importeLinea(precioCentavos: number, cantidadMilesimas: number):
 }
 
 /**
+ * Precio de un pack (RF-34, RNF-12), igual que el ticket del backend: el
+ * precio propio del pack si lo tiene; si no, unidades × precio unitario
+ * (con BigInt, sin float).
+ */
+export function precioPack(unidadesPorPack: number, precioUnitarioCentavos: number, precioPackPropio: number | null): number {
+  exigirEnteroSeguro(unidadesPorPack, 'unidadesPorPack')
+  exigirEnteroSeguro(precioUnitarioCentavos, 'precioUnitarioCentavos')
+  if (unidadesPorPack < 1) throw new RangeError(`unidades por pack inválidas: ${unidadesPorPack}`)
+  if (precioUnitarioCentavos < 0) throw new RangeError(`precio negativo: ${precioUnitarioCentavos}`)
+  if (precioPackPropio !== null) {
+    exigirEnteroSeguro(precioPackPropio, 'precioPackPropio')
+    if (precioPackPropio < 0) throw new RangeError(`precio de pack negativo: ${precioPackPropio}`)
+    return precioPackPropio
+  }
+  return aEnteroSeguro(BigInt(unidadesPorPack) * BigInt(precioUnitarioCentavos), 'precioPack')
+}
+
+/**
  * Vista previa de gramos para venta por importe (RN-06, CP-40, RNF-12):
  * redondea importeCentavos * 1000 / precioKgCentavos mitad lejos de cero con BigInt.
  */

@@ -1,24 +1,28 @@
 <script lang="ts">
   // Vista de caja (T-PC1-09 apertura de turno; T-PC1-10 ticket en curso,
   // escaneo, multiplicador N*, genéricos 01–09, alta rápida CP-02, ↑/↓ y Supr;
-  // T-PC1-11 modos de teclado, mapa de atajos, ayuda H y lector por velocidad).
+  // T-PC1-11 modos de teclado, mapa de atajos, ayuda H y lector por velocidad;
+  // T-PC1-13 resultados de la búsqueda A/M/B y consultor de precios V).
   import { onMount } from 'svelte'
   import AvisoLector from '../components/AvisoLector.svelte'
   import IndicadorConexion from '../components/IndicadorConexion.svelte'
   import IndicadorModo from '../components/IndicadorModo.svelte'
   import ModalAyuda from '../components/ModalAyuda.svelte'
+  import ModalConsultor from '../components/ModalConsultor.svelte'
   import ModalFondoFijo from '../components/ModalFondoFijo.svelte'
   import ModalGenericoImporte from '../components/ModalGenericoImporte.svelte'
   import ModalPesable from '../components/ModalPesable.svelte'
   import ModalProductoRapido from '../components/ModalProductoRapido.svelte'
-  import PanelBusqueda, { type TipoBusqueda } from '../components/PanelBusqueda.svelte'
+  import PanelBusqueda from '../components/PanelBusqueda.svelte'
   import PanelGenericos from '../components/PanelGenericos.svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
+  import { mensajeConsultor, type FilaBusqueda, type OrigenConsulta, type ProductoConsultado, type TipoBusqueda } from '../lib/busqueda'
   import { crearColaSerial } from '../lib/colaSerial'
   import { formatearCantidadEntera, formatearKg, formatearPantalla, parsearCentavos, parsearMultiplicador } from '../lib/dinero'
   import type { ProductoPanel } from '../lib/panel'
   import type { CategoriaActiva, PedidoAgregarPesable } from '../lib/ticket'
+  import { busqueda as buscador, clienteBusqueda } from '../stores/busqueda.svelte'
   import { conexion } from '../stores/conexion.svelte'
   import { panel } from '../stores/panel.svelte'
   import { sesion } from '../stores/sesion.svelte'
@@ -90,29 +94,44 @@
   let categorias = $state<CategoriaActiva[]>([])
   let cargandoCategorias = $state(false)
 
-  // Modos de teclado (T-PC1-11).
-  let busqueda: TipoBusqueda | null = $state(null)
+  // Modos de teclado (T-PC1-11). La búsqueda vive en stores/busqueda.svelte.ts (T-PC1-13).
+  const busquedaAbierta = $derived(buscador.estado.tipo !== null)
   let panelBusqueda: { enfocar(): void } | undefined = $state()
-  let textoBusqueda = $state('')
   let ayudaAbierta = $state(false)
   let avisoLector: { texto: string; marca: number } | null = $state(null)
   let marcaAviso = 0
 
+  // Consultor de precios V (T-PC1-13, RF-30): no toca el ticket.
+  let consultorAbierto = $state(false)
+  let consultorCodigo = $state('')
+  let consultorProducto: ProductoConsultado | null = $state(null)
+  let consultorError: string | null = $state(null)
+  let consultorCargando = $state(false)
+  let consultorRespuesta: { codigo: string; marca: number } | null = $state(null)
+  let consultaVigente = 0
+
   const audio = crearAudioWeb()
 
   const modalAbierto = $derived(
-    modalFondoAbierto || genericoPendiente !== null || pesablePendiente !== null || modalRapidoAbierto || ayudaAbierta,
+    modalFondoAbierto ||
+      genericoPendiente !== null ||
+      pesablePendiente !== null ||
+      modalRapidoAbierto ||
+      ayudaAbierta ||
+      consultorAbierto,
   )
   const tipoModal: TipoModal | null = $derived(
     modalRapidoAbierto
       ? 'campo_codigo'
-      : pesablePendiente !== null
+      : consultorAbierto
+        ? 'consultor'
+        : pesablePendiente !== null
         ? 'pesable'
         : modalFondoAbierto || genericoPendiente !== null || ayudaAbierta
           ? 'ignorar'
           : null,
   )
-  const modo = $derived(modoDe({ modal: tipoModal, busqueda: busqueda !== null }))
+  const modo = $derived(modoDe({ modal: tipoModal, busqueda: busquedaAbierta }))
   const teclaAyuda = $derived(teclado.estado.mapa ? teclaDe(teclado.estado.mapa, 'ayuda') : null)
   const filas = $derived(teclado.estado.config ? filasAyuda(teclado.estado.config.atajos, ACCIONES_IMPLEMENTADAS) : [])
   const fijas = $derived(teclado.estado.config ? filasFijas(teclado.estado.config.fijas) : [])
@@ -144,7 +163,7 @@
       // El destino se fija con el modo en que arrancó la ráfaga: si su primera
       // letra abrió la Búsqueda o cerró la ayuda, la lectura entera va adonde
       // iba (hallazgo 1).
-      contexto: () => destinoLectura({ modal: tipoModal, busqueda: busqueda !== null, turno: turno.estado.carga }),
+      contexto: () => destinoLectura({ modal: tipoModal, busqueda: busquedaAbierta, turno: turno.estado.carga }),
       alLeer,
     })
   })
@@ -160,14 +179,19 @@
   // Sin modal, el foco vive en Buscar (Búsqueda abierta) o en Código (hallazgo 3).
   $effect(() => {
     if (turno.estado.carga === 'abierto' && !modalAbierto) {
-      if (busqueda !== null) panelBusqueda?.enfocar()
+      if (busquedaAbierta) panelBusqueda?.enfocar()
       else campoCodigo?.focus()
     }
   })
 
+  // Sin turno no hay búsqueda (exige turno en el backend).
+  $effect(() => {
+    if (turno.estado.carga !== 'abierto' && buscador.estado.tipo !== null) buscador.cerrar()
+  })
+
   function enfocarCampo(): void {
     if (turno.estado.carga !== 'abierto' || modalAbierto) return
-    if (busqueda !== null) panelBusqueda?.enfocar()
+    if (busquedaAbierta) panelBusqueda?.enfocar()
     else campoCodigo?.focus()
   }
 
@@ -175,8 +199,30 @@
     avisoLector = { texto, marca: ++marcaAviso }
   }
 
+  /** Hay otro modal además del consultor (el consultor se abre solo desde Escaneo, sin modal). */
+  function modalAbiertoSinConsultor(): boolean {
+    return modalFondoAbierto || genericoPendiente !== null || pesablePendiente !== null || modalRapidoAbierto || ayudaAbierta
+  }
+
+  /** Quita la letra de consultar_precio del principio de una lectura que abrió el consultor. */
+  function sinTeclaConsultor(codigo: string): string {
+    const tecla = teclado.estado.mapa ? teclaDe(teclado.estado.mapa, 'consultar_precio') : null
+    if (tecla !== null && tecla.length === 1 && codigo.charAt(0).toUpperCase() === tecla) return codigo.slice(1)
+    return codigo
+  }
+
   // Destino de cada lectura según el modo en que arrancó (RN-15, CP-37, CP-38).
   function alLeer(codigo: string, d: DestinoLectura): void {
+    // Consultor V: la lectura llena su campo y consulta sola (RF-30, RN-15).
+    // Si la ráfaga arrancó fuera del consultor y ahora está abierto, su primera
+    // tecla fue la que lo abrió (V a menos de lector_umbral_ms de la lectura,
+    // límite de ADR 0013): la lectura va al consultor sin esa letra.
+    if (consultorAbierto && (d.tipo === 'campo_codigo' || !modalAbiertoSinConsultor())) {
+      const lectura = d.tipo === 'campo_codigo' ? codigo : sinTeclaConsultor(codigo)
+      consultorCodigo = lectura
+      void consultarPrecio(lectura, 'lector')
+      return
+    }
     if (d.tipo === 'campo_codigo') {
       // Mientras se confirma el alta, la lectura no se pierde en silencio (hallazgo 11).
       if (!modalRapidoAbierto || ticket.estado.enviando) {
@@ -195,8 +241,8 @@
     }
     // Al ticket: reemplaza lo tecleado a mano (conserva N*) y se lleva el
     // multiplicador fijado (hallazgo 9); en Búsqueda, la búsqueda sigue abierta.
-    const entrada = entradaParaLectura(busqueda === null ? entradaCodigo : '', codigo, ticket.estado.multiplicador)
-    if (busqueda === null) {
+    const entrada = entradaParaLectura(busquedaAbierta ? '' : entradaCodigo, codigo, ticket.estado.multiplicador)
+    if (!busquedaAbierta) {
       entradaCodigo = ''
       if (campoCodigo) campoCodigo.value = ''
     }
@@ -212,13 +258,121 @@
     const acc = mapa ? accionPara(mapa, idDeEvento(ev), 'escaneo') : null
     const tipo = acc ? TIPO_BUSQUEDA[acc] : undefined
     if (tipo === undefined) return
-    textoBusqueda = ''
-    busqueda = tipo
+    buscador.abrir(tipo)
   }
 
   function cerrarBusqueda(): void {
-    busqueda = null
-    textoBusqueda = ''
+    buscador.cerrar()
+  }
+
+  // Enter en Búsqueda (RF-01, RF-27): espera la búsqueda pendiente y agrega la
+  // fila resaltada. Sin resultados: sonido de error, la búsqueda sigue y no se
+  // ofrece alta rápida.
+  async function elegirResultado(): Promise<void> {
+    const habiaError = buscador.estado.error !== null
+    const fila = await buscador.elegir()
+    if (fila === null) {
+      // Esc mientras esperaba la respuesta: no es un error (revisión F4).
+      if (buscador.estado.tipo === null) return
+      // Enter con la búsqueda en error la relanza; si volvió con filas, se ven.
+      if (habiaError && buscador.estado.error === null && buscador.estado.resultados.length > 0) return
+      audio.error()
+      return
+    }
+    await agregarFila(fila)
+  }
+
+  async function elegirResultadoPorIndice(indice: number): Promise<void> {
+    buscador.seleccionar(indice)
+    const fila = buscador.estado.resultados[indice]
+    if (fila !== undefined) await agregarFila(fila)
+  }
+
+  /**
+   * Agrega una fila de la búsqueda (hueco 10 y 11). NORMAL: si se agrega, la
+   * búsqueda se cierra; si falla, queda abierta con el error. Con el código
+   * exacto de un pack, va como un código tecleado (RF-34). PESABLE y
+   * PRECIO_LIBRE cierran la búsqueda y abren su recuadro. El N* pendiente se
+   * conserva (RF-60).
+   */
+  async function agregarFila(f: FilaBusqueda): Promise<void> {
+    if (ticket.estado.enviando) return
+    if (f.tipo === 'PESABLE') {
+      if (ticket.estado.multiplicador > 1) {
+        ticket.rechazarMultiplicadorPesable()
+        return
+      }
+      if (f.precioKgCentavos === null || f.precioKgCentavos <= 0) {
+        audio.error()
+        avisoCaja = 'Ese pesable no tiene precio por kilo cargado.'
+        return
+      }
+      cerrarBusqueda()
+      pesablePendiente = {
+        productoId: f.productoId,
+        nombre: f.nombre,
+        plu: f.plu,
+        precioKgCentavos: f.precioKgCentavos,
+        rubroNombre: f.rubroNombre,
+      }
+      pesableError = null
+      return
+    }
+    if (f.tipo === 'PRECIO_LIBRE') {
+      if (f.codigoGenerico === null) {
+        audio.error()
+        return
+      }
+      cerrarBusqueda()
+      genericoPendiente = f.codigoGenerico
+      genericoNombre = f.nombre
+      genericoTexto = ''
+      genericoError = null
+      return
+    }
+    const ok =
+      f.codigoExacto && f.codigo !== null
+        ? (await ticket.escanear(f.codigo, 'teclado')) === 'agregado'
+        : await ticket.agregarProductoPanel(f.productoId)
+    if (ok) cerrarBusqueda()
+    enfocarCampo()
+  }
+
+  function abrirConsultor(): void {
+    consultaVigente++
+    consultorCodigo = ''
+    consultorProducto = null
+    consultorError = null
+    consultorCargando = false
+    consultorRespuesta = null
+    consultorAbierto = true
+  }
+
+  function cerrarConsultor(): void {
+    consultaVigente++
+    consultorAbierto = false
+    consultorCargando = false
+  }
+
+  async function consultarPrecio(codigo: string, origen: OrigenConsulta): Promise<void> {
+    const mia = ++consultaVigente
+    consultorCargando = true
+    consultorError = null
+    consultorProducto = null
+    try {
+      const p = await clienteBusqueda.consultarPrecio(codigo, origen)
+      if (mia !== consultaVigente) return
+      consultorProducto = p
+    } catch (e) {
+      if (mia !== consultaVigente) return
+      audio.error()
+      consultorError = mensajeConsultor(e)
+    } finally {
+      if (mia === consultaVigente) {
+        consultorCargando = false
+        consultorRespuesta = { codigo, marca: mia }
+      }
+    }
   }
 
   function abrirModalFondo(): void {
@@ -478,6 +632,7 @@
 
   function cancelarModalActivo(): void {
     if (ayudaAbierta) ayudaAbierta = false
+    else if (consultorAbierto) cerrarConsultor()
     else if (modalFondoAbierto) cerrarModalFondo()
     else if (genericoPendiente !== null) cerrarModalGenerico()
     else if (pesablePendiente !== null) cerrarModalPesable()
@@ -486,6 +641,7 @@
 
   async function confirmarModalActivo(): Promise<void> {
     if (ayudaAbierta) ayudaAbierta = false
+    else if (consultorAbierto) await consultarPrecio(consultorCodigo, 'teclado')
     else if (modalFondoAbierto) await confirmarFondo()
     else if (genericoPendiente !== null) await confirmarGenerico()
     else if (pesablePendiente !== null) modalPesableRef?.confirmar()
@@ -537,7 +693,7 @@
       tieneMultiplicador: ticket.estado.multiplicador > 1,
       hayInexistente: ticket.estado.codigoInexistente !== null || ticket.estado.error !== null,
       mapa: teclado.estado.mapa,
-      busqueda: busqueda !== null,
+      busqueda: busquedaAbierta,
       ayudaAbierta,
       enRafaga: esDeRafaga(ev),
     })
@@ -557,6 +713,10 @@
     else if (accion === 'cerrar_busqueda') cerrarBusqueda()
     else if (accion === 'abrir_ayuda') ayudaAbierta = true
     else if (accion === 'cambiar_pestana') cambiarPestanaDesdeTecla(ev)
+    else if (accion === 'abrir_consultor') abrirConsultor()
+    else if (accion === 'elegir_resultado') void elegirResultado()
+    else if (accion === 'resultado_anterior') buscador.anterior()
+    else if (accion === 'resultado_siguiente') buscador.siguiente()
     else if (accion === 'no_disponible') avisoCaja = TXT_NO_DISPONIBLE
   }
 </script>
@@ -623,11 +783,16 @@
 
     <div class="mt-4 grid grid-cols-1 items-start gap-6 md:grid-cols-[minmax(0,1fr)_24rem]">
       <div class="min-w-0">
-        {#if busqueda !== null}
-          <PanelBusqueda bind:this={panelBusqueda} tipo={busqueda} bind:texto={textoBusqueda} />
+        {#if busquedaAbierta}
+          <PanelBusqueda
+            bind:this={panelBusqueda}
+            estado={buscador.estado}
+            onEscribir={(texto) => buscador.escribir(texto)}
+            onElegir={(i) => void elegirResultadoPorIndice(i)}
+          />
         {/if}
 
-        <div class="{busqueda !== null ? 'mt-4' : ''} rounded-xl bg-white p-4 shadow">
+        <div class="{busquedaAbierta ? 'mt-4' : ''} rounded-xl bg-white p-4 shadow">
           <label class="block text-sm font-medium text-slate-700" for="campo-codigo">Código</label>
           <div class="mt-1 flex items-center gap-3">
             {#if ticket.estado.multiplicador > 1}
@@ -876,6 +1041,18 @@
     onConfirmar={() => void confirmarProductoRapido()}
     onCancelar={cerrarModalRapido}
     onEditar={() => (rapidoError = null)}
+  />
+{/if}
+
+{#if consultorAbierto}
+  <ModalConsultor
+    bind:codigo={consultorCodigo}
+    producto={consultorProducto}
+    error={consultorError}
+    cargando={consultorCargando}
+    respuesta={consultorRespuesta}
+    onConsultar={() => void consultarPrecio(consultorCodigo, 'teclado')}
+    onCerrar={cerrarConsultor}
   />
 {/if}
 

@@ -16,7 +16,8 @@
 //     'abrir_modal' | 'confirmar' | 'cancelar' | 'reintentar' | 'cerrar_aviso' |
 //     'subir' | 'bajar' | 'suprimir' | 'enviar_codigo' | 'limpiar_entrada' |
 //     'abrir_busqueda' | 'cerrar_busqueda' | 'abrir_ayuda' | 'cambiar_pestana' |
-//     'no_disponible' | 'ninguna'   // T-PC1-11 / T-PC1-12
+//     'abrir_consultor' | 'elegir_resultado' | 'resultado_anterior' | 'resultado_siguiente' |
+//     'no_disponible' | 'ninguna'   // T-PC1-11 / T-PC1-12 / T-PC1-13
 //   export interface TeclaCaja extends EventoTecla { repeat: boolean }   // EventoTecla de ./teclasVerificar
 //   export interface ContextoCaja {
 //     turno: 'cargando' | 'sin_turno' | 'abierto' | 'error'
@@ -36,6 +37,7 @@
 //   // frontend/src/teclado/acciones.ts:
 //   export const ACCIONES_IMPLEMENTADAS: ReadonlySet<string>
 //     // en T-PC1-12 suma: panel_pestana_1..panel_pestana_5
+//     // en T-PC1-13 suma: consultar_precio
 //   export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja
 //   export function pestanaDeAccion(accion: string): number | null // 0..4 para panel_pestana_1..5
 //   // T-PC1-10 / T-PC1-12 (RF-27, Sección 5, CP-01, RN-20, RF-63, RNF-12):
@@ -53,6 +55,17 @@
 // Enter o F reintentan la lectura; con un aviso visible, Esc lo cierra; con
 // turno 'abierto', ArrowUp/ArrowDown/Delete/Enter operan el ticket y Esc
 // limpia entrada/multiplicador/aviso inexistente si no hay modal ni aviso.
+//
+// T-PC1-13 (RF-30, RF-01, RN-15, CP-25, @PC-1 HU-01; plan "Teclado"):
+//   - Búsqueda: Enter (sin modificadores, sin repetir, sin estar enviando) →
+//     'elegir_resultado' (con o sin texto: sin resultados lo resuelve la caja
+//     con sonido de error y «No hay resultados»); ↑ → 'resultado_anterior';
+//     ↓ → 'resultado_siguiente' (teclas fijas, no del mapa). Las letras siguen
+//     sin ser comandos; Esc / Alt+V cierran.
+//   - Escaneo: la tecla de consultar_precio (V por defecto) → 'abrir_consultor'
+//     con o sin turno y con un aviso visible; no en ráfaga, repetida, con
+//     Ctrl/Meta, en Búsqueda ni en un modal (ahí va al campo).
+//   - Con el consultor abierto (modal): Enter confirma (consulta), Esc / Alt+V cancelan.
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { Atajo } from '../lib/teclado'
@@ -212,10 +225,10 @@ describe('accionCaja: aviso', () => {
     for (const k of ['Enter', 'f']) {
       expect(accionCaja(t(k), CON_AVISO), k).toBe('ninguna')
     }
-    // T-PC1-11 (hueco 7): V (consultar precio, T-PC1-13) ya no es «ninguna»
-    // sino «no_disponible»; sigue sin cerrar el aviso.
+    // T-PC1-13 (plan "Aclaraciones"): V con un aviso visible abre el
+    // consultor (igual que A/M/B); no cierra el aviso.
     expect(accionCaja(t('v'), CON_AVISO)).not.toBe('cerrar_aviso')
-    expect(accionCaja(t('v'), CON_AVISO)).toBe('no_disponible')
+    expect(accionCaja(t('v'), CON_AVISO)).toBe('abrir_consultor')
   })
 })
 
@@ -372,8 +385,8 @@ const AYUDA: ContextoCaja = { ...ESCANEO, modalAbierto: true, ayudaAbierta: true
 
 // RF-27 hueco 7: acciones implementadas en esta versión (las demás se ven
 // deshabilitadas en la ayuda y avisan «Todavía no está disponible.»).
-describe('teclado caja: acciones implementadas en T-PC1-12', () => {
-  it('son exactamente las de esta versión (incluye panel_pestana_1..5)', () => {
+describe('teclado caja: acciones implementadas en T-PC1-13', () => {
+  it('son exactamente las de esta versión (incluye panel_pestana_1..5 y consultar_precio)', () => {
     expect([...ACCIONES_IMPLEMENTADAS].sort()).toEqual(
       [
         'ayuda',
@@ -381,6 +394,7 @@ describe('teclado caja: acciones implementadas en T-PC1-12', () => {
         'buscar_articulo',
         'buscar_nombre',
         'buscar_referencia',
+        'consultar_precio',
         'fondo_fijo',
         'linea_anterior',
         'linea_siguiente',
@@ -419,12 +433,12 @@ describe('teclado caja: CP-25 en Búsqueda las letras escriben', () => {
     expect(accionCaja(t('v', { alt: true }), BUSQUEDA)).toBe('cerrar_busqueda')
     expect(accionCaja(t('V', { alt: true }), BUSQUEDA)).toBe('cerrar_busqueda')
   })
-  it('Enter a mano no hace nada (los resultados llegan en T-PC1-13)', () => {
-    expect(accionCaja(t('Enter'), BUSQUEDA)).toBe('ninguna')
-    expect(accionCaja(t('Enter'), { ...BUSQUEDA, hayEntrada: true })).toBe('ninguna')
+  it('Enter elige el resultado resaltado (T-PC1-13, hueco 9)', () => {
+    expect(accionCaja(t('Enter'), BUSQUEDA)).toBe('elegir_resultado')
+    expect(accionCaja(t('Enter'), { ...BUSQUEDA, hayEntrada: true })).toBe('elegir_resultado')
   })
-  it('Supr, ↑, ↓ y teclas de Escaneo no operan el ticket en Búsqueda', () => {
-    for (const k of ['Delete', 'ArrowUp', 'ArrowDown', 'F3', 'F2', ' ']) {
+  it('Supr y teclas de Escaneo no operan el ticket en Búsqueda (↑/↓ mueven la selección, T-PC1-13)', () => {
+    for (const k of ['Delete', 'F3', 'F2', ' ']) {
       expect(accionCaja(t(k), BUSQUEDA), k).toBe('ninguna')
     }
   })
@@ -464,7 +478,7 @@ describe('teclado caja: A, M y B abren la Búsqueda', () => {
 describe('teclado caja: teclas todavía no disponibles', () => {
   it('comandos de PC-1 sin hacer y de otras etapas avisan', () => {
     const teclas: TeclaCaja[] = [
-      t('r'), t('e'), t('d'), t('g'), t('q'), t('w'), t('y'), t('x'), t('z'), t('p'), t('v'),
+      t('r'), t('e'), t('d'), t('g'), t('q'), t('w'), t('y'), t('x'), t('z'), t('p'),
       t('c'), // PC-3
       t('u'), // PC-4
       t(' '), t('F2'), t('F3'), t('F6'), t('F11'),
@@ -633,6 +647,101 @@ describe('teclado caja: esCodigoPLU (100–399)', () => {
     }
     for (const no of ['', '01', '09', '99', '099', '000', '400', '999', '1010', '0101', '10a', ' 101 ']) {
       expect(esCodigoPLU(no), JSON.stringify(no)).toBe(false)
+    }
+  })
+})
+
+// ---------------------------------------------------------------------------
+// T-PC1-13: resultados de la Búsqueda (Enter, ↑, ↓) y consultor V.
+// ---------------------------------------------------------------------------
+
+// RF-01 RF-27 RN-15 CP-25 @PC-1 HU-01 (huecos 1 y 9): en Búsqueda, Enter
+// elige, ↑/↓ mueven la selección; las letras siguen escribiendo.
+describe('teclado caja: resultados de la Búsqueda (T-PC1-13)', () => {
+  it('Enter → elegir_resultado; ↑ → resultado_anterior; ↓ → resultado_siguiente', () => {
+    expect(accionCaja(t('Enter'), BUSQUEDA)).toBe('elegir_resultado')
+    expect(accionCaja(t('ArrowUp'), BUSQUEDA)).toBe('resultado_anterior')
+    expect(accionCaja(t('ArrowDown'), BUSQUEDA)).toBe('resultado_siguiente')
+  })
+  it('las flechas y Enter de Búsqueda no dependen del mapa (andan sin mapa y reasignadas)', () => {
+    expect(accionCaja(t('Enter'), { ...BUSQUEDA, mapa: null })).toBe('elegir_resultado')
+    expect(accionCaja(t('ArrowDown'), { ...BUSQUEDA, mapa: null })).toBe('resultado_siguiente')
+    const SIN_FLECHAS = crearMapa(
+      ATAJOS.map((a) => {
+        if (a.accion === 'linea_anterior') return { ...a, tecla: 'F9' }
+        if (a.accion === 'linea_siguiente') return { ...a, tecla: 'F10' }
+        return a
+      }),
+    )
+    expect(accionCaja(t('ArrowUp'), { ...BUSQUEDA, mapa: SIN_FLECHAS })).toBe('resultado_anterior')
+    expect(accionCaja(t('ArrowDown'), { ...BUSQUEDA, mapa: SIN_FLECHAS })).toBe('resultado_siguiente')
+  })
+  it('Enter repetido, con modificadores o mientras espera respuesta no elige de nuevo', () => {
+    expect(accionCaja(t('Enter', { repeat: true }), BUSQUEDA)).toBe('ninguna')
+    expect(accionCaja(t('Enter', { ctrl: true }), BUSQUEDA)).toBe('ninguna')
+    expect(accionCaja(t('Enter', { alt: true }), BUSQUEDA)).toBe('ninguna')
+    expect(accionCaja(t('Enter'), { ...BUSQUEDA, enviando: true })).toBe('ninguna')
+  })
+  it('↑/↓ con Ctrl o Alt no mueven la selección', () => {
+    expect(accionCaja(t('ArrowDown', { ctrl: true }), BUSQUEDA)).toBe('ninguna')
+    expect(accionCaja(t('ArrowUp', { alt: true }), BUSQUEDA)).toBe('ninguna')
+  })
+  it('las letras siguen sin ser comandos (V incluida) y Supr no borra', () => {
+    for (const k of 'abcdefghijklmnopqrstuvwxyz') {
+      expect(accionCaja(t(k), BUSQUEDA), k).toBe('ninguna')
+    }
+    expect(accionCaja(t('Delete'), BUSQUEDA)).toBe('ninguna')
+    expect(accionCaja(t('Escape'), BUSQUEDA)).toBe('cerrar_busqueda')
+  })
+  it('en Escaneo ↑/↓ siguen siendo las líneas del ticket', () => {
+    expect(accionCaja(t('ArrowUp'), ESCANEO)).toBe('subir')
+    expect(accionCaja(t('ArrowDown'), ESCANEO)).toBe('bajar')
+    expect(accionCaja(t('Enter'), ESCANEO)).toBe('ninguna')
+  })
+})
+
+// RF-30 RN-15 (hueco 13, plan "Teclado" y "Aclaraciones"): V abre el
+// consultor en Escaneo, con o sin turno y con aviso; nunca dentro de una
+// ráfaga del lector, repetida, con Ctrl/Meta, en Búsqueda ni en un modal.
+describe('teclado caja: V abre el consultor (T-PC1-13)', () => {
+  it('con turno, sin turno y con aviso (minúscula, Bloq Mayús, Shift)', () => {
+    for (const k of [t('v'), t('V'), t('V', { shift: true })]) {
+      expect(accionCaja(k, ESCANEO), JSON.stringify(k)).toBe('abrir_consultor')
+      expect(accionCaja(k, { ...ESCANEO, turno: 'sin_turno' }), JSON.stringify(k)).toBe('abrir_consultor')
+      expect(accionCaja(k, { ...ESCANEO, aviso: true }), JSON.stringify(k)).toBe('abrir_consultor')
+    }
+    expect(accionCaja(t('v'), { ...ESCANEO, hayEntrada: true, tieneMultiplicador: true })).toBe('abrir_consultor')
+  })
+  it('no abre en ráfaga, repetida, con Ctrl/Meta, sin mapa, en Búsqueda ni en un modal', () => {
+    expect(accionCaja(t('v'), { ...ESCANEO, enRafaga: true })).toBe('ninguna')
+    expect(accionCaja(t('v'), { ...ESCANEO, turno: 'sin_turno', enRafaga: true })).toBe('ninguna')
+    expect(accionCaja(t('v', { repeat: true }), ESCANEO)).toBe('ninguna')
+    expect(accionCaja(t('v', { ctrl: true }), ESCANEO)).toBe('ninguna')
+    expect(accionCaja(t('v', { meta: true }), ESCANEO)).toBe('ninguna')
+    expect(accionCaja(t('v'), { ...ESCANEO, mapa: null })).toBe('ninguna')
+    expect(accionCaja(t('v'), BUSQUEDA)).toBe('ninguna')
+    expect(accionCaja(t('v'), { ...ESCANEO, modalAbierto: true })).toBe('ninguna')
+    expect(accionCaja(t('v'), AYUDA)).toBe('ninguna')
+  })
+  it('Alt+V en Escaneo sigue sin hacer nada', () => {
+    expect(accionCaja(t('v', { alt: true }), ESCANEO)).toBe('ninguna')
+  })
+  it('respeta la reasignación de consultar_precio en el mapa', () => {
+    const R: ContextoCaja = {
+      ...ESCANEO,
+      mapa: crearMapa(ATAJOS.map((a) => (a.accion === 'consultar_precio' ? { ...a, tecla: 'F9' } : a))),
+    }
+    expect(accionCaja(t('F9'), R)).toBe('abrir_consultor')
+    expect(accionCaja(t('F9'), { ...R, turno: 'sin_turno' })).toBe('abrir_consultor')
+    expect(accionCaja(t('v'), R)).toBe('ninguna')
+  })
+  it('con el consultor abierto (modal): Enter consulta, Esc y Alt+V cierran, las letras van al campo', () => {
+    const CONSULTOR: ContextoCaja = { ...ESCANEO, turno: 'sin_turno', modalAbierto: true }
+    expect(accionCaja(t('Enter'), CONSULTOR)).toBe('confirmar')
+    expect(accionCaja(t('Escape'), CONSULTOR)).toBe('cancelar')
+    expect(accionCaja(t('v', { alt: true }), CONSULTOR)).toBe('cancelar')
+    for (const k of ['v', 'a', 'm', 'r', '7', 'Delete']) {
+      expect(accionCaja(t(k), CONSULTOR), k).toBe('ninguna')
     }
   })
 })

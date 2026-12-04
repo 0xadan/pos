@@ -41,6 +41,7 @@ import {
   parsearGramosEnteros,
   parsearMultiplicador,
   precioCada100g,
+  precioPack,
 } from './dinero'
 
 interface VectorParseo {
@@ -368,5 +369,26 @@ describe('centavosAEntrada: edición bidireccional de importes', () => {
     expect(() => centavosAEntrada(-1)).toThrow(RangeError)
     expect(() => centavosAEntrada(100.5)).toThrow(RangeError)
     expect(() => centavosAEntrada(Number.NaN)).toThrow(RangeError)
+  })
+})
+
+// RF-34 RNF-12 (revisión F4 de T-PC1-13): precio de un pack igual que el
+// ticket del backend: propio si lo tiene; si no, unidades × unitario (BigInt).
+describe('precioPack: propio o N × unitario', () => {
+  it('con precio propio devuelve ese', () => {
+    expect(precioPack(6, 100_000, 500_000)).toBe(500_000)
+    expect(precioPack(6, 100_000, 0)).toBe(0)
+  })
+  it('sin precio propio multiplica con enteros', () => {
+    expect(precioPack(6, 100_000, null)).toBe(600_000)
+    expect(precioPack(12, 12_345, null)).toBe(148_140)
+    expect(precioPack(1, 999, null)).toBe(999)
+  })
+  it('rechaza no enteros, negativos, unidades < 1 y desborde', () => {
+    expect(() => precioPack(0, 100, null)).toThrow(RangeError)
+    expect(() => precioPack(2, -1, null)).toThrow(RangeError)
+    expect(() => precioPack(2, 1.5, null)).toThrow(RangeError)
+    expect(() => precioPack(2, 100, -5)).toThrow(RangeError)
+    expect(() => precioPack(3, Number.MAX_SAFE_INTEGER, null)).toThrow(RangeError)
   })
 })

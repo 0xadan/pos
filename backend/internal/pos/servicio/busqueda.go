@@ -1,0 +1,90 @@
+package servicio
+
+import (
+	"context"
+	"strconv"
+
+	"pos/backend/internal/pos/dominio"
+	"pos/backend/internal/shared/db"
+)
+
+// BuscarProductos busca en el catálogo por texto (A, M, B; RF-01). Exige
+// turno abierto (RF-20). No escribe.
+func (s *Servicio) BuscarProductos(ctx context.Context, f dominio.FiltroBusqueda) (dominio.ResultadoBusqueda, error) {
+	var out dominio.ResultadoBusqueda
+	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		if _, err := s.turno.ExigirTurnoAbierto(ctx, q); err != nil {
+			return err
+		}
+		r, err := s.cat.BuscarProductos(ctx, q, f)
+		if err != nil {
+			return err
+		}
+		out = r
+		return nil
+	})
+	if err != nil {
+		return dominio.ResultadoBusqueda{}, err
+	}
+	if out.Filas == nil {
+		out.Filas = []dominio.FilaBusqueda{}
+	}
+	return out, nil
+}
+
+// ConsultarPrecio es el consultor de precios V (RF-30): resuelve el código
+// según RN-20 sin turno, sin tocar el ticket y sin escribir nada. Un pesable
+// sin precio por kilo se devuelve igual (la pantalla dice «Sin precio por kilo»).
+func (s *Servicio) ConsultarPrecio(ctx context.Context, codigo string, origen dominio.OrigenCodigo) (dominio.ProductoTicket, error) {
+	var out dominio.ProductoTicket
+	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		destino, err := dominio.ClasificarCodigo(codigo, origen)
+		if err != nil {
+			return err
+		}
+		var (
+			prod dominio.ProductoTicket
+			ok   bool
+		)
+		switch destino {
+		case dominio.BuscarGenerico:
+			if prod, ok, err = s.cat.BuscarActivoPorGenerico(ctx, q, codigo); err != nil {
+				return err
+			}
+			if !ok {
+				return dominio.GenericoNoCargado(codigo)
+			}
+		case dominio.BuscarPLUReservado:
+			plu, err := strconv.ParseInt(codigo, 10, 64)
+			if err != nil {
+				return dominio.DatosInvalidos("El PLU no es válido.")
+			}
+			if prod, ok, err = s.cat.BuscarActivoPorPLU(ctx, q, plu); err != nil {
+				return err
+			}
+			if !ok {
+				return dominio.PLUNoCargado(codigo)
+			}
+		case dominio.BuscarCodigoBarra, dominio.BuscarCodigoBarraOReferencia:
+			if prod, ok, err = s.cat.BuscarActivoPorCodigoBarra(ctx, q, codigo); err != nil {
+				return err
+			}
+			if !ok && destino == dominio.BuscarCodigoBarraOReferencia {
+				if prod, ok, err = s.cat.BuscarActivoPorReferencia(ctx, q, codigo); err != nil {
+					return err
+				}
+			}
+			if !ok {
+				return dominio.ErrCodigoInexistente
+			}
+		default:
+			return dominio.DatosInvalidos("El código no es válido.")
+		}
+		out = prod
+		return nil
+	})
+	if err != nil {
+		return dominio.ProductoTicket{}, err
+	}
+	return out, nil
+}

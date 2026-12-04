@@ -85,6 +85,7 @@ type Catalogo struct {
 	porPLU    map[int64]dominio.ProductoTicket
 	porID     map[int64]dominio.ProductoTicket
 	panel     map[int64]dominio.ProductoPanel
+	busqueda  dominio.ResultadoBusqueda
 	siguiente int64
 	falla     error
 }
@@ -281,4 +282,21 @@ func (c *Catalogo) CrearProductoConCodigoTx(_ context.Context, _ db.Ejecutor, d 
 		CostoReal:           d.CostoCentavos > 0,
 		Codigo:              d.Codigo,
 	}, nil
+}
+
+// FijarBusqueda programa lo que devuelve BuscarProductos.
+func (c *Catalogo) FijarBusqueda(r dominio.ResultadoBusqueda) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.busqueda = dominio.ResultadoBusqueda{Filas: append([]dominio.FilaBusqueda{}, r.Filas...), HayMas: r.HayMas}
+}
+
+// BuscarProductos devuelve el resultado programado con FijarBusqueda (vacío por defecto).
+func (c *Catalogo) BuscarProductos(_ context.Context, _ db.Ejecutor, _ dominio.FiltroBusqueda) (dominio.ResultadoBusqueda, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.falla != nil {
+		return dominio.ResultadoBusqueda{}, c.falla
+	}
+	return dominio.ResultadoBusqueda{Filas: append([]dominio.FilaBusqueda{}, c.busqueda.Filas...), HayMas: c.busqueda.HayMas}, nil
 }

@@ -195,3 +195,35 @@ func (a *Adaptador) CrearProductoConCodigoTx(ctx context.Context, tx db.Ejecutor
 		Codigo:              res.Codigo.Codigo,
 	}, nil
 }
+
+// BuscarProductos busca en el catálogo por texto (A, M, B; RF-01).
+func (a *Adaptador) BuscarProductos(ctx context.Context, q db.Ejecutor, f dominio.FiltroBusqueda) (dominio.ResultadoBusqueda, error) {
+	r, err := a.svc.BuscarProductos(ctx, q, catservicio.FiltroBusqueda{
+		Tipo:  catdominio.TipoBusqueda(f.Tipo),
+		Texto: f.Texto,
+	})
+	if err != nil {
+		return dominio.ResultadoBusqueda{}, traducirError(err)
+	}
+	out := dominio.ResultadoBusqueda{Filas: make([]dominio.FilaBusqueda, 0, len(r.Filas)), HayMas: r.HayMas}
+	for _, fl := range r.Filas {
+		out.Filas = append(out.Filas, dominio.FilaBusqueda{
+			ProductoID:          fl.ProductoID,
+			Nombre:              fl.Nombre,
+			Marca:               fl.Marca,
+			Tipo:                string(fl.Tipo),
+			PrecioVentaCentavos: fl.PrecioVentaCentavos,
+			PrecioKgCentavos:    fl.PrecioKgCentavos,
+			CodigoGenerico:      fl.CodigoGenerico,
+			PLU:                 fl.PLU,
+			Referencia:          fl.Referencia,
+			Codigo:              fl.Codigo,
+			CodigoExacto:        fl.CodigoExacto,
+			UnidadesPorPack:     fl.UnidadesPorPack,
+			PrecioPackCentavos:  fl.PrecioPackCentavos,
+			RubroNombre:         fl.RubroNombre,
+			CategoriaNombre:     fl.CategoriaNombre,
+		})
+	}
+	return out, nil
+}

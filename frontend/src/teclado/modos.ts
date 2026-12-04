@@ -8,9 +8,10 @@ export type ModoTeclado = 'escaneo' | 'busqueda' | 'modal'
 /**
  * campo_codigo: modal con campo de código («Crear producto ahora»): la
  * lectura llena el campo. ignorar: fondo fijo, genérico, ayuda. cobro y
- * pesable: llegan en T-PC1-16 y T-PC1-12.
+ * pesable: llegan en T-PC1-16 y T-PC1-12. consultor: V (T-PC1-13, RF-30),
+ * con campo de código: la lectura llena su campo y consulta, también sin turno.
  */
-export type TipoModal = 'campo_codigo' | 'ignorar' | 'cobro' | 'pesable'
+export type TipoModal = 'campo_codigo' | 'ignorar' | 'cobro' | 'pesable' | 'consultor'
 
 export interface EstadoModos {
   modal: TipoModal | null
@@ -30,7 +31,7 @@ export const AVISO_MODAL = 'Cerrá esta ventana antes de escanear.'
 export type DestinoLectura = { tipo: 'ticket' } | { tipo: 'campo_codigo' } | { tipo: 'ignorar'; aviso: string }
 
 export function destinoLectura(e: EstadoModos & { turno: CargaTurno }): DestinoLectura {
-  if (e.modal === 'campo_codigo') return { tipo: 'campo_codigo' }
+  if (e.modal === 'campo_codigo' || e.modal === 'consultor') return { tipo: 'campo_codigo' }
   if (e.modal === 'cobro') return { tipo: 'ignorar', aviso: AVISO_COBRO }
   if (e.modal !== null) return { tipo: 'ignorar', aviso: AVISO_MODAL }
   if (e.turno !== 'abierto') return { tipo: 'ignorar', aviso: AVISO_SIN_TURNO }
