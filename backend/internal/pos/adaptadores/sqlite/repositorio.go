@@ -350,6 +350,15 @@ func (*Repositorio) ActualizarEstadoVenta(ctx context.Context, tx db.Ejecutor, v
 	return exigirUnaFila(res, err, fmt.Sprintf("actualizar estado de venta %d", v.ID), dominio.ErrTransicionInvalida)
 }
 
+// ActualizarClienteVenta asigna o quita cliente_id solo si la venta está EnCurso (7.4, RNF-14).
+func (*Repositorio) ActualizarClienteVenta(ctx context.Context, tx db.Ejecutor, ventaID int64, clienteID *int64) error {
+	res, err := tx.ExecContext(ctx, `UPDATE venta
+		SET cliente_id = ?
+		WHERE id = ? AND estado = 'EnCurso'`,
+		entero(clienteID), ventaID)
+	return exigirUnaFila(res, err, fmt.Sprintf("actualizar cliente de venta %d", ventaID), dominio.ErrTransicionInvalida)
+}
+
 // InsertarItem guarda una línea nueva de item_venta y devuelve su id.
 func (*Repositorio) InsertarItem(ctx context.Context, tx db.Ejecutor, item dominio.ItemVenta) (int64, error) {
 	res, err := tx.ExecContext(ctx, `INSERT INTO item_venta

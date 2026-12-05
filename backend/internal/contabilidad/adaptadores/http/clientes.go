@@ -1,0 +1,365 @@
+package http
+
+import (
+	"net/http"
+	"strconv"
+
+	"pos/backend/internal/contabilidad/dominio"
+	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/servidor"
+)
+
+type clienteSalida struct {
+	ID             int64   `json:"id"`
+	Nombre         string  `json:"nombre"`
+	Telefono       *string `json:"telefono"`
+	DocNro         *string `json:"doc_nro"`
+	LimiteCentavos int64   `json:"limite_centavos"`
+	SaldoCentavos  int64   `json:"saldo_centavos"`
+	EstadoDeuda    string  `json:"estado_deuda"`
+	Activo         bool    `json:"activo"`
+	CreatedAt      string  `json:"created_at"`
+	UpdatedAt      string  `json:"updated_at"`
+	DeletedAt      *string `json:"deleted_at"`
+}
+
+type respuestaCliente struct {
+	Cliente clienteSalida `json:"cliente"`
+}
+
+type respuestaListaClientes struct {
+	Clientes []clienteSalida `json:"clientes"`
+}
+
+type movimientoCCSalida struct {
+	ID            int64   `json:"id"`
+	ClienteID     int64   `json:"cliente_id"`
+	VentaID       *int64  `json:"venta_id"`
+	TurnoID       *int64  `json:"turno_id"`
+	UsuarioID     int64   `json:"usuario_id"`
+	Tipo          string  `json:"tipo"`
+	MontoCentavos int64   `json:"monto_centavos"`
+	Facturado     bool    `json:"facturado"`
+	Nota          *string `json:"nota"`
+	FechaHora     string  `json:"fecha_hora"`
+	CreatedAt     string  `json:"created_at"`
+}
+
+type respuestaMovimientos struct {
+	Cliente     clienteSalida        `json:"cliente"`
+	Movimientos []movimientoCCSalida `json:"movimientos"`
+}
+
+type deudorSalida struct {
+	Cliente          clienteSalida `json:"cliente"`
+	UltimoMovimiento string        `json:"ultimo_movimiento"`
+	DiasDeuda        int           `json:"dias_deuda"`
+}
+
+type respuestaDeudores struct {
+	Deudores []deudorSalida `json:"deudores"`
+}
+
+type pagoSalida struct {
+	ID             int64  `json:"id"`
+	VentaID        *int64 `json:"venta_id"`
+	MovimientoCCID *int64 `json:"movimiento_cc_id"`
+	DevolucionID   *int64 `json:"devolucion_id"`
+	TurnoID        int64  `json:"turno_id"`
+	Medio          string `json:"medio"`
+	MontoCentavos  int64  `json:"monto_centavos"`
+	VueltoCentavos int64  `json:"vuelto_centavos"`
+	Estado         string `json:"estado"`
+	CreatedAt      string `json:"created_at"`
+}
+
+type respuestaCobroCC struct {
+	Cliente                  clienteSalida      `json:"cliente"`
+	Movimiento               movimientoCCSalida `json:"movimiento"`
+	Pago                     pagoSalida         `json:"pago"`
+	EfectivoRecibidoCentavos int64              `json:"efectivo_recibido_centavos"`
+	SaldoAnteriorCentavos    int64              `json:"saldo_anterior_centavos"`
+	SaldoActualCentavos      int64              `json:"saldo_actual_centavos"`
+}
+
+func salidaCliente(c dominio.Cliente) clienteSalida {
+	var deleted *string
+	if c.DeletedAt != nil {
+		f := db.Fecha(*c.DeletedAt)
+		deleted = &f
+	}
+	return clienteSalida{
+		ID:             c.ID,
+		Nombre:         c.Nombre,
+		Telefono:       c.Telefono,
+		DocNro:         c.DocNro,
+		LimiteCentavos: int64(c.LimiteCentavos),
+		SaldoCentavos:  int64(c.SaldoCentavos),
+		EstadoDeuda:    string(c.EstadoDeuda),
+		Activo:         c.Activo,
+		CreatedAt:      db.Fecha(c.CreatedAt),
+		UpdatedAt:      db.Fecha(c.UpdatedAt),
+		DeletedAt:      deleted,
+	}
+}
+
+func salidaMovimientoCC(m dominio.MovimientoCC) movimientoCCSalida {
+	return movimientoCCSalida{
+		ID:            m.ID,
+		ClienteID:     m.ClienteID,
+		VentaID:       m.VentaID,
+		TurnoID:       m.TurnoID,
+		UsuarioID:     m.UsuarioID,
+		Tipo:          string(m.Tipo),
+		MontoCentavos: int64(m.MontoCentavos),
+		Facturado:     m.Facturado,
+		Nota:          m.Nota,
+		FechaHora:     db.Fecha(m.FechaHora),
+		CreatedAt:     db.Fecha(m.CreatedAt),
+	}
+}
+
+func salidaPago(p dominio.Pago) pagoSalida {
+	return pagoSalida{
+		ID:             p.ID,
+		VentaID:        p.VentaID,
+		MovimientoCCID: p.MovimientoCCID,
+		DevolucionID:   p.DevolucionID,
+		TurnoID:        p.TurnoID,
+		Medio:          p.Medio,
+		MontoCentavos:  int64(p.MontoCentavos),
+		VueltoCentavos: int64(p.VueltoCentavos),
+		Estado:         p.Estado,
+		CreatedAt:      db.Fecha(p.CreatedAt),
+	}
+}
+
+func parsearIDCliente(r *http.Request) (int64, error) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		return 0, dominio.DatosInvalidos("Ese cliente no es válido.")
+	}
+	return id, nil
+}
+
+func (m *manejador) listarClientes(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	var incluirBajas bool
+	if raw := q.Get("incluir_bajas"); raw != "" {
+		b, err := strconv.ParseBool(raw)
+		if err != nil {
+			m.responderFallo(w, r, dominio.DatosInvalidos("El parámetro incluir_bajas no es válido."))
+			return
+		}
+		incluirBajas = b
+	}
+	lista, err := m.svc.ListarClientes(r.Context(), incluirBajas, q.Get("q"))
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	out := make([]clienteSalida, 0, len(lista))
+	for _, c := range lista {
+		out = append(out, salidaCliente(c))
+	}
+	servidor.ResponderJSON(w, http.StatusOK, respuestaListaClientes{Clientes: out})
+}
+
+type crearClienteEntrada struct {
+	Nombre               *string `json:"nombre"`
+	Telefono             *string `json:"telefono"`
+	DocNro               *string `json:"doc_nro"`
+	LimiteCentavos       *int64  `json:"limite_centavos"`
+	SaldoInicialCentavos *int64  `json:"saldo_inicial_centavos"`
+}
+
+func (m *manejador) crearCliente(w http.ResponseWriter, r *http.Request) {
+	var e crearClienteEntrada
+	if err := servidor.LeerJSON(w, r, &e); err != nil || e.Nombre == nil {
+		m.responderFallo(w, r, dominio.DatosInvalidos("Los datos del cliente no son válidos."))
+		return
+	}
+	var limite, saldoInicial dinero.Centavos
+	if e.LimiteCentavos != nil {
+		limite = dinero.Centavos(*e.LimiteCentavos)
+	}
+	if e.SaldoInicialCentavos != nil {
+		saldoInicial = dinero.Centavos(*e.SaldoInicialCentavos)
+	}
+	c, err := m.svc.CrearCliente(r.Context(), dominio.DatosCliente{
+		Nombre:               *e.Nombre,
+		Telefono:             e.Telefono,
+		DocNro:               e.DocNro,
+		LimiteCentavos:       limite,
+		SaldoInicialCentavos: saldoInicial,
+	})
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusCreated, respuestaCliente{Cliente: salidaCliente(c)})
+}
+
+func (m *manejador) obtenerCliente(w http.ResponseWriter, r *http.Request) {
+	id, err := parsearIDCliente(r)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	c, err := m.svc.ObtenerCliente(r.Context(), id)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, respuestaCliente{Cliente: salidaCliente(c)})
+}
+
+type actualizarClienteEntrada struct {
+	Nombre         *string `json:"nombre"`
+	Telefono       *string `json:"telefono"`
+	DocNro         *string `json:"doc_nro"`
+	LimiteCentavos *int64  `json:"limite_centavos"`
+}
+
+func (m *manejador) actualizarCliente(w http.ResponseWriter, r *http.Request) {
+	id, err := parsearIDCliente(r)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	var e actualizarClienteEntrada
+	if err := servidor.LeerJSON(w, r, &e); err != nil || e.Nombre == nil {
+		m.responderFallo(w, r, dominio.DatosInvalidos("Los datos del cliente no son válidos."))
+		return
+	}
+	var limite dinero.Centavos
+	if e.LimiteCentavos != nil {
+		limite = dinero.Centavos(*e.LimiteCentavos)
+	}
+	c, err := m.svc.ActualizarCliente(r.Context(), id, dominio.DatosCliente{
+		Nombre:         *e.Nombre,
+		Telefono:       e.Telefono,
+		DocNro:         e.DocNro,
+		LimiteCentavos: limite,
+	})
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, respuestaCliente{Cliente: salidaCliente(c)})
+}
+
+func (m *manejador) darDeBajaCliente(w http.ResponseWriter, r *http.Request) {
+	id, err := parsearIDCliente(r)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	if err := m.svc.DarDeBajaCliente(r.Context(), id); err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (m *manejador) reactivarCliente(w http.ResponseWriter, r *http.Request) {
+	id, err := parsearIDCliente(r)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	if err := m.svc.ReactivarCliente(r.Context(), id); err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (m *manejador) movimientosCliente(w http.ResponseWriter, r *http.Request) {
+	id, err := parsearIDCliente(r)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	cli, movs, err := m.svc.MovimientosCliente(r.Context(), id)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	out := make([]movimientoCCSalida, 0, len(movs))
+	for _, mv := range movs {
+		out = append(out, salidaMovimientoCC(mv))
+	}
+	servidor.ResponderJSON(w, http.StatusOK, respuestaMovimientos{
+		Cliente:     salidaCliente(cli),
+		Movimientos: out,
+	})
+}
+
+func (m *manejador) listarDeudores(w http.ResponseWriter, r *http.Request) {
+	var minDias int
+	if raw := r.URL.Query().Get("min_dias"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 0 {
+			m.responderFallo(w, r, dominio.DatosInvalidos("Los días mínimos no son válidos."))
+			return
+		}
+		minDias = n
+	}
+	lista, err := m.svc.ListarDeudores(r.Context(), minDias)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	out := make([]deudorSalida, 0, len(lista))
+	for _, d := range lista {
+		out = append(out, deudorSalida{
+			Cliente:          salidaCliente(d.Cliente),
+			UltimoMovimiento: db.Fecha(d.UltimoMovimiento),
+			DiasDeuda:        d.DiasDeuda,
+		})
+	}
+	servidor.ResponderJSON(w, http.StatusOK, respuestaDeudores{Deudores: out})
+}
+
+type cobroCCEntrada struct {
+	MontoCentavos            *int64  `json:"monto_centavos"`
+	EfectivoRecibidoCentavos *int64  `json:"efectivo_recibido_centavos"`
+	Nota                     *string `json:"nota"`
+}
+
+func (m *manejador) cobrarCC(w http.ResponseWriter, r *http.Request) {
+	id, err := parsearIDCliente(r)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	var e cobroCCEntrada
+	if err := servidor.LeerJSON(w, r, &e); err != nil || e.MontoCentavos == nil {
+		m.responderFallo(w, r, dominio.DatosInvalidos("Los datos del cobro no son válidos."))
+		return
+	}
+	var recibido *dinero.Centavos
+	if e.EfectivoRecibidoCentavos != nil {
+		c := dinero.Centavos(*e.EfectivoRecibidoCentavos)
+		recibido = &c
+	}
+	res, err := m.svc.CobrarCuentaCorriente(r.Context(), id, dominio.PedidoCobroCC{
+		MontoCentavos:            dinero.Centavos(*e.MontoCentavos),
+		EfectivoRecibidoCentavos: recibido,
+		Nota:                     e.Nota,
+	})
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusCreated, respuestaCobroCC{
+		Cliente:                  salidaCliente(res.Cliente),
+		Movimiento:               salidaMovimientoCC(res.Movimiento),
+		Pago:                     salidaPago(res.Pago),
+		EfectivoRecibidoCentavos: int64(res.EfectivoRecibidoCentavos),
+		SaldoAnteriorCentavos:    int64(res.SaldoAnteriorCentavos),
+		SaldoActualCentavos:      int64(res.SaldoActualCentavos),
+	})
+}

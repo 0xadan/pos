@@ -1,6 +1,8 @@
 package http
 
 import (
+	"bytes"
+	"encoding/json"
 	"net/http"
 	"strconv"
 
@@ -30,24 +32,34 @@ type itemVentaSalida struct {
 	CreatedAt              string `json:"created_at"`
 }
 
+type clienteVentaSalida struct {
+	ID             int64   `json:"id"`
+	Nombre         string  `json:"nombre"`
+	Telefono       *string `json:"telefono"`
+	LimiteCentavos int64   `json:"limite_centavos"`
+	SaldoCentavos  int64   `json:"saldo_centavos"`
+	EstadoDeuda    string  `json:"estado_deuda"`
+}
+
 type ventaSalida struct {
-	ID                 int64             `json:"id"`
-	NumeroTicket       int64             `json:"numero_ticket"`
-	TurnoID            int64             `json:"turno_id"`
-	UsuarioID          int64             `json:"usuario_id"`
-	DispositivoID      int64             `json:"dispositivo_id"`
-	ClienteID          *int64            `json:"cliente_id"`
-	FechaHora          string            `json:"fecha_hora"`
-	TotalBrutoCentavos int64             `json:"total_bruto_centavos"`
-	AjustesCentavos    int64             `json:"ajustes_centavos"`
-	TotalFinalCentavos int64             `json:"total_final_centavos"`
-	Estado             string            `json:"estado"`
-	FacturarManual     bool              `json:"facturar_manual"`
-	MotivoCancelacion  *string           `json:"motivo_cancelacion"`
-	Unidades           int64             `json:"unidades"`
-	UltimoItemID       *int64            `json:"ultimo_item_id"`
-	CreatedAt          string            `json:"created_at"`
-	Items              []itemVentaSalida `json:"items"`
+	ID                 int64               `json:"id"`
+	NumeroTicket       int64               `json:"numero_ticket"`
+	TurnoID            int64               `json:"turno_id"`
+	UsuarioID          int64               `json:"usuario_id"`
+	DispositivoID      int64               `json:"dispositivo_id"`
+	ClienteID          *int64              `json:"cliente_id"`
+	Cliente            *clienteVentaSalida `json:"cliente"`
+	FechaHora          string              `json:"fecha_hora"`
+	TotalBrutoCentavos int64               `json:"total_bruto_centavos"`
+	AjustesCentavos    int64               `json:"ajustes_centavos"`
+	TotalFinalCentavos int64               `json:"total_final_centavos"`
+	Estado             string              `json:"estado"`
+	FacturarManual     bool                `json:"facturar_manual"`
+	MotivoCancelacion  *string             `json:"motivo_cancelacion"`
+	Unidades           int64               `json:"unidades"`
+	UltimoItemID       *int64              `json:"ultimo_item_id"`
+	CreatedAt          string              `json:"created_at"`
+	Items              []itemVentaSalida   `json:"items"`
 }
 
 type respuestaVenta struct {
@@ -96,6 +108,17 @@ func salidaVenta(v *dominio.Venta) *ventaSalida {
 			CreatedAt:              db.Fecha(it.CreatedAt),
 		})
 	}
+	var cli *clienteVentaSalida
+	if v.Cliente != nil {
+		cli = &clienteVentaSalida{
+			ID:             v.Cliente.ID,
+			Nombre:         v.Cliente.Nombre,
+			Telefono:       v.Cliente.Telefono,
+			LimiteCentavos: int64(v.Cliente.LimiteCentavos),
+			SaldoCentavos:  int64(v.Cliente.SaldoCentavos),
+			EstadoDeuda:    v.Cliente.EstadoDeuda,
+		}
+	}
 	return &ventaSalida{
 		ID:                 v.ID,
 		NumeroTicket:       v.NumeroTicket,
@@ -103,6 +126,7 @@ func salidaVenta(v *dominio.Venta) *ventaSalida {
 		UsuarioID:          v.UsuarioID,
 		DispositivoID:      v.DispositivoID,
 		ClienteID:          v.ClienteID,
+		Cliente:            cli,
 		FechaHora:          db.Fecha(v.FechaHora),
 		TotalBrutoCentavos: int64(v.TotalBrutoCentavos),
 		AjustesCentavos:    int64(v.AjustesCentavos),
@@ -425,4 +449,31 @@ func (m *manejador) productoRapido(w http.ResponseWriter, r *http.Request) {
 		Venta:    salidaVenta(&res.Venta),
 		Producto: salidaProductoRapido(res.Producto),
 	})
+}
+
+type asignarClienteEntrada struct {
+	ClienteID json.RawMessage `json:"cliente_id"`
+}
+
+func (m *manejador) asignarCliente(w http.ResponseWriter, r *http.Request) {
+	var e asignarClienteEntrada
+	if err := servidor.LeerJSON(w, r, &e); err != nil || len(e.ClienteID) == 0 {
+		m.responderFallo(w, r, dominio.DatosInvalidos("Indicá el cliente a asignar."))
+		return
+	}
+	var clienteID *int64
+	if !bytes.Equal(bytes.TrimSpace(e.ClienteID), []byte("null")) {
+		var id int64
+		if err := json.Unmarshal(e.ClienteID, &id); err != nil {
+			m.responderFallo(w, r, dominio.DatosInvalidos("Ese cliente no es válido."))
+			return
+		}
+		clienteID = &id
+	}
+	v, err := m.svc.AsignarCliente(r.Context(), clienteID)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, respuestaVenta{Venta: salidaVenta(v)})
 }

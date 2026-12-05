@@ -18,7 +18,8 @@
 //     'abrir_busqueda' | 'cerrar_busqueda' | 'abrir_ayuda' | 'cambiar_pestana' |
 //     'abrir_consultor' | 'elegir_resultado' | 'resultado_anterior' | 'resultado_siguiente' |
 //     'enviar_espera' | 'ver_espera' | 'espera_anterior' | 'espera_siguiente' |
-//     'no_disponible' | 'ninguna'   // T-PC1-11 / T-PC1-12 / T-PC1-13 / T-PC1-14
+//     'abrir_asignar_cliente' | 'abrir_cobro_cc' | 'cliente_anterior' | 'cliente_siguiente' |
+//     'no_disponible' | 'ninguna'   // T-PC1-11..T-PC1-15
 //   export interface TeclaCaja extends EventoTecla { repeat: boolean }   // EventoTecla de ./teclasVerificar
 //   export interface ContextoCaja {
 //     turno: 'cargando' | 'sin_turno' | 'abierto' | 'error'
@@ -34,6 +35,9 @@
 //     busqueda?: boolean       // modo Búsqueda abierto (A/M/B)
 //     ayudaAbierta?: boolean   // el modal abierto es la ayuda H (va con modalAbierto: true)
 //     esperaAbierta?: boolean  // el modal abierto es Tickets en espera Q (T-PC1-14, va con modalAbierto: true)
+//     clienteAbierto?: boolean // el modal abierto es Asignar cliente W (T-PC1-15, va con modalAbierto: true)
+//     cobroCCAbierto?: boolean // el modal abierto es Cobro CC Alt+W (T-PC1-15, va con modalAbierto: true)
+//     fiadoHabilitado?: boolean // feature flag fiado_enabled (default true si se omite; T-PC1-15)
 //     enRafaga?: boolean       // el detector del lector marcó la tecla como parte de una ráfaga
 //   }
 //   // frontend/src/teclado/acciones.ts:
@@ -41,6 +45,7 @@
 //     // en T-PC1-12 suma: panel_pestana_1..panel_pestana_5
 //     // en T-PC1-13 suma: consultar_precio
 //     // en T-PC1-14 suma: enviar_espera, ver_espera
+//     // en T-PC1-15 suma: asignar_cliente, cobro_cuenta_corriente
 //   export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja
 //   export function pestanaDeAccion(accion: string): number | null // 0..4 para panel_pestana_1..5
 //   // T-PC1-10 / T-PC1-12 (RF-27, Sección 5, CP-01, RN-20, RF-63, RNF-12):
@@ -388,15 +393,17 @@ const AYUDA: ContextoCaja = { ...ESCANEO, modalAbierto: true, ayudaAbierta: true
 
 // RF-27 hueco 7: acciones implementadas en esta versión (las demás se ven
 // deshabilitadas en la ayuda y avisan «Todavía no está disponible.»).
-describe('teclado caja: acciones implementadas en T-PC1-14', () => {
-  it('son exactamente las de esta versión (incluye enviar_espera y ver_espera)', () => {
+describe('teclado caja: acciones implementadas en T-PC1-15', () => {
+  it('son exactamente las de esta versión (incluye asignar_cliente y cobro_cuenta_corriente)', () => {
     expect([...ACCIONES_IMPLEMENTADAS].sort()).toEqual(
       [
+        'asignar_cliente',
         'ayuda',
         'borrar_item',
         'buscar_articulo',
         'buscar_nombre',
         'buscar_referencia',
+        'cobro_cuenta_corriente',
         'consultar_precio',
         'enviar_espera',
         'fondo_fijo',
@@ -483,11 +490,11 @@ describe('teclado caja: A, M y B abren la Búsqueda', () => {
 describe('teclado caja: teclas todavía no disponibles', () => {
   it('comandos de PC-1 sin hacer y de otras etapas avisan', () => {
     const teclas: TeclaCaja[] = [
-      t('r'), t('e'), t('d'), t('g'), t('w'), t('y'), t('x'), t('z'), t('p'),
+      t('r'), t('e'), t('d'), t('g'), t('y'), t('x'), t('z'), t('p'),
       t('c'), // PC-3
       t('u'), // PC-4
       t(' '), t('F2'), t('F6'), t('F11'),
-      t('w', { alt: true }), t('e', { alt: true }), t('t', { alt: true }), t('z', { alt: true }), t('i', { alt: true }),
+      t('e', { alt: true }), t('t', { alt: true }), t('z', { alt: true }), t('i', { alt: true }),
     ]
     for (const k of teclas) {
       expect(accionCaja(k, ESCANEO), JSON.stringify(k)).toBe('no_disponible')
@@ -841,5 +848,110 @@ describe('teclado caja: tickets en espera F3 y Q (T-PC1-14)', () => {
     const filas = filasAyuda(ATAJOS, ACCIONES_IMPLEMENTADAS)
     expect(filas.find((f) => f.accion === 'ver_espera')).toMatchObject({ disponible: true, nota: null, tecla: 'Q' })
     expect(filas.find((f) => f.accion === 'enviar_espera')).toMatchObject({ disponible: true, nota: null, tecla: 'F3' })
+  })
+})
+
+// ---------------------------------------------------------------------------
+// T-PC1-15: clientes y cuenta corriente (W asignar_cliente, Alt+W
+// cobro_cuenta_corriente), modales clienteAbierto/cobroCCAbierto y fiado_enabled.
+// ---------------------------------------------------------------------------
+
+// RF-21, RF-27, RN-15, CP-46, RNF-16, 10.5: W y Alt+W operan en Escaneo con
+// turno abierto cuando fiadoHabilitado !== false; con fiadoHabilitado === false
+// devuelven no_disponible; modales de cliente/CC aíslan letras y navegan ↑/↓.
+describe('teclado caja: clientes W y Alt+W (T-PC1-15)', () => {
+  const CLIENTE_MODAL: ContextoCaja = { ...ESCANEO, modalAbierto: true, clienteAbierto: true }
+  const COBRO_CC_MODAL: ContextoCaja = { ...ESCANEO, modalAbierto: true, cobroCCAbierto: true }
+
+  it('W → abrir_asignar_cliente y Alt+W → abrir_cobro_cc en Escaneo con turno abierto', () => {
+    expect(accionCaja(t('w'), ESCANEO)).toBe('abrir_asignar_cliente')
+    expect(accionCaja(t('W'), ESCANEO)).toBe('abrir_asignar_cliente')
+    expect(accionCaja(t('W', { shift: true }), ESCANEO)).toBe('abrir_asignar_cliente')
+    expect(accionCaja(t('w', { alt: true }), ESCANEO)).toBe('abrir_cobro_cc')
+    expect(accionCaja(t('W', { alt: true }), ESCANEO)).toBe('abrir_cobro_cc')
+  })
+
+  it('con fiadoHabilitado=false, W y Alt+W devuelven no_disponible en Escaneo con turno abierto', () => {
+    const SIN_FIADO: ContextoCaja = { ...ESCANEO, fiadoHabilitado: false }
+    expect(accionCaja(t('w'), SIN_FIADO)).toBe('no_disponible')
+    expect(accionCaja(t('w', { alt: true }), SIN_FIADO)).toBe('no_disponible')
+  })
+
+  it('se ignoran sin turno, cargando, error, repetidas, con Ctrl/Meta, en ráfaga o sin mapa', () => {
+    for (const turno of ['sin_turno', 'cargando', 'error'] as const) {
+      expect(accionCaja(t('w'), { ...ESCANEO, turno }), `w ${turno}`).toBe('ninguna')
+      expect(accionCaja(t('w', { alt: true }), { ...ESCANEO, turno }), `Alt+w ${turno}`).toBe('ninguna')
+    }
+    expect(accionCaja(t('w', { repeat: true }), ESCANEO)).toBe('ninguna')
+    expect(accionCaja(t('w', { alt: true, repeat: true }), ESCANEO)).toBe('ninguna')
+    expect(accionCaja(t('w', { ctrl: true }), ESCANEO)).toBe('ninguna')
+    expect(accionCaja(t('w', { meta: true }), ESCANEO)).toBe('ninguna')
+    expect(accionCaja(t('w', { ctrl: true, alt: true }), ESCANEO)).toBe('ninguna')
+    expect(accionCaja(t('w'), { ...ESCANEO, enRafaga: true })).toBe('ninguna')
+    expect(accionCaja(t('W'), { ...ESCANEO, enRafaga: true })).toBe('ninguna')
+    expect(accionCaja(t('w'), { ...ESCANEO, mapa: null })).toBe('ninguna')
+    expect(accionCaja(t('w', { alt: true }), { ...ESCANEO, mapa: null })).toBe('ninguna')
+  })
+
+  it('en Búsqueda W escribe letra (ninguna) y Alt+W no abre cobro CC', () => {
+    expect(accionCaja(t('w'), BUSQUEDA)).toBe('ninguna')
+    expect(accionCaja(t('W', { shift: true }), BUSQUEDA)).toBe('ninguna')
+    expect(accionCaja(t('w', { alt: true }), BUSQUEDA)).toBe('ninguna')
+  })
+
+  it('en clienteAbierto: ↑/↓ navegan (incl. repeat), Enter confirma, Esc/Alt+V cancelan y letras se ignoran', () => {
+    expect(accionCaja(t('ArrowUp'), CLIENTE_MODAL)).toBe('cliente_anterior')
+    expect(accionCaja(t('ArrowUp', { repeat: true }), CLIENTE_MODAL)).toBe('cliente_anterior')
+    expect(accionCaja(t('ArrowDown'), CLIENTE_MODAL)).toBe('cliente_siguiente')
+    expect(accionCaja(t('ArrowDown', { repeat: true }), CLIENTE_MODAL)).toBe('cliente_siguiente')
+    expect(accionCaja(t('ArrowUp', { ctrl: true }), CLIENTE_MODAL)).toBe('ninguna')
+    expect(accionCaja(t('ArrowDown', { alt: true }), CLIENTE_MODAL)).toBe('ninguna')
+
+    expect(accionCaja(t('Enter'), CLIENTE_MODAL)).toBe('confirmar')
+    expect(accionCaja(t('Enter', { repeat: true }), CLIENTE_MODAL)).toBe('ninguna')
+    expect(accionCaja(t('Escape'), CLIENTE_MODAL)).toBe('cancelar')
+    expect(accionCaja(t('v', { alt: true }), CLIENTE_MODAL)).toBe('cancelar')
+    for (const k of [t('w'), t('a'), t('m'), t('f'), t('Delete'), t('w', { alt: true })]) {
+      expect(accionCaja(k, CLIENTE_MODAL), JSON.stringify(k)).toBe('ninguna')
+    }
+    const CLIENTE_ENVIANDO: ContextoCaja = { ...CLIENTE_MODAL, enviando: true }
+    for (const k of [t('ArrowUp'), t('ArrowDown'), t('Enter'), t('Escape'), t('v', { alt: true })]) {
+      expect(accionCaja(k, CLIENTE_ENVIANDO), `enviando ${k.key}`).toBe('ninguna')
+    }
+  })
+
+  it('en cobroCCAbierto: Enter confirma, Esc/Alt+V cancelan y letras/flechas van al modal', () => {
+    expect(accionCaja(t('Enter'), COBRO_CC_MODAL)).toBe('confirmar')
+    expect(accionCaja(t('Enter', { repeat: true }), COBRO_CC_MODAL)).toBe('ninguna')
+    expect(accionCaja(t('Escape'), COBRO_CC_MODAL)).toBe('cancelar')
+    expect(accionCaja(t('v', { alt: true }), COBRO_CC_MODAL)).toBe('cancelar')
+    for (const k of [t('w'), t('f'), t('m'), t('ArrowUp'), t('ArrowDown'), t('Delete')]) {
+      expect(accionCaja(k, COBRO_CC_MODAL), k.key).toBe('ninguna')
+    }
+    expect(accionCaja(t('Enter'), { ...COBRO_CC_MODAL, enviando: true })).toBe('ninguna')
+    expect(accionCaja(t('Escape'), { ...COBRO_CC_MODAL, enviando: true })).toBe('ninguna')
+  })
+
+  it('respeta reasignación en el mapa y marca asignar_cliente/cobro_cuenta_corriente habilitadas en ayuda H', () => {
+    const MAPA_REASIGNADO = crearMapa(
+      ATAJOS.map((a) => {
+        if (a.accion === 'asignar_cliente') return { ...a, tecla: 'F9' }
+        if (a.accion === 'cobro_cuenta_corriente') return { ...a, tecla: 'Alt+K' }
+        return a
+      }),
+    )
+    const R: ContextoCaja = { ...ESCANEO, mapa: MAPA_REASIGNADO }
+    expect(accionCaja(t('F9'), R)).toBe('abrir_asignar_cliente')
+    expect(accionCaja(t('w'), R)).toBe('ninguna')
+    expect(accionCaja(t('k', { alt: true }), R)).toBe('abrir_cobro_cc')
+    expect(accionCaja(t('w', { alt: true }), R)).toBe('ninguna')
+
+    const filas = filasAyuda(ATAJOS, ACCIONES_IMPLEMENTADAS)
+    expect(filas.find((f) => f.accion === 'asignar_cliente')).toMatchObject({ disponible: true, nota: null, tecla: 'W' })
+    expect(filas.find((f) => f.accion === 'cobro_cuenta_corriente')).toMatchObject({
+      disponible: true,
+      nota: null,
+      tecla: 'Alt+W',
+    })
   })
 })

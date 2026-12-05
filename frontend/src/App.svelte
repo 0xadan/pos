@@ -5,6 +5,7 @@
   import { onMount } from 'svelte'
   import IndicadorConexion from './components/IndicadorConexion.svelte'
   import CajaPC from './views/CajaPC.svelte'
+  import Clientes from './views/Clientes.svelte'
   import Emparejar from './views/Emparejar.svelte'
   import PruebaRam from './views/PruebaRam.svelte'
   import PruebaTeclas from './views/PruebaTeclas.svelte'
@@ -52,6 +53,8 @@
       <PruebaRam />
     {:else if ruta.actual === 'prueba-teclas'}
       <PruebaTeclas />
+    {:else if ruta.actual === 'clientes'}
+      <Clientes />
     {:else}
       <CajaPC />
     {/if}

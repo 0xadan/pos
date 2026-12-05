@@ -15,10 +15,26 @@ func (e *Error) Error() string { return e.Codigo + ": " + e.Mensaje }
 // CodigoDatosInvalidos es el código de API de un dato mal cargado (400).
 const CodigoDatosInvalidos = "datos_invalidos"
 
-// Errores fijos del turno de caja. Se comparan con errors.Is (identidad).
+// CodigoNoExiste es el código de API de un recurso inexistente (404).
+const CodigoNoExiste = "no_existe"
+
+// DatosInvalidos devuelve un error datos_invalidos con mensaje para el cajero.
+func DatosInvalidos(mensaje string) *Error {
+	return &Error{CodigoDatosInvalidos, mensaje}
+}
+
+// Errores fijos de contabilidad. Se comparan con errors.Is (identidad).
 var (
-	ErrFondoInvalido = &Error{CodigoDatosInvalidos, "El fondo fijo tiene que ser un importe entre $0 y $100.000.000."}
-	ErrTurnoAbierto  = &Error{"turno_abierto", "La caja ya está abierta."}
-	ErrSinTurno      = &Error{"sin_turno", "Abrí la caja con F antes de vender."}
-	ErrFaltaDueno    = &Error{"falta_dueno", "Primero configurá el PIN del Dueño."}
+	ErrFondoInvalido      = &Error{CodigoDatosInvalidos, "El fondo fijo tiene que ser un importe entre $0 y $100.000.000."}
+	ErrTurnoAbierto       = &Error{"turno_abierto", "La caja ya está abierta."}
+	ErrSinTurno           = &Error{"sin_turno", "Abrí la caja con F antes de vender."}
+	ErrFaltaDueno         = &Error{"falta_dueno", "Primero configurá el PIN del Dueño."}
+	ErrClienteNoExiste    = &Error{CodigoNoExiste, "Ese cliente no existe."}
+	ErrDocRepetido        = &Error{"doc_repetido", "Ya hay un cliente activo con ese DNI o CUIT."}
+	ErrClienteInactivo    = &Error{"cliente_inactivo", "Ese cliente está dado de baja."}
+	ErrClienteYaActivo    = &Error{"cliente_ya_activo", "Ese cliente ya está activo."}
+	ErrClienteConSaldo    = &Error{"cliente_con_saldo", "No podés dar de baja un cliente con saldo pendiente."}
+	ErrSinDeuda           = &Error{"sin_deuda", "Ese cliente no tiene deuda para cobrar."}
+	ErrAbonoSuperaDeuda   = &Error{"abono_supera_deuda", "El monto a cobrar no puede superar la deuda actual."}
+	ErrFiadoDeshabilitado = &Error{"no_disponible", "La cuenta corriente está deshabilitada."}
 )

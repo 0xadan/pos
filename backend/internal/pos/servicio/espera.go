@@ -51,6 +51,9 @@ func (s *Servicio) PausarTicketEnCurso(ctx context.Context) (ResultadoPausa, err
 		if err != nil {
 			return err
 		}
+		if err := s.hidratarCliente(ctx, tx, v); err != nil {
+			return err
+		}
 		out = ResultadoPausa{Pausada: *v, EnEspera: enEspera}
 		return nil
 	})
@@ -75,6 +78,11 @@ func (s *Servicio) ListarTicketsEnEspera(ctx context.Context) ([]dominio.Venta, 
 		lista, err := s.repo.ListarPausadas(ctx, q, disp.ID)
 		if err != nil {
 			return err
+		}
+		for i := range lista {
+			if err := s.hidratarCliente(ctx, q, &lista[i]); err != nil {
+				return err
+			}
 		}
 		out = lista
 		return nil
@@ -136,6 +144,14 @@ func (s *Servicio) RetomarTicketEnEspera(ctx context.Context, ventaID int64) (Re
 
 		if err := s.repo.ActualizarEstadoVenta(ctx, tx, *elegida, dominio.VentaPausada); err != nil {
 			return err
+		}
+		if err := s.hidratarCliente(ctx, tx, elegida); err != nil {
+			return err
+		}
+		if autoPausada != nil {
+			if err := s.hidratarCliente(ctx, tx, autoPausada); err != nil {
+				return err
+			}
 		}
 		enEspera, err := s.repo.ContarPausadas(ctx, tx, disp.ID)
 		if err != nil {

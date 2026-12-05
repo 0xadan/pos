@@ -1,0 +1,399 @@
+// RF-21 (ABM clientes, saldo = SUM(movimiento_cc), cobros CC como PAGO),
+// RF-71 (límite y lista de deudores ordenada por mayor deuda), RN-22 (suma de
+// efectivo esperado del turno), CP-29, RNF-12 (enteros en centavos), RNF-14,
+// RNF-15 (UTC): pruebas de integración del repositorio SQLite de contabilidad.
+// Plan T-PC1-15.
+//
+// Contrato que asumen estas pruebas (backend/internal/contabilidad/adaptadores/sqlite + dominio):
+//
+//	dominio:
+//		type Cliente struct {
+//			ID             int64
+//			Nombre         string
+//			Telefono       *string
+//			DocNro         *string
+//			LimiteCentavos dinero.Centavos
+//			SaldoCentavos  dinero.Centavos
+//			EstadoDeuda    EstadoDeuda
+//			Activo         bool
+//			CreatedAt      time.Time
+//			UpdatedAt      time.Time
+//			DeletedAt      *time.Time
+//		}
+//		type TipoMovimientoCC string // "CARGO" | "PAGO" | "AJUSTE" | "SALDO_INICIAL"
+//		type MovimientoCC struct {
+//			ID            int64
+//			ClienteID     int64
+//			VentaID       *int64
+//			TurnoID       *int64
+//			UsuarioID     int64
+//			Tipo          TipoMovimientoCC
+//			MontoCentavos dinero.Centavos
+//			Facturado     bool
+//			Nota          *string
+//			FechaHora     time.Time
+//			CreatedAt     time.Time
+//		}
+//		type Pago struct {
+//			ID             int64
+//			VentaID        *int64
+//			MovimientoCCID *int64
+//			DevolucionID   *int64
+//			TurnoID        int64
+//			Medio          string
+//			MontoCentavos  dinero.Centavos
+//			VueltoCentavos dinero.Centavos
+//			Estado         string
+//			CreatedAt      time.Time
+//		}
+//		type Deudor struct {
+//			Cliente          Cliente
+//			UltimoMovimiento time.Time
+//			DiasDeuda        int
+//		}
+//		type EfectivoEsperadoTurno struct {
+//			TurnoID                      int64
+//			FondoFijoCentavos            dinero.Centavos
+//			PagosEfectivoVentasCentavos  dinero.Centavos
+//			CobrosCCEfectivoCentavos     dinero.Centavos
+//			DevolucionesEfectivoCentavos dinero.Centavos
+//			EsperadoEfectivoCentavos     dinero.Centavos
+//		}
+//
+//	sqlite.Repositorio:
+//		InsertarCliente(ctx, q, d dominio.DatosCliente, ahora time.Time) (int64, error)
+//		ObtenerClientePorID(ctx, q, id int64) (dominio.Cliente, error)
+//		ListarClientes(ctx, q, incluirBajas bool, texto string) ([]dominio.Cliente, error)
+//		ActualizarCliente(ctx, q, id int64, d dominio.DatosCliente, ahora time.Time) error
+//		DarDeBajaCliente(ctx, q, id int64, ahora time.Time) error
+//		ReactivarCliente(ctx, q, id int64, ahora time.Time) error
+//		InsertarMovimientoCC(ctx, q, m dominio.MovimientoCC) (int64, error)
+//		ListarMovimientosCC(ctx, q, clienteID int64) ([]dominio.MovimientoCC, error) // fecha_hora DESC, id DESC
+//		ListarDeudores(ctx, q) ([]dominio.Deudor, error) // activos con saldo > 0, saldo DESC, id ASC
+//		InsertarPagoCC(ctx, q, p dominio.Pago) (int64, error)
+//		EfectivoEsperadoTurno(ctx, q, turnoID int64) (dominio.EfectivoEsperadoTurno, error)
+package sqlite_test
+
+import (
+	"errors"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"pos/backend/internal/contabilidad/adaptadores/sqlite"
+	"pos/backend/internal/contabilidad/dominio"
+	"pos/backend/internal/shared/db"
+	"pos/backend/migrations"
+)
+
+func ptr[T any](v T) *T { return &v }
+
+func abrirBase(t *testing.T) (*db.Base, int64, int64) {
+	t.Helper()
+	b, err := db.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"), migrations.Archivos)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = b.Cerrar() })
+
+	const ahora = "2026-12-02T00:30:00.000Z"
+	r, err := b.Escritor().ExecContext(t.Context(), `INSERT INTO usuario
+		(nombre, rol, intentos_fallidos, activo, created_at, updated_at) VALUES ('Dueño', 'DUENO', 0, 1, ?, ?)`, ahora, ahora)
+	if err != nil {
+		t.Fatal(err)
+	}
+	usuario, _ := r.LastInsertId()
+	var caja int64
+	if err := b.Escritor().QueryRowContext(t.Context(), "SELECT id FROM dispositivo WHERE nombre = 'Caja PC'").Scan(&caja); err != nil {
+		t.Fatal(err)
+	}
+	return b, usuario, caja
+}
+
+// RF-21, RF-71, RNF-14, RNF-15: ABM de clientes, doc_nro único solo entre
+// activos, búsqueda normalizada sin mayúsculas ni tildes, baja y reactivación.
+func TestSQLiteClientes_CRUDUnicidadYBusqueda(t *testing.T) {
+	b, usuario, caja := abrirBase(t)
+	repo := sqlite.NuevoRepositorio(b)
+	t0 := time.Date(2026, 12, 2, 0, 30, 0, 0, time.UTC)
+
+	juanID, err := repo.InsertarCliente(t.Context(), b.Escritor(), dominio.DatosCliente{
+		Nombre:         "Juan Pérez",
+		Telefono:       ptr("11-5555-1234"),
+		DocNro:         ptr("30111222"),
+		LimiteCentavos: 2_000_000,
+	}, t0)
+	if err != nil {
+		t.Fatalf("InsertarCliente Juan: %v", err)
+	}
+	anaID, err := repo.InsertarCliente(t.Context(), b.Escritor(), dominio.DatosCliente{
+		Nombre: "Ana Álvarez",
+	}, t0)
+	if err != nil {
+		t.Fatalf("InsertarCliente Ana sin doc: %v", err)
+	}
+	// Segundo cliente sin doc_nro no choca.
+	sinDocID, err := repo.InsertarCliente(t.Context(), b.Escritor(), dominio.DatosCliente{
+		Nombre: "Carlos Gómez",
+	}, t0)
+	if err != nil {
+		t.Fatalf("InsertarCliente Carlos sin doc: %v", err)
+	}
+	// Doc repetido entre activos falla con ErrDocRepetido.
+	if _, err := repo.InsertarCliente(t.Context(), b.Escritor(), dominio.DatosCliente{
+		Nombre: "Duplicado",
+		DocNro: ptr("30111222"),
+	}, t0); !errors.Is(err, dominio.ErrDocRepetido) {
+		t.Fatalf("doc duplicado = %v; quiero ErrDocRepetido", err)
+	}
+
+	// Obtener por ID y inexistente.
+	juan, err := repo.ObtenerClientePorID(t.Context(), b.Lector(), juanID)
+	if err != nil {
+		t.Fatalf("ObtenerClientePorID: %v", err)
+	}
+	if juan.Nombre != "Juan Pérez" || juan.LimiteCentavos != 2_000_000 || !juan.Activo || juan.SaldoCentavos != 0 {
+		t.Errorf("juan = %+v", juan)
+	}
+	if _, err := repo.ObtenerClientePorID(t.Context(), b.Lector(), 9999); !errors.Is(err, dominio.ErrClienteNoExiste) {
+		t.Errorf("inexistente = %v; quiero ErrClienteNoExiste", err)
+	}
+
+	// Búsqueda normalizada por nombre (sin tildes ni mayúsculas), DNI y teléfono.
+	for _, q := range []string{"perez", "JUAN", "30111", "5555"} {
+		res, err := repo.ListarClientes(t.Context(), b.Lector(), false, q)
+		if err != nil {
+			t.Fatalf("ListarClientes(%q): %v", q, err)
+		}
+		if len(res) != 1 || res[0].ID != juanID {
+			t.Errorf("ListarClientes(%q) = %+v; quiero solo Juan (%d)", q, res, juanID)
+		}
+	}
+	if res, err := repo.ListarClientes(t.Context(), b.Lector(), false, "alvarez"); err != nil || len(res) != 1 || res[0].ID != anaID {
+		t.Errorf("ListarClientes(alvarez) = %+v, %v", res, err)
+	}
+
+	// Actualizar cliente y validar doc_nro repetido al editar.
+	t1 := t0.Add(time.Minute)
+	if err := repo.ActualizarCliente(t.Context(), b.Escritor(), sinDocID, dominio.DatosCliente{
+		Nombre: "Carlos Gómez",
+		DocNro: ptr("30111222"),
+	}, t1); !errors.Is(err, dominio.ErrDocRepetido) {
+		t.Errorf("editar con doc ajeno = %v; quiero ErrDocRepetido", err)
+	}
+	if err := repo.ActualizarCliente(t.Context(), b.Escritor(), juanID, dominio.DatosCliente{
+		Nombre:         "Juan Carlos Pérez",
+		Telefono:       ptr("11-4444-0000"),
+		DocNro:         ptr("30111222"),
+		LimiteCentavos: 3_000_000,
+	}, t1); err != nil {
+		t.Fatalf("ActualizarCliente: %v", err)
+	}
+
+	// Dar de baja con saldo 0 OK; inactivo no aparece salvo incluirBajas=true; su doc_nro queda libre.
+	if err := repo.DarDeBajaCliente(t.Context(), b.Escritor(), juanID, t1); err != nil {
+		t.Fatalf("DarDeBajaCliente sin saldo: %v", err)
+	}
+	if err := repo.DarDeBajaCliente(t.Context(), b.Escritor(), juanID, t1); !errors.Is(err, dominio.ErrClienteInactivo) {
+		t.Errorf("segunda baja = %v; quiero ErrClienteInactivo", err)
+	}
+	if err := repo.ActualizarCliente(t.Context(), b.Escritor(), juanID, dominio.DatosCliente{Nombre: "X"}, t1); !errors.Is(err, dominio.ErrClienteInactivo) {
+		t.Errorf("editar inactivo = %v; quiero ErrClienteInactivo", err)
+	}
+	activos, err := repo.ListarClientes(t.Context(), b.Lector(), false, "")
+	if err != nil || len(activos) != 2 {
+		t.Errorf("activos = %d, %v; quiero 2", len(activos), err)
+	}
+	todos, err := repo.ListarClientes(t.Context(), b.Lector(), true, "")
+	if err != nil || len(todos) != 3 {
+		t.Errorf("todos = %d, %v; quiero 3", len(todos), err)
+	}
+
+	// Otro cliente activo toma el doc_nro del dado de baja; luego reactivar Juan falla con ErrDocRepetido.
+	if err := repo.ActualizarCliente(t.Context(), b.Escritor(), anaID, dominio.DatosCliente{
+		Nombre: "Ana Álvarez",
+		DocNro: ptr("30111222"),
+	}, t1); err != nil {
+		t.Fatalf("reusar doc de inactivo: %v", err)
+	}
+	if err := repo.ReactivarCliente(t.Context(), b.Escritor(), juanID, t1); !errors.Is(err, dominio.ErrDocRepetido) {
+		t.Errorf("reactivar con doc tomado = %v; quiero ErrDocRepetido", err)
+	}
+	// Liberar doc de Ana y reactivar Juan OK.
+	if err := repo.ActualizarCliente(t.Context(), b.Escritor(), anaID, dominio.DatosCliente{Nombre: "Ana Álvarez"}, t1); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.ReactivarCliente(t.Context(), b.Escritor(), juanID, t1); err != nil {
+		t.Fatalf("ReactivarCliente: %v", err)
+	}
+	if err := repo.ReactivarCliente(t.Context(), b.Escritor(), juanID, t1); !errors.Is(err, dominio.ErrClienteYaActivo) {
+		t.Errorf("reactivar activo = %v; quiero ErrClienteYaActivo", err)
+	}
+
+	// Baja con saldo != 0 devuelve ErrClienteConSaldo.
+	if _, err := repo.InsertarMovimientoCC(t.Context(), b.Escritor(), dominio.MovimientoCC{
+		ClienteID: juanID, UsuarioID: usuario, Tipo: dominio.MovSaldoInicial,
+		MontoCentavos: 500_000, FechaHora: t1, CreatedAt: t1,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.DarDeBajaCliente(t.Context(), b.Escritor(), juanID, t1); !errors.Is(err, dominio.ErrClienteConSaldo) {
+		t.Errorf("baja con saldo = %v; quiero ErrClienteConSaldo", err)
+	}
+	_ = caja
+}
+
+// RF-21, RF-71, RN-22, CP-29, RNF-12, RNF-14: saldo como SUM(movimiento_cc),
+// lista de deudores ordenada por mayor deuda y fórmula RN-22 de efectivo esperado.
+func TestSQLiteClientes_MovimientosDeudoresYEfectivoEsperadoRN22(t *testing.T) {
+	b, usuario, caja := abrirBase(t)
+	repo := sqlite.NuevoRepositorio(b)
+	t0 := time.Date(2026, 12, 2, 0, 30, 0, 0, time.UTC)
+
+	// Turno 1 cerrado con un pago de efectivo viejo que NO debe entrar en el turno 2.
+	t1ID, err := repo.InsertarTurno(t.Context(), b.Escritor(), usuario, caja, dominio.Turno{
+		Estado: dominio.EstadoAbierto, FondoFijoCentavos: 1_000_000, Apertura: t0,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Escritor().ExecContext(t.Context(),
+		"UPDATE caja_turno SET estado = 'CERRADO', cierre = ? WHERE id = ?", db.Fecha(t0.Add(time.Minute)), t1ID); err != nil {
+		t.Fatal(err)
+	}
+
+	// Turno 2 abierto con fondo $20.000.
+	t2Ap := t0.Add(2 * time.Minute)
+	t2ID, err := repo.InsertarTurno(t.Context(), b.Escritor(), usuario, caja, dominio.Turno{
+		Estado: dominio.EstadoAbierto, FondoFijoCentavos: 2_000_000, Apertura: t2Ap,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	juanID, err := repo.InsertarCliente(t.Context(), b.Escritor(), dominio.DatosCliente{
+		Nombre: "Juan Pérez", LimiteCentavos: 2_000_000,
+	}, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mariaID, err := repo.InsertarCliente(t.Context(), b.Escritor(), dominio.DatosCliente{
+		Nombre: "María Gómez", LimiteCentavos: 2_000_000,
+	}, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	carlosID, err := repo.InsertarCliente(t.Context(), b.Escritor(), dominio.DatosCliente{
+		Nombre: "Carlos Al Día",
+	}, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Juan: +$15.000 inicial y -$10.000 pago -> saldo $5.000.
+	if _, err := repo.InsertarMovimientoCC(t.Context(), b.Escritor(), dominio.MovimientoCC{
+		ClienteID: juanID, UsuarioID: usuario, Tipo: dominio.MovSaldoInicial,
+		MontoCentavos: 1_500_000, FechaHora: t0.Add(-48 * time.Hour), CreatedAt: t0,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	movPagoJuan, err := repo.InsertarMovimientoCC(t.Context(), b.Escritor(), dominio.MovimientoCC{
+		ClienteID: juanID, TurnoID: &t2ID, UsuarioID: usuario, Tipo: dominio.MovPago,
+		MontoCentavos: -1_000_000, Nota: ptr("Abono parcial"), FechaHora: t2Ap.Add(time.Minute), CreatedAt: t2Ap.Add(time.Minute),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.InsertarPagoCC(t.Context(), b.Escritor(), dominio.Pago{
+		MovimientoCCID: &movPagoJuan, TurnoID: t2ID, Medio: "EFECTIVO",
+		MontoCentavos: 1_000_000, VueltoCentavos: 1_000_000, Estado: "APROBADO", CreatedAt: t2Ap.Add(time.Minute),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// María: +$12.000 -> saldo $12.000 (mayor deuda que Juan).
+	if _, err := repo.InsertarMovimientoCC(t.Context(), b.Escritor(), dominio.MovimientoCC{
+		ClienteID: mariaID, UsuarioID: usuario, Tipo: dominio.MovSaldoInicial,
+		MontoCentavos: 1_200_000, FechaHora: t0.Add(-240 * time.Hour), CreatedAt: t0,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Carlos: +$5.000 y -$5.000 -> saldo $0 (no aparece en deudores).
+	if _, err := repo.InsertarMovimientoCC(t.Context(), b.Escritor(), dominio.MovimientoCC{
+		ClienteID: carlosID, UsuarioID: usuario, Tipo: dominio.MovSaldoInicial,
+		MontoCentavos: 500_000, FechaHora: t0, CreatedAt: t0,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.InsertarMovimientoCC(t.Context(), b.Escritor(), dominio.MovimientoCC{
+		ClienteID: carlosID, TurnoID: &t2ID, UsuarioID: usuario, Tipo: dominio.MovPago,
+		MontoCentavos: -500_000, FechaHora: t2Ap.Add(2 * time.Minute), CreatedAt: t2Ap.Add(2 * time.Minute),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Movimientos de Juan: orden fecha_hora DESC, id DESC.
+	movs, err := repo.ListarMovimientosCC(t.Context(), b.Lector(), juanID)
+	if err != nil {
+		t.Fatalf("ListarMovimientosCC: %v", err)
+	}
+	if len(movs) != 2 || movs[0].Tipo != dominio.MovPago || movs[0].MontoCentavos != -1_000_000 ||
+		movs[1].Tipo != dominio.MovSaldoInicial || movs[1].MontoCentavos != 1_500_000 {
+		t.Errorf("movimientos = %+v", movs)
+	}
+
+	// Deudores: [María $12.000, Juan $5.000]; Carlos fuera.
+	deudores, err := repo.ListarDeudores(t.Context(), b.Lector())
+	if err != nil {
+		t.Fatalf("ListarDeudores: %v", err)
+	}
+	if len(deudores) != 2 || deudores[0].Cliente.ID != mariaID || deudores[0].Cliente.SaldoCentavos != 1_200_000 ||
+		deudores[1].Cliente.ID != juanID || deudores[1].Cliente.SaldoCentavos != 500_000 {
+		t.Errorf("deudores = %+v; quiero [María $12.000, Juan $5.000]", deudores)
+	}
+
+	// Sembrar pagos adicionales en SQL para verificar filtros RN-22:
+	// - venta en efectivo APROBADO ($3.000) -> suma
+	// - devolución en efectivo APROBADO (-$500) -> suma (resta)
+	// - transferencia APROBADO ($5.000) -> NO suma
+	// - efectivo PENDIENTE ($4.000) -> NO suma
+	// - efectivo ANULADO ($2.000) -> NO suma
+	// - efectivo APROBADO en turno 1 ($9.000) -> NO suma
+	fStr := db.Fecha(t2Ap.Add(3 * time.Minute))
+	rV, err := b.Escritor().ExecContext(t.Context(), `INSERT INTO venta
+		(numero_ticket, turno_id, usuario_id, dispositivo_id, fecha_hora, total_bruto_centavos, ajustes_centavos, total_final_centavos, estado, facturar_manual, created_at)
+		VALUES (1, ?, ?, ?, ?, 300000, 0, 300000, 'Confirmada', 0, ?)`, t2ID, usuario, caja, fStr, fStr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ventaID, _ := rV.LastInsertId()
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO pago (venta_id, turno_id, medio, monto_centavos, vuelto_centavos, estado, created_at) VALUES (?, ?, 'EFECTIVO', 300000, 200000, 'APROBADO', ?)`, []any{ventaID, t2ID, fStr}},
+		{`INSERT INTO pago (devolucion_id, turno_id, medio, monto_centavos, vuelto_centavos, estado, created_at) VALUES (1, ?, 'EFECTIVO', -50000, 0, 'APROBADO', ?)`, []any{t2ID, fStr}},
+		{`INSERT INTO pago (venta_id, turno_id, medio, monto_centavos, vuelto_centavos, estado, created_at) VALUES (?, ?, 'TRANSFERENCIA', 500000, 0, 'APROBADO', ?)`, []any{ventaID, t2ID, fStr}},
+		{`INSERT INTO pago (venta_id, turno_id, medio, monto_centavos, vuelto_centavos, estado, created_at) VALUES (?, ?, 'EFECTIVO', 400000, 0, 'PENDIENTE', ?)`, []any{ventaID, t2ID, fStr}},
+		{`INSERT INTO pago (venta_id, turno_id, medio, monto_centavos, vuelto_centavos, estado, created_at) VALUES (?, ?, 'EFECTIVO', 200000, 0, 'ANULADO', ?)`, []any{ventaID, t2ID, fStr}},
+		{`INSERT INTO pago (venta_id, turno_id, medio, monto_centavos, vuelto_centavos, estado, created_at) VALUES (?, ?, 'EFECTIVO', 900000, 0, 'APROBADO', ?)`, []any{ventaID, t1ID, fStr}},
+	} {
+		if _, err := b.Escritor().ExecContext(t.Context(), q.sql, q.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	esp, err := repo.EfectivoEsperadoTurno(t.Context(), b.Lector(), t2ID)
+	if err != nil {
+		t.Fatalf("EfectivoEsperadoTurno: %v", err)
+	}
+	// 2.000.000 + 300.000 + 1.000.000 - 50.000 = 3.250.000 ($32.500)
+	if esp.TurnoID != t2ID ||
+		esp.FondoFijoCentavos != 2_000_000 ||
+		esp.PagosEfectivoVentasCentavos != 300_000 ||
+		esp.CobrosCCEfectivoCentavos != 1_000_000 ||
+		esp.DevolucionesEfectivoCentavos != -50_000 ||
+		esp.EsperadoEfectivoCentavos != 3_250_000 {
+		t.Errorf("EfectivoEsperadoTurno = %+v; quiero fondo=2000000 ventas=300000 cc=1000000 dev=-50000 esperado=3250000", esp)
+	}
+}

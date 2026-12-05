@@ -1,0 +1,366 @@
+// RF-21 (cuenta corriente, saldo como suma de movimientos y cobro con vuelto),
+// RF-71 (límite de fiado, evaluación de estado de deuda y lista de deudores),
+// CP-29, @PC-1 HU-07, RNF-12 (centavos int64), RNF-15 (días en BA): pruebas de
+// tabla del dominio de clientes y cuenta corriente. Plan T-PC1-15.
+//
+// Contrato que asumen estas pruebas (backend/internal/contabilidad/dominio):
+//
+//	Errores en dominio/errores.go:
+//		var (
+//			ErrClienteNoExiste    = &Error{"no_existe", ...}
+//			ErrDocRepetido        = &Error{"doc_repetido", ...}
+//			ErrClienteInactivo    = &Error{"cliente_inactivo", ...}
+//			ErrClienteYaActivo    = &Error{"cliente_ya_activo", ...}
+//			ErrClienteConSaldo    = &Error{"cliente_con_saldo", ...}
+//			ErrSinDeuda           = &Error{"sin_deuda", ...}
+//			ErrAbonoSuperaDeuda   = &Error{"abono_supera_deuda", ...}
+//			ErrFiadoDeshabilitado = &Error{"no_disponible", ...}
+//		)
+//
+//	Tipos y funciones en dominio/clientes.go:
+//		type EstadoDeuda string // "sin_deuda" | "dentro_limite" | "limite_superado"
+//		const (
+//			EstadoSinDeuda       EstadoDeuda = "sin_deuda"
+//			EstadoDentroLimite   EstadoDeuda = "dentro_limite"
+//			EstadoLimiteSuperado EstadoDeuda = "limite_superado"
+//		)
+//		type DatosCliente struct {
+//			Nombre               string
+//			Telefono             *string
+//			DocNro               *string
+//			LimiteCentavos       dinero.Centavos
+//			SaldoInicialCentavos dinero.Centavos
+//		}
+//		type PedidoCobroCC struct {
+//			MontoCentavos            dinero.Centavos
+//			EfectivoRecibidoCentavos *dinero.Centavos
+//			Nota                     *string
+//		}
+//		type ResultadoValidacionCobroCC struct {
+//			MontoCentavos            dinero.Centavos
+//			EfectivoRecibidoCentavos dinero.Centavos
+//			VueltoCentavos           dinero.Centavos
+//			Nota                     *string
+//		}
+//		func ValidarCliente(d DatosCliente) (DatosCliente, error)
+//		func NormalizarBusquedaCliente(texto string) string
+//		func EvaluarEstadoDeuda(saldo, limite dinero.Centavos) EstadoDeuda
+//		func SuperaLimite(saldoActual, limite, cargo dinero.Centavos) bool
+//		func ValidarCobroCC(saldoActual dinero.Centavos, p PedidoCobroCC) (ResultadoValidacionCobroCC, error)
+//		func CalcularDiasDeudaBA(ultimoMov, ahora time.Time) int
+package dominio_test
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"pos/backend/internal/contabilidad/dominio"
+	"pos/backend/internal/shared/dinero"
+)
+
+func cent(v int64) *dinero.Centavos {
+	c := dinero.Centavos(v)
+	return &c
+}
+
+// RF-21, RF-71, RNF-12: validación de nombre (1–100), teléfono opcional (<= 40),
+// doc_nro opcional (7/8/11 dígitos) y rangos en centavos de límite y saldo inicial.
+func TestValidarCliente_Tabla(t *testing.T) {
+	casos := []struct {
+		nombre     string
+		in         dominio.DatosCliente
+		ok         bool
+		wantNombre string
+		wantTelNil bool
+		wantDocNil bool
+	}{
+		{
+			nombre:     "mínimo válido sin opcionales",
+			in:         dominio.DatosCliente{Nombre: "  Juan Pérez  ", Telefono: ptr("  "), DocNro: ptr("")},
+			ok:         true,
+			wantNombre: "Juan Pérez",
+			wantTelNil: true,
+			wantDocNil: true,
+		},
+		{
+			nombre: "completo con DNI 8 dígitos y saldo inicial",
+			in: dominio.DatosCliente{
+				Nombre:               "Juan Pérez",
+				Telefono:             ptr(" 11 5555-1234 "),
+				DocNro:               ptr(" 30111222 "),
+				LimiteCentavos:       2_000_000,
+				SaldoInicialCentavos: 1_500_000,
+			},
+			ok:         true,
+			wantNombre: "Juan Pérez",
+		},
+		{
+			nombre: "DNI 7 dígitos y tope de límite/saldo",
+			in: dominio.DatosCliente{
+				Nombre:               strings.Repeat("a", 100),
+				Telefono:             ptr(strings.Repeat("9", 40)),
+				DocNro:               ptr("9123456"),
+				LimiteCentavos:       dinero.MaxImporteCentavos,
+				SaldoInicialCentavos: dinero.MaxImporteCentavos,
+			},
+			ok:         true,
+			wantNombre: strings.Repeat("a", 100),
+		},
+		{
+			nombre: "CUIT 11 dígitos válido",
+			in:     dominio.DatosCliente{Nombre: "Comercio SRL", DocNro: ptr("20301112223")},
+			ok:     true, wantNombre: "Comercio SRL",
+		},
+		{nombre: "nombre vacío", in: dominio.DatosCliente{Nombre: "   "}, ok: false},
+		{nombre: "nombre > 100", in: dominio.DatosCliente{Nombre: strings.Repeat("á", 101)}, ok: false},
+		{nombre: "teléfono > 40", in: dominio.DatosCliente{Nombre: "Ana", Telefono: ptr(strings.Repeat("1", 41))}, ok: false},
+		{nombre: "doc_nro 6 dígitos", in: dominio.DatosCliente{Nombre: "Ana", DocNro: ptr("123456")}, ok: false},
+		{nombre: "doc_nro 9 dígitos", in: dominio.DatosCliente{Nombre: "Ana", DocNro: ptr("123456789")}, ok: false},
+		{nombre: "doc_nro con guiones", in: dominio.DatosCliente{Nombre: "Ana", DocNro: ptr("20-30111222-3")}, ok: false},
+		{nombre: "doc_nro con letras", in: dominio.DatosCliente{Nombre: "Ana", DocNro: ptr("3011122A")}, ok: false},
+		{nombre: "límite negativo", in: dominio.DatosCliente{Nombre: "Ana", LimiteCentavos: -1}, ok: false},
+		{nombre: "límite sobre tope", in: dominio.DatosCliente{Nombre: "Ana", LimiteCentavos: dinero.MaxImporteCentavos + 1}, ok: false},
+		{nombre: "saldo inicial negativo", in: dominio.DatosCliente{Nombre: "Ana", SaldoInicialCentavos: -100}, ok: false},
+		{nombre: "saldo inicial sobre tope", in: dominio.DatosCliente{Nombre: "Ana", SaldoInicialCentavos: dinero.MaxImporteCentavos + 1}, ok: false},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			got, err := dominio.ValidarCliente(c.in)
+			if c.ok {
+				if err != nil {
+					t.Fatalf("ValidarCliente(%+v) = %v; quiero nil", c.in, err)
+				}
+				if got.Nombre != c.wantNombre {
+					t.Errorf("Nombre = %q; quiero %q", got.Nombre, c.wantNombre)
+				}
+				if c.wantTelNil && got.Telefono != nil {
+					t.Errorf("Telefono = %v; quiero nil", *got.Telefono)
+				}
+				if c.wantDocNil && got.DocNro != nil {
+					t.Errorf("DocNro = %v; quiero nil", *got.DocNro)
+				}
+				return
+			}
+			var de *dominio.Error
+			if !errors.As(err, &de) || de.Codigo != dominio.CodigoDatosInvalidos {
+				t.Errorf("ValidarCliente(%+v) = %v; quiero Error(%s)", c.in, err, dominio.CodigoDatosInvalidos)
+			}
+		})
+	}
+}
+
+// RF-21, RF-71: normalización de búsqueda de clientes sin mayúsculas ni tildes.
+func TestNormalizarBusquedaClientes_Tabla(t *testing.T) {
+	casos := []struct {
+		in, want string
+	}{
+		{"  Juan   Pérez  ", "juan perez"},
+		{"MARÍA ÁLVAREZ-NUÑEZ", "maria alvarez-nunez"},
+		{"José Üñ", "jose un"},
+		{"30111222", "30111222"},
+		{"   ", ""},
+	}
+	for _, c := range casos {
+		t.Run(c.in, func(t *testing.T) {
+			if got := dominio.NormalizarBusquedaCliente(c.in); got != c.want {
+				t.Errorf("NormalizarBusquedaCliente(%q) = %q; quiero %q", c.in, got, c.want)
+			}
+		})
+	}
+}
+
+// RF-71, RNF-12, @PC-1 HU-07: evaluación del aviso de deuda (sin tope, dentro
+// del límite, borde saldo == límite → limite_superado) y regla SuperaLimite.
+func TestEvaluarEstadoDeudaYLimite_Tabla(t *testing.T) {
+	casosEstado := []struct {
+		nombre string
+		saldo  dinero.Centavos
+		limite dinero.Centavos
+		want   dominio.EstadoDeuda
+	}{
+		{"saldo 0 sin límite", 0, 0, dominio.EstadoSinDeuda},
+		{"saldo 0 con límite", 0, 2_000_000, dominio.EstadoSinDeuda},
+		{"saldo negativo (a favor)", -50_000, 2_000_000, dominio.EstadoSinDeuda},
+		{"con deuda y sin límite (0)", 1_500_000, 0, dominio.EstadoDentroLimite},
+		{"Juan Pérez $15.000 / $20.000", 1_500_000, 2_000_000, dominio.EstadoDentroLimite},
+		{"borde $19.999,99 / $20.000", 1_999_999, 2_000_000, dominio.EstadoDentroLimite},
+		{"borde exacto saldo == límite ($20.000)", 2_000_000, 2_000_000, dominio.EstadoLimiteSuperado},
+		{"saldo > límite ($23.000 / $20.000)", 2_300_000, 2_000_000, dominio.EstadoLimiteSuperado},
+	}
+	for _, c := range casosEstado {
+		t.Run("estado/"+c.nombre, func(t *testing.T) {
+			if got := dominio.EvaluarEstadoDeuda(c.saldo, c.limite); got != c.want {
+				t.Errorf("EvaluarEstadoDeuda(%d, %d) = %q; quiero %q", c.saldo, c.limite, got, c.want)
+			}
+		})
+	}
+
+	casosSupera := []struct {
+		nombre string
+		saldo  dinero.Centavos
+		limite dinero.Centavos
+		cargo  dinero.Centavos
+		want   bool
+	}{
+		{"sin límite (0) nunca supera", 5_000_000, 0, 1_000_000, false},
+		{"CP-34 / HU-07: $18.000 + $5.000 > $20.000", 1_800_000, 2_000_000, 500_000, true},
+		{"justo en el límite: $18.000 + $2.000 == $20.000", 1_800_000, 2_000_000, 200_000, false},
+		{"un centavo por encima", 1_800_000, 2_000_000, 200_001, true},
+		{"dentro del límite", 1_500_000, 2_000_000, 300_000, false},
+	}
+	for _, c := range casosSupera {
+		t.Run("supera/"+c.nombre, func(t *testing.T) {
+			if got := dominio.SuperaLimite(c.saldo, c.limite, c.cargo); got != c.want {
+				t.Errorf("SuperaLimite(%d, %d, %d) = %v; quiero %v", c.saldo, c.limite, c.cargo, got, c.want)
+			}
+		})
+	}
+}
+
+// RF-21, CP-29, RNF-12, @PC-1 HU-07: cobro de cuenta corriente en efectivo
+// (parcial/total, vuelto opcional) y rechazos.
+func TestValidarCobroCC_Tabla(t *testing.T) {
+	casos := []struct {
+		nombre       string
+		saldo        dinero.Centavos
+		pedido       dominio.PedidoCobroCC
+		wantErr      *dominio.Error
+		wantCodigo   string
+		wantRecibido dinero.Centavos
+		wantVuelto   dinero.Centavos
+	}{
+		{
+			nombre: "HU-07 parcial $10.000 sobre $15.000 con recibido $20.000 -> vuelto $10.000",
+			saldo:  1_500_000,
+			pedido: dominio.PedidoCobroCC{
+				MontoCentavos:            1_000_000,
+				EfectivoRecibidoCentavos: cent(2_000_000),
+				Nota:                     ptr("  Pago parcial  "),
+			},
+			wantRecibido: 2_000_000,
+			wantVuelto:   1_000_000,
+		},
+		{
+			nombre: "cancelación total sin efectivo recibido explícito -> vuelto $0",
+			saldo:  1_500_000,
+			pedido: dominio.PedidoCobroCC{
+				MontoCentavos: 1_500_000,
+			},
+			wantRecibido: 1_500_000,
+			wantVuelto:   0,
+		},
+		{
+			nombre:     "sin deuda (saldo 0) -> ErrSinDeuda",
+			saldo:      0,
+			pedido:     dominio.PedidoCobroCC{MontoCentavos: 100_000},
+			wantErr:    dominio.ErrSinDeuda,
+			wantCodigo: "sin_deuda",
+		},
+		{
+			nombre:     "abono supera deuda -> ErrAbonoSuperaDeuda",
+			saldo:      500_000,
+			pedido:     dominio.PedidoCobroCC{MontoCentavos: 500_001},
+			wantErr:    dominio.ErrAbonoSuperaDeuda,
+			wantCodigo: "abono_supera_deuda",
+		},
+		{
+			nombre:     "monto <= 0 -> datos_invalidos",
+			saldo:      1_500_000,
+			pedido:     dominio.PedidoCobroCC{MontoCentavos: 0},
+			wantCodigo: dominio.CodigoDatosInvalidos,
+		},
+		{
+			nombre:     "efectivo recibido menor al abono -> datos_invalidos",
+			saldo:      1_500_000,
+			pedido:     dominio.PedidoCobroCC{MontoCentavos: 1_000_000, EfectivoRecibidoCentavos: cent(900_000)},
+			wantCodigo: dominio.CodigoDatosInvalidos,
+		},
+		{
+			nombre:     "efectivo recibido sobre tope -> datos_invalidos",
+			saldo:      1_500_000,
+			pedido:     dominio.PedidoCobroCC{MontoCentavos: 1_000_000, EfectivoRecibidoCentavos: cent(int64(dinero.MaxImporteCentavos + 1))},
+			wantCodigo: dominio.CodigoDatosInvalidos,
+		},
+		{
+			nombre:     "nota > 500 caracteres -> datos_invalidos",
+			saldo:      1_500_000,
+			pedido:     dominio.PedidoCobroCC{MontoCentavos: 1_000_000, Nota: ptr(strings.Repeat("x", 501))},
+			wantCodigo: dominio.CodigoDatosInvalidos,
+		},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			res, err := dominio.ValidarCobroCC(c.saldo, c.pedido)
+			if c.wantErr != nil {
+				if !errors.Is(err, c.wantErr) {
+					t.Fatalf("err = %v; quiero %v", err, c.wantErr)
+				}
+				return
+			}
+			if c.wantCodigo != "" {
+				var de *dominio.Error
+				if !errors.As(err, &de) || de.Codigo != c.wantCodigo {
+					t.Fatalf("err = %v; quiero código %q", err, c.wantCodigo)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("err inesperado: %v", err)
+			}
+			if res.EfectivoRecibidoCentavos != c.wantRecibido || res.VueltoCentavos != c.wantVuelto {
+				t.Errorf("res = %+v; quiero recibido=%d vuelto=%d", res, c.wantRecibido, c.wantVuelto)
+			}
+		})
+	}
+}
+
+// RF-71, RNF-15: días calendario en America/Argentina/Buenos_Aires, cruce de
+// medianoche UTC/BA y borde 6 vs 7 días.
+func TestCalcularDiasDeudaBA_Tabla(t *testing.T) {
+	casos := []struct {
+		nombre string
+		mov    time.Time
+		ahora  time.Time
+		want   int
+	}{
+		{
+			nombre: "mismo día BA aunque cruce medianoche UTC (22:00 BA vs 23:30 BA)",
+			mov:    time.Date(2026, 12, 2, 1, 0, 0, 0, time.UTC),
+			ahora:  time.Date(2026, 12, 2, 2, 30, 0, 0, time.UTC),
+			want:   0,
+		},
+		{
+			nombre: "cruce de medianoche BA en 2 segundos (23:59:59 BA vs 00:00:01 BA)",
+			mov:    time.Date(2026, 12, 2, 2, 59, 59, 0, time.UTC),
+			ahora:  time.Date(2026, 12, 2, 3, 0, 1, 0, time.UTC),
+			want:   1,
+		},
+		{
+			nombre: "borde 6 días (no entra en >= 7)",
+			mov:    time.Date(2026, 12, 1, 15, 0, 0, 0, time.UTC),
+			ahora:  time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC),
+			want:   6,
+		},
+		{
+			nombre: "borde 7 días exactos (entra en >= 7)",
+			mov:    time.Date(2026, 12, 1, 23, 0, 0, 0, time.UTC),
+			ahora:  time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC),
+			want:   7,
+		},
+		{
+			nombre: "fecha futura en reloj devuelve 0 (no negativo)",
+			mov:    time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC),
+			ahora:  time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC),
+			want:   0,
+		},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			if got := dominio.CalcularDiasDeudaBA(c.mov, c.ahora); got != c.want {
+				t.Errorf("CalcularDiasDeudaBA(%v, %v) = %d; quiero %d", c.mov, c.ahora, got, c.want)
+			}
+		})
+	}
+}

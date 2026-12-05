@@ -1,0 +1,388 @@
+// Cliente HTTP de clientes, cuenta corriente, deudores, features y efectivo
+// esperado del turno (RF-05, RF-21, RF-71, RN-22, RNF-03, RNF-09, RNF-12).
+// Sin reintentos automáticos en POST. Plan T-PC1-15.
+import { ErrorApi, type Api } from './api'
+import { MAX_IMPORTE_CENTAVOS } from './dinero'
+
+export type EstadoDeuda = 'sin_deuda' | 'dentro_limite' | 'limite_superado'
+export type TipoMovimientoCC = 'CARGO' | 'PAGO' | 'AJUSTE' | 'SALDO_INICIAL'
+
+export interface Cliente {
+  id: number
+  nombre: string
+  telefono: string | null
+  docNro: string | null
+  limiteCentavos: number
+  saldoCentavos: number
+  estadoDeuda: EstadoDeuda
+  activo: boolean
+  createdAt: string
+  updatedAt: string
+  deletedAt: string | null
+}
+
+export interface MovimientoCC {
+  id: number
+  clienteId: number
+  ventaId: number | null
+  turnoId: number | null
+  usuarioId: number
+  tipo: TipoMovimientoCC
+  montoCentavos: number
+  facturado: boolean
+  nota: string | null
+  fechaHora: string
+  createdAt: string
+}
+
+export interface PagoCC {
+  id: number
+  ventaId: number | null
+  movimientoCcId: number | null
+  devolucionId: number | null
+  turnoId: number
+  medio: string
+  montoCentavos: number
+  vueltoCentavos: number
+  estado: string
+  createdAt: string
+}
+
+export interface Deudor {
+  cliente: Cliente
+  ultimoMovimiento: string
+  diasDeuda: number
+}
+
+export interface EfectivoEsperadoTurno {
+  turnoId: number
+  fondoFijoCentavos: number
+  pagosEfectivoVentasCentavos: number
+  cobrosCcEfectivoCentavos: number
+  devolucionesEfectivoCentavos: number
+  esperadoEfectivoCentavos: number
+}
+
+export interface FeaturesCaja {
+  fiadoEnabled: boolean
+}
+
+export interface ResultadoMovimientosCliente {
+  cliente: Cliente
+  movimientos: MovimientoCC[]
+}
+
+export interface ResultadoCobroCC {
+  cliente: Cliente
+  movimiento: MovimientoCC
+  pago: PagoCC
+  efectivoRecibidoCentavos: number
+  saldoAnteriorCentavos: number
+  saldoActualCentavos: number
+}
+
+export interface PedidoCrearCliente {
+  nombre: string
+  telefono?: string | null
+  docNro?: string | null
+  limiteCentavos: number
+  saldoInicialCentavos?: number
+}
+
+export interface PedidoActualizarCliente {
+  nombre: string
+  telefono?: string | null
+  docNro?: string | null
+  limiteCentavos: number
+}
+
+export interface PedidoCobroCC {
+  montoCentavos: number
+  efectivoRecibidoCentavos?: number | null
+  nota?: string | null
+}
+
+export interface ClienteClientesApi {
+  obtenerFeatures(): Promise<FeaturesCaja>
+  obtenerEfectivoEsperado(): Promise<EfectivoEsperadoTurno>
+  listar(op?: { q?: string; incluirBajas?: boolean }): Promise<Cliente[]>
+  obtener(id: number): Promise<Cliente>
+  crear(p: PedidoCrearCliente): Promise<Cliente>
+  actualizar(id: number, p: PedidoActualizarCliente): Promise<Cliente>
+  darDeBaja(id: number): Promise<void>
+  reactivar(id: number): Promise<void>
+  listarMovimientos(id: number): Promise<ResultadoMovimientosCliente>
+  listarDeudores(minDias?: number): Promise<Deudor[]>
+  registrarPago(id: number, p: PedidoCobroCC): Promise<ResultadoCobroCC>
+}
+
+interface ClienteJSON {
+  id: number
+  nombre: string
+  telefono: string | null
+  doc_nro: string | null
+  limite_centavos: number
+  saldo_centavos: number
+  estado_deuda: EstadoDeuda
+  activo: boolean
+  created_at: string
+  updated_at: string
+  deleted_at: string | null
+}
+
+interface MovimientoCCJSON {
+  id: number
+  cliente_id: number
+  venta_id: number | null
+  turno_id: number | null
+  usuario_id: number
+  tipo: TipoMovimientoCC
+  monto_centavos: number
+  facturado: boolean
+  nota: string | null
+  fecha_hora: string
+  created_at: string
+}
+
+interface PagoCCJSON {
+  id: number
+  venta_id: number | null
+  movimiento_cc_id: number | null
+  devolucion_id: number | null
+  turno_id: number
+  medio: string
+  monto_centavos: number
+  vuelto_centavos: number
+  estado: string
+  created_at: string
+}
+
+interface DeudorJSON {
+  cliente: ClienteJSON
+  ultimo_movimiento: string
+  dias_deuda: number
+}
+
+interface EfectivoEsperadoJSON {
+  turno_id: number
+  fondo_fijo_centavos: number
+  pagos_efectivo_ventas_centavos: number
+  cobros_cc_efectivo_centavos: number
+  devoluciones_efectivo_centavos: number
+  esperado_efectivo_centavos: number
+}
+
+interface CobroCCJSON {
+  cliente: ClienteJSON
+  movimiento: MovimientoCCJSON
+  pago: PagoCCJSON
+  efectivo_recibido_centavos: number
+  saldo_anterior_centavos: number
+  saldo_actual_centavos: number
+}
+
+function mapearCliente(c: ClienteJSON): Cliente {
+  return {
+    id: c.id,
+    nombre: c.nombre,
+    telefono: c.telefono,
+    docNro: c.doc_nro,
+    limiteCentavos: c.limite_centavos,
+    saldoCentavos: c.saldo_centavos,
+    estadoDeuda: c.estado_deuda,
+    activo: c.activo,
+    createdAt: c.created_at,
+    updatedAt: c.updated_at,
+    deletedAt: c.deleted_at,
+  }
+}
+
+function mapearMovimiento(m: MovimientoCCJSON): MovimientoCC {
+  return {
+    id: m.id,
+    clienteId: m.cliente_id,
+    ventaId: m.venta_id,
+    turnoId: m.turno_id,
+    usuarioId: m.usuario_id,
+    tipo: m.tipo,
+    montoCentavos: m.monto_centavos,
+    facturado: m.facturado,
+    nota: m.nota,
+    fechaHora: m.fecha_hora,
+    createdAt: m.created_at,
+  }
+}
+
+function mapearPago(p: PagoCCJSON): PagoCC {
+  return {
+    id: p.id,
+    ventaId: p.venta_id,
+    movimientoCcId: p.movimiento_cc_id,
+    devolucionId: p.devolucion_id,
+    turnoId: p.turno_id,
+    medio: p.medio,
+    montoCentavos: p.monto_centavos,
+    vueltoCentavos: p.vuelto_centavos,
+    estado: p.estado,
+    createdAt: p.created_at,
+  }
+}
+
+function exigirId(id: number, mensaje = 'Ese cliente no es válido.'): void {
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    throw new ErrorApi('datos_invalidos', mensaje, 0)
+  }
+}
+
+function exigirEnteroEnRango(n: number, min: number, max: number, mensaje: string): void {
+  if (!Number.isSafeInteger(n) || n < min || n > max) {
+    throw new ErrorApi('datos_invalidos', mensaje, 0)
+  }
+}
+
+function normalizarOpcional(v: string | null | undefined, maxLen: number, mensajeLargo: string): string | null {
+  if (v === undefined || v === null) return null
+  const t = v.trim()
+  if (t === '') return null
+  if (t.length > maxLen) throw new ErrorApi('datos_invalidos', mensajeLargo, 0)
+  return t
+}
+
+function validarDatosBase(p: PedidoActualizarCliente): {
+  nombre: string
+  telefono: string | null
+  doc_nro: string | null
+  limite_centavos: number
+} {
+  const nombre = p.nombre.trim()
+  if (nombre === '' || nombre.length > 100) {
+    throw new ErrorApi('datos_invalidos', 'Ingresá un nombre válido (hasta 100 caracteres).', 0)
+  }
+  const telefono = normalizarOpcional(p.telefono, 40, 'El teléfono no puede superar 40 caracteres.')
+  const docNro = normalizarOpcional(p.docNro, 11, 'Ingresá un DNI o CUIT de 7, 8 u 11 dígitos.')
+  if (docNro !== null && (!/^[0-9]+$/.test(docNro) || ![7, 8, 11].includes(docNro.length))) {
+    throw new ErrorApi('datos_invalidos', 'Ingresá un DNI o CUIT de 7, 8 u 11 dígitos.', 0)
+  }
+  exigirEnteroEnRango(p.limiteCentavos, 0, MAX_IMPORTE_CENTAVOS, 'Ingresá un límite de fiado válido.')
+  return {
+    nombre,
+    telefono,
+    doc_nro: docNro,
+    limite_centavos: p.limiteCentavos,
+  }
+}
+
+export function crearClienteClientesApi(api: Api): ClienteClientesApi {
+  return {
+    async obtenerFeatures() {
+      const r = await api.pedir<{ fiado_enabled: boolean }>('GET', '/api/caja/features')
+      return { fiadoEnabled: r.fiado_enabled }
+    },
+
+    async obtenerEfectivoEsperado() {
+      const r = await api.pedir<EfectivoEsperadoJSON>('GET', '/api/caja/turno/efectivo-esperado')
+      return {
+        turnoId: r.turno_id,
+        fondoFijoCentavos: r.fondo_fijo_centavos,
+        pagosEfectivoVentasCentavos: r.pagos_efectivo_ventas_centavos,
+        cobrosCcEfectivoCentavos: r.cobros_cc_efectivo_centavos,
+        devolucionesEfectivoCentavos: r.devoluciones_efectivo_centavos,
+        esperadoEfectivoCentavos: r.esperado_efectivo_centavos,
+      }
+    },
+
+    async listar(op) {
+      const params = new URLSearchParams()
+      if (op?.incluirBajas !== undefined) params.set('incluir_bajas', String(op.incluirBajas))
+      const q = op?.q?.trim()
+      if (q) params.set('q', q)
+      const qs = params.toString()
+      const ruta = qs === '' ? '/api/clientes' : `/api/clientes?${qs}`
+      const r = await api.pedir<{ clientes: ClienteJSON[] }>('GET', ruta)
+      return r.clientes.map(mapearCliente)
+    },
+
+    async obtener(id) {
+      exigirId(id)
+      const r = await api.pedir<{ cliente: ClienteJSON }>('GET', `/api/clientes/${id}`)
+      return mapearCliente(r.cliente)
+    },
+
+    async crear(p) {
+      const base = validarDatosBase(p)
+      const saldoInicial = p.saldoInicialCentavos ?? 0
+      exigirEnteroEnRango(saldoInicial, 0, MAX_IMPORTE_CENTAVOS, 'Ingresá un saldo inicial válido.')
+      const r = await api.pedir<{ cliente: ClienteJSON }>('POST', '/api/clientes', {
+        ...base,
+        saldo_inicial_centavos: saldoInicial,
+      })
+      return mapearCliente(r.cliente)
+    },
+
+    async actualizar(id, p) {
+      exigirId(id)
+      const base = validarDatosBase(p)
+      const r = await api.pedir<{ cliente: ClienteJSON }>('PUT', `/api/clientes/${id}`, base)
+      return mapearCliente(r.cliente)
+    },
+
+    async darDeBaja(id) {
+      exigirId(id)
+      await api.pedir<void>('POST', `/api/clientes/${id}/baja`)
+    },
+
+    async reactivar(id) {
+      exigirId(id)
+      await api.pedir<void>('POST', `/api/clientes/${id}/reactivar`)
+    },
+
+    async listarMovimientos(id) {
+      exigirId(id)
+      const r = await api.pedir<{ cliente: ClienteJSON; movimientos: MovimientoCCJSON[] }>(
+        'GET',
+        `/api/clientes/${id}/movimientos`,
+      )
+      return {
+        cliente: mapearCliente(r.cliente),
+        movimientos: r.movimientos.map(mapearMovimiento),
+      }
+    },
+
+    async listarDeudores(minDias = 0) {
+      exigirEnteroEnRango(minDias, 0, 100_000, 'Los días mínimos no son válidos.')
+      const ruta = minDias > 0 ? `/api/clientes/deudores?min_dias=${minDias}` : '/api/clientes/deudores'
+      const r = await api.pedir<{ deudores: DeudorJSON[] }>('GET', ruta)
+      return r.deudores.map((d) => ({
+        cliente: mapearCliente(d.cliente),
+        ultimoMovimiento: d.ultimo_movimiento,
+        diasDeuda: d.dias_deuda,
+      }))
+    },
+
+    async registrarPago(id, p) {
+      exigirId(id)
+      exigirEnteroEnRango(p.montoCentavos, 1, MAX_IMPORTE_CENTAVOS, 'Ingresá un monto mayor a $0.')
+      const recibido = p.efectivoRecibidoCentavos ?? null
+      if (recibido !== null) {
+        exigirEnteroEnRango(recibido, 1, MAX_IMPORTE_CENTAVOS, 'Ingresá un efectivo recibido válido.')
+        if (recibido < p.montoCentavos) {
+          throw new ErrorApi('datos_invalidos', 'El efectivo recibido tiene que cubrir el monto a cobrar.', 0)
+        }
+      }
+      const nota = normalizarOpcional(p.nota, 500, 'La nota no puede superar 500 caracteres.')
+      const r = await api.pedir<CobroCCJSON>('POST', `/api/clientes/${id}/pagos`, {
+        monto_centavos: p.montoCentavos,
+        efectivo_recibido_centavos: recibido,
+        nota,
+      })
+      return {
+        cliente: mapearCliente(r.cliente),
+        movimiento: mapearMovimiento(r.movimiento),
+        pago: mapearPago(r.pago),
+        efectivoRecibidoCentavos: r.efectivo_recibido_centavos,
+        saldoAnteriorCentavos: r.saldo_anterior_centavos,
+        saldoActualCentavos: r.saldo_actual_centavos,
+      }
+    },
+  }
+}

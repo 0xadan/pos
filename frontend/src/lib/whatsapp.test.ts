@@ -1,0 +1,74 @@
+// RF-44 (enlaces wa.me con texto prearmado de saldo de fiado), RF-71 (lista de
+// deudores con wa.me por cliente), sección 1.5 [S9] (WhatsApp personal sin API
+// ni credenciales) y RNF-12 (importes enteros en centavos sin float): pruebas
+// Vitest de normalización telefónica AR y armado de URLs wa.me. Plan T-PC1-15.
+//
+// Contrato que asumen estas pruebas (frontend/src/lib/whatsapp.ts):
+//
+//   export function normalizarTelefonoAR(telefono: string | null | undefined): string | null
+//   export function urlWhatsAppSaldo(
+//     telefono: string | null | undefined,
+//     nombre: string,
+//     saldoCentavos: number,
+//   ): string | null
+//   export function urlWhatsAppPago(
+//     telefono: string | null | undefined,
+//     nombre: string,
+//     montoPagoCentavos: number,
+//     saldoActualCentavos: number,
+//   ): string | null
+import { describe, expect, it } from 'vitest'
+import { normalizarTelefonoAR, urlWhatsAppPago, urlWhatsAppSaldo } from './whatsapp'
+
+// RF-44, RF-71, 1.5 [S9]: normalización de números locales/AR a prefijo 549.
+describe('whatsapp: normalizarTelefonoAR', () => {
+  it('normaliza móviles argentinos con 0, 15, espacios, paréntesis o +54', () => {
+    expect(normalizarTelefonoAR('11 5555-1234')).toBe('5491155551234')
+    expect(normalizarTelefonoAR('(011) 15-5555-1234')).toBe('5491155551234')
+    expect(normalizarTelefonoAR('0351 15 5551234')).toBe('5493515551234')
+    expect(normalizarTelefonoAR('02920 15-412345')).toBe('5492920412345')
+    expect(normalizarTelefonoAR('+54 9 11 5555-1234')).toBe('5491155551234')
+    expect(normalizarTelefonoAR('5491155551234')).toBe('5491155551234')
+    expect(normalizarTelefonoAR('+54 11 15 5555-1234')).toBe('5491155551234')
+  })
+
+  it('devuelve null si falta, está vacío o tiene caracteres inválidos / pocos dígitos', () => {
+    expect(normalizarTelefonoAR(null)).toBeNull()
+    expect(normalizarTelefonoAR(undefined)).toBeNull()
+    expect(normalizarTelefonoAR('')).toBeNull()
+    expect(normalizarTelefonoAR('   ')).toBeNull()
+    expect(normalizarTelefonoAR('sin teléfono')).toBeNull()
+    expect(normalizarTelefonoAR('11-5555-abcd')).toBeNull()
+    expect(normalizarTelefonoAR('12345')).toBeNull()
+  })
+})
+
+// RF-44, RF-71, 1.5 [S9], RNF-12: armado de enlaces https://wa.me/... sin float.
+describe('whatsapp: urlWhatsAppSaldo y urlWhatsAppPago', () => {
+  it('construye URL wa.me de recordatorio de saldo con texto URL-encoded', () => {
+    const url = urlWhatsAppSaldo('(011) 15-5555-1234', 'Juan Pérez', 1_500_000)
+    expect(url).not.toBeNull()
+    const parsed = new URL(url!)
+    expect(parsed.origin).toBe('https://wa.me')
+    expect(parsed.pathname).toBe('/5491155551234')
+    const texto = parsed.searchParams.get('text')
+    expect(texto).toBe('Hola Juan Pérez, te recordamos tu saldo actual en cuenta corriente: $15.000.')
+  })
+
+  it('construye URL wa.me tras cobro Alt+W con monto pagado y nuevo saldo en centavos formateados', () => {
+    const url = urlWhatsAppPago('11 5555-1234', 'Juan Pérez', 1_000_000, 500_050)
+    expect(url).not.toBeNull()
+    const parsed = new URL(url!)
+    expect(parsed.origin).toBe('https://wa.me')
+    expect(parsed.pathname).toBe('/5491155551234')
+    const texto = parsed.searchParams.get('text')
+    expect(texto).toBe('Hola Juan Pérez, registramos tu pago de $10.000. Tu saldo actual es $5.000,50.')
+  })
+
+  it('devuelve null sin teléfono válido o si el importe no es entero seguro', () => {
+    expect(urlWhatsAppSaldo(null, 'Juan Pérez', 1_500_000)).toBeNull()
+    expect(urlWhatsAppPago('', 'Juan Pérez', 1_000_000, 500_000)).toBeNull()
+    expect(() => urlWhatsAppSaldo('11 5555-1234', 'Juan', 100.5)).toThrow()
+    expect(() => urlWhatsAppPago('11 5555-1234', 'Juan', 100.5, 0)).toThrow()
+  })
+})

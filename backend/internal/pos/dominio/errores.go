@@ -33,6 +33,7 @@ const (
 	CodigoTicketVacio         = "ticket_vacio"
 	CodigoCodigoBarraRepetido = "codigo_barra_repetido"
 	CodigoFaltaDueno          = "falta_dueno"
+	CodigoClienteInactivo     = "cliente_inactivo"
 )
 
 // Errores fijos de caja y ticket. Se comparan con errors.Is (identidad).
@@ -46,6 +47,9 @@ var (
 	ErrTicketVacio         = &Error{CodigoTicketVacio, "No hay ítems en el ticket para enviar a espera."}
 	ErrCodigoBarraRepetido = &Error{CodigoCodigoBarraRepetido, "Ese código de barras ya está cargado."}
 	ErrFaltaDueno          = &Error{CodigoFaltaDueno, "Primero configurá el PIN del Dueño."}
+	ErrFiadoDeshabilitado  = &Error{CodigoNoDisponible, "La cuenta corriente está deshabilitada."}
+	ErrClienteInactivo     = &Error{CodigoClienteInactivo, "Ese cliente está dado de baja."}
+	ErrClienteNoExiste     = &Error{CodigoNoExiste, "Ese cliente no existe."}
 )
 
 // DatosInvalidos devuelve un error datos_invalidos con un mensaje claro para el cajero.

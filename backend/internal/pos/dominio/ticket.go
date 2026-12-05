@@ -138,6 +138,16 @@ type ItemVenta struct {
 	CreatedAt              time.Time
 }
 
+// ClienteVenta es el resumen del cliente asignado al ticket de caja (RF-21, RF-71).
+type ClienteVenta struct {
+	ID             int64
+	Nombre         string
+	Telefono       *string
+	LimiteCentavos dinero.Centavos
+	SaldoCentavos  dinero.Centavos
+	EstadoDeuda    string
+}
+
 // Venta es el ticket (7.2) con sus líneas y estado en curso.
 type Venta struct {
 	ID                 int64
@@ -146,6 +156,7 @@ type Venta struct {
 	UsuarioID          int64
 	DispositivoID      int64
 	ClienteID          *int64
+	Cliente            *ClienteVenta
 	FechaHora          time.Time
 	TotalBrutoCentavos dinero.Centavos
 	AjustesCentavos    dinero.Centavos
@@ -156,6 +167,21 @@ type Venta struct {
 	CreatedAt          time.Time
 	Items              []ItemVenta
 	UltimoItemID       *int64
+}
+
+// AsignarCliente asigna o quita (nil) el cliente de una venta EnCurso (7.4, RF-21).
+func (v *Venta) AsignarCliente(clienteID *int64) error {
+	if v.Estado != VentaEnCurso {
+		return ErrTransicionInvalida
+	}
+	if clienteID == nil {
+		v.ClienteID = nil
+		v.Cliente = nil
+		return nil
+	}
+	id := *clienteID
+	v.ClienteID = &id
+	return nil
 }
 
 func multiplicarEnteros(a, b int64) (int64, error) {

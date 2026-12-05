@@ -31,17 +31,30 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("GET /api/caja/turno", m.verTurno)
 		mux.HandleFunc("POST /api/caja/turno/apertura", m.abrirTurno)
 		mux.HandleFunc("GET /api/caja/turno/mas-usados", m.masUsados)
+		mux.HandleFunc("GET /api/caja/turno/efectivo-esperado", m.efectivoEsperado)
+		mux.HandleFunc("GET /api/clientes", m.listarClientes)
+		mux.HandleFunc("POST /api/clientes", m.crearCliente)
+		mux.HandleFunc("GET /api/clientes/deudores", m.listarDeudores)
+		mux.HandleFunc("GET /api/clientes/{id}", m.obtenerCliente)
+		mux.HandleFunc("PUT /api/clientes/{id}", m.actualizarCliente)
+		mux.HandleFunc("POST /api/clientes/{id}/baja", m.darDeBajaCliente)
+		mux.HandleFunc("POST /api/clientes/{id}/reactivar", m.reactivarCliente)
+		mux.HandleFunc("GET /api/clientes/{id}/movimientos", m.movimientosCliente)
+		mux.HandleFunc("POST /api/clientes/{id}/pagos", m.cobrarCC)
 	}
 }
 
-// responderFallo responde un error de dominio con su código (400 si es un
-// dato inválido, 409 si no) o, si es otro error, 500 con un mensaje genérico
+// responderFallo responde un error de dominio con su código (400 datos inválidos,
+// 404 no existe, 409 conflicto) o, si es otro error, 500 con un mensaje genérico
 // y el detalle solo en el registro.
 func (m *manejador) responderFallo(w http.ResponseWriter, r *http.Request, err error) {
 	if e, ok := errors.AsType[*dominio.Error](err); ok {
 		estado := http.StatusConflict
-		if e.Codigo == dominio.CodigoDatosInvalidos {
+		switch e.Codigo {
+		case dominio.CodigoDatosInvalidos:
 			estado = http.StatusBadRequest
+		case dominio.CodigoNoExiste:
+			estado = http.StatusNotFound
 		}
 		servidor.ResponderError(w, estado, e.Codigo, e.Mensaje)
 		return

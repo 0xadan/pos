@@ -203,19 +203,21 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		return err
 	}
 
-	// Contabilidad (T-PC1-09, T-PC1-10): turno de caja y Más usados con consulta
-	// real sobre venta e item_venta (ADR 0011). Con mas_usados inválido no
-	// arranca (10.5, RNF-10).
-	svcContabilidad, err := contabilidad.Nuevo(base, contabilidadsqlite.NuevoRepositorio(base),
-		contabilidadsqlite.NuevoVentas(), reloj.Sistema{}, ini.auditoria, features.MasUsados)
+	// Contabilidad (T-PC1-09, T-PC1-10, T-PC1-15): turno de caja, Más usados y
+	// clientes / cuenta corriente (ADR 0011, 10.5). Con mas_usados inválido no
+	// arranca (RNF-10).
+	svcContabilidad, err := contabilidad.NuevoConFlags(base, contabilidadsqlite.NuevoRepositorio(base),
+		contabilidadsqlite.NuevoVentas(), reloj.Sistema{}, ini.auditoria, features.MasUsados, features.FiadoEnabled)
 	if err != nil {
 		logger.Error("no arranca: configuración de mas_usados inválida", "error", err)
 		return err
 	}
 
-	// Caja / POS (T-PC1-10): ticket en curso, escaneo, agrupación y alta rápida.
-	svcPOS := pos.Nuevo(base, possqlite.NuevoRepositorio(base), poscont.Nuevo(svcContabilidad),
-		poscat.Nuevo(svcCatalogo), reloj.Sistema{}, ini.auditoria, features.AgruparEscaneos)
+	// Caja / POS (T-PC1-10, T-PC1-15): ticket en curso, escaneo, agrupación,
+	// alta rápida y cliente asignado al ticket.
+	adaptCont := poscont.Nuevo(svcContabilidad)
+	svcPOS := pos.NuevoConClientes(base, possqlite.NuevoRepositorio(base), adaptCont,
+		poscat.Nuevo(svcCatalogo), adaptCont, reloj.Sistema{}, ini.auditoria, features.AgruparEscaneos, features.FiadoEnabled)
 
 	ln, err := servidor.Escuchar(cfg.Direccion)
 	if err != nil {
@@ -236,7 +238,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		iahttp.Rutas(svcIA, logger),
 		contabilidadhttp.Rutas(svcContabilidad, logger),
 		poshttp.Rutas(svcPOS, logger),
-		atajos.Rutas(mapaAtajos, features.LectorUmbralMs, logger))
+		atajos.Rutas(mapaAtajos, features.LectorUmbralMs, logger),
+		flags.Rutas(features, logger))
 
 	// Host y Origin se comparan contra la dirección real (ADR 0003) antes que
 	// la sesión: un pedido ajeno da 403 aunque traiga cookie.

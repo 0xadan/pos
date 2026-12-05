@@ -51,27 +51,65 @@ type Repositorio interface {
 	InsertarMasUsados(ctx context.Context, q db.Ejecutor, turnoID int64, l []dominio.MasUsado, ahora time.Time) error
 	// MasUsados lee la lista del turno con los datos de hoy de cada producto.
 	MasUsados(ctx context.Context, q db.Ejecutor, turnoID int64) ([]dominio.ProductoMasUsado, error)
+	// InsertarCliente crea un cliente activo y devuelve su id.
+	InsertarCliente(ctx context.Context, q db.Ejecutor, d dominio.DatosCliente, ahora time.Time) (int64, error)
+	// ObtenerClientePorID devuelve un cliente con su saldo y estado de deuda, o ErrClienteNoExiste.
+	ObtenerClientePorID(ctx context.Context, q db.Ejecutor, id int64) (dominio.Cliente, error)
+	// ListarClientes devuelve clientes filtrados opcionalmente por estado y búsqueda normalizada.
+	ListarClientes(ctx context.Context, q db.Ejecutor, incluirBajas bool, texto string) ([]dominio.Cliente, error)
+	// ActualizarCliente modifica datos editables de un cliente activo.
+	ActualizarCliente(ctx context.Context, q db.Ejecutor, id int64, d dominio.DatosCliente, ahora time.Time) error
+	// DarDeBajaCliente marca un cliente como inactivo si su saldo es cero.
+	DarDeBajaCliente(ctx context.Context, q db.Ejecutor, id int64, ahora time.Time) error
+	// ReactivarCliente reactiva un cliente dado de baja si su doc_nro no colisiona.
+	ReactivarCliente(ctx context.Context, q db.Ejecutor, id int64, ahora time.Time) error
+	// InsertarMovimientoCC agrega un movimiento inmutable en cuenta corriente.
+	InsertarMovimientoCC(ctx context.Context, q db.Ejecutor, m dominio.MovimientoCC) (int64, error)
+	// ListarMovimientosCC lista los movimientos de un cliente en orden fecha_hora DESC, id DESC.
+	ListarMovimientosCC(ctx context.Context, q db.Ejecutor, clienteID int64) ([]dominio.MovimientoCC, error)
+	// ListarDeudores devuelve los clientes activos con saldo > 0 ordenados por saldo DESC, id ASC.
+	ListarDeudores(ctx context.Context, q db.Ejecutor) ([]dominio.Deudor, error)
+	// InsertarPagoCC agrega un registro de pago vinculado a un movimiento de CC.
+	InsertarPagoCC(ctx context.Context, q db.Ejecutor, p dominio.Pago) (int64, error)
+	// EfectivoEsperadoTurno calcula el efectivo esperado (RN-22) del turno indicado.
+	EfectivoEsperadoTurno(ctx context.Context, q db.Ejecutor, turnoID int64) (dominio.EfectivoEsperadoTurno, error)
 }
 
 // Servicio es contabilidad.
 type Servicio struct {
-	base   *db.Base
-	repo   Repositorio
-	ventas VentasRecientes
-	reloj  reloj.Reloj
-	aud    *auditoria.Servicio
-	cfg    flags.MasUsados
+	base         *db.Base
+	repo         Repositorio
+	ventas       VentasRecientes
+	reloj        reloj.Reloj
+	aud          *auditoria.Servicio
+	cfg          flags.MasUsados
+	fiadoEnabled bool
 }
 
-// Nuevo arma el servicio. La auditoría tiene que aceptar Acciones().
-// mas_usados.cantidad y mas_usados.dias tienen que ser mayores que cero (10.5).
+// Nuevo arma el servicio con fiadoEnabled = true por defecto (compatibilidad).
 func Nuevo(b *db.Base, repo Repositorio, ventas VentasRecientes, r reloj.Reloj,
 	aud *auditoria.Servicio, cfg flags.MasUsados) (*Servicio, error) {
+	return NuevoConFlags(b, repo, ventas, r, aud, cfg, true)
+}
+
+// NuevoConFlags arma el servicio con configuración explícita de fiado_enabled (10.5).
+// La auditoría tiene que aceptar Acciones(); mas_usados.cantidad y mas_usados.dias
+// tienen que ser mayores que cero.
+func NuevoConFlags(b *db.Base, repo Repositorio, ventas VentasRecientes, r reloj.Reloj,
+	aud *auditoria.Servicio, cfg flags.MasUsados, fiadoEnabled bool) (*Servicio, error) {
 	if cfg.Cantidad <= 0 {
 		return nil, fmt.Errorf("mas_usados.cantidad tiene que ser mayor que cero (es %d)", cfg.Cantidad)
 	}
 	if cfg.Dias <= 0 {
 		return nil, fmt.Errorf("mas_usados.dias tiene que ser mayor que cero (es %d)", cfg.Dias)
 	}
-	return &Servicio{base: b, repo: repo, ventas: ventas, reloj: r, aud: aud, cfg: cfg}, nil
+	return &Servicio{
+		base:         b,
+		repo:         repo,
+		ventas:       ventas,
+		reloj:        r,
+		aud:          aud,
+		cfg:          cfg,
+		fiadoEnabled: fiadoEnabled,
+	}, nil
 }

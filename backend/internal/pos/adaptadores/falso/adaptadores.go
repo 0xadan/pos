@@ -300,3 +300,50 @@ func (c *Catalogo) BuscarProductos(_ context.Context, _ db.Ejecutor, _ dominio.F
 	}
 	return dominio.ResultadoBusqueda{Filas: append([]dominio.FilaBusqueda{}, c.busqueda.Filas...), HayMas: c.busqueda.HayMas}, nil
 }
+
+type clienteFalso struct {
+	cliente dominio.ClienteVenta
+	activo  bool
+}
+
+// Clientes es un puerto Clientes falso programable en memoria.
+type Clientes struct {
+	mu       sync.Mutex
+	clientes map[int64]clienteFalso
+	falla    error
+}
+
+var _ servicio.Clientes = (*Clientes)(nil)
+
+// NuevoClientes arma un puerto Clientes falso vacío.
+func NuevoClientes() *Clientes {
+	return &Clientes{clientes: map[int64]clienteFalso{}}
+}
+
+// FijarCliente registra un cliente y su estado activo en el doble.
+func (c *Clientes) FijarCliente(cli dominio.ClienteVenta, activo bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.clientes[cli.ID] = clienteFalso{cliente: cli, activo: activo}
+}
+
+// FallarCon programa una falla para las próximas llamadas a ObtenerCliente.
+func (c *Clientes) FallarCon(err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.falla = err
+}
+
+// ObtenerCliente devuelve el cliente programado o ErrClienteNoExiste.
+func (c *Clientes) ObtenerCliente(_ context.Context, _ db.Ejecutor, clienteID int64) (dominio.ClienteVenta, bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.falla != nil {
+		return dominio.ClienteVenta{}, false, c.falla
+	}
+	f, ok := c.clientes[clienteID]
+	if !ok {
+		return dominio.ClienteVenta{}, false, dominio.ErrClienteNoExiste
+	}
+	return f.cliente, f.activo, nil
+}

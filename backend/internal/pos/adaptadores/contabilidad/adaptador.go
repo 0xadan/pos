@@ -14,21 +14,32 @@ import (
 	"pos/backend/internal/shared/db"
 )
 
-// Adaptador implementa pos/servicio.VerificadorTurno sobre *contservicio.Servicio.
+// Adaptador implementa pos/servicio.VerificadorTurno y pos/servicio.Clientes
+// sobre *contservicio.Servicio.
 type Adaptador struct {
 	svc *contservicio.Servicio
 }
 
-var _ servicio.VerificadorTurno = (*Adaptador)(nil)
+var (
+	_ servicio.VerificadorTurno = (*Adaptador)(nil)
+	_ servicio.Clientes         = (*Adaptador)(nil)
+)
 
-// Nuevo arma el adaptador de turno para pos.
+// Nuevo arma el adaptador de contabilidad para pos.
 func Nuevo(svc *contservicio.Servicio) *Adaptador {
 	return &Adaptador{svc: svc}
 }
 
 func traducirError(err error) error {
-	if errors.Is(err, contdominio.ErrSinTurno) {
+	switch {
+	case errors.Is(err, contdominio.ErrSinTurno):
 		return dominio.ErrSinTurno
+	case errors.Is(err, contdominio.ErrClienteNoExiste):
+		return dominio.ErrClienteNoExiste
+	case errors.Is(err, contdominio.ErrClienteInactivo):
+		return dominio.ErrClienteInactivo
+	case errors.Is(err, contdominio.ErrFiadoDeshabilitado):
+		return dominio.ErrFiadoDeshabilitado
 	}
 	if e, ok := errors.AsType[*contdominio.Error](err); ok {
 		return &dominio.Error{Codigo: e.Codigo, Mensaje: e.Mensaje}
@@ -60,4 +71,20 @@ func (a *Adaptador) MasUsadosDeTurno(ctx context.Context, q db.Ejecutor, turnoID
 		})
 	}
 	return out, nil
+}
+
+// ObtenerCliente delega en contabilidad y traduce errores al dominio de pos.
+func (a *Adaptador) ObtenerCliente(ctx context.Context, q db.Ejecutor, clienteID int64) (dominio.ClienteVenta, bool, error) {
+	cli, activo, err := a.svc.ResumenClienteEn(ctx, q, clienteID)
+	if err != nil {
+		return dominio.ClienteVenta{}, false, traducirError(err)
+	}
+	return dominio.ClienteVenta{
+		ID:             cli.ID,
+		Nombre:         cli.Nombre,
+		Telefono:       cli.Telefono,
+		LimiteCentavos: cli.LimiteCentavos,
+		SaldoCentavos:  cli.SaldoCentavos,
+		EstadoDeuda:    string(cli.EstadoDeuda),
+	}, activo, nil
 }

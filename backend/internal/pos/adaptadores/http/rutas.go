@@ -43,6 +43,7 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("GET /api/caja/espera", m.listarEspera)
 		mux.HandleFunc("POST /api/caja/ticket/espera", m.pausarTicket)
 		mux.HandleFunc("POST /api/caja/espera/{id}/retomar", m.retomarEspera)
+		mux.HandleFunc("POST /api/caja/ticket/cliente", m.asignarCliente)
 	}
 }
 

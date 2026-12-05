@@ -106,6 +106,9 @@
                 <div class="flex items-baseline gap-2">
                   <span class="font-mono text-base font-bold text-slate-900">#{t.numeroTicket}</span>
                   <span class="text-sm font-normal text-slate-500">{formatearHoraEspera(t.fechaHora)}</span>
+                  {#if t.cliente}
+                    <span class="rounded bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-800">{t.cliente.nombre}</span>
+                  {/if}
                 </div>
                 <div class="flex items-baseline gap-3">
                   <span class="text-sm font-normal text-slate-600">
@@ -127,7 +130,12 @@
         >
           {#if seleccionado}
             <div class="flex items-baseline justify-between gap-2 border-b border-slate-200 pb-2">
-              <p class="text-base font-bold text-slate-900">Ticket #{seleccionado.numeroTicket}</p>
+              <div>
+                <p class="text-base font-bold text-slate-900">Ticket #{seleccionado.numeroTicket}</p>
+                {#if seleccionado.cliente}
+                  <p class="text-xs font-medium text-slate-600">Cliente: {seleccionado.cliente.nombre}</p>
+                {/if}
+              </div>
               <p class="text-sm text-slate-500">{formatearHoraEspera(seleccionado.fechaHora)}</p>
             </div>
             <ul class="mt-2 flex-1 divide-y divide-slate-200 text-sm">

@@ -33,6 +33,10 @@ export type AccionCaja =
   | 'ver_espera'
   | 'espera_anterior'
   | 'espera_siguiente'
+  | 'abrir_asignar_cliente'
+  | 'abrir_cobro_cc'
+  | 'cliente_anterior'
+  | 'cliente_siguiente'
   | 'no_disponible'
   | 'ninguna'
 
@@ -61,6 +65,12 @@ export interface ContextoCaja {
   ayudaAbierta?: boolean
   /** El modal abierto es Tickets en espera Q (va con modalAbierto: true) (T-PC1-14). */
   esperaAbierta?: boolean
+  /** El modal abierto es Asignar cliente W (va con modalAbierto: true) (T-PC1-15). */
+  clienteAbierto?: boolean
+  /** El modal abierto es Cobro CC Alt+W (va con modalAbierto: true) (T-PC1-15). */
+  cobroCCAbierto?: boolean
+  /** Feature flag fiado_enabled (default true si se omite; T-PC1-15). */
+  fiadoHabilitado?: boolean
   /** El detector del lector marcó la tecla como parte de una ráfaga (T-PC1-11). */
   enRafaga?: boolean
 }
@@ -150,6 +160,10 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
       if (t.key === 'ArrowUp') return 'espera_anterior'
       if (t.key === 'ArrowDown') return 'espera_siguiente'
     }
+    if (ctx.clienteAbierto && sinMods) {
+      if (t.key === 'ArrowUp') return 'cliente_anterior'
+      if (t.key === 'ArrowDown') return 'cliente_siguiente'
+    }
     if (t.key === 'Enter' && !t.repeat && sinMods) return 'confirmar'
     return 'ninguna'
   }
@@ -204,6 +218,9 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
   if (acc === 'borrar_item') return 'suprimir'
   if (acc === 'enviar_espera') return 'enviar_espera'
   if (acc === 'ver_espera') return 'ver_espera'
+  const fiadoHabilitado = ctx.fiadoHabilitado !== false
+  if (acc === 'asignar_cliente') return fiadoHabilitado ? 'abrir_asignar_cliente' : 'no_disponible'
+  if (acc === 'cobro_cuenta_corriente') return fiadoHabilitado ? 'abrir_cobro_cc' : 'no_disponible'
   if (pestanaDeAccion(acc) !== null) return 'cambiar_pestana'
   return ACCIONES_IMPLEMENTADAS.has(acc) ? 'ninguna' : 'no_disponible'
 }

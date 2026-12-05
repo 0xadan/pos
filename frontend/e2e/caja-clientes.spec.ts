@@ -1,0 +1,475 @@
+// Caja VI: clientes, asignación al ticket (W), límite de fiado, cobro en
+// efectivo de cuenta corriente (Alt+W), lista de deudores, ficha de
+// movimientos y enlaces wa.me (#/clientes). T-PC1-15.
+// Acepta: @PC-1 HU-07 (tramo PC-1/T-PC1-15), Acepta 1 (Alt+W baja saldo y
+// suma al efectivo esperado RN-22), Acepta 2 (lista de deudores con wa.me).
+// RF-21, RF-44, RF-71, RF-02, RF-05, RF-27, RF-31, RN-15, RN-22, CP-29,
+// CP-37, CP-46, RNF-01, RNF-03, RNF-12, RNF-15, RNF-16.
+//
+// Contrato de pantalla que asume la spec (CajaPC.svelte,
+// ModalAsignarCliente.svelte, ModalCobroCC.svelte, Clientes.svelte):
+//   - Barra superior de CajaPC: enlace "Clientes" con href="#/clientes".
+//   - Banner de cliente en CajaPC (visible aun con 0 ítems):
+//     data-testid="cliente-ticket" con el nombre del cliente; cuando saldo > 0
+//     muestra data-testid="aviso-deuda-cliente" con
+//     data-estado-deuda="dentro_limite" | "limite_superado" y el saldo en $.
+//   - resumen-turno NO muestra "Efectivo esperado" (arqueo ciego F2).
+//   - ModalAsignarCliente (W): role="dialog" con nombre "Asignar cliente";
+//     campo "Buscar cliente" con foco; filas data-testid="cliente-opcion" con
+//     aria-selected; ↑/↓ navegan; Enter o clic asigna; botón "Quitar cliente";
+//     enlace "Administrar clientes" (#/clientes); botón "Cancelar (Esc)".
+//   - ModalCobroCC (Alt+W): role="dialog" con nombre "Cobro de cuenta corriente";
+//     selector "Cliente"; campos "Monto a cobrar" y "Efectivo recibido";
+//     data-testid="cobro-cc-vuelto"; confirmar con Enter o botón
+//     "Confirmar cobro (Enter)"; tras confirmar muestra
+//     data-testid="cobro-cc-resultado" con el nuevo saldo, vuelto y enlace
+//     a[href^="https://wa.me/"] (target="_blank", rel con noopener) si tiene
+//     teléfono; "Cerrar (Esc)".
+//   - Vista Clientes (#/clientes): heading "Clientes y cuenta corriente", enlace
+//     "Volver a caja" (#/), pestañas role="tab" ("Clientes", "Lista de deudores",
+//     "Movimientos"):
+//       - Clientes: botón "Nuevo cliente", campos "Nombre", "Teléfono",
+//         "DNI / CUIT", "Límite de fiado", "Saldo inicial" (solo al crear),
+//         botón "Guardar cliente", filas data-testid="cliente-fila", botones
+//         "Ver movimientos", "Editar", "Dar de baja", "Reactivar".
+//       - Lista de deudores: checkbox "Solo 7 días o más", filas
+//         data-testid="deudor-fila" ordenadas por saldo DESC, días desde último
+//         movimiento, enlace a[href^="https://wa.me/"] o botón deshabilitado
+//         "Sin teléfono".
+//       - Movimientos: filas data-testid="movimiento-fila" con hora BA y
+//         cobro en efectivo cuando hay turno abierto.
+import { expect, test, type Page } from '@playwright/test'
+import {
+  EAN_COCA,
+  MS_HUMANO,
+  ORIGEN,
+  TXT_CONECTADO,
+  abrirEmparejada,
+  asegurarCocaCola,
+  asegurarTurnoAbierto,
+  contarTonosError,
+  escanearConLector,
+  limpiarTicketSiExiste,
+  teclearHumano,
+  tituloCaja,
+  tonosError,
+} from './ayudas'
+
+test.describe.configure({ mode: 'serial' })
+
+const AVISO_MODAL = 'Cerrá esta ventana antes de escanear.'
+const TXT_TICKET_VACIO = 'No hay ítems en el ticket para enviar a espera.'
+
+interface PostCapturado {
+  ruta: string
+  cuerpo: unknown
+}
+
+function capturarPosts(page: Page): PostCapturado[] {
+  const out: PostCapturado[] = []
+  page.on('request', (r) => {
+    if (r.method() !== 'POST') return
+    let cuerpo: unknown
+    try {
+      cuerpo = r.postDataJSON()
+    } catch {
+      cuerpo = r.postData()
+    }
+    out.push({ ruta: new URL(r.url()).pathname, cuerpo })
+  })
+  return out
+}
+
+async function pausaHumana(page: Page): Promise<void> {
+  await page.waitForTimeout(MS_HUMANO)
+}
+
+async function limpiarTicketYClientes(page: Page): Promise<void> {
+  await limpiarTicketSiExiste(page)
+  await page.request.post('/api/caja/ticket/cliente', {
+    headers: { Origin: ORIGEN },
+    data: { cliente_id: null },
+  })
+  for (;;) {
+    const r = await page.request.get('/api/caja/espera')
+    if (r.status() !== 200) return
+    const data = (await r.json()) as { tickets: Array<{ id: number }> }
+    if (data.tickets.length === 0) return
+    const ret = await page.request.post(`/api/caja/espera/${data.tickets[0].id}/retomar`, {
+      headers: { Origin: ORIGEN },
+    })
+    if (ret.status() !== 200) return
+    await limpiarTicketSiExiste(page)
+    await page.request.post('/api/caja/ticket/cliente', {
+      headers: { Origin: ORIGEN },
+      data: { cliente_id: null },
+    })
+  }
+}
+
+async function crearClienteAPI(
+  page: Page,
+  d: {
+    nombre: string
+    telefono?: string | null
+    doc_nro?: string | null
+    limite_centavos: number
+    saldo_inicial_centavos: number
+  },
+): Promise<{ id: number; saldo_centavos: number }> {
+  const r = await page.request.post('/api/clientes', {
+    headers: { Origin: ORIGEN },
+    data: {
+      nombre: d.nombre,
+      telefono: d.telefono ?? null,
+      doc_nro: d.doc_nro ?? null,
+      limite_centavos: d.limite_centavos,
+      saldo_inicial_centavos: d.saldo_inicial_centavos,
+    },
+  })
+  expect(r.status(), await r.text()).toBe(201)
+  return ((await r.json()) as { cliente: { id: number; saldo_centavos: number } }).cliente
+}
+
+async function prepararCajaClientes(page: Page): Promise<void> {
+  await contarTonosError(page)
+  await abrirEmparejada(page)
+  await asegurarTurnoAbierto(page)
+  await asegurarCocaCola(page)
+  await limpiarTicketYClientes(page)
+  await page.reload()
+  await expect(page.getByTestId('resumen-turno')).toBeVisible()
+  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await expect(page.getByLabel('Código')).toBeFocused()
+}
+
+test.afterAll(async ({ browser }) => {
+  const page = await browser.newPage()
+  try {
+    await abrirEmparejada(page)
+    await limpiarTicketYClientes(page)
+  } finally {
+    await page.close()
+  }
+})
+
+// @PC-1 HU-07 parcial + Acepta 1 + CP-29 + RN-22 + RF-21 + RF-44 + RF-71:
+// Juan Pérez ($15.000, límite $20.000), W en ticket vacío con aviso amarillo,
+// escaneo sin frenar, Alt+W $10.000 (recibido $20.000 -> vuelto $10.000),
+// nuevo saldo $5.000, enlace wa.me y suma al efectivo esperado (+$10.000 = $30.000).
+test('clientes: @PC-1 HU-07 y Acepta 1 — W en ticket vacío, Alt+W $10.000 con vuelto, wa.me y RN-22', async ({ page }) => {
+  await prepararCajaClientes(page)
+
+  const juan = await crearClienteAPI(page, {
+    nombre: 'Juan Pérez',
+    telefono: '11 5555-1234',
+    doc_nro: '30111222',
+    limite_centavos: 2_000_000,
+    saldo_inicial_centavos: 1_500_000,
+  })
+  expect(juan.saldo_centavos).toBe(1_500_000)
+
+  const espAntesRes = await page.request.get('/api/caja/turno/efectivo-esperado')
+  expect(espAntesRes.status()).toBe(200)
+  const espAntes = (await espAntesRes.json()) as {
+    esperado_efectivo_centavos: number
+    cobros_cc_efectivo_centavos: number
+  }
+
+  // El resumen del turno en la caja NO debe revelar el efectivo esperado (arqueo ciego F2).
+  await expect(page.getByTestId('resumen-turno')).not.toContainText('Efectivo esperado')
+
+  // 1) W en ticket vacío (0 ítems) asigna a Juan y muestra aviso amarillo no bloqueante.
+  await page.keyboard.press('w')
+  const modalW = page.getByRole('dialog', { name: 'Asignar cliente' })
+  await expect(modalW).toBeVisible()
+  await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
+
+  const buscar = modalW.getByLabel('Buscar cliente')
+  await expect(buscar).toBeFocused()
+  await teclearHumano(buscar, 'perez')
+
+  const opcionJuan = modalW.getByTestId('cliente-opcion').filter({ hasText: 'Juan Pérez' }).first()
+  await expect(opcionJuan).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(modalW).toHaveCount(0)
+
+  await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
+  await expect(page.getByLabel('Código')).toBeFocused()
+  await expect(page.getByTestId('cliente-ticket')).toContainText('Juan Pérez')
+  const avisoDeuda = page.getByTestId('aviso-deuda-cliente')
+  await expect(avisoDeuda).toHaveAttribute('data-estado-deuda', 'dentro_limite')
+  await expect(avisoDeuda).toContainText('$15.000')
+
+  // 2) Escanear producto con el aviso visible funciona sin fricción.
+  await escanearConLector(page, EAN_COCA)
+  await expect(page.getByTestId('ticket-item')).toHaveCount(1)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
+  await expect(page.getByTestId('cliente-ticket')).toContainText('Juan Pérez')
+
+  // 3) Alt+W abre cobro de cuenta corriente, calcula vuelto $10.000 y baja saldo a $5.000.
+  await pausaHumana(page)
+  await page.keyboard.press('Alt+w')
+  const modalCC = page.getByRole('dialog', { name: 'Cobro de cuenta corriente' })
+  await expect(modalCC).toBeVisible()
+  await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
+
+  await modalCC.getByLabel('Cliente').selectOption(String(juan.id))
+  const campoMonto = modalCC.getByLabel('Monto a cobrar')
+  const campoRecibido = modalCC.getByLabel('Efectivo recibido')
+  await campoMonto.fill('')
+  await teclearHumano(campoMonto, '10000')
+  await campoRecibido.fill('')
+  await teclearHumano(campoRecibido, '20000')
+  await expect(modalCC.getByTestId('cobro-cc-vuelto')).toContainText('$10.000')
+
+  const tCobro = performance.now()
+  await page.keyboard.press('Enter')
+  const resultado = modalCC.getByTestId('cobro-cc-resultado')
+  await expect(resultado).toBeVisible()
+  expect(performance.now() - tCobro).toBeLessThan(1_000)
+
+  await expect(resultado).toContainText('$5.000')
+  await expect(resultado).toContainText('$10.000')
+  const enlaceWa = resultado.locator('a[href^="https://wa.me/5491155551234"]')
+  await expect(enlaceWa).toBeVisible()
+  await expect(enlaceWa).toHaveAttribute('target', '_blank')
+  await expect(enlaceWa).toHaveAttribute('rel', /noopener/)
+  const href = await enlaceWa.getAttribute('href')
+  const textoWa = new URL(href!).searchParams.get('text') ?? ''
+  expect(textoWa).toContain('$10.000')
+  expect(textoWa).toContain('$5.000')
+
+  await page.keyboard.press('Escape')
+  await expect(modalCC).toHaveCount(0)
+  await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
+  // El banner del ticket en curso refrescó el saldo de Juan a $5.000.
+  await expect(page.getByTestId('aviso-deuda-cliente')).toContainText('$5.000')
+
+  // 4) RN-22: el efectivo esperado del turno sumó $10.000 netos (y total $30.000 en arranque limpio).
+  const espDespRes = await page.request.get('/api/caja/turno/efectivo-esperado')
+  expect(espDespRes.status()).toBe(200)
+  const espDesp = (await espDespRes.json()) as {
+    esperado_efectivo_centavos: number
+    cobros_cc_efectivo_centavos: number
+  }
+  expect(espDesp.cobros_cc_efectivo_centavos).toBe(espAntes.cobros_cc_efectivo_centavos + 1_000_000)
+  expect(espDesp.esperado_efectivo_centavos).toBe(espAntes.esperado_efectivo_centavos + 1_000_000)
+})
+
+// RF-71, RF-21, RF-02, RF-31: aviso rojo cuando saldo >= límite, F3 vacío con
+// cliente falla con sonido de error, F3/Q conserva cliente y quitar cliente con W.
+test('clientes: RF-71 límite superado en rojo, F3/Q conserva cliente y quitar con W', async ({ page }) => {
+  await prepararCajaClientes(page)
+
+  await crearClienteAPI(page, {
+    nombre: 'María Límite',
+    doc_nro: '28444555',
+    limite_centavos: 2_000_000,
+    saldo_inicial_centavos: 2_000_000,
+  })
+
+  // Asignar María en ticket vacío -> estado limite_superado (rojo).
+  await page.keyboard.press('w')
+  const modalW = page.getByRole('dialog', { name: 'Asignar cliente' })
+  await teclearHumano(modalW.getByLabel('Buscar cliente'), 'maria')
+  await expect(modalW.getByTestId('cliente-opcion').filter({ hasText: 'María Límite' }).first()).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(modalW).toHaveCount(0)
+
+  const avisoDeuda = page.getByTestId('aviso-deuda-cliente')
+  await expect(avisoDeuda).toHaveAttribute('data-estado-deuda', 'limite_superado')
+  await expect(avisoDeuda).toContainText('$20.000')
+
+  // F3 en ticket vacío con cliente asignado -> sonido de error y aviso sin pausar.
+  const tonosAntes = await tonosError(page)
+  await page.keyboard.press('F3')
+  await expect.poll(() => tonosError(page)).toBeGreaterThan(tonosAntes)
+  await expect(page.getByRole('alert')).toContainText(TXT_TICKET_VACIO)
+  await page.keyboard.press('Escape')
+
+  // Escanear producto, pausar con F3, ver cliente en Q y retomar conservando el cliente.
+  await escanearConLector(page, EAN_COCA)
+  await page.keyboard.press('F3')
+  await expect(page.getByTestId('cliente-ticket')).toHaveCount(0)
+  await expect(page.getByTestId('indicador-espera')).toHaveText('En espera: 1 (Q)')
+
+  await page.keyboard.press('q')
+  const modalQ = page.getByRole('dialog', { name: 'Tickets en espera' })
+  await expect(modalQ.getByTestId('espera-fila').first()).toContainText('María Límite')
+  await page.keyboard.press('Enter')
+  await expect(modalQ).toHaveCount(0)
+
+  await expect(page.getByTestId('cliente-ticket')).toContainText('María Límite')
+  await expect(page.getByTestId('aviso-deuda-cliente')).toHaveAttribute('data-estado-deuda', 'limite_superado')
+
+  // Quitar cliente desde W.
+  await pausaHumana(page)
+  await page.keyboard.press('w')
+  await expect(modalW).toBeVisible()
+  await modalW.getByRole('button', { name: 'Quitar cliente' }).click()
+  await expect(modalW).toHaveCount(0)
+  await expect(page.getByTestId('cliente-ticket')).toHaveCount(0)
+})
+
+// Acepta 2, RF-44, RF-71, RF-21, Sección 11, RNF-15: pantalla #/clientes con
+// ABM (baja bloqueada con saldo != $0, baja OK con $0), ficha de movimientos en
+// hora BA y lista de deudores ordenada por saldo DESC, filtro >= 7 días y wa.me.
+test('clientes: Acepta 2 — #/clientes ABM, movimientos BA, lista de deudores y wa.me', async ({ page }) => {
+  await prepararCajaClientes(page)
+
+  // Navegar desde la barra superior de CajaPC a #/clientes.
+  await page.getByRole('link', { name: 'Clientes' }).click()
+  await expect(page.getByRole('heading', { name: 'Clientes y cuenta corriente' })).toBeVisible()
+
+  // Alta por UI de Carlos SinTel con saldo inicial $5.000 y sin teléfono.
+  await page.getByRole('button', { name: 'Nuevo cliente' }).click()
+  await page.getByLabel('Nombre').fill('Carlos SinTel')
+  await page.getByLabel('Límite de fiado').fill('10000')
+  await page.getByLabel('Saldo inicial').fill('5000')
+  await page.getByRole('button', { name: 'Guardar cliente' }).click()
+
+  const filaCarlos = page.getByTestId('cliente-fila').filter({ hasText: 'Carlos SinTel' }).first()
+  await expect(filaCarlos).toBeVisible()
+  await expect(filaCarlos).toContainText('$5.000')
+
+  // Baja lógica con saldo != $0 debe rechazarse con error sin darlo de baja.
+  await filaCarlos.getByRole('button', { name: 'Dar de baja' }).click()
+  await expect(page.getByRole('alert')).toContainText(/saldo|deuda/i)
+  await expect(filaCarlos).toBeVisible()
+
+  // Lista de deudores: María ($20.000) arriba de Juan ($5.000) / Carlos ($5.000);
+  // Juan tiene enlace wa.me y Carlos muestra botón deshabilitado "Sin teléfono".
+  await page.getByRole('tab', { name: 'Lista de deudores' }).click()
+  const filasDeudores = page.getByTestId('deudor-fila')
+  await expect(filasDeudores.first()).toContainText('María Límite')
+  await expect(filasDeudores.first()).toContainText('$20.000')
+  await expect(filasDeudores.first()).toContainText(/Hoy|0 d/)
+
+  const filaDeudorJuan = filasDeudores.filter({ hasText: 'Juan Pérez' }).first()
+  await expect(filaDeudorJuan.locator('a[href^="https://wa.me/5491155551234"]')).toBeVisible()
+
+  const filaDeudorCarlos = filasDeudores.filter({ hasText: 'Carlos SinTel' }).first()
+  const btnSinTel = filaDeudorCarlos.getByRole('button', { name: 'Sin teléfono' })
+  await expect(btnSinTel).toBeDisabled()
+
+  // Filtro >= 7 días oculta deudas creadas hoy.
+  await page.getByLabel('Solo 7 días o más').check()
+  await expect(filasDeudores).toHaveCount(0)
+  await page.getByLabel('Solo 7 días o más').uncheck()
+  await expect(filasDeudores.filter({ hasText: 'Carlos SinTel' })).toHaveCount(1)
+
+  // Ver movimientos de Juan Pérez en hora America/Argentina/Buenos_Aires.
+  await page.getByRole('tab', { name: 'Clientes' }).click()
+  await page.getByTestId('cliente-fila').filter({ hasText: 'Juan Pérez' }).first().getByRole('button', { name: 'Ver movimientos' }).click()
+  const movs = page.getByTestId('movimiento-fila')
+  await expect(movs).toHaveCount(2)
+  await expect(movs.nth(0)).toContainText('-$10.000')
+  await expect(movs.nth(1)).toContainText('$15.000')
+  await expect(movs.first()).toContainText(/\d{2}:\d{2}/)
+
+  // Saldar Carlos SinTel desde su ficha y darlo de baja con saldo $0 OK.
+  await page.getByRole('tab', { name: 'Clientes' }).click()
+  await page.getByTestId('cliente-fila').filter({ hasText: 'Carlos SinTel' }).first().getByRole('button', { name: 'Ver movimientos' }).click()
+  await page.getByLabel('Monto a cobrar').fill('5000')
+  await page.getByRole('button', { name: 'Registrar cobro' }).click()
+  await expect(page.getByTestId('movimiento-fila')).toHaveCount(2)
+
+  await page.getByRole('tab', { name: 'Clientes' }).click()
+  const filaCarlosSaldado = page.getByTestId('cliente-fila').filter({ hasText: 'Carlos SinTel' }).first()
+  await filaCarlosSaldado.getByRole('button', { name: 'Dar de baja' }).click()
+  await expect(filaCarlosSaldado).toHaveCount(0)
+
+  // Volver a caja (#/).
+  await page.getByRole('link', { name: 'Volver a caja' }).click()
+  await expect(tituloCaja(page)).toBeVisible()
+})
+
+// RN-15, CP-37, CP-46, RF-27, RF-31, RF-05, RNF-03, RNF-16: modales W y Alt+W en
+// modo MODAL, lector ignorado (incluida ráfaga iniciada con W, ADR 0013), Esc y
+// Alt+V cierran, ayuda H habilitada y cero peticiones externas ni errores de consola.
+test('clientes: RN-15 y CP-37 aislamiento en modales W/Alt+W, ayuda H y offline sin red externa', async ({ page }) => {
+  const erroresConsola: string[] = []
+  const ajenas: string[] = []
+  page.on('console', (m) => {
+    const txt = m.text()
+    if (m.type() === 'error' && !txt.includes('status of 409 (Conflict)')) erroresConsola.push(txt)
+  })
+  page.on('pageerror', (e) => erroresConsola.push(String(e)))
+  page.on('request', (r) => {
+    const u = r.url()
+    if (!u.startsWith(ORIGEN + '/') && !u.startsWith('ws://127.0.0.1:7171/') && !u.startsWith('data:')) ajenas.push(u)
+  })
+
+  await prepararCajaClientes(page)
+  const posts = capturarPosts(page)
+  const indicador = page.getByTestId('indicador-modo')
+  const modalW = page.getByRole('dialog', { name: 'Asignar cliente' })
+  const modalCC = page.getByRole('dialog', { name: 'Cobro de cuenta corriente' })
+
+  // 1) En modal W: letras escriben en Buscar cliente y lector se ignora con sonido y aviso.
+  await page.keyboard.press('w')
+  await expect(modalW).toBeVisible()
+  await expect(indicador).toHaveText('MODAL')
+  const buscar = modalW.getByLabel('Buscar cliente')
+  await teclearHumano(buscar, 'fam')
+  await expect(buscar).toHaveValue('fam')
+  await expect(page.getByTestId('panel-busqueda')).toHaveCount(0)
+
+  const postsAntes = posts.length
+  const tonosAntesW = await tonosError(page)
+  await escanearConLector(page, EAN_COCA)
+  await expect(page.getByTestId('aviso-lector')).toHaveText(AVISO_MODAL)
+  await expect.poll(() => tonosError(page)).toBeGreaterThan(tonosAntesW)
+  await expect(page.getByTestId('ticket-item')).toHaveCount(0)
+  expect(posts.slice(postsAntes).filter((p) => p.ruta === '/api/caja/ticket/escanear')).toEqual([])
+
+  await page.keyboard.press('Alt+v')
+  await expect(modalW).toHaveCount(0)
+  await expect(indicador).toHaveText('ESCANEO')
+
+  // 2) Guardia ADR 0013: ráfaga que arranca con W desde ESCANEO no escanea nada al ticket.
+  await pausaHumana(page)
+  const tonosADR = await tonosError(page)
+  const postsAntesADR = posts.length
+  await escanearConLector(page, `W${EAN_COCA}`)
+  await expect(modalW).toBeVisible()
+  await expect(page.getByTestId('aviso-lector')).toHaveText(AVISO_MODAL)
+  await expect.poll(() => tonosError(page)).toBeGreaterThan(tonosADR)
+  await expect(page.getByTestId('ticket-item')).toHaveCount(0)
+  expect(posts.slice(postsAntesADR).filter((p) => p.ruta === '/api/caja/ticket/escanear')).toEqual([])
+  await page.keyboard.press('Escape')
+  await expect(modalW).toHaveCount(0)
+
+  // 3) En modal Alt+W: lector se ignora con sonido y aviso; Esc cierra.
+  await pausaHumana(page)
+  await page.keyboard.press('Alt+w')
+  await expect(modalCC).toBeVisible()
+  await expect(indicador).toHaveText('MODAL')
+  const tonosAntesCC = await tonosError(page)
+  await escanearConLector(page, EAN_COCA)
+  await expect(page.getByTestId('aviso-lector')).toHaveText(AVISO_MODAL)
+  await expect.poll(() => tonosError(page)).toBeGreaterThan(tonosAntesCC)
+  await expect(page.getByTestId('ticket-item')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(modalCC).toHaveCount(0)
+
+  // 4) Ayuda H muestra W y Alt+W habilitadas.
+  await pausaHumana(page)
+  await page.keyboard.press('h')
+  const ayuda = page.getByRole('dialog', { name: 'Ayuda de teclas' })
+  await expect(ayuda).toBeVisible()
+  for (const [accion, tecla] of [
+    ['asignar_cliente', 'W'],
+    ['cobro_cuenta_corriente', 'Alt+W'],
+  ]) {
+    const fila = ayuda.locator(`[data-testid="ayuda-fila"][data-accion="${accion}"]`)
+    await expect(fila).toContainText(tecla)
+    await expect(fila).not.toContainText('Próximamente')
+    await expect(fila).not.toHaveAttribute('aria-disabled', 'true')
+  }
+  await page.keyboard.press('Escape')
+
+  expect(erroresConsola).toEqual([])
+  expect(ajenas).toEqual([])
+})

@@ -7,7 +7,9 @@
   import AvisoLector from '../components/AvisoLector.svelte'
   import IndicadorConexion from '../components/IndicadorConexion.svelte'
   import IndicadorModo from '../components/IndicadorModo.svelte'
+  import ModalAsignarCliente from '../components/ModalAsignarCliente.svelte'
   import ModalAyuda from '../components/ModalAyuda.svelte'
+  import ModalCobroCC from '../components/ModalCobroCC.svelte'
   import ModalConsultor from '../components/ModalConsultor.svelte'
   import ModalEspera from '../components/ModalEspera.svelte'
   import ModalFondoFijo from '../components/ModalFondoFijo.svelte'
@@ -19,6 +21,7 @@
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { mensajeConsultor, type FilaBusqueda, type OrigenConsulta, type ProductoConsultado, type TipoBusqueda } from '../lib/busqueda'
+  import { crearClienteClientesApi } from '../lib/clientesApi'
   import { crearColaSerial } from '../lib/colaSerial'
   import { formatearCantidadEntera, formatearKg, formatearPantalla, parsearCentavos, parsearMultiplicador } from '../lib/dinero'
   import type { ProductoPanel } from '../lib/panel'
@@ -27,7 +30,7 @@
   import { conexion } from '../stores/conexion.svelte'
   import { espera } from '../stores/espera.svelte'
   import { panel } from '../stores/panel.svelte'
-  import { sesion } from '../stores/sesion.svelte'
+  import { api, sesion } from '../stores/sesion.svelte'
   import { clienteTicket, ticket } from '../stores/ticket.svelte'
   import { teclado } from '../stores/teclado.svelte'
   import { turno } from '../stores/turno.svelte'
@@ -114,6 +117,17 @@
   let consultorRespuesta: { codigo: string; marca: number } | null = $state(null)
   let consultaVigente = 0
 
+  // Clientes y cuenta corriente (T-PC1-15: W asignar cliente, Alt+W cobro CC).
+  const clientesApi = crearClienteClientesApi(api)
+  let fiadoHabilitado = $state(true)
+  let featuresCargado = false
+  let clienteAbierto = $state(false)
+  let clienteError: string | null = $state(null)
+  let modalClienteRef: { moverSeleccion(delta: -1 | 1): void; confirmar(): Promise<void> } | undefined = $state()
+  let cobroCCAbierto = $state(false)
+  let operandoCobroCC = $state(false)
+  let modalCobroCCRef: { confirmar(): Promise<void> } | undefined = $state()
+
   const audio = crearAudioWeb()
 
   const modalAbierto = $derived(
@@ -123,7 +137,9 @@
       modalRapidoAbierto ||
       ayudaAbierta ||
       consultorAbierto ||
-      esperaAbierta,
+      esperaAbierta ||
+      clienteAbierto ||
+      cobroCCAbierto,
   )
   const tipoModal: TipoModal | null = $derived(
     modalRapidoAbierto
@@ -132,16 +148,29 @@
         ? 'consultor'
         : pesablePendiente !== null
           ? 'pesable'
-          : modalFondoAbierto || genericoPendiente !== null || ayudaAbierta || esperaAbierta
+          : modalFondoAbierto ||
+              genericoPendiente !== null ||
+              ayudaAbierta ||
+              esperaAbierta ||
+              clienteAbierto ||
+              cobroCCAbierto
             ? 'ignorar'
             : null,
   )
   const modo = $derived(modoDe({ modal: tipoModal, busqueda: busquedaAbierta }))
   const teclaAyuda = $derived(teclado.estado.mapa ? teclaDe(teclado.estado.mapa, 'ayuda') : null)
   const teclaEspera = $derived(teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'ver_espera') ?? 'Q') : 'Q')
-  const filas = $derived(teclado.estado.config ? filasAyuda(teclado.estado.config.atajos, ACCIONES_IMPLEMENTADAS) : [])
+  const teclaCliente = $derived(teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'asignar_cliente') ?? 'W') : 'W')
+  const accionesHabilitadas = $derived(
+    fiadoHabilitado
+      ? ACCIONES_IMPLEMENTADAS
+      : new Set([...ACCIONES_IMPLEMENTADAS].filter((a) => a !== 'asignar_cliente' && a !== 'cobro_cuenta_corriente')),
+  )
+  const filas = $derived(teclado.estado.config ? filasAyuda(teclado.estado.config.atajos, accionesHabilitadas) : [])
   const fijas = $derived(teclado.estado.config ? filasFijas(teclado.estado.config.fijas) : [])
-  const enviandoModal = $derived(turno.estado.enviando || ticket.estado.enviando || espera.estado.enviando || operandoEspera)
+  const enviandoModal = $derived(
+    turno.estado.enviando || ticket.estado.enviando || espera.estado.enviando || operandoEspera || operandoCobroCC,
+  )
   const avisoActivo = $derived(avisoCaja ?? ticket.estado.aviso)
 
   const itemDestacado = $derived.by(() => {
@@ -157,9 +186,20 @@
     await ticket.escanear(entrada, 'lector')
   })
 
+  function cargarFeatures(): void {
+    void clientesApi
+      .obtenerFeatures()
+      .then((f) => {
+        fiadoHabilitado = f.fiadoEnabled
+        featuresCargado = true
+      })
+      .catch(() => {})
+  }
+
   onMount(() => {
     void turno.cargar()
     void teclado.cargar()
+    cargarFeatures()
     if (turno.estado.carga === 'abierto') {
       void ticket.cargar()
       void panel.cargar()
@@ -175,11 +215,14 @@
     })
   })
 
-  // Si el mapa no cargó, se reintenta cuando vuelve la conexión en vivo.
+  // Si el mapa o los features no cargaron, se reintentan cuando vuelve la conexión en vivo.
   let conexionPrevia = conexion.estado
   $effect(() => {
     const e = conexion.estado
-    if (e === 'conectado' && conexionPrevia !== 'conectado' && teclado.estado.carga === 'error') void teclado.cargar()
+    if (e === 'conectado' && conexionPrevia !== 'conectado') {
+      if (teclado.estado.carga === 'error') void teclado.cargar()
+      if (!featuresCargado) cargarFeatures()
+    }
     conexionPrevia = e
   })
 
@@ -217,7 +260,16 @@
 
   /** Hay otro modal además del consultor (el consultor se abre solo desde Escaneo, sin modal). */
   function modalAbiertoSinConsultor(): boolean {
-    return modalFondoAbierto || genericoPendiente !== null || pesablePendiente !== null || modalRapidoAbierto || ayudaAbierta
+    return (
+      modalFondoAbierto ||
+      genericoPendiente !== null ||
+      pesablePendiente !== null ||
+      modalRapidoAbierto ||
+      ayudaAbierta ||
+      esperaAbierta ||
+      clienteAbierto ||
+      cobroCCAbierto
+    )
   }
 
   /** Quita la letra de consultar_precio del principio de una lectura que abrió el consultor. */
@@ -229,8 +281,8 @@
 
   // Destino de cada lectura según el modo en que arrancó (RN-15, CP-37, CP-38).
   function alLeer(codigo: string, d: DestinoLectura): void {
-    // Protección ADR 0013: si la 1ª tecla de la ráfaga abrió Q o H, se ignora toda la lectura.
-    if (esperaAbierta || ayudaAbierta) {
+    // Protección ADR 0013: si la 1ª tecla de la ráfaga abrió Q, H, W o Alt+W, se ignora toda la lectura.
+    if (esperaAbierta || ayudaAbierta || clienteAbierto || cobroCCAbierto) {
       audio.error()
       mostrarAvisoLector(AVISO_MODAL)
       return
@@ -711,10 +763,47 @@
     }
   }
 
+  function abrirModalCliente(): void {
+    avisoCaja = null
+    clienteError = null
+    clienteAbierto = true
+  }
+
+  function cerrarModalCliente(): void {
+    if (ticket.estado.enviando) return
+    clienteAbierto = false
+    clienteError = null
+    ticket.limpiarEntrada()
+  }
+
+  async function asignarClienteATicket(clienteId: number | null): Promise<void> {
+    if (ticket.estado.enviando) return
+    clienteError = null
+    const ok = await ticket.asignarCliente(clienteId)
+    if (ok) {
+      clienteAbierto = false
+      clienteError = null
+    } else {
+      clienteError = ticket.estado.error ?? MENSAJE_GENERICO
+    }
+  }
+
+  function abrirModalCobroCC(): void {
+    avisoCaja = null
+    cobroCCAbierto = true
+  }
+
+  function cerrarModalCobroCC(): void {
+    if (operandoCobroCC) return
+    cobroCCAbierto = false
+  }
+
   function cancelarModalActivo(): void {
     if (ayudaAbierta) ayudaAbierta = false
     else if (consultorAbierto) cerrarConsultor()
     else if (esperaAbierta) cerrarEspera()
+    else if (clienteAbierto) cerrarModalCliente()
+    else if (cobroCCAbierto) cerrarModalCobroCC()
     else if (modalFondoAbierto) cerrarModalFondo()
     else if (genericoPendiente !== null) cerrarModalGenerico()
     else if (pesablePendiente !== null) cerrarModalPesable()
@@ -725,6 +814,8 @@
     if (ayudaAbierta) ayudaAbierta = false
     else if (consultorAbierto) await consultarPrecio(consultorCodigo, 'teclado')
     else if (esperaAbierta) await retomarTicket()
+    else if (clienteAbierto) await modalClienteRef?.confirmar()
+    else if (cobroCCAbierto) await modalCobroCCRef?.confirmar()
     else if (modalFondoAbierto) await confirmarFondo()
     else if (genericoPendiente !== null) await confirmarGenerico()
     else if (pesablePendiente !== null) modalPesableRef?.confirmar()
@@ -779,6 +870,9 @@
       busqueda: busquedaAbierta,
       ayudaAbierta,
       esperaAbierta,
+      clienteAbierto,
+      cobroCCAbierto,
+      fiadoHabilitado,
       enRafaga: esDeRafaga(ev),
     })
     if (accion === 'ninguna') return
@@ -806,6 +900,10 @@
     else if (accion === 'ver_espera') abrirEspera()
     else if (accion === 'espera_anterior') espera.moverSeleccion(-1)
     else if (accion === 'espera_siguiente') espera.moverSeleccion(1)
+    else if (accion === 'abrir_asignar_cliente') abrirModalCliente()
+    else if (accion === 'abrir_cobro_cc') abrirModalCobroCC()
+    else if (accion === 'cliente_anterior') modalClienteRef?.moverSeleccion(-1)
+    else if (accion === 'cliente_siguiente') modalClienteRef?.moverSeleccion(1)
     else if (accion === 'no_disponible') avisoCaja = TXT_NO_DISPONIBLE
   }
 </script>
@@ -816,6 +914,13 @@
   <div class="flex items-center gap-4">
     <span class="text-lg font-semibold">{sesion.dispositivo?.nombre ?? ''}</span>
     <IndicadorModo {modo} />
+    <a
+      class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-50"
+      href="#/clientes"
+      tabindex="-1"
+    >
+      Clientes
+    </a>
   </div>
   <div class="flex items-center gap-4">
     {#if turno.estado.carga === 'abierto' && espera.estado.cantidad > 0}
@@ -950,6 +1055,47 @@
             </p>
           {/if}
         </div>
+
+        {#if venta?.cliente}
+          {@const cli = venta.cliente}
+          <div class="mt-4 rounded-xl border border-slate-300 bg-white px-4 py-3 shadow" data-testid="cliente-ticket">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span class="text-sm font-medium text-slate-500">Cliente:</span>
+                <span class="ml-1 text-lg font-bold text-slate-900">{cli.nombre}</span>
+              </div>
+              <button
+                type="button"
+                class="rounded border border-slate-300 px-2.5 py-1 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                tabindex="-1"
+                onclick={abrirModalCliente}
+              >
+                Cambiar ({teclaCliente})
+              </button>
+            </div>
+            {#if cli.saldoCentavos > 0}
+              <div
+                class="mt-2 rounded-lg border px-3 py-2 text-base font-semibold {cli.estadoDeuda === 'limite_superado'
+                  ? 'border-red-400 bg-red-50 text-red-900'
+                  : 'border-amber-400 bg-amber-50 text-amber-900'}"
+                data-testid="aviso-deuda-cliente"
+                data-estado-deuda={cli.estadoDeuda}
+              >
+                {#if cli.estadoDeuda === 'limite_superado'}
+                  Límite de fiado superado · Deuda actual: {formatearPantalla(cli.saldoCentavos)}
+                  {#if cli.limiteCentavos > 0}
+                    (límite {formatearPantalla(cli.limiteCentavos)})
+                  {/if}
+                {:else}
+                  Deuda en cuenta corriente: {formatearPantalla(cli.saldoCentavos)}
+                  {#if cli.limiteCentavos > 0}
+                    (límite {formatearPantalla(cli.limiteCentavos)})
+                  {/if}
+                {/if}
+              </div>
+            {/if}
+          </div>
+        {/if}
 
         <div class="mt-4 rounded-xl bg-slate-900 px-5 py-4 text-white shadow" data-testid="item-destacado">
           {#if itemDestacado}
@@ -1169,6 +1315,29 @@
     onRetomar={(id) => void retomarTicket(id)}
     onConfirmar={() => void retomarTicket()}
     onCerrar={cerrarEspera}
+  />
+{/if}
+
+{#if clienteAbierto}
+  <ModalAsignarCliente
+    bind:this={modalClienteRef}
+    clienteActualId={ticket.estado.venta?.cliente?.id ?? ticket.estado.venta?.clienteId ?? null}
+    enviando={ticket.estado.enviando}
+    error={clienteError}
+    onAsignar={(id) => void asignarClienteATicket(id)}
+    onCerrar={cerrarModalCliente}
+  />
+{/if}
+
+{#if cobroCCAbierto}
+  <ModalCobroCC
+    bind:this={modalCobroCCRef}
+    clientePreseleccionadoId={ticket.estado.venta?.cliente?.id ?? ticket.estado.venta?.clienteId ?? null}
+    onCobrado={async (res) => {
+      await ticket.refrescarSiCliente(res.cliente.id)
+    }}
+    onEnviandoChange={(v) => (operandoCobroCC = v)}
+    onCerrar={cerrarModalCobroCC}
   />
 {/if}
 

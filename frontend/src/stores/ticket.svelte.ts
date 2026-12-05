@@ -58,6 +58,8 @@ export interface EstadoTicket {
   consultarCodigo(entrada: string): Promise<ResultadoConsultaCodigo>
   agregarPesable(p: PedidoAgregarPesable): Promise<boolean>
   agregarProductoPanel(productoId: number): Promise<boolean>
+  asignarCliente(clienteId: number | null): Promise<boolean>
+  refrescarSiCliente(clienteId: number): Promise<void>
   rechazarMultiplicadorPesable(): void
   establecerVenta(v: VentaTicket | null): void
 }
@@ -437,6 +439,39 @@ export function crearEstadoTicket(
       estado.codigoInexistente = null
       estado.aviso = null
       estado.error = 'El multiplicador no aplica a productos pesables.'
+    },
+
+    async asignarCliente(clienteId) {
+      if (estado.enviando || !cliente.asignarCliente) return false
+      estado.enviando = true
+      estado.error = null
+      estado.aviso = null
+      try {
+        const v = await cliente.asignarCliente(clienteId)
+        lectura++
+        estado.venta = v
+        if (v === null || v.items.length === 0) {
+          estado.itemSeleccionadoId = null
+        } else if (estado.itemSeleccionadoId === null || !v.items.some((i) => i.id === estado.itemSeleccionadoId)) {
+          estado.itemSeleccionadoId = seleccionPorDefecto(v)
+        }
+        estado.codigoInexistente = null
+        estado.error = null
+        return true
+      } catch (e) {
+        audio.error()
+        estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+        return false
+      } finally {
+        estado.enviando = false
+      }
+    },
+
+    async refrescarSiCliente(clienteId) {
+      const actualId = estado.venta?.cliente?.id ?? estado.venta?.clienteId ?? null
+      if (actualId === clienteId) {
+        await cargar()
+      }
     },
   }
 }

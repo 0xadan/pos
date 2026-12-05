@@ -73,6 +73,9 @@ func (s *Servicio) TicketEnCurso(ctx context.Context) (*dominio.Venta, error) {
 		if err != nil {
 			return err
 		}
+		if err := s.hidratarCliente(ctx, q, v); err != nil {
+			return err
+		}
 		venta = v
 		return nil
 	})
@@ -133,6 +136,9 @@ func (s *Servicio) EscanearCodigo(ctx context.Context, p EscanearPedido) (domini
 			return err
 		}
 		if err := s.guardarItemYActualizarVenta(ctx, tx, v, item, agrupado); err != nil {
+			return err
+		}
+		if err := s.hidratarCliente(ctx, tx, v); err != nil {
 			return err
 		}
 		salida = *v
@@ -385,6 +391,9 @@ func (s *Servicio) AgregarPesable(ctx context.Context, p AgregarPesablePedido) (
 		if err := s.guardarItemYActualizarVenta(ctx, tx, v, item, false); err != nil {
 			return err
 		}
+		if err := s.hidratarCliente(ctx, tx, v); err != nil {
+			return err
+		}
 		salida = *v
 		return nil
 	})
@@ -434,11 +443,94 @@ func (s *Servicio) AgregarProductoPorID(ctx context.Context, p AgregarProductoPe
 		if err := s.guardarItemYActualizarVenta(ctx, tx, v, item, agrupado); err != nil {
 			return err
 		}
+		if err := s.hidratarCliente(ctx, tx, v); err != nil {
+			return err
+		}
 		salida = *v
 		return nil
 	})
 	if err != nil {
 		return dominio.Venta{}, err
+	}
+	return salida, nil
+}
+
+func (s *Servicio) hidratarCliente(ctx context.Context, q db.Ejecutor, v *dominio.Venta) error {
+	if v == nil || v.ClienteID == nil || s.clientes == nil {
+		if v != nil {
+			v.Cliente = nil
+		}
+		return nil
+	}
+	cli, _, err := s.clientes.ObtenerCliente(ctx, q, *v.ClienteID)
+	if err != nil {
+		return err
+	}
+	v.Cliente = &cli
+	return nil
+}
+
+// AsignarCliente asigna o quita (clienteID == nil) un cliente en el ticket
+// EnCurso (W, RF-21, RF-71). Si clienteID != nil y no existía ticket EnCurso,
+// crea uno vacío con el cliente asignado.
+func (s *Servicio) AsignarCliente(ctx context.Context, clienteID *int64) (*dominio.Venta, error) {
+	disp, err := dispositivoDe(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !s.fiadoEnabled || s.clientes == nil {
+		return nil, dominio.ErrFiadoDeshabilitado
+	}
+	var salida *dominio.Venta
+	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		turnoID, err := s.turno.ExigirTurnoAbierto(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if clienteID == nil {
+			v, err := s.repo.LeerEnCurso(ctx, tx, disp.ID)
+			if err != nil {
+				return err
+			}
+			if v == nil {
+				salida = nil
+				return nil
+			}
+			if err := v.AsignarCliente(nil); err != nil {
+				return err
+			}
+			if err := s.repo.ActualizarClienteVenta(ctx, tx, v.ID, nil); err != nil {
+				return err
+			}
+			salida = v
+			return nil
+		}
+		if *clienteID <= 0 {
+			return dominio.DatosInvalidos("Ese cliente no es válido.")
+		}
+		cli, activo, err := s.clientes.ObtenerCliente(ctx, tx, *clienteID)
+		if err != nil {
+			return err
+		}
+		if !activo {
+			return dominio.ErrClienteInactivo
+		}
+		v, err := s.obtenerOCrearEnCurso(ctx, tx, turnoID, disp.ID)
+		if err != nil {
+			return err
+		}
+		if err := v.AsignarCliente(clienteID); err != nil {
+			return err
+		}
+		if err := s.repo.ActualizarClienteVenta(ctx, tx, v.ID, v.ClienteID); err != nil {
+			return err
+		}
+		v.Cliente = &cli
+		salida = v
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return salida, nil
 }
@@ -563,6 +655,9 @@ func (s *Servicio) SuprimirItem(ctx context.Context, itemID int64) (dominio.Vent
 			}
 		}
 		v.Items = activos
+		if err := s.hidratarCliente(ctx, tx, v); err != nil {
+			return err
+		}
 		salida = *v
 		return nil
 	})
@@ -627,6 +722,9 @@ func (s *Servicio) CrearProductoRapidoYAgregar(ctx context.Context, p ProductoRa
 			return err
 		}
 		if err := s.repo.ActualizarTotalesVenta(ctx, tx, *v); err != nil {
+			return err
+		}
+		if err := s.hidratarCliente(ctx, tx, v); err != nil {
 			return err
 		}
 		res = ResultadoProductoRapido{Venta: *v, Producto: creado}

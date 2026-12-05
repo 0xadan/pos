@@ -78,6 +78,11 @@ type Catalogo interface {
 	BuscarProductos(ctx context.Context, q db.Ejecutor, f dominio.FiltroBusqueda) (dominio.ResultadoBusqueda, error)
 }
 
+// Clientes es el puerto de consulta de clientes y saldos vigentes para caja.
+type Clientes interface {
+	ObtenerCliente(ctx context.Context, q db.Ejecutor, clienteID int64) (dominio.ClienteVenta, bool, error)
+}
+
 // Repositorio es el puerto de persistencia de venta e item_venta.
 type Repositorio interface {
 	DuenoConPIN(ctx context.Context, q db.Ejecutor) (int64, error)
@@ -89,6 +94,7 @@ type Repositorio interface {
 	InsertarVenta(ctx context.Context, tx db.Ejecutor, v dominio.Venta) (int64, error)
 	ActualizarTotalesVenta(ctx context.Context, tx db.Ejecutor, v dominio.Venta) error
 	ActualizarEstadoVenta(ctx context.Context, tx db.Ejecutor, v dominio.Venta, estadoEsperado dominio.EstadoVenta) error
+	ActualizarClienteVenta(ctx context.Context, tx db.Ejecutor, ventaID int64, clienteID *int64) error
 	InsertarItem(ctx context.Context, tx db.Ejecutor, item dominio.ItemVenta) (int64, error)
 	ActualizarCantidadItem(ctx context.Context, tx db.Ejecutor, item dominio.ItemVenta) error
 }
@@ -99,21 +105,34 @@ type Servicio struct {
 	repo            Repositorio
 	turno           VerificadorTurno
 	cat             Catalogo
+	clientes        Clientes
 	reloj           reloj.Reloj
 	aud             *auditoria.Servicio
 	agruparEscaneos bool
+	fiadoEnabled    bool
 }
 
 // Nuevo arma el servicio pos con sus puertos e interruptor de agrupación (10.5).
+// Mantiene compatibilidad con pruebas previas usando fiadoEnabled = true y
+// detectando si turno implementa Clientes.
 func Nuevo(b *db.Base, repo Repositorio, turno VerificadorTurno, cat Catalogo, r reloj.Reloj, aud *auditoria.Servicio, agruparEscaneos bool) *Servicio {
+	clientes, _ := turno.(Clientes)
+	return NuevoConClientes(b, repo, turno, cat, clientes, r, aud, agruparEscaneos, true)
+}
+
+// NuevoConClientes arma el servicio pos con puerto Clientes y flag fiado_enabled explícitos.
+func NuevoConClientes(b *db.Base, repo Repositorio, turno VerificadorTurno, cat Catalogo, clientes Clientes,
+	r reloj.Reloj, aud *auditoria.Servicio, agruparEscaneos, fiadoEnabled bool) *Servicio {
 	return &Servicio{
 		base:            b,
 		repo:            repo,
 		turno:           turno,
 		cat:             cat,
+		clientes:        clientes,
 		reloj:           r,
 		aud:             aud,
 		agruparEscaneos: agruparEscaneos,
+		fiadoEnabled:    fiadoEnabled,
 	}
 }
 

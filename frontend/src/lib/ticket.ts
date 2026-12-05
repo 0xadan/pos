@@ -2,6 +2,7 @@
 // RF-68, RN-20, RN-21, CP-01, CP-02, RNF-12). Sin reintentos automáticos en POST.
 // Plan T-PC1-10.
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import type { EstadoDeuda } from './clientesApi'
 import { MAX_GRAMOS_PESABLE, MAX_IMPORTE_CENTAVOS, MAX_MULTIPLICADOR } from './dinero'
 
 export type TipoItem = 'PRODUCTO' | 'GENERICO' | 'PESABLE' | 'AJUSTE' | 'SENA' | 'ENVASE'
@@ -18,6 +19,15 @@ export interface ItemTicket {
   importeCentavos: number
 }
 
+export interface ClienteVentaEnTicket {
+  id: number
+  nombre: string
+  telefono: string | null
+  limiteCentavos: number
+  saldoCentavos: number
+  estadoDeuda: EstadoDeuda
+}
+
 export interface VentaTicket {
   id: number
   numeroTicket: number
@@ -29,6 +39,8 @@ export interface VentaTicket {
   totalFinalCentavos: number
   unidades: number
   ultimoItemId: number | null
+  clienteId?: number | null
+  cliente?: ClienteVentaEnTicket | null
   items: ItemTicket[]
 }
 
@@ -86,6 +98,11 @@ export interface ClienteTicket {
   listarCategoriasActivas(): Promise<CategoriaActiva[]>
   agregarPesable(p: PedidoAgregarPesable): Promise<VentaTicket>
   agregarProducto(p: PedidoAgregarProducto): Promise<VentaTicket>
+  asignarCliente?(clienteId: number | null): Promise<VentaTicket | null>
+}
+
+export interface ClienteTicketCompleto extends ClienteTicket {
+  asignarCliente(clienteId: number | null): Promise<VentaTicket | null>
 }
 
 interface ItemVentaJSON {
@@ -99,6 +116,15 @@ interface ItemVentaJSON {
   importe_centavos: number
 }
 
+interface ClienteVentaJSON {
+  id: number
+  nombre: string
+  telefono: string | null
+  limite_centavos: number
+  saldo_centavos: number
+  estado_deuda: EstadoDeuda
+}
+
 export interface VentaJSON {
   id: number
   numero_ticket: number
@@ -110,6 +136,8 @@ export interface VentaJSON {
   total_final_centavos: number
   unidades: number
   ultimo_item_id: number | null
+  cliente_id?: number | null
+  cliente?: ClienteVentaJSON | null
   items: ItemVentaJSON[]
 }
 
@@ -154,8 +182,19 @@ function mapearItem(it: ItemVentaJSON): ItemTicket {
   }
 }
 
-export function mapearVenta(v: VentaJSON): VentaTicket {
+function mapearClienteVenta(c: ClienteVentaJSON): ClienteVentaEnTicket {
   return {
+    id: c.id,
+    nombre: c.nombre,
+    telefono: c.telefono,
+    limiteCentavos: c.limite_centavos,
+    saldoCentavos: c.saldo_centavos,
+    estadoDeuda: c.estado_deuda,
+  }
+}
+
+export function mapearVenta(v: VentaJSON): VentaTicket {
+  const venta: VentaTicket = {
     id: v.id,
     numeroTicket: v.numero_ticket,
     turnoId: v.turno_id,
@@ -168,6 +207,9 @@ export function mapearVenta(v: VentaJSON): VentaTicket {
     ultimoItemId: v.ultimo_item_id,
     items: v.items.map(mapearItem),
   }
+  if (v.cliente_id !== undefined) venta.clienteId = v.cliente_id
+  if (v.cliente !== undefined) venta.cliente = v.cliente === null ? null : mapearClienteVenta(v.cliente)
+  return venta
 }
 
 function mapearProductoRapido(p: ProductoRapidoJSON): ProductoRapidoCreado {
@@ -189,7 +231,7 @@ function exigirEnteroEnRango(n: number, min: number, max: number, mensaje: strin
   }
 }
 
-export function crearClienteTicket(api: Api): ClienteTicket {
+export function crearClienteTicket(api: Api): ClienteTicketCompleto {
   return {
     async obtener() {
       const r = await api.pedir<RespuestaVentaJSON>('GET', '/api/caja/ticket')
@@ -319,6 +361,16 @@ export function crearClienteTicket(api: Api): ClienteTicket {
       })
       if (r.venta === null) throw new ErrorApi('error_interno', MENSAJE_GENERICO, 0)
       return mapearVenta(r.venta)
+    },
+
+    async asignarCliente(clienteId) {
+      if (clienteId !== null && (!Number.isSafeInteger(clienteId) || clienteId <= 0)) {
+        throw new ErrorApi('datos_invalidos', 'Ese cliente no es válido.', 0)
+      }
+      const r = await api.pedir<RespuestaVentaJSON>('POST', '/api/caja/ticket/cliente', {
+        cliente_id: clienteId,
+      })
+      return r.venta === null ? null : mapearVenta(r.venta)
     },
   }
 }

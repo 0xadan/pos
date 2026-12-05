@@ -1,0 +1,430 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"pos/backend/internal/contabilidad/dominio"
+	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
+)
+
+func textoPtr(s *string) any {
+	if s == nil {
+		return nil
+	}
+	return *s
+}
+
+func int64Ptr(v *int64) any {
+	if v == nil {
+		return nil
+	}
+	return *v
+}
+
+func int64Nulo(n sql.NullInt64) *int64 {
+	if !n.Valid {
+		return nil
+	}
+	v := n.Int64
+	return &v
+}
+
+func textoNulo(s sql.NullString) *string {
+	if !s.Valid {
+		return nil
+	}
+	v := s.String
+	return &v
+}
+
+func esDocRepetido(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "UNIQUE constraint failed: cliente.doc_nro") ||
+		strings.Contains(msg, "cliente: doc_nro repetido")
+}
+
+type escaner interface {
+	Scan(dest ...any) error
+}
+
+func escanearClienteConSaldo(s escaner, extra ...any) (dominio.Cliente, error) {
+	var (
+		c                     dominio.Cliente
+		tel, doc              sql.NullString
+		limite, saldo, activo int64
+		creado, actualizado   string
+		borrado               sql.NullString
+	)
+	dest := make([]any, 0, 10+len(extra))
+	dest = append(dest, &c.ID, &c.Nombre, &tel, &doc, &limite, &activo, &creado, &actualizado, &borrado, &saldo)
+	dest = append(dest, extra...)
+	if err := s.Scan(dest...); err != nil {
+		return dominio.Cliente{}, err
+	}
+	c.Telefono = textoNulo(tel)
+	c.DocNro = textoNulo(doc)
+	c.LimiteCentavos = dinero.Centavos(limite)
+	c.SaldoCentavos = dinero.Centavos(saldo)
+	c.EstadoDeuda = dominio.EvaluarEstadoDeuda(c.SaldoCentavos, c.LimiteCentavos)
+	c.Activo = activo == 1
+	var err error
+	if c.CreatedAt, err = db.LeerFecha(creado); err != nil {
+		return dominio.Cliente{}, fmt.Errorf("cliente %d created_at: %w", c.ID, err)
+	}
+	if c.UpdatedAt, err = db.LeerFecha(actualizado); err != nil {
+		return dominio.Cliente{}, fmt.Errorf("cliente %d updated_at: %w", c.ID, err)
+	}
+	if borrado.Valid {
+		t, err := db.LeerFecha(borrado.String)
+		if err != nil {
+			return dominio.Cliente{}, fmt.Errorf("cliente %d deleted_at: %w", c.ID, err)
+		}
+		c.DeletedAt = &t
+	}
+	return c, nil
+}
+
+// InsertarCliente inserta un cliente activo y devuelve su id.
+func (*Repositorio) InsertarCliente(ctx context.Context, q db.Ejecutor, d dominio.DatosCliente, ahora time.Time) (int64, error) {
+	f := db.Fecha(ahora)
+	res, err := q.ExecContext(ctx, `INSERT INTO cliente
+		(nombre, telefono, doc_nro, limite_centavos, activo, created_at, updated_at, deleted_at)
+		VALUES (?, ?, ?, ?, 1, ?, ?, NULL)`,
+		d.Nombre, textoPtr(d.Telefono), textoPtr(d.DocNro), int64(d.LimiteCentavos), f, f)
+	if err != nil {
+		if esDocRepetido(err) {
+			return 0, dominio.ErrDocRepetido
+		}
+		return 0, fmt.Errorf("guardar cliente: %w", err)
+	}
+	return res.LastInsertId()
+}
+
+// ObtenerClientePorID lee un cliente con su saldo actual (SUM(movimiento_cc)).
+func (*Repositorio) ObtenerClientePorID(ctx context.Context, q db.Ejecutor, id int64) (dominio.Cliente, error) {
+	c, err := escanearClienteConSaldo(q.QueryRowContext(ctx, `SELECT
+		c.id, c.nombre, c.telefono, c.doc_nro, c.limite_centavos, c.activo, c.created_at, c.updated_at, c.deleted_at,
+		COALESCE((SELECT SUM(m.monto_centavos) FROM movimiento_cc m WHERE m.cliente_id = c.id), 0)
+		FROM cliente c
+		WHERE c.id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return dominio.Cliente{}, dominio.ErrClienteNoExiste
+	}
+	if err != nil {
+		return dominio.Cliente{}, fmt.Errorf("leer cliente %d: %w", id, err)
+	}
+	return c, nil
+}
+
+func coincideCliente(c dominio.Cliente, palabras []string) bool {
+	normNombre := dominio.NormalizarBusquedaCliente(c.Nombre)
+	var normDoc, normTel string
+	if c.DocNro != nil {
+		normDoc = dominio.NormalizarBusquedaCliente(*c.DocNro)
+	}
+	if c.Telefono != nil {
+		normTel = dominio.NormalizarBusquedaCliente(*c.Telefono)
+	}
+	for _, p := range palabras {
+		if !strings.Contains(normNombre, p) && !strings.Contains(normDoc, p) && !strings.Contains(normTel, p) {
+			return false
+		}
+	}
+	return true
+}
+
+// ListarClientes devuelve clientes ordenados alfabéticamente, con filtro
+// normalizado sin mayúsculas ni tildes sobre nombre, DNI/CUIT y teléfono.
+func (*Repositorio) ListarClientes(ctx context.Context, q db.Ejecutor, incluirBajas bool, texto string) ([]dominio.Cliente, error) {
+	query := `SELECT
+		c.id, c.nombre, c.telefono, c.doc_nro, c.limite_centavos, c.activo, c.created_at, c.updated_at, c.deleted_at,
+		COALESCE((SELECT SUM(m.monto_centavos) FROM movimiento_cc m WHERE m.cliente_id = c.id), 0)
+		FROM cliente c`
+	if !incluirBajas {
+		query += ` WHERE c.activo = 1`
+	}
+	query += ` ORDER BY c.nombre COLLATE NOCASE, c.id`
+
+	filas, err := q.QueryContext(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("listar clientes: %w", err)
+	}
+	defer filas.Close()
+
+	norm := dominio.NormalizarBusquedaCliente(texto)
+	palabras := strings.Fields(norm)
+
+	out := []dominio.Cliente{}
+	for filas.Next() {
+		c, err := escanearClienteConSaldo(filas)
+		if err != nil {
+			return nil, fmt.Errorf("leer cliente: %w", err)
+		}
+		if len(palabras) == 0 || coincideCliente(c, palabras) {
+			out = append(out, c)
+		}
+	}
+	if err := filas.Err(); err != nil {
+		return nil, fmt.Errorf("listar clientes: %w", err)
+	}
+	return out, nil
+}
+
+func estadoActivoCliente(ctx context.Context, q db.Ejecutor, id int64) (bool, error) {
+	var activo int64
+	err := q.QueryRowContext(ctx, `SELECT activo FROM cliente WHERE id = ?`, id).Scan(&activo)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, dominio.ErrClienteNoExiste
+	}
+	if err != nil {
+		return false, fmt.Errorf("consultar estado de cliente %d: %w", id, err)
+	}
+	return activo == 1, nil
+}
+
+// ActualizarCliente actualiza un cliente activo validando unicidad de doc_nro.
+func (*Repositorio) ActualizarCliente(ctx context.Context, q db.Ejecutor, id int64, d dominio.DatosCliente, ahora time.Time) error {
+	activo, err := estadoActivoCliente(ctx, q, id)
+	if err != nil {
+		return err
+	}
+	if !activo {
+		return dominio.ErrClienteInactivo
+	}
+	res, err := q.ExecContext(ctx, `UPDATE cliente
+		SET nombre = ?, telefono = ?, doc_nro = ?, limite_centavos = ?, updated_at = ?
+		WHERE id = ? AND activo = 1`,
+		d.Nombre, textoPtr(d.Telefono), textoPtr(d.DocNro), int64(d.LimiteCentavos), db.Fecha(ahora), id)
+	if err != nil {
+		if esDocRepetido(err) {
+			return dominio.ErrDocRepetido
+		}
+		return fmt.Errorf("actualizar cliente %d: %w", id, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("actualizar cliente %d: %w", id, err)
+	}
+	if n != 1 {
+		return dominio.ErrClienteInactivo
+	}
+	return nil
+}
+
+// DarDeBajaCliente realiza la baja lógica si el cliente está activo y con saldo 0.
+func (*Repositorio) DarDeBajaCliente(ctx context.Context, q db.Ejecutor, id int64, ahora time.Time) error {
+	activo, err := estadoActivoCliente(ctx, q, id)
+	if err != nil {
+		return err
+	}
+	if !activo {
+		return dominio.ErrClienteInactivo
+	}
+	f := db.Fecha(ahora)
+	res, err := q.ExecContext(ctx, `UPDATE cliente
+		SET activo = 0, deleted_at = ?, updated_at = ?
+		WHERE id = ? AND activo = 1`, f, f, id)
+	if err != nil {
+		if strings.Contains(err.Error(), "saldo distinto de cero") {
+			return dominio.ErrClienteConSaldo
+		}
+		return fmt.Errorf("dar de baja cliente %d: %w", id, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("dar de baja cliente %d: %w", id, err)
+	}
+	if n != 1 {
+		return dominio.ErrClienteInactivo
+	}
+	return nil
+}
+
+// ReactivarCliente reactiva un cliente dado de baja.
+func (*Repositorio) ReactivarCliente(ctx context.Context, q db.Ejecutor, id int64, ahora time.Time) error {
+	activo, err := estadoActivoCliente(ctx, q, id)
+	if err != nil {
+		return err
+	}
+	if activo {
+		return dominio.ErrClienteYaActivo
+	}
+	res, err := q.ExecContext(ctx, `UPDATE cliente
+		SET activo = 1, deleted_at = NULL, updated_at = ?
+		WHERE id = ? AND activo = 0`, db.Fecha(ahora), id)
+	if err != nil {
+		if esDocRepetido(err) {
+			return dominio.ErrDocRepetido
+		}
+		return fmt.Errorf("reactivar cliente %d: %w", id, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("reactivar cliente %d: %w", id, err)
+	}
+	if n != 1 {
+		return dominio.ErrClienteYaActivo
+	}
+	return nil
+}
+
+// InsertarMovimientoCC registra un movimiento de cuenta corriente (solo agregado).
+func (*Repositorio) InsertarMovimientoCC(ctx context.Context, q db.Ejecutor, m dominio.MovimientoCC) (int64, error) {
+	fact := int64(0)
+	if m.Facturado {
+		fact = 1
+	}
+	res, err := q.ExecContext(ctx, `INSERT INTO movimiento_cc
+		(cliente_id, venta_id, turno_id, usuario_id, tipo, monto_centavos, facturado, nota, fecha_hora, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		m.ClienteID, int64Ptr(m.VentaID), int64Ptr(m.TurnoID), m.UsuarioID, string(m.Tipo),
+		int64(m.MontoCentavos), fact, textoPtr(m.Nota), db.Fecha(m.FechaHora), db.Fecha(m.CreatedAt))
+	if err != nil {
+		return 0, fmt.Errorf("guardar movimiento CC: %w", err)
+	}
+	return res.LastInsertId()
+}
+
+// ListarMovimientosCC devuelve los movimientos de un cliente en orden fecha_hora DESC, id DESC.
+func (*Repositorio) ListarMovimientosCC(ctx context.Context, q db.Ejecutor, clienteID int64) ([]dominio.MovimientoCC, error) {
+	filas, err := q.QueryContext(ctx, `SELECT
+		id, cliente_id, venta_id, turno_id, usuario_id, tipo, monto_centavos, facturado, nota, fecha_hora, created_at
+		FROM movimiento_cc
+		WHERE cliente_id = ?
+		ORDER BY fecha_hora DESC, id DESC`, clienteID)
+	if err != nil {
+		return nil, fmt.Errorf("listar movimientos CC del cliente %d: %w", clienteID, err)
+	}
+	defer filas.Close()
+
+	out := []dominio.MovimientoCC{}
+	for filas.Next() {
+		var (
+			m               dominio.MovimientoCC
+			ventaID, turno  sql.NullInt64
+			tipo            string
+			monto, fact     int64
+			nota            sql.NullString
+			fechaHora, creo string
+		)
+		if err := filas.Scan(&m.ID, &m.ClienteID, &ventaID, &turno, &m.UsuarioID,
+			&tipo, &monto, &fact, &nota, &fechaHora, &creo); err != nil {
+			return nil, fmt.Errorf("leer movimiento CC: %w", err)
+		}
+		m.VentaID = int64Nulo(ventaID)
+		m.TurnoID = int64Nulo(turno)
+		m.Nota = textoNulo(nota)
+		m.Tipo = dominio.TipoMovimientoCC(tipo)
+		m.MontoCentavos = dinero.Centavos(monto)
+		m.Facturado = fact == 1
+		var err error
+		if m.FechaHora, err = db.LeerFecha(fechaHora); err != nil {
+			return nil, fmt.Errorf("movimiento %d fecha_hora: %w", m.ID, err)
+		}
+		if m.CreatedAt, err = db.LeerFecha(creo); err != nil {
+			return nil, fmt.Errorf("movimiento %d created_at: %w", m.ID, err)
+		}
+		out = append(out, m)
+	}
+	if err := filas.Err(); err != nil {
+		return nil, fmt.Errorf("listar movimientos CC del cliente %d: %w", clienteID, err)
+	}
+	return out, nil
+}
+
+// ListarDeudores devuelve clientes activos con saldo > 0 ordenados por saldo DESC, id ASC.
+func (*Repositorio) ListarDeudores(ctx context.Context, q db.Ejecutor) ([]dominio.Deudor, error) {
+	filas, err := q.QueryContext(ctx, `SELECT
+		c.id, c.nombre, c.telefono, c.doc_nro, c.limite_centavos, c.activo, c.created_at, c.updated_at, c.deleted_at,
+		SUM(m.monto_centavos) AS saldo_centavos,
+		MAX(m.fecha_hora) AS ultimo_movimiento
+		FROM cliente c
+		JOIN movimiento_cc m ON m.cliente_id = c.id
+		WHERE c.activo = 1
+		GROUP BY c.id
+		HAVING saldo_centavos > 0
+		ORDER BY saldo_centavos DESC, c.id ASC`)
+	if err != nil {
+		return nil, fmt.Errorf("listar deudores: %w", err)
+	}
+	defer filas.Close()
+
+	out := []dominio.Deudor{}
+	for filas.Next() {
+		var ultMov string
+		c, err := escanearClienteConSaldo(filas, &ultMov)
+		if err != nil {
+			return nil, fmt.Errorf("leer deudor: %w", err)
+		}
+		ult, err := db.LeerFecha(ultMov)
+		if err != nil {
+			return nil, fmt.Errorf("deudor %d ultimo_movimiento: %w", c.ID, err)
+		}
+		out = append(out, dominio.Deudor{
+			Cliente:          c,
+			UltimoMovimiento: ult,
+		})
+	}
+	if err := filas.Err(); err != nil {
+		return nil, fmt.Errorf("listar deudores: %w", err)
+	}
+	return out, nil
+}
+
+// InsertarPagoCC inserta un registro de pago vinculado a un movimiento CC (solo agregado).
+func (*Repositorio) InsertarPagoCC(ctx context.Context, q db.Ejecutor, p dominio.Pago) (int64, error) {
+	res, err := q.ExecContext(ctx, `INSERT INTO pago
+		(venta_id, movimiento_cc_id, devolucion_id, turno_id, medio, monto_centavos, vuelto_centavos, estado, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		int64Ptr(p.VentaID), int64Ptr(p.MovimientoCCID), int64Ptr(p.DevolucionID), p.TurnoID,
+		p.Medio, int64(p.MontoCentavos), int64(p.VueltoCentavos), p.Estado, db.Fecha(p.CreatedAt))
+	if err != nil {
+		return 0, fmt.Errorf("guardar pago CC: %w", err)
+	}
+	return res.LastInsertId()
+}
+
+// EfectivoEsperadoTurno calcula el efectivo esperado según RN-22 para el turno dado.
+func (*Repositorio) EfectivoEsperadoTurno(ctx context.Context, q db.Ejecutor, turnoID int64) (dominio.EfectivoEsperadoTurno, error) {
+	var fondo int64
+	err := q.QueryRowContext(ctx, `SELECT fondo_fijo_centavos FROM caja_turno WHERE id = ?`, turnoID).Scan(&fondo)
+	if errors.Is(err, sql.ErrNoRows) {
+		return dominio.EfectivoEsperadoTurno{}, dominio.ErrSinTurno
+	}
+	if err != nil {
+		return dominio.EfectivoEsperadoTurno{}, fmt.Errorf("leer fondo del turno %d: %w", turnoID, err)
+	}
+
+	var ventas, cc, dev int64
+	if err := q.QueryRowContext(ctx, `SELECT
+		COALESCE(SUM(CASE WHEN venta_id IS NOT NULL THEN monto_centavos ELSE 0 END), 0),
+		COALESCE(SUM(CASE WHEN movimiento_cc_id IS NOT NULL THEN monto_centavos ELSE 0 END), 0),
+		COALESCE(SUM(CASE WHEN devolucion_id IS NOT NULL THEN monto_centavos ELSE 0 END), 0)
+		FROM pago
+		WHERE turno_id = ? AND medio = 'EFECTIVO' AND estado = 'APROBADO'`, turnoID).
+		Scan(&ventas, &cc, &dev); err != nil {
+		return dominio.EfectivoEsperadoTurno{}, fmt.Errorf("sumar efectivo esperado del turno %d: %w", turnoID, err)
+	}
+
+	fondoC := dinero.Centavos(fondo)
+	ventasC := dinero.Centavos(ventas)
+	ccC := dinero.Centavos(cc)
+	devC := dinero.Centavos(dev)
+	return dominio.EfectivoEsperadoTurno{
+		TurnoID:                      turnoID,
+		FondoFijoCentavos:            fondoC,
+		PagosEfectivoVentasCentavos:  ventasC,
+		CobrosCCEfectivoCentavos:     ccC,
+		DevolucionesEfectivoCentavos: devC,
+		EsperadoEfectivoCentavos:     fondoC + ventasC + ccC + devC,
+	}, nil
+}
