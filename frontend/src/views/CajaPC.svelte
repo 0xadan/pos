@@ -9,6 +9,7 @@
   import IndicadorModo from '../components/IndicadorModo.svelte'
   import ModalAyuda from '../components/ModalAyuda.svelte'
   import ModalConsultor from '../components/ModalConsultor.svelte'
+  import ModalEspera from '../components/ModalEspera.svelte'
   import ModalFondoFijo from '../components/ModalFondoFijo.svelte'
   import ModalGenericoImporte from '../components/ModalGenericoImporte.svelte'
   import ModalPesable from '../components/ModalPesable.svelte'
@@ -24,6 +25,7 @@
   import type { CategoriaActiva, PedidoAgregarPesable } from '../lib/ticket'
   import { busqueda as buscador, clienteBusqueda } from '../stores/busqueda.svelte'
   import { conexion } from '../stores/conexion.svelte'
+  import { espera } from '../stores/espera.svelte'
   import { panel } from '../stores/panel.svelte'
   import { sesion } from '../stores/sesion.svelte'
   import { clienteTicket, ticket } from '../stores/ticket.svelte'
@@ -34,7 +36,7 @@
   import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
   import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   import { accionPara, filasAyuda, filasFijas, idDeEvento, teclaDe } from '../teclado/mapa'
-  import { type DestinoLectura, destinoLectura, entradaParaLectura, modoDe, type TipoModal } from '../teclado/modos'
+  import { AVISO_MODAL, type DestinoLectura, destinoLectura, entradaParaLectura, modoDe, type TipoModal } from '../teclado/modos'
 
   const TXT_ILEGIBLE = 'Ingresá un importe válido'
   const TXT_NO_DISPONIBLE = 'Todavía no está disponible.'
@@ -98,6 +100,8 @@
   const busquedaAbierta = $derived(buscador.estado.tipo !== null)
   let panelBusqueda: { enfocar(): void } | undefined = $state()
   let ayudaAbierta = $state(false)
+  const esperaAbierta = $derived(espera.estado.abierto)
+  let operandoEspera = $state(false)
   let avisoLector: { texto: string; marca: number } | null = $state(null)
   let marcaAviso = 0
 
@@ -118,7 +122,8 @@
       pesablePendiente !== null ||
       modalRapidoAbierto ||
       ayudaAbierta ||
-      consultorAbierto,
+      consultorAbierto ||
+      esperaAbierta,
   )
   const tipoModal: TipoModal | null = $derived(
     modalRapidoAbierto
@@ -126,16 +131,17 @@
       : consultorAbierto
         ? 'consultor'
         : pesablePendiente !== null
-        ? 'pesable'
-        : modalFondoAbierto || genericoPendiente !== null || ayudaAbierta
-          ? 'ignorar'
-          : null,
+          ? 'pesable'
+          : modalFondoAbierto || genericoPendiente !== null || ayudaAbierta || esperaAbierta
+            ? 'ignorar'
+            : null,
   )
   const modo = $derived(modoDe({ modal: tipoModal, busqueda: busquedaAbierta }))
   const teclaAyuda = $derived(teclado.estado.mapa ? teclaDe(teclado.estado.mapa, 'ayuda') : null)
+  const teclaEspera = $derived(teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'ver_espera') ?? 'Q') : 'Q')
   const filas = $derived(teclado.estado.config ? filasAyuda(teclado.estado.config.atajos, ACCIONES_IMPLEMENTADAS) : [])
   const fijas = $derived(teclado.estado.config ? filasFijas(teclado.estado.config.fijas) : [])
-  const enviandoModal = $derived(turno.estado.enviando || ticket.estado.enviando)
+  const enviandoModal = $derived(turno.estado.enviando || ticket.estado.enviando || espera.estado.enviando || operandoEspera)
   const avisoActivo = $derived(avisoCaja ?? ticket.estado.aviso)
 
   const itemDestacado = $derived.by(() => {
@@ -157,6 +163,7 @@
     if (turno.estado.carga === 'abierto') {
       void ticket.cargar()
       void panel.cargar()
+      void espera.cargar()
     }
     return instalarLector<DestinoLectura>({
       umbralMs: () => teclado.estado.config?.lectorUmbralMs ?? UMBRAL_POR_DEFECTO_MS,
@@ -189,6 +196,15 @@
     if (turno.estado.carga !== 'abierto' && buscador.estado.tipo !== null) buscador.cerrar()
   })
 
+  // Sincroniza tickets en espera con el turno y al reconectar WebSocket (T-PC1-14).
+  $effect(() => {
+    espera.alCambiarEstadoTurno(turno.estado.carga)
+  })
+
+  $effect(() => {
+    espera.alCambiarConexion(conexion.estado, turno.estado.carga === 'abierto')
+  })
+
   function enfocarCampo(): void {
     if (turno.estado.carga !== 'abierto' || modalAbierto) return
     if (busquedaAbierta) panelBusqueda?.enfocar()
@@ -213,6 +229,12 @@
 
   // Destino de cada lectura según el modo en que arrancó (RN-15, CP-37, CP-38).
   function alLeer(codigo: string, d: DestinoLectura): void {
+    // Protección ADR 0013: si la 1ª tecla de la ráfaga abrió Q o H, se ignora toda la lectura.
+    if (esperaAbierta || ayudaAbierta) {
+      audio.error()
+      mostrarAvisoLector(AVISO_MODAL)
+      return
+    }
     // Consultor V: la lectura llena su campo y consulta sola (RF-30, RN-15).
     // Si la ráfaga arrancó fuera del consultor y ahora está abierto, su primera
     // tecla fue la que lo abrió (V a menos de lector_umbral_ms de la lectura,
@@ -237,6 +259,11 @@
     if (d.tipo === 'ignorar') {
       audio.error()
       mostrarAvisoLector(d.aviso)
+      return
+    }
+    if (operandoEspera || espera.estado.enviando) {
+      audio.error()
+      mostrarAvisoLector(TXT_ESPERA)
       return
     }
     // Al ticket: reemplaza lo tecleado a mano (conserva N*) y se lleva el
@@ -630,9 +657,64 @@
     }
   }
 
+  function abrirEspera(): void {
+    if (operandoEspera || espera.estado.enviando) return
+    avisoCaja = null
+    void espera.abrir()
+  }
+
+  function cerrarEspera(): void {
+    if (operandoEspera || espera.estado.enviando) return
+    espera.cerrar()
+  }
+
+  async function pausarTicket(): Promise<void> {
+    if (operandoEspera || espera.estado.enviando || turno.estado.enviando) return
+    operandoEspera = true
+    avisoCaja = null
+    try {
+      await colaLecturas.esperar()
+      while (ticket.estado.enviando) await new Promise((r) => setTimeout(r, 10))
+      const ok = await espera.pausar()
+      if (ok) {
+        entradaCodigo = ''
+        if (campoCodigo) campoCodigo.value = ''
+        ticket.limpiarEntrada()
+        ticket.cerrarAviso()
+        avisoCaja = null
+        enfocarCampo()
+      } else if (espera.estado.error) {
+        avisoCaja = espera.estado.error
+      }
+    } finally {
+      operandoEspera = false
+    }
+  }
+
+  async function retomarTicket(id?: number): Promise<void> {
+    if (operandoEspera || espera.estado.enviando || turno.estado.enviando) return
+    operandoEspera = true
+    try {
+      await colaLecturas.esperar()
+      while (ticket.estado.enviando) await new Promise((r) => setTimeout(r, 10))
+      const ok = id === undefined ? await espera.retomarSeleccionado() : await espera.retomar(id)
+      if (ok) {
+        entradaCodigo = ''
+        if (campoCodigo) campoCodigo.value = ''
+        ticket.limpiarEntrada()
+        ticket.cerrarAviso()
+        avisoCaja = null
+        enfocarCampo()
+      }
+    } finally {
+      operandoEspera = false
+    }
+  }
+
   function cancelarModalActivo(): void {
     if (ayudaAbierta) ayudaAbierta = false
     else if (consultorAbierto) cerrarConsultor()
+    else if (esperaAbierta) cerrarEspera()
     else if (modalFondoAbierto) cerrarModalFondo()
     else if (genericoPendiente !== null) cerrarModalGenerico()
     else if (pesablePendiente !== null) cerrarModalPesable()
@@ -642,6 +724,7 @@
   async function confirmarModalActivo(): Promise<void> {
     if (ayudaAbierta) ayudaAbierta = false
     else if (consultorAbierto) await consultarPrecio(consultorCodigo, 'teclado')
+    else if (esperaAbierta) await retomarTicket()
     else if (modalFondoAbierto) await confirmarFondo()
     else if (genericoPendiente !== null) await confirmarGenerico()
     else if (pesablePendiente !== null) modalPesableRef?.confirmar()
@@ -695,10 +778,12 @@
       mapa: teclado.estado.mapa,
       busqueda: busquedaAbierta,
       ayudaAbierta,
+      esperaAbierta,
       enRafaga: esDeRafaga(ev),
     })
     if (accion === 'ninguna') return
     ev.preventDefault()
+    if (operandoEspera && !modalAbierto) return
     if (accion === 'abrir_modal') abrirModalFondo()
     else if (accion === 'cancelar') cancelarModalActivo()
     else if (accion === 'confirmar') void confirmarModalActivo()
@@ -717,6 +802,10 @@
     else if (accion === 'elegir_resultado') void elegirResultado()
     else if (accion === 'resultado_anterior') buscador.anterior()
     else if (accion === 'resultado_siguiente') buscador.siguiente()
+    else if (accion === 'enviar_espera') void pausarTicket()
+    else if (accion === 'ver_espera') abrirEspera()
+    else if (accion === 'espera_anterior') espera.moverSeleccion(-1)
+    else if (accion === 'espera_siguiente') espera.moverSeleccion(1)
     else if (accion === 'no_disponible') avisoCaja = TXT_NO_DISPONIBLE
   }
 </script>
@@ -728,7 +817,20 @@
     <span class="text-lg font-semibold">{sesion.dispositivo?.nombre ?? ''}</span>
     <IndicadorModo {modo} />
   </div>
-  <IndicadorConexion estado={conexion.estado} />
+  <div class="flex items-center gap-4">
+    {#if turno.estado.carga === 'abierto' && espera.estado.cantidad > 0}
+      <button
+        type="button"
+        class="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm font-semibold text-amber-900 hover:bg-amber-100"
+        tabindex="-1"
+        data-testid="indicador-espera"
+        onclick={abrirEspera}
+      >
+        En espera: {espera.estado.cantidad} ({teclaEspera})
+      </button>
+    {/if}
+    <IndicadorConexion estado={conexion.estado} />
+  </div>
 </header>
 
 <section class="mx-auto mt-6 px-4 pb-10 {turno.estado.carga === 'abierto' ? 'max-w-7xl' : 'max-w-4xl'}">
@@ -1053,6 +1155,20 @@
     respuesta={consultorRespuesta}
     onConsultar={() => void consultarPrecio(consultorCodigo, 'teclado')}
     onCerrar={cerrarConsultor}
+  />
+{/if}
+
+{#if esperaAbierta}
+  <ModalEspera
+    tickets={espera.estado.tickets}
+    seleccion={espera.estado.seleccion}
+    cargando={espera.estado.cargando}
+    enviando={espera.estado.enviando || operandoEspera}
+    error={espera.estado.error}
+    onSeleccionar={(i) => espera.seleccionar(i)}
+    onRetomar={(id) => void retomarTicket(id)}
+    onConfirmar={() => void retomarTicket()}
+    onCerrar={cerrarEspera}
   />
 {/if}
 

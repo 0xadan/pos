@@ -34,6 +34,8 @@
 //     consultarCodigo(entrada: string): Promise<ResultadoConsultaCodigo>
 //     agregarPesable(p: PedidoAgregarPesable): Promise<boolean>
 //     agregarProductoPanel(productoId: number): Promise<boolean>
+//     // T-PC1-14 (RF-02, RF-05, RF-68):
+//     establecerVenta(v: VentaTicket | null): void
 //   }
 //   export type ResultadoConsultaCodigo =
 //     | { tipo: 'generico'; producto: ProductoCodigoCaja; multiplicador: number }
@@ -558,5 +560,92 @@ describe('ticket store: suprimirSeleccionado borra PESABLE completo', () => {
     expect(c.suprimirItem).toHaveBeenCalledWith(7)
     expect(s.estado.venta).toEqual(vSinPesable)
     expect(s.estado.itemSeleccionadoId).toBe(1)
+  })
+})
+
+// RF-02, RF-05, RF-68 (T-PC1-14): establecerVenta asigna venta o null al
+// pausar/retomar, selecciona ultimoItemId, limpia entrada/errores e incrementa
+// la secuencia de lectura para descartar un cargar() en vuelo (ej. tras WS).
+describe('ticket store: establecerVenta y limpiarEntrada (T-PC1-14)', () => {
+  it('asigna venta o null, selecciona ultimoItemId y resetea multiplicador y errores', async () => {
+    const c = clienteFalso({
+      escanear: async () => {
+        throw new ErrorApi('codigo_inexistente', 'Ese código no existe.', 404)
+      },
+    })
+    const s = crearEstadoTicket(c, crearAudioFalso())
+
+    s.fijarMultiplicador(3)
+    expect(await s.escanear('7799999000011', 'lector')).toBe('inexistente')
+    expect(s.estado.codigoInexistente).toBe('7799999000011')
+    expect(s.estado.multiplicador).toBe(3)
+
+    const retomada = ventaCon([ITEM_COCA_3, ITEM_PAN], 1, 4, 600_000)
+    s.establecerVenta(retomada)
+    expect(s.estado.venta).toEqual(retomada)
+    expect(s.estado.itemSeleccionadoId).toBe(1) // ultimoItemId de retomada
+    expect(s.estado.multiplicador).toBe(1)
+    expect(s.estado.codigoInexistente).toBeNull()
+    expect(s.estado.aviso).toBeNull()
+    expect(s.estado.error).toBeNull()
+
+    // Al pausar, establecerVenta(null) deja ticket vacío y mantiene limpiarEntrada operativa.
+    s.fijarMultiplicador(2)
+    s.establecerVenta(null)
+    expect(s.estado.venta).toBeNull()
+    expect(s.estado.itemSeleccionadoId).toBeNull()
+    expect(s.estado.multiplicador).toBe(1)
+
+    // limpiarEntrada resetea entrada sin borrar la venta vigente.
+    s.establecerVenta(retomada)
+    s.fijarMultiplicador(4)
+    expect(await s.escanear('7799999000011', 'lector')).toBe('inexistente')
+    s.limpiarEntrada()
+    expect(s.estado.venta).toEqual(retomada)
+    expect(s.estado.multiplicador).toBe(1)
+    expect(s.estado.codigoInexistente).toBeNull()
+    expect(s.estado.error).toBeNull()
+  })
+
+  it('descarta respuesta tardía de cargar() en vuelo tras establecerVenta', async () => {
+    let resolverCarga!: (v: VentaTicket | null) => void
+    const c = {
+      ...clienteFalso(),
+      obtener: vi.fn(
+        () =>
+          new Promise<VentaTicket | null>((r) => {
+            resolverCarga = r
+          }),
+      ),
+    } satisfies ClienteTicket
+    const s = crearEstadoTicket(c, crearAudioFalso())
+
+    // Simula reconexión WS con cargar() lento en vuelo.
+    s.alCambiarConexion('sin_conexion', true)
+    s.alCambiarConexion('conectado', true)
+    expect(s.estado.cargando).toBe(true)
+
+    const ventaNueva = ventaCon([ITEM_COCA_4, ITEM_PAN], 2, 5, 750_000)
+    s.establecerVenta(ventaNueva)
+    expect(s.estado.cargando).toBe(false)
+    expect(s.estado.venta).toEqual(ventaNueva)
+
+    // Llega la lectura vieja del servidor con una venta anterior: se descarta.
+    resolverCarga(ventaCon([ITEM_COCA_3], 1, 3, 450_000))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(s.estado.venta).toEqual(ventaNueva)
+    expect(s.estado.itemSeleccionadoId).toBe(2)
+    expect(s.estado.cargando).toBe(false)
+
+    // También si se pausa (establecerVenta(null)) mientras cargar() está en vuelo.
+    s.alCambiarConexion('sin_conexion', true)
+    s.alCambiarConexion('conectado', true)
+    s.establecerVenta(null)
+    resolverCarga(ventaCon([ITEM_COCA_3], 1, 3, 450_000))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(s.estado.venta).toBeNull()
+    expect(s.estado.itemSeleccionadoId).toBeNull()
   })
 })

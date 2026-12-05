@@ -99,7 +99,7 @@ interface ItemVentaJSON {
   importe_centavos: number
 }
 
-interface VentaJSON {
+export interface VentaJSON {
   id: number
   numero_ticket: number
   turno_id: number
@@ -154,7 +154,7 @@ function mapearItem(it: ItemVentaJSON): ItemTicket {
   }
 }
 
-function mapearVenta(v: VentaJSON): VentaTicket {
+export function mapearVenta(v: VentaJSON): VentaTicket {
   return {
     id: v.id,
     numeroTicket: v.numero_ticket,

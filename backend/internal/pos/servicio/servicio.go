@@ -82,9 +82,13 @@ type Catalogo interface {
 type Repositorio interface {
 	DuenoConPIN(ctx context.Context, q db.Ejecutor) (int64, error)
 	LeerEnCurso(ctx context.Context, q db.Ejecutor, dispositivoID int64) (*dominio.Venta, error)
+	LeerPorID(ctx context.Context, q db.Ejecutor, dispositivoID, ventaID int64) (*dominio.Venta, error)
+	ListarPausadas(ctx context.Context, q db.Ejecutor, dispositivoID int64) ([]dominio.Venta, error)
+	ContarPausadas(ctx context.Context, q db.Ejecutor, dispositivoID int64) (int, error)
 	SiguienteNumeroTicket(ctx context.Context, q db.Ejecutor) (int64, error)
 	InsertarVenta(ctx context.Context, tx db.Ejecutor, v dominio.Venta) (int64, error)
 	ActualizarTotalesVenta(ctx context.Context, tx db.Ejecutor, v dominio.Venta) error
+	ActualizarEstadoVenta(ctx context.Context, tx db.Ejecutor, v dominio.Venta, estadoEsperado dominio.EstadoVenta) error
 	InsertarItem(ctx context.Context, tx db.Ejecutor, item dominio.ItemVenta) (int64, error)
 	ActualizarCantidadItem(ctx context.Context, tx db.Ejecutor, item dominio.ItemVenta) error
 }

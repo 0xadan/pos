@@ -71,7 +71,7 @@ Dependencias entre etapas: cada tarea supone hechas todas las anteriores de la l
   *Acepta:* escenarios `@PC-1` de HU-02 y CP-40.
 - [x] **T-PC1-13 Búsqueda y consultor.** `A`, `M`, `B` y `V` (RF-30).
   *Acepta:* buscar "yerba" y agregar con `Enter`; `V` muestra el precio sin sumar.
-- [ ] **T-PC1-14 Tickets en espera.** `F3` y `Q`, persistidos en SQLite (RF-02).
+- [x] **T-PC1-14 Tickets en espera.** `F3` y `Q`, persistidos en SQLite (RF-02).
   *Acepta:* CP-30 y el escenario `@PC-1` "Pausar y retomar un ticket" de HU-03.
 - [ ] **T-PC1-15 Clientes y cuenta corriente.** ABM de clientes, `W` con aviso de deuda, límite, `Alt+W` cobro en efectivo como `PAGO` del turno, lista de deudores con `wa.me`, envío de saldo (RF-21, RF-44, RF-71).
   *Acepta:* `Alt+W` de $10.000 en efectivo baja el saldo y suma al efectivo esperado; la lista de deudores abre un enlace `wa.me` por cliente.

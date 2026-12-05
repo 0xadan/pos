@@ -17,7 +17,8 @@
 //     'subir' | 'bajar' | 'suprimir' | 'enviar_codigo' | 'limpiar_entrada' |
 //     'abrir_busqueda' | 'cerrar_busqueda' | 'abrir_ayuda' | 'cambiar_pestana' |
 //     'abrir_consultor' | 'elegir_resultado' | 'resultado_anterior' | 'resultado_siguiente' |
-//     'no_disponible' | 'ninguna'   // T-PC1-11 / T-PC1-12 / T-PC1-13
+//     'enviar_espera' | 'ver_espera' | 'espera_anterior' | 'espera_siguiente' |
+//     'no_disponible' | 'ninguna'   // T-PC1-11 / T-PC1-12 / T-PC1-13 / T-PC1-14
 //   export interface TeclaCaja extends EventoTecla { repeat: boolean }   // EventoTecla de ./teclasVerificar
 //   export interface ContextoCaja {
 //     turno: 'cargando' | 'sin_turno' | 'abierto' | 'error'
@@ -32,12 +33,14 @@
 //                              // (Enter, Esc y la confirmación de modales siguen andando)
 //     busqueda?: boolean       // modo Búsqueda abierto (A/M/B)
 //     ayudaAbierta?: boolean   // el modal abierto es la ayuda H (va con modalAbierto: true)
+//     esperaAbierta?: boolean  // el modal abierto es Tickets en espera Q (T-PC1-14, va con modalAbierto: true)
 //     enRafaga?: boolean       // el detector del lector marcó la tecla como parte de una ráfaga
 //   }
 //   // frontend/src/teclado/acciones.ts:
 //   export const ACCIONES_IMPLEMENTADAS: ReadonlySet<string>
 //     // en T-PC1-12 suma: panel_pestana_1..panel_pestana_5
 //     // en T-PC1-13 suma: consultar_precio
+//     // en T-PC1-14 suma: enviar_espera, ver_espera
 //   export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja
 //   export function pestanaDeAccion(accion: string): number | null // 0..4 para panel_pestana_1..5
 //   // T-PC1-10 / T-PC1-12 (RF-27, Sección 5, CP-01, RN-20, RF-63, RNF-12):
@@ -80,7 +83,7 @@ import {
   type ContextoCaja,
   type TeclaCaja,
 } from './caja'
-import { crearMapa } from './mapa'
+import { crearMapa, filasAyuda } from './mapa'
 
 function atajosVector(): Atajo[] {
   const ruta = new URL('../../../testdata/teclado/catalogo.json', import.meta.url)
@@ -385,8 +388,8 @@ const AYUDA: ContextoCaja = { ...ESCANEO, modalAbierto: true, ayudaAbierta: true
 
 // RF-27 hueco 7: acciones implementadas en esta versión (las demás se ven
 // deshabilitadas en la ayuda y avisan «Todavía no está disponible.»).
-describe('teclado caja: acciones implementadas en T-PC1-13', () => {
-  it('son exactamente las de esta versión (incluye panel_pestana_1..5 y consultar_precio)', () => {
+describe('teclado caja: acciones implementadas en T-PC1-14', () => {
+  it('son exactamente las de esta versión (incluye enviar_espera y ver_espera)', () => {
     expect([...ACCIONES_IMPLEMENTADAS].sort()).toEqual(
       [
         'ayuda',
@@ -395,6 +398,7 @@ describe('teclado caja: acciones implementadas en T-PC1-13', () => {
         'buscar_nombre',
         'buscar_referencia',
         'consultar_precio',
+        'enviar_espera',
         'fondo_fijo',
         'linea_anterior',
         'linea_siguiente',
@@ -403,6 +407,7 @@ describe('teclado caja: acciones implementadas en T-PC1-13', () => {
         'panel_pestana_3',
         'panel_pestana_4',
         'panel_pestana_5',
+        'ver_espera',
         'volver',
       ].sort(),
     )
@@ -478,10 +483,10 @@ describe('teclado caja: A, M y B abren la Búsqueda', () => {
 describe('teclado caja: teclas todavía no disponibles', () => {
   it('comandos de PC-1 sin hacer y de otras etapas avisan', () => {
     const teclas: TeclaCaja[] = [
-      t('r'), t('e'), t('d'), t('g'), t('q'), t('w'), t('y'), t('x'), t('z'), t('p'),
+      t('r'), t('e'), t('d'), t('g'), t('w'), t('y'), t('x'), t('z'), t('p'),
       t('c'), // PC-3
       t('u'), // PC-4
-      t(' '), t('F2'), t('F3'), t('F6'), t('F11'),
+      t(' '), t('F2'), t('F6'), t('F11'),
       t('w', { alt: true }), t('e', { alt: true }), t('t', { alt: true }), t('z', { alt: true }), t('i', { alt: true }),
     ]
     for (const k of teclas) {
@@ -743,5 +748,98 @@ describe('teclado caja: V abre el consultor (T-PC1-13)', () => {
     for (const k of ['v', 'a', 'm', 'r', '7', 'Delete']) {
       expect(accionCaja(t(k), CONSULTOR), k).toBe('ninguna')
     }
+  })
+})
+
+// ---------------------------------------------------------------------------
+// T-PC1-14: tickets en espera (F3 enviar_espera, Q ver_espera) y modal Q.
+// ---------------------------------------------------------------------------
+
+// RF-02, RF-27, RN-15, CP-46, RNF-16: F3 y Q operan en Escaneo con turno
+// abierto y fuera de ráfagas; en Búsqueda y Modal no disparan comandos;
+// en esperaAbierta ↑/↓ navegan con repeat, Enter retoma y Esc/Alt+V cierran.
+describe('teclado caja: tickets en espera F3 y Q (T-PC1-14)', () => {
+  const ESPERA: ContextoCaja = { ...ESCANEO, modalAbierto: true, esperaAbierta: true }
+
+  it('F3 → enviar_espera y Q/q → ver_espera en Escaneo con turno abierto', () => {
+    expect(accionCaja(t('F3'), ESCANEO)).toBe('enviar_espera')
+    expect(accionCaja(t('q'), ESCANEO)).toBe('ver_espera')
+    expect(accionCaja(t('Q'), ESCANEO)).toBe('ver_espera')
+    expect(accionCaja(t('Q', { shift: true }), ESCANEO)).toBe('ver_espera')
+  })
+
+  it('se ignoran sin turno, cargando, error, repetidas, con modificadores, sin mapa o en ráfaga', () => {
+    for (const turno of ['sin_turno', 'cargando', 'error'] as const) {
+      expect(accionCaja(t('F3'), { ...ESCANEO, turno }), `F3 ${turno}`).toBe('ninguna')
+      expect(accionCaja(t('q'), { ...ESCANEO, turno }), `q ${turno}`).toBe('ninguna')
+    }
+    expect(accionCaja(t('F3', { repeat: true }), ESCANEO)).toBe('ninguna')
+    expect(accionCaja(t('q', { repeat: true }), ESCANEO)).toBe('ninguna')
+    expect(accionCaja(t('q', { ctrl: true }), ESCANEO)).toBe('ninguna')
+    expect(accionCaja(t('q', { alt: true }), ESCANEO)).toBe('ninguna')
+    expect(accionCaja(t('q', { meta: true }), ESCANEO)).toBe('ninguna')
+    expect(accionCaja(t('F3', { ctrl: true }), ESCANEO)).toBe('ninguna')
+    expect(accionCaja(t('F3', { alt: true }), ESCANEO)).toBe('ninguna')
+    expect(accionCaja(t('q'), { ...ESCANEO, enRafaga: true })).toBe('ninguna')
+    expect(accionCaja(t('Q'), { ...ESCANEO, enRafaga: true })).toBe('ninguna')
+    expect(accionCaja(t('F3'), { ...ESCANEO, mapa: null })).toBe('ninguna')
+    expect(accionCaja(t('q'), { ...ESCANEO, mapa: null })).toBe('ninguna')
+  })
+
+  it('en Búsqueda Q escribe letra (ninguna) y F3 no pausa el ticket', () => {
+    expect(accionCaja(t('q'), BUSQUEDA)).toBe('ninguna')
+    expect(accionCaja(t('Q', { shift: true }), BUSQUEDA)).toBe('ninguna')
+    expect(accionCaja(t('F3'), BUSQUEDA)).toBe('ninguna')
+  })
+
+  it('en esperaAbierta: ↑/↓ navegan (incl. repeat), Enter confirma, Esc/Alt+V cancelan y letras se ignoran', () => {
+    expect(accionCaja(t('ArrowUp'), ESPERA)).toBe('espera_anterior')
+    expect(accionCaja(t('ArrowUp', { repeat: true }), ESPERA)).toBe('espera_anterior')
+    expect(accionCaja(t('ArrowDown'), ESPERA)).toBe('espera_siguiente')
+    expect(accionCaja(t('ArrowDown', { repeat: true }), ESPERA)).toBe('espera_siguiente')
+    expect(accionCaja(t('ArrowUp', { ctrl: true }), ESPERA)).toBe('ninguna')
+    expect(accionCaja(t('ArrowDown', { alt: true }), ESPERA)).toBe('ninguna')
+
+    expect(accionCaja(t('Enter'), ESPERA)).toBe('confirmar')
+    expect(accionCaja(t('Enter', { repeat: true }), ESPERA)).toBe('ninguna')
+    expect(accionCaja(t('Escape'), ESPERA)).toBe('cancelar')
+    expect(accionCaja(t('v', { alt: true }), ESPERA)).toBe('cancelar')
+    expect(accionCaja(t('V', { alt: true }), ESPERA)).toBe('cancelar')
+
+    for (const k of [t('q'), t('a'), t('m'), t('r'), t('F3'), t('Delete')]) {
+      expect(accionCaja(k, ESPERA), k.key).toBe('ninguna')
+    }
+
+    // Mientras espera respuesta del backend, ninguna tecla opera el modal.
+    const ESPERA_ENVIANDO: ContextoCaja = { ...ESPERA, enviando: true }
+    for (const k of [t('ArrowUp'), t('ArrowDown'), t('Enter'), t('Escape'), t('v', { alt: true })]) {
+      expect(accionCaja(k, ESPERA_ENVIANDO), `enviando ${k.key}`).toBe('ninguna')
+    }
+  })
+
+  it('en otros modales (sin esperaAbierta) ↑/↓ siguen siendo ninguna', () => {
+    expect(accionCaja(t('ArrowUp'), { ...ESCANEO, modalAbierto: true })).toBe('ninguna')
+    expect(accionCaja(t('ArrowDown'), AYUDA)).toBe('ninguna')
+    expect(accionCaja(t('q'), AYUDA)).toBe('ninguna')
+    expect(accionCaja(t('F3'), { ...ESCANEO, modalAbierto: true })).toBe('ninguna')
+  })
+
+  it('respeta reasignación en el mapa y marca ver_espera/enviar_espera habilitadas en ayuda H', () => {
+    const MAPA_REASIGNADO = crearMapa(
+      ATAJOS.map((a) => {
+        if (a.accion === 'ver_espera') return { ...a, tecla: 'Alt+Q' }
+        if (a.accion === 'enviar_espera') return { ...a, tecla: 'F9' }
+        return a
+      }),
+    )
+    const R: ContextoCaja = { ...ESCANEO, mapa: MAPA_REASIGNADO }
+    expect(accionCaja(t('q', { alt: true }), R)).toBe('ver_espera')
+    expect(accionCaja(t('q'), R)).toBe('ninguna')
+    expect(accionCaja(t('F9'), R)).toBe('enviar_espera')
+    expect(accionCaja(t('F3'), R)).toBe('ninguna')
+
+    const filas = filasAyuda(ATAJOS, ACCIONES_IMPLEMENTADAS)
+    expect(filas.find((f) => f.accion === 'ver_espera')).toMatchObject({ disponible: true, nota: null, tecla: 'Q' })
+    expect(filas.find((f) => f.accion === 'enviar_espera')).toMatchObject({ disponible: true, nota: null, tecla: 'F3' })
   })
 })

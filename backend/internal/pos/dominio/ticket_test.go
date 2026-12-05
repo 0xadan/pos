@@ -7,7 +7,8 @@
 // Contrato que asumen estas pruebas (backend/internal/pos/dominio):
 //
 //	type Error struct { Codigo, Mensaje string }
-//	var ErrNoExiste, ErrCodigoInexistente, ErrSinTurno, ErrNoDisponible, ErrTransicionInvalida *Error
+//	var ErrNoExiste, ErrCodigoInexistente, ErrSinTurno, ErrNoDisponible, ErrTransicionInvalida, ErrTicketVacio *Error
+//	const CodigoTicketVacio = "ticket_vacio" // T-PC1-14
 //	func DatosInvalidos(mensaje string) *Error
 //
 //	type OrigenCodigo string   // OrigenLector = "lector", OrigenTeclado = "teclado"
@@ -30,6 +31,11 @@
 //	func (v *Venta) SuprimirItem(itemID int64) (ItemVenta, error)
 //	func (v *Venta) Unidades() int64
 //	func (v *Venta) RecalcularTotales() error
+//	// T-PC1-14 (RF-02, RF-68, RNF-08, RNF-12, RNF-14, RNF-15, 7.4):
+//	func (v *Venta) TieneItemsActivos() bool
+//	func (v *Venta) Pausar(ahora time.Time) error
+//	func (v *Venta) Retomar(ahora time.Time) error
+//	func (v *Venta) CancelarVacia(ahora time.Time) error
 package dominio_test
 
 import (
@@ -1043,4 +1049,308 @@ func sinFloatEnPaquete(t *testing.T, dir string) {
 	if revisados == 0 {
 		t.Fatal("no hay archivos de producción en el paquete")
 	}
+}
+
+// ---------------------------------------------------------------------------
+// T-PC1-14: Tickets en espera (RF-02, RF-68, RNF-08, RNF-12, RNF-14, RNF-15, 7.4).
+// ---------------------------------------------------------------------------
+
+// RF-02, RNF-12, 7.4: TieneItemsActivos distingue ticket vacío o solo con
+// líneas suprimidas (cantidad = 0) de ticket con al menos una línea activa.
+func TestVenta_TieneItemsActivos(t *testing.T) {
+	casos := []struct {
+		nombre string
+		items  []dominio.ItemVenta
+		want   bool
+	}{
+		{"slice nil", nil, false},
+		{"slice vacío", []dominio.ItemVenta{}, false},
+		{
+			"solo ítems suprimidos en 0",
+			[]dominio.ItemVenta{
+				{ID: 1, Tipo: dominio.ItemProducto, CantidadMilesimas: 0},
+				{ID: 2, Tipo: dominio.ItemPesable, CantidadMilesimas: 0},
+			},
+			false,
+		},
+		{
+			"ítem PRODUCTO activo tras ítem en 0",
+			[]dominio.ItemVenta{
+				{ID: 1, Tipo: dominio.ItemProducto, CantidadMilesimas: 0},
+				{ID: 2, Tipo: dominio.ItemProducto, CantidadMilesimas: 1000},
+			},
+			true,
+		},
+		{
+			"ítem PESABLE activo",
+			[]dominio.ItemVenta{{ID: 1, Tipo: dominio.ItemPesable, CantidadMilesimas: 250}},
+			true,
+		},
+		{
+			"ítem GENERICO activo",
+			[]dominio.ItemVenta{{ID: 1, Tipo: dominio.ItemGenerico, CantidadMilesimas: 1000}},
+			true,
+		},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			v := &dominio.Venta{Estado: dominio.VentaEnCurso, Items: c.items}
+			if got := v.TieneItemsActivos(); got != c.want {
+				t.Errorf("TieneItemsActivos() = %v; quiero %v", got, c.want)
+			}
+		})
+	}
+}
+
+// RF-02, RF-68, RNF-08, RNF-12, RNF-15, 7.4: Pausar pasa EnCurso con ítems a
+// Pausada conservando ítems, totales, Unidades, UltimoItemID y ClienteID, y
+// guarda FechaHora en UTC truncada a milisegundos; rechaza vacío o estados ≠ EnCurso.
+func TestVenta_Pausar(t *testing.T) {
+	locBA := time.FixedZone("ART", -3*3600)
+	ahoraBA := time.Date(2026, 12, 2, 10, 15, 30, 123_456_789, locBA)
+	esperadaUTC := ahoraBA.UTC().Truncate(time.Millisecond)
+
+	t.Run("EnCurso con ítems pasa a Pausada conservando datos y FechaHora UTC ms", func(t *testing.T) {
+		clienteID := ptrID(42)
+		v := &dominio.Venta{
+			ID:        7,
+			Estado:    dominio.VentaEnCurso,
+			ClienteID: clienteID,
+			FechaHora: tRef,
+			CreatedAt: tRef,
+		}
+		if _, _, err := v.AgregarProducto(cocaCola(), 2, true, tRef); err != nil {
+			t.Fatal(err)
+		}
+		itPan, err := v.AgregarGenerico(panGenerico(), 150_000, 1, tRef)
+		if err != nil {
+			t.Fatal(err)
+		}
+		itJamon, err := v.AgregarPesablePorGramos(jamonPesable(), 250, tRef)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := v.SuprimirItem(itPan.ID); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := v.Pausar(ahoraBA); err != nil {
+			t.Fatalf("Pausar: %v", err)
+		}
+		if v.Estado != dominio.VentaPausada {
+			t.Errorf("Estado = %s; quiero Pausada", v.Estado)
+		}
+		if v.FechaHora.Location() != time.UTC || !v.FechaHora.Equal(esperadaUTC) {
+			t.Errorf("FechaHora = %v (%s); quiero %v (UTC)", v.FechaHora, v.FechaHora.Location(), esperadaUTC)
+		}
+		if v.TotalBrutoCentavos != 600_000 || v.TotalFinalCentavos != 600_000 || v.Unidades() != 3 {
+			t.Errorf("totales/unidades = bruto:%d final:%d u:%d; quiero 600000, 600000, 3",
+				v.TotalBrutoCentavos, v.TotalFinalCentavos, v.Unidades())
+		}
+		if v.UltimoItemID == nil || *v.UltimoItemID != itJamon.ID {
+			t.Errorf("UltimoItemID = %v; quiero %d", v.UltimoItemID, itJamon.ID)
+		}
+		if v.ClienteID == nil || *v.ClienteID != 42 {
+			t.Errorf("ClienteID = %v; quiero 42", v.ClienteID)
+		}
+		if len(v.Items) != 3 {
+			t.Errorf("len(Items) = %d; quiero 3", len(v.Items))
+		}
+	})
+
+	t.Run("EnCurso vacío o solo suprimidos devuelve ErrTicketVacio sin mutar", func(t *testing.T) {
+		casos := []struct {
+			nombre string
+			items  []dominio.ItemVenta
+		}{
+			{"slice nil", nil},
+			{"slice vacío", []dominio.ItemVenta{}},
+			{"solo ítems en 0", []dominio.ItemVenta{{ID: 1, Tipo: dominio.ItemProducto, CantidadMilesimas: 0}}},
+		}
+		for _, c := range casos {
+			t.Run(c.nombre, func(t *testing.T) {
+				v := &dominio.Venta{Estado: dominio.VentaEnCurso, FechaHora: tRef, Items: c.items}
+				err := v.Pausar(ahoraBA)
+				if !errors.Is(err, dominio.ErrTicketVacio) {
+					t.Fatalf("err = %v; quiero ErrTicketVacio", err)
+				}
+				var de *dominio.Error
+				if !errors.As(err, &de) || de.Codigo != dominio.CodigoTicketVacio || de.Mensaje != "No hay ítems en el ticket para enviar a espera." {
+					t.Errorf("error = %+v; quiero código %q", de, dominio.CodigoTicketVacio)
+				}
+				if v.Estado != dominio.VentaEnCurso || !v.FechaHora.Equal(tRef) {
+					t.Errorf("venta mutada tras error: estado=%s fecha=%v", v.Estado, v.FechaHora)
+				}
+			})
+		}
+	})
+
+	t.Run("estados distintos a EnCurso devuelven ErrTransicionInvalida sin mutar", func(t *testing.T) {
+		estados := []dominio.EstadoVenta{
+			dominio.VentaPausada,
+			dominio.VentaEsperandoPago,
+			dominio.VentaConfirmada,
+			dominio.VentaCancelada,
+			dominio.VentaDevueltaParcial,
+			dominio.VentaAnulada,
+		}
+		for _, est := range estados {
+			t.Run(string(est), func(t *testing.T) {
+				v := &dominio.Venta{
+					Estado:    est,
+					FechaHora: tRef,
+					Items:     []dominio.ItemVenta{{ID: 1, Tipo: dominio.ItemProducto, CantidadMilesimas: 1000, ImporteCentavos: 150_000}},
+				}
+				err := v.Pausar(ahoraBA)
+				if !errors.Is(err, dominio.ErrTransicionInvalida) {
+					t.Fatalf("Pausar desde %s = %v; quiero ErrTransicionInvalida", est, err)
+				}
+				if v.Estado != est || !v.FechaHora.Equal(tRef) {
+					t.Errorf("venta mutada tras transición inválida: estado=%s fecha=%v", v.Estado, v.FechaHora)
+				}
+			})
+		}
+	})
+}
+
+// RF-02, RF-68, RNF-08, RNF-15, 7.4: Retomar pasa Pausada a EnCurso
+// conservando ítems/totales/destacado/ClienteID y actualiza FechaHora UTC ms;
+// rechaza cualquier otro estado sin mutar.
+func TestVenta_Retomar(t *testing.T) {
+	locBA := time.FixedZone("ART", -3*3600)
+	ahoraBA := time.Date(2026, 12, 2, 11, 5, 10, 987_654_321, locBA)
+	esperadaUTC := ahoraBA.UTC().Truncate(time.Millisecond)
+
+	t.Run("Pausada pasa a EnCurso conservando datos", func(t *testing.T) {
+		ult := int64(2)
+		v := &dominio.Venta{
+			ID:                 9,
+			Estado:             dominio.VentaPausada,
+			ClienteID:          ptrID(15),
+			FechaHora:          tRef,
+			TotalBrutoCentavos: 450_000,
+			TotalFinalCentavos: 450_000,
+			UltimoItemID:       &ult,
+			Items: []dominio.ItemVenta{
+				{ID: 1, Tipo: dominio.ItemProducto, CantidadMilesimas: 1000, UnidadesPorPack: 1, PrecioUnitarioCentavos: 150_000, ImporteCentavos: 150_000},
+				{ID: 2, Tipo: dominio.ItemPesable, CantidadMilesimas: 250, UnidadesPorPack: 1, PrecioUnitarioCentavos: 1_200_000, ImporteCentavos: 300_000},
+			},
+		}
+		if err := v.Retomar(ahoraBA); err != nil {
+			t.Fatalf("Retomar: %v", err)
+		}
+		if v.Estado != dominio.VentaEnCurso {
+			t.Errorf("Estado = %s; quiero EnCurso", v.Estado)
+		}
+		if v.FechaHora.Location() != time.UTC || !v.FechaHora.Equal(esperadaUTC) {
+			t.Errorf("FechaHora = %v (%s); quiero %v (UTC)", v.FechaHora, v.FechaHora.Location(), esperadaUTC)
+		}
+		if v.TotalFinalCentavos != 450_000 || v.Unidades() != 2 || len(v.Items) != 2 ||
+			v.UltimoItemID == nil || *v.UltimoItemID != 2 || v.ClienteID == nil || *v.ClienteID != 15 {
+			t.Errorf("datos alterados al retomar: %+v", v)
+		}
+	})
+
+	t.Run("estados distintos a Pausada devuelven ErrTransicionInvalida sin mutar", func(t *testing.T) {
+		estados := []dominio.EstadoVenta{
+			dominio.VentaEnCurso,
+			dominio.VentaEsperandoPago,
+			dominio.VentaConfirmada,
+			dominio.VentaCancelada,
+			dominio.VentaDevueltaParcial,
+			dominio.VentaAnulada,
+		}
+		for _, est := range estados {
+			t.Run(string(est), func(t *testing.T) {
+				v := &dominio.Venta{
+					Estado:    est,
+					FechaHora: tRef,
+					Items:     []dominio.ItemVenta{{ID: 1, Tipo: dominio.ItemProducto, CantidadMilesimas: 1000, ImporteCentavos: 150_000}},
+				}
+				err := v.Retomar(ahoraBA)
+				if !errors.Is(err, dominio.ErrTransicionInvalida) {
+					t.Fatalf("Retomar desde %s = %v; quiero ErrTransicionInvalida", est, err)
+				}
+				if v.Estado != est || !v.FechaHora.Equal(tRef) {
+					t.Errorf("venta mutada tras transición inválida: estado=%s fecha=%v", v.Estado, v.FechaHora)
+				}
+			})
+		}
+	})
+}
+
+// RF-02, RNF-08, RNF-14, RNF-15, 7.4: CancelarVacia pasa una venta EnCurso con
+// 0 ítems activos a Cancelada con MotivoCancelacion = nil y FechaHora UTC ms;
+// rechaza si tiene ítems activos o desde estados ≠ EnCurso sin mutar.
+func TestVenta_CancelarVacia(t *testing.T) {
+	locBA := time.FixedZone("ART", -3*3600)
+	ahoraBA := time.Date(2026, 12, 2, 12, 0, 5, 555_123_000, locBA)
+	esperadaUTC := ahoraBA.UTC().Truncate(time.Millisecond)
+
+	t.Run("EnCurso sin ítems activos pasa a Cancelada con motivo nil", func(t *testing.T) {
+		casos := []struct {
+			nombre string
+			items  []dominio.ItemVenta
+		}{
+			{"slice nil", nil},
+			{"slice vacío", []dominio.ItemVenta{}},
+			{"solo suprimidos en 0", []dominio.ItemVenta{{ID: 1, Tipo: dominio.ItemProducto, CantidadMilesimas: 0}}},
+		}
+		for _, c := range casos {
+			t.Run(c.nombre, func(t *testing.T) {
+				v := &dominio.Venta{Estado: dominio.VentaEnCurso, FechaHora: tRef, Items: c.items}
+				if err := v.CancelarVacia(ahoraBA); err != nil {
+					t.Fatalf("CancelarVacia: %v", err)
+				}
+				if v.Estado != dominio.VentaCancelada {
+					t.Errorf("Estado = %s; quiero Cancelada", v.Estado)
+				}
+				if v.MotivoCancelacion != nil {
+					t.Errorf("MotivoCancelacion = %v; quiero nil", *v.MotivoCancelacion)
+				}
+				if v.FechaHora.Location() != time.UTC || !v.FechaHora.Equal(esperadaUTC) {
+					t.Errorf("FechaHora = %v (%s); quiero %v (UTC)", v.FechaHora, v.FechaHora.Location(), esperadaUTC)
+				}
+			})
+		}
+	})
+
+	t.Run("rechaza EnCurso con ítems activos sin mutar", func(t *testing.T) {
+		v := &dominio.Venta{
+			Estado:    dominio.VentaEnCurso,
+			FechaHora: tRef,
+			Items:     []dominio.ItemVenta{{ID: 1, Tipo: dominio.ItemProducto, CantidadMilesimas: 1000, ImporteCentavos: 150_000}},
+		}
+		err := v.CancelarVacia(ahoraBA)
+		var de *dominio.Error
+		if err == nil || !errors.As(err, &de) {
+			t.Fatalf("err = %v; quiero *dominio.Error", err)
+		}
+		if v.Estado != dominio.VentaEnCurso || !v.FechaHora.Equal(tRef) {
+			t.Errorf("venta mutada tras rechazar CancelarVacia: estado=%s fecha=%v", v.Estado, v.FechaHora)
+		}
+	})
+
+	t.Run("estados distintos a EnCurso devuelven ErrTransicionInvalida sin mutar", func(t *testing.T) {
+		estados := []dominio.EstadoVenta{
+			dominio.VentaPausada,
+			dominio.VentaEsperandoPago,
+			dominio.VentaConfirmada,
+			dominio.VentaCancelada,
+			dominio.VentaDevueltaParcial,
+			dominio.VentaAnulada,
+		}
+		for _, est := range estados {
+			t.Run(string(est), func(t *testing.T) {
+				v := &dominio.Venta{Estado: est, FechaHora: tRef}
+				err := v.CancelarVacia(ahoraBA)
+				if !errors.Is(err, dominio.ErrTransicionInvalida) {
+					t.Fatalf("CancelarVacia desde %s = %v; quiero ErrTransicionInvalida", est, err)
+				}
+				if v.Estado != est || !v.FechaHora.Equal(tRef) {
+					t.Errorf("venta mutada: estado=%s fecha=%v", v.Estado, v.FechaHora)
+				}
+			})
+		}
+	})
 }

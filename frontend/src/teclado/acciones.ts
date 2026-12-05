@@ -18,4 +18,6 @@ export const ACCIONES_IMPLEMENTADAS: ReadonlySet<string> = new Set([
   'panel_pestana_4',
   'panel_pestana_5',
   'consultar_precio', // T-PC1-13
+  'ver_espera', // T-PC1-14
+  'enviar_espera', // T-PC1-14
 ])

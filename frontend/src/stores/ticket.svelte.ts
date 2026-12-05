@@ -59,6 +59,7 @@ export interface EstadoTicket {
   agregarPesable(p: PedidoAgregarPesable): Promise<boolean>
   agregarProductoPanel(productoId: number): Promise<boolean>
   rechazarMultiplicadorPesable(): void
+  establecerVenta(v: VentaTicket | null): void
 }
 
 function seleccionPorDefecto(v: VentaTicket | null): number | null {
@@ -89,15 +90,19 @@ export function crearEstadoTicket(
   let turnoPrevio: CargaTurno | null = null
   let conexionPrevia: EstadoConexion | null = null
 
-  function limpiar(): void {
+  function establecerVenta(v: VentaTicket | null): void {
     lectura++
-    estado.venta = null
+    estado.venta = v
     estado.cargando = false
-    estado.itemSeleccionadoId = null
+    estado.itemSeleccionadoId = seleccionPorDefecto(v)
     estado.multiplicador = 1
     estado.codigoInexistente = null
     estado.aviso = null
     estado.error = null
+  }
+
+  function limpiar(): void {
+    establecerVenta(null)
   }
 
   async function cargar(): Promise<void> {
@@ -132,6 +137,7 @@ export function crearEstadoTicket(
 
     cargar,
     limpiar,
+    establecerVenta,
 
     alCambiarEstadoTurno(carga) {
       const previo = turnoPrevio

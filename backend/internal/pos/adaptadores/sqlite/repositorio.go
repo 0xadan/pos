@@ -74,9 +74,21 @@ func (*Repositorio) DuenoConPIN(ctx context.Context, q db.Ejecutor) (int64, erro
 	return id, nil
 }
 
-// LeerEnCurso devuelve el ticket EnCurso del dispositivo con sus ítems activos
-// (cantidad_milesimas > 0) en orden de creación, o nil si no hay ninguno.
-func (r *Repositorio) LeerEnCurso(ctx context.Context, q db.Ejecutor, dispositivoID int64) (*dominio.Venta, error) {
+const columnasVenta = `id, numero_ticket, turno_id, usuario_id, dispositivo_id, cliente_id,
+	fecha_hora, total_bruto_centavos, ajustes_centavos, total_final_centavos,
+	estado, facturar_manual, motivo_cancelacion, created_at`
+
+const columnasItem = `iv.id, iv.venta_id, iv.producto_id, iv.rubro_id, iv.oferta_id, iv.item_ajustado_id,
+	iv.tipo, iv.descripcion, iv.cantidad_milesimas, iv.unidades_por_pack,
+	iv.precio_unitario_centavos, iv.importe_centavos, iv.costo_unitario_centavos,
+	iv.costo_estimado, iv.devuelto_milesimas, iv.created_at,
+	EXISTS (SELECT 1 FROM item_venta aj WHERE aj.item_ajustado_id = iv.id AND aj.cantidad_milesimas > 0)`
+
+type escaner interface {
+	Scan(dest ...any) error
+}
+
+func escanearVenta(s escaner) (dominio.Venta, error) {
 	var (
 		v                     dominio.Venta
 		cliente               sql.NullInt64
@@ -86,26 +98,18 @@ func (r *Repositorio) LeerEnCurso(ctx context.Context, q db.Ejecutor, dispositiv
 		facturarManual        int64
 		motivo                sql.NullString
 	)
-	err := q.QueryRowContext(ctx, `SELECT id, numero_ticket, turno_id, usuario_id, dispositivo_id, cliente_id,
-		fecha_hora, total_bruto_centavos, ajustes_centavos, total_final_centavos,
-		estado, facturar_manual, motivo_cancelacion, created_at
-		FROM venta
-		WHERE dispositivo_id = ? AND estado = 'EnCurso'`, dispositivoID).
-		Scan(&v.ID, &v.NumeroTicket, &v.TurnoID, &v.UsuarioID, &v.DispositivoID, &cliente,
-			&fechaHora, &bruto, &ajustes, &final,
-			&estado, &facturarManual, &motivo, &creado)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
+	if err := s.Scan(&v.ID, &v.NumeroTicket, &v.TurnoID, &v.UsuarioID, &v.DispositivoID, &cliente,
+		&fechaHora, &bruto, &ajustes, &final,
+		&estado, &facturarManual, &motivo, &creado); err != nil {
+		return dominio.Venta{}, err
 	}
-	if err != nil {
-		return nil, fmt.Errorf("leer ticket en curso: %w", err)
-	}
+	var err error
 	v.ClienteID = enteroNulo(cliente)
 	if v.FechaHora, err = db.LeerFecha(fechaHora); err != nil {
-		return nil, fmt.Errorf("venta %d fecha_hora: %w", v.ID, err)
+		return dominio.Venta{}, fmt.Errorf("venta %d fecha_hora: %w", v.ID, err)
 	}
 	if v.CreatedAt, err = db.LeerFecha(creado); err != nil {
-		return nil, fmt.Errorf("venta %d created_at: %w", v.ID, err)
+		return dominio.Venta{}, fmt.Errorf("venta %d created_at: %w", v.ID, err)
 	}
 	v.TotalBrutoCentavos = dinero.Centavos(bruto)
 	v.AjustesCentavos = dinero.Centavos(ajustes)
@@ -113,7 +117,50 @@ func (r *Repositorio) LeerEnCurso(ctx context.Context, q db.Ejecutor, dispositiv
 	v.Estado = dominio.EstadoVenta(estado)
 	v.FacturarManual = facturarManual == 1
 	v.MotivoCancelacion = textoNulo(motivo)
+	v.Items = []dominio.ItemVenta{}
+	return v, nil
+}
 
+func escanearItem(s escaner) (dominio.ItemVenta, error) {
+	var (
+		it                        dominio.ItemVenta
+		prod, rubro, oferta, ajID sql.NullInt64
+		tipo                      string
+		cant, precio, imp, costo  int64
+		costoEst, devuelto        int64
+		creado                    string
+	)
+	if err := s.Scan(&it.ID, &it.VentaID, &prod, &rubro, &oferta, &ajID,
+		&tipo, &it.Descripcion, &cant, &it.UnidadesPorPack,
+		&precio, &imp, &costo, &costoEst, &devuelto, &creado, &it.TieneAjuste); err != nil {
+		return dominio.ItemVenta{}, err
+	}
+	it.ProductoID = enteroNulo(prod)
+	it.RubroID = enteroNulo(rubro)
+	it.OfertaID = enteroNulo(oferta)
+	it.ItemAjustadoID = enteroNulo(ajID)
+	it.Tipo = dominio.TipoItem(tipo)
+	it.CantidadMilesimas = dinero.Milesimas(cant)
+	it.PrecioUnitarioCentavos = dinero.Centavos(precio)
+	it.ImporteCentavos = dinero.Centavos(imp)
+	it.CostoUnitarioCentavos = dinero.Centavos(costo)
+	it.CostoEstimado = costoEst == 1
+	it.DevueltoMilesimas = dinero.Milesimas(devuelto)
+	var err error
+	if it.CreatedAt, err = db.LeerFecha(creado); err != nil {
+		return dominio.ItemVenta{}, fmt.Errorf("ítem %d created_at: %w", it.ID, err)
+	}
+	return it, nil
+}
+
+func (r *Repositorio) leerVenta(ctx context.Context, q db.Ejecutor, query string, args ...any) (*dominio.Venta, error) {
+	v, err := escanearVenta(q.QueryRowContext(ctx, query, args...))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("leer venta: %w", err)
+	}
 	items, err := r.leerItemsActivos(ctx, q, v.ID)
 	if err != nil {
 		return nil, err
@@ -126,12 +173,103 @@ func (r *Repositorio) LeerEnCurso(ctx context.Context, q db.Ejecutor, dispositiv
 	return &v, nil
 }
 
+// LeerEnCurso devuelve el ticket EnCurso del dispositivo con sus ítems activos
+// (cantidad_milesimas > 0) en orden de creación, o nil si no hay ninguno.
+func (r *Repositorio) LeerEnCurso(ctx context.Context, q db.Ejecutor, dispositivoID int64) (*dominio.Venta, error) {
+	return r.leerVenta(ctx, q,
+		`SELECT `+columnasVenta+` FROM venta WHERE dispositivo_id = ? AND estado = 'EnCurso'`,
+		dispositivoID)
+}
+
+// LeerPorID devuelve una venta del dispositivo por ID con sus ítems activos,
+// o nil si no existe o pertenece a otro dispositivo.
+func (r *Repositorio) LeerPorID(ctx context.Context, q db.Ejecutor, dispositivoID, ventaID int64) (*dominio.Venta, error) {
+	return r.leerVenta(ctx, q,
+		`SELECT `+columnasVenta+` FROM venta WHERE id = ? AND dispositivo_id = ?`,
+		ventaID, dispositivoID)
+}
+
+// ListarPausadas devuelve las ventas Pausada del dispositivo ordenadas por
+// fecha_hora DESC, id DESC con sus ítems activos cargados en batch.
+func (r *Repositorio) ListarPausadas(ctx context.Context, q db.Ejecutor, dispositivoID int64) ([]dominio.Venta, error) {
+	filas, err := q.QueryContext(ctx,
+		`SELECT `+columnasVenta+` FROM venta
+		WHERE dispositivo_id = ? AND estado = 'Pausada'
+		ORDER BY fecha_hora DESC, id DESC`, dispositivoID)
+	if err != nil {
+		return nil, fmt.Errorf("listar ventas pausadas: %w", err)
+	}
+	ventas := []dominio.Venta{}
+	porID := make(map[int64]int)
+	for filas.Next() {
+		v, err := escanearVenta(filas)
+		if err != nil {
+			filas.Close()
+			return nil, fmt.Errorf("leer venta pausada: %w", err)
+		}
+		porID[v.ID] = len(ventas)
+		ventas = append(ventas, v)
+	}
+	if err := filas.Err(); err != nil {
+		filas.Close()
+		return nil, fmt.Errorf("listar ventas pausadas: %w", err)
+	}
+	filas.Close()
+
+	if len(ventas) == 0 {
+		return ventas, nil
+	}
+	if err := r.cargarItemsPausadas(ctx, q, dispositivoID, ventas, porID); err != nil {
+		return nil, err
+	}
+	return ventas, nil
+}
+
+func (*Repositorio) cargarItemsPausadas(ctx context.Context, q db.Ejecutor, dispositivoID int64, ventas []dominio.Venta, porID map[int64]int) error {
+	filas, err := q.QueryContext(ctx, `SELECT `+columnasItem+`
+		FROM item_venta iv
+		JOIN venta v ON v.id = iv.venta_id
+		WHERE v.dispositivo_id = ? AND v.estado = 'Pausada' AND iv.cantidad_milesimas > 0
+		ORDER BY iv.venta_id, iv.id`, dispositivoID)
+	if err != nil {
+		return fmt.Errorf("leer ítems de ventas pausadas: %w", err)
+	}
+	defer filas.Close()
+
+	for filas.Next() {
+		it, err := escanearItem(filas)
+		if err != nil {
+			return fmt.Errorf("leer ítem de venta pausada: %w", err)
+		}
+		if idx, ok := porID[it.VentaID]; ok {
+			ventas[idx].Items = append(ventas[idx].Items, it)
+		}
+	}
+	if err := filas.Err(); err != nil {
+		return fmt.Errorf("leer ítems de ventas pausadas: %w", err)
+	}
+	for i := range ventas {
+		if len(ventas[i].Items) > 0 {
+			ult := ventas[i].Items[len(ventas[i].Items)-1].ID
+			ventas[i].UltimoItemID = &ult
+		}
+	}
+	return nil
+}
+
+// ContarPausadas devuelve la cantidad de ventas Pausada del dispositivo.
+func (*Repositorio) ContarPausadas(ctx context.Context, q db.Ejecutor, dispositivoID int64) (int, error) {
+	var n int
+	if err := q.QueryRowContext(ctx,
+		`SELECT count(*) FROM venta WHERE dispositivo_id = ? AND estado = 'Pausada'`,
+		dispositivoID).Scan(&n); err != nil {
+		return 0, fmt.Errorf("contar ventas pausadas: %w", err)
+	}
+	return n, nil
+}
+
 func (*Repositorio) leerItemsActivos(ctx context.Context, q db.Ejecutor, ventaID int64) ([]dominio.ItemVenta, error) {
-	filas, err := q.QueryContext(ctx, `SELECT iv.id, iv.venta_id, iv.producto_id, iv.rubro_id, iv.oferta_id, iv.item_ajustado_id,
-		iv.tipo, iv.descripcion, iv.cantidad_milesimas, iv.unidades_por_pack,
-		iv.precio_unitario_centavos, iv.importe_centavos, iv.costo_unitario_centavos,
-		iv.costo_estimado, iv.devuelto_milesimas, iv.created_at,
-		EXISTS (SELECT 1 FROM item_venta aj WHERE aj.item_ajustado_id = iv.id AND aj.cantidad_milesimas > 0)
+	filas, err := q.QueryContext(ctx, `SELECT `+columnasItem+`
 		FROM item_venta iv
 		WHERE iv.venta_id = ? AND iv.cantidad_milesimas > 0
 		ORDER BY iv.id`, ventaID)
@@ -142,33 +280,9 @@ func (*Repositorio) leerItemsActivos(ctx context.Context, q db.Ejecutor, ventaID
 
 	items := []dominio.ItemVenta{}
 	for filas.Next() {
-		var (
-			it                        dominio.ItemVenta
-			prod, rubro, oferta, ajID sql.NullInt64
-			tipo                      string
-			cant, precio, imp, costo  int64
-			costoEst, devuelto        int64
-			creado                    string
-		)
-		if err := filas.Scan(&it.ID, &it.VentaID, &prod, &rubro, &oferta, &ajID,
-			&tipo, &it.Descripcion, &cant, &it.UnidadesPorPack,
-			&precio, &imp, &costo, &costoEst, &devuelto, &creado, &it.TieneAjuste); err != nil {
+		it, err := escanearItem(filas)
+		if err != nil {
 			return nil, fmt.Errorf("leer ítem de venta %d: %w", ventaID, err)
-		}
-		it.ProductoID = enteroNulo(prod)
-		it.RubroID = enteroNulo(rubro)
-		it.OfertaID = enteroNulo(oferta)
-		it.ItemAjustadoID = enteroNulo(ajID)
-		it.Tipo = dominio.TipoItem(tipo)
-		it.CantidadMilesimas = dinero.Milesimas(cant)
-		it.PrecioUnitarioCentavos = dinero.Centavos(precio)
-		it.ImporteCentavos = dinero.Centavos(imp)
-		it.CostoUnitarioCentavos = dinero.Centavos(costo)
-		it.CostoEstimado = costoEst == 1
-		it.DevueltoMilesimas = dinero.Milesimas(devuelto)
-		var err error
-		if it.CreatedAt, err = db.LeerFecha(creado); err != nil {
-			return nil, fmt.Errorf("ítem %d created_at: %w", it.ID, err)
 		}
 		items = append(items, it)
 	}
@@ -202,23 +316,38 @@ func (*Repositorio) InsertarVenta(ctx context.Context, tx db.Ejecutor, v dominio
 	return res.LastInsertId()
 }
 
+func exigirUnaFila(res sql.Result, err error, contexto string, noEncontrada error) error {
+	if err != nil {
+		return fmt.Errorf("%s: %w", contexto, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("%s: %w", contexto, err)
+	}
+	if n != 1 {
+		return noEncontrada
+	}
+	return nil
+}
+
 // ActualizarTotalesVenta actualiza los importes de una venta EnCurso.
 func (*Repositorio) ActualizarTotalesVenta(ctx context.Context, tx db.Ejecutor, v dominio.Venta) error {
 	res, err := tx.ExecContext(ctx, `UPDATE venta
 		SET total_bruto_centavos = ?, ajustes_centavos = ?, total_final_centavos = ?
 		WHERE id = ? AND estado = 'EnCurso'`,
 		int64(v.TotalBrutoCentavos), int64(v.AjustesCentavos), int64(v.TotalFinalCentavos), v.ID)
-	if err != nil {
-		return fmt.Errorf("actualizar totales de venta %d: %w", v.ID, err)
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("actualizar totales de venta %d: %w", v.ID, err)
-	}
-	if n != 1 {
-		return dominio.ErrTransicionInvalida
-	}
-	return nil
+	return exigirUnaFila(res, err, fmt.Sprintf("actualizar totales de venta %d", v.ID), dominio.ErrTransicionInvalida)
+}
+
+// ActualizarEstadoVenta persiste una transición de estado de venta verificando
+// concurrencia optimista sobre el estado esperado (7.4, RNF-14).
+func (*Repositorio) ActualizarEstadoVenta(ctx context.Context, tx db.Ejecutor, v dominio.Venta, estadoEsperado dominio.EstadoVenta) error {
+	res, err := tx.ExecContext(ctx, `UPDATE venta
+		SET estado = ?, fecha_hora = ?, motivo_cancelacion = ?
+		WHERE id = ? AND estado = ?`,
+		string(v.Estado), db.Fecha(v.FechaHora), texto(v.MotivoCancelacion),
+		v.ID, string(estadoEsperado))
+	return exigirUnaFila(res, err, fmt.Sprintf("actualizar estado de venta %d", v.ID), dominio.ErrTransicionInvalida)
 }
 
 // InsertarItem guarda una línea nueva de item_venta y devuelve su id.
@@ -245,15 +374,5 @@ func (*Repositorio) ActualizarCantidadItem(ctx context.Context, tx db.Ejecutor, 
 		WHERE id = ? AND venta_id = ?
 		  AND EXISTS (SELECT 1 FROM venta v WHERE v.id = item_venta.venta_id AND v.estado = 'EnCurso')`,
 		int64(item.CantidadMilesimas), int64(item.ImporteCentavos), item.ID, item.VentaID)
-	if err != nil {
-		return fmt.Errorf("actualizar ítem %d: %w", item.ID, err)
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("actualizar ítem %d: %w", item.ID, err)
-	}
-	if n != 1 {
-		return dominio.ErrNoExiste
-	}
-	return nil
+	return exigirUnaFila(res, err, fmt.Sprintf("actualizar ítem %d", item.ID), dominio.ErrNoExiste)
 }

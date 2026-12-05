@@ -575,3 +575,278 @@ func TestRun_PanelYPesablesCP40YReinicio_RF63(t *testing.T) {
 		t.Errorf("Jamón 1.500 g suprimido en BD: cant=%d imp=%d; quiero 0, 0", cant, imp)
 	}
 }
+
+// RF-20, RNF-04, RNF-09: las 3 rutas de tickets en espera están montadas bajo
+// ProtegerOrigen y sesion.Exigir, exigen turno abierto y devuelven lista vacía.
+func TestRun_RutasEsperaMontadasYExigeSesionYTurno(t *testing.T) {
+	env, dir := envBase(t)
+	fijarPINPrevio(t, env)
+	e := arrancar(t, env)
+	defer apagar(t, e)
+
+	c := clienteAPI{t: t, addr: e.addr, client: &http.Client{Timeout: 5 * time.Second}}
+	rutas := []struct{ metodo, ruta string }{
+		{"GET", "/api/caja/espera"},
+		{"POST", "/api/caja/ticket/espera"},
+		{"POST", "/api/caja/espera/1/retomar"},
+	}
+	for _, r := range rutas {
+		s, b := c.pedir(r.metodo, r.ruta, nil, nil)
+		if s != http.StatusUnauthorized || !mismoJSONProceso(b, cuerpoSinSesion) {
+			t.Errorf("%s %s sin cookie = %d %s; quiero 401 sin_sesion", r.metodo, r.ruta, s, b)
+		}
+	}
+
+	c.cookie = sembrarSesion(t, dir)
+	for _, r := range rutas {
+		s, _ := c.pedir(r.metodo, r.ruta, nil, map[string]string{"Origin": "http://evil.example"})
+		if s != http.StatusForbidden {
+			t.Errorf("%s %s con Origin ajeno = %d; quiero 403", r.metodo, r.ruta, s)
+		}
+	}
+	for _, r := range rutas {
+		s, b := c.pedir(r.metodo, r.ruta, nil, map[string]string{"Origin": "http://" + e.addr})
+		if s != http.StatusConflict || !strings.Contains(string(b), `"sin_turno"`) {
+			t.Errorf("%s %s sin turno = %d %s; quiero 409 sin_turno", r.metodo, r.ruta, s, b)
+		}
+	}
+
+	if s, b := c.pedir("POST", "/api/caja/turno/apertura", json.RawMessage(aperturaCuerpo), map[string]string{"Origin": "http://" + e.addr}); s != http.StatusCreated {
+		t.Fatalf("POST apertura = %d %s", s, b)
+	}
+	if s, b := c.pedir("GET", "/api/caja/espera", nil, nil); s != http.StatusOK || !mismoJSONProceso(b, `{"tickets":[],"cantidad":0}`) {
+		t.Errorf("GET /api/caja/espera tras abrir turno = %d %s; quiero 200 {\"tickets\":[],\"cantidad\":0}", s, b)
+	}
+}
+
+// CP-30, @PC-1 HU-03, RF-02, RF-05, RF-68, RN-21, RNF-03, RNF-12, RNF-14,
+// RNF-15, 7.4: pausar ticket de 4 ítems + 2do ticket, apagar y reiniciar
+// servidor sobre la misma carpeta temporal (CP-30), recuperar ambos en
+// GET /api/caja/espera, retomar los 4 ítems intactos, auto-pausar y limpiar
+// EnCurso vaciado por Supr sin DELETE ni entradas extra en log_auditoria.
+func TestRun_Espera_HU03_Y_ReinicioCP30(t *testing.T) {
+	env, dir := envBase(t)
+	fijarPINPrevio(t, env)
+	e := arrancar(t, env)
+
+	c := clienteAPI{t: t, addr: e.addr, client: &http.Client{Timeout: 5 * time.Second}}
+	c.cookie = sembrarSesion(t, dir)
+	origin := map[string]string{"Origin": "http://" + e.addr}
+
+	// Sembrar productos: Coca-Cola, Cerveza pack x6 ($5.000) y Jamón PLU 101 ($12.000/kg).
+	sembrarNormalPorAPI(t, c, "Coca-Cola 2.25L", 150_000, "7790895000997", 1, nil)
+	precioPack := int64(500_000)
+	sembrarNormalPorAPI(t, c, "Cerveza lata", 100_000, "7790002000002", 6, &precioPack)
+
+	s, b := c.pedir("GET", "/api/categorias", nil, nil)
+	if s != http.StatusOK {
+		t.Fatalf("GET /api/categorias = %d %s", s, b)
+	}
+	var cats []struct {
+		ID     int64  `json:"id"`
+		Nombre string `json:"nombre"`
+	}
+	if err := json.Unmarshal(b, &cats); err != nil {
+		t.Fatal(err)
+	}
+	var catFiam int64
+	for _, cat := range cats {
+		if cat.Nombre == "Fiambrería" {
+			catFiam = cat.ID
+			break
+		}
+	}
+	if catFiam == 0 {
+		t.Fatalf("falta categoría Fiambrería: %+v", cats)
+	}
+	s, b = c.pedir("POST", "/api/productos", map[string]any{
+		"referencia":            nil,
+		"nombre":                "Jamón cocido",
+		"marca":                 nil,
+		"categoria_id":          catFiam,
+		"proveedor_id":          nil,
+		"tipo":                  "PESABLE",
+		"codigo_generico":       nil,
+		"plu":                   101,
+		"costo_centavos":        750_000,
+		"precio_venta_centavos": nil,
+		"precio_kg_centavos":    1_200_000,
+		"margen_estimado_pb":    nil,
+	}, origin)
+	if s != http.StatusCreated {
+		t.Fatalf("POST jamón = %d %s", s, b)
+	}
+	var jamonResp struct {
+		ID int64 `json:"id"`
+	}
+	if err := json.Unmarshal(b, &jamonResp); err != nil {
+		t.Fatal(err)
+	}
+
+	if s, b := c.pedir("POST", "/api/caja/turno/apertura", json.RawMessage(aperturaCuerpo), origin); s != http.StatusCreated {
+		t.Fatalf("apertura = %d %s", s, b)
+	}
+
+	// Ticket 1 con 4 ítems (HU-03): Coca x2 ($3.000) + Pack x6 ($5.000) + Pan 02 ($1.500) + Jamón 250 g ($3.000) = $12.500, 10 u.
+	if s, b := c.pedir("POST", "/api/caja/ticket/escanear", map[string]any{
+		"codigo": "7790895000997", "origen": "teclado", "multiplicador": 2,
+	}, origin); s != http.StatusOK {
+		t.Fatalf("Coca x2 = %d %s", s, b)
+	}
+	if s, b := c.pedir("POST", "/api/caja/ticket/escanear", map[string]any{
+		"codigo": "7790002000002", "origen": "lector", "multiplicador": 1,
+	}, origin); s != http.StatusOK {
+		t.Fatalf("Pack = %d %s", s, b)
+	}
+	if s, b := c.pedir("POST", "/api/caja/ticket/escanear", map[string]any{
+		"codigo": "02", "origen": "teclado", "multiplicador": 1, "importe_centavos": 150_000,
+	}, origin); s != http.StatusOK {
+		t.Fatalf("Pan 02 = %d %s", s, b)
+	}
+	if s, b := c.pedir("POST", "/api/caja/ticket/pesables", map[string]any{
+		"producto_id": jamonResp.ID, "gramos_milesimas": 250,
+	}, origin); s != http.StatusOK {
+		t.Fatalf("Jamón 250g = %d %s", s, b)
+	}
+
+	s, b = c.pedir("POST", "/api/caja/ticket/espera", nil, origin)
+	if s != http.StatusOK {
+		t.Fatalf("pausar ticket 1 = %d %s", s, b)
+	}
+	var pausa1 struct {
+		Pausada struct {
+			ID int64 `json:"id"`
+		} `json:"pausada"`
+		EnEspera int `json:"en_espera"`
+	}
+	if err := json.Unmarshal(b, &pausa1); err != nil || pausa1.EnEspera != 1 {
+		t.Fatalf("pausa 1 = %s (%v)", b, err)
+	}
+
+	// Ticket 2 ($1.500, 1 u) y pausar para tener 2 tickets en espera antes del reinicio (CP-30).
+	if s, b := c.pedir("POST", "/api/caja/ticket/escanear", map[string]any{
+		"codigo": "7790895000997", "origen": "lector", "multiplicador": 1,
+	}, origin); s != http.StatusOK {
+		t.Fatalf("ticket 2 Coca = %d %s", s, b)
+	}
+	s, b = c.pedir("POST", "/api/caja/ticket/espera", nil, origin)
+	if s != http.StatusOK {
+		t.Fatalf("pausar ticket 2 = %d %s", s, b)
+	}
+	var pausa2 struct {
+		Pausada struct {
+			ID int64 `json:"id"`
+		} `json:"pausada"`
+		EnEspera int `json:"en_espera"`
+	}
+	if err := json.Unmarshal(b, &pausa2); err != nil || pausa2.EnEspera != 2 {
+		t.Fatalf("pausa 2 = %s (%v)", b, err)
+	}
+
+	// Reinicio real del servidor sobre la misma carpeta temporal (CP-30).
+	apagar(t, e)
+	e = arrancar(t, env)
+	c.addr = e.addr
+	origin = map[string]string{"Origin": "http://" + e.addr}
+
+	s, b = c.pedir("GET", "/api/caja/espera", nil, nil)
+	if s != http.StatusOK {
+		t.Fatalf("GET /api/caja/espera tras reinicio = %d %s", s, b)
+	}
+	var lista struct {
+		Tickets []struct {
+			ID                 int64 `json:"id"`
+			TotalFinalCentavos int64 `json:"total_final_centavos"`
+			Unidades           int64 `json:"unidades"`
+			Items              []struct {
+				ID int64 `json:"id"`
+			} `json:"items"`
+		} `json:"tickets"`
+		Cantidad int `json:"cantidad"`
+	}
+	if err := json.Unmarshal(b, &lista); err != nil {
+		t.Fatalf("lista tras reinicio = %s (%v)", b, err)
+	}
+	if lista.Cantidad != 2 || len(lista.Tickets) != 2 ||
+		lista.Tickets[0].ID != pausa2.Pausada.ID || lista.Tickets[1].ID != pausa1.Pausada.ID ||
+		len(lista.Tickets[1].Items) != 4 || lista.Tickets[1].TotalFinalCentavos != 1_250_000 || lista.Tickets[1].Unidades != 10 {
+		t.Fatalf("lista recuperada tras reinicio = %+v", lista)
+	}
+
+	// Retomar Ticket 1 (4 ítems intactos, HU-03).
+	s, b = c.pedir("POST", fmt.Sprintf("/api/caja/espera/%d/retomar", pausa1.Pausada.ID), nil, origin)
+	if s != http.StatusOK {
+		t.Fatalf("retomar ticket 1 = %d %s", s, b)
+	}
+	if !strings.Contains(string(b), `"total_final_centavos":1250000`) || !strings.Contains(string(b), `"unidades":10`) || !strings.Contains(string(b), `"en_espera":1`) {
+		t.Errorf("retomar ticket 1 = %s", b)
+	}
+
+	// Con Ticket 1 EnCurso activo, retomar Ticket 2 auto-pausa Ticket 1.
+	s, b = c.pedir("POST", fmt.Sprintf("/api/caja/espera/%d/retomar", pausa2.Pausada.ID), nil, origin)
+	if s != http.StatusOK {
+		t.Fatalf("retomar ticket 2 con auto-pausa = %d %s", s, b)
+	}
+	var ret2 struct {
+		Venta struct {
+			ID    int64 `json:"id"`
+			Items []struct {
+				ID int64 `json:"id"`
+			} `json:"items"`
+		} `json:"venta"`
+		AutoPausada *struct {
+			ID     int64  `json:"id"`
+			Estado string `json:"estado"`
+		} `json:"auto_pausada"`
+		EnEspera int `json:"en_espera"`
+	}
+	if err := json.Unmarshal(b, &ret2); err != nil {
+		t.Fatal(err)
+	}
+	if ret2.Venta.ID != pausa2.Pausada.ID || ret2.AutoPausada == nil || ret2.AutoPausada.ID != pausa1.Pausada.ID ||
+		ret2.AutoPausada.Estado != "Pausada" || ret2.EnEspera != 1 {
+		t.Fatalf("auto-pausa inesperada = %+v (%s)", ret2, b)
+	}
+
+	// Vaciar Ticket 2 con Supr y retomar Ticket 1 → Ticket 2 pasa a Cancelada sin DELETE.
+	if s, b := c.pedir("POST", fmt.Sprintf("/api/caja/ticket/items/%d/supr", ret2.Venta.Items[0].ID), nil, origin); s != http.StatusOK {
+		t.Fatalf("supr ticket 2 = %d %s", s, b)
+	}
+	s, b = c.pedir("POST", fmt.Sprintf("/api/caja/espera/%d/retomar", pausa1.Pausada.ID), nil, origin)
+	if s != http.StatusOK {
+		t.Fatalf("retomar ticket 1 tras Supr = %d %s", s, b)
+	}
+	if !strings.Contains(string(b), `"auto_pausada":null`) || !strings.Contains(string(b), `"en_espera":0`) {
+		t.Errorf("tras Supr vacío = %s; quiero auto_pausada:null y en_espera:0", b)
+	}
+	apagar(t, e)
+
+	base := abrirBase(t, dir)
+	var totalVentas int
+	if err := base.Lector().QueryRowContext(t.Context(), "SELECT count(*) FROM venta").Scan(&totalVentas); err != nil {
+		t.Fatal(err)
+	}
+	if totalVentas != 2 {
+		t.Errorf("filas en venta = %d; quiero 2 (sin DELETE físico)", totalVentas)
+	}
+	var est2 string
+	var mot2 *string
+	if err := base.Lector().QueryRowContext(t.Context(),
+		"SELECT estado, motivo_cancelacion FROM venta WHERE id = ?", pausa2.Pausada.ID).Scan(&est2, &mot2); err != nil {
+		t.Fatal(err)
+	}
+	if est2 != "Cancelada" || mot2 != nil {
+		t.Errorf("ticket 2 en BD = estado:%q motivo:%v; quiero Cancelada y nil", est2, mot2)
+	}
+	if n := filasAuditoria(t, base, "ITEM_BORRADO"); n != 1 {
+		t.Errorf("ITEM_BORRADO = %d; quiero 1", n)
+	}
+	var totalAud int
+	if err := base.Lector().QueryRowContext(t.Context(), "SELECT count(*) FROM log_auditoria").Scan(&totalAud); err != nil {
+		t.Fatal(err)
+	}
+	// Solo PIN_DUENO_CONFIGURADO + PRECIO_PACK_CAMBIADO + TURNO_ABIERTO + ITEM_BORRADO (ninguna entrada de espera, RN-21).
+	if totalAud != 4 {
+		t.Errorf("log_auditoria = %d filas; quiero 4 (sin auditoría de espera)", totalAud)
+	}
+}

@@ -573,3 +573,60 @@ func (v *Venta) RecalcularTotales() error {
 	v.TotalFinalCentavos = totalFinal
 	return nil
 }
+
+// TieneItemsActivos indica si la venta tiene al menos una línea con cantidad
+// positiva (excluye líneas suprimidas con CantidadMilesimas == 0, RF-02, RNF-12).
+func (v *Venta) TieneItemsActivos() bool {
+	if v == nil {
+		return false
+	}
+	for _, it := range v.Items {
+		if it.CantidadMilesimas > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// Pausar pasa una venta EnCurso con ítems activos a Pausada conservando sus
+// líneas y actualiza FechaHora en UTC truncada a milisegundos (RF-02, 7.4).
+func (v *Venta) Pausar(ahora time.Time) error {
+	nuevo, err := v.Estado.Aplicar(EvPausar)
+	if err != nil {
+		return err
+	}
+	if !v.TieneItemsActivos() {
+		return ErrTicketVacio
+	}
+	v.Estado = nuevo
+	v.FechaHora = ahora.UTC().Truncate(time.Millisecond)
+	return nil
+}
+
+// Retomar pasa una venta Pausada a EnCurso conservando sus líneas y actualiza
+// FechaHora en UTC truncada a milisegundos (RF-02, 7.4).
+func (v *Venta) Retomar(ahora time.Time) error {
+	nuevo, err := v.Estado.Aplicar(EvRetomar)
+	if err != nil {
+		return err
+	}
+	v.Estado = nuevo
+	v.FechaHora = ahora.UTC().Truncate(time.Millisecond)
+	return nil
+}
+
+// CancelarVacia cierra como Cancelada sin motivo una venta EnCurso sin ítems
+// activos (p. ej. vaciada con Supr antes de retomar otra, RF-02, RNF-14, 7.4).
+func (v *Venta) CancelarVacia(ahora time.Time) error {
+	nuevo, err := v.Estado.Aplicar(EvCancelar)
+	if err != nil {
+		return err
+	}
+	if v.TieneItemsActivos() {
+		return DatosInvalidos("No se puede cancelar como vacío un ticket con ítems activos.")
+	}
+	v.Estado = nuevo
+	v.MotivoCancelacion = nil
+	v.FechaHora = ahora.UTC().Truncate(time.Millisecond)
+	return nil
+}

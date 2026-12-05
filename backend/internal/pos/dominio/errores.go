@@ -30,6 +30,7 @@ const (
 	CodigoSinTurno            = "sin_turno"
 	CodigoNoDisponible        = "no_disponible"
 	CodigoTransicionInvalida  = "transicion_invalida"
+	CodigoTicketVacio         = "ticket_vacio"
 	CodigoCodigoBarraRepetido = "codigo_barra_repetido"
 	CodigoFaltaDueno          = "falta_dueno"
 )
@@ -42,6 +43,7 @@ var (
 	ErrSinTurno            = &Error{CodigoSinTurno, "Abrí la caja con F antes de vender."}
 	ErrNoDisponible        = &Error{CodigoNoDisponible, "Los pesables por código llegan en una próxima versión."}
 	ErrTransicionInvalida  = &Error{CodigoTransicionInvalida, "No se puede hacer ese cambio en el estado actual de la venta."}
+	ErrTicketVacio         = &Error{CodigoTicketVacio, "No hay ítems en el ticket para enviar a espera."}
 	ErrCodigoBarraRepetido = &Error{CodigoCodigoBarraRepetido, "Ese código de barras ya está cargado."}
 	ErrFaltaDueno          = &Error{CodigoFaltaDueno, "Primero configurá el PIN del Dueño."}
 )

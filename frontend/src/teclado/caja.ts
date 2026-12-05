@@ -29,6 +29,10 @@ export type AccionCaja =
   | 'elegir_resultado'
   | 'resultado_anterior'
   | 'resultado_siguiente'
+  | 'enviar_espera'
+  | 'ver_espera'
+  | 'espera_anterior'
+  | 'espera_siguiente'
   | 'no_disponible'
   | 'ninguna'
 
@@ -55,6 +59,8 @@ export interface ContextoCaja {
   busqueda?: boolean
   /** El modal abierto es la ayuda H (va con modalAbierto: true) (T-PC1-11). */
   ayudaAbierta?: boolean
+  /** El modal abierto es Tickets en espera Q (va con modalAbierto: true) (T-PC1-14). */
+  esperaAbierta?: boolean
   /** El detector del lector marcó la tecla como parte de una ráfaga (T-PC1-11). */
   enRafaga?: boolean
 }
@@ -140,6 +146,10 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
     if (t.key === 'Escape') return 'cancelar'
     if (esVolver(id, mapa)) return 'cancelar'
     if (ctx.ayudaAbierta && !t.repeat && !ctx.enRafaga && mapa !== null && accionPara(mapa, id, 'escaneo') === 'ayuda') return 'cancelar'
+    if (ctx.esperaAbierta && sinMods) {
+      if (t.key === 'ArrowUp') return 'espera_anterior'
+      if (t.key === 'ArrowDown') return 'espera_siguiente'
+    }
     if (t.key === 'Enter' && !t.repeat && sinMods) return 'confirmar'
     return 'ninguna'
   }
@@ -192,6 +202,8 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
   if (acc === 'linea_anterior') return 'subir'
   if (acc === 'linea_siguiente') return 'bajar'
   if (acc === 'borrar_item') return 'suprimir'
+  if (acc === 'enviar_espera') return 'enviar_espera'
+  if (acc === 'ver_espera') return 'ver_espera'
   if (pestanaDeAccion(acc) !== null) return 'cambiar_pestana'
   return ACCIONES_IMPLEMENTADAS.has(acc) ? 'ninguna' : 'no_disponible'
 }
