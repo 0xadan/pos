@@ -22,4 +22,12 @@ export const ACCIONES_IMPLEMENTADAS: ReadonlySet<string> = new Set([
   'enviar_espera', // T-PC1-14
   'asignar_cliente', // T-PC1-15
   'cobro_cuenta_corriente', // T-PC1-15
+  'cobrar', // T-PC1-16
+  'cancelar_ticket', // T-PC1-16
+  'billete_1000', // T-PC1-16
+  'billete_2000', // T-PC1-16
+  'billete_10000', // T-PC1-16
+  'billete_20000', // T-PC1-16
+  'justo', // T-PC1-16
+  'confirmar_imprimir', // T-PC1-16
 ])

@@ -90,6 +90,32 @@ export interface PedidoAgregarProducto {
   multiplicador?: number
 }
 
+export interface PagoCobroTicket {
+  id: number
+  ventaId: number
+  turnoId: number
+  medio: 'EFECTIVO' | 'FIADO'
+  montoCentavos: number
+  vueltoCentavos: number
+  estado: string
+  autorizadoPor: number | null
+  createdAt: string
+}
+
+export interface PedidoCobrar {
+  pagos: Array<{ medio: 'EFECTIVO' | 'FIADO'; montoCentavos: number; efectivoRecibidoCentavos?: number | null }>
+  imprimir?: boolean
+  pin?: string
+}
+
+export interface ResultadoCobroTicket {
+  venta: VentaTicket
+  pagos: PagoCobroTicket[]
+  vueltoCentavos: number
+  efectivoRecibidoCentavos: number
+  imprimir: boolean
+}
+
 export interface ClienteTicket {
   obtener(): Promise<VentaTicket | null>
   escanear(p: PedidoEscanear): Promise<VentaTicket>
@@ -99,10 +125,14 @@ export interface ClienteTicket {
   agregarPesable(p: PedidoAgregarPesable): Promise<VentaTicket>
   agregarProducto(p: PedidoAgregarProducto): Promise<VentaTicket>
   asignarCliente?(clienteId: number | null): Promise<VentaTicket | null>
+  cobrar?(p: PedidoCobrar): Promise<ResultadoCobroTicket>
+  cancelar?(motivo?: string): Promise<VentaTicket>
 }
 
 export interface ClienteTicketCompleto extends ClienteTicket {
   asignarCliente(clienteId: number | null): Promise<VentaTicket | null>
+  cobrar(p: PedidoCobrar): Promise<ResultadoCobroTicket>
+  cancelar(motivo?: string): Promise<VentaTicket>
 }
 
 interface ItemVentaJSON {
@@ -167,6 +197,31 @@ interface CategoriaJSON {
   nombre: string
   margen_objetivo_pb: number
   activo?: boolean
+}
+
+interface PagoCobroJSON {
+  id: number
+  venta_id?: number
+  turno_id?: number
+  medio: 'EFECTIVO' | 'FIADO'
+  monto_centavos: number
+  vuelto_centavos: number
+  estado: string
+  autorizado_por: number | null
+  created_at: string
+}
+
+interface RespuestaCobrarJSON {
+  venta: VentaJSON | null
+  pagos: PagoCobroJSON[]
+  vuelto_centavos: number
+  efectivo_recibido_centavos: number
+  imprimir: boolean
+}
+
+interface RespuestaCancelarJSON {
+  venta: VentaJSON | null
+  cancelada: VentaJSON | null
 }
 
 function mapearItem(it: ItemVentaJSON): ItemTicket {
@@ -371,6 +426,89 @@ export function crearClienteTicket(api: Api): ClienteTicketCompleto {
         cliente_id: clienteId,
       })
       return r.venta === null ? null : mapearVenta(r.venta)
+    },
+
+    async cobrar(p) {
+      if (!Array.isArray(p.pagos) || p.pagos.length === 0) {
+        throw new ErrorApi('datos_invalidos', 'Elegí al menos un medio de pago.', 0)
+      }
+      const vistos = new Set<'EFECTIVO' | 'FIADO'>()
+      const pagosJSON: Array<{ medio: 'EFECTIVO' | 'FIADO'; monto_centavos: number; efectivo_recibido_centavos?: number }> = []
+      for (const tr of p.pagos) {
+        if (tr.medio !== 'EFECTIVO' && tr.medio !== 'FIADO') {
+          throw new ErrorApi('datos_invalidos', 'Ese medio de pago no está habilitado.', 0)
+        }
+        if (vistos.has(tr.medio)) {
+          throw new ErrorApi('datos_invalidos', 'No podés repetir el mismo medio de pago.', 0)
+        }
+        vistos.add(tr.medio)
+        exigirEnteroEnRango(tr.montoCentavos, 1, MAX_IMPORTE_CENTAVOS, 'Ingresá un monto mayor a $0.')
+        if (tr.medio === 'EFECTIVO') {
+          const rec = tr.efectivoRecibidoCentavos
+          if (rec === undefined || rec === null) {
+            throw new ErrorApi('datos_invalidos', 'Ingresá el efectivo recibido.', 0)
+          }
+          exigirEnteroEnRango(rec, 1, MAX_IMPORTE_CENTAVOS, 'Ingresá un efectivo recibido válido.')
+          if (rec < tr.montoCentavos) {
+            throw new ErrorApi('datos_invalidos', 'El efectivo recibido tiene que cubrir el monto a cobrar.', 0)
+          }
+          pagosJSON.push({
+            medio: 'EFECTIVO',
+            monto_centavos: tr.montoCentavos,
+            efectivo_recibido_centavos: rec,
+          })
+        } else {
+          if (tr.efectivoRecibidoCentavos !== undefined && tr.efectivoRecibidoCentavos !== null) {
+            throw new ErrorApi('datos_invalidos', 'El fiado no lleva efectivo recibido.', 0)
+          }
+          pagosJSON.push({
+            medio: 'FIADO',
+            monto_centavos: tr.montoCentavos,
+          })
+        }
+      }
+      const cuerpo: {
+        pagos: typeof pagosJSON
+        imprimir?: boolean
+        pin?: string
+      } = { pagos: pagosJSON }
+      if (p.imprimir !== undefined) cuerpo.imprimir = p.imprimir
+      if (p.pin !== undefined) cuerpo.pin = p.pin
+
+      const r = await api.pedir<RespuestaCobrarJSON>('POST', '/api/caja/ticket/cobrar', cuerpo)
+      if (r.venta === null) throw new ErrorApi('error_interno', MENSAJE_GENERICO, 0)
+      const venta = mapearVenta(r.venta)
+      return {
+        venta,
+        pagos: r.pagos.map((pg) => ({
+          id: pg.id,
+          ventaId: pg.venta_id ?? venta.id,
+          turnoId: pg.turno_id ?? venta.turnoId,
+          medio: pg.medio,
+          montoCentavos: pg.monto_centavos,
+          vueltoCentavos: pg.vuelto_centavos,
+          estado: pg.estado,
+          autorizadoPor: pg.autorizado_por,
+          createdAt: pg.created_at,
+        })),
+        vueltoCentavos: r.vuelto_centavos,
+        efectivoRecibidoCentavos: r.efectivo_recibido_centavos,
+        imprimir: r.imprimir,
+      }
+    },
+
+    async cancelar(motivo) {
+      const cuerpo: { motivo?: string } = {}
+      if (motivo !== undefined) {
+        const limpio = motivo.trim()
+        if ([...limpio].length > 500) {
+          throw new ErrorApi('datos_invalidos', 'El motivo no puede superar 500 caracteres.', 0)
+        }
+        if (limpio !== '') cuerpo.motivo = limpio
+      }
+      const r = await api.pedir<RespuestaCancelarJSON>('POST', '/api/caja/ticket/cancelar', cuerpo)
+      if (r.cancelada === null) throw new ErrorApi('error_interno', MENSAJE_GENERICO, 0)
+      return mapearVenta(r.cancelada)
     },
   }
 }

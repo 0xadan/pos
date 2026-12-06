@@ -36,6 +36,9 @@
 //     agregarProductoPanel(productoId: number): Promise<boolean>
 //     // T-PC1-14 (RF-02, RF-05, RF-68):
 //     establecerVenta(v: VentaTicket | null): void
+//     // T-PC1-16 (RF-05, RF-06, RF-31, RF-47, RF-71, RN-21, CP-04, CP-31, CP-34, HU-17):
+//     cobrar(p: PedidoCobrar): Promise<ResultadoCobroTicket | null>
+//     cancelar(motivo?: string): Promise<VentaTicket | null>
 //   }
 //   export type ResultadoConsultaCodigo =
 //     | { tipo: 'generico'; producto: ProductoCodigoCaja; multiplicador: number }
@@ -56,9 +59,11 @@ import type {
   ClienteTicket,
   PedidoAgregarPesable,
   PedidoAgregarProducto,
+  PedidoCobrar,
   PedidoEscanear,
   PedidoProductoRapido,
   ProductoRapidoCreado,
+  ResultadoCobroTicket,
   VentaTicket,
 } from '../lib/ticket'
 import { crearEstadoTicket } from './ticket.svelte'
@@ -115,6 +120,8 @@ function clienteFalso(op: {
   categorias?: CategoriaActiva[]
   agregarPesable?: (p: PedidoAgregarPesable) => Promise<VentaTicket>
   agregarProducto?: (p: PedidoAgregarProducto) => Promise<VentaTicket>
+  cobrar?: (p: PedidoCobrar) => Promise<ResultadoCobroTicket>
+  cancelar?: (motivo?: string) => Promise<VentaTicket>
 } = {}) {
   const obtenerResp = [...(op.obtener ?? [null])]
   return {
@@ -144,6 +151,17 @@ function clienteFalso(op: {
     listarCategoriasActivas: vi.fn(async () => op.categorias ?? [{ id: 1, rubroId: 1, nombre: 'General', margenObjetivoPb: 3000 }]),
     agregarPesable: vi.fn(op.agregarPesable ?? (async () => ventaCon([], null, 0, 0))),
     agregarProducto: vi.fn(op.agregarProducto ?? (async () => ventaCon([], null, 0, 0))),
+    cobrar: vi.fn(
+      op.cobrar ??
+        (async () => ({
+          venta: ventaCon([], null, 0, 0),
+          pagos: [],
+          vueltoCentavos: 0,
+          efectivoRecibidoCentavos: 0,
+          imprimir: false,
+        })),
+    ),
+    cancelar: vi.fn(op.cancelar ?? (async () => ventaCon([], null, 0, 0))),
   } satisfies ClienteTicket
 }
 
@@ -647,5 +665,106 @@ describe('ticket store: establecerVenta y limpiarEntrada (T-PC1-14)', () => {
     await Promise.resolve()
     expect(s.estado.venta).toBeNull()
     expect(s.estado.itemSeleccionadoId).toBeNull()
+  })
+})
+
+// RF-05, RF-06, RF-31, RF-47, RF-71, RN-21, CP-04, CP-31, CP-34, @PC-1 HU-17, RNF-03, RNF-12:
+// cobrar y cancelar en el store de ticket, sonido ok/error, limpieza al confirmar
+// y bloqueo contra doble envío.
+describe('ticket store: cobrar y cancelar (T-PC1-16)', () => {
+  it('cobrar exitoso suena audio.ok(), vacía el ticket y devuelve ResultadoCobroTicket', async () => {
+    const audio = crearAudioFalso()
+    const vInicial = ventaCon([ITEM_COCA_3], 1, 3, 450_000)
+    const esperado: ResultadoCobroTicket = {
+      venta: { ...vInicial, estado: 'Confirmada' },
+      pagos: [
+        {
+          id: 1,
+          ventaId: 1,
+          turnoId: 1,
+          medio: 'EFECTIVO',
+          montoCentavos: 450_000,
+          vueltoCentavos: 50_000,
+          estado: 'APROBADO',
+          autorizadoPor: null,
+          createdAt: '2026-12-05T15:00:00.000Z',
+        },
+      ],
+      vueltoCentavos: 50_000,
+      efectivoRecibidoCentavos: 500_000,
+      imprimir: false,
+    }
+    const c = clienteFalso({ obtener: [vInicial], cobrar: async () => esperado })
+    const s = crearEstadoTicket(c, audio)
+    await s.cargar()
+    s.fijarMultiplicador(4)
+
+    const res = await s.cobrar({
+      pagos: [{ medio: 'EFECTIVO', montoCentavos: 450_000, efectivoRecibidoCentavos: 500_000 }],
+      imprimir: false,
+    })
+    expect(res).toEqual(esperado)
+    expect(audio.llamadas).toEqual(['ok'])
+    expect(s.estado.venta).toBeNull()
+    expect(s.estado.itemSeleccionadoId).toBeNull()
+    expect(s.estado.multiplicador).toBe(1)
+    expect(s.estado.error).toBeNull()
+  })
+
+  it('bloqueo enviando impide doble cobro consecutivo y error preserva el ticket con audio.error()', async () => {
+    const audio = crearAudioFalso()
+    const vInicial = ventaCon([ITEM_COCA_3], 1, 3, 450_000)
+    let resolver!: (r: ResultadoCobroTicket) => void
+    const c = clienteFalso({
+      obtener: [vInicial],
+      cobrar: () =>
+        new Promise<ResultadoCobroTicket>((res, rej) => {
+          resolver = () => rej(new ErrorApi('pin_incorrecto', 'El PIN del Dueño no es correcto.', 403))
+          void res
+        }),
+    })
+    const s = crearEstadoTicket(c, audio)
+    await s.cargar()
+
+    const p1 = s.cobrar({ pagos: [{ medio: 'FIADO', montoCentavos: 450_000 }], pin: '9999' })
+    expect(s.estado.enviando).toBe(true)
+    const p2 = await s.cobrar({ pagos: [{ medio: 'FIADO', montoCentavos: 450_000 }], pin: '7391' })
+    expect(p2).toBeNull()
+    expect(c.cobrar).toHaveBeenCalledTimes(1)
+
+    resolver({} as ResultadoCobroTicket)
+    const r1 = await p1
+    expect(r1).toBeNull()
+    expect(s.estado.enviando).toBe(false)
+    expect(audio.llamadas).toEqual(['error'])
+    expect(s.estado.error).toBe('El PIN del Dueño no es correcto.')
+    expect(s.estado.venta).toEqual(vInicial)
+    expect(s.estado.itemSeleccionadoId).toBe(1)
+  })
+
+  it('cancelar (F11) exitoso suena audio.ok(), vacía el ticket; error offline suena audio.error() y preserva', async () => {
+    const audio = crearAudioFalso()
+    const vInicial = ventaCon([ITEM_COCA_3], 1, 3, 450_000)
+    const cancelada = { ...vInicial, estado: 'Cancelada' }
+    const c = clienteFalso({
+      obtener: [vInicial, vInicial],
+      cancelar: vi
+        .fn()
+        .mockRejectedValueOnce(new ErrorApi('sin_conexion', 'Sin conexión', 0))
+        .mockResolvedValueOnce(cancelada),
+    })
+    const s = crearEstadoTicket(c, audio)
+    await s.cargar()
+
+    expect(await s.cancelar('Cliente desistió')).toBeNull()
+    expect(audio.errores).toBe(1)
+    expect(s.estado.venta).toEqual(vInicial)
+
+    const ok = await s.cancelar('Cliente desistió')
+    expect(ok).toEqual(cancelada)
+    expect(audio.llamadas).toEqual(['error', 'ok'])
+    expect(s.estado.venta).toBeNull()
+    expect(s.estado.itemSeleccionadoId).toBeNull()
+    expect(s.estado.error).toBeNull()
   })
 })

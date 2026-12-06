@@ -297,3 +297,81 @@ func (s *Servicio) ResumenClienteEn(ctx context.Context, q db.Ejecutor, clienteI
 	}
 	return cli, cli.Activo, nil
 }
+
+// RegistrarCobroVentaEnTx registra dentro de la transacción de pos los pagos
+// de una venta (EFECTIVO y/o FIADO) y, si hubo fiado, el CARGO en cuenta
+// corriente tras validar cliente activo, fiado_enabled y límite (RF-06, RF-21,
+// RF-40, RF-71, CP-29, CP-34, CP-43).
+func (s *Servicio) RegistrarCobroVentaEnTx(ctx context.Context, tx db.Ejecutor, p dominio.PedidoCobroVentaTx) (dominio.ResultadoCobroVenta, error) {
+	for _, tr := range p.Tramos {
+		if tr.Medio == "FIADO" {
+			if err := s.exigirFiado(); err != nil {
+				return dominio.ResultadoCobroVenta{}, err
+			}
+			break
+		}
+	}
+
+	res, err := dominio.ValidarCobroVenta(p)
+	if err != nil {
+		return dominio.ResultadoCobroVenta{}, err
+	}
+
+	ahora := s.reloj.Ahora().UTC().Truncate(time.Millisecond)
+	if res.MontoFiadoCentavos > 0 {
+		cliAntes, err := s.repo.ObtenerClientePorID(ctx, tx, *p.ClienteID)
+		if err != nil {
+			return dominio.ResultadoCobroVenta{}, err
+		}
+		if !cliAntes.Activo {
+			return dominio.ResultadoCobroVenta{}, dominio.ErrClienteInactivo
+		}
+		supero := dominio.SuperaLimite(cliAntes.SaldoCentavos, cliAntes.LimiteCentavos, res.MontoFiadoCentavos)
+		if supero && (p.AutorizadoPor == nil || *p.AutorizadoPor <= 0) {
+			return dominio.ResultadoCobroVenta{}, dominio.ErrAutorizacionRequerida
+		}
+		res.SuperoLimite = supero
+
+		vID := p.VentaID
+		tID := p.TurnoID
+		mov := dominio.MovimientoCC{
+			ClienteID:     cliAntes.ID,
+			VentaID:       &vID,
+			TurnoID:       &tID,
+			UsuarioID:     p.UsuarioID,
+			Tipo:          dominio.MovCargo,
+			MontoCentavos: res.MontoFiadoCentavos,
+			Facturado:     false,
+			FechaHora:     ahora,
+			CreatedAt:     ahora,
+		}
+		movID, err := s.repo.InsertarMovimientoCC(ctx, tx, mov)
+		if err != nil {
+			return dominio.ResultadoCobroVenta{}, err
+		}
+		mov.ID = movID
+		res.MovimientoCC = &mov
+	}
+
+	for i := range res.Pagos {
+		res.Pagos[i].CreatedAt = ahora
+		if res.Pagos[i].Medio == "FIADO" && res.SuperoLimite && p.AutorizadoPor != nil {
+			aut := *p.AutorizadoPor
+			res.Pagos[i].AutorizadoPor = &aut
+		}
+		pagoID, err := s.repo.InsertarPagoVenta(ctx, tx, res.Pagos[i])
+		if err != nil {
+			return dominio.ResultadoCobroVenta{}, err
+		}
+		res.Pagos[i].ID = pagoID
+	}
+
+	if res.MontoFiadoCentavos > 0 {
+		cliDespues, err := s.repo.ObtenerClientePorID(ctx, tx, *p.ClienteID)
+		if err != nil {
+			return dominio.ResultadoCobroVenta{}, err
+		}
+		res.Cliente = &cliDespues
+	}
+	return res, nil
+}

@@ -1,20 +1,21 @@
-// RF-21 (cuenta corriente, saldo como suma de movimientos y cobro con vuelto),
-// RF-71 (límite de fiado, evaluación de estado de deuda y lista de deudores),
-// CP-29, @PC-1 HU-07, RNF-12 (centavos int64), RNF-15 (días en BA): pruebas de
-// tabla del dominio de clientes y cuenta corriente. Plan T-PC1-15.
+// RF-06, RF-21 (cuenta corriente, saldo como suma de movimientos y cobro con vuelto),
+// RF-40 (sin redondeo en cobros), RF-71 (límite de fiado, evaluación de estado de deuda y lista de deudores),
+// RN-22, CP-29, CP-34, CP-43, @PC-1 HU-07, RNF-12 (centavos int64), RNF-15 (días en BA): pruebas de
+// tabla del dominio de clientes y cuenta corriente. Plan T-PC1-15 y T-PC1-16.
 //
 // Contrato que asumen estas pruebas (backend/internal/contabilidad/dominio):
 //
 //	Errores en dominio/errores.go:
 //		var (
-//			ErrClienteNoExiste    = &Error{"no_existe", ...}
-//			ErrDocRepetido        = &Error{"doc_repetido", ...}
-//			ErrClienteInactivo    = &Error{"cliente_inactivo", ...}
-//			ErrClienteYaActivo    = &Error{"cliente_ya_activo", ...}
-//			ErrClienteConSaldo    = &Error{"cliente_con_saldo", ...}
-//			ErrSinDeuda           = &Error{"sin_deuda", ...}
-//			ErrAbonoSuperaDeuda   = &Error{"abono_supera_deuda", ...}
-//			ErrFiadoDeshabilitado = &Error{"no_disponible", ...}
+//			ErrClienteNoExiste       = &Error{"no_existe", ...}
+//			ErrDocRepetido           = &Error{"doc_repetido", ...}
+//			ErrClienteInactivo       = &Error{"cliente_inactivo", ...}
+//			ErrClienteYaActivo       = &Error{"cliente_ya_activo", ...}
+//			ErrClienteConSaldo       = &Error{"cliente_con_saldo", ...}
+//			ErrSinDeuda              = &Error{"sin_deuda", ...}
+//			ErrAbonoSuperaDeuda      = &Error{"abono_supera_deuda", ...}
+//			ErrFiadoDeshabilitado    = &Error{"no_disponible", ...}
+//			ErrAutorizacionRequerida = &Error{"autorizacion_requerida", ...} // T-PC1-16
 //		)
 //
 //	Tipos y funciones en dominio/clientes.go:
@@ -42,11 +43,37 @@
 //			VueltoCentavos           dinero.Centavos
 //			Nota                     *string
 //		}
+//		// T-PC1-16: cobro de venta dentro de tx de pos (efectivo y fiado):
+//		type TramoPagoVenta struct {
+//			Medio                    string
+//			MontoCentavos            dinero.Centavos
+//			EfectivoRecibidoCentavos *dinero.Centavos
+//		}
+//		type PedidoCobroVentaTx struct {
+//			VentaID            int64
+//			TurnoID            int64
+//			UsuarioID          int64
+//			ClienteID          *int64
+//			TotalFinalCentavos dinero.Centavos
+//			Tramos             []TramoPagoVenta
+//			AutorizadoPor      *int64
+//		}
+//		type ResultadoCobroVenta struct {
+//			Pagos                    []Pago
+//			MovimientoCC             *MovimientoCC
+//			Cliente                  *Cliente
+//			EfectivoRecibidoCentavos dinero.Centavos
+//			VueltoCentavos           dinero.Centavos
+//			MontoFiadoCentavos       dinero.Centavos
+//			SuperoLimite             bool
+//		}
+//		// Pago suma: AutorizadoPor *int64, AprobadoManual bool
 //		func ValidarCliente(d DatosCliente) (DatosCliente, error)
 //		func NormalizarBusquedaCliente(texto string) string
 //		func EvaluarEstadoDeuda(saldo, limite dinero.Centavos) EstadoDeuda
 //		func SuperaLimite(saldoActual, limite, cargo dinero.Centavos) bool
 //		func ValidarCobroCC(saldoActual dinero.Centavos, p PedidoCobroCC) (ResultadoValidacionCobroCC, error)
+//		func ValidarCobroVenta(p PedidoCobroVentaTx) (ResultadoCobroVenta, error)
 //		func CalcularDiasDeudaBA(ultimoMov, ahora time.Time) int
 package dominio_test
 
@@ -360,6 +387,267 @@ func TestCalcularDiasDeudaBA_Tabla(t *testing.T) {
 		t.Run(c.nombre, func(t *testing.T) {
 			if got := dominio.CalcularDiasDeudaBA(c.mov, c.ahora); got != c.want {
 				t.Errorf("CalcularDiasDeudaBA(%v, %v) = %d; quiero %d", c.mov, c.ahora, got, c.want)
+			}
+		})
+	}
+}
+
+// RF-06, RF-21, RF-40, RF-71, RN-22, CP-29, CP-34, CP-43, RNF-12 (T-PC1-16):
+// validación pura de tramos de cobro de venta (EFECTIVO, FIADO, mixto, sin
+// redondeo), cálculo de vuelto, bordes de SuperaLimite y sentinela ErrAutorizacionRequerida.
+func TestValidarCobroVenta_Tabla(t *testing.T) {
+	if dominio.ErrAutorizacionRequerida == nil || dominio.ErrAutorizacionRequerida.Codigo == "" {
+		t.Fatal("ErrAutorizacionRequerida debe estar definido con código no vacío")
+	}
+
+	cliID := int64(7)
+	casos := []struct {
+		nombre       string
+		in           dominio.PedidoCobroVentaTx
+		ok           bool
+		wantVuelto   dinero.Centavos
+		wantRecibido dinero.Centavos
+		wantFiado    dinero.Centavos
+		wantPagos    int
+	}{
+		{
+			nombre: "efectivo $4.950 recibido $5.000 -> vuelto $50",
+			in: dominio.PedidoCobroVentaTx{
+				VentaID: 1, TurnoID: 1, UsuarioID: 1, TotalFinalCentavos: 495_000,
+				Tramos: []dominio.TramoPagoVenta{
+					{Medio: "EFECTIVO", MontoCentavos: 495_000, EfectivoRecibidoCentavos: cent(500_000)},
+				},
+			},
+			ok: true, wantVuelto: 5_000, wantRecibido: 500_000, wantPagos: 1,
+		},
+		{
+			nombre: "CP-43 efectivo $1.130 exacto sin redondeo",
+			in: dominio.PedidoCobroVentaTx{
+				VentaID: 2, TurnoID: 1, UsuarioID: 1, TotalFinalCentavos: 113_000,
+				Tramos: []dominio.TramoPagoVenta{
+					{Medio: "EFECTIVO", MontoCentavos: 113_000, EfectivoRecibidoCentavos: cent(113_000)},
+				},
+			},
+			ok: true, wantVuelto: 0, wantRecibido: 113_000, wantPagos: 1,
+		},
+		{
+			nombre: "CP-29 fiado $3.000 -> vuelto $0",
+			in: dominio.PedidoCobroVentaTx{
+				VentaID: 3, TurnoID: 1, UsuarioID: 1, ClienteID: &cliID, TotalFinalCentavos: 300_000,
+				Tramos: []dominio.TramoPagoVenta{
+					{Medio: "FIADO", MontoCentavos: 300_000},
+				},
+			},
+			ok: true, wantVuelto: 0, wantRecibido: 0, wantFiado: 300_000, wantPagos: 1,
+		},
+		{
+			nombre: "mixto EFECTIVO + FIADO sin redondeo ($1.130 + $670 = $1.800)",
+			in: dominio.PedidoCobroVentaTx{
+				VentaID: 4, TurnoID: 1, UsuarioID: 1, ClienteID: &cliID, TotalFinalCentavos: 180_000,
+				Tramos: []dominio.TramoPagoVenta{
+					{Medio: "EFECTIVO", MontoCentavos: 113_000, EfectivoRecibidoCentavos: cent(200_000)},
+					{Medio: "FIADO", MontoCentavos: 67_000},
+				},
+			},
+			ok: true, wantVuelto: 87_000, wantRecibido: 200_000, wantFiado: 67_000, wantPagos: 2,
+		},
+		{
+			nombre: "mixto FIADO + EFECTIVO orden inverso",
+			in: dominio.PedidoCobroVentaTx{
+				VentaID: 5, TurnoID: 1, UsuarioID: 1, ClienteID: &cliID, TotalFinalCentavos: 500_000,
+				Tramos: []dominio.TramoPagoVenta{
+					{Medio: "FIADO", MontoCentavos: 200_000},
+					{Medio: "EFECTIVO", MontoCentavos: 300_000, EfectivoRecibidoCentavos: cent(500_000)},
+				},
+			},
+			ok: true, wantVuelto: 200_000, wantRecibido: 500_000, wantFiado: 200_000, wantPagos: 2,
+		},
+		{
+			nombre: "sin tramos",
+			in:     dominio.PedidoCobroVentaTx{VentaID: 1, TurnoID: 1, UsuarioID: 1, TotalFinalCentavos: 100_000},
+			ok:     false,
+		},
+		{
+			nombre: "venta_id <= 0",
+			in: dominio.PedidoCobroVentaTx{
+				VentaID: 0, TurnoID: 1, UsuarioID: 1, TotalFinalCentavos: 100_000,
+				Tramos: []dominio.TramoPagoVenta{{Medio: "EFECTIVO", MontoCentavos: 100_000, EfectivoRecibidoCentavos: cent(100_000)}},
+			},
+			ok: false,
+		},
+		{
+			nombre: "turno_id <= 0",
+			in: dominio.PedidoCobroVentaTx{
+				VentaID: 1, TurnoID: 0, UsuarioID: 1, TotalFinalCentavos: 100_000,
+				Tramos: []dominio.TramoPagoVenta{{Medio: "EFECTIVO", MontoCentavos: 100_000, EfectivoRecibidoCentavos: cent(100_000)}},
+			},
+			ok: false,
+		},
+		{
+			nombre: "total <= 0",
+			in: dominio.PedidoCobroVentaTx{
+				VentaID: 1, TurnoID: 1, UsuarioID: 1, TotalFinalCentavos: 0,
+				Tramos: []dominio.TramoPagoVenta{{Medio: "EFECTIVO", MontoCentavos: 100_000, EfectivoRecibidoCentavos: cent(100_000)}},
+			},
+			ok: false,
+		},
+		{
+			nombre: "monto tramo <= 0",
+			in: dominio.PedidoCobroVentaTx{
+				VentaID: 1, TurnoID: 1, UsuarioID: 1, TotalFinalCentavos: 100_000,
+				Tramos: []dominio.TramoPagoVenta{{Medio: "EFECTIVO", MontoCentavos: 0, EfectivoRecibidoCentavos: cent(100_000)}},
+			},
+			ok: false,
+		},
+		{
+			nombre: "monto tramo negativo",
+			in: dominio.PedidoCobroVentaTx{
+				VentaID: 1, TurnoID: 1, UsuarioID: 1, TotalFinalCentavos: 100_000,
+				Tramos: []dominio.TramoPagoVenta{{Medio: "EFECTIVO", MontoCentavos: -50, EfectivoRecibidoCentavos: cent(100_000)}},
+			},
+			ok: false,
+		},
+		{
+			nombre: "medio TRANSFERENCIA no habilitado en PC-1",
+			in: dominio.PedidoCobroVentaTx{
+				VentaID: 1, TurnoID: 1, UsuarioID: 1, TotalFinalCentavos: 100_000,
+				Tramos: []dominio.TramoPagoVenta{{Medio: "TRANSFERENCIA", MontoCentavos: 100_000}},
+			},
+			ok: false,
+		},
+		{
+			nombre: "medio QR no habilitado en PC-1",
+			in: dominio.PedidoCobroVentaTx{
+				VentaID: 1, TurnoID: 1, UsuarioID: 1, TotalFinalCentavos: 100_000,
+				Tramos: []dominio.TramoPagoVenta{{Medio: "QR", MontoCentavos: 100_000}},
+			},
+			ok: false,
+		},
+		{
+			nombre: "medio TARJETA no habilitado en PC-1",
+			in: dominio.PedidoCobroVentaTx{
+				VentaID: 1, TurnoID: 1, UsuarioID: 1, TotalFinalCentavos: 100_000,
+				Tramos: []dominio.TramoPagoVenta{{Medio: "TARJETA", MontoCentavos: 100_000}},
+			},
+			ok: false,
+		},
+		{
+			nombre: "medios repetidos EFECTIVO",
+			in: dominio.PedidoCobroVentaTx{
+				VentaID: 1, TurnoID: 1, UsuarioID: 1, TotalFinalCentavos: 200_000,
+				Tramos: []dominio.TramoPagoVenta{
+					{Medio: "EFECTIVO", MontoCentavos: 100_000, EfectivoRecibidoCentavos: cent(100_000)},
+					{Medio: "EFECTIVO", MontoCentavos: 100_000, EfectivoRecibidoCentavos: cent(100_000)},
+				},
+			},
+			ok: false,
+		},
+		{
+			nombre: "medios repetidos FIADO",
+			in: dominio.PedidoCobroVentaTx{
+				VentaID: 1, TurnoID: 1, UsuarioID: 1, ClienteID: &cliID, TotalFinalCentavos: 200_000,
+				Tramos: []dominio.TramoPagoVenta{
+					{Medio: "FIADO", MontoCentavos: 100_000},
+					{Medio: "FIADO", MontoCentavos: 100_000},
+				},
+			},
+			ok: false,
+		},
+		{
+			nombre: "suma distinta al total (CP-43 redondeada hacia arriba)",
+			in: dominio.PedidoCobroVentaTx{
+				VentaID: 1, TurnoID: 1, UsuarioID: 1, TotalFinalCentavos: 113_000,
+				Tramos: []dominio.TramoPagoVenta{
+					{Medio: "EFECTIVO", MontoCentavos: 115_000, EfectivoRecibidoCentavos: cent(115_000)},
+				},
+			},
+			ok: false,
+		},
+		{
+			nombre: "efectivo sin efectivo_recibido_centavos",
+			in: dominio.PedidoCobroVentaTx{
+				VentaID: 1, TurnoID: 1, UsuarioID: 1, TotalFinalCentavos: 100_000,
+				Tramos: []dominio.TramoPagoVenta{{Medio: "EFECTIVO", MontoCentavos: 100_000}},
+			},
+			ok: false,
+		},
+		{
+			nombre: "efectivo recibido menor al tramo",
+			in: dominio.PedidoCobroVentaTx{
+				VentaID: 1, TurnoID: 1, UsuarioID: 1, TotalFinalCentavos: 100_000,
+				Tramos: []dominio.TramoPagoVenta{{Medio: "EFECTIVO", MontoCentavos: 100_000, EfectivoRecibidoCentavos: cent(90_000)}},
+			},
+			ok: false,
+		},
+		{
+			nombre: "efectivo recibido sobre tope",
+			in: dominio.PedidoCobroVentaTx{
+				VentaID: 1, TurnoID: 1, UsuarioID: 1, TotalFinalCentavos: 100_000,
+				Tramos: []dominio.TramoPagoVenta{{Medio: "EFECTIVO", MontoCentavos: 100_000, EfectivoRecibidoCentavos: cent(int64(dinero.MaxImporteCentavos) + 1)}},
+			},
+			ok: false,
+		},
+		{
+			nombre: "fiado con efectivo_recibido_centavos no permitido",
+			in: dominio.PedidoCobroVentaTx{
+				VentaID: 1, TurnoID: 1, UsuarioID: 1, ClienteID: &cliID, TotalFinalCentavos: 100_000,
+				Tramos: []dominio.TramoPagoVenta{{Medio: "FIADO", MontoCentavos: 100_000, EfectivoRecibidoCentavos: cent(100_000)}},
+			},
+			ok: false,
+		},
+		{
+			nombre: "fiado sin cliente_id",
+			in: dominio.PedidoCobroVentaTx{
+				VentaID: 1, TurnoID: 1, UsuarioID: 1, TotalFinalCentavos: 100_000,
+				Tramos: []dominio.TramoPagoVenta{{Medio: "FIADO", MontoCentavos: 100_000}},
+			},
+			ok: false,
+		},
+	}
+
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			got, err := dominio.ValidarCobroVenta(c.in)
+			if !c.ok {
+				var de *dominio.Error
+				if !errors.As(err, &de) || de.Codigo != dominio.CodigoDatosInvalidos {
+					t.Fatalf("ValidarCobroVenta = %v; quiero Error(%s)", err, dominio.CodigoDatosInvalidos)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("ValidarCobroVenta inesperado: %v", err)
+			}
+			if got.VueltoCentavos != c.wantVuelto || got.EfectivoRecibidoCentavos != c.wantRecibido ||
+				got.MontoFiadoCentavos != c.wantFiado || len(got.Pagos) != c.wantPagos {
+				t.Errorf("resultado = %+v; quiero vuelto=%d recibido=%d fiado=%d pagos=%d",
+					got, c.wantVuelto, c.wantRecibido, c.wantFiado, c.wantPagos)
+			}
+			for _, p := range got.Pagos {
+				if p.Medio == "FIADO" && p.VueltoCentavos != 0 {
+					t.Errorf("pago FIADO no puede tener vuelto: %+v", p)
+				}
+			}
+		})
+	}
+
+	// Bordes exactos de SuperaLimite usados en cobro fiado (CP-34, RF-71).
+	for _, b := range []struct {
+		nombre string
+		saldo  dinero.Centavos
+		limite dinero.Centavos
+		fiado  dinero.Centavos
+		want   bool
+	}{
+		{"saldo + fiado == limite -> false", 1_800_000, 2_000_000, 200_000, false},
+		{"saldo + fiado == limite + 1 -> true", 1_800_000, 2_000_000, 200_001, true},
+		{"limite == 0 -> false", 5_000_000, 0, 1_000_000, false},
+		{"CP-34 $18.000 + $5.000 > $20.000 -> true", 1_800_000, 2_000_000, 500_000, true},
+		{"saldo negativo a favor permite hasta limite", -50_000, 2_000_000, 2_050_000, false},
+	} {
+		t.Run("SuperaLimite/"+b.nombre, func(t *testing.T) {
+			if got := dominio.SuperaLimite(b.saldo, b.limite, b.fiado); got != b.want {
+				t.Errorf("SuperaLimite(%d, %d, %d) = %v; quiero %v", b.saldo, b.limite, b.fiado, got, b.want)
 			}
 		})
 	}

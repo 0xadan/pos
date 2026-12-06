@@ -380,17 +380,74 @@ func (*Repositorio) ListarDeudores(ctx context.Context, q db.Ejecutor) ([]domini
 	return out, nil
 }
 
-// InsertarPagoCC inserta un registro de pago vinculado a un movimiento CC (solo agregado).
-func (*Repositorio) InsertarPagoCC(ctx context.Context, q db.Ejecutor, p dominio.Pago) (int64, error) {
+func insertarPago(ctx context.Context, q db.Ejecutor, p dominio.Pago) (int64, error) {
+	aprobadoManual := int64(0)
+	if p.AprobadoManual {
+		aprobadoManual = 1
+	}
 	res, err := q.ExecContext(ctx, `INSERT INTO pago
-		(venta_id, movimiento_cc_id, devolucion_id, turno_id, medio, monto_centavos, vuelto_centavos, estado, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		(venta_id, movimiento_cc_id, devolucion_id, turno_id, medio, monto_centavos, vuelto_centavos, estado, aprobado_manual, autorizado_por, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		int64Ptr(p.VentaID), int64Ptr(p.MovimientoCCID), int64Ptr(p.DevolucionID), p.TurnoID,
-		p.Medio, int64(p.MontoCentavos), int64(p.VueltoCentavos), p.Estado, db.Fecha(p.CreatedAt))
+		p.Medio, int64(p.MontoCentavos), int64(p.VueltoCentavos), p.Estado, aprobadoManual, int64Ptr(p.AutorizadoPor), db.Fecha(p.CreatedAt))
 	if err != nil {
-		return 0, fmt.Errorf("guardar pago CC: %w", err)
+		return 0, fmt.Errorf("guardar pago: %w", err)
 	}
 	return res.LastInsertId()
+}
+
+// InsertarPagoCC inserta un registro de pago vinculado a un movimiento CC (solo agregado).
+func (*Repositorio) InsertarPagoCC(ctx context.Context, q db.Ejecutor, p dominio.Pago) (int64, error) {
+	return insertarPago(ctx, q, p)
+}
+
+// InsertarPagoVenta inserta un registro de pago vinculado a una venta (solo agregado).
+func (*Repositorio) InsertarPagoVenta(ctx context.Context, q db.Ejecutor, p dominio.Pago) (int64, error) {
+	return insertarPago(ctx, q, p)
+}
+
+// ListarPagosDeVenta devuelve los pagos asociados a una venta ordenados por id ASC.
+func (*Repositorio) ListarPagosDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) ([]dominio.Pago, error) {
+	filas, err := q.QueryContext(ctx, `SELECT
+		id, venta_id, movimiento_cc_id, devolucion_id, turno_id, medio,
+		monto_centavos, vuelto_centavos, estado, aprobado_manual, autorizado_por, created_at
+		FROM pago
+		WHERE venta_id = ?
+		ORDER BY id ASC`, ventaID)
+	if err != nil {
+		return nil, fmt.Errorf("listar pagos de venta %d: %w", ventaID, err)
+	}
+	defer filas.Close()
+
+	out := []dominio.Pago{}
+	for filas.Next() {
+		var (
+			p                        dominio.Pago
+			vID, movID, devID, autID sql.NullInt64
+			monto, vuelto, apManual  int64
+			creado                   string
+		)
+		if err := filas.Scan(&p.ID, &vID, &movID, &devID, &p.TurnoID, &p.Medio,
+			&monto, &vuelto, &p.Estado, &apManual, &autID, &creado); err != nil {
+			return nil, fmt.Errorf("leer pago de venta %d: %w", ventaID, err)
+		}
+		p.VentaID = int64Nulo(vID)
+		p.MovimientoCCID = int64Nulo(movID)
+		p.DevolucionID = int64Nulo(devID)
+		p.MontoCentavos = dinero.Centavos(monto)
+		p.VueltoCentavos = dinero.Centavos(vuelto)
+		p.AprobadoManual = apManual == 1
+		p.AutorizadoPor = int64Nulo(autID)
+		var err error
+		if p.CreatedAt, err = db.LeerFecha(creado); err != nil {
+			return nil, fmt.Errorf("pago %d created_at: %w", p.ID, err)
+		}
+		out = append(out, p)
+	}
+	if err := filas.Err(); err != nil {
+		return nil, fmt.Errorf("listar pagos de venta %d: %w", ventaID, err)
+	}
+	return out, nil
 }
 
 // EfectivoEsperadoTurno calcula el efectivo esperado según RN-22 para el turno dado.

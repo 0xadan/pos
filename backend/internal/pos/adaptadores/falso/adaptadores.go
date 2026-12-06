@@ -5,11 +5,13 @@ package falso
 import (
 	"context"
 	"sync"
+	"time"
 
 	"pos/backend/internal/pos/dominio"
 	"pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/registro"
 )
 
 // Turno es un VerificadorTurno falso programable.
@@ -346,4 +348,179 @@ func (c *Clientes) ObtenerCliente(_ context.Context, _ db.Ejecutor, clienteID in
 		return dominio.ClienteVenta{}, false, dominio.ErrClienteNoExiste
 	}
 	return f.cliente, f.activo, nil
+}
+
+// RegistradorCobros es un doble programable de servicio.RegistradorCobros.
+type RegistradorCobros struct {
+	mu        sync.Mutex
+	siguiente int64
+	falla     error
+}
+
+var _ servicio.RegistradorCobros = (*RegistradorCobros)(nil)
+
+// NuevoRegistradorCobros arma un registrador de cobros falso.
+func NuevoRegistradorCobros() *RegistradorCobros {
+	return &RegistradorCobros{siguiente: 1}
+}
+
+// FallarCon programa una falla para las próximas llamadas a RegistrarCobroVenta.
+func (r *RegistradorCobros) FallarCon(err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.falla = err
+}
+
+// RegistrarCobroVenta simula la persistencia de pagos en memoria.
+func (r *RegistradorCobros) RegistrarCobroVenta(_ context.Context, _ db.Ejecutor, pedido servicio.RegistroCobroVenta) ([]servicio.PagoRegistrado, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.falla != nil {
+		return nil, r.falla
+	}
+	ahora := time.Now().UTC().Truncate(time.Millisecond)
+	out := make([]servicio.PagoRegistrado, 0, len(pedido.Tramos))
+	for _, tr := range pedido.Tramos {
+		var vuelto dinero.Centavos
+		if tr.Medio == dominio.MedioEfectivo && tr.EfectivoRecibidoCentavos != nil {
+			vuelto = *tr.EfectivoRecibidoCentavos - tr.MontoCentavos
+		}
+		var aut *int64
+		if tr.Medio == dominio.MedioFiado && pedido.AutorizadoPor != nil {
+			v := *pedido.AutorizadoPor
+			aut = &v
+		}
+		id := r.siguiente
+		r.siguiente++
+		out = append(out, servicio.PagoRegistrado{
+			ID:             id,
+			VentaID:        pedido.VentaID,
+			TurnoID:        pedido.TurnoID,
+			Medio:          tr.Medio,
+			MontoCentavos:  tr.MontoCentavos,
+			VueltoCentavos: vuelto,
+			Estado:         "APROBADO",
+			AutorizadoPor:  aut,
+			CreatedAt:      ahora,
+		})
+	}
+	return out, nil
+}
+
+// VerificadorPIN es un doble programable de servicio.VerificadorPIN.
+type VerificadorPIN struct {
+	mu        sync.Mutex
+	duenoID   int64
+	pinValido string
+	llamadas  int
+	falla     error
+}
+
+var _ servicio.VerificadorPIN = (*VerificadorPIN)(nil)
+
+// NuevoVerificadorPIN arma un verificador de PIN falso.
+func NuevoVerificadorPIN(duenoID int64, pinValido string) *VerificadorPIN {
+	return &VerificadorPIN{duenoID: duenoID, pinValido: pinValido}
+}
+
+// FallarCon programa una falla fija para VerificarDueno.
+func (v *VerificadorPIN) FallarCon(err error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.falla = err
+}
+
+// Llamadas devuelve cuántas veces se invocó VerificarDueno.
+func (v *VerificadorPIN) Llamadas() int {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.llamadas
+}
+
+// VerificarDueno valida el formato y el PIN contra pinValido.
+func (v *VerificadorPIN) VerificarDueno(_ context.Context, _ string, _, _ int64, pin registro.Secreto) (int64, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.llamadas++
+	if v.falla != nil {
+		return 0, v.falla
+	}
+	s := string(pin)
+	if len(s) < 4 || len(s) > 8 {
+		return 0, dominio.ErrPINFormato
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return 0, dominio.ErrPINFormato
+		}
+	}
+	if s != v.pinValido {
+		return 0, dominio.ErrPINIncorrecto
+	}
+	return v.duenoID, nil
+}
+
+// EventoPublicado registra un evento entregado a PublicadorOutbox falso.
+type EventoPublicado struct {
+	Tipo    string
+	Payload any
+}
+
+// PublicadorOutbox es un doble programable de servicio.PublicadorOutbox.
+type PublicadorOutbox struct {
+	mu          sync.Mutex
+	siguiente   int64
+	publicados  []EventoPublicado
+	despertares int
+	falla       error
+}
+
+var _ servicio.PublicadorOutbox = (*PublicadorOutbox)(nil)
+
+// NuevoPublicadorOutbox arma un publicador de outbox falso.
+func NuevoPublicadorOutbox() *PublicadorOutbox {
+	return &PublicadorOutbox{siguiente: 1}
+}
+
+// FallarCon programa una falla para Publicar.
+func (o *PublicadorOutbox) FallarCon(err error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.falla = err
+}
+
+// Publicar registra el evento publicado en memoria o devuelve falla.
+func (o *PublicadorOutbox) Publicar(_ context.Context, _ db.Ejecutor, tipo string, payload any) (int64, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.falla != nil {
+		return 0, o.falla
+	}
+	id := o.siguiente
+	o.siguiente++
+	o.publicados = append(o.publicados, EventoPublicado{Tipo: tipo, Payload: payload})
+	return id, nil
+}
+
+// Despertar contabiliza un despertar del worker tras el commit.
+func (o *PublicadorOutbox) Despertar() {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.despertares++
+}
+
+// Publicados devuelve una copia de los eventos publicados.
+func (o *PublicadorOutbox) Publicados() []EventoPublicado {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	out := make([]EventoPublicado, len(o.publicados))
+	copy(out, o.publicados)
+	return out
+}
+
+// Despertares devuelve cuántas veces se llamó Despertar.
+func (o *PublicadorOutbox) Despertares() int {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.despertares
 }

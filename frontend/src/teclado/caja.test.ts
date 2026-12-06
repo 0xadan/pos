@@ -19,7 +19,10 @@
 //     'abrir_consultor' | 'elegir_resultado' | 'resultado_anterior' | 'resultado_siguiente' |
 //     'enviar_espera' | 'ver_espera' | 'espera_anterior' | 'espera_siguiente' |
 //     'abrir_asignar_cliente' | 'abrir_cobro_cc' | 'cliente_anterior' | 'cliente_siguiente' |
-//     'no_disponible' | 'ninguna'   // T-PC1-11..T-PC1-15
+//     'abrir_cobro' | 'cancelar_ticket' | 'elegir_efectivo' | 'elegir_fiado' |
+//     'billete_1000' | 'billete_2000' | 'billete_10000' | 'billete_20000' |
+//     'justo' | 'confirmar_imprimir' |
+//     'no_disponible' | 'ninguna'   // T-PC1-11..T-PC1-16
 //   export interface TeclaCaja extends EventoTecla { repeat: boolean }   // EventoTecla de ./teclasVerificar
 //   export interface ContextoCaja {
 //     turno: 'cargando' | 'sin_turno' | 'abierto' | 'error'
@@ -37,6 +40,9 @@
 //     esperaAbierta?: boolean  // el modal abierto es Tickets en espera Q (T-PC1-14, va con modalAbierto: true)
 //     clienteAbierto?: boolean // el modal abierto es Asignar cliente W (T-PC1-15, va con modalAbierto: true)
 //     cobroCCAbierto?: boolean // el modal abierto es Cobro CC Alt+W (T-PC1-15, va con modalAbierto: true)
+//     cobroAbierto?: boolean   // el modal abierto es ModalCobro Espacio (T-PC1-16, va con modalAbierto: true)
+//     cobroPaso?: 'selector' | 'efectivo' | 'fiado' | 'pin' // subestado de ModalCobro (T-PC1-16)
+//     cancelarAbierto?: boolean // el modal abierto es ModalCancelarTicket F11 (T-PC1-16, va con modalAbierto: true)
 //     fiadoHabilitado?: boolean // feature flag fiado_enabled (default true si se omite; T-PC1-15)
 //     enRafaga?: boolean       // el detector del lector marcó la tecla como parte de una ráfaga
 //   }
@@ -46,6 +52,7 @@
 //     // en T-PC1-13 suma: consultar_precio
 //     // en T-PC1-14 suma: enviar_espera, ver_espera
 //     // en T-PC1-15 suma: asignar_cliente, cobro_cuenta_corriente
+//     // en T-PC1-16 suma: cobrar, cancelar_ticket, billete_1000, billete_2000, billete_10000, billete_20000, justo, confirmar_imprimir
 //   export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja
 //   export function pestanaDeAccion(accion: string): number | null // 0..4 para panel_pestana_1..5
 //   // T-PC1-10 / T-PC1-12 (RF-27, Sección 5, CP-01, RN-20, RF-63, RNF-12):
@@ -393,20 +400,28 @@ const AYUDA: ContextoCaja = { ...ESCANEO, modalAbierto: true, ayudaAbierta: true
 
 // RF-27 hueco 7: acciones implementadas en esta versión (las demás se ven
 // deshabilitadas en la ayuda y avisan «Todavía no está disponible.»).
-describe('teclado caja: acciones implementadas en T-PC1-15', () => {
-  it('son exactamente las de esta versión (incluye asignar_cliente y cobro_cuenta_corriente)', () => {
+describe('teclado caja: acciones implementadas en T-PC1-16', () => {
+  it('son exactamente las de esta versión (incluye cobro, billetes rápidos y cancelar F11)', () => {
     expect([...ACCIONES_IMPLEMENTADAS].sort()).toEqual(
       [
         'asignar_cliente',
         'ayuda',
+        'billete_1000',
+        'billete_2000',
+        'billete_10000',
+        'billete_20000',
         'borrar_item',
         'buscar_articulo',
         'buscar_nombre',
         'buscar_referencia',
+        'cancelar_ticket',
+        'cobrar',
         'cobro_cuenta_corriente',
+        'confirmar_imprimir',
         'consultar_precio',
         'enviar_espera',
         'fondo_fijo',
+        'justo',
         'linea_anterior',
         'linea_siguiente',
         'panel_pestana_1',
@@ -493,7 +508,7 @@ describe('teclado caja: teclas todavía no disponibles', () => {
       t('r'), t('e'), t('d'), t('g'), t('y'), t('x'), t('z'), t('p'),
       t('c'), // PC-3
       t('u'), // PC-4
-      t(' '), t('F2'), t('F6'), t('F11'),
+      t('F2'), t('F6'),
       t('e', { alt: true }), t('t', { alt: true }), t('z', { alt: true }), t('i', { alt: true }),
     ]
     for (const k of teclas) {
@@ -953,5 +968,132 @@ describe('teclado caja: clientes W y Alt+W (T-PC1-15)', () => {
       nota: null,
       tecla: 'Alt+W',
     })
+  })
+})
+
+// ---------------------------------------------------------------------------
+// T-PC1-16: cobro en efectivo/fiado (Espacio abrir_cobro, ModalCobro con
+// selector 1/5, F5-F8/J/P, subpaso pin) y cancelación F11 (cancelar_ticket).
+// ---------------------------------------------------------------------------
+
+// RF-27, RF-47, RF-67, RN-15, RN-21, CP-31, CP-37, CP-46, RNF-16, Sec. 5:
+// comandos Espacio y F11 en Escaneo, modos internos de ModalCobro (selector,
+// efectivo, fiado, pin), ModalCancelarTicket y reasignación de atajos.json.
+describe('teclado caja: cobro Espacio/ModalCobro y cancelar F11 (T-PC1-16)', () => {
+  const COBRO_SELECTOR: ContextoCaja = { ...ESCANEO, modalAbierto: true, cobroAbierto: true, cobroPaso: 'selector' }
+  const COBRO_EFECTIVO: ContextoCaja = { ...ESCANEO, modalAbierto: true, cobroAbierto: true, cobroPaso: 'efectivo' }
+  const COBRO_FIADO: ContextoCaja = { ...ESCANEO, modalAbierto: true, cobroAbierto: true, cobroPaso: 'fiado' }
+  const COBRO_PIN: ContextoCaja = { ...ESCANEO, modalAbierto: true, cobroAbierto: true, cobroPaso: 'pin' }
+  const CANCELAR_MODAL: ContextoCaja = { ...ESCANEO, modalAbierto: true, cancelarAbierto: true }
+
+  it('Espacio → abrir_cobro y F11 → cancelar_ticket en Escaneo con turno abierto', () => {
+    expect(accionCaja(t(' '), ESCANEO)).toBe('abrir_cobro')
+    expect(accionCaja(t('F11'), ESCANEO)).toBe('cancelar_ticket')
+
+    for (const turno of ['sin_turno', 'cargando', 'error'] as const) {
+      expect(accionCaja(t(' '), { ...ESCANEO, turno }), `Espacio ${turno}`).toBe('ninguna')
+      expect(accionCaja(t('F11'), { ...ESCANEO, turno }), `F11 ${turno}`).toBe('ninguna')
+    }
+    expect(accionCaja(t(' ', { repeat: true }), ESCANEO)).toBe('ninguna')
+    expect(accionCaja(t('F11', { repeat: true }), ESCANEO)).toBe('ninguna')
+    expect(accionCaja(t(' ', { ctrl: true }), ESCANEO)).toBe('ninguna')
+    expect(accionCaja(t('F11', { meta: true }), ESCANEO)).toBe('ninguna')
+    expect(accionCaja(t(' '), { ...ESCANEO, enRafaga: true })).toBe('ninguna')
+    expect(accionCaja(t(' '), { ...ESCANEO, mapa: null })).toBe('ninguna')
+    expect(accionCaja(t('F11'), { ...ESCANEO, mapa: null })).toBe('ninguna')
+
+    // En Búsqueda o con otro modal abierto no disparan abrir_cobro ni cancelar_ticket.
+    expect(accionCaja(t(' '), BUSQUEDA)).toBe('ninguna')
+    expect(accionCaja(t('F11'), BUSQUEDA)).toBe('ninguna')
+    expect(accionCaja(t(' '), { ...ESCANEO, modalAbierto: true })).toBe('ninguna')
+    expect(accionCaja(t('F11'), { ...ESCANEO, modalAbierto: true })).toBe('ninguna')
+  })
+
+  it('en ModalCobro selector: 1/5 eligen medio, 2/3/4 no_disponible, F5-F8/J/P ignorados, Esc/Alt+V cancelan', () => {
+    expect(accionCaja(t('1'), COBRO_SELECTOR)).toBe('elegir_efectivo')
+    expect(accionCaja(t('5'), COBRO_SELECTOR)).toBe('elegir_fiado')
+    expect(accionCaja(t('5'), { ...COBRO_SELECTOR, fiadoHabilitado: false })).toBe('no_disponible')
+    for (const futura of ['2', '3', '4']) {
+      expect(accionCaja(t(futura), COBRO_SELECTOR), futura).toBe('no_disponible')
+    }
+    for (const noAhora of [t('F5'), t('F6'), t('F7'), t('F8'), t('j'), t('p'), t('a'), t('r'), t('w'), t('m')]) {
+      expect(accionCaja(noAhora, COBRO_SELECTOR), noAhora.key).toBe('ninguna')
+    }
+    expect(accionCaja(t('1'), { ...COBRO_SELECTOR, enRafaga: true })).toBe('ninguna')
+    expect(accionCaja(t('Enter'), COBRO_SELECTOR)).toBe('confirmar')
+    expect(accionCaja(t('Escape'), COBRO_SELECTOR)).toBe('cancelar')
+    expect(accionCaja(t('v', { alt: true }), COBRO_SELECTOR)).toBe('cancelar')
+  })
+
+  it('en ModalCobro efectivo y fiado: F5-F8/J/P operan desde el mapa, 1..5 van al campo y letras de Escaneo se aíslan', () => {
+    for (const ctx of [COBRO_EFECTIVO, COBRO_FIADO]) {
+      expect(accionCaja(t('F5'), ctx)).toBe('billete_1000')
+      expect(accionCaja(t('F6'), ctx)).toBe('billete_2000')
+      expect(accionCaja(t('F7'), ctx)).toBe('billete_10000')
+      expect(accionCaja(t('F8'), ctx)).toBe('billete_20000')
+      expect(accionCaja(t('j'), ctx)).toBe('justo')
+      expect(accionCaja(t('J'), ctx)).toBe('justo')
+      expect(accionCaja(t('p'), ctx)).toBe('confirmar_imprimir')
+      expect(accionCaja(t('P'), ctx)).toBe('confirmar_imprimir')
+      expect(accionCaja(t('Enter'), ctx)).toBe('confirmar')
+      expect(accionCaja(t('Escape'), ctx)).toBe('cancelar')
+      expect(accionCaja(t('v', { alt: true }), ctx)).toBe('cancelar')
+
+      for (const n of ['1', '2', '3', '4', '5', 'Backspace', 'a', 'f', 'w', 'm', 'r']) {
+        expect(accionCaja(t(n), ctx), `${ctx.cobroPaso} ${n}`).toBe('ninguna')
+      }
+      expect(accionCaja(t('F5', { repeat: true }), ctx)).toBe('ninguna')
+      expect(accionCaja(t('j'), { ...ctx, enRafaga: true })).toBe('ninguna')
+      expect(accionCaja(t('F5'), { ...ctx, enRafaga: true })).toBe('ninguna')
+      expect(accionCaja(t('p'), { ...ctx, enviando: true })).toBe('ninguna')
+      expect(accionCaja(t('Enter'), { ...ctx, enviando: true })).toBe('ninguna')
+      expect(accionCaja(t('Escape'), { ...ctx, enviando: true })).toBe('ninguna')
+    }
+  })
+
+  it('en ModalCobro subpaso pin: F5-F8/J/P y dígitos quedan aislados; solo Enter confirma y Esc/Alt+V cancelan', () => {
+    for (const k of [t('F5'), t('F6'), t('F7'), t('F8'), t('j'), t('p'), t('1'), t('5'), t('a'), t('w')]) {
+      expect(accionCaja(k, COBRO_PIN), `pin ${k.key}`).toBe('ninguna')
+    }
+    expect(accionCaja(t('Enter'), COBRO_PIN)).toBe('confirmar')
+    expect(accionCaja(t('Escape'), COBRO_PIN)).toBe('cancelar')
+    expect(accionCaja(t('v', { alt: true }), COBRO_PIN)).toBe('cancelar')
+    expect(accionCaja(t('Enter'), { ...COBRO_PIN, enviando: true })).toBe('ninguna')
+  })
+
+  it('en ModalCancelarTicket (ignorar): letras escriben motivo, Enter confirma, Esc/Alt+V cancelan', () => {
+    for (const k of [t('a'), t('j'), t('p'), t('w'), t('f'), t('F11'), t('ArrowUp'), t('ArrowDown')]) {
+      expect(accionCaja(k, CANCELAR_MODAL), k.key).toBe('ninguna')
+    }
+    expect(accionCaja(t('Enter'), CANCELAR_MODAL)).toBe('confirmar')
+    expect(accionCaja(t('Escape'), CANCELAR_MODAL)).toBe('cancelar')
+    expect(accionCaja(t('v', { alt: true }), CANCELAR_MODAL)).toBe('cancelar')
+    expect(accionCaja(t('Enter'), { ...CANCELAR_MODAL, enviando: true })).toBe('ninguna')
+  })
+
+  it('respeta reasignación en el mapa para cobrar, cancelar_ticket y atajos del modo cobro', () => {
+    const MAPA_REASIGNADO = crearMapa(
+      ATAJOS.map((a) => {
+        if (a.accion === 'cobrar') return { ...a, tecla: 'F9' }
+        if (a.accion === 'cancelar_ticket') return { ...a, tecla: 'F10' }
+        if (a.accion === 'billete_2000') return { ...a, tecla: 'F9' }
+        if (a.accion === 'justo') return { ...a, tecla: 'K' }
+        if (a.accion === 'confirmar_imprimir') return { ...a, tecla: 'Alt+P' }
+        return a
+      }),
+    )
+    const R_ESC: ContextoCaja = { ...ESCANEO, mapa: MAPA_REASIGNADO }
+    expect(accionCaja(t('F9'), R_ESC)).toBe('abrir_cobro')
+    expect(accionCaja(t(' '), R_ESC)).toBe('ninguna')
+    expect(accionCaja(t('F10'), R_ESC)).toBe('cancelar_ticket')
+    expect(accionCaja(t('F11'), R_ESC)).toBe('ninguna')
+
+    const R_COBRO: ContextoCaja = { ...COBRO_EFECTIVO, mapa: MAPA_REASIGNADO }
+    expect(accionCaja(t('F9'), R_COBRO)).toBe('billete_2000')
+    expect(accionCaja(t('F6'), R_COBRO)).toBe('ninguna')
+    expect(accionCaja(t('k'), R_COBRO)).toBe('justo')
+    expect(accionCaja(t('j'), R_COBRO)).toBe('ninguna')
+    expect(accionCaja(t('p', { alt: true }), R_COBRO)).toBe('confirmar_imprimir')
+    expect(accionCaja(t('p'), R_COBRO)).toBe('ninguna')
   })
 })

@@ -44,13 +44,17 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("POST /api/caja/ticket/espera", m.pausarTicket)
 		mux.HandleFunc("POST /api/caja/espera/{id}/retomar", m.retomarEspera)
 		mux.HandleFunc("POST /api/caja/ticket/cliente", m.asignarCliente)
+		mux.HandleFunc("POST /api/caja/ticket/cobrar", m.cobrar)
+		mux.HandleFunc("POST /api/caja/ticket/cancelar", m.cancelar)
 	}
 }
 
 func estadoDe(codigo string) int {
 	switch codigo {
-	case dominio.CodigoDatosInvalidos:
+	case dominio.CodigoDatosInvalidos, dominio.CodigoPINFormato:
 		return http.StatusBadRequest
+	case dominio.CodigoPINIncorrecto:
+		return http.StatusForbidden
 	case dominio.CodigoNoExiste, dominio.CodigoCodigoInexistente,
 		dominio.CodigoGenericoNoCargado, dominio.CodigoPLUNoCargado:
 		return http.StatusNotFound

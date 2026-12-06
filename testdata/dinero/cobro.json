@@ -1,0 +1,412 @@
+{
+  "billetes_rapidos": [
+    {
+      "nombre": "HU-18: $1.700 en efectivo + F5 dos veces -> $2.000 entregado, vuelto $300",
+      "total_efectivo_centavos": 170000,
+      "inicial_recibido_centavos": 0,
+      "acciones": ["F5", "F5"],
+      "recibido_esperado_centavos": 200000,
+      "vuelto_esperado_centavos": 30000,
+      "cubre_total": true
+    },
+    {
+      "nombre": "CP-31: $7.300 en efectivo + F7 ($10.000) -> vuelto $2.700",
+      "total_efectivo_centavos": 730000,
+      "inicial_recibido_centavos": 0,
+      "acciones": ["F7"],
+      "recibido_esperado_centavos": 1000000,
+      "vuelto_esperado_centavos": 270000,
+      "cubre_total": true
+    },
+    {
+      "nombre": "CP-04: $4.950 con $5.000 entregados -> vuelto $50",
+      "total_efectivo_centavos": 495000,
+      "inicial_recibido_centavos": 500000,
+      "acciones": [],
+      "recibido_esperado_centavos": 500000,
+      "vuelto_esperado_centavos": 5000,
+      "cubre_total": true
+    },
+    {
+      "nombre": "RF-67: F6 ($2.000) + F8 ($20.000) para $21.500 -> vuelto $500",
+      "total_efectivo_centavos": 2150000,
+      "inicial_recibido_centavos": 0,
+      "acciones": ["F6", "F8"],
+      "recibido_esperado_centavos": 2200000,
+      "vuelto_esperado_centavos": 50000,
+      "cubre_total": true
+    },
+    {
+      "nombre": "RF-67: J (justo) reemplaza importe previo por el exacto ($1.130) con vuelto $0",
+      "total_efectivo_centavos": 113000,
+      "inicial_recibido_centavos": 500000,
+      "acciones": ["J"],
+      "recibido_esperado_centavos": 113000,
+      "vuelto_esperado_centavos": 0,
+      "cubre_total": true
+    },
+    {
+      "nombre": "RF-67: Retroceso borra todo el importe entregado (manual + F5 -> $0)",
+      "total_efectivo_centavos": 170000,
+      "inicial_recibido_centavos": 150000,
+      "acciones": ["F5", "Retroceso"],
+      "recibido_esperado_centavos": 0,
+      "vuelto_esperado_centavos": 0,
+      "cubre_total": false
+    },
+    {
+      "nombre": "RF-67: importe insuficiente ($1.000 + $2.000 para $3.500) no cubre total",
+      "total_efectivo_centavos": 350000,
+      "inicial_recibido_centavos": 0,
+      "acciones": ["F5", "F6"],
+      "recibido_esperado_centavos": 300000,
+      "vuelto_esperado_centavos": 0,
+      "cubre_total": false
+    },
+    {
+      "nombre": "RF-67: importe escrito a mano ($500) + F5 ($1.000) + F6 ($2.000) = $3.500 justo",
+      "total_efectivo_centavos": 350000,
+      "inicial_recibido_centavos": 50000,
+      "acciones": ["F5", "F6"],
+      "recibido_esperado_centavos": 350000,
+      "vuelto_esperado_centavos": 0,
+      "cubre_total": true
+    }
+  ],
+  "cobros": [
+    {
+      "nombre": "CP-04 / HU-04: $4.950 efectivo con $5.000 -> vuelto $50",
+      "total_final_centavos": 495000,
+      "tiene_cliente": false,
+      "saldo_cliente_centavos": 0,
+      "limite_cliente_centavos": 0,
+      "fiado_enabled": true,
+      "tramos": [
+        { "medio": "EFECTIVO", "monto_centavos": 495000, "efectivo_recibido_centavos": 500000 }
+      ],
+      "valido": true,
+      "vuelto_esperado_centavos": 5000,
+      "supera_limite_esperado": false,
+      "error_esperado": ""
+    },
+    {
+      "nombre": "CP-31: $7.300 efectivo con $10.000 (F7) -> vuelto $2.700",
+      "total_final_centavos": 730000,
+      "tiene_cliente": false,
+      "saldo_cliente_centavos": 0,
+      "limite_cliente_centavos": 0,
+      "fiado_enabled": true,
+      "tramos": [
+        { "medio": "EFECTIVO", "monto_centavos": 730000, "efectivo_recibido_centavos": 1000000 }
+      ],
+      "valido": true,
+      "vuelto_esperado_centavos": 270000,
+      "supera_limite_esperado": false,
+      "error_esperado": ""
+    },
+    {
+      "nombre": "HU-18: $1.700 efectivo con $2.000 (F5 x2) -> vuelto $300",
+      "total_final_centavos": 170000,
+      "tiene_cliente": false,
+      "saldo_cliente_centavos": 0,
+      "limite_cliente_centavos": 0,
+      "fiado_enabled": true,
+      "tramos": [
+        { "medio": "EFECTIVO", "monto_centavos": 170000, "efectivo_recibido_centavos": 200000 }
+      ],
+      "valido": true,
+      "vuelto_esperado_centavos": 30000,
+      "supera_limite_esperado": false,
+      "error_esperado": ""
+    },
+    {
+      "nombre": "RF-67: justo $1.250,50 -> vuelto $0",
+      "total_final_centavos": 125050,
+      "tiene_cliente": false,
+      "saldo_cliente_centavos": 0,
+      "limite_cliente_centavos": 0,
+      "fiado_enabled": true,
+      "tramos": [
+        { "medio": "EFECTIVO", "monto_centavos": 125050, "efectivo_recibido_centavos": 125050 }
+      ],
+      "valido": true,
+      "vuelto_esperado_centavos": 0,
+      "supera_limite_esperado": false,
+      "error_esperado": ""
+    },
+    {
+      "nombre": "CP-43 / RF-40: cobro $1.130 exacto sin redondear al múltiplo $50",
+      "total_final_centavos": 113000,
+      "tiene_cliente": false,
+      "saldo_cliente_centavos": 0,
+      "limite_cliente_centavos": 0,
+      "fiado_enabled": true,
+      "tramos": [
+        { "medio": "EFECTIVO", "monto_centavos": 113000, "efectivo_recibido_centavos": 113000 }
+      ],
+      "valido": true,
+      "vuelto_esperado_centavos": 0,
+      "supera_limite_esperado": false,
+      "error_esperado": ""
+    },
+    {
+      "nombre": "CP-43 / RF-40: cobro $1.180 con $2.000 -> vuelto $820 sin redondeo",
+      "total_final_centavos": 118000,
+      "tiene_cliente": false,
+      "saldo_cliente_centavos": 0,
+      "limite_cliente_centavos": 0,
+      "fiado_enabled": true,
+      "tramos": [
+        { "medio": "EFECTIVO", "monto_centavos": 118000, "efectivo_recibido_centavos": 200000 }
+      ],
+      "valido": true,
+      "vuelto_esperado_centavos": 82000,
+      "supera_limite_esperado": false,
+      "error_esperado": ""
+    },
+    {
+      "nombre": "CP-29 / HU-07: fiado $3.000 sobre saldo $15.000 y límite $20.000 -> dentro del límite",
+      "total_final_centavos": 300000,
+      "tiene_cliente": true,
+      "saldo_cliente_centavos": 1500000,
+      "limite_cliente_centavos": 2000000,
+      "fiado_enabled": true,
+      "tramos": [
+        { "medio": "FIADO", "monto_centavos": 300000 }
+      ],
+      "valido": true,
+      "vuelto_esperado_centavos": 0,
+      "supera_limite_esperado": false,
+      "error_esperado": ""
+    },
+    {
+      "nombre": "RF-71 borde exacto: $18.000 + $2.000 == límite $20.000 -> no supera",
+      "total_final_centavos": 200000,
+      "tiene_cliente": true,
+      "saldo_cliente_centavos": 1800000,
+      "limite_cliente_centavos": 2000000,
+      "fiado_enabled": true,
+      "tramos": [
+        { "medio": "FIADO", "monto_centavos": 200000 }
+      ],
+      "valido": true,
+      "vuelto_esperado_centavos": 0,
+      "supera_limite_esperado": false,
+      "error_esperado": ""
+    },
+    {
+      "nombre": "RF-71 borde +1 centavo: $18.000 + $2.000,01 > $20.000 -> supera límite",
+      "total_final_centavos": 200001,
+      "tiene_cliente": true,
+      "saldo_cliente_centavos": 1800000,
+      "limite_cliente_centavos": 2000000,
+      "fiado_enabled": true,
+      "tramos": [
+        { "medio": "FIADO", "monto_centavos": 200001 }
+      ],
+      "valido": true,
+      "vuelto_esperado_centavos": 0,
+      "supera_limite_esperado": true,
+      "error_esperado": ""
+    },
+    {
+      "nombre": "CP-34 / HU-07: fiado $5.000 sobre saldo $18.000 / límite $20.000 -> supera límite",
+      "total_final_centavos": 500000,
+      "tiene_cliente": true,
+      "saldo_cliente_centavos": 1800000,
+      "limite_cliente_centavos": 2000000,
+      "fiado_enabled": true,
+      "tramos": [
+        { "medio": "FIADO", "monto_centavos": 500000 }
+      ],
+      "valido": true,
+      "vuelto_esperado_centavos": 0,
+      "supera_limite_esperado": true,
+      "error_esperado": ""
+    },
+    {
+      "nombre": "RF-71: cliente sin límite (limite = 0) nunca supera",
+      "total_final_centavos": 500000,
+      "tiene_cliente": true,
+      "saldo_cliente_centavos": 5000000,
+      "limite_cliente_centavos": 0,
+      "fiado_enabled": true,
+      "tramos": [
+        { "medio": "FIADO", "monto_centavos": 500000 }
+      ],
+      "valido": true,
+      "vuelto_esperado_centavos": 0,
+      "supera_limite_esperado": false,
+      "error_esperado": ""
+    },
+    {
+      "nombre": "CP-43 + RF-06 mixto EFECTIVO + FIADO sin redondeo ($1.130 + $670 = $1.800)",
+      "total_final_centavos": 180000,
+      "tiene_cliente": true,
+      "saldo_cliente_centavos": 1800000,
+      "limite_cliente_centavos": 2000000,
+      "fiado_enabled": true,
+      "tramos": [
+        { "medio": "EFECTIVO", "monto_centavos": 113000, "efectivo_recibido_centavos": 200000 },
+        { "medio": "FIADO", "monto_centavos": 67000 }
+      ],
+      "valido": true,
+      "vuelto_esperado_centavos": 87000,
+      "supera_limite_esperado": false,
+      "error_esperado": ""
+    },
+    {
+      "nombre": "RF-06 mixto FIADO + EFECTIVO en orden inverso dentro del límite",
+      "total_final_centavos": 500000,
+      "tiene_cliente": true,
+      "saldo_cliente_centavos": 1800000,
+      "limite_cliente_centavos": 2000000,
+      "fiado_enabled": true,
+      "tramos": [
+        { "medio": "FIADO", "monto_centavos": 200000 },
+        { "medio": "EFECTIVO", "monto_centavos": 300000, "efectivo_recibido_centavos": 500000 }
+      ],
+      "valido": true,
+      "vuelto_esperado_centavos": 200000,
+      "supera_limite_esperado": false,
+      "error_esperado": ""
+    },
+    {
+      "nombre": "RF-06 + RF-71 mixto cuyo tramo fiado supera límite",
+      "total_final_centavos": 600000,
+      "tiene_cliente": true,
+      "saldo_cliente_centavos": 1800000,
+      "limite_cliente_centavos": 2000000,
+      "fiado_enabled": true,
+      "tramos": [
+        { "medio": "EFECTIVO", "monto_centavos": 300000, "efectivo_recibido_centavos": 300000 },
+        { "medio": "FIADO", "monto_centavos": 300000 }
+      ],
+      "valido": true,
+      "vuelto_esperado_centavos": 0,
+      "supera_limite_esperado": true,
+      "error_esperado": ""
+    },
+    {
+      "nombre": "rechaza suma menor al total",
+      "total_final_centavos": 500000,
+      "tiene_cliente": false,
+      "saldo_cliente_centavos": 0,
+      "limite_cliente_centavos": 0,
+      "fiado_enabled": true,
+      "tramos": [
+        { "medio": "EFECTIVO", "monto_centavos": 495000, "efectivo_recibido_centavos": 500000 }
+      ],
+      "valido": false,
+      "vuelto_esperado_centavos": 0,
+      "supera_limite_esperado": false,
+      "error_esperado": "datos_invalidos"
+    },
+    {
+      "nombre": "CP-43 rechaza suma redondeada mayor al total ($1.150 para venta de $1.130)",
+      "total_final_centavos": 113000,
+      "tiene_cliente": false,
+      "saldo_cliente_centavos": 0,
+      "limite_cliente_centavos": 0,
+      "fiado_enabled": true,
+      "tramos": [
+        { "medio": "EFECTIVO", "monto_centavos": 115000, "efectivo_recibido_centavos": 115000 }
+      ],
+      "valido": false,
+      "vuelto_esperado_centavos": 0,
+      "supera_limite_esperado": false,
+      "error_esperado": "datos_invalidos"
+    },
+    {
+      "nombre": "rechaza efectivo recibido menor al tramo",
+      "total_final_centavos": 500000,
+      "tiene_cliente": false,
+      "saldo_cliente_centavos": 0,
+      "limite_cliente_centavos": 0,
+      "fiado_enabled": true,
+      "tramos": [
+        { "medio": "EFECTIVO", "monto_centavos": 500000, "efectivo_recibido_centavos": 400000 }
+      ],
+      "valido": false,
+      "vuelto_esperado_centavos": 0,
+      "supera_limite_esperado": false,
+      "error_esperado": "datos_invalidos"
+    },
+    {
+      "nombre": "rechaza fiado sin cliente asignado",
+      "total_final_centavos": 300000,
+      "tiene_cliente": false,
+      "saldo_cliente_centavos": 0,
+      "limite_cliente_centavos": 0,
+      "fiado_enabled": true,
+      "tramos": [
+        { "medio": "FIADO", "monto_centavos": 300000 }
+      ],
+      "valido": false,
+      "vuelto_esperado_centavos": 0,
+      "supera_limite_esperado": false,
+      "error_esperado": "cliente_requerido"
+    },
+    {
+      "nombre": "rechaza fiado con fiado_enabled = false",
+      "total_final_centavos": 300000,
+      "tiene_cliente": true,
+      "saldo_cliente_centavos": 0,
+      "limite_cliente_centavos": 2000000,
+      "fiado_enabled": false,
+      "tramos": [
+        { "medio": "FIADO", "monto_centavos": 300000 }
+      ],
+      "valido": false,
+      "vuelto_esperado_centavos": 0,
+      "supera_limite_esperado": false,
+      "error_esperado": "no_disponible"
+    },
+    {
+      "nombre": "rechaza medio repetido",
+      "total_final_centavos": 200000,
+      "tiene_cliente": false,
+      "saldo_cliente_centavos": 0,
+      "limite_cliente_centavos": 0,
+      "fiado_enabled": true,
+      "tramos": [
+        { "medio": "EFECTIVO", "monto_centavos": 100000, "efectivo_recibido_centavos": 100000 },
+        { "medio": "EFECTIVO", "monto_centavos": 100000, "efectivo_recibido_centavos": 100000 }
+      ],
+      "valido": false,
+      "vuelto_esperado_centavos": 0,
+      "supera_limite_esperado": false,
+      "error_esperado": "datos_invalidos"
+    },
+    {
+      "nombre": "rechaza tramo con monto cero",
+      "total_final_centavos": 200000,
+      "tiene_cliente": true,
+      "saldo_cliente_centavos": 0,
+      "limite_cliente_centavos": 2000000,
+      "fiado_enabled": true,
+      "tramos": [
+        { "medio": "EFECTIVO", "monto_centavos": 200000, "efectivo_recibido_centavos": 200000 },
+        { "medio": "FIADO", "monto_centavos": 0 }
+      ],
+      "valido": false,
+      "vuelto_esperado_centavos": 0,
+      "supera_limite_esperado": false,
+      "error_esperado": "datos_invalidos"
+    }
+  ],
+  "impresion": [
+    { "nombre": "CP-04: preguntar + no_imprimir + Enter -> false", "impresion_modo": "preguntar", "impresion_default": "no_imprimir", "solicitado": null, "esperado_imprimir": false },
+    { "nombre": "RF-47: preguntar + no_imprimir + P -> true", "impresion_modo": "preguntar", "impresion_default": "no_imprimir", "solicitado": true, "esperado_imprimir": true },
+    { "nombre": "RF-47: preguntar + no_imprimir + false explícito -> false", "impresion_modo": "preguntar", "impresion_default": "no_imprimir", "solicitado": false, "esperado_imprimir": false },
+    { "nombre": "RF-47: preguntar + imprimir + Enter -> true", "impresion_modo": "preguntar", "impresion_default": "imprimir", "solicitado": null, "esperado_imprimir": true },
+    { "nombre": "RF-47: preguntar + imprimir + false explícito -> false", "impresion_modo": "preguntar", "impresion_default": "imprimir", "solicitado": false, "esperado_imprimir": false },
+    { "nombre": "RF-47: preguntar + imprimir + P -> true", "impresion_modo": "preguntar", "impresion_default": "imprimir", "solicitado": true, "esperado_imprimir": true },
+    { "nombre": "RF-47: siempre + no_imprimir + Enter -> true", "impresion_modo": "siempre", "impresion_default": "no_imprimir", "solicitado": null, "esperado_imprimir": true },
+    { "nombre": "RF-47: siempre + no_imprimir + false -> true", "impresion_modo": "siempre", "impresion_default": "no_imprimir", "solicitado": false, "esperado_imprimir": true },
+    { "nombre": "RF-47: siempre + imprimir + P -> true", "impresion_modo": "siempre", "impresion_default": "imprimir", "solicitado": true, "esperado_imprimir": true },
+    { "nombre": "RF-47: nunca + imprimir + Enter -> false", "impresion_modo": "nunca", "impresion_default": "imprimir", "solicitado": null, "esperado_imprimir": false },
+    { "nombre": "RF-47: nunca + no_imprimir + P -> false", "impresion_modo": "nunca", "impresion_default": "no_imprimir", "solicitado": true, "esperado_imprimir": false },
+    { "nombre": "RF-47: nunca + imprimir + P -> false", "impresion_modo": "nunca", "impresion_default": "imprimir", "solicitado": true, "esperado_imprimir": false }
+  ]
+}

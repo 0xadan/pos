@@ -231,3 +231,54 @@ func TestFeaturesInvalido(t *testing.T) {
 		}
 	})
 }
+
+// RF-40, RF-47, CP-43, RNF-10, Sec. 10.5 (T-PC1-16): validación estricta de
+// enums impresion_modo ("siempre"|"nunca"|"preguntar") e impresion_default
+// ("no_imprimir"|"imprimir"), y carga válida con redondeo $50/$100 para CP-43.
+func TestFeatures_ImpresionEnums(t *testing.T) {
+	t.Run("valores válidos de impresión y redondeo CP-43", func(t *testing.T) {
+		for _, modo := range []string{"siempre", "nunca", "preguntar"} {
+			for _, def := range []string{"no_imprimir", "imprimir"} {
+				for _, mult := range []int64{0, 5000, 10000} {
+					b := mutar(t, func(m map[string]any) {
+						m["impresion_modo"] = modo
+						m["impresion_default"] = def
+						m["redondeo_precio_multiplo_centavos"] = mult
+					})
+					f, err := flags.Cargar(escribir(t, b))
+					if err != nil {
+						t.Fatalf("Cargar(%s, %s, %d) = %v; quiero nil", modo, def, mult, err)
+					}
+					if f.ImpresionModo != modo || f.ImpresionDefault != def || f.RedondeoPrecioMultiploCentavos != mult {
+						t.Errorf("leído = (%q, %q, %d); quiero (%q, %q, %d)",
+							f.ImpresionModo, f.ImpresionDefault, f.RedondeoPrecioMultiploCentavos, modo, def, mult)
+					}
+				}
+			}
+		}
+	})
+
+	invalidos := []struct {
+		nombre string
+		cambio func(m map[string]any)
+	}{
+		{"impresion_modo vacío", func(m map[string]any) { m["impresion_modo"] = "" }},
+		{"impresion_modo con mayúsculas", func(m map[string]any) { m["impresion_modo"] = "Preguntar" }},
+		{"impresion_modo todo mayúsculas", func(m map[string]any) { m["impresion_modo"] = "SIEMPRE" }},
+		{"impresion_modo desconocido", func(m map[string]any) { m["impresion_modo"] = "opcional" }},
+		{"impresion_modo con espacios", func(m map[string]any) { m["impresion_modo"] = " preguntar " }},
+		{"impresion_modo nulo", func(m map[string]any) { m["impresion_modo"] = nil }},
+		{"impresion_default vacío", func(m map[string]any) { m["impresion_default"] = "" }},
+		{"impresion_default con mayúsculas", func(m map[string]any) { m["impresion_default"] = "No_imprimir" }},
+		{"impresion_default todo mayúsculas", func(m map[string]any) { m["impresion_default"] = "IMPRIMIR" }},
+		{"impresion_default desconocido", func(m map[string]any) { m["impresion_default"] = "siempre" }},
+		{"impresion_default nulo", func(m map[string]any) { m["impresion_default"] = nil }},
+	}
+	for _, c := range invalidos {
+		t.Run(c.nombre, func(t *testing.T) {
+			if _, err := flags.Cargar(escribir(t, mutar(t, c.cambio))); err == nil {
+				t.Errorf("Cargar con %s no devolvió error", c.nombre)
+			}
+		})
+	}
+}

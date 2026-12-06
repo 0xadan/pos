@@ -200,6 +200,33 @@ describe('mapa: filas de la ayuda H (RF-27, hueco 6)', () => {
     expect(f).toMatchObject({ disponible: true, nota: null, tecla: 'V', descripcion: 'Consultar precio sin sumar' })
   })
 
+  // RF-27 RF-47 RF-67 (T-PC1-16): cobro, cancelación F11 y billetes rápidos
+  // habilitados en la ayuda H; reimprimir_ultimo (P en escaneo) sigue pendiente hasta T-PC1-17.
+  it('acciones de cobro y cancelación F11 habilitadas en ACCIONES_IMPLEMENTADAS de T-PC1-16', () => {
+    const filas = filasAyuda(ATAJOS, ACCIONES_IMPLEMENTADAS)
+    for (const [accion, tecla] of [
+      ['cobrar', 'Espacio'],
+      ['cancelar_ticket', 'F11'],
+      ['billete_1000', 'F5'],
+      ['billete_2000', 'F6'],
+      ['billete_10000', 'F7'],
+      ['billete_20000', 'F8'],
+      ['justo', 'J'],
+      ['confirmar_imprimir', 'P'],
+    ]) {
+      expect(filas.find((x) => x.accion === accion), accion).toMatchObject({
+        disponible: true,
+        nota: null,
+        tecla,
+      })
+    }
+    expect(filas.find((x) => x.accion === 'reimprimir_ultimo')).toMatchObject({
+      disponible: false,
+      nota: 'Próximamente',
+      tecla: 'P',
+    })
+  })
+
   it('la tecla de la fila sigue al mapa (reasignada)', () => {
     const atajos = ATAJOS.map((a) => (a.accion === 'retiro' ? { ...a, tecla: 'Alt+R' } : a))
     expect(filasAyuda(atajos, IMPLEMENTADAS).find((x) => x.accion === 'retiro')?.tecla).toBe('Alt+R')

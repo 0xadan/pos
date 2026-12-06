@@ -1,0 +1,670 @@
+// Caja VII: cobro en efectivo, billetes rápidos F5-F8/J/Retroceso, fiado y
+// mixto, límite de fiado con PIN (CP-34), cancelación F11 (HU-17), impresión
+// RF-47 y cero redondeo al cobrar CP-43 (T-PC1-16).
+// RF-05, RF-06, RF-20, RF-21, RF-26, RF-27, RF-31, RF-40, RF-46, RF-47, RF-67,
+// RF-71, RN-15, RN-21, RN-22, CP-04, CP-29, CP-31, CP-34, CP-43, CP-46,
+// @PC-1 HU-04, HU-07, HU-17, HU-18, RNF-01, RNF-03, RNF-09, RNF-12, RNF-16,
+// Sec. 5, Sec. 11.
+//
+// Contrato de pantalla que asume la spec (CajaPC.svelte, ModalCobro.svelte,
+// ModalCancelarTicket.svelte):
+//   - ModalCobro (Espacio): role="dialog" con nombre "Cobrar venta":
+//       - Paso selector (data-testid="cobro-selector"):
+//           [data-testid="medio-efectivo"] (1 Efectivo)
+//           [data-testid="medio-fiado"] (5 Fiado)
+//           2 Transferencia, 3 QR, 4 Tarjeta deshabilitados ([disabled] o aria-disabled="true")
+//       - Paso efectivo (data-testid="cobro-efectivo"):
+//           campo con etiqueta "Efectivo recibido" (foco al entrar)
+//           data-testid="cobro-vuelto" con el vuelto formateado ("$50", "$2.700", etc.)
+//           atajos F5 $1.000, F6 $2.000, F7 $10.000, F8 $20.000, J Justo, Retroceso
+//           botón "Combinar con Fiado (5)" cuando quiere sumar tramo fiado
+//       - Paso fiado (data-testid="cobro-fiado"):
+//           muestra cliente asignado, saldo actual y límite de fiado
+//           campo "Monto fiado" cuando es pago mixto / botón "Combinar con Efectivo (1)"
+//           data-testid="cobro-alerta-limite" visible cuando saldo + fiado > límite
+//       - Impresión y confirmación (RF-47):
+//           botón "Confirmar (Enter)" (muestra estado imprimir/no imprimir según config)
+//           y opción/botón "Confirmar e imprimir (P)" cuando impresion_modo = 'preguntar'
+//           botón "Cancelar (Esc)"
+//       - Paso PIN (data-testid="cobro-pin"):
+//           campo con etiqueta "PIN del Dueño" (type="password", foco al abrir)
+//   - Banner no bloqueante en CajaPC tras confirmar cobro:
+//       data-testid="aviso-ultima-venta" con resumen de total, vuelto e impresión.
+//   - ModalCancelarTicket (F11 con ítems): role="dialog" con nombre "Cancelar ticket":
+//       campo "Motivo de cancelación" (foco al abrir), botones "Confirmar cancelación (Enter)" y "Volver (Esc)".
+//       Con 0 ítems activos, F11 cancela directo sin pedir motivo.
+import { expect, test, type Page } from '@playwright/test'
+import {
+  EAN_COCA,
+  MS_HUMANO,
+  ORIGEN,
+  PIN_E2E,
+  TXT_CONECTADO,
+  abrirEmparejada,
+  asegurarCocaCola,
+  asegurarProducto,
+  asegurarTurnoAbierto,
+  contarTonosError,
+  escanearConLector,
+  limpiarTicketSiExiste,
+  teclearHumano,
+  tonosError,
+} from './ayudas'
+
+test.describe.configure({ mode: 'serial' })
+
+interface PostCapturado {
+  ruta: string
+  cuerpo: unknown
+}
+
+function capturarPosts(page: Page): PostCapturado[] {
+  const out: PostCapturado[] = []
+  page.on('request', (r) => {
+    if (r.method() !== 'POST') return
+    let cuerpo: unknown
+    try {
+      cuerpo = r.postDataJSON()
+    } catch {
+      cuerpo = r.postData()
+    }
+    out.push({ ruta: new URL(r.url()).pathname, cuerpo })
+  })
+  return out
+}
+
+async function pausaHumana(page: Page): Promise<void> {
+  await page.waitForTimeout(MS_HUMANO)
+}
+
+async function limpiarEstadoCaja(page: Page): Promise<void> {
+  await limpiarTicketSiExiste(page)
+  await page.request.post('/api/caja/ticket/cliente', {
+    headers: { Origin: ORIGEN },
+    data: { cliente_id: null },
+  })
+  for (;;) {
+    const r = await page.request.get('/api/caja/espera')
+    if (r.status() !== 200) return
+    const data = (await r.json()) as { tickets: Array<{ id: number }> }
+    if (data.tickets.length === 0) return
+    const ret = await page.request.post(`/api/caja/espera/${data.tickets[0].id}/retomar`, {
+      headers: { Origin: ORIGEN },
+    })
+    if (ret.status() !== 200) return
+    await limpiarTicketSiExiste(page)
+    await page.request.post('/api/caja/ticket/cliente', {
+      headers: { Origin: ORIGEN },
+      data: { cliente_id: null },
+    })
+  }
+}
+
+async function prepararCajaCobro(page: Page): Promise<void> {
+  await contarTonosError(page)
+  await abrirEmparejada(page)
+  await asegurarTurnoAbierto(page)
+  await asegurarCocaCola(page)
+  await limpiarEstadoCaja(page)
+  await page.reload()
+  await expect(page.getByTestId('resumen-turno')).toBeVisible()
+  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await expect(page.getByLabel('Código')).toBeFocused()
+}
+
+async function crearClienteAPI(
+  page: Page,
+  d: { nombre: string; limite_centavos: number; saldo_inicial_centavos: number },
+): Promise<{ id: number; saldo_centavos: number }> {
+  const r = await page.request.post('/api/clientes', {
+    headers: { Origin: ORIGEN },
+    data: {
+      nombre: d.nombre,
+      telefono: null,
+      doc_nro: null,
+      limite_centavos: d.limite_centavos,
+      saldo_inicial_centavos: d.saldo_inicial_centavos,
+    },
+  })
+  expect(r.status(), await r.text()).toBe(201)
+  return ((await r.json()) as { cliente: { id: number; saldo_centavos: number } }).cliente
+}
+
+async function saldoClienteAPI(page: Page, id: number): Promise<number> {
+  const r = await page.request.get(`/api/clientes/${id}`)
+  expect(r.status()).toBe(200)
+  return ((await r.json()) as { cliente: { saldo_centavos: number } }).cliente.saldo_centavos
+}
+
+async function efectivoEsperadoAPI(page: Page): Promise<number> {
+  const r = await page.request.get('/api/caja/turno/efectivo-esperado')
+  expect(r.status()).toBe(200)
+  return ((await r.json()) as { esperado_efectivo_centavos: number }).esperado_efectivo_centavos
+}
+
+test.afterAll(async ({ browser }) => {
+  const page = await browser.newPage()
+  try {
+    await abrirEmparejada(page)
+    await limpiarEstadoCaja(page)
+  } finally {
+    await page.close()
+  }
+})
+
+// CP-04 + @PC-1 HU-04 + RF-47 + RNF-03: efectivo offline $4.950 con $5.000 -> vuelto $50,
+// preguntar/no_imprimir (Enter=false, P=true), preguntar/imprimir, siempre y nunca sin tráfico externo.
+test('cobro: CP-04 @PC-1 HU-04 efectivo $4.950 offline sin imprimir y modos RF-47', async ({ page }) => {
+  const ajenas: string[] = []
+  const erroresConsola: string[] = []
+  page.on('console', (m) => {
+    if (m.type() === 'error') erroresConsola.push(m.text())
+  })
+  page.on('pageerror', (e) => erroresConsola.push(String(e)))
+  page.on('request', (r) => {
+    const u = r.url()
+    if (!u.startsWith(ORIGEN + '/') && !u.startsWith('ws://127.0.0.1:7171/') && !u.startsWith('data:')) ajenas.push(u)
+  })
+
+  await prepararCajaCobro(page)
+  const ean4950 = '7798001000041'
+  await asegurarProducto(page, {
+    nombre: 'Aceite CP04',
+    precioCentavos: 495_000,
+    codigos: [{ codigo: ean4950 }],
+  })
+  const posts = capturarPosts(page)
+
+  // 1) CP-04: $4.950 + Espacio → 1 → 5000 → Enter (sin imprimir en preguntar/no_imprimir).
+  await escanearConLector(page, ean4950)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$4.950')
+
+  await pausaHumana(page)
+  await page.keyboard.press(' ')
+  const modal = page.getByRole('dialog', { name: 'Cobrar venta' })
+  await expect(modal).toBeVisible()
+  await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
+  await expect(modal.getByTestId('cobro-selector')).toBeVisible()
+
+  await pausaHumana(page)
+  await page.keyboard.press('1')
+  await expect(modal.getByTestId('cobro-efectivo')).toBeVisible()
+  const recibido = modal.getByLabel('Efectivo recibido')
+  await expect(recibido).toBeFocused()
+  await recibido.fill('5000')
+  await expect(modal.getByTestId('cobro-vuelto')).toHaveText('$50')
+
+  await pausaHumana(page)
+  await page.keyboard.press('Enter')
+  await expect(modal).toHaveCount(0)
+  await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
+  await expect(page.getByTestId('ticket-item')).toHaveCount(0)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$0')
+  await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$4.950')
+  await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$50')
+
+  const cobro1 = posts.filter((p) => p.ruta === '/api/caja/ticket/cobrar').at(-1)
+  expect(cobro1?.cuerpo).toMatchObject({
+    pagos: [{ medio: 'EFECTIVO', monto_centavos: 495_000, efectivo_recibido_centavos: 500_000 }],
+    imprimir: false,
+  })
+  const rTicket = await page.request.get('/api/caja/ticket')
+  expect((await rTicket.json()) as { venta: null }).toEqual({ venta: null })
+
+  // 2) RF-47 en modo preguntar: P confirma e imprime (imprimir: true).
+  await escanearConLector(page, EAN_COCA)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
+  await pausaHumana(page)
+  await page.keyboard.press(' ')
+  await expect(modal).toBeVisible()
+  await pausaHumana(page)
+  await page.keyboard.press('1')
+  await pausaHumana(page)
+  await page.keyboard.press('j')
+  await pausaHumana(page)
+  await page.keyboard.press('p')
+  await expect(modal).toHaveCount(0)
+  const cobro2 = posts.filter((p) => p.ruta === '/api/caja/ticket/cobrar').at(-1)
+  expect(cobro2?.cuerpo).toMatchObject({ imprimir: true })
+
+  // 3) RF-47 variantes por features.json: preguntar/imprimir, siempre y nunca.
+  for (const caso of [
+    { modo: 'preguntar', def: 'imprimir', tecla: 'Enter', esperadoImprimir: true },
+    { modo: 'siempre', def: 'no_imprimir', tecla: 'Enter', esperadoImprimir: true },
+    { modo: 'nunca', def: 'imprimir', tecla: 'p', esperadoImprimir: false },
+  ] as const) {
+    await page.unroute('**/api/caja/features')
+    await page.route('**/api/caja/features', (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ fiado_enabled: true, impresion_modo: caso.modo, impresion_default: caso.def }),
+      }),
+    )
+    await page.reload()
+    await expect(page.getByTestId('resumen-turno')).toBeVisible()
+    await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+    await expect(page.getByLabel('Código')).toBeFocused()
+    await escanearConLector(page, EAN_COCA)
+    await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
+    await pausaHumana(page)
+    await page.keyboard.press(' ')
+    await expect(modal).toBeVisible()
+    await pausaHumana(page)
+    await page.keyboard.press('1')
+    await pausaHumana(page)
+    await page.keyboard.press('j')
+    await pausaHumana(page)
+    await page.keyboard.press(caso.tecla)
+    await expect(modal).toHaveCount(0)
+    const ultimo = posts.filter((p) => p.ruta === '/api/caja/ticket/cobrar').at(-1)
+    expect(ultimo?.cuerpo, `${caso.modo}/${caso.def}`).toMatchObject({ imprimir: caso.esperadoImprimir })
+  }
+  await page.unroute('**/api/caja/features')
+
+  expect(erroresConsola).toEqual([])
+  expect(ajenas).toEqual([])
+})
+
+// CP-31 + @PC-1 HU-18 + RF-67 + RF-31 + RNF-01 (<300 ms) + RNF-16:
+// F7 ($10.000) vuelto $2.700, F5 x2 ($2.000) vuelto $300, F6/F8/Retroceso/J y rechazo vacío.
+test('cobro: CP-31 @PC-1 HU-18 billetes rápidos F5-F8, J, Retroceso, RNF-01 y RNF-16', async ({ page }) => {
+  await prepararCajaCobro(page)
+  const ean7300 = '7798001000058'
+  const ean1700 = '7798001000065'
+  await asegurarProducto(page, { nombre: 'Fideo CP31', precioCentavos: 730_000, codigos: [{ codigo: ean7300 }] })
+  await asegurarProducto(page, { nombre: 'Yerba HU18', precioCentavos: 170_000, codigos: [{ codigo: ean1700 }] })
+
+  // 1) CP-31: $7.300 + Espacio → 1 → F7 → vuelto $2.700 → Enter (< 300 ms).
+  await escanearConLector(page, ean7300)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$7.300')
+  await pausaHumana(page)
+  await page.keyboard.press(' ')
+  const modal = page.getByRole('dialog', { name: 'Cobrar venta' })
+  await expect(modal).toBeVisible()
+  await pausaHumana(page)
+  await page.keyboard.press('1')
+  await expect(modal.getByTestId('cobro-efectivo')).toBeVisible()
+
+  await pausaHumana(page)
+  await page.keyboard.press('F7')
+  await expect(modal.getByTestId('cobro-vuelto')).toHaveText('$2.700')
+  const t0 = await page.evaluate(() => performance.now())
+  await page.keyboard.press('Enter')
+  await expect(modal).toHaveCount(0)
+  const dt = (await page.evaluate(() => performance.now())) - t0
+  expect(dt).toBeLessThan(300)
+  await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$2.700')
+
+  // 2) HU-18 + RF-67 + RNF-16: $1.700 con F5 x2 ($2.000 -> vuelto $300), F6, F8, Retroceso, error vacío, J justo.
+  await escanearConLector(page, ean1700)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.700')
+  await pausaHumana(page)
+  await page.keyboard.press(' ')
+  await expect(modal).toBeVisible()
+  await pausaHumana(page)
+  await page.keyboard.press('1')
+  await expect(modal.getByTestId('cobro-efectivo')).toBeVisible()
+
+  await pausaHumana(page)
+  await page.keyboard.press('F5')
+  await pausaHumana(page)
+  await page.keyboard.press('F5')
+  await expect(modal.getByTestId('cobro-vuelto')).toHaveText('$300')
+
+  await pausaHumana(page)
+  await page.keyboard.press('F6')
+  await expect(modal.getByTestId('cobro-vuelto')).toHaveText('$2.300')
+
+  await pausaHumana(page)
+  await page.keyboard.press('F8')
+  await expect(modal.getByTestId('cobro-vuelto')).toHaveText('$22.300')
+
+  await pausaHumana(page)
+  await page.keyboard.press('Backspace')
+  await expect(modal.getByLabel('Efectivo recibido')).toHaveValue('')
+
+  const antesErr = await tonosError(page)
+  await page.keyboard.press('Enter')
+  await expect.poll(() => tonosError(page)).toBeGreaterThan(antesErr)
+  await expect(modal).toBeVisible()
+
+  await pausaHumana(page)
+  await page.keyboard.press('j')
+  await expect(modal.getByTestId('cobro-vuelto')).toHaveText('$0')
+  await pausaHumana(page)
+  await page.keyboard.press('Enter')
+  await expect(modal).toHaveCount(0)
+
+  // RNF-16: F5/F7 dentro del modal no recargaron la ventana ni perdieron la ruta.
+  expect(page.url()).toContain('127.0.0.1:7171')
+})
+
+// CP-29 + @PC-1 HU-07 + RF-71 + RN-22: fiado puro, Alt+W baja saldo y suma efectivo esperado,
+// mixto en orden 1+5 y 5+1, bloqueo sin cliente y con fiado_enabled = false.
+test('cobro: CP-29 @PC-1 HU-07 fiado, Alt+W con RN-22, mixto 1+5 / 5+1 y bloqueos', async ({ page }) => {
+  await prepararCajaCobro(page)
+  const ean3000 = '7798001000072'
+  const ean5000 = '7798001000089'
+  await asegurarProducto(page, { nombre: 'Queso CP29', precioCentavos: 300_000, codigos: [{ codigo: ean3000 }] })
+  await asegurarProducto(page, { nombre: 'Aceite Mixto', precioCentavos: 500_000, codigos: [{ codigo: ean5000 }] })
+  const juan = await crearClienteAPI(page, {
+    nombre: `Juan Cobro ${Date.now()}`,
+    limite_centavos: 2_000_000,
+    saldo_inicial_centavos: 1_500_000,
+  })
+  const espInicial = await efectivoEsperadoAPI(page)
+  const posts = capturarPosts(page)
+
+  // 1) Sin cliente asignado: 5 Fiado en selector avisa y no abre subpanel fiado.
+  await escanearConLector(page, ean3000)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$3.000')
+  await pausaHumana(page)
+  await page.keyboard.press(' ')
+  const modal = page.getByRole('dialog', { name: 'Cobrar venta' })
+  await expect(modal).toBeVisible()
+  const errAntes = await tonosError(page)
+  await pausaHumana(page)
+  await page.keyboard.press('5')
+  await expect.poll(() => tonosError(page)).toBeGreaterThan(errAntes)
+  await expect(modal.getByTestId('cobro-fiado')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+
+  // 2) W asigna Juan Pérez ($15.000 / límite $20.000) -> 5 Fiado $3.000 -> saldo $18.000, RN-22 no sube.
+  await pausaHumana(page)
+  await page.keyboard.press('w')
+  const modalW = page.getByRole('dialog', { name: 'Asignar cliente' })
+  await teclearHumano(modalW.getByLabel('Buscar cliente'), juan.id ? 'Juan Cobro' : 'Juan')
+  await expect(modalW.getByTestId('cliente-opcion').first()).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(modalW).toHaveCount(0)
+
+  await pausaHumana(page)
+  await page.keyboard.press(' ')
+  await expect(modal).toBeVisible()
+  await pausaHumana(page)
+  await page.keyboard.press('5')
+  await expect(modal.getByTestId('cobro-fiado')).toBeVisible()
+  await expect(modal.getByTestId('cobro-alerta-limite')).toHaveCount(0)
+  await pausaHumana(page)
+  await page.keyboard.press('Enter')
+  await expect(modal).toHaveCount(0)
+
+  expect(await saldoClienteAPI(page, juan.id)).toBe(1_800_000)
+  expect(await efectivoEsperadoAPI(page)).toBe(espInicial)
+
+  // 3) Alt+W cobra $10.000 -> saldo baja a $8.000 y RN-22 sube +$10.000.
+  await pausaHumana(page)
+  await page.keyboard.press('Alt+w')
+  const modalCC = page.getByRole('dialog', { name: 'Cobro de cuenta corriente' })
+  await expect(modalCC).toBeVisible()
+  await modalCC.getByLabel('Cliente').selectOption(String(juan.id))
+  await modalCC.getByLabel('Monto a cobrar').fill('10000')
+  await modalCC.getByLabel('Efectivo recibido').fill('10000')
+  await page.keyboard.press('Enter')
+  await expect(modalCC.getByTestId('cobro-cc-resultado')).toBeVisible()
+  await page.keyboard.press('Escape')
+  expect(await saldoClienteAPI(page, juan.id)).toBe(800_000)
+  expect(await efectivoEsperadoAPI(page)).toBe(espInicial + 1_000_000)
+
+  // 4) Mixto orden 1 -> 5 ($2.000 efectivo con $5.000 recibido + $3.000 fiado = $5.000).
+  await escanearConLector(page, ean5000)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$5.000')
+  await pausaHumana(page)
+  await page.keyboard.press('w')
+  await teclearHumano(modalW.getByLabel('Buscar cliente'), 'Juan Cobro')
+  await expect(modalW.getByTestId('cliente-opcion').first()).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(modalW).toHaveCount(0)
+
+  await pausaHumana(page)
+  await page.keyboard.press(' ')
+  await expect(modal).toBeVisible()
+  await pausaHumana(page)
+  await page.keyboard.press('1')
+  await modal.getByLabel('Efectivo recibido').fill('5000')
+  await modal.getByRole('button', { name: /Combinar con Fiado/i }).click()
+  await modal.getByLabel('Monto efectivo').fill('2000')
+  await expect(modal.getByTestId('cobro-fiado')).toBeVisible()
+  await pausaHumana(page)
+  await page.keyboard.press('Enter')
+  await expect(modal).toHaveCount(0)
+  const mixto1 = posts.filter((p) => p.ruta === '/api/caja/ticket/cobrar').at(-1)
+  expect(mixto1?.cuerpo).toMatchObject({
+    pagos: [
+      { medio: 'EFECTIVO', monto_centavos: 200_000, efectivo_recibido_centavos: 500_000 },
+      { medio: 'FIADO', monto_centavos: 300_000 },
+    ],
+  })
+
+  // 5) Mixto orden inverso 5 -> 1 ($1.000 fiado + $4.000 efectivo con $4.000 recibido = $5.000).
+  await escanearConLector(page, ean5000)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$5.000')
+  await pausaHumana(page)
+  await page.keyboard.press('w')
+  await teclearHumano(modalW.getByLabel('Buscar cliente'), 'Juan Cobro')
+  await expect(modalW.getByTestId('cliente-opcion').first()).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(modalW).toHaveCount(0)
+
+  await pausaHumana(page)
+  await page.keyboard.press(' ')
+  await expect(modal).toBeVisible()
+  await pausaHumana(page)
+  await page.keyboard.press('5')
+  await modal.getByRole('button', { name: /Combinar con Efectivo/i }).click()
+  await modal.getByLabel('Monto fiado').fill('1000')
+  await pausaHumana(page)
+  await page.keyboard.press('j')
+  await pausaHumana(page)
+  await page.keyboard.press('Enter')
+  await expect(modal).toHaveCount(0)
+  const mixto2 = posts.filter((p) => p.ruta === '/api/caja/ticket/cobrar').at(-1)
+  expect(mixto2?.cuerpo).toMatchObject({
+    pagos: [
+      { medio: 'FIADO', monto_centavos: 100_000 },
+      { medio: 'EFECTIVO', monto_centavos: 400_000, efectivo_recibido_centavos: 400_000 },
+    ],
+  })
+
+  // 6) fiado_enabled = false deshabilita opción 5 en ModalCobro.
+  await page.route('**/api/caja/features', (r) =>
+    r.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ fiado_enabled: false, impresion_modo: 'preguntar', impresion_default: 'no_imprimir' }),
+    }),
+  )
+  await page.reload()
+  await expect(page.getByTestId('resumen-turno')).toBeVisible()
+  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await expect(page.getByLabel('Código')).toBeFocused()
+  await escanearConLector(page, ean3000)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$3.000')
+  await pausaHumana(page)
+  await page.keyboard.press(' ')
+  await expect(modal.getByTestId('medio-fiado')).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await page.unroute('**/api/caja/features')
+})
+
+// CP-34 + @PC-1 HU-07 límite + RN-21: $18.000 / límite $20.000 + venta $5.000 fiada -> PIN
+// en password, rechaza PIN erróneo sin cerrar, confirma con PIN_E2E y sube saldo a $23.000.
+test('cobro: CP-34 @PC-1 HU-07 RN-21 fiado sobre límite pide PIN, rechaza malo y confirma con PIN válido', async ({ page }) => {
+  await prepararCajaCobro(page)
+  const ean5000 = '7798001000096'
+  await asegurarProducto(page, { nombre: 'Fiambre CP34', precioCentavos: 500_000, codigos: [{ codigo: ean5000 }] })
+  const marta = await crearClienteAPI(page, {
+    nombre: `Marta CP34 ${Date.now()}`,
+    limite_centavos: 2_000_000,
+    saldo_inicial_centavos: 1_800_000,
+  })
+
+  // 1) $5.000 todo fiado sobre $18.000 / $20.000 -> pide PIN.
+  await escanearConLector(page, ean5000)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$5.000')
+  await pausaHumana(page)
+  await page.keyboard.press('w')
+  const modalW = page.getByRole('dialog', { name: 'Asignar cliente' })
+  await teclearHumano(modalW.getByLabel('Buscar cliente'), 'Marta CP34')
+  await expect(modalW.getByTestId('cliente-opcion').first()).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(modalW).toHaveCount(0)
+
+  await pausaHumana(page)
+  await page.keyboard.press(' ')
+  const modal = page.getByRole('dialog', { name: 'Cobrar venta' })
+  await expect(modal).toBeVisible()
+  await pausaHumana(page)
+  await page.keyboard.press('5')
+  await expect(modal.getByTestId('cobro-alerta-limite')).toBeVisible()
+  await pausaHumana(page)
+  await page.keyboard.press('Enter')
+
+  const pasoPIN = modal.getByTestId('cobro-pin')
+  await expect(pasoPIN).toBeVisible()
+  const campoPin = pasoPIN.getByLabel('PIN del Dueño')
+  await expect(campoPin).toHaveAttribute('type', 'password')
+  await expect(campoPin).toBeFocused()
+
+  const errAntes = await tonosError(page)
+  await campoPin.fill('9999')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => tonosError(page)).toBeGreaterThan(errAntes)
+  await expect(pasoPIN).toBeVisible()
+  await expect(modal.getByRole('alert')).toContainText(/PIN incorrecto/i)
+
+  await campoPin.fill(PIN_E2E)
+  await page.keyboard.press('Enter')
+  await expect(modal).toHaveCount(0)
+  expect(await saldoClienteAPI(page, marta.id)).toBe(2_300_000)
+
+  // 2) Mixto dentro del límite: $3.500 efectivo + $1.500 fiado (si límite subiera a $25.000, acá con cliente nuevo).
+  const pedro = await crearClienteAPI(page, {
+    nombre: `Pedro Mixto ${Date.now()}`,
+    limite_centavos: 2_000_000,
+    saldo_inicial_centavos: 1_800_000,
+  })
+  await escanearConLector(page, ean5000)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$5.000')
+  await pausaHumana(page)
+  await page.keyboard.press('w')
+  await teclearHumano(modalW.getByLabel('Buscar cliente'), 'Pedro Mixto')
+  await expect(modalW.getByTestId('cliente-opcion').first()).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(modalW).toHaveCount(0)
+
+  await pausaHumana(page)
+  await page.keyboard.press(' ')
+  await expect(modal).toBeVisible()
+  await pausaHumana(page)
+  await page.keyboard.press('5')
+  await modal.getByRole('button', { name: /Combinar con Efectivo/i }).click()
+  await modal.getByLabel('Monto fiado').fill('1500')
+  await pausaHumana(page)
+  await page.keyboard.press('j')
+  await pausaHumana(page)
+  await page.keyboard.press('Enter')
+  await expect(modal).toHaveCount(0)
+  await expect(modal.getByTestId('cobro-pin')).toHaveCount(0)
+  expect(await saldoClienteAPI(page, pedro.id)).toBe(1_950_000)
+})
+
+// CP-43 (RF-40): el cobro nunca redondea el total del ticket ($1.130 exacto sin línea REDONDEO).
+test('cobro: CP-43 RF-40 cobro exacto $1.130 sin redondeo', async ({ page }) => {
+  await prepararCajaCobro(page)
+  const ean1130 = '7798001000102'
+  await asegurarProducto(page, { nombre: 'Pan CP43', precioCentavos: 113_000, codigos: [{ codigo: ean1130 }] })
+  const posts = capturarPosts(page)
+
+  await escanearConLector(page, ean1130)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.130')
+  await expect(page.getByText('REDONDEO')).toHaveCount(0)
+
+  await pausaHumana(page)
+  await page.keyboard.press(' ')
+  const modal = page.getByRole('dialog', { name: 'Cobrar venta' })
+  await expect(modal).toBeVisible()
+  await pausaHumana(page)
+  await page.keyboard.press('1')
+  await pausaHumana(page)
+  await page.keyboard.press('j')
+  await pausaHumana(page)
+  await page.keyboard.press('Enter')
+  await expect(modal).toHaveCount(0)
+
+  const cobro = posts.filter((p) => p.ruta === '/api/caja/ticket/cobrar').at(-1)
+  expect(cobro?.cuerpo).toMatchObject({
+    pagos: [{ medio: 'EFECTIVO', monto_centavos: 113_000, efectivo_recibido_centavos: 113_000 }],
+  })
+  await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$1.130')
+})
+
+// F11 (@PC-1 HU-17) + ayuda H + medios 2/3/4 deshabilitados en ModalCobro.
+test('cobro: F11 @PC-1 HU-17 cancelar con motivo y vacío, ayuda H y medios 2/3/4 deshabilitados', async ({ page }) => {
+  await prepararCajaCobro(page)
+  const espAntes = await efectivoEsperadoAPI(page)
+
+  // 1) Con 3 ítems: F11 abre diálogo Cancelar ticket, letras escriben motivo sin disparar comandos.
+  await escanearConLector(page, EAN_COCA)
+  await escanearConLector(page, EAN_COCA)
+  await escanearConLector(page, EAN_COCA)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$4.500')
+
+  await pausaHumana(page)
+  await page.keyboard.press('F11')
+  const modalCancel = page.getByRole('dialog', { name: 'Cancelar ticket' })
+  await expect(modalCancel).toBeVisible()
+  await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
+  const motivo = modalCancel.getByLabel('Motivo de cancelación')
+  await expect(motivo).toBeFocused()
+
+  const errAntes = await tonosError(page)
+  await page.keyboard.press('Enter')
+  await expect.poll(() => tonosError(page)).toBeGreaterThan(errAntes)
+  await expect(modalCancel).toBeVisible()
+
+  await teclearHumano(motivo, 'Cliente se olvidó la billetera')
+  await expect(motivo).toHaveValue('Cliente se olvidó la billetera')
+  await expect(page.getByTestId('panel-busqueda')).toHaveCount(0)
+  await page.keyboard.press('Enter')
+  await expect(modalCancel).toHaveCount(0)
+  await expect(page.getByTestId('ticket-item')).toHaveCount(0)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$0')
+  expect(await efectivoEsperadoAPI(page)).toBe(espAntes)
+
+  // 2) Vaciado con Supr (0 ítems activos): F11 cancela directo sin diálogo de motivo.
+  await escanearConLector(page, EAN_COCA)
+  await expect(page.getByTestId('ticket-item')).toHaveCount(1)
+  await page.keyboard.press('Delete')
+  await expect(page.getByTestId('ticket-item')).toHaveCount(0)
+  await pausaHumana(page)
+  await page.keyboard.press('F11')
+  await expect(page.getByRole('dialog', { name: 'Cancelar ticket' })).toHaveCount(0)
+
+  // 3) En ModalCobro: medios 2/3/4 deshabilitados; en ayuda H: acciones de T-PC1-16 habilitadas y P Escaneo aún no.
+  await escanearConLector(page, EAN_COCA)
+  await expect(page.getByTestId('ticket-item')).toHaveCount(1)
+  await pausaHumana(page)
+  await page.keyboard.press(' ')
+  const modal = page.getByRole('dialog', { name: 'Cobrar venta' })
+  await expect(modal).toBeVisible()
+  for (const medio of ['Transferencia', 'QR', 'Tarjeta']) {
+    const btn = modal.getByRole('button', { name: new RegExp(medio, 'i') })
+    await expect(btn).toBeDisabled()
+  }
+  await page.keyboard.press('Escape')
+  await expect(modal).toHaveCount(0)
+
+  await pausaHumana(page)
+  await page.keyboard.press('h')
+  const ayuda = page.getByRole('dialog', { name: 'Ayuda de teclas' })
+  await expect(ayuda).toBeVisible()
+  for (const accion of ['cobrar', 'cancelar_ticket', 'billete_1000', 'billete_2000', 'billete_10000', 'billete_20000', 'justo', 'confirmar_imprimir']) {
+    const fila = ayuda.locator(`[data-testid="ayuda-fila"][data-accion="${accion}"]`)
+    await expect(fila).not.toContainText('Próximamente')
+    await expect(fila).not.toHaveAttribute('aria-disabled', 'true')
+  }
+  await expect(ayuda.locator('[data-testid="ayuda-fila"][data-accion="reimprimir_ultimo"]')).toContainText('Próximamente')
+  await page.keyboard.press('Escape')
+})

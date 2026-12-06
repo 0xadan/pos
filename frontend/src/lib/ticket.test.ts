@@ -71,6 +71,30 @@
 //     productoId: number
 //     multiplicador?: number
 //   }
+//   // T-PC1-16 (RF-05, RF-06, RF-47, RF-71, RN-21, RNF-03, RNF-09, RNF-12, RNF-15):
+//   export interface PagoCobroTicket {
+//     id: number
+//     ventaId: number
+//     turnoId: number
+//     medio: 'EFECTIVO' | 'FIADO'
+//     montoCentavos: number
+//     vueltoCentavos: number
+//     estado: string
+//     autorizadoPor: number | null
+//     createdAt: string
+//   }
+//   export interface PedidoCobrar {
+//     pagos: Array<{ medio: 'EFECTIVO' | 'FIADO'; montoCentavos: number; efectivoRecibidoCentavos?: number | null }>
+//     imprimir?: boolean
+//     pin?: string
+//   }
+//   export interface ResultadoCobroTicket {
+//     venta: VentaTicket
+//     pagos: PagoCobroTicket[]
+//     vueltoCentavos: number
+//     efectivoRecibidoCentavos: number
+//     imprimir: boolean
+//   }
 //   export interface ClienteTicket {
 //     obtener(): Promise<VentaTicket | null>
 //     escanear(p: PedidoEscanear): Promise<VentaTicket>
@@ -79,6 +103,8 @@
 //     listarCategoriasActivas(): Promise<CategoriaActiva[]>
 //     agregarPesable(p: PedidoAgregarPesable): Promise<VentaTicket>
 //     agregarProducto(p: PedidoAgregarProducto): Promise<VentaTicket>
+//     cobrar?(p: PedidoCobrar): Promise<ResultadoCobroTicket>
+//     cancelar?(motivo?: string): Promise<VentaTicket>
 //   }
 //   export function crearClienteTicket(api: Api): ClienteTicket
 import { describe, expect, it, vi } from 'vitest'
@@ -469,6 +495,172 @@ describe('ticket API: agregarProducto', () => {
     const fRed = fetchFalso(new TypeError('Failed to fetch'), respuesta(200, { venta: VENTA_JSON }))
     const errRed = await capturar(cliente(fRed).agregarProducto({ productoId: 25, multiplicador: 2 }))
     expect(errRed.codigo).toBe('sin_conexion')
+    expect(fRed).toHaveBeenCalledTimes(1)
+  })
+})
+
+// RF-05, RF-06, RF-47, RF-71, RN-21, RNF-03, RNF-09, RNF-12, RNF-15 (T-PC1-16):
+// POST /api/caja/ticket/cobrar y POST /api/caja/ticket/cancelar en centavos
+// enteros, errores 400/403/409 y cero reintentos offline.
+describe('ticket API: cobrar y cancelar F11 (T-PC1-16)', () => {
+  const VENTA_CONFIRMADA_JSON = { ...VENTA_JSON, estado: 'Confirmada', total_bruto_centavos: 495_000, total_final_centavos: 495_000 }
+  const VENTA_CANCELADA_JSON = { ...VENTA_JSON, estado: 'Cancelada', motivo_cancelacion: 'Cliente desistió' }
+
+  it('POST /api/caja/ticket/cobrar envía tramos en centavos, imprimir y pin opcional; mapea ResultadoCobroTicket', async () => {
+    const f = fetchFalso(
+      respuesta(200, {
+        venta: VENTA_CONFIRMADA_JSON,
+        pagos: [
+          {
+            id: 12,
+            venta_id: 10,
+            turno_id: 2,
+            medio: 'EFECTIVO',
+            monto_centavos: 495_000,
+            vuelto_centavos: 5_000,
+            estado: 'APROBADO',
+            autorizado_por: null,
+            created_at: '2026-12-05T15:00:00.000Z',
+          },
+        ],
+        vuelto_centavos: 5_000,
+        efectivo_recibido_centavos: 500_000,
+        imprimir: false,
+      }),
+      respuesta(200, {
+        venta: { ...VENTA_CONFIRMADA_JSON, total_bruto_centavos: 600_000, total_final_centavos: 600_000 },
+        pagos: [
+          {
+            id: 13,
+            venta_id: 10,
+            turno_id: 2,
+            medio: 'FIADO',
+            monto_centavos: 600_000,
+            vuelto_centavos: 0,
+            estado: 'APROBADO',
+            autorizado_por: 1,
+            created_at: '2026-12-05T15:01:00.000Z',
+          },
+        ],
+        vuelto_centavos: 0,
+        efectivo_recibido_centavos: 0,
+        imprimir: true,
+      }),
+    )
+    const c = cliente(f)
+
+    const res1 = await c.cobrar!({
+      pagos: [{ medio: 'EFECTIVO', montoCentavos: 495_000, efectivoRecibidoCentavos: 500_000 }],
+      imprimir: false,
+    })
+    expect(f.mock.calls[0][0]).toBe('/api/caja/ticket/cobrar')
+    expect(f.mock.calls[0][1]?.method).toBe('POST')
+    expect(JSON.parse(String(f.mock.calls[0][1]?.body))).toEqual({
+      pagos: [{ medio: 'EFECTIVO', monto_centavos: 495_000, efectivo_recibido_centavos: 500_000 }],
+      imprimir: false,
+    })
+    expect(res1.vueltoCentavos).toBe(5_000)
+    expect(res1.efectivoRecibidoCentavos).toBe(500_000)
+    expect(res1.imprimir).toBe(false)
+    expect(res1.venta.estado).toBe('Confirmada')
+    expect(res1.pagos[0]).toEqual({
+      id: 12,
+      ventaId: 10,
+      turnoId: 2,
+      medio: 'EFECTIVO',
+      montoCentavos: 495_000,
+      vueltoCentavos: 5_000,
+      estado: 'APROBADO',
+      autorizadoPor: null,
+      createdAt: '2026-12-05T15:00:00.000Z',
+    })
+
+    const res2 = await c.cobrar!({
+      pagos: [{ medio: 'FIADO', montoCentavos: 600_000 }],
+      imprimir: true,
+      pin: '7391',
+    })
+    expect(JSON.parse(String(f.mock.calls[1][1]?.body))).toEqual({
+      pagos: [{ medio: 'FIADO', monto_centavos: 600_000 }],
+      imprimir: true,
+      pin: '7391',
+    })
+    expect(res2.imprimir).toBe(true)
+    expect(res2.pagos[0].autorizadoPor).toBe(1)
+  })
+
+  it('cobrar valida localmente enteros, propaga 400/403/409 y no reintenta POST offline', async () => {
+    const fNoLlamar = fetchFalso(respuesta(200, {}))
+    const cNoLlamar = cliente(fNoLlamar)
+    for (const malo of [
+      { pagos: [] },
+      { pagos: [{ medio: 'EFECTIVO' as const, montoCentavos: 0, efectivoRecibidoCentavos: 0 }] },
+      { pagos: [{ medio: 'EFECTIVO' as const, montoCentavos: 100.5, efectivoRecibidoCentavos: 100 }] },
+      { pagos: [{ medio: 'EFECTIVO' as const, montoCentavos: 200_000, efectivoRecibidoCentavos: 100_000 }] },
+      { pagos: [{ medio: 'FIADO' as const, montoCentavos: 100_000, efectivoRecibidoCentavos: 100_000 }] },
+      {
+        pagos: [
+          { medio: 'EFECTIVO' as const, montoCentavos: 50_000, efectivoRecibidoCentavos: 50_000 },
+          { medio: 'EFECTIVO' as const, montoCentavos: 50_000, efectivoRecibidoCentavos: 50_000 },
+        ],
+      },
+    ]) {
+      const e = await capturar(cNoLlamar.cobrar!(malo))
+      expect(e.codigo).toBe('datos_invalidos')
+    }
+    expect(fNoLlamar).not.toHaveBeenCalled()
+
+    for (const [estado, codigo] of [
+      [400, 'pin_formato'],
+      [403, 'pin_incorrecto'],
+      [409, 'pin_requerido'],
+      [409, 'cliente_requerido'],
+      [409, 'sin_turno'],
+      [409, 'ticket_vacio'],
+      [409, 'falta_dueno'],
+      [409, 'ticket_modificado'],
+    ] as const) {
+      const fErr = fetchFalso(respuesta(estado, { error: { codigo, mensaje: 'Mensaje de dominio.' } }))
+      const e = await capturar(
+        cliente(fErr).cobrar!({ pagos: [{ medio: 'EFECTIVO', montoCentavos: 100_000, efectivoRecibidoCentavos: 100_000 }] }),
+      )
+      expect(e.estado).toBe(estado)
+      expect(e.codigo).toBe(codigo)
+    }
+
+    const fRed = fetchFalso(new TypeError('Failed to fetch'), respuesta(200, {}))
+    const eRed = await capturar(
+      cliente(fRed).cobrar!({ pagos: [{ medio: 'EFECTIVO', montoCentavos: 100_000, efectivoRecibidoCentavos: 100_000 }] }),
+    )
+    expect(eRed.codigo).toBe('sin_conexion')
+    expect(fRed).toHaveBeenCalledTimes(1)
+  })
+
+  it('POST /api/caja/ticket/cancelar envía motivo opcional, valida <= 500 chars y no reintenta offline', async () => {
+    const f = fetchFalso(
+      respuesta(200, { venta: null, cancelada: VENTA_CANCELADA_JSON }),
+      respuesta(200, { venta: null, cancelada: { ...VENTA_JSON, estado: 'Cancelada', motivo_cancelacion: null } }),
+    )
+    const c = cliente(f)
+
+    const c1 = await c.cancelar!('  Cliente desistió  ')
+    expect(f.mock.calls[0][0]).toBe('/api/caja/ticket/cancelar')
+    expect(f.mock.calls[0][1]?.method).toBe('POST')
+    expect(JSON.parse(String(f.mock.calls[0][1]?.body))).toEqual({ motivo: 'Cliente desistió' })
+    expect(c1.estado).toBe('Cancelada')
+
+    const c2 = await c.cancelar!()
+    expect(JSON.parse(String(f.mock.calls[1][1]?.body))).toEqual({})
+    expect(c2.estado).toBe('Cancelada')
+
+    const fNoLlamar = fetchFalso()
+    const eLargo = await capturar(cliente(fNoLlamar).cancelar!('a'.repeat(501)))
+    expect(eLargo.codigo).toBe('datos_invalidos')
+    expect(fNoLlamar).not.toHaveBeenCalled()
+
+    const fRed = fetchFalso(new TypeError('Failed to fetch'), respuesta(200, {}))
+    const eRed = await capturar(cliente(fRed).cancelar!('Se cortó la luz'))
+    expect(eRed.codigo).toBe('sin_conexion')
     expect(fRed).toHaveBeenCalledTimes(1)
   })
 })

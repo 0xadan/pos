@@ -4,11 +4,11 @@
 // RN-20 (una ráfaga viaja con origen 'lector'), RF-31 (sonido de error al
 // ignorar una lectura), RNF-01 (< 300 ms desde el Enter), sección 11
 // (indicador de modo) y la protección para códigos con letras (Parada 1).
-// CP-25, CP-37 (parcial: genérico y fondo fijo; el cobro real lo suma
-// T-PC1-16), CP-38 y CP-01 con lector; @PC-1 HU-01 "Letras en modo
-// Búsqueda no disparan comandos", "El lector no cambia el total durante el
-// cobro" (parcial), "Código inexistente" (segunda mitad) y "Multiplicador,
-// genérico…". Plan T-PC1-11, "Playwright". T-PC1-11.
+// CP-25, CP-37 (completo: genérico, fondo fijo, ModalCobro real en selector/
+// efectivo/fiado/PIN y ModalCancelarTicket F11), CP-38 y CP-01 con lector;
+// @PC-1 HU-01 "Letras en modo Búsqueda no disparan comandos", "El lector no
+// cambia el total durante el cobro", "Código inexistente" (segunda mitad) y
+// "Multiplicador, genérico…". Plan T-PC1-11 / T-PC1-16.
 // T-PC1-13 (RF-01, RF-30): CP-25 con resultados, panel de búsqueda sin el
 // aviso provisorio y V habilitada en la ayuda H.
 //
@@ -38,6 +38,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
   EAN_COCA,
+  ORIGEN,
   PRODUCTO_REXONA,
   abrirEmparejada,
   asegurarCocaCola,
@@ -55,6 +56,7 @@ import {
 test.describe.configure({ mode: 'serial' })
 
 const AVISO_MODAL = 'Cerrá esta ventana antes de escanear.'
+const AVISO_COBRO = 'Terminá el cobro antes de escanear'
 const AVISO_SIN_TURNO = 'Abrí la caja con F antes de escanear.'
 const TXT_NO_DISPONIBLE = 'Todavía no está disponible.'
 const TXT_RESULTADOS = 'Los resultados llegan en una próxima versión.'
@@ -679,4 +681,118 @@ test('modos: lectura mientras se confirma el alta rápida avisa', async ({ page 
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
   await expect(page.getByTestId('ticket-item').first()).toContainText('Gamma')
   await page.unroute('**/api/caja/ticket/producto-rapido')
+})
+
+// CP-37 RN-15 RF-27 RF-31 @PC-1 HU-01 "El lector no cambia el total durante el
+// cobro" (completo sobre ModalCobro real, T-PC1-16): al escanear dentro de
+// selector de medios, efectivo (con importe parcial), fiado y subpaso PIN
+// (type="password"), se ignora con AVISO_COBRO y tonosError, sin POST escanear
+// y sin cambiar total ni campos; también se ignora en ModalCancelarTicket (F11).
+test('modos: CP-37 lector ignorado en ModalCobro real (selector, efectivo, fiado, PIN) y en F11', async ({ page }) => {
+  await cajaLista(page)
+  const cliRes = await page.request.post('/api/clientes', {
+    headers: { Origin: ORIGEN },
+    data: {
+      nombre: `Cliente CP37 ${Date.now()}`,
+      telefono: null,
+      doc_nro: null,
+      limite_centavos: 2_000_000,
+      saldo_inicial_centavos: 1_900_000,
+    },
+  })
+  expect(cliRes.status()).toBe(201)
+
+  await ticketConCoca(page)
+  await page.keyboard.press('w')
+  const modalW = page.getByRole('dialog', { name: 'Asignar cliente' })
+  await teclearHumano(modalW.getByLabel('Buscar cliente'), 'Cliente CP37')
+  await expect(modalW.getByTestId('cliente-opcion').first()).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(modalW).toHaveCount(0)
+
+  const posts = capturarPosts(page)
+
+  // 1) Selector de medios: lectura ignorada con AVISO_COBRO.
+  await pausaHumana(page)
+  await page.keyboard.press(' ')
+  const modal = page.getByRole('dialog', { name: 'Cobrar venta' })
+  await expect(modal).toBeVisible()
+  await expect(indicador(page)).toHaveText('MODAL')
+  await expect(modal.getByTestId('cobro-selector')).toBeVisible()
+
+  const tonos1 = await tonosError(page)
+  await escanearConLector(page, EAN_COCA)
+  await expect(avisoLector(page)).toHaveText(AVISO_COBRO)
+  await expect.poll(() => tonosError(page)).toBeGreaterThan(tonos1)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
+
+  // 2) Subpanel Efectivo con importe parcial: no contamina "Efectivo recibido".
+  await pausaHumana(page)
+  await page.keyboard.press('1')
+  const recibido = modal.getByLabel('Efectivo recibido')
+  await expect(recibido).toBeFocused()
+  await teclearHumano(recibido, '2')
+  const tonos2 = await tonosError(page)
+  await escanearConLector(page, EAN_COCA)
+  await expect(avisoLector(page)).toHaveText(AVISO_COBRO)
+  await expect.poll(() => tonosError(page)).toBeGreaterThan(tonos2)
+  await expect(recibido).toHaveValue('2')
+  await expect(modal).toBeVisible()
+
+  // Volver al selector para pasar a Fiado y subpaso PIN.
+  await page.keyboard.press('Escape')
+  await expect(modal).toHaveCount(0)
+  await pausaHumana(page)
+  await page.keyboard.press(' ')
+  await expect(modal.getByTestId('cobro-selector')).toBeVisible()
+
+  // 3) Subpanel Fiado: lector ignorado con AVISO_COBRO.
+  await pausaHumana(page)
+  await page.keyboard.press('5')
+  await expect(modal.getByTestId('cobro-fiado')).toBeVisible()
+  const tonos3 = await tonosError(page)
+  await escanearConLector(page, EAN_COCA)
+  await expect(avisoLector(page)).toHaveText(AVISO_COBRO)
+  await expect.poll(() => tonosError(page)).toBeGreaterThan(tonos3)
+
+  // 4) Subpaso PIN (type="password"): lector ignorado y el código NO entra al campo PIN.
+  await page.keyboard.press('Enter')
+  const pasoPIN = modal.getByTestId('cobro-pin')
+  await expect(pasoPIN).toBeVisible()
+  const campoPin = pasoPIN.getByLabel('PIN del Dueño')
+  await expect(campoPin).toHaveAttribute('type', 'password')
+  await teclearHumano(campoPin, '73')
+  const tonos4 = await tonosError(page)
+  await escanearConLector(page, EAN_COCA)
+  await expect(avisoLector(page)).toHaveText(AVISO_COBRO)
+  await expect.poll(() => tonosError(page)).toBeGreaterThan(tonos4)
+  await expect(campoPin).toHaveValue('73')
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
+
+  await page.keyboard.press('Escape')
+  await expect(modal).toHaveCount(0)
+
+  // 5) ModalCancelarTicket (F11): lector ignorado con AVISO_MODAL, letras escriben motivo.
+  await pausaHumana(page)
+  await page.keyboard.press('F11')
+  const modalCancel = page.getByRole('dialog', { name: 'Cancelar ticket' })
+  await expect(modalCancel).toBeVisible()
+  const motivo = modalCancel.getByLabel('Motivo de cancelación')
+  await teclearHumano(motivo, 'error')
+  const tonos5 = await tonosError(page)
+  await escanearConLector(page, EAN_COCA)
+  await expect(avisoLector(page)).toHaveText(AVISO_MODAL)
+  await expect.poll(() => tonosError(page)).toBeGreaterThan(tonos5)
+  await expect(motivo).toHaveValue('error')
+
+  await page.keyboard.press('Escape')
+  await expect(modalCancel).toHaveCount(0)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
+  expect(posts.filter((p) => p.ruta === '/api/caja/ticket/escanear')).toEqual([])
+
+  await limpiarTicketSiExiste(page)
+  await page.request.post('/api/caja/ticket/cliente', {
+    headers: { Origin: ORIGEN },
+    data: { cliente_id: null },
+  })
 })

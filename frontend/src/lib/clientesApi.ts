@@ -1,11 +1,13 @@
 // Cliente HTTP de clientes, cuenta corriente, deudores, features y efectivo
-// esperado del turno (RF-05, RF-21, RF-71, RN-22, RNF-03, RNF-09, RNF-12).
-// Sin reintentos automáticos en POST. Plan T-PC1-15.
-import { ErrorApi, type Api } from './api'
+// esperado del turno (RF-05, RF-21, RF-47, RF-71, RN-22, RNF-03, RNF-09, RNF-12).
+// Sin reintentos automáticos en POST. Plan T-PC1-15 / T-PC1-16.
+import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
 import { MAX_IMPORTE_CENTAVOS } from './dinero'
 
 export type EstadoDeuda = 'sin_deuda' | 'dentro_limite' | 'limite_superado'
 export type TipoMovimientoCC = 'CARGO' | 'PAGO' | 'AJUSTE' | 'SALDO_INICIAL'
+export type ImpresionModo = 'siempre' | 'nunca' | 'preguntar'
+export type ImpresionDefault = 'no_imprimir' | 'imprimir'
 
 export interface Cliente {
   id: number
@@ -65,6 +67,8 @@ export interface EfectivoEsperadoTurno {
 
 export interface FeaturesCaja {
   fiadoEnabled: boolean
+  impresionModo: ImpresionModo
+  impresionDefault: ImpresionDefault
 }
 
 export interface ResultadoMovimientosCliente {
@@ -275,8 +279,23 @@ function validarDatosBase(p: PedidoActualizarCliente): {
 export function crearClienteClientesApi(api: Api): ClienteClientesApi {
   return {
     async obtenerFeatures() {
-      const r = await api.pedir<{ fiado_enabled: boolean }>('GET', '/api/caja/features')
-      return { fiadoEnabled: r.fiado_enabled }
+      const r = await api.pedir<{
+        fiado_enabled?: unknown
+        impresion_modo?: unknown
+        impresion_default?: unknown
+      }>('GET', '/api/caja/features')
+      if (
+        typeof r.fiado_enabled !== 'boolean' ||
+        (r.impresion_modo !== 'siempre' && r.impresion_modo !== 'nunca' && r.impresion_modo !== 'preguntar') ||
+        (r.impresion_default !== 'no_imprimir' && r.impresion_default !== 'imprimir')
+      ) {
+        throw new ErrorApi('error_interno', MENSAJE_GENERICO, 200)
+      }
+      return {
+        fiadoEnabled: r.fiado_enabled,
+        impresionModo: r.impresion_modo,
+        impresionDefault: r.impresion_default,
+      }
     },
 
     async obtenerEfectivoEsperado() {

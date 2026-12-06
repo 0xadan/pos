@@ -95,7 +95,40 @@ type Pago struct {
 	MontoCentavos  dinero.Centavos
 	VueltoCentavos dinero.Centavos
 	Estado         string
+	AprobadoManual bool
+	AutorizadoPor  *int64
 	CreatedAt      time.Time
+}
+
+// TramoPagoVenta es un tramo de cobro de una venta en caja (RF-06, RF-21).
+type TramoPagoVenta struct {
+	Medio                    string
+	MontoCentavos            dinero.Centavos
+	EfectivoRecibidoCentavos *dinero.Centavos
+}
+
+// PedidoCobroVentaTx es el pedido recibido por contabilidad dentro de la
+// transacción de cobro de pos (efectivo y/o fiado, RF-06, RF-21, RF-40).
+type PedidoCobroVentaTx struct {
+	VentaID            int64
+	TurnoID            int64
+	UsuarioID          int64
+	ClienteID          *int64
+	TotalFinalCentavos dinero.Centavos
+	Tramos             []TramoPagoVenta
+	AutorizadoPor      *int64
+}
+
+// ResultadoCobroVenta devuelve los pagos, el cargo en CC (si hubo fiado) y los
+// totales netos verificados sin redondeo (RF-40).
+type ResultadoCobroVenta struct {
+	Pagos                    []Pago
+	MovimientoCC             *MovimientoCC
+	Cliente                  *Cliente
+	EfectivoRecibidoCentavos dinero.Centavos
+	VueltoCentavos           dinero.Centavos
+	MontoFiadoCentavos       dinero.Centavos
+	SuperoLimite             bool
 }
 
 // Deudor representa a un cliente activo con deuda para la lista semanal (RF-71).
@@ -314,4 +347,93 @@ func CalcularDiasDeudaBA(ultimoMov, ahora time.Time) int {
 		return 0
 	}
 	return dias
+}
+
+// ValidarCobroVenta valida los tramos de pago (EFECTIVO y/o FIADO) de una
+// venta sin redondear ningún importe (RF-06, RF-21, RF-40, RF-71, RNF-12).
+func ValidarCobroVenta(p PedidoCobroVentaTx) (ResultadoCobroVenta, error) {
+	if p.VentaID <= 0 || p.TurnoID <= 0 || p.UsuarioID <= 0 {
+		return ResultadoCobroVenta{}, DatosInvalidos("Los datos de la venta o del turno no son válidos.")
+	}
+	if p.TotalFinalCentavos <= 0 || p.TotalFinalCentavos > dinero.MaxImporteCentavos {
+		return ResultadoCobroVenta{}, DatosInvalidos("El total a cobrar tiene que ser mayor a $0 y hasta $100.000.000.")
+	}
+	if len(p.Tramos) == 0 {
+		return ResultadoCobroVenta{}, DatosInvalidos("Elegí al menos un medio de pago.")
+	}
+
+	vistos := make(map[string]bool, len(p.Tramos))
+	pagos := make([]Pago, 0, len(p.Tramos))
+	var (
+		suma             dinero.Centavos
+		efectivoRecibido dinero.Centavos
+		vueltoTotal      dinero.Centavos
+		montoFiado       dinero.Centavos
+	)
+
+	for _, tr := range p.Tramos {
+		if tr.Medio != "EFECTIVO" && tr.Medio != "FIADO" {
+			return ResultadoCobroVenta{}, DatosInvalidos("Ese medio de pago no está habilitado.")
+		}
+		if vistos[tr.Medio] {
+			return ResultadoCobroVenta{}, DatosInvalidos("No podés repetir el mismo medio de pago.")
+		}
+		vistos[tr.Medio] = true
+
+		if tr.MontoCentavos <= 0 || tr.MontoCentavos > dinero.MaxImporteCentavos {
+			return ResultadoCobroVenta{}, DatosInvalidos("El monto de cada pago tiene que ser mayor a $0 y hasta $100.000.000.")
+		}
+
+		var vueltoTramo dinero.Centavos
+		switch tr.Medio {
+		case "EFECTIVO":
+			if tr.EfectivoRecibidoCentavos == nil {
+				return ResultadoCobroVenta{}, DatosInvalidos("Indicá el efectivo recibido.")
+			}
+			rec := *tr.EfectivoRecibidoCentavos
+			if rec < tr.MontoCentavos {
+				return ResultadoCobroVenta{}, DatosInvalidos("El efectivo recibido no puede ser menor al monto a cobrar.")
+			}
+			if rec > dinero.MaxImporteCentavos {
+				return ResultadoCobroVenta{}, DatosInvalidos("El efectivo recibido no puede superar $100.000.000.")
+			}
+			vueltoTramo = rec - tr.MontoCentavos
+			efectivoRecibido = rec
+			vueltoTotal = vueltoTramo
+		case "FIADO":
+			if tr.EfectivoRecibidoCentavos != nil {
+				return ResultadoCobroVenta{}, DatosInvalidos("El pago fiado no lleva efectivo recibido.")
+			}
+			if p.ClienteID == nil || *p.ClienteID <= 0 {
+				return ResultadoCobroVenta{}, DatosInvalidos("Elegí un cliente válido para cobrar con fiado.")
+			}
+			montoFiado = tr.MontoCentavos
+		}
+
+		if suma > dinero.MaxImporteCentavos-tr.MontoCentavos {
+			return ResultadoCobroVenta{}, DatosInvalidos("La suma de los pagos supera el tope permitido.")
+		}
+		suma += tr.MontoCentavos
+
+		ventaID := p.VentaID
+		pagos = append(pagos, Pago{
+			VentaID:        &ventaID,
+			TurnoID:        p.TurnoID,
+			Medio:          tr.Medio,
+			MontoCentavos:  tr.MontoCentavos,
+			VueltoCentavos: vueltoTramo,
+			Estado:         "APROBADO",
+		})
+	}
+
+	if suma != p.TotalFinalCentavos {
+		return ResultadoCobroVenta{}, DatosInvalidos("La suma de los pagos tiene que ser igual al total del ticket.")
+	}
+
+	return ResultadoCobroVenta{
+		Pagos:                    pagos,
+		EfectivoRecibidoCentavos: efectivoRecibido,
+		VueltoCentavos:           vueltoTotal,
+		MontoFiadoCentavos:       montoFiado,
+	}, nil
 }

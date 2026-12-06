@@ -1,10 +1,10 @@
-// RF-21 (ABM clientes, SALDO_INICIAL sin turno, cobro CC en efectivo como PAGO
-// del turno), RF-05 (offline), RF-20 (turno abierto), RF-46 / RN-21 (sin filas
-// extra en log_auditoria), RF-71 (límite, lista semanal de deudores >= 7 días),
-// RN-22 (efectivo esperado), CP-29, @PC-1 HU-07, RNF-03, RNF-10 (fiado_enabled),
-// RNF-12 (enteros en centavos), RNF-14, RNF-15 (UTC y días BA): pruebas de
-// integración del servicio de clientes y cuenta corriente con SQLite temporal y
-// reloj falso. Plan T-PC1-15.
+// RF-06, RF-21 (ABM clientes, SALDO_INICIAL sin turno, cobro CC en efectivo y cobro
+// de venta EFECTIVO/FIADO como PAGO del turno), RF-05 (offline), RF-20 (turno abierto),
+// RF-40 (sin redondeo), RF-46 / RN-21 (sin filas extra en log_auditoria), RF-71 (límite,
+// lista semanal de deudores >= 7 días), RN-22 (efectivo esperado), CP-29, CP-34, CP-43,
+// @PC-1 HU-07, RNF-03, RNF-10 (fiado_enabled), RNF-12 (enteros en centavos), RNF-14,
+// RNF-15 (UTC y días BA): pruebas de integración del servicio de clientes y cuenta
+// corriente con SQLite temporal y reloj falso. Plan T-PC1-15 y T-PC1-16.
 //
 // Contrato que asumen estas pruebas (backend/internal/contabilidad/servicio + dominio):
 //
@@ -30,6 +30,7 @@
 //		func (s *Servicio) MovimientosCliente(ctx context.Context, id int64) (dominio.Cliente, []dominio.MovimientoCC, error)
 //		func (s *Servicio) ListarDeudores(ctx context.Context, minDias int) ([]dominio.Deudor, error)
 //		func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p dominio.PedidoCobroCC) (dominio.ResultadoCobroCC, error)
+//		func (s *Servicio) RegistrarCobroVentaEnTx(ctx context.Context, tx db.Ejecutor, p dominio.PedidoCobroVentaTx) (dominio.ResultadoCobroVenta, error) // T-PC1-16
 //		func (s *Servicio) EfectivoEsperadoTurnoAbierto(ctx context.Context) (dominio.EfectivoEsperadoTurno, error)
 //		func (s *Servicio) ResumenClienteEn(ctx context.Context, q db.Ejecutor, clienteID int64) (dominio.Cliente, bool, error)
 package servicio_test
@@ -318,5 +319,198 @@ func TestServicioClientes_CobroCC_EfectivoRN22YRechazos(t *testing.T) {
 	}
 	if _, err := eOff.svc.CobrarCuentaCorriente(conCaja(t), 1, dominio.PedidoCobroCC{MontoCentavos: 10_000}); !errors.Is(err, dominio.ErrFiadoDeshabilitado) {
 		t.Errorf("CobrarCC con fiado_enabled=false = %v; quiero ErrFiadoDeshabilitado", err)
+	}
+}
+
+// RF-06, RF-21, RF-40, RF-71, RN-21, RN-22, CP-29, CP-34, CP-43, @PC-1 HU-07,
+// RNF-08, RNF-10, RNF-12, RNF-14, Sec. 7.2 (T-PC1-16): RegistrarCobroVentaEnTx
+// dentro de la transacción de pos (EFECTIVO, FIADO, mixto, borde == límite,
+// sobre límite sin/con autorizante, fiado_enabled=false, cliente inactivo/inexistente
+// y cero redondeo).
+func TestServicioClientes_RegistrarCobroVentaEnTx(t *testing.T) {
+	e := armarClientes(t, duenoConPIN, true)
+	tu := e.abrir(2_000_000)
+
+	juan, err := e.svc.CrearCliente(conCaja(t), dominio.DatosCliente{
+		Nombre:               "Juan Pérez",
+		LimiteCentavos:       2_000_000, // $20.000
+		SaldoInicialCentavos: 1_500_000, // $15.000
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inactivo, err := e.svc.CrearCliente(conCaja(t), dominio.DatosCliente{Nombre: "Inactivo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.DarDeBajaCliente(conCaja(t), inactivo.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	sembrarVenta := func(ent *entorno, turnoID, num int64, cliID *int64, total int64) int64 {
+		t.Helper()
+		fStr := db.Fecha(ent.reloj.Ahora())
+		var cArg any
+		if cliID != nil {
+			cArg = *cliID
+		}
+		return ent.exec(`INSERT INTO venta
+			(numero_ticket, turno_id, usuario_id, dispositivo_id, cliente_id, fecha_hora, total_bruto_centavos, ajustes_centavos, total_final_centavos, estado, facturar_manual, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, 'Confirmada', 0, ?)`,
+			num, turnoID, ent.dueno, ent.caja, cArg, fStr, total, total, fStr)
+	}
+
+	// 1) EFECTIVO puro: $4.950 recibido $5.000 -> vuelto $50, sin movimiento_cc.
+	v1 := sembrarVenta(e, tu.ID, 1, nil, 495_000)
+	var res1 dominio.ResultadoCobroVenta
+	err = e.base.EnTransaccion(conCaja(t), func(tx db.Ejecutor) error {
+		var err error
+		res1, err = e.svc.RegistrarCobroVentaEnTx(conCaja(t), tx, dominio.PedidoCobroVentaTx{
+			VentaID: v1, TurnoID: tu.ID, UsuarioID: e.dueno, TotalFinalCentavos: 495_000,
+			Tramos: []dominio.TramoPagoVenta{
+				{Medio: "EFECTIVO", MontoCentavos: 495_000, EfectivoRecibidoCentavos: centPtr(500_000)},
+			},
+		})
+		return err
+	})
+	if err != nil {
+		t.Fatalf("RegistrarCobroVentaEnTx EFECTIVO: %v", err)
+	}
+	if res1.VueltoCentavos != 5_000 || res1.EfectivoRecibidoCentavos != 500_000 || res1.MontoFiadoCentavos != 0 ||
+		len(res1.Pagos) != 1 || res1.Pagos[0].Medio != "EFECTIVO" || res1.Pagos[0].MontoCentavos != 495_000 ||
+		res1.Pagos[0].VueltoCentavos != 5_000 || res1.MovimientoCC != nil || res1.SuperoLimite {
+		t.Errorf("res1 = %+v", res1)
+	}
+
+	// 2) FIADO CP-29 ($3.000 sobre $15.000 -> saldo $18.000, CARGO positivo facturado=0).
+	v2 := sembrarVenta(e, tu.ID, 2, &juan.ID, 300_000)
+	var res2 dominio.ResultadoCobroVenta
+	err = e.base.EnTransaccion(conCaja(t), func(tx db.Ejecutor) error {
+		var err error
+		res2, err = e.svc.RegistrarCobroVentaEnTx(conCaja(t), tx, dominio.PedidoCobroVentaTx{
+			VentaID: v2, TurnoID: tu.ID, UsuarioID: e.dueno, ClienteID: &juan.ID, TotalFinalCentavos: 300_000,
+			Tramos: []dominio.TramoPagoVenta{{Medio: "FIADO", MontoCentavos: 300_000}},
+		})
+		return err
+	})
+	if err != nil {
+		t.Fatalf("RegistrarCobroVentaEnTx FIADO CP-29: %v", err)
+	}
+	if res2.MovimientoCC == nil || res2.MovimientoCC.Tipo != dominio.MovCargo ||
+		res2.MovimientoCC.MontoCentavos != 300_000 || res2.MovimientoCC.Facturado ||
+		res2.Cliente == nil || res2.Cliente.SaldoCentavos != 1_800_000 ||
+		len(res2.Pagos) != 1 || res2.Pagos[0].Medio != "FIADO" || res2.Pagos[0].VueltoCentavos != 0 ||
+		res2.Pagos[0].AutorizadoPor != nil || res2.SuperoLimite {
+		t.Errorf("res2 CP-29 = %+v", res2)
+	}
+
+	// 3) CP-34 ($18.000 + $5.000 > $20.000): sin AutorizadoPor -> ErrAutorizacionRequerida sin insertar filas.
+	v3 := sembrarVenta(e, tu.ID, 3, &juan.ID, 500_000)
+	pagosAntes := e.contar("SELECT count(*) FROM pago")
+	movsAntes := e.contar("SELECT count(*) FROM movimiento_cc")
+	err = e.base.EnTransaccion(conCaja(t), func(tx db.Ejecutor) error {
+		_, err := e.svc.RegistrarCobroVentaEnTx(conCaja(t), tx, dominio.PedidoCobroVentaTx{
+			VentaID: v3, TurnoID: tu.ID, UsuarioID: e.dueno, ClienteID: &juan.ID, TotalFinalCentavos: 500_000,
+			Tramos: []dominio.TramoPagoVenta{{Medio: "FIADO", MontoCentavos: 500_000}},
+		})
+		return err
+	})
+	if !errors.Is(err, dominio.ErrAutorizacionRequerida) {
+		t.Fatalf("CP-34 sin autorizante = %v; quiero ErrAutorizacionRequerida", err)
+	}
+	if e.contar("SELECT count(*) FROM pago") != pagosAntes || e.contar("SELECT count(*) FROM movimiento_cc") != movsAntes {
+		t.Error("CP-34 sin autorizante insertó filas indebidas")
+	}
+
+	// Mixto EFECTIVO + FIADO en borde exacto: saldo $18.000 + fiado $2.000 == límite $20.000 -> OK sin AutorizadoPor!
+	// Además prueba CP-43: $1.130 efectivo (recibido $2.000 -> vuelto $870) + $2.000 fiado = $3.130 exacto sin redondeo.
+	v4 := sembrarVenta(e, tu.ID, 4, &juan.ID, 313_000)
+	var res4 dominio.ResultadoCobroVenta
+	err = e.base.EnTransaccion(conCaja(t), func(tx db.Ejecutor) error {
+		var err error
+		res4, err = e.svc.RegistrarCobroVentaEnTx(conCaja(t), tx, dominio.PedidoCobroVentaTx{
+			VentaID: v4, TurnoID: tu.ID, UsuarioID: e.dueno, ClienteID: &juan.ID, TotalFinalCentavos: 313_000,
+			Tramos: []dominio.TramoPagoVenta{
+				{Medio: "EFECTIVO", MontoCentavos: 113_000, EfectivoRecibidoCentavos: centPtr(200_000)},
+				{Medio: "FIADO", MontoCentavos: 200_000},
+			},
+		})
+		return err
+	})
+	if err != nil {
+		t.Fatalf("mixto borde == limite: %v", err)
+	}
+	if res4.VueltoCentavos != 87_000 || res4.Cliente.SaldoCentavos != 2_000_000 ||
+		res4.Cliente.EstadoDeuda != dominio.EstadoLimiteSuperado || res4.SuperoLimite || len(res4.Pagos) != 2 {
+		t.Errorf("res4 mixto = %+v", res4)
+	}
+
+	// CP-34 con AutorizadoPor: ahora Juan debe $20.000 (en el tope), nueva compra fiada de $5.000 con AutorizadoPor -> guarda autorizado_por.
+	v5 := sembrarVenta(e, tu.ID, 5, &juan.ID, 500_000)
+	var res5 dominio.ResultadoCobroVenta
+	err = e.base.EnTransaccion(conCaja(t), func(tx db.Ejecutor) error {
+		var err error
+		res5, err = e.svc.RegistrarCobroVentaEnTx(conCaja(t), tx, dominio.PedidoCobroVentaTx{
+			VentaID: v5, TurnoID: tu.ID, UsuarioID: e.dueno, ClienteID: &juan.ID, TotalFinalCentavos: 500_000,
+			Tramos:        []dominio.TramoPagoVenta{{Medio: "FIADO", MontoCentavos: 500_000}},
+			AutorizadoPor: &e.dueno,
+		})
+		return err
+	})
+	if err != nil {
+		t.Fatalf("CP-34 con autorizante: %v", err)
+	}
+	if !res5.SuperoLimite || res5.Cliente.SaldoCentavos != 2_500_000 ||
+		len(res5.Pagos) != 1 || res5.Pagos[0].AutorizadoPor == nil || *res5.Pagos[0].AutorizadoPor != e.dueno {
+		t.Errorf("res5 CP-34 = %+v", res5)
+	}
+
+	// Rechazos por cliente inactivo e inexistente.
+	v6 := sembrarVenta(e, tu.ID, 6, &inactivo.ID, 100_000)
+	if err := e.base.EnTransaccion(conCaja(t), func(tx db.Ejecutor) error {
+		_, err := e.svc.RegistrarCobroVentaEnTx(conCaja(t), tx, dominio.PedidoCobroVentaTx{
+			VentaID: v6, TurnoID: tu.ID, UsuarioID: e.dueno, ClienteID: &inactivo.ID, TotalFinalCentavos: 100_000,
+			Tramos: []dominio.TramoPagoVenta{{Medio: "FIADO", MontoCentavos: 100_000}},
+		})
+		return err
+	}); !errors.Is(err, dominio.ErrClienteInactivo) {
+		t.Errorf("cliente inactivo = %v; quiero ErrClienteInactivo", err)
+	}
+
+	noExiste := int64(999_999)
+	if err := e.base.EnTransaccion(conCaja(t), func(tx db.Ejecutor) error {
+		_, err := e.svc.RegistrarCobroVentaEnTx(conCaja(t), tx, dominio.PedidoCobroVentaTx{
+			VentaID: v6, TurnoID: tu.ID, UsuarioID: e.dueno, ClienteID: &noExiste, TotalFinalCentavos: 100_000,
+			Tramos: []dominio.TramoPagoVenta{{Medio: "FIADO", MontoCentavos: 100_000}},
+		})
+		return err
+	}); !errors.Is(err, dominio.ErrClienteNoExiste) {
+		t.Errorf("cliente inexistente = %v; quiero ErrClienteNoExiste", err)
+	}
+
+	// fiado_enabled = false: EFECTIVO sigue funcionando, FIADO falla con ErrFiadoDeshabilitado.
+	eOff := armarClientes(t, duenoConPIN, false)
+	tuOff := eOff.abrir(2_000_000)
+	fStr := db.Fecha(eOff.reloj.Ahora())
+	cliOffID := eOff.exec(`INSERT INTO cliente (nombre, limite_centavos, activo, created_at, updated_at) VALUES ('Cli', 2000000, 1, ?, ?)`, fStr, fStr)
+	vOffEf := sembrarVenta(eOff, tuOff.ID, 1, nil, 113_000)
+	if err := eOff.base.EnTransaccion(conCaja(t), func(tx db.Ejecutor) error {
+		_, err := eOff.svc.RegistrarCobroVentaEnTx(conCaja(t), tx, dominio.PedidoCobroVentaTx{
+			VentaID: vOffEf, TurnoID: tuOff.ID, UsuarioID: eOff.dueno, TotalFinalCentavos: 113_000,
+			Tramos: []dominio.TramoPagoVenta{{Medio: "EFECTIVO", MontoCentavos: 113_000, EfectivoRecibidoCentavos: centPtr(113_000)}},
+		})
+		return err
+	}); err != nil {
+		t.Errorf("EFECTIVO con fiado_enabled=false falló: %v", err)
+	}
+	vOffFi := sembrarVenta(eOff, tuOff.ID, 2, &cliOffID, 100_000)
+	if err := eOff.base.EnTransaccion(conCaja(t), func(tx db.Ejecutor) error {
+		_, err := eOff.svc.RegistrarCobroVentaEnTx(conCaja(t), tx, dominio.PedidoCobroVentaTx{
+			VentaID: vOffFi, TurnoID: tuOff.ID, UsuarioID: eOff.dueno, ClienteID: &cliOffID, TotalFinalCentavos: 100_000,
+			Tramos: []dominio.TramoPagoVenta{{Medio: "FIADO", MontoCentavos: 100_000}},
+		})
+		return err
+	}); !errors.Is(err, dominio.ErrFiadoDeshabilitado) {
+		t.Errorf("FIADO con fiado_enabled=false = %v; quiero ErrFiadoDeshabilitado", err)
 	}
 }

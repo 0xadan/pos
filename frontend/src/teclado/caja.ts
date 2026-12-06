@@ -37,6 +37,16 @@ export type AccionCaja =
   | 'abrir_cobro_cc'
   | 'cliente_anterior'
   | 'cliente_siguiente'
+  | 'abrir_cobro'
+  | 'cancelar_ticket'
+  | 'elegir_efectivo'
+  | 'elegir_fiado'
+  | 'billete_1000'
+  | 'billete_2000'
+  | 'billete_10000'
+  | 'billete_20000'
+  | 'justo'
+  | 'confirmar_imprimir'
   | 'no_disponible'
   | 'ninguna'
 
@@ -69,6 +79,12 @@ export interface ContextoCaja {
   clienteAbierto?: boolean
   /** El modal abierto es Cobro CC Alt+W (va con modalAbierto: true) (T-PC1-15). */
   cobroCCAbierto?: boolean
+  /** El modal abierto es ModalCobro Espacio (va con modalAbierto: true) (T-PC1-16). */
+  cobroAbierto?: boolean
+  /** Subestado de ModalCobro (T-PC1-16). */
+  cobroPaso?: 'selector' | 'efectivo' | 'fiado' | 'pin'
+  /** El modal abierto es ModalCancelarTicket F11 (va con modalAbierto: true) (T-PC1-16). */
+  cancelarAbierto?: boolean
   /** Feature flag fiado_enabled (default true si se omite; T-PC1-15). */
   fiadoHabilitado?: boolean
   /** El detector del lector marcó la tecla como parte de una ráfaga (T-PC1-11). */
@@ -139,6 +155,14 @@ export function parsearEntradaCodigo(texto: string): EntradaCodigo | null {
 }
 
 const BUSCAR: ReadonlySet<string> = new Set(['buscar_articulo', 'buscar_nombre', 'buscar_referencia'])
+const ACCIONES_COBRO: ReadonlySet<string> = new Set([
+  'billete_1000',
+  'billete_2000',
+  'billete_10000',
+  'billete_20000',
+  'justo',
+  'confirmar_imprimir',
+])
 
 /** Volver: la tecla del mapa; sin mapa, Alt+V (para no dejar un modal sin salida). */
 function esVolver(id: string | null, mapa: MapaTeclas | null): boolean {
@@ -163,6 +187,31 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
     if (ctx.clienteAbierto && sinMods) {
       if (t.key === 'ArrowUp') return 'cliente_anterior'
       if (t.key === 'ArrowDown') return 'cliente_siguiente'
+    }
+    if (ctx.cobroAbierto) {
+      if (ctx.cobroPaso === 'selector') {
+        if (!t.repeat && !ctx.enRafaga && sinMods) {
+          if (t.key === '1') return 'elegir_efectivo'
+          if (t.key === '5') return ctx.fiadoHabilitado !== false ? 'elegir_fiado' : 'no_disponible'
+          if (t.key === '2' || t.key === '3' || t.key === '4') return 'no_disponible'
+        }
+        if (t.key === 'Enter' && !t.repeat && sinMods) return 'confirmar'
+        return 'ninguna'
+      }
+      if (ctx.cobroPaso === 'efectivo' || ctx.cobroPaso === 'fiado') {
+        if (!t.repeat && !ctx.enRafaga && mapa !== null) {
+          const acc = accionPara(mapa, id, 'cobro')
+          if (acc !== null && acc !== 'volver' && ACCIONES_IMPLEMENTADAS.has(acc) && ACCIONES_COBRO.has(acc)) {
+            return acc as AccionCaja
+          }
+        }
+        if (t.key === 'Enter' && !t.repeat && sinMods) return 'confirmar'
+        return 'ninguna'
+      }
+      if (ctx.cobroPaso === 'pin') {
+        if (t.key === 'Enter' && !t.repeat && sinMods) return 'confirmar'
+        return 'ninguna'
+      }
     }
     if (t.key === 'Enter' && !t.repeat && sinMods) return 'confirmar'
     return 'ninguna'
@@ -218,6 +267,8 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
   if (acc === 'borrar_item') return 'suprimir'
   if (acc === 'enviar_espera') return 'enviar_espera'
   if (acc === 'ver_espera') return 'ver_espera'
+  if (acc === 'cobrar') return 'abrir_cobro'
+  if (acc === 'cancelar_ticket') return 'cancelar_ticket'
   const fiadoHabilitado = ctx.fiadoHabilitado !== false
   if (acc === 'asignar_cliente') return fiadoHabilitado ? 'abrir_asignar_cliente' : 'no_disponible'
   if (acc === 'cobro_cuenta_corriente') return fiadoHabilitado ? 'abrir_cobro_cc' : 'no_disponible'

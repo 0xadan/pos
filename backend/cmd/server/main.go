@@ -29,6 +29,7 @@ import (
 	poscont "pos/backend/internal/pos/adaptadores/contabilidad"
 	poshttp "pos/backend/internal/pos/adaptadores/http"
 	possqlite "pos/backend/internal/pos/adaptadores/sqlite"
+	posusuarios "pos/backend/internal/pos/adaptadores/usuarios"
 	pos "pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/atajos"
 	"pos/backend/internal/shared/config"
@@ -213,11 +214,13 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		return err
 	}
 
-	// Caja / POS (T-PC1-10, T-PC1-15): ticket en curso, escaneo, agrupación,
-	// alta rápida y cliente asignado al ticket.
+	// Caja / POS (T-PC1-10, T-PC1-15, T-PC1-16): ticket en curso, escaneo, agrupación,
+	// alta rápida, cliente asignado al ticket y cobro en efectivo/fiado.
 	adaptCont := poscont.Nuevo(svcContabilidad)
-	svcPOS := pos.NuevoConClientes(base, possqlite.NuevoRepositorio(base), adaptCont,
-		poscat.Nuevo(svcCatalogo), adaptCont, reloj.Sistema{}, ini.auditoria, features.AgruparEscaneos, features.FiadoEnabled)
+	svcPOS := pos.NuevoCompleto(base, possqlite.NuevoRepositorio(base), adaptCont,
+		poscat.Nuevo(svcCatalogo), adaptCont, adaptCont, posusuarios.Nuevo(ini.usuarios),
+		cola, reloj.Sistema{}, ini.auditoria, features.AgruparEscaneos, features.FiadoEnabled,
+		features.ImpresionModo, features.ImpresionDefault)
 
 	ln, err := servidor.Escuchar(cfg.Direccion)
 	if err != nil {

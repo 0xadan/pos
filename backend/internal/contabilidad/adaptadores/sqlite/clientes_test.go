@@ -1,8 +1,8 @@
-// RF-21 (ABM clientes, saldo = SUM(movimiento_cc), cobros CC como PAGO),
+// RF-06, RF-21 (ABM clientes, saldo = SUM(movimiento_cc), cobros CC y ventas como PAGO),
 // RF-71 (límite y lista de deudores ordenada por mayor deuda), RN-22 (suma de
-// efectivo esperado del turno), CP-29, RNF-12 (enteros en centavos), RNF-14,
+// efectivo esperado del turno), CP-29, CP-34, RNF-12 (enteros en centavos), RNF-14,
 // RNF-15 (UTC): pruebas de integración del repositorio SQLite de contabilidad.
-// Plan T-PC1-15.
+// Plan T-PC1-15 y T-PC1-16.
 //
 // Contrato que asumen estas pruebas (backend/internal/contabilidad/adaptadores/sqlite + dominio):
 //
@@ -71,6 +71,8 @@
 //		ListarMovimientosCC(ctx, q, clienteID int64) ([]dominio.MovimientoCC, error) // fecha_hora DESC, id DESC
 //		ListarDeudores(ctx, q) ([]dominio.Deudor, error) // activos con saldo > 0, saldo DESC, id ASC
 //		InsertarPagoCC(ctx, q, p dominio.Pago) (int64, error)
+//		InsertarPagoVenta(ctx, q, p dominio.Pago) (int64, error)                  // T-PC1-16
+//		ListarPagosDeVenta(ctx, q, ventaID int64) ([]dominio.Pago, error)         // T-PC1-16
 //		EfectivoEsperadoTurno(ctx, q, turnoID int64) (dominio.EfectivoEsperadoTurno, error)
 package sqlite_test
 
@@ -395,5 +397,149 @@ func TestSQLiteClientes_MovimientosDeudoresYEfectivoEsperadoRN22(t *testing.T) {
 		esp.DevolucionesEfectivoCentavos != -50_000 ||
 		esp.EsperadoEfectivoCentavos != 3_250_000 {
 		t.Errorf("EfectivoEsperadoTurno = %+v; quiero fondo=2000000 ventas=300000 cc=1000000 dev=-50000 esperado=3250000", esp)
+	}
+}
+
+// RF-06, RF-21, RF-71, RN-22, CP-29, CP-34, RNF-12, RNF-14, RNF-15, Sec. 7.2 (T-PC1-16):
+// InsertarPagoVenta y ListarPagosDeVenta sobre 0007_clientes_cc_pagos.sql (EFECTIVO
+// neto + vuelto, FIADO con autorizado_por y vuelto = 0), triggers de solo agregado,
+// fechas UTC y cálculo RN-22 excluyendo FIADO y ventas Cancelada.
+func TestSQLiteClientes_PagosVentaYEfectivoEsperadoRN22(t *testing.T) {
+	b, usuario, caja := abrirBase(t)
+	repo := sqlite.NuevoRepositorio(b)
+	t0 := time.Date(2026, 12, 5, 14, 10, 0, 0, time.UTC)
+
+	turnoID, err := repo.InsertarTurno(t.Context(), b.Escritor(), usuario, caja, dominio.Turno{
+		Estado: dominio.EstadoAbierto, FondoFijoCentavos: 2_000_000, Apertura: t0,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	juanID, err := repo.InsertarCliente(t.Context(), b.Escritor(), dominio.DatosCliente{
+		Nombre: "Juan Pérez", LimiteCentavos: 2_000_000,
+	}, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	fStr := db.Fecha(t0)
+	insVenta := func(num int64, total int64, estado string) int64 {
+		t.Helper()
+		r, err := b.Escritor().ExecContext(t.Context(), `INSERT INTO venta
+			(numero_ticket, turno_id, usuario_id, dispositivo_id, cliente_id, fecha_hora, total_bruto_centavos, ajustes_centavos, total_final_centavos, estado, facturar_manual, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 0, ?)`, num, turnoID, usuario, caja, juanID, fStr, total, total, estado, fStr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, _ := r.LastInsertId()
+		return id
+	}
+
+	v1 := insVenta(1, 495_000, "Confirmada") // $4.950 efectivo
+	v2 := insVenta(2, 600_000, "Confirmada") // $6.000 mixto ($3.000 efectivo + $3.000 fiado)
+	v3 := insVenta(3, 150_000, "Cancelada")  // cancelada: sin pagos
+
+	// Venta 1: EFECTIVO neto $4.950, vuelto $50.
+	p1ID, err := repo.InsertarPagoVenta(t.Context(), b.Escritor(), dominio.Pago{
+		VentaID:        &v1,
+		TurnoID:        turnoID,
+		Medio:          "EFECTIVO",
+		MontoCentavos:  495_000,
+		VueltoCentavos: 5_000,
+		Estado:         "APROBADO",
+		CreatedAt:      t0,
+	})
+	if err != nil {
+		t.Fatalf("InsertarPagoVenta v1 EFECTIVO: %v", err)
+	}
+	if p1ID <= 0 {
+		t.Fatalf("pago ID = %d; quiero > 0", p1ID)
+	}
+
+	// Venta 2: mixto EFECTIVO ($3.000 con $5.000 -> vuelto $2.000) + FIADO ($3.000 autorizado por Dueño).
+	p2EfID, err := repo.InsertarPagoVenta(t.Context(), b.Escritor(), dominio.Pago{
+		VentaID:        &v2,
+		TurnoID:        turnoID,
+		Medio:          "EFECTIVO",
+		MontoCentavos:  300_000,
+		VueltoCentavos: 200_000,
+		Estado:         "APROBADO",
+		CreatedAt:      t0.Add(time.Second),
+	})
+	if err != nil {
+		t.Fatalf("InsertarPagoVenta v2 EFECTIVO: %v", err)
+	}
+	p2FiID, err := repo.InsertarPagoVenta(t.Context(), b.Escritor(), dominio.Pago{
+		VentaID:        &v2,
+		TurnoID:        turnoID,
+		Medio:          "FIADO",
+		MontoCentavos:  300_000,
+		VueltoCentavos: 0,
+		Estado:         "APROBADO",
+		AutorizadoPor:  &usuario,
+		CreatedAt:      t0.Add(time.Second),
+	})
+	if err != nil {
+		t.Fatalf("InsertarPagoVenta v2 FIADO: %v", err)
+	}
+
+	// Cobro CC en efectivo $10.000.
+	movCC, err := repo.InsertarMovimientoCC(t.Context(), b.Escritor(), dominio.MovimientoCC{
+		ClienteID: juanID, TurnoID: &turnoID, UsuarioID: usuario, Tipo: dominio.MovPago,
+		MontoCentavos: -1_000_000, FechaHora: t0.Add(2 * time.Second), CreatedAt: t0.Add(2 * time.Second),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.InsertarPagoCC(t.Context(), b.Escritor(), dominio.Pago{
+		MovimientoCCID: &movCC, TurnoID: turnoID, Medio: "EFECTIVO",
+		MontoCentavos: 1_000_000, VueltoCentavos: 0, Estado: "APROBADO", CreatedAt: t0.Add(2 * time.Second),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// ListarPagosDeVenta: orden por ID, campos completos, UTC y vacío en cancelada.
+	pagosV2, err := repo.ListarPagosDeVenta(t.Context(), b.Lector(), v2)
+	if err != nil {
+		t.Fatalf("ListarPagosDeVenta v2: %v", err)
+	}
+	if len(pagosV2) != 2 ||
+		pagosV2[0].ID != p2EfID || pagosV2[0].Medio != "EFECTIVO" || pagosV2[0].MontoCentavos != 300_000 ||
+		pagosV2[0].VueltoCentavos != 200_000 || pagosV2[0].AutorizadoPor != nil || pagosV2[0].AprobadoManual ||
+		pagosV2[1].ID != p2FiID || pagosV2[1].Medio != "FIADO" || pagosV2[1].MontoCentavos != 300_000 ||
+		pagosV2[1].VueltoCentavos != 0 || pagosV2[1].AutorizadoPor == nil || *pagosV2[1].AutorizadoPor != usuario {
+		t.Fatalf("pagos v2 = %+v", pagosV2)
+	}
+	if pagosV2[0].CreatedAt.Location() != time.UTC || db.Fecha(pagosV2[0].CreatedAt) != "2026-12-05T14:10:01.000Z" {
+		t.Errorf("CreatedAt sin UTC exacto: %v", pagosV2[0].CreatedAt)
+	}
+	pagosV3, err := repo.ListarPagosDeVenta(t.Context(), b.Lector(), v3)
+	if err != nil || len(pagosV3) != 0 {
+		t.Errorf("pagos v3 cancelada = %+v, %v; quiero slice vacío", pagosV3, err)
+	}
+
+	// Solo agregado (triggers 0007): DELETE y UPDATE inmutables bloqueados.
+	if _, err := b.Escritor().ExecContext(t.Context(), "DELETE FROM pago WHERE id = ?", p1ID); err == nil {
+		t.Error("DELETE sobre pago debió ser bloqueado por trigger")
+	}
+	if _, err := b.Escritor().ExecContext(t.Context(), "UPDATE pago SET monto_centavos = 1 WHERE id = ?", p1ID); err == nil {
+		t.Error("UPDATE monto_centavos sobre pago debió ser bloqueado por trigger")
+	}
+	// CHECK de SQLite bloquea FIADO con vuelto > 0.
+	if _, err := repo.InsertarPagoVenta(t.Context(), b.Escritor(), dominio.Pago{
+		VentaID: &v1, TurnoID: turnoID, Medio: "FIADO", MontoCentavos: 100_000, VueltoCentavos: 5_000, Estado: "APROBADO", CreatedAt: t0,
+	}); err == nil {
+		t.Error("InsertarPagoVenta FIADO con vuelto > 0 debió fallar por CHECK")
+	}
+
+	// RN-22: $20.000 fondo + ($4.950 + $3.000) ventas EFECTIVO neto + $10.000 CC = $37.950 (excluye FIADO $3.000 y Cancelada).
+	esp, err := repo.EfectivoEsperadoTurno(t.Context(), b.Lector(), turnoID)
+	if err != nil {
+		t.Fatalf("EfectivoEsperadoTurno: %v", err)
+	}
+	if esp.PagosEfectivoVentasCentavos != 795_000 || esp.CobrosCCEfectivoCentavos != 1_000_000 ||
+		esp.EsperadoEfectivoCentavos != 3_795_000 {
+		t.Errorf("RN-22 = %+v; quiero ventas=795000 cc=1000000 esperado=3795000", esp)
 	}
 }

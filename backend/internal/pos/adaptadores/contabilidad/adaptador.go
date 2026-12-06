@@ -21,8 +21,9 @@ type Adaptador struct {
 }
 
 var (
-	_ servicio.VerificadorTurno = (*Adaptador)(nil)
-	_ servicio.Clientes         = (*Adaptador)(nil)
+	_ servicio.VerificadorTurno  = (*Adaptador)(nil)
+	_ servicio.Clientes          = (*Adaptador)(nil)
+	_ servicio.RegistradorCobros = (*Adaptador)(nil)
 )
 
 // Nuevo arma el adaptador de contabilidad para pos.
@@ -40,6 +41,10 @@ func traducirError(err error) error {
 		return dominio.ErrClienteInactivo
 	case errors.Is(err, contdominio.ErrFiadoDeshabilitado):
 		return dominio.ErrFiadoDeshabilitado
+	case errors.Is(err, contdominio.ErrFaltaDueno):
+		return dominio.ErrFaltaDueno
+	case errors.Is(err, contdominio.ErrAutorizacionRequerida):
+		return dominio.ErrPINRequerido
 	}
 	if e, ok := errors.AsType[*contdominio.Error](err); ok {
 		return &dominio.Error{Codigo: e.Codigo, Mensaje: e.Mensaje}
@@ -87,4 +92,48 @@ func (a *Adaptador) ObtenerCliente(ctx context.Context, q db.Ejecutor, clienteID
 		SaldoCentavos:  cli.SaldoCentavos,
 		EstadoDeuda:    string(cli.EstadoDeuda),
 	}, activo, nil
+}
+
+// RegistrarCobroVenta delega en contabilidad el registro atómico de pagos y
+// cargo CC dentro de la transacción de venta de pos.
+func (a *Adaptador) RegistrarCobroVenta(ctx context.Context, tx db.Ejecutor, pedido servicio.RegistroCobroVenta) ([]servicio.PagoRegistrado, error) {
+	tramos := make([]contdominio.TramoPagoVenta, 0, len(pedido.Tramos))
+	for _, tr := range pedido.Tramos {
+		tramos = append(tramos, contdominio.TramoPagoVenta{
+			Medio:                    string(tr.Medio),
+			MontoCentavos:            tr.MontoCentavos,
+			EfectivoRecibidoCentavos: tr.EfectivoRecibidoCentavos,
+		})
+	}
+	res, err := a.svc.RegistrarCobroVentaEnTx(ctx, tx, contdominio.PedidoCobroVentaTx{
+		VentaID:            pedido.VentaID,
+		TurnoID:            pedido.TurnoID,
+		UsuarioID:          pedido.UsuarioID,
+		ClienteID:          pedido.ClienteID,
+		TotalFinalCentavos: pedido.TotalFinalCentavos,
+		Tramos:             tramos,
+		AutorizadoPor:      pedido.AutorizadoPor,
+	})
+	if err != nil {
+		return nil, traducirError(err)
+	}
+	out := make([]servicio.PagoRegistrado, 0, len(res.Pagos))
+	for _, p := range res.Pagos {
+		var ventaID int64
+		if p.VentaID != nil {
+			ventaID = *p.VentaID
+		}
+		out = append(out, servicio.PagoRegistrado{
+			ID:             p.ID,
+			VentaID:        ventaID,
+			TurnoID:        p.TurnoID,
+			Medio:          dominio.MedioPago(p.Medio),
+			MontoCentavos:  p.MontoCentavos,
+			VueltoCentavos: p.VueltoCentavos,
+			Estado:         p.Estado,
+			AutorizadoPor:  p.AutorizadoPor,
+			CreatedAt:      p.CreatedAt,
+		})
+	}
+	return out, nil
 }

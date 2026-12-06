@@ -8,6 +8,13 @@
 //
 //   clientesApi.ts:
 //     export type EstadoDeuda = 'sin_deuda' | 'dentro_limite' | 'limite_superado'
+//     export type ImpresionModo = 'siempre' | 'nunca' | 'preguntar'
+//     export type ImpresionDefault = 'no_imprimir' | 'imprimir'
+//     export interface FeaturesCaja {
+//       fiadoEnabled: boolean
+//       impresionModo: ImpresionModo
+//       impresionDefault: ImpresionDefault
+//     }
 //     export interface Cliente {
 //       id: number
 //       nombre: string
@@ -89,7 +96,7 @@ describe('clientesApi: endpoints, mapeo y centavos enteros', () => {
   it('features, efectivo esperado, ABM, movimientos, deudores y cobro CC', async () => {
     const cliPostPago = { ...CLIENTE_JSON, saldo_centavos: 500_000 }
     const f = fetchFalso(
-      respuesta(200, { fiado_enabled: true }),
+      respuesta(200, { fiado_enabled: true, impresion_modo: 'preguntar', impresion_default: 'no_imprimir' }),
       respuesta(200, {
         turno_id: 3,
         fondo_fijo_centavos: 2_000_000,
@@ -161,7 +168,11 @@ describe('clientesApi: endpoints, mapeo y centavos enteros', () => {
 
     const feat = await api.obtenerFeatures()
     expect(f.mock.calls[0][0]).toBe('/api/caja/features')
-    expect(feat.fiadoEnabled).toBe(true)
+    expect(feat).toEqual({
+      fiadoEnabled: true,
+      impresionModo: 'preguntar',
+      impresionDefault: 'no_imprimir',
+    })
 
     const esp = await api.obtenerEfectivoEsperado()
     expect(f.mock.calls[1][0]).toBe('/api/caja/turno/efectivo-esperado')
@@ -306,5 +317,35 @@ describe('ticket API: asignarCliente', () => {
       expect(e.codigo).toBe('datos_invalidos')
     }
     expect(f).toHaveBeenCalledTimes(2)
+  })
+})
+
+// RF-47, RNF-10, Sec. 10.5 (T-PC1-16): mapeo estricto de impresionModo e impresionDefault.
+describe('clientesApi: obtenerFeatures con modos de impresión (RF-47)', () => {
+  it('mapea fiado_enabled, impresion_modo e impresion_default y rechaza valores inválidos', async () => {
+    const f = fetchFalso(
+      respuesta(200, { fiado_enabled: false, impresion_modo: 'siempre', impresion_default: 'imprimir' }),
+      respuesta(200, { fiado_enabled: true, impresion_modo: 'nunca', impresion_default: 'no_imprimir' }),
+      respuesta(200, { fiado_enabled: true, impresion_modo: 'automatico', impresion_default: 'no_imprimir' }),
+      respuesta(200, { fiado_enabled: true, impresion_modo: 'preguntar', impresion_default: 'tal_vez' }),
+    )
+    const api = clientesApi(f)
+
+    expect(await api.obtenerFeatures()).toEqual({
+      fiadoEnabled: false,
+      impresionModo: 'siempre',
+      impresionDefault: 'imprimir',
+    })
+    expect(await api.obtenerFeatures()).toEqual({
+      fiadoEnabled: true,
+      impresionModo: 'nunca',
+      impresionDefault: 'no_imprimir',
+    })
+
+    const eModo = await capturar(api.obtenerFeatures())
+    expect(eModo.codigo).toBe('error_interno')
+
+    const eDef = await capturar(api.obtenerFeatures())
+    expect(eDef.codigo).toBe('error_interno')
   })
 })

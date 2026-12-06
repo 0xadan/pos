@@ -12,15 +12,22 @@ import (
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/sesion"
 )
 
-// AccionItemBorrado audita cada uso de Supr sobre un ítem del ticket (RN-21, sin PIN).
-const AccionItemBorrado = "ITEM_BORRADO"
+// Acciones de auditoría del módulo pos (RN-21).
+const (
+	AccionItemBorrado      = "ITEM_BORRADO"
+	AccionTicketCancelado  = "TICKET_CANCELADO"
+	AccionFiadoSobreLimite = "FIADO_SOBRE_LIMITE"
+)
 
 // Acciones devuelve el catálogo de acciones de auditoría del módulo pos.
-func Acciones() []string { return []string{AccionItemBorrado} }
+func Acciones() []string {
+	return []string{AccionItemBorrado, AccionTicketCancelado, AccionFiadoSobreLimite}
+}
 
 const entidadItemVenta = "item_venta"
 
@@ -83,6 +90,46 @@ type Clientes interface {
 	ObtenerCliente(ctx context.Context, q db.Ejecutor, clienteID int64) (dominio.ClienteVenta, bool, error)
 }
 
+// RegistroCobroVenta describe los datos necesarios para persistir pagos y cargo CC en la tx de cobro.
+type RegistroCobroVenta struct {
+	VentaID            int64
+	TurnoID            int64
+	UsuarioID          int64
+	ClienteID          *int64
+	TotalFinalCentavos dinero.Centavos
+	Tramos             []dominio.TramoCobro
+	AutorizadoPor      *int64
+}
+
+// PagoRegistrado representa un pago de venta ya guardado en la base.
+type PagoRegistrado struct {
+	ID             int64
+	VentaID        int64
+	TurnoID        int64
+	Medio          dominio.MedioPago
+	MontoCentavos  dinero.Centavos
+	VueltoCentavos dinero.Centavos
+	Estado         string
+	AutorizadoPor  *int64
+	CreatedAt      time.Time
+}
+
+// RegistradorCobros es el puerto de persistencia de pagos de venta y cargos en CC.
+type RegistradorCobros interface {
+	RegistrarCobroVenta(ctx context.Context, tx db.Ejecutor, pedido RegistroCobroVenta) ([]PagoRegistrado, error)
+}
+
+// VerificadorPIN es el puerto de autorización por PIN del Dueño (RN-21).
+type VerificadorPIN interface {
+	VerificarDueno(ctx context.Context, accion string, operadorID, dispositivoID int64, pin registro.Secreto) (int64, error)
+}
+
+// PublicadorOutbox es el puerto de publicación transaccional de eventos posteriores.
+type PublicadorOutbox interface {
+	Publicar(ctx context.Context, tx db.Ejecutor, tipo string, payload any) (int64, error)
+	Despertar()
+}
+
 // Repositorio es el puerto de persistencia de venta e item_venta.
 type Repositorio interface {
 	DuenoConPIN(ctx context.Context, q db.Ejecutor) (int64, error)
@@ -101,15 +148,20 @@ type Repositorio interface {
 
 // Servicio orquesta los casos de uso de venta en caja.
 type Servicio struct {
-	base            *db.Base
-	repo            Repositorio
-	turno           VerificadorTurno
-	cat             Catalogo
-	clientes        Clientes
-	reloj           reloj.Reloj
-	aud             *auditoria.Servicio
-	agruparEscaneos bool
-	fiadoEnabled    bool
+	base             *db.Base
+	repo             Repositorio
+	turno            VerificadorTurno
+	cat              Catalogo
+	clientes         Clientes
+	cobros           RegistradorCobros
+	pin              VerificadorPIN
+	outbox           PublicadorOutbox
+	reloj            reloj.Reloj
+	aud              *auditoria.Servicio
+	agruparEscaneos  bool
+	fiadoEnabled     bool
+	impresionModo    string
+	impresionDefault string
 }
 
 // Nuevo arma el servicio pos con sus puertos e interruptor de agrupación (10.5).
@@ -123,16 +175,35 @@ func Nuevo(b *db.Base, repo Repositorio, turno VerificadorTurno, cat Catalogo, r
 // NuevoConClientes arma el servicio pos con puerto Clientes y flag fiado_enabled explícitos.
 func NuevoConClientes(b *db.Base, repo Repositorio, turno VerificadorTurno, cat Catalogo, clientes Clientes,
 	r reloj.Reloj, aud *auditoria.Servicio, agruparEscaneos, fiadoEnabled bool) *Servicio {
+	return NuevoCompleto(b, repo, turno, cat, clientes, nil, nil, nil, r, aud, agruparEscaneos, fiadoEnabled, "preguntar", "no_imprimir")
+}
+
+// NuevoCompleto arma el servicio pos con todos los puertos y configuración de cobro e impresión (10.5).
+func NuevoCompleto(b *db.Base, repo Repositorio, turno VerificadorTurno, cat Catalogo,
+	clientes Clientes, cobros RegistradorCobros, pin VerificadorPIN, outbox PublicadorOutbox,
+	r reloj.Reloj, aud *auditoria.Servicio, agruparEscaneos, fiadoEnabled bool,
+	impresionModo, impresionDefault string) *Servicio {
+	if impresionModo == "" {
+		impresionModo = "preguntar"
+	}
+	if impresionDefault == "" {
+		impresionDefault = "no_imprimir"
+	}
 	return &Servicio{
-		base:            b,
-		repo:            repo,
-		turno:           turno,
-		cat:             cat,
-		clientes:        clientes,
-		reloj:           r,
-		aud:             aud,
-		agruparEscaneos: agruparEscaneos,
-		fiadoEnabled:    fiadoEnabled,
+		base:             b,
+		repo:             repo,
+		turno:            turno,
+		cat:              cat,
+		clientes:         clientes,
+		cobros:           cobros,
+		pin:              pin,
+		outbox:           outbox,
+		reloj:            r,
+		aud:              aud,
+		agruparEscaneos:  agruparEscaneos,
+		fiadoEnabled:     fiadoEnabled,
+		impresionModo:    impresionModo,
+		impresionDefault: impresionDefault,
 	}
 }
 

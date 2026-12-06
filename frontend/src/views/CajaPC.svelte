@@ -9,6 +9,8 @@
   import IndicadorModo from '../components/IndicadorModo.svelte'
   import ModalAsignarCliente from '../components/ModalAsignarCliente.svelte'
   import ModalAyuda from '../components/ModalAyuda.svelte'
+  import ModalCancelarTicket from '../components/ModalCancelarTicket.svelte'
+  import ModalCobro, { type PasoCobro } from '../components/ModalCobro.svelte'
   import ModalCobroCC from '../components/ModalCobroCC.svelte'
   import ModalConsultor from '../components/ModalConsultor.svelte'
   import ModalEspera from '../components/ModalEspera.svelte'
@@ -21,11 +23,11 @@
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { mensajeConsultor, type FilaBusqueda, type OrigenConsulta, type ProductoConsultado, type TipoBusqueda } from '../lib/busqueda'
-  import { crearClienteClientesApi } from '../lib/clientesApi'
+  import { crearClienteClientesApi, type ImpresionDefault, type ImpresionModo } from '../lib/clientesApi'
   import { crearColaSerial } from '../lib/colaSerial'
   import { formatearCantidadEntera, formatearKg, formatearPantalla, parsearCentavos, parsearMultiplicador } from '../lib/dinero'
   import type { ProductoPanel } from '../lib/panel'
-  import type { CategoriaActiva, PedidoAgregarPesable } from '../lib/ticket'
+  import type { CategoriaActiva, PedidoAgregarPesable, PedidoCobrar } from '../lib/ticket'
   import { busqueda as buscador, clienteBusqueda } from '../stores/busqueda.svelte'
   import { conexion } from '../stores/conexion.svelte'
   import { espera } from '../stores/espera.svelte'
@@ -39,7 +41,7 @@
   import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
   import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   import { accionPara, filasAyuda, filasFijas, idDeEvento, teclaDe } from '../teclado/mapa'
-  import { AVISO_MODAL, type DestinoLectura, destinoLectura, entradaParaLectura, modoDe, type TipoModal } from '../teclado/modos'
+  import { AVISO_COBRO, AVISO_MODAL, type DestinoLectura, destinoLectura, entradaParaLectura, modoDe, type TipoModal } from '../teclado/modos'
 
   const TXT_ILEGIBLE = 'Ingresá un importe válido'
   const TXT_NO_DISPONIBLE = 'Todavía no está disponible.'
@@ -120,6 +122,8 @@
   // Clientes y cuenta corriente (T-PC1-15: W asignar cliente, Alt+W cobro CC).
   const clientesApi = crearClienteClientesApi(api)
   let fiadoHabilitado = $state(true)
+  let impresionModo = $state<ImpresionModo>('preguntar')
+  let impresionDefault = $state<ImpresionDefault>('no_imprimir')
   let featuresCargado = false
   let clienteAbierto = $state(false)
   let clienteError: string | null = $state(null)
@@ -127,6 +131,28 @@
   let cobroCCAbierto = $state(false)
   let operandoCobroCC = $state(false)
   let modalCobroCCRef: { confirmar(): Promise<void> } | undefined = $state()
+
+  // Cobro en efectivo/fiado (Espacio) y cancelación F11 (T-PC1-16).
+  let cobroAbierto = $state(false)
+  let cobroPaso = $state<PasoCobro>('selector')
+  let modalCobroRef:
+    | {
+        elegirEfectivo(): void
+        elegirFiado(): void
+        aplicarBillete(a: 'billete_1000' | 'billete_2000' | 'billete_10000' | 'billete_20000' | 'justo'): void
+        confirmar(forzarImprimir?: boolean): Promise<void>
+        mostrarAviso(mensaje: string): void
+      }
+    | undefined = $state()
+  let cancelarAbierto = $state(false)
+  let modalCancelarRef: { confirmar(): Promise<void> } | undefined = $state()
+  let ultimaVentaAviso = $state<{
+    numeroTicket: number
+    totalCentavos: number
+    vueltoCentavos: number
+    tuvoEfectivo: boolean
+    imprimir: boolean
+  } | null>(null)
 
   const audio = crearAudioWeb()
 
@@ -139,7 +165,9 @@
       consultorAbierto ||
       esperaAbierta ||
       clienteAbierto ||
-      cobroCCAbierto,
+      cobroCCAbierto ||
+      cobroAbierto ||
+      cancelarAbierto,
   )
   const tipoModal: TipoModal | null = $derived(
     modalRapidoAbierto
@@ -148,19 +176,30 @@
         ? 'consultor'
         : pesablePendiente !== null
           ? 'pesable'
-          : modalFondoAbierto ||
-              genericoPendiente !== null ||
-              ayudaAbierta ||
-              esperaAbierta ||
-              clienteAbierto ||
-              cobroCCAbierto
-            ? 'ignorar'
-            : null,
+          : cobroAbierto
+            ? 'cobro'
+            : modalFondoAbierto ||
+                genericoPendiente !== null ||
+                ayudaAbierta ||
+                esperaAbierta ||
+                clienteAbierto ||
+                cobroCCAbierto ||
+                cancelarAbierto
+              ? 'ignorar'
+              : null,
   )
   const modo = $derived(modoDe({ modal: tipoModal, busqueda: busquedaAbierta }))
   const teclaAyuda = $derived(teclado.estado.mapa ? teclaDe(teclado.estado.mapa, 'ayuda') : null)
   const teclaEspera = $derived(teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'ver_espera') ?? 'Q') : 'Q')
   const teclaCliente = $derived(teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'asignar_cliente') ?? 'W') : 'W')
+  const teclasCobro = $derived({
+    billete1000: teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'billete_1000') ?? 'F5') : 'F5',
+    billete2000: teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'billete_2000') ?? 'F6') : 'F6',
+    billete10000: teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'billete_10000') ?? 'F7') : 'F7',
+    billete20000: teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'billete_20000') ?? 'F8') : 'F8',
+    justo: teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'justo') ?? 'J') : 'J',
+    confirmarImprimir: teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'confirmar_imprimir') ?? 'P') : 'P',
+  })
   const accionesHabilitadas = $derived(
     fiadoHabilitado
       ? ACCIONES_IMPLEMENTADAS
@@ -191,6 +230,8 @@
       .obtenerFeatures()
       .then((f) => {
         fiadoHabilitado = f.fiadoEnabled
+        impresionModo = f.impresionModo
+        impresionDefault = f.impresionDefault
         featuresCargado = true
       })
       .catch(() => {})
@@ -248,6 +289,16 @@
     espera.alCambiarConexion(conexion.estado, turno.estado.carga === 'abierto')
   })
 
+  // Si el ticket desaparece (ej. cobro confirmado cuya respuesta se perdió y se
+  // recupera al reconectar WS), cerramos cobro/cancelación para no trabar en MODAL.
+  $effect(() => {
+    if (ticket.estado.venta === null && !ticket.estado.enviando && (cobroAbierto || cancelarAbierto)) {
+      cobroAbierto = false
+      cobroPaso = 'selector'
+      cancelarAbierto = false
+    }
+  })
+
   function enfocarCampo(): void {
     if (turno.estado.carga !== 'abierto' || modalAbierto) return
     if (busquedaAbierta) panelBusqueda?.enfocar()
@@ -268,7 +319,9 @@
       ayudaAbierta ||
       esperaAbierta ||
       clienteAbierto ||
-      cobroCCAbierto
+      cobroCCAbierto ||
+      cobroAbierto ||
+      cancelarAbierto
     )
   }
 
@@ -281,8 +334,13 @@
 
   // Destino de cada lectura según el modo en que arrancó (RN-15, CP-37, CP-38).
   function alLeer(codigo: string, d: DestinoLectura): void {
-    // Protección ADR 0013: si la 1ª tecla de la ráfaga abrió Q, H, W o Alt+W, se ignora toda la lectura.
-    if (esperaAbierta || ayudaAbierta || clienteAbierto || cobroCCAbierto) {
+    // Protección ADR 0013: si la 1ª tecla de la ráfaga abrió cobro, Q, H, W, Alt+W o F11, se ignora toda la lectura.
+    if (cobroAbierto) {
+      audio.error()
+      mostrarAvisoLector(AVISO_COBRO)
+      return
+    }
+    if (esperaAbierta || ayudaAbierta || clienteAbierto || cobroCCAbierto || cancelarAbierto) {
       audio.error()
       mostrarAvisoLector(AVISO_MODAL)
       return
@@ -798,12 +856,107 @@
     cobroCCAbierto = false
   }
 
+  let abriendoCobro = false
+
+  async function abrirModalCobro(): Promise<void> {
+    if (abriendoCobro || operandoEspera || modalAbierto) return
+    abriendoCobro = true
+    try {
+      await colaLecturas.esperar()
+      while (ticket.estado.enviando) await new Promise((r) => setTimeout(r, 10))
+      if (modalAbierto) return
+      const v = ticket.estado.venta
+      if (v === null || v.items.length === 0) {
+        audio.error()
+        avisoCaja = 'Agregá al menos un producto antes de cobrar.'
+        return
+      }
+      avisoCaja = null
+      ultimaVentaAviso = null
+      cobroPaso = 'selector'
+      cobroAbierto = true
+    } finally {
+      abriendoCobro = false
+    }
+  }
+
+  function cerrarModalCobro(): void {
+    if (ticket.estado.enviando) return
+    cobroAbierto = false
+    cobroPaso = 'selector'
+    ticket.limpiarEntrada()
+  }
+
+  async function alConfirmarCobro(pedido: PedidoCobrar): Promise<boolean> {
+    const totalPrevio = ticket.estado.venta?.totalFinalCentavos ?? 0
+    const res = await ticket.cobrar(pedido)
+    if (res === null) return false
+    ultimaVentaAviso = {
+      numeroTicket: res.venta.numeroTicket,
+      totalCentavos: res.venta.totalFinalCentavos || totalPrevio,
+      vueltoCentavos: res.vueltoCentavos,
+      tuvoEfectivo: res.pagos.some((p) => p.medio === 'EFECTIVO'),
+      imprimir: res.imprimir,
+    }
+    cobroAbierto = false
+    cobroPaso = 'selector'
+    entradaCodigo = ''
+    if (campoCodigo) campoCodigo.value = ''
+    campoCodigo?.focus()
+    return true
+  }
+
+  async function iniciarCancelacionTicket(): Promise<void> {
+    if (abriendoCobro || ticket.estado.enviando || operandoEspera) return
+    await colaLecturas.esperar()
+    while (ticket.estado.enviando) await new Promise((r) => setTimeout(r, 10))
+    if (modalAbierto) return
+    const v = ticket.estado.venta
+    if (v === null) {
+      audio.error()
+      avisoCaja = 'No hay un ticket en curso para cancelar.'
+      return
+    }
+    if (v.items.length === 0) {
+      const cancelada = await ticket.cancelar()
+      if (cancelada !== null) {
+        entradaCodigo = ''
+        if (campoCodigo) campoCodigo.value = ''
+        avisoCaja = 'Ticket cancelado.'
+        enfocarCampo()
+      }
+      return
+    }
+    avisoCaja = null
+    ticket.limpiarEntrada()
+    cancelarAbierto = true
+  }
+
+  function cerrarModalCancelar(): void {
+    if (ticket.estado.enviando) return
+    cancelarAbierto = false
+    ticket.limpiarEntrada()
+  }
+
+  async function confirmarCancelacion(motivo: string): Promise<void> {
+    const cancelada = await ticket.cancelar(motivo)
+    if (cancelada !== null) {
+      cancelarAbierto = false
+      entradaCodigo = ''
+      if (campoCodigo) campoCodigo.value = ''
+      avisoCaja = 'Ticket cancelado.'
+      campoCodigo?.focus()
+    }
+  }
+
   function cancelarModalActivo(): void {
     if (ayudaAbierta) ayudaAbierta = false
     else if (consultorAbierto) cerrarConsultor()
     else if (esperaAbierta) cerrarEspera()
     else if (clienteAbierto) cerrarModalCliente()
     else if (cobroCCAbierto) cerrarModalCobroCC()
+    else if (cobroAbierto) cerrarModalCobro()
+    else if (cancelarAbierto) cerrarModalCancelar()
     else if (modalFondoAbierto) cerrarModalFondo()
     else if (genericoPendiente !== null) cerrarModalGenerico()
     else if (pesablePendiente !== null) cerrarModalPesable()
@@ -816,6 +969,8 @@
     else if (esperaAbierta) await retomarTicket()
     else if (clienteAbierto) await modalClienteRef?.confirmar()
     else if (cobroCCAbierto) await modalCobroCCRef?.confirmar()
+    else if (cobroAbierto) await modalCobroRef?.confirmar(false)
+    else if (cancelarAbierto) await modalCancelarRef?.confirmar()
     else if (modalFondoAbierto) await confirmarFondo()
     else if (genericoPendiente !== null) await confirmarGenerico()
     else if (pesablePendiente !== null) modalPesableRef?.confirmar()
@@ -872,6 +1027,9 @@
       esperaAbierta,
       clienteAbierto,
       cobroCCAbierto,
+      cobroAbierto,
+      cobroPaso,
+      cancelarAbierto,
       fiadoHabilitado,
       enRafaga: esDeRafaga(ev),
     })
@@ -904,7 +1062,23 @@
     else if (accion === 'abrir_cobro_cc') abrirModalCobroCC()
     else if (accion === 'cliente_anterior') modalClienteRef?.moverSeleccion(-1)
     else if (accion === 'cliente_siguiente') modalClienteRef?.moverSeleccion(1)
-    else if (accion === 'no_disponible') avisoCaja = TXT_NO_DISPONIBLE
+    else if (accion === 'abrir_cobro') void abrirModalCobro()
+    else if (accion === 'cancelar_ticket') void iniciarCancelacionTicket()
+    else if (accion === 'elegir_efectivo') modalCobroRef?.elegirEfectivo()
+    else if (accion === 'elegir_fiado') modalCobroRef?.elegirFiado()
+    else if (
+      accion === 'billete_1000' ||
+      accion === 'billete_2000' ||
+      accion === 'billete_10000' ||
+      accion === 'billete_20000' ||
+      accion === 'justo'
+    ) {
+      modalCobroRef?.aplicarBillete(accion)
+    } else if (accion === 'confirmar_imprimir') void modalCobroRef?.confirmar(true)
+    else if (accion === 'no_disponible') {
+      if (cobroAbierto) modalCobroRef?.mostrarAviso(TXT_NO_DISPONIBLE)
+      else avisoCaja = TXT_NO_DISPONIBLE
+    }
   }
 </script>
 
@@ -987,6 +1161,30 @@
         <dd class="font-medium">{t.dispositivo.nombre}</dd>
       </div>
     </dl>
+
+    {#if ultimaVentaAviso}
+      <div
+        class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-50 px-5 py-3 text-emerald-950 shadow-sm"
+        data-testid="aviso-ultima-venta"
+        role="status"
+      >
+        <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-lg">
+          <span class="font-bold">Venta #{ultimaVentaAviso.numeroTicket} cobrada: {formatearPantalla(ultimaVentaAviso.totalCentavos)}</span>
+          {#if ultimaVentaAviso.tuvoEfectivo}
+            <span class="font-semibold">Vuelto: {formatearPantalla(ultimaVentaAviso.vueltoCentavos)}</span>
+          {/if}
+          <span class="text-sm text-emerald-800">{ultimaVentaAviso.imprimir ? 'Con impresión' : 'Sin impresión'}</span>
+        </div>
+        <button
+          type="button"
+          class="rounded px-2.5 py-1 text-sm font-medium text-emerald-900 hover:bg-emerald-100"
+          tabindex="-1"
+          onclick={() => (ultimaVentaAviso = null)}
+        >
+          Cerrar
+        </button>
+      </div>
+    {/if}
 
     <div class="mt-4 grid grid-cols-1 items-start gap-6 md:grid-cols-[minmax(0,1fr)_24rem]">
       <div class="min-w-0">
@@ -1182,7 +1380,7 @@
         </div>
 
         <p class="mt-3 text-center text-sm text-slate-500">
-          ↑ ↓ seleccionar línea · Supr borrar unidad · N* multiplicar · Alt+1..5 panel · Esc limpiar
+          ↑ ↓ seleccionar línea · Supr borrar unidad · N* multiplicar · Espacio cobrar · F11 cancelar · Alt+1..5 panel · Esc limpiar
         </p>
       </div>
 
@@ -1338,6 +1536,35 @@
     }}
     onEnviandoChange={(v) => (operandoCobroCC = v)}
     onCerrar={cerrarModalCobroCC}
+  />
+{/if}
+
+{#if cobroAbierto && ticket.estado.venta}
+  <ModalCobro
+    bind:this={modalCobroRef}
+    totalFinalCentavos={ticket.estado.venta.totalFinalCentavos}
+    cliente={ticket.estado.venta.cliente ?? null}
+    fiadoEnabled={fiadoHabilitado}
+    {impresionModo}
+    {impresionDefault}
+    enviando={ticket.estado.enviando}
+    errorExterno={ticket.estado.error}
+    teclas={teclasCobro}
+    onPasoChange={(p) => (cobroPaso = p)}
+    onConfirmarCobro={alConfirmarCobro}
+    onCancelar={cerrarModalCobro}
+    onLimpiarError={() => ticket.limpiarEntrada()}
+  />
+{/if}
+
+{#if cancelarAbierto}
+  <ModalCancelarTicket
+    bind:this={modalCancelarRef}
+    enviando={ticket.estado.enviando}
+    errorExterno={ticket.estado.error}
+    onConfirmar={confirmarCancelacion}
+    onCancelar={cerrarModalCancelar}
+    onLimpiarError={() => ticket.limpiarEntrada()}
   />
 {/if}
 

@@ -89,7 +89,24 @@ func Cargar(ruta string) (Features, error) {
 	if err := sinNegativos(reflect.ValueOf(f), ""); err != nil {
 		return Features{}, fmt.Errorf("feature flags %s: %w", ruta, err)
 	}
+	if err := validarEnums(f); err != nil {
+		return Features{}, fmt.Errorf("feature flags %s: %w", ruta, err)
+	}
 	return f, nil
+}
+
+func validarEnums(f Features) error {
+	switch f.ImpresionModo {
+	case "siempre", "nunca", "preguntar":
+	default:
+		return fmt.Errorf("impresion_modo %q inválido (usar siempre, nunca o preguntar)", f.ImpresionModo)
+	}
+	switch f.ImpresionDefault {
+	case "no_imprimir", "imprimir":
+	default:
+		return fmt.Errorf("impresion_default %q inválido (usar no_imprimir o imprimir)", f.ImpresionDefault)
+	}
+	return nil
 }
 
 // exigirCampos verifica que cada campo del struct esté presente y no sea null,

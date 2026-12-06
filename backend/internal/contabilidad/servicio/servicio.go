@@ -71,6 +71,10 @@ type Repositorio interface {
 	ListarDeudores(ctx context.Context, q db.Ejecutor) ([]dominio.Deudor, error)
 	// InsertarPagoCC agrega un registro de pago vinculado a un movimiento de CC.
 	InsertarPagoCC(ctx context.Context, q db.Ejecutor, p dominio.Pago) (int64, error)
+	// InsertarPagoVenta agrega un registro de pago vinculado a una venta (solo agregado).
+	InsertarPagoVenta(ctx context.Context, q db.Ejecutor, p dominio.Pago) (int64, error)
+	// ListarPagosDeVenta devuelve los pagos de una venta ordenados por id ASC.
+	ListarPagosDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) ([]dominio.Pago, error)
 	// EfectivoEsperadoTurno calcula el efectivo esperado (RN-22) del turno indicado.
 	EfectivoEsperadoTurno(ctx context.Context, q db.Ejecutor, turnoID int64) (dominio.EfectivoEsperadoTurno, error)
 }
