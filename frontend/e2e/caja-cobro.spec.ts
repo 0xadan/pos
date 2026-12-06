@@ -642,7 +642,7 @@ test('cobro: F11 @PC-1 HU-17 cancelar con motivo y vacío, ayuda H y medios 2/3/
   await page.keyboard.press('F11')
   await expect(page.getByRole('dialog', { name: 'Cancelar ticket' })).toHaveCount(0)
 
-  // 3) En ModalCobro: medios 2/3/4 deshabilitados; en ayuda H: acciones de T-PC1-16 habilitadas y P Escaneo aún no.
+  // 3) En ModalCobro: medios 2/3/4 deshabilitados; en ayuda H: acciones de T-PC1-16 y P Escaneo (T-PC1-17) habilitadas.
   await escanearConLector(page, EAN_COCA)
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
   await pausaHumana(page)
@@ -665,6 +665,12 @@ test('cobro: F11 @PC-1 HU-17 cancelar con motivo y vacío, ayuda H y medios 2/3/
     await expect(fila).not.toContainText('Próximamente')
     await expect(fila).not.toHaveAttribute('aria-disabled', 'true')
   }
-  await expect(ayuda.locator('[data-testid="ayuda-fila"][data-accion="reimprimir_ultimo"]')).toContainText('Próximamente')
+  // T-PC1-17 (RF-47, cambio a propósito): P (reimprimir_ultimo) habilitada; G y F6 todavía no.
+  const filaP = ayuda.locator('[data-testid="ayuda-fila"][data-accion="reimprimir_ultimo"]')
+  await expect(filaP).not.toContainText('Próximamente')
+  await expect(filaP).not.toHaveAttribute('aria-disabled', 'true')
+  for (const accion of ['abrir_cajon', 'reimprimir_cierres']) {
+    await expect(ayuda.locator(`[data-testid="ayuda-fila"][data-accion="${accion}"]`), accion).toContainText('Próximamente')
+  }
   await page.keyboard.press('Escape')
 })

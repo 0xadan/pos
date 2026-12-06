@@ -22,7 +22,8 @@
 //     'abrir_cobro' | 'cancelar_ticket' | 'elegir_efectivo' | 'elegir_fiado' |
 //     'billete_1000' | 'billete_2000' | 'billete_10000' | 'billete_20000' |
 //     'justo' | 'confirmar_imprimir' |
-//     'no_disponible' | 'ninguna'   // T-PC1-11..T-PC1-16
+//     'reimprimir_ultimo' |          // T-PC1-17: P en Escaneo (RF-47)
+//     'no_disponible' | 'ninguna'   // T-PC1-11..T-PC1-17
 //   export interface TeclaCaja extends EventoTecla { repeat: boolean }   // EventoTecla de ./teclasVerificar
 //   export interface ContextoCaja {
 //     turno: 'cargando' | 'sin_turno' | 'abierto' | 'error'
@@ -53,6 +54,7 @@
 //     // en T-PC1-14 suma: enviar_espera, ver_espera
 //     // en T-PC1-15 suma: asignar_cliente, cobro_cuenta_corriente
 //     // en T-PC1-16 suma: cobrar, cancelar_ticket, billete_1000, billete_2000, billete_10000, billete_20000, justo, confirmar_imprimir
+//     // en T-PC1-17 suma: reimprimir_ultimo (abrir_cajon G y reimprimir_cierres F6 siguen sin hacer)
 //   export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja
 //   export function pestanaDeAccion(accion: string): number | null // 0..4 para panel_pestana_1..5
 //   // T-PC1-10 / T-PC1-12 (RF-27, Sección 5, CP-01, RN-20, RF-63, RNF-12):
@@ -401,7 +403,7 @@ const AYUDA: ContextoCaja = { ...ESCANEO, modalAbierto: true, ayudaAbierta: true
 // RF-27 hueco 7: acciones implementadas en esta versión (las demás se ven
 // deshabilitadas en la ayuda y avisan «Todavía no está disponible.»).
 describe('teclado caja: acciones implementadas en T-PC1-16', () => {
-  it('son exactamente las de esta versión (incluye cobro, billetes rápidos y cancelar F11)', () => {
+  it('son exactamente las de esta versión (incluye cobro, billetes rápidos, cancelar F11 y reimprimir con P)', () => {
     expect([...ACCIONES_IMPLEMENTADAS].sort()).toEqual(
       [
         'asignar_cliente',
@@ -429,6 +431,7 @@ describe('teclado caja: acciones implementadas en T-PC1-16', () => {
         'panel_pestana_3',
         'panel_pestana_4',
         'panel_pestana_5',
+        'reimprimir_ultimo',
         'ver_espera',
         'volver',
       ].sort(),
@@ -505,7 +508,8 @@ describe('teclado caja: A, M y B abren la Búsqueda', () => {
 describe('teclado caja: teclas todavía no disponibles', () => {
   it('comandos de PC-1 sin hacer y de otras etapas avisan', () => {
     const teclas: TeclaCaja[] = [
-      t('r'), t('e'), t('d'), t('g'), t('y'), t('x'), t('z'), t('p'),
+      // T-PC1-17: sale t('p') (reimprimir_ultimo ya está implementada; ver su bloque).
+      t('r'), t('e'), t('d'), t('g'), t('y'), t('x'), t('z'),
       t('c'), // PC-3
       t('u'), // PC-4
       t('F2'), t('F6'),
@@ -1095,5 +1099,79 @@ describe('teclado caja: cobro Espacio/ModalCobro y cancelar F11 (T-PC1-16)', () 
     expect(accionCaja(t('j'), R_COBRO)).toBe('ninguna')
     expect(accionCaja(t('p', { alt: true }), R_COBRO)).toBe('confirmar_imprimir')
     expect(accionCaja(t('p'), R_COBRO)).toBe('ninguna')
+  })
+})
+
+// RF-47 RN-15 CP-04 @PC-1 HU-04 (T-PC1-17): «P en modo Escaneo reimprime ese
+// ticket». La reimpresión es la última venta Confirmada del dispositivo, de
+// cualquier turno, y no toca el ticket en curso: anda con turno abierto o sin
+// turno, con un aviso visible y con texto en el campo de código. No en ráfaga,
+// repetida, con Ctrl/Meta/Alt ni sin mapa. En Búsqueda la p escribe; en los
+// modales no es comando, salvo en el cobro, donde P sigue siendo
+// confirmar_imprimir (RF-67, sin cambios).
+describe('teclado caja: P reimprime el último ticket (T-PC1-17)', () => {
+  it('reimprimir_ultimo está en ACCIONES_IMPLEMENTADAS; abrir_cajon (G) y reimprimir_cierres (F6) no', () => {
+    expect(ACCIONES_IMPLEMENTADAS.has('reimprimir_ultimo')).toBe(true)
+    expect(ACCIONES_IMPLEMENTADAS.has('abrir_cajon')).toBe(false)
+    expect(ACCIONES_IMPLEMENTADAS.has('reimprimir_cierres')).toBe(false)
+  })
+
+  it('p, P (Bloq Mayús) y Shift+P en Escaneo → reimprimir_ultimo', () => {
+    expect(accionCaja(t('p'), ESCANEO)).toBe('reimprimir_ultimo')
+    expect(accionCaja(t('P'), ESCANEO)).toBe('reimprimir_ultimo')
+    expect(accionCaja(t('P', { shift: true }), ESCANEO)).toBe('reimprimir_ultimo')
+  })
+
+  it('de cualquier turno y sin tocar el ticket en curso: sin turno, con aviso y con entrada', () => {
+    expect(accionCaja(t('p'), { ...ESCANEO, turno: 'sin_turno' })).toBe('reimprimir_ultimo')
+    expect(accionCaja(t('p'), { ...ESCANEO, aviso: true })).toBe('reimprimir_ultimo')
+    expect(accionCaja(t('p'), { ...ESCANEO, hayEntrada: true })).toBe('reimprimir_ultimo')
+    expect(accionCaja(t('p'), { ...ESCANEO, tieneMultiplicador: true })).toBe('reimprimir_ultimo')
+  })
+
+  it('mientras carga o con error de turno, no', () => {
+    expect(accionCaja(t('p'), { ...ESCANEO, turno: 'cargando' })).toBe('ninguna')
+    expect(accionCaja(t('p'), { ...ESCANEO, turno: 'error' })).toBe('ninguna')
+  })
+
+  it('repetida, en ráfaga del lector, con Ctrl/Meta/Alt o sin mapa, no', () => {
+    expect(accionCaja(t('p', { repeat: true }), ESCANEO)).toBe('ninguna')
+    expect(accionCaja(t('p'), { ...ESCANEO, enRafaga: true })).toBe('ninguna')
+    expect(accionCaja(t('p', { ctrl: true }), ESCANEO)).toBe('ninguna')
+    expect(accionCaja(t('p', { meta: true }), ESCANEO)).toBe('ninguna')
+    expect(accionCaja(t('p', { alt: true }), ESCANEO)).toBe('ninguna')
+    expect(accionCaja(t('p'), { ...ESCANEO, mapa: null })).toBe('ninguna')
+  })
+
+  it('RN-15: en Búsqueda la p escribe (no reimprime)', () => {
+    expect(accionCaja(t('p'), BUSQUEDA)).toBe('ninguna')
+    expect(accionCaja(t('P', { shift: true }), BUSQUEDA)).toBe('ninguna')
+  })
+
+  it('RN-15: en los modales no reimprime; en el cobro P sigue siendo confirmar_imprimir', () => {
+    const cobro = { ...ESCANEO, modalAbierto: true, cobroAbierto: true }
+    expect(accionCaja(t('p'), { ...ESCANEO, modalAbierto: true })).toBe('ninguna')
+    expect(accionCaja(t('p'), AYUDA)).toBe('ninguna')
+    expect(accionCaja(t('p'), { ...ESCANEO, modalAbierto: true, esperaAbierta: true })).toBe('ninguna')
+    expect(accionCaja(t('p'), { ...ESCANEO, modalAbierto: true, clienteAbierto: true })).toBe('ninguna')
+    expect(accionCaja(t('p'), { ...ESCANEO, modalAbierto: true, cancelarAbierto: true })).toBe('ninguna')
+    expect(accionCaja(t('p'), { ...cobro, cobroPaso: 'selector' })).toBe('ninguna')
+    expect(accionCaja(t('p'), { ...cobro, cobroPaso: 'pin' })).toBe('ninguna')
+    expect(accionCaja(t('p'), { ...cobro, cobroPaso: 'efectivo' })).toBe('confirmar_imprimir')
+    expect(accionCaja(t('p'), { ...cobro, cobroPaso: 'fiado' })).toBe('confirmar_imprimir')
+  })
+
+  it('G (abrir_cajon) y F6 (reimprimir_cierres) siguen sin estar disponibles', () => {
+    expect(accionCaja(t('g'), ESCANEO)).toBe('no_disponible')
+    expect(accionCaja(t('F6'), ESCANEO)).toBe('no_disponible')
+  })
+
+  it('RF-27: sigue al mapa si se reasigna reimprimir_ultimo', () => {
+    const reasignado = crearMapa(ATAJOS.map((a) => (a.accion === 'reimprimir_ultimo' ? { ...a, tecla: 'Alt+P' } : a)))
+    const ctx: ContextoCaja = { ...ESCANEO, mapa: reasignado }
+    expect(accionCaja(t('p', { alt: true }), ctx)).toBe('reimprimir_ultimo')
+    expect(accionCaja(t('p'), ctx)).toBe('ninguna')
+    // El P del cobro no depende de reimprimir_ultimo.
+    expect(accionCaja(t('p'), { ...ctx, modalAbierto: true, cobroAbierto: true, cobroPaso: 'efectivo' })).toBe('confirmar_imprimir')
   })
 })

@@ -1,0 +1,69 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+
+	"pos/backend/internal/pos/dominio"
+	"pos/backend/internal/pos/servicio"
+	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
+)
+
+// UltimaConfirmada devuelve la última venta Confirmada del dispositivo, de
+// cualquier turno, sin ítems; nil si no hay ninguna (RF-47).
+func (*Repositorio) UltimaConfirmada(ctx context.Context, q db.Ejecutor, dispositivoID int64) (*dominio.Venta, error) {
+	v, err := escanearVenta(q.QueryRowContext(ctx, `SELECT `+columnasVenta+` FROM venta
+		WHERE dispositivo_id = ? AND estado = 'Confirmada'
+		ORDER BY fecha_hora DESC, id DESC LIMIT 1`, dispositivoID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("buscar la última venta confirmada: %w", err)
+	}
+	return &v, nil
+}
+
+// VentaParaTicket lee la venta con sus ítems activos, el nombre del operador y
+// sus pagos APROBADO en orden; nil si la venta no existe (RF-04, 11.1).
+func (r *Repositorio) VentaParaTicket(ctx context.Context, q db.Ejecutor, ventaID int64) (*servicio.VentaTicket, error) {
+	v, err := r.leerVenta(ctx, q, `SELECT `+columnasVenta+` FROM venta WHERE id = ?`, ventaID)
+	if err != nil || v == nil {
+		return nil, err
+	}
+	out := &servicio.VentaTicket{Venta: *v}
+	err = q.QueryRowContext(ctx, "SELECT nombre FROM usuario WHERE id = ?", v.UsuarioID).Scan(&out.Operador)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("leer el operador de la venta %d: %w", ventaID, err)
+	}
+
+	filas, err := q.QueryContext(ctx, `SELECT id, turno_id, medio, monto_centavos, vuelto_centavos, estado
+		FROM pago WHERE venta_id = ? AND estado = 'APROBADO' ORDER BY id`, ventaID)
+	if err != nil {
+		return nil, fmt.Errorf("leer los pagos de la venta %d: %w", ventaID, err)
+	}
+	defer filas.Close()
+	out.Pagos = []servicio.PagoRegistrado{}
+	for filas.Next() {
+		var (
+			p             servicio.PagoRegistrado
+			medio         string
+			monto, vuelto int64
+		)
+		if err := filas.Scan(&p.ID, &p.TurnoID, &medio, &monto, &vuelto, &p.Estado); err != nil {
+			return nil, fmt.Errorf("leer un pago de la venta %d: %w", ventaID, err)
+		}
+		p.VentaID = ventaID
+		p.Medio = dominio.MedioPago(medio)
+		p.MontoCentavos = dinero.Centavos(monto)
+		p.VueltoCentavos = dinero.Centavos(vuelto)
+		out.Pagos = append(out.Pagos, p)
+	}
+	if err := filas.Err(); err != nil {
+		return nil, fmt.Errorf("leer los pagos de la venta %d: %w", ventaID, err)
+	}
+	return out, nil
+}

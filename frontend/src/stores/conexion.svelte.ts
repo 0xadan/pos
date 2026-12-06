@@ -1,8 +1,9 @@
 // Estado de la conexión en vivo (/ws) para el indicador (hueco 10).
-// T-PC1-08 (a).
+// T-PC1-08 (a). T-PC1-17: reenvía los avisos de la impresora al store.
 import { crearEspera } from '../lib/reconexion'
 import { crearConexion, type Conexion, type EstadoConexion, type SocketMinimo } from '../lib/ws'
-import { marcarNoEmparejado, pedirSesion } from './sesion.svelte'
+import { impresora } from './impresora.svelte'
+import { marcarNoEmparejado, pedirSesion, sesion } from './sesion.svelte'
 
 export const conexion = $state<{ estado: EstadoConexion }>({ estado: 'conectando' })
 
@@ -32,6 +33,8 @@ export function conectar(): void {
         marcarNoEmparejado()
       }
     },
+    // T-PC1-17: avisos de la impresora y del cajón de esta pantalla (RF-39, RF-47).
+    alMensaje: (m) => impresora.alMensajeWS(m, sesion.dispositivo?.id ?? null),
   })
   actual = c
   c.iniciar()

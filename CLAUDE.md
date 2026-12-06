@@ -74,9 +74,12 @@ Antes de la primera prueba del frontend: `make frontend-deps` (y una vez `pnpm e
 
 ## Hardware
 
-- Impresora Epson TM-T20 por USB: `/dev/epson-pos` (regla udev sobre `/dev/usb/lp0`), ESC/POS crudo, página de códigos PC858 para acentos y ñ. No se da de alta en CUPS. El cajón se abre con `ESC p` a través de la impresora, solo cuando el cobro incluye efectivo o con `G`.
-- QR de la factura con `GS ( k` si el modelo lo soporta; si no, como imagen (`GS v 0`).
-- En desarrollo, `FakeImpresora` escribe los bytes a un archivo; las pruebas comparan contra archivos "golden" en `testdata/escpos/`.
+- Impresora Epson TM-T20II por USB: `POS_IMPRESORA` (ruta absoluta; por defecto `/dev/epson-pos`, regla udev sobre `/dev/usb/lp0`, o `falso` para desarrollo y pruebas), ESC/POS crudo, página de códigos PC858 para acentos y ñ (tabla propia en `hardware/dominio`; lo que no existe sale `?`). No se da de alta en CUPS. El cajón se abre con `ESC p` a través de la impresora, solo cuando el cobro incluye efectivo o con `G`.
+- Ancho y pin del cajón en `config/impresora.json` (`columnas` 42/48, `cajon_pin` 2/5). Datos del encabezado en `config/comercio.json`; en producción, las copias vigentes están en `/var/lib/pos/config/`. Un dato faltante no imprime su línea.
+- Ventana corta ante falla (RF-39, RN-13, ADR 0018): el pulso del cajón se reintenta solo si no llegó ningún byte y se descarta a los 60 s de la confirmación; el ticket se reintenta hasta 120 s desde la confirmación y después se descarta. La venta no se toca: la caja avisa y se reimprime con `P` (RF-47). Una escritura parcial no reintenta el pulso.
+- Prueba de hardware: `pos-server prueba-impresora` imprime la página de prueba (encabezado, acentos, regla y corte, sin pulso); `pos-server prueba-impresora cajon` solo envía el pulso, pide el PIN del Dueño sin eco y audita `CAJON_ABIERTO` (RN-21, ADR 0018). La página de prueba no pide PIN.
+- QR de la factura con `GS ( k` si el modelo lo soporta; si no, como imagen (`GS v 0`). La TM-T20II lo soporta de forma nativa.
+- En desarrollo, `FakeImpresora` escribe los bytes a `<POS_DIR_DATOS>/impresora-falsa.bin`; las pruebas comparan contra archivos "golden" en `testdata/escpos/`. Ninguna prueba usa la impresora real.
 - Balanza (PC-4): lectura de etiquetas EAN-13 (formato en `config/features.json` → `balanza_ean`) y exportación de PLU a archivo para el software del fabricante. No hay peso en vivo por puerto serie en la fase PC.
 
 ## Pruebas

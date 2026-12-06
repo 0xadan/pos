@@ -27,6 +27,7 @@ type Config struct {
 	LogFormato  string // "json" | "texto"
 	LogNivel    slog.Level
 	LLM         string // adaptador del LLM: "gemini" (por defecto) | "falso"
+	Impresora   string // ruta absoluta del dispositivo (por defecto ImpresoraPorDefecto) | "falso"
 }
 
 // Cargar lee la configuración con getenv (os.Getenv en producción).
@@ -86,8 +87,20 @@ func Cargar(getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("POS_LLM desconocido: %q (gemini o falso)", c.LLM)
 	}
 
+	c.Impresora = leer("POS_IMPRESORA", ImpresoraPorDefecto)
+	if c.Impresora != ImpresoraFalsa && !filepath.IsAbs(c.Impresora) {
+		return Config{}, fmt.Errorf("POS_IMPRESORA tiene que ser una ruta absoluta o %q: %q", ImpresoraFalsa, c.Impresora)
+	}
+
 	return c, nil
 }
+
+// Impresora (POS_IMPRESORA, T-PC1-17): la regla udev de la Epson o la falsa
+// (FakeImpresora, archivo en la carpeta de datos).
+const (
+	ImpresoraPorDefecto = "/dev/epson-pos"
+	ImpresoraFalsa      = "falso"
+)
 
 // Adaptadores del LLM (POS_LLM).
 const (

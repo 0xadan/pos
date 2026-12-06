@@ -125,6 +125,29 @@ func (*Repositorio) ObtenerClientePorID(ctx context.Context, q db.Ejecutor, id i
 	return c, nil
 }
 
+// SaldoHastaVenta devuelve el saldo del cliente sumando sus movimientos hasta
+// el CARGO de esa venta, inclusive (11.1: lo que imprime el ticket del fiado y
+// lo que repite una reimpresión). movimiento_cc es de solo agregado, así que
+// el orden por id es el orden en que pasaron. Sin CARGO de esa venta para ese
+// cliente devuelve false.
+func (*Repositorio) SaldoHastaVenta(ctx context.Context, q db.Ejecutor, clienteID, ventaID int64) (dinero.Centavos, bool, error) {
+	var cargo int64
+	err := q.QueryRowContext(ctx, `SELECT id FROM movimiento_cc
+		WHERE cliente_id = ? AND venta_id = ? AND tipo = 'CARGO' ORDER BY id LIMIT 1`, clienteID, ventaID).Scan(&cargo)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, fmt.Errorf("buscar cargo de la venta %d: %w", ventaID, err)
+	}
+	var saldo int64
+	if err := q.QueryRowContext(ctx, `SELECT COALESCE(SUM(monto_centavos), 0) FROM movimiento_cc
+		WHERE cliente_id = ? AND id <= ?`, clienteID, cargo).Scan(&saldo); err != nil {
+		return 0, false, fmt.Errorf("saldo hasta la venta %d: %w", ventaID, err)
+	}
+	return dinero.Centavos(saldo), true, nil
+}
+
 func coincideCliente(c dominio.Cliente, palabras []string) bool {
 	normNombre := dominio.NormalizarBusquedaCliente(c.Nombre)
 	var normDoc, normTel string

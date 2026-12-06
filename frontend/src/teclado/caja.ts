@@ -5,6 +5,7 @@
 // dependen del mapa. Pura, sin DOM. T-PC1-09 / T-PC1-10 / T-PC1-11.
 // T-PC1-13: en Búsqueda, Enter elige y ↑/↓ mueven la selección (teclas
 // fijas); en Escaneo, consultar_precio (V) abre el consultor con o sin turno.
+// T-PC1-17: reimprimir_ultimo (P) en Escaneo, con o sin turno.
 import { parsearMultiplicador } from '../lib/dinero'
 import { ACCIONES_IMPLEMENTADAS } from './acciones'
 import { accionPara, idDeEvento, type MapaTeclas } from './mapa'
@@ -47,6 +48,7 @@ export type AccionCaja =
   | 'billete_20000'
   | 'justo'
   | 'confirmar_imprimir'
+  | 'reimprimir_ultimo'
   | 'no_disponible'
   | 'ninguna'
 
@@ -260,6 +262,11 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
   if (acc === 'ayuda') return 'abrir_ayuda'
   // RF-30: el consultor no toca el ticket; anda sin turno y con un aviso visible.
   if (acc === 'consultar_precio') return 'abrir_consultor'
+  // RF-47: reimprime la última venta Confirmada del dispositivo (de cualquier
+  // turno) sin tocar el ticket en curso. T-PC1-17.
+  if (acc === 'reimprimir_ultimo') {
+    return ctx.turno === 'abierto' || ctx.turno === 'sin_turno' ? 'reimprimir_ultimo' : 'ninguna'
+  }
   if (ctx.turno !== 'abierto') return 'ninguna'
   if (BUSCAR.has(acc)) return 'abrir_busqueda'
   if (acc === 'linea_anterior') return 'subir'

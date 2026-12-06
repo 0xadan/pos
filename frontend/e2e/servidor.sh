@@ -7,7 +7,12 @@
 set -euo pipefail
 
 raiz="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-tmp="$(mktemp -d "${TMPDIR:-/tmp}/pos-e2e.XXXXXX")"
+# POS_E2E_TMP la crea playwright.config.ts (las specs leen ahí la impresora
+# falsa, T-PC1-17); sin ella, una carpeta nueva.
+tmp="${POS_E2E_TMP:-}"
+if [[ -z "$tmp" ]]; then
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/pos-e2e.XXXXXX")"
+fi
 pid=""
 
 limpiar() {
@@ -35,6 +40,7 @@ export POS_DIRECCION="127.0.0.1:7171"
 export POS_LOG_FORMATO=texto
 export POS_LOG_NIVEL=warn
 export POS_LLM=falso
+export POS_IMPRESORA=falso
 export POS_E2E_PIN="${POS_E2E_PIN:-7391}"
 
 "$tmp/pos-server-e2e" e2e-semilla >/dev/null

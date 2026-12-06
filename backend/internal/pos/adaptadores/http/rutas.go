@@ -4,7 +4,8 @@
 // POST /api/caja/ticket/productos, POST /api/caja/ticket/items/{id}/supr
 // POST /api/caja/ticket/producto-rapido (T-PC1-10, T-PC1-12), GET /api/caja/busqueda,
 // GET /api/caja/consultor/{codigo} (T-PC1-13), GET /api/caja/espera,
-// POST /api/caja/ticket/espera y POST /api/caja/espera/{id}/retomar (T-PC1-14).
+// POST /api/caja/ticket/espera y POST /api/caja/espera/{id}/retomar (T-PC1-14),
+// POST /api/caja/ticket/reimprimir-ultimo (T-PC1-17).
 // Importes enteros *_centavos / *_milesimas; fechas UTC 2006-01-02T15:04:05.000Z.
 package http
 
@@ -46,6 +47,7 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("POST /api/caja/ticket/cliente", m.asignarCliente)
 		mux.HandleFunc("POST /api/caja/ticket/cobrar", m.cobrar)
 		mux.HandleFunc("POST /api/caja/ticket/cancelar", m.cancelar)
+		mux.HandleFunc("POST /api/caja/ticket/reimprimir-ultimo", m.reimprimirUltimo)
 	}
 }
 
@@ -56,7 +58,7 @@ func estadoDe(codigo string) int {
 	case dominio.CodigoPINIncorrecto:
 		return http.StatusForbidden
 	case dominio.CodigoNoExiste, dominio.CodigoCodigoInexistente,
-		dominio.CodigoGenericoNoCargado, dominio.CodigoPLUNoCargado:
+		dominio.CodigoGenericoNoCargado, dominio.CodigoPLUNoCargado, dominio.CodigoSinTicket:
 		return http.StatusNotFound
 	default:
 		return http.StatusConflict

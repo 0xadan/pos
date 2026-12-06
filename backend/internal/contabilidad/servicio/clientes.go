@@ -6,6 +6,7 @@ import (
 
 	"pos/backend/internal/contabilidad/dominio"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
 )
 
 func (s *Servicio) exigirFiado() error {
@@ -296,6 +297,15 @@ func (s *Servicio) ResumenClienteEn(ctx context.Context, q db.Ejecutor, clienteI
 		return dominio.Cliente{}, false, err
 	}
 	return cli, cli.Activo, nil
+}
+
+// SaldoHastaVentaEn devuelve el saldo del cliente hasta el CARGO de esa venta
+// (ticket del fiado, 11.1), dentro del ejecutor de quien llama (nil = lector).
+func (s *Servicio) SaldoHastaVentaEn(ctx context.Context, q db.Ejecutor, clienteID, ventaID int64) (dinero.Centavos, bool, error) {
+	if q == nil {
+		q = s.base.Lector()
+	}
+	return s.repo.SaldoHastaVenta(ctx, q, clienteID, ventaID)
 }
 
 // RegistrarCobroVentaEnTx registra dentro de la transacción de pos los pagos

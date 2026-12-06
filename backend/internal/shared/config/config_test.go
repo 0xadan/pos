@@ -32,6 +32,7 @@ func TestCargarDefaults(t *testing.T) {
 		LogFormato:  "json",
 		LogNivel:    slog.LevelInfo,
 		LLM:         "gemini",
+		Impresora:   config.ImpresoraPorDefecto,
 	}
 	if c != quiero {
 		t.Errorf("Cargar sin variables =\n %+v\nquiero\n %+v", c, quiero)
@@ -48,6 +49,7 @@ func TestCargarVariableVaciaEsNoDefinida(t *testing.T) {
 		"POS_LOG_FORMATO":  "",
 		"POS_LOG_NIVEL":    "",
 		"POS_LLM":          "",
+		"POS_IMPRESORA":    "",
 	}))
 	if err != nil {
 		t.Fatalf("Cargar con variables vacías: %v", err)
@@ -101,6 +103,7 @@ func TestCargarAnulaciones(t *testing.T) {
 			LogFormato:  "texto",
 			LogNivel:    slog.LevelDebug,
 			LLM:         "gemini",
+			Impresora:   config.ImpresoraPorDefecto,
 		}
 		if c != quiero {
 			t.Errorf("Cargar =\n %+v\nquiero\n %+v", c, quiero)
@@ -229,6 +232,44 @@ func TestPOSLLM(t *testing.T) {
 		t.Run("rechaza "+malo, func(t *testing.T) {
 			if _, err := config.Cargar(entorno(map[string]string{"POS_DIR_DATOS": datos, "POS_LLM": malo})); err == nil {
 				t.Errorf("POS_LLM=%q no devolvió error", malo)
+			}
+		})
+	}
+}
+
+// RNF-05 (T-PC1-17, ADR 0018): POS_IMPRESORA es la ruta del dispositivo de la
+// impresora (por defecto la regla udev de la Epson) o "falso" (FakeImpresora,
+// archivo en la carpeta de datos). Vacía = por defecto; una ruta relativa u
+// otra palabra no arranca. Las pruebas nunca usan el valor por defecto.
+func TestConfig_POSImpresora(t *testing.T) {
+	if want := filepath.Join("/", "dev", "epson-pos"); config.ImpresoraPorDefecto != want {
+		t.Fatalf("ImpresoraPorDefecto = %q; quiero %q", config.ImpresoraPorDefecto, want)
+	}
+	if config.ImpresoraFalsa != "falso" {
+		t.Fatalf("ImpresoraFalsa = %q; quiero falso", config.ImpresoraFalsa)
+	}
+	datos := t.TempDir()
+	otra := filepath.Join(t.TempDir(), "lp-de-prueba")
+	validos := []struct{ valor, quiero string }{
+		{"", config.ImpresoraPorDefecto},
+		{"falso", "falso"},
+		{otra, otra},
+	}
+	for _, v := range validos {
+		t.Run("acepta "+v.valor, func(t *testing.T) {
+			c, err := config.Cargar(entorno(map[string]string{"POS_DIR_DATOS": datos, "POS_IMPRESORA": v.valor}))
+			if err != nil {
+				t.Fatalf("POS_IMPRESORA=%q: %v", v.valor, err)
+			}
+			if c.Impresora != v.quiero {
+				t.Errorf("POS_IMPRESORA=%q → Impresora = %q; quiero %q", v.valor, c.Impresora, v.quiero)
+			}
+		})
+	}
+	for _, malo := range []string{"Falso", "fake", "lp0", "./epson-pos", "falso ", " falso"} {
+		t.Run("rechaza "+malo, func(t *testing.T) {
+			if _, err := config.Cargar(entorno(map[string]string{"POS_DIR_DATOS": datos, "POS_IMPRESORA": malo})); err == nil {
+				t.Errorf("POS_IMPRESORA=%q no devolvió error", malo)
 			}
 		})
 	}

@@ -10,6 +10,7 @@ import (
 
 	catalogo "pos/backend/internal/catalogo/servicio"
 	contabilidad "pos/backend/internal/contabilidad/servicio"
+	hardware "pos/backend/internal/hardware/servicio"
 	pos "pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/cifrado"
@@ -107,6 +108,7 @@ func inicializar(ctx context.Context, cfg config.Config, logger *slog.Logger) (*
 	acciones := append(usuarios.Acciones(), catalogo.Acciones()...)
 	acciones = append(acciones, contabilidad.Acciones()...)
 	acciones = append(acciones, pos.Acciones()...)
+	acciones = append(acciones, hardware.Acciones()...)
 	acciones = append(acciones, auditoria.AccionConfiguracionCambiada)
 	aud := auditoria.NuevoServicio(r, base, acciones...)
 	svc := usuarios.NuevoServicio(base, r, usuarios.NuevoHasheador(clave, cifrado.ParametrosPIN), aud)

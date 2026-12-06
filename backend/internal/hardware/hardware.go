@@ -1,0 +1,28 @@
+package hardware
+
+import (
+	"pos/backend/internal/hardware/servicio"
+	"pos/backend/internal/shared/outbox"
+)
+
+// Modulo agrupa los manejadores de impresora y cajón (T-PC1-17).
+type Modulo struct {
+	man *servicio.Manejadores
+}
+
+// Nuevo valida las dependencias y arma el módulo.
+func Nuevo(d servicio.Dependencias) (*Modulo, error) {
+	m, err := servicio.NuevosManejadores(d)
+	if err != nil {
+		return nil, err
+	}
+	return &Modulo{man: m}, nil
+}
+
+// Registrar asocia los manejadores a sus eventos, con el tope de respaldo
+// (la ventana corta antes). Se llama antes de RecuperarHuerfanos.
+func (m *Modulo) Registrar(o *outbox.Outbox) {
+	pol := outbox.Politica{MaxIntentos: servicio.MaxIntentosImpresora}
+	o.Registrar(servicio.EventoCajonAperturaPedida, m.man.Cajon(), pol)
+	o.Registrar(servicio.EventoTicketImpresionPedida, m.man.Ticket(), pol)
+}

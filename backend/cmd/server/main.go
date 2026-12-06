@@ -25,6 +25,10 @@ import (
 	contabilidadhttp "pos/backend/internal/contabilidad/adaptadores/http"
 	contabilidadsqlite "pos/backend/internal/contabilidad/adaptadores/sqlite"
 	contabilidad "pos/backend/internal/contabilidad/servicio"
+	"pos/backend/internal/hardware"
+	hwpos "pos/backend/internal/hardware/adaptadores/pos"
+	hwtiemporeal "pos/backend/internal/hardware/adaptadores/tiemporeal"
+	hwservicio "pos/backend/internal/hardware/servicio"
 	poscat "pos/backend/internal/pos/adaptadores/catalogo"
 	poscont "pos/backend/internal/pos/adaptadores/contabilidad"
 	poshttp "pos/backend/internal/pos/adaptadores/http"
@@ -59,7 +63,7 @@ const msjAvisoSinPIN = "Falta configurar el PIN del Dueño: corré pos-server du
 const subcomandoDuenoPIN = "dueno-pin"
 
 // txtUso es la ayuda de los subcomandos.
-const txtUso = "Uso: pos-server [dueno-pin | llm-clave [borrar]]"
+const txtUso = "Uso: pos-server [dueno-pin | llm-clave [borrar] | prueba-impresora [cajon]]"
 
 func main() {
 	ctx, parar := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -71,6 +75,8 @@ func main() {
 		err = runDuenoPIN(ctx, os.Getenv, nuevoLectorTerminal(os.Stdin, os.Stderr), os.Stdout, os.Stderr)
 	case len(os.Args) >= 2 && os.Args[1] == subcomandoLLMClave:
 		err = runLLMClave(ctx, os.Getenv, nuevoLectorTerminal(os.Stdin, os.Stderr), os.Args[2:], os.Stdout, os.Stderr)
+	case len(os.Args) >= 2 && os.Args[1] == subcomandoPruebaImpresora:
+		err = runPruebaImpresora(ctx, os.Getenv, nuevoLectorTerminal(os.Stdin, os.Stderr), os.Args[2:], os.Stdout, os.Stderr)
 	default:
 		if extra, ok := subcomandoExtra(os.Args[1:]); ok { // solo con -tags e2e
 			err = extra(ctx, os.Getenv, os.Stdout, os.Stderr)
@@ -126,6 +132,19 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		return err
 	}
 
+	// Impresora y comercio (T-PC1-17): sin archivo, valores por defecto;
+	// inválidos, no arranca.
+	cfgImpresora, err := hwservicio.CargarConfigImpresora(filepath.Join(cfg.DirConfig, "impresora.json"))
+	if err != nil {
+		logger.Error("no arranca: impresora.json inválido", "error", err)
+		return err
+	}
+	comercio, err := hwservicio.CargarComercio(filepath.Join(cfg.DirConfig, "comercio.json"))
+	if err != nil {
+		logger.Error("no arranca: comercio.json inválido", "error", err)
+		return err
+	}
+
 	cfgImportador := catalogodom.ConfigImportadorPorDefecto()
 	rutaImportador := filepath.Join(cfg.DirConfig, "importador_starpos.json")
 	if _, err := os.Stat(rutaImportador); err == nil {
@@ -167,32 +186,9 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	}
 	defer cerrarBase()
 
-	// Outbox: los manejadores se registran acá a medida que llegan las tareas.
-	// Antes de escuchar, lo que quedó EN_PROCESO vuelve a PENDIENTE (RNF-08).
+	// Outbox: los servicios publican en esta cola; los manejadores se
+	// registran más abajo, antes de RecuperarHuerfanos y del worker.
 	cola := outbox.Nuevo(base, reloj.Sistema{}, logger)
-	if _, err := cola.RecuperarHuerfanos(ctx); err != nil {
-		logger.Error("no arranca: no se pudo recuperar el outbox", "error", err)
-		return err
-	}
-	ctxWorker, pararWorker := context.WithCancel(context.WithoutCancel(ctx))
-	ticker := time.NewTicker(tickOutbox)
-	finWorker := make(chan error, 1)
-	go func() { finWorker <- cola.Correr(ctxWorker, ticker.C) }()
-	workerParado := false
-	pararCola := func() {
-		if workerParado {
-			return
-		}
-		workerParado = true
-		pararWorker()
-		ticker.Stop()
-		if err := <-finWorker; err != nil {
-			logger.Error("el worker del outbox terminó con error", "error", err)
-		}
-	}
-	// Si algo falla antes del apagado ordenado, el worker para antes que la
-	// base (los defer corren al revés).
-	defer pararCola()
 
 	// Catálogo antes que la IA: el lector de la IA lee por su servicio.
 	svcCatalogo := catalogo.NuevoConConfig(base, catalogosqlite.NuevoRepositorio(base), reloj.Sistema{}, ini.auditoria, cfgImportador)
@@ -222,6 +218,53 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		cola, reloj.Sistema{}, ini.auditoria, features.AgruparEscaneos, features.FiadoEnabled,
 		features.ImpresionModo, features.ImpresionDefault)
 
+	// Manejadores del outbox (T-PC1-17, ADR 0018): el repartidor de
+	// VentaConfirmada y la impresora y el cajón. Se registran antes de
+	// RecuperarHuerfanos; después, antes de escuchar, lo que quedó EN_PROCESO
+	// vuelve a PENDIENTE (RNF-08) y arranca el worker.
+	difusor := tiemporeal.NuevoDifusor()
+	impresora, rutaImpresora := impresoraDe(cfg)
+	modHardware, err := hardware.Nuevo(hwservicio.Dependencias{
+		Impresora: impresora,
+		Fuente:    hwpos.NuevaFuente(svcPOS),
+		Avisador:  hwtiemporeal.NuevoAvisador(difusor),
+		Comercio:  comercio,
+		Config:    cfgImpresora,
+		Reloj:     reloj.Sistema{},
+		Log:       logger,
+	})
+	if err != nil {
+		logger.Error("no arranca: no se pudo preparar la impresora", "error", err)
+		return err
+	}
+	cola.Registrar(pos.EventoVentaConfirmada, pos.NuevoRepartidor(cola, reloj.Sistema{}, logger), outbox.Politica{})
+	modHardware.Registrar(cola)
+	logger.Info("impresora", "ruta", rutaImpresora, "columnas", cfgImpresora.Columnas, "cajon_pin", cfgImpresora.CajonPin)
+
+	if _, err := cola.RecuperarHuerfanos(ctx); err != nil {
+		logger.Error("no arranca: no se pudo recuperar el outbox", "error", err)
+		return err
+	}
+	ctxWorker, pararWorker := context.WithCancel(context.WithoutCancel(ctx))
+	ticker := time.NewTicker(tickOutbox)
+	finWorker := make(chan error, 1)
+	go func() { finWorker <- cola.Correr(ctxWorker, ticker.C) }()
+	workerParado := false
+	pararCola := func() {
+		if workerParado {
+			return
+		}
+		workerParado = true
+		pararWorker()
+		ticker.Stop()
+		if err := <-finWorker; err != nil {
+			logger.Error("el worker del outbox terminó con error", "error", err)
+		}
+	}
+	// Si algo falla antes del apagado ordenado, el worker para antes que la
+	// base (los defer corren al revés).
+	defer pararCola()
+
 	ln, err := servidor.Escuchar(cfg.Direccion)
 	if err != nil {
 		logger.Error("no arranca: no se pudo escuchar", "direccion", cfg.Direccion, "error", err)
@@ -232,7 +275,6 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// el Dueño; el dispositivo de la auditoría sale de la sesión.
 	addr := ln.Addr().String()
 	svcSesion := sesion.NuevoServicio(base, reloj.Sistema{}, ini.usuarios, ini.auditoria)
-	difusor := tiemporeal.NuevoDifusor()
 	mux := servidor.NuevoMux(version,
 		sesion.Rutas(svcSesion, difusor, logger),
 		tiemporeal.Rutas(difusor, svcSesion, version, tiemporeal.Opciones{}, logger),

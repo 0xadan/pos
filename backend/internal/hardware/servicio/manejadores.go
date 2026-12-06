@@ -1,0 +1,272 @@
+package servicio
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strconv"
+	"sync"
+	"time"
+
+	"pos/backend/internal/hardware/dominio"
+	"pos/backend/internal/shared/outbox"
+	"pos/backend/internal/shared/reloj"
+)
+
+// Eventos que consume hardware (los publica pos; ADR 0018).
+const (
+	EventoCajonAperturaPedida   = "CajonAperturaPedida"
+	EventoTicketImpresionPedida = "TicketImpresionPedida"
+)
+
+// MaxIntentosImpresora es el tope de respaldo del outbox; la ventana corta
+// antes (unos 5 intentos del pulso y 6 del ticket).
+const MaxIntentosImpresora = 8
+
+// Dependencias de los manejadores de impresora y cajón.
+type Dependencias struct {
+	Impresora Impresora
+	Fuente    FuenteTicket
+	Avisador  Avisador
+	Comercio  dominio.Comercio
+	Config    dominio.ConfigImpresora
+	Reloj     reloj.Reloj
+	Log       *slog.Logger
+}
+
+func (d Dependencias) validar() error {
+	switch {
+	case d.Impresora == nil:
+		return errors.New("hardware: falta la impresora")
+	case d.Fuente == nil:
+		return errors.New("hardware: falta la fuente de tickets")
+	case d.Avisador == nil:
+		return errors.New("hardware: falta el avisador")
+	case d.Reloj == nil:
+		return errors.New("hardware: falta el reloj")
+	}
+	if err := d.Config.Validar(); err != nil {
+		return fmt.Errorf("hardware: impresora.json: %w", err)
+	}
+	if err := d.Comercio.Validar(); err != nil {
+		return fmt.Errorf("hardware: comercio.json: %w", err)
+	}
+	return nil
+}
+
+// Manejadores son los manejadores de outbox de CajonAperturaPedida y
+// TicketImpresionPedida (RF-39, RN-13, RF-47, RNF-08).
+//
+// Política (ADR 0018): si venció vence_en (o falta, o el payload es ilegible),
+// PROCESADO sin efecto físico, Warn y aviso "descartado"; nunca ERROR. El pulso
+// se reintenta solo con ErrNoEnviado (incierto o desconocido se descarta para
+// no abrir dos veces); el ticket, con cualquier error. Los ids ya enviados o
+// descartados se recuerdan en memoria para que una nueva entrega del mismo evento (falló el
+// cierre) no imprima ni abra dos veces. Riesgo aceptado: tras un reinicio o
+// una escritura parcial puede salir un ticket (o medio) de más.
+type Manejadores struct {
+	d      Dependencias
+	pulso  []byte
+	cajon  *manejador
+	ticket *manejador
+}
+
+// NuevosManejadores valida las dependencias y arma los manejadores.
+func NuevosManejadores(d Dependencias) (*Manejadores, error) {
+	if err := d.validar(); err != nil {
+		return nil, err
+	}
+	if d.Log == nil {
+		d.Log = slog.Default()
+	}
+	pulso, err := dominio.PulsoCajon(d.Config.CajonPin)
+	if err != nil {
+		return nil, fmt.Errorf("hardware: %w", err)
+	}
+	m := &Manejadores{d: d, pulso: pulso}
+	m.cajon = &manejador{m: m, objeto: ObjetoCajon, estado: nuevoEstado()}
+	m.ticket = &manejador{m: m, objeto: ObjetoTicket, estado: nuevoEstado()}
+	return m, nil
+}
+
+// Cajon es el manejador de CajonAperturaPedida.
+func (m *Manejadores) Cajon() outbox.Manejador { return m.cajon }
+
+// Ticket es el manejador de TicketImpresionPedida.
+func (m *Manejadores) Ticket() outbox.Manejador { return m.ticket }
+
+// pedido es el payload de los dos eventos.
+type pedido struct {
+	VentaID       int64      `json:"venta_id"`
+	NumeroTicket  int64      `json:"numero_ticket"`
+	DispositivoID int64      `json:"dispositivo_id"`
+	Reimpresion   bool       `json:"reimpresion"`
+	VenceEn       *time.Time `json:"vence_en"`
+}
+
+// estado recuerda, por id de evento, lo resuelto (enviado o descartado) y lo
+// que ya falló (para los avisos). Cada entrada vive hasta su vence_en:
+// después, el evento se descarta por la ventana y no hace falta recordarlo.
+type estado struct {
+	mu        sync.Mutex
+	resueltos map[int64]time.Time
+	fallaron  map[int64]time.Time
+}
+
+func nuevoEstado() *estado {
+	return &estado{resueltos: map[int64]time.Time{}, fallaron: map[int64]time.Time{}}
+}
+
+func (e *estado) podar(ahora time.Time) {
+	for id, vence := range e.resueltos {
+		if ahora.After(vence) {
+			delete(e.resueltos, id)
+		}
+	}
+	for id, vence := range e.fallaron {
+		if ahora.After(vence) {
+			delete(e.fallaron, id)
+		}
+	}
+}
+
+type manejador struct {
+	m      *Manejadores
+	objeto string
+	estado *estado
+}
+
+// Manejar aplica la ventana, manda los bytes y decide si reintentar.
+func (h *manejador) Manejar(ctx context.Context, ev outbox.Evento) (outbox.Resultado, error) {
+	log := h.m.d.Log.With("evento_id", ev.ID, "tipo", ev.Tipo, "intento", ev.Intento)
+	var p pedido
+	if err := json.Unmarshal(ev.Payload, &p); err != nil {
+		log.Warn("pedido de impresora ilegible: se descarta", "error", err)
+		return outbox.Resultado{}, nil
+	}
+	log = log.With("venta_id", p.VentaID, "numero_ticket", p.NumeroTicket)
+	if p.VenceEn == nil || p.VenceEn.IsZero() {
+		log.Warn("pedido de impresora sin vence_en: se descarta")
+		return outbox.Resultado{}, nil
+	}
+	vence := p.VenceEn.UTC()
+
+	h.estado.mu.Lock()
+	defer h.estado.mu.Unlock()
+	ahora := h.m.d.Reloj.Ahora().UTC()
+	h.estado.podar(ahora)
+
+	if _, ok := h.estado.resueltos[ev.ID]; ok {
+		log.Info("pedido de impresora ya resuelto: no se repite")
+		return outbox.Resultado{}, nil
+	}
+	if !ahora.Before(vence) {
+		log.Warn("pedido de impresora vencido: se descarta sin enviar", "vence_en", vence)
+		h.descartar(ev.ID, vence, p)
+		return outbox.Resultado{}, nil
+	}
+
+	datos, err := h.bytes(ctx, p)
+	if err != nil {
+		var permanente errPermanente
+		if errors.As(err, &permanente) {
+			log.Warn("no se pudo armar el ticket: se descarta", "error", err)
+			h.descartar(ev.ID, vence, p)
+			return outbox.Resultado{}, nil
+		}
+		h.reintentar(ev.ID, vence, p)
+		return outbox.Resultado{}, err
+	}
+
+	err = h.m.d.Impresora.Enviar(ctx, datos)
+	if err == nil {
+		h.estado.resueltos[ev.ID] = vence
+		if _, fallo := h.estado.fallaron[ev.ID]; fallo {
+			delete(h.estado.fallaron, ev.ID)
+			h.avisar(AvisoOK, p)
+		}
+		return outbox.Resultado{}, nil
+	}
+	if h.objeto == ObjetoCajon && (!errors.Is(err, ErrNoEnviado) || errors.Is(err, ErrIncierto)) {
+		// Un pulso que pudo haber salido no se repite: abriría el cajón dos veces.
+		log.Warn("el pulso del cajón quedó incierto: se descarta", "error", err)
+		h.descartar(ev.ID, vence, p)
+		return outbox.Resultado{}, nil
+	}
+	h.reintentar(ev.ID, vence, p)
+	return outbox.Resultado{}, err
+}
+
+// errPermanente es una falla que no se arregla reintentando.
+type errPermanente struct{ err error }
+
+func (e errPermanente) Error() string { return e.err.Error() }
+func (e errPermanente) Unwrap() error { return e.err }
+
+func (h *manejador) bytes(ctx context.Context, p pedido) ([]byte, error) {
+	if h.objeto == ObjetoCajon {
+		return h.m.pulso, nil
+	}
+	d, err := h.m.d.Fuente.DatosTicket(ctx, p.VentaID)
+	if err != nil {
+		return nil, fmt.Errorf("leer el ticket %d: %w", p.NumeroTicket, err)
+	}
+	d.Comercio = h.m.d.Comercio
+	d.Reimpresion = p.Reimpresion
+	b, err := dominio.ImpresoTicket(d, h.m.d.Config.Columnas)
+	if err != nil {
+		return nil, errPermanente{fmt.Errorf("armar el ticket %d: %w", p.NumeroTicket, err)}
+	}
+	return b, nil
+}
+
+func (h *manejador) reintentar(id int64, vence time.Time, p pedido) {
+	if _, ya := h.estado.fallaron[id]; ya {
+		return
+	}
+	h.estado.fallaron[id] = vence
+	h.avisar(AvisoReintentando, p)
+}
+
+// descartar deja el evento resuelto (hasta vence): una nueva entrega no
+// manda nada ni vuelve a avisar.
+func (h *manejador) descartar(id int64, vence time.Time, p pedido) {
+	delete(h.estado.fallaron, id)
+	h.estado.resueltos[id] = vence
+	h.avisar(AvisoDescartado, p)
+}
+
+func (h *manejador) avisar(estado string, p pedido) {
+	h.m.d.Avisador.Avisar(Aviso{
+		Estado:        estado,
+		Objeto:        h.objeto,
+		NumeroTicket:  p.NumeroTicket,
+		DispositivoID: p.DispositivoID,
+		Mensaje:       mensaje(h.objeto, estado, p.NumeroTicket),
+	})
+}
+
+// mensaje es el texto para el cajero, corto y sin jerga.
+func mensaje(objeto, estado string, numero int64) string {
+	n := strconv.FormatInt(numero, 10)
+	if objeto == ObjetoCajon {
+		switch estado {
+		case AvisoReintentando:
+			return "No se pudo abrir el cajón. Reintentando…"
+		case AvisoOK:
+			return "Se abrió el cajón."
+		default:
+			return "No se pudo abrir el cajón. Revisá la impresora."
+		}
+	}
+	switch estado {
+	case AvisoReintentando:
+		return "No se pudo imprimir el ticket Nº " + n + ". Reintentando…"
+	case AvisoOK:
+		return "Se imprimió el ticket Nº " + n + "."
+	default:
+		return "No se imprimió el ticket Nº " + n + ". Revisá la impresora y apretá P para reimprimir."
+	}
+}

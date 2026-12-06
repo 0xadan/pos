@@ -85,6 +85,7 @@ import (
 	"pos/backend/internal/contabilidad/adaptadores/sqlite"
 	"pos/backend/internal/contabilidad/dominio"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
 	"pos/backend/migrations"
 )
 
@@ -541,5 +542,91 @@ func TestSQLiteClientes_PagosVentaYEfectivoEsperadoRN22(t *testing.T) {
 	if esp.PagosEfectivoVentasCentavos != 795_000 || esp.CobrosCCEfectivoCentavos != 1_000_000 ||
 		esp.EsperadoEfectivoCentavos != 3_795_000 {
 		t.Errorf("RN-22 = %+v; quiero ventas=795000 cc=1000000 esperado=3795000", esp)
+	}
+}
+
+// RF-04 RF-47 11.1 (T-PC1-17): SaldoHastaVenta es el saldo del cliente
+// sumando sus movimientos hasta el CARGO de esa venta, inclusive (lo que
+// imprime el ticket del fiado y lo que vuelve a imprimir una reimpresión).
+// Sin CARGO de esa venta para ese cliente: encontrado = false.
+//
+//	sqlite.Repositorio:
+//		SaldoHastaVenta(ctx, q, clienteID, ventaID int64) (dinero.Centavos, bool, error)
+func TestSQLiteClientes_SaldoHastaVenta(t *testing.T) {
+	b, usuario, caja := abrirBase(t)
+	repo := sqlite.NuevoRepositorio(b)
+	t0 := time.Date(2026, 12, 5, 17, 30, 0, 0, time.UTC)
+
+	turno, err := repo.InsertarTurno(t.Context(), b.Escritor(), usuario, caja, dominio.Turno{
+		Estado: dominio.EstadoAbierto, FondoFijoCentavos: 2_000_000, Apertura: t0,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	venta := func(numero int64, total int64, fecha time.Time) int64 {
+		t.Helper()
+		r, err := b.Escritor().ExecContext(t.Context(), `INSERT INTO venta (numero_ticket, turno_id, usuario_id,
+			dispositivo_id, fecha_hora, total_bruto_centavos, total_final_centavos, estado, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, 'Confirmada', ?)`,
+			numero, turno, usuario, caja, db.Fecha(fecha), total, total, db.Fecha(fecha))
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, _ := r.LastInsertId()
+		return id
+	}
+	mov := func(cli int64, ventaID *int64, tipo dominio.TipoMovimientoCC, monto int64, fecha time.Time) {
+		t.Helper()
+		m := dominio.MovimientoCC{ClienteID: cli, VentaID: ventaID, UsuarioID: usuario, Tipo: tipo,
+			MontoCentavos: dinero.Centavos(monto), FechaHora: fecha, CreatedAt: fecha}
+		if tipo == dominio.MovCargo || tipo == dominio.MovPago {
+			m.TurnoID = &turno
+		}
+		if _, err := repo.InsertarMovimientoCC(t.Context(), b.Escritor(), m); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	maria, err := repo.InsertarCliente(t.Context(), b.Escritor(), dominio.DatosCliente{Nombre: "María Gómez", LimiteCentavos: 3_000_000}, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otro, err := repo.InsertarCliente(t.Context(), b.Escritor(), dominio.DatosCliente{Nombre: "Juan Pérez", LimiteCentavos: 3_000_000}, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	va := venta(125, 690_000, t0.Add(time.Minute))
+	vb := venta(126, 120_000, t0.Add(3*time.Minute))
+	vEfectivo := venta(127, 50_000, t0.Add(4*time.Minute))
+
+	mov(maria, nil, dominio.MovSaldoInicial, 1_150_000, t0)             // $11.500
+	mov(otro, nil, dominio.MovSaldoInicial, 900_000, t0)                // otro cliente: no suma
+	mov(maria, &va, dominio.MovCargo, 690_000, t0.Add(time.Minute))     // → $18.400
+	mov(maria, nil, dominio.MovPago, -500_000, t0.Add(2*time.Minute))   // → $13.400
+	mov(maria, &vb, dominio.MovCargo, 120_000, t0.Add(3*time.Minute))   // → $14.600
+	mov(maria, nil, dominio.MovAjuste, -100_000, t0.Add(5*time.Minute)) // → $13.600 (después de todo)
+
+	casos := []struct {
+		nombre     string
+		cli, venta int64
+		saldo      int64
+		encontrado bool
+	}{
+		{"primera venta: saldo inicial + su cargo", maria, va, 1_840_000, true},
+		{"segunda venta: con el pago intermedio", maria, vb, 1_460_000, true},
+		{"venta sin cargo (efectivo)", maria, vEfectivo, 0, false},
+		{"cargo de otro cliente", otro, va, 0, false},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			saldo, ok, err := repo.SaldoHastaVenta(t.Context(), b.Lector(), c.cli, c.venta)
+			if err != nil {
+				t.Fatalf("SaldoHastaVenta: %v", err)
+			}
+			if ok != c.encontrado || int64(saldo) != c.saldo {
+				t.Fatalf("SaldoHastaVenta = %d, %v; quiero %d, %v", saldo, ok, c.saldo, c.encontrado)
+			}
+		})
 	}
 }

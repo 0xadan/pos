@@ -12,6 +12,7 @@ import (
 	"pos/backend/internal/contabilidad/dominio"
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/flags"
 	"pos/backend/internal/shared/reloj"
 )
@@ -55,6 +56,9 @@ type Repositorio interface {
 	InsertarCliente(ctx context.Context, q db.Ejecutor, d dominio.DatosCliente, ahora time.Time) (int64, error)
 	// ObtenerClientePorID devuelve un cliente con su saldo y estado de deuda, o ErrClienteNoExiste.
 	ObtenerClientePorID(ctx context.Context, q db.Ejecutor, id int64) (dominio.Cliente, error)
+	// SaldoHastaVenta devuelve el saldo del cliente hasta el CARGO de esa venta,
+	// inclusive; false si esa venta no tiene CARGO de ese cliente.
+	SaldoHastaVenta(ctx context.Context, q db.Ejecutor, clienteID, ventaID int64) (dinero.Centavos, bool, error)
 	// ListarClientes devuelve clientes filtrados opcionalmente por estado y búsqueda normalizada.
 	ListarClientes(ctx context.Context, q db.Ejecutor, incluirBajas bool, texto string) ([]dominio.Cliente, error)
 	// ActualizarCliente modifica datos editables de un cliente activo.

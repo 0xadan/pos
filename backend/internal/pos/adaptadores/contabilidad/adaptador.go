@@ -12,6 +12,7 @@ import (
 	"pos/backend/internal/pos/dominio"
 	"pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
 )
 
 // Adaptador implementa pos/servicio.VerificadorTurno y pos/servicio.Clientes
@@ -136,4 +137,14 @@ func (a *Adaptador) RegistrarCobroVenta(ctx context.Context, tx db.Ejecutor, ped
 		})
 	}
 	return out, nil
+}
+
+// SaldoHastaVenta delega en contabilidad el saldo del cliente hasta el cargo
+// de esa venta (ticket del fiado, 11.1).
+func (a *Adaptador) SaldoHastaVenta(ctx context.Context, q db.Ejecutor, clienteID, ventaID int64) (dinero.Centavos, bool, error) {
+	saldo, ok, err := a.svc.SaldoHastaVentaEn(ctx, q, clienteID, ventaID)
+	if err != nil {
+		return 0, false, traducirError(err)
+	}
+	return saldo, ok, nil
 }

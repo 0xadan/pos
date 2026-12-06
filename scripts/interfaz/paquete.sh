@@ -47,7 +47,7 @@ y abrí una terminal en ella. Los datos de prueba quedan en ~/pos-medicion.
 2. La primera vez, creá la carpeta de datos:
      mkdir -p -m 0700 $HOME/pos-medicion/datos/secretos
    Arrancá el backend (deja la terminal abierta):
-     POS_DIR_DATOS=$HOME/pos-medicion/datos POS_DIR_CONFIG=$PWD/config ./pos-server
+     POS_IMPRESORA=falso POS_DIR_DATOS=$HOME/pos-medicion/datos POS_DIR_CONFIG=$PWD/config ./pos-server
    La primera vez, antes, cargá el PIN del Dueño:
      POS_DIR_DATOS=$HOME/pos-medicion/datos POS_DIR_CONFIG=$PWD/config ./pos-server dueno-pin
 

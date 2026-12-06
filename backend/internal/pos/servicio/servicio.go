@@ -22,11 +22,12 @@ const (
 	AccionItemBorrado      = "ITEM_BORRADO"
 	AccionTicketCancelado  = "TICKET_CANCELADO"
 	AccionFiadoSobreLimite = "FIADO_SOBRE_LIMITE"
+	AccionTicketReimpreso  = "TICKET_REIMPRESO"
 )
 
 // Acciones devuelve el catálogo de acciones de auditoría del módulo pos.
 func Acciones() []string {
-	return []string{AccionItemBorrado, AccionTicketCancelado, AccionFiadoSobreLimite}
+	return []string{AccionItemBorrado, AccionTicketCancelado, AccionFiadoSobreLimite, AccionTicketReimpreso}
 }
 
 const entidadItemVenta = "item_venta"
@@ -88,6 +89,9 @@ type Catalogo interface {
 // Clientes es el puerto de consulta de clientes y saldos vigentes para caja.
 type Clientes interface {
 	ObtenerCliente(ctx context.Context, q db.Ejecutor, clienteID int64) (dominio.ClienteVenta, bool, error)
+	// SaldoHastaVenta es el saldo del cliente hasta el cargo de esa venta,
+	// inclusive (ticket del fiado, 11.1); false si la venta no tiene cargo suyo.
+	SaldoHastaVenta(ctx context.Context, q db.Ejecutor, clienteID, ventaID int64) (dinero.Centavos, bool, error)
 }
 
 // RegistroCobroVenta describe los datos necesarios para persistir pagos y cargo CC en la tx de cobro.
@@ -144,6 +148,19 @@ type Repositorio interface {
 	ActualizarClienteVenta(ctx context.Context, tx db.Ejecutor, ventaID int64, clienteID *int64) error
 	InsertarItem(ctx context.Context, tx db.Ejecutor, item dominio.ItemVenta) (int64, error)
 	ActualizarCantidadItem(ctx context.Context, tx db.Ejecutor, item dominio.ItemVenta) error
+	// UltimaConfirmada devuelve la última venta Confirmada del dispositivo (de
+	// cualquier turno), sin ítems, o nil si no hay (RF-47).
+	UltimaConfirmada(ctx context.Context, q db.Ejecutor, dispositivoID int64) (*dominio.Venta, error)
+	// VentaParaTicket devuelve una venta con sus ítems activos, el nombre del
+	// operador y sus pagos aprobados, o nil si no existe (RF-04, 11.1).
+	VentaParaTicket(ctx context.Context, q db.Ejecutor, ventaID int64) (*VentaTicket, error)
+}
+
+// VentaTicket es lo que se lee de la base para imprimir el ticket no fiscal.
+type VentaTicket struct {
+	Venta    dominio.Venta
+	Operador string
+	Pagos    []PagoRegistrado
 }
 
 // Servicio orquesta los casos de uso de venta en caja.

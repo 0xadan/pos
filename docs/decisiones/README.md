@@ -24,3 +24,4 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0015 | Búsqueda por texto, consultor `V` y excepción de RNF-01 (sin migración, `GET /api/caja/busqueda` y `GET /api/caja/consultor/{codigo}`) | aceptada (2026-12-04); excepción de RNF-01 (`articulo` "779"/"7" ~13–14 ms, objetivo 10) aceptada por el Dueño el 2026-12-04, a volver a medir en la PC del local | T-PC1-13 |
 | 0016 | Clientes, cuenta corriente, tabla `pago`, `movimiento_cc` y efectivo esperado (`0007_clientes_cc_pagos.sql`, `#/clientes`, `W`, `Alt+W`) | aceptada (2026-12-05) | T-PC1-15 |
 | 0017 | Cobro en efectivo y fiado, PIN fuera de transacción, outbox `VentaConfirmada` y flujo de `ModalCobro` | aceptada (2026-12-06) | T-PC1-16 |
+| 0018 | Impresora ESC/POS, repartidor de `VentaConfirmada` con ventana corta (60 s / 120 s), reimpresión `P` y PC858 propia | aceptada (2026-12-06); prueba de cajón sin PIN a confirmar por el Dueño (RN-21) | T-PC1-17 |

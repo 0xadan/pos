@@ -48,8 +48,15 @@ func (b *bufferSeguro) String() string {
 	return b.buf.String()
 }
 
+// entorno arma getenv desde m. POS_IMPRESORA sin definir vale "falso": ninguna
+// prueba de cmd/server puede abrir la impresora real (T-PC1-17, CLAUDE.md).
 func entorno(m map[string]string) func(string) string {
-	return func(k string) string { return m[k] }
+	return func(k string) string {
+		if k == "POS_IMPRESORA" && m[k] == "" {
+			return "falso"
+		}
+		return m[k]
+	}
 }
 
 // prepararSecretos crea <dir>/secretos con 0700 (T-PC1-04: el programa no

@@ -1,0 +1,32 @@
+<script lang="ts">
+  // Avisos de la impresora y del cajón (RF-39, RF-47) que llegan por /ws: uno
+  // por objeto, así el del cajón no pisa al del ticket. No es un diálogo: no
+  // toma el foco ni cambia el modo; se sigue escaneando y cobrando. Cada uno se
+  // cierra con su botón o cuando llega un "ok" del mismo objeto.
+  // T-PC1-17; revisión ronda 1.
+  import type { AvisoImpresora, ObjetoImpresora } from '../lib/impresora'
+
+  let {
+    avisos,
+    onCerrar,
+  }: { avisos: Record<ObjetoImpresora, AvisoImpresora | null>; onCerrar: (objeto: ObjetoImpresora) => void } = $props()
+
+  const lista = $derived([avisos.ticket, avisos.cajon].filter((a): a is AvisoImpresora => a !== null))
+</script>
+
+{#if lista.length > 0}
+  <div class="mt-4 flex flex-col gap-2" data-testid="aviso-impresora">
+    {#each lista as aviso (aviso.objeto)}
+      <div
+        class="flex items-center justify-between gap-3 rounded-lg border px-4 py-3 {aviso.estado === 'descartado'
+          ? 'border-red-300 bg-red-50 text-red-900'
+          : 'border-amber-300 bg-amber-50 text-amber-900'}"
+        role="alert"
+        data-testid="aviso-impresora-{aviso.objeto}"
+      >
+        <span class="text-lg font-semibold">{aviso.mensaje}</span>
+        <button type="button" class="shrink-0 rounded-lg px-3 py-1.5 text-sm underline" tabindex="-1" onclick={() => onCerrar(aviso.objeto)}>Cerrar</button>
+      </div>
+    {/each}
+  </div>
+{/if}

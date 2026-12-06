@@ -2,8 +2,10 @@
   // Vista de caja (T-PC1-09 apertura de turno; T-PC1-10 ticket en curso,
   // escaneo, multiplicador N*, genéricos 01–09, alta rápida CP-02, ↑/↓ y Supr;
   // T-PC1-11 modos de teclado, mapa de atajos, ayuda H y lector por velocidad;
-  // T-PC1-13 resultados de la búsqueda A/M/B y consultor de precios V).
+  // T-PC1-13 resultados de la búsqueda A/M/B y consultor de precios V;
+  // T-PC1-17 P reimprime el último ticket y aviso de la impresora que no bloquea).
   import { onMount } from 'svelte'
+  import AvisoImpresora from '../components/AvisoImpresora.svelte'
   import AvisoLector from '../components/AvisoLector.svelte'
   import IndicadorConexion from '../components/IndicadorConexion.svelte'
   import IndicadorModo from '../components/IndicadorModo.svelte'
@@ -31,6 +33,7 @@
   import { busqueda as buscador, clienteBusqueda } from '../stores/busqueda.svelte'
   import { conexion } from '../stores/conexion.svelte'
   import { espera } from '../stores/espera.svelte'
+  import { impresora } from '../stores/impresora.svelte'
   import { panel } from '../stores/panel.svelte'
   import { api, sesion } from '../stores/sesion.svelte'
   import { clienteTicket, ticket } from '../stores/ticket.svelte'
@@ -211,6 +214,14 @@
     turno.estado.enviando || ticket.estado.enviando || espera.estado.enviando || operandoEspera || operandoCobroCC,
   )
   const avisoActivo = $derived(avisoCaja ?? ticket.estado.aviso)
+
+  // T-PC1-17: el resultado de P (RF-47) se va solo; cada P nuevo reinicia la cuenta.
+  const DURACION_MENSAJE_REIMPRESION_MS = 5000
+  $effect(() => {
+    if (impresora.estado.mensaje === null) return
+    const t = setTimeout(() => impresora.cerrarMensaje(), DURACION_MENSAJE_REIMPRESION_MS)
+    return () => clearTimeout(t)
+  })
 
   const itemDestacado = $derived.by(() => {
     const v = ticket.estado.venta
@@ -1075,6 +1086,7 @@
     ) {
       modalCobroRef?.aplicarBillete(accion)
     } else if (accion === 'confirmar_imprimir') void modalCobroRef?.confirmar(true)
+    else if (accion === 'reimprimir_ultimo') void impresora.reimprimirUltimo()
     else if (accion === 'no_disponible') {
       if (cobroAbierto) modalCobroRef?.mostrarAviso(TXT_NO_DISPONIBLE)
       else avisoCaja = TXT_NO_DISPONIBLE
@@ -1120,6 +1132,18 @@
       <span class="text-lg font-medium">{teclado.estado.error}</span>
       <button type="button" class="rounded-lg px-3 py-2 underline" tabindex="-1" onclick={() => void teclado.cargar()}>Reintentar</button>
     </div>
+  {/if}
+
+  <AvisoImpresora avisos={impresora.estado.avisos} onCerrar={(objeto) => impresora.cerrarAviso(objeto)} />
+
+  {#if impresora.estado.mensaje}
+    <div
+      class="mt-4 rounded-lg px-4 py-3 text-lg font-medium {impresora.estado.mensaje.error
+        ? 'bg-red-50 text-red-800'
+        : 'bg-sky-50 text-sky-900'}"
+      role="status"
+      data-testid="mensaje-reimpresion"
+    >{impresora.estado.mensaje.texto}</div>
   {/if}
 
   {#if avisoActivo}

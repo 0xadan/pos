@@ -26,7 +26,7 @@ dev: verificar-deps ## Backend (127.0.0.1:7070, datos en ./.dev-data, IA falsa) 
 		$(MAKE) --no-print-directory dev-backend & \
 		cd $(FRONTEND) && pnpm dev
 
-dev-backend: ## Solo el backend en modo desarrollo (datos en ./.dev-data, config del repo, IA falsa, 127.0.0.1:7070)
+dev-backend: ## Solo el backend en modo desarrollo (datos en ./.dev-data, config del repo, IA e impresora falsas, 127.0.0.1:7070)
 	@mkdir -p -m 0700 $(DEV_DATA)/secretos
 	@chmod 0700 $(DEV_DATA) $(DEV_DATA)/secretos
 	cd $(BACKEND) && \
@@ -35,6 +35,7 @@ dev-backend: ## Solo el backend en modo desarrollo (datos en ./.dev-data, config
 		POS_LOG_FORMATO=texto \
 		POS_LOG_NIVEL=debug \
 		POS_LLM=falso \
+		POS_IMPRESORA=falso \
 		go run ./cmd/server
 
 dev-pin: ## Carga el PIN del Dueño en ./.dev-data (pide el PIN dos veces, sin eco)

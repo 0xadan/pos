@@ -39,6 +39,7 @@ const (
 	CodigoPINFormato          = "pin_formato"
 	CodigoClienteRequerido    = "cliente_requerido"
 	CodigoTicketModificado    = "ticket_modificado"
+	CodigoSinTicket           = "sin_ticket"
 )
 
 // Errores fijos de caja y ticket. Se comparan con errors.Is (identidad).
@@ -61,6 +62,7 @@ var (
 	ErrPINFormato          = &Error{CodigoPINFormato, "El PIN tiene que tener de 4 a 8 números."}
 	ErrClienteRequerido    = &Error{CodigoClienteRequerido, "Elegí un cliente antes de cobrar con fiado."}
 	ErrTicketModificado    = &Error{CodigoTicketModificado, "El ticket cambió mientras autorizabas. Revisá el total y cobrá de nuevo."}
+	ErrSinTicketReimprimir = &Error{CodigoSinTicket, "No hay ticket para reimprimir."}
 )
 
 // DatosInvalidos devuelve un error datos_invalidos con un mensaje claro para el cajero.

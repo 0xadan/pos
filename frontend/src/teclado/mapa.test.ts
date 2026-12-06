@@ -201,7 +201,8 @@ describe('mapa: filas de la ayuda H (RF-27, hueco 6)', () => {
   })
 
   // RF-27 RF-47 RF-67 (T-PC1-16): cobro, cancelación F11 y billetes rápidos
-  // habilitados en la ayuda H; reimprimir_ultimo (P en escaneo) sigue pendiente hasta T-PC1-17.
+  // habilitados en la ayuda H. Desde T-PC1-17 reimprimir_ultimo (P en escaneo)
+  // también (bloque siguiente).
   it('acciones de cobro y cancelación F11 habilitadas en ACCIONES_IMPLEMENTADAS de T-PC1-16', () => {
     const filas = filasAyuda(ATAJOS, ACCIONES_IMPLEMENTADAS)
     for (const [accion, tecla] of [
@@ -220,10 +221,24 @@ describe('mapa: filas de la ayuda H (RF-27, hueco 6)', () => {
         tecla,
       })
     }
+  })
+
+  // RF-27 RF-47 @PC-1 HU-04 (T-PC1-17): cambia a propósito la aserción de
+  // T-PC1-16: P (reimprimir_ultimo) se ve habilitada en la ayuda H; G
+  // (abrir_cajon, T-PC1-19) y F6 (reimprimir_cierres, T-PC1-18) siguen «Próximamente».
+  it('reimprimir_ultimo (P) habilitada; abrir_cajon (G) y reimprimir_cierres (F6) no, con ACCIONES_IMPLEMENTADAS de T-PC1-17', () => {
+    const filas = filasAyuda(ATAJOS, ACCIONES_IMPLEMENTADAS)
     expect(filas.find((x) => x.accion === 'reimprimir_ultimo')).toMatchObject({
+      disponible: true,
+      nota: null,
+      tecla: 'P',
+      descripcion: 'Reimprimir último ticket',
+    })
+    expect(filas.find((x) => x.accion === 'abrir_cajon')).toMatchObject({ disponible: false, nota: 'Próximamente', tecla: 'G' })
+    expect(filas.find((x) => x.accion === 'reimprimir_cierres')).toMatchObject({
       disponible: false,
       nota: 'Próximamente',
-      tecla: 'P',
+      tecla: 'F6',
     })
   })
 

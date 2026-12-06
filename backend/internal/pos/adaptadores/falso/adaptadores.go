@@ -308,10 +308,15 @@ type clienteFalso struct {
 	activo  bool
 }
 
+type saldoVentaFalso struct {
+	clienteID, ventaID int64
+}
+
 // Clientes es un puerto Clientes falso programable en memoria.
 type Clientes struct {
 	mu       sync.Mutex
 	clientes map[int64]clienteFalso
+	saldos   map[saldoVentaFalso]dinero.Centavos
 	falla    error
 }
 
@@ -319,7 +324,25 @@ var _ servicio.Clientes = (*Clientes)(nil)
 
 // NuevoClientes arma un puerto Clientes falso vacío.
 func NuevoClientes() *Clientes {
-	return &Clientes{clientes: map[int64]clienteFalso{}}
+	return &Clientes{clientes: map[int64]clienteFalso{}, saldos: map[saldoVentaFalso]dinero.Centavos{}}
+}
+
+// FijarSaldoHastaVenta programa el saldo que devuelve SaldoHastaVenta para ese cliente y venta.
+func (c *Clientes) FijarSaldoHastaVenta(clienteID, ventaID int64, saldo dinero.Centavos) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.saldos[saldoVentaFalso{clienteID, ventaID}] = saldo
+}
+
+// SaldoHastaVenta devuelve el saldo programado (false si no hay).
+func (c *Clientes) SaldoHastaVenta(_ context.Context, _ db.Ejecutor, clienteID, ventaID int64) (dinero.Centavos, bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.falla != nil {
+		return 0, false, c.falla
+	}
+	s, ok := c.saldos[saldoVentaFalso{clienteID, ventaID}]
+	return s, ok, nil
 }
 
 // FijarCliente registra un cliente y su estado activo en el doble.
@@ -329,7 +352,7 @@ func (c *Clientes) FijarCliente(cli dominio.ClienteVenta, activo bool) {
 	c.clientes[cli.ID] = clienteFalso{cliente: cli, activo: activo}
 }
 
-// FallarCon programa una falla para las próximas llamadas a ObtenerCliente.
+// FallarCon programa una falla para las próximas llamadas a ObtenerCliente y SaldoHastaVenta.
 func (c *Clientes) FallarCon(err error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

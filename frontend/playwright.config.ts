@@ -2,7 +2,15 @@
 // datos temporales y adaptadores falsos (e2e/servidor.sh). Las specs
 // comparten el backend y reemparejar invalida las otras cookies: un solo
 // worker, sin paralelismo. T-PC1-08 (a).
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { defineConfig, devices } from '@playwright/test'
+
+// Carpeta temporal del backend e2e (T-PC1-17): la crea el proceso principal y
+// la heredan servidor.sh y los workers, para que las specs lean
+// <POS_E2E_TMP>/pos-e2e-datos/impresora-falsa.bin. servidor.sh la borra al terminar.
+process.env.POS_E2E_TMP ??= mkdtempSync(join(tmpdir(), 'pos-e2e.'))
 
 const ORIGEN = 'http://127.0.0.1:7171'
 

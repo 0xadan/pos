@@ -23,6 +23,8 @@
 // simulan el lector con escanearConLector (5 ms entre teclas + Enter) y a la
 // persona con teclearHumano (120 ms entre teclas) o fill(); escribir de un
 // tirón 4 o más caracteres + Enter sería una lectura.
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { expect, type Locator, type Page } from '@playwright/test'
 
 export const PIN_E2E = process.env.POS_E2E_PIN ?? '7391'
@@ -305,4 +307,27 @@ export const PRODUCTO_JAMON: ProductoE2E = {
   categoria: 'Fiambrería',
   plu: 101,
   precioKgCentavos: 1_200_000,
+}
+
+// --- Impresora falsa (T-PC1-17) ---
+//
+// RF-39 RF-47 CP-04: el backend e2e corre con POS_IMPRESORA=falso y escribe los
+// bytes ESC/POS en <POS_DIR_DATOS>/impresora-falsa.bin (se crea en el primer
+// envío y se agrega). POS_E2E_TMP la fija playwright.config.ts y servidor.sh
+// la usa como carpeta temporal.
+
+export function rutaImpresoraFalsa(): string {
+  const tmp = process.env.POS_E2E_TMP
+  if (!tmp) throw new Error('POS_E2E_TMP no está definida (la fija playwright.config.ts)')
+  return join(tmp, 'pos-e2e-datos', 'impresora-falsa.bin')
+}
+
+/** Bytes impresos hasta ahora (vacío si todavía no se imprimió nada). */
+export function leerImpresoraFalsa(): Buffer {
+  try {
+    return readFileSync(rutaImpresoraFalsa())
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return Buffer.alloc(0)
+    throw e
+  }
 }

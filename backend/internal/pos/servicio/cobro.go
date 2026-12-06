@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"pos/backend/internal/pos/dominio"
 	"pos/backend/internal/shared/auditoria"
@@ -12,10 +13,7 @@ import (
 	"pos/backend/internal/shared/registro"
 )
 
-const (
-	entidadVenta          = "venta"
-	eventoVentaConfirmada = "VentaConfirmada"
-)
+const entidadVenta = "venta"
 
 // CobrarPedido contiene los tramos de pago, intención de impresión y PIN opcional.
 type CobrarPedido struct {
@@ -33,14 +31,18 @@ type ResultadoCobro struct {
 	Imprimir                 bool
 }
 
+// payloadVentaConfirmada es VentaConfirmada. ConfirmadaEn (UTC, = fecha_hora
+// de la venta) es nil en los eventos viejos (T-PC1-16): el repartidor no
+// publica derivados sin ella.
 type payloadVentaConfirmada struct {
-	VentaID        int64 `json:"venta_id"`
-	NumeroTicket   int64 `json:"numero_ticket"`
-	TurnoID        int64 `json:"turno_id"`
-	DispositivoID  int64 `json:"dispositivo_id"`
-	Imprimir       bool  `json:"imprimir"`
-	AbrirCajon     bool  `json:"abrir_cajon"`
-	FacturarManual bool  `json:"facturar_manual"`
+	VentaID        int64      `json:"venta_id"`
+	NumeroTicket   int64      `json:"numero_ticket"`
+	TurnoID        int64      `json:"turno_id"`
+	DispositivoID  int64      `json:"dispositivo_id"`
+	Imprimir       bool       `json:"imprimir"`
+	AbrirCajon     bool       `json:"abrir_cajon"`
+	FacturarManual bool       `json:"facturar_manual"`
+	ConfirmadaEn   *time.Time `json:"confirmada_en"`
 }
 
 type detalleFiadoSobreLimite struct {
@@ -251,7 +253,8 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 		}
 
 		imprimir := dominio.ResolverImpresion(s.impresionModo, s.impresionDefault, p.Imprimir)
-		if _, err := s.outbox.Publicar(ctx, tx, eventoVentaConfirmada, payloadVentaConfirmada{
+		confirmadaEn := v.FechaHora.UTC()
+		if _, err := s.outbox.Publicar(ctx, tx, EventoVentaConfirmada, payloadVentaConfirmada{
 			VentaID:        v.ID,
 			NumeroTicket:   v.NumeroTicket,
 			TurnoID:        turnoID,
@@ -259,6 +262,7 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 			Imprimir:       imprimir,
 			AbrirCajon:     res.IncluyeEfectivo,
 			FacturarManual: v.FacturarManual,
+			ConfirmadaEn:   &confirmadaEn,
 		}); err != nil {
 			return err
 		}
