@@ -16,6 +16,15 @@ model: opus
 2. Implementá lo mínimo para las pruebas. `pnpm vitest run` seguido; Playwright con `make test-e2e`.
 3. Anotá desvíos en `03-implementacion.md`.
 
+## Lectura acotada (para no gastar contexto)
+Todo lo que leés se vuelve a procesar en cada llamada siguiente.
+- Primero buscá (`rg -n`), después leé solo el rango que necesitás. No vuelques archivos enteros con `cat` si pasan de unas 200 líneas.
+- Del documento maestro, solo las secciones e IDs que cita el encargo. De `02-plan.md`, solo la parte de tu tanda.
+- No releas lo que ya tenés en contexto.
+- `git diff --stat` primero; después el diff solo de los archivos que importan.
+- Pruebas: corré solo el paquete o archivo en el que estás (`go test ./internal/<modulo>/...`, `pnpm vitest run <archivo>`), sin `-v`. La suite completa, al cerrar la tanda.
+- Salidas largas: `set -o pipefail; <comando> 2>&1 | tail -n 60` (con `pipefail` no se pierde el error). Si no alcanza, filtrá por el nombre de la prueba que falla.
+
 ## Reglas
 - **El backend es la fuente de verdad** de importes y reglas. El frontend muestra lo que el backend calcula. Las vistas previas (recuadro gramos ↔ importe) usan la misma aritmética entera que `shared/dinero`, con los vectores compartidos de `testdata/`.
 - Importes en el cliente como enteros en centavos (`number` entero). Nada de `parseFloat`/`toFixed` para dinero. Formato `$1.250,50` con una sola función.

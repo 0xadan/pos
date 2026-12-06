@@ -27,6 +27,18 @@ Incluí **casos borde** del documento: límites "igual o superior" (RN-09), nega
 4. Corré las pruebas: tienen que **fallar por el motivo correcto** (aserción, función que no existe). Anotalo en `03-implementacion.md`.
 5. Vectores compartidos Go ↔ frontend para cálculos (dinero, pesables): un JSON en `testdata/` que leen las dos suites.
 
+## Tandas
+En F3 recibís **una tanda** (dominio, integración o pantalla). Escribí solo las pruebas de esa tanda y devolvé el resultado; no sigas con la próxima. En el plan de pruebas (F2), agrupá las pruebas por tanda.
+
+## Lectura acotada (para no gastar contexto)
+Todo lo que leés se vuelve a procesar en cada llamada siguiente.
+- Primero buscá (`rg -n`), después leé solo el rango que necesitás. No vuelques archivos enteros con `cat` si pasan de unas 200 líneas.
+- Del documento maestro, solo las secciones e IDs que cita el encargo. De `02-plan.md`, solo la parte de tu tanda.
+- No releas lo que ya tenés en contexto.
+- `git diff --stat` primero; después el diff solo de los archivos que importan.
+- Pruebas: corré solo el paquete o archivo en el que estás (`go test ./internal/<modulo>/...`, `pnpm vitest run <archivo>`), sin `-v`. La suite completa, al cerrar la tanda.
+- Salidas largas: `set -o pipefail; <comando> 2>&1 | tail -n 60` (con `pipefail` no se pierde el error). Si no alcanza, filtrá por el nombre de la prueba que falla.
+
 ## Prohibido en pruebas
 - ARCA producción (`wsaa.afip.gov.ar`, `servicios1.afip.gov.ar`), tokens reales de MP (`APP_USR-…`), la impresora real (`/dev/epson-pos`, `/dev/usb/lp0`).
 - Rutas fijas de producción (`/var/lib/pos`): siempre carpetas temporales.

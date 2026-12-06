@@ -109,7 +109,7 @@ Salida: `02-plan.md` (plantilla). Contenido mínimo:
 - Archivos a crear/modificar, por módulo, con una línea de propósito.
 - Puertos y adaptadores (real y falso) que aparecen.
 - Migraciones nuevas (número y tablas).
-- Plan de pruebas: cada prueba con su ID (`RF-xx`, `CP-xx`, escenario) y tipo (tabla, integración, golden, Vitest, Playwright).
+- Plan de pruebas: cada prueba con su ID (`RF-xx`, `CP-xx`, escenario) y tipo (tabla, integración, golden, Vitest, Playwright), agrupadas por tanda de F3.
 - Comandos para verificar y criterio manual para el Dueño.
 - Decisiones técnicas que merecen ADR y propuestas de cambio al documento maestro.
 - Revisores previstos para F4 (matriz de la sección 6).
@@ -118,10 +118,16 @@ Salida: `02-plan.md` (plantilla). Contenido mínimo:
 **🛑 PARADA 1 — Aprobación del plan.** Mostrar al Dueño el plan corto (no el archivo entero: un resumen de 10–25 líneas con archivos y pruebas) y preguntar: "¿Lo apruebo así o cambiamos algo?". Anotar en `ESTADO.md`: `fase: F2 — esperando aprobación`. No escribir código hasta el "sí".
 
 ### F3 — Implementación con pruebas primero (qa-pruebas → dev-backend / dev-frontend)
-1. qa-pruebas escribe las pruebas del plan. Correrlas y comprobar que **fallan por el motivo correcto** (no por un error de compilación ajeno).
+**Por tandas**, en este orden y salteando las que la tarea no tenga: (1) dominio (Go, pruebas de tabla), (2) integración (SQLite, API, adaptadores, golden), (3) pantalla (Vitest y Playwright). Cada tanda hace los pasos 1 a 3 antes de empezar la siguiente.
+- Cada tanda usa un **subagente nuevo** de qa-pruebas y de dev-*: no se continúa el de la tanda anterior (así el contexto no se acumula).
+- El encargo nombra la tanda, los archivos a leer y a tocar, las secciones de `02-plan.md` y los IDs del documento maestro que hacen falta.
+- Al cerrar cada tanda, anotar en `03-implementacion.md` qué quedó hecho; la siguiente arranca desde esa bitácora.
+- En modo B: hacer las tandas igual, una por vez.
+
+1. qa-pruebas escribe las pruebas de la tanda. Correrlas y comprobar que **fallan por el motivo correcto** (no por un error de compilación ajeno).
 2. dev-* implementa lo mínimo para ponerlas en verde, respetando la arquitectura hexagonal y las reglas de `CLAUDE.md`.
 3. Refactor con las pruebas en verde.
-4. `make test` seguido (y `make lint` al final).
+4. `make test` al cerrar cada tanda (y `make lint` al final).
 5. Bitácora en `03-implementacion.md`: qué prueba, rojo → verde, desvíos.
 - Si el plan aprobado tiene que cambiar **en algo que el Dueño vería** (alcance, tablas, teclas, mensajes, dependencias nuevas) → parada (motivo C).
 - Dependencias nuevas fuera del stack de `CLAUDE.md` → ADR + parada.

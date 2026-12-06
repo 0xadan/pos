@@ -7,6 +7,6 @@ argumento: "<ID de la tarea>"
 # Implementar {{ARGUMENTOS}}
 
 1. Leé `docs/tareas/{{ARGUMENTOS}}/ESTADO.md` y `02-plan.md`. **Si el plan no figura como aprobado, pará** y pedí la aprobación (mostrá el resumen).
-2. F3: `qa-pruebas` escribe las pruebas y confirma rojo; `dev-backend`/`dev-frontend` hasta verde; bitácora en `03-implementacion.md`.
+2. F3 por tandas (dominio → integración → pantalla, §5 F3), con un subagente nuevo en cada una y pasándole los archivos, secciones del plan e IDs exactos: `qa-pruebas` escribe las pruebas y comprueba que fallan; `dev-backend` y/o `dev-frontend` implementan hasta verde. Bitácora en `03-implementacion.md`.
 3. F4 revisión, F5 verificación y F6 documentación según `.agents/ORQUESTADOR.md`.
 4. **🛑 F7: parada de cierre** (qué se hizo, evidencia, [Persona], commit propuesto, "¿Tildo y commiteo?").

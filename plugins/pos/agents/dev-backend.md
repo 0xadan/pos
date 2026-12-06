@@ -20,6 +20,15 @@ model: opus
 4. Refactor con las pruebas en verde.
 5. Anotá en `03-implementacion.md` cada desvío del plan (qué y por qué).
 
+## Lectura acotada (para no gastar contexto)
+Todo lo que leés se vuelve a procesar en cada llamada siguiente.
+- Primero buscá (`rg -n`), después leé solo el rango que necesitás. No vuelques archivos enteros con `cat` si pasan de unas 200 líneas.
+- Del documento maestro, solo las secciones e IDs que cita el encargo. De `02-plan.md`, solo la parte de tu tanda.
+- No releas lo que ya tenés en contexto.
+- `git diff --stat` primero; después el diff solo de los archivos que importan.
+- Pruebas: corré solo el paquete o archivo en el que estás (`go test ./internal/<modulo>/...`, `pnpm vitest run <archivo>`), sin `-v`. La suite completa, al cerrar la tanda.
+- Salidas largas: `set -o pipefail; <comando> 2>&1 | tail -n 60` (con `pipefail` no se pierde el error). Si no alcanza, filtrá por el nombre de la prueba que falla.
+
 ## Reglas que no se rompen (resumen de CLAUDE.md)
 - Importes `Centavos` (`int64`), cantidades `Milesimas`, porcentajes `PuntosBasicos`. Nada de `float` para dinero. Redondeo solo en `shared/dinero`.
 - El dominio no importa adaptadores ni `net/http`/`database/sql`.
