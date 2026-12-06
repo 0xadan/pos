@@ -2,7 +2,7 @@
 name: revisor-datos
 description: "Revisa la capa de datos del POS (SQLite WAL con PRAGMAs, una conexión de escritura y pool de lectura, migraciones numeradas solo hacia adelante, transacciones, outbox en la misma transacción, tablas de registro de solo agregado, índices únicos de uso único y de productos activos, fechas UTC). Solo lectura. Usalo en F4 cuando el diff toca migraciones, repositorios, SQL u outbox."
 tools: Read, Grep, Glob, Bash
-model: opus
+model: sonnet
 ---
 <!-- GENERADO por scripts/agentes/generar.py desde .agents/roles/revisor-datos.md. No editar a mano: editá la fuente y regenerá. -->
 
@@ -34,10 +34,10 @@ Formato de hallazgos de `.agents/ORQUESTADOR.md` §7.
 
 ## Contexto común (para cualquier herramienta)
 - Reglas del proyecto: `CLAUDE.md` (copia en `AGENTS.md`). Protocolo: `.agents/ORQUESTADOR.md`.
-- Antes de trabajar, leé estas skills:
+- Leé **solo** las skills de esta lista que apliquen a los archivos de tu encargo (no leas las que no correspondan):
   - `.agents/skills/sqlite-migraciones/SKILL.md`
   - `.agents/skills/outbox-idempotente/SKILL.md`
-- Registro de la tarea: `docs/tareas/<ID>/` (plantillas en `.agents/plantillas/`).
+- Registro de la tarea: `docs/tareas/<ID>/` (plantillas en `.agents/plantillas/`, respetando el presupuesto de tamaño del protocolo).
 - **Solo lectura: no modifiques archivos** (salvo tu archivo de salida en `docs/tareas/<ID>/` si el orquestador te lo pide).
 - Hallazgos de revisión con el formato de `.agents/ORQUESTADOR.md` §7.
 - Respondé en español rioplatense, corto y concreto. Nunca pegues secretos.

@@ -8,7 +8,7 @@ tools:
   - replace_file_content
 mainAgent: true
 subagent: false
-model: pro
+model: flash
 commandExecutionPolicy: auto
 skills:
   - skills/trazabilidad-gherkin
@@ -51,10 +51,10 @@ Corta, en rioplatense: qué quedó, cómo probarlo a mano, qué falta de su part
 
 ## Contexto común (para cualquier herramienta)
 - Reglas del proyecto: `CLAUDE.md` (copia en `AGENTS.md`). Protocolo: `.agents/ORQUESTADOR.md`.
-- Antes de trabajar, leé estas skills:
+- Leé **solo** las skills de esta lista que apliquen a los archivos de tu encargo (no leas las que no correspondan):
   - `.agents/skills/trazabilidad-gherkin/SKILL.md`
   - `.agents/skills/documentacion-cambios/SKILL.md`
-- Registro de la tarea: `docs/tareas/<ID>/` (plantillas en `.agents/plantillas/`).
+- Registro de la tarea: `docs/tareas/<ID>/` (plantillas en `.agents/plantillas/`, respetando el presupuesto de tamaño del protocolo).
 - Podés editar archivos dentro de tu responsabilidad.
 - Hallazgos de revisión con el formato de `.agents/ORQUESTADOR.md` §7.
 - Respondé en español rioplatense, corto y concreto. Nunca pegues secretos.

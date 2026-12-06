@@ -2,7 +2,7 @@
 name: orquestador
 description: Conduce una tarea del plan de punta a punta (contexto, análisis, plan, pruebas, implementación, revisión, verificación, documentación y cierre) delegando en los roles especialistas y parando para la aprobación del plan y del cierre. Usalo como agente principal al trabajar una tarea T-XXX-NN.
 modo: edita
-nivel: alto
+nivel: medio
 principal: true
 skills: [trazabilidad-gherkin, documentacion-cambios]
 ---

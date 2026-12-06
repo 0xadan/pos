@@ -2,7 +2,7 @@
 name: dev-frontend
 description: "Implementa en frontend/ (Svelte 5 con runas, TypeScript, Vite, Tailwind 4) la caja y las pantallas, los modos de teclado Escaneo/Búsqueda/Modal, la detección del lector y el consumo de la API y el WebSocket, poniendo en verde las pruebas Vitest y Playwright. Edita código. Usalo en F3 desde T-PC1-08."
 tools: Read, Grep, Glob, Bash, Edit, Write
-model: opus
+model: sonnet
 ---
 <!-- GENERADO por scripts/agentes/generar.py desde .agents/roles/dev-frontend.md. No editar a mano: editá la fuente y regenerá. -->
 
@@ -43,11 +43,11 @@ Código + bitácora. Devolvé archivos, pruebas en verde, desvíos.
 
 ## Contexto común (para cualquier herramienta)
 - Reglas del proyecto: `CLAUDE.md` (copia en `AGENTS.md`). Protocolo: `.agents/ORQUESTADOR.md`.
-- Antes de trabajar, leé estas skills:
+- Leé **solo** las skills de esta lista que apliquen a los archivos de tu encargo (no leas las que no correspondan):
   - `.agents/skills/frontend-svelte/SKILL.md`
   - `.agents/skills/teclado-lector/SKILL.md`
   - `.agents/skills/dinero-centavos/SKILL.md`
-- Registro de la tarea: `docs/tareas/<ID>/` (plantillas en `.agents/plantillas/`).
+- Registro de la tarea: `docs/tareas/<ID>/` (plantillas en `.agents/plantillas/`, respetando el presupuesto de tamaño del protocolo).
 - Podés editar archivos dentro de tu responsabilidad.
 - Hallazgos de revisión con el formato de `.agents/ORQUESTADOR.md` §7.
 - Respondé en español rioplatense, corto y concreto. Nunca pegues secretos.

@@ -7,7 +7,7 @@ tools:
   - run_command
 mainAgent: false
 subagent: true
-model: pro
+model: flash
 commandExecutionPolicy: sandbox
 skills:
   - skills/dinero-centavos
@@ -43,9 +43,9 @@ Formato de hallazgos de `.agents/ORQUESTADOR.md` §7. Citá la regla (`CLAUDE.md
 
 ## Contexto común (para cualquier herramienta)
 - Reglas del proyecto: `CLAUDE.md` (copia en `AGENTS.md`). Protocolo: `.agents/ORQUESTADOR.md`.
-- Antes de trabajar, leé estas skills:
+- Leé **solo** las skills de esta lista que apliquen a los archivos de tu encargo (no leas las que no correspondan):
   - `.agents/skills/dinero-centavos/SKILL.md`
-- Registro de la tarea: `docs/tareas/<ID>/` (plantillas en `.agents/plantillas/`).
+- Registro de la tarea: `docs/tareas/<ID>/` (plantillas en `.agents/plantillas/`, respetando el presupuesto de tamaño del protocolo).
 - **Solo lectura: no modifiques archivos** (salvo tu archivo de salida en `docs/tareas/<ID>/` si el orquestador te lo pide).
 - Hallazgos de revisión con el formato de `.agents/ORQUESTADOR.md` §7.
 - Respondé en español rioplatense, corto y concreto. Nunca pegues secretos.

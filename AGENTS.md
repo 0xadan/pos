@@ -5,74 +5,15 @@ Instrucciones para **cualquier agente de código** (Codex, Antigravity, Cursor, 
 
 ## Cómo se trabaja en este repositorio
 
-1. **Una tarea del plan por sesión**, con el protocolo de `.agents/ORQUESTADOR.md` (leelo completo antes de empezar). Fases: contexto → análisis → plan (🛑 aprobación) → pruebas primero → implementación → revisión → verificación → documentación → cierre (🛑 aprobación).
-2. **Comandos** (flujos). Cada uno está en `.agents/flujos/<nombre>.md`; también como skill `pos-<nombre>`:
-
-| Flujo | Para qué | Antigravity | Codex | Claude Code |
-| :--- | :--- | :--- | :--- | :--- |
-| `tarea` | Trabaja una tarea completa del plan (T-PC1-05, T-PC2-03…) con el protocolo multiagente | `/pos-tarea` | `$pos-tarea` | `/pos:tarea` |
-| `siguiente` | Muestra cuál es la próxima tarea del plan, si está bloqueada o necesita al Dueño, el avance de la etapa y si hay alguna tarea a medio hacer; ofrece arrancarla | `/pos-siguiente` | `$pos-siguiente` | `/pos:siguiente` |
-| `retomar` | Retoma una tarea que quedó a medias (en esta u otra herramienta o agente) leyendo su registro en docs/tareas/<ID>/ESTADO.md y continúa desde el próximo paso | `/pos-retomar` | `$pos-retomar` | `/pos:retomar` |
-| `analizar` | Solo la fase de análisis de una tarea | `/pos-analizar` | `$pos-analizar` | `/pos:analizar` |
-| `planificar` | Fases de contexto, análisis y plan de una tarea, terminando en la parada de aprobación del plan | `/pos-planificar` | `$pos-planificar` | `/pos:planificar` |
-| `implementar` | Implementa una tarea con el plan ya aprobado, con pruebas primero, y la lleva por revisión y verificación hasta la parada de cierre | `/pos-implementar` | `$pos-implementar` | `/pos:implementar` |
-| `revisar` | Revisión multiagente de los cambios (de una tarea, del working tree o de un rango git) con los revisores especialistas que correspondan según la matriz | `/pos-revisar` | `$pos-revisar` | `/pos:revisar` |
-| `verificar` | Verificación de la definición de terminado de una tarea | `/pos-verificar` | `$pos-verificar` | `/pos:verificar` |
-| `cerrar` | Cierra una tarea verificada | `/pos-cerrar` | `$pos-cerrar` | `/pos:cerrar` |
-| `corregir` | Corrige un error encontrado (en la caja, en una prueba o en el piloto) reproduciéndolo primero con una prueba que falla, sin ampliar el alcance, con revisión y verificación | `/pos-corregir` | `$pos-corregir` | `/pos:corregir` |
-| `migracion` | Crea una migración SQL nueva y segura (numerada, solo hacia adelante, con tablas y columnas del modelo 7.2, índices únicos y protección de tablas de solo agregado) con su prueba de integración | `/pos-migracion` | `$pos-migracion` | `/pos:migracion` |
-| `decision` | Registra una decisión técnica como ADR numerado en docs/decisiones/ (contexto, opciones, decisión, consecuencias) y actualiza CLAUDE.md si la decisión lo cambia | `/pos-decision` | `$pos-decision` | `/pos:decision` |
-| `proponer-cambio` | Redacta una propuesta de cambio al documento maestro (docs/analisis-funcional.md) en docs/propuestas/ con el texto actual, el texto propuesto, el motivo y el impacto, y espera la aprobación del Dueño sin editar el documento | `/pos-proponer-cambio` | `$pos-proponer-cambio` | `/pos:proponer-cambio` |
-| `persona` | Prepara la guía paso a paso para la parte [Persona] de una tarea, lo que solo puede hacer el Dueño (medir RAM, imprimir en la TM-T20 real, transferencias reales, instalar en la PC del local, restaurar en otra PC), y registra el resultado que informa | `/pos-persona` | `$pos-persona` | `/pos:persona` |
-| `trazabilidad` | Informe de trazabilidad | `/pos-trazabilidad` | `$pos-trazabilidad` | `/pos:trazabilidad` |
-| `estado` | Tablero del proyecto | `/pos-estado` | `$pos-estado` | `/pos:estado` |
-| `cierre-etapa` | Verifica si una etapa (PC-1…PC-6, AND-1…AND-3) cumple su criterio de cierre de la sección 9 del documento maestro antes de empezar la siguiente | `/pos-cierre-etapa` | `$pos-cierre-etapa` | `/pos:cierre-etapa` |
-
-   En Gemini CLI: `/pos:<nombre>`. En cualquier otra herramienta: pedí "seguí `.agents/flujos/<nombre>.md` con <argumento>".
-3. **Roles / subagentes** (`.agents/roles/`). Si tu herramienta tiene subagentes, delegá en ellos; si no, trabajá en modo secuencial (anunciando `▶ Rol: <rol>` y leyendo su archivo):
-
-| Rol | Edita | Qué hace |
-| :--- | :--- | :--- |
-| `analista-requisitos` | solo lectura | Analiza una tarea del plan contra el documento maestro y devuelve los RF/RN/CP/HU y escenarios Gherkin en alcance, lo que queda fuera, las reglas de CLAUDE.md que aplican y los huecos que hay que preguntar |
-| `arquitecto` | solo lectura | Diseña el plan técnico de una tarea respetando la arquitectura hexagonal del POS (módulos, puertos y adaptadores real/falso, migraciones SQLite, outbox, máquinas de estados) y lista archivos, riesgos, ADR y revisores |
-| `dev-backend` | edita | Implementa en Go (backend/) lo mínimo necesario para poner en verde las pruebas del plan aprobado, con arquitectura hexagonal, net/http estándar, SQLite modernc, outbox idempotente, dinero en centavos y logs sin secretos |
-| `dev-frontend` | edita | Implementa en frontend/ (Svelte 5 con runas, TypeScript, Vite, Tailwind 4) la caja y las pantallas, los modos de teclado Escaneo/Búsqueda/Modal, la detección del lector y el consumo de la API y el WebSocket, poniendo en verde las pruebas Vitest y Playwright |
-| `documentador` | edita | Actualiza la documentación de una tarea terminada (entrada en CHANGELOG.md, ayuda de atajos y config/atajos.json si hay teclas nuevas, ADR en docs/decisiones, propuestas de cambio al documento maestro en docs/propuestas, versiones del stack en CLAUDE.md cuando corresponde) y redacta el mensaje de commit |
-| `investigador-apis` | solo lectura | Verifica en la documentación oficial vigente cómo funcionan los sistemas externos y librerías (ARCA WSAA/WSFEv1, Mercado Pago Orders y Payments, Epson ESC/POS, SQLite/modernc, Svelte 5, Tauri, Playwright, Google Drive, Open Food Facts) y devuelve un resumen con fuentes |
-| `orquestador` | edita | Conduce una tarea del plan de punta a punta (contexto, análisis, plan, pruebas, implementación, revisión, verificación, documentación y cierre) delegando en los roles especialistas y parando para la aprobación del plan y del cierre |
-| `qa-pruebas` | edita | Diseña el plan de pruebas trazado a RF/CP/escenarios y escribe las pruebas automáticas (Go de tabla e integración con SQLite temporal y adaptadores falsos, golden files ESC/POS, Vitest, Playwright) que deben fallar antes de implementar |
-| `revisor-alcance` | solo lectura | Verifica que el diff haga exactamente lo que pide la tarea del plan y su análisis, sin adelantar funciones de etapas posteriores, que cada escenario Gherkin y CP de la etapa en curso tenga prueba, que no se haya editado el documento maestro y que los nombres coincidan con el documento |
-| `revisor-caja` | solo lectura | Revisa la experiencia de caja del POS (modos de teclado Escaneo/Búsqueda/Modal, detección del lector por velocidad y destino de cada lectura RN-15, config/atajos.json y ayuda H con teclas de etapas posteriores deshabilitadas, captura de teclas RNF-16, sonidos, último ítem destacado, velocidad < 300 ms, offline, mensajes en rioplatense) |
-| `revisor-datos` | solo lectura | Revisa la capa de datos del POS (SQLite WAL con PRAGMAs, una conexión de escritura y pool de lectura, migraciones numeradas solo hacia adelante, transacciones, outbox en la misma transacción, tablas de registro de solo agregado, índices únicos de uso único y de productos activos, fechas UTC) |
-| `revisor-dinero` | solo lectura | Revisa que todo importe, cantidad y porcentaje respete las reglas de dinero del POS (centavos int64, milésimas, puntos básicos, redondeo mitad lejos de cero solo en shared/dinero, precios calculados hacia arriba, prorrateo exacto RN-08, pesables RN-06, formato $1.250,50) |
-| `revisor-fiscal` | solo lectura | Revisa la facturación electrónica ARCA del POS (Factura C y NC C multi-CUIT, una factura por cada pago digital RN-04, CUIT de la cuenta que cobró RN-16, validaciones al abrir el cobro, CondicionIVAReceptorId, cola por CUIT+PV, número guardado antes de FECAESolicitar y FECompConsultar antes de reintentar, estados del comprobante, topes de Monotributo) |
-| `revisor-pagos` | solo lectura | Revisa cobros y pagos del POS (máquina de estados del intento de cobro, external_reference venta-{id}-{intento}, X-Idempotency-Key UUID por intento, consultar antes de reintentar, pago de uso único, outbox al menos una vez con manejadores idempotentes, pagos mixtos, modo Manual RF-77, fiado y cuenta corriente) |
-| `revisor-seguridad` | solo lectura | Revisa seguridad del POS (secretos nunca en repo ni logs, cifrado AES-256-GCM con la clave de datos, Argon2id para PIN y frase del Dueño, permisos 0600, PIN y auditoría según RN-21, LOG_AUDITORIA de solo agregado, API que nunca devuelve secretos, backend en 127.0.0.1, tokens por dispositivo) |
-| `verificador` | solo lectura | Corre la verificación final de una tarea (make test, make lint, make test-e2e cuando toca la caja, guardarraíles, trazabilidad) y recorre la definición de terminado del documento maestro y de CLAUDE.md, dejando evidencia en 05-verificacion.md |
-
-4. **Skills de dominio** (`.agents/skills/<skill>/SKILL.md`, formato Agent Skills). Leé las que apliquen antes de programar:
-
-| Skill | Tema |
-| :--- | :--- |
-| `arca-wsfev1` | Facturación electrónica ARCA para monotributistas del POS |
-| `backend-go` | Convenciones del backend Go del POS |
-| `dinero-centavos` | Reglas y patrones de dinero del POS |
-| `documentacion-cambios` | Cómo documentar en el POS |
-| `escpos-tm-t20` | Impresión en la Epson TM-T20 por USB con ESC/POS crudo sobre /dev/epson-pos |
-| `frontend-svelte` | Convenciones del frontend del POS |
-| `hexagonal-puertos` | Arquitectura hexagonal del POS |
-| `importador-starpos` | Importador del catálogo de StarPOS desde CSV |
-| `maquinas-estados` | Las tres máquinas de estados explícitas del POS (venta, intento de cobro y comprobante fiscal, documento maestro 7.4) como tablas de transición en Go, con actualización controlada en SQLite, invariantes y pruebas exhaustivas de transiciones válidas e inválidas |
-| `mercadopago-orders` | Integración de Mercado Pago del POS |
-| `outbox-idempotente` | Patrón Transactional Outbox del POS |
-| `seguridad-secretos` | Seguridad del POS |
-| `sqlite-migraciones` | Cómo usar SQLite en el POS |
-| `teclado-lector` | Modos de teclado de la caja (Escaneo, Búsqueda, Modal), mapa de atajos de config/atajos.json basado en StarPOS, ayuda H con teclas de etapas posteriores deshabilitadas, detección del lector de códigos por velocidad de ráfaga, destino de cada lectura según RN-15, orden de búsqueda de códigos RN-20 y captura de teclas sin que el navegador las robe (RNF-16) |
-| `trazabilidad-gherkin` | Cómo trazar requisitos a pruebas en el POS |
-
-5. **Registro** de cada tarea en `docs/tareas/<ID>/` (`ESTADO.md` es el traspaso entre agentes y herramientas).
-6. **Guardarraíles** antes de cerrar: `python3 scripts/agentes/guardarrailes.py --base <commit-base>`; trazabilidad: `python3 scripts/agentes/trazabilidad.py --tarea <ID>`; estado del plan: `python3 scripts/agentes/estado.py`.
-7. **Nunca**: editar `docs/analisis-funcional.md` (se propone en `docs/propuestas/`), ampliar el alcance, saltear una parada, `git push` sin pedido, secretos en repo/logs.
+1. **Una tarea del plan por sesión**, siguiendo `.agents/ORQUESTADOR.md` (contexto → análisis → plan 🛑 → pruebas primero → implementación → revisión → verificación → documentación → cierre 🛑).
+2. **Flujos** (`.agents/flujos/<nombre>.md`; en Antigravity `/pos-<nombre>`, Codex `$pos-<nombre>`, Claude `/pos:<nombre>`, Gemini `/pos:<nombre>`): `tarea`, `siguiente`, `retomar`, `analizar`, `planificar`, `implementar`, `revisar`, `verificar`, `cerrar`, `corregir`, `migracion`, `decision`, `proponer-cambio`, `persona`, `trazabilidad`, `estado`, `cierre-etapa`.
+3. **Roles** (`.agents/roles/<rol>.md`; delegar en subagentes si hay, si no modo secuencial `▶ Rol: <rol>`):
+   - Editan (de a uno): `dev-backend`, `dev-frontend`, `documentador`, `orquestador`, `qa-pruebas`.
+   - Solo lectura: `analista-requisitos`, `arquitecto`, `investigador-apis`, `revisor-alcance`, `revisor-caja`, `revisor-datos`, `revisor-dinero`, `revisor-fiscal`, `revisor-pagos`, `revisor-seguridad`, `verificador`.
+4. **Skills de dominio** (`.agents/skills/<skill>/SKILL.md`; leer solo las que apliquen a la tarea): `arca-wsfev1`, `backend-go`, `dinero-centavos`, `documentacion-cambios`, `escpos-tm-t20`, `frontend-svelte`, `hexagonal-puertos`, `importador-starpos`, `maquinas-estados`, `mercadopago-orders`, `outbox-idempotente`, `seguridad-secretos`, `sqlite-migraciones`, `teclado-lector`, `trazabilidad-gherkin`.
+5. **Registro** en `docs/tareas/<ID>/` (`ESTADO.md` es el traspaso entre agentes y herramientas).
+6. **Scripts**: `python3 scripts/agentes/guardarrailes.py --base <commit-base>`, `trazabilidad.py --tarea <ID>`, `estado.py`.
+7. **Nunca**: editar `docs/analisis-funcional.md` (proponer en `docs/propuestas/`), ampliar alcance, saltear paradas, `git push` sin pedido, secretos en repo/logs.
 
 ---
 

@@ -2,7 +2,7 @@
 name: revisor-dinero
 description: "Revisa que todo importe, cantidad y porcentaje respete las reglas de dinero del POS (centavos int64, milésimas, puntos básicos, redondeo mitad lejos de cero solo en shared/dinero, precios calculados hacia arriba, prorrateo exacto RN-08, pesables RN-06, formato $1.250,50). Solo lectura. Usalo en F4 cuando el diff toca cálculos, cobros, informes o pesables."
 tools: Read, Grep, Glob, Bash
-model: opus
+model: sonnet
 ---
 <!-- GENERADO por scripts/agentes/generar.py desde .agents/roles/revisor-dinero.md. No editar a mano: editá la fuente y regenerá. -->
 
@@ -35,9 +35,9 @@ Formato de hallazgos de `.agents/ORQUESTADOR.md` §7. Citá la regla (`CLAUDE.md
 
 ## Contexto común (para cualquier herramienta)
 - Reglas del proyecto: `CLAUDE.md` (copia en `AGENTS.md`). Protocolo: `.agents/ORQUESTADOR.md`.
-- Antes de trabajar, leé estas skills:
+- Leé **solo** las skills de esta lista que apliquen a los archivos de tu encargo (no leas las que no correspondan):
   - `.agents/skills/dinero-centavos/SKILL.md`
-- Registro de la tarea: `docs/tareas/<ID>/` (plantillas en `.agents/plantillas/`).
+- Registro de la tarea: `docs/tareas/<ID>/` (plantillas en `.agents/plantillas/`, respetando el presupuesto de tamaño del protocolo).
 - **Solo lectura: no modifiques archivos** (salvo tu archivo de salida en `docs/tareas/<ID>/` si el orquestador te lo pide).
 - Hallazgos de revisión con el formato de `.agents/ORQUESTADOR.md` §7.
 - Respondé en español rioplatense, corto y concreto. Nunca pegues secretos.

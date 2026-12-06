@@ -2,7 +2,7 @@
 name: dev-frontend
 description: Implementa en frontend/ (Svelte 5 con runas, TypeScript, Vite, Tailwind 4) la caja y las pantallas, los modos de teclado Escaneo/Búsqueda/Modal, la detección del lector y el consumo de la API y el WebSocket, poniendo en verde las pruebas Vitest y Playwright. Edita código. Usalo en F3 desde T-PC1-08.
 modo: edita
-nivel: alto
+nivel: medio
 skills: [frontend-svelte, teclado-lector, dinero-centavos]
 ---
 

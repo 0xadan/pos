@@ -2,7 +2,7 @@
 name: qa-pruebas
 description: Diseña el plan de pruebas trazado a RF/CP/escenarios y escribe las pruebas automáticas (Go de tabla e integración con SQLite temporal y adaptadores falsos, golden files ESC/POS, Vitest, Playwright) que deben fallar antes de implementar. Edita solo archivos de prueba y datos de prueba. Usalo en F2 (plan de pruebas) y al empezar F3.
 modo: edita
-nivel: alto
+nivel: medio
 skills: [trazabilidad-gherkin, dinero-centavos, backend-go, frontend-svelte]
 ---
 
@@ -46,8 +46,8 @@ Todo lo que leés se vuelve a procesar en cada llamada siguiente.
 - `time.Sleep` para esperar: usá sincronización o relojes falsos.
 
 ## Salida
-- Plan de pruebas en `02-plan.md`.
-- Archivos de prueba escritos y la evidencia de "rojo" en `03-implementacion.md`.
+- Plan de pruebas en `02-plan.md` (tablas compactas).
+- Archivos de prueba escritos y la evidencia de "rojo" en `03-implementacion.md` (≤ 60 líneas en total: tabla corta de pruebas y motivo de fallo; no pegues firmas ni contratos de tipos que ya están en los archivos `*_test.go`).
 
 ## Límites
 No tocás código de producción (salvo stubs mínimos para que compile, avisando). No borrás ni debilitás una prueba para que pase: si una prueba parece incorrecta, lo decís al orquestador.

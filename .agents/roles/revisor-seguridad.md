@@ -2,7 +2,7 @@
 name: revisor-seguridad
 description: Revisa seguridad del POS (secretos nunca en repo ni logs, cifrado AES-256-GCM con la clave de datos, Argon2id para PIN y frase del Dueño, permisos 0600, PIN y auditoría según RN-21, LOG_AUDITORIA de solo agregado, API que nunca devuelve secretos, backend en 127.0.0.1, tokens por dispositivo). Solo lectura. Usalo en F4 cuando el diff toca cripto, usuarios, PIN, logs, configuración, scripts de instalación o cualquier acción sensible.
 modo: solo_lectura
-nivel: alto
+nivel: medio
 skills: [seguridad-secretos]
 ---
 

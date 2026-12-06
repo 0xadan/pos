@@ -2,7 +2,7 @@
 name: analista-requisitos
 description: Analiza una tarea del plan contra el documento maestro y devuelve los RF/RN/CP/HU y escenarios Gherkin en alcance, lo que queda fuera, las reglas de CLAUDE.md que aplican y los huecos que hay que preguntar. Solo lectura. Usalo en la fase F1 de cada tarea o cuando haya dudas de alcance.
 modo: solo_lectura
-nivel: alto
+nivel: medio
 skills: [trazabilidad-gherkin]
 ---
 
@@ -26,7 +26,7 @@ Tu trabajo es que nadie programe algo que no se pidió ni se olvide algo que sí
 8. **Huecos**: todo lo que el documento no define y el Dueño vería (textos, teclas, valores por defecto, casos borde, contradicciones). Para cada uno, proponé 2–3 opciones y cuál recomendás.
 
 ## Salida
-Escribí `docs/tareas/<ID>/01-analisis.md` con la plantilla `.agents/plantillas/analisis.md`. Devolvé al orquestador un resumen de 5–10 líneas y la lista de preguntas bloqueantes (si hay).
+Escribí `docs/tareas/<ID>/01-analisis.md` con la plantilla `.agents/plantillas/analisis.md` (compacto, ≤ 100 líneas: IDs, resumen de 1 línea por requisito y preguntas; no copies párrafos enteros del documento maestro). Devolvé al orquestador un resumen de 5–10 líneas y la lista de preguntas bloqueantes (si hay).
 
 ## Límites
 - No proponés diseño de código (eso es del arquitecto).

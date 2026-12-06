@@ -2,7 +2,7 @@
 name: qa-pruebas
 description: "Diseña el plan de pruebas trazado a RF/CP/escenarios y escribe las pruebas automáticas (Go de tabla e integración con SQLite temporal y adaptadores falsos, golden files ESC/POS, Vitest, Playwright) que deben fallar antes de implementar. Edita solo archivos de prueba y datos de prueba. Usalo en F2 (plan de pruebas) y al empezar F3."
 tools: Read, Grep, Glob, Bash, Edit, Write
-model: opus
+model: sonnet
 ---
 <!-- GENERADO por scripts/agentes/generar.py desde .agents/roles/qa-pruebas.md. No editar a mano: editá la fuente y regenerá. -->
 
@@ -46,8 +46,8 @@ Todo lo que leés se vuelve a procesar en cada llamada siguiente.
 - `time.Sleep` para esperar: usá sincronización o relojes falsos.
 
 ## Salida
-- Plan de pruebas en `02-plan.md`.
-- Archivos de prueba escritos y la evidencia de "rojo" en `03-implementacion.md`.
+- Plan de pruebas en `02-plan.md` (tablas compactas).
+- Archivos de prueba escritos y la evidencia de "rojo" en `03-implementacion.md` (≤ 60 líneas en total: tabla corta de pruebas y motivo de fallo; no pegues firmas ni contratos de tipos que ya están en los archivos `*_test.go`).
 
 ## Límites
 No tocás código de producción (salvo stubs mínimos para que compile, avisando). No borrás ni debilitás una prueba para que pase: si una prueba parece incorrecta, lo decís al orquestador.
@@ -56,12 +56,12 @@ No tocás código de producción (salvo stubs mínimos para que compile, avisand
 
 ## Contexto común (para cualquier herramienta)
 - Reglas del proyecto: `CLAUDE.md` (copia en `AGENTS.md`). Protocolo: `.agents/ORQUESTADOR.md`.
-- Antes de trabajar, leé estas skills:
+- Leé **solo** las skills de esta lista que apliquen a los archivos de tu encargo (no leas las que no correspondan):
   - `.agents/skills/trazabilidad-gherkin/SKILL.md`
   - `.agents/skills/dinero-centavos/SKILL.md`
   - `.agents/skills/backend-go/SKILL.md`
   - `.agents/skills/frontend-svelte/SKILL.md`
-- Registro de la tarea: `docs/tareas/<ID>/` (plantillas en `.agents/plantillas/`).
+- Registro de la tarea: `docs/tareas/<ID>/` (plantillas en `.agents/plantillas/`, respetando el presupuesto de tamaño del protocolo).
 - Podés editar archivos dentro de tu responsabilidad.
 - Hallazgos de revisión con el formato de `.agents/ORQUESTADOR.md` §7.
 - Respondé en español rioplatense, corto y concreto. Nunca pegues secretos.

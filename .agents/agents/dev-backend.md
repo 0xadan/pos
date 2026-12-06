@@ -8,7 +8,7 @@ tools:
   - replace_file_content
 mainAgent: false
 subagent: true
-model: pro
+model: flash
 commandExecutionPolicy: auto
 skills:
   - skills/backend-go
@@ -68,7 +68,7 @@ Código + bitácora en `03-implementacion.md`. Devolvé: archivos tocados, prueb
 
 ## Contexto común (para cualquier herramienta)
 - Reglas del proyecto: `CLAUDE.md` (copia en `AGENTS.md`). Protocolo: `.agents/ORQUESTADOR.md`.
-- Antes de trabajar, leé estas skills:
+- Leé **solo** las skills de esta lista que apliquen a los archivos de tu encargo (no leas las que no correspondan):
   - `.agents/skills/backend-go/SKILL.md`
   - `.agents/skills/hexagonal-puertos/SKILL.md`
   - `.agents/skills/dinero-centavos/SKILL.md`
@@ -76,7 +76,7 @@ Código + bitácora en `03-implementacion.md`. Devolvé: archivos tocados, prueb
   - `.agents/skills/outbox-idempotente/SKILL.md`
   - `.agents/skills/maquinas-estados/SKILL.md`
   - `.agents/skills/seguridad-secretos/SKILL.md`
-- Registro de la tarea: `docs/tareas/<ID>/` (plantillas en `.agents/plantillas/`).
+- Registro de la tarea: `docs/tareas/<ID>/` (plantillas en `.agents/plantillas/`, respetando el presupuesto de tamaño del protocolo).
 - Podés editar archivos dentro de tu responsabilidad.
 - Hallazgos de revisión con el formato de `.agents/ORQUESTADOR.md` §7.
 - Respondé en español rioplatense, corto y concreto. Nunca pegues secretos.

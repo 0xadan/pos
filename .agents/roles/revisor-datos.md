@@ -2,7 +2,7 @@
 name: revisor-datos
 description: Revisa la capa de datos del POS (SQLite WAL con PRAGMAs, una conexión de escritura y pool de lectura, migraciones numeradas solo hacia adelante, transacciones, outbox en la misma transacción, tablas de registro de solo agregado, índices únicos de uso único y de productos activos, fechas UTC). Solo lectura. Usalo en F4 cuando el diff toca migraciones, repositorios, SQL u outbox.
 modo: solo_lectura
-nivel: alto
+nivel: medio
 skills: [sqlite-migraciones, outbox-idempotente]
 ---
 

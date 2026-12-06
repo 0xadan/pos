@@ -78,23 +78,25 @@ Se versiona en git. Plantillas en `.agents/plantillas/`.
 
 `ESTADO.md` se actualiza **al terminar cada fase** (y antes de cualquier parada).
 
+**Presupuesto de tamaño (para no inflar el contexto de las fases siguientes):**
+- `01-analisis.md` ≤ 100 líneas (solo IDs, resumen de 1 línea y preguntas; sin copiar párrafos del maestro).
+- `02-plan.md` ≤ 150 líneas (tablas compactas de archivos y pruebas, decisiones puntuales).
+- `03-implementacion.md` ≤ 60 líneas (lista corta rojo → verde y desvíos; sin pegar firmas de código que ya están en los `*_test.go`).
+- `04-revision.md`, `05-verificacion.md` y `06-cierre.md` ≤ 50 líneas cada uno.
+
 ---
 
 ## 5. Fases
 
 ### F0 — Contexto (orquestador)
-1. Leer `CLAUDE.md` completo.
-2. Ubicar la tarea en `docs/PLAN_IMPLEMENTACION.md` (título, descripción, *Acepta*, marcas).
-3. Leer **todas** las secciones del documento maestro que cita (RF, RN, CP, HU, secciones numeradas). Resolver cada ID a su texto.
-4. Comprobar precondiciones:
+1. Correr `python3 scripts/agentes/estado.py --tarea <ID>` para ubicar la tarea (título, descripción, *Acepta*, marcas e IDs citados) y el estado del registro. **No leer todavía** `docs/analisis-funcional.md`: ese análisis lo hace `analista-requisitos` en F1 (evita leer el documento maestro dos veces).
+2. Comprobar precondiciones:
    - Todas las tareas anteriores del plan están tildadas (dependencias). Si no, avisar y preguntar.
    - Regla de oro: la etapa anterior cerró su criterio (sección 9 del documento maestro).
-   - `[Bloquea: pendiente N]`: leer el pendiente en 10.6. Si no está resuelto → **parada** (motivo B).
+   - `[Bloquea: pendiente N]`: leer solo ese pendiente en 10.6. Si no está resuelto → **parada** (motivo B).
    - `[Persona]`: anotar qué parte hace el Dueño; nunca simularla.
    - `git status` limpio (si no, preguntar qué hacer con los cambios).
-5. Crear `docs/tareas/<ID>/ESTADO.md` desde la plantilla (o leerlo si ya existe → ver flujo `retomar`).
-
-Atajo: `python3 scripts/agentes/estado.py --tarea <ID>` muestra la tarea, sus IDs y el estado del registro.
+3. Crear `docs/tareas/<ID>/ESTADO.md` desde la plantilla (o leerlo si ya existe → ver flujo `retomar`).
 
 ### F1 — Análisis (analista-requisitos; investigador-apis si hay sistema externo)
 Salida: `01-analisis.md`. Debe listar:
@@ -133,8 +135,8 @@ Salida: `02-plan.md` (plantilla). Contenido mínimo:
 - Dependencias nuevas fuera del stack de `CLAUDE.md` → ADR + parada.
 
 ### F4 — Revisión (revisores según matriz, en paralelo)
-1. Armar la lista de revisores con la matriz (sección 6) sobre `git diff --name-only` y el contenido.
-2. Cada revisor recibe: ID, `02-plan.md`, el diff (`git diff` contra el commit base anotado en `ESTADO.md`) y su checklist. Devuelve hallazgos con el formato de la sección 7.
+1. Armar la lista de revisores con la matriz (sección 6) sobre `git diff --name-only <commit-base>` y el contenido.
+2. A cada revisor especialista se le pasa: ID, `02-plan.md`, su checklist y **solo el diff de sus rutas** (`git diff <commit-base> -- <rutas del revisor>`), nunca el diff entero si no toca su dominio. `revisor-alcance` recibe `git diff --stat <commit-base>` y el diff acotado a archivos de código/config. Cada uno devuelve hallazgos con el formato de la sección 7.
 3. El orquestador consolida en `04-revision.md` y decide:
    - `BLOQUEANTE` o `IMPORTANTE` → volver a F3 para corregir; después, **solo el revisor que lo marcó** revisa la corrección.
    - `MENOR` → se corrige si es barato o queda anotado.

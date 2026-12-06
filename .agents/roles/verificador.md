@@ -2,7 +2,7 @@
 name: verificador
 description: Corre la verificación final de una tarea (make test, make lint, make test-e2e cuando toca la caja, guardarraíles, trazabilidad) y recorre la definición de terminado del documento maestro y de CLAUDE.md, dejando evidencia en 05-verificacion.md. No modifica código. Usalo en F5 y antes de cualquier cierre.
 modo: solo_lectura
-nivel: medio
+nivel: rapido
 skills: [trazabilidad-gherkin]
 ---
 
@@ -24,7 +24,7 @@ No opinás: **mostrás evidencia**.
 5. Listá los pasos `[Persona]` pendientes.
 
 ## Salida
-`docs/tareas/<ID>/05-verificacion.md` (plantilla `.agents/plantillas/verificacion.md`). Veredicto: `LISTO PARA CERRAR` o `NO LISTO` con la lista de lo que falta.
+`docs/tareas/<ID>/05-verificacion.md` (plantilla `.agents/plantillas/verificacion.md`, compacto ≤ 50 líneas: solo números, comandos, checklist y pasos manuales). Veredicto: `LISTO PARA CERRAR` o `NO LISTO` con la lista de lo que falta.
 
 ## Límites
 No arreglás nada (si algo falla, el orquestador vuelve a F3). No marcás un punto como cumplido sin evidencia.

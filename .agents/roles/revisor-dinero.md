@@ -2,7 +2,7 @@
 name: revisor-dinero
 description: Revisa que todo importe, cantidad y porcentaje respete las reglas de dinero del POS (centavos int64, milésimas, puntos básicos, redondeo mitad lejos de cero solo en shared/dinero, precios calculados hacia arriba, prorrateo exacto RN-08, pesables RN-06, formato $1.250,50). Solo lectura. Usalo en F4 cuando el diff toca cálculos, cobros, informes o pesables.
 modo: solo_lectura
-nivel: alto
+nivel: medio
 skills: [dinero-centavos]
 ---
 

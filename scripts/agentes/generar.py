@@ -118,9 +118,9 @@ def pie_subagente(rol: dict) -> str:
 
 ## Contexto común (para cualquier herramienta)
 - Reglas del proyecto: `CLAUDE.md` (copia en `AGENTS.md`). Protocolo: `.agents/ORQUESTADOR.md`.
-- Antes de trabajar, leé estas skills:
+- Leé **solo** las skills de esta lista que apliquen a los archivos de tu encargo (no leas las que no correspondan):
 {skills}
-- Registro de la tarea: `docs/tareas/<ID>/` (plantillas en `.agents/plantillas/`).
+- Registro de la tarea: `docs/tareas/<ID>/` (plantillas en `.agents/plantillas/`, respetando el presupuesto de tamaño del protocolo).
 - {edita}
 - Hallazgos de revisión con el formato de `.agents/ORQUESTADOR.md` §7.
 - Respondé en español rioplatense, corto y concreto. Nunca pegues secretos.
@@ -144,14 +144,10 @@ def cuerpo_flujo(flujo: dict, marcador: str) -> str:
 
 def gen_agents_md(raiz: Path, roles, flujos, skills, cfg) -> dict[str, str]:
     reglas = (raiz / cfg["rutas"]["reglas"]).read_text(encoding="utf-8") if (raiz / cfg["rutas"]["reglas"]).exists() else "(falta CLAUDE.md)\n"
-    filas_flujos = "\n".join(
-        f"| `{f['name']}` | {resumen(f['description'])} | `/pos-{f['name']}` | `$pos-{f['name']}` | `/pos:{f['name']}` |"
-        for f in flujos
-    )
-    filas_roles = "\n".join(
-        f"| `{r['name']}` | {'edita' if r['modo'] == 'edita' else 'solo lectura'} | {resumen(r['description'])} |" for r in roles
-    )
-    filas_skills = "\n".join(f"| `{s['name']}` | {resumen(s['description'])} |" for s in skills)
+    lista_flujos = ", ".join(f"`{f['name']}`" for f in flujos)
+    roles_edita = ", ".join(f"`{r['name']}`" for r in roles if r["modo"] == "edita")
+    roles_lectura = ", ".join(f"`{r['name']}`" for r in roles if r["modo"] != "edita")
+    lista_skills = ", ".join(f"`{s['name']}`" for s in skills)
     contenido = f"""<!-- GENERADO por scripts/agentes/generar.py desde CLAUDE.md y .agents/. No editar a mano: editá las fuentes y regenerá. -->
 # AGENTS.md — POS a medida
 
@@ -159,29 +155,15 @@ Instrucciones para **cualquier agente de código** (Codex, Antigravity, Cursor, 
 
 ## Cómo se trabaja en este repositorio
 
-1. **Una tarea del plan por sesión**, con el protocolo de `.agents/ORQUESTADOR.md` (leelo completo antes de empezar). Fases: contexto → análisis → plan (🛑 aprobación) → pruebas primero → implementación → revisión → verificación → documentación → cierre (🛑 aprobación).
-2. **Comandos** (flujos). Cada uno está en `.agents/flujos/<nombre>.md`; también como skill `pos-<nombre>`:
-
-| Flujo | Para qué | Antigravity | Codex | Claude Code |
-| :--- | :--- | :--- | :--- | :--- |
-{filas_flujos}
-
-   En Gemini CLI: `/pos:<nombre>`. En cualquier otra herramienta: pedí "seguí `.agents/flujos/<nombre>.md` con <argumento>".
-3. **Roles / subagentes** (`.agents/roles/`). Si tu herramienta tiene subagentes, delegá en ellos; si no, trabajá en modo secuencial (anunciando `▶ Rol: <rol>` y leyendo su archivo):
-
-| Rol | Edita | Qué hace |
-| :--- | :--- | :--- |
-{filas_roles}
-
-4. **Skills de dominio** (`.agents/skills/<skill>/SKILL.md`, formato Agent Skills). Leé las que apliquen antes de programar:
-
-| Skill | Tema |
-| :--- | :--- |
-{filas_skills}
-
-5. **Registro** de cada tarea en `docs/tareas/<ID>/` (`ESTADO.md` es el traspaso entre agentes y herramientas).
-6. **Guardarraíles** antes de cerrar: `python3 scripts/agentes/guardarrailes.py --base <commit-base>`; trazabilidad: `python3 scripts/agentes/trazabilidad.py --tarea <ID>`; estado del plan: `python3 scripts/agentes/estado.py`.
-7. **Nunca**: editar `docs/analisis-funcional.md` (se propone en `docs/propuestas/`), ampliar el alcance, saltear una parada, `git push` sin pedido, secretos en repo/logs.
+1. **Una tarea del plan por sesión**, siguiendo `.agents/ORQUESTADOR.md` (contexto → análisis → plan 🛑 → pruebas primero → implementación → revisión → verificación → documentación → cierre 🛑).
+2. **Flujos** (`.agents/flujos/<nombre>.md`; en Antigravity `/pos-<nombre>`, Codex `$pos-<nombre>`, Claude `/pos:<nombre>`, Gemini `/pos:<nombre>`): {lista_flujos}.
+3. **Roles** (`.agents/roles/<rol>.md`; delegar en subagentes si hay, si no modo secuencial `▶ Rol: <rol>`):
+   - Editan (de a uno): {roles_edita}.
+   - Solo lectura: {roles_lectura}.
+4. **Skills de dominio** (`.agents/skills/<skill>/SKILL.md`; leer solo las que apliquen a la tarea): {lista_skills}.
+5. **Registro** en `docs/tareas/<ID>/` (`ESTADO.md` es el traspaso entre agentes y herramientas).
+6. **Scripts**: `python3 scripts/agentes/guardarrailes.py --base <commit-base>`, `trazabilidad.py --tarea <ID>`, `estado.py`.
+7. **Nunca**: editar `docs/analisis-funcional.md` (proponer en `docs/propuestas/`), ampliar alcance, saltear paradas, `git push` sin pedido, secretos en repo/logs.
 
 ---
 
