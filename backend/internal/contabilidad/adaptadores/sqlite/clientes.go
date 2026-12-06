@@ -473,38 +473,12 @@ func (*Repositorio) ListarPagosDeVenta(ctx context.Context, q db.Ejecutor, venta
 	return out, nil
 }
 
-// EfectivoEsperadoTurno calcula el efectivo esperado según RN-22 para el turno dado.
+// EfectivoEsperadoTurno calcula el efectivo esperado según RN-22 para el turno
+// dado: pagos en efectivo y movimientos de caja; el total sale de CalcularEsperado.
 func (*Repositorio) EfectivoEsperadoTurno(ctx context.Context, q db.Ejecutor, turnoID int64) (dominio.EfectivoEsperadoTurno, error) {
-	var fondo int64
-	err := q.QueryRowContext(ctx, `SELECT fondo_fijo_centavos FROM caja_turno WHERE id = ?`, turnoID).Scan(&fondo)
-	if errors.Is(err, sql.ErrNoRows) {
-		return dominio.EfectivoEsperadoTurno{}, dominio.ErrSinTurno
-	}
+	c, err := componentes(ctx, q, turnoID, nil)
 	if err != nil {
-		return dominio.EfectivoEsperadoTurno{}, fmt.Errorf("leer fondo del turno %d: %w", turnoID, err)
+		return dominio.EfectivoEsperadoTurno{}, err
 	}
-
-	var ventas, cc, dev int64
-	if err := q.QueryRowContext(ctx, `SELECT
-		COALESCE(SUM(CASE WHEN venta_id IS NOT NULL THEN monto_centavos ELSE 0 END), 0),
-		COALESCE(SUM(CASE WHEN movimiento_cc_id IS NOT NULL THEN monto_centavos ELSE 0 END), 0),
-		COALESCE(SUM(CASE WHEN devolucion_id IS NOT NULL THEN monto_centavos ELSE 0 END), 0)
-		FROM pago
-		WHERE turno_id = ? AND medio = 'EFECTIVO' AND estado = 'APROBADO'`, turnoID).
-		Scan(&ventas, &cc, &dev); err != nil {
-		return dominio.EfectivoEsperadoTurno{}, fmt.Errorf("sumar efectivo esperado del turno %d: %w", turnoID, err)
-	}
-
-	fondoC := dinero.Centavos(fondo)
-	ventasC := dinero.Centavos(ventas)
-	ccC := dinero.Centavos(cc)
-	devC := dinero.Centavos(dev)
-	return dominio.EfectivoEsperadoTurno{
-		TurnoID:                      turnoID,
-		FondoFijoCentavos:            fondoC,
-		PagosEfectivoVentasCentavos:  ventasC,
-		CobrosCCEfectivoCentavos:     ccC,
-		DevolucionesEfectivoCentavos: devC,
-		EsperadoEfectivoCentavos:     fondoC + ventasC + ccC + devC,
-	}, nil
+	return dominio.NuevoEfectivoEsperadoTurno(turnoID, c), nil
 }

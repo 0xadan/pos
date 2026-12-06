@@ -20,8 +20,21 @@ import (
 // AccionTurnoAbierto es la apertura del turno (RN-21: auditada, sin PIN, C3).
 const AccionTurnoAbierto = "TURNO_ABIERTO"
 
+// Movimientos y cierres de caja (RN-21: auditados, sin PIN; T-PC1-18).
+const (
+	AccionRetiroCaja      = "RETIRO_CAJA"
+	AccionIngresoCaja     = "INGRESO_CAJA"
+	AccionPagoProveedor   = "PAGO_PROVEEDOR"
+	AccionCierreX         = "CIERRE_X"
+	AccionCierreZ         = "CIERRE_Z"
+	AccionCierreReimpreso = "CIERRE_REIMPRESO"
+)
+
 // Acciones devuelve el catálogo de acciones de este módulo para auditoria.NuevoServicio.
-func Acciones() []string { return []string{AccionTurnoAbierto} }
+func Acciones() []string {
+	return []string{AccionTurnoAbierto, AccionRetiroCaja, AccionIngresoCaja, AccionPagoProveedor,
+		AccionCierreX, AccionCierreZ, AccionCierreReimpreso}
+}
 
 // entidadTurno es LOG_AUDITORIA.entidad de la apertura.
 const entidadTurno = "caja_turno"
@@ -81,6 +94,38 @@ type Repositorio interface {
 	ListarPagosDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) ([]dominio.Pago, error)
 	// EfectivoEsperadoTurno calcula el efectivo esperado (RN-22) del turno indicado.
 	EfectivoEsperadoTurno(ctx context.Context, q db.Ejecutor, turnoID int64) (dominio.EfectivoEsperadoTurno, error)
+
+	// Movimientos y cierres de caja (T-PC1-18).
+
+	// InsertarMovimiento agrega un movimiento de caja (solo agregado).
+	InsertarMovimiento(ctx context.Context, q db.Ejecutor, m dominio.MovimientoCaja) (int64, error)
+	// ObtenerMovimiento devuelve un movimiento con nombres; inexistente: ErrMovimientoNoExiste.
+	ObtenerMovimiento(ctx context.Context, q db.Ejecutor, id int64) (dominio.DetalleMovimiento, error)
+	// ProveedorActivo devuelve el nombre; inexistente o de baja: ErrProveedorInvalido.
+	ProveedorActivo(ctx context.Context, q db.Ejecutor, id int64) (string, error)
+	// ListarMovimientosTurno lista los movimientos del turno hasta "hasta" (inclusive).
+	ListarMovimientosTurno(ctx context.Context, q db.Ejecutor, turnoID int64, hasta time.Time) ([]dominio.DetalleMovimiento, error)
+	// ResumenTurno arma el resumen del turno hasta "hasta"; inexistente: ErrSinTurno.
+	ResumenTurno(ctx context.Context, q db.Ejecutor, turnoID int64, hasta time.Time) (dominio.ResumenTurno, error)
+	// CerrarTurno pasa el turno ABIERTO a CERRADO; si no está ABIERTO, ErrSinTurno.
+	CerrarTurno(ctx context.Context, q db.Ejecutor, turnoID int64, esperado, contado, diferencia dinero.Centavos, cierre time.Time) error
+	// ContarBloqueosCierre cuenta las ventas EnCurso con ítems activos y EsperandoPago.
+	ContarBloqueosCierre(ctx context.Context, q db.Ejecutor) (int, error)
+	// ContarPausadas cuenta los tickets en espera.
+	ContarPausadas(ctx context.Context, q db.Ejecutor) (int, error)
+	// ListarCerrados devuelve los turnos CERRADO, el más reciente primero.
+	ListarCerrados(ctx context.Context, q db.Ejecutor, limite int) ([]dominio.CierreTurno, error)
+	// ObtenerCierre devuelve un turno CERRADO; abierto o inexistente: ErrCierreNoExiste.
+	ObtenerCierre(ctx context.Context, q db.Ejecutor, turnoID int64) (dominio.CierreTurno, error)
+	// PausadasAlCerrar devuelve los tickets en espera que había al cerrar el turno.
+	PausadasAlCerrar(ctx context.Context, q db.Ejecutor, turnoID int64) (int, error)
+}
+
+// PublicadorOutbox publica eventos en la transacción de quien llama (RNF-08);
+// Despertar avisa al worker después del commit. El real es outbox.Outbox.
+type PublicadorOutbox interface {
+	Publicar(ctx context.Context, tx db.Ejecutor, tipo string, payload any) (int64, error)
+	Despertar()
 }
 
 // Servicio es contabilidad.
@@ -92,7 +137,18 @@ type Servicio struct {
 	aud          *auditoria.Servicio
 	cfg          flags.MasUsados
 	fiadoEnabled bool
+	pub          PublicadorOutbox
 }
+
+// ConOutbox conecta el publicador de eventos de caja (pulso del cajón e
+// impresos). Sin él, los movimientos y cierres fallan como error de armado.
+func (s *Servicio) ConOutbox(pub PublicadorOutbox) *Servicio {
+	s.pub = pub
+	return s
+}
+
+// errSinOutbox: el servicio se armó sin ConOutbox (error de armado, 500).
+var errSinOutbox = errors.New("contabilidad: falta el outbox")
 
 // Nuevo arma el servicio con fiadoEnabled = true por defecto (compatibilidad).
 func Nuevo(b *db.Base, repo Repositorio, ventas VentasRecientes, r reloj.Reloj,

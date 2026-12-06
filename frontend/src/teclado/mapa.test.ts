@@ -101,6 +101,14 @@ describe('mapa: accionPara por modo (RF-27, sección 5)', () => {
     ['Espacio', 'escaneo', 'cobrar'],
     ['Alt+1', 'escaneo', 'panel_pestana_1'],
     ['F6', 'escaneo', 'reimprimir_cierres'],
+    // T-PC1-18: teclas de caja de la sección 5.
+    ['Y', 'escaneo', 'pago_proveedores'],
+    ['X', 'escaneo', 'cierre_x'],
+    ['Z', 'escaneo', 'cierre_z'],
+    ['F2', 'escaneo', 'declaracion_caja'],
+    ['Alt+I', 'escaneo', 'ingreso_valores'],
+    ['Alt+I', 'busqueda', null],
+    ['F2', 'cobro', null],
     ['P', 'escaneo', 'reimprimir_ultimo'],
     // Global: vale en todos los modos.
     ['Alt+V', 'escaneo', 'volver'],
@@ -226,7 +234,8 @@ describe('mapa: filas de la ayuda H (RF-27, hueco 6)', () => {
   // RF-27 RF-47 @PC-1 HU-04 (T-PC1-17): cambia a propósito la aserción de
   // T-PC1-16: P (reimprimir_ultimo) se ve habilitada en la ayuda H; G
   // (abrir_cajon, T-PC1-19) y F6 (reimprimir_cierres, T-PC1-18) siguen «Próximamente».
-  it('reimprimir_ultimo (P) habilitada; abrir_cajon (G) y reimprimir_cierres (F6) no, con ACCIONES_IMPLEMENTADAS de T-PC1-17', () => {
+  // T-PC1-18 cambia a propósito la parte de F6: reimprimir_cierres ya está (bloque siguiente).
+  it('reimprimir_ultimo (P) habilitada; abrir_cajon (G) no, con ACCIONES_IMPLEMENTADAS de T-PC1-17', () => {
     const filas = filasAyuda(ATAJOS, ACCIONES_IMPLEMENTADAS)
     expect(filas.find((x) => x.accion === 'reimprimir_ultimo')).toMatchObject({
       disponible: true,
@@ -235,11 +244,27 @@ describe('mapa: filas de la ayuda H (RF-27, hueco 6)', () => {
       descripcion: 'Reimprimir último ticket',
     })
     expect(filas.find((x) => x.accion === 'abrir_cajon')).toMatchObject({ disponible: false, nota: 'Próximamente', tecla: 'G' })
-    expect(filas.find((x) => x.accion === 'reimprimir_cierres')).toMatchObject({
-      disponible: false,
-      nota: 'Próximamente',
-      tecla: 'F6',
-    })
+  })
+
+  // RF-20 RF-50 RF-69 Sec. 5 CLAUDE.md (ayuda) @PC-1 HU-18 HU-20 (T-PC1-18):
+  // las 7 acciones de caja se ven habilitadas en la ayuda H con su tecla del
+  // mapa; G (abrir_cajon, T-PC1-19) sigue «Próximamente».
+  it('acciones de caja de T-PC1-18 habilitadas; G sigue «Próximamente»', () => {
+    const filas = filasAyuda(ATAJOS, ACCIONES_IMPLEMENTADAS)
+    for (const [accion, tecla] of [
+      ['retiro', 'R'],
+      ['ingreso_valores', 'Alt+I'],
+      ['pago_proveedores', 'Y'],
+      ['declaracion_caja', 'F2'],
+      ['cierre_x', 'X'],
+      ['cierre_z', 'Z'],
+      ['reimprimir_cierres', 'F6'],
+    ]) {
+      expect(filas.find((x) => x.accion === accion), accion).toMatchObject({ disponible: true, nota: null, tecla })
+    }
+    expect(filas.find((x) => x.accion === 'abrir_cajon')).toMatchObject({ disponible: false, nota: 'Próximamente', tecla: 'G' })
+    // F6 sigue siendo el billete de $2.000 en el cobro (RF-67): otra fila, también habilitada.
+    expect(filas.find((x) => x.accion === 'billete_2000')).toMatchObject({ disponible: true, tecla: 'F6', modo: 'cobro' })
   })
 
   it('la tecla de la fila sigue al mapa (reasignada)', () => {

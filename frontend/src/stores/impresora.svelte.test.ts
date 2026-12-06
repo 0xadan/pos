@@ -17,14 +17,15 @@
 //       // Los errores HTTP llegan como ErrorApi (404 → codigo 'sin_ticket').
 //     export function mensajeReimprimiendo(numeroTicket: number): string  // 'Reimprimiendo ticket Nº 123'
 //     export type EstadoAvisoImpresora = 'reintentando' | 'descartado' | 'ok'
-//     export type ObjetoImpresora = 'ticket' | 'cajon'
+//     export type ObjetoImpresora = 'ticket' | 'cajon' | 'caja'   // 'caja' desde T-PC1-18 (movimientos y cierres)
 //     export interface AvisoImpresora {
 //       estado: EstadoAvisoImpresora; objeto: ObjetoImpresora
 //       numeroTicket: number; dispositivoId: number; mensaje: string
 //     }
 //     export function leerAvisoImpresora(m: MensajeWS): AvisoImpresora | null
 //       // {tipo:'impresora', datos:{estado, objeto, numero_ticket, dispositivo_id, mensaje}};
-//       // otro tipo o datos inválidos → null (nunca tira)
+//       // otro tipo o datos inválidos → null (nunca tira). Los avisos de 'caja'
+//       // llegan con numero_ticket 0 (T-PC1-18).
 //
 //   frontend/src/stores/impresora.svelte.ts:
 //     export interface EstadoImpresoraDatos {
@@ -141,7 +142,7 @@ describe('impresora store: reimprimirUltimo (RF-47, CP-04, HU-04)', () => {
   it('estado inicial vacío; crear el store no hace pedidos', () => {
     const { cliente, llamadas } = clienteReal(R202)
     const s = crearEstadoImpresora(cliente, crearAudioFalso())
-    expect(s.estado).toEqual({ enviando: false, mensaje: null, avisos: { ticket: null, cajon: null } })
+    expect(s.estado).toEqual({ enviando: false, mensaje: null, avisos: { ticket: null, cajon: null, caja: null } })
     expect(llamadas).toHaveLength(0)
   })
 
@@ -299,7 +300,7 @@ describe('impresora store: avisos por WS (RF-47, RF-39)', () => {
   it('ok sin aviso previo no muestra nada', () => {
     const { s } = store()
     s.alMensajeWS(msgImpresora({ estado: 'ok', mensaje: 'Se imprimió el ticket Nº 123.' }), DISPOSITIVO)
-    expect(s.estado.avisos).toEqual({ ticket: null, cajon: null })
+    expect(s.estado.avisos).toEqual({ ticket: null, cajon: null, caja: null })
   })
 
   // Revisión ronda 1 (revisor-caja): un aviso por objeto; uno no pisa al otro.
@@ -367,7 +368,7 @@ describe('impresora store: avisos por WS (RF-47, RF-39)', () => {
     s.alMensajeWS(msgImpresora({}), null)
     s.alMensajeWS({ tipo: 'turno', datos: {} }, DISPOSITIVO)
     s.alMensajeWS(msgImpresora({ estado: 'roto' }), DISPOSITIVO)
-    expect(s.estado.avisos).toEqual({ ticket: null, cajon: null })
+    expect(s.estado.avisos).toEqual({ ticket: null, cajon: null, caja: null })
     expect(audio.llamadas).toEqual([])
   })
 
@@ -383,5 +384,85 @@ describe('impresora store: avisos por WS (RF-47, RF-39)', () => {
     s.cerrarAviso('cajon')
     expect(s.estado.avisos.cajon).toBeNull()
     expect(s.estado.mensaje).not.toBeNull()
+  })
+})
+
+// ---------------------------------------------------------------------------
+// T-PC1-18: avisos de la impresora con objeto 'caja' (ticket interno de R,
+// Alt+I e Y; Cierre X; Cierre Z y su reimpresión con F6). RN-13, ADR 0018:
+// ventana corta y aviso que no bloquea; los textos los arma el backend
+// (hardware/servicio, tanda 2). numero_ticket llega en 0.
+// ---------------------------------------------------------------------------
+const MSG_CAJA_RETIRO = 'No se imprimió el retiro. Revisá la impresora.'
+const MSG_CAJA_Z = 'No se imprimió el Cierre Z Nº 12. Revisá la impresora y apretá F6 para reimprimir.'
+
+describe('impresora: leerAvisoImpresora con objeto caja (T-PC1-18)', () => {
+  it('objeto caja con numero_ticket 0 → aviso', () => {
+    expect(leerAvisoImpresora(msgImpresora({ objeto: 'caja', numero_ticket: 0, mensaje: MSG_CAJA_Z }))).toEqual({
+      estado: 'descartado',
+      objeto: 'caja',
+      numeroTicket: 0,
+      dispositivoId: DISPOSITIVO,
+      mensaje: MSG_CAJA_Z,
+    })
+  })
+})
+
+describe('impresora store: avisos de caja (RN-13, ADR 0018, T-PC1-18)', () => {
+  function store() {
+    const audio = crearAudioFalso()
+    const cliente: ClienteImpresora = { reimprimirUltimo: vi.fn(async () => ({ numeroTicket: 1 })) }
+    return { s: crearEstadoImpresora(cliente, audio), audio, cliente }
+  }
+  const caja = (datos: Record<string, unknown>) => msgImpresora({ objeto: 'caja', numero_ticket: 0, ...datos })
+
+  it('descartado del Cierre Z → aviso de caja con el mensaje del backend; no toca ticket ni cajón; no bloquea', async () => {
+    const { s, audio, cliente } = store()
+    s.alMensajeWS(caja({ mensaje: MSG_CAJA_Z }), DISPOSITIVO)
+    expect(s.estado.avisos.caja).toMatchObject({ estado: 'descartado', objeto: 'caja', mensaje: MSG_CAJA_Z })
+    expect(s.estado.avisos.ticket).toBeNull()
+    expect(s.estado.avisos.cajon).toBeNull()
+    expect(s.estado.enviando).toBe(false)
+    expect(audio.llamadas).toEqual(['error'])
+    // No bloquea: P sigue reimprimiendo con el aviso a la vista.
+    await expect(s.reimprimirUltimo()).resolves.toBe(true)
+    expect(cliente.reimprimirUltimo).toHaveBeenCalledTimes(1)
+    expect(s.estado.avisos.caja).toMatchObject({ mensaje: MSG_CAJA_Z })
+  })
+
+  it('ok de caja borra el aviso de caja y no los otros', () => {
+    const { s } = store()
+    s.alMensajeWS(msgImpresora({}), DISPOSITIVO)
+    s.alMensajeWS(caja({ mensaje: MSG_CAJA_RETIRO }), DISPOSITIVO)
+    s.alMensajeWS(caja({ estado: 'ok', mensaje: 'Se imprimió el retiro.' }), DISPOSITIVO)
+    expect(s.estado.avisos.caja).toBeNull()
+    expect(s.estado.avisos.ticket).toMatchObject({ objeto: 'ticket' })
+  })
+
+  it('dos fallas distintas de caja (retiro y después Cierre Z) suenan las dos aunque las dos traigan numero_ticket 0', () => {
+    const { s, audio } = store()
+    s.alMensajeWS(caja({ mensaje: MSG_CAJA_RETIRO }), DISPOSITIVO)
+    s.alMensajeWS(caja({ mensaje: MSG_CAJA_Z }), DISPOSITIVO)
+    expect(audio.llamadas).toEqual(['error', 'error'])
+    expect(s.estado.avisos.caja).toMatchObject({ mensaje: MSG_CAJA_Z })
+    // La misma falla repetida no vuelve a sonar.
+    s.alMensajeWS(caja({ mensaje: MSG_CAJA_Z }), DISPOSITIVO)
+    expect(audio.llamadas).toEqual(['error', 'error'])
+  })
+
+  it('cerrarAviso("caja") borra solo el de caja', () => {
+    const { s } = store()
+    s.alMensajeWS(caja({ mensaje: MSG_CAJA_Z }), DISPOSITIVO)
+    s.alMensajeWS(msgImpresora({ objeto: 'cajon', mensaje: MSG_DESCARTADO_CAJON }), DISPOSITIVO)
+    s.cerrarAviso('caja')
+    expect(s.estado.avisos.caja).toBeNull()
+    expect(s.estado.avisos.cajon).toMatchObject({ objeto: 'cajon' })
+  })
+
+  it('de otro dispositivo se ignora', () => {
+    const { s, audio } = store()
+    s.alMensajeWS(caja({ mensaje: MSG_CAJA_Z, dispositivo_id: DISPOSITIVO + 1 }), DISPOSITIVO)
+    expect(s.estado.avisos.caja).toBeNull()
+    expect(audio.llamadas).toEqual([])
   })
 })

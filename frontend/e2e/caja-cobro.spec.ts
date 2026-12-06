@@ -665,12 +665,13 @@ test('cobro: F11 @PC-1 HU-17 cancelar con motivo y vacío, ayuda H y medios 2/3/
     await expect(fila).not.toContainText('Próximamente')
     await expect(fila).not.toHaveAttribute('aria-disabled', 'true')
   }
-  // T-PC1-17 (RF-47, cambio a propósito): P (reimprimir_ultimo) habilitada; G y F6 todavía no.
-  const filaP = ayuda.locator('[data-testid="ayuda-fila"][data-accion="reimprimir_ultimo"]')
-  await expect(filaP).not.toContainText('Próximamente')
-  await expect(filaP).not.toHaveAttribute('aria-disabled', 'true')
-  for (const accion of ['abrir_cajon', 'reimprimir_cierres']) {
-    await expect(ayuda.locator(`[data-testid="ayuda-fila"][data-accion="${accion}"]`), accion).toContainText('Próximamente')
+  // T-PC1-17 (RF-47, cambio a propósito): P (reimprimir_ultimo) habilitada; G todavía no.
+  // T-PC1-18 (cambio a propósito): F6 (reimprimir_cierres) ya está habilitada.
+  for (const accion of ['reimprimir_ultimo', 'reimprimir_cierres']) {
+    const fila = ayuda.locator(`[data-testid="ayuda-fila"][data-accion="${accion}"]`)
+    await expect(fila, accion).not.toContainText('Próximamente')
+    await expect(fila, accion).not.toHaveAttribute('aria-disabled', 'true')
   }
+  await expect(ayuda.locator('[data-testid="ayuda-fila"][data-accion="abrir_cajon"]')).toContainText('Próximamente')
   await page.keyboard.press('Escape')
 })

@@ -5,7 +5,8 @@ import (
 	"pos/backend/internal/shared/outbox"
 )
 
-// Modulo agrupa los manejadores de impresora y cajón (T-PC1-17).
+// Modulo agrupa los manejadores de impresora y cajón (T-PC1-17) y los
+// impresos de caja (T-PC1-18).
 type Modulo struct {
 	man *servicio.Manejadores
 }
@@ -25,4 +26,5 @@ func (m *Modulo) Registrar(o *outbox.Outbox) {
 	pol := outbox.Politica{MaxIntentos: servicio.MaxIntentosImpresora}
 	o.Registrar(servicio.EventoCajonAperturaPedida, m.man.Cajon(), pol)
 	o.Registrar(servicio.EventoTicketImpresionPedida, m.man.Ticket(), pol)
+	o.Registrar(servicio.EventoCajaImpresionPedida, m.man.Caja(), pol)
 }

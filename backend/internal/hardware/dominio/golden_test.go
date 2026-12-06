@@ -102,9 +102,65 @@ func casosGolden() []casoGolden {
 	}
 }
 
-// RF-04 RF-39 RF-47 CP-04 @PC-1 HU-04
+// casosGoldenCaja son los impresos de caja de T-PC1-18 (11.1, propuesta
+// 0010, RF-50 RF-69 RF-20 @PC-1 HU-18 HU-20 HU-06), cada uno a 42 y 48
+// columnas, con acentos y ñ por PC858. Son archivos nuevos: los golden de
+// T-PC1-17 no cambian byte a byte. Para generarlos (solo estos):
+//
+//	go test ./internal/hardware/dominio -run 'TestGolden_Escpos/(retiro|ingreso|pago-proveedor|cierre-)' -args -actualizar
+func casosGoldenCaja() []casoGolden {
+	mov := func(d func() dominio.DatosMovimiento, n int) func() ([]byte, error) {
+		return func() ([]byte, error) { return dominio.ImpresoMovimiento(d(), n) }
+	}
+	cie := func(d func() dominio.DatosCierre, n int) func() ([]byte, error) {
+		return func() ([]byte, error) { return dominio.ImpresoCierre(d(), n) }
+	}
+	var casos []casoGolden
+	for _, n := range []int{42, 48} {
+		col := "-" + strconv.Itoa(n)
+		comunes := append(lineasComunes(n), "Almacén La Esquina")
+		casos = append(casos,
+			casoGolden{
+				nombre: "retiro" + col, generar: mov(datosRetiro, n), ticket: true,
+				contiene: []string{"Almacén La Esquina", "RETIRO DE CAJA", "Operador: Dueño",
+					fila("Monto", "$50.000,00", n), "Concepto: Depósito en el banco"},
+			},
+			casoGolden{
+				nombre: "ingreso" + col, generar: mov(datosIngreso, n), ticket: true,
+				contiene: []string{"INGRESO A CAJA", fila("Monto", "$10.000,00", n), "Concepto: Cambio del banco"},
+			},
+			casoGolden{
+				nombre: "pago-proveedor" + col, generar: mov(datosPagoProveedor, n), ticket: true,
+				contiene: []string{"PAGO A PROVEEDOR", fila("Monto", "$40.000,00", n),
+					"Proveedor: Distribuidora Sur", "Concepto: Fact. 0001-123"},
+			},
+			casoGolden{
+				nombre: "cierre-x" + col, generar: cie(datosCierreX, n), ticket: true,
+				contiene: append([]string{"CIERRE X", fila("Hasta", "05/12/2026 20:15", n)}, comunes...),
+			},
+			casoGolden{
+				nombre: "cierre-z-faltante" + col, generar: cie(datosCierreZ, n), ticket: true,
+				contiene: append([]string{"CIERRE Z Nº 12", fila("Cierre", "05/12/2026 20:15", n),
+					fila("Efectivo esperado", "$19.700,00", n), fila("Efectivo contado", "$19.500,00", n),
+					fila("Faltante", "$200,00", n)}, comunes...),
+			},
+			casoGolden{
+				nombre: "cierre-z-sobrante" + col, generar: cie(datosCierreZSobrante, n), ticket: true,
+				contiene: append([]string{"CIERRE Z Nº 12", fila("Efectivo contado", "$19.800,00", n),
+					fila("Sobrante", "$100,00", n)}, comunes...),
+			},
+			casoGolden{
+				nombre: "cierre-z-reimpresion" + col, generar: cie(datosCierreZReimpresion, n), ticket: true,
+				contiene: append([]string{"REIMPRESIÓN", "CIERRE Z Nº 12", fila("Faltante", "$200,00", n)}, comunes...),
+			},
+		)
+	}
+	return casos
+}
+
+// RF-04 RF-39 RF-47 CP-04 @PC-1 HU-04; T-PC1-18: 11.1 RF-50 RF-69 RF-20 HU-18 HU-20
 func TestGolden_Escpos(t *testing.T) {
-	for _, c := range casosGolden() {
+	for _, c := range append(casosGolden(), casosGoldenCaja()...) {
 		t.Run(c.nombre, func(t *testing.T) {
 			got, err := c.generar()
 			if err != nil {

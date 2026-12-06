@@ -6,6 +6,7 @@
 // T-PC1-13: en Búsqueda, Enter elige y ↑/↓ mueven la selección (teclas
 // fijas); en Escaneo, consultar_precio (V) abre el consultor con o sin turno.
 // T-PC1-17: reimprimir_ultimo (P) en Escaneo, con o sin turno.
+// T-PC1-18: movimientos (R, Alt+I, Y), F2, X, Z y F6 (reimprimir cierre).
 import { parsearMultiplicador } from '../lib/dinero'
 import { ACCIONES_IMPLEMENTADAS } from './acciones'
 import { accionPara, idDeEvento, type MapaTeclas } from './mapa'
@@ -49,6 +50,18 @@ export type AccionCaja =
   | 'justo'
   | 'confirmar_imprimir'
   | 'reimprimir_ultimo'
+  | 'abrir_retiro'
+  | 'abrir_ingreso'
+  | 'abrir_pago_proveedor'
+  | 'abrir_declaracion'
+  | 'abrir_cierre_x'
+  | 'abrir_cierre_z'
+  | 'avisar_ticket_en_curso'
+  | 'abrir_reimprimir_cierre'
+  | 'cierre_anterior'
+  | 'cierre_siguiente'
+  | 'proveedor_anterior'
+  | 'proveedor_siguiente'
   | 'no_disponible'
   | 'ninguna'
 
@@ -87,6 +100,12 @@ export interface ContextoCaja {
   cobroPaso?: 'selector' | 'efectivo' | 'fiado' | 'pin'
   /** El modal abierto es ModalCancelarTicket F11 (va con modalAbierto: true) (T-PC1-16). */
   cancelarAbierto?: boolean
+  /** El ticket en curso tiene ítems activos (Z avisa en lugar de abrir; T-PC1-18). */
+  ticketConItems?: boolean
+  /** El modal abierto es Pago a proveedor Y (va con modalAbierto: true) (T-PC1-18). */
+  pagoProveedorAbierto?: boolean
+  /** El modal abierto es Reimprimir cierre F6 (va con modalAbierto: true) (T-PC1-18). */
+  reimprimirCierreAbierto?: boolean
   /** Feature flag fiado_enabled (default true si se omite; T-PC1-15). */
   fiadoHabilitado?: boolean
   /** El detector del lector marcó la tecla como parte de una ráfaga (T-PC1-11). */
@@ -156,6 +175,15 @@ export function parsearEntradaCodigo(texto: string): EntradaCodigo | null {
   }
 }
 
+/** Acciones de caja que abren su modal con turno abierto (T-PC1-18). */
+const ABRE_CON_TURNO: Readonly<Record<string, AccionCaja>> = {
+  retiro: 'abrir_retiro',
+  ingreso_valores: 'abrir_ingreso',
+  pago_proveedores: 'abrir_pago_proveedor',
+  declaracion_caja: 'abrir_declaracion',
+  cierre_x: 'abrir_cierre_x',
+}
+
 const BUSCAR: ReadonlySet<string> = new Set(['buscar_articulo', 'buscar_nombre', 'buscar_referencia'])
 const ACCIONES_COBRO: ReadonlySet<string> = new Set([
   'billete_1000',
@@ -189,6 +217,14 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
     if (ctx.clienteAbierto && sinMods) {
       if (t.key === 'ArrowUp') return 'cliente_anterior'
       if (t.key === 'ArrowDown') return 'cliente_siguiente'
+    }
+    if (ctx.pagoProveedorAbierto && sinMods) {
+      if (t.key === 'ArrowUp') return 'proveedor_anterior'
+      if (t.key === 'ArrowDown') return 'proveedor_siguiente'
+    }
+    if (ctx.reimprimirCierreAbierto && sinMods) {
+      if (t.key === 'ArrowUp') return 'cierre_anterior'
+      if (t.key === 'ArrowDown') return 'cierre_siguiente'
     }
     if (ctx.cobroAbierto) {
       if (ctx.cobroPaso === 'selector') {
@@ -267,7 +303,16 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
   if (acc === 'reimprimir_ultimo') {
     return ctx.turno === 'abierto' || ctx.turno === 'sin_turno' ? 'reimprimir_ultimo' : 'ninguna'
   }
+  // Supuesto 6: reimprime un Z ya cerrado; anda con o sin turno. T-PC1-18.
+  if (acc === 'reimprimir_cierres') {
+    return ctx.turno === 'abierto' || ctx.turno === 'sin_turno' ? 'abrir_reimprimir_cierre' : 'ninguna'
+  }
   if (ctx.turno !== 'abierto') return 'ninguna'
+  // Supuestos 2 y 12: los movimientos, F2 y X no tocan el ticket en curso; Z
+  // con ítems en el ticket avisa (el backend también lo rechaza).
+  const abre = ABRE_CON_TURNO[acc]
+  if (abre !== undefined) return abre
+  if (acc === 'cierre_z') return ctx.ticketConItems ? 'avisar_ticket_en_curso' : 'abrir_cierre_z'
   if (BUSCAR.has(acc)) return 'abrir_busqueda'
   if (acc === 'linea_anterior') return 'subir'
   if (acc === 'linea_siguiente') return 'bajar'

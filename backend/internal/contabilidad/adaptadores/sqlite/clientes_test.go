@@ -261,7 +261,7 @@ func TestSQLiteClientes_MovimientosDeudoresYEfectivoEsperadoRN22(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := b.Escritor().ExecContext(t.Context(),
-		"UPDATE caja_turno SET estado = 'CERRADO', cierre = ? WHERE id = ?", db.Fecha(t0.Add(time.Minute)), t1ID); err != nil {
+		"UPDATE caja_turno SET estado = 'CERRADO', cierre = ?, esperado_efectivo_centavos = 0, contado_efectivo_centavos = 0, diferencia_centavos = 0 WHERE id = ?", db.Fecha(t0.Add(time.Minute)), t1ID); err != nil {
 		t.Fatal(err)
 	}
 

@@ -117,7 +117,7 @@
       "accion": "cierre_z",
       "tecla": "Z",
       "modo": "escaneo",
-      "descripcion": "Cierre Z (cierre + backup)",
+      "descripcion": "Cierre Z",
       "etapa": "PC-1"
     },
     {

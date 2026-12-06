@@ -203,7 +203,7 @@ func TestReimprimirUltimo(t *testing.T) {
 		e := nuevoEntornoCobro(t)
 		vieja := e.venderEfectivo(cajaPC, "Arroz Gallo 1 kg", 730_000, "7790070000014")
 		if _, err := e.base.Escritor().ExecContext(t.Context(),
-			"UPDATE caja_turno SET estado = 'CERRADO', cierre = ? WHERE estado = 'ABIERTO'",
+			"UPDATE caja_turno SET estado = 'CERRADO', cierre = ?, esperado_efectivo_centavos = 0, contado_efectivo_centavos = 0, diferencia_centavos = 0 WHERE estado = 'ABIERTO'",
 			db.Fecha(e.reloj.Ahora().Add(time.Minute))); err != nil {
 			t.Fatal(err)
 		}

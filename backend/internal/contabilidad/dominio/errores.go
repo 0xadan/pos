@@ -38,4 +38,14 @@ var (
 	ErrAbonoSuperaDeuda      = &Error{"abono_supera_deuda", "El monto a cobrar no puede superar la deuda actual."}
 	ErrFiadoDeshabilitado    = &Error{"no_disponible", "La cuenta corriente está deshabilitada."}
 	ErrAutorizacionRequerida = &Error{"autorizacion_requerida", "Hace falta el PIN del Dueño para fiar por encima del límite."}
+
+	// Movimientos y cierres de caja (T-PC1-18).
+	ErrMontoInvalido      = &Error{CodigoDatosInvalidos, "El monto tiene que ser un importe entre $0,01 y $100.000.000."}
+	ErrConceptoInvalido   = &Error{CodigoDatosInvalidos, "Escribí un concepto de hasta 80 caracteres."}
+	ErrProveedorInvalido  = &Error{CodigoDatosInvalidos, "Elegí un proveedor activo."}
+	ErrContadoInvalido    = &Error{CodigoDatosInvalidos, "El efectivo contado tiene que ser un importe entre $0 y $100.000.000."}
+	ErrTicketEnCurso      = &Error{"ticket_en_curso", "Cobrá, cancelá o poné en espera el ticket antes de cerrar."}
+	ErrEsperadoCambio     = &Error{"esperado_cambio", "La caja cambió mientras contabas. Revisá el resumen de nuevo."}
+	ErrCierreNoExiste     = &Error{CodigoNoExiste, "Ese cierre no existe."}
+	ErrMovimientoNoExiste = &Error{CodigoNoExiste, "Ese movimiento no existe."}
 )

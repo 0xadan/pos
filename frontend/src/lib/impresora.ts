@@ -1,5 +1,6 @@
 // Cliente HTTP de la reimpresión (P, RF-47) y lectura de los avisos de la
-// impresora que llegan por /ws (RF-39, RF-47). El backend imprime por el
+// impresora que llegan por /ws (RF-39, RF-47). Objeto 'caja' (ticket interno
+// y cierres, T-PC1-18) con numero_ticket 0. El backend imprime por el
 // outbox: acá solo se pide y se muestra. Plan T-PC1-17, tanda 3.
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
 import type { MensajeWS } from './ws'
@@ -32,7 +33,7 @@ export function mensajeReimprimiendo(numeroTicket: number): string {
 }
 
 export type EstadoAvisoImpresora = 'reintentando' | 'descartado' | 'ok'
-export type ObjetoImpresora = 'ticket' | 'cajon'
+export type ObjetoImpresora = 'ticket' | 'cajon' | 'caja'
 
 export interface AvisoImpresora {
   estado: EstadoAvisoImpresora
@@ -53,7 +54,7 @@ export function leerAvisoImpresora(m: MensajeWS): AvisoImpresora | null {
   if (typeof d !== 'object' || d === null) return null
   const { estado, objeto, numero_ticket, dispositivo_id, mensaje } = d as Record<string, unknown>
   if (estado !== 'reintentando' && estado !== 'descartado' && estado !== 'ok') return null
-  if (objeto !== 'ticket' && objeto !== 'cajon') return null
+  if (objeto !== 'ticket' && objeto !== 'cajon' && objeto !== 'caja') return null
   if (!esEntero(numero_ticket, 0) || !esEntero(dispositivo_id, 1)) return null
   if (typeof mensaje !== 'string' || mensaje === '') return null
   return { estado, objeto, numeroTicket: numero_ticket, dispositivoId: dispositivo_id, mensaje }

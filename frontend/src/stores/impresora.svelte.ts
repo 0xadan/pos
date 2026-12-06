@@ -1,6 +1,6 @@
 // Estado de la impresora en la caja: resultado de P (reimprimir el último
 // ticket, RF-47) y último aviso WS de este dispositivo por objeto (ticket y
-// cajón; RF-39, RF-47). El aviso no bloquea: solo se muestra. Una falla nueva
+// cajón y caja; RF-39, RF-47, T-PC1-18). El aviso no bloquea: solo se muestra. Una falla nueva
 // suena error una vez (RF-31). Importar el módulo no hace pedidos.
 // Plan T-PC1-17, tanda 3; revisión ronda 1.
 import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
@@ -38,7 +38,7 @@ function mensajeError(e: unknown): string {
 }
 
 export function crearEstadoImpresora(cliente: ClienteImpresora, audio: ReproductorAudio): EstadoImpresora {
-  const estado = $state<EstadoImpresoraDatos>({ enviando: false, mensaje: null, avisos: { ticket: null, cajon: null } })
+  const estado = $state<EstadoImpresoraDatos>({ enviando: false, mensaje: null, avisos: { ticket: null, cajon: null, caja: null } })
 
   return {
     get estado() {
@@ -74,9 +74,17 @@ export function crearEstadoImpresora(cliente: ClienteImpresora, audio: Reproduct
         return
       }
       // Suena si es una falla nueva para ese objeto: no había aviso, cambió el
-      // estado (reintentando → descartado) o es otro ticket.
+      // estado (reintentando → descartado), es otro ticket o, en caja (todas
+      // con numero_ticket 0), cambió el mensaje (retiro y después Cierre Z).
       const previo = estado.avisos[aviso.objeto]
-      if (previo === null || previo.estado !== aviso.estado || previo.numeroTicket !== aviso.numeroTicket) audio.error()
+      if (
+        previo === null ||
+        previo.estado !== aviso.estado ||
+        previo.numeroTicket !== aviso.numeroTicket ||
+        (aviso.objeto === 'caja' && previo.mensaje !== aviso.mensaje)
+      ) {
+        audio.error()
+      }
       estado.avisos[aviso.objeto] = aviso
     },
 

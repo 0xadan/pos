@@ -293,7 +293,7 @@ func TestTicket_SinTurnoRechazaTodo_RF20(t *testing.T) {
 
 	turnoID := e.abrirTurno()
 	if _, err := e.base.Escritor().ExecContext(t.Context(),
-		"UPDATE caja_turno SET estado = 'CERRADO', cierre = ? WHERE id = ?", db.Fecha(fechaRef), turnoID); err != nil {
+		"UPDATE caja_turno SET estado = 'CERRADO', cierre = ?, esperado_efectivo_centavos = 0, contado_efectivo_centavos = 0, diferencia_centavos = 0 WHERE id = ?", db.Fecha(fechaRef), turnoID); err != nil {
 		t.Fatal(err)
 	}
 	verificar("con turno CERRADO")

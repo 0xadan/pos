@@ -157,6 +157,7 @@ type entornoHW struct {
 	outbox *outbox.Outbox
 	imp    *falso.Impresora
 	fuente *fuenteFalsa
+	caja   *fuenteCajaFalsa // T-PC1-18: FuenteCaja (manejadores_caja_test.go)
 	avisos *avisadorFalso
 	deps   servicio.Dependencias
 	logBuf *bytes.Buffer
@@ -175,6 +176,7 @@ func nuevoEntornoHW(t *testing.T, cfg dominio.ConfigImpresora) *entornoHW {
 		reloj:  reloj.NuevoFalso(t0),
 		imp:    falso.NuevaImpresora(""),
 		fuente: &fuenteFalsa{datos: map[int64]dominio.DatosTicket{10: datosCP04()}},
+		caja:   nuevaFuenteCajaFalsa(),
 		avisos: &avisadorFalso{},
 		logBuf: &bytes.Buffer{},
 	}
@@ -184,13 +186,14 @@ func nuevoEntornoHW(t *testing.T, cfg dominio.ConfigImpresora) *entornoHW {
 	}
 	e.outbox = outbox.Nuevo(b, e.reloj, logger)
 	e.deps = servicio.Dependencias{
-		Impresora: e.imp,
-		Fuente:    e.fuente,
-		Avisador:  e.avisos,
-		Comercio:  comercioEjemplo,
-		Config:    cfg,
-		Reloj:     e.reloj,
-		Log:       logger,
+		Impresora:  e.imp,
+		Fuente:     e.fuente,
+		FuenteCaja: e.caja,
+		Avisador:   e.avisos,
+		Comercio:   comercioEjemplo,
+		Config:     cfg,
+		Reloj:      e.reloj,
+		Log:        logger,
 	}
 	mod, err := hardware.Nuevo(e.deps)
 	if err != nil {
@@ -352,6 +355,7 @@ func TestNuevosManejadores_Valida(t *testing.T) {
 		{"comercio con control", func(d *servicio.Dependencias) { d.Comercio.NombreFantasia = "A\x1bp" }},
 		{"sin impresora", func(d *servicio.Dependencias) { d.Impresora = nil }},
 		{"sin fuente", func(d *servicio.Dependencias) { d.Fuente = nil }},
+		{"sin fuente de caja (T-PC1-18)", func(d *servicio.Dependencias) { d.FuenteCaja = nil }},
 		{"sin avisador", func(d *servicio.Dependencias) { d.Avisador = nil }},
 		{"sin reloj", func(d *servicio.Dependencias) { d.Reloj = nil }},
 	}

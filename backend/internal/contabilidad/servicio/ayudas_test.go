@@ -261,7 +261,7 @@ func (e *entorno) desactivar(producto int64) {
 // cerrar pasa el turno a CERRADO por SQL (el cierre real es de T-PC1-18).
 func (e *entorno) cerrar(turno int64) {
 	e.t.Helper()
-	e.exec("UPDATE caja_turno SET estado = 'CERRADO', cierre = ? WHERE id = ?", db.Fecha(e.reloj.Ahora()), turno)
+	e.exec("UPDATE caja_turno SET estado = 'CERRADO', cierre = ?, esperado_efectivo_centavos = 0, contado_efectivo_centavos = 0, diferencia_centavos = 0 WHERE id = ?", db.Fecha(e.reloj.Ahora()), turno)
 }
 
 func (e *entorno) abrir(fondo int64) dominio.Turno {

@@ -1,0 +1,228 @@
+// Cliente HTTP de movimientos y cierres de caja (RF-20, RF-50, RF-69, RN-22,
+// RNF-12; ADR 0019). Importes en centavos enteros; respuestas en camelCase.
+// El Cierre X no expone esperado, contado ni diferencia (arqueo ciego). Sin
+// reintentos en los POST. Plan T-PC1-18, tanda 3.
+import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+
+export type TipoMovimientoCaja = 'RETIRO' | 'INGRESO' | 'PAGO_PROVEEDOR' | 'GASTO'
+
+export interface PedidoMovimiento {
+  tipo: 'RETIRO' | 'INGRESO' | 'PAGO_PROVEEDOR'
+  montoCentavos: number
+  concepto: string | null
+  proveedorId: number | null
+}
+
+export interface MovimientoCaja {
+  id: number
+  tipo: TipoMovimientoCaja
+  montoCentavos: number
+  concepto: string | null
+  proveedorId: number | null
+  proveedorNombre: string | null
+  fechaHora: string
+}
+
+export interface VentaPorMedio {
+  medio: string
+  montoCentavos: number
+}
+
+export interface ResumenTurnoCaja {
+  turnoId: number
+  apertura: string
+  hasta: string
+  operador: string
+  cantidadVentas: number
+  fondoFijoCentavos: number
+  ventasPorMedio: VentaPorMedio[]
+  cobrosCcEfectivoCentavos: number
+  ingresosCentavos: number
+  retirosCentavos: number
+  pagosProveedorCentavos: number
+  gastosCentavos: number
+  devolucionesEfectivoCentavos: number
+  movimientos: MovimientoCaja[]
+}
+
+export interface CierreX {
+  turnoId: number
+  hasta: string
+  resumen: ResumenTurnoCaja
+}
+
+export interface PreviaZ {
+  resumen: ResumenTurnoCaja
+  esperadoEfectivoCentavos: number
+  contadoEfectivoCentavos: number
+  diferenciaCentavos: number
+}
+
+export interface ResultadoCierreZ extends PreviaZ {
+  turnoId: number
+  cierre: string
+  ticketsEnEspera: number
+}
+
+export interface CierreListado {
+  turnoId: number
+  apertura: string
+  cierre: string
+  diferenciaCentavos: number
+}
+
+export interface ClienteCaja {
+  registrarMovimiento(p: PedidoMovimiento): Promise<MovimientoCaja>
+  cierreX(op: { imprimir: boolean; hasta?: string | null }): Promise<CierreX>
+  previaZ(contadoCentavos: number): Promise<PreviaZ>
+  cerrarZ(contadoCentavos: number, esperadoVistoCentavos: number): Promise<ResultadoCierreZ>
+  listarCierres(limite?: number): Promise<CierreListado[]>
+  reimprimirCierre(turnoId: number): Promise<void>
+}
+
+type Obj = Record<string, unknown>
+
+function invalido(): ErrorApi {
+  return new ErrorApi('error_interno', MENSAJE_GENERICO, 0)
+}
+
+function objeto(v: unknown): Obj {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) throw invalido()
+  return v as Obj
+}
+
+/** Entero seguro (importes con signo: la diferencia puede ser negativa). */
+function entero(v: unknown, minimo = Number.MIN_SAFE_INTEGER): number {
+  if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < minimo) throw invalido()
+  return v
+}
+
+function texto(v: unknown): string {
+  if (typeof v !== 'string' || v === '') throw invalido()
+  return v
+}
+
+function textoONulo(v: unknown): string | null {
+  if (v === null) return null
+  if (typeof v !== 'string') throw invalido()
+  return v
+}
+
+function idONulo(v: unknown): number | null {
+  return v === null ? null : entero(v, 1)
+}
+
+function lista(v: unknown): unknown[] {
+  if (!Array.isArray(v)) throw invalido()
+  return v
+}
+
+const TIPOS: readonly TipoMovimientoCaja[] = ['RETIRO', 'INGRESO', 'PAGO_PROVEEDOR', 'GASTO']
+
+function mapearMovimiento(v: unknown): MovimientoCaja {
+  const m = objeto(v)
+  if (!TIPOS.includes(m.tipo as TipoMovimientoCaja)) throw invalido()
+  return {
+    id: entero(m.id, 1),
+    tipo: m.tipo as TipoMovimientoCaja,
+    montoCentavos: entero(m.monto_centavos, 0),
+    concepto: textoONulo(m.concepto),
+    proveedorId: idONulo(m.proveedor_id),
+    proveedorNombre: textoONulo(m.proveedor_nombre),
+    fechaHora: texto(m.fecha_hora),
+  }
+}
+
+function mapearResumen(v: unknown): ResumenTurnoCaja {
+  const r = objeto(v)
+  return {
+    turnoId: entero(r.turno_id, 1),
+    apertura: texto(r.apertura),
+    hasta: texto(r.hasta),
+    operador: texto(r.operador),
+    cantidadVentas: entero(r.cantidad_ventas, 0),
+    fondoFijoCentavos: entero(r.fondo_fijo_centavos),
+    ventasPorMedio: lista(r.ventas_por_medio).map((x) => {
+      const o = objeto(x)
+      return { medio: texto(o.medio), montoCentavos: entero(o.monto_centavos) }
+    }),
+    cobrosCcEfectivoCentavos: entero(r.cobros_cc_efectivo_centavos),
+    ingresosCentavos: entero(r.ingresos_centavos),
+    retirosCentavos: entero(r.retiros_centavos),
+    pagosProveedorCentavos: entero(r.pagos_proveedor_centavos),
+    gastosCentavos: entero(r.gastos_centavos),
+    devolucionesEfectivoCentavos: entero(r.devoluciones_efectivo_centavos),
+    movimientos: lista(r.movimientos).map(mapearMovimiento),
+  }
+}
+
+function mapearPrevia(v: unknown): PreviaZ {
+  const p = objeto(v)
+  return {
+    resumen: mapearResumen(p.resumen),
+    esperadoEfectivoCentavos: entero(p.esperado_efectivo_centavos),
+    contadoEfectivoCentavos: entero(p.contado_efectivo_centavos, 0),
+    diferenciaCentavos: entero(p.diferencia_centavos),
+  }
+}
+
+export function crearClienteCaja(api: Api): ClienteCaja {
+  return {
+    async registrarMovimiento(p) {
+      const concepto = p.concepto === null ? null : p.concepto.trim()
+      const r = await api.pedir<unknown>('POST', '/api/caja/movimientos', {
+        tipo: p.tipo,
+        monto_centavos: p.montoCentavos,
+        concepto: concepto === '' ? null : concepto,
+        proveedor_id: p.proveedorId,
+      })
+      return mapearMovimiento(r)
+    },
+
+    async cierreX(op) {
+      const r = objeto(await api.pedir<unknown>('POST', '/api/caja/turno/cierre-x', { imprimir: op.imprimir, hasta: op.hasta ?? null }))
+      // Solo los campos conocidos: aunque el backend mandara un esperado, no se expone.
+      return { turnoId: entero(r.turno_id, 1), hasta: texto(r.hasta), resumen: mapearResumen(r.resumen) }
+    },
+
+    async previaZ(contadoCentavos) {
+      const r = await api.pedir<unknown>('POST', '/api/caja/turno/cierre-z/previa', { contado_efectivo_centavos: contadoCentavos })
+      return mapearPrevia(r)
+    },
+
+    async cerrarZ(contadoCentavos, esperadoVistoCentavos) {
+      const r = objeto(
+        await api.pedir<unknown>('POST', '/api/caja/turno/cierre-z', {
+          contado_efectivo_centavos: contadoCentavos,
+          esperado_visto_centavos: esperadoVistoCentavos,
+        }),
+      )
+      return {
+        turnoId: entero(r.turno_id, 1),
+        ...mapearPrevia(r),
+        cierre: texto(r.cierre),
+        ticketsEnEspera: entero(r.tickets_en_espera, 0),
+      }
+    },
+
+    async listarCierres(limite = 10) {
+      const r = await api.pedir<unknown>('GET', `/api/caja/cierres?limite=${limite}`)
+      return lista(r).map((x) => {
+        const c = objeto(x)
+        return {
+          turnoId: entero(c.turno_id, 1),
+          apertura: texto(c.apertura),
+          cierre: texto(c.cierre),
+          diferenciaCentavos: entero(c.diferencia_centavos),
+        }
+      })
+    },
+
+    async reimprimirCierre(turnoId) {
+      if (!Number.isSafeInteger(turnoId) || turnoId <= 0) {
+        throw new ErrorApi('datos_invalidos', 'Ese cierre no existe.', 0)
+      }
+      await api.pedir<unknown>('POST', `/api/caja/cierres/${turnoId}/reimprimir`)
+    },
+  }
+}

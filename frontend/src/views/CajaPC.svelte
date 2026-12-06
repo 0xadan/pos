@@ -3,7 +3,8 @@
   // escaneo, multiplicador N*, genéricos 01–09, alta rápida CP-02, ↑/↓ y Supr;
   // T-PC1-11 modos de teclado, mapa de atajos, ayuda H y lector por velocidad;
   // T-PC1-13 resultados de la búsqueda A/M/B y consultor de precios V;
-  // T-PC1-17 P reimprime el último ticket y aviso de la impresora que no bloquea).
+  // T-PC1-17 P reimprime el último ticket y aviso de la impresora que no bloquea;
+  // T-PC1-18 R, Alt+I, Y, F2, X, Z y F6: movimientos y cierres de caja).
   import { onMount } from 'svelte'
   import AvisoImpresora from '../components/AvisoImpresora.svelte'
   import AvisoLector from '../components/AvisoLector.svelte'
@@ -14,16 +15,23 @@
   import ModalCancelarTicket from '../components/ModalCancelarTicket.svelte'
   import ModalCobro, { type PasoCobro } from '../components/ModalCobro.svelte'
   import ModalCobroCC from '../components/ModalCobroCC.svelte'
+  import ModalCierreX from '../components/ModalCierreX.svelte'
   import ModalConsultor from '../components/ModalConsultor.svelte'
+  import ModalDeclaracion from '../components/ModalDeclaracion.svelte'
   import ModalEspera from '../components/ModalEspera.svelte'
   import ModalFondoFijo from '../components/ModalFondoFijo.svelte'
   import ModalGenericoImporte from '../components/ModalGenericoImporte.svelte'
+  import ModalMovimientoCaja from '../components/ModalMovimientoCaja.svelte'
+  import ModalPagoProveedor from '../components/ModalPagoProveedor.svelte'
   import ModalPesable from '../components/ModalPesable.svelte'
   import ModalProductoRapido from '../components/ModalProductoRapido.svelte'
+  import ModalReimprimirCierre from '../components/ModalReimprimirCierre.svelte'
   import PanelBusqueda from '../components/PanelBusqueda.svelte'
   import PanelGenericos from '../components/PanelGenericos.svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
+  import type { ResultadoCierreZ } from '../lib/cajaApi'
+  import { TXT_Z_CON_TICKET, textoTicketsEnEspera } from '../lib/cierre'
   import { mensajeConsultor, type FilaBusqueda, type OrigenConsulta, type ProductoConsultado, type TipoBusqueda } from '../lib/busqueda'
   import { crearClienteClientesApi, type ImpresionDefault, type ImpresionModo } from '../lib/clientesApi'
   import { crearColaSerial } from '../lib/colaSerial'
@@ -157,6 +165,12 @@
     imprimir: boolean
   } | null>(null)
 
+  // Movimientos y cierres de caja (T-PC1-18): un modal por vez.
+  type ModalCaja = 'retiro' | 'ingreso' | 'pago_proveedor' | 'declaracion' | 'cierre_z' | 'cierre_x' | 'reimprimir_cierre'
+  let modalCaja = $state<ModalCaja | null>(null)
+  let operandoCaja = $state(false)
+  let modalCajaRef: { confirmar(): Promise<void>; moverSeleccion?(delta: -1 | 1): void } | undefined = $state()
+
   const audio = crearAudioWeb()
 
   const modalAbierto = $derived(
@@ -170,7 +184,8 @@
       clienteAbierto ||
       cobroCCAbierto ||
       cobroAbierto ||
-      cancelarAbierto,
+      cancelarAbierto ||
+      modalCaja !== null,
   )
   const tipoModal: TipoModal | null = $derived(
     modalRapidoAbierto
@@ -187,7 +202,8 @@
                 esperaAbierta ||
                 clienteAbierto ||
                 cobroCCAbierto ||
-                cancelarAbierto
+                cancelarAbierto ||
+                modalCaja !== null
               ? 'ignorar'
               : null,
   )
@@ -211,7 +227,12 @@
   const filas = $derived(teclado.estado.config ? filasAyuda(teclado.estado.config.atajos, accionesHabilitadas) : [])
   const fijas = $derived(teclado.estado.config ? filasFijas(teclado.estado.config.fijas) : [])
   const enviandoModal = $derived(
-    turno.estado.enviando || ticket.estado.enviando || espera.estado.enviando || operandoEspera || operandoCobroCC,
+    turno.estado.enviando ||
+      ticket.estado.enviando ||
+      espera.estado.enviando ||
+      operandoEspera ||
+      operandoCobroCC ||
+      operandoCaja,
   )
   const avisoActivo = $derived(avisoCaja ?? ticket.estado.aviso)
 
@@ -332,7 +353,8 @@
       clienteAbierto ||
       cobroCCAbierto ||
       cobroAbierto ||
-      cancelarAbierto
+      cancelarAbierto ||
+      modalCaja !== null
     )
   }
 
@@ -351,7 +373,7 @@
       mostrarAvisoLector(AVISO_COBRO)
       return
     }
-    if (esperaAbierta || ayudaAbierta || clienteAbierto || cobroCCAbierto || cancelarAbierto) {
+    if (esperaAbierta || ayudaAbierta || clienteAbierto || cobroCCAbierto || cancelarAbierto || modalCaja !== null) {
       audio.error()
       mostrarAvisoLector(AVISO_MODAL)
       return
@@ -960,8 +982,36 @@
     }
   }
 
+  function abrirModalCaja(m: ModalCaja): void {
+    if (modalAbierto) return
+    avisoCaja = null
+    modalCaja = m
+  }
+
+  function cerrarModalCaja(): void {
+    if (operandoCaja) return
+    modalCaja = null
+  }
+
+  // Z (RF-20, CP-45): la caja queda sin turno; los tickets en espera pasan al siguiente.
+  function alCerrarZ(r: ResultadoCierreZ): void {
+    modalCaja = null
+    operandoCaja = false
+    entradaCodigo = ''
+    if (campoCodigo) campoCodigo.value = ''
+    ultimaVentaAviso = null
+    void turno.cargar()
+    avisoCaja = textoTicketsEnEspera(r.ticketsEnEspera)
+  }
+
+  function avisarTicketEnCurso(): void {
+    audio.error()
+    avisoCaja = TXT_Z_CON_TICKET
+  }
+
   function cancelarModalActivo(): void {
-    if (ayudaAbierta) ayudaAbierta = false
+    if (modalCaja !== null) cerrarModalCaja()
+    else if (ayudaAbierta) ayudaAbierta = false
     else if (consultorAbierto) cerrarConsultor()
     else if (esperaAbierta) cerrarEspera()
     else if (clienteAbierto) cerrarModalCliente()
@@ -975,7 +1025,8 @@
   }
 
   async function confirmarModalActivo(): Promise<void> {
-    if (ayudaAbierta) ayudaAbierta = false
+    if (modalCaja !== null) await modalCajaRef?.confirmar()
+    else if (ayudaAbierta) ayudaAbierta = false
     else if (consultorAbierto) await consultarPrecio(consultorCodigo, 'teclado')
     else if (esperaAbierta) await retomarTicket()
     else if (clienteAbierto) await modalClienteRef?.confirmar()
@@ -1041,6 +1092,9 @@
       cobroAbierto,
       cobroPaso,
       cancelarAbierto,
+      ticketConItems: (ticket.estado.venta?.items.length ?? 0) > 0,
+      pagoProveedorAbierto: modalCaja === 'pago_proveedor',
+      reimprimirCierreAbierto: modalCaja === 'reimprimir_cierre',
       fiadoHabilitado,
       enRafaga: esDeRafaga(ev),
     })
@@ -1087,6 +1141,16 @@
       modalCobroRef?.aplicarBillete(accion)
     } else if (accion === 'confirmar_imprimir') void modalCobroRef?.confirmar(true)
     else if (accion === 'reimprimir_ultimo') void impresora.reimprimirUltimo()
+    else if (accion === 'abrir_retiro') abrirModalCaja('retiro')
+    else if (accion === 'abrir_ingreso') abrirModalCaja('ingreso')
+    else if (accion === 'abrir_pago_proveedor') abrirModalCaja('pago_proveedor')
+    else if (accion === 'abrir_declaracion') abrirModalCaja('declaracion')
+    else if (accion === 'abrir_cierre_x') abrirModalCaja('cierre_x')
+    else if (accion === 'abrir_cierre_z') abrirModalCaja('cierre_z')
+    else if (accion === 'avisar_ticket_en_curso') avisarTicketEnCurso()
+    else if (accion === 'abrir_reimprimir_cierre') abrirModalCaja('reimprimir_cierre')
+    else if (accion === 'proveedor_anterior' || accion === 'cierre_anterior') modalCajaRef?.moverSeleccion?.(-1)
+    else if (accion === 'proveedor_siguiente' || accion === 'cierre_siguiente') modalCajaRef?.moverSeleccion?.(1)
     else if (accion === 'no_disponible') {
       if (cobroAbierto) modalCobroRef?.mostrarAviso(TXT_NO_DISPONIBLE)
       else avisoCaja = TXT_NO_DISPONIBLE
@@ -1600,6 +1664,44 @@
     bloqueadas={teclado.estado.config?.bloqueadas ?? []}
     reservadas={teclado.estado.config?.reservadas ?? []}
     teclaCerrar={teclaAyuda ?? 'H'}
+  />
+{/if}
+
+{#if modalCaja === 'retiro' || modalCaja === 'ingreso'}
+  {#key modalCaja}
+    <ModalMovimientoCaja
+      bind:this={modalCajaRef}
+      tipo={modalCaja === 'retiro' ? 'RETIRO' : 'INGRESO'}
+      onHecho={() => (modalCaja = null)}
+      onEnviandoChange={(v) => (operandoCaja = v)}
+      onCerrar={cerrarModalCaja}
+    />
+  {/key}
+{:else if modalCaja === 'pago_proveedor'}
+  <ModalPagoProveedor
+    bind:this={modalCajaRef}
+    onHecho={() => (modalCaja = null)}
+    onEnviandoChange={(v) => (operandoCaja = v)}
+    onCerrar={cerrarModalCaja}
+  />
+{:else if modalCaja === 'declaracion' || modalCaja === 'cierre_z'}
+  {#key modalCaja}
+    <ModalDeclaracion
+      bind:this={modalCajaRef}
+      modo={modalCaja}
+      onCerrado={alCerrarZ}
+      onEnviandoChange={(v) => (operandoCaja = v)}
+      onCerrar={cerrarModalCaja}
+    />
+  {/key}
+{:else if modalCaja === 'cierre_x'}
+  <ModalCierreX bind:this={modalCajaRef} onImpreso={() => (modalCaja = null)} onEnviandoChange={(v) => (operandoCaja = v)} onCerrar={cerrarModalCaja} />
+{:else if modalCaja === 'reimprimir_cierre'}
+  <ModalReimprimirCierre
+    bind:this={modalCajaRef}
+    onReimpreso={() => (modalCaja = null)}
+    onEnviandoChange={(v) => (operandoCaja = v)}
+    onCerrar={cerrarModalCaja}
   />
 {/if}
 

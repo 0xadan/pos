@@ -26,6 +26,7 @@ import (
 	contabilidadsqlite "pos/backend/internal/contabilidad/adaptadores/sqlite"
 	contabilidad "pos/backend/internal/contabilidad/servicio"
 	"pos/backend/internal/hardware"
+	hwcont "pos/backend/internal/hardware/adaptadores/contabilidad"
 	hwpos "pos/backend/internal/hardware/adaptadores/pos"
 	hwtiemporeal "pos/backend/internal/hardware/adaptadores/tiemporeal"
 	hwservicio "pos/backend/internal/hardware/servicio"
@@ -209,6 +210,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		logger.Error("no arranca: configuración de mas_usados inválida", "error", err)
 		return err
 	}
+	// Movimientos y cierres de caja (T-PC1-18): pulso e impresos por el outbox.
+	svcContabilidad.ConOutbox(cola)
 
 	// Caja / POS (T-PC1-10, T-PC1-15, T-PC1-16): ticket en curso, escaneo, agrupación,
 	// alta rápida, cliente asignado al ticket y cobro en efectivo/fiado.
@@ -225,13 +228,14 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	difusor := tiemporeal.NuevoDifusor()
 	impresora, rutaImpresora := impresoraDe(cfg)
 	modHardware, err := hardware.Nuevo(hwservicio.Dependencias{
-		Impresora: impresora,
-		Fuente:    hwpos.NuevaFuente(svcPOS),
-		Avisador:  hwtiemporeal.NuevoAvisador(difusor),
-		Comercio:  comercio,
-		Config:    cfgImpresora,
-		Reloj:     reloj.Sistema{},
-		Log:       logger,
+		Impresora:  impresora,
+		Fuente:     hwpos.NuevaFuente(svcPOS),
+		FuenteCaja: hwcont.NuevaFuente(svcContabilidad),
+		Avisador:   hwtiemporeal.NuevoAvisador(difusor),
+		Comercio:   comercio,
+		Config:     cfgImpresora,
+		Reloj:      reloj.Sistema{},
+		Log:        logger,
 	})
 	if err != nil {
 		logger.Error("no arranca: no se pudo preparar la impresora", "error", err)

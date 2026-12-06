@@ -652,3 +652,69 @@ func TestValidarCobroVenta_Tabla(t *testing.T) {
 		})
 	}
 }
+
+// RN-22 @PC-1 HU-18 HU-20 (T-PC1-18): EfectivoEsperadoTurno suma ingresos,
+// retiros, pagos a proveedores y gastos, y su total sale de CalcularEsperado
+// (una sola fórmula para GET /api/caja/turno/efectivo-esperado, F2 y Z).
+//
+// Contrato (dominio/clientes.go y cierre.go):
+//
+//	type EfectivoEsperadoTurno struct {
+//		TurnoID                      int64
+//		FondoFijoCentavos            dinero.Centavos
+//		PagosEfectivoVentasCentavos  dinero.Centavos
+//		CobrosCCEfectivoCentavos     dinero.Centavos
+//		IngresosCentavos             dinero.Centavos // nuevo
+//		RetirosCentavos              dinero.Centavos // nuevo
+//		PagosProveedorCentavos       dinero.Centavos // nuevo
+//		GastosCentavos               dinero.Centavos // nuevo
+//		DevolucionesEfectivoCentavos dinero.Centavos
+//		EsperadoEfectivoCentavos     dinero.Centavos // = CalcularEsperado(Componentes())
+//	}
+//	func NuevoEfectivoEsperadoTurno(turnoID int64, c ComponentesEsperado) EfectivoEsperadoTurno
+//	func (e EfectivoEsperadoTurno) Componentes() ComponentesEsperado
+func TestEfectivoEsperadoTurno_SumaMovimientos(t *testing.T) {
+	casos := []struct {
+		nombre string
+		c      dominio.ComponentesEsperado
+		want   dinero.Centavos
+	}{
+		{"HU-18 fondo $20.000 + ingreso $10.000", dominio.ComponentesEsperado{FondoFijoCentavos: 2_000_000, IngresosCentavos: 1_000_000}, 3_000_000},
+		{"HU-20 pago a proveedor $40.000", dominio.ComponentesEsperado{FondoFijoCentavos: 5_000_000, PagosProveedorCentavos: 4_000_000}, 1_000_000},
+		{"retiro $5.000", dominio.ComponentesEsperado{FondoFijoCentavos: 2_000_000, RetirosCentavos: 500_000}, 1_500_000},
+		{"gasto $1.500", dominio.ComponentesEsperado{FondoFijoCentavos: 2_000_000, GastosCentavos: 150_000}, 1_850_000},
+		{"turno completo del plan = $19.700", dominio.ComponentesEsperado{
+			FondoFijoCentavos: 5_000_000, PagosEfectivoVentasCentavos: 170_000, CobrosCCEfectivoCentavos: 300_000,
+			IngresosCentavos: 1_000_000, RetirosCentavos: 500_000, PagosProveedorCentavos: 4_000_000,
+		}, 1_970_000},
+		{"sin movimientos: igual que antes de T-PC1-18", dominio.ComponentesEsperado{
+			FondoFijoCentavos: 2_000_000, PagosEfectivoVentasCentavos: 495_000, CobrosCCEfectivoCentavos: 1_000_000,
+			DevolucionesEfectivoCentavos: -50_000,
+		}, 3_445_000},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			e := dominio.NuevoEfectivoEsperadoTurno(12, c.c)
+			if e.TurnoID != 12 {
+				t.Errorf("TurnoID = %d; quiero 12", e.TurnoID)
+			}
+			if e.IngresosCentavos != c.c.IngresosCentavos || e.RetirosCentavos != c.c.RetirosCentavos ||
+				e.PagosProveedorCentavos != c.c.PagosProveedorCentavos || e.GastosCentavos != c.c.GastosCentavos {
+				t.Errorf("componentes de movimientos = %+v; quiero las de %+v", e, c.c)
+			}
+			if e.FondoFijoCentavos != c.c.FondoFijoCentavos || e.PagosEfectivoVentasCentavos != c.c.PagosEfectivoVentasCentavos ||
+				e.CobrosCCEfectivoCentavos != c.c.CobrosCCEfectivoCentavos || e.DevolucionesEfectivoCentavos != c.c.DevolucionesEfectivoCentavos {
+				t.Errorf("componentes previas = %+v; quiero las de %+v", e, c.c)
+			}
+			if e.Componentes() != c.c {
+				t.Errorf("Componentes() = %+v; quiero %+v", e.Componentes(), c.c)
+			}
+			if e.EsperadoEfectivoCentavos != c.want {
+				t.Errorf("EsperadoEfectivoCentavos = %d; quiero %d", e.EsperadoEfectivoCentavos, c.want)
+			}
+			if got := dominio.CalcularEsperado(e.Componentes()); got != e.EsperadoEfectivoCentavos {
+				t.Errorf("el total (%d) no sale de CalcularEsperado (%d)", e.EsperadoEfectivoCentavos, got)
+			}
+		})
+	}
+}

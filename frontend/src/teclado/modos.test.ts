@@ -137,3 +137,20 @@ describe('modos: entradaParaLectura con multiplicador pendiente (hallazgo 9)', (
     expect(entradaParaLectura('', 'A123456', 3)).toBe('A123456')
   })
 })
+
+// RN-15 (T-PC1-18): los modales de caja nuevos no tienen campo de código; la
+// caja los marca como 'ignorar' (mecanismo existente de «los demás modales»)
+// y una lectura del lector se ignora con sonido de error y «Cerrá esta ventana
+// antes de escanear.», también sobre la búsqueda y, en F6, sin turno. Guardia
+// de regresión del destino: el cableado de cada modal con 'ignorar' lo
+// verifica caja-cierre.spec.ts (Playwright).
+describe('modos: lectura en los modales de caja de T-PC1-18 (RN-15)', () => {
+  // R, Alt+I, Y, F2, X, Z y F6: ninguno tiene campo de código.
+  it('con turno, también sobre la búsqueda: se ignora con aviso', () => {
+    expect(destinoLectura({ modal: 'ignorar', busqueda: false, turno: 'abierto' })).toEqual({ tipo: 'ignorar', aviso: AVISO_MODAL })
+    expect(destinoLectura({ modal: 'ignorar', busqueda: true, turno: 'abierto' })).toEqual({ tipo: 'ignorar', aviso: AVISO_MODAL })
+  })
+  it('Reimprimir cierre (F6) sin turno: manda el modal, no el aviso de sin turno', () => {
+    expect(destinoLectura({ modal: 'ignorar', busqueda: false, turno: 'sin_turno' })).toEqual({ tipo: 'ignorar', aviso: AVISO_MODAL })
+  })
+})

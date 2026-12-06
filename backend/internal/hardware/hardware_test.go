@@ -30,6 +30,7 @@ import (
 	contdominio "pos/backend/internal/contabilidad/dominio"
 	contservicio "pos/backend/internal/contabilidad/servicio"
 	"pos/backend/internal/hardware"
+	hwcont "pos/backend/internal/hardware/adaptadores/contabilidad"
 	"pos/backend/internal/hardware/adaptadores/falso"
 	hwpos "pos/backend/internal/hardware/adaptadores/pos"
 	hwdominio "pos/backend/internal/hardware/dominio"
@@ -143,14 +144,17 @@ func nuevoFlujo(t *testing.T) *flujo {
 		contAdapt, posusuarios.Nuevo(usu), f.outbox, f.reloj, aud, true, true, "preguntar", "no_imprimir")
 
 	f.outbox.Registrar(posservicio.EventoVentaConfirmada, posservicio.NuevoRepartidor(f.outbox, f.reloj, logger), outbox.Politica{})
+	// T-PC1-18: contabilidad publica en el mismo outbox y hardware lee la caja.
+	f.cont.ConOutbox(f.outbox)
 	mod, err := hardware.Nuevo(hwservicio.Dependencias{
-		Impresora: f.imp,
-		Fuente:    hwpos.NuevaFuente(f.pos),
-		Avisador:  f.avisos,
-		Comercio:  comercio,
-		Config:    hwdominio.ConfigImpresoraPorDefecto(),
-		Reloj:     f.reloj,
-		Log:       logger,
+		Impresora:  f.imp,
+		Fuente:     hwpos.NuevaFuente(f.pos),
+		FuenteCaja: hwcont.NuevaFuente(f.cont),
+		Avisador:   f.avisos,
+		Comercio:   comercio,
+		Config:     hwdominio.ConfigImpresoraPorDefecto(),
+		Reloj:      f.reloj,
+		Log:        logger,
 	})
 	if err != nil {
 		t.Fatal(err)

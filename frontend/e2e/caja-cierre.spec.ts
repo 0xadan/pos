@@ -1,0 +1,903 @@
+// Caja IX: movimientos y cierres de caja (T-PC1-18). R retiro, Alt+I ingreso
+// de valores, Y pago a proveedor (con alta rápida), F2 declaración (arqueo
+// ciego, no guarda), X Cierre X (sin esperado; Enter imprime), Z Cierre Z
+// (contado → diferencia → confirmación → cierra, imprime y avisa los tickets
+// en espera), F6 reimpresión de cierres. Backend e2e con adaptadores falsos e
+// impresora falsa (POS_IMPRESORA=falso → <POS_DIR_DATOS>/impresora-falsa.bin);
+// nunca la impresora real.
+// RF-20, RF-27, RF-39 (propuesta 0009), RF-50, RF-69, RN-13, RN-15, RN-21,
+// RN-22, CP-15 (retiro), CP-45, @PC-1 HU-06 (parcial), HU-18, HU-20, RNF-03,
+// ADR 0018, ADR 0019, criterio «Z con diferencia calculada», supuestos 1, 2,
+// 6, 10, 12 y 13 de docs/tareas/T-PC1-18/02-plan.md.
+//
+// Contrato de pantalla que asume la spec (CajaPC.svelte y los modales nuevos):
+//   - Títulos (hueco 17 a): role="dialog" con nombre "Retiro de caja" (R),
+//     "Ingreso a caja" (Alt+I), "Pago a proveedor" (Y), "Declaración de caja"
+//     (F2), "Cierre X" (X), "Cierre Z" (Z), "Reimprimir cierre" (F6). Con
+//     cualquiera abierto, indicador-modo = "MODAL"; Esc / Alt+V cierran sin
+//     pedir nada y vuelven a "ESCANEO" sin tocar el ticket.
+//   - ModalMovimientoCaja (R / Alt+I): campo "Monto" (foco al abrir) y campo
+//     "Concepto"; Enter confirma (POST /api/caja/movimientos) y cierra el
+//     modal; el error del backend se ve dentro del modal (role="alert").
+//   - ModalPagoProveedor (Y): campo "Buscar proveedor" (foco al abrir) que
+//     filtra filas data-testid="proveedor-fila" (aria-selected="true" la
+//     resaltada; ↑/↓ mueven); Enter sobre la lista elige la resaltada y la
+//     muestra en data-testid="proveedor-elegido" con el foco en "Monto".
+//     Botón "Nuevo proveedor" → campo "Nombre del proveedor" (foco); Enter
+//     hace POST /api/proveedores y deja el proveedor elegido (foco en "Monto");
+//     un nombre repetido muestra el mensaje del backend (role="alert").
+//     Campos "Monto" y "Concepto"; Enter con proveedor elegido y monto confirma.
+//   - ModalDeclaracion (F2 "Declaración de caja" y Z "Cierre Z"):
+//       paso 1: campo "Efectivo contado" (foco); no muestra el esperado
+//               (data-testid="declaracion-esperado" no existe todavía).
+//       Enter → POST /api/caja/turno/cierre-z/previa → paso 2:
+//               data-testid="declaracion-esperado" ("$30.000"),
+//               data-testid="declaracion-contado", data-testid="declaracion-diferencia"
+//               ("Sin diferencia" / "Faltante $200" / "Sobrante $100") y el
+//               resumen (data-testid="resumen-cierre").
+//       F2, paso 2: Enter o Esc cierran; no guarda nada.
+//       Z, paso 2: Enter → paso 3 con el texto "¿Cerrar la caja? Después hay que
+//               abrirla con F."; Enter → POST /api/caja/turno/cierre-z → cierra
+//               el modal, la caja queda "Sin turno abierto" y, si hubo tickets
+//               en espera, avisa "Hay 1 ticket en espera. Pasa al turno
+//               siguiente." (plural: "Hay N tickets en espera. Pasan al turno
+//               siguiente."). 409 esperado_cambio → vuelve al paso 2 con el
+//               resumen actualizado y el mensaje del backend (role="alert");
+//               no cierra hasta confirmar de nuevo.
+//   - Z con un ticket en curso con ítems: no abre el modal; aviso
+//     "Cobrá, cancelá o poné en espera el ticket antes de cerrar." (role="alert").
+//   - ModalCierreX (X): POST /api/caja/turno/cierre-x {imprimir:false, hasta:null}
+//     al abrir; resumen data-testid="resumen-cierre" con filas
+//     data-testid="cierre-movimiento" (concepto o proveedor e importe). Ningún
+//     texto "esperado", "diferencia" ni "contado". Enter → POST cierre-x
+//     {imprimir:true, hasta:<el hasta de lo que se vio>} y cierra; Esc cierra sin imprimir.
+//   - ModalReimprimirCierre (F6, con o sin turno): filas data-testid="cierre-fila"
+//     (más reciente primero, aria-selected="true" la resaltada, texto con
+//     "Nº <turno>"); ↑/↓ mueven; Enter → POST /api/caja/cierres/{turno}/reimprimir
+//     y cierra el modal.
+//   - Lector (RN-15): en todos esos modales una lectura se ignora con sonido de
+//     error y data-testid="aviso-lector" = "Cerrá esta ventana antes de escanear.".
+//
+// Bytes que se buscan en el archivo (config/impresora.json: 48 columnas,
+// pin 2; golden en testdata/escpos/): pulso ESC p 0 25 250; "Nº" = N + 0xA7 y
+// "Ó" = 0xE0 en PC858.
+import { expect, test, type Page } from '@playwright/test'
+import {
+  EAN_COCA,
+  MS_HUMANO,
+  ORIGEN,
+  TXT_CONECTADO,
+  abrirEmparejada,
+  asegurarCocaCola,
+  asegurarProducto,
+  asegurarTurnoAbierto,
+  contarTonosError,
+  escanearConLector,
+  leerImpresoraFalsa,
+  limpiarTicketSiExiste,
+  tonosError,
+} from './ayudas'
+
+test.describe.configure({ mode: 'serial' })
+
+const AVISO_MODAL = 'Cerrá esta ventana antes de escanear.'
+const TXT_CERRAR_CAJA = '¿Cerrar la caja? Después hay que abrirla con F.'
+const TXT_Z_CON_TICKET = 'Cobrá, cancelá o poné en espera el ticket antes de cerrar.'
+const TXT_UN_TICKET_EN_ESPERA = 'Hay 1 ticket en espera. Pasa al turno siguiente.'
+const MSG_ESPERADO_CAMBIO = 'La caja cambió mientras contabas. Revisá el resumen de nuevo.'
+const MSG_NOMBRE_REPETIDO = 'Ya hay otro con ese nombre.'
+const PROVEEDOR_HU20 = 'Distribuidora Sur'
+
+const PULSO_PIN2 = Buffer.from([0x1b, 0x70, 0x00, 0x19, 0xfa])
+const RUTA_MOVIMIENTOS = '/api/caja/movimientos'
+const RUTA_CIERRE_X = '/api/caja/turno/cierre-x'
+const RUTA_CIERRE_Z = '/api/caja/turno/cierre-z'
+
+// Productos del turno «completo» (plan, "Datos de referencia").
+const EAN_1700 = '7798001018005'
+const EAN_2500 = '7798001018012'
+
+interface PostCapturado {
+  ruta: string
+  cuerpo: unknown
+}
+
+function capturarPosts(page: Page): PostCapturado[] {
+  const out: PostCapturado[] = []
+  page.on('request', (r) => {
+    if (r.method() !== 'POST') return
+    let cuerpo: unknown
+    try {
+      cuerpo = r.postDataJSON()
+    } catch {
+      cuerpo = r.postData()
+    }
+    out.push({ ruta: new URL(r.url()).pathname, cuerpo })
+  })
+  return out
+}
+
+/** Peticiones que salen del origen del backend local (RNF-03). */
+function vigilarAjenas(page: Page): string[] {
+  const ajenas: string[] = []
+  page.on('request', (r) => {
+    const u = r.url()
+    if (!u.startsWith(ORIGEN + '/') && !u.startsWith('ws://127.0.0.1:7171/') && !u.startsWith('data:')) ajenas.push(u)
+  })
+  return ajenas
+}
+
+function contar(b: Buffer, patron: Buffer): number {
+  let n = 0
+  for (let i = b.indexOf(patron); i !== -1; i = b.indexOf(patron, i + patron.length)) n++
+  return n
+}
+
+function latin1(s: string): Buffer {
+  return Buffer.from(s, 'latin1')
+}
+
+/** "CIERRE Z Nº 12" en PC858 (º = 0xA7). */
+function cierreZN(turno: number): Buffer {
+  return Buffer.concat([latin1('CIERRE Z N'), Buffer.from([0xa7]), latin1(` ${turno}`)])
+}
+
+/** "REIMPRESIÓN" en PC858 (Ó = 0xE0). */
+const REIMPRESION = Buffer.concat([latin1('REIMPRESI'), Buffer.from([0xe0]), latin1('N')])
+
+async function pausaHumana(page: Page): Promise<void> {
+  await page.waitForTimeout(MS_HUMANO)
+}
+
+/** Espera a que el outbox termine lo pendiente y devuelve el tamaño del archivo. */
+async function impresoraQuieta(page: Page): Promise<number> {
+  let previo = -1
+  for (let i = 0; i < 40; i++) {
+    const n = leerImpresoraFalsa().length
+    if (n === previo) return n
+    previo = n
+    await page.waitForTimeout(750)
+  }
+  throw new Error('la impresora falsa no dejó de recibir bytes')
+}
+
+/**
+ * Lo impreso desde `desde` bytes: espera a que aparezca `patron` (sondeo
+ * acotado) y a que la impresora quede quieta (el pulso y el impreso son dos
+ * eventos del outbox).
+ */
+async function esperarImpreso(page: Page, desde: number, patron: Buffer): Promise<Buffer> {
+  await expect.poll(() => leerImpresoraFalsa().subarray(desde).indexOf(patron), { timeout: 15_000 }).toBeGreaterThanOrEqual(0)
+  await impresoraQuieta(page)
+  return leerImpresoraFalsa().subarray(desde)
+}
+
+async function limpiarEstadoCaja(page: Page): Promise<void> {
+  await limpiarTicketSiExiste(page)
+  await page.request.post('/api/caja/ticket/cliente', { headers: { Origin: ORIGEN }, data: { cliente_id: null } })
+  for (;;) {
+    const r = await page.request.get('/api/caja/espera')
+    if (r.status() !== 200) return
+    const data = (await r.json()) as { tickets: Array<{ id: number }> }
+    if (data.tickets.length === 0) return
+    const ret = await page.request.post(`/api/caja/espera/${data.tickets[0].id}/retomar`, { headers: { Origin: ORIGEN } })
+    if (ret.status() !== 200) return
+    await limpiarTicketSiExiste(page)
+    await page.request.post('/api/caja/ticket/cliente', { headers: { Origin: ORIGEN }, data: { cliente_id: null } })
+  }
+}
+
+async function turnoAbiertoId(page: Page): Promise<number | null> {
+  const r = await page.request.get('/api/caja/turno')
+  expect(r.status()).toBe(200)
+  const data = (await r.json()) as { turno: null | { id: number } }
+  return data.turno?.id ?? null
+}
+
+/** Cierra por API el turno abierto (si hay) con el contado igual al esperado. */
+async function cerrarTurnoPorAPI(page: Page): Promise<void> {
+  if ((await turnoAbiertoId(page)) === null) return
+  const pv = await page.request.post('/api/caja/turno/cierre-z/previa', {
+    headers: { Origin: ORIGEN },
+    data: { contado_efectivo_centavos: 0 },
+  })
+  expect(pv.status(), await pv.text()).toBe(200)
+  const esperado = ((await pv.json()) as { esperado_efectivo_centavos: number }).esperado_efectivo_centavos
+  const z = await page.request.post(RUTA_CIERRE_Z, {
+    headers: { Origin: ORIGEN },
+    data: { contado_efectivo_centavos: Math.max(esperado, 0), esperado_visto_centavos: esperado },
+  })
+  expect(z.status(), await z.text()).toBe(200)
+}
+
+/** Cierra el turno que haya y abre uno nuevo con `fondoCentavos`; caja lista en Escaneo. */
+async function turnoNuevo(page: Page, fondoCentavos: number): Promise<number> {
+  await limpiarEstadoCaja(page)
+  await cerrarTurnoPorAPI(page)
+  const ap = await page.request.post('/api/caja/turno/apertura', {
+    headers: { Origin: ORIGEN },
+    data: { fondo_fijo_centavos: fondoCentavos },
+  })
+  expect(ap.status(), await ap.text()).toBe(201)
+  await limpiarEstadoCaja(page)
+  await page.reload()
+  await expect(page.getByTestId('resumen-turno')).toBeVisible()
+  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await expect(page.getByLabel('Código')).toBeFocused()
+  const id = await turnoAbiertoId(page)
+  if (id === null) throw new Error('no quedó un turno abierto')
+  return id
+}
+
+async function prepararCaja(page: Page): Promise<void> {
+  await contarTonosError(page)
+  await abrirEmparejada(page)
+  await asegurarTurnoAbierto(page)
+  await asegurarCocaCola(page)
+}
+
+async function esperadoAPI(page: Page): Promise<number> {
+  const r = await page.request.get('/api/caja/turno/efectivo-esperado')
+  expect(r.status()).toBe(200)
+  return ((await r.json()) as { esperado_efectivo_centavos: number }).esperado_efectivo_centavos
+}
+
+/** Proveedor activo con ese nombre (lo da de alta si no está). */
+async function asegurarProveedor(page: Page, nombre: string): Promise<number> {
+  const l = await page.request.get('/api/proveedores')
+  expect(l.status()).toBe(200)
+  const existente = ((await l.json()) as Array<{ id: number; nombre: string; activo: boolean }>).find(
+    (p) => p.nombre === nombre && p.activo,
+  )
+  if (existente) return existente.id
+  const c = await page.request.post('/api/proveedores', {
+    headers: { Origin: ORIGEN },
+    data: { nombre, cuit: null, telefono: null, contacto: null, dias_visita: null, notas: null },
+  })
+  expect(c.status(), await c.text()).toBe(201)
+  return ((await c.json()) as { id: number }).id
+}
+
+async function movimientoAPI(
+  page: Page,
+  d: { tipo: 'RETIRO' | 'INGRESO' | 'PAGO_PROVEEDOR'; monto_centavos: number; concepto?: string | null; proveedor_id?: number | null },
+): Promise<void> {
+  const r = await page.request.post(RUTA_MOVIMIENTOS, {
+    headers: { Origin: ORIGEN },
+    data: { concepto: null, proveedor_id: null, ...d },
+  })
+  expect(r.status(), await r.text()).toBe(201)
+}
+
+/** Vende por API el producto `ean` y lo cobra con `pagos`. */
+async function venderAPI(page: Page, ean: string, pagos: unknown[]): Promise<void> {
+  const e = await page.request.post('/api/caja/ticket/escanear', {
+    headers: { Origin: ORIGEN },
+    data: { codigo: ean, origen: 'teclado', multiplicador: 1, importe_centavos: null },
+  })
+  expect(e.status(), await e.text()).toBe(200)
+  const c = await page.request.post('/api/caja/ticket/cobrar', {
+    headers: { Origin: ORIGEN },
+    data: { pagos, imprimir: false },
+  })
+  expect(c.status(), await c.text()).toBe(200)
+}
+
+async function abrirConTecla(page: Page, tecla: string, titulo: string) {
+  await pausaHumana(page)
+  await page.keyboard.press(tecla)
+  const modal = page.getByRole('dialog', { name: titulo })
+  await expect(modal).toBeVisible()
+  await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
+  return modal
+}
+
+test.afterAll(async ({ browser }) => {
+  const page = await browser.newPage()
+  try {
+    await abrirEmparejada(page)
+    await limpiarEstadoCaja(page)
+    // Las specs que siguen esperan la caja abierta.
+    await asegurarTurnoAbierto(page)
+  } finally {
+    await page.close()
+  }
+})
+
+// @PC-1 HU-18 «Ingreso de valores»: fondo $20.000 + Alt+I $10.000 «Cambio del
+// banco» → esperado $30.000 (RN-22, verificado por API). El Cierre X muestra el
+// movimiento y no muestra el esperado (supuesto 1); Enter lo imprime con el
+// mismo «hasta» que se vio (ADR 0019). F2 con $30.000 → «Sin diferencia» y no
+// guarda nada. El ingreso abre el cajón e imprime el ticket interno (propuesta 0009).
+test('cierre: @PC-1 HU-18 ingreso de valores con Alt+I y figura en el Cierre X', async ({ page }) => {
+  await prepararCaja(page)
+  await turnoNuevo(page, 2_000_000)
+  const posts = capturarPosts(page)
+  const bytes0 = await impresoraQuieta(page)
+
+  const modal = await abrirConTecla(page, 'Alt+i', 'Ingreso a caja')
+  const monto = modal.getByLabel('Monto')
+  await expect(monto).toBeFocused()
+  await monto.fill('10000')
+  await modal.getByLabel('Concepto').fill('Cambio del banco')
+  await page.keyboard.press('Enter')
+  await expect(modal).toHaveCount(0)
+  await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
+  expect(posts.filter((p) => p.ruta === RUTA_MOVIMIENTOS).map((p) => p.cuerpo)).toEqual([
+    { tipo: 'INGRESO', monto_centavos: 1_000_000, concepto: 'Cambio del banco', proveedor_id: null },
+  ])
+  expect(await esperadoAPI(page)).toBe(3_000_000)
+
+  // Cajón + ticket interno «INGRESO A CAJA».
+  const impresoIngreso = await esperarImpreso(page, bytes0, latin1('INGRESO A CAJA'))
+  expect(contar(impresoIngreso, PULSO_PIN2)).toBe(1)
+  expect(impresoIngreso.indexOf(latin1('Cambio del banco'))).toBeGreaterThanOrEqual(0)
+
+  // X: el movimiento con su concepto; nada de esperado.
+  const respX = page.waitForResponse((r) => new URL(r.url()).pathname === RUTA_CIERRE_X)
+  const x = await abrirConTecla(page, 'x', 'Cierre X')
+  const hastaVisto = ((await (await respX).json()) as { hasta: string }).hasta
+  const resumenX = x.getByTestId('resumen-cierre')
+  await expect(resumenX).toBeVisible()
+  const movX = x.getByTestId('cierre-movimiento')
+  await expect(movX).toHaveCount(1)
+  await expect(movX.first()).toContainText('Cambio del banco')
+  await expect(movX.first()).toContainText('$10.000')
+  await expect(x).not.toContainText(/esperado|diferencia|contado/i)
+  const bytesX = await impresoraQuieta(page)
+  await page.keyboard.press('Enter')
+  await expect(x).toHaveCount(0)
+  expect(posts.filter((p) => p.ruta === RUTA_CIERRE_X).map((p) => p.cuerpo)).toEqual([
+    { imprimir: false, hasta: null },
+    { imprimir: true, hasta: hastaVisto },
+  ])
+  const impresoX = await esperarImpreso(page, bytesX, latin1('CIERRE X'))
+  expect(contar(impresoX, PULSO_PIN2)).toBe(0)
+
+  // F2: arqueo ciego; paso 1 sin esperado, paso 2 con esperado y diferencia.
+  const f2 = await abrirConTecla(page, 'F2', 'Declaración de caja')
+  const contado = f2.getByLabel('Efectivo contado')
+  await expect(contado).toBeFocused()
+  await expect(f2.getByTestId('declaracion-esperado')).toHaveCount(0)
+  await expect(f2).not.toContainText('$30.000')
+  await contado.fill('30000')
+  await page.keyboard.press('Enter')
+  await expect(f2.getByTestId('declaracion-esperado')).toHaveText('$30.000')
+  await expect(f2.getByTestId('declaracion-diferencia')).toHaveText('Sin diferencia')
+  await page.keyboard.press('Enter')
+  await expect(f2).toHaveCount(0)
+  await expect(page.getByTestId('resumen-turno')).toBeVisible()
+  expect(posts.filter((p) => p.ruta === RUTA_CIERRE_Z)).toEqual([])
+  expect(posts.filter((p) => p.ruta === '/api/caja/turno/cierre-z/previa').map((p) => p.cuerpo)).toEqual([
+    { contado_efectivo_centavos: 3_000_000 },
+  ])
+})
+
+// @PC-1 HU-20: en Y se da de alta «Distribuidora Sur» con «Nuevo proveedor»
+// y se le pagan $40.000; el X muestra el pago con el proveedor y F2 refleja la
+// baja del esperado. Después: elegir de la lista con el filtro y Enter, y un
+// alta con nombre repetido muestra el mensaje del backend.
+test('cierre: @PC-1 HU-20 alta rápida de Distribuidora Sur en Y y pago de $40.000', async ({ page }) => {
+  await prepararCaja(page)
+  await turnoNuevo(page, 5_000_000)
+  const posts = capturarPosts(page)
+
+  const y = await abrirConTecla(page, 'y', 'Pago a proveedor')
+  await expect(y.getByLabel('Buscar proveedor')).toBeFocused()
+  await y.getByRole('button', { name: 'Nuevo proveedor' }).click()
+  const nombre = y.getByLabel('Nombre del proveedor')
+  await expect(nombre).toBeFocused()
+  await nombre.fill(PROVEEDOR_HU20)
+  await page.keyboard.press('Enter')
+  await expect(y.getByTestId('proveedor-elegido')).toHaveText(PROVEEDOR_HU20)
+  const monto = y.getByLabel('Monto')
+  await expect(monto).toBeFocused()
+  const alta = posts.filter((p) => p.ruta === '/api/proveedores')
+  expect(alta.map((p) => p.cuerpo)).toEqual([
+    { nombre: PROVEEDOR_HU20, cuit: null, telefono: null, contacto: null, dias_visita: null, notas: null },
+  ])
+  await monto.fill('40000')
+  await page.keyboard.press('Enter')
+  await expect(y).toHaveCount(0)
+  const mov = posts.filter((p) => p.ruta === RUTA_MOVIMIENTOS).map((p) => p.cuerpo) as Array<Record<string, unknown>>
+  expect(mov).toHaveLength(1)
+  expect(mov[0]).toMatchObject({ tipo: 'PAGO_PROVEEDOR', monto_centavos: 4_000_000, concepto: null })
+  expect(typeof mov[0].proveedor_id).toBe('number')
+  expect(await esperadoAPI(page)).toBe(1_000_000)
+
+  // X: el pago con el nombre del proveedor.
+  const x = await abrirConTecla(page, 'x', 'Cierre X')
+  await expect(x.getByTestId('cierre-movimiento').filter({ hasText: PROVEEDOR_HU20 })).toContainText('$40.000')
+  await page.keyboard.press('Escape')
+  await expect(x).toHaveCount(0)
+
+  // F2: $50.000 − $40.000 = $10.000.
+  const f2 = await abrirConTecla(page, 'F2', 'Declaración de caja')
+  await f2.getByLabel('Efectivo contado').fill('10000')
+  await page.keyboard.press('Enter')
+  await expect(f2.getByTestId('declaracion-esperado')).toHaveText('$10.000')
+  await expect(f2.getByTestId('declaracion-diferencia')).toHaveText('Sin diferencia')
+  await page.keyboard.press('Escape')
+  await expect(f2).toHaveCount(0)
+
+  // Elegir de la lista: filtro + Enter.
+  const y2 = await abrirConTecla(page, 'y', 'Pago a proveedor')
+  await y2.getByLabel('Buscar proveedor').fill('Distri')
+  const fila = y2.getByTestId('proveedor-fila').filter({ hasText: PROVEEDOR_HU20 })
+  await expect(fila).toHaveCount(1)
+  await expect(y2.getByTestId('proveedor-fila').first()).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('Enter')
+  await expect(y2.getByTestId('proveedor-elegido')).toHaveText(PROVEEDOR_HU20)
+  await expect(y2.getByLabel('Monto')).toBeFocused()
+
+  // Alta con nombre repetido: mensaje del backend, sin cerrar el modal.
+  await y2.getByRole('button', { name: 'Nuevo proveedor' }).click()
+  await y2.getByLabel('Nombre del proveedor').fill(PROVEEDOR_HU20)
+  await page.keyboard.press('Enter')
+  await expect(y2.getByRole('alert')).toHaveText(MSG_NOMBRE_REPETIDO)
+  await expect(y2).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(y2).toHaveCount(0)
+  expect(posts.filter((p) => p.ruta === RUTA_MOVIMIENTOS)).toHaveLength(1)
+})
+
+// CP-15 (retiro) + @PC-1 HU-06 parcial: R $50.000 → el esperado baja $50.000
+// (RN-22), abre el cajón e imprime «RETIRO DE CAJA»; F2 lo refleja y el Z cierra
+// con «Sin diferencia».
+test('cierre: CP-15 retiro con R descuenta del arqueo', async ({ page }) => {
+  await prepararCaja(page)
+  const turno = await turnoNuevo(page, 8_000_000)
+  const posts = capturarPosts(page)
+  const bytes0 = await impresoraQuieta(page)
+
+  const r = await abrirConTecla(page, 'r', 'Retiro de caja')
+  await expect(r.getByLabel('Monto')).toBeFocused()
+  await r.getByLabel('Monto').fill('50000')
+  await r.getByLabel('Concepto').fill('Depósito en el banco')
+  await page.keyboard.press('Enter')
+  await expect(r).toHaveCount(0)
+  expect(posts.filter((p) => p.ruta === RUTA_MOVIMIENTOS).map((p) => p.cuerpo)).toEqual([
+    { tipo: 'RETIRO', monto_centavos: 5_000_000, concepto: 'Depósito en el banco', proveedor_id: null },
+  ])
+  expect(await esperadoAPI(page)).toBe(3_000_000)
+  const impreso = await esperarImpreso(page, bytes0, latin1('RETIRO DE CAJA'))
+  expect(contar(impreso, PULSO_PIN2)).toBe(1)
+
+  const f2 = await abrirConTecla(page, 'F2', 'Declaración de caja')
+  await f2.getByLabel('Efectivo contado').fill('30000')
+  await page.keyboard.press('Enter')
+  await expect(f2.getByTestId('declaracion-esperado')).toHaveText('$30.000')
+  await expect(f2.getByTestId('declaracion-diferencia')).toHaveText('Sin diferencia')
+  await page.keyboard.press('Enter')
+  await expect(f2).toHaveCount(0)
+
+  const z = await abrirConTecla(page, 'z', 'Cierre Z')
+  await z.getByLabel('Efectivo contado').fill('30000')
+  await page.keyboard.press('Enter')
+  await expect(z.getByTestId('declaracion-diferencia')).toHaveText('Sin diferencia')
+  await page.keyboard.press('Enter')
+  await expect(z.getByText(TXT_CERRAR_CAJA)).toBeVisible()
+  const bytesZ = await impresoraQuieta(page)
+  await page.keyboard.press('Enter')
+  await expect(z).toHaveCount(0)
+  await expect(page.getByText('Sin turno abierto')).toBeVisible()
+  expect(await turnoAbiertoId(page)).toBeNull()
+  const impresoZ = await esperarImpreso(page, bytesZ, cierreZN(turno))
+  expect(contar(impresoZ, PULSO_PIN2)).toBe(0)
+})
+
+// Criterio «Z con diferencia calculada» (RN-22, RF-20, supuesto 10): turno
+// completo del plan — fondo $50.000; efectivo $1.700 pagado con $2.000;
+// fiado $2.500; cobro CC en efectivo $3.000; Alt+I $10.000; R $5.000; Y
+// $40.000 → esperado $19.700. Contado $19.500 → «Faltante $200» → Enter →
+// confirmación → Enter → la caja pide F. Ningún texto menciona backup (T-PC1-25).
+test('cierre: Z con diferencia calculada', async ({ page }) => {
+  await prepararCaja(page)
+  await asegurarProducto(page, { nombre: 'Queso Cierre Z', precioCentavos: 170_000, codigos: [{ codigo: EAN_1700 }] })
+  await asegurarProducto(page, { nombre: 'Salame Cierre Z', precioCentavos: 250_000, codigos: [{ codigo: EAN_2500 }] })
+  const turno = await turnoNuevo(page, 5_000_000)
+  const proveedor = await asegurarProveedor(page, PROVEEDOR_HU20)
+
+  // Cliente con deuda previa de $5.000 y límite de $20.000 (para el fiado y el cobro CC).
+  const cli = await page.request.post('/api/clientes', {
+    headers: { Origin: ORIGEN },
+    data: { nombre: `Cliente Cierre Z ${Date.now()}`, telefono: null, doc_nro: null, limite_centavos: 2_000_000, saldo_inicial_centavos: 500_000 },
+  })
+  expect(cli.status(), await cli.text()).toBe(201)
+  const clienteId = ((await cli.json()) as { cliente: { id: number } }).cliente.id
+
+  await venderAPI(page, EAN_1700, [{ medio: 'EFECTIVO', monto_centavos: 170_000, efectivo_recibido_centavos: 200_000 }])
+  const asig = await page.request.post('/api/caja/ticket/cliente', { headers: { Origin: ORIGEN }, data: { cliente_id: clienteId } })
+  expect(asig.status(), await asig.text()).toBe(200)
+  await venderAPI(page, EAN_2500, [{ medio: 'FIADO', monto_centavos: 250_000 }])
+  const cc = await page.request.post(`/api/clientes/${clienteId}/pagos`, {
+    headers: { Origin: ORIGEN },
+    data: { monto_centavos: 300_000, efectivo_recibido_centavos: 300_000, nota: null },
+  })
+  expect(cc.status(), await cc.text()).toBe(201)
+  await movimientoAPI(page, { tipo: 'INGRESO', monto_centavos: 1_000_000, concepto: 'Cambio del banco' })
+  await movimientoAPI(page, { tipo: 'RETIRO', monto_centavos: 500_000, concepto: 'Depósito en el banco' })
+  await movimientoAPI(page, { tipo: 'PAGO_PROVEEDOR', monto_centavos: 4_000_000, proveedor_id: proveedor })
+  expect(await esperadoAPI(page)).toBe(1_970_000)
+  await limpiarEstadoCaja(page)
+  await page.reload()
+  await expect(page.getByTestId('resumen-turno')).toBeVisible()
+  await expect(page.getByLabel('Código')).toBeFocused()
+  const posts = capturarPosts(page)
+
+  const z = await abrirConTecla(page, 'z', 'Cierre Z')
+  const contado = z.getByLabel('Efectivo contado')
+  await expect(contado).toBeFocused()
+  await expect(z.getByTestId('declaracion-esperado')).toHaveCount(0)
+  await contado.fill('19500')
+  await page.keyboard.press('Enter')
+  await expect(z.getByTestId('declaracion-esperado')).toHaveText('$19.700')
+  await expect(z.getByTestId('declaracion-contado')).toHaveText('$19.500')
+  await expect(z.getByTestId('declaracion-diferencia')).toHaveText('Faltante $200')
+  await expect(z.getByTestId('resumen-cierre')).toContainText('$50.000')
+  await expect(z.getByTestId('resumen-cierre')).toContainText(PROVEEDOR_HU20)
+  // Todavía no cerró.
+  expect(await turnoAbiertoId(page)).toBe(turno)
+  await page.keyboard.press('Enter')
+  await expect(z.getByText(TXT_CERRAR_CAJA)).toBeVisible()
+  await expect(z).not.toContainText(/backup|respaldo/i)
+  await page.keyboard.press('Enter')
+  await expect(z).toHaveCount(0)
+  await expect(page.getByText('Sin turno abierto')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Abrir turno (F)' })).toBeVisible()
+  await expect(page.locator('body')).not.toContainText(/backup|respaldo/i)
+  expect(posts.filter((p) => p.ruta === RUTA_CIERRE_Z).map((p) => p.cuerpo)).toEqual([
+    { contado_efectivo_centavos: 1_950_000, esperado_visto_centavos: 1_970_000 },
+  ])
+
+  const l = await page.request.get('/api/caja/cierres?limite=10')
+  expect(l.status()).toBe(200)
+  const ultimo = ((await l.json()) as Array<{ turno_id: number; diferencia_centavos: number }>)[0]
+  expect(ultimo).toMatchObject({ turno_id: turno, diferencia_centavos: -20_000 })
+})
+
+// CP-45 RF-20: un ticket en espera (F3) pasa al turno siguiente: el Z avisa
+// «Hay 1 ticket en espera. Pasa al turno siguiente.» (singular, decisión del
+// orquestador), se abre con F, se retoma con Q y se cobra en efectivo; el
+// cobro cuenta en el turno nuevo (RN-22, supuesto 8).
+test('cierre: CP-45 ticket en espera pasa al turno siguiente y se cobra', async ({ page }) => {
+  await prepararCaja(page)
+  await turnoNuevo(page, 2_000_000)
+
+  await escanearConLector(page, EAN_COCA)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
+  await pausaHumana(page)
+  await page.keyboard.press('F3')
+  await expect(page.getByTestId('indicador-espera')).toHaveText('En espera: 1 (Q)')
+
+  const z = await abrirConTecla(page, 'z', 'Cierre Z')
+  await z.getByLabel('Efectivo contado').fill('20000')
+  await page.keyboard.press('Enter')
+  await expect(z.getByTestId('declaracion-diferencia')).toHaveText('Sin diferencia')
+  await page.keyboard.press('Enter')
+  await expect(z.getByText(TXT_CERRAR_CAJA)).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(z).toHaveCount(0)
+  await expect(page.getByText(TXT_UN_TICKET_EN_ESPERA)).toBeVisible()
+  await expect(page.getByText('Sin turno abierto')).toBeVisible()
+
+  // F abre el turno siguiente.
+  await pausaHumana(page)
+  await page.keyboard.press('f')
+  const apertura = page.getByRole('dialog', { name: 'Abrir turno' })
+  await expect(apertura).toBeVisible()
+  await apertura.getByLabel('Fondo fijo').fill('20000')
+  await page.keyboard.press('Enter')
+  await expect(apertura).toHaveCount(0)
+  await expect(page.getByTestId('resumen-turno')).toBeVisible()
+  await expect(page.getByTestId('indicador-espera')).toHaveText('En espera: 1 (Q)')
+
+  // Q → retomar → cobrar en efectivo justo.
+  await pausaHumana(page)
+  await page.keyboard.press('q')
+  const espera = page.getByRole('dialog', { name: 'Tickets en espera' })
+  await expect(espera.getByTestId('espera-fila')).toHaveCount(1)
+  await page.keyboard.press('Enter')
+  await expect(espera).toHaveCount(0)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
+  await pausaHumana(page)
+  await page.keyboard.press(' ')
+  const cobro = page.getByRole('dialog', { name: 'Cobrar venta' })
+  await expect(cobro).toBeVisible()
+  await pausaHumana(page)
+  await page.keyboard.press('1')
+  await cobro.getByLabel('Efectivo recibido').fill('1500')
+  await page.keyboard.press('Enter')
+  await expect(cobro).toHaveCount(0)
+  await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$1.500')
+  expect(await esperadoAPI(page)).toBe(2_150_000)
+})
+
+// Supuesto 2: Z con un ticket en curso con ítems avisa y no cierra; el backend
+// también lo rechaza (409 ticket_en_curso). El ticket queda intacto.
+test('cierre: Z con ticket en curso avisa y no cierra', async ({ page }) => {
+  await prepararCaja(page)
+  const turno = await turnoNuevo(page, 2_000_000)
+  const posts = capturarPosts(page)
+
+  await escanearConLector(page, EAN_COCA)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
+  await pausaHumana(page)
+  await page.keyboard.press('z')
+  await expect(page.getByRole('alert').filter({ hasText: TXT_Z_CON_TICKET })).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
+  expect(posts.filter((p) => p.ruta.startsWith(RUTA_CIERRE_Z))).toEqual([])
+
+  const pv = await page.request.post('/api/caja/turno/cierre-z/previa', {
+    headers: { Origin: ORIGEN },
+    data: { contado_efectivo_centavos: 2_000_000 },
+  })
+  expect(pv.status()).toBe(200)
+  const esperado = ((await pv.json()) as { esperado_efectivo_centavos: number }).esperado_efectivo_centavos
+  const zApi = await page.request.post(RUTA_CIERRE_Z, {
+    headers: { Origin: ORIGEN },
+    data: { contado_efectivo_centavos: 2_000_000, esperado_visto_centavos: esperado },
+  })
+  expect(zApi.status()).toBe(409)
+  expect(((await zApi.json()) as { error: { codigo: string } }).error.codigo).toBe('ticket_en_curso')
+  expect(await turnoAbiertoId(page)).toBe(turno)
+
+  // F2 sí anda con el ticket en curso (supuesto 12) y no lo toca.
+  const f2 = await abrirConTecla(page, 'F2', 'Declaración de caja')
+  await page.keyboard.press('Escape')
+  await expect(f2).toHaveCount(0)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
+  await limpiarTicketSiExiste(page)
+})
+
+// ADR 0019 (esperado_visto): si entra un cobro entre el resumen (paso 2) y la
+// confirmación, el backend responde 409 esperado_cambio; la caja vuelve a
+// mostrar el resumen actualizado con el mensaje del backend y no cierra hasta
+// confirmar de nuevo.
+test('cierre: esperado cambiado entre F2 y Enter vuelve a mostrar el resumen', async ({ page }) => {
+  await prepararCaja(page)
+  const turno = await turnoNuevo(page, 2_000_000)
+  const posts = capturarPosts(page)
+
+  const z = await abrirConTecla(page, 'z', 'Cierre Z')
+  await z.getByLabel('Efectivo contado').fill('20000')
+  await page.keyboard.press('Enter')
+  await expect(z.getByTestId('declaracion-esperado')).toHaveText('$20.000')
+  await expect(z.getByTestId('declaracion-diferencia')).toHaveText('Sin diferencia')
+
+  // Un cobro en efectivo de $1.500 por API mientras el resumen está a la vista.
+  await venderAPI(page, EAN_COCA, [{ medio: 'EFECTIVO', monto_centavos: 150_000, efectivo_recibido_centavos: 150_000 }])
+
+  await page.keyboard.press('Enter')
+  await expect(z.getByText(TXT_CERRAR_CAJA)).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(z.getByRole('alert')).toHaveText(MSG_ESPERADO_CAMBIO)
+  await expect(z.getByTestId('declaracion-esperado')).toHaveText('$21.500')
+  await expect(z.getByTestId('declaracion-diferencia')).toHaveText('Faltante $1.500')
+  await expect(z).toBeVisible()
+  expect(await turnoAbiertoId(page)).toBe(turno)
+
+  await page.keyboard.press('Enter')
+  await expect(z.getByText(TXT_CERRAR_CAJA)).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(z).toHaveCount(0)
+  await expect(page.getByText('Sin turno abierto')).toBeVisible()
+  expect(posts.filter((p) => p.ruta === RUTA_CIERRE_Z).map((p) => p.cuerpo)).toEqual([
+    { contado_efectivo_centavos: 2_000_000, esperado_visto_centavos: 2_000_000 },
+    { contado_efectivo_centavos: 2_000_000, esperado_visto_centavos: 2_150_000 },
+  ])
+})
+
+// Supuesto 6: F6 sin turno abierto lista los últimos Z (el más reciente
+// primero) y reimprime el elegido con «REIMPRESIÓN»; el archivo de la
+// impresora falsa crece.
+test('cierre: F6 reimprime el último Z sin turno abierto', async ({ page }) => {
+  await prepararCaja(page)
+  await limpiarEstadoCaja(page)
+  await cerrarTurnoPorAPI(page)
+  await page.reload()
+  await expect(page.getByText('Sin turno abierto')).toBeVisible()
+  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  const l = await page.request.get('/api/caja/cierres?limite=10')
+  expect(l.status()).toBe(200)
+  const cierres = (await l.json()) as Array<{ turno_id: number }>
+  expect(cierres.length).toBeGreaterThan(0)
+  const ultimo = cierres[0].turno_id
+  const posts = capturarPosts(page)
+  const bytes0 = await impresoraQuieta(page)
+
+  const f6 = await abrirConTecla(page, 'F6', 'Reimprimir cierre')
+  const filas = f6.getByTestId('cierre-fila')
+  await expect(filas).toHaveCount(Math.min(cierres.length, 10))
+  await expect(filas.first()).toHaveAttribute('aria-selected', 'true')
+  await expect(filas.first()).toContainText(`Nº ${ultimo}`)
+  if (cierres.length > 1) {
+    await page.keyboard.press('ArrowDown')
+    await expect(filas.nth(1)).toHaveAttribute('aria-selected', 'true')
+    await page.keyboard.press('ArrowUp')
+    await expect(filas.first()).toHaveAttribute('aria-selected', 'true')
+  }
+  await page.keyboard.press('Enter')
+  await expect(f6).toHaveCount(0)
+  expect(posts.filter((p) => p.ruta.startsWith('/api/caja/cierres/')).map((p) => p.ruta)).toEqual([
+    `/api/caja/cierres/${ultimo}/reimprimir`,
+  ])
+  const impreso = await esperarImpreso(page, bytes0, REIMPRESION)
+  expect(impreso.indexOf(cierreZN(ultimo))).toBeGreaterThanOrEqual(0)
+  expect(contar(impreso, PULSO_PIN2)).toBe(0)
+  expect(await turnoAbiertoId(page)).toBeNull()
+})
+
+// RN-15 + supuesto 12: en los modales de caja una lectura del lector se ignora
+// con sonido de error y «Cerrá esta ventana antes de escanear.»; no llena los
+// campos ni toca el ticket. Esc vuelve a Escaneo con el ticket intacto.
+test('cierre: RN-15 lector ignorado en los modales de caja y Esc vuelve a Escaneo sin tocar el ticket', async ({ page }) => {
+  await prepararCaja(page)
+  await turnoNuevo(page, 2_000_000)
+  await escanearConLector(page, EAN_COCA)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
+  const posts = capturarPosts(page)
+
+  const casos: Array<{ tecla: string; titulo: string; campo: string | null }> = [
+    { tecla: 'r', titulo: 'Retiro de caja', campo: 'Monto' },
+    { tecla: 'Alt+i', titulo: 'Ingreso a caja', campo: 'Monto' },
+    { tecla: 'y', titulo: 'Pago a proveedor', campo: 'Buscar proveedor' },
+    { tecla: 'F2', titulo: 'Declaración de caja', campo: 'Efectivo contado' },
+    { tecla: 'x', titulo: 'Cierre X', campo: null },
+    { tecla: 'F6', titulo: 'Reimprimir cierre', campo: null },
+  ]
+  for (const c of casos) {
+    const modal = await abrirConTecla(page, c.tecla, c.titulo)
+    if (c.campo === null) {
+      await expect(modal, c.titulo).toBeFocused()
+      await page.keyboard.type('3*12', { delay: MS_HUMANO })
+      await expect(page.locator('#campo-codigo'), c.titulo).toHaveValue('')
+      await expect(page.getByTestId('multiplicador-activo'), c.titulo).toHaveCount(0)
+    }
+    const antes = await tonosError(page)
+    await escanearConLector(page, EAN_COCA)
+    await expect(page.getByTestId('aviso-lector'), c.titulo).toHaveText(AVISO_MODAL)
+    await expect.poll(() => tonosError(page), { message: c.titulo }).toBeGreaterThan(antes)
+    await expect(modal).toBeVisible()
+    if (c.campo !== null) await expect(modal.getByLabel(c.campo), c.titulo).toHaveValue('')
+    await page.keyboard.press('Escape')
+    await expect(modal).toHaveCount(0)
+    await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
+    await expect(page.locator('#campo-codigo'), c.titulo).toBeFocused()
+    await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
+    await expect(page.getByTestId('ticket-item')).toHaveCount(1)
+  }
+
+  // Z con el ticket vacío.
+  await limpiarTicketSiExiste(page)
+  await page.reload()
+  await expect(page.getByTestId('resumen-turno')).toBeVisible()
+  await expect(page.getByLabel('Código')).toBeFocused()
+  const z = await abrirConTecla(page, 'z', 'Cierre Z')
+  const antesZ = await tonosError(page)
+  await escanearConLector(page, EAN_COCA)
+  await expect(page.getByTestId('aviso-lector')).toHaveText(AVISO_MODAL)
+  await expect.poll(() => tonosError(page)).toBeGreaterThan(antesZ)
+  await expect(z.getByLabel('Efectivo contado')).toHaveValue('')
+  await page.keyboard.press('Escape')
+  await expect(z).toHaveCount(0)
+  await expect(page.getByTestId('ticket-item')).toHaveCount(0)
+
+  expect(posts.filter((p) => p.ruta === '/api/caja/ticket/escanear')).toEqual([])
+  expect(posts.filter((p) => p.ruta === RUTA_MOVIMIENTOS || p.ruta.startsWith(RUTA_CIERRE_Z))).toEqual([])
+  expect(await turnoAbiertoId(page)).not.toBeNull()
+})
+
+// RNF-03 (offline primero): R, Alt+I, Y con un proveedor existente, X con
+// Enter y F2 funcionan sin ninguna petición fuera del backend local; las
+// externas se cortan y se anotan.
+test('cierre: sin peticiones externas', async ({ page }) => {
+  const ajenas = vigilarAjenas(page)
+  await page.route(
+    (url) => !url.href.startsWith(ORIGEN + '/') && !url.href.startsWith('ws://127.0.0.1:7171/') && !url.href.startsWith('data:'),
+    (r) => r.abort(),
+  )
+  await prepararCaja(page)
+  await asegurarProveedor(page, PROVEEDOR_HU20)
+  await turnoNuevo(page, 5_000_000)
+
+  const r = await abrirConTecla(page, 'r', 'Retiro de caja')
+  await r.getByLabel('Monto').fill('1000')
+  await page.keyboard.press('Enter')
+  await expect(r).toHaveCount(0)
+
+  const i = await abrirConTecla(page, 'Alt+i', 'Ingreso a caja')
+  await i.getByLabel('Monto').fill('2000')
+  await i.getByLabel('Concepto').fill('Cambio')
+  await page.keyboard.press('Enter')
+  await expect(i).toHaveCount(0)
+
+  const y = await abrirConTecla(page, 'y', 'Pago a proveedor')
+  await y.getByLabel('Buscar proveedor').fill('Distri')
+  await page.keyboard.press('Enter')
+  await expect(y.getByTestId('proveedor-elegido')).toHaveText(PROVEEDOR_HU20)
+  await y.getByLabel('Monto').fill('3000')
+  await page.keyboard.press('Enter')
+  await expect(y).toHaveCount(0)
+
+  // $50.000 − $1.000 + $2.000 − $3.000 = $48.000.
+  expect(await esperadoAPI(page)).toBe(4_800_000)
+
+  const x = await abrirConTecla(page, 'x', 'Cierre X')
+  await expect(x.getByTestId('cierre-movimiento')).toHaveCount(3)
+  await page.keyboard.press('Enter')
+  await expect(x).toHaveCount(0)
+
+  const f2 = await abrirConTecla(page, 'F2', 'Declaración de caja')
+  await f2.getByLabel('Efectivo contado').fill('48000')
+  await page.keyboard.press('Enter')
+  await expect(f2.getByTestId('declaracion-diferencia')).toHaveText('Sin diferencia')
+  await page.keyboard.press('Escape')
+  await expect(f2).toHaveCount(0)
+
+  expect(ajenas).toEqual([])
+})
+
+// Regresiones de revisión F4: en Y, Enter reintenta si falló la carga inicial;
+// Z limpia código pendiente y aviso de última venta para el turno siguiente.
+test('cierre: Y reintenta carga fallida con Enter y Z limpia restos para el próximo turno', async ({ page }) => {
+  await prepararCaja(page)
+  await asegurarProveedor(page, PROVEEDOR_HU20)
+  await turnoNuevo(page, 2_000_000)
+
+  let intentos = 0
+  await page.route('**/api/proveedores', async (route) => {
+    if (route.request().method() === 'GET' && intentos === 0) {
+      intentos++
+      await route.abort()
+      return
+    }
+    intentos++
+    await route.continue()
+  })
+  const y = await abrirConTecla(page, 'y', 'Pago a proveedor')
+  await expect(y.getByRole('alert')).toBeVisible()
+  await expect(y.getByRole('button', { name: 'Reintentar (Enter)' })).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(y.getByRole('alert')).toHaveCount(0)
+  await expect(y.getByTestId('proveedor-fila').filter({ hasText: PROVEEDOR_HU20 })).toHaveCount(1)
+  expect(intentos).toBe(2)
+  await page.keyboard.press('Escape')
+  await expect(y).toHaveCount(0)
+  await page.unroute('**/api/proveedores')
+
+  await escanearConLector(page, EAN_COCA)
+  await pausaHumana(page)
+  await page.keyboard.press(' ')
+  const cobro = page.getByRole('dialog', { name: 'Cobrar venta' })
+  await expect(cobro).toBeVisible()
+  await pausaHumana(page)
+  await page.keyboard.press('1')
+  await cobro.getByLabel('Efectivo recibido').fill('1500')
+  await page.keyboard.press('Enter')
+  await expect(cobro).toHaveCount(0)
+  await expect(page.getByTestId('aviso-ultima-venta')).toBeVisible()
+
+  await page.locator('#campo-codigo').fill('12')
+  const z = await abrirConTecla(page, 'z', 'Cierre Z')
+  await z.getByLabel('Efectivo contado').fill('21500')
+  await page.keyboard.press('Enter')
+  await expect(z.getByTestId('declaracion-diferencia')).toHaveText('Sin diferencia')
+  await page.keyboard.press('Enter')
+  await expect(z.getByText(TXT_CERRAR_CAJA)).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(z).toHaveCount(0)
+  await expect(page.getByText('Sin turno abierto')).toBeVisible()
+
+  await pausaHumana(page)
+  await page.keyboard.press('f')
+  const apertura = page.getByRole('dialog', { name: 'Abrir turno' })
+  await expect(apertura).toBeVisible()
+  await apertura.getByLabel('Fondo fijo').fill('20000')
+  await page.keyboard.press('Enter')
+  await expect(apertura).toHaveCount(0)
+  await expect(page.getByTestId('resumen-turno')).toBeVisible()
+  await expect(page.locator('#campo-codigo')).toHaveValue('')
+  await expect(page.getByTestId('aviso-ultima-venta')).toHaveCount(0)
+})

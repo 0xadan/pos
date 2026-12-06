@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | cerrada salvo [Persona] |
+| Fase actual | cerrada (tildada por el Dueño el 2026-12-06; la prueba [Persona] en la TM-T20II real sigue pendiente) |
 | Próximo paso | El Dueño prueba en la TM-T20II real (06-cierre.md); después se tilda la tarea en el plan |
 | Plan aprobado | sí (2026-12-05) |
 | Commit base | 3689851be64cef9e7b06a8f5eb37259182a96cf4 |
@@ -35,3 +35,4 @@
 | 2026-12-06 | Claude Code / revisores | F4 | Ronda 1 consolidada en `04-revision.md`. Corrijo IMPORTANTES de pagos y caja. |
 | 2026-12-06 | Claude Code / revisores | F4 | Ronda 2 aprobada (caja y pagos). Pasa a F5. |
 | 2026-12-06 | Claude Code / orquestador | F7 | Commit hecho. El cajón de `prueba-impresora` pide PIN (decisión del Dueño). Tarea sin tildar hasta la prueba [Persona]. |
+| 2026-12-06 | Claude Code / orquestador | F7 | El Dueño pidió tildar la tarea en el plan antes de la prueba [Persona] para seguir con T-PC1-18. La prueba real queda pendiente. |

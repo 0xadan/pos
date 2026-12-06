@@ -15,10 +15,19 @@ import (
 	"pos/backend/internal/shared/reloj"
 )
 
-// Eventos que consume hardware (los publica pos; ADR 0018).
+// Eventos que consume hardware (los publican pos y contabilidad; ADR 0018,
+// ADR 0019).
 const (
 	EventoCajonAperturaPedida   = "CajonAperturaPedida"
 	EventoTicketImpresionPedida = "TicketImpresionPedida"
+	EventoCajaImpresionPedida   = "CajaImpresionPedida"
+)
+
+// Tipos de impreso de CajaImpresionPedida (los mismos que contabilidad).
+const (
+	impresoMovimiento = "MOVIMIENTO"
+	impresoCierreX    = "CIERRE_X"
+	impresoCierreZ    = "CIERRE_Z"
 )
 
 // MaxIntentosImpresora es el tope de respaldo del outbox; la ventana corta
@@ -29,11 +38,13 @@ const MaxIntentosImpresora = 8
 type Dependencias struct {
 	Impresora Impresora
 	Fuente    FuenteTicket
-	Avisador  Avisador
-	Comercio  dominio.Comercio
-	Config    dominio.ConfigImpresora
-	Reloj     reloj.Reloj
-	Log       *slog.Logger
+	// FuenteCaja da los datos de los impresos de caja (T-PC1-18).
+	FuenteCaja FuenteCaja
+	Avisador   Avisador
+	Comercio   dominio.Comercio
+	Config     dominio.ConfigImpresora
+	Reloj      reloj.Reloj
+	Log        *slog.Logger
 }
 
 func (d Dependencias) validar() error {
@@ -42,6 +53,8 @@ func (d Dependencias) validar() error {
 		return errors.New("hardware: falta la impresora")
 	case d.Fuente == nil:
 		return errors.New("hardware: falta la fuente de tickets")
+	case d.FuenteCaja == nil:
+		return errors.New("hardware: falta la fuente de caja")
 	case d.Avisador == nil:
 		return errors.New("hardware: falta el avisador")
 	case d.Reloj == nil:
@@ -56,8 +69,10 @@ func (d Dependencias) validar() error {
 	return nil
 }
 
-// Manejadores son los manejadores de outbox de CajonAperturaPedida y
-// TicketImpresionPedida (RF-39, RN-13, RF-47, RNF-08).
+// Manejadores son los manejadores de outbox de CajonAperturaPedida,
+// TicketImpresionPedida y CajaImpresionPedida (RF-39, RN-13, RF-47, RNF-08).
+// Los impresos de caja (ticket interno, Cierre X y Z) siguen la política del
+// ticket: ventana de 120 s, reintento con cualquier error y dedup en memoria.
 //
 // Política (ADR 0018): si venció vence_en (o falta, o el payload es ilegible),
 // PROCESADO sin efecto físico, Warn y aviso "descartado"; nunca ERROR. El pulso
@@ -71,6 +86,7 @@ type Manejadores struct {
 	pulso  []byte
 	cajon  *manejador
 	ticket *manejador
+	caja   *manejador
 }
 
 // NuevosManejadores valida las dependencias y arma los manejadores.
@@ -88,6 +104,7 @@ func NuevosManejadores(d Dependencias) (*Manejadores, error) {
 	m := &Manejadores{d: d, pulso: pulso}
 	m.cajon = &manejador{m: m, objeto: ObjetoCajon, estado: nuevoEstado()}
 	m.ticket = &manejador{m: m, objeto: ObjetoTicket, estado: nuevoEstado()}
+	m.caja = &manejador{m: m, objeto: ObjetoCaja, estado: nuevoEstado()}
 	return m, nil
 }
 
@@ -97,13 +114,23 @@ func (m *Manejadores) Cajon() outbox.Manejador { return m.cajon }
 // Ticket es el manejador de TicketImpresionPedida.
 func (m *Manejadores) Ticket() outbox.Manejador { return m.ticket }
 
-// pedido es el payload de los dos eventos.
+// Caja es el manejador de CajaImpresionPedida.
+func (m *Manejadores) Caja() outbox.Manejador { return m.caja }
+
+// pedido es el payload de los tres eventos. El pulso de un movimiento de caja
+// trae movimiento_id en lugar de venta_id; los impresos de caja, tipo,
+// movimiento_id, movimiento_tipo, turno_id y hasta.
 type pedido struct {
-	VentaID       int64      `json:"venta_id"`
-	NumeroTicket  int64      `json:"numero_ticket"`
-	DispositivoID int64      `json:"dispositivo_id"`
-	Reimpresion   bool       `json:"reimpresion"`
-	VenceEn       *time.Time `json:"vence_en"`
+	VentaID        int64      `json:"venta_id"`
+	NumeroTicket   int64      `json:"numero_ticket"`
+	DispositivoID  int64      `json:"dispositivo_id"`
+	Reimpresion    bool       `json:"reimpresion"`
+	VenceEn        *time.Time `json:"vence_en"`
+	Tipo           string     `json:"tipo"`
+	MovimientoID   int64      `json:"movimiento_id"`
+	MovimientoTipo string     `json:"movimiento_tipo"`
+	TurnoID        int64      `json:"turno_id"`
+	Hasta          *time.Time `json:"hasta"`
 }
 
 // estado recuerda, por id de evento, lo resuelto (enviado o descartado) y lo
@@ -146,7 +173,17 @@ func (h *manejador) Manejar(ctx context.Context, ev outbox.Evento) (outbox.Resul
 		log.Warn("pedido de impresora ilegible: se descarta", "error", err)
 		return outbox.Resultado{}, nil
 	}
-	log = log.With("venta_id", p.VentaID, "numero_ticket", p.NumeroTicket)
+	if h.objeto == ObjetoCaja {
+		log = log.With("impreso", p.Tipo, "movimiento_id", p.MovimientoID, "turno_id", p.TurnoID)
+		switch p.Tipo {
+		case impresoMovimiento, impresoCierreX, impresoCierreZ:
+		default:
+			log.Warn("impreso de caja desconocido: se descarta")
+			return outbox.Resultado{}, nil
+		}
+	} else {
+		log = log.With("venta_id", p.VentaID, "numero_ticket", p.NumeroTicket, "movimiento_id", p.MovimientoID)
+	}
 	if p.VenceEn == nil || p.VenceEn.IsZero() {
 		log.Warn("pedido de impresora sin vence_en: se descarta")
 		return outbox.Resultado{}, nil
@@ -209,6 +246,9 @@ func (h *manejador) bytes(ctx context.Context, p pedido) ([]byte, error) {
 	if h.objeto == ObjetoCajon {
 		return h.m.pulso, nil
 	}
+	if h.objeto == ObjetoCaja {
+		return h.bytesCaja(ctx, p)
+	}
 	d, err := h.m.d.Fuente.DatosTicket(ctx, p.VentaID)
 	if err != nil {
 		return nil, fmt.Errorf("leer el ticket %d: %w", p.NumeroTicket, err)
@@ -218,6 +258,39 @@ func (h *manejador) bytes(ctx context.Context, p pedido) ([]byte, error) {
 	b, err := dominio.ImpresoTicket(d, h.m.d.Config.Columnas)
 	if err != nil {
 		return nil, errPermanente{fmt.Errorf("armar el ticket %d: %w", p.NumeroTicket, err)}
+	}
+	return b, nil
+}
+
+// bytesCaja arma el ticket interno o el cierre con la fuente de caja; el
+// comercio, el tipo de cierre y la marca de reimpresión salen del manejador.
+func (h *manejador) bytesCaja(ctx context.Context, p pedido) ([]byte, error) {
+	cols := h.m.d.Config.Columnas
+	if p.Tipo == impresoMovimiento {
+		d, err := h.m.d.FuenteCaja.DatosMovimiento(ctx, p.MovimientoID)
+		if err != nil {
+			return nil, fmt.Errorf("leer el movimiento %d: %w", p.MovimientoID, err)
+		}
+		d.Comercio = h.m.d.Comercio
+		b, err := dominio.ImpresoMovimiento(d, cols)
+		if err != nil {
+			return nil, errPermanente{fmt.Errorf("armar el movimiento %d: %w", p.MovimientoID, err)}
+		}
+		return b, nil
+	}
+	d, err := h.m.d.FuenteCaja.DatosCierre(ctx, p.TurnoID, p.Hasta)
+	if err != nil {
+		return nil, fmt.Errorf("leer el cierre del turno %d: %w", p.TurnoID, err)
+	}
+	d.Comercio = h.m.d.Comercio
+	d.Tipo = dominio.CierreX
+	if p.Tipo == impresoCierreZ {
+		d.Tipo = dominio.CierreZ
+	}
+	d.Reimpresion = p.Reimpresion
+	b, err := dominio.ImpresoCierre(d, cols)
+	if err != nil {
+		return nil, errPermanente{fmt.Errorf("armar el cierre del turno %d: %w", p.TurnoID, err)}
 	}
 	return b, nil
 }
@@ -244,13 +317,16 @@ func (h *manejador) avisar(estado string, p pedido) {
 		Objeto:        h.objeto,
 		NumeroTicket:  p.NumeroTicket,
 		DispositivoID: p.DispositivoID,
-		Mensaje:       mensaje(h.objeto, estado, p.NumeroTicket),
+		Mensaje:       mensaje(h.objeto, estado, p),
 	})
 }
 
 // mensaje es el texto para el cajero, corto y sin jerga.
-func mensaje(objeto, estado string, numero int64) string {
-	n := strconv.FormatInt(numero, 10)
+func mensaje(objeto, estado string, p pedido) string {
+	n := strconv.FormatInt(p.NumeroTicket, 10)
+	if objeto == ObjetoCaja {
+		return mensajeCaja(estado, p)
+	}
 	if objeto == ObjetoCajon {
 		switch estado {
 		case AvisoReintentando:
@@ -269,4 +345,37 @@ func mensaje(objeto, estado string, numero int64) string {
 	default:
 		return "No se imprimió el ticket Nº " + n + ". Revisá la impresora y apretá P para reimprimir."
 	}
+}
+
+// mensajeCaja nombra el impreso de caja: el aviso sale aunque el evento venza
+// sin leer la fuente (por eso el payload trae movimiento_tipo y turno_id).
+func mensajeCaja(estado string, p pedido) string {
+	var que string
+	switch p.Tipo {
+	case impresoCierreX:
+		que = "el Cierre X"
+	case impresoCierreZ:
+		que = "el Cierre Z Nº " + strconv.FormatInt(p.TurnoID, 10)
+	default:
+		switch p.MovimientoTipo {
+		case "RETIRO":
+			que = "el retiro"
+		case "INGRESO":
+			que = "el ingreso"
+		case "PAGO_PROVEEDOR":
+			que = "el pago a proveedor"
+		default:
+			que = "el movimiento de caja"
+		}
+	}
+	switch estado {
+	case AvisoReintentando:
+		return "No se pudo imprimir " + que + ". Reintentando…"
+	case AvisoOK:
+		return "Se imprimió " + que + "."
+	}
+	if p.Tipo == impresoCierreZ {
+		return "No se imprimió " + que + ". Revisá la impresora y apretá F6 para reimprimir."
+	}
+	return "No se imprimió " + que + ". Revisá la impresora."
 }

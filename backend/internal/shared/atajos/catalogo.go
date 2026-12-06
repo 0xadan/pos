@@ -48,7 +48,7 @@ var catalogo = []Accion{
 	{"fondo_fijo", ModoEscaneo, "Fondo fijo (apertura)", "PC-1", "F"},
 	{"declaracion_caja", ModoEscaneo, "Declaración de caja (arqueo ciego)", "PC-1", "F2"},
 	{"cierre_x", ModoEscaneo, "Cierre X (informe sin cerrar)", "PC-1", "X"},
-	{"cierre_z", ModoEscaneo, "Cierre Z (cierre + backup)", "PC-1", "Z"},
+	{"cierre_z", ModoEscaneo, "Cierre Z", "PC-1", "Z"},
 	{"reimprimir_cierres", ModoEscaneo, "Reimpresión de cierres", "PC-1", "F6"},
 	{"cancelar_ticket", ModoEscaneo, "Cancelar el ticket en curso", "PC-1", "F11"},
 	{"cobro_cuenta_corriente", ModoEscaneo, "Cobro de cuenta corriente", "PC-1", "Alt+W"},

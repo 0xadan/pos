@@ -20,3 +20,5 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0006 | Pendiente 7 resuelto; pendiente 11 abierto hasta cargar los datos reales (10.6) | propuesta | T-PC1-17 |
 | 0007 | Ventana corta ante falla de la impresora (RF-39, RN-13) | propuesta | T-PC1-17 |
 | 0008 | La reimpresión lleva la línea «REIMPRESIÓN» (11.1) | propuesta | T-PC1-17 |
+| 0009 | Apertura del cajón en retiro, ingreso y pago a proveedor (RF-39) | aprobada (2026-12-06), pendiente de aplicar | T-PC1-18 |
+| 0010 | Contenido impreso de los Cierres X y Z y reimpresión `F6` (sec. 11.1) | aprobada (2026-12-06), pendiente de aplicar | T-PC1-18 |

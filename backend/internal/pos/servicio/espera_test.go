@@ -85,7 +85,7 @@ func TestEspera_ExigeTurnoAbierto_Y_Dispositivo(t *testing.T) {
 
 	turnoID := e.abrirTurno()
 	if _, err := e.base.Escritor().ExecContext(t.Context(),
-		"UPDATE caja_turno SET estado = 'CERRADO', cierre = ? WHERE id = ?", db.Fecha(fechaRef), turnoID); err != nil {
+		"UPDATE caja_turno SET estado = 'CERRADO', cierre = ?, esperado_efectivo_centavos = 0, contado_efectivo_centavos = 0, diferencia_centavos = 0 WHERE id = ?", db.Fecha(fechaRef), turnoID); err != nil {
 		t.Fatal(err)
 	}
 	verificarSinTurno("con turno CERRADO")
@@ -560,7 +560,7 @@ func TestEspera_MultiTurnoYMultiUsuario_RF20(t *testing.T) {
 	// Cerrar turno 1 y abrir turno 2.
 	e.reloj.Avanzar(1 * time.Hour)
 	if _, err := e.base.Escritor().ExecContext(t.Context(),
-		"UPDATE caja_turno SET estado = 'CERRADO', cierre = ? WHERE id = ?", db.Fecha(e.reloj.Ahora()), turno1); err != nil {
+		"UPDATE caja_turno SET estado = 'CERRADO', cierre = ?, esperado_efectivo_centavos = 0, contado_efectivo_centavos = 0, diferencia_centavos = 0 WHERE id = ?", db.Fecha(e.reloj.Ahora()), turno1); err != nil {
 		t.Fatal(err)
 	}
 	turno2 := e.abrirTurno()
@@ -584,5 +584,73 @@ func TestEspera_MultiTurnoYMultiUsuario_RF20(t *testing.T) {
 		ret.Venta.DispositivoID != e.caja || !ret.Venta.CreatedAt.Equal(fechaRef) {
 		t.Errorf("identidad alterada al retomar en turno 2: %+v (quiero turno=%d, usuario=%d, disp=%d, created=%v)",
 			ret.Venta, turno1, cajeroID, e.caja, fechaRef)
+	}
+}
+
+// CP-45 RF-20 (T-PC1-18 tanda 2, supuesto 8): un ticket pausado en el turno 1
+// sobrevive al Cierre Z, aparece en Q del turno 2, se retoma y se cobra en
+// efectivo. venta.turno_id sigue siendo 1 y PAGO.turno_id es 2: el esperado
+// del turno 2 lo incluye y el Z del turno 1 no.
+func TestEspera_CobrarPausadaDeTurnoAnterior_CP45(t *testing.T) {
+	e := nuevoEntornoCobro(t)
+	e.cont.ConOutbox(e.outbox)
+	turno1, err := e.cont.TurnoAbierto(t.Context())
+	if err != nil || turno1 == nil {
+		t.Fatalf("turno 1 = %v, %v", turno1, err)
+	}
+	e.prepararProducto("Yerba Playadito 1 kg", 450_000, "7790387000019")
+	e.escanear("7790387000019", 1)
+	pausa, err := e.pos.PausarTicketEnCurso(conCaja(t))
+	if err != nil {
+		t.Fatalf("Pausar: %v", err)
+	}
+
+	// Z del turno 1 con el fondo justo: avisa 1 ticket en espera.
+	e.reloj.Avanzar(time.Hour)
+	z, err := e.cont.CerrarZ(conCaja(t), 2_000_000, 2_000_000)
+	if err != nil {
+		t.Fatalf("CerrarZ: %v", err)
+	}
+	if z.TicketsEnEspera != 1 || z.Resumen.CantidadVentas != 0 {
+		t.Fatalf("Z = en espera %d, ventas %d; quiero 1 y 0", z.TicketsEnEspera, z.Resumen.CantidadVentas)
+	}
+
+	// F: turno 2. Q la muestra; se retoma y se cobra en efectivo.
+	e.reloj.Avanzar(10 * time.Hour)
+	turno2, err := e.cont.AbrirTurno(conCaja(t), 3_000_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lista, err := e.pos.ListarTicketsEnEspera(conCaja(t))
+	if err != nil || len(lista) != 1 || lista[0].ID != pausa.Pausada.ID {
+		t.Fatalf("Q en turno 2 = %+v, %v; quiero la venta %d", lista, err, pausa.Pausada.ID)
+	}
+	if _, err := e.pos.RetomarTicketEnEspera(conCaja(t), pausa.Pausada.ID); err != nil {
+		t.Fatalf("Retomar: %v", err)
+	}
+	res, err := e.pos.CobrarTicket(conCaja(t), servicio.CobrarPedido{Tramos: []dominio.TramoCobro{
+		{Medio: dominio.MedioEfectivo, MontoCentavos: 450_000, EfectivoRecibidoCentavos: cent(500_000)},
+	}})
+	if err != nil {
+		t.Fatalf("CobrarTicket de un pausado del turno anterior: %v", err)
+	}
+	if res.Venta.ID != pausa.Pausada.ID || res.Venta.Estado != dominio.VentaConfirmada || res.Venta.TurnoID != turno1.ID {
+		t.Fatalf("venta = id %d estado %s turno %d; quiero %d Confirmada del turno %d", res.Venta.ID, res.Venta.Estado, res.Venta.TurnoID, pausa.Pausada.ID, turno1.ID)
+	}
+	if n := e.contar("SELECT count(*) FROM pago WHERE venta_id = ? AND turno_id = ? AND medio = 'EFECTIVO' AND monto_centavos = 450000", res.Venta.ID, turno2.ID); n != 1 {
+		t.Fatalf("pagos en el turno 2 = %d; quiero 1", n)
+	}
+
+	esp, err := e.cont.EfectivoEsperadoTurnoAbierto(t.Context())
+	if err != nil || esp.TurnoID != turno2.ID || esp.EsperadoEfectivoCentavos != dinero.Centavos(3_450_000) {
+		t.Fatalf("esperado turno 2 = %+v, %v; quiero 3450000 (30.000 + 4.500)", esp, err)
+	}
+	cierres, err := e.cont.ListarCierres(t.Context(), 10)
+	if err != nil || len(cierres) != 1 || cierres[0].TurnoID != turno1.ID || cierres[0].EsperadoCentavos != 2_000_000 {
+		t.Fatalf("Z del turno 1 = %+v, %v; quiero esperado 2000000 (sin la venta cobrada después)", cierres, err)
+	}
+	imp, err := e.cont.ImpresionCierre(t.Context(), turno1.ID, nil)
+	if err != nil || imp.Resumen.CantidadVentas != 0 || imp.Resumen.Componentes.PagosEfectivoVentasCentavos != 0 {
+		t.Fatalf("resumen del turno 1 = %+v, %v; quiero sin ventas", imp.Resumen, err)
 	}
 }

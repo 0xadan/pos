@@ -23,7 +23,14 @@
 //     'billete_1000' | 'billete_2000' | 'billete_10000' | 'billete_20000' |
 //     'justo' | 'confirmar_imprimir' |
 //     'reimprimir_ultimo' |          // T-PC1-17: P en Escaneo (RF-47)
-//     'no_disponible' | 'ninguna'   // T-PC1-11..T-PC1-17
+//     // T-PC1-18 (RF-20, RF-50, RF-69, HU-18, HU-20, CP-45; bloque al final):
+//     'abrir_retiro' | 'abrir_ingreso' | 'abrir_pago_proveedor' |   // R, Alt+I, Y
+//     'abrir_declaracion' | 'abrir_cierre_x' | 'abrir_cierre_z' |  // F2, X, Z
+//     'avisar_ticket_en_curso' |     // Z con un ticket en curso con ítems
+//     'abrir_reimprimir_cierre' |    // F6 en Escaneo, con o sin turno
+//     'cierre_anterior' | 'cierre_siguiente' |       // ↑/↓ en el modal F6
+//     'proveedor_anterior' | 'proveedor_siguiente' | // ↑/↓ en el modal Y
+//     'no_disponible' | 'ninguna'   // T-PC1-11..T-PC1-18
 //   export interface TeclaCaja extends EventoTecla { repeat: boolean }   // EventoTecla de ./teclasVerificar
 //   export interface ContextoCaja {
 //     turno: 'cargando' | 'sin_turno' | 'abierto' | 'error'
@@ -46,6 +53,10 @@
 //     cancelarAbierto?: boolean // el modal abierto es ModalCancelarTicket F11 (T-PC1-16, va con modalAbierto: true)
 //     fiadoHabilitado?: boolean // feature flag fiado_enabled (default true si se omite; T-PC1-15)
 //     enRafaga?: boolean       // el detector del lector marcó la tecla como parte de una ráfaga
+//     // T-PC1-18:
+//     ticketConItems?: boolean // el ticket en curso tiene ítems activos (Z avisa en lugar de abrir)
+//     pagoProveedorAbierto?: boolean     // el modal abierto es Pago a proveedor Y (va con modalAbierto: true)
+//     reimprimirCierreAbierto?: boolean  // el modal abierto es Reimprimir cierre F6 (va con modalAbierto: true)
 //   }
 //   // frontend/src/teclado/acciones.ts:
 //   export const ACCIONES_IMPLEMENTADAS: ReadonlySet<string>
@@ -55,6 +66,8 @@
 //     // en T-PC1-15 suma: asignar_cliente, cobro_cuenta_corriente
 //     // en T-PC1-16 suma: cobrar, cancelar_ticket, billete_1000, billete_2000, billete_10000, billete_20000, justo, confirmar_imprimir
 //     // en T-PC1-17 suma: reimprimir_ultimo (abrir_cajon G y reimprimir_cierres F6 siguen sin hacer)
+//     // en T-PC1-18 suma: retiro, pago_proveedores, ingreso_valores, declaracion_caja, cierre_x,
+//     //   cierre_z, reimprimir_cierres (abrir_cajon G sigue sin hacer, T-PC1-19)
 //   export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja
 //   export function pestanaDeAccion(accion: string): number | null // 0..4 para panel_pestana_1..5
 //   // T-PC1-10 / T-PC1-12 (RF-27, Sección 5, CP-01, RN-20, RF-63, RNF-12):
@@ -434,6 +447,14 @@ describe('teclado caja: acciones implementadas en T-PC1-16', () => {
         'reimprimir_ultimo',
         'ver_espera',
         'volver',
+        // T-PC1-18 (dev, contrato de la tanda 3): movimientos y cierres.
+        'retiro',
+        'ingreso_valores',
+        'pago_proveedores',
+        'declaracion_caja',
+        'cierre_x',
+        'cierre_z',
+        'reimprimir_cierres',
       ].sort(),
     )
   })
@@ -509,11 +530,11 @@ describe('teclado caja: teclas todavía no disponibles', () => {
   it('comandos de PC-1 sin hacer y de otras etapas avisan', () => {
     const teclas: TeclaCaja[] = [
       // T-PC1-17: sale t('p') (reimprimir_ultimo ya está implementada; ver su bloque).
-      t('r'), t('e'), t('d'), t('g'), t('y'), t('x'), t('z'),
+      // T-PC1-18: salen R, Y, X, Z, F2, F6 y Alt+I (implementadas; ver su bloque).
+      t('e'), t('d'), t('g'),
       t('c'), // PC-3
       t('u'), // PC-4
-      t('F2'), t('F6'),
-      t('e', { alt: true }), t('t', { alt: true }), t('z', { alt: true }), t('i', { alt: true }),
+      t('e', { alt: true }), t('t', { alt: true }), t('z', { alt: true }),
     ]
     for (const k of teclas) {
       expect(accionCaja(k, ESCANEO), JSON.stringify(k)).toBe('no_disponible')
@@ -625,7 +646,8 @@ describe('teclado caja: letra dentro de una ráfaga del lector', () => {
     expect(accionCaja(t('h'), { ...ESCANEO, enRafaga: false })).toBe('abrir_ayuda')
     expect(accionCaja(t('m'), { ...ESCANEO, enRafaga: false })).toBe('abrir_busqueda')
     expect(accionCaja(t('f'), { ...ESCANEO, turno: 'sin_turno', enRafaga: false })).toBe('abrir_modal')
-    expect(accionCaja(t('r'), { ...ESCANEO, enRafaga: false })).toBe('no_disponible')
+    // T-PC1-18: R ya abre el retiro (antes avisaba «no disponible»).
+    expect(accionCaja(t('r'), { ...ESCANEO, enRafaga: false })).toBe('abrir_retiro')
   })
 })
 
@@ -1110,10 +1132,10 @@ describe('teclado caja: cobro Espacio/ModalCobro y cancelar F11 (T-PC1-16)', () 
 // modales no es comando, salvo en el cobro, donde P sigue siendo
 // confirmar_imprimir (RF-67, sin cambios).
 describe('teclado caja: P reimprime el último ticket (T-PC1-17)', () => {
-  it('reimprimir_ultimo está en ACCIONES_IMPLEMENTADAS; abrir_cajon (G) y reimprimir_cierres (F6) no', () => {
+  // T-PC1-18 cambia a propósito esta aserción: reimprimir_cierres (F6) ya está.
+  it('reimprimir_ultimo está en ACCIONES_IMPLEMENTADAS; abrir_cajon (G) no', () => {
     expect(ACCIONES_IMPLEMENTADAS.has('reimprimir_ultimo')).toBe(true)
     expect(ACCIONES_IMPLEMENTADAS.has('abrir_cajon')).toBe(false)
-    expect(ACCIONES_IMPLEMENTADAS.has('reimprimir_cierres')).toBe(false)
   })
 
   it('p, P (Bloq Mayús) y Shift+P en Escaneo → reimprimir_ultimo', () => {
@@ -1161,9 +1183,9 @@ describe('teclado caja: P reimprime el último ticket (T-PC1-17)', () => {
     expect(accionCaja(t('p'), { ...cobro, cobroPaso: 'fiado' })).toBe('confirmar_imprimir')
   })
 
-  it('G (abrir_cajon) y F6 (reimprimir_cierres) siguen sin estar disponibles', () => {
+  // T-PC1-18 cambia a propósito esta aserción: F6 abre la reimpresión de cierres.
+  it('G (abrir_cajon) sigue sin estar disponible', () => {
     expect(accionCaja(t('g'), ESCANEO)).toBe('no_disponible')
-    expect(accionCaja(t('F6'), ESCANEO)).toBe('no_disponible')
   })
 
   it('RF-27: sigue al mapa si se reasigna reimprimir_ultimo', () => {
@@ -1173,5 +1195,183 @@ describe('teclado caja: P reimprime el último ticket (T-PC1-17)', () => {
     expect(accionCaja(t('p'), ctx)).toBe('ninguna')
     // El P del cobro no depende de reimprimir_ultimo.
     expect(accionCaja(t('p'), { ...ctx, modalAbierto: true, cobroAbierto: true, cobroPaso: 'efectivo' })).toBe('confirmar_imprimir')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// T-PC1-18: movimientos y cierres de caja (R retiro, Alt+I ingreso, Y pago a
+// proveedor, F2 declaración, X Cierre X, Z Cierre Z, F6 reimprimir cierre).
+// ---------------------------------------------------------------------------
+
+// RF-20 RF-50 RF-69 RN-15 Sec. 5, @PC-1 HU-18 HU-20, supuestos 2, 6 y 12 de
+// 02-plan.md: en Escaneo con turno abierto R, Alt+I, Y, F2, X y Z abren su
+// modal; con un ticket en curso también (no lo tocan), salvo Z, que avisa
+// «Cobrá, cancelá o poné en espera el ticket antes de cerrar.». F6 anda con y
+// sin turno (como P). Sin turno, las demás siguen como hoy (nada). En el modal
+// de efectivo F6 sigue siendo el billete de $2.000 (RF-67). En Búsqueda las
+// letras escriben (CP-25).
+describe('teclado caja: movimientos y cierres de caja (T-PC1-18)', () => {
+  const ABRE: Array<[string, TeclaCaja, string]> = [
+    ['R retiro', t('r'), 'abrir_retiro'],
+    ['R con Bloq Mayús', t('R'), 'abrir_retiro'],
+    ['Shift+R', t('R', { shift: true }), 'abrir_retiro'],
+    ['Alt+I ingreso de valores', t('i', { alt: true }), 'abrir_ingreso'],
+    ['Alt+I con Bloq Mayús', t('I', { alt: true }), 'abrir_ingreso'],
+    ['Y pago a proveedor', t('y'), 'abrir_pago_proveedor'],
+    ['F2 declaración de caja', t('F2'), 'abrir_declaracion'],
+    ['X Cierre X', t('x'), 'abrir_cierre_x'],
+    ['Z Cierre Z', t('z'), 'abrir_cierre_z'],
+    ['Z con Bloq Mayús', t('Z'), 'abrir_cierre_z'],
+    ['F6 reimprimir cierre', t('F6'), 'abrir_reimprimir_cierre'],
+  ]
+
+  it('las 7 acciones están en ACCIONES_IMPLEMENTADAS; abrir_cajon (G) no', () => {
+    for (const acc of [
+      'retiro',
+      'pago_proveedores',
+      'ingreso_valores',
+      'declaracion_caja',
+      'cierre_x',
+      'cierre_z',
+      'reimprimir_cierres',
+    ]) {
+      expect(ACCIONES_IMPLEMENTADAS.has(acc), acc).toBe(true)
+    }
+    expect(ACCIONES_IMPLEMENTADAS.has('abrir_cajon')).toBe(false)
+  })
+
+  for (const [nombre, tecla, quiero] of ABRE) {
+    it(`${nombre} en Escaneo con turno → ${quiero}`, () => {
+      expect(accionCaja(tecla, ESCANEO)).toBe(quiero)
+    })
+  }
+
+  it('supuesto 12: con un ticket en curso R, Alt+I, Y, F2, X y F6 abren igual (no tocan el ticket)', () => {
+    const conTicket: ContextoCaja = { ...ESCANEO, ticketConItems: true, hayEntrada: true }
+    expect(accionCaja(t('r'), conTicket)).toBe('abrir_retiro')
+    expect(accionCaja(t('i', { alt: true }), conTicket)).toBe('abrir_ingreso')
+    expect(accionCaja(t('y'), conTicket)).toBe('abrir_pago_proveedor')
+    expect(accionCaja(t('F2'), conTicket)).toBe('abrir_declaracion')
+    expect(accionCaja(t('x'), conTicket)).toBe('abrir_cierre_x')
+    expect(accionCaja(t('F6'), conTicket)).toBe('abrir_reimprimir_cierre')
+  })
+
+  it('supuesto 2: Z con un ticket en curso con ítems avisa y no abre; con el ticket vacío abre', () => {
+    expect(accionCaja(t('z'), { ...ESCANEO, ticketConItems: true })).toBe('avisar_ticket_en_curso')
+    expect(accionCaja(t('Z', { shift: true }), { ...ESCANEO, ticketConItems: true })).toBe('avisar_ticket_en_curso')
+    expect(accionCaja(t('z'), { ...ESCANEO, ticketConItems: false })).toBe('abrir_cierre_z')
+  })
+
+  it('supuesto 6: F6 anda sin turno (y con un aviso visible); mientras carga o con error, no', () => {
+    expect(accionCaja(t('F6'), { ...ESCANEO, turno: 'sin_turno' })).toBe('abrir_reimprimir_cierre')
+    expect(accionCaja(t('F6'), { ...ESCANEO, aviso: true })).toBe('abrir_reimprimir_cierre')
+    expect(accionCaja(t('F6'), { ...ESCANEO, turno: 'cargando' })).toBe('ninguna')
+    expect(accionCaja(t('F6'), { ...ESCANEO, turno: 'error' })).toBe('ninguna')
+  })
+
+  it('RF-20: sin turno (o cargando, o con error) R, Alt+I, Y, F2, X y Z no hacen nada', () => {
+    for (const turno of ['sin_turno', 'cargando', 'error'] as const) {
+      for (const k of [t('r'), t('i', { alt: true }), t('y'), t('F2'), t('x'), t('z')]) {
+        expect(accionCaja(k, { ...ESCANEO, turno }), `${turno} ${JSON.stringify(k)}`).toBe('ninguna')
+      }
+    }
+  })
+
+  it('repetidas, en ráfaga del lector, con Ctrl/Meta o sin mapa, no', () => {
+    for (const [, tecla] of ABRE) {
+      const k = JSON.stringify(tecla)
+      expect(accionCaja({ ...tecla, repeat: true }, ESCANEO), `repeat ${k}`).toBe('ninguna')
+      expect(accionCaja({ ...tecla, ctrlKey: true }, ESCANEO), `ctrl ${k}`).toBe('ninguna')
+      expect(accionCaja({ ...tecla, metaKey: true }, ESCANEO), `meta ${k}`).toBe('ninguna')
+      expect(accionCaja(tecla, { ...ESCANEO, mapa: null }), `sin mapa ${k}`).toBe('ninguna')
+    }
+    for (const k of [t('r'), t('y'), t('x'), t('z'), t('R'), t('Z')]) {
+      expect(accionCaja(k, { ...ESCANEO, enRafaga: true }), `ráfaga ${k.key}`).toBe('ninguna')
+    }
+  })
+
+  it('Alt+R, Alt+Y y Alt+X no son estas acciones; I sola no es ingreso', () => {
+    expect(accionCaja(t('r', { alt: true }), ESCANEO)).toBe('ninguna')
+    expect(accionCaja(t('y', { alt: true }), ESCANEO)).toBe('ninguna')
+    expect(accionCaja(t('x', { alt: true }), ESCANEO)).toBe('ninguna')
+    expect(accionCaja(t('i'), ESCANEO)).toBe('ninguna')
+  })
+
+  it('CP-25 RN-15: en Búsqueda r, y, x, z escriben; F2, F6 y Alt+I no abren nada', () => {
+    for (const k of [t('r'), t('y'), t('x'), t('z'), t('R', { shift: true }), t('F2'), t('F6'), t('i', { alt: true })]) {
+      expect(accionCaja(k, BUSQUEDA), JSON.stringify(k)).toBe('ninguna')
+    }
+  })
+
+  it('RF-67: en el modal de efectivo F6 sigue siendo el billete de $2.000; en el selector y el PIN, nada', () => {
+    const cobro: ContextoCaja = { ...ESCANEO, modalAbierto: true, cobroAbierto: true }
+    expect(accionCaja(t('F6'), { ...cobro, cobroPaso: 'efectivo' })).toBe('billete_2000')
+    expect(accionCaja(t('F6'), { ...cobro, cobroPaso: 'fiado' })).toBe('billete_2000')
+    expect(accionCaja(t('F6'), { ...cobro, cobroPaso: 'selector' })).toBe('ninguna')
+    expect(accionCaja(t('F6'), { ...cobro, cobroPaso: 'pin' })).toBe('ninguna')
+    expect(accionCaja(t('F6'), { ...cobro, cobroPaso: 'efectivo', turno: 'sin_turno' })).toBe('billete_2000')
+  })
+
+  it('RN-15: en los modales de caja (R, Alt+I, F2, X, Z) las letras y las teclas de caja no son comandos; Enter confirma y Esc/Alt+V cancelan', () => {
+    const modal: ContextoCaja = { ...ESCANEO, modalAbierto: true }
+    for (const k of [t('r'), t('y'), t('x'), t('z'), t('a'), t('p'), t('F2'), t('F6'), t('i', { alt: true }), t('F11'), t(' ')]) {
+      expect(accionCaja(k, modal), JSON.stringify(k)).toBe('ninguna')
+    }
+    expect(accionCaja(t('Enter'), modal)).toBe('confirmar')
+    expect(accionCaja(t('Escape'), modal)).toBe('cancelar')
+    expect(accionCaja(t('v', { alt: true }), modal)).toBe('cancelar')
+    // Mientras espera la respuesta del backend (doble Enter, riesgo del plan): nada.
+    expect(accionCaja(t('Enter'), { ...modal, enviando: true })).toBe('ninguna')
+    expect(accionCaja(t('Escape'), { ...modal, enviando: true })).toBe('ninguna')
+    expect(accionCaja(t('Enter', { repeat: true }), modal)).toBe('ninguna')
+  })
+
+  it('modal Y (pago a proveedor): ↑/↓ mueven la selección; las letras escriben el filtro', () => {
+    const y: ContextoCaja = { ...ESCANEO, modalAbierto: true, pagoProveedorAbierto: true }
+    expect(accionCaja(t('ArrowUp'), y)).toBe('proveedor_anterior')
+    expect(accionCaja(t('ArrowDown'), y)).toBe('proveedor_siguiente')
+    expect(accionCaja(t('ArrowDown', { repeat: true }), y)).toBe('proveedor_siguiente')
+    for (const k of [t('d'), t('y'), t('r'), t('s'), t('u'), t('F6')]) {
+      expect(accionCaja(k, y), k.key).toBe('ninguna')
+    }
+    expect(accionCaja(t('Enter'), y)).toBe('confirmar')
+    expect(accionCaja(t('Escape'), y)).toBe('cancelar')
+    expect(accionCaja(t('ArrowDown'), { ...y, enviando: true })).toBe('ninguna')
+    // Sin el flag, ↑/↓ en un modal genérico no son de proveedor.
+    expect(accionCaja(t('ArrowDown'), { ...ESCANEO, modalAbierto: true })).toBe('ninguna')
+  })
+
+  it('modal F6 (reimprimir cierre): ↑/↓ mueven la selección, Enter reimprime, Esc cierra; también sin turno', () => {
+    const f6: ContextoCaja = { ...ESCANEO, modalAbierto: true, reimprimirCierreAbierto: true }
+    for (const ctx of [f6, { ...f6, turno: 'sin_turno' as const }]) {
+      expect(accionCaja(t('ArrowUp'), ctx)).toBe('cierre_anterior')
+      expect(accionCaja(t('ArrowDown'), ctx)).toBe('cierre_siguiente')
+      expect(accionCaja(t('Enter'), ctx)).toBe('confirmar')
+      expect(accionCaja(t('Escape'), ctx)).toBe('cancelar')
+      expect(accionCaja(t('F6'), ctx)).toBe('ninguna')
+      expect(accionCaja(t('p'), ctx)).toBe('ninguna')
+    }
+    expect(accionCaja(t('Enter'), { ...f6, enviando: true })).toBe('ninguna')
+    expect(accionCaja(t('ArrowUp'), { ...f6, enviando: true })).toBe('ninguna')
+  })
+
+  it('RF-27: siguen al mapa si se reasignan (retiro → Alt+R, cierre_z → F9, reimprimir_cierres → F10)', () => {
+    const reasignado = crearMapa(
+      ATAJOS.map((a) => {
+        if (a.accion === 'retiro') return { ...a, tecla: 'Alt+R' }
+        if (a.accion === 'cierre_z') return { ...a, tecla: 'F9' }
+        if (a.accion === 'reimprimir_cierres') return { ...a, tecla: 'F10' }
+        return a
+      }),
+    )
+    const ctx: ContextoCaja = { ...ESCANEO, mapa: reasignado }
+    expect(accionCaja(t('r', { alt: true }), ctx)).toBe('abrir_retiro')
+    expect(accionCaja(t('r'), ctx)).toBe('ninguna')
+    expect(accionCaja(t('F9'), ctx)).toBe('abrir_cierre_z')
+    expect(accionCaja(t('z'), ctx)).toBe('ninguna')
+    expect(accionCaja(t('F10'), { ...ctx, turno: 'sin_turno' })).toBe('abrir_reimprimir_cierre')
+    expect(accionCaja(t('F6'), ctx)).toBe('ninguna')
+    // El billete de $2.000 del cobro no depende de reimprimir_cierres.
+    expect(accionCaja(t('F6'), { ...ctx, modalAbierto: true, cobroAbierto: true, cobroPaso: 'efectivo' })).toBe('billete_2000')
   })
 })

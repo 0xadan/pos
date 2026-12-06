@@ -138,14 +138,50 @@ type Deudor struct {
 	DiasDeuda        int
 }
 
-// EfectivoEsperadoTurno resume la fórmula RN-22 para un turno.
+// EfectivoEsperadoTurno resume la fórmula RN-22 para un turno. El total
+// sale de CalcularEsperado: armarlo con NuevoEfectivoEsperadoTurno.
 type EfectivoEsperadoTurno struct {
 	TurnoID                      int64
 	FondoFijoCentavos            dinero.Centavos
 	PagosEfectivoVentasCentavos  dinero.Centavos
 	CobrosCCEfectivoCentavos     dinero.Centavos
+	IngresosCentavos             dinero.Centavos
+	RetirosCentavos              dinero.Centavos
+	PagosProveedorCentavos       dinero.Centavos
+	GastosCentavos               dinero.Centavos
 	DevolucionesEfectivoCentavos dinero.Centavos
 	EsperadoEfectivoCentavos     dinero.Centavos
+}
+
+// NuevoEfectivoEsperadoTurno arma el resumen RN-22 del turno con el total
+// calculado por CalcularEsperado (una sola fórmula para F2, Z y la API).
+func NuevoEfectivoEsperadoTurno(turnoID int64, c ComponentesEsperado) EfectivoEsperadoTurno {
+	return EfectivoEsperadoTurno{
+		TurnoID:                      turnoID,
+		FondoFijoCentavos:            c.FondoFijoCentavos,
+		PagosEfectivoVentasCentavos:  c.PagosEfectivoVentasCentavos,
+		CobrosCCEfectivoCentavos:     c.CobrosCCEfectivoCentavos,
+		IngresosCentavos:             c.IngresosCentavos,
+		RetirosCentavos:              c.RetirosCentavos,
+		PagosProveedorCentavos:       c.PagosProveedorCentavos,
+		GastosCentavos:               c.GastosCentavos,
+		DevolucionesEfectivoCentavos: c.DevolucionesEfectivoCentavos,
+		EsperadoEfectivoCentavos:     CalcularEsperado(c),
+	}
+}
+
+// Componentes devuelve las componentes RN-22 del resumen.
+func (e EfectivoEsperadoTurno) Componentes() ComponentesEsperado {
+	return ComponentesEsperado{
+		FondoFijoCentavos:            e.FondoFijoCentavos,
+		PagosEfectivoVentasCentavos:  e.PagosEfectivoVentasCentavos,
+		CobrosCCEfectivoCentavos:     e.CobrosCCEfectivoCentavos,
+		IngresosCentavos:             e.IngresosCentavos,
+		RetirosCentavos:              e.RetirosCentavos,
+		PagosProveedorCentavos:       e.PagosProveedorCentavos,
+		GastosCentavos:               e.GastosCentavos,
+		DevolucionesEfectivoCentavos: e.DevolucionesEfectivoCentavos,
+	}
 }
 
 // PedidoCobroCC es el pedido para cobrar deuda en efectivo en cuenta corriente.

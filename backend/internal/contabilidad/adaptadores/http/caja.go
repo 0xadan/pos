@@ -1,0 +1,239 @@
+package http
+
+import (
+	"net/http"
+	"strconv"
+	"time"
+
+	"pos/backend/internal/contabilidad/dominio"
+	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/servidor"
+)
+
+// Movimientos y cierres de caja (plan T-PC1-18, "API"). El Cierre X nunca
+// devuelve el esperado ni la diferencia: aparecen recién al declarar (F2, Z).
+
+var (
+	errCuerpoMovimiento = dominio.DatosInvalidos("Revisá los datos del movimiento.")
+	errCuerpoCierre     = dominio.DatosInvalidos("Revisá los datos del cierre.")
+)
+
+type movimientoEntrada struct {
+	Tipo          string  `json:"tipo"`
+	MontoCentavos *int64  `json:"monto_centavos"`
+	Concepto      *string `json:"concepto"`
+	ProveedorID   *int64  `json:"proveedor_id"`
+}
+
+type movimientoSalida struct {
+	ID              int64   `json:"id"`
+	Tipo            string  `json:"tipo"`
+	MontoCentavos   int64   `json:"monto_centavos"`
+	Concepto        *string `json:"concepto"`
+	ProveedorID     *int64  `json:"proveedor_id"`
+	ProveedorNombre *string `json:"proveedor_nombre"`
+	FechaHora       string  `json:"fecha_hora"`
+}
+
+func salidaMovimiento(m dominio.DetalleMovimiento) movimientoSalida {
+	return movimientoSalida{
+		ID: m.ID, Tipo: string(m.Tipo), MontoCentavos: int64(m.MontoCentavos), Concepto: m.Concepto,
+		ProveedorID: m.ProveedorID, ProveedorNombre: m.ProveedorNombre, FechaHora: db.Fecha(m.FechaHora),
+	}
+}
+
+type medioSalida struct {
+	Medio         string `json:"medio"`
+	MontoCentavos int64  `json:"monto_centavos"`
+}
+
+// resumenSalida es el resumen del turno, sin esperado ni diferencia.
+type resumenSalida struct {
+	TurnoID                      int64              `json:"turno_id"`
+	Apertura                     string             `json:"apertura"`
+	Hasta                        string             `json:"hasta"`
+	Operador                     string             `json:"operador"`
+	CantidadVentas               int                `json:"cantidad_ventas"`
+	FondoFijoCentavos            int64              `json:"fondo_fijo_centavos"`
+	VentasPorMedio               []medioSalida      `json:"ventas_por_medio"`
+	CobrosCCEfectivoCentavos     int64              `json:"cobros_cc_efectivo_centavos"`
+	IngresosCentavos             int64              `json:"ingresos_centavos"`
+	RetirosCentavos              int64              `json:"retiros_centavos"`
+	PagosProveedorCentavos       int64              `json:"pagos_proveedor_centavos"`
+	GastosCentavos               int64              `json:"gastos_centavos"`
+	DevolucionesEfectivoCentavos int64              `json:"devoluciones_efectivo_centavos"`
+	Movimientos                  []movimientoSalida `json:"movimientos"`
+}
+
+func salidaResumen(r dominio.ResumenTurno) resumenSalida {
+	c := r.Componentes
+	out := resumenSalida{
+		TurnoID: r.TurnoID, Apertura: db.Fecha(r.Apertura), Hasta: db.Fecha(r.Hasta), Operador: r.Operador,
+		CantidadVentas: r.CantidadVentas, FondoFijoCentavos: int64(c.FondoFijoCentavos),
+		VentasPorMedio:               make([]medioSalida, 0, len(r.VentasPorMedio)),
+		CobrosCCEfectivoCentavos:     int64(c.CobrosCCEfectivoCentavos),
+		IngresosCentavos:             int64(c.IngresosCentavos),
+		RetirosCentavos:              int64(c.RetirosCentavos),
+		PagosProveedorCentavos:       int64(c.PagosProveedorCentavos),
+		GastosCentavos:               int64(c.GastosCentavos),
+		DevolucionesEfectivoCentavos: int64(c.DevolucionesEfectivoCentavos),
+		Movimientos:                  make([]movimientoSalida, 0, len(r.Movimientos)),
+	}
+	for _, v := range r.VentasPorMedio {
+		out.VentasPorMedio = append(out.VentasPorMedio, medioSalida{Medio: v.Medio, MontoCentavos: int64(v.MontoCentavos)})
+	}
+	for _, m := range r.Movimientos {
+		out.Movimientos = append(out.Movimientos, salidaMovimiento(m))
+	}
+	return out
+}
+
+func (m *manejador) registrarMovimiento(w http.ResponseWriter, r *http.Request) {
+	var e movimientoEntrada
+	if err := servidor.LeerJSON(w, r, &e); err != nil {
+		m.responderFallo(w, r, errCuerpoMovimiento)
+		return
+	}
+	var monto dinero.Centavos
+	if e.MontoCentavos != nil {
+		monto = dinero.Centavos(*e.MontoCentavos)
+	}
+	mov, err := m.svc.RegistrarMovimiento(r.Context(), dominio.PedidoMovimiento{
+		Tipo: dominio.TipoMovimiento(e.Tipo), MontoCentavos: monto, Concepto: e.Concepto, ProveedorID: e.ProveedorID,
+	})
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusCreated, salidaMovimiento(mov))
+}
+
+type cierreXEntrada struct {
+	Imprimir bool       `json:"imprimir"`
+	Hasta    *time.Time `json:"hasta"`
+}
+
+type cierreXSalida struct {
+	TurnoID int64         `json:"turno_id"`
+	Hasta   string        `json:"hasta"`
+	Resumen resumenSalida `json:"resumen"`
+}
+
+func (m *manejador) cierreX(w http.ResponseWriter, r *http.Request) {
+	var e cierreXEntrada
+	if err := servidor.LeerJSON(w, r, &e); err != nil {
+		m.responderFallo(w, r, errCuerpoCierre)
+		return
+	}
+	res, err := m.svc.CierreX(r.Context(), e.Imprimir, e.Hasta)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, cierreXSalida{TurnoID: res.TurnoID, Hasta: db.Fecha(res.Hasta), Resumen: salidaResumen(res)})
+}
+
+type previaEntrada struct {
+	ContadoEfectivoCentavos *int64 `json:"contado_efectivo_centavos"`
+}
+
+type previaSalida struct {
+	Resumen                  resumenSalida `json:"resumen"`
+	EsperadoEfectivoCentavos int64         `json:"esperado_efectivo_centavos"`
+	ContadoEfectivoCentavos  int64         `json:"contado_efectivo_centavos"`
+	DiferenciaCentavos       int64         `json:"diferencia_centavos"`
+}
+
+func (m *manejador) previaZ(w http.ResponseWriter, r *http.Request) {
+	var e previaEntrada
+	if err := servidor.LeerJSON(w, r, &e); err != nil || e.ContadoEfectivoCentavos == nil {
+		m.responderFallo(w, r, dominio.ErrContadoInvalido)
+		return
+	}
+	p, err := m.svc.PreviaZ(r.Context(), dinero.Centavos(*e.ContadoEfectivoCentavos))
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, previaSalida{
+		Resumen: salidaResumen(p.Resumen), EsperadoEfectivoCentavos: int64(p.EsperadoCentavos),
+		ContadoEfectivoCentavos: int64(p.ContadoCentavos), DiferenciaCentavos: int64(p.DiferenciaCentavos),
+	})
+}
+
+type cierreZEntrada struct {
+	ContadoEfectivoCentavos *int64 `json:"contado_efectivo_centavos"`
+	EsperadoVistoCentavos   *int64 `json:"esperado_visto_centavos"`
+}
+
+type cierreZSalida struct {
+	TurnoID                  int64         `json:"turno_id"`
+	Resumen                  resumenSalida `json:"resumen"`
+	EsperadoEfectivoCentavos int64         `json:"esperado_efectivo_centavos"`
+	ContadoEfectivoCentavos  int64         `json:"contado_efectivo_centavos"`
+	DiferenciaCentavos       int64         `json:"diferencia_centavos"`
+	Cierre                   string        `json:"cierre"`
+	TicketsEnEspera          int           `json:"tickets_en_espera"`
+}
+
+func (m *manejador) cierreZ(w http.ResponseWriter, r *http.Request) {
+	var e cierreZEntrada
+	if err := servidor.LeerJSON(w, r, &e); err != nil || e.ContadoEfectivoCentavos == nil || e.EsperadoVistoCentavos == nil {
+		m.responderFallo(w, r, errCuerpoCierre)
+		return
+	}
+	z, err := m.svc.CerrarZ(r.Context(), dinero.Centavos(*e.ContadoEfectivoCentavos), dinero.Centavos(*e.EsperadoVistoCentavos))
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, cierreZSalida{
+		TurnoID: z.Resumen.TurnoID, Resumen: salidaResumen(z.Resumen),
+		EsperadoEfectivoCentavos: int64(z.EsperadoCentavos), ContadoEfectivoCentavos: int64(z.ContadoCentavos),
+		DiferenciaCentavos: int64(z.DiferenciaCentavos), Cierre: db.Fecha(z.Cierre), TicketsEnEspera: z.TicketsEnEspera,
+	})
+}
+
+type cierreSalida struct {
+	TurnoID            int64  `json:"turno_id"`
+	Apertura           string `json:"apertura"`
+	Cierre             string `json:"cierre"`
+	DiferenciaCentavos int64  `json:"diferencia_centavos"`
+}
+
+func (m *manejador) listarCierres(w http.ResponseWriter, r *http.Request) {
+	limite := 0
+	if raw := r.URL.Query().Get("limite"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n <= 0 {
+			m.responderFallo(w, r, dominio.DatosInvalidos("El límite tiene que ser un número mayor que cero."))
+			return
+		}
+		limite = n
+	}
+	l, err := m.svc.ListarCierres(r.Context(), limite)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	out := make([]cierreSalida, 0, len(l))
+	for _, c := range l {
+		out = append(out, cierreSalida{TurnoID: c.TurnoID, Apertura: db.Fecha(c.Apertura), Cierre: db.Fecha(c.Cierre),
+			DiferenciaCentavos: int64(c.DiferenciaCentavos)})
+	}
+	servidor.ResponderJSON(w, http.StatusOK, out)
+}
+
+func (m *manejador) reimprimirCierre(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		m.responderFallo(w, r, dominio.ErrCierreNoExiste)
+		return
+	}
+	if err := m.svc.ReimprimirCierre(r.Context(), id); err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusAccepted)
+}

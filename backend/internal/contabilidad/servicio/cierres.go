@@ -1,0 +1,288 @@
+package servicio
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"pos/backend/internal/contabilidad/dominio"
+	"pos/backend/internal/shared/auditoria"
+	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/sesion"
+)
+
+// limiteCierres es cuántos Z lista F6 si no se pide otro número (supuesto 6).
+const (
+	limiteCierres    = 10
+	limiteCierresMax = 100
+)
+
+type detalleCierreX struct {
+	TurnoID int64  `json:"turno_id"`
+	Hasta   string `json:"hasta"`
+	Impreso bool   `json:"impreso"`
+}
+
+type detalleCierreZ struct {
+	TurnoID                  int64           `json:"turno_id"`
+	EsperadoEfectivoCentavos dinero.Centavos `json:"esperado_efectivo_centavos"`
+	ContadoEfectivoCentavos  dinero.Centavos `json:"contado_efectivo_centavos"`
+	DiferenciaCentavos       dinero.Centavos `json:"diferencia_centavos"`
+	Pausadas                 int             `json:"pausadas"`
+}
+
+type detalleReimpresion struct {
+	TurnoID int64 `json:"turno_id"`
+}
+
+func validarContado(c dinero.Centavos) error {
+	if c < 0 || c > dinero.MaxImporteCentavos {
+		return dominio.ErrContadoInvalido
+	}
+	return nil
+}
+
+// CierreX devuelve el resumen del turno abierto hasta "hasta" (nil = ahora),
+// sin esperado ni diferencia (supuesto 1). Lo audita como CIERRE_X y, si
+// imprimir, publica el impreso con ese mismo corte (supuesto 14).
+func (s *Servicio) CierreX(ctx context.Context, imprimir bool, hasta *time.Time) (dominio.ResumenTurno, error) {
+	disp, ok := sesion.DispositivoDe(ctx)
+	if !ok {
+		return dominio.ResumenTurno{}, ErrSinDispositivo
+	}
+	if s.pub == nil {
+		return dominio.ResumenTurno{}, errSinOutbox
+	}
+	var out dominio.ResumenTurno
+	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		turnoID, err := s.ExigirTurnoAbierto(ctx, tx)
+		if err != nil {
+			return err
+		}
+		usuario, err := s.repo.DuenoConPIN(ctx, tx)
+		if err != nil {
+			return err
+		}
+		ahora := s.ahoraMs()
+		corte := ahora
+		if hasta != nil {
+			corte = hasta.UTC().Truncate(time.Millisecond)
+		}
+		if out, err = s.repo.ResumenTurno(ctx, tx, turnoID, corte); err != nil {
+			return err
+		}
+		if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
+			UsuarioID: usuario, DispositivoID: disp.ID, Accion: AccionCierreX,
+			Entidad: entidadTurno, EntidadID: &turnoID,
+			Detalle: detalleCierreX{TurnoID: turnoID, Hasta: db.Fecha(corte), Impreso: imprimir},
+		}); err != nil {
+			return err
+		}
+		if !imprimir {
+			return nil
+		}
+		_, err = s.pub.Publicar(ctx, tx, EventoCajaImpresionPedida, payloadCaja{
+			Tipo: ImpresionCierreX, TurnoID: turnoID, Hasta: &corte,
+			DispositivoID: disp.ID, VenceEn: ahora.Add(VentanaImpresion),
+		})
+		return err
+	})
+	if err != nil {
+		return dominio.ResumenTurno{}, err
+	}
+	if imprimir {
+		s.pub.Despertar()
+	}
+	return out, nil
+}
+
+// PreviaZ es F2 y el paso 1 del Z: con el efectivo contado devuelve el
+// resumen, el esperado (RN-22) y la diferencia. No guarda, no audita ni publica.
+func (s *Servicio) PreviaZ(ctx context.Context, contado dinero.Centavos) (dominio.PreviaCierre, error) {
+	if err := validarContado(contado); err != nil {
+		return dominio.PreviaCierre{}, err
+	}
+	var out dominio.PreviaCierre
+	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		turnoID, err := s.ExigirTurnoAbierto(ctx, q)
+		if err != nil {
+			return err
+		}
+		r, err := s.repo.ResumenTurno(ctx, q, turnoID, s.ahoraMs())
+		if err != nil {
+			return err
+		}
+		esp := r.EsperadoCentavos()
+		out = dominio.PreviaCierre{Resumen: r, EsperadoCentavos: esp, ContadoCentavos: contado,
+			DiferenciaCentavos: dominio.Diferencia(contado, esp)}
+		return nil
+	})
+	if err != nil {
+		return dominio.PreviaCierre{}, err
+	}
+	return out, nil
+}
+
+// CerrarZ cierra el turno con el efectivo contado (RF-20). En una sola
+// transacción: turno abierto → sin ticket en curso con ítems ni cobro abierto
+// → resumen y esperado → el esperado tiene que ser el que vio el cajero
+// (ADR 0019; si cambió, ErrEsperadoCambio) → CERRADO con esperado, contado y
+// diferencia → auditoría CIERRE_Z → impreso del Z. Los tickets en espera no se
+// tocan: pasan al turno siguiente (CP-45). Un rechazo no escribe nada.
+//
+// Punto de enganche del backup al cerrar (T-PC1-25): después del commit.
+func (s *Servicio) CerrarZ(ctx context.Context, contado, esperadoVisto dinero.Centavos) (dominio.ResultadoCierreZ, error) {
+	if err := validarContado(contado); err != nil {
+		return dominio.ResultadoCierreZ{}, err
+	}
+	disp, ok := sesion.DispositivoDe(ctx)
+	if !ok {
+		return dominio.ResultadoCierreZ{}, ErrSinDispositivo
+	}
+	if s.pub == nil {
+		return dominio.ResultadoCierreZ{}, errSinOutbox
+	}
+	var out dominio.ResultadoCierreZ
+	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		turnoID, err := s.ExigirTurnoAbierto(ctx, tx)
+		if err != nil {
+			return err
+		}
+		bloqueos, err := s.repo.ContarBloqueosCierre(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if bloqueos > 0 {
+			return dominio.ErrTicketEnCurso
+		}
+		usuario, err := s.repo.DuenoConPIN(ctx, tx)
+		if err != nil {
+			return err
+		}
+		cierre := s.ahoraMs()
+		r, err := s.repo.ResumenTurno(ctx, tx, turnoID, cierre)
+		if err != nil {
+			return err
+		}
+		esp := r.EsperadoCentavos()
+		if esp != esperadoVisto {
+			return dominio.ErrEsperadoCambio
+		}
+		dif := dominio.Diferencia(contado, esp)
+		if err := s.repo.CerrarTurno(ctx, tx, turnoID, esp, contado, dif, cierre); err != nil {
+			return err
+		}
+		pausadas, err := s.repo.ContarPausadas(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
+			UsuarioID: usuario, DispositivoID: disp.ID, Accion: AccionCierreZ,
+			Entidad: entidadTurno, EntidadID: &turnoID,
+			Detalle: detalleCierreZ{TurnoID: turnoID, EsperadoEfectivoCentavos: esp,
+				ContadoEfectivoCentavos: contado, DiferenciaCentavos: dif, Pausadas: pausadas},
+		}); err != nil {
+			return err
+		}
+		if _, err := s.pub.Publicar(ctx, tx, EventoCajaImpresionPedida, payloadCaja{
+			Tipo: ImpresionCierreZ, TurnoID: turnoID, DispositivoID: disp.ID,
+			VenceEn: cierre.Add(VentanaImpresion),
+		}); err != nil {
+			return err
+		}
+		out = dominio.ResultadoCierreZ{Resumen: r, EsperadoCentavos: esp, ContadoCentavos: contado,
+			DiferenciaCentavos: dif, Cierre: cierre, TicketsEnEspera: pausadas}
+		return nil
+	})
+	if err != nil {
+		return dominio.ResultadoCierreZ{}, err
+	}
+	s.pub.Despertar()
+	return out, nil
+}
+
+// ListarCierres devuelve los últimos Z, el más reciente primero (F6).
+func (s *Servicio) ListarCierres(ctx context.Context, limite int) ([]dominio.CierreTurno, error) {
+	if limite <= 0 {
+		limite = limiteCierres
+	}
+	limite = min(limite, limiteCierresMax)
+	return s.repo.ListarCerrados(ctx, s.base.Lector(), limite)
+}
+
+// ReimprimirCierre vuelve a imprimir un Z con "REIMPRESIÓN" (F6). Anda sin
+// turno abierto; audita CIERRE_REIMPRESO. Abierto o inexistente: ErrCierreNoExiste.
+func (s *Servicio) ReimprimirCierre(ctx context.Context, turnoID int64) error {
+	disp, ok := sesion.DispositivoDe(ctx)
+	if !ok {
+		return ErrSinDispositivo
+	}
+	if s.pub == nil {
+		return errSinOutbox
+	}
+	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		if _, err := s.repo.ObtenerCierre(ctx, tx, turnoID); err != nil {
+			return err
+		}
+		usuario, err := s.repo.DuenoConPIN(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
+			UsuarioID: usuario, DispositivoID: disp.ID, Accion: AccionCierreReimpreso,
+			Entidad: entidadTurno, EntidadID: &turnoID, Detalle: detalleReimpresion{TurnoID: turnoID},
+		}); err != nil {
+			return err
+		}
+		_, err = s.pub.Publicar(ctx, tx, EventoCajaImpresionPedida, payloadCaja{
+			Tipo: ImpresionCierreZ, TurnoID: turnoID, Reimpresion: true, DispositivoID: disp.ID,
+			VenceEn: s.ahoraMs().Add(VentanaImpresion),
+		})
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	s.pub.Despertar()
+	return nil
+}
+
+// ImpresionCierre junta lo que hace falta para imprimir un X o un Z. En un
+// turno cerrado: corte = cierre (si hasta es nil), importes congelados y
+// tickets en espera del momento del cierre. En el abierto: corte = hasta o ahora.
+func (s *Servicio) ImpresionCierre(ctx context.Context, turnoID int64, hasta *time.Time) (dominio.ImpresionCierre, error) {
+	var out dominio.ImpresionCierre
+	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		c, err := s.repo.ObtenerCierre(ctx, q, turnoID)
+		var cerrado *dominio.CierreTurno
+		switch {
+		case err == nil:
+			cerrado = &c
+		case !errors.Is(err, dominio.ErrCierreNoExiste):
+			return err
+		}
+		corte := s.ahoraMs()
+		if cerrado != nil {
+			corte = cerrado.Cierre
+		}
+		if hasta != nil {
+			corte = hasta.UTC().Truncate(time.Millisecond)
+		}
+		r, err := s.repo.ResumenTurno(ctx, q, turnoID, corte)
+		if err != nil {
+			return err
+		}
+		out = dominio.ImpresionCierre{Resumen: r, Cierre: cerrado}
+		if cerrado != nil {
+			if out.TicketsEnEspera, err = s.repo.PausadasAlCerrar(ctx, q, turnoID); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return dominio.ImpresionCierre{}, err
+	}
+	return out, nil
+}

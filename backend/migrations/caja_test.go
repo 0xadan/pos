@@ -25,10 +25,14 @@ func nuevoTurno(t *testing.T, b *db.Base, usuario, dispositivo, fondo int64, ape
 		VALUES (?, ?, 'ABIERTO', ?, ?, ?)`, usuario, dispositivo, fondo, apertura, apertura)
 }
 
-// cerrarTurno pasa un turno a CERRADO (lo hará T-PC1-18; acá solo el esquema).
+// cerrarTurno pasa un turno a CERRADO con los tres importes del cierre
+// (T-PC1-18: el trigger caja_turno_cierre_valido de la 0008 los exige y
+// pide diferencia = contado − esperado).
 func cerrarTurno(t *testing.T, b *db.Base, id int64) {
 	t.Helper()
-	debeAndar(t, b, "UPDATE caja_turno SET estado = 'CERRADO', cierre = ? WHERE id = ?", luego, id)
+	debeAndar(t, b, `UPDATE caja_turno SET estado = 'CERRADO', cierre = ?,
+		esperado_efectivo_centavos = 0, contado_efectivo_centavos = 0, diferencia_centavos = 0
+		WHERE id = ?`, luego, id)
 }
 
 // 7.2 RNF-14: 0005 existe, quedó registrada con su sha256 y no tocó 0001–0004.
