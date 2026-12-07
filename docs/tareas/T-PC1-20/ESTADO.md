@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F7 — esperando cierre |
-| Próximo paso | Dueño aprueba cierre → tildar plan, git add, commit |
+| Fase actual | cerrada |
+| Próximo paso | ninguno (pasos [Persona] opcionales) |
 | Plan aprobado | sí (2026-12-06) |
 | Commit base | ebdf3765911820dda7fb4ab5da7848c698ead327 |
 | Etapa | PC-1 |
@@ -34,3 +34,4 @@
 | 2026-12-06 | Claude Code | F4 | Ronda 1 cerrada: sin bloqueantes; IMPORTANTES y menores corregidos y re-revisados (caja, seguridad OK). Pasa a F5. Nota: caja-espera.spec.ts:300 falló una vez bajo carga (pasó 3/3 sola y en segunda corrida) |
 | 2026-12-06 | Claude Code | F5 | Verificación OK (Go 4173, Vitest 1301, e2e 109/109, lint 0). Aviso de guardarraíl resuelto con cita RF-12 |
 | 2026-12-06 | Claude Code | F6 | Docs listas (CHANGELOG, ADR 0021, propuesta 0012, CLAUDE.md). PARADA 2 |
+| 2026-12-06 | Claude Code | F7 | Tarea tildada y commiteada |
