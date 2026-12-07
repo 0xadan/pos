@@ -1,6 +1,6 @@
 # Propuesta 0011 — Devoluciones de señas/envases sin ticket (`7.2` / `RF-35`) y tecla `G` sin turno abierto (sec. `5`)
 
-- Estado: propuesta
+- Estado: aprobada por el Dueño (2026-12-07) y aplicada al documento maestro.
 - Detectada en: T-PC1-19 (análisis y diseño, `01-analisis.md` y ADR `0020`)
 - Sección del documento maestro: `RF-35` (2.1), `DEVOLUCION` (7.2) y tecla `G` (sección 5 / `RN-21`)
 

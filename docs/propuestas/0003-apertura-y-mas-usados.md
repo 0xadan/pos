@@ -1,6 +1,6 @@
 # Propuesta 0003 — La apertura de caja queda auditada sin PIN, y Más usados se define al abrir
 
-- Estado: aprobada (2026-12-02) en su redacción por el Dueño (Parada 1 de T-PC1-09). **Pendiente de aplicar** al documento maestro en un commit aparte, con `POS_DOC_APROBADO=1`.
+- Estado: aprobada por el Dueño (2026-12-02) y aplicada al documento maestro.
 - Detectada en: T-PC1-09 (análisis, hallazgo 3 sobre RN-21 y hallazgo 8 sobre la persistencia de Más usados; revisión ronda 1, hallazgos de seguridad y datos)
 - Sección del documento maestro: RN-21 (tabla de acciones), RF-63. Relacionado: RF-20, RF-46, sección 7.2 (`CAJA_TURNO`) y 10.5 (`mas_usados`).
 

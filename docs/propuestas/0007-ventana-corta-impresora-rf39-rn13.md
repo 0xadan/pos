@@ -1,6 +1,6 @@
 # Propuesta 0007 — Ventana corta ante falla de la impresora (RF-39 y RN-13)
 
-- Estado: propuesta
+- Estado: aprobada por el Dueño (2026-12-07) y aplicada al documento maestro.
 - Detectada en: T-PC1-17 (análisis, huecos 2; plan, diseño y decisiones; ESTADO, decisiones tomadas: ventana corta)
 - Sección del documento maestro: RF-39 (pulso al cajón), RN-13 (impresión y entrega). Relacionado: RF-47 (reimpresión con `P`), RNF-08 (outbox) y CP-04 / HU-04.
 

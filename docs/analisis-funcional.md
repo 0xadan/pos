@@ -37,7 +37,7 @@
 ## 1. Resumen Ejecutivo y Encuadre
 
 ### 1.1 Descripción General
-Sistema de Punto de Venta (POS) y gestión operativa diseñado a medida para un **autoservicio, almacén, verdulería y fiambrería** que opera sobre una PC principal con **Linux Mint** de recursos modestos, impresora térmica **Epson TM-T20 (80 mm, USB)**, lector de código de barras, cajón de dinero, terminales de tarjeta (**Payway** y **Mercado Pago Point**) y futura **balanza etiquetadora**, complementado con acceso móvil (**PWA** en red local y fuera de red) y soporte para **segunda pantalla de cliente**.
+Sistema de Punto de Venta (POS) y gestión operativa diseñado a medida para un **autoservicio, almacén, verdulería y fiambrería** que opera sobre una PC principal con **Linux Mint** de recursos modestos, impresora térmica **Epson TM-T20II (80 mm, USB)**, lector de código de barras, cajón de dinero, terminales de tarjeta (**Payway** y **Mercado Pago Point**) y futura **balanza etiquetadora**, complementado con acceso móvil (**PWA** en red local y fuera de red) y soporte para **segunda pantalla de cliente**.
 
 El sistema reemplaza a **StarPOS Market** (v1.3.1, base PostgreSQL local), conservando sus atajos de teclado y resolviendo los dolores reales de la operación diaria en Argentina:
 - **Migración y carga rápida:** Importador desde CSV de StarPOS (con detección de formato y codificación) y categorización asistida por IA; alta de productos por código de barras con autocompletado desde API externa.
@@ -76,7 +76,7 @@ El sistema reemplaza a **StarPOS Market** (v1.3.1, base PostgreSQL local), conse
 * **Servicio de IA (LLM Multimodal):** Categorización del catálogo, boletas de compra, listas de corredores, textos de ofertas, quitar fondo de fotos.
 * **Google Drive API:** Copia externa del backup cifrado (alcance `drive.file`).
 * **WhatsApp (cuenta personal, sin API):** Publicación de ofertas mediante el menú *Compartir* del celular o WhatsApp Web; envío de tickets y saldos de fiado mediante enlaces `wa.me`. No se usa WhatsApp Business Platform.
-* **Hardware Local (Linux Mint):** Epson 80mm (ESC/POS), cajón RJ11, lector HID, balanza genérica actual (sin conexión) y futura balanza etiquetadora (EAN-13 con importe), impresora A4 / PDF, monitor secundario opcional, UPS con apagado automático.
+* **Hardware Local (Linux Mint):** Epson TM-T20II 80mm (ESC/POS), cajón RJ11, lector HID, balanza genérica actual (sin conexión) y futura balanza etiquetadora (EAN-13 con importe), impresora A4 / PDF, monitor secundario opcional, UPS con apagado automático.
 
 ### 1.4 Alcance General (Fase PC completa → Fase Android)
 
@@ -155,16 +155,16 @@ Priorización **MoSCoW**. La columna Etapa indica en qué etapa se construye (PC
 | **RF-30** | Consultor de precios (`V`) sin sumar al ticket. | Should | PC-1 | OBJ-01 |
 | **RF-31** | Sonidos diferenciados: código inexistente y pago aprobado. | Should | PC-1 | OBJ-01 |
 | **RF-33** | Devoluciones y anulaciones (ítem o venta, total o parcial) con motivo obligatorio. El dinero devuelto sale por el medio elegido (efectivo descuenta del arqueo; fiado genera un ajuste a favor en la cuenta corriente). Requieren PIN del Dueño (RN-21). | Must | PC-1 | OBJ-01 |
-| **RF-35** | Señas y envases retornables como botones rápidos que no afectan estadísticas de venta pero sí el arqueo: la seña o el depósito del envase es un ingreso de caja y su devolución, un egreso. | Could | PC-1 | OBJ-01 |
-| **RF-39** | Pulso al cajón RJ11 solo cuando el cobro incluye efectivo (la impresora debe estar encendida aunque no se imprima). | Should | PC-1 | OBJ-01 |
-| **RF-40** | Redondeo configurable del **precio de venta calculado** (costo + margen al crear un producto, o aumento masivo por %) al múltiplo `redondeo_precio_multiplo_centavos`, **siempre hacia arriba**. Un precio que ya es múltiplo no cambia; un precio escrito a mano o un aumento en `$` no se redondean; vale también para el precio por kg de los pesables. Cambia el precio del producto: no genera líneas en el ticket ni depende del medio de pago. Los cobros no se redondean. | Could | PC-1 | OBJ-04 |
+| **RF-35** | Señas y envases retornables como botones rápidos que no afectan estadísticas de venta pero sí el arqueo: la seña o el depósito del envase es un ingreso de caja y su devolución, un egreso (también puede registrarse sin ticket previo, con motivo y PIN del Dueño). | Could | PC-1 | OBJ-01 |
+| **RF-39** | Pulso al cajón RJ11 cuando el cobro incluye efectivo y al registrar un retiro (`R`), ingreso de valores (`Alt+I`) o pago a proveedor (`Y`) (o con la tecla `G` cuando corresponda). La impresora debe estar encendida aunque no se imprima el ticket de venta. Si la impresora no recibe el pulso, se descarta a los 60 s de la confirmación: la venta no se toca y la caja avisa «No se pudo abrir el cajón. Revisá la impresora.». Se reintenta solo si no llegó ningún byte. | Should | PC-1 | OBJ-01 |
+| **RF-40** | Redondeo configurable del **precio de venta calculado** (costo + margen al crear un producto, donde el margen es un recargo sobre el costo, o aumento masivo por %) al múltiplo `redondeo_precio_multiplo_centavos`, **siempre hacia arriba**. Un precio que ya es múltiplo no cambia; un precio escrito a mano o un aumento en `$` no se redondean; vale también para el precio por kg de los pesables. Cambia el precio del producto: no genera líneas en el ticket ni depende del medio de pago. Los cobros no se redondean. | Could | PC-1 | OBJ-04 |
 | **RF-47** | Impresión opcional: modo Siempre / Nunca / Preguntar; en "Preguntar", "No imprimir" preseleccionado (`Enter`), `P` imprime. Reimprimir último ticket con `P` en modo Escaneo. | Must | PC-1 | OBJ-01 |
 | **RF-52** | Segunda pantalla `/visor-cliente` (ítems, total, QR) por WebSocket, solo lectura. | Could | PC-5 | OBJ-01 |
 | **RF-59** | Genéricos de precio libre con códigos numéricos cortos, cada uno con rubro y margen estimado. Tabla inicial (editable): `01` Fiambres, `02` Pan, `03` Facturas, `04` Verdulería, `05` Huevos, `06` Oferta, `07`–`09` libres. Los fiambres, panes y verduras por kilo con PLU (RF-63) conviven con estos genéricos: el genérico se usa cuando no se quiere elegir el producto. | Must | PC-1 | OBJ-05 |
 | **RF-60** | Agrupar escaneos del mismo producto en una sola línea con cantidad, **aunque no sean consecutivos**, siempre que tengan el mismo precio unitario y la misma oferta. No se agrupan genéricos, pesables ni líneas con descuento propio. | Should | PC-1 | OBJ-01 |
 | **RF-67** | Billetes rápidos en el cobro en efectivo: `F5` $1.000, `F6` $2.000, `F7` $10.000, `F8` $20.000 (se **acumulan**: `F5` dos veces = $2.000) y `J` justo (dentro del modal de cobro), con vuelto inmediato. `Retroceso` borra el importe entregado. | Should | PC-1 | OBJ-01 |
 | **RF-68** | Contador de unidades del ticket y último ítem destacado en grande. | Should | PC-1 | OBJ-01 |
-| **RF-63** | Panel lateral derecho con pestañas: **Más usados** (16 productos de los últimos 7 días, recalculado solo al abrir la caja; si hay menos de 16 con ventas, se completa con los genéricos y luego con los pesables por PLU) y una pestaña por categoría de pesables/genéricos (Fiambrería, Panadería, Verdulería, Otros). Cada botón muestra nombre, precio por kg (y por 100 g en fiambres), PLU y foto opcional. Al elegir un pesable (toque o PLU + `Enter`) se abre un recuadro con **gramos** (foco) e **importe** que se calculan entre sí. `Alt+1`…`Alt+5` cambian de pestaña. | Must | PC-1 | OBJ-01 |
+| **RF-63** | Panel lateral derecho con pestañas: **Más usados** (16 productos de los últimos 7 días, recalculado solo al abrir la caja; si hay menos de 16 con ventas, se completa con los genéricos y luego con los pesables por PLU). Precisiones: el ranking cuenta **tickets distintos** donde aparece el producto (no líneas ni cantidades); desempate por la venta más reciente y luego por el id del producto; elegibles: productos activos de tipo precio libre, pesable y normal **sin código de barras cargado**; la ventana es móvil: los últimos `mas_usados.dias` días (7, es decir 168 h) antes de la apertura del turno; la lista se fija al abrir y queda igual hasta la próxima apertura. La apertura de caja no pide PIN del Dueño y queda en la auditoría (RN-21). Y una pestaña por categoría de pesables/genéricos (Fiambrería, Panadería, Verdulería, Otros). Cada botón muestra nombre, precio por kg (y por 100 g en fiambres), PLU y foto opcional. Al elegir un pesable (toque o PLU + `Enter`) se abre un recuadro con **gramos** (foco) e **importe** que se calculan entre sí. `Alt+1`…`Alt+5` cambian de pestaña. | Must | PC-1 | OBJ-01 |
 
 ### 2.2 Módulo Cobros y Medios de Pago
 
@@ -194,7 +194,7 @@ Priorización **MoSCoW**. La columna Etapa indica en qué etapa se construye (PC
 | ID | Requisito Funcional | Prioridad | Etapa | Objetivo |
 | :--- | :--- | :--- | :--- | :--- |
 | **RF-12** | Consultar API de códigos de barras al dar de alta un EAN (con caché local en `CACHE_EAN`). Sin internet, el alta sigue con los campos vacíos. | Should | PC-1 | OBJ-04 |
-| **RF-13** | Aumento masivo (% o $) por categoría, rubro, marca o proveedor, enviando las etiquetas afectadas a la cola de impresión. | Must | PC-1 | OBJ-04 |
+| **RF-13** | Aumento masivo (% o $) por categoría, rubro, marca o proveedor, enviando las etiquetas afectadas a la cola de impresión. Un cambio manual del precio de venta o del precio por kg de un producto también envía su etiqueta a la cola (motivo `PRECIO_MANUAL`). Como máximo hay una etiqueta pendiente por producto. | Must | PC-1 | OBJ-04 |
 | **RF-14** | Ofertas como entidad: productos, precio o combo, precio por cantidad, vigencia; la caja aplica el precio al escanear. | Must | PC-5 | OBJ-04 |
 | **RF-15** | Etiquetas de góndola en Epson 80mm desde PC y, en la fase Android, desde el celular, con precio por kg/100 g en fiambres. | Must | PC-1/AND-1 | OBJ-06 |
 | **RF-16** | Carteles A4/PDF generados desde las Ofertas. | Should | PC-5 | OBJ-06 |
@@ -259,7 +259,7 @@ Priorización **MoSCoW**. La columna Etapa indica en qué etapa se construye (PC
 | **RNF-02** | Recursos | Medido en la PC real con la caja abierta y un ticket de 50 ítems: backend ≤ 100 MB de RSS. La interfaz (Tauri o navegador en kiosco) se mide igual y se elige la de menor consumo que cumpla RNF-01 y capture todos los atajos de la sección 5; el total backend + interfaz no supera el 50% de la RAM libre con el sistema operativo en reposo. Resultado y decisión en `docs/decisiones/0001-interfaz-pc.md`. |
 | **RNF-03** | Offline | Efectivo, fiado, medios en modo Manual, búsqueda, cierre y consultas sin internet; Modo Mayorista desde IndexedDB. |
 | **RNF-04** | Seguridad | **Clave de datos** aleatoria de 256 bits, guardada en `/var/lib/pos/secretos/clave-datos` (dueño `pos`, permisos `0600`; con `systemd-creds` si está disponible): cifra certificados, tokens y credenciales (AES-256-GCM) y permite que el servicio arranque solo después de un corte. **Frase del Dueño** (guardada fuera de la PC): con Argon2id deriva la clave que cifra los backups y envuelve la clave de datos dentro de cada backup; se pide solo para restaurar. PINs con Argon2id; bloqueo tras 5 PIN fallidos; token por dispositivo para PWA y visor. En PC-1 el backend escucha solo en `127.0.0.1`; desde AND-1 también en la interfaz de Tailscale. Nunca se escriben secretos en logs. |
-| **RNF-05** | Hardware Linux | Epson TM-T20 por USB vía el módulo `usblp` (`/dev/usb/lp0`, ESC/POS crudo, sin driver ni CUPS); reglas `udev` con nombres persistentes (`/dev/epson-pos`, `/dev/balanza-pos`); usuario del servicio en los grupos `lp` y `dialout`. |
+| **RNF-05** | Hardware Linux | Epson TM-T20II por USB vía el módulo `usblp` (`/dev/usb/lp0`, ESC/POS crudo, sin driver ni CUPS); reglas `udev` con nombres persistentes (`/dev/epson-pos`, `/dev/balanza-pos`); usuario del servicio en los grupos `lp` y `dialout`. |
 | **RNF-06** | Costos IA | LLM solo bajo demanda. |
 | **RNF-07** | Monolito Modular | Módulos: `pos`, `catalogo`, `ofertas`, `pagos`, `fiscal`, `hardware`, `contabilidad`, `compras_ia`, `backups`, `shared`. Los mismos nombres en código y documentación. |
 | **RNF-08** | Patrones | Hexagonal (Adapter: hardware, ARCA, MP, Payway, API EAN, IA, Drive); Strategy (política de facturación, medios de pago, promociones, redondeo); **Transactional Outbox** para efectos posteriores a `VentaConfirmada` (entrega *al menos una vez*; cada manejador es idempotente); máquinas de estados explícitas para la venta, el intento de cobro y el comprobante fiscal (7.4). |
@@ -291,7 +291,7 @@ Priorización **MoSCoW**. La columna Etapa indica en qué etapa se construye (PC
 * **RN-10 (Secuencialidad ARCA):** Una cola por **CUIT + Punto de Venta**; antes de reintentar se consulta si el número ya tiene CAE.
 * **RN-11 (Condición IVA del receptor):** Todo `FECAESolicitar` informa `CondicionIVAReceptorId`: 5 = Consumidor Final por defecto; si el operador identifica al receptor al abrir el cobro, elige su condición entre los valores vigentes de `FEParamGetCondicionIvaReceptor` (por ejemplo 1 = Responsable Inscripto, 4 = Exento, 6 = Responsable Monotributo). Desde el 01/12/2026 ARCA rechaza los pedidos sin ese dato.
 * **RN-12 (Pago de uso único):** Un pago externo (MP, Point, Payway) se asocia a una sola venta: `UNIQUE` sobre su ID externo. En tarjeta Manual la clave única es (cuenta de cobro, lote, cupón).
-* **RN-13 (Impresión y entrega):** Imprimir es opcional por venta. En ventas facturadas se registra cómo se entregó cada comprobante. Si el comprobante todavía está `PendienteCAE` cuando el cliente se va, se entrega el ticket con la leyenda "Comprobante en trámite" y, al obtener el CAE, se ofrece reimprimirlo (`Alt+T`) o enviarlo por `wa.me`.
+* **RN-13 (Impresión y entrega):** Imprimir es opcional por venta. Si la impresora no imprime el ticket, se reintenta hasta 120 s desde la confirmación; después se descarta, la venta queda igual y la caja avisa «No se imprimió el ticket Nº …. Revisá la impresora y apretá P para reimprimir.». La reimpresión con `P` (RF-47) la reemplaza. En ventas facturadas se registra cómo se entregó cada comprobante. Si el comprobante todavía está `PendienteCAE` cuando el cliente se va, se entrega el ticket con la leyenda "Comprobante en trámite" y, al obtener el CAE, se ofrece reimprimirlo (`Alt+T`) o enviarlo por `wa.me`.
 * **RN-14 (Terminal sin respuesta):** Ante timeout se ejecuta `Consultar`; nunca se reintenta un cobro sin consultar. Si la terminal no responde, se pasa a carga manual con el monto completo.
 * **RN-15 (Modos de teclado y lector):** En Escaneo, las letras son comandos; en Búsqueda y Modal, no. Una lectura del lector es una ráfaga de teclas a menos de `lector_umbral_ms` (50 ms) terminada en `Enter`. Destino de la lectura según dónde está el foco:
   * **Escaneo y Búsqueda:** se agrega al ticket (la búsqueda queda abierta).
@@ -323,6 +323,7 @@ Priorización **MoSCoW**. La columna Etapa indica en qué etapa se construye (PC
   | Borrar un ítem del ticket en curso (`Supr`) | No | Sí |
   | Retiro (`R`), pago a proveedor (`Y`), ingreso (`Alt+I`) | No | Sí |
   | Cierre X y Cierre Z | No | Sí |
+  | Apertura de caja (`F`), con su fondo fijo | No | Sí |
   | Cambio de precio o costo | No | Sí (además del historial) |
   | Reimpresión de ticket o de cierre | No | Sí |
   | Cambio de configuración, feature flags o usuarios | Sí | Sí |
@@ -345,7 +346,7 @@ Modo **Escaneo** (por defecto): el campo de código acepta solo números, `*`, `
 | `B` | Buscar por código de referencia | StarPOS |
 | `W` | Buscar / asignar cliente | StarPOS |
 | `C` | Alternar Ticket ↔ Factura (desde PC-3) | StarPOS |
-| `G` | Abrir cajón sin venta (PIN del Dueño; auditado, RN-21) | StarPOS |
+| `G` | Abrir cajón sin venta, con o sin turno abierto (PIN del Dueño; auditado, RN-21) | StarPOS |
 | `Q` | Ver tickets en espera | StarPOS |
 | `F3` | Enviar ticket a espera | StarPOS |
 | `Alt+S` | Stock del artículo seleccionado (dentro de la búsqueda, si el stock está activo; PC-6). Reemplaza a la `I` de StarPOS porque en Búsqueda las letras escriben | Cambiado |
@@ -1029,9 +1030,11 @@ erDiagram
     COLA_ETIQUETA {
         int id PK
         int producto_id FK
-        string motivo
+        string motivo "AUMENTO_MASIVO | PRECIO_MANUAL | MANUAL"
         string estado "PENDIENTE | IMPRESA | DESCARTADA"
         datetime impresa_en
+        datetime created_at
+        datetime updated_at
     }
     RUBRO {
         int id PK
@@ -1162,7 +1165,8 @@ erDiagram
     }
     DEVOLUCION {
         int id PK
-        int venta_id FK
+        int venta_id FK "NULL solo si tipo es SENA o ENVASE sin ticket"
+        string tipo "VENTA | SENA | ENVASE"
         int usuario_id FK
         int autorizado_por FK
         string motivo
@@ -1601,6 +1605,7 @@ En producción, la configuración vigente está en `/var/lib/pos/config/` (se cr
 | 27/11/2026 | Usuarios se crean de cero. Catálogo se exporta de nuevo antes de migrar. |
 | 27/11/2026 | WhatsApp personal, sin cuenta de negocio: publicación por Compartir. |
 | 27/11/2026 | Balanza actual genérica; se comprará una etiquetadora recomendada. |
+| 06/12/2026 | Impresora: Epson TM-T20II por USB (modelo confirmado; pendiente 7 de 10.6). |
 
 **Decisiones de la revisión v3.3 (propuestas por el análisis; el Dueño puede cambiarlas):**
 
@@ -1681,11 +1686,11 @@ Todos los valores son configurables desde la pantalla Configuración (cambio aud
 4. Actividades inscriptas de cada CUIT para cargar `CUIT_RUBRO` (con el contador).
 5. Credenciales de desarrollador de Payway para el adaptador integrado.
 6. Lista de fiambres, panes y verduras por kilo con su precio para cargar el panel lateral (RF-63).
-7. Modelo exacto de la TM-T20 (II, III, IV o X): figura en la etiqueta de abajo; cambia la página de códigos, el corte y si imprime QR nativo (RF-04).
+7. ~~Modelo exacto de la TM-T20~~ **Resuelto (2026-12-05):** Epson TM-T20II. Confirmar en la PC del local con la prueba [Persona] de T-PC1-17 (`pos-server prueba-impresora`).
 8. **Urgente, fuera del sistema:** verificar que el sistema que se usa hoy para facturar envíe `CondicionIVAReceptorId`; ARCA rechaza los pedidos sin ese dato desde el 01/12/2026.
 9. RAM total y modelo de la PC del local (para RNF-02).
 10. CSV de StarPOS actuales copiados en `testdata/starpos/` (necesarios para T-PC1-06).
-11. Datos del comercio para el encabezado del ticket (nombre de fantasía, dirección, teléfono).
+11. Datos del comercio para el encabezado del ticket (nombre de fantasía, dirección, teléfono). **Pendiente hasta que el Dueño cargue `/var/lib/pos/config/comercio.json`.** Hasta entonces, el ticket usa los datos de ejemplo de `config/comercio.json` y no imprime las líneas que falten.
 12. Qué es "Oferta" en el genérico `06` hoy (hasta la PC-5 se usa como genérico; después lo reemplazan las Ofertas).
 
 ---
@@ -1718,13 +1723,17 @@ Todos los valores son configurables desde la pantalla Configuración (cambio aud
 
 ### 11.1 Contenido mínimo de los impresos
 
-**Ticket no fiscal (PC-1):** nombre de fantasía, dirección y teléfono del comercio; fecha y hora; número de ticket; operador; ítems (descripción, cantidad o peso, precio unitario, importe); líneas de ajuste; total; pagos por medio y vuelto; cliente y saldo si es fiado; leyenda **"Documento no válido como factura"**; si algún comprobante quedó `PendienteCAE`, la leyenda "Comprobante en trámite".
+**Ticket no fiscal (PC-1):** nombre de fantasía, dirección y teléfono del comercio; fecha y hora; número de ticket; operador; ítems (descripción, cantidad o peso, precio unitario, importe); líneas de ajuste; total; pagos por medio y vuelto; cliente y saldo si es fiado; leyenda **"Documento no válido como factura"**; si algún comprobante quedó `PendienteCAE`, la leyenda "Comprobante en trámite". **En una reimpresión (`P`, RF-47), la línea «REIMPRESIÓN» centrada y en negrita, con la fecha y hora originales de la venta.** La reimpresión queda anotada en la auditoría (`TICKET_REIMPRESO`) sin pedir PIN.
 
 **Factura C (PC-3):** además, razón social, CUIT, domicilio, IIBB, inicio de actividades y condición frente al IVA del emisor; tipo y número (`PV-número`); datos y condición IVA del receptor; leyenda "A CONSUMIDOR FINAL" cuando corresponda; CAE, vencimiento del CAE y QR de ARCA. Una factura por cada pago digital (RN-04); si la venta tiene varias, se imprimen seguidas.
 
 **Etiqueta de góndola 80 mm (PC-1):** nombre, precio grande, precio por kg y por 100 g en pesables y fiambres, código de barras si tiene EAN, fecha de actualización del precio.
 
 **Ticket interno de retiro, ingreso o pago a proveedor:** tipo, monto, concepto o proveedor, operador, fecha y hora.
+
+**Cierre X y Cierre Z (PC-1):** nombre de fantasía, dirección y teléfono del comercio; título **CIERRE X** o **CIERRE Z Nº {turno}**; en una reimpresión (`F6`), la línea **«REIMPRESIÓN»** centrada y en negrita; fecha y hora de apertura y de corte (`Hasta` en el X, `Cierre` en el Z); operador; fondo fijo; cantidad de ventas; totales de ventas por medio (efectivo neto de vuelto y fiado siempre; otros medios cuando correspondan); cobros de cuenta corriente en efectivo; totales de ingresos, retiros y pagos a proveedores (más gastos y devoluciones en efectivo si son distintos de cero); detalle de cada movimiento del turno con su tipo e importe (concepto en retiros, ingresos y gastos; nombre del proveedor en pagos a proveedores).
+- El **Cierre X** no imprime efectivo esperado, efectivo contado ni diferencia (arqueo ciego).
+- El **Cierre Z** suma **efectivo esperado** (RN-22), **efectivo contado**, **diferencia** (`Faltante`, `Sobrante` o `Sin diferencia`) y, si quedan tickets en espera, el aviso correspondiente en singular o plural (*"Hay 1 ticket en espera. Pasa al turno siguiente."* / *"Hay N tickets en espera. Pasan al turno siguiente."*).
 
 ## 12. Definición de Terminado (aplica a cada requisito)
 

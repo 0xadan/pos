@@ -1,6 +1,6 @@
 # Propuesta 0012 — Encolado de etiquetas por precio manual, columnas de `COLA_ETIQUETA` y margen
 
-- Estado: propuesta
+- Estado: aprobada por el Dueño (2026-12-07) y aplicada al documento maestro.
 - Detectada en: T-PC1-20 (ADR 0021)
 - Sección del documento maestro: RF-13, RF-40, 7.2 (`COLA_ETIQUETA`)
 

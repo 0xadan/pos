@@ -1,6 +1,6 @@
 # Propuesta 0010 — Contenido impreso de los Cierres X y Z y reimpresión `F6` (sec. 11.1)
 
-- Estado: aprobada (2026-12-06), pendiente de aplicar al documento maestro
+- Estado: aprobada por el Dueño (2026-12-06) y aplicada al documento maestro.
 - Detectada en: T-PC1-18 (análisis, hueco 3; decisión del Dueño en `docs/tareas/T-PC1-18/ESTADO.md` el 2026-12-06)
 - Sección del documento maestro: 11.1 (Contenido mínimo de los impresos). Relacionado: RF-20 (cierres X y Z, reimpresión `F6`), RN-22 (fórmula del esperado), CP-45 (aviso de tickets en espera), HU-18, HU-20 y propuesta `0008`.
 

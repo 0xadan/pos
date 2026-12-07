@@ -1,6 +1,6 @@
 # Propuesta 0006 — Pendiente 7 resuelto; pendiente 11 abierto hasta cargar los datos reales
 
-- Estado: propuesta
+- Estado: aprobada por el Dueño (2026-12-07) y aplicada al documento maestro.
 - Detectada en: T-PC1-17 (análisis, huecos 1 y 2; plan, decisiones; ESTADO, decisiones tomadas)
 - Sección del documento maestro: 10.6 (Pendientes Abiertos), ítems 7 y 11. Relacionado: 11.1 (contenido del ticket) y 13 (instalación).
 

@@ -14,12 +14,13 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | :--- | :--- | :--- | :--- |
 | 0001 | Redondeo de efectivo (prorrateo) | reemplazada por 0002 | T-PC1-02 |
 | 0002 | El redondeo es del precio de venta, no del cobro | aprobada (2026-11-29) | T-PC1-02 |
-| 0003 | Apertura de caja auditada sin PIN y Más usados al abrir | aprobada (2026-12-02), pendiente de aplicar | T-PC1-09 |
+| 0003 | Apertura de caja auditada sin PIN y Más usados al abrir | aprobada (2026-12-02) | T-PC1-09 |
 | 0004 | Avisos del lector fuera del cobro y aviso sin turno (RN-15) | aprobada (2026-12-03) | T-PC1-11 |
-| 0005 | La impresora es una Epson TM-T20II (RNF-05, 1.1, 1.3, 10.3) | propuesta | T-PC1-17 |
-| 0006 | Pendiente 7 resuelto; pendiente 11 abierto hasta cargar los datos reales (10.6) | propuesta | T-PC1-17 |
-| 0007 | Ventana corta ante falla de la impresora (RF-39, RN-13) | propuesta | T-PC1-17 |
-| 0008 | La reimpresión lleva la línea «REIMPRESIÓN» (11.1) | propuesta | T-PC1-17 |
-| 0009 | Apertura del cajón en retiro, ingreso y pago a proveedor (RF-39) | aprobada (2026-12-06), pendiente de aplicar | T-PC1-18 |
-| 0010 | Contenido impreso de los Cierres X y Z y reimpresión `F6` (sec. 11.1) | aprobada (2026-12-06), pendiente de aplicar | T-PC1-18 |
-| 0011 | Devoluciones de señas/envases sin ticket (`7.2` / `RF-35`) y tecla `G` sin turno abierto (sec. `5`) | propuesta | T-PC1-19 |
+| 0005 | La impresora es una Epson TM-T20II (RNF-05, 1.1, 1.3, 10.3) | aprobada (2026-12-07) | T-PC1-17 |
+| 0006 | Pendiente 7 resuelto; pendiente 11 abierto hasta cargar los datos reales (10.6) | aprobada (2026-12-07) | T-PC1-17 |
+| 0007 | Ventana corta ante falla de la impresora (RF-39, RN-13) | aprobada (2026-12-07) | T-PC1-17 |
+| 0008 | La reimpresión lleva la línea «REIMPRESIÓN» (11.1) | aprobada (2026-12-07) | T-PC1-17 |
+| 0009 | Apertura del cajón en retiro, ingreso y pago a proveedor (RF-39) | aprobada (2026-12-06) | T-PC1-18 |
+| 0010 | Contenido impreso de los Cierres X y Z y reimpresión `F6` (sec. 11.1) | aprobada (2026-12-06) | T-PC1-18 |
+| 0011 | Devoluciones de señas/envases sin ticket (`7.2` / `RF-35`) y tecla `G` sin turno abierto (sec. `5`) | aprobada (2026-12-07) | T-PC1-19 |
+| 0012 | Etiquetas por precio manual, columnas de `COLA_ETIQUETA` y margen (RF-13, RF-40, 7.2) | aprobada (2026-12-07) | T-PC1-20 |

@@ -1,6 +1,6 @@
 # Propuesta 0008 — La reimpresión lleva la línea «REIMPRESIÓN» (sec. 11.1)
 
-- Estado: propuesta
+- Estado: aprobada por el Dueño (2026-12-07) y aplicada al documento maestro.
 - Detectada en: T-PC1-17 (análisis, huecos «Valores por defecto»; plan, diseño de reimpresión)
 - Sección del documento maestro: 11.1 (contenido mínimo de los impresos, ticket no fiscal PC-1). Relacionado: RF-47 (reimprimir con `P`) y RN-21 (auditoría de la reimpresión).
 

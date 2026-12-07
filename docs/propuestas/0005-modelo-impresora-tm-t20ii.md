@@ -1,6 +1,6 @@
 # Propuesta 0005 — La impresora es una Epson TM-T20II (no una TM-T20 genérica)
 
-- Estado: propuesta
+- Estado: aprobada por el Dueño (2026-12-07) y aplicada al documento maestro.
 - Detectada en: T-PC1-17 (análisis, pendiente 7 resuelto por el Dueño el 2026-12-05)
 - Sección del documento maestro: 1.1 (descripción general), 1.3 (hardware local), RNF-05, 10.6 (pendiente 7) y 10.3 (registro de decisiones)
 

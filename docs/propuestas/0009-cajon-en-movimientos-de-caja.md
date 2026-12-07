@@ -1,6 +1,6 @@
 # Propuesta 0009 — Apertura del cajón en retiro, ingreso y pago a proveedor (RF-39)
 
-- Estado: aprobada (2026-12-06), pendiente de aplicar al documento maestro
+- Estado: aprobada por el Dueño (2026-12-06) y aplicada al documento maestro.
 - Detectada en: T-PC1-18 (análisis, hueco 1; decisión del Dueño en `docs/tareas/T-PC1-18/ESTADO.md` el 2026-12-06)
 - Sección del documento maestro: RF-39 (pulso al cajón RJ11). Relacionado: RF-50 (retiro `R`), RF-69 (ingreso `Alt+I`), HU-20 (pago a proveedor `Y`), RF-39 / `0007` (ventana corta de 60 s).
 
