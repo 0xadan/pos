@@ -254,3 +254,15 @@ export function parsearCantidadMilesimas(texto: string, permiteDecimales: boolea
   const mil = Number(entero) * 1000 + Number(decimales)
   return Number.isSafeInteger(mil) && mil >= 0 ? mil : null
 }
+
+/**
+ * Costo unitario de un pack, solo para mostrar (RF-65, RNF-12): mitad lejos de
+ * cero, igual que el backend (testdata/dinero/pack.json).
+ */
+export function costoUnitarioDePack(costoPackCentavos: number, unidades: number): number {
+  exigirEnteroSeguro(costoPackCentavos, 'costoPackCentavos')
+  exigirEnteroSeguro(unidades, 'unidades')
+  if (costoPackCentavos < 0) throw new RangeError(`costo negativo: ${costoPackCentavos}`)
+  if (unidades < 1) throw new RangeError(`unidades inválidas: ${unidades}`)
+  return aEnteroSeguro(dividirRedondeandoBig(BigInt(costoPackCentavos), BigInt(unidades)), 'costoUnitarioDePack')
+}

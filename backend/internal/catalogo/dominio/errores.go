@@ -31,6 +31,7 @@ var (
 	ErrPadreInactivo          = &Error{CodigoPadreInactivo, "Está dentro de algo dado de baja: reactivalo primero."}
 	ErrFaltaDueno             = &Error{"falta_dueno", "Primero configurá el PIN del Dueño."}
 	ErrCodigoBarraRepetido    = &Error{"codigo_barra_repetido", "Ese código de barras ya está cargado."}
+	ErrNumeroRepetido         = &Error{"numero_repetido", "Ya cargaste una compra de ese proveedor con ese número."}
 	// Variantes de padre_inactivo con mensaje propio (T-PC1-05 b).
 	ErrProductoDeBaja  = &Error{CodigoPadreInactivo, "El producto está dado de baja."}
 	ErrProveedorDeBaja = &Error{CodigoPadreInactivo, "El proveedor está dado de baja."}

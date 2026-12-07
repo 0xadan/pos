@@ -151,6 +151,17 @@ type Repositorio interface {
 	InsertarHistorial(ctx context.Context, q db.Ejecutor, h dominio.HistorialPrecio) (int64, error)
 	ListarHistorial(ctx context.Context, q db.Ejecutor, productoID int64) ([]dominio.HistorialPrecio, error)
 
+	// Compras manuales (T-PC1-21, RF-65). compra y compra_item son de solo
+	// agregado. LeerCompra y LeerCompraPorClave traen los ítems; ListarCompras
+	// no. LeerCompra da dominio.ErrNoExiste.
+	LeerCompra(ctx context.Context, q db.Ejecutor, id int64) (dominio.Compra, error)
+	LeerCompraPorClave(ctx context.Context, q db.Ejecutor, clave string) (dominio.Compra, bool, error)
+	ListarCompras(ctx context.Context, q db.Ejecutor, f FiltroCompras) ([]dominio.Compra, error)
+	ExisteNumeroCompra(ctx context.Context, q db.Ejecutor, proveedorID int64, numero string) (bool, error)
+	InsertarCompra(ctx context.Context, q db.Ejecutor, c dominio.Compra, clave string) (int64, error)
+	// AsignarProveedorSiFalta no toca un producto que ya tiene proveedor.
+	AsignarProveedorSiFalta(ctx context.Context, q db.Ejecutor, productoID, proveedorID int64, ahora time.Time) error
+
 	// Importador StarPOS (T-PC1-06).
 	ListarProductosParaImportar(ctx context.Context, q db.Ejecutor) ([]dominio.ProductoImportable, error)
 	ListarCodigosParaImportar(ctx context.Context, q db.Ejecutor) (map[string]int64, error)

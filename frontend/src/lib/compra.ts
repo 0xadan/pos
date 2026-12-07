@@ -1,0 +1,192 @@
+// Borrador de una compra a proveedor (RF-65, CP-32) y destino de una lectura en
+// #/compras (RN-15). Lógica pura; el backend valida y calcula igual.
+// Plan T-PC1-21, tanda C.
+import type { Compra } from './comprasApi'
+import { MAX_IMPORTE_CENTAVOS, costoUnitarioDePack, importeLinea, parsearCantidadMilesimas, parsearCentavos } from './dinero'
+
+export type ModoCompra = 'UNIDAD' | 'PACK'
+
+export interface ProductoCompra {
+  id: number
+  nombre: string
+  tipo: 'NORMAL' | 'PESABLE' | 'PRECIO_LIBRE'
+  activo: boolean
+}
+
+/** Textos del formulario. En PACK, cantidad = packs y costo = costo del pack. */
+export interface CamposLinea {
+  modo: ModoCompra
+  cantidad: string
+  costo: string
+  unidadesPorPack: string
+}
+
+export interface LineaBorrador {
+  productoId: number
+  descripcion: string
+  modo: ModoCompra
+  cantidadMilesimas: number
+  costoUnitarioCentavos: number
+  unidadesPorPack: number
+  packs: number | null
+  costoPackCentavos: number | null
+  /** Solo para mostrar "kg" y "por kg". */
+  pesable?: true
+}
+
+export interface Borrador {
+  claveSolicitud: string
+  proveedorId: number | null
+  fecha: string
+  numero: string
+  lineas: LineaBorrador[]
+}
+
+type Falla = { ok: false; error: string }
+
+function falla(error: string): Falla {
+  return { ok: false, error }
+}
+
+export function borradorVacio(claveSolicitud: string, fecha: string): Borrador {
+  return { claveSolicitud, proveedorId: null, fecha, numero: '', lineas: [] }
+}
+
+/** Entero de 1 a 9999, o null. */
+function enteroPositivo(texto: string): number | null {
+  const m = parsearCantidadMilesimas(texto, false)
+  return m === null || m === 0 ? null : m / 1000
+}
+
+export function armarLinea(p: ProductoCompra, c: CamposLinea): { ok: true; linea: LineaBorrador } | Falla {
+  if (!p.activo) return falla('Ese producto está dado de baja.')
+  if (p.tipo === 'PRECIO_LIBRE') return falla('Los productos de precio libre no se cargan en compras.')
+  if (c.modo === 'PACK' && p.tipo !== 'NORMAL') return falla('Por pack solo se cargan productos por unidad.')
+  const costo = parsearCentavos(c.costo)
+  if (costo === null) return falla('Revisá el costo.')
+  const base = { productoId: p.id, descripcion: p.nombre, modo: c.modo }
+
+  if (c.modo === 'PACK') {
+    const packs = enteroPositivo(c.cantidad)
+    if (packs === null) return falla('Revisá la cantidad de packs.')
+    const unidades = enteroPositivo(c.unidadesPorPack)
+    if (unidades === null || unidades < 2) return falla('Un pack tiene que traer 2 unidades o más.')
+    const cantidadMilesimas = packs * unidades * 1000
+    if (!Number.isSafeInteger(cantidadMilesimas)) return falla('Revisá la cantidad.')
+    return {
+      ok: true,
+      linea: {
+        ...base,
+        cantidadMilesimas,
+        costoUnitarioCentavos: costoUnitarioDePack(costo, unidades),
+        unidadesPorPack: unidades,
+        packs,
+        costoPackCentavos: costo,
+      },
+    }
+  }
+
+  const cantidad = parsearCantidadMilesimas(c.cantidad, p.tipo === 'PESABLE')
+  if (cantidad === null || cantidad === 0) return falla('Revisá la cantidad.')
+  return {
+    ok: true,
+    linea: {
+      ...base,
+      ...(p.tipo === 'PESABLE' ? { pesable: true as const } : {}),
+      cantidadMilesimas: cantidad,
+      costoUnitarioCentavos: costo,
+      unidadesPorPack: 1,
+      packs: null,
+      costoPackCentavos: null,
+    },
+  }
+}
+
+export function agregarLinea(b: Borrador, l: LineaBorrador): { ok: true; borrador: Borrador } | Falla {
+  if (b.lineas.some((x) => x.productoId === l.productoId)) return falla('Ese producto ya está en la compra.')
+  const borrador = { ...b, lineas: [...b.lineas, l] }
+  let total: number
+  try {
+    total = totalBorrador(borrador)
+  } catch {
+    return falla('El total es demasiado grande.')
+  }
+  if (total > MAX_IMPORTE_CENTAVOS) return falla('El total es demasiado grande.')
+  return { ok: true, borrador }
+}
+
+export function quitarLinea(b: Borrador, productoId: number): Borrador {
+  return { ...b, lineas: b.lineas.filter((l) => l.productoId !== productoId) }
+}
+
+export function totalBorrador(b: Borrador): number {
+  return b.lineas.reduce((t, l) => t + importeLinea(l.costoUnitarioCentavos, l.cantidadMilesimas), 0)
+}
+
+/** Cuerpo de POST /api/compras. */
+export function pedidoCompra(
+  b: Borrador,
+  aceptarNumeroRepetido = false,
+): { ok: true; pedido: Record<string, unknown> } | Falla {
+  if (b.proveedorId === null) return falla('Elegí el proveedor.')
+  if (b.fecha === '') return falla('Poné la fecha.')
+  if (b.lineas.length === 0) return falla('Agregá al menos un producto.')
+  const numero = b.numero.trim()
+  return {
+    ok: true,
+    pedido: {
+      clave_solicitud: b.claveSolicitud,
+      proveedor_id: b.proveedorId,
+      fecha: b.fecha,
+      numero_comprobante: numero === '' ? null : numero,
+      aceptar_numero_repetido: aceptarNumeroRepetido,
+      lineas: b.lineas.map((l) =>
+        l.modo === 'PACK'
+          ? {
+              producto_id: l.productoId,
+              modo: l.modo,
+              packs: l.packs,
+              unidades_por_pack: l.unidadesPorPack,
+              costo_pack_centavos: l.costoPackCentavos,
+            }
+          : {
+              producto_id: l.productoId,
+              modo: l.modo,
+              cantidad_milesimas: l.cantidadMilesimas,
+              costo_unitario_centavos: l.costoUnitarioCentavos,
+            },
+      ),
+    },
+  }
+}
+
+/**
+ * Con la misma clave el backend devuelve la compra anterior: dice si es la que
+ * se acaba de mandar (RF-65). No mira el orden ni la descripción.
+ */
+export function esLaMismaCompra(b: Borrador, c: Compra): boolean {
+  if (b.proveedorId !== c.proveedorId || b.fecha !== c.fecha) return false
+  if (b.numero.trim() !== (c.numeroComprobante ?? '')) return false
+  if (b.lineas.length !== c.items.length) return false
+  const guardados = new Map(c.items.map((i) => [i.productoId, i]))
+  return b.lineas.every((l) => {
+    const i = guardados.get(l.productoId)
+    return (
+      i !== undefined &&
+      i.cantidadMilesimas === l.cantidadMilesimas &&
+      i.costoUnitarioCentavos === l.costoUnitarioCentavos &&
+      i.unidadesPorPack === l.unidadesPorPack
+    )
+  })
+}
+
+export type PestanaCompras = 'compras' | 'nueva' | 'proveedores'
+
+export function destinoLectura(e: {
+  pestana: PestanaCompras
+  altaAbierta: boolean
+  confirmacionAbierta: boolean
+}): 'codigo_compra' | 'alta_producto' | 'ignorar' {
+  if (e.pestana !== 'nueva' || e.confirmacionAbierta) return 'ignorar'
+  return e.altaAbierta ? 'alta_producto' : 'codigo_compra'
+}

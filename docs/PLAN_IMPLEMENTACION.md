@@ -86,7 +86,7 @@ Dependencias entre etapas: cada tarea supone hechas todas las anteriores de la l
   *Acepta:* escenarios de HU-17, CP-41 y una prueba que recorre la tabla de RN-21 y verifica PIN y auditoría para cada acción ya implementada.
 - [x] **T-PC1-20 Productos y etiquetas.** Pantalla de productos completa, alta por EAN con API y `CACHE_EAN` (RF-12), aumento masivo con `COLA_ETIQUETA` (RF-13) con redondeo hacia arriba del precio calculado por % (`RedondearPrecio`, RF-40, propuesta 0002: solo precios calculados; el aumento en `$` no se redondea y un precio escrito a mano se guarda tal cual), etiquetas de 80 mm (11.1, RF-15), `Alt+E`.
   *Acepta:* CP-13 y un aumento del 10% que deja historial y etiquetas en cola.
-- [ ] **T-PC1-21 Compras manuales.** `COMPRA` y `COMPRA_ITEM`; la carga actualiza costo, marca "costo real" y deja historial (RF-65).
+- [x] **T-PC1-21 Compras manuales.** `COMPRA` y `COMPRA_ITEM`; la carga actualiza costo, marca "costo real" y deja historial (RF-65).
   *Acepta:* CP-32.
 - [ ] **T-PC1-22 Consultar ventas e informe básico.** `Alt+T` (buscar, reimprimir, devolver desde T-PC1-19) y `Alt+Z` con informe por día, medio, producto y rubro, exportable a CSV (RF-64).
   *Acepta:* CP-42.

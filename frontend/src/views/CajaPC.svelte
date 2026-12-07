@@ -1364,6 +1364,13 @@
     >
       Productos
     </a>
+    <a
+      class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-50"
+      href="#/compras"
+      tabindex="-1"
+    >
+      Compras
+    </a>
   </div>
   <div class="flex items-center gap-4">
     {#if turno.estado.carga === 'abierto' && espera.estado.cantidad > 0}

@@ -28,3 +28,4 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0019 | Movimientos de caja, arqueo ciego, flujo F2/Z, cierres X/Z e impresos de caja | aceptada (2026-12-06); propuestas 0009 y 0010 aprobadas | T-PC1-18 |
 | 0020 | Ajustes `E`/`D`, devoluciones parciales/totales, señas/envases sin ticket y cajón `G` | aceptada (2026-12-06) | T-PC1-19 |
 | 0021 | Alta por EAN con Open Food Facts (`POS_EAN`, caché `CACHE_EAN`), aumento masivo con huella, cola de etiquetas y etiqueta de 80 mm (`0010_etiquetas_ean.sql`, `#/productos`, `Alt+E`) | aceptada (2026-12-06); propuesta 0012 (encolado por precio manual, columnas de la cola, margen) pendiente de aprobación | T-PC1-20 |
+| 0022 | Compras manuales: packs por línea, clave idempotente del alta y cambio de costo (`0011_compras.sql`, `#/compras`, `COMPRA`, `COMPRA_ITEM`) | aceptada (2026-12-07); la clave `clave_solicitud` no está en 7.2 hasta aprobar la propuesta 0013 | T-PC1-21 |

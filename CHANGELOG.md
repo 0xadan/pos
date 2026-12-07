@@ -4,6 +4,13 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- T-PC1-21: ya tenés la pantalla **Compras** (enlace en la caja), sin internet.
+  - **Nueva compra:** elegís proveedor, escaneás o buscás cada producto y cargás cantidad y costo, por unidad, por pack o por kg. Al guardar se actualizan el costo y su historial; el precio de venta no cambia.
+  - Si el código no existe, lo creás ahí mismo sin perder lo cargado. Si repetís el número de comprobante de un proveedor, te avisa y podés guardarla igual o volver.
+  - Si tocás dos veces **Guardar**, se guarda una sola compra. Si una compra ya estaba guardada con otros datos, te lo avisa y podés guardarla como nueva o descartar el borrador.
+  - **Lista de compras:** podés filtrarla por proveedor y por fechas, y ver el detalle de cada una.
+  - **Proveedores:** alta, cambios, baja y reactivación.
+  - Las compras no se editan ni se anulan por ahora.
 - T-PC1-20: ya tenés la pantalla **Productos** (enlace en la caja), con alta por código de barras, aumento masivo de precios y cola de etiquetas de 80 mm, todo sin internet salvo la consulta del código.
   - **Alta por EAN:** al cargar un código de barras (en Productos o en «Crear producto ahora» de la caja), el sistema busca el nombre y la marca en Open Food Facts. Tarda como máximo 3 segundos; si el código no está o no hay internet, los campos quedan vacíos y lo cargás a mano sin problema. Lo que llega de esa base se guarda para la próxima vez. Si el dato vino de Open Food Facts, aparece la leyenda «Datos de Open Food Facts». Se controla con la variable `POS_EAN` (`openfoodfacts` por defecto; `falso` para pruebas; `apagado` para no consultar).
   - **Costo y margen:** al cargar el costo, el botón «Calcular con el margen de la categoría» sugiere el precio (costo más margen, redondeado hacia arriba). Después lo podés cambiar a mano.

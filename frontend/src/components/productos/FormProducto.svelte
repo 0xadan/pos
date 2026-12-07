@@ -26,6 +26,9 @@
     etiquetasApi: ClienteEtiquetas
     alAbrir: (id: number) => void
     alCerrar: () => void
+    /** Se llama al crear el producto; conCodigo es false si el código falló. */
+    alCrear?: (p: Producto, conCodigo: boolean) => void
+    textoVolver?: string
   }
   let {
     productoId,
@@ -37,6 +40,8 @@
     etiquetasApi,
     alAbrir,
     alCerrar,
+    alCrear,
+    textoVolver = 'Volver a la lista',
   }: Props = $props()
 
   // svelte-ignore state_referenced_locally
@@ -160,6 +165,7 @@
         producto = p
         id = p.id
         ok = 'Producto guardado.'
+        alCrear?.(p, error === null)
       } else {
         producto = await productosApi.modificar(id, r.datos)
         campos = camposDesdeProducto(producto)
@@ -202,8 +208,10 @@
 
   onMount(() => {
     if (id !== null) void cargar(id)
-    else if (codigo.trim() !== '') void consultarEAN()
-    else campoCodigo?.focus()
+    else {
+      campoCodigo?.focus()
+      if (codigo.trim() !== '') void consultarEAN()
+    }
   })
 </script>
 
@@ -211,7 +219,7 @@
   <div class="flex items-center justify-between gap-4">
     <h2 class="text-xl font-bold text-slate-900">{id === null ? 'Nuevo producto' : 'Editar producto'}</h2>
     <button type="button" class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50" onclick={alCerrar}>
-      Volver a la lista
+      {textoVolver}
     </button>
   </div>
 

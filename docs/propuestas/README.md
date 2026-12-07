@@ -24,3 +24,4 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0010 | Contenido impreso de los Cierres X y Z y reimpresión `F6` (sec. 11.1) | aprobada (2026-12-06) | T-PC1-18 |
 | 0011 | Devoluciones de señas/envases sin ticket (`7.2` / `RF-35`) y tecla `G` sin turno abierto (sec. `5`) | aprobada (2026-12-07) | T-PC1-19 |
 | 0012 | Etiquetas por precio manual, columnas de `COLA_ETIQUETA` y margen (RF-13, RF-40, 7.2) | aprobada (2026-12-07) | T-PC1-20 |
+| 0013 | Clave idempotente de la compra en 7.2 (`COMPRA.clave_solicitud`) | propuesta (pendiente de aprobación) | T-PC1-21 |

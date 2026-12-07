@@ -6,6 +6,7 @@
   import IndicadorConexion from './components/IndicadorConexion.svelte'
   import CajaPC from './views/CajaPC.svelte'
   import Clientes from './views/Clientes.svelte'
+  import Compras from './views/Compras.svelte'
   import Emparejar from './views/Emparejar.svelte'
   import Productos from './views/Productos.svelte'
   import PruebaRam from './views/PruebaRam.svelte'
@@ -58,6 +59,8 @@
       <Clientes />
     {:else if ruta.actual === 'productos'}
       <Productos />
+    {:else if ruta.actual === 'compras'}
+      <Compras />
     {:else}
       <CajaPC />
     {/if}

@@ -386,3 +386,13 @@ func (*Repositorio) LeerProductosPanelPorIDs(ctx context.Context, q db.Ejecutor,
 	}
 	return leerListaPanel(filas)
 }
+
+// AsignarProveedorSiFalta pone el proveedor solo si el producto no tiene (RF-65).
+func (*Repositorio) AsignarProveedorSiFalta(ctx context.Context, q db.Ejecutor, productoID, proveedorID int64, ahora time.Time) error {
+	_, err := q.ExecContext(ctx, `UPDATE producto SET proveedor_id = ?, updated_at = ?
+		WHERE id = ? AND proveedor_id IS NULL`, proveedorID, db.Fecha(ahora), productoID)
+	if err != nil {
+		return fmt.Errorf("asignar proveedor al producto %d: %w", productoID, err)
+	}
+	return nil
+}

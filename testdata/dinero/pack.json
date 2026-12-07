@@ -1,0 +1,10 @@
+[
+  { "costo_pack_centavos": 1000, "unidades": 12, "unitario_centavos": 83 },
+  { "costo_pack_centavos": 1000, "unidades": 16, "unitario_centavos": 63 },
+  { "costo_pack_centavos": 100, "unidades": 8, "unitario_centavos": 13 },
+  { "costo_pack_centavos": 1, "unidades": 2, "unitario_centavos": 1 },
+  { "costo_pack_centavos": 1, "unidades": 3, "unitario_centavos": 0 },
+  { "costo_pack_centavos": 0, "unidades": 6, "unitario_centavos": 0 },
+  { "costo_pack_centavos": 3840000, "unidades": 12, "unitario_centavos": 320000 },
+  { "costo_pack_centavos": 10000000000, "unidades": 3, "unitario_centavos": 3333333333 }
+]

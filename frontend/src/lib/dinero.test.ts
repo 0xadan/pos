@@ -32,6 +32,7 @@ import {
   MAX_GRAMOS_PESABLE,
   MAX_IMPORTE_CENTAVOS,
   centavosAEntrada,
+  costoUnitarioDePack,
   formatearCantidadEntera,
   formatearKg,
   formatearPantalla,
@@ -498,5 +499,26 @@ describe('parsearCantidadMilesimas: unidades y pesables sin float', () => {
     ]) {
       expect(parsearCantidadMilesimas(malo, true), `parsearCantidadMilesimas(${JSON.stringify(malo)}, true)`).toBeNull()
     }
+  })
+})
+
+// RF-65 RNF-12: unitario de un pack, solo para mostrar. Mismos vectores que Go
+// (testdata/dinero/pack.json, catalogo/dominio/compra_vectores_test.go). T-PC1-21.
+describe('costoUnitarioDePack (RF-65)', () => {
+  const vectores = JSON.parse(readFileSync(new URL('../../../testdata/dinero/pack.json', import.meta.url), 'utf8')) as Array<{
+    costo_pack_centavos: number
+    unidades: number
+    unitario_centavos: number
+  }>
+
+  it.each(vectores)('$costo_pack_centavos / $unidades = $unitario_centavos', (v) => {
+    expect(costoUnitarioDePack(v.costo_pack_centavos, v.unidades)).toBe(v.unitario_centavos)
+  })
+
+  it('rechaza unidades menores que 1, negativos y no enteros', () => {
+    expect(() => costoUnitarioDePack(1000, 0)).toThrow(RangeError)
+    expect(() => costoUnitarioDePack(-1, 12)).toThrow(RangeError)
+    expect(() => costoUnitarioDePack(10.5, 12)).toThrow(RangeError)
+    expect(() => costoUnitarioDePack(1000, 1.5)).toThrow(RangeError)
   })
 })
