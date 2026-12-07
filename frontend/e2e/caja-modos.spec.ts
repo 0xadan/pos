@@ -417,11 +417,12 @@ test('modos: H abre la ayuda generada del mapa; tecla no disponible avisa', asyn
   await expect(fila('consultar_precio')).toContainText('V')
   await expect(fila('consultar_precio')).toContainText('Consultar precio sin sumar')
   await expect(fila('consultar_precio')).not.toContainText('Próximamente')
-  // T-PC1-18 (cambio a propósito): R ya está; la tecla de PC-1 sin hacer de ejemplo pasa a E (recargo, T-PC1-19).
+  // T-PC1-18 (cambio a propósito): R ya está; T-PC1-19: E (recargo) ya está; la tecla de PC-1 sin hacer pasa a Alt+Z (reportes, T-PC1-22).
   await expect(fila('retiro')).toContainText('Retiro de valores (sangría)')
   await expect(fila('retiro')).not.toContainText('Próximamente')
   await expect(fila('recargo')).toContainText('Recargo')
-  await expect(fila('recargo')).toContainText('Próximamente')
+  await expect(fila('recargo')).not.toContainText('Próximamente')
+  await expect(fila('reportes')).toContainText('Próximamente')
   await expect(fila('alternar_factura')).toContainText('Desde PC-3')
   await expect(fila('cambiar_usuario')).toContainText('Desde PC-4')
   await expect(fila('stock_articulo')).toContainText('Desde PC-6')
@@ -464,8 +465,8 @@ test('modos: H abre la ayuda generada del mapa; tecla no disponible avisa', asyn
   await page.keyboard.press('Alt+v')
   await expect(ayuda).toHaveCount(0)
 
-  // E (recargo, T-PC1-19) todavía no existe (hasta T-PC1-18 el ejemplo era R).
-  await page.keyboard.press('e')
+  // Alt+Z (reportes, T-PC1-22) todavía no existe (hasta T-PC1-18 el ejemplo era E).
+  await page.keyboard.press('Alt+z')
   await expect(page.getByText(TXT_NO_DISPONIBLE)).toBeVisible()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')

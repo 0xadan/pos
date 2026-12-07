@@ -151,7 +151,7 @@ describe('accionCaja: F ignorada', () => {
     ['Alt+F', t('f', { alt: true }), SIN_TURNO],
     ['Meta+F', t('f', { meta: true }), SIN_TURNO],
     ['F2 (arqueo, T-PC1-18)', t('F2'), SIN_TURNO],
-    ['otra letra', t('g'), SIN_TURNO],
+    ['otra letra', t('k'), SIN_TURNO],
     ['Enter sin modal', t('Enter'), SIN_TURNO],
     ['Esc sin modal', t('Escape'), SIN_TURNO],
   ]
@@ -455,6 +455,11 @@ describe('teclado caja: acciones implementadas en T-PC1-16', () => {
         'cierre_x',
         'cierre_z',
         'reimprimir_cierres',
+        // T-PC1-19: ajustes E/D, abrir cajón G y consultar ventas Alt+T.
+        'recargo',
+        'descuento',
+        'abrir_cajon',
+        'consultar_ventas',
       ].sort(),
     )
   })
@@ -531,10 +536,11 @@ describe('teclado caja: teclas todavía no disponibles', () => {
     const teclas: TeclaCaja[] = [
       // T-PC1-17: sale t('p') (reimprimir_ultimo ya está implementada; ver su bloque).
       // T-PC1-18: salen R, Y, X, Z, F2, F6 y Alt+I (implementadas; ver su bloque).
-      t('e'), t('d'), t('g'),
+      // T-PC1-19: salen E, D, G y Alt+T (implementadas; ver su bloque).
       t('c'), // PC-3
       t('u'), // PC-4
-      t('e', { alt: true }), t('t', { alt: true }), t('z', { alt: true }),
+      t('e', { alt: true }), // PC-4
+      t('z', { alt: true }), // T-PC1-22
     ]
     for (const k of teclas) {
       expect(accionCaja(k, ESCANEO), JSON.stringify(k)).toBe('no_disponible')
@@ -546,7 +552,7 @@ describe('teclado caja: teclas todavía no disponibles', () => {
     }
   })
   it('sin turno no avisan (como en T-PC1-09)', () => {
-    for (const k of [t('r'), t('F2'), t('g')]) {
+    for (const k of [t('r'), t('F2'), t('e'), t('d')]) {
       expect(accionCaja(k, { ...ESCANEO, turno: 'sin_turno' }), k.key).toBe('ninguna')
     }
   })
@@ -1132,10 +1138,10 @@ describe('teclado caja: cobro Espacio/ModalCobro y cancelar F11 (T-PC1-16)', () 
 // modales no es comando, salvo en el cobro, donde P sigue siendo
 // confirmar_imprimir (RF-67, sin cambios).
 describe('teclado caja: P reimprime el último ticket (T-PC1-17)', () => {
-  // T-PC1-18 cambia a propósito esta aserción: reimprimir_cierres (F6) ya está.
-  it('reimprimir_ultimo está en ACCIONES_IMPLEMENTADAS; abrir_cajon (G) no', () => {
+  // T-PC1-19 cambia a propósito esta aserción: abrir_cajon (G) ya está.
+  it('reimprimir_ultimo y abrir_cajon (G) están en ACCIONES_IMPLEMENTADAS', () => {
     expect(ACCIONES_IMPLEMENTADAS.has('reimprimir_ultimo')).toBe(true)
-    expect(ACCIONES_IMPLEMENTADAS.has('abrir_cajon')).toBe(false)
+    expect(ACCIONES_IMPLEMENTADAS.has('abrir_cajon')).toBe(true)
   })
 
   it('p, P (Bloq Mayús) y Shift+P en Escaneo → reimprimir_ultimo', () => {
@@ -1183,9 +1189,9 @@ describe('teclado caja: P reimprime el último ticket (T-PC1-17)', () => {
     expect(accionCaja(t('p'), { ...cobro, cobroPaso: 'fiado' })).toBe('confirmar_imprimir')
   })
 
-  // T-PC1-18 cambia a propósito esta aserción: F6 abre la reimpresión de cierres.
-  it('G (abrir_cajon) sigue sin estar disponible', () => {
-    expect(accionCaja(t('g'), ESCANEO)).toBe('no_disponible')
+  // T-PC1-19 cambia a propósito esta aserción: G ya abre el cajón.
+  it('G (abrir_cajon) ya está disponible', () => {
+    expect(accionCaja(t('g'), ESCANEO)).toBe('abrir_cajon')
   })
 
   it('RF-27: sigue al mapa si se reasigna reimprimir_ultimo', () => {
@@ -1225,7 +1231,7 @@ describe('teclado caja: movimientos y cierres de caja (T-PC1-18)', () => {
     ['F6 reimprimir cierre', t('F6'), 'abrir_reimprimir_cierre'],
   ]
 
-  it('las 7 acciones están en ACCIONES_IMPLEMENTADAS; abrir_cajon (G) no', () => {
+  it('las 7 acciones de T-PC1-18 están en ACCIONES_IMPLEMENTADAS', () => {
     for (const acc of [
       'retiro',
       'pago_proveedores',
@@ -1237,7 +1243,6 @@ describe('teclado caja: movimientos y cierres de caja (T-PC1-18)', () => {
     ]) {
       expect(ACCIONES_IMPLEMENTADAS.has(acc), acc).toBe(true)
     }
-    expect(ACCIONES_IMPLEMENTADAS.has('abrir_cajon')).toBe(false)
   })
 
   for (const [nombre, tecla, quiero] of ABRE) {
@@ -1373,5 +1378,95 @@ describe('teclado caja: movimientos y cierres de caja (T-PC1-18)', () => {
     expect(accionCaja(t('F6'), ctx)).toBe('ninguna')
     // El billete de $2.000 del cobro no depende de reimprimir_cierres.
     expect(accionCaja(t('F6'), { ...ctx, modalAbierto: true, cobroAbierto: true, cobroPaso: 'efectivo' })).toBe('billete_2000')
+  })
+})
+
+// RF-27, RN-15 (T-PC1-19): recargo (E), descuento (D), abrir cajón (G) y
+// consultar ventas / devoluciones (Alt+T) habilitados en ACCIONES_IMPLEMENTADAS
+// y resueltos desde el mapa en modo Escaneo; G y Alt+T andan también sin turno;
+// las teclas de etapas posteriores siguen deshabilitadas ('no_disponible').
+// En Búsqueda, ráfaga del lector o modales abiertos ('ignorar'), no disparan.
+describe('teclado caja: ajustes E/D, cajón G y consultar ventas Alt+T (T-PC1-19)', () => {
+  const ABRE: Array<[string, TeclaCaja, string]> = [
+    ['E recargo', t('e'), 'abrir_recargo'],
+    ['E con Bloq Mayús', t('E'), 'abrir_recargo'],
+    ['Shift+E', t('E', { shift: true }), 'abrir_recargo'],
+    ['D descuento', t('d'), 'abrir_descuento'],
+    ['D con Bloq Mayús', t('D'), 'abrir_descuento'],
+    ['Shift+D', t('D', { shift: true }), 'abrir_descuento'],
+    ['G abrir cajón', t('g'), 'abrir_cajon'],
+    ['G con Bloq Mayús', t('G'), 'abrir_cajon'],
+    ['Shift+G', t('G', { shift: true }), 'abrir_cajon'],
+    ['Alt+T consultar ventas', t('t', { alt: true }), 'abrir_consultar_ventas'],
+    ['Alt+T con Bloq Mayús', t('T', { alt: true }), 'abrir_consultar_ventas'],
+  ]
+
+  it('las 4 acciones están en ACCIONES_IMPLEMENTADAS', () => {
+    for (const acc of ['recargo', 'descuento', 'abrir_cajon', 'consultar_ventas']) {
+      expect(ACCIONES_IMPLEMENTADAS.has(acc), acc).toBe(true)
+    }
+  })
+
+  for (const [nombre, tecla, quiero] of ABRE) {
+    it(`${nombre} en Escaneo con turno → ${quiero}`, () => {
+      expect(accionCaja(tecla, ESCANEO)).toBe(quiero)
+    })
+  }
+
+  it('sin turno: G y Alt+T abren igual; E y D no hacen nada; cargando/error tampoco', () => {
+    expect(accionCaja(t('g'), { ...ESCANEO, turno: 'sin_turno' })).toBe('abrir_cajon')
+    expect(accionCaja(t('t', { alt: true }), { ...ESCANEO, turno: 'sin_turno' })).toBe('abrir_consultar_ventas')
+    expect(accionCaja(t('e'), { ...ESCANEO, turno: 'sin_turno' })).toBe('ninguna')
+    expect(accionCaja(t('d'), { ...ESCANEO, turno: 'sin_turno' })).toBe('ninguna')
+    for (const turno of ['cargando', 'error'] as const) {
+      for (const k of [t('e'), t('d'), t('g'), t('t', { alt: true })]) {
+        expect(accionCaja(k, { ...ESCANEO, turno }), `${turno} ${JSON.stringify(k)}`).toBe('ninguna')
+      }
+    }
+  })
+
+  it('las teclas de etapas posteriores siguen devolviendo no_disponible', () => {
+    for (const k of [t('c'), t('u'), t('e', { alt: true })]) {
+      expect(accionCaja(k, ESCANEO), JSON.stringify(k)).toBe('no_disponible')
+    }
+  })
+
+  it('RN-15: en Búsqueda, en ráfaga del lector, repetidas o con Ctrl/Meta no disparan', () => {
+    for (const k of [t('e'), t('d'), t('g'), t('t', { alt: true })]) {
+      expect(accionCaja(k, BUSQUEDA), `busqueda ${JSON.stringify(k)}`).toBe('ninguna')
+      expect(accionCaja({ ...k, repeat: true }, ESCANEO), `repeat ${JSON.stringify(k)}`).toBe('ninguna')
+      expect(accionCaja({ ...k, ctrlKey: true }, ESCANEO), `ctrl ${JSON.stringify(k)}`).toBe('ninguna')
+      expect(accionCaja({ ...k, metaKey: true }, ESCANEO), `meta ${JSON.stringify(k)}`).toBe('ninguna')
+      expect(accionCaja(k, { ...ESCANEO, mapa: null }), `sin mapa ${JSON.stringify(k)}`).toBe('ninguna')
+    }
+    for (const k of [t('e'), t('d'), t('g'), t('E'), t('D'), t('G')]) {
+      expect(accionCaja(k, { ...ESCANEO, enRafaga: true }), `ráfaga ${k.key}`).toBe('ninguna')
+    }
+  })
+
+  it('RN-15: con cualquiera de los modales nuevos abierto (ajuste, cajón, consultar ventas, seña/envase), letras/atajos no disparan', () => {
+    const modal: ContextoCaja = { ...ESCANEO, modalAbierto: true }
+    for (const k of [t('e'), t('d'), t('g'), t('t', { alt: true }), t('a'), t('p'), t(' ')]) {
+      expect(accionCaja(k, modal), JSON.stringify(k)).toBe('ninguna')
+    }
+    expect(accionCaja(t('Enter'), modal)).toBe('confirmar')
+    expect(accionCaja(t('Escape'), modal)).toBe('cancelar')
+    expect(accionCaja(t('v', { alt: true }), modal)).toBe('cancelar')
+    expect(accionCaja(t('Enter'), { ...modal, enviando: true })).toBe('ninguna')
+  })
+
+  it('RF-27: siguen al mapa si se reasignan (recargo → Alt+Q, abrir_cajon → F9)', () => {
+    const reasignado = crearMapa(
+      ATAJOS.map((a) => {
+        if (a.accion === 'recargo') return { ...a, tecla: 'Alt+Q' }
+        if (a.accion === 'abrir_cajon') return { ...a, tecla: 'F9' }
+        return a
+      }),
+    )
+    const ctx: ContextoCaja = { ...ESCANEO, mapa: reasignado }
+    expect(accionCaja(t('q', { alt: true }), ctx)).toBe('abrir_recargo')
+    expect(accionCaja(t('e'), ctx)).toBe('ninguna')
+    expect(accionCaja(t('F9'), ctx)).toBe('abrir_cajon')
+    expect(accionCaja(t('g'), ctx)).toBe('ninguna')
   })
 })

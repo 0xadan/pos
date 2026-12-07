@@ -131,6 +131,24 @@ type ResultadoCobroVenta struct {
 	SuperoLimite             bool
 }
 
+// TramoDevolucion indica cuánto devolver por cada medio (EFECTIVO o FIADO).
+type TramoDevolucion struct {
+	Medio         string
+	MontoCentavos dinero.Centavos
+}
+
+// PedidoDevolucionTx es el pedido recibido por contabilidad dentro de la
+// transacción de devolución de pos (RF-33, RF-35, RN-22, HU-17).
+type PedidoDevolucionTx struct {
+	DevolucionID  int64
+	VentaID       *int64
+	UsuarioID     int64
+	ClienteID     *int64
+	AutorizadoPor *int64
+	Motivo        string
+	Tramos        []TramoDevolucion
+}
+
 // Deudor representa a un cliente activo con deuda para la lista semanal (RF-71).
 type Deudor struct {
 	Cliente          Cliente

@@ -22,9 +22,10 @@ type Adaptador struct {
 }
 
 var (
-	_ servicio.VerificadorTurno  = (*Adaptador)(nil)
-	_ servicio.Clientes          = (*Adaptador)(nil)
-	_ servicio.RegistradorCobros = (*Adaptador)(nil)
+	_ servicio.VerificadorTurno        = (*Adaptador)(nil)
+	_ servicio.Clientes                = (*Adaptador)(nil)
+	_ servicio.RegistradorCobros       = (*Adaptador)(nil)
+	_ servicio.RegistradorDevoluciones = (*Adaptador)(nil)
 )
 
 // Nuevo arma el adaptador de contabilidad para pos.
@@ -147,4 +148,68 @@ func (a *Adaptador) SaldoHastaVenta(ctx context.Context, q db.Ejecutor, clienteI
 		return 0, false, traducirError(err)
 	}
 	return saldo, ok, nil
+}
+
+// RegistrarDevolucion delega en contabilidad el registro atómico de pagos negativos
+// y ajustes CC dentro de la transacción de devolución de pos.
+func (a *Adaptador) RegistrarDevolucion(ctx context.Context, tx db.Ejecutor, pedido servicio.RegistroDevolucion) error {
+	tramos := make([]contdominio.TramoDevolucion, 0, len(pedido.Tramos))
+	for _, tr := range pedido.Tramos {
+		tramos = append(tramos, contdominio.TramoDevolucion{
+			Medio:         string(tr.Medio),
+			MontoCentavos: tr.MontoCentavos,
+		})
+	}
+	if err := a.svc.RegistrarDevolucionEnTx(ctx, tx, contdominio.PedidoDevolucionTx{
+		DevolucionID:  pedido.DevolucionID,
+		VentaID:       pedido.VentaID,
+		UsuarioID:     pedido.UsuarioID,
+		ClienteID:     pedido.ClienteID,
+		AutorizadoPor: pedido.AutorizadoPor,
+		Motivo:        pedido.Motivo,
+		Tramos:        tramos,
+	}); err != nil {
+		return traducirError(err)
+	}
+	return nil
+}
+
+// DisponiblePorMedioDeVenta delega en contabilidad el cálculo de remanente devolvible por medio.
+func (a *Adaptador) DisponiblePorMedioDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) (map[dominio.MedioPago]dinero.Centavos, error) {
+	crudo, err := a.svc.DisponiblePorMedioDeVentaEn(ctx, q, ventaID)
+	if err != nil {
+		return nil, traducirError(err)
+	}
+	out := make(map[dominio.MedioPago]dinero.Centavos, len(crudo))
+	for m, c := range crudo {
+		out[dominio.MedioPago(m)] = c
+	}
+	return out, nil
+}
+
+// ListarPagosDeVenta delega en contabilidad la lectura de pagos de una venta.
+func (a *Adaptador) ListarPagosDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) ([]servicio.PagoRegistrado, error) {
+	pagos, err := a.svc.ListarPagosDeVentaEn(ctx, q, ventaID)
+	if err != nil {
+		return nil, traducirError(err)
+	}
+	out := make([]servicio.PagoRegistrado, 0, len(pagos))
+	for _, p := range pagos {
+		var ventaID int64
+		if p.VentaID != nil {
+			ventaID = *p.VentaID
+		}
+		out = append(out, servicio.PagoRegistrado{
+			ID:             p.ID,
+			VentaID:        ventaID,
+			TurnoID:        p.TurnoID,
+			Medio:          dominio.MedioPago(p.Medio),
+			MontoCentavos:  p.MontoCentavos,
+			VueltoCentavos: p.VueltoCentavos,
+			Estado:         p.Estado,
+			AutorizadoPor:  p.AutorizadoPor,
+			CreatedAt:      p.CreatedAt,
+		})
+	}
+	return out, nil
 }

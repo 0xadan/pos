@@ -62,6 +62,10 @@ export type AccionCaja =
   | 'cierre_siguiente'
   | 'proveedor_anterior'
   | 'proveedor_siguiente'
+  | 'abrir_recargo'
+  | 'abrir_descuento'
+  | 'abrir_cajon'
+  | 'abrir_consultar_ventas'
   | 'no_disponible'
   | 'ninguna'
 
@@ -182,6 +186,8 @@ const ABRE_CON_TURNO: Readonly<Record<string, AccionCaja>> = {
   pago_proveedores: 'abrir_pago_proveedor',
   declaracion_caja: 'abrir_declaracion',
   cierre_x: 'abrir_cierre_x',
+  recargo: 'abrir_recargo',
+  descuento: 'abrir_descuento',
 }
 
 const BUSCAR: ReadonlySet<string> = new Set(['buscar_articulo', 'buscar_nombre', 'buscar_referencia'])
@@ -306,6 +312,14 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
   // Supuesto 6: reimprime un Z ya cerrado; anda con o sin turno. T-PC1-18.
   if (acc === 'reimprimir_cierres') {
     return ctx.turno === 'abierto' || ctx.turno === 'sin_turno' ? 'abrir_reimprimir_cierre' : 'ninguna'
+  }
+  // RF-39: abrir cajón sin venta (G) anda con o sin turno. T-PC1-19.
+  if (acc === 'abrir_cajon') {
+    return ctx.turno === 'abierto' || ctx.turno === 'sin_turno' ? 'abrir_cajon' : 'ninguna'
+  }
+  // RF-33: consultar ventas y registrar devoluciones (Alt+T) anda con o sin turno. T-PC1-19.
+  if (acc === 'consultar_ventas') {
+    return ctx.turno === 'abierto' || ctx.turno === 'sin_turno' ? 'abrir_consultar_ventas' : 'ninguna'
   }
   if (ctx.turno !== 'abierto') return 'ninguna'
   // Supuestos 2 y 12: los movimientos, F2 y X no tocan el ticket en curso; Z

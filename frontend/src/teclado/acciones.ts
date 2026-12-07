@@ -38,4 +38,8 @@ export const ACCIONES_IMPLEMENTADAS: ReadonlySet<string> = new Set([
   'cierre_x', // T-PC1-18
   'cierre_z', // T-PC1-18
   'reimprimir_cierres', // T-PC1-18
+  'recargo', // T-PC1-19
+  'descuento', // T-PC1-19
+  'abrir_cajon', // T-PC1-19
+  'consultar_ventas', // T-PC1-19
 ])

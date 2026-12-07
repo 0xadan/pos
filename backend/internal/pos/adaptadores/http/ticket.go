@@ -29,6 +29,7 @@ type itemVentaSalida struct {
 	CostoUnitarioCentavos  int64  `json:"costo_unitario_centavos"`
 	CostoEstimado          bool   `json:"costo_estimado"`
 	DevueltoMilesimas      int64  `json:"devuelto_milesimas"`
+	TieneAjuste            bool   `json:"tiene_ajuste"`
 	CreatedAt              string `json:"created_at"`
 }
 
@@ -105,6 +106,7 @@ func salidaVenta(v *dominio.Venta) *ventaSalida {
 			CostoUnitarioCentavos:  int64(it.CostoUnitarioCentavos),
 			CostoEstimado:          it.CostoEstimado,
 			DevueltoMilesimas:      int64(it.DevueltoMilesimas),
+			TieneAjuste:            it.TieneAjuste,
 			CreatedAt:              db.Fecha(it.CreatedAt),
 		})
 	}

@@ -667,11 +667,12 @@ test('cobro: F11 @PC-1 HU-17 cancelar con motivo y vacío, ayuda H y medios 2/3/
   }
   // T-PC1-17 (RF-47, cambio a propósito): P (reimprimir_ultimo) habilitada; G todavía no.
   // T-PC1-18 (cambio a propósito): F6 (reimprimir_cierres) ya está habilitada.
-  for (const accion of ['reimprimir_ultimo', 'reimprimir_cierres']) {
+  // T-PC1-19 (cambio a propósito): G (abrir_cajon) ya está habilitada; Alt+Z (reportes) sigue pendiente.
+  for (const accion of ['reimprimir_ultimo', 'reimprimir_cierres', 'abrir_cajon']) {
     const fila = ayuda.locator(`[data-testid="ayuda-fila"][data-accion="${accion}"]`)
     await expect(fila, accion).not.toContainText('Próximamente')
     await expect(fila, accion).not.toHaveAttribute('aria-disabled', 'true')
   }
-  await expect(ayuda.locator('[data-testid="ayuda-fila"][data-accion="abrir_cajon"]')).toContainText('Próximamente')
+  await expect(ayuda.locator('[data-testid="ayuda-fila"][data-accion="reportes"]')).toContainText('Próximamente')
   await page.keyboard.press('Escape')
 })

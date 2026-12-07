@@ -10,12 +10,15 @@
   import AvisoLector from '../components/AvisoLector.svelte'
   import IndicadorConexion from '../components/IndicadorConexion.svelte'
   import IndicadorModo from '../components/IndicadorModo.svelte'
+  import ModalAbrirCajon from '../components/ModalAbrirCajon.svelte'
+  import ModalAjuste from '../components/ModalAjuste.svelte'
   import ModalAsignarCliente from '../components/ModalAsignarCliente.svelte'
   import ModalAyuda from '../components/ModalAyuda.svelte'
   import ModalCancelarTicket from '../components/ModalCancelarTicket.svelte'
   import ModalCobro, { type PasoCobro } from '../components/ModalCobro.svelte'
   import ModalCobroCC from '../components/ModalCobroCC.svelte'
   import ModalCierreX from '../components/ModalCierreX.svelte'
+  import ModalConsultarVentas from '../components/ModalConsultarVentas.svelte'
   import ModalConsultor from '../components/ModalConsultor.svelte'
   import ModalDeclaracion from '../components/ModalDeclaracion.svelte'
   import ModalEspera from '../components/ModalEspera.svelte'
@@ -26,18 +29,27 @@
   import ModalPesable from '../components/ModalPesable.svelte'
   import ModalProductoRapido from '../components/ModalProductoRapido.svelte'
   import ModalReimprimirCierre from '../components/ModalReimprimirCierre.svelte'
+  import ModalSenaEnvase, { type ModoModalSenaEnvase } from '../components/ModalSenaEnvase.svelte'
   import PanelBusqueda from '../components/PanelBusqueda.svelte'
   import PanelGenericos from '../components/PanelGenericos.svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import type { ResultadoCierreZ } from '../lib/cajaApi'
   import { TXT_Z_CON_TICKET, textoTicketsEnEspera } from '../lib/cierre'
+  import type { ResultadoDevolucion } from '../lib/devolucionesApi'
   import { mensajeConsultor, type FilaBusqueda, type OrigenConsulta, type ProductoConsultado, type TipoBusqueda } from '../lib/busqueda'
   import { crearClienteClientesApi, type ImpresionDefault, type ImpresionModo } from '../lib/clientesApi'
   import { crearColaSerial } from '../lib/colaSerial'
   import { formatearCantidadEntera, formatearKg, formatearPantalla, parsearCentavos, parsearMultiplicador } from '../lib/dinero'
   import type { ProductoPanel } from '../lib/panel'
-  import type { CategoriaActiva, PedidoAgregarPesable, PedidoCobrar } from '../lib/ticket'
+  import type {
+    CategoriaActiva,
+    PedidoAgregarAjuste,
+    PedidoAgregarPesable,
+    PedidoAgregarSenaEnvase,
+    PedidoCobrar,
+    TipoAjuste,
+  } from '../lib/ticket'
   import { busqueda as buscador, clienteBusqueda } from '../stores/busqueda.svelte'
   import { conexion } from '../stores/conexion.svelte'
   import { espera } from '../stores/espera.svelte'
@@ -171,6 +183,17 @@
   let operandoCaja = $state(false)
   let modalCajaRef: { confirmar(): Promise<void>; moverSeleccion?(delta: -1 | 1): void } | undefined = $state()
 
+  // Ajustes E/D, abrir cajón G, consultar ventas Alt+T y señas/envases (T-PC1-19).
+  let modalAjuste = $state<TipoAjuste | null>(null)
+  let modalAjusteRef: { confirmar(): Promise<void> } | undefined = $state()
+  let modalAbrirCajonAbierto = $state(false)
+  let modalAbrirCajonRef: { confirmar(): Promise<void> } | undefined = $state()
+  let modalConsultarVentasAbierto = $state(false)
+  let modalConsultarVentasRef: { confirmar(): Promise<void> } | undefined = $state()
+  let modalSenaEnvase = $state<ModoModalSenaEnvase | null>(null)
+  let modalSenaEnvaseRef: { confirmar(): Promise<void> } | undefined = $state()
+  let operandoDevoluciones = $state(false)
+
   const audio = crearAudioWeb()
 
   const modalAbierto = $derived(
@@ -185,7 +208,11 @@
       cobroCCAbierto ||
       cobroAbierto ||
       cancelarAbierto ||
-      modalCaja !== null,
+      modalCaja !== null ||
+      modalAjuste !== null ||
+      modalAbrirCajonAbierto ||
+      modalConsultarVentasAbierto ||
+      modalSenaEnvase !== null,
   )
   const tipoModal: TipoModal | null = $derived(
     modalRapidoAbierto
@@ -203,7 +230,11 @@
                 clienteAbierto ||
                 cobroCCAbierto ||
                 cancelarAbierto ||
-                modalCaja !== null
+                modalCaja !== null ||
+                modalAjuste !== null ||
+                modalAbrirCajonAbierto ||
+                modalConsultarVentasAbierto ||
+                modalSenaEnvase !== null
               ? 'ignorar'
               : null,
   )
@@ -232,9 +263,17 @@
       espera.estado.enviando ||
       operandoEspera ||
       operandoCobroCC ||
-      operandoCaja,
+      operandoCaja ||
+      operandoDevoluciones,
   )
   const avisoActivo = $derived(avisoCaja ?? ticket.estado.aviso)
+  const itemAjustableSeleccionado = $derived.by(() => {
+    const v = ticket.estado.venta
+    if (!v || ticket.estado.itemSeleccionadoId === null) return null
+    const it = v.items.find((i) => i.id === ticket.estado.itemSeleccionadoId)
+    if (!it || it.tipo === 'AJUSTE') return null
+    return { id: it.id, descripcion: it.descripcion }
+  })
 
   // T-PC1-17: el resultado de P (RF-47) se va solo; cada P nuevo reinicia la cuenta.
   const DURACION_MENSAJE_REIMPRESION_MS = 5000
@@ -354,7 +393,11 @@
       cobroCCAbierto ||
       cobroAbierto ||
       cancelarAbierto ||
-      modalCaja !== null
+      modalCaja !== null ||
+      modalAjuste !== null ||
+      modalAbrirCajonAbierto ||
+      modalConsultarVentasAbierto ||
+      modalSenaEnvase !== null
     )
   }
 
@@ -373,7 +416,18 @@
       mostrarAvisoLector(AVISO_COBRO)
       return
     }
-    if (esperaAbierta || ayudaAbierta || clienteAbierto || cobroCCAbierto || cancelarAbierto || modalCaja !== null) {
+    if (
+      esperaAbierta ||
+      ayudaAbierta ||
+      clienteAbierto ||
+      cobroCCAbierto ||
+      cancelarAbierto ||
+      modalCaja !== null ||
+      modalAjuste !== null ||
+      modalAbrirCajonAbierto ||
+      modalConsultarVentasAbierto ||
+      modalSenaEnvase !== null
+    ) {
       audio.error()
       mostrarAvisoLector(AVISO_MODAL)
       return
@@ -840,6 +894,8 @@
     try {
       await colaLecturas.esperar()
       while (ticket.estado.enviando) await new Promise((r) => setTimeout(r, 10))
+      while (espera.estado.cargando && espera.estado.abierto) await new Promise((r) => setTimeout(r, 10))
+      if (!espera.estado.abierto) return
       const ok = id === undefined ? await espera.retomarSeleccionado() : await espera.retomar(id)
       if (ok) {
         entradaCodigo = ''
@@ -1009,8 +1065,97 @@
     avisoCaja = TXT_Z_CON_TICKET
   }
 
+  function abrirModalAjuste(tipo: TipoAjuste): void {
+    if (modalAbierto) return
+    const v = ticket.estado.venta
+    if (v === null || !v.items.some((i) => i.tipo !== 'AJUSTE')) {
+      audio.error()
+      avisoCaja = 'Agregá al menos un producto antes de aplicar un ajuste.'
+      return
+    }
+    avisoCaja = null
+    ticket.limpiarEntrada()
+    modalAjuste = tipo
+  }
+
+  function cerrarModalAjuste(): void {
+    if (ticket.estado.enviando) return
+    modalAjuste = null
+    ticket.limpiarEntrada()
+  }
+
+  async function confirmarAjuste(pedido: PedidoAgregarAjuste): Promise<void> {
+    const ok = await ticket.agregarAjuste(pedido)
+    if (ok) {
+      modalAjuste = null
+      enfocarCampo()
+    }
+  }
+
+  function abrirModalCajon(): void {
+    if (modalAbierto) return
+    avisoCaja = null
+    modalAbrirCajonAbierto = true
+  }
+
+  function cerrarModalCajon(): void {
+    if (operandoDevoluciones) return
+    modalAbrirCajonAbierto = false
+  }
+
+  function alAbrirCajon(): void {
+    modalAbrirCajonAbierto = false
+    operandoDevoluciones = false
+    avisoCaja = 'Cajón abierto.'
+    enfocarCampo()
+  }
+
+  function abrirModalConsultarVentas(): void {
+    if (modalAbierto) return
+    avisoCaja = null
+    modalConsultarVentasAbierto = true
+  }
+
+  function cerrarModalConsultarVentas(): void {
+    if (operandoDevoluciones) return
+    modalConsultarVentasAbierto = false
+  }
+
+  function abrirModalSenaEnvase(m: ModoModalSenaEnvase): void {
+    if (modalAbierto) return
+    avisoCaja = null
+    ticket.limpiarEntrada()
+    modalSenaEnvase = m
+  }
+
+  function cerrarModalSenaEnvase(): void {
+    if (ticket.estado.enviando || operandoDevoluciones) return
+    modalSenaEnvase = null
+    ticket.limpiarEntrada()
+  }
+
+  async function confirmarAgregarSenaEnvase(pedido: PedidoAgregarSenaEnvase): Promise<void> {
+    const ok = await ticket.agregarSenaEnvase(pedido)
+    if (ok) {
+      modalSenaEnvase = null
+      enfocarCampo()
+    }
+  }
+
+  function alDevolverSenaEnvase(res: ResultadoDevolucion): void {
+    modalSenaEnvase = null
+    operandoDevoluciones = false
+    const etiqueta = res.devolucion.tipo === 'SENA' ? 'Seña devuelta' : 'Envase devuelto'
+    avisoCaja = `${etiqueta}: ${formatearPantalla(res.devolucion.montoCentavos)}.`
+    enfocarCampo()
+  }
+
   function cancelarModalActivo(): void {
-    if (modalCaja !== null) cerrarModalCaja()
+    if (modalAjuste !== null) cerrarModalAjuste()
+    else if (modalAbrirCajonAbierto) cerrarModalCajon()
+    else if (modalConsultarVentasAbierto) cerrarModalConsultarVentas()
+    else if (modalSenaEnvase !== null) cerrarModalSenaEnvase()
+    else if (modalCaja !== null) cerrarModalCaja()
     else if (ayudaAbierta) ayudaAbierta = false
     else if (consultorAbierto) cerrarConsultor()
     else if (esperaAbierta) cerrarEspera()
@@ -1025,7 +1170,11 @@
   }
 
   async function confirmarModalActivo(): Promise<void> {
-    if (modalCaja !== null) await modalCajaRef?.confirmar()
+    if (modalAjuste !== null) await modalAjusteRef?.confirmar()
+    else if (modalAbrirCajonAbierto) await modalAbrirCajonRef?.confirmar()
+    else if (modalConsultarVentasAbierto) await modalConsultarVentasRef?.confirmar()
+    else if (modalSenaEnvase !== null) await modalSenaEnvaseRef?.confirmar()
+    else if (modalCaja !== null) await modalCajaRef?.confirmar()
     else if (ayudaAbierta) ayudaAbierta = false
     else if (consultorAbierto) await consultarPrecio(consultorCodigo, 'teclado')
     else if (esperaAbierta) await retomarTicket()
@@ -1149,6 +1298,10 @@
     else if (accion === 'abrir_cierre_z') abrirModalCaja('cierre_z')
     else if (accion === 'avisar_ticket_en_curso') avisarTicketEnCurso()
     else if (accion === 'abrir_reimprimir_cierre') abrirModalCaja('reimprimir_cierre')
+    else if (accion === 'abrir_recargo') abrirModalAjuste('RECARGO')
+    else if (accion === 'abrir_descuento') abrirModalAjuste('DESCUENTO')
+    else if (accion === 'abrir_cajon') abrirModalCajon()
+    else if (accion === 'abrir_consultar_ventas') abrirModalConsultarVentas()
     else if (accion === 'proveedor_anterior' || accion === 'cierre_anterior') modalCajaRef?.moverSeleccion?.(-1)
     else if (accion === 'proveedor_siguiente' || accion === 'cierre_siguiente') modalCajaRef?.moverSeleccion?.(1)
     else if (accion === 'no_disponible') {
@@ -1211,7 +1364,7 @@
   {/if}
 
   {#if avisoActivo}
-    <div class="mt-4" role="alert">
+    <div class="mt-4" role="alert" data-testid="aviso-caja">
       <button
         type="button"
         class="w-full rounded-lg bg-amber-50 px-4 py-3 text-lg font-medium text-amber-800"
@@ -1423,6 +1576,7 @@
                   {@const seleccionado = it.id === ticket.estado.itemSeleccionadoId}
                   <tr
                     data-testid="ticket-item"
+                    data-tipo={it.tipo}
                     data-seleccionado={seleccionado ? 'true' : 'false'}
                     class="cursor-pointer border-b {seleccionado ? 'bg-amber-100 font-semibold' : 'hover:bg-slate-50'}"
                     onclick={() => {
@@ -1434,6 +1588,13 @@
                       {it.descripcion}
                       {#if it.unidadesPorPack > 1}
                         <span class="ml-1 text-sm font-normal text-slate-500">(pack ×{it.unidadesPorPack})</span>
+                      {/if}
+                      {#if it.tipo === 'AJUSTE'}
+                        <span class="ml-1.5 rounded bg-slate-200 px-1.5 py-0.5 text-xs font-semibold text-slate-700">AJUSTE</span>
+                      {:else if it.tipo === 'SENA'}
+                        <span class="ml-1.5 rounded bg-sky-100 px-1.5 py-0.5 text-xs font-semibold text-sky-800">SEÑA</span>
+                      {:else if it.tipo === 'ENVASE'}
+                        <span class="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-xs font-semibold text-emerald-800">ENVASE</span>
                       {/if}
                     </td>
                     <td class="px-4 py-2.5 text-right">
@@ -1467,8 +1628,41 @@
           </div>
         </div>
 
+        <div class="mt-3 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            data-testid="btn-rapido-sena"
+            tabindex="-1"
+            class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
+            disabled={ticket.estado.enviando}
+            onclick={() => abrirModalSenaEnvase('agregar_sena')}
+          >
+            + Seña
+          </button>
+          <button
+            type="button"
+            data-testid="btn-rapido-envase"
+            tabindex="-1"
+            class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
+            disabled={ticket.estado.enviando}
+            onclick={() => abrirModalSenaEnvase('agregar_envase')}
+          >
+            + Envase
+          </button>
+          <button
+            type="button"
+            data-testid="btn-devolver-sena-envase"
+            tabindex="-1"
+            class="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
+            disabled={ticket.estado.enviando}
+            onclick={() => abrirModalSenaEnvase('devolver')}
+          >
+            Devolver seña/envase
+          </button>
+        </div>
+
         <p class="mt-3 text-center text-sm text-slate-500">
-          ↑ ↓ seleccionar línea · Supr borrar unidad · N* multiplicar · Espacio cobrar · F11 cancelar · Alt+1..5 panel · Esc limpiar
+          ↑ ↓ seleccionar línea · Supr borrar unidad · N* multiplicar · E recargo · D descuento · Espacio cobrar · F11 cancelar · Alt+T ventas · G cajón · Esc limpiar
         </p>
       </div>
 
@@ -1703,6 +1897,54 @@
     onEnviandoChange={(v) => (operandoCaja = v)}
     onCerrar={cerrarModalCaja}
   />
+{/if}
+
+{#if modalAjuste !== null}
+  {#key modalAjuste}
+    <ModalAjuste
+      bind:this={modalAjusteRef}
+      tipo={modalAjuste}
+      itemSeleccionado={itemAjustableSeleccionado}
+      enviando={ticket.estado.enviando}
+      errorExterno={ticket.estado.error}
+      onConfirmar={confirmarAjuste}
+      onCancelar={cerrarModalAjuste}
+      onLimpiarError={() => ticket.limpiarEntrada()}
+    />
+  {/key}
+{/if}
+
+{#if modalAbrirCajonAbierto}
+  <ModalAbrirCajon
+    bind:this={modalAbrirCajonRef}
+    onAbierto={alAbrirCajon}
+    onEnviandoChange={(v) => (operandoDevoluciones = v)}
+    onCerrar={cerrarModalCajon}
+  />
+{/if}
+
+{#if modalConsultarVentasAbierto}
+  <ModalConsultarVentas
+    bind:this={modalConsultarVentasRef}
+    onEnviandoChange={(v) => (operandoDevoluciones = v)}
+    onCerrar={cerrarModalConsultarVentas}
+  />
+{/if}
+
+{#if modalSenaEnvase !== null}
+  {#key modalSenaEnvase}
+    <ModalSenaEnvase
+      bind:this={modalSenaEnvaseRef}
+      modo={modalSenaEnvase}
+      enviandoExterno={ticket.estado.enviando}
+      errorExterno={ticket.estado.error}
+      onAgregar={confirmarAgregarSenaEnvase}
+      onDevuelto={alDevolverSenaEnvase}
+      onEnviandoChange={(v) => (operandoDevoluciones = v)}
+      onCancelar={cerrarModalSenaEnvase}
+      onLimpiarError={() => ticket.limpiarEntrada()}
+    />
+  {/key}
 {/if}
 
 {#if avisoLector}

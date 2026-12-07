@@ -70,6 +70,11 @@ func DatosInvalidos(mensaje string) *Error {
 	return &Error{CodigoDatosInvalidos, mensaje}
 }
 
+// PINRequerido devuelve un error pin_requerido con un mensaje claro para el cajero (RN-21).
+func PINRequerido(mensaje string) *Error {
+	return &Error{CodigoPINRequerido, mensaje}
+}
+
 // GenericoNoCargado indica que un código genérico 01–09 no tiene un producto activo asignado (RN-20).
 func GenericoNoCargado(codigo string) *Error {
 	return &Error{CodigoGenericoNoCargado, "No hay un genérico cargado con el código " + codigo + "."}

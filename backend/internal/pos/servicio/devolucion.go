@@ -1,0 +1,501 @@
+package servicio
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"unicode/utf8"
+
+	"pos/backend/internal/pos/dominio"
+	"pos/backend/internal/shared/auditoria"
+	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/registro"
+)
+
+const entidadDevolucion = "devolucion"
+
+// DevolverVentaPedido es la entrada para registrar una devolución parcial o total de una venta (RF-33).
+type DevolverVentaPedido struct {
+	VentaID int64
+	Motivo  string
+	Total   bool
+	Items   []dominio.ItemDevolucionSolicitado
+	Tramos  []dominio.TramoDevolucion
+	PIN     registro.Secreto
+}
+
+// DevolverSenaEnvasePedido es la entrada para devolver una seña o envase sin ticket (RF-35, ADR 0020).
+type DevolverSenaEnvasePedido struct {
+	Tipo          dominio.TipoItem
+	MontoCentavos dinero.Centavos
+	Motivo        string
+	PIN           registro.Secreto
+}
+
+// ResultadoDevolucion devuelve la devolución registrada, la venta actualizada (nil si sin ticket)
+// y si corresponde abrir el cajón.
+type ResultadoDevolucion struct {
+	Devolucion Devolucion
+	Venta      *dominio.Venta
+	AbrirCajon bool
+}
+
+// DetalleVentaResultado reúne la venta con sus pagos, devoluciones, remanentes e ítems prorrateados.
+type DetalleVentaResultado struct {
+	Venta             dominio.Venta
+	Pagos             []PagoRegistrado
+	Devoluciones      []Devolucion
+	RemanenteCentavos dinero.Centavos
+	MediosRemanentes  map[dominio.MedioPago]dinero.Centavos
+	ItemsDevolvibles  []dominio.ItemProrrateado
+}
+
+type detalleDevolucionRegistrada struct {
+	DevolucionID  int64                     `json:"devolucion_id"`
+	VentaID       *int64                    `json:"venta_id,omitempty"`
+	Tipo          string                    `json:"tipo"`
+	Total         bool                      `json:"total"`
+	MontoCentavos dinero.Centavos           `json:"monto_centavos"`
+	Motivo        string                    `json:"motivo"`
+	Tramos        []dominio.TramoDevolucion `json:"tramos"`
+}
+
+func sumarYaDevuelto(devs []Devolucion) dinero.Centavos {
+	var suma dinero.Centavos
+	for _, d := range devs {
+		suma += d.MontoCentavos
+	}
+	return suma
+}
+
+// RegistrarDevolucion registra una devolución parcial o total de una venta confirmada
+// o parcialmente devuelta, validando PIN del Dueño fuera de tx, actualizando
+// item_venta.devuelto_milesimas antes que venta.estado (triggers 0006), imputando
+// PAGO negativo al turno abierto actual o MOVIMIENTO_CC AJUSTE en fiado, publicando
+// CajonAperturaPedida (60 s) si sale efectivo y auditando DEVOLUCION_REGISTRADA (RF-33, RN-08, RN-21, RN-22, HU-17, CP-41).
+func (s *Servicio) RegistrarDevolucion(ctx context.Context, p DevolverVentaPedido) (ResultadoDevolucion, error) {
+	disp, err := dispositivoDe(ctx)
+	if err != nil {
+		return ResultadoDevolucion{}, err
+	}
+	if p.VentaID <= 0 {
+		return ResultadoDevolucion{}, dominio.DatosInvalidos("Esa venta no es válida.")
+	}
+	if s.devoluciones == nil {
+		return ResultadoDevolucion{}, errors.New("pos: registrador de devoluciones sin configurar")
+	}
+	if s.outbox == nil {
+		return ResultadoDevolucion{}, errors.New("pos: publicador de outbox sin configurar")
+	}
+
+	reqDom := dominio.PedidoDevolucion{
+		Motivo: p.Motivo,
+		Total:  p.Total,
+		Items:  p.Items,
+		Tramos: p.Tramos,
+	}
+
+	var (
+		preEstado     dominio.EstadoVenta
+		preYaDevuelto dinero.Centavos
+		operadorID    int64
+	)
+	err = s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		v, err := s.repo.LeerVentaPorID(ctx, q, p.VentaID)
+		if err != nil {
+			return err
+		}
+		if v == nil {
+			return dominio.ErrNoExiste
+		}
+		devs, err := s.repo.ListarDevolucionesDeVenta(ctx, q, p.VentaID)
+		if err != nil {
+			return err
+		}
+		yaDevuelto := sumarYaDevuelto(devs)
+		dispMedios, err := s.devoluciones.DisponiblePorMedioDeVenta(ctx, q, p.VentaID)
+		if err != nil {
+			return err
+		}
+		resPre, err := dominio.ValidarDevolucion(v, yaDevuelto, dispMedios, reqDom)
+		if err != nil {
+			return err
+		}
+		if resPre.IncluyeEfectivo {
+			if _, err := s.turno.ExigirTurnoAbierto(ctx, q); err != nil {
+				return err
+			}
+		}
+		preEstado = v.Estado
+		preYaDevuelto = yaDevuelto
+		operadorID = v.UsuarioID
+		return nil
+	})
+	if err != nil {
+		return ResultadoDevolucion{}, err
+	}
+
+	if strings.TrimSpace(string(p.PIN)) == "" {
+		return ResultadoDevolucion{}, dominio.PINRequerido("Ingresá el PIN del Dueño para registrar la devolución.")
+	}
+	if s.pin == nil {
+		return ResultadoDevolucion{}, dominio.ErrFaltaDueno
+	}
+	duenoID, err := s.pin.VerificarDueno(ctx, AccionDevolucionRegistrada, operadorID, disp.ID, p.PIN)
+	if err != nil {
+		return ResultadoDevolucion{}, err
+	}
+	autorizadoPor := &duenoID
+
+	var (
+		salida     ResultadoDevolucion
+		abrirCajon bool
+	)
+	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		v, err := s.repo.LeerVentaPorID(ctx, tx, p.VentaID)
+		if err != nil {
+			return err
+		}
+		if v == nil {
+			return dominio.ErrNoExiste
+		}
+		devs, err := s.repo.ListarDevolucionesDeVenta(ctx, tx, p.VentaID)
+		if err != nil {
+			return err
+		}
+		yaDevuelto := sumarYaDevuelto(devs)
+		if v.Estado != preEstado || yaDevuelto != preYaDevuelto {
+			return dominio.ErrTicketModificado
+		}
+		dispMedios, err := s.devoluciones.DisponiblePorMedioDeVenta(ctx, tx, p.VentaID)
+		if err != nil {
+			return err
+		}
+		res, err := dominio.ValidarDevolucion(v, yaDevuelto, dispMedios, reqDom)
+		if err != nil {
+			return err
+		}
+
+		// Orden obligatorio por trigger item_venta_solo_curso (0006):
+		// actualizar devuelto_milesimas ANTES de pasar venta.estado a Anulada.
+		for _, it := range res.Items {
+			if err := s.repo.ActualizarDevueltoItem(ctx, tx, v.ID, it.ItemID, it.NuevoDevueltoMilesimas); err != nil {
+				return err
+			}
+		}
+
+		estadoAnterior := v.Estado
+		v.Estado = res.NuevoEstado
+		if err := s.repo.ActualizarEstadoVenta(ctx, tx, *v, estadoAnterior); err != nil {
+			return err
+		}
+
+		ahora := s.ahora()
+		ventaID := v.ID
+		dev := Devolucion{
+			VentaID:       &ventaID,
+			Tipo:          DevolucionVenta,
+			UsuarioID:     v.UsuarioID,
+			AutorizadoPor: autorizadoPor,
+			Motivo:        res.Motivo,
+			Total:         res.Total,
+			MontoCentavos: res.MontoCentavos,
+			FechaHora:     ahora,
+			CreatedAt:     ahora,
+		}
+		devID, err := s.repo.InsertarDevolucion(ctx, tx, dev)
+		if err != nil {
+			return err
+		}
+		dev.ID = devID
+
+		if err := s.devoluciones.RegistrarDevolucion(ctx, tx, RegistroDevolucion{
+			DevolucionID:  devID,
+			VentaID:       &ventaID,
+			UsuarioID:     v.UsuarioID,
+			ClienteID:     v.ClienteID,
+			AutorizadoPor: autorizadoPor,
+			Motivo:        res.Motivo,
+			Tramos:        res.Tramos,
+		}); err != nil {
+			return err
+		}
+
+		if res.IncluyeEfectivo {
+			abrirCajon = true
+			if _, err := s.outbox.Publicar(ctx, tx, EventoCajonAperturaPedida, payloadCajon{
+				VentaID:       v.ID,
+				DevolucionID:  devID,
+				NumeroTicket:  v.NumeroTicket,
+				DispositivoID: disp.ID,
+				VenceEn:       ahora.Add(VentanaCajon),
+			}); err != nil {
+				return err
+			}
+		}
+
+		entID := devID
+		if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
+			UsuarioID:     v.UsuarioID,
+			AutorizadoPor: autorizadoPor,
+			DispositivoID: disp.ID,
+			Accion:        AccionDevolucionRegistrada,
+			Entidad:       entidadDevolucion,
+			EntidadID:     &entID,
+			Detalle: detalleDevolucionRegistrada{
+				DevolucionID:  devID,
+				VentaID:       &ventaID,
+				Tipo:          string(DevolucionVenta),
+				Total:         res.Total,
+				MontoCentavos: res.MontoCentavos,
+				Motivo:        res.Motivo,
+				Tramos:        res.Tramos,
+			},
+		}); err != nil {
+			return err
+		}
+
+		vActualizada, err := s.repo.LeerVentaPorID(ctx, tx, v.ID)
+		if err != nil {
+			return err
+		}
+		if err := s.hidratarCliente(ctx, tx, vActualizada); err != nil {
+			return err
+		}
+		salida = ResultadoDevolucion{
+			Devolucion: dev,
+			Venta:      vActualizada,
+			AbrirCajon: res.IncluyeEfectivo,
+		}
+		return nil
+	})
+	if err != nil {
+		return ResultadoDevolucion{}, err
+	}
+	if abrirCajon {
+		s.outbox.Despertar()
+	}
+	return salida, nil
+}
+
+// DevolverSenaEnvaseSinTicket devuelve efectivo por una seña o envase sin
+// ticket asociado (RF-35, RN-21, RN-22, ADR 0020): exige turno abierto y PIN,
+// registra DEVOLUCION sin venta_id y PAGO negativo EFECTIVO en el turno actual.
+func (s *Servicio) DevolverSenaEnvaseSinTicket(ctx context.Context, p DevolverSenaEnvasePedido) (ResultadoDevolucion, error) {
+	disp, err := dispositivoDe(ctx)
+	if err != nil {
+		return ResultadoDevolucion{}, err
+	}
+	if s.devoluciones == nil {
+		return ResultadoDevolucion{}, errors.New("pos: registrador de devoluciones sin configurar")
+	}
+	if s.outbox == nil {
+		return ResultadoDevolucion{}, errors.New("pos: publicador de outbox sin configurar")
+	}
+
+	var tipoDev TipoDevolucion
+	switch p.Tipo {
+	case dominio.ItemSena:
+		tipoDev = DevolucionSena
+	case dominio.ItemEnvase:
+		tipoDev = DevolucionEnvase
+	default:
+		return ResultadoDevolucion{}, dominio.DatosInvalidos("El tipo tiene que ser seña o envase.")
+	}
+	if p.MontoCentavos <= 0 || p.MontoCentavos > dinero.MaxImporteCentavos {
+		return ResultadoDevolucion{}, dominio.DatosInvalidos("El monto tiene que ser mayor a $0 y hasta $100.000.000.")
+	}
+	motivo := strings.TrimSpace(p.Motivo)
+	if n := utf8.RuneCountInString(motivo); n == 0 || n > 500 {
+		return ResultadoDevolucion{}, dominio.DatosInvalidos("Ingresá un motivo de hasta 500 caracteres para registrar la devolución.")
+	}
+
+	var operadorID int64
+	if err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		if _, err := s.turno.ExigirTurnoAbierto(ctx, q); err != nil {
+			return err
+		}
+		var err error
+		operadorID, err = s.repo.DuenoConPIN(ctx, q)
+		return err
+	}); err != nil {
+		return ResultadoDevolucion{}, err
+	}
+
+	if strings.TrimSpace(string(p.PIN)) == "" {
+		return ResultadoDevolucion{}, dominio.PINRequerido("Ingresá el PIN del Dueño para devolver la seña o el envase.")
+	}
+	if s.pin == nil {
+		return ResultadoDevolucion{}, dominio.ErrFaltaDueno
+	}
+	duenoID, err := s.pin.VerificarDueno(ctx, AccionDevolucionRegistrada, operadorID, disp.ID, p.PIN)
+	if err != nil {
+		return ResultadoDevolucion{}, err
+	}
+	autorizadoPor := &duenoID
+
+	tramos := []dominio.TramoDevolucion{{Medio: dominio.MedioEfectivo, MontoCentavos: p.MontoCentavos}}
+	var salida ResultadoDevolucion
+	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		if _, err := s.turno.ExigirTurnoAbierto(ctx, tx); err != nil {
+			return err
+		}
+		ahora := s.ahora()
+		dev := Devolucion{
+			VentaID:       nil,
+			Tipo:          tipoDev,
+			UsuarioID:     operadorID,
+			AutorizadoPor: autorizadoPor,
+			Motivo:        motivo,
+			Total:         true,
+			MontoCentavos: p.MontoCentavos,
+			FechaHora:     ahora,
+			CreatedAt:     ahora,
+		}
+		devID, err := s.repo.InsertarDevolucion(ctx, tx, dev)
+		if err != nil {
+			return err
+		}
+		dev.ID = devID
+
+		if err := s.devoluciones.RegistrarDevolucion(ctx, tx, RegistroDevolucion{
+			DevolucionID:  devID,
+			VentaID:       nil,
+			UsuarioID:     operadorID,
+			AutorizadoPor: autorizadoPor,
+			Motivo:        motivo,
+			Tramos:        tramos,
+		}); err != nil {
+			return err
+		}
+
+		if _, err := s.outbox.Publicar(ctx, tx, EventoCajonAperturaPedida, payloadCajon{
+			DevolucionID:  devID,
+			DispositivoID: disp.ID,
+			VenceEn:       ahora.Add(VentanaCajon),
+		}); err != nil {
+			return err
+		}
+
+		entID := devID
+		if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
+			UsuarioID:     operadorID,
+			AutorizadoPor: autorizadoPor,
+			DispositivoID: disp.ID,
+			Accion:        AccionDevolucionRegistrada,
+			Entidad:       entidadDevolucion,
+			EntidadID:     &entID,
+			Detalle: detalleDevolucionRegistrada{
+				DevolucionID:  devID,
+				Tipo:          string(tipoDev),
+				Total:         true,
+				MontoCentavos: p.MontoCentavos,
+				Motivo:        motivo,
+				Tramos:        tramos,
+			},
+		}); err != nil {
+			return err
+		}
+
+		salida = ResultadoDevolucion{
+			Devolucion: dev,
+			Venta:      nil,
+			AbrirCajon: true,
+		}
+		return nil
+	})
+	if err != nil {
+		return ResultadoDevolucion{}, err
+	}
+	s.outbox.Despertar()
+	return salida, nil
+}
+
+// ListarVentas devuelve las últimas ventas confirmadas/devueltas/anuladas
+// para el historial mínimo de caja (Alt+T).
+func (s *Servicio) ListarVentas(ctx context.Context, numeroTicket *int64, limite int) ([]VentaResumen, error) {
+	if _, err := dispositivoDe(ctx); err != nil {
+		return nil, err
+	}
+	if numeroTicket != nil && *numeroTicket <= 0 {
+		return nil, dominio.DatosInvalidos("El número de ticket tiene que ser mayor a 0.")
+	}
+	if limite <= 0 {
+		limite = 50
+	}
+	if limite > 200 {
+		limite = 200
+	}
+	var salida []VentaResumen
+	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		var err error
+		salida, err = s.repo.ListarVentas(ctx, q, numeroTicket, limite)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return salida, nil
+}
+
+// DetalleVenta devuelve una venta con sus pagos, devoluciones, remanentes por
+// medio y líneas prorrateadas listas para devolver (Alt+T).
+func (s *Servicio) DetalleVenta(ctx context.Context, ventaID int64) (DetalleVentaResultado, error) {
+	if _, err := dispositivoDe(ctx); err != nil {
+		return DetalleVentaResultado{}, err
+	}
+	if ventaID <= 0 {
+		return DetalleVentaResultado{}, dominio.DatosInvalidos("Esa venta no es válida.")
+	}
+	if s.devoluciones == nil {
+		return DetalleVentaResultado{}, errors.New("pos: registrador de devoluciones sin configurar")
+	}
+
+	var out DetalleVentaResultado
+	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		v, err := s.repo.LeerVentaPorID(ctx, q, ventaID)
+		if err != nil {
+			return err
+		}
+		if v == nil {
+			return dominio.ErrNoExiste
+		}
+		if err := s.hidratarCliente(ctx, q, v); err != nil {
+			return err
+		}
+		pagos, err := s.devoluciones.ListarPagosDeVenta(ctx, q, ventaID)
+		if err != nil {
+			return err
+		}
+		devs, err := s.repo.ListarDevolucionesDeVenta(ctx, q, ventaID)
+		if err != nil {
+			return err
+		}
+		mediosRem, err := s.devoluciones.DisponiblePorMedioDeVenta(ctx, q, ventaID)
+		if err != nil {
+			return err
+		}
+		itemsDev, err := dominio.ProrratearItemsVenta(v)
+		if err != nil {
+			return err
+		}
+		remanente := v.TotalFinalCentavos - sumarYaDevuelto(devs)
+		if remanente < 0 {
+			remanente = 0
+		}
+		out = DetalleVentaResultado{
+			Venta:             *v,
+			Pagos:             pagos,
+			Devoluciones:      devs,
+			RemanenteCentavos: remanente,
+			MediosRemanentes:  mediosRem,
+			ItemsDevolvibles:  itemsDev,
+		}
+		return nil
+	})
+	if err != nil {
+		return DetalleVentaResultado{}, err
+	}
+	return out, nil
+}

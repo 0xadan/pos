@@ -630,3 +630,142 @@ func TestSQLiteClientes_SaldoHastaVenta(t *testing.T) {
 		})
 	}
 }
+
+// RF-33, RN-22, HU-17 @PC-1 (T-PC1-19): PAGO negativo con devolucion_id
+// imputado al turno actual (incluyendo ventas de turnos cerrados), MOVIMIENTO_CC
+// AJUSTE negativo en cuenta corriente y disponible por medio de la venta.
+//
+//	sqlite.Repositorio:
+//		InsertarPagoDevolucion(ctx context.Context, q db.Ejecutor, p dominio.Pago) (int64, error)
+//		DisponiblePorMedioDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) (map[string]dinero.Centavos, error)
+func TestSQLite_DevolucionesYContabilidad(t *testing.T) {
+	b, usuario, caja := abrirBase(t)
+	repo := sqlite.NuevoRepositorio(b)
+	t0 := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+
+	turno1, err := repo.InsertarTurno(t.Context(), b.Escritor(), usuario, caja, dominio.Turno{
+		Estado: dominio.EstadoAbierto, FondoFijoCentavos: 2_000_000, Apertura: t0,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cliID, err := repo.InsertarCliente(t.Context(), b.Escritor(), dominio.DatosCliente{
+		Nombre: "Rosa", LimiteCentavos: 2_000_000,
+	}, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	r, err := b.Escritor().ExecContext(t.Context(), `INSERT INTO venta
+		(numero_ticket, turno_id, usuario_id, dispositivo_id, cliente_id, fecha_hora,
+		 total_bruto_centavos, ajustes_centavos, total_final_centavos, estado, created_at)
+		VALUES (1, ?, ?, ?, ?, ?, 1000000, 0, 1000000, 'Confirmada', ?)`,
+		turno1, usuario, caja, cliID, db.Fecha(t0), db.Fecha(t0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ventaID, _ := r.LastInsertId()
+
+	// Venta mixta $10.000 = $6.000 EFECTIVO + $4.000 FIADO.
+	if _, err := repo.InsertarPagoVenta(t.Context(), b.Escritor(), dominio.Pago{
+		VentaID: &ventaID, TurnoID: turno1, Medio: "EFECTIVO",
+		MontoCentavos: 600_000, Estado: "APROBADO", CreatedAt: t0,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.InsertarPagoVenta(t.Context(), b.Escritor(), dominio.Pago{
+		VentaID: &ventaID, TurnoID: turno1, Medio: "FIADO",
+		MontoCentavos: 400_000, Estado: "APROBADO", CreatedAt: t0,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.InsertarMovimientoCC(t.Context(), b.Escritor(), dominio.MovimientoCC{
+		ClienteID: cliID, VentaID: &ventaID, TurnoID: &turno1, UsuarioID: usuario,
+		Tipo: dominio.MovCargo, MontoCentavos: 400_000, FechaHora: t0, CreatedAt: t0,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Cerrar Turno 1 y abrir Turno 2 con fondo $20.000.
+	if err := repo.CerrarTurno(t.Context(), b.Escritor(), turno1, 2_600_000, 2_600_000, 0, t0.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	t2 := t0.Add(2 * time.Hour)
+	turno2, err := repo.InsertarTurno(t.Context(), b.Escritor(), usuario, caja, dominio.Turno{
+		Estado: dominio.EstadoAbierto, FondoFijoCentavos: 2_000_000, Apertura: t2,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Insertar devolución (en SQL) y registrar PAGO negativo (-$3.000 EFECTIVO) en Turno 2 + AJUSTE CC (-$4.000 FIADO).
+	rDev, err := b.Escritor().ExecContext(t.Context(), `INSERT INTO devolucion
+		(venta_id, tipo, usuario_id, autorizado_por, motivo, total, monto_centavos, fecha_hora, created_at)
+		VALUES (?, 'VENTA', ?, ?, 'Devolución mixta', 0, 700000, ?, ?)`,
+		ventaID, usuario, usuario, db.Fecha(t2), db.Fecha(t2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	devID, _ := rDev.LastInsertId()
+
+	pagoID, err := repo.InsertarPagoDevolucion(t.Context(), b.Escritor(), dominio.Pago{
+		DevolucionID:  &devID,
+		TurnoID:       turno2,
+		Medio:         "EFECTIVO",
+		MontoCentavos: -300_000,
+		Estado:        "APROBADO",
+		AutorizadoPor: &usuario,
+		CreatedAt:     t2,
+	})
+	if err != nil || pagoID <= 0 {
+		t.Fatalf("InsertarPagoDevolucion = %d, %v", pagoID, err)
+	}
+
+	if _, err := repo.InsertarMovimientoCC(t.Context(), b.Escritor(), dominio.MovimientoCC{
+		ClienteID:     cliID,
+		VentaID:       &ventaID,
+		TurnoID:       &turno2,
+		UsuarioID:     usuario,
+		Tipo:          dominio.MovAjuste,
+		MontoCentavos: -400_000,
+		Nota:          ptr("Devolución mixta"),
+		FechaHora:     t2,
+		CreatedAt:     t2,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// RN-22: Turno 2 refleja -$3.000; Turno 1 no cambia.
+	esp1, err := repo.EfectivoEsperadoTurno(t.Context(), b.Lector(), turno1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if esp1.DevolucionesEfectivoCentavos != 0 || esp1.EsperadoEfectivoCentavos != 2_600_000 {
+		t.Fatalf("turno 1 alterado = %+v", esp1)
+	}
+	esp2, err := repo.EfectivoEsperadoTurno(t.Context(), b.Lector(), turno2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if esp2.DevolucionesEfectivoCentavos != -300_000 || esp2.EsperadoEfectivoCentavos != 1_700_000 {
+		t.Fatalf("turno 2 RN-22 = %+v; quiero devoluciones=-300000 esperado=1700000", esp2)
+	}
+
+	// Saldo del cliente baja a 0.
+	cli, err := repo.ObtenerClientePorID(t.Context(), b.Lector(), cliID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cli.SaldoCentavos != 0 {
+		t.Fatalf("saldo CC = %d; quiero 0", cli.SaldoCentavos)
+	}
+
+	// Disponible por medio: EFECTIVO $3.000, FIADO $0.
+	disp, err := repo.DisponiblePorMedioDeVenta(t.Context(), b.Lector(), ventaID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if disp["EFECTIVO"] != 300_000 || disp["FIADO"] != 0 {
+		t.Fatalf("DisponiblePorMedioDeVenta = %+v; quiero EFECTIVO=300000, FIADO=0", disp)
+	}
+}

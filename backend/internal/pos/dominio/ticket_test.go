@@ -1354,3 +1354,207 @@ func TestVenta_CancelarVacia(t *testing.T) {
 		}
 	})
 }
+
+// ---------------------------------------------------------------------------
+// T-PC1-19: Cascada de Supr sobre líneas AJUSTE (RN-08, HU-17, @PC-1).
+// ---------------------------------------------------------------------------
+
+// RN-08, HU-17 @PC-1: al suprimir un ítem (llega a 0 o decrementa) con ajustes
+// vinculados (item_ajustado_id = item.ID), anula esos AJUSTE en 0 sin borrar
+// filas; si no quedan ítems no-ajuste, anula también los AJUSTE globales; si
+// quedan ítems pero el total restante quedaría <= 0, rechaza sin mutar.
+func TestTicket_SuprCascadaAjustes(t *testing.T) {
+	t.Run("suprimir ítem que llega a 0 anula sus AJUSTE vinculados sin borrar filas", func(t *testing.T) {
+		v := &dominio.Venta{ID: 1, NumeroTicket: 1, Estado: dominio.VentaEnCurso}
+		coca, _, err := v.AgregarProducto(cocaCola(), 1, true, tRef) // $1.500
+		if err != nil {
+			t.Fatal(err)
+		}
+		pan, err := v.AgregarGenerico(panGenerico(), 50_000, 1, tRef) // $500
+		if err != nil {
+			t.Fatal(err)
+		}
+		ajCoca, err := v.AgregarAjuste(dominio.PedidoAjuste{
+			Tipo: dominio.AjusteDescuento, Modo: dominio.ModoImporte, ItemID: ptrID(coca.ID), Valor: 30_000,
+		}, tRef)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ajGlobal, err := v.AgregarAjuste(dominio.PedidoAjuste{
+			Tipo: dominio.AjusteRecargo, Modo: dominio.ModoImporte, Valor: 10_000,
+		}, tRef)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		cantFilasAntes := len(v.Items)
+		sup, err := v.SuprimirItem(coca.ID)
+		if err != nil {
+			t.Fatalf("SuprimirItem: %v", err)
+		}
+		if sup.CantidadMilesimas != 0 || sup.ImporteCentavos != 0 {
+			t.Errorf("ítem suprimido=(%d,%d); quiero (0,0)", sup.CantidadMilesimas, sup.ImporteCentavos)
+		}
+		if len(v.Items) != cantFilasAntes {
+			t.Errorf("len(Items)=%d; quiero %d (sin borrar filas)", len(v.Items), cantFilasAntes)
+		}
+		for _, it := range v.Items {
+			if it.ID == ajCoca.ID {
+				if it.CantidadMilesimas != 0 || it.ImporteCentavos != 0 {
+					t.Errorf("ajuste vinculado quedó activo: %+v", it)
+				}
+			}
+			if it.ID == ajGlobal.ID {
+				if it.CantidadMilesimas == 0 || it.ImporteCentavos != 10_000 {
+					t.Errorf("ajuste global no debería anularse si queda otro ítem: %+v", it)
+				}
+			}
+			if it.ID == coca.ID && it.TieneAjuste {
+				t.Errorf("ítem suprimido no debe mantener TieneAjuste=true")
+			}
+		}
+		if v.TotalBrutoCentavos != 50_000 || v.AjustesCentavos != 10_000 || v.TotalFinalCentavos != 60_000 {
+			t.Errorf("totales=(%d,%d,%d); quiero (50000,10000,60000)",
+				v.TotalBrutoCentavos, v.AjustesCentavos, v.TotalFinalCentavos)
+		}
+		if v.UltimoItemID == nil || *v.UltimoItemID != pan.ID {
+			t.Errorf("UltimoItemID=%v; quiero %d (pan)", v.UltimoItemID, pan.ID)
+		}
+	})
+
+	t.Run("decrementar ítem > 1 unidad con AJUSTE vinculado anula el AJUSTE vinculado sin borrar filas", func(t *testing.T) {
+		v := &dominio.Venta{ID: 2, NumeroTicket: 2, Estado: dominio.VentaEnCurso}
+		coca, _, err := v.AgregarProducto(cocaCola(), 3, true, tRef) // 3 x $1.500 = $4.500
+		if err != nil {
+			t.Fatal(err)
+		}
+		ajCoca, err := v.AgregarAjuste(dominio.PedidoAjuste{
+			Tipo: dominio.AjusteDescuento, Modo: dominio.ModoPorcentaje, ItemID: ptrID(coca.ID), Valor: 1_000, // -10% = -$450
+		}, tRef)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		dec, err := v.SuprimirItem(coca.ID)
+		if err != nil {
+			t.Fatalf("SuprimirItem: %v", err)
+		}
+		if dec.CantidadMilesimas != 2000 || dec.ImporteCentavos != 300_000 {
+			t.Errorf("coca decrementada=(%d,%d); quiero (2000,300000)", dec.CantidadMilesimas, dec.ImporteCentavos)
+		}
+		if len(v.Items) != 2 {
+			t.Errorf("len(Items)=%d; quiero 2 (sin borrar filas)", len(v.Items))
+		}
+		if v.Items[0].TieneAjuste {
+			t.Errorf("coca debe quedar con TieneAjuste=false tras anular ajuste vinculado")
+		}
+		if v.Items[1].ID != ajCoca.ID || v.Items[1].CantidadMilesimas != 0 || v.Items[1].ImporteCentavos != 0 {
+			t.Errorf("ajuste vinculado=%+v; quiero Cantidad=0 e Importe=0", v.Items[1])
+		}
+		if v.TotalBrutoCentavos != 300_000 || v.AjustesCentavos != 0 || v.TotalFinalCentavos != 300_000 {
+			t.Errorf("totales=(%d,%d,%d); quiero (300000,0,300000)",
+				v.TotalBrutoCentavos, v.AjustesCentavos, v.TotalFinalCentavos)
+		}
+	})
+
+	t.Run("al quedar sin ítems no-ajuste anula también los AJUSTE globales", func(t *testing.T) {
+		v := &dominio.Venta{ID: 3, NumeroTicket: 3, Estado: dominio.VentaEnCurso}
+		coca, _, err := v.AgregarProducto(cocaCola(), 1, true, tRef) // $1.500
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := v.AgregarAjuste(dominio.PedidoAjuste{
+			Tipo: dominio.AjusteRecargo, Modo: dominio.ModoImporte, ItemID: ptrID(coca.ID), Valor: 20_000,
+		}, tRef); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := v.AgregarAjuste(dominio.PedidoAjuste{
+			Tipo: dominio.AjusteDescuento, Modo: dominio.ModoImporte, Valor: 30_000,
+		}, tRef); err != nil {
+			t.Fatal(err)
+		}
+
+		if _, err := v.SuprimirItem(coca.ID); err != nil {
+			t.Fatalf("SuprimirItem: %v", err)
+		}
+		if len(v.Items) != 3 {
+			t.Errorf("len(Items)=%d; quiero 3", len(v.Items))
+		}
+		for i, it := range v.Items {
+			if it.CantidadMilesimas != 0 || it.ImporteCentavos != 0 {
+				t.Errorf("item[%d]=%+v; todos deben quedar en 0", i, it)
+			}
+		}
+		if v.TotalBrutoCentavos != 0 || v.AjustesCentavos != 0 || v.TotalFinalCentavos != 0 {
+			t.Errorf("totales=(%d,%d,%d); quiero (0,0,0)",
+				v.TotalBrutoCentavos, v.AjustesCentavos, v.TotalFinalCentavos)
+		}
+		if v.TieneItemsActivos() {
+			t.Errorf("TieneItemsActivos()=true; quiero false")
+		}
+		if v.UltimoItemID != nil {
+			t.Errorf("UltimoItemID=%v; quiero nil", *v.UltimoItemID)
+		}
+	})
+
+	t.Run("rechaza si quedan ítems pero total restante sería <= 0 por descuento global previo", func(t *testing.T) {
+		casos := []struct {
+			nombre      string
+			importePan  dinero.Centavos
+			descuentoGl dinero.Centavos
+		}{
+			{"total restante negativo", 100_000, 150_000},    // Coca $1.500 + Pan $1.000 - $1.500 = $1.000; sin Coca -> -$500
+			{"total restante exacto cero", 100_000, 100_000}, // Coca $1.500 + Pan $1.000 - $1.000 = $1.500; sin Coca -> $0
+		}
+
+		for _, c := range casos {
+			t.Run(c.nombre, func(t *testing.T) {
+				v := &dominio.Venta{ID: 4, NumeroTicket: 4, Estado: dominio.VentaEnCurso}
+				coca, _, err := v.AgregarProducto(cocaCola(), 1, true, tRef)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := v.AgregarGenerico(panGenerico(), c.importePan, 1, tRef); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := v.AgregarAjuste(dominio.PedidoAjuste{
+					Tipo: dominio.AjusteDescuento, Modo: dominio.ModoImporte, ItemID: ptrID(coca.ID), Valor: 20_000,
+				}, tRef); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := v.AgregarAjuste(dominio.PedidoAjuste{
+					Tipo: dominio.AjusteDescuento, Modo: dominio.ModoImporte, Valor: int64(c.descuentoGl),
+				}, tRef); err != nil {
+					t.Fatal(err)
+				}
+
+				prevItems := append([]dominio.ItemVenta(nil), v.Items...)
+				prevBruto := v.TotalBrutoCentavos
+				prevAj := v.AjustesCentavos
+				prevFinal := v.TotalFinalCentavos
+				prevUlt := v.UltimoItemID
+
+				_, err = v.SuprimirItem(coca.ID)
+				if err == nil {
+					t.Fatalf("esperaba rechazo por total restante <= 0")
+				}
+				var de *dominio.Error
+				if !errors.As(err, &de) {
+					t.Fatalf("esperaba *dominio.Error, obtuve %T: %v", err, err)
+				}
+				if v.TotalBrutoCentavos != prevBruto || v.AjustesCentavos != prevAj || v.TotalFinalCentavos != prevFinal {
+					t.Errorf("totales mutados tras rechazo: (%d,%d,%d)",
+						v.TotalBrutoCentavos, v.AjustesCentavos, v.TotalFinalCentavos)
+				}
+				if (v.UltimoItemID == nil) != (prevUlt == nil) || (v.UltimoItemID != nil && *v.UltimoItemID != *prevUlt) {
+					t.Errorf("UltimoItemID mutado tras rechazo")
+				}
+				for i := range prevItems {
+					if v.Items[i] != prevItems[i] {
+						t.Errorf("item[%d] mutado tras rechazo: %+v vs %+v", i, v.Items[i], prevItems[i])
+					}
+				}
+			})
+		}
+	})
+}

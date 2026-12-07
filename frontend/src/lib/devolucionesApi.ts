@@ -1,0 +1,327 @@
+// Cliente HTTP de devoluciones, consulta de ventas, cajón sin venta (G) y
+// devolución de señas/envases sin ticket (RF-33, RF-35, RF-39, RN-08, RN-21,
+// RN-22, HU-17, CP-41, RNF-12). Importes en centavos enteros; sin float.
+// Plan T-PC1-19, tanda 3.
+import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { MAX_IMPORTE_CENTAVOS } from './dinero'
+import { mapearVenta, type TipoItem, type VentaJSON, type VentaTicket } from './ticket'
+
+export type EstadoVentaListado = 'Confirmada' | 'DevueltaParcial' | 'Anulada' | string
+
+export interface VentaResumen {
+  id: number
+  numeroTicket: number
+  turnoId: number
+  dispositivoId: number
+  clienteId: number | null
+  clienteNombre: string | null
+  fechaHora: string
+  totalFinalCentavos: number
+  devueltoCentavos: number
+  remanenteCentavos: number
+  estado: EstadoVentaListado
+}
+
+export interface PagoVenta {
+  id: number
+  medio: string
+  montoCentavos: number
+  vueltoCentavos: number
+  estado: string
+  autorizadoPor: number | null
+  createdAt: string
+}
+
+export interface DevolucionRegistrada {
+  id: number
+  ventaId: number | null
+  tipo: 'VENTA' | 'SENA' | 'ENVASE'
+  usuarioId: number
+  autorizadoPor: number | null
+  motivo: string
+  total: boolean
+  montoCentavos: number
+  fechaHora: string
+  createdAt: string
+}
+
+export interface ItemDevolvible {
+  itemId: number
+  tipo: TipoItem
+  descripcion: string
+  cantidadMilesimas: number
+  devueltoMilesimas: number
+  disponibleMilesimas: number
+  netoPropioCentavos: number
+  ajusteGlobalCentavos: number
+  valorTotalCentavos: number
+}
+
+export interface DetalleVenta {
+  venta: VentaTicket
+  pagos: PagoVenta[]
+  devoluciones: DevolucionRegistrada[]
+  remanenteCentavos: number
+  mediosRemanentes: Record<string, number>
+  itemsDevolvibles: ItemDevolvible[]
+}
+
+export interface PedidoDevolucionVenta {
+  motivo: string
+  total: boolean
+  items: Array<{ itemId: number; cantidadMilesimas: number }>
+  tramos?: Array<{ medio: string; montoCentavos: number }>
+  pin: string
+}
+
+export interface PedidoDevolverSenaEnvase {
+  tipo: 'SENA' | 'ENVASE'
+  montoCentavos: number
+  motivo: string
+  pin: string
+}
+
+export interface ResultadoDevolucion {
+  devolucion: DevolucionRegistrada
+  venta: VentaTicket | null
+  abrirCajon: boolean
+}
+
+export interface ClienteDevolucionesApi {
+  abrirCajon(pin: string): Promise<{ abierto: boolean }>
+  listarVentas(op?: { numeroTicket?: number | null; limite?: number }): Promise<VentaResumen[]>
+  detalleVenta(id: number): Promise<DetalleVenta>
+  registrarDevolucion(ventaId: number, p: PedidoDevolucionVenta): Promise<ResultadoDevolucion>
+  devolverSenaEnvase(p: PedidoDevolverSenaEnvase): Promise<ResultadoDevolucion>
+}
+
+interface VentaResumenJSON {
+  id: number
+  numero_ticket: number
+  turno_id: number
+  dispositivo_id: number
+  cliente_id: number | null
+  cliente_nombre: string | null
+  fecha_hora: string
+  total_final_centavos: number
+  devuelto_centavos: number
+  remanente_centavos: number
+  estado: string
+}
+
+interface PagoSalidaJSON {
+  id: number
+  medio: string
+  monto_centavos: number
+  vuelto_centavos: number
+  estado: string
+  autorizado_por: number | null
+  created_at: string
+}
+
+interface DevolucionSalidaJSON {
+  id: number
+  venta_id: number | null
+  tipo: 'VENTA' | 'SENA' | 'ENVASE'
+  usuario_id: number
+  autorizado_por: number | null
+  motivo: string
+  total: boolean
+  monto_centavos: number
+  fecha_hora: string
+  created_at: string
+}
+
+interface ItemDevolvibleJSON {
+  item_id: number
+  tipo: TipoItem
+  descripcion: string
+  cantidad_milesimas: number
+  devuelto_milesimas: number
+  disponible_milesimas: number
+  neto_propio_centavos: number
+  ajuste_global_centavos: number
+  valor_total_centavos: number
+}
+
+interface RespuestaListarVentasJSON {
+  ventas: VentaResumenJSON[]
+}
+
+interface RespuestaDetalleVentaJSON {
+  venta: VentaJSON
+  pagos: PagoSalidaJSON[]
+  devoluciones: DevolucionSalidaJSON[]
+  remanente_centavos: number
+  medios_remanentes: Record<string, number>
+  items_devolvibles: ItemDevolvibleJSON[]
+}
+
+interface RespuestaDevolucionJSON {
+  devolucion: DevolucionSalidaJSON
+  venta?: VentaJSON | null
+  abrir_cajon: boolean
+}
+
+export function textoEstadoVenta(estado: string): string {
+  if (estado === 'Confirmada') return 'Confirmada'
+  if (estado === 'DevueltaParcial') return 'Devuelta parcial'
+  if (estado === 'Anulada') return 'Anulada'
+  return estado
+}
+
+function mapearDevolucion(d: DevolucionSalidaJSON): DevolucionRegistrada {
+  return {
+    id: d.id,
+    ventaId: d.venta_id,
+    tipo: d.tipo,
+    usuarioId: d.usuario_id,
+    autorizadoPor: d.autorizado_por,
+    motivo: d.motivo,
+    total: d.total,
+    montoCentavos: d.monto_centavos,
+    fechaHora: d.fecha_hora,
+    createdAt: d.created_at,
+  }
+}
+
+export function crearClienteDevoluciones(api: Api): ClienteDevolucionesApi {
+  return {
+    async abrirCajon(pin) {
+      const limpio = pin.trim()
+      if (limpio === '') {
+        throw new ErrorApi('pin_requerido', 'Ingresá el PIN del Dueño para abrir el cajón.', 0)
+      }
+      return api.pedir<{ abierto: boolean }>('POST', '/api/caja/cajon/abrir', { pin: limpio })
+    },
+
+    async listarVentas(op = {}) {
+      const params = new URLSearchParams()
+      if (op.numeroTicket !== undefined && op.numeroTicket !== null) {
+        if (!Number.isSafeInteger(op.numeroTicket) || op.numeroTicket <= 0) {
+          throw new ErrorApi('datos_invalidos', 'El número de ticket no es válido.', 0)
+        }
+        params.set('numero_ticket', String(op.numeroTicket))
+      }
+      if (op.limite !== undefined) {
+        if (!Number.isSafeInteger(op.limite) || op.limite <= 0) {
+          throw new ErrorApi('datos_invalidos', 'El límite de consulta no es válido.', 0)
+        }
+        params.set('limite', String(op.limite))
+      }
+      const q = params.toString()
+      const r = await api.pedir<RespuestaListarVentasJSON>('GET', q === '' ? '/api/ventas' : `/api/ventas?${q}`)
+      return r.ventas.map((v) => ({
+        id: v.id,
+        numeroTicket: v.numero_ticket,
+        turnoId: v.turno_id,
+        dispositivoId: v.dispositivo_id,
+        clienteId: v.cliente_id,
+        clienteNombre: v.cliente_nombre,
+        fechaHora: v.fecha_hora,
+        totalFinalCentavos: v.total_final_centavos,
+        devueltoCentavos: v.devuelto_centavos,
+        remanenteCentavos: v.remanente_centavos,
+        estado: v.estado,
+      }))
+    },
+
+    async detalleVenta(id) {
+      if (!Number.isSafeInteger(id) || id <= 0) {
+        throw new ErrorApi('datos_invalidos', 'Esa venta no es válida.', 0)
+      }
+      const r = await api.pedir<RespuestaDetalleVentaJSON>('GET', `/api/ventas/${id}`)
+      if (!r.venta) throw new ErrorApi('error_interno', MENSAJE_GENERICO, 0)
+      return {
+        venta: mapearVenta(r.venta),
+        pagos: r.pagos.map((p) => ({
+          id: p.id,
+          medio: p.medio,
+          montoCentavos: p.monto_centavos,
+          vueltoCentavos: p.vuelto_centavos,
+          estado: p.estado,
+          autorizadoPor: p.autorizado_por,
+          createdAt: p.created_at,
+        })),
+        devoluciones: r.devoluciones.map(mapearDevolucion),
+        remanenteCentavos: r.remanente_centavos,
+        mediosRemanentes: r.medios_remanentes,
+        itemsDevolvibles: r.items_devolvibles.map((it) => ({
+          itemId: it.item_id,
+          tipo: it.tipo,
+          descripcion: it.descripcion,
+          cantidadMilesimas: it.cantidad_milesimas,
+          devueltoMilesimas: it.devuelto_milesimas,
+          disponibleMilesimas: it.disponible_milesimas,
+          netoPropioCentavos: it.neto_propio_centavos,
+          ajusteGlobalCentavos: it.ajuste_global_centavos,
+          valorTotalCentavos: it.valor_total_centavos,
+        })),
+      }
+    },
+
+    async registrarDevolucion(ventaId, p) {
+      if (!Number.isSafeInteger(ventaId) || ventaId <= 0) {
+        throw new ErrorApi('datos_invalidos', 'Esa venta no es válida.', 0)
+      }
+      const motivo = p.motivo.trim()
+      if (motivo === '' || [...motivo].length > 500) {
+        throw new ErrorApi('datos_invalidos', 'Ingresá un motivo de hasta 500 caracteres para registrar la devolución.', 0)
+      }
+      const pin = p.pin.trim()
+      if (pin === '') {
+        throw new ErrorApi('pin_requerido', 'Ingresá el PIN del Dueño para registrar la devolución.', 0)
+      }
+      if (!p.total && p.items.length === 0) {
+        throw new ErrorApi('datos_invalidos', 'Elegí al menos un ítem para devolver.', 0)
+      }
+      const cuerpo = {
+        motivo,
+        total: p.total,
+        items: p.items.map((it) => ({
+          item_id: it.itemId,
+          cantidad_milesimas: it.cantidadMilesimas,
+        })),
+        tramos: (p.tramos ?? []).map((tr) => ({
+          medio: tr.medio,
+          monto_centavos: tr.montoCentavos,
+        })),
+        pin,
+      }
+      const r = await api.pedir<RespuestaDevolucionJSON>('POST', `/api/ventas/${ventaId}/devoluciones`, cuerpo)
+      return {
+        devolucion: mapearDevolucion(r.devolucion),
+        venta: r.venta ? mapearVenta(r.venta) : null,
+        abrirCajon: r.abrir_cajon,
+      }
+    },
+
+    async devolverSenaEnvase(p) {
+      if (p.tipo !== 'SENA' && p.tipo !== 'ENVASE') {
+        throw new ErrorApi('datos_invalidos', 'El tipo tiene que ser seña o envase.', 0)
+      }
+      if (!Number.isSafeInteger(p.montoCentavos) || p.montoCentavos <= 0 || p.montoCentavos > MAX_IMPORTE_CENTAVOS) {
+        throw new ErrorApi('datos_invalidos', 'Ingresá un monto mayor a $0.', 0)
+      }
+      const motivo = p.motivo.trim()
+      if (motivo === '' || [...motivo].length > 500) {
+        throw new ErrorApi('datos_invalidos', 'Ingresá un motivo de hasta 500 caracteres.', 0)
+      }
+      const pin = p.pin.trim()
+      if (pin === '') {
+        throw new ErrorApi('pin_requerido', 'Ingresá el PIN del Dueño para devolver la seña o envase.', 0)
+      }
+      const r = await api.pedir<RespuestaDevolucionJSON>('POST', '/api/caja/senas-envases/devolucion', {
+        tipo: p.tipo,
+        monto_centavos: p.montoCentavos,
+        motivo,
+        pin,
+      })
+      return {
+        devolucion: mapearDevolucion(r.devolucion),
+        venta: r.venta ? mapearVenta(r.venta) : null,
+        abrirCajon: r.abrir_cajon,
+      }
+    },
+  }
+}

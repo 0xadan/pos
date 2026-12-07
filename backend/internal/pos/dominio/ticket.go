@@ -208,23 +208,52 @@ func (v *Venta) siguienteItemID() int64 {
 	return maxID + 1
 }
 
-func (v *Venta) itemActivo(id int64) bool {
+func (v *Venta) itemNoAjusteActivo(id int64) bool {
 	for _, it := range v.Items {
-		if it.ID == id && it.CantidadMilesimas > 0 {
+		if it.ID == id && it.Tipo != ItemAjuste && it.CantidadMilesimas > 0 {
 			return true
 		}
 	}
 	return false
 }
 
-func (v *Venta) ultimoItemActivoID() *int64 {
+func (v *Venta) ultimoItemNoAjusteActivoID() *int64 {
 	for i := len(v.Items) - 1; i >= 0; i-- {
-		if v.Items[i].CantidadMilesimas > 0 {
+		if v.Items[i].Tipo != ItemAjuste && v.Items[i].CantidadMilesimas > 0 {
 			id := v.Items[i].ID
 			return &id
 		}
 	}
 	return nil
+}
+
+func (v *Venta) tieneItemsNoAjusteActivos() bool {
+	if v == nil {
+		return false
+	}
+	for _, it := range v.Items {
+		if it.Tipo != ItemAjuste && it.CantidadMilesimas > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func (v *Venta) actualizarTieneAjuste(itemID int64) {
+	tiene := false
+	for _, it := range v.Items {
+		if it.Tipo == ItemAjuste && it.CantidadMilesimas > 0 &&
+			it.ItemAjustadoID != nil && *it.ItemAjustadoID == itemID {
+			tiene = true
+			break
+		}
+	}
+	for i := range v.Items {
+		if v.Items[i].ID == itemID {
+			v.Items[i].TieneAjuste = tiene
+			return
+		}
+	}
 }
 
 func (v *Venta) agregarItem(nuevo ItemVenta) (ItemVenta, error) {
@@ -497,8 +526,10 @@ func (v *Venta) AgregarPesablePorImporte(p ProductoTicket, importe dinero.Centav
 }
 
 // SuprimirItem decrementa en 1 unidad un producto > 1 o borra la línea completa
-// (y siempre la línea completa en PESABLE y GENERICO, RN-21 / solo agregado) y
-// recalcula totales y destacado.
+// (y siempre la línea completa en PESABLE, GENERICO, SENA, ENVASE y AJUSTE, RN-21 /
+// solo agregado), anula los AJUSTE vinculados al ítem (y los globales si no quedan
+// ítems no-ajuste), rechaza si el total restante sería <= 0 sin mutar, y recalcula
+// totales y destacado.
 func (v *Venta) SuprimirItem(itemID int64) (ItemVenta, error) {
 	if v.Estado != VentaEnCurso {
 		return ItemVenta{}, ErrTransicionInvalida
@@ -510,30 +541,82 @@ func (v *Venta) SuprimirItem(itemID int64) (ItemVenta, error) {
 		if v.Items[i].CantidadMilesimas <= 0 {
 			return ItemVenta{}, ErrNoExiste
 		}
-		prevItem := v.Items[i]
+		prevItems := make([]ItemVenta, len(v.Items))
+		copy(prevItems, v.Items)
 		prevUlt := v.UltimoItemID
-		esLineaCompleta := v.Items[i].Tipo == ItemPesable || v.Items[i].Tipo == ItemGenerico
-		if !esLineaCompleta && v.Items[i].CantidadMilesimas > 1000 {
-			v.Items[i].CantidadMilesimas -= 1000
-			imp, err := dinero.ImporteLinea(v.Items[i].PrecioUnitarioCentavos, v.Items[i].CantidadMilesimas)
-			if err != nil {
-				v.Items[i] = prevItem
-				return ItemVenta{}, err
-			}
-			v.Items[i].ImporteCentavos = imp
-			id := v.Items[i].ID
-			v.UltimoItemID = &id
-		} else {
+		prevBruto := v.TotalBrutoCentavos
+		prevAjustes := v.AjustesCentavos
+		prevFinal := v.TotalFinalCentavos
+
+		restaurar := func() {
+			v.Items = prevItems
+			v.UltimoItemID = prevUlt
+			v.TotalBrutoCentavos = prevBruto
+			v.AjustesCentavos = prevAjustes
+			v.TotalFinalCentavos = prevFinal
+		}
+
+		if v.Items[i].Tipo == ItemAjuste {
+			ajustadoID := v.Items[i].ItemAjustadoID
 			v.Items[i].CantidadMilesimas = 0
 			v.Items[i].ImporteCentavos = 0
-			if v.UltimoItemID == nil || *v.UltimoItemID == itemID || !v.itemActivo(*v.UltimoItemID) {
-				v.UltimoItemID = v.ultimoItemActivoID()
+			if ajustadoID != nil {
+				v.actualizarTieneAjuste(*ajustadoID)
+			}
+			if v.UltimoItemID == nil || *v.UltimoItemID == itemID || !v.itemNoAjusteActivo(*v.UltimoItemID) {
+				v.UltimoItemID = v.ultimoItemNoAjusteActivoID()
+			}
+		} else {
+			esLineaCompleta := v.Items[i].Tipo == ItemPesable || v.Items[i].Tipo == ItemGenerico ||
+				v.Items[i].Tipo == ItemSena || v.Items[i].Tipo == ItemEnvase
+			if !esLineaCompleta && v.Items[i].CantidadMilesimas > 1000 {
+				v.Items[i].CantidadMilesimas -= 1000
+				imp, err := dinero.ImporteLinea(v.Items[i].PrecioUnitarioCentavos, v.Items[i].CantidadMilesimas)
+				if err != nil {
+					restaurar()
+					return ItemVenta{}, err
+				}
+				v.Items[i].ImporteCentavos = imp
+				id := v.Items[i].ID
+				v.UltimoItemID = &id
+			} else {
+				v.Items[i].CantidadMilesimas = 0
+				v.Items[i].ImporteCentavos = 0
+				if v.UltimoItemID == nil || *v.UltimoItemID == itemID || !v.itemNoAjusteActivo(*v.UltimoItemID) {
+					v.UltimoItemID = v.ultimoItemNoAjusteActivoID()
+				}
+			}
+
+			// Anular AJUSTE vinculados al ítem suprimido/decrementado sin borrar filas.
+			for j := range v.Items {
+				if v.Items[j].Tipo == ItemAjuste && v.Items[j].CantidadMilesimas > 0 &&
+					v.Items[j].ItemAjustadoID != nil && *v.Items[j].ItemAjustadoID == itemID {
+					v.Items[j].CantidadMilesimas = 0
+					v.Items[j].ImporteCentavos = 0
+				}
+			}
+			v.Items[i].TieneAjuste = false
+
+			// Si no quedan ítems no-ajuste activos, anular también los AJUSTE globales.
+			if !v.tieneItemsNoAjusteActivos() {
+				for j := range v.Items {
+					if v.Items[j].Tipo == ItemAjuste && v.Items[j].CantidadMilesimas > 0 &&
+						v.Items[j].ItemAjustadoID == nil {
+						v.Items[j].CantidadMilesimas = 0
+						v.Items[j].ImporteCentavos = 0
+					}
+				}
+				v.UltimoItemID = nil
 			}
 		}
+
 		if err := v.RecalcularTotales(); err != nil {
-			v.Items[i] = prevItem
-			v.UltimoItemID = prevUlt
+			restaurar()
 			return ItemVenta{}, err
+		}
+		if v.tieneItemsNoAjusteActivos() && v.TotalFinalCentavos <= 0 {
+			restaurar()
+			return ItemVenta{}, DatosInvalidos("No podés quitar ese ítem porque el descuento dejaría el ticket en $0 o menos.")
 		}
 		return v.Items[i], nil
 	}

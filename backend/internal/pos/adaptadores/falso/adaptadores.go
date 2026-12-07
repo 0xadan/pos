@@ -547,3 +547,87 @@ func (o *PublicadorOutbox) Despertares() int {
 	defer o.mu.Unlock()
 	return o.despertares
 }
+
+// RegistradorDevoluciones es un doble programable de servicio.RegistradorDevoluciones.
+type RegistradorDevoluciones struct {
+	mu          sync.Mutex
+	disponibles map[int64]map[dominio.MedioPago]dinero.Centavos
+	pagos       map[int64][]servicio.PagoRegistrado
+	registradas []servicio.RegistroDevolucion
+	falla       error
+}
+
+var _ servicio.RegistradorDevoluciones = (*RegistradorDevoluciones)(nil)
+
+// NuevoRegistradorDevoluciones arma un registrador de devoluciones falso.
+func NuevoRegistradorDevoluciones() *RegistradorDevoluciones {
+	return &RegistradorDevoluciones{
+		disponibles: map[int64]map[dominio.MedioPago]dinero.Centavos{},
+		pagos:       map[int64][]servicio.PagoRegistrado{},
+	}
+}
+
+// FallarCon programa una falla para las operaciones de devolución.
+func (r *RegistradorDevoluciones) FallarCon(err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.falla = err
+}
+
+// FijarDisponible programa el disponible por medio para una venta.
+func (r *RegistradorDevoluciones) FijarDisponible(ventaID int64, disp map[dominio.MedioPago]dinero.Centavos) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	copia := make(map[dominio.MedioPago]dinero.Centavos, len(disp))
+	for k, v := range disp {
+		copia[k] = v
+	}
+	r.disponibles[ventaID] = copia
+}
+
+// RegistrarDevolucion simula la persistencia contable de la devolución en memoria.
+func (r *RegistradorDevoluciones) RegistrarDevolucion(_ context.Context, _ db.Ejecutor, pedido servicio.RegistroDevolucion) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.falla != nil {
+		return r.falla
+	}
+	r.registradas = append(r.registradas, pedido)
+	if pedido.VentaID != nil {
+		disp := r.disponibles[*pedido.VentaID]
+		for _, tr := range pedido.Tramos {
+			if disp != nil {
+				disp[tr.Medio] -= tr.MontoCentavos
+			}
+		}
+	}
+	return nil
+}
+
+// DisponiblePorMedioDeVenta devuelve los montos programados para la venta.
+func (r *RegistradorDevoluciones) DisponiblePorMedioDeVenta(_ context.Context, _ db.Ejecutor, ventaID int64) (map[dominio.MedioPago]dinero.Centavos, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.falla != nil {
+		return nil, r.falla
+	}
+	src := r.disponibles[ventaID]
+	out := make(map[dominio.MedioPago]dinero.Centavos, len(src))
+	for k, v := range src {
+		out[k] = v
+	}
+	return out, nil
+}
+
+// ListarPagosDeVenta devuelve los pagos programados para la venta.
+func (r *RegistradorDevoluciones) ListarPagosDeVenta(_ context.Context, _ db.Ejecutor, ventaID int64) ([]servicio.PagoRegistrado, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.falla != nil {
+		return nil, r.falla
+	}
+	src := r.pagos[ventaID]
+	out := make([]servicio.PagoRegistrado, len(src))
+	copy(out, src)
+	return out, nil
+}

@@ -606,11 +606,16 @@ func (s *Servicio) SuprimirItem(ctx context.Context, itemID int64) (dominio.Vent
 			return dominio.ErrNoExiste
 		}
 
+		type estadoItem struct {
+			cant dinero.Milesimas
+			imp  dinero.Centavos
+		}
+		antes := make(map[int64]estadoItem, len(v.Items))
 		var cantAnterior dinero.Milesimas
 		for _, it := range v.Items {
+			antes[it.ID] = estadoItem{cant: it.CantidadMilesimas, imp: it.ImporteCentavos}
 			if it.ID == itemID {
 				cantAnterior = it.CantidadMilesimas
-				break
 			}
 		}
 
@@ -618,8 +623,13 @@ func (s *Servicio) SuprimirItem(ctx context.Context, itemID int64) (dominio.Vent
 		if err != nil {
 			return err
 		}
-		if err := s.repo.ActualizarCantidadItem(ctx, tx, actualizado); err != nil {
-			return err
+		for _, it := range v.Items {
+			prev := antes[it.ID]
+			if it.CantidadMilesimas != prev.cant || it.ImporteCentavos != prev.imp {
+				if err := s.repo.ActualizarCantidadItem(ctx, tx, it); err != nil {
+					return err
+				}
+			}
 		}
 		if err := s.repo.ActualizarTotalesVenta(ctx, tx, *v); err != nil {
 			return err

@@ -26,3 +26,4 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0017 | Cobro en efectivo y fiado, PIN fuera de transacción, outbox `VentaConfirmada` y flujo de `ModalCobro` | aceptada (2026-12-06) | T-PC1-16 |
 | 0018 | Impresora ESC/POS, repartidor de `VentaConfirmada` con ventana corta (60 s / 120 s), reimpresión `P` y PC858 propia | aceptada (2026-12-06); prueba de cajón sin PIN a confirmar por el Dueño (RN-21) | T-PC1-17 |
 | 0019 | Movimientos de caja, arqueo ciego, flujo F2/Z, cierres X/Z e impresos de caja | aceptada (2026-12-06); propuestas 0009 y 0010 aprobadas | T-PC1-18 |
+| 0020 | Ajustes `E`/`D`, devoluciones parciales/totales, señas/envases sin ticket y cajón `G` | aceptada (2026-12-06) | T-PC1-19 |

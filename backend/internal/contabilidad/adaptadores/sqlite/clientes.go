@@ -429,6 +429,83 @@ func (*Repositorio) InsertarPagoVenta(ctx context.Context, q db.Ejecutor, p domi
 	return insertarPago(ctx, q, p)
 }
 
+// InsertarPagoDevolucion inserta un registro de pago negativo vinculado a una devolución (solo agregado).
+func (*Repositorio) InsertarPagoDevolucion(ctx context.Context, q db.Ejecutor, p dominio.Pago) (int64, error) {
+	return insertarPago(ctx, q, p)
+}
+
+// DisponiblePorMedioDeVenta devuelve el remanente devolvible por medio de pago
+// de una venta, descontando devoluciones ya registradas (PAGO negativo con
+// devolucion_id y MOVIMIENTO_CC AJUSTE de la venta).
+func (*Repositorio) DisponiblePorMedioDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) (map[string]dinero.Centavos, error) {
+	out := make(map[string]dinero.Centavos)
+
+	filasPagos, err := q.QueryContext(ctx, `
+		SELECT medio, COALESCE(SUM(monto_centavos), 0)
+		FROM pago
+		WHERE venta_id = ? AND estado = 'APROBADO'
+		GROUP BY medio`, ventaID)
+	if err != nil {
+		return nil, fmt.Errorf("leer pagos de venta %d: %w", ventaID, err)
+	}
+	for filasPagos.Next() {
+		var medio string
+		var monto int64
+		if err := filasPagos.Scan(&medio, &monto); err != nil {
+			filasPagos.Close()
+			return nil, fmt.Errorf("leer pago de venta %d: %w", ventaID, err)
+		}
+		out[medio] = dinero.Centavos(monto)
+	}
+	if err := filasPagos.Err(); err != nil {
+		filasPagos.Close()
+		return nil, fmt.Errorf("leer pagos de venta %d: %w", ventaID, err)
+	}
+	filasPagos.Close()
+
+	filasDev, err := q.QueryContext(ctx, `
+		SELECT p.medio, COALESCE(SUM(p.monto_centavos), 0)
+		FROM pago p
+		JOIN devolucion d ON d.id = p.devolucion_id
+		WHERE d.venta_id = ? AND p.estado = 'APROBADO'
+		GROUP BY p.medio`, ventaID)
+	if err != nil {
+		return nil, fmt.Errorf("leer pagos devueltos de venta %d: %w", ventaID, err)
+	}
+	for filasDev.Next() {
+		var medio string
+		var monto int64
+		if err := filasDev.Scan(&medio, &monto); err != nil {
+			filasDev.Close()
+			return nil, fmt.Errorf("leer pago devuelto de venta %d: %w", ventaID, err)
+		}
+		out[medio] += dinero.Centavos(monto)
+	}
+	if err := filasDev.Err(); err != nil {
+		filasDev.Close()
+		return nil, fmt.Errorf("leer pagos devueltos de venta %d: %w", ventaID, err)
+	}
+	filasDev.Close()
+
+	var ajusteCC int64
+	if err := q.QueryRowContext(ctx, `
+		SELECT COALESCE(SUM(monto_centavos), 0)
+		FROM movimiento_cc
+		WHERE venta_id = ? AND tipo = 'AJUSTE'`, ventaID).Scan(&ajusteCC); err != nil {
+		return nil, fmt.Errorf("leer ajustes CC de venta %d: %w", ventaID, err)
+	}
+	if _, tieneFiado := out["FIADO"]; tieneFiado || ajusteCC != 0 {
+		out["FIADO"] += dinero.Centavos(ajusteCC)
+	}
+
+	for m, v := range out {
+		if v < 0 {
+			out[m] = 0
+		}
+	}
+	return out, nil
+}
+
 // ListarPagosDeVenta devuelve los pagos asociados a una venta ordenados por id ASC.
 func (*Repositorio) ListarPagosDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) ([]dominio.Pago, error) {
 	filas, err := q.QueryContext(ctx, `SELECT

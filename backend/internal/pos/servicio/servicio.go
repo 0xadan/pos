@@ -19,15 +19,28 @@ import (
 
 // Acciones de auditoría del módulo pos (RN-21).
 const (
-	AccionItemBorrado      = "ITEM_BORRADO"
-	AccionTicketCancelado  = "TICKET_CANCELADO"
-	AccionFiadoSobreLimite = "FIADO_SOBRE_LIMITE"
-	AccionTicketReimpreso  = "TICKET_REIMPRESO"
+	AccionItemBorrado          = "ITEM_BORRADO"
+	AccionTicketCancelado      = "TICKET_CANCELADO"
+	AccionFiadoSobreLimite     = "FIADO_SOBRE_LIMITE"
+	AccionTicketReimpreso      = "TICKET_REIMPRESO"
+	AccionDescuentoManual      = "DESCUENTO_MANUAL"
+	AccionRecargoManual        = "RECARGO_MANUAL"
+	AccionDevolucionRegistrada = "DEVOLUCION_REGISTRADA"
+	AccionCajonAbierto         = "CAJON_ABIERTO"
 )
 
 // Acciones devuelve el catálogo de acciones de auditoría del módulo pos.
 func Acciones() []string {
-	return []string{AccionItemBorrado, AccionTicketCancelado, AccionFiadoSobreLimite, AccionTicketReimpreso}
+	return []string{
+		AccionItemBorrado,
+		AccionTicketCancelado,
+		AccionFiadoSobreLimite,
+		AccionTicketReimpreso,
+		AccionDescuentoManual,
+		AccionRecargoManual,
+		AccionDevolucionRegistrada,
+		AccionCajonAbierto,
+	}
 }
 
 const entidadItemVenta = "item_venta"
@@ -123,6 +136,63 @@ type RegistradorCobros interface {
 	RegistrarCobroVenta(ctx context.Context, tx db.Ejecutor, pedido RegistroCobroVenta) ([]PagoRegistrado, error)
 }
 
+// TipoDevolucion distingue el origen de una devolución en el registro (ADR 0020).
+type TipoDevolucion string
+
+const (
+	DevolucionVenta  TipoDevolucion = "VENTA"
+	DevolucionSena   TipoDevolucion = "SENA"
+	DevolucionEnvase TipoDevolucion = "ENVASE"
+)
+
+// Devolucion representa una fila de la tabla devolucion (7.2, RF-33, RF-35).
+type Devolucion struct {
+	ID            int64
+	VentaID       *int64
+	Tipo          TipoDevolucion
+	UsuarioID     int64
+	AutorizadoPor *int64
+	Motivo        string
+	Total         bool
+	MontoCentavos dinero.Centavos
+	FechaHora     time.Time
+	CreatedAt     time.Time
+}
+
+// VentaResumen resume una venta cerrada para consulta y devolución (Alt+T).
+type VentaResumen struct {
+	ID                 int64
+	NumeroTicket       int64
+	TurnoID            int64
+	DispositivoID      int64
+	ClienteID          *int64
+	ClienteNombre      *string
+	FechaHora          time.Time
+	TotalFinalCentavos dinero.Centavos
+	DevueltoCentavos   dinero.Centavos
+	RemanenteCentavos  dinero.Centavos
+	Estado             dominio.EstadoVenta
+}
+
+// RegistroDevolucion contiene los datos necesarios para persistir pagos negativos
+// y ajustes de CC en la transacción de una devolución.
+type RegistroDevolucion struct {
+	DevolucionID  int64
+	VentaID       *int64
+	UsuarioID     int64
+	ClienteID     *int64
+	AutorizadoPor *int64
+	Motivo        string
+	Tramos        []dominio.TramoDevolucion
+}
+
+// RegistradorDevoluciones es el puerto de persistencia contable de devoluciones.
+type RegistradorDevoluciones interface {
+	RegistrarDevolucion(ctx context.Context, tx db.Ejecutor, pedido RegistroDevolucion) error
+	DisponiblePorMedioDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) (map[dominio.MedioPago]dinero.Centavos, error)
+	ListarPagosDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) ([]PagoRegistrado, error)
+}
+
 // VerificadorPIN es el puerto de autorización por PIN del Dueño (RN-21).
 type VerificadorPIN interface {
 	VerificarDueno(ctx context.Context, accion string, operadorID, dispositivoID int64, pin registro.Secreto) (int64, error)
@@ -154,6 +224,16 @@ type Repositorio interface {
 	// VentaParaTicket devuelve una venta con sus ítems activos, el nombre del
 	// operador y sus pagos aprobados, o nil si no existe (RF-04, 11.1).
 	VentaParaTicket(ctx context.Context, q db.Ejecutor, ventaID int64) (*VentaTicket, error)
+	// LeerVentaPorID devuelve cualquier venta por ID con sus ítems activos, o nil si no existe.
+	LeerVentaPorID(ctx context.Context, q db.Ejecutor, ventaID int64) (*dominio.Venta, error)
+	// ListarVentas lista ventas confirmadas, parcialmente devueltas o anuladas.
+	ListarVentas(ctx context.Context, q db.Ejecutor, numeroTicket *int64, limite int) ([]VentaResumen, error)
+	// ActualizarDevueltoItem actualiza devuelto_milesimas de un ítem (antes de anular la venta).
+	ActualizarDevueltoItem(ctx context.Context, tx db.Ejecutor, ventaID, itemID int64, devueltoMilesimas dinero.Milesimas) error
+	// InsertarDevolucion inserta una fila en devolucion (solo agregado) y devuelve su id.
+	InsertarDevolucion(ctx context.Context, tx db.Ejecutor, d Devolucion) (int64, error)
+	// ListarDevolucionesDeVenta devuelve las devoluciones de una venta en orden de creación.
+	ListarDevolucionesDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) ([]Devolucion, error)
 }
 
 // VentaTicket es lo que se lee de la base para imprimir el ticket no fiscal.
@@ -171,6 +251,7 @@ type Servicio struct {
 	cat              Catalogo
 	clientes         Clientes
 	cobros           RegistradorCobros
+	devoluciones     RegistradorDevoluciones
 	pin              VerificadorPIN
 	outbox           PublicadorOutbox
 	reloj            reloj.Reloj
@@ -206,6 +287,7 @@ func NuevoCompleto(b *db.Base, repo Repositorio, turno VerificadorTurno, cat Cat
 	if impresionDefault == "" {
 		impresionDefault = "no_imprimir"
 	}
+	devoluciones, _ := cobros.(RegistradorDevoluciones)
 	return &Servicio{
 		base:             b,
 		repo:             repo,
@@ -213,6 +295,7 @@ func NuevoCompleto(b *db.Base, repo Repositorio, turno VerificadorTurno, cat Cat
 		cat:              cat,
 		clientes:         clientes,
 		cobros:           cobros,
+		devoluciones:     devoluciones,
 		pin:              pin,
 		outbox:           outbox,
 		reloj:            r,
@@ -222,6 +305,12 @@ func NuevoCompleto(b *db.Base, repo Repositorio, turno VerificadorTurno, cat Cat
 		impresionModo:    impresionModo,
 		impresionDefault: impresionDefault,
 	}
+}
+
+// ConDevoluciones configura explícitamente el puerto RegistradorDevoluciones.
+func (s *Servicio) ConDevoluciones(d RegistradorDevoluciones) *Servicio {
+	s.devoluciones = d
+	return s
 }
 
 func (s *Servicio) ahora() time.Time {

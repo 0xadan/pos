@@ -37,9 +37,11 @@ import {
   formatearPantalla,
   gramosPorImporte,
   importeLinea,
+  parsearCantidadMilesimas,
   parsearCentavos,
   parsearGramosEnteros,
   parsearMultiplicador,
+  parsearPuntosBasicos,
   precioCada100g,
   precioPack,
 } from './dinero'
@@ -390,5 +392,111 @@ describe('precioPack: propio o N × unitario', () => {
     expect(() => precioPack(2, 1.5, null)).toThrow(RangeError)
     expect(() => precioPack(2, 100, -5)).toThrow(RangeError)
     expect(() => precioPack(3, Number.MAX_SAFE_INTEGER, null)).toThrow(RangeError)
+  })
+})
+
+// RF-29, RNF-12: porcentaje positivo en puntos básicos (1% = 100 pb, tope 9999,99% < 1_000_000 pb).
+describe('parsearPuntosBasicos: porcentajes positivos en puntos básicos', () => {
+  it('acepta enteros y hasta 2 decimales con coma o punto y espacios', () => {
+    expect(parsearPuntosBasicos('0,01')).toBe(1)
+    expect(parsearPuntosBasicos('1')).toBe(100)
+    expect(parsearPuntosBasicos('10')).toBe(1000)
+    expect(parsearPuntosBasicos('10,5')).toBe(1050)
+    expect(parsearPuntosBasicos('10.50')).toBe(1050)
+    expect(parsearPuntosBasicos(' 05,25 ')).toBe(525)
+    expect(parsearPuntosBasicos('100')).toBe(10_000)
+    expect(parsearPuntosBasicos('9999,99')).toBe(999_999)
+  })
+
+  it('rechaza vacío, ceros, negativos, 3 decimales, límite >= 1000000 pb y desbordes', () => {
+    for (const malo of [
+      '',
+      '   ',
+      '0',
+      '0,0',
+      '0.00',
+      '-5',
+      '-0,01',
+      '+5',
+      '−5',
+      '1,234',
+      '10.000',
+      '10000', // 1_000_000 pb: excede 4 dígitos enteros / 9999,99%
+      '10000,01',
+      '99999',
+      'abc',
+      '10%',
+      '1,2,3',
+      '999999999999999999999',
+      '0,' + '0'.repeat(64),
+      '1' + '0'.repeat(64),
+    ]) {
+      expect(parsearPuntosBasicos(malo), `parsearPuntosBasicos(${JSON.stringify(malo)})`).toBeNull()
+    }
+  })
+})
+
+// RF-33, RNF-12: cantidad en milésimas con/sin decimales.
+describe('parsearCantidadMilesimas: unidades y pesables sin float', () => {
+  it('vacío o solo espacios devuelve 0 en ambos modos', () => {
+    expect(parsearCantidadMilesimas('', false)).toBe(0)
+    expect(parsearCantidadMilesimas('   ', false)).toBe(0)
+    expect(parsearCantidadMilesimas('', true)).toBe(0)
+    expect(parsearCantidadMilesimas('   ', true)).toBe(0)
+  })
+
+  it('permiteDecimales=false: acepta enteros 0..9999 y rechaza decimales, negativos y desbordes', () => {
+    expect(parsearCantidadMilesimas('0', false)).toBe(0)
+    expect(parsearCantidadMilesimas('1', false)).toBe(1000)
+    expect(parsearCantidadMilesimas(' 03 ', false)).toBe(3000)
+    expect(parsearCantidadMilesimas('9999', false)).toBe(9_999_000)
+
+    for (const malo of [
+      '1,5',
+      '1.50',
+      '1.000',
+      '-1',
+      '+1',
+      '−1',
+      '10000',
+      'abc',
+      '999999999999999999999',
+      '1' + '0'.repeat(64),
+    ]) {
+      expect(parsearCantidadMilesimas(malo, false), `parsearCantidadMilesimas(${JSON.stringify(malo)}, false)`).toBeNull()
+    }
+  })
+
+  it('permiteDecimales=true: acepta hasta 3 decimales (0..9999,999) y rechaza 4 decimales, negativos y desbordes', () => {
+    expect(parsearCantidadMilesimas('0', true)).toBe(0)
+    expect(parsearCantidadMilesimas('0,000', true)).toBe(0)
+    expect(parsearCantidadMilesimas('1', true)).toBe(1000)
+    expect(parsearCantidadMilesimas('0,25', true)).toBe(250)
+    expect(parsearCantidadMilesimas('0.250', true)).toBe(250)
+    expect(parsearCantidadMilesimas('1,50', true)).toBe(1500)
+    expect(parsearCantidadMilesimas('1,05', true)).toBe(1050)
+    expect(parsearCantidadMilesimas('1,005', true)).toBe(1005)
+    expect(parsearCantidadMilesimas(' 02,005 ', true)).toBe(2005)
+    expect(parsearCantidadMilesimas('9999,999', true)).toBe(9_999_999)
+
+    for (const malo of [
+      '0,0001',
+      '1,2345',
+      '-1',
+      '-0,250',
+      '+1',
+      '−1',
+      '.5',
+      '1,',
+      '10000',
+      '10000,000',
+      '1,2,3',
+      '1kg',
+      '999999999999999999999',
+      '0,' + '0'.repeat(64),
+      '1' + '0'.repeat(64),
+    ]) {
+      expect(parsearCantidadMilesimas(malo, true), `parsearCantidadMilesimas(${JSON.stringify(malo)}, true)`).toBeNull()
+    }
   })
 })

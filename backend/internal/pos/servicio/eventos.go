@@ -21,6 +21,7 @@ const (
 // payloadCajon es CajonAperturaPedida.
 type payloadCajon struct {
 	VentaID       int64     `json:"venta_id"`
+	DevolucionID  int64     `json:"devolucion_id,omitempty"`
 	NumeroTicket  int64     `json:"numero_ticket"`
 	DispositivoID int64     `json:"dispositivo_id"`
 	VenceEn       time.Time `json:"vence_en"`

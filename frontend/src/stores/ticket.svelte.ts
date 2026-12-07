@@ -10,7 +10,9 @@ import {
   crearClienteTicket,
   type ClienteTicket,
   type OrigenCodigo,
+  type PedidoAgregarAjuste,
   type PedidoAgregarPesable,
+  type PedidoAgregarSenaEnvase,
   type PedidoCobrar,
   type PedidoProductoRapido,
   type ResultadoCobroTicket,
@@ -66,6 +68,8 @@ export interface EstadoTicket {
   establecerVenta(v: VentaTicket | null): void
   cobrar(p: PedidoCobrar): Promise<ResultadoCobroTicket | null>
   cancelar(motivo?: string): Promise<VentaTicket | null>
+  agregarAjuste(p: PedidoAgregarAjuste): Promise<boolean>
+  agregarSenaEnvase(p: PedidoAgregarSenaEnvase): Promise<boolean>
 }
 
 function seleccionPorDefecto(v: VentaTicket | null): number | null {
@@ -523,6 +527,50 @@ export function crearEstadoTicket(
         audio.error()
         estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
         return null
+      } finally {
+        estado.enviando = false
+      }
+    },
+
+    async agregarAjuste(p) {
+      if (estado.enviando || !cliente.agregarAjuste) return false
+      estado.enviando = true
+      estado.error = null
+      estado.aviso = null
+      try {
+        const v = await cliente.agregarAjuste(p)
+        lectura++
+        estado.venta = v
+        estado.itemSeleccionadoId = seleccionPorDefecto(v)
+        estado.codigoInexistente = null
+        estado.error = null
+        return true
+      } catch (e) {
+        audio.error()
+        estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+        return false
+      } finally {
+        estado.enviando = false
+      }
+    },
+
+    async agregarSenaEnvase(p) {
+      if (estado.enviando || !cliente.agregarSenaEnvase) return false
+      estado.enviando = true
+      estado.error = null
+      estado.aviso = null
+      try {
+        const v = await cliente.agregarSenaEnvase(p)
+        lectura++
+        estado.venta = v
+        estado.itemSeleccionadoId = seleccionPorDefecto(v)
+        estado.codigoInexistente = null
+        estado.error = null
+        return true
+      } catch (e) {
+        audio.error()
+        estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+        return false
       } finally {
         estado.enviando = false
       }

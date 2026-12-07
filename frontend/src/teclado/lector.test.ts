@@ -35,6 +35,7 @@
 // cortan. Después de una lectura (o de un corte) la ráfaga vuelve a cero.
 import { describe, expect, it } from 'vitest'
 import { DetectorLector, LARGO_MINIMO_LECTURA, type ResultadoLector, type TeclaLector } from './lector'
+import { AVISO_MODAL, destinoLectura, type TipoModal } from './modos'
 
 type Mods = { alt?: boolean; ctrl?: boolean; meta?: boolean; shift?: boolean; repeat?: boolean }
 
@@ -235,4 +236,36 @@ describe('lector: protección para códigos con letras', () => {
     expect(r[0]).toEqual({ tipo: 'inicio' })
     expect(r.at(-1)).toEqual({ tipo: 'lectura', codigo: 'Ver1356' })
   })
+})
+
+// RF-27, RN-15 (T-PC1-19): los modales nuevos (ajuste E/D, abrir_cajon G,
+// consultar_ventas Alt+T y sena_envase) operan con TipoModal = 'ignorar'.
+// Toda lectura rápida del lector (ráfaga < umbralMs terminada en Enter) se
+// ignora con aviso (dispara sonido de error en la caja), incluso sobre la
+// búsqueda o sin turno.
+describe('lector: modales nuevos de T-PC1-19 ignoran ráfagas (RF-27, RN-15)', () => {
+  const MODALES_NUEVOS: ReadonlyArray<{ nombre: string; tipoModal: TipoModal; turno: 'abierto' | 'sin_turno' }> = [
+    { nombre: 'ajuste (E/D)', tipoModal: 'ignorar', turno: 'abierto' },
+    { nombre: 'abrir_cajon (G) con turno', tipoModal: 'ignorar', turno: 'abierto' },
+    { nombre: 'abrir_cajon (G) sin turno', tipoModal: 'ignorar', turno: 'sin_turno' },
+    { nombre: 'consultar_ventas (Alt+T) con turno', tipoModal: 'ignorar', turno: 'abierto' },
+    { nombre: 'consultar_ventas (Alt+T) sin turno', tipoModal: 'ignorar', turno: 'sin_turno' },
+    { nombre: 'sena_envase (+ Seña / + Envase / Devolver)', tipoModal: 'ignorar', turno: 'abierto' },
+  ]
+
+  for (const m of MODALES_NUEVOS) {
+    it(`${m.nombre}: ráfaga rápida se detecta e ignora con AVISO_MODAL`, () => {
+      const d = new DetectorLector({ umbralMs: 50 })
+      const res = correr(d, secuencia(EAN_COCA, 100, 5))
+      expect(res.at(-1)).toEqual({ tipo: 'lectura', codigo: EAN_COCA })
+      expect(destinoLectura({ modal: m.tipoModal, busqueda: false, turno: m.turno })).toEqual({
+        tipo: 'ignorar',
+        aviso: AVISO_MODAL,
+      })
+      expect(destinoLectura({ modal: m.tipoModal, busqueda: true, turno: m.turno })).toEqual({
+        tipo: 'ignorar',
+        aviso: AVISO_MODAL,
+      })
+    })
+  }
 })

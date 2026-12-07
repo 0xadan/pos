@@ -385,3 +385,93 @@ func (s *Servicio) RegistrarCobroVentaEnTx(ctx context.Context, tx db.Ejecutor, 
 	}
 	return res, nil
 }
+
+// DisponiblePorMedioDeVentaEn devuelve el remanente devolvible por medio de
+// pago de una venta dentro del ejecutor indicado (nil = lector).
+func (s *Servicio) DisponiblePorMedioDeVentaEn(ctx context.Context, q db.Ejecutor, ventaID int64) (map[string]dinero.Centavos, error) {
+	if q == nil {
+		q = s.base.Lector()
+	}
+	return s.repo.DisponiblePorMedioDeVenta(ctx, q, ventaID)
+}
+
+// ListarPagosDeVentaEn devuelve los pagos asociados a una venta dentro del
+// ejecutor indicado (nil = lector).
+func (s *Servicio) ListarPagosDeVentaEn(ctx context.Context, q db.Ejecutor, ventaID int64) ([]dominio.Pago, error) {
+	if q == nil {
+		q = s.base.Lector()
+	}
+	return s.repo.ListarPagosDeVenta(ctx, q, ventaID)
+}
+
+// RegistrarDevolucionEnTx persiste dentro de la transacción de pos el PAGO
+// negativo en el turno abierto actual (si hay EFECTIVO) y el MOVIMIENTO_CC AJUSTE
+// negativo con nota = motivo (si hay FIADO) (RF-33, RF-35, RN-22, HU-17).
+func (s *Servicio) RegistrarDevolucionEnTx(ctx context.Context, tx db.Ejecutor, p dominio.PedidoDevolucionTx) error {
+	if p.DevolucionID <= 0 || p.UsuarioID <= 0 || len(p.Tramos) == 0 {
+		return dominio.DatosInvalidos("Los datos de la devolución no son válidos.")
+	}
+	ahora := s.reloj.Ahora().UTC().Truncate(time.Millisecond)
+	var turnoAbiertoID *int64
+	t, err := s.repo.TurnoAbierto(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if t != nil {
+		id := t.ID
+		turnoAbiertoID = &id
+	}
+
+	for _, tr := range p.Tramos {
+		if tr.MontoCentavos <= 0 || tr.MontoCentavos > dinero.MaxImporteCentavos {
+			return dominio.DatosInvalidos("El monto a devolver tiene que ser mayor a $0 y hasta $100.000.000.")
+		}
+		switch tr.Medio {
+		case "EFECTIVO":
+			if turnoAbiertoID == nil {
+				return dominio.ErrSinTurno
+			}
+			devID := p.DevolucionID
+			if _, err := s.repo.InsertarPagoDevolucion(ctx, tx, dominio.Pago{
+				DevolucionID:  &devID,
+				TurnoID:       *turnoAbiertoID,
+				Medio:         "EFECTIVO",
+				MontoCentavos: -tr.MontoCentavos,
+				Estado:        "APROBADO",
+				AutorizadoPor: p.AutorizadoPor,
+				CreatedAt:     ahora,
+			}); err != nil {
+				return err
+			}
+		case "FIADO":
+			if p.ClienteID == nil || *p.ClienteID <= 0 {
+				return dominio.DatosInvalidos("La venta no tiene un cliente asignado para ajustar la cuenta corriente.")
+			}
+			if _, err := s.repo.ObtenerClientePorID(ctx, tx, *p.ClienteID); err != nil {
+				return err
+			}
+			nota := p.Motivo
+			var notaPtr *string
+			if nota != "" {
+				notaPtr = &nota
+			}
+			if _, err := s.repo.InsertarMovimientoCC(ctx, tx, dominio.MovimientoCC{
+				ClienteID:     *p.ClienteID,
+				VentaID:       p.VentaID,
+				TurnoID:       turnoAbiertoID,
+				UsuarioID:     p.UsuarioID,
+				Tipo:          dominio.MovAjuste,
+				MontoCentavos: -tr.MontoCentavos,
+				Facturado:     false,
+				Nota:          notaPtr,
+				FechaHora:     ahora,
+				CreatedAt:     ahora,
+			}); err != nil {
+				return err
+			}
+		default:
+			return dominio.DatosInvalidos("Ese medio de pago no está habilitado para devoluciones.")
+		}
+	}
+	return nil
+}

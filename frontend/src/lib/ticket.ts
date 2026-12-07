@@ -11,6 +11,7 @@ export type OrigenCodigo = 'lector' | 'teclado'
 export interface ItemTicket {
   id: number
   productoId: number | null
+  itemAjustadoId?: number | null
   tipo: TipoItem
   descripcion: string
   cantidadMilesimas: number
@@ -116,6 +117,27 @@ export interface ResultadoCobroTicket {
   imprimir: boolean
 }
 
+export type TipoAjuste = 'RECARGO' | 'DESCUENTO'
+export type AlcanceAjuste = 'TOTAL' | 'ITEM'
+export type ModoAjuste = 'IMPORTE' | 'PORCENTAJE'
+
+export interface PedidoAgregarAjuste {
+  tipo: TipoAjuste
+  alcance: AlcanceAjuste
+  itemId?: number | null
+  modo: ModoAjuste
+  valor: number
+  descripcion?: string
+  pin?: string
+}
+
+export interface PedidoAgregarSenaEnvase {
+  tipo: 'SENA' | 'ENVASE'
+  montoCentavos: number
+  cantidad?: number
+  descripcion?: string
+}
+
 export interface ClienteTicket {
   obtener(): Promise<VentaTicket | null>
   escanear(p: PedidoEscanear): Promise<VentaTicket>
@@ -127,17 +149,22 @@ export interface ClienteTicket {
   asignarCliente?(clienteId: number | null): Promise<VentaTicket | null>
   cobrar?(p: PedidoCobrar): Promise<ResultadoCobroTicket>
   cancelar?(motivo?: string): Promise<VentaTicket>
+  agregarAjuste?(p: PedidoAgregarAjuste): Promise<VentaTicket>
+  agregarSenaEnvase?(p: PedidoAgregarSenaEnvase): Promise<VentaTicket>
 }
 
 export interface ClienteTicketCompleto extends ClienteTicket {
   asignarCliente(clienteId: number | null): Promise<VentaTicket | null>
   cobrar(p: PedidoCobrar): Promise<ResultadoCobroTicket>
   cancelar(motivo?: string): Promise<VentaTicket>
+  agregarAjuste(p: PedidoAgregarAjuste): Promise<VentaTicket>
+  agregarSenaEnvase(p: PedidoAgregarSenaEnvase): Promise<VentaTicket>
 }
 
 interface ItemVentaJSON {
   id: number
   producto_id: number | null
+  item_ajustado_id?: number | null
   tipo: TipoItem
   descripcion: string
   cantidad_milesimas: number
@@ -225,7 +252,7 @@ interface RespuestaCancelarJSON {
 }
 
 function mapearItem(it: ItemVentaJSON): ItemTicket {
-  return {
+  const item: ItemTicket = {
     id: it.id,
     productoId: it.producto_id,
     tipo: it.tipo,
@@ -235,6 +262,8 @@ function mapearItem(it: ItemVentaJSON): ItemTicket {
     precioUnitarioCentavos: it.precio_unitario_centavos,
     importeCentavos: it.importe_centavos,
   }
+  if (it.item_ajustado_id !== undefined) item.itemAjustadoId = it.item_ajustado_id
+  return item
 }
 
 function mapearClienteVenta(c: ClienteVentaJSON): ClienteVentaEnTicket {
@@ -509,6 +538,73 @@ export function crearClienteTicket(api: Api): ClienteTicketCompleto {
       const r = await api.pedir<RespuestaCancelarJSON>('POST', '/api/caja/ticket/cancelar', cuerpo)
       if (r.cancelada === null) throw new ErrorApi('error_interno', MENSAJE_GENERICO, 0)
       return mapearVenta(r.cancelada)
+    },
+
+    async agregarAjuste(p) {
+      if (p.tipo !== 'RECARGO' && p.tipo !== 'DESCUENTO') {
+        throw new ErrorApi('datos_invalidos', 'El tipo de ajuste no es válido.', 0)
+      }
+      if (p.alcance !== 'TOTAL' && p.alcance !== 'ITEM') {
+        throw new ErrorApi('datos_invalidos', 'El alcance tiene que ser total o ítem.', 0)
+      }
+      if (p.modo !== 'IMPORTE' && p.modo !== 'PORCENTAJE') {
+        throw new ErrorApi('datos_invalidos', 'El modo de ajuste tiene que ser importe o porcentaje.', 0)
+      }
+      if (p.alcance === 'ITEM' && (p.itemId === undefined || p.itemId === null || !Number.isSafeInteger(p.itemId) || p.itemId <= 0)) {
+        throw new ErrorApi('datos_invalidos', 'Elegí un ítem válido para ajustar.', 0)
+      }
+      const maxValor = p.modo === 'IMPORTE' ? MAX_IMPORTE_CENTAVOS : 1_000_000
+      exigirEnteroEnRango(
+        p.valor,
+        1,
+        maxValor,
+        p.modo === 'IMPORTE' ? 'Ingresá un importe mayor a $0.' : 'Ingresá un porcentaje mayor a 0.',
+      )
+      const cuerpo: {
+        tipo: TipoAjuste
+        alcance: AlcanceAjuste
+        item_id?: number
+        modo: ModoAjuste
+        valor: number
+        descripcion?: string
+        pin?: string
+      } = {
+        tipo: p.tipo,
+        alcance: p.alcance,
+        modo: p.modo,
+        valor: p.valor,
+      }
+      if (p.alcance === 'ITEM' && p.itemId != null) cuerpo.item_id = p.itemId
+      if (p.descripcion !== undefined && p.descripcion.trim() !== '') cuerpo.descripcion = p.descripcion.trim()
+      if (p.pin !== undefined && p.pin.trim() !== '') cuerpo.pin = p.pin.trim()
+
+      const r = await api.pedir<RespuestaVentaJSON>('POST', '/api/caja/ticket/ajustes', cuerpo)
+      if (r.venta === null) throw new ErrorApi('error_interno', MENSAJE_GENERICO, 0)
+      return mapearVenta(r.venta)
+    },
+
+    async agregarSenaEnvase(p) {
+      if (p.tipo !== 'SENA' && p.tipo !== 'ENVASE') {
+        throw new ErrorApi('datos_invalidos', 'El tipo tiene que ser seña o envase.', 0)
+      }
+      exigirEnteroEnRango(p.montoCentavos, 1, MAX_IMPORTE_CENTAVOS, 'Ingresá un monto mayor a $0.')
+      const cantidad = p.cantidad ?? 1
+      exigirEnteroEnRango(cantidad, 1, MAX_MULTIPLICADOR, 'La cantidad tiene que ser un entero entre 1 y 1000.')
+      const cuerpo: {
+        tipo: 'SENA' | 'ENVASE'
+        monto_centavos: number
+        cantidad: number
+        descripcion?: string
+      } = {
+        tipo: p.tipo,
+        monto_centavos: p.montoCentavos,
+        cantidad,
+      }
+      if (p.descripcion !== undefined && p.descripcion.trim() !== '') cuerpo.descripcion = p.descripcion.trim()
+
+      const r = await api.pedir<RespuestaVentaJSON>('POST', '/api/caja/ticket/senas-envases', cuerpo)
+      if (r.venta === null) throw new ErrorApi('error_interno', MENSAJE_GENERICO, 0)
+      return mapearVenta(r.venta)
     },
   }
 }

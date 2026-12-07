@@ -1,0 +1,242 @@
+package servicio
+
+import (
+	"context"
+	"strings"
+
+	"pos/backend/internal/pos/dominio"
+	"pos/backend/internal/shared/auditoria"
+	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/registro"
+)
+
+// AgregarAjustePedido es la entrada del caso de uso de recargo (E) o descuento (D) manual.
+type AgregarAjustePedido struct {
+	Tipo        dominio.TipoAjuste
+	Modo        dominio.ModoAjuste
+	ItemID      *int64
+	Valor       int64
+	Descripcion string
+	PIN         registro.Secreto
+}
+
+type detalleAjusteManual struct {
+	VentaID         int64           `json:"venta_id"`
+	NumeroTicket    int64           `json:"numero_ticket"`
+	ItemID          int64           `json:"item_id"`
+	ItemAjustadoID  *int64          `json:"item_ajustado_id,omitempty"`
+	Tipo            string          `json:"tipo"`
+	Modo            string          `json:"modo"`
+	Valor           int64           `json:"valor"`
+	ImporteCentavos dinero.Centavos `json:"importe_centavos"`
+	Descripcion     string          `json:"descripcion"`
+}
+
+type snapshotItemTicket struct {
+	id   int64
+	cant dinero.Milesimas
+	imp  dinero.Centavos
+}
+
+type snapshotTicket struct {
+	ventaID int64
+	bruto   dinero.Centavos
+	ajustes dinero.Centavos
+	total   dinero.Centavos
+	items   []snapshotItemTicket
+}
+
+func tomarSnapshotTicket(v *dominio.Venta) snapshotTicket {
+	items := make([]snapshotItemTicket, len(v.Items))
+	for i, it := range v.Items {
+		items[i] = snapshotItemTicket{
+			id:   it.ID,
+			cant: it.CantidadMilesimas,
+			imp:  it.ImporteCentavos,
+		}
+	}
+	return snapshotTicket{
+		ventaID: v.ID,
+		bruto:   v.TotalBrutoCentavos,
+		ajustes: v.AjustesCentavos,
+		total:   v.TotalFinalCentavos,
+		items:   items,
+	}
+}
+
+func coincideSnapshotTicket(snap snapshotTicket, v *dominio.Venta) bool {
+	if v == nil || v.ID != snap.ventaID ||
+		v.TotalBrutoCentavos != snap.bruto ||
+		v.AjustesCentavos != snap.ajustes ||
+		v.TotalFinalCentavos != snap.total ||
+		len(v.Items) != len(snap.items) {
+		return false
+	}
+	for i, it := range v.Items {
+		if it.ID != snap.items[i].id || it.CantidadMilesimas != snap.items[i].cant || it.ImporteCentavos != snap.items[i].imp {
+			return false
+		}
+	}
+	return true
+}
+
+// AgregarAjuste aplica un recargo (E, sin PIN, RECARGO_MANUAL) o descuento
+// (D, con PIN del Dueño fuera de tx, DESCUENTO_MANUAL) al ticket EnCurso (RF-35, RN-08, RN-21).
+func (s *Servicio) AgregarAjuste(ctx context.Context, p AgregarAjustePedido) (dominio.Venta, error) {
+	disp, err := dispositivoDe(ctx)
+	if err != nil {
+		return dominio.Venta{}, err
+	}
+
+	reqDom := dominio.PedidoAjuste{
+		Tipo:        p.Tipo,
+		Modo:        p.Modo,
+		ItemID:      copiarInt64Ptr(p.ItemID),
+		Valor:       p.Valor,
+		Descripcion: p.Descripcion,
+	}
+
+	var (
+		requierePIN   bool
+		snap          snapshotTicket
+		operadorID    int64
+		autorizadoPor *int64
+	)
+	if p.Tipo == dominio.AjusteDescuento {
+		requierePIN = true
+		err = s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+			if _, err := s.turno.ExigirTurnoAbierto(ctx, q); err != nil {
+				return err
+			}
+			v, err := s.repo.LeerEnCurso(ctx, q, disp.ID)
+			if err != nil {
+				return err
+			}
+			if v == nil {
+				return dominio.ErrTicketVacioCobro
+			}
+			snap = tomarSnapshotTicket(v)
+			operadorID = v.UsuarioID
+			copia := *v
+			copia.Items = append([]dominio.ItemVenta(nil), v.Items...)
+			_, err = copia.AgregarAjuste(reqDom, s.ahora())
+			return err
+		})
+		if err != nil {
+			return dominio.Venta{}, err
+		}
+
+		if strings.TrimSpace(string(p.PIN)) == "" {
+			return dominio.Venta{}, dominio.PINRequerido("Ingresá el PIN del Dueño para aplicar un descuento.")
+		}
+		if s.pin == nil {
+			return dominio.Venta{}, dominio.ErrFaltaDueno
+		}
+		duenoID, err := s.pin.VerificarDueno(ctx, AccionDescuentoManual, operadorID, disp.ID, p.PIN)
+		if err != nil {
+			return dominio.Venta{}, err
+		}
+		autorizadoPor = &duenoID
+	}
+
+	var salida dominio.Venta
+	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		if _, err := s.turno.ExigirTurnoAbierto(ctx, tx); err != nil {
+			return err
+		}
+		v, err := s.repo.LeerEnCurso(ctx, tx, disp.ID)
+		if err != nil {
+			return err
+		}
+		if requierePIN {
+			if !coincideSnapshotTicket(snap, v) {
+				return dominio.ErrTicketModificado
+			}
+		} else if v == nil {
+			return dominio.ErrTicketVacioCobro
+		}
+
+		item, err := v.AgregarAjuste(reqDom, s.ahora())
+		if err != nil {
+			return err
+		}
+		if err := s.guardarItemYActualizarVenta(ctx, tx, v, item, false); err != nil {
+			return err
+		}
+
+		accion := AccionRecargoManual
+		if p.Tipo == dominio.AjusteDescuento {
+			accion = AccionDescuentoManual
+		}
+		entID := v.ID
+		itemPersistido := v.Items[len(v.Items)-1]
+		if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
+			UsuarioID:     v.UsuarioID,
+			AutorizadoPor: autorizadoPor,
+			DispositivoID: disp.ID,
+			Accion:        accion,
+			Entidad:       entidadVenta,
+			EntidadID:     &entID,
+			Detalle: detalleAjusteManual{
+				VentaID:         v.ID,
+				NumeroTicket:    v.NumeroTicket,
+				ItemID:          itemPersistido.ID,
+				ItemAjustadoID:  itemPersistido.ItemAjustadoID,
+				Tipo:            string(p.Tipo),
+				Modo:            string(p.Modo),
+				Valor:           p.Valor,
+				ImporteCentavos: itemPersistido.ImporteCentavos,
+				Descripcion:     itemPersistido.Descripcion,
+			},
+		}); err != nil {
+			return err
+		}
+
+		if err := s.hidratarCliente(ctx, tx, v); err != nil {
+			return err
+		}
+		salida = *v
+		return nil
+	})
+	if err != nil {
+		return dominio.Venta{}, err
+	}
+	return salida, nil
+}
+
+// AgregarSenaOEnvase agrega una línea SENA o ENVASE al ticket EnCurso,
+// creándolo si no existía (RF-35).
+func (s *Servicio) AgregarSenaOEnvase(ctx context.Context, p dominio.PedidoSenaEnvase) (dominio.Venta, error) {
+	disp, err := dispositivoDe(ctx)
+	if err != nil {
+		return dominio.Venta{}, err
+	}
+	var salida dominio.Venta
+	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		turnoID, err := s.turno.ExigirTurnoAbierto(ctx, tx)
+		if err != nil {
+			return err
+		}
+		v, err := s.obtenerOCrearEnCurso(ctx, tx, turnoID, disp.ID)
+		if err != nil {
+			return err
+		}
+		item, err := v.AgregarSenaOEnvase(p, s.ahora())
+		if err != nil {
+			return err
+		}
+		if err := s.guardarItemYActualizarVenta(ctx, tx, v, item, false); err != nil {
+			return err
+		}
+		if err := s.hidratarCliente(ctx, tx, v); err != nil {
+			return err
+		}
+		salida = *v
+		return nil
+	})
+	if err != nil {
+		return dominio.Venta{}, err
+	}
+	return salida, nil
+}

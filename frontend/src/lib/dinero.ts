@@ -21,6 +21,7 @@ const MAX_LARGO = 64
 const MAX_DIGITOS_PESOS = 9
 
 const PATRON = /^([0-9]+)(?:[.,]([0-9]{1,2}))?$/
+const PATRON_MILESIMAS = /^([0-9]+)(?:[.,]([0-9]{1,3}))?$/
 const PATRON_ENTERO = /^[0-9]+$/
 
 const MAX_SEGURO_BIG = BigInt(Number.MAX_SAFE_INTEGER)
@@ -212,4 +213,44 @@ export function centavosAEntrada(centavos: number): string {
   const resto = b % 100n
   if (resto === 0n) return String(pesos)
   return `${pesos},${String(resto).padStart(2, '0')}`
+}
+
+/**
+ * Porcentaje positivo en puntos básicos (1% = 100 pb, 10,5% = 1050 pb).
+ * Rechaza 0, negativos, más de 2 decimales o > 9999,99%.
+ */
+export function parsearPuntosBasicos(texto: string): number | null {
+  if (texto.length > MAX_LARGO) return null
+  const m = PATRON.exec(texto.trim())
+  if (m === null) return null
+  const entero = m[1].replace(/^0+(?=\d)/, '')
+  if (entero.length > 4) return null
+  const decimales = (m[2] ?? '').padEnd(2, '0')
+  const pb = Number(entero) * 100 + Number(decimales)
+  if (!Number.isSafeInteger(pb) || pb <= 0 || pb > 1_000_000) return null
+  return pb
+}
+
+/**
+ * Cantidad en milésimas enteras (1 unidad = 1000; 0,250 kg = 250) sin float.
+ * Vacío devuelve 0.
+ */
+export function parsearCantidadMilesimas(texto: string, permiteDecimales: boolean): number | null {
+  if (texto.length > MAX_LARGO) return null
+  const limpio = texto.trim()
+  if (limpio === '') return 0
+  if (!permiteDecimales) {
+    if (!PATRON_ENTERO.test(limpio)) return null
+    const sinCeros = limpio.replace(/^0+(?=\d)/, '')
+    if (sinCeros.length > 4) return null
+    const n = Number(sinCeros) * 1000
+    return Number.isSafeInteger(n) && n >= 0 ? n : null
+  }
+  const m = PATRON_MILESIMAS.exec(limpio)
+  if (m === null) return null
+  const entero = m[1].replace(/^0+(?=\d)/, '')
+  if (entero.length > 4) return null
+  const decimales = (m[2] ?? '').padEnd(3, '0')
+  const mil = Number(entero) * 1000 + Number(decimales)
+  return Number.isSafeInteger(mil) && mil >= 0 ? mil : null
 }

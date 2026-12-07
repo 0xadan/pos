@@ -122,6 +122,7 @@ func (m *Manejadores) Caja() outbox.Manejador { return m.caja }
 // movimiento_id, movimiento_tipo, turno_id y hasta.
 type pedido struct {
 	VentaID        int64      `json:"venta_id"`
+	DevolucionID   int64      `json:"devolucion_id"`
 	NumeroTicket   int64      `json:"numero_ticket"`
 	DispositivoID  int64      `json:"dispositivo_id"`
 	Reimpresion    bool       `json:"reimpresion"`
@@ -182,7 +183,7 @@ func (h *manejador) Manejar(ctx context.Context, ev outbox.Evento) (outbox.Resul
 			return outbox.Resultado{}, nil
 		}
 	} else {
-		log = log.With("venta_id", p.VentaID, "numero_ticket", p.NumeroTicket, "movimiento_id", p.MovimientoID)
+		log = log.With("venta_id", p.VentaID, "devolucion_id", p.DevolucionID, "numero_ticket", p.NumeroTicket, "movimiento_id", p.MovimientoID)
 	}
 	if p.VenceEn == nil || p.VenceEn.IsZero() {
 		log.Warn("pedido de impresora sin vence_en: se descarta")
