@@ -6,6 +6,7 @@ package servicio
 import (
 	"context"
 	"errors"
+	"sync"
 	"time"
 
 	"pos/backend/internal/catalogo/dominio"
@@ -40,8 +41,15 @@ var ErrSinDueno = errors.New("no hay usuario Dueño")
 // FiltroProductos filtra la lista de productos. Los ceros son "sin filtro".
 // DesdeID es exclusivo (paginación por id).
 type FiltroProductos struct {
-	Tipo         dominio.Tipo
-	CategoriaID  int64
+	Tipo        dominio.Tipo
+	CategoriaID int64
+	// Texto busca en nombre, referencia y marca (contiene) o un código de
+	// barras exacto; Marca es igualdad. Ambos sin distinguir mayúsculas
+	// (ASCII) y sin espacios a los costados. RF-12, RF-13.
+	Texto        string
+	RubroID      int64
+	Marca        string
+	ProveedorID  int64
 	IncluirBajas bool
 	DesdeID      int64
 	Limite       int
@@ -151,6 +159,54 @@ type Repositorio interface {
 
 	// Dueno devuelve el Dueño sin baja lógica y si tiene PIN; ErrSinDueno si no hay.
 	Dueno(ctx context.Context, q db.Ejecutor) (id int64, tienePIN bool, err error)
+
+	// Caché de la API de códigos (CACHE_EAN, T-PC1-20). LeerCacheEAN: ok=false
+	// si no hay fila. GuardarCacheEAN es upsert (es una caché, no un registro).
+	LeerCacheEAN(ctx context.Context, q db.Ejecutor, codigo string) (FilaCacheEAN, bool, error)
+	GuardarCacheEAN(ctx context.Context, q db.Ejecutor, f FilaCacheEAN) error
+
+	// Aumento masivo (T-PC1-20, RF-13): activos NORMAL y PESABLE que cumplen
+	// categoría, rubro y proveedor (la marca la filtra el servicio), en orden
+	// de id.
+	ListarParaAumento(ctx context.Context, q db.Ejecutor, f dominio.FiltroAumento) ([]CandidatoAumento, error)
+
+	// Cola de etiquetas (COLA_ETIQUETA, T-PC1-20, RF-13 RF-15). LeerEtiqueta
+	// da dominio.ErrNoExiste; CerrarEtiqueta pasa una PENDIENTE a IMPRESA o
+	// DESCARTADA y dice si la encontró PENDIENTE.
+	LeerEtiqueta(ctx context.Context, q db.Ejecutor, id int64) (dominio.Etiqueta, error)
+	LeerEtiquetaPendiente(ctx context.Context, q db.Ejecutor, productoID int64) (dominio.Etiqueta, bool, error)
+	InsertarEtiqueta(ctx context.Context, q db.Ejecutor, productoID int64, motivo dominio.MotivoEtiqueta, ahora time.Time) (int64, error)
+	ActualizarMotivoEtiqueta(ctx context.Context, q db.Ejecutor, id int64, motivo dominio.MotivoEtiqueta, ahora time.Time) error
+	CerrarEtiqueta(ctx context.Context, q db.Ejecutor, id int64, estado dominio.EstadoEtiqueta, impresaEn *time.Time, ahora time.Time) (bool, error)
+	ListarEtiquetas(ctx context.Context, q db.Ejecutor, estado dominio.EstadoEtiqueta) ([]dominio.Etiqueta, error)
+	// ListarCodigosProducto: códigos de barras del producto en orden de código.
+	ListarCodigosProducto(ctx context.Context, q db.Ejecutor, productoID int64) ([]dominio.CodigoBarra, error)
+}
+
+// CandidatoAumento es un producto que entra en la selección del aumento
+// masivo, con la cantidad de códigos con precio de pack propio.
+type CandidatoAumento struct {
+	ProductoID          int64
+	Nombre              string
+	Tipo                dominio.Tipo
+	Marca               *string
+	PrecioVentaCentavos *dinero.Centavos
+	PrecioKgCentavos    *dinero.Centavos
+	PacksConPrecio      int
+}
+
+// ImpresoraEtiquetas es el puerto de impresión de etiquetas de góndola
+// (RF-15). Se llama siempre fuera de toda transacción.
+type ImpresoraEtiquetas interface {
+	ImprimirEtiqueta(ctx context.Context, d dominio.DatosEtiqueta) error
+}
+
+// ConsultorEAN es el puerto de la API de códigos de barras (RF-12): Open Food
+// Facts o el falso. Consultar devuelve dominio.ErrEANNoEncontrado o
+// dominio.ErrEANSinConexion; Fuente es el nombre que queda en CACHE_EAN.
+type ConsultorEAN interface {
+	Consultar(ctx context.Context, ean string) (dominio.ResultadoEAN, error)
+	Fuente() string
 }
 
 // Servicio es el catálogo.
@@ -160,7 +216,26 @@ type Servicio struct {
 	reloj  reloj.Reloj
 	aud    *auditoria.Servicio
 	cfgImp dominio.ConfigImportador
+	ean    ConsultorEAN // nil = sin consulta (sin_conexion)
+
+	// multiplo es redondeo_precio_multiplo_centavos (RF-40): solo para el
+	// aumento por % y costo + margen.
+	multiplo dinero.Centavos
+	impEtiq  ImpresoraEtiquetas // nil = sin impresora de etiquetas
+	muEtiq   sync.Mutex         // una tanda de impresión de etiquetas a la vez
 }
+
+// FijarRedondeoPrecio fija el múltiplo del redondeo del precio calculado
+// (features.json, RF-40). Se llama al armar.
+func (s *Servicio) FijarRedondeoPrecio(multiplo dinero.Centavos) { s.multiplo = multiplo }
+
+// FijarImpresoraEtiquetas fija el adaptador de impresión de etiquetas (RF-15).
+// Se llama al armar.
+func (s *Servicio) FijarImpresoraEtiquetas(i ImpresoraEtiquetas) { s.impEtiq = i }
+
+// FijarConsultorEAN fija el adaptador de la API de códigos (RF-12). Se llama
+// al armar, antes de atender pedidos.
+func (s *Servicio) FijarConsultorEAN(c ConsultorEAN) { s.ean = c }
 
 // Nuevo arma el servicio con configuración de importador por defecto. La auditoría tiene que aceptar Acciones().
 func Nuevo(b *db.Base, repo Repositorio, r reloj.Reloj, aud *auditoria.Servicio) *Servicio {

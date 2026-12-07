@@ -61,6 +61,7 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("GET /api/productos/{id}/historial", m.historial)
 
 		// Parte b: códigos de barras (sin GET por ahora: T-PC1-10/20) y proveedores.
+		mux.HandleFunc("GET /api/productos/{id}/codigos", m.codigosProducto)
 		mux.HandleFunc("POST /api/productos/{id}/codigos", m.agregarCodigo)
 		mux.HandleFunc("PUT /api/codigos/{codigo}", m.modificarCodigo)
 		mux.HandleFunc("DELETE /api/codigos/{codigo}", m.quitarCodigo)
@@ -77,6 +78,17 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("POST /api/catalogo/importar/starpos/previsualizar", m.previsualizarImportacionStarPOS)
 		mux.HandleFunc("POST /api/catalogo/importar/starpos", m.importarStarPOS)
 		mux.HandleFunc("POST /api/catalogo/importar/starpos/exportar", m.exportarResumenStarPOS)
+
+		// T-PC1-20: consulta de la API de códigos para el alta (RF-12).
+		mux.HandleFunc("GET /api/catalogo/ean/{codigo}", m.consultarEAN)
+		// T-PC1-20: aumento masivo, precio sugerido y cola de etiquetas (RF-13, RF-15, RF-40).
+		mux.HandleFunc("POST /api/catalogo/aumento/previsualizar", m.previsualizarAumento)
+		mux.HandleFunc("POST /api/catalogo/aumento", m.aplicarAumento)
+		mux.HandleFunc("POST /api/catalogo/precio-sugerido", m.precioSugerido)
+		mux.HandleFunc("GET /api/etiquetas", m.listarEtiquetas)
+		mux.HandleFunc("POST /api/etiquetas", m.encolarEtiqueta)
+		mux.HandleFunc("POST /api/etiquetas/{id}/descartar", m.descartarEtiqueta)
+		mux.HandleFunc("POST /api/etiquetas/imprimir", m.imprimirEtiquetas)
 
 		// T-PC1-07: aplicar lo confirmado de la categorización con IA.
 		mux.HandleFunc("POST /api/catalogo/categorizacion/aplicar", m.aplicarCategorizacion)

@@ -110,6 +110,11 @@ describe('mapa: accionPara por modo (RF-27, sección 5)', () => {
     ['Alt+I', 'busqueda', null],
     ['F2', 'cobro', null],
     ['P', 'escaneo', 'reimprimir_ultimo'],
+    // T-PC1-20 (RF-13, RN-15): Alt+E abre la cola de etiquetas solo en
+    // Escaneo; en Búsqueda y en el cobro no es una acción.
+    ['Alt+E', 'escaneo', 'etiquetas'],
+    ['Alt+E', 'busqueda', null],
+    ['Alt+E', 'cobro', null],
     // Global: vale en todos los modos.
     ['Alt+V', 'escaneo', 'volver'],
     ['Alt+V', 'busqueda', 'volver'],
@@ -291,7 +296,7 @@ describe('mapa: filas de la ayuda H (RF-27, hueco 6)', () => {
     for (const [accion, nota] of [
       ['alternar_factura', 'Desde PC-3'],
       ['cambiar_usuario', 'Desde PC-4'],
-      ['etiquetas', 'Próximamente'],
+      // T-PC1-20 (cambio a propósito): etiquetas (Alt+E) ya está habilitada.
       ['stock_articulo', 'Desde PC-6'],
     ]) {
       expect(filas.find((x) => x.accion === accion), accion).toMatchObject({
@@ -299,6 +304,20 @@ describe('mapa: filas de la ayuda H (RF-27, hueco 6)', () => {
         nota,
       })
     }
+  })
+
+  // RF-13, RF-15, RN-15 (T-PC1-20): etiquetas (Alt+E) habilitada en
+  // ACCIONES_IMPLEMENTADAS y en la ayuda H; Alt+Z (T-PC1-22) sigue pendiente.
+  it('Alt+E (etiquetas) habilitada en H (T-PC1-20)', () => {
+    expect(ACCIONES_IMPLEMENTADAS.has('etiquetas')).toBe(true)
+    const filas = filasAyuda(ATAJOS, ACCIONES_IMPLEMENTADAS)
+    expect(filas.find((x) => x.accion === 'etiquetas')).toMatchObject({
+      disponible: true,
+      nota: null,
+      tecla: 'Alt+E',
+      modo: 'escaneo',
+    })
+    expect(filas.find((x) => x.accion === 'reportes')).toMatchObject({ disponible: false, nota: 'Próximamente' })
   })
 
   it('la tecla de la fila sigue al mapa (reasignada)', () => {

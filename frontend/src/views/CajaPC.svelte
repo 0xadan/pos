@@ -28,6 +28,7 @@
   import ModalPagoProveedor from '../components/ModalPagoProveedor.svelte'
   import ModalPesable from '../components/ModalPesable.svelte'
   import ModalProductoRapido from '../components/ModalProductoRapido.svelte'
+  import ModalEtiquetas from '../components/ModalEtiquetas.svelte'
   import ModalReimprimirCierre from '../components/ModalReimprimirCierre.svelte'
   import ModalSenaEnvase, { type ModoModalSenaEnvase } from '../components/ModalSenaEnvase.svelte'
   import PanelBusqueda from '../components/PanelBusqueda.svelte'
@@ -194,6 +195,13 @@
   let modalSenaEnvaseRef: { confirmar(): Promise<void> } | undefined = $state()
   let operandoDevoluciones = $state(false)
 
+  // Cola de etiquetas Alt+E (T-PC1-20, RF-13, RF-15): modal 'campo_codigo'.
+  let modalEtiquetasAbierto = $state(false)
+  let modalEtiquetasRef:
+    | { agregarCodigo(c: string): Promise<void>; confirmar(): Promise<void>; descartarEnFoco(): Promise<void>; campoVacio(): boolean }
+    | undefined = $state()
+  let modalRapidoRef: { consultarEAN(codigo: string): Promise<void> } | undefined = $state()
+
   const audio = crearAudioWeb()
 
   const modalAbierto = $derived(
@@ -212,10 +220,11 @@
       modalAjuste !== null ||
       modalAbrirCajonAbierto ||
       modalConsultarVentasAbierto ||
-      modalSenaEnvase !== null,
+      modalSenaEnvase !== null ||
+      modalEtiquetasAbierto,
   )
   const tipoModal: TipoModal | null = $derived(
-    modalRapidoAbierto
+    modalRapidoAbierto || modalEtiquetasAbierto
       ? 'campo_codigo'
       : consultorAbierto
         ? 'consultor'
@@ -397,7 +406,8 @@
       modalAjuste !== null ||
       modalAbrirCajonAbierto ||
       modalConsultarVentasAbierto ||
-      modalSenaEnvase !== null
+      modalSenaEnvase !== null ||
+      modalEtiquetasAbierto
     )
   }
 
@@ -442,6 +452,11 @@
       void consultarPrecio(lectura, 'lector')
       return
     }
+    // Etiquetas Alt+E: la lectura agrega el producto a la cola, no al ticket (RN-15).
+    if (modalEtiquetasAbierto && d.tipo === 'campo_codigo') {
+      void modalEtiquetasRef?.agregarCodigo(codigo)
+      return
+    }
     if (d.tipo === 'campo_codigo') {
       // Mientras se confirma el alta, la lectura no se pierde en silencio (hallazgo 11).
       if (!modalRapidoAbierto || ticket.estado.enviando) {
@@ -451,6 +466,7 @@
       }
       rapidoCodigo = codigo
       rapidoError = null
+      void modalRapidoRef?.consultarEAN(codigo)
       return
     }
     if (d.tipo === 'ignorar') {
@@ -1121,6 +1137,17 @@
     modalConsultarVentasAbierto = false
   }
 
+  function abrirModalEtiquetas(): void {
+    if (modalAbierto) return
+    avisoCaja = null
+    modalEtiquetasAbierto = true
+  }
+
+  function cerrarModalEtiquetas(): void {
+    modalEtiquetasAbierto = false
+    enfocarCampo()
+  }
+
   function abrirModalSenaEnvase(m: ModoModalSenaEnvase): void {
     if (modalAbierto) return
     avisoCaja = null
@@ -1151,7 +1178,8 @@
   }
 
   function cancelarModalActivo(): void {
-    if (modalAjuste !== null) cerrarModalAjuste()
+    if (modalEtiquetasAbierto) cerrarModalEtiquetas()
+    else if (modalAjuste !== null) cerrarModalAjuste()
     else if (modalAbrirCajonAbierto) cerrarModalCajon()
     else if (modalConsultarVentasAbierto) cerrarModalConsultarVentas()
     else if (modalSenaEnvase !== null) cerrarModalSenaEnvase()
@@ -1170,7 +1198,8 @@
   }
 
   async function confirmarModalActivo(): Promise<void> {
-    if (modalAjuste !== null) await modalAjusteRef?.confirmar()
+    if (modalEtiquetasAbierto) await modalEtiquetasRef?.confirmar()
+    else if (modalAjuste !== null) await modalAjusteRef?.confirmar()
     else if (modalAbrirCajonAbierto) await modalAbrirCajonRef?.confirmar()
     else if (modalConsultarVentasAbierto) await modalConsultarVentasRef?.confirmar()
     else if (modalSenaEnvase !== null) await modalSenaEnvaseRef?.confirmar()
@@ -1244,6 +1273,8 @@
       ticketConItems: (ticket.estado.venta?.items.length ?? 0) > 0,
       pagoProveedorAbierto: modalCaja === 'pago_proveedor',
       reimprimirCierreAbierto: modalCaja === 'reimprimir_cierre',
+      etiquetasAbierto: modalEtiquetasAbierto,
+      etiquetasCampoVacio: modalEtiquetasRef?.campoVacio() ?? true,
       fiadoHabilitado,
       enRafaga: esDeRafaga(ev),
     })
@@ -1302,6 +1333,8 @@
     else if (accion === 'abrir_descuento') abrirModalAjuste('DESCUENTO')
     else if (accion === 'abrir_cajon') abrirModalCajon()
     else if (accion === 'abrir_consultar_ventas') abrirModalConsultarVentas()
+    else if (accion === 'abrir_etiquetas') abrirModalEtiquetas()
+    else if (accion === 'descartar_etiqueta') void modalEtiquetasRef?.descartarEnFoco()
     else if (accion === 'proveedor_anterior' || accion === 'cierre_anterior') modalCajaRef?.moverSeleccion?.(-1)
     else if (accion === 'proveedor_siguiente' || accion === 'cierre_siguiente') modalCajaRef?.moverSeleccion?.(1)
     else if (accion === 'no_disponible') {
@@ -1323,6 +1356,13 @@
       tabindex="-1"
     >
       Clientes
+    </a>
+    <a
+      class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-50"
+      href="#/productos"
+      tabindex="-1"
+    >
+      Productos
     </a>
   </div>
   <div class="flex items-center gap-4">
@@ -1755,6 +1795,7 @@
 
 {#if modalRapidoAbierto}
   <ModalProductoRapido
+    bind:this={modalRapidoRef}
     bind:codigo={rapidoCodigo}
     bind:nombre={rapidoNombre}
     bind:precioTexto={rapidoPrecio}
@@ -1945,6 +1986,10 @@
       onLimpiarError={() => ticket.limpiarEntrada()}
     />
   {/key}
+{/if}
+
+{#if modalEtiquetasAbierto}
+  <ModalEtiquetas bind:this={modalEtiquetasRef} onCerrar={cerrarModalEtiquetas} />
 {/if}
 
 {#if avisoLector}

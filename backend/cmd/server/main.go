@@ -15,7 +15,10 @@ import (
 	"syscall"
 	"time"
 
+	catalogofalso "pos/backend/internal/catalogo/adaptadores/falso"
 	catalogohttp "pos/backend/internal/catalogo/adaptadores/http"
+	catalogoimp "pos/backend/internal/catalogo/adaptadores/impresora"
+	"pos/backend/internal/catalogo/adaptadores/openfoodfacts"
 	catalogosqlite "pos/backend/internal/catalogo/adaptadores/sqlite"
 	catalogodom "pos/backend/internal/catalogo/dominio"
 	catalogo "pos/backend/internal/catalogo/servicio"
@@ -38,6 +41,7 @@ import (
 	pos "pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/atajos"
 	"pos/backend/internal/shared/config"
+	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/flags"
 	"pos/backend/internal/shared/outbox"
 	"pos/backend/internal/shared/registro"
@@ -193,6 +197,10 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 
 	// Catálogo antes que la IA: el lector de la IA lee por su servicio.
 	svcCatalogo := catalogo.NuevoConConfig(base, catalogosqlite.NuevoRepositorio(base), reloj.Sistema{}, ini.auditoria, cfgImportador)
+	svcCatalogo.FijarConsultorEAN(consultorEANDe(cfg.EAN))
+	logger.Info("consulta EAN", "modo", cfg.EAN)
+	// Aumento por % y costo + margen (RF-40, T-PC1-20).
+	svcCatalogo.FijarRedondeoPrecio(dinero.Centavos(features.RedondeoPrecioMultiploCentavos))
 
 	// IA (compras_ia): antes de escuchar, para no dejar el listener abierto si falla.
 	svcIA, err := armarIA(ctx, ini, cfg.LLM, cfgIA, features.IAModuleEnabled, lectorcat.NuevoLector(svcCatalogo), logger)
@@ -241,6 +249,14 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		logger.Error("no arranca: no se pudo preparar la impresora", "error", err)
 		return err
 	}
+	// Etiquetas de góndola a pedido (T-PC1-20, RF-15): la misma impresora
+	// (y su mutex) que el outbox, sin ventana corta.
+	impEtiquetas, err := hwservicio.NuevaImpresoraEtiquetas(impresora, cfgImpresora)
+	if err != nil {
+		logger.Error("no arranca: no se pudo preparar la impresión de etiquetas", "error", err)
+		return err
+	}
+	svcCatalogo.FijarImpresoraEtiquetas(catalogoimp.NuevasEtiquetas(impEtiquetas))
 	cola.Registrar(pos.EventoVentaConfirmada, pos.NuevoRepartidor(cola, reloj.Sistema{}, logger), outbox.Politica{})
 	modHardware.Registrar(cola)
 	logger.Info("impresora", "ruta", rutaImpresora, "columnas", cfgImpresora.Columnas, "cajon_pin", cfgImpresora.CajonPin)
@@ -345,5 +361,18 @@ func cargarAtajos(ruta string, logger *slog.Logger) (atajos.Mapa, error) {
 	default:
 		logger.Error("no arranca: atajos.json inválido", "error", err)
 		return atajos.Mapa{}, err
+	}
+}
+
+// consultorEANDe arma el adaptador de la API de códigos según POS_EAN
+// (RF-12, T-PC1-20): el real, el falso o el falso apagado (sin conexión).
+func consultorEANDe(modo string) catalogo.ConsultorEAN {
+	switch modo {
+	case config.EANFalso:
+		return catalogofalso.NuevoConsultorEAN(catalogofalso.ModoNormal)
+	case config.EANApagado:
+		return catalogofalso.NuevoConsultorEAN(catalogofalso.ModoApagado)
+	default:
+		return openfoodfacts.Nuevo(openfoodfacts.Opciones{Version: version, Reloj: reloj.Sistema{}})
 	}
 }

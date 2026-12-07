@@ -7,6 +7,7 @@
   import CajaPC from './views/CajaPC.svelte'
   import Clientes from './views/Clientes.svelte'
   import Emparejar from './views/Emparejar.svelte'
+  import Productos from './views/Productos.svelte'
   import PruebaRam from './views/PruebaRam.svelte'
   import PruebaTeclas from './views/PruebaTeclas.svelte'
   import { conectar, conexion, desconectar } from './stores/conexion.svelte'
@@ -55,6 +56,8 @@
       <PruebaTeclas />
     {:else if ruta.actual === 'clientes'}
       <Clientes />
+    {:else if ruta.actual === 'productos'}
+      <Productos />
     {:else}
       <CajaPC />
     {/if}

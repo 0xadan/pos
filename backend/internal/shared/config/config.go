@@ -28,6 +28,7 @@ type Config struct {
 	LogNivel    slog.Level
 	LLM         string // adaptador del LLM: "gemini" (por defecto) | "falso"
 	Impresora   string // ruta absoluta del dispositivo (por defecto ImpresoraPorDefecto) | "falso"
+	EAN         string // consultor de códigos de barras (POS_EAN): "openfoodfacts" (por defecto) | "falso" | "apagado"
 }
 
 // Cargar lee la configuración con getenv (os.Getenv en producción).
@@ -92,8 +93,21 @@ func Cargar(getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("POS_IMPRESORA tiene que ser una ruta absoluta o %q: %q", ImpresoraFalsa, c.Impresora)
 	}
 
+	switch c.EAN = leer("POS_EAN", EANOpenFoodFacts); c.EAN {
+	case EANOpenFoodFacts, EANFalso, EANApagado:
+	default:
+		return Config{}, fmt.Errorf("POS_EAN desconocido: %q (openfoodfacts, falso o apagado)", c.EAN)
+	}
+
 	return c, nil
 }
+
+// Consultor de códigos de barras (POS_EAN, T-PC1-20, RF-12).
+const (
+	EANOpenFoodFacts = "openfoodfacts"
+	EANFalso         = "falso"
+	EANApagado       = "apagado"
+)
 
 // Impresora (POS_IMPRESORA, T-PC1-17): la regla udev de la Epson o la falsa
 // (FakeImpresora, archivo en la carpeta de datos).

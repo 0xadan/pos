@@ -1,0 +1,4 @@
+[ESC @][ESC t 19][ESC a 1][ESC E 1]Gaseosa Coca-Cola sabor original botella 2,25 L[LF]
+[ESC E 0][GS ! 17]$3.300,00[LF]
+[GS ! 0]Precio al 07/12/2026[LF]
+[GS h 80][GS w 3][GS H 2][GS k 67 13 7790000000010][GS V 66 0]

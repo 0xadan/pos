@@ -200,7 +200,7 @@ func (s *Servicio) ImportarStarPOS(ctx context.Context, csvBytes []byte, opts do
 		}
 
 		for _, act := range plan.Actualizaciones {
-			if _, err := s.cambiarPreciosTx(ctx, tx, act.ProductoID, act.Precios, dominio.OrigenImportacion); err != nil {
+			if _, err := s.cambiarPreciosTx(ctx, tx, act.ProductoID, act.Precios, dominio.OrigenImportacion, ""); err != nil {
 				return err
 			}
 		}

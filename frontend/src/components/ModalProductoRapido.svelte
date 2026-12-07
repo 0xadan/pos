@@ -5,8 +5,21 @@
   // Plan T-PC1-10. Desde T-PC1-11 (RN-15, CP-38) es el modal «campo_codigo»:
   // una lectura del lector reemplaza Código (vía bind:codigo desde la caja),
   // sin mover el foco ni confirmar; el campo con foco vuelve a su valor.
-  import { onMount } from 'svelte'
+  // Desde T-PC1-20 (RF-12, CP-13) consulta el EAN al abrir y con cada lectura
+  // (consultarEAN): completa solo Nombre y Marca vacíos y, si encontró, pasa
+  // el foco a Costo (solo si el cajero sigue en Nombre o Marca). Sin conexión,
+  // sin datos o código ya existente no cambia nada (aviso suave).
+  import { onMount, tick } from 'svelte'
   import { formatearPantalla, parsearCentavos } from '../lib/dinero'
+  import {
+    ATRIBUCION_OFF,
+    AVISO_EAN_EXISTE,
+    AVISO_EAN_SIN_CONEXION,
+    crearClienteEAN,
+    puedeMoverFocoACosto,
+    rellenarDesdeEAN,
+  } from '../lib/ean'
+  import { api } from '../stores/sesion.svelte'
   import type { CategoriaActiva } from '../lib/ticket'
 
   let {
@@ -42,12 +55,51 @@
   } = $props()
 
   let campoNombre: HTMLInputElement | undefined = $state()
+  let campoCosto: HTMLInputElement | undefined = $state()
+  let campoMarca: HTMLInputElement | undefined = $state()
+
+  const eanApi = crearClienteEAN(api)
+  let consultaEAN = 0
+  let avisoEAN = $state<string | null>(null)
+  let atribucionOFF = $state(false)
+
+  /** Consulta el EAN y completa lo vacío; una respuesta vieja (otro código) se descarta. */
+  export async function consultarEAN(c: string): Promise<void> {
+    const cod = c.trim()
+    const mia = ++consultaEAN
+    avisoEAN = null
+    atribucionOFF = false
+    if (cod === '') return
+    try {
+      const r = await eanApi.consultar(cod)
+      if (mia !== consultaEAN || codigo.trim() !== cod) return
+      const rel = rellenarDesdeEAN({ nombre, marca }, r)
+      nombre = rel.campos.nombre
+      marca = rel.campos.marca
+      atribucionOFF = rel.atribucionOFF
+      avisoEAN =
+        rel.aviso ??
+        (r.estado === 'existe_producto'
+          ? AVISO_EAN_EXISTE
+          : r.estado === 'no_encontrado' && rel.rellenados.length === 0
+            ? 'No encontramos datos de ese código. Cargalos a mano.'
+            : null)
+      if (r.estado === 'encontrado' && rel.foco === 'costo') {
+        await tick()
+        if (puedeMoverFocoACosto(document.activeElement, campoNombre, campoMarca)) campoCosto?.focus()
+      }
+    } catch {
+      // Sin datos del código: se carga a mano, sin trabar la caja.
+      if (mia === consultaEAN) avisoEAN = AVISO_EAN_SIN_CONEXION
+    }
+  }
 
   const precioCentavos = $derived(parsearCentavos(precioTexto))
   const vistaPreviaPrecio = $derived(precioCentavos === null ? '—' : formatearPantalla(precioCentavos))
 
   onMount(() => {
     campoNombre?.focus()
+    void consultarEAN(codigo)
   })
 </script>
 
@@ -132,6 +184,7 @@
         <label class="block text-sm font-medium text-slate-700" for="rapido-marca">Marca (opcional)</label>
         <input
           id="rapido-marca"
+          bind:this={campoMarca}
           bind:value={marca}
           oninput={onEditar}
           class="mt-1 w-full rounded-lg border border-slate-400 px-3 py-2 text-lg"
@@ -145,6 +198,7 @@
         <label class="block text-sm font-medium text-slate-700" for="rapido-costo">Costo (opcional)</label>
         <input
           id="rapido-costo"
+          bind:this={campoCosto}
           bind:value={costoTexto}
           oninput={onEditar}
           class="mt-1 w-full rounded-lg border border-slate-400 px-3 py-2 text-right text-lg"
@@ -155,6 +209,13 @@
         />
       </div>
     </div>
+
+    {#if avisoEAN}
+      <p class="mt-3 text-sm text-slate-600" role="status">{avisoEAN}</p>
+    {/if}
+    {#if atribucionOFF}
+      <p class="mt-3 text-xs text-slate-500">{ATRIBUCION_OFF}</p>
+    {/if}
 
     {#if error}
       <p class="mt-3 font-medium text-red-700" role="alert">{error}</p>

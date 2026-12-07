@@ -129,9 +129,16 @@ type historialSalida struct {
 
 func (m *manejador) listarProductos(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	f := servicio.FiltroProductos{Tipo: dominio.Tipo(q.Get("tipo")), Limite: MaxLimite}
+	f := servicio.FiltroProductos{Tipo: dominio.Tipo(q.Get("tipo")), Texto: q.Get("texto"),
+		Marca: q.Get("marca"), Limite: MaxLimite}
 	var ok bool
 	if f.CategoriaID, ok = enteroParam(w, r, "categoria_id"); !ok {
+		return
+	}
+	if f.RubroID, ok = enteroParam(w, r, "rubro_id"); !ok {
+		return
+	}
+	if f.ProveedorID, ok = enteroParam(w, r, "proveedor_id"); !ok {
 		return
 	}
 	if f.DesdeID, ok = enteroParam(w, r, "desde_id"); !ok {
@@ -240,6 +247,23 @@ func (m *manejador) historial(w http.ResponseWriter, r *http.Request) {
 			Origen:                string(h.Origen),
 			FechaHora:             fecha(h.FechaHora),
 		})
+	}
+	servidor.ResponderJSON(w, http.StatusOK, out)
+}
+
+func (m *manejador) codigosProducto(w http.ResponseWriter, r *http.Request) {
+	id, ok := idDe(w, r)
+	if !ok {
+		return
+	}
+	cs, err := m.svc.CodigosProducto(r.Context(), id)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	out := make([]codigoSalida, 0, len(cs))
+	for _, c := range cs {
+		out = append(out, salidaCodigo(c))
 	}
 	servidor.ResponderJSON(w, http.StatusOK, out)
 }

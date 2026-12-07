@@ -154,3 +154,17 @@ describe('modos: lectura en los modales de caja de T-PC1-18 (RN-15)', () => {
     expect(destinoLectura({ modal: 'ignorar', busqueda: false, turno: 'sin_turno' })).toEqual({ tipo: 'ignorar', aviso: AVISO_MODAL })
   })
 })
+
+// RF-13, RN-15 (T-PC1-20): el modal de etiquetas (Alt+E) es un modal con
+// campo de código: la caja lo marca 'campo_codigo' y la lectura va a
+// «Agregar producto» (no al ticket), también sobre la búsqueda. Guardia del
+// destino; el cableado del modal lo verifica productos-etiquetas.spec.ts.
+describe('modos: lectura en el modal de etiquetas Alt+E (RN-15, T-PC1-20)', () => {
+  it('con turno, también sobre la búsqueda: llena el campo de código', () => {
+    expect(destinoLectura({ modal: 'campo_codigo', busqueda: false, turno: 'abierto' })).toEqual({ tipo: 'campo_codigo' })
+    expect(destinoLectura({ modal: 'campo_codigo', busqueda: true, turno: 'abierto' })).toEqual({ tipo: 'campo_codigo' })
+  })
+  it('el modo es Modal: las letras no son comandos', () => {
+    expect(modoDe({ modal: 'campo_codigo', busqueda: false })).toBe('modal')
+  })
+})

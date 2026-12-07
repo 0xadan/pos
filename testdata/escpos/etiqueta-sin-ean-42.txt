@@ -1,0 +1,5 @@
+[ESC @][ESC t 19][ESC a 1][ESC E 1]Fideos tirabuzón de sémola Don Vicente[LF]
+paquete económico familiar de 500 g con[LF]
+[ESC E 0][GS ! 17]$1.250,00[LF]
+[GS ! 0]Precio al 07/12/2026[LF]
+[GS V 66 0]

@@ -136,3 +136,82 @@ func TestEscpos_PaginaPrueba(t *testing.T) {
 		}
 	}
 }
+
+// Comandos del código de barras de la etiqueta (T-PC1-20, 02-plan.md
+// "Archivos": GS h, GS w, GS H 2, GS k 67/68): alto 80 puntos (10 mm),
+// módulo 3, números legibles (HRI) debajo; formato B con el largo explícito.
+var cmdBarrasAntes = []byte{0x1D, 0x68, 80, 0x1D, 0x77, 3, 0x1D, 0x48, 2} // GS h 80, GS w 3, GS H 2
+
+// RF-15 (T-PC1-20): Linea.DobleAncho y Linea.Barras. DobleAncho y DobleAlto
+// van juntos en GS ! n (n = 0x10 ancho + 0x01 alto), solo cuando cambia
+// alguno; con los dos en false nada cambia (goldens de T-PC1-17/18 intactos).
+// Una línea con Barras (EAN-13 o EAN-8, solo dígitos) aplica su alineación y
+// manda GS h 80, GS w 3, GS H 2, GS k 67|68 n dígitos, sin texto ni LF (la
+// impresora avanza sola). Barras inválido: la línea no emite nada.
+func TestEscPos_DobleAnchoBarras(t *testing.T) {
+	casos := []struct {
+		nombre string
+		lineas []dominio.Linea
+		want   []byte
+	}{
+		{
+			nombre: "doble alto y ancho: GS ! 17 y vuelta a GS ! 0",
+			lineas: []dominio.Linea{{Texto: "$1,00", DobleAlto: true, DobleAncho: true}, {Texto: "a"}},
+			want: concatenar(cmdInit, cmdPC858,
+				[]byte{0x1D, 0x21, 0x11}, []byte("$1,00\n"),
+				[]byte{0x1D, 0x21, 0}, []byte("a\n"), cmdCorte),
+		},
+		{
+			nombre: "solo doble ancho: GS ! 16",
+			lineas: []dominio.Linea{{Texto: "x", DobleAncho: true}},
+			want:   concatenar(cmdInit, cmdPC858, []byte{0x1D, 0x21, 0x10}, []byte("x\n"), cmdCorte),
+		},
+		{
+			nombre: "de doble alto a doble alto y ancho: GS ! 1 y GS ! 17; igual no repite",
+			lineas: []dominio.Linea{
+				{Texto: "a", DobleAlto: true},
+				{Texto: "b", DobleAlto: true, DobleAncho: true},
+				{Texto: "c", DobleAlto: true, DobleAncho: true},
+			},
+			want: concatenar(cmdInit, cmdPC858,
+				[]byte{0x1D, 0x21, 1}, []byte("a\n"),
+				[]byte{0x1D, 0x21, 0x11}, []byte("b\n"), []byte("c\n"), cmdCorte),
+		},
+		{
+			nombre: "orden: alineación, negrita y después tamaño",
+			lineas: []dominio.Linea{{Texto: "P", Alineacion: dominio.AlinearCentro, Negrita: true, DobleAlto: true, DobleAncho: true}},
+			want: concatenar(cmdInit, cmdPC858,
+				[]byte{0x1B, 0x61, 1, 0x1B, 0x45, 1, 0x1D, 0x21, 0x11}, []byte("P\n"), cmdCorte),
+		},
+		{
+			nombre: "EAN-13 centrado: GS k 67 13, sin LF",
+			lineas: []dominio.Linea{{Barras: "7790000000010", Alineacion: dominio.AlinearCentro}},
+			want: concatenar(cmdInit, cmdPC858, []byte{0x1B, 0x61, 1}, cmdBarrasAntes,
+				[]byte{0x1D, 0x6B, 67, 13}, []byte("7790000000010"), cmdCorte),
+		},
+		{
+			nombre: "EAN-8: GS k 68 8",
+			lineas: []dominio.Linea{{Texto: "x"}, {Barras: "96385074"}},
+			want: concatenar(cmdInit, cmdPC858, []byte("x\n"), cmdBarrasAntes,
+				[]byte{0x1D, 0x6B, 68, 8}, []byte("96385074"), cmdCorte),
+		},
+		{
+			nombre: "barras inválido (largo o no dígitos): no emite nada",
+			lineas: []dominio.Linea{
+				{Barras: "123", Alineacion: dominio.AlinearCentro},
+				{Barras: "779000000001X", Alineacion: dominio.AlinearCentro},
+				{Barras: "77900000000100", Alineacion: dominio.AlinearCentro},
+				{Texto: "fin"},
+			},
+			want: concatenar(cmdInit, cmdPC858, []byte("fin\n"), cmdCorte),
+		},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			got := dominio.CodificarLineas(c.lineas)
+			if !bytes.Equal(got, c.want) {
+				t.Errorf("CodificarLineas:\n%s\nquiero:\n%s", volcar(got), volcar(c.want))
+			}
+		})
+	}
+}

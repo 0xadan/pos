@@ -139,6 +139,24 @@ func (*Repositorio) ListarProductos(ctx context.Context, q db.Ejecutor, f servic
 		cond = append(cond, "categoria_id = ?")
 		args = append(args, f.CategoriaID)
 	}
+	if f.RubroID != 0 {
+		cond = append(cond, "categoria_id IN (SELECT id FROM categoria WHERE rubro_id = ?)")
+		args = append(args, f.RubroID)
+	}
+	if f.ProveedorID != 0 {
+		cond = append(cond, "proveedor_id = ?")
+		args = append(args, f.ProveedorID)
+	}
+	if m := strings.TrimSpace(f.Marca); m != "" {
+		cond = append(cond, "lower(trim(marca)) = lower(?)")
+		args = append(args, m)
+	}
+	if t := strings.TrimSpace(f.Texto); t != "" {
+		patron := "%" + escaparLike(t) + "%"
+		cond = append(cond, `(nombre LIKE ? ESCAPE '\' OR referencia LIKE ? ESCAPE '\' OR marca LIKE ? ESCAPE '\'
+			OR EXISTS (SELECT 1 FROM codigo_barra cb WHERE cb.producto_id = producto.id AND cb.codigo = ?))`)
+		args = append(args, patron, patron, patron, t)
+	}
 	if f.DesdeID != 0 {
 		cond = append(cond, "id > ?")
 		args = append(args, f.DesdeID)
@@ -166,6 +184,11 @@ func (*Repositorio) ListarProductos(ctx context.Context, q db.Ejecutor, f servic
 		ps = append(ps, p)
 	}
 	return ps, filas.Err()
+}
+
+// escaparLike escapa los comodines de LIKE con la barra invertida.
+func escaparLike(s string) string {
+	return strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(s)
 }
 
 // ContarProductosActivos cuenta los productos activos de una categoría.

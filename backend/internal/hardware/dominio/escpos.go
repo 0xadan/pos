@@ -20,6 +20,12 @@ type Linea struct {
 	Alineacion Alineacion
 	Negrita    bool
 	DobleAlto  bool
+	// DobleAncho duplica el ancho (GS ! junto con DobleAlto). RF-15.
+	DobleAncho bool
+	// Barras, si no está vacío, hace de la línea un código de barras EAN-13 o
+	// EAN-8 (solo dígitos) sin texto; si es inválido, la línea no emite nada.
+	// RF-15.
+	Barras string
 }
 
 const (
@@ -36,14 +42,28 @@ const (
 )
 
 // CodificarLineas arma los bytes ESC/POS: ESC @, ESC t 19 (PC858), cada línea
-// con los cambios de estilo que hagan falta (alineación, negrita, doble alto,
-// en ese orden) y LF, y al final GS V 66 0 (avance al corte y corte parcial).
+// con los cambios de estilo que hagan falta (alineación, negrita, tamaño con
+// GS !, en ese orden) y LF; una línea con Barras manda el código de barras, y al final GS V 66 0 (avance al corte y corte parcial).
 // RNF-05 RF-04.
 func CodificarLineas(lineas []Linea) []byte {
 	out := []byte{esc, '@', esc, 't', 19}
 	var alin Alineacion
-	var negrita, dobleAlto bool
+	var negrita bool
+	var tamano byte
 	for _, l := range lineas {
+		if l.Barras != "" {
+			m, ok := tipoBarras(l.Barras)
+			if !ok {
+				continue
+			}
+			if l.Alineacion != alin {
+				out = append(out, esc, 'a', byte(l.Alineacion))
+				alin = l.Alineacion
+			}
+			out = append(out, gs, 'h', altoBarras, gs, 'w', moduloBarras, gs, 'H', 2, gs, 'k', m, byte(len(l.Barras)))
+			out = append(out, l.Barras...)
+			continue
+		}
 		if l.Alineacion != alin {
 			out = append(out, esc, 'a', byte(l.Alineacion))
 			alin = l.Alineacion
@@ -52,14 +72,38 @@ func CodificarLineas(lineas []Linea) []byte {
 			out = append(out, esc, 'E', b2b(l.Negrita))
 			negrita = l.Negrita
 		}
-		if l.DobleAlto != dobleAlto {
-			out = append(out, gs, '!', b2b(l.DobleAlto))
-			dobleAlto = l.DobleAlto
+		if t := b2b(l.DobleAncho)<<4 | b2b(l.DobleAlto); t != tamano {
+			out = append(out, gs, '!', t)
+			tamano = t
 		}
 		out = append(out, CodificarPC858(l.Texto)...)
 		out = append(out, lf)
 	}
 	return append(out, gs, 'V', 66, 0)
+}
+
+// Código de barras de la etiqueta: alto 80 puntos (10 mm), módulo 3 y números
+// legibles debajo (GS H 2). RF-15.
+const (
+	altoBarras   = 80
+	moduloBarras = 3
+)
+
+// tipoBarras devuelve el m de GS k (formato B) para un EAN-13 (67) o EAN-8
+// (68) de solo dígitos.
+func tipoBarras(s string) (byte, bool) {
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return 0, false
+		}
+	}
+	switch len(s) {
+	case 13:
+		return 67, true
+	case 8:
+		return 68, true
+	}
+	return 0, false
 }
 
 func b2b(b bool) byte {

@@ -1,0 +1,42 @@
+package servicio
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"pos/backend/internal/hardware/dominio"
+)
+
+// ImpresoraEtiquetas imprime etiquetas de góndola a pedido: compone y llama
+// una sola vez a Impresora.Enviar, sin outbox, ventana corta ni reintento (la
+// cola de etiquetas del catálogo es el reintento). Nunca manda el pulso del
+// cajón. RF-15.
+type ImpresoraEtiquetas struct {
+	imp      Impresora
+	columnas int
+}
+
+// NuevaImpresoraEtiquetas valida la impresora y la configuración.
+func NuevaImpresoraEtiquetas(imp Impresora, cfg dominio.ConfigImpresora) (*ImpresoraEtiquetas, error) {
+	if imp == nil {
+		return nil, errors.New("impresora de etiquetas sin impresora")
+	}
+	if err := cfg.Validar(); err != nil {
+		return nil, err
+	}
+	return &ImpresoraEtiquetas{imp: imp, columnas: cfg.Columnas}, nil
+}
+
+// ImprimirEtiqueta compone la etiqueta y la manda. Devuelve el error de
+// Enviar envuelto (ErrNoEnviado / ErrIncierto). RF-15.
+func (e *ImpresoraEtiquetas) ImprimirEtiqueta(ctx context.Context, d dominio.DatosEtiqueta) error {
+	b, err := dominio.ImpresoEtiqueta(d, e.columnas)
+	if err != nil {
+		return err
+	}
+	if err := e.imp.Enviar(ctx, b); err != nil {
+		return fmt.Errorf("imprimir etiqueta: %w", err)
+	}
+	return nil
+}

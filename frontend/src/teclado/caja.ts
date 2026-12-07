@@ -66,6 +66,8 @@ export type AccionCaja =
   | 'abrir_descuento'
   | 'abrir_cajon'
   | 'abrir_consultar_ventas'
+  | 'abrir_etiquetas'
+  | 'descartar_etiqueta'
   | 'no_disponible'
   | 'ninguna'
 
@@ -110,6 +112,10 @@ export interface ContextoCaja {
   pagoProveedorAbierto?: boolean
   /** El modal abierto es Reimprimir cierre F6 (va con modalAbierto: true) (T-PC1-18). */
   reimprimirCierreAbierto?: boolean
+  /** El modal abierto es la cola de etiquetas Alt+E (va con modalAbierto: true) (T-PC1-20). */
+  etiquetasAbierto?: boolean
+  /** «Agregar producto» del modal de etiquetas está vacío: Supr descarta (T-PC1-20). */
+  etiquetasCampoVacio?: boolean
   /** Feature flag fiado_enabled (default true si se omite; T-PC1-15). */
   fiadoHabilitado?: boolean
   /** El detector del lector marcó la tecla como parte de una ráfaga (T-PC1-11). */
@@ -232,6 +238,9 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
       if (t.key === 'ArrowUp') return 'cierre_anterior'
       if (t.key === 'ArrowDown') return 'cierre_siguiente'
     }
+    if (ctx.etiquetasAbierto && sinMods && t.key === 'Delete' && !t.repeat && ctx.etiquetasCampoVacio !== false) {
+      return 'descartar_etiqueta'
+    }
     if (ctx.cobroAbierto) {
       if (ctx.cobroPaso === 'selector') {
         if (!t.repeat && !ctx.enRafaga && sinMods) {
@@ -320,6 +329,11 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
   // RF-33: consultar ventas y registrar devoluciones (Alt+T) anda con o sin turno. T-PC1-19.
   if (acc === 'consultar_ventas') {
     return ctx.turno === 'abierto' || ctx.turno === 'sin_turno' ? 'abrir_consultar_ventas' : 'ninguna'
+  }
+  // RF-13, RF-15: la cola de etiquetas (Alt+E) no toca el ticket; anda con o
+  // sin turno. Solo desde Escaneo (en Búsqueda y en el cobro no es acción). T-PC1-20.
+  if (acc === 'etiquetas') {
+    return ctx.turno === 'abierto' || ctx.turno === 'sin_turno' ? 'abrir_etiquetas' : 'ninguna'
   }
   if (ctx.turno !== 'abierto') return 'ninguna'
   // Supuestos 2 y 12: los movimientos, F2 y X no tocan el ticket en curso; Z

@@ -35,6 +35,15 @@ func (s *Servicio) Historial(ctx context.Context, id int64) ([]dominio.Historial
 	return s.repo.ListarHistorial(ctx, s.base.Lector(), id)
 }
 
+// CodigosProducto lista los códigos de barras del producto (con su pack) en
+// orden de código. ErrNoExiste si el producto no existe. RF-12.
+func (s *Servicio) CodigosProducto(ctx context.Context, id int64) ([]dominio.CodigoBarra, error) {
+	if _, err := s.repo.LeerProducto(ctx, s.base.Lector(), id); err != nil {
+		return nil, err
+	}
+	return s.repo.ListarCodigosProducto(ctx, s.base.Lector(), id)
+}
+
 // categoriaActiva exige que la categoría exista y esté activa.
 func (s *Servicio) categoriaActiva(ctx context.Context, tx db.Ejecutor, id int64) error {
 	c, err := s.repo.LeerCategoria(ctx, tx, id)
@@ -128,7 +137,7 @@ func (s *Servicio) ModificarProducto(ctx context.Context, id int64, d dominio.Da
 		if err != nil {
 			return err
 		}
-		p, err = s.guardar(ctx, tx, actual, d, dominio.OrigenManual)
+		p, err = s.guardar(ctx, tx, actual, d, dominio.OrigenManual, "")
 		return err
 	})
 	if err != nil {
@@ -148,7 +157,7 @@ func (s *Servicio) CambiarPrecios(ctx context.Context, id int64, pedido dominio.
 	var p dominio.Producto
 	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		var err error
-		p, err = s.cambiarPreciosTx(ctx, tx, id, pedido, origen)
+		p, err = s.cambiarPreciosTx(ctx, tx, id, pedido, origen, "")
 		return err
 	})
 	if err != nil {
@@ -158,8 +167,9 @@ func (s *Servicio) CambiarPrecios(ctx context.Context, id int64, pedido dominio.
 }
 
 // cambiarPreciosTx ejecuta CambiarPrecios dentro de una transacción ya abierta
-// (evita abrir una segunda transacción sobre MaxOpenConns=1).
-func (s *Servicio) cambiarPreciosTx(ctx context.Context, tx db.Ejecutor, id int64, pedido dominio.PreciosACambiar, origen dominio.OrigenPrecio) (dominio.Producto, error) {
+// (evita abrir una segunda transacción sobre MaxOpenConns=1). lote va a
+// detalle_json de la auditoría ("" = sin lote; el aumento masivo pasa la huella).
+func (s *Servicio) cambiarPreciosTx(ctx context.Context, tx db.Ejecutor, id int64, pedido dominio.PreciosACambiar, origen dominio.OrigenPrecio, lote string) (dominio.Producto, error) {
 	actual, err := s.repo.LeerProducto(ctx, tx, id)
 	if err != nil {
 		return dominio.Producto{}, err
@@ -171,7 +181,7 @@ func (s *Servicio) cambiarPreciosTx(ctx context.Context, tx db.Ejecutor, id int6
 	if len(dominio.CambiosDePrecio(actual.Precios(), d.Precios())) == 0 {
 		return actual, nil // nada cambió: no se escribe ni se toca updated_at
 	}
-	return s.guardar(ctx, tx, actual, d, origen)
+	return s.guardar(ctx, tx, actual, d, origen, lote)
 }
 
 // detalleCambio es el detalle_json de PRECIO_CAMBIADO y COSTO_CAMBIADO.
@@ -180,11 +190,14 @@ type detalleCambio struct {
 	Anterior *dinero.Centavos     `json:"valor_anterior_centavos"`
 	Nuevo    *dinero.Centavos     `json:"valor_nuevo_centavos"`
 	Origen   dominio.OrigenPrecio `json:"origen"`
+	Lote     string               `json:"lote,omitempty"` // huella del aumento masivo (hueco 15)
 }
 
 // guardar escribe d sobre actual (datos ya validados) dentro de tx, con
-// historial y auditoría por cada campo de precio que cambió.
-func (s *Servicio) guardar(ctx context.Context, tx db.Ejecutor, actual dominio.Producto, d dominio.DatosProducto, origen dominio.OrigenPrecio) (dominio.Producto, error) {
+// historial y auditoría por cada campo de precio que cambió. Si cambia PRECIO
+// o PRECIO_KG con origen MANUAL o AUMENTO_MASIVO, encola la etiqueta
+// (decisión 5, RF-13).
+func (s *Servicio) guardar(ctx context.Context, tx db.Ejecutor, actual dominio.Producto, d dominio.DatosProducto, origen dominio.OrigenPrecio, lote string) (dominio.Producto, error) {
 	if d.CategoriaID != actual.CategoriaID && actual.Activo {
 		if err := s.categoriaActiva(ctx, tx, d.CategoriaID); err != nil {
 			return dominio.Producto{}, err
@@ -231,11 +244,13 @@ func (s *Servicio) guardar(ctx context.Context, tx db.Ejecutor, actual dominio.P
 	nuevo := actual
 	nuevo.DatosProducto = d
 	nuevo.UpdatedAt = ahora
+	cambioPrecio := false
 	for _, c := range cambios {
 		switch c.Campo {
 		case dominio.CampoPrecioVenta, dominio.CampoPrecioKg:
 			// precio_actualizado_en sigue al precio, no al costo.
 			nuevo.PrecioActualizadoEn = ahora
+			cambioPrecio = true
 		case dominio.CampoCosto:
 			nuevo.CostoReal = d.CostoCentavos > 0
 		}
@@ -267,8 +282,13 @@ func (s *Servicio) guardar(ctx context.Context, tx db.Ejecutor, actual dominio.P
 			Accion:        accion,
 			Entidad:       entidadProducto,
 			EntidadID:     &pid,
-			Detalle:       detalleCambio{c.Campo, c.Anterior, c.Nuevo, origen},
+			Detalle:       detalleCambio{c.Campo, c.Anterior, c.Nuevo, origen, lote},
 		}); err != nil {
+			return dominio.Producto{}, err
+		}
+	}
+	if motivo, ok := motivoPorOrigen(origen); ok && cambioPrecio && nuevo.Activo && d.Tipo != dominio.TipoPrecioLibre {
+		if _, err := s.encolarTx(ctx, tx, actual.ID, motivo, true, ahora); err != nil {
 			return dominio.Producto{}, err
 		}
 	}

@@ -117,6 +117,20 @@ func volcar(b []byte) string {
 					i += 4
 					continue
 				}
+			case 0x68, 0x77, 0x48: // T-PC1-20: GS h (alto), GS w (módulo), GS H (texto HRI) del código de barras
+				if a, ok := arg(i+2, 1); ok {
+					fmt.Fprintf(&sb, "[GS %c %d]", b[i+1], a[0])
+					i += 3
+					continue
+				}
+			case 0x6B: // T-PC1-20: GS k m n d1…dn (formato B: m ≥ 65), dígitos tal cual
+				if a, ok := arg(i+2, 2); ok && a[0] >= 65 {
+					if d, ok := arg(i+4, int(a[1])); ok {
+						fmt.Fprintf(&sb, "[GS k %d %d %s]", a[0], a[1], d)
+						i += 4 + int(a[1])
+						continue
+					}
+				}
 			}
 		case c == 0x0A:
 			sb.WriteString("[LF]\n")

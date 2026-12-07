@@ -55,6 +55,10 @@ func entorno(m map[string]string) func(string) string {
 		if k == "POS_IMPRESORA" && m[k] == "" {
 			return "falso"
 		}
+		// T-PC1-20 (RF-12): las pruebas nunca consultan Open Food Facts real.
+		if k == "POS_EAN" && m[k] == "" {
+			return "falso"
+		}
 		return m[k]
 	}
 }

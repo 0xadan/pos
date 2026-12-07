@@ -1,0 +1,405 @@
+// Cliente HTTP de la pantalla #/productos (RF-12, RF-13, RF-40, CP-13): lista
+// con filtros, ABM, códigos, historial, rubros/categorías, aumento masivo y
+// precio sugerido. Importes en *_centavos y márgenes en *_pb, enteros
+// (RNF-12): una respuesta con un importe no entero se rechaza. Sin reintentos
+// en POST/PUT. Plan T-PC1-20, tanda C.
+import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { cuerpoAumento, type FilaAumento, type PedidoAumento } from './aumento'
+
+export type TipoProducto = 'NORMAL' | 'PESABLE' | 'PRECIO_LIBRE'
+
+export interface Producto {
+  id: number
+  referencia: string | null
+  nombre: string
+  marca: string | null
+  categoriaId: number
+  proveedorId: number | null
+  tipo: TipoProducto
+  codigoGenerico: string | null
+  plu: number | null
+  costoCentavos: number
+  costoReal: boolean
+  precioVentaCentavos: number | null
+  precioKgCentavos: number | null
+  margenEstimadoPb: number | null
+  precioActualizadoEn: string
+  activo: boolean
+  createdAt: string
+  updatedAt: string
+  deletedAt: string | null
+}
+
+export type DatosProducto = Omit<
+  Producto,
+  'id' | 'costoReal' | 'precioActualizadoEn' | 'activo' | 'createdAt' | 'updatedAt' | 'deletedAt'
+>
+
+export interface FiltroProductos {
+  texto?: string
+  categoriaId?: number | null
+  rubroId?: number | null
+  marca?: string
+  proveedorId?: number | null
+  incluirBajas?: boolean
+}
+
+export interface CodigoBarra {
+  codigo: string
+  productoId: number
+  unidadesPorPack: number
+  precioPackCentavos: number | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface NuevoCodigo {
+  codigo: string
+  unidadesPorPack: number
+  precioPackCentavos: number | null
+}
+
+export interface CambioPrecio {
+  id: number
+  productoId: number
+  usuarioId: number
+  campo: 'PRECIO' | 'PRECIO_KG' | 'COSTO'
+  valorAnteriorCentavos: number | null
+  valorNuevoCentavos: number | null
+  origen: string
+  fechaHora: string
+}
+
+export interface Rubro {
+  id: number
+  nombre: string
+  activo: boolean
+}
+
+export interface Categoria {
+  id: number
+  rubroId: number
+  nombre: string
+  margenObjetivoPb: number
+  activo: boolean
+}
+
+export interface DatosCategoria {
+  rubroId: number
+  nombre: string
+  margenObjetivoPb: number
+}
+
+export interface VistaAumento {
+  filas: FilaAumento[]
+  packsConPrecio: number
+  multiploCentavos: number
+  huella: string
+}
+
+export interface PrecioSugerido {
+  precioCentavos: number
+  margenPb: number
+  multiploCentavos: number
+}
+
+export interface ClienteProductos {
+  listar(f?: FiltroProductos): Promise<Producto[]>
+  ver(id: number): Promise<Producto>
+  crear(d: DatosProducto): Promise<Producto>
+  modificar(id: number, d: DatosProducto): Promise<Producto>
+  baja(id: number): Promise<void>
+  reactivar(id: number): Promise<void>
+  historial(id: number): Promise<CambioPrecio[]>
+  codigos(id: number): Promise<CodigoBarra[]>
+  agregarCodigo(id: number, c: NuevoCodigo): Promise<CodigoBarra>
+  quitarCodigo(codigo: string): Promise<void>
+  listarRubros(incluirBajas?: boolean): Promise<Rubro[]>
+  listarCategorias(incluirBajas?: boolean): Promise<Categoria[]>
+  crearRubro(nombre: string): Promise<Rubro>
+  modificarRubro(id: number, nombre: string): Promise<Rubro>
+  crearCategoria(d: DatosCategoria): Promise<Categoria>
+  modificarCategoria(id: number, d: DatosCategoria): Promise<Categoria>
+  previsualizarAumento(p: PedidoAumento): Promise<VistaAumento>
+  aplicarAumento(p: PedidoAumento, huella: string): Promise<{ cambiados: number }>
+  precioSugerido(costoCentavos: number, categoriaId: number): Promise<PrecioSugerido>
+}
+
+// --- validación de la respuesta ---------------------------------------------
+
+function invalido(): ErrorApi {
+  return new ErrorApi('error_interno', MENSAJE_GENERICO, 200)
+}
+
+type Obj = Record<string, unknown>
+
+function obj(v: unknown): Obj {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) throw invalido()
+  return v as Obj
+}
+
+function lista(v: unknown): unknown[] {
+  if (!Array.isArray(v)) throw invalido()
+  return v
+}
+
+function entero(v: unknown): number {
+  if (typeof v !== 'number' || !Number.isSafeInteger(v)) throw invalido()
+  return v
+}
+
+function enteroONulo(v: unknown): number | null {
+  return v === null || v === undefined ? null : entero(v)
+}
+
+function texto(v: unknown): string {
+  if (typeof v !== 'string') throw invalido()
+  return v
+}
+
+function textoONulo(v: unknown): string | null {
+  return v === null || v === undefined ? null : texto(v)
+}
+
+function booleano(v: unknown): boolean {
+  if (typeof v !== 'boolean') throw invalido()
+  return v
+}
+
+function uno<T extends string>(v: unknown, validos: readonly T[]): T {
+  if (typeof v !== 'string' || !validos.includes(v as T)) throw invalido()
+  return v as T
+}
+
+const TIPOS: readonly TipoProducto[] = ['NORMAL', 'PESABLE', 'PRECIO_LIBRE']
+
+function mapearProducto(v: unknown): Producto {
+  const o = obj(v)
+  return {
+    id: entero(o.id),
+    referencia: textoONulo(o.referencia),
+    nombre: texto(o.nombre),
+    marca: textoONulo(o.marca),
+    categoriaId: entero(o.categoria_id),
+    proveedorId: enteroONulo(o.proveedor_id),
+    tipo: uno(o.tipo, TIPOS),
+    codigoGenerico: textoONulo(o.codigo_generico),
+    plu: enteroONulo(o.plu),
+    costoCentavos: entero(o.costo_centavos),
+    costoReal: booleano(o.costo_real),
+    precioVentaCentavos: enteroONulo(o.precio_venta_centavos),
+    precioKgCentavos: enteroONulo(o.precio_kg_centavos),
+    margenEstimadoPb: enteroONulo(o.margen_estimado_pb),
+    precioActualizadoEn: texto(o.precio_actualizado_en),
+    activo: booleano(o.activo),
+    createdAt: texto(o.created_at),
+    updatedAt: texto(o.updated_at),
+    deletedAt: textoONulo(o.deleted_at),
+  }
+}
+
+function mapearCodigo(v: unknown): CodigoBarra {
+  const o = obj(v)
+  return {
+    codigo: texto(o.codigo),
+    productoId: entero(o.producto_id),
+    unidadesPorPack: entero(o.unidades_por_pack),
+    precioPackCentavos: enteroONulo(o.precio_pack_centavos),
+    createdAt: texto(o.created_at),
+    updatedAt: texto(o.updated_at),
+  }
+}
+
+function mapearCambio(v: unknown): CambioPrecio {
+  const o = obj(v)
+  return {
+    id: entero(o.id),
+    productoId: entero(o.producto_id),
+    usuarioId: entero(o.usuario_id),
+    campo: uno(o.campo, ['PRECIO', 'PRECIO_KG', 'COSTO'] as const),
+    valorAnteriorCentavos: enteroONulo(o.valor_anterior_centavos),
+    valorNuevoCentavos: enteroONulo(o.valor_nuevo_centavos),
+    origen: texto(o.origen),
+    fechaHora: texto(o.fecha_hora),
+  }
+}
+
+function mapearRubro(v: unknown): Rubro {
+  const o = obj(v)
+  return { id: entero(o.id), nombre: texto(o.nombre), activo: booleano(o.activo) }
+}
+
+function mapearCategoria(v: unknown): Categoria {
+  const o = obj(v)
+  return {
+    id: entero(o.id),
+    rubroId: entero(o.rubro_id),
+    nombre: texto(o.nombre),
+    margenObjetivoPb: entero(o.margen_objetivo_pb),
+    activo: booleano(o.activo),
+  }
+}
+
+function mapearFila(v: unknown): FilaAumento {
+  const o = obj(v)
+  return {
+    productoId: entero(o.producto_id),
+    nombre: texto(o.nombre),
+    campo: uno(o.campo, ['PRECIO', 'PRECIO_KG'] as const),
+    antesCentavos: entero(o.antes_centavos),
+    despuesCentavos: entero(o.despues_centavos),
+  }
+}
+
+// --- validación del pedido ---------------------------------------------------
+
+function exigirId(id: number): void {
+  if (!Number.isSafeInteger(id) || id <= 0) throw new ErrorApi('datos_invalidos', 'Ese número no es válido.', 0)
+}
+
+function cuerpoProducto(d: DatosProducto): Obj {
+  return {
+    referencia: d.referencia,
+    nombre: d.nombre,
+    marca: d.marca,
+    categoria_id: d.categoriaId,
+    proveedor_id: d.proveedorId,
+    tipo: d.tipo,
+    codigo_generico: d.codigoGenerico,
+    plu: d.plu,
+    costo_centavos: d.costoCentavos,
+    precio_venta_centavos: d.precioVentaCentavos,
+    precio_kg_centavos: d.precioKgCentavos,
+    margen_estimado_pb: d.margenEstimadoPb,
+  }
+}
+
+function cuerpoCategoria(d: DatosCategoria): Obj {
+  return { rubro_id: d.rubroId, nombre: d.nombre.trim(), margen_objetivo_pb: d.margenObjetivoPb }
+}
+
+function conBajas(ruta: string, incluirBajas?: boolean): string {
+  return incluirBajas ? `${ruta}?incluir_bajas=true` : ruta
+}
+
+export function crearClienteProductos(api: Api): ClienteProductos {
+  return {
+    async listar(f) {
+      const p = new URLSearchParams()
+      const t = f?.texto?.trim()
+      if (t) p.set('texto', t)
+      if (f?.categoriaId != null) p.set('categoria_id', String(f.categoriaId))
+      if (f?.rubroId != null) p.set('rubro_id', String(f.rubroId))
+      const marca = f?.marca?.trim()
+      if (marca) p.set('marca', marca)
+      if (f?.proveedorId != null) p.set('proveedor_id', String(f.proveedorId))
+      if (f?.incluirBajas) p.set('incluir_bajas', 'true')
+      const qs = p.toString()
+      const r = await api.pedir<unknown>('GET', qs === '' ? '/api/productos' : `/api/productos?${qs}`)
+      return lista(r).map(mapearProducto)
+    },
+
+    async ver(id) {
+      exigirId(id)
+      return mapearProducto(await api.pedir<unknown>('GET', `/api/productos/${id}`))
+    },
+
+    async crear(d) {
+      return mapearProducto(await api.pedir<unknown>('POST', '/api/productos', cuerpoProducto(d)))
+    },
+
+    async modificar(id, d) {
+      exigirId(id)
+      return mapearProducto(await api.pedir<unknown>('PUT', `/api/productos/${id}`, cuerpoProducto(d)))
+    },
+
+    async baja(id) {
+      exigirId(id)
+      await api.pedir<void>('POST', `/api/productos/${id}/baja`)
+    },
+
+    async reactivar(id) {
+      exigirId(id)
+      await api.pedir<void>('POST', `/api/productos/${id}/reactivar`)
+    },
+
+    async historial(id) {
+      exigirId(id)
+      return lista(await api.pedir<unknown>('GET', `/api/productos/${id}/historial`)).map(mapearCambio)
+    },
+
+    async codigos(id) {
+      exigirId(id)
+      return lista(await api.pedir<unknown>('GET', `/api/productos/${id}/codigos`)).map(mapearCodigo)
+    },
+
+    async agregarCodigo(id, c) {
+      exigirId(id)
+      const r = await api.pedir<unknown>('POST', `/api/productos/${id}/codigos`, {
+        codigo: c.codigo.trim(),
+        unidades_por_pack: c.unidadesPorPack,
+        precio_pack_centavos: c.precioPackCentavos,
+      })
+      return mapearCodigo(r)
+    },
+
+    async quitarCodigo(codigo) {
+      await api.pedir<void>('DELETE', `/api/codigos/${encodeURIComponent(codigo)}`)
+    },
+
+    async listarRubros(incluirBajas) {
+      return lista(await api.pedir<unknown>('GET', conBajas('/api/rubros', incluirBajas))).map(mapearRubro)
+    },
+
+    async listarCategorias(incluirBajas) {
+      return lista(await api.pedir<unknown>('GET', conBajas('/api/categorias', incluirBajas))).map(mapearCategoria)
+    },
+
+    async crearRubro(nombre) {
+      return mapearRubro(await api.pedir<unknown>('POST', '/api/rubros', { nombre: nombre.trim() }))
+    },
+
+    async modificarRubro(id, nombre) {
+      exigirId(id)
+      return mapearRubro(await api.pedir<unknown>('PUT', `/api/rubros/${id}`, { nombre: nombre.trim() }))
+    },
+
+    async crearCategoria(d) {
+      return mapearCategoria(await api.pedir<unknown>('POST', '/api/categorias', cuerpoCategoria(d)))
+    },
+
+    async modificarCategoria(id, d) {
+      exigirId(id)
+      return mapearCategoria(await api.pedir<unknown>('PUT', `/api/categorias/${id}`, cuerpoCategoria(d)))
+    },
+
+    async previsualizarAumento(p) {
+      const o = obj(await api.pedir<unknown>('POST', '/api/catalogo/aumento/previsualizar', cuerpoAumento(p)))
+      return {
+        filas: lista(o.filas).map(mapearFila),
+        packsConPrecio: entero(o.packs_con_precio),
+        multiploCentavos: entero(o.multiplo_centavos),
+        huella: texto(o.huella),
+      }
+    },
+
+    async aplicarAumento(p, huella) {
+      const o = obj(await api.pedir<unknown>('POST', '/api/catalogo/aumento', { ...cuerpoAumento(p), huella }))
+      return { cambiados: entero(o.cambiados) }
+    },
+
+    async precioSugerido(costoCentavos, categoriaId) {
+      const o = obj(
+        await api.pedir<unknown>('POST', '/api/catalogo/precio-sugerido', {
+          costo_centavos: costoCentavos,
+          categoria_id: categoriaId,
+        }),
+      )
+      return {
+        precioCentavos: entero(o.precio_centavos),
+        margenPb: entero(o.margen_pb),
+        multiploCentavos: entero(o.multiplo_centavos),
+      }
+    },
+  }
+}

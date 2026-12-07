@@ -33,6 +33,7 @@ func TestCargarDefaults(t *testing.T) {
 		LogNivel:    slog.LevelInfo,
 		LLM:         "gemini",
 		Impresora:   config.ImpresoraPorDefecto,
+		EAN:         config.EANOpenFoodFacts, // T-PC1-20, RF-12
 	}
 	if c != quiero {
 		t.Errorf("Cargar sin variables =\n %+v\nquiero\n %+v", c, quiero)
@@ -50,6 +51,7 @@ func TestCargarVariableVaciaEsNoDefinida(t *testing.T) {
 		"POS_LOG_NIVEL":    "",
 		"POS_LLM":          "",
 		"POS_IMPRESORA":    "",
+		"POS_EAN":          "",
 	}))
 	if err != nil {
 		t.Fatalf("Cargar con variables vacías: %v", err)
@@ -104,6 +106,7 @@ func TestCargarAnulaciones(t *testing.T) {
 			LogNivel:    slog.LevelDebug,
 			LLM:         "gemini",
 			Impresora:   config.ImpresoraPorDefecto,
+			EAN:         config.EANOpenFoodFacts, // T-PC1-20, RF-12
 		}
 		if c != quiero {
 			t.Errorf("Cargar =\n %+v\nquiero\n %+v", c, quiero)
@@ -270,6 +273,41 @@ func TestConfig_POSImpresora(t *testing.T) {
 		t.Run("rechaza "+malo, func(t *testing.T) {
 			if _, err := config.Cargar(entorno(map[string]string{"POS_DIR_DATOS": datos, "POS_IMPRESORA": malo})); err == nil {
 				t.Errorf("POS_IMPRESORA=%q no devolvió error", malo)
+			}
+		})
+	}
+}
+
+// RF-12 (T-PC1-20): POS_EAN elige el consultor de códigos de barras.
+// Vacío o sin definir = openfoodfacts (el real); "falso" para desarrollo y
+// pruebas; "apagado" no consulta (sin conexión siempre). Otro valor no arranca.
+func TestConfig_POS_EAN(t *testing.T) {
+	if config.EANOpenFoodFacts != "openfoodfacts" || config.EANFalso != "falso" || config.EANApagado != "apagado" {
+		t.Fatalf("constantes = %q, %q, %q; quiero openfoodfacts, falso, apagado",
+			config.EANOpenFoodFacts, config.EANFalso, config.EANApagado)
+	}
+	datos := t.TempDir()
+	validos := []struct{ valor, quiero string }{
+		{"", "openfoodfacts"},
+		{"openfoodfacts", "openfoodfacts"},
+		{"falso", "falso"},
+		{"apagado", "apagado"},
+	}
+	for _, v := range validos {
+		t.Run("acepta "+v.valor, func(t *testing.T) {
+			c, err := config.Cargar(entorno(map[string]string{"POS_DIR_DATOS": datos, "POS_EAN": v.valor}))
+			if err != nil {
+				t.Fatalf("POS_EAN=%q: %v", v.valor, err)
+			}
+			if c.EAN != v.quiero {
+				t.Errorf("POS_EAN=%q → EAN = %q; quiero %q", v.valor, c.EAN, v.quiero)
+			}
+		})
+	}
+	for _, malo := range []string{"OpenFoodFacts", "off", "FALSO", "fake", "no", " falso", "apagado "} {
+		t.Run("rechaza "+malo, func(t *testing.T) {
+			if _, err := config.Cargar(entorno(map[string]string{"POS_DIR_DATOS": datos, "POS_EAN": malo})); err == nil {
+				t.Errorf("POS_EAN=%q no devolvió error", malo)
 			}
 		})
 	}

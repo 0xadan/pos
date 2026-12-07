@@ -460,6 +460,8 @@ describe('teclado caja: acciones implementadas en T-PC1-16', () => {
         'descuento',
         'abrir_cajon',
         'consultar_ventas',
+        // T-PC1-20: cola de etiquetas Alt+E.
+        'etiquetas',
       ].sort(),
     )
   })
@@ -539,7 +541,7 @@ describe('teclado caja: teclas todavía no disponibles', () => {
       // T-PC1-19: salen E, D, G y Alt+T (implementadas; ver su bloque).
       t('c'), // PC-3
       t('u'), // PC-4
-      t('e', { alt: true }), // PC-4
+      // T-PC1-20: sale Alt+E (etiquetas implementada; ver su bloque).
       t('z', { alt: true }), // T-PC1-22
     ]
     for (const k of teclas) {
@@ -1426,7 +1428,8 @@ describe('teclado caja: ajustes E/D, cajón G y consultar ventas Alt+T (T-PC1-19
   })
 
   it('las teclas de etapas posteriores siguen devolviendo no_disponible', () => {
-    for (const k of [t('c'), t('u'), t('e', { alt: true })]) {
+    // T-PC1-20: Alt+E (etiquetas) ya está implementada; ver su bloque.
+    for (const k of [t('c'), t('u'), t('z', { alt: true })]) {
       expect(accionCaja(k, ESCANEO), JSON.stringify(k)).toBe('no_disponible')
     }
   })
@@ -1468,5 +1471,27 @@ describe('teclado caja: ajustes E/D, cajón G y consultar ventas Alt+T (T-PC1-19
     expect(accionCaja(t('e'), ctx)).toBe('ninguna')
     expect(accionCaja(t('F9'), ctx)).toBe('abrir_cajon')
     expect(accionCaja(t('g'), ctx)).toBe('ninguna')
+  })
+})
+
+// RF-13, RF-15, RN-15 (T-PC1-20): Alt+E abre la cola de etiquetas desde
+// Escaneo (con o sin turno); en Búsqueda no; en el modal, Supr con el campo
+// vacío descarta, con texto edita el campo; Enter confirma; Esc cierra.
+describe('teclado caja: cola de etiquetas Alt+E (T-PC1-20)', () => {
+  const altE = t('e', { alt: true })
+  it('Escaneo con o sin turno abre; en Búsqueda y con modal abierto no', () => {
+    expect(accionCaja(altE, ESCANEO)).toBe('abrir_etiquetas')
+    expect(accionCaja(altE, { ...ESCANEO, turno: 'sin_turno' })).toBe('abrir_etiquetas')
+    expect(accionCaja(altE, { ...ESCANEO, turno: 'cargando' })).toBe('ninguna')
+    expect(accionCaja(altE, { ...ESCANEO, busqueda: true })).toBe('ninguna')
+    expect(accionCaja(altE, { ...ESCANEO, modalAbierto: true, cobroAbierto: true, cobroPaso: 'selector' })).toBe('ninguna')
+  })
+  it('en el modal: Supr descarta solo con el campo vacío, Enter confirma, Esc cancela', () => {
+    const modal = { ...ESCANEO, modalAbierto: true, etiquetasAbierto: true, etiquetasCampoVacio: true }
+    expect(accionCaja(t('Delete'), modal)).toBe('descartar_etiqueta')
+    expect(accionCaja(t('Delete'), { ...modal, etiquetasCampoVacio: false })).toBe('ninguna')
+    expect(accionCaja(t('Enter'), modal)).toBe('confirmar')
+    expect(accionCaja(t('Escape'), modal)).toBe('cancelar')
+    expect(accionCaja(t('e'), modal)).toBe('ninguna')
   })
 })

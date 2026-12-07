@@ -46,6 +46,7 @@ type api struct {
 	mux   http.Handler
 	base  *db.Base
 	reloj *reloj.Falso
+	svc   *servicio.Servicio // T-PC1-20: para fijar el consultor EAN falso
 	dueno int64
 }
 
@@ -75,7 +76,7 @@ func armarAPI(t *testing.T, conDueno bool) *api {
 	r := reloj.NuevoFalso(inicio)
 	aud := auditoria.NuevoServicio(r, b, servicio.Acciones()...)
 	svc := servicio.Nuevo(b, sqlite.NuevoRepositorio(b), r, aud)
-	a := &api{t: t, base: b, reloj: r, mux: conCaja(servidor.NuevoMux("v-prueba", catalogohttp.Rutas(svc)))}
+	a := &api{t: t, base: b, reloj: r, svc: svc, mux: conCaja(servidor.NuevoMux("v-prueba", catalogohttp.Rutas(svc)))}
 	if conDueno {
 		u, _, err := usuarios.NuevoServicio(b, r, nil, aud).AsegurarDueno(t.Context())
 		if err != nil {

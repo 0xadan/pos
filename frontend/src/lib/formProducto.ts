@@ -1,0 +1,123 @@
+// Formulario de alta/edición de producto (RF-12, RF-40): pasa los textos del
+// formulario a DatosProducto (centavos y puntos básicos enteros, sin float) y
+// vuelta. Solo valida lo que hace falta para armar el pedido; las reglas
+// (tipo, PLU, genéricos, topes) las valida el backend igual. Plan T-PC1-20, tanda C.
+import { centavosAEntrada, formatearPantalla, parsearCentavos } from './dinero'
+import type { DatosProducto, Producto, TipoProducto } from './productosApi'
+
+export interface CamposProducto {
+  nombre: string
+  marca: string
+  referencia: string
+  categoriaId: number | null
+  proveedorId: number | null
+  tipo: TipoProducto
+  costo: string
+  precio: string
+  precioKg: string
+  plu: string
+  codigoGenerico: string
+  margen: string
+}
+
+export const CAMPOS_VACIOS: CamposProducto = {
+  nombre: '',
+  marca: '',
+  referencia: '',
+  categoriaId: null,
+  proveedorId: null,
+  tipo: 'NORMAL',
+  costo: '',
+  precio: '',
+  precioKg: '',
+  plu: '',
+  codigoGenerico: '',
+  margen: '',
+}
+
+const PATRON_PORCENTAJE = /^([0-9]{1,5})(?:[.,]([0-9]{1,2}))?$/
+
+/** Margen en % → puntos básicos (0..1.000.000); "35" → 3.500. */
+export function parsearMargenPb(texto: string): number | null {
+  const m = PATRON_PORCENTAJE.exec(texto.trim())
+  if (m === null) return null
+  const pb = Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0'))
+  return pb > 1_000_000 ? null : pb
+}
+
+/** Puntos básicos → texto editable: 3.500 → "35", 1.050 → "10,5". */
+export function pbAEntrada(pb: number): string {
+  const enteros = Math.trunc(pb / 100)
+  const resto = pb % 100
+  if (resto === 0) return String(enteros)
+  const dec = String(resto).padStart(2, '0').replace(/0$/, '')
+  return `${enteros},${dec}`
+}
+
+/** Aviso del precio sugerido (RF-40); con múltiplo 0 no hubo redondeo. */
+export function textoSugerencia(margenPb: number, multiploCentavos: number): string {
+  const redondeo = multiploCentavos === 0 ? '' : `, redondeado a ${formatearPantalla(multiploCentavos)}`
+  return `Margen ${pbAEntrada(margenPb)}%${redondeo}. Podés cambiarlo.`
+}
+
+function opcional(s: string): string | null {
+  const t = s.trim()
+  return t === '' ? null : t
+}
+
+export function camposDesdeProducto(p: Producto): CamposProducto {
+  return {
+    nombre: p.nombre,
+    marca: p.marca ?? '',
+    referencia: p.referencia ?? '',
+    categoriaId: p.categoriaId,
+    proveedorId: p.proveedorId,
+    tipo: p.tipo,
+    costo: centavosAEntrada(p.costoCentavos),
+    precio: p.precioVentaCentavos === null ? '' : centavosAEntrada(p.precioVentaCentavos),
+    precioKg: p.precioKgCentavos === null ? '' : centavosAEntrada(p.precioKgCentavos),
+    plu: p.plu === null ? '' : String(p.plu),
+    codigoGenerico: p.codigoGenerico ?? '',
+    margen: p.margenEstimadoPb === null ? '' : pbAEntrada(p.margenEstimadoPb),
+  }
+}
+
+export function datosDesdeCampos(c: CamposProducto): { ok: true; datos: DatosProducto } | { ok: false; error: string } {
+  if (c.nombre.trim() === '') return { ok: false, error: 'Falta el nombre.' }
+  if (c.categoriaId === null) return { ok: false, error: 'Falta la categoría.' }
+  const costo = c.costo.trim() === '' ? 0 : parsearCentavos(c.costo)
+  if (costo === null) return { ok: false, error: 'El costo no es válido.' }
+  const datos: DatosProducto = {
+    referencia: opcional(c.referencia),
+    nombre: c.nombre.trim(),
+    marca: opcional(c.marca),
+    categoriaId: c.categoriaId,
+    proveedorId: c.proveedorId,
+    tipo: c.tipo,
+    codigoGenerico: null,
+    plu: null,
+    costoCentavos: costo,
+    precioVentaCentavos: null,
+    precioKgCentavos: null,
+    margenEstimadoPb: null,
+  }
+  if (c.tipo === 'NORMAL') {
+    const p = parsearCentavos(c.precio)
+    if (p === null) return { ok: false, error: 'Ingresá el precio.' }
+    datos.precioVentaCentavos = p
+  } else if (c.tipo === 'PESABLE') {
+    const p = parsearCentavos(c.precioKg)
+    if (p === null) return { ok: false, error: 'Ingresá el precio por kg.' }
+    if (!/^[0-9]{3}$/.test(c.plu.trim())) return { ok: false, error: 'El PLU va de 100 a 399.' }
+    datos.precioKgCentavos = p
+    datos.plu = Number(c.plu.trim())
+  } else {
+    const g = c.codigoGenerico.trim()
+    if (!/^0[1-9]$/.test(g)) return { ok: false, error: 'El código genérico va de 01 a 09.' }
+    const m = parsearMargenPb(c.margen)
+    if (m === null) return { ok: false, error: 'Ingresá el margen estimado.' }
+    datos.codigoGenerico = g
+    datos.margenEstimadoPb = m
+  }
+  return { ok: true, datos }
+}

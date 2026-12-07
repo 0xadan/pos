@@ -1,0 +1,400 @@
+// RF-12 RF-13 CP-13 @PC-1 HU-06: cliente HTTP de la pantalla #/productos
+// (lista con filtros, ABM, códigos, historial, rubros/categorías, aumento
+// masivo y precio sugerido). Enteros *_centavos / *_pb. Plan T-PC1-20, tanda C.
+//
+// Contrato que asumen estas pruebas (frontend/src/lib/productosApi.ts):
+//
+//   export type TipoProducto = 'NORMAL' | 'PESABLE' | 'PRECIO_LIBRE'
+//   export interface Producto {
+//     id; referencia: string | null; nombre; marca: string | null; categoriaId; proveedorId: number | null
+//     tipo: TipoProducto; codigoGenerico: string | null; plu: number | null; costoCentavos; costoReal: boolean
+//     precioVentaCentavos: number | null; precioKgCentavos: number | null; margenEstimadoPb: number | null
+//     precioActualizadoEn: string; activo: boolean; createdAt; updatedAt; deletedAt: string | null
+//   }
+//   export type DatosProducto = Omit<Producto, 'id'|'costoReal'|'precioActualizadoEn'|'activo'|'createdAt'|'updatedAt'|'deletedAt'>
+//   export interface FiltroProductos {
+//     texto?: string; categoriaId?: number | null; rubroId?: number | null; marca?: string
+//     proveedorId?: number | null; incluirBajas?: boolean
+//   }
+//   export interface CodigoBarra { codigo; productoId; unidadesPorPack; precioPackCentavos: number | null; createdAt; updatedAt }
+//   export interface CambioPrecio { id; productoId; usuarioId; campo: 'PRECIO'|'PRECIO_KG'|'COSTO'
+//     valorAnteriorCentavos: number | null; valorNuevoCentavos: number | null; origen: string; fechaHora: string }
+//   export interface Rubro { id; nombre; activo }
+//   export interface Categoria { id; rubroId; nombre; margenObjetivoPb; activo }
+//   export interface VistaAumento { filas: FilaAumento[]; packsConPrecio; multiploCentavos; huella: string }
+//   export interface PrecioSugerido { precioCentavos; margenPb; multiploCentavos }
+//   export function crearClienteProductos(api: Api): {
+//     listar(f?: FiltroProductos): Promise<Producto[]>     // GET /api/productos?texto&categoria_id&rubro_id&marca&proveedor_id&incluir_bajas (solo los dados)
+//     ver(id): Promise<Producto>; crear(d: DatosProducto): Promise<Producto>; modificar(id, d): Promise<Producto>
+//     baja(id): Promise<void>; reactivar(id): Promise<void>
+//     historial(id): Promise<CambioPrecio[]>
+//     codigos(id): Promise<CodigoBarra[]>                   // GET /api/productos/{id}/codigos
+//     agregarCodigo(id, c: { codigo; unidadesPorPack; precioPackCentavos: number | null }): Promise<CodigoBarra>
+//     quitarCodigo(codigo: string): Promise<void>           // DELETE /api/codigos/{codigo}
+//     listarRubros(): Promise<Rubro[]>; listarCategorias(): Promise<Categoria[]>
+//     previsualizarAumento(p: PedidoAumento): Promise<VistaAumento>       // cuerpo = cuerpoAumento(p)
+//     aplicarAumento(p: PedidoAumento, huella: string): Promise<{ cambiados: number }>
+//     precioSugerido(costoCentavos: number, categoriaId: number): Promise<PrecioSugerido>
+//   }
+import { describe, expect, it, vi } from 'vitest'
+import { ErrorApi, crearApi } from './api'
+import type { PedidoAumento } from './aumento'
+import { crearClienteProductos, type DatosProducto } from './productosApi'
+
+function respuesta(estado: number, cuerpo: unknown): Response {
+  if (estado === 204) return new Response(null, { status: 204 })
+  return new Response(JSON.stringify(cuerpo), { status: estado, headers: { 'Content-Type': 'application/json' } })
+}
+
+function fetchFalso(...respuestas: Array<Response | Error>) {
+  return vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => {
+    const r = respuestas.shift()
+    if (r === undefined) throw new Error('fetch falso sin respuestas')
+    if (r instanceof Error) throw r
+    return r
+  })
+}
+
+function productos(f: ReturnType<typeof fetchFalso>) {
+  return crearClienteProductos(crearApi({ fetch: f as unknown as typeof fetch }))
+}
+
+function llamada(f: ReturnType<typeof fetchFalso>, i: number) {
+  const [url, init] = f.mock.calls[i]
+  return { url: String(url), metodo: init?.method, cuerpo: init?.body === undefined ? undefined : JSON.parse(String(init.body)) }
+}
+
+function consulta(url: string): Record<string, string> {
+  const u = new URL(url, 'http://local')
+  expect(u.pathname).toBe('/api/productos')
+  return Object.fromEntries(u.searchParams.entries())
+}
+
+const PRODUCTO_JSON = {
+  id: 12,
+  referencia: null,
+  nombre: 'Galletitas de agua 300 g',
+  marca: 'Marca Ejemplo',
+  categoria_id: 3,
+  proveedor_id: null,
+  tipo: 'NORMAL',
+  codigo_generico: null,
+  plu: null,
+  costo_centavos: 80_000,
+  costo_real: true,
+  precio_venta_centavos: 120_000,
+  precio_kg_centavos: null,
+  margen_estimado_pb: null,
+  precio_actualizado_en: '2026-12-06T13:00:00.000Z',
+  activo: true,
+  created_at: '2026-12-06T13:00:00.000Z',
+  updated_at: '2026-12-06T13:00:00.000Z',
+  deleted_at: null,
+}
+
+const PRODUCTO = {
+  id: 12,
+  referencia: null,
+  nombre: 'Galletitas de agua 300 g',
+  marca: 'Marca Ejemplo',
+  categoriaId: 3,
+  proveedorId: null,
+  tipo: 'NORMAL',
+  codigoGenerico: null,
+  plu: null,
+  costoCentavos: 80_000,
+  costoReal: true,
+  precioVentaCentavos: 120_000,
+  precioKgCentavos: null,
+  margenEstimadoPb: null,
+  precioActualizadoEn: '2026-12-06T13:00:00.000Z',
+  activo: true,
+  createdAt: '2026-12-06T13:00:00.000Z',
+  updatedAt: '2026-12-06T13:00:00.000Z',
+  deletedAt: null,
+}
+
+const DATOS: DatosProducto = {
+  referencia: null,
+  nombre: 'Galletitas de agua 300 g',
+  marca: 'Marca Ejemplo',
+  categoriaId: 3,
+  proveedorId: null,
+  tipo: 'NORMAL',
+  codigoGenerico: null,
+  plu: null,
+  costoCentavos: 80_000,
+  precioVentaCentavos: 120_000,
+  precioKgCentavos: null,
+  margenEstimadoPb: null,
+}
+
+const BEBIDAS_10: PedidoAumento = {
+  filtro: { categoriaId: 3, rubroId: null, marca: '', proveedorId: null },
+  tipo: 'PORCENTAJE',
+  valorPb: 1_000,
+  valorCentavos: 0,
+}
+
+describe('productosApi: lista con filtros nuevos (RF-12, RF-13)', () => {
+  it('sin filtro pide /api/productos a secas y mapea a camelCase', async () => {
+    const f = fetchFalso(respuesta(200, [PRODUCTO_JSON]))
+    const ps = await productos(f).listar()
+    expect(llamada(f, 0)).toEqual({ url: '/api/productos', metodo: 'GET', cuerpo: undefined })
+    expect(ps).toEqual([PRODUCTO])
+  })
+
+  it('manda texto, rubro_id, marca, proveedor_id, categoria_id e incluir_bajas, codificados', async () => {
+    const f = fetchFalso(respuesta(200, []))
+    await productos(f).listar({
+      texto: ' galletitas & agua ',
+      categoriaId: 3,
+      rubroId: 1,
+      marca: 'Marca Ejemplo',
+      proveedorId: 2,
+      incluirBajas: true,
+    })
+    expect(consulta(llamada(f, 0).url)).toEqual({
+      texto: 'galletitas & agua',
+      categoria_id: '3',
+      rubro_id: '1',
+      marca: 'Marca Ejemplo',
+      proveedor_id: '2',
+      incluir_bajas: 'true',
+    })
+  })
+
+  it('omite los filtros vacíos o nulos', async () => {
+    const f = fetchFalso(respuesta(200, []))
+    await productos(f).listar({ texto: '   ', categoriaId: null, rubroId: 1, marca: '', proveedorId: null, incluirBajas: false })
+    expect(consulta(llamada(f, 0).url)).toEqual({ rubro_id: '1' })
+  })
+
+  it('respuesta que no es una lista → ErrorApi', async () => {
+    const f = fetchFalso(respuesta(200, { productos: [] }))
+    await expect(productos(f).listar()).rejects.toBeInstanceOf(ErrorApi)
+  })
+})
+
+describe('productosApi: ABM, historial y códigos (RF-12, CP-13)', () => {
+  it('CP-13: crear manda el cuerpo completo (opcionales en null) en centavos', async () => {
+    const f = fetchFalso(respuesta(201, PRODUCTO_JSON))
+    const p = await productos(f).crear(DATOS)
+    expect(llamada(f, 0)).toEqual({
+      url: '/api/productos',
+      metodo: 'POST',
+      cuerpo: {
+        referencia: null,
+        nombre: 'Galletitas de agua 300 g',
+        marca: 'Marca Ejemplo',
+        categoria_id: 3,
+        proveedor_id: null,
+        tipo: 'NORMAL',
+        codigo_generico: null,
+        plu: null,
+        costo_centavos: 80_000,
+        precio_venta_centavos: 120_000,
+        precio_kg_centavos: null,
+        margen_estimado_pb: null,
+      },
+    })
+    expect(p).toEqual(PRODUCTO)
+  })
+
+  it('ver, modificar, baja y reactivar usan sus rutas', async () => {
+    const f = fetchFalso(
+      respuesta(200, PRODUCTO_JSON),
+      respuesta(200, { ...PRODUCTO_JSON, precio_venta_centavos: 130_000 }),
+      respuesta(204, null),
+      respuesta(204, null),
+    )
+    const c = productos(f)
+    await c.ver(12)
+    const mod = await c.modificar(12, { ...DATOS, precioVentaCentavos: 130_000 })
+    await c.baja(12)
+    await c.reactivar(12)
+    expect(llamada(f, 0)).toMatchObject({ url: '/api/productos/12', metodo: 'GET' })
+    expect(llamada(f, 1)).toMatchObject({ url: '/api/productos/12', metodo: 'PUT' })
+    expect(llamada(f, 1).cuerpo.precio_venta_centavos).toBe(130_000)
+    expect(mod.precioVentaCentavos).toBe(130_000)
+    expect(llamada(f, 2)).toMatchObject({ url: '/api/productos/12/baja', metodo: 'POST' })
+    expect(llamada(f, 3)).toMatchObject({ url: '/api/productos/12/reactivar', metodo: 'POST' })
+  })
+
+  it('historial de precios', async () => {
+    const f = fetchFalso(
+      respuesta(200, [
+        {
+          id: 5,
+          producto_id: 12,
+          usuario_id: 1,
+          campo: 'PRECIO',
+          valor_anterior_centavos: 120_000,
+          valor_nuevo_centavos: 132_000,
+          origen: 'AUMENTO_MASIVO',
+          fecha_hora: '2026-12-06T14:00:00.000Z',
+        },
+      ]),
+    )
+    const hs = await productos(f).historial(12)
+    expect(llamada(f, 0)).toMatchObject({ url: '/api/productos/12/historial', metodo: 'GET' })
+    expect(hs).toEqual([
+      {
+        id: 5,
+        productoId: 12,
+        usuarioId: 1,
+        campo: 'PRECIO',
+        valorAnteriorCentavos: 120_000,
+        valorNuevoCentavos: 132_000,
+        origen: 'AUMENTO_MASIVO',
+        fechaHora: '2026-12-06T14:00:00.000Z',
+      },
+    ])
+  })
+
+  it('códigos: listar, agregar y quitar (código codificado en la ruta)', async () => {
+    const COD = {
+      codigo: '7790000000010',
+      producto_id: 12,
+      unidades_por_pack: 1,
+      precio_pack_centavos: null,
+      created_at: '2026-12-06T13:00:00.000Z',
+      updated_at: '2026-12-06T13:00:00.000Z',
+    }
+    const f = fetchFalso(respuesta(200, [COD]), respuesta(201, COD), respuesta(204, null))
+    const c = productos(f)
+    const cs = await c.codigos(12)
+    const nuevo = await c.agregarCodigo(12, { codigo: '7790000000010', unidadesPorPack: 1, precioPackCentavos: null })
+    await c.quitarCodigo('A/1')
+    const esperado = {
+      codigo: '7790000000010',
+      productoId: 12,
+      unidadesPorPack: 1,
+      precioPackCentavos: null,
+      createdAt: '2026-12-06T13:00:00.000Z',
+      updatedAt: '2026-12-06T13:00:00.000Z',
+    }
+    expect(cs).toEqual([esperado])
+    expect(nuevo).toEqual(esperado)
+    expect(llamada(f, 0)).toEqual({ url: '/api/productos/12/codigos', metodo: 'GET', cuerpo: undefined })
+    expect(llamada(f, 1)).toEqual({
+      url: '/api/productos/12/codigos',
+      metodo: 'POST',
+      cuerpo: { codigo: '7790000000010', unidades_por_pack: 1, precio_pack_centavos: null },
+    })
+    expect(llamada(f, 2)).toMatchObject({ url: '/api/codigos/A%2F1', metodo: 'DELETE' })
+  })
+
+  it('el error del backend llega con su código (p. ej. código repetido)', async () => {
+    const f = fetchFalso(respuesta(409, { error: { codigo: 'codigo_en_uso', mensaje: 'Ese código ya está cargado.' } }))
+    const e = await productos(f)
+      .agregarCodigo(12, { codigo: '7790000000010', unidadesPorPack: 1, precioPackCentavos: null })
+      .catch((x: unknown) => x)
+    expect(e).toBeInstanceOf(ErrorApi)
+    expect((e as ErrorApi).codigo).toBe('codigo_en_uso')
+  })
+})
+
+describe('productosApi: rubros y categorías para los filtros', () => {
+  it('mapea rubros y categorías', async () => {
+    const f = fetchFalso(
+      respuesta(200, [
+        { id: 1, nombre: 'Almacén', activo: true, created_at: 'x', updated_at: 'x', deleted_at: null },
+      ]),
+      respuesta(200, [
+        {
+          id: 3,
+          rubro_id: 1,
+          nombre: 'Bebidas',
+          margen_objetivo_pb: 3_500,
+          activo: true,
+          created_at: 'x',
+          updated_at: 'x',
+          deleted_at: null,
+        },
+      ]),
+    )
+    const c = productos(f)
+    expect(await c.listarRubros()).toEqual([{ id: 1, nombre: 'Almacén', activo: true }])
+    expect(await c.listarCategorias()).toEqual([{ id: 3, rubroId: 1, nombre: 'Bebidas', margenObjetivoPb: 3_500, activo: true }])
+    expect(llamada(f, 0)).toMatchObject({ url: '/api/rubros', metodo: 'GET' })
+    expect(llamada(f, 1)).toMatchObject({ url: '/api/categorias', metodo: 'GET' })
+  })
+})
+
+describe('productosApi: aumento masivo y precio sugerido (RF-13, RF-40)', () => {
+  const VISTA_JSON = {
+    filas: [
+      { producto_id: 7, nombre: 'Gaseosa 2,25 L', campo: 'PRECIO', antes_centavos: 250_000, despues_centavos: 275_000 },
+    ],
+    packs_con_precio: 1,
+    multiplo_centavos: 1_000,
+    huella: 'abc123',
+  }
+
+  it('+10% Bebidas: previsualizar manda el pedido y mapea filas y huella', async () => {
+    const f = fetchFalso(respuesta(200, VISTA_JSON))
+    const v = await productos(f).previsualizarAumento(BEBIDAS_10)
+    expect(llamada(f, 0)).toEqual({
+      url: '/api/catalogo/aumento/previsualizar',
+      metodo: 'POST',
+      cuerpo: {
+        filtro: { categoria_id: 3, rubro_id: 0, marca: '', proveedor_id: 0 },
+        tipo: 'PORCENTAJE',
+        valor_pb: 1_000,
+        valor_centavos: 0,
+      },
+    })
+    expect(v).toEqual({
+      filas: [{ productoId: 7, nombre: 'Gaseosa 2,25 L', campo: 'PRECIO', antesCentavos: 250_000, despuesCentavos: 275_000 }],
+      packsConPrecio: 1,
+      multiploCentavos: 1_000,
+      huella: 'abc123',
+    })
+  })
+
+  it('aplicar manda el mismo pedido con la huella', async () => {
+    const f = fetchFalso(respuesta(200, { cambiados: 1 }))
+    const r = await productos(f).aplicarAumento(BEBIDAS_10, 'abc123')
+    expect(llamada(f, 0)).toEqual({
+      url: '/api/catalogo/aumento',
+      metodo: 'POST',
+      cuerpo: {
+        filtro: { categoria_id: 3, rubro_id: 0, marca: '', proveedor_id: 0 },
+        tipo: 'PORCENTAJE',
+        valor_pb: 1_000,
+        valor_centavos: 0,
+        huella: 'abc123',
+      },
+    })
+    expect(r).toEqual({ cambiados: 1 })
+  })
+
+  it('vista previa vencida (409) llega como ErrorApi con su código, sin reintentar', async () => {
+    const f = fetchFalso(
+      respuesta(409, { error: { codigo: 'vista_previa_vencida', mensaje: 'Los precios cambiaron: mirá la vista previa de nuevo.' } }),
+    )
+    const e = await productos(f)
+      .aplicarAumento(BEBIDAS_10, 'vieja')
+      .catch((x: unknown) => x)
+    expect(e).toBeInstanceOf(ErrorApi)
+    expect((e as ErrorApi).codigo).toBe('vista_previa_vencida')
+    expect(f).toHaveBeenCalledTimes(1)
+  })
+
+  it('precio sugerido (costo + margen de la categoría)', async () => {
+    const f = fetchFalso(respuesta(200, { precio_centavos: 108_000, margen_pb: 3_500, multiplo_centavos: 1_000 }))
+    const s = await productos(f).precioSugerido(80_000, 3)
+    expect(llamada(f, 0)).toEqual({
+      url: '/api/catalogo/precio-sugerido',
+      metodo: 'POST',
+      cuerpo: { costo_centavos: 80_000, categoria_id: 3 },
+    })
+    expect(s).toEqual({ precioCentavos: 108_000, margenPb: 3_500, multiploCentavos: 1_000 })
+  })
+
+  it('importe no entero en la respuesta → ErrorApi (RNF-12)', async () => {
+    const f = fetchFalso(respuesta(200, { precio_centavos: 1080.5, margen_pb: 3_500, multiplo_centavos: 1_000 }))
+    await expect(productos(f).precioSugerido(80_000, 3)).rejects.toBeInstanceOf(ErrorApi)
+  })
+})

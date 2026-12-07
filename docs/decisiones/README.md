@@ -27,3 +27,4 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0018 | Impresora ESC/POS, repartidor de `VentaConfirmada` con ventana corta (60 s / 120 s), reimpresión `P` y PC858 propia | aceptada (2026-12-06); prueba de cajón sin PIN a confirmar por el Dueño (RN-21) | T-PC1-17 |
 | 0019 | Movimientos de caja, arqueo ciego, flujo F2/Z, cierres X/Z e impresos de caja | aceptada (2026-12-06); propuestas 0009 y 0010 aprobadas | T-PC1-18 |
 | 0020 | Ajustes `E`/`D`, devoluciones parciales/totales, señas/envases sin ticket y cajón `G` | aceptada (2026-12-06) | T-PC1-19 |
+| 0021 | Alta por EAN con Open Food Facts (`POS_EAN`, caché `CACHE_EAN`), aumento masivo con huella, cola de etiquetas y etiqueta de 80 mm (`0010_etiquetas_ean.sql`, `#/productos`, `Alt+E`) | aceptada (2026-12-06); propuesta 0012 (encolado por precio manual, columnas de la cola, margen) pendiente de aprobación | T-PC1-20 |

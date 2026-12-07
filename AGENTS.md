@@ -47,6 +47,7 @@ Las versiones exactas se anotan acá: Go y staticcheck en T-PC1-01; las demás l
   - Cripto: `crypto/aes` + `crypto/cipher` (GCM) y `golang.org/x/crypto` v0.59.0 (`argon2`, Argon2id; ver `docs/decisiones/0006-secretos-pin-primer-arranque.md`).
   - Terminal: `golang.org/x/term` v0.48.0 (lectura del PIN sin eco en `pos-server dueno-pin`; ver `docs/decisiones/0006-secretos-pin-primer-arranque.md`).
   - WebSocket: `github.com/coder/websocket` v1.8.15 (`/ws`; sesión por dispositivo con cookie `pos_sesion`, interfaz embebida en el binario; ver `docs/decisiones/0010-sesion-ws-frontend.md`).
+  - Códigos de barras (RF-12): Open Food Facts (mundo, API v2) con `net/http`, sin dependencias nuevas; `User-Agent` genérico `POS-Almacen/<versión>`; timeout 3 s. Variable `POS_EAN`: `openfoodfacts` (por defecto), `falso` o `apagado` (ver `docs/decisiones/0021-ean-aumento-etiquetas.md`).
 - **Frontend:** Svelte 5 (runas) + TypeScript + Vite + Tailwind CSS 4, en `frontend/`, con `pnpm` y Node LTS. Se usa en la PC con Tauri 2 (`docs/decisiones/0001-interfaz-pc.md`; Chromium en kiosco queda como plan B opcional) y, más adelante, como PWA.
   - Versiones exactas (`pnpm-lock.yaml` versionado, `pnpm install --frozen-lockfile`): Node 26.14.0 (solo para compilar; `devEngines`), pnpm 12.25.1, svelte 5.59.2, vite 8.4.0, `@sveltejs/vite-plugin-svelte` 7.3.2, tailwindcss y `@tailwindcss/vite` 4.3.5, typescript 6.0.3 (no 7: incompatible con svelte-check y typescript-eslint), vitest 5.1.2, `@playwright/test` 1.65.2, svelte-check 4.7.9, eslint 10.16.0 + `@eslint/js` 10.0.1, typescript-eslint 8.74.0, eslint-plugin-svelte 3.24.1, svelte-eslint-parser 1.13.0, globals 17.15.0, `@types/node` 26.6.11.
   - Tauri (ADR 0001): `@tauri-apps/cli` 2.13.0; crates `tauri` 2.13.0 y `tauri-build` 2.8.0 (`rust-version` 1.92, `Cargo.lock` versionado), en `frontend/src-tauri/`.
@@ -55,7 +56,7 @@ Las versiones exactas se anotan acá: Go y staticcheck en T-PC1-01; las demás l
 
 ## Comandos
 
-- `make dev`: backend + frontend en modo desarrollo con adaptadores falsos.
+- `make dev`: backend + frontend en modo desarrollo con adaptadores falsos (incluido `POS_EAN=falso`: en desarrollo y en e2e no se consulta Open Food Facts).
 - `make test`: pruebas unitarias y de integración (Go + Vitest). Tiene que pasar antes de cerrar una tarea.
 - `make test-e2e`: flujos de caja con Playwright (más lentos). Tiene que pasar antes de cerrar una tarea que toque la caja.
 - `make lint`: `go vet`, `staticcheck`, `eslint`, `svelte-check`.
@@ -84,7 +85,7 @@ Antes de la primera prueba del frontend: `make frontend-deps` (y una vez `pnpm e
   Nunca reintentar un cobro a ciegas.
 - **Un pago externo, una venta**: `UNIQUE` sobre el ID externo del pago; en tarjeta Manual, `UNIQUE(cuenta, lote, cupón)`.
 - **ARCA**: todo `FECAESolicitar` lleva `CondicionIVAReceptorId` (5 = Consumidor Final por defecto). Una cola por CUIT + Punto de Venta. El CUIT emisor es el dueño de la cuenta que cobró (RN-16).
-- **Pruebas automáticas** (`make test`, `make test-e2e`): nunca ARCA producción, nunca credenciales reales de Mercado Pago, nunca la impresora real. Se usan homologación o adaptadores falsos. Las pruebas manuales que el plan marca **[Persona]** (impresión real en T-PC1-17, transferencias reales en T-PC2-01) las hace el Dueño, fuera de `make test`, y sus credenciales nunca entran al repositorio.
+- **Pruebas automáticas** (`make test`, `make test-e2e`): nunca ARCA producción, nunca credenciales reales de Mercado Pago, nunca la impresora real, nunca la API de Open Food Facts real (se usa `POS_EAN=falso` o `httptest`). Se usan homologación o adaptadores falsos. Las pruebas manuales que el plan marca **[Persona]** (impresión real en T-PC1-17, transferencias reales en T-PC2-01) las hace el Dueño, fuera de `make test`, y sus credenciales nunca entran al repositorio.
 - **Secretos** (certificados, tokens, claves) nunca en el repositorio ni en logs. Se cifran (AES-256-GCM) con la **clave de datos** local (`/var/lib/pos/secretos/clave-datos`, `0600`); la **frase del Dueño** solo cifra backups (RNF-04). Las rutas son configurables: en pruebas se usan carpetas temporales.
 - **Auditoría**: las acciones de RN-21 quedan en `LOG_AUDITORIA` y las que lo indican piden PIN del Dueño. Las tablas de registro (ventas, pagos, comprobantes, movimientos, historial, outbox, auditoría) son de solo agregado: nunca se borran.
 - **Offline primero**: efectivo, fiado, medios en modo Manual, búsqueda y cierre funcionan sin internet.
@@ -92,7 +93,7 @@ Antes de la primera prueba del frontend: `make frontend-deps` (y una vez `pnpm e
   - en Escaneo y Búsqueda, se agrega al ticket;
   - en un modal con campo de código (alta de producto, consultor, compras), llena ese campo;
   - en el modal de cobro, el recuadro de pesable y los demás modales, se ignora con sonido de error.
-- **Red**: en la fase PC el backend escucha solo en `127.0.0.1`.
+- **Red**: en la fase PC el backend escucha solo en `127.0.0.1`. La única consulta externa de datos es Open Food Facts por EAN, que envía solo el código (ADR 0021).
 
 ## Hardware
 
@@ -102,6 +103,7 @@ Antes de la primera prueba del frontend: `make frontend-deps` (y una vez `pnpm e
 - Prueba de hardware: `pos-server prueba-impresora` imprime la página de prueba (encabezado, acentos, regla y corte, sin pulso); `pos-server prueba-impresora cajon` solo envía el pulso, pide el PIN del Dueño sin eco y audita `CAJON_ABIERTO` (RN-21, ADR 0018). La página de prueba no pide PIN.
 - QR de la factura con `GS ( k` si el modelo lo soporta; si no, como imagen (`GS v 0`). La TM-T20II lo soporta de forma nativa.
 - En desarrollo, `FakeImpresora` escribe los bytes a `<POS_DIR_DATOS>/impresora-falsa.bin`; las pruebas comparan contra archivos "golden" en `testdata/escpos/`. Ninguna prueba usa la impresora real.
+- Etiquetas de góndola (RF-15, ADR 0021): se imprimen con la misma `POS_IMPRESORA` en 80 mm (columnas 42/48), un corte por etiqueta, sin ventana corta; si falla, la etiqueta queda pendiente en la cola (`Alt+E`) y se reimprime. Los pesables llevan `$/kg` y `$/100 g`.
 - Balanza (PC-4): lectura de etiquetas EAN-13 (formato en `config/features.json` → `balanza_ean`) y exportación de PLU a archivo para el software del fabricante. No hay peso en vivo por puerto serie en la fase PC.
 
 ## Pruebas

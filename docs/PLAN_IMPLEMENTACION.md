@@ -84,7 +84,7 @@ Dependencias entre etapas: cada tarea supone hechas todas las anteriores de la l
   *Acepta:* CP-15 (parte de retiro), CP-45, escenarios `@PC-1` de HU-18 ("Ingreso de valores") y HU-20, y un Cierre Z con diferencia calculada.
 - [x] **T-PC1-19 Ajustes, devoluciones y anulaciones.** `E`/`D` como líneas `AJUSTE`, devoluciones totales y parciales con motivo (efectivo y fiado), `G` cajón, señas y envases retornables, PIN y auditoría para cada acción de RN-21 que exista hasta acá (RF-33, RF-35, RF-46, RN-08).
   *Acepta:* escenarios de HU-17, CP-41 y una prueba que recorre la tabla de RN-21 y verifica PIN y auditoría para cada acción ya implementada.
-- [ ] **T-PC1-20 Productos y etiquetas.** Pantalla de productos completa, alta por EAN con API y `CACHE_EAN` (RF-12), aumento masivo con `COLA_ETIQUETA` (RF-13) con redondeo hacia arriba del precio calculado por % (`RedondearPrecio`, RF-40, propuesta 0002: solo precios calculados; el aumento en `$` no se redondea y un precio escrito a mano se guarda tal cual), etiquetas de 80 mm (11.1, RF-15), `Alt+E`.
+- [x] **T-PC1-20 Productos y etiquetas.** Pantalla de productos completa, alta por EAN con API y `CACHE_EAN` (RF-12), aumento masivo con `COLA_ETIQUETA` (RF-13) con redondeo hacia arriba del precio calculado por % (`RedondearPrecio`, RF-40, propuesta 0002: solo precios calculados; el aumento en `$` no se redondea y un precio escrito a mano se guarda tal cual), etiquetas de 80 mm (11.1, RF-15), `Alt+E`.
   *Acepta:* CP-13 y un aumento del 10% que deja historial y etiquetas en cola.
 - [ ] **T-PC1-21 Compras manuales.** `COMPRA` y `COMPRA_ITEM`; la carga actualiza costo, marca "costo real" y deja historial (RF-65).
   *Acepta:* CP-32.

@@ -16,8 +16,13 @@ export class ErrorApi extends Error {
   }
 }
 
+export interface OpcionesPedido {
+  /** Corte del pedido: al abortarse, rechaza con sin_conexion (estado 0). */
+  signal?: AbortSignal
+}
+
 export interface Api {
-  pedir<T>(metodo: string, ruta: string, cuerpo?: unknown): Promise<T>
+  pedir<T>(metodo: string, ruta: string, cuerpo?: unknown, opciones?: OpcionesPedido): Promise<T>
 }
 
 function rutaPropia(ruta: string): boolean {
@@ -35,13 +40,14 @@ function errorDelCuerpo(v: unknown): { codigo: string; mensaje: string } | null 
 
 export function crearApi(op: { fetch: typeof fetch; alSinSesion?: () => void }): Api {
   return {
-    async pedir<T>(metodo: string, ruta: string, cuerpo?: unknown): Promise<T> {
+    async pedir<T>(metodo: string, ruta: string, cuerpo?: unknown, opciones?: OpcionesPedido): Promise<T> {
       if (!rutaPropia(ruta)) throw new Error(`ruta fuera del origen: ${ruta}`)
       const init: RequestInit = { method: metodo, credentials: 'same-origin', headers: { Accept: 'application/json' } }
       if (cuerpo !== undefined) {
         init.headers = { Accept: 'application/json', 'Content-Type': 'application/json' }
         init.body = JSON.stringify(cuerpo)
       }
+      if (opciones?.signal) init.signal = opciones.signal
 
       let res: Response
       let texto: string
