@@ -322,7 +322,7 @@ Priorización **MoSCoW**. La columna Etapa indica en qué etapa se construye (PC
   | Recargo manual (`E`) | No | Sí |
   | Abrir cajón sin venta (`G`) | Sí | Sí |
   | Vender fiado por encima del límite del cliente | Sí | Sí |
-  | Confirmar a mano un cobro digital (RF-77) | Solo si el operador es Cajero | Sí |
+  | Confirmar a mano un cobro digital o tarjeta manual (RF-53, RF-77) | Solo si el operador es Cajero | Sí |
   | Cancelar un ticket con ítems (`F11`, con motivo) | No | Sí |
   | Borrar un ítem del ticket en curso (`Supr`) | No | Sí |
   | Retiro (`R`), pago a proveedor (`Y`), ingreso (`Alt+I`) | No | Sí |
@@ -332,7 +332,7 @@ Priorización **MoSCoW**. La columna Etapa indica en qué etapa se construye (PC
   | Reimpresión de ticket o de cierre | No | Sí |
   | Cambio de configuración, feature flags o usuarios | Sí | Sí |
   | Restaurar un backup o actualizar el sistema | Sí | Sí |
-* **RN-22 (Efectivo esperado en el arqueo):** fondo fijo + pagos en efectivo de ventas (neto de vuelto; incluye las líneas de seña y envase) + cobros de cuenta corriente en efectivo + ingresos (`Alt+I`) − retiros (`R`) − pagos a proveedores (`Y`) − gastos − devoluciones en efectivo. El arqueo de los demás medios se discrimina por cuenta de cobro; la tarjeta Manual se concilia por lote.
+* **RN-22 (Efectivo esperado en el arqueo):** fondo fijo + pagos en efectivo de ventas (neto de vuelto; incluye las líneas de seña y envase) + cobros de cuenta corriente en efectivo + ingresos (`Alt+I`) − retiros (`R`) − pagos a proveedores (`Y`) − gastos − devoluciones en efectivo. El arqueo de los demás medios se discrimina por cuenta de cobro; la tarjeta Manual se concilia por lote al Cierre Z, registrando monto declarado y diferencia por `(cuenta, lote)` en `CONCILIACION_LOTE` (no bloquea el cierre si queda pendiente o con diferencia; avisa en el resumen y en el impreso).
 
 ---
 
@@ -920,7 +920,7 @@ flowchart LR
 
 > **Convenciones.** Importes en centavos (`INTEGER`), cantidades en milésimas (1 unidad = 1000; en pesables 1 g = 1), porcentajes en puntos básicos (`_pb`, 1% = 100). Fechas en UTC.
 > **Maestros** (catálogo, clientes, proveedores, usuarios, cuentas, CUITs, ofertas) llevan `created_at`, `updated_at` y `deleted_at` (borrado lógico) para sincronizar el snapshot por diferencias.
-> **Registros** (`VENTA`, `ITEM_VENTA`, `PAGO`, `INTENTO_COBRO`, `DEVOLUCION`, `DEVOLUCION_ITEM`, `COMPROBANTE_FISCAL`, `MOVIMIENTO_CAJA`, `MOVIMIENTO_CC`, `HISTORIAL_PRECIO`, `OUTBOX`, `LOG_AUDITORIA`) son de solo agregado: llevan `created_at`, cambian de estado pero **nunca se borran**.
+> **Registros** (`VENTA`, `ITEM_VENTA`, `PAGO`, `INTENTO_COBRO`, `DEVOLUCION`, `DEVOLUCION_ITEM`, `CONCILIACION_LOTE`, `COMPROBANTE_FISCAL`, `MOVIMIENTO_CAJA`, `MOVIMIENTO_CC`, `HISTORIAL_PRECIO`, `OUTBOX`, `LOG_AUDITORIA`) son de solo agregado: llevan `created_at`, cambian de estado pero **nunca se borran**.
 
 ```mermaid
 erDiagram
@@ -932,6 +932,9 @@ erDiagram
     CAJA_TURNO ||--o{ VENTA : agrupa
     CAJA_TURNO ||--o{ MOVIMIENTO_CAJA : registra
     CAJA_TURNO ||--o{ PAGO : recibe
+    CAJA_TURNO ||--o{ CONCILIACION_LOTE : concilia
+    CUENTA_COBRO ||--o{ CONCILIACION_LOTE : agrupa
+    USUARIO ||--o{ CONCILIACION_LOTE : registra
 
     RUBRO ||--o{ CATEGORIA : agrupa
     CATEGORIA ||--o{ PRODUCTO : clasifica
@@ -1201,7 +1204,13 @@ erDiagram
         string mp_external_pos_id
         string terminal_id
         string token_cifrado
+        boolean admite_transferencia "al menos uno de los tres admite_ es verdadero"
+        boolean admite_qr
+        boolean admite_tarjeta
         boolean activo
+        datetime created_at
+        datetime updated_at
+        datetime deleted_at
     }
     CUIT_MONOTRIBUTO {
         string cuit PK
@@ -1216,6 +1225,21 @@ erDiagram
         date cert_vence
         string ta_cifrado
         boolean activo
+        datetime created_at
+        datetime updated_at
+        datetime deleted_at
+    }
+    CONCILIACION_LOTE {
+        int id PK
+        int turno_id FK "UNIQUE junto con cuenta_cobro_id y lote"
+        int cuenta_cobro_id FK
+        string lote
+        int esperado_centavos
+        int declarado_centavos "null si queda pendiente"
+        int diferencia_centavos "declarado - esperado"
+        boolean conciliado
+        int usuario_id FK
+        datetime created_at
     }
     TOPE_MONOTRIBUTO {
         int id PK
@@ -1696,16 +1720,16 @@ Todos los valores son configurables desde la pantalla Configuración (cambio aud
 ### 10.6 Pendientes Abiertos
 
 1. Exportación completa y actual del catálogo de StarPOS (y, si es posible, acceso de solo lectura a su base para traer ventas históricas).
-2. Significado del medio "VALE OFERTAS" (no se migra hasta aclararlo; las ventas históricas lo mapean a "Otro").
+2. ~~Significado del medio "VALE OFERTAS"~~ **Resuelto (2026-12-08):** se quita; no se migra como medio de pago (las ventas históricas lo mapean a "Otro").
 3. Qué sistema se usa hoy para facturar y cuántos CUITs, cuentas MP y terminales habrá al arrancar.
 4. Actividades inscriptas de cada CUIT para cargar `CUIT_RUBRO` (con el contador).
 5. Credenciales de desarrollador de Payway para el adaptador integrado.
 6. Lista de fiambres, panes y verduras por kilo con su precio para cargar el panel lateral (RF-63).
 7. ~~Modelo exacto de la TM-T20~~ **Resuelto (2026-12-05):** Epson TM-T20II. Confirmar en la PC del local con la prueba [Persona] de T-PC1-17 (`pos-server prueba-impresora`).
-8. **Urgente, fuera del sistema:** verificar que el sistema que se usa hoy para facturar envíe `CondicionIVAReceptorId`; ARCA rechaza los pedidos sin ese dato desde el 01/12/2026.
+8. ~~Verificar `CondicionIVAReceptorId` en el sistema de facturación actual~~ **Cerrado (2026-12-08):** hoy se factura desde la web de ARCA.
 9. RAM total y modelo de la PC del local (para RNF-02).
 10. CSV de StarPOS actuales copiados en `testdata/starpos/` (necesarios para T-PC1-06).
-11. Datos del comercio para el encabezado del ticket (nombre de fantasía, dirección, teléfono). **Pendiente hasta que el Dueño cargue `/var/lib/pos/config/comercio.json`.** Hasta entonces, el ticket usa los datos de ejemplo de `config/comercio.json` y no imprime las líneas que falten.
+11. ~~Datos del comercio para el encabezado del ticket~~ **Resuelto (2026-12-08):** cargados en `config/comercio.json`.
 12. Qué es "Oferta" en el genérico `06` hoy (hasta la PC-5 se usa como genérico; después lo reemplazan las Ofertas).
 
 ---
@@ -1738,7 +1762,7 @@ Todos los valores son configurables desde la pantalla Configuración (cambio aud
 
 ### 11.1 Contenido mínimo de los impresos
 
-**Ticket no fiscal (PC-1):** nombre de fantasía, dirección y teléfono del comercio; fecha y hora; número de ticket; operador; ítems (descripción, cantidad o peso, precio unitario, importe); líneas de ajuste; total; pagos por medio y vuelto; cliente y saldo si es fiado; leyenda **"Documento no válido como factura"**; si algún comprobante quedó `PendienteCAE`, la leyenda "Comprobante en trámite". **En una reimpresión (`P`, RF-47), la línea «REIMPRESIÓN» centrada y en negrita, con la fecha y hora originales de la venta.** La reimpresión queda anotada en la auditoría (`TICKET_REIMPRESO`) sin pedir PIN.
+**Ticket no fiscal (PC-1):** nombre de fantasía, dirección y teléfono del comercio; fecha y hora; número de ticket; operador; ítems (descripción, cantidad o peso, precio unitario, importe); líneas de ajuste; total; pagos por medio (Efectivo, Transferencia, QR, Tarjeta, Fiado) y vuelto; cliente y saldo si es fiado; leyenda **"Documento no válido como factura"**; si algún comprobante quedó `PendienteCAE`, la leyenda "Comprobante en trámite". **En una reimpresión (`P`, RF-47), la línea «REIMPRESIÓN» centrada y en negrita, con la fecha y hora originales de la venta.** La reimpresión queda anotada en la auditoría (`TICKET_REIMPRESO`) sin pedir PIN.
 
 **Factura C (PC-3):** además, razón social, CUIT, domicilio, IIBB, inicio de actividades y condición frente al IVA del emisor; tipo y número (`PV-número`); datos y condición IVA del receptor; leyenda "A CONSUMIDOR FINAL" cuando corresponda; CAE, vencimiento del CAE y QR de ARCA. Una factura por cada pago digital (RN-04); si la venta tiene varias, se imprimen seguidas.
 
@@ -1746,7 +1770,7 @@ Todos los valores son configurables desde la pantalla Configuración (cambio aud
 
 **Ticket interno de retiro, ingreso o pago a proveedor:** tipo, monto, concepto o proveedor, operador, fecha y hora.
 
-**Cierre X y Cierre Z (PC-1):** nombre de fantasía, dirección y teléfono del comercio; título **CIERRE X** o **CIERRE Z Nº {turno}**; en una reimpresión (`F6`), la línea **«REIMPRESIÓN»** centrada y en negrita; fecha y hora de apertura y de corte (`Hasta` en el X, `Cierre` en el Z); operador; fondo fijo; cantidad de ventas; totales de ventas por medio (efectivo neto de vuelto y fiado siempre; otros medios cuando correspondan); cobros de cuenta corriente en efectivo; totales de ingresos, retiros y pagos a proveedores (más gastos y devoluciones en efectivo si son distintos de cero); detalle de cada movimiento del turno con su tipo e importe (concepto en retiros, ingresos y gastos; nombre del proveedor en pagos a proveedores).
+**Cierre X y Cierre Z (PC-1):** nombre de fantasía, dirección y teléfono del comercio; título **CIERRE X** o **CIERRE Z Nº {turno}**; en una reimpresión (`F6`), la línea **«REIMPRESIÓN»** centrada y en negrita; fecha y hora de apertura y de corte (`Hasta` en el X, `Cierre` en el Z); operador; fondo fijo; cantidad de ventas; totales de ventas por medio (efectivo neto de vuelto y fiado siempre; Transferencia, QR y Tarjeta cuando correspondan); ventas por cuenta de cobro (cuando haya cobros digitales o con tarjeta); lotes de tarjeta (cuenta, lote, monto declarado o esperado, y estado `Conciliado` / `Sin diferencia` / `Dif.` o `Pendiente`); cobros de cuenta corriente en efectivo; totales de ingresos, retiros y pagos a proveedores (más gastos y devoluciones en efectivo si son distintos de cero); detalle de cada movimiento del turno con su tipo e importe (concepto en retiros, ingresos y gastos; nombre del proveedor en pagos a proveedores).
 - El **Cierre X** no imprime efectivo esperado, efectivo contado ni diferencia (arqueo ciego).
 - El **Cierre Z** suma **efectivo esperado** (RN-22), **efectivo contado**, **diferencia** (`Faltante`, `Sobrante` o `Sin diferencia`) y, si quedan tickets en espera, el aviso correspondiente en singular o plural (*"Hay 1 ticket en espera. Pasa al turno siguiente."* / *"Hay N tickets en espera. Pasan al turno siguiente."*).
 

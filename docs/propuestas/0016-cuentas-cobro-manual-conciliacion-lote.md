@@ -1,6 +1,6 @@
 # Propuesta 0016 — Medios admitidos en CUENTA_COBRO, CONCILIACION_LOTE, RN-21/22 e impresos 11.1
 
-- Estado: propuesta (2026-12-08)
+- Estado: aprobada por el Dueño (2026-12-08) y aplicada al documento maestro.
 - Detectada en: T-PC1-23 (análisis, huecos 2, 3 y 7 de `01-analisis.md`; revisión de datos; ADR 0024)
 - Sección del documento maestro: 7.2 (Modelo de Datos: lista de registros, `erDiagram`, `CUENTA_COBRO`, `CUIT_MONOTRIBUTO` y nueva entidad `CONCILIACION_LOTE`), RN-21, RN-22 y 11.1 (Contenido mínimo de los impresos). Relacionado: RF-06, RF-07, RF-20, RF-53, RF-77, CP-39.
 
