@@ -102,13 +102,13 @@ func TestCargarComercio(t *testing.T) {
 		}
 	})
 
-	t.Run("config/comercio.json del repositorio: datos de ejemplo válidos", func(t *testing.T) {
+	t.Run("config/comercio.json del repositorio: datos del comercio válidos", func(t *testing.T) {
 		got, err := servicio.CargarComercio(filepath.Join(dirConfigRepo, "comercio.json"))
 		if err != nil {
 			t.Fatalf("config/comercio.json: %v", err)
 		}
 		if strings.TrimSpace(got.NombreFantasia) == "" || strings.TrimSpace(got.Direccion) == "" || strings.TrimSpace(got.Telefono) == "" {
-			t.Errorf("config/comercio.json = %+v; quiero los tres datos de ejemplo", got)
+			t.Errorf("config/comercio.json = %+v; quiero los tres datos", got)
 		}
 		if err := got.Validar(); err != nil {
 			t.Errorf("config/comercio.json no valida: %v", err)

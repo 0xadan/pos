@@ -103,6 +103,8 @@ Dependencias entre etapas: cada tarea supone hechas todas las anteriores de la l
 - [ ] **T-PC1-28 Piloto.** **[Persona]** Una semana registrando todas las ventas en el sistema nuevo con StarPOS de respaldo; medir tiempo por venta y diferencias de caja.
   *Acepta:* criterio de PC-1 (doc sección 9).
 
+> **Decisión del Dueño (2026-12-08):** no se hacen las pruebas manuales que quedaban sueltas de tareas ya cerradas (TM-T20II y cajón reales, RAM y teclas en Tauri, lector y pantalla táctil, tiempos de búsqueda y aumento masivo, Gemini y Open Food Facts reales, recorridos a mano). Quedan **sin verificar**; no son requisito para seguir.
+
 ### PC-2 — Mercado Pago
 
 - [ ] **T-PC2-01 Prueba de concepto de transferencias y preparación de cuentas.** **[Persona]** Con una cuenta real y transferencias chicas, verificar si las transferencias al CVU aparecen en `/v1/payments/search` y con qué campos; crear sucursal y caja en cada cuenta MP. Es la única excepción a "no usar credenciales reales": prueba manual, fuera de `make test`, con el token cargado a mano y sin guardarlo en el repositorio.

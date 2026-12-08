@@ -3,6 +3,10 @@
 Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Sin publicar]
+### Cambiado
+- El ticket sale con los datos de **El Molino** (Luis Braille 763, 11 3443-8718).
+- Los precios calculados (costo + margen o aumento por %) se redondean **siempre hacia arriba de a $50**. Por ejemplo, $1.587,60 queda en $1.600.
+
 ### Agregado
 - T-PC1-23: ya podés cobrar con **Transferencia (`2`)**, **QR (`3`)** y **Tarjeta (`4`)** en **modo Manual**, combinar todos los medios (`1`–`5`) en el mismo ticket, ver el arqueo por cuenta y conciliar los lotes de tarjeta en el Cierre Z, todo sin internet.
   - **Transferencia (`2`) y QR (`3`):** en la ventana de cobro (`Espacio`) elegís el medio, seleccionás una cuenta de cobro habilitada y confirmás a mano cuando ves el pago acreditado. No abre el cajón de dinero.
