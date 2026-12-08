@@ -96,6 +96,8 @@ const TXT_UN_TICKET_EN_ESPERA = 'Hay 1 ticket en espera. Pasa al turno siguiente
 const MSG_ESPERADO_CAMBIO = 'La caja cambió mientras contabas. Revisá el resumen de nuevo.'
 const MSG_NOMBRE_REPETIDO = 'Ya hay otro con ese nombre.'
 const PROVEEDOR_HU20 = 'Distribuidora Sur'
+const FRASE_BACKUP_E2E = 'frase-backup-e2e'
+const LABEL_FRASE_BACKUP = 'Frase del Dueño para crear el backup'
 
 const PULSO_PIN2 = Buffer.from([0x1b, 0x70, 0x00, 0x19, 0xfa])
 const RUTA_MOVIMIENTOS = '/api/caja/movimientos'
@@ -486,6 +488,7 @@ test('cierre: CP-15 retiro con R descuenta del arqueo', async ({ page }) => {
   await expect(z.getByTestId('declaracion-diferencia')).toHaveText('Sin diferencia')
   await page.keyboard.press('Enter')
   await expect(z.getByText(TXT_CERRAR_CAJA)).toBeVisible()
+  await z.getByLabel(LABEL_FRASE_BACKUP).fill(FRASE_BACKUP_E2E)
   const bytesZ = await impresoraQuieta(page)
   await page.keyboard.press('Enter')
   await expect(z).toHaveCount(0)
@@ -499,7 +502,7 @@ test('cierre: CP-15 retiro con R descuenta del arqueo', async ({ page }) => {
 // completo del plan — fondo $50.000; efectivo $1.700 pagado con $2.000;
 // fiado $2.500; cobro CC en efectivo $3.000; Alt+I $10.000; R $5.000; Y
 // $40.000 → esperado $19.700. Contado $19.500 → «Faltante $200» → Enter →
-// confirmación → Enter → la caja pide F. Ningún texto menciona backup (T-PC1-25).
+// confirmación con frase de backup (T-PC1-25) → Enter → la caja pide F.
 test('cierre: Z con diferencia calculada', async ({ page }) => {
   await prepararCaja(page)
   await asegurarProducto(page, { nombre: 'Queso Cierre Z', precioCentavos: 170_000, codigos: [{ codigo: EAN_1700 }] })
@@ -549,14 +552,13 @@ test('cierre: Z con diferencia calculada', async ({ page }) => {
   expect(await turnoAbiertoId(page)).toBe(turno)
   await page.keyboard.press('Enter')
   await expect(z.getByText(TXT_CERRAR_CAJA)).toBeVisible()
-  await expect(z).not.toContainText(/backup|respaldo/i)
+  await z.getByLabel(LABEL_FRASE_BACKUP).fill(FRASE_BACKUP_E2E)
   await page.keyboard.press('Enter')
   await expect(z).toHaveCount(0)
   await expect(page.getByText('Sin turno abierto')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Abrir turno (F)' })).toBeVisible()
-  await expect(page.locator('body')).not.toContainText(/backup|respaldo/i)
   expect(posts.filter((p) => p.ruta === RUTA_CIERRE_Z).map((p) => p.cuerpo)).toEqual([
-    { contado_efectivo_centavos: 1_950_000, esperado_visto_centavos: 1_970_000 },
+    { contado_efectivo_centavos: 1_950_000, esperado_visto_centavos: 1_970_000, frase_backup: FRASE_BACKUP_E2E },
   ])
 
   const l = await page.request.get('/api/caja/cierres?limite=10')
@@ -585,6 +587,7 @@ test('cierre: CP-45 ticket en espera pasa al turno siguiente y se cobra', async 
   await expect(z.getByTestId('declaracion-diferencia')).toHaveText('Sin diferencia')
   await page.keyboard.press('Enter')
   await expect(z.getByText(TXT_CERRAR_CAJA)).toBeVisible()
+  await z.getByLabel(LABEL_FRASE_BACKUP).fill(FRASE_BACKUP_E2E)
   await page.keyboard.press('Enter')
   await expect(z).toHaveCount(0)
   await expect(page.getByText(TXT_UN_TICKET_EN_ESPERA)).toBeVisible()
@@ -680,6 +683,7 @@ test('cierre: esperado cambiado entre F2 y Enter vuelve a mostrar el resumen', a
 
   await page.keyboard.press('Enter')
   await expect(z.getByText(TXT_CERRAR_CAJA)).toBeVisible()
+  await z.getByLabel(LABEL_FRASE_BACKUP).fill(FRASE_BACKUP_E2E)
   await page.keyboard.press('Enter')
   await expect(z.getByRole('alert')).toHaveText(MSG_ESPERADO_CAMBIO)
   await expect(z.getByTestId('declaracion-esperado')).toHaveText('$21.500')
@@ -693,8 +697,8 @@ test('cierre: esperado cambiado entre F2 y Enter vuelve a mostrar el resumen', a
   await expect(z).toHaveCount(0)
   await expect(page.getByText('Sin turno abierto')).toBeVisible()
   expect(posts.filter((p) => p.ruta === RUTA_CIERRE_Z).map((p) => p.cuerpo)).toEqual([
-    { contado_efectivo_centavos: 2_000_000, esperado_visto_centavos: 2_000_000 },
-    { contado_efectivo_centavos: 2_000_000, esperado_visto_centavos: 2_150_000 },
+    { contado_efectivo_centavos: 2_000_000, esperado_visto_centavos: 2_000_000, frase_backup: FRASE_BACKUP_E2E },
+    { contado_efectivo_centavos: 2_000_000, esperado_visto_centavos: 2_150_000, frase_backup: FRASE_BACKUP_E2E },
   ])
 })
 
@@ -895,6 +899,7 @@ test('cierre: Y reintenta carga fallida con Enter y Z limpia restos para el pró
   await expect(z.getByTestId('declaracion-diferencia')).toHaveText('Sin diferencia')
   await page.keyboard.press('Enter')
   await expect(z.getByText(TXT_CERRAR_CAJA)).toBeVisible()
+  await z.getByLabel(LABEL_FRASE_BACKUP).fill(FRASE_BACKUP_E2E)
   await page.keyboard.press('Enter')
   await expect(z).toHaveCount(0)
   await expect(page.getByText('Sin turno abierto')).toBeVisible()
@@ -1065,6 +1070,7 @@ test('tarjetaConciliadaEnZ_YDevolucion: totales por cuenta en X/Z y conciliació
 
     await page.keyboard.press('Enter')
     await expect(modalZ.getByText(TXT_CERRAR_CAJA)).toBeVisible()
+    await modalZ.getByLabel(LABEL_FRASE_BACKUP).fill(FRASE_BACKUP_E2E)
 
     const zRespPromise = page.waitForResponse(
       (r) => r.url().endsWith(RUTA_CIERRE_Z) && r.request().method() === 'POST',

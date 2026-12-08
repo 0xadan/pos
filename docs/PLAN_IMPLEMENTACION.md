@@ -101,8 +101,8 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* CP-33, incluida una versión N+1 con migración que falla al arrancar y vuelve a N sin pérdida de datos.
 - [x] **T-PC1-27 (Opcional) Migración desde la base de StarPOS.** ~~Lectura de solo lectura de PostgreSQL: catálogo, clientes con `SALDO_INICIAL` e historial de ventas para Más usados (RF-61). **[Bloquea: pendiente 1]**~~ *Descartada por el Dueño (2026-12-08): no se migra desde PostgreSQL; se usa el importador CSV.*
   *Acepta:* ~~los saldos de clientes coinciden con StarPOS y Más usados refleja la última semana.~~ *(Descartada.)*
-- [ ] **T-PC1-28 Piloto.** Una semana registrando todas las ventas en el sistema nuevo con StarPOS de respaldo; medir tiempo por venta y diferencias de caja.
-  *Acepta:* criterio de PC-1 (doc sección 9).
+- [x] **T-PC1-28 Piloto.** ~~Una semana registrando todas las ventas en el sistema nuevo con StarPOS de respaldo; medir tiempo por venta y diferencias de caja.~~ *Descartada por el Dueño (2026-12-08).*
+  *Acepta:* ~~criterio de PC-1 (doc sección 9).~~ *(Descartada.)*
 
 > **Decisión del Dueño (2026-12-08):** no se hacen las pruebas manuales que quedaban sueltas de tareas ya cerradas (TM-T20II y cajón reales, RAM y teclas en Tauri, lector y pantalla táctil, tiempos de búsqueda y aumento masivo, Gemini y Open Food Facts reales, recorridos a mano). Quedan **sin verificar**; no son requisito para seguir.
 
