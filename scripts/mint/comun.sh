@@ -1,0 +1,298 @@
+#!/usr/bin/env bash
+# Helpers y rutas compartidas para instalación, arranque y actualización del POS.
+# Todas las rutas y usuarios son configurables vía POS_* (sin rutas fijas).
+set -euo pipefail
+
+POS_USUARIO_SERVICIO="${POS_USUARIO_SERVICIO:-pos}"
+POS_USUARIO_CAJA="${POS_USUARIO_CAJA:-caja}"
+
+POS_DIR_OPT="${POS_DIR_OPT:-/opt/pos}"
+POS_DIR_RELEASES="${POS_DIR_RELEASES:-$POS_DIR_OPT/releases}"
+POS_LINK_ACTUAL="${POS_LINK_ACTUAL:-$POS_DIR_OPT/current}"
+
+POS_DIR_DATOS="${POS_DIR_DATOS:-/var/lib/pos}"
+POS_DIR_CONFIG="${POS_DIR_CONFIG:-$POS_DIR_DATOS/config}"
+POS_DIR_SECRETOS="${POS_DIR_SECRETOS:-$POS_DIR_DATOS/secretos}"
+POS_DIR_BACKUPS="${POS_DIR_BACKUPS:-$POS_DIR_DATOS/backups}"
+POS_DIR_SISTEMA="${POS_DIR_SISTEMA:-/etc}"
+
+POS_DIRECCION="${POS_DIRECCION:-127.0.0.1:7070}"
+POS_IMPRESORA="${POS_IMPRESORA:-/dev/epson-pos}"
+POS_EAN="${POS_EAN:-openfoodfacts}"
+POS_LLM="${POS_LLM:-gemini}"
+POS_TERMINAL="${POS_TERMINAL:-manual}"
+POS_LOG_FORMATO="${POS_LOG_FORMATO:-json}"
+POS_INTERFAZ="${POS_INTERFAZ:-tauri}"
+
+POS_SERVICIO="${POS_SERVICIO:-pos.service}"
+POS_ROLLBACK_TIMEOUT_SEG="${POS_ROLLBACK_TIMEOUT_SEG:-60}"
+
+pos_info() {
+	printf '[pos] %s\n' "$*"
+}
+
+pos_aviso() {
+	printf '[pos] aviso: %s\n' "$*" >&2
+}
+
+pos_error() {
+	printf '[pos] error: %s\n' "$*" >&2
+}
+
+pos_exportar_entorno() {
+	export POS_USUARIO_SERVICIO POS_USUARIO_CAJA \
+		POS_DIR_OPT POS_DIR_RELEASES POS_LINK_ACTUAL \
+		POS_DIR_DATOS POS_DIR_CONFIG POS_DIR_SECRETOS POS_DIR_BACKUPS POS_DIR_SISTEMA \
+		POS_DIRECCION POS_IMPRESORA POS_EAN POS_LLM POS_TERMINAL POS_LOG_FORMATO \
+		POS_INTERFAZ POS_SERVICIO POS_ROLLBACK_TIMEOUT_SEG
+}
+
+# Ejecuta un comando como el usuario del servicio pasando solo variables POS_*
+# no sensibles (nunca secretos ni frases).
+pos_correr_como_servicio() {
+	pos_exportar_entorno
+	local usuario_actual
+	usuario_actual="$(id -un 2>/dev/null || echo "")"
+	if [[ "$usuario_actual" == "$POS_USUARIO_SERVICIO" ]]; then
+		"$@"
+		return $?
+	fi
+	runuser -u "$POS_USUARIO_SERVICIO" -- env \
+		"POS_DIR_DATOS=$POS_DIR_DATOS" \
+		"POS_DIR_CONFIG=$POS_DIR_CONFIG" \
+		"POS_DIR_SECRETOS=$POS_DIR_SECRETOS" \
+		"POS_DIR_BACKUPS=$POS_DIR_BACKUPS" \
+		"POS_DIRECCION=$POS_DIRECCION" \
+		"POS_IMPRESORA=$POS_IMPRESORA" \
+		"POS_EAN=$POS_EAN" \
+		"POS_LLM=$POS_LLM" \
+		"POS_TERMINAL=$POS_TERMINAL" \
+		"POS_LOG_FORMATO=$POS_LOG_FORMATO" \
+		"$@"
+}
+
+pos_propietario_servicio() {
+	chown -R "$POS_USUARIO_SERVICIO:$POS_USUARIO_SERVICIO" "$@"
+}
+
+# Ejecuta systemctl; en start/restart ignora SIGHUP para que en entornos de prueba
+# sin daemon systemd real el proceso de fondo sobreviva al cierre de una TTY/PTY.
+pos_servicio() {
+	local accion="$1"
+	shift
+	if (($# == 0)); then
+		set -- "$POS_SERVICIO"
+	fi
+	case "$accion" in
+		start|restart)
+			(
+				trap '' HUP
+				exec systemctl "$accion" "$@"
+			)
+			;;
+		*)
+			systemctl "$accion" "$@"
+			;;
+	esac
+}
+
+# Detiene el servicio solo si está activo; si falla detenerlo, propaga el error.
+pos_detener_servicio_si_activo() {
+	local servicio="${1:-$POS_SERVICIO}"
+	if pos_servicio is-active --quiet "$servicio" 2>/dev/null; then
+		pos_servicio stop "$servicio"
+	fi
+}
+
+# Valida que una versión sea segura como nombre de carpeta (sin traversal ni '/').
+pos_validar_version() {
+	local ver="${1:-}"
+	if [[ -z "$ver" || "$ver" == "." || "$ver" == ".." || "$ver" == */* ]]; then
+		pos_error "Versión inválida: '$ver'."
+		return 1
+	fi
+	if [[ ! "$ver" =~ ^[A-Za-z0-9._+-]+$ ]]; then
+		pos_error "Versión inválida: '$ver' (solo letras, números, '.', '_', '+' y '-')."
+		return 1
+	fi
+}
+
+# Inspecciona un .tar.gz antes de extraerlo: rechaza rutas absolutas, '..' y symlinks/especiales.
+pos_verificar_tarball() {
+	local paquete="$1"
+	local listado listado_detallado
+
+	listado="$(tar -tzf "$paquete")" || {
+		pos_error "No se pudo leer el contenido del paquete: $paquete"
+		return 1
+	}
+	while IFS= read -r entrada; do
+		[[ -z "$entrada" ]] && continue
+		if [[ "$entrada" == /* || "$entrada" == ".." || "$entrada" == ../* || "$entrada" == */.. || "$entrada" == */../* ]]; then
+			pos_error "El paquete contiene una ruta insegura: $entrada"
+			return 1
+		fi
+	done <<<"$listado"
+
+	listado_detallado="$(tar -tvzf "$paquete")" || {
+		pos_error "No se pudieron verificar las entradas del paquete: $paquete"
+		return 1
+	}
+	while IFS= read -r linea; do
+		[[ -z "$linea" ]] && continue
+		if [[ "$linea" =~ ^l || ! "$linea" =~ ^[-d] ]]; then
+			pos_error "El paquete contiene una entrada no permitida (symlink o tipo especial): $linea"
+			return 1
+		fi
+	done <<<"$listado_detallado"
+}
+
+# Verifica un archivo contra su archivo .sha256.
+pos_verificar_sha256() {
+	local archivo="$1"
+	local archivo_sha="$2"
+	[[ -f "$archivo" ]] || { pos_error "No existe el paquete: $archivo"; return 1; }
+	[[ -f "$archivo_sha" ]] || { pos_error "Falta el archivo de verificación: $archivo_sha"; return 1; }
+
+	local esperado actual
+	esperado="$(awk 'NR==1 {print tolower($1)}' "$archivo_sha")"
+	if [[ ! "$esperado" =~ ^[0-9a-f]{64}$ ]]; then
+		pos_error "El archivo $archivo_sha no tiene una suma SHA-256 válida."
+		return 1
+	fi
+	actual="$(sha256sum "$archivo" | awk '{print tolower($1)}')"
+	if [[ "$actual" != "$esperado" ]]; then
+		pos_error "La suma SHA-256 de $archivo no coincide. Descarga o archivo dañado."
+		return 1
+	fi
+}
+
+# Consulta GET http://<addr>/salud y verifica estado=="ok" y opcionalmente version.
+pos_consultar_salud() {
+	local direccion="$1"
+	local version_esperada="${2:-}"
+	python3 - "$direccion" "$version_esperada" <<'PY'
+import json, sys, urllib.request
+
+addr = sys.argv[1]
+ver = sys.argv[2]
+url = f"http://{addr}/salud"
+try:
+    with urllib.request.urlopen(url, timeout=1.5) as r:
+        if r.status != 200:
+            sys.exit(1)
+        data = json.loads(r.read().decode("utf-8"))
+        if data.get("estado") != "ok":
+            sys.exit(1)
+        if ver and data.get("version") != ver:
+            sys.exit(1)
+        sys.exit(0)
+except Exception:
+    sys.exit(1)
+PY
+}
+
+# Espera hasta <timeout_seg> a que /salud responda ok (y version si se indica).
+pos_esperar_salud() {
+	local direccion="$1"
+	local timeout_seg="${2:-30}"
+	local version_esperada="${3:-}"
+	python3 - "$direccion" "$timeout_seg" "$version_esperada" <<'PY'
+import json, sys, time, urllib.request
+
+addr = sys.argv[1]
+timeout = float(sys.argv[2])
+ver = sys.argv[3]
+url = f"http://{addr}/salud"
+deadline = time.monotonic() + timeout
+while time.monotonic() < deadline:
+    try:
+        with urllib.request.urlopen(url, timeout=1.5) as r:
+            if r.status == 200:
+                data = json.loads(r.read().decode("utf-8"))
+                if data.get("estado") == "ok" and (not ver or data.get("version") == ver):
+                    sys.exit(0)
+    except Exception:
+        pass
+    time.sleep(0.2)
+sys.exit(1)
+PY
+}
+
+# Sustituye placeholders __CLAVE__ en una plantilla y escribe destino de forma atómica.
+pos_render_plantilla() {
+	local plantilla="$1"
+	local destino="$2"
+	shift 2
+	python3 - "$plantilla" "$destino" "$@" <<'PY'
+import os, sys, tempfile
+
+plantilla, destino = sys.argv[1], sys.argv[2]
+pares = sys.argv[3:]
+with open(plantilla, "r", encoding="utf-8") as f:
+    contenido = f.read()
+for par in pares:
+    clave, valor = par.split("=", 1)
+    contenido = contenido.replace(clave, valor)
+os.makedirs(os.path.dirname(destino), exist_ok=True)
+fd, tmp = tempfile.mkstemp(dir=os.path.dirname(destino), prefix=".tmp-")
+try:
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(contenido)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, destino)
+except Exception:
+    if os.path.exists(tmp):
+        os.unlink(tmp)
+    raise
+PY
+}
+
+pos_leer_metadata_actualizacion() {
+	local clave="$1"
+	local archivo="$POS_DIR_DATOS/.ultima-actualizacion"
+	[[ -f "$archivo" ]] || return 1
+	python3 - "$archivo" "$clave" <<'PY'
+import json, sys
+with open(sys.argv[1], "r", encoding="utf-8") as f:
+    data = json.load(f)
+val = data.get(sys.argv[2], "")
+if not isinstance(val, str) or not val:
+    sys.exit(1)
+print(val)
+PY
+}
+
+pos_guardar_metadata_actualizacion() {
+	local version_anterior="$1"
+	local release_anterior="$2"
+	local version_nueva="$3"
+	local release_nueva="$4"
+	local backup="$5"
+	local archivo="$POS_DIR_DATOS/.ultima-actualizacion"
+	python3 - "$archivo" "$version_anterior" "$release_anterior" "$version_nueva" "$release_nueva" "$backup" <<'PY'
+import datetime, json, os, sys, tempfile
+
+destino, va, ra, vn, rn, bkp = sys.argv[1:7]
+data = {
+    "version_anterior": va,
+    "release_anterior": ra,
+    "version_nueva": vn,
+    "release_nueva": rn,
+    "backup": bkp,
+    "fecha_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+}
+fd, tmp = tempfile.mkstemp(dir=os.path.dirname(destino), prefix=".meta-")
+try:
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, destino)
+except Exception:
+    if os.path.exists(tmp):
+        os.unlink(tmp)
+    raise
+PY
+	chown "$POS_USUARIO_SERVICIO:$POS_USUARIO_SERVICIO" "$archivo" 2>/dev/null || true
+}

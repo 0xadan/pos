@@ -97,7 +97,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* un cambio de `impresion_modo` se aplica en la caja y queda en `LOG_AUDITORIA`.
 - [x] **T-PC1-25 Backup local y restauración.** `VACUUM INTO` al Cierre Z, paquete con config, plantillas y clave de datos envuelta, cifrado con la frase del Dueño, restauración, aviso mensual de restauración de prueba (RF-25 parte local, RN-07, RNF-11).
   *Acepta:* CP-44.
-- [ ] **T-PC1-26 Instalación y actualización.** Scripts en `scripts/`: usuario `pos`, `udev`, `systemd`, Tauri según la decisión 0001, NTP y zona horaria, verificación de que CUPS no tome la impresora, primer arranque (sección 13); comando de actualización con backup previo y vuelta atrás que restaura ese backup (RF-74).
+- [x] **T-PC1-26 Instalación y actualización.** Scripts en `scripts/`: usuario `pos`, `udev`, `systemd`, Tauri según la decisión 0001, NTP y zona horaria, verificación de que CUPS no tome la impresora, primer arranque (sección 13); comando de actualización con backup previo y vuelta atrás que restaura ese backup (RF-74).
   *Acepta:* CP-33, incluida una versión N+1 con migración que falla al arrancar y vuelve a N sin pérdida de datos.
 - [ ] **T-PC1-27 (Opcional) Migración desde la base de StarPOS.** Lectura de solo lectura de PostgreSQL: catálogo, clientes con `SALDO_INICIAL` e historial de ventas para Más usados (RF-61). **[Bloquea: pendiente 1]**
   *Acepta:* los saldos de clientes coinciden con StarPOS y Más usados refleja la última semana.

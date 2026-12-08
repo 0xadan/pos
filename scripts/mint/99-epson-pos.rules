@@ -1,0 +1,2 @@
+# Impresora fiscal/tickets Epson TM-T20 por USB (usblp -> /dev/epson-pos)
+SUBSYSTEM=="usbmisc", KERNEL=="lp*", ATTRS{idVendor}=="04b8", SYMLINK+="epson-pos", MODE="0660", GROUP="lp"

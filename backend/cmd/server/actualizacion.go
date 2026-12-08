@@ -1,0 +1,273 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"strings"
+
+	"pos/backend/internal/backups"
+	"pos/backend/internal/shared/auditoria"
+	"pos/backend/internal/shared/config"
+	"pos/backend/internal/shared/registro"
+	"pos/backend/internal/shared/usuarios"
+)
+
+const txtUsoActualizarGuardia = "Uso: pos-server actualizar-guardia --estado <fifo> --orden <fifo> --nueva-version <ver>"
+
+// runActualizarGuardia autoriza la actualización por terminal (PIN + frase),
+// retiene la frase únicamente en RAM durante la ventana de validación y
+// coordina respaldo y eventual rollback automático vía FIFOs sin secretos
+// (RF-74, CP-33, RN-21, RNF-04).
+func runActualizarGuardia(ctx context.Context, getenv func(string) string, lector LectorPIN, args []string, stdout, stderr io.Writer) error {
+	estadoFIFO, ordenFIFO, nuevaVersion, err := parsearArgsGuardia(args, stderr)
+	if err != nil {
+		return err
+	}
+
+	cfg, err := config.Cargar(getenv)
+	if err != nil {
+		fmt.Fprintln(stderr, "Configuración inválida:", err)
+		return err
+	}
+	logger, err := registro.Nuevo(stderr, cfg.LogFormato, cfg.LogNivel)
+	if err != nil {
+		return err
+	}
+
+	ini, err := inicializar(ctx, cfg, logger)
+	if err != nil {
+		registrarNoArranca(logger, err)
+		if e, ok := errors.AsType[*errInicio](err); ok {
+			fmt.Fprintln(stderr, e.mensaje)
+		}
+		return err
+	}
+	baseAbierta := true
+	defer func() {
+		if baseAbierta {
+			_ = ini.base.Cerrar()
+		}
+	}()
+
+	dispID, err := idCajaPC(ctx, ini.base)
+	if err != nil {
+		return fmt.Errorf("buscar dispositivo de caja: %w", err)
+	}
+	pin, err := lector.LeerPIN(ctx, "PIN del Dueño:")
+	if err != nil {
+		return err
+	}
+	aut, err := ini.usuarios.RequierePIN(ctx, usuarios.Solicitud{
+		Accion:        AccionActualizacionSistema,
+		OperadorID:    ini.dueno.ID,
+		DispositivoID: dispID,
+		PIN:           pin,
+	})
+	if err != nil {
+		return err
+	}
+
+	fraseSec, err := lector.LeerPIN(ctx, "Frase del Dueño para respaldar antes de actualizar:")
+	if err != nil {
+		return err
+	}
+	fraseBytes := []byte(fraseSec)
+	defer clear(fraseBytes)
+	if len(fraseBytes) == 0 {
+		fmt.Fprintln(stderr, "La frase no puede estar vacía.")
+		return backups.ErrFraseVacia
+	}
+
+	fEstado, err := abrirFIFO(estadoFIFO, os.O_WRONLY)
+	if err != nil {
+		return fmt.Errorf("abrir FIFO estado: %w", err)
+	}
+	defer fEstado.Close()
+
+	fOrden, err := abrirFIFO(ordenFIFO, os.O_RDONLY)
+	if err != nil {
+		return fmt.Errorf("abrir FIFO orden: %w", err)
+	}
+	defer fOrden.Close()
+
+	if err := escribirEstadoFIFO(fEstado, "AUTORIZADO"); err != nil {
+		return err
+	}
+
+	ordenes := make(chan string, 1)
+	errLectura := make(chan error, 1)
+	go func() {
+		sc := bufio.NewScanner(fOrden)
+		for sc.Scan() {
+			select {
+			case ordenes <- strings.TrimSpace(sc.Text()):
+			case <-ctx.Done():
+				return
+			}
+		}
+		if err := sc.Err(); err != nil {
+			errLectura <- err
+		} else {
+			errLectura <- io.EOF
+		}
+	}()
+
+	leerOrden := func() (string, error) {
+		select {
+		case o := <-ordenes:
+			return o, nil
+		case err := <-errLectura:
+			return "", fmt.Errorf("leer FIFO orden: %w", err)
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+	}
+
+	orden, err := leerOrden()
+	if err != nil {
+		return err
+	}
+	if orden != "RESPALDAR" {
+		return fmt.Errorf("orden inesperada %q; se esperaba RESPALDAR", orden)
+	}
+
+	if _, err := ini.auditoria.RegistrarSolo(ctx, auditoria.Entrada{
+		UsuarioID:     ini.dueno.ID,
+		AutorizadoPor: &aut.AutorizadoPor,
+		DispositivoID: dispID,
+		Accion:        AccionActualizacionSistema,
+		Entidad:       "sistema",
+		Detalle: map[string]any{
+			"version_actual": version,
+			"version_nueva":  nuevaVersion,
+		},
+	}); err != nil {
+		return err
+	}
+
+	rutaBackup, err := backups.Crear(ctx, backups.Config{
+		DirDatos:    cfg.DirDatos,
+		DirConfig:   cfg.DirConfig,
+		DirSecretos: cfg.DirSecretos,
+		DirBackups:  cfg.DirBackups,
+	}, ini.clave, registro.Secreto(fraseBytes), 0)
+	if err != nil {
+		return err
+	}
+
+	baseAbierta = false
+	if err := ini.base.Cerrar(); err != nil {
+		return err
+	}
+
+	if err := escribirEstadoFIFO(fEstado, "LISTO "+rutaBackup); err != nil {
+		return err
+	}
+
+	orden, err = leerOrden()
+	if err != nil {
+		return err
+	}
+	switch orden {
+	case "CONFIRMAR":
+		clear(fraseBytes)
+		fmt.Fprintln(stdout, "Actualización confirmada.")
+		return nil
+	case "REVERTIR":
+		staging, err := os.MkdirTemp(cfg.DirDatos, ".restauracion-*")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(staging)
+
+		if err := backups.Restaurar(ctx, rutaBackup, staging, registro.Secreto(fraseBytes)); err != nil {
+			return err
+		}
+		clear(fraseBytes)
+
+		if err := instalarBackupCompleto(staging, cfg); err != nil {
+			return err
+		}
+
+		iniNueva, err := inicializar(ctx, cfg, logger)
+		if err != nil {
+			registrarNoArranca(logger, err)
+			return err
+		}
+		cerrarNueva := true
+		defer func() {
+			if cerrarNueva {
+				_ = iniNueva.base.Cerrar()
+			}
+		}()
+
+		dispNueva, err := idCajaPC(ctx, iniNueva.base)
+		if err != nil {
+			return fmt.Errorf("buscar dispositivo de caja: %w", err)
+		}
+		if _, err := iniNueva.auditoria.RegistrarSolo(ctx, auditoria.Entrada{
+			UsuarioID:     iniNueva.dueno.ID,
+			AutorizadoPor: &aut.AutorizadoPor,
+			DispositivoID: dispNueva,
+			Accion:        AccionVolverAtras,
+			Entidad:       "sistema",
+			Detalle: map[string]any{
+				"modo":          "automatico",
+				"version_nueva": nuevaVersion,
+			},
+		}); err != nil {
+			return err
+		}
+
+		cerrarNueva = false
+		if err := iniNueva.base.Cerrar(); err != nil {
+			return err
+		}
+
+		if err := escribirEstadoFIFO(fEstado, "REVERTIDO"); err != nil {
+			return err
+		}
+		fmt.Fprintln(stdout, "Actualización revertida al backup previo.")
+		return nil
+	default:
+		return fmt.Errorf("orden desconocida %q", orden)
+	}
+}
+
+func parsearArgsGuardia(args []string, stderr io.Writer) (estadoFIFO, ordenFIFO, nuevaVersion string, err error) {
+	fs := flag.NewFlagSet("actualizar-guardia", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.StringVar(&estadoFIFO, "estado", "", "FIFO de estado saliente")
+	fs.StringVar(&ordenFIFO, "orden", "", "FIFO de órdenes entrantes")
+	fs.StringVar(&nuevaVersion, "nueva-version", "", "versión destino")
+	if err := fs.Parse(args); err != nil {
+		return "", "", "", err
+	}
+	if estadoFIFO == "" || ordenFIFO == "" || nuevaVersion == "" || fs.NArg() != 0 {
+		fmt.Fprintln(stderr, txtUsoActualizarGuardia)
+		return "", "", "", errArgumentos
+	}
+	return estadoFIFO, ordenFIFO, nuevaVersion, nil
+}
+
+func abrirFIFO(ruta string, flags int) (*os.File, error) {
+	info, err := os.Lstat(ruta)
+	if err != nil {
+		return nil, err
+	}
+	if info.Mode()&fs.ModeNamedPipe == 0 {
+		return nil, fmt.Errorf("%s no es una FIFO", ruta)
+	}
+	return os.OpenFile(ruta, flags, 0)
+}
+
+func escribirEstadoFIFO(f *os.File, linea string) error {
+	_, err := fmt.Fprintln(f, linea)
+	return err
+}

@@ -106,14 +106,7 @@ func inicializar(ctx context.Context, cfg config.Config, logger *slog.Logger) (*
 
 	// El catálogo de auditoría crece con cada tarea que suma acciones de RN-21.
 	r := reloj.Sistema{}
-	acciones := append(usuarios.Acciones(), catalogo.Acciones()...)
-	acciones = append(acciones, contabilidad.Acciones()...)
-	acciones = append(acciones, pos.Acciones()...)
-	acciones = append(acciones, hardware.Acciones()...)
-	acciones = append(acciones, pagos.Acciones()...)
-	acciones = append(acciones, auditoria.AccionConfiguracionCambiada)
-	acciones = append(acciones, AccionRestaurarBackup)
-	aud := auditoria.NuevoServicio(r, base, acciones...)
+	aud := auditoria.NuevoServicio(r, base, accionesAuditoria()...)
 	svc := usuarios.NuevoServicio(base, r, usuarios.NuevoHasheador(clave, cifrado.ParametrosPIN), aud)
 	dueno, creado, err := svc.AsegurarDueno(ctx)
 	if err != nil {
@@ -124,6 +117,23 @@ func inicializar(ctx context.Context, cfg config.Config, logger *slog.Logger) (*
 		logger.Info("primer arranque: usuario Dueño creado", "usuario_id", dueno.ID)
 	}
 	return &arranque{base: base, clave: clave, auditoria: aud, usuarios: svc, dueno: dueno}, nil
+}
+
+// accionesAuditoria reúne todas las acciones admitidas en LOG_AUDITORIA (RN-21).
+func accionesAuditoria() []string {
+	acciones := append(usuarios.Acciones(), catalogo.Acciones()...)
+	acciones = append(acciones, contabilidad.Acciones()...)
+	acciones = append(acciones, pos.Acciones()...)
+	acciones = append(acciones, hardware.Acciones()...)
+	acciones = append(acciones, pagos.Acciones()...)
+	acciones = append(acciones,
+		auditoria.AccionConfiguracionCambiada,
+		AccionRestaurarBackup,
+		AccionBackupCreado,
+		AccionActualizacionSistema,
+		AccionVolverAtras,
+	)
+	return acciones
 }
 
 // verificarCarpeta traduce el resultado de cifrado.VerificarCarpetaPrivada a

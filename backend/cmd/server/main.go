@@ -75,13 +75,22 @@ const tickOutbox = time.Second
 // msjAvisoSinPIN se registra al arrancar si el Dueño no tiene PIN.
 const msjAvisoSinPIN = "Falta configurar el PIN del Dueño: corré pos-server dueno-pin"
 
-// subcomandoDuenoPIN carga el primer PIN del Dueño por terminal.
-const subcomandoDuenoPIN = "dueno-pin"
-const subcomandoRestaurarBackup = "restaurar-backup"
-const AccionRestaurarBackup = "RESTAURAR_BACKUP"
+// Subcomandos CLI y acciones RN-21 del ciclo de vida del sistema.
+const (
+	subcomandoDuenoPIN          = "dueno-pin"
+	subcomandoRestaurarBackup   = "restaurar-backup"
+	subcomandoVersion           = "version"
+	subcomandoCrearBackup       = "crear-backup"
+	subcomandoActualizarGuardia = "actualizar-guardia"
+
+	AccionRestaurarBackup      = "RESTAURAR_BACKUP"
+	AccionBackupCreado         = "BACKUP_CREADO"
+	AccionActualizacionSistema = "ACTUALIZACION_SISTEMA"
+	AccionVolverAtras          = "VOLVER_ATRAS"
+)
 
 // txtUso es la ayuda de los subcomandos.
-const txtUso = "Uso: pos-server [dueno-pin | restaurar-backup <archivo> | llm-clave [borrar] | prueba-impresora [cajon]]"
+const txtUso = "Uso: pos-server [version | dueno-pin | crear-backup | restaurar-backup [--volver-atras] <archivo> | actualizar-guardia ... | llm-clave [borrar] | prueba-impresora [cajon]]"
 
 func main() {
 	ctx, parar := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -89,10 +98,16 @@ func main() {
 	switch {
 	case len(os.Args) < 2:
 		err = run(ctx, os.Getenv, os.Stderr, nil)
+	case len(os.Args) == 2 && os.Args[1] == subcomandoVersion:
+		_, err = fmt.Fprintln(os.Stdout, version)
 	case len(os.Args) == 2 && os.Args[1] == subcomandoDuenoPIN:
 		err = runDuenoPIN(ctx, os.Getenv, nuevoLectorTerminal(os.Stdin, os.Stderr), os.Stdout, os.Stderr)
-	case len(os.Args) == 3 && os.Args[1] == subcomandoRestaurarBackup:
-		err = runRestaurarBackup(ctx, os.Getenv, nuevoLectorTerminal(os.Stdin, os.Stderr), os.Args[2], os.Stdout, os.Stderr)
+	case len(os.Args) == 2 && os.Args[1] == subcomandoCrearBackup:
+		err = runCrearBackup(ctx, os.Getenv, nuevoLectorTerminal(os.Stdin, os.Stderr), os.Stdout, os.Stderr)
+	case len(os.Args) >= 2 && os.Args[1] == subcomandoRestaurarBackup:
+		err = runRestaurarBackup(ctx, os.Getenv, nuevoLectorTerminal(os.Stdin, os.Stderr), os.Args[2:], os.Stdout, os.Stderr)
+	case len(os.Args) >= 2 && os.Args[1] == subcomandoActualizarGuardia:
+		err = runActualizarGuardia(ctx, os.Getenv, nuevoLectorTerminal(os.Stdin, os.Stderr), os.Args[2:], os.Stdout, os.Stderr)
 	case len(os.Args) >= 2 && os.Args[1] == subcomandoLLMClave:
 		err = runLLMClave(ctx, os.Getenv, nuevoLectorTerminal(os.Stdin, os.Stderr), os.Args[2:], os.Stdout, os.Stderr)
 	case len(os.Args) >= 2 && os.Args[1] == subcomandoPruebaImpresora:

@@ -69,6 +69,26 @@ func Abrir(ctx context.Context, ruta string, migraciones fs.FS) (*Base, error) {
 	if err := prepararArchivo(ruta); err != nil {
 		return nil, err
 	}
+	return abrirBase(ctx, ruta, migraciones, true)
+}
+
+// AbrirExistenteSinMigrar abre una base existente en ruta verificando que el
+// archivo exista, que pos.db, -wal y -shm pertenezcan al usuario del proceso
+// con permisos 0600 (sin bits para grupo ni otros) y que los PRAGMAs queden
+// aplicados, sin correr Migrar. No crea archivos ni carpetas.
+func AbrirExistenteSinMigrar(ctx context.Context, ruta string) (*Base, error) {
+	if err := revisarArchivo(ruta, false); err != nil {
+		return nil, err
+	}
+	for _, r := range []string{ruta + "-wal", ruta + "-shm"} {
+		if err := revisarArchivo(r, true); err != nil {
+			return nil, err
+		}
+	}
+	return abrirBase(ctx, ruta, nil, false)
+}
+
+func abrirBase(ctx context.Context, ruta string, migraciones fs.FS, migrar bool) (*Base, error) {
 	uri := uriArchivo(ruta)
 
 	escritor, err := sql.Open("sqlite", uri+"?"+dsnEscritor)
@@ -84,12 +104,14 @@ func Abrir(ctx context.Context, ruta string, migraciones fs.FS) (*Base, error) {
 		escritor.Close()
 		return nil, fmt.Errorf("base %s, conexión de escritura: %w", ruta, err)
 	}
-	if err := Migrar(ctx, escritor, migraciones); err != nil {
-		escritor.Close()
-		return nil, err
+	if migrar {
+		if err := Migrar(ctx, escritor, migraciones); err != nil {
+			escritor.Close()
+			return nil, err
+		}
 	}
 
-	// El lector se abre después de migrar: la base ya está en WAL.
+	// El lector se abre después de migrar (o con WAL ya verificado): la base ya está en WAL.
 	lector, err := sql.Open("sqlite", uri+"?"+dsnLector)
 	if err != nil {
 		escritor.Close()

@@ -9,6 +9,11 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - Los precios calculados (costo + margen o aumento por %) se redondean **siempre hacia arriba de a $50**. Por ejemplo, $1.587,60 queda en $1.600.
 
 ### Agregado
+- T-PC1-26: ya podés instalar el POS en la PC con Linux Mint, hacer el primer arranque guiado y actualizar a versiones nuevas con vuelta atrás automática.
+  - **Instalación en la PC (`scripts/instalar.sh`):** deja armado el servicio automático, la impresora Epson lista en `/dev/epson-pos` sin que la tome CUPS, la hora argentina sincronizada por internet, las carpetas protegidas y la sesión de la caja con los atajos del escritorio bloqueados (`Alt+F4`, `Alt+Tab`, `Super`).
+  - **Primer arranque (`scripts/primer-arranque.sh`):** te guía para cargar el PIN del Dueño, confirmar los datos del comercio y guardar el primer backup cifrado con tu frase.
+  - **Actualizar y volver atrás (`scripts/actualizar.sh` y `scripts/volver-atras.sh`):** antes de instalar una versión nueva te pide el PIN y la frase del Dueño para hacer un backup cifrado. Si la versión nueva no arranca en 60 segundos, vuelve sola a la anterior restaurando ese backup sin perder ventas. También podés volver atrás a mano cuando lo necesites.
+  - **Backup manual y PC nueva (`pos-server crear-backup` y `scripts/restaurar.sh`):** podés sacar un backup cifrado desde la consola o recuperar todo el sistema en una PC nueva con el archivo de backup y tu frase.
 - T-PC1-25: al cerrar Z se crea un backup local cifrado con la frase del Dueño; podés restaurarlo con `pos-server restaurar-backup <archivo>` usando el PIN del Dueño.
 - T-PC1-24: ya tenés la pantalla **Configuración** (enlace en la caja, sin tecla), para cambiar la configuración del programa sin tocar archivos.
   - **Qué se aplica al instante:** el modo de impresión (`preguntar`, `siempre`, `nunca`) y la impresión por defecto, los datos del comercio, las columnas de la impresora y el pin del cajón. Lo demás (flags, atajos y velocidad del lector) se guarda y rige al reiniciar el programa, y la pantalla te lo avisa.

@@ -11,7 +11,7 @@ DEV_DATA := $(CURDIR)/.dev-data
 DEV_CONFIG := $(DEV_DATA)/config
 VERSION  ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
-.PHONY: help dev-config frontend-deps verificar-deps dev dev-backend dev-pin dev-ia-clave test test-e2e lint fmt build build-frontend build-tauri paquete-medicion
+.PHONY: help dev-config frontend-deps verificar-deps dev dev-backend dev-pin dev-ia-clave test test-e2e lint fmt build build-frontend build-tauri paquete-medicion paquete-release
 
 help: ## Lista los objetivos disponibles
 	@grep -hE '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -64,10 +64,11 @@ dev-ia-clave: dev-config ## Carga la clave de la IA en ./.dev-data (pide clave y
 		POS_LOG_NIVEL=info \
 		go run ./cmd/server llm-clave $(ARGS)
 
-test: verificar-deps ## Pruebas unitarias y de integración (Go + Vitest + medir-ram.sh con /proc falso)
+test: verificar-deps ## Pruebas unitarias y de integración (Go + Vitest + medir-ram.sh + instalacion_test.sh)
 	cd $(BACKEND) && go test ./...
 	cd $(FRONTEND) && pnpm test
 	bash scripts/interfaz/medir-ram_test.sh
+	bash scripts/mint/instalacion_test.sh
 
 test-e2e: verificar-deps ## Playwright contra el backend con -tags e2e (datos temporales, 127.0.0.1:7171) + e2e-semilla
 	cd $(BACKEND) && go test -tags e2e -run E2ESemilla ./cmd/server
@@ -102,5 +103,8 @@ build-tauri: verificar-deps ## Ventana Tauri (.deb y AppImage; compilar en Mint 
 
 paquete-medicion: build ## Carpeta dist/pos-medicion para medir RAM y teclas en la PC del local (ADR 0001)
 	scripts/interfaz/paquete.sh
+
+paquete-release: build ## Paquete dist/pos-<version>.tar.gz + .sha256 para actualizar la PC del local (RF-74)
+	scripts/empaquetar-release.sh --version $(VERSION) --binario $(DIST)/pos-server --salida $(DIST)
 
 include scripts/agentes/Makefile.agentes

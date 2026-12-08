@@ -1,0 +1,27 @@
+[Unit]
+Description=POS Almacen - Servidor de caja
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__POS_USUARIO_SERVICIO__
+Group=__POS_USUARIO_SERVICIO__
+SupplementaryGroups=lp dialout
+WorkingDirectory=__POS_DIR_DATOS__
+Environment=POS_DIR_DATOS=__POS_DIR_DATOS__
+Environment=POS_DIR_CONFIG=__POS_DIR_CONFIG__
+Environment=POS_DIR_SECRETOS=__POS_DIR_SECRETOS__
+Environment=POS_DIR_BACKUPS=__POS_DIR_BACKUPS__
+Environment=POS_DIRECCION=__POS_DIRECCION__
+Environment=POS_IMPRESORA=__POS_IMPRESORA__
+Environment=POS_EAN=__POS_EAN__
+Environment=POS_LLM=__POS_LLM__
+Environment=POS_TERMINAL=__POS_TERMINAL__
+Environment=POS_LOG_FORMATO=__POS_LOG_FORMATO__
+ExecStart=__POS_LINK_ACTUAL__/pos-server
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

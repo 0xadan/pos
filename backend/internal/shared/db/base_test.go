@@ -7,12 +7,14 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
 	"testing"
+	"testing/fstest"
 
 	"pos/backend/internal/shared/db"
 )
@@ -322,4 +324,114 @@ func TestCerrar_CierraTodo(t *testing.T) {
 	if n := contar(t, b2.Lector(), "SELECT count(*) FROM prueba"); n != 1 {
 		t.Errorf("al reabrir hay %d filas; quiero 1", n)
 	}
+}
+
+// RF-74, CP-33, RNF-04: AbrirExistenteSinMigrar abre una base existente
+// verificando dueño, permisos 0600 y PRAGMAs sin correr Migrar: tolera bases
+// con migraciones más nuevas (ErrBaseMasNueva), rechaza permisos abiertos y
+// falla si el archivo no existe (sin crearlo).
+func TestAbrirExistenteSinMigrar(t *testing.T) {
+	t.Run("falla si falta archivo sin crearlo", func(t *testing.T) {
+		ruta := filepath.Join(t.TempDir(), "pos.db")
+		b, err := db.AbrirExistenteSinMigrar(t.Context(), ruta)
+		if err == nil {
+			b.Cerrar()
+			t.Fatal("AbrirExistenteSinMigrar sobre archivo inexistente no devolvió error")
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("error = %v; quiero fs.ErrNotExist", err)
+		}
+		if _, statErr := os.Stat(ruta); !os.IsNotExist(statErr) {
+			t.Errorf("AbrirExistenteSinMigrar creó %s (err=%v)", ruta, statErr)
+		}
+	})
+
+	t.Run("rechaza permisos más abiertos que 0600", func(t *testing.T) {
+		b, ruta := abrir(t, fsPrueba())
+		if err := b.Cerrar(); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(ruta, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		b2, err := db.AbrirExistenteSinMigrar(t.Context(), ruta)
+		if err == nil {
+			b2.Cerrar()
+			t.Fatal("AbrirExistenteSinMigrar con pos.db en 0644 no devolvió error")
+		}
+		if !errors.Is(err, db.ErrPermisos) {
+			t.Errorf("error = %v; quiero ErrPermisos", err)
+		}
+
+		if err := os.Chmod(ruta, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(ruta+"-wal", []byte("basura"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		b3, err := db.AbrirExistenteSinMigrar(t.Context(), ruta)
+		if err == nil {
+			b3.Cerrar()
+			t.Fatal("AbrirExistenteSinMigrar con -wal en 0644 no devolvió error")
+		}
+		if !errors.Is(err, db.ErrPermisos) {
+			t.Errorf("error con -wal 0644 = %v; quiero ErrPermisos", err)
+		}
+	})
+
+	t.Run("abre DB con versión superior sin correr Migrar", func(t *testing.T) {
+		fsN1 := fstest.MapFS{
+			"0001_prueba.sql": {Data: []byte(
+				"CREATE TABLE prueba (id INTEGER PRIMARY KEY, nombre TEXT NOT NULL) STRICT;\n")},
+			"0002_futura.sql": {Data: []byte(
+				"CREATE TABLE futura (id INTEGER PRIMARY KEY, nota TEXT NOT NULL) STRICT;\n")},
+		}
+		b, ruta := abrir(t, fsN1)
+		if err := b.EnTransaccion(t.Context(), func(tx db.Ejecutor) error {
+			if _, err := tx.ExecContext(t.Context(), "INSERT INTO prueba (nombre) VALUES ('N')"); err != nil {
+				return err
+			}
+			_, err := tx.ExecContext(t.Context(), "INSERT INTO futura (nota) VALUES ('N+1')")
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := b.Cerrar(); err != nil {
+			t.Fatal(err)
+		}
+
+		// Con Abrir normal de N (solo 0001), falla con ErrBaseMasNueva.
+		if bAbrir, err := db.Abrir(t.Context(), ruta, fsPrueba()); !errors.Is(err, db.ErrBaseMasNueva) {
+			if bAbrir != nil {
+				bAbrir.Cerrar()
+			}
+			t.Fatalf("Abrir = %v; quiero ErrBaseMasNueva", err)
+		}
+
+		// AbrirExistenteSinMigrar la abre igual sin correr Migrar y verifica PRAGMAs.
+		bSin, err := db.AbrirExistenteSinMigrar(t.Context(), ruta)
+		if err != nil {
+			t.Fatalf("AbrirExistenteSinMigrar: %v", err)
+		}
+		defer bSin.Cerrar()
+
+		if n := contar(t, bSin.Lector(), "SELECT count(*) FROM prueba"); n != 1 {
+			t.Errorf("filas en prueba = %d; quiero 1", n)
+		}
+		if n := contar(t, bSin.Lector(), "SELECT count(*) FROM schema_migraciones"); n != 2 {
+			t.Errorf("migraciones aplicadas = %d; quiero 2", n)
+		}
+		revisarPragmas(t, "lector", bSin.Lector(), map[string]string{
+			"journal_mode": "wal",
+			"foreign_keys": "1",
+			"query_only":   "1",
+		})
+		revisarPragmas(t, "escritor", bSin.Escritor(), map[string]string{
+			"journal_mode":       "wal",
+			"foreign_keys":       "1",
+			"synchronous":        "2",
+			"recursive_triggers": "1",
+			"query_only":         "0",
+		})
+	})
 }
