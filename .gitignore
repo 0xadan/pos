@@ -35,3 +35,10 @@ frontend/dist/
 frontend/test-results/
 frontend/playwright-report/
 frontend/src-tauri/target/
+
+# Binarios compilados a mano
+backend/server
+backend/cmd/server/server
+
+# Ventas reales exportadas de StarPOS: solo en la PC
+testdata/starpos/VENTAS_*.csv
