@@ -1,0 +1,55 @@
+package flags
+
+import "slices"
+
+// Aplica dice cuándo tiene efecto el cambio de un flag.
+type Aplica string
+
+// Momentos en que se aplica un flag editable.
+const (
+	AplicaInstante Aplica = "instante"
+	AplicaReinicio Aplica = "reinicio"
+)
+
+// Flag describe una clave de primer nivel de features.json para la pantalla
+// de Configuración. Etapa es la del requisito que la usa.
+type Flag struct {
+	Clave    string
+	Etapa    string
+	Editable bool
+	Aplica   Aplica // solo si es editable
+}
+
+var catalogo = []Flag{
+	{Clave: "politica_facturacion", Etapa: "PC-3"},
+	{"impresion_modo", "PC-1", true, AplicaInstante},
+	{"impresion_default", "PC-1", true, AplicaInstante},
+	{"redondeo_precio_multiplo_centavos", "PC-1", true, AplicaReinicio},
+	{Clave: "arca_tope_consumidor_final_centavos", Etapa: "PC-3"},
+	{Clave: "arca_condicion_iva_receptor_default", Etapa: "PC-3"},
+	{Clave: "monotributo_alerta_pct", Etapa: "PC-3"},
+	{Clave: "stock_control_global", Etapa: "PC-6"},
+	{Clave: "balanza_serie_enabled", Etapa: "PC-4"},
+	{Clave: "balanza_ean", Etapa: "PC-4"},
+	{"fiado_enabled", "PC-1", true, AplicaReinicio},
+	{Clave: "listas_precios_enabled", Etapa: "PC-6"},
+	{Clave: "reparto_enabled", Etapa: "PC-6"},
+	{Clave: "visor_cliente_enabled", Etapa: "PC-5"},
+	{"ia_module_enabled", "PC-1", true, AplicaReinicio},
+	{Clave: "multi_cuit_enabled", Etapa: "PC-3"},
+	{Clave: "terminales", Etapa: "PC-2"},
+	{Clave: "mp_integracion_enabled", Etapa: "PC-2"},
+	{Clave: "mp_qr_vencimiento", Etapa: "PC-2"},
+	{Clave: "transferencia_ventana", Etapa: "PC-2"},
+	{"agrupar_escaneos", "PC-1", true, AplicaReinicio},
+	{"lector_umbral_ms", "PC-1", true, AplicaReinicio},
+	{"mas_usados", "PC-1", true, AplicaReinicio},
+	{Clave: "pin_intentos_max", Etapa: "PC-4"},
+	{Clave: "alerta_costo_pb", Etapa: "PC-5"},
+	{Clave: "precio_desactualizado_dias", Etapa: "PC-6"},
+	{Clave: "pendiente_cae_alerta_horas", Etapa: "PC-3"},
+	{Clave: "cert_arca_alerta_dias", Etapa: "PC-3"},
+}
+
+// Catalogo devuelve una entrada por clave de Features, en orden (copia).
+func Catalogo() []Flag { return slices.Clone(catalogo) }

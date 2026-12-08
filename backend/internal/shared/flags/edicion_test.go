@@ -1,0 +1,124 @@
+// T-PC1-24, RNF-10, sección 10.5: decodificar y serializar features.json,
+// catálogo de flags editables y valores vigentes en caliente.
+//
+// Contrato:
+//
+//	func Decodificar(b []byte) (Features, error) // las mismas reglas que Cargar
+//	func Serializar(f Features) ([]byte, error)
+//	const AplicaInstante, AplicaReinicio
+//	type Flag struct { Clave, Etapa string; Editable bool; Aplica <tipo de las constantes> }
+//	func Catalogo() []Flag // una entrada por clave de primer nivel de Features
+//	func NuevoVigente(f Features) *Vigente
+//	func (*Vigente) Actual() Features
+//	func (*Vigente) Fijar(f Features)
+package flags_test
+
+import (
+	"reflect"
+	"regexp"
+	"strings"
+	"sync"
+	"testing"
+
+	"pos/backend/internal/shared/flags"
+)
+
+// RNF-10: lo que se serializa se vuelve a leer igual.
+func TestSerializar_IdaYVuelta_RNF10(t *testing.T) {
+	b, err := flags.Serializar(esperado105)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := flags.Decodificar(b)
+	if err != nil {
+		t.Fatalf("Decodificar(Serializar): %v\n%s", err, b)
+	}
+	if !reflect.DeepEqual(got, esperado105) {
+		t.Errorf("ida y vuelta = %+v", got)
+	}
+}
+
+// RNF-10: Decodificar es estricto como Cargar.
+func TestDecodificar_Estricto_RNF10(t *testing.T) {
+	casos := map[string][2]string{
+		"modo inválido":    {`"impresion_modo": "preguntar"`, `"impresion_modo": "a veces"`},
+		"default inválido": {`"impresion_default": "no_imprimir"`, `"impresion_default": "si"`},
+		"decimal":          {`"lector_umbral_ms": 50`, `"lector_umbral_ms": 50.5`},
+		"negativo":         {`"lector_umbral_ms": 50`, `"lector_umbral_ms": -1`},
+		"null":             {`"fiado_enabled": true`, `"fiado_enabled": null`},
+		"desconocido":      {`"fiado_enabled": true`, `"fiado_enabled": true, "otro": 1`},
+	}
+	if _, err := flags.Decodificar([]byte(features105)); err != nil {
+		t.Fatalf("10.5 literal: %v", err)
+	}
+	for nombre, c := range casos {
+		t.Run(nombre, func(t *testing.T) {
+			if _, err := flags.Decodificar([]byte(strings.Replace(features105, c[0], c[1], 1))); err == nil {
+				t.Error("err = nil")
+			}
+		})
+	}
+}
+
+// Decisión del Dueño: editables los que hoy tienen efecto; impresion_* al
+// instante y el resto al reiniciar; los de etapas futuras, con su etapa.
+func TestCatalogo_RNF10(t *testing.T) {
+	editables := map[string]any{
+		"impresion_modo": flags.AplicaInstante, "impresion_default": flags.AplicaInstante,
+		"fiado_enabled": flags.AplicaReinicio, "agrupar_escaneos": flags.AplicaReinicio,
+		"lector_umbral_ms": flags.AplicaReinicio, "mas_usados": flags.AplicaReinicio,
+		"redondeo_precio_multiplo_centavos": flags.AplicaReinicio, "ia_module_enabled": flags.AplicaReinicio,
+	}
+	cat := map[string]flags.Flag{}
+	for _, f := range flags.Catalogo() {
+		if _, ya := cat[f.Clave]; ya {
+			t.Errorf("clave repetida %q", f.Clave)
+		}
+		cat[f.Clave] = f
+	}
+	tipo := reflect.TypeFor[flags.Features]()
+	if len(cat) != tipo.NumField() {
+		t.Errorf("catálogo con %d claves; Features tiene %d", len(cat), tipo.NumField())
+	}
+	etapa := regexp.MustCompile(`^(PC-[1-6]|AND-[1-3])$`)
+	for i := range tipo.NumField() {
+		clave := tipo.Field(i).Tag.Get("json")
+		f, ok := cat[clave]
+		if !ok {
+			t.Errorf("falta %s en el catálogo", clave)
+			continue
+		}
+		aplica, editable := editables[clave]
+		if f.Editable != editable {
+			t.Errorf("%s: Editable = %v; quiero %v", clave, f.Editable, editable)
+		}
+		if editable && any(f.Aplica) != aplica {
+			t.Errorf("%s: Aplica = %v; quiero %v", clave, f.Aplica, aplica)
+		}
+		if !etapa.MatchString(f.Etapa) {
+			t.Errorf("%s: etapa %q", clave, f.Etapa)
+		}
+	}
+	for clave, quiero := range map[string]string{"mp_integracion_enabled": "PC-2", "arca_tope_consumidor_final_centavos": "PC-3"} {
+		if got := cat[clave].Etapa; got != quiero {
+			t.Errorf("%s: etapa %q; quiero %q", clave, got, quiero)
+		}
+	}
+}
+
+// RF-47: el cambio en caliente lo ve quien lee después, sin carreras.
+func TestVigente_RF47(t *testing.T) {
+	v := flags.NuevoVigente(esperado105)
+	if got := v.Actual(); !reflect.DeepEqual(got, esperado105) {
+		t.Fatalf("Actual inicial = %+v", got)
+	}
+	nuevo := esperado105
+	nuevo.ImpresionModo = "siempre"
+	var wg sync.WaitGroup
+	wg.Go(func() { v.Fijar(nuevo) })
+	wg.Go(func() { _ = v.Actual() })
+	wg.Wait()
+	if got := v.Actual().ImpresionModo; got != "siempre" {
+		t.Errorf("después de Fijar = %q", got)
+	}
+}

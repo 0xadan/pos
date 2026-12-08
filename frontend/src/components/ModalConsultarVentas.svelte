@@ -24,6 +24,7 @@
   import { hoyLocal, periodoCompleto } from '../lib/fecha'
   import { api } from '../stores/sesion.svelte'
   import { esDeRafaga } from '../teclado/lectorDom'
+  import { idDeEvento } from '../teclado/mapa'
   import FiltroPeriodo from './FiltroPeriodo.svelte'
 
   let {
@@ -167,8 +168,8 @@
     if (
       !enCampo &&
       id !== undefined &&
-      ev.key.toUpperCase() === teclaReimprimir.toUpperCase() &&
-      !ev.ctrlKey && !ev.altKey && !ev.metaKey && !ev.repeat &&
+      idDeEvento(ev) === teclaReimprimir &&
+      !ev.repeat &&
       !esDeRafaga(ev)
     ) {
       ev.preventDefault()

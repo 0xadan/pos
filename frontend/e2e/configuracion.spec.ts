@@ -1,0 +1,354 @@
+// T-PC1-24: pantalla #/configuracion. Acepta (impresion_modo con PIN, rige en
+// el cobro siguiente y persiste), flags de etapas futuras, sin cambios, atajo
+// prohibido, genéricos, CUIT y cuenta Manual.
+// RN-21, RNF-10, RF-07, RF-27, RF-47, RF-59, RN-15, CP-46, @PC-1 HU-04.
+// El backend usa una copia temporal de config/ (servidor.sh). Cada prueba deja
+// la configuración como estaba: las specs comparten el backend.
+//
+// Contrato de pantalla que asume la spec:
+//   - CajaPC: enlace «Configuración» (href="#/configuracion"). La vista tiene
+//     título «Configuración» y enlace «Volver a la caja»; todo en una página.
+//   - Cada parte es una región (<section aria-label>): «Opciones»,
+//     «Impresión», «Atajos», «Genéricos», «CUITs», «Cuentas de cobro».
+//   - Resultado de guardar: role="status" en la región, «Guardado.» o «No hay
+//     cambios para guardar.» (sin pedir PIN).
+//   - PIN: diálogo «PIN del Dueño», campo «PIN», botones «Confirmar» y
+//     «Cancelar». PIN incorrecto: el diálogo sigue, con role="alert".
+//   - Impresión: select «Modo de impresión» (preguntar|siempre|nunca), «Guardar».
+//   - Opciones: data-testid="flag-<clave>" por flag (impresion_* van en
+//     Impresión); los no editables, deshabilitados y con su etapa. «Guardar».
+//   - Atajos: data-testid="atajo-<accion>" con un campo de texto (solo
+//     lectura) que captura la tecla apretada; rechazo en role="alert" de la
+//     región. Una lectura del lector no cambia el campo y suena el error.
+//   - Genéricos: data-testid="generico-<codigo>" con «Nombre», «Margen
+//     estimado (%)» y «Guardar».
+//   - CUITs: «CUIT», «Razón social», «Agregar».
+//   - Cuentas de cobro: «Nombre», select «CUIT» (valor = CUIT), casilla
+//     «Transferencia», «Agregar».
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import {
+  EAN_COCA,
+  MS_HUMANO,
+  ORIGEN,
+  PIN_E2E,
+  TXT_CONECTADO,
+  abrirEmparejada,
+  asegurarCocaCola,
+  asegurarTurnoAbierto,
+  contarTonosError,
+  escanearConLector,
+  leerImpresoraFalsa,
+  limpiarTicketSiExiste,
+  tituloCaja,
+  tonosError,
+} from './ayudas'
+
+test.describe.configure({ mode: 'serial' })
+
+const PIN_MALO = PIN_E2E === '0000' ? '1111' : '0000'
+const CUIT = '20111111112'
+const CUENTA = 'Cuenta Config e2e'
+const SIN_CAMBIOS = 'No hay cambios para guardar.'
+
+interface SeccionE2E {
+  huella: string
+  valores: Record<string, unknown>
+}
+
+async function seccion(page: Page, nombre: string): Promise<SeccionE2E> {
+  const r = await page.request.get('/api/configuracion')
+  expect(r.status()).toBe(200)
+  return ((await r.json()) as Record<string, SeccionE2E>)[nombre]
+}
+
+async function irAConfiguracion(page: Page): Promise<void> {
+  await page.getByRole('link', { name: 'Configuración' }).click()
+  await expect(page.getByRole('heading', { name: 'Configuración', exact: true })).toBeVisible()
+}
+
+const region = (page: Page, nombre: string) => page.getByRole('region', { name: nombre, exact: true })
+const dialogoPin = (page: Page) => page.getByRole('dialog', { name: 'PIN del Dueño' })
+
+async function confirmarPin(page: Page, pin = PIN_E2E): Promise<void> {
+  const d = dialogoPin(page)
+  await expect(d).toBeVisible()
+  await d.getByLabel('PIN', { exact: true }).fill(pin)
+  await d.getByRole('button', { name: 'Confirmar' }).click()
+}
+
+async function guardarSinCambios(page: Page, r: Locator): Promise<void> {
+  await r.getByRole('button', { name: 'Guardar' }).click()
+  await expect(r.getByRole('status')).toContainText(SIN_CAMBIOS)
+  await expect(dialogoPin(page)).toHaveCount(0)
+}
+
+async function abrirCobro(page: Page): Promise<Locator> {
+  await expect(page.getByLabel('Código')).toBeFocused()
+  await escanearConLector(page, EAN_COCA)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
+  await page.waitForTimeout(MS_HUMANO)
+  await page.keyboard.press(' ')
+  const modal = page.getByRole('dialog', { name: 'Cobrar venta' })
+  await expect(modal).toBeVisible()
+  await page.waitForTimeout(MS_HUMANO)
+  await page.keyboard.press('1')
+  await page.waitForTimeout(MS_HUMANO)
+  await page.keyboard.press('j')
+  return modal
+}
+
+async function prepararCaja(page: Page): Promise<void> {
+  await abrirEmparejada(page)
+  await asegurarTurnoAbierto(page)
+  await asegurarCocaCola(page)
+  await limpiarTicketSiExiste(page)
+  await page.reload()
+  await expect(page.getByTestId('resumen-turno')).toBeVisible()
+  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+}
+
+test.afterAll(async ({ browser }) => {
+  const page = await browser.newPage()
+  try {
+    await abrirEmparejada(page)
+    const f = await seccion(page, 'flags')
+    const r = await page.request.put('/api/configuracion/flags', {
+      headers: { Origin: ORIGEN },
+      data: {
+        huella: f.huella,
+        pin: PIN_E2E,
+        valores: { ...f.valores, impresion_modo: 'preguntar', impresion_default: 'no_imprimir' },
+      },
+    })
+    expect(r.status()).toBe(200)
+    await limpiarTicketSiExiste(page)
+  } finally {
+    await page.close()
+  }
+})
+
+// Acepta T-PC1-24: PIN malo no cambia; PIN bueno cambia, rige en el cobro
+// siguiente sin reiniciar y sigue al recargar. RN-21 RF-47 @PC-1 HU-04.
+test('configuracion: impresion_modo preguntar → siempre con PIN rige en el cobro y persiste', async ({ page }) => {
+  await prepararCaja(page)
+
+  // Control: en «preguntar» el cobro ofrece imprimir.
+  const antesModal = await abrirCobro(page)
+  await expect(antesModal.getByRole('button', { name: 'Confirmar e imprimir (P)' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(antesModal).toHaveCount(0)
+  await limpiarTicketSiExiste(page)
+
+  await irAConfiguracion(page)
+  const imp = region(page, 'Impresión')
+  const modo = imp.getByLabel('Modo de impresión')
+  await expect(modo).toHaveValue('preguntar')
+  await guardarSinCambios(page, imp)
+
+  await modo.selectOption('siempre')
+  await imp.getByRole('button', { name: 'Guardar' }).click()
+  await confirmarPin(page, PIN_MALO)
+  await expect(dialogoPin(page).getByRole('alert')).toBeVisible()
+  expect((await seccion(page, 'flags')).valores.impresion_modo).toBe('preguntar')
+
+  await confirmarPin(page)
+  await expect(dialogoPin(page)).toHaveCount(0)
+  await expect(imp.getByRole('status')).toContainText('Guardado.')
+  expect((await seccion(page, 'flags')).valores.impresion_modo).toBe('siempre')
+
+  await page.reload()
+  await expect(region(page, 'Impresión').getByLabel('Modo de impresión')).toHaveValue('siempre')
+
+  await page.getByRole('link', { name: 'Volver a la caja' }).click()
+  await expect(tituloCaja(page)).toBeVisible()
+  const modal = await abrirCobro(page)
+  await expect(modal.getByRole('button', { name: 'Confirmar e imprimir (P)' })).toHaveCount(0)
+  const antes = leerImpresoraFalsa().length
+  await page.waitForTimeout(MS_HUMANO)
+  const resp = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/caja/ticket/cobrar')
+  await page.keyboard.press('Enter')
+  const cobro = await resp
+  expect(cobro.status()).toBe(200)
+  expect(cobro.request().postDataJSON()).toMatchObject({ imprimir: true })
+  await expect(modal).toHaveCount(0)
+  await expect
+    .poll(() => leerImpresoraFalsa().subarray(antes).includes(Buffer.from('Coca-Cola', 'latin1')), { timeout: 15_000 })
+    .toBe(true)
+})
+
+// RNF-10: flags de etapas futuras visibles y deshabilitados; guardar sin
+// cambios no pide PIN.
+test('configuracion: flags de etapas futuras deshabilitados y guardar sin cambios sin PIN', async ({ page }) => {
+  await abrirEmparejada(page)
+  await irAConfiguracion(page)
+  const op = region(page, 'Opciones')
+  for (const [clave, etapa] of [
+    ['mp_integracion_enabled', 'PC-2'],
+    ['politica_facturacion', 'PC-3'],
+    ['balanza_serie_enabled', 'PC-4'],
+  ]) {
+    const fila = op.getByTestId(`flag-${clave}`)
+    await expect(fila).toContainText(etapa)
+    await expect(fila.locator('input, select, textarea').first()).toBeDisabled()
+    await expect(fila.locator('input:enabled, select:enabled, textarea:enabled')).toHaveCount(0)
+  }
+  await expect(op.getByTestId('flag-fiado_enabled').getByRole('checkbox')).toBeEnabled()
+  await guardarSinCambios(page, op)
+})
+
+// CP-46 RF-27 RN-15: no se asigna una tecla prohibida ni la del lector; un
+// choque lo rechaza el backend y no se guarda.
+test('configuracion: CP-46 atajo prohibido rechazado y el lector no asigna teclas', async ({ page }) => {
+  await contarTonosError(page)
+  await abrirEmparejada(page)
+  await irAConfiguracion(page)
+  const at = region(page, 'Atajos')
+  const campo = at.getByTestId('atajo-retiro').getByRole('textbox')
+  await expect(campo).toHaveValue('R')
+  const huella = (await seccion(page, 'atajos')).huella
+
+  for (const tecla of ['F12', 'k']) {
+    await campo.focus()
+    await page.waitForTimeout(MS_HUMANO)
+    await page.keyboard.press(tecla)
+    await expect(at.getByRole('alert')).toContainText(tecla.toUpperCase())
+    await expect(campo).toHaveValue('R')
+  }
+
+  const errores = await tonosError(page)
+  await campo.focus()
+  await page.waitForTimeout(MS_HUMANO)
+  await escanearConLector(page, EAN_COCA)
+  await expect(campo).toHaveValue('R')
+  await expect.poll(() => tonosError(page)).toBeGreaterThan(errores)
+
+  await page.waitForTimeout(MS_HUMANO)
+  await page.keyboard.press('y') // ya es de pago a proveedores
+  await expect(campo).toHaveValue('Y')
+  await at.getByRole('button', { name: 'Guardar' }).click()
+  if (await dialogoPin(page).isVisible()) await confirmarPin(page)
+  await expect(page.getByRole('alert').filter({ hasText: 'retiro' })).toBeVisible()
+  expect((await seccion(page, 'atajos')).huella).toBe(huella)
+})
+
+// RF-59 RN-17 RN-20 RN-21: genérico editado con PIN.
+test('configuracion: genérico 02 editado con PIN', async ({ page }) => {
+  await abrirEmparejada(page)
+  const lista = async () => {
+    const r = await page.request.get('/api/configuracion/genericos')
+    expect(r.status()).toBe(200)
+    return (await r.json()) as Array<{ codigo: string; nombre: string; categoria_id: number; margen_estimado_pb: number }>
+  }
+  const original = (await lista()).find((g) => g.codigo === '02')!
+  await irAConfiguracion(page)
+  const fila = region(page, 'Genéricos').getByTestId('generico-02')
+  await expect(fila.getByLabel('Nombre')).toHaveValue(original.nombre)
+  try {
+    await fila.getByLabel('Nombre').fill('Pan francés e2e')
+    await fila.getByLabel('Margen estimado (%)').fill('35')
+    await fila.getByRole('button', { name: 'Guardar' }).click()
+    await confirmarPin(page)
+    await expect(dialogoPin(page)).toHaveCount(0)
+    await expect
+      .poll(async () => (await lista()).find((g) => g.codigo === '02'))
+      .toMatchObject({ nombre: 'Pan francés e2e', margen_estimado_pb: 3500 })
+  } finally {
+    const r = await page.request.put('/api/configuracion/genericos/02', {
+      headers: { Origin: ORIGEN },
+      data: {
+        nombre: original.nombre,
+        categoria_id: original.categoria_id,
+        margen_estimado_pb: original.margen_estimado_pb,
+        pin: PIN_E2E,
+      },
+    })
+    expect(r.status()).toBe(200)
+  }
+})
+
+// RF-07 RN-21: alta de CUIT y de cuenta Manual desde la pantalla.
+test('configuracion: alta de CUIT y cuenta Manual con PIN', async ({ page }) => {
+  await abrirEmparejada(page)
+  await irAConfiguracion(page)
+  const cuentas = async () => {
+    const r = await page.request.get('/api/cuentas-cobro')
+    return ((await r.json()) as { cuentas: Array<{ id: number; nombre: string; cuit: string; tipo: string; admite_transferencia: boolean }> }).cuentas
+  }
+  try {
+    const cu = region(page, 'CUITs')
+    await cu.getByLabel('CUIT', { exact: true }).fill(CUIT)
+    await cu.getByLabel('Razón social').fill('Titular Config e2e')
+    await cu.getByRole('button', { name: 'Agregar' }).click()
+    await confirmarPin(page)
+    await expect(dialogoPin(page)).toHaveCount(0)
+    await expect(cu.getByText('Titular Config e2e')).toBeVisible()
+
+    const cc = region(page, 'Cuentas de cobro')
+    await cc.getByLabel('Nombre', { exact: true }).fill(CUENTA)
+    await cc.getByLabel('CUIT', { exact: true }).selectOption(CUIT)
+    await cc.getByRole('checkbox', { name: 'Transferencia' }).check()
+    await cc.getByRole('button', { name: 'Agregar' }).click()
+    await confirmarPin(page)
+    await expect(dialogoPin(page)).toHaveCount(0)
+    await expect(cc.getByText(CUENTA)).toBeVisible()
+    expect((await cuentas()).find((c) => c.nombre === CUENTA)).toMatchObject({
+      cuit: CUIT,
+      tipo: 'MANUAL',
+      admite_transferencia: true,
+    })
+
+    // RN-16 RF-07: al editar no se cambia el CUIT; sin cambios no pide PIN.
+    const fila = cc.getByRole('listitem').filter({ hasText: CUENTA })
+    await fila.getByRole('button', { name: 'Editar' }).click()
+    await expect(cc.getByLabel('CUIT', { exact: true })).toBeDisabled()
+    await guardarSinCambios(page, cc)
+    await cc.getByRole('button', { name: 'Cancelar' }).click()
+    await expect(cc.getByLabel('CUIT', { exact: true })).toBeEnabled()
+  } finally {
+    const op = { headers: { Origin: ORIGEN }, data: { pin: PIN_E2E } }
+    for (const c of (await cuentas()).filter((c) => c.nombre === CUENTA)) {
+      await page.request.post(`/api/cuentas-cobro/${c.id}/baja`, op)
+    }
+    await page.request.post(`/api/cuits/${CUIT}/baja`, op)
+  }
+})
+
+// RF-40 RNF-12 RN-21: el redondeo se escribe en pesos y se guarda en centavos.
+test('configuracion: redondeo de precios desde la pantalla', async ({ page }) => {
+  await abrirEmparejada(page)
+  const original = (await seccion(page, 'flags')).valores.redondeo_precio_multiplo_centavos
+  await irAConfiguracion(page)
+  const op = region(page, 'Opciones')
+  const campo = op.getByTestId('flag-redondeo_precio_multiplo_centavos').getByRole('textbox')
+  const guardado = async () => (await seccion(page, 'flags')).valores.redondeo_precio_multiplo_centavos
+  const guardar = async (texto: string, centavos: number) => {
+    await campo.fill(texto)
+    await op.getByRole('button', { name: 'Guardar' }).click()
+    await confirmarPin(page)
+    await expect(dialogoPin(page)).toHaveCount(0)
+    await expect.poll(guardado).toBe(centavos)
+    await expect(op.getByRole('status')).toContainText('Guardado.')
+  }
+  try {
+    await guardar('12,50', 1250)
+    await guardar('0', 0)
+    await guardar('12,50', 1250)
+    for (const malo of ['-1', '1.000']) {
+      await campo.fill(malo)
+      await op.getByRole('button', { name: 'Guardar' }).click()
+      await expect(op.getByRole('alert')).toBeVisible()
+      await expect(dialogoPin(page)).toHaveCount(0)
+    }
+    expect(await guardado()).toBe(1250)
+    await guardar('50', 5000)
+    await page.reload()
+    await expect(campo).toHaveValue('50')
+  } finally {
+    const f = await seccion(page, 'flags')
+    const r = await page.request.put('/api/configuracion/flags', {
+      headers: { Origin: ORIGEN },
+      data: { huella: f.huella, pin: PIN_E2E, valores: { ...f.valores, redondeo_precio_multiplo_centavos: original } },
+    })
+    expect(r.status()).toBe(200)
+  }
+})

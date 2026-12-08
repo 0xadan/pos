@@ -316,6 +316,15 @@ func (r *Repositorio) InsertarCuenta(ctx context.Context, tx db.Ejecutor, d domi
 	return c, err
 }
 
+// CuentaTienePagos informa si algún pago se cobró en la cuenta (RN-16).
+func (*Repositorio) CuentaTienePagos(ctx context.Context, q db.Ejecutor, id int64) (bool, error) {
+	var hay bool
+	if err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pago WHERE cuenta_cobro_id = ?)`, id).Scan(&hay); err != nil {
+		return false, fmt.Errorf("pagos de la cuenta: %w", err)
+	}
+	return hay, nil
+}
+
 // ActualizarCuenta modifica los campos editables de una cuenta de cobro.
 func (r *Repositorio) ActualizarCuenta(ctx context.Context, tx db.Ejecutor, id int64, d dominio.DatosCuentaCobro, ahora time.Time) (dominio.CuentaCobro, error) {
 	res, err := tx.ExecContext(ctx, `

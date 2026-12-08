@@ -82,7 +82,9 @@ func (d Dependencias) validar() error {
 // cierre) no imprima ni abra dos veces. Riesgo aceptado: tras un reinicio o
 // una escritura parcial puede salir un ticket (o medio) de más.
 type Manejadores struct {
-	d      Dependencias
+	d Dependencias
+	// mu protege d.Comercio, d.Config y pulso, que cambian en caliente.
+	mu     sync.RWMutex
 	pulso  []byte
 	cajon  *manejador
 	ticket *manejador
@@ -106,6 +108,39 @@ func NuevosManejadores(d Dependencias) (*Manejadores, error) {
 	m.ticket = &manejador{m: m, objeto: ObjetoTicket, estado: nuevoEstado()}
 	m.caja = &manejador{m: m, objeto: ObjetoCaja, estado: nuevoEstado()}
 	return m, nil
+}
+
+// FijarComercio cambia el encabezado de los impresos siguientes (11.1).
+func (m *Manejadores) FijarComercio(c dominio.Comercio) error {
+	if err := c.Validar(); err != nil {
+		return fmt.Errorf("hardware: comercio.json: %w", err)
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.d.Comercio = c
+	return nil
+}
+
+// FijarConfig cambia el ancho y el pin del cajón de los envíos siguientes (RF-39).
+func (m *Manejadores) FijarConfig(c dominio.ConfigImpresora) error {
+	if err := c.Validar(); err != nil {
+		return fmt.Errorf("hardware: impresora.json: %w", err)
+	}
+	pulso, err := dominio.PulsoCajon(c.CajonPin)
+	if err != nil {
+		return fmt.Errorf("hardware: %w", err)
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.d.Config, m.pulso = c, pulso
+	return nil
+}
+
+// vigente es una foto de lo que cambia en caliente.
+func (m *Manejadores) vigente() (dominio.Comercio, int, []byte) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.d.Comercio, m.d.Config.Columnas, m.pulso
 }
 
 // Cajon es el manejador de CajonAperturaPedida.
@@ -245,19 +280,20 @@ func (e errPermanente) Error() string { return e.err.Error() }
 func (e errPermanente) Unwrap() error { return e.err }
 
 func (h *manejador) bytes(ctx context.Context, p pedido) ([]byte, error) {
+	comercio, columnas, pulso := h.m.vigente()
 	if h.objeto == ObjetoCajon {
-		return h.m.pulso, nil
+		return pulso, nil
 	}
 	if h.objeto == ObjetoCaja {
-		return h.bytesCaja(ctx, p)
+		return h.bytesCaja(ctx, p, comercio, columnas)
 	}
 	d, err := h.m.d.Fuente.DatosTicket(ctx, p.VentaID)
 	if err != nil {
 		return nil, fmt.Errorf("leer el ticket %d: %w", p.NumeroTicket, err)
 	}
-	d.Comercio = h.m.d.Comercio
+	d.Comercio = comercio
 	d.Reimpresion = p.Reimpresion
-	b, err := dominio.ImpresoTicket(d, h.m.d.Config.Columnas)
+	b, err := dominio.ImpresoTicket(d, columnas)
 	if err != nil {
 		return nil, errPermanente{fmt.Errorf("armar el ticket %d: %w", p.NumeroTicket, err)}
 	}
@@ -266,14 +302,13 @@ func (h *manejador) bytes(ctx context.Context, p pedido) ([]byte, error) {
 
 // bytesCaja arma el ticket interno o el cierre con la fuente de caja; el
 // comercio, el tipo de cierre y la marca de reimpresión salen del manejador.
-func (h *manejador) bytesCaja(ctx context.Context, p pedido) ([]byte, error) {
-	cols := h.m.d.Config.Columnas
+func (h *manejador) bytesCaja(ctx context.Context, p pedido, comercio dominio.Comercio, cols int) ([]byte, error) {
 	if p.Tipo == impresoMovimiento {
 		d, err := h.m.d.FuenteCaja.DatosMovimiento(ctx, p.MovimientoID)
 		if err != nil {
 			return nil, fmt.Errorf("leer el movimiento %d: %w", p.MovimientoID, err)
 		}
-		d.Comercio = h.m.d.Comercio
+		d.Comercio = comercio
 		b, err := dominio.ImpresoMovimiento(d, cols)
 		if err != nil {
 			return nil, errPermanente{fmt.Errorf("armar el movimiento %d: %w", p.MovimientoID, err)}
@@ -284,7 +319,7 @@ func (h *manejador) bytesCaja(ctx context.Context, p pedido) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("leer el cierre del turno %d: %w", p.TurnoID, err)
 	}
-	d.Comercio = h.m.d.Comercio
+	d.Comercio = comercio
 	d.Tipo = dominio.CierreX
 	if p.Tipo == impresoCierreZ {
 		d.Tipo = dominio.CierreZ

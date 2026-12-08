@@ -1,0 +1,148 @@
+<script lang="ts">
+  // Cuentas de cobro en modo Manual (RF-07), con PIN (RN-21). T-PC1-24.
+  import { mismaCuenta } from '../../lib/configuracionVista'
+  import type { crearAdminCuentas, CuentaCobro, CuitMonotributo, DatosCuenta } from '../../lib/cuentasApi'
+  import { CLASE_BOTON, CLASE_BOTON_SUAVE, CLASE_CAMPO, CLASE_SECCION, CLASE_TITULO, GUARDADO, SIN_CAMBIOS, mensajeDe, type PedirPin } from './comun'
+  import Resultado from './Resultado.svelte'
+
+  let {
+    admin,
+    cuentas,
+    cuits,
+    recargar,
+    pedirPin,
+  }: {
+    admin: ReturnType<typeof crearAdminCuentas>
+    cuentas: CuentaCobro[]
+    cuits: CuitMonotributo[]
+    recargar: () => Promise<void>
+    pedirPin: PedirPin
+  } = $props()
+
+  const vacia = () => ({
+    cuit: '',
+    tipo: 'MANUAL',
+    nombre: '',
+    alias: '',
+    cvu: '',
+    terminalId: null as string | null,
+    admiteTransferencia: false,
+    admiteQr: false,
+    admiteTarjeta: false,
+  })
+
+  let editando = $state<number | null>(null)
+  let form = $state(vacia())
+  let estado = $state('')
+  let error = $state('')
+
+  function limpiarForm(): void {
+    editando = null
+    form = vacia()
+  }
+
+  function editar(c: CuentaCobro): void {
+    editando = c.id
+    form = {
+      cuit: c.cuit,
+      tipo: c.tipo,
+      nombre: c.nombre,
+      alias: c.alias ?? '',
+      cvu: c.cvu ?? '',
+      terminalId: c.terminalId ?? null,
+      admiteTransferencia: c.admiteTransferencia,
+      admiteQr: c.admiteQr,
+      admiteTarjeta: c.admiteTarjeta,
+    }
+    estado = ''
+    error = ''
+  }
+
+  async function conPin(accion: (pin: string) => Promise<unknown>): Promise<boolean> {
+    estado = ''
+    error = ''
+    try {
+      if (!(await pedirPin(accion))) return false
+      await recargar()
+      estado = GUARDADO
+      return true
+    } catch (e) {
+      error = mensajeDe(e)
+      return false
+    }
+  }
+
+  async function enviar(ev: SubmitEvent): Promise<void> {
+    ev.preventDefault()
+    const d: DatosCuenta = {
+      ...form,
+      nombre: form.nombre.trim(),
+      alias: form.alias.trim() || null,
+      cvu: form.cvu.trim() || null,
+    }
+    const id = editando
+    const original = cuentas.find((c) => c.id === id)
+    if (original && mismaCuenta(original, d)) {
+      error = ''
+      estado = SIN_CAMBIOS
+      return
+    }
+    if (await conPin((pin) => (id === null ? admin.crearCuenta(d, pin) : admin.modificarCuenta(id, d, pin)))) limpiarForm()
+  }
+</script>
+
+<section class={CLASE_SECCION} aria-label="Cuentas de cobro">
+  <h2 class={CLASE_TITULO}>Cuentas de cobro</h2>
+  <ul class="mt-3 divide-y divide-slate-200">
+    {#each cuentas as c (c.id)}
+      <li class="flex items-center gap-3 py-2">
+        <span class="flex-1 font-medium">{c.nombre}</span>
+        <span class="font-mono text-sm">{c.cuit}</span>
+        {#if !c.activo}<span class="text-sm text-slate-500">dada de baja</span>{/if}
+        <button type="button" class={CLASE_BOTON_SUAVE} onclick={() => editar(c)}>Editar</button>
+        <button type="button" class={CLASE_BOTON_SUAVE} onclick={() => void conPin((pin) => admin.activarCuenta(c.id, !c.activo, pin))}>
+          {c.activo ? 'Dar de baja' : 'Reactivar'}
+        </button>
+      </li>
+    {/each}
+  </ul>
+  <form class="mt-3" onsubmit={enviar}>
+    <div class="grid gap-3 md:grid-cols-2">
+      <label class="block font-medium text-slate-700">
+        Nombre
+        <input class={CLASE_CAMPO} bind:value={form.nombre} />
+      </label>
+      <!-- label aparte: envolviendo el select, las opciones entran en el nombre. -->
+      <div class="font-medium text-slate-700">
+        <label for="cuenta-cuit">CUIT</label>
+        <select id="cuenta-cuit" class={CLASE_CAMPO} bind:value={form.cuit} disabled={editando !== null}>
+          <option value="">Elegí…</option>
+          {#each cuits.filter((c) => c.activo || c.cuit === form.cuit) as c (c.cuit)}
+            <option value={c.cuit}>{c.razonSocial} ({c.cuit})</option>
+          {/each}
+        </select>
+        {#if editando !== null}
+          <p class="text-sm text-slate-600">Para cambiar el CUIT, dala de baja y creá otra.</p>
+        {/if}
+      </div>
+      <label class="block font-medium text-slate-700">
+        Alias
+        <input class={CLASE_CAMPO} bind:value={form.alias} />
+      </label>
+      <label class="block font-medium text-slate-700">
+        CVU
+        <input class={CLASE_CAMPO} inputmode="numeric" bind:value={form.cvu} />
+      </label>
+    </div>
+    <div class="mt-3 flex flex-wrap items-center gap-5">
+      <label class="flex items-center gap-2"><input type="checkbox" class="size-5" bind:checked={form.admiteTransferencia} />Transferencia</label>
+      <label class="flex items-center gap-2"><input type="checkbox" class="size-5" bind:checked={form.admiteQr} />QR</label>
+      <label class="flex items-center gap-2"><input type="checkbox" class="size-5" bind:checked={form.admiteTarjeta} />Tarjeta</label>
+      <button type="submit" class={CLASE_BOTON}>{editando === null ? 'Agregar' : 'Guardar'}</button>
+      {#if editando !== null}
+        <button type="button" class={CLASE_BOTON_SUAVE} onclick={limpiarForm}>Cancelar</button>
+      {/if}
+    </div>
+  </form>
+  <Resultado {estado} {error} />
+</section>

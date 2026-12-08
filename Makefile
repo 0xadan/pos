@@ -8,9 +8,10 @@ BACKEND  := backend
 FRONTEND := frontend
 DIST     := $(CURDIR)/dist
 DEV_DATA := $(CURDIR)/.dev-data
+DEV_CONFIG := $(DEV_DATA)/config
 VERSION  ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
-.PHONY: help frontend-deps verificar-deps dev dev-backend dev-pin dev-ia-clave test test-e2e lint fmt build build-frontend build-tauri paquete-medicion
+.PHONY: help dev-config frontend-deps verificar-deps dev dev-backend dev-pin dev-ia-clave test test-e2e lint fmt build build-frontend build-tauri paquete-medicion
 
 help: ## Lista los objetivos disponibles
 	@grep -hE '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -21,17 +22,25 @@ frontend-deps: ## Instala las dependencias del frontend (versiones fijas del loc
 verificar-deps:
 	@test -d $(FRONTEND)/node_modules || { echo "Faltan las dependencias del frontend: corré make frontend-deps"; exit 1; }
 
+# Copia config/ a .dev-data/config: lo que se guarda desde la pantalla de
+# Configuración no toca el repo. No pisa los archivos que ya estén.
+dev-config:
+	@mkdir -p -m 0700 $(DEV_DATA)/secretos $(DEV_CONFIG)
+	@chmod 0700 $(DEV_DATA) $(DEV_DATA)/secretos
+	@for f in $(CURDIR)/config/*.json; do \
+		destino="$(DEV_CONFIG)/$$(basename "$$f")"; \
+		test -e "$$destino" || cp "$$f" "$$destino"; \
+	done
+
 dev: verificar-deps ## Backend (127.0.0.1:7070, datos en ./.dev-data, IA falsa) + Vite; entrar por http://127.0.0.1:5173/
 	@trap 'kill 0' EXIT INT TERM; \
 		$(MAKE) --no-print-directory dev-backend & \
 		cd $(FRONTEND) && pnpm dev
 
-dev-backend: ## Solo el backend en modo desarrollo (datos en ./.dev-data, config del repo, IA, impresora y EAN falsos, 127.0.0.1:7070)
-	@mkdir -p -m 0700 $(DEV_DATA)/secretos
-	@chmod 0700 $(DEV_DATA) $(DEV_DATA)/secretos
+dev-backend: dev-config ## Solo el backend en modo desarrollo (datos en ./.dev-data, copia de config/, IA, impresora y EAN falsos, 127.0.0.1:7070)
 	cd $(BACKEND) && \
 		POS_DIR_DATOS=$(DEV_DATA) \
-		POS_DIR_CONFIG=$(CURDIR)/config \
+		POS_DIR_CONFIG=$(DEV_CONFIG) \
 		POS_LOG_FORMATO=texto \
 		POS_LOG_NIVEL=debug \
 		POS_LLM=falso \
@@ -39,22 +48,18 @@ dev-backend: ## Solo el backend en modo desarrollo (datos en ./.dev-data, config
 		POS_EAN=falso \
 		go run ./cmd/server
 
-dev-pin: ## Carga el PIN del Dueño en ./.dev-data (pide el PIN dos veces, sin eco)
-	@mkdir -p -m 0700 $(DEV_DATA)/secretos
-	@chmod 0700 $(DEV_DATA) $(DEV_DATA)/secretos
+dev-pin: dev-config ## Carga el PIN del Dueño en ./.dev-data (pide el PIN dos veces, sin eco)
 	cd $(BACKEND) && \
 		POS_DIR_DATOS=$(DEV_DATA) \
-		POS_DIR_CONFIG=$(CURDIR)/config \
+		POS_DIR_CONFIG=$(DEV_CONFIG) \
 		POS_LOG_FORMATO=texto \
 		POS_LOG_NIVEL=info \
 		go run ./cmd/server dueno-pin
 
-dev-ia-clave: ## Carga la clave de la IA en ./.dev-data (pide clave y PIN, sin eco; ARGS=borrar para borrarla)
-	@mkdir -p -m 0700 $(DEV_DATA)/secretos
-	@chmod 0700 $(DEV_DATA) $(DEV_DATA)/secretos
+dev-ia-clave: dev-config ## Carga la clave de la IA en ./.dev-data (pide clave y PIN, sin eco; ARGS=borrar para borrarla)
 	cd $(BACKEND) && \
 		POS_DIR_DATOS=$(DEV_DATA) \
-		POS_DIR_CONFIG=$(CURDIR)/config \
+		POS_DIR_CONFIG=$(DEV_CONFIG) \
 		POS_LOG_FORMATO=texto \
 		POS_LOG_NIVEL=info \
 		go run ./cmd/server llm-clave $(ARGS)

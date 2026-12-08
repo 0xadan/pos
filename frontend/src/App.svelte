@@ -7,6 +7,7 @@
   import CajaPC from './views/CajaPC.svelte'
   import Clientes from './views/Clientes.svelte'
   import Compras from './views/Compras.svelte'
+  import Configuracion from './views/Configuracion.svelte'
   import Emparejar from './views/Emparejar.svelte'
   import Productos from './views/Productos.svelte'
   import PruebaRam from './views/PruebaRam.svelte'
@@ -61,6 +62,8 @@
       <Productos />
     {:else if ruta.actual === 'compras'}
       <Compras />
+    {:else if ruta.actual === 'configuracion'}
+      <Configuracion />
     {:else}
       <CajaPC />
     {/if}

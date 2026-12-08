@@ -26,67 +26,108 @@ type comercioJSON struct {
 }
 
 // CargarConfigImpresora lee config/impresora.json. Sin archivo, devuelve
-// dominio.ConfigImpresoraPorDefecto. Es estricta: un campo desconocido,
-// faltante o null, datos después del objeto o un valor inválido dan error
-// (y el valor cero). RF-39 RNF-05.
+// dominio.ConfigImpresoraPorDefecto. Es estricta (ver
+// DecodificarConfigImpresora). RF-39 RNF-05.
 func CargarConfigImpresora(ruta string) (dominio.ConfigImpresora, error) {
-	var cj impresoraJSON
-	existe, err := decodificarEstricto(ruta, &cj)
+	b, err := os.ReadFile(ruta)
+	if errors.Is(err, fs.ErrNotExist) {
+		return dominio.ConfigImpresoraPorDefecto(), nil
+	}
 	if err != nil {
 		return dominio.ConfigImpresora{}, fmt.Errorf("config impresora: %w", err)
 	}
-	if !existe {
-		return dominio.ConfigImpresoraPorDefecto(), nil
-	}
-	if cj.Columnas == nil || cj.CajonPin == nil {
-		return dominio.ConfigImpresora{}, fmt.Errorf("config impresora %s: faltan campos o hay campos nulos", ruta)
-	}
-	c := dominio.ConfigImpresora{Columnas: *cj.Columnas, CajonPin: *cj.CajonPin}
-	if err := c.Validar(); err != nil {
+	c, err := DecodificarConfigImpresora(b)
+	if err != nil {
 		return dominio.ConfigImpresora{}, fmt.Errorf("config impresora %s: %w", ruta, err)
 	}
 	return c, nil
+}
+
+// DecodificarConfigImpresora valida el contenido: un campo desconocido,
+// faltante o null, datos después del objeto o un valor inválido dan error (y
+// el valor cero).
+func DecodificarConfigImpresora(b []byte) (dominio.ConfigImpresora, error) {
+	var cj impresoraJSON
+	if err := decodificarEstricto(b, &cj); err != nil {
+		return dominio.ConfigImpresora{}, err
+	}
+	if cj.Columnas == nil || cj.CajonPin == nil {
+		return dominio.ConfigImpresora{}, errors.New("faltan campos o hay campos nulos")
+	}
+	c := dominio.ConfigImpresora{Columnas: *cj.Columnas, CajonPin: *cj.CajonPin}
+	if err := c.Validar(); err != nil {
+		return dominio.ConfigImpresora{}, err
+	}
+	return c, nil
+}
+
+// SerializarConfigImpresora arma impresora.json, si la configuración es válida.
+func SerializarConfigImpresora(c dominio.ConfigImpresora) ([]byte, error) {
+	if err := c.Validar(); err != nil {
+		return nil, err
+	}
+	return serializar(impresoraJSON{Columnas: &c.Columnas, CajonPin: &c.CajonPin})
 }
 
 // CargarComercio lee config/comercio.json. Sin archivo, devuelve el comercio
 // vacío (sin encabezado). Estricta como CargarConfigImpresora; un texto vacío
 // es válido. 11.1.
 func CargarComercio(ruta string) (dominio.Comercio, error) {
-	var cj comercioJSON
-	existe, err := decodificarEstricto(ruta, &cj)
+	b, err := os.ReadFile(ruta)
+	if errors.Is(err, fs.ErrNotExist) {
+		return dominio.Comercio{}, nil
+	}
 	if err != nil {
 		return dominio.Comercio{}, fmt.Errorf("config comercio: %w", err)
 	}
-	if !existe {
-		return dominio.Comercio{}, nil
-	}
-	if cj.NombreFantasia == nil || cj.Direccion == nil || cj.Telefono == nil {
-		return dominio.Comercio{}, fmt.Errorf("config comercio %s: faltan campos o hay campos nulos", ruta)
-	}
-	c := dominio.Comercio{NombreFantasia: *cj.NombreFantasia, Direccion: *cj.Direccion, Telefono: *cj.Telefono}
-	if err := c.Validar(); err != nil {
+	c, err := DecodificarComercio(b)
+	if err != nil {
 		return dominio.Comercio{}, fmt.Errorf("config comercio %s: %w", ruta, err)
 	}
 	return c, nil
 }
 
-// decodificarEstricto lee un objeto JSON sin campos desconocidos ni datos de
-// más. Devuelve false (sin error) si el archivo no existe.
-func decodificarEstricto(ruta string, destino any) (bool, error) {
-	b, err := os.ReadFile(ruta)
-	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil
+// DecodificarComercio valida el contenido de comercio.json.
+func DecodificarComercio(b []byte) (dominio.Comercio, error) {
+	var cj comercioJSON
+	if err := decodificarEstricto(b, &cj); err != nil {
+		return dominio.Comercio{}, err
 	}
+	if cj.NombreFantasia == nil || cj.Direccion == nil || cj.Telefono == nil {
+		return dominio.Comercio{}, errors.New("faltan campos o hay campos nulos")
+	}
+	c := dominio.Comercio{NombreFantasia: *cj.NombreFantasia, Direccion: *cj.Direccion, Telefono: *cj.Telefono}
+	if err := c.Validar(); err != nil {
+		return dominio.Comercio{}, err
+	}
+	return c, nil
+}
+
+// SerializarComercio arma comercio.json, si los datos son válidos.
+func SerializarComercio(c dominio.Comercio) ([]byte, error) {
+	if err := c.Validar(); err != nil {
+		return nil, err
+	}
+	return serializar(comercioJSON{NombreFantasia: &c.NombreFantasia, Direccion: &c.Direccion, Telefono: &c.Telefono})
+}
+
+func serializar(v any) ([]byte, error) {
+	b, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
-		return false, err
+		return nil, err
 	}
+	return append(b, '\n'), nil
+}
+
+// decodificarEstricto lee un objeto JSON sin campos desconocidos ni datos de más.
+func decodificarEstricto(b []byte, destino any) error {
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(destino); err != nil {
-		return false, fmt.Errorf("%s: %w", ruta, err)
+		return err
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return false, fmt.Errorf("%s: datos después del objeto", ruta)
+		return errors.New("datos después del objeto")
 	}
-	return true, nil
+	return nil
 }

@@ -337,3 +337,61 @@ func TestPagos_TerminalManualYFalsaYCrudPIN(t *testing.T) {
 		t.Errorf("el PIN apareció en logs: %s", a.logBuf.String())
 	}
 }
+
+// cuentaDePrueba da de alta dos CUITs y una cuenta del primero.
+func cuentaDePrueba(a *apiPagos) (ruta string, cuerpo func(cuit, nombre, pin string) string) {
+	a.t.Helper()
+	for _, c := range []string{cuitValido, "27123456780"} {
+		a.post("/api/cuits", fmt.Sprintf(`{"cuit":%q,"razon_social":"X","pin":%q}`, c, pinPrueba)).quiere(a.t, http.StatusCreated)
+	}
+	cuerpo = func(cuit, nombre, pin string) string {
+		return fmt.Sprintf(`{"cuit":%q,"tipo":"MANUAL","nombre":%q,"alias":"mi.alias","admite_qr":true,"pin":%q}`, cuit, nombre, pin)
+	}
+	r := a.post("/api/cuentas-cobro", cuerpo(cuitValido, "Mostrador", pinPrueba)).quiere(a.t, http.StatusCreated)
+	var resp struct {
+		Cuenta struct {
+			ID int64 `json:"id"`
+		} `json:"cuenta"`
+	}
+	if err := json.Unmarshal(r.cuerpo, &resp); err != nil {
+		a.t.Fatal(err)
+	}
+	return fmt.Sprintf("/api/cuentas-cobro/%d", resp.Cuenta.ID), cuerpo
+}
+
+// RN-21: guardar una cuenta sin cambios no pide PIN ni audita.
+func TestPagos_ModificarCuentaSinCambios_RN21(t *testing.T) {
+	a := nuevaAPIPagos(t)
+	ruta, cuerpo := cuentaDePrueba(a)
+	const q = "SELECT count(*) FROM log_auditoria"
+	antes := a.contar(q)
+	a.put(ruta, cuerpo(cuitValido, " Mostrador ", "")).quiere(t, http.StatusOK)
+	if n := a.contar(q); n != antes {
+		t.Errorf("auditoría: %d filas nuevas", n-antes)
+	}
+}
+
+// RN-16: con pagos, el CUIT de la cuenta no cambia; el resto sí.
+func TestPagos_CuitConPagosNoCambia_RN16(t *testing.T) {
+	a := nuevaAPIPagos(t)
+	ruta, cuerpo := cuentaDePrueba(a)
+	conn := a.base.Escritor() // una sola conexión: el PRAGMA le queda
+	for _, q := range []string{
+		"PRAGMA foreign_keys = OFF",
+		`INSERT INTO pago (venta_id, turno_id, cuenta_cobro_id, medio, monto_centavos, vuelto_centavos, estado, created_at)
+			VALUES (1, 1, 1, 'QR', 100, 0, 'APROBADO', '2026-12-07T15:00:00.000Z')`,
+		"PRAGMA foreign_keys = ON",
+	} {
+		if _, err := conn.ExecContext(t.Context(), q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	r := a.put(ruta, cuerpo("27123456780", "Mostrador", pinPrueba)).quiere(t, http.StatusBadRequest)
+	if cod := r.codigoError(t); cod != "datos_invalidos" {
+		t.Errorf("código = %s", cod)
+	}
+	if n := a.contar("SELECT count(*) FROM cuenta_cobro WHERE cuit = ?", cuitValido); n != 1 {
+		t.Error("el CUIT cambió")
+	}
+	a.put(ruta, cuerpo(cuitValido, "Otro nombre", pinPrueba)).quiere(t, http.StatusOK)
+}

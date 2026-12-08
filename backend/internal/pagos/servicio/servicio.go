@@ -7,6 +7,7 @@ package servicio
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"time"
 
@@ -49,6 +50,7 @@ type Repositorio interface {
 	ListarCuentas(ctx context.Context, q db.Ejecutor, incluirBajas bool, medio string) ([]dominio.CuentaCobro, error)
 	ObtenerCuenta(ctx context.Context, q db.Ejecutor, id int64) (dominio.CuentaCobro, bool, error)
 	InsertarCuenta(ctx context.Context, tx db.Ejecutor, d dominio.DatosCuentaCobro, ahora time.Time) (dominio.CuentaCobro, error)
+	CuentaTienePagos(ctx context.Context, q db.Ejecutor, id int64) (bool, error)
 	ActualizarCuenta(ctx context.Context, tx db.Ejecutor, id int64, d dominio.DatosCuentaCobro, ahora time.Time) (dominio.CuentaCobro, error)
 	CambiarEstadoCuenta(ctx context.Context, tx db.Ejecutor, id int64, activo bool, ahora time.Time) (dominio.CuentaCobro, error)
 }
@@ -386,11 +388,32 @@ func (s *Servicio) ModificarCuenta(ctx context.Context, id int64, d dominio.Dato
 	if err != nil {
 		return dominio.CuentaCobro{}, err
 	}
+	// controlarCuit rechaza mover a otro CUIT una cuenta con cobros (RN-16).
+	controlarCuit := func(q db.Ejecutor, actual dominio.CuentaCobro) error {
+		if actual.CUIT == limpio.CUIT {
+			return nil
+		}
+		hay, err := s.repo.CuentaTienePagos(ctx, q, id)
+		if err == nil && hay {
+			err = dominio.ErrCuentaConCobros
+		}
+		return err
+	}
+	var actual dominio.CuentaCobro
+	sinCambios := false
 	if err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
-		if _, ok, err := s.repo.ObtenerCuenta(ctx, q, id); err != nil {
+		var ok bool
+		var err error
+		if actual, ok, err = s.repo.ObtenerCuenta(ctx, q, id); err != nil {
 			return err
 		} else if !ok {
 			return dominio.ErrCuentaNoExiste
+		}
+		if sinCambios = reflect.DeepEqual(actual.DatosCuentaCobro, limpio); sinCambios {
+			return nil
+		}
+		if err := controlarCuit(q, actual); err != nil {
+			return err
 		}
 		c, ok, err := s.repo.ObtenerCuit(ctx, q, limpio.CUIT)
 		if err != nil {
@@ -406,6 +429,9 @@ func (s *Servicio) ModificarCuenta(ctx context.Context, id int64, d dominio.Dato
 	}); err != nil {
 		return dominio.CuentaCobro{}, err
 	}
+	if sinCambios { // no pide PIN ni audita
+		return actual, nil
+	}
 
 	disp, operadorID, duenoID, err := s.verificarPIN(ctx, pin, "Ingresá el PIN del Dueño para modificar la cuenta de cobro.")
 	if err != nil {
@@ -414,7 +440,16 @@ func (s *Servicio) ModificarCuenta(ctx context.Context, id int64, d dominio.Dato
 
 	var mod dominio.CuentaCobro
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
-		var err error
+		vigente, ok, err := s.repo.ObtenerCuenta(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return dominio.ErrCuentaNoExiste
+		}
+		if err := controlarCuit(tx, vigente); err != nil {
+			return err
+		}
 		mod, err = s.repo.ActualizarCuenta(ctx, tx, id, limpio, s.ahora())
 		if err != nil {
 			return err

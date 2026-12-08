@@ -73,3 +73,65 @@ export function crearClienteCuentas(api: Api): ClienteCuentasApi {
     },
   }
 }
+
+// Altas, cambios y bajas desde Configuración (RF-07, RN-21), con PIN. T-PC1-24.
+export interface CuitMonotributo {
+  cuit: string
+  razonSocial: string
+  activo: boolean
+}
+
+export interface DatosCuenta {
+  cuit: string
+  tipo: string
+  nombre: string
+  alias: string | null
+  cvu: string | null
+  terminalId: string | null
+  admiteTransferencia: boolean
+  admiteQr: boolean
+  admiteTarjeta: boolean
+}
+
+export function crearAdminCuentas(api: Api) {
+  const cuerpo = (d: DatosCuenta, pin: string) => ({
+    cuit: d.cuit,
+    tipo: d.tipo,
+    nombre: d.nombre,
+    alias: d.alias,
+    cvu: d.cvu,
+    terminal_id: d.terminalId,
+    admite_transferencia: d.admiteTransferencia,
+    admite_qr: d.admiteQr,
+    admite_tarjeta: d.admiteTarjeta,
+    pin,
+  })
+  const rutaCuit = (cuit: string) => `/api/cuits/${encodeURIComponent(cuit)}`
+  return {
+    async listarCuits(): Promise<CuitMonotributo[]> {
+      const r = await api.pedir<{ cuits: Array<{ cuit: string; razon_social: string; activo: boolean }> }>(
+        'GET',
+        '/api/cuits?incluir_bajas=1',
+      )
+      return (r.cuits ?? []).map((c) => ({ cuit: c.cuit, razonSocial: c.razon_social, activo: c.activo }))
+    },
+    async crearCuit(cuit: string, razonSocial: string, pin: string): Promise<void> {
+      await api.pedir('POST', '/api/cuits', { cuit, razon_social: razonSocial, pin })
+    },
+    async modificarCuit(cuit: string, razonSocial: string, pin: string): Promise<void> {
+      await api.pedir('PUT', rutaCuit(cuit), { razon_social: razonSocial, pin })
+    },
+    async activarCuit(cuit: string, activo: boolean, pin: string): Promise<void> {
+      await api.pedir('POST', `${rutaCuit(cuit)}/${activo ? 'reactivar' : 'baja'}`, { pin })
+    },
+    async crearCuenta(d: DatosCuenta, pin: string): Promise<void> {
+      await api.pedir('POST', '/api/cuentas-cobro', cuerpo(d, pin))
+    },
+    async modificarCuenta(id: number, d: DatosCuenta, pin: string): Promise<void> {
+      await api.pedir('PUT', `/api/cuentas-cobro/${id}`, cuerpo(d, pin))
+    },
+    async activarCuenta(id: number, activo: boolean, pin: string): Promise<void> {
+      await api.pedir('POST', `/api/cuentas-cobro/${id}/${activo ? 'reactivar' : 'baja'}`, { pin })
+    },
+  }
+}

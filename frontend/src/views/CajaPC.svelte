@@ -55,7 +55,7 @@
     TipoAjuste,
   } from '../lib/ticket'
   import { busqueda as buscador, clienteBusqueda } from '../stores/busqueda.svelte'
-  import { conexion } from '../stores/conexion.svelte'
+  import { avisos, conexion } from '../stores/conexion.svelte'
   import { espera } from '../stores/espera.svelte'
   import { impresora } from '../stores/impresora.svelte'
   import { panel } from '../stores/panel.svelte'
@@ -151,7 +151,6 @@
   let fiadoHabilitado = $state(true)
   let impresionModo = $state<ImpresionModo>('preguntar')
   let impresionDefault = $state<ImpresionDefault>('no_imprimir')
-  let featuresCargado = false
   let clienteAbierto = $state(false)
   let clienteError: string | null = $state(null)
   let modalClienteRef: { moverSeleccion(delta: -1 | 1): void; confirmar(): Promise<void> } | undefined = $state()
@@ -329,7 +328,6 @@
         fiadoHabilitado = f.fiadoEnabled
         impresionModo = f.impresionModo
         impresionDefault = f.impresionDefault
-        featuresCargado = true
       })
       .catch(() => {})
   }
@@ -364,13 +362,21 @@
     })
   })
 
-  // Si el mapa o los features no cargaron, se reintentan cuando vuelve la conexión en vivo.
+  // Otra pantalla guardó la Configuración: se releen los features (T-PC1-24).
+  let avisoPrevio = avisos.configuracion
+  $effect(() => {
+    if (avisos.configuracion === avisoPrevio) return
+    avisoPrevio = avisos.configuracion
+    cargarFeatures()
+  })
+
+  // Al volver la conexión en vivo se releen los features y lo que no cargó.
   let conexionPrevia = conexion.estado
   $effect(() => {
     const e = conexion.estado
     if (e === 'conectado' && conexionPrevia !== 'conectado') {
       if (teclado.estado.carga === 'error') void teclado.cargar()
-      if (!featuresCargado) cargarFeatures()
+      cargarFeatures()
       if (!cuentasCargadas) cargarCuentasCobro()
     }
     conexionPrevia = e
@@ -1432,6 +1438,13 @@
       tabindex="-1"
     >
       Compras
+    </a>
+    <a
+      class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-50"
+      href="#/configuracion"
+      tabindex="-1"
+    >
+      Configuración
     </a>
   </div>
   <div class="flex items-center gap-4">

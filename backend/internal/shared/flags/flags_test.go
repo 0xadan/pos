@@ -130,7 +130,9 @@ func TestFeatures_StructCoincideCon105(t *testing.T) {
 	}
 }
 
-// RNF-10 10.5: la copia literal de 10.5 y config/features.json del repo cargan con esos valores.
+// RNF-10 10.5: la copia literal de 10.5 y config/features.json del repo cargan
+// con esos valores, salvo el redondeo de precios que el Dueño fijó en $50
+// para el local (RF-40, commit e808216).
 func TestFeaturesRepo(t *testing.T) {
 	t.Run("copia de 10.5", func(t *testing.T) {
 		f, err := flags.Cargar(escribir(t, []byte(features105)))
@@ -149,7 +151,9 @@ func TestFeaturesRepo(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Cargar(%s): %v", ruta, err)
 		}
-		compararCampos(t, f, esperado105)
+		quiero := esperado105
+		quiero.RedondeoPrecioMultiploCentavos = 5000
+		compararCampos(t, f, quiero)
 	})
 }
 

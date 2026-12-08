@@ -17,11 +17,12 @@ import (
 const (
 	AccionPINRechazado        = "PIN_RECHAZADO"
 	AccionPINDuenoConfigurado = "PIN_DUENO_CONFIGURADO"
+	AccionPINDuenoCambiado    = "PIN_DUENO_CAMBIADO"
 )
 
 // Acciones devuelve el catálogo de este paquete para auditoria.NuevoServicio.
 func Acciones() []string {
-	return []string{AccionPINRechazado, AccionPINDuenoConfigurado}
+	return []string{AccionPINRechazado, AccionPINDuenoConfigurado, AccionPINDuenoCambiado}
 }
 
 // Valores de la tabla usuario.
@@ -163,7 +164,7 @@ func (s *Servicio) AsegurarDueno(ctx context.Context) (Usuario, bool, error) {
 
 // FijarPINDueno guarda el primer PIN del Dueño y audita
 // PIN_DUENO_CONFIGURADO en la misma transacción. Si ya hay PIN, da
-// ErrPINYaConfigurado sin tocar nada (el cambio llega en T-PC1-24). Un Dueño
+// ErrPINYaConfigurado sin tocar nada (para cambiarlo, CambiarPINDueno). Un Dueño
 // inactivo (activo = 0) cuenta como que no hay Dueño: ErrSinDueno.
 func (s *Servicio) FijarPINDueno(ctx context.Context, pin registro.Secreto, dispositivoID int64) error {
 	if err := ValidarFormatoPIN(pin); err != nil {
@@ -213,6 +214,54 @@ func (s *Servicio) FijarPINDueno(ctx context.Context, pin registro.Secreto, disp
 			UsuarioID:     id,
 			DispositivoID: dispositivoID,
 			Accion:        AccionPINDuenoConfigurado,
+			Entidad:       entidadAudito,
+			EntidadID:     &id,
+		})
+		return err
+	})
+}
+
+// CambiarPINDueno reemplaza el PIN del Dueño y audita PIN_DUENO_CAMBIADO en
+// la misma transacción (RF-26, RN-21). El PIN actual se verifica con
+// RequierePIN (un rechazo queda auditado).
+func (s *Servicio) CambiarPINDueno(ctx context.Context, actual, nuevo registro.Secreto, dispositivoID int64) error {
+	if err := ValidarFormatoPIN(nuevo); err != nil {
+		return err
+	}
+	previo, err := leerDueno(ctx, s.base.Lector())
+	if err != nil {
+		return err
+	}
+	if _, err := s.RequierePIN(ctx, Solicitud{
+		Accion: AccionPINDuenoCambiado, OperadorID: previo.ID, DispositivoID: dispositivoID, PIN: actual,
+	}); err != nil {
+		return err
+	}
+	// Argon2 fuera de la transacción: no retiene la conexión de escritura.
+	phc, err := s.hash.Hashear(nuevo)
+	if err != nil {
+		return err
+	}
+	return s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		// La condición sobre el hash anterior evita pisar un cambio simultáneo.
+		r, err := tx.ExecContext(ctx, `UPDATE usuario SET pin_hash = ?, updated_at = ?
+			WHERE id = ? AND pin_hash = ? AND activo = 1`, phc, db.Fecha(s.reloj.Ahora()), previo.ID, previo.pinHash)
+		if err != nil {
+			return fmt.Errorf("cambiar el PIN del Dueño: %w", err)
+		}
+		n, err := r.RowsAffected()
+		if err != nil {
+			return fmt.Errorf("cambiar el PIN del Dueño: %w", err)
+		}
+		if n != 1 {
+			return ErrPINIncorrecto
+		}
+		id := previo.ID
+		_, err = s.aud.Registrar(ctx, tx, auditoria.Entrada{
+			UsuarioID:     id,
+			AutorizadoPor: &id,
+			DispositivoID: dispositivoID,
+			Accion:        AccionPINDuenoCambiado,
 			Entidad:       entidadAudito,
 			EntidadID:     &id,
 		})

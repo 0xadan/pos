@@ -411,7 +411,8 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 			return err
 		}
 
-		imprimir := dominio.ResolverImpresion(s.impresionModo, s.impresionDefault, p.Imprimir)
+		modo, porDefecto := s.impresion()
+		imprimir := dominio.ResolverImpresion(modo, porDefecto, p.Imprimir)
 		confirmadaEn := v.FechaHora.UTC()
 		if _, err := s.outbox.Publicar(ctx, tx, EventoVentaConfirmada, payloadVentaConfirmada{
 			VentaID:        v.ID,

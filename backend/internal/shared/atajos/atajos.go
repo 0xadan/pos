@@ -15,7 +15,7 @@ import (
 // Versión del formato de atajos.json.
 const versionFormato = "1"
 
-// Rango válido de lector_umbral_ms (10.5).
+// Rango válido de lector_umbral_ms al cargar (10.5).
 const (
 	UmbralMinMs = 1
 	UmbralMaxMs = 500
@@ -51,6 +51,13 @@ func PorDefecto() Mapa {
 	return armar(teclas)
 }
 
+// delTexto son teclas del campo de texto o del modal: no sirven en los modos
+// global y búsqueda (RN-15, CP-46).
+var delTexto = []string{"Espacio", "Supr", "↑", "↓"}
+
+// nombre es la acción como se lee en la ayuda, con su id de atajos.json.
+func nombre(a Accion) string { return fmt.Sprintf("«%s» [%s]", a.Descripcion, a.ID) }
+
 // armar junta el catálogo con las teclas dadas (una por acción).
 func armar(teclas map[string]string) Mapa {
 	out := make([]Atajo, 0, len(catalogo))
@@ -83,14 +90,41 @@ func Cargar(ruta string) (Mapa, error) {
 	if err != nil {
 		return Mapa{}, fmt.Errorf("atajos: %w", err)
 	}
-	teclas, err := decodificar(b)
+	teclas, err := Decodificar(b)
 	if err != nil {
 		return Mapa{}, fmt.Errorf("atajos %s: %w", ruta, err)
 	}
-	if err := validar(teclas); err != nil {
-		return Mapa{}, fmt.Errorf("atajos %s: %w", ruta, err)
-	}
 	return armar(teclas), nil
+}
+
+// Decodificar lee y valida el contenido de atajos.json.
+func Decodificar(b []byte) (map[string]string, error) {
+	teclas, err := decodificar(b)
+	if err != nil {
+		return nil, err
+	}
+	if err := validar(teclas); err != nil {
+		return nil, err
+	}
+	return teclas, nil
+}
+
+// Validar revisa {acción: tecla} con las reglas de la carga (CP-46).
+func Validar(teclas map[string]string) error {
+	_, err := Serializar(teclas)
+	return err
+}
+
+// Serializar arma atajos.json con las teclas dadas, si son válidas.
+func Serializar(teclas map[string]string) ([]byte, error) {
+	b, err := json.MarshalIndent(map[string]any{"version": 1, "teclas": teclas}, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	if _, err := Decodificar(b); err != nil {
+		return nil, err
+	}
+	return append(b, '\n'), nil
 }
 
 // decodificar lee la forma del archivo y devuelve {acción: tecla} con
@@ -164,17 +198,19 @@ func validar(teclas map[string]string) error {
 		tecla := teclas[a.ID]
 		switch {
 		case slices.Contains(fijas, tecla):
-			return fmt.Errorf("%s: %q es una tecla fija y no se reasigna", a.ID, tecla)
+			return fmt.Errorf("%s: %q es una tecla fija y no se reasigna", nombre(a), tecla)
 		case slices.Contains(bloqueadas, tecla):
-			return fmt.Errorf("%s: %q está bloqueada", a.ID, tecla)
+			return fmt.Errorf("%s: %q está bloqueada", nombre(a), tecla)
 		case slices.Contains(eliminadas, tecla):
-			return fmt.Errorf("%s: %q es una tecla eliminada", a.ID, tecla)
+			return fmt.Errorf("%s: %q es una tecla eliminada", nombre(a), tecla)
 		case slices.Contains(reservadas, tecla):
-			return fmt.Errorf("%s: %q está reservada", a.ID, tecla)
+			return fmt.Errorf("%s: %q está reservada", nombre(a), tecla)
 		case !teclaValida.MatchString(tecla):
-			return fmt.Errorf("%s: %q no es una tecla válida", a.ID, tecla)
+			return fmt.Errorf("%s: %q no es una tecla válida", nombre(a), tecla)
 		case (a.Modo == ModoBusqueda || a.Modo == ModoGlobal) && letraSola.MatchString(tecla):
-			return fmt.Errorf("%s: en el modo %s una letra sola escribe; usá Alt o una F", a.ID, a.Modo)
+			return fmt.Errorf("%s: en el modo %s una letra sola escribe; usá Alt o una F", nombre(a), a.Modo)
+		case (a.Modo == ModoBusqueda || a.Modo == ModoGlobal) && slices.Contains(delTexto, tecla):
+			return fmt.Errorf("%s: en el modo %s, %q se usa para escribir o moverse; usá Alt o una F", nombre(a), a.Modo, tecla)
 		}
 	}
 	for i, a := range catalogo {
@@ -183,7 +219,7 @@ func validar(teclas map[string]string) error {
 				continue
 			}
 			if a.Modo == b.Modo || a.Modo == ModoGlobal || b.Modo == ModoGlobal {
-				return fmt.Errorf("%s y %s usan la misma tecla %q", b.ID, a.ID, teclas[a.ID])
+				return fmt.Errorf("%s y %s usan la misma tecla %q", nombre(b), nombre(a), teclas[a.ID])
 			}
 		}
 	}

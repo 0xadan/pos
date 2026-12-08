@@ -107,6 +107,10 @@ func estadoDe(codigo string) int {
 		return http.StatusBadRequest
 	case dominio.CodigoNoExiste:
 		return http.StatusNotFound
+	case dominio.ErrPINFormato.Codigo:
+		return http.StatusBadRequest
+	case dominio.ErrPINIncorrecto.Codigo:
+		return http.StatusForbidden
 	case dominio.CodigoArchivoMuyGrande:
 		return http.StatusRequestEntityTooLarge
 	default:

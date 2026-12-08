@@ -1,6 +1,7 @@
 package hardware
 
 import (
+	"pos/backend/internal/hardware/dominio"
 	"pos/backend/internal/hardware/servicio"
 	"pos/backend/internal/shared/outbox"
 )
@@ -19,6 +20,12 @@ func Nuevo(d servicio.Dependencias) (*Modulo, error) {
 	}
 	return &Modulo{man: m}, nil
 }
+
+// FijarComercio cambia el encabezado de los impresos sin reiniciar.
+func (m *Modulo) FijarComercio(c dominio.Comercio) error { return m.man.FijarComercio(c) }
+
+// FijarConfig cambia ancho y pin del cajón sin reiniciar (RF-39).
+func (m *Modulo) FijarConfig(c dominio.ConfigImpresora) error { return m.man.FijarConfig(c) }
 
 // Registrar asocia los manejadores a sus eventos, con el tope de respaldo
 // (la ventana corta antes). Se llama antes de RecuperarHuerfanos.

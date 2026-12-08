@@ -35,7 +35,13 @@ CGO_ENABLED=0 go build -tags e2e -o "$tmp/pos-server-e2e" ./cmd/server
 # e2e-semilla exige que el último segmento de POS_DIR_DATOS empiece con pos-e2e.
 mkdir -p -m 0700 "$tmp/pos-e2e-datos/secretos"
 export POS_DIR_DATOS="$tmp/pos-e2e-datos"
-export POS_DIR_CONFIG="$raiz/config"
+# Copia de config/: lo que se guarde desde la pantalla no toca el repo. Las
+# specs de precios suponen que no hay redondeo (RF-40).
+mkdir -p "$tmp/config"
+cp "$raiz"/config/*.json "$tmp/config/"
+sed -i 's/\("redondeo_precio_multiplo_centavos": *\)[0-9]*/\10/' "$tmp/config/features.json"
+grep -q '"redondeo_precio_multiplo_centavos": *0\b' "$tmp/config/features.json"
+export POS_DIR_CONFIG="$tmp/config"
 export POS_DIRECCION="127.0.0.1:7171"
 export POS_LOG_FORMATO=texto
 export POS_LOG_NIVEL=warn

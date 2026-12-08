@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync/atomic"
 
 	"pos/backend/internal/hardware/dominio"
 )
@@ -14,7 +15,16 @@ import (
 // cajón. RF-15.
 type ImpresoraEtiquetas struct {
 	imp      Impresora
-	columnas int
+	columnas atomic.Int64
+}
+
+// FijarConfig cambia el ancho de las etiquetas siguientes (RF-39).
+func (e *ImpresoraEtiquetas) FijarConfig(cfg dominio.ConfigImpresora) error {
+	if err := cfg.Validar(); err != nil {
+		return err
+	}
+	e.columnas.Store(int64(cfg.Columnas))
+	return nil
 }
 
 // NuevaImpresoraEtiquetas valida la impresora y la configuración.
@@ -22,16 +32,17 @@ func NuevaImpresoraEtiquetas(imp Impresora, cfg dominio.ConfigImpresora) (*Impre
 	if imp == nil {
 		return nil, errors.New("impresora de etiquetas sin impresora")
 	}
-	if err := cfg.Validar(); err != nil {
+	e := &ImpresoraEtiquetas{imp: imp}
+	if err := e.FijarConfig(cfg); err != nil {
 		return nil, err
 	}
-	return &ImpresoraEtiquetas{imp: imp, columnas: cfg.Columnas}, nil
+	return e, nil
 }
 
 // ImprimirEtiqueta compone la etiqueta y la manda. Devuelve el error de
 // Enviar envuelto (ErrNoEnviado / ErrIncierto). RF-15.
 func (e *ImpresoraEtiquetas) ImprimirEtiqueta(ctx context.Context, d dominio.DatosEtiqueta) error {
-	b, err := dominio.ImpresoEtiqueta(d, e.columnas)
+	b, err := dominio.ImpresoEtiqueta(d, int(e.columnas.Load()))
 	if err != nil {
 		return err
 	}

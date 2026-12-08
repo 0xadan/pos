@@ -37,6 +37,7 @@ var (
 	ErrCuentaInactiva       = &Error{CodigoDatosInvalidos, "Esa cuenta de cobro está dada de baja."}
 	ErrCuitYaActivo         = &Error{CodigoDatosInvalidos, "Ese CUIT ya está activo."}
 	ErrCuentaYaActivo       = &Error{CodigoDatosInvalidos, "Esa cuenta de cobro ya está activa."}
+	ErrCuentaConCobros      = &Error{CodigoDatosInvalidos, "Esa cuenta ya tiene cobros: no se puede cambiar el CUIT."}
 	ErrCuitRepetido         = &Error{"cuit_repetido", "Ya existe un CUIT cargado con ese número."}
 	ErrNombreRepetido       = &Error{"nombre_repetido", "Ya existe otra cuenta activa con ese nombre."}
 	ErrCuitConCuentas       = &Error{"cuit_con_cuentas", "No podés dar de baja un CUIT que tiene cuentas activas."}

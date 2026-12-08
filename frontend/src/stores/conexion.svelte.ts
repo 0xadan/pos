@@ -7,6 +7,9 @@ import { marcarNoEmparejado, pedirSesion, sesion } from './sesion.svelte'
 
 export const conexion = $state<{ estado: EstadoConexion }>({ estado: 'conectando' })
 
+// Cuenta los avisos de cambio de configuración (T-PC1-24, RNF-10).
+export const avisos = $state({ configuracion: 0 })
+
 let actual: Conexion | null = null
 
 function urlWS(): string {
@@ -34,7 +37,10 @@ export function conectar(): void {
       }
     },
     // T-PC1-17: avisos de la impresora y del cajón de esta pantalla (RF-39, RF-47).
-    alMensaje: (m) => impresora.alMensajeWS(m, sesion.dispositivo?.id ?? null),
+    alMensaje: (m) => {
+      if (m.tipo === 'configuracion_cambiada') avisos.configuracion++
+      impresora.alMensajeWS(m, sesion.dispositivo?.id ?? null)
+    },
   })
   actual = c
   c.iniciar()

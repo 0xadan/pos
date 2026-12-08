@@ -6,6 +6,8 @@ package servicio
 import (
 	"context"
 	"errors"
+	"fmt"
+	"sync"
 	"time"
 
 	"pos/backend/internal/pos/dominio"
@@ -283,20 +285,22 @@ type VentaTicket struct {
 
 // Servicio orquesta los casos de uso de venta en caja.
 type Servicio struct {
-	base             *db.Base
-	repo             Repositorio
-	turno            VerificadorTurno
-	cat              Catalogo
-	clientes         Clientes
-	cobros           RegistradorCobros
-	devoluciones     RegistradorDevoluciones
-	pagos            Pagos
-	pin              VerificadorPIN
-	outbox           PublicadorOutbox
-	reloj            reloj.Reloj
-	aud              *auditoria.Servicio
-	agruparEscaneos  bool
-	fiadoEnabled     bool
+	base            *db.Base
+	repo            Repositorio
+	turno           VerificadorTurno
+	cat             Catalogo
+	clientes        Clientes
+	cobros          RegistradorCobros
+	devoluciones    RegistradorDevoluciones
+	pagos           Pagos
+	pin             VerificadorPIN
+	outbox          PublicadorOutbox
+	reloj           reloj.Reloj
+	aud             *auditoria.Servicio
+	agruparEscaneos bool
+	fiadoEnabled    bool
+	// muImpresion protege los dos siguientes, que cambian en caliente (RF-47).
+	muImpresion      sync.RWMutex
 	impresionModo    string
 	impresionDefault string
 }
@@ -356,6 +360,31 @@ func (s *Servicio) ConDevoluciones(d RegistradorDevoluciones) *Servicio {
 func (s *Servicio) ConPagos(p Pagos) *Servicio {
 	s.pagos = p
 	return s
+}
+
+// FijarImpresion cambia impresion_modo e impresion_default para los cobros
+// siguientes (RF-05, RF-47).
+func (s *Servicio) FijarImpresion(modo, porDefecto string) error {
+	switch modo {
+	case "siempre", "nunca", "preguntar":
+	default:
+		return fmt.Errorf("impresion_modo %q inválido", modo)
+	}
+	switch porDefecto {
+	case "imprimir", "no_imprimir":
+	default:
+		return fmt.Errorf("impresion_default %q inválido", porDefecto)
+	}
+	s.muImpresion.Lock()
+	defer s.muImpresion.Unlock()
+	s.impresionModo, s.impresionDefault = modo, porDefecto
+	return nil
+}
+
+func (s *Servicio) impresion() (modo, porDefecto string) {
+	s.muImpresion.RLock()
+	defer s.muImpresion.RUnlock()
+	return s.impresionModo, s.impresionDefault
 }
 
 func (s *Servicio) ahora() time.Time {

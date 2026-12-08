@@ -20,6 +20,7 @@ import (
 	catalogoimp "pos/backend/internal/catalogo/adaptadores/impresora"
 	"pos/backend/internal/catalogo/adaptadores/openfoodfacts"
 	catalogosqlite "pos/backend/internal/catalogo/adaptadores/sqlite"
+	catalogousuarios "pos/backend/internal/catalogo/adaptadores/usuarios"
 	catalogodom "pos/backend/internal/catalogo/dominio"
 	catalogo "pos/backend/internal/catalogo/servicio"
 	lectorcat "pos/backend/internal/compras_ia/adaptadores/catalogo"
@@ -49,6 +50,7 @@ import (
 	pos "pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/atajos"
 	"pos/backend/internal/shared/config"
+	"pos/backend/internal/shared/configuracion"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/flags"
 	"pos/backend/internal/shared/outbox"
@@ -308,6 +310,15 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// el Dueño; el dispositivo de la auditoría sale de la sesión.
 	addr := ln.Addr().String()
 	svcSesion := sesion.NuevoServicio(base, reloj.Sistema{}, ini.usuarios, ini.auditoria)
+	// Configuración editable (T-PC1-24): impresión, comercio e impresora rigen
+	// al instante; el resto, al reiniciar.
+	vigentes := flags.NuevoVigente(features)
+	svcConfig, err := armarConfiguracion(base, cfg.DirConfig, ini, vigentes, svcPOS, modHardware, impEtiquetas)
+	if err != nil {
+		logger.Error("no arranca: no se pudo preparar la configuración", "error", err)
+		return err
+	}
+	genericos := catalogo.NuevosGenericos(svcCatalogo, catalogousuarios.Nuevo(ini.usuarios))
 	mux := servidor.NuevoMux(version,
 		sesion.Rutas(svcSesion, difusor, logger),
 		tiemporeal.Rutas(difusor, svcSesion, version, tiemporeal.Opciones{}, logger),
@@ -318,7 +329,9 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		pagoshttp.Rutas(svcPagos, logger),
 		poshttp.Rutas(svcPOS, logger),
 		atajos.Rutas(mapaAtajos, features.LectorUmbralMs, logger),
-		flags.Rutas(features, logger))
+		flags.Rutas(vigentes, logger),
+		configuracion.Rutas(svcConfig, avisarConfiguracion(difusor, logger), logger),
+		catalogohttp.RutasGenericos(genericos, logger))
 
 	// Host y Origin se comparan contra la dirección real (ADR 0003) antes que
 	// la sesión: un pedido ajeno da 403 aunque traiga cookie.

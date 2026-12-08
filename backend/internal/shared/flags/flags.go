@@ -4,6 +4,7 @@ package flags
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -64,35 +65,55 @@ type Features struct {
 	CertArcaAlertaDias              int                  `json:"cert_arca_alerta_dias"`
 }
 
-// Cargar lee y valida el archivo de flags en ruta. La carga es estricta:
-// un campo desconocido, faltante o nulo, un decimal en un entero o un número
-// negativo es un error (el servicio no arranca).
+// Cargar lee y valida el archivo de flags en ruta (ver Decodificar). Si
+// falla, el servicio no arranca.
 func Cargar(ruta string) (Features, error) {
 	b, err := os.ReadFile(ruta)
 	if err != nil {
 		return Features{}, fmt.Errorf("feature flags: %w", err)
 	}
+	f, err := Decodificar(b)
+	if err != nil {
+		return Features{}, fmt.Errorf("feature flags %s: %w", ruta, err)
+	}
+	return f, nil
+}
 
+// Decodificar valida el contenido de features.json. Es estricta: un campo
+// desconocido, faltante o nulo, un decimal en un entero o un número negativo
+// es un error.
+func Decodificar(b []byte) (Features, error) {
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields()
 	var f Features
 	if err := dec.Decode(&f); err != nil {
-		return Features{}, fmt.Errorf("feature flags %s: %w", ruta, err)
+		return Features{}, err
 	}
 	if _, err := dec.Token(); err != io.EOF {
-		return Features{}, fmt.Errorf("feature flags %s: datos después del objeto", ruta)
+		return Features{}, errors.New("datos después del objeto")
 	}
-
 	if err := exigirCampos(b, reflect.TypeFor[Features](), ""); err != nil {
-		return Features{}, fmt.Errorf("feature flags %s: %w", ruta, err)
+		return Features{}, err
 	}
 	if err := sinNegativos(reflect.ValueOf(f), ""); err != nil {
-		return Features{}, fmt.Errorf("feature flags %s: %w", ruta, err)
+		return Features{}, err
 	}
 	if err := validarEnums(f); err != nil {
-		return Features{}, fmt.Errorf("feature flags %s: %w", ruta, err)
+		return Features{}, err
 	}
 	return f, nil
+}
+
+// Serializar arma features.json y rechaza lo que Decodificar rechaza.
+func Serializar(f Features) ([]byte, error) {
+	b, err := json.MarshalIndent(f, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	if _, err := Decodificar(b); err != nil {
+		return nil, err
+	}
+	return append(b, '\n'), nil
 }
 
 func validarEnums(f Features) error {

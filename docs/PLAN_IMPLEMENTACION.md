@@ -92,7 +92,7 @@ Dependencias entre etapas: cada tarea supone hechas todas las anteriores de la l
   *Acepta:* CP-42.
 - [x] **T-PC1-23 Cuentas de cobro y medios en modo Manual.** `CUIT_MONOTRIBUTO` mínimo (CUIT y razón social), `CUENTA_COBRO` tipo `MANUAL`, puerto `TerminalTarjeta` con adaptador Manual (marca, cuotas, cupón, lote; recargo por cuotas), Transferencia y QR confirmados a mano (RF-07 parte PC-1, RF-53, RF-77), pagos mixtos con todos los medios, arqueo por cuenta y conciliación por lote.
   *Acepta:* CP-39, escenarios de HU-16 y una venta con tarjeta que se concilia en el cierre.
-- [ ] **T-PC1-24 Pantalla de Configuración.** Feature flags, atajos, datos del comercio, genéricos, cuentas de cobro, modo de impresión, cambio de PIN del Dueño; cada cambio pide PIN y queda auditado (sección 11).
+- [x] **T-PC1-24 Pantalla de Configuración.** Feature flags, atajos, datos del comercio, genéricos, cuentas de cobro, modo de impresión, cambio de PIN del Dueño; cada cambio pide PIN y queda auditado (sección 11).
   *Acepta:* un cambio de `impresion_modo` se aplica en la caja y queda en `LOG_AUDITORIA`.
 - [ ] **T-PC1-25 Backup local y restauración.** `VACUUM INTO` al Cierre Z, paquete con config, plantillas y clave de datos envuelta, cifrado con la frase del Dueño, restauración, aviso mensual de restauración de prueba (RF-25 parte local, RN-07, RNF-11). **[Persona]** restaurar en otra PC.
   *Acepta:* CP-44.
