@@ -19,7 +19,8 @@
 //     'abrir_consultor' | 'elegir_resultado' | 'resultado_anterior' | 'resultado_siguiente' |
 //     'enviar_espera' | 'ver_espera' | 'espera_anterior' | 'espera_siguiente' |
 //     'abrir_asignar_cliente' | 'abrir_cobro_cc' | 'cliente_anterior' | 'cliente_siguiente' |
-//     'abrir_cobro' | 'cancelar_ticket' | 'elegir_efectivo' | 'elegir_fiado' |
+//     'abrir_cobro' | 'cancelar_ticket' | 'elegir_efectivo' | 'elegir_transferencia' |
+//     'elegir_qr' | 'elegir_tarjeta' | 'elegir_fiado' |
 //     'billete_1000' | 'billete_2000' | 'billete_10000' | 'billete_20000' |
 //     'justo' | 'confirmar_imprimir' |
 //     'reimprimir_ultimo' |          // T-PC1-17: P en Escaneo (RF-47)
@@ -49,9 +50,13 @@
 //     clienteAbierto?: boolean // el modal abierto es Asignar cliente W (T-PC1-15, va con modalAbierto: true)
 //     cobroCCAbierto?: boolean // el modal abierto es Cobro CC Alt+W (T-PC1-15, va con modalAbierto: true)
 //     cobroAbierto?: boolean   // el modal abierto es ModalCobro Espacio (T-PC1-16, va con modalAbierto: true)
-//     cobroPaso?: 'selector' | 'efectivo' | 'fiado' | 'pin' // subestado de ModalCobro (T-PC1-16)
+//     cobroPaso?: 'selector' | 'efectivo' | 'transferencia' | 'qr' | 'tarjeta' | 'fiado' | 'pin' // subestado de ModalCobro (T-PC1-16, T-PC1-23)
 //     cancelarAbierto?: boolean // el modal abierto es ModalCancelarTicket F11 (T-PC1-16, va con modalAbierto: true)
 //     fiadoHabilitado?: boolean // feature flag fiado_enabled (default true si se omite; T-PC1-15)
+//     transferenciaHabilitada?: boolean // hay cuentas MANUAL habilitadas para transferencia (default true si se omite; T-PC1-23)
+//     qrHabilitado?: boolean    // hay cuentas MANUAL habilitadas para QR (default true si se omite; T-PC1-23)
+//     tarjetaHabilitada?: boolean // hay cuentas MANUAL habilitadas para tarjeta (default true si se omite; T-PC1-23)
+//     enCampoTexto?: boolean    // foco en campo de texto libre (marca/lote/cupón) dentro del cobro: inhibe P/J (T-PC1-23)
 //     enRafaga?: boolean       // el detector del lector marcó la tecla como parte de una ráfaga
 //     // T-PC1-18:
 //     ticketConItems?: boolean // el ticket en curso tiene ítems activos (Z avisa en lugar de abrir)
@@ -111,6 +116,8 @@ import {
   type TeclaCaja,
 } from './caja'
 import { crearMapa, filasAyuda } from './mapa'
+import { DetectorLector } from './lector'
+import { AVISO_COBRO, destinoLectura } from './modos'
 
 function atajosVector(): Atajo[] {
   const ruta = new URL('../../../testdata/teclado/catalogo.json', import.meta.url)
@@ -1043,13 +1050,15 @@ describe('teclado caja: cobro Espacio/ModalCobro y cancelar F11 (T-PC1-16)', () 
     expect(accionCaja(t('F11'), { ...ESCANEO, modalAbierto: true })).toBe('ninguna')
   })
 
-  it('en ModalCobro selector: 1/5 eligen medio, 2/3/4 no_disponible, F5-F8/J/P ignorados, Esc/Alt+V cancelan', () => {
+  it('en ModalCobro selector: 1/5 eligen medio, 2/3/4 eligen medio manual (o no_disponible sin cuentas), F5-F8/J/P ignorados, Esc/Alt+V cancelan', () => {
     expect(accionCaja(t('1'), COBRO_SELECTOR)).toBe('elegir_efectivo')
     expect(accionCaja(t('5'), COBRO_SELECTOR)).toBe('elegir_fiado')
     expect(accionCaja(t('5'), { ...COBRO_SELECTOR, fiadoHabilitado: false })).toBe('no_disponible')
-    for (const futura of ['2', '3', '4']) {
-      expect(accionCaja(t(futura), COBRO_SELECTOR), futura).toBe('no_disponible')
-    }
+    // T-PC1-23 cambia a propósito esta aserción: 2/3/4 ya están habilitados cuando hay cuentas
+    // y devuelven 'no_disponible' cuando su medio está deshabilitado (*Habilitada: false).
+    expect(accionCaja(t('2'), { ...COBRO_SELECTOR, transferenciaHabilitada: false })).toBe('no_disponible')
+    expect(accionCaja(t('3'), { ...COBRO_SELECTOR, qrHabilitado: false })).toBe('no_disponible')
+    expect(accionCaja(t('4'), { ...COBRO_SELECTOR, tarjetaHabilitada: false })).toBe('no_disponible')
     for (const noAhora of [t('F5'), t('F6'), t('F7'), t('F8'), t('j'), t('p'), t('a'), t('r'), t('w'), t('m')]) {
       expect(accionCaja(noAhora, COBRO_SELECTOR), noAhora.key).toBe('ninguna')
     }
@@ -1515,5 +1524,97 @@ describe('teclado caja: informe de ventas Alt+Z (T-PC1-22)', () => {
     expect(accionCaja(altZ, BUSQUEDA)).toBe('ninguna')
     expect(accionCaja({ ...altZ, repeat: true }, ESCANEO)).toBe('ninguna')
     expect(accionCaja(altZ, { ...ESCANEO, modalAbierto: true })).toBe('ninguna')
+  })
+})
+
+// RN-15, RNF-16 @PC-1: teclas 2/3/4 en ModalCobro, atajo P inhibido en campos de
+// texto (marca/lote/cupón) y bloqueo de ráfaga del lector (lector_umbral_ms) en
+// subpasos 2, 3 y 4 con aviso de error. Plan T-PC1-23.
+describe('tecladoCobroManualYLector: teclas 2/3/4, P inhibido y lector en subpasos 2/3/4', () => {
+  const COBRO_SELECTOR: ContextoCaja = { ...ESCANEO, modalAbierto: true, cobroAbierto: true, cobroPaso: 'selector' }
+  const COBRO_TRANSF: ContextoCaja = { ...ESCANEO, modalAbierto: true, cobroAbierto: true, cobroPaso: 'transferencia' }
+  const COBRO_QR: ContextoCaja = { ...ESCANEO, modalAbierto: true, cobroAbierto: true, cobroPaso: 'qr' }
+  const COBRO_TARJETA: ContextoCaja = { ...ESCANEO, modalAbierto: true, cobroAbierto: true, cobroPaso: 'tarjeta' }
+
+  it('teclas 2, 3 y 4 en ModalCobro selector eligen Transferencia, QR y Tarjeta (si habilitadas)', () => {
+    expect(accionCaja(t('2'), COBRO_SELECTOR)).toBe('elegir_transferencia')
+    expect(accionCaja(t('3'), COBRO_SELECTOR)).toBe('elegir_qr')
+    expect(accionCaja(t('4'), COBRO_SELECTOR)).toBe('elegir_tarjeta')
+
+    expect(accionCaja(t('2', { repeat: true }), COBRO_SELECTOR)).toBe('ninguna')
+    expect(accionCaja(t('3', { ctrl: true }), COBRO_SELECTOR)).toBe('ninguna')
+    expect(accionCaja(t('4', { alt: true }), COBRO_SELECTOR)).toBe('ninguna')
+    expect(accionCaja(t('2'), { ...COBRO_SELECTOR, transferenciaHabilitada: false })).toBe('no_disponible')
+    expect(accionCaja(t('3'), { ...COBRO_SELECTOR, qrHabilitado: false })).toBe('no_disponible')
+    expect(accionCaja(t('4'), { ...COBRO_SELECTOR, tarjetaHabilitada: false })).toBe('no_disponible')
+  })
+
+  it('subpasos 2, 3 y 4 aíslan 1–5 y teclas de Escaneo; Enter confirma y Esc/Alt+V cancelan', () => {
+    for (const ctx of [COBRO_TRANSF, COBRO_QR, COBRO_TARJETA]) {
+      for (const k of ['1', '2', '3', '4', '5', 'a', 'f', 'm', 'r', 'w', 'Delete']) {
+        expect(accionCaja(t(k), ctx), `${ctx.cobroPaso} ${k}`).toBe('ninguna')
+      }
+      expect(accionCaja(t('Enter'), ctx)).toBe('confirmar')
+      expect(accionCaja(t('Escape'), ctx)).toBe('cancelar')
+      expect(accionCaja(t('v', { alt: true }), ctx)).toBe('cancelar')
+      expect(accionCaja(t('Enter'), { ...ctx, enviando: true })).toBe('ninguna')
+    }
+  })
+
+  it('RNF-16: atajo P (confirmar_imprimir) opera fuera de campos de texto y se inhibe en marca/lote/cupón', () => {
+    for (const ctx of [COBRO_TRANSF, COBRO_QR, COBRO_TARJETA]) {
+      expect(accionCaja(t('p'), { ...ctx, enCampoTexto: false })).toBe('confirmar_imprimir')
+      expect(accionCaja(t('P', { shift: true }), { ...ctx, enCampoTexto: false })).toBe('confirmar_imprimir')
+    }
+    // Con foco en marca, lote o cupón, P/J van al campo de texto (no disparan confirmar_imprimir/justo).
+    const TARJETA_TEXTO: ContextoCaja = { ...COBRO_TARJETA, enCampoTexto: true }
+    expect(accionCaja(t('p'), TARJETA_TEXTO)).toBe('ninguna')
+    expect(accionCaja(t('P'), TARJETA_TEXTO)).toBe('ninguna')
+    expect(accionCaja(t('P', { shift: true }), TARJETA_TEXTO)).toBe('ninguna')
+    expect(accionCaja(t('j'), TARJETA_TEXTO)).toBe('ninguna')
+    expect(accionCaja(t('Enter'), TARJETA_TEXTO)).toBe('confirmar')
+    expect(accionCaja(t('Escape'), TARJETA_TEXTO)).toBe('cancelar')
+  })
+
+  it('RN-15: ráfaga del lector (< lector_umbral_ms) bloqueada en selector y subpasos 2, 3 y 4 con aviso AVISO_COBRO', () => {
+    for (const ctx of [COBRO_SELECTOR, COBRO_TRANSF, COBRO_QR, COBRO_TARJETA]) {
+      expect(accionCaja(t('2'), { ...ctx, enRafaga: true }), `${ctx.cobroPaso} 2`).toBe('ninguna')
+      expect(accionCaja(t('3'), { ...ctx, enRafaga: true }), `${ctx.cobroPaso} 3`).toBe('ninguna')
+      expect(accionCaja(t('4'), { ...ctx, enRafaga: true }), `${ctx.cobroPaso} 4`).toBe('ninguna')
+      expect(accionCaja(t('p'), { ...ctx, enRafaga: true }), `${ctx.cobroPaso} p`).toBe('ninguna')
+    }
+
+    // Secuencia de lector (5 ms < umbral 50 ms) terminada en Enter mientras ModalCobro está abierto:
+    // detecta lectura y destinoLectura devuelve ignorar + AVISO_COBRO (dispara audio.error() y banner).
+    const detector = new DetectorLector({ umbralMs: 50 })
+    const ean = '7790895000997'
+    let ts = 1000
+    for (const ch of ean) {
+      const res = detector.procesar({
+        key: ch,
+        timeStamp: ts,
+        altKey: false,
+        ctrlKey: false,
+        metaKey: false,
+        shiftKey: false,
+        repeat: false,
+      })
+      expect(res.tipo).toBe(ts === 1000 ? 'inicio' : 'rafaga')
+      ts += 5
+    }
+    const lectura = detector.procesar({
+      key: 'Enter',
+      timeStamp: ts,
+      altKey: false,
+      ctrlKey: false,
+      metaKey: false,
+      shiftKey: false,
+      repeat: false,
+    })
+    expect(lectura).toEqual({ tipo: 'lectura', codigo: ean })
+    expect(destinoLectura({ modal: 'cobro', busqueda: false, turno: 'abierto' })).toEqual({
+      tipo: 'ignorar',
+      aviso: AVISO_COBRO,
+    })
   })
 })

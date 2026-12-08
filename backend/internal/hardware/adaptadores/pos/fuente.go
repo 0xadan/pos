@@ -7,7 +7,6 @@ import (
 
 	"pos/backend/internal/hardware/dominio"
 	"pos/backend/internal/hardware/servicio"
-	posdominio "pos/backend/internal/pos/dominio"
 	posservicio "pos/backend/internal/pos/servicio"
 )
 
@@ -23,17 +22,8 @@ func NuevaFuente(svc *posservicio.Servicio) *Fuente {
 	return &Fuente{svc: svc}
 }
 
-// nombresMedio son los medios como se imprimen.
-var nombresMedio = map[posdominio.MedioPago]string{
-	posdominio.MedioEfectivo: "Efectivo",
-	posdominio.MedioFiado:    "Fiado",
-}
-
-func nombreMedio(m posdominio.MedioPago) string {
-	if n, ok := nombresMedio[m]; ok {
-		return n
-	}
-	return string(m)
+func nombreMedio(m string) string {
+	return dominio.NombreMedioTicket(m)
 }
 
 // DatosTicket traduce el ticket de pos al de hardware (recibido = monto + vuelto).
@@ -63,7 +53,7 @@ func (f *Fuente) DatosTicket(ctx context.Context, ventaID int64) (dominio.DatosT
 	}
 	for _, p := range t.Pagos {
 		d.Pagos = append(d.Pagos, dominio.PagoTicket{
-			Medio:            nombreMedio(p.Medio),
+			Medio:            nombreMedio(string(p.Medio)),
 			MontoCentavos:    p.MontoCentavos,
 			RecibidoCentavos: p.MontoCentavos + p.VueltoCentavos,
 		})

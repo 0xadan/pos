@@ -15,11 +15,34 @@
 //		ErrTicketModificado, ErrTicketVacioCobro
 //	cobro.go:
 //		type MedioPago string
-//		const ( MedioEfectivo MedioPago = "EFECTIVO"; MedioFiado MedioPago = "FIADO" )
+//		const (
+//			MedioEfectivo      MedioPago = "EFECTIVO"
+//			MedioTransferencia MedioPago = "TRANSFERENCIA"
+//			MedioQR            MedioPago = "QR"
+//			MedioTarjeta       MedioPago = "TARJETA"
+//			MedioFiado         MedioPago = "FIADO"
+//		)
+//		type CuentaCobro struct {
+//			ID                  int64
+//			CUIT                string
+//			Tipo                string // "MANUAL"
+//			Nombre              string
+//			Activo              bool
+//			AdmiteTransferencia bool
+//			AdmiteQR            bool
+//			AdmiteTarjeta       bool
+//		}
 //		type TramoCobro struct {
 //			Medio                    MedioPago
 //			MontoCentavos            dinero.Centavos
 //			EfectivoRecibidoCentavos *dinero.Centavos
+//			CuentaCobroID            *int64
+//			MarcaTarjeta             *string
+//			Ultimos4                 *string
+//			Cuotas                   *int
+//			RecargoPB                dinero.PuntosBasicos
+//			Lote                     *string
+//			Cupon                    *string
 //		}
 //		type ResumenCobro struct {
 //			Tramos                   []TramoCobro
@@ -27,11 +50,20 @@
 //			EfectivoRecibidoCentavos dinero.Centavos
 //			VueltoCentavos           dinero.Centavos
 //			FiadoCentavos            dinero.Centavos
+//			TransferenciaCentavos    dinero.Centavos
+//			QRCentavos               dinero.Centavos
+//			TarjetaBaseCentavos      dinero.Centavos
+//			RecargoTarjetaCentavos   dinero.Centavos
+//			TarjetaTotalCentavos     dinero.Centavos
+//			TotalACobrarCentavos     dinero.Centavos
 //			IncluyeEfectivo          bool
 //			IncluyeFiado             bool
+//			IncluyeDigital           bool
 //			SuperaLimiteFiado        bool
 //		}
 //		func ValidarCobro(v *Venta, tramos []TramoCobro, fiadoEnabled bool) (ResumenCobro, error)
+//		func ValidarCobroConCuentas(v *Venta, tramos []TramoCobro, fiadoEnabled bool, cuentas map[int64]CuentaCobro) (ResumenCobro, error)
+//		func CalcularRecargoCuotas(base dinero.Centavos, pb dinero.PuntosBasicos) (dinero.Centavos, error)
 //		func ResolverImpresion(modo, porDefecto string, solicitado *bool) bool
 //		func (v *Venta) ConfirmarDirecto(ahora time.Time) error
 //		func (v *Venta) CancelarConMotivo(motivo string, ahora time.Time) error
@@ -649,6 +681,523 @@ func TestVenta_ConfirmarDirectoYCancelarConMotivo_74(t *testing.T) {
 		}
 		if v.Estado != dominio.VentaCancelada || v.MotivoCancelacion != nil {
 			t.Fatalf("Estado=%q Motivo=%v; quiero CANCELADA y nil", v.Estado, v.MotivoCancelacion)
+		}
+	})
+}
+
+func ptrInt(v int) *int { return &v }
+
+func cuentasCobroPrueba() map[int64]dominio.CuentaCobro {
+	return map[int64]dominio.CuentaCobro{
+		1: {
+			ID:                  1,
+			CUIT:                "20123456786",
+			Tipo:                "MANUAL",
+			Nombre:              "Cuenta B (MP Manual)",
+			Activo:              true,
+			AdmiteTransferencia: true,
+			AdmiteQR:            true,
+			AdmiteTarjeta:       false,
+		},
+		2: {
+			ID:            2,
+			CUIT:          "20123456786",
+			Tipo:          "MANUAL",
+			Nombre:        "Terminal Mostrador",
+			Activo:        true,
+			AdmiteTarjeta: true,
+		},
+		3: {
+			ID:                  3,
+			CUIT:                "27000000006",
+			Tipo:                "MANUAL",
+			Nombre:              "Cuenta dada de baja",
+			Activo:              false,
+			AdmiteTransferencia: true,
+			AdmiteQR:            true,
+			AdmiteTarjeta:       true,
+		},
+		4: {
+			ID:                  4,
+			CUIT:                "27000000006",
+			Tipo:                "MP",
+			Nombre:              "Cuenta MP no manual",
+			Activo:              true,
+			AdmiteTransferencia: true,
+			AdmiteQR:            true,
+		},
+	}
+}
+
+// RF-06, RF-53, RF-77, RN-04, RNF-12, CP-39, HU-16 @PC-1: cobros 2/3/4 en modo
+// Manual, mixtos 1-5 sin redondeo de cobros, validación de cuenta activa MANUAL
+// compatible, campos obligatorios de tarjeta y apertura de cajón solo con efectivo.
+func TestValidarCobro_ManualesYMixtos(t *testing.T) {
+	cuentas := cuentasCobroPrueba()
+	cli := &dominio.ClienteVenta{
+		ID:             7,
+		Nombre:         "María López",
+		LimiteCentavos: 2_000_000, // $20.000
+		SaldoCentavos:  1_000_000, // $10.000 (disponible $10.000)
+		EstadoDeuda:    "CON_SALDO",
+	}
+
+	casos := []struct {
+		nombre             string
+		venta              func() *dominio.Venta
+		tramos             []dominio.TramoCobro
+		quiereCodigo       string
+		quiereEf           dinero.Centavos
+		quiereVuelto       dinero.Centavos
+		quiereFiado        dinero.Centavos
+		quiereTransf       dinero.Centavos
+		quiereQR           dinero.Centavos
+		quiereTarjetaBase  dinero.Centavos
+		quiereRecargo      dinero.Centavos
+		quiereTarjetaTotal dinero.Centavos
+		quiereTotalCobrar  dinero.Centavos
+		incluyeEfectivo    bool
+		incluyeFiado       bool
+		incluyeDigital     bool
+	}{
+		{
+			nombre: "HU-16 / CP-39: Transferencia pura $13.000 en cuenta B sin abrir cajón",
+			venta:  func() *dominio.Venta { return ventaConTotal(1_300_000, nil) },
+			tramos: []dominio.TramoCobro{
+				{Medio: dominio.MedioTransferencia, MontoCentavos: 1_300_000, CuentaCobroID: ptrID(1)},
+			},
+			quiereTransf:      1_300_000,
+			quiereTotalCobrar: 1_300_000,
+			incluyeDigital:    true,
+		},
+		{
+			nombre: "CP-39: QR puro $8.500 en cuenta B sin abrir cajón",
+			venta:  func() *dominio.Venta { return ventaConTotal(850_000, nil) },
+			tramos: []dominio.TramoCobro{
+				{Medio: dominio.MedioQR, MontoCentavos: 850_000, CuentaCobroID: ptrID(1)},
+			},
+			quiereQR:          850_000,
+			quiereTotalCobrar: 850_000,
+			incluyeDigital:    true,
+		},
+		{
+			nombre: "RF-53: Tarjeta pura $10.000 en 1 cuota (sin recargo, ultimos4 nil) sin cajón",
+			venta:  func() *dominio.Venta { return ventaConTotal(1_000_000, nil) },
+			tramos: []dominio.TramoCobro{
+				{
+					Medio:         dominio.MedioTarjeta,
+					MontoCentavos: 1_000_000,
+					CuentaCobroID: ptrID(2),
+					MarcaTarjeta:  ptrStr("Visa"),
+					Cuotas:        ptrInt(1),
+					RecargoPB:     0,
+					Lote:          ptrStr("001"),
+					Cupon:         ptrStr("1234"),
+				},
+			},
+			quiereTarjetaBase:  1_000_000,
+			quiereRecargo:      0,
+			quiereTarjetaTotal: 1_000_000,
+			quiereTotalCobrar:  1_000_000,
+			incluyeDigital:     true,
+		},
+		{
+			nombre: "RF-53 / RN-04: Tarjeta 3 cuotas con 10 % recargo y ultimos4 opcional",
+			venta:  func() *dominio.Venta { return ventaConTotal(1_000_000, nil) },
+			tramos: []dominio.TramoCobro{
+				{
+					Medio:         dominio.MedioTarjeta,
+					MontoCentavos: 1_000_000,
+					CuentaCobroID: ptrID(2),
+					MarcaTarjeta:  ptrStr("  Mastercard  "),
+					Ultimos4:      ptrStr("4321"),
+					Cuotas:        ptrInt(3),
+					RecargoPB:     1000,
+					Lote:          ptrStr(" 007 "),
+					Cupon:         ptrStr(" 0042 "),
+				},
+			},
+			quiereTarjetaBase:  1_000_000,
+			quiereRecargo:      100_000,
+			quiereTarjetaTotal: 1_100_000,
+			quiereTotalCobrar:  1_100_000,
+			incluyeDigital:     true,
+		},
+		{
+			nombre: "HU-16: Mixto $7.000 Efectivo + $13.000 QR en cuenta B abre cajón",
+			venta:  func() *dominio.Venta { return ventaConTotal(2_000_000, nil) },
+			tramos: []dominio.TramoCobro{
+				{Medio: dominio.MedioEfectivo, MontoCentavos: 700_000, EfectivoRecibidoCentavos: centPtr(1_000_000)},
+				{Medio: dominio.MedioQR, MontoCentavos: 1_300_000, CuentaCobroID: ptrID(1)},
+			},
+			quiereEf:          700_000,
+			quiereVuelto:      300_000,
+			quiereQR:          1_300_000,
+			quiereTotalCobrar: 2_000_000,
+			incluyeEfectivo:   true,
+			incluyeDigital:    true,
+		},
+		{
+			nombre: "Mixto solo digital 2+3+4 no abre cajón",
+			venta:  func() *dominio.Venta { return ventaConTotal(1_000_000, nil) },
+			tramos: []dominio.TramoCobro{
+				{Medio: dominio.MedioTransferencia, MontoCentavos: 200_000, CuentaCobroID: ptrID(1)},
+				{Medio: dominio.MedioQR, MontoCentavos: 300_000, CuentaCobroID: ptrID(1)},
+				{
+					Medio:         dominio.MedioTarjeta,
+					MontoCentavos: 500_000,
+					CuentaCobroID: ptrID(2),
+					MarcaTarjeta:  ptrStr("Cabal"),
+					Ultimos4:      ptrStr("   "),
+					Cuotas:        ptrInt(1),
+					Lote:          ptrStr("002"),
+					Cupon:         ptrStr("55"),
+				},
+			},
+			quiereTransf:       200_000,
+			quiereQR:           300_000,
+			quiereTarjetaBase:  500_000,
+			quiereTarjetaTotal: 500_000,
+			quiereTotalCobrar:  1_000_000,
+			incluyeEfectivo:    false,
+			incluyeDigital:     true,
+		},
+		{
+			nombre: "Mixto completo 1-5 ($1.000 Ef + $2.000 Transf + $3.000 QR + $4.000 Tarj + $5.000 Fiado)",
+			venta:  func() *dominio.Venta { return ventaConTotal(1_500_000, cli) },
+			tramos: []dominio.TramoCobro{
+				{Medio: dominio.MedioEfectivo, MontoCentavos: 100_000, EfectivoRecibidoCentavos: centPtr(100_000)},
+				{Medio: dominio.MedioTransferencia, MontoCentavos: 200_000, CuentaCobroID: ptrID(1)},
+				{Medio: dominio.MedioQR, MontoCentavos: 300_000, CuentaCobroID: ptrID(1)},
+				{
+					Medio:         dominio.MedioTarjeta,
+					MontoCentavos: 400_000,
+					CuentaCobroID: ptrID(2),
+					MarcaTarjeta:  ptrStr("Visa"),
+					Cuotas:        ptrInt(3),
+					RecargoPB:     1000, // +$400 sobre $4.000
+					Lote:          ptrStr("010"),
+					Cupon:         ptrStr("901"),
+				},
+				{Medio: dominio.MedioFiado, MontoCentavos: 500_000},
+			},
+			quiereEf:           100_000,
+			quiereVuelto:       0,
+			quiereFiado:        500_000,
+			quiereTransf:       200_000,
+			quiereQR:           300_000,
+			quiereTarjetaBase:  400_000,
+			quiereRecargo:      40_000,
+			quiereTarjetaTotal: 440_000,
+			quiereTotalCobrar:  1_540_000,
+			incluyeEfectivo:    true,
+			incluyeFiado:       true,
+			incluyeDigital:     true,
+		},
+		{
+			nombre: "Suma exacta sin redondeo en centavos impares ($333,33 Ef + $666,67 QR = $1.000)",
+			venta:  func() *dominio.Venta { return ventaConTotal(100_000, nil) },
+			tramos: []dominio.TramoCobro{
+				{Medio: dominio.MedioEfectivo, MontoCentavos: 33_333, EfectivoRecibidoCentavos: centPtr(33_333)},
+				{Medio: dominio.MedioQR, MontoCentavos: 66_667, CuentaCobroID: ptrID(1)},
+			},
+			quiereEf:          33_333,
+			quiereQR:          66_667,
+			quiereTotalCobrar: 100_000,
+			incluyeEfectivo:   true,
+			incluyeDigital:    true,
+		},
+		{
+			nombre: "rechaza Transferencia sin cuenta_cobro_id",
+			venta:  func() *dominio.Venta { return ventaConTotal(500_000, nil) },
+			tramos: []dominio.TramoCobro{
+				{Medio: dominio.MedioTransferencia, MontoCentavos: 500_000},
+			},
+			quiereCodigo: dominio.CodigoDatosInvalidos,
+		},
+		{
+			nombre: "rechaza QR con cuenta inexistente",
+			venta:  func() *dominio.Venta { return ventaConTotal(500_000, nil) },
+			tramos: []dominio.TramoCobro{
+				{Medio: dominio.MedioQR, MontoCentavos: 500_000, CuentaCobroID: ptrID(999)},
+			},
+			quiereCodigo: dominio.CodigoDatosInvalidos,
+		},
+		{
+			nombre: "rechaza cuenta dada de baja (inactiva)",
+			venta:  func() *dominio.Venta { return ventaConTotal(500_000, nil) },
+			tramos: []dominio.TramoCobro{
+				{Medio: dominio.MedioTransferencia, MontoCentavos: 500_000, CuentaCobroID: ptrID(3)},
+			},
+			quiereCodigo: dominio.CodigoDatosInvalidos,
+		},
+		{
+			nombre: "rechaza cuenta no MANUAL en PC-1",
+			venta:  func() *dominio.Venta { return ventaConTotal(500_000, nil) },
+			tramos: []dominio.TramoCobro{
+				{Medio: dominio.MedioQR, MontoCentavos: 500_000, CuentaCobroID: ptrID(4)},
+			},
+			quiereCodigo: dominio.CodigoDatosInvalidos,
+		},
+		{
+			nombre: "rechaza cuenta incompatible (terminal tarjeta usada en Transferencia)",
+			venta:  func() *dominio.Venta { return ventaConTotal(500_000, nil) },
+			tramos: []dominio.TramoCobro{
+				{Medio: dominio.MedioTransferencia, MontoCentavos: 500_000, CuentaCobroID: ptrID(2)},
+			},
+			quiereCodigo: dominio.CodigoDatosInvalidos,
+		},
+		{
+			nombre: "rechaza cuenta incompatible (cuenta B sin tarjeta usada en Tarjeta)",
+			venta:  func() *dominio.Venta { return ventaConTotal(500_000, nil) },
+			tramos: []dominio.TramoCobro{
+				{
+					Medio:         dominio.MedioTarjeta,
+					MontoCentavos: 500_000,
+					CuentaCobroID: ptrID(1),
+					MarcaTarjeta:  ptrStr("Visa"),
+					Cuotas:        ptrInt(1),
+					Lote:          ptrStr("001"),
+					Cupon:         ptrStr("10"),
+				},
+			},
+			quiereCodigo: dominio.CodigoDatosInvalidos,
+		},
+		{
+			nombre: "rechaza Efectivo con cuenta_cobro_id",
+			venta:  func() *dominio.Venta { return ventaConTotal(500_000, nil) },
+			tramos: []dominio.TramoCobro{
+				{Medio: dominio.MedioEfectivo, MontoCentavos: 500_000, EfectivoRecibidoCentavos: centPtr(500_000), CuentaCobroID: ptrID(1)},
+			},
+			quiereCodigo: dominio.CodigoDatosInvalidos,
+		},
+		{
+			nombre: "rechaza Transferencia con efectivo recibido",
+			venta:  func() *dominio.Venta { return ventaConTotal(500_000, nil) },
+			tramos: []dominio.TramoCobro{
+				{Medio: dominio.MedioTransferencia, MontoCentavos: 500_000, CuentaCobroID: ptrID(1), EfectivoRecibidoCentavos: centPtr(500_000)},
+			},
+			quiereCodigo: dominio.CodigoDatosInvalidos,
+		},
+		{
+			nombre: "rechaza QR con recargo_pb distinto de 0",
+			venta:  func() *dominio.Venta { return ventaConTotal(500_000, nil) },
+			tramos: []dominio.TramoCobro{
+				{Medio: dominio.MedioQR, MontoCentavos: 500_000, CuentaCobroID: ptrID(1), RecargoPB: 500},
+			},
+			quiereCodigo: dominio.CodigoDatosInvalidos,
+		},
+		{
+			nombre: "rechaza Tarjeta sin marca_tarjeta",
+			venta:  func() *dominio.Venta { return ventaConTotal(500_000, nil) },
+			tramos: []dominio.TramoCobro{
+				{Medio: dominio.MedioTarjeta, MontoCentavos: 500_000, CuentaCobroID: ptrID(2), MarcaTarjeta: ptrStr("  "), Cuotas: ptrInt(1), Lote: ptrStr("1"), Cupon: ptrStr("1")},
+			},
+			quiereCodigo: dominio.CodigoDatosInvalidos,
+		},
+		{
+			nombre: "rechaza Tarjeta sin cuotas o cuotas < 1",
+			venta:  func() *dominio.Venta { return ventaConTotal(500_000, nil) },
+			tramos: []dominio.TramoCobro{
+				{Medio: dominio.MedioTarjeta, MontoCentavos: 500_000, CuentaCobroID: ptrID(2), MarcaTarjeta: ptrStr("Visa"), Cuotas: ptrInt(0), Lote: ptrStr("1"), Cupon: ptrStr("1")},
+			},
+			quiereCodigo: dominio.CodigoDatosInvalidos,
+		},
+		{
+			nombre: "rechaza Tarjeta sin lote",
+			venta:  func() *dominio.Venta { return ventaConTotal(500_000, nil) },
+			tramos: []dominio.TramoCobro{
+				{Medio: dominio.MedioTarjeta, MontoCentavos: 500_000, CuentaCobroID: ptrID(2), MarcaTarjeta: ptrStr("Visa"), Cuotas: ptrInt(1), Cupon: ptrStr("1")},
+			},
+			quiereCodigo: dominio.CodigoDatosInvalidos,
+		},
+		{
+			nombre: "rechaza Tarjeta sin cupon",
+			venta:  func() *dominio.Venta { return ventaConTotal(500_000, nil) },
+			tramos: []dominio.TramoCobro{
+				{Medio: dominio.MedioTarjeta, MontoCentavos: 500_000, CuentaCobroID: ptrID(2), MarcaTarjeta: ptrStr("Visa"), Cuotas: ptrInt(1), Lote: ptrStr("1"), Cupon: ptrStr("")},
+			},
+			quiereCodigo: dominio.CodigoDatosInvalidos,
+		},
+		{
+			nombre: "rechaza Tarjeta con ultimos4 inválido (3 dígitos o letras)",
+			venta:  func() *dominio.Venta { return ventaConTotal(500_000, nil) },
+			tramos: []dominio.TramoCobro{
+				{Medio: dominio.MedioTarjeta, MontoCentavos: 500_000, CuentaCobroID: ptrID(2), MarcaTarjeta: ptrStr("Visa"), Ultimos4: ptrStr("12a4"), Cuotas: ptrInt(1), Lote: ptrStr("1"), Cupon: ptrStr("1")},
+			},
+			quiereCodigo: dominio.CodigoDatosInvalidos,
+		},
+		{
+			nombre: "rechaza Tarjeta con recargo_pb negativo",
+			venta:  func() *dominio.Venta { return ventaConTotal(500_000, nil) },
+			tramos: []dominio.TramoCobro{
+				{Medio: dominio.MedioTarjeta, MontoCentavos: 500_000, CuentaCobroID: ptrID(2), MarcaTarjeta: ptrStr("Visa"), Cuotas: ptrInt(1), RecargoPB: -100, Lote: ptrStr("1"), Cupon: ptrStr("1")},
+			},
+			quiereCodigo: dominio.CodigoDatosInvalidos,
+		},
+		{
+			nombre: "rechaza suma base != TotalFinalCentavos aunque base+recargo iguale el total",
+			venta:  func() *dominio.Venta { return ventaConTotal(1_100_000, nil) },
+			tramos: []dominio.TramoCobro{
+				{Medio: dominio.MedioTarjeta, MontoCentavos: 1_000_000, CuentaCobroID: ptrID(2), MarcaTarjeta: ptrStr("Visa"), Cuotas: ptrInt(3), RecargoPB: 1000, Lote: ptrStr("1"), Cupon: ptrStr("1")},
+			},
+			quiereCodigo: dominio.CodigoDatosInvalidos,
+		},
+	}
+
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			res, err := dominio.ValidarCobroConCuentas(c.venta(), c.tramos, true, cuentas)
+			if c.quiereCodigo != "" {
+				if err == nil {
+					t.Fatalf("esperaba error %s y devolvió nil (%+v)", c.quiereCodigo, res)
+				}
+				var de *dominio.Error
+				if !errors.As(err, &de) || de.Codigo != c.quiereCodigo {
+					t.Fatalf("error = %v; quiero código %s", err, c.quiereCodigo)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("ValidarCobroConCuentas: %v", err)
+			}
+			if res.EfectivoCentavos != c.quiereEf ||
+				res.VueltoCentavos != c.quiereVuelto ||
+				res.FiadoCentavos != c.quiereFiado ||
+				res.TransferenciaCentavos != c.quiereTransf ||
+				res.QRCentavos != c.quiereQR ||
+				res.TarjetaBaseCentavos != c.quiereTarjetaBase ||
+				res.RecargoTarjetaCentavos != c.quiereRecargo ||
+				res.TarjetaTotalCentavos != c.quiereTarjetaTotal ||
+				res.TotalACobrarCentavos != c.quiereTotalCobrar ||
+				res.IncluyeEfectivo != c.incluyeEfectivo ||
+				res.IncluyeFiado != c.incluyeFiado ||
+				res.IncluyeDigital != c.incluyeDigital {
+				t.Fatalf("resumen inesperado = %+v", res)
+			}
+		})
+	}
+}
+
+type vectorRecargoCuotas struct {
+	Nombre                      string `json:"nombre"`
+	BaseCentavos                int64  `json:"base_centavos"`
+	Cuotas                      int    `json:"cuotas"`
+	RecargoPB                   int64  `json:"recargo_pb"`
+	RecargoEsperadoCentavos     int64  `json:"recargo_esperado_centavos"`
+	TotalTarjetaEsperadoCentavo int64  `json:"total_tarjeta_esperado_centavos"`
+}
+
+// RN-04, RN-08, RNF-12 @PC-1: verifica cálculo de recargo por cuotas en pb sobre
+// vectores compartidos Go/TS (testdata/dinero/recargo_cuotas.json) y su registro
+// como línea AJUSTE global antes de confirmar la venta.
+func TestRecargoCuotas_VectoresYAjuste(t *testing.T) {
+	ruta := filepath.Join("..", "..", "..", "..", "testdata", "dinero", "recargo_cuotas.json")
+	f, err := os.Open(ruta)
+	if err != nil {
+		t.Fatalf("abrir %s: %v", ruta, err)
+	}
+	defer f.Close()
+	dec := json.NewDecoder(f)
+	dec.DisallowUnknownFields()
+	var payload struct {
+		RecargoCuotas []vectorRecargoCuotas `json:"recargo_cuotas"`
+	}
+	if err := dec.Decode(&payload); err != nil {
+		t.Fatalf("parsear %s: %v", ruta, err)
+	}
+	if len(payload.RecargoCuotas) == 0 {
+		t.Fatalf("%s sin vectores", ruta)
+	}
+
+	cuentas := cuentasCobroPrueba()
+	for _, c := range payload.RecargoCuotas {
+		t.Run(c.Nombre, func(t *testing.T) {
+			recargo, err := dominio.CalcularRecargoCuotas(dinero.Centavos(c.BaseCentavos), dinero.PuntosBasicos(c.RecargoPB))
+			if err != nil {
+				t.Fatalf("CalcularRecargoCuotas: %v", err)
+			}
+			if recargo != dinero.Centavos(c.RecargoEsperadoCentavos) {
+				t.Fatalf("recargo = %d; quiero %d", recargo, c.RecargoEsperadoCentavos)
+			}
+			total := dinero.Centavos(c.BaseCentavos) + recargo
+			if total != dinero.Centavos(c.TotalTarjetaEsperadoCentavo) {
+				t.Fatalf("total = %d; quiero %d", total, c.TotalTarjetaEsperadoCentavo)
+			}
+
+			cuotas := c.Cuotas
+			v := ventaConTotal(c.BaseCentavos, nil)
+			res, err := dominio.ValidarCobroConCuentas(v, []dominio.TramoCobro{{
+				Medio:         dominio.MedioTarjeta,
+				MontoCentavos: dinero.Centavos(c.BaseCentavos),
+				CuentaCobroID: ptrID(2),
+				MarcaTarjeta:  ptrStr("Visa"),
+				Cuotas:        &cuotas,
+				RecargoPB:     dinero.PuntosBasicos(c.RecargoPB),
+				Lote:          ptrStr("001"),
+				Cupon:         ptrStr("101"),
+			}}, true, cuentas)
+			if err != nil {
+				t.Fatalf("ValidarCobroConCuentas: %v", err)
+			}
+			if res.RecargoTarjetaCentavos != dinero.Centavos(c.RecargoEsperadoCentavos) ||
+				res.TotalACobrarCentavos != dinero.Centavos(c.TotalTarjetaEsperadoCentavo) {
+				t.Fatalf("resumen recargo=%d total=%d; quiero recargo=%d total=%d",
+					res.RecargoTarjetaCentavos, res.TotalACobrarCentavos,
+					c.RecargoEsperadoCentavos, c.TotalTarjetaEsperadoCentavo)
+			}
+		})
+	}
+
+	t.Run("recargo > 0 se incorpora como línea AJUSTE global antes de confirmar (RN-04, RN-08)", func(t *testing.T) {
+		ahora := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+		v := &dominio.Venta{
+			ID:                 88,
+			NumeroTicket:       88,
+			TurnoID:            1,
+			UsuarioID:          1,
+			DispositivoID:      1,
+			TotalBrutoCentavos: 1_000_000, // $10.000
+			TotalFinalCentavos: 1_000_000,
+			Estado:             dominio.VentaEnCurso,
+			CreatedAt:          ahora,
+			Items: []dominio.ItemVenta{
+				{ID: 1, Tipo: dominio.ItemProducto, Descripcion: "Yerba", CantidadMilesimas: 1000, ImporteCentavos: 600_000},
+				{ID: 2, Tipo: dominio.ItemProducto, Descripcion: "Queso", CantidadMilesimas: 1000, ImporteCentavos: 400_000},
+			},
+		}
+		res, err := dominio.ValidarCobroConCuentas(v, []dominio.TramoCobro{{
+			Medio:         dominio.MedioTarjeta,
+			MontoCentavos: 1_000_000,
+			CuentaCobroID: ptrID(2),
+			MarcaTarjeta:  ptrStr("Visa"),
+			Cuotas:        ptrInt(3),
+			RecargoPB:     1000, // 10 % = $1.000
+			Lote:          ptrStr("005"),
+			Cupon:         ptrStr("777"),
+		}}, true, cuentas)
+		if err != nil {
+			t.Fatalf("ValidarCobroConCuentas: %v", err)
+		}
+		it, err := v.AgregarAjuste(dominio.PedidoAjuste{
+			Tipo:        dominio.AjusteRecargo,
+			Modo:        dominio.ModoImporte,
+			ItemID:      nil,
+			Valor:       int64(res.RecargoTarjetaCentavos),
+			Descripcion: "Recargo tarjeta (3 cuotas)",
+		}, ahora)
+		if err != nil {
+			t.Fatalf("AgregarAjuste: %v", err)
+		}
+		if it.Tipo != dominio.ItemAjuste || it.ItemAjustadoID != nil || it.ImporteCentavos != 100_000 {
+			t.Fatalf("ajuste inesperado: %+v", it)
+		}
+		if err := v.ConfirmarDirecto(ahora); err != nil {
+			t.Fatalf("ConfirmarDirecto: %v", err)
+		}
+		if v.TotalBrutoCentavos != 1_000_000 || v.AjustesCentavos != 100_000 || v.TotalFinalCentavos != res.TotalACobrarCentavos {
+			t.Fatalf("totales venta: bruto=%d ajustes=%d final=%d; quiero 1000000/100000/%d",
+				v.TotalBrutoCentavos, v.AjustesCentavos, v.TotalFinalCentavos, res.TotalACobrarCentavos)
 		}
 	})
 }

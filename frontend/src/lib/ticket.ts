@@ -3,7 +3,10 @@
 // Plan T-PC1-10.
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
 import type { EstadoDeuda } from './clientesApi'
+import type { MedioPago } from './cobro'
 import { MAX_GRAMOS_PESABLE, MAX_IMPORTE_CENTAVOS, MAX_MULTIPLICADOR } from './dinero'
+
+export type { MedioPago } from './cobro'
 
 export type TipoItem = 'PRODUCTO' | 'GENERICO' | 'PESABLE' | 'AJUSTE' | 'SENA' | 'ENVASE'
 export type OrigenCodigo = 'lector' | 'teclado'
@@ -95,16 +98,35 @@ export interface PagoCobroTicket {
   id: number
   ventaId: number
   turnoId: number
-  medio: 'EFECTIVO' | 'FIADO'
+  medio: MedioPago
   montoCentavos: number
   vueltoCentavos: number
   estado: string
+  cuentaCobroId?: number | null
   autorizadoPor: number | null
+  marcaTarjeta?: string | null
+  ultimos4?: string | null
+  cuotas?: number | null
+  lote?: string | null
+  cupon?: string | null
   createdAt: string
 }
 
+export interface TramoCobroPedido {
+  medio: MedioPago
+  montoCentavos: number
+  efectivoRecibidoCentavos?: number | null
+  cuentaCobroId?: number | null
+  marcaTarjeta?: string | null
+  ultimos4?: string | null
+  cuotas?: number | null
+  recargoPb?: number | null
+  lote?: string | null
+  cupon?: string | null
+}
+
 export interface PedidoCobrar {
-  pagos: Array<{ medio: 'EFECTIVO' | 'FIADO'; montoCentavos: number; efectivoRecibidoCentavos?: number | null }>
+  pagos: TramoCobroPedido[]
   imprimir?: boolean
   pin?: string
 }
@@ -114,6 +136,7 @@ export interface ResultadoCobroTicket {
   pagos: PagoCobroTicket[]
   vueltoCentavos: number
   efectivoRecibidoCentavos: number
+  recargoTarjetaCentavos?: number
   imprimir: boolean
 }
 
@@ -230,11 +253,17 @@ interface PagoCobroJSON {
   id: number
   venta_id?: number
   turno_id?: number
-  medio: 'EFECTIVO' | 'FIADO'
+  medio: MedioPago
   monto_centavos: number
   vuelto_centavos: number
   estado: string
+  cuenta_cobro_id?: number | null
   autorizado_por: number | null
+  marca_tarjeta?: string | null
+  ultimos4?: string | null
+  cuotas?: number | null
+  lote?: string | null
+  cupon?: string | null
   created_at: string
 }
 
@@ -243,6 +272,7 @@ interface RespuestaCobrarJSON {
   pagos: PagoCobroJSON[]
   vuelto_centavos: number
   efectivo_recibido_centavos: number
+  recargo_tarjeta_centavos?: number
   imprimir: boolean
 }
 
@@ -461,10 +491,27 @@ export function crearClienteTicket(api: Api): ClienteTicketCompleto {
       if (!Array.isArray(p.pagos) || p.pagos.length === 0) {
         throw new ErrorApi('datos_invalidos', 'Elegí al menos un medio de pago.', 0)
       }
-      const vistos = new Set<'EFECTIVO' | 'FIADO'>()
-      const pagosJSON: Array<{ medio: 'EFECTIVO' | 'FIADO'; monto_centavos: number; efectivo_recibido_centavos?: number }> = []
+      const vistos = new Set<MedioPago>()
+      const pagosJSON: Array<{
+        medio: MedioPago
+        monto_centavos: number
+        efectivo_recibido_centavos?: number
+        cuenta_cobro_id?: number
+        marca_tarjeta?: string
+        ultimos4?: string
+        cuotas?: number
+        recargo_pb?: number
+        lote?: string
+        cupon?: string
+      }> = []
       for (const tr of p.pagos) {
-        if (tr.medio !== 'EFECTIVO' && tr.medio !== 'FIADO') {
+        if (
+          tr.medio !== 'EFECTIVO' &&
+          tr.medio !== 'TRANSFERENCIA' &&
+          tr.medio !== 'QR' &&
+          tr.medio !== 'TARJETA' &&
+          tr.medio !== 'FIADO'
+        ) {
           throw new ErrorApi('datos_invalidos', 'Ese medio de pago no está habilitado.', 0)
         }
         if (vistos.has(tr.medio)) {
@@ -486,7 +533,7 @@ export function crearClienteTicket(api: Api): ClienteTicketCompleto {
             monto_centavos: tr.montoCentavos,
             efectivo_recibido_centavos: rec,
           })
-        } else {
+        } else if (tr.medio === 'FIADO') {
           if (tr.efectivoRecibidoCentavos !== undefined && tr.efectivoRecibidoCentavos !== null) {
             throw new ErrorApi('datos_invalidos', 'El fiado no lleva efectivo recibido.', 0)
           }
@@ -494,6 +541,61 @@ export function crearClienteTicket(api: Api): ClienteTicketCompleto {
             medio: 'FIADO',
             monto_centavos: tr.montoCentavos,
           })
+        } else if (tr.medio === 'TRANSFERENCIA' || tr.medio === 'QR') {
+          if (tr.efectivoRecibidoCentavos !== undefined && tr.efectivoRecibidoCentavos !== null) {
+            throw new ErrorApi('datos_invalidos', 'Este medio de pago no lleva efectivo recibido.', 0)
+          }
+          if (tr.cuentaCobroId === undefined || tr.cuentaCobroId === null) {
+            throw new ErrorApi('datos_invalidos', 'Elegí una cuenta de cobro.', 0)
+          }
+          exigirEnteroEnRango(tr.cuentaCobroId, 1, Number.MAX_SAFE_INTEGER, 'Elegí una cuenta de cobro válida.')
+          pagosJSON.push({
+            medio: tr.medio,
+            monto_centavos: tr.montoCentavos,
+            cuenta_cobro_id: tr.cuentaCobroId,
+          })
+        } else {
+          if (tr.efectivoRecibidoCentavos !== undefined && tr.efectivoRecibidoCentavos !== null) {
+            throw new ErrorApi('datos_invalidos', 'La tarjeta no lleva efectivo recibido.', 0)
+          }
+          if (tr.cuentaCobroId === undefined || tr.cuentaCobroId === null) {
+            throw new ErrorApi('datos_invalidos', 'Elegí una cuenta de cobro.', 0)
+          }
+          exigirEnteroEnRango(tr.cuentaCobroId, 1, Number.MAX_SAFE_INTEGER, 'Elegí una cuenta de cobro válida.')
+          const marca = tr.marcaTarjeta?.trim() ?? ''
+          if (marca === '') {
+            throw new ErrorApi('datos_invalidos', 'Ingresá la marca de la tarjeta.', 0)
+          }
+          const cuotas = tr.cuotas ?? 0
+          exigirEnteroEnRango(cuotas, 1, 999, 'Indicá la cantidad de cuotas (1 o más).')
+          const recargoPb = tr.recargoPb ?? 0
+          exigirEnteroEnRango(recargoPb, 0, 1_000_000, 'El recargo por cuotas no es válido.')
+          const lote = tr.lote?.trim() ?? ''
+          if (lote === '') {
+            throw new ErrorApi('datos_invalidos', 'Ingresá el número de lote.', 0)
+          }
+          const cupon = tr.cupon?.trim() ?? ''
+          if (cupon === '') {
+            throw new ErrorApi('datos_invalidos', 'Ingresá el número de cupón.', 0)
+          }
+          const itemPago: (typeof pagosJSON)[number] = {
+            medio: 'TARJETA',
+            monto_centavos: tr.montoCentavos,
+            cuenta_cobro_id: tr.cuentaCobroId,
+            marca_tarjeta: marca,
+            cuotas,
+            recargo_pb: recargoPb,
+            lote,
+            cupon,
+          }
+          const u4 = tr.ultimos4?.trim() ?? ''
+          if (u4 !== '') {
+            if (!/^[0-9]{4}$/.test(u4)) {
+              throw new ErrorApi('datos_invalidos', 'Los últimos 4 dígitos de la tarjeta tienen que ser 4 números.', 0)
+            }
+            itemPago.ultimos4 = u4
+          }
+          pagosJSON.push(itemPago)
         }
       }
       const cuerpo: {
@@ -507,23 +609,34 @@ export function crearClienteTicket(api: Api): ClienteTicketCompleto {
       const r = await api.pedir<RespuestaCobrarJSON>('POST', '/api/caja/ticket/cobrar', cuerpo)
       if (r.venta === null) throw new ErrorApi('error_interno', MENSAJE_GENERICO, 0)
       const venta = mapearVenta(r.venta)
-      return {
+      const salida: ResultadoCobroTicket = {
         venta,
-        pagos: r.pagos.map((pg) => ({
-          id: pg.id,
-          ventaId: pg.venta_id ?? venta.id,
-          turnoId: pg.turno_id ?? venta.turnoId,
-          medio: pg.medio,
-          montoCentavos: pg.monto_centavos,
-          vueltoCentavos: pg.vuelto_centavos,
-          estado: pg.estado,
-          autorizadoPor: pg.autorizado_por,
-          createdAt: pg.created_at,
-        })),
+        pagos: r.pagos.map((pg) => {
+          const pago: PagoCobroTicket = {
+            id: pg.id,
+            ventaId: pg.venta_id ?? venta.id,
+            turnoId: pg.turno_id ?? venta.turnoId,
+            medio: pg.medio,
+            montoCentavos: pg.monto_centavos,
+            vueltoCentavos: pg.vuelto_centavos,
+            estado: pg.estado,
+            autorizadoPor: pg.autorizado_por,
+            createdAt: pg.created_at,
+          }
+          if (pg.cuenta_cobro_id !== undefined) pago.cuentaCobroId = pg.cuenta_cobro_id
+          if (pg.marca_tarjeta !== undefined) pago.marcaTarjeta = pg.marca_tarjeta
+          if (pg.ultimos4 !== undefined) pago.ultimos4 = pg.ultimos4
+          if (pg.cuotas !== undefined) pago.cuotas = pg.cuotas
+          if (pg.lote !== undefined) pago.lote = pg.lote
+          if (pg.cupon !== undefined) pago.cupon = pg.cupon
+          return pago
+        }),
         vueltoCentavos: r.vuelto_centavos,
         efectivoRecibidoCentavos: r.efectivo_recibido_centavos,
         imprimir: r.imprimir,
       }
+      if (r.recargo_tarjeta_centavos !== undefined) salida.recargoTarjetaCentavos = r.recargo_tarjeta_centavos
+      return salida
     },
 
     async cancelar(motivo) {

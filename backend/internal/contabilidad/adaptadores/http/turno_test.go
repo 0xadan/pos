@@ -411,3 +411,107 @@ func TestRutasCaja_MetodoIncorrecto(t *testing.T) {
 		t.Errorf("caja_turno = %d filas; quiero 0", n)
 	}
 }
+
+// RF-20, RN-22, CP-39 @PC-1: ventas_por_cuenta[] y lotes_tarjeta[] en X/previa/Z,
+// y conciliaciones_lote[] en Z (no bloqueante, lotes_pendientes / lotes_con_diferencia).
+func TestArqueoPorCuentaYConciliacionZ(t *testing.T) {
+	a := nuevaAPICaja(t)
+	turno := a.abrir(2_000_000)
+	a.reloj.Avanzar(time.Minute)
+	f := db.Fecha(apertura.Add(time.Minute))
+
+	a.exec(`INSERT INTO cuit_monotributo (cuit, razon_social, activo, created_at, updated_at)
+		VALUES ('20123456786', 'Almacén Don José', 1, ?, ?)`, f, f)
+	ctaMP := a.exec(`INSERT INTO cuenta_cobro
+		(cuit, tipo, nombre, admite_transferencia, admite_qr, admite_tarjeta, activo, created_at, updated_at)
+		VALUES ('20123456786', 'MANUAL', 'MP Mostrador', 1, 1, 0, 1, ?, ?)`, f, f)
+	ctaPosnet := a.exec(`INSERT INTO cuenta_cobro
+		(cuit, tipo, nombre, terminal_id, admite_transferencia, admite_qr, admite_tarjeta, activo, created_at, updated_at)
+		VALUES ('20123456786', 'MANUAL', 'Posnet Caja', 'TERM-01', 0, 0, 1, 1, ?, ?)`, f, f)
+
+	// Ventas: $7.000 efectivo + $13.000 QR en MP Mostrador; $15.000 tarjeta lote 001 + $8.000 lote 002 en Posnet Caja.
+	v1 := a.venta(turno, "Confirmada", 700_000)
+	a.exec(`INSERT INTO pago (venta_id, turno_id, cuenta_cobro_id, medio, monto_centavos, vuelto_centavos, estado, aprobado_manual, created_at)
+		VALUES (?, ?, ?, 'QR', 1300000, 0, 'APROBADO', 1, ?)`, v1, turno, ctaMP, f)
+
+	v2 := a.venta(turno, "Confirmada", 0)
+	a.exec(`INSERT INTO pago (venta_id, turno_id, cuenta_cobro_id, medio, monto_centavos, vuelto_centavos, estado, aprobado_manual, marca_tarjeta, cuotas, lote, cupon, created_at)
+		VALUES (?, ?, ?, 'TARJETA', 1500000, 0, 'APROBADO', 1, 'Visa', 1, '001', '0001', ?)`, v2, turno, ctaPosnet, f)
+
+	v3 := a.venta(turno, "Confirmada", 0)
+	a.exec(`INSERT INTO pago (venta_id, turno_id, cuenta_cobro_id, medio, monto_centavos, vuelto_centavos, estado, aprobado_manual, marca_tarjeta, cuotas, lote, cupon, created_at)
+		VALUES (?, ?, ?, 'TARJETA', 800000, 0, 'APROBADO', 1, 'Mastercard', 1, '002', '0002', ?)`, v3, turno, ctaPosnet, f)
+
+	// 1. Cierre X trae ventas_por_cuenta[] y lotes_tarjeta[] sin esperado_efectivo_centavos.
+	rx := a.post("/api/caja/turno/cierre-x", `{"imprimir":false}`).quiere(t, http.StatusOK)
+	var outX struct {
+		Resumen struct {
+			VentasPorCuenta []struct {
+				CuentaCobroID int64  `json:"cuenta_cobro_id"`
+				CuentaNombre  string `json:"cuenta_nombre"`
+				MontoCentavos int64  `json:"monto_centavos"`
+			} `json:"ventas_por_cuenta"`
+			LotesTarjeta []struct {
+				CuentaCobroID    int64  `json:"cuenta_cobro_id"`
+				CuentaNombre     string `json:"cuenta_nombre"`
+				Lote             string `json:"lote"`
+				CantidadPagos    int    `json:"cantidad_pagos"`
+				EsperadoCentavos int64  `json:"esperado_centavos"`
+			} `json:"lotes_tarjeta"`
+		} `json:"resumen"`
+	}
+	if err := json.Unmarshal(rx.cuerpo, &outX); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(rx.cuerpo), "esperado_efectivo_centavos") {
+		t.Errorf("cierre-x no debe exponer esperado_efectivo_centavos: %s", rx.cuerpo)
+	}
+	if len(outX.Resumen.VentasPorCuenta) != 2 || len(outX.Resumen.LotesTarjeta) != 2 {
+		t.Fatalf("cierre-x cuentas/lotes = %+v", outX.Resumen)
+	}
+
+	// 2. Previa Z (F2) también devuelve ventas_por_cuenta[] y lotes_tarjeta[].
+	rp := a.post("/api/caja/turno/cierre-z/previa", `{"contado_efectivo_centavos":2700000}`).quiere(t, http.StatusOK)
+	var outPrevia struct {
+		EsperadoEfectivoCentavos int64 `json:"esperado_efectivo_centavos"`
+		Resumen                  struct {
+			VentasPorCuenta []json.RawMessage `json:"ventas_por_cuenta"`
+			LotesTarjeta    []json.RawMessage `json:"lotes_tarjeta"`
+		} `json:"resumen"`
+	}
+	if err := json.Unmarshal(rp.cuerpo, &outPrevia); err != nil {
+		t.Fatal(err)
+	}
+	if outPrevia.EsperadoEfectivoCentavos != 2_700_000 || len(outPrevia.Resumen.VentasPorCuenta) != 2 || len(outPrevia.Resumen.LotesTarjeta) != 2 {
+		t.Fatalf("previa Z = %+v", outPrevia)
+	}
+
+	// 3. Cierre Z con lote 001 conciliado con diferencia (-$500) y lote 002 pendiente: NO bloquea.
+	cuerpoZ := fmt.Sprintf(`{"contado_efectivo_centavos":2700000,"esperado_visto_centavos":2700000,"conciliaciones_lote":[{"cuenta_cobro_id":%d,"lote":"001","declarado_centavos":1450000,"conciliado":true}]}`, ctaPosnet)
+	rz := a.post("/api/caja/turno/cierre-z", cuerpoZ).quiere(t, http.StatusOK)
+	var outZ struct {
+		LotesPendientes    int `json:"lotes_pendientes"`
+		LotesConDiferencia int `json:"lotes_con_diferencia"`
+		ConciliacionesLote []struct {
+			Lote               string `json:"lote"`
+			EsperadoCentavos   int64  `json:"esperado_centavos"`
+			DeclaradoCentavos  *int64 `json:"declarado_centavos"`
+			DiferenciaCentavos *int64 `json:"diferencia_centavos"`
+			Conciliado         bool   `json:"conciliado"`
+		} `json:"conciliaciones_lote"`
+	}
+	if err := json.Unmarshal(rz.cuerpo, &outZ); err != nil {
+		t.Fatal(err)
+	}
+	if outZ.LotesPendientes != 1 || outZ.LotesConDiferencia != 1 || len(outZ.ConciliacionesLote) != 2 {
+		t.Fatalf("cierre-z conciliaciones = %+v", outZ)
+	}
+	if outZ.ConciliacionesLote[0].Lote != "001" || !outZ.ConciliacionesLote[0].Conciliado ||
+		outZ.ConciliacionesLote[0].DiferenciaCentavos == nil || *outZ.ConciliacionesLote[0].DiferenciaCentavos != -50_000 ||
+		outZ.ConciliacionesLote[1].Lote != "002" || outZ.ConciliacionesLote[1].Conciliado || outZ.ConciliacionesLote[1].DeclaradoCentavos != nil {
+		t.Fatalf("conciliaciones_lote = %+v", outZ.ConciliacionesLote)
+	}
+	if n := a.contar("SELECT count(*) FROM conciliacion_lote WHERE turno_id = ?", turno); n != 2 {
+		t.Errorf("conciliacion_lote filas = %d; quiero 2", n)
+	}
+}

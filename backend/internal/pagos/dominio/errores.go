@@ -1,0 +1,60 @@
+// Package dominio contiene las entidades, reglas puras y puertos del módulo
+// pagos (cuentas de cobro, CUITs de monotributo y TerminalTarjeta). No importa
+// infraestructura, adaptadores ni otros módulos de negocio (RNF-07, RNF-08).
+package dominio
+
+// Error es un error de dominio del módulo pagos con código de API y mensaje
+// corto en español rioplatense para el usuario. El detalle técnico va al log.
+type Error struct {
+	Codigo  string
+	Mensaje string
+}
+
+func (e *Error) Error() string { return e.Codigo + ": " + e.Mensaje }
+
+// Is permite comparar errores por código y mensaje con errors.Is.
+func (e *Error) Is(target error) bool {
+	t, ok := target.(*Error)
+	return ok && e != nil && t != nil && e.Codigo == t.Codigo && e.Mensaje == t.Mensaje
+}
+
+// Códigos de API del módulo pagos.
+const (
+	CodigoDatosInvalidos = "datos_invalidos"
+	CodigoNoExiste       = "no_existe"
+	CodigoNoDisponible   = "no_disponible"
+	CodigoPINRequerido   = "pin_requerido"
+	CodigoPINIncorrecto  = "pin_incorrecto"
+	CodigoPINFormato     = "pin_formato"
+	CodigoFaltaDueno     = "falta_dueno"
+)
+
+// Errores fijos del módulo pagos.
+var (
+	ErrCuitNoExiste         = &Error{CodigoNoExiste, "Ese CUIT no existe."}
+	ErrCuentaNoExiste       = &Error{CodigoNoExiste, "Esa cuenta de cobro no existe."}
+	ErrCuitInactivo         = &Error{CodigoDatosInvalidos, "Ese CUIT está dado de baja."}
+	ErrCuentaInactiva       = &Error{CodigoDatosInvalidos, "Esa cuenta de cobro está dada de baja."}
+	ErrCuitYaActivo         = &Error{CodigoDatosInvalidos, "Ese CUIT ya está activo."}
+	ErrCuentaYaActivo       = &Error{CodigoDatosInvalidos, "Esa cuenta de cobro ya está activa."}
+	ErrCuitRepetido         = &Error{"cuit_repetido", "Ya existe un CUIT cargado con ese número."}
+	ErrNombreRepetido       = &Error{"nombre_repetido", "Ya existe otra cuenta activa con ese nombre."}
+	ErrCuitConCuentas       = &Error{"cuit_con_cuentas", "No podés dar de baja un CUIT que tiene cuentas activas."}
+	ErrTerminalNoDisponible = &Error{CodigoNoDisponible, "La terminal de tarjeta no respondió. Revisá e intentá de nuevo."}
+	ErrTerminalRechazada    = &Error{CodigoDatosInvalidos, "La terminal rechazó el cobro con tarjeta."}
+)
+
+// DatosInvalidos devuelve un error datos_invalidos con mensaje para el usuario.
+func DatosInvalidos(mensaje string) *Error {
+	return &Error{CodigoDatosInvalidos, mensaje}
+}
+
+// NoExiste devuelve un error no_existe con mensaje para el usuario.
+func NoExiste(mensaje string) *Error {
+	return &Error{CodigoNoExiste, mensaje}
+}
+
+// PINRequerido devuelve un error pin_requerido con mensaje para el usuario (RN-21).
+func PINRequerido(mensaje string) *Error {
+	return &Error{CodigoPINRequerido, mensaje}
+}

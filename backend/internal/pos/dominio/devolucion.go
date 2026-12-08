@@ -338,7 +338,7 @@ func resolverTramosDevolucion(
 			if disp <= 0 {
 				continue
 			}
-			if m != MedioEfectivo && m != MedioFiado {
+			if !esMedioPagoValido(m) {
 				return nil, DatosInvalidos("Ese medio de pago no está habilitado para devoluciones.")
 			}
 			mediosActivos = append(mediosActivos, m)
@@ -377,7 +377,7 @@ func resolverTramosDevolucion(
 	var suma dinero.Centavos
 
 	for _, tr := range solicitados {
-		if tr.Medio != MedioEfectivo && tr.Medio != MedioFiado {
+		if !esMedioPagoValido(tr.Medio) {
 			return nil, DatosInvalidos("Ese medio de pago no está habilitado para devoluciones.")
 		}
 		if vistos[tr.Medio] {

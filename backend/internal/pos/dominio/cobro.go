@@ -8,21 +8,73 @@ import (
 	"pos/backend/internal/shared/dinero"
 )
 
-const maxMotivoCancelacion = 500
+const (
+	maxMotivoCancelacion = 500
+	maxTextoTarjeta      = 40
+)
 
 // MedioPago identifica un medio de pago admitido en caja en PC-1 (RF-06).
 type MedioPago string
 
 const (
-	MedioEfectivo MedioPago = "EFECTIVO"
-	MedioFiado    MedioPago = "FIADO"
+	MedioEfectivo      MedioPago = "EFECTIVO"
+	MedioTransferencia MedioPago = "TRANSFERENCIA"
+	MedioQR            MedioPago = "QR"
+	MedioTarjeta       MedioPago = "TARJETA"
+	MedioFiado         MedioPago = "FIADO"
 )
+
+func esMedioPagoValido(m MedioPago) bool {
+	switch m {
+	case MedioEfectivo, MedioTransferencia, MedioQR, MedioTarjeta, MedioFiado:
+		return true
+	default:
+		return false
+	}
+}
+
+// CuentaCobro es la proyección de dominio de una cuenta de cobro para validar
+// medios digitales en caja sin acoplar pos con el módulo pagos (RNF-08).
+type CuentaCobro struct {
+	ID                  int64
+	CUIT                string
+	Tipo                string // "MANUAL" en PC-1
+	Nombre              string
+	Activo              bool
+	AdmiteTransferencia bool
+	AdmiteQR            bool
+	AdmiteTarjeta       bool
+}
+
+// AdmiteMedio informa si la cuenta está activa y habilitada para el medio indicado.
+func (c CuentaCobro) AdmiteMedio(m MedioPago) bool {
+	if !c.Activo {
+		return false
+	}
+	switch m {
+	case MedioTransferencia:
+		return c.AdmiteTransferencia
+	case MedioQR:
+		return c.AdmiteQR
+	case MedioTarjeta:
+		return c.AdmiteTarjeta
+	default:
+		return false
+	}
+}
 
 // TramoCobro describe un medio y su importe dentro de un cobro (simple o mixto).
 type TramoCobro struct {
 	Medio                    MedioPago
 	MontoCentavos            dinero.Centavos
 	EfectivoRecibidoCentavos *dinero.Centavos
+	CuentaCobroID            *int64
+	MarcaTarjeta             *string
+	Ultimos4                 *string
+	Cuotas                   *int
+	RecargoPB                dinero.PuntosBasicos
+	Lote                     *string
+	Cupon                    *string
 }
 
 // ResumenCobro contiene los importes y validaciones resueltas para cobrar una venta.
@@ -32,14 +84,48 @@ type ResumenCobro struct {
 	EfectivoRecibidoCentavos dinero.Centavos
 	VueltoCentavos           dinero.Centavos
 	FiadoCentavos            dinero.Centavos
+	TransferenciaCentavos    dinero.Centavos
+	QRCentavos               dinero.Centavos
+	TarjetaBaseCentavos      dinero.Centavos
+	RecargoTarjetaCentavos   dinero.Centavos
+	TarjetaTotalCentavos     dinero.Centavos
+	TotalACobrarCentavos     dinero.Centavos
 	IncluyeEfectivo          bool
 	IncluyeFiado             bool
+	IncluyeDigital           bool
 	SuperaLimiteFiado        bool
+}
+
+// CalcularRecargoCuotas calcula el recargo por cuotas en puntos básicos sobre
+// una base en centavos usando aritmética entera y redondeo mitad lejos de cero (RN-04, RNF-12).
+func CalcularRecargoCuotas(base dinero.Centavos, pb dinero.PuntosBasicos) (dinero.Centavos, error) {
+	if base <= 0 || base > dinero.MaxImporteCentavos {
+		return 0, DatosInvalidos("El monto base de tarjeta tiene que ser mayor a $0 y hasta $100.000.000.")
+	}
+	if pb < 0 {
+		return 0, DatosInvalidos("El recargo por cuotas no puede ser negativo.")
+	}
+	rec, err := dinero.AplicarPorcentaje(base, pb)
+	if err != nil {
+		return 0, DatosInvalidos("El recargo por cuotas supera el límite permitido.")
+	}
+	if rec > dinero.MaxImporteCentavos-base {
+		return 0, DatosInvalidos("El total con recargo de tarjeta supera el tope permitido.")
+	}
+	return rec, nil
 }
 
 // ValidarCobro verifica las reglas de dominio para cobrar una venta EnCurso
 // con efectivo y/o fiado, sin redondeo sobre ningún cobro (RF-06, RF-40, RF-71).
 func ValidarCobro(v *Venta, tramos []TramoCobro, fiadoEnabled bool) (ResumenCobro, error) {
+	return ValidarCobroConCuentas(v, tramos, fiadoEnabled, nil)
+}
+
+// ValidarCobroConCuentas verifica las reglas de dominio para cobrar una venta EnCurso
+// admitiendo efectivo, transferencia, QR, tarjeta (en modo Manual) y fiado,
+// validando la compatibilidad de cada cuenta de cobro y calculando el recargo
+// por cuotas sin redondear ningún cobro (RF-06, RF-40, RF-53, RF-71, RF-77, RN-04).
+func ValidarCobroConCuentas(v *Venta, tramos []TramoCobro, fiadoEnabled bool, cuentas map[int64]CuentaCobro) (ResumenCobro, error) {
 	if v == nil {
 		return ResumenCobro{}, ErrTicketVacioCobro
 	}
@@ -64,12 +150,18 @@ func ValidarCobro(v *Venta, tramos []TramoCobro, fiadoEnabled bool) (ResumenCobr
 		efectivoRecibido dinero.Centavos
 		vuelto           dinero.Centavos
 		fiado            dinero.Centavos
+		transferencia    dinero.Centavos
+		qr               dinero.Centavos
+		tarjetaBase      dinero.Centavos
+		recargoTarjeta   dinero.Centavos
+		tarjetaTotal     dinero.Centavos
 		incluyeEfectivo  bool
 		incluyeFiado     bool
+		incluyeDigital   bool
 	)
 
 	for _, tr := range tramos {
-		if tr.Medio != MedioEfectivo && tr.Medio != MedioFiado {
+		if !esMedioPagoValido(tr.Medio) {
 			return ResumenCobro{}, DatosInvalidos("Ese medio de pago no está habilitado.")
 		}
 		if vistos[tr.Medio] {
@@ -83,6 +175,9 @@ func ValidarCobro(v *Venta, tramos []TramoCobro, fiadoEnabled bool) (ResumenCobr
 
 		switch tr.Medio {
 		case MedioEfectivo:
+			if tr.CuentaCobroID != nil || tieneCamposTarjeta(tr) || tr.RecargoPB != 0 {
+				return ResumenCobro{}, DatosInvalidos("El efectivo no lleva cuenta de cobro ni datos de tarjeta.")
+			}
 			if tr.EfectivoRecibidoCentavos == nil {
 				return ResumenCobro{}, DatosInvalidos("Ingresá el efectivo recibido.")
 			}
@@ -107,12 +202,61 @@ func ValidarCobro(v *Venta, tramos []TramoCobro, fiadoEnabled bool) (ResumenCobr
 			if tr.EfectivoRecibidoCentavos != nil {
 				return ResumenCobro{}, DatosInvalidos("El fiado no lleva efectivo recibido.")
 			}
+			if tr.CuentaCobroID != nil || tieneCamposTarjeta(tr) || tr.RecargoPB != 0 {
+				return ResumenCobro{}, DatosInvalidos("El fiado no lleva cuenta de cobro ni datos de tarjeta.")
+			}
 			incluyeFiado = true
 			fiado = tr.MontoCentavos
 			copia = append(copia, TramoCobro{
 				Medio:         MedioFiado,
 				MontoCentavos: tr.MontoCentavos,
 			})
+		case MedioTransferencia, MedioQR:
+			if tr.EfectivoRecibidoCentavos != nil {
+				return ResumenCobro{}, DatosInvalidos("Este medio de pago no lleva efectivo recibido.")
+			}
+			if tr.RecargoPB != 0 {
+				return ResumenCobro{}, DatosInvalidos("Solo la tarjeta admite recargo por cuotas.")
+			}
+			if tieneCamposTarjeta(tr) {
+				return ResumenCobro{}, DatosInvalidos("Solo el pago con tarjeta lleva datos de tarjeta, lote y cupón.")
+			}
+			cuentaID, err := validarCuentaManual(tr.CuentaCobroID, tr.Medio, cuentas)
+			if err != nil {
+				return ResumenCobro{}, err
+			}
+			incluyeDigital = true
+			if tr.Medio == MedioTransferencia {
+				transferencia = tr.MontoCentavos
+			} else {
+				qr = tr.MontoCentavos
+			}
+			copia = append(copia, TramoCobro{
+				Medio:         tr.Medio,
+				MontoCentavos: tr.MontoCentavos,
+				CuentaCobroID: &cuentaID,
+			})
+		case MedioTarjeta:
+			if tr.EfectivoRecibidoCentavos != nil {
+				return ResumenCobro{}, DatosInvalidos("La tarjeta no lleva efectivo recibido.")
+			}
+			cuentaID, err := validarCuentaManual(tr.CuentaCobroID, tr.Medio, cuentas)
+			if err != nil {
+				return ResumenCobro{}, err
+			}
+			norm, err := validarYNormalizarTarjeta(tr, cuentaID)
+			if err != nil {
+				return ResumenCobro{}, err
+			}
+			recargo, err := CalcularRecargoCuotas(tr.MontoCentavos, tr.RecargoPB)
+			if err != nil {
+				return ResumenCobro{}, err
+			}
+			incluyeDigital = true
+			tarjetaBase = tr.MontoCentavos
+			recargoTarjeta = recargo
+			tarjetaTotal = tr.MontoCentavos + recargo
+			copia = append(copia, norm)
 		}
 
 		if suma > dinero.MaxImporteCentavos-tr.MontoCentavos {
@@ -123,6 +267,11 @@ func ValidarCobro(v *Venta, tramos []TramoCobro, fiadoEnabled bool) (ResumenCobr
 
 	if suma != v.TotalFinalCentavos {
 		return ResumenCobro{}, DatosInvalidos("La suma de los pagos tiene que ser igual al total del ticket.")
+	}
+
+	totalACobrar, err := sumarCentavos(suma, recargoTarjeta)
+	if err != nil || totalACobrar > dinero.MaxImporteCentavos {
+		return ResumenCobro{}, DatosInvalidos("El total a cobrar con recargo supera el tope permitido.")
 	}
 
 	superaLimite := false
@@ -144,10 +293,100 @@ func ValidarCobro(v *Venta, tramos []TramoCobro, fiadoEnabled bool) (ResumenCobr
 		EfectivoRecibidoCentavos: efectivoRecibido,
 		VueltoCentavos:           vuelto,
 		FiadoCentavos:            fiado,
+		TransferenciaCentavos:    transferencia,
+		QRCentavos:               qr,
+		TarjetaBaseCentavos:      tarjetaBase,
+		RecargoTarjetaCentavos:   recargoTarjeta,
+		TarjetaTotalCentavos:     tarjetaTotal,
+		TotalACobrarCentavos:     totalACobrar,
 		IncluyeEfectivo:          incluyeEfectivo,
 		IncluyeFiado:             incluyeFiado,
+		IncluyeDigital:           incluyeDigital,
 		SuperaLimiteFiado:        superaLimite,
 	}, nil
+}
+
+func tieneCamposTarjeta(tr TramoCobro) bool {
+	return tr.MarcaTarjeta != nil || tr.Ultimos4 != nil || tr.Cuotas != nil || tr.Lote != nil || tr.Cupon != nil
+}
+
+func validarCuentaManual(cuentaID *int64, medio MedioPago, cuentas map[int64]CuentaCobro) (int64, error) {
+	if cuentaID == nil || *cuentaID <= 0 {
+		return 0, DatosInvalidos("Elegí una cuenta de cobro.")
+	}
+	c, ok := cuentas[*cuentaID]
+	if !ok {
+		return 0, DatosInvalidos("Esa cuenta de cobro no existe.")
+	}
+	if !c.Activo {
+		return 0, DatosInvalidos("Esa cuenta de cobro está dada de baja.")
+	}
+	if c.Tipo != "MANUAL" {
+		return 0, DatosInvalidos("En esta versión solo podés cobrar con cuentas de tipo Manual.")
+	}
+	if !c.AdmiteMedio(medio) {
+		return 0, DatosInvalidos("Esa cuenta de cobro no admite ese medio de pago.")
+	}
+	return c.ID, nil
+}
+
+func validarYNormalizarTarjeta(tr TramoCobro, cuentaID int64) (TramoCobro, error) {
+	marca, ok := limpiarTextoRequerido(tr.MarcaTarjeta, maxTextoTarjeta)
+	if !ok {
+		return TramoCobro{}, DatosInvalidos("Ingresá la marca de la tarjeta.")
+	}
+	if tr.Cuotas == nil || *tr.Cuotas < 1 {
+		return TramoCobro{}, DatosInvalidos("Indicá la cantidad de cuotas (1 o más).")
+	}
+	lote, ok := limpiarTextoRequerido(tr.Lote, maxTextoTarjeta)
+	if !ok {
+		return TramoCobro{}, DatosInvalidos("Ingresá el número de lote.")
+	}
+	cupon, ok := limpiarTextoRequerido(tr.Cupon, maxTextoTarjeta)
+	if !ok {
+		return TramoCobro{}, DatosInvalidos("Ingresá el número de cupón.")
+	}
+
+	var ultimos4 *string
+	if tr.Ultimos4 != nil {
+		u := strings.TrimSpace(*tr.Ultimos4)
+		if u != "" {
+			if len(u) != 4 {
+				return TramoCobro{}, DatosInvalidos("Los últimos 4 dígitos de la tarjeta tienen que ser 4 números.")
+			}
+			for i := 0; i < 4; i++ {
+				if u[i] < '0' || u[i] > '9' {
+					return TramoCobro{}, DatosInvalidos("Los últimos 4 dígitos de la tarjeta tienen que ser 4 números.")
+				}
+			}
+			ultimos4 = &u
+		}
+	}
+
+	cuotas := *tr.Cuotas
+	return TramoCobro{
+		Medio:         MedioTarjeta,
+		MontoCentavos: tr.MontoCentavos,
+		CuentaCobroID: &cuentaID,
+		MarcaTarjeta:  &marca,
+		Ultimos4:      ultimos4,
+		Cuotas:        &cuotas,
+		RecargoPB:     tr.RecargoPB,
+		Lote:          &lote,
+		Cupon:         &cupon,
+	}, nil
+}
+
+func limpiarTextoRequerido(p *string, maxRunas int) (string, bool) {
+	if p == nil {
+		return "", false
+	}
+	s := strings.TrimSpace(*p)
+	n := utf8.RuneCountInString(s)
+	if n == 0 || n > maxRunas {
+		return "", false
+	}
+	return s, true
 }
 
 // ResolverImpresion determina si corresponde imprimir el ticket según

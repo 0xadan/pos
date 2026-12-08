@@ -40,7 +40,8 @@ func (r *Repositorio) VentaParaTicket(ctx context.Context, q db.Ejecutor, ventaI
 		return nil, fmt.Errorf("leer el operador de la venta %d: %w", ventaID, err)
 	}
 
-	filas, err := q.QueryContext(ctx, `SELECT id, turno_id, medio, monto_centavos, vuelto_centavos, estado
+	filas, err := q.QueryContext(ctx, `SELECT id, turno_id, cuenta_cobro_id, medio, monto_centavos, vuelto_centavos, estado,
+		marca_tarjeta, ultimos4, cuotas, lote, cupon
 		FROM pago WHERE venta_id = ? AND estado = 'APROBADO' ORDER BY id`, ventaID)
 	if err != nil {
 		return nil, fmt.Errorf("leer los pagos de la venta %d: %w", ventaID, err)
@@ -49,17 +50,44 @@ func (r *Repositorio) VentaParaTicket(ctx context.Context, q db.Ejecutor, ventaI
 	out.Pagos = []servicio.PagoRegistrado{}
 	for filas.Next() {
 		var (
-			p             servicio.PagoRegistrado
-			medio         string
-			monto, vuelto int64
+			p                      servicio.PagoRegistrado
+			cbID, cuotas           sql.NullInt64
+			medio                  string
+			monto, vuelto          int64
+			marca, u4, lote, cupon sql.NullString
 		)
-		if err := filas.Scan(&p.ID, &p.TurnoID, &medio, &monto, &vuelto, &p.Estado); err != nil {
+		if err := filas.Scan(&p.ID, &p.TurnoID, &cbID, &medio, &monto, &vuelto, &p.Estado,
+			&marca, &u4, &cuotas, &lote, &cupon); err != nil {
 			return nil, fmt.Errorf("leer un pago de la venta %d: %w", ventaID, err)
 		}
 		p.VentaID = ventaID
+		if cbID.Valid {
+			v := cbID.Int64
+			p.CuentaCobroID = &v
+		}
 		p.Medio = dominio.MedioPago(medio)
 		p.MontoCentavos = dinero.Centavos(monto)
 		p.VueltoCentavos = dinero.Centavos(vuelto)
+		if marca.Valid {
+			v := marca.String
+			p.MarcaTarjeta = &v
+		}
+		if u4.Valid {
+			v := u4.String
+			p.Ultimos4 = &v
+		}
+		if cuotas.Valid {
+			v := int(cuotas.Int64)
+			p.Cuotas = &v
+		}
+		if lote.Valid {
+			v := lote.String
+			p.Lote = &v
+		}
+		if cupon.Valid {
+			v := cupon.String
+			p.Cupon = &v
+		}
 		out.Pagos = append(out.Pagos, p)
 	}
 	if err := filas.Err(); err != nil {

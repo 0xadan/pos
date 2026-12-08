@@ -34,6 +34,7 @@ func TestCargarDefaults(t *testing.T) {
 		LLM:         "gemini",
 		Impresora:   config.ImpresoraPorDefecto,
 		EAN:         config.EANOpenFoodFacts, // T-PC1-20, RF-12
+		Terminal:    config.TerminalManual,   // T-PC1-23, RF-53
 	}
 	if c != quiero {
 		t.Errorf("Cargar sin variables =\n %+v\nquiero\n %+v", c, quiero)
@@ -52,6 +53,7 @@ func TestCargarVariableVaciaEsNoDefinida(t *testing.T) {
 		"POS_LLM":          "",
 		"POS_IMPRESORA":    "",
 		"POS_EAN":          "",
+		"POS_TERMINAL":     "",
 	}))
 	if err != nil {
 		t.Fatalf("Cargar con variables vacías: %v", err)
@@ -107,6 +109,7 @@ func TestCargarAnulaciones(t *testing.T) {
 			LLM:         "gemini",
 			Impresora:   config.ImpresoraPorDefecto,
 			EAN:         config.EANOpenFoodFacts, // T-PC1-20, RF-12
+			Terminal:    config.TerminalManual,   // T-PC1-23, RF-53
 		}
 		if c != quiero {
 			t.Errorf("Cargar =\n %+v\nquiero\n %+v", c, quiero)
@@ -308,6 +311,37 @@ func TestConfig_POS_EAN(t *testing.T) {
 		t.Run("rechaza "+malo, func(t *testing.T) {
 			if _, err := config.Cargar(entorno(map[string]string{"POS_DIR_DATOS": datos, "POS_EAN": malo})); err == nil {
 				t.Errorf("POS_EAN=%q no devolvió error", malo)
+			}
+		})
+	}
+}
+
+// RF-53 (T-PC1-23): POS_TERMINAL elige la terminal de tarjeta (manual o falso).
+func TestConfig_POS_TERMINAL(t *testing.T) {
+	if config.TerminalManual != "manual" || config.TerminalFalsa != "falso" {
+		t.Fatalf("constantes = %q, %q; quiero manual, falso", config.TerminalManual, config.TerminalFalsa)
+	}
+	datos := t.TempDir()
+	validos := []struct{ valor, quiero string }{
+		{"", "manual"},
+		{"manual", "manual"},
+		{"falso", "falso"},
+	}
+	for _, v := range validos {
+		t.Run("acepta "+v.valor, func(t *testing.T) {
+			c, err := config.Cargar(entorno(map[string]string{"POS_DIR_DATOS": datos, "POS_TERMINAL": v.valor}))
+			if err != nil {
+				t.Fatalf("POS_TERMINAL=%q: %v", v.valor, err)
+			}
+			if c.Terminal != v.quiero {
+				t.Errorf("POS_TERMINAL=%q → Terminal = %q; quiero %q", v.valor, c.Terminal, v.quiero)
+			}
+		})
+	}
+	for _, malo := range []string{"Manual", "FALSO", "mp", "payway", " falso"} {
+		t.Run("rechaza "+malo, func(t *testing.T) {
+			if _, err := config.Cargar(entorno(map[string]string{"POS_DIR_DATOS": datos, "POS_TERMINAL": malo})); err == nil {
+				t.Errorf("POS_TERMINAL=%q no devolvió error", malo)
 			}
 		})
 	}

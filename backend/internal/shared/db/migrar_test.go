@@ -13,6 +13,7 @@ import (
 	"testing/fstest"
 
 	"pos/backend/internal/shared/db"
+	"pos/backend/migrations"
 )
 
 func archivo(sql string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(sql)} }
@@ -308,4 +309,136 @@ func TestMigrar_SinMigraciones(t *testing.T) {
 	if got := len(migracionesAplicadas(t, b.Escritor())); got != 0 {
 		t.Errorf("schema_migraciones tiene %d filas; quiero 0", got)
 	}
+}
+
+// RF-07, RN-12, RN-22 @PC-1: migración 0013_cuentas_cobro_manual.sql — tablas
+// cuit_monotributo, cuenta_cobro (admite_* y CHECK suma >= 1), conciliacion_lote
+// (solo agregado, triggers sin_update/sin_delete/turno_abierto) y trigger FK
+// de pago.cuenta_cobro_id.
+func TestMigracion0013_RestriccionesYTriggers(t *testing.T) {
+	b, _ := abrir(t, migrations.Archivos)
+	e := b.Escritor()
+
+	for _, tabla := range []string{"cuit_monotributo", "cuenta_cobro", "conciliacion_lote"} {
+		if !existeTabla(t, e, tabla) {
+			t.Fatalf("falta tabla %s de 0013_cuentas_cobro_manual.sql", tabla)
+		}
+	}
+	if n := contar(t, e, "SELECT count(*) FROM sqlite_schema WHERE type = 'index' AND name = 'pago_cuenta_cobro'"); n != 1 {
+		t.Fatalf("falta índice pago_cuenta_cobro")
+	}
+
+	const f = "2026-12-07T12:00:00.000Z"
+	mustOK := func(q string, args ...any) int64 {
+		t.Helper()
+		res, err := e.ExecContext(t.Context(), q, args...)
+		if err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+		id, _ := res.LastInsertId()
+		return id
+	}
+	mustFail := func(caso, q string, args ...any) {
+		t.Helper()
+		if _, err := e.ExecContext(t.Context(), q, args...); err == nil {
+			t.Errorf("%s: esperaba error SQLite y pasó (%s)", caso, q)
+		}
+	}
+
+	// 1. cuit_monotributo: formato, razón social, deleted_at/activo, inmutable, sin_delete, sin_reemplazo, baja_con_cuentas.
+	mustFail("cuit corto", `INSERT INTO cuit_monotributo (cuit, razon_social, activo, created_at, updated_at) VALUES ('201234', 'Almacén', 1, ?, ?)`, f, f)
+	mustFail("razon_social vacía", `INSERT INTO cuit_monotributo (cuit, razon_social, activo, created_at, updated_at) VALUES ('20123456786', '   ', 1, ?, ?)`, f, f)
+	mustFail("cuit activo 1 con deleted_at", `INSERT INTO cuit_monotributo (cuit, razon_social, activo, created_at, updated_at, deleted_at) VALUES ('20123456786', 'Almacén', 1, ?, ?, ?)`, f, f, f)
+	mustFail("cuit activo 0 sin deleted_at", `INSERT INTO cuit_monotributo (cuit, razon_social, activo, created_at, updated_at) VALUES ('27234567891', 'María Inactiva', 0, ?, ?)`, f, f)
+	mustFail("cuit deleted_at formato malo", `INSERT INTO cuit_monotributo (cuit, razon_social, activo, created_at, updated_at, deleted_at) VALUES ('27234567891', 'María Inactiva', 0, ?, ?, '2026-12-07')`, f, f)
+	mustOK(`INSERT INTO cuit_monotributo (cuit, razon_social, activo, created_at, updated_at) VALUES ('20123456786', 'Almacén Don José', 1, ?, ?)`, f, f)
+	mustOK(`INSERT INTO cuit_monotributo (cuit, razon_social, activo, created_at, updated_at, deleted_at) VALUES ('27234567891', 'María Inactiva', 0, ?, ?, ?)`, f, f, f)
+	mustFail("cuit baja sin deleted_at", `UPDATE cuit_monotributo SET activo = 0, updated_at = ? WHERE cuit = '20123456786'`, f)
+	mustFail("cuit sin_reemplazo", `INSERT OR IGNORE INTO cuit_monotributo (cuit, razon_social, activo, created_at, updated_at) VALUES ('20123456786', 'Otro', 1, ?, ?)`, f, f)
+	mustFail("cuit sin_reemplazo replace", `INSERT OR REPLACE INTO cuit_monotributo (cuit, razon_social, activo, created_at, updated_at) VALUES ('20123456786', 'Otro', 1, ?, ?)`, f, f)
+	mustFail("cuit sin_delete", `DELETE FROM cuit_monotributo WHERE cuit = '20123456786'`)
+	mustFail("cuit inmutable pk", `UPDATE cuit_monotributo SET cuit = '20999999991' WHERE cuit = '20123456786'`)
+	mustFail("cuit inmutable created_at", `UPDATE cuit_monotributo SET created_at = '2026-12-08T12:00:00.000Z' WHERE cuit = '20123456786'`)
+
+	// 2. cuenta_cobro: admite_*, CHECK suma >= 1, cuit_activo, nombre_unico_update, inmutable, sin_delete.
+	mustFail("cuenta sin medios habilitados", `INSERT INTO cuenta_cobro
+		(cuit, tipo, nombre, admite_transferencia, admite_qr, admite_tarjeta, activo, created_at, updated_at)
+		VALUES ('20123456786', 'MANUAL', 'Sin medios', 0, 0, 0, 1, ?, ?)`, f, f)
+	mustFail("cuenta sobre cuit inexistente", `INSERT INTO cuenta_cobro
+		(cuit, tipo, nombre, admite_transferencia, admite_qr, admite_tarjeta, activo, created_at, updated_at)
+		VALUES ('20000000001', 'MANUAL', 'Inexistente', 1, 0, 0, 1, ?, ?)`, f, f)
+	mustFail("cuenta sobre cuit inactivo", `INSERT INTO cuenta_cobro
+		(cuit, tipo, nombre, admite_transferencia, admite_qr, admite_tarjeta, activo, created_at, updated_at)
+		VALUES ('27234567891', 'MANUAL', 'CUIT Inactivo', 1, 0, 0, 1, ?, ?)`, f, f)
+
+	cuentaID := mustOK(`INSERT INTO cuenta_cobro
+		(cuit, tipo, nombre, alias, admite_transferencia, admite_qr, admite_tarjeta, activo, created_at, updated_at)
+		VALUES ('20123456786', 'MANUAL', 'MP Mostrador', 'almacen.mp', 1, 1, 0, 1, ?, ?)`, f, f)
+
+	// No se puede dar de baja el CUIT mientras tenga cuenta activa.
+	mustFail("baja cuit con cuenta activa", `UPDATE cuit_monotributo SET activo = 0, deleted_at = ?, updated_at = ? WHERE cuit = '20123456786'`, f, f)
+
+	// Nombre único entre cuentas activas, pero reutilizable si está de baja; CHECK activo <=> deleted_at.
+	mustFail("cuenta activo 1 con deleted_at", `INSERT INTO cuenta_cobro
+		(cuit, tipo, nombre, admite_transferencia, admite_qr, admite_tarjeta, activo, created_at, updated_at, deleted_at)
+		VALUES ('20123456786', 'MANUAL', 'Mala 1', 0, 0, 1, 1, ?, ?, ?)`, f, f, f)
+	mustFail("cuenta activo 0 sin deleted_at", `INSERT INTO cuenta_cobro
+		(cuit, tipo, nombre, admite_transferencia, admite_qr, admite_tarjeta, activo, created_at, updated_at)
+		VALUES ('20123456786', 'MANUAL', 'Mala 0', 0, 0, 1, 0, ?, ?)`, f, f)
+	mustFail("cuenta deleted_at formato malo", `INSERT INTO cuenta_cobro
+		(cuit, tipo, nombre, admite_transferencia, admite_qr, admite_tarjeta, activo, created_at, updated_at, deleted_at)
+		VALUES ('20123456786', 'MANUAL', 'Mala F', 0, 0, 1, 0, ?, ?, '2026-12-07T12:00:00Z')`, f, f)
+	mustFail("nombre duplicado activo", `INSERT INTO cuenta_cobro
+		(cuit, tipo, nombre, admite_transferencia, admite_qr, admite_tarjeta, activo, created_at, updated_at)
+		VALUES ('20123456786', 'MANUAL', 'MP Mostrador', 0, 0, 1, 1, ?, ?)`, f, f)
+	cuentaBajaID := mustOK(`INSERT INTO cuenta_cobro
+		(cuit, tipo, nombre, admite_transferencia, admite_qr, admite_tarjeta, activo, created_at, updated_at, deleted_at)
+		VALUES ('20123456786', 'MANUAL', 'Posnet Viejo', 0, 0, 1, 0, ?, ?, ?)`, f, f, f)
+	mustFail("cuenta baja sin deleted_at", `UPDATE cuenta_cobro SET activo = 0, updated_at = ? WHERE id = ?`, f, cuentaID)
+	mustFail("cuenta reactivar sin limpiar deleted_at", `UPDATE cuenta_cobro SET activo = 1, updated_at = ? WHERE id = ?`, f, cuentaBajaID)
+	mustFail("renombrar a nombre activo existente", `UPDATE cuenta_cobro SET nombre = 'MP Mostrador', updated_at = ? WHERE id = ?`, f, cuentaBajaID)
+	mustFail("cuenta sin_delete", `DELETE FROM cuenta_cobro WHERE id = ?`, cuentaID)
+	mustFail("cuenta inmutable created_at", `UPDATE cuenta_cobro SET created_at = '2026-12-08T12:00:00.000Z' WHERE id = ?`, cuentaID)
+
+	// 3. pago.cuenta_cobro_id trigger FK (insert y update).
+	usuID := mustOK(`INSERT INTO usuario (nombre, rol, activo, created_at, updated_at) VALUES ('Dueño', 'DUENO', 1, ?, ?)`, f, f)
+	var dispID int64
+	if err := e.QueryRowContext(t.Context(), `SELECT id FROM dispositivo WHERE nombre = 'Caja PC'`).Scan(&dispID); err != nil {
+		t.Fatal(err)
+	}
+	turnoAbierto := mustOK(`INSERT INTO caja_turno (usuario_id, dispositivo_id, estado, fondo_fijo_centavos, apertura, created_at)
+		VALUES (?, ?, 'ABIERTO', 100000, ?, ?)`, usuID, dispID, f, f)
+	ventaID := mustOK(`INSERT INTO venta (numero_ticket, turno_id, usuario_id, dispositivo_id, fecha_hora, total_bruto_centavos, ajustes_centavos, total_final_centavos, estado, facturar_manual, created_at)
+		VALUES (1, ?, ?, ?, ?, 100000, 0, 100000, 'Confirmada', 0, ?)`, turnoAbierto, usuID, dispID, f, f)
+
+	mustFail("pago con cuenta_cobro_id inexistente", `INSERT INTO pago
+		(venta_id, turno_id, cuenta_cobro_id, medio, monto_centavos, vuelto_centavos, estado, aprobado_manual, created_at)
+		VALUES (?, ?, 99999, 'TRANSFERENCIA', 100000, 0, 'APROBADO', 1, ?)`, ventaID, turnoAbierto, f)
+	mustOK(`INSERT INTO pago
+		(venta_id, turno_id, cuenta_cobro_id, medio, monto_centavos, vuelto_centavos, estado, aprobado_manual, created_at)
+		VALUES (?, ?, ?, 'TRANSFERENCIA', 100000, 0, 'APROBADO', 1, ?)`, ventaID, turnoAbierto, cuentaID, f)
+
+	// 4. conciliacion_lote: CHECKs, UNIQUE, solo agregado (sin_update, sin_delete, sin_reemplazo) y turno_abierto.
+	mustFail("conciliacion declarado sin diferencia", `INSERT INTO conciliacion_lote
+		(turno_id, cuenta_cobro_id, lote, esperado_centavos, declarado_centavos, diferencia_centavos, conciliado, usuario_id, created_at)
+		VALUES (?, ?, '001', 100000, 100000, NULL, 0, ?, ?)`, turnoAbierto, cuentaID, usuID, f)
+	mustFail("conciliacion conciliado=1 con declarado NULL", `INSERT INTO conciliacion_lote
+		(turno_id, cuenta_cobro_id, lote, esperado_centavos, declarado_centavos, diferencia_centavos, conciliado, usuario_id, created_at)
+		VALUES (?, ?, '001', 100000, NULL, NULL, 1, ?, ?)`, turnoAbierto, cuentaID, usuID, f)
+
+	concID := mustOK(`INSERT INTO conciliacion_lote
+		(turno_id, cuenta_cobro_id, lote, esperado_centavos, declarado_centavos, diferencia_centavos, conciliado, usuario_id, created_at)
+		VALUES (?, ?, '001', 100000, 95000, -5000, 1, ?, ?)`, turnoAbierto, cuentaID, usuID, f)
+
+	mustFail("conciliacion UNIQUE(turno, cuenta, lote)", `INSERT INTO conciliacion_lote
+		(turno_id, cuenta_cobro_id, lote, esperado_centavos, declarado_centavos, diferencia_centavos, conciliado, usuario_id, created_at)
+		VALUES (?, ?, '001', 100000, NULL, NULL, 0, ?, ?)`, turnoAbierto, cuentaID, usuID, f)
+	mustFail("conciliacion sin_update", `UPDATE conciliacion_lote SET conciliado = 0 WHERE id = ?`, concID)
+	mustFail("conciliacion sin_delete", `DELETE FROM conciliacion_lote WHERE id = ?`, concID)
+
+	// Cerrar el turno: no admite nuevas conciliaciones.
+	mustOK(`UPDATE caja_turno SET estado = 'CERRADO', esperado_efectivo_centavos = 100000, contado_efectivo_centavos = 100000, diferencia_centavos = 0, cierre = ? WHERE id = ?`, f, turnoAbierto)
+	mustFail("conciliacion sobre turno cerrado", `INSERT INTO conciliacion_lote
+		(turno_id, cuenta_cobro_id, lote, esperado_centavos, declarado_centavos, diferencia_centavos, conciliado, usuario_id, created_at)
+		VALUES (?, ?, '002', 50000, NULL, NULL, 0, ?, ?)`, turnoAbierto, cuentaID, usuID, f)
 }

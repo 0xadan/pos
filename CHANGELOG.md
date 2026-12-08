@@ -4,6 +4,14 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- T-PC1-23: ya podés cobrar con **Transferencia (`2`)**, **QR (`3`)** y **Tarjeta (`4`)** en **modo Manual**, combinar todos los medios (`1`–`5`) en el mismo ticket, ver el arqueo por cuenta y conciliar los lotes de tarjeta en el Cierre Z, todo sin internet.
+  - **Transferencia (`2`) y QR (`3`):** en la ventana de cobro (`Espacio`) elegís el medio, seleccionás una cuenta de cobro habilitada y confirmás a mano cuando ves el pago acreditado. No abre el cajón de dinero.
+  - **Tarjeta (`4`) en modo Manual:** cargás marca, cuotas, porcentaje de recargo (`0 %` por defecto en 1 cuota, editable), lote y cupón (últimos 4 dígitos opcionales). Si ponés recargo, se suma como un ajuste al ticket y entra en el pago con tarjeta. El sistema no deja repetir el mismo cupón y lote en la misma cuenta.
+  - **Pagos mixtos (`1`–`5`):** podés combinar efectivo, transferencia, QR, tarjeta y fiado en la misma venta. El cajón se abre solo si alguna parte fue en efectivo.
+  - **Arqueo por cuenta y conciliación por lote:** `X`, `F2`, `Z` y `F6` muestran el total cobrado por cada cuenta. En el Cierre Z cargás el total de cada lote de tarjeta para conciliarlo (si falta alguno o hay diferencia, avisa sin trabar el cierre).
+  - **Devoluciones (`Alt+T`):** podés devolver ventas cobradas con transferencia, QR o tarjeta por el mismo medio original (sin abrir el cajón).
+  - **Cuentas de cobro (solo por API por ahora):** quedaron listas las altas y bajas de CUITs y cuentas de cobro con el PIN del Dueño; la pantalla en Configuración llega en la próxima tarea (`T-PC1-24`).
+  - **Lector protegido:** en los pasos de cobro manual el lector de códigos se sigue ignorando con sonido de error.
 - T-PC1-22: ya tenés el **informe de ventas** (`Alt+Z`), podés **consultar cualquier venta** (`Alt+T`) y reimprimirla, todo sin internet y sin PIN.
   - **Informe (`Alt+Z`):** elegís el período (desde y hasta; por defecto, hoy) y ves cuatro pestañas, que cambiás con `←` y `→`: **Día** (tickets, ventas, devoluciones y neto de cada día), **Medio** (cuánto entró en efectivo, transferencia, QR, tarjeta y fiado), **Producto** y **Rubro** (cuánto vendiste de cada uno, con los descuentos y recargos repartidos).
   - Los totales coinciden entre pestañas. Las señas y los envases no son ventas: van en un renglón aparte de Medio. Las ventas canceladas y las que quedan en espera no cuentan, y cada devolución resta el día en que la hiciste.

@@ -1,0 +1,132 @@
+{
+  "recargo_cuotas": [
+    {
+      "nombre": "1 cuota sin recargo (0 pb) sobre $10.000",
+      "base_centavos": 1000000,
+      "cuotas": 1,
+      "recargo_pb": 0,
+      "recargo_esperado_centavos": 0,
+      "total_tarjeta_esperado_centavos": 1000000
+    },
+    {
+      "nombre": "1 cuota con recargo editable (5 % = 500 pb) sobre $10.000",
+      "base_centavos": 1000000,
+      "cuotas": 1,
+      "recargo_pb": 500,
+      "recargo_esperado_centavos": 50000,
+      "total_tarjeta_esperado_centavos": 1050000
+    },
+    {
+      "nombre": "3 cuotas 10 % (1000 pb) sobre $10.000",
+      "base_centavos": 1000000,
+      "cuotas": 3,
+      "recargo_pb": 1000,
+      "recargo_esperado_centavos": 100000,
+      "total_tarjeta_esperado_centavos": 1100000
+    },
+    {
+      "nombre": "6 cuotas 25 % (2500 pb) sobre $13.000",
+      "base_centavos": 1300000,
+      "cuotas": 6,
+      "recargo_pb": 2500,
+      "recargo_esperado_centavos": 325000,
+      "total_tarjeta_esperado_centavos": 1625000
+    },
+    {
+      "nombre": "3 cuotas 12,5 % (1250 pb) sobre $1.000",
+      "base_centavos": 100000,
+      "cuotas": 3,
+      "recargo_pb": 1250,
+      "recargo_esperado_centavos": 12500,
+      "total_tarjeta_esperado_centavos": 112500
+    },
+    {
+      "nombre": "borde mínimo por debajo de medio centavo: $1 con 0,01 % (1 pb) -> 0",
+      "base_centavos": 100,
+      "cuotas": 2,
+      "recargo_pb": 1,
+      "recargo_esperado_centavos": 0,
+      "total_tarjeta_esperado_centavos": 100
+    },
+    {
+      "nombre": "redondeo mitad lejos de cero 0,5 -> 1: 5 ¢ al 10 %",
+      "base_centavos": 5,
+      "cuotas": 3,
+      "recargo_pb": 1000,
+      "recargo_esperado_centavos": 1,
+      "total_tarjeta_esperado_centavos": 6
+    },
+    {
+      "nombre": "redondeo mitad lejos de cero 1,5 -> 2: 15 ¢ al 10 %",
+      "base_centavos": 15,
+      "cuotas": 3,
+      "recargo_pb": 1000,
+      "recargo_esperado_centavos": 2,
+      "total_tarjeta_esperado_centavos": 17
+    },
+    {
+      "nombre": "redondeo mitad lejos de cero 2,5 -> 3: 25 ¢ al 10 %",
+      "base_centavos": 25,
+      "cuotas": 3,
+      "recargo_pb": 1000,
+      "recargo_esperado_centavos": 3,
+      "total_tarjeta_esperado_centavos": 28
+    },
+    {
+      "nombre": "debajo de la mitad 2,4 -> 2: 24 ¢ al 10 %",
+      "base_centavos": 24,
+      "cuotas": 3,
+      "recargo_pb": 1000,
+      "recargo_esperado_centavos": 2,
+      "total_tarjeta_esperado_centavos": 26
+    },
+    {
+      "nombre": "encima de la mitad 2,6 -> 3: 26 ¢ al 10 %",
+      "base_centavos": 26,
+      "cuotas": 3,
+      "recargo_pb": 1000,
+      "recargo_esperado_centavos": 3,
+      "total_tarjeta_esperado_centavos": 29
+    },
+    {
+      "nombre": "borde 1 ¢ al 50 % (5000 pb) -> 1 ¢",
+      "base_centavos": 1,
+      "cuotas": 6,
+      "recargo_pb": 5000,
+      "recargo_esperado_centavos": 1,
+      "total_tarjeta_esperado_centavos": 2
+    },
+    {
+      "nombre": "borde 1 ¢ al 49,99 % (4999 pb) -> 0 ¢",
+      "base_centavos": 1,
+      "cuotas": 2,
+      "recargo_pb": 4999,
+      "recargo_esperado_centavos": 0,
+      "total_tarjeta_esperado_centavos": 1
+    },
+    {
+      "nombre": "importe grande por debajo de mitad: $85.000.000,03 al 15 % -> $12.750.000,00",
+      "base_centavos": 8500000003,
+      "cuotas": 6,
+      "recargo_pb": 1500,
+      "recargo_esperado_centavos": 1275000000,
+      "total_tarjeta_esperado_centavos": 9775000003
+    },
+    {
+      "nombre": "importe grande por encima de mitad: $85.000.000,05 al 15 % -> $12.750.000,01",
+      "base_centavos": 8500000005,
+      "cuotas": 6,
+      "recargo_pb": 1500,
+      "recargo_esperado_centavos": 1275000001,
+      "total_tarjeta_esperado_centavos": 9775000006
+    },
+    {
+      "nombre": "importe grande mitad exacta: $50.000.000,05 al 10 % -> $5.000.000,01",
+      "base_centavos": 5000000005,
+      "cuotas": 3,
+      "recargo_pb": 1000,
+      "recargo_esperado_centavos": 500000001,
+      "total_tarjeta_esperado_centavos": 5500000006
+    }
+  ]
+}

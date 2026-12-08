@@ -48,4 +48,5 @@ var (
 	ErrEsperadoCambio     = &Error{"esperado_cambio", "La caja cambió mientras contabas. Revisá el resumen de nuevo."}
 	ErrCierreNoExiste     = &Error{CodigoNoExiste, "Ese cierre no existe."}
 	ErrMovimientoNoExiste = &Error{CodigoNoExiste, "Ese movimiento no existe."}
+	ErrCuponRepetido      = &Error{"cupon_repetido", "Ese cupón ya se cargó en ese lote y cuenta."}
 )

@@ -8,9 +8,9 @@
   import { onMount } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
-  import { crearClienteCaja, type PreviaZ, type ResultadoCierreZ } from '../lib/cajaApi'
+  import { crearClienteCaja, type DeclaracionLote, type PreviaZ, type ResultadoCierreZ } from '../lib/cajaApi'
   import { TXT_CERRAR_CAJA, textoDiferencia, tipoDiferencia } from '../lib/cierre'
-  import { formatearPantalla, parsearCentavos } from '../lib/dinero'
+  import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../lib/dinero'
   import { api } from '../stores/sesion.svelte'
   import ResumenCierre from './ResumenCierre.svelte'
 
@@ -35,11 +35,32 @@
   let textoContado = $state('')
   let contado = $state(0)
   let previa = $state<PreviaZ | null>(null)
+  let lotesEstado = $state<Record<string, { textoDeclarado: string; conciliado: boolean }>>({})
   let enviando = $state(false)
   let error = $state<string | null>(null)
 
   const titulo = $derived(modo === 'cierre_z' ? 'Cierre Z' : 'Declaración de caja')
   const idTitulo = $derived(modo === 'cierre_z' ? 'titulo-cierre-z' : 'titulo-declaracion')
+
+  function claveLote(cuentaCobroId: number, lote: string): string {
+    return `${cuentaCobroId}:${lote}`
+  }
+
+  const resumenLotes = $derived.by(() => {
+    const lotes = previa?.resumen.lotesTarjeta ?? []
+    let pendientes = 0
+    let conDiferencia = 0
+    for (const lt of lotes) {
+      const est = lotesEstado[claveLote(lt.cuentaCobroId, lt.lote)]
+      if (!est || !est.conciliado) pendientes++
+      const raw = est?.textoDeclarado.trim() ?? ''
+      if (raw !== '') {
+        const dec = parsearCentavos(raw)
+        if (dec !== null && dec !== lt.esperadoCentavos) conDiferencia++
+      }
+    }
+    return { total: lotes.length, pendientes, conDiferencia }
+  })
 
   function mensajeError(e: unknown): string {
     if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
@@ -63,7 +84,14 @@
   /** Pide la previa; si sale bien, queda en el paso 2. Devuelve si salió bien. */
   async function pedirPrevia(c: number): Promise<boolean> {
     try {
-      previa = await caja.previaZ(c)
+      const p = await caja.previaZ(c)
+      previa = p
+      const siguiente: Record<string, { textoDeclarado: string; conciliado: boolean }> = {}
+      for (const lt of p.resumen.lotesTarjeta ?? []) {
+        const k = claveLote(lt.cuentaCobroId, lt.lote)
+        siguiente[k] = lotesEstado[k] ?? { textoDeclarado: '', conciliado: false }
+      }
+      lotesEstado = siguiente
       contado = c
       paso = 'resumen'
       return true
@@ -91,12 +119,52 @@
     }
   }
 
+  function construirDeclaracionesLote(): DeclaracionLote[] | undefined {
+    const lotes = previa?.resumen.lotesTarjeta
+    if (!lotes || lotes.length === 0) return undefined
+    const out: DeclaracionLote[] = []
+    for (const lt of lotes) {
+      const est = lotesEstado[claveLote(lt.cuentaCobroId, lt.lote)] ?? { textoDeclarado: '', conciliado: false }
+      const raw = est.textoDeclarado.trim()
+      const dec = raw === '' ? null : parsearCentavos(raw)
+      if (raw !== '' && dec === null) return undefined
+      if (est.conciliado && dec === null) return undefined
+      out.push({
+        cuentaCobroId: lt.cuentaCobroId,
+        lote: lt.lote,
+        declaradoCentavos: dec,
+        conciliado: est.conciliado,
+      })
+    }
+    return out
+  }
+
+  function validarLotesAntesDeSeguir(): boolean {
+    const lotes = previa?.resumen.lotesTarjeta
+    if (!lotes || lotes.length === 0) return true
+    for (const lt of lotes) {
+      const est = lotesEstado[claveLote(lt.cuentaCobroId, lt.lote)]
+      const raw = est?.textoDeclarado.trim() ?? ''
+      if (raw !== '' && parsearCentavos(raw) === null) {
+        audio.error()
+        error = `El importe declarado del lote ${lt.lote} no es válido.`
+        return false
+      }
+      if (est?.conciliado && raw === '') {
+        audio.error()
+        error = `Ingresá el importe declarado del lote ${lt.lote} antes de marcarlo conciliado.`
+        return false
+      }
+    }
+    return true
+  }
+
   async function cerrar(): Promise<void> {
     if (previa === null) return
     marcarEnviando(true)
     error = null
     try {
-      const r = await caja.cerrarZ(contado, previa.esperadoEfectivoCentavos)
+      const r = await caja.cerrarZ(contado, previa.esperadoEfectivoCentavos, construirDeclaracionesLote())
       onCerrado?.(r)
     } catch (e) {
       if (e instanceof ErrorApi && e.codigo === 'esperado_cambio') {
@@ -120,6 +188,7 @@
     else if (paso === 'resumen') {
       if (modo === 'declaracion') onCerrar()
       else {
+        if (!validarLotesAntesDeSeguir()) return
         error = null
         paso = 'confirmar'
       }
@@ -175,7 +244,84 @@
           >{textoDiferencia(previa.diferenciaCentavos)}</dd>
         </dl>
         <ResumenCierre resumen={previa.resumen} />
+        {#if modo === 'cierre_z' && (previa.resumen.lotesTarjeta?.length ?? 0) > 0}
+          <div class="rounded-lg border border-slate-200 p-4 space-y-3" data-testid="conciliacion-lotes">
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+              <p class="text-base font-semibold text-slate-800">Conciliación de lotes de tarjeta</p>
+              {#if resumenLotes.pendientes > 0 || resumenLotes.conDiferencia > 0}
+                <span class="text-xs font-medium text-amber-800">
+                  Aviso: {resumenLotes.pendientes} pendiente(s), {resumenLotes.conDiferencia} con diferencia (no bloquea el cierre)
+                </span>
+              {/if}
+            </div>
+            <ul class="space-y-2">
+              {#each previa.resumen.lotesTarjeta ?? [] as lt (claveLote(lt.cuentaCobroId, lt.lote))}
+                {@const k = claveLote(lt.cuentaCobroId, lt.lote)}
+                {@const est = lotesEstado[k] ?? { textoDeclarado: '', conciliado: false }}
+                {@const dec = est.textoDeclarado.trim() === '' ? null : parsearCentavos(est.textoDeclarado)}
+                <li
+                  class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2"
+                  data-testid="conciliacion-lote-fila"
+                >
+                  <div class="min-w-0">
+                    <p class="font-semibold text-slate-900">{lt.cuentaNombre} · Lote {lt.lote}</p>
+                    <p class="text-sm text-slate-600">
+                      Esperado: <span class="font-semibold">{formatearPantalla(lt.esperadoCentavos)}</span>
+                      {#if dec !== null}
+                        {@const dif = dec - lt.esperadoCentavos}
+                        <span class="ml-2 font-medium {dif === 0 ? 'text-emerald-700' : 'text-amber-800'}">
+                          ({dif === 0 ? 'Sin diferencia' : `Diferencia ${formatearPantalla(dif)}`})
+                        </span>
+                      {:else if est.textoDeclarado.trim() !== ''}
+                        <span class="ml-2 text-red-700">(Importe inválido)</span>
+                      {/if}
+                    </p>
+                  </div>
+                  <div class="flex items-center gap-3">
+                    <input
+                      type="text"
+                      inputmode="decimal"
+                      data-testid="lote-declarado-input"
+                      aria-label="Monto declarado lote {lt.lote}"
+                      placeholder="Declarado"
+                      disabled={enviando}
+                      value={est.textoDeclarado}
+                      oninput={(ev) => {
+                        const v = (ev.currentTarget as HTMLInputElement).value
+                        lotesEstado = { ...lotesEstado, [k]: { ...est, textoDeclarado: v } }
+                        error = null
+                      }}
+                      class="w-32 rounded border border-slate-400 bg-white px-2.5 py-1.5 text-right text-base"
+                    />
+                    <label class="flex items-center gap-1.5 text-sm font-medium text-slate-800">
+                      <input
+                        type="checkbox"
+                        data-testid="lote-conciliado-check"
+                        disabled={enviando}
+                        checked={est.conciliado}
+                        onchange={(ev) => {
+                          const checked = (ev.currentTarget as HTMLInputElement).checked
+                          const textoDeclarado =
+                            checked && est.textoDeclarado.trim() === '' ? centavosAEntrada(lt.esperadoCentavos) : est.textoDeclarado
+                          lotesEstado = { ...lotesEstado, [k]: { textoDeclarado, conciliado: checked } }
+                          error = null
+                        }}
+                        class="h-4 w-4"
+                      />
+                      Conciliado
+                    </label>
+                  </div>
+                </li>
+              {/each}
+            </ul>
+          </div>
+        {/if}
         {#if paso === 'confirmar'}
+          {#if resumenLotes.pendientes > 0 || resumenLotes.conDiferencia > 0}
+            <p class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm font-medium text-amber-900">
+              Hay {resumenLotes.pendientes} lote(s) pendiente(s) y {resumenLotes.conDiferencia} con diferencia. Podés cerrar igual.
+            </p>
+          {/if}
           <p class="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-lg font-semibold text-amber-900">{TXT_CERRAR_CAJA}</p>
         {/if}
       </div>

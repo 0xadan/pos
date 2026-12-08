@@ -41,7 +41,9 @@
   import type { ResultadoDevolucion } from '../lib/devolucionesApi'
   import { mensajeConsultor, type FilaBusqueda, type OrigenConsulta, type ProductoConsultado, type TipoBusqueda } from '../lib/busqueda'
   import { crearClienteClientesApi, type ImpresionDefault, type ImpresionModo } from '../lib/clientesApi'
+  import { cuentasParaMedio } from '../lib/cobro'
   import { crearColaSerial } from '../lib/colaSerial'
+  import { crearClienteCuentas, type CuentaCobro } from '../lib/cuentasApi'
   import { formatearCantidadEntera, formatearKg, formatearPantalla, parsearCentavos, parsearMultiplicador } from '../lib/dinero'
   import type { ProductoPanel } from '../lib/panel'
   import type {
@@ -157,12 +159,22 @@
   let operandoCobroCC = $state(false)
   let modalCobroCCRef: { confirmar(): Promise<void> } | undefined = $state()
 
-  // Cobro en efectivo/fiado (Espacio) y cancelación F11 (T-PC1-16).
+  // Cobro en efectivo/fiado/manuales (Espacio) y cancelación F11 (T-PC1-16, T-PC1-23).
+  const cuentasApi = crearClienteCuentas(api)
+  let cuentasCobro = $state<CuentaCobro[]>([])
+  let cuentasCargadas = false
+  const transferenciaHabilitada = $derived(cuentasParaMedio(cuentasCobro, 'TRANSFERENCIA').length > 0)
+  const qrHabilitado = $derived(cuentasParaMedio(cuentasCobro, 'QR').length > 0)
+  const tarjetaHabilitada = $derived(cuentasParaMedio(cuentasCobro, 'TARJETA').length > 0)
   let cobroAbierto = $state(false)
   let cobroPaso = $state<PasoCobro>('selector')
+  let cobroEnCampoTexto = $state(false)
   let modalCobroRef:
     | {
         elegirEfectivo(): void
+        elegirTransferencia(): void
+        elegirQr(): void
+        elegirTarjeta(): void
         elegirFiado(): void
         aplicarBillete(a: 'billete_1000' | 'billete_2000' | 'billete_10000' | 'billete_20000' | 'justo'): void
         confirmar(forzarImprimir?: boolean): Promise<void>
@@ -322,10 +334,21 @@
       .catch(() => {})
   }
 
+  function cargarCuentasCobro(): void {
+    void cuentasApi
+      .listar()
+      .then((lista) => {
+        cuentasCobro = lista
+        cuentasCargadas = true
+      })
+      .catch(() => {})
+  }
+
   onMount(() => {
     void turno.cargar()
     void teclado.cargar()
     cargarFeatures()
+    cargarCuentasCobro()
     if (turno.estado.carga === 'abierto') {
       void ticket.cargar()
       void panel.cargar()
@@ -348,6 +371,7 @@
     if (e === 'conectado' && conexionPrevia !== 'conectado') {
       if (teclado.estado.carga === 'error') void teclado.cargar()
       if (!featuresCargado) cargarFeatures()
+      if (!cuentasCargadas) cargarCuentasCobro()
     }
     conexionPrevia = e
   })
@@ -985,7 +1009,15 @@
       }
       avisoCaja = null
       ultimaVentaAviso = null
+      try {
+        cuentasCobro = await cuentasApi.listar()
+        cuentasCargadas = true
+      } catch {
+        // Si falla la recarga rápida, mantiene las cuentas ya cargadas (offline).
+      }
+      if (modalAbierto) return
       cobroPaso = 'selector'
+      cobroEnCampoTexto = false
       cobroAbierto = true
     } finally {
       abriendoCobro = false
@@ -996,6 +1028,7 @@
     if (ticket.estado.enviando) return
     cobroAbierto = false
     cobroPaso = 'selector'
+    cobroEnCampoTexto = false
     ticket.limpiarEntrada()
   }
 
@@ -1012,6 +1045,7 @@
     }
     cobroAbierto = false
     cobroPaso = 'selector'
+    cobroEnCampoTexto = false
     entradaCodigo = ''
     if (campoCodigo) campoCodigo.value = ''
     campoCodigo?.focus()
@@ -1296,6 +1330,10 @@
       etiquetasAbierto: modalEtiquetasAbierto,
       etiquetasCampoVacio: modalEtiquetasRef?.campoVacio() ?? true,
       fiadoHabilitado,
+      transferenciaHabilitada,
+      qrHabilitado,
+      tarjetaHabilitada,
+      enCampoTexto: cobroEnCampoTexto,
       enRafaga: esDeRafaga(ev),
     })
     if (accion === 'ninguna') return
@@ -1330,6 +1368,9 @@
     else if (accion === 'abrir_cobro') void abrirModalCobro()
     else if (accion === 'cancelar_ticket') void iniciarCancelacionTicket()
     else if (accion === 'elegir_efectivo') modalCobroRef?.elegirEfectivo()
+    else if (accion === 'elegir_transferencia') modalCobroRef?.elegirTransferencia()
+    else if (accion === 'elegir_qr') modalCobroRef?.elegirQr()
+    else if (accion === 'elegir_tarjeta') modalCobroRef?.elegirTarjeta()
     else if (accion === 'elegir_fiado') modalCobroRef?.elegirFiado()
     else if (
       accion === 'billete_1000' ||
@@ -1896,12 +1937,14 @@
     totalFinalCentavos={ticket.estado.venta.totalFinalCentavos}
     cliente={ticket.estado.venta.cliente ?? null}
     fiadoEnabled={fiadoHabilitado}
+    cuentas={cuentasCobro}
     {impresionModo}
     {impresionDefault}
     enviando={ticket.estado.enviando}
     errorExterno={ticket.estado.error}
     teclas={teclasCobro}
     onPasoChange={(p) => (cobroPaso = p)}
+    onCampoTextoChange={(v) => (cobroEnCampoTexto = v)}
     onConfirmarCobro={alConfirmarCobro}
     onCancelar={cerrarModalCobro}
     onLimpiarError={() => ticket.limpiarEntrada()}

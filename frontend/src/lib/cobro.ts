@@ -1,10 +1,17 @@
-// Lógica pura de cobro en efectivo y fiado en centavos enteros (RF-06, RF-40,
-// RF-47, RF-67, RF-71, CP-04, CP-29, CP-31, CP-34, CP-43, HU-04, HU-07, HU-18,
+// Lógica pura de cobro en efectivo, medios digitales en modo Manual y fiado en
+// centavos enteros (RF-06, RF-40, RF-47, RF-53, RF-67, RF-71, RF-77, RN-04,
+// CP-04, CP-29, CP-31, CP-34, CP-39, CP-43, HU-04, HU-07, HU-16, HU-18,
 // RNF-09, RNF-12). Espejo exacto de pos/dominio/cobro.go; sin float ni DOM.
 import type { ImpresionDefault, ImpresionModo } from './clientesApi'
-import { MAX_IMPORTE_CENTAVOS } from './dinero'
+import type { CuentaCobro } from './cuentasApi'
+import { MAX_IMPORTE_CENTAVOS, calcularRecargoCuotas } from './dinero'
 
-export type MedioPago = 'EFECTIVO' | 'FIADO'
+export type { CuentaCobro } from './cuentasApi'
+
+export type MedioPago = 'EFECTIVO' | 'TRANSFERENCIA' | 'QR' | 'TARJETA' | 'FIADO'
+
+const MAX_TEXTO_TARJETA = 40
+const PATRON_ULTIMOS4 = /^[0-9]{4}$/
 
 export type AccionBillete =
   | 'billete_1000'
@@ -18,6 +25,13 @@ export interface TramoCobroInput {
   medio: MedioPago
   montoCentavos: number
   efectivoRecibidoCentavos?: number | null
+  cuentaCobroId?: number | null
+  marcaTarjeta?: string | null
+  ultimos4?: string | null
+  cuotas?: number | null
+  recargoPb?: number | null
+  lote?: string | null
+  cupon?: string | null
 }
 
 export interface EstadoClienteFiado {
@@ -32,6 +46,15 @@ export type ResultadoValidacionCobro =
       efectivoRecibidoCentavos: number
       vueltoCentavos: number
       fiadoCentavos: number
+      transferenciaCentavos: number
+      qrCentavos: number
+      tarjetaBaseCentavos: number
+      recargoTarjetaCentavos: number
+      tarjetaTotalCentavos: number
+      totalACobrarCentavos: number
+      incluyeEfectivo: boolean
+      incluyeFiado: boolean
+      incluyeDigital: boolean
       superaLimiteFiado: boolean
     }
   | {
@@ -118,10 +141,66 @@ export function superaLimiteFiado(cliente: EstadoClienteFiado, montoFiadoCentavo
   return montoFiadoCentavos > cliente.limiteCentavos - cliente.saldoCentavos
 }
 
+export function cuentasParaMedio(cuentas: readonly CuentaCobro[], medio: MedioPago): CuentaCobro[] {
+  if (medio !== 'TRANSFERENCIA' && medio !== 'QR' && medio !== 'TARJETA') return []
+  return cuentas.filter((c) => {
+    if (!c.activo || c.tipo !== 'MANUAL') return false
+    if (medio === 'TRANSFERENCIA') return c.admiteTransferencia
+    if (medio === 'QR') return c.admiteQr
+    return c.admiteTarjeta
+  })
+}
+
+function esMedioValido(medio: string): medio is MedioPago {
+  return (
+    medio === 'EFECTIVO' ||
+    medio === 'TRANSFERENCIA' ||
+    medio === 'QR' ||
+    medio === 'TARJETA' ||
+    medio === 'FIADO'
+  )
+}
+
+function tieneCamposTarjeta(tr: TramoCobroInput): boolean {
+  return (
+    (tr.marcaTarjeta !== undefined && tr.marcaTarjeta !== null) ||
+    (tr.ultimos4 !== undefined && tr.ultimos4 !== null) ||
+    (tr.cuotas !== undefined && tr.cuotas !== null) ||
+    (tr.lote !== undefined && tr.lote !== null) ||
+    (tr.cupon !== undefined && tr.cupon !== null)
+  )
+}
+
+function limpiarTextoRequerido(valor: string | null | undefined): string | null {
+  if (valor === undefined || valor === null) return null
+  const s = valor.trim()
+  const largo = [...s].length
+  if (largo === 0 || largo > MAX_TEXTO_TARJETA) return null
+  return s
+}
+
+function validarCuentaManual(
+  cuentaId: number | null | undefined,
+  medio: 'TRANSFERENCIA' | 'QR' | 'TARJETA',
+  mapaCuentas: ReadonlyMap<number, CuentaCobro>,
+): string | null {
+  if (cuentaId === undefined || cuentaId === null || !Number.isSafeInteger(cuentaId) || cuentaId <= 0) {
+    return 'Elegí una cuenta de cobro.'
+  }
+  const c = mapaCuentas.get(cuentaId)
+  if (!c) return 'Esa cuenta de cobro no existe.'
+  if (!c.activo) return 'Esa cuenta de cobro está dada de baja.'
+  if (c.tipo !== 'MANUAL') return 'En esta versión solo podés cobrar con cuentas de tipo Manual.'
+  const admite = medio === 'TRANSFERENCIA' ? c.admiteTransferencia : medio === 'QR' ? c.admiteQr : c.admiteTarjeta
+  if (!admite) return 'Esa cuenta de cobro no admite ese medio de pago.'
+  return null
+}
+
 export function validarCobro(p: {
   totalFinalCentavos: number
   cliente: EstadoClienteFiado | null
   fiadoEnabled: boolean
+  cuentas?: readonly CuentaCobro[]
   tramos: TramoCobroInput[]
 }): ResultadoValidacionCobro {
   if (
@@ -135,16 +214,26 @@ export function validarCobro(p: {
     return errorValidacion('datos_invalidos', 'Elegí al menos un medio de pago.')
   }
 
+  const mapaCuentas = new Map<number, CuentaCobro>()
+  for (const c of p.cuentas ?? []) mapaCuentas.set(c.id, c)
+
   const vistos = new Set<MedioPago>()
   let suma = 0
   let efectivoCentavos = 0
   let efectivoRecibidoCentavos = 0
   let vueltoCentavos = 0
   let fiadoCentavos = 0
+  let transferenciaCentavos = 0
+  let qrCentavos = 0
+  let tarjetaBaseCentavos = 0
+  let recargoTarjetaCentavos = 0
+  let tarjetaTotalCentavos = 0
+  let incluyeEfectivo = false
   let incluyeFiado = false
+  let incluyeDigital = false
 
   for (const tr of p.tramos) {
-    if (tr.medio !== 'EFECTIVO' && tr.medio !== 'FIADO') {
+    if (!esMedioValido(tr.medio)) {
       return errorValidacion('datos_invalidos', 'Ese medio de pago no está habilitado.')
     }
     if (vistos.has(tr.medio)) {
@@ -160,6 +249,13 @@ export function validarCobro(p: {
     }
 
     if (tr.medio === 'EFECTIVO') {
+      if (
+        (tr.cuentaCobroId !== undefined && tr.cuentaCobroId !== null) ||
+        tieneCamposTarjeta(tr) ||
+        (tr.recargoPb !== undefined && tr.recargoPb !== null && tr.recargoPb !== 0)
+      ) {
+        return errorValidacion('datos_invalidos', 'El efectivo no lleva cuenta de cobro ni datos de tarjeta.')
+      }
       const rec = tr.efectivoRecibidoCentavos
       if (rec === undefined || rec === null || !Number.isSafeInteger(rec)) {
         return errorValidacion('datos_invalidos', 'Ingresá el efectivo recibido.')
@@ -170,15 +266,80 @@ export function validarCobro(p: {
       if (rec > MAX_IMPORTE_CENTAVOS) {
         return errorValidacion('datos_invalidos', 'El efectivo recibido no puede superar $100.000.000.')
       }
+      incluyeEfectivo = true
       efectivoCentavos = tr.montoCentavos
       efectivoRecibidoCentavos = rec
       vueltoCentavos = rec - tr.montoCentavos
-    } else {
+    } else if (tr.medio === 'FIADO') {
       if (tr.efectivoRecibidoCentavos !== undefined && tr.efectivoRecibidoCentavos !== null) {
         return errorValidacion('datos_invalidos', 'El fiado no lleva efectivo recibido.')
       }
+      if (
+        (tr.cuentaCobroId !== undefined && tr.cuentaCobroId !== null) ||
+        tieneCamposTarjeta(tr) ||
+        (tr.recargoPb !== undefined && tr.recargoPb !== null && tr.recargoPb !== 0)
+      ) {
+        return errorValidacion('datos_invalidos', 'El fiado no lleva cuenta de cobro ni datos de tarjeta.')
+      }
       incluyeFiado = true
       fiadoCentavos = tr.montoCentavos
+    } else if (tr.medio === 'TRANSFERENCIA' || tr.medio === 'QR') {
+      if (tr.efectivoRecibidoCentavos !== undefined && tr.efectivoRecibidoCentavos !== null) {
+        return errorValidacion('datos_invalidos', 'Este medio de pago no lleva efectivo recibido.')
+      }
+      if (tr.recargoPb !== undefined && tr.recargoPb !== null && tr.recargoPb !== 0) {
+        return errorValidacion('datos_invalidos', 'Solo la tarjeta admite recargo por cuotas.')
+      }
+      if (tieneCamposTarjeta(tr)) {
+        return errorValidacion('datos_invalidos', 'Solo el pago con tarjeta lleva datos de tarjeta, lote y cupón.')
+      }
+      const errCuenta = validarCuentaManual(tr.cuentaCobroId, tr.medio, mapaCuentas)
+      if (errCuenta !== null) {
+        return errorValidacion('datos_invalidos', errCuenta)
+      }
+      incluyeDigital = true
+      if (tr.medio === 'TRANSFERENCIA') transferenciaCentavos = tr.montoCentavos
+      else qrCentavos = tr.montoCentavos
+    } else {
+      if (tr.efectivoRecibidoCentavos !== undefined && tr.efectivoRecibidoCentavos !== null) {
+        return errorValidacion('datos_invalidos', 'La tarjeta no lleva efectivo recibido.')
+      }
+      const errCuenta = validarCuentaManual(tr.cuentaCobroId, 'TARJETA', mapaCuentas)
+      if (errCuenta !== null) {
+        return errorValidacion('datos_invalidos', errCuenta)
+      }
+      if (limpiarTextoRequerido(tr.marcaTarjeta) === null) {
+        return errorValidacion('datos_invalidos', 'Ingresá la marca de la tarjeta.')
+      }
+      if (tr.cuotas === undefined || tr.cuotas === null || !Number.isSafeInteger(tr.cuotas) || tr.cuotas < 1) {
+        return errorValidacion('datos_invalidos', 'Indicá la cantidad de cuotas (1 o más).')
+      }
+      if (limpiarTextoRequerido(tr.lote) === null) {
+        return errorValidacion('datos_invalidos', 'Ingresá el número de lote.')
+      }
+      if (limpiarTextoRequerido(tr.cupon) === null) {
+        return errorValidacion('datos_invalidos', 'Ingresá el número de cupón.')
+      }
+      if (tr.ultimos4 !== undefined && tr.ultimos4 !== null) {
+        const u = tr.ultimos4.trim()
+        if (u !== '' && !PATRON_ULTIMOS4.test(u)) {
+          return errorValidacion('datos_invalidos', 'Los últimos 4 dígitos de la tarjeta tienen que ser 4 números.')
+        }
+      }
+      const pb = tr.recargoPb ?? 0
+      if (!Number.isSafeInteger(pb) || pb < 0 || pb > 1_000_000) {
+        return errorValidacion('datos_invalidos', 'El recargo por cuotas no es válido.')
+      }
+      let recargo: number
+      try {
+        recargo = calcularRecargoCuotas(tr.montoCentavos, pb)
+      } catch {
+        return errorValidacion('datos_invalidos', 'El total con recargo de tarjeta supera el tope permitido.')
+      }
+      incluyeDigital = true
+      tarjetaBaseCentavos = tr.montoCentavos
+      recargoTarjetaCentavos = recargo
+      tarjetaTotalCentavos = tr.montoCentavos + recargo
     }
 
     if (suma > MAX_IMPORTE_CENTAVOS - tr.montoCentavos) {
@@ -190,6 +351,11 @@ export function validarCobro(p: {
   if (suma !== p.totalFinalCentavos) {
     return errorValidacion('datos_invalidos', 'La suma de los pagos tiene que ser igual al total del ticket.')
   }
+
+  if (recargoTarjetaCentavos > MAX_IMPORTE_CENTAVOS - suma) {
+    return errorValidacion('datos_invalidos', 'El total a cobrar con recargo supera el tope permitido.')
+  }
+  const totalACobrarCentavos = suma + recargoTarjetaCentavos
 
   let superaLimite = false
   if (incluyeFiado) {
@@ -208,6 +374,15 @@ export function validarCobro(p: {
     efectivoRecibidoCentavos,
     vueltoCentavos,
     fiadoCentavos,
+    transferenciaCentavos,
+    qrCentavos,
+    tarjetaBaseCentavos,
+    recargoTarjetaCentavos,
+    tarjetaTotalCentavos,
+    totalACobrarCentavos,
+    incluyeEfectivo,
+    incluyeFiado,
+    incluyeDigital,
     superaLimiteFiado: superaLimite,
   }
 }

@@ -49,6 +49,34 @@
 //     fiadoEnabled: boolean
 //     tramos: TramoCobroInput[]
 //   }): ResultadoValidacionCobro
+//   // T-PC1-23 (RF-06, RF-53, RF-77, RN-04, RNF-12):
+//   export type MedioPago = 'EFECTIVO' | 'TRANSFERENCIA' | 'QR' | 'TARJETA' | 'FIADO'
+//   export interface CuentaCobro {
+//     id: number
+//     cuit: string
+//     tipo: string
+//     nombre: string
+//     activo: boolean
+//     admiteTransferencia: boolean
+//     admiteQr: boolean
+//     admiteTarjeta: boolean
+//   }
+//   export interface TramoCobroInput {
+//     medio: MedioPago
+//     montoCentavos: number
+//     efectivoRecibidoCentavos?: number | null
+//     cuentaCobroId?: number | null
+//     marcaTarjeta?: string | null
+//     ultimos4?: string | null
+//     cuotas?: number | null
+//     recargoPb?: number | null
+//     lote?: string | null
+//     cupon?: string | null
+//   }
+//   export function cuentasParaMedio(cuentas: readonly CuentaCobro[], medio: MedioPago): CuentaCobro[]
+//   // validarCobro admite cuentas?: readonly CuentaCobro[] y devuelve en valido: true:
+//   // transferenciaCentavos, qrCentavos, tarjetaBaseCentavos, recargoTarjetaCentavos,
+//   // tarjetaTotalCentavos, totalACobrarCentavos, incluyeEfectivo, incluyeFiado, incluyeDigital.
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { ImpresionDefault, ImpresionModo } from './clientesApi'
@@ -56,10 +84,12 @@ import {
   DENOMINACIONES_BILLETES,
   aplicarBilleteRapido,
   calcularVueltoEfectivo,
+  cuentasParaMedio,
   resolverImpresion,
   superaLimiteFiado,
   validarCobro,
   type AccionBillete,
+  type CuentaCobro,
   type MedioPago,
 } from './cobro'
 
@@ -204,4 +234,269 @@ describe('cobro: resolverImpresion (vectores compartidos RF-47)', () => {
       expect(resolverImpresion(v.impresion_modo, v.impresion_default, v.solicitado)).toBe(v.esperado_imprimir)
     })
   }
+})
+
+// RF-06, RF-40, RF-53, RF-77, RN-04, RNF-12, CP-39, CP-43, HU-16 @PC-1:
+// validación de cobros 1–5 y mixtos, filtro de cuentas por medio admitido,
+// campos obligatorios de tarjeta, recargo por cuotas (vectores compartidos) y
+// cero redondeo sobre cobros. Plan T-PC1-23.
+describe('recargoCuotasYValidacionManual: medios 1–5, cuentas y tarjeta manual', () => {
+  const CUENTAS: CuentaCobro[] = [
+    {
+      id: 1,
+      cuit: '20123456786',
+      tipo: 'MANUAL',
+      nombre: 'Cuenta B MP',
+      activo: true,
+      admiteTransferencia: true,
+      admiteQr: true,
+      admiteTarjeta: false,
+    },
+    {
+      id: 2,
+      cuit: '20123456786',
+      tipo: 'MANUAL',
+      nombre: 'Posnet Caja',
+      activo: true,
+      admiteTransferencia: false,
+      admiteQr: false,
+      admiteTarjeta: true,
+    },
+    {
+      id: 3,
+      cuit: '20123456786',
+      tipo: 'MANUAL',
+      nombre: 'Cuenta Baja',
+      activo: false,
+      admiteTransferencia: true,
+      admiteQr: true,
+      admiteTarjeta: true,
+    },
+    {
+      id: 4,
+      cuit: '20123456786',
+      tipo: 'MERCADO_PAGO',
+      nombre: 'MP Integrada',
+      activo: true,
+      admiteTransferencia: true,
+      admiteQr: true,
+      admiteTarjeta: false,
+    },
+  ]
+
+  const VECTORES_RECARGO = JSON.parse(
+    readFileSync(new URL('../../../testdata/dinero/recargo_cuotas.json', import.meta.url), 'utf8'),
+  ) as {
+    recargo_cuotas: Array<{
+      nombre: string
+      base_centavos: number
+      cuotas: number
+      recargo_pb: number
+      recargo_esperado_centavos: number
+      total_tarjeta_esperado_centavos: number
+    }>
+  }
+
+  it('cuentasParaMedio filtra solo cuentas activas MANUAL que admitan el medio', () => {
+    expect(cuentasParaMedio(CUENTAS, 'TRANSFERENCIA').map((c) => c.id)).toEqual([1])
+    expect(cuentasParaMedio(CUENTAS, 'QR').map((c) => c.id)).toEqual([1])
+    expect(cuentasParaMedio(CUENTAS, 'TARJETA').map((c) => c.id)).toEqual([2])
+    expect(cuentasParaMedio(CUENTAS, 'EFECTIVO')).toEqual([])
+    expect(cuentasParaMedio(CUENTAS, 'FIADO')).toEqual([])
+  })
+
+  it('HU-16: transferencia simple ($13.000) y pago mixto efectivo ($7.000) + QR ($13.000) sin redondear', () => {
+    const resTransf = validarCobro({
+      totalFinalCentavos: 1_300_000,
+      cliente: null,
+      fiadoEnabled: true,
+      cuentas: CUENTAS,
+      tramos: [{ medio: 'TRANSFERENCIA', montoCentavos: 1_300_000, cuentaCobroId: 1 }],
+    })
+    expect(resTransf).toMatchObject({
+      valido: true,
+      transferenciaCentavos: 1_300_000,
+      totalACobrarCentavos: 1_300_000,
+      incluyeEfectivo: false,
+      incluyeDigital: true,
+    })
+
+    const resMixto = validarCobro({
+      totalFinalCentavos: 2_000_000,
+      cliente: null,
+      fiadoEnabled: true,
+      cuentas: CUENTAS,
+      tramos: [
+        { medio: 'EFECTIVO', montoCentavos: 700_000, efectivoRecibidoCentavos: 1_000_000 },
+        { medio: 'QR', montoCentavos: 1_300_000, cuentaCobroId: 1 },
+      ],
+    })
+    expect(resMixto).toMatchObject({
+      valido: true,
+      efectivoCentavos: 700_000,
+      efectivoRecibidoCentavos: 1_000_000,
+      vueltoCentavos: 300_000,
+      qrCentavos: 1_300_000,
+      totalACobrarCentavos: 2_000_000,
+      incluyeEfectivo: true,
+      incluyeDigital: true,
+    })
+
+    // Sin redondeo en centavos impares (CP-43 / RF-40).
+    const resExacto = validarCobro({
+      totalFinalCentavos: 100_000,
+      cliente: null,
+      fiadoEnabled: false,
+      cuentas: CUENTAS,
+      tramos: [
+        { medio: 'EFECTIVO', montoCentavos: 33_333, efectivoRecibidoCentavos: 33_333 },
+        { medio: 'QR', montoCentavos: 66_667, cuentaCobroId: 1 },
+      ],
+    })
+    expect(resExacto).toMatchObject({
+      valido: true,
+      efectivoCentavos: 33_333,
+      qrCentavos: 66_667,
+      totalACobrarCentavos: 100_000,
+    })
+  })
+
+  it('tarjeta manual valida los 16 vectores de recargo_cuotas.json y mixto con efectivo + fiado (1–5)', () => {
+    for (const v of VECTORES_RECARGO.recargo_cuotas) {
+      const res = validarCobro({
+        totalFinalCentavos: v.base_centavos,
+        cliente: null,
+        fiadoEnabled: false,
+        cuentas: CUENTAS,
+        tramos: [
+          {
+            medio: 'TARJETA',
+            montoCentavos: v.base_centavos,
+            cuentaCobroId: 2,
+            marcaTarjeta: 'Visa',
+            cuotas: v.cuotas,
+            recargoPb: v.recargo_pb,
+            lote: '001',
+            cupon: '101',
+          },
+        ],
+      })
+      expect(res, v.nombre).toMatchObject({
+        valido: true,
+        tarjetaBaseCentavos: v.base_centavos,
+        recargoTarjetaCentavos: v.recargo_esperado_centavos,
+        tarjetaTotalCentavos: v.total_tarjeta_esperado_centavos,
+        totalACobrarCentavos: v.total_tarjeta_esperado_centavos,
+      })
+    }
+
+    // Mixto 1 + 4 + 5 con ultimos4 opcional informado.
+    const mixtoCompleto = validarCobro({
+      totalFinalCentavos: 2_000_000,
+      cliente: { saldoCentavos: 0, limiteCentavos: 1_000_000 },
+      fiadoEnabled: true,
+      cuentas: CUENTAS,
+      tramos: [
+        { medio: 'EFECTIVO', montoCentavos: 500_000, efectivoRecibidoCentavos: 500_000 },
+        {
+          medio: 'TARJETA',
+          montoCentavos: 1_000_000,
+          cuentaCobroId: 2,
+          marcaTarjeta: 'Mastercard',
+          ultimos4: '4321',
+          cuotas: 3,
+          recargoPb: 1000,
+          lote: '002',
+          cupon: '202',
+        },
+        { medio: 'FIADO', montoCentavos: 500_000 },
+      ],
+    })
+    expect(mixtoCompleto).toMatchObject({
+      valido: true,
+      efectivoCentavos: 500_000,
+      tarjetaBaseCentavos: 1_000_000,
+      recargoTarjetaCentavos: 100_000,
+      tarjetaTotalCentavos: 1_100_000,
+      fiadoCentavos: 500_000,
+      totalACobrarCentavos: 2_100_000,
+      incluyeEfectivo: true,
+      incluyeDigital: true,
+      incluyeFiado: true,
+    })
+  })
+
+  it('rechaza cuentas inválidas/incompatibles y campos obligatorios/inválidos de tarjeta', () => {
+    const baseTarjeta = {
+      medio: 'TARJETA' as const,
+      montoCentavos: 500_000,
+      cuentaCobroId: 2,
+      marcaTarjeta: 'Visa',
+      cuotas: 1,
+      recargoPb: 0,
+      lote: '001',
+      cupon: '0001',
+    }
+
+    const rechazos: Array<[string, Parameters<typeof validarCobro>[0]]> = [
+      [
+        'transferencia sin cuenta',
+        { totalFinalCentavos: 500_000, cliente: null, fiadoEnabled: false, cuentas: CUENTAS, tramos: [{ medio: 'TRANSFERENCIA', montoCentavos: 500_000 }] },
+      ],
+      [
+        'cuenta dada de baja',
+        { totalFinalCentavos: 500_000, cliente: null, fiadoEnabled: false, cuentas: CUENTAS, tramos: [{ medio: 'QR', montoCentavos: 500_000, cuentaCobroId: 3 }] },
+      ],
+      [
+        'cuenta no MANUAL en PC-1',
+        { totalFinalCentavos: 500_000, cliente: null, fiadoEnabled: false, cuentas: CUENTAS, tramos: [{ medio: 'QR', montoCentavos: 500_000, cuentaCobroId: 4 }] },
+      ],
+      [
+        'cuenta incompatible con QR (solo tarjeta)',
+        { totalFinalCentavos: 500_000, cliente: null, fiadoEnabled: false, cuentas: CUENTAS, tramos: [{ medio: 'QR', montoCentavos: 500_000, cuentaCobroId: 2 }] },
+      ],
+      [
+        'cuenta incompatible con Tarjeta (solo transferencia/QR)',
+        { totalFinalCentavos: 500_000, cliente: null, fiadoEnabled: false, cuentas: CUENTAS, tramos: [{ ...baseTarjeta, cuentaCobroId: 1 }] },
+      ],
+      [
+        'tarjeta sin marca',
+        { totalFinalCentavos: 500_000, cliente: null, fiadoEnabled: false, cuentas: CUENTAS, tramos: [{ ...baseTarjeta, marcaTarjeta: '   ' }] },
+      ],
+      [
+        'tarjeta con cuotas < 1',
+        { totalFinalCentavos: 500_000, cliente: null, fiadoEnabled: false, cuentas: CUENTAS, tramos: [{ ...baseTarjeta, cuotas: 0 }] },
+      ],
+      [
+        'tarjeta sin lote',
+        { totalFinalCentavos: 500_000, cliente: null, fiadoEnabled: false, cuentas: CUENTAS, tramos: [{ ...baseTarjeta, lote: '' }] },
+      ],
+      [
+        'tarjeta sin cupón',
+        { totalFinalCentavos: 500_000, cliente: null, fiadoEnabled: false, cuentas: CUENTAS, tramos: [{ ...baseTarjeta, cupon: null }] },
+      ],
+      [
+        'tarjeta ultimos4 inválido',
+        { totalFinalCentavos: 500_000, cliente: null, fiadoEnabled: false, cuentas: CUENTAS, tramos: [{ ...baseTarjeta, ultimos4: '12a4' }] },
+      ],
+      [
+        'tarjeta recargo negativo',
+        { totalFinalCentavos: 500_000, cliente: null, fiadoEnabled: false, cuentas: CUENTAS, tramos: [{ ...baseTarjeta, recargoPb: -100 }] },
+      ],
+      [
+        'QR con recargo_pb distinto de 0',
+        { totalFinalCentavos: 500_000, cliente: null, fiadoEnabled: false, cuentas: CUENTAS, tramos: [{ medio: 'QR', montoCentavos: 500_000, cuentaCobroId: 1, recargoPb: 100 }] },
+      ],
+      [
+        'suma base != totalFinalCentavos aunque base+recargo iguale total',
+        { totalFinalCentavos: 1_100_000, cliente: null, fiadoEnabled: false, cuentas: CUENTAS, tramos: [{ ...baseTarjeta, montoCentavos: 1_000_000, cuotas: 3, recargoPb: 1000 }] },
+      ],
+    ]
+
+    for (const [nombre, entrada] of rechazos) {
+      const r = validarCobro(entrada)
+      expect(r.valido, nombre).toBe(false)
+      if (!r.valido) expect(r.errorCodigo, nombre).toBe('datos_invalidos')
+    }
+  })
 })

@@ -41,9 +41,16 @@ import (
 	contsqlite "pos/backend/internal/contabilidad/adaptadores/sqlite"
 	contdominio "pos/backend/internal/contabilidad/dominio"
 	contservicio "pos/backend/internal/contabilidad/servicio"
+	pagosfalso "pos/backend/internal/pagos/adaptadores/falso"
+	pagosmanual "pos/backend/internal/pagos/adaptadores/manual"
+	pagossqlite "pos/backend/internal/pagos/adaptadores/sqlite"
+	pagosusuarios "pos/backend/internal/pagos/adaptadores/usuarios"
+	pagosdominio "pos/backend/internal/pagos/dominio"
+	pagosservicio "pos/backend/internal/pagos/servicio"
 	poscat "pos/backend/internal/pos/adaptadores/catalogo"
 	poscont "pos/backend/internal/pos/adaptadores/contabilidad"
 	poshttp "pos/backend/internal/pos/adaptadores/http"
+	pospagos "pos/backend/internal/pos/adaptadores/pagos"
 	possqlite "pos/backend/internal/pos/adaptadores/sqlite"
 	posusuarios "pos/backend/internal/pos/adaptadores/usuarios"
 	"pos/backend/internal/pos/dominio"
@@ -598,4 +605,179 @@ func TestHTTPCancelar_F11_HU17(t *testing.T) {
 func strconvI(n int64) string {
 	b, _ := json.Marshal(n)
 	return string(b)
+}
+
+type cobroManualAPI struct {
+	*cobroAPI
+	pagos *pagosservicio.Servicio
+}
+
+func nuevaAPICobroManual(t *testing.T, term pagosdominio.TerminalTarjeta) *cobroManualAPI {
+	t.Helper()
+	b, err := db.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"), migrations.Archivos)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = b.Cerrar() })
+
+	a := &cobroAPI{t: t, base: b}
+	logger, err := registro.Nuevo(&a.logBuf, "json", slog.LevelDebug)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := reloj.NuevoFalso(fechaRef)
+	acciones := append(append(append(append(
+		catservicio.Acciones(), contservicio.Acciones()...),
+		posservicio.Acciones()...), usuarios.Acciones()...),
+		pagosservicio.Acciones()...)
+	aud := auditoria.NuevoServicio(r, b, acciones...)
+	hash := usuarios.NuevoHasheador(cifrado.ClaveAleatoria(), cifrado.ParametrosArgon2{MemoriaKiB: 64, Pasadas: 1, Hilos: 1})
+	usu := usuarios.NuevoServicio(b, r, hash, aud)
+	if _, _, err := usu.AsegurarDueno(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := usu.FijarPINDueno(t.Context(), registro.Secreto(pinHTTPPrueba), cajaPC.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	a.cat = catservicio.Nuevo(b, catsqlite.NuevoRepositorio(b), r, aud)
+	a.cont, err = contservicio.Nuevo(b, contsqlite.NuevoRepositorio(b), contsqlite.NuevoVentas(), r, aud, flags.MasUsados{Cantidad: 16, Dias: 7})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := sesion.ConDispositivo(t.Context(), cajaPC)
+	if _, err := a.cont.AbrirTurno(ctx, 2_000_000); err != nil {
+		t.Fatal(err)
+	}
+
+	pagosSvc := pagosservicio.Nuevo(b, pagossqlite.NuevoRepositorio(b), pagosusuarios.Nuevo(usu), r, aud).ConTerminal(term)
+	if _, err := pagosSvc.CrearCuit(ctx, pagosdominio.DatosCuitMonotributo{
+		CUIT:        "20123456786",
+		RazonSocial: "Almacén Don José",
+	}, registro.Secreto(pinHTTPPrueba)); err != nil {
+		t.Fatal(err)
+	}
+
+	ob := outbox.Nuevo(b, r, logger)
+	contAdapt := poscont.Nuevo(a.cont)
+	posSvc := posservicio.NuevoCompleto(
+		b, possqlite.NuevoRepositorio(b), contAdapt, poscat.Nuevo(a.cat),
+		contAdapt, contAdapt, posusuarios.Nuevo(usu), ob, r, aud,
+		true, true, "preguntar", "no_imprimir",
+	).ConPagos(pospagos.Nuevo(pagosSvc))
+
+	mux := servidor.NuevoMux("v-prueba", poshttp.Rutas(posSvc, logger))
+	a.h = servidor.ProtegerOrigen(hostPropio, sesion.Exigir(verificador{}, mux, logger), logger)
+	return &cobroManualAPI{cobroAPI: a, pagos: pagosSvc}
+}
+
+func (m *cobroManualAPI) crearCuenta(nombre string, trans, qr, tarjeta bool) int64 {
+	m.t.Helper()
+	ctx := sesion.ConDispositivo(m.t.Context(), cajaPC)
+	c, err := m.pagos.CrearCuenta(ctx, pagosdominio.DatosCuentaCobro{
+		CUIT:                "20123456786",
+		Tipo:                pagosdominio.TipoCuentaManual,
+		Nombre:              nombre,
+		AdmiteTransferencia: trans,
+		AdmiteQR:            qr,
+		AdmiteTarjeta:       tarjeta,
+	}, registro.Secreto(pinHTTPPrueba))
+	if err != nil {
+		m.t.Fatalf("CrearCuenta(%s): %v", nombre, err)
+	}
+	return c.ID
+}
+
+// RF-06, RF-46, RF-77, RN-04, RN-21, CP-39, HU-16 @PC-1: HTTP cobro manual y mixto.
+func TestCobroManual_MixtoOutboxYOffline(t *testing.T) {
+	a := nuevaAPICobroManual(t, pagosmanual.NuevaTerminal())
+	cuentaMP := a.crearCuenta("MP Mostrador", true, true, false)
+
+	a.sembrarProducto("Compra almacén", 2_000_000, "7795100000011")
+	a.escanear("7795100000011")
+
+	cuerpo := `{"pagos":[{"medio":"EFECTIVO","monto_centavos":700000,"efectivo_recibido_centavos":1000000},{"medio":"QR","monto_centavos":1300000,"cuenta_cobro_id":` + strconvI(cuentaMP) + `}]}`
+	s, b := a.post("/api/caja/ticket/cobrar", cuerpo)
+	if s != http.StatusOK {
+		t.Fatalf("cobrar mixto 1+3 = %d %s", s, b)
+	}
+	if reCampoDecimal.Match(b) || strings.Contains(string(b), "token_cifrado") {
+		t.Fatalf("respuesta con decimales o token_cifrado: %s", b)
+	}
+	var resp struct {
+		RecargoTarjetaCentavos int64 `json:"recargo_tarjeta_centavos"`
+		VueltoCentavos         int64 `json:"vuelto_centavos"`
+		Pagos                  []struct {
+			Medio         string `json:"medio"`
+			MontoCentavos int64  `json:"monto_centavos"`
+			CuentaCobroID *int64 `json:"cuenta_cobro_id"`
+			CreatedAt     string `json:"created_at"`
+		} `json:"pagos"`
+	}
+	if err := json.Unmarshal(b, &resp); err != nil {
+		t.Fatal(err)
+	}
+	if resp.RecargoTarjetaCentavos != 0 || resp.VueltoCentavos != 300_000 || len(resp.Pagos) != 2 {
+		t.Fatalf("resp = %+v", resp)
+	}
+	if resp.Pagos[1].CuentaCobroID == nil || *resp.Pagos[1].CuentaCobroID != cuentaMP || !reUTCISO.MatchString(resp.Pagos[1].CreatedAt) {
+		t.Fatalf("pago QR = %+v", resp.Pagos[1])
+	}
+}
+
+// RF-53, RN-04, RN-12, RNF-13 @PC-1: HTTP tarjeta con recargo, 409 cupón repetido y rechazo de terminal.
+func TestTarjetaManual_CuponUnicoYRollback(t *testing.T) {
+	tf := pagosfalso.NuevaTerminal()
+	a := nuevaAPICobroManual(t, tf)
+	cuentaTarj := a.crearCuenta("Posnet Caja", false, false, true)
+
+	a.sembrarProducto("Horma queso", 1_000_000, "7795200000011")
+	a.escanear("7795200000011")
+
+	cuerpo := `{"pagos":[{"medio":"TARJETA","monto_centavos":1000000,"cuenta_cobro_id":` + strconvI(cuentaTarj) + `,"marca_tarjeta":"Visa","ultimos4":"1234","cuotas":3,"recargo_pb":1000,"lote":"001","cupon":"0042"}]}`
+
+	// 1. Timeout en TerminalFalsa -> 409 no_disponible sin tocar el ticket.
+	tf.FallarCon(pagosdominio.ErrTerminalNoDisponible)
+	if s, b := a.post("/api/caja/ticket/cobrar", cuerpo); s != http.StatusConflict || a.codigoErr(b) != "no_disponible" {
+		t.Fatalf("timeout terminal = %d %s; quiero 409 no_disponible", s, b)
+	}
+
+	// 2. Aprueba -> 200 con recargo_tarjeta_centavos = 100000 y total = 1100000.
+	tf.ApruebaSiempre()
+	s, b := a.post("/api/caja/ticket/cobrar", cuerpo)
+	if s != http.StatusOK {
+		t.Fatalf("cobrar tarjeta = %d %s", s, b)
+	}
+	var resp struct {
+		Venta struct {
+			ID                 int64 `json:"id"`
+			TotalFinalCentavos int64 `json:"total_final_centavos"`
+		} `json:"venta"`
+		RecargoTarjetaCentavos int64 `json:"recargo_tarjeta_centavos"`
+	}
+	if err := json.Unmarshal(b, &resp); err != nil {
+		t.Fatal(err)
+	}
+	if resp.RecargoTarjetaCentavos != 100_000 || resp.Venta.TotalFinalCentavos != 1_100_000 {
+		t.Fatalf("resp = %+v; quiero recargo=100000 total=1100000", resp)
+	}
+
+	// 3. Mismo (cuenta, lote, cupón) en un nuevo ticket -> 409 cupon_repetido y ticket intacto en GET /api/caja/ticket.
+	a.escanear("7795200000011")
+	if sDup, bDup := a.post("/api/caja/ticket/cobrar", cuerpo); sDup != http.StatusConflict || a.codigoErr(bDup) != "cupon_repetido" {
+		t.Fatalf("cupón duplicado = %d %s; quiero 409 cupon_repetido", sDup, bDup)
+	}
+	_, bTicket := a.get("/api/caja/ticket")
+	var tkt struct {
+		Venta struct {
+			TotalFinalCentavos int64 `json:"total_final_centavos"`
+			AjustesCentavos    int64 `json:"ajustes_centavos"`
+		} `json:"venta"`
+	}
+	if err := json.Unmarshal(bTicket, &tkt); err != nil {
+		t.Fatal(err)
+	}
+	if tkt.Venta.TotalFinalCentavos != 1_000_000 || tkt.Venta.AjustesCentavos != 0 {
+		t.Fatalf("ticket tras rollback de cupón duplicado = %+v; quiero total=1000000 ajustes=0", tkt.Venta)
+	}
 }

@@ -211,7 +211,7 @@ func TestEsquema_TablasStrict(t *testing.T) {
 	}
 	quiero := []string{
 		"cache_ean", "caja_turno", "caja_turno_mas_usado",
-		"categoria", "cliente", "codigo_barra", "cola_etiqueta", "compra", "compra_item", "devolucion", "devolucion_item", "dispositivo", "historial_precio", "importacion_mapeo",
+		"categoria", "cliente", "codigo_barra", "cola_etiqueta", "compra", "compra_item", "conciliacion_lote", "cuenta_cobro", "cuit_monotributo", "devolucion", "devolucion_item", "dispositivo", "historial_precio", "importacion_mapeo",
 		"item_venta", "log_auditoria", "movimiento_caja", "movimiento_cc", "outbox", "pago", "producto", "proveedor", "rubro", "schema_migraciones", "secreto", "usuario", "venta",
 	}
 	if !slices.Equal(tablas, quiero) {

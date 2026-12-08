@@ -75,6 +75,12 @@ func (f *Fuente) DatosCierre(ctx context.Context, turnoID int64, hasta *time.Tim
 	for _, v := range r.VentasPorMedio {
 		d.VentasPorMedio = append(d.VentasPorMedio, dominio.TotalMedio{Medio: v.Medio, MontoCentavos: v.MontoCentavos})
 	}
+	for _, vc := range r.VentasPorCuenta {
+		d.VentasPorCuenta = append(d.VentasPorCuenta, dominio.TotalCuenta{
+			CuentaNombre:  vc.CuentaNombre,
+			MontoCentavos: vc.MontoCentavos,
+		})
+	}
 	for _, m := range r.Movimientos {
 		d.Movimientos = append(d.Movimientos, movimientoCierre(m))
 	}
@@ -83,6 +89,16 @@ func (f *Fuente) DatosCierre(ctx context.Context, turnoID int64, hasta *time.Tim
 		d.ContadoCentavos = imp.Cierre.ContadoCentavos
 		d.DiferenciaCentavos = imp.Cierre.DiferenciaCentavos
 		d.TicketsEnEspera = imp.TicketsEnEspera
+		for _, cl := range imp.ConciliacionesLote {
+			d.LotesTarjeta = append(d.LotesTarjeta, dominio.LoteCierre{
+				CuentaNombre:       cl.CuentaNombre,
+				Lote:               cl.Lote,
+				EsperadoCentavos:   cl.EsperadoCentavos,
+				DeclaradoCentavos:  cl.DeclaradoCentavos,
+				DiferenciaCentavos: cl.DiferenciaCentavos,
+				Conciliado:         cl.Conciliado,
+			})
+		}
 	}
 	return d, nil
 }

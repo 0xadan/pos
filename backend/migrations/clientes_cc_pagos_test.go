@@ -186,6 +186,9 @@ func TestClientes0007_ColumnasIndicesYCheck(t *testing.T) {
 	caja := cajaPC(t, b)
 	turno := nuevoTurno(t, b, usuario, caja, 2_000_000, ahora)
 	ventaID := nuevaVenta(t, b, 1, turno, usuario, caja, "Confirmada")
+	// 0013 agrega FK pago.cuenta_cobro_id -> cuenta_cobro(id).
+	debeAndar(t, b, `INSERT INTO cuit_monotributo (cuit, razon_social, activo, created_at, updated_at) VALUES ('20123456786', 'Titular 0007', 1, ?, ?)`, ahora, ahora)
+	debeAndar(t, b, `INSERT INTO cuenta_cobro (id, cuit, tipo, nombre, admite_transferencia, admite_qr, admite_tarjeta, activo, created_at, updated_at) VALUES (1, '20123456786', 'MANUAL', 'Cuenta 0007', 0, 0, 1, 1, ?, ?)`, ahora, ahora)
 
 	doc1 := "30111222"
 	tel1 := "11-5555-1234"
@@ -287,6 +290,9 @@ func TestClientes0007_SoloAgregadoReemplazoYBajaConSaldo(t *testing.T) {
 	caja := cajaPC(t, b)
 	turno := nuevoTurno(t, b, usuario, caja, 2_000_000, ahora)
 	ventaID := nuevaVenta(t, b, 1, turno, usuario, caja, "Confirmada")
+	// 0013 agrega FK pago.cuenta_cobro_id -> cuenta_cobro(id).
+	debeAndar(t, b, `INSERT INTO cuit_monotributo (cuit, razon_social, activo, created_at, updated_at) VALUES ('20123456786', 'Titular 0007', 1, ?, ?)`, ahora, ahora)
+	debeAndar(t, b, `INSERT INTO cuenta_cobro (id, cuit, tipo, nombre, admite_transferencia, admite_qr, admite_tarjeta, activo, created_at, updated_at) VALUES (1, '20123456786', 'MANUAL', 'Cuenta 0007', 0, 0, 1, 1, ?, ?)`, ahora, ahora)
 
 	doc1 := "30111222"
 	doc2 := "30999888"

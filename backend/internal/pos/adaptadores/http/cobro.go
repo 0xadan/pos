@@ -15,6 +15,13 @@ type tramoCobroEntrada struct {
 	Medio                    *string `json:"medio"`
 	MontoCentavos            *int64  `json:"monto_centavos"`
 	EfectivoRecibidoCentavos *int64  `json:"efectivo_recibido_centavos"`
+	CuentaCobroID            *int64  `json:"cuenta_cobro_id"`
+	MarcaTarjeta             *string `json:"marca_tarjeta"`
+	Ultimos4                 *string `json:"ultimos4"`
+	Cuotas                   *int    `json:"cuotas"`
+	RecargoPB                *int64  `json:"recargo_pb"`
+	Lote                     *string `json:"lote"`
+	Cupon                    *string `json:"cupon"`
 }
 
 type cobrarEntrada struct {
@@ -24,13 +31,19 @@ type cobrarEntrada struct {
 }
 
 type pagoSalida struct {
-	ID             int64  `json:"id"`
-	Medio          string `json:"medio"`
-	MontoCentavos  int64  `json:"monto_centavos"`
-	VueltoCentavos int64  `json:"vuelto_centavos"`
-	Estado         string `json:"estado"`
-	AutorizadoPor  *int64 `json:"autorizado_por"`
-	CreatedAt      string `json:"created_at"`
+	ID             int64   `json:"id"`
+	Medio          string  `json:"medio"`
+	MontoCentavos  int64   `json:"monto_centavos"`
+	VueltoCentavos int64   `json:"vuelto_centavos"`
+	Estado         string  `json:"estado"`
+	CuentaCobroID  *int64  `json:"cuenta_cobro_id,omitempty"`
+	AutorizadoPor  *int64  `json:"autorizado_por"`
+	MarcaTarjeta   *string `json:"marca_tarjeta,omitempty"`
+	Ultimos4       *string `json:"ultimos4,omitempty"`
+	Cuotas         *int    `json:"cuotas,omitempty"`
+	Lote           *string `json:"lote,omitempty"`
+	Cupon          *string `json:"cupon,omitempty"`
+	CreatedAt      string  `json:"created_at"`
 }
 
 type respuestaCobrar struct {
@@ -38,6 +51,7 @@ type respuestaCobrar struct {
 	Pagos                    []pagoSalida `json:"pagos"`
 	VueltoCentavos           int64        `json:"vuelto_centavos"`
 	EfectivoRecibidoCentavos int64        `json:"efectivo_recibido_centavos"`
+	RecargoTarjetaCentavos   int64        `json:"recargo_tarjeta_centavos"`
 	Imprimir                 bool         `json:"imprimir"`
 }
 
@@ -57,7 +71,13 @@ func salidaPago(p servicio.PagoRegistrado) pagoSalida {
 		MontoCentavos:  int64(p.MontoCentavos),
 		VueltoCentavos: int64(p.VueltoCentavos),
 		Estado:         p.Estado,
+		CuentaCobroID:  p.CuentaCobroID,
 		AutorizadoPor:  p.AutorizadoPor,
+		MarcaTarjeta:   p.MarcaTarjeta,
+		Ultimos4:       p.Ultimos4,
+		Cuotas:         p.Cuotas,
+		Lote:           p.Lote,
+		Cupon:          p.Cupon,
 		CreatedAt:      db.Fecha(p.CreatedAt),
 	}
 }
@@ -84,10 +104,21 @@ func (m *manejador) cobrar(w http.ResponseWriter, r *http.Request) {
 			c := dinero.Centavos(*tr.EfectivoRecibidoCentavos)
 			recibido = &c
 		}
+		var recargoPB dinero.PuntosBasicos
+		if tr.RecargoPB != nil {
+			recargoPB = dinero.PuntosBasicos(*tr.RecargoPB)
+		}
 		tramos = append(tramos, dominio.TramoCobro{
 			Medio:                    dominio.MedioPago(*tr.Medio),
 			MontoCentavos:            dinero.Centavos(*tr.MontoCentavos),
 			EfectivoRecibidoCentavos: recibido,
+			CuentaCobroID:            tr.CuentaCobroID,
+			MarcaTarjeta:             tr.MarcaTarjeta,
+			Ultimos4:                 tr.Ultimos4,
+			Cuotas:                   tr.Cuotas,
+			RecargoPB:                recargoPB,
+			Lote:                     tr.Lote,
+			Cupon:                    tr.Cupon,
 		})
 	}
 
@@ -115,6 +146,7 @@ func (m *manejador) cobrar(w http.ResponseWriter, r *http.Request) {
 		Pagos:                    pagos,
 		VueltoCentavos:           int64(res.VueltoCentavos),
 		EfectivoRecibidoCentavos: int64(res.EfectivoRecibidoCentavos),
+		RecargoTarjetaCentavos:   int64(res.RecargoTarjetaCentavos),
 		Imprimir:                 res.Imprimir,
 	})
 }

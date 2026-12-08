@@ -123,6 +123,10 @@ type Repositorio interface {
 	ObtenerCierre(ctx context.Context, q db.Ejecutor, turnoID int64) (dominio.CierreTurno, error)
 	// PausadasAlCerrar devuelve los tickets en espera que había al cerrar el turno.
 	PausadasAlCerrar(ctx context.Context, q db.Ejecutor, turnoID int64) (int, error)
+	// InsertarConciliacionesLote guarda los resultados de conciliación de lotes del turno.
+	InsertarConciliacionesLote(ctx context.Context, tx db.Ejecutor, turnoID, usuarioID int64, lotes []dominio.ConciliacionLote, ahora time.Time) error
+	// ListarConciliacionesLote devuelve las conciliaciones de lote guardadas de un turno.
+	ListarConciliacionesLote(ctx context.Context, q db.Ejecutor, turnoID int64) ([]dominio.ConciliacionLote, error)
 }
 
 // PublicadorOutbox publica eventos en la transacción de quien llama (RNF-08);

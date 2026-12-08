@@ -42,6 +42,9 @@ export type AccionCaja =
   | 'abrir_cobro'
   | 'cancelar_ticket'
   | 'elegir_efectivo'
+  | 'elegir_transferencia'
+  | 'elegir_qr'
+  | 'elegir_tarjeta'
   | 'elegir_fiado'
   | 'billete_1000'
   | 'billete_2000'
@@ -103,8 +106,14 @@ export interface ContextoCaja {
   cobroCCAbierto?: boolean
   /** El modal abierto es ModalCobro Espacio (va con modalAbierto: true) (T-PC1-16). */
   cobroAbierto?: boolean
-  /** Subestado de ModalCobro (T-PC1-16). */
-  cobroPaso?: 'selector' | 'efectivo' | 'fiado' | 'pin'
+  /** Subestado de ModalCobro (T-PC1-16, T-PC1-23). */
+  cobroPaso?: 'selector' | 'efectivo' | 'transferencia' | 'qr' | 'tarjeta' | 'fiado' | 'pin'
+  /** Cuentas MANUAL habilitadas por medio digital (default true si se omite; T-PC1-23). */
+  transferenciaHabilitada?: boolean
+  qrHabilitado?: boolean
+  tarjetaHabilitada?: boolean
+  /** Foco en campo de texto libre (marca/lote/cupón) en cobro: inhibe P/J (T-PC1-23). */
+  enCampoTexto?: boolean
   /** El modal abierto es ModalCancelarTicket F11 (va con modalAbierto: true) (T-PC1-16). */
   cancelarAbierto?: boolean
   /** El ticket en curso tiene ítems activos (Z avisa en lugar de abrir; T-PC1-18). */
@@ -246,16 +255,25 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
       if (ctx.cobroPaso === 'selector') {
         if (!t.repeat && !ctx.enRafaga && sinMods) {
           if (t.key === '1') return 'elegir_efectivo'
+          if (t.key === '2') return ctx.transferenciaHabilitada !== false ? 'elegir_transferencia' : 'no_disponible'
+          if (t.key === '3') return ctx.qrHabilitado !== false ? 'elegir_qr' : 'no_disponible'
+          if (t.key === '4') return ctx.tarjetaHabilitada !== false ? 'elegir_tarjeta' : 'no_disponible'
           if (t.key === '5') return ctx.fiadoHabilitado !== false ? 'elegir_fiado' : 'no_disponible'
-          if (t.key === '2' || t.key === '3' || t.key === '4') return 'no_disponible'
         }
         if (t.key === 'Enter' && !t.repeat && sinMods) return 'confirmar'
         return 'ninguna'
       }
-      if (ctx.cobroPaso === 'efectivo' || ctx.cobroPaso === 'fiado') {
+      if (
+        ctx.cobroPaso === 'efectivo' ||
+        ctx.cobroPaso === 'transferencia' ||
+        ctx.cobroPaso === 'qr' ||
+        ctx.cobroPaso === 'tarjeta' ||
+        ctx.cobroPaso === 'fiado'
+      ) {
         if (!t.repeat && !ctx.enRafaga && mapa !== null) {
           const acc = accionPara(mapa, id, 'cobro')
           if (acc !== null && acc !== 'volver' && ACCIONES_IMPLEMENTADAS.has(acc) && ACCIONES_COBRO.has(acc)) {
+            if (ctx.enCampoTexto && t.key.length === 1 && sinMods) return 'ninguna'
             return acc as AccionCaja
           }
         }

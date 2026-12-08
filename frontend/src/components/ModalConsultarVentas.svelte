@@ -308,7 +308,7 @@
         const c = parsearCentavos(raw)
         if (c === null) {
           audio.error()
-          error = `Monto inválido para ${m.medio}.`
+          error = `Monto inválido para ${nombreMedio(m.medio)}.`
           return
         }
         if (c === 0) continue
@@ -399,6 +399,9 @@
 
   function nombreMedio(medio: string): string {
     if (medio === 'EFECTIVO') return 'Efectivo'
+    if (medio === 'TRANSFERENCIA') return 'Transferencia'
+    if (medio === 'QR') return 'QR'
+    if (medio === 'TARJETA') return 'Tarjeta'
     if (medio === 'FIADO') return 'Fiado'
     return medio
   }

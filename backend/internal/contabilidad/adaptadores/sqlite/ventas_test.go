@@ -12,6 +12,7 @@
 package sqlite_test
 
 import (
+	"errors"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -22,6 +23,7 @@ import (
 	"pos/backend/internal/contabilidad/servicio"
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/flags"
 	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/sesion"
@@ -280,5 +282,86 @@ func TestVentasRecientes_IntegradoConAbrirTurno_RF63(t *testing.T) {
 	}
 	if !slices.Equal(ids, want) {
 		t.Errorf("Más usados = %v; quiero %v", ids, want)
+	}
+}
+
+// RF-33, RF-53, RN-12, RNF-13 @PC-1: unicidad (cuenta_cobro_id, lote, cupon)
+// devuelve ErrCuponRepetido y pagos negativos de devolución con lote/cupon NULL
+// no chocan con la restricción única ni entre sí. Plan T-PC1-23, Tanda 2.
+func TestRepositorio_PagoTarjetaManual_CuponUnicoYDevolucionNull(t *testing.T) {
+	e := nuevoEntornoVentas(t)
+	f := db.Fecha(refApertura)
+
+	e.exec(`INSERT INTO cuit_monotributo (cuit, razon_social, activo, created_at, updated_at)
+		VALUES ('20123456786', 'Almacén Don José', 1, ?, ?)`, f, f)
+	cuentaID := e.exec(`INSERT INTO cuenta_cobro
+		(cuit, tipo, nombre, terminal_id, admite_transferencia, admite_qr, admite_tarjeta, activo, created_at, updated_at)
+		VALUES ('20123456786', 'MANUAL', 'Posnet Caja', 'TERM-01', 0, 0, 1, 1, ?, ?)`, f, f)
+
+	v1 := e.venta("Confirmada", refApertura)
+	v2 := e.venta("Confirmada", refApertura)
+	dev1 := e.exec(`INSERT INTO devolucion (venta_id, tipo, usuario_id, autorizado_por, motivo, total, monto_centavos, fecha_hora, created_at)
+		VALUES (?, 'VENTA', ?, ?, 'Parcial 1', 0, 55000, ?, ?)`, v1, e.usuario, e.usuario, f, f)
+	dev2 := e.exec(`INSERT INTO devolucion (venta_id, tipo, usuario_id, autorizado_por, motivo, total, monto_centavos, fecha_hora, created_at)
+		VALUES (?, 'VENTA', ?, ?, 'Parcial 2', 1, 55000, ?, ?)`, v1, e.usuario, e.usuario, f, f)
+
+	repo := sqlite.NuevoRepositorio(e.base)
+	marca, u4, lote, cupon := "Visa", "1234", "001", "0042"
+	cuotas := 3
+
+	_, err := repo.InsertarPagoVenta(t.Context(), e.base.Escritor(), dominio.Pago{
+		VentaID:        &v1,
+		TurnoID:        e.turno,
+		CuentaCobroID:  &cuentaID,
+		Medio:          "TARJETA",
+		MontoCentavos:  dinero.Centavos(110_000),
+		Estado:         "APROBADO",
+		AprobadoManual: true,
+		MarcaTarjeta:   &marca,
+		Ultimos4:       &u4,
+		Cuotas:         &cuotas,
+		Lote:           &lote,
+		Cupon:          &cupon,
+		CreatedAt:      refApertura,
+	})
+	if err != nil {
+		t.Fatalf("InsertarPagoVenta 1: %v", err)
+	}
+
+	// Mismo (cuenta_cobro_id, lote, cupon) debe devolver ErrCuponRepetido.
+	_, err = repo.InsertarPagoVenta(t.Context(), e.base.Escritor(), dominio.Pago{
+		VentaID:        &v2,
+		TurnoID:        e.turno,
+		CuentaCobroID:  &cuentaID,
+		Medio:          "TARJETA",
+		MontoCentavos:  dinero.Centavos(110_000),
+		Estado:         "APROBADO",
+		AprobadoManual: true,
+		MarcaTarjeta:   &marca,
+		Ultimos4:       &u4,
+		Cuotas:         &cuotas,
+		Lote:           &lote,
+		Cupon:          &cupon,
+		CreatedAt:      refApertura,
+	})
+	if !errors.Is(err, dominio.ErrCuponRepetido) {
+		t.Fatalf("cupón duplicado err = %v; quiero ErrCuponRepetido", err)
+	}
+
+	// Dos devoluciones con la misma cuenta_cobro_id y lote/cupon NULL no chocan.
+	for _, devID := range []int64{dev1, dev2} {
+		id := devID
+		if _, err := repo.InsertarPagoDevolucion(t.Context(), e.base.Escritor(), dominio.Pago{
+			DevolucionID:  &id,
+			TurnoID:       e.turno,
+			CuentaCobroID: &cuentaID,
+			Medio:         "TARJETA",
+			MontoCentavos: dinero.Centavos(-55_000),
+			Estado:        "APROBADO",
+			AutorizadoPor: &e.usuario,
+			CreatedAt:     refApertura,
+		}); err != nil {
+			t.Fatalf("InsertarPagoDevolucion(%d) con lote/cupon NULL: %v", devID, err)
+		}
 	}
 }

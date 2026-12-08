@@ -27,6 +27,7 @@ const (
 	AccionRecargoManual        = "RECARGO_MANUAL"
 	AccionDevolucionRegistrada = "DEVOLUCION_REGISTRADA"
 	AccionCajonAbierto         = "CAJON_ABIERTO"
+	AccionCobroDigitalManual   = "COBRO_DIGITAL_MANUAL"
 )
 
 // Acciones devuelve el catálogo de acciones de auditoría del módulo pos.
@@ -40,6 +41,7 @@ func Acciones() []string {
 		AccionRecargoManual,
 		AccionDevolucionRegistrada,
 		AccionCajonAbierto,
+		AccionCobroDigitalManual,
 	}
 }
 
@@ -123,12 +125,43 @@ type PagoRegistrado struct {
 	ID             int64
 	VentaID        int64
 	TurnoID        int64
+	CuentaCobroID  *int64
 	Medio          dominio.MedioPago
 	MontoCentavos  dinero.Centavos
 	VueltoCentavos dinero.Centavos
 	Estado         string
 	AutorizadoPor  *int64
+	MarcaTarjeta   *string
+	Ultimos4       *string
+	Cuotas         *int
+	Lote           *string
+	Cupon          *string
 	CreatedAt      time.Time
+}
+
+// PedidoTerminalTarjeta contiene los datos para cobrar con tarjeta en la terminal.
+type PedidoTerminalTarjeta struct {
+	ClaveIdempotencia string
+	CuentaCobroID     int64
+	TerminalID        *string
+	MontoCentavos     dinero.Centavos
+	MarcaTarjeta      string
+	Ultimos4          *string
+	Cuotas            int
+	Lote              string
+	Cupon             string
+}
+
+// RespuestaTerminalTarjeta describe el resultado devuelto por la terminal.
+type RespuestaTerminalTarjeta struct {
+	Aprobado bool
+	Mensaje  string
+}
+
+// Pagos es el puerto de consulta de cuentas de cobro y terminal de tarjeta.
+type Pagos interface {
+	ObtenerCuenta(ctx context.Context, q db.Ejecutor, id int64) (dominio.CuentaCobro, bool, error)
+	CobrarTarjeta(ctx context.Context, p PedidoTerminalTarjeta) (RespuestaTerminalTarjeta, error)
 }
 
 // RegistradorCobros es el puerto de persistencia de pagos de venta y cargos en CC.
@@ -257,6 +290,7 @@ type Servicio struct {
 	clientes         Clientes
 	cobros           RegistradorCobros
 	devoluciones     RegistradorDevoluciones
+	pagos            Pagos
 	pin              VerificadorPIN
 	outbox           PublicadorOutbox
 	reloj            reloj.Reloj
@@ -315,6 +349,12 @@ func NuevoCompleto(b *db.Base, repo Repositorio, turno VerificadorTurno, cat Cat
 // ConDevoluciones configura explícitamente el puerto RegistradorDevoluciones.
 func (s *Servicio) ConDevoluciones(d RegistradorDevoluciones) *Servicio {
 	s.devoluciones = d
+	return s
+}
+
+// ConPagos configura el puerto Pagos (cuentas de cobro y terminal de tarjeta).
+func (s *Servicio) ConPagos(p Pagos) *Servicio {
+	s.pagos = p
 	return s
 }
 

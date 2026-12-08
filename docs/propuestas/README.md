@@ -27,3 +27,4 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0013 | Clave idempotente de la compra en 7.2 (`COMPRA.clave_solicitud`) | aprobada y aplicada (2026-12-07) | T-PC1-21 |
 | 0014 | El aviso de falla al reimprimir desde `Alt+T` (RN-13) | aprobada y aplicada (2026-12-07) | T-PC1-22 |
 | 0015 | Líneas de cada devolución en el modelo de datos (7.2 `DEVOLUCION_ITEM`) | aprobada y aplicada (2026-12-07) | T-PC1-22 |
+| 0016 | Medios admitidos en `CUENTA_COBRO`, `CONCILIACION_LOTE`, `RN-21`/`RN-22` e impresos `11.1` para cuentas y lotes | propuesta (2026-12-08) | T-PC1-23 |

@@ -196,6 +196,24 @@ func recortar(s string, n int) string {
 	return string([]rune(s)[:max(n, 0)])
 }
 
+// NombreMedioTicket devuelve el rótulo impreso de cada medio de pago (RF-04, RF-06).
+func NombreMedioTicket(medio string) string {
+	switch strings.ToUpper(strings.TrimSpace(medio)) {
+	case "EFECTIVO":
+		return "Efectivo"
+	case "TRANSFERENCIA":
+		return "Transferencia"
+	case "QR":
+		return "QR"
+	case "TARJETA":
+		return "Tarjeta"
+	case "FIADO":
+		return "Fiado"
+	default:
+		return medio
+	}
+}
+
 // normalizar saca espacios de más.
 func normalizar(s string) string { return strings.Join(strings.Fields(s), " ") }
 

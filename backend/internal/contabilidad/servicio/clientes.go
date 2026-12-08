@@ -422,24 +422,45 @@ func (s *Servicio) RegistrarDevolucionEnTx(ctx context.Context, tx db.Ejecutor, 
 		turnoAbiertoID = &id
 	}
 
+	var cuentaPorMedio map[string]*int64
+	if p.VentaID != nil {
+		pagosOrig, err := s.repo.ListarPagosDeVenta(ctx, tx, *p.VentaID)
+		if err != nil {
+			return err
+		}
+		cuentaPorMedio = make(map[string]*int64, len(pagosOrig))
+		for _, po := range pagosOrig {
+			if po.CuentaCobroID != nil {
+				id := *po.CuentaCobroID
+				cuentaPorMedio[po.Medio] = &id
+			}
+		}
+	}
+
 	for _, tr := range p.Tramos {
 		if tr.MontoCentavos <= 0 || tr.MontoCentavos > dinero.MaxImporteCentavos {
 			return dominio.DatosInvalidos("El monto a devolver tiene que ser mayor a $0 y hasta $100.000.000.")
 		}
 		switch tr.Medio {
-		case "EFECTIVO":
+		case "EFECTIVO", "TRANSFERENCIA", "QR", "TARJETA":
 			if turnoAbiertoID == nil {
 				return dominio.ErrSinTurno
 			}
+			cuentaID := tr.CuentaCobroID
+			if cuentaID == nil && tr.Medio != "EFECTIVO" && cuentaPorMedio != nil {
+				cuentaID = cuentaPorMedio[tr.Medio]
+			}
 			devID := p.DevolucionID
 			if _, err := s.repo.InsertarPagoDevolucion(ctx, tx, dominio.Pago{
-				DevolucionID:  &devID,
-				TurnoID:       *turnoAbiertoID,
-				Medio:         "EFECTIVO",
-				MontoCentavos: -tr.MontoCentavos,
-				Estado:        "APROBADO",
-				AutorizadoPor: p.AutorizadoPor,
-				CreatedAt:     ahora,
+				DevolucionID:   &devID,
+				TurnoID:        *turnoAbiertoID,
+				CuentaCobroID:  cuentaID,
+				Medio:          tr.Medio,
+				MontoCentavos:  -tr.MontoCentavos,
+				Estado:         "APROBADO",
+				AprobadoManual: tr.Medio != "EFECTIVO",
+				AutorizadoPor:  p.AutorizadoPor,
+				CreatedAt:      ahora,
 			}); err != nil {
 				return err
 			}

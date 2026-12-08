@@ -64,6 +64,7 @@ var (
 	ErrTicketModificado    = &Error{CodigoTicketModificado, "El ticket cambió mientras autorizabas. Revisá el total y cobrá de nuevo."}
 	ErrSinTicketReimprimir = &Error{CodigoSinTicket, "No hay ticket para reimprimir."}
 	ErrVentaNoReimprimible = &Error{"venta_no_reimprimible", "Esa venta no tiene ticket para reimprimir."}
+	ErrCuponRepetido       = &Error{"cupon_repetido", "Ese cupón ya se cargó en ese lote y cuenta."}
 )
 
 // DatosInvalidos devuelve un error datos_invalidos con un mensaje claro para el cajero.

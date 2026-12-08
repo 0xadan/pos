@@ -331,3 +331,82 @@ func TestCatalogoYContabilidad_NoImportanPos(t *testing.T) {
 		})
 	}
 }
+
+// RNF-08 @PC-1: el dominio y servicio de pagos no importan infraestructura ni
+// adaptadores ni otros módulos de negocio, y pos/pagos mantienen aislamiento
+// hexagonal (solo pos/adaptadores/pagos acopla pos con pagos).
+func TestPagos_DominioSinInfraestructura(t *testing.T) {
+	prohibidos := map[string][]string{
+		filepath.Join("pagos", "dominio"): {
+			"database/sql", "net/http", "encoding/json", "modernc.org/", "os",
+			"github.com/coder/websocket",
+			"pos/backend/internal/shared/db", "pos/backend/internal/shared/auditoria",
+			"pos/backend/internal/shared/servidor", "pos/backend/internal/shared/sesion",
+			"pos/backend/internal/shared/cifrado",
+			"pos/backend/internal/pagos/adaptadores", "pos/backend/internal/pagos/servicio",
+			"pos/backend/internal/pos", "pos/backend/internal/contabilidad", "pos/backend/internal/catalogo",
+		},
+		filepath.Join("pagos", "servicio"): {
+			"net/http", "modernc.org/",
+			"pos/backend/internal/pagos/adaptadores", "pos/backend/internal/shared/servidor",
+			"pos/backend/internal/pos", "pos/backend/internal/contabilidad", "pos/backend/internal/catalogo",
+		},
+	}
+	for dir, malos := range prohibidos {
+		t.Run(dir, func(t *testing.T) {
+			for archivo, imps := range importsDe(t, dir) {
+				for _, i := range imps {
+					for _, m := range malos {
+						if i == m || len(i) > len(m) && i[:len(m)] == m && (m[len(m)-1] == '/' || i[len(m)] == '/') {
+							t.Errorf("%s/%s importa %s", dir, archivo, i)
+						}
+					}
+				}
+			}
+		})
+	}
+
+	t.Run("pagos no importa pos", func(t *testing.T) {
+		const prefijoPos = "pos/backend/internal/pos"
+		var archivos int
+		err := filepath.WalkDir("pagos", func(ruta string, d os.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() || filepath.Ext(ruta) != ".go" {
+				return nil
+			}
+			archivos++
+			f, err := parser.ParseFile(token.NewFileSet(), ruta, nil, parser.ImportsOnly)
+			if err != nil {
+				return err
+			}
+			for _, i := range f.Imports {
+				p := i.Path.Value[1 : len(i.Path.Value)-1]
+				if p == prefijoPos || len(p) > len(prefijoPos) && p[:len(prefijoPos)+1] == prefijoPos+"/" {
+					t.Errorf("%s importa %s (pagos no depende de pos)", ruta, p)
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if archivos < 2 {
+			t.Errorf("pagos tiene %d archivos Go; falta servicio y adaptadores", archivos)
+		}
+	})
+
+	t.Run("pos/dominio y pos/servicio no importan pagos", func(t *testing.T) {
+		const prefijoPagos = "pos/backend/internal/pagos"
+		for _, dir := range []string{filepath.Join("pos", "dominio"), filepath.Join("pos", "servicio")} {
+			for archivo, imps := range importsDe(t, dir) {
+				for _, i := range imps {
+					if i == prefijoPagos || len(i) > len(prefijoPagos) && i[:len(prefijoPagos)+1] == prefijoPagos+"/" {
+						t.Errorf("%s/%s importa %s (solo pos/adaptadores/pagos acopla con pagos)", dir, archivo, i)
+					}
+				}
+			}
+		}
+	})
+}

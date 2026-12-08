@@ -17,7 +17,13 @@ import (
 // inexistente: dominio.ErrSinTurno.
 func (r *Repositorio) ResumenTurno(ctx context.Context, q db.Ejecutor, turnoID int64, hasta time.Time) (dominio.ResumenTurno, error) {
 	var (
-		out      = dominio.ResumenTurno{TurnoID: turnoID, Hasta: hasta.UTC(), VentasPorMedio: []dominio.VentasMedio{}}
+		out = dominio.ResumenTurno{
+			TurnoID:         turnoID,
+			Hasta:           hasta.UTC(),
+			VentasPorMedio:  []dominio.VentasMedio{},
+			VentasPorCuenta: []dominio.VentasCuenta{},
+			LotesTarjeta:    []dominio.LoteTarjetaEsperado{},
+		}
 		apertura string
 	)
 	err := q.QueryRowContext(ctx, `SELECT t.apertura, u.nombre FROM caja_turno t
@@ -62,6 +68,66 @@ func (r *Repositorio) ResumenTurno(ctx context.Context, q db.Ejecutor, turnoID i
 	if err := filas.Err(); err != nil {
 		return dominio.ResumenTurno{}, fmt.Errorf("sumar ventas por medio del turno %d: %w", turnoID, err)
 	}
+
+	filasCta, err := q.QueryContext(ctx, `SELECT p.cuenta_cobro_id, c.nombre, SUM(p.monto_centavos)
+		FROM pago p
+		JOIN cuenta_cobro c ON c.id = p.cuenta_cobro_id
+		WHERE p.turno_id = ? AND p.cuenta_cobro_id IS NOT NULL
+		  AND (p.venta_id IS NOT NULL OR p.devolucion_id IS NOT NULL)
+		  AND p.estado = 'APROBADO' AND p.created_at <= ?
+		GROUP BY p.cuenta_cobro_id, c.nombre
+		HAVING SUM(p.monto_centavos) <> 0
+		ORDER BY c.nombre ASC, p.cuenta_cobro_id ASC`, turnoID, corte)
+	if err != nil {
+		return dominio.ResumenTurno{}, fmt.Errorf("sumar ventas por cuenta del turno %d: %w", turnoID, err)
+	}
+	for filasCta.Next() {
+		var (
+			vc    dominio.VentasCuenta
+			monto int64
+		)
+		if err := filasCta.Scan(&vc.CuentaCobroID, &vc.CuentaNombre, &monto); err != nil {
+			filasCta.Close()
+			return dominio.ResumenTurno{}, fmt.Errorf("leer ventas por cuenta del turno %d: %w", turnoID, err)
+		}
+		vc.MontoCentavos = dinero.Centavos(monto)
+		out.VentasPorCuenta = append(out.VentasPorCuenta, vc)
+	}
+	if err := filasCta.Err(); err != nil {
+		filasCta.Close()
+		return dominio.ResumenTurno{}, fmt.Errorf("sumar ventas por cuenta del turno %d: %w", turnoID, err)
+	}
+	filasCta.Close()
+
+	filasLotes, err := q.QueryContext(ctx, `SELECT p.cuenta_cobro_id, c.nombre, p.lote, COUNT(*), SUM(p.monto_centavos)
+		FROM pago p
+		JOIN cuenta_cobro c ON c.id = p.cuenta_cobro_id
+		WHERE p.turno_id = ? AND p.venta_id IS NOT NULL
+		  AND p.medio = 'TARJETA' AND p.estado = 'APROBADO'
+		  AND p.cuenta_cobro_id IS NOT NULL AND p.lote IS NOT NULL
+		  AND p.created_at <= ?
+		GROUP BY p.cuenta_cobro_id, c.nombre, p.lote
+		ORDER BY p.cuenta_cobro_id ASC, p.lote ASC`, turnoID, corte)
+	if err != nil {
+		return dominio.ResumenTurno{}, fmt.Errorf("agrupar lotes de tarjeta del turno %d: %w", turnoID, err)
+	}
+	for filasLotes.Next() {
+		var (
+			l   dominio.LoteTarjetaEsperado
+			esp int64
+		)
+		if err := filasLotes.Scan(&l.CuentaCobroID, &l.CuentaNombre, &l.Lote, &l.CantidadPagos, &esp); err != nil {
+			filasLotes.Close()
+			return dominio.ResumenTurno{}, fmt.Errorf("leer lote de tarjeta del turno %d: %w", turnoID, err)
+		}
+		l.EsperadoCentavos = dinero.Centavos(esp)
+		out.LotesTarjeta = append(out.LotesTarjeta, l)
+	}
+	if err := filasLotes.Err(); err != nil {
+		filasLotes.Close()
+		return dominio.ResumenTurno{}, fmt.Errorf("agrupar lotes de tarjeta del turno %d: %w", turnoID, err)
+	}
+	filasLotes.Close()
 
 	if out.Movimientos, err = r.ListarMovimientosTurno(ctx, q, turnoID, hasta); err != nil {
 		return dominio.ResumenTurno{}, err
@@ -188,4 +254,72 @@ func (*Repositorio) PausadasAlCerrar(ctx context.Context, q db.Ejecutor, turnoID
 		return 0, fmt.Errorf("leer los tickets en espera del cierre %d: %w", turnoID, err)
 	}
 	return int(n.Int64), nil
+}
+
+// InsertarConciliacionesLote persiste las conciliaciones por lote de tarjeta
+// del turno (solo agregado, debe ejecutarse antes de pasar el turno a CERRADO).
+func (*Repositorio) InsertarConciliacionesLote(ctx context.Context, tx db.Ejecutor, turnoID, usuarioID int64, lotes []dominio.ConciliacionLote, ahora time.Time) error {
+	f := db.Fecha(ahora)
+	for _, l := range lotes {
+		var decl, dif any
+		if l.DeclaradoCentavos != nil {
+			decl = int64(*l.DeclaradoCentavos)
+		}
+		if l.DiferenciaCentavos != nil {
+			dif = int64(*l.DiferenciaCentavos)
+		}
+		conc := 0
+		if l.Conciliado {
+			conc = 1
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO conciliacion_lote
+			(turno_id, cuenta_cobro_id, lote, esperado_centavos, declarado_centavos, diferencia_centavos, conciliado, usuario_id, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			turnoID, l.CuentaCobroID, l.Lote, int64(l.EsperadoCentavos), decl, dif, conc, usuarioID, f); err != nil {
+			return fmt.Errorf("guardar conciliación de lote %s: %w", l.Lote, err)
+		}
+	}
+	return nil
+}
+
+// ListarConciliacionesLote devuelve las conciliaciones de lote de tarjeta guardadas para un turno.
+func (*Repositorio) ListarConciliacionesLote(ctx context.Context, q db.Ejecutor, turnoID int64) ([]dominio.ConciliacionLote, error) {
+	filas, err := q.QueryContext(ctx, `SELECT cl.cuenta_cobro_id, c.nombre, cl.lote,
+		COALESCE((SELECT COUNT(*) FROM pago p WHERE p.turno_id = cl.turno_id AND p.venta_id IS NOT NULL
+			AND p.medio = 'TARJETA' AND p.estado = 'APROBADO'
+			AND p.cuenta_cobro_id = cl.cuenta_cobro_id AND p.lote = cl.lote), 0),
+		cl.esperado_centavos, cl.declarado_centavos, cl.diferencia_centavos, cl.conciliado
+		FROM conciliacion_lote cl
+		JOIN cuenta_cobro c ON c.id = cl.cuenta_cobro_id
+		WHERE cl.turno_id = ?
+		ORDER BY cl.cuenta_cobro_id ASC, cl.lote ASC`, turnoID)
+	if err != nil {
+		return nil, fmt.Errorf("listar conciliaciones de lote del turno %d: %w", turnoID, err)
+	}
+	defer filas.Close()
+
+	out := []dominio.ConciliacionLote{}
+	for filas.Next() {
+		var (
+			l         dominio.ConciliacionLote
+			esp       int64
+			decl, dif sql.NullInt64
+			conc      int
+		)
+		if err := filas.Scan(&l.CuentaCobroID, &l.CuentaNombre, &l.Lote, &l.CantidadPagos, &esp, &decl, &dif, &conc); err != nil {
+			return nil, fmt.Errorf("leer conciliación de lote del turno %d: %w", turnoID, err)
+		}
+		l.EsperadoCentavos = dinero.Centavos(esp)
+		if decl.Valid {
+			v := dinero.Centavos(decl.Int64)
+			l.DeclaradoCentavos = &v
+		}
+		if dif.Valid {
+			v := dinero.Centavos(dif.Int64)
+			l.DiferenciaCentavos = &v
+		}
+		l.Conciliado = conc == 1
+		out = append(out, l)
+	}
+	return out, filas.Err()
 }

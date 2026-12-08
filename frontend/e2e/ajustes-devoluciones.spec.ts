@@ -34,6 +34,9 @@
 //         checkbox getByLabel('Devolución total (anular venta)') ([data-testid="devolucion-total"]),
 //         getByLabel('Motivo'), getByLabel('PIN del Dueño'),
 //         botón [data-testid="btn-confirmar-devolucion"] ("Confirmar devolución").
+//       - En devoluciones de ventas con medios manuales (TRANSFERENCIA, QR, TARJETA; T-PC1-23):
+//         Reparto por medio muestra inputs `#tramo-QR` / `#tramo-TRANSFERENCIA` / `#tramo-TARJETA`
+//         con etiqueta `QR` / `Transferencia` / `Tarjeta` (y muestra dichos rótulos en detalle).
 //   - ModalSenaEnvase.svelte:
 //       - Agregar (+ Seña / + Envase): role="dialog" "Agregar seña" / "Agregar envase",
 //         getByLabel('Monto') (foco al abrir), getByLabel('Cantidad'), getByLabel('Descripción').
@@ -480,4 +483,193 @@ test('lector RN-15 y RNF-03: los 4 modales nuevos ignoran lecturas con sonido de
   }
 
   expect(ajenas).toEqual([])
+})
+
+async function asegurarCuitDevAPI(page: Page, cuit: string, razonSocial: string): Promise<void> {
+  const res = await page.request.get('/api/cuits?incluir_bajas=1')
+  expect(res.status()).toBe(200)
+  const { cuits } = (await res.json()) as { cuits: Array<{ cuit: string; activo: boolean }> }
+  const existe = cuits.find((c) => c.cuit === cuit)
+  if (!existe) {
+    const cr = await page.request.post('/api/cuits', {
+      headers: { Origin: ORIGEN },
+      data: { cuit, razon_social: razonSocial, pin: PIN_E2E },
+    })
+    expect(cr.status(), await cr.text()).toBe(201)
+  } else if (!existe.activo) {
+    const ra = await page.request.post(`/api/cuits/${cuit}/reactivar`, {
+      headers: { Origin: ORIGEN },
+      data: { pin: PIN_E2E },
+    })
+    expect(ra.status(), await ra.text()).toBe(200)
+  }
+}
+
+async function asegurarCuentaDevAPI(
+  page: Page,
+  d: { cuit: string; nombre: string; terminal_id?: string | null; admite_qr: boolean; admite_tarjeta: boolean },
+): Promise<number> {
+  const res = await page.request.get('/api/cuentas-cobro?incluir_bajas=1')
+  expect(res.status()).toBe(200)
+  const { cuentas } = (await res.json()) as { cuentas: Array<{ id: number; nombre: string; activo: boolean }> }
+  const existe = cuentas.find((c) => c.nombre === d.nombre)
+  if (existe) {
+    if (!existe.activo) {
+      const ra = await page.request.post(`/api/cuentas-cobro/${existe.id}/reactivar`, {
+        headers: { Origin: ORIGEN },
+        data: { pin: PIN_E2E },
+      })
+      expect(ra.status(), await ra.text()).toBe(200)
+    }
+    return existe.id
+  }
+  const cr = await page.request.post('/api/cuentas-cobro', {
+    headers: { Origin: ORIGEN },
+    data: {
+      cuit: d.cuit,
+      tipo: 'MANUAL',
+      nombre: d.nombre,
+      alias: null,
+      cvu: null,
+      terminal_id: d.terminal_id ?? null,
+      admite_transferencia: false,
+      admite_qr: d.admite_qr,
+      admite_tarjeta: d.admite_tarjeta,
+      pin: PIN_E2E,
+    },
+  })
+  expect(cr.status(), await cr.text()).toBe(201)
+  return ((await cr.json()) as { cuenta: { id: number } }).cuenta.id
+}
+
+async function bajarCuentaDevAPI(page: Page, id: number): Promise<void> {
+  await page.request.post(`/api/cuentas-cobro/${id}/baja`, {
+    headers: { Origin: ORIGEN },
+    data: { pin: PIN_E2E },
+  })
+}
+
+async function venderDevAPI(page: Page, eans: string[], pagos: unknown[]): Promise<number> {
+  for (const ean of eans) {
+    const e = await page.request.post('/api/caja/ticket/escanear', {
+      headers: { Origin: ORIGEN },
+      data: { codigo: ean, origen: 'teclado', multiplicador: 1, importe_centavos: null },
+    })
+    expect(e.status(), await e.text()).toBe(200)
+  }
+  const c = await page.request.post('/api/caja/ticket/cobrar', {
+    headers: { Origin: ORIGEN },
+    data: { pagos, imprimir: false },
+  })
+  expect(c.status(), await c.text()).toBe(200)
+  return ((await c.json()) as { venta: { id: number } }).venta.id
+}
+
+// RF-33, RF-53, RN-04, RN-08, RN-21, RN-22 @PC-1: devolución total de venta con
+// Tarjeta Manual (+ recargo AJUSTE) y devolución parcial por QR manual desde Alt+T,
+// sin abrir cajón y con descenso del remanente por medio.
+test('tarjetaConciliadaEnZ_YDevolucion: devolución Alt+T por Tarjeta Manual y QR manual sin abrir cajón', async ({
+  page,
+}) => {
+  await prepararCaja(page)
+  const cuit = '20123456786'
+  await asegurarCuitDevAPI(page, cuit, 'Almacén Don José')
+  const sufijo = Date.now()
+  const cuentaQRId = await asegurarCuentaDevAPI(page, {
+    cuit,
+    nombre: `Cuenta QR Dev ${sufijo}`,
+    admite_qr: true,
+    admite_tarjeta: false,
+  })
+  const cuentaTarjetaId = await asegurarCuentaDevAPI(page, {
+    cuit,
+    nombre: `Posnet Dev ${sufijo}`,
+    terminal_id: 'TERM-DEV',
+    admite_qr: false,
+    admite_tarjeta: true,
+  })
+
+  try {
+    const ean10000 = '7798001023215'
+    await asegurarProducto(page, { nombre: 'Vino Caja Dev', precioCentavos: 1_000_000, codigos: [{ codigo: ean10000 }] })
+    await asegurarProducto(page, { nombre: 'Café T19 7000', precioCentavos: 700_000, codigos: [{ codigo: EAN_7000 }] })
+    await asegurarProducto(page, { nombre: 'Azúcar T19 3000', precioCentavos: 300_000, codigos: [{ codigo: EAN_AZUCAR }] })
+
+    // 1) Venta cobrada con Tarjeta Manual ($10.000 + 10% recargo = $11.000) -> devolución total (Anulada, sin cajón).
+    const ventaTarjetaId = await venderDevAPI(
+      page,
+      [ean10000],
+      [
+        {
+          medio: 'TARJETA',
+          monto_centavos: 1_000_000,
+          cuenta_cobro_id: cuentaTarjetaId,
+          marca_tarjeta: 'Visa',
+          cuotas: 3,
+          recargo_pb: 1000,
+          lote: 'D001',
+          cupon: `DEV-${sufijo}`,
+        },
+      ],
+    )
+
+    // 2) Venta mixta Efectivo ($4.000) + QR ($6.000) -> devolución parcial de $3.000 por QR (sin cajón).
+    const ventaMixtaId = await venderDevAPI(
+      page,
+      [EAN_7000, EAN_AZUCAR],
+      [
+        { medio: 'EFECTIVO', monto_centavos: 400_000, efectivo_recibido_centavos: 400_000 },
+        { medio: 'QR', monto_centavos: 600_000, cuenta_cobro_id: cuentaQRId },
+      ],
+    )
+
+    const esperadoAntes = await efectivoEsperadoAPI(page)
+    const impresoraDesde = leerImpresoraFalsa().length
+
+    await pausaHumana(page)
+    await page.keyboard.press('Alt+t')
+    const modalVentas = page.getByRole('dialog', { name: 'Consultar ventas' })
+    await expect(modalVentas).toBeVisible()
+
+    // Devolución total de la venta con Tarjeta Manual.
+    await modalVentas.locator(`[data-testid="venta-fila"][data-venta-id="${ventaTarjetaId}"]`).click()
+    const detalle = modalVentas.getByTestId('venta-detalle')
+    await expect(detalle).toBeVisible()
+    await expect(detalle).toContainText('Tarjeta')
+    await expect(detalle).toContainText('$11.000')
+    await detalle.getByTestId('devolucion-total').check()
+    await detalle.getByLabel('Motivo').fill('Anulación tarjeta manual')
+    await detalle.getByLabel('PIN del Dueño').fill(PIN_E2E)
+    await detalle.getByTestId('btn-confirmar-devolucion').click()
+    await expect(detalle.getByTestId('venta-detalle-estado')).toHaveText('Anulada')
+
+    // Devolución parcial por QR de la venta mixta ($3.000 Azúcar).
+    await modalVentas.locator(`[data-testid="venta-fila"][data-venta-id="${ventaMixtaId}"]`).click()
+    await expect(detalle.getByTestId('venta-detalle-estado')).toHaveText('Confirmada')
+    await detalle.getByTestId('devolucion-item').filter({ hasText: 'Azúcar T19 3000' }).getByTestId('devolucion-item-cantidad').fill('1')
+    await expect(detalle.locator('#tramo-QR')).toBeVisible()
+    await detalle.locator('#tramo-QR').fill('3000')
+    await detalle.getByLabel('Motivo').fill('Reintegro por QR')
+    await detalle.getByLabel('PIN del Dueño').fill(PIN_E2E)
+
+    const devRespPromise = page.waitForResponse(
+      (r) => r.url().endsWith(`/api/ventas/${ventaMixtaId}/devoluciones`) && r.request().method() === 'POST',
+    )
+    await detalle.getByTestId('btn-confirmar-devolucion').click()
+    const devResp = await devRespPromise
+    expect(devResp.status()).toBe(201)
+    expect((await devResp.json()) as { abrir_cajon: boolean }).toMatchObject({ abrir_cajon: false })
+
+    await expect(detalle.getByTestId('venta-detalle-estado')).toHaveText('Devuelta parcial')
+    await page.keyboard.press('Escape')
+    await expect(modalVentas).toHaveCount(0)
+
+    // Ninguna devolución digital abrió el cajón ni modificó el efectivo esperado.
+    await page.waitForTimeout(400)
+    expect(leerImpresoraFalsa().subarray(impresoraDesde).indexOf(PULSO_PIN2)).toBe(-1)
+    expect(await efectivoEsperadoAPI(page)).toBe(esperadoAntes)
+  } finally {
+    await bajarCuentaDevAPI(page, cuentaQRId)
+    await bajarCuentaDevAPI(page, cuentaTarjetaId)
+  }
 })

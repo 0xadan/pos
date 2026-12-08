@@ -1,6 +1,7 @@
 package dominio
 
 import (
+	"strings"
 	"time"
 
 	"pos/backend/internal/shared/dinero"
@@ -47,18 +48,27 @@ type VentasMedio struct {
 	MontoCentavos dinero.Centavos
 }
 
+// VentasCuenta es el neto cobrado (ventas menos devoluciones) en una cuenta de cobro.
+type VentasCuenta struct {
+	CuentaCobroID int64
+	CuentaNombre  string
+	MontoCentavos dinero.Centavos
+}
+
 // ResumenTurno es lo que muestran e imprimen el Cierre X, F2 y el Cierre Z.
 // Todo se suma por PAGO.turno_id y MOVIMIENTO_CAJA.turno_id hasta Hasta
 // (inclusive): un ticket pausado cuenta en el turno donde se cobró.
 type ResumenTurno struct {
-	TurnoID        int64
-	Apertura       time.Time
-	Hasta          time.Time
-	Operador       string // quien abrió el turno
-	CantidadVentas int    // ventas distintas con PAGO de este turno
-	VentasPorMedio []VentasMedio
-	Componentes    ComponentesEsperado
-	Movimientos    []DetalleMovimiento
+	TurnoID         int64
+	Apertura        time.Time
+	Hasta           time.Time
+	Operador        string // quien abrió el turno
+	CantidadVentas  int    // ventas distintas con PAGO de este turno
+	VentasPorMedio  []VentasMedio
+	VentasPorCuenta []VentasCuenta
+	LotesTarjeta    []LoteTarjetaEsperado
+	Componentes     ComponentesEsperado
+	Movimientos     []DetalleMovimiento
 }
 
 // EsperadoCentavos es el efectivo esperado del resumen (RN-22).
@@ -91,11 +101,115 @@ type ResultadoCierreZ struct {
 	DiferenciaCentavos dinero.Centavos
 	Cierre             time.Time
 	TicketsEnEspera    int
+	ConciliacionesLote []ConciliacionLote
+	LotesPendientes    int
+	LotesConDiferencia int
 }
 
 // ImpresionCierre es lo que hace falta para imprimir un X o un Z.
 type ImpresionCierre struct {
-	Resumen         ResumenTurno
-	Cierre          *CierreTurno // nil si el turno sigue abierto
-	TicketsEnEspera int          // en un turno cerrado, los que había al cerrar
+	Resumen            ResumenTurno
+	Cierre             *CierreTurno // nil si el turno sigue abierto
+	TicketsEnEspera    int          // en un turno cerrado, los que había al cerrar
+	ConciliacionesLote []ConciliacionLote
+}
+
+// LoteTarjetaEsperado representa los pagos con tarjeta agrupados por (cuenta, lote)
+// en el turno actual (RF-20, RN-22).
+type LoteTarjetaEsperado struct {
+	CuentaCobroID    int64
+	CuentaNombre     string
+	Lote             string
+	CantidadPagos    int
+	EsperadoCentavos dinero.Centavos
+}
+
+// DeclaracionLote es el monto informado por el cajero para un lote de tarjeta al cerrar Z.
+type DeclaracionLote struct {
+	CuentaCobroID     int64
+	Lote              string
+	DeclaradoCentavos *dinero.Centavos
+	Conciliado        bool
+}
+
+// ConciliacionLote es el resultado de comparar lo esperado vs. lo declarado para un lote.
+type ConciliacionLote struct {
+	CuentaCobroID      int64
+	CuentaNombre       string
+	Lote               string
+	CantidadPagos      int
+	EsperadoCentavos   dinero.Centavos
+	DeclaradoCentavos  *dinero.Centavos
+	DiferenciaCentavos *dinero.Centavos // declarado - esperado (nil si declarado == nil)
+	Conciliado         bool
+}
+
+// ResumenConciliacionLotes agrupa la conciliación de lotes de tarjeta del cierre Z.
+type ResumenConciliacionLotes struct {
+	Lotes              []ConciliacionLote
+	LotesPendientes    int
+	LotesConDiferencia int
+}
+
+type claveLote struct {
+	cuentaID int64
+	lote     string
+}
+
+// ConciliarLotes valida las declaraciones de lotes de tarjeta contra los lotes
+// esperados del turno y calcula diferencias (declarado - esperado) y conteos de
+// lotes pendientes o con diferencia (RF-20, RN-22).
+func ConciliarLotes(esperados []LoteTarjetaEsperado, declaraciones []DeclaracionLote) (ResumenConciliacionLotes, error) {
+	espIdx := make(map[claveLote]int, len(esperados))
+	for i, e := range esperados {
+		espIdx[claveLote{cuentaID: e.CuentaCobroID, lote: strings.TrimSpace(e.Lote)}] = i
+	}
+
+	declPorClave := make(map[claveLote]DeclaracionLote, len(declaraciones))
+	for _, d := range declaraciones {
+		clave := claveLote{cuentaID: d.CuentaCobroID, lote: strings.TrimSpace(d.Lote)}
+		if _, ok := espIdx[clave]; !ok {
+			return ResumenConciliacionLotes{}, DatosInvalidos("Ese lote de tarjeta no corresponde a los cobros del turno.")
+		}
+		if _, dup := declPorClave[clave]; dup {
+			return ResumenConciliacionLotes{}, DatosInvalidos("No podés informar el mismo lote de tarjeta más de una vez.")
+		}
+		if d.DeclaradoCentavos == nil {
+			if d.Conciliado {
+				return ResumenConciliacionLotes{}, DatosInvalidos("Ingresá el importe declarado antes de conciliar el lote.")
+			}
+		} else if *d.DeclaradoCentavos < 0 || *d.DeclaradoCentavos > dinero.MaxImporteCentavos {
+			return ResumenConciliacionLotes{}, DatosInvalidos("El monto declarado del lote tiene que estar entre $0 y $100.000.000.")
+		}
+		declPorClave[clave] = d
+	}
+
+	res := ResumenConciliacionLotes{
+		Lotes: make([]ConciliacionLote, 0, len(esperados)),
+	}
+	for _, e := range esperados {
+		clave := claveLote{cuentaID: e.CuentaCobroID, lote: strings.TrimSpace(e.Lote)}
+		item := ConciliacionLote{
+			CuentaCobroID:    e.CuentaCobroID,
+			CuentaNombre:     e.CuentaNombre,
+			Lote:             e.Lote,
+			CantidadPagos:    e.CantidadPagos,
+			EsperadoCentavos: e.EsperadoCentavos,
+		}
+		if d, ok := declPorClave[clave]; ok && d.DeclaradoCentavos != nil {
+			decl := *d.DeclaradoCentavos
+			diff := decl - e.EsperadoCentavos
+			item.DeclaradoCentavos = &decl
+			item.DiferenciaCentavos = &diff
+			item.Conciliado = d.Conciliado
+			if diff != 0 {
+				res.LotesConDiferencia++
+			}
+		}
+		if !item.Conciliado {
+			res.LotesPendientes++
+		}
+		res.Lotes = append(res.Lotes, item)
+	}
+	return res, nil
 }

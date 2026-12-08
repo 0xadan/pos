@@ -91,20 +91,33 @@ type Pago struct {
 	MovimientoCCID *int64
 	DevolucionID   *int64
 	TurnoID        int64
+	CuentaCobroID  *int64
 	Medio          string
 	MontoCentavos  dinero.Centavos
 	VueltoCentavos dinero.Centavos
 	Estado         string
 	AprobadoManual bool
 	AutorizadoPor  *int64
+	MarcaTarjeta   *string
+	Ultimos4       *string
+	Cuotas         *int
+	Lote           *string
+	Cupon          *string
 	CreatedAt      time.Time
 }
 
-// TramoPagoVenta es un tramo de cobro de una venta en caja (RF-06, RF-21).
+// TramoPagoVenta es un tramo de cobro de una venta en caja (RF-06, RF-21, RF-77).
 type TramoPagoVenta struct {
 	Medio                    string
 	MontoCentavos            dinero.Centavos
 	EfectivoRecibidoCentavos *dinero.Centavos
+	CuentaCobroID            *int64
+	AprobadoManual           bool
+	MarcaTarjeta             *string
+	Ultimos4                 *string
+	Cuotas                   *int
+	Lote                     *string
+	Cupon                    *string
 }
 
 // PedidoCobroVentaTx es el pedido recibido por contabilidad dentro de la
@@ -131,10 +144,11 @@ type ResultadoCobroVenta struct {
 	SuperoLimite             bool
 }
 
-// TramoDevolucion indica cuánto devolver por cada medio (EFECTIVO o FIADO).
+// TramoDevolucion indica cuánto devolver por cada medio (1..5).
 type TramoDevolucion struct {
 	Medio         string
 	MontoCentavos dinero.Centavos
+	CuentaCobroID *int64
 }
 
 // PedidoDevolucionTx es el pedido recibido por contabilidad dentro de la
@@ -426,7 +440,9 @@ func ValidarCobroVenta(p PedidoCobroVentaTx) (ResultadoCobroVenta, error) {
 	)
 
 	for _, tr := range p.Tramos {
-		if tr.Medio != "EFECTIVO" && tr.Medio != "FIADO" {
+		switch tr.Medio {
+		case "EFECTIVO", "FIADO", "TRANSFERENCIA", "QR", "TARJETA":
+		default:
 			return ResultadoCobroVenta{}, DatosInvalidos("Ese medio de pago no está habilitado.")
 		}
 		if vistos[tr.Medio] {
@@ -462,6 +478,19 @@ func ValidarCobroVenta(p PedidoCobroVentaTx) (ResultadoCobroVenta, error) {
 				return ResultadoCobroVenta{}, DatosInvalidos("Elegí un cliente válido para cobrar con fiado.")
 			}
 			montoFiado = tr.MontoCentavos
+		case "TRANSFERENCIA", "QR", "TARJETA":
+			if tr.EfectivoRecibidoCentavos != nil {
+				return ResultadoCobroVenta{}, DatosInvalidos("Ese medio de pago no lleva efectivo recibido.")
+			}
+			if tr.CuentaCobroID == nil || *tr.CuentaCobroID <= 0 {
+				return ResultadoCobroVenta{}, DatosInvalidos("Elegí una cuenta de cobro válida.")
+			}
+			if tr.Medio == "TARJETA" {
+				if textoOpcional(tr.MarcaTarjeta) == nil || tr.Cuotas == nil || *tr.Cuotas < 1 ||
+					textoOpcional(tr.Lote) == nil || textoOpcional(tr.Cupon) == nil {
+					return ResultadoCobroVenta{}, DatosInvalidos("Completá marca, cuotas, lote y cupón para cobrar con tarjeta.")
+				}
+			}
 		}
 
 		if suma > dinero.MaxImporteCentavos-tr.MontoCentavos {
@@ -473,10 +502,17 @@ func ValidarCobroVenta(p PedidoCobroVentaTx) (ResultadoCobroVenta, error) {
 		pagos = append(pagos, Pago{
 			VentaID:        &ventaID,
 			TurnoID:        p.TurnoID,
+			CuentaCobroID:  tr.CuentaCobroID,
 			Medio:          tr.Medio,
 			MontoCentavos:  tr.MontoCentavos,
 			VueltoCentavos: vueltoTramo,
 			Estado:         "APROBADO",
+			AprobadoManual: tr.AprobadoManual,
+			MarcaTarjeta:   tr.MarcaTarjeta,
+			Ultimos4:       tr.Ultimos4,
+			Cuotas:         tr.Cuotas,
+			Lote:           tr.Lote,
+			Cupon:          tr.Cupon,
 		})
 	}
 

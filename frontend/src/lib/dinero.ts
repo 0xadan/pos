@@ -220,6 +220,15 @@ export function centavosAEntrada(centavos: number): string {
  * Rechaza 0, negativos, más de 2 decimales o > 9999,99%.
  */
 export function parsearPuntosBasicos(texto: string): number | null {
+  const pb = parsearPuntosBasicosNoNegativo(texto)
+  return pb !== null && pb > 0 ? pb : null
+}
+
+/**
+ * Porcentaje no negativo en puntos básicos (0% = 0 pb, 10,5% = 1050 pb).
+ * Rechaza negativos, más de 2 decimales o > 10000%.
+ */
+export function parsearPuntosBasicosNoNegativo(texto: string): number | null {
   if (texto.length > MAX_LARGO) return null
   const m = PATRON.exec(texto.trim())
   if (m === null) return null
@@ -227,8 +236,31 @@ export function parsearPuntosBasicos(texto: string): number | null {
   if (entero.length > 4) return null
   const decimales = (m[2] ?? '').padEnd(2, '0')
   const pb = Number(entero) * 100 + Number(decimales)
-  if (!Number.isSafeInteger(pb) || pb <= 0 || pb > 1_000_000) return null
+  if (!Number.isSafeInteger(pb) || pb < 0 || pb > 1_000_000) return null
   return pb
+}
+
+/**
+ * Recargo por cuotas en puntos básicos sobre una base en centavos (RN-04, RNF-12):
+ * redondea baseCentavos * recargoPb / 10_000 mitad lejos de cero con BigInt.
+ */
+export function calcularRecargoCuotas(baseCentavos: number, recargoPb: number): number {
+  exigirEnteroSeguro(baseCentavos, 'baseCentavos')
+  exigirEnteroSeguro(recargoPb, 'recargoPb')
+  if (baseCentavos <= 0 || baseCentavos > MAX_IMPORTE_CENTAVOS) {
+    throw new RangeError(`baseCentavos fuera de rango: ${baseCentavos}`)
+  }
+  if (recargoPb < 0 || recargoPb > 1_000_000) {
+    throw new RangeError(`recargoPb fuera de rango: ${recargoPb}`)
+  }
+  const recargo = aEnteroSeguro(
+    dividirRedondeandoBig(BigInt(baseCentavos) * BigInt(recargoPb), 10_000n),
+    'calcularRecargoCuotas',
+  )
+  if (recargo > MAX_IMPORTE_CENTAVOS - baseCentavos) {
+    throw new RangeError('total con recargo supera MAX_IMPORTE_CENTAVOS')
+  }
+  return recargo
 }
 
 /**

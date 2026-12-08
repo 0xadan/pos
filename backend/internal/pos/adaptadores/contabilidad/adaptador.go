@@ -47,6 +47,8 @@ func traducirError(err error) error {
 		return dominio.ErrFaltaDueno
 	case errors.Is(err, contdominio.ErrAutorizacionRequerida):
 		return dominio.ErrPINRequerido
+	case errors.Is(err, contdominio.ErrCuponRepetido):
+		return dominio.ErrCuponRepetido
 	}
 	if e, ok := errors.AsType[*contdominio.Error](err); ok {
 		return &dominio.Error{Codigo: e.Codigo, Mensaje: e.Mensaje}
@@ -101,10 +103,18 @@ func (a *Adaptador) ObtenerCliente(ctx context.Context, q db.Ejecutor, clienteID
 func (a *Adaptador) RegistrarCobroVenta(ctx context.Context, tx db.Ejecutor, pedido servicio.RegistroCobroVenta) ([]servicio.PagoRegistrado, error) {
 	tramos := make([]contdominio.TramoPagoVenta, 0, len(pedido.Tramos))
 	for _, tr := range pedido.Tramos {
+		esDigital := tr.Medio == dominio.MedioTransferencia || tr.Medio == dominio.MedioQR || tr.Medio == dominio.MedioTarjeta
 		tramos = append(tramos, contdominio.TramoPagoVenta{
 			Medio:                    string(tr.Medio),
 			MontoCentavos:            tr.MontoCentavos,
 			EfectivoRecibidoCentavos: tr.EfectivoRecibidoCentavos,
+			CuentaCobroID:            tr.CuentaCobroID,
+			AprobadoManual:           esDigital,
+			MarcaTarjeta:             tr.MarcaTarjeta,
+			Ultimos4:                 tr.Ultimos4,
+			Cuotas:                   tr.Cuotas,
+			Lote:                     tr.Lote,
+			Cupon:                    tr.Cupon,
 		})
 	}
 	res, err := a.svc.RegistrarCobroVentaEnTx(ctx, tx, contdominio.PedidoCobroVentaTx{
@@ -129,11 +139,17 @@ func (a *Adaptador) RegistrarCobroVenta(ctx context.Context, tx db.Ejecutor, ped
 			ID:             p.ID,
 			VentaID:        ventaID,
 			TurnoID:        p.TurnoID,
+			CuentaCobroID:  p.CuentaCobroID,
 			Medio:          dominio.MedioPago(p.Medio),
 			MontoCentavos:  p.MontoCentavos,
 			VueltoCentavos: p.VueltoCentavos,
 			Estado:         p.Estado,
 			AutorizadoPor:  p.AutorizadoPor,
+			MarcaTarjeta:   p.MarcaTarjeta,
+			Ultimos4:       p.Ultimos4,
+			Cuotas:         p.Cuotas,
+			Lote:           p.Lote,
+			Cupon:          p.Cupon,
 			CreatedAt:      p.CreatedAt,
 		})
 	}
@@ -203,11 +219,17 @@ func (a *Adaptador) ListarPagosDeVenta(ctx context.Context, q db.Ejecutor, venta
 			ID:             p.ID,
 			VentaID:        ventaID,
 			TurnoID:        p.TurnoID,
+			CuentaCobroID:  p.CuentaCobroID,
 			Medio:          dominio.MedioPago(p.Medio),
 			MontoCentavos:  p.MontoCentavos,
 			VueltoCentavos: p.VueltoCentavos,
 			Estado:         p.Estado,
 			AutorizadoPor:  p.AutorizadoPor,
+			MarcaTarjeta:   p.MarcaTarjeta,
+			Ultimos4:       p.Ultimos4,
+			Cuotas:         p.Cuotas,
+			Lote:           p.Lote,
+			Cupon:          p.Cupon,
 			CreatedAt:      p.CreatedAt,
 		})
 	}

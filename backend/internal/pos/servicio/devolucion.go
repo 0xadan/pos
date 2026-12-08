@@ -122,7 +122,14 @@ func (s *Servicio) RegistrarDevolucion(ctx context.Context, p DevolverVentaPedid
 		if err != nil {
 			return err
 		}
-		if resPre.IncluyeEfectivo {
+		requiereTurno := false
+		for _, tr := range resPre.Tramos {
+			if tr.Medio != dominio.MedioFiado {
+				requiereTurno = true
+				break
+			}
+		}
+		if requiereTurno {
 			if _, err := s.turno.ExigirTurnoAbierto(ctx, q); err != nil {
 				return err
 			}

@@ -238,3 +238,103 @@ func TestRepositorio_ListarCerrados(t *testing.T) {
 		t.Errorf("CerrarTurno sobre cerrado = %v; quiero ErrSinTurno", err)
 	}
 }
+
+// RF-20, RN-22, CP-39 @PC-1: arqueo por cuenta de cobro (neto de devoluciones),
+// agrupación de lotes de tarjeta del turno y persistencia/lectura de conciliacion_lote.
+func TestArqueoPorCuentaYConciliacionZ(t *testing.T) {
+	e := nuevoRepoCaja(t)
+	f := db.Fecha(t0Caja)
+
+	e.exec(`INSERT INTO cuit_monotributo (cuit, razon_social, activo, created_at, updated_at)
+		VALUES ('20123456786', 'Almacén Don José', 1, ?, ?)`, f, f)
+	ctaMP := e.exec(`INSERT INTO cuenta_cobro
+		(cuit, tipo, nombre, admite_transferencia, admite_qr, admite_tarjeta, activo, created_at, updated_at)
+		VALUES ('20123456786', 'MANUAL', 'MP Mostrador', 1, 1, 0, 1, ?, ?)`, f, f)
+	ctaPosnet := e.exec(`INSERT INTO cuenta_cobro
+		(cuit, tipo, nombre, terminal_id, admite_transferencia, admite_qr, admite_tarjeta, activo, created_at, updated_at)
+		VALUES ('20123456786', 'MANUAL', 'Posnet Caja', 'TERM-01', 0, 0, 1, 1, ?, ?)`, f, f)
+
+	v1 := e.venta(e.turno, 1, "Confirmada", t0Caja.Add(time.Minute))
+	e.item(v1, false, t0Caja.Add(time.Minute))
+	e.pago(v1, e.turno, "EFECTIVO", 700_000, 0, t0Caja.Add(time.Minute))
+	e.exec(`INSERT INTO pago (venta_id, turno_id, cuenta_cobro_id, medio, monto_centavos, vuelto_centavos, estado, aprobado_manual, created_at)
+		VALUES (?, ?, ?, 'TRANSFERENCIA', 1300000, 0, 'APROBADO', 1, ?)`, v1, e.turno, ctaMP, db.Fecha(t0Caja.Add(time.Minute)))
+
+	v2 := e.venta(e.turno, 2, "Confirmada", t0Caja.Add(2*time.Minute))
+	e.item(v2, false, t0Caja.Add(2*time.Minute))
+	e.exec(`INSERT INTO pago (venta_id, turno_id, cuenta_cobro_id, medio, monto_centavos, vuelto_centavos, estado, aprobado_manual, created_at)
+		VALUES (?, ?, ?, 'QR', 500000, 0, 'APROBADO', 1, ?)`, v2, e.turno, ctaMP, db.Fecha(t0Caja.Add(2*time.Minute)))
+
+	v3 := e.venta(e.turno, 3, "Confirmada", t0Caja.Add(3*time.Minute))
+	e.item(v3, false, t0Caja.Add(3*time.Minute))
+	e.exec(`INSERT INTO pago (venta_id, turno_id, cuenta_cobro_id, medio, monto_centavos, vuelto_centavos, estado, aprobado_manual, marca_tarjeta, cuotas, lote, cupon, created_at)
+		VALUES (?, ?, ?, 'TARJETA', 1000000, 0, 'APROBADO', 1, 'Visa', 1, '001', '0001', ?)`, v3, e.turno, ctaPosnet, db.Fecha(t0Caja.Add(3*time.Minute)))
+
+	v4 := e.venta(e.turno, 4, "Confirmada", t0Caja.Add(4*time.Minute))
+	e.item(v4, false, t0Caja.Add(4*time.Minute))
+	e.exec(`INSERT INTO pago (venta_id, turno_id, cuenta_cobro_id, medio, monto_centavos, vuelto_centavos, estado, aprobado_manual, marca_tarjeta, cuotas, lote, cupon, created_at)
+		VALUES (?, ?, ?, 'TARJETA', 500000, 0, 'APROBADO', 1, 'Visa', 1, '001', '0002', ?)`, v4, e.turno, ctaPosnet, db.Fecha(t0Caja.Add(4*time.Minute)))
+
+	v5 := e.venta(e.turno, 5, "Confirmada", t0Caja.Add(5*time.Minute))
+	e.item(v5, false, t0Caja.Add(5*time.Minute))
+	e.exec(`INSERT INTO pago (venta_id, turno_id, cuenta_cobro_id, medio, monto_centavos, vuelto_centavos, estado, aprobado_manual, marca_tarjeta, cuotas, lote, cupon, created_at)
+		VALUES (?, ?, ?, 'TARJETA', 800000, 0, 'APROBADO', 1, 'Mastercard', 1, '002', '0003', ?)`, v5, e.turno, ctaPosnet, db.Fecha(t0Caja.Add(5*time.Minute)))
+
+	// Devolución parcial QR de -$2.000 sobre MP Mostrador y devolución TARJETA de -$3.000 (lote NULL) sobre Posnet Caja.
+	devQR := e.exec(`INSERT INTO devolucion (venta_id, tipo, usuario_id, autorizado_por, motivo, total, monto_centavos, fecha_hora, created_at)
+		VALUES (?, 'VENTA', ?, ?, 'Parcial QR', 0, 200000, ?, ?)`, v2, e.usuario, e.usuario, db.Fecha(t0Caja.Add(6*time.Minute)), db.Fecha(t0Caja.Add(6*time.Minute)))
+	e.exec(`INSERT INTO pago (devolucion_id, turno_id, cuenta_cobro_id, medio, monto_centavos, vuelto_centavos, estado, aprobado_manual, autorizado_por, created_at)
+		VALUES (?, ?, ?, 'QR', -200000, 0, 'APROBADO', 1, ?, ?)`, devQR, e.turno, ctaMP, e.usuario, db.Fecha(t0Caja.Add(6*time.Minute)))
+
+	devTar := e.exec(`INSERT INTO devolucion (venta_id, tipo, usuario_id, autorizado_por, motivo, total, monto_centavos, fecha_hora, created_at)
+		VALUES (?, 'VENTA', ?, ?, 'Parcial Tarjeta', 0, 300000, ?, ?)`, v3, e.usuario, e.usuario, db.Fecha(t0Caja.Add(6*time.Minute)), db.Fecha(t0Caja.Add(6*time.Minute)))
+	e.exec(`INSERT INTO pago (devolucion_id, turno_id, cuenta_cobro_id, medio, monto_centavos, vuelto_centavos, estado, aprobado_manual, autorizado_por, created_at)
+		VALUES (?, ?, ?, 'TARJETA', -300000, 0, 'APROBADO', 1, ?, ?)`, devTar, e.turno, ctaPosnet, e.usuario, db.Fecha(t0Caja.Add(6*time.Minute)))
+
+	hasta := t0Caja.Add(10 * time.Minute)
+	r, err := e.repo.ResumenTurno(t.Context(), e.b.Lector(), e.turno, hasta)
+	if err != nil {
+		t.Fatalf("ResumenTurno: %v", err)
+	}
+
+	// VentasPorCuenta neto: MP Mostrador = 1300000 + 500000 - 200000 = 1600000; Posnet Caja = 2300000 - 300000 = 2000000.
+	porCuenta := make(map[int64]dinero.Centavos)
+	for _, vc := range r.VentasPorCuenta {
+		porCuenta[vc.CuentaCobroID] += vc.MontoCentavos
+	}
+	if porCuenta[ctaMP] != 1_600_000 || porCuenta[ctaPosnet] != 2_000_000 {
+		t.Errorf("VentasPorCuenta = %+v; quiero MP=1600000 Posnet=2000000", r.VentasPorCuenta)
+	}
+
+	// LotesTarjeta: 001 (2 pagos, 1.500.000) y 002 (1 pago, 800.000).
+	quieroLotes := []dominio.LoteTarjetaEsperado{
+		{CuentaCobroID: ctaPosnet, CuentaNombre: "Posnet Caja", Lote: "001", CantidadPagos: 2, EsperadoCentavos: 1_500_000},
+		{CuentaCobroID: ctaPosnet, CuentaNombre: "Posnet Caja", Lote: "002", CantidadPagos: 1, EsperadoCentavos: 800_000},
+	}
+	if !slices.Equal(r.LotesTarjeta, quieroLotes) {
+		t.Errorf("LotesTarjeta = %+v; quiero %+v", r.LotesTarjeta, quieroLotes)
+	}
+
+	// Guardar conciliación de lotes antes de cerrar el turno y leerla después.
+	decl := cents(1_450_000)
+	conc, err := dominio.ConciliarLotes(r.LotesTarjeta, []dominio.DeclaracionLote{
+		{CuentaCobroID: ctaPosnet, Lote: "001", DeclaradoCentavos: &decl, Conciliado: true},
+	})
+	if err != nil {
+		t.Fatalf("ConciliarLotes: %v", err)
+	}
+	if err := e.repo.InsertarConciliacionesLote(t.Context(), e.b.Escritor(), e.turno, e.usuario, conc.Lotes, hasta); err != nil {
+		t.Fatalf("InsertarConciliacionesLote: %v", err)
+	}
+	e.cerrar(e.turno, 5_700_000, 5_700_000, hasta)
+
+	leidas, err := e.repo.ListarConciliacionesLote(t.Context(), e.b.Lector(), e.turno)
+	if err != nil {
+		t.Fatalf("ListarConciliacionesLote: %v", err)
+	}
+	if len(leidas) != 2 || leidas[0].Lote != "001" || !leidas[0].Conciliado ||
+		leidas[0].DiferenciaCentavos == nil || *leidas[0].DiferenciaCentavos != -50_000 ||
+		leidas[1].Lote != "002" || leidas[1].Conciliado || leidas[1].DeclaradoCentavos != nil {
+		t.Errorf("ListarConciliacionesLote = %+v", leidas)
+	}
+}

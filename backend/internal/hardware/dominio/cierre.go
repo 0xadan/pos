@@ -24,6 +24,22 @@ type TotalMedio struct {
 	MontoCentavos dinero.Centavos
 }
 
+// TotalCuenta es el neto cobrado en una cuenta de cobro durante el turno.
+type TotalCuenta struct {
+	CuentaNombre  string
+	MontoCentavos dinero.Centavos
+}
+
+// LoteCierre es la conciliación de un lote de tarjeta en el cierre Z / F6.
+type LoteCierre struct {
+	CuentaNombre       string
+	Lote               string
+	EsperadoCentavos   dinero.Centavos
+	DeclaradoCentavos  *dinero.Centavos
+	DiferenciaCentavos *dinero.Centavos
+	Conciliado         bool
+}
+
 // MovimientoCierre es una línea de detalle de MOVIMIENTO_CAJA.
 type MovimientoCierre struct {
 	Tipo          string // RETIRO, INGRESO, PAGO_PROVEEDOR o GASTO
@@ -45,6 +61,8 @@ type DatosCierre struct {
 	FondoFijoCentavos            dinero.Centavos
 	CantidadVentas               int
 	VentasPorMedio               []TotalMedio
+	VentasPorCuenta              []TotalCuenta
+	LotesTarjeta                 []LoteCierre
 	CobrosCCEfectivoCentavos     dinero.Centavos
 	IngresosCentavos             dinero.Centavos
 	RetirosCentavos              dinero.Centavos
@@ -125,6 +143,12 @@ func ComponerCierre(d DatosCierre, columnas int) ([]Linea, error) {
 		izquierda(dosColumnas("Cantidad de ventas", strconv.Itoa(d.CantidadVentas), n)),
 	)
 	l = append(l, ventasPorMedio(d.VentasPorMedio, fila)...)
+	if len(d.VentasPorCuenta) > 0 {
+		l = append(l, izquierda("Ventas por cuenta"))
+		for _, vc := range d.VentasPorCuenta {
+			l = append(l, fila("  "+normalizar(vc.CuentaNombre), vc.MontoCentavos))
+		}
+	}
 	l = append(l,
 		fila("Cobros cuenta corriente", d.CobrosCCEfectivoCentavos),
 		fila("Ingresos", d.IngresosCentavos),
@@ -142,6 +166,26 @@ func ComponerCierre(d DatosCierre, columnas int) ([]Linea, error) {
 		l = append(l, separadorLinea(n), izquierda("Movimientos"))
 		for _, m := range d.Movimientos {
 			l = append(l, izquierda(dosColumnas("  "+detalleMovimiento(m), dinero.FormatearImpreso(m.MontoCentavos), n)))
+		}
+	}
+
+	if len(d.LotesTarjeta) > 0 {
+		l = append(l, separadorLinea(n), izquierda("Lotes de tarjeta"))
+		for _, lt := range d.LotesTarjeta {
+			monto := lt.EsperadoCentavos
+			if lt.DeclaradoCentavos != nil {
+				monto = *lt.DeclaradoCentavos
+			}
+			l = append(l, fila("  "+normalizar(lt.CuentaNombre)+" Lote "+normalizar(lt.Lote), monto))
+			if lt.Conciliado {
+				det := "    Sin diferencia"
+				if lt.DiferenciaCentavos != nil && *lt.DiferenciaCentavos != 0 {
+					det = "    Dif. " + dinero.FormatearImpreso(*lt.DiferenciaCentavos)
+				}
+				l = append(l, izquierda(dosColumnas(det, "Conciliado", n)))
+			} else {
+				l = append(l, izquierda("    Pendiente"))
+			}
 		}
 	}
 

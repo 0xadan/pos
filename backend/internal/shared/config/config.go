@@ -29,6 +29,7 @@ type Config struct {
 	LLM         string // adaptador del LLM: "gemini" (por defecto) | "falso"
 	Impresora   string // ruta absoluta del dispositivo (por defecto ImpresoraPorDefecto) | "falso"
 	EAN         string // consultor de códigos de barras (POS_EAN): "openfoodfacts" (por defecto) | "falso" | "apagado"
+	Terminal    string // terminal de tarjeta (POS_TERMINAL): "manual" (por defecto) | "falso"
 }
 
 // Cargar lee la configuración con getenv (os.Getenv en producción).
@@ -99,6 +100,12 @@ func Cargar(getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("POS_EAN desconocido: %q (openfoodfacts, falso o apagado)", c.EAN)
 	}
 
+	switch c.Terminal = leer("POS_TERMINAL", TerminalManual); c.Terminal {
+	case TerminalManual, TerminalFalsa:
+	default:
+		return Config{}, fmt.Errorf("POS_TERMINAL desconocido: %q (manual o falso)", c.Terminal)
+	}
+
 	return c, nil
 }
 
@@ -120,6 +127,12 @@ const (
 const (
 	LLMGemini = "gemini"
 	LLMFalso  = "falso"
+)
+
+// Terminal de tarjeta (POS_TERMINAL, T-PC1-23, RF-53).
+const (
+	TerminalManual = "manual"
+	TerminalFalsa  = "falso"
 )
 
 // ValidarDireccion exige host exactamente 127.0.0.1 y un puerto entre 0 y 65535 (RNF-04).

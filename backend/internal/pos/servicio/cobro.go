@@ -3,6 +3,7 @@ package servicio
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -22,12 +23,14 @@ type CobrarPedido struct {
 	PIN      registro.Secreto
 }
 
-// ResultadoCobro devuelve la venta confirmada, pagos creados, vuelto y decisión de impresión.
+// ResultadoCobro devuelve la venta confirmada, pagos creados, vuelto, recargo
+// por cuotas en tarjeta y decisión de impresión.
 type ResultadoCobro struct {
 	Venta                    dominio.Venta
 	Pagos                    []PagoRegistrado
 	EfectivoRecibidoCentavos dinero.Centavos
 	VueltoCentavos           dinero.Centavos
+	RecargoTarjetaCentavos   dinero.Centavos
 	Imprimir                 bool
 }
 
@@ -79,11 +82,63 @@ func mismoInt64Ptr(a, b *int64) bool {
 	return *a == *b
 }
 
-// CobrarTicket confirma la venta EnCurso del dispositivo en efectivo, fiado o
-// mixto dentro de una única transacción SQLite (venta + pagos + cargo CC +
-// auditoría + outbox VentaConfirmada), verificando PIN fuera de la transacción
-// para evitar deadlock sobre la única conexión de escritura (RF-06, RF-21,
-// RF-40, RF-47, RF-71, RN-21, RNF-08, CP-04, CP-29, CP-31, CP-34, CP-43).
+type detalleCobroDigital struct {
+	VentaID      int64                 `json:"venta_id"`
+	NumeroTicket int64                 `json:"numero_ticket"`
+	Tramos       []detalleTramoDigital `json:"tramos"`
+}
+
+type detalleTramoDigital struct {
+	Medio         string          `json:"medio"`
+	CuentaCobroID *int64          `json:"cuenta_cobro_id,omitempty"`
+	MontoCentavos dinero.Centavos `json:"monto_centavos"`
+	MarcaTarjeta  *string         `json:"marca_tarjeta,omitempty"`
+	Cuotas        *int            `json:"cuotas,omitempty"`
+	Lote          *string         `json:"lote,omitempty"`
+	Cupon         *string         `json:"cupon,omitempty"`
+}
+
+func (s *Servicio) cargarCuentasCobro(ctx context.Context, q db.Ejecutor, tramos []dominio.TramoCobro) (map[int64]dominio.CuentaCobro, error) {
+	var cuentas map[int64]dominio.CuentaCobro
+	for _, tr := range tramos {
+		if tr.CuentaCobroID == nil || *tr.CuentaCobroID <= 0 {
+			continue
+		}
+		if s.pagos == nil {
+			return nil, dominio.DatosInvalidos("Las cuentas de cobro no están configuradas.")
+		}
+		if cuentas == nil {
+			cuentas = make(map[int64]dominio.CuentaCobro)
+		}
+		id := *tr.CuentaCobroID
+		if _, ok := cuentas[id]; ok {
+			continue
+		}
+		c, ok, err := s.pagos.ObtenerCuenta(ctx, q, id)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			cuentas[id] = c
+		}
+	}
+	return cuentas, nil
+}
+
+func buscarTramoTarjeta(tramos []dominio.TramoCobro) (dominio.TramoCobro, bool) {
+	for _, tr := range tramos {
+		if tr.Medio == dominio.MedioTarjeta {
+			return tr, true
+		}
+	}
+	return dominio.TramoCobro{}, false
+}
+
+// CobrarTicket confirma la venta EnCurso del dispositivo en efectivo, medios
+// digitales manuales (2/3/4), fiado o mixto dentro de una única transacción
+// SQLite (recargo tarjeta AJUSTE + venta + pagos + cargo CC + auditoría + outbox
+// VentaConfirmada), verificando PIN y cobrando con TerminalTarjeta fuera de la
+// transacción para evitar deadlock o I/O sobre la conexión de escritura.
 func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoCobro, error) {
 	disp, err := dispositivoDe(ctx)
 	if err != nil {
@@ -100,6 +155,7 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 		operadorID    int64
 		superaLimite  bool
 		clienteActivo bool
+		resPre        dominio.ResumenCobro
 	)
 
 	err = s.base.EnLectura(ctx, func(q db.Ejecutor) error {
@@ -121,7 +177,11 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 			v.Cliente = &cli
 			clienteActivo = activo
 		}
-		resPre, err := dominio.ValidarCobro(v, p.Tramos, s.fiadoEnabled)
+		cuentas, err := s.cargarCuentasCobro(ctx, q, p.Tramos)
+		if err != nil {
+			return err
+		}
+		resPre, err = dominio.ValidarCobroConCuentas(v, p.Tramos, s.fiadoEnabled, cuentas)
 		if err != nil {
 			return err
 		}
@@ -156,6 +216,33 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 			return ResultadoCobro{}, err
 		}
 		autorizadoPor = &duenoID
+	}
+
+	// TerminalTarjeta siempre fuera de EnTransaccion (RNF-08, plan T-PC1-23).
+	if tarj, ok := buscarTramoTarjeta(resPre.Tramos); ok {
+		if s.pagos == nil {
+			return ResultadoCobro{}, dominio.DatosInvalidos("La terminal de tarjeta no está configurada.")
+		}
+		respTerm, err := s.pagos.CobrarTarjeta(ctx, PedidoTerminalTarjeta{
+			ClaveIdempotencia: fmt.Sprintf("venta-%d-manual", preID),
+			CuentaCobroID:     *tarj.CuentaCobroID,
+			MontoCentavos:     resPre.TarjetaTotalCentavos,
+			MarcaTarjeta:      *tarj.MarcaTarjeta,
+			Ultimos4:          tarj.Ultimos4,
+			Cuotas:            *tarj.Cuotas,
+			Lote:              *tarj.Lote,
+			Cupon:             *tarj.Cupon,
+		})
+		if err != nil {
+			return ResultadoCobro{}, err
+		}
+		if !respTerm.Aprobado {
+			msg := strings.TrimSpace(respTerm.Mensaje)
+			if msg == "" {
+				msg = "La terminal rechazó el cobro con tarjeta."
+			}
+			return ResultadoCobro{}, dominio.DatosInvalidos(msg)
+		}
 	}
 
 	var salida ResultadoCobro
@@ -193,8 +280,12 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 			saldoAnterior = cli.SaldoCentavos
 			limiteCliente = cli.LimiteCentavos
 		}
+		cuentas, err := s.cargarCuentasCobro(ctx, tx, p.Tramos)
+		if err != nil {
+			return err
+		}
 
-		res, err := dominio.ValidarCobro(v, p.Tramos, s.fiadoEnabled)
+		res, err := dominio.ValidarCobroConCuentas(v, p.Tramos, s.fiadoEnabled, cuentas)
 		if err != nil {
 			return err
 		}
@@ -206,6 +297,40 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 		}
 
 		ahora := s.ahora()
+		tramosPago := make([]dominio.TramoCobro, len(res.Tramos))
+		copy(tramosPago, res.Tramos)
+
+		// Si hay recargo por cuotas de tarjeta, insertar AJUSTE mientras la
+		// venta sigue EnCurso (triggers 0006) y sumar al PAGO TARJETA (RN-04).
+		if res.RecargoTarjetaCentavos > 0 {
+			cuotas := 1
+			for i := range tramosPago {
+				if tramosPago[i].Medio == dominio.MedioTarjeta {
+					if tramosPago[i].Cuotas != nil {
+						cuotas = *tramosPago[i].Cuotas
+					}
+					tramosPago[i].MontoCentavos = res.TarjetaTotalCentavos
+					break
+				}
+			}
+			desc := fmt.Sprintf("Recargo tarjeta %d cuotas", cuotas)
+			if cuotas == 1 {
+				desc = "Recargo tarjeta 1 cuota"
+			}
+			itemAjuste, err := v.AgregarAjuste(dominio.PedidoAjuste{
+				Tipo:        dominio.AjusteRecargo,
+				Modo:        dominio.ModoImporte,
+				Valor:       int64(res.RecargoTarjetaCentavos),
+				Descripcion: desc,
+			}, ahora)
+			if err != nil {
+				return err
+			}
+			if err := s.guardarItemYActualizarVenta(ctx, tx, v, itemAjuste, false); err != nil {
+				return err
+			}
+		}
+
 		if err := v.ConfirmarDirecto(ahora); err != nil {
 			return err
 		}
@@ -219,7 +344,7 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 			UsuarioID:          v.UsuarioID,
 			ClienteID:          v.ClienteID,
 			TotalFinalCentavos: v.TotalFinalCentavos,
-			Tramos:             res.Tramos,
+			Tramos:             tramosPago,
 			AutorizadoPor:      autorizadoPor,
 		})
 		if err != nil {
@@ -242,6 +367,40 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 					MontoFiadoCentavos:    res.FiadoCentavos,
 					SaldoAnteriorCentavos: saldoAnterior,
 					LimiteCentavos:        limiteCliente,
+				},
+			}); err != nil {
+				return err
+			}
+		}
+
+		if res.IncluyeDigital {
+			entID := v.ID
+			var detTramos []detalleTramoDigital
+			for _, tr := range tramosPago {
+				if tr.Medio == dominio.MedioTransferencia || tr.Medio == dominio.MedioQR || tr.Medio == dominio.MedioTarjeta {
+					detTramos = append(detTramos, detalleTramoDigital{
+						Medio:         string(tr.Medio),
+						CuentaCobroID: tr.CuentaCobroID,
+						MontoCentavos: tr.MontoCentavos,
+						MarcaTarjeta:  tr.MarcaTarjeta,
+						Cuotas:        tr.Cuotas,
+						Lote:          tr.Lote,
+						Cupon:         tr.Cupon,
+					})
+				}
+			}
+			// RN-21: en PC-1 el cobro digital manual se audita sin PIN (AutorizadoPor = nil).
+			if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
+				UsuarioID:     v.UsuarioID,
+				AutorizadoPor: nil,
+				DispositivoID: disp.ID,
+				Accion:        AccionCobroDigitalManual,
+				Entidad:       entidadVenta,
+				EntidadID:     &entID,
+				Detalle: detalleCobroDigital{
+					VentaID:      v.ID,
+					NumeroTicket: v.NumeroTicket,
+					Tramos:       detTramos,
 				},
 			}); err != nil {
 				return err
@@ -272,6 +431,7 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 			Pagos:                    pagos,
 			EfectivoRecibidoCentavos: res.EfectivoRecibidoCentavos,
 			VueltoCentavos:           res.VueltoCentavos,
+			RecargoTarjetaCentavos:   res.RecargoTarjetaCentavos,
 			Imprimir:                 imprimir,
 		}
 		return nil

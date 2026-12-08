@@ -26,11 +26,14 @@
 //   export function parsearGramosEnteros(texto: string): number | null
 //   export function formatearKg(gramosMilesimas: number): string
 //   export function centavosAEntrada(centavos: number): string
+//   // T-PC1-23 (RF-53, RN-04, RNF-12):
+//   export function calcularRecargoCuotas(baseCentavos: number, recargoPB: number): number
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   MAX_GRAMOS_PESABLE,
   MAX_IMPORTE_CENTAVOS,
+  calcularRecargoCuotas,
   centavosAEntrada,
   costoUnitarioDePack,
   formatearCantidadEntera,
@@ -520,5 +523,50 @@ describe('costoUnitarioDePack (RF-65)', () => {
     expect(() => costoUnitarioDePack(-1, 12)).toThrow(RangeError)
     expect(() => costoUnitarioDePack(10.5, 12)).toThrow(RangeError)
     expect(() => costoUnitarioDePack(1000, 1.5)).toThrow(RangeError)
+  })
+})
+
+interface VectorRecargoCuotas {
+  nombre: string
+  base_centavos: number
+  cuotas: number
+  recargo_pb: number
+  recargo_esperado_centavos: number
+  total_tarjeta_esperado_centavos: number
+}
+
+// RF-06, RF-53, RF-77, RN-04, RNF-12 @PC-1: cálculo entero (BigInt, sin float) de
+// recargo por cuotas en puntos básicos contra los 16 vectores compartidos Go ↔ TS
+// en testdata/dinero/recargo_cuotas.json. Plan T-PC1-23.
+describe('recargoCuotasYValidacionManual: calcularRecargoCuotas (vectores recargo_cuotas.json)', () => {
+  const { recargo_cuotas: vectores } = leerObjeto<{ recargo_cuotas: VectorRecargoCuotas[] }>('recargo_cuotas.json')
+
+  it('cubre los 16 vectores compartidos incluyendo 1 cuota = 0%, editable >= 0 y mitad lejos de cero', () => {
+    expect(vectores).toHaveLength(16)
+    expect(vectores.some((v) => v.cuotas === 1 && v.recargo_pb === 0 && v.recargo_esperado_centavos === 0)).toBe(true)
+    expect(vectores.some((v) => v.cuotas === 1 && v.recargo_pb === 500 && v.recargo_esperado_centavos === 50_000)).toBe(
+      true,
+    )
+    expect(vectores.some((v) => v.base_centavos === 25 && v.recargo_pb === 1000 && v.recargo_esperado_centavos === 3)).toBe(
+      true,
+    )
+  })
+
+  it.each(vectores)('$nombre', (v) => {
+    const recargo = calcularRecargoCuotas(v.base_centavos, v.recargo_pb)
+    expect(recargo).toBe(v.recargo_esperado_centavos)
+    expect(Number.isSafeInteger(recargo)).toBe(true)
+    expect(v.base_centavos + recargo).toBe(v.total_tarjeta_esperado_centavos)
+  })
+
+  it('rechaza base <= 0, recargo_pb < 0, no enteros y total con recargo > MAX_IMPORTE_CENTAVOS', () => {
+    expect(() => calcularRecargoCuotas(0, 1000)).toThrow(RangeError)
+    expect(() => calcularRecargoCuotas(-100, 1000)).toThrow(RangeError)
+    expect(() => calcularRecargoCuotas(MAX_IMPORTE_CENTAVOS + 1, 0)).toThrow(RangeError)
+    expect(() => calcularRecargoCuotas(100_000, -1)).toThrow(RangeError)
+    expect(() => calcularRecargoCuotas(100.5, 1000)).toThrow(RangeError)
+    expect(() => calcularRecargoCuotas(100_000, 10.5)).toThrow(RangeError)
+    expect(() => calcularRecargoCuotas(Number.NaN, 0)).toThrow(RangeError)
+    expect(() => calcularRecargoCuotas(MAX_IMPORTE_CENTAVOS, 1)).toThrow(RangeError)
   })
 })

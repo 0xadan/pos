@@ -24,6 +24,7 @@ import (
 	"testing"
 
 	"pos/backend/internal/hardware/dominio"
+	"pos/backend/internal/shared/dinero"
 )
 
 var actualizar = flag.Bool("actualizar", false, "regenera testdata/escpos/*.bin y *.txt (revisar el volcado antes de commitear)")
@@ -241,4 +242,146 @@ func diferenciaVolcados(got, want string) string {
 		}
 	}
 	return "mismo volcado; difieren bytes no visibles"
+}
+
+// RF-20, RN-22, CP-39 @PC-1: rótulos 2/3/4 en ticket, ventas por cuenta en X/Z
+// y lotes conciliados en Z/F6, a 42 y 48 columnas, sin alterar los 28 golden
+// files existentes en testdata/escpos/.
+//
+// Contrato que asumen estas pruebas (backend/internal/hardware/dominio):
+//
+//	func NombreMedioTicket(medio string) string // EFECTIVO->Efectivo, TRANSFERENCIA->Transferencia, QR->QR, TARJETA->Tarjeta, FIADO->Fiado
+//	type TotalCuenta struct { CuentaNombre string; MontoCentavos dinero.Centavos }
+//	type LoteCierre struct {
+//		CuentaNombre       string
+//		Lote               string
+//		EsperadoCentavos   dinero.Centavos
+//		DeclaradoCentavos  *dinero.Centavos
+//		DiferenciaCentavos *dinero.Centavos
+//		Conciliado         bool
+//	}
+//	DatosCierre suma VentasPorCuenta []TotalCuenta y LotesTarjeta []LoteCierre.
+func TestImpresion_TicketYCierresCuentaLote(t *testing.T) {
+	for _, tc := range []struct {
+		medio, want string
+	}{
+		{"EFECTIVO", "Efectivo"},
+		{"TRANSFERENCIA", "Transferencia"},
+		{"QR", "QR"},
+		{"TARJETA", "Tarjeta"},
+		{"FIADO", "Fiado"},
+	} {
+		if got := dominio.NombreMedioTicket(tc.medio); got != tc.want {
+			t.Errorf("NombreMedioTicket(%q) = %q; quiero %q", tc.medio, got, tc.want)
+		}
+	}
+
+	for _, n := range []int{42, 48} {
+		col := strconv.Itoa(n)
+		t.Run("ticket medios 2/3/4 y recargo tarjeta "+col, func(t *testing.T) {
+			d := datosEfectivoVuelto()
+			d.Ajustes = []dominio.AjusteTicket{{Descripcion: "Recargo tarjeta 3 cuotas", ImporteCentavos: 100_000}}
+			d.TotalCentavos = 1_800_000
+			d.VueltoCentavos = 0
+			d.Pagos = []dominio.PagoTicket{
+				{Medio: dominio.NombreMedioTicket("TRANSFERENCIA"), MontoCentavos: 500_000},
+				{Medio: dominio.NombreMedioTicket("QR"), MontoCentavos: 200_000},
+				{Medio: dominio.NombreMedioTicket("TARJETA"), MontoCentavos: 1_100_000},
+			}
+			got, err := dominio.ImpresoTicket(d, n)
+			if err != nil {
+				t.Fatalf("ImpresoTicket(%d): %v", n, err)
+			}
+			verificarContenido(t, casoGolden{
+				nombre: "ticket-manual-" + col,
+				ticket: true,
+				contiene: []string{
+					fila("Recargo tarjeta 3 cuotas", "$1.000,00", n),
+					fila("Transferencia", "$5.000,00", n),
+					fila("QR", "$2.000,00", n),
+					fila("Tarjeta", "$11.000,00", n),
+				},
+			}, got)
+		})
+
+		t.Run("cierre X con ventas por cuenta y medios digitales "+col, func(t *testing.T) {
+			d := datosCierreX()
+			d.VentasPorMedio = append(d.VentasPorMedio,
+				dominio.TotalMedio{Medio: "TRANSFERENCIA", MontoCentavos: 1_300_000},
+				dominio.TotalMedio{Medio: "QR", MontoCentavos: 500_000},
+				dominio.TotalMedio{Medio: "TARJETA", MontoCentavos: 2_300_000},
+			)
+			d.VentasPorCuenta = []dominio.TotalCuenta{
+				{CuentaNombre: "MP Mostrador", MontoCentavos: 1_800_000},
+				{CuentaNombre: "Posnet Caja", MontoCentavos: 2_300_000},
+			}
+			got, err := dominio.ImpresoCierre(d, n)
+			if err != nil {
+				t.Fatalf("ImpresoCierre X(%d): %v", n, err)
+			}
+			verificarContenido(t, casoGolden{
+				nombre: "x-cuentas-" + col,
+				ticket: true,
+				contiene: []string{
+					fila("Ventas por transferencia", "$13.000,00", n),
+					fila("Ventas con QR", "$5.000,00", n),
+					fila("Ventas con tarjeta", "$23.000,00", n),
+					"Ventas por cuenta",
+					fila("  MP Mostrador", "$18.000,00", n),
+					fila("  Posnet Caja", "$23.000,00", n),
+				},
+			}, got)
+		})
+
+		t.Run("cierre Z y reimpresión F6 con cuentas y lotes conciliados "+col, func(t *testing.T) {
+			decl1 := dinero.Centavos(1_450_000)
+			dif1 := dinero.Centavos(-50_000)
+			for _, reimp := range []bool{false, true} {
+				d := datosCierreZ()
+				d.Reimpresion = reimp
+				d.VentasPorCuenta = []dominio.TotalCuenta{
+					{CuentaNombre: "MP Mostrador", MontoCentavos: 1_300_000},
+					{CuentaNombre: "Posnet Caja", MontoCentavos: 2_300_000},
+				}
+				d.LotesTarjeta = []dominio.LoteCierre{
+					{
+						CuentaNombre:       "Posnet Caja",
+						Lote:               "001",
+						EsperadoCentavos:   1_500_000,
+						DeclaradoCentavos:  &decl1,
+						DiferenciaCentavos: &dif1,
+						Conciliado:         true,
+					},
+					{
+						CuentaNombre:     "Posnet Caja",
+						Lote:             "002",
+						EsperadoCentavos: 800_000,
+						Conciliado:       false,
+					},
+				}
+				got, err := dominio.ImpresoCierre(d, n)
+				if err != nil {
+					t.Fatalf("ImpresoCierre Z(%d, reimp=%v): %v", n, reimp, err)
+				}
+				esperado := []string{
+					"Ventas por cuenta",
+					fila("  MP Mostrador", "$13.000,00", n),
+					fila("  Posnet Caja", "$23.000,00", n),
+					"Lotes de tarjeta",
+					fila("  Posnet Caja Lote 001", "$14.500,00", n),
+					fila("    Dif. -$500,00", "Conciliado", n),
+					fila("  Posnet Caja Lote 002", "$8.000,00", n),
+					"    Pendiente",
+				}
+				if reimp {
+					esperado = append(esperado, "REIMPRESIÓN")
+				}
+				verificarContenido(t, casoGolden{
+					nombre:   "z-cuentas-lotes-" + col,
+					ticket:   true,
+					contiene: esperado,
+				}, got)
+			}
+		})
+	}
 }

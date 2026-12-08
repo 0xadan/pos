@@ -11,8 +11,18 @@
 //   - ModalCobro (Espacio): role="dialog" con nombre "Cobrar venta":
 //       - Paso selector (data-testid="cobro-selector"):
 //           [data-testid="medio-efectivo"] (1 Efectivo)
+//           [data-testid="medio-transferencia"] (2 Transferencia; disabled si no hay cuenta MANUAL)
+//           [data-testid="medio-qr"] (3 QR; disabled si no hay cuenta MANUAL)
+//           [data-testid="medio-tarjeta"] (4 Tarjeta; disabled si no hay cuenta MANUAL)
 //           [data-testid="medio-fiado"] (5 Fiado)
-//           2 Transferencia, 3 QR, 4 Tarjeta deshabilitados ([disabled] o aria-disabled="true")
+//       - Subpaneles digitales manuales (T-PC1-23):
+//           [data-testid="cobro-transferencia"], [data-testid="cobro-qr"], [data-testid="cobro-tarjeta"]:
+//           selector getByLabel('Cuenta de cobro'); en mixto getByLabel('Monto transferencia' / 'Monto QR' / 'Monto tarjeta').
+//           En cobro-efectivo y subpaneles (si faltan medios): botones [data-testid="sumar-medio-{efectivo|transferencia|qr|tarjeta|fiado}"].
+//           En cobro-tarjeta: getByLabel('Marca'), getByLabel('Cuotas'), getByLabel('Recargo (%)'),
+//           getByLabel('Lote'), getByLabel('Cupón'), getByLabel('Últimos 4 (opcional)'),
+//           [data-testid="cobro-tarjeta-recargo"] y [data-testid="cobro-tarjeta-total"].
+//           En todos los subpasos 2/3/4: la ráfaga del lector se ignora con sonido de error y [data-testid="aviso-lector"].
 //       - Paso efectivo (data-testid="cobro-efectivo"):
 //           campo con etiqueta "Efectivo recibido" (foco al entrar)
 //           data-testid="cobro-vuelto" con el vuelto formateado ("$50", "$2.700", etc.)
@@ -46,6 +56,7 @@ import {
   asegurarTurnoAbierto,
   contarTonosError,
   escanearConLector,
+  leerImpresoraFalsa,
   limpiarTicketSiExiste,
   teclearHumano,
   tonosError,
@@ -675,4 +686,293 @@ test('cobro: F11 @PC-1 HU-17 cancelar con motivo y vacío, ayuda H y medios 2/3/
   }
   await expect(ayuda.locator('[data-testid="ayuda-fila"][data-accion="alternar_factura"]')).toContainText('Desde PC-3')
   await page.keyboard.press('Escape')
+})
+
+const PULSO_PIN2 = Buffer.from([0x1b, 0x70, 0x00, 0x19, 0xfa])
+
+async function asegurarCuitAPI(page: Page, cuit: string, razonSocial: string): Promise<void> {
+  const res = await page.request.get('/api/cuits?incluir_bajas=1')
+  expect(res.status()).toBe(200)
+  const { cuits } = (await res.json()) as { cuits: Array<{ cuit: string; activo: boolean }> }
+  const existe = cuits.find((c) => c.cuit === cuit)
+  if (!existe) {
+    const cr = await page.request.post('/api/cuits', {
+      headers: { Origin: ORIGEN },
+      data: { cuit, razon_social: razonSocial, pin: PIN_E2E },
+    })
+    expect(cr.status(), await cr.text()).toBe(201)
+  } else if (!existe.activo) {
+    const ra = await page.request.post(`/api/cuits/${cuit}/reactivar`, {
+      headers: { Origin: ORIGEN },
+      data: { pin: PIN_E2E },
+    })
+    expect(ra.status(), await ra.text()).toBe(200)
+  }
+}
+
+async function asegurarCuentaCobroAPI(
+  page: Page,
+  d: {
+    cuit: string
+    nombre: string
+    alias?: string | null
+    terminal_id?: string | null
+    admite_transferencia: boolean
+    admite_qr: boolean
+    admite_tarjeta: boolean
+  },
+): Promise<number> {
+  const res = await page.request.get('/api/cuentas-cobro?incluir_bajas=1')
+  expect(res.status()).toBe(200)
+  const { cuentas } = (await res.json()) as { cuentas: Array<{ id: number; nombre: string; activo: boolean }> }
+  const existe = cuentas.find((c) => c.nombre === d.nombre)
+  if (existe) {
+    if (!existe.activo) {
+      const ra = await page.request.post(`/api/cuentas-cobro/${existe.id}/reactivar`, {
+        headers: { Origin: ORIGEN },
+        data: { pin: PIN_E2E },
+      })
+      expect(ra.status(), await ra.text()).toBe(200)
+    }
+    return existe.id
+  }
+  const cr = await page.request.post('/api/cuentas-cobro', {
+    headers: { Origin: ORIGEN },
+    data: {
+      cuit: d.cuit,
+      tipo: 'MANUAL',
+      nombre: d.nombre,
+      alias: d.alias ?? null,
+      cvu: null,
+      terminal_id: d.terminal_id ?? null,
+      admite_transferencia: d.admite_transferencia,
+      admite_qr: d.admite_qr,
+      admite_tarjeta: d.admite_tarjeta,
+      pin: PIN_E2E,
+    },
+  })
+  expect(cr.status(), await cr.text()).toBe(201)
+  return ((await cr.json()) as { cuenta: { id: number } }).cuenta.id
+}
+
+async function bajarCuentaCobroAPI(page: Page, id: number): Promise<void> {
+  await page.request.post(`/api/cuentas-cobro/${id}/baja`, {
+    headers: { Origin: ORIGEN },
+    data: { pin: PIN_E2E },
+  })
+}
+
+// RF-06, RF-77, RN-15, CP-39, HU-16 @PC-1: transferencia confirmada a mano ($13.000
+// sin abrir cajón), pago mixto efectivo ($7.000) + QR manual ($13.000) con cajón
+// y arqueo por cuenta en X, 100% offline, e ignorando ráfagas del lector en 2 y 3.
+test('cobroManualYMixto_HU16_CP39: transferencia, mixto efectivo+QR, arqueo por cuenta y lector bloqueado', async ({
+  page,
+}) => {
+  const ajenas: string[] = []
+  const erroresConsola: string[] = []
+  page.on('console', (m) => {
+    if (m.type() === 'error') erroresConsola.push(m.text())
+  })
+  page.on('pageerror', (e) => erroresConsola.push(String(e)))
+  page.on('request', (r) => {
+    const u = r.url()
+    if (!u.startsWith(ORIGEN + '/') && !u.startsWith('ws://127.0.0.1:7171/') && !u.startsWith('data:')) ajenas.push(u)
+  })
+
+  await prepararCajaCobro(page)
+  const cuit = '20123456786'
+  await asegurarCuitAPI(page, cuit, 'Almacén Don José')
+  const nombreCuentaB = `Cuenta B MP ${Date.now()}`
+  const cuentaBId = await asegurarCuentaCobroAPI(page, {
+    cuit,
+    nombre: nombreCuentaB,
+    alias: 'almacen.b.mp',
+    admite_transferencia: true,
+    admite_qr: true,
+    admite_tarjeta: false,
+  })
+
+  try {
+    const ean13000 = '7798001023017'
+    const ean20000 = '7798001023024'
+    await asegurarProducto(page, { nombre: 'Aceite Bidón T23', precioCentavos: 1_300_000, codigos: [{ codigo: ean13000 }] })
+    await asegurarProducto(page, { nombre: 'Caja Vino T23', precioCentavos: 2_000_000, codigos: [{ codigo: ean20000 }] })
+
+    await page.reload()
+    await expect(page.getByTestId('resumen-turno')).toBeVisible()
+    await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+    const posts = capturarPosts(page)
+
+    // 1) HU-16 "Transferencia confirmada a mano": $13.000, Espacio -> 2 -> cuenta B -> confirma sin abrir cajón.
+    await escanearConLector(page, ean13000)
+    await expect(page.getByTestId('ticket-total')).toHaveText('$13.000')
+    const impresoraAntes = leerImpresoraFalsa().length
+
+    await pausaHumana(page)
+    await page.keyboard.press(' ')
+    const modal = page.getByRole('dialog', { name: 'Cobrar venta' })
+    await expect(modal).toBeVisible()
+    await expect(modal.getByTestId('medio-transferencia')).toBeEnabled()
+
+    await pausaHumana(page)
+    await page.keyboard.press('2')
+    const subTransf = modal.getByTestId('cobro-transferencia')
+    await expect(subTransf).toBeVisible()
+    await subTransf.getByLabel('Cuenta de cobro').selectOption(String(cuentaBId))
+
+    // RN-15: ráfaga del lector ignorada en subpaso 2 con sonido y aviso.
+    const errAntes2 = await tonosError(page)
+    await escanearConLector(page, ean13000)
+    await expect.poll(() => tonosError(page)).toBeGreaterThan(errAntes2)
+    await expect(page.getByTestId('aviso-lector')).toHaveText('Terminá el cobro antes de escanear')
+
+    await pausaHumana(page)
+    await page.keyboard.press('Enter')
+    await expect(modal).toHaveCount(0)
+
+    const cobro1 = posts.filter((p) => p.ruta === '/api/caja/ticket/cobrar').at(-1)
+    expect(cobro1?.cuerpo).toMatchObject({
+      pagos: [{ medio: 'TRANSFERENCIA', monto_centavos: 1_300_000, cuenta_cobro_id: cuentaBId }],
+    })
+    await page.waitForTimeout(400)
+    expect(leerImpresoraFalsa().subarray(impresoraAntes).indexOf(PULSO_PIN2)).toBe(-1)
+
+    // 2) HU-16 "Pago mixto efectivo + QR manual": $20.000 = $7.000 efectivo + $13.000 QR cuenta B.
+    await escanearConLector(page, ean20000)
+    await expect(page.getByTestId('ticket-total')).toHaveText('$20.000')
+    const impresoraMixtoAntes = leerImpresoraFalsa().length
+
+    await pausaHumana(page)
+    await page.keyboard.press(' ')
+    await expect(modal).toBeVisible()
+    await pausaHumana(page)
+    await page.keyboard.press('1')
+    await expect(modal.getByTestId('cobro-efectivo')).toBeVisible()
+
+    await modal.getByTestId('sumar-medio-qr').click()
+    const subQR = modal.getByTestId('cobro-qr')
+    await expect(subQR).toBeVisible()
+    await modal.getByLabel('Monto efectivo').fill('7000')
+    await modal.getByLabel('Efectivo recibido').fill('7000')
+    await subQR.getByLabel('Monto QR').fill('13000')
+    await subQR.getByLabel('Cuenta de cobro').selectOption(String(cuentaBId))
+
+    // RN-15: ráfaga del lector ignorada en subpaso 3 con sonido y aviso.
+    const errAntes3 = await tonosError(page)
+    await escanearConLector(page, ean20000)
+    await expect.poll(() => tonosError(page)).toBeGreaterThan(errAntes3)
+    await expect(page.getByTestId('aviso-lector')).toHaveText('Terminá el cobro antes de escanear')
+
+    await pausaHumana(page)
+    await page.keyboard.press('Enter')
+    await expect(modal).toHaveCount(0)
+
+    const cobro2 = posts.filter((p) => p.ruta === '/api/caja/ticket/cobrar').at(-1)
+    expect(cobro2?.cuerpo).toMatchObject({
+      pagos: [
+        { medio: 'EFECTIVO', monto_centavos: 700_000, efectivo_recibido_centavos: 700_000 },
+        { medio: 'QR', monto_centavos: 1_300_000, cuenta_cobro_id: cuentaBId },
+      ],
+    })
+    await expect
+      .poll(() => leerImpresoraFalsa().subarray(impresoraMixtoAntes).indexOf(PULSO_PIN2), { timeout: 10_000 })
+      .toBeGreaterThanOrEqual(0)
+
+    // CP-39: aparece en el arqueo por cuenta (Cierre X: $13.000 transf + $13.000 QR = $26.000).
+    await pausaHumana(page)
+    await page.keyboard.press('x')
+    const modalX = page.getByRole('dialog', { name: 'Cierre X' })
+    await expect(modalX).toBeVisible()
+    const filaCuenta = modalX.getByTestId('cierre-cuenta-fila').filter({ hasText: nombreCuentaB })
+    await expect(filaCuenta).toContainText('$26.000')
+    await page.keyboard.press('Escape')
+    await expect(modalX).toHaveCount(0)
+
+    expect(erroresConsola).toEqual([])
+    expect(ajenas).toEqual([])
+  } finally {
+    await bajarCuentaCobroAPI(page, cuentaBId)
+  }
+})
+
+// RF-53, RN-04, RN-15, RNF-16 @PC-1: venta con Tarjeta Manual (4: marca, cuotas,
+// recargo %, cupón, lote) agrega AJUSTE al total, inhibe P dentro de texto e
+// ignora lecturas del lector en subpaso 4.
+test('tarjetaConciliadaEnZ_YDevolucion: tarjeta manual con recargo AJUSTE, P libre en texto y lector bloqueado', async ({
+  page,
+}) => {
+  await prepararCajaCobro(page)
+  const cuit = '20123456786'
+  await asegurarCuitAPI(page, cuit, 'Almacén Don José')
+  const nombrePosnet = `Posnet Caja ${Date.now()}`
+  const cuentaTarjetaId = await asegurarCuentaCobroAPI(page, {
+    cuit,
+    nombre: nombrePosnet,
+    terminal_id: 'TERM-01',
+    admite_transferencia: false,
+    admite_qr: false,
+    admite_tarjeta: true,
+  })
+
+  try {
+    const ean10000 = '7798001023031'
+    await asegurarProducto(page, { nombre: 'Queso Horma T23', precioCentavos: 1_000_000, codigos: [{ codigo: ean10000 }] })
+
+    await page.reload()
+    await expect(page.getByTestId('resumen-turno')).toBeVisible()
+    await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+
+    await escanearConLector(page, ean10000)
+    await expect(page.getByTestId('ticket-total')).toHaveText('$10.000')
+
+    await pausaHumana(page)
+    await page.keyboard.press(' ')
+    const modal = page.getByRole('dialog', { name: 'Cobrar venta' })
+    await expect(modal).toBeVisible()
+    await pausaHumana(page)
+    await page.keyboard.press('4')
+    const subTarjeta = modal.getByTestId('cobro-tarjeta')
+    await expect(subTarjeta).toBeVisible()
+
+    await subTarjeta.getByLabel('Cuenta de cobro').selectOption(String(cuentaTarjetaId))
+    const campoMarca = subTarjeta.getByLabel('Marca')
+    await campoMarca.fill('')
+    await teclearHumano(campoMarca, 'Prex')
+    await expect(campoMarca).toHaveValue('Prex')
+    await expect(modal).toBeVisible()
+
+    await subTarjeta.getByLabel('Cuotas').fill('3')
+    await subTarjeta.getByLabel('Recargo (%)').fill('10')
+    await expect(subTarjeta.getByTestId('cobro-tarjeta-recargo')).toHaveText('$1.000')
+    await expect(subTarjeta.getByTestId('cobro-tarjeta-total')).toHaveText('$11.000')
+
+    await subTarjeta.getByLabel('Lote').fill('L001')
+    await subTarjeta.getByLabel('Cupón').fill(`CUP-${Date.now()}`)
+
+    // RN-15: ráfaga del lector ignorada en subpaso 4.
+    const errAntes = await tonosError(page)
+    await escanearConLector(page, ean10000)
+    await expect.poll(() => tonosError(page)).toBeGreaterThan(errAntes)
+    await expect(page.getByTestId('aviso-lector')).toHaveText('Terminá el cobro antes de escanear')
+
+    const respPromise = page.waitForResponse(
+      (r) => r.url().endsWith('/api/caja/ticket/cobrar') && r.request().method() === 'POST',
+    )
+    await pausaHumana(page)
+    await page.keyboard.press('Enter')
+    const resp = await respPromise
+    expect(resp.status()).toBe(200)
+    const body = (await resp.json()) as {
+      recargo_tarjeta_centavos: number
+      venta: { total_final_centavos: number; items: Array<{ tipo: string; importe_centavos: number }> }
+    }
+    expect(body.recargo_tarjeta_centavos).toBe(100_000)
+    expect(body.venta.total_final_centavos).toBe(1_100_000)
+    expect(body.venta.items.some((it) => it.tipo === 'AJUSTE' && it.importe_centavos === 100_000)).toBe(true)
+
+    await expect(modal).toHaveCount(0)
+    await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$11.000')
+  } finally {
+    await bajarCuentaCobroAPI(page, cuentaTarjetaId)
+  }
 })

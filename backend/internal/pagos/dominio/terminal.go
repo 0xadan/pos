@@ -1,0 +1,61 @@
+package dominio
+
+import (
+	"context"
+
+	"pos/backend/internal/shared/dinero"
+)
+
+// EstadoTerminal representa el resultado de una operación sobre una terminal de tarjeta.
+type EstadoTerminal string
+
+const (
+	TerminalAprobado  EstadoTerminal = "APROBADO"
+	TerminalRechazado EstadoTerminal = "RECHAZADO"
+	TerminalPendiente EstadoTerminal = "PENDIENTE"
+	TerminalCancelado EstadoTerminal = "CANCELADO"
+	TerminalDevuelto  EstadoTerminal = "DEVUELTO"
+)
+
+// PedidoTerminalCobro contiene los datos para iniciar un cobro con tarjeta (RF-53).
+type PedidoTerminalCobro struct {
+	ClaveIdempotencia string
+	CuentaCobroID     int64
+	TerminalID        *string
+	MontoCentavos     dinero.Centavos
+	MarcaTarjeta      string
+	Ultimos4          *string
+	Cuotas            int
+	Lote              string
+	Cupon             string
+}
+
+// RespuestaTerminal describe el estado devuelto por una terminal de tarjeta.
+type RespuestaTerminal struct {
+	Estado       EstadoTerminal
+	IDExterno    *string
+	MarcaTarjeta string
+	Ultimos4     *string
+	Cuotas       int
+	Lote         string
+	Cupon        string
+	Mensaje      string
+}
+
+// PedidoTerminalDevolucion contiene los datos para anular o devolver un cobro con tarjeta.
+type PedidoTerminalDevolucion struct {
+	ClaveIdempotencia string
+	CuentaCobroID     int64
+	TerminalID        *string
+	MontoCentavos     dinero.Centavos
+	IDExternoOriginal *string
+}
+
+// TerminalTarjeta es el puerto de cobro con tarjeta (Manual en PC-1, MP Point en
+// PC-2, Payway en PC-6; RF-53).
+type TerminalTarjeta interface {
+	Cobrar(ctx context.Context, p PedidoTerminalCobro) (RespuestaTerminal, error)
+	Consultar(ctx context.Context, claveIdempotencia string) (RespuestaTerminal, error)
+	Cancelar(ctx context.Context, claveIdempotencia string) (RespuestaTerminal, error)
+	Devolver(ctx context.Context, p PedidoTerminalDevolucion) (RespuestaTerminal, error)
+}

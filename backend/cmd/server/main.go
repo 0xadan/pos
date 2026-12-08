@@ -33,9 +33,17 @@ import (
 	hwpos "pos/backend/internal/hardware/adaptadores/pos"
 	hwtiemporeal "pos/backend/internal/hardware/adaptadores/tiemporeal"
 	hwservicio "pos/backend/internal/hardware/servicio"
+	pagosfalso "pos/backend/internal/pagos/adaptadores/falso"
+	pagoshttp "pos/backend/internal/pagos/adaptadores/http"
+	pagosmanual "pos/backend/internal/pagos/adaptadores/manual"
+	pagossqlite "pos/backend/internal/pagos/adaptadores/sqlite"
+	pagosusuarios "pos/backend/internal/pagos/adaptadores/usuarios"
+	pagosdominio "pos/backend/internal/pagos/dominio"
+	pagos "pos/backend/internal/pagos/servicio"
 	poscat "pos/backend/internal/pos/adaptadores/catalogo"
 	poscont "pos/backend/internal/pos/adaptadores/contabilidad"
 	poshttp "pos/backend/internal/pos/adaptadores/http"
+	pospagos "pos/backend/internal/pos/adaptadores/pagos"
 	possqlite "pos/backend/internal/pos/adaptadores/sqlite"
 	posusuarios "pos/backend/internal/pos/adaptadores/usuarios"
 	pos "pos/backend/internal/pos/servicio"
@@ -221,13 +229,18 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// Movimientos y cierres de caja (T-PC1-18): pulso e impresos por el outbox.
 	svcContabilidad.ConOutbox(cola)
 
-	// Caja / POS (T-PC1-10, T-PC1-15, T-PC1-16): ticket en curso, escaneo, agrupación,
-	// alta rápida, cliente asignado al ticket y cobro en efectivo/fiado.
+	// Pagos (T-PC1-23): CUITs de monotributo, cuentas de cobro Manual y terminal.
+	svcPagos := pagos.Nuevo(base, pagossqlite.NuevoRepositorio(base), pagosusuarios.Nuevo(ini.usuarios), reloj.Sistema{}, ini.auditoria).
+		ConTerminal(terminalDe(cfg))
+	logger.Info("terminal tarjeta", "modo", cfg.Terminal)
+
+	// Caja / POS (T-PC1-10, T-PC1-15, T-PC1-16, T-PC1-23): ticket en curso, escaneo,
+	// agrupación, alta rápida, cliente asignado al ticket y cobro en efectivo/digital/fiado.
 	adaptCont := poscont.Nuevo(svcContabilidad)
 	svcPOS := pos.NuevoCompleto(base, possqlite.NuevoRepositorio(base), adaptCont,
 		poscat.Nuevo(svcCatalogo), adaptCont, adaptCont, posusuarios.Nuevo(ini.usuarios),
 		cola, reloj.Sistema{}, ini.auditoria, features.AgruparEscaneos, features.FiadoEnabled,
-		features.ImpresionModo, features.ImpresionDefault)
+		features.ImpresionModo, features.ImpresionDefault).ConPagos(pospagos.Nuevo(svcPagos))
 
 	// Manejadores del outbox (T-PC1-17, ADR 0018): el repartidor de
 	// VentaConfirmada y la impresora y el cajón. Se registran antes de
@@ -302,6 +315,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		catalogohttp.RutasConRegistro(svcCatalogo, logger),
 		iahttp.Rutas(svcIA, logger),
 		contabilidadhttp.Rutas(svcContabilidad, logger),
+		pagoshttp.Rutas(svcPagos, logger),
 		poshttp.Rutas(svcPOS, logger),
 		atajos.Rutas(mapaAtajos, features.LectorUmbralMs, logger),
 		flags.Rutas(features, logger))
@@ -374,5 +388,15 @@ func consultorEANDe(modo string) catalogo.ConsultorEAN {
 		return catalogofalso.NuevoConsultorEAN(catalogofalso.ModoApagado)
 	default:
 		return openfoodfacts.Nuevo(openfoodfacts.Opciones{Version: version, Reloj: reloj.Sistema{}})
+	}
+}
+
+// terminalDe arma la terminal de tarjeta según POS_TERMINAL (RF-53, T-PC1-23).
+func terminalDe(cfg config.Config) pagosdominio.TerminalTarjeta {
+	switch cfg.Terminal {
+	case config.TerminalFalsa:
+		return pagosfalso.NuevaTerminal()
+	default:
+		return pagosmanual.NuevaTerminal()
 	}
 }

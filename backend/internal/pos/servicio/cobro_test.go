@@ -88,9 +88,16 @@ import (
 	contsqlite "pos/backend/internal/contabilidad/adaptadores/sqlite"
 	contdominio "pos/backend/internal/contabilidad/dominio"
 	contservicio "pos/backend/internal/contabilidad/servicio"
+	pagosfalso "pos/backend/internal/pagos/adaptadores/falso"
+	pagosmanual "pos/backend/internal/pagos/adaptadores/manual"
+	pagossqlite "pos/backend/internal/pagos/adaptadores/sqlite"
+	pagosusuarios "pos/backend/internal/pagos/adaptadores/usuarios"
+	pagosdominio "pos/backend/internal/pagos/dominio"
+	pagosservicio "pos/backend/internal/pagos/servicio"
 	poscat "pos/backend/internal/pos/adaptadores/catalogo"
 	poscont "pos/backend/internal/pos/adaptadores/contabilidad"
 	posfalso "pos/backend/internal/pos/adaptadores/falso"
+	pospagos "pos/backend/internal/pos/adaptadores/pagos"
 	possqlite "pos/backend/internal/pos/adaptadores/sqlite"
 	posusuarios "pos/backend/internal/pos/adaptadores/usuarios"
 	"pos/backend/internal/pos/dominio"
@@ -1087,6 +1094,345 @@ func TestCancelarTicket_F11_HU17_ConItemsYTrasVaciado(t *testing.T) {
 		}
 		if n := e.contar("SELECT count(*) FROM log_auditoria WHERE accion = ?", servicio.AccionTicketCancelado); n != 0 {
 			t.Fatalf("TICKET_CANCELADO tras vacía = %d; quiero 0", n)
+		}
+	})
+}
+
+type entornoPagosManual struct {
+	*entornoCobro
+	pagos  *pagosservicio.Servicio
+	cuenta func(nombre string, trans, qr, tarjeta bool) int64
+}
+
+func nuevoEntornoPagosManual(t *testing.T, term pagosdominio.TerminalTarjeta, opts ...opcionCobro) *entornoPagosManual {
+	t.Helper()
+	e := nuevoEntornoCobro(t, opts...)
+	// Habilitamos las acciones de pagos y COBRO_DIGITAL_MANUAL en la auditoría compartida.
+	acciones := append(append(append(append(
+		catservicio.Acciones(), contservicio.Acciones()...),
+		servicio.Acciones()...), usuarios.Acciones()...),
+		pagosservicio.Acciones()...)
+	e.aud = auditoria.NuevoServicio(e.reloj, e.base, acciones...)
+	e.pos = servicio.NuevoCompleto(
+		e.base,
+		possqlite.NuevoRepositorio(e.base),
+		poscont.Nuevo(e.cont),
+		poscat.Nuevo(e.cat),
+		poscont.Nuevo(e.cont),
+		poscont.Nuevo(e.cont),
+		posusuarios.Nuevo(e.usu),
+		e.outbox,
+		e.reloj,
+		e.aud,
+		true,
+		true,
+		"preguntar",
+		"no_imprimir",
+	)
+	pagosSvc := pagosservicio.Nuevo(e.base, pagossqlite.NuevoRepositorio(e.base), pagosusuarios.Nuevo(e.usu), e.reloj, e.aud).ConTerminal(term)
+	e.pos.ConPagos(pospagos.Nuevo(pagosSvc))
+
+	// Sembrar CUIT válido para asociar cuentas.
+	if _, err := pagosSvc.CrearCuit(conCaja(t), pagosdominio.DatosCuitMonotributo{
+		CUIT:        "20123456786",
+		RazonSocial: "Almacén Don José",
+	}, registro.Secreto(pinDuenoPrueba)); err != nil {
+		t.Fatalf("CrearCuit: %v", err)
+	}
+
+	return &entornoPagosManual{
+		entornoCobro: e,
+		pagos:        pagosSvc,
+		cuenta: func(nombre string, trans, qr, tarjeta bool) int64 {
+			t.Helper()
+			c, err := pagosSvc.CrearCuenta(conCaja(t), pagosdominio.DatosCuentaCobro{
+				CUIT:                "20123456786",
+				Tipo:                pagosdominio.TipoCuentaManual,
+				Nombre:              nombre,
+				AdmiteTransferencia: trans,
+				AdmiteQR:            qr,
+				AdmiteTarjeta:       tarjeta,
+			}, registro.Secreto(pinDuenoPrueba))
+			if err != nil {
+				t.Fatalf("CrearCuenta(%s): %v", nombre, err)
+			}
+			return c.ID
+		},
+	}
+}
+
+func ptrS(s string) *string { return &s }
+func ptrI(i int) *int       { return &i }
+
+// RF-06, RF-46, RF-77, RN-04, RN-21, CP-39, HU-16 @PC-1:
+// transferencia manual (2) sin abrir cajón, mixto efectivo + QR (1 + 3) con
+// cajón, auditoría COBRO_DIGITAL_MANUAL sin PIN, outbox y arqueo por cuenta offline.
+func TestCobroManual_MixtoOutboxYOffline(t *testing.T) {
+	if servicio.AccionCobroDigitalManual != "COBRO_DIGITAL_MANUAL" ||
+		!slices.Contains(servicio.Acciones(), servicio.AccionCobroDigitalManual) {
+		t.Fatalf("servicio.Acciones() = %v; falta COBRO_DIGITAL_MANUAL", servicio.Acciones())
+	}
+
+	t.Run("HU-16 CP-39: transferencia $13.000 sin PIN y sin abrir cajón", func(t *testing.T) {
+		e := nuevoEntornoPagosManual(t, pagosmanual.NuevaTerminal())
+		cuentaB := e.cuenta("MP Mostrador", true, true, false)
+		e.prepararProducto("Compra almacén", 1_300_000, "7795000000011")
+		v := e.escanear("7795000000011", 1)
+
+		res, err := e.pos.CobrarTicket(conCaja(t), servicio.CobrarPedido{
+			Tramos: []dominio.TramoCobro{{
+				Medio:         dominio.MedioTransferencia,
+				MontoCentavos: 1_300_000,
+				CuentaCobroID: &cuentaB,
+			}},
+		})
+		if err != nil {
+			t.Fatalf("CobrarTicket transferencia: %v", err)
+		}
+		if res.Venta.ID != v.ID || res.Venta.Estado != dominio.VentaConfirmada || res.RecargoTarjetaCentavos != 0 {
+			t.Fatalf("Venta/Recargo = %+v, %d", res.Venta, res.RecargoTarjetaCentavos)
+		}
+		if len(res.Pagos) != 1 || res.Pagos[0].Medio != dominio.MedioTransferencia ||
+			res.Pagos[0].MontoCentavos != 1_300_000 || res.Pagos[0].VueltoCentavos != 0 {
+			t.Fatalf("Pagos = %+v", res.Pagos)
+		}
+
+		// Outbox VentaConfirmada con abrir_cajon = false.
+		var payload struct {
+			AbrirCajon bool `json:"abrir_cajon"`
+		}
+		var raw string
+		if err := e.base.Lector().QueryRowContext(t.Context(),
+			"SELECT payload_json FROM outbox WHERE evento = 'VentaConfirmada' ORDER BY id DESC LIMIT 1").Scan(&raw); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal([]byte(raw), &payload); err != nil {
+			t.Fatal(err)
+		}
+		if payload.AbrirCajon {
+			t.Errorf("transferencia pura abrió cajón (abrir_cajon=true)")
+		}
+
+		// Pago persistido con cuenta_cobro_id y aprobado_manual=1.
+		var cbID sql.NullInt64
+		var apManual int
+		if err := e.base.Lector().QueryRowContext(t.Context(),
+			"SELECT cuenta_cobro_id, aprobado_manual FROM pago WHERE venta_id = ?", v.ID).Scan(&cbID, &apManual); err != nil {
+			t.Fatal(err)
+		}
+		if !cbID.Valid || cbID.Int64 != cuentaB || apManual != 1 {
+			t.Errorf("pago cuenta_cobro_id=%+v aprobado_manual=%d; quiero %d, 1", cbID, apManual, cuentaB)
+		}
+
+		// Auditoría COBRO_DIGITAL_MANUAL sin PIN (autorizado_por IS NULL).
+		var aut sql.NullInt64
+		if err := e.base.Lector().QueryRowContext(t.Context(),
+			"SELECT autorizado_por FROM log_auditoria WHERE accion = ? AND entidad_id = ?",
+			servicio.AccionCobroDigitalManual, v.ID).Scan(&aut); err != nil {
+			t.Fatalf("falta auditoría COBRO_DIGITAL_MANUAL: %v", err)
+		}
+		if aut.Valid {
+			t.Errorf("COBRO_DIGITAL_MANUAL en PC-1 no debe requerir PIN (autorizado_por=%+v)", aut)
+		}
+	})
+
+	t.Run("HU-16 mixto $7.000 efectivo + $13.000 QR: abre cajón y suma al arqueo por cuenta", func(t *testing.T) {
+		e := nuevoEntornoPagosManual(t, pagosmanual.NuevaTerminal())
+		cuentaB := e.cuenta("Cuenta QR B", false, true, false)
+		e.prepararProducto("Compra grande", 2_000_000, "7795000000028")
+		v := e.escanear("7795000000028", 1)
+
+		res, err := e.pos.CobrarTicket(conCaja(t), servicio.CobrarPedido{
+			Tramos: []dominio.TramoCobro{
+				{Medio: dominio.MedioEfectivo, MontoCentavos: 700_000, EfectivoRecibidoCentavos: cent(1_000_000)},
+				{Medio: dominio.MedioQR, MontoCentavos: 1_300_000, CuentaCobroID: &cuentaB},
+			},
+		})
+		if err != nil {
+			t.Fatalf("CobrarTicket mixto 1+3: %v", err)
+		}
+		if res.VueltoCentavos != 300_000 || len(res.Pagos) != 2 {
+			t.Fatalf("Vuelto=%d Pagos=%+v", res.VueltoCentavos, res.Pagos)
+		}
+
+		var raw string
+		if err := e.base.Lector().QueryRowContext(t.Context(),
+			"SELECT payload_json FROM outbox WHERE evento = 'VentaConfirmada' AND json_extract(payload_json,'$.venta_id') = ?", v.ID).Scan(&raw); err != nil {
+			t.Fatal(err)
+		}
+		var payload struct {
+			AbrirCajon bool `json:"abrir_cajon"`
+		}
+		_ = json.Unmarshal([]byte(raw), &payload)
+		if !payload.AbrirCajon {
+			t.Errorf("mixto con efectivo debe abrir cajón (abrir_cajon=false)")
+		}
+
+		resumen, err := e.cont.CierreX(conCaja(t), false, nil)
+		if err != nil {
+			t.Fatalf("CierreX: %v", err)
+		}
+		if len(resumen.VentasPorCuenta) != 1 || resumen.VentasPorCuenta[0].CuentaCobroID != cuentaB ||
+			resumen.VentasPorCuenta[0].MontoCentavos != 1_300_000 {
+			t.Errorf("VentasPorCuenta = %+v; quiero cuenta %d por 1300000", resumen.VentasPorCuenta, cuentaB)
+		}
+	})
+}
+
+// RF-53, RN-04, RN-12, RNF-13 @PC-1:
+// tarjeta con recargo AJUSTE integrado en el pago, TerminalFalsa rechaza sin
+// tocar tx, y 409 ErrCuponRepetido revierte todo incluido el ítem AJUSTE.
+func TestTarjetaManual_CuponUnicoYRollback(t *testing.T) {
+	t.Run("recargo en cuotas crea AJUSTE en ticket y suma en PAGO TARJETA", func(t *testing.T) {
+		tf := pagosfalso.NuevaTerminal()
+		e := nuevoEntornoPagosManual(t, tf)
+		cuentaT := e.cuenta("Posnet Caja", false, false, true)
+		e.prepararProducto("Queso horma", 1_000_000, "7795000000035")
+		v := e.escanear("7795000000035", 1)
+
+		res, err := e.pos.CobrarTicket(conCaja(t), servicio.CobrarPedido{
+			Tramos: []dominio.TramoCobro{{
+				Medio:         dominio.MedioTarjeta,
+				MontoCentavos: 1_000_000,
+				CuentaCobroID: &cuentaT,
+				MarcaTarjeta:  ptrS("Visa"),
+				Ultimos4:      ptrS("1234"),
+				Cuotas:        ptrI(3),
+				RecargoPB:     1000, // 10 % -> $1.000 (100_000)
+				Lote:          ptrS("001"),
+				Cupon:         ptrS("0042"),
+			}},
+		})
+		if err != nil {
+			t.Fatalf("CobrarTicket tarjeta: %v", err)
+		}
+		if res.RecargoTarjetaCentavos != 100_000 || res.Venta.TotalFinalCentavos != 1_100_000 || res.Venta.AjustesCentavos != 100_000 {
+			t.Fatalf("Venta/Recargo = %+v, %d; quiero total=1100000 recargo=100000", res.Venta, res.RecargoTarjetaCentavos)
+		}
+		if len(res.Pagos) != 1 || res.Pagos[0].MontoCentavos != 1_100_000 {
+			t.Fatalf("Pagos = %+v; quiero monto 1100000 (base+recargo)", res.Pagos)
+		}
+		if n := e.contar("SELECT count(*) FROM item_venta WHERE venta_id = ? AND tipo = 'AJUSTE' AND importe_centavos = 100000", v.ID); n != 1 {
+			t.Errorf("items AJUSTE = %d; quiero 1", n)
+		}
+		if llamadas := tf.LlamadasCobro(); len(llamadas) != 1 || llamadas[0].MontoCentavos != 1_100_000 {
+			t.Errorf("TerminalFalsa llamadas = %+v; quiero 1 por 1100000", llamadas)
+		}
+	})
+
+	t.Run("TerminalFalsa rechaza o falla sin abrir tx ni agregar AJUSTE", func(t *testing.T) {
+		tf := pagosfalso.NuevaTerminal()
+		e := nuevoEntornoPagosManual(t, tf)
+		cuentaT := e.cuenta("Posnet Caja", false, false, true)
+		e.prepararProducto("Salame", 500_000, "7795000000042")
+		v := e.escanear("7795000000042", 1)
+
+		tramo := dominio.TramoCobro{
+			Medio:         dominio.MedioTarjeta,
+			MontoCentavos: 500_000,
+			CuentaCobroID: &cuentaT,
+			MarcaTarjeta:  ptrS("Visa"),
+			Cuotas:        ptrI(3),
+			RecargoPB:     1000,
+			Lote:          ptrS("001"),
+			Cupon:         ptrS("0077"),
+		}
+
+		tf.ProgramarRechazo("Fondos insuficientes")
+		if _, err := e.pos.CobrarTicket(conCaja(t), servicio.CobrarPedido{Tramos: []dominio.TramoCobro{tramo}}); err == nil {
+			t.Fatal("rechazo de terminal debía devolver error")
+		}
+		tf.FallarCon(pagosdominio.ErrTerminalNoDisponible)
+		_, err := e.pos.CobrarTicket(conCaja(t), servicio.CobrarPedido{Tramos: []dominio.TramoCobro{tramo}})
+		var domErr *dominio.Error
+		if !errors.As(err, &domErr) || domErr.Codigo != dominio.CodigoNoDisponible {
+			t.Fatalf("timeout terminal err = %v; quiero no_disponible", err)
+		}
+
+		// Venta intacta en EnCurso, sin AJUSTE ni pagos.
+		enCurso, err := e.pos.TicketEnCurso(conCaja(t))
+		if err != nil || enCurso == nil || enCurso.ID != v.ID || enCurso.TotalFinalCentavos != 500_000 || enCurso.AjustesCentavos != 0 {
+			t.Fatalf("ticket modificado tras falla de terminal: %+v, %v", enCurso, err)
+		}
+		if n := e.contar("SELECT count(*) FROM item_venta WHERE venta_id = ? AND tipo = 'AJUSTE'", v.ID); n != 0 {
+			t.Errorf("AJUSTE huérfano = %d; quiero 0", n)
+		}
+		if n := e.contar("SELECT count(*) FROM pago WHERE venta_id = ?", v.ID); n != 0 {
+			t.Errorf("pagos = %d; quiero 0", n)
+		}
+	})
+
+	t.Run("ErrCuponRepetido revierte todo incluido el AJUSTE y permite otra cuenta", func(t *testing.T) {
+		tf := pagosfalso.NuevaTerminal()
+		e := nuevoEntornoPagosManual(t, tf)
+		cuentaA := e.cuenta("Posnet A", false, false, true)
+		cuentaB := e.cuenta("Posnet B", false, false, true)
+		e.prepararProducto("Dulce", 500_000, "7795000000059")
+
+		// Primer cobro exitoso con (cuentaA, lote 001, cupón 0042).
+		e.escanear("7795000000059", 1)
+		if _, err := e.pos.CobrarTicket(conCaja(t), servicio.CobrarPedido{
+			Tramos: []dominio.TramoCobro{{
+				Medio:         dominio.MedioTarjeta,
+				MontoCentavos: 500_000,
+				CuentaCobroID: &cuentaA,
+				MarcaTarjeta:  ptrS("Visa"),
+				Cuotas:        ptrI(1),
+				Lote:          ptrS("001"),
+				Cupon:         ptrS("0042"),
+			}},
+		}); err != nil {
+			t.Fatalf("primer cobro tarjeta: %v", err)
+		}
+
+		// Segundo cobro con el mismo (cuentaA, 001, 0042) y recargo 10% -> ErrCuponRepetido + rollback total.
+		v2 := e.escanear("7795000000059", 1)
+		_, err := e.pos.CobrarTicket(conCaja(t), servicio.CobrarPedido{
+			Tramos: []dominio.TramoCobro{{
+				Medio:         dominio.MedioTarjeta,
+				MontoCentavos: 500_000,
+				CuentaCobroID: &cuentaA,
+				MarcaTarjeta:  ptrS("Visa"),
+				Cuotas:        ptrI(3),
+				RecargoPB:     1000,
+				Lote:          ptrS("001"),
+				Cupon:         ptrS("0042"),
+			}},
+		})
+		if !errors.Is(err, dominio.ErrCuponRepetido) {
+			t.Fatalf("cupón duplicado err = %v; quiero ErrCuponRepetido", err)
+		}
+
+		enCurso, err := e.pos.TicketEnCurso(conCaja(t))
+		if err != nil || enCurso == nil || enCurso.ID != v2.ID || enCurso.Estado != dominio.VentaEnCurso ||
+			enCurso.TotalFinalCentavos != 500_000 || enCurso.AjustesCentavos != 0 {
+			t.Fatalf("rollback falló, ticket = %+v, %v", enCurso, err)
+		}
+		if n := e.contar("SELECT count(*) FROM item_venta WHERE venta_id = ? AND tipo = 'AJUSTE'", v2.ID); n != 0 {
+			t.Errorf("quedó AJUSTE huérfano tras ErrCuponRepetido (%d)", n)
+		}
+		if n := e.contar("SELECT count(*) FROM pago WHERE venta_id = ?", v2.ID); n != 0 {
+			t.Errorf("quedó pago tras ErrCuponRepetido (%d)", n)
+		}
+		if n := e.contar("SELECT count(*) FROM log_auditoria WHERE accion = ? AND entidad_id = ?", servicio.AccionCobroDigitalManual, v2.ID); n != 0 {
+			t.Errorf("quedó auditoría tras rollback (%d)", n)
+		}
+
+		// Mismo lote/cupón en otra cuenta (cuentaB) sí debe confirmarse.
+		resOK, err := e.pos.CobrarTicket(conCaja(t), servicio.CobrarPedido{
+			Tramos: []dominio.TramoCobro{{
+				Medio:         dominio.MedioTarjeta,
+				MontoCentavos: 500_000,
+				CuentaCobroID: &cuentaB,
+				MarcaTarjeta:  ptrS("Visa"),
+				Cuotas:        ptrI(3),
+				RecargoPB:     1000,
+				Lote:          ptrS("001"),
+				Cupon:         ptrS("0042"),
+			}},
+		})
+		if err != nil || resOK.Venta.Estado != dominio.VentaConfirmada {
+			t.Fatalf("mismo cupón en otra cuenta falló: %+v, %v", resOK, err)
 		}
 	})
 }

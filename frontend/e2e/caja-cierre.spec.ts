@@ -55,6 +55,14 @@
 //     (más reciente primero, aria-selected="true" la resaltada, texto con
 //     "Nº <turno>"); ↑/↓ mueven; Enter → POST /api/caja/cierres/{turno}/reimprimir
 //     y cierra el modal.
+//   - ResumenCierre (X / F2 / Z):
+//       [data-testid="cierre-ventas-por-cuenta"] con filas [data-testid="cierre-cuenta-fila"] (nombre + importe).
+//       [data-testid="cierre-lotes-tarjeta"] con filas [data-testid="cierre-lote-fila"] (cuenta, lote, esperado).
+//   - Conciliación de lotes en Cierre Z (T-PC1-23):
+//       en paso 2 de ModalDeclaracion (modo 'cierre_z') cuando hay lotes de tarjeta:
+//       [data-testid="conciliacion-lotes"] con filas [data-testid="conciliacion-lote-fila"],
+//       input [data-testid="lote-declarado-input"] y checkbox [data-testid="lote-conciliado-check"].
+//       Diferencias y lotes pendientes no bloquean el cierre Z.
 //   - Lector (RN-15): en todos esos modales una lectura se ignora con sonido de
 //     error y data-testid="aviso-lector" = "Cerrá esta ventana antes de escanear.".
 //
@@ -66,6 +74,7 @@ import {
   EAN_COCA,
   MS_HUMANO,
   ORIGEN,
+  PIN_E2E,
   TXT_CONECTADO,
   abrirEmparejada,
   asegurarCocaCola,
@@ -900,4 +909,205 @@ test('cierre: Y reintenta carga fallida con Enter y Z limpia restos para el pró
   await expect(page.getByTestId('resumen-turno')).toBeVisible()
   await expect(page.locator('#campo-codigo')).toHaveValue('')
   await expect(page.getByTestId('aviso-ultima-venta')).toHaveCount(0)
+})
+
+async function asegurarCuitCierreAPI(page: Page, cuit: string, razonSocial: string): Promise<void> {
+  const res = await page.request.get('/api/cuits?incluir_bajas=1')
+  expect(res.status()).toBe(200)
+  const { cuits } = (await res.json()) as { cuits: Array<{ cuit: string; activo: boolean }> }
+  const existe = cuits.find((c) => c.cuit === cuit)
+  if (!existe) {
+    const cr = await page.request.post('/api/cuits', {
+      headers: { Origin: ORIGEN },
+      data: { cuit, razon_social: razonSocial, pin: PIN_E2E },
+    })
+    expect(cr.status(), await cr.text()).toBe(201)
+  } else if (!existe.activo) {
+    const ra = await page.request.post(`/api/cuits/${cuit}/reactivar`, {
+      headers: { Origin: ORIGEN },
+      data: { pin: PIN_E2E },
+    })
+    expect(ra.status(), await ra.text()).toBe(200)
+  }
+}
+
+async function asegurarCuentaCierreAPI(
+  page: Page,
+  d: { cuit: string; nombre: string; terminal_id?: string | null; admite_qr: boolean; admite_tarjeta: boolean },
+): Promise<number> {
+  const res = await page.request.get('/api/cuentas-cobro?incluir_bajas=1')
+  expect(res.status()).toBe(200)
+  const { cuentas } = (await res.json()) as { cuentas: Array<{ id: number; nombre: string; activo: boolean }> }
+  const existe = cuentas.find((c) => c.nombre === d.nombre)
+  if (existe) {
+    if (!existe.activo) {
+      const ra = await page.request.post(`/api/cuentas-cobro/${existe.id}/reactivar`, {
+        headers: { Origin: ORIGEN },
+        data: { pin: PIN_E2E },
+      })
+      expect(ra.status(), await ra.text()).toBe(200)
+    }
+    return existe.id
+  }
+  const cr = await page.request.post('/api/cuentas-cobro', {
+    headers: { Origin: ORIGEN },
+    data: {
+      cuit: d.cuit,
+      tipo: 'MANUAL',
+      nombre: d.nombre,
+      alias: null,
+      cvu: null,
+      terminal_id: d.terminal_id ?? null,
+      admite_transferencia: false,
+      admite_qr: d.admite_qr,
+      admite_tarjeta: d.admite_tarjeta,
+      pin: PIN_E2E,
+    },
+  })
+  expect(cr.status(), await cr.text()).toBe(201)
+  return ((await cr.json()) as { cuenta: { id: number } }).cuenta.id
+}
+
+async function bajarCuentaCierreAPI(page: Page, id: number): Promise<void> {
+  await page.request.post(`/api/cuentas-cobro/${id}/baja`, {
+    headers: { Origin: ORIGEN },
+    data: { pin: PIN_E2E },
+  })
+}
+
+// RF-20, RF-53, RN-04, RN-22, CP-39 @PC-1: arqueo por cuenta y conciliación por
+// lote de tarjeta en Cierre X y Cierre Z (con diferencia y pendiente, sin bloquear Z).
+test('tarjetaConciliadaEnZ_YDevolucion: totales por cuenta en X/Z y conciliación de lotes en Z sin bloquear', async ({
+  page,
+}) => {
+  await prepararCaja(page)
+  await turnoNuevo(page, 2_000_000)
+
+  const cuit = '20123456786'
+  await asegurarCuitCierreAPI(page, cuit, 'Almacén Don José')
+  const sufijo = Date.now()
+  const nombreQR = `Cuenta QR Z ${sufijo}`
+  const nombrePosnet = `Posnet Z ${sufijo}`
+  const cuentaQRId = await asegurarCuentaCierreAPI(page, {
+    cuit,
+    nombre: nombreQR,
+    admite_qr: true,
+    admite_tarjeta: false,
+  })
+  const cuentaTarjetaId = await asegurarCuentaCierreAPI(page, {
+    cuit,
+    nombre: nombrePosnet,
+    terminal_id: 'TERM-Z',
+    admite_qr: false,
+    admite_tarjeta: true,
+  })
+
+  try {
+    const ean10000 = '7798001023116'
+    const ean5000 = '7798001023123'
+    await asegurarProducto(page, { nombre: 'Queso Z T23', precioCentavos: 1_000_000, codigos: [{ codigo: ean10000 }] })
+    await asegurarProducto(page, { nombre: 'Dulce Z T23', precioCentavos: 500_000, codigos: [{ codigo: ean5000 }] })
+
+    await venderAPI(page, EAN_COCA, [{ medio: 'QR', monto_centavos: 150_000, cuenta_cobro_id: cuentaQRId }])
+    await venderAPI(page, ean10000, [
+      {
+        medio: 'TARJETA',
+        monto_centavos: 1_000_000,
+        cuenta_cobro_id: cuentaTarjetaId,
+        marca_tarjeta: 'Visa',
+        cuotas: 3,
+        recargo_pb: 1000,
+        lote: 'L001',
+        cupon: `CZ1-${sufijo}`,
+      },
+    ])
+    await venderAPI(page, ean5000, [
+      {
+        medio: 'TARJETA',
+        monto_centavos: 500_000,
+        cuenta_cobro_id: cuentaTarjetaId,
+        marca_tarjeta: 'Mastercard',
+        cuotas: 1,
+        recargo_pb: 0,
+        lote: 'L002',
+        cupon: `CZ2-${sufijo}`,
+      },
+    ])
+
+    // 1) Cierre X muestra totales por cuenta y lotes de tarjeta esperados.
+    const modalX = await abrirConTecla(page, 'x', 'Cierre X')
+    await expect(modalX.getByTestId('cierre-ventas-por-cuenta')).toBeVisible()
+    await expect(modalX.getByTestId('cierre-cuenta-fila').filter({ hasText: nombreQR })).toContainText('$1.500')
+    await expect(modalX.getByTestId('cierre-cuenta-fila').filter({ hasText: nombrePosnet })).toContainText('$16.000')
+    await expect(modalX.getByTestId('cierre-lotes-tarjeta')).toBeVisible()
+    await expect(modalX.getByTestId('cierre-lote-fila').filter({ hasText: 'L001' })).toContainText('$11.000')
+    await expect(modalX.getByTestId('cierre-lote-fila').filter({ hasText: 'L002' })).toContainText('$5.000')
+    await page.keyboard.press('Escape')
+    await expect(modalX).toHaveCount(0)
+
+    // 2) Cierre Z concilia L001 con diferencia (-$500) y deja L002 pendiente: NO bloquea el cierre.
+    const modalZ = await abrirConTecla(page, 'z', 'Cierre Z')
+    await modalZ.getByLabel('Efectivo contado').fill('20000')
+    await page.keyboard.press('Enter')
+    await expect(modalZ.getByTestId('declaracion-diferencia')).toHaveText('Sin diferencia')
+
+    await expect(modalZ.getByTestId('cierre-ventas-por-cuenta')).toBeVisible()
+    const panelLotes = modalZ.getByTestId('conciliacion-lotes')
+    await expect(panelLotes).toBeVisible()
+    const filaL001 = panelLotes.getByTestId('conciliacion-lote-fila').filter({ hasText: 'L001' })
+    await expect(filaL001).toContainText('$11.000')
+    await filaL001.getByTestId('lote-declarado-input').fill('10500')
+    await filaL001.getByTestId('lote-conciliado-check').check()
+
+    // L002 queda pendiente (sin marcar).
+    const filaL002 = panelLotes.getByTestId('conciliacion-lote-fila').filter({ hasText: 'L002' })
+    await expect(filaL002.getByTestId('lote-conciliado-check')).not.toBeChecked()
+
+    await page.keyboard.press('Enter')
+    await expect(modalZ.getByText(TXT_CERRAR_CAJA)).toBeVisible()
+
+    const zRespPromise = page.waitForResponse(
+      (r) => r.url().endsWith(RUTA_CIERRE_Z) && r.request().method() === 'POST',
+    )
+    await page.keyboard.press('Enter')
+    const zResp = await zRespPromise
+    expect(zResp.status()).toBe(200)
+    const zBody = (await zResp.json()) as {
+      lotes_pendientes: number
+      lotes_con_diferencia: number
+      conciliaciones_lote: Array<{
+        lote: string
+        esperado_centavos: number
+        declarado_centavos: number | null
+        diferencia_centavos: number | null
+        conciliado: boolean
+      }>
+    }
+    expect(zBody.lotes_pendientes).toBe(1)
+    expect(zBody.lotes_con_diferencia).toBe(1)
+    expect(zBody.conciliaciones_lote).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          lote: 'L001',
+          esperado_centavos: 1_100_000,
+          declarado_centavos: 1_050_000,
+          diferencia_centavos: -50_000,
+          conciliado: true,
+        }),
+        expect.objectContaining({
+          lote: 'L002',
+          esperado_centavos: 500_000,
+          declarado_centavos: null,
+          diferencia_centavos: null,
+          conciliado: false,
+        }),
+      ]),
+    )
+
+    await expect(modalZ).toHaveCount(0)
+    await expect(page.getByText('Sin turno abierto')).toBeVisible()
+  } finally {
+    await bajarCuentaCierreAPI(page, cuentaQRId)
+    await bajarCuentaCierreAPI(page, cuentaTarjetaId)
+  }
 })

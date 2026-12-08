@@ -557,3 +557,199 @@ func TestDevolucion_ProrrateoYLimites(t *testing.T) {
 		}
 	})
 }
+
+// RF-33, RN-08 @PC-1: habilita devoluciones totales y parciales con medios
+// 2/3/4 (TRANSFERENCIA, QR, TARJETA) sin abrir cajón y con recargo por cuotas
+// (AJUSTE) prorrateado al centavo entre los ítems.
+func TestValidarDevolucion_ManualesYProrrateo(t *testing.T) {
+	t.Run("devolución total con Transferencia pura no abre cajón", func(t *testing.T) {
+		v := &dominio.Venta{
+			ID:                 80,
+			NumeroTicket:       80,
+			Estado:             dominio.VentaConfirmada,
+			TotalBrutoCentavos: 1_300_000, // $13.000
+			TotalFinalCentavos: 1_300_000,
+			Items: []dominio.ItemVenta{
+				{ID: 1, Tipo: dominio.ItemProducto, Descripcion: "Aceite", CantidadMilesimas: 2000, ImporteCentavos: 1_300_000},
+			},
+		}
+		res, err := dominio.ValidarDevolucion(v, 0, map[dominio.MedioPago]dinero.Centavos{
+			dominio.MedioTransferencia: 1_300_000,
+		}, dominio.PedidoDevolucion{
+			Motivo: "Compra equivocada",
+			Total:  true,
+		})
+		if err != nil {
+			t.Fatalf("ValidarDevolucion transferencia total: %v", err)
+		}
+		if res.IncluyeEfectivo || res.IncluyeFiado || res.NuevoEstado != dominio.VentaAnulada {
+			t.Fatalf("res inesperado = %+v", res)
+		}
+		if len(res.Tramos) != 1 || res.Tramos[0].Medio != dominio.MedioTransferencia || res.Tramos[0].MontoCentavos != 1_300_000 {
+			t.Fatalf("tramos = %+v; quiero [{TRANSFERENCIA 1300000}]", res.Tramos)
+		}
+	})
+
+	t.Run("devolución parcial con QR puro autocompleta QR sin abrir cajón", func(t *testing.T) {
+		v := &dominio.Venta{
+			ID:                 81,
+			NumeroTicket:       81,
+			Estado:             dominio.VentaConfirmada,
+			TotalBrutoCentavos: 850_000, // $8.500
+			TotalFinalCentavos: 850_000,
+			Items: []dominio.ItemVenta{
+				{ID: 1, Tipo: dominio.ItemProducto, Descripcion: "Café", CantidadMilesimas: 1000, ImporteCentavos: 500_000},
+				{ID: 2, Tipo: dominio.ItemProducto, Descripcion: "Leche", CantidadMilesimas: 1000, ImporteCentavos: 350_000},
+			},
+		}
+		res, err := dominio.ValidarDevolucion(v, 0, map[dominio.MedioPago]dinero.Centavos{
+			dominio.MedioQR: 850_000,
+		}, dominio.PedidoDevolucion{
+			Motivo: "Paquete abierto",
+			Items:  []dominio.ItemDevolucionSolicitado{{ItemID: 2, CantidadMilesimas: 1000}},
+		})
+		if err != nil {
+			t.Fatalf("ValidarDevolucion QR parcial: %v", err)
+		}
+		if res.IncluyeEfectivo || res.NuevoEstado != dominio.VentaDevueltaParcial || res.MontoCentavos != 350_000 {
+			t.Fatalf("res inesperado = %+v", res)
+		}
+		if len(res.Tramos) != 1 || res.Tramos[0].Medio != dominio.MedioQR || res.Tramos[0].MontoCentavos != 350_000 {
+			t.Fatalf("tramos = %+v; quiero [{QR 350000}]", res.Tramos)
+		}
+	})
+
+	t.Run("devolución parcial y total con Tarjeta y AJUSTE de recargo por cuotas prorrateado al centavo", func(t *testing.T) {
+		// 3 ítems de $1.000 ($100.000) + AJUSTE recargo cuotas $100 ($10.000) = $3.100 ($310.000).
+		// Prorrateo truncado RN-08 de +$100 entre [100.000, 100.000, 100.000]:
+		//   cada ítem recibe +3.333 y el resto +1 va al primero -> [103.334, 103.333, 103.333] = 310.000 exacto.
+		v := &dominio.Venta{
+			ID:                 82,
+			NumeroTicket:       82,
+			Estado:             dominio.VentaConfirmada,
+			TotalBrutoCentavos: 300_000,
+			AjustesCentavos:    10_000,
+			TotalFinalCentavos: 310_000,
+			Items: []dominio.ItemVenta{
+				{ID: 1, Tipo: dominio.ItemProducto, Descripcion: "Ítem 1", CantidadMilesimas: 1000, ImporteCentavos: 100_000},
+				{ID: 2, Tipo: dominio.ItemProducto, Descripcion: "Ítem 2", CantidadMilesimas: 1000, ImporteCentavos: 100_000},
+				{ID: 3, Tipo: dominio.ItemProducto, Descripcion: "Ítem 3", CantidadMilesimas: 1000, ImporteCentavos: 100_000},
+				{ID: 4, Tipo: dominio.ItemAjuste, ItemAjustadoID: nil, Descripcion: "Recargo tarjeta (3 cuotas)", CantidadMilesimas: 1000, ImporteCentavos: 10_000},
+			},
+		}
+
+		// Paso 1: devolver ítem 1 ($1.033,34) por TARJETA.
+		disp1 := map[dominio.MedioPago]dinero.Centavos{dominio.MedioTarjeta: 310_000}
+		res1, err := dominio.ValidarDevolucion(v, 0, disp1, dominio.PedidoDevolucion{
+			Motivo: "Devolución parcial 1",
+			Items:  []dominio.ItemDevolucionSolicitado{{ItemID: 1, CantidadMilesimas: 1000}},
+		})
+		if err != nil {
+			t.Fatalf("devolución parcial 1: %v", err)
+		}
+		if res1.MontoCentavos != 103_334 || res1.IncluyeEfectivo || res1.NuevoEstado != dominio.VentaDevueltaParcial {
+			t.Fatalf("res1 = %+v; quiero monto=103334 DevueltaParcial sin efectivo", res1)
+		}
+		if len(res1.Tramos) != 1 || res1.Tramos[0].Medio != dominio.MedioTarjeta || res1.Tramos[0].MontoCentavos != 103_334 {
+			t.Fatalf("res1.Tramos = %+v", res1.Tramos)
+		}
+
+		// Aplicar estado acumulado para paso 2: devolver ítem 2 ($1.033,33).
+		v.Estado = res1.NuevoEstado
+		v.Items[0].DevueltoMilesimas = 1000
+		disp2 := map[dominio.MedioPago]dinero.Centavos{dominio.MedioTarjeta: 310_000 - 103_334}
+		res2, err := dominio.ValidarDevolucion(v, 103_334, disp2, dominio.PedidoDevolucion{
+			Motivo: "Devolución parcial 2",
+			Items:  []dominio.ItemDevolucionSolicitado{{ItemID: 2, CantidadMilesimas: 1000}},
+		})
+		if err != nil {
+			t.Fatalf("devolución parcial 2: %v", err)
+		}
+		if res2.MontoCentavos != 103_333 || res2.NuevoEstado != dominio.VentaDevueltaParcial {
+			t.Fatalf("res2 = %+v; quiero monto=103333 DevueltaParcial", res2)
+		}
+
+		// Paso 3: devolución total del remanente (ítem 3 = $1.033,33) -> suma exacta $3.100,00.
+		v.Estado = res2.NuevoEstado
+		v.Items[1].DevueltoMilesimas = 1000
+		yaDev := res1.MontoCentavos + res2.MontoCentavos
+		disp3 := map[dominio.MedioPago]dinero.Centavos{dominio.MedioTarjeta: 310_000 - yaDev}
+		res3, err := dominio.ValidarDevolucion(v, yaDev, disp3, dominio.PedidoDevolucion{
+			Motivo: "Devolución total remanente",
+			Total:  true,
+		})
+		if err != nil {
+			t.Fatalf("devolución total remanente: %v", err)
+		}
+		if res3.MontoCentavos != 103_333 || res3.NuevoEstado != dominio.VentaAnulada {
+			t.Fatalf("res3 = %+v; quiero monto=103333 Anulada", res3)
+		}
+		if yaDev+res3.MontoCentavos != v.TotalFinalCentavos {
+			t.Fatalf("suma devuelta = %d; quiero %d", yaDev+res3.MontoCentavos, v.TotalFinalCentavos)
+		}
+	})
+
+	t.Run("mixto Efectivo + QR + Tarjeta con reparto explícito y rechazos", func(t *testing.T) {
+		v := &dominio.Venta{
+			ID:                 83,
+			NumeroTicket:       83,
+			Estado:             dominio.VentaConfirmada,
+			TotalBrutoCentavos: 2_000_000, // $20.000
+			TotalFinalCentavos: 2_000_000,
+			Items: []dominio.ItemVenta{
+				{ID: 1, Tipo: dominio.ItemProducto, Descripcion: "Combo A", CantidadMilesimas: 1000, ImporteCentavos: 800_000},
+				{ID: 2, Tipo: dominio.ItemProducto, Descripcion: "Combo B", CantidadMilesimas: 1000, ImporteCentavos: 1_200_000},
+			},
+		}
+		disp := map[dominio.MedioPago]dinero.Centavos{
+			dominio.MedioEfectivo: 700_000,
+			dominio.MedioQR:       1_300_000,
+		}
+
+		// Parcial $8.000 solo por QR (no abre cajón).
+		resQR, err := dominio.ValidarDevolucion(v, 0, disp, dominio.PedidoDevolucion{
+			Motivo: "Reintegro por QR",
+			Items:  []dominio.ItemDevolucionSolicitado{{ItemID: 1, CantidadMilesimas: 1000}},
+			Tramos: []dominio.TramoDevolucion{{Medio: dominio.MedioQR, MontoCentavos: 800_000}},
+		})
+		if err != nil {
+			t.Fatalf("parcial mixto por QR: %v", err)
+		}
+		if resQR.IncluyeEfectivo || resQR.EfectivoCentavos != 0 {
+			t.Fatalf("no debería incluir efectivo: %+v", resQR)
+		}
+
+		// Total mixto autocompleta Efectivo + QR (abre cajón).
+		resTotal, err := dominio.ValidarDevolucion(v, 0, disp, dominio.PedidoDevolucion{
+			Motivo: "Anulación completa",
+			Total:  true,
+		})
+		if err != nil {
+			t.Fatalf("total mixto autocompletado: %v", err)
+		}
+		if !resTotal.IncluyeEfectivo || resTotal.EfectivoCentavos != 700_000 || len(resTotal.Tramos) != 2 {
+			t.Fatalf("resTotal = %+v; quiero Efectivo=700000 y 2 tramos", resTotal)
+		}
+
+		// Excede lo cobrado en QR -> error.
+		_, err = dominio.ValidarDevolucion(v, 0, disp, dominio.PedidoDevolucion{
+			Motivo: "Excede QR",
+			Items:  []dominio.ItemDevolucionSolicitado{{ItemID: 2, CantidadMilesimas: 1000}},
+			Tramos: []dominio.TramoDevolucion{{Medio: dominio.MedioQR, MontoCentavos: 1_400_000}},
+		})
+		var de *dominio.Error
+		if !errors.As(err, &de) || de.Codigo != dominio.CodigoDatosInvalidos {
+			t.Fatalf("esperaba datos_invalidos al exceder QR; obtuve %v", err)
+		}
+
+		// Medio desconocido sigue rechazado.
+		_, err = dominio.ValidarDevolucion(v, 0, disp, dominio.PedidoDevolucion{
+			Motivo: "Medio inválido",
+			Items:  []dominio.ItemDevolucionSolicitado{{ItemID: 1, CantidadMilesimas: 1000}},
+			Tramos: []dominio.TramoDevolucion{{Medio: "MP", MontoCentavos: 800_000}},
+		})
+		if !errors.As(err, &de) || de.Codigo != dominio.CodigoDatosInvalidos {
+			t.Fatalf("esperaba datos_invalidos para medio MP; obtuve %v", err)
+		}
+	})
+}

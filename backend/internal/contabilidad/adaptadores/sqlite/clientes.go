@@ -403,17 +403,39 @@ func (*Repositorio) ListarDeudores(ctx context.Context, q db.Ejecutor) ([]domini
 	return out, nil
 }
 
+func intPtr(v *int) any {
+	if v == nil {
+		return nil
+	}
+	return *v
+}
+
+func intNulo(n sql.NullInt64) *int {
+	if !n.Valid {
+		return nil
+	}
+	v := int(n.Int64)
+	return &v
+}
+
 func insertarPago(ctx context.Context, q db.Ejecutor, p dominio.Pago) (int64, error) {
 	aprobadoManual := int64(0)
 	if p.AprobadoManual {
 		aprobadoManual = 1
 	}
 	res, err := q.ExecContext(ctx, `INSERT INTO pago
-		(venta_id, movimiento_cc_id, devolucion_id, turno_id, medio, monto_centavos, vuelto_centavos, estado, aprobado_manual, autorizado_por, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		int64Ptr(p.VentaID), int64Ptr(p.MovimientoCCID), int64Ptr(p.DevolucionID), p.TurnoID,
-		p.Medio, int64(p.MontoCentavos), int64(p.VueltoCentavos), p.Estado, aprobadoManual, int64Ptr(p.AutorizadoPor), db.Fecha(p.CreatedAt))
+		(venta_id, movimiento_cc_id, devolucion_id, turno_id, cuenta_cobro_id, medio, monto_centavos, vuelto_centavos, estado, aprobado_manual, autorizado_por, marca_tarjeta, ultimos4, cuotas, lote, cupon, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		int64Ptr(p.VentaID), int64Ptr(p.MovimientoCCID), int64Ptr(p.DevolucionID), p.TurnoID, int64Ptr(p.CuentaCobroID),
+		p.Medio, int64(p.MontoCentavos), int64(p.VueltoCentavos), p.Estado, aprobadoManual, int64Ptr(p.AutorizadoPor),
+		textoPtr(p.MarcaTarjeta), textoPtr(p.Ultimos4), intPtr(p.Cuotas), textoPtr(p.Lote), textoPtr(p.Cupon),
+		db.Fecha(p.CreatedAt))
 	if err != nil {
+		m := err.Error()
+		if p.CuentaCobroID != nil && p.Lote != nil && p.Cupon != nil &&
+			(strings.Contains(m, "pago es de solo agregado") || strings.Contains(m, "UNIQUE constraint failed: pago.cuenta_cobro_id")) {
+			return 0, dominio.ErrCuponRepetido
+		}
 		return 0, fmt.Errorf("guardar pago: %w", err)
 	}
 	return res.LastInsertId()
@@ -509,8 +531,9 @@ func (*Repositorio) DisponiblePorMedioDeVenta(ctx context.Context, q db.Ejecutor
 // ListarPagosDeVenta devuelve los pagos asociados a una venta ordenados por id ASC.
 func (*Repositorio) ListarPagosDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) ([]dominio.Pago, error) {
 	filas, err := q.QueryContext(ctx, `SELECT
-		id, venta_id, movimiento_cc_id, devolucion_id, turno_id, medio,
-		monto_centavos, vuelto_centavos, estado, aprobado_manual, autorizado_por, created_at
+		id, venta_id, movimiento_cc_id, devolucion_id, turno_id, cuenta_cobro_id, medio,
+		monto_centavos, vuelto_centavos, estado, aprobado_manual, autorizado_por,
+		marca_tarjeta, ultimos4, cuotas, lote, cupon, created_at
 		FROM pago
 		WHERE venta_id = ?
 		ORDER BY id ASC`, ventaID)
@@ -522,22 +545,31 @@ func (*Repositorio) ListarPagosDeVenta(ctx context.Context, q db.Ejecutor, venta
 	out := []dominio.Pago{}
 	for filas.Next() {
 		var (
-			p                        dominio.Pago
-			vID, movID, devID, autID sql.NullInt64
-			monto, vuelto, apManual  int64
-			creado                   string
+			p                              dominio.Pago
+			vID, movID, devID, cbID, autID sql.NullInt64
+			cuotas                         sql.NullInt64
+			marca, ultimos4, lote, cupon   sql.NullString
+			monto, vuelto, apManual        int64
+			creado                         string
 		)
-		if err := filas.Scan(&p.ID, &vID, &movID, &devID, &p.TurnoID, &p.Medio,
-			&monto, &vuelto, &p.Estado, &apManual, &autID, &creado); err != nil {
+		if err := filas.Scan(&p.ID, &vID, &movID, &devID, &p.TurnoID, &cbID, &p.Medio,
+			&monto, &vuelto, &p.Estado, &apManual, &autID,
+			&marca, &ultimos4, &cuotas, &lote, &cupon, &creado); err != nil {
 			return nil, fmt.Errorf("leer pago de venta %d: %w", ventaID, err)
 		}
 		p.VentaID = int64Nulo(vID)
 		p.MovimientoCCID = int64Nulo(movID)
 		p.DevolucionID = int64Nulo(devID)
+		p.CuentaCobroID = int64Nulo(cbID)
 		p.MontoCentavos = dinero.Centavos(monto)
 		p.VueltoCentavos = dinero.Centavos(vuelto)
 		p.AprobadoManual = apManual == 1
 		p.AutorizadoPor = int64Nulo(autID)
+		p.MarcaTarjeta = textoNulo(marca)
+		p.Ultimos4 = textoNulo(ultimos4)
+		p.Cuotas = intNulo(cuotas)
+		p.Lote = textoNulo(lote)
+		p.Cupon = textoNulo(cupon)
 		var err error
 		if p.CreatedAt, err = db.LeerFecha(creado); err != nil {
 			return nil, fmt.Errorf("pago %d created_at: %w", p.ID, err)

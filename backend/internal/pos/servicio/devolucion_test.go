@@ -52,6 +52,7 @@ import (
 	"testing"
 	"time"
 
+	pagosmanual "pos/backend/internal/pagos/adaptadores/manual"
 	posfalso "pos/backend/internal/pos/adaptadores/falso"
 	"pos/backend/internal/pos/dominio"
 	"pos/backend/internal/pos/servicio"
@@ -563,6 +564,111 @@ func TestDevolucion_SenaEnvaseSinTicket(t *testing.T) {
 			t.Fatalf("auditorías DEVOLUCION_REGISTRADA = %d; quiero 2", n)
 		}
 	})
+}
+
+// RF-33, RN-08, RN-12 @PC-1: devolución parcial y total de venta cobrada con
+// tarjeta/recargo AJUSTE + QR, hereda cuenta_cobro_id con lote=NULL y cupon=NULL
+// para no chocar con UNIQUE(cuenta_cobro_id, lote, cupon), y no abre cajón.
+func TestDevolucionManual_SinChoqueUnicidad(t *testing.T) {
+	e := nuevoEntornoPagosManual(t, pagosmanual.NuevaTerminal())
+	cuentaQR := e.cuenta("MP QR", false, true, false)
+	cuentaTarj := e.cuenta("Posnet Caja", false, false, true)
+
+	e.prepararProducto("Queso $6.000", 600_000, "7796000000011")
+	e.prepararProducto("Jamón $4.000", 400_000, "7796000000028")
+	v := e.escanear("7796000000011", 1)
+	v = e.escanear("7796000000028", 1)
+	itemQueso := v.Items[0].ID
+	itemJamon := v.Items[1].ID
+
+	// Cobro mixto: $4.000 QR + $6.000 base Tarjeta con 10% recargo ($600 -> total $10.600).
+	cob, err := e.pos.CobrarTicket(conCaja(t), servicio.CobrarPedido{
+		Tramos: []dominio.TramoCobro{
+			{Medio: dominio.MedioQR, MontoCentavos: 400_000, CuentaCobroID: &cuentaQR},
+			{
+				Medio:         dominio.MedioTarjeta,
+				MontoCentavos: 600_000,
+				CuentaCobroID: &cuentaTarj,
+				MarcaTarjeta:  ptrS("Visa"),
+				Ultimos4:      ptrS("4321"),
+				Cuotas:        ptrI(3),
+				RecargoPB:     1000,
+				Lote:          ptrS("001"),
+				Cupon:         ptrS("0088"),
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CobrarTicket mixto QR+Tarjeta: %v", err)
+	}
+	if cob.Venta.TotalFinalCentavos != 1_060_000 || cob.RecargoTarjetaCentavos != 60_000 {
+		t.Fatalf("cob = %+v; quiero total=1060000 recargo=60000", cob)
+	}
+	outboxCajonAntes := e.contar("SELECT count(*) FROM outbox WHERE evento = ?", servicio.EventoCajonAperturaPedida)
+
+	// 1. Devolución parcial del Jamón ($4.000 + $240 recargo prorrateado = $4.240) por TARJETA.
+	res1, err := e.pos.RegistrarDevolucion(conCaja(t), servicio.DevolverVentaPedido{
+		VentaID: cob.Venta.ID,
+		Motivo:  "Jamón en mal estado",
+		Items:   []dominio.ItemDevolucionSolicitado{{ItemID: itemJamon, CantidadMilesimas: 1000}},
+		Tramos:  []dominio.TramoDevolucion{{Medio: dominio.MedioTarjeta, MontoCentavos: 424_000}},
+		PIN:     registro.Secreto(pinDuenoPrueba),
+	})
+	if err != nil {
+		t.Fatalf("RegistrarDevolucion parcial tarjeta: %v", err)
+	}
+	if res1.AbrirCajon || res1.Venta == nil || res1.Venta.Estado != dominio.VentaDevueltaParcial || res1.Devolucion.MontoCentavos != 424_000 {
+		t.Fatalf("res1 = %+v; quiero DevueltaParcial AbrirCajon=false monto=424000", res1)
+	}
+
+	// El pago negativo hereda cuentaTarj y tiene lote=NULL, cupon=NULL.
+	var cbID sql.NullInt64
+	var lote, cupon sql.NullString
+	var monto int64
+	if err := e.base.Lector().QueryRowContext(t.Context(), `
+		SELECT cuenta_cobro_id, lote, cupon, monto_centavos
+		FROM pago WHERE devolucion_id = ? AND medio = 'TARJETA'`, res1.Devolucion.ID).
+		Scan(&cbID, &lote, &cupon, &monto); err != nil {
+		t.Fatal(err)
+	}
+	if !cbID.Valid || cbID.Int64 != cuentaTarj || lote.Valid || cupon.Valid || monto != -424_000 {
+		t.Fatalf("pago dev 1 = cb:%+v lote:%+v cupon:%+v monto:%d; quiero cb=%d NULL/NULL -424000", cbID, lote, cupon, monto, cuentaTarj)
+	}
+
+	// 2. Devolución total restante del Queso ($6.000 + $360 recargo prorrateado = $6.360):
+	//    $4.000 QR + $2.360 TARJETA (segundo reembolso TARJETA con lote=NULL, cupon=NULL no choca).
+	res2, err := e.pos.RegistrarDevolucion(conCaja(t), servicio.DevolverVentaPedido{
+		VentaID: cob.Venta.ID,
+		Motivo:  "Devolución resto del ticket",
+		Items:   []dominio.ItemDevolucionSolicitado{{ItemID: itemQueso, CantidadMilesimas: 1000}},
+		Tramos: []dominio.TramoDevolucion{
+			{Medio: dominio.MedioQR, MontoCentavos: 400_000},
+			{Medio: dominio.MedioTarjeta, MontoCentavos: 236_000},
+		},
+		PIN: registro.Secreto(pinDuenoPrueba),
+	})
+	if err != nil {
+		t.Fatalf("RegistrarDevolucion resto QR+Tarjeta: %v", err)
+	}
+	if res2.AbrirCajon || res2.Venta == nil || res2.Venta.Estado != dominio.VentaAnulada || res2.Devolucion.MontoCentavos != 636_000 {
+		t.Fatalf("res2 = %+v; quiero Anulada AbrirCajon=false monto=636000", res2)
+	}
+
+	var qrCB sql.NullInt64
+	var qrMonto int64
+	if err := e.base.Lector().QueryRowContext(t.Context(), `
+		SELECT cuenta_cobro_id, monto_centavos FROM pago WHERE devolucion_id = ? AND medio = 'QR'`, res2.Devolucion.ID).
+		Scan(&qrCB, &qrMonto); err != nil {
+		t.Fatal(err)
+	}
+	if !qrCB.Valid || qrCB.Int64 != cuentaQR || qrMonto != -400_000 {
+		t.Fatalf("pago dev QR = cb:%+v monto:%d; quiero cb=%d -400000", qrCB, qrMonto, cuentaQR)
+	}
+
+	// Ninguna de las devoluciones digitales debe publicar CajonAperturaPedida.
+	if n := e.contar("SELECT count(*) FROM outbox WHERE evento = ?", servicio.EventoCajonAperturaPedida); n != outboxCajonAntes {
+		t.Errorf("CajonAperturaPedida creció de %d a %d en devolución sin efectivo", outboxCajonAntes, n)
+	}
 }
 
 var _ = dinero.Centavos(0)
