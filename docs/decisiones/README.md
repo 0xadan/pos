@@ -34,3 +34,4 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0025 | Pantalla de Configuración: escritura atómica con huella y PIN, auditoría `CONFIGURACION_CAMBIADA`, aplicación al instante o al reiniciar, editor de atajos (reemplaza la edición de atajos de 0013), genéricos y copia de `config/` en dev y e2e (`#/configuracion`, `/api/configuracion`) | aceptada (2026-12-08); reemplaza la línea de 0013 sobre edición de atajos | T-PC1-24 |
 | 0026 | Formato local de backup cifrado (`POS-BKP/1`, Argon2id + AES-256-GCM, restauración con rollback global) | aceptada (2026-12-08) | T-PC1-25 |
 | 0027 | Instalación en Mint, protocolo de actualización con guardia por FIFOs y rollback en 60 s | aceptada (2026-12-08) | T-PC1-26 |
+| 0028 | Interfaz gráfica rica (no solo atajos) y rediseño futuro en Claude Design | aceptada (2026-12-08) | transversal |

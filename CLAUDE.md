@@ -71,6 +71,7 @@ Antes de la primera prueba del frontend: `make frontend-deps` (y una vez `pnpm e
   - en Escaneo y Búsqueda, se agrega al ticket;
   - en un modal con campo de código (alta de producto, consultor, compras), llena ese campo;
   - en el modal de cobro, el recuadro de pesable y los demás modales, se ignora con sonido de error.
+- **Interfaz gráfica** (ADR 0028): no depender solo de atajos de teclado; toda pantalla y acción debe ser operable con controles gráficos visibles y cómodos con mouse/táctil (botones, menús, paneles, tarjetas), manteniendo los atajos y el lector como aceleradores. Mantener separada la capa visual de la lógica para aplicar el rediseño propio que el Dueño creará en Claude Design.
 - **Red**: en la fase PC el backend escucha solo en `127.0.0.1`. La única consulta externa de datos es Open Food Facts por EAN, que envía solo el código (ADR 0021).
 
 ## Hardware
