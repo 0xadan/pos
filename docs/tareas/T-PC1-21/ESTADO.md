@@ -3,7 +3,7 @@
 | Campo | Valor |
 | :--- | :--- |
 | Fase actual | cerrada |
-| Próximo paso | ninguno (propuesta 0013 pendiente de aprobación) |
+| Próximo paso | ninguno (propuesta 0013 aprobada y aplicada) |
 | Plan aprobado | sí (2026-12-07) |
 | Commit base | 9d39341925dcde9375234ea1ccb5d44cc56151a9 |
 | Etapa | PC-1 |

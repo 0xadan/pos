@@ -1066,6 +1066,7 @@ erDiagram
         int total_centavos
         string origen "MANUAL | BOLETA_IA"
         string archivo_path
+        string clave_solicitud UK "clave idempotente del alta (ADR 0022)"
     }
     COMPRA_ITEM {
         int id PK

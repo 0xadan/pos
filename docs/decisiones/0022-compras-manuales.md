@@ -1,6 +1,6 @@
 # 0022 — Compras manuales: packs, clave idempotente y costo real
 
-- Estado: aceptada (2026-12-07); la clave `clave_solicitud` no está en 7.2 hasta aprobar la propuesta 0013
+- Estado: aceptada (2026-12-07)
 - Tarea: T-PC1-21
 - Requisitos: RF-65, RF-66, RF-37, RN-15, RN-17, RN-21, CP-32, 7.2 (`COMPRA`, `COMPRA_ITEM`, `HISTORIAL_PRECIO`), 11 (Proveedores y compras); migración `0011_compras.sql`
 
@@ -57,7 +57,7 @@ Reutiliza `cambiarPreciosTx` (catálogo) con origen `COMPRA` y lote `compra-<id>
 
 ## Consecuencias
 - El costo nuevo y su entrada en el historial (origen `compra`) quedan en el producto; el precio de venta no cambia.
-- `clave_solicitud` existe en la base y el código lo usa, pero el documento maestro 7.2 todavía no la lista: queda en la propuesta 0013, pendiente de aprobación del Dueño. Hasta entonces, el maestro no se edita.
+- `clave_solicitud` quedó en el documento maestro 7.2 con la propuesta 0013, aprobada y aplicada el 2026-12-07.
 - No hay anulación ni edición de compras (decisión del Dueño). Un error de carga no se corrige en el registro: queda la compra tal como se guardó.
 - Cambios en `CLAUDE.md`: ninguno.
 

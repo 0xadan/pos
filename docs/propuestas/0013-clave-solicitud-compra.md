@@ -1,6 +1,6 @@
 # Propuesta 0013 — Clave idempotente de la compra en el modelo de datos (7.2 COMPRA)
 
-- Estado: propuesta (pendiente de aprobación del Dueño)
+- Estado: aprobada por el Dueño (2026-12-07) y aplicada al documento maestro.
 - Detectada en: T-PC1-21 (plan, aprobado el 2026-12-07; ADR 0022)
 - Sección del documento maestro: 7.2 (Modelo de Datos, `erDiagram`, entidad `COMPRA`)
 
