@@ -1,6 +1,6 @@
 # Propuesta 0015 — Líneas de cada devolución en el modelo de datos (7.2 DEVOLUCION_ITEM)
 
-- Estado: aprobada en contenido por el Dueño (2026-12-07, al aprobar el plan de T-PC1-22); pendiente de aplicar al documento maestro en commit aparte.
+- Estado: aprobada por el Dueño (2026-12-07) y aplicada al documento maestro.
 - Detectada en: T-PC1-22 (análisis, riesgo 1 de `01-analisis.md`; revisión de datos ronda 1; ADR 0023)
 - Sección del documento maestro: 7.2 (Modelo de Datos, lista de registros de solo agregado y `erDiagram`). Relacionado: RF-64, RN-08, RN-22.
 

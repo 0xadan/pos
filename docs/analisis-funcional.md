@@ -291,7 +291,11 @@ Priorización **MoSCoW**. La columna Etapa indica en qué etapa se construye (PC
 * **RN-10 (Secuencialidad ARCA):** Una cola por **CUIT + Punto de Venta**; antes de reintentar se consulta si el número ya tiene CAE.
 * **RN-11 (Condición IVA del receptor):** Todo `FECAESolicitar` informa `CondicionIVAReceptorId`: 5 = Consumidor Final por defecto; si el operador identifica al receptor al abrir el cobro, elige su condición entre los valores vigentes de `FEParamGetCondicionIvaReceptor` (por ejemplo 1 = Responsable Inscripto, 4 = Exento, 6 = Responsable Monotributo). Desde el 01/12/2026 ARCA rechaza los pedidos sin ese dato.
 * **RN-12 (Pago de uso único):** Un pago externo (MP, Point, Payway) se asocia a una sola venta: `UNIQUE` sobre su ID externo. En tarjeta Manual la clave única es (cuenta de cobro, lote, cupón).
-* **RN-13 (Impresión y entrega):** Imprimir es opcional por venta. Si la impresora no imprime el ticket, se reintenta hasta 120 s desde la confirmación; después se descarta, la venta queda igual y la caja avisa «No se imprimió el ticket Nº …. Revisá la impresora y apretá P para reimprimir.». La reimpresión con `P` (RF-47) la reemplaza. En ventas facturadas se registra cómo se entregó cada comprobante. Si el comprobante todavía está `PendienteCAE` cuando el cliente se va, se entrega el ticket con la leyenda "Comprobante en trámite" y, al obtener el CAE, se ofrece reimprimirlo (`Alt+T`) o enviarlo por `wa.me`.
+* **RN-13 (Impresión y entrega):** Imprimir es opcional por venta. Si la impresora no imprime el ticket, se reintenta hasta 120 s desde la confirmación; después se descarta, la venta queda igual y la caja avisa, según desde dónde se pidió la impresión:
+  * Al cobrar o al reimprimir con `P` (RF-47): «No se imprimió el ticket Nº …. Revisá la impresora y apretá P para reimprimir.».
+  * Al reimprimir una venta desde la consulta de ventas (`Alt+T`): «No se imprimió el ticket Nº …. Revisá la impresora y reimprimilo desde Alt+T.».
+
+  La reimpresión (`P` o `Alt+T`, RF-47 y RF-64) la reemplaza. En ventas facturadas se registra cómo se entregó cada comprobante. Si el comprobante todavía está `PendienteCAE` cuando el cliente se va, se entrega el ticket con la leyenda "Comprobante en trámite" y, al obtener el CAE, se ofrece reimprimirlo (`Alt+T`) o enviarlo por `wa.me`.
 * **RN-14 (Terminal sin respuesta):** Ante timeout se ejecuta `Consultar`; nunca se reintenta un cobro sin consultar. Si la terminal no responde, se pasa a carga manual con el monto completo.
 * **RN-15 (Modos de teclado y lector):** En Escaneo, las letras son comandos; en Búsqueda y Modal, no. Una lectura del lector es una ráfaga de teclas a menos de `lector_umbral_ms` (50 ms) terminada en `Enter`. Destino de la lectura según dónde está el foco:
   * **Escaneo y Búsqueda:** se agrega al ticket (la búsqueda queda abierta).
@@ -916,7 +920,7 @@ flowchart LR
 
 > **Convenciones.** Importes en centavos (`INTEGER`), cantidades en milésimas (1 unidad = 1000; en pesables 1 g = 1), porcentajes en puntos básicos (`_pb`, 1% = 100). Fechas en UTC.
 > **Maestros** (catálogo, clientes, proveedores, usuarios, cuentas, CUITs, ofertas) llevan `created_at`, `updated_at` y `deleted_at` (borrado lógico) para sincronizar el snapshot por diferencias.
-> **Registros** (`VENTA`, `ITEM_VENTA`, `PAGO`, `INTENTO_COBRO`, `DEVOLUCION`, `COMPROBANTE_FISCAL`, `MOVIMIENTO_CAJA`, `MOVIMIENTO_CC`, `HISTORIAL_PRECIO`, `OUTBOX`, `LOG_AUDITORIA`) son de solo agregado: llevan `created_at`, cambian de estado pero **nunca se borran**.
+> **Registros** (`VENTA`, `ITEM_VENTA`, `PAGO`, `INTENTO_COBRO`, `DEVOLUCION`, `DEVOLUCION_ITEM`, `COMPROBANTE_FISCAL`, `MOVIMIENTO_CAJA`, `MOVIMIENTO_CC`, `HISTORIAL_PRECIO`, `OUTBOX`, `LOG_AUDITORIA`) son de solo agregado: llevan `created_at`, cambian de estado pero **nunca se borran**.
 
 ```mermaid
 erDiagram
@@ -950,6 +954,8 @@ erDiagram
     VENTA ||--o{ PAGO : se_cobra_con
     VENTA ||--o{ INTENTO_COBRO : intenta
     VENTA ||--o{ DEVOLUCION : tiene
+    DEVOLUCION ||--o{ DEVOLUCION_ITEM : detalla
+    ITEM_VENTA ||--o{ DEVOLUCION_ITEM : se_devuelve_en
     DEVOLUCION ||--o{ PAGO : reintegra
     INTENTO_COBRO ||--o| PAGO : produce
     PAGO ||--o| COMPROBANTE_FISCAL : se_factura_en
@@ -1174,6 +1180,14 @@ erDiagram
         boolean total
         int monto_centavos
         datetime fecha_hora
+    }
+    DEVOLUCION_ITEM {
+        int id PK
+        int devolucion_id FK "UNIQUE junto con item_venta_id"
+        int item_venta_id FK
+        int cantidad_milesimas "mayor que 0"
+        int monto_centavos "puede ser negativo; las lineas suman el monto de la devolucion (ADR 0023)"
+        datetime created_at
     }
     CUENTA_COBRO {
         int id PK

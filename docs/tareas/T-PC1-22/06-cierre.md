@@ -36,7 +36,7 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
 4. `Alt+T`: buscar un ticket viejo y reimprimirlo con `P`: aparece «REIMPRESIÓN». Con la impresora apagada, aviso «reimprimilo desde Alt+T» y la venta sin cambios.
 5. Filtro «Desde/Hasta» (`type=date`) en la pantalla táctil de Mint (WebKitGTK).
 6. Cortar la red y repetir el paso 2 (sin errores). Con un modal abierto, pasar el lector: lectura ignorada con sonido de error.
-7. Si el Dueño aprueba las propuestas 0014 y 0015: `POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta 0014"` y lo mismo con 0015, en commits aparte.
+7. Propuestas 0014 y 0015: aprobadas y aplicadas al documento maestro (2026-12-07).
 
 ## Aprobación
 - Dueño aprobó: sí (2026-12-07) · Commit: `T-PC1-22: informe de ventas, consulta y reimpresión desde Alt+T`

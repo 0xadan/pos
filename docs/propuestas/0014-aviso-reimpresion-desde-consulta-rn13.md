@@ -1,6 +1,6 @@
 # Propuesta 0014 — El aviso de falla al reimprimir desde Alt+T (RN-13)
 
-- Estado: aprobada en contenido por el Dueño (2026-12-07, al aprobar el plan de T-PC1-22); pendiente de aplicar al documento maestro en commit aparte.
+- Estado: aprobada por el Dueño (2026-12-07) y aplicada al documento maestro.
 - Detectada en: T-PC1-22 (análisis, pregunta 8 de `01-analisis.md`; plan aprobado el 2026-12-07; ADR 0023)
 - Sección del documento maestro: RN-13 (Impresión y entrega). Relacionado: RF-47, RF-64, HU-19 @PC-1, CP-42.
 

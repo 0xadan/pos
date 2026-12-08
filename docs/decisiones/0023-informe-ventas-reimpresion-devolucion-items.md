@@ -46,7 +46,7 @@ Quedaban cuatro definiciones técnicas:
 8. **Sin dependencias nuevas** y sin cambios de versiones.
 
 ## Consecuencias
-- Nueva tabla de registro `devolucion_item` (solo agregado). Hay que sumarla a la lista de registros de 7.2 (propuesta 0015).
+- Nueva tabla de registro `devolucion_item` (solo agregado). Sumada a 7.2 (propuesta 0015, aplicada).
 - El informe cuadra por construcción: `Neto = Ventas − Devoluciones` en Día y el Total por medio = Neto en Medio.
 - Las devoluciones previas a 0012 quedan en «Devoluciones sin detalle» (Producto y Rubro). Se ve en el informe y se explica en la ayuda de la pantalla.
 - Pendiente para PC-2: revisar el supuesto del reintegro sin pagos (Fiado).
