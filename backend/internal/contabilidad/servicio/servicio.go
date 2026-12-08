@@ -14,6 +14,7 @@ import (
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/flags"
+	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/reloj"
 )
 
@@ -146,12 +147,19 @@ type Servicio struct {
 	cfg          flags.MasUsados
 	fiadoEnabled bool
 	pub          PublicadorOutbox
+	crearBackup  func(context.Context, int64, registro.Secreto) error
 }
 
 // ConOutbox conecta el publicador de eventos de caja (pulso del cajón e
 // impresos). Sin él, los movimientos y cierres fallan como error de armado.
 func (s *Servicio) ConOutbox(pub PublicadorOutbox) *Servicio {
 	s.pub = pub
+	return s
+}
+
+// ConBackup conecta la copia local que se crea después de confirmar el Cierre Z.
+func (s *Servicio) ConBackup(crear func(context.Context, int64, registro.Secreto) error) *Servicio {
+	s.crearBackup = crear
 	return s
 }
 

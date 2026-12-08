@@ -37,6 +37,17 @@ var (
 // los métodos de formato (por valor y por puntero) devuelven [REDACTADO].
 type ClaveDatos struct{ b [TamClave]byte }
 
+// CopiaPlano devuelve una copia separada de los 32 bytes. Es solo para envolver
+// la clave dentro de un backup autenticado; el llamador debe usar clear().
+func (c *ClaveDatos) CopiaPlano() [TamClave]byte {
+	if c == nil {
+		return [TamClave]byte{}
+	}
+	var copia [TamClave]byte
+	copy(copia[:], c.b[:])
+	return copia
+}
+
 // String implementa fmt.Stringer.
 func (ClaveDatos) String() string { return registro.Redactado }
 

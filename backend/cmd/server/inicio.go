@@ -112,6 +112,7 @@ func inicializar(ctx context.Context, cfg config.Config, logger *slog.Logger) (*
 	acciones = append(acciones, hardware.Acciones()...)
 	acciones = append(acciones, pagos.Acciones()...)
 	acciones = append(acciones, auditoria.AccionConfiguracionCambiada)
+	acciones = append(acciones, AccionRestaurarBackup)
 	aud := auditoria.NuevoServicio(r, base, acciones...)
 	svc := usuarios.NuevoServicio(base, r, usuarios.NuevoHasheador(clave, cifrado.ParametrosPIN), aud)
 	dueno, creado, err := svc.AsegurarDueno(ctx)

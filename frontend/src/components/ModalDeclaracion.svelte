@@ -38,6 +38,7 @@
   let lotesEstado = $state<Record<string, { textoDeclarado: string; conciliado: boolean }>>({})
   let enviando = $state(false)
   let error = $state<string | null>(null)
+  let fraseBackup = $state('')
 
   const titulo = $derived(modo === 'cierre_z' ? 'Cierre Z' : 'Declaración de caja')
   const idTitulo = $derived(modo === 'cierre_z' ? 'titulo-cierre-z' : 'titulo-declaracion')
@@ -161,10 +162,15 @@
 
   async function cerrar(): Promise<void> {
     if (previa === null) return
+    if (fraseBackup.trim() === '') {
+      audio.error()
+      error = 'Ingresá la frase del Dueño para crear el backup.'
+      return
+    }
     marcarEnviando(true)
     error = null
     try {
-      const r = await caja.cerrarZ(contado, previa.esperadoEfectivoCentavos, construirDeclaracionesLote())
+      const r = await caja.cerrarZ(contado, previa.esperadoEfectivoCentavos, construirDeclaracionesLote(), fraseBackup)
       onCerrado?.(r)
     } catch (e) {
       if (e instanceof ErrorApi && e.codigo === 'esperado_cambio') {
@@ -323,6 +329,18 @@
             </p>
           {/if}
           <p class="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-lg font-semibold text-amber-900">{TXT_CERRAR_CAJA}</p>
+          <label class="block text-base font-medium text-slate-700" for="frase-backup">
+            Frase del Dueño para crear el backup
+          </label>
+          <input
+            id="frase-backup"
+            bind:value={fraseBackup}
+            oninput={() => (error = null)}
+            class="mt-1 w-full rounded-lg border border-slate-400 px-4 py-2.5"
+            type="password"
+            autocomplete="off"
+            spellcheck="false"
+          />
         {/if}
       </div>
     {/if}

@@ -116,6 +116,7 @@ export interface ClienteCaja {
     contadoCentavos: number,
     esperadoVistoCentavos: number,
     conciliacionesLote?: DeclaracionLote[],
+    fraseBackup?: string,
   ): Promise<ResultadoCierreZ>
   listarCierres(limite?: number): Promise<CierreListado[]>
   reimprimirCierre(turnoId: number): Promise<void>
@@ -254,10 +255,11 @@ export function crearClienteCaja(api: Api): ClienteCaja {
       return mapearPrevia(r)
     },
 
-    async cerrarZ(contadoCentavos, esperadoVistoCentavos, conciliacionesLote) {
+    async cerrarZ(contadoCentavos, esperadoVistoCentavos, conciliacionesLote, fraseBackup) {
       const cuerpo: {
         contado_efectivo_centavos: number
         esperado_visto_centavos: number
+        frase_backup?: string
         conciliaciones_lote?: Array<{
           cuenta_cobro_id: number
           lote: string
@@ -276,6 +278,7 @@ export function crearClienteCaja(api: Api): ClienteCaja {
           conciliado: c.conciliado,
         }))
       }
+      if (fraseBackup !== undefined) cuerpo.frase_backup = fraseBackup
       const r = objeto(await api.pedir<unknown>('POST', '/api/caja/turno/cierre-z', cuerpo))
       const out: ResultadoCierreZ = {
         turnoId: entero(r.turno_id, 1),

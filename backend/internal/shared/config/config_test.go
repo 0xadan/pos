@@ -28,6 +28,7 @@ func TestCargarDefaults(t *testing.T) {
 		DirDatos:    config.DirDatosProduccion,
 		DirConfig:   filepath.Join(config.DirDatosProduccion, "config"),
 		DirSecretos: filepath.Join(config.DirDatosProduccion, "secretos"),
+		DirBackups:  filepath.Join(config.DirDatosProduccion, "backups"),
 		Direccion:   "127.0.0.1:7070",
 		LogFormato:  "json",
 		LogNivel:    slog.LevelInfo,
@@ -47,6 +48,7 @@ func TestCargarVariableVaciaEsNoDefinida(t *testing.T) {
 		"POS_DIR_DATOS":    "",
 		"POS_DIR_CONFIG":   "",
 		"POS_DIR_SECRETOS": "",
+		"POS_DIR_BACKUPS":  "",
 		"POS_DIRECCION":    "",
 		"POS_LOG_FORMATO":  "",
 		"POS_LOG_NIVEL":    "",
@@ -70,6 +72,7 @@ func TestCargarAnulaciones(t *testing.T) {
 	datos := filepath.Join(base, "datos")
 	otraConfig := filepath.Join(base, "otra-config")
 	otrosSecretos := filepath.Join(base, "otros-secretos")
+	otrosBackups := filepath.Join(base, "otros-backups")
 
 	t.Run("solo POS_DIR_DATOS deriva config y secretos", func(t *testing.T) {
 		c, err := config.Cargar(entorno(map[string]string{"POS_DIR_DATOS": datos}))
@@ -85,6 +88,9 @@ func TestCargarAnulaciones(t *testing.T) {
 		if want := filepath.Join(datos, "secretos"); c.DirSecretos != want {
 			t.Errorf("DirSecretos = %q; quiero %q", c.DirSecretos, want)
 		}
+		if want := filepath.Join(datos, "backups"); c.DirBackups != want {
+			t.Errorf("DirBackups = %q; quiero %q", c.DirBackups, want)
+		}
 	})
 
 	t.Run("todas las variables", func(t *testing.T) {
@@ -92,6 +98,7 @@ func TestCargarAnulaciones(t *testing.T) {
 			"POS_DIR_DATOS":    datos,
 			"POS_DIR_CONFIG":   otraConfig,
 			"POS_DIR_SECRETOS": otrosSecretos,
+			"POS_DIR_BACKUPS":  otrosBackups,
 			"POS_DIRECCION":    "127.0.0.1:0",
 			"POS_LOG_FORMATO":  "texto",
 			"POS_LOG_NIVEL":    "debug",
@@ -103,6 +110,7 @@ func TestCargarAnulaciones(t *testing.T) {
 			DirDatos:    datos,
 			DirConfig:   otraConfig,
 			DirSecretos: otrosSecretos,
+			DirBackups:  otrosBackups,
 			Direccion:   "127.0.0.1:0",
 			LogFormato:  "texto",
 			LogNivel:    slog.LevelDebug,

@@ -8,6 +8,7 @@ import (
 	"pos/backend/internal/contabilidad/dominio"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/servidor"
 )
 
@@ -213,6 +214,7 @@ type cierreZEntrada struct {
 	ContadoEfectivoCentavos *int64                   `json:"contado_efectivo_centavos"`
 	EsperadoVistoCentavos   *int64                   `json:"esperado_visto_centavos"`
 	ConciliacionesLote      []declaracionLoteEntrada `json:"conciliaciones_lote"`
+	FraseBackup             string                   `json:"frase_backup"`
 }
 
 type cierreZSalida struct {
@@ -248,7 +250,7 @@ func (m *manejador) cierreZ(w http.ResponseWriter, r *http.Request) {
 			Conciliado:        d.Conciliado,
 		})
 	}
-	z, err := m.svc.CerrarZConLotes(r.Context(), dinero.Centavos(*e.ContadoEfectivoCentavos), dinero.Centavos(*e.EsperadoVistoCentavos), decls)
+	z, err := m.svc.CerrarZConLotesFrase(r.Context(), dinero.Centavos(*e.ContadoEfectivoCentavos), dinero.Centavos(*e.EsperadoVistoCentavos), decls, registro.Secreto(e.FraseBackup))
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return

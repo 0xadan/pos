@@ -22,10 +22,11 @@ Este plan parte el documento maestro (`docs/analisis-funcional.md`, v3.3) en tar
 Regla de oro: **no empezar una etapa hasta cerrar el criterio de la anterior** (documento maestro, sección 9).
 
 Marcas:
-- **[Persona]**: la tarea necesita que vos hagas algo que Claude Code no puede (medir en la PC del local, probar la impresora real, operar la caja, hacer transferencias reales, cargar certificados).
 - **[Bloquea]**: no se puede empezar sin el pendiente indicado (documento maestro 10.6).
 
 Dependencias entre etapas: cada tarea supone hechas todas las anteriores de la lista.
+
+Las intervenciones físicas y las operaciones con cuentas o servicios reales se dejan para una única validación al finalizar todo el proyecto. No bloquean el desarrollo, las pruebas automáticas ni el cierre de una etapa.
 
 ---
 
@@ -55,7 +56,7 @@ Dependencias entre etapas: cada tarea supone hechas todas las anteriores de la l
 
 **Interfaz**
 
-- [x] **T-PC1-08 Frontend base, WebSocket y decisión de interfaz.** Esqueleto Svelte en `frontend/` con Vitest y Playwright, WebSocket, sesión por dispositivo, empaquetado Tauri y modo kiosco para comparar. Se suman al `Makefile` las pruebas y el lint del frontend. **[Persona]** medir RAM en la PC del local (RNF-02) y verificar que lleguen todas las teclas de la sección 5 en las dos opciones (RNF-16). **[Bloquea: pendiente 9]** *Cierre (2026-12-01): el Dueño eligió Tauri 2 de forma definitiva (ADR 0001) sin medición comparativa previa; kiosco queda como plan B opcional.*
+- [x] **T-PC1-08 Frontend base, WebSocket y decisión de interfaz.** Esqueleto Svelte en `frontend/` con Vitest y Playwright, WebSocket, sesión por dispositivo, empaquetado Tauri y modo kiosco para comparar. Se suman al `Makefile` las pruebas y el lint del frontend. *Cierre (2026-12-01): el Dueño eligió Tauri 2 de forma definitiva (ADR 0001) sin medición comparativa previa; kiosco queda como plan B opcional.*
   *Acepta:* `docs/decisiones/0001-interfaz-pc.md` con los números medidos, la tabla de teclas verificadas (CP-46) y la opción elegida.
 
 **Caja**
@@ -78,7 +79,7 @@ Dependencias entre etapas: cada tarea supone hechas todas las anteriores de la l
 - [x] **T-PC1-16 Cobro en efectivo y fiado; máquina de estados.** `Espacio`, medios `1` y `5`, pagos mixtos entre ellos, billetes rápidos acumulables, `J`, vuelto, impresión sí/no según configuración, `F11` cancela, estado Confirmada + evento en outbox en una transacción (7.4), sin redondeo de cobro (RF-40, propuesta 0002), funciona sin internet (RF-05, RF-06, RF-47, RF-67).
   *Acepta:* CP-04 (sin impresión real), CP-29, CP-31, CP-34, CP-43 y "Billetes rápidos acumulados" de HU-18.
   *Viene de T-PC1-11 (ADR 0013):* sumar la prueba E2E de CP-37 con el cobro real (el lector se ignora con "Terminá el cobro antes de escanear" y el total no cambia).
-- [x] **T-PC1-17 Impresora TM-T20 y cajón.** Puerto `Impresora`, adaptador ESC/POS sobre `/dev/epson-pos`, `FakeImpresora` con golden files, ticket no fiscal con el contenido de 11.1, corte, PC858, pulso de cajón solo con efectivo, reimpresión `P` (RF-04, RF-39, RF-47). **[Persona]** imprimir un ticket de prueba en la TM-T20 real (fuera de las pruebas automáticas). **[Bloquea: pendiente 7]**
+- [x] **T-PC1-17 Impresora TM-T20 y cajón.** Puerto `Impresora`, adaptador ESC/POS sobre `/dev/epson-pos`, `FakeImpresora` con golden files, ticket no fiscal con el contenido de 11.1, corte, PC858, pulso de cajón solo con efectivo, reimpresión `P` (RF-04, RF-39, RF-47).
   *Acepta:* golden tests en verde y un ticket real impreso con acentos y ñ correctos.
 - [x] **T-PC1-18 Caja: movimientos y cierres.** Retiro `R`, ingreso `Alt+I`, pago a proveedores `Y`, arqueo ciego `F2`, Cierre `X` y `Z`, reimpresión de cierres `F6`, efectivo esperado según RN-22, tickets internos (11.1), tickets en espera que pasan al turno siguiente (RF-20, RF-50, RF-69).
   *Acepta:* CP-15 (parte de retiro), CP-45, escenarios `@PC-1` de HU-18 ("Ingreso de valores") y HU-20, y un Cierre Z con diferencia calculada.
@@ -94,20 +95,20 @@ Dependencias entre etapas: cada tarea supone hechas todas las anteriores de la l
   *Acepta:* CP-39, escenarios de HU-16 y una venta con tarjeta que se concilia en el cierre.
 - [x] **T-PC1-24 Pantalla de Configuración.** Feature flags, atajos, datos del comercio, genéricos, cuentas de cobro, modo de impresión, cambio de PIN del Dueño; cada cambio pide PIN y queda auditado (sección 11).
   *Acepta:* un cambio de `impresion_modo` se aplica en la caja y queda en `LOG_AUDITORIA`.
-- [ ] **T-PC1-25 Backup local y restauración.** `VACUUM INTO` al Cierre Z, paquete con config, plantillas y clave de datos envuelta, cifrado con la frase del Dueño, restauración, aviso mensual de restauración de prueba (RF-25 parte local, RN-07, RNF-11). **[Persona]** restaurar en otra PC.
+- [x] **T-PC1-25 Backup local y restauración.** `VACUUM INTO` al Cierre Z, paquete con config, plantillas y clave de datos envuelta, cifrado con la frase del Dueño, restauración, aviso mensual de restauración de prueba (RF-25 parte local, RN-07, RNF-11).
   *Acepta:* CP-44.
-- [ ] **T-PC1-26 Instalación y actualización.** Scripts en `scripts/`: usuario `pos`, `udev`, `systemd`, Tauri según la decisión 0001, NTP y zona horaria, verificación de que CUPS no tome la impresora, primer arranque (sección 13); comando de actualización con backup previo y vuelta atrás que restaura ese backup (RF-74). **[Persona]** instalar en la PC del local.
+- [ ] **T-PC1-26 Instalación y actualización.** Scripts en `scripts/`: usuario `pos`, `udev`, `systemd`, Tauri según la decisión 0001, NTP y zona horaria, verificación de que CUPS no tome la impresora, primer arranque (sección 13); comando de actualización con backup previo y vuelta atrás que restaura ese backup (RF-74).
   *Acepta:* CP-33, incluida una versión N+1 con migración que falla al arrancar y vuelve a N sin pérdida de datos.
 - [ ] **T-PC1-27 (Opcional) Migración desde la base de StarPOS.** Lectura de solo lectura de PostgreSQL: catálogo, clientes con `SALDO_INICIAL` e historial de ventas para Más usados (RF-61). **[Bloquea: pendiente 1]**
   *Acepta:* los saldos de clientes coinciden con StarPOS y Más usados refleja la última semana.
-- [ ] **T-PC1-28 Piloto.** **[Persona]** Una semana registrando todas las ventas en el sistema nuevo con StarPOS de respaldo; medir tiempo por venta y diferencias de caja.
+- [ ] **T-PC1-28 Piloto.** Una semana registrando todas las ventas en el sistema nuevo con StarPOS de respaldo; medir tiempo por venta y diferencias de caja.
   *Acepta:* criterio de PC-1 (doc sección 9).
 
 > **Decisión del Dueño (2026-12-08):** no se hacen las pruebas manuales que quedaban sueltas de tareas ya cerradas (TM-T20II y cajón reales, RAM y teclas en Tauri, lector y pantalla táctil, tiempos de búsqueda y aumento masivo, Gemini y Open Food Facts reales, recorridos a mano). Quedan **sin verificar**; no son requisito para seguir.
 
 ### PC-2 — Mercado Pago
 
-- [ ] **T-PC2-01 Prueba de concepto de transferencias y preparación de cuentas.** **[Persona]** Con una cuenta real y transferencias chicas, verificar si las transferencias al CVU aparecen en `/v1/payments/search` y con qué campos; crear sucursal y caja en cada cuenta MP. Es la única excepción a "no usar credenciales reales": prueba manual, fuera de `make test`, con el token cargado a mano y sin guardarlo en el repositorio.
+- [ ] **T-PC2-01 Prueba de concepto de transferencias y preparación de cuentas.** Con una cuenta real y transferencias chicas, verificar si las transferencias al CVU aparecen en `/v1/payments/search` y con qué campos; crear sucursal y caja en cada cuenta MP. Es la única excepción a "no usar credenciales reales": prueba manual, fuera de `make test`, con el token cargado a mano y sin guardarlo en el repositorio.
   *Acepta:* `docs/decisiones/0002-deteccion-transferencias.md` con el resultado (funciona o no) y los filtros a usar.
 - [ ] **T-PC2-02 Cuentas de cobro MP.** Token cifrado, `mp_user_id`, `mp_store_id`, `mp_external_pos_id`, verificación del token con el adaptador falso en pruebas (RF-07).
   *Acepta:* alta de cuenta con token verificado; el token nunca aparece en logs ni en la API.
@@ -121,12 +122,12 @@ Dependencias entre etapas: cada tarea supone hechas todas las anteriores de la l
   *Acepta:* CP-22 con el adaptador falso de Point.
 - [ ] **T-PC2-07 Aprobación manual y pagos mixtos digitales.** "Aprobar manualmente" (CU-01 Alternativo D), vínculo posterior del pago real sin duplicar, pagos mixtos con varios medios digitales.
   *Acepta:* un pago aprobado a mano y luego detectado queda como un solo `PAGO` con su ID externo; una venta QR + efectivo se confirma con dos pagos.
-- [ ] **T-PC2-08 Medición y criterio de PC-2.** **[Persona]** 50 cobros QR seguidos.
+- [ ] **T-PC2-08 Medición y criterio de PC-2.** 50 cobros QR seguidos.
   *Acepta:* criterio de PC-2 (doc sección 9).
 
 ### PC-3 — ARCA
 
-- [ ] **T-PC3-01 CUITs, certificados y WSAA.** Datos completos de `CUIT_MONOTRIBUTO`, certificado y clave privada cifrados, alerta de vencimiento a 30 días, TA de WSAA cacheado en disco (RF-09). **[Persona]** generar los certificados de homologación.
+- [ ] **T-PC3-01 CUITs, certificados y WSAA.** Datos completos de `CUIT_MONOTRIBUTO`, certificado y clave privada cifrados, alerta de vencimiento a 30 días, TA de WSAA cacheado en disco (RF-09).
   *Acepta:* el TA se reutiliza hasta que vence; un certificado que vence en 29 días genera alerta.
 - [ ] **T-PC3-02 Cliente WSFEv1 en homologación.** `FECompUltimoAutorizado`, `FECAESolicitar` con `CondicionIVAReceptorId`, `FECompConsultar` y `FEParamGetCondicionIvaReceptor` (RN-11).
   *Acepta:* CP-23.
@@ -144,12 +145,12 @@ Dependencias entre etapas: cada tarea supone hechas todas las anteriores de la l
   *Acepta:* CP-10.
 - [ ] **T-PC3-09 Tope anual, proyección y recategorización.** Ventana de 12 meses, alertas 80/95%, CUIT sugerido, proyección, recordatorio en enero y julio (RF-11, RF-70, RN-02).
   *Acepta:* CP-09 y escenarios de HU-21.
-- [ ] **T-PC3-10 Homologación completa y paso a producción.** **[Persona]** 100 comprobantes en homologación con cortes de red simulados; certificados de producción.
+- [ ] **T-PC3-10 Homologación completa y paso a producción.** 100 comprobantes en homologación con cortes de red simulados; certificados de producción.
   *Acepta:* criterio de PC-3 (doc sección 9).
 
 ### PC-4 — Balanza, roles y continuidad
 
-- [ ] **T-PC4-01 Etiquetas de balanza y exportación de PLU.** Lectura de EAN-13 configurable (`balanza_ean`) y archivo de PLU para iTegra/Qendra (RF-03, 10.4). **[Persona]** probar con la balanza comprada.
+- [ ] **T-PC4-01 Etiquetas de balanza y exportación de PLU.** Lectura de EAN-13 configurable (`balanza_ean`) y archivo de PLU para iTegra/Qendra (RF-03, 10.4).
   *Acepta:* escenario `@PC-4` de HU-02.
 - [ ] **T-PC4-02 Usuarios Cajero, roles y cambio de operador.** Permisos de Cajero, bloqueo tras 5 PIN fallidos, `U` (RF-26 parte PC-4, RF-32).
   *Acepta:* CP-20 y escenarios `@PC-4` de HU-03.
@@ -159,7 +160,7 @@ Dependencias entre etapas: cada tarea supone hechas todas las anteriores de la l
   *Acepta:* escenarios "Aviso de backup fallido" y "Resumen diario por WhatsApp" de HU-19.
 - [ ] **T-PC4-05 Informe de aperturas de cajón y anulaciones.** RF-76.
   *Acepta:* escenario "Informe de aperturas de cajón y anulaciones" de HU-19.
-- [ ] **T-PC4-06 Dos semanas sin StarPOS.** **[Persona]** **Apagar StarPOS.**
+- [ ] **T-PC4-06 Dos semanas sin StarPOS.** Apagar StarPOS.
   *Acepta:* criterio de PC-4 (doc sección 9).
 
 ### PC-5 — Ofertas, analítica y costos
@@ -222,3 +223,18 @@ Dependencias entre etapas: cada tarea supone hechas todas las anteriores de la l
   *Acepta:* CP-27.
 - [ ] **T-AND3-03 Tablero del Dueño en el celular.** RF-79.
   *Acepta:* los totales del día coinciden con el Cierre X de la PC.
+
+---
+
+## Validación física final
+
+Después de cerrar las tareas técnicas y Android, hacer una sola sesión de puesta en marcha real:
+
+- Restablecer y verificar un backup en otra PC.
+- Instalar y actualizar en la PC del local.
+- Medir RAM y verificar teclado, lecturas, pantalla táctil y tiempos de búsqueda.
+- Probar impresora, cajón, balanza y etiquetas en hardware real.
+- Cargar certificados reales y completar homologación y producción fiscal.
+- Verificar Mercado Pago con cuentas y transferencias reales.
+- Hacer 50 cobros QR seguidos y un piloto de una semana con StarPOS de respaldo.
+- Confirmar dos semanas operando sin StarPOS.

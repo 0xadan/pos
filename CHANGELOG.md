@@ -4,10 +4,12 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Cambiado
+- Las intervenciones físicas y las operaciones con servicios reales se posponen a una validación final única; ya no bloquean tareas ni etapas.
 - El ticket sale con los datos de **El Molino** (Luis Braille 763, 11 3443-8718).
 - Los precios calculados (costo + margen o aumento por %) se redondean **siempre hacia arriba de a $50**. Por ejemplo, $1.587,60 queda en $1.600.
 
 ### Agregado
+- T-PC1-25: al cerrar Z se crea un backup local cifrado con la frase del Dueño; podés restaurarlo con `pos-server restaurar-backup <archivo>` usando el PIN del Dueño.
 - T-PC1-24: ya tenés la pantalla **Configuración** (enlace en la caja, sin tecla), para cambiar la configuración del programa sin tocar archivos.
   - **Qué se aplica al instante:** el modo de impresión (`preguntar`, `siempre`, `nunca`) y la impresión por defecto, los datos del comercio, las columnas de la impresora y el pin del cajón. Lo demás (flags, atajos y velocidad del lector) se guarda y rige al reiniciar el programa, y la pantalla te lo avisa.
   - **PIN en cada cambio:** cada **Guardar** con cambios pide el PIN del Dueño y deja registrado qué cambió, con el valor anterior y el nuevo. Si no tocaste nada, no pide PIN. Sin el PIN correcto, no cambia nada.

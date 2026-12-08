@@ -1,0 +1,542 @@
+// Package backups implementa copias locales cifradas y restauración técnica.
+package backups
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"pos/backend/internal/shared/cifrado"
+	"pos/backend/internal/shared/registro"
+
+	_ "modernc.org/sqlite"
+)
+
+var (
+	ErrFormato    = errors.New("formato de backup desconocido")
+	ErrFrase      = errors.New("la frase no abre el backup")
+	ErrPaquete    = errors.New("backup dañado")
+	ErrRuta       = errors.New("ruta de backup inválida")
+	ErrFraseVacia = errors.New("la frase está vacía")
+)
+
+const (
+	magic      = "POS-BKP1\n"
+	aadPayload = "pos-backup/payload/v1"
+	aadClave   = "pos-backup/clave-datos/v1"
+	version    = 1
+	maxPayload = 4 << 30
+)
+
+type Config struct {
+	DirDatos, DirConfig, DirSecretos, DirBackups string
+}
+
+type cabecera struct {
+	Version       int    `json:"version"`
+	TurnoID       int64  `json:"turno_id"`
+	Creado        string `json:"creado"`
+	Sal           []byte `json:"sal"`
+	Memoria       uint32 `json:"argon2_memoria_kib"`
+	Pasadas       uint32 `json:"argon2_pasadas"`
+	Hilos         uint8  `json:"argon2_hilos"`
+	NoncePayload  []byte `json:"nonce_payload"`
+	NonceClave    []byte `json:"nonce_clave"`
+	ClaveEnvuelta []byte `json:"clave_envuelta"`
+	SHA256        []byte `json:"sha256"`
+}
+
+func randBytes(n int) ([]byte, error) {
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		return nil, err
+	}
+	return b, nil
+}
+
+func aesAEAD(k []byte) (cipher.AEAD, error) {
+	b, err := aes.NewCipher(k)
+	if err != nil {
+		return nil, err
+	}
+	g, err := cipher.NewGCM(b)
+	if err != nil {
+		return nil, err
+	}
+	return g, nil
+}
+
+// Crear genera VACUUM INTO y un paquete cifrado. No modifica la base ni el Z.
+func Crear(ctx context.Context, cfg Config, clave *cifrado.ClaveDatos, frase registro.Secreto, turnoID int64) (string, error) {
+	if frase == "" {
+		return "", ErrFraseVacia
+	}
+	if cfg.DirDatos == "" || cfg.DirBackups == "" {
+		return "", ErrRuta
+	}
+	if clave == nil {
+		return "", cifrado.ErrClaveInvalida
+	}
+	if err := os.MkdirAll(cfg.DirBackups, 0o700); err != nil {
+		return "", err
+	}
+
+	tmp, err := os.CreateTemp(cfg.DirBackups, ".backup-*.tmp")
+	if err != nil {
+		return "", err
+	}
+	tmpRuta := tmp.Name()
+	_ = tmp.Close()
+	_ = os.Remove(tmpRuta)
+	defer os.Remove(tmpRuta)
+
+	db, err := sql.Open("sqlite", filepath.Join(cfg.DirDatos, "pos.db"))
+	if err != nil {
+		return "", err
+	}
+	defer db.Close()
+	escapada := strings.ReplaceAll(tmpRuta+".snapshot", "'", "''")
+	if _, err := db.ExecContext(ctx, "VACUUM INTO '"+escapada+"'"); err != nil {
+		return "", err
+	}
+	defer os.Remove(tmpRuta + ".snapshot")
+
+	var b bytes.Buffer
+	gz := gzip.NewWriter(&b)
+	tw := tar.NewWriter(gz)
+	if err := agregarArchivo(tw, tmpRuta+".snapshot", "datos/pos.db"); err != nil {
+		return "", err
+	}
+	if cfg.DirConfig != "" {
+		if err := agregarDirectorio(tw, cfg.DirConfig, "config"); err != nil {
+			return "", err
+		}
+	}
+	if cfg.DirSecretos != "" {
+		if err := agregarArchivo(tw, filepath.Join(cfg.DirSecretos, "clave-datos"), "secretos/clave-datos"); err != nil {
+			return "", err
+		}
+	}
+	if err := tw.Close(); err != nil {
+		return "", err
+	}
+	if err := gz.Close(); err != nil {
+		return "", err
+	}
+	plano := b.Bytes()
+
+	sal, err := randBytes(16)
+	if err != nil {
+		return "", err
+	}
+	p := cifrado.ParametrosFrase
+	k, err := cifrado.DerivarClaveFrase(frase, sal, p)
+	if err != nil {
+		return "", err
+	}
+	defer clear(k[:])
+
+	g, err := aesAEAD(k[:])
+	if err != nil {
+		return "", err
+	}
+	noncePayload, err := randBytes(g.NonceSize())
+	if err != nil {
+		return "", err
+	}
+	cifradoPayload := g.Seal(nil, noncePayload, plano, []byte(aadPayload))
+	clear(plano)
+
+	planoClave := clave.CopiaPlano()
+	defer clear(planoClave[:])
+	nonceClave, err := randBytes(g.NonceSize())
+	if err != nil {
+		return "", err
+	}
+	claveEnvuelta := g.Seal(nil, nonceClave, planoClave[:], []byte(aadClave))
+
+	sum := sha256.Sum256(cifradoPayload)
+	cab := cabecera{
+		Version: version, TurnoID: turnoID, Creado: time.Now().UTC().Format(time.RFC3339),
+		Sal: sal, Memoria: p.MemoriaKiB, Pasadas: p.Pasadas, Hilos: p.Hilos,
+		NoncePayload: noncePayload, NonceClave: nonceClave,
+		ClaveEnvuelta: claveEnvuelta, SHA256: sum[:],
+	}
+	j, err := json.Marshal(cab)
+	if err != nil {
+		return "", err
+	}
+
+	final, err := os.CreateTemp(cfg.DirBackups, "pos-backup-*.posbkp")
+	if err != nil {
+		return "", err
+	}
+	finalRuta := final.Name()
+	if err := final.Chmod(0o600); err != nil {
+		final.Close()
+		os.Remove(finalRuta)
+		return "", err
+	}
+	if _, err := final.Write([]byte(magic)); err != nil {
+		final.Close()
+		os.Remove(finalRuta)
+		return "", err
+	}
+	var largo [4]byte
+	binary.BigEndian.PutUint32(largo[:], uint32(len(j)))
+	if _, err := final.Write(largo[:]); err != nil {
+		final.Close()
+		os.Remove(finalRuta)
+		return "", err
+	}
+	if _, err := final.Write(j); err != nil {
+		final.Close()
+		os.Remove(finalRuta)
+		return "", err
+	}
+	if _, err := final.Write(cifradoPayload); err != nil {
+		final.Close()
+		os.Remove(finalRuta)
+		return "", err
+	}
+	if err := final.Sync(); err != nil {
+		final.Close()
+		os.Remove(finalRuta)
+		return "", err
+	}
+	if err := final.Close(); err != nil {
+		os.Remove(finalRuta)
+		return "", err
+	}
+	if err := sincronizar(cfg.DirBackups); err != nil {
+		os.Remove(finalRuta)
+		return "", err
+	}
+	return finalRuta, nil
+}
+
+func agregarArchivo(tw *tar.Writer, origen, destino string) error {
+	i, err := os.Lstat(origen)
+	if err != nil {
+		return err
+	}
+	if !i.Mode().IsRegular() {
+		return fmt.Errorf("%w: %s", ErrPaquete, origen)
+	}
+	f, err := os.Open(origen)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	h := &tar.Header{Name: destino, Mode: 0600, Size: i.Size(), ModTime: i.ModTime().UTC()}
+	if err := tw.WriteHeader(h); err != nil {
+		return err
+	}
+	_, err = io.Copy(tw, f)
+	return err
+}
+
+func agregarDirectorio(tw *tar.Writer, origen, prefijo string) error {
+	return filepath.WalkDir(origen, func(ruta string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			return nil
+		}
+		rel, err := filepath.Rel(origen, ruta)
+		if err != nil {
+			return err
+		}
+		destino := filepath.ToSlash(filepath.Join(prefijo, rel))
+		return agregarArchivo(tw, ruta, destino)
+	})
+}
+
+// Restaurar valida todo el paquete antes de instalarlo en destino.
+func Restaurar(ctx context.Context, ruta, destino string, frase registro.Secreto) error {
+	if frase == "" {
+		return ErrFraseVacia
+	}
+	if ruta == "" || destino == "" {
+		return ErrRuta
+	}
+	f, err := os.Open(ruta)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	m := make([]byte, len(magic))
+	if _, err := io.ReadFull(f, m); err != nil || string(m) != magic {
+		return ErrFormato
+	}
+	var largo [4]byte
+	if _, err := io.ReadFull(f, largo[:]); err != nil {
+		return ErrFormato
+	}
+	n := binary.BigEndian.Uint32(largo[:])
+	if n == 0 || n > 1<<20 {
+		return ErrFormato
+	}
+	j := make([]byte, n)
+	if _, err := io.ReadFull(f, j); err != nil {
+		return ErrFormato
+	}
+	var cab cabecera
+	if err := json.Unmarshal(j, &cab); err != nil || cab.Version != version {
+		return ErrFormato
+	}
+	cifradoPayload, err := io.ReadAll(io.LimitReader(f, maxPayload+1))
+	if err != nil {
+		return err
+	}
+	if len(cifradoPayload) == 0 || int64(len(cifradoPayload)) > maxPayload {
+		return ErrPaquete
+	}
+	sum := sha256.Sum256(cifradoPayload)
+	if !bytes.Equal(sum[:], cab.SHA256) {
+		return ErrPaquete
+	}
+
+	p := cifrado.ParametrosArgon2{MemoriaKiB: cab.Memoria, Pasadas: cab.Pasadas, Hilos: cab.Hilos}
+	k, err := cifrado.DerivarClaveFrase(frase, cab.Sal, p)
+	if err != nil {
+		return err
+	}
+	defer clear(k[:])
+	g, err := aesAEAD(k[:])
+	if err != nil {
+		return err
+	}
+	planoClave, err := g.Open(nil, cab.NonceClave, cab.ClaveEnvuelta, []byte(aadClave))
+	if err != nil {
+		return ErrFrase
+	}
+	if len(planoClave) != cifrado.TamClave {
+		clear(planoClave)
+		return ErrPaquete
+	}
+	defer clear(planoClave)
+	plano, err := g.Open(nil, cab.NoncePayload, cifradoPayload, []byte(aadPayload))
+	if err != nil {
+		clear(plano)
+		return ErrFrase
+	}
+	defer clear(plano)
+
+	gz, err := gzip.NewReader(bytes.NewReader(plano))
+	if err != nil {
+		return ErrPaquete
+	}
+	tr := tar.NewReader(gz)
+	tmp, err := os.MkdirTemp(filepath.Dir(destino), ".restauracion-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmp)
+	vista := map[string]string{}
+	for {
+		h, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return ErrPaquete
+		}
+		limpia, ok := rutaSegura(h.Name)
+		if !ok || h.Size < 0 || h.Size > 1<<30 {
+			return ErrPaquete
+		}
+		salida := filepath.Join(tmp, limpia)
+		if err := os.MkdirAll(filepath.Dir(salida), 0o700); err != nil {
+			return err
+		}
+		of, err := os.OpenFile(salida, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if err != nil {
+			return err
+		}
+		_, errCopiar := io.Copy(of, tr)
+		errCerrar := of.Close()
+		if errCopiar != nil || errCerrar != nil {
+			return ErrPaquete
+		}
+		vista[limpia] = salida
+	}
+	if err := gz.Close(); err != nil {
+		return ErrPaquete
+	}
+
+	base := filepath.Join(tmp, "datos", "pos.db")
+	if _, ok := vista["datos/pos.db"]; !ok {
+		return ErrPaquete
+	}
+	ro, err := sql.Open("sqlite", "file:"+base+"?mode=ro")
+	if err != nil {
+		return err
+	}
+	var integridad string
+	errIntegridad := ro.QueryRowContext(ctx, "PRAGMA integrity_check").Scan(&integridad)
+	errCerrar := ro.Close()
+	if errIntegridad != nil || errCerrar != nil || integridad != "ok" {
+		return ErrPaquete
+	}
+	if err := copiarDirectorio(tmp, destino); err != nil {
+		return err
+	}
+	return nil
+}
+
+func rutaSegura(nombre string) (string, bool) {
+	if nombre == "" || filepath.IsAbs(nombre) || strings.Contains(nombre, "\\") {
+		return "", false
+	}
+	c := filepath.Clean(filepath.FromSlash(nombre))
+	if c == "." || c == ".." || strings.HasPrefix(c, ".."+string(os.PathSeparator)) {
+		return "", false
+	}
+	return c, true
+}
+
+func copiarDirectorio(origen, destino string) error {
+	parent := filepath.Dir(destino)
+	if err := os.MkdirAll(parent, 0o700); err != nil {
+		return err
+	}
+	tmp, err := os.MkdirTemp(parent, ".instalacion-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmp)
+	if err := copiarArbol(origen, tmp); err != nil {
+		return err
+	}
+	rollback := ""
+	if info, err := os.Lstat(destino); err == nil {
+		if !info.IsDir() {
+			return ErrPaquete
+		}
+		rollback = destino + ".rollback"
+		_ = os.RemoveAll(rollback)
+		if err := os.Rename(destino, rollback); err != nil {
+			return err
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := os.Rename(tmp, destino); err != nil {
+		if rollback != "" {
+			_ = os.Rename(rollback, destino)
+		}
+		return err
+	}
+	if rollback != "" {
+		_ = os.RemoveAll(rollback)
+	}
+	return sincronizar(parent)
+}
+
+func copiarArbol(origen, destino string) error {
+	return filepath.WalkDir(origen, func(ruta string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(origen, ruta)
+		if err != nil {
+			return err
+		}
+		salida := filepath.Join(destino, rel)
+		if d.IsDir() {
+			return os.MkdirAll(salida, 0o700)
+		}
+		i, err := d.Info()
+		if err != nil {
+			return err
+		}
+		if !i.Mode().IsRegular() {
+			return ErrPaquete
+		}
+		entrada, err := os.Open(ruta)
+		if err != nil {
+			return err
+		}
+		defer entrada.Close()
+		salidaF, err := os.OpenFile(salida, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+		if err != nil {
+			return err
+		}
+		_, errCopia := io.Copy(salidaF, entrada)
+		errCerrar := salidaF.Close()
+		if errCopia != nil || errCerrar != nil {
+			return err
+		}
+		return nil
+	})
+}
+
+func sincronizar(ruta string) error {
+	d, err := os.Open(ruta)
+	if err != nil {
+		return err
+	}
+	return errors.Join(d.Sync(), d.Close())
+}
+
+type estadoRestauracion struct {
+	Ultima string `json:"ultima_restauracion_prueba"`
+}
+
+// AvisoRestauracionPrueba avisa cada 30 días; no bloquea ninguna operación.
+func AvisoRestauracionPrueba(dirDatos string, ahora time.Time) (bool, error) {
+	ruta := filepath.Join(dirDatos, "restauracion-prueba.json")
+	b, err := os.ReadFile(ruta)
+	if errors.Is(err, os.ErrNotExist) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	var e estadoRestauracion
+	if err := json.Unmarshal(b, &e); err != nil {
+		return false, err
+	}
+	ultima, err := time.Parse(time.RFC3339, e.Ultima)
+	if err != nil {
+		return false, err
+	}
+	return !ahora.Before(ultima.Add(30 * 24 * time.Hour)), nil
+}
+
+// RegistrarRestauracionPrueba persiste una prueba exitosa sin guardar la frase.
+func RegistrarRestauracionPrueba(dirDatos string, ahora time.Time) error {
+	if err := os.MkdirAll(dirDatos, 0o700); err != nil {
+		return err
+	}
+	j, err := json.Marshal(estadoRestauracion{Ultima: ahora.UTC().Format(time.RFC3339)})
+	if err != nil {
+		return err
+	}
+	ruta := filepath.Join(dirDatos, "restauracion-prueba.json")
+	return os.WriteFile(ruta, j, 0o600)
+}

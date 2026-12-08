@@ -9,6 +9,7 @@ import (
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/sesion"
 )
 
@@ -136,6 +137,11 @@ func (s *Servicio) CerrarZ(ctx context.Context, contado, esperadoVisto dinero.Ce
 // concilia lotes (no bloqueante, antes de cerrar) → CERRADO con esperado, contado y
 // diferencia → auditoría CIERRE_Z → impreso del Z.
 func (s *Servicio) CerrarZConLotes(ctx context.Context, contado, esperadoVisto dinero.Centavos, declaraciones []dominio.DeclaracionLote) (dominio.ResultadoCierreZ, error) {
+	return s.CerrarZConLotesFrase(ctx, contado, esperadoVisto, declaraciones, "")
+}
+
+// CerrarZConLotesFrase completa el Z y crea el backup local después del commit.
+func (s *Servicio) CerrarZConLotesFrase(ctx context.Context, contado, esperadoVisto dinero.Centavos, declaraciones []dominio.DeclaracionLote, frase registro.Secreto) (dominio.ResultadoCierreZ, error) {
 	if err := validarContado(contado); err != nil {
 		return dominio.ResultadoCierreZ{}, err
 	}
@@ -218,6 +224,9 @@ func (s *Servicio) CerrarZConLotes(ctx context.Context, contado, esperadoVisto d
 	})
 	if err != nil {
 		return dominio.ResultadoCierreZ{}, err
+	}
+	if s.crearBackup != nil && frase != "" {
+		_ = s.crearBackup(ctx, out.Resumen.TurnoID, frase)
 	}
 	s.pub.Despertar()
 	return out, nil

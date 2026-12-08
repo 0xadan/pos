@@ -23,6 +23,7 @@ type Config struct {
 	DirDatos    string
 	DirConfig   string
 	DirSecretos string
+	DirBackups  string
 	Direccion   string
 	LogFormato  string // "json" | "texto"
 	LogNivel    slog.Level
@@ -49,11 +50,13 @@ func Cargar(getenv func(string) string) (Config, error) {
 	}
 	c.DirConfig = leer("POS_DIR_CONFIG", filepath.Join(c.DirDatos, "config"))
 	c.DirSecretos = leer("POS_DIR_SECRETOS", filepath.Join(c.DirDatos, "secretos"))
+	c.DirBackups = leer("POS_DIR_BACKUPS", filepath.Join(c.DirDatos, "backups"))
 
 	for _, r := range []struct{ variable, ruta string }{
 		{"POS_DIR_DATOS", c.DirDatos},
 		{"POS_DIR_CONFIG", c.DirConfig},
 		{"POS_DIR_SECRETOS", c.DirSecretos},
+		{"POS_DIR_BACKUPS", c.DirBackups},
 	} {
 		if !filepath.IsAbs(r.ruta) {
 			return Config{}, fmt.Errorf("%s tiene que ser una ruta absoluta: %q", r.variable, r.ruta)

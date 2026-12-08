@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"pos/backend/internal/backups"
 	catalogofalso "pos/backend/internal/catalogo/adaptadores/falso"
 	catalogohttp "pos/backend/internal/catalogo/adaptadores/http"
 	catalogoimp "pos/backend/internal/catalogo/adaptadores/impresora"
@@ -76,9 +77,11 @@ const msjAvisoSinPIN = "Falta configurar el PIN del Dueño: corré pos-server du
 
 // subcomandoDuenoPIN carga el primer PIN del Dueño por terminal.
 const subcomandoDuenoPIN = "dueno-pin"
+const subcomandoRestaurarBackup = "restaurar-backup"
+const AccionRestaurarBackup = "RESTAURAR_BACKUP"
 
 // txtUso es la ayuda de los subcomandos.
-const txtUso = "Uso: pos-server [dueno-pin | llm-clave [borrar] | prueba-impresora [cajon]]"
+const txtUso = "Uso: pos-server [dueno-pin | restaurar-backup <archivo> | llm-clave [borrar] | prueba-impresora [cajon]]"
 
 func main() {
 	ctx, parar := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -88,6 +91,8 @@ func main() {
 		err = run(ctx, os.Getenv, os.Stderr, nil)
 	case len(os.Args) == 2 && os.Args[1] == subcomandoDuenoPIN:
 		err = runDuenoPIN(ctx, os.Getenv, nuevoLectorTerminal(os.Stdin, os.Stderr), os.Stdout, os.Stderr)
+	case len(os.Args) == 3 && os.Args[1] == subcomandoRestaurarBackup:
+		err = runRestaurarBackup(ctx, os.Getenv, nuevoLectorTerminal(os.Stdin, os.Stderr), os.Args[2], os.Stdout, os.Stderr)
 	case len(os.Args) >= 2 && os.Args[1] == subcomandoLLMClave:
 		err = runLLMClave(ctx, os.Getenv, nuevoLectorTerminal(os.Stdin, os.Stderr), os.Args[2:], os.Stdout, os.Stderr)
 	case len(os.Args) >= 2 && os.Args[1] == subcomandoPruebaImpresora:
@@ -230,6 +235,19 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	}
 	// Movimientos y cierres de caja (T-PC1-18): pulso e impresos por el outbox.
 	svcContabilidad.ConOutbox(cola)
+	svcContabilidad.ConBackup(func(ctx context.Context, turnoID int64, frase registro.Secreto) error {
+		ruta, err := backups.Crear(ctx, backups.Config{
+			DirDatos: cfg.DirDatos, DirConfig: cfg.DirConfig,
+			DirSecretos: cfg.DirSecretos, DirBackups: cfg.DirBackups,
+		}, ini.clave, frase, turnoID)
+		if err != nil {
+			logger.Error("backup del Cierre Z falló", "turno_id", turnoID, "error", err)
+			return err
+		}
+		logger.Info("backup del Cierre Z creado", "turno_id", turnoID)
+		_ = ruta
+		return nil
+	})
 
 	// Pagos (T-PC1-23): CUITs de monotributo, cuentas de cobro Manual y terminal.
 	svcPagos := pagos.Nuevo(base, pagossqlite.NuevoRepositorio(base), pagosusuarios.Nuevo(ini.usuarios), reloj.Sistema{}, ini.auditoria).
