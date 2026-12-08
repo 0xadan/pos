@@ -2,6 +2,7 @@
   // Modal para consultar ventas recientes, buscar por número de ticket y
   // registrar devoluciones parciales o totales (anulaciones) con motivo y
   // PIN del Dueño (Alt+T; RF-33, RN-08, RN-15, RN-21, RN-22, HU-17, CP-41).
+  // Filtra por período y reimprime con el botón o P sobre la fila (RF-47).
   // Modo MODAL 'ignorar'; blindado contra ráfagas del lector con esDeRafaga.
   import { onMount } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
@@ -20,20 +21,25 @@
     parsearCantidadMilesimas,
     parsearCentavos,
   } from '../lib/dinero'
+  import { hoyLocal, periodoCompleto } from '../lib/fecha'
   import { api } from '../stores/sesion.svelte'
   import { esDeRafaga } from '../teclado/lectorDom'
+  import FiltroPeriodo from './FiltroPeriodo.svelte'
 
   let {
+    teclaReimprimir = 'P',
     onDevolucionRegistrada,
     onEnviandoChange,
     onCerrar,
   }: {
+    teclaReimprimir?: string
     onDevolucionRegistrada?: (res: ResultadoDevolucion) => void
     onEnviandoChange?: (enviando: boolean) => void
     onCerrar: () => void
   } = $props()
 
   const devolucionesApi = crearClienteDevoluciones(api)
+  const TOPE = 200
   const audio = crearAudioWeb()
 
   const fechaHora = new Intl.DateTimeFormat('es-AR', {
@@ -51,6 +57,9 @@
   let campoMotivo: HTMLInputElement | undefined = $state()
   let campoPin: HTMLInputElement | undefined = $state()
 
+  let desde = $state(hoyLocal())
+  let hasta = $state(hoyLocal())
+  let reimprimiendo = false
   let filtroTicket = $state('')
   let ventas = $state<VentaResumen[]>([])
   let ventaSeleccionadaId = $state<number | null>(null)
@@ -126,7 +135,45 @@
     return MENSAJE_GENERICO
   }
 
+  async function reimprimir(id: number): Promise<void> {
+    if (reimprimiendo || enviando) return
+    reimprimiendo = true
+    error = null
+    mensajeExito = null
+    try {
+      const r = await devolucionesApi.reimprimirVenta(id)
+      mensajeExito = `Reimpresión del ticket Nº ${r.numero_ticket} enviada.`
+    } catch (e) {
+      audio.error()
+      error = mensajeError(e)
+    } finally {
+      reimprimiendo = false
+    }
+  }
+
+  // El foco vuelve a la fila para que Enter no intente devolver.
+  function reimprimirDesdeBoton(id: number): void {
+    const fila = dialogo?.querySelector<HTMLElement>(`[data-venta-id="${id}"]`)
+    ;(fila ?? campoBuscar)?.focus()
+    void reimprimir(id)
+  }
+
   function alTeclearModal(ev: KeyboardEvent): void {
+    // P reimprime la venta de la fila con foco o la elegida; escrita en un campo no.
+    const t = ev.target
+    const enCampo = t instanceof HTMLTextAreaElement || (t instanceof HTMLInputElement && t.type !== 'checkbox')
+    const fila = t instanceof HTMLElement ? t.dataset.ventaId : undefined
+    const id = fila ? Number(fila) : detalle?.venta.id
+    if (
+      !enCampo &&
+      id !== undefined &&
+      ev.key.toUpperCase() === teclaReimprimir.toUpperCase() &&
+      !ev.ctrlKey && !ev.altKey && !ev.metaKey && !ev.repeat &&
+      !esDeRafaga(ev)
+    ) {
+      ev.preventDefault()
+      void reimprimir(id)
+    }
     if (esDeRafaga(ev)) {
       if (!enRafaga) {
         enRafaga = true
@@ -140,11 +187,23 @@
     }
   }
 
-  async function cargarLista(numeroTicket?: number | null): Promise<void> {
+  // Con número de ticket se busca en todas las fechas.
+  function listar(numeroTicket: number | null): Promise<VentaResumen[]> {
+    const filtro = numeroTicket === null ? { desde, hasta } : { numeroTicket }
+    return devolucionesApi.listarVentas({ ...filtro, limite: TOPE })
+  }
+
+  async function cargarLista(numeroTicket: number | null = null): Promise<void> {
+    if (numeroTicket === null && !periodoCompleto(desde, hasta)) {
+      ventas = []
+      cargandoLista = false
+      error = 'Completá las dos fechas.'
+      return
+    }
     cargandoLista = true
     error = null
     try {
-      ventas = await devolucionesApi.listarVentas({ numeroTicket: numeroTicket ?? null, limite: 25 })
+      ventas = await listar(numeroTicket)
     } catch (e) {
       audio.error()
       error = mensajeError(e)
@@ -293,7 +352,7 @@
       detalle = detActualizado
       reiniciarFormularioDevolucion(detActualizado)
       const nTicket = filtroTicket.trim() !== '' && /^[0-9]+$/.test(filtroTicket.trim()) ? Number(filtroTicket.trim()) : null
-      ventas = await devolucionesApi.listarVentas({ numeroTicket: nTicket, limite: 25 })
+      if (nTicket !== null || periodoCompleto(desde, hasta)) ventas = await listar(nTicket)
       mensajeExito = `Devolución registrada por ${formatearPantalla(res.devolucion.montoCentavos)}.`
       onDevolucionRegistrada?.(res)
     } catch (e) {
@@ -308,7 +367,7 @@
   export async function confirmar(): Promise<void> {
     if (enviando) return
     const activo = document.activeElement
-    if (activo === campoBuscar) {
+    if (activo === campoBuscar || (activo instanceof HTMLElement && activo.dataset.periodo !== undefined)) {
       await buscar()
       return
     }
@@ -368,6 +427,7 @@
     {/if}
 
     <div class="mt-4 flex flex-wrap items-end gap-3">
+      <FiltroPeriodo id="ventas" bind:desde bind:hasta />
       <div class="w-56">
         <label class="block text-sm font-medium text-slate-700" for="ventas-buscar-ticket">Buscar Nº de ticket</label>
         <input
@@ -407,14 +467,14 @@
             void cargarLista(null)
           }}
         >
-          Ver últimas
+          Quitar número
         </button>
       {/if}
     </div>
 
     <div class="mt-4 grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-hidden md:grid-cols-[20rem_minmax(0,1fr)]">
       <div class="flex min-h-0 flex-col overflow-hidden rounded-lg border border-slate-200">
-        <div class="border-b bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-600">Últimas ventas</div>
+        <div class="border-b bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-600">Ventas</div>
         <div class="min-h-0 flex-1 overflow-y-auto">
           {#if cargandoLista}
             <p class="px-4 py-6 text-center text-slate-500">Cargando ventas…</p>
@@ -448,6 +508,11 @@
                 </li>
               {/each}
             </ul>
+            {#if ventas.length >= TOPE}
+              <p class="border-t bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                Se ven las {TOPE} más recientes. Buscá por número o achicá las fechas.
+              </p>
+            {/if}
           {/if}
         </div>
       </div>
@@ -479,6 +544,16 @@
               >
                 {textoEstadoVenta(detalle.venta.estado)}
               </span>
+              <button
+                type="button"
+                data-testid="btn-reimprimir"
+                class="rounded-lg border border-slate-300 px-3 py-2 text-base font-semibold text-slate-800 disabled:opacity-60"
+                tabindex="-1"
+                disabled={enviando}
+                onclick={() => detalle && reimprimirDesdeBoton(detalle.venta.id)}
+              >
+                Reimprimir ({teclaReimprimir})
+              </button>
             </div>
 
             <dl class="grid grid-cols-3 gap-3 rounded-lg bg-slate-50 p-3 text-sm">

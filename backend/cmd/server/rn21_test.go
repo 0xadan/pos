@@ -292,6 +292,15 @@ func TestRN21_TablaCompletaPC1_19(t *testing.T) {
 			wantStatus: http.StatusCreated,
 		},
 		{
+			// RF-47: desde la consulta (Alt+T), sin PIN; la venta ya está anulada.
+			accion:      "TICKET_REIMPRESO",
+			requierePIN: false,
+			ejecutar: func(_ string) (int, []byte) {
+				return c.pedir("POST", fmt.Sprintf("/api/ventas/%d/reimprimir", ventaEfResp.Venta.ID), map[string]any{}, origin)
+			},
+			wantStatus: http.StatusAccepted,
+		},
+		{
 			accion:      "CAJON_ABIERTO",
 			requierePIN: true,
 			ejecutar: func(pin string) (int, []byte) {

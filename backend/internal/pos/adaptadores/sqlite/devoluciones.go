@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"time"
 
 	"pos/backend/internal/pos/dominio"
 	"pos/backend/internal/pos/servicio"
@@ -20,7 +21,12 @@ func (r *Repositorio) LeerVentaPorID(ctx context.Context, q db.Ejecutor, ventaID
 
 // ListarVentas devuelve ventas confirmadas, parcialmente devueltas o anuladas
 // ordenadas por fecha_hora DESC, id DESC, opcionalmente filtradas por numero_ticket.
-func (*Repositorio) ListarVentas(ctx context.Context, q db.Ejecutor, numeroTicket *int64, limite int) ([]servicio.VentaResumen, error) {
+func (r *Repositorio) ListarVentas(ctx context.Context, q db.Ejecutor, numeroTicket *int64, limite int) ([]servicio.VentaResumen, error) {
+	return r.ListarVentasEntre(ctx, q, nil, nil, numeroTicket, limite)
+}
+
+// ListarVentasEntre es ListarVentas acotado a [desde, hasta); nil es sin límite.
+func (*Repositorio) ListarVentasEntre(ctx context.Context, q db.Ejecutor, desde, hasta *time.Time, numeroTicket *int64, limite int) ([]servicio.VentaResumen, error) {
 	if limite <= 0 {
 		limite = 50
 	}
@@ -33,6 +39,14 @@ func (*Repositorio) ListarVentas(ctx context.Context, q db.Ejecutor, numeroTicke
 		LEFT JOIN cliente c ON c.id = v.cliente_id
 		WHERE v.estado IN ('Confirmada', 'DevueltaParcial', 'Anulada')`
 	var args []any
+	if desde != nil {
+		query += ` AND v.fecha_hora >= ?`
+		args = append(args, db.Fecha(*desde))
+	}
+	if hasta != nil {
+		query += ` AND v.fecha_hora < ?`
+		args = append(args, db.Fecha(*hasta))
+	}
 	if numeroTicket != nil {
 		query += ` AND v.numero_ticket = ?`
 		args = append(args, *numeroTicket)
@@ -104,6 +118,19 @@ func (*Repositorio) InsertarDevolucion(ctx context.Context, tx db.Ejecutor, d se
 		return 0, fmt.Errorf("guardar devolución: %w", err)
 	}
 	return res.LastInsertId()
+}
+
+// InsertarDevolucionItems guarda las líneas de una devolución (solo agregado).
+func (*Repositorio) InsertarDevolucionItems(ctx context.Context, tx db.Ejecutor, devolucionID int64, items []dominio.ItemADevolver, creado time.Time) error {
+	for _, it := range items {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO devolucion_item
+			(devolucion_id, item_venta_id, cantidad_milesimas, monto_centavos, created_at)
+			VALUES (?, ?, ?, ?, ?)`,
+			devolucionID, it.ItemID, int64(it.CantidadMilesimas), int64(it.MontoCentavos), db.Fecha(creado)); err != nil {
+			return fmt.Errorf("guardar línea de la devolución %d: %w", devolucionID, err)
+		}
+	}
+	return nil
 }
 
 // ListarDevolucionesDeVenta devuelve las devoluciones de una venta ordenadas por id ASC.

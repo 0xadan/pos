@@ -226,8 +226,13 @@ type Repositorio interface {
 	VentaParaTicket(ctx context.Context, q db.Ejecutor, ventaID int64) (*VentaTicket, error)
 	// LeerVentaPorID devuelve cualquier venta por ID con sus ítems activos, o nil si no existe.
 	LeerVentaPorID(ctx context.Context, q db.Ejecutor, ventaID int64) (*dominio.Venta, error)
-	// ListarVentas lista ventas confirmadas, parcialmente devueltas o anuladas.
-	ListarVentas(ctx context.Context, q db.Ejecutor, numeroTicket *int64, limite int) ([]VentaResumen, error)
+	// ListarVentasEntre lista ventas confirmadas, parcialmente devueltas o
+	// anuladas en [desde, hasta); nil es sin límite.
+	ListarVentasEntre(ctx context.Context, q db.Ejecutor, desde, hasta *time.Time, numeroTicket *int64, limite int) ([]VentaResumen, error)
+	// DatosInforme lee ventas, devoluciones de venta y rubros de [desde, hasta) (RF-64).
+	DatosInforme(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) (dominio.DatosInforme, error)
+	// InsertarDevolucionItems guarda las líneas de una devolución (solo agregado).
+	InsertarDevolucionItems(ctx context.Context, tx db.Ejecutor, devolucionID int64, items []dominio.ItemADevolver, creado time.Time) error
 	// ActualizarDevueltoItem actualiza devuelto_milesimas de un ítem (antes de anular la venta).
 	ActualizarDevueltoItem(ctx context.Context, tx db.Ejecutor, ventaID, itemID int64, devueltoMilesimas dinero.Milesimas) error
 	// InsertarDevolucion inserta una fila en devolucion (solo agregado) y devuelve su id.

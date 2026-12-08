@@ -4,6 +4,14 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- T-PC1-22: ya tenés el **informe de ventas** (`Alt+Z`), podés **consultar cualquier venta** (`Alt+T`) y reimprimirla, todo sin internet y sin PIN.
+  - **Informe (`Alt+Z`):** elegís el período (desde y hasta; por defecto, hoy) y ves cuatro pestañas, que cambiás con `←` y `→`: **Día** (tickets, ventas, devoluciones y neto de cada día), **Medio** (cuánto entró en efectivo, transferencia, QR, tarjeta y fiado), **Producto** y **Rubro** (cuánto vendiste de cada uno, con los descuentos y recargos repartidos).
+  - Los totales coinciden entre pestañas. Las señas y los envases no son ventas: van en un renglón aparte de Medio. Las ventas canceladas y las que quedan en espera no cuentan, y cada devolución resta el día en que la hiciste.
+  - Las devoluciones de ventas anteriores a esta versión no tienen detalle por producto: aparecen en el renglón **«Devoluciones sin detalle»**.
+  - **Descargar CSV:** baja a Descargas la pestaña que estás viendo. Se abre en la planilla con punto y coma, coma para los decimales y acentos bien. El período puede ser de hasta un año.
+  - **Consultar ventas (`Alt+T`):** ahora abre con las ventas de hoy. Filtrás por fechas o buscás un número de ticket (en ese caso busca en todo el historial). Muestra hasta 200 resultados.
+  - **Reimprimir:** en la lista, `P` o el botón reimprimen la venta elegida, sea de hoy o de hace meses. Sale con la línea «REIMPRESIÓN» y la fecha original, y queda en la auditoría. Si la impresora falla, la caja te dice que la reimprimas desde `Alt+T`.
+  - **Ayuda `H`:** `Alt+Z` figura habilitada.
 - T-PC1-21: ya tenés la pantalla **Compras** (enlace en la caja), sin internet.
   - **Nueva compra:** elegís proveedor, escaneás o buscás cada producto y cargás cantidad y costo, por unidad, por pack o por kg. Al guardar se actualizan el costo y su historial; el precio de venta no cambia.
   - Si el código no existe, lo creás ahí mismo sin perder lo cargado. Si repetís el número de comprobante de un proveedor, te avisa y podés guardarla igual o volver.

@@ -29,6 +29,7 @@
   import ModalPesable from '../components/ModalPesable.svelte'
   import ModalProductoRapido from '../components/ModalProductoRapido.svelte'
   import ModalEtiquetas from '../components/ModalEtiquetas.svelte'
+  import ModalInformeVentas from '../components/ModalInformeVentas.svelte'
   import ModalReimprimirCierre from '../components/ModalReimprimirCierre.svelte'
   import ModalSenaEnvase, { type ModoModalSenaEnvase } from '../components/ModalSenaEnvase.svelte'
   import PanelBusqueda from '../components/PanelBusqueda.svelte'
@@ -189,6 +190,8 @@
   let modalAjusteRef: { confirmar(): Promise<void> } | undefined = $state()
   let modalAbrirCajonAbierto = $state(false)
   let modalAbrirCajonRef: { confirmar(): Promise<void> } | undefined = $state()
+  let modalInformeAbierto = $state(false)
+  let modalInformeRef: { confirmar(): Promise<void> } | undefined = $state()
   let modalConsultarVentasAbierto = $state(false)
   let modalConsultarVentasRef: { confirmar(): Promise<void> } | undefined = $state()
   let modalSenaEnvase = $state<ModoModalSenaEnvase | null>(null)
@@ -221,6 +224,7 @@
       modalAbrirCajonAbierto ||
       modalConsultarVentasAbierto ||
       modalSenaEnvase !== null ||
+      modalInformeAbierto ||
       modalEtiquetasAbierto,
   )
   const tipoModal: TipoModal | null = $derived(
@@ -243,6 +247,7 @@
                 modalAjuste !== null ||
                 modalAbrirCajonAbierto ||
                 modalConsultarVentasAbierto ||
+                modalInformeAbierto ||
                 modalSenaEnvase !== null
               ? 'ignorar'
               : null,
@@ -407,6 +412,7 @@
       modalAbrirCajonAbierto ||
       modalConsultarVentasAbierto ||
       modalSenaEnvase !== null ||
+      modalInformeAbierto ||
       modalEtiquetasAbierto
     )
   }
@@ -436,6 +442,7 @@
       modalAjuste !== null ||
       modalAbrirCajonAbierto ||
       modalConsultarVentasAbierto ||
+      modalInformeAbierto ||
       modalSenaEnvase !== null
     ) {
       audio.error()
@@ -1137,6 +1144,17 @@
     modalConsultarVentasAbierto = false
   }
 
+  function abrirModalInforme(): void {
+    if (modalAbierto) return
+    avisoCaja = null
+    modalInformeAbierto = true
+  }
+
+  function cerrarModalInforme(): void {
+    modalInformeAbierto = false
+    enfocarCampo()
+  }
+
   function abrirModalEtiquetas(): void {
     if (modalAbierto) return
     avisoCaja = null
@@ -1179,6 +1197,7 @@
 
   function cancelarModalActivo(): void {
     if (modalEtiquetasAbierto) cerrarModalEtiquetas()
+    else if (modalInformeAbierto) cerrarModalInforme()
     else if (modalAjuste !== null) cerrarModalAjuste()
     else if (modalAbrirCajonAbierto) cerrarModalCajon()
     else if (modalConsultarVentasAbierto) cerrarModalConsultarVentas()
@@ -1199,6 +1218,7 @@
 
   async function confirmarModalActivo(): Promise<void> {
     if (modalEtiquetasAbierto) await modalEtiquetasRef?.confirmar()
+    else if (modalInformeAbierto) await modalInformeRef?.confirmar()
     else if (modalAjuste !== null) await modalAjusteRef?.confirmar()
     else if (modalAbrirCajonAbierto) await modalAbrirCajonRef?.confirmar()
     else if (modalConsultarVentasAbierto) await modalConsultarVentasRef?.confirmar()
@@ -1334,6 +1354,7 @@
     else if (accion === 'abrir_cajon') abrirModalCajon()
     else if (accion === 'abrir_consultar_ventas') abrirModalConsultarVentas()
     else if (accion === 'abrir_etiquetas') abrirModalEtiquetas()
+    else if (accion === 'abrir_informe_ventas') abrirModalInforme()
     else if (accion === 'descartar_etiqueta') void modalEtiquetasRef?.descartarEnFoco()
     else if (accion === 'proveedor_anterior' || accion === 'cierre_anterior') modalCajaRef?.moverSeleccion?.(-1)
     else if (accion === 'proveedor_siguiente' || accion === 'cierre_siguiente') modalCajaRef?.moverSeleccion?.(1)
@@ -1974,6 +1995,7 @@
 {#if modalConsultarVentasAbierto}
   <ModalConsultarVentas
     bind:this={modalConsultarVentasRef}
+    teclaReimprimir={teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'reimprimir_ultimo') ?? 'P') : 'P'}
     onEnviandoChange={(v) => (operandoDevoluciones = v)}
     onCerrar={cerrarModalConsultarVentas}
   />
@@ -1993,6 +2015,10 @@
       onLimpiarError={() => ticket.limpiarEntrada()}
     />
   {/key}
+{/if}
+
+{#if modalInformeAbierto}
+  <ModalInformeVentas bind:this={modalInformeRef} onCerrar={cerrarModalInforme} />
 {/if}
 
 {#if modalEtiquetasAbierto}

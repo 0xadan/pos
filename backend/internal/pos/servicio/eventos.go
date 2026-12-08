@@ -33,5 +33,6 @@ type payloadTicket struct {
 	NumeroTicket  int64     `json:"numero_ticket"`
 	DispositivoID int64     `json:"dispositivo_id"`
 	Reimpresion   bool      `json:"reimpresion"`
+	DesdeConsulta bool      `json:"desde_consulta,omitempty"` // pedida desde Alt+T
 	VenceEn       time.Time `json:"vence_en"`
 }

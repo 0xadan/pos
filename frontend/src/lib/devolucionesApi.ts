@@ -89,7 +89,13 @@ export interface ResultadoDevolucion {
 
 export interface ClienteDevolucionesApi {
   abrirCajon(pin: string): Promise<{ abierto: boolean }>
-  listarVentas(op?: { numeroTicket?: number | null; limite?: number }): Promise<VentaResumen[]>
+  listarVentas(op?: {
+    desde?: string
+    hasta?: string
+    numeroTicket?: number | null
+    limite?: number
+  }): Promise<VentaResumen[]>
+  reimprimirVenta(id: number): Promise<{ numero_ticket: number }>
   detalleVenta(id: number): Promise<DetalleVenta>
   registrarDevolucion(ventaId: number, p: PedidoDevolucionVenta): Promise<ResultadoDevolucion>
   devolverSenaEnvase(p: PedidoDevolverSenaEnvase): Promise<ResultadoDevolucion>
@@ -197,6 +203,8 @@ export function crearClienteDevoluciones(api: Api): ClienteDevolucionesApi {
 
     async listarVentas(op = {}) {
       const params = new URLSearchParams()
+      if (op.desde) params.set('desde', op.desde)
+      if (op.hasta) params.set('hasta', op.hasta)
       if (op.numeroTicket !== undefined && op.numeroTicket !== null) {
         if (!Number.isSafeInteger(op.numeroTicket) || op.numeroTicket <= 0) {
           throw new ErrorApi('datos_invalidos', 'El número de ticket no es válido.', 0)
@@ -224,6 +232,13 @@ export function crearClienteDevoluciones(api: Api): ClienteDevolucionesApi {
         remanenteCentavos: v.remanente_centavos,
         estado: v.estado,
       }))
+    },
+
+    async reimprimirVenta(id) {
+      if (!Number.isSafeInteger(id) || id <= 0) {
+        throw new ErrorApi('datos_invalidos', 'Esa venta no es válida.', 0)
+      }
+      return api.pedir<{ numero_ticket: number }>('POST', `/api/ventas/${id}/reimprimir`)
     },
 
     async detalleVenta(id) {

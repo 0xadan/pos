@@ -88,7 +88,7 @@ Dependencias entre etapas: cada tarea supone hechas todas las anteriores de la l
   *Acepta:* CP-13 y un aumento del 10% que deja historial y etiquetas en cola.
 - [x] **T-PC1-21 Compras manuales.** `COMPRA` y `COMPRA_ITEM`; la carga actualiza costo, marca "costo real" y deja historial (RF-65).
   *Acepta:* CP-32.
-- [ ] **T-PC1-22 Consultar ventas e informe básico.** `Alt+T` (buscar, reimprimir, devolver desde T-PC1-19) y `Alt+Z` con informe por día, medio, producto y rubro, exportable a CSV (RF-64).
+- [x] **T-PC1-22 Consultar ventas e informe básico.** `Alt+T` (buscar, reimprimir, devolver desde T-PC1-19) y `Alt+Z` con informe por día, medio, producto y rubro, exportable a CSV (RF-64).
   *Acepta:* CP-42.
 - [ ] **T-PC1-23 Cuentas de cobro y medios en modo Manual.** `CUIT_MONOTRIBUTO` mínimo (CUIT y razón social), `CUENTA_COBRO` tipo `MANUAL`, puerto `TerminalTarjeta` con adaptador Manual (marca, cuotas, cupón, lote; recargo por cuotas), Transferencia y QR confirmados a mano (RF-07 parte PC-1, RF-53, RF-77), pagos mixtos con todos los medios, arqueo por cuenta y conciliación por lote.
   *Acepta:* CP-39, escenarios de HU-16 y una venta con tarjeta que se concilia en el cierre.

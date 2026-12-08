@@ -8,9 +8,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 
 	"pos/backend/internal/catalogo/dominio"
+	"pos/backend/internal/shared/csvseguro"
 	"pos/backend/internal/shared/db"
 )
 
@@ -216,26 +216,6 @@ func (s *Servicio) ImportarStarPOS(ctx context.Context, csvBytes []byte, opts do
 	return resumen, nil
 }
 
-// sanitizarCeldaCSV neutraliza disparadores de fórmulas en hojas de cálculo
-// (CWE-1236) anteponiendo "'" cuando la celda comienza con '=', '+', '-', '@',
-// '\t' o '\r' (incluyendo espacios iniciales antes de '=', '+', '-', '@').
-func sanitizarCeldaCSV(s string) string {
-	if s == "" {
-		return s
-	}
-	if s[0] == '\t' || s[0] == '\r' {
-		return "'" + s
-	}
-	recortado := strings.TrimLeftFunc(s, unicode.IsSpace)
-	if recortado != "" {
-		switch recortado[0] {
-		case '=', '+', '-', '@':
-			return "'" + s
-		}
-	}
-	return s
-}
-
 // ExportarResumenStarPOSCSV genera un CSV UTF-8 con los totales del resumen y
 // la tabla uniforme de detalle por fila (RF-49, CP-12).
 func ExportarResumenStarPOSCSV(res dominio.ResumenImportacion) ([]byte, error) {
@@ -250,8 +230,8 @@ func ExportarResumenStarPOSCSV(res dominio.ResumenImportacion) ([]byte, error) {
 			"advertencias", "duplicados", "errores", "categorias_a_crear", "categorias_creadas", "nota",
 		},
 		{
-			sanitizarCeldaCSV(res.Formato.Codificacion),
-			sanitizarCeldaCSV(res.Formato.Separador),
+			csvseguro.Celda(res.Formato.Codificacion),
+			csvseguro.Celda(res.Formato.Separador),
 			strconv.Itoa(tot.Leidos),
 			strconv.Itoa(tot.Importados),
 			strconv.Itoa(tot.Actualizados),
@@ -263,8 +243,8 @@ func ExportarResumenStarPOSCSV(res dominio.ResumenImportacion) ([]byte, error) {
 			strconv.Itoa(tot.Advertencias),
 			strconv.Itoa(tot.Duplicados),
 			strconv.Itoa(tot.Errores),
-			sanitizarCeldaCSV(strings.Join(tot.CategoriasACrear, " | ")),
-			sanitizarCeldaCSV(strings.Join(tot.CategoriasCreadas, " | ")),
+			csvseguro.Celda(strings.Join(tot.CategoriasACrear, " | ")),
+			csvseguro.Celda(strings.Join(tot.CategoriasCreadas, " | ")),
 			"",
 		},
 		{
@@ -283,21 +263,21 @@ func ExportarResumenStarPOSCSV(res dominio.ResumenImportacion) ([]byte, error) {
 	for _, d := range res.Detalle {
 		rec := []string{
 			strconv.Itoa(d.Fila),
-			sanitizarCeldaCSV(string(d.Resultado)),
+			csvseguro.Celda(string(d.Resultado)),
 			strconv.FormatBool(d.Renumerado),
 			strconv.FormatBool(d.Advertencia),
-			sanitizarCeldaCSV(d.ReferenciaOriginal),
-			sanitizarCeldaCSV(d.ReferenciaFinal),
-			sanitizarCeldaCSV(d.BarraOriginal),
-			sanitizarCeldaCSV(d.BarraFinal),
-			sanitizarCeldaCSV(d.Nombre),
-			sanitizarCeldaCSV(d.TipoCSV),
-			sanitizarCeldaCSV(d.TipoFinal),
-			sanitizarCeldaCSV(d.Categoria),
-			sanitizarCeldaCSV(d.Marca),
+			csvseguro.Celda(d.ReferenciaOriginal),
+			csvseguro.Celda(d.ReferenciaFinal),
+			csvseguro.Celda(d.BarraOriginal),
+			csvseguro.Celda(d.BarraFinal),
+			csvseguro.Celda(d.Nombre),
+			csvseguro.Celda(d.TipoCSV),
+			csvseguro.Celda(d.TipoFinal),
+			csvseguro.Celda(d.Categoria),
+			csvseguro.Celda(d.Marca),
 			strconv.FormatInt(int64(d.PrecioCentavos), 10),
 			strconv.FormatInt(int64(d.CostoCentavos), 10),
-			sanitizarCeldaCSV(d.Mensaje),
+			csvseguro.Celda(d.Mensaje),
 		}
 		if err := w.Write(rec); err != nil {
 			return nil, fmt.Errorf("exportar resumen CSV: %w", err)

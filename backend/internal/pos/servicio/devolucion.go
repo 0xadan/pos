@@ -209,6 +209,9 @@ func (s *Servicio) RegistrarDevolucion(ctx context.Context, p DevolverVentaPedid
 			return err
 		}
 		dev.ID = devID
+		if err := s.repo.InsertarDevolucionItems(ctx, tx, devID, res.Items, ahora); err != nil {
+			return err
+		}
 
 		if err := s.devoluciones.RegistrarDevolucion(ctx, tx, RegistroDevolucion{
 			DevolucionID:  devID,
@@ -413,13 +416,23 @@ func (s *Servicio) DevolverSenaEnvaseSinTicket(ctx context.Context, p DevolverSe
 }
 
 // ListarVentas devuelve las últimas ventas confirmadas/devueltas/anuladas
-// para el historial mínimo de caja (Alt+T).
+// para el historial de caja (Alt+T).
 func (s *Servicio) ListarVentas(ctx context.Context, numeroTicket *int64, limite int) ([]VentaResumen, error) {
+	return s.ListarVentasDelPeriodo(ctx, "", "", numeroTicket, limite)
+}
+
+// ListarVentasDelPeriodo es ListarVentas acotado a días locales "AAAA-MM-DD",
+// ambos incluidos y opcionales (RF-47).
+func (s *Servicio) ListarVentasDelPeriodo(ctx context.Context, desde, hasta string, numeroTicket *int64, limite int) ([]VentaResumen, error) {
 	if _, err := dispositivoDe(ctx); err != nil {
 		return nil, err
 	}
 	if numeroTicket != nil && *numeroTicket <= 0 {
 		return nil, dominio.DatosInvalidos("El número de ticket tiene que ser mayor a 0.")
+	}
+	ini, fin, err := rangoDias(desde, hasta)
+	if err != nil {
+		return nil, err
 	}
 	if limite <= 0 {
 		limite = 50
@@ -428,9 +441,9 @@ func (s *Servicio) ListarVentas(ctx context.Context, numeroTicket *int64, limite
 		limite = 200
 	}
 	var salida []VentaResumen
-	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+	err = s.base.EnLectura(ctx, func(q db.Ejecutor) error {
 		var err error
-		salida, err = s.repo.ListarVentas(ctx, q, numeroTicket, limite)
+		salida, err = s.repo.ListarVentasEntre(ctx, q, ini, fin, numeroTicket, limite)
 		return err
 	})
 	if err != nil {

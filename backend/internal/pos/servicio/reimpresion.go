@@ -21,12 +21,45 @@ type detalleTicketReimpreso struct {
 }
 
 // ReimprimirUltimo pide reimprimir el ticket de la última venta Confirmada del
-// dispositivo, de cualquier turno (P, RF-47). En una transacción audita
-// TICKET_REIMPRESO sin PIN (RN-21) y publica TicketImpresionPedida con
-// reimpresion = true y vence_en = ahora + VentanaTicket (la ventana corre desde
-// que se pidió, no desde la venta); después del commit despierta al worker.
-// No depende de impresion_modo ni toca el ticket en curso.
+// dispositivo, de cualquier turno (P, RF-47). No toca el ticket en curso.
 func (s *Servicio) ReimprimirUltimo(ctx context.Context) (ResultadoReimpresion, error) {
+	return s.reimprimir(ctx, false, func(tx db.Ejecutor, dispositivoID int64) (*dominio.Venta, error) {
+		v, err := s.repo.UltimaConfirmada(ctx, tx, dispositivoID)
+		if err == nil && v == nil {
+			return nil, dominio.ErrSinTicketReimprimir
+		}
+		return v, err
+	})
+}
+
+// ReimprimirVenta pide reimprimir el ticket de cualquier venta que haya sido
+// confirmada, aunque después se haya devuelto (Alt+T, RF-47).
+func (s *Servicio) ReimprimirVenta(ctx context.Context, ventaID int64) (ResultadoReimpresion, error) {
+	return s.reimprimir(ctx, true, func(tx db.Ejecutor, _ int64) (*dominio.Venta, error) {
+		v, err := s.repo.LeerVentaPorID(ctx, tx, ventaID)
+		switch {
+		case err != nil:
+			return nil, err
+		case v == nil:
+			return nil, dominio.ErrNoExiste
+		case !tieneTicket(v.Estado):
+			return nil, dominio.ErrVentaNoReimprimible
+		}
+		return v, nil
+	})
+}
+
+// tieneTicket indica si la venta fue confirmada alguna vez.
+func tieneTicket(e dominio.EstadoVenta) bool {
+	return e == dominio.VentaConfirmada || e == dominio.VentaDevueltaParcial || e == dominio.VentaAnulada
+}
+
+// reimprimir, en una transacción, audita TICKET_REIMPRESO sin PIN (RN-21) y
+// publica TicketImpresionPedida con vence_en = ahora + VentanaTicket (la ventana
+// corre desde que se pidió, no desde la venta); después del commit despierta al
+// worker. No depende de impresion_modo.
+func (s *Servicio) reimprimir(ctx context.Context, desdeConsulta bool,
+	buscar func(tx db.Ejecutor, dispositivoID int64) (*dominio.Venta, error)) (ResultadoReimpresion, error) {
 	disp, err := dispositivoDe(ctx)
 	if err != nil {
 		return ResultadoReimpresion{}, err
@@ -36,12 +69,9 @@ func (s *Servicio) ReimprimirUltimo(ctx context.Context) (ResultadoReimpresion, 
 	}
 	var res ResultadoReimpresion
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
-		v, err := s.repo.UltimaConfirmada(ctx, tx, disp.ID)
+		v, err := buscar(tx, disp.ID)
 		if err != nil {
 			return err
-		}
-		if v == nil {
-			return dominio.ErrSinTicketReimprimir
 		}
 		operador, err := s.repo.DuenoConPIN(ctx, tx)
 		if err != nil {
@@ -64,6 +94,7 @@ func (s *Servicio) ReimprimirUltimo(ctx context.Context) (ResultadoReimpresion, 
 			NumeroTicket:  v.NumeroTicket,
 			DispositivoID: disp.ID,
 			Reimpresion:   true,
+			DesdeConsulta: desdeConsulta,
 			VenceEn:       s.ahora().Add(VentanaTicket),
 		}); err != nil {
 			return err

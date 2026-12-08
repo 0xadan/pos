@@ -106,7 +106,7 @@ func (m *manejador) listarVentas(w http.ResponseWriter, r *http.Request) {
 		limite = int(l)
 	}
 
-	ventas, err := m.svc.ListarVentas(r.Context(), numPtr, limite)
+	ventas, err := m.svc.ListarVentasDelPeriodo(r.Context(), q.Get("desde"), q.Get("hasta"), numPtr, limite)
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return

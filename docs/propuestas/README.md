@@ -25,3 +25,5 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0011 | Devoluciones de señas/envases sin ticket (`7.2` / `RF-35`) y tecla `G` sin turno abierto (sec. `5`) | aprobada (2026-12-07) | T-PC1-19 |
 | 0012 | Etiquetas por precio manual, columnas de `COLA_ETIQUETA` y margen (RF-13, RF-40, 7.2) | aprobada (2026-12-07) | T-PC1-20 |
 | 0013 | Clave idempotente de la compra en 7.2 (`COMPRA.clave_solicitud`) | aprobada y aplicada (2026-12-07) | T-PC1-21 |
+| 0014 | El aviso de falla al reimprimir desde `Alt+T` (RN-13) | aprobada en contenido (2026-12-07); pendiente de aplicar | T-PC1-22 |
+| 0015 | Líneas de cada devolución en el modelo de datos (7.2 `DEVOLUCION_ITEM`) | aprobada en contenido (2026-12-07); pendiente de aplicar | T-PC1-22 |

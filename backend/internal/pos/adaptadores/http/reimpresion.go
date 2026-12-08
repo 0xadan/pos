@@ -2,7 +2,9 @@ package http
 
 import (
 	"net/http"
+	"strconv"
 
+	"pos/backend/internal/pos/dominio"
 	"pos/backend/internal/shared/servidor"
 )
 
@@ -14,6 +16,21 @@ type respuestaReimprimir struct {
 // RF-47). La impresión es asíncrona (outbox): 202 = pedida, no impresa.
 func (m *manejador) reimprimirUltimo(w http.ResponseWriter, r *http.Request) {
 	res, err := m.svc.ReimprimirUltimo(r.Context())
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusAccepted, respuestaReimprimir{NumeroTicket: res.NumeroTicket})
+}
+
+// reimprimirVenta pide la reimpresión de una venta desde la consulta (Alt+T, RF-47).
+func (m *manejador) reimprimirVenta(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		m.responderFallo(w, r, dominio.DatosInvalidos("Esa venta no es válida."))
+		return
+	}
+	res, err := m.svc.ReimprimirVenta(r.Context(), id)
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return

@@ -422,7 +422,7 @@ test('modos: H abre la ayuda generada del mapa; tecla no disponible avisa', asyn
   await expect(fila('retiro')).not.toContainText('Próximamente')
   await expect(fila('recargo')).toContainText('Recargo')
   await expect(fila('recargo')).not.toContainText('Próximamente')
-  await expect(fila('reportes')).toContainText('Próximamente')
+  await expect(fila('reportes')).not.toContainText('Próximamente')
   await expect(fila('alternar_factura')).toContainText('Desde PC-3')
   await expect(fila('cambiar_usuario')).toContainText('Desde PC-4')
   await expect(fila('stock_articulo')).toContainText('Desde PC-6')
@@ -465,8 +465,9 @@ test('modos: H abre la ayuda generada del mapa; tecla no disponible avisa', asyn
   await page.keyboard.press('Alt+v')
   await expect(ayuda).toHaveCount(0)
 
-  // Alt+Z (reportes, T-PC1-22) todavía no existe (hasta T-PC1-18 el ejemplo era E).
-  await page.keyboard.press('Alt+z')
+  // C (factura, PC-3) todavía no existe (T-PC1-22: Alt+Z ya está).
+  await pausaHumana(page)
+  await page.keyboard.press('c')
   await expect(page.getByText(TXT_NO_DISPONIBLE)).toBeVisible()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')

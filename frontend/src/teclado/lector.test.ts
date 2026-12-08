@@ -250,6 +250,9 @@ describe('lector: modales nuevos de T-PC1-19 ignoran ráfagas (RF-27, RN-15)', (
     { nombre: 'abrir_cajon (G) sin turno', tipoModal: 'ignorar', turno: 'sin_turno' },
     { nombre: 'consultar_ventas (Alt+T) con turno', tipoModal: 'ignorar', turno: 'abierto' },
     { nombre: 'consultar_ventas (Alt+T) sin turno', tipoModal: 'ignorar', turno: 'sin_turno' },
+    // T-PC1-22 (RF-64): el informe también ignora el lector.
+    { nombre: 'informe de ventas (Alt+Z) con turno', tipoModal: 'ignorar', turno: 'abierto' },
+    { nombre: 'informe de ventas (Alt+Z) sin turno', tipoModal: 'ignorar', turno: 'sin_turno' },
     { nombre: 'sena_envase (+ Seña / + Envase / Devolver)', tipoModal: 'ignorar', turno: 'abierto' },
   ]
 

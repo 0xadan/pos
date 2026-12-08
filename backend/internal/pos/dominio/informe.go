@@ -1,0 +1,328 @@
+package dominio
+
+import (
+	"cmp"
+	"slices"
+	"time"
+
+	"pos/backend/internal/shared/dinero"
+)
+
+// Informe básico de ventas (RF-64).
+const (
+	// MedioSenasEnvases es el renglón que descuenta de los medios lo cobrado
+	// por señas y envases, que no son ventas (RF-35).
+	MedioSenasEnvases MedioPago = "SENAS_ENVASES"
+
+	NombreSinRubro               = "Sin rubro"
+	NombreDevolucionesSinDetalle = "Devoluciones sin detalle"
+)
+
+// DatosInforme son los registros del período, ya filtrados por fecha.
+type DatosInforme struct {
+	Zona         *time.Location
+	Ventas       []VentaInforme
+	Devoluciones []DevolucionInforme // solo las de tipo VENTA
+	Rubros       map[int64]string
+}
+
+// VentaInforme es una venta con sus pagos aprobados, sin el vuelto.
+type VentaInforme struct {
+	Venta Venta
+	Pagos []TramoDevolucion
+}
+
+// DevolucionInforme es una devolución; sin Lineas si es anterior a la migración 0012.
+type DevolucionInforme struct {
+	FechaHora     time.Time
+	MontoCentavos dinero.Centavos
+	Lineas        []LineaDevolucionInforme
+	Tramos        []TramoDevolucion
+}
+
+// LineaDevolucionInforme es un ítem devuelto.
+type LineaDevolucionInforme struct {
+	Tipo              TipoItem
+	ProductoID        *int64
+	RubroID           *int64
+	Descripcion       string
+	CantidadMilesimas dinero.Milesimas
+	UnidadesPorPack   int64
+	MontoCentavos     dinero.Centavos
+}
+
+// Informe tiene los totales y las cuatro vistas, todas con el mismo neto (CP-42).
+type Informe struct {
+	Tickets              int
+	VentasCentavos       dinero.Centavos
+	DevolucionesCentavos dinero.Centavos
+	NetoCentavos         dinero.Centavos
+	Dias                 []FilaDiaInforme
+	Medios               []FilaMedioInforme
+	Productos            []FilaProductoInforme
+	Rubros               []FilaRubroInforme
+}
+
+// FilaDiaInforme resume un día local ("AAAA-MM-DD").
+type FilaDiaInforme struct {
+	Fecha                string
+	Tickets              int
+	VentasCentavos       dinero.Centavos
+	DevolucionesCentavos dinero.Centavos
+	NetoCentavos         dinero.Centavos
+}
+
+// FilaMedioInforme es lo cobrado menos lo reintegrado por un medio.
+type FilaMedioInforme struct {
+	Medio         MedioPago
+	MontoCentavos dinero.Centavos
+}
+
+// FilaProductoInforme es lo vendido neto de un producto, en unidades o kilos.
+type FilaProductoInforme struct {
+	ProductoID        *int64
+	Nombre            string
+	CantidadMilesimas dinero.Milesimas
+	Unidad            string // "u" o "kg"; vacío en las devoluciones sin detalle
+	MontoCentavos     dinero.Centavos
+}
+
+// FilaRubroInforme es lo vendido neto de un rubro.
+type FilaRubroInforme struct {
+	RubroID       *int64
+	Nombre        string
+	MontoCentavos dinero.Centavos
+}
+
+// claveInforme agrupa productos y rubros: por ID, por descripción si no hay ID,
+// o en el renglón de devoluciones sin detalle.
+type claveInforme struct {
+	id         int64
+	nombre     string
+	sinDetalle bool
+}
+
+type acumInforme struct {
+	inf       Informe
+	dias      map[string]*FilaDiaInforme
+	medios    map[MedioPago]dinero.Centavos
+	productos map[claveInforme]*FilaProductoInforme
+	rubros    map[claveInforme]*FilaRubroInforme
+	nombres   map[int64]string
+	err       error // primer desborde
+}
+
+func (a *acumInforme) sumar(dst *dinero.Centavos, v dinero.Centavos) {
+	s, err := sumarCentavos(*dst, v)
+	if err != nil {
+		a.err = cmp.Or(a.err, err)
+		return
+	}
+	*dst = s
+}
+
+func (a *acumInforme) medio(m MedioPago, v dinero.Centavos) {
+	total := a.medios[m]
+	a.sumar(&total, v)
+	a.medios[m] = total
+}
+
+func (a *acumInforme) dia(fecha string, tickets int, ventas, devoluciones dinero.Centavos) {
+	if tickets == 0 && ventas == 0 && devoluciones == 0 {
+		return
+	}
+	f := a.dias[fecha]
+	if f == nil {
+		f = &FilaDiaInforme{Fecha: fecha}
+		a.dias[fecha] = f
+	}
+	f.Tickets += tickets
+	a.inf.Tickets += tickets
+	for _, dst := range []*dinero.Centavos{&f.VentasCentavos, &a.inf.VentasCentavos} {
+		a.sumar(dst, ventas)
+	}
+	for _, dst := range []*dinero.Centavos{&f.DevolucionesCentavos, &a.inf.DevolucionesCentavos} {
+		a.sumar(dst, devoluciones)
+	}
+	for _, dst := range []*dinero.Centavos{&f.NetoCentavos, &a.inf.NetoCentavos} {
+		a.sumar(dst, ventas-devoluciones)
+	}
+}
+
+// mercaderia suma (o resta, con valores negativos) en producto y rubro.
+func (a *acumInforme) mercaderia(tipo TipoItem, productoID, rubroID *int64, desc string, cant dinero.Milesimas, unidadesPorPack int64, monto dinero.Centavos) {
+	unidades, err := dinero.MultiplicarDividir(int64(cant), max(unidadesPorPack, 1), 1)
+	if err != nil {
+		a.err = cmp.Or(a.err, err)
+		return
+	}
+
+	clave := claveInforme{nombre: desc}
+	if productoID != nil {
+		clave = claveInforme{id: *productoID}
+	}
+	p := a.producto(clave, productoID, desc)
+	p.CantidadMilesimas += dinero.Milesimas(unidades)
+	p.Unidad = "u"
+	if tipo == ItemPesable {
+		p.Unidad = "kg"
+	}
+	a.sumar(&p.MontoCentavos, monto)
+
+	clave, nombre := claveInforme{}, NombreSinRubro
+	var id *int64
+	if rubroID != nil {
+		if n, ok := a.nombres[*rubroID]; ok {
+			clave, nombre, id = claveInforme{id: *rubroID}, n, rubroID
+		}
+	}
+	a.sumar(&a.rubro(clave, id, nombre).MontoCentavos, monto)
+}
+
+func (a *acumInforme) producto(clave claveInforme, id *int64, nombre string) *FilaProductoInforme {
+	f := a.productos[clave]
+	if f == nil {
+		f = &FilaProductoInforme{ProductoID: id, Nombre: nombre}
+		a.productos[clave] = f
+	}
+	return f
+}
+
+func (a *acumInforme) rubro(clave claveInforme, id *int64, nombre string) *FilaRubroInforme {
+	f := a.rubros[clave]
+	if f == nil {
+		f = &FilaRubroInforme{RubroID: id, Nombre: nombre}
+		a.rubros[clave] = f
+	}
+	return f
+}
+
+func esSenaOEnvase(t TipoItem) bool { return t == ItemSena || t == ItemEnvase }
+
+func (a *acumInforme) venta(v VentaInforme, fecha string) error {
+	switch v.Venta.Estado {
+	case VentaConfirmada, VentaDevueltaParcial, VentaAnulada:
+	default:
+		return nil
+	}
+	valores, err := ProrratearItemsVenta(&v.Venta)
+	if err != nil {
+		return err
+	}
+	porID := make(map[int64]ItemVenta, len(v.Venta.Items))
+	for _, it := range v.Venta.Items {
+		porID[it.ID] = it
+	}
+
+	tickets := 0
+	var total dinero.Centavos
+	for _, val := range valores {
+		if esSenaOEnvase(val.Tipo) {
+			a.medio(MedioSenasEnvases, -val.ValorTotalCentavos)
+			continue
+		}
+		it := porID[val.ItemID]
+		tickets = 1
+		a.sumar(&total, val.ValorTotalCentavos)
+		a.mercaderia(it.Tipo, it.ProductoID, it.RubroID, it.Descripcion, it.CantidadMilesimas, it.UnidadesPorPack, val.ValorTotalCentavos)
+	}
+	for _, p := range v.Pagos {
+		a.medio(p.Medio, p.MontoCentavos)
+	}
+	a.dia(fecha, tickets, total, 0)
+	return nil
+}
+
+func (a *acumInforme) devolucion(d DevolucionInforme, fecha string) {
+	var total dinero.Centavos
+	resto := d.MontoCentavos // lo que las líneas no explican
+	for _, l := range d.Lineas {
+		a.sumar(&resto, -l.MontoCentavos)
+		if esSenaOEnvase(l.Tipo) {
+			a.medio(MedioSenasEnvases, l.MontoCentavos)
+			continue
+		}
+		a.sumar(&total, l.MontoCentavos)
+		a.mercaderia(l.Tipo, l.ProductoID, l.RubroID, l.Descripcion, -l.CantidadMilesimas, l.UnidadesPorPack, -l.MontoCentavos)
+	}
+	if resto != 0 {
+		clave := claveInforme{sinDetalle: true}
+		a.sumar(&total, resto)
+		a.sumar(&a.producto(clave, nil, NombreDevolucionesSinDetalle).MontoCentavos, -resto)
+		a.sumar(&a.rubro(clave, nil, NombreDevolucionesSinDetalle).MontoCentavos, -resto)
+	}
+	for _, t := range d.Tramos {
+		a.medio(t.Medio, -t.MontoCentavos)
+	}
+	a.dia(fecha, 0, 0, total)
+}
+
+// ArmarInforme calcula el informe de ventas (RF-64). Producto y rubro usan el
+// valor con ajustes prorrateados (RN-08); las devoluciones restan en su fecha.
+// Señas y envases no son ventas (RF-35).
+func ArmarInforme(d DatosInforme) (Informe, error) {
+	a := &acumInforme{
+		dias:      map[string]*FilaDiaInforme{},
+		medios:    map[MedioPago]dinero.Centavos{},
+		productos: map[claveInforme]*FilaProductoInforme{},
+		rubros:    map[claveInforme]*FilaRubroInforme{},
+		nombres:   d.Rubros,
+	}
+	fecha := func(t time.Time) string { return t.In(d.Zona).Format(time.DateOnly) }
+	for _, v := range d.Ventas {
+		if err := a.venta(v, fecha(v.Venta.FechaHora)); err != nil {
+			return Informe{}, err
+		}
+	}
+	for _, dev := range d.Devoluciones {
+		a.devolucion(dev, fecha(dev.FechaHora))
+	}
+	if a.err != nil {
+		return Informe{}, a.err
+	}
+
+	for _, f := range a.dias {
+		a.inf.Dias = append(a.inf.Dias, *f)
+	}
+	slices.SortFunc(a.inf.Dias, func(x, y FilaDiaInforme) int { return cmp.Compare(x.Fecha, y.Fecha) })
+
+	for m, monto := range a.medios {
+		if monto != 0 {
+			a.inf.Medios = append(a.inf.Medios, FilaMedioInforme{Medio: m, MontoCentavos: monto})
+		}
+	}
+	// El renglón de señas y envases va al final.
+	slices.SortFunc(a.inf.Medios, func(x, y FilaMedioInforme) int {
+		if (x.Medio == MedioSenasEnvases) != (y.Medio == MedioSenasEnvases) {
+			if x.Medio == MedioSenasEnvases {
+				return 1
+			}
+			return -1
+		}
+		return cmp.Compare(x.Medio, y.Medio)
+	})
+
+	// Producto y rubro: de mayor a menor importe.
+	for _, f := range a.productos {
+		a.inf.Productos = append(a.inf.Productos, *f)
+	}
+	slices.SortFunc(a.inf.Productos, func(x, y FilaProductoInforme) int {
+		return cmp.Or(cmp.Compare(y.MontoCentavos, x.MontoCentavos), cmp.Compare(x.Nombre, y.Nombre),
+			cmp.Compare(idOCero(x.ProductoID), idOCero(y.ProductoID)))
+	})
+	for _, f := range a.rubros {
+		a.inf.Rubros = append(a.inf.Rubros, *f)
+	}
+	slices.SortFunc(a.inf.Rubros, func(x, y FilaRubroInforme) int {
+		return cmp.Or(cmp.Compare(y.MontoCentavos, x.MontoCentavos), cmp.Compare(x.Nombre, y.Nombre),
+			cmp.Compare(idOCero(x.RubroID), idOCero(y.RubroID)))
+	})
+	return a.inf, nil
+}
+
+func idOCero(id *int64) int64 {
+	if id == nil {
+		return 0
+	}
+	return *id
+}

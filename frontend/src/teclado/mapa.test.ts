@@ -269,8 +269,8 @@ describe('mapa: filas de la ayuda H (RF-27, hueco 6)', () => {
 
   // RF-27, RN-15 (T-PC1-19): recargo (E), descuento (D), abrir_cajon (G) y
   // consultar_ventas (Alt+T) habilitados en ACCIONES_IMPLEMENTADAS y en H;
-  // las teclas de etapas posteriores y Alt+Z (T-PC1-22) siguen deshabilitadas.
-  it('E, D, G y Alt+T habilitados en H; etapas posteriores y Alt+Z siguen deshabilitadas (T-PC1-19)', () => {
+  // las teclas de etapas posteriores siguen deshabilitadas.
+  it('E, D, G y Alt+T habilitados en H; etapas posteriores siguen deshabilitadas (T-PC1-19)', () => {
     for (const acc of ['recargo', 'descuento', 'abrir_cajon', 'consultar_ventas']) {
       expect(ACCIONES_IMPLEMENTADAS.has(acc), acc).toBe(true)
     }
@@ -288,11 +288,6 @@ describe('mapa: filas de la ayuda H (RF-27, hueco 6)', () => {
         modo: 'escaneo',
       })
     }
-    expect(filas.find((x) => x.accion === 'reportes')).toMatchObject({
-      disponible: false,
-      nota: 'Próximamente',
-      tecla: 'Alt+Z',
-    })
     for (const [accion, nota] of [
       ['alternar_factura', 'Desde PC-3'],
       ['cambiar_usuario', 'Desde PC-4'],
@@ -307,7 +302,7 @@ describe('mapa: filas de la ayuda H (RF-27, hueco 6)', () => {
   })
 
   // RF-13, RF-15, RN-15 (T-PC1-20): etiquetas (Alt+E) habilitada en
-  // ACCIONES_IMPLEMENTADAS y en la ayuda H; Alt+Z (T-PC1-22) sigue pendiente.
+  // ACCIONES_IMPLEMENTADAS y en la ayuda H.
   it('Alt+E (etiquetas) habilitada en H (T-PC1-20)', () => {
     expect(ACCIONES_IMPLEMENTADAS.has('etiquetas')).toBe(true)
     const filas = filasAyuda(ATAJOS, ACCIONES_IMPLEMENTADAS)
@@ -317,7 +312,17 @@ describe('mapa: filas de la ayuda H (RF-27, hueco 6)', () => {
       tecla: 'Alt+E',
       modo: 'escaneo',
     })
-    expect(filas.find((x) => x.accion === 'reportes')).toMatchObject({ disponible: false, nota: 'Próximamente' })
+  })
+
+  // RF-64, RN-15, HU-19 (T-PC1-22): reportes (Alt+Z) habilitada y en la ayuda H.
+  it('Alt+Z (reportes) habilitada en H (T-PC1-22)', () => {
+    expect(ACCIONES_IMPLEMENTADAS.has('reportes')).toBe(true)
+    expect(filasAyuda(ATAJOS, ACCIONES_IMPLEMENTADAS).find((x) => x.accion === 'reportes')).toMatchObject({
+      disponible: true,
+      nota: null,
+      tecla: 'Alt+Z',
+      modo: 'escaneo',
+    })
   })
 
   it('la tecla de la fila sigue al mapa (reasignada)', () => {

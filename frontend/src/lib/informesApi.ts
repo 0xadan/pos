@@ -1,0 +1,88 @@
+// Cliente HTTP del informe de ventas (Alt+Z; RF-64, CP-42, HU-19). Los importes
+// vienen calculados del backend: acá no se recalcula nada. T-PC1-22.
+import type { Api } from './api'
+
+export type VistaInforme = 'dia' | 'medio' | 'producto' | 'rubro'
+
+export interface Periodo {
+  desde: string
+  hasta: string
+}
+
+export interface InformeVentas {
+  tickets: number
+  ventasCentavos: number
+  devolucionesCentavos: number
+  netoCentavos: number
+  dias: Array<{
+    fecha: string
+    tickets: number
+    ventasCentavos: number
+    devolucionesCentavos: number
+    netoCentavos: number
+  }>
+  medios: Array<{ medio: string; montoCentavos: number }>
+  productos: Array<{
+    productoId: number | null
+    nombre: string
+    cantidadMilesimas: number
+    unidad: string
+    montoCentavos: number
+  }>
+  rubros: Array<{ rubroId: number | null; nombre: string; montoCentavos: number }>
+}
+
+interface TotalesJSON {
+  tickets: number
+  ventas_centavos: number
+  devoluciones_centavos: number
+  neto_centavos: number
+}
+
+interface InformeJSON extends TotalesJSON {
+  dias: Array<TotalesJSON & { fecha: string }>
+  medios: Array<{ medio: string; monto_centavos: number }>
+  productos: Array<{
+    producto_id: number | null
+    nombre: string
+    cantidad_milesimas: number
+    unidad: string
+    monto_centavos: number
+  }>
+  rubros: Array<{ rubro_id: number | null; nombre: string; monto_centavos: number }>
+}
+
+function totales(t: TotalesJSON) {
+  return {
+    tickets: t.tickets,
+    ventasCentavos: t.ventas_centavos,
+    devolucionesCentavos: t.devoluciones_centavos,
+    netoCentavos: t.neto_centavos,
+  }
+}
+
+export function crearClienteInformes(api: Api) {
+  return {
+    async ventas({ desde, hasta }: Periodo): Promise<InformeVentas> {
+      const q = new URLSearchParams({ desde, hasta })
+      const r = await api.pedir<InformeJSON>('GET', `/api/informes/ventas?${q}`)
+      return {
+        ...totales(r),
+        dias: r.dias.map((d) => ({ fecha: d.fecha, ...totales(d) })),
+        medios: r.medios.map((m) => ({ medio: m.medio, montoCentavos: m.monto_centavos })),
+        productos: r.productos.map((p) => ({
+          productoId: p.producto_id,
+          nombre: p.nombre,
+          cantidadMilesimas: p.cantidad_milesimas,
+          unidad: p.unidad,
+          montoCentavos: p.monto_centavos,
+        })),
+        rubros: r.rubros.map((x) => ({ rubroId: x.rubro_id, nombre: x.nombre, montoCentavos: x.monto_centavos })),
+      }
+    },
+
+    urlCsv(vista: VistaInforme, { desde, hasta }: Periodo): string {
+      return `/api/informes/ventas.csv?${new URLSearchParams({ vista, desde, hasta })}`
+    },
+  }
+}

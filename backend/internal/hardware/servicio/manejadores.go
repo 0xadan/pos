@@ -126,6 +126,7 @@ type pedido struct {
 	NumeroTicket   int64      `json:"numero_ticket"`
 	DispositivoID  int64      `json:"dispositivo_id"`
 	Reimpresion    bool       `json:"reimpresion"`
+	DesdeConsulta  bool       `json:"desde_consulta"`
 	VenceEn        *time.Time `json:"vence_en"`
 	Tipo           string     `json:"tipo"`
 	MovimientoID   int64      `json:"movimiento_id"`
@@ -344,6 +345,9 @@ func mensaje(objeto, estado string, p pedido) string {
 	case AvisoOK:
 		return "Se imprimió el ticket Nº " + n + "."
 	default:
+		if p.DesdeConsulta {
+			return "No se imprimió el ticket Nº " + n + ". Revisá la impresora y reimprimilo desde Alt+T."
+		}
 		return "No se imprimió el ticket Nº " + n + ". Revisá la impresora y apretá P para reimprimir."
 	}
 }

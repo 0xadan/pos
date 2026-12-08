@@ -67,6 +67,7 @@ export type AccionCaja =
   | 'abrir_cajon'
   | 'abrir_consultar_ventas'
   | 'abrir_etiquetas'
+  | 'abrir_informe_ventas'
   | 'descartar_etiqueta'
   | 'no_disponible'
   | 'ninguna'
@@ -334,6 +335,10 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
   // sin turno. Solo desde Escaneo (en Búsqueda y en el cobro no es acción). T-PC1-20.
   if (acc === 'etiquetas') {
     return ctx.turno === 'abierto' || ctx.turno === 'sin_turno' ? 'abrir_etiquetas' : 'ninguna'
+  }
+  // RF-64: el informe (Alt+Z) no toca el ticket; anda con o sin turno. T-PC1-22.
+  if (acc === 'reportes') {
+    return ctx.turno === 'abierto' || ctx.turno === 'sin_turno' ? 'abrir_informe_ventas' : 'ninguna'
   }
   if (ctx.turno !== 'abierto') return 'ninguna'
   // Supuestos 2 y 12: los movimientos, F2 y X no tocan el ticket en curso; Z

@@ -445,6 +445,7 @@ describe('teclado caja: acciones implementadas en T-PC1-16', () => {
         'panel_pestana_4',
         'panel_pestana_5',
         'reimprimir_ultimo',
+        'reportes', // T-PC1-22
         'ver_espera',
         'volver',
         // T-PC1-18 (dev, contrato de la tanda 3): movimientos y cierres.
@@ -542,7 +543,6 @@ describe('teclado caja: teclas todavía no disponibles', () => {
       t('c'), // PC-3
       t('u'), // PC-4
       // T-PC1-20: sale Alt+E (etiquetas implementada; ver su bloque).
-      t('z', { alt: true }), // T-PC1-22
     ]
     for (const k of teclas) {
       expect(accionCaja(k, ESCANEO), JSON.stringify(k)).toBe('no_disponible')
@@ -1429,7 +1429,7 @@ describe('teclado caja: ajustes E/D, cajón G y consultar ventas Alt+T (T-PC1-19
 
   it('las teclas de etapas posteriores siguen devolviendo no_disponible', () => {
     // T-PC1-20: Alt+E (etiquetas) ya está implementada; ver su bloque.
-    for (const k of [t('c'), t('u'), t('z', { alt: true })]) {
+    for (const k of [t('c'), t('u')]) {
       expect(accionCaja(k, ESCANEO), JSON.stringify(k)).toBe('no_disponible')
     }
   })
@@ -1493,5 +1493,27 @@ describe('teclado caja: cola de etiquetas Alt+E (T-PC1-20)', () => {
     expect(accionCaja(t('Enter'), modal)).toBe('confirmar')
     expect(accionCaja(t('Escape'), modal)).toBe('cancelar')
     expect(accionCaja(t('e'), modal)).toBe('ninguna')
+  })
+})
+
+// RF-64, RN-15, HU-19 (T-PC1-22): Alt+Z abre el informe de ventas desde
+// Escaneo, con o sin turno y sin tocar el ticket; en Búsqueda y con un modal no.
+describe('teclado caja: informe de ventas Alt+Z (T-PC1-22)', () => {
+  const altZ = t('z', { alt: true })
+
+  it('abre con y sin turno, también con Bloq Mayús y con ítems en el ticket', () => {
+    expect(accionCaja(altZ, ESCANEO)).toBe('abrir_informe_ventas')
+    expect(accionCaja(t('Z', { alt: true }), ESCANEO)).toBe('abrir_informe_ventas')
+    expect(accionCaja(altZ, { ...ESCANEO, turno: 'sin_turno' })).toBe('abrir_informe_ventas')
+    expect(accionCaja(altZ, { ...ESCANEO, ticketConItems: true })).toBe('abrir_informe_ventas')
+  })
+
+  it('no abre cargando, con error, en Búsqueda, repetida ni con un modal abierto', () => {
+    for (const turno of ['cargando', 'error'] as const) {
+      expect(accionCaja(altZ, { ...ESCANEO, turno }), turno).toBe('ninguna')
+    }
+    expect(accionCaja(altZ, BUSQUEDA)).toBe('ninguna')
+    expect(accionCaja({ ...altZ, repeat: true }, ESCANEO)).toBe('ninguna')
+    expect(accionCaja(altZ, { ...ESCANEO, modalAbierto: true })).toBe('ninguna')
   })
 })

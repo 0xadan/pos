@@ -35,3 +35,34 @@ func formatear(c Centavos, conCentavos bool) string {
 	}
 	return string(b)
 }
+
+// FormatearCSV devuelve el importe para exportar (RF-64): coma decimal, siempre
+// 2 decimales, sin "$" ni separador de miles.
+func FormatearCSV(c Centavos) string {
+	u := abs(int64(c))
+	b := make([]byte, 0, 24)
+	if c < 0 {
+		b = append(b, '-')
+	}
+	b = strconv.AppendUint(b, u/100, 10)
+	cent := u % 100
+	return string(append(b, ',', byte('0'+cent/10), byte('0'+cent%10)))
+}
+
+// FormatearCantidadCSV devuelve la cantidad para exportar (RF-64): coma decimal
+// y sin ceros finales.
+func FormatearCantidadCSV(m Milesimas) string {
+	u := abs(int64(m))
+	b := make([]byte, 0, 24)
+	if m < 0 {
+		b = append(b, '-')
+	}
+	b = strconv.AppendUint(b, u/1000, 10)
+	if r := u % 1000; r != 0 {
+		b = append(b, ',', byte('0'+r/100), byte('0'+r/10%10), byte('0'+r%10))
+		for b[len(b)-1] == '0' {
+			b = b[:len(b)-1]
+		}
+	}
+	return string(b)
+}

@@ -46,3 +46,22 @@ test('offline: solo mismo origen', async ({ page }) => {
   // Fuentes del sistema: ninguna @font-face (ni remota ni empaquetada).
   expect(await page.evaluate(() => [...document.fonts].map((f) => f.family))).toEqual([])
 })
+
+// T-PC1-22 (RF-64, RF-47, CP-42): el informe y la consulta andan sin internet.
+test('offline: informe de ventas (Alt+Z) y consultar ventas (Alt+T)', async ({ page }) => {
+  await page.route(/^(?!http:\/\/127\.0\.0\.1:7171\/).*/, (r) => r.abort('internetdisconnected'))
+  await abrirEmparejada(page)
+  await expect(page.getByLabel('Código')).toBeFocused()
+
+  await page.keyboard.press('Alt+z')
+  const informe = page.getByRole('dialog', { name: 'Informe de ventas' })
+  await expect(informe.getByTestId('informe-neto')).toBeVisible()
+  await expect(informe.getByRole('alert')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(informe).toHaveCount(0)
+
+  await page.keyboard.press('Alt+t')
+  const ventas = page.getByRole('dialog', { name: 'Consultar ventas' })
+  await expect(ventas.getByLabel('Desde')).toBeVisible()
+  await expect(ventas.getByRole('alert')).toHaveCount(0)
+})

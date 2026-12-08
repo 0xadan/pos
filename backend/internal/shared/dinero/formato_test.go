@@ -75,3 +75,48 @@ func TestFormatear_SoloASCII_RNF12(t *testing.T) {
 		}
 	}
 }
+
+// RF-64 CP-42: importe en CSV con coma decimal, siempre 2 decimales, sin "$" ni miles.
+func TestFormatearCSV_RF64(t *testing.T) {
+	casos := []struct {
+		c    dinero.Centavos
+		want string
+	}{
+		{0, "0,00"},
+		{5, "0,05"},
+		{-5, "-0,05"},
+		{300000, "3000,00"},
+		{123456789, "1234567,89"},
+		{-3000, "-30,00"},
+		{math.MaxInt64, "92233720368547758,07"},
+		{math.MinInt64, "-92233720368547758,08"},
+	}
+	for _, k := range casos {
+		if got := dinero.FormatearCSV(k.c); got != k.want {
+			t.Errorf("FormatearCSV(%d) = %q, want %q", k.c, got, k.want)
+		}
+	}
+}
+
+// RF-64: cantidad en CSV (milésimas) con coma decimal y sin ceros finales.
+func TestFormatearCantidadCSV_RF64(t *testing.T) {
+	casos := []struct {
+		m    dinero.Milesimas
+		want string
+	}{
+		{0, "0"},
+		{1, "0,001"},
+		{350, "0,35"},
+		{1000, "1"},
+		{1234, "1,234"},
+		{12000, "12"},
+		{1500000, "1500"},
+		{-500, "-0,5"},
+		{math.MinInt64, "-9223372036854775,808"},
+	}
+	for _, k := range casos {
+		if got := dinero.FormatearCantidadCSV(k.m); got != k.want {
+			t.Errorf("FormatearCantidadCSV(%d) = %q, want %q", k.m, got, k.want)
+		}
+	}
+}

@@ -54,9 +54,9 @@ type ClienteImpreso struct {
 	SaldoCentavos dinero.Centavos
 }
 
-// DatosTicket lee lo que imprime el ticket de una venta Confirmada. No usa la
-// sesión: lo llama el worker de la impresora. Error si la venta no existe o
-// no está Confirmada.
+// DatosTicket lee lo que imprime el ticket original de una venta Confirmada,
+// DevueltaParcial o Anulada. No usa la sesión: lo llama el worker de la
+// impresora. Error si la venta no existe o nunca se confirmó.
 func (s *Servicio) DatosTicket(ctx context.Context, ventaID int64) (TicketImpreso, error) {
 	var out TicketImpreso
 	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
@@ -68,7 +68,7 @@ func (s *Servicio) DatosTicket(ctx context.Context, ventaID int64) (TicketImpres
 			return fmt.Errorf("pos: la venta %d no existe", ventaID)
 		}
 		v := vt.Venta
-		if v.Estado != dominio.VentaConfirmada {
+		if !tieneTicket(v.Estado) {
 			return fmt.Errorf("pos: la venta %d no está confirmada (%s)", ventaID, v.Estado)
 		}
 		out = TicketImpreso{

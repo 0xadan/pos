@@ -5,7 +5,8 @@
 // POST /api/caja/ticket/producto-rapido (T-PC1-10, T-PC1-12), GET /api/caja/busqueda,
 // GET /api/caja/consultor/{codigo} (T-PC1-13), GET /api/caja/espera,
 // POST /api/caja/ticket/espera y POST /api/caja/espera/{id}/retomar (T-PC1-14),
-// POST /api/caja/ticket/reimprimir-ultimo (T-PC1-17).
+// POST /api/caja/ticket/reimprimir-ultimo (T-PC1-17), POST /api/ventas/{id}/reimprimir
+// y GET /api/informes/ventas[.csv] (T-PC1-22).
 // Importes enteros *_centavos / *_milesimas; fechas UTC 2006-01-02T15:04:05.000Z.
 package http
 
@@ -54,6 +55,9 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("GET /api/ventas", m.listarVentas)
 		mux.HandleFunc("GET /api/ventas/{id}", m.detalleVenta)
 		mux.HandleFunc("POST /api/ventas/{id}/devoluciones", m.registrarDevolucion)
+		mux.HandleFunc("POST /api/ventas/{id}/reimprimir", m.reimprimirVenta)
+		mux.HandleFunc("GET /api/informes/ventas", m.informeVentas)
+		mux.HandleFunc("GET /api/informes/ventas.csv", m.informeVentasCSV)
 		mux.HandleFunc("POST /api/caja/senas-envases/devolucion", m.devolverSenaEnvase)
 	}
 }
