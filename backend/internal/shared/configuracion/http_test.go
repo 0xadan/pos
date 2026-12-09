@@ -30,7 +30,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 
 	hwdominio "pos/backend/internal/hardware/dominio"
@@ -220,7 +219,7 @@ func (a *apiConfig) quiereError(s int, b []byte, status int, codigo string) {
 func (a *apiConfig) sinPINEnSalidas() {
 	a.t.Helper()
 	for _, secreto := range []string{pin, pinMalo, pinNuevo} {
-		if strings.Contains(a.cuerpos.String(), secreto) || strings.Contains(a.logs.String(), secreto) {
+		if registro.PINEnSalida(a.cuerpos.String(), secreto) || registro.PINEnSalida(a.logs.String(), secreto) {
 			a.t.Errorf("RNF-04: un PIN quedó en una respuesta o en el registro")
 		}
 	}

@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"pos/backend/internal/shared/registro"
 	"strings"
 	"testing"
 	"time"
@@ -279,7 +280,7 @@ func TestRun_CobroEfectivoFiadoMixto_Y_OutboxReinicio(t *testing.T) {
 
 	for _, s := range []string{e.stderr.String(), e2.stderr.String()} {
 		for _, secreto := range []string{pinBueno, pinMalo} {
-			if strings.Contains(s, secreto) {
+			if registro.PINEnSalida(s, secreto) {
 				t.Fatalf("PIN %q filtrado en stderr del servidor", secreto)
 			}
 		}

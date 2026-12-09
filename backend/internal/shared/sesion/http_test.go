@@ -377,7 +377,7 @@ func TestPostEmparejar_Errores(t *testing.T) {
 			if got := a.desc.cerrados(); len(got) != 0 {
 				t.Errorf("con error cortó WebSocket de %v", got)
 			}
-			if strings.Contains(a.log.String(), "7391") || strings.Contains(r.cuerpo, "7391") {
+			if registro.PINEnSalida(a.log.String(), "7391") || registro.PINEnSalida(r.cuerpo, "7391") {
 				t.Error("el PIN aparece en el log o en el cuerpo")
 			}
 		})

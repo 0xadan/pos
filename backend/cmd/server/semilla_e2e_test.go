@@ -22,6 +22,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"pos/backend/internal/shared/registro"
 	"strings"
 	"testing"
 )
@@ -68,7 +69,7 @@ func TestE2ESemilla_SoloEnTemporal(t *testing.T) {
 			if ruta != "" && existe(filepath.Join(ruta, "pos.db")) && !antes {
 				t.Errorf("e2e-semilla creó pos.db en %q", ruta)
 			}
-			if strings.Contains(salida, pinBueno) {
+			if registro.PINEnSalida(salida, pinBueno) {
 				t.Error("el PIN aparece en la salida")
 			}
 		})
@@ -148,7 +149,7 @@ func TestE2ESemilla_FijaPINEnTemporal(t *testing.T) {
 	if err != nil {
 		t.Fatalf("e2e-semilla en %s = %v\n%s", dir, err, salida)
 	}
-	if strings.Contains(salida, pinBueno) {
+	if registro.PINEnSalida(salida, pinBueno) {
 		t.Error("el PIN aparece en la salida")
 	}
 	b := abrirBase(t, dir)

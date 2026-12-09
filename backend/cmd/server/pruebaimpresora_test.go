@@ -24,6 +24,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"pos/backend/internal/shared/registro"
 	"reflect"
 	"strings"
 	"testing"
@@ -275,7 +276,7 @@ func TestPruebaImpresoraCajonPIN(t *testing.T) {
 			if s.err == nil || !strings.Contains(s.stderr, c.msj) {
 				t.Fatalf("err = %v, stderr = %q; quiero error con %q", s.err, s.stderr, c.msj)
 			}
-			if strings.Contains(s.stdout+s.stderr, c.pin) {
+			if registro.PINEnSalida(s.stdout+s.stderr, c.pin) {
 				t.Fatal("la salida muestra el PIN")
 			}
 			noMandoNada(t, archivo)

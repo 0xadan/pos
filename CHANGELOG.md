@@ -146,3 +146,4 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - T-PC1-01: el programa del POS ya arranca en la PC y responde en `http://127.0.0.1:7070/salud`, solo desde la misma máquina. Todavía no hay pantallas ni ventas: es la base sobre la que se construye el resto. Si la carpeta de datos `/var/lib/pos` no existe, el programa no arranca y avisa.
 ### Cambiado
 ### Corregido
+- FIX-20261209-pin-en-stderr: una prueba automática fallaba una de cada ~50 veces creyendo que el PIN aparecía en el log del servidor. No era una filtración: los dígitos «7391» salían de la hora (nanosegundos) del log. Ahora el detector ignora dígitos pegados a otros números. No cambia el programa.
