@@ -41,7 +41,7 @@ Sistema de Punto de Venta (POS) y gestión operativa diseñado a medida para un 
 
 El sistema reemplaza a **StarPOS Market** (v1.3.1, base PostgreSQL local), conservando sus atajos de teclado y resolviendo los dolores reales de la operación diaria en Argentina:
 - **Migración y carga rápida:** Importador desde CSV de StarPOS (con detección de formato y codificación) y categorización asistida por IA; alta de productos por código de barras con autocompletado desde API externa.
-- **Cobro ágil:** Atajos idénticos a StarPOS, genéricos de precio libre (fiambres, pan, verdulería), Mercado Pago multi-cuenta (QR dinámico, transferencias y Point) y Payway.
+- **Cobro ágil:** Atajos idénticos a StarPOS, genéricos de precio libre (fiambres, pan, verdulería), Mercado Pago multi-cuenta (QR estático de la caja con monto por orden, transferencias y Point) y Payway.
 - **Facturación electrónica multi-CUIT (ARCA):** Factura C con el CUIT dueño de la cuenta que cobró, política de facturación configurable, alertas de tope anual de Monotributo y Notas de Crédito en 1 clic.
 - **Ofertas que se publican solas en caja y en WhatsApp:** La oferta es una entidad que la caja aplica al escanear y que genera una imagen lista para compartir en el canal o lista de difusión.
 - **Modo Mayorista offline (Celular):** Escaneo con cámara fuera de la red local, consulta de costos/márgenes y calculadora de pack/bulto.
@@ -70,7 +70,7 @@ El sistema reemplaza a **StarPOS Market** (v1.3.1, base PostgreSQL local), conse
 
 #### Sistemas Externos y Hardware
 * **ARCA — Web Services `WSAA` / `WSFEv1`:** Factura C (cód. 11) y Nota de Crédito C (cód. 13) con CAE para cada CUIT/Punto de Venta. `WSFEv1` autoriza comprobantes **sin detalle de ítems**: ARCA recibe totales; los ítems y el rubro quedan en el sistema y en el ticket impreso.
-* **Mercado Pago (multi-cuenta, una cuenta por CUIT):** API de Orders (`POST /v1/orders`) para QR dinámico y Point (requiere sucursal y caja creadas en cada cuenta); `GET /v1/payments/search` para transferencias recibidas. **La detección de transferencias al CVU por esta vía no está confirmada en la documentación de MP**: se valida con una prueba de concepto al inicio de la PC-2 (T-PC2-01) y, si no funciona, las transferencias siguen en modo Manual (RF-77).
+* **Mercado Pago (multi-cuenta, una cuenta por CUIT):** API de Orders (`POST /v1/orders`) para QR estático de la caja con monto por orden y Point (requiere sucursal y caja creadas en cada cuenta); `GET /v1/payments/search` para transferencias recibidas. **La detección de transferencias al CVU por esta vía no está confirmada en la documentación de MP**: se valida con una prueba de concepto al inicio de la PC-2 (T-PC2-01) y, si no funciona, las transferencias siguen en modo Manual (RF-77).
 * **Payway:** Terminal de tarjetas. Integración por adaptador (ver RF-53); inicialmente carga manual del cupón.
 * **API de Catálogo de Códigos de Barras:** Open Food Facts u otra base pública (cobertura argentina limitada; es un complemento).
 * **Servicio de IA (LLM Multimodal):** Categorización del catálogo, boletas de compra, listas de corredores, textos de ofertas, quitar fondo de fotos.
@@ -84,7 +84,7 @@ El proyecto se construye en dos fases. **Primero la versión PC completa** (toda
 
 #### Fase PC (versión de escritorio completa)
 * **PC-1 Fundaciones y caja en efectivo:** esqueleto hexagonal + SQLite + outbox, cifrado de secretos, usuario Dueño con PIN, importador StarPOS con categorización IA, catálogo, caja con atajos StarPOS y modos de teclado, panel lateral de pesables, genéricos, billetes rápidos, Epson TM-T20 + cajón, fondo fijo/retiro/ingreso/pago a proveedores/arqueo ciego/Cierre X y Z, cuenta corriente con límite y lista de deudores, proveedores, carga manual de compras, informe básico de ventas, auditoría, backup local cifrado, actualización con vuelta atrás, tarjeta, transferencia y QR en **modo Manual** (el cajero confirma el cobro viendo el celular o la terminal, como hoy).
-* **PC-2 Mercado Pago:** QR dinámico y Point (API de Orders), transferencias con pago de uso único.
+* **PC-2 Mercado Pago:** QR estático de la caja con monto por orden y Point (API de Orders), transferencias con pago de uso único.
 * **PC-3 ARCA:** Factura C y NC C multi-CUIT, condición IVA del receptor, cola CUIT/PV, idempotencia, tope anual con proyección y recordatorio de recategorización, rubros y `CUIT_RUBRO`, entrega digital.
 * **PC-4 Balanza, roles y continuidad:** etiquetas EAN-13 de balanza y exportación de PLU, usuarios Cajero y cambio de operador, backup a Drive con restauración probada, resumen diario, avisos de salud del sistema, informe de aperturas de cajón y anulaciones. **Fin de StarPOS.**
 * **PC-5 Ofertas, analítica y costos:** Ofertas (precio, combo, cantidad) aplicadas en caja, imagen para WhatsApp (canal y Estados) copiada a WhatsApp Web, carteles A4, fotos de productos desde la PC, segunda pantalla, ranking y rentabilidad, mermas, exportación por CUIT, IA de boletas, alerta de costo que subió.
@@ -110,7 +110,7 @@ El proyecto se construye en dos fases. **Primero la versión PC completa** (toda
 
 * **`[S1 — Facturación ARCA Directa]`:** `WSAA` + `WSFEv1` con certificado por CUIT. Costo $0 de terceros. Desarrollo y pruebas primero en **Homologación**.
 * **`[S2 — Balanza]`:** Hoy la fiambrería usa una balanza genérica sin conexión y se cobra por importe. Etapa PC-1: cada fiambre, pan o verdura por kilo es un producto `PESABLE` con PLU y precio por kg, elegido desde el panel lateral (RF-63) ingresando gramos o importe. Etapa PC-4: balanza etiquetadora sincronizada por archivo (ver 10.4) y lectura de sus etiquetas EAN-13 con importe embebido; los PLU son los mismos que en el panel.
-* **`[S3 — Pagos MP]`:** QR dinámico y Point con la **API de Orders**. Transferencias por *polling* centralizado en el backend (un poller por cuenta, solo mientras hay un cobro abierto). Sin abrir puertos. Hasta la PC-2, y como respaldo permanente, los cobros digitales se confirman a mano (RF-77).
+* **`[S3 — Pagos MP]`:** QR estático de la caja con monto por orden y Point con la **API de Orders**. Transferencias por *polling* centralizado en el backend (un poller por cuenta, solo mientras hay un cobro abierto). Sin abrir puertos. Hasta la PC-2, y como respaldo permanente, los cobros digitales se confirman a mano (RF-77).
 * **`[S4 — Monolito Go sin Docker]`:** Un binario Go gestionado por `systemd`, SQLite en WAL, una conexión de escritura.
 * **`[S5 — Interfaz Única]`:** Svelte + Vite. En la PC se elige entre **Tauri** (WebKitGTK) o **navegador en kiosco** según la medición de RAM y la captura de atajos (RNF-02, T-PC1-08). El backend expone toda la funcionalidad por API (HTTP + WebSocket), así la fase Android reutiliza el mismo frontend como PWA sin cambios en el servidor.
 * **`[S6 — Snapshot Mayorista]`:** La PWA guarda el snapshot en IndexedDB cada vez que el celular está en el WiFi del local o conectado por Tailscale. Google Drive se usa solo para backups.
@@ -172,7 +172,7 @@ Priorización **MoSCoW**. La columna Etapa indica en qué etapa se construye (PC
 | :--- | :--- | :--- | :--- | :--- |
 | **RF-06** | Medios: Efectivo (vuelto), Transferencia MP, QR MP, Tarjeta (Point o Payway), Fiado y pagos mixtos. Cada medio se registra por separado como un `PAGO`. | Must | PC-1/PC-2 | OBJ-02 |
 | **RF-07** | Múltiples cuentas de cobro (MP y terminales), cada una asociada a un CUIT. En la PC-1 existen como cuentas de tipo `MANUAL` (alias y CUIT); en la PC-2 se completan con token y, para QR/Point, con la sucursal y la caja creadas en MP (`external_pos_id`). | Must | PC-1/PC-2 | OBJ-02 |
-| **RF-08** | QR dinámico por API de Orders con un `INTENTO_COBRO` por orden: `external_reference = venta-{id}-{intento}` (única por orden, como exige MP) y `X-Idempotency-Key` = UUID del intento; vencimiento explícito (`mp_qr_vencimiento`). Detección de transferencias por polling con pago de uso único, sujeta a la prueba de concepto de T-PC2-01. | Must | PC-2 | OBJ-02 |
+| **RF-08** | QR estático de la caja (impreso) con el monto cargado por orden en la API de Orders (`config.qr.mode: static`), con un `INTENTO_COBRO` por orden: `external_reference = venta-{id}-{intento}` (única por orden, como exige MP) y `X-Idempotency-Key` = UUID del intento; vencimiento explícito (`mp_qr_vencimiento`). Detección de transferencias por polling con pago de uso único, sujeta a la prueba de concepto de T-PC2-01. | Must | PC-2 | OBJ-02 |
 | **RF-77** | Cobros digitales en **modo Manual**: Transferencia (`2`) y QR (`3`) se confirman a mano eligiendo la cuenta de cobro, como hoy con el celular a la vista. Desde la PC-2 sigue disponible como respaldo (con PIN si el operador es Cajero, RN-21). | Must | PC-1 | OBJ-02 |
 | **RF-80** | Pantalla **Cobros recibidos**: transferencias que entran a las cuentas MP que el Dueño marque, con fecha, hora, monto, número de operación y estado. No muestra quién pagó cuando MP no lo informa. Sin internet muestra lo ya traído y la hora de la última consulta. | Should | PC-2 | OBJ-02 |
 | **RF-53** | Puerto `TerminalTarjeta` (`Cobrar`, `Consultar`, `Cancelar`, `Devolver`) con adaptadores: **Manual** (PC-1), **MP Point** por API de Orders (PC-2) y **Payway** (PC-6, sujeto a credenciales). | Must | PC-1/PC-2/PC-6 | OBJ-02 |
@@ -657,7 +657,7 @@ Eliminados respecto de StarPOS: `N` (el lector entra solo), `L` (listas de preci
   Escenario: QR en segunda pantalla
     Dado que "/visor-cliente" está abierto
     Cuando cobro con "3" QR
-    Entonces el visor muestra ítems, total y el QR a pantalla completa
+    Entonces el visor muestra ítems, el total y "Escaneá el QR de la caja"
   ```
 
 #### Etapa PC-6 — Compras inteligentes y control
@@ -803,16 +803,16 @@ Eliminados respecto de StarPOS: `N` (el lector entra solo), `L` (listas de preci
 
 #### `CU-01`: Cobro con Mercado Pago (QR, Point y Transferencia)
 * **Requisitos:** RF-06, RF-07, RF-08, RF-31, RF-77, RN-03, RN-09, RN-12, RN-16.
-* **Precondiciones:** Ticket con monto > $0; cuenta MP con token válido, sucursal y caja creadas (`external_pos_id`); internet.
-* **Flujo Principal (QR dinámico):**
+* **Precondiciones:** Ticket con monto > $0; cuenta MP con token válido, sucursal y caja creadas (`external_pos_id`); QR de la caja impreso y a la vista; internet.
+* **Flujo Principal (QR estático de la caja):**
   1. El operador presiona `Espacio` y `3`. El modal preselecciona la cuenta del CUIT sugerido que tenga habilitados todos los rubros del ticket (RN-16); el operador puede cambiarla (con aviso si su CUIT no los tiene). Si el monto alcanza el tope de RN-09, pide DNI/CUIT/CUIL y condición IVA. Desde aquí el lector queda bloqueado (RN-15).
-  2. El módulo `pagos` crea un `INTENTO_COBRO` y la orden (`POST /v1/orders`, `type: qr`, `config.qr.mode: dynamic`, `config.qr.external_pos_id`, `external_reference = venta-{id}-{intento}`, `expiration_time = mp_qr_vencimiento`, header `X-Idempotency-Key` = UUID del intento).
-  3. Se muestra el QR a partir de `qr_data` (y en `/visor-cliente`).
+  2. El módulo `pagos` crea un `INTENTO_COBRO` y la orden (`POST /v1/orders`, `type: qr`, `config.qr.mode: static`, `config.qr.external_pos_id`, `external_reference = venta-{id}-{intento}`, `expiration_time = mp_qr_vencimiento`, header `X-Idempotency-Key` = UUID del intento). La caja admite un solo intento QR abierto.
+  3. Se muestra "Esperando pago" con monto y vencimiento; el cliente escanea el QR impreso.
   4. El poller consulta `GET /v1/orders/{id}` cada 2 s hasta `processed` (o recibe la notificación si en el futuro hay webhook).
   5. Suena el pago aprobado; en una sola transacción se guarda el `PAGO` con su ID externo (`UNIQUE`), se cierra el intento, se confirma la venta y se escribe el evento en el outbox.
 * **Alternativo A (Point):** igual, con `type: point` y la orden asignada a la terminal en modo PDV.
 * **Alternativo B (Transferencia):** `2` → se muestra alias/CVU y monto; el poller busca transferencias aprobadas con monto exacto en esa cuenta dentro de la ventana de RN-03; con 1 coincidencia no usada se ofrece confirmar; con 2+ se pide elegir; el nombre del pagador se muestra si MP lo informa.
-* **Alternativo C (Vence / Cancela):** si la orden vence o el operador cambia de medio, se cancela por API, se consulta el estado final (por si se pagó justo antes) y el intento queda `Cancelado` o `Vencido`; la venta vuelve a En curso. Un nuevo cobro crea un intento nuevo con clave nueva.
+* **Alternativo C (Vence / Cancela):** si la orden vence o el operador cambia de medio, se cancela por API, se consulta el estado final (por si se pagó justo antes) y el intento queda `Cancelado` o `Vencido`; la venta vuelve a En curso. Un nuevo cobro crea un intento nuevo con clave nueva. Después de cancelar siempre se consulta; con un pago en curso se espera.
 * **Alternativo D (Modo Manual, RF-77):** sin integración o sin internet, el operador elige la cuenta y confirma a mano que vio el pago; el `PAGO` queda con `aprobado_manual = true` y sin ID externo.
 * **Excepciones:** sin respuesta de MP → "Aprobar manualmente" (Alternativo D; con PIN si el operador es Cajero), registrado en auditoría. Si más tarde aparece el pago real en MP, se vincula su ID al `PAGO` manual en lugar de crear otro.
 
@@ -1408,8 +1408,8 @@ sequenceDiagram
     POS->>PAG: Cobrar QR (id_venta, monto, cuenta)
     PAG->>DB: INTENTO_COBRO n (idempotency_key UUID, external_reference venta-id-n)
     PAG->>MP: POST /v1/orders (X-Idempotency-Key = UUID del intento)
-    MP-->>PAG: order_id + qr_data
-    PAG-->>POS: Mostrar QR (y en visor)
+    MP-->>PAG: order_id
+    PAG-->>POS: Esperando pago (QR de la caja)
     loop cada 2 s mientras el intento esta abierto
         PAG->>MP: GET /v1/orders/{order_id}
     end
@@ -1444,7 +1444,7 @@ stateDiagram-v2
     Pausada --> EnCurso: Q y retomar
     EnCurso --> Cancelada: F11 (motivo si tiene ítems)
     EnCurso --> EsperandoPago: Espacio + QR, Point o Transferencia integrados
-    EsperandoPago --> EnCurso: intento vencido, cancelado o rechazado
+    EsperandoPago --> EnCurso: intento vencido, cancelado, rechazado o sin respuesta (pasa a Manual)
     EsperandoPago --> Confirmada: todos los pagos aprobados (uso único)
     EnCurso --> Confirmada: efectivo, fiado o medios en modo Manual
     Confirmada --> DevueltaParcial: devolución parcial
@@ -1461,6 +1461,8 @@ stateDiagram-v2
 stateDiagram-v2
     [*] --> Creado
     Creado --> EsperandoPago: orden creada o enviada a la terminal
+    Creado --> Rechazado: MP rechaza la orden
+    Creado --> Timeout: sin respuesta al crear
     EsperandoPago --> Aprobado: processed / terminal aprueba / transferencia elegida
     EsperandoPago --> Rechazado: pago rechazado
     EsperandoPago --> Vencido: expiration_time
