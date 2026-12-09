@@ -8,7 +8,7 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | Nº | Título | Estado | Tarea |
 | :--- | :--- | :--- | :--- |
 | 0001 | Interfaz de la PC (Tauri 2 o navegador en kiosco) | aceptada (2026-12-01): Tauri 2 (kiosco queda como plan B opcional) | T-PC1-08 |
-| 0002 | Detección de transferencias (nombre fijado por el plan) | reservado, sin archivo todavía | T-PC2-01 |
+| 0002 | Detección de transferencias al CVU por API de Mercado Pago (`GET /v1/payments/search`) | aceptada (2026-12-08): funciona; `T-PC2-05` sigue adelante | T-PC2-01 |
 | 0003 | Estructura del backend, variables `POS_*` y módulo `pos/backend` | aceptada (2026-11-29) | T-PC1-01 |
 | 0004 | Dinero, cantidades y redondeos (`shared/dinero`) | aceptada (2026-11-29); punto de redondeo de efectivo reemplazado por la propuesta 0002 | T-PC1-02 |
 | 0005 | Base SQLite, migraciones, outbox y auditoría | aceptada (2026-11-29); implementada en las partes (a) y (b) de T-PC1-03 (la (b), 2026-11-30). La cola fiscal con orden por CUIT + PV va en un ADR de PC-3 | T-PC1-03 |

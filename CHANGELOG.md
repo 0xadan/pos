@@ -9,6 +9,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - Los precios calculados (costo + margen o aumento por %) se redondean **siempre hacia arriba de a $50**. Por ejemplo, $1.587,60 queda en $1.600.
 
 ### Agregado
+- T-PC2-01: se confirmó con una prueba real que las transferencias al CVU aparecen en segundos en Mercado Pago, así que la detección automática en caja sigue en pie (con el modo Manual de respaldo si no hay internet). Quedó lista la guía para dar de alta las sucursales y cajas de tus cuentas cuando las cargues en la próxima etapa (`T-PC2-02`).
 - T-PC1-26: ya podés instalar el POS en la PC con Linux Mint, hacer el primer arranque guiado y actualizar a versiones nuevas con vuelta atrás automática.
   - **Instalación en la PC (`scripts/instalar.sh`):** deja armado el servicio automático, la impresora Epson lista en `/dev/epson-pos` sin que la tome CUPS, la hora argentina sincronizada por internet, las carpetas protegidas y la sesión de la caja con los atajos del escritorio bloqueados (`Alt+F4`, `Alt+Tab`, `Super`).
   - **Primer arranque (`scripts/primer-arranque.sh`):** te guía para cargar el PIN del Dueño, confirmar los datos del comercio y guardar el primer backup cifrado con tu frase.

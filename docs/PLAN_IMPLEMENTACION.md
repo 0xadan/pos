@@ -108,7 +108,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
 
 ### PC-2 — Mercado Pago
 
-- [ ] **T-PC2-01 Prueba de concepto de transferencias y preparación de cuentas.** Con una cuenta real y transferencias chicas, verificar si las transferencias al CVU aparecen en `/v1/payments/search` y con qué campos; crear sucursal y caja en cada cuenta MP. Es la única excepción a "no usar credenciales reales": prueba manual, fuera de `make test`, con el token cargado a mano y sin guardarlo en el repositorio.
+- [x] **T-PC2-01 Prueba de concepto de transferencias y preparación de cuentas.** Con una cuenta real y transferencias chicas, verificar si las transferencias al CVU aparecen en `/v1/payments/search` y con qué campos; crear sucursal y caja en cada cuenta MP. Es la única excepción a "no usar credenciales reales": prueba manual, fuera de `make test`, con el token cargado a mano y sin guardarlo en el repositorio. *(PoC validada en `0002-deteccion-transferencias.md`; el alta manual de sucursal y caja v2 en las cuentas definitivas del local —Paso 3 de `persona.md`— queda diferida por decisión del Dueño para ejecutarse al cargarlas en `T-PC2-02`.)*
   *Acepta:* `docs/decisiones/0002-deteccion-transferencias.md` con el resultado (funciona o no) y los filtros a usar.
 - [ ] **T-PC2-02 Cuentas de cobro MP.** Token cifrado, `mp_user_id`, `mp_store_id`, `mp_external_pos_id`, verificación del token con el adaptador falso en pruebas (RF-07).
   *Acepta:* alta de cuenta con token verificado; el token nunca aparece en logs ni en la API.
