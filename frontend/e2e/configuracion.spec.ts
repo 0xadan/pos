@@ -183,7 +183,7 @@ test('configuracion: flags de etapas futuras deshabilitados y guardar sin cambio
   await irAConfiguracion(page)
   const op = region(page, 'Opciones')
   for (const [clave, etapa] of [
-    ['mp_integracion_enabled', 'PC-2'],
+    ['transferencia_ventana', 'PC-2'],
     ['politica_facturacion', 'PC-3'],
     ['balanza_serie_enabled', 'PC-4'],
   ]) {

@@ -314,7 +314,7 @@ func TestGuardar_Invalidos_RNF10(t *testing.T) {
 		"redondeo sobre el tope":  func(f *flags.Features) { f.RedondeoPrecioMultiploCentavos = 10_000_000_001 },
 		"modo inválido":           func(f *flags.Features) { f.ImpresionModo = "x" },
 		"redondeo negativo":       func(f *flags.Features) { f.RedondeoPrecioMultiploCentavos = -1 },
-		"flag de PC-2":            func(f *flags.Features) { f.MPIntegracionEnabled = true },
+		"flag de PC-2":            func(f *flags.Features) { f.TransferenciaVentana.AntesMin++ },
 		"flag de PC-3":            func(f *flags.Features) { f.ArcaTopeConsumidorFinalCentavos++ },
 		"lista de etapas futuras": func(f *flags.Features) { f.Terminales = []string{"manual", "otra"} },
 	}

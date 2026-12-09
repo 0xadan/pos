@@ -1,0 +1,157 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	"pos/backend/internal/pagos/dominio"
+	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
+)
+
+const (
+	columnasIntento = `id, venta_id, numero, cuenta_cobro_id, monto_centavos, idempotency_key, external_reference,
+		COALESCE(mp_order_id, ''), estado, vence_en, imprimir, created_at,
+		COALESCE(respuesta_json, '')`
+	intentoAbierto = `estado IN ('Creado', 'EsperandoPago', 'Timeout')`
+)
+
+func escanearIntento(f interface{ Scan(...any) error }) (dominio.IntentoCobro, error) {
+	var (
+		i             dominio.IntentoCobro
+		vence, creado string
+		imprimir      int64
+	)
+	if err := f.Scan(&i.ID, &i.VentaID, &i.Numero, &i.CuentaCobroID, &i.Monto, &i.ClaveIdempotencia, &i.ReferenciaExterna,
+		&i.OrdenID, &i.Estado, &vence, &imprimir, &creado, &i.Respuesta); err != nil {
+		return dominio.IntentoCobro{}, err
+	}
+	i.Imprimir = imprimir == 1
+	var err error
+	if i.VenceEn, err = db.LeerFecha(vence); err != nil {
+		return dominio.IntentoCobro{}, err
+	}
+	i.CreadoEn, err = db.LeerFecha(creado)
+	return i, err
+}
+
+// InsertarIntento guarda un intento nuevo (solo agregado).
+func (*Repositorio) InsertarIntento(ctx context.Context, tx db.Ejecutor, i dominio.IntentoCobro) (dominio.IntentoCobro, error) {
+	res, err := tx.ExecContext(ctx, `INSERT INTO intento_cobro
+		(venta_id, numero, medio, cuenta_cobro_id, monto_centavos, idempotency_key, external_reference, estado, vence_en, imprimir, created_at)
+		VALUES (?, ?, 'QR', ?, ?, ?, ?, ?, ?, ?, ?)`,
+		i.VentaID, i.Numero, i.CuentaCobroID, int64(i.Monto), i.ClaveIdempotencia, i.ReferenciaExterna,
+		string(i.Estado), db.Fecha(i.VenceEn), i.Imprimir, db.Fecha(i.CreadoEn))
+	if err != nil {
+		return dominio.IntentoCobro{}, fmt.Errorf("guardar intento de cobro: %w", err)
+	}
+	i.ID, err = res.LastInsertId()
+	return i, err
+}
+
+// IntentosAbiertos devuelve los intentos sin resolver.
+func (*Repositorio) IntentosAbiertos(ctx context.Context, q db.Ejecutor) ([]dominio.IntentoCobro, error) {
+	return listarIntentos(ctx, q, intentoAbierto)
+}
+
+// IntentosConAviso devuelve los que dejaron un aviso que nadie marcó como visto.
+func (*Repositorio) IntentosConAviso(ctx context.Context, q db.Ejecutor) ([]dominio.IntentoCobro, error) {
+	return listarIntentos(ctx, q, `visto_en IS NULL AND estado IN ('Aprobado', 'Cancelado')
+		AND json_extract(respuesta_json, '$.aviso') IS NOT NULL`)
+}
+
+// MarcarAvisoVisto anota el "Entendido". Repetirlo no cambia nada.
+func (*Repositorio) MarcarAvisoVisto(ctx context.Context, tx db.Ejecutor, id int64, en time.Time) error {
+	_, err := tx.ExecContext(ctx, `UPDATE intento_cobro SET visto_en = ?
+		WHERE id = ? AND visto_en IS NULL AND estado IN ('Aprobado', 'Cancelado')`, db.Fecha(en), id)
+	if err != nil {
+		return fmt.Errorf("marcar aviso del intento %d: %w", id, err)
+	}
+	return nil
+}
+
+func listarIntentos(ctx context.Context, q db.Ejecutor, condicion string) ([]dominio.IntentoCobro, error) {
+	filas, err := q.QueryContext(ctx, "SELECT "+columnasIntento+" FROM intento_cobro WHERE "+condicion+" ORDER BY id")
+	if err != nil {
+		return nil, fmt.Errorf("listar intentos: %w", err)
+	}
+	defer filas.Close()
+	var out []dominio.IntentoCobro
+	for filas.Next() {
+		i, err := escanearIntento(filas)
+		if err != nil {
+			return nil, fmt.Errorf("leer intento: %w", err)
+		}
+		out = append(out, i)
+	}
+	return out, filas.Err()
+}
+
+func unIntento(fila *sql.Row) (dominio.IntentoCobro, bool, error) {
+	i, err := escanearIntento(fila)
+	if errors.Is(err, sql.ErrNoRows) {
+		return dominio.IntentoCobro{}, false, nil
+	}
+	if err != nil {
+		return dominio.IntentoCobro{}, false, fmt.Errorf("leer intento: %w", err)
+	}
+	return i, true, nil
+}
+
+// IntentoPorID lee un intento.
+func (*Repositorio) IntentoPorID(ctx context.Context, q db.Ejecutor, id int64) (dominio.IntentoCobro, bool, error) {
+	return unIntento(q.QueryRowContext(ctx, "SELECT "+columnasIntento+" FROM intento_cobro WHERE id = ?", id))
+}
+
+// UltimoIntento devuelve el intento de mayor número de la venta.
+func (*Repositorio) UltimoIntento(ctx context.Context, q db.Ejecutor, ventaID int64) (dominio.IntentoCobro, bool, error) {
+	return unIntento(q.QueryRowContext(ctx,
+		"SELECT "+columnasIntento+" FROM intento_cobro WHERE venta_id = ? ORDER BY numero DESC LIMIT 1", ventaID))
+}
+
+// CambiarIntento actualiza solo si el estado sigue siendo desde. La orden se
+// anota una sola vez.
+func (*Repositorio) CambiarIntento(ctx context.Context, tx db.Ejecutor, id int64, desde, hacia dominio.EstadoIntento, ordenID, respuesta string) error {
+	res, err := tx.ExecContext(ctx, `UPDATE intento_cobro SET estado = ?,
+		mp_order_id = COALESCE(mp_order_id, NULLIF(?, '')), respuesta_json = COALESCE(NULLIF(?, ''), respuesta_json)
+		WHERE id = ? AND estado = ?`, string(hacia), ordenID, respuesta, id, string(desde))
+	if err != nil {
+		return fmt.Errorf("actualizar intento %d: %w", id, err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		return fmt.Errorf("actualizar intento %d: %w", id, dominio.ErrTransicionIntento)
+	}
+	return nil
+}
+
+func existe(ctx context.Context, q db.Ejecutor, consulta string, arg any) (bool, error) {
+	var hay bool
+	err := q.QueryRowContext(ctx, "SELECT EXISTS ("+consulta+")", arg).Scan(&hay)
+	return hay, err
+}
+
+// CuentaTieneIntentoAbierto indica si la cuenta tiene un cobro sin resolver.
+func (*Repositorio) CuentaTieneIntentoAbierto(ctx context.Context, q db.Ejecutor, cuentaID int64) (bool, error) {
+	return existe(ctx, q, "SELECT 1 FROM intento_cobro WHERE cuenta_cobro_id = ? AND "+intentoAbierto, cuentaID)
+}
+
+// PagoExternoUsado indica si el ID externo ya está en un pago (RN-12).
+func (*Repositorio) PagoExternoUsado(ctx context.Context, q db.Ejecutor, idExterno string) (bool, error) {
+	return existe(ctx, q, "SELECT 1 FROM pago WHERE id_externo = ?", idExterno)
+}
+
+// VincularPagoManualQR anota el ID externo en el QR cobrado a mano (D1).
+func (*Repositorio) VincularPagoManualQR(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, monto dinero.Centavos, idExterno string) (bool, error) {
+	res, err := tx.ExecContext(ctx, `UPDATE pago SET id_externo = ? WHERE id = (
+		SELECT id FROM pago WHERE venta_id = ? AND cuenta_cobro_id = ? AND monto_centavos = ?
+		AND medio = 'QR' AND aprobado_manual = 1 AND estado = 'APROBADO' AND id_externo IS NULL ORDER BY id LIMIT 1)`,
+		idExterno, ventaID, cuentaID, int64(monto))
+	if err != nil {
+		return false, fmt.Errorf("vincular pago QR: %w", err)
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}

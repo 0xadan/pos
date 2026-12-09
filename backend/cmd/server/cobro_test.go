@@ -301,7 +301,7 @@ func TestRun_ImpresionModosConfig(t *testing.T) {
 		origin := map[string]string{"Origin": "http://" + e.addr}
 
 		sFeat, bFeat := c.pedir("GET", "/api/caja/features", nil, nil)
-		if sFeat != http.StatusOK || !mismoJSONProceso(bFeat, `{"fiado_enabled":true,"impresion_modo":"siempre","impresion_default":"no_imprimir"}`) {
+		if sFeat != http.StatusOK || !mismoJSONProceso(bFeat, `{"fiado_enabled":true,"impresion_modo":"siempre","impresion_default":"no_imprimir","mp_integracion_enabled":false}`) {
 			t.Fatalf("GET /api/caja/features = %d %s", sFeat, bFeat)
 		}
 

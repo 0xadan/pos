@@ -68,6 +68,8 @@ func TestCatalogo_RNF10(t *testing.T) {
 		"fiado_enabled": flags.AplicaReinicio, "agrupar_escaneos": flags.AplicaReinicio,
 		"lector_umbral_ms": flags.AplicaReinicio, "mas_usados": flags.AplicaReinicio,
 		"redondeo_precio_multiplo_centavos": flags.AplicaReinicio, "ia_module_enabled": flags.AplicaReinicio,
+		// T-PC2-03, decisión 6: se editan en Configuración.
+		"mp_integracion_enabled": flags.AplicaInstante, "mp_qr_vencimiento": flags.AplicaInstante,
 	}
 	cat := map[string]flags.Flag{}
 	for _, f := range flags.Catalogo() {

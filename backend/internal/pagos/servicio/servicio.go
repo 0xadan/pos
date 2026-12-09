@@ -15,6 +15,7 @@ import (
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/cuit"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/sesion"
@@ -58,6 +59,17 @@ type Repositorio interface {
 	LeerTokenMP(ctx context.Context, q db.Ejecutor, id int64) (registro.Secreto, error)
 	GuardarCajaMP(ctx context.Context, tx db.Ejecutor, id int64, sucursal, caja *string, ahora time.Time) (dominio.CuentaCobro, error)
 	QuitarMP(ctx context.Context, tx db.Ejecutor, id int64, ahora time.Time) (dominio.CuentaCobro, error)
+
+	InsertarIntento(ctx context.Context, tx db.Ejecutor, i dominio.IntentoCobro) (dominio.IntentoCobro, error)
+	IntentosAbiertos(ctx context.Context, q db.Ejecutor) ([]dominio.IntentoCobro, error)
+	IntentoPorID(ctx context.Context, q db.Ejecutor, id int64) (dominio.IntentoCobro, bool, error)
+	UltimoIntento(ctx context.Context, q db.Ejecutor, ventaID int64) (dominio.IntentoCobro, bool, error)
+	IntentosConAviso(ctx context.Context, q db.Ejecutor) ([]dominio.IntentoCobro, error)
+	MarcarAvisoVisto(ctx context.Context, tx db.Ejecutor, id int64, en time.Time) error
+	CambiarIntento(ctx context.Context, tx db.Ejecutor, id int64, desde, hacia dominio.EstadoIntento, ordenID, respuesta string) error
+	CuentaTieneIntentoAbierto(ctx context.Context, q db.Ejecutor, cuentaID int64) (bool, error)
+	PagoExternoUsado(ctx context.Context, q db.Ejecutor, idExterno string) (bool, error)
+	VincularPagoManualQR(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, monto dinero.Centavos, idExterno string) (bool, error)
 }
 
 // Servicio orquesta los casos de uso de pagos.
@@ -69,6 +81,7 @@ type Servicio struct {
 	aud      *auditoria.Servicio
 	terminal dominio.TerminalTarjeta
 	mp       dominio.CuentasMP
+	ordenes  dominio.OrdenesMP
 }
 
 // Nuevo arma el servicio de pagos.

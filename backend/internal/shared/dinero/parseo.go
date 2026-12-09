@@ -124,6 +124,22 @@ func ParsearCentavos(texto string) (Centavos, error) {
 	return Centavos(v), err
 }
 
+// ParsearPuntoExacto lee un importe de una API externa ("1234.50"): sin signo,
+// espacios ni coma, y con hasta 2 decimales. Nunca redondea (RNF-12).
+func ParsearPuntoExacto(texto string) (Centavos, error) {
+	if texto == "" || strings.Trim(texto, "0123456789.") != "" {
+		return 0, ErrImporteInvalido
+	}
+	d, err := parsearDecimal(texto)
+	if err != nil {
+		return 0, err
+	}
+	if d.decimales > 2 {
+		return 0, ErrImporteInvalido
+	}
+	return ParsearCentavos(texto)
+}
+
 // ParsearPorcentajePB convierte una cadena decimal de porcentaje a
 // PuntosBasicos (1% = 100 pb) con redondeo mitad lejos de cero (RNF-12).
 func ParsearPorcentajePB(texto string) (PuntosBasicos, error) {

@@ -181,6 +181,14 @@ func (r *Repositorio) LeerEnCurso(ctx context.Context, q db.Ejecutor, dispositiv
 		dispositivoID)
 }
 
+// LeerEsperandoPago devuelve la venta del dispositivo con un cobro abierto,
+// o nil.
+func (r *Repositorio) LeerEsperandoPago(ctx context.Context, q db.Ejecutor, dispositivoID int64) (*dominio.Venta, error) {
+	return r.leerVenta(ctx, q,
+		`SELECT `+columnasVenta+` FROM venta WHERE dispositivo_id = ? AND estado = 'EsperandoPago'`,
+		dispositivoID)
+}
+
 // LeerPorID devuelve una venta del dispositivo por ID con sus ítems activos,
 // o nil si no existe o pertenece a otro dispositivo.
 func (r *Repositorio) LeerPorID(ctx context.Context, q db.Ejecutor, dispositivoID, ventaID int64) (*dominio.Venta, error) {

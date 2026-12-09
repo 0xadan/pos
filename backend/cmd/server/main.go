@@ -74,6 +74,9 @@ const tiempoApagado = 10 * time.Second
 // tickOutbox es cada cuánto el worker del outbox revisa la cola.
 const tickOutbox = time.Second
 
+// tickCobrosQR es cada cuánto se consultan los cobros con QR abiertos.
+const tickCobrosQR = 2 * time.Second
+
 // msjAvisoSinPIN se registra al arrancar si el Dueño no tiene PIN.
 const msjAvisoSinPIN = "Falta configurar el PIN del Dueño: corré pos-server dueno-pin"
 
@@ -274,7 +277,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	}
 	repoPagos := pagossqlite.NuevoRepositorio(base).ConCifrador(cifradorPagos)
 	svcPagos := pagos.Nuevo(base, repoPagos, pagosusuarios.Nuevo(ini.usuarios), reloj.Sistema{}, ini.auditoria).
-		ConTerminal(terminalDe(cfg)).ConMercadoPago(cuentasMPDe(cfg.MP))
+		ConTerminal(terminalDe(cfg)).ConMercadoPago(cuentasMPDe(cfg.MP)).ConOrdenesMP(ordenesMPDe(cfg.MP))
 	logger.Info("Mercado Pago", "modo", cfg.MP)
 	logger.Info("terminal tarjeta", "modo", cfg.Terminal)
 
@@ -291,6 +294,9 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// RecuperarHuerfanos; después, antes de escuchar, lo que quedó EN_PROCESO
 	// vuelve a PENDIENTE (RNF-08) y arranca el worker.
 	difusor := tiemporeal.NuevoDifusor()
+	// Cobro con QR (T-PC2-03): flag y vencimiento rigen al instante.
+	vigentes := flags.NuevoVigente(features)
+	svcPOS.ConCobroQR(pospagos.Nuevo(svcPagos), func() pos.ConfigQR { return configQR(vigentes.Actual()) }, difusor)
 	impresora, rutaImpresora := impresoraDe(cfg)
 	modHardware, err := hardware.Nuevo(hwservicio.Dependencias{
 		Impresora:  impresora,
@@ -341,6 +347,9 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// Si algo falla antes del apagado ordenado, el worker para antes que la
 	// base (los defer corren al revés).
 	defer pararCola()
+	// El seguidor retoma los cobros abiertos (RNF-08).
+	pararSeguidor := seguirCobrosQR(context.WithoutCancel(ctx), svcPOS, logger)
+	defer pararSeguidor()
 
 	ln, err := servidor.Escuchar(cfg.Direccion)
 	if err != nil {
@@ -354,7 +363,6 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcSesion := sesion.NuevoServicio(base, reloj.Sistema{}, ini.usuarios, ini.auditoria)
 	// Configuración editable (T-PC1-24): impresión, comercio e impresora rigen
 	// al instante; el resto, al reiniciar.
-	vigentes := flags.NuevoVigente(features)
 	svcConfig, err := armarConfiguracion(base, cfg.DirConfig, ini, vigentes, svcPOS, modHardware, impEtiquetas)
 	if err != nil {
 		logger.Error("no arranca: no se pudo preparar la configuración", "error", err)
@@ -407,7 +415,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		logger.Error("el servidor se detuvo", "error", err)
 		return err
 	}
-	// Orden: servidor → worker → base.
+	// Orden: servidor → seguidor → worker → base.
+	pararSeguidor()
 	pararCola()
 	if err := cerrarBase(); err != nil {
 		return err
@@ -453,6 +462,45 @@ func cuentasMPDe(modo string) pagosdominio.CuentasMP {
 		return pagosfalso.NuevaCuentasMP()
 	}
 	return mercadopago.Nuevo(mercadopago.URLProduccion, mercadopago.TiempoMaximo)
+}
+
+func ordenesMPDe(modo string) pagosdominio.OrdenesMP {
+	if modo == config.MPFalso {
+		return pagosfalso.NuevasOrdenesMP(reloj.Sistema{})
+	}
+	return mercadopago.Nuevo(mercadopago.URLProduccion, mercadopago.TiempoMaximo)
+}
+
+// configQR traduce los flags; un vencimiento ilegible vale 10 minutos.
+func configQR(f flags.Features) pos.ConfigQR {
+	d, err := flags.Duracion(f.MPQRVencimiento)
+	if err != nil || d < flags.VencimientoQRMinimo {
+		d = 10 * time.Minute
+	}
+	return pos.ConfigQR{Integrado: f.MPIntegracionEnabled, Vencimiento: d}
+}
+
+// seguirCobrosQR consulta cada tickCobrosQR y devuelve la función que lo para
+// y espera a que termine. Se puede llamar más de una vez.
+func seguirCobrosQR(ctx context.Context, svc *pos.Servicio, logger *slog.Logger) func() {
+	ctx, cancelar := context.WithCancel(ctx)
+	fin := make(chan struct{})
+	go func() {
+		defer close(fin)
+		t := time.NewTicker(tickCobrosQR)
+		defer t.Stop()
+		for {
+			if err := svc.SeguirCobrosQR(ctx); err != nil && ctx.Err() == nil {
+				logger.Error("cobro con QR: no se pudo seguir", "error", err)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+		}
+	}()
+	return func() { cancelar(); <-fin }
 }
 
 // terminalDe arma la terminal de tarjeta según POS_TERMINAL (RF-53, T-PC1-23).

@@ -1,0 +1,405 @@
+// T-PC2-03 tanda 3: cobro con QR integrado, operado con mouse (ADR 0028).
+// RF-08 RN-03 RN-15 RF-31 RF-77 CU-01 CP-05 CP-36 @PC-2. Backend con POS_MP=falso:
+// TEST-qr-vence- nunca paga, TEST-qr-caido- no responde, otro TEST- paga a los 10 s.
+//
+// Contrato de pantalla:
+//   - Caja: botón data-testid="boton-cobrar".
+//   - Cobro → medio-qr → panel cobro-qr, «Cuenta de cobro». Con cuenta integrada:
+//     «Cobrar con QR (Enter)» y «Confirmar a mano».
+//   - Espera: data-testid="esperando-qr" con qr-monto, qr-cuenta-regresiva (m:ss),
+//     qr-mensaje y botones «Cancelar cobro (Esc)», «Verificar ahora», «Pasar a Manual»,
+//     «Generar otro QR», «Volver (Esc)».
+//   - Tras Manual: panel cobro-qr con aviso-qr-manual y «Confirmar (Enter)».
+//   - Caja: aviso-qr-pagado (D6) y aviso-qr-sin-venta con «Entendido» (D1) y
+//     aviso-qr-no-cobrado. Los avisos suenan y quedan por encima de los modales.
+//   - Configuración → Opciones: checkbox «Integración con Mercado Pago» y campo
+//     «Vencimiento del QR (segundos)».
+// El caso sin conexión va último: su intento queda Timeout y ocupa la cuenta falsa.
+import { expect, test, type Page } from '@playwright/test'
+import {
+  ORIGEN,
+  PIN_E2E,
+  TXT_CONECTADO,
+  abrirEmparejada,
+  asegurarProducto,
+  asegurarTurnoAbierto,
+  contarTonosError,
+  escanearConLector,
+  leerImpresoraFalsa,
+  limpiarTicketSiExiste,
+  tonosError,
+} from './ayudas'
+
+test.describe.configure({ mode: 'serial' })
+test.use({ actionTimeout: 10_000 })
+
+const CUIT = '20123456786'
+const EAN = '7798001023052'
+const con = (data: object) => ({ headers: { Origin: ORIGEN }, data })
+
+async function guardarFlags(page: Page, valores: Record<string, unknown>): Promise<void> {
+  const r = await page.request.get('/api/configuracion')
+  const { flags } = (await r.json()) as { flags: { huella: string; valores: object } }
+  // El PUT reemplaza el archivo entero.
+  const todos = { ...flags.valores, ...valores }
+  const g = await page.request.put('/api/configuracion/flags', con({ huella: flags.huella, valores: todos, pin: PIN_E2E }))
+  expect(g.status(), await g.text()).toBe(200)
+}
+
+async function crearCuentaConCaja(page: Page, token: string): Promise<number> {
+  const lista = await page.request.get('/api/cuits?incluir_bajas=1')
+  const { cuits } = (await lista.json()) as { cuits: Array<{ cuit: string }> }
+  if (!cuits.some((c) => c.cuit === CUIT)) {
+    await page.request.post('/api/cuits', con({ cuit: CUIT, razon_social: 'Almacén Don José', pin: PIN_E2E }))
+  }
+  const r = await page.request.post(
+    '/api/cuentas-cobro',
+    con({
+      cuit: CUIT, tipo: 'MANUAL', nombre: `QR e2e ${token.replace('TEST-', '')} ${Date.now()}`, alias: null, cvu: null, terminal_id: null,
+      admite_transferencia: false, admite_qr: true, admite_tarjeta: false, pin: PIN_E2E,
+    }),
+  )
+  expect(r.status(), await r.text()).toBe(201)
+  const id = ((await r.json()) as { cuenta: { id: number } }).cuenta.id
+  const mp = await page.request.post(`/api/cuentas-cobro/${id}/mp`, con({ token, pin: PIN_E2E }))
+  expect(mp.status(), await mp.text()).toBe(200)
+  const caja = await page.request.put(
+    `/api/cuentas-cobro/${id}/mp/caja`,
+    con({ sucursal_id: 'S2', external_pos_id: 'CAJA2', pin: PIN_E2E }),
+  )
+  expect(caja.status(), await caja.text()).toBe(200)
+  return id
+}
+
+async function preparar(page: Page, token: string): Promise<number> {
+  await contarTonosError(page)
+  await abrirEmparejada(page)
+  await asegurarTurnoAbierto(page)
+  await limpiarTicketSiExiste(page)
+  await guardarFlags(page, { mp_integracion_enabled: true })
+  const id = await crearCuentaConCaja(page, token)
+  await asegurarProducto(page, { nombre: 'Aceite Bidón QR', precioCentavos: 1_300_000, codigos: [{ codigo: EAN }] })
+  await page.reload()
+  await expect(page.getByTestId('resumen-turno')).toBeVisible()
+  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  return id
+}
+
+async function limpiar(page: Page, id: number): Promise<void> {
+  await page.request.post('/api/caja/ticket/cobro-qr/cancelar', con({}))
+  await limpiarTicketSiExiste(page)
+  await page.request.post(`/api/cuentas-cobro/${id}/mp/quitar`, con({ pin: PIN_E2E }))
+  await page.request.post(`/api/cuentas-cobro/${id}/baja`, con({ pin: PIN_E2E }))
+  await guardarFlags(page, { mp_integracion_enabled: false, mp_qr_vencimiento: 'PT10M' })
+}
+
+const espera = (page: Page) => page.getByTestId('esperando-qr')
+const dialogo = (page: Page) => page.getByRole('dialog', { name: 'Cobrar venta' })
+
+async function elegirQR(page: Page, id: number): Promise<void> {
+  await escanearConLector(page, EAN)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$13.000')
+  await page.getByTestId('boton-cobrar').click()
+  await dialogo(page).getByTestId('medio-qr').click()
+  await dialogo(page).getByTestId('cobro-qr').getByLabel('Cuenta de cobro').selectOption(String(id))
+}
+
+async function pedirQR(page: Page, id: number): Promise<void> {
+  await elegirQR(page, id)
+  await page.getByRole('button', { name: 'Cobrar con QR (Enter)' }).click()
+  await expect(espera(page)).toBeVisible()
+}
+
+// CP-05 RF-31: espera, recarga, aprobado con sonido, sin pulso de cajón.
+test('cobroQR_CP05: pide el QR, recargar reabre la espera y confirma solo', async ({ page }) => {
+  test.setTimeout(60_000)
+  await page.addInitScript(() => {
+    const w = window as unknown as { __tonosOk: number }
+    w.__tonosOk = 0
+    const original = OscillatorNode.prototype.start
+    OscillatorNode.prototype.start = function (this: OscillatorNode, ...args: [number?]) {
+      if (this.type === 'sine') w.__tonosOk++
+      return original.apply(this, args)
+    }
+  })
+  const id = await preparar(page, 'TEST-qr-paga')
+  try {
+    const cajonAntes = leerImpresoraFalsa().length
+    await pedirQR(page, id)
+    await expect(espera(page).getByTestId('qr-monto')).toHaveText('$13.000')
+    await expect(espera(page).getByTestId('qr-cuenta-regresiva')).toHaveText(/^(10:00|9:[0-5]\d)$/)
+    await expect(espera(page).getByRole('button', { name: 'Pasar a Manual' })).toHaveCount(0)
+
+    await page.reload()
+    await expect(espera(page)).toBeVisible()
+    await espera(page).getByRole('button', { name: 'Verificar ahora' }).click()
+
+    await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$13.000', { timeout: 20_000 })
+    await expect(espera(page)).toHaveCount(0)
+    await expect(dialogo(page)).toHaveCount(0)
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __tonosOk: number }).__tonosOk)).toBeGreaterThan(0)
+    expect(leerImpresoraFalsa().length).toBe(cajonAntes)
+  } finally {
+    await limpiar(page, id)
+  }
+})
+
+// RN-15, RN-03: lector y letras sin efecto; cancelar con botón y con Esc.
+test('cobroQR_cancelar: el lector se ignora y se vuelve al ticket sin cobro', async ({ page }) => {
+  test.setTimeout(60_000)
+  const id = await preparar(page, 'TEST-qr-vence-cancelar')
+  try {
+    await pedirQR(page, id)
+    const antes = await tonosError(page)
+    await page.waitForTimeout(120)
+    await escanearConLector(page, EAN)
+    await expect.poll(() => tonosError(page)).toBeGreaterThan(antes)
+    await expect(page.getByTestId('aviso-lector')).toHaveText('Terminá el cobro antes de escanear')
+    await page.waitForTimeout(120)
+    await page.keyboard.press('m')
+    await expect(espera(page)).toBeVisible()
+    await expect(page.getByTestId('ticket-total')).toHaveText('$13.000')
+
+    await espera(page).getByRole('button', { name: 'Cancelar cobro (Esc)' }).click()
+    await expect(espera(page)).toHaveCount(0)
+    await expect(page.getByTestId('ticket-total')).toHaveText('$13.000')
+    await expect(page.getByTestId('aviso-qr-no-cobrado')).toHaveCount(0)
+
+    await page.getByTestId('boton-cobrar').click()
+    await dialogo(page).getByTestId('medio-qr').click()
+    await dialogo(page).getByTestId('cobro-qr').getByLabel('Cuenta de cobro').selectOption(String(id))
+    await page.getByRole('button', { name: 'Cobrar con QR (Enter)' }).click()
+    await expect(espera(page)).toBeVisible()
+    await page.waitForTimeout(120)
+    await page.keyboard.press('Escape')
+    await expect(espera(page)).toHaveCount(0)
+    await expect(page.getByTestId('ticket-total')).toHaveText('$13.000')
+    await expect(page.getByTestId('aviso-qr-no-cobrado')).toHaveCount(0)
+  } finally {
+    await limpiar(page, id)
+  }
+})
+
+// CP-36: vence, «Generar otro QR» y paga el segundo intento.
+test('cobroQR_CP36: vencido, otro QR y paga el segundo', async ({ page }) => {
+  test.setTimeout(120_000)
+  const id = await preparar(page, 'TEST-qr-vence-cp36')
+  try {
+    await guardarFlags(page, { mp_qr_vencimiento: 'PT30S' })
+    // La venta puede traer intentos de pruebas anteriores: se compara con este.
+    const primero = page.waitForResponse((x) => x.request().method() === 'POST' && x.url().endsWith('/cobro-qr'))
+    await elegirQR(page, id)
+    await page.getByRole('button', { name: /^Cobrar con QR e imprimir/ }).click()
+    await expect(espera(page)).toBeVisible()
+    const { cobro } = (await (await primero).json()) as { cobro: { numero: number } }
+    await expect(espera(page).getByRole('button', { name: 'Generar otro QR' })).toBeVisible({ timeout: 45_000 })
+    await expect(espera(page).getByRole('button', { name: 'Volver (Esc)' })).toBeVisible()
+
+    // Mismo usuario de MP: se puede reemplazar el token para que el próximo pague.
+    const r = await page.request.post(`/api/cuentas-cobro/${id}/mp`, con({ token: 'TEST-qr-paga-cp36', pin: PIN_E2E }))
+    expect(r.status(), await r.text()).toBe(200)
+    const segundo = page.waitForResponse((x) => x.request().method() === 'POST' && x.url().endsWith('/cobro-qr'))
+    await espera(page).getByRole('button', { name: 'Generar otro QR' }).click()
+    // M1: el segundo QR conserva «imprimir».
+    expect((await segundo).request().postDataJSON()).toMatchObject({ imprimir: true })
+    expect(await (await segundo).json()).toMatchObject({ cobro: { numero: cobro.numero + 1 } })
+    await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$13.000', { timeout: 25_000 })
+    await expect(espera(page)).toHaveCount(0)
+  } finally {
+    await limpiar(page, id)
+  }
+})
+
+// Decisión 6, HU-16 CP-39: con la integración prendida se puede cobrar a mano.
+test('cobroQR_confirmarAMano: no crea orden', async ({ page }) => {
+  const id = await preparar(page, 'TEST-qr-vence-mano')
+  try {
+    let ordenes = 0
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && r.url().endsWith('/cobro-qr')) ordenes++
+    })
+    await elegirQR(page, id)
+    const resp = page.waitForResponse((x) => new URL(x.url()).pathname === '/api/caja/ticket/cobrar')
+    await page.getByRole('button', { name: 'Confirmar a mano' }).click()
+    const cobro = await resp
+    expect(cobro.status()).toBe(200)
+    expect(cobro.request().postDataJSON()).toMatchObject({ pagos: [{ medio: 'QR', cuenta_cobro_id: id }] })
+    expect(ordenes).toBe(0)
+  } finally {
+    await limpiar(page, id)
+  }
+})
+
+// D6, D1, H1, H6: el falso no produce el pago tardío, se simulan GET y WS.
+test('cobroQR_avisos: suenan, quedan sobre el cobro y «Entendido» se guarda', async ({ page }) => {
+  const pagado = 'El cliente ya pagó $13.000 con QR, no le cobres de otra forma'
+  const revisar = 'No pudimos confirmar un cobro de $500: revisá en Mercado Pago'
+  const sinVenta = 'Entró un pago QR de $13.000 sin venta: devolvelo desde MP'
+  const aviso = (intento_id: number, mensaje: string) => ({
+    intento_id, venta_id: 999, numero_ticket: 4, cuenta_cobro_id: 1, monto_centavos: 1_300_000, mensaje,
+  })
+  let pendientes = [aviso(41, revisar)]
+  const entendidos: unknown[] = []
+  let enviar: ((m: string) => void) | undefined
+  await page.routeWebSocket(/\/ws$/, (ws) => {
+    ws.connectToServer()
+    enviar = (m) => ws.send(m)
+  })
+  await page.route('**/api/caja/ticket/cobro-qr', (r) =>
+    r.fulfill({
+      json: {
+        cobro: null, ultimo_fallido: null, pagos_sin_venta: pendientes,
+        pagos_sin_cobrar: [{ venta_id: 999, numero_ticket: 4, cuenta_cobro_id: 1, monto_centavos: 1_300_000, mensaje: pagado }],
+      },
+    }),
+  )
+  await page.route('**/api/caja/ticket/cobro-qr/entendido', (r) => {
+    const { intento_id } = r.request().postDataJSON() as { intento_id: number }
+    entendidos.push(intento_id)
+    pendientes = pendientes.filter((p) => p.intento_id !== intento_id)
+    return r.fulfill({ json: { pagos_sin_venta: pendientes } })
+  })
+  await contarTonosError(page)
+  await abrirEmparejada(page)
+  await asegurarTurnoAbierto(page)
+  await limpiarTicketSiExiste(page)
+  await asegurarProducto(page, { nombre: 'Aceite Bidón QR', precioCentavos: 1_300_000, codigos: [{ codigo: EAN }] })
+  try {
+    const guardados = page.getByTestId('aviso-qr-sin-venta')
+    await expect(page.getByTestId('aviso-qr-pagado')).toContainText(pagado)
+    await expect(guardados).toContainText(revisar)
+    await escanearConLector(page, EAN)
+    await expect(page.getByTestId('ticket-total')).toHaveText('$13.000')
+    await page.getByTestId('boton-cobrar').click()
+    await expect(dialogo(page)).toBeVisible()
+
+    const antes = await tonosError(page)
+    pendientes = [...pendientes, aviso(42, sinVenta)]
+    enviar!(JSON.stringify({ tipo: 'cobro_qr_sin_venta', datos: aviso(42, sinVenta) }))
+    await expect(guardados).toHaveCount(2)
+    await expect.poll(() => tonosError(page)).toBeGreaterThan(antes)
+    await expect(page.getByTestId('aviso-qr-pagado')).toHaveCount(0)
+    // El clic falla si el modal tapa el botón.
+    await guardados.filter({ hasText: sinVenta }).getByRole('button', { name: 'Entendido' }).click({ timeout: 3_000 })
+    await expect(guardados).toHaveCount(1)
+    await expect(dialogo(page)).toBeVisible()
+    await guardados.getByRole('button', { name: 'Entendido' }).click({ timeout: 3_000 })
+    await expect(guardados).toHaveCount(0)
+    expect(entendidos).toEqual([42, 41])
+  } finally {
+    await limpiarTicketSiExiste(page)
+  }
+})
+
+// H7: el cobro se cierra sin que lo pida el cajero, por /ws o al reconectar.
+for (const via of ['ws', 'reconexion'] as const) {
+  test(`cobroQR_noCobrado_${via}: sonido de error y el motivo`, async ({ page }) => {
+    test.setTimeout(60_000)
+    const motivo = 'El cobro se canceló.'
+    let enviar: ((m: string) => void) | undefined
+    let cortar: (() => Promise<void>) | undefined
+    await page.routeWebSocket(/\/ws$/, (ws) => {
+      ws.connectToServer()
+      enviar = (m) => ws.send(m)
+      cortar = () => ws.close()
+    })
+    const id = await preparar(page, `TEST-qr-vence-${via}`)
+    try {
+      const creado = page.waitForResponse((x) => x.request().method() === 'POST' && x.url().endsWith('/cobro-qr'))
+      await pedirQR(page, id)
+      const { cobro } = (await (await creado).json()) as { cobro: object }
+      const fallido = { ...cobro, estado: 'Cancelado', mensaje: motivo }
+      const antes = await tonosError(page)
+      if (via === 'ws') {
+        enviar!(JSON.stringify({ tipo: 'cobro_qr', datos: fallido }))
+      } else {
+        await page.route('**/api/caja/ticket/cobro-qr', (r) =>
+          r.fulfill({ json: { cobro: null, pagos_sin_cobrar: [], pagos_sin_venta: [], ultimo_fallido: fallido } }),
+        )
+        await cortar!()
+      }
+      await expect(page.getByTestId('aviso-qr-no-cobrado')).toContainText(`No se cobró: ${motivo}`, { timeout: 20_000 })
+      await expect(espera(page)).toHaveCount(0)
+      await expect.poll(() => tonosError(page)).toBeGreaterThan(antes)
+    } finally {
+      await page.unroute('**/api/caja/ticket/cobro-qr')
+      await limpiar(page, id)
+    }
+  })
+}
+
+// H2: el pago que no coincide no se muestra como falta de conexión.
+test('cobroQR_noCoincide: muestra el motivo una sola vez', async ({ page }) => {
+  test.setTimeout(60_000)
+  const motivo = 'Entró un pago de $12.000 y el cobro es de $13.000: revisalo en Mercado Pago'
+  const id = await preparar(page, 'TEST-qr-vence-coincide')
+  try {
+    const creado = page.waitForResponse((x) => x.request().method() === 'POST' && x.url().endsWith('/cobro-qr'))
+    await pedirQR(page, id)
+    const { cobro } = (await (await creado).json()) as { cobro: object }
+    await page.route('**/api/caja/ticket/cobro-qr/verificar', (r) =>
+      r.fulfill({ status: 409, json: { error: { codigo: 'pago_no_coincide', mensaje: motivo } } }),
+    )
+    await page.route('**/api/caja/ticket/cobro-qr', (r) =>
+      r.fulfill({
+        json: {
+          cobro: { ...cobro, estado: 'Timeout', sin_conexion: true, revisar_pago: true, mensaje: motivo },
+          pagos_sin_cobrar: [], pagos_sin_venta: [], ultimo_fallido: null,
+        },
+      }),
+    )
+    await espera(page).getByRole('button', { name: 'Verificar ahora' }).click()
+    await expect(espera(page).getByTestId('qr-mensaje')).toHaveText(motivo)
+    await expect(espera(page).getByText(motivo)).toHaveCount(1)
+    await expect(espera(page)).not.toContainText('Mercado Pago no responde')
+  } finally {
+    await page.unroute('**/api/caja/ticket/cobro-qr')
+    await limpiar(page, id)
+  }
+})
+
+// Decisión 6, RN-21: los dos flags mp_* se editan con PIN.
+test('cobroQR_configuracion: integración y vencimiento', async ({ page }) => {
+  await abrirEmparejada(page)
+  try {
+    await page.getByRole('link', { name: 'Configuración' }).click()
+    const opciones = page.getByRole('region', { name: 'Opciones', exact: true })
+    const integracion = opciones.getByLabel('Integración con Mercado Pago')
+    const vence = opciones.getByLabel('Vencimiento del QR (segundos)')
+    await expect(integracion).toBeEnabled()
+    await expect(vence).toHaveValue('600')
+    await vence.fill('29')
+    await opciones.getByRole('button', { name: 'Guardar' }).click()
+    await expect(opciones.getByRole('alert')).toContainText('30 segundos')
+    await integracion.check()
+    await vence.fill('45')
+    await opciones.getByRole('button', { name: 'Guardar' }).click()
+    const pin = page.getByRole('dialog', { name: 'PIN del Dueño' })
+    await pin.getByLabel('PIN', { exact: true }).fill(PIN_E2E)
+    await pin.getByRole('button', { name: 'Confirmar' }).click()
+    await expect(pin).toHaveCount(0)
+    await page.reload()
+    await expect(integracion).toBeChecked()
+    await expect(vence).toHaveValue('45')
+  } finally {
+    await guardarFlags(page, { mp_integracion_enabled: false, mp_qr_vencimiento: 'PT10M' })
+  }
+})
+
+// RF-77: Mercado Pago no responde → Pasar a Manual y cobrar a mano.
+test('cobroQR_manual: sin conexión se cobra a mano con el aviso', async ({ page }) => {
+  test.setTimeout(60_000)
+  const id = await preparar(page, 'TEST-qr-caido-1')
+  try {
+    await pedirQR(page, id)
+    await espera(page).getByRole('button', { name: 'Pasar a Manual' }).click({ timeout: 30_000 })
+    await expect(espera(page)).toHaveCount(0)
+    await expect(dialogo(page).getByTestId('aviso-qr-manual')).toContainText('Mercado Pago no responde.')
+    const resp = page.waitForResponse((x) => new URL(x.url()).pathname === '/api/caja/ticket/cobrar')
+    await dialogo(page).getByRole('button', { name: 'Confirmar (Enter)' }).click()
+    expect((await resp).status()).toBe(200)
+    await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$13.000')
+  } finally {
+    await limpiar(page, id)
+  }
+})

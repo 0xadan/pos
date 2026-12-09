@@ -30,6 +30,9 @@ const (
 	AccionDevolucionRegistrada = "DEVOLUCION_REGISTRADA"
 	AccionCajonAbierto         = "CAJON_ABIERTO"
 	AccionCobroDigitalManual   = "COBRO_DIGITAL_MANUAL"
+	AccionPagoQRSinVenta       = "PAGO_QR_SIN_VENTA"
+	AccionPagoQRNoCoincide     = "PAGO_QR_NO_COINCIDE"
+	AccionCobroQRSinConfirmar  = "COBRO_QR_SIN_CONFIRMAR"
 )
 
 // Acciones devuelve el catálogo de acciones de auditoría del módulo pos.
@@ -44,6 +47,9 @@ func Acciones() []string {
 		AccionDevolucionRegistrada,
 		AccionCajonAbierto,
 		AccionCobroDigitalManual,
+		AccionPagoQRSinVenta,
+		AccionPagoQRNoCoincide,
+		AccionCobroQRSinConfirmar,
 	}
 }
 
@@ -120,6 +126,15 @@ type RegistroCobroVenta struct {
 	TotalFinalCentavos dinero.Centavos
 	Tramos             []dominio.TramoCobro
 	AutorizadoPor      *int64
+	// Integrado es nil salvo en un cobro confirmado por Mercado Pago, que
+	// tiene un solo tramo.
+	Integrado *CobroIntegrado
+}
+
+// CobroIntegrado vincula el PAGO con su intento y su pago externo (RN-12).
+type CobroIntegrado struct {
+	IntentoID int64
+	IDExterno string
 }
 
 // PagoRegistrado representa un pago de venta ya guardado en la base.
@@ -244,6 +259,8 @@ type Repositorio interface {
 	DuenoConPIN(ctx context.Context, q db.Ejecutor) (int64, error)
 	LeerEnCurso(ctx context.Context, q db.Ejecutor, dispositivoID int64) (*dominio.Venta, error)
 	LeerPorID(ctx context.Context, q db.Ejecutor, dispositivoID, ventaID int64) (*dominio.Venta, error)
+	// LeerEsperandoPago devuelve la venta con un cobro abierto, o nil.
+	LeerEsperandoPago(ctx context.Context, q db.Ejecutor, dispositivoID int64) (*dominio.Venta, error)
 	ListarPausadas(ctx context.Context, q db.Ejecutor, dispositivoID int64) ([]dominio.Venta, error)
 	ContarPausadas(ctx context.Context, q db.Ejecutor, dispositivoID int64) (int, error)
 	SiguienteNumeroTicket(ctx context.Context, q db.Ejecutor) (int64, error)
@@ -303,6 +320,14 @@ type Servicio struct {
 	muImpresion      sync.RWMutex
 	impresionModo    string
 	impresionDefault string
+
+	qr         PagosQR
+	configQR   func() ConfigQR
+	avisadorQR AvisadorQR
+	// muQR serializa las operaciones y el seguidor del cobro con QR.
+	muQR     sync.Mutex
+	muMarcas sync.Mutex
+	marcas   map[int64]marcaQR
 }
 
 // Nuevo arma el servicio pos con sus puertos e interruptor de agrupación (10.5).

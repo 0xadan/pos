@@ -27,6 +27,7 @@
     parsearPuntosBasicosNoNegativo,
   } from '../lib/dinero'
   import type { ClienteVentaEnTicket, PedidoCobrar, TramoCobroPedido } from '../lib/ticket'
+  import { usaQRIntegrado, type PedidoQR } from '../lib/cobroQR'
   import { esDeRafaga } from '../teclado/lectorDom'
 
   export type PasoCobro = 'selector' | 'efectivo' | 'transferencia' | 'qr' | 'tarjeta' | 'fiado' | 'pin'
@@ -50,6 +51,9 @@
       justo: 'J',
       confirmarImprimir: 'P',
     },
+    qrIntegrado = false,
+    manualQR = null,
+    onPedirQR,
     onPasoChange,
     onCampoTextoChange,
     onConfirmarCobro,
@@ -72,6 +76,12 @@
       justo: string
       confirmarImprimir: string
     }
+    /** Flag mp_integracion_enabled (T-PC2-03). */
+    qrIntegrado?: boolean
+    /** Viene de «Pasar a Manual»: QR a mano en esa cuenta, con el aviso (RF-77). */
+    manualQR?: { cuentaCobroId: number; aviso: string } | null
+    /** Pide la orden QR; devuelve el mensaje de error o null. */
+    onPedirQR?: (p: PedidoQR) => Promise<string | null>
     onPasoChange?: (paso: PasoCobro) => void
     onCampoTextoChange?: (enTexto: boolean) => void
     onConfirmarCobro: (pedido: PedidoCobrar) => Promise<boolean>
@@ -205,6 +215,15 @@
   )
   const cuentaQrElegida = $derived(cuentasQr.find((c) => c.id === cuentaQrId) ?? null)
 
+  // El QR integrado cobra solo el total (mixtos en T-PC2-07).
+  const integrado = $derived(
+    manualQR === null &&
+      !enMixto &&
+      ordenMedios[0] === 'QR' &&
+      cuentaQrElegida !== null &&
+      usaQRIntegrado(qrIntegrado, cuentaQrElegida),
+  )
+
   const mediosDisponiblesParaSumar = $derived.by(() => {
     const lista: MedioPago[] = []
     for (const m of ['EFECTIVO', 'TRANSFERENCIA', 'QR', 'TARJETA', 'FIADO'] as const) {
@@ -245,6 +264,10 @@
     onPasoChange?.('selector')
     onCampoTextoChange?.(false)
     dialogoEl?.focus()
+    if (manualQR !== null) {
+      elegirQr()
+      cuentaQrId = manualQR.cuentaCobroId
+    }
     return () => {
       onCampoTextoChange?.(false)
     }
@@ -399,7 +422,8 @@
     if (medio === 'TRANSFERENCIA') {
       cuentaTransferenciaId = cuentasTransferencia.length === 1 ? cuentasTransferencia[0].id : null
     } else if (medio === 'QR') {
-      cuentaQrId = cuentasQr.length === 1 ? cuentasQr[0].id : null
+      const integrada = cuentasQr.find((c) => usaQRIntegrado(qrIntegrado, c))
+      cuentaQrId = cuentasQr.length === 1 ? cuentasQr[0].id : (integrada?.id ?? null)
     } else {
       cuentaTarjetaId = cuentasTarjeta.length === 1 ? cuentasTarjeta[0].id : null
       marcaTarjeta = ''
@@ -627,8 +651,19 @@
     return n
   }
 
-  export async function confirmar(forzarImprimir = false): Promise<void> {
+  export async function confirmar(forzarImprimir = false, aMano = false): Promise<void> {
     if (enviando) return
+    if (integrado && !aMano && paso === 'qr' && cuentaQrId !== null) {
+      errorLocal = null
+      onLimpiarError?.()
+      const falla = await onPedirQR?.({
+        cuentaCobroId: cuentaQrId,
+        montoCentavos: totalFinalCentavos,
+        imprimir: forzarImprimir ? true : null,
+      })
+      if (falla) mostrarAviso(falla)
+      return
+    }
     if (paso === 'selector') {
       audio.error()
       errorLocal = 'Elegí un medio de pago (1 Efectivo, 2 Transf., 3 QR, 4 Tarjeta o 5 Fiado).'
@@ -1187,7 +1222,7 @@
           {:else if medio === 'QR'}
             <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-3" data-testid="cobro-qr">
               <div class="flex items-center justify-between">
-                <h3 class="text-lg font-bold text-emerald-950">QR (Manual)</h3>
+                <h3 class="text-lg font-bold text-emerald-950">{integrado ? 'QR de Mercado Pago' : 'QR (Manual)'}</h3>
                 {#if enMixto}
                   <button
                     type="button"
@@ -1200,6 +1235,12 @@
                   </button>
                 {/if}
               </div>
+
+              {#if manualQR}
+                <p class="rounded-lg bg-amber-100 px-3 py-2 font-medium text-amber-900" data-testid="aviso-qr-manual">
+                  {manualQR.aviso}
+                </p>
+              {/if}
 
               {#if enMixto}
                 <div>
@@ -1526,6 +1567,17 @@
         >
           Cancelar (Esc)
         </button>
+        {#if integrado}
+          <button
+            type="button"
+            class="rounded-lg border border-slate-300 px-4 py-2.5 text-lg text-slate-700 hover:bg-slate-100 disabled:opacity-60"
+            tabindex="-1"
+            disabled={enviando}
+            onclick={() => void confirmar(false, true)}
+          >
+            Confirmar a mano
+          </button>
+        {/if}
         {#if impresionModo === 'preguntar'}
           <button
             type="button"
@@ -1534,7 +1586,7 @@
             disabled={enviando}
             onclick={() => void confirmar(true)}
           >
-            Confirmar e imprimir ({teclas.confirmarImprimir})
+            {integrado ? 'Cobrar con QR e imprimir' : 'Confirmar e imprimir'} ({teclas.confirmarImprimir})
           </button>
         {/if}
         <button
@@ -1544,7 +1596,7 @@
           disabled={enviando}
           onclick={() => void confirmar(false)}
         >
-          {enviando ? 'Confirmando…' : 'Confirmar (Enter)'}
+          {enviando ? 'Confirmando…' : integrado ? 'Cobrar con QR (Enter)' : 'Confirmar (Enter)'}
         </button>
       </div>
     {/if}

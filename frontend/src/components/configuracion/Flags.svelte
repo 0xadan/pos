@@ -4,7 +4,7 @@
   import { untrack } from 'svelte'
   import { centavosAEntrada, parsearCentavos } from '../../lib/dinero'
   import type { Configuracion } from '../../lib/configuracionApi'
-  import { UMBRAL_LECTOR_MAX_MS, UMBRAL_LECTOR_MIN_MS, parsearUmbralLector, textoValorFlag } from '../../lib/configuracionVista'
+  import { UMBRAL_LECTOR_MAX_MS, UMBRAL_LECTOR_MIN_MS, parsearUmbralLector, segundosAVencimiento, textoValorFlag, vencimientoASegundos, VENCIMIENTO_QR_MIN_S } from '../../lib/configuracionVista'
   import { AVISO_REINICIO, CLASE_BOTON, CLASE_CAMPO, CLASE_SECCION, CLASE_TITULO, mensajeDe, type GuardarSeccion } from './comun'
   import Resultado from './Resultado.svelte'
 
@@ -27,7 +27,7 @@
     multi_cuit_enabled: 'Varios CUIT',
     terminales: 'Terminales de tarjeta',
     mp_integracion_enabled: 'Integración con Mercado Pago',
-    mp_qr_vencimiento: 'Vencimiento del QR',
+    mp_qr_vencimiento: 'Vencimiento del QR (segundos)',
     transferencia_ventana: 'Ventana de transferencias',
     agrupar_escaneos: 'Agrupar escaneos repetidos',
     lector_umbral_ms: `Velocidad del lector (ms, de ${UMBRAL_LECTOR_MIN_MS} a ${UMBRAL_LECTOR_MAX_MS})`,
@@ -48,6 +48,8 @@
       fiado_enabled: v.fiado_enabled as boolean,
       agrupar_escaneos: v.agrupar_escaneos as boolean,
       ia_module_enabled: v.ia_module_enabled as boolean,
+      mp_integracion_enabled: v.mp_integracion_enabled as boolean,
+      vencimiento: vencimientoASegundos(String(v.mp_qr_vencimiento)),
       redondeo: centavosAEntrada(v.redondeo_precio_multiplo_centavos as number),
       umbral: String(v.lector_umbral_ms),
       cantidad: String(mas.cantidad),
@@ -72,6 +74,13 @@
     const umbral = b.umbral === guardado ? Number(guardado) : parsearUmbralLector(b.umbral)
     const cantidad = enteroDe(b.cantidad)
     const dias = enteroDe(b.dias)
+    // Sin cambios se manda el valor guardado, tal como está escrito.
+    const vencimiento =
+      b.vencimiento === inicial().vencimiento ? String(flags.valores.mp_qr_vencimiento) : segundosAVencimiento(b.vencimiento)
+    if (vencimiento === null) {
+      error = `El vencimiento del QR es de ${VENCIMIENTO_QR_MIN_S} segundos o más.`
+      return
+    }
     if (umbral === null) {
       error = `La velocidad del lector va de ${UMBRAL_LECTOR_MIN_MS} a ${UMBRAL_LECTOR_MAX_MS} ms.`
       return
@@ -85,6 +94,8 @@
         fiado_enabled: b.fiado_enabled,
         agrupar_escaneos: b.agrupar_escaneos,
         ia_module_enabled: b.ia_module_enabled,
+        mp_integracion_enabled: b.mp_integracion_enabled,
+        mp_qr_vencimiento: vencimiento,
         redondeo_precio_multiplo_centavos: redondeo,
         lector_umbral_ms: umbral,
         mas_usados: { cantidad, dias },
@@ -115,7 +126,7 @@
               <input class={CLASE_CAMPO} value={textoValorFlag(f.clave, valor)} disabled />
             {/if}
           </label>
-        {:else if f.clave === 'fiado_enabled' || f.clave === 'agrupar_escaneos' || f.clave === 'ia_module_enabled'}
+        {:else if f.clave === 'fiado_enabled' || f.clave === 'agrupar_escaneos' || f.clave === 'ia_module_enabled' || f.clave === 'mp_integracion_enabled'}
           <label class="flex items-center gap-2 font-medium text-slate-700">
             <input type="checkbox" class="size-5" bind:checked={b[f.clave]} />
             {nombre}
@@ -124,6 +135,11 @@
           <label class="block font-medium text-slate-700">
             {nombre}
             <input class={CLASE_CAMPO} inputmode="decimal" bind:value={b.redondeo} />
+          </label>
+        {:else if f.clave === 'mp_qr_vencimiento'}
+          <label class="block font-medium text-slate-700">
+            {nombre}
+            <input class={CLASE_CAMPO} inputmode="numeric" bind:value={b.vencimiento} />
           </label>
         {:else if f.clave === 'lector_umbral_ms'}
           <label class="block font-medium text-slate-700">

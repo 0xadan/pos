@@ -134,6 +134,11 @@ func (s *Servicio) ConectarMP(ctx context.Context, id int64, token registro.Secr
 		if nuevos, err = dominio.AplicarUsuarioMP(actual.DatosCuentaCobro, usuario.ID, hay); err != nil {
 			return
 		}
+		if actual.MPUserID != nil && *actual.MPUserID != usuario.ID {
+			if err = s.sinCobroAbierto(ctx, q, id); err != nil {
+				return
+			}
+		}
 		otras, err := s.repo.ListarCuentas(ctx, q, false, "")
 		if err != nil {
 			return
@@ -235,8 +240,10 @@ func (s *Servicio) ElegirCajaMP(ctx context.Context, id int64, sucursalID, exter
 	var antes dominio.CuentaCobro
 	if err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
 		var err error
-		antes, err = s.cuentaConectada(ctx, q, id)
-		return err
+		if antes, err = s.cuentaConectada(ctx, q, id); err != nil {
+			return err
+		}
+		return s.sinCobroAbierto(ctx, q, id)
 	}); err != nil {
 		return ResultadoMP{}, err
 	}
@@ -277,6 +284,9 @@ func (s *Servicio) ElegirCajaMP(ctx context.Context, id int64, sucursalID, exter
 		if *vigente.MPUserID != *antes.MPUserID {
 			return dominio.ErrCajaMPNoValida
 		}
+		if err := s.sinCobroAbierto(ctx, tx, id); err != nil {
+			return err
+		}
 		if cuenta, err = s.repo.GuardarCajaMP(ctx, tx, id, sucursal, caja, s.ahora()); err != nil {
 			return err
 		}
@@ -304,7 +314,7 @@ func (s *Servicio) QuitarMP(ctx context.Context, id int64, pin registro.Secreto)
 		case c.Tipo != dominio.TipoCuentaMP:
 			return dominio.ErrCuentaSinMP
 		}
-		return nil
+		return s.sinCobroAbierto(ctx, q, id)
 	}
 	if err := s.base.EnLectura(ctx, controlar); err != nil {
 		return dominio.CuentaCobro{}, err

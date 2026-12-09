@@ -88,6 +88,11 @@ func validarFlags(anterior, nuevo []byte) ([]byte, error) {
 	if m := n.RedondeoPrecioMultiploCentavos; m != a.RedondeoPrecioMultiploCentavos && m > maxImporteCentavos {
 		return nil, fmt.Errorf("redondeo_precio_multiplo_centavos = %d supera el tope %d", m, maxImporteCentavos)
 	}
+	if v := n.MPQRVencimiento; v != a.MPQRVencimiento {
+		if d, err := flags.Duracion(v); err != nil || d < flags.VencimientoQRMinimo {
+			return nil, fmt.Errorf("mp_qr_vencimiento = %q: usar PT#H#M#S, desde 30 segundos", v)
+		}
+	}
 	editables := clavesFlags(func(f flags.Flag) bool { return f.Editable })
 	va, vn := reflect.ValueOf(a), reflect.ValueOf(n)
 	for i := range va.NumField() {

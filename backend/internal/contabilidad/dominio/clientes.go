@@ -97,6 +97,8 @@ type Pago struct {
 	VueltoCentavos dinero.Centavos
 	Estado         string
 	AprobadoManual bool
+	IntentoCobroID *int64  // solo en un cobro integrado
+	IDExterno      *string // pago externo, único (RN-12)
 	AutorizadoPor  *int64
 	MarcaTarjeta   *string
 	Ultimos4       *string
@@ -113,6 +115,8 @@ type TramoPagoVenta struct {
 	EfectivoRecibidoCentavos *dinero.Centavos
 	CuentaCobroID            *int64
 	AprobadoManual           bool
+	IntentoCobroID           *int64
+	IDExterno                *string
 	MarcaTarjeta             *string
 	Ultimos4                 *string
 	Cuotas                   *int
@@ -508,6 +512,8 @@ func ValidarCobroVenta(p PedidoCobroVentaTx) (ResultadoCobroVenta, error) {
 			VueltoCentavos: vueltoTramo,
 			Estado:         "APROBADO",
 			AprobadoManual: tr.AprobadoManual,
+			IntentoCobroID: tr.IntentoCobroID,
+			IDExterno:      tr.IDExterno,
 			MarcaTarjeta:   tr.MarcaTarjeta,
 			Ultimos4:       tr.Ultimos4,
 			Cuotas:         tr.Cuotas,

@@ -1,0 +1,101 @@
+package http
+
+import (
+	"context"
+	"net/http"
+
+	"pos/backend/internal/pos/dominio"
+	"pos/backend/internal/pos/servicio"
+	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/servidor"
+)
+
+type cobroQREntrada struct {
+	CuentaCobroID int64 `json:"cuenta_cobro_id"`
+	MontoCentavos int64 `json:"monto_centavos"`
+	Imprimir      *bool `json:"imprimir"`
+}
+
+type respuestaCobroQR struct {
+	Cobro *servicio.CobroQR `json:"cobro"`
+}
+
+// El GET suma los avisos de pagos que entraron con la venta sin cobrar (D6),
+// los pendientes de "Entendido" y el motivo del último cobro fallido.
+type respuestaVerCobroQR struct {
+	respuestaCobroQR
+	PagosSinCobrar []servicio.PagoQRSinCobrar `json:"pagos_sin_cobrar"`
+	PagosSinVenta  []servicio.PagoQRSinVenta  `json:"pagos_sin_venta"`
+	UltimoFallido  *servicio.CobroQR          `json:"ultimo_fallido"`
+}
+
+func (m *manejador) responderCobroQR(w http.ResponseWriter, r *http.Request, c *servicio.CobroQR, err error) {
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, respuestaCobroQR{Cobro: c})
+}
+
+func (m *manejador) verCobroQR(w http.ResponseWriter, r *http.Request) {
+	c, err := m.svc.CobroQRActual(r.Context())
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	pagados, err := m.svc.PagosQRSinCobrar(r.Context())
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	sinVenta, err := m.svc.PagosQRSinVenta(r.Context())
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	fallido, err := m.svc.UltimoCobroQRFallido(r.Context())
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, respuestaVerCobroQR{respuestaCobroQR{Cobro: c}, pagados, sinVenta, fallido})
+}
+
+func (m *manejador) entenderPagoQR(w http.ResponseWriter, r *http.Request) {
+	var e struct {
+		IntentoID int64 `json:"intento_id"`
+	}
+	if err := servidor.LeerJSON(w, r, &e); err != nil || e.IntentoID <= 0 {
+		m.responderFallo(w, r, dominio.DatosInvalidos("Los datos del aviso no son válidos."))
+		return
+	}
+	if err := m.svc.EntenderPagoQRSinVenta(r.Context(), e.IntentoID); err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	sinVenta, err := m.svc.PagosQRSinVenta(r.Context())
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"pagos_sin_venta": sinVenta})
+}
+
+// Si la pantalla se cierra, la operación con Mercado Pago se termina igual.
+func (m *manejador) iniciarCobroQR(w http.ResponseWriter, r *http.Request) {
+	var e cobroQREntrada
+	if err := servidor.LeerJSON(w, r, &e); err != nil || e.CuentaCobroID <= 0 {
+		m.responderFallo(w, r, dominio.DatosInvalidos("Los datos del cobro no son válidos."))
+		return
+	}
+	c, err := m.svc.IniciarCobroQR(context.WithoutCancel(r.Context()), servicio.PedidoCobroQR{
+		CuentaCobroID: e.CuentaCobroID, MontoCentavos: dinero.Centavos(e.MontoCentavos), Imprimir: e.Imprimir})
+	m.responderCobroQR(w, r, &c, err)
+}
+
+func (m *manejador) operarCobroQR(op func(context.Context) (servicio.CobroQR, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		c, err := op(context.WithoutCancel(r.Context()))
+		m.responderCobroQR(w, r, &c, err)
+	}
+}

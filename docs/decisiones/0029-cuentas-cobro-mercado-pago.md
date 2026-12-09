@@ -1,6 +1,6 @@
 # 0029 — Cuentas de cobro conectadas a Mercado Pago: puerto `CuentasMP`, `POS_MP`, token cifrado por cuenta, migración 0014 y salida de red
 
-- Estado: aceptada (2026-12-08)
+- Estado: aceptada (2026-12-08); el punto 7 (salida de red) queda reemplazado por ADR 0030 (2026-12-09)
 - Tarea: T-PC2-02
 - Requisitos: RF-07 (parte PC-2), RF-46, RF-77, RN-15, RN-16, RN-21, RNF-04, RNF-07, RNF-08, RNF-12, HU-16, CP-39
 

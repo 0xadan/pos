@@ -109,7 +109,7 @@ func (s *Servicio) AgregarAjuste(ctx context.Context, p AgregarAjustePedido) (do
 			if _, err := s.turno.ExigirTurnoAbierto(ctx, q); err != nil {
 				return err
 			}
-			v, err := s.repo.LeerEnCurso(ctx, q, disp.ID)
+			v, err := s.ticketEditable(ctx, q, disp.ID)
 			if err != nil {
 				return err
 			}
@@ -145,7 +145,7 @@ func (s *Servicio) AgregarAjuste(ctx context.Context, p AgregarAjustePedido) (do
 		if _, err := s.turno.ExigirTurnoAbierto(ctx, tx); err != nil {
 			return err
 		}
-		v, err := s.repo.LeerEnCurso(ctx, tx, disp.ID)
+		v, err := s.ticketEditable(ctx, tx, disp.ID)
 		if err != nil {
 			return err
 		}

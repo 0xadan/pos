@@ -319,7 +319,7 @@ func TestAPIConfig_Errores_RN21(t *testing.T) {
 		{"PIN malo", "flags", a.cuerpo("flags", pinMalo, siempre), 403, "pin_incorrecto"},
 		{"PIN corto", "flags", a.cuerpo("flags", "1", siempre), 400, "pin_formato"},
 		{"modo inválido", "flags", a.cuerpo("flags", pin, map[string]any{"impresion_modo": "x"}), 400, "datos_invalidos"},
-		{"flag de PC-2", "flags", a.cuerpo("flags", pin, map[string]any{"mp_integracion_enabled": true}), 400, "datos_invalidos"},
+		{"flag de PC-2", "flags", a.cuerpo("flags", pin, map[string]any{"transferencia_ventana": map[string]any{"antes_min": 99, "despues_min": 99}}), 400, "datos_invalidos"},
 		{"sin valores", "flags", map[string]any{"pin": pin}, 400, "datos_invalidos"},
 		{"campo de más", "comercio", a.cuerpo("comercio", pin, map[string]any{"cuit": "x"}), 400, "datos_invalidos"},
 		{"columnas", "impresora", a.cuerpo("impresora", pin, map[string]any{"columnas": 40}), 400, "datos_invalidos"},

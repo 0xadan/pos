@@ -15,6 +15,21 @@ export function parsearUmbralLector(texto: string): number | null {
   return n >= UMBRAL_LECTOR_MIN_MS && n <= UMBRAL_LECTOR_MAX_MS ? n : null
 }
 
+/** Mínimo de Mercado Pago para el vencimiento del QR. */
+export const VENCIMIENTO_QR_MIN_S = 30
+
+export function vencimientoASegundos(valor: string): string {
+  const m = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(valor)
+  if (!m) return ''
+  return String(Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0))
+}
+
+export function segundosAVencimiento(texto: string): string | null {
+  const t = texto.trim()
+  if (!/^\d{1,6}$/.test(t) || Number(t) < VENCIMIENTO_QR_MIN_S) return null
+  return `PT${Number(t)}S`
+}
+
 /** Valor de una opción que no se edita, sin unidades internas ni JSON. */
 export function textoValorFlag(clave: string, valor: unknown): string {
   if (typeof valor === 'number' && clave.endsWith('_centavos')) return formatearPantalla(valor)

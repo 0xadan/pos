@@ -106,6 +106,8 @@ export interface ContextoCaja {
   cobroCCAbierto?: boolean
   /** El modal abierto es ModalCobro Espacio (va con modalAbierto: true) (T-PC1-16). */
   cobroAbierto?: boolean
+  /** Espera del pago con QR (va con modalAbierto y cobroAbierto) (T-PC2-03). */
+  esperandoQR?: boolean
   /** Subestado de ModalCobro (T-PC1-16, T-PC1-23). */
   cobroPaso?: 'selector' | 'efectivo' | 'transferencia' | 'qr' | 'tarjeta' | 'fiado' | 'pin'
   /** Cuentas MANUAL habilitadas por medio digital (default true si se omite; T-PC1-23). */
@@ -231,6 +233,8 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
     if (ctx.enviando) return 'ninguna'
     if (t.key === 'Escape') return 'cancelar'
     if (esVolver(id, mapa)) return 'cancelar'
+    // RN-15: con la orden abierta solo se puede cancelar o volver.
+    if (ctx.esperandoQR) return 'ninguna'
     if (ctx.ayudaAbierta && !t.repeat && !ctx.enRafaga && mapa !== null && accionPara(mapa, id, 'escaneo') === 'ayuda') return 'cancelar'
     if (ctx.esperaAbierta && sinMods) {
       if (t.key === 'ArrowUp') return 'espera_anterior'

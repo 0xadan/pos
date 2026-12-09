@@ -424,12 +424,12 @@ func insertarPago(ctx context.Context, q db.Ejecutor, p dominio.Pago) (int64, er
 		aprobadoManual = 1
 	}
 	res, err := q.ExecContext(ctx, `INSERT INTO pago
-		(venta_id, movimiento_cc_id, devolucion_id, turno_id, cuenta_cobro_id, medio, monto_centavos, vuelto_centavos, estado, aprobado_manual, autorizado_por, marca_tarjeta, ultimos4, cuotas, lote, cupon, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		(venta_id, movimiento_cc_id, devolucion_id, turno_id, cuenta_cobro_id, medio, monto_centavos, vuelto_centavos, estado, aprobado_manual, autorizado_por, marca_tarjeta, ultimos4, cuotas, lote, cupon, created_at, intento_cobro_id, id_externo)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		int64Ptr(p.VentaID), int64Ptr(p.MovimientoCCID), int64Ptr(p.DevolucionID), p.TurnoID, int64Ptr(p.CuentaCobroID),
 		p.Medio, int64(p.MontoCentavos), int64(p.VueltoCentavos), p.Estado, aprobadoManual, int64Ptr(p.AutorizadoPor),
 		textoPtr(p.MarcaTarjeta), textoPtr(p.Ultimos4), intPtr(p.Cuotas), textoPtr(p.Lote), textoPtr(p.Cupon),
-		db.Fecha(p.CreatedAt))
+		db.Fecha(p.CreatedAt), int64Ptr(p.IntentoCobroID), textoPtr(p.IDExterno))
 	if err != nil {
 		m := err.Error()
 		if p.CuentaCobroID != nil && p.Lote != nil && p.Cupon != nil &&

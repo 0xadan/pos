@@ -30,3 +30,5 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0016 | Medios admitidos en `CUENTA_COBRO`, `CONCILIACION_LOTE`, `RN-21`/`RN-22` e impresos `11.1` para cuentas y lotes | aprobada y aplicada (2026-12-08) | T-PC1-23 |
 | 0017 | Cobros recibidos sin ticket: verlos y facturarlos (RF-80, RF-81, RN-23) | aprobada y aplicada (2026-12-08) | T-PC2-02 |
 | 0018 | QR estático de la caja y salidas de `Creado` en el intento de cobro (RF-08, CU-01, 7.3, 7.4) | aprobada y aplicada (2026-12-08) | T-PC2-03 |
+| 0019 | Visor y CP-16 sin QR por venta (RF-52, HU-13, CP-16) | propuesta | T-PC2-03 |
+| 0020 | Columnas de `INTENTO_COBRO` en 7.2 (`imprimir`, `visto_en`, `created_at`, `mp:PAY…`) | propuesta | T-PC2-03 |

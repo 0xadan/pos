@@ -117,6 +117,10 @@ func (a *Adaptador) RegistrarCobroVenta(ctx context.Context, tx db.Ejecutor, ped
 			Cupon:                    tr.Cupon,
 		})
 	}
+	if i := pedido.Integrado; i != nil && len(tramos) == 1 {
+		tramos[0].AprobadoManual = false
+		tramos[0].IntentoCobroID, tramos[0].IDExterno = &i.IntentoID, &i.IDExterno
+	}
 	res, err := a.svc.RegistrarCobroVentaEnTx(ctx, tx, contdominio.PedidoCobroVentaTx{
 		VentaID:            pedido.VentaID,
 		TurnoID:            pedido.TurnoID,

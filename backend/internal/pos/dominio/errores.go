@@ -86,3 +86,6 @@ func GenericoNoCargado(codigo string) *Error {
 func PLUNoCargado(plu string) *Error {
 	return &Error{CodigoPLUNoCargado, "No hay un pesable cargado con el PLU " + plu + "."}
 }
+
+// ErrCobroEnCurso: con un cobro abierto no se toca el ticket (RN-03).
+var ErrCobroEnCurso = &Error{Codigo: "cobro_en_curso", Mensaje: "Hay un cobro en curso. Terminalo o cancelalo."}

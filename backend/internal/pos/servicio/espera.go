@@ -34,7 +34,7 @@ func (s *Servicio) PausarTicketEnCurso(ctx context.Context) (ResultadoPausa, err
 		if _, err := s.turno.ExigirTurnoAbierto(ctx, tx); err != nil {
 			return err
 		}
-		v, err := s.repo.LeerEnCurso(ctx, tx, disp.ID)
+		v, err := s.ticketEditable(ctx, tx, disp.ID)
 		if err != nil {
 			return err
 		}
@@ -122,7 +122,7 @@ func (s *Servicio) RetomarTicketEnEspera(ctx context.Context, ventaID int64) (Re
 			return err
 		}
 
-		actual, err := s.repo.LeerEnCurso(ctx, tx, disp.ID)
+		actual, err := s.ticketEditable(ctx, tx, disp.ID)
 		if err != nil {
 			return err
 		}

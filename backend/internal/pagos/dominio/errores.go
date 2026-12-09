@@ -47,6 +47,12 @@ var (
 	ErrCuitRepetido         = &Error{"cuit_repetido", "Ya existe un CUIT cargado con ese número."}
 	ErrNombreRepetido       = &Error{"nombre_repetido", "Ya existe otra cuenta activa con ese nombre."}
 	ErrCuitConCuentas       = &Error{"cuit_con_cuentas", "No podés dar de baja un CUIT que tiene cuentas activas."}
+	ErrOrdenMPRechazada     = &Error{"mp_orden_rechazada", "Mercado Pago rechazó la orden."}
+	ErrOrdenMPClaveUsada    = &Error{"mp_clave_usada", "Mercado Pago ya recibió ese cobro con otros datos."}
+	ErrOrdenMPBloqueada     = &Error{"mp_orden_bloqueada", "El cliente está pagando, esperá."}
+	ErrOrdenMPYaCancelada   = &Error{"mp_orden_cancelada", "Ese cobro ya estaba cancelado."}
+	ErrCuentaConCobroQR     = &Error{"cobro_en_curso", "Hay un cobro con QR sin resolver en esa cuenta."}
+	ErrCuentaSinCajaMP      = &Error{CodigoDatosInvalidos, "Esa cuenta no tiene una caja de Mercado Pago elegida."}
 	ErrTerminalNoDisponible = &Error{CodigoNoDisponible, "La terminal de tarjeta no respondió. Revisá e intentá de nuevo."}
 	ErrTerminalRechazada    = &Error{CodigoDatosInvalidos, "La terminal rechazó el cobro con tarjeta."}
 )

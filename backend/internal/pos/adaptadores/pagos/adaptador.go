@@ -18,7 +18,10 @@ type Adaptador struct {
 	svc *pagosservicio.Servicio
 }
 
-var _ servicio.Pagos = (*Adaptador)(nil)
+var (
+	_ servicio.Pagos   = (*Adaptador)(nil)
+	_ servicio.PagosQR = (*Adaptador)(nil)
+)
 
 // Nuevo arma el adaptador de pagos para pos.
 func Nuevo(svc *pagosservicio.Servicio) *Adaptador {

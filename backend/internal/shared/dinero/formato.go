@@ -39,6 +39,15 @@ func formatear(c Centavos, conCentavos bool) string {
 // FormatearCSV devuelve el importe para exportar (RF-64): coma decimal, siempre
 // 2 decimales, sin "$" ni separador de miles.
 func FormatearCSV(c Centavos) string {
+	return formatearPlano(c, ',')
+}
+
+// FormatearPunto devuelve el importe como lo piden las APIs externas: "1234.50".
+func FormatearPunto(c Centavos) string {
+	return formatearPlano(c, '.')
+}
+
+func formatearPlano(c Centavos, separador byte) string {
 	u := abs(int64(c))
 	b := make([]byte, 0, 24)
 	if c < 0 {
@@ -46,7 +55,7 @@ func FormatearCSV(c Centavos) string {
 	}
 	b = strconv.AppendUint(b, u/100, 10)
 	cent := u % 100
-	return string(append(b, ',', byte('0'+cent/10), byte('0'+cent%10)))
+	return string(append(b, separador, byte('0'+cent/10), byte('0'+cent%10)))
 }
 
 // FormatearCantidadCSV devuelve la cantidad para exportar (RF-64): coma decimal

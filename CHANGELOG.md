@@ -9,6 +9,10 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - Los precios calculados (costo + margen o aumento por %) se redondean **siempre hacia arriba de a $50**. Por ejemplo, $1.587,60 queda en $1.600.
 
 ### Agregado
+- T-PC2-03: **cobro con QR de Mercado Pago**. Con la integración prendida (Configuración → Opciones) y una cuenta con caja, `3` → «Cobrar con QR (Enter)» (o `P` para imprimir) carga el monto en el QR impreso de la caja y la venta se confirma sola, con sonido.
+  - Mientras espera se ve la cuenta regresiva, con botones para cancelar, verificar y generar otro QR si venció. Si Mercado Pago no responde, **Pasar a Manual**. También se puede **Confirmar a mano**.
+  - Avisos si el cliente ya pagó con la venta sin cobrar, o si entra un pago sin venta. Suenan, se ven por encima del cobro y los de pago sin venta (y «revisá en Mercado Pago») quedan hasta tocar «Entendido». Si el cobro se cierra sin que lo pidas, avisa «No se cobró: motivo». «Generar otro QR» conserva el imprimir.
+  - Nuevo botón **Cobrar (Espacio)** en la caja.
 - T-PC2-02: ya podés conectar cada cuenta de cobro con **Mercado Pago** desde **Configuración → Cuentas de cobro**: pegás el token y el PIN del Dueño, el sistema lo verifica y la cuenta queda conectada.
   - **Sucursal y caja:** se eligen de listas que trae Mercado Pago. Tenés que crearlas antes en la app de MP (la guía es la de T-PC2-01). Sin caja, la cuenta no sirve para QR y la pantalla te lo avisa.
   - **Botones de la cuenta:** **Verificar de nuevo** (si no hay internet, avisa y la cuenta sigue conectada), **Reemplazar token** y **Quitar Mercado Pago** (la cuenta vuelve a Manual).

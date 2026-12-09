@@ -162,7 +162,7 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 		if _, err := s.turno.ExigirTurnoAbierto(ctx, q); err != nil {
 			return err
 		}
-		v, err := s.repo.LeerEnCurso(ctx, q, disp.ID)
+		v, err := s.ticketEditable(ctx, q, disp.ID)
 		if err != nil {
 			return err
 		}
@@ -258,7 +258,7 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 		if err != nil {
 			return err
 		}
-		v, err := s.repo.LeerEnCurso(ctx, tx, disp.ID)
+		v, err := s.ticketEditable(ctx, tx, disp.ID)
 		if err != nil {
 			return err
 		}
@@ -459,7 +459,7 @@ func (s *Servicio) CancelarTicket(ctx context.Context, motivo string) (dominio.V
 		if _, err := s.turno.ExigirTurnoAbierto(ctx, tx); err != nil {
 			return err
 		}
-		v, err := s.repo.LeerEnCurso(ctx, tx, disp.ID)
+		v, err := s.ticketEditable(ctx, tx, disp.ID)
 		if err != nil {
 			return err
 		}

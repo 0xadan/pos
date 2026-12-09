@@ -2,6 +2,7 @@
 // T-PC1-08 (a). T-PC1-17: reenvía los avisos de la impresora al store.
 import { crearEspera } from '../lib/reconexion'
 import { crearConexion, type Conexion, type EstadoConexion, type SocketMinimo } from '../lib/ws'
+import { cobroQR } from './cobroQR.svelte'
 import { impresora } from './impresora.svelte'
 import { marcarNoEmparejado, pedirSesion, sesion } from './sesion.svelte'
 
@@ -39,6 +40,7 @@ export function conectar(): void {
     // T-PC1-17: avisos de la impresora y del cajón de esta pantalla (RF-39, RF-47).
     alMensaje: (m) => {
       if (m.tipo === 'configuracion_cambiada') avisos.configuracion++
+      cobroQR.alMensajeWS(m)
       impresora.alMensajeWS(m, sesion.dispositivo?.id ?? null)
     },
   })

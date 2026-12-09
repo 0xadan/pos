@@ -112,7 +112,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* `docs/decisiones/0002-deteccion-transferencias.md` con el resultado (funciona o no) y los filtros a usar.
 - [x] **T-PC2-02 Cuentas de cobro MP.** Token cifrado, `mp_user_id`, `mp_store_id`, `mp_external_pos_id`, verificación del token con el adaptador falso en pruebas (RF-07).
   *Acepta:* alta de cuenta con token verificado; el token nunca aparece en logs ni en la API.
-- [ ] **T-PC2-03 Intentos de cobro y QR estático.** `INTENTO_COBRO`, orden por API de Orders con `external_reference` por intento, `X-Idempotency-Key` UUID, vencimiento, cancelación y consulta final (RF-08, RN-03, CU-01).
+- [x] **T-PC2-03 Intentos de cobro y QR estático.** `INTENTO_COBRO`, orden por API de Orders con `external_reference` por intento, `X-Idempotency-Key` UUID, vencimiento, cancelación y consulta final (RF-08, RN-03, CU-01).
   *Acepta:* CP-05 y CP-36 con el adaptador falso de MP.
 - [ ] **T-PC2-04 Poller central y eventos por WebSocket.** Un poller por cuenta, solo con un intento abierto; espera ante HTTP 429; avisos al modal y al visor.
   *Acepta:* con dos cobros abiertos en la misma cuenta hay un solo poller; al cerrar el cobro el poller se detiene.

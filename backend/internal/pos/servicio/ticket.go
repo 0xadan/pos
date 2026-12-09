@@ -73,6 +73,12 @@ func (s *Servicio) TicketEnCurso(ctx context.Context) (*dominio.Venta, error) {
 		if err != nil {
 			return err
 		}
+		// Con un cobro abierto se sigue viendo el ticket que espera el pago.
+		if v == nil {
+			if v, err = s.repo.LeerEsperandoPago(ctx, q, disp.ID); err != nil {
+				return err
+			}
+		}
 		if err := s.hidratarCliente(ctx, q, v); err != nil {
 			return err
 		}
@@ -488,7 +494,7 @@ func (s *Servicio) AsignarCliente(ctx context.Context, clienteID *int64) (*domin
 			return err
 		}
 		if clienteID == nil {
-			v, err := s.repo.LeerEnCurso(ctx, tx, disp.ID)
+			v, err := s.ticketEditable(ctx, tx, disp.ID)
 			if err != nil {
 				return err
 			}
@@ -535,8 +541,21 @@ func (s *Servicio) AsignarCliente(ctx context.Context, clienteID *int64) (*domin
 	return salida, nil
 }
 
+// ticketEditable es el ticket EnCurso del dispositivo. Con un cobro abierto
+// no se toca ni se abre otro (RN-03, RN-15).
+func (s *Servicio) ticketEditable(ctx context.Context, q db.Ejecutor, dispositivoID int64) (*dominio.Venta, error) {
+	abierta, err := s.repo.LeerEsperandoPago(ctx, q, dispositivoID)
+	if err != nil {
+		return nil, err
+	}
+	if abierta != nil {
+		return nil, dominio.ErrCobroEnCurso
+	}
+	return s.repo.LeerEnCurso(ctx, q, dispositivoID)
+}
+
 func (s *Servicio) obtenerOCrearEnCurso(ctx context.Context, tx db.Ejecutor, turnoID, dispositivoID int64) (*dominio.Venta, error) {
-	v, err := s.repo.LeerEnCurso(ctx, tx, dispositivoID)
+	v, err := s.ticketEditable(ctx, tx, dispositivoID)
 	if err != nil {
 		return nil, err
 	}
@@ -598,7 +617,7 @@ func (s *Servicio) SuprimirItem(ctx context.Context, itemID int64) (dominio.Vent
 		if itemID <= 0 {
 			return dominio.DatosInvalidos("Ese ítem no es válido.")
 		}
-		v, err := s.repo.LeerEnCurso(ctx, tx, disp.ID)
+		v, err := s.ticketEditable(ctx, tx, disp.ID)
 		if err != nil {
 			return err
 		}
