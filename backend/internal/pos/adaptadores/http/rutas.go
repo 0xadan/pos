@@ -51,6 +51,8 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("GET /api/caja/ticket/cobro-qr", m.verCobroQR)
 		mux.HandleFunc("POST /api/caja/ticket/cobro-qr", m.iniciarCobroQR)
 		mux.HandleFunc("POST /api/caja/ticket/cobro-qr/entendido", m.entenderPagoQR)
+		mux.HandleFunc("POST /api/caja/ticket/cobro-transferencia", m.iniciarCobroTransferencia)
+		mux.HandleFunc("POST /api/caja/ticket/cobro-transferencia/confirmar", m.confirmarTransferencia)
 		mux.HandleFunc("POST /api/caja/ticket/cobro-qr/verificar", m.operarCobroQR(svc.VerificarCobroQR))
 		mux.HandleFunc("POST /api/caja/ticket/cobro-qr/cancelar", m.operarCobroQR(svc.CancelarCobroQR))
 		mux.HandleFunc("POST /api/caja/ticket/cobro-qr/manual", m.operarCobroQR(svc.PasarCobroQRAManual))

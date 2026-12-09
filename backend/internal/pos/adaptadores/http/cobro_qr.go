@@ -99,3 +99,28 @@ func (m *manejador) operarCobroQR(op func(context.Context) (servicio.CobroQR, er
 		m.responderCobroQR(w, r, &c, err)
 	}
 }
+
+// iniciarCobroTransferencia abre la espera de la transferencia automática (RF-08).
+func (m *manejador) iniciarCobroTransferencia(w http.ResponseWriter, r *http.Request) {
+	var e cobroQREntrada
+	if err := servidor.LeerJSON(w, r, &e); err != nil || e.CuentaCobroID <= 0 {
+		m.responderFallo(w, r, dominio.DatosInvalidos("Los datos del cobro no son válidos."))
+		return
+	}
+	c, err := m.svc.IniciarCobroTransferencia(context.WithoutCancel(r.Context()), servicio.PedidoCobroTransferencia{
+		CuentaCobroID: e.CuentaCobroID, MontoCentavos: dinero.Centavos(e.MontoCentavos), Imprimir: e.Imprimir})
+	m.responderCobroQR(w, r, &c, err)
+}
+
+// confirmarTransferencia cierra la venta con la transferencia que eligió el cajero (CP-06).
+func (m *manejador) confirmarTransferencia(w http.ResponseWriter, r *http.Request) {
+	var e struct {
+		PagoID int64 `json:"pago_id"`
+	}
+	if err := servidor.LeerJSON(w, r, &e); err != nil || e.PagoID <= 0 {
+		m.responderFallo(w, r, dominio.DatosInvalidos("Los datos de la transferencia no son válidos."))
+		return
+	}
+	c, err := m.svc.ConfirmarTransferencia(context.WithoutCancel(r.Context()), e.PagoID)
+	m.responderCobroQR(w, r, &c, err)
+}

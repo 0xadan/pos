@@ -33,20 +33,28 @@ import {
   formatoCuenta,
   segundosRestantes,
   usaQRIntegrado,
+  usaTransferenciaIntegrada,
+  tarjetaDeCandidata,
+  moverCandidata,
+  teclaEspera,
+  candidataElegida,
   type CobroQR,
   type EstadoQR,
 } from './cobroQR'
 import type { CuentaCobro } from './cuentasApi'
+import { AVISO_COBRO, destinoLectura } from '../teclado/modos'
 
 const JSON_COBRO = {
   venta_id: 7, numero: 1, estado: 'EsperandoPago', cuenta_cobro_id: 3,
   monto_centavos: 1_300_000, vence_en: '2026-12-08T15:10:00Z', sin_conexion: false, mensaje: '', imprimir: false, revisar_pago: false,
   limitado: false, reintento_en: null,
+  medio: 'QR', candidatas: [], ventana_hasta: null,
 }
 const COBRO: CobroQR = {
   ventaId: 7, numero: 1, estado: 'EsperandoPago', cuentaCobroId: 3,
   montoCentavos: 1_300_000, venceEn: '2026-12-08T15:10:00Z', sinConexion: false, mensaje: '', imprimir: false, revisarPago: false,
   limitado: false, reintentoEn: null,
+  medio: 'QR', candidatas: [], ventanaHasta: null,
 }
 const JSON_PAGADO = {
   venta_id: 7, numero_ticket: 12, cuenta_cobro_id: 3, monto_centavos: 1_300_000,
@@ -328,5 +336,158 @@ describe('espera por límite de Mercado Pago (429, RF-77)', () => {
     const r = alMensajeQR(e, visor)
     expect(r.aprobado).toBe(false)
     expect(r.estado).toEqual(e)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// T-PC2-05 tanda 3: transferencia automática, lógica sin DOM.
+// RF-08 RF-77 CP-06 CP-21 RN-03 RN-15 ADR 0002 @PC-2. Contrato nuevo (lib/cobroQR.ts):
+//   CobroQR suma medio: 'QR' | 'TRANSFERENCIA', candidatas: CandidataTransferencia[],
+//     ventanaHasta: string | null (JSON medio, candidatas, ventana_hasta; ausentes = 'QR', [], null).
+//   CandidataTransferencia { id, montoCentavos, creado, e2eFin } (JSON id, monto_centavos, creado, e2e_fin).
+//   usaTransferenciaIntegrada(flag, cuenta): flag + tipo MP + tieneToken + admiteTransferencia (sin exigir caja).
+//   botonesDe(c) con medio TRANSFERENCIA pendiente: ['cancelar','verificar','manual'] siempre
+//     (Pasar a Manual no depende de sinConexion; «verificar» se rotula «Revisar ahora»).
+//   cliente.iniciarTransferencia({cuentaCobroId, montoCentavos, imprimir}) POST .../cobro-transferencia;
+//   cliente.confirmarTransferencia(pagoId) POST .../cobro-transferencia/confirmar {pago_id}; ambos → CobroQR.
+//   tarjetaDeCandidata(c) → { id, monto, hora, coelsa, operacion }: SOLO esas claves (sin payer).
+//   moverCandidata(indice, tecla, total): ↑/↓ acotado a [0, total-1] (acelerador de teclado de la espera).
+const CUENTA_MP = {
+  id: 3, tipo: 'MP', tieneToken: true, admiteTransferencia: true, admiteQr: false, mpExternalPosId: null,
+} as unknown as CuentaCobro
+const JSON_CANDIDATA = { id: 1001, monto_centavos: 1_300_000, creado: '2026-12-08T15:02:07Z', e2e_fin: '48213A' }
+const CANDIDATA = { id: 1001, montoCentavos: 1_300_000, creado: '2026-12-08T15:02:07Z', e2eFin: '48213A' }
+const JSON_TRANSF = {
+  ...JSON_COBRO, medio: 'TRANSFERENCIA', vence_en: '2026-12-08T15:05:00Z', ventana_hasta: '2026-12-08T15:05:00Z',
+  candidatas: [JSON_CANDIDATA],
+}
+
+describe('transferencia automática: estado', () => {
+  it('parsea medio, candidatas y ventana_hasta (WS y GET)', () => {
+    const { estado } = alMensajeQR(conCobro(), ws('cobro_qr', JSON_TRANSF))
+    expect(estado.cobro).toMatchObject({ medio: 'TRANSFERENCIA', candidatas: [CANDIDATA], ventanaHasta: '2026-12-08T15:05:00Z' })
+  })
+  it('sin los campos nuevos vale QR, sin candidatas y sin ventana', () => {
+    const { medio, candidatas, ventana_hasta, ...viejo } = JSON_COBRO
+    void medio; void candidatas; void ventana_hasta
+    const { estado } = alMensajeQR(conCobro(), ws('cobro_qr', viejo))
+    expect(estado.cobro).toMatchObject({ medio: 'QR', candidatas: [], ventanaHasta: null })
+  })
+  it('las candidatas nunca traen datos del pagador (RN-03)', () => {
+    const { estado } = alMensajeQR(conCobro(), ws('cobro_qr', { ...JSON_TRANSF, candidatas: [{ ...JSON_CANDIDATA, payer: { nombre: 'X' } }] }))
+    expect(JSON.stringify(estado.cobro?.candidatas)).not.toContain('payer')
+  })
+  it('una confirmación (Aprobado) por WS avisa al cajero', () => {
+    const e = alMensajeQR(conCobro(), ws('cobro_qr', JSON_TRANSF)).estado
+    expect(alMensajeQR(e, ws('cobro_qr', { ...JSON_TRANSF, estado: 'Aprobado' })).aprobado).toBe(true)
+  })
+})
+
+describe('usaTransferenciaIntegrada (decisión 6, RF-77)', () => {
+  it.each([
+    ['flag y cuenta MP con token que admite transferencia (sin caja)', true, {}, true],
+    ['sin flag', false, {}, false],
+    ['cuenta manual', true, { tipo: 'MANUAL' }, false],
+    ['sin token', true, { tieneToken: false }, false],
+    ['no admite transferencia', true, { admiteTransferencia: false }, false],
+  ])('%s', (_n, flag, cambio, quiero) => {
+    expect(usaTransferenciaIntegrada(flag, { ...CUENTA_MP, ...cambio } as CuentaCobro)).toBe(quiero)
+  })
+})
+
+describe('botonesDe según el medio', () => {
+  const t = (c: Partial<CobroQR> = {}): CobroQR => ({ ...COBRO, medio: 'TRANSFERENCIA', candidatas: [CANDIDATA], ...c })
+  it('transferencia pendiente: Pasar a Manual siempre, aun con conexión (RN-03)', () => {
+    expect(botonesDe(t())).toEqual(['cancelar', 'verificar', 'manual'])
+    expect(botonesDe(t({ sinConexion: true }))).toEqual(['cancelar', 'verificar', 'manual'])
+  })
+  it('transferencia pasada la ventana sigue abierta con los mismos botones', () => {
+    expect(botonesDe(t({ estado: 'EsperandoPago', ventanaHasta: '2026-12-08T15:05:00Z' }))).toContain('manual')
+  })
+  it('QR no cambia: Manual solo sin conexión', () => {
+    expect(botonesDe({ ...COBRO })).toEqual(['cancelar', 'verificar'])
+    expect(botonesDe({ ...COBRO, sinConexion: true })).toEqual(['cancelar', 'verificar', 'manual'])
+  })
+})
+
+describe('cliente de transferencia', () => {
+  it('iniciarTransferencia y confirmarTransferencia llaman a las rutas nuevas (CP-06)', async () => {
+    const { cliente, llamadas } = armar({ cobro: JSON_TRANSF }, { cobro: { ...JSON_TRANSF, estado: 'Aprobado' } })
+    const c = await cliente.iniciarTransferencia({ cuentaCobroId: 3, montoCentavos: 1_300_000, imprimir: null })
+    expect(c).toMatchObject({ medio: 'TRANSFERENCIA', candidatas: [CANDIDATA] })
+    const ok = await cliente.confirmarTransferencia(1001)
+    expect(ok.estado).toBe('Aprobado')
+    expect(llamadas()).toEqual([
+      ['POST', '/api/caja/ticket/cobro-transferencia', { cuenta_cobro_id: 3, monto_centavos: 1_300_000 }],
+      ['POST', '/api/caja/ticket/cobro-transferencia/confirmar', { pago_id: 1001 }],
+    ])
+  })
+})
+
+describe('tarjetaDeCandidata (ADR 0002, RN-03)', () => {
+  it('monto, hora al segundo en Buenos Aires, 6 del COELSA y n.º de operación', () => {
+    expect(tarjetaDeCandidata(CANDIDATA)).toEqual({
+      id: 1001, monto: '$13.000', hora: '12:02:07', coelsa: '48213A', operacion: '1001',
+    })
+  })
+  it('no expone al pagador', () => {
+    expect(Object.keys(tarjetaDeCandidata(CANDIDATA)).sort()).toEqual(['coelsa', 'hora', 'id', 'monto', 'operacion'])
+  })
+  it('con centavos: $4.950,50', () => {
+    expect(tarjetaDeCandidata({ ...CANDIDATA, montoCentavos: 495_050 }).monto).toBe('$4.950,50')
+  })
+  it('la hora cruza de día en Buenos Aires (UTC-3)', () => {
+    expect(tarjetaDeCandidata({ ...CANDIDATA, creado: '2026-12-09T02:59:59Z' }).hora).toBe('23:59:59')
+  })
+})
+
+describe('moverCandidata: ↑/↓ de la espera', () => {
+  it.each([
+    [0, 'ArrowDown', 2, 1], [1, 'ArrowDown', 2, 1], [1, 'ArrowUp', 2, 0], [0, 'ArrowUp', 2, 0],
+  ])('desde %i con %s y %i tarjetas queda en %i', (i, k, n, quiero) => {
+    expect(moverCandidata(i, k as 'ArrowUp' | 'ArrowDown', n)).toBe(quiero)
+  })
+})
+
+describe('candidataElegida: preselección (RN-03, CP-06)', () => {
+  it('con una sola candidata queda preseleccionada', () => expect(candidataElegida([7], null)).toBe(7))
+  it('con 2 o más no hay elegida hasta que el cajero elige', () => {
+    expect(candidataElegida([7, 8], null)).toBeNull()
+    expect(candidataElegida([7, 8], 8)).toBe(8)
+  })
+  it('sin candidatas, nada; una elegida que ya no está se descarta', () => {
+    expect(candidataElegida([], null)).toBeNull()
+    expect(candidataElegida([7, 8], 9)).toBeNull()
+  })
+})
+
+describe('teclaEspera: ↑/↓/Enter de la espera (RN-15, CP-06)', () => {
+  const t = (key: string, extra = {}) => ({ key, repeat: false, alt: false, ctrl: false, meta: false, rafaga: false, enviando: false, ...extra })
+  it('con 2 tarjetas sin elegida, ↓ elige la primera y ↑ la última', () => {
+    expect(teclaEspera(t('ArrowDown'), [7, 8], null)).toEqual({ tipo: 'elegir', id: 7 })
+    expect(teclaEspera(t('ArrowUp'), [7, 8], null)).toEqual({ tipo: 'elegir', id: 8 })
+  })
+  it('↓ avanza y se acota', () => {
+    expect(teclaEspera(t('ArrowDown'), [7, 8], 7)).toEqual({ tipo: 'elegir', id: 8 })
+    expect(teclaEspera(t('ArrowDown'), [7, 8], 8)).toEqual({ tipo: 'elegir', id: 8 })
+  })
+  it('Enter sin elegida (2+) no hace nada', () => expect(teclaEspera(t('Enter'), [7, 8], null)).toEqual({ tipo: 'nada' }))
+  it('Enter con una sola candidata (preseleccionada) confirma', () => {
+    expect(teclaEspera(t('Enter'), [7], null)).toEqual({ tipo: 'confirmar', id: 7 })
+  })
+  it('Enter con elegida confirma esa', () => expect(teclaEspera(t('Enter'), [7, 8], 8)).toEqual({ tipo: 'confirmar', id: 8 }))
+  it('sin tarjetas no hace nada', () => {
+    expect(teclaEspera(t('ArrowDown'), [], null)).toEqual({ tipo: 'nada' })
+    expect(teclaEspera(t('Enter'), [], null)).toEqual({ tipo: 'nada' })
+  })
+  it.each([['rafaga'], ['repeat'], ['alt'], ['ctrl'], ['meta'], ['enviando']])('se ignora con %s', (k) => {
+    expect(teclaEspera(t('Enter', { [k]: true }), [7], null)).toEqual({ tipo: 'nada' })
+  })
+  it('otras teclas no hacen nada', () => expect(teclaEspera(t('x'), [7, 8], 7)).toEqual({ tipo: 'nada' }))
+})
+
+describe('el lector en la espera de transferencia (RN-15)', () => {
+  it('se ignora con sonido de error: la espera es del modal de cobro', () => {
+    expect(destinoLectura({ modal: 'cobro', busqueda: false, turno: 'abierto' })).toEqual({ tipo: 'ignorar', aviso: AVISO_COBRO })
   })
 })

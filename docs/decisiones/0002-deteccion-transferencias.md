@@ -1,5 +1,7 @@
 # 0002 — Detección de transferencias al CVU por API de Mercado Pago
 
+> Nota (2026-12-09, T-PC2-05): el pendiente de MP→MP (`money_transfer`) pasa a T-PC2-09. T-PC2-05 solo acepta `account_fund` (CVU). Ver ADR 0032. Lo demás de este ADR sigue vigente.
+
 - Estado: aceptada (2026-12-08)
 - Tarea: T-PC2-01
 - Requisitos: RF-08, RF-77, RN-03, RN-12, RNF-04

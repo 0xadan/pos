@@ -16,6 +16,7 @@
   import ModalAyuda from '../components/ModalAyuda.svelte'
   import ModalCancelarTicket from '../components/ModalCancelarTicket.svelte'
   import EsperaQR from '../components/EsperaQR.svelte'
+  import EsperaTransferencia from '../components/EsperaTransferencia.svelte'
   import ModalCobro, { type PasoCobro } from '../components/ModalCobro.svelte'
   import ModalCobroCC from '../components/ModalCobroCC.svelte'
   import ModalCierreX from '../components/ModalCierreX.svelte'
@@ -180,6 +181,7 @@
   // Intento que el cajero pidió cerrar: su cierre no se avisa como falla.
   let cerradoPorCajero = ''
   let manualQR = $state<{ cuentaCobroId: number; aviso: string } | null>(null)
+  let manualTransferencia = $state<{ cuentaCobroId: number; aviso: string; conCandidatas?: boolean } | null>(null)
   const esperaQR = $derived(cobroQR.estado.cobro)
   let modalCobroRef:
     | {
@@ -1055,6 +1057,7 @@
       cobroPaso = 'selector'
       cobroEnCampoTexto = false
       manualQR = null
+      manualTransferencia = null
       noCobradoQR = null
       cobroAbierto = true
     } finally {
@@ -1115,6 +1118,42 @@
     }
   }
 
+  async function pedirTransferencia(p: PedidoQR): Promise<string | null> {
+    if (operandoQR) return null
+    operandoQR = true
+    errorQR = null
+    noCobradoQR = null
+    try {
+      const c = await clienteQR.iniciarTransferencia(p)
+      cobroAbierto = false
+      cobroPaso = 'selector'
+      cobroEnCampoTexto = false
+      cobroQR.respuesta(c)
+      return null
+    } catch (e) {
+      leerCobroQR()
+      return textoDeError(e)
+    } finally {
+      operandoQR = false
+    }
+  }
+
+  async function confirmarTransferencia(pagoId: number): Promise<void> {
+    if (operandoQR) return
+    operandoQR = true
+    errorQR = null
+    try {
+      const r = await clienteQR.confirmarTransferencia(pagoId)
+      if (cobroQR.estado.cobro !== null) cobroQR.respuesta(r)
+    } catch (e) {
+      audio.error()
+      errorQR = textoDeError(e)
+      leerCobroQR()
+    } finally {
+      operandoQR = false
+    }
+  }
+
   async function accionQR(b: BotonQR): Promise<void> {
     const c = cobroQR.estado.cobro
     if (c === null || operandoQR) return
@@ -1124,7 +1163,8 @@
       return
     }
     if (b === 'otro') {
-      const falla = await pedirQR({ cuentaCobroId: c.cuentaCobroId, montoCentavos: c.montoCentavos, imprimir: c.imprimir })
+      const pedir = c.medio === 'TRANSFERENCIA' ? pedirTransferencia : pedirQR
+      const falla = await pedir({ cuentaCobroId: c.cuentaCobroId, montoCentavos: c.montoCentavos, imprimir: c.imprimir })
       if (falla !== null) {
         audio.error()
         errorQR = falla
@@ -1139,7 +1179,9 @@
         cobroPrevio = null
         cobroQR.cerrar()
         await ticket.cargar()
-        manualQR = { cuentaCobroId: r.cuentaCobroId, aviso: r.mensaje }
+        const aMano = { cuentaCobroId: r.cuentaCobroId, aviso: r.mensaje }
+        if (c.medio === 'TRANSFERENCIA') manualTransferencia = { ...aMano, conCandidatas: c.candidatas.length > 0 }
+        else manualQR = aMano
         cobroPaso = 'selector'
         cobroAbierto = true
       } else if (cobroQR.estado.cobro !== null) {
@@ -1212,6 +1254,32 @@
       } else if (botonesDe(c).includes('volver')) {
         audio.error()
         void ticket.cargar()
+      }
+    })
+  })
+
+  // Suena cuando aparece una transferencia candidata nueva (RF-08).
+  // La primera vez que se ve un cobro (p. ej. tras F5) las candidatas ya guardadas no suenan.
+  let candidatasVistas: string[] = []
+  let cobroVisto = ''
+  $effect(() => {
+    const c = esperaQR
+    untrack(() => {
+      if (c === null || c.medio !== 'TRANSFERENCIA') {
+        candidatasVistas = []
+        cobroVisto = ''
+        return
+      }
+      const claves = c.candidatas.map((k) => `${c.ventaId}-${c.numero}-${k.id}`)
+      if (cobroVisto !== `${c.ventaId}-${c.numero}`) {
+        cobroVisto = `${c.ventaId}-${c.numero}`
+        candidatasVistas = claves
+        return
+      }
+      const nuevas = claves.filter((k) => !candidatasVistas.includes(k))
+      if (nuevas.length > 0) {
+        candidatasVistas = [...candidatasVistas, ...nuevas]
+        audio.ok()
       }
     })
   })
@@ -2183,11 +2251,22 @@
     onLimpiarError={() => ticket.limpiarEntrada()}
     {qrIntegrado}
     {manualQR}
+    {manualTransferencia}
     onPedirQR={pedirQR}
+    onPedirTransferencia={pedirTransferencia}
   />
 {/if}
 
-{#if esperaQR && botonesDe(esperaQR).length > 0}
+{#if esperaQR && esperaQR.medio === 'TRANSFERENCIA' && botonesDe(esperaQR).length > 0}
+  <EsperaTransferencia
+    cobro={esperaQR}
+    cuenta={cuentasCobro.find((c) => c.id === esperaQR.cuentaCobroId) ?? null}
+    enviando={operandoQR}
+    error={errorQR}
+    onAccion={(b) => void accionQR(b)}
+    onConfirmar={(id) => void confirmarTransferencia(id)}
+  />
+{:else if esperaQR && botonesDe(esperaQR).length > 0}
   <EsperaQR cobro={esperaQR} enviando={operandoQR} error={errorQR} onAccion={(b) => void accionQR(b)} />
 {/if}
 

@@ -116,7 +116,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* CP-05 y CP-36 con el adaptador falso de MP.
 - [x] **T-PC2-04 Poller central y eventos por WebSocket.** Un poller por cuenta, solo con un intento abierto; espera ante HTTP 429; avisos al modal y al visor.
   *Acepta:* con dos cobros abiertos en la misma cuenta hay un solo poller; al cerrar el cobro el poller se detiene.
-- [ ] **T-PC2-05 Transferencias automáticas.** Según la decisión 0002: búsqueda por monto exacto, ventana de RN-03, `UNIQUE` del pago (RN-12). Si la prueba de concepto falló, esta tarea se cancela y sigue el modo Manual.
+- [x] **T-PC2-05 Transferencias automáticas.** Según la decisión 0002: búsqueda por monto exacto, ventana de RN-03, `UNIQUE` del pago (RN-12). Si la prueba de concepto falló, esta tarea se cancela y sigue el modo Manual.
   *Acepta:* CP-06 y CP-21.
 - [ ] **T-PC2-09 Cobros recibidos.** Pantalla y API de las transferencias que entran a las cuentas marcadas, sin venta, con consulta periódica mientras la PC está prendida (RF-80, RN-23 punto 1).
   *Acepta:* una transferencia entrante aparece una sola vez; las salidas no aparecen; sin internet se ve lo ya traído y la hora de la última consulta (adaptador falso).

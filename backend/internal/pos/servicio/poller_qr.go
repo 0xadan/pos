@@ -323,6 +323,11 @@ func (s *Servicio) operarIntentoPoller(ctx context.Context, id, cuentaID int64, 
 	if !ok || !intentoAbierto(actual) {
 		return errIntentoResuelto
 	}
+	// Una transferencia pasada la ventana + 30 s no sale a la red: la cuenta
+	// sigue viva y "Revisar ahora" busca a pedido (RN-03).
+	if esTransferencia(actual) && ahora.After(actual.VenceEn.Add(margenIndexado)) {
+		return nil
+	}
 	s.poller.mu.Lock()
 	s.poller.cuenta(cuentaID).ultimo[id] = ahora
 	s.poller.mu.Unlock()

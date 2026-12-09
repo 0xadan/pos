@@ -15,7 +15,7 @@ import (
 const (
 	columnasIntento = `id, venta_id, numero, cuenta_cobro_id, monto_centavos, idempotency_key, external_reference,
 		COALESCE(mp_order_id, ''), estado, vence_en, imprimir, created_at,
-		COALESCE(respuesta_json, '')`
+		COALESCE(respuesta_json, ''), medio`
 	intentoAbierto = `estado IN ('Creado', 'EsperandoPago', 'Timeout')`
 )
 
@@ -26,7 +26,7 @@ func escanearIntento(f interface{ Scan(...any) error }) (dominio.IntentoCobro, e
 		imprimir      int64
 	)
 	if err := f.Scan(&i.ID, &i.VentaID, &i.Numero, &i.CuentaCobroID, &i.Monto, &i.ClaveIdempotencia, &i.ReferenciaExterna,
-		&i.OrdenID, &i.Estado, &vence, &imprimir, &creado, &i.Respuesta); err != nil {
+		&i.OrdenID, &i.Estado, &vence, &imprimir, &creado, &i.Respuesta, &i.Medio); err != nil {
 		return dominio.IntentoCobro{}, err
 	}
 	i.Imprimir = imprimir == 1
@@ -40,10 +40,13 @@ func escanearIntento(f interface{ Scan(...any) error }) (dominio.IntentoCobro, e
 
 // InsertarIntento guarda un intento nuevo (solo agregado).
 func (*Repositorio) InsertarIntento(ctx context.Context, tx db.Ejecutor, i dominio.IntentoCobro) (dominio.IntentoCobro, error) {
+	if i.Medio == "" {
+		i.Medio = dominio.MedioIntentoQR
+	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO intento_cobro
 		(venta_id, numero, medio, cuenta_cobro_id, monto_centavos, idempotency_key, external_reference, estado, vence_en, imprimir, created_at)
-		VALUES (?, ?, 'QR', ?, ?, ?, ?, ?, ?, ?, ?)`,
-		i.VentaID, i.Numero, i.CuentaCobroID, int64(i.Monto), i.ClaveIdempotencia, i.ReferenciaExterna,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		i.VentaID, i.Numero, i.Medio, i.CuentaCobroID, int64(i.Monto), i.ClaveIdempotencia, i.ReferenciaExterna,
 		string(i.Estado), db.Fecha(i.VenceEn), i.Imprimir, db.Fecha(i.CreadoEn))
 	if err != nil {
 		return dominio.IntentoCobro{}, fmt.Errorf("guardar intento de cobro: %w", err)
@@ -154,4 +157,10 @@ func (*Repositorio) VincularPagoManualQR(ctx context.Context, tx db.Ejecutor, ve
 	}
 	n, err := res.RowsAffected()
 	return n == 1, err
+}
+
+// IntentoPorPagoExterno lee el intento cuyo PAGO tiene ese ID externo (RN-12).
+func (*Repositorio) IntentoPorPagoExterno(ctx context.Context, q db.Ejecutor, idExterno string) (dominio.IntentoCobro, bool, error) {
+	return unIntento(q.QueryRowContext(ctx, "SELECT "+columnasIntento+` FROM intento_cobro WHERE id = (
+		SELECT intento_cobro_id FROM pago WHERE id_externo = ? AND intento_cobro_id IS NOT NULL)`, idExterno))
 }

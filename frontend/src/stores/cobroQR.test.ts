@@ -16,7 +16,7 @@ describe('store cobroQR (T-PC2-04)', () => {
     cobroQR.respuesta({
       ventaId: 7, numero: 1, estado: 'EsperandoPago', cuentaCobroId: 3, montoCentavos: 1_300_000,
       venceEn: '2026-12-08T15:10:00Z', sinConexion: false, mensaje: '', imprimir: false, revisarPago: false,
-      limitado: false, reintentoEn: null,
+      limitado: false, reintentoEn: null, medio: 'QR', candidatas: [], ventanaHasta: null,
     })
     const antes = cobroQR.estado
     const version = cobroQR.version()

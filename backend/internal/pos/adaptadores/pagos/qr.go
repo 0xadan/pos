@@ -12,7 +12,7 @@ import (
 
 func intento(i pagosdominio.IntentoCobro) servicio.IntentoQR {
 	return servicio.IntentoQR{ID: i.ID, VentaID: i.VentaID, Numero: i.Numero, CuentaCobroID: i.CuentaCobroID,
-		MontoCentavos: i.Monto, OrdenID: i.OrdenID, Estado: string(i.Estado), VenceEn: i.VenceEn, Imprimir: i.Imprimir, Respuesta: i.Respuesta}
+		MontoCentavos: i.Monto, OrdenID: i.OrdenID, Estado: string(i.Estado), VenceEn: i.VenceEn, Imprimir: i.Imprimir, Medio: i.Medio, Respuesta: i.Respuesta}
 }
 
 func orden(o pagosdominio.OrdenMP, err error) (servicio.OrdenQR, error) {
@@ -117,4 +117,41 @@ func (a *Adaptador) CancelarOrden(ctx context.Context, intentoID int64) error {
 		return err
 	}
 	return traducirError(a.svc.CancelarOrden(ctx, i))
+}
+
+// CuentaTransferencia exige una cuenta MP con token que admita transferencia.
+func (a *Adaptador) CuentaTransferencia(ctx context.Context, q db.Ejecutor, cuentaID int64) error {
+	return traducirError(a.svc.CuentaTransferencia(ctx, q, cuentaID))
+}
+
+// CrearIntentoTransferencia guarda un intento nuevo de transferencia.
+func (a *Adaptador) CrearIntentoTransferencia(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, monto dinero.Centavos,
+	vencimiento time.Duration, imprimir bool) (servicio.IntentoQR, error) {
+	i, err := a.svc.CrearIntentoTransferencia(ctx, tx, ventaID, cuentaID, monto, vencimiento, imprimir)
+	return intento(i), traducirError(err)
+}
+
+// IntentoPorPagoExterno lee el intento cuyo PAGO tiene ese ID externo.
+func (a *Adaptador) IntentoPorPagoExterno(ctx context.Context, q db.Ejecutor, idExterno string) (servicio.IntentoQR, bool, error) {
+	i, ok, err := a.svc.IntentoPorPagoExterno(ctx, q, idExterno)
+	return intento(i), ok, traducirError(err)
+}
+
+// BuscarTransferencias busca las transferencias del intento en Mercado Pago.
+// Solo pasan los datos que se muestran: nunca el pagador ni el código COELSA entero.
+func (a *Adaptador) BuscarTransferencias(ctx context.Context, intentoID int64, desde, hasta time.Time) ([]servicio.CandidataTransferencia, error) {
+	i, err := a.leerIntento(ctx, intentoID)
+	if err != nil {
+		return nil, err
+	}
+	pagos, err := a.svc.BuscarTransferencias(ctx, i, desde, hasta)
+	if err != nil {
+		return nil, traducirError(err)
+	}
+	out := make([]servicio.CandidataTransferencia, 0, len(pagos))
+	for _, p := range pagos {
+		out = append(out, servicio.CandidataTransferencia{ID: p.ID, MontoCentavos: p.Monto, Creado: p.Creado.UTC(),
+			E2EFin: pagosdominio.FinE2E(p.E2EID, 6)})
+	}
+	return out, nil
 }

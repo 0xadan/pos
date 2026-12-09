@@ -3,7 +3,18 @@
 // fuente de verdad: acá solo se decide qué mostrar. T-PC2-03.
 import type { Api } from './api'
 import type { CuentaCobro } from './cuentasApi'
+import { formatearPantalla } from './dinero'
 import type { MensajeWS } from './ws'
+
+/** Pago de MP que podría ser la transferencia del cobro. Sin datos del pagador (RN-03). */
+export interface CandidataTransferencia {
+  id: number
+  montoCentavos: number
+  creado: string
+  e2eFin: string
+}
+
+export type MedioCobro = 'QR' | 'TRANSFERENCIA'
 
 export interface CobroQR {
   ventaId: number
@@ -20,6 +31,11 @@ export interface CobroQR {
   /** Mercado Pago pidió esperar (429): se vuelve a consultar solo en `reintentoEn`. */
   limitado: boolean
   reintentoEn: string | null
+  medio: MedioCobro
+  /** Solo transferencia: los pagos que coinciden. El cajero elige; nunca se elige solo. */
+  candidatas: CandidataTransferencia[]
+  /** Solo transferencia: fin de la ventana de búsqueda. */
+  ventanaHasta: string | null
 }
 
 export interface PagoSinCobrar {
@@ -57,8 +73,18 @@ export interface EstadoQR {
 }
 
 const RUTA = '/api/caja/ticket/cobro-qr'
+const RUTA_TRANSFERENCIA = '/api/caja/ticket/cobro-transferencia'
 
 type Objeto = Record<string, unknown>
+
+function candidataDeJSON(o: Objeto): CandidataTransferencia {
+  return {
+    id: Number(o.id),
+    montoCentavos: Number(o.monto_centavos),
+    creado: String(o.creado),
+    e2eFin: String(o.e2e_fin ?? ''),
+  }
+}
 
 function cobroDeJSON(o: Objeto): CobroQR {
   return {
@@ -74,6 +100,9 @@ function cobroDeJSON(o: Objeto): CobroQR {
     revisarPago: o.revisar_pago === true,
     limitado: o.limitado === true,
     reintentoEn: typeof o.reintento_en === 'string' ? o.reintento_en : null,
+    medio: o.medio === 'TRANSFERENCIA' ? 'TRANSFERENCIA' : 'QR',
+    candidatas: Array.isArray(o.candidatas) ? (o.candidatas as Objeto[]).map(candidataDeJSON) : [],
+    ventanaHasta: typeof o.ventana_hasta === 'string' ? o.ventana_hasta : null,
   }
 }
 
@@ -122,6 +151,14 @@ export function crearClienteCobroQR(api: Api) {
         ...(p.imprimir === null ? {} : { imprimir: p.imprimir }),
       })
     },
+    iniciarTransferencia(p: PedidoQR): Promise<CobroQR> {
+      return operar(RUTA_TRANSFERENCIA, {
+        cuenta_cobro_id: p.cuentaCobroId,
+        monto_centavos: p.montoCentavos,
+        ...(p.imprimir === null ? {} : { imprimir: p.imprimir }),
+      })
+    },
+    confirmarTransferencia: (pagoId: number) => operar(`${RUTA_TRANSFERENCIA}/confirmar`, { pago_id: pagoId }),
     verificar: () => operar(`${RUTA}/verificar`),
     cancelar: () => operar(`${RUTA}/cancelar`),
     manual: () => operar(`${RUTA}/manual`),
@@ -137,6 +174,86 @@ export function usaQRIntegrado(flag: boolean, c: CuentaCobro): boolean {
   return flag && c.tipo === 'MP' && c.tieneToken === true && c.admiteQr && !!c.mpExternalPosId
 }
 
+/** Transferencia integrada: flag y cuenta MP con token que admite transferencia (sin caja). */
+export function usaTransferenciaIntegrada(flag: boolean, c: CuentaCobro): boolean {
+  return flag && c.tipo === 'MP' && c.tieneToken === true && c.admiteTransferencia === true
+}
+
+export interface TarjetaCandidata {
+  id: number
+  monto: string
+  hora: string
+  coelsa: string
+  operacion: string
+}
+
+const HORA_BA = new Intl.DateTimeFormat('es-AR', {
+  timeZone: 'America/Argentina/Buenos_Aires',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+})
+
+/** Lo que se muestra de cada candidata: nunca el pagador (RN-03). */
+export function tarjetaDeCandidata(c: CandidataTransferencia): TarjetaCandidata {
+  return {
+    id: c.id,
+    monto: formatearPantalla(c.montoCentavos),
+    hora: HORA_BA.format(new Date(c.creado)),
+    coelsa: c.e2eFin,
+    operacion: String(c.id),
+  }
+}
+
+/** Fin de la ventana como `HH:MM` de Buenos Aires. */
+export function horaVentana(hasta: string): string {
+  return HORA_BA.format(new Date(hasta)).slice(0, 5)
+}
+
+/** ↑/↓ de la espera: acotado a las tarjetas que hay. */
+export function moverCandidata(indice: number, tecla: 'ArrowUp' | 'ArrowDown', total: number): number {
+  const n = tecla === 'ArrowDown' ? indice + 1 : indice - 1
+  return Math.max(0, Math.min(total - 1, n))
+}
+
+/** Elegida efectiva: con una sola candidata queda preseleccionada; con 2+ solo la que eligió el cajero. */
+export function candidataElegida(ids: number[], elegidaId: number | null): number | null {
+  if (elegidaId !== null && ids.includes(elegidaId)) return elegidaId
+  return ids.length === 1 ? ids[0] : null
+}
+
+export interface TeclaEspera {
+  key: string
+  repeat: boolean
+  alt: boolean
+  ctrl: boolean
+  meta: boolean
+  /** La tecla viene de una ráfaga del lector (RN-15): se ignora. */
+  rafaga: boolean
+  enviando: boolean
+}
+
+export type AccionEspera = { tipo: 'nada' } | { tipo: 'elegir'; id: number } | { tipo: 'confirmar'; id: number }
+
+/** ↑/↓ eligen y Enter confirma la elegida; nunca cierra sola (RN-03, CP-06). */
+export function teclaEspera(t: TeclaEspera, ids: number[], elegidaId: number | null): AccionEspera {
+  const nada: AccionEspera = { tipo: 'nada' }
+  if (t.enviando || t.rafaga || t.repeat || t.alt || t.ctrl || t.meta || ids.length === 0) return nada
+  const elegida = candidataElegida(ids, elegidaId)
+  if (t.key === 'ArrowUp' || t.key === 'ArrowDown') {
+    const idx = elegida === null ? -1 : ids.indexOf(elegida)
+    const desde = idx === -1 ? (t.key === 'ArrowDown' ? -1 : ids.length) : idx
+    return { tipo: 'elegir', id: ids[moverCandidata(desde, t.key, ids.length)] }
+  }
+  if (t.key === 'Enter' && elegida !== null) return { tipo: 'confirmar', id: elegida }
+  return nada
+}
+
+export function ventanaTerminada(c: CobroQR, ahoraMs: number): boolean {
+  return c.medio === 'TRANSFERENCIA' && c.ventanaHasta !== null && Date.parse(c.ventanaHasta) <= ahoraMs
+}
+
 export function segundosRestantes(venceEn: string, ahoraMs: number): number {
   return Math.max(0, Math.ceil((Date.parse(venceEn) - ahoraMs) / 1000))
 }
@@ -149,6 +266,7 @@ const PENDIENTES: ReadonlySet<string> = new Set(['Creado', 'EsperandoPago', 'Tim
 
 export function botonesDe(c: CobroQR): BotonQR[] {
   if (PENDIENTES.has(c.estado)) {
+    if (c.medio === 'TRANSFERENCIA') return ['cancelar', 'verificar', 'manual']
     return c.sinConexion ? ['cancelar', 'verificar', 'manual'] : ['cancelar', 'verificar']
   }
   return c.estado === 'Vencido' || c.estado === 'Rechazado' ? ['otro', 'volver'] : []

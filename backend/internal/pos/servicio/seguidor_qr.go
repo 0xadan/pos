@@ -58,6 +58,9 @@ const margenVencida = 30 * time.Second
 
 // avanzar acerca un intento a su resultado. Actualiza i.
 func (s *Servicio) avanzar(ctx context.Context, i *IntentoQR) error {
+	if esTransferencia(*i) {
+		return s.avanzarTransferencia(ctx, i)
+	}
 	if i.OrdenID == "" {
 		o, err := s.enviarOrden(ctx, i, false)
 		if err != nil || o == nil {
@@ -427,6 +430,13 @@ func (s *Servicio) cobrado(ctx context.Context, i *IntentoQR, o OrdenQR) error {
 
 // confirmarQR guarda venta, PAGO y evento dentro de tx. No abre el cajón.
 func (s *Servicio) confirmarQR(ctx context.Context, tx db.Ejecutor, v *dominio.Venta, i IntentoQR, idExterno string) error {
+	return s.confirmarIntegrado(ctx, tx, v, i, idExterno, dominio.MedioQR)
+}
+
+// confirmarIntegrado confirma la venta con un pago externo del medio indicado
+// (QR o transferencia): una sola transacción, sin abrir el cajón.
+func (s *Servicio) confirmarIntegrado(ctx context.Context, tx db.Ejecutor, v *dominio.Venta, i IntentoQR, idExterno string,
+	medio dominio.MedioPago) error {
 	turnoID, err := s.turno.ExigirTurnoAbierto(ctx, tx)
 	if err != nil {
 		return err
@@ -444,7 +454,7 @@ func (s *Servicio) confirmarQR(ctx context.Context, tx db.Ejecutor, v *dominio.V
 		UsuarioID:          v.UsuarioID,
 		ClienteID:          v.ClienteID,
 		TotalFinalCentavos: v.TotalFinalCentavos,
-		Tramos:             []dominio.TramoCobro{{Medio: dominio.MedioQR, MontoCentavos: i.MontoCentavos, CuentaCobroID: &i.CuentaCobroID}},
+		Tramos:             []dominio.TramoCobro{{Medio: medio, MontoCentavos: i.MontoCentavos, CuentaCobroID: &i.CuentaCobroID}},
 		Integrado:          &CobroIntegrado{IntentoID: i.ID, IDExterno: idExterno},
 	}); err != nil {
 		return err

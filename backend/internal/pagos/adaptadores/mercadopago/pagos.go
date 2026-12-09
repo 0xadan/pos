@@ -1,0 +1,170 @@
+package mercadopago
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strconv"
+	"time"
+
+	"pos/backend/internal/pagos/dominio"
+	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/registro"
+)
+
+var _ dominio.PagosMP = (*Cliente)(nil)
+
+const (
+	limitePagos      = 30
+	maxPaginasPagos  = 5
+	formatoFechaBsAs = "2006-01-02T15:04:05.000-07:00"
+)
+
+// zonaBsAs es la hora con la que Mercado Pago interpreta las fechas.
+var zonaBsAs = func() *time.Location {
+	if z, err := time.LoadLocation("America/Argentina/Buenos_Aires"); err == nil {
+		return z
+	}
+	return time.FixedZone("-03", -3*3600)
+}()
+
+type pagoRespuesta struct {
+	ID                json.Number `json:"id"`
+	Status            string      `json:"status"`
+	StatusDetail      string      `json:"status_detail"`
+	PaymentTypeID     string      `json:"payment_type_id"`
+	PaymentMethodID   string      `json:"payment_method_id"`
+	OperationType     string      `json:"operation_type"`
+	TransactionAmount json.Number `json:"transaction_amount"`
+	DateCreated       string      `json:"date_created"`
+	CollectorID       json.Number `json:"collector_id"`
+	// payer no se declara: el pagador nunca se lee.
+	PointOfInteraction struct {
+		TransactionData struct {
+			E2EID string `json:"e2e_id"`
+		} `json:"transaction_data"`
+	} `json:"point_of_interaction"`
+}
+
+// BuscarPagos busca pagos aprobados en la ventana (GET /v1/payments/search).
+// Pagina con offset mientras paging.total supere lo leído, hasta maxPaginasPagos;
+// si aún faltan deja un aviso en el log. Un error en cualquier página descarta
+// todo (nunca se confirma con una lectura parcial). Un pago con id o monto
+// ilegible se descarta, no la respuesta. Los logs no llevan el cuerpo ni el token.
+func (c *Cliente) BuscarPagos(ctx context.Context, token registro.Secreto, f dominio.FiltroPagos) ([]dominio.PagoMP, error) {
+	out := []dominio.PagoMP{}
+	leidos := 0
+	vistos := map[int64]bool{} // el offset puede repetir un pago si entra uno nuevo entre páginas
+	for pagina := range maxPaginasPagos {
+		crudos, total, err := c.paginaPagos(ctx, token, f, pagina*limitePagos)
+		if err != nil {
+			return nil, err
+		}
+		for _, crudo := range crudos {
+			if p, ok := leerPago(crudo); ok && !vistos[p.ID] {
+				vistos[p.ID] = true
+				out = append(out, p)
+			}
+		}
+		leidos += len(crudos)
+		// Sin paging.total (0) se sigue mientras la página venga llena.
+		if len(crudos) == 0 || (total > 0 && leidos >= total) || (total == 0 && len(crudos) < limitePagos) {
+			return out, nil
+		}
+	}
+	slog.WarnContext(ctx, "mercado pago: más pagos de los que se leen", "leidos", leidos)
+	return out, nil
+}
+
+// paginaPagos pide una página y devuelve sus resultados sin interpretar y el total.
+func (c *Cliente) paginaPagos(ctx context.Context, token registro.Secreto, f dominio.FiltroPagos, offset int) ([]json.RawMessage, int, error) {
+	q := url.Values{
+		"range":      {"date_created"},
+		"begin_date": {f.Desde.In(zonaBsAs).Format(formatoFechaBsAs)},
+		"end_date":   {f.Hasta.In(zonaBsAs).Format(formatoFechaBsAs)},
+		"status":     {"approved"},
+		"sort":       {"date_created"},
+		"criteria":   {"desc"},
+		"limit":      {strconv.Itoa(limitePagos)},
+		"offset":     {strconv.Itoa(offset)},
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.urlBase+"/v1/payments/search?"+q.Encode(), nil)
+	if err != nil {
+		return nil, 0, dominio.ErrMPSinConexion
+	}
+	req.Header.Set("Authorization", "Bearer "+string(token))
+	resp, err := c.http.Do(req)
+	if err != nil {
+		slog.WarnContext(ctx, "mercado pago: sin respuesta")
+		return nil, 0, dominio.ErrMPSinConexion
+	}
+	defer resp.Body.Close()
+	lector := io.LimitReader(resp.Body, maxRespuesta)
+	if resp.StatusCode != http.StatusOK {
+		var r struct {
+			Cause []struct {
+				Code json.Number `json:"code"`
+			} `json:"cause"`
+		}
+		_ = json.NewDecoder(lector).Decode(&r)
+		codigo := ""
+		if len(r.Cause) > 0 {
+			codigo = r.Cause[0].Code.String()
+		}
+		slog.WarnContext(ctx, "mercado pago: búsqueda de pagos fallida", "estado", resp.StatusCode, "codigo", codigo)
+		switch resp.StatusCode {
+		case http.StatusTooManyRequests:
+			return nil, 0, &dominio.LimiteMP{Espera: esperaPedida(resp.Header.Get("Retry-After"))}
+		case http.StatusUnauthorized, http.StatusForbidden:
+			return nil, 0, dominio.ErrMPTokenRechazado
+		}
+		return nil, 0, dominio.ErrMPSinConexion
+	}
+	dec := json.NewDecoder(lector)
+	dec.UseNumber()
+	var r struct {
+		Paging struct {
+			Total int `json:"total"`
+		} `json:"paging"`
+		Results []json.RawMessage `json:"results"`
+	}
+	if err := dec.Decode(&r); err != nil || r.Results == nil {
+		slog.WarnContext(ctx, "mercado pago: respuesta ilegible")
+		return nil, 0, dominio.ErrMPSinConexion
+	}
+	return r.Results, r.Paging.Total, nil
+}
+
+func leerPago(crudo json.RawMessage) (dominio.PagoMP, bool) {
+	var r pagoRespuesta
+	d := json.NewDecoder(bytes.NewReader(crudo))
+	d.UseNumber()
+	if err := d.Decode(&r); err != nil {
+		return dominio.PagoMP{}, false
+	}
+	id, err := strconv.ParseInt(string(r.ID), 10, 64)
+	if err != nil || id <= 0 {
+		return dominio.PagoMP{}, false
+	}
+	monto, err := dinero.ParsearPuntoExacto(string(r.TransactionAmount))
+	if err != nil {
+		return dominio.PagoMP{}, false
+	}
+	creado, err := time.Parse(time.RFC3339, r.DateCreated)
+	if err != nil {
+		return dominio.PagoMP{}, false
+	}
+	var collector int64
+	if r.CollectorID != "" {
+		collector, _ = strconv.ParseInt(string(r.CollectorID), 10, 64)
+	}
+	return dominio.PagoMP{
+		ID: id, Estado: r.Status, Detalle: r.StatusDetail, TipoPago: r.PaymentTypeID,
+		MedioPago: r.PaymentMethodID, Operacion: r.OperationType, Monto: monto,
+		Creado: creado.UTC(), E2EID: r.PointOfInteraction.TransactionData.E2EID, CollectorID: collector,
+	}, true
+}

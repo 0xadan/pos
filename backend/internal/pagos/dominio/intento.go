@@ -84,6 +84,12 @@ func ClaveCancelacion(claveIntento string) string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", h[0:4], h[4:6], h[6:8], h[8:10], h[10:16])
 }
 
+// Medios de un intento de cobro integrado.
+const (
+	MedioIntentoQR            = "QR"
+	MedioIntentoTransferencia = "TRANSFERENCIA"
+)
+
 // IntentoCobro es una orden de cobro integrado (INTENTO_COBRO, 7.2).
 // OrdenID queda vacío hasta que Mercado Pago responde.
 type IntentoCobro struct {
@@ -98,6 +104,7 @@ type IntentoCobro struct {
 	Estado            EstadoIntento
 	VenceEn           time.Time
 	Imprimir          bool
+	Medio             string // QR o TRANSFERENCIA (vacío vale QR)
 	Respuesta         string // respuesta_json
 	CreadoEn          time.Time
 }

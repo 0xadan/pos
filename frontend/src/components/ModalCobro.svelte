@@ -27,7 +27,7 @@
     parsearPuntosBasicosNoNegativo,
   } from '../lib/dinero'
   import type { ClienteVentaEnTicket, PedidoCobrar, TramoCobroPedido } from '../lib/ticket'
-  import { usaQRIntegrado, type PedidoQR } from '../lib/cobroQR'
+  import { usaQRIntegrado, usaTransferenciaIntegrada, type PedidoQR } from '../lib/cobroQR'
   import { esDeRafaga } from '../teclado/lectorDom'
 
   export type PasoCobro = 'selector' | 'efectivo' | 'transferencia' | 'qr' | 'tarjeta' | 'fiado' | 'pin'
@@ -53,7 +53,9 @@
     },
     qrIntegrado = false,
     manualQR = null,
+    manualTransferencia = null,
     onPedirQR,
+    onPedirTransferencia,
     onPasoChange,
     onCampoTextoChange,
     onConfirmarCobro,
@@ -82,6 +84,10 @@
     manualQR?: { cuentaCobroId: number; aviso: string } | null
     /** Pide la orden QR; devuelve el mensaje de error o null. */
     onPedirQR?: (p: PedidoQR) => Promise<string | null>
+    /** Viene de «Pasar a Manual» en una transferencia: Manual en esa cuenta, con el aviso (RN-03). */
+    manualTransferencia?: { cuentaCobroId: number; aviso: string; conCandidatas?: boolean } | null
+    /** Abre la espera de la transferencia; devuelve el mensaje de error o null. */
+    onPedirTransferencia?: (p: PedidoQR) => Promise<string | null>
     onPasoChange?: (paso: PasoCobro) => void
     onCampoTextoChange?: (enTexto: boolean) => void
     onConfirmarCobro: (pedido: PedidoCobrar) => Promise<boolean>
@@ -224,6 +230,15 @@
       usaQRIntegrado(qrIntegrado, cuentaQrElegida),
   )
 
+  // La transferencia integrada también cobra solo el total.
+  const integradoTransferencia = $derived(
+    manualTransferencia === null &&
+      !enMixto &&
+      ordenMedios[0] === 'TRANSFERENCIA' &&
+      cuentaTransferenciaElegida !== null &&
+      usaTransferenciaIntegrada(qrIntegrado, cuentaTransferenciaElegida),
+  )
+
   const mediosDisponiblesParaSumar = $derived.by(() => {
     const lista: MedioPago[] = []
     for (const m of ['EFECTIVO', 'TRANSFERENCIA', 'QR', 'TARJETA', 'FIADO'] as const) {
@@ -267,6 +282,9 @@
     if (manualQR !== null) {
       elegirQr()
       cuentaQrId = manualQR.cuentaCobroId
+    } else if (manualTransferencia !== null) {
+      elegirTransferencia()
+      cuentaTransferenciaId = manualTransferencia.cuentaCobroId
     }
     return () => {
       onCampoTextoChange?.(false)
@@ -658,6 +676,17 @@
       onLimpiarError?.()
       const falla = await onPedirQR?.({
         cuentaCobroId: cuentaQrId,
+        montoCentavos: totalFinalCentavos,
+        imprimir: forzarImprimir ? true : null,
+      })
+      if (falla) mostrarAviso(falla)
+      return
+    }
+    if (integradoTransferencia && !aMano && paso === 'transferencia' && cuentaTransferenciaId !== null) {
+      errorLocal = null
+      onLimpiarError?.()
+      const falla = await onPedirTransferencia?.({
+        cuentaCobroId: cuentaTransferenciaId,
         montoCentavos: totalFinalCentavos,
         imprimir: forzarImprimir ? true : null,
       })
@@ -1156,7 +1185,9 @@
           {:else if medio === 'TRANSFERENCIA'}
             <div class="rounded-xl border border-sky-200 bg-sky-50 p-4 space-y-3" data-testid="cobro-transferencia">
               <div class="flex items-center justify-between">
-                <h3 class="text-lg font-bold text-sky-950">Transferencia (Manual)</h3>
+                <h3 class="text-lg font-bold text-sky-950">
+                  {integradoTransferencia ? 'Transferencia con Mercado Pago' : 'Transferencia (Manual)'}
+                </h3>
                 {#if enMixto}
                   <button
                     type="button"
@@ -1186,6 +1217,17 @@
                     spellcheck="false"
                   />
                 </div>
+              {/if}
+
+              {#if manualTransferencia}
+                <p class="rounded-lg bg-amber-100 px-3 py-2 font-medium text-amber-900" data-testid="aviso-transferencia-manual">
+                  {manualTransferencia.aviso}
+                </p>
+                {#if manualTransferencia.conCandidatas}
+                  <p class="rounded-lg bg-red-50 px-3 py-2 font-medium text-red-800" data-testid="aviso-transferencia-candidata">
+                    Ya llegó una transferencia por este monto: si la cobrás a mano, revisá que no sea de otra venta.
+                  </p>
+                {/if}
               {/if}
 
               <div>
@@ -1567,7 +1609,7 @@
         >
           Cancelar (Esc)
         </button>
-        {#if integrado}
+        {#if integrado || integradoTransferencia}
           <button
             type="button"
             class="rounded-lg border border-slate-300 px-4 py-2.5 text-lg text-slate-700 hover:bg-slate-100 disabled:opacity-60"
@@ -1586,7 +1628,7 @@
             disabled={enviando}
             onclick={() => void confirmar(true)}
           >
-            {integrado ? 'Cobrar con QR e imprimir' : 'Confirmar e imprimir'} ({teclas.confirmarImprimir})
+            {integrado ? 'Cobrar con QR e imprimir' : integradoTransferencia ? 'Esperar transferencia e imprimir' : 'Confirmar e imprimir'} ({teclas.confirmarImprimir})
           </button>
         {/if}
         <button
@@ -1596,7 +1638,13 @@
           disabled={enviando}
           onclick={() => void confirmar(false)}
         >
-          {enviando ? 'Confirmando…' : integrado ? 'Cobrar con QR (Enter)' : 'Confirmar (Enter)'}
+          {enviando
+            ? 'Confirmando…'
+            : integrado
+              ? 'Cobrar con QR (Enter)'
+              : integradoTransferencia
+                ? 'Esperar transferencia (Enter)'
+                : 'Confirmar (Enter)'}
         </button>
       </div>
     {/if}

@@ -11,7 +11,10 @@
     "imprimir": true,
     "revisar_pago": false,
     "limitado": true,
-    "reintento_en": "2026-12-02T00:30:04Z"
+    "reintento_en": "2026-12-02T00:30:04Z",
+    "medio": "QR",
+    "candidatas": [],
+    "ventana_hasta": null
   },
   "cobro_visor": {
     "venta_id": 1,

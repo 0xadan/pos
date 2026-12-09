@@ -41,6 +41,10 @@ mkdir -p "$tmp/config"
 cp "$raiz"/config/*.json "$tmp/config/"
 sed -i 's/\("redondeo_precio_multiplo_centavos": *\)[0-9]*/\10/' "$tmp/config/features.json"
 grep -q '"redondeo_precio_multiplo_centavos": *0\b' "$tmp/config/features.json"
+# T-PC2-05: ventana corta (0 min antes, 1 después) para que la spec de RN-03 espere
+# a que termine sin tocar el archivo de configuración real.
+sed -i 's/"transferencia_ventana": *{[^}]*}/"transferencia_ventana": { "antes_min": 0, "despues_min": 1 }/' "$tmp/config/features.json"
+grep -q '"despues_min": 1 }' "$tmp/config/features.json"
 export POS_DIR_CONFIG="$tmp/config"
 export POS_DIRECCION="127.0.0.1:7171"
 export POS_LOG_FORMATO=texto

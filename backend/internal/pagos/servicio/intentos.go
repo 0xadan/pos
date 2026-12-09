@@ -18,6 +18,12 @@ func (s *Servicio) ConOrdenesMP(o dominio.OrdenesMP) *Servicio {
 	return s
 }
 
+// ConPagosMP configura el puerto de búsqueda de pagos (T-PC2-05).
+func (s *Servicio) ConPagosMP(p dominio.PagosMP) *Servicio {
+	s.pagosMP = p
+	return s
+}
+
 // sinCobroAbierto impide cambiar la conexión de una cuenta con un cobro sin
 // resolver (D5).
 func (s *Servicio) sinCobroAbierto(ctx context.Context, q db.Ejecutor, cuentaID int64) error {
@@ -52,6 +58,11 @@ func uuidNuevo() string {
 // (RN-03). Se llama antes de pedirle nada a Mercado Pago.
 func (s *Servicio) CrearIntento(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, monto dinero.Centavos,
 	vencimiento time.Duration, imprimir bool) (dominio.IntentoCobro, error) {
+	return s.crearIntento(ctx, tx, ventaID, cuentaID, monto, vencimiento, imprimir, dominio.MedioIntentoQR)
+}
+
+func (s *Servicio) crearIntento(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, monto dinero.Centavos,
+	vencimiento time.Duration, imprimir bool, medio string) (dominio.IntentoCobro, error) {
 	if err := s.sinCobroAbierto(ctx, tx, cuentaID); err != nil {
 		return dominio.IntentoCobro{}, err
 	}
@@ -73,6 +84,7 @@ func (s *Servicio) CrearIntento(ctx context.Context, tx db.Ejecutor, ventaID, cu
 		Estado:            dominio.IntentoCreado,
 		VenceEn:           ahora.Add(vencimiento),
 		Imprimir:          imprimir,
+		Medio:             medio,
 		CreadoEn:          ahora,
 	})
 }

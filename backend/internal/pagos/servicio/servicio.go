@@ -63,6 +63,7 @@ type Repositorio interface {
 	InsertarIntento(ctx context.Context, tx db.Ejecutor, i dominio.IntentoCobro) (dominio.IntentoCobro, error)
 	IntentosAbiertos(ctx context.Context, q db.Ejecutor) ([]dominio.IntentoCobro, error)
 	IntentoPorID(ctx context.Context, q db.Ejecutor, id int64) (dominio.IntentoCobro, bool, error)
+	IntentoPorPagoExterno(ctx context.Context, q db.Ejecutor, idExterno string) (dominio.IntentoCobro, bool, error)
 	UltimoIntento(ctx context.Context, q db.Ejecutor, ventaID int64) (dominio.IntentoCobro, bool, error)
 	IntentosConAviso(ctx context.Context, q db.Ejecutor) ([]dominio.IntentoCobro, error)
 	MarcarAvisoVisto(ctx context.Context, tx db.Ejecutor, id int64, en time.Time) error
@@ -82,6 +83,7 @@ type Servicio struct {
 	terminal dominio.TerminalTarjeta
 	mp       dominio.CuentasMP
 	ordenes  dominio.OrdenesMP
+	pagosMP  dominio.PagosMP
 }
 
 // Nuevo arma el servicio de pagos.

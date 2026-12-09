@@ -61,6 +61,7 @@ type IntentoQR struct {
 	Estado        string
 	VenceEn       time.Time
 	Imprimir      bool
+	Medio         string // QR o TRANSFERENCIA (vacío vale QR)
 	Respuesta     string // lo último que se guardó de Mercado Pago
 }
 
@@ -76,6 +77,10 @@ type OrdenQR struct {
 // métodos sin ejecutor llaman a Mercado Pago: nunca dentro de una transacción.
 type PagosQR interface {
 	CajaQR(ctx context.Context, q db.Ejecutor, cuentaID int64) error
+	// CuentaTransferencia exige una cuenta MP con token que admita transferencia (T-PC2-05).
+	CuentaTransferencia(ctx context.Context, q db.Ejecutor, cuentaID int64) error
+	CrearIntentoTransferencia(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, monto dinero.Centavos, vencimiento time.Duration, imprimir bool) (IntentoQR, error)
+	IntentoPorPagoExterno(ctx context.Context, q db.Ejecutor, idExterno string) (IntentoQR, bool, error)
 	CrearIntento(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, monto dinero.Centavos, vencimiento time.Duration, imprimir bool) (IntentoQR, error)
 	IntentosAbiertos(ctx context.Context, q db.Ejecutor) ([]IntentoQR, error)
 	UltimoIntento(ctx context.Context, q db.Ejecutor, ventaID int64) (IntentoQR, bool, error)
@@ -89,6 +94,8 @@ type PagosQR interface {
 	CrearOrden(ctx context.Context, intentoID int64) (OrdenQR, error)
 	ConsultarOrden(ctx context.Context, intentoID int64) (OrdenQR, error)
 	CancelarOrden(ctx context.Context, intentoID int64) error
+	// BuscarTransferencias llama a Mercado Pago: nunca dentro de una transacción.
+	BuscarTransferencias(ctx context.Context, intentoID int64, desde, hasta time.Time) ([]CandidataTransferencia, error)
 }
 
 // AvisadorQR publica cambios a las pantallas conectadas.
@@ -100,6 +107,7 @@ type AvisadorQR interface {
 type ConfigQR struct {
 	Integrado   bool
 	Vencimiento time.Duration
+	Ventana     VentanaTransferencia // RN-03: transferencia_ventana
 }
 
 // PedidoCobroQR inicia un cobro con QR por el total del ticket.
@@ -126,6 +134,10 @@ type CobroQR struct {
 	// consulta (nil fuera de la espera). No es un corte de red.
 	Limitado    bool       `json:"limitado"`
 	ReintentoEn *time.Time `json:"reintento_en"`
+	// Transferencia automática (T-PC2-05): Candidatas es siempre un arreglo.
+	Medio        string                   `json:"medio"`
+	Candidatas   []CandidataTransferencia `json:"candidatas"`
+	VentanaHasta *time.Time               `json:"ventana_hasta"`
 }
 
 // PagoQRSinVenta es un aviso que queda hasta el "Entendido": entró plata sin
@@ -158,6 +170,9 @@ type respuestaIntento struct {
 	Motivo        string          `json:"motivo,omitempty"`     // por qué no se cobró
 	Revisar       bool            `json:"revisar,omitempty"`    // el pago no sirve para este cobro
 	Aviso         string          `json:"aviso,omitempty"`      // pendiente hasta "Entendido"
+	// Transferencia automática: ventana fija y candidatas (sin datos del pagador).
+	VentanaDesde *time.Time               `json:"ventana_desde,omitempty"`
+	Candidatas   []CandidataTransferencia `json:"candidatas,omitempty"`
 }
 
 // respuestaDe lee lo guardado; vacío si todavía no hay nada.
@@ -299,7 +314,7 @@ func (s *Servicio) UltimoCobroQRFallido(ctx context.Context) (*CobroQR, error) {
 			return err
 		}
 		i, ok, err := s.qr.UltimoIntento(ctx, q, v.ID)
-		if ok && (i.Estado == intentoRechazado || i.Estado == intentoVencido || i.Estado == intentoCancelado) {
+		if ok && !esTransferencia(i) && (i.Estado == intentoRechazado || i.Estado == intentoVencido || i.Estado == intentoCancelado) {
 			c := s.vistaQR(i)
 			out = &c
 		}
@@ -348,6 +363,14 @@ func (s *Servicio) vistaQR(i IntentoQR) CobroQR {
 		c.Mensaje = r.Motivo
 	}
 	c.RevisarPago = r.Revisar
+	c.Medio, c.Candidatas = MedioQRCobro, []CandidataTransferencia{}
+	if esTransferencia(i) {
+		hasta := i.VenceEn.UTC()
+		c.Medio, c.VentanaHasta = MedioTransferenciaCobro, &hasta
+		if i.Estado == intentoCreado || i.Estado == intentoEsperando {
+			c.Candidatas = append(c.Candidatas, r.Candidatas...)
+		}
+	}
 	switch i.Estado {
 	case intentoCreado, intentoEsperando, intentoTimeout:
 		c.SinConexion = i.Estado == intentoTimeout || m.fallos >= fallosSinConexion
@@ -445,7 +468,7 @@ func (s *Servicio) IniciarCobroQR(ctx context.Context, p PedidoCobroQR) (CobroQR
 			if err != nil {
 				return err
 			}
-			if !ok || i.CuentaCobroID != p.CuentaCobroID || i.MontoCentavos != p.MontoCentavos {
+			if !ok || esTransferencia(i) || i.CuentaCobroID != p.CuentaCobroID || i.MontoCentavos != p.MontoCentavos {
 				return dominio.ErrCobroEnCurso
 			}
 			intento, repetido = i, true
@@ -558,6 +581,9 @@ func errSiNoCoincide(i IntentoQR) error {
 // pagó, confirma (RN-03, CP-36).
 func (s *Servicio) CancelarCobroQR(ctx context.Context) (CobroQR, error) {
 	return s.operar(ctx, func(i *IntentoQR) error {
+		if esTransferencia(*i) {
+			return s.cerrarTransferencia(ctx, i)
+		}
 		if err := errSiNoCoincide(*i); err != nil {
 			return err // ya está pagada: no hay nada que cancelar
 		}
@@ -591,6 +617,9 @@ func (s *Servicio) CancelarCobroQR(ctx context.Context) (CobroQR, error) {
 // contesta; el intento queda Timeout y se resuelve después (RF-77, D1).
 func (s *Servicio) PasarCobroQRAManual(ctx context.Context) (CobroQR, error) {
 	return s.operar(ctx, func(i *IntentoQR) error {
+		if esTransferencia(*i) {
+			return s.cerrarTransferencia(ctx, i) // no hay orden que resolver
+		}
 		if !s.vistaQR(*i).SinConexion {
 			return errMPSiResponde
 		}

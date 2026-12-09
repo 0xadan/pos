@@ -9,6 +9,15 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - Los precios calculados (costo + margen o aumento por %) se redondean **siempre hacia arriba de a $50**. Por ejemplo, $1.587,60 queda en $1.600.
 
 ### Agregado
+- T-PC2-05: **transferencias automáticas**. Con la integración prendida (Configuración → Opciones) y una cuenta de Mercado Pago conectada, `2` → «Esperar transferencia (Enter)» muestra el alias o CVU, el monto y hasta cuándo se busca. La caja revisa Mercado Pago solo mientras esa espera está abierta.
+  - Cuando llega una transferencia por el **monto exacto** dentro de la ventana (3 min antes de abrir el cobro y 5 min después), aparece una tarjeta con el monto, la hora al segundo, los últimos 6 caracteres del código de la transferencia y el número de operación. Suena un aviso.
+  - Cada tarjeta tiene **Confirmar**. **La caja nunca cierra la venta sola**, aunque haya una sola transferencia: vos tocás Confirmar (o Enter con la tarjeta elegida). Si hay dos transferencias iguales, la caja no elige por vos: elegís una con el mouse o con ↑ ↓ y Enter.
+  - Con una sola tarjeta, queda marcada para que solo tengas que apretar Enter o tocar Confirmar.
+  - Una transferencia que ya cubrió otra venta no vuelve a aparecer (aunque tenga el mismo monto).
+  - Confirmar no abre el cajón, porque la transferencia no es efectivo.
+  - Pasada la ventana, la espera **sigue abierta** (no se cierra sola): podés tocar **Revisar ahora**, **Cancelar** o **Pasar a Manual**. Si cerrás y volvés a abrir la pantalla o se corta la luz, las tarjetas que ya estaban siguen ahí.
+  - Si Mercado Pago no responde o no hay internet, la caja cobra como siempre en **Manual**, sin trabarse. Si tocás **Pasar a Manual** con una transferencia a la vista, la caja te avisa: ese pago todavía no queda vinculado a la venta (lo resuelve T-PC2-07).
+  - **Límites conocidos:** solo detecta transferencias que llegan al CVU de tu cuenta. Una transferencia desde otra cuenta de Mercado Pago no aparece todavía (llega en T-PC2-09). No muestra el nombre de quien transfirió, porque Mercado Pago no lo informa de forma confiable. La ventana de 3 y 5 minutos se cambia en `config/features.json` (no desde la pantalla). Si hay más de 150 cobros en la ventana, la búsqueda puede no llegar a todos.
 - T-PC2-04: el cobro con QR aguanta mejor los límites de Mercado Pago.
   - Si Mercado Pago pide esperar (demasiadas consultas), el cobro muestra «Mercado Pago pide esperar. Volvemos a consultar en N s.» y sigue solo. **No** se ofrece **Pasar a Manual** por eso: recién aparece si la espera dura 60 segundos seguidos, que es cuando realmente conviene cobrar a mano.
   - Mientras hay espera, **Verificar** y **Cancelar** te dicen cuánto falta («Probá en N s») en vez de fallar.
