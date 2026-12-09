@@ -1,6 +1,6 @@
 # Propuesta 0020 — Columnas de `INTENTO_COBRO` que faltan en 7.2 (QR de Mercado Pago)
 
-- Estado: propuesta (pendiente de aprobación del Dueño)
+- Estado: **aprobada y aplicada (2026-12-09)**
 - Detectada en: T-PC2-03 (revisión ronda 1, H9, y F6)
 - Sección del documento maestro: 7.2, entidad `INTENTO_COBRO` (y la nota de `PAGO.id_externo`)
 

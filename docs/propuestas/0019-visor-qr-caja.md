@@ -1,6 +1,6 @@
 # Propuesta 0019 — El visor no muestra el QR: el QR está impreso en la caja (CP-16, RF-52)
 
-- Estado: propuesta (pendiente de aprobación del Dueño)
+- Estado: **aprobada y aplicada (2026-12-09)**
 - Detectada en: T-PC2-03 (cierre, F6)
 - Sección del documento maestro: CP-16, RF-52 y la tabla de pantallas (línea 1812)
 

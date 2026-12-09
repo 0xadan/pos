@@ -159,7 +159,7 @@ Priorización **MoSCoW**. La columna Etapa indica en qué etapa se construye (PC
 | **RF-39** | Pulso al cajón RJ11 cuando el cobro incluye efectivo y al registrar un retiro (`R`), ingreso de valores (`Alt+I`) o pago a proveedor (`Y`) (o con la tecla `G` cuando corresponda). La impresora debe estar encendida aunque no se imprima el ticket de venta. Si la impresora no recibe el pulso, se descarta a los 60 s de la confirmación: la venta no se toca y la caja avisa «No se pudo abrir el cajón. Revisá la impresora.». Se reintenta solo si no llegó ningún byte. | Should | PC-1 | OBJ-01 |
 | **RF-40** | Redondeo configurable del **precio de venta calculado** (costo + margen al crear un producto, donde el margen es un recargo sobre el costo, o aumento masivo por %) al múltiplo `redondeo_precio_multiplo_centavos`, **siempre hacia arriba**. Un precio que ya es múltiplo no cambia; un precio escrito a mano o un aumento en `$` no se redondean; vale también para el precio por kg de los pesables. Cambia el precio del producto: no genera líneas en el ticket ni depende del medio de pago. Los cobros no se redondean. | Could | PC-1 | OBJ-04 |
 | **RF-47** | Impresión opcional: modo Siempre / Nunca / Preguntar; en "Preguntar", "No imprimir" preseleccionado (`Enter`), `P` imprime. Reimprimir último ticket con `P` en modo Escaneo. | Must | PC-1 | OBJ-01 |
-| **RF-52** | Segunda pantalla `/visor-cliente` (ítems, total, QR) por WebSocket, solo lectura. | Could | PC-5 | OBJ-01 |
+| **RF-52** | Segunda pantalla `/visor-cliente` (ítems, total y el aviso «Escaneá el QR de la caja» al cobrar con QR) por WebSocket, solo lectura. | Could | PC-5 | OBJ-01 |
 | **RF-59** | Genéricos de precio libre con códigos numéricos cortos, cada uno con rubro y margen estimado. Tabla inicial (editable): `01` Fiambres, `02` Pan, `03` Facturas, `04` Verdulería, `05` Huevos, `06` Oferta, `07`–`09` libres. Los fiambres, panes y verduras por kilo con PLU (RF-63) conviven con estos genéricos: el genérico se usa cuando no se quiere elegir el producto. | Must | PC-1 | OBJ-05 |
 | **RF-60** | Agrupar escaneos del mismo producto en una sola línea con cantidad, **aunque no sean consecutivos**, siempre que tengan el mismo precio unitario y la misma oferta. No se agrupan genéricos, pesables ni líneas con descuento propio. | Should | PC-1 | OBJ-01 |
 | **RF-67** | Billetes rápidos en el cobro en efectivo: `F5` $1.000, `F6` $2.000, `F7` $10.000, `F8` $20.000 (se **acumulan**: `F5` dos veces = $2.000) y `J` justo (dentro del modal de cobro), con vuelto inmediato. `Retroceso` borra el importe entregado. | Should | PC-1 | OBJ-01 |
@@ -1166,6 +1166,9 @@ erDiagram
         string estado "ver 7.4"
         datetime vence_en
         string respuesta_json
+        int imprimir "0/1: imprimir el ticket al cobrar con QR"
+        datetime visto_en "NULL; una vez, al tocar Entendido en un aviso final"
+        datetime created_at "UTC; base del vencimiento de la orden"
     }
     PAGO {
         int id PK
@@ -1179,7 +1182,7 @@ erDiagram
         int monto_centavos "negativo en devoluciones"
         int vuelto_centavos
         string estado
-        string id_externo UK
+        string id_externo UK "QR de MP: mp:PAY..."
         boolean aprobado_manual
         int autorizado_por FK
         string marca_tarjeta
@@ -1524,7 +1527,7 @@ stateDiagram-v2
 | **CP-13** | Alta por API EAN | Internet OK | Autocompleta y deja el foco en costo y precio. | Positivo |
 | **CP-14** | Etiqueta desde celular | Red local | Imprime en < 3 s. | Positivo |
 | **CP-15** | Retiro y merma | Turno abierto | Retiro descuenta del arqueo; merma de la ganancia. | Positivo |
-| **CP-16** | Visor cliente | Visor abierto | Ítems en vivo y QR a pantalla completa. | Positivo |
+| **CP-16** | Visor cliente | Visor abierto | Ítems en vivo, total y «Escaneá el QR de la caja» al cobrar con QR. | Positivo |
 | **CP-17** | Boleta borrosa con IA | Foto parcialmente ilegible | Ítems dudosos en amarillo; nada se aplica sin confirmar. | Negativo |
 | **CP-18** | Modo Mayorista offline | Snapshot cargado | Escanea y calcula pack con variación %. | Positivo |
 | **CP-19** | Cierre Z + backup en Drive (PC-4) | Fin de jornada | Backup cifrado local + Drive (en cola si no hay internet); restauración de prueba exitosa. | Positivo |
@@ -1809,7 +1812,7 @@ Todos los valores son configurables desde la pantalla Configuración (cambio aud
 | Compras IA | Subida de boletas y listas, revisión, aplicación | PC-5/PC-6 |
 | Reposición y proveedores | Lista sugerida, agenda | PC-6 |
 | Auditoría | Tablero de acciones sensibles | PC-6 |
-| Visor cliente (`/visor-cliente`) | Ítems, total, QR | PC-5 |
+| Visor cliente (`/visor-cliente`) | Ítems, total, aviso de QR | PC-5 |
 
 ### 11.1 Contenido mínimo de los impresos
 
