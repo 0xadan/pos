@@ -1,6 +1,7 @@
 <script lang="ts">
   // Cuentas de cobro en modo Manual (RF-07), con PIN (RN-21). T-PC1-24.
   // Cada cuenta activa se puede conectar a Mercado Pago. T-PC2-02.
+  import type { ClienteCobrosRecibidos } from '../../lib/cobrosRecibidos'
   import { mismaCuenta } from '../../lib/configuracionVista'
   import type { crearAdminCuentas, CuentaCobro, CuitMonotributo, DatosCuenta } from '../../lib/cuentasApi'
   import { estadoMP, type crearClienteMP } from '../../lib/cuentasMP'
@@ -15,6 +16,7 @@
     pedirPin,
     mp,
     abrirMP,
+    cobrosApi,
   }: {
     admin: ReturnType<typeof crearAdminCuentas>
     cuentas: CuentaCobro[]
@@ -23,6 +25,7 @@
     pedirPin: PedirPin
     mp: ReturnType<typeof crearClienteMP>
     abrirMP: (id: number, origen: HTMLElement) => void
+    cobrosApi: ClienteCobrosRecibidos
   } = $props()
 
   const vacia = () => ({
@@ -41,6 +44,37 @@
   let form = $state(vacia())
   let estado = $state('')
   let error = $state('')
+  let cobrosDraft = $state<Record<number, { verCobros: boolean; sonidoCobros: boolean }>>({})
+
+  $effect(() => {
+    const nuevo: Record<number, { verCobros: boolean; sonidoCobros: boolean }> = {}
+    for (const c of cuentas) {
+      if (c.activo && c.tieneToken) {
+        nuevo[c.id] = {
+          verCobros: c.verCobros ?? false,
+          sonidoCobros: c.sonidoCobros ?? true,
+        }
+      }
+    }
+    cobrosDraft = nuevo
+  })
+
+  async function guardarCobros(c: CuentaCobro): Promise<void> {
+    const draft = cobrosDraft[c.id]
+    if (!draft) return
+    if (draft.verCobros === (c.verCobros ?? false) && draft.sonidoCobros === (c.sonidoCobros ?? true)) {
+      error = ''
+      estado = SIN_CAMBIOS
+      return
+    }
+    await conPin((pin) =>
+      cobrosApi.configurarCuenta(c.id, {
+        verCobros: draft.verCobros,
+        sonidoCobros: draft.sonidoCobros,
+        pin,
+      }),
+    )
+  }
 
   function limpiarForm(): void {
     editando = null
@@ -120,6 +154,21 @@
         <button type="button" class={CLASE_BOTON_SUAVE} onclick={() => void conPin((pin) => admin.activarCuenta(c.id, !c.activo, pin))}>
           {c.activo ? 'Dar de baja' : 'Reactivar'}
         </button>
+        {#if c.activo && conexionMP.conectada && cobrosDraft[c.id]}
+          <div class="flex basis-full flex-wrap items-center gap-4 border-t border-slate-100 pt-2 text-sm">
+            <label class="flex items-center gap-2 font-medium text-slate-700">
+              <input type="checkbox" class="size-4" bind:checked={cobrosDraft[c.id].verCobros} />
+              Ver cobros
+            </label>
+            <label class="flex items-center gap-2 font-medium text-slate-700">
+              <input type="checkbox" class="size-4" bind:checked={cobrosDraft[c.id].sonidoCobros} />
+              Sonido
+            </label>
+            <button type="button" class={CLASE_BOTON_SUAVE} onclick={() => void guardarCobros(c)}>
+              Guardar cobros
+            </button>
+          </div>
+        {/if}
       </li>
     {/each}
   </ul>

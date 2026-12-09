@@ -2,7 +2,7 @@
 // '#/prueba-teclas' (pantallas de prueba de T-PC1-08; T-PC1-26 decide si se
 // ocultan). Cambiar el hash no recarga la página. T-PC1-08 (b).
 
-export type Ruta = 'inicio' | 'clientes' | 'productos' | 'compras' | 'configuracion' | 'prueba-ram' | 'prueba-teclas'
+export type Ruta = 'inicio' | 'clientes' | 'productos' | 'compras' | 'configuracion' | 'cobros-recibidos' | 'prueba-ram' | 'prueba-teclas'
 
 export function rutaDe(hash: string): Ruta {
   switch (hash) {
@@ -14,6 +14,8 @@ export function rutaDe(hash: string): Ruta {
       return 'compras'
     case '#/configuracion':
       return 'configuracion'
+    case '#/cobros-recibidos':
+      return 'cobros-recibidos'
     case '#/prueba-ram':
       return 'prueba-ram'
     case '#/prueba-teclas':

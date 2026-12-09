@@ -95,6 +95,26 @@ export async function tonosError(page: Page): Promise<number> {
   return page.evaluate(() => (window as unknown as { __tonosError?: number }).__tonosError ?? 0)
 }
 
+/**
+ * Cuenta los tonos de aviso positivo (RF-80, CP-51): audio.ok() usa
+ * osciladores 'sine'. Llamar antes de page.goto. Lee el total con tonosOk(page).
+ */
+export async function contarTonosOk(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __tonosOk: number }
+    w.__tonosOk = 0
+    const original = OscillatorNode.prototype.start
+    OscillatorNode.prototype.start = function (this: OscillatorNode, ...args: [number?]) {
+      if (this.type === 'sine') w.__tonosOk++
+      return original.apply(this, args)
+    }
+  })
+}
+
+export async function tonosOk(page: Page): Promise<number> {
+  return page.evaluate(() => (window as unknown as { __tonosOk?: number }).__tonosOk ?? 0)
+}
+
 // --- Datos de caja compartidos por las specs de caja (T-PC1-10, movidos acá en T-PC1-11) ---
 
 export const EAN_COCA = '7790895000997'

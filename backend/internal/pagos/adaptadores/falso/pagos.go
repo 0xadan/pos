@@ -4,11 +4,13 @@ import (
 	"context"
 	"fmt"
 	"hash/fnv"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"pos/backend/internal/pagos/dominio"
+	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/reloj"
 )
@@ -39,6 +41,16 @@ func (f *PagosMP) BuscarPagos(_ context.Context, token registro.Secreto, filtro 
 	if err := validarTokenOrdenes(token); err != nil {
 		return nil, err
 	}
+	if strings.Contains(string(token), "-corte") {
+		return nil, dominio.ErrMPSinConexion
+	}
+	if filtro.MontoSimulado == 0 {
+		var out []dominio.PagoMP
+		if strings.Contains(string(token), "-recibidos") {
+			out = simularCobrosRecibidos(token, filtro)
+		}
+		return append(out, f.inyectado...), nil
+	}
 	ahora := f.reloj.Ahora()
 	clave := fmt.Sprintf("%s|%d", token, filtro.Desde.UnixNano())
 	inicio, vista := f.primeras[clave]
@@ -54,7 +66,7 @@ func (f *PagosMP) BuscarPagos(_ context.Context, token registro.Secreto, filtro 
 		}
 		for i := range n {
 			h := fnv.New64a()
-			fmt.Fprintf(h, "%s|%d|%d", token, filtro.Desde.UnixNano(), i)
+			fmt.Fprintf(h, "%s|%d|%d", string(token), filtro.Desde.UnixNano(), i)
 			s := h.Sum64()
 			// ID < 2^50: entra exacto en un número de JSON/JS.
 			out = append(out, dominio.PagoMP{
@@ -66,6 +78,64 @@ func (f *PagosMP) BuscarPagos(_ context.Context, token registro.Secreto, filtro 
 		}
 	}
 	return append(out, f.inyectado...), nil
+}
+
+func collectorDeToken(token registro.Secreto) int64 {
+	if resto, ok := strings.CutPrefix(string(token), "TEST-usuario-"); ok {
+		if idTxt, _, _ := strings.Cut(resto, "-"); idTxt != "" {
+			if id, err := strconv.ParseInt(idTxt, 10, 64); err == nil && id > 0 {
+				return id
+			}
+		}
+	}
+	return 100001
+}
+
+func simularCobrosRecibidos(token registro.Secreto, filtro dominio.FiltroPagos) []dominio.PagoMP {
+	if filtro.Hasta.Before(filtro.Desde) {
+		return nil
+	}
+	collector := collectorDeToken(token)
+	dur := filtro.Hasta.Sub(filtro.Desde)
+	plantillas := []struct {
+		tipo, medio, op string
+		monto           dinero.Centavos
+		collector       int64
+		conE2E          bool
+	}{
+		{"bank_transfer", "cvu", "account_fund", 350_000, collector, true},
+		{"money_transfer", "", "account_fund", 120_000, collector, false},
+		{"account_money", "", "regular_payment", 80_000, collector, false},
+		{"bank_transfer", "cvu", "account_fund", 50_000, collector + 899998, false},
+	}
+	out := make([]dominio.PagoMP, 0, len(plantillas))
+	for i, pl := range plantillas {
+		h := fnv.New64a()
+		fmt.Fprintf(h, "%s|recibidos|%d", string(token), i)
+		s := h.Sum64()
+		var creado time.Time
+		if dur >= 10*time.Minute {
+			creado = filtro.Hasta.Add(-time.Duration(i+1) * time.Minute).UTC()
+		} else {
+			creado = filtro.Desde.Add(dur * time.Duration(i+1) / time.Duration(len(plantillas)+1)).UTC()
+		}
+		p := dominio.PagoMP{
+			ID:          int64(s>>14) + 1,
+			Estado:      "approved",
+			Detalle:     "accredited",
+			TipoPago:    pl.tipo,
+			MedioPago:   pl.medio,
+			Operacion:   pl.op,
+			Monto:       pl.monto,
+			Creado:      creado,
+			CollectorID: pl.collector,
+		}
+		if pl.conE2E {
+			p.E2EID = fmt.Sprintf("E%021d", s%1_000_000_000_000_000_000)
+		}
+		out = append(out, p)
+	}
+	return out
 }
 
 // Inyectar agrega un pago a toda búsqueda.

@@ -15,6 +15,22 @@ import (
 // tiene un cobro abierto y hace una sola operación por vuelta. Sin intentos
 // abiertos no sale a la red.
 
+// CoordinadorCuentaMP comparte la espera ante 429 (ADR 0031) y el candado por
+// cuenta de Mercado Pago con otros pollers (por ejemplo, cobros recibidos).
+type CoordinadorCuentaMP interface {
+	LockCuenta(cuentaID int64) *sync.Mutex
+	Estado(cuentaID int64, ahora time.Time) (limitado bool, hasta time.Time, manual bool)
+	PuedeConsultar(cuentaID int64, ahora time.Time) (hasta time.Time, ok bool)
+	Registrar429(cuentaID int64, ahora time.Time, retryAfter time.Duration) (hasta time.Time, cambio bool)
+	RegistrarExito(cuentaID int64) (salio bool)
+}
+
+// ConCoordinadorCuentaMP configura un coordinador compartido de 429 y locks por cuenta MP.
+func (s *Servicio) ConCoordinadorCuentaMP(c CoordinadorCuentaMP) *Servicio {
+	s.coordMP = c
+	return s
+}
+
 // cuentaQR es el estado en memoria de una cuenta con cobros abiertos.
 type cuentaQR struct {
 	proxima       time.Time // no consultar antes (solo se fija ante un 429)
@@ -78,6 +94,9 @@ func (s *Servicio) PollersQRActivos() []int64 {
 // habilita Manual.
 func (s *Servicio) esperaCuenta(cuentaID int64) (limitado bool, proxima time.Time, manual bool) {
 	ahora := s.reloj.Ahora()
+	if s.coordMP != nil {
+		return s.coordMP.Estado(cuentaID, ahora)
+	}
 	s.poller.mu.Lock()
 	defer s.poller.mu.Unlock()
 	c := s.poller.cuentas[cuentaID]
@@ -90,6 +109,12 @@ func (s *Servicio) esperaCuenta(cuentaID int64) (limitado bool, proxima time.Tim
 // exigirSinEspera impide salir a la red antes de la próxima consulta permitida.
 func (s *Servicio) exigirSinEspera(cuentaID int64) error {
 	ahora := s.reloj.Ahora()
+	if s.coordMP != nil {
+		if hasta, ok := s.coordMP.PuedeConsultar(cuentaID, ahora); !ok {
+			return errProbarEn(hasta.Sub(ahora))
+		}
+		return nil
+	}
 	s.poller.mu.Lock()
 	defer s.poller.mu.Unlock()
 	if c := s.poller.cuentas[cuentaID]; c != nil && c.racha.Activa() && ahora.Before(c.proxima) {
@@ -101,6 +126,26 @@ func (s *Servicio) exigirSinEspera(cuentaID int64) error {
 // anotarMP toma nota de lo que contestó Mercado Pago: un 429 arma o agranda la
 // espera de la cuenta; una respuesta válida la borra. Un corte de red no cambia nada.
 func (s *Servicio) anotarMP(i IntentoQR, err error) {
+	if s.coordMP != nil {
+		if e, ok := errors.AsType[*EsperaMP](err); ok {
+			if _, cambio := s.coordMP.Registrar429(i.CuentaCobroID, s.reloj.Ahora(), e.Espera); cambio {
+				s.publicarQR(i)
+			}
+			return
+		}
+		if c := codigoDe(err); err != nil && (c == "" || c == "no_disponible") {
+			return
+		}
+		if s.coordMP.RegistrarExito(i.CuentaCobroID) {
+			s.poller.mu.Lock()
+			if c := s.poller.cuentas[i.CuentaCobroID]; c != nil {
+				c.manualAvisado = false
+			}
+			s.poller.mu.Unlock()
+			s.publicarQR(i)
+		}
+		return
+	}
 	if e, ok := errors.AsType[*EsperaMP](err); ok {
 		ahora := s.reloj.Ahora()
 		s.poller.mu.Lock()
@@ -252,7 +297,14 @@ func (s *Servicio) sincronizarPoller(porCuenta map[int64][]IntentoQR, abiertos [
 				delete(c.ultimo, intento)
 			}
 		}
-		if c.ocupada || ahora.Before(c.proxima) {
+		if c.ocupada {
+			continue
+		}
+		if s.coordMP != nil {
+			if _, ok := s.coordMP.PuedeConsultar(id, ahora); !ok {
+				continue
+			}
+		} else if ahora.Before(c.proxima) {
 			continue
 		}
 		c.ocupada = true
@@ -328,6 +380,11 @@ func (s *Servicio) operarIntentoPoller(ctx context.Context, id, cuentaID int64, 
 	if esTransferencia(actual) && ahora.After(actual.VenceEn.Add(margenIndexado)) {
 		return nil
 	}
+	if s.coordMP != nil {
+		mc := s.coordMP.LockCuenta(cuentaID)
+		mc.Lock()
+		defer mc.Unlock()
+	}
 	s.poller.mu.Lock()
 	s.poller.cuenta(cuentaID).ultimo[id] = ahora
 	s.poller.mu.Unlock()
@@ -341,9 +398,20 @@ func (s *Servicio) operarIntentoPoller(ctx context.Context, id, cuentaID int64, 
 
 // avisarCruceManual publica una vez que la espera ya habilita Manual (RF-77).
 func (s *Servicio) avisarCruceManual(ctx context.Context, cuentaID int64, ahora time.Time) {
+	var habilitaCoord bool
+	if s.coordMP != nil {
+		_, _, habilitaCoord = s.coordMP.Estado(cuentaID, ahora)
+	}
 	s.poller.mu.Lock()
 	c := s.poller.cuentas[cuentaID]
-	cruza := c != nil && !c.manualAvisado && c.racha.HabilitaManual(ahora)
+	habilita := habilitaCoord
+	if s.coordMP == nil && c != nil {
+		habilita = c.racha.HabilitaManual(ahora)
+	}
+	cruza := c != nil && !c.manualAvisado && habilita
+	if c != nil && !habilita {
+		c.manualAvisado = false
+	}
 	if cruza {
 		c.manualAvisado = true
 	}

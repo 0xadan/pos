@@ -2,10 +2,13 @@ package main
 
 import (
 	"log/slog"
+	"sync/atomic"
 
 	"pos/backend/internal/hardware"
 	hwdominio "pos/backend/internal/hardware/dominio"
 	hwservicio "pos/backend/internal/hardware/servicio"
+	pagosdominio "pos/backend/internal/pagos/dominio"
+	pagos "pos/backend/internal/pagos/servicio"
 	pos "pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/configuracion"
 	"pos/backend/internal/shared/db"
@@ -19,6 +22,7 @@ const avisoConfiguracion = "configuracion_cambiada"
 // armarConfiguracion registra las secciones editables y a quién aplica cada
 // cambio en caliente (T-PC1-24, RNF-10).
 func armarConfiguracion(base *db.Base, dir string, ini *arranque, vigentes *flags.Vigente,
+	cobrosVigentes *atomic.Pointer[pagosdominio.ConfigCobrosRecibidos],
 	svcPOS *pos.Servicio, modHardware *hardware.Modulo, etiquetas *hwservicio.ImpresoraEtiquetas,
 ) (*configuracion.Servicio, error) {
 	secFlags := configuracion.SeccionFlags(func(f flags.Features) error {
@@ -36,8 +40,36 @@ func armarConfiguracion(base *db.Base, dir string, ini *arranque, vigentes *flag
 	if err != nil {
 		return nil, err
 	}
+	cobrosRecibidos, err := seccionCobrosRecibidos(cobrosVigentes)
+	if err != nil {
+		return nil, err
+	}
 	return configuracion.Nuevo(base, dir, ini.usuarios, ini.auditoria,
-		secFlags, comercio, impresora, configuracion.SeccionAtajos())
+		secFlags, comercio, impresora, cobrosRecibidos, configuracion.SeccionAtajos())
+}
+
+func seccionCobrosRecibidos(vigente *atomic.Pointer[pagosdominio.ConfigCobrosRecibidos]) (configuracion.Seccion, error) {
+	porDefecto, err := pagos.SerializarConfigCobrosRecibidos(pagosdominio.ConfigCobrosRecibidosPorDefecto())
+	return configuracion.Seccion{
+		Nombre:     "cobros_recibidos",
+		Archivo:    "cobros_recibidos.json",
+		PorDefecto: porDefecto,
+		Validar: func(_, nuevo []byte) ([]byte, error) {
+			c, err := pagos.DecodificarConfigCobrosRecibidos(nuevo)
+			if err != nil {
+				return nil, err
+			}
+			return pagos.SerializarConfigCobrosRecibidos(c)
+		},
+		Aplicar: func(b []byte) error {
+			c, err := pagos.DecodificarConfigCobrosRecibidos(b)
+			if err != nil {
+				return err
+			}
+			vigente.Store(&c)
+			return nil
+		},
+	}, err
 }
 
 func seccionComercio(modHardware *hardware.Modulo) (configuracion.Seccion, error) {

@@ -21,6 +21,8 @@ export interface CuentaCobro {
   mpUserId?: string | null
   mpStoreId?: string | null
   mpExternalPosId?: string | null
+  verCobros?: boolean
+  sonidoCobros?: boolean
   /** El token queda en el backend; acá solo se sabe si está (RNF-04). */
   tieneToken?: boolean
 }
@@ -46,6 +48,8 @@ export interface CuentaCobroJSON {
   mp_user_id?: string | null
   mp_store_id?: string | null
   mp_external_pos_id?: string | null
+  ver_cobros?: boolean
+  sonido_cobros?: boolean
   tiene_token?: boolean
 }
 
@@ -71,6 +75,8 @@ export function cuentaDeJSON(c: CuentaCobroJSON): CuentaCobro {
     mpUserId: c.mp_user_id,
     mpStoreId: c.mp_store_id,
     mpExternalPosId: c.mp_external_pos_id,
+    verCobros: c.ver_cobros ?? false,
+    sonidoCobros: c.sonido_cobros ?? true,
     tieneToken: c.tiene_token,
   }
 }

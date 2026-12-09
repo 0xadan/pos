@@ -12,16 +12,18 @@ import (
 
 // PagoMP es un pago de Mercado Pago (id, estado, tipos, monto en centavos, UTC).
 type PagoMP struct {
-	ID          int64
-	Estado      string
-	Detalle     string
-	TipoPago    string
-	MedioPago   string
-	Operacion   string
-	Monto       dinero.Centavos
-	Creado      time.Time
-	E2EID       string
-	CollectorID int64
+	ID                int64
+	Estado            string
+	Detalle           string
+	TipoPago          string
+	MedioPago         string
+	Operacion         string
+	Monto             dinero.Centavos
+	Creado            time.Time
+	E2EID             string
+	CollectorID       int64
+	ExternalReference string
+	OrderID           string
 }
 
 // FiltroPagos acota la búsqueda de pagos.

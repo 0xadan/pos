@@ -15,6 +15,7 @@ package servicio_test
 import (
 	"context"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -340,5 +341,183 @@ func TestPoller_Vuelta_NoConsultaAntesDeProxima(t *testing.T) {
 	e.seguir()
 	if n := e.espia.contar("consultar", tokenA); n != 2 {
 		t.Fatalf("en el instante exacto de la próxima consulta hubo %d; quiero 2", n)
+	}
+}
+
+type coordinadorMPDoble struct {
+	mu     sync.Mutex
+	locks  map[int64]*sync.Mutex
+	desde  map[int64]time.Time
+	hasta  map[int64]time.Time
+	racha  map[int64]bool
+	regs   []time.Duration
+	exitos int
+}
+
+func nuevoCoordinadorMPDoble() *coordinadorMPDoble {
+	return &coordinadorMPDoble{
+		locks: map[int64]*sync.Mutex{},
+		desde: map[int64]time.Time{},
+		hasta: map[int64]time.Time{},
+		racha: map[int64]bool{},
+	}
+}
+
+func (c *coordinadorMPDoble) LockCuenta(id int64) *sync.Mutex {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	m := c.locks[id]
+	if m == nil {
+		m = &sync.Mutex{}
+		c.locks[id] = m
+	}
+	return m
+}
+
+func (c *coordinadorMPDoble) Estado(id int64, ahora time.Time) (bool, time.Time, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	manual := c.racha[id] && !c.desde[id].IsZero() && ahora.Sub(c.desde[id]) >= 60*time.Second
+	return c.racha[id], c.hasta[id], manual
+}
+
+func (c *coordinadorMPDoble) PuedeConsultar(id int64, ahora time.Time) (time.Time, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	h := c.hasta[id]
+	if !h.IsZero() && ahora.Before(h) {
+		return h, false
+	}
+	return time.Time{}, true
+}
+
+func (c *coordinadorMPDoble) Registrar429(id int64, ahora time.Time, retryAfter time.Duration) (time.Time, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.regs = append(c.regs, retryAfter)
+	esp := retryAfter
+	if esp <= 0 {
+		esp = 4 * time.Second
+	}
+	if !c.racha[id] {
+		c.desde[id] = ahora
+	}
+	h := ahora.Add(esp)
+	cambio := !c.racha[id] || !c.hasta[id].Equal(h)
+	c.racha[id] = true
+	c.hasta[id] = h
+	return h, cambio
+}
+
+func (c *coordinadorMPDoble) RegistrarExito(id int64) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	salio := c.racha[id]
+	c.racha[id] = false
+	delete(c.desde, id)
+	delete(c.hasta, id)
+	c.exitos++
+	return salio
+}
+
+// RF-80, RNF-03, ADR 0031 @PC-2: pollerQR con CoordinadorCuentaMP respeta un 429
+// registrado externamente (no consulta antes de hasta) y reporta su propio 429.
+func TestPoller_CoordinadorCuentaMP_429Compartido(t *testing.T) {
+	t.Run("respeta 429 externo hasta vencer", func(t *testing.T) {
+		e := nuevoEntornoPoller(t)
+		coord := nuevoCoordinadorMPDoble()
+		e.pos.ConCoordinadorCuentaMP(coord)
+		e.vender()
+
+		t0 := e.reloj.Ahora()
+		coord.Registrar429(e.cuenta, t0, 10*time.Second)
+
+		for _, d := range []time.Duration{2 * time.Second, 9*time.Second + 999*time.Millisecond} {
+			e.irA(t0.Add(d))
+			e.seguir()
+			if n := e.espia.contar("consultar", tokenA); n != 0 {
+				t.Fatalf("a %v con 429 externo hubo %d consultas; quiero 0", d, n)
+			}
+		}
+
+		e.irA(t0.Add(10 * time.Second))
+		e.seguir()
+		if n := e.espia.contar("consultar", tokenA); n != 1 {
+			t.Fatalf("al vencer 429 externo hubo %d consultas; quiero 1", n)
+		}
+		if coord.exitos == 0 {
+			t.Error("tras respuesta válida debe avisar RegistrarExito al coordinador")
+		}
+	})
+
+	t.Run("reporta su propio 429 al coordinador", func(t *testing.T) {
+		e := nuevoEntornoPoller(t)
+		coord := nuevoCoordinadorMPDoble()
+		e.pos.ConCoordinadorCuentaMP(coord)
+		e.vender()
+
+		t0 := e.reloj.Ahora()
+		e.limite("consultar", tokenA, 7*time.Second)
+		e.seguir()
+
+		if len(coord.regs) != 1 || coord.regs[0] != 7*time.Second {
+			t.Fatalf("429 reportados al coordinador = %v; quiero [7s]", coord.regs)
+		}
+		if h, ok := coord.PuedeConsultar(e.cuenta, t0.Add(6*time.Second)); ok || !h.Equal(t0.Add(7*time.Second)) {
+			t.Errorf("coordinador debe bloquear hasta +7s: ok=%v hasta=%v", ok, h)
+		}
+	})
+}
+
+// RF-77, RF-80, RNF-03 @PC-2: si otro poller cierra la racha 429 en el coordinador
+// compartido con RegistrarExito, pollerQR debe restablecer manualAvisado y volver a
+// avisar Manual cuando una segunda racha 429 supera los 60 s sobre el mismo cobro.
+func TestPoller_CoordinadorCuentaMP_SegundaRacha429_VuelveAAvisarManual(t *testing.T) {
+	e := nuevoEntornoPoller(t)
+	coord := nuevoCoordinadorMPDoble()
+	e.pos.ConCoordinadorCuentaMP(coord)
+	e.vender()
+
+	contarManual := func() int {
+		n := 0
+		for _, av := range e.avisos.de("cobro_qr") {
+			sinCon, _ := av["sin_conexion"].(bool)
+			msg, _ := av["mensaje"].(string)
+			if sinCon && strings.Contains(msg, "sigue pidiendo esperar") {
+				n++
+			}
+		}
+		return n
+	}
+
+	// Primera racha 429 (>60 s): avisa Manual una vez.
+	e.limite("consultar", tokenA, 70*time.Second)
+	t0 := e.reloj.Ahora()
+	e.seguir()
+	if got := contarManual(); got != 0 {
+		t.Fatalf("antes de 60 s: avisos manual = %d; quiero 0", got)
+	}
+	e.irA(t0.Add(60 * time.Second))
+	e.seguir()
+	if got := contarManual(); got != 1 {
+		t.Fatalf("primera racha >=60 s: avisos manual = %d; quiero 1", got)
+	}
+
+	// Otro poller (cobros recibidos) cierra la racha en el coordinador compartido.
+	if !coord.RegistrarExito(e.cuenta) {
+		t.Fatal("esperaba que RegistrarExito cierre la racha activa")
+	}
+
+	// Segunda racha 429 sobre el mismo cobro abierto: al iniciar (<60 s) limpia
+	// manualAvisado y al superar 60 s vuelve a publicar el aviso Manual.
+	e.irA(t0.Add(62 * time.Second))
+	e.seguir()
+	if got := contarManual(); got != 1 {
+		t.Fatalf("al abrir segunda racha (<60 s): avisos manual = %d; quiero 1", got)
+	}
+	e.irA(t0.Add(122 * time.Second))
+	e.seguir()
+	if got := contarManual(); got != 2 {
+		t.Fatalf("segunda racha >=60 s: avisos manual = %d; quiero 2", got)
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"reflect"
 	"strings"
+	"sync"
 	"time"
 
 	"pos/backend/internal/pagos/dominio"
@@ -71,29 +72,45 @@ type Repositorio interface {
 	CuentaTieneIntentoAbierto(ctx context.Context, q db.Ejecutor, cuentaID int64) (bool, error)
 	PagoExternoUsado(ctx context.Context, q db.Ejecutor, idExterno string) (bool, error)
 	VincularPagoManualQR(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, monto dinero.Centavos, idExterno string) (bool, error)
+
+	InsertarCobroRecibido(ctx context.Context, tx db.Ejecutor, c dominio.CobroRecibido) (dominio.CobroRecibido, bool, error)
+	ListarCobrosRecibidos(ctx context.Context, q db.Ejecutor, cuentaID int64, estado dominio.EstadoCobroRecibido, limite int) ([]dominio.CobroRecibido, error)
+	PagoDeIntentoCaja(ctx context.Context, q db.Ejecutor, externalRef, orderID string) (bool, error)
+	GuardarConsultaCobros(ctx context.Context, tx db.Ejecutor, cuentaID int64, estado dominio.EstadoConsultaCobros, intentoEn time.Time) error
+	ListarEstadosConsultaCobros(ctx context.Context, q db.Ejecutor) ([]dominio.EstadoConsultaCuenta, error)
+	ConfigurarCobrosCuenta(ctx context.Context, tx db.Ejecutor, id int64, verCobros, sonidoCobros bool, ahora time.Time) (dominio.CuentaCobro, error)
 }
 
 // Servicio orquesta los casos de uso de pagos.
 type Servicio struct {
-	base     *db.Base
-	repo     Repositorio
-	pin      VerificadorPIN
-	reloj    reloj.Reloj
-	aud      *auditoria.Servicio
-	terminal dominio.TerminalTarjeta
-	mp       dominio.CuentasMP
-	ordenes  dominio.OrdenesMP
-	pagosMP  dominio.PagosMP
+	base             *db.Base
+	repo             Repositorio
+	pin              VerificadorPIN
+	reloj            reloj.Reloj
+	aud              *auditoria.Servicio
+	terminal         dominio.TerminalTarjeta
+	mp               dominio.CuentasMP
+	ordenes          dominio.OrdenesMP
+	pagosMP          dominio.PagosMP
+	avisadorCobros   AvisadorCobros
+	limiteMP         *ControlLimiteMP
+	configCobros     func() dominio.ConfigCobrosRecibidos
+	despertarCobros  chan struct{}
+	muPollCobros     sync.Mutex
+	ultimoPollCobros map[int64]time.Time
 }
 
 // Nuevo arma el servicio de pagos.
 func Nuevo(b *db.Base, repo Repositorio, pin VerificadorPIN, r reloj.Reloj, aud *auditoria.Servicio) *Servicio {
 	return &Servicio{
-		base:  b,
-		repo:  repo,
-		pin:   pin,
-		reloj: r,
-		aud:   aud,
+		base:             b,
+		repo:             repo,
+		pin:              pin,
+		reloj:            r,
+		aud:              aud,
+		limiteMP:         NuevoControlLimiteMP(),
+		despertarCobros:  make(chan struct{}, 1),
+		ultimoPollCobros: map[int64]time.Time{},
 	}
 }
 

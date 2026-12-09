@@ -13,6 +13,7 @@ package falso_test
 
 import (
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -111,3 +112,65 @@ func TestFalsoPagos_Prefijos(t *testing.T) {
 }
 
 const dinero13000 = 1_300_000
+
+// RF-80, RN-23 @PC-2: cuando MontoSimulado == 0, el token con "-recibidos"
+// devuelve de forma determinista entrantes CVU, MP→MP, otros ingresos y
+// salidas (descartables al clasificar), y "-corte" devuelve ErrMPSinConexion.
+func TestFalsoPagos_CobrosRecibidos_RF80(t *testing.T) {
+	inicio := time.Date(2026, 12, 9, 15, 5, 0, 0, time.UTC)
+	r := reloj.NuevoFalso(inicio)
+	f := falso.NuevosPagosMP(r)
+	ctx := t.Context()
+	filtro := dominio.FiltroPagos{Desde: inicio.Add(-time.Hour), Hasta: inicio}
+
+	// Token con "-corte" simula caída de red.
+	for _, tok := range []registro.Secreto{"TEST-corte-1", "TEST-recibidos-corte-1"} {
+		if _, err := f.BuscarPagos(ctx, tok, filtro); !errors.Is(err, dominio.ErrMPSinConexion) {
+			t.Errorf("%s: err = %v; quiero ErrMPSinConexion", tok, err)
+		}
+	}
+
+	// Sin "-recibidos" y MontoSimulado == 0: no simula cobros recibidos.
+	sinPrefijo, err := f.BuscarPagos(ctx, "TEST-normal", filtro)
+	if err != nil || len(sinPrefijo) != 0 {
+		t.Fatalf("TEST-normal con MontoSimulado=0 = %+v, %v; quiero vacío", sinPrefijo, err)
+	}
+
+	// Con "-recibidos" y MontoSimulado == 0: respuesta determinista con los 4 casos.
+	p1, err := f.BuscarPagos(ctx, "TEST-recibidos-1", filtro)
+	if err != nil {
+		t.Fatalf("TEST-recibidos-1: %v", err)
+	}
+	p2, err := f.BuscarPagos(ctx, "TEST-recibidos-1", filtro)
+	if err != nil {
+		t.Fatalf("segunda llamada TEST-recibidos-1: %v", err)
+	}
+	if !reflect.DeepEqual(p1, p2) {
+		t.Fatalf("respuesta no determinista:\n1: %+v\n2: %+v", p1, p2)
+	}
+
+	var cvu, envioMP, otro, salidas int
+	for _, p := range p1 {
+		if p.Creado.Before(filtro.Desde) || p.Creado.After(filtro.Hasta) {
+			t.Errorf("pago %d fuera de ventana [%v, %v]: %v", p.ID, filtro.Desde, filtro.Hasta, p.Creado)
+		}
+		tipo, estado, ok := dominio.ClasificarPagoRecibido(p, 100001)
+		if !ok {
+			salidas++
+			continue
+		}
+		switch {
+		case tipo == dominio.TipoCobroTransferenciaCVU && estado == dominio.CobroRecibidoRecibido:
+			cvu++
+		case tipo == dominio.TipoCobroEnvioMP && estado == dominio.CobroRecibidoRecibido:
+			envioMP++
+		case tipo == dominio.TipoCobroOtroIngreso && estado == dominio.CobroRecibidoARevisar:
+			otro++
+		default:
+			t.Errorf("clasificación inesperada: (%s, %s) para %+v", tipo, estado, p)
+		}
+	}
+	if cvu == 0 || envioMP == 0 || otro == 0 || salidas == 0 {
+		t.Errorf("faltan categorías en TEST-recibidos-1: cvu=%d, mp=%d, otro=%d, salidas=%d", cvu, envioMP, otro, salidas)
+	}
+}

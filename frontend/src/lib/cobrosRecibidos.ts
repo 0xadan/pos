@@ -1,0 +1,288 @@
+// Lógica pura y cliente HTTP de cobros recibidos sin venta (RF-80, RN-23,
+// RNF-03, RNF-04, CP-51). Nunca lee ni expone datos personales del pagador.
+import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { cuentaDeJSON, type CuentaCobro, type CuentaCobroJSON } from './cuentasApi'
+
+export type EstadoCobroRecibido = 'Recibido' | 'ARevisar' | 'AFacturar' | 'NoEsVenta'
+export type TipoCobroRecibido = 'TRANSFERENCIA_CVU' | 'ENVIO_MP' | 'OTRO_INGRESO'
+export type EstadoConsultaCobros = 'OK' | 'SIN_CONEXION' | 'TOKEN_RECHAZADO'
+
+export interface CobroRecibido {
+  id: number
+  cuentaCobroId: number
+  cuentaNombre: string
+  operacionId: string
+  montoCentavos: number
+  fechaPago: string
+  tipo: TipoCobroRecibido
+  estado: EstadoCobroRecibido
+  pagoId: number | null
+  e2eFin: string | null
+}
+
+export interface EstadoCuentaCobros {
+  cuentaCobroId: number
+  cuentaNombre: string
+  verCobros: boolean
+  sonidoCobros: boolean
+  ultimaConsultaEn: string | null
+  ultimoIntentoEn: string
+  estadoConsulta: EstadoConsultaCobros
+}
+
+export interface FiltroCobrosRecibidos {
+  cuentaCobroId?: number | null
+  estado?: EstadoCobroRecibido | ''
+  limite?: number
+}
+
+export interface ListadoCobrosRecibidos {
+  cobros: CobroRecibido[]
+  cuentas: EstadoCuentaCobros[]
+}
+
+export interface EvaluacionAvisoCobros {
+  sonar: boolean
+  resaltarIDs: number[]
+}
+
+type Objeto = Record<string, unknown>
+
+function invalido(): never {
+  throw new ErrorApi('error_interno', MENSAJE_GENERICO, 200)
+}
+
+function objeto(v: unknown): Objeto {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) invalido()
+  return v as Objeto
+}
+
+function entero(v: unknown): number {
+  if (typeof v !== 'number' || !Number.isSafeInteger(v)) invalido()
+  return v
+}
+
+function texto(v: unknown): string {
+  if (typeof v !== 'string') invalido()
+  return v
+}
+
+function booleano(v: unknown): boolean {
+  if (typeof v !== 'boolean') invalido()
+  return v
+}
+
+function parsearTipo(v: unknown): TipoCobroRecibido {
+  const t = texto(v)
+  if (t === 'TRANSFERENCIA_CVU' || t === 'ENVIO_MP' || t === 'OTRO_INGRESO') return t
+  return invalido()
+}
+
+function parsearEstado(v: unknown): EstadoCobroRecibido {
+  const e = texto(v)
+  if (e === 'Recibido' || e === 'ARevisar' || e === 'AFacturar' || e === 'NoEsVenta') return e
+  return invalido()
+}
+
+function parsearEstadoConsulta(v: unknown): EstadoConsultaCobros {
+  if (v === undefined || v === null || v === '') return 'OK'
+  const e = texto(v)
+  if (e === 'OK' || e === 'SIN_CONEXION' || e === 'TOKEN_RECHAZADO') return e
+  return invalido()
+}
+
+export function cobroRecibidoDeJSON(v: unknown): CobroRecibido {
+  const o = objeto(v)
+  return {
+    id: entero(o.id),
+    cuentaCobroId: entero(o.cuenta_cobro_id),
+    cuentaNombre: texto(o.cuenta_nombre),
+    operacionId: texto(o.operacion_id),
+    montoCentavos: entero(o.monto_centavos),
+    fechaPago: texto(o.fecha_pago),
+    tipo: parsearTipo(o.tipo),
+    estado: parsearEstado(o.estado),
+    pagoId: o.pago_id === undefined || o.pago_id === null ? null : entero(o.pago_id),
+    e2eFin: o.e2e_fin === undefined || o.e2e_fin === null || o.e2e_fin === '' ? null : texto(o.e2e_fin),
+  }
+}
+
+export function estadoCuentaCobrosDeJSON(v: unknown): EstadoCuentaCobros {
+  const o = objeto(v)
+  return {
+    cuentaCobroId: entero(o.cuenta_cobro_id),
+    cuentaNombre: texto(o.cuenta_nombre),
+    verCobros: booleano(o.ver_cobros),
+    sonidoCobros: booleano(o.sonido_cobros),
+    ultimaConsultaEn:
+      o.ultima_consulta_en === undefined || o.ultima_consulta_en === null || o.ultima_consulta_en === ''
+        ? null
+        : texto(o.ultima_consulta_en),
+    ultimoIntentoEn: o.ultimo_intento_en === undefined || o.ultimo_intento_en === null ? '' : texto(o.ultimo_intento_en),
+    estadoConsulta: parsearEstadoConsulta(o.estado_consulta),
+  }
+}
+
+export function crearClienteCobrosRecibidos(api: Api) {
+  return {
+    async listar(filtros: FiltroCobrosRecibidos = {}): Promise<ListadoCobrosRecibidos> {
+      const params = new URLSearchParams()
+      if (filtros.cuentaCobroId !== undefined && filtros.cuentaCobroId !== null) {
+        params.set('cuenta_cobro_id', String(filtros.cuentaCobroId))
+      }
+      if (filtros.estado) {
+        params.set('estado', filtros.estado)
+      }
+      if (filtros.limite !== undefined) {
+        params.set('limite', String(filtros.limite))
+      }
+      const q = params.toString()
+      const ruta = q === '' ? '/api/cobros-recibidos' : `/api/cobros-recibidos?${q}`
+      const r = await api.pedir<{ cobros?: unknown[] | null; cuentas?: unknown[] | null }>('GET', ruta)
+      return {
+        cobros: (r.cobros ?? []).map(cobroRecibidoDeJSON),
+        cuentas: (r.cuentas ?? []).map(estadoCuentaCobrosDeJSON),
+      }
+    },
+    async actualizar(): Promise<void> {
+      await api.pedir('POST', '/api/cobros-recibidos/actualizar', {})
+    },
+    async configurarCuenta(
+      id: number,
+      d: { verCobros: boolean; sonidoCobros: boolean; pin: string },
+    ): Promise<{ cuenta: CuentaCobro; sinCambios: boolean }> {
+      const r = await api.pedir<{ cuenta: CuentaCobroJSON; sin_cambios: boolean }>('PUT', `/api/cuentas-cobro/${id}/cobros`, {
+        ver_cobros: d.verCobros,
+        sonido_cobros: d.sonidoCobros,
+        pin: d.pin,
+      })
+      return {
+        cuenta: cuentaDeJSON(r.cuenta),
+        sinCambios: Boolean(r.sin_cambios),
+      }
+    },
+  }
+}
+
+export type ClienteCobrosRecibidos = ReturnType<typeof crearClienteCobrosRecibidos>
+
+function compararInstante(a: string, b: string): number {
+  const ta = Date.parse(a)
+  const tb = Date.parse(b)
+  if (!Number.isNaN(ta) && !Number.isNaN(tb)) return tb - ta
+  return b.localeCompare(a)
+}
+
+export function fusionarCobrosRecibidos(
+  actuales: ReadonlyArray<CobroRecibido>,
+  entrantes: ReadonlyArray<CobroRecibido>,
+): CobroRecibido[] {
+  const lista: CobroRecibido[] = []
+  const agregar = (c: CobroRecibido) => {
+    const claveOp = `${c.cuentaCobroId}:${c.operacionId}`
+    const idx = lista.findIndex((x) => x.id === c.id || `${x.cuentaCobroId}:${x.operacionId}` === claveOp)
+    if (idx >= 0) {
+      lista[idx] = c
+    } else {
+      lista.push(c)
+    }
+  }
+  for (const c of actuales) agregar(c)
+  for (const c of entrantes) agregar(c)
+  lista.sort((a, b) => {
+    const cmpFecha = compararInstante(a.fechaPago, b.fechaPago)
+    if (cmpFecha !== 0) return cmpFecha
+    return b.id - a.id
+  })
+  return lista
+}
+
+export function filtrarCobrosPanel(
+  cobros: ReadonlyArray<CobroRecibido>,
+  cuentaCobroId: number | null,
+  limite = 10,
+): CobroRecibido[] {
+  const filtrados = cuentaCobroId === null ? cobros : cobros.filter((c) => c.cuentaCobroId === cuentaCobroId)
+  return filtrados.slice(0, Math.max(0, limite))
+}
+
+export function evaluarAvisoCobrosNuevos(op: {
+  entrantes: ReadonlyArray<CobroRecibido>
+  cuentas: ReadonlyArray<EstadoCuentaCobros>
+  sonidoEvento?: boolean
+  modalCobroAbierto: boolean
+}): EvaluacionAvisoCobros {
+  if (op.entrantes.length === 0) {
+    return { sonar: false, resaltarIDs: [] }
+  }
+  const resaltarIDs = op.entrantes.map((c) => c.id)
+  if (op.modalCobroAbierto) {
+    return { sonar: false, resaltarIDs }
+  }
+  let sonar = false
+  for (const c of op.entrantes) {
+    const cta = op.cuentas.find((x) => x.cuentaCobroId === c.cuentaCobroId)
+    if (op.sonidoEvento !== undefined) {
+      if (op.sonidoEvento) {
+        sonar = true
+        break
+      }
+    } else if (cta?.sonidoCobros) {
+      sonar = true
+      break
+    }
+  }
+  return { sonar, resaltarIDs }
+}
+
+export function hayCuentaSinConexion(
+  cuentas: ReadonlyArray<EstadoCuentaCobros>,
+  cuentaCobroId: number | null = null,
+): boolean {
+  return cuentas.some(
+    (c) =>
+      c.verCobros &&
+      (cuentaCobroId === null || c.cuentaCobroId === cuentaCobroId) &&
+      c.estadoConsulta === 'SIN_CONEXION',
+  )
+}
+
+export function ultimaConsultaVisible(
+  cuentas: ReadonlyArray<EstadoCuentaCobros>,
+  cuentaCobroId: number | null = null,
+): string | null {
+  let masReciente: string | null = null
+  for (const c of cuentas) {
+    if (!c.verCobros) continue
+    if (cuentaCobroId !== null && c.cuentaCobroId !== cuentaCobroId) continue
+    if (c.ultimaConsultaEn === null) continue
+    if (masReciente === null || compararInstante(masReciente, c.ultimaConsultaEn) > 0) {
+      masReciente = c.ultimaConsultaEn
+    }
+  }
+  return masReciente
+}
+
+export function etiquetaEstadoCobro(estado: EstadoCobroRecibido): string {
+  switch (estado) {
+    case 'Recibido':
+      return 'Recibido'
+    case 'ARevisar':
+      return 'A revisar'
+    case 'AFacturar':
+      return 'A facturar'
+    case 'NoEsVenta':
+      return 'No es venta'
+  }
+}
+
+export function etiquetaTipoCobro(tipo: TipoCobroRecibido): string {
+  switch (tipo) {
+    case 'TRANSFERENCIA_CVU':
+      return 'Transferencia CVU'
+    case 'ENVIO_MP':
+      return 'Envío MP'
+    case 'OTRO_INGRESO':
+      return 'Otro ingreso'
+  }
+}

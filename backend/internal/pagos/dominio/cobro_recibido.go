@@ -1,0 +1,169 @@
+package dominio
+
+import (
+	"errors"
+	"fmt"
+	"time"
+
+	"pos/backend/internal/shared/dinero"
+)
+
+// EstadoCobroRecibido es el estado de un cobro recibido (documento maestro 7.4, RN-23).
+type EstadoCobroRecibido string
+
+const (
+	CobroRecibidoRecibido  EstadoCobroRecibido = "Recibido"
+	CobroRecibidoARevisar  EstadoCobroRecibido = "ARevisar"
+	CobroRecibidoAFacturar EstadoCobroRecibido = "AFacturar"
+	CobroRecibidoNoEsVenta EstadoCobroRecibido = "NoEsVenta"
+)
+
+// EventoCobroRecibido representa una transición posible de un cobro recibido (7.4).
+type EventoCobroRecibido string
+
+const (
+	EvCobroAFacturar      EventoCobroRecibido = "a_facturar"
+	EvCobroNoCumpleRN23   EventoCobroRecibido = "no_cumple_rn23"
+	EvCobroNoEsVenta      EventoCobroRecibido = "no_es_venta"
+	EvCobroVolverARevisar EventoCobroRecibido = "volver_a_revisar"
+)
+
+// ErrTransicionCobroRecibido indica un cambio de estado no permitido en 7.4.
+var ErrTransicionCobroRecibido = errors.New("pagos: transición de cobro recibido no permitida")
+
+var transicionesCobroRecibido = map[EstadoCobroRecibido]map[EventoCobroRecibido]EstadoCobroRecibido{
+	CobroRecibidoRecibido: {
+		EvCobroAFacturar:    CobroRecibidoAFacturar,
+		EvCobroNoCumpleRN23: CobroRecibidoARevisar,
+		EvCobroNoEsVenta:    CobroRecibidoNoEsVenta,
+	},
+	CobroRecibidoARevisar: {
+		EvCobroAFacturar: CobroRecibidoAFacturar,
+		EvCobroNoEsVenta: CobroRecibidoNoEsVenta,
+	},
+	CobroRecibidoNoEsVenta: {
+		EvCobroVolverARevisar: CobroRecibidoARevisar,
+	},
+}
+
+// Valido informa si el estado pertenece al diagrama 7.4.
+func (e EstadoCobroRecibido) Valido() bool {
+	switch e {
+	case CobroRecibidoRecibido, CobroRecibidoARevisar, CobroRecibidoAFacturar, CobroRecibidoNoEsVenta:
+		return true
+	default:
+		return false
+	}
+}
+
+// Aplicar ejecuta el evento sobre el estado según la tabla 7.4 o devuelve
+// ErrTransicionCobroRecibido sin alterar el estado.
+func (e EstadoCobroRecibido) Aplicar(ev EventoCobroRecibido) (EstadoCobroRecibido, error) {
+	if hacia, ok := transicionesCobroRecibido[e][ev]; ok {
+		return hacia, nil
+	}
+	return e, fmt.Errorf("%w: %s → %s", ErrTransicionCobroRecibido, e, ev)
+}
+
+// TipoCobroRecibido clasifica el ingreso acreditado en Mercado Pago (RF-80, RN-23).
+type TipoCobroRecibido string
+
+const (
+	TipoCobroTransferenciaCVU TipoCobroRecibido = "TRANSFERENCIA_CVU"
+	TipoCobroEnvioMP          TipoCobroRecibido = "ENVIO_MP"
+	TipoCobroOtroIngreso      TipoCobroRecibido = "OTRO_INGRESO"
+)
+
+// EstadoConsultaCobros refleja el resultado de la última consulta de cobros de una cuenta.
+type EstadoConsultaCobros string
+
+const (
+	ConsultaCobrosOK             EstadoConsultaCobros = "OK"
+	ConsultaCobrosSinConexion    EstadoConsultaCobros = "SIN_CONEXION"
+	ConsultaCobrosTokenRechazado EstadoConsultaCobros = "TOKEN_RECHAZADO"
+)
+
+// Valido informa si el estado de consulta pertenece a los admitidos en la base.
+func (e EstadoConsultaCobros) Valido() bool {
+	switch e {
+	case ConsultaCobrosOK, ConsultaCobrosSinConexion, ConsultaCobrosTokenRechazado:
+		return true
+	default:
+		return false
+	}
+}
+
+// CobroRecibido representa un ingreso acreditado en Mercado Pago sin venta en caja (RF-80, RN-23).
+type CobroRecibido struct {
+	ID            int64
+	CuentaCobroID int64
+	CuentaNombre  string
+	IDExterno     string
+	OperacionID   string
+	Monto         dinero.Centavos
+	FechaPago     time.Time
+	Tipo          TipoCobroRecibido
+	Estado        EstadoCobroRecibido
+	PagoID        *int64
+	E2EFin        string
+	CreatedAt     time.Time
+}
+
+// EstadoConsultaCuenta resume el estado de monitoreo y la última consulta de una cuenta MP.
+type EstadoConsultaCuenta struct {
+	CuentaCobroID    int64
+	CuentaNombre     string
+	VerCobros        bool
+	SonidoCobros     bool
+	UltimaConsultaEn *time.Time
+	UltimoIntentoEn  time.Time
+	Estado           EstadoConsultaCobros
+}
+
+// Límites del intervalo de consulta de cobros recibidos (RF-80).
+const (
+	MinIntervaloCobrosS = 30
+	MaxIntervaloCobrosS = 60
+)
+
+// ConfigCobrosRecibidos configura el monitoreo periódico de cobros recibidos (RF-80).
+type ConfigCobrosRecibidos struct {
+	IntervaloS int `json:"intervalo_s"`
+}
+
+// ConfigCobrosRecibidosPorDefecto devuelve la configuración inicial (30 s).
+func ConfigCobrosRecibidosPorDefecto() ConfigCobrosRecibidos {
+	return ConfigCobrosRecibidos{IntervaloS: MinIntervaloCobrosS}
+}
+
+// ValidarConfigCobrosRecibidos exige un intervalo entre 30 y 60 segundos.
+func ValidarConfigCobrosRecibidos(c ConfigCobrosRecibidos) error {
+	if c.IntervaloS < MinIntervaloCobrosS || c.IntervaloS > MaxIntervaloCobrosS {
+		return DatosInvalidos("Elegí un intervalo entre 30 y 60 segundos.")
+	}
+	return nil
+}
+
+// ClasificarPagoRecibido evalúa un pago de Mercado Pago y determina si es un
+// cobro recibido entrante válido y en qué tipo y estado inicial entra (RN-23, RF-80).
+func ClasificarPagoRecibido(p PagoMP, mpUserID int64) (TipoCobroRecibido, EstadoCobroRecibido, bool) {
+	if p.ID <= 0 || p.Monto <= 0 {
+		return "", "", false
+	}
+	if p.Estado != "approved" || p.Detalle != "accredited" {
+		return "", "", false
+	}
+	if p.CollectorID != 0 && p.CollectorID != mpUserID {
+		return "", "", false
+	}
+	if EsTransferenciaCVU(p, mpUserID) {
+		return TipoCobroTransferenciaCVU, CobroRecibidoRecibido, true
+	}
+	if mpUserID <= 0 || p.CollectorID != mpUserID {
+		return "", "", false
+	}
+	if p.TipoPago == "money_transfer" {
+		return TipoCobroEnvioMP, CobroRecibidoRecibido, true
+	}
+	return TipoCobroOtroIngreso, CobroRecibidoARevisar, true
+}

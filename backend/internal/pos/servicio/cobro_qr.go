@@ -522,6 +522,11 @@ func (s *Servicio) IniciarCobroQR(ctx context.Context, p PedidoCobroQR) (CobroQR
 		return CobroQR{}, err
 	}
 	if !repetido {
+		if s.coordMP != nil {
+			mc := s.coordMP.LockCuenta(intento.CuentaCobroID)
+			mc.Lock()
+			defer mc.Unlock()
+		}
 		if _, err := s.enviarOrden(ctx, &intento, true); err != nil {
 			return CobroQR{}, err
 		}
@@ -547,6 +552,11 @@ func (s *Servicio) operar(ctx context.Context, f func(*IntentoQR) error) (CobroQ
 	}
 	if i == nil {
 		return CobroQR{}, errSinCobroQR
+	}
+	if s.coordMP != nil {
+		mc := s.coordMP.LockCuenta(i.CuentaCobroID)
+		mc.Lock()
+		defer mc.Unlock()
 	}
 	if err := f(i); err != nil {
 		return CobroQR{}, err

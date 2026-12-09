@@ -35,6 +35,7 @@
   import ModalReimprimirCierre from '../components/ModalReimprimirCierre.svelte'
   import ModalSenaEnvase, { type ModoModalSenaEnvase } from '../components/ModalSenaEnvase.svelte'
   import PanelBusqueda from '../components/PanelBusqueda.svelte'
+  import PanelCobrosRecibidos from '../components/PanelCobrosRecibidos.svelte'
   import PanelGenericos from '../components/PanelGenericos.svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
@@ -59,6 +60,7 @@
     TipoAjuste,
   } from '../lib/ticket'
   import { busqueda as buscador, clienteBusqueda } from '../stores/busqueda.svelte'
+  import { cobrosRecibidos } from '../stores/cobrosRecibidos.svelte'
   import { avisos, conexion } from '../stores/conexion.svelte'
   import { espera } from '../stores/espera.svelte'
   import { impresora } from '../stores/impresora.svelte'
@@ -309,6 +311,7 @@
       operandoDevoluciones,
   )
   const avisoActivo = $derived(avisoCaja ?? ticket.estado.aviso)
+  const tieneCobrosMonitoreados = $derived(cobrosRecibidos.estado.cuentas.some((c) => c.verCobros))
   const itemAjustableSeleccionado = $derived.by(() => {
     const v = ticket.estado.venta
     if (!v || ticket.estado.itemSeleccionadoId === null) return null
@@ -376,13 +379,14 @@
     void teclado.cargar()
     cargarFeatures()
     cargarCuentasCobro()
+    void cobrosRecibidos.cargar()
     leerCobroQR()
     if (turno.estado.carga === 'abierto') {
       void ticket.cargar()
       void panel.cargar()
       void espera.cargar()
     }
-    return instalarLector<DestinoLectura>({
+    const desinstalarLector = instalarLector<DestinoLectura>({
       umbralMs: () => teclado.estado.config?.lectorUmbralMs ?? UMBRAL_POR_DEFECTO_MS,
       // El destino se fija con el modo en que arrancó la ráfaga: si su primera
       // letra abrió la Búsqueda o cerró la ayuda, la lectura entera va adonde
@@ -390,6 +394,15 @@
       contexto: () => destinoLectura({ modal: tipoModal, busqueda: busquedaAbierta, turno: turno.estado.carga }),
       alLeer,
     })
+    return () => {
+      desinstalarLector()
+      cobrosRecibidos.fijarModalCobroAbierto(false)
+    }
+  })
+
+  // No sonar ni interrumpir con avisos de cobros recibidos mientras hay un cobro abierto (CP-51).
+  $effect(() => {
+    cobrosRecibidos.fijarModalCobroAbierto(cobroAbierto || esperaQR !== null)
   })
 
   // Otra pantalla guardó la Configuración: se releen los features (T-PC1-24).
@@ -398,6 +411,7 @@
     if (avisos.configuracion === avisoPrevio) return
     avisoPrevio = avisos.configuracion
     cargarFeatures()
+    void cobrosRecibidos.cargar()
   })
 
   // Al volver la conexión en vivo se releen los features y lo que no cargó.
@@ -408,6 +422,7 @@
       if (teclado.estado.carga === 'error') void teclado.cargar()
       cargarFeatures()
       if (!cuentasCargadas) cargarCuentasCobro()
+      void cobrosRecibidos.cargar()
       leerCobroQR()
     }
     conexionPrevia = e
@@ -2076,7 +2091,7 @@
         </p>
       </div>
 
-      <div class="min-w-0">
+      <div class="min-w-0 space-y-4">
         <PanelGenericos
           datos={panel.estado.panel}
           mapa={teclado.estado.mapa}
@@ -2091,6 +2106,18 @@
           onElegirProducto={alElegirProductoPanel}
           onReintentar={() => void panel.cargar()}
         />
+        {#if tieneCobrosMonitoreados}
+          <PanelCobrosRecibidos
+            cobros={cobrosRecibidos.estado.cobros}
+            cuentas={cobrosRecibidos.estado.cuentas}
+            resaltados={cobrosRecibidos.estado.resaltados}
+            cargando={cobrosRecibidos.estado.cargando}
+            actualizando={cobrosRecibidos.estado.actualizando}
+            error={cobrosRecibidos.estado.error}
+            onActualizar={() => void cobrosRecibidos.actualizar()}
+            onDespuesDeAccion={enfocarCampo}
+          />
+        {/if}
       </div>
     </div>
   {:else if turno.estado.carga === 'sin_turno'}
@@ -2105,6 +2132,19 @@
         Abrir turno (F)
       </button>
     </div>
+    {#if tieneCobrosMonitoreados}
+      <div class="mx-auto mt-8 max-w-md text-left">
+        <PanelCobrosRecibidos
+          cobros={cobrosRecibidos.estado.cobros}
+          cuentas={cobrosRecibidos.estado.cuentas}
+          resaltados={cobrosRecibidos.estado.resaltados}
+          cargando={cobrosRecibidos.estado.cargando}
+          actualizando={cobrosRecibidos.estado.actualizando}
+          error={cobrosRecibidos.estado.error}
+          onActualizar={() => void cobrosRecibidos.actualizar()}
+        />
+      </div>
+    {/if}
   {:else if turno.estado.carga === 'error'}
     <div class="mt-10 text-center">
       <p class="text-xl text-red-700">No se pudo saber si la caja está abierta.</p>

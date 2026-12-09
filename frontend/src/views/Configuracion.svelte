@@ -6,6 +6,7 @@
   import Atajos from '../components/configuracion/Atajos.svelte'
   import Comercio from '../components/configuracion/Comercio.svelte'
   import ConexionMP from '../components/configuracion/ConexionMP.svelte'
+  import ConfigCobrosRecibidos from '../components/configuracion/ConfigCobrosRecibidos.svelte'
   import CuentasCobro from '../components/configuracion/CuentasCobro.svelte'
   import Cuits from '../components/configuracion/Cuits.svelte'
   import Flags from '../components/configuracion/Flags.svelte'
@@ -18,6 +19,7 @@
   import IndicadorConexion from '../components/IndicadorConexion.svelte'
   import { ErrorApi } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
+  import { crearClienteCobrosRecibidos } from '../lib/cobrosRecibidos'
   import { crearClienteConfiguracion, type Configuracion } from '../lib/configuracionApi'
   import { crearAdminCuentas, crearClienteCuentas, type CuentaCobro, type CuitMonotributo } from '../lib/cuentasApi'
   import { crearClienteMP } from '../lib/cuentasMP'
@@ -34,6 +36,7 @@
   const cuentasApi = crearClienteCuentas(api)
   const productosApi = crearClienteProductos(api)
   const mp = crearClienteMP(api)
+  const cobrosApi = crearClienteCobrosRecibidos(api)
   const audio = crearAudioWeb()
 
   let config = $state<Configuracion | null>(null)
@@ -93,6 +96,7 @@
   // Compara solo las claves de la parte que guarda; las demás viajan como están.
   const guardarSeccion: GuardarSeccion = async (nombre, cambios) => {
     const actual = config![nombre]
+    if (!actual) return ''
     const igual = Object.entries(cambios).every(([k, v]) => canonico(v) === canonico(actual.valores[k]))
     if (igual) return SIN_CAMBIOS
     let sinCambios = false
@@ -150,7 +154,10 @@
       <Impresora impresora={config.impresora} guardar={guardarSeccion} />
       <Genericos {cliente} categorias={() => productosApi.listarCategorias()} {pedirPin} />
       <Cuits {admin} {cuits} recargar={recargarCuentas} {pedirPin} />
-      <CuentasCobro {admin} {cuentas} {cuits} recargar={recargarCuentas} {pedirPin} {mp} {abrirMP} />
+      <CuentasCobro {admin} {cuentas} {cuits} recargar={recargarCuentas} {pedirPin} {mp} {abrirMP} {cobrosApi} />
+      {#if config.cobros_recibidos}
+        <ConfigCobrosRecibidos cobrosRecibidos={config.cobros_recibidos} guardar={guardarSeccion} />
+      {/if}
       {#if teclado.estado.config}
         <Atajos
           bind:this={editorAtajos}

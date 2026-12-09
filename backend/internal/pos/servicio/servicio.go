@@ -324,6 +324,7 @@ type Servicio struct {
 	qr         PagosQR
 	configQR   func() ConfigQR
 	avisadorQR AvisadorQR
+	coordMP    CoordinadorCuentaMP
 	// poller: estado por cuenta y lock por intento del cobro con QR (ADR 0031).
 	poller   pollerQR
 	muMarcas sync.Mutex

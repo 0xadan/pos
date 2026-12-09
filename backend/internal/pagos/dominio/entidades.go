@@ -81,9 +81,11 @@ type DatosCuentaCobro struct {
 type CuentaCobro struct {
 	ID int64
 	DatosCuentaCobro
-	Activo    bool
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	Activo       bool
+	VerCobros    bool
+	SonidoCobros bool
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
 // ValidarCuentaCobro normaliza textos y valida CUIT, tipo (MANUAL o

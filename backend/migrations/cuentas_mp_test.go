@@ -16,19 +16,23 @@ import (
 // RF-07
 func TestMigracion0014_CuentasMP(t *testing.T) {
 	previas := fstest.MapFS{}
+	hasta0014 := fstest.MapFS{}
 	entradas, err := fs.ReadDir(migrations.Archivos, ".")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, e := range entradas {
-		if e.Name() >= "0014" {
+		if e.Name() >= "0015" {
 			continue
 		}
 		raw, err := fs.ReadFile(migrations.Archivos, e.Name())
 		if err != nil {
 			t.Fatal(err)
 		}
-		previas[e.Name()] = &fstest.MapFile{Data: raw}
+		hasta0014[e.Name()] = &fstest.MapFile{Data: raw}
+		if e.Name() < "0014" {
+			previas[e.Name()] = &fstest.MapFile{Data: raw}
+		}
 	}
 
 	ruta := filepath.Join(t.TempDir(), "pos.db")
@@ -47,7 +51,7 @@ func TestMigracion0014_CuentasMP(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	b, err := db.Abrir(t.Context(), ruta, migrations.Archivos)
+	b, err := db.Abrir(t.Context(), ruta, hasta0014)
 	if err != nil {
 		t.Fatalf("abrir con 0014 sobre base con cuentas: %v", err)
 	}

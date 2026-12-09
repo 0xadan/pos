@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -76,6 +77,10 @@ const tickOutbox = time.Second
 
 // tickCobrosQR es cada cuánto se consultan los cobros con QR abiertos.
 const tickCobrosQR = 2 * time.Second
+
+// tickCobrosRecibidos es el pulso del poller de cobros recibidos (cada cuenta
+// respeta su intervalo configurado entre 30 y 60 s).
+const tickCobrosRecibidos = time.Second
 
 // msjAvisoSinPIN se registra al arrancar si el Dueño no tiene PIN.
 const msjAvisoSinPIN = "Falta configurar el PIN del Dueño: corré pos-server dueno-pin"
@@ -185,6 +190,14 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		return err
 	}
 
+	cfgCobrosRecibidos, err := pagos.CargarConfigCobrosRecibidos(filepath.Join(cfg.DirConfig, "cobros_recibidos.json"))
+	if err != nil {
+		logger.Error("no arranca: cobros_recibidos.json inválido", "error", err)
+		return err
+	}
+	var cobrosVigentes atomic.Pointer[pagosdominio.ConfigCobrosRecibidos]
+	cobrosVigentes.Store(&cfgCobrosRecibidos)
+
 	cfgImportador := catalogodom.ConfigImportadorPorDefecto()
 	rutaImportador := filepath.Join(cfg.DirConfig, "importador_starpos.json")
 	if _, err := os.Stat(rutaImportador); err == nil {
@@ -276,8 +289,12 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		return err
 	}
 	repoPagos := pagossqlite.NuevoRepositorio(base).ConCifrador(cifradorPagos)
+	difusor := tiemporeal.NuevoDifusor()
+	limiteMP := pagos.NuevoControlLimiteMP()
 	svcPagos := pagos.Nuevo(base, repoPagos, pagosusuarios.Nuevo(ini.usuarios), reloj.Sistema{}, ini.auditoria).
-		ConTerminal(terminalDe(cfg)).ConMercadoPago(cuentasMPDe(cfg.MP)).ConOrdenesMP(ordenesMPDe(cfg.MP)).ConPagosMP(pagosMPDe(cfg.MP))
+		ConTerminal(terminalDe(cfg)).ConMercadoPago(cuentasMPDe(cfg.MP)).ConOrdenesMP(ordenesMPDe(cfg.MP)).ConPagosMP(pagosMPDe(cfg.MP)).
+		ConAvisadorCobros(difusor).ConControlLimiteMP(limiteMP).
+		ConConfigCobrosRecibidos(func() pagosdominio.ConfigCobrosRecibidos { return *cobrosVigentes.Load() })
 	logger.Info("Mercado Pago", "modo", cfg.MP)
 	logger.Info("terminal tarjeta", "modo", cfg.Terminal)
 
@@ -287,13 +304,13 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcPOS := pos.NuevoCompleto(base, possqlite.NuevoRepositorio(base), adaptCont,
 		poscat.Nuevo(svcCatalogo), adaptCont, adaptCont, posusuarios.Nuevo(ini.usuarios),
 		cola, reloj.Sistema{}, ini.auditoria, features.AgruparEscaneos, features.FiadoEnabled,
-		features.ImpresionModo, features.ImpresionDefault).ConPagos(pospagos.Nuevo(svcPagos))
+		features.ImpresionModo, features.ImpresionDefault).ConPagos(pospagos.Nuevo(svcPagos)).
+		ConCoordinadorCuentaMP(limiteMP)
 
 	// Manejadores del outbox (T-PC1-17, ADR 0018): el repartidor de
 	// VentaConfirmada y la impresora y el cajón. Se registran antes de
 	// RecuperarHuerfanos; después, antes de escuchar, lo que quedó EN_PROCESO
 	// vuelve a PENDIENTE (RNF-08) y arranca el worker.
-	difusor := tiemporeal.NuevoDifusor()
 	// Cobro con QR (T-PC2-03): flag y vencimiento rigen al instante.
 	vigentes := flags.NuevoVigente(features)
 	svcPOS.ConCobroQR(pospagos.Nuevo(svcPagos), func() pos.ConfigQR { return configQR(vigentes.Actual()) }, difusor)
@@ -350,6 +367,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// El seguidor retoma los cobros abiertos (RNF-08).
 	pararSeguidor := seguirCobrosQR(context.WithoutCancel(ctx), svcPOS, logger)
 	defer pararSeguidor()
+	pararPollerCobros := seguirCobrosRecibidos(context.WithoutCancel(ctx), svcPagos, logger)
+	defer pararPollerCobros()
 
 	ln, err := servidor.Escuchar(cfg.Direccion)
 	if err != nil {
@@ -361,9 +380,9 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// el Dueño; el dispositivo de la auditoría sale de la sesión.
 	addr := ln.Addr().String()
 	svcSesion := sesion.NuevoServicio(base, reloj.Sistema{}, ini.usuarios, ini.auditoria)
-	// Configuración editable (T-PC1-24): impresión, comercio e impresora rigen
-	// al instante; el resto, al reiniciar.
-	svcConfig, err := armarConfiguracion(base, cfg.DirConfig, ini, vigentes, svcPOS, modHardware, impEtiquetas)
+	// Configuración editable (T-PC1-24): impresión, comercio, impresora y cobros
+	// recibidos rigen al instante; el resto, al reiniciar.
+	svcConfig, err := armarConfiguracion(base, cfg.DirConfig, ini, vigentes, &cobrosVigentes, svcPOS, modHardware, impEtiquetas)
 	if err != nil {
 		logger.Error("no arranca: no se pudo preparar la configuración", "error", err)
 		return err
@@ -415,8 +434,9 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		logger.Error("el servidor se detuvo", "error", err)
 		return err
 	}
-	// Orden: servidor → seguidor → worker → base.
+	// Orden: servidor → seguidor → poller cobros → worker → base.
 	pararSeguidor()
+	pararPollerCobros()
 	pararCola()
 	if err := cerrarBase(); err != nil {
 		return err
@@ -506,6 +526,20 @@ func seguirCobrosQR(ctx context.Context, svc *pos.Servicio, logger *slog.Logger)
 		defer t.Stop()
 		svc.CorrerPollerQR(ctx, t.C, func(err error) {
 			logger.Error("cobro con QR: no se pudo seguir", "error", err)
+		})
+	}()
+	return func() { cancelar(); <-fin }
+}
+
+func seguirCobrosRecibidos(ctx context.Context, svc *pagos.Servicio, logger *slog.Logger) func() {
+	ctx, cancelar := context.WithCancel(ctx)
+	fin := make(chan struct{})
+	go func() {
+		defer close(fin)
+		t := time.NewTicker(tickCobrosRecibidos)
+		defer t.Stop()
+		svc.CorrerPollerCobros(ctx, t.C, func(err error) {
+			logger.Error("cobros recibidos: no se pudo seguir", "error", err)
 		})
 	}()
 	return func() { cancelar(); <-fin }

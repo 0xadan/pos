@@ -42,12 +42,35 @@ type pagoRespuesta struct {
 	TransactionAmount json.Number `json:"transaction_amount"`
 	DateCreated       string      `json:"date_created"`
 	CollectorID       json.Number `json:"collector_id"`
+	ExternalReference string      `json:"external_reference"`
+	Order             struct {
+		ID json.RawMessage `json:"id"`
+	} `json:"order"`
 	// payer no se declara: el pagador nunca se lee.
 	PointOfInteraction struct {
 		TransactionData struct {
 			E2EID string `json:"e2e_id"`
 		} `json:"transaction_data"`
 	} `json:"point_of_interaction"`
+}
+
+func leerIDFlexible(raw json.RawMessage) string {
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 || bytes.Equal(raw, []byte("null")) {
+		return ""
+	}
+	if raw[0] == '"' {
+		var s string
+		if err := json.Unmarshal(raw, &s); err == nil {
+			return s
+		}
+		return ""
+	}
+	var n json.Number
+	if err := json.Unmarshal(raw, &n); err == nil {
+		return n.String()
+	}
+	return ""
 }
 
 // BuscarPagos busca pagos aprobados en la ventana (GET /v1/payments/search).
@@ -166,5 +189,6 @@ func leerPago(crudo json.RawMessage) (dominio.PagoMP, bool) {
 		ID: id, Estado: r.Status, Detalle: r.StatusDetail, TipoPago: r.PaymentTypeID,
 		MedioPago: r.PaymentMethodID, Operacion: r.OperationType, Monto: monto,
 		Creado: creado.UTC(), E2EID: r.PointOfInteraction.TransactionData.E2EID, CollectorID: collector,
+		ExternalReference: r.ExternalReference, OrderID: leerIDFlexible(r.Order.ID),
 	}, true
 }

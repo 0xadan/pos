@@ -313,3 +313,50 @@ func TestBuscarPagos_Errores_429_400(t *testing.T) {
 		t.Errorf("el log del 400 tiene que llevar estado y código: %s", l)
 	}
 }
+
+// RF-80, RN-23, RNF-04, RNF-12 @PC-2: parseo de external_reference y order.id
+// (string o número) para excluir pagos de órdenes de caja, monto exacto en
+// centavos y sin leer ni exponer payer.
+func TestBuscarPagos_ExternalReferenceYOrderID_RF80(t *testing.T) {
+	logs := capturarLog(t)
+	const cuerpo = `{"paging":{"total":3,"limit":30,"offset":0},"results":[
+		{"id":7001,"status":"approved","status_detail":"accredited","payment_type_id":"account_money",
+		 "operation_type":"regular_payment","transaction_amount":4950.25,
+		 "date_created":"2026-12-09T12:05:10.000-03:00","collector_id":100001,
+		 "external_reference":"venta-42-1","order":{"id":"9876543210","type":"mercadopago"},
+		 "payer":{"id":"555","email":"secreto-pagador@ejemplo.test","first_name":"Juan"}},
+		{"id":7002,"status":"approved","status_detail":"accredited","payment_type_id":"money_transfer",
+		 "operation_type":"account_fund","transaction_amount":1200.5,
+		 "date_created":"2026-12-09T12:06:00.000-03:00","collector_id":100001,
+		 "order":{"id":9876543211,"type":"mercadopago"},
+		 "payer":{"id":"556","email":"otro-pagador@ejemplo.test"}},
+		{"id":7003,"status":"approved","status_detail":"accredited","payment_type_id":"bank_transfer",
+		 "payment_method_id":"cvu","operation_type":"account_fund","transaction_amount":100,
+		 "date_created":"2026-12-09T12:07:00.000-03:00","collector_id":100001}
+	]}`
+	c := pagosHTTP(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(cuerpo)) }, 0)
+	pagos, err := c.BuscarPagos(t.Context(), centinela, filtroTransferencias)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pagos) != 3 {
+		t.Fatalf("len(pagos) = %d; quiero 3", len(pagos))
+	}
+	if pagos[0].ExternalReference != "venta-42-1" || pagos[0].OrderID != "9876543210" || pagos[0].Monto != 495_025 {
+		t.Errorf("pago[0] = %+v; quiero ref=venta-42-1, order=9876543210, monto=495025", pagos[0])
+	}
+	if pagos[1].ExternalReference != "" || pagos[1].OrderID != "9876543211" || pagos[1].Monto != 120_050 {
+		t.Errorf("pago[1] = %+v; quiero ref='', order=9876543211, monto=120050", pagos[1])
+	}
+	if pagos[2].ExternalReference != "" || pagos[2].OrderID != "" || pagos[2].Monto != 10_000 {
+		t.Errorf("pago[2] = %+v; quiero ref='', order='', monto=10000", pagos[2])
+	}
+	for i := range reflect.TypeFor[dominio.PagoMP]().NumField() {
+		if n := reflect.TypeFor[dominio.PagoMP]().Field(i).Name; strings.Contains(strings.ToLower(n), "payer") {
+			t.Errorf("PagoMP expone %s: el pagador no se lee ni se expone", n)
+		}
+	}
+	if strings.Contains(logs.String(), "secreto-pagador") || strings.Contains(logs.String(), "otro-pagador") {
+		t.Errorf("los logs expusieron datos del pagador: %s", logs.String())
+	}
+}

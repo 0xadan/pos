@@ -1,0 +1,565 @@
+package servicio
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"strconv"
+	"time"
+
+	"pos/backend/internal/pagos/dominio"
+	"pos/backend/internal/shared/auditoria"
+	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/registro"
+)
+
+const (
+	eventoCobrosNuevos = "cobros_recibidos_nuevos"
+	eventoCobrosEstado = "cobros_recibidos_estado"
+
+	ventanaInicialCobros = 24 * time.Hour
+	solapeCobros         = 5 * time.Minute
+)
+
+// AvisadorCobros publica eventos en tiempo real por WebSocket.
+type AvisadorCobros interface {
+	Publicar(tipo string, datos any) error
+}
+
+// ConAvisadorCobros configura el publicador WebSocket para cobros recibidos.
+func (s *Servicio) ConAvisadorCobros(a AvisadorCobros) *Servicio {
+	s.avisadorCobros = a
+	return s
+}
+
+// ConControlLimiteMP configura el coordinador compartido de 429 y locks por cuenta MP.
+func (s *Servicio) ConControlLimiteMP(c *ControlLimiteMP) *Servicio {
+	if c != nil {
+		s.limiteMP = c
+	}
+	return s
+}
+
+// ConConfigCobrosRecibidos configura la lectura dinámica de intervalo_s (30..60 s).
+func (s *Servicio) ConConfigCobrosRecibidos(fn func() dominio.ConfigCobrosRecibidos) *Servicio {
+	s.configCobros = fn
+	return s
+}
+
+func (s *Servicio) configCobrosRecibidos() dominio.ConfigCobrosRecibidos {
+	if s.configCobros == nil {
+		return dominio.ConfigCobrosRecibidosPorDefecto()
+	}
+	c := s.configCobros()
+	if err := dominio.ValidarConfigCobrosRecibidos(c); err != nil {
+		return dominio.ConfigCobrosRecibidosPorDefecto()
+	}
+	return c
+}
+
+func (s *Servicio) limite() *ControlLimiteMP {
+	if s.limiteMP == nil {
+		s.limiteMP = NuevoControlLimiteMP()
+	}
+	return s.limiteMP
+}
+
+func (s *Servicio) despertarPollerCobros() {
+	if s.despertarCobros == nil {
+		return
+	}
+	select {
+	case s.despertarCobros <- struct{}{}:
+	default:
+	}
+}
+
+func (s *Servicio) limpiarPollCobros(cuentaID int64) {
+	s.muPollCobros.Lock()
+	defer s.muPollCobros.Unlock()
+	delete(s.ultimoPollCobros, cuentaID)
+}
+
+func (s *Servicio) publicarCobrosWS(tipo string, datos any) {
+	if s.avisadorCobros == nil {
+		return
+	}
+	_ = s.avisadorCobros.Publicar(tipo, datos)
+}
+
+// ConfigurarCobrosCuenta habilita o deshabilita el monitoreo y sonido de cobros
+// recibidos de una cuenta MP conectada, exigiendo PIN del Dueño si hay cambios (RF-80, RN-21).
+func (s *Servicio) ConfigurarCobrosCuenta(ctx context.Context, id int64, verCobros, sonidoCobros bool, pin registro.Secreto) (dominio.CuentaCobro, bool, error) {
+	if id <= 0 {
+		return dominio.CuentaCobro{}, false, dominio.ErrCuentaNoExiste
+	}
+	var actual dominio.CuentaCobro
+	if err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		var err error
+		if actual, err = s.cuentaConectada(ctx, q, id); err != nil {
+			return err
+		}
+		_, err = s.repo.LeerTokenMP(ctx, q, id)
+		return err
+	}); err != nil {
+		return dominio.CuentaCobro{}, false, err
+	}
+	if actual.VerCobros == verCobros && actual.SonidoCobros == sonidoCobros {
+		return actual, true, nil
+	}
+
+	disp, operadorID, duenoID, err := s.verificarPIN(ctx, pin, "Ingresá el PIN del Dueño para configurar el monitoreo de cobros.")
+	if err != nil {
+		return dominio.CuentaCobro{}, false, err
+	}
+
+	var mod dominio.CuentaCobro
+	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		if _, err := s.cuentaConectada(ctx, tx, id); err != nil {
+			return err
+		}
+		if _, err := s.repo.LeerTokenMP(ctx, tx, id); err != nil {
+			return err
+		}
+		var err error
+		if mod, err = s.repo.ConfigurarCobrosCuenta(ctx, tx, id, verCobros, sonidoCobros, s.ahora()); err != nil {
+			return err
+		}
+		entID := mod.ID
+		aut := duenoID
+		_, err = s.aud.Registrar(ctx, tx, auditoria.Entrada{
+			UsuarioID:     operadorID,
+			AutorizadoPor: &aut,
+			DispositivoID: disp.ID,
+			Accion:        auditoria.AccionConfiguracionCambiada,
+			Entidad:       entidadCuenta,
+			EntidadID:     &entID,
+			Detalle: map[string]any{
+				"cuenta_cobro_id": mod.ID,
+				"nombre":          mod.Nombre,
+				"ver_cobros":      mod.VerCobros,
+				"sonido_cobros":   mod.SonidoCobros,
+				"accion":          "cobros_recibidos",
+			},
+		})
+		return err
+	})
+	if err != nil {
+		return dominio.CuentaCobro{}, false, err
+	}
+	if mod.VerCobros && !actual.VerCobros {
+		s.limpiarPollCobros(mod.ID)
+		s.despertarPollerCobros()
+	}
+	return mod, false, nil
+}
+
+// ListarCobrosRecibidos devuelve los cobros recibidos persistidos y el estado de
+// consulta de las cuentas MP marcadas para monitoreo.
+func (s *Servicio) ListarCobrosRecibidos(ctx context.Context, cuentaID int64, estado dominio.EstadoCobroRecibido, limite int) ([]dominio.CobroRecibido, []dominio.EstadoConsultaCuenta, error) {
+	if estado != "" && !estado.Valido() {
+		return nil, nil, dominio.DatosInvalidos("Ese estado de cobro recibido no es válido.")
+	}
+	var (
+		cobros  []dominio.CobroRecibido
+		cuentas []dominio.EstadoConsultaCuenta
+	)
+	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		var err error
+		cobros, err = s.repo.ListarCobrosRecibidos(ctx, q, cuentaID, estado, limite)
+		if err != nil {
+			return err
+		}
+		activas, err := s.repo.ListarCuentas(ctx, q, false, "")
+		if err != nil {
+			return err
+		}
+		estados, err := s.repo.ListarEstadosConsultaCobros(ctx, q)
+		if err != nil {
+			return err
+		}
+		porCuenta := make(map[int64]dominio.EstadoConsultaCuenta, len(estados))
+		for _, e := range estados {
+			porCuenta[e.CuentaCobroID] = e
+		}
+		cuentas = make([]dominio.EstadoConsultaCuenta, 0, len(activas))
+		for _, c := range activas {
+			if c.Tipo != dominio.TipoCuentaMP || !c.VerCobros {
+				continue
+			}
+			if e, ok := porCuenta[c.ID]; ok {
+				cuentas = append(cuentas, e)
+			} else {
+				cuentas = append(cuentas, dominio.EstadoConsultaCuenta{
+					CuentaCobroID: c.ID,
+					CuentaNombre:  c.Nombre,
+					VerCobros:     c.VerCobros,
+					SonidoCobros:  c.SonidoCobros,
+				})
+			}
+		}
+		return nil
+	})
+	return cobros, cuentas, err
+}
+
+// ConsultarCobrosCuenta consulta Mercado Pago para una cuenta, clasifica RN-23.1,
+// descarta salidas y cobros de caja, persiste los nuevos y emite eventos WS.
+func (s *Servicio) ConsultarCobrosCuenta(ctx context.Context, cuentaID int64) error {
+	if s.pagosMP == nil {
+		return dominio.ErrMPSinConexion
+	}
+	lim := s.limite()
+	mu := lim.LockCuenta(cuentaID)
+	mu.Lock()
+	defer mu.Unlock()
+
+	ahora := s.ahora()
+	if _, ok := lim.PuedeConsultar(cuentaID, ahora); !ok {
+		return nil
+	}
+
+	dbCtx := context.WithoutCancel(ctx)
+	var (
+		cuenta     dominio.CuentaCobro
+		mpUserID   int64
+		token      registro.Secreto
+		prevUltima *time.Time
+		prevEstado dominio.EstadoConsultaCobros
+		prevExiste bool
+	)
+	if err := s.base.EnLectura(dbCtx, func(q db.Ejecutor) error {
+		var err error
+		cuenta, err = s.cuentaConectada(dbCtx, q, cuentaID)
+		if err != nil {
+			return err
+		}
+		if mpUserID, err = strconv.ParseInt(*cuenta.MPUserID, 10, 64); err != nil || mpUserID <= 0 {
+			return dominio.ErrCuentaSinMP
+		}
+		if token, err = s.repo.LeerTokenMP(dbCtx, q, cuentaID); err != nil {
+			return err
+		}
+		estados, err := s.repo.ListarEstadosConsultaCobros(dbCtx, q)
+		if err != nil {
+			return err
+		}
+		for _, e := range estados {
+			if e.CuentaCobroID == cuentaID {
+				prevUltima = e.UltimaConsultaEn
+				prevEstado = e.Estado
+				prevExiste = true
+				break
+			}
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+
+	desde := ahora.Add(-ventanaInicialCobros)
+	if prevUltima != nil {
+		if cand := prevUltima.Add(-solapeCobros); cand.After(desde) {
+			desde = cand
+		}
+	}
+	pagos, err := s.pagosMP.BuscarPagos(ctx, token, dominio.FiltroPagos{Desde: desde, Hasta: ahora})
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if eLim, ok := errors.AsType[*dominio.LimiteMP](err); ok {
+			lim.Registrar429(cuentaID, s.ahora(), eLim.Espera)
+			return nil
+		}
+		estadoErr := dominio.ConsultaCobrosSinConexion
+		if errors.Is(err, dominio.ErrMPTokenRechazado) {
+			estadoErr = dominio.ConsultaCobrosTokenRechazado
+			lim.RegistrarExito(cuentaID)
+		}
+		if errTx := s.base.EnTransaccion(dbCtx, func(tx db.Ejecutor) error {
+			return s.repo.GuardarConsultaCobros(dbCtx, tx, cuentaID, estadoErr, ahora)
+		}); errTx != nil {
+			return errTx
+		}
+		if !prevExiste || prevEstado != estadoErr {
+			s.publicarEstadoCobros(cuenta, estadoErr, prevUltima, ahora)
+		}
+		return nil
+	}
+
+	lim.RegistrarExito(cuentaID)
+	var nuevos []dominio.CobroRecibido
+	if err := s.base.EnTransaccion(dbCtx, func(tx db.Ejecutor) error {
+		for _, p := range pagos {
+			tipo, estado, ok := dominio.ClasificarPagoRecibido(p, mpUserID)
+			if !ok {
+				continue
+			}
+			idExterno := dominio.IDExternoMP(p.ID)
+			usado, err := s.repo.PagoExternoUsado(dbCtx, tx, idExterno)
+			if err != nil {
+				return err
+			}
+			if usado {
+				continue
+			}
+			deCaja, err := s.repo.PagoDeIntentoCaja(dbCtx, tx, p.ExternalReference, p.OrderID)
+			if err != nil {
+				return err
+			}
+			if deCaja {
+				continue
+			}
+			guardado, creado, err := s.repo.InsertarCobroRecibido(dbCtx, tx, dominio.CobroRecibido{
+				CuentaCobroID: cuentaID,
+				IDExterno:     idExterno,
+				OperacionID:   strconv.FormatInt(p.ID, 10),
+				Monto:         p.Monto,
+				FechaPago:     p.Creado.UTC().Truncate(time.Millisecond),
+				Tipo:          tipo,
+				Estado:        estado,
+				E2EFin:        dominio.FinE2E(p.E2EID, 6),
+				CreatedAt:     ahora,
+			})
+			if err != nil {
+				return err
+			}
+			if creado {
+				nuevos = append(nuevos, guardado)
+			}
+		}
+		return s.repo.GuardarConsultaCobros(dbCtx, tx, cuentaID, dominio.ConsultaCobrosOK, ahora)
+	}); err != nil {
+		return err
+	}
+
+	if len(nuevos) > 0 {
+		s.publicarNuevosCobros(cuenta, nuevos)
+	}
+	if prevExiste && prevEstado != dominio.ConsultaCobrosOK {
+		u := ahora
+		s.publicarEstadoCobros(cuenta, dominio.ConsultaCobrosOK, &u, ahora)
+	}
+	return nil
+}
+
+type wsCobroRecibido struct {
+	ID            int64   `json:"id"`
+	CuentaCobroID int64   `json:"cuenta_cobro_id"`
+	CuentaNombre  string  `json:"cuenta_nombre"`
+	OperacionID   string  `json:"operacion_id"`
+	MontoCentavos int64   `json:"monto_centavos"`
+	FechaPago     string  `json:"fecha_pago"`
+	Tipo          string  `json:"tipo"`
+	Estado        string  `json:"estado"`
+	E2EFin        *string `json:"e2e_fin"`
+}
+
+func (s *Servicio) publicarNuevosCobros(cuenta dominio.CuentaCobro, nuevos []dominio.CobroRecibido) {
+	items := make([]wsCobroRecibido, 0, len(nuevos))
+	for _, c := range nuevos {
+		var e2e *string
+		if c.E2EFin != "" {
+			v := c.E2EFin
+			e2e = &v
+		}
+		items = append(items, wsCobroRecibido{
+			ID:            c.ID,
+			CuentaCobroID: c.CuentaCobroID,
+			CuentaNombre:  c.CuentaNombre,
+			OperacionID:   c.OperacionID,
+			MontoCentavos: int64(c.Monto),
+			FechaPago:     db.Fecha(c.FechaPago),
+			Tipo:          string(c.Tipo),
+			Estado:        string(c.Estado),
+			E2EFin:        e2e,
+		})
+	}
+	s.publicarCobrosWS(eventoCobrosNuevos, map[string]any{
+		"cuenta_cobro_id": cuenta.ID,
+		"cuenta_nombre":   cuenta.Nombre,
+		"sonido":          cuenta.SonidoCobros,
+		"cantidad":        len(items),
+		"cobros":          items,
+	})
+}
+
+func (s *Servicio) publicarEstadoCobros(cuenta dominio.CuentaCobro, estado dominio.EstadoConsultaCobros, ultima *time.Time, intento time.Time) {
+	var ultimaStr *string
+	if ultima != nil {
+		f := db.Fecha(*ultima)
+		ultimaStr = &f
+	}
+	s.publicarCobrosWS(eventoCobrosEstado, map[string]any{
+		"cuenta_cobro_id":    cuenta.ID,
+		"cuenta_nombre":      cuenta.Nombre,
+		"ver_cobros":         cuenta.VerCobros,
+		"sonido_cobros":      cuenta.SonidoCobros,
+		"estado_consulta":    string(estado),
+		"ultima_consulta_en": ultimaStr,
+		"ultimo_intento_en":  db.Fecha(intento),
+	})
+}
+
+func (s *Servicio) cuentasMonitoreadas(ctx context.Context) ([]dominio.CuentaCobro, error) {
+	var out []dominio.CuentaCobro
+	dbCtx := context.WithoutCancel(ctx)
+	err := s.base.EnLectura(dbCtx, func(q db.Ejecutor) error {
+		todas, err := s.repo.ListarCuentas(dbCtx, q, false, "")
+		if err != nil {
+			return err
+		}
+		for _, c := range todas {
+			if c.Activo && c.Tipo == dominio.TipoCuentaMP && c.VerCobros {
+				out = append(out, c)
+			}
+		}
+		return nil
+	})
+	return out, err
+}
+
+// ActualizarCobrosRecibidos consulta de inmediato todas las cuentas marcadas para monitoreo.
+func (s *Servicio) ActualizarCobrosRecibidos(ctx context.Context) error {
+	if s.pagosMP == nil {
+		return dominio.ErrMPSinConexion
+	}
+	cuentas, err := s.cuentasMonitoreadas(ctx)
+	if err != nil {
+		return err
+	}
+	lim := s.limite()
+	var fallos []error
+	for _, c := range cuentas {
+		ahora := s.ahora()
+		if _, ok := lim.PuedeConsultar(c.ID, ahora); ok {
+			s.muPollCobros.Lock()
+			if s.ultimoPollCobros == nil {
+				s.ultimoPollCobros = map[int64]time.Time{}
+			}
+			s.ultimoPollCobros[c.ID] = ahora
+			s.muPollCobros.Unlock()
+		}
+		if err := s.ConsultarCobrosCuenta(ctx, c.ID); err != nil {
+			fallos = append(fallos, fmt.Errorf("cuenta %d: %w", c.ID, err))
+		}
+	}
+	return errors.Join(fallos...)
+}
+
+// SeguirCobrosRecibidos ejecuta una vuelta del poller periódico respetando intervalo_s y 429.
+func (s *Servicio) SeguirCobrosRecibidos(ctx context.Context) error {
+	if s.pagosMP == nil {
+		return nil
+	}
+	cuentas, err := s.cuentasMonitoreadas(ctx)
+	if err != nil {
+		return err
+	}
+	if len(cuentas) == 0 {
+		return nil
+	}
+	intervalo := time.Duration(s.configCobrosRecibidos().IntervaloS) * time.Second
+	lim := s.limite()
+	ahora := s.ahora()
+	var fallos []error
+	for _, c := range cuentas {
+		s.muPollCobros.Lock()
+		ultima := s.ultimoPollCobros[c.ID]
+		s.muPollCobros.Unlock()
+		if !ultima.IsZero() && ahora.Sub(ultima) < intervalo {
+			continue
+		}
+		if _, ok := lim.PuedeConsultar(c.ID, ahora); !ok {
+			continue
+		}
+		s.muPollCobros.Lock()
+		if s.ultimoPollCobros == nil {
+			s.ultimoPollCobros = map[int64]time.Time{}
+		}
+		s.ultimoPollCobros[c.ID] = ahora
+		s.muPollCobros.Unlock()
+		if err := s.ConsultarCobrosCuenta(ctx, c.ID); err != nil {
+			fallos = append(fallos, fmt.Errorf("cuenta %d: %w", c.ID, err))
+		}
+	}
+	return errors.Join(fallos...)
+}
+
+// CorrerPollerCobros corre vueltas periódicas de cobros recibidos hasta cancelar ctx,
+// despertando de inmediato al habilitar ver_cobros en una cuenta.
+func (s *Servicio) CorrerPollerCobros(ctx context.Context, ticks <-chan time.Time, alError func(error)) {
+	for {
+		if err := s.SeguirCobrosRecibidos(ctx); err != nil && ctx.Err() == nil && alError != nil {
+			alError(err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case _, ok := <-ticks:
+			if !ok {
+				return
+			}
+		case <-s.despertarCobros:
+		}
+	}
+}
+
+type configCobrosJSON struct {
+	IntervaloS *int `json:"intervalo_s"`
+}
+
+// CargarConfigCobrosRecibidos lee config/cobros_recibidos.json (sin archivo devuelve 30 s).
+func CargarConfigCobrosRecibidos(ruta string) (dominio.ConfigCobrosRecibidos, error) {
+	b, err := os.ReadFile(ruta)
+	if errors.Is(err, fs.ErrNotExist) {
+		return dominio.ConfigCobrosRecibidosPorDefecto(), nil
+	}
+	if err != nil {
+		return dominio.ConfigCobrosRecibidos{}, fmt.Errorf("config cobros recibidos: %w", err)
+	}
+	c, err := DecodificarConfigCobrosRecibidos(b)
+	if err != nil {
+		return dominio.ConfigCobrosRecibidos{}, fmt.Errorf("config cobros recibidos %s: %w", ruta, err)
+	}
+	return c, nil
+}
+
+// DecodificarConfigCobrosRecibidos valida estrictamente cobros_recibidos.json.
+func DecodificarConfigCobrosRecibidos(b []byte) (dominio.ConfigCobrosRecibidos, error) {
+	var cj configCobrosJSON
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&cj); err != nil {
+		return dominio.ConfigCobrosRecibidos{}, err
+	}
+	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return dominio.ConfigCobrosRecibidos{}, errors.New("hay datos después del objeto JSON")
+	}
+	if cj.IntervaloS == nil {
+		return dominio.ConfigCobrosRecibidos{}, errors.New("falta intervalo_s")
+	}
+	c := dominio.ConfigCobrosRecibidos{IntervaloS: *cj.IntervaloS}
+	if err := dominio.ValidarConfigCobrosRecibidos(c); err != nil {
+		return dominio.ConfigCobrosRecibidos{}, err
+	}
+	return c, nil
+}
+
+// SerializarConfigCobrosRecibidos serializa cobros_recibidos.json tras validar.
+func SerializarConfigCobrosRecibidos(c dominio.ConfigCobrosRecibidos) ([]byte, error) {
+	if err := dominio.ValidarConfigCobrosRecibidos(c); err != nil {
+		return nil, err
+	}
+	b, err := json.MarshalIndent(configCobrosJSON{IntervaloS: &c.IntervaloS}, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(b, '\n'), nil
+}
