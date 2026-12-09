@@ -213,7 +213,13 @@ func TestCuitCuentaCobro_Validacion(t *testing.T) {
 				d.AdmiteTarjeta = false
 			}},
 			{"tipo vacío", func(d *dominio.DatosCuentaCobro) { d.Tipo = "" }},
-			{"tipo MP no habilitado en PC-1", func(d *dominio.DatosCuentaCobro) { d.Tipo = "MP" }},
+			{"tipo MP sin mp_user_id", func(d *dominio.DatosCuentaCobro) { d.Tipo = "MP" }},
+			{"tipo MP con mp_user_id en blanco", func(d *dominio.DatosCuentaCobro) { d.Tipo = "MP"; d.MPUserID = strPtr("  ") }},
+			{"caja sin sucursal", func(d *dominio.DatosCuentaCobro) {
+				d.Tipo, d.MPUserID, d.MPExternalPosID = "MP", strPtr("111"), strPtr("CAJA1")
+			}},
+			{"tipo POINT todavía no", func(d *dominio.DatosCuentaCobro) { d.Tipo = "POINT" }},
+			{"tipo PAYWAY todavía no", func(d *dominio.DatosCuentaCobro) { d.Tipo = "PAYWAY" }},
 			{"tipo desconocido", func(d *dominio.DatosCuentaCobro) { d.Tipo = "CRIPTO" }},
 			{"CUIT inválido", func(d *dominio.DatosCuentaCobro) { d.CUIT = "20123456787" }},
 			{"CUIT vacío", func(d *dominio.DatosCuentaCobro) { d.CUIT = "" }},
@@ -290,4 +296,35 @@ func TestCuitCuentaCobro_Validacion(t *testing.T) {
 			}
 		}
 	})
+}
+
+// RF-07 (T-PC2-02): tipos MANUAL y MP; sucursal y caja opcionales.
+func TestCuentaCobro_MercadoPago(t *testing.T) {
+	for _, c := range []struct {
+		nombre               string
+		tipo                 dominio.TipoCuenta
+		sucursal, caja       *string
+		quSucursal, quiereCj string
+	}{
+		{"MP sin sucursal ni caja", dominio.TipoCuentaMP, nil, nil, "<nil>", "<nil>"},
+		{"MP con sucursal sin caja", dominio.TipoCuentaMP, strPtr(" S1 "), strPtr(" "), "S1", "<nil>"},
+		{"MP con sucursal y caja", dominio.TipoCuentaMP, strPtr("S1"), strPtr(" CAJA1 "), "S1", "CAJA1"},
+		{"Manual conserva mp_user_id (token quitado)", dominio.TipoCuentaManual, nil, nil, "<nil>", "<nil>"},
+	} {
+		t.Run(c.nombre, func(t *testing.T) {
+			got, err := dominio.ValidarCuentaCobro(dominio.DatosCuentaCobro{
+				CUIT: "20123456786", Tipo: c.tipo, Nombre: "Cuenta B", AdmiteQR: true,
+				MPUserID: strPtr(" 111 "), MPStoreID: c.sucursal, MPExternalPosID: c.caja,
+			})
+			if err != nil {
+				t.Fatalf("ValidarCuentaCobro: %v", err)
+			}
+			if got.Tipo != c.tipo || valor(got.MPUserID) != "111" {
+				t.Errorf("tipo=%q mp_user_id=%s; quiero %q, 111", got.Tipo, valor(got.MPUserID), c.tipo)
+			}
+			if valor(got.MPStoreID) != c.quSucursal || valor(got.MPExternalPosID) != c.quiereCj {
+				t.Errorf("sucursal=%s caja=%s; quiero %s, %s", valor(got.MPStoreID), valor(got.MPExternalPosID), c.quSucursal, c.quiereCj)
+			}
+		})
+	}
 }

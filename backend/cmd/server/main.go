@@ -38,6 +38,7 @@ import (
 	pagosfalso "pos/backend/internal/pagos/adaptadores/falso"
 	pagoshttp "pos/backend/internal/pagos/adaptadores/http"
 	pagosmanual "pos/backend/internal/pagos/adaptadores/manual"
+	"pos/backend/internal/pagos/adaptadores/mercadopago"
 	pagossqlite "pos/backend/internal/pagos/adaptadores/sqlite"
 	pagosusuarios "pos/backend/internal/pagos/adaptadores/usuarios"
 	pagosdominio "pos/backend/internal/pagos/dominio"
@@ -50,6 +51,7 @@ import (
 	posusuarios "pos/backend/internal/pos/adaptadores/usuarios"
 	pos "pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/atajos"
+	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/config"
 	"pos/backend/internal/shared/configuracion"
 	"pos/backend/internal/shared/dinero"
@@ -265,8 +267,15 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	})
 
 	// Pagos (T-PC1-23): CUITs de monotributo, cuentas de cobro Manual y terminal.
-	svcPagos := pagos.Nuevo(base, pagossqlite.NuevoRepositorio(base), pagosusuarios.Nuevo(ini.usuarios), reloj.Sistema{}, ini.auditoria).
-		ConTerminal(terminalDe(cfg))
+	cifradorPagos, err := cifrado.NuevoCifrador(ini.clave)
+	if err != nil {
+		logger.Error("no arranca: no se pudo preparar el cifrado de pagos", "error", err)
+		return err
+	}
+	repoPagos := pagossqlite.NuevoRepositorio(base).ConCifrador(cifradorPagos)
+	svcPagos := pagos.Nuevo(base, repoPagos, pagosusuarios.Nuevo(ini.usuarios), reloj.Sistema{}, ini.auditoria).
+		ConTerminal(terminalDe(cfg)).ConMercadoPago(cuentasMPDe(cfg.MP))
+	logger.Info("Mercado Pago", "modo", cfg.MP)
 	logger.Info("terminal tarjeta", "modo", cfg.Terminal)
 
 	// Caja / POS (T-PC1-10, T-PC1-15, T-PC1-16, T-PC1-23): ticket en curso, escaneo,
@@ -435,6 +444,15 @@ func consultorEANDe(modo string) catalogo.ConsultorEAN {
 	default:
 		return openfoodfacts.Nuevo(openfoodfacts.Opciones{Version: version, Reloj: reloj.Sistema{}})
 	}
+}
+
+// cuentasMPDe arma el puerto de cuentas de Mercado Pago según POS_MP (RF-07,
+// T-PC2-02).
+func cuentasMPDe(modo string) pagosdominio.CuentasMP {
+	if modo == config.MPFalso {
+		return pagosfalso.NuevaCuentasMP()
+	}
+	return mercadopago.Nuevo(mercadopago.URLProduccion, mercadopago.TiempoMaximo)
 }
 
 // terminalDe arma la terminal de tarjeta según POS_TERMINAL (RF-53, T-PC1-23).

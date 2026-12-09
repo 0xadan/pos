@@ -31,6 +31,7 @@ type Config struct {
 	Impresora   string // ruta absoluta del dispositivo (por defecto ImpresoraPorDefecto) | "falso"
 	EAN         string // consultor de códigos de barras (POS_EAN): "openfoodfacts" (por defecto) | "falso" | "apagado"
 	Terminal    string // terminal de tarjeta (POS_TERMINAL): "manual" (por defecto) | "falso"
+	MP          string // Mercado Pago (POS_MP): "mercadopago" (por defecto) | "falso"
 }
 
 // Cargar lee la configuración con getenv (os.Getenv en producción).
@@ -109,6 +110,12 @@ func Cargar(getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("POS_TERMINAL desconocido: %q (manual o falso)", c.Terminal)
 	}
 
+	switch c.MP = leer("POS_MP", MPReal); c.MP {
+	case MPReal, MPFalso:
+	default:
+		return Config{}, fmt.Errorf("POS_MP desconocido: %q (mercadopago o falso)", c.MP)
+	}
+
 	return c, nil
 }
 
@@ -136,6 +143,12 @@ const (
 const (
 	TerminalManual = "manual"
 	TerminalFalsa  = "falso"
+)
+
+// Mercado Pago (POS_MP, T-PC2-02, RF-07).
+const (
+	MPReal  = "mercadopago"
+	MPFalso = "falso"
 )
 
 // ValidarDireccion exige host exactamente 127.0.0.1 y un puerto entre 0 y 65535 (RNF-04).

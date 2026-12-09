@@ -537,8 +537,8 @@ func TestActualizarGuardia_RollbackMigracionFallida_CP33(t *testing.T) {
 				if errWalk != nil {
 					t.Fatal(errWalk)
 				}
-				// Siguiente número secuencial después de 0013_cuentas_cobro_manual.sql.
-				fsRota["0014_rota.sql"] = &fstest.MapFile{
+				// Siguiente número secuencial después de 0014_cuentas_cobro_mp.sql.
+				fsRota["0015_rota.sql"] = &fstest.MapFile{
 					Data: []byte("ALTER TABLE tabla_inexistente ADD COLUMN rota TEXT;"),
 				}
 				if b, err := db.Abrir(t.Context(), rutaDB, fsRota); err == nil {

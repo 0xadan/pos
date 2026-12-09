@@ -1,7 +1,9 @@
 <script lang="ts">
   // Cuentas de cobro en modo Manual (RF-07), con PIN (RN-21). T-PC1-24.
+  // Cada cuenta activa se puede conectar a Mercado Pago. T-PC2-02.
   import { mismaCuenta } from '../../lib/configuracionVista'
   import type { crearAdminCuentas, CuentaCobro, CuitMonotributo, DatosCuenta } from '../../lib/cuentasApi'
+  import { estadoMP, type crearClienteMP } from '../../lib/cuentasMP'
   import { CLASE_BOTON, CLASE_BOTON_SUAVE, CLASE_CAMPO, CLASE_SECCION, CLASE_TITULO, GUARDADO, SIN_CAMBIOS, mensajeDe, type PedirPin } from './comun'
   import Resultado from './Resultado.svelte'
 
@@ -11,12 +13,16 @@
     cuits,
     recargar,
     pedirPin,
+    mp,
+    abrirMP,
   }: {
     admin: ReturnType<typeof crearAdminCuentas>
     cuentas: CuentaCobro[]
     cuits: CuitMonotributo[]
     recargar: () => Promise<void>
     pedirPin: PedirPin
+    mp: ReturnType<typeof crearClienteMP>
+    abrirMP: (id: number, origen: HTMLElement) => void
   } = $props()
 
   const vacia = () => ({
@@ -95,10 +101,21 @@
   <h2 class={CLASE_TITULO}>Cuentas de cobro</h2>
   <ul class="mt-3 divide-y divide-slate-200">
     {#each cuentas as c (c.id)}
-      <li class="flex items-center gap-3 py-2">
-        <span class="flex-1 font-medium">{c.nombre}</span>
+      {@const conexionMP = estadoMP(c)}
+      <li class="flex flex-wrap items-center gap-3 py-2">
+        <span class="flex-1 font-medium">
+          {c.nombre}
+          {#if conexionMP.conectada}<span class="block text-sm text-slate-600" data-testid="estado-mp">{conexionMP.texto}</span>{/if}
+        </span>
         <span class="font-mono text-sm">{c.cuit}</span>
         {#if !c.activo}<span class="text-sm text-slate-500">dada de baja</span>{/if}
+        {#if c.activo}
+          <button type="button" class={CLASE_BOTON_SUAVE} onclick={(ev) => abrirMP(c.id, ev.currentTarget)}>
+            {conexionMP.conectada ? 'Mercado Pago' : 'Conectar Mercado Pago'}
+          </button>
+        {:else if conexionMP.conectada}
+          <button type="button" class={CLASE_BOTON_SUAVE} onclick={() => void conPin((pin) => mp.quitar(c.id, pin))}>Quitar Mercado Pago</button>
+        {/if}
         <button type="button" class={CLASE_BOTON_SUAVE} onclick={() => editar(c)}>Editar</button>
         <button type="button" class={CLASE_BOTON_SUAVE} onclick={() => void conPin((pin) => admin.activarCuenta(c.id, !c.activo, pin))}>
           {c.activo ? 'Dar de baja' : 'Reactivar'}

@@ -74,6 +74,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"path/filepath"
 	"slices"
@@ -1435,4 +1436,101 @@ func TestTarjetaManual_CuponUnicoYRollback(t *testing.T) {
 			t.Fatalf("mismo cupón en otra cuenta falló: %+v, %v", resOK, err)
 		}
 	})
+}
+
+// mpSinInternet responde mientras se conecta la cuenta; con cortado=true
+// cualquier llamada hace fallar la prueba.
+type mpSinInternet struct {
+	t       *testing.T
+	cortado bool
+}
+
+func (m *mpSinInternet) llamar() error {
+	if m.cortado {
+		m.t.Error("el cobro Manual consultó a Mercado Pago")
+		return pagosdominio.ErrMPSinConexion
+	}
+	return nil
+}
+
+func (m *mpSinInternet) VerificarToken(context.Context, registro.Secreto) (pagosdominio.UsuarioMP, error) {
+	return pagosdominio.UsuarioMP{ID: "100001"}, m.llamar()
+}
+
+func (m *mpSinInternet) ListarSucursales(context.Context, registro.Secreto, string) ([]pagosdominio.SucursalMP, error) {
+	return nil, m.llamar()
+}
+
+func (m *mpSinInternet) ListarCajas(context.Context, registro.Secreto) ([]pagosdominio.CajaMP, error) {
+	return nil, m.llamar()
+}
+
+// RF-77, CP-39, HU-16, T-PC2-02: transferencia, QR y tarjeta a mano con cuenta MP, sin
+// internet, suman al arqueo de esa cuenta y no abren el cajón.
+func TestCobroManual_CuentaMPSinInternet_RF77_CP39(t *testing.T) {
+	for _, medio := range []dominio.MedioPago{dominio.MedioTransferencia, dominio.MedioQR, dominio.MedioTarjeta} {
+		t.Run(fmt.Sprint(medio), func(t *testing.T) {
+			e := nuevoEntornoPagosManual(t, pagosmanual.NuevaTerminal())
+			cuenta := e.cuenta("MP Mostrador", true, true, true)
+
+			cif, err := cifrado.NuevoCifrador(cifrado.ClaveAleatoria())
+			if err != nil {
+				t.Fatal(err)
+			}
+			mp := &mpSinInternet{t: t}
+			svc := pagosservicio.Nuevo(e.base, pagossqlite.NuevoRepositorio(e.base).ConCifrador(cif),
+				pagosusuarios.Nuevo(e.usu), e.reloj, e.aud).ConMercadoPago(mp).ConTerminal(pagosmanual.NuevaTerminal())
+			e.pos.ConPagos(pospagos.Nuevo(svc))
+			res, err := svc.ConectarMP(conCaja(t), cuenta, "TEST-centinela-cobro", registro.Secreto(pinDuenoPrueba))
+			if err != nil || res.Cuenta.Tipo != pagosdominio.TipoCuentaMP {
+				t.Fatalf("ConectarMP = %+v, %v", res, err)
+			}
+			mp.cortado = true
+
+			e.prepararProducto("Compra almacén", 1_300_000, "7795000000042")
+			v := e.escanear("7795000000042", 1)
+			tramo := dominio.TramoCobro{Medio: medio, MontoCentavos: 1_300_000, CuentaCobroID: &cuenta}
+			if medio == dominio.MedioTarjeta {
+				tramo.MarcaTarjeta, tramo.Cuotas = ptrS("Visa"), ptrI(1)
+				tramo.Lote, tramo.Cupon = ptrS("001"), ptrS("0042")
+			}
+			cobro, err := e.pos.CobrarTicket(conCaja(t), servicio.CobrarPedido{
+				Tramos: []dominio.TramoCobro{tramo},
+			})
+			if err != nil {
+				t.Fatalf("CobrarTicket con cuenta MP: %v", err)
+			}
+			if cobro.Venta.ID != v.ID || cobro.Venta.Estado != dominio.VentaConfirmada {
+				t.Fatalf("venta = %+v", cobro.Venta)
+			}
+			var apManual int
+			if err := e.base.Lector().QueryRowContext(t.Context(),
+				"SELECT aprobado_manual FROM pago WHERE venta_id = ? AND cuenta_cobro_id = ?", v.ID, cuenta).Scan(&apManual); err != nil {
+				t.Fatal(err)
+			}
+			if apManual != 1 {
+				t.Errorf("aprobado_manual = %d; quiero 1", apManual)
+			}
+			if n := e.contar("SELECT count(*) FROM log_auditoria WHERE accion = ? AND entidad_id = ?",
+				servicio.AccionCobroDigitalManual, v.ID); n != 1 {
+				t.Errorf("auditorías COBRO_DIGITAL_MANUAL = %d; quiero 1", n)
+			}
+			var raw string
+			if err := e.base.Lector().QueryRowContext(t.Context(),
+				"SELECT payload_json FROM outbox WHERE evento = 'VentaConfirmada' ORDER BY id DESC LIMIT 1").Scan(&raw); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(raw, `"abrir_cajon":false`) {
+				t.Errorf("payload = %s; quiero abrir_cajon false", raw)
+			}
+			resumen, err := e.cont.CierreX(conCaja(t), false, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(resumen.VentasPorCuenta) != 1 || resumen.VentasPorCuenta[0].CuentaCobroID != cuenta ||
+				resumen.VentasPorCuenta[0].MontoCentavos != 1_300_000 {
+				t.Errorf("VentasPorCuenta = %+v", resumen.VentasPorCuenta)
+			}
+		})
+	}
 }

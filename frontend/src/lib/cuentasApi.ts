@@ -18,13 +18,18 @@ export interface CuentaCobro {
   activo: boolean
   createdAt?: string
   updatedAt?: string
+  mpUserId?: string | null
+  mpStoreId?: string | null
+  mpExternalPosId?: string | null
+  /** El token queda en el backend; acá solo se sabe si está (RNF-04). */
+  tieneToken?: boolean
 }
 
 export interface ClienteCuentasApi {
   listar(op?: { incluirBajas?: boolean; medio?: MedioCuenta }): Promise<CuentaCobro[]>
 }
 
-interface CuentaCobroJSON {
+export interface CuentaCobroJSON {
   id: number
   cuit: string
   tipo: string
@@ -38,10 +43,36 @@ interface CuentaCobroJSON {
   activo: boolean
   created_at: string
   updated_at: string
+  mp_user_id?: string | null
+  mp_store_id?: string | null
+  mp_external_pos_id?: string | null
+  tiene_token?: boolean
 }
 
 interface RespuestaCuentasJSON {
   cuentas: CuentaCobroJSON[]
+}
+
+export function cuentaDeJSON(c: CuentaCobroJSON): CuentaCobro {
+  return {
+    id: c.id,
+    cuit: c.cuit,
+    tipo: c.tipo,
+    nombre: c.nombre,
+    alias: c.alias,
+    cvu: c.cvu,
+    terminalId: c.terminal_id,
+    admiteTransferencia: c.admite_transferencia,
+    admiteQr: c.admite_qr,
+    admiteTarjeta: c.admite_tarjeta,
+    activo: c.activo,
+    createdAt: c.created_at,
+    updatedAt: c.updated_at,
+    mpUserId: c.mp_user_id,
+    mpStoreId: c.mp_store_id,
+    mpExternalPosId: c.mp_external_pos_id,
+    tieneToken: c.tiene_token,
+  }
 }
 
 export function crearClienteCuentas(api: Api): ClienteCuentasApi {
@@ -55,21 +86,7 @@ export function crearClienteCuentas(api: Api): ClienteCuentasApi {
         'GET',
         q === '' ? '/api/cuentas-cobro' : `/api/cuentas-cobro?${q}`,
       )
-      return (r.cuentas ?? []).map((c) => ({
-        id: c.id,
-        cuit: c.cuit,
-        tipo: c.tipo,
-        nombre: c.nombre,
-        alias: c.alias,
-        cvu: c.cvu,
-        terminalId: c.terminal_id,
-        admiteTransferencia: c.admite_transferencia,
-        admiteQr: c.admite_qr,
-        admiteTarjeta: c.admite_tarjeta,
-        activo: c.activo,
-        createdAt: c.created_at,
-        updatedAt: c.updated_at,
-      }))
+      return (r.cuentas ?? []).map(cuentaDeJSON)
     },
   }
 }

@@ -141,10 +141,15 @@ export function superaLimiteFiado(cliente: EstadoClienteFiado, montoFiadoCentavo
   return montoFiadoCentavos > cliente.limiteCentavos - cliente.saldoCentavos
 }
 
+// Una cuenta conectada a Mercado Pago también cobra a mano (RF-77).
+function cobraAMano(c: CuentaCobro): boolean {
+  return c.tipo === 'MANUAL' || c.tipo === 'MP'
+}
+
 export function cuentasParaMedio(cuentas: readonly CuentaCobro[], medio: MedioPago): CuentaCobro[] {
   if (medio !== 'TRANSFERENCIA' && medio !== 'QR' && medio !== 'TARJETA') return []
   return cuentas.filter((c) => {
-    if (!c.activo || c.tipo !== 'MANUAL') return false
+    if (!c.activo || !cobraAMano(c)) return false
     if (medio === 'TRANSFERENCIA') return c.admiteTransferencia
     if (medio === 'QR') return c.admiteQr
     return c.admiteTarjeta
@@ -190,7 +195,7 @@ function validarCuentaManual(
   const c = mapaCuentas.get(cuentaId)
   if (!c) return 'Esa cuenta de cobro no existe.'
   if (!c.activo) return 'Esa cuenta de cobro está dada de baja.'
-  if (c.tipo !== 'MANUAL') return 'En esta versión solo podés cobrar con cuentas de tipo Manual.'
+  if (!cobraAMano(c)) return 'Esa cuenta no sirve para cobrar a mano.'
   const admite = medio === 'TRANSFERENCIA' ? c.admiteTransferencia : medio === 'QR' ? c.admiteQr : c.admiteTarjeta
   if (!admite) return 'Esa cuenta de cobro no admite ese medio de pago.'
   return null

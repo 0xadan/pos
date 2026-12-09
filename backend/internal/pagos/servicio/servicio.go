@@ -53,6 +53,11 @@ type Repositorio interface {
 	CuentaTienePagos(ctx context.Context, q db.Ejecutor, id int64) (bool, error)
 	ActualizarCuenta(ctx context.Context, tx db.Ejecutor, id int64, d dominio.DatosCuentaCobro, ahora time.Time) (dominio.CuentaCobro, error)
 	CambiarEstadoCuenta(ctx context.Context, tx db.Ejecutor, id int64, activo bool, ahora time.Time) (dominio.CuentaCobro, error)
+
+	ConectarMP(ctx context.Context, tx db.Ejecutor, id int64, d dominio.DatosCuentaCobro, token registro.Secreto, ahora time.Time) (dominio.CuentaCobro, error)
+	LeerTokenMP(ctx context.Context, q db.Ejecutor, id int64) (registro.Secreto, error)
+	GuardarCajaMP(ctx context.Context, tx db.Ejecutor, id int64, sucursal, caja *string, ahora time.Time) (dominio.CuentaCobro, error)
+	QuitarMP(ctx context.Context, tx db.Ejecutor, id int64, ahora time.Time) (dominio.CuentaCobro, error)
 }
 
 // Servicio orquesta los casos de uso de pagos.
@@ -63,6 +68,7 @@ type Servicio struct {
 	reloj    reloj.Reloj
 	aud      *auditoria.Servicio
 	terminal dominio.TerminalTarjeta
+	mp       dominio.CuentasMP
 }
 
 // Nuevo arma el servicio de pagos.
@@ -323,8 +329,21 @@ func (s *Servicio) ObtenerCuenta(ctx context.Context, q db.Ejecutor, id int64) (
 	return s.repo.ObtenerCuenta(ctx, q, id)
 }
 
+// soloManual impide que el alta y la edición comunes fijen el tipo MP o los
+// datos de Mercado Pago: eso solo lo hace la conexión, con el token verificado.
+func soloManual(d dominio.DatosCuentaCobro) error {
+	if strings.TrimSpace(string(d.Tipo)) != string(dominio.TipoCuentaManual) ||
+		d.MPUserID != nil || d.MPStoreID != nil || d.MPExternalPosID != nil {
+		return dominio.DatosInvalidos("En esta versión solo podés configurar cuentas de tipo Manual.")
+	}
+	return nil
+}
+
 // CrearCuenta da de alta una cuenta de cobro tras validar PIN del Dueño (RF-07, RN-21).
 func (s *Servicio) CrearCuenta(ctx context.Context, d dominio.DatosCuentaCobro, pin registro.Secreto) (dominio.CuentaCobro, error) {
+	if err := soloManual(d); err != nil {
+		return dominio.CuentaCobro{}, err
+	}
 	limpio, err := dominio.ValidarCuentaCobro(d)
 	if err != nil {
 		return dominio.CuentaCobro{}, err
@@ -384,9 +403,26 @@ func (s *Servicio) ModificarCuenta(ctx context.Context, id int64, d dominio.Dato
 	if id <= 0 {
 		return dominio.CuentaCobro{}, dominio.ErrCuentaNoExiste
 	}
+	// El tipo y los datos de Mercado Pago no se editan acá: se conservan los de
+	// la cuenta. Tipo MP solo se admite si la cuenta ya está conectada.
+	pideMP := strings.TrimSpace(string(d.Tipo)) == string(dominio.TipoCuentaMP)
+	if pideMP {
+		d.Tipo = dominio.TipoCuentaManual
+	}
+	if err := soloManual(d); err != nil {
+		return dominio.CuentaCobro{}, err
+	}
 	limpio, err := dominio.ValidarCuentaCobro(d)
 	if err != nil {
 		return dominio.CuentaCobro{}, err
+	}
+	conservarMP := func(actual dominio.CuentaCobro) error {
+		if pideMP && actual.Tipo != dominio.TipoCuentaMP {
+			return dominio.DatosInvalidos("Conectá la cuenta de Mercado Pago.")
+		}
+		limpio.Tipo, limpio.MPUserID = actual.Tipo, actual.MPUserID
+		limpio.MPStoreID, limpio.MPExternalPosID = actual.MPStoreID, actual.MPExternalPosID
+		return nil
 	}
 	// controlarCuit rechaza mover a otro CUIT una cuenta con cobros (RN-16).
 	controlarCuit := func(q db.Ejecutor, actual dominio.CuentaCobro) error {
@@ -394,10 +430,10 @@ func (s *Servicio) ModificarCuenta(ctx context.Context, id int64, d dominio.Dato
 			return nil
 		}
 		hay, err := s.repo.CuentaTienePagos(ctx, q, id)
-		if err == nil && hay {
-			err = dominio.ErrCuentaConCobros
+		if err != nil {
+			return err
 		}
-		return err
+		return dominio.ValidarCambioCuit(actual.CUIT, limpio.CUIT, hay)
 	}
 	var actual dominio.CuentaCobro
 	sinCambios := false
@@ -408,6 +444,9 @@ func (s *Servicio) ModificarCuenta(ctx context.Context, id int64, d dominio.Dato
 			return err
 		} else if !ok {
 			return dominio.ErrCuentaNoExiste
+		}
+		if err := conservarMP(actual); err != nil {
+			return err
 		}
 		if sinCambios = reflect.DeepEqual(actual.DatosCuentaCobro, limpio); sinCambios {
 			return nil
@@ -448,6 +487,9 @@ func (s *Servicio) ModificarCuenta(ctx context.Context, id int64, d dominio.Dato
 			return dominio.ErrCuentaNoExiste
 		}
 		if err := controlarCuit(tx, vigente); err != nil {
+			return err
+		}
+		if err := conservarMP(vigente); err != nil {
 			return err
 		}
 		mod, err = s.repo.ActualizarCuenta(ctx, tx, id, limpio, s.ahora())

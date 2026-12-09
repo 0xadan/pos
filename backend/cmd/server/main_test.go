@@ -59,6 +59,10 @@ func entorno(m map[string]string) func(string) string {
 		if k == "POS_EAN" && m[k] == "" {
 			return "falso"
 		}
+		// T-PC2-02 (RF-07): las pruebas nunca consultan Mercado Pago real.
+		if k == "POS_MP" && m[k] == "" {
+			return "falso"
+		}
 		return m[k]
 	}
 }

@@ -12,11 +12,14 @@ import (
 
 	"pos/backend/internal/pagos/dominio"
 	"pos/backend/internal/pagos/servicio"
+	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/db"
 )
 
 // Repositorio persiste CUITs y cuentas de cobro en SQLite.
-type Repositorio struct{}
+type Repositorio struct {
+	cifrador *cifrado.Cifrador // solo para el token de Mercado Pago
+}
 
 var _ servicio.Repositorio = (*Repositorio)(nil)
 
@@ -188,11 +191,12 @@ func leerCuenta(scan func(...any) error) (dominio.CuentaCobro, error) {
 		c                    dominio.CuentaCobro
 		tipo                 string
 		alias, cvu, termID   sql.NullString
+		userID, store, pos   sql.NullString
 		trans, qr, tarj, act int
 		cre, upd             string
 	)
 	if err := scan(&c.ID, &c.CUIT, &tipo, &c.Nombre, &alias, &cvu, &termID,
-		&trans, &qr, &tarj, &act, &cre, &upd); err != nil {
+		&trans, &qr, &tarj, &act, &cre, &upd, &userID, &store, &pos); err != nil {
 		return dominio.CuentaCobro{}, err
 	}
 	c.Tipo = dominio.TipoCuenta(tipo)
@@ -204,6 +208,15 @@ func leerCuenta(scan func(...any) error) (dominio.CuentaCobro, error) {
 	}
 	if termID.Valid {
 		c.TerminalID = &termID.String
+	}
+	if userID.Valid {
+		c.MPUserID = &userID.String
+	}
+	if store.Valid {
+		c.MPStoreID = &store.String
+	}
+	if pos.Valid {
+		c.MPExternalPosID = &pos.String
 	}
 	c.AdmiteTransferencia = trans == 1
 	c.AdmiteQR = qr == 1
@@ -239,7 +252,8 @@ func (*Repositorio) ListarCuentas(ctx context.Context, q db.Ejecutor, incluirBaj
 	}
 	filas, err := q.QueryContext(ctx, fmt.Sprintf(`
 		SELECT id, cuit, tipo, nombre, alias, cvu, terminal_id,
-		       admite_transferencia, admite_qr, admite_tarjeta, activo, created_at, updated_at
+		       admite_transferencia, admite_qr, admite_tarjeta, activo, created_at, updated_at,
+		       mp_user_id, mp_store_id, mp_external_pos_id
 		FROM cuenta_cobro %s
 		ORDER BY activo DESC, id ASC`, where))
 	if err != nil {
@@ -262,7 +276,8 @@ func (*Repositorio) ListarCuentas(ctx context.Context, q db.Ejecutor, incluirBaj
 func (*Repositorio) ObtenerCuenta(ctx context.Context, q db.Ejecutor, id int64) (dominio.CuentaCobro, bool, error) {
 	row := q.QueryRowContext(ctx, `
 		SELECT id, cuit, tipo, nombre, alias, cvu, terminal_id,
-		       admite_transferencia, admite_qr, admite_tarjeta, activo, created_at, updated_at
+		       admite_transferencia, admite_qr, admite_tarjeta, activo, created_at, updated_at,
+		       mp_user_id, mp_store_id, mp_external_pos_id
 		FROM cuenta_cobro WHERE id = ?`, id)
 	c, err := leerCuenta(row.Scan)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -289,6 +304,8 @@ func mapearErrorCuenta(err error) error {
 	switch {
 	case strings.Contains(m, "nombre activo repetido") || strings.Contains(m, "UNIQUE constraint failed: cuenta_cobro.nombre"):
 		return dominio.ErrNombreRepetido
+	case strings.Contains(m, "mp_user_id activo repetido") || strings.Contains(m, "UNIQUE constraint failed: cuenta_cobro.mp_user_id"):
+		return dominio.ErrCuentaMPRepetida
 	case strings.Contains(m, "requiere un CUIT activo"):
 		return dominio.ErrCuitInactivo
 	default:

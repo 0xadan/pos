@@ -2,9 +2,10 @@
   // Configuración (#/configuracion, sin tecla): cada cambio pide el PIN del
   // Dueño y lo valida el backend (RN-21, RNF-10). El lector acá no hace nada
   // más que sonar el error (RN-15). T-PC1-24.
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import Atajos from '../components/configuracion/Atajos.svelte'
   import Comercio from '../components/configuracion/Comercio.svelte'
+  import ConexionMP from '../components/configuracion/ConexionMP.svelte'
   import CuentasCobro from '../components/configuracion/CuentasCobro.svelte'
   import Cuits from '../components/configuracion/Cuits.svelte'
   import Flags from '../components/configuracion/Flags.svelte'
@@ -19,6 +20,7 @@
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteConfiguracion, type Configuracion } from '../lib/configuracionApi'
   import { crearAdminCuentas, crearClienteCuentas, type CuentaCobro, type CuitMonotributo } from '../lib/cuentasApi'
+  import { crearClienteMP } from '../lib/cuentasMP'
   import { crearClienteProductos } from '../lib/productosApi'
   import { conexion } from '../stores/conexion.svelte'
   import { api, sesion } from '../stores/sesion.svelte'
@@ -31,6 +33,7 @@
   const admin = crearAdminCuentas(api)
   const cuentasApi = crearClienteCuentas(api)
   const productosApi = crearClienteProductos(api)
+  const mp = crearClienteMP(api)
   const audio = crearAudioWeb()
 
   let config = $state<Configuracion | null>(null)
@@ -41,6 +44,9 @@
   // Cambia para remontar las secciones con datos frescos (409).
   let version = $state(0)
   let pedido = $state<{ accion: (pin: string) => Promise<unknown>; alTerminar: (r: { hecho: boolean; error?: unknown }) => void } | null>(null)
+  // Diálogo de Mercado Pago: va fuera del fondo para poder dejarlo inerte.
+  let enMP = $state<{ id: number; origen: HTMLElement } | null>(null)
+  const cuentaMP = $derived(cuentas.find((c) => c.id === enMP?.id))
   let editorAtajos = $state<ReturnType<typeof Atajos>>()
 
   async function recargar(): Promise<void> {
@@ -72,6 +78,18 @@
       }
     })
 
+  function abrirMP(id: number, origen: HTMLElement): void {
+    avisoLector = ''
+    enMP = { id, origen }
+  }
+
+  async function cerrarMP(): Promise<void> {
+    const origen = enMP?.origen
+    enMP = null
+    await tick()
+    origen?.focus()
+  }
+
   // Compara solo las claves de la parte que guarda; las demás viajan como están.
   const guardarSeccion: GuardarSeccion = async (nombre, cambios) => {
     const actual = config![nombre]
@@ -101,14 +119,14 @@
       contexto: () => editorAtajos?.instantanea(),
       alLeer: (_, previas) => {
         audio.error()
-        if (pedido !== null) avisoLector = AVISO_MODAL
+        if (pedido !== null || enMP !== null) avisoLector = AVISO_MODAL
         if (previas) editorAtajos?.restaurarInstantanea(previas)
       },
     })
   })
 </script>
 
-<div inert={pedido !== null}>
+<div inert={pedido !== null || enMP !== null}>
   <header class="flex items-center justify-between bg-white px-6 py-3 shadow">
     <div class="flex items-center gap-4">
       <span class="text-lg font-semibold">{sesion.dispositivo?.nombre ?? ''}</span>
@@ -132,7 +150,7 @@
       <Impresora impresora={config.impresora} guardar={guardarSeccion} />
       <Genericos {cliente} categorias={() => productosApi.listarCategorias()} {pedirPin} />
       <Cuits {admin} {cuits} recargar={recargarCuentas} {pedirPin} />
-      <CuentasCobro {admin} {cuentas} {cuits} recargar={recargarCuentas} {pedirPin} />
+      <CuentasCobro {admin} {cuentas} {cuits} recargar={recargarCuentas} {pedirPin} {mp} {abrirMP} />
       {#if teclado.estado.config}
         <Atajos
           bind:this={editorAtajos}
@@ -149,6 +167,12 @@
     {/if}
   </div>
 </div>
+
+{#if cuentaMP}
+  <div inert={pedido !== null}>
+    <ConexionMP {mp} cuenta={cuentaMP} recargar={recargarCuentas} {pedirPin} aviso={pedido === null ? avisoLector : ''} onCerrar={() => void cerrarMP()} />
+  </div>
+{/if}
 
 {#if pedido}
   <ModalPIN accion={pedido.accion} alTerminar={pedido.alTerminar} aviso={avisoLector} />

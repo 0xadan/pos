@@ -24,6 +24,8 @@ type TipoCuenta string
 const (
 	// TipoCuentaManual corresponde a medios operados manualmente en caja (RF-77, PC-1).
 	TipoCuentaManual TipoCuenta = "MANUAL"
+	// TipoCuentaMP es una cuenta conectada con Mercado Pago (RF-07).
+	TipoCuentaMP TipoCuenta = "MP"
 )
 
 // DatosCuitMonotributo son los campos editables de un CUIT de monotributo.
@@ -69,6 +71,9 @@ type DatosCuentaCobro struct {
 	AdmiteTransferencia bool
 	AdmiteQR            bool
 	AdmiteTarjeta       bool
+	MPUserID            *string
+	MPStoreID           *string
+	MPExternalPosID     *string
 }
 
 // CuentaCobro representa una cuenta asociada a un CUIT para cobrar por medios
@@ -81,16 +86,17 @@ type CuentaCobro struct {
 	UpdatedAt time.Time
 }
 
-// ValidarCuentaCobro normaliza textos y valida CUIT, tipo MANUAL (PC-1),
-// nombre (1..100 runas) y que admita al menos un medio de cobro digital.
+// ValidarCuentaCobro normaliza textos y valida CUIT, tipo (MANUAL o
+// MP), nombre (1..100 runas) y que admita al menos un medio de cobro digital.
+// MP exige mp_user_id y la caja exige sucursal.
 func ValidarCuentaCobro(d DatosCuentaCobro) (DatosCuentaCobro, error) {
 	cuitNorm, err := cuit.Normalizar(strings.TrimSpace(d.CUIT))
 	if err != nil {
 		return DatosCuentaCobro{}, DatosInvalidos("Ingresá un CUIT válido de 11 dígitos.")
 	}
 	tipo := TipoCuenta(strings.TrimSpace(string(d.Tipo)))
-	if tipo != TipoCuentaManual {
-		return DatosCuentaCobro{}, DatosInvalidos("En esta versión solo podés configurar cuentas de tipo Manual.")
+	if tipo != TipoCuentaManual && tipo != TipoCuentaMP {
+		return DatosCuentaCobro{}, DatosInvalidos("Ese tipo de cuenta todavía no está disponible.")
 	}
 	nombre := strings.TrimSpace(d.Nombre)
 	n := utf8.RuneCountInString(nombre)
@@ -114,6 +120,19 @@ func ValidarCuentaCobro(d DatosCuentaCobro) (DatosCuentaCobro, error) {
 		return DatosCuentaCobro{}, err
 	}
 
+	var mp [3]*string
+	for i, p := range []*string{d.MPUserID, d.MPStoreID, d.MPExternalPosID} {
+		if mp[i], err = normalizarCampoOpcional(p, MaxNombre, "Los datos de Mercado Pago son demasiado largos."); err != nil {
+			return DatosCuentaCobro{}, err
+		}
+	}
+	if tipo == TipoCuentaMP && mp[0] == nil {
+		return DatosCuentaCobro{}, DatosInvalidos("Conectá la cuenta de Mercado Pago.")
+	}
+	if mp[2] != nil && mp[1] == nil {
+		return DatosCuentaCobro{}, DatosInvalidos("Elegí la sucursal de la caja.")
+	}
+
 	return DatosCuentaCobro{
 		CUIT:                cuitNorm,
 		Tipo:                tipo,
@@ -124,6 +143,9 @@ func ValidarCuentaCobro(d DatosCuentaCobro) (DatosCuentaCobro, error) {
 		AdmiteTransferencia: d.AdmiteTransferencia,
 		AdmiteQR:            d.AdmiteQR,
 		AdmiteTarjeta:       d.AdmiteTarjeta,
+		MPUserID:            mp[0],
+		MPStoreID:           mp[1],
+		MPExternalPosID:     mp[2],
 	}, nil
 }
 

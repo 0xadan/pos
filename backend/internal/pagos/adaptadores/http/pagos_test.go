@@ -86,7 +86,7 @@ type apiPagos struct {
 	logBuf bytes.Buffer
 }
 
-func nuevaAPIPagos(t *testing.T) *apiPagos {
+func nuevaAPIPagos(t *testing.T, opciones ...func(*servicio.Servicio, *pagossqlite.Repositorio)) *apiPagos {
 	t.Helper()
 	b, err := db.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"), migrations.Archivos)
 	if err != nil {
@@ -113,7 +113,11 @@ func nuevaAPIPagos(t *testing.T) *apiPagos {
 		t.Fatal(err)
 	}
 
-	svc := servicio.Nuevo(b, pagossqlite.NuevoRepositorio(b), pagosusuarios.Nuevo(usu), r, aud)
+	repo := pagossqlite.NuevoRepositorio(b)
+	svc := servicio.Nuevo(b, repo, pagosusuarios.Nuevo(usu), r, aud)
+	for _, o := range opciones {
+		o(svc, repo)
+	}
 	mux := servidor.NuevoMux("v-prueba", pagoshttp.Rutas(svc, logger))
 	a.h = servidor.ProtegerOrigen(hostPropio, sesion.Exigir(verificadorSesion{}, mux, nil), nil)
 	return a

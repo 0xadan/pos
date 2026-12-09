@@ -48,6 +48,7 @@ Las versiones exactas se anotan acá: Go y staticcheck en T-PC1-01; las demás l
   - Terminal: `golang.org/x/term` v0.48.0 (lectura del PIN sin eco en `pos-server dueno-pin`; ver `docs/decisiones/0006-secretos-pin-primer-arranque.md`).
   - WebSocket: `github.com/coder/websocket` v1.8.15 (`/ws`; sesión por dispositivo con cookie `pos_sesion`, interfaz embebida en el binario; ver `docs/decisiones/0010-sesion-ws-frontend.md`).
   - Códigos de barras (RF-12): Open Food Facts (mundo, API v2) con `net/http`, sin dependencias nuevas; `User-Agent` genérico `POS-Almacen/<versión>`; timeout 3 s. Variable `POS_EAN`: `openfoodfacts` (por defecto), `falso` o `apagado` (ver `docs/decisiones/0021-ean-aumento-etiquetas.md`).
+  - Cuentas de cobro con Mercado Pago (RF-07): `net/http` sin SDK, contra `https://api.mercadopago.com`; token por cuenta cifrado con AES-256-GCM y AAD `pagos.mp_token:cuenta=<id>`. Variable `POS_MP`: `mercadopago` (por defecto) o `falso` (ver `docs/decisiones/0029-cuentas-cobro-mercado-pago.md`).
 - **Frontend:** Svelte 5 (runas) + TypeScript + Vite + Tailwind CSS 4, en `frontend/`, con `pnpm` y Node LTS. Se usa en la PC con Tauri 2 (`docs/decisiones/0001-interfaz-pc.md`; Chromium en kiosco queda como plan B opcional) y, más adelante, como PWA.
   - Versiones exactas (`pnpm-lock.yaml` versionado, `pnpm install --frozen-lockfile`): Node 26.14.0 (solo para compilar; `devEngines`), pnpm 12.25.1, svelte 5.59.2, vite 8.4.0, `@sveltejs/vite-plugin-svelte` 7.3.2, tailwindcss y `@tailwindcss/vite` 4.3.5, typescript 6.0.3 (no 7: incompatible con svelte-check y typescript-eslint), vitest 5.1.2, `@playwright/test` 1.65.2, svelte-check 4.7.9, eslint 10.16.0 + `@eslint/js` 10.0.1, typescript-eslint 8.74.0, eslint-plugin-svelte 3.24.1, svelte-eslint-parser 1.13.0, globals 17.15.0, `@types/node` 26.6.11.
   - Tauri (ADR 0001): `@tauri-apps/cli` 2.13.0; crates `tauri` 2.13.0 y `tauri-build` 2.8.0 (`rust-version` 1.92, `Cargo.lock` versionado), en `frontend/src-tauri/`.
@@ -56,7 +57,7 @@ Las versiones exactas se anotan acá: Go y staticcheck en T-PC1-01; las demás l
 
 ## Comandos
 
-- `make dev`: backend + frontend en modo desarrollo con adaptadores falsos (incluido `POS_EAN=falso`: en desarrollo y en e2e no se consulta Open Food Facts).
+- `make dev`: backend + frontend en modo desarrollo con adaptadores falsos (incluidos `POS_EAN=falso` y `POS_MP=falso`: en desarrollo y en e2e no se consulta Open Food Facts ni Mercado Pago). Para probar con un token real de Mercado Pago, el backend se levanta sin `POS_MP` (ver `docs/tareas/T-PC2-02/05-verificacion.md`).
 - `make test`: pruebas unitarias y de integración (Go + Vitest). Tiene que pasar antes de cerrar una tarea.
 - `make test-e2e`: flujos de caja con Playwright (más lentos). Tiene que pasar antes de cerrar una tarea que toque la caja.
 - `make lint`: `go vet`, `staticcheck`, `eslint`, `svelte-check`.
@@ -94,7 +95,7 @@ Antes de la primera prueba del frontend: `make frontend-deps` (y una vez `pnpm e
   - en un modal con campo de código (alta de producto, consultor, compras), llena ese campo;
   - en el modal de cobro, el recuadro de pesable y los demás modales, se ignora con sonido de error.
 - **Interfaz gráfica** (ADR 0028): no depender solo de atajos de teclado; toda pantalla y acción debe ser operable con controles gráficos visibles y cómodos con mouse/táctil (botones, menús, paneles, tarjetas), manteniendo los atajos y el lector como aceleradores. Mantener separada la capa visual de la lógica para aplicar el rediseño propio que el Dueño creará en Claude Design.
-- **Red**: en la fase PC el backend escucha solo en `127.0.0.1`. La única consulta externa de datos es Open Food Facts por EAN, que envía solo el código (ADR 0021).
+- **Red**: en la fase PC el backend escucha solo en `127.0.0.1`. Las consultas externas son Open Food Facts por EAN, que envía solo el código (ADR 0021), y Mercado Pago (`api.mercadopago.com`) solo al conectar o verificar una cuenta de cobro y al listar o elegir su caja, con el token únicamente en el encabezado de autorización (ADR 0029).
 
 ## Hardware
 

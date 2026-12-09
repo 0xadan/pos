@@ -282,6 +282,26 @@ describe('recargoCuotasYValidacionManual: medios 1–5, cuentas y tarjeta manual
       admiteQr: true,
       admiteTarjeta: false,
     },
+    {
+      id: 5,
+      cuit: '20123456786',
+      tipo: 'MP',
+      nombre: 'MP Conectada',
+      activo: true,
+      admiteTransferencia: true,
+      admiteQr: true,
+      admiteTarjeta: false,
+    },
+    {
+      id: 6,
+      cuit: '20123456786',
+      tipo: 'MP',
+      nombre: 'MP Dada de baja',
+      activo: false,
+      admiteTransferencia: true,
+      admiteQr: true,
+      admiteTarjeta: false,
+    },
   ]
 
   const VECTORES_RECARGO = JSON.parse(
@@ -297,12 +317,26 @@ describe('recargoCuotasYValidacionManual: medios 1–5, cuentas y tarjeta manual
     }>
   }
 
-  it('cuentasParaMedio filtra solo cuentas activas MANUAL que admitan el medio', () => {
-    expect(cuentasParaMedio(CUENTAS, 'TRANSFERENCIA').map((c) => c.id)).toEqual([1])
-    expect(cuentasParaMedio(CUENTAS, 'QR').map((c) => c.id)).toEqual([1])
+  // RF-77, CP-39: las cuentas conectadas (MP) se siguen cobrando a mano.
+  it('cuentasParaMedio filtra solo cuentas activas MANUAL o MP que admitan el medio', () => {
+    expect(cuentasParaMedio(CUENTAS, 'TRANSFERENCIA').map((c) => c.id)).toEqual([1, 5])
+    expect(cuentasParaMedio(CUENTAS, 'QR').map((c) => c.id)).toEqual([1, 5])
     expect(cuentasParaMedio(CUENTAS, 'TARJETA').map((c) => c.id)).toEqual([2])
     expect(cuentasParaMedio(CUENTAS, 'EFECTIVO')).toEqual([])
     expect(cuentasParaMedio(CUENTAS, 'FIADO')).toEqual([])
+  })
+
+  it('RF-77 CP-39: validarCobro acepta transferencia y QR con cuenta MP', () => {
+    for (const medio of ['TRANSFERENCIA', 'QR'] as const) {
+      const res = validarCobro({
+        totalFinalCentavos: 1_300_000,
+        cliente: null,
+        fiadoEnabled: false,
+        cuentas: CUENTAS,
+        tramos: [{ medio, montoCentavos: 1_300_000, cuentaCobroId: 5 }],
+      })
+      expect(res).toMatchObject({ valido: true, incluyeEfectivo: false, incluyeDigital: true })
+    }
   })
 
   it('HU-16: transferencia simple ($13.000) y pago mixto efectivo ($7.000) + QR ($13.000) sin redondear', () => {
@@ -448,7 +482,7 @@ describe('recargoCuotasYValidacionManual: medios 1–5, cuentas y tarjeta manual
         { totalFinalCentavos: 500_000, cliente: null, fiadoEnabled: false, cuentas: CUENTAS, tramos: [{ medio: 'QR', montoCentavos: 500_000, cuentaCobroId: 3 }] },
       ],
       [
-        'cuenta no MANUAL en PC-1',
+        'cuenta de tipo que no es MANUAL ni MP',
         { totalFinalCentavos: 500_000, cliente: null, fiadoEnabled: false, cuentas: CUENTAS, tramos: [{ medio: 'QR', montoCentavos: 500_000, cuentaCobroId: 4 }] },
       ],
       [

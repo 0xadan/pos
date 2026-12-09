@@ -38,6 +38,13 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("PUT /api/cuentas-cobro/{id}", m.modificarCuenta)
 		mux.HandleFunc("POST /api/cuentas-cobro/{id}/baja", m.bajaCuenta)
 		mux.HandleFunc("POST /api/cuentas-cobro/{id}/reactivar", m.reactivarCuenta)
+
+		mux.HandleFunc("POST /api/cuentas-cobro/{id}/mp", m.conectarMP)
+		mux.HandleFunc("POST /api/cuentas-cobro/{id}/mp/verificar", m.verificarMP)
+		mux.HandleFunc("GET /api/cuentas-cobro/{id}/mp/sucursales", m.sucursalesMP)
+		mux.HandleFunc("GET /api/cuentas-cobro/{id}/mp/cajas", m.cajasMP)
+		mux.HandleFunc("PUT /api/cuentas-cobro/{id}/mp/caja", m.elegirCajaMP)
+		mux.HandleFunc("POST /api/cuentas-cobro/{id}/mp/quitar", m.quitarMP)
 	}
 }
 
@@ -95,6 +102,11 @@ type cuentaSalida struct {
 	Activo              bool    `json:"activo"`
 	CreatedAt           string  `json:"created_at"`
 	UpdatedAt           string  `json:"updated_at"`
+	MPUserID            *string `json:"mp_user_id"`
+	MPStoreID           *string `json:"mp_store_id"`
+	MPExternalPosID     *string `json:"mp_external_pos_id"`
+	// El token nunca sale; una cuenta MP siempre lo tiene (migración 0014).
+	TieneToken bool `json:"tiene_token"`
 }
 
 func salidaCuenta(c dominio.CuentaCobro) cuentaSalida {
@@ -112,6 +124,10 @@ func salidaCuenta(c dominio.CuentaCobro) cuentaSalida {
 		Activo:              c.Activo,
 		CreatedAt:           db.Fecha(c.CreatedAt),
 		UpdatedAt:           db.Fecha(c.UpdatedAt),
+		MPUserID:            c.MPUserID,
+		MPStoreID:           c.MPStoreID,
+		MPExternalPosID:     c.MPExternalPosID,
+		TieneToken:          c.Tipo == dominio.TipoCuentaMP,
 	}
 }
 

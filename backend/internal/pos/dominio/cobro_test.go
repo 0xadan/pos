@@ -721,7 +721,16 @@ func cuentasCobroPrueba() map[int64]dominio.CuentaCobro {
 			ID:                  4,
 			CUIT:                "27000000006",
 			Tipo:                "MP",
-			Nombre:              "Cuenta MP no manual",
+			Nombre:              "Cuenta MP conectada",
+			Activo:              true,
+			AdmiteTransferencia: true,
+			AdmiteQR:            true,
+		},
+		5: {
+			ID:                  5,
+			CUIT:                "27000000006",
+			Tipo:                "OTRO",
+			Nombre:              "Cuenta de tipo desconocido",
 			Activo:              true,
 			AdmiteTransferencia: true,
 			AdmiteQR:            true,
@@ -932,10 +941,10 @@ func TestValidarCobro_ManualesYMixtos(t *testing.T) {
 			quiereCodigo: dominio.CodigoDatosInvalidos,
 		},
 		{
-			nombre: "rechaza cuenta no MANUAL en PC-1",
+			nombre: "rechaza cuenta de tipo que no es MANUAL ni MP",
 			venta:  func() *dominio.Venta { return ventaConTotal(500_000, nil) },
 			tramos: []dominio.TramoCobro{
-				{Medio: dominio.MedioQR, MontoCentavos: 500_000, CuentaCobroID: ptrID(4)},
+				{Medio: dominio.MedioQR, MontoCentavos: 500_000, CuentaCobroID: ptrID(5)},
 			},
 			quiereCodigo: dominio.CodigoDatosInvalidos,
 		},
@@ -1200,4 +1209,27 @@ func TestRecargoCuotas_VectoresYAjuste(t *testing.T) {
 				v.TotalBrutoCentavos, v.AjustesCentavos, v.TotalFinalCentavos, res.TotalACobrarCentavos)
 		}
 	})
+}
+
+// RF-77, CP-39, HU-16, T-PC2-02: una cuenta conectada a Mercado Pago se sigue
+// cobrando a mano por los medios que admite.
+func TestValidarCobro_CuentaMPEnManual_RF77_CP39(t *testing.T) {
+	for _, medio := range []dominio.MedioPago{dominio.MedioTransferencia, dominio.MedioQR} {
+		_, err := dominio.ValidarCobroConCuentas(ventaConTotal(1_300_000, nil), []dominio.TramoCobro{
+			{Medio: medio, MontoCentavos: 1_300_000, CuentaCobroID: ptrID(4)},
+		}, true, cuentasCobroPrueba())
+		if err != nil {
+			t.Errorf("%v con cuenta MP: %v", medio, err)
+		}
+	}
+}
+
+// T-PC2-02: mensaje para una cuenta de un tipo que no cobra a mano.
+func TestValidarCobro_CuentaNoAdmitida_RF77(t *testing.T) {
+	_, err := dominio.ValidarCobroConCuentas(ventaConTotal(1_300_000, nil), []dominio.TramoCobro{
+		{Medio: dominio.MedioQR, MontoCentavos: 1_300_000, CuentaCobroID: ptrID(5)},
+	}, true, cuentasCobroPrueba())
+	if err == nil || !strings.Contains(err.Error(), "Esa cuenta no sirve para cobrar a mano.") {
+		t.Errorf("error = %v", err)
+	}
 }

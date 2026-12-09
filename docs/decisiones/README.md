@@ -35,3 +35,4 @@ Cada decisión técnica que cambia algo del stack, del esquema, de un formato o 
 | 0026 | Formato local de backup cifrado (`POS-BKP/1`, Argon2id + AES-256-GCM, restauración con rollback global) | aceptada (2026-12-08) | T-PC1-25 |
 | 0027 | Instalación en Mint, protocolo de actualización con guardia por FIFOs y rollback en 60 s | aceptada (2026-12-08) | T-PC1-26 |
 | 0028 | Interfaz gráfica rica (no solo atajos) y rediseño futuro en Claude Design | aceptada (2026-12-08) | transversal |
+| 0029 | Cuentas de cobro conectadas a Mercado Pago: puerto `CuentasMP`, `POS_MP`, token cifrado por cuenta (AAD), migración 0014 y salida de red a `api.mercadopago.com` | aceptada (2026-12-08); supuestos de la API sin probar con token real (ver ADR) | T-PC2-02 |

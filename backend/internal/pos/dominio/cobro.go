@@ -38,7 +38,7 @@ func esMedioPagoValido(m MedioPago) bool {
 type CuentaCobro struct {
 	ID                  int64
 	CUIT                string
-	Tipo                string // "MANUAL" en PC-1
+	Tipo                string // "MANUAL" o "MP"
 	Nombre              string
 	Activo              bool
 	AdmiteTransferencia bool
@@ -321,8 +321,9 @@ func validarCuentaManual(cuentaID *int64, medio MedioPago, cuentas map[int64]Cue
 	if !c.Activo {
 		return 0, DatosInvalidos("Esa cuenta de cobro está dada de baja.")
 	}
-	if c.Tipo != "MANUAL" {
-		return 0, DatosInvalidos("En esta versión solo podés cobrar con cuentas de tipo Manual.")
+	// Una cuenta conectada a Mercado Pago también cobra a mano (RF-77).
+	if c.Tipo != "MANUAL" && c.Tipo != "MP" {
+		return 0, DatosInvalidos("Esa cuenta no sirve para cobrar a mano.")
 	}
 	if !c.AdmiteMedio(medio) {
 		return 0, DatosInvalidos("Esa cuenta de cobro no admite ese medio de pago.")

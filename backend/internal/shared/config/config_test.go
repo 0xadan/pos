@@ -36,6 +36,7 @@ func TestCargarDefaults(t *testing.T) {
 		Impresora:   config.ImpresoraPorDefecto,
 		EAN:         config.EANOpenFoodFacts, // T-PC1-20, RF-12
 		Terminal:    config.TerminalManual,   // T-PC1-23, RF-53
+		MP:          config.MPReal,           // T-PC2-02, RF-07
 	}
 	if c != quiero {
 		t.Errorf("Cargar sin variables =\n %+v\nquiero\n %+v", c, quiero)
@@ -118,6 +119,7 @@ func TestCargarAnulaciones(t *testing.T) {
 			Impresora:   config.ImpresoraPorDefecto,
 			EAN:         config.EANOpenFoodFacts, // T-PC1-20, RF-12
 			Terminal:    config.TerminalManual,   // T-PC1-23, RF-53
+			MP:          config.MPReal,           // T-PC2-02, RF-07
 		}
 		if c != quiero {
 			t.Errorf("Cargar =\n %+v\nquiero\n %+v", c, quiero)
@@ -350,6 +352,36 @@ func TestConfig_POS_TERMINAL(t *testing.T) {
 		t.Run("rechaza "+malo, func(t *testing.T) {
 			if _, err := config.Cargar(entorno(map[string]string{"POS_DIR_DATOS": datos, "POS_TERMINAL": malo})); err == nil {
 				t.Errorf("POS_TERMINAL=%q no devolvió error", malo)
+			}
+		})
+	}
+}
+
+// RNF-07 (T-PC2-02): POS_MP elige el adaptador de Mercado Pago.
+func TestConfig_POS_MP(t *testing.T) {
+	if config.MPReal != "mercadopago" || config.MPFalso != "falso" {
+		t.Fatalf("constantes = %q, %q; quiero mercadopago, falso", config.MPReal, config.MPFalso)
+	}
+	datos := t.TempDir()
+	for _, v := range []struct{ valor, quiero string }{
+		{"", "mercadopago"},
+		{"mercadopago", "mercadopago"},
+		{"falso", "falso"},
+	} {
+		t.Run("acepta "+v.valor, func(t *testing.T) {
+			c, err := config.Cargar(entorno(map[string]string{"POS_DIR_DATOS": datos, "POS_MP": v.valor}))
+			if err != nil {
+				t.Fatalf("POS_MP=%q: %v", v.valor, err)
+			}
+			if c.MP != v.quiero {
+				t.Errorf("POS_MP=%q → MP = %q; quiero %q", v.valor, c.MP, v.quiero)
+			}
+		})
+	}
+	for _, malo := range []string{"MercadoPago", "FALSO", "mp", "apagado", " falso"} {
+		t.Run("rechaza "+malo, func(t *testing.T) {
+			if _, err := config.Cargar(entorno(map[string]string{"POS_DIR_DATOS": datos, "POS_MP": malo})); err == nil {
+				t.Errorf("POS_MP=%q no devolvió error", malo)
 			}
 		})
 	}

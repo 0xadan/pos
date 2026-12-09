@@ -9,6 +9,12 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - Los precios calculados (costo + margen o aumento por %) se redondean **siempre hacia arriba de a $50**. Por ejemplo, $1.587,60 queda en $1.600.
 
 ### Agregado
+- T-PC2-02: ya podés conectar cada cuenta de cobro con **Mercado Pago** desde **Configuración → Cuentas de cobro**: pegás el token y el PIN del Dueño, el sistema lo verifica y la cuenta queda conectada.
+  - **Sucursal y caja:** se eligen de listas que trae Mercado Pago. Tenés que crearlas antes en la app de MP (la guía es la de T-PC2-01). Sin caja, la cuenta no sirve para QR y la pantalla te lo avisa.
+  - **Botones de la cuenta:** **Verificar de nuevo** (si no hay internet, avisa y la cuenta sigue conectada), **Reemplazar token** y **Quitar Mercado Pago** (la cuenta vuelve a Manual).
+  - **Token seguro:** se guarda cifrado, no queda a la vista en la pantalla ni en los registros, y el campo se vacía al enviar.
+  - **Sigue funcionando el cobro a mano:** las cuentas conectadas cobran por Transferencia, QR y Tarjeta en modo Manual, sin internet, como antes. Todavía no cobran solas con Mercado Pago: eso llega en las próximas tareas de la etapa.
+  - No se puede cambiar el usuario de Mercado Pago de una cuenta que ya tiene cobros, ni repetir la misma cuenta de MP en dos cuentas activas.
 - T-PC2-01: se confirmó con una prueba real que las transferencias al CVU aparecen en segundos en Mercado Pago, así que la detección automática en caja sigue en pie (con el modo Manual de respaldo si no hay internet). Quedó lista la guía para dar de alta las sucursales y cajas de tus cuentas cuando las cargues en la próxima etapa (`T-PC2-02`).
 - T-PC1-26: ya podés instalar el POS en la PC con Linux Mint, hacer el primer arranque guiado y actualizar a versiones nuevas con vuelta atrás automática.
   - **Instalación en la PC (`scripts/instalar.sh`):** deja armado el servicio automático, la impresora Epson lista en `/dev/epson-pos` sin que la tome CUPS, la hora argentina sincronizada por internet, las carpetas protegidas y la sesión de la caja con los atajos del escritorio bloqueados (`Alt+F4`, `Alt+Tab`, `Super`).
