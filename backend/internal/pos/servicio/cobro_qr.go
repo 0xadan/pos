@@ -3,6 +3,8 @@ package servicio
 import (
 	"context"
 	"encoding/json"
+	"strings"
+	"sync"
 	"time"
 
 	"pos/backend/internal/pos/dominio"
@@ -23,9 +25,10 @@ const (
 
 // Tipos de los mensajes de /ws.
 const (
-	avisoCobroQR  = "cobro_qr"
-	avisoSinVenta = "cobro_qr_sin_venta"
-	avisoPagado   = "cobro_qr_pagado"
+	avisoCobroQR    = "cobro_qr"
+	avisoCobroVisor = "cobro_visor"
+	avisoSinVenta   = "cobro_qr_sin_venta"
+	avisoPagado     = "cobro_qr_pagado"
 )
 
 const (
@@ -76,6 +79,7 @@ type PagosQR interface {
 	CrearIntento(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, monto dinero.Centavos, vencimiento time.Duration, imprimir bool) (IntentoQR, error)
 	IntentosAbiertos(ctx context.Context, q db.Ejecutor) ([]IntentoQR, error)
 	UltimoIntento(ctx context.Context, q db.Ejecutor, ventaID int64) (IntentoQR, bool, error)
+	LeerIntento(ctx context.Context, q db.Ejecutor, id int64) (IntentoQR, bool, error)
 	IntentosConAviso(ctx context.Context, q db.Ejecutor) ([]IntentoQR, error)
 	MarcarAvisoVisto(ctx context.Context, tx db.Ejecutor, id int64) error
 	CambiarIntento(ctx context.Context, tx db.Ejecutor, id int64, desde, hacia, ordenID, respuesta string) error
@@ -118,6 +122,10 @@ type CobroQR struct {
 	Imprimir      bool            `json:"imprimir"`
 	// RevisarPago: Mercado Pago respondió, pero ese pago no sirve para este cobro.
 	RevisarPago bool `json:"revisar_pago"`
+	// Limitado: Mercado Pago pidió esperar (429); ReintentoEn es la próxima
+	// consulta (nil fuera de la espera). No es un corte de red.
+	Limitado    bool       `json:"limitado"`
+	ReintentoEn *time.Time `json:"reintento_en"`
 }
 
 // PagoQRSinVenta es un aviso que queda hasta el "Entendido": entró plata sin
@@ -343,6 +351,23 @@ func (s *Servicio) vistaQR(i IntentoQR) CobroQR {
 	switch i.Estado {
 	case intentoCreado, intentoEsperando, intentoTimeout:
 		c.SinConexion = i.Estado == intentoTimeout || m.fallos >= fallosSinConexion
+		if limitado, proxima, manual := s.esperaCuenta(i.CuentaCobroID); limitado {
+			c.Limitado = true
+			if !proxima.IsZero() {
+				p := proxima.UTC()
+				c.ReintentoEn = &p
+			}
+			if manual {
+				c.SinConexion = true
+				// M4: el aviso de los 60 s se ve aunque haya otro mensaje.
+				switch {
+				case c.Mensaje == "":
+					c.Mensaje = avisoLimiteManual
+				case !strings.Contains(c.Mensaje, avisoLimiteManual):
+					c.Mensaje += " " + avisoLimiteManual
+				}
+			}
+		}
 	}
 	return c
 }
@@ -394,14 +419,23 @@ func (s *Servicio) IniciarCobroQR(ctx context.Context, p PedidoCobroQR) (CobroQR
 	if s.qr == nil {
 		return CobroQR{}, errQRApagado
 	}
-	s.muQR.Lock()
-	defer s.muQR.Unlock()
-
 	var (
 		intento  IntentoQR
 		repetido bool
+		tomado   *sync.Mutex // lock del intento nuevo (M3)
 	)
+	// El lock se toma antes del commit, así el poller nunca ve el intento sin
+	// lock; se suelta tras el primer envío, o si la transacción se deshace.
+	defer func() {
+		if tomado != nil {
+			tomado.Unlock()
+		}
+	}()
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		if tomado != nil { // la transacción se reintentó
+			tomado.Unlock()
+			tomado = nil
+		}
 		abierta, err := s.repo.LeerEsperandoPago(ctx, tx, disp.ID)
 		if err != nil {
 			return err
@@ -454,7 +488,12 @@ func (s *Servicio) IniciarCobroQR(ctx context.Context, p PedidoCobroQR) (CobroQR
 		modo, porDefecto := s.impresion()
 		intento, err = s.qr.CrearIntento(ctx, tx, v.ID, p.CuentaCobroID, p.MontoCentavos, cfg.Vencimiento,
 			dominio.ResolverImpresion(modo, porDefecto, p.Imprimir))
-		return err
+		if err != nil {
+			return err
+		}
+		tomado = s.poller.lock(intento.ID)
+		tomado.Lock()
+		return nil
 	})
 	if err != nil {
 		return CobroQR{}, err
@@ -469,10 +508,18 @@ func (s *Servicio) IniciarCobroQR(ctx context.Context, p PedidoCobroQR) (CobroQR
 
 // operar corre f sobre el cobro abierto de la caja, de a una operación por vez.
 func (s *Servicio) operar(ctx context.Context, f func(*IntentoQR) error) (CobroQR, error) {
-	s.muQR.Lock()
-	defer s.muQR.Unlock()
 	i, err := s.intentoActual(ctx)
 	if err != nil {
+		return CobroQR{}, err
+	}
+	if i == nil {
+		return CobroQR{}, errSinCobroQR
+	}
+	m := s.poller.lock(i.ID)
+	m.Lock()
+	defer m.Unlock()
+	// Con el lock tomado, el poller pudo haber resuelto el intento: se relee.
+	if i, err = s.intentoActual(ctx); err != nil {
 		return CobroQR{}, err
 	}
 	if i == nil {
@@ -487,6 +534,9 @@ func (s *Servicio) operar(ctx context.Context, f func(*IntentoQR) error) (CobroQ
 // VerificarCobroQR consulta ahora a Mercado Pago.
 func (s *Servicio) VerificarCobroQR(ctx context.Context) (CobroQR, error) {
 	return s.operar(ctx, func(i *IntentoQR) error {
+		if err := s.exigirSinEspera(i.CuentaCobroID); err != nil {
+			return err
+		}
 		if err := s.avanzar(ctx, i); err != nil {
 			return err
 		}
@@ -510,6 +560,9 @@ func (s *Servicio) CancelarCobroQR(ctx context.Context) (CobroQR, error) {
 	return s.operar(ctx, func(i *IntentoQR) error {
 		if err := errSiNoCoincide(*i); err != nil {
 			return err // ya está pagada: no hay nada que cancelar
+		}
+		if err := s.exigirSinEspera(i.CuentaCobroID); err != nil {
+			return err
 		}
 		if i.OrdenID == "" {
 			// Sin orden conocida: se repite el mismo envío para saber cuál es.

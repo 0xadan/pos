@@ -3,7 +3,6 @@ package servicio
 import (
 	"context"
 	"errors"
-	"fmt"
 	"time"
 
 	"pos/backend/internal/pos/dominio"
@@ -20,36 +19,22 @@ type detalleSinVenta struct {
 	IDExterno     string          `json:"id_externo"`
 }
 
-// SeguirCobrosQR da una vuelta por los intentos abiertos: consulta, repite el
-// envío pendiente y cierra lo resuelto. También recupera tras un reinicio
-// (RNF-08). Un Mercado Pago caído no es error.
-func (s *Servicio) SeguirCobrosQR(ctx context.Context) error {
-	if s.qr == nil {
-		return nil
-	}
-	s.muQR.Lock()
-	defer s.muQR.Unlock()
-	var abiertos []IntentoQR
-	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
-		var err error
-		abiertos, err = s.qr.IntentosAbiertos(ctx, q)
-		return err
-	})
-	if err != nil {
-		return err
-	}
-	var fallos []error
-	for _, i := range abiertos {
-		if err := s.avanzar(ctx, &i); err != nil {
-			fallos = append(fallos, fmt.Errorf("intento %d: %w", i.ID, err))
-		}
-	}
-	return errors.Join(fallos...)
-}
-
 func (s *Servicio) publicarQR(i IntentoQR) {
 	// Si nadie escucha, la pantalla lo lee con CobroQRActual.
-	_ = s.avisadorQR.Publicar(avisoCobroQR, s.vistaQR(i))
+	v := s.vistaQR(i)
+	_ = s.avisadorQR.Publicar(avisoCobroQR, v)
+	// Para el visor del cliente (PC-5): solo lo que puede mostrarse.
+	_ = s.avisadorQR.Publicar(avisoCobroVisor, VisorQR{
+		VentaID: v.VentaID, MontoCentavos: v.MontoCentavos, Estado: v.Estado, VenceEn: v.VenceEn,
+	})
+}
+
+// VisorQR es el mensaje WS cobro_visor: sin cuenta, mensajes ni datos del cliente.
+type VisorQR struct {
+	VentaID       int64           `json:"venta_id"`
+	MontoCentavos dinero.Centavos `json:"monto_centavos"`
+	Estado        string          `json:"estado"`
+	VenceEn       time.Time       `json:"vence_en"`
 }
 
 func codigoDe(err error) string {
@@ -85,10 +70,13 @@ func (s *Servicio) avanzar(ctx context.Context, i *IntentoQR) error {
 		}
 		return nil
 	}
-	o, err := s.qr.ConsultarOrden(ctx, i.ID)
+	o, err := s.consultarOrden(ctx, *i)
 	if err != nil {
-		if codigoDe(err) == "" {
+		switch codigoDe(err) {
+		case "":
 			return err
+		case "mp_limite":
+			return nil // Mercado Pago pide esperar: no es un corte ni suma fallos
 		}
 		s.fallo(*i)
 		return nil
@@ -115,10 +103,16 @@ func (s *Servicio) cerrarPendiente(ctx context.Context, i *IntentoQR, o OrdenQR)
 
 // cancelarYConsultar pide cancelar con la clave del intento y siempre consulta.
 func (s *Servicio) cancelarYConsultar(ctx context.Context, i *IntentoQR) error {
-	errCancelar := s.qr.CancelarOrden(ctx, i.ID)
-	o, err := s.qr.ConsultarOrden(ctx, i.ID)
+	errCancelar := s.cancelarOrden(ctx, *i)
+	if codigoDe(errCancelar) == "mp_limite" {
+		return errCancelar // Mercado Pago pidió esperar: no se consulta a ciegas
+	}
+	o, err := s.consultarOrden(ctx, *i)
 	if err != nil {
-		if codigoDe(err) == "" {
+		switch codigoDe(err) {
+		case "":
+			return err
+		case "mp_limite":
 			return err
 		}
 		s.fallo(*i)
@@ -140,7 +134,7 @@ func (s *Servicio) cancelarYConsultar(ctx context.Context, i *IntentoQR) error {
 // anterior sin respuesta (o un corte): un rechazo ya no prueba que no haya
 // orden.
 func (s *Servicio) enviarOrden(ctx context.Context, i *IntentoQR, primero bool) (*OrdenQR, error) {
-	o, err := s.qr.CrearOrden(ctx, i.ID)
+	o, err := s.crearOrden(ctx, *i)
 	if err == nil {
 		hacia := i.Estado
 		if hacia == intentoCreado {
@@ -163,10 +157,18 @@ func (s *Servicio) enviarOrden(ctx context.Context, i *IntentoQR, primero bool) 
 	case codigo == "":
 		return nil, err
 	case i.Estado == intentoCreado && primero && rechazo:
-		return nil, s.fallar(ctx, i, intentoRechazado, err.(*dominio.Error).Mensaje)
+		de, _ := errors.AsType[*dominio.Error](err)
+		return nil, s.fallar(ctx, i, intentoRechazado, de.Mensaje)
 	case i.Estado == intentoTimeout && (codigo == "mp_orden_rechazada" ||
 		(codigo == "mp_clave_usada" && s.reloj.Ahora().After(i.VenceEn))):
 		return nil, s.sinConfirmar(ctx, i)
+	// R2-1: pasado vence_en + margen la orden ya venció en Mercado Pago y no
+	// puede entrar un pago nuevo: se cierra aunque no haya respuesta o sea 429.
+	case i.Estado == intentoTimeout && s.reloj.Ahora().After(i.VenceEn.Add(margenVencida)) &&
+		(codigo == "mp_token_rechazado" || codigo == "no_disponible" || codigo == "mp_limite"):
+		return nil, s.sinConfirmar(ctx, i)
+	case codigo == "mp_limite":
+		return nil, nil // no es rechazo ni envío fallido: se repite el mismo pedido cuando toque
 	}
 	s.marcar(i.ID, func(m *marcaQR) { m.envios++; m.fallos++ })
 	if i.Estado == intentoCreado && (s.marca(i.ID).envios >= enviosMaximos || codigo == "mp_clave_usada" || rechazo) {

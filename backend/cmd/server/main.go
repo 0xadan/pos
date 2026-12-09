@@ -480,8 +480,9 @@ func configQR(f flags.Features) pos.ConfigQR {
 	return pos.ConfigQR{Integrado: f.MPIntegracionEnabled, Vencimiento: d}
 }
 
-// seguirCobrosQR consulta cada tickCobrosQR y devuelve la función que lo para
-// y espera a que termine. Se puede llamar más de una vez.
+// seguirCobrosQR corre el poller por cuenta del cobro con QR: una vuelta cada
+// tickCobrosQR (ADR 0031) y devuelve la función que lo para y espera a que
+// termine. Arranca igual con la integración apagada, para retomar lo abierto.
 func seguirCobrosQR(ctx context.Context, svc *pos.Servicio, logger *slog.Logger) func() {
 	ctx, cancelar := context.WithCancel(ctx)
 	fin := make(chan struct{})
@@ -489,16 +490,9 @@ func seguirCobrosQR(ctx context.Context, svc *pos.Servicio, logger *slog.Logger)
 		defer close(fin)
 		t := time.NewTicker(tickCobrosQR)
 		defer t.Stop()
-		for {
-			if err := svc.SeguirCobrosQR(ctx); err != nil && ctx.Err() == nil {
-				logger.Error("cobro con QR: no se pudo seguir", "error", err)
-			}
-			select {
-			case <-ctx.Done():
-				return
-			case <-t.C:
-			}
-		}
+		svc.CorrerPollerQR(ctx, t.C, func(err error) {
+			logger.Error("cobro con QR: no se pudo seguir", "error", err)
+		})
 	}()
 	return func() { cancelar(); <-fin }
 }

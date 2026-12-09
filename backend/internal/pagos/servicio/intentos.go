@@ -104,6 +104,11 @@ func (s *Servicio) LeerIntento(ctx context.Context, id int64) (i dominio.Intento
 	return i, err
 }
 
+// IntentoPorID lee un intento dentro del ejecutor indicado.
+func (s *Servicio) IntentoPorID(ctx context.Context, q db.Ejecutor, id int64) (dominio.IntentoCobro, bool, error) {
+	return s.repo.IntentoPorID(ctx, q, id)
+}
+
 // UltimoIntento devuelve el intento de mayor número de la venta.
 func (s *Servicio) UltimoIntento(ctx context.Context, q db.Ejecutor, ventaID int64) (dominio.IntentoCobro, bool, error) {
 	return s.repo.UltimoIntento(ctx, q, ventaID)

@@ -1,0 +1,22 @@
+{
+  "cobro_qr": {
+    "venta_id": 1,
+    "numero": 1,
+    "estado": "EsperandoPago",
+    "cuenta_cobro_id": 1,
+    "monto_centavos": 495000,
+    "vence_en": "2026-12-02T00:40:00Z",
+    "sin_conexion": false,
+    "mensaje": "",
+    "imprimir": true,
+    "revisar_pago": false,
+    "limitado": true,
+    "reintento_en": "2026-12-02T00:30:04Z"
+  },
+  "cobro_visor": {
+    "venta_id": 1,
+    "monto_centavos": 495000,
+    "estado": "EsperandoPago",
+    "vence_en": "2026-12-02T00:40:00Z"
+  }
+}

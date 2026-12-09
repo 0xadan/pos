@@ -67,6 +67,12 @@ func (a *Adaptador) UltimoIntento(ctx context.Context, q db.Ejecutor, ventaID in
 	return intento(i), ok, traducirError(err)
 }
 
+// LeerIntento lee un intento por ID (para releerlo tras tomar su lock).
+func (a *Adaptador) LeerIntento(ctx context.Context, q db.Ejecutor, id int64) (servicio.IntentoQR, bool, error) {
+	i, ok, err := a.svc.IntentoPorID(ctx, q, id)
+	return intento(i), ok, traducirError(err)
+}
+
 // CambiarIntento cambia el estado de un intento.
 func (a *Adaptador) CambiarIntento(ctx context.Context, tx db.Ejecutor, id int64, desde, hacia, ordenID, respuesta string) error {
 	return a.svc.CambiarIntento(ctx, tx, id, pagosdominio.EstadoIntento(desde), pagosdominio.EstadoIntento(hacia), ordenID, respuesta)

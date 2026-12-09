@@ -29,6 +29,10 @@ func Nuevo(svc *pagosservicio.Servicio) *Adaptador {
 }
 
 func traducirError(err error) error {
+	// El 429 conserva la espera que pidió Mercado Pago (la usa el poller).
+	if l, ok := errors.AsType[*pagosdominio.LimiteMP](err); ok {
+		return &servicio.EsperaMP{Espera: l.Espera}
+	}
 	if e, ok := errors.AsType[*pagosdominio.Error](err); ok {
 		return &dominio.Error{Codigo: e.Codigo, Mensaje: e.Mensaje}
 	}

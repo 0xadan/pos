@@ -29,7 +29,7 @@
     cobro.estado === 'Vencido' ? 'El QR venció' : cobro.estado === 'Rechazado' ? 'Cobro rechazado' : 'Esperando el pago',
   )
 
-  const mensaje = $derived(mensajeEspera(cobro))
+  const mensaje = $derived(mensajeEspera(cobro, ahora))
 
   onMount(() => {
     dialogo?.focus()

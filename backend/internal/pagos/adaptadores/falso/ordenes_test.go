@@ -79,3 +79,38 @@ func TestOrdenesFalsas_PorPrefijoYReloj_CP05_CP36(t *testing.T) {
 		t.Errorf("sin TEST-: %v", err)
 	}
 }
+
+// RF-08, 429 (T-PC2-04): prefijos "TEST-qr-limite-" (429 sin encabezado) y
+// "TEST-qr-limite5-" (429 con 5 s) y contador de llamadas por token.
+func TestFalsoOrdenes_PrefijosLimite(t *testing.T) {
+	f := falso.NuevasOrdenesMP(reloj.NuevoFalso(time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)))
+	ctx := t.Context()
+	pedido := dominio.PedidoOrdenQR{ClaveIdempotencia: "k1", ReferenciaExterna: "venta-1-1", ExternalPosID: "CAJA1",
+		Monto: 495000, Vencimiento: time.Minute}
+	casos := []struct {
+		token  registro.Secreto
+		espera time.Duration
+	}{{"TEST-qr-limite-1", 0}, {"TEST-qr-limite5-1", 5 * time.Second}}
+	for _, k := range casos {
+		ops := map[string]error{}
+		_, ops["crear"] = f.CrearOrdenQR(ctx, k.token, pedido)
+		_, ops["consultar"] = f.ConsultarOrden(ctx, k.token, "ORD1")
+		ops["cancelar"] = f.CancelarOrden(ctx, k.token, "ORD1", "k")
+		for op, err := range ops {
+			l, ok := errors.AsType[*dominio.LimiteMP](err)
+			if !errors.Is(err, dominio.ErrMPLimite) || errors.Is(err, dominio.ErrMPSinConexion) || !ok || l.Espera != k.espera {
+				t.Errorf("%s %s: err = %v; quiero LimiteMP{%v}", k.token, op, err, k.espera)
+			}
+		}
+		if n := f.Llamadas(k.token); n != 3 {
+			t.Errorf("Llamadas(%s) = %d; quiero 3 (también cuentan las limitadas)", k.token, n)
+		}
+	}
+	// El contador es por token y no confunde otros.
+	if _, err := f.CrearOrdenQR(ctx, "TEST-otro", pedido); err != nil {
+		t.Fatal(err)
+	}
+	if f.Llamadas("TEST-otro") != 1 || f.Llamadas("TEST-qr-limite-1") != 3 || f.Llamadas("TEST-nunca") != 0 {
+		t.Errorf("contadores = %d, %d, %d", f.Llamadas("TEST-otro"), f.Llamadas("TEST-qr-limite-1"), f.Llamadas("TEST-nunca"))
+	}
+}

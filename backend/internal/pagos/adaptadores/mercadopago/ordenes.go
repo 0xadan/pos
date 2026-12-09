@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"pos/backend/internal/pagos/dominio"
@@ -84,7 +85,7 @@ func (c *Cliente) enviarOrden(ctx context.Context, metodo, ruta string, token re
 			codigo = r.Errors[0].Code
 		}
 		slog.WarnContext(ctx, "mercado pago: pedido fallido", "estado", resp.StatusCode)
-		return nada, errorOrden(resp.StatusCode, codigo)
+		return nada, errorOrden(resp.StatusCode, codigo, resp.Header.Get("Retry-After"))
 	}
 	var r ordenRespuesta
 	if err := json.NewDecoder(lector).Decode(&r); err != nil || r.ID == "" {
@@ -110,8 +111,26 @@ func (c *Cliente) enviarOrden(ctx context.Context, metodo, ruta string, token re
 	return o, nil
 }
 
-func errorOrden(estado int, codigo string) error {
+// esperaPedida lee Retry-After (segundos o fecha HTTP). Ilegible, negativo o
+// pasado vale 0: lo acota quien consulta.
+func esperaPedida(valor string) time.Duration {
+	const tope = 24 * time.Hour
+	if n, err := strconv.Atoi(strings.TrimSpace(valor)); err == nil {
+		if n <= 0 {
+			return 0
+		}
+		return min(time.Duration(n)*time.Second, tope)
+	}
+	if t, err := http.ParseTime(valor); err == nil {
+		return min(max(time.Until(t), 0), tope)
+	}
+	return 0
+}
+
+func errorOrden(estado int, codigo, retryAfter string) error {
 	switch {
+	case estado == http.StatusTooManyRequests:
+		return &dominio.LimiteMP{Espera: esperaPedida(retryAfter)}
 	case estado == http.StatusUnauthorized || estado == http.StatusForbidden:
 		return dominio.ErrMPTokenRechazado
 	case estado == http.StatusLocked || codigo == "instore_order_locked_error":
@@ -121,7 +140,7 @@ func errorOrden(estado int, codigo string) error {
 	case codigo == "idempotency_key_already_used":
 		return dominio.ErrOrdenMPClaveUsada
 	// Un 409 que no se reconoce puede ser un envío anterior en curso: incierto.
-	case estado < 400 || estado >= 500 || estado == http.StatusTooManyRequests || estado == http.StatusRequestTimeout ||
+	case estado < 400 || estado >= 500 || estado == http.StatusRequestTimeout ||
 		estado == http.StatusConflict:
 		return dominio.ErrMPSinConexion
 	}

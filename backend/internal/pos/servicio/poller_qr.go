@@ -1,0 +1,379 @@
+package servicio
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"sync"
+	"time"
+
+	"pos/backend/internal/shared/db"
+)
+
+// Poller por cuenta de Mercado Pago (ADR 0031). Existe solo mientras la cuenta
+// tiene un cobro abierto y hace una sola operación por vuelta. Sin intentos
+// abiertos no sale a la red.
+
+// cuentaQR es el estado en memoria de una cuenta con cobros abiertos.
+type cuentaQR struct {
+	proxima       time.Time // no consultar antes (solo se fija ante un 429)
+	racha         rachaLimiteMP
+	manualAvisado bool
+	ultimo        map[int64]time.Time // última operación por intento
+	ocupada       bool                // una vuelta ya la está atendiendo
+}
+
+// pollerQR guarda las cuentas vivas y los locks por intento. Su valor cero sirve.
+type pollerQR struct {
+	mu      sync.Mutex
+	cuentas map[int64]*cuentaQR
+	locks   map[int64]*sync.Mutex
+	vistos  map[int64]bool // intentos abiertos en la vuelta anterior
+	sueltos map[int64]bool // locks sin intento abierto vistos libres en la vuelta anterior
+}
+
+// cuenta devuelve (y crea) el estado de la cuenta. Con p.mu tomado.
+func (p *pollerQR) cuenta(id int64) *cuentaQR {
+	if p.cuentas == nil {
+		p.cuentas = map[int64]*cuentaQR{}
+	}
+	c := p.cuentas[id]
+	if c == nil {
+		c = &cuentaQR{ultimo: map[int64]time.Time{}}
+		p.cuentas[id] = c
+	}
+	return c
+}
+
+// lock devuelve el lock del intento (M3): serializa al poller con las
+// operaciones del cajero sobre ese intento.
+func (p *pollerQR) lock(id int64) *sync.Mutex {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.locks == nil {
+		p.locks = map[int64]*sync.Mutex{}
+	}
+	m := p.locks[id]
+	if m == nil {
+		m = &sync.Mutex{}
+		p.locks[id] = m
+	}
+	return m
+}
+
+// PollersQRActivos devuelve las cuentas con poller vivo, ordenadas.
+func (s *Servicio) PollersQRActivos() []int64 {
+	s.poller.mu.Lock()
+	defer s.poller.mu.Unlock()
+	out := make([]int64, 0, len(s.poller.cuentas))
+	for id := range s.poller.cuentas {
+		out = append(out, id)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// esperaCuenta dice si la cuenta está limitada, hasta cuándo y si la espera ya
+// habilita Manual.
+func (s *Servicio) esperaCuenta(cuentaID int64) (limitado bool, proxima time.Time, manual bool) {
+	ahora := s.reloj.Ahora()
+	s.poller.mu.Lock()
+	defer s.poller.mu.Unlock()
+	c := s.poller.cuentas[cuentaID]
+	if c == nil || !c.racha.Activa() {
+		return false, time.Time{}, false
+	}
+	return true, c.proxima, c.racha.HabilitaManual(ahora)
+}
+
+// exigirSinEspera impide salir a la red antes de la próxima consulta permitida.
+func (s *Servicio) exigirSinEspera(cuentaID int64) error {
+	ahora := s.reloj.Ahora()
+	s.poller.mu.Lock()
+	defer s.poller.mu.Unlock()
+	if c := s.poller.cuentas[cuentaID]; c != nil && c.racha.Activa() && ahora.Before(c.proxima) {
+		return errProbarEn(c.proxima.Sub(ahora))
+	}
+	return nil
+}
+
+// anotarMP toma nota de lo que contestó Mercado Pago: un 429 arma o agranda la
+// espera de la cuenta; una respuesta válida la borra. Un corte de red no cambia nada.
+func (s *Servicio) anotarMP(i IntentoQR, err error) {
+	if e, ok := errors.AsType[*EsperaMP](err); ok {
+		ahora := s.reloj.Ahora()
+		s.poller.mu.Lock()
+		c := s.poller.cuenta(i.CuentaCobroID)
+		eraActiva := c.racha.Activa()
+		antes := c.proxima
+		c.proxima = ahora.Add(c.racha.Registrar(ahora, e.Espera))
+		cambio := !eraActiva || !c.proxima.Equal(antes)
+		s.poller.mu.Unlock()
+		if cambio {
+			s.publicarQR(i)
+		}
+		return
+	}
+	if c := codigoDe(err); err != nil && (c == "" || c == "no_disponible") {
+		return
+	}
+	s.poller.mu.Lock()
+	c := s.poller.cuentas[i.CuentaCobroID]
+	salio := c != nil && c.racha.Activa()
+	if salio {
+		c.racha.Cerrar()
+		c.proxima, c.manualAvisado = time.Time{}, false
+	}
+	s.poller.mu.Unlock()
+	if salio {
+		s.publicarQR(i)
+	}
+}
+
+func (s *Servicio) crearOrden(ctx context.Context, i IntentoQR) (OrdenQR, error) {
+	o, err := s.qr.CrearOrden(ctx, i.ID)
+	s.anotarMP(i, err)
+	return o, err
+}
+
+func (s *Servicio) consultarOrden(ctx context.Context, i IntentoQR) (OrdenQR, error) {
+	o, err := s.qr.ConsultarOrden(ctx, i.ID)
+	s.anotarMP(i, err)
+	return o, err
+}
+
+func (s *Servicio) cancelarOrden(ctx context.Context, i IntentoQR) error {
+	err := s.qr.CancelarOrden(ctx, i.ID)
+	s.anotarMP(i, err)
+	return err
+}
+
+func intentoAbierto(i IntentoQR) bool {
+	return i.Estado == intentoCreado || i.Estado == intentoEsperando || i.Estado == intentoTimeout
+}
+
+// SeguirCobrosQR da una vuelta del poller: una operación por cuenta con cobros
+// abiertos, salvo las que esperan por un 429. También recupera tras un reinicio
+// (RNF-08). Un Mercado Pago caído o que pide esperar no es error.
+func (s *Servicio) SeguirCobrosQR(ctx context.Context) error {
+	if s.qr == nil {
+		return nil
+	}
+	var abiertos []IntentoQR
+	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		var err error
+		abiertos, err = s.qr.IntentosAbiertos(ctx, q)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	porCuenta := map[int64][]IntentoQR{}
+	for _, i := range abiertos {
+		porCuenta[i.CuentaCobroID] = append(porCuenta[i.CuentaCobroID], i)
+	}
+	ahora := s.reloj.Ahora()
+	aAtender := s.sincronizarPoller(porCuenta, abiertos, ahora)
+
+	var (
+		wg     sync.WaitGroup
+		mu     sync.Mutex
+		fallos []error
+	)
+	for _, cuentaID := range aAtender {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer s.soltarCuenta(cuentaID)
+			if err := s.operarCuenta(ctx, cuentaID, porCuenta[cuentaID], ahora); err != nil {
+				mu.Lock()
+				fallos = append(fallos, fmt.Errorf("cuenta %d: %w", cuentaID, err))
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+	// El cruce de los 60 s no espera a que toque consultar la cuenta (RF-77).
+	for cuentaID := range porCuenta {
+		if !slices.Contains(aAtender, cuentaID) {
+			s.avisarCruceManual(ctx, cuentaID, ahora)
+		}
+	}
+	return errors.Join(fallos...)
+}
+
+// sincronizarPoller hace nacer las cuentas con cobros, borra las que ya no
+// tienen (y los locks de sus intentos resueltos) y devuelve las que toca
+// atender ahora, marcadas como ocupadas.
+func (s *Servicio) sincronizarPoller(porCuenta map[int64][]IntentoQR, abiertos []IntentoQR, ahora time.Time) []int64 {
+	p := &s.poller
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for id := range p.cuentas {
+		if _, hay := porCuenta[id]; !hay {
+			delete(p.cuentas, id)
+		}
+	}
+	// Los locks solo se borran para intentos que estaban abiertos y ya no: uno
+	// que Iniciar todavía está creando nunca estuvo en la vuelta anterior.
+	actuales := make(map[int64]bool, len(abiertos))
+	for _, i := range abiertos {
+		actuales[i.ID] = true
+	}
+	for id := range p.vistos {
+		if !actuales[id] {
+			delete(p.locks, id)
+		}
+	}
+	p.vistos = actuales
+	// M2: un lock de un intento que nunca se vio abierto (Iniciar deshecho,
+	// rechazo rápido) se borra si está libre en dos vueltas seguidas; así no se
+	// pisa el de un Iniciar que todavía está creando el intento.
+	sueltos := map[int64]bool{}
+	for id, m := range p.locks {
+		if actuales[id] || !m.TryLock() {
+			continue
+		}
+		m.Unlock()
+		if p.sueltos[id] {
+			delete(p.locks, id)
+		} else {
+			sueltos[id] = true
+		}
+	}
+	p.sueltos = sueltos
+
+	var out []int64
+	for id := range porCuenta {
+		c := p.cuenta(id)
+		for intento := range c.ultimo {
+			if !actuales[intento] {
+				delete(c.ultimo, intento)
+			}
+		}
+		if c.ocupada || ahora.Before(c.proxima) {
+			continue
+		}
+		c.ocupada = true
+		out = append(out, id)
+	}
+	slices.Sort(out)
+	return out
+}
+
+func (s *Servicio) soltarCuenta(id int64) {
+	s.poller.mu.Lock()
+	defer s.poller.mu.Unlock()
+	if c := s.poller.cuentas[id]; c != nil {
+		c.ocupada = false
+	}
+}
+
+// operarCuenta hace UNA operación sobre el intento de la cuenta consultado hace
+// más tiempo (empates por ID). Saltea los intentos que el cajero tiene tomados y
+// relee el que toma, por si cambió.
+func (s *Servicio) operarCuenta(ctx context.Context, cuentaID int64, lista []IntentoQR, ahora time.Time) error {
+	s.poller.mu.Lock()
+	c := s.poller.cuenta(cuentaID)
+	ultimos := make(map[int64]time.Time, len(lista))
+	for _, i := range lista {
+		ultimos[i.ID] = c.ultimo[i.ID]
+	}
+	s.poller.mu.Unlock()
+	orden := slices.Clone(lista)
+	slices.SortFunc(orden, func(a, b IntentoQR) int {
+		if d := ultimos[a.ID].Compare(ultimos[b.ID]); d != 0 {
+			return d
+		}
+		return int(a.ID - b.ID)
+	})
+	for _, i := range orden {
+		m := s.poller.lock(i.ID)
+		if !m.TryLock() {
+			continue
+		}
+		err := s.operarIntentoPoller(ctx, i.ID, cuentaID, ahora)
+		m.Unlock()
+		if err == errIntentoResuelto {
+			continue
+		}
+		return err
+	}
+	s.avisarCruceManual(ctx, cuentaID, ahora)
+	return nil
+}
+
+var errIntentoResuelto = errors.New("el intento ya se resolvió")
+
+// operarIntentoPoller corre con el lock del intento tomado.
+func (s *Servicio) operarIntentoPoller(ctx context.Context, id, cuentaID int64, ahora time.Time) error {
+	var (
+		actual IntentoQR
+		ok     bool
+	)
+	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		var err error
+		actual, ok, err = s.qr.LeerIntento(ctx, q, id)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	if !ok || !intentoAbierto(actual) {
+		return errIntentoResuelto
+	}
+	s.poller.mu.Lock()
+	s.poller.cuenta(cuentaID).ultimo[id] = ahora
+	s.poller.mu.Unlock()
+	err = s.avanzar(ctx, &actual)
+	s.avisarCruceManual(ctx, cuentaID, ahora)
+	if err != nil {
+		return fmt.Errorf("intento %d: %w", id, err)
+	}
+	return nil
+}
+
+// avisarCruceManual publica una vez que la espera ya habilita Manual (RF-77).
+func (s *Servicio) avisarCruceManual(ctx context.Context, cuentaID int64, ahora time.Time) {
+	s.poller.mu.Lock()
+	c := s.poller.cuentas[cuentaID]
+	cruza := c != nil && !c.manualAvisado && c.racha.HabilitaManual(ahora)
+	if cruza {
+		c.manualAvisado = true
+	}
+	s.poller.mu.Unlock()
+	if !cruza {
+		return
+	}
+	_ = s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		abiertos, err := s.qr.IntentosAbiertos(ctx, q)
+		if err != nil {
+			return err
+		}
+		for _, i := range abiertos {
+			if i.CuentaCobroID == cuentaID {
+				s.publicarQR(i)
+			}
+		}
+		return nil
+	})
+}
+
+// CorrerPollerQR da una vuelta por cada tick hasta que ctx se cancele (el
+// mismo patrón que outbox.Correr). Hace una vuelta al arrancar.
+func (s *Servicio) CorrerPollerQR(ctx context.Context, ticks <-chan time.Time, alError func(error)) {
+	for {
+		if err := s.SeguirCobrosQR(ctx); err != nil && ctx.Err() == nil && alError != nil {
+			alError(err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case _, ok := <-ticks:
+			if !ok {
+				return
+			}
+		}
+	}
+}

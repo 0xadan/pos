@@ -17,6 +17,9 @@ export interface CobroQR {
   imprimir: boolean
   /** Mercado Pago respondió, pero ese pago no sirve para este cobro. */
   revisarPago: boolean
+  /** Mercado Pago pidió esperar (429): se vuelve a consultar solo en `reintentoEn`. */
+  limitado: boolean
+  reintentoEn: string | null
 }
 
 export interface PagoSinCobrar {
@@ -69,6 +72,8 @@ function cobroDeJSON(o: Objeto): CobroQR {
     mensaje: String(o.mensaje ?? ''),
     imprimir: o.imprimir === true,
     revisarPago: o.revisar_pago === true,
+    limitado: o.limitado === true,
+    reintentoEn: typeof o.reintento_en === 'string' ? o.reintento_en : null,
   }
 }
 
@@ -223,7 +228,11 @@ export function avisosNuevos(e: EstadoQR, vistos: Set<string>): boolean {
   return vistos.size > antes
 }
 
-export function mensajeEspera(c: CobroQR): string {
+export function mensajeEspera(c: CobroQR, ahoraMs: number = Date.now()): string {
+  if (c.limitado && !c.sinConexion) {
+    if (c.reintentoEn === null) return 'Mercado Pago pide esperar. Volvemos a consultar enseguida.'
+    return `Mercado Pago pide esperar. Volvemos a consultar en ${segundosRestantes(c.reintentoEn, ahoraMs)} s.`
+  }
   return c.mensaje || (c.sinConexion && !c.revisarPago ? 'Mercado Pago no responde.' : '')
 }
 

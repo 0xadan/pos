@@ -324,8 +324,8 @@ type Servicio struct {
 	qr         PagosQR
 	configQR   func() ConfigQR
 	avisadorQR AvisadorQR
-	// muQR serializa las operaciones y el seguidor del cobro con QR.
-	muQR     sync.Mutex
+	// poller: estado por cuenta y lock por intento del cobro con QR (ADR 0031).
+	poller   pollerQR
 	muMarcas sync.Mutex
 	marcas   map[int64]marcaQR
 }

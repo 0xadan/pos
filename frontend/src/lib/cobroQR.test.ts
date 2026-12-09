@@ -11,7 +11,12 @@
 //   Estado { cobro, pagados, sinVenta }, puro (devuelve uno nuevo):
 //     estadoInicialQR(); alLeer(e, {cobro, pagosSinCobrar}); alRespuesta(e, cobro);
 //     alMensajeQR(e, mensajeWS) → { estado, aprobado: boolean }; alEntendido(e, pagosSinVenta)
-//   avisosNuevos(e, vistos), mensajeEspera(cobro), textoVentaCobrada(numeroTicket)
+//   avisosNuevos(e, vistos), mensajeEspera(cobro, ahoraMs?), textoVentaCobrada(numeroTicket)
+// T-PC2-04 tanda 4 (429, RF-77): CobroQR suma limitado: boolean y reintentoEn: string | null
+//   (JSON limitado, reintento_en; ausentes = false / null). mensajeEspera(c, ahoraMs) con
+//   limitado y sin sinConexion devuelve «Mercado Pago pide esperar. Volvemos a consultar en N s.»
+//   (N = segundosRestantes(reintentoEn, ahoraMs), nunca negativo). Con sinConexion manda c.mensaje.
+//   Manual solo con sinConexion. El store ignora cobro_visor (es del visor de PC-5).
 import { describe, expect, it, vi } from 'vitest'
 import { crearApi } from './api'
 import {
@@ -36,10 +41,12 @@ import type { CuentaCobro } from './cuentasApi'
 const JSON_COBRO = {
   venta_id: 7, numero: 1, estado: 'EsperandoPago', cuenta_cobro_id: 3,
   monto_centavos: 1_300_000, vence_en: '2026-12-08T15:10:00Z', sin_conexion: false, mensaje: '', imprimir: false, revisar_pago: false,
+  limitado: false, reintento_en: null,
 }
 const COBRO: CobroQR = {
   ventaId: 7, numero: 1, estado: 'EsperandoPago', cuentaCobroId: 3,
   montoCentavos: 1_300_000, venceEn: '2026-12-08T15:10:00Z', sinConexion: false, mensaje: '', imprimir: false, revisarPago: false,
+  limitado: false, reintentoEn: null,
 }
 const JSON_PAGADO = {
   venta_id: 7, numero_ticket: 12, cuenta_cobro_id: 3, monto_centavos: 1_300_000,
@@ -257,4 +264,69 @@ describe('mensaje de la espera', () => {
 it('texto de venta cobrada, con y sin número', () => {
   expect(textoVentaCobrada(12)).toBe('Venta #12 cobrada')
   expect(textoVentaCobrada(null)).toBe('Venta cobrada')
+})
+
+describe('espera por límite de Mercado Pago (429, RF-77)', () => {
+  const t0 = Date.parse('2026-12-08T15:00:00Z')
+  const limitado = (c: Partial<CobroQR> = {}): CobroQR => ({ ...COBRO, limitado: true, reintentoEn: '2026-12-08T15:00:04Z', ...c })
+
+  it('lee limitado y reintento_en del cobro y del mensaje WS', async () => {
+    const { cliente } = armar({ cobro: { ...JSON_COBRO, limitado: true, reintento_en: '2026-12-08T15:00:04Z' } }, { cobro: JSON_COBRO })
+    expect(await cliente.verificar()).toMatchObject({ limitado: true, reintentoEn: '2026-12-08T15:00:04Z' })
+    expect(await cliente.verificar()).toMatchObject({ limitado: false, reintentoEn: null })
+    const r = alMensajeQR(conCobro(), ws('cobro_qr', { ...JSON_COBRO, limitado: true, reintento_en: '2026-12-08T15:00:04Z' }))
+    expect(r.estado.cobro).toMatchObject({ limitado: true, reintentoEn: '2026-12-08T15:00:04Z' })
+  })
+
+  it('un mensaje sin esos campos los deja en false y null', () => {
+    const r = alMensajeQR(conCobro(limitado()), ws('cobro_qr', JSON_COBRO))
+    expect(r.estado.cobro).toMatchObject({ limitado: false, reintentoEn: null })
+  })
+
+  // reintento_en está a 4 s de t0; los segundos que faltan se redondean hacia arriba.
+  it.each([
+    [0, 4],
+    [1_500, 3],
+    [3_999, 1],
+    [4_000, 0],
+  ])('con %i ms transcurridos faltan %i s', (ms, faltan) => {
+    expect(mensajeEspera(limitado(), t0 + ms)).toBe(`Mercado Pago pide esperar. Volvemos a consultar en ${faltan} s.`)
+  })
+
+  it('cuenta regresiva: con reintento_en pasado es 0, sin números negativos', () => {
+    expect(mensajeEspera(limitado(), t0 + 4_000)).toBe('Mercado Pago pide esperar. Volvemos a consultar en 0 s.')
+    expect(mensajeEspera(limitado(), t0 + 60_000)).toBe('Mercado Pago pide esperar. Volvemos a consultar en 0 s.')
+    expect(segundosRestantes('2026-12-08T15:00:04Z', t0 + 9_000)).toBe(0)
+  })
+
+  it('limitado sin reintento_en: texto fijo, sin número', () => {
+    expect(mensajeEspera(limitado({ reintentoEn: null }), t0)).toBe('Mercado Pago pide esperar. Volvemos a consultar enseguida.')
+  })
+
+  it('el aviso de espera no es un corte de red: sin Manual', () => {
+    const c = limitado()
+    expect(c.sinConexion).toBe(false)
+    expect(botonesDe(c)).toEqual(['cancelar', 'verificar'])
+    expect(mensajeEspera(c, t0)).not.toBe('Mercado Pago no responde.')
+  })
+
+  it('a los 60 s: sinConexion habilita Manual y manda el mensaje del backend', () => {
+    const mensaje = 'Mercado Pago sigue pidiendo esperar. Si el cliente ya pagó con el QR, cobrá QR a mano en esta cuenta; si no, que no escanee el QR de la caja.'
+    const c = limitado({ sinConexion: true, mensaje })
+    expect(botonesDe(c)).toEqual(['cancelar', 'verificar', 'manual'])
+    expect(mensajeEspera(c, t0)).toBe(mensaje)
+  })
+
+  it('fuera de la espera no hay aviso de límite', () => {
+    expect(mensajeEspera(COBRO, t0)).toBe('')
+    expect(mensajeEspera({ ...COBRO, sinConexion: true }, t0)).toBe('Mercado Pago no responde.')
+  })
+
+  it('cobro_visor no cambia el estado (es para el visor de PC-5)', () => {
+    const e = conCobro(limitado())
+    const visor = ws('cobro_visor', { venta_id: 7, monto_centavos: 1_300_000, estado: 'Aprobado', vence_en: COBRO.venceEn })
+    const r = alMensajeQR(e, visor)
+    expect(r.aprobado).toBe(false)
+    expect(r.estado).toEqual(e)
+  })
 })

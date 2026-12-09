@@ -114,7 +114,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* alta de cuenta con token verificado; el token nunca aparece en logs ni en la API.
 - [x] **T-PC2-03 Intentos de cobro y QR estático.** `INTENTO_COBRO`, orden por API de Orders con `external_reference` por intento, `X-Idempotency-Key` UUID, vencimiento, cancelación y consulta final (RF-08, RN-03, CU-01).
   *Acepta:* CP-05 y CP-36 con el adaptador falso de MP.
-- [ ] **T-PC2-04 Poller central y eventos por WebSocket.** Un poller por cuenta, solo con un intento abierto; espera ante HTTP 429; avisos al modal y al visor.
+- [x] **T-PC2-04 Poller central y eventos por WebSocket.** Un poller por cuenta, solo con un intento abierto; espera ante HTTP 429; avisos al modal y al visor.
   *Acepta:* con dos cobros abiertos en la misma cuenta hay un solo poller; al cerrar el cobro el poller se detiene.
 - [ ] **T-PC2-05 Transferencias automáticas.** Según la decisión 0002: búsqueda por monto exacto, ventana de RN-03, `UNIQUE` del pago (RN-12). Si la prueba de concepto falló, esta tarea se cancela y sigue el modo Manual.
   *Acepta:* CP-06 y CP-21.

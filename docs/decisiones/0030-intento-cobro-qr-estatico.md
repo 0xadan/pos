@@ -1,6 +1,6 @@
 # 0030 — Intentos de cobro con QR estático de Mercado Pago: puerto `OrdenesMP`, seguimiento, salida a Manual y pago tardío
 
-- Estado: aceptada (2026-12-09). Reemplaza el punto 7 de ADR 0029 (salida de red).
+- Estado: aceptada (2026-12-09). Reemplaza el punto 7 de ADR 0029 (salida de red). El punto 6 (seguidor) queda reemplazado y el 12 (salida de red) ajustado por ADR 0031 (2026-12-09).
 - Tarea: T-PC2-03
 - Requisitos: RF-08, RF-07 (parte PC-2), RN-03, RN-12, RN-15, RN-21, RF-77, RF-31, RNF-04, RNF-08, RNF-12, RNF-13, CU-01 (pasos 1 a 5 y Alt. C), CP-05, CP-36, CP-39, HU-16
 

@@ -751,3 +751,42 @@ func TestCobroQR_TicketYCuentaBloqueados_RN03(t *testing.T) {
 		t.Errorf("sin cobro abierto: %v", err)
 	}
 }
+
+// CP-05, RN-03 (T-PC2-04, regresión): el poller confirma la venta una sola
+// vez aunque dé varias vueltas con el pago ya aprobado.
+func TestPoller_Processed_ConfirmaVentaUnaVez_CP05(t *testing.T) {
+	e := nuevoEntornoQR(t)
+	v, _ := e.vender()
+	e.mp.fijar(func() { e.mp.status = "processed" })
+	for range 4 {
+		e.reloj.Avanzar(2 * time.Second)
+		e.seguir()
+	}
+	e.quieroEstados(v.ID, "Confirmada/Aprobado")
+	if p, o := e.contar("SELECT count(*) FROM pago"), e.contar("SELECT count(*) FROM outbox"); p != 1 || o != 1 {
+		t.Errorf("pagos = %d, outbox = %d; quiero 1 y 1", p, o)
+	}
+}
+
+// CP-36, RN-03 (T-PC2-04, regresión): tras vencer el intento 1, el 2 lleva
+// referencia y clave nuevas (nunca la clave de la venta).
+func TestPoller_Intento2_ReferenciaYClaveNuevas_CP36(t *testing.T) {
+	e := nuevoEntornoQR(t)
+	v, _ := e.vender()
+	e.mp.fijar(func() { e.mp.status = "expired" })
+	e.reloj.Avanzar(2 * time.Second)
+	e.seguir()
+	e.quieroEstados(v.ID, "EnCurso/Vencido")
+	e.mp.fijar(func() { e.mp.status = "created" })
+	e.iniciar()
+	if len(e.mp.pedidos) != 2 {
+		t.Fatalf("pedidos = %d; quiero 2", len(e.mp.pedidos))
+	}
+	a, b := e.mp.pedidos[0], e.mp.pedidos[1]
+	if a.ClaveIdempotencia == b.ClaveIdempotencia || a.ReferenciaExterna == b.ReferenciaExterna {
+		t.Errorf("intento 2 reusa clave o referencia: %+v y %+v", a, b)
+	}
+	if fmt.Sprintf("venta-%d-1", v.ID) != a.ReferenciaExterna || fmt.Sprintf("venta-%d-2", v.ID) != b.ReferenciaExterna {
+		t.Errorf("referencias = %q y %q; quiero venta-%d-1 y venta-%d-2", a.ReferenciaExterna, b.ReferenciaExterna, v.ID, v.ID)
+	}
+}

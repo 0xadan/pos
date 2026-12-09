@@ -9,6 +9,12 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - Los precios calculados (costo + margen o aumento por %) se redondean **siempre hacia arriba de a $50**. Por ejemplo, $1.587,60 queda en $1.600.
 
 ### Agregado
+- T-PC2-04: el cobro con QR aguanta mejor los límites de Mercado Pago.
+  - Si Mercado Pago pide esperar (demasiadas consultas), el cobro muestra «Mercado Pago pide esperar. Volvemos a consultar en N s.» y sigue solo. **No** se ofrece **Pasar a Manual** por eso: recién aparece si la espera dura 60 segundos seguidos, que es cuando realmente conviene cobrar a mano.
+  - Mientras hay espera, **Verificar** y **Cancelar** te dicen cuánto falta («Probá en N s») en vez de fallar.
+  - La caja consulta Mercado Pago cada 2 segundos solo para la cuenta que tiene un cobro abierto. Cuando no hay cobros abiertos, no sale nada a internet. Si una cuenta tiene espera, eso no frena a las demás.
+  - Si un cobro quedó sin orden en Mercado Pago y ya pasó su vencimiento, se cierra solo y te avisa «revisá en Mercado Pago» hasta que toques **Entendido**.
+  - La caja ya emite los datos del cobro (monto y estado) para una futura pantalla de cliente (RF-52). Esa pantalla todavía no existe: llega en la etapa PC-5, y hoy no cambia nada en la caja.
 - T-PC2-03: **cobro con QR de Mercado Pago**. Con la integración prendida (Configuración → Opciones) y una cuenta con caja, `3` → «Cobrar con QR (Enter)» (o `P` para imprimir) carga el monto en el QR impreso de la caja y la venta se confirma sola, con sonido.
   - Mientras espera se ve la cuenta regresiva, con botones para cancelar, verificar y generar otro QR si venció. Si Mercado Pago no responde, **Pasar a Manual**. También se puede **Confirmar a mano**.
   - Avisos si el cliente ya pagó con la venta sin cobrar, o si entra un pago sin venta. Suenan, se ven por encima del cobro y los de pago sin venta (y «revisá en Mercado Pago») quedan hasta tocar «Entendido». Si el cobro se cierra sin que lo pidas, avisa «No se cobró: motivo». «Generar otro QR» conserva el imprimir.

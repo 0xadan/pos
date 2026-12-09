@@ -28,8 +28,9 @@ type OrdenMP struct {
 }
 
 // OrdenesMP maneja las órdenes del QR estático (RF-08). Devuelve
-// ErrMPSinConexion (red, 5xx, 429 o timeout), ErrMPTokenRechazado o uno de los
-// errores de orden, nunca el token ni la respuesta.
+// ErrMPSinConexion (red, 5xx o timeout), *LimiteMP (429: Mercado Pago pide
+// esperar; no es un corte), ErrMPTokenRechazado o uno de los errores de orden,
+// nunca el token ni la respuesta.
 type OrdenesMP interface {
 	CrearOrdenQR(ctx context.Context, token registro.Secreto, pedido PedidoOrdenQR) (OrdenMP, error)
 	ConsultarOrden(ctx context.Context, token registro.Secreto, ordenID string) (OrdenMP, error)

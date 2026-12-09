@@ -129,6 +129,7 @@ test('cobroQR_CP05: pide el QR, recargar reabre la espera y confirma solo', asyn
     await expect(espera(page).getByTestId('qr-monto')).toHaveText('$13.000')
     await expect(espera(page).getByTestId('qr-cuenta-regresiva')).toHaveText(/^(10:00|9:[0-5]\d)$/)
     await expect(espera(page).getByRole('button', { name: 'Pasar a Manual' })).toHaveCount(0)
+    await expect(espera(page).getByTestId('qr-mensaje')).not.toContainText('pide esperar') // 429: no aplica
 
     await page.reload()
     await expect(espera(page)).toBeVisible()
@@ -383,6 +384,117 @@ test('cobroQR_configuracion: integración y vencimiento', async ({ page }) => {
     await expect(vence).toHaveValue('45')
   } finally {
     await guardarFlags(page, { mp_integracion_enabled: false, mp_qr_vencimiento: 'PT10M' })
+  }
+})
+
+// 429, RF-77, ADR 0028 (T-PC2-04): Mercado Pago pide esperar. Backend con
+// POS_MP=falso: TEST-qr-limite5- responde 429 con Retry-After de 5 s en crear,
+// consultar y cancelar. Los pasos de salida y de los 60 s inyectan el mensaje
+// WS cobro_qr con la forma real (limitado, reintento_en) porque esperar 60 s
+// de reloj no entra en una prueba de caja.
+// Contrato de pantalla: dentro de esperando-qr, qr-mensaje (role=status, estilo
+// aviso, nunca role=alert) dice «Mercado Pago pide esperar. Volvemos a consultar
+// en N s.» con N que baja y nunca es negativo; «Pasar a Manual» solo aparece con
+// sin_conexion; al salir de la espera qr-mensaje queda vacío.
+const TEXTO_ESPERA = /^Mercado Pago pide esperar\. Volvemos a consultar en \d+ s\.$/
+const MENSAJE_60S =
+  'Mercado Pago sigue pidiendo esperar. Si el cliente ya pagó con el QR, cobrá QR a mano en esta cuenta; si no, que no escanee el QR de la caja.'
+
+async function cobroActual(page: Page): Promise<Record<string, unknown>> {
+  const r = await page.request.get('/api/caja/ticket/cobro-qr')
+  expect(r.status(), await r.text()).toBe(200)
+  const { cobro } = (await r.json()) as { cobro: Record<string, unknown> | null }
+  expect(cobro).not.toBeNull()
+  return cobro!
+}
+
+// El token de la cuenta pasa a uno que responde, para poder cancelar y dejar la caja libre.
+async function liberarLimite(page: Page, id: number): Promise<void> {
+  await page.request.post(`/api/cuentas-cobro/${id}/mp`, con({ token: 'TEST-qr-vence-liberar', pin: PIN_E2E }))
+  await expect
+    .poll(async () => (await page.request.post('/api/caja/ticket/cobro-qr/cancelar', con({}))).status(), { timeout: 20_000 })
+    .not.toBe(409)
+  await limpiar(page, id)
+}
+
+test('cobroQR_429_aviso: muestra el aviso de espera (no de error) con cuenta regresiva y sin Manual', async ({ page }) => {
+  test.setTimeout(60_000)
+  const id = await preparar(page, 'TEST-qr-limite5-aviso')
+  try {
+    await pedirQR(page, id)
+    const mensaje = espera(page).getByTestId('qr-mensaje')
+    await expect(mensaje).toHaveText(TEXTO_ESPERA)
+    const segundos = async () => Number(/en (\d+) s/.exec((await mensaje.textContent()) ?? '')?.[1])
+    expect(await segundos()).toBeLessThanOrEqual(5)
+    expect(await segundos()).toBeGreaterThanOrEqual(0)
+    // Es un aviso, no un error: sin alerta roja ni «no responde».
+    await expect(espera(page).getByRole('alert')).toHaveCount(0)
+    await expect(mensaje).not.toContainText('no responde')
+    // Esperar un 429 no es un corte: sin Manual, y con los botones de siempre.
+    await expect(espera(page).getByRole('button', { name: 'Pasar a Manual' })).toHaveCount(0)
+    await expect(espera(page).getByRole('button', { name: 'Cancelar cobro (Esc)' })).toBeEnabled()
+    await expect(espera(page).getByRole('button', { name: 'Verificar ahora' })).toBeEnabled()
+    await expect(espera(page).getByTestId('qr-cuenta-regresiva')).toHaveText(/^(10:00|9:[0-5]\d)$/)
+    // Con la espera ya cumplida el número no pasa a negativo.
+    await expect.poll(segundos, { timeout: 15_000 }).toBeLessThanOrEqual(1)
+    await expect(mensaje).toHaveText(TEXTO_ESPERA)
+  } finally {
+    await liberarLimite(page, id)
+  }
+})
+
+test('cobroQR_429_salida: al salir de la espera vuelve a «Esperando el pago»', async ({ page }) => {
+  test.setTimeout(60_000)
+  let enviar: ((m: string) => void) | undefined
+  await page.routeWebSocket(/\/ws$/, (ws) => {
+    ws.connectToServer()
+    enviar = (m) => ws.send(m)
+  })
+  const id = await preparar(page, 'TEST-qr-limite5-salida')
+  try {
+    await pedirQR(page, id)
+    await expect(espera(page).getByTestId('qr-mensaje')).toHaveText(TEXTO_ESPERA)
+    const cobro = await cobroActual(page)
+    enviar!(JSON.stringify({ tipo: 'cobro_qr', datos: { ...cobro, limitado: false, reintento_en: null, sin_conexion: false, mensaje: '' } }))
+    await expect(espera(page).getByTestId('qr-mensaje')).toHaveText('')
+    await expect(espera(page).getByRole('heading', { name: 'Esperando el pago' })).toBeVisible()
+    await expect(espera(page).getByText('Que el cliente escanee el QR de la caja.')).toBeVisible()
+    await expect(espera(page).getByRole('button', { name: 'Pasar a Manual' })).toHaveCount(0)
+    // El visor de PC-5 es otro: cobro_visor no mueve nada en la caja.
+    enviar!(JSON.stringify({ tipo: 'cobro_visor', datos: { venta_id: cobro.venta_id, monto_centavos: 1_300_000, estado: 'Aprobado', vence_en: cobro.vence_en } }))
+    // Marcador: un cobro_qr posterior con mensaje propio. Si ya se mostró, el cobro_visor
+    // anterior (mismo canal, en orden) ya se procesó y no cambió nada.
+    enviar!(JSON.stringify({ tipo: 'cobro_qr', datos: { ...cobro, limitado: false, reintento_en: null, sin_conexion: false, mensaje: 'marcador' } }))
+    await expect(espera(page).getByTestId('qr-mensaje')).toHaveText('marcador')
+    await expect(espera(page).getByRole('heading', { name: 'Esperando el pago' })).toBeVisible()
+  } finally {
+    await liberarLimite(page, id)
+  }
+})
+
+test('cobroQR_429_60s: a los 60 s aparece «Pasar a Manual» como botón, con el mensaje nuevo', async ({ page }) => {
+  test.setTimeout(60_000)
+  let enviar: ((m: string) => void) | undefined
+  await page.routeWebSocket(/\/ws$/, (ws) => {
+    ws.connectToServer()
+    enviar = (m) => ws.send(m)
+  })
+  const id = await preparar(page, 'TEST-qr-limite5-60s')
+  try {
+    await pedirQR(page, id)
+    await expect(espera(page).getByRole('button', { name: 'Pasar a Manual' })).toHaveCount(0)
+    const cobro = await cobroActual(page)
+    enviar!(JSON.stringify({ tipo: 'cobro_qr', datos: { ...cobro, limitado: true, sin_conexion: true, mensaje: MENSAJE_60S } }))
+    const manual = espera(page).getByRole('button', { name: 'Pasar a Manual' })
+    await expect(manual).toBeVisible()
+    await expect(manual).toBeEnabled()
+    await expect(espera(page).getByTestId('qr-mensaje')).toHaveText(MENSAJE_60S)
+    // Operable con el mouse (ADR 0028): el clic pide pasar a Manual.
+    const pedido = page.waitForRequest((r) => new URL(r.url()).pathname === '/api/caja/ticket/cobro-qr/manual')
+    await manual.click()
+    expect((await pedido).method()).toBe('POST')
+  } finally {
+    await liberarLimite(page, id)
   }
 })
 
