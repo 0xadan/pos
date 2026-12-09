@@ -174,6 +174,7 @@ Priorización **MoSCoW**. La columna Etapa indica en qué etapa se construye (PC
 | **RF-07** | Múltiples cuentas de cobro (MP y terminales), cada una asociada a un CUIT. En la PC-1 existen como cuentas de tipo `MANUAL` (alias y CUIT); en la PC-2 se completan con token y, para QR/Point, con la sucursal y la caja creadas en MP (`external_pos_id`). | Must | PC-1/PC-2 | OBJ-02 |
 | **RF-08** | QR dinámico por API de Orders con un `INTENTO_COBRO` por orden: `external_reference = venta-{id}-{intento}` (única por orden, como exige MP) y `X-Idempotency-Key` = UUID del intento; vencimiento explícito (`mp_qr_vencimiento`). Detección de transferencias por polling con pago de uso único, sujeta a la prueba de concepto de T-PC2-01. | Must | PC-2 | OBJ-02 |
 | **RF-77** | Cobros digitales en **modo Manual**: Transferencia (`2`) y QR (`3`) se confirman a mano eligiendo la cuenta de cobro, como hoy con el celular a la vista. Desde la PC-2 sigue disponible como respaldo (con PIN si el operador es Cajero, RN-21). | Must | PC-1 | OBJ-02 |
+| **RF-80** | Pantalla **Cobros recibidos**: transferencias que entran a las cuentas MP que el Dueño marque, con fecha, hora, monto, número de operación y estado. No muestra quién pagó cuando MP no lo informa. Sin internet muestra lo ya traído y la hora de la última consulta. | Should | PC-2 | OBJ-02 |
 | **RF-53** | Puerto `TerminalTarjeta` (`Cobrar`, `Consultar`, `Cancelar`, `Devolver`) con adaptadores: **Manual** (PC-1), **MP Point** por API de Orders (PC-2) y **Payway** (PC-6, sujeto a credenciales). | Must | PC-1/PC-2/PC-6 | OBJ-02 |
 
 ### 2.3 Módulo Fiscal Multi-CUIT (ARCA)
@@ -188,6 +189,7 @@ Priorización **MoSCoW**. La columna Etapa indica en qué etapa se construye (PC
 | **RF-54** | Rubros (Almacén, Verdulería, Fiambrería, Panadería…) y tabla `CUIT_RUBRO` con los rubros que cada CUIT puede facturar. **Al abrir el cobro** el modal solo preselecciona cuentas cuyo CUIT tenga habilitados todos los rubros del ticket y avisa si se elige otra (RN-16). | Must | PC-3 | OBJ-03 |
 | **RF-70** | Proyección de tope por CUIT ("a este ritmo llega al tope en N meses") y recordatorio de recategorización al inicio de **enero y julio** (vence el 5 de febrero y el 5 de agosto) con el facturado de 12 meses. | Should | PC-3 | OBJ-03 |
 | **RF-55** | Registrar la entrega del comprobante facturado (`impreso`, `digital`, `rechazado`) y ofrecer entrega digital (QR en visor o envío `wa.me`). | Should | PC-3 | OBJ-03 |
+| **RF-81** | **Facturación automática** de cobros recibidos, activable por cuenta (apagada por defecto), con botón **Pausar**. Cada cobro que cumple RN-23 genera una Factura C a Consumidor Final por su monto. Desde la pantalla se puede facturar a mano, marcar "No es venta" o hacer una Nota de Crédito (RF-38). | Should | PC-3 | OBJ-03 |
 
 ### 2.4 Módulo Catálogo, Migración, Precios, Ofertas y Etiquetas
 
@@ -276,7 +278,7 @@ Priorización **MoSCoW**. La columna Etapa indica en qué etapa se construye (PC
 
 ## 4. Reglas de Negocio (`RN-XX`)
 
-* **RN-01 (Política de facturación configurable):** Por defecto, **cada pago** con Transferencia, QR o Tarjeta genera una Factura C por su monto. Efectivo y Fiado emiten ticket no fiscal salvo que el operador presione `C` ("Facturar esta venta"); en ese caso la parte en efectivo o fiado se factura en un comprobante aparte con el CUIT sugerido (RN-16). Los cobros digitales de cuenta corriente (`Alt+W`) se imputan a los cargos más viejos (FIFO) y se factura la parte imputada a cargos que no se facturaron. La política es una Strategy configurable por el Dueño.
+* **RN-01 (Política de facturación configurable):** Por defecto, **cada pago** con Transferencia, QR o Tarjeta genera una Factura C por su monto. Efectivo y Fiado emiten ticket no fiscal salvo que el operador presione `C` ("Facturar esta venta"); en ese caso la parte en efectivo o fiado se factura en un comprobante aparte con el CUIT sugerido (RN-16). Los cobros digitales de cuenta corriente (`Alt+W`) se imputan a los cargos más viejos (FIFO) y se factura la parte imputada a cargos que no se facturaron. La política es una Strategy configurable por el Dueño. Los cobros recibidos sin venta siguen RN-23.
 * **RN-02 (Tope anual de Monotributo):** El facturado de cada CUIT se calcula sumando sus comprobantes (Facturas − NC) de los últimos 12 meses. Umbrales: 80% alerta amarilla, 95% alerta roja. Los topes se cargan con fecha de vigencia (ARCA los actualiza dos veces al año). El sistema sugiere pero nunca cambia de CUIT por sí solo.
 * **RN-03 (Conciliación MP):**
   * **Intento de cobro:** cada orden QR o Point es un `INTENTO_COBRO` con número correlativo dentro de la venta, `external_reference = venta-{id}-{intento}` y `X-Idempotency-Key` = UUID del intento. Si una orden vence o se cancela, el próximo cobro crea un intento nuevo; nunca se reutiliza la clave de un intento anterior.
@@ -332,7 +334,17 @@ Priorización **MoSCoW**. La columna Etapa indica en qué etapa se construye (PC
   | Reimpresión de ticket o de cierre | No | Sí |
   | Cambio de configuración, feature flags o usuarios | Sí | Sí |
   | Restaurar un backup o actualizar el sistema | Sí | Sí |
+  | Activar, pausar o reanudar la facturación automática | Sí | Sí |
+  | Marcar un cobro "No es venta" o facturarlo a mano | No | Sí |
+  | Nota de Crédito de un cobro recibido | Sí | Sí |
 * **RN-22 (Efectivo esperado en el arqueo):** fondo fijo + pagos en efectivo de ventas (neto de vuelto; incluye las líneas de seña y envase) + cobros de cuenta corriente en efectivo + ingresos (`Alt+I`) − retiros (`R`) − pagos a proveedores (`Y`) − gastos − devoluciones en efectivo. El arqueo de los demás medios se discrimina por cuenta de cobro; la tarjeta Manual se concilia por lote al Cierre Z, registrando monto declarado y diferencia por `(cuenta, lote)` en `CONCILIACION_LOTE` (no bloquea el cierre si queda pendiente o con diferencia; avisa en el resumen y en el impreso).
+* **RN-23 (Cobros recibidos):**
+  1. Cuenta como transferencia recibida un pago aprobado que entra a la cuenta y es: transferencia al CVU, o envío desde otra cuenta de Mercado Pago. Los demás ingresos se muestran como **A revisar** y no se facturan solos. Las salidas no se muestran.
+  2. Se factura solo lo que entra **desde que se activa**; nunca hacia atrás. Lo que entra en pausa queda sin facturar y no se factura solo al reanudar.
+  3. **Nunca dos veces:** un cobro (`mp:<id>`) tiene como máximo una factura vigente. Si en la caja se cobra una venta por Transferencia con esa cuenta, se elige el cobro recibido: si ya tenía factura, queda vinculada a la venta y no se emite otra. Si todavía no apareció y se confirma a mano, el cobro que llegue después con ese monto en la ventana de RN-03 queda **A revisar**.
+  4. Quedan **A revisar** los montos desde el tope de RN-09 (no hay a quién pedirle el DNI) y los cobros de más de 5 días (RN-19).
+  5. El emisor es el CUIT de la cuenta (RN-16). Nunca se cambia de CUIT. Cada cuenta tiene un rubro, que el CUIT debe tener habilitado (`CUIT_RUBRO`).
+  6. Las alertas de tope (RN-02) cuentan estas facturas.
 
 ---
 
@@ -920,7 +932,7 @@ flowchart LR
 
 > **Convenciones.** Importes en centavos (`INTEGER`), cantidades en milésimas (1 unidad = 1000; en pesables 1 g = 1), porcentajes en puntos básicos (`_pb`, 1% = 100). Fechas en UTC.
 > **Maestros** (catálogo, clientes, proveedores, usuarios, cuentas, CUITs, ofertas) llevan `created_at`, `updated_at` y `deleted_at` (borrado lógico) para sincronizar el snapshot por diferencias.
-> **Registros** (`VENTA`, `ITEM_VENTA`, `PAGO`, `INTENTO_COBRO`, `DEVOLUCION`, `DEVOLUCION_ITEM`, `CONCILIACION_LOTE`, `COMPROBANTE_FISCAL`, `MOVIMIENTO_CAJA`, `MOVIMIENTO_CC`, `HISTORIAL_PRECIO`, `OUTBOX`, `LOG_AUDITORIA`) son de solo agregado: llevan `created_at`, cambian de estado pero **nunca se borran**.
+> **Registros** (`VENTA`, `ITEM_VENTA`, `PAGO`, `INTENTO_COBRO`, `DEVOLUCION`, `DEVOLUCION_ITEM`, `CONCILIACION_LOTE`, `COMPROBANTE_FISCAL`, `COBRO_RECIBIDO`, `MOVIMIENTO_CAJA`, `MOVIMIENTO_CC`, `HISTORIAL_PRECIO`, `OUTBOX`, `LOG_AUDITORIA`) son de solo agregado: llevan `created_at`, cambian de estado pero **nunca se borran**.
 
 ```mermaid
 erDiagram
@@ -973,6 +985,9 @@ erDiagram
     RUBRO ||--o{ CUIT_RUBRO : habilitado_en
     CUENTA_COBRO ||--o{ PAGO : recibe
     CUENTA_COBRO ||--o{ INTENTO_COBRO : usa
+    CUENTA_COBRO ||--o{ COBRO_RECIBIDO : recibe_sin_venta
+    COBRO_RECIBIDO ||--o{ COMPROBANTE_FISCAL : factura
+    PAGO |o--o| COBRO_RECIBIDO : vincula
     CUIT_MONOTRIBUTO ||--o{ COMPROBANTE_FISCAL : emite
 
     USUARIO {
@@ -1192,6 +1207,16 @@ erDiagram
         int monto_centavos "puede ser negativo; las lineas suman el monto de la devolucion (ADR 0023)"
         datetime created_at
     }
+    COBRO_RECIBIDO {
+        int id PK
+        int cuenta_cobro_id FK
+        string id_externo UK
+        int monto_centavos
+        datetime fecha_pago
+        string tipo
+        string estado "ver 7.4"
+        int pago_id FK "si se vinculó a una venta"
+    }
     CUENTA_COBRO {
         int id PK
         string cuit FK
@@ -1211,6 +1236,10 @@ erDiagram
         datetime created_at
         datetime updated_at
         datetime deleted_at
+        boolean ver_cobros
+        boolean facturar_automatico
+        datetime facturar_desde
+        int rubro_id FK
     }
     CUIT_MONOTRIBUTO {
         string cuit PK
@@ -1253,7 +1282,8 @@ erDiagram
     }
     COMPROBANTE_FISCAL {
         int id PK
-        int venta_id FK
+        int venta_id FK "una venta o un cobro recibido"
+        int cobro_recibido_id FK "una venta o un cobro recibido"
         int pago_id FK "null si factura efectivo con C"
         string cuit FK
         int punto_venta
@@ -1455,6 +1485,21 @@ stateDiagram-v2
     ConNCParcial --> AnuladaConNC: NC por el resto
 ```
 
+**Cobro recibido (RN-23)**
+
+```mermaid
+stateDiagram-v2
+    [*] --> Recibido
+    Recibido --> AFacturar: automático o a mano
+    Recibido --> ARevisar: no cumple RN-23
+    Recibido --> NoEsVenta: lo marca el Dueño
+    ARevisar --> AFacturar
+    ARevisar --> NoEsVenta
+    NoEsVenta --> ARevisar
+```
+
+> El estado fiscal sigue en el comprobante.
+
 ---
 ## 8. Plan de Pruebas (`CP-XX`) y Matriz de Trazabilidad
 
@@ -1509,14 +1554,17 @@ stateDiagram-v2
 | **CP-45** | Tickets en espera al Cierre Z | 1 ticket en espera | El Cierre Z avisa; el ticket aparece en `Q` en el turno siguiente. | Borde |
 | **CP-46** | Atajos capturados | Interfaz elegida en T-PC1-08 | Todas las teclas de la sección 5 llegan a la caja sin abrir menús ni diálogos del navegador o del escritorio. | Positivo |
 | **CP-47** | Cobro digital de cuenta corriente (PC-3) | Cliente con $8.000 en cargos no facturados | `Alt+W` con QR por $5.000 → Factura C por $5.000 con el CUIT de la cuenta; los cargos quedan marcados como facturados (FIFO). | Borde |
+| **CP-48** | Llega una transferencia a una cuenta automática | Cuenta con facturación automática activa | Una sola factura, aunque se consulte varias veces o se reinicie. | Positivo |
+| **CP-49** | Venta en caja por un cobro ya facturado | Cobro recibido ya facturado | Queda vinculada; no se emite otra. | Borde |
+| **CP-50** | Cuenta en pausa, ingreso propio y monto desde el tope | Cuenta con cobros recibidos | Nada se factura solo. | Negativo |
 
 ### 8.2 Matriz de Trazabilidad
 
 | Objetivo | Requisitos (`RF`) | Reglas (`RN`) | Especificación | Casos de Prueba |
 | :--- | :--- | :--- | :--- | :--- |
 | **OBJ-01** | RF-01 a 05, 26 a 33, 35, 39, 46, 47, 52, 60, 63, 67, 68, 76 | RN-06, 08, 13, 15, 20, 21, 22 | HU-01 a 04, HU-13, HU-15, HU-17, HU-18, HU-19 | CP-01 a 04, 16, 20, 25, 30, 31, 34, 37, 38, 40, 41, 45, 46 |
-| **OBJ-02** | RF-06, 07, 08, 31, 53, 77 | RN-03, 12, 14 | CU-01, CU-05, HU-16 | CP-05, 06, 21, 22, 36, 39 |
-| **OBJ-03** | RF-09, 10, 11, 38, 48, 54, 55, 70 | RN-01, 02, 04, 09, 10, 11, 16, 19 | CU-02, HU-08, HU-21 | CP-07 a 11, 23, 24, 28, 35, 47 |
+| **OBJ-02** | RF-06, 07, 08, 31, 53, 77, 80 | RN-03, 12, 14, 23 | CU-01, CU-05, HU-16 | CP-05, 06, 21, 22, 36, 39 |
+| **OBJ-03** | RF-09, 10, 11, 38, 48, 54, 55, 70, 81 | RN-01, 02, 04, 09, 10, 11, 16, 19, 23 | CU-02, HU-08, HU-21 | CP-07 a 11, 23, 24, 28, 35, 47 a 50 |
 | **OBJ-04** | RF-12, 13, 14, 34, 37, 40, 45, 49, 61, 62 | RN-18 | HU-05, HU-06, HU-11 | CP-12, 13, 26, 43 |
 | **OBJ-05** | RF-17, 18, 19, 36, 41, 43, 59, 65, 66, 72 | RN-05, 17 | HU-02, HU-12, HU-14, HU-20, CU-03 | CP-17, 32 |
 | **OBJ-06** | RF-15, 16, 23, 56, 57, 73, 79 | RN-18 | HU-09, HU-11, HU-22, CU-04 | CP-14, 27 |
@@ -1533,8 +1581,8 @@ stateDiagram-v2
 | Etapa | Requisitos | Criterio de cierre |
 | :--- | :--- | :--- |
 | **PC-1 Fundaciones y caja en efectivo** | RF-01, 02, 04 (ticket), 05, 06 (todos los medios; digitales en Manual), 07 (cuentas Manual), 12, 13, 15 (PC), 20, 21, 25 (local), 26 (Dueño con PIN), 27–31, 33–35, 37, 39, 40, 44, 46 (registro), 47, 49, 50, 53 (Manual), 59–69, 71, 74, 77 | Una semana registrando **todas** las ventas en el sistema nuevo (efectivo, fiado, tarjeta y Mercado Pago en modo Manual); arqueo diario sin diferencias atribuibles al sistema; restauración de backup probada en otra PC. |
-| **PC-2 Mercado Pago** | RF-06 (digitales integrados), 07 (tokens, sucursal y caja), 08, 53 (Point) | Prueba de concepto de transferencias documentada; 50 cobros QR seguidos sin intervención; ningún pago asociado a dos ventas. |
-| **PC-3 ARCA** | RF-04 (factura), 09, 10, 11, 38, 54, 55, 70 | 100 comprobantes en homologación con cortes de red simulados y cero duplicados; luego una semana en producción. |
+| **PC-2 Mercado Pago** | RF-06 (digitales integrados), 07 (tokens, sucursal y caja), 08, 53 (Point), 80 | Prueba de concepto de transferencias documentada; 50 cobros QR seguidos sin intervención; ningún pago asociado a dos ventas. |
+| **PC-3 ARCA** | RF-04 (factura), 09, 10, 11, 38, 54, 55, 70, 81 | 100 comprobantes en homologación con cortes de red simulados y cero duplicados; luego una semana en producción. |
 | **PC-4 Balanza, roles y continuidad** | RF-03, 25 (Drive), 26 (Cajero), 32, 58, 75, 76 | Dos semanas sin StarPOS. **Se apaga StarPOS.** |
 | **PC-5 Ofertas, analítica y costos** | RF-14, 16, 22, 41, 48, 51, 52, 56 (PC), 57 (PC), 72, 73 | Una oferta creada, aplicada en caja y publicada en menos de 5 minutos desde la PC; ≥ 50% del monto vendido con costo real. |
 | **PC-6 Compras inteligentes y control** | RF-17, 18, 19, 36, 43, 45, 46 (tablero), 53 (Payway) | Lista de reposición semanal generada en minutos; todos los RF de la fase PC cerrados: **versión PC completa**. |
@@ -1746,6 +1794,7 @@ Todos los valores son configurables desde la pantalla Configuración (cambio aud
 | Clientes y cuenta corriente | Alta, límite, movimientos, cobro, lista de deudores | PC-1 |
 | Caja: apertura, movimientos y cierres | Fondo fijo, retiros, ingresos, pagos a proveedores, arqueo ciego, X, Z | PC-1 |
 | Consultar ventas | Búsqueda, reimprimir, anular, NC | PC-1/PC-3 |
+| Cobros recibidos | Transferencias que entran sin venta, estado, facturar, "No es venta", pausa, NC | PC-2/PC-3 |
 | Productos | ABM, códigos, pesables/PLU, categorías y rubros, historial, aumento masivo, etiquetas | PC-1 |
 | Importador | Archivo, mapeo, vista previa, categorización IA, resumen | PC-1 |
 | Proveedores y compras | ABM de proveedores, carga manual de compras | PC-1 |

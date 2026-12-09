@@ -70,7 +70,7 @@ Antes de la primera prueba del frontend: `make frontend-deps` (y una vez `pnpm e
 - Módulos en `backend/internal/`: `shared`, `pos`, `catalogo`, `ofertas`, `pagos`, `fiscal`, `hardware`, `contabilidad`, `compras_ia`, `backups`.
 - El dominio no importa adaptadores. Cada sistema externo es un **puerto** (interfaz) con un adaptador real y uno falso: impresora, cajón, balanza, ARCA, Mercado Pago, terminal de tarjeta, API de códigos, LLM, Google Drive.
 - Los efectos posteriores a confirmar una venta (facturar, imprimir, auditar) van por el **outbox**: el evento se guarda en la misma transacción que la venta y lo procesan workers. El outbox entrega **al menos una vez**: cada manejador tiene que ser idempotente. Nunca llamar a ARCA o a la impresora dentro de la transacción de la venta.
-- Hay tres máquinas de estados explícitas (documento maestro 7.4): **venta**, **intento de cobro** y **comprobante fiscal**. El estado fiscal vive en cada comprobante, no en la venta. No agregar estados sin actualizar el diagrama (con aprobación).
+- Hay cuatro máquinas de estados explícitas (documento maestro 7.4): **venta**, **intento de cobro**, **comprobante fiscal** y **cobro recibido** (RN-23, propuesta 0017). El estado fiscal vive en cada comprobante, no en la venta. No agregar estados sin actualizar el diagrama (con aprobación).
 - Los modos de teclado y la detección del lector viven en el frontend (`frontend/src/teclado/`); el backend valida las reglas igual (por ejemplo, rechaza agregar ítems a una venta con un cobro abierto).
 
 ## Reglas que no se rompen

@@ -28,3 +28,4 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0014 | El aviso de falla al reimprimir desde `Alt+T` (RN-13) | aprobada y aplicada (2026-12-07) | T-PC1-22 |
 | 0015 | Líneas de cada devolución en el modelo de datos (7.2 `DEVOLUCION_ITEM`) | aprobada y aplicada (2026-12-07) | T-PC1-22 |
 | 0016 | Medios admitidos en `CUENTA_COBRO`, `CONCILIACION_LOTE`, `RN-21`/`RN-22` e impresos `11.1` para cuentas y lotes | aprobada y aplicada (2026-12-08) | T-PC1-23 |
+| 0017 | Cobros recibidos sin ticket: verlos y facturarlos (RF-80, RF-81, RN-23) | aprobada y aplicada (2026-12-08) | T-PC2-02 |

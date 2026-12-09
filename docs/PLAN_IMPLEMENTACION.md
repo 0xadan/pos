@@ -118,6 +118,8 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* con dos cobros abiertos en la misma cuenta hay un solo poller; al cerrar el cobro el poller se detiene.
 - [ ] **T-PC2-05 Transferencias automáticas.** Según la decisión 0002: búsqueda por monto exacto, ventana de RN-03, `UNIQUE` del pago (RN-12). Si la prueba de concepto falló, esta tarea se cancela y sigue el modo Manual.
   *Acepta:* CP-06 y CP-21.
+- [ ] **T-PC2-09 Cobros recibidos.** Pantalla y API de las transferencias que entran a las cuentas marcadas, sin venta, con consulta periódica mientras la PC está prendida (RF-80, RN-23 punto 1).
+  *Acepta:* una transferencia entrante aparece una sola vez; las salidas no aparecen; sin internet se ve lo ya traído y la hora de la última consulta (adaptador falso).
 - [ ] **T-PC2-06 MP Point.** Adaptador `TerminalTarjeta` para Point por API de Orders, con `Consultar` antes de reintentar (RF-53, RN-14).
   *Acepta:* CP-22 con el adaptador falso de Point.
 - [ ] **T-PC2-07 Aprobación manual y pagos mixtos digitales.** "Aprobar manualmente" (CU-01 Alternativo D), vínculo posterior del pago real sin duplicar, pagos mixtos con varios medios digitales.
@@ -145,6 +147,8 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* CP-10.
 - [ ] **T-PC3-09 Tope anual, proyección y recategorización.** Ventana de 12 meses, alertas 80/95%, CUIT sugerido, proyección, recordatorio en enero y julio (RF-11, RF-70, RN-02).
   *Acepta:* CP-09 y escenarios de HU-21.
+- [ ] **T-PC3-11 Facturación automática de cobros recibidos.** Activación y pausa por cuenta, estados de 7.4, vínculo con la venta sin facturar dos veces, "No es venta" y NC (RF-81, RN-23, RN-21).
+  *Acepta:* CP-48, CP-49 y CP-50.
 - [ ] **T-PC3-10 Homologación completa y paso a producción.** 100 comprobantes en homologación con cortes de red simulados; certificados de producción.
   *Acepta:* criterio de PC-3 (doc sección 9).
 
