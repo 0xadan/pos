@@ -1,6 +1,6 @@
 # Plan — T-PC3-03 Cola por CUIT + PV e idempotencia
 
-Estado: **v2 (tras abogado del diablo; esperando Parada 1 con Dueño delegado)**
+Estado: **v2.1 APROBADO por el Dueño delegado (2.ª consulta, con 5 cambios incorporados abajo)**
 
 ## Resumen (lo que ve el Dueño)
 Nada visible todavía. Queda la base de la facturación: cada comprobante guarda su número antes de pedirle el CAE a ARCA. Si la respuesta se pierde, primero se consulta a ARCA y se recupera el CAE, sin repetir números ni dejar huecos (CP-24). T-PC3-04 crea los comprobantes; esta tarea los emite. Se prueba con el ARCA falso, incluso con cortes y reinicios.
@@ -27,16 +27,16 @@ Nada visible todavía. Queda la base de la facturación: cada comprobante guarda
 
 ## Diseño
 - Todo en `fiscal`; `shared/outbox` sin cambios; `cmd/server` solo cablea. Puerto `dominio.WSFE` reutilizado (real y falso). Sin puerto nuevo.
-- Migración 0019: columnas de 7.2 (`id, venta_id, cobro_recibido_id, pago_id, cuit, punto_venta, tipo_cbte, numero, fecha_cbte, doc_tipo, doc_nro, condicion_iva_receptor, monto_centavos, cae, cae_vto, cbte_asociado_id, estado, entrega, intentos, request_xml, response_xml`) + `created_at`/`updated_at` + `error_codigo` TEXT NULL (`RECHAZO:<cód>`, `CONFLICTO_CAE`, `NUMERO_AJENO`, `PV_CAMBIADO`; nunca texto de ARCA; ADR 0039 y propuesta de sumarla a 7.2).
+- Migración 0019: columnas de 7.2 (`id, venta_id, cobro_recibido_id, pago_id, cuit, punto_venta, tipo_cbte, numero, fecha_cbte, doc_tipo, doc_nro, condicion_iva_receptor, monto_centavos, cae, cae_vto, cbte_asociado_id, estado, entrega, intentos, request_xml, response_xml`) + `created_at`/`updated_at` (SIN `error_codigo`: ver v2).
   - CHECK: exactamente uno de `venta_id`/`cobro_recibido_id`; `tipo_cbte IN (11,13)`; estados de 7.4; `monto_centavos > 0`.
   - `UNIQUE(cuit, punto_venta, tipo_cbte, numero) WHERE numero IS NOT NULL`; `UNIQUE(pago_id)` para tipo 11 no descartado.
   - Triggers: sin DELETE ni REPLACE; columnas de origen inmutables; `numero` solo NULL→N, o N→NULL si no hay CAE; `cae`/`cae_vto` inmutables una vez puestos; `FacturadaCAE` exige número y CAE; transiciones según el grafo completo de 7.4.
 - Estados: solo `PendienteCAE -> FacturadaCAE`.
 - `Emitir(id)` bajo candado en memoria por CUIT+PV:
-  0. Facturada o con `error_codigo` → no hace nada. PV del CUIT distinto del guardado → `PV_CAMBIADO`, no envía.
+  0. Facturada o `RechazadaARCA` → no hace nada. PV del CUIT distinto del guardado → `PV_CAMBIADO`, no envía.
   1. Sin número: si otro comprobante de la serie+tipo tiene número sin CAE → `ErrSerieOcupada` (a lo sumo un número en vuelo). Si no, `UltimoAutorizado`+1; transacción propia guarda `numero` y `fecha_cbte` (congelada).
   2. Con número guardado: `ConsultarComprobante` primero. Mismo contenido → adopta CAE → `FacturadaCAE`. Otro contenido → `CONFLICTO_CAE` (no adopta). No existe y `UltimoAutorizado` = número−1 → reenvía el MISMO número. Si ARCA ya lo superó → `NUMERO_AJENO` (incidente).
-  3. `SolicitarCAE`: aprobado → CAE+XML+`FacturadaCAE` en una transacción; `RechazoARCA` → `numero=NULL`, XML guardado, `error_codigo=RECHAZO:<cód>`, sin reintento; incierto/sin conexión/TA rechazado → conserva número, `intentos+1`, error para que el outbox reintente.
+  3. `SolicitarCAE`: aprobado → CAE+XML+`FacturadaCAE` en una transacción; `RechazoARCA` → `numero=NULL`, `fecha_cbte=NULL`, XML guardado, estado `RechazadaARCA`, sin reintento (ver v2.1 si hubo envío previo); incierto/sin conexión/TA rechazado → conserva número, `intentos+1`, error para que el outbox reintente.
   - ARCA nunca dentro de una transacción. Orden de candados fijo (serie, luego TA).
 - Outbox: `ComprobanteEmisionPedida`, `Politica{MaxIntentos: SinTope}`; incierto → error con espera exponencial; `ErrSerieOcupada` → `SeguirEn: 5s`; rechazo/incidente → PROCESADO. `ultimo_error` y logs con códigos y mensajes fijos. NO se conecta a `VentaConfirmada` (T-PC3-04).
 - API y frontend: sin cambios.
@@ -74,7 +74,7 @@ ADR 0039. Propuesta al maestro: sumar `error_codigo` a 7.2 (solo se propone). Si
 alcance, verificador, fiscal, datos, pagos, seguridad, pruebas (riesgo alto). Parada 1: Dueño delegado + abogado del diablo.
 
 ## Fuera de alcance
-Crear comprobantes desde `VentaConfirmada`, RN-01/04, tecla `C`, RN-16 (T-PC3-04); validaciones al abrir cobro (05); impresión/QR (06); NC (07); `RechazadaARCA`/`Descartado`, reintento manual, alertas, RF-75 (08); tope (09); homologación 100 (10); cobros recibidos (11); endpoints HTTP.
+Crear comprobantes desde `VentaConfirmada`, RN-01/04, tecla `C`, RN-16 (T-PC3-04); validaciones al abrir cobro (05); impresión/QR (06); NC (07); reintento/`Descartado`, reintento manual, alertas, RF-75 (08); tope (09); homologación 100 (10); cobros recibidos (11); endpoints HTTP.
 
 ## Riesgos
 - Si el Dueño usa el mismo PV que la web de ARCA, choca la numeración (`NUMERO_AJENO`): recomendar PV exclusivo (avisar en T-PC3-10).
@@ -90,3 +90,10 @@ Crear comprobantes desde `VentaConfirmada`, RN-01/04, tecla `C`, RN-16 (T-PC3-04
 5. **Trigger de `numero` N→NULL** solo si el mismo UPDATE pasa el estado a `RechazadaARCA` (con `fecha_cbte` en NULL). Índice único parcial `(cuit, punto_venta, tipo_cbte) WHERE numero IS NOT NULL AND cae IS NULL AND estado='PendienteCAE'` impone "a lo sumo un número en vuelo" en la base.
 6. **Instancia única:** se documenta en el ADR 0039 que la garantía es el UNIQUE y el índice anterior (la base, no la memoria); además `cmd/server` ya escucha en un puerto fijo (127.0.0.1) y un segundo proceso no arranca; se agrega una prueba de dos `Emisor` sobre la misma base que muestra que la red de seguridad de la base impide duplicar.
 7. **Alcance de tabla:** el `UNIQUE(pago_id)` para tipo 11 y el grafo completo de 7.4 en los triggers quedan como red de seguridad de datos (no política: T-PC3-04 sigue creando comprobantes); `TestComprobanteFiscal_UnPagoUnaFactura` cita RN-04 solo como restricción de datos. Decisión explícita para la Parada 1.
+
+## v2.1 — Cambios del Dueño delegado (2.ª consulta; mandan sobre v2)
+1. **CHECK de origen** en 0019: no ambos `venta_id` y `cobro_recibido_id` a la vez, y al menos uno de `venta_id`, `cobro_recibido_id` o `pago_id` (un cobro digital de cuenta corriente es un `pago` sin venta, CP-47/T-PC3-04). Con prueba.
+2. **Sin fila en `LOG_AUDITORIA`** para incidentes (no están en RN-21; sumarlas exige propuesta). Alcanza con el código fijo en `ultimo_error` del outbox y `slog` (sin texto de ARCA).
+3. **Rechazo con `intentos>0`** (reemplaza el punto 2 de v2): tras el rechazo se consulta; existe con el mismo contenido → adopta el CAE; no existe y `UltimoAutorizado` = N−1 → rechazo real: `RechazadaARCA` y libera número y fecha; cualquier otro caso → incierto (conserva número). `TestEmitir_RechazoEnReenvioConsultaAntesDeLiberar` cubre las tres ramas.
+4. **Resolución de incidentes (serie bloqueada):** pendiente del Dueño; propuesta a redactar en T-PC3-08. Se anota en el ADR 0039 y en `AUTONOMO.md`.
+5. El texto viejo con `error_codigo` queda reemplazado por v2/v2.1.
