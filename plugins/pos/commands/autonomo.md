@@ -22,7 +22,7 @@ Autorización del Dueño (2026-12-11): trabajar sin él "hasta donde diga", con 
 2. **Corrección o cierre de etapa en curso:** si existe `docs/tareas/CIERRE-<etapa>.md` o `AUDITORIA-<etapa>.md` sin tag `etapa-<etapa>` y con hallazgos `BLOQUEANTE`/`IMPORTANTE` sin corregir → la próxima corrección (flujo `corregir`, sección 3).
 3. **Etapa terminada sin cerrar:** si una etapa **desde PC-2** tiene todas sus tareas tildadas (o `cerrada salvo [Persona]`) y no tiene tag `etapa-<etapa en minúsculas>` (ej. `etapa-pc-2`) → flujo `cierre-etapa` de esa etapa. PC-1 se cerró antes de la auditoría por etapa: no se audita en modo autónomo salvo que el Dueño lo pida.
 4. Si hay un registro abierto en `docs/tareas/<ID>/ESTADO.md` (fase distinta de `cerrada` y de `cerrada salvo [Persona]`), retomalo (flujo `retomar`).
-5. Si no, la primera tarea no tildada del plan. Si está después del límite en el orden del plan → paso 6.
+5. Si no, la primera tarea no tildada del plan que **no esté en `AUTONOMO.md` → "Bloqueadas"** y cuyas dependencias no estén bloqueadas. Si no queda ninguna hasta el límite (o la primera está después del límite en el orden del plan) → paso 6.
 6. **Límite y fin de etapa:** si la tarea límite es la última de su etapa, el loop no termina al cerrarla: hace también el `cierre-etapa` de esa etapa (con sus correcciones) y recién ahí va al paso 6.
 4. Dependencias: una tarea anterior `cerrada salvo [Persona]` cuenta como hecha, **salvo** que la tarea nueva necesite el resultado de ese paso (por ejemplo una medición o un criterio de etapa). Si hay duda, preguntale al Dueño delegado.
 
@@ -48,8 +48,8 @@ Seguí el flujo `tarea` (`.agents/ORQUESTADOR.md`, F0 a F7) en **modo A**, con e
   - Al cerrar, anotá la tarea en `AUTONOMO.md` → "Para revisar" con la marca `riesgo alto` y, en una línea, qué decidió el Dueño delegado.
 - **Fin de etapa:** lo dispara el paso 1 (etapa con todo tildado y sin tag), no la memoria de la iteración anterior. `cierre-etapa` corre con el Dueño delegado en lugar del Dueño. Los hallazgos `BLOQUEANTE` e `IMPORTANTE` de la auditoría se corrigen con el flujo `corregir`, **una corrección por iteración**, en `corregir/<etapa>-<n>`, con commit `T-<etapa>-NN: corrige …` (ID de la tarea que originó el problema) y el mismo merge `--no-ff` a `main` del cierre. Al corregir cada hallazgo, marcalo como corregido en `AUDITORIA-<etapa>.md`. Cuando no quedan pendientes, la iteración siguiente vuelve a `cierre-etapa` para confirmar y poner el tag.
 - **Ideas nuevas:** no se proponen requisitos nuevos (alcance congelado, `.agents/ORQUESTADOR.md` §8): se anotan en `docs/ideas.md`.
-- **Motivos B, D, E, F y G** (sección 8 del orquestador) → paso 5. Para G, antes escribí la propuesta en `docs/propuestas/` (flujo `proponer-cambio`).
-- **Pasos `[Persona]`:** hacé todo lo automatizable, cerrá como `cerrada salvo [Persona]` (sin tildar) y anotá en `AUTONOMO.md` → "Para el Dueño" qué tiene que hacer y cómo (flujo `persona`).
+- **Motivos B, D, F y G** (sección 8 del orquestador) → paso 5 (bloquea esa tarea; el loop sigue con otra). Para G, antes escribí la propuesta en `docs/propuestas/` (flujo `proponer-cambio`).
+- **Motivo E y pasos `[Persona]` (credenciales, certificados o servicios reales) no frenan nada.** Nunca uses ni pidas ARCA de producción, tokens reales de Mercado Pago, la impresora real ni certificados de producción. Hacé **todo lo automatizable** con adaptadores falsos o `httptest` y cerrá la tarea como `cerrada salvo [Persona]` (sin tildar). Ejemplo, T-PC3-10: los 100 comprobantes con cortes de red simulados contra un WSFE falso con las mismas reglas de idempotencia, más el comando o guion que el Dueño correrá contra homologación real y la lista de pasos para los certificados de producción. En `AUTONOMO.md` → "Para el Dueño" anotá qué tiene que hacer y cómo (flujo `persona`). Después seguí con la próxima tarea.
 - **Cierre (F7), con `APROBADO`:**
   1. Tildá la tarea en el plan (salvo `[Persona]` pendiente), `git add` de lo de la tarea y `git commit` en `tarea/<ID>` con el mensaje de `06-cierre.md`.
   2. `git switch main && git merge --no-ff tarea/<ID> -m "Merge <ID>: <título corto>"` y `git branch -d tarea/<ID>`.
@@ -62,15 +62,18 @@ Lanzá un subagente `general-purpose` con `model: "fable"` y un prompt nuevo (si
 
 > Sos el **Dueño delegado** del POS (lee `CLAUDE.md`). El Dueño real duerme y te autorizó a aprobar en su lugar. Solo leés; no editás nada. Tarea `<ID>`, registro en `docs/tareas/<ID>/`. Te toca: `<plan | cierre | elegir entre opciones>`.
 > - **Plan:** leé la entrada de la tarea en `docs/PLAN_IMPLEMENTACION.md`, `01-analisis.md`, `02-plan.md` y las secciones del maestro (`docs/analisis-funcional.md`) que citan. Aprobá solo si hace exactamente lo que pide la tarea (ni más ni menos), cada escenario `@<etapa>` y CP en alcance tiene prueba, respeta las reglas de `CLAUDE.md` (centavos, idempotencia, outbox, secretos, auditoría, offline, interfaz gráfica, ADR 0028) y no inventa requisitos.
-> - **Cierre:** leé `03`–`06`, `git diff --stat <commit-base>` y lo que haga falta del diff. Aprobá solo si `05-verificacion.md` muestra `make test`, `make lint` (y `make test-e2e` si toca la caja) en verde con números, sin bloqueantes ni importantes abiertos en `04-revision.md`, con `CHANGELOG` actualizado y sin el maestro tocado. Comprobá por tu cuenta al menos una afirmación de la evidencia.
+> - **Cierre:** leé `03`–`06`, `git diff --stat <commit-base>` y lo que haga falta del diff. Aprobá solo si `05-verificacion.md` muestra `make test`, `make lint` (y `make test-e2e` si toca la caja) en verde con números, sin bloqueantes ni importantes abiertos en `04-revision.md`, con `CHANGELOG` actualizado y sin el maestro tocado. Comprobá por tu cuenta al menos una afirmación de la evidencia. Si la tarea cierra como `cerrada salvo [Persona]`, aprobá solo si lo automatizable está completo y lo pendiente es únicamente lo que exige credenciales o servicios reales.
 > - **Elegir:** elegí la opción más conservadora y compatible con el maestro; si ninguna lo es sin cambiar el maestro, `PARAR`.
 > Respondé en ≤ 20 líneas: `VEREDICTO: APROBADO | CAMBIOS | PARAR`, el motivo con los IDs y la regla que citás y, si es `CAMBIOS`, la lista concreta. Ante una duda real de negocio que el Dueño vería, `PARAR`: es mejor frenar que inventar.
 
-## 5. Parar sin el Dueño
-1. `ESTADO.md` de la tarea: fase, motivo y la pregunta exacta, con opciones.
-2. `AUTONOMO.md`: fila en la bitácora y la pregunta en "Para el Dueño".
-3. Dejá el trabajo commiteado en `tarea/<ID>` con un commit `<ID>: avance parcial (F<n>)` si hay cambios. No lo mergees.
-4. Paso 6.
+## 5. Bloquear la tarea y seguir (no se termina el loop)
+Un bloqueo frena **esa tarea**, no la noche.
+1. `ESTADO.md` de la tarea: fase, motivo y la pregunta exacta, con opciones (y cuál tomarías vos).
+2. Commit parcial en su rama: `<ID>: avance parcial (F<n>)` si hay cambios. No se mergea.
+3. `git switch main`. En `AUTONOMO.md`: la pregunta en "Para el Dueño" y una fila en "Bloqueadas" (ID, motivo, rama). Commit en `main`: `Docs: <ID> bloqueada (motivo <letra>)`.
+4. Paso 7: la próxima iteración salta las bloqueadas y las tareas que dependan de ellas (si en F0 el analista detecta que depende de una bloqueada, también se bloquea con motivo B) y sigue con la siguiente del plan hasta el límite.
+
+El loop **termina** (paso 6) solo si: no queda tarea elegible hasta el límite; hay 3 tareas bloqueadas seguidas (algo sistémico); `make test` falla en `main` sin tocar nada; o el árbol está sucio sin que se sepa por qué (motivo F).
 
 ## 6. Terminar
 1. Escribí en `AUTONOMO.md` → "Resumen" (tareas cerradas, paradas, qué revisar a la mañana) y poné `Estado` en `TERMINADO` (salvo que ya diga `PARAR`). Commit en `main`: `Docs: resumen del modo autónomo`.
