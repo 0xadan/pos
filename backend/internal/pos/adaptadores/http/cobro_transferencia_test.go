@@ -209,7 +209,7 @@ func TestRutasTransferencia_HTTP(t *testing.T) {
 
 	escanear()
 	quiero("POST", rutaT, `{}`, 400, "")
-	quiero("POST", rutaT, cuerpo(cuentaMP, 100), 400, "") // solo por el total
+	quiero("POST", rutaT, cuerpo(cuentaMP, 495_001), 400, "") // T-PC2-07: el parcial vale; no más que el restante
 	if c, _, _ := llamar("POST", rutaT, cuerpo(cuentaSinToken, 495_000)); c < 400 || c >= 500 {
 		t.Errorf("cuenta sin token = %d; quiero un 4xx", c)
 	}

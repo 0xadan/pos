@@ -279,11 +279,14 @@ func pagosPendientes(ctx context.Context, q db.Ejecutor, extra string, arg int64
 	return out, filas.Err()
 }
 
-// cobrosSinVinculo lista los cobros Recibido o ARevisar de la cuenta sin pago.
+// cobrosSinVinculo lista los cobros Recibido o ARevisar de la cuenta sin pago y fuera de un
+// tramo integrado ya aprobado (ese pago es de su venta, RN-12).
 func (r *Repositorio) cobrosSinVinculo(ctx context.Context, q db.Ejecutor, cuentaID int64) ([]dominio.CobroRecibido, error) {
 	filas, err := q.QueryContext(ctx, `SELECT `+columnasCobroRecibido+`
 		FROM cobro_recibido cr JOIN cuenta_cobro cc ON cc.id = cr.cuenta_cobro_id
 		WHERE cr.cuenta_cobro_id = ? AND cr.pago_id IS NULL AND cr.estado IN ('Recibido', 'ARevisar')
+		AND NOT EXISTS (SELECT 1 FROM intento_cobro i WHERE i.estado = 'Aprobado'
+			AND json_extract(i.respuesta_json, '$.id_externo') = cr.id_externo)
 		ORDER BY cr.id`, cuentaID)
 	if err != nil {
 		return nil, fmt.Errorf("listar cobros sin vínculo: %w", err)

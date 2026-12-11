@@ -8,12 +8,14 @@ package servicio_test
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
 
 	"pos/backend/internal/contabilidad/dominio"
 	"pos/backend/internal/contabilidad/servicio"
+	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
 )
 
@@ -460,5 +462,57 @@ func TestReimprimirCierre_F6(t *testing.T) {
 	}
 	if s := e.turno(ultimo); *s.Contado != *congelado.Contado || *s.Cierre != *congelado.Cierre {
 		t.Fatal("la reimpresión tocó caja_turno")
+	}
+}
+
+// RF-06, RF-33, 7.4 (T-PC2-07, tanda 2b): una venta EsperandoPago con un tramo ya cobrado (intento Aprobado)
+// bloquea el Z con su propio mensaje (cómo seguir); sin tramo cobrado sigue el mensaje de siempre.
+func TestCobroParcial_BloqueosYMensajes_CierreZ(t *testing.T) {
+	const parcial = "Hay una venta con una parte ya cobrada. Cobrá el resto en la caja antes de cerrar; si corresponde, después hacé la devolución desde Consultar ventas."
+	const comun = "Cobrá, cancelá o poné en espera el ticket antes de cerrar."
+	// intento inserta un intento de cobro QR de la venta ($1.000 de $1.500) con foreign keys apagadas:
+	// contabilidad no conoce cuentas de cobro (mismo criterio que con los proveedores).
+	intento := func(e *entornoCaja, venta int64, numero int, estado string) {
+		t.Helper()
+		e.exec("PRAGMA foreign_keys = OFF")
+		f := e.ahoraMs()
+		e.exec(`INSERT INTO intento_cobro (venta_id, numero, medio, cuenta_cobro_id, monto_centavos, idempotency_key, external_reference,
+			estado, vence_en, imprimir, created_at) VALUES (?, ?, 'QR', ?, 100000, ?, ?, ?, ?, 0, ?)`,
+			venta, numero, 70+numero, fmt.Sprintf("clave-%d-%d", venta, numero), fmt.Sprintf("venta-%d-%d", venta, numero), estado,
+			db.Fecha(f.Add(10*time.Minute)), db.Fecha(f))
+	}
+	casos := []struct {
+		nombre   string
+		intentos []string // estados, por número de intento
+		quiero   string
+	}{
+		{"tramo Aprobado y nada abierto", []string{"Aprobado"}, parcial},
+		{"tramo Aprobado y otro tramo abierto", []string{"Aprobado", "EsperandoPago"}, parcial},
+		{"tramo Aprobado y otro vencido", []string{"Aprobado", "Vencido"}, parcial},
+		{"solo un cobro abierto, nada aprobado", []string{"EsperandoPago"}, comun},
+		{"solo un intento vencido", []string{"Vencido"}, comun},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			e := nuevaCaja(t)
+			tu := e.abrir(2_000_000)
+			v := e.venta(tu.ID, 150_000, "EsperandoPago")
+			e.item(v, false)
+			for i, estado := range c.intentos {
+				intento(e, v, i+1, estado)
+			}
+			antes := e.totalFilas()
+			_, err := e.svc.CerrarZ(conCaja(t), 2_000_000, 2_000_000)
+			var x *dominio.Error
+			if !errors.As(err, &x) || x.Mensaje != c.quiero {
+				t.Fatalf("CerrarZ = %v; quiero el mensaje «%s»", err, c.quiero)
+			}
+			if c.quiero == parcial && x.Codigo == dominio.ErrTicketEnCurso.Codigo {
+				t.Errorf("código = %s; el mensaje de la parte cobrada necesita uno propio", x.Codigo)
+			}
+			if s := e.turno(tu.ID); s.Estado != "ABIERTO" || e.totalFilas() != antes {
+				t.Fatalf("turno = %+v, filas %v (antes %v); el rechazo no toca nada", s, e.totalFilas(), antes)
+			}
+		})
 	}
 }

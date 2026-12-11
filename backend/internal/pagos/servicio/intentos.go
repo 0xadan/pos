@@ -149,6 +149,11 @@ func (s *Servicio) UltimoIntento(ctx context.Context, q db.Ejecutor, ventaID int
 	return s.repo.UltimoIntento(ctx, q, ventaID)
 }
 
+// IntentosDeVenta devuelve los intentos de la venta, por número.
+func (s *Servicio) IntentosDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) ([]dominio.IntentoCobro, error) {
+	return s.repo.IntentosDeVenta(ctx, q, ventaID)
+}
+
 // CambiarIntento pasa el intento de desde a hacia (iguales: solo anota la
 // orden o la respuesta).
 func (s *Servicio) CambiarIntento(ctx context.Context, tx db.Ejecutor, id int64, desde, hacia dominio.EstadoIntento, ordenID, respuesta string) error {

@@ -1538,3 +1538,127 @@ func TestCobroManual_CuentaMPSinInternet_RF77_CP39(t *testing.T) {
 		})
 	}
 }
+
+// RF-06, RF-33, 7.4 (T-PC2-07, tanda 2b): con un tramo ya cobrado (Aprobado) o un pago de Mercado Pago
+// llegado y sin cerrar (D6), la caja no deja editar, quitar ítems, pausar ni cancelar, y explica cómo seguir.
+func TestCobroParcial_BloqueosYMensajes(t *testing.T) {
+	type accion struct {
+		nombre string
+		hacer  func(e *entornoQR, v dominio.Venta) error
+	}
+	acciones := []accion{
+		{"escanear", func(e *entornoQR, _ dominio.Venta) error {
+			_, err := e.pos.EscanearCodigo(conCaja(e.t), servicio.EscanearPedido{Codigo: "7791111111111", Origen: dominio.OrigenLector, Multiplicador: 1})
+			return err
+		}},
+		{"quitar ítem (Supr)", func(e *entornoQR, v dominio.Venta) error {
+			_, err := e.pos.SuprimirItem(conCaja(e.t), v.Items[0].ID)
+			return err
+		}},
+		{"pausar", func(e *entornoQR, _ dominio.Venta) error {
+			_, err := e.pos.PausarTicketEnCurso(conCaja(e.t))
+			return err
+		}},
+		{"cancelar (F11)", func(e *entornoQR, _ dominio.Venta) error {
+			_, err := e.pos.CancelarTicket(conCaja(e.t), "se fue")
+			return err
+		}},
+	}
+	intacta := func(e *entornoQR, v dominio.Venta, estados string) {
+		e.t.Helper()
+		e.quieroEstados(v.ID, estados)
+		if e.contar("SELECT count(*) FROM venta") != 1 || e.contar("SELECT sum(cantidad_milesimas) FROM item_venta") != 1000 ||
+			e.contar("SELECT count(*) FROM item_venta WHERE devuelto_milesimas > 0") != 0 {
+			e.t.Fatal("el ticket cambió o se abrió otro")
+		}
+	}
+
+	t.Run("tramo Aprobado: cobro_parcial con el mensaje exacto", func(t *testing.T) {
+		e := nuevoEntornoQR(t)
+		v := e.escanear("7791111111111", 1)
+		e.iniciarQR(e.cuenta, 300_000)
+		e.aprobarTramo("PAY1")
+		e.quieroEstados(v.ID, "EsperandoPago/Aprobado")
+		for _, a := range acciones {
+			err := a.hacer(e, v)
+			if codigoPos(err) != "cobro_parcial" || mensajePos(err) != msjCobroParcial {
+				t.Errorf("%s: err = %v; quiero cobro_parcial «%s»", a.nombre, err, msjCobroParcial)
+			}
+		}
+		intacta(e, v, "EsperandoPago/Aprobado")
+		e.sinPagos()
+	})
+
+	t.Run("tramo Aprobado: se asigna cliente y el resto se cierra con Fiado (Nota 3)", func(t *testing.T) {
+		e := nuevoEntornoQR(t)
+		cli := e.crearCliente("Rosa Díaz", 1_000_000, 0)
+		v := e.escanear("7791111111111", 1)
+		e.iniciarQR(e.cuenta, 300_000)
+		e.aprobarTramo("PAY1")
+		if _, err := e.pos.AsignarCliente(conCaja(t), &cli); err != nil {
+			t.Fatalf("asignar cliente con un tramo Aprobado: %v", err)
+		}
+		res := e.cobrar(dominio.TramoCobro{Medio: dominio.MedioFiado, MontoCentavos: 195_000})
+		if res.Venta.Estado != dominio.VentaConfirmada {
+			t.Fatalf("venta = %+v", res.Venta)
+		}
+		e.quieroEstados(v.ID, "Confirmada/Aprobado")
+		if e.contar("SELECT count(*) FROM pago WHERE medio = 'QR' AND monto_centavos = 300000 AND id_externo = 'mp:PAY1'") != 1 ||
+			e.contar("SELECT count(*) FROM pago WHERE medio = 'FIADO' AND monto_centavos = 195000") != 1 || e.contar("SELECT count(*) FROM pago") != 2 {
+			t.Fatal("tienen que ser 2 PAGO: QR integrado + Fiado")
+		}
+		if e.contar("SELECT count(*) FROM movimiento_cc WHERE venta_id = ? AND monto_centavos = 195000", v.ID) != 1 {
+			t.Fatal("el cargo de cuenta corriente tiene que ser por el restante")
+		}
+	})
+
+	t.Run("pago de MP llegado sin cerrar (D6): pago_sin_cerrar con el monto", func(t *testing.T) {
+		e := nuevoEntornoQR(t)
+		v, _ := e.vender()
+		e.sinRespuesta()
+		e.vuelveMP("processed")
+		e.seguir()
+		e.quieroEstados(v.ID, "EnCurso/Timeout")
+		for _, a := range acciones {
+			err := a.hacer(e, v)
+			if codigoPos(err) != "pago_sin_cerrar" || mensajePos(err) != msjPagoSinCerrar4950 {
+				t.Errorf("%s: err = %v; quiero pago_sin_cerrar «%s»", a.nombre, err, msjPagoSinCerrar4950)
+			}
+		}
+		intacta(e, v, "EnCurso/Timeout")
+		e.sinPagos()
+	})
+
+	t.Run("Timeout pasado a mano sin pago llegado: la venta se edita igual (hoy)", func(t *testing.T) {
+		e := nuevoEntornoQR(t)
+		v, _ := e.vender()
+		e.sinRespuesta()
+		if _, err := e.pos.SuprimirItem(conCaja(t), v.Items[0].ID); err != nil {
+			t.Fatalf("Supr con un Timeout sin pago: %v", err)
+		}
+	})
+
+	t.Run("si falla el 2.º tramo la venta sigue EsperandoPago y se cierra con el resto", func(t *testing.T) {
+		e := nuevoEntornoQR(t)
+		cuentaB := e.segundaCuentaQR("MP B", "almacen.b")
+		v := e.escanear("7791111111111", 1)
+		e.iniciarQR(e.cuenta, 300_000)
+		e.aprobarTramo("PAY1")
+		e.mp.fijar(func() { e.mp.status = "created" })
+		e.iniciarQR(cuentaB, 195_000)
+		e.mp.fijar(func() { e.mp.status = "expired" })
+		e.seguir()
+		e.quieroEstados(v.ID, "EsperandoPago/Vencido") // no vuelve a EnCurso: hay un tramo cobrado
+		e.sinPagos()
+		for _, a := range acciones {
+			if err := a.hacer(e, v); codigoPos(err) != "cobro_parcial" {
+				t.Errorf("%s con el 2.º tramo vencido: err = %v; quiero cobro_parcial", a.nombre, err)
+			}
+		}
+		e.cobrar(dominio.TramoCobro{Medio: dominio.MedioEfectivo, MontoCentavos: 195_000, EfectivoRecibidoCentavos: cent(195_000)})
+		if e.contar("SELECT count(*) FROM pago") != 2 || e.contar("SELECT count(*) FROM pago WHERE medio = 'QR' AND id_externo = 'mp:PAY1'") != 1 ||
+			e.contar("SELECT count(*) FROM outbox") != 1 {
+			t.Fatal("tienen que ser 2 PAGO (QR + Efectivo) y 1 evento; el tramo vencido no cuenta")
+		}
+	})
+}

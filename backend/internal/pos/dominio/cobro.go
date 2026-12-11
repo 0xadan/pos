@@ -148,6 +148,59 @@ func ValidarCobroRestante(v *Venta, previos []TramoPrevio, tramos []TramoCobro, 
 	return validarCobroTramos(v, VentaEsperandoPago, previos, tramos, fiadoEnabled, cuentas)
 }
 
+// ValidarTramoIntegrado valida un tramo integrado (QR, Transferencia o Point) que cubre una
+// parte de lo que falta cobrar: la venta está EnCurso o EsperandoPago con tramos ya cobrados.
+// El monto es el importe base (en Point, sin el recargo por cuotas). No repite (medio, cuenta)
+// y no pasa de 5 pagos por venta (RF-06, RF-08, RF-53, RN-04).
+func ValidarTramoIntegrado(v *Venta, previos []TramoPrevio, tramo TramoCobro, cuentas map[int64]CuentaCobro) error {
+	if v == nil {
+		return ErrTicketVacioCobro
+	}
+	if v.Estado != VentaEnCurso && v.Estado != VentaEsperandoPago {
+		return ErrTransicionInvalida
+	}
+	if !v.TieneItemsActivos() {
+		return ErrTicketVacioCobro
+	}
+	if v.TotalFinalCentavos <= 0 || v.TotalFinalCentavos > dinero.MaxImporteCentavos {
+		return DatosInvalidos("El total del ticket no es válido para cobrar.")
+	}
+	switch tramo.Medio {
+	case MedioQR, MedioTransferencia, MedioTarjeta:
+	default:
+		return DatosInvalidos("Ese medio de pago no está habilitado.")
+	}
+	if tramo.MontoCentavos <= 0 || tramo.MontoCentavos > dinero.MaxImporteCentavos {
+		return DatosInvalidos("El monto de cada pago tiene que ser mayor a $0 y hasta $100.000.000.")
+	}
+	cuentaID, err := validarCuentaManual(tramo.CuentaCobroID, tramo.Medio, cuentas)
+	if err != nil {
+		return err
+	}
+	restante := v.TotalFinalCentavos
+	cantidad := 1
+	for _, p := range previos {
+		if p.PasadoManual {
+			continue
+		}
+		restante -= p.MontoCentavos
+		cantidad++
+		if p.Medio == tramo.Medio && p.CuentaCobroID == cuentaID {
+			return DatosInvalidos("No podés repetir el mismo medio con la misma cuenta.")
+		}
+	}
+	if restante <= 0 {
+		return DatosInvalidos("Esta venta ya no tiene saldo para cobrar.")
+	}
+	if cantidad > MaxTramosCobro {
+		return DatosInvalidos("Podés usar hasta 5 pagos por venta.")
+	}
+	if tramo.MontoCentavos > restante {
+		return DatosInvalidos("El monto no puede ser mayor a lo que falta cobrar.")
+	}
+	return nil
+}
+
 func validarCobroTramos(v *Venta, estado EstadoVenta, previos []TramoPrevio, tramos []TramoCobro, fiadoEnabled bool, cuentas map[int64]CuentaCobro) (ResumenCobro, error) {
 	if v == nil {
 		return ResumenCobro{}, ErrTicketVacioCobro

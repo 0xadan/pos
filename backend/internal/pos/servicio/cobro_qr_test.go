@@ -328,8 +328,10 @@ func TestCobroQR_Aprobado_CP05(t *testing.T) {
 
 func TestCobroQR_NoArranca_RF08(t *testing.T) {
 	casos := map[string]func(*entornoQR, *servicio.PedidoCobroQR){
-		"flag apagado":  func(e *entornoQR, _ *servicio.PedidoCobroQR) { e.cfg.Integrado = false },
-		"monto parcial": func(_ *entornoQR, p *servicio.PedidoCobroQR) { p.MontoCentavos-- },
+		"flag apagado": func(e *entornoQR, _ *servicio.PedidoCobroQR) { e.cfg.Integrado = false },
+		// T-PC2-07: el parcial ya vale (monto <= restante); lo que no vale es pasarse del total o pedir cero.
+		"monto mayor al restante": func(_ *entornoQR, p *servicio.PedidoCobroQR) { p.MontoCentavos++ },
+		"monto cero":              func(_ *entornoQR, p *servicio.PedidoCobroQR) { p.MontoCentavos = 0 },
 		"cuenta sin caja": func(e *entornoQR, _ *servicio.PedidoCobroQR) {
 			_, _ = e.base.Escritor().Exec("UPDATE cuenta_cobro SET mp_external_pos_id = NULL")
 		},
@@ -664,17 +666,15 @@ func TestCobroQR_PasarAManual_RF77(t *testing.T) {
 		e.reiniciar()
 		e.seguir()
 		quiero()
-		if _, err := e.pos.PausarTicketEnCurso(conCaja(t)); err != nil {
-			t.Fatal(err)
+		// T-PC2-07 (cambia): con el pago ya llegado (D6) la venta no se pausa; antes se podía.
+		if _, err := e.pos.PausarTicketEnCurso(conCaja(t)); codigoPos(err) != "pago_sin_cerrar" {
+			t.Fatalf("pausar con D6 = %v; quiero pago_sin_cerrar", err)
 		}
 		e.seguir()
 		quiero()
 		av := e.avisos.de("cobro_qr_pagado")
 		if len(av) != 1 || av[0]["venta_id"] != float64(v.ID) || av[0]["monto_centavos"] != float64(totalQR) {
 			t.Fatalf("avisos = %v", av)
-		}
-		if _, err := e.pos.RetomarTicketEnEspera(conCaja(t), v.ID); err != nil {
-			t.Fatal(err)
 		}
 		cobrar(e, dominio.TramoCobro{Medio: dominio.MedioQR, MontoCentavos: totalQR, CuentaCobroID: &e.cuenta})
 		e.seguir()
@@ -789,4 +789,267 @@ func TestPoller_Intento2_ReferenciaYClaveNuevas_CP36(t *testing.T) {
 	if fmt.Sprintf("venta-%d-1", v.ID) != a.ReferenciaExterna || fmt.Sprintf("venta-%d-2", v.ID) != b.ReferenciaExterna {
 		t.Errorf("referencias = %q y %q; quiero venta-%d-1 y venta-%d-2", a.ReferenciaExterna, b.ReferenciaExterna, v.ID, v.ID)
 	}
+}
+
+// ---------------------------------------------------------------------------
+// T-PC2-07, tanda 2b: tramos parciales integrados, mixtos y pasado a mano.
+//
+// API nueva (de menor cambio): los mismos IniciarCobro{QR,Transferencia,Point}
+// aceptan un monto <= restante de la venta (sin símbolos nuevos). Códigos de
+// error nuevos: "cobro_parcial", "pago_sin_cerrar", "intento_sin_resolver".
+// ---------------------------------------------------------------------------
+
+const (
+	msjCobroParcial = "Ya se cobró una parte de esta venta. Cobrá el resto (efectivo, a mano u otro medio); " +
+		"si el cliente no sigue, cerrala y hacé la devolución desde Consultar ventas."
+	msjPagoSinCerrar4950 = "El cliente ya pagó $4.950 por Mercado Pago. Cobrá esta venta con esa cuenta para cerrarla " +
+		"(el pago se vincula solo); no la canceles ni la cambies."
+)
+
+// segundaCuentaQR es otra cuenta MP con QR (usuario 9) en la misma caja falsa.
+func (e *entornoQR) segundaCuentaQR(nombre, alias string) int64 {
+	e.t.Helper()
+	ctx, pinD := conCaja(e.t), registro.Secreto(pinDuenoPrueba)
+	c, err := e.pagos.CrearCuenta(ctx, pagosdominio.DatosCuentaCobro{CUIT: "20123456786", Tipo: pagosdominio.TipoCuentaManual,
+		Nombre: nombre, Alias: &alias, AdmiteQR: true}, pinD)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if _, err := e.pagos.ConectarMP(ctx, c.ID, "TEST-usuario-9-qrb", pinD); err != nil {
+		e.t.Fatal(err)
+	}
+	if _, err := e.pagos.ElegirCajaMP(ctx, c.ID, "S1", "CAJA1", pinD); err != nil {
+		e.t.Fatal(err)
+	}
+	return c.ID
+}
+
+// tramoQR inicia un QR parcial por monto y devuelve el cobro.
+func (e *entornoQR) iniciarQR(cuenta int64, monto int64) servicio.CobroQR {
+	e.t.Helper()
+	c, err := e.pos.IniciarCobroQR(conCaja(e.t), servicio.PedidoCobroQR{CuentaCobroID: cuenta, MontoCentavos: dinero.Centavos(monto), Imprimir: ptr(true)})
+	if err != nil {
+		e.t.Fatalf("IniciarCobroQR(%d): %v", monto, err)
+	}
+	return c
+}
+
+// aprobarTramo hace que MP informe processed con ese pago y avanza el seguidor.
+func (e *entornoQR) aprobarTramo(pagoID string) {
+	e.t.Helper()
+	e.mp.fijar(func() { e.mp.status, e.mp.pagoID = "processed", pagoID })
+	e.seguir()
+}
+
+func (e *entornoQR) cajonesAbiertos() int {
+	return e.contar(`SELECT count(*) FROM outbox WHERE json_extract(payload_json, '$.abrir_cajon') = 1`)
+}
+
+// aManualQR lleva el cobro QR abierto a "pasado a mano" con MP caído (RF-77).
+func (e *entornoQR) aManualQR() {
+	e.t.Helper()
+	e.sinRespuesta()
+}
+
+// RF-06, RF-08, RN-04, RN-22, CP-05, Acepta 2 "QR 3.000 + Efectivo": el tramo QR
+// parcial queda Aprobado con la venta en EsperandoPago; el cierre en Efectivo guarda
+// los dos PAGO, un solo VentaConfirmada y un solo pulso de cajón.
+func TestCobroMixto_QREfectivo_CajonUnico(t *testing.T) {
+	e := nuevoEntornoQR(t)
+	v := e.escanear("7791111111111", 1) // $4.950
+	c := e.iniciarQR(e.cuenta, 300_000)
+	if c.MontoCentavos != 300_000 || e.mp.pedidos[0].Monto != 300_000 {
+		t.Fatalf("cobro = %+v, pedido = %+v; quiero un QR por 300000", c, e.mp.pedidos[0])
+	}
+	e.quieroEstados(v.ID, "EsperandoPago/EsperandoPago")
+
+	e.aprobarTramo("PAY1")
+	e.seguir() // otra vuelta: no duplica nada
+	e.quieroEstados(v.ID, "EsperandoPago/Aprobado")
+	e.sinPagos() // el PAGO recién se guarda al cerrar
+	if tot := e.contar("SELECT total_final_centavos FROM venta WHERE id = ?", v.ID); tot != totalQR {
+		t.Fatalf("total_final = %d; quiero %d", tot, totalQR)
+	}
+	if a, err := e.pos.CobroQRActual(conCaja(t)); err != nil || a != nil {
+		t.Fatalf("actual con el último tramo Aprobado = %+v, %v; quiero nil", a, err)
+	}
+
+	t.Run("el restante exacto es lo único que cierra", func(t *testing.T) {
+		_, err := e.pos.CobrarTicket(conCaja(t), servicio.CobrarPedido{Tramos: []dominio.TramoCobro{
+			{Medio: dominio.MedioEfectivo, MontoCentavos: 195_001, EfectivoRecibidoCentavos: cent(200_000)}}})
+		if err == nil {
+			t.Fatal("cobró 195001 sobre un restante de 195000")
+		}
+		_, err = e.pos.CobrarTicket(conCaja(t), servicio.CobrarPedido{Tramos: []dominio.TramoCobro{
+			{Medio: dominio.MedioEfectivo, MontoCentavos: 194_999, EfectivoRecibidoCentavos: cent(200_000)}}})
+		if err == nil {
+			t.Fatal("cerró con 194999 sobre un restante de 195000")
+		}
+		e.quieroEstados(v.ID, "EsperandoPago/Aprobado")
+		e.sinPagos()
+	})
+
+	res, err := e.pos.CobrarTicket(conCaja(t), servicio.CobrarPedido{Tramos: []dominio.TramoCobro{
+		{Medio: dominio.MedioEfectivo, MontoCentavos: 195_000, EfectivoRecibidoCentavos: cent(200_000)}}})
+	if err != nil {
+		t.Fatalf("CobrarTicket por el restante: %v", err)
+	}
+	if res.Venta.Estado != dominio.VentaConfirmada || res.VueltoCentavos != 5_000 {
+		t.Fatalf("resultado = %+v; quiero Confirmada con vuelto 5000", res)
+	}
+	e.quieroEstados(v.ID, "Confirmada/Aprobado")
+	if n := e.contar(`SELECT count(*) FROM pago p JOIN intento_cobro i ON i.id = p.intento_cobro_id
+		WHERE p.venta_id = ? AND p.medio = 'QR' AND p.cuenta_cobro_id = ? AND p.monto_centavos = 300000
+		AND p.id_externo = 'mp:PAY1' AND p.aprobado_manual = 0 AND p.estado = 'APROBADO'`, v.ID, e.cuenta); n != 1 {
+		t.Fatalf("PAGO QR integrado = %d; quiero 1", n)
+	}
+	if n := e.contar(`SELECT count(*) FROM pago WHERE venta_id = ? AND medio = 'EFECTIVO' AND monto_centavos = 195000
+		AND vuelto_centavos = 5000 AND id_externo IS NULL`, v.ID); n != 1 {
+		t.Fatalf("PAGO EFECTIVO = %d; quiero 1", n)
+	}
+	if e.contar("SELECT count(*) FROM pago") != 2 || e.contar("SELECT count(*) FROM outbox") != 1 ||
+		e.contar("SELECT count(*) FROM outbox WHERE evento = 'VentaConfirmada'") != 1 {
+		t.Fatal("tienen que ser 2 PAGO y 1 solo VentaConfirmada")
+	}
+	if n := e.cajonesAbiertos(); n != 1 {
+		t.Errorf("pulsos de cajón = %d; quiero 1 (por el Efectivo)", n)
+	}
+	e.seguir()
+	e.seguir()
+	if e.contar("SELECT count(*) FROM pago") != 2 || e.contar("SELECT count(*) FROM outbox") != 1 {
+		t.Fatal("el seguidor duplicó algo tras el cierre")
+	}
+}
+
+// RF-06, RF-08, RN-04, RN-12 "QR A + QR B": dos cuentas distintas del mismo medio, totales exactos,
+// sin Efectivo (sin pulso). La misma cuenta dos veces no vale.
+func TestCobroMixto_DosDigitales_Y_PointRecargo_QRQR(t *testing.T) {
+	e := nuevoEntornoQR(t)
+	cuentaB := e.segundaCuentaQR("MP B", "almacen.b")
+	v := e.escanear("7791111111111", 1) // $4.950
+
+	e.iniciarQR(e.cuenta, 200_000)
+	e.aprobarTramo("PAY1")
+	e.quieroEstados(v.ID, "EsperandoPago/Aprobado")
+	e.sinPagos()
+
+	t.Run("misma cuenta otra vez: no", func(t *testing.T) {
+		if _, err := e.pos.IniciarCobroQR(conCaja(t), servicio.PedidoCobroQR{CuentaCobroID: e.cuenta, MontoCentavos: 295_000}); err == nil {
+			t.Fatal("repitió QR en la misma cuenta")
+		}
+		if len(e.mp.pedidos) != 1 || e.contar("SELECT count(*) FROM intento_cobro") != 1 {
+			t.Fatal("el rechazo llamó a MP o dejó un intento")
+		}
+	})
+	t.Run("más que el restante: no", func(t *testing.T) {
+		if _, err := e.pos.IniciarCobroQR(conCaja(t), servicio.PedidoCobroQR{CuentaCobroID: cuentaB, MontoCentavos: 295_001}); err == nil {
+			t.Fatal("aceptó un QR mayor al restante")
+		}
+		if len(e.mp.pedidos) != 1 || e.contar("SELECT count(*) FROM intento_cobro") != 1 {
+			t.Fatal("el rechazo llamó a MP o dejó un intento")
+		}
+	})
+
+	e.mp.fijar(func() { e.mp.status = "created" })
+	c := e.iniciarQR(cuentaB, 295_000)
+	if c.Numero != 2 || c.CuentaCobroID != cuentaB || c.MontoCentavos != 295_000 {
+		t.Fatalf("2.º tramo = %+v", c)
+	}
+	if p := e.mp.pedidos[1]; p.ReferenciaExterna != fmt.Sprintf("venta-%d-2", v.ID) || p.ClaveIdempotencia == e.mp.pedidos[0].ClaveIdempotencia {
+		t.Fatalf("pedido 2 = %+v; quiero referencia y clave nuevas", p)
+	}
+	e.aprobarTramo("PAY2")
+	e.quieroEstados(v.ID, "Confirmada/Aprobado")
+	if n := e.contar(`SELECT count(*) FROM pago WHERE venta_id = ? AND medio = 'QR' AND aprobado_manual = 0
+		AND ((cuenta_cobro_id = ? AND monto_centavos = 200000 AND id_externo = 'mp:PAY1')
+		  OR (cuenta_cobro_id = ? AND monto_centavos = 295000 AND id_externo = 'mp:PAY2'))`, v.ID, e.cuenta, cuentaB); n != 2 {
+		t.Fatalf("PAGO QR A + QR B = %d; quiero 2", n)
+	}
+	if e.contar("SELECT sum(monto_centavos) FROM pago") != totalQR || e.contar("SELECT count(*) FROM pago") != 2 ||
+		e.contar("SELECT count(*) FROM outbox WHERE evento = 'VentaConfirmada'") != 1 || e.contar("SELECT count(*) FROM outbox") != 1 {
+		t.Fatal("tienen que sumar 495000 en 2 PAGO y un solo evento")
+	}
+	if n := e.cajonesAbiertos(); n != 0 {
+		t.Errorf("pulsos de cajón = %d; quiero 0 (sin Efectivo)", n)
+	}
+}
+
+// RF-77, RN-14, ADR 0031 (QR): un Timeout pasado a mano bloquea otro integrado en la misma venta y en la
+// misma cuenta (ErrIntentoSinResolver, no un error de SQL); con D6 el texto manda a cerrar la venta N; al
+// vencer, la consulta lo cierra Cancelado y se libera la cuenta.
+func TestTimeoutPasadoManual_BloqueoYCierre_QR(t *testing.T) {
+	const (
+		codigo    = "intento_sin_resolver"
+		sinCerrar = "Esta venta (o la cuenta MP, venta 1) tiene un cobro pasado a mano que Mercado Pago todavía no cerró. Cobrá a mano o en efectivo."
+		conD6     = "La venta 1 ya tiene un pago de Mercado Pago sin cerrar: cobrala con esa cuenta para terminarla."
+	)
+	t.Run("misma venta, otra cuenta", func(t *testing.T) {
+		e := nuevoEntornoQR(t)
+		cuentaB := e.segundaCuentaQR("MP B", "almacen.b")
+		v, _ := e.vender()
+		e.aManualQR()
+		e.quieroEstados(v.ID, "EnCurso/Timeout")
+		if got := e.contar("SELECT COALESCE(json_extract(respuesta_json, '$.pasado_manual'), 0) FROM intento_cobro"); got != 1 {
+			t.Fatalf("pasado_manual = %d; quiero 1", got)
+		}
+		_, err := e.pos.IniciarCobroQR(conCaja(t), servicio.PedidoCobroQR{CuentaCobroID: cuentaB, MontoCentavos: totalQR})
+		if codigoPos(err) != codigo || mensajePos(err) != sinCerrar {
+			t.Fatalf("err = %v; quiero %s «%s»", err, codigo, sinCerrar)
+		}
+		if e.contar("SELECT count(*) FROM intento_cobro") != 1 || len(e.mp.pedidos) != 1 {
+			t.Fatal("el rechazo dejó un intento o llamó a MP")
+		}
+	})
+	t.Run("misma venta, misma cuenta", func(t *testing.T) {
+		e := nuevoEntornoQR(t)
+		e.vender()
+		e.aManualQR()
+		_, err := e.pos.IniciarCobroQR(conCaja(t), e.pedido())
+		if codigoPos(err) != codigo || mensajePos(err) != sinCerrar {
+			t.Fatalf("err = %v; quiero %s «%s»", err, codigo, sinCerrar)
+		}
+	})
+	t.Run("otra venta, misma cuenta", func(t *testing.T) {
+		e := nuevoEntornoQR(t)
+		e.vender()
+		e.aManualQR()
+		e.cobrar(dominio.TramoCobro{Medio: dominio.MedioEfectivo, MontoCentavos: totalQR, EfectivoRecibidoCentavos: cent(totalQR)})
+		e.escanear("7791111111111", 1)
+		_, err := e.pos.IniciarCobroQR(conCaja(t), e.pedido())
+		if codigoPos(err) != codigo || mensajePos(err) != sinCerrar {
+			t.Fatalf("err = %v; quiero %s «%s»", err, codigo, sinCerrar)
+		}
+		if e.contar("SELECT count(*) FROM intento_cobro") != 1 {
+			t.Fatal("el rechazo dejó un intento")
+		}
+	})
+	t.Run("con el pago ya llegado (D6) manda a cobrar con esa cuenta", func(t *testing.T) {
+		e := nuevoEntornoQR(t)
+		cuentaB := e.segundaCuentaQR("MP B", "almacen.b")
+		v, _ := e.vender()
+		e.aManualQR()
+		e.vuelveMP("processed")
+		e.seguir()
+		e.quieroEstados(v.ID, "EnCurso/Timeout")
+		for nombre, cuenta := range map[string]int64{"misma cuenta": e.cuenta, "otra cuenta": cuentaB} {
+			_, err := e.pos.IniciarCobroQR(conCaja(t), servicio.PedidoCobroQR{CuentaCobroID: cuenta, MontoCentavos: totalQR})
+			if codigoPos(err) != codigo || mensajePos(err) != conD6 {
+				t.Errorf("%s: err = %v; quiero %s «%s»", nombre, err, codigo, conD6)
+			}
+		}
+	})
+	t.Run("MP confirma que no pagó: se cancela y la cuenta queda libre", func(t *testing.T) {
+		e := nuevoEntornoQR(t)
+		v, _ := e.vender()
+		e.aManualQR()
+		e.reloj.Avanzar(10*time.Minute + 31*time.Second)
+		e.vuelveMP("created")
+		e.seguir()
+		e.seguir()
+		e.quieroEstados(v.ID, "EnCurso/Cancelado")
+		e.mp.fijar(func() { e.mp.status = "created" })
+		if c := e.iniciar(); c.Numero != 2 {
+			t.Fatalf("cobro = %+v; quiero el intento 2 sobre la misma cuenta", c)
+		}
+	})
 }

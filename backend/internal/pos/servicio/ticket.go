@@ -493,6 +493,13 @@ func (s *Servicio) AsignarCliente(ctx context.Context, clienteID *int64) (*domin
 		if err != nil {
 			return err
 		}
+		// Con un tramo ya cobrado se puede elegir cliente para cerrar el resto con Fiado (7.4).
+		if parcial, err := s.ventaParcialSinEspera(ctx, tx, disp.ID); err != nil {
+			return err
+		} else if parcial != nil {
+			salida, err = s.asignarClienteParcial(ctx, tx, parcial, clienteID)
+			return err
+		}
 		if clienteID == nil {
 			v, err := s.ticketEditable(ctx, tx, disp.ID)
 			if err != nil {
@@ -542,16 +549,35 @@ func (s *Servicio) AsignarCliente(ctx context.Context, clienteID *int64) (*domin
 }
 
 // ticketEditable es el ticket EnCurso del dispositivo. Con un cobro abierto
-// no se toca ni se abre otro (RN-03, RN-15).
+// no se toca ni se abre otro (RN-03, RN-15); con un tramo ya cobrado o con un pago
+// de Mercado Pago llegado y sin cerrar, tampoco: se explica cómo seguir (T-PC2-07, 7.4).
 func (s *Servicio) ticketEditable(ctx context.Context, q db.Ejecutor, dispositivoID int64) (*dominio.Venta, error) {
 	abierta, err := s.repo.LeerEsperandoPago(ctx, q, dispositivoID)
 	if err != nil {
 		return nil, err
 	}
 	if abierta != nil {
+		intentos, err := s.intentosDe(ctx, q, abierta.ID)
+		if err != nil {
+			return nil, err
+		}
+		if !hayAbierto(intentos) && hayAprobado(intentos) {
+			return nil, dominio.ErrCobroParcial
+		}
 		return nil, dominio.ErrCobroEnCurso
 	}
-	return s.repo.LeerEnCurso(ctx, q, dispositivoID)
+	v, err := s.repo.LeerEnCurso(ctx, q, dispositivoID)
+	if err != nil || v == nil {
+		return v, err
+	}
+	intentos, err := s.intentosDe(ctx, q, v.ID)
+	if err != nil {
+		return nil, err
+	}
+	if i, r, ok := pagoSinCerrar(intentos); ok {
+		return nil, errPagoSinCerrarDe(r, i)
+	}
+	return v, nil
 }
 
 func (s *Servicio) obtenerOCrearEnCurso(ctx context.Context, tx db.Ejecutor, turnoID, dispositivoID int64) (*dominio.Venta, error) {
@@ -763,4 +789,42 @@ func (s *Servicio) CrearProductoRapidoYAgregar(ctx context.Context, p ProductoRa
 		return ResultadoProductoRapido{}, err
 	}
 	return res, nil
+}
+
+// ventaParcialSinEspera es la venta del dispositivo que espera el resto de un cobro con tramos
+// aprobados y sin ninguna espera abierta, o nil.
+func (s *Servicio) ventaParcialSinEspera(ctx context.Context, q db.Ejecutor, dispositivoID int64) (*dominio.Venta, error) {
+	v, err := s.repo.LeerEsperandoPago(ctx, q, dispositivoID)
+	if err != nil || v == nil {
+		return nil, err
+	}
+	intentos, err := s.intentosDe(ctx, q, v.ID)
+	if err != nil || hayAbierto(intentos) || !hayAprobado(intentos) {
+		return nil, err
+	}
+	return v, nil
+}
+
+// asignarClienteParcial pone o saca el cliente de una venta con tramos ya cobrados.
+func (s *Servicio) asignarClienteParcial(ctx context.Context, tx db.Ejecutor, v *dominio.Venta, clienteID *int64) (*dominio.Venta, error) {
+	if clienteID == nil {
+		v.ClienteID, v.Cliente = nil, nil
+	} else {
+		if *clienteID <= 0 {
+			return nil, dominio.DatosInvalidos("Ese cliente no es válido.")
+		}
+		cli, activo, err := s.clientes.ObtenerCliente(ctx, tx, *clienteID)
+		if err != nil {
+			return nil, err
+		}
+		if !activo {
+			return nil, dominio.ErrClienteInactivo
+		}
+		id := *clienteID
+		v.ClienteID, v.Cliente = &id, &cli
+	}
+	if err := s.repo.ActualizarClienteVentaEsperando(ctx, tx, v.ID, v.ClienteID); err != nil {
+		return nil, err
+	}
+	return v, nil
 }

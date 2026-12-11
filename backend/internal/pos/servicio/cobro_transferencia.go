@@ -27,7 +27,6 @@ const margenIndexado = 30 * time.Second
 
 var (
 	errTransferenciaApagada = &dominio.Error{Codigo: "no_disponible", Mensaje: "El cobro automático por transferencia está apagado."}
-	errTransfSoloPorTotal   = dominio.DatosInvalidos("La transferencia automática se cobra por el total del ticket.")
 	errNoEsTransferencia    = dominio.DatosInvalidos("Este cobro no es una transferencia.")
 	errNoOfrecida           = &dominio.Error{Codigo: "transferencia_no_ofrecida", Mensaje: "Esa transferencia no está en la lista. Elegí otra."}
 	errTransfYaUsada        = &dominio.Error{Codigo: "transferencia_usada", Mensaje: "Esa transferencia ya se usó en otra venta. Elegí otra."}
@@ -81,19 +80,14 @@ func (s *Servicio) IniciarCobroTransferencia(ctx context.Context, p PedidoCobroT
 	var repetido bool
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		repetido = false
-		abierta, err := s.repo.LeerEsperandoPago(ctx, tx, disp.ID)
+		v, intentos, rep, err := s.ventaDelTramo(ctx, tx, disp.ID, func(i IntentoQR) bool {
+			return esTransferencia(i) && i.CuentaCobroID == p.CuentaCobroID && i.MontoCentavos == p.MontoCentavos
+		})
 		if err != nil {
 			return err
 		}
-		if abierta != nil {
-			i, ok, err := s.qr.UltimoIntento(ctx, tx, abierta.ID)
-			if err != nil {
-				return err
-			}
-			if !ok || !esTransferencia(i) || i.CuentaCobroID != p.CuentaCobroID || i.MontoCentavos != p.MontoCentavos {
-				return dominio.ErrCobroEnCurso
-			}
-			intento, repetido = i, true
+		if rep != nil {
+			intento, repetido = *rep, true
 			return nil
 		}
 		cfg := s.configQR()
@@ -103,31 +97,17 @@ func (s *Servicio) IniciarCobroTransferencia(ctx context.Context, p PedidoCobroT
 		if _, err := s.turno.ExigirTurnoAbierto(ctx, tx); err != nil {
 			return err
 		}
-		v, err := s.repo.LeerEnCurso(ctx, tx, disp.ID)
-		if err != nil {
-			return err
-		}
 		if v == nil || !v.TieneItemsActivos() {
 			return dominio.ErrTicketVacioCobro
 		}
-		if p.MontoCentavos != v.TotalFinalCentavos {
-			return errTransfSoloPorTotal
-		}
-		tramos := []dominio.TramoCobro{{Medio: dominio.MedioTransferencia, MontoCentavos: p.MontoCentavos, CuentaCobroID: &p.CuentaCobroID}}
-		cuentas, err := s.cargarCuentasCobro(ctx, tx, tramos)
-		if err != nil {
-			return err
-		}
-		if _, err := dominio.ValidarCobroConCuentas(v, tramos, s.fiadoEnabled, cuentas); err != nil {
+		tramo := dominio.TramoCobro{Medio: dominio.MedioTransferencia, MontoCentavos: p.MontoCentavos, CuentaCobroID: &p.CuentaCobroID}
+		if err := s.validarTramo(ctx, tx, v, intentos, tramo); err != nil {
 			return err
 		}
 		if err := s.qr.CuentaTransferencia(ctx, tx, p.CuentaCobroID); err != nil {
 			return err
 		}
-		if v.Estado, err = v.Estado.Aplicar(dominio.EvIniciarPagoIntegrado); err != nil {
-			return err
-		}
-		if err := s.repo.ActualizarEstadoVenta(ctx, tx, *v, dominio.VentaEnCurso); err != nil {
+		if err := s.iniciarPagoIntegrado(ctx, tx, v); err != nil {
 			return err
 		}
 		modo, porDefecto := s.impresion()
@@ -301,10 +281,15 @@ func (s *Servicio) confirmarTransferencia(ctx context.Context, i *IntentoQR, pag
 	}
 	ctx = context.WithoutCancel(ctx)
 	idExterno := idExternoMP(pagoID)
-	var yaUsado bool
-	var guardado string
+	var (
+		yaUsado    bool
+		guardado   string
+		confirmada bool
+		parcial    bool
+		restante   dinero.Centavos
+	)
 	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
-		yaUsado, guardado = false, ""
+		yaUsado, guardado, confirmada, parcial, restante = false, "", false, false, 0
 		v, err := s.repo.LeerVentaPorID(ctx, tx, i.VentaID)
 		if err != nil {
 			return err
@@ -329,11 +314,25 @@ func (s *Servicio) confirmarTransferencia(ctx context.Context, i *IntentoQR, pag
 			}
 			return s.qr.CambiarIntento(ctx, tx, i.ID, i.Estado, i.Estado, "", guardado)
 		}
-		if err := s.confirmarIntegrado(ctx, tx, v, *i, idExterno, dominio.MedioTransferencia); err != nil {
-			return err
-		}
 		nueva.Candidatas, nueva.Status, nueva.PagoID = nil, "processed", strconv.FormatInt(pagoID, 10)
 		nueva.MontoCentavos = r.Candidatas[elegida].MontoCentavos
+		nueva.IDExterno = idExterno
+		intentos, err := s.qr.IntentosDeVenta(ctx, tx, v.ID)
+		if err != nil {
+			return err
+		}
+		cubierto := cubiertoPor(intentos, i.ID) + i.MontoCentavos
+		switch {
+		case cubierto == v.TotalFinalCentavos:
+			if err := s.confirmarIntegrado(ctx, tx, v, *i, nueva); err != nil {
+				return err
+			}
+			confirmada = true
+		case cubierto < v.TotalFinalCentavos:
+			parcial, restante = true, v.TotalFinalCentavos-cubierto
+		default:
+			return errSinCobroQR
+		}
 		if guardado, err = nueva.texto(); err != nil {
 			return err
 		}
@@ -348,7 +347,12 @@ func (s *Servicio) confirmarTransferencia(ctx context.Context, i *IntentoQR, pag
 		return errTransfYaUsada
 	}
 	i.Estado = intentoAprobado
-	s.outbox.Despertar()
+	if parcial {
+		s.marcar(i.ID, func(m *marcaQR) { m.parcial, m.restante = true, restante })
+	}
+	if confirmada {
+		s.outbox.Despertar()
+	}
 	s.publicarQR(*i)
 	return nil
 }

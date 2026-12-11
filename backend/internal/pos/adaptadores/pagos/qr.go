@@ -83,9 +83,33 @@ func (a *Adaptador) PagoExternoUsado(ctx context.Context, q db.Ejecutor, idExter
 	return a.svc.PagoExternoUsado(ctx, q, idExterno)
 }
 
-// VincularPagoManualQR vincula el pago externo al QR cobrado a mano.
-func (a *Adaptador) VincularPagoManualQR(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, monto dinero.Centavos, idExterno string) (bool, error) {
-	return a.svc.VincularPagoManual(ctx, tx, ventaID, cuentaID, "QR", monto, idExterno)
+// VincularPagoManual vincula el pago externo al PAGO cobrado a mano (QR, TARJETA
+// o TRANSFERENCIA) de esa venta, cuenta y monto. Corre en la transacción de quien llama.
+func (a *Adaptador) VincularPagoManual(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, medio string, monto dinero.Centavos, idExterno string) (bool, error) {
+	return a.svc.VincularPagoManual(ctx, tx, ventaID, cuentaID, medio, monto, idExterno)
+}
+
+// IntentosDeVenta devuelve los intentos de la venta, por número.
+func (a *Adaptador) IntentosDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) ([]servicio.IntentoQR, error) {
+	lista, err := a.svc.IntentosDeVenta(ctx, q, ventaID)
+	out := make([]servicio.IntentoQR, 0, len(lista))
+	for _, i := range lista {
+		out = append(out, intento(i))
+	}
+	return out, traducirError(err)
+}
+
+// VincularTransferenciaManual vincula el PAGO de transferencia manual con el
+// cobro recibido que le corresponde (RN-03, RN-23.3), en la transacción de quien llama.
+func (a *Adaptador) VincularTransferenciaManual(ctx context.Context, tx db.Ejecutor, pagoID int64) error {
+	_, err := a.svc.VincularTransferenciaManual(ctx, tx, pagoID)
+	return traducirError(err)
+}
+
+// AnotarCobroRecibidoIntegrado le pone el pago_id al cobro recibido de una
+// transferencia integrada, sin cambiarle el estado.
+func (a *Adaptador) AnotarCobroRecibidoIntegrado(ctx context.Context, tx db.Ejecutor, pagoID int64) (bool, error) {
+	return a.svc.AnotarCobroRecibidoIntegrado(ctx, tx, pagoID)
 }
 
 func (a *Adaptador) leerIntento(ctx context.Context, id int64) (pagosdominio.IntentoCobro, error) {

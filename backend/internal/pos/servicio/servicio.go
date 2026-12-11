@@ -128,13 +128,13 @@ type RegistroCobroVenta struct {
 	TotalFinalCentavos dinero.Centavos
 	Tramos             []dominio.TramoCobro
 	AutorizadoPor      *int64
-	// Integrado es nil salvo en un cobro confirmado por Mercado Pago, que
-	// tiene un solo tramo.
-	Integrado *CobroIntegrado
+	// Integrados son los tramos que cobró Mercado Pago (vacío en un cobro manual).
+	Integrados []CobroIntegrado
 }
 
-// CobroIntegrado vincula el PAGO con su intento y su pago externo (RN-12).
+// CobroIntegrado vincula el PAGO del tramo con su intento y su pago externo (RN-12).
 type CobroIntegrado struct {
+	Tramo     int // posición en Tramos
 	IntentoID int64
 	IDExterno string
 }
@@ -271,6 +271,8 @@ type Repositorio interface {
 	ActualizarTotalesEnCobro(ctx context.Context, tx db.Ejecutor, v dominio.Venta) error
 	ActualizarEstadoVenta(ctx context.Context, tx db.Ejecutor, v dominio.Venta, estadoEsperado dominio.EstadoVenta) error
 	ActualizarClienteVenta(ctx context.Context, tx db.Ejecutor, ventaID int64, clienteID *int64) error
+	// ActualizarClienteVentaEsperando cambia el cliente de una venta EsperandoPago con una parte ya cobrada.
+	ActualizarClienteVentaEsperando(ctx context.Context, tx db.Ejecutor, ventaID int64, clienteID *int64) error
 	InsertarItem(ctx context.Context, tx db.Ejecutor, item dominio.ItemVenta) (int64, error)
 	ActualizarCantidadItem(ctx context.Context, tx db.Ejecutor, item dominio.ItemVenta) error
 	// UltimaConfirmada devuelve la última venta Confirmada del dispositivo (de

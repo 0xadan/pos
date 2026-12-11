@@ -156,13 +156,14 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 		superaLimite  bool
 		clienteActivo bool
 		resPre        dominio.ResumenCobro
+		preParcial    bool
 	)
 
 	err = s.base.EnLectura(ctx, func(q db.Ejecutor) error {
 		if _, err := s.turno.ExigirTurnoAbierto(ctx, q); err != nil {
 			return err
 		}
-		v, err := s.ticketEditable(ctx, q, disp.ID)
+		v, intentos, err := s.ventaParaCobrar(ctx, q, disp.ID)
 		if err != nil {
 			return err
 		}
@@ -181,10 +182,11 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 		if err != nil {
 			return err
 		}
-		resPre, err = dominio.ValidarCobroConCuentas(v, p.Tramos, s.fiadoEnabled, cuentas)
+		resPre, err = validarCierre(v, intentos, p.Tramos, s.fiadoEnabled, cuentas)
 		if err != nil {
 			return err
 		}
+		preParcial = v.Estado == dominio.VentaEsperandoPago
 		if resPre.IncluyeFiado && !clienteActivo {
 			return dominio.ErrClienteInactivo
 		}
@@ -258,11 +260,11 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 		if err != nil {
 			return err
 		}
-		v, err := s.ticketEditable(ctx, tx, disp.ID)
+		v, intentos, err := s.ventaParaCobrar(ctx, tx, disp.ID)
 		if err != nil {
 			return err
 		}
-		if v == nil || v.ID != preID || v.TotalBrutoCentavos != preBruto ||
+		if v == nil || v.ID != preID || (v.Estado == dominio.VentaEsperandoPago) != preParcial || v.TotalBrutoCentavos != preBruto ||
 			v.AjustesCentavos != preAjustes || v.TotalFinalCentavos != preTotal ||
 			len(v.Items) != preCantItems || !mismoInt64Ptr(v.ClienteID, preClienteID) {
 			return dominio.ErrTicketModificado
@@ -285,7 +287,7 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 			return err
 		}
 
-		res, err := dominio.ValidarCobroConCuentas(v, p.Tramos, s.fiadoEnabled, cuentas)
+		res, err := validarCierre(v, intentos, p.Tramos, s.fiadoEnabled, cuentas)
 		if err != nil {
 			return err
 		}
@@ -301,7 +303,9 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 		copy(tramosPago, res.Tramos)
 
 		// Si hay recargo por cuotas de tarjeta, insertar AJUSTE mientras la
-		// venta sigue EnCurso (triggers 0006) y sumar al PAGO TARJETA (RN-04).
+		// venta sigue EnCurso (triggers 0006) y sumar al PAGO TARJETA (RN-04). Con tramos
+		// ya cobrados la venta está EsperandoPago y el recargo entra como el de Point.
+		esperando := v.Estado == dominio.VentaEsperandoPago
 		if res.RecargoTarjetaCentavos > 0 {
 			cuotas := 1
 			for i := range tramosPago {
@@ -313,29 +317,66 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 					break
 				}
 			}
-			desc := fmt.Sprintf("Recargo tarjeta %d cuotas", cuotas)
-			if cuotas == 1 {
-				desc = "Recargo tarjeta 1 cuota"
+			if esperando {
+				itemAjuste, err := v.AgregarRecargoCobro(res.RecargoTarjetaCentavos, cuotas, ahora)
+				if err != nil {
+					return err
+				}
+				if _, err := s.repo.InsertarItem(ctx, tx, itemAjuste); err != nil {
+					return err
+				}
+				if err := s.repo.ActualizarTotalesEnCobro(ctx, tx, *v); err != nil {
+					return err
+				}
+			} else {
+				desc := fmt.Sprintf("Recargo tarjeta %d cuotas", cuotas)
+				if cuotas == 1 {
+					desc = "Recargo tarjeta 1 cuota"
+				}
+				itemAjuste, err := v.AgregarAjuste(dominio.PedidoAjuste{
+					Tipo:        dominio.AjusteRecargo,
+					Modo:        dominio.ModoImporte,
+					Valor:       int64(res.RecargoTarjetaCentavos),
+					Descripcion: desc,
+				}, ahora)
+				if err != nil {
+					return err
+				}
+				if err := s.guardarItemYActualizarVenta(ctx, tx, v, itemAjuste, false); err != nil {
+					return err
+				}
 			}
-			itemAjuste, err := v.AgregarAjuste(dominio.PedidoAjuste{
-				Tipo:        dominio.AjusteRecargo,
-				Modo:        dominio.ModoImporte,
-				Valor:       int64(res.RecargoTarjetaCentavos),
-				Descripcion: desc,
-			}, ahora)
-			if err != nil {
+		}
+
+		if esperando {
+			if v.Estado, err = v.Estado.Aplicar(dominio.EvConfirmarIntegrado); err != nil {
 				return err
 			}
-			if err := s.guardarItemYActualizarVenta(ctx, tx, v, itemAjuste, false); err != nil {
+			v.FechaHora = ahora
+			if err := s.repo.ActualizarEstadoVenta(ctx, tx, *v, dominio.VentaEsperandoPago); err != nil {
+				return err
+			}
+		} else {
+			if err := v.ConfirmarDirecto(ahora); err != nil {
+				return err
+			}
+			if err := s.repo.ActualizarEstadoVenta(ctx, tx, *v, dominio.VentaEnCurso); err != nil {
 				return err
 			}
 		}
 
-		if err := v.ConfirmarDirecto(ahora); err != nil {
-			return err
-		}
-		if err := s.repo.ActualizarEstadoVenta(ctx, tx, *v, dominio.VentaEnCurso); err != nil {
-			return err
+		// Los tramos ya cobrados por Mercado Pago van primero, con su intento y su pago externo.
+		tramosTodos := tramosPago
+		var integrados []CobroIntegrado
+		if esperando {
+			var previos []dominio.TramoCobro
+			for _, in := range intentos {
+				if r := respuestaDe(in); in.Estado == intentoAprobado && r.IDExterno != "" {
+					integrados = append(integrados, CobroIntegrado{Tramo: len(previos), IntentoID: in.ID, IDExterno: r.IDExterno})
+					previos = append(previos, tramoDeIntento(in, r))
+				}
+			}
+			tramosTodos = append(previos, tramosPago...)
 		}
 
 		pagos, err := s.cobros.RegistrarCobroVenta(ctx, tx, RegistroCobroVenta{
@@ -344,11 +385,20 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 			UsuarioID:          v.UsuarioID,
 			ClienteID:          v.ClienteID,
 			TotalFinalCentavos: v.TotalFinalCentavos,
-			Tramos:             tramosPago,
+			Tramos:             tramosTodos,
 			AutorizadoPor:      autorizadoPor,
+			Integrados:         integrados,
 		})
 		if err != nil {
 			return err
+		}
+		if err := s.vincularCobrosRecibidos(ctx, tx, tramosTodos, integrados, pagos); err != nil {
+			return err
+		}
+		if s.qr != nil {
+			if err := s.vincularPasadosAMano(ctx, tx, v, intentos); err != nil {
+				return err
+			}
 		}
 
 		if res.SuperaLimiteFiado {
@@ -509,4 +559,14 @@ func (s *Servicio) CancelarTicket(ctx context.Context, motivo string) (dominio.V
 		return dominio.Venta{}, err
 	}
 	return salida, nil
+}
+
+// validarCierre valida los tramos con los que se cierra la venta: el total de un ticket en curso, o
+// el restante de una venta que ya tiene tramos cobrados (T-PC2-07).
+func validarCierre(v *dominio.Venta, intentos []IntentoQR, tramos []dominio.TramoCobro, fiado bool,
+	cuentas map[int64]dominio.CuentaCobro) (dominio.ResumenCobro, error) {
+	if v != nil && v.Estado == dominio.VentaEsperandoPago {
+		return dominio.ValidarCobroRestante(v, previosDe(intentos), tramos, fiado, cuentas)
+	}
+	return dominio.ValidarCobroConCuentas(v, tramos, fiado, cuentas)
 }
