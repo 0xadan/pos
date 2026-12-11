@@ -6,6 +6,7 @@ package migrations_test
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"pos/backend/internal/shared/db"
@@ -599,4 +600,55 @@ func TestComprobanteFiscal_NumeroSoloEnPendiente(t *testing.T) {
 			t.Error("insertó un rechazado con número")
 		}
 	})
+}
+
+// RN-10: el CHECK `estado <> 'RechazadaARCA' OR numero IS NULL` frena un rechazado con número,
+// por INSERT directo o por UPDATE (se prueba que el error sea del CHECK y no de otro trigger).
+func TestComprobanteFiscal_CheckRechazadaSinNumero(t *testing.T) {
+	f := nuevoFixtureCF(t)
+	chequeo := func(t *testing.T, err error) {
+		t.Helper()
+		if err == nil {
+			t.Fatal("aceptó una RechazadaARCA con número")
+		}
+		if !strings.Contains(strings.ToUpper(err.Error()), "CHECK") {
+			t.Errorf("error = %v; quiero error de CHECK", err)
+		}
+	}
+	t.Run("INSERT (lo frena antes el trigger de alta; igual se rechaza)", func(t *testing.T) {
+		if _, err := f.insertar(m{"punto_venta": 20, "estado": "RechazadaARCA", "numero": 5}); err == nil {
+			t.Fatal("aceptó una RechazadaARCA con número")
+		}
+	})
+	t.Run("UPDATE sin pasar por la liberación", func(t *testing.T) {
+		id := f.debeInsertar(m{"punto_venta": 21})
+		f.numeroEnVuelo(id, 6)
+		chequeo(t, f.actualizar(id, m{"estado": "RechazadaARCA"}))
+	})
+}
+
+// T-PC3-08 camino de corrección: número en vuelo, rechazo que libera, se corrigen doc y monto
+// y vuelve a PendienteCAE sin datos de envío.
+func TestComprobanteFiscal_CorregirTrasRechazo_TPC308(t *testing.T) {
+	f := nuevoFixtureCF(t)
+	id := f.debeInsertar(m{"punto_venta": 22})
+	f.numeroEnVuelo(id, 50)
+	f.debeActualizar(id, m{"estado": "RechazadaARCA", "numero": nil, "fecha_cbte": nil, "response_xml": "<r/>"})
+	f.debeActualizar(id, m{"doc_tipo": 96, "doc_nro": "30111222", "monto_centavos": 160000})
+	f.debeActualizar(id, m{"estado": "PendienteCAE"})
+	var estado string
+	var numero, fechaCbte any
+	var doc string
+	var monto int64
+	err := f.b.Lector().QueryRowContext(t.Context(),
+		"SELECT estado, numero, fecha_cbte, doc_nro, monto_centavos FROM comprobante_fiscal WHERE id = ?", id).
+		Scan(&estado, &numero, &fechaCbte, &doc, &monto)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if estado != "PendienteCAE" || numero != nil || fechaCbte != nil || doc != "30111222" || monto != 160000 {
+		t.Errorf("quedó %s num=%v fecha=%v doc=%s monto=%d", estado, numero, fechaCbte, doc, monto)
+	}
+	// Y puede tomar un número nuevo.
+	f.numeroEnVuelo(id, 50)
 }

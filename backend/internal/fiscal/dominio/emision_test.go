@@ -167,6 +167,11 @@ func TestDecidirTrasRechazo_RN10_CP24(t *testing.T) {
 			t.Errorf("decisión = %v; quiero RechazoReal", got)
 		}
 	})
+	t.Run("intentos 0 con número previo: si ARCA ya lo tiene con el mismo contenido, adopta", func(t *testing.T) {
+		if got := DecidirTrasRechazo(c, true, arcaDe(c), true, 8); got != Adoptar {
+			t.Errorf("decisión = %v; quiero Adoptar", got)
+		}
+	})
 	c.Intentos = 1
 	casos := []struct {
 		nombre string

@@ -49,3 +49,11 @@
 - Desvío: `Resultado{}` vacío ahora conserva `ultimo_error` (`COALESCE(NULLIF(?, ''), ultimo_error)`); antes lo borraba.
   Pedido por la revisión ("vacío mantiene lo anterior").
 - Borrados: `ErrNumeroAjeno` (sin uso) y `ErrNoImplementado` (ya no hay stubs).
+
+### Cierre de menores, ronda 2 (solo pruebas, sin cambios de producción)
+- `migrations/comprobante_fiscal_test.go`: `TestComprobanteFiscal_CheckRechazadaSinNumero` (UPDATE a `RechazadaARCA`
+  con número en vuelo y sin liberar: error de CHECK; el INSERT directo lo frena antes el trigger de alta, solo se
+  exige que falle) y `TestComprobanteFiscal_CorregirTrasRechazo_TPC308` (número en vuelo, rechazo que libera,
+  corrección de doc y monto, vuelve a `PendienteCAE`, puede tomar número nuevo).
+- `dominio/emision_test.go`: con `Intentos==0` y `numeroPrevio=true` ya había caso Incierto/RechazoReal; se agregó
+  el de ARCA que ya lo tiene con el mismo contenido (Adoptar).

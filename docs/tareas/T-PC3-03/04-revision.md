@@ -10,3 +10,8 @@
 | 5 | MENOR | alcance, fiscal | `ErrNumeroAjeno` sin uso; sin prueba de `Resultado.Cierre`; sin caso RN-19; `ErrNoImplementado` borrado sin anotar | corrigiendo |
 | 6 | MENOR | datos | `afectar` detecta UNIQUE por texto del driver | aceptado: lo cubre `UnNumeroEnVueloPorSerie`/`DosEmisoresMismaBase` |
 | 7 | MENOR | pagos | PV cambiado/conflicto cierran el evento y nada lo re-emite; evento reintenta cada 10 min sin CUIT/PV | anotado en ADR 0039 (T-PC3-04/08) |
+
+## Ronda 2 (fiscal, pruebas)
+- Fiscal: filas 1, 2 y 5 cerradas, sin regresión para T-PC3-08 (menor 8: prueba del camino rechazo→corregir→PendienteCAE, agregada).
+- Pruebas: 7 mutantes, 6 muertos (M11, numeroPrevio ×2, inmutabilidad, NULL→N solo PendienteCAE, COALESCE); sobrevivió el CHECK `RechazadaARCA ⇒ numero NULL` → prueba agregada (menor).
+- Pendiente de F4: nada bloqueante. Total: 2 rondas.
