@@ -81,7 +81,7 @@ var casosFiscal = []struct {
 	{"vencimiento sin milisegundos", m{"cert_cifrado": v1, "clave_privada_cifrada": v1, "cert_vence": "2027-06-30T03:00:00Z"}, false},
 	{"vencimiento con zona -03:00", m{"cert_cifrado": v1, "clave_privada_cifrada": v1, "cert_vence": "2027-06-30T00:00:00.000-03:00"}, false},
 	{"certificado en PEM claro", m{"cert_cifrado": "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----", "clave_privada_cifrada": v1, "cert_vence": venceOK}, false},
-	{"clave en PEM claro", m{"cert_cifrado": v1, "clave_privada_cifrada": "-----BEGIN PRIV"+"ATE KEY-----\nMIIE", "cert_vence": venceOK}, false},
+	{"clave en PEM claro", m{"cert_cifrado": v1, "clave_privada_cifrada": "-----BEGIN PRIV" + "ATE KEY-----\nMIIE", "cert_vence": venceOK}, false},
 	{"TA con certificado", m{"cert_cifrado": v1, "clave_privada_cifrada": v1, "cert_vence": venceOK, "ta_cifrado": v1}, true},
 	{"TA sin certificado", m{"ta_cifrado": v1}, false},
 	{"TA en claro", m{"cert_cifrado": v1, "clave_privada_cifrada": v1, "cert_vence": venceOK, "ta_cifrado": `{"token":"x"}`}, false},

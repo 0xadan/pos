@@ -278,7 +278,7 @@ func TestAPICuitDeBajaRechazado_RF09(t *testing.T) {
 }
 
 func pemConFrase() []byte {
-	return []byte("-----BEGIN RSA PRIV"+"ATE KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-256-CBC,00112233445566778899AABBCCDDEEFF\n\n" +
+	return []byte("-----BEGIN RSA PRIV" + "ATE KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-256-CBC,00112233445566778899AABBCCDDEEFF\n\n" +
 		"SECRETO-CON-FRASE-aGVsbG8gd29ybGQgdGhpcyBpcyBub3QgYSByZWFsIGtleQ==\n-----END RSA PRIVATE KEY-----\n")
 }
 
