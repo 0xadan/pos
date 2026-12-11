@@ -52,6 +52,7 @@
   let sucursales = $state<SucursalMP[]>([])
   let cajas = $state<CajaMP[]>([])
   let terminales = $state<TerminalMP[]>([])
+  let terminalesFallo = $state(false)
   let sucursal = $state('')
   let caja = $state('')
   let terminal = $state('')
@@ -62,6 +63,7 @@
     sucursales = []
     cajas = []
     terminales = []
+    terminalesFallo = false
     sucursal = cuenta.mpStoreId ?? ''
     caja = cuenta.mpExternalPosId ?? ''
     terminal = cuenta.terminalId ?? ''
@@ -72,7 +74,10 @@
       ;[sucursales, cajas, terminales] = await Promise.all([
         mp.sucursales(cuenta.id),
         mp.cajas(cuenta.id),
-        mp.listarTerminalesMP(cuenta.id).catch(() => [] as TerminalMP[]),
+        mp.listarTerminalesMP(cuenta.id).catch(() => {
+          terminalesFallo = true
+          return [] as TerminalMP[]
+        }),
       ])
       listas = true
     } catch (e) {
@@ -271,7 +276,9 @@
             {/each}
           </select>
         </div>
-        {#if listas && terminales.length === 0}
+        {#if listas && terminalesFallo}
+          <p class="mt-2 text-red-700" data-testid="mp-terminales-error">No pudimos traer las terminales. Probá de nuevo en un rato.</p>
+        {:else if listas && terminales.length === 0}
           <p class="mt-2 text-slate-600">No hay terminales Point asociadas.</p>
         {/if}
         <button type="button" class="{BOTON} mt-3" disabled={ocupado || !listas || !terminal} onclick={guardarTerminal}>Guardar terminal</button>

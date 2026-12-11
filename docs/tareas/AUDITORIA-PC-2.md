@@ -32,7 +32,7 @@ Veredicto: CAMBIOS REQUERIDOS (0 BLOQUEANTE · 4 IMPORTANTE · 12 MENOR)
 - [MENOR] H11 `pagos/servicio/limite_mp.go:94` acota `Retry-After` a 2–120 s (ADR 0031 punto 27), mientras CLAUDE.md "Red" dice "espera … acotada a lo que pida Mercado Pago … sin consultar antes". Si Mercado Pago pide más de 120 s, el POS consulta antes de tiempo. Propuesta: el Dueño elige. Si vale el ADR, se ajusta la redacción de CLAUDE.md ("hasta 120 s"); si no, se respeta `Retry-After` hasta el tope de 24 h.
 
 ### Pendientes
-- [IMPORTANTE] ~~H12~~ (a)–(d) corregidos en `corregir/pc-2-3`; (e) pasa a las correcciones del cajero. Menores anotados en `04-revision.md` que nadie retomó. Varios pisan PC-3 (facturar por pago):
+- [IMPORTANTE] ~~H12~~ (a)–(d) corregidos en `corregir/pc-2-3`; (e) corregido en `corregir/pc-2-4`. Menores anotados en `04-revision.md` que nadie retomó. Varios pisan PC-3 (facturar por pago):
   (a) T-PC2-07 #13 `pos/servicio/cobro_transferencia.go:333`: con `cubierto > total`, la transacción falla en cada vuelta del poller (bucle de error en el log);
   (b) T-PC2-07: un vínculo fallido solo deja `slog.Warn` (`cobro_parcial.go:389,430`), sin auditoría ni aviso al Dueño;
   (c) T-PC2-07: `cancelarYConsultarPoint` (`cobro_point.go:340`) no tiene tope de reintentos (solo lo frena el 429);
