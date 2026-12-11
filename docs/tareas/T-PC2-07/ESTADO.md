@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — Tanda 1 (dominio) |
-| Próximo paso | F3 Tanda 1: `qa-pruebas` escribe las pruebas de dominio (rojo) y `dev-backend`/`dev-frontend` las ponen en verde; después Tanda 2 y Tanda 3 (ver `03-implementacion.md`) |
+| Fase actual | F3 — Tanda 2 (integración) |
+| Próximo paso | F3 Tanda 2: `qa-pruebas` escribe las pruebas de integración (rojo) y `dev-backend` las pone en verde; después Tanda 3 (pantalla). Tanda 1 cerrada con `make test` en verde |
 | Plan aprobado | sí — v3, Dueño delegado (2026-12-11), abogado del diablo sin objeciones |
 | Commit base | `7b2c2f9` (main al crear `tarea/T-PC2-07`; antes de eso no había código de la tarea) |
 | Etapa | PC-2 |
@@ -33,3 +33,4 @@
 | 2026-12-11 | Claude Code (autónomo) | F2 | Parada 1, vuelta 1: Dueño delegado APROBADO con 4 condiciones; abogado del diablo, 7 objeciones → CAMBIOS. Dueño delegado eligió la opción (b) para RN-23.3. `arquitecto` rehízo el plan (v2, sin migración). |
 | 2026-12-11 | Claude Code (autónomo) | F2 | Parada 1, vuelta 2: Dueño delegado APROBADO (v2); abogado del diablo, 2 objeciones nuevas (pago tardío sobre venta `Cancelada`; transferencia integrada con `COBRO_RECIBIDO` previo) → CAMBIOS. `arquitecto` prepara ajustes v3. |
 | 2026-12-11 | Claude Code (autónomo) | F2 | Parada 1, 3.ª consulta: plan v3 **APROBADO** por el Dueño delegado (eligió `Recibido` con `pago_id` para la transferencia integrada); abogado del diablo SIN OBJECIONES, 5 notas para F3 incorporadas al plan. |
+| 2026-12-11 | Claude Code (autónomo) | F3 | Tanda 1 (dominio Go + lógica TS) en verde; `make test` ok. |

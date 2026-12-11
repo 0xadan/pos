@@ -3,7 +3,7 @@
 // Plan T-PC1-10.
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
 import type { EstadoDeuda } from './clientesApi'
-import type { MedioPago } from './cobro'
+import type { MedioPago, PagoParcialCobro } from './cobro'
 import { MAX_GRAMOS_PESABLE, MAX_IMPORTE_CENTAVOS, MAX_MULTIPLICADOR } from './dinero'
 
 export type { MedioPago } from './cobro'
@@ -46,6 +46,22 @@ export interface VentaTicket {
   clienteId?: number | null
   cliente?: ClienteVentaEnTicket | null
   items: ItemTicket[]
+  pagosParciales?: PagoParcialCobro[]
+  restanteCentavos?: number
+  cobroAbierto?: boolean
+}
+
+/** Si Cobrar está habilitado y por cuánto (total o restante tras pagos parciales). */
+export function cobroHabilitado(venta: VentaTicket | null): { habilitado: boolean; montoCentavos: number } {
+  const no = { habilitado: false, montoCentavos: 0 }
+  if (venta === null || venta.items.length === 0) return no
+  if (venta.estado === 'EnCurso') return { habilitado: true, montoCentavos: venta.totalFinalCentavos }
+  if (venta.estado !== 'EsperandoPago') return no
+  const restante = venta.restanteCentavos
+  if (venta.cobroAbierto === false && restante !== undefined && restante > 0) {
+    return { habilitado: true, montoCentavos: restante }
+  }
+  return no
 }
 
 export interface ProductoRapidoCreado {
@@ -223,6 +239,9 @@ export interface VentaJSON {
 
 interface RespuestaVentaJSON {
   venta: VentaJSON | null
+  pagos_parciales?: { medio: MedioPago; cuenta_cobro_id: number | null; monto_centavos: number; pasado_manual?: boolean }[]
+  restante_centavos?: number
+  cobro_abierto?: boolean
 }
 
 interface ProductoRapidoJSON {
@@ -349,7 +368,19 @@ export function crearClienteTicket(api: Api): ClienteTicketCompleto {
   return {
     async obtener() {
       const r = await api.pedir<RespuestaVentaJSON>('GET', '/api/caja/ticket')
-      return r.venta === null ? null : mapearVenta(r.venta)
+      if (r.venta === null) return null
+      const venta = mapearVenta(r.venta)
+      if (r.pagos_parciales !== undefined) {
+        venta.pagosParciales = r.pagos_parciales.map((p) => ({
+          medio: p.medio,
+          cuentaCobroId: p.cuenta_cobro_id,
+          montoCentavos: p.monto_centavos,
+          ...(p.pasado_manual === true ? { pasadoManual: true } : {}),
+        }))
+      }
+      if (r.restante_centavos !== undefined) venta.restanteCentavos = r.restante_centavos
+      if (r.cobro_abierto !== undefined) venta.cobroAbierto = r.cobro_abierto
+      return venta
     },
 
     async escanear(p) {

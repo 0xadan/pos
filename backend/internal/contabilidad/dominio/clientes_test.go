@@ -867,3 +867,64 @@ func TestValidarCobroVenta_TarjetaIntegradaYManual_RF06_RN12(t *testing.T) {
 		})
 	}
 }
+
+// T-PC2-07 Tanda 1. RF-06, RF-08, RN-04, RN-12 @PC-2: pagos mixtos con varios
+// tramos digitales. Se admiten hasta 5 tramos; un medio digital puede repetirse
+// si cambia la cuenta; nunca se repite EFECTIVO, FIADO ni el mismo (medio, cuenta).
+// Antes (T-PC1-16) se rechazaba repetir el medio a secas.
+func TestValidarCobroVenta_MixtoDigitalPorCuenta(t *testing.T) {
+	cli := int64(7)
+	cta1, cta2 := int64(1), int64(2)
+	ef := func() dominio.TramoPagoVenta {
+		return dominio.TramoPagoVenta{Medio: "EFECTIVO", MontoCentavos: 100_000, EfectivoRecibidoCentavos: cent(100_000)}
+	}
+	fiado := func() dominio.TramoPagoVenta { return dominio.TramoPagoVenta{Medio: "FIADO", MontoCentavos: 100_000} }
+	dig := func(medio string, cuenta *int64) dominio.TramoPagoVenta {
+		return dominio.TramoPagoVenta{Medio: medio, MontoCentavos: 100_000, CuentaCobroID: cuenta}
+	}
+	casos := []struct {
+		nombre string
+		tramos []dominio.TramoPagoVenta
+		ok     bool
+	}{
+		{"QR cuenta 1 + QR cuenta 2", []dominio.TramoPagoVenta{dig("QR", &cta1), dig("QR", &cta2)}, true},
+		{"Transferencia cuenta 1 + Transferencia cuenta 2", []dominio.TramoPagoVenta{dig("TRANSFERENCIA", &cta1), dig("TRANSFERENCIA", &cta2)}, true},
+		{"QR cuenta 1 + Transferencia cuenta 1 (medios distintos)", []dominio.TramoPagoVenta{dig("QR", &cta1), dig("TRANSFERENCIA", &cta1)}, true},
+		{"mismo (QR, cuenta 1) dos veces", []dominio.TramoPagoVenta{dig("QR", &cta1), dig("QR", &cta1)}, false},
+		{"mismo (Transferencia, cuenta 2) dos veces", []dominio.TramoPagoVenta{dig("TRANSFERENCIA", &cta2), dig("TRANSFERENCIA", &cta2)}, false},
+		{"EFECTIVO repetido", []dominio.TramoPagoVenta{ef(), ef()}, false},
+		{"FIADO repetido", []dominio.TramoPagoVenta{fiado(), fiado()}, false},
+		{
+			"5 tramos distintos (Ef, Fiado, Transf 1, Transf 2, QR 1)",
+			[]dominio.TramoPagoVenta{ef(), fiado(), dig("TRANSFERENCIA", &cta1), dig("TRANSFERENCIA", &cta2), dig("QR", &cta1)},
+			true,
+		},
+		{
+			"6 tramos distintos superan el máximo de 5",
+			[]dominio.TramoPagoVenta{ef(), fiado(), dig("TRANSFERENCIA", &cta1), dig("TRANSFERENCIA", &cta2), dig("QR", &cta1), dig("QR", &cta2)},
+			false,
+		},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			got, err := dominio.ValidarCobroVenta(dominio.PedidoCobroVentaTx{
+				VentaID: 5, TurnoID: 1, UsuarioID: 1, ClienteID: &cli,
+				TotalFinalCentavos: dinero.Centavos(100_000 * len(c.tramos)),
+				Tramos:             c.tramos,
+			})
+			if !c.ok {
+				var de *dominio.Error
+				if !errors.As(err, &de) || de.Codigo != dominio.CodigoDatosInvalidos {
+					t.Fatalf("ValidarCobroVenta = %v; quiero Error(%s)", err, dominio.CodigoDatosInvalidos)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("ValidarCobroVenta inesperado: %v", err)
+			}
+			if len(got.Pagos) != len(c.tramos) {
+				t.Fatalf("pagos = %d; quiero %d", len(got.Pagos), len(c.tramos))
+			}
+		})
+	}
+}

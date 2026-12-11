@@ -109,7 +109,7 @@
 //   export function crearClienteTicket(api: Api): ClienteTicket
 import { describe, expect, it, vi } from 'vitest'
 import { ErrorApi, crearApi } from './api'
-import { crearClienteTicket } from './ticket'
+import { cobroHabilitado, crearClienteTicket } from './ticket'
 
 const VENTA_JSON = {
   id: 10,
@@ -662,5 +662,62 @@ describe('ticket API: cobrar y cancelar F11 (T-PC1-16)', () => {
     const eRed = await capturar(cliente(fRed).cancelar!('Se cortó la luz'))
     expect(eRed.codigo).toBe('sin_conexion')
     expect(fRed).toHaveBeenCalledTimes(1)
+  })
+})
+
+// T-PC2-07 Tanda 1. RF-06, CP-05, CP-36 @PC-2: la caja habilita Cobrar leyendo solo GET /api/caja/ticket.
+//
+// Contrato nuevo (frontend/src/lib/ticket.ts):
+//   GET /api/caja/ticket -> { venta, pagos_parciales?: [{medio, cuenta_cobro_id, monto_centavos, pasado_manual?}],
+//                             restante_centavos?: number, cobro_abierto?: boolean }   (hermanos de `venta`)
+//   obtener() devuelve VentaTicket con, solo si vienen: pagosParciales?: PagoParcialCobro[],
+//     restanteCentavos?: number, cobroAbierto?: boolean (sin claves extra si no vienen: el golden no cambia).
+//   export function cobroHabilitado(venta: VentaTicket | null): { habilitado: boolean; montoCentavos: number }
+//     - null, sin ítems o venta que no está EnCurso/EsperandoPago -> { false, 0 }
+//     - EnCurso sin parciales -> { true, totalFinalCentavos }
+//     - con parciales (EsperandoPago) y cobroAbierto === false y restante > 0 -> { true, restanteCentavos }
+//     - con parciales y cobroAbierto === true (o restante <= 0 o ausente) -> { false, 0 }
+describe('ticket API: pagos parciales y habilitación de Cobrar (T-PC2-07)', () => {
+  const PARCIALES_JSON = [{ medio: 'QR', cuenta_cobro_id: 1, monto_centavos: 300_000 }]
+
+  it('obtener mapea pagos_parciales, restante_centavos y cobro_abierto', async () => {
+    const f = fetchFalso(
+      respuesta(200, {
+        venta: { ...VENTA_JSON, estado: 'EsperandoPago' },
+        pagos_parciales: PARCIALES_JSON,
+        restante_centavos: 450_000,
+        cobro_abierto: false,
+      }),
+    )
+    const v = await cliente(f).obtener()
+    expect(v?.estado).toBe('EsperandoPago')
+    expect(v?.pagosParciales).toEqual([{ medio: 'QR', cuentaCobroId: 1, montoCentavos: 300_000 }])
+    expect(v?.restanteCentavos).toBe(450_000)
+    expect(v?.cobroAbierto).toBe(false)
+  })
+
+  it('sin parciales no agrega claves nuevas', async () => {
+    const v = await cliente(fetchFalso(respuesta(200, { venta: VENTA_JSON }))).obtener()
+    expect(v).not.toHaveProperty('pagosParciales')
+    expect(v).not.toHaveProperty('restanteCentavos')
+    expect(v).not.toHaveProperty('cobroAbierto')
+  })
+
+  it('cobroHabilitado: parcial sin cobro abierto habilita por el restante (botón y Espacio)', async () => {
+    const mk = async (extra: Record<string, unknown>, estado = 'EsperandoPago') =>
+      (await cliente(fetchFalso(respuesta(200, { venta: { ...VENTA_JSON, estado }, ...extra }))).obtener())!
+    const parcial = { pagos_parciales: PARCIALES_JSON, restante_centavos: 450_000 }
+
+    expect(cobroHabilitado(await mk({ ...parcial, cobro_abierto: false }))).toEqual({ habilitado: true, montoCentavos: 450_000 })
+    expect(cobroHabilitado(await mk({ ...parcial, cobro_abierto: true }))).toEqual({ habilitado: false, montoCentavos: 0 })
+    expect(cobroHabilitado(await mk({ ...parcial, restante_centavos: 0, cobro_abierto: false }))).toEqual({ habilitado: false, montoCentavos: 0 })
+    expect(cobroHabilitado(await mk({}, 'EnCurso'))).toEqual({ habilitado: true, montoCentavos: 750_000 })
+    expect(cobroHabilitado(await mk({}, 'Pausada'))).toEqual({ habilitado: false, montoCentavos: 0 })
+    expect(cobroHabilitado(null)).toEqual({ habilitado: false, montoCentavos: 0 })
+  })
+
+  it('cobroHabilitado: sin ítems no habilita', async () => {
+    const v = (await cliente(fetchFalso(respuesta(200, { venta: { ...VENTA_JSON, items: [] } }))).obtener())!
+    expect(cobroHabilitado(v)).toEqual({ habilitado: false, montoCentavos: 0 })
   })
 })

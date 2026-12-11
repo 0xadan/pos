@@ -126,10 +126,33 @@ func ValidarCobro(v *Venta, tramos []TramoCobro, fiadoEnabled bool) (ResumenCobr
 // validando la compatibilidad de cada cuenta de cobro y calculando el recargo
 // por cuotas sin redondear ningún cobro (RF-06, RF-40, RF-53, RF-71, RF-77, RN-04).
 func ValidarCobroConCuentas(v *Venta, tramos []TramoCobro, fiadoEnabled bool, cuentas map[int64]CuentaCobro) (ResumenCobro, error) {
+	return validarCobroTramos(v, VentaEnCurso, nil, tramos, fiadoEnabled, cuentas)
+}
+
+// MaxTramosCobro es la cantidad máxima de tramos de pago por venta (RF-06).
+const MaxTramosCobro = 5
+
+// TramoPrevio es un pago digital ya registrado de una venta que espera el
+// resto del cobro. Si PasadoManual, no cuenta para el restante ni para las
+// repeticiones (RF-06, RN-04).
+type TramoPrevio struct {
+	Medio         MedioPago
+	CuentaCobroID int64
+	MontoCentavos dinero.Centavos
+	PasadoManual  bool
+}
+
+// ValidarCobroRestante valida los tramos que cubren lo que falta de una venta
+// EsperandoPago, descontando los pagos previos (RF-06, RF-53, RN-04).
+func ValidarCobroRestante(v *Venta, previos []TramoPrevio, tramos []TramoCobro, fiadoEnabled bool, cuentas map[int64]CuentaCobro) (ResumenCobro, error) {
+	return validarCobroTramos(v, VentaEsperandoPago, previos, tramos, fiadoEnabled, cuentas)
+}
+
+func validarCobroTramos(v *Venta, estado EstadoVenta, previos []TramoPrevio, tramos []TramoCobro, fiadoEnabled bool, cuentas map[int64]CuentaCobro) (ResumenCobro, error) {
 	if v == nil {
 		return ResumenCobro{}, ErrTicketVacioCobro
 	}
-	if v.Estado != VentaEnCurso {
+	if v.Estado != estado {
 		return ResumenCobro{}, ErrTransicionInvalida
 	}
 	if !v.TieneItemsActivos() {
@@ -142,7 +165,23 @@ func ValidarCobroConCuentas(v *Venta, tramos []TramoCobro, fiadoEnabled bool, cu
 		return ResumenCobro{}, DatosInvalidos("Elegí al menos un medio de pago.")
 	}
 
-	vistos := make(map[MedioPago]bool, len(tramos))
+	objetivo := v.TotalFinalCentavos
+	vistos := make(map[claveMedioCuenta]bool, len(tramos)+len(previos))
+	cantidad := len(tramos)
+	for _, p := range previos {
+		if p.PasadoManual {
+			continue
+		}
+		objetivo -= p.MontoCentavos
+		cantidad++
+		vistos[claveMedioCuenta{p.Medio, p.CuentaCobroID}] = true
+	}
+	if objetivo <= 0 {
+		return ResumenCobro{}, DatosInvalidos("Esta venta ya no tiene saldo para cobrar.")
+	}
+	if cantidad > MaxTramosCobro {
+		return ResumenCobro{}, DatosInvalidos("Podés usar hasta 5 pagos por venta.")
+	}
 	copia := make([]TramoCobro, 0, len(tramos))
 	var (
 		suma             dinero.Centavos
@@ -164,10 +203,12 @@ func ValidarCobroConCuentas(v *Venta, tramos []TramoCobro, fiadoEnabled bool, cu
 		if !esMedioPagoValido(tr.Medio) {
 			return ResumenCobro{}, DatosInvalidos("Ese medio de pago no está habilitado.")
 		}
-		if vistos[tr.Medio] {
-			return ResumenCobro{}, DatosInvalidos("No podés repetir el mismo medio de pago.")
+		if tr.Medio == MedioEfectivo || tr.Medio == MedioFiado {
+			if vistos[claveMedioCuenta{tr.Medio, 0}] {
+				return ResumenCobro{}, DatosInvalidos("No podés repetir el mismo medio de pago.")
+			}
+			vistos[claveMedioCuenta{tr.Medio, 0}] = true
 		}
-		vistos[tr.Medio] = true
 
 		if tr.MontoCentavos <= 0 || tr.MontoCentavos > dinero.MaxImporteCentavos {
 			return ResumenCobro{}, DatosInvalidos("El monto de cada pago tiene que ser mayor a $0 y hasta $100.000.000.")
@@ -225,6 +266,10 @@ func ValidarCobroConCuentas(v *Venta, tramos []TramoCobro, fiadoEnabled bool, cu
 			if err != nil {
 				return ResumenCobro{}, err
 			}
+			if vistos[claveMedioCuenta{tr.Medio, cuentaID}] {
+				return ResumenCobro{}, DatosInvalidos("No podés repetir el mismo medio con la misma cuenta.")
+			}
+			vistos[claveMedioCuenta{tr.Medio, cuentaID}] = true
 			incluyeDigital = true
 			if tr.Medio == MedioTransferencia {
 				transferencia = tr.MontoCentavos
@@ -244,6 +289,10 @@ func ValidarCobroConCuentas(v *Venta, tramos []TramoCobro, fiadoEnabled bool, cu
 			if err != nil {
 				return ResumenCobro{}, err
 			}
+			if vistos[claveMedioCuenta{tr.Medio, cuentaID}] {
+				return ResumenCobro{}, DatosInvalidos("No podés repetir el mismo medio con la misma cuenta.")
+			}
+			vistos[claveMedioCuenta{tr.Medio, cuentaID}] = true
 			norm, err := validarYNormalizarTarjeta(tr, cuentaID)
 			if err != nil {
 				return ResumenCobro{}, err
@@ -265,7 +314,7 @@ func ValidarCobroConCuentas(v *Venta, tramos []TramoCobro, fiadoEnabled bool, cu
 		suma += tr.MontoCentavos
 	}
 
-	if suma != v.TotalFinalCentavos {
+	if suma != objetivo {
 		return ResumenCobro{}, DatosInvalidos("La suma de los pagos tiene que ser igual al total del ticket.")
 	}
 
@@ -304,6 +353,11 @@ func ValidarCobroConCuentas(v *Venta, tramos []TramoCobro, fiadoEnabled bool, cu
 		IncluyeDigital:           incluyeDigital,
 		SuperaLimiteFiado:        superaLimite,
 	}, nil
+}
+
+type claveMedioCuenta struct {
+	medio  MedioPago
+	cuenta int64
 }
 
 func tieneCamposTarjeta(tr TramoCobro) bool {

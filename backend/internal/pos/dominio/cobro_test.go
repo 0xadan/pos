@@ -1233,3 +1233,168 @@ func TestValidarCobro_CuentaNoAdmitida_RF77(t *testing.T) {
 		t.Errorf("error = %v", err)
 	}
 }
+
+// T-PC2-07 Tanda 1. RF-06, RF-08, RF-53, RN-04, RN-08 @PC-2, CU-01, 7.4: pagos
+// mixtos con varios tramos digitales por (medio, cuenta), máximo 5 tramos y
+// cobro del restante de una venta en EsperandoPago con tramos ya aprobados.
+//
+// Contrato nuevo (backend/internal/pos/dominio/cobro.go):
+//
+//	type TramoPrevio struct {
+//		Medio         MedioPago
+//		CuentaCobroID int64
+//		MontoCentavos dinero.Centavos // lo que cubre del total_final (en Point, base + recargo)
+//		PasadoManual  bool            // Timeout pasado a mano: no cubre nada, solo habilita el vínculo
+//	}
+//	func ValidarCobroRestante(v *Venta, previos []TramoPrevio, tramos []TramoCobro,
+//		fiadoEnabled bool, cuentas map[int64]CuentaCobro) (ResumenCobro, error)
+//
+// ValidarCobroRestante exige v.Estado == VentaEsperandoPago (si no, ErrTransicionInvalida);
+// restante = TotalFinal - suma(previos no PasadoManual); los tramos suman el restante;
+// (medio, cuenta) y el máximo de 5 cuentan previos no PasadoManual + tramos; un tramo
+// con la (medio, cuenta) de un previo PasadoManual se acepta (camino del vínculo).
+func TestValidarCobroConCuentas_MixtoYRestante(t *testing.T) {
+	cuentas := cuentasCobroPrueba()
+	cli := &dominio.ClienteVenta{ID: 7, Nombre: "María López", EstadoDeuda: "sin_deuda"}
+	ef := func(m int64) dominio.TramoCobro {
+		return dominio.TramoCobro{Medio: dominio.MedioEfectivo, MontoCentavos: dinero.Centavos(m), EfectivoRecibidoCentavos: centPtr(m)}
+	}
+	dig := func(medio dominio.MedioPago, cuenta int64, m int64) dominio.TramoCobro {
+		return dominio.TramoCobro{Medio: medio, MontoCentavos: dinero.Centavos(m), CuentaCobroID: ptrID(cuenta)}
+	}
+	tarjeta := func(m int64, pb dinero.PuntosBasicos) dominio.TramoCobro {
+		return dominio.TramoCobro{
+			Medio: dominio.MedioTarjeta, MontoCentavos: dinero.Centavos(m), CuentaCobroID: ptrID(2),
+			MarcaTarjeta: ptrStr("Visa"), Cuotas: ptrInt(3), Lote: ptrStr("001"), Cupon: ptrStr("0042"), RecargoPB: pb,
+		}
+	}
+
+	t.Run("ValidarCobroConCuentas: repetir digital por cuenta, max 5", func(t *testing.T) {
+		casos := []struct {
+			nombre string
+			total  int64
+			tramos []dominio.TramoCobro
+			ok     bool
+		}{
+			{"QR cuenta 1 + QR cuenta 4 -> ok", 200_000, []dominio.TramoCobro{dig(dominio.MedioQR, 1, 100_000), dig(dominio.MedioQR, 4, 100_000)}, true},
+			{"QR cuenta 1 + QR cuenta 1 -> rechaza", 200_000, []dominio.TramoCobro{dig(dominio.MedioQR, 1, 100_000), dig(dominio.MedioQR, 1, 100_000)}, false},
+			{"Transf cuenta 1 + QR cuenta 1 -> ok", 200_000, []dominio.TramoCobro{dig(dominio.MedioTransferencia, 1, 100_000), dig(dominio.MedioQR, 1, 100_000)}, true},
+			{
+				"5 tramos (Ef, Fiado, Transf 1, Transf 4, QR 1) -> ok", 500_000,
+				[]dominio.TramoCobro{ef(100_000), {Medio: dominio.MedioFiado, MontoCentavos: 100_000}, dig(dominio.MedioTransferencia, 1, 100_000), dig(dominio.MedioTransferencia, 4, 100_000), dig(dominio.MedioQR, 1, 100_000)},
+				true,
+			},
+			{
+				"6 tramos distintos -> rechaza", 600_000,
+				[]dominio.TramoCobro{ef(100_000), {Medio: dominio.MedioFiado, MontoCentavos: 100_000}, dig(dominio.MedioTransferencia, 1, 100_000), dig(dominio.MedioTransferencia, 4, 100_000), dig(dominio.MedioQR, 1, 100_000), dig(dominio.MedioQR, 4, 100_000)},
+				false,
+			},
+		}
+		for _, c := range casos {
+			t.Run(c.nombre, func(t *testing.T) {
+				v := ventaConTotal(c.total, cli)
+				_, err := dominio.ValidarCobroConCuentas(v, c.tramos, true, cuentas)
+				if c.ok != (err == nil) {
+					t.Fatalf("err = %v; ok esperado %v", err, c.ok)
+				}
+				var de *dominio.Error
+				if !c.ok && (!errors.As(err, &de) || de.Codigo != dominio.CodigoDatosInvalidos) {
+					t.Fatalf("quiero datos_invalidos, got %v", err)
+				}
+			})
+		}
+	})
+
+	t.Run("recargo de tarjeta manual en el 1.er tramo de un mixto con QR", func(t *testing.T) {
+		got, err := dominio.ValidarCobroConCuentas(ventaConTotal(1_000_000, nil),
+			[]dominio.TramoCobro{tarjeta(500_000, 1000), dig(dominio.MedioQR, 1, 500_000)}, true, cuentas)
+		if err != nil {
+			t.Fatalf("err = %v", err)
+		}
+		if got.RecargoTarjetaCentavos != 50_000 || got.TotalACobrarCentavos != 1_050_000 || got.QRCentavos != 500_000 {
+			t.Fatalf("resumen = %+v", got)
+		}
+	})
+
+	previoQR1 := func(m int64) dominio.TramoPrevio {
+		return dominio.TramoPrevio{Medio: dominio.MedioQR, CuentaCobroID: 1, MontoCentavos: dinero.Centavos(m)}
+	}
+	esperando := func(total int64) *dominio.Venta {
+		v := ventaConTotal(total, cli)
+		v.Estado = dominio.VentaEsperandoPago
+		return v
+	}
+	casos := []struct {
+		nombre string
+		venta  *dominio.Venta
+		previo []dominio.TramoPrevio
+		tramos []dominio.TramoCobro
+		quiere string // "" = ok; "transicion"; "datos"
+		total  dinero.Centavos
+		recarg dinero.Centavos
+	}{
+		{"QR $4.000 aprobado + Efectivo $6.000 (restante)", esperando(1_000_000), []dominio.TramoPrevio{previoQR1(400_000)}, []dominio.TramoCobro{ef(600_000)}, "", 600_000, 0},
+		{"tramos que no suman el restante", esperando(1_000_000), []dominio.TramoPrevio{previoQR1(400_000)}, []dominio.TramoCobro{ef(1_000_000)}, "datos", 0, 0},
+		{"repite (QR, cuenta 1) ya aprobado", esperando(1_000_000), []dominio.TramoPrevio{previoQR1(400_000)}, []dominio.TramoCobro{dig(dominio.MedioQR, 1, 600_000)}, "datos", 0, 0},
+		{"QR cuenta 4 sobre QR cuenta 1 aprobado", esperando(1_000_000), []dominio.TramoPrevio{previoQR1(400_000)}, []dominio.TramoCobro{dig(dominio.MedioQR, 4, 600_000)}, "", 600_000, 0},
+		{"venta EnCurso no admite restante", ventaConTotal(1_000_000, cli), []dominio.TramoPrevio{previoQR1(400_000)}, []dominio.TramoCobro{ef(600_000)}, "transicion", 0, 0},
+		{
+			"Point $4.000 + recargo 10% ($400) en el 1.º tramo: total_final $10.400, restante $6.000",
+			esperando(1_040_000),
+			[]dominio.TramoPrevio{{Medio: dominio.MedioTarjeta, CuentaCobroID: 2, MontoCentavos: 440_000}},
+			[]dominio.TramoCobro{ef(600_000)}, "", 600_000, 0,
+		},
+		{
+			"QR $5.000 + tarjeta manual $5.000 con recargo 10% en el último tramo",
+			esperando(1_000_000), []dominio.TramoPrevio{previoQR1(500_000)}, []dominio.TramoCobro{tarjeta(500_000, 1000)}, "", 550_000, 50_000,
+		},
+		{
+			"4 previos + 1 tramo = 5 -> ok", esperando(500_000),
+			[]dominio.TramoPrevio{previoQR1(100_000), {Medio: dominio.MedioQR, CuentaCobroID: 4, MontoCentavos: 100_000}, {Medio: dominio.MedioTransferencia, CuentaCobroID: 1, MontoCentavos: 100_000}, {Medio: dominio.MedioTransferencia, CuentaCobroID: 4, MontoCentavos: 100_000}},
+			[]dominio.TramoCobro{ef(100_000)}, "", 100_000, 0,
+		},
+		{
+			"4 previos + 2 tramos = 6 -> rechaza", esperando(500_000),
+			[]dominio.TramoPrevio{previoQR1(100_000), {Medio: dominio.MedioQR, CuentaCobroID: 4, MontoCentavos: 100_000}, {Medio: dominio.MedioTransferencia, CuentaCobroID: 1, MontoCentavos: 100_000}, {Medio: dominio.MedioTransferencia, CuentaCobroID: 4, MontoCentavos: 100_000}},
+			[]dominio.TramoCobro{ef(50_000), {Medio: dominio.MedioFiado, MontoCentavos: 50_000}}, "datos", 0, 0,
+		},
+		{
+			"Nota 1: QR c1 pasado a mano ($3.000, no cubre) + QR c1 manual $3.000 + Efectivo $7.000 -> ok",
+			esperando(1_000_000),
+			[]dominio.TramoPrevio{{Medio: dominio.MedioQR, CuentaCobroID: 1, MontoCentavos: 300_000, PasadoManual: true}},
+			[]dominio.TramoCobro{dig(dominio.MedioQR, 1, 300_000), ef(700_000)}, "", 1_000_000, 0,
+		},
+	}
+	for _, c := range casos {
+		t.Run("ValidarCobroRestante: "+c.nombre, func(t *testing.T) {
+			got, err := dominio.ValidarCobroRestante(c.venta, c.previo, c.tramos, true, cuentas)
+			switch c.quiere {
+			case "":
+				if err != nil {
+					t.Fatalf("err = %v", err)
+				}
+				if got.TotalACobrarCentavos != c.total || got.RecargoTarjetaCentavos != c.recarg {
+					t.Fatalf("total=%d recargo=%d; quiero %d y %d", got.TotalACobrarCentavos, got.RecargoTarjetaCentavos, c.total, c.recarg)
+				}
+			case "transicion":
+				if !errors.Is(err, dominio.ErrTransicionInvalida) {
+					t.Fatalf("err = %v; quiero ErrTransicionInvalida", err)
+				}
+			default:
+				var de *dominio.Error
+				if !errors.As(err, &de) || de.Codigo != dominio.CodigoDatosInvalidos {
+					t.Fatalf("err = %v; quiero datos_invalidos", err)
+				}
+			}
+		})
+	}
+
+	t.Run("Nota 1: sin PasadoManual (Aprobado) el mismo (QR, cuenta 1) se rechaza", func(t *testing.T) {
+		_, err := dominio.ValidarCobroRestante(esperando(1_000_000),
+			[]dominio.TramoPrevio{previoQR1(300_000)},
+			[]dominio.TramoCobro{dig(dominio.MedioQR, 1, 700_000)}, true, cuentas)
+		if err == nil {
+			t.Fatal("quiero error por repetir (QR, cuenta 1)")
+		}
+	})
+}

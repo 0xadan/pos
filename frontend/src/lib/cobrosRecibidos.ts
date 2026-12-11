@@ -206,6 +206,12 @@ export function filtrarCobrosPanel(
   return filtrados.slice(0, Math.max(0, limite))
 }
 
+export function etiquetaVinculoCobro(c: CobroRecibido, numeroVenta: number | null): string | null {
+  if (c.pagoId === null) return null
+  const venta = numeroVenta === null ? 'una venta' : `la venta ${numeroVenta}`
+  return `${c.estado === 'ARevisar' ? 'A revisar · ' : ''}vinculado a ${venta}`
+}
+
 export function evaluarAvisoCobrosNuevos(op: {
   entrantes: ReadonlyArray<CobroRecibido>
   cuentas: ReadonlyArray<EstadoCuentaCobros>
@@ -221,6 +227,7 @@ export function evaluarAvisoCobrosNuevos(op: {
   }
   let sonar = false
   for (const c of op.entrantes) {
+    if (c.pagoId !== null) continue
     const cta = op.cuentas.find((x) => x.cuentaCobroId === c.cuentaCobroId)
     if (op.sonidoEvento !== undefined) {
       if (op.sonidoEvento) {

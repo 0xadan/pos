@@ -3,6 +3,7 @@ package dominio
 import (
 	"errors"
 	"fmt"
+	"sort"
 	"time"
 
 	"pos/backend/internal/shared/dinero"
@@ -166,4 +167,70 @@ func ClasificarPagoRecibido(p PagoMP, mpUserID int64) (TipoCobroRecibido, Estado
 		return TipoCobroEnvioMP, CobroRecibidoRecibido, true
 	}
 	return TipoCobroOtroIngreso, CobroRecibidoARevisar, true
+}
+
+// PagoTransferenciaManual es un pago de transferencia pasado a mano que espera
+// su cobro recibido (RN-03, RN-23).
+type PagoTransferenciaManual struct {
+	ID, CuentaCobroID int64
+	Monto             dinero.Centavos
+	InicioCobro       time.Time
+	CreadoEn          time.Time
+}
+
+// VentanaVinculo es la tolerancia de tiempo para emparejar un pago con un cobro.
+type VentanaVinculo struct{ Antes, Despues time.Duration }
+
+// ParVinculo une un pago con un cobro recibido.
+type ParVinculo struct{ PagoID, CobroID int64 }
+
+// ResultadoVinculo son los vínculos seguros y los cobros ambiguos a revisar.
+type ResultadoVinculo struct {
+	Pares    []ParVinculo
+	ARevisar []int64 // ordenado por ID
+}
+
+// EmparejarTransferenciaManual empareja pagos y cobros por cuenta, monto exacto
+// y ventana de tiempo. Solo vincula cuando el par es único de ambos lados; si
+// no, los cobros Recibido involucrados van a ARevisar (RN-03, RN-23).
+func EmparejarTransferenciaManual(pagos []PagoTransferenciaManual, cobros []CobroRecibido, v VentanaVinculo) ResultadoVinculo {
+	candidatos := make([][]int, len(pagos)) // índices de cobros por pago
+	pagosDeCobro := make([]int, len(cobros))
+	for i, p := range pagos {
+		for j, c := range cobros {
+			if c.PagoID != nil || c.CuentaCobroID != p.CuentaCobroID || c.Monto != p.Monto {
+				continue
+			}
+			if c.Estado != CobroRecibidoRecibido && c.Estado != CobroRecibidoARevisar {
+				continue
+			}
+			if c.Tipo != TipoCobroTransferenciaCVU && c.Tipo != TipoCobroEnvioMP {
+				continue
+			}
+			if c.FechaPago.Before(p.InicioCobro.Add(-v.Antes)) || c.FechaPago.After(p.CreadoEn.Add(v.Despues)) {
+				continue
+			}
+			candidatos[i] = append(candidatos[i], j)
+			pagosDeCobro[j]++
+		}
+	}
+	var res ResultadoVinculo
+	pareado := make([]bool, len(cobros))
+	for i, p := range pagos {
+		if len(candidatos[i]) != 1 {
+			continue
+		}
+		j := candidatos[i][0]
+		if pagosDeCobro[j] == 1 && cobros[j].Estado == CobroRecibidoRecibido {
+			res.Pares = append(res.Pares, ParVinculo{PagoID: p.ID, CobroID: cobros[j].ID})
+			pareado[j] = true
+		}
+	}
+	for j, c := range cobros {
+		if pagosDeCobro[j] > 0 && !pareado[j] && c.Estado == CobroRecibidoRecibido {
+			res.ARevisar = append(res.ARevisar, c.ID)
+		}
+	}
+	sort.Slice(res.ARevisar, func(a, b int) bool { return res.ARevisar[a] < res.ARevisar[b] })
+	return res
 }
