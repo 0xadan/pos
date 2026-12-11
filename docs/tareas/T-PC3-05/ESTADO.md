@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F0 — contexto |
-| Próximo paso | F1: lanzar analista-requisitos |
+| Fase actual | F2 — plan listo, esperando Dueño delegado (Riesgo: alto) |
+| Próximo paso | Parada 1: leer veredictos del Dueño delegado y del abogado del diablo sobre 02-plan.md; si APROBADO, F3 tanda 1 (dominio) |
 | Plan aprobado | no |
 | Commit base | 8afc8a706e6cb0323f583d104187e53075a63f5a |
 | Etapa | PC-3 |
@@ -20,3 +20,4 @@
 | Fecha | Herramienta / agente | Fase | Nota |
 | :--- | :--- | :--- | :--- |
 | 2026-12-11 | Claude Code (autónomo) | F0 | Inicio |
+| 2026-12-11 | Claude Code (autónomo) | F1-F2 | 01-analisis.md y 02-plan.md escritos; consultados Dueño delegado (fable) y abogado del diablo |
