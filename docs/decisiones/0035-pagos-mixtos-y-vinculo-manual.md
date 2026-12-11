@@ -59,3 +59,5 @@ Elegimos la **opción A** en todos los puntos. Concretamente:
 ## Cómo se revierte
 - En operación: no hay bandera para apagar los mixtos. Un intento abierto se cancela con `Esc` o se pasa a Manual, como antes de esta tarea.
 - En código: revertir el commit de T-PC2-07 (no hay migración que deshacer). Los datos ya escritos (`pasado_manual`, `pago_id`, `ARevisar`) quedan en las tablas de solo agregado; la versión anterior no los lee como tramos.
+
+> Nota (T-PC2-08): deuda de índices cerrada por ADR 0036 (migración 0017).
