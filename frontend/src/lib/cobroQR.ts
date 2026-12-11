@@ -42,6 +42,9 @@ export interface CobroQR {
   recargoCentavos: number
   requiereAccion: boolean
   cancelacionPendiente: boolean
+  /** Tramo de un cobro mixto: aprobado, pero la venta sigue abierta por `restanteCentavos`. */
+  parcial?: boolean
+  restanteCentavos?: number
 }
 
 export interface PagoSinCobrar {
@@ -126,6 +129,9 @@ function cobroDeJSON(o: Objeto): CobroQR {
       typeof o.recargo_centavos === 'number' && Number.isFinite(o.recargo_centavos) ? o.recargo_centavos : 0,
     requiereAccion: o.requiere_accion === true,
     cancelacionPendiente: o.cancelacion_pendiente === true,
+    parcial: o.parcial === true,
+    restanteCentavos:
+      typeof o.restante_centavos === 'number' && Number.isSafeInteger(o.restante_centavos) ? o.restante_centavos : 0,
   }
 }
 
@@ -412,4 +418,42 @@ export function mensajeEspera(c: CobroQR, ahoraMs: number = Date.now()): string 
 
 export function textoVentaCobrada(numeroTicket: number | null): string {
   return numeroTicket === null ? 'Venta cobrada' : `Venta #${numeroTicket} cobrada`
+}
+
+/** Un tramo aprobado que deja resto: se vuelve al modal de cobro por el restante (RF-06). */
+export function reaperturaParcial(c: CobroQR): { reabrir: boolean; restanteCentavos: number } {
+  const resto = c.restanteCentavos ?? 0
+  const reabrir = c.estado === 'Aprobado' && c.parcial === true && resto > 0
+  return { reabrir, restanteCentavos: reabrir ? resto : 0 }
+}
+
+/** Solo un aprobado que no es parcial cierra la venta. */
+export function ventaCerrada(c: CobroQR): boolean {
+  return c.estado === 'Aprobado' && c.parcial !== true
+}
+
+interface TramoLista {
+  medio: string
+  cuentaCobroId?: number | null
+}
+
+/** Índice del primer tramo que va por Mercado Pago (los demás se cierran después), o -1. */
+export function primerTramoIntegrado<T extends TramoLista>(tramos: readonly T[], esIntegrado: (t: T) => boolean): number {
+  return tramos.findIndex((t) => esIntegrado(t))
+}
+
+export function mostrarConfirmarAMano<T extends TramoLista>(tramos: readonly T[], esIntegrado: (t: T) => boolean): boolean {
+  return primerTramoIntegrado(tramos, esIntegrado) !== -1
+}
+
+/** Cabe otro tramo y el medio se puede repetir (efectivo y fiado una sola vez). */
+export function puedeSumarMedio(
+  medio: string,
+  tramos: readonly TramoLista[],
+  parciales: readonly { medio?: string; cuentaCobroId?: number | null; montoCentavos?: number; pasadoManual?: boolean }[],
+): boolean {
+  const ocupados = parciales.filter((p) => p.pasadoManual !== true).length
+  if (tramos.length + ocupados >= 5) return false
+  if (medio === 'EFECTIVO' || medio === 'FIADO') return !tramos.some((t) => t.medio === medio)
+  return true
 }

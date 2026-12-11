@@ -49,6 +49,8 @@
   import {
     botonesDe,
     crearClienteCobroQR,
+    reaperturaParcial,
+    ventaCerrada,
     textoVentaCobrada,
     type BotonQR,
     type CobroQR,
@@ -60,13 +62,14 @@
   import { crearClienteCuentas, type CuentaCobro } from '../lib/cuentasApi'
   import { formatearCantidadEntera, formatearKg, formatearPantalla, parsearCentavos, parsearMultiplicador } from '../lib/dinero'
   import type { ProductoPanel } from '../lib/panel'
-  import type {
-    CategoriaActiva,
-    PedidoAgregarAjuste,
-    PedidoAgregarPesable,
-    PedidoAgregarSenaEnvase,
-    PedidoCobrar,
-    TipoAjuste,
+  import {
+    puedeAbrirCobro,
+    type CategoriaActiva,
+    type PedidoAgregarAjuste,
+    type PedidoAgregarPesable,
+    type PedidoAgregarSenaEnvase,
+    type PedidoCobrar,
+    type TipoAjuste,
   } from '../lib/ticket'
   import { busqueda as buscador, clienteBusqueda } from '../stores/busqueda.svelte'
   import { cobrosRecibidos } from '../stores/cobrosRecibidos.svelte'
@@ -1075,6 +1078,11 @@
         avisoCaja = 'Agregá al menos un producto antes de cobrar.'
         return
       }
+      if (!puedeAbrirCobro(v)) {
+        audio.error()
+        avisoCaja = 'Esta venta tiene un cobro en curso.'
+        return
+      }
       avisoCaja = null
       ultimaVentaAviso = null
       try {
@@ -1215,7 +1223,7 @@
     }
     if (b === 'otro') {
       if (c.medio === 'POINT') {
-        const baseCentavos = ticket.estado.venta?.totalFinalCentavos ?? c.montoCentavos - c.recargoCentavos
+        const baseCentavos = c.montoCentavos - c.recargoCentavos
         const falla = await pedirPoint({
           cuentaCobroId: c.cuentaCobroId,
           montoCentavos: baseCentavos,
@@ -1274,7 +1282,8 @@
     audio.ok()
     ultimaVentaAviso = {
       numeroTicket: v?.numeroTicket ?? null,
-      totalCentavos: c.montoCentavos,
+      // En un cobro mixto el aviso lleva el total de la venta, no el del último tramo.
+      totalCentavos: v?.conParciales ? v.totalCentavos + c.recargoCentavos : c.montoCentavos,
       vueltoCentavos: 0,
       tuvoEfectivo: false,
       imprimir: null,
@@ -1285,10 +1294,17 @@
   }
 
   // El número de ticket se guarda mientras dura la espera.
-  let ticketDelQR: { ventaId: number; numeroTicket: number } | null = null
+  let ticketDelQR: { ventaId: number; numeroTicket: number; totalCentavos: number; conParciales: boolean } | null = null
   $effect(() => {
     const v = ticket.estado.venta
-    if (v !== null && esperaQR?.ventaId === v.id) ticketDelQR = { ventaId: v.id, numeroTicket: v.numeroTicket }
+    if (v !== null && esperaQR?.ventaId === v.id) {
+      ticketDelQR = {
+        ventaId: v.id,
+        numeroTicket: v.numeroTicket,
+        totalCentavos: v.totalFinalCentavos,
+        conParciales: (v.pagosParciales ?? []).some((p) => p.pasadoManual !== true),
+      }
+    }
   })
 
   // Cada cambio de estado del intento se atiende una vez, venga de la API o de /ws.
@@ -1310,7 +1326,13 @@
         return
       }
       cobroAbierto = false
-      if (c.estado === 'Aprobado') {
+      if (c.estado === 'Aprobado' && !ventaCerrada(c)) {
+        // Un tramo aprobado que deja resto: se vuelve al cobro por el restante (RF-06).
+        cobroPrevio = null
+        cobroQR.cerrar()
+        if (reaperturaParcial(c).reabrir) void reabrirCobroParcial()
+        else void ticket.cargar()
+      } else if (c.estado === 'Aprobado') {
         cobroPrevio = null
         avisarCobradaQR(c)
         cobroQR.cerrar()
@@ -1372,6 +1394,34 @@
     }
   }
 
+  // Lo que queda por cobrar después del tramo en espera (aritmética entera).
+  function restoTrasTramo(c: CobroQR): number {
+    const v = ticket.estado.venta
+    if (v === null || v.id !== c.ventaId) return 0
+    const falta = v.restanteCentavos ?? v.totalFinalCentavos
+    return Math.max(0, falta - (c.montoCentavos - c.recargoCentavos))
+  }
+
+  async function reabrirCobroParcial(): Promise<void> {
+    await ticket.cargar()
+    try {
+      cuentasCobro = await cuentasApi.listar()
+    } catch {
+      // Sin red se sigue con las cuentas ya cargadas.
+    }
+    const v = ticket.estado.venta
+    if (v === null || !puedeAbrirCobro(v) || cobroAbierto) return
+    avisoCaja = null
+    ultimaVentaAviso = null
+    manualQR = null
+    manualTransferencia = null
+    manualPoint = null
+    noCobradoQR = null
+    cobroPaso = 'selector'
+    cobroEnCampoTexto = false
+    cobroAbierto = true
+  }
+
   async function revisarCierre(c: CobroQR): Promise<void> {
     await ticket.cargar()
     if (ticket.estado.venta === null && ticket.estado.error === null) avisarCobradaQR(c)
@@ -1395,6 +1445,15 @@
         if (campoCodigo) campoCodigo.value = ''
         avisoCaja = 'Ticket cancelado.'
         enfocarCampo()
+      }
+      return
+    }
+    if ((v.pagosParciales ?? []).some((p) => p.pasadoManual !== true)) {
+      // Con una parte cobrada no se cancela: el backend explica cómo seguir.
+      await ticket.cancelar()
+      if (ticket.estado.error !== null) {
+        avisoCaja = ticket.estado.error
+        ticket.limpiarEntrada()
       }
       return
     }
@@ -2095,6 +2154,11 @@
             <p class="text-2xl font-bold text-slate-900">
               Total: <span class="text-3xl font-extrabold" data-testid="ticket-total">{formatearPantalla(venta?.totalFinalCentavos ?? 0)}</span>
             </p>
+            {#if venta && (venta.pagosParciales ?? []).some((p) => p.pasadoManual !== true) && (venta.restanteCentavos ?? 0) > 0}
+              <p class="w-full text-right text-lg font-semibold text-emerald-800">
+                Falta cobrar: <span class="text-2xl font-extrabold" data-testid="ticket-restante">{formatearPantalla(venta.restanteCentavos ?? 0)}</span>
+              </p>
+            {/if}
           </div>
         </div>
 
@@ -2103,7 +2167,7 @@
           data-testid="boton-cobrar"
           tabindex="-1"
           class="mt-3 w-full rounded-xl bg-emerald-700 px-5 py-4 text-2xl font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
-          disabled={items.length === 0 || ticket.estado.enviando}
+          disabled={!puedeAbrirCobro(venta) || ticket.estado.enviando}
           onclick={() => void abrirModalCobro()}
         >
           Cobrar (Espacio)
@@ -2332,6 +2396,7 @@
   <ModalCobro
     bind:this={modalCobroRef}
     totalFinalCentavos={ticket.estado.venta.totalFinalCentavos}
+    pagosParciales={ticket.estado.venta.pagosParciales ?? []}
     cliente={ticket.estado.venta.cliente ?? null}
     fiadoEnabled={fiadoHabilitado}
     cuentas={cuentasCobro}
@@ -2359,6 +2424,7 @@
 {#if esperaQR && esperaQR.medio === 'TRANSFERENCIA' && botonesDe(esperaQR).length > 0}
   <EsperaTransferencia
     cobro={esperaQR}
+    restoCentavos={restoTrasTramo(esperaQR)}
     cuenta={cuentasCobro.find((c) => c.id === esperaQR.cuentaCobroId) ?? null}
     enviando={operandoQR}
     error={errorQR}
@@ -2368,13 +2434,14 @@
 {:else if esperaQR && esperaQR.medio === 'POINT' && botonesDe(esperaQR).length > 0}
   <EsperaPoint
     cobro={esperaQR}
+    restoCentavos={restoTrasTramo(esperaQR)}
     cuenta={cuentasCobro.find((c) => c.id === esperaQR.cuentaCobroId) ?? null}
     enviando={operandoQR}
     error={errorQR}
     onAccion={(b) => void accionQR(b)}
   />
 {:else if esperaQR && botonesDe(esperaQR).length > 0}
-  <EsperaQR cobro={esperaQR} enviando={operandoQR} error={errorQR} onAccion={(b) => void accionQR(b)} />
+  <EsperaQR cobro={esperaQR} restoCentavos={restoTrasTramo(esperaQR)} enviando={operandoQR} error={errorQR} onAccion={(b) => void accionQR(b)} />
 {/if}
 
 {#if cancelarAbierto}

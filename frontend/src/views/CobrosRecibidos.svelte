@@ -8,6 +8,7 @@
   import {
     etiquetaEstadoCobro,
     etiquetaTipoCobro,
+    etiquetaVinculoCobro,
     hayCuentaSinConexion,
     ultimaConsultaVisible,
     type EstadoCobroRecibido,
@@ -235,6 +236,11 @@
                 >
                   {etiquetaEstadoCobro(c.estado)}
                 </span>
+                {#if etiquetaVinculoCobro(c, c.ventaNumeroTicket)}
+                  <span class="mt-1 block text-xs font-semibold text-slate-700" data-testid="cobro-vinculo">
+                    {etiquetaVinculoCobro(c, c.ventaNumeroTicket)}
+                  </span>
+                {/if}
               </td>
             </tr>
           {/each}

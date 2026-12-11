@@ -17,6 +17,8 @@ export interface CobroRecibido {
   tipo: TipoCobroRecibido
   estado: EstadoCobroRecibido
   pagoId: number | null
+  /** Número de ticket de la venta vinculada (si hay vínculo). */
+  ventaNumeroTicket: number | null
   e2eFin: string | null
 }
 
@@ -103,6 +105,8 @@ export function cobroRecibidoDeJSON(v: unknown): CobroRecibido {
     tipo: parsearTipo(o.tipo),
     estado: parsearEstado(o.estado),
     pagoId: o.pago_id === undefined || o.pago_id === null ? null : entero(o.pago_id),
+    ventaNumeroTicket:
+      o.venta_numero_ticket === undefined || o.venta_numero_ticket === null ? null : entero(o.venta_numero_ticket),
     e2eFin: o.e2e_fin === undefined || o.e2e_fin === null || o.e2e_fin === '' ? null : texto(o.e2e_fin),
   }
 }

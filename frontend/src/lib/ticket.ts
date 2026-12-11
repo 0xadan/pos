@@ -64,6 +64,13 @@ export function cobroHabilitado(venta: VentaTicket | null): { habilitado: boolea
   return no
 }
 
+/** Cobrar se puede abrir: sin pagos parciales alcanza con tener ítems; con parciales, el backend dice si hay un cobro abierto. */
+export function puedeAbrirCobro(venta: VentaTicket | null): boolean {
+  if (venta === null || venta.items.length === 0) return false
+  if (!(venta.pagosParciales ?? []).some((p) => p.pasadoManual !== true)) return true
+  return cobroHabilitado(venta).habilitado
+}
+
 export interface ProductoRapidoCreado {
   id: number
   nombre: string

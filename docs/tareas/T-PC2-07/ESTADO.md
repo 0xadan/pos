@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — Tanda 3 (pantalla) |
-| Próximo paso | F3 Tanda 3: `qa-pruebas` escribe Vitest de `cobroQR.ts` y los E2E (`cobro-mixto-digital.spec.ts`, `cobros-recibidos.spec.ts`) y `dev-frontend` los pone en verde; después `make test`, `make lint`, `make test-e2e` y F4. Tandas 1, 2a y 2b cerradas (backend completo en verde: 58 paquetes) |
+| Fase actual | F4 — revisión (ronda 1) |
+| Próximo paso | F4: lanzar en paralelo revisor-alcance, pagos, dinero, datos, seguridad, caja y pruebas sobre `git diff 7b2c2f9`; consolidar en `04-revision.md`; corregir BLOQUEANTE/IMPORTANTE (máx. 2 rondas); después F5 verificador, F6 documentador (ADR 0035, CHANGELOG) y Parada 2 con el Dueño delegado |
 | Plan aprobado | sí — v3, Dueño delegado (2026-12-11), abogado del diablo sin objeciones |
 | Commit base | `7b2c2f9` (main al crear `tarea/T-PC2-07`; antes de eso no había código de la tarea) |
 | Etapa | PC-2 |
@@ -35,3 +35,4 @@
 | 2026-12-11 | Claude Code (autónomo) | F2 | Parada 1, 3.ª consulta: plan v3 **APROBADO** por el Dueño delegado (eligió `Recibido` con `pago_id` para la transferencia integrada); abogado del diablo SIN OBJECIONES, 5 notas para F3 incorporadas al plan. |
 | 2026-12-11 | Claude Code (autónomo) | F3 | Tanda 1 (dominio Go + lógica TS) en verde; `make test` ok. |
 | 2026-12-11 | Claude Code (autónomo) | F3 | Tandas 2a (`pagos`) y 2b (`pos`, HTTP, Cierre Z) en verde: `go test ./...` 58 paquetes ok. Se actualizaron 2 pruebas HTTP viejas al criterio nuevo (Point a mano → `Timeout`; transferencia parcial válida). Pendiente de mirar: carrera preexistente con `-race` en `TestServicio_PollerCobros_IntervaloYDespertar` (no es de esta tarea). |
+| 2026-12-11 | Claude Code (autónomo) | F3 | Tanda 3 (pantalla) en verde: Vitest 1654/1654, `make test-e2e` 172/172, `make test` y `make lint` ok. El E2E de vínculo manual simula el listado con `page.route` (el servidor e2e no puede inyectar un cobro en ventana); el vínculo real lo cubren las pruebas Go. |

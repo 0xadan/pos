@@ -17,6 +17,13 @@
 //     filtros data-testid="filtro-cuenta-cobros" y data-testid="filtro-estado-cobros",
 //     botón «Actualizar», data-testid="aviso-cobros-offline", filas data-testid="fila-cobro-recibido",
 //     aviso lector data-testid="aviso-lector".
+// T-PC2-07 tanda 3 (RF-77 RF-80 RN-23 CU-01 CP-06 Acepta 1): un cobro vinculado a una venta NO se oculta ni suena.
+//   - Cada cobro vinculado (pago_id) lleva data-testid="cobro-vinculo" dentro de su ítem del panel
+//     (cobro-recibido-item) y de su fila (fila-cobro-recibido), con el texto de etiquetaVinculoCobro:
+//     «A revisar · vinculado a la venta N» (vínculo manual, estado ARevisar) o «vinculado a la venta N»
+//     (transferencia integrada, estado Recibido). N sale de `venta_numero_ticket`. No se resalta
+//     (data-resaltado distinto de "true") y no cuenta para el sonido.
+//   - Caja: boton-confirmar-cobro (principal del modal de cobro) y medio-transferencia.
 import { expect, test, type Page } from '@playwright/test'
 import {
   EAN_COCA,
@@ -267,4 +274,110 @@ test('cobrosRecibidos_offline_y_pantallaCompleta: tabla completa sin payer, lect
   } finally {
     await borrarCuenta(page, id)
   }
+})
+
+// RF-80 RN-23 CU-01 CP-06 @PC-2 Acepta 1: la transferencia se confirma a mano y después MP la detecta.
+// 1 candidato exacto → el cobro queda «A revisar · vinculado a la venta N», visible, sin resaltar ni sonar.
+// Con el servidor e2e el vínculo real no es determinista: la ventana RN-03 corre en 0 antes / 1 min después
+// (servidor.sh) y el falso fecha el cobro un minuto antes de la consulta, así que haría falta esperar ~1 min
+// entre la venta y la consulta. El listado se simula con page.route; el vínculo en la base lo prueban
+// TestConsultarCobrosCuenta_VinculoARevisar y TestTransfManual_OrdenInvertido (Go).
+test('cobrosRecibidos_vinculoManual: A revisar vinculado a la venta, en el panel y en la pantalla completa', async ({ page }) => {
+  test.setTimeout(60_000)
+  await contarTonosOk(page)
+  const ahora = new Date().toISOString()
+  await page.route(/\/api\/cobros-recibidos(\?.*)?$/, (r) =>
+    r.request().method() !== 'GET'
+      ? r.continue()
+      : r.fulfill({
+          json: {
+            cobros: [
+              {
+                id: 9003, cuenta_cobro_id: 7002, cuenta_nombre: 'MP Vinculo', operacion_id: '898877000003',
+                monto_centavos: 80_000, fecha_pago: ahora, tipo: 'OTRO_INGRESO', estado: 'ARevisar',
+                pago_id: null, venta_numero_ticket: null, e2e_fin: null,
+              },
+              {
+                id: 9002, cuenta_cobro_id: 7002, cuenta_nombre: 'MP Vinculo', operacion_id: '898877000002',
+                monto_centavos: 120_000, fecha_pago: ahora, tipo: 'ENVIO_MP', estado: 'Recibido',
+                pago_id: null, venta_numero_ticket: null, e2e_fin: null,
+              },
+              {
+                id: 9001, cuenta_cobro_id: 7002, cuenta_nombre: 'MP Vinculo', operacion_id: '898877000001',
+                monto_centavos: 350_000, fecha_pago: ahora, tipo: 'TRANSFERENCIA_CVU', estado: 'ARevisar',
+                pago_id: 56, venta_numero_ticket: 22, e2e_fin: '487587',
+              },
+            ],
+            cuentas: [
+              {
+                cuenta_cobro_id: 7002, cuenta_nombre: 'MP Vinculo', ver_cobros: true, sonido_cobros: true,
+                ultima_consulta_en: ahora, ultimo_intento_en: ahora, estado_consulta: 'OK',
+              },
+            ],
+          },
+        }),
+  )
+  await abrirEmparejada(page)
+  const texto = 'A revisar · vinculado a la venta 22'
+  const panel = page.getByTestId('panel-cobros-recibidos')
+  const items = panel.getByTestId('cobro-recibido-item')
+  await expect(items).toHaveCount(3)
+  const item = items.filter({ hasText: '$3.500' })
+  await expect(item.getByTestId('cobro-vinculo')).toHaveText(texto)
+  await expect(item).not.toHaveAttribute('data-resaltado', 'true')
+  // Solo el cobro vinculado lleva la etiqueta; los otros no.
+  await expect(panel.getByTestId('cobro-vinculo')).toHaveCount(1)
+
+  await panel.getByTestId('ver-todos-cobros').click()
+  await expect(page).toHaveURL(/#\/cobros-recibidos$/)
+  const fila = page.getByTestId('fila-cobro-recibido').filter({ hasText: '$3.500' })
+  await expect(fila.getByTestId('cobro-vinculo')).toHaveText(texto)
+  await expect(fila).toContainText('A revisar')
+  await expect(page.getByTestId('fila-cobro-recibido').filter({ hasText: '$1.200' }).getByTestId('cobro-vinculo')).toHaveCount(0)
+})
+
+// RF-80 RN-23 RN-12 @PC-2: transferencia integrada cuyo cobro ya estaba recibido → «vinculado a la venta N»,
+// en Recibido, sin pedir revisión ni sonar. El adaptador falso no genera el mismo id de MP en el cobro recibido y
+// en la transferencia integrada (los dos ids salen de hashes distintos), así que la respuesta del listado se
+// simula con page.route; el vínculo en la base lo prueba TestTransferenciaIntegradaParcial (Go).
+test('cobrosRecibidos_vinculoIntegrado: vinculado a la venta N, en Recibido y sin sonido', async ({ page }) => {
+  test.setTimeout(60_000)
+  await contarTonosOk(page)
+  const ahora = new Date().toISOString()
+  await page.route(/\/api\/cobros-recibidos(\?.*)?$/, (r) =>
+    r.request().method() !== 'GET'
+      ? r.continue()
+      : r.fulfill({
+          json: {
+            cobros: [
+              {
+                id: 9001, cuenta_cobro_id: 7001, cuenta_nombre: 'MP Integrada', operacion_id: 'mp:777001',
+                monto_centavos: 350_000, fecha_pago: ahora, tipo: 'TRANSFERENCIA_CVU', estado: 'Recibido',
+                pago_id: 55, venta_numero_ticket: 21, e2e_fin: null,
+              },
+            ],
+            cuentas: [
+              {
+                cuenta_cobro_id: 7001, cuenta_nombre: 'MP Integrada', ver_cobros: true, sonido_cobros: true,
+                ultima_consulta_en: ahora, ultimo_intento_en: ahora, estado_consulta: 'OK',
+              },
+            ],
+          },
+        }),
+  )
+  await abrirEmparejada(page)
+  const panel = page.getByTestId('panel-cobros-recibidos')
+  const item = panel.getByTestId('cobro-recibido-item')
+  await expect(item).toHaveCount(1)
+  await expect(item.getByTestId('cobro-vinculo')).toHaveText('vinculado a la venta 21')
+  await expect(item).not.toHaveAttribute('data-resaltado', 'true')
+  expect(await tonosOk(page)).toBe(0)
+
+  await panel.getByTestId('ver-todos-cobros').click()
+  const fila = page.getByTestId('fila-cobro-recibido')
+  await expect(fila).toHaveCount(1)
+  await expect(fila.getByTestId('cobro-vinculo')).toHaveText('vinculado a la venta 21')
+  await expect(fila).not.toContainText('A revisar')
+  await expect(fila).toContainText('Recibido')
+  expect(await tonosOk(page)).toBe(0)
 })

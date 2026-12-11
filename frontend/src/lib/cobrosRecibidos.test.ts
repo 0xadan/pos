@@ -43,6 +43,7 @@ function cobro(p: Partial<CobroRecibido> = {}): CobroRecibido {
     tipo: 'TRANSFERENCIA_CVU',
     estado: 'Recibido',
     pagoId: null,
+    ventaNumeroTicket: null,
     e2eFin: '123456',
     ...p,
   }
@@ -106,6 +107,7 @@ describe('parseo seguro y cliente HTTP de cobros recibidos (RF-80, RN-23, RNF-04
       estado: 'ARevisar',
       pagoId: null,
       e2eFin: null,
+      ventaNumeroTicket: null,
     })
     expect('payer' in parsed).toBe(false)
     expect(JSON.stringify(parsed)).not.toContain('cliente@ejemplo.com')
@@ -428,5 +430,21 @@ describe('cobro vinculado a una venta (T-PC2-07, RN-23.3, RN-12)', () => {
     })
     expect(c.pagoId).toBe(77)
     expect(c.estado).toBe('ARevisar')
+  })
+})
+
+// T-PC2-07 tanda 3. RF-80, RN-23 @PC-2: el listado trae `venta_numero_ticket` del cobro vinculado.
+//   CobroRecibido suma ventaNumeroTicket: number | null (JSON `venta_numero_ticket`; ausente o null = null).
+describe('cobroRecibidoDeJSON: venta del vínculo (T-PC2-07)', () => {
+  const base = {
+    id: 1, cuenta_cobro_id: 2, cuenta_nombre: 'MP', operacion_id: 'mp:9', monto_centavos: 350_000,
+    fecha_pago: '2026-12-11T15:00:00Z', tipo: 'TRANSFERENCIA_CVU', estado: 'ARevisar', pago_id: 5,
+  }
+  it('mapea venta_numero_ticket', () => {
+    expect(cobroRecibidoDeJSON({ ...base, venta_numero_ticket: 12 })).toMatchObject({ pagoId: 5, ventaNumeroTicket: 12 })
+  })
+  it('sin vínculo o sin el campo queda en null', () => {
+    expect(cobroRecibidoDeJSON({ ...base, pago_id: null, venta_numero_ticket: null })).toMatchObject({ pagoId: null, ventaNumeroTicket: null })
+    expect(cobroRecibidoDeJSON(base).ventaNumeroTicket).toBeNull()
   })
 })

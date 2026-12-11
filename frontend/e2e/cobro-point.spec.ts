@@ -244,6 +244,14 @@ test('cobroPoint_RN14_actionRequired: habilita Pasar a Manual y muestra el aviso
     await expect(espera(page).getByRole('button', { name: 'Pasar a Manual' })).toBeEnabled()
     await espera(page).getByRole('button', { name: 'Pasar a Manual' }).click()
     await expect(dialogo(page).getByTestId('aviso-point-manual')).toBeVisible()
+    // Como en la vida real, el cajero termina la venta con la tarjeta a mano: un Timeout pasado a mano
+    // deja el ticket abierto y bloquearía a los casos siguientes («tiene un cobro pasado a mano…»).
+    const panel = dialogo(page).getByTestId('cobro-tarjeta')
+    await panel.getByLabel('Marca').fill('Visa')
+    await panel.getByLabel('Lote').fill('11')
+    await panel.getByLabel('Cupón').fill('206')
+    await dialogo(page).getByRole('button', { name: 'Confirmar (Enter)' }).click()
+    await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$10.000')
   } finally {
     await limpiar(page, id)
   }
