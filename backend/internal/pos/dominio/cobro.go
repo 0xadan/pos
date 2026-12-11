@@ -355,9 +355,9 @@ func validarCobroTramos(v *Venta, estado EstadoVenta, previos []TramoPrevio, tra
 				return ResumenCobro{}, err
 			}
 			incluyeDigital = true
-			tarjetaBase = tr.MontoCentavos
-			recargoTarjeta = recargo
-			tarjetaTotal = tr.MontoCentavos + recargo
+			tarjetaBase += tr.MontoCentavos
+			recargoTarjeta += recargo
+			tarjetaTotal += tr.MontoCentavos + recargo
 			copia = append(copia, norm)
 		}
 

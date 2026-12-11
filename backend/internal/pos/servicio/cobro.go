@@ -308,14 +308,21 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 		esperando := v.Estado == dominio.VentaEsperandoPago
 		if res.RecargoTarjetaCentavos > 0 {
 			cuotas := 1
+			primera := true
 			for i := range tramosPago {
-				if tramosPago[i].Medio == dominio.MedioTarjeta {
-					if tramosPago[i].Cuotas != nil {
-						cuotas = *tramosPago[i].Cuotas
-					}
-					tramosPago[i].MontoCentavos = res.TarjetaTotalCentavos
-					break
+				if tramosPago[i].Medio != dominio.MedioTarjeta {
+					continue
 				}
+				if primera && tramosPago[i].Cuotas != nil {
+					cuotas = *tramosPago[i].Cuotas
+				}
+				primera = false
+				// Recargo por tramo: cada PAGO lleva su base más su propio recargo (RN-04, RN-08).
+				rec, err := dominio.CalcularRecargoCuotas(tramosPago[i].MontoCentavos, tramosPago[i].RecargoPB)
+				if err != nil {
+					return err
+				}
+				tramosPago[i].MontoCentavos += rec
 			}
 			if esperando {
 				itemAjuste, err := v.AgregarRecargoCobro(res.RecargoTarjetaCentavos, cuotas, ahora)

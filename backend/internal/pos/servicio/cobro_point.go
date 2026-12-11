@@ -275,7 +275,8 @@ func (s *Servicio) avanzarPoint(ctx context.Context, i *IntentoQR) error {
 		return s.aplicarPoint(ctx, i, o)
 	}
 	r := respuestaDe(*i)
-	if s.reloj.Ahora().After(i.VenceEn.Add(margenVencida)) && !r.CancelPendiente && i.OrdenID != "" {
+	pasadoAMano := i.Estado == intentoTimeout && r.PasadoManual
+	if (pasadoAMano || s.reloj.Ahora().After(i.VenceEn.Add(margenVencida))) && !r.CancelPendiente && i.OrdenID != "" {
 		if err := s.cancelarYConsultarPoint(ctx, i); codigoDe(err) != "" {
 			return nil
 		} else {
@@ -376,12 +377,17 @@ func (s *Servicio) cancelarYConsultarPoint(ctx context.Context, i *IntentoQR) er
 
 func (s *Servicio) pasarPointAManual(ctx context.Context, i *IntentoQR) error {
 	r := respuestaDe(*i)
-	if !s.vistaQR(*i).SinConexion && !r.RequiereAccion {
+	if !s.vistaQR(*i).SinConexion && !r.RequiereAccion && !r.Revisar {
 		return errMPSiResponde
 	}
 	// RN-14: se consulta antes de pasar a mano. Una orden ya cerrada se resuelve como siempre.
-	o, err := s.consultarPoint(ctx, *i)
-	if err == nil {
+	// Con un pago que no coincide (Revisar) ya se consultó y quedó anotado: se conserva Revisar.
+	var o OrdenPoint
+	var err error
+	if !r.Revisar {
+		o, err = s.consultarPoint(ctx, *i)
+	}
+	if err == nil && !r.Revisar {
 		if o.OrdenID != "" && i.OrdenID == "" {
 			_ = s.cambiar(ctx, i, i.Estado, o.OrdenID, "")
 		}
@@ -391,7 +397,6 @@ func (s *Servicio) pasarPointAManual(ctx context.Context, i *IntentoQR) error {
 	}
 	ctx = context.WithoutCancel(ctx)
 	r.Motivo = "Cobro Point pasado a carga manual."
-	r.Revisar = false
 	r.RequiereAccion = false
 	r.CancelPendiente = false
 	r.PasadoManual = true

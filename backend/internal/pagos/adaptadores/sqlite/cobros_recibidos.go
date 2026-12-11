@@ -287,6 +287,7 @@ func (r *Repositorio) cobrosSinVinculo(ctx context.Context, q db.Ejecutor, cuent
 		WHERE cr.cuenta_cobro_id = ? AND cr.pago_id IS NULL AND cr.estado IN ('Recibido', 'ARevisar')
 		AND NOT EXISTS (SELECT 1 FROM intento_cobro i WHERE i.estado = 'Aprobado'
 			AND json_extract(i.respuesta_json, '$.id_externo') = cr.id_externo)
+		AND NOT EXISTS (SELECT 1 FROM pago p WHERE p.id_externo = cr.id_externo)
 		ORDER BY cr.id`, cuentaID)
 	if err != nil {
 		return nil, fmt.Errorf("listar cobros sin vínculo: %w", err)

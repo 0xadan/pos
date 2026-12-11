@@ -2,6 +2,7 @@ package servicio
 
 import (
 	"context"
+	"log/slog"
 	"strings"
 
 	"pos/backend/internal/pos/dominio"
@@ -309,6 +310,7 @@ func (s *Servicio) confirmarIntegrado(ctx context.Context, tx db.Ejecutor, v *do
 		tramos     []dominio.TramoCobro
 		integrados []CobroIntegrado
 	)
+	imprimir := actual.Imprimir // basta con que lo haya pedido cualquier tramo
 	agregar := func(i IntentoQR, r respuestaIntento) {
 		integrados = append(integrados, CobroIntegrado{Tramo: len(tramos), IntentoID: i.ID, IDExterno: r.IDExterno})
 		tramos = append(tramos, tramoDeIntento(i, r))
@@ -316,6 +318,7 @@ func (s *Servicio) confirmarIntegrado(ctx context.Context, tx db.Ejecutor, v *do
 	for _, i := range intentos {
 		if r := respuestaDe(i); i.ID != actual.ID && i.Estado == intentoAprobado && r.IDExterno != "" {
 			agregar(i, r)
+			imprimir = imprimir || i.Imprimir
 		}
 	}
 	agregar(actual, ra)
@@ -347,7 +350,7 @@ func (s *Servicio) confirmarIntegrado(ctx context.Context, tx db.Ejecutor, v *do
 		NumeroTicket:   v.NumeroTicket,
 		TurnoID:        turnoID,
 		DispositivoID:  v.DispositivoID,
-		Imprimir:       actual.Imprimir,
+		Imprimir:       imprimir,
 		FacturarManual: v.FacturarManual,
 		ConfirmadaEn:   &confirmadaEn,
 	})
@@ -369,17 +372,37 @@ func (s *Servicio) vincularCobrosRecibidos(ctx context.Context, tx db.Ejecutor, 
 		for _, in := range integrados {
 			integrado = integrado || in.Tramo == k
 		}
-		var err error
-		if integrado {
-			_, err = s.qr.AnotarCobroRecibidoIntegrado(ctx, tx, pagos[k].ID)
-		} else {
-			err = s.qr.VincularTransferenciaManual(ctx, tx, pagos[k].ID)
-		}
+		// El vínculo es todo o nada por pareja y nunca revierte una venta ya cobrada.
+		err := conSavepoint(ctx, tx, "vinculo_cobro", func() error {
+			if integrado {
+				_, err := s.qr.AnotarCobroRecibidoIntegrado(ctx, tx, pagos[k].ID)
+				return err
+			}
+			return s.qr.VincularTransferenciaManual(ctx, tx, pagos[k].ID)
+		})
 		if err != nil {
-			return err
+			slog.WarnContext(ctx, "no se pudo vincular el cobro recibido con la venta; la venta queda confirmada",
+				"pago_id", pagos[k].ID, "error", err)
 		}
 	}
 	return nil
+}
+
+// conSavepoint corre fn dentro de un SAVEPOINT de la transacción del llamador: si falla, deshace
+// solo lo de fn y devuelve el error sin abortar el resto de la transacción.
+func conSavepoint(ctx context.Context, tx db.Ejecutor, nombre string, fn func() error) error {
+	if _, err := tx.ExecContext(ctx, "SAVEPOINT "+nombre); err != nil {
+		return err
+	}
+	if err := fn(); err != nil {
+		if _, errRb := tx.ExecContext(ctx, "ROLLBACK TO "+nombre); errRb != nil {
+			return errRb
+		}
+		_, _ = tx.ExecContext(ctx, "RELEASE "+nombre)
+		return err
+	}
+	_, err := tx.ExecContext(ctx, "RELEASE "+nombre)
+	return err
 }
 
 // vincularPasadosAMano, ya guardados los PAGO manuales del cierre: un Timeout pasado a mano cuyo
@@ -387,41 +410,44 @@ func (s *Servicio) vincularCobrosRecibidos(ctx context.Context, tx db.Ejecutor, 
 // que no coincide queda para el poller (D1). No llama a Mercado Pago.
 func (s *Servicio) vincularPasadosAMano(ctx context.Context, tx db.Ejecutor, v *dominio.Venta, intentos []IntentoQR) error {
 	for _, t := range intentos {
-		r := respuestaDe(t)
-		if !esManualPendiente(t) || r.Status != "processed" || r.Revisar {
+		if !esManualPendiente(t) {
 			continue
 		}
-		id := r.IDExterno
-		if id == "" && r.PagoID != "" {
-			id = "mp:" + r.PagoID
-		}
-		if id == "" {
-			continue
-		}
-		usado, err := s.qr.PagoExternoUsado(ctx, tx, id)
-		if err != nil || usado {
-			if err != nil {
-				return err
-			}
-			continue
-		}
-		vinculado, err := s.qr.VincularPagoManual(ctx, tx, v.ID, t.CuentaCobroID, string(medioDe(t)), t.MontoCentavos, id)
-		if err != nil || !vinculado {
-			if err != nil {
-				return err
-			}
-			continue
-		}
-		r.IDExterno, r.Revisar, r.Motivo = id, false, ""
-		respuesta, err := r.texto()
+		err := conSavepoint(ctx, tx, "vinculo_pasado", func() error { return s.vincularPasadoAMano(ctx, tx, v, t) })
 		if err != nil {
-			return err
-		}
-		if err := s.qr.CambiarIntento(ctx, tx, t.ID, intentoTimeout, intentoAprobado, "", respuesta); err != nil {
-			return err
+			slog.WarnContext(ctx, "no se pudo vincular un pago pasado a mano; la venta queda confirmada",
+				"intento_id", t.ID, "error", err)
 		}
 	}
 	return nil
+}
+
+func (s *Servicio) vincularPasadoAMano(ctx context.Context, tx db.Ejecutor, v *dominio.Venta, t IntentoQR) error {
+	r := respuestaDe(t)
+	if r.Status != "processed" || r.Revisar {
+		return nil
+	}
+	id := r.IDExterno
+	if id == "" && r.PagoID != "" {
+		id = "mp:" + r.PagoID
+	}
+	if id == "" {
+		return nil
+	}
+	usado, err := s.qr.PagoExternoUsado(ctx, tx, id)
+	if err != nil || usado {
+		return err
+	}
+	vinculado, err := s.qr.VincularPagoManual(ctx, tx, v.ID, t.CuentaCobroID, string(medioDe(t)), t.MontoCentavos, id)
+	if err != nil || !vinculado {
+		return err
+	}
+	r.IDExterno, r.Revisar, r.Motivo = id, false, ""
+	respuesta, err := r.texto()
+	if err != nil {
+		return err
+	}
+	return s.qr.CambiarIntento(ctx, tx, t.ID, intentoTimeout, intentoAprobado, "", respuesta)
 }
 
 // errPagoSinCerrarDe arma ErrPagoSinCerrar con el monto del pago ya llegado (D6).

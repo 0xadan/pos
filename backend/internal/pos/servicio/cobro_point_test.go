@@ -1341,7 +1341,8 @@ func TestTimeoutPasadoManual_BloqueoYCierre(t *testing.T) {
 		}
 		e.quieroEstados(v.ID, "EnCurso/Timeout")
 		e.seguir()
-		e.quieroEstados(v.ID, "EnCurso/Timeout") // antes de vencer sigue abierto
+		// Hallazgo 2 (ronda 1): con MP respondiendo, la primera vuelta cancela y consulta sin esperar vence_en.
+		e.quieroEstados(v.ID, "EnCurso/Cancelado")
 		e.reloj.Avanzar(c.VenceEn.Sub(e.reloj.Ahora()) + 31*time.Second)
 		e.seguir()
 		e.seguir()

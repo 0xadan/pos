@@ -1398,3 +1398,48 @@ func TestValidarCobroConCuentas_MixtoYRestante(t *testing.T) {
 		}
 	})
 }
+
+// RN-04, RN-08, RF-53, CP-22 @PC-2 HU-16 "Dos tarjetas manuales con recargo distinto":
+// hallazgo 1 de la ronda 1 de T-PC2-07. El recargo se acumula por tramo (no se
+// pisa con el último) y el total a cobrar suma los dos.
+func TestValidarCobro_DosTarjetasRecargoDistinto_Hallazgo1(t *testing.T) {
+	cuentas := cuentasCobroPrueba()
+	cuentas[6] = dominio.CuentaCobro{ID: 6, CUIT: "20123456786", Tipo: "MANUAL", Nombre: "Terminal Mostrador 2", Activo: true, AdmiteTarjeta: true}
+	tarjeta := func(cuenta int64, m int64, pb dinero.PuntosBasicos, lote string) dominio.TramoCobro {
+		return dominio.TramoCobro{
+			Medio: dominio.MedioTarjeta, MontoCentavos: dinero.Centavos(m), CuentaCobroID: ptrID(cuenta),
+			MarcaTarjeta: ptrStr("Visa"), Cuotas: ptrInt(3), Lote: ptrStr(lote), Cupon: ptrStr("0042"), RecargoPB: pb,
+		}
+	}
+	verificar := func(t *testing.T, got dominio.ResumenCobro, base, recargo, total dinero.Centavos) {
+		t.Helper()
+		if got.TarjetaBaseCentavos != base || got.RecargoTarjetaCentavos != recargo ||
+			got.TarjetaTotalCentavos != total || got.TotalACobrarCentavos != total {
+			t.Fatalf("base=%d recargo=%d tarjeta_total=%d total=%d; quiero %d, %d, %d, %d",
+				got.TarjetaBaseCentavos, got.RecargoTarjetaCentavos, got.TarjetaTotalCentavos, got.TotalACobrarCentavos,
+				base, recargo, total, total)
+		}
+	}
+
+	t.Run("$5.000 al 3 % (cuenta 2) + $5.000 al 5 % (cuenta 6): recargo $400, total $10.400", func(t *testing.T) {
+		got, err := dominio.ValidarCobroConCuentas(ventaConTotal(1_000_000, nil),
+			[]dominio.TramoCobro{tarjeta(2, 500_000, 300, "1"), tarjeta(6, 500_000, 500, "2")}, true, cuentas)
+		if err != nil {
+			t.Fatalf("err = %v", err)
+		}
+		verificar(t, got, 1_000_000, 40_000, 1_040_000)
+	})
+
+	t.Run("ValidarCobroRestante: previo Aprobado $2.000 + dos tarjetas $4.000 al 3 % y $4.000 al 5 %", func(t *testing.T) {
+		v := ventaConTotal(1_000_000, nil)
+		v.Estado = dominio.VentaEsperandoPago
+		previo := []dominio.TramoPrevio{{Medio: dominio.MedioQR, CuentaCobroID: 1, MontoCentavos: 200_000}}
+		got, err := dominio.ValidarCobroRestante(v, previo,
+			[]dominio.TramoCobro{tarjeta(2, 400_000, 300, "1"), tarjeta(6, 400_000, 500, "2")}, true, cuentas)
+		if err != nil {
+			t.Fatalf("err = %v", err)
+		}
+		// 3 % de 4.000 = 120; 5 % de 4.000 = 200.
+		verificar(t, got, 800_000, 32_000, 832_000)
+	})
+}
