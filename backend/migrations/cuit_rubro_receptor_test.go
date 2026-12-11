@@ -214,7 +214,7 @@ func TestMigracion0021_TopeCongelado_Inmutable_Dec12(t *testing.T) {
 	if tope(v, nil) == nil {
 		t.Error("descongeló el tope")
 	}
-	cero := f.venta(t, 2, "EnCurso")
+	cero := f.venta(t, 2, "EsperandoPago")
 	if err := tope(cero, 0); err != nil {
 		t.Fatalf("congelar tope 0: %v", err)
 	}

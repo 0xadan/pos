@@ -362,6 +362,12 @@ func (s *Servicio) confirmarIntegrado(ctx context.Context, tx db.Ejecutor, v *do
 		return err
 	}
 	confirmadaEn := v.FechaHora.UTC()
+	tope, err := s.topeCongelado(ctx, tx, v.ID)
+	if err != nil {
+		return err
+	}
+	// Sin revalidar receptor, rubros ni caché (dec. 18): el pago aprobado siempre confirma. Si algún día entra un
+	// tramo efectivo/fiado acá, habría que validar también el tope de la C.
 	_, err = s.outbox.Publicar(ctx, tx, EventoVentaConfirmada, payloadVentaConfirmada{
 		VentaID:        v.ID,
 		NumeroTicket:   v.NumeroTicket,
@@ -372,6 +378,7 @@ func (s *Servicio) confirmarIntegrado(ctx context.Context, tx db.Ejecutor, v *do
 		ConfirmadaEn:   &confirmadaEn,
 		Politica:       s.clavePolitica,
 		CuitFactura:    cuitFactura,
+		TopeCentavos:   tope,
 	})
 	return err
 }

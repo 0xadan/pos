@@ -23,7 +23,7 @@ type CobrarPedido struct {
 	PIN      registro.Secreto
 	// CUITFactura es el CUIT elegido para facturar la parte efectivo/fiado con C (T-PC3-04, RN-16).
 	CUITFactura string
-	// Receptor y ConfirmoRubro: validación al abrir el cobro (T-PC3-05; stub 2a, lo implementa dev-backend).
+	// Receptor y ConfirmoRubro: validación al abrir el cobro (T-PC3-05, RN-09, RF-54).
 	Receptor      *ReceptorPedido
 	ConfirmoRubro bool
 }
@@ -54,6 +54,9 @@ type payloadVentaConfirmada struct {
 	// Politica (T-PC3-04) marca los eventos nuevos: sin ella (eventos viejos) no se factura nunca.
 	Politica    string `json:"politica,omitempty"`
 	CuitFactura string `json:"cuit_factura,omitempty"`
+	// TopeCentavos es el tope de RN-09 congelado al abrir el cobro (T-PC3-05, dec. 12): ausente = evento viejo
+	// (se factura 99/"0"/5); 0 = tope apagado.
+	TopeCentavos *int64 `json:"tope_centavos,omitempty"`
 }
 
 type detalleFiadoSobreLimite struct {
@@ -195,7 +198,12 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 			return err
 		}
 		preParcial = v.Estado == dominio.VentaEsperandoPago
-		if _, err := s.cuitFacturaDelCobro(ctx, q, v, resPre.EfectivoCentavos+resPre.FiadoCentavos, p.CUITFactura); err != nil {
+		cuitC, err := s.cuitFacturaDelCobro(ctx, q, v, resPre.EfectivoCentavos+resPre.FiadoCentavos, p.CUITFactura)
+		if err != nil {
+			return err
+		}
+		// Validación fiscal antes de cobrar con la terminal (T-PC3-05): acá solo se evalúa, se guarda dentro de la tx.
+		if _, err := s.evaluarApertura(ctx, q, v, s.aperturaDeCierre(resPre, cuentas, cuitC, p)); err != nil {
 			return err
 		}
 		if resPre.IncluyeFiado && !clienteActivo {
@@ -311,6 +319,9 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 		}
 		if res.SuperaLimiteFiado && autorizadoPor == nil {
 			return dominio.ErrPINRequerido
+		}
+		if err := s.validarYGuardarApertura(ctx, tx, v, s.aperturaDeCierre(res, cuentas, cuitFactura, p)); err != nil {
+			return err
 		}
 
 		ahora := s.ahora()
@@ -487,6 +498,10 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 		modo, porDefecto := s.impresion()
 		imprimir := dominio.ResolverImpresion(modo, porDefecto, p.Imprimir)
 		confirmadaEn := v.FechaHora.UTC()
+		tope, err := s.topeCongelado(ctx, tx, v.ID)
+		if err != nil {
+			return err
+		}
 		if _, err := s.outbox.Publicar(ctx, tx, EventoVentaConfirmada, payloadVentaConfirmada{
 			VentaID:        v.ID,
 			NumeroTicket:   v.NumeroTicket,
@@ -498,6 +513,7 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 			ConfirmadaEn:   &confirmadaEn,
 			Politica:       s.clavePolitica,
 			CuitFactura:    cuitFactura,
+			TopeCentavos:   tope,
 		}); err != nil {
 			return err
 		}

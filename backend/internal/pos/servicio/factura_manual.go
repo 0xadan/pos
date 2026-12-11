@@ -22,6 +22,10 @@ type CuitFacturable struct {
 // CuitsFacturables es el puerto hacia fiscal: los CUIT aptos para emitir (sin importar fiscal).
 type CuitsFacturables interface {
 	CuitsParaFacturar(ctx context.Context, q db.Ejecutor) ([]CuitFacturable, error)
+	// RubrosHabilitados son los rubros que factura el CUIT; vacío = todos (RF-54, dec. 2).
+	RubrosHabilitados(ctx context.Context, q db.Ejecutor, cuit string) ([]int64, error)
+	// CondicionesIVA son las condiciones IVA del receptor persistidas; vacío = respaldo {1, 4, 5, 6} (dec. 8).
+	CondicionesIVA(ctx context.Context, q db.Ejecutor) ([]int, error)
 }
 
 // ResultadoFactura es el ticket con su marca y los CUIT que se pueden elegir.

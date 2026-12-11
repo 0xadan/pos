@@ -58,7 +58,7 @@ type PedidoCobroTransferencia struct {
 	CuentaCobroID int64
 	MontoCentavos dinero.Centavos
 	Imprimir      *bool
-	// Receptor y ConfirmoRubro: validación al abrir el cobro (T-PC3-05; stub 2a, lo implementa dev-backend).
+	// Receptor y ConfirmoRubro: validación al abrir el cobro (T-PC3-05, RN-09, RF-54).
 	Receptor      *ReceptorPedido
 	ConfirmoRubro bool
 }
@@ -105,6 +105,9 @@ func (s *Servicio) IniciarCobroTransferencia(ctx context.Context, p PedidoCobroT
 		}
 		tramo := dominio.TramoCobro{Medio: dominio.MedioTransferencia, MontoCentavos: p.MontoCentavos, CuentaCobroID: &p.CuentaCobroID}
 		if err := s.validarTramo(ctx, tx, v, intentos, tramo); err != nil {
+			return err
+		}
+		if err := s.aperturaIntegrada(ctx, tx, v, p.CuentaCobroID, p.MontoCentavos, p.Receptor, p.ConfirmoRubro); err != nil {
 			return err
 		}
 		if err := s.qr.CuentaTransferencia(ctx, tx, p.CuentaCobroID); err != nil {

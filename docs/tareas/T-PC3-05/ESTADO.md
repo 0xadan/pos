@@ -3,7 +3,7 @@
 | Campo | Valor |
 | :--- | :--- |
 | Fase actual | F3 — tanda 2 (integración) |
-| Próximo paso | Tanda 1 verde y commiteada. Tanda 2 partida: 2a (migración 0021 + apertura de cobro en pos/servicio) — qa-pruebas lanzado; luego dev-backend 2a; luego 2b (fiscal/servicio, condiciones, API de rubros, Repartidor) |
+| Próximo paso | Tanda 2a VERDE (migración 0021 + apertura en pos/servicio). Sigue 2b: fiscal/servicio (receptor al comprobante, TestFacturacion_*), refresco de condiciones (arca_condicion_iva), API aptitud-cobro + PrecargaInvalida, PUT rubros con PIN, Repartidor propaga tope_centavos, cablear ConTopeReceptor en main.go, mover lectura cuit_rubro de adaptadores/fiscal a fiscal/servicio |
 | Plan aprobado | sí (Dueño delegado, 3.ª consulta; abogado: menores incorporados) |
 | Commit base | 8afc8a706e6cb0323f583d104187e53075a63f5a |
 | Etapa | PC-3 |

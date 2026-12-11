@@ -277,6 +277,10 @@ type Repositorio interface {
 	ActualizarClienteVenta(ctx context.Context, tx db.Ejecutor, ventaID int64, clienteID *int64) error
 	// ActualizarFacturaVenta enciende o apaga la marca de factura de una venta EnCurso (tecla C).
 	ActualizarFacturaVenta(ctx context.Context, tx db.Ejecutor, ventaID int64, facturar bool) error
+	// LeerReceptorVenta devuelve el receptor y el tope congelado de la venta (T-PC3-05).
+	LeerReceptorVenta(ctx context.Context, q db.Ejecutor, ventaID int64) (ReceptorGuardado, error)
+	// GuardarReceptorVenta fija el tope (si tope != nil) y, con escribirReceptor, el receptor (nil lo borra).
+	GuardarReceptorVenta(ctx context.Context, tx db.Ejecutor, ventaID int64, escribirReceptor bool, r *ReceptorPedido, tope *int64) error
 	// ActualizarClienteVentaEsperando cambia el cliente de una venta EsperandoPago con una parte ya cobrada.
 	ActualizarClienteVentaEsperando(ctx context.Context, tx db.Ejecutor, ventaID int64, clienteID *int64) error
 	InsertarItem(ctx context.Context, tx db.Ejecutor, item dominio.ItemVenta) (int64, error)
@@ -335,6 +339,8 @@ type Servicio struct {
 	// T-PC3-04: CUIT aptos para la factura C y clave de la política (vacía = sin facturación automática).
 	cuitsFact     CuitsFacturables
 	clavePolitica string
+	// topeReceptor es el tope de RN-09 en vivo (T-PC3-05); nil = sin tope.
+	topeReceptor func() dinero.Centavos
 
 	qr         PagosQR
 	configQR   func() ConfigQR

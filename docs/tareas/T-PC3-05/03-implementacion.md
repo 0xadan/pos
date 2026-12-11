@@ -37,3 +37,16 @@ Paquete `backend/internal/fiscal/dominio` (`go test .`): compila; fallan por ase
 - El fake `fiscalApertura` implementa además `RubrosHabilitados(ctx, q, cuit) ([]int64, error)` y `CondicionesIVA(ctx, q) ([]int, error)`: al ampliar `CuitsFacturables`, `cuitsFalsos` (`factura_manual_test.go`) necesita esos dos métodos.
 - Códigos: `rubro_no_habilitado`, `falta_receptor`, `receptor_fijado`. Tope congelado: `venta.receptor_tope_centavos`; `VentaConfirmada.tope_centavos` presente aunque sea 0.
 - Pendientes de otras tandas: `PrecargaInvalida` (dec. 10, es de la API `aptitud-cobro`), `TestFacturacion_*`, refresco de condiciones, rubros por HTTP, Repartidor.
+
+## Tanda 2a — integración (dev-backend) — verde salvo 1 prueba
+`go test ./...` y `go vet ./...` del backend: todo en verde menos `TestMigracion0021_TopeCongelado_Inmutable_Dec12` (ver abajo). `stubs_t_pc3_05_2a.go` borrado.
+- `0021_cuit_rubro_receptor.sql`: `cuit_rubro`, `arca_condicion_iva`, 4 columnas `receptor_*` en `venta`; triggers de forma (todo o nada, DNI/CUIT/CUIL), de estado (EnCurso pisa/borra; EsperandoPago solo NULL→valor; otros fijo) y de tope (NULL→valor una vez, 0 es valor).
+- `pos/servicio/validacion_fiscal.go`: `evaluarApertura` (rubros → tope congelado → receptor) y `validarYGuardarApertura`, en la misma tx y antes de intento/estado/MP. `CobrarTicket` evalúa también en la lectura previa (antes de la terminal de tarjeta). Comprobantes: un tramo digital (con recargo) por cuenta + la `C` (efectivo neto + fiado).
+- Puerto `CuitsFacturables` + `RubrosHabilitados`/`CondicionesIVA`; repo suma `LeerReceptorVenta`/`GuardarReceptorVenta`; `tope_centavos *int64` en `VentaConfirmada` y en el payload de facturación (solo la definición). Códigos `rubro_no_habilitado`, `falta_receptor`, `receptor_fijado`.
+### Desvíos
+- Prueba `TestMigracion0021_TopeCongelado_Inmutable_Dec12` (QA): inserta dos ventas `EnCurso` en la misma caja y `venta_sin_reemplazo` (0006) lo rechaza. Con la segunda en `EsperandoPago` la prueba pasa entera (verificado local, sin cambiarla). Hay que corregirla.
+- Dec. 11 afinada: en `EnCurso`, sin receptor nuevo, el guardado se conserva solo si algún comprobante llega al tope (caso `QRPasadoAManual`); si no hace falta se borra.
+- Se actualizaron `esquema_test.go` y `ventas_test.go` (tablas y columnas nuevas) y los falsos `cuitsFalsos` (vacío = todos / respaldo).
+- `adaptadores/fiscal` lee `cuit_rubro` y `arca_condicion_iva` directo (provisorio para compilar); la 2b lo pasa a `fiscal/servicio`.
+- `Repartidor` no propaga `tope_centavos` y `ConTopeReceptor` no está conectado en `main.go` (sin tope en producción hasta 2b).
+- Quedan para 2b: `PrecargaInvalida` (API `aptitud-cobro`), `TestFacturacion_*`, refresco de condiciones, rubros por HTTP, Repartidor.

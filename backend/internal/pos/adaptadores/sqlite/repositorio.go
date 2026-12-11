@@ -420,3 +420,45 @@ func (*Repositorio) ActualizarCantidadItem(ctx context.Context, tx db.Ejecutor, 
 		int64(item.CantidadMilesimas), int64(item.ImporteCentavos), item.ID, item.VentaID)
 	return exigirUnaFila(res, err, fmt.Sprintf("actualizar ítem %d", item.ID), dominio.ErrNoExiste)
 }
+
+// LeerReceptorVenta lee el receptor y el tope congelado de la venta (T-PC3-05, dec. 9 y 12).
+func (*Repositorio) LeerReceptorVenta(ctx context.Context, q db.Ejecutor, ventaID int64) (servicio.ReceptorGuardado, error) {
+	var tipo, cond, tope sql.NullInt64
+	var nro sql.NullString
+	err := q.QueryRowContext(ctx, `SELECT receptor_doc_tipo, receptor_doc_nro, receptor_condicion_iva, receptor_tope_centavos
+		FROM venta WHERE id = ?`, ventaID).Scan(&tipo, &nro, &cond, &tope)
+	if err != nil {
+		return servicio.ReceptorGuardado{}, fmt.Errorf("leer receptor de venta %d: %w", ventaID, err)
+	}
+	var g servicio.ReceptorGuardado
+	if tipo.Valid && nro.Valid && cond.Valid {
+		g.Receptor = &servicio.ReceptorPedido{DocTipo: int(tipo.Int64), DocNro: nro.String, CondicionIVA: int(cond.Int64)}
+	}
+	if tope.Valid {
+		g.Tope = &tope.Int64
+	}
+	return g, nil
+}
+
+// GuardarReceptorVenta congela el tope (solo si todavía no está) y escribe el receptor (nil lo borra). Los triggers
+// de la 0021 hacen cumplir cuándo se puede cambiar.
+func (*Repositorio) GuardarReceptorVenta(ctx context.Context, tx db.Ejecutor, ventaID int64, escribirReceptor bool, r *servicio.ReceptorPedido, tope *int64) error {
+	if tope != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE venta SET receptor_tope_centavos = ? WHERE id = ? AND receptor_tope_centavos IS NULL`,
+			*tope, ventaID); err != nil {
+			return fmt.Errorf("congelar tope de venta %d: %w", ventaID, err)
+		}
+	}
+	if !escribirReceptor {
+		return nil
+	}
+	var tipo, cond, nro any
+	if r != nil {
+		tipo, nro, cond = r.DocTipo, r.DocNro, r.CondicionIVA
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE venta SET receptor_doc_tipo = ?, receptor_doc_nro = ?, receptor_condicion_iva = ? WHERE id = ?`,
+		tipo, nro, cond, ventaID); err != nil {
+		return fmt.Errorf("guardar receptor de venta %d: %w", ventaID, err)
+	}
+	return nil
+}
