@@ -44,6 +44,7 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 - **T-PC3-04 — riesgo alto.** Plan y cierre aprobados por el Dueño delegado. Revisar (Dueño real): propuesta 0029 (`IMPUTACION_CC`); si un cobro digital imputado a SALDO_INICIAL/AJUSTE se factura (hoy no, ADR 0040 pto. 7); si una venta vaciada debe apagar la `C`; PIN de `Alt+W` Manual para Cajero queda en PC-4. T-PC3-07 debe emitir NC o bloquear la devolución de venta facturada; T-PC3-11 debe vincular el cobro para no facturar dos veces.
 - **T-PC3-05 — riesgo alto.** Cierre aprobado por el Dueño delegado. Revisar: `RUBRO_CONFIRMADO` se audita sin PIN (repite al reabrir un QR); la `C` no se preselecciona por rubro; CUIT sin rubros cargados factura todo; comprobante omitido por falta de receptor solo deja Warn hasta T-PC3-08; CUIL como tipo 80 y exigencia de CUIT en condiciones 1/4/6 a confirmar en homologación (T-PC3-10).
 - **T-PC3-05 — Alt+W (decisión tuya):** el cobro de cuenta `Alt+W` no valida rubros ni pide DNI desde el tope; sigue facturando a 99/0/5 (ADR 0041, fuera de alcance). Un cobro de cuenta igual o superior al tope saldría sin identificar. Decidir tarea o aceptar el riesgo.
+- **T-PC3-12 — riesgo alto.** Plan (3.ª consulta) y cierre aprobados por el Dueño delegado. Decidió: el facturable imputado (no el abono) decide si pide receptor (`>=` tope; tope 0 = nunca, pero guarda si viene); receptor en `movimiento_cc` (migración 0022), nunca en el payload; `tope_centavos` en el evento (0 = apagado, ausente = evento viejo → 99/0/5); endpoint de aptitud `GET /api/clientes/{id}/aptitud-cobro-cc`; sin receptor sobre el tope no se factura (solo Warn hasta T-PC3-08). Revisar (Dueño real): propuesta 0031 (escenario @PC-3, pendiente de tu aprobación); el cobro digital de Alt+W ahora muestra resumen y se cierra con Enter; ADR 0042.
 - **Fuera de la tarea:** `TestServicio_PollerCobros_IntervaloYDespertar` (`pagos/servicio`) da carrera de datos con `go test -race`; ya pasaba antes de T-PC2-07. `make test` no usa `-race`. Queda para el cierre de PC-2.
 
 ## Bitácora
@@ -62,6 +63,7 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 | 2026-12-11 | T-PC3-03 Cola por CUIT + PV e idempotencia | Cerrada y mergeada a `main` | ver `git log` | `make test`: 78 paquetes Go + 1708 Vitest; `make lint` ok; `-race` fiscal/outbox/migrations ok; e2e no aplica | Riesgo alto. Plan aprobado en la 2.ª consulta. F4: 3 importantes corregidos en ronda 1, ronda 2 limpia, 6/7 mutantes muertos (el 7.º con prueba). Sigue T-PC3-04. |
 | 2026-12-11 | T-PC3-04 Política de facturación por pago | Cerrada y mergeada a `main` | `5573f17` (merge `8761d0b`) | `make test` y `make lint` ok; `make test-e2e` 183/183 | Riesgo alto. Plan aprobado en la 2.ª consulta (abogado del diablo). F4: 1 bloqueante y 11 importantes en ronda 1, 3 importantes en ronda 2, corregidos. Cierre aprobado por el Dueño delegado. |
 | 2026-12-11 | T-PC3-05 Validaciones al abrir el cobro | Cerrada y mergeada a `main` | `78d25ca` (merge `8086a5c`) | `make test`: 79 paquetes Go + 1756 Vitest; `make lint` ok; `make test-e2e` 191/191; 5 mutantes muertos (1 equivalente) | Riesgo alto. Plan aprobado en la 3.ª consulta. F4: 1 bloqueante y 5 importantes en ronda 1, 1 importante (C3) en ronda 2, corregidos. Cierre: el Dueño delegado pidió solo actualizar 04/05 y aprobó. Sigue T-PC3-06. |
+| 2026-12-11 | T-PC3-12 Receptor en el cobro de cuenta (Alt+W) | Cerrada y mergeada a `main` | ver `git log` | `make test`: 67 paquetes Go + 1779 Vitest; `make lint` ok; `make test-e2e` 193✓ y 1 roja corregida (`facturacion.spec.ts` 4/4); 8 mutantes, 2 equivalentes | Riesgo alto. F4: 0 bloqueantes/importantes, 6 menores corregidos. Sigue T-PC3-06. |
 
 ## Iteración en curso: cierre-etapa PC-2 (2026-12-11)
 - Hecho: trazabilidad PC-2 15/15; `make test` y `make lint` en verde en `main`; `auditor-etapa` → `AUDITORIA-PC-2.md` (0 bloqueantes, 4 importantes H1, H2, H9, H12, 12 menores); `cajero-simulado` → `CAJERO-PC-2.md` (0 bloqueantes, 3 importantes, 7 menores).
@@ -81,7 +83,7 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 - Nota: `Límite` del archivo es T-PC3-10 y manda sobre el T-PC3-11 del lanzador (paso 0.2). No correr e2e mientras haya servidores ajenos en 7171/7272.
 
 ## Iteración en curso
-- (ninguna) T-PC3-05 cerrada y mergeada. Próxima iteración: primera tarea no tildada del plan tras T-PC3-05 (respetar Límite T-PC3-10).
+- Ninguna. T-PC3-12 cerrada y mergeada. Sigue T-PC3-06 (primera no tildada del plan; límite T-PC3-09). Antes, correr `make test-e2e` completo en `main` (no se corrió entero tras ajustar `facturacion.spec.ts`).
 
 ## Resumen
 - (se completa al terminar el loop)

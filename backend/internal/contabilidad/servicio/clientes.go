@@ -3,6 +3,8 @@ package servicio
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"time"
 
 	"pos/backend/internal/contabilidad/dominio"
@@ -221,6 +223,8 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 		digital := val.Medio != "EFECTIVO"
 		var cuitCuenta string
 		var disp sesion.Dispositivo
+		var tope, facturablePrevio dinero.Centavos
+		var receptor *dominio.ReceptorCC
 		if digital {
 			// Alt+W digital en modo Manual (RF-77): la cuenta existe, está activa y admite el medio. Nunca MP.
 			cuenta, ok, err := s.repo.CuentaCobroParaCC(ctx, tx, *p.CuentaCobroID)
@@ -237,6 +241,32 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 			if s.pub == nil {
 				return errSinOutbox
 			}
+			if !s.receptorCableado() {
+				return errSinReceptorCC
+			}
+			tope = s.topeReceptor()
+			facturablePrevio, err = s.facturableDe(ctx, tx, clienteID, val.MontoCentavos, true)
+			if err != nil {
+				return err
+			}
+			// Solo se guarda receptor si habrá comprobante (facturable > 0); bajo el tope se ignora sin validar (ADR 0041).
+			if facturablePrevio > 0 {
+				exige := s.exigeReceptor(facturablePrevio, tope)
+				if exige && p.Receptor == nil {
+					return dominio.ErrFaltaReceptor
+				}
+				if p.Receptor != nil && (exige || tope == 0) {
+					if err := s.validarReceptor(ctx, tx, *p.Receptor); err != nil {
+						if e, ok := errors.AsType[*dominio.Error](err); ok {
+							return e
+						}
+						// Un error de la base u otro inesperado: 500, sin eco del documento.
+						return fmt.Errorf("contabilidad: validar el receptor del cobro: %w", err)
+					}
+					r := *p.Receptor
+					receptor = &r
+				}
+			}
 		}
 
 		ahora := s.reloj.Ahora().UTC().Truncate(time.Millisecond)
@@ -250,6 +280,7 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 			Nota:          val.Nota,
 			FechaHora:     ahora,
 			CreatedAt:     ahora,
+			Receptor:      receptor,
 		}
 		movID, err := s.repo.InsertarMovimientoCC(ctx, tx, mov)
 		if err != nil {
@@ -282,6 +313,9 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 		if err != nil {
 			return err
 		}
+		if digital && facturable != facturablePrevio {
+			return fmt.Errorf("contabilidad: lo facturable calculado (%d) difiere del imputado (%d)", facturablePrevio, facturable)
+		}
 		if digital {
 			entID := pagoID
 			if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
@@ -296,9 +330,11 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 				return err
 			}
 			if facturable > 0 {
+				topeEvento := int64(tope)
 				if _, err := s.pub.Publicar(ctx, tx, EventoCobroCCFacturacionPedida, struct {
-					PagoID int64 `json:"pago_id"`
-				}{pagoID}); err != nil {
+					PagoID       int64  `json:"pago_id"`
+					TopeCentavos *int64 `json:"tope_centavos,omitempty"`
+				}{pagoID, &topeEvento}); err != nil {
 					return err
 				}
 			}
@@ -626,4 +662,102 @@ func (s *Servicio) RegistrarDevolucionEnTx(ctx context.Context, tx db.Ejecutor, 
 		}
 	}
 	return nil
+}
+
+// facturableDe calcula, sin escribir, lo facturable que imputaría un abono nuevo: misma secuencia que imputar
+// (primero los remanentes de abonos anteriores como no facturables, después el abono nuevo).
+func (s *Servicio) facturableDe(ctx context.Context, q db.Ejecutor, clienteID int64, monto dinero.Centavos, digital bool) (dinero.Centavos, error) {
+	orig, err := s.repo.DeudasConSaldo(ctx, q, clienteID)
+	if err != nil {
+		return 0, err
+	}
+	deudas := slices.Clone(orig)
+	pendientes, err := s.repo.AbonosConRemanente(ctx, q, clienteID)
+	if err != nil {
+		return 0, err
+	}
+	aplicar := func(a dominio.AbonoCC) (dinero.Centavos, error) {
+		r, err := dominio.ImputarFIFO(deudas, a)
+		if errors.Is(err, dominio.ErrAbonoSinDeuda) {
+			return 0, dominio.DatosInvalidos("El cobro supera lo que debe el cliente.")
+		}
+		if err != nil {
+			return 0, err
+		}
+		for _, im := range r.Imputaciones {
+			for i := range deudas {
+				if deudas[i].MovimientoID == im.CargoID {
+					deudas[i].ImputadoCentavos += im.MontoCentavos
+					if im.Facturable {
+						deudas[i].ImputadoFacturableCentavos += im.MontoCentavos
+					}
+				}
+			}
+		}
+		for _, id := range r.CargosCubiertos {
+			for i := range deudas {
+				if deudas[i].MovimientoID == id {
+					deudas[i].Facturado = true
+				}
+			}
+		}
+		return r.FacturableCentavos, nil
+	}
+	for _, a := range pendientes {
+		var libre dinero.Centavos
+		for _, d := range deudas {
+			libre += d.MontoCentavos - d.ImputadoCentavos
+		}
+		resto := min(a.RemanenteCentavos, libre)
+		if resto <= 0 {
+			continue
+		}
+		if _, err := aplicar(dominio.AbonoCC{MovimientoID: a.MovimientoID, MontoCentavos: resto}); err != nil {
+			return 0, err
+		}
+	}
+	return aplicar(dominio.AbonoCC{MontoCentavos: monto, Digital: digital})
+}
+
+// AptitudCobroCC dice, sin escribir nada, si un cobro de cuenta de ese medio y monto exige receptor (RN-09).
+// Medio vacío es EFECTIVO (facturable 0).
+func (s *Servicio) AptitudCobroCC(ctx context.Context, clienteID int64, medio string, monto dinero.Centavos) (dominio.AptitudCobroCC, error) {
+	if !s.receptorCableado() {
+		return dominio.AptitudCobroCC{}, errSinReceptorCC
+	}
+	if clienteID <= 0 {
+		return dominio.AptitudCobroCC{}, dominio.DatosInvalidos("Ese cliente no es válido.")
+	}
+	if monto <= 0 || monto > dinero.MaxImporteCentavos {
+		return dominio.AptitudCobroCC{}, dominio.DatosInvalidos("El monto a cobrar tiene que ser mayor a $0 y hasta $100.000.000.")
+	}
+	digital := false
+	switch medio {
+	case "", "EFECTIVO":
+	case "TRANSFERENCIA", "QR", "TARJETA":
+		digital = true
+	default:
+		return dominio.AptitudCobroCC{}, dominio.DatosInvalidos("Ese medio de pago no es válido.")
+	}
+	tope := s.topeReceptor()
+	out := dominio.AptitudCobroCC{TopeCentavos: tope}
+	if !digital {
+		return out, nil
+	}
+	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		if _, err := s.repo.ObtenerClientePorID(ctx, q, clienteID); err != nil {
+			return err
+		}
+		f, err := s.facturableDe(ctx, q, clienteID, monto, true)
+		if err != nil {
+			return err
+		}
+		out.FacturableCentavos = f
+		out.ExigeReceptor = f > 0 && s.exigeReceptor(f, tope)
+		return nil
+	})
+	if err != nil {
+		return dominio.AptitudCobroCC{}, err
+	}
+	return out, nil
 }

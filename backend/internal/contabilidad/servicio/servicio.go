@@ -170,6 +170,26 @@ type Servicio struct {
 	fiadoEnabled bool
 	pub          PublicadorOutbox
 	crearBackup  func(context.Context, int64, registro.Secreto) error
+
+	// Receptor del cobro de cuenta (T-PC3-12): inyectadas para no importar fiscal.
+	topeReceptor    func() dinero.Centavos
+	exigeReceptor   func(monto, tope dinero.Centavos) bool
+	validarReceptor func(ctx context.Context, q db.Ejecutor, r dominio.ReceptorCC) error
+}
+
+// ConReceptorCC conecta el tope de RN-09, la regla que lo aplica y la validación del receptor del cobro de cuenta.
+// Sin alguna de las tres, el cobro digital de cuenta falla (error de armado).
+func (s *Servicio) ConReceptorCC(tope func() dinero.Centavos, exige func(monto, tope dinero.Centavos) bool,
+	validar func(ctx context.Context, q db.Ejecutor, r dominio.ReceptorCC) error) *Servicio {
+	s.topeReceptor, s.exigeReceptor, s.validarReceptor = tope, exige, validar
+	return s
+}
+
+// errSinReceptorCC: el servicio se armó sin ConReceptorCC (error de armado, 500).
+var errSinReceptorCC = errors.New("contabilidad: falta el receptor del cobro de cuenta")
+
+func (s *Servicio) receptorCableado() bool {
+	return s.topeReceptor != nil && s.exigeReceptor != nil && s.validarReceptor != nil
 }
 
 // ConOutbox conecta el publicador de eventos de caja (pulso del cajón e

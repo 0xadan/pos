@@ -306,11 +306,17 @@ func (*Repositorio) InsertarMovimientoCC(ctx context.Context, q db.Ejecutor, m d
 	if m.Facturado {
 		fact = 1
 	}
+	var rTipo, rCond, rNro any
+	if m.Receptor != nil {
+		rTipo, rNro, rCond = m.Receptor.DocTipo, m.Receptor.DocNro, m.Receptor.CondicionIVA
+	}
 	res, err := q.ExecContext(ctx, `INSERT INTO movimiento_cc
-		(cliente_id, venta_id, turno_id, usuario_id, tipo, monto_centavos, facturado, nota, fecha_hora, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		(cliente_id, venta_id, turno_id, usuario_id, tipo, monto_centavos, facturado, nota, fecha_hora, created_at,
+		 receptor_doc_tipo, receptor_doc_nro, receptor_condicion_iva)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		m.ClienteID, int64Ptr(m.VentaID), int64Ptr(m.TurnoID), m.UsuarioID, string(m.Tipo),
-		int64(m.MontoCentavos), fact, textoPtr(m.Nota), db.Fecha(m.FechaHora), db.Fecha(m.CreatedAt))
+		int64(m.MontoCentavos), fact, textoPtr(m.Nota), db.Fecha(m.FechaHora), db.Fecha(m.CreatedAt),
+		rTipo, rNro, rCond)
 	if err != nil {
 		return 0, fmt.Errorf("guardar movimiento CC: %w", err)
 	}

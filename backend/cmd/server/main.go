@@ -31,6 +31,7 @@ import (
 	ia "pos/backend/internal/compras_ia/servicio"
 	contabilidadhttp "pos/backend/internal/contabilidad/adaptadores/http"
 	contabilidadsqlite "pos/backend/internal/contabilidad/adaptadores/sqlite"
+	contabilidaddominio "pos/backend/internal/contabilidad/dominio"
 	contabilidad "pos/backend/internal/contabilidad/servicio"
 	fiscalhttp "pos/backend/internal/fiscal/adaptadores/http"
 	fiscalsqlite "pos/backend/internal/fiscal/adaptadores/sqlite"
@@ -62,6 +63,7 @@ import (
 	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/config"
 	"pos/backend/internal/shared/configuracion"
+	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/flags"
 	"pos/backend/internal/shared/outbox"
@@ -345,6 +347,28 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	}
 	svcPOS.ConFacturacion(posfiscal.Nuevo(svcFiscal), clavePolitica).
 		ConTopeReceptor(func() dinero.Centavos { return dinero.Centavos(features.ArcaTopeConsumidorFinalCentavos) })
+
+	// Receptor del cobro de cuenta (Alt+W, T-PC3-12, RN-09, RN-11): tope de features, regla y validación de fiscal. La
+	// caché de condiciones IVA se lee con la q de la transacción del cobro.
+	svcContabilidad.ConReceptorCC(
+		func() dinero.Centavos { return dinero.Centavos(features.ArcaTopeConsumidorFinalCentavos) },
+		fiscaldominio.ExigeIdentificacion,
+		func(ctx context.Context, q db.Ejecutor, r contabilidaddominio.ReceptorCC) error {
+			conds, err := condicionesIVA.Listar(ctx, q)
+			if err != nil {
+				return err
+			}
+			ids := make([]int, 0, len(conds))
+			for _, c := range conds {
+				ids = append(ids, c.ID)
+			}
+			err = fiscaldominio.ValidarReceptor(fiscaldominio.Receptor{DocTipo: r.DocTipo, DocNro: r.DocNro,
+				CondicionIVA: r.CondicionIVA}, ids)
+			if forma, ok := errors.AsType[*fiscaldominio.ErrReceptor](err); ok {
+				return contabilidaddominio.DatosInvalidos(forma.Mensaje)
+			}
+			return err
+		})
 
 	// Manejadores del outbox (T-PC1-17, ADR 0018): el repartidor de
 	// VentaConfirmada y la impresora y el cajón. Se registran antes de

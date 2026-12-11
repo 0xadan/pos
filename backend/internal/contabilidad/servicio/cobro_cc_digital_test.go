@@ -37,6 +37,8 @@ func nuevoCCDigital(t *testing.T, cargos ...int64) *ccDigital {
 	t.Helper()
 	base := armarClientes(t, duenoConPIN, true)
 	e := &ccDigital{entornoCaja: nuevaCajaDe(t, base)}
+	// T-PC3-12: el cobro digital exige el cableado del receptor; por defecto, un tope alto ($10.000.000) que no estorba.
+	cablearReceptorCC(e.svc, 1_000_000_000)
 	e.abrir(2_000_000)
 	cli, err := e.svc.CrearCliente(conCaja(t), dominio.DatosCliente{Nombre: "Juan Pérez", LimiteCentavos: 10_000_000})
 	if err != nil {
@@ -295,6 +297,7 @@ func TestCobroCC_CargoConCNoSeRefactura(t *testing.T) {
 func TestCobroCC_SaldoInicialNoSeFactura(t *testing.T) {
 	base := armarClientes(t, duenoConPIN, true)
 	e := &ccDigital{entornoCaja: nuevaCajaDe(t, base)}
+	cablearReceptorCC(e.svc, 1_000_000_000)
 	e.abrir(2_000_000)
 	cli, err := e.svc.CrearCliente(conCaja(t), dominio.DatosCliente{Nombre: "Ana Gómez", LimiteCentavos: 10_000_000, SaldoInicialCentavos: 200_000})
 	if err != nil {

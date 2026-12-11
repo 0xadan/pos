@@ -144,7 +144,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* CP-07, CP-35, CP-47 y los escenarios de pago mixto de HU-08.
 - [x] **T-PC3-05 Validaciones al abrir el cobro.** Filtro de cuentas por `CUIT_RUBRO`, aviso si se elige otra, DNI/CUIT/CUIL desde el tope de RN-09, condición IVA del receptor (RF-54, RN-09, RN-11, RN-16).
   *Acepta:* CP-08 y CP-28.
-- [ ] **T-PC3-12 Identificar al receptor en el cobro de cuenta (`Alt+W`).** Un cobro de cuenta igual o superior al tope de RN-09 pide DNI/CUIT/CUIL y condición IVA al abrirlo, como el cobro de una venta (ADR 0041, punto 21); el comprobante lleva ese receptor en vez de 99/0/5. Sin ticket, no valida rubros. Sale de la decisión del Dueño del 2026-12-11. (RN-09, RN-11, RN-01).
+- [x] **T-PC3-12 Identificar al receptor en el cobro de cuenta (`Alt+W`).** Un cobro de cuenta igual o superior al tope de RN-09 pide DNI/CUIT/CUIL y condición IVA al abrirlo, como el cobro de una venta (ADR 0041, punto 21); el comprobante lleva ese receptor en vez de 99/0/5. Sin ticket, no valida rubros. Sale de la decisión del Dueño del 2026-12-11. (RN-09, RN-11, RN-01).
   *Acepta:* un cobro de cuenta por encima del tope no se factura sin receptor; por debajo sigue igual (CP-08, CP-47).
 - [ ] **T-PC3-06 Factura impresa y entrega digital.** Contenido de 11.1, QR de ARCA (nativo o imagen según el modelo), entrega `impreso`/`digital`/`rechazado`, leyenda "Comprobante en trámite" (RF-55, RN-13).
   *Acepta:* golden test de una Factura C y envío `wa.me` con el enlace del comprobante.

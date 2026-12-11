@@ -7,7 +7,9 @@
 package http_test
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -18,9 +20,12 @@ import (
 	"pos/backend/internal/contabilidad/adaptadores/falso"
 	contabilidadhttp "pos/backend/internal/contabilidad/adaptadores/http"
 	"pos/backend/internal/contabilidad/adaptadores/sqlite"
+	contabilidaddominio "pos/backend/internal/contabilidad/dominio"
 	"pos/backend/internal/contabilidad/servicio"
+	fiscaldominio "pos/backend/internal/fiscal/dominio"
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/flags"
 	"pos/backend/internal/shared/outbox"
 	"pos/backend/internal/shared/reloj"
@@ -38,6 +43,12 @@ type apiDigital struct {
 
 func nuevaAPIDigital(t *testing.T) *apiDigital {
 	t.Helper()
+	return nuevaAPIDigitalConTope(t, 1_000_000_000) // T-PC3-12: tope alto ($10.000.000) que no estorba
+}
+
+// nuevaAPIDigitalConTope cablea el receptor del cobro de cuenta (T-PC3-12) con el tope dado (centavos; 0 = apagado).
+func nuevaAPIDigitalConTope(t *testing.T, tope int64) *apiDigital {
+	t.Helper()
 	b, err := db.Abrir(t.Context(), filepath.Join(t.TempDir(), "pos.db"), migrations.Archivos)
 	if err != nil {
 		t.Fatal(err)
@@ -50,6 +61,14 @@ func nuevaAPIDigital(t *testing.T) *apiDigital {
 		t.Fatal(err)
 	}
 	svc.ConOutbox(outbox.Nuevo(b, r, slog.New(slog.NewTextHandler(io.Discard, nil))))
+	svc.ConReceptorCC(func() dinero.Centavos { return dinero.Centavos(tope) }, fiscaldominio.ExigeIdentificacion,
+		func(ctx context.Context, q db.Ejecutor, r contabilidaddominio.ReceptorCC) error {
+			err := fiscaldominio.ValidarReceptor(fiscaldominio.Receptor{DocTipo: r.DocTipo, DocNro: r.DocNro, CondicionIVA: r.CondicionIVA}, nil)
+			if forma, ok := errors.AsType[*fiscaldominio.ErrReceptor](err); ok {
+				return contabilidaddominio.DatosInvalidos(forma.Mensaje)
+			}
+			return err
+		})
 	u, _, err := usuarios.NuevoServicio(b, r, nil, aud).AsegurarDueno(t.Context())
 	if err != nil {
 		t.Fatal(err)

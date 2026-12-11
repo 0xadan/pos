@@ -1,8 +1,6 @@
 package dominio
 
 import (
-	"errors"
-
 	"pos/backend/internal/shared/cuit"
 	"pos/backend/internal/shared/dinero"
 )
@@ -19,6 +17,11 @@ func ExigeIdentificacion(monto, tope dinero.Centavos) bool {
 	return tope > 0 && monto >= tope
 }
 
+// ErrReceptor es un error de forma del receptor (documento o condición); su mensaje nunca incluye el documento.
+type ErrReceptor struct{ Mensaje string }
+
+func (e *ErrReceptor) Error() string { return e.Mensaje }
+
 // condicionesRespaldo: RI, Exento, Consumidor Final, Monotributo (caché vacía).
 var condicionesRespaldo = []int{1, 4, 5, 6}
 
@@ -28,17 +31,17 @@ func ValidarReceptor(r Receptor, condiciones []int) error {
 	switch r.DocTipo {
 	case DocDNI:
 		if n := len(r.DocNro); n < 7 || n > 8 || !soloDigitos(r.DocNro) {
-			return errors.New("DNI inválido")
+			return &ErrReceptor{Mensaje: "DNI inválido"}
 		}
 	case DocCUIT, DocCUIL:
 		if len(r.DocNro) != 11 {
-			return errors.New("CUIT o CUIL inválido")
+			return &ErrReceptor{Mensaje: "CUIT o CUIL inválido"}
 		}
 		if _, err := cuit.Normalizar(r.DocNro); err != nil {
-			return errors.New("CUIT o CUIL inválido")
+			return &ErrReceptor{Mensaje: "CUIT o CUIL inválido"}
 		}
 	default:
-		return errors.New("tipo de documento inválido")
+		return &ErrReceptor{Mensaje: "tipo de documento inválido"}
 	}
 	if len(condiciones) == 0 {
 		condiciones = condicionesRespaldo
@@ -51,12 +54,12 @@ func ValidarReceptor(r Receptor, condiciones []int) error {
 		}
 	}
 	if !esta {
-		return errors.New("condición IVA inválida")
+		return &ErrReceptor{Mensaje: "condición IVA inválida"}
 	}
 	switch r.CondicionIVA {
 	case 1, 4, 6:
 		if r.DocTipo != DocCUIT {
-			return errors.New("esa condición exige CUIT")
+			return &ErrReceptor{Mensaje: "esa condición exige CUIT"}
 		}
 	}
 	return nil

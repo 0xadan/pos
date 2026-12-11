@@ -73,7 +73,7 @@ type pedidoConPV struct {
 // Manejar decide en Resultado.Aplicar, en la transacción que cierra el evento. Un evento sin política (formato
 // anterior a T-PC3-04) o ilegible se cierra sin facturar.
 func (m *ManejadorFacturacion) Manejar(ctx context.Context, ev outbox.Evento) (outbox.Resultado, error) {
-	var calcular func(ctx context.Context, q db.Ejecutor) (plan, error)
+	var calcular func(ctx context.Context, q db.Ejecutor, pol dominio.PoliticaFacturacion) (plan, error)
 	switch ev.Tipo {
 	case EventoVentaFacturacionPedida:
 		var p struct {
@@ -86,30 +86,39 @@ func (m *ManejadorFacturacion) Manejar(ctx context.Context, ev outbox.Evento) (o
 		if err := json.Unmarshal(ev.Payload, &p); err != nil || p.VentaID <= 0 || p.Politica == "" {
 			return outbox.Resultado{}, nil
 		}
-		calcular = func(ctx context.Context, q db.Ejecutor) (plan, error) {
-			return m.planVenta(ctx, q, p.VentaID, p.FacturarManual, p.CuitFactura, p.TopeCentavos)
+		calcular = func(ctx context.Context, q db.Ejecutor, pol dominio.PoliticaFacturacion) (plan, error) {
+			return m.planVenta(ctx, q, pol, p.VentaID, p.FacturarManual, p.CuitFactura, p.TopeCentavos)
 		}
 	case EventoCobroCCFacturacionPedida:
 		var p struct {
-			PagoID int64 `json:"pago_id"`
+			PagoID       int64  `json:"pago_id"`
+			TopeCentavos *int64 `json:"tope_centavos"`
 		}
 		if err := json.Unmarshal(ev.Payload, &p); err != nil || p.PagoID <= 0 {
 			return outbox.Resultado{}, nil
 		}
-		calcular = func(ctx context.Context, q db.Ejecutor) (plan, error) { return m.planCC(ctx, q, p.PagoID) }
+		calcular = func(ctx context.Context, q db.Ejecutor, pol dominio.PoliticaFacturacion) (plan, error) {
+			return m.planCC(ctx, q, pol, p.PagoID, p.TopeCentavos)
+		}
 	default:
 		return outbox.Resultado{}, fmt.Errorf("fiscal: evento %q no es de facturación", ev.Tipo)
 	}
 
+	// El cálculo corre dos veces (lectura y aplicación): la lectura va callada para que el aviso de la política salga una vez.
+	polLectura := m.pol
+	if pd, ok := m.pol.(dominio.PoliticaDigitales); ok {
+		pd.Log = slog.New(slog.DiscardHandler)
+		polLectura = pd
+	}
 	var previo plan
 	if err := m.base.EnLectura(ctx, func(q db.Ejecutor) (err error) {
-		previo, err = calcular(ctx, q)
+		previo, err = calcular(ctx, q, polLectura)
 		return err
 	}); err != nil {
 		return outbox.Resultado{}, err
 	}
 	res := outbox.Resultado{Aplicar: func(ctx context.Context, tx db.Ejecutor) error {
-		p, err := calcular(ctx, tx)
+		p, err := calcular(ctx, tx, m.pol)
 		if err != nil {
 			return err
 		}
@@ -136,7 +145,7 @@ func (m *ManejadorFacturacion) Manejar(ctx context.Context, ev outbox.Evento) (o
 }
 
 // planVenta lee los pagos de la venta, aplica la política y descarta lo que ya tiene comprobante (en cualquier estado).
-func (m *ManejadorFacturacion) planVenta(ctx context.Context, q db.Ejecutor, ventaID int64, manual bool, cuitFactura string, tope *int64) (plan, error) {
+func (m *ManejadorFacturacion) planVenta(ctx context.Context, q db.Ejecutor, pol dominio.PoliticaFacturacion, ventaID int64, manual bool, cuitFactura string, tope *int64) (plan, error) {
 	filas, err := q.QueryContext(ctx, `SELECT p.id, p.medio, p.monto_centavos, COALESCE(cc.cuit, ''),
 			EXISTS (SELECT 1 FROM cobro_recibido cr JOIN comprobante_fiscal cf ON cf.cobro_recibido_id = cr.id
 				WHERE cr.pago_id = p.id AND cf.estado <> 'Descartado')
@@ -172,24 +181,33 @@ func (m *ManejadorFacturacion) planVenta(ctx context.Context, q db.Ejecutor, ven
 	if tipo.Valid && nro.Valid && cond.Valid {
 		venta.Receptor = &dominio.Receptor{DocTipo: int(tipo.Int64), DocNro: nro.String, CondicionIVA: int(cond.Int64)}
 	}
-	return m.armar(ctx, q, m.pol.Decidir(venta), false)
+	return m.armar(ctx, q, pol.Decidir(venta), false)
 }
 
 // planCC lee el abono y lo facturable imputado, y aplica la política.
-func (m *ManejadorFacturacion) planCC(ctx context.Context, q db.Ejecutor, pagoID int64) (plan, error) {
+// El receptor guardado en el movimiento del abono (migración 0022) se copia al comprobante; el documento nunca va al log.
+func (m *ManejadorFacturacion) planCC(ctx context.Context, q db.Ejecutor, pol dominio.PoliticaFacturacion, pagoID int64, tope *int64) (plan, error) {
 	var cuit string
 	var facturable int64
+	var tipo, cond sql.NullInt64
+	var nro sql.NullString
 	err := q.QueryRowContext(ctx, `SELECT COALESCE(cc.cuit, ''),
-			COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_cc i WHERE i.abono_movimiento_id = p.movimiento_cc_id AND i.facturable = 1), 0)
+			COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_cc i WHERE i.abono_movimiento_id = p.movimiento_cc_id AND i.facturable = 1), 0),
+			mc.receptor_doc_tipo, mc.receptor_doc_nro, mc.receptor_condicion_iva
 		FROM pago p LEFT JOIN cuenta_cobro cc ON cc.id = p.cuenta_cobro_id
-		WHERE p.id = ? AND p.movimiento_cc_id IS NOT NULL AND p.estado = 'APROBADO'`, pagoID).Scan(&cuit, &facturable)
+		JOIN movimiento_cc mc ON mc.id = p.movimiento_cc_id
+		WHERE p.id = ? AND p.movimiento_cc_id IS NOT NULL AND p.estado = 'APROBADO'`, pagoID).Scan(&cuit, &facturable, &tipo, &nro, &cond)
 	if errors.Is(err, sql.ErrNoRows) {
 		return plan{}, nil
 	}
 	if err != nil {
 		return plan{}, fmt.Errorf("fiscal: leer el cobro de cuenta corriente: %w", err)
 	}
-	c := m.pol.DecidirCC(dominio.PagoCC{PagoID: pagoID, CuitCuenta: cuit}, dinero.Centavos(facturable))
+	pago := dominio.PagoCC{PagoID: pagoID, CuitCuenta: cuit, TopeCentavos: tope}
+	if tipo.Valid && nro.Valid && cond.Valid {
+		pago.Receptor = &dominio.Receptor{DocTipo: int(tipo.Int64), DocNro: nro.String, CondicionIVA: int(cond.Int64)}
+	}
+	c := pol.DecidirCC(pago, dinero.Centavos(facturable))
 	if c == nil {
 		return plan{}, nil
 	}

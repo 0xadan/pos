@@ -52,6 +52,10 @@ type ComprobanteAPedir struct {
 type PagoCC struct {
 	PagoID     int64
 	CuitCuenta string
+	// Receptor guardado con el cobro (T-PC3-12); nil = Consumidor Final.
+	Receptor *Receptor
+	// TopeCentavos: tope de RN-09 que viajó en el evento. nil = evento viejo (99/"0"/5 sin chequeo); 0 = apagado.
+	TopeCentavos *int64
 }
 
 // PoliticaFacturacion decide qué comprobantes crear (Strategy, RN-01).
@@ -149,7 +153,15 @@ func (pd PoliticaDigitales) DecidirCC(p PagoCC, facturable dinero.Centavos) *Com
 	if facturable <= 0 {
 		return nil
 	}
-	return &ComprobanteAPedir{PagoID: p.PagoID, CUIT: p.CuitCuenta, MontoCentavos: facturable, Receptor: pd.receptor()}
+	rec := pd.receptor()
+	switch {
+	case p.Receptor != nil:
+		rec = *p.Receptor
+	case p.TopeCentavos != nil && ExigeIdentificacion(facturable, dinero.Centavos(*p.TopeCentavos)):
+		pd.logger().Warn("comprobante sin receptor sobre el tope: no se crea", "pago_id", p.PagoID)
+		return nil
+	}
+	return &ComprobanteAPedir{PagoID: p.PagoID, CUIT: p.CuitCuenta, MontoCentavos: facturable, Receptor: rec}
 }
 
 // NuevaPolitica devuelve la política de la clave, o error si no existe.

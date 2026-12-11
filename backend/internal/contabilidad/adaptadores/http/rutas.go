@@ -47,6 +47,7 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("POST /api/clientes/{id}/reactivar", m.reactivarCliente)
 		mux.HandleFunc("GET /api/clientes/{id}/movimientos", m.movimientosCliente)
 		mux.HandleFunc("POST /api/clientes/{id}/pagos", m.cobrarCC)
+		mux.HandleFunc("GET /api/clientes/{id}/aptitud-cobro-cc", m.aptitudCobroCC)
 	}
 }
 
@@ -57,7 +58,7 @@ func (m *manejador) responderFallo(w http.ResponseWriter, r *http.Request, err e
 	if e, ok := errors.AsType[*dominio.Error](err); ok {
 		estado := http.StatusConflict
 		switch e.Codigo {
-		case dominio.CodigoDatosInvalidos:
+		case dominio.CodigoDatosInvalidos, dominio.ErrFaltaReceptor.Codigo:
 			estado = http.StatusBadRequest
 		case dominio.CodigoNoExiste:
 			estado = http.StatusNotFound
