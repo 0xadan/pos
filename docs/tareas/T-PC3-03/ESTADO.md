@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F1 — análisis (en curso) |
+| Fase actual | F2 — plan v2 (esperando Dueño delegado) |
 | Próximo paso | analista → 01-analisis.md; luego arquitecto + qa (F2), Parada 1 con Dueño delegado + abogado del diablo |
 | Plan aprobado | no |
 | Commit base | 52a3a2e8217da4f6c5361630cf88cc623de1ba2f |
@@ -23,3 +23,4 @@
 | Fecha | Herramienta / agente | Fase | Nota |
 | :--- | :--- | :--- | :--- |
 | 2026-12-11 | Claude Code (autónomo) | F0 | Rama creada. |
+| 2026-12-11 | Claude Code (autónomo) | F1-F2 | Análisis, plan; abogado del diablo: CAMBIOS (8 puntos) → plan v2 (sin error_codigo, RechazadaARCA mínimo, incidentes bloquean serie) |
