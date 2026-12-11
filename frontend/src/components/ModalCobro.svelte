@@ -23,6 +23,13 @@
     type PagoParcialCobro,
     type TramoCobroInput,
     necesitaCuitFactura,
+    TIPOS_DOCUMENTO,
+    avisoRubro,
+    cuentaPreseleccionada,
+    exigeReceptor,
+    validarDocumento,
+    type AptitudCobro,
+    type ReceptorCobro,
   } from '../lib/cobro'
   import type { CuitFacturable } from '../lib/ticket'
   import {
@@ -63,6 +70,8 @@
     cupon: string
     ultimos4: string
     forzarManual: boolean
+    /** El cajero eligió la cuenta (o viene de «Pasar a Manual»): la aptitud no la pisa. */
+    cuentaManual: boolean
   }
 
   type CampoTramo = 'monto' | 'recibido' | 'marca' | 'cuotas' | 'recargoPct' | 'lote' | 'cupon' | 'ultimos4'
@@ -100,6 +109,7 @@
     onConfirmarCobro,
     onCancelar,
     onLimpiarError,
+    cargarAptitud,
   }: {
     totalFinalCentavos: number
     /** Tramos ya aprobados de esta venta: el modal cobra solo el restante (RF-06). */
@@ -143,6 +153,8 @@
     onConfirmarCobro: (pedido: PedidoCobrar) => Promise<boolean>
     onCancelar: () => void
     onLimpiarError?: () => void
+    /** Pide la aptitud de las cuentas y el tope al abrir (T-PC3-05); null si no se pudo (offline). */
+    cargarAptitud?: () => Promise<AptitudCobro | null>
   } = $props()
 
   const audio = crearAudioWeb()
@@ -188,6 +200,85 @@
     // Un tick más tarde que el foco del tramo recién elegido, para que no lo pise.
     if (pedirCuitFactura) void tick().then(() => enfocar('[data-testid="selector-cuit-factura"]'))
   })
+
+  // T-PC3-05: aptitud de cuentas, tope y receptor (lógica en lib/cobro.ts).
+  let aptitud = $state<AptitudCobro | null>(null)
+  let cuentasConfirmadas = $state<number[]>([])
+  let receptorAbierto = $state(false)
+  let docTipo = $state<80 | 86 | 96>(96)
+  let docNro = $state('')
+  let condicionIva = $state('5')
+  let receptorForzado = $state(false)
+
+  const digitales = $derived(tramos.filter((t) => t.medio === 'TRANSFERENCIA' || t.medio === 'QR' || t.medio === 'TARJETA'))
+
+  /** Primer tramo cuya cuenta no es apta y todavía no se confirmó con «Cobrar igual» (RF-54, CP-28). */
+  const avisoPendiente = $derived.by(() => {
+    if (aptitud === null) return null
+    for (const t of digitales) {
+      if (t.cuentaId === null || cuentasConfirmadas.includes(t.cuentaId)) continue
+      const ap = aptitud.cuentas.find((a) => a.id === t.cuentaId)
+      if (ap === undefined || ap.apta) continue
+      const texto = avisoRubro(ap.faltantes, aptitud.rubros)
+      if (texto !== null) return { tramoId: t.id, cuentaId: t.cuentaId, texto }
+    }
+    return null
+  })
+
+  const confirmoRubro = $derived(
+    digitales.some((t) => t.cuentaId !== null && cuentasConfirmadas.includes(t.cuentaId) && aptitud?.cuentas.find((a) => a.id === t.cuentaId)?.apta === false),
+  )
+
+  // RN-09: el monto del comprobante (con recargo) o la parte C (efectivo + fiado) contra el tope, en centavos.
+  const montoComprobante = $derived.by(() => {
+    let mayor = 0
+    for (const t of digitales) {
+      const monto = (montoDe(t) ?? 0) + (t.medio === 'TARJETA' ? (recargoDe(t) ?? 0) : 0)
+      if (monto > mayor) mayor = monto
+    }
+    if (facturar) {
+      const c = (tramoEfectivo === null ? 0 : (montoDe(tramoEfectivo) ?? 0)) + (tramoFiado === null ? 0 : (montoDe(tramoFiado) ?? 0))
+      if (c > mayor) mayor = c
+    }
+    return mayor
+  })
+  const receptorObligatorio = $derived(
+    receptorForzado || (aptitud !== null && exigeReceptor(montoComprobante, aptitud.topeCentavos)),
+  )
+  const hayComprobante = $derived(digitales.length > 0 || facturar)
+  const receptorVisible = $derived(
+    aptitud !== null && aptitud.receptorFijado === null && hayComprobante && (receptorObligatorio || receptorAbierto),
+  )
+  const resultadoDoc = $derived(validarDocumento(docTipo, docNro))
+  const receptorBloquea = $derived(
+    receptorVisible && !resultadoDoc.valido && (receptorObligatorio || docNro.trim() !== ''),
+  )
+  const receptorAEnviar = $derived.by((): ReceptorCobro | undefined => {
+    if (!receptorVisible || !resultadoDoc.valido) return undefined
+    return { docTipo: resultadoDoc.docTipo, docNro: resultadoDoc.docNro, condicionIva: Number(condicionIva) }
+  })
+  const faltaAlgoFiscal = $derived(avisoPendiente !== null || receptorBloquea)
+
+  // Si el backend pide el documento (p. ej. porque cambió el tope), se muestra el bloque.
+  $effect(() => {
+    const msg = errorLocal ?? errorExterno ?? ''
+    if (/DNI, CUIT o CUIL/.test(msg)) receptorForzado = true
+  })
+
+  function cobrarIgual(): void {
+    if (avisoPendiente !== null) cuentasConfirmadas = [...cuentasConfirmadas, avisoPendiente.cuentaId]
+  }
+
+  function elegirOtraCuenta(): void {
+    const a = avisoPendiente
+    if (a === null) return
+    const t = tramos.find((x) => x.id === a.tramoId)
+    if (t) {
+      t.cuentaId = null
+      t.cuentaManual = true
+    }
+    void tick().then(() => enfocar(`[data-tramo="${a.tramoId}"] [data-campo="cuenta"]`))
+  }
 
   function cuentasDe(medio: MedioPago): CuentaCobro[] {
     if (medio === 'TRANSFERENCIA') return cuentasTransferencia
@@ -337,6 +428,7 @@
       cupon: '',
       ultimos4: '',
       forzarManual: false,
+      cuentaManual: false,
     }
   }
 
@@ -344,6 +436,18 @@
   function cuentaInicial(medio: 'TRANSFERENCIA' | 'QR' | 'TARJETA'): number | null {
     const usadas = new Set(tramos.filter((t) => t.medio === medio).map((t) => t.cuentaId))
     const libres = cuentasDe(medio).filter((c) => !usadas.has(c.id))
+    if (aptitud !== null) {
+      // RF-54, CP-28: solo se preselecciona una cuenta cuyo CUIT tenga los rubros del ticket.
+      const aptas = libres.filter((c) => aptitud!.cuentas.find((a) => a.id === c.id)?.apta === true)
+      const integradaApta = aptas.find((c) =>
+        medio === 'QR'
+          ? usaQRIntegrado(qrIntegrado, c)
+          : medio === 'TARJETA'
+            ? usaPointIntegrado(qrIntegrado, pointIntegrado, c)
+            : false,
+      )
+      return integradaApta?.id ?? cuentaPreseleccionada(libres, aptitud.cuentas)
+    }
     if (libres.length === 1) return libres[0].id
     const integrada = libres.find((c) =>
       medio === 'QR'
@@ -355,19 +459,38 @@
     return integrada?.id ?? null
   }
 
+  // T-PC3-05: aptitud de cuentas, tope y receptor (lógica en lib/cobro.ts).
+
+  function aplicarAptitud(a: AptitudCobro): void {
+    aptitud = a
+    if (a.receptorPrecargado !== null) {
+      docTipo = a.receptorPrecargado.docTipo
+      docNro = a.receptorPrecargado.docNro
+      condicionIva = String(a.receptorPrecargado.condicionIva)
+    }
+    for (const t of tramos) {
+      if (t.cuentaManual || (t.medio !== 'TRANSFERENCIA' && t.medio !== 'QR' && t.medio !== 'TARJETA')) continue
+      t.cuentaId = null
+      t.cuentaId = cuentaInicial(t.medio)
+    }
+  }
+
   onMount(() => {
+    void cargarAptitud?.().then((a) => {
+      if (a !== null) aplicarAptitud(a)
+    })
     onPasoChange?.('selector')
     onCampoTextoChange?.(false)
     dialogoEl?.focus()
     if (manualQR !== null) {
       elegirQr()
-      if (tramos[0]) tramos[0].cuentaId = manualQR.cuentaCobroId
+      if (tramos[0]) { tramos[0].cuentaId = manualQR.cuentaCobroId; tramos[0].cuentaManual = true }
     } else if (manualTransferencia !== null) {
       elegirTransferencia()
-      if (tramos[0]) tramos[0].cuentaId = manualTransferencia.cuentaCobroId
+      if (tramos[0]) { tramos[0].cuentaId = manualTransferencia.cuentaCobroId; tramos[0].cuentaManual = true }
     } else if (manualPoint !== null) {
       elegirTarjeta()
-      if (tramos[0]) tramos[0].cuentaId = manualPoint.cuentaCobroId
+      if (tramos[0]) { tramos[0].cuentaId = manualPoint.cuentaCobroId; tramos[0].cuentaManual = true }
     }
     return () => {
       onCampoTextoChange?.(false)
@@ -480,6 +603,7 @@
   function alElegirCuenta(t: TramoEd, ev: Event): void {
     const v = (ev.currentTarget as HTMLSelectElement).value
     t.cuentaId = v === '' ? null : Number(v)
+    t.cuentaManual = true
     t.forzarManual = false
     errorLocal = null
     onLimpiarError?.()
@@ -640,6 +764,8 @@
       imprimir,
     }
     if (pin !== undefined) pedido.pin = pin
+    if (receptorAEnviar !== undefined) pedido.receptor = receptorAEnviar
+    if (confirmoRubro) pedido.confirmoRubro = true
     if (pedirCuitFactura) {
       if (cuitFacturaElegido === '') {
         falla('Elegí con qué CUIT se factura.', '[data-testid="selector-cuit-factura"]')
@@ -651,6 +777,13 @@
     if (!ok && paso === 'pin') {
       textoPin = ''
       void tick().then(() => campoPin?.focus())
+    }
+  }
+
+  function camposFiscales(): { receptor?: ReceptorCobro; confirmoRubro?: boolean } {
+    return {
+      ...(receptorAEnviar === undefined ? {} : { receptor: receptorAEnviar }),
+      ...(confirmoRubro ? { confirmoRubro: true } : {}),
     }
   }
 
@@ -696,9 +829,9 @@
     onLimpiarError?.()
     let mensaje: string | null | undefined
     if (t.medio === 'QR') {
-      mensaje = await onPedirQR?.({ cuentaCobroId, montoCentavos: monto, imprimir })
+      mensaje = await onPedirQR?.({ cuentaCobroId, montoCentavos: monto, imprimir, ...camposFiscales() })
     } else if (t.medio === 'TRANSFERENCIA') {
-      mensaje = await onPedirTransferencia?.({ cuentaCobroId, montoCentavos: monto, imprimir })
+      mensaje = await onPedirTransferencia?.({ cuentaCobroId, montoCentavos: monto, imprimir, ...camposFiscales() })
     } else {
       const cuotas = parsearCuotas(t.cuotas)
       if (cuotas === null) {
@@ -714,7 +847,7 @@
         falla('El total con recargo de tarjeta supera el tope permitido.')
         return
       }
-      mensaje = await onPedirPoint?.({ cuentaCobroId, montoCentavos: monto, cuotas, recargoPb: pb, imprimir })
+      mensaje = await onPedirPoint?.({ cuentaCobroId, montoCentavos: monto, cuotas, recargoPb: pb, imprimir, ...camposFiscales() })
     }
     if (mensaje) mostrarAviso(mensaje)
   }
@@ -787,6 +920,16 @@
       errorLocal = null
       onLimpiarError?.()
       await enviarCobro(tramosPendientes, imprimirPendiente, pinLimpio)
+      return
+    }
+
+    if (avisoPendiente !== null) {
+      falla('Elegí otra cuenta o tocá «Cobrar igual».', '[data-testid="aviso-rubro"] button')
+      return
+    }
+    if (receptorBloquea) {
+      const msg = docNro.trim() === '' ? 'Pedí DNI, CUIT o CUIL del cliente.' : 'Revisá el documento del cliente.'
+      falla(msg, '[data-testid="bloque-receptor"] input')
       return
     }
 
@@ -1651,6 +1794,98 @@
         </span>
       </div>
 
+      {#if avisoPendiente !== null}
+        <div class="mt-4 space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4" role="alert" data-testid="aviso-rubro">
+          <p class="text-base font-medium text-amber-900">{avisoPendiente.texto}</p>
+          <div class="flex flex-wrap gap-3">
+            <button
+              type="button"
+              class="min-h-11 rounded-lg bg-amber-600 px-4 text-base font-semibold text-white hover:bg-amber-700"
+              disabled={enviando}
+              onclick={cobrarIgual}
+            >
+              Cobrar igual
+            </button>
+            <button
+              type="button"
+              class="min-h-11 rounded-lg border border-amber-600 bg-white px-4 text-base font-semibold text-amber-900 hover:bg-amber-100"
+              disabled={enviando}
+              onclick={elegirOtraCuenta}
+            >
+              Elegir otra cuenta
+            </button>
+          </div>
+        </div>
+      {/if}
+
+      {#if aptitud !== null && hayComprobante}
+        {#if aptitud.receptorFijado !== null}
+          <p class="mt-4 rounded-lg bg-slate-100 px-3 py-2 text-base text-slate-800" data-testid="receptor-fijado">
+            Cliente identificado: {TIPOS_DOCUMENTO.find((x) => x.tipo === aptitud!.receptorFijado!.docTipo)?.nombre ?? 'Documento'}
+            {aptitud.receptorFijado.docNro}
+          </p>
+        {:else if !receptorVisible}
+          <button
+            type="button"
+            class="mt-4 min-h-11 rounded-lg border border-slate-300 px-4 text-base text-slate-700 hover:bg-slate-100"
+            disabled={enviando}
+            onclick={() => (receptorAbierto = true)}
+          >
+            Identificar cliente
+          </button>
+        {:else}
+          <fieldset class="mt-4 space-y-3 rounded-xl border border-slate-300 bg-slate-50 p-4" data-testid="bloque-receptor">
+            <legend class="px-1 text-base font-semibold text-slate-900">
+              Identificar cliente{receptorObligatorio ? ' (obligatorio)' : ''}
+            </legend>
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <label class="block text-sm font-medium text-slate-700">
+                Tipo de documento
+                <select
+                  class="mt-1 min-h-11 w-full rounded-lg border border-slate-400 bg-white px-3 text-base"
+                  disabled={enviando}
+                  value={String(docTipo)}
+                  onchange={(ev) => (docTipo = Number((ev.currentTarget as HTMLSelectElement).value) as 80 | 86 | 96)}
+                >
+                  {#each TIPOS_DOCUMENTO as d (d.tipo)}
+                    <option value={String(d.tipo)}>{d.nombre}</option>
+                  {/each}
+                </select>
+              </label>
+              <label class="block text-sm font-medium text-slate-700">
+                Número de documento
+                <input
+                  class="mt-1 min-h-11 w-full rounded-lg border border-slate-400 bg-white px-3 text-base"
+                  type="text"
+                  inputmode="numeric"
+                  autocomplete="off"
+                  spellcheck="false"
+                  disabled={enviando}
+                  bind:value={docNro}
+                />
+              </label>
+              <label class="block text-sm font-medium text-slate-700">
+                Condición frente al IVA
+                <select
+                  class="mt-1 min-h-11 w-full rounded-lg border border-slate-400 bg-white px-3 text-base"
+                  disabled={enviando}
+                  bind:value={condicionIva}
+                >
+                  {#each aptitud.condiciones.length > 0 ? aptitud.condiciones : [{ id: 5, descripcion: 'Consumidor Final' }] as c (c.id)}
+                    <option value={String(c.id)}>{c.descripcion}</option>
+                  {/each}
+                </select>
+              </label>
+            </div>
+            {#if !resultadoDoc.valido && docNro.trim() !== ''}
+              <p class="text-sm font-medium text-red-700" role="alert">{resultadoDoc.mensaje}</p>
+            {:else if receptorObligatorio && docNro.trim() === ''}
+              <p class="text-sm text-slate-700">Pedí DNI, CUIT o CUIL del cliente.</p>
+            {/if}
+          </fieldset>
+        {/if}
+      {/if}
+
       <div class="mt-4 flex flex-wrap justify-end gap-3">
         <button
           type="button"
@@ -1689,7 +1924,7 @@
           class="rounded-lg bg-slate-900 px-5 py-2.5 text-lg font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
           tabindex="-1"
           data-testid="boton-confirmar-cobro"
-          disabled={enviando}
+          disabled={enviando || faltaAlgoFiscal}
           onclick={() => void confirmar(false)}
         >
           {enviando ? 'Confirmando…' : `${etiquetaPrincipal()} (Enter)`}

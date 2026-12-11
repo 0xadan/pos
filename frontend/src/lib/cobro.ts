@@ -444,3 +444,109 @@ export function necesitaCuitFactura(e: EntradaCuitFactura): boolean {
 export function avisoCobroCCAnotado(medio: string): string | null {
   return medio === 'EFECTIVO' ? null : 'Cobro anotado.'
 }
+
+// ---- Validaciones fiscales al abrir el cobro (T-PC3-05; RF-54, RN-09, RN-11, RN-16) ----
+export interface AptitudCuenta {
+  id: number
+  apta: boolean
+  faltantes: number[]
+}
+export interface RubroNombre {
+  id: number
+  nombre: string
+}
+export type ResultadoDocumento =
+  | { valido: true; docTipo: 80 | 86 | 96; docNro: string }
+  | { valido: false; mensaje: string }
+
+/** Primera cuenta apta de las ofrecidas (en su orden); null si ninguna. */
+export function cuentaPreseleccionada(
+  ofrecidas: ReadonlyArray<{ id: number }>,
+  aptitud: readonly AptitudCuenta[],
+): number | null {
+  for (const c of ofrecidas) {
+    if (aptitud.find((a) => a.id === c.id)?.apta) return c.id
+  }
+  return null
+}
+
+/** Aviso con los nombres de los rubros que faltan; null si no falta ninguno. */
+export function avisoRubro(faltantes: readonly number[], rubros: readonly RubroNombre[]): string | null {
+  if (faltantes.length === 0) return null
+  const nombres = faltantes.map((id) => rubros.find((r) => r.id === id)?.nombre ?? `rubro ${id}`)
+  return `Este CUIT no puede facturar ${nombres.join(', ')}.`
+}
+
+/** RN-09: el monto del comprobante (con recargo) igual o superior al tope exige receptor; tope 0 = nunca. */
+export function exigeReceptor(montoComprobanteCentavos: number, topeCentavos: number): boolean {
+  return topeCentavos > 0 && montoComprobanteCentavos >= topeCentavos
+}
+
+function cuitValido(d: string): boolean {
+  const pesos = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2]
+  let s = 0
+  for (let i = 0; i < 10; i++) s += Number(d[i]) * pesos[i]
+  let dv = 11 - (s % 11)
+  if (dv === 11) dv = 0
+  if (dv === 10) return false
+  return dv === Number(d[10])
+}
+
+/** DNI (96): 7 u 8 dígitos. CUIT (80) / CUIL (86): 11 dígitos con dígito verificador. Acepta guiones, puntos y espacios. */
+export function validarDocumento(tipo: 80 | 86 | 96, nro: string): ResultadoDocumento {
+  const d = nro.replace(/[\s.-]/g, '')
+  if (!/^\d+$/.test(d)) return { valido: false, mensaje: 'Ingresá solo números' }
+  if (tipo === 96) {
+    if (d.length < 7 || d.length > 8) return { valido: false, mensaje: 'El DNI tiene 7 u 8 dígitos' }
+    return { valido: true, docTipo: 96, docNro: d }
+  }
+  if (d.length !== 11 || !cuitValido(d)) return { valido: false, mensaje: 'El CUIT o CUIL no es válido' }
+  return { valido: true, docTipo: tipo, docNro: d }
+}
+
+/** Receptor de la factura que se manda en los POST de cobro (RN-09, RN-11). Condición: id de ARCA (5 = Consumidor Final). */
+export interface ReceptorCobro {
+  docTipo: 80 | 86 | 96
+  docNro: string
+  condicionIva: number
+}
+
+export interface CondicionIvaOpcion {
+  id: number
+  descripcion: string
+}
+
+/** Respuesta de GET /api/caja/ticket/aptitud-cobro, ya en camelCase. */
+export interface AptitudCobro {
+  topeCentavos: number
+  rubrosTicket: number[]
+  cuentas: AptitudCuenta[]
+  condiciones: CondicionIvaOpcion[]
+  receptorPrecargado: ReceptorCobro | null
+  receptorFijado: ReceptorCobro | null
+  rubros: RubroNombre[]
+}
+
+export const TIPOS_DOCUMENTO: ReadonlyArray<{ tipo: 80 | 86 | 96; nombre: string }> = [
+  { tipo: 96, nombre: 'DNI' },
+  { tipo: 80, nombre: 'CUIT' },
+  { tipo: 86, nombre: 'CUIL' },
+]
+
+/** Mensaje corto para los errores fiscales de apertura de cobro; el resto conserva el del backend. */
+export function mensajeErrorFiscal(codigo: string, mensaje: string): string {
+  if (codigo === 'rubro_no_habilitado') return 'Ese CUIT no puede facturar algún rubro del ticket. Elegí otra cuenta.'
+  if (codigo === 'falta_receptor') return 'Pedí DNI, CUIT o CUIL del cliente.'
+  if (codigo === 'receptor_fijado') return 'Ya se identificó al cliente con otro documento.'
+  return mensaje
+}
+
+export interface ReceptorJSON {
+  doc_tipo: number
+  doc_nro: string
+  condicion_iva: number
+}
+
+export function receptorAJSON(r: ReceptorCobro): ReceptorJSON {
+  return { doc_tipo: r.docTipo, doc_nro: r.docNro, condicion_iva: r.condicionIva }
+}

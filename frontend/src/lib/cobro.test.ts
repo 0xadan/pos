@@ -83,6 +83,10 @@ import type { ImpresionDefault, ImpresionModo } from './clientesApi'
 import {
   DENOMINACIONES_BILLETES,
   aplicarBilleteRapido,
+  avisoRubro,
+  cuentaPreseleccionada,
+  exigeReceptor,
+  validarDocumento,
   calcularVueltoEfectivo,
   MAX_TRAMOS_COBRO,
   cuentasParaMedio,
@@ -96,7 +100,6 @@ import {
   type MedioPago,
   type PagoParcialCobro,
 } from './cobro'
-import { avisoRubro, cuentaPreseleccionada, exigeReceptor, validarDocumento } from './cobroValidacionStub'
 
 interface VectorBilletes {
   nombre: string

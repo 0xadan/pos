@@ -56,3 +56,6 @@ eslint limpio. Stub: `frontend/src/lib/cobroValidacionStub.ts` (lanza «no imple
 - Siembra e2e: no hace falta endpoint nuevo. El spec crea CUITs (20333333334 solo Almacén, 20222222223 sin filas, 20555555556 para Configuración), cuentas MANUAL de transferencia y productos por API, y fija rubros con `PUT /api/fiscal/cuits/{cuit}/rubros`. Da de baja las cuentas activas previas (corre última por orden alfabético).
 - Supuestos a verificar: categoría «Fiambrería» tiene rubro Fiambrería y «General» rubro Almacén; `GET /api/fiscal/cuits/{cuit}/rubros` devuelve los ids; «Cobrar igual» no cierra el modal de cobro.
 - La prueba RN-15 y el caso «debajo del tope» ya cumplen hoy (guardas de regresión).
+
+## Tanda 3 — implementación (dev-frontend) — en verde
+`lib/cobro.ts` (cuentaPreseleccionada, avisoRubro, exigeReceptor, validarDocumento), `aptitudApi.ts`, `ModalCobro` (aviso de rubro, «Cobrar igual»/«Elegir otra cuenta», bloque receptor), `RubrosCuit.svelte` en Configuración. Stub borrado. Vitest cobro 83/83, svelte-check y eslint limpios, e2e `validacion-cobro` 5/5.

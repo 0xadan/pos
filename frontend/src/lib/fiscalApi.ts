@@ -40,6 +40,9 @@ export interface ClienteFiscal {
   guardarDatos(cuit: string, datos: DatosFiscales, pin: string): Promise<void>
   cargarCertificado(cuit: string, certPem: string, clavePem: string, pin: string): Promise<void>
   probar(cuit: string): Promise<ResultadoProbar>
+  /** Rubros que el CUIT puede facturar (RF-54). Vacío = todos (T-PC3-05). */
+  leerRubros(cuit: string): Promise<number[]>
+  guardarRubros(cuit: string, rubroIds: number[], pin: string): Promise<number[]>
 }
 
 interface FilaJson {
@@ -96,6 +99,14 @@ export function crearClienteFiscal(api: Api): ClienteFiscal {
     async probar(cuit) {
       const r = await api.pedir<ResultadoProbar>('POST', `${base(cuit)}/wsaa/probar`, {})
       return { vence: r.vence, entorno: r.entorno }
+    },
+    async leerRubros(cuit) {
+      const r = await api.pedir<{ rubro_ids: number[] | null }>('GET', `${base(cuit)}/rubros`)
+      return r.rubro_ids ?? []
+    },
+    async guardarRubros(cuit, rubroIds, pin) {
+      const r = await api.pedir<{ rubro_ids: number[] | null }>('PUT', `${base(cuit)}/rubros`, { rubro_ids: rubroIds, pin })
+      return r.rubro_ids ?? []
     },
   }
 }

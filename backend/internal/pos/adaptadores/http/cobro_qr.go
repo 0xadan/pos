@@ -14,14 +14,19 @@ type cobroQREntrada struct {
 	CuentaCobroID int64 `json:"cuenta_cobro_id"`
 	MontoCentavos int64 `json:"monto_centavos"`
 	Imprimir      *bool `json:"imprimir"`
+	// Receptor y ConfirmoRubro: validación al abrir el cobro (T-PC3-05).
+	Receptor      *receptorEntrada `json:"receptor"`
+	ConfirmoRubro bool             `json:"confirmo_rubro"`
 }
 
 type cobroPointEntrada struct {
-	CuentaCobroID int64 `json:"cuenta_cobro_id"`
-	MontoCentavos int64 `json:"monto_centavos"`
-	Cuotas        int   `json:"cuotas"`
-	RecargoPB     int64 `json:"recargo_pb"`
-	Imprimir      *bool `json:"imprimir"`
+	CuentaCobroID int64            `json:"cuenta_cobro_id"`
+	MontoCentavos int64            `json:"monto_centavos"`
+	Cuotas        int              `json:"cuotas"`
+	RecargoPB     int64            `json:"recargo_pb"`
+	Imprimir      *bool            `json:"imprimir"`
+	Receptor      *receptorEntrada `json:"receptor"`
+	ConfirmoRubro bool             `json:"confirmo_rubro"`
 }
 
 type respuestaCobroQR struct {
@@ -103,7 +108,8 @@ func (m *manejador) iniciarCobroQR(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, err := m.svc.IniciarCobroQR(context.WithoutCancel(r.Context()), servicio.PedidoCobroQR{
-		CuentaCobroID: e.CuentaCobroID, MontoCentavos: dinero.Centavos(e.MontoCentavos), Imprimir: e.Imprimir})
+		CuentaCobroID: e.CuentaCobroID, MontoCentavos: dinero.Centavos(e.MontoCentavos), Imprimir: e.Imprimir,
+		Receptor: e.Receptor.aPedido(), ConfirmoRubro: e.ConfirmoRubro})
 	m.responderCobroQR(w, r, &c, err)
 }
 
@@ -122,7 +128,8 @@ func (m *manejador) iniciarCobroTransferencia(w http.ResponseWriter, r *http.Req
 		return
 	}
 	c, err := m.svc.IniciarCobroTransferencia(context.WithoutCancel(r.Context()), servicio.PedidoCobroTransferencia{
-		CuentaCobroID: e.CuentaCobroID, MontoCentavos: dinero.Centavos(e.MontoCentavos), Imprimir: e.Imprimir})
+		CuentaCobroID: e.CuentaCobroID, MontoCentavos: dinero.Centavos(e.MontoCentavos), Imprimir: e.Imprimir,
+		Receptor: e.Receptor.aPedido(), ConfirmoRubro: e.ConfirmoRubro})
 	m.responderCobroQR(w, r, &c, err)
 }
 
@@ -152,6 +159,8 @@ func (m *manejador) iniciarCobroPoint(w http.ResponseWriter, r *http.Request) {
 		Cuotas:        e.Cuotas,
 		RecargoPB:     dinero.PuntosBasicos(e.RecargoPB),
 		Imprimir:      e.Imprimir,
+		Receptor:      e.Receptor.aPedido(),
+		ConfirmoRubro: e.ConfirmoRubro,
 	})
 	m.responderCobroQR(w, r, &c, err)
 }

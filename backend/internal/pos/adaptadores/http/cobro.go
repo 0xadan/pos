@@ -30,7 +30,9 @@ type cobrarEntrada struct {
 	Imprimir *bool               `json:"imprimir"`
 	PIN      *registro.Secreto   `json:"pin"`
 	// CUITFactura es el CUIT de la factura C de la parte efectivo/fiado (T-PC3-04, RN-16).
-	CUITFactura string `json:"cuit_factura"`
+	CUITFactura   string           `json:"cuit_factura"`
+	Receptor      *receptorEntrada `json:"receptor"`
+	ConfirmoRubro bool             `json:"confirmo_rubro"`
 }
 
 type pagoSalida struct {
@@ -135,7 +137,9 @@ func (m *manejador) cobrar(w http.ResponseWriter, r *http.Request) {
 		Imprimir: e.Imprimir,
 		PIN:      pin,
 
-		CUITFactura: strings.TrimSpace(e.CUITFactura),
+		CUITFactura:   strings.TrimSpace(e.CUITFactura),
+		Receptor:      e.Receptor.aPedido(),
+		ConfirmoRubro: e.ConfirmoRubro,
 	})
 	if err != nil {
 		m.responderFallo(w, r, err)

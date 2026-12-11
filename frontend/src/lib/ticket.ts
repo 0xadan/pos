@@ -3,7 +3,7 @@
 // Plan T-PC1-10.
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
 import type { EstadoDeuda } from './clientesApi'
-import type { MedioPago, PagoParcialCobro } from './cobro'
+import { receptorAJSON, type MedioPago, type PagoParcialCobro, type ReceptorCobro, type ReceptorJSON } from './cobro'
 import { MAX_GRAMOS_PESABLE, MAX_IMPORTE_CENTAVOS, MAX_MULTIPLICADOR } from './dinero'
 
 export type { MedioPago } from './cobro'
@@ -167,6 +167,9 @@ export interface PedidoCobrar {
   pin?: string
   /** CUIT de la factura de la parte efectivo/fiado con C (T-PC3-04, RN-16). Se manda como cuit_factura. */
   cuitFactura?: string
+  /** T-PC3-05: receptor de la factura (obligatorio desde el tope, RN-09) y confirmación de rubro (RF-54). */
+  receptor?: ReceptorCobro
+  confirmoRubro?: boolean
 }
 
 export interface CuitFacturable {
@@ -683,7 +686,11 @@ export function crearClienteTicket(api: Api): ClienteTicketCompleto {
         imprimir?: boolean
         pin?: string
         cuit_factura?: string
+        receptor?: ReceptorJSON
+        confirmo_rubro?: boolean
       } = { pagos: pagosJSON }
+      if (p.receptor !== undefined) cuerpo.receptor = receptorAJSON(p.receptor)
+      if (p.confirmoRubro === true) cuerpo.confirmo_rubro = true
       if (p.cuitFactura !== undefined && p.cuitFactura !== '') cuerpo.cuit_factura = p.cuitFactura
       if (p.imprimir !== undefined) cuerpo.imprimir = p.imprimir
       if (p.pin !== undefined) cuerpo.pin = p.pin

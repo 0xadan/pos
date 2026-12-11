@@ -15,6 +15,20 @@ type receptorSalida struct {
 	CondicionIVA int    `json:"condicion_iva"`
 }
 
+// receptorEntrada es el receptor que manda la caja en los POST de cobro (T-PC3-05).
+type receptorEntrada struct {
+	DocTipo      int    `json:"doc_tipo"`
+	DocNro       string `json:"doc_nro"`
+	CondicionIVA int    `json:"condicion_iva"`
+}
+
+func (r *receptorEntrada) aPedido() *servicio.ReceptorPedido {
+	if r == nil {
+		return nil
+	}
+	return &servicio.ReceptorPedido{DocTipo: r.DocTipo, DocNro: r.DocNro, CondicionIVA: r.CondicionIVA}
+}
+
 func salidaReceptor(r *servicio.ReceptorPedido) *receptorSalida {
 	if r == nil {
 		return nil
