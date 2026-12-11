@@ -133,6 +133,7 @@ func (a *Adaptador) RegistrarCobroVenta(ctx context.Context, tx db.Ejecutor, ped
 		TotalFinalCentavos: pedido.TotalFinalCentavos,
 		Tramos:             tramos,
 		AutorizadoPor:      pedido.AutorizadoPor,
+		FacturarManual:     pedido.FacturarManual,
 	})
 	if err != nil {
 		return nil, traducirError(err)

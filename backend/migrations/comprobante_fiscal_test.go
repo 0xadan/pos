@@ -519,9 +519,9 @@ func TestComprobanteFiscal_UnPagoUnaFactura(t *testing.T) {
 			t.Errorf("rechazó la NC del pago: %v", err)
 		}
 	})
-	t.Run("sin pago (efectivo con C) puede haber varias", func(t *testing.T) {
+	t.Run("sin pago (efectivo con C) una por venta (índice de 0020, T-PC3-04)", func(t *testing.T) {
 		f.debeInsertar(m{"pago_id": nil})
-		f.debeInsertar(m{"pago_id": nil})
+		f.debeInsertar(m{"pago_id": nil, "venta_id": f.ventas[1]})
 	})
 	t.Run("descartada libera el pago", func(t *testing.T) {
 		f.debeActualizar(primera, m{"estado": "RechazadaARCA"})

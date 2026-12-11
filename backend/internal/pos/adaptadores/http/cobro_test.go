@@ -88,9 +88,14 @@ type cfgAPICobro struct {
 	fiadoEnabled     bool
 	impresionModo    string
 	impresionDefault string
+	cuitsFacturables []string // T-PC3-04: CUIT aptos para la factura C (vacío = sin facturación configurada)
 }
 
 type opcionAPICobro func(*cfgAPICobro)
+
+func conAPICuitsFacturables(cuits ...string) opcionAPICobro {
+	return func(c *cfgAPICobro) { c.cuitsFacturables = cuits }
+}
 
 func conAPISinTurno() opcionAPICobro    { return func(c *cfgAPICobro) { c.abrirTurno = false } }
 func conAPIFiado(v bool) opcionAPICobro { return func(c *cfgAPICobro) { c.fiadoEnabled = v } }
@@ -164,6 +169,9 @@ func nuevaAPICobro(t *testing.T, opts ...opcionAPICobro) *cobroAPI {
 		cfg.impresionModo,
 		cfg.impresionDefault,
 	)
+	if len(cfg.cuitsFacturables) > 0 {
+		posSvc.ConFacturacion(cuitsFalsos(cfg.cuitsFacturables), "digitales")
+	}
 	mux := servidor.NuevoMux("v-prueba", poshttp.Rutas(posSvc, logger))
 	a.h = servidor.ProtegerOrigen(hostPropio, sesion.Exigir(verificador{}, mux, logger), logger)
 	return a

@@ -5,8 +5,10 @@ import (
 	"time"
 
 	"pos/backend/internal/contabilidad/dominio"
+	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/sesion"
 )
 
 func (s *Servicio) exigirFiado() error {
@@ -215,6 +217,26 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 		if err != nil {
 			return err
 		}
+		digital := val.Medio != "EFECTIVO"
+		var cuitCuenta string
+		var disp sesion.Dispositivo
+		if digital {
+			// Alt+W digital en modo Manual (RF-77): la cuenta existe, está activa y admite el medio. Nunca MP.
+			cuenta, ok, err := s.repo.CuentaCobroParaCC(ctx, tx, *p.CuentaCobroID)
+			if err != nil {
+				return err
+			}
+			if !ok || !cuenta.Admite(val.Medio) {
+				return dominio.DatosInvalidos("Elegí una cuenta de cobro válida.")
+			}
+			cuitCuenta = cuenta.CUIT
+			if disp, ok = sesion.DispositivoDe(ctx); !ok {
+				return ErrSinDispositivo
+			}
+			if s.pub == nil {
+				return errSinOutbox
+			}
+		}
 
 		ahora := s.reloj.Ahora().UTC().Truncate(time.Millisecond)
 		mov := dominio.MovimientoCC{
@@ -237,17 +259,49 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 		pago := dominio.Pago{
 			MovimientoCCID: &movID,
 			TurnoID:        turnoID,
-			Medio:          "EFECTIVO",
+			Medio:          val.Medio,
 			MontoCentavos:  val.MontoCentavos,
 			VueltoCentavos: val.VueltoCentavos,
 			Estado:         "APROBADO",
 			CreatedAt:      ahora,
+		}
+		if digital {
+			pago.CuentaCobroID, pago.AprobadoManual = p.CuentaCobroID, true
+			if val.Medio == "TARJETA" {
+				pago.MarcaTarjeta, pago.Cuotas, pago.Lote, pago.Cupon = p.MarcaTarjeta, p.Cuotas, p.Lote, p.Cupon
+			}
 		}
 		pagoID, err := s.repo.InsertarPagoCC(ctx, tx, pago)
 		if err != nil {
 			return err
 		}
 		pago.ID = pagoID
+
+		facturable, err := s.imputar(ctx, tx, clienteID, mov.ID, val.MontoCentavos, digital, ahora)
+		if err != nil {
+			return err
+		}
+		if digital {
+			entID := pagoID
+			if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
+				UsuarioID:     usuarioID,
+				DispositivoID: disp.ID,
+				Accion:        AccionCobroDigitalManual,
+				Entidad:       "pago",
+				EntidadID:     &entID,
+				Detalle: detalleCobroDigitalCC{ClienteID: clienteID, MovimientoID: movID, Medio: val.Medio,
+					CuentaCobroID: *p.CuentaCobroID, MontoCentavos: val.MontoCentavos, CUIT: cuitCuenta},
+			}); err != nil {
+				return err
+			}
+			if facturable > 0 {
+				if _, err := s.pub.Publicar(ctx, tx, EventoCobroCCFacturacionPedida, struct {
+					PagoID int64 `json:"pago_id"`
+				}{pagoID}); err != nil {
+					return err
+				}
+			}
+		}
 
 		cliDespues, err := s.repo.ObtenerClientePorID(ctx, tx, clienteID)
 		if err != nil {
@@ -267,6 +321,78 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 		return dominio.ResultadoCobroCC{}, err
 	}
 	return out, nil
+}
+
+// detalleCobroDigitalCC es el detalle de auditoría de COBRO_DIGITAL_MANUAL (sin datos de tarjeta).
+type detalleCobroDigitalCC struct {
+	ClienteID     int64           `json:"cliente_id"`
+	MovimientoID  int64           `json:"movimiento_id"`
+	Medio         string          `json:"medio"`
+	CuentaCobroID int64           `json:"cuenta_cobro_id"`
+	CUIT          string          `json:"cuit"`
+	MontoCentavos dinero.Centavos `json:"monto_centavos"`
+}
+
+// imputar reparte el abono nuevo FIFO sobre las deudas del cliente (RF-86, RN-01) en la tx del cobro. Antes
+// regulariza los abonos anteriores con remanente (incluidos los previos a 0020) como no facturables. Devuelve lo
+// facturable. El orden es fecha_hora, id.
+func (s *Servicio) imputar(ctx context.Context, tx db.Ejecutor, clienteID, abonoID int64, monto dinero.Centavos,
+	digital bool, ahora time.Time) (dinero.Centavos, error) {
+	deudas, err := s.repo.DeudasConSaldo(ctx, tx, clienteID)
+	if err != nil {
+		return 0, err
+	}
+	aplicar := func(a dominio.AbonoCC) (dinero.Centavos, error) {
+		r, err := dominio.ImputarFIFO(deudas, a)
+		if err != nil {
+			return 0, err
+		}
+		for _, im := range r.Imputaciones {
+			if err := s.repo.InsertarImputacion(ctx, tx, im, ahora); err != nil {
+				return 0, err
+			}
+			for i := range deudas {
+				if deudas[i].MovimientoID == im.CargoID {
+					deudas[i].ImputadoCentavos += im.MontoCentavos
+					if im.Facturable {
+						deudas[i].ImputadoFacturableCentavos += im.MontoCentavos
+					}
+				}
+			}
+		}
+		for _, id := range r.CargosCubiertos {
+			if err := s.repo.MarcarCargoFacturado(ctx, tx, id); err != nil {
+				return 0, err
+			}
+			for i := range deudas {
+				if deudas[i].MovimientoID == id {
+					deudas[i].Facturado = true
+				}
+			}
+		}
+		return r.FacturableCentavos, nil
+	}
+	pendientes, err := s.repo.AbonosConRemanente(ctx, tx, clienteID)
+	if err != nil {
+		return 0, err
+	}
+	for _, a := range pendientes {
+		if a.MovimientoID == abonoID {
+			continue
+		}
+		var libre dinero.Centavos
+		for _, d := range deudas {
+			libre += d.MontoCentavos - d.ImputadoCentavos
+		}
+		resto := min(a.RemanenteCentavos, libre)
+		if resto <= 0 {
+			continue
+		}
+		if _, err := aplicar(dominio.AbonoCC{MovimientoID: a.MovimientoID, MontoCentavos: resto}); err != nil {
+			return 0, err
+		}
+	}
+	return aplicar(dominio.AbonoCC{MovimientoID: abonoID, MontoCentavos: monto, Digital: digital})
 }
 
 // EfectivoEsperadoTurnoAbierto calcula el efectivo esperado (RN-22) del turno abierto.
@@ -351,7 +477,7 @@ func (s *Servicio) RegistrarCobroVentaEnTx(ctx context.Context, tx db.Ejecutor, 
 			UsuarioID:     p.UsuarioID,
 			Tipo:          dominio.MovCargo,
 			MontoCentavos: res.MontoFiadoCentavos,
-			Facturado:     false,
+			Facturado:     p.FacturarManual,
 			FechaHora:     ahora,
 			CreatedAt:     ahora,
 		}

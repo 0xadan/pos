@@ -356,6 +356,7 @@ func (s *Servicio) confirmarIntegrado(ctx context.Context, tx db.Ejecutor, v *do
 		Imprimir:       imprimir,
 		FacturarManual: v.FacturarManual,
 		ConfirmadaEn:   &confirmadaEn,
+		Politica:       s.clavePolitica,
 	})
 	return err
 }

@@ -132,6 +132,8 @@ type RegistroCobroVenta struct {
 	AutorizadoPor      *int64
 	// Integrados son los tramos que cobró Mercado Pago (vacío en un cobro manual).
 	Integrados []CobroIntegrado
+	// FacturarManual (tecla C): el cargo de fiado nace facturado, porque la factura C lo cubre (T-PC3-04, dec. 4).
+	FacturarManual bool
 }
 
 // CobroIntegrado vincula el PAGO del tramo con su intento y su pago externo (RN-12).
@@ -273,6 +275,8 @@ type Repositorio interface {
 	ActualizarTotalesEnCobro(ctx context.Context, tx db.Ejecutor, v dominio.Venta) error
 	ActualizarEstadoVenta(ctx context.Context, tx db.Ejecutor, v dominio.Venta, estadoEsperado dominio.EstadoVenta) error
 	ActualizarClienteVenta(ctx context.Context, tx db.Ejecutor, ventaID int64, clienteID *int64) error
+	// ActualizarFacturaVenta enciende o apaga la marca de factura de una venta EnCurso (tecla C).
+	ActualizarFacturaVenta(ctx context.Context, tx db.Ejecutor, ventaID int64, facturar bool) error
 	// ActualizarClienteVentaEsperando cambia el cliente de una venta EsperandoPago con una parte ya cobrada.
 	ActualizarClienteVentaEsperando(ctx context.Context, tx db.Ejecutor, ventaID int64, clienteID *int64) error
 	InsertarItem(ctx context.Context, tx db.Ejecutor, item dominio.ItemVenta) (int64, error)
@@ -327,6 +331,10 @@ type Servicio struct {
 	muImpresion      sync.RWMutex
 	impresionModo    string
 	impresionDefault string
+
+	// T-PC3-04: CUIT aptos para la factura C y clave de la política (vacía = sin facturación automática).
+	cuitsFact     CuitsFacturables
+	clavePolitica string
 
 	qr         PagosQR
 	configQR   func() ConfigQR

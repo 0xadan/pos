@@ -6,7 +6,7 @@ import (
 	"pos/backend/internal/shared/dinero"
 )
 
-// STUB de T-PC3-04 (F3, pruebas primero): imputación FIFO de abonos a deudas (RN-01, RF-86, propuesta 0029).
+// Imputación FIFO de abonos a deudas (RN-01, RF-86, propuesta 0029).
 
 // DeudaCC es un movimiento con monto > 0 (CARGO, SALDO_INICIAL, AJUSTE+), en orden fecha_hora, id.
 type DeudaCC struct {
@@ -43,7 +43,39 @@ type ResultadoImputacion struct {
 // ErrAbonoSinDeuda: el abono supera el saldo de las deudas.
 var ErrAbonoSinDeuda = errors.New("el abono supera la deuda")
 
-// ImputarFIFO reparte el abono sobre las deudas en el orden dado.
+// ImputarFIFO reparte el abono sobre las deudas en el orden dado. Solo es facturable lo imputado a un CARGO con
+// facturado = 0 por un abono digital; un cargo pasa a facturado cuando lo facturable imputado lo cubre entero.
 func ImputarFIFO(deudas []DeudaCC, abono AbonoCC) (ResultadoImputacion, error) {
-	return ResultadoImputacion{}, errors.New("no implementado")
+	var r ResultadoImputacion
+	resto := abono.MontoCentavos
+	if resto <= 0 {
+		return r, errors.New("el abono tiene que ser mayor que cero")
+	}
+	for _, d := range deudas {
+		if resto == 0 {
+			break
+		}
+		libre := d.MontoCentavos - d.ImputadoCentavos
+		if libre <= 0 {
+			continue
+		}
+		toma := libre
+		if resto < toma {
+			toma = resto
+		}
+		fact := abono.Digital && d.Tipo == MovCargo && !d.Facturado
+		r.Imputaciones = append(r.Imputaciones, Imputacion{AbonoID: abono.MovimientoID, CargoID: d.MovimientoID,
+			MontoCentavos: toma, Facturable: fact})
+		if fact {
+			r.FacturableCentavos += toma
+			if d.ImputadoFacturableCentavos+toma == d.MontoCentavos {
+				r.CargosCubiertos = append(r.CargosCubiertos, d.MovimientoID)
+			}
+		}
+		resto -= toma
+	}
+	if resto > 0 {
+		return ResultadoImputacion{}, ErrAbonoSinDeuda
+	}
+	return r, nil
 }

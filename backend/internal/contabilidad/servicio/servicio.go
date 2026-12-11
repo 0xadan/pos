@@ -21,6 +21,13 @@ import (
 // AccionTurnoAbierto es la apertura del turno (RN-21: auditada, sin PIN, C3).
 const AccionTurnoAbierto = "TURNO_ABIERTO"
 
+// AccionCobroDigitalManual es el cobro de deuda por Transferencia, QR o Tarjeta en modo Manual (RN-21, sin PIN
+// hasta que haya Cajero, T-PC3-04). La misma acción la usa pos para el cobro digital manual de una venta.
+const AccionCobroDigitalManual = "COBRO_DIGITAL_MANUAL"
+
+// EventoCobroCCFacturacionPedida pide crear la factura de un cobro de cuenta corriente: {pago_id}. Lo consume fiscal.
+const EventoCobroCCFacturacionPedida = "CobroCCFacturacionPedida"
+
 // Movimientos y cierres de caja (RN-21: auditados, sin PIN; T-PC1-18).
 const (
 	AccionRetiroCaja      = "RETIRO_CAJA"
@@ -34,7 +41,7 @@ const (
 // Acciones devuelve el catálogo de acciones de este módulo para auditoria.NuevoServicio.
 func Acciones() []string {
 	return []string{AccionTurnoAbierto, AccionRetiroCaja, AccionIngresoCaja, AccionPagoProveedor,
-		AccionCierreX, AccionCierreZ, AccionCierreReimpreso}
+		AccionCierreX, AccionCierreZ, AccionCierreReimpreso, AccionCobroDigitalManual}
 }
 
 // entidadTurno es LOG_AUDITORIA.entidad de la apertura.
@@ -99,6 +106,19 @@ type Repositorio interface {
 	DisponiblePorMedioDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) (map[string]dinero.Centavos, error)
 	// EfectivoEsperadoTurno calcula el efectivo esperado (RN-22) del turno indicado.
 	EfectivoEsperadoTurno(ctx context.Context, q db.Ejecutor, turnoID int64) (dominio.EfectivoEsperadoTurno, error)
+
+	// Imputación FIFO y cuenta de cobro de Alt+W (T-PC3-04, RN-01, RF-86).
+
+	// CuentaCobroParaCC lee la cuenta de cobro (solo lectura); false si no existe.
+	CuentaCobroParaCC(ctx context.Context, q db.Ejecutor, id int64) (dominio.CuentaCobroCC, bool, error)
+	// DeudasConSaldo devuelve los movimientos > 0 del cliente (fecha_hora, id) con lo ya imputado.
+	DeudasConSaldo(ctx context.Context, q db.Ejecutor, clienteID int64) ([]dominio.DeudaCC, error)
+	// AbonosConRemanente devuelve los abonos (< 0) del cliente con algo sin imputar, en orden fecha_hora, id.
+	AbonosConRemanente(ctx context.Context, q db.Ejecutor, clienteID int64) ([]dominio.AbonoPendienteCC, error)
+	// InsertarImputacion agrega una imputación (solo agregado).
+	InsertarImputacion(ctx context.Context, tx db.Ejecutor, i dominio.Imputacion, ahora time.Time) error
+	// MarcarCargoFacturado pasa un CARGO de facturado 0 a 1.
+	MarcarCargoFacturado(ctx context.Context, tx db.Ejecutor, movimientoID int64) error
 
 	// Movimientos y cierres de caja (T-PC1-18).
 

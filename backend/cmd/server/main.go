@@ -35,6 +35,7 @@ import (
 	fiscalhttp "pos/backend/internal/fiscal/adaptadores/http"
 	fiscalsqlite "pos/backend/internal/fiscal/adaptadores/sqlite"
 	fiscalusuarios "pos/backend/internal/fiscal/adaptadores/usuarios"
+	fiscaldominio "pos/backend/internal/fiscal/dominio"
 	fiscalservicio "pos/backend/internal/fiscal/servicio"
 	"pos/backend/internal/hardware"
 	hwcont "pos/backend/internal/hardware/adaptadores/contabilidad"
@@ -51,6 +52,7 @@ import (
 	pagos "pos/backend/internal/pagos/servicio"
 	poscat "pos/backend/internal/pos/adaptadores/catalogo"
 	poscont "pos/backend/internal/pos/adaptadores/contabilidad"
+	posfiscal "pos/backend/internal/pos/adaptadores/fiscal"
 	poshttp "pos/backend/internal/pos/adaptadores/http"
 	pospagos "pos/backend/internal/pos/adaptadores/pagos"
 	possqlite "pos/backend/internal/pos/adaptadores/sqlite"
@@ -327,6 +329,18 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		ConCoordinadorCuentaMP(limiteMP)
 	svcPagos.ConAlReconectarMP(svcPOS.CuentaReconectada)
 
+	// Política de facturación (T-PC3-04, ADR 0040): una sola implementación (RN-01). Una clave desconocida corta el arranque.
+	clavePolitica := features.PoliticaFacturacion
+	if clavePolitica == "" {
+		clavePolitica = fiscaldominio.ClavePoliticaDigitales
+	}
+	politicaFacturacion, err := fiscaldominio.NuevaPolitica(clavePolitica)
+	if err != nil {
+		logger.Error("no arranca: politica_facturacion no es válida", "valor", clavePolitica)
+		return fmt.Errorf("politica_facturacion %q no es válida: %w", clavePolitica, err)
+	}
+	svcPOS.ConFacturacion(posfiscal.Nuevo(svcFiscal), clavePolitica)
+
 	// Manejadores del outbox (T-PC1-17, ADR 0018): el repartidor de
 	// VentaConfirmada y la impresora y el cajón. Se registran antes de
 	// RecuperarHuerfanos; después, antes de escuchar, lo que quedó EN_PROCESO
@@ -360,10 +374,11 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	cola.Registrar(pos.EventoVentaConfirmada, pos.NuevoRepartidor(cola, reloj.Sistema{}, logger), outbox.Politica{})
 	modHardware.Registrar(cola)
 	// Emisión fiscal (T-PC3-03): un único cliente WSFE; sin CUIT, PV ni certificado no hace nada.
-	// No se conecta a VentaConfirmada (T-PC3-04).
 	emisor := fiscalservicio.NuevoEmisor(base, repoFiscal,
 		fiscalservicio.NuevoClienteWSFE(base, repoFiscal, taFiscal, wsfeDe(modoARCA)), reloj.Sistema{})
 	fiscalservicio.NuevoManejadorEmision(emisor).Registrar(cola)
+	// Creación de los comprobantes PendienteCAE por pago (T-PC3-04): lee eventos del repartidor y de Alt+W; nunca llama a ARCA.
+	fiscalservicio.NuevoManejadorFacturacion(base, politicaFacturacion, cola, reloj.Sistema{}).Registrar(cola)
 	logger.Info("impresora", "ruta", rutaImpresora, "columnas", cfgImpresora.Columnas, "cajon_pin", cfgImpresora.CajonPin)
 
 	if _, err := cola.RecuperarHuerfanos(ctx); err != nil {

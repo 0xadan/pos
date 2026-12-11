@@ -68,6 +68,8 @@ type pagoSalida struct {
 	DevolucionID   *int64 `json:"devolucion_id"`
 	TurnoID        int64  `json:"turno_id"`
 	Medio          string `json:"medio"`
+	CuentaCobroID  *int64 `json:"cuenta_cobro_id"`
+	AprobadoManual bool   `json:"aprobado_manual"`
 	MontoCentavos  int64  `json:"monto_centavos"`
 	VueltoCentavos int64  `json:"vuelto_centavos"`
 	Estado         string `json:"estado"`
@@ -128,6 +130,8 @@ func salidaPago(p dominio.Pago) pagoSalida {
 		DevolucionID:   p.DevolucionID,
 		TurnoID:        p.TurnoID,
 		Medio:          p.Medio,
+		CuentaCobroID:  p.CuentaCobroID,
+		AprobadoManual: p.AprobadoManual,
 		MontoCentavos:  int64(p.MontoCentavos),
 		VueltoCentavos: int64(p.VueltoCentavos),
 		Estado:         p.Estado,
@@ -327,6 +331,13 @@ type cobroCCEntrada struct {
 	MontoCentavos            *int64  `json:"monto_centavos"`
 	EfectivoRecibidoCentavos *int64  `json:"efectivo_recibido_centavos"`
 	Nota                     *string `json:"nota"`
+	// Alt+W digital en modo Manual (T-PC3-04, RF-77): vacío = EFECTIVO.
+	Medio         string  `json:"medio"`
+	CuentaCobroID *int64  `json:"cuenta_cobro_id"`
+	MarcaTarjeta  *string `json:"marca_tarjeta"`
+	Cuotas        *int    `json:"cuotas"`
+	Lote          *string `json:"lote"`
+	Cupon         *string `json:"cupon"`
 }
 
 func (m *manejador) cobrarCC(w http.ResponseWriter, r *http.Request) {
@@ -349,6 +360,12 @@ func (m *manejador) cobrarCC(w http.ResponseWriter, r *http.Request) {
 		MontoCentavos:            dinero.Centavos(*e.MontoCentavos),
 		EfectivoRecibidoCentavos: recibido,
 		Nota:                     e.Nota,
+		Medio:                    e.Medio,
+		CuentaCobroID:            e.CuentaCobroID,
+		MarcaTarjeta:             e.MarcaTarjeta,
+		Cuotas:                   e.Cuotas,
+		Lote:                     e.Lote,
+		Cupon:                    e.Cupon,
 	})
 	if err != nil {
 		m.responderFallo(w, r, err)

@@ -6,8 +6,7 @@ import (
 	"pos/backend/internal/shared/dinero"
 )
 
-// STUB de T-PC3-04 (F3, pruebas primero): firmas de la política de facturación (RN-01, RN-04, RN-16).
-// La lógica real la escribe el desarrollador; todo devuelve "no implementado".
+// Política de facturación por pago (T-PC3-04, RN-01, RN-04, RN-16).
 
 // ClavePoliticaDigitales es la clave de config/features.json → politica_facturacion (RN-01 por defecto).
 const ClavePoliticaDigitales = "digitales"
@@ -58,16 +57,51 @@ type PoliticaFacturacion interface {
 	DecidirCC(p PagoCC, facturableCentavos dinero.Centavos) *ComprobanteAPedir
 }
 
-// politicaStub no decide nada: las pruebas fallan por aserción hasta que se escriba la real.
-type politicaStub struct{}
+// PoliticaDigitales es RN-01: un comprobante por cada pago digital; el efectivo y el fiado solo con C.
+type PoliticaDigitales struct{}
 
-func (politicaStub) Decidir(VentaAFacturar) []ComprobanteAPedir           { return nil }
-func (politicaStub) DecidirCC(PagoCC, dinero.Centavos) *ComprobanteAPedir { return nil }
+var consumidorFinal = Receptor{DocTipo: 99, DocNro: "0", CondicionIVA: 5}
+
+func esDigital(medio string) bool {
+	return medio == "TRANSFERENCIA" || medio == "QR" || medio == "TARJETA"
+}
+
+// Decidir arma los comprobantes de la venta: uno por pago digital (CUIT de su cuenta, RN-16) y, con C, uno aparte
+// por efectivo + fiado con el CUIT elegido.
+func (PoliticaDigitales) Decidir(v VentaAFacturar) []ComprobanteAPedir {
+	var out []ComprobanteAPedir
+	var sinPago dinero.Centavos
+	for _, p := range v.Pagos {
+		switch {
+		case esDigital(p.Medio):
+			if p.CobroRecibidoFacturado || p.MontoCentavos <= 0 {
+				continue
+			}
+			out = append(out, ComprobanteAPedir{VentaID: v.VentaID, PagoID: p.ID, CUIT: p.CuitCuenta,
+				MontoCentavos: p.MontoCentavos, Receptor: consumidorFinal})
+		case p.Medio == "EFECTIVO" || p.Medio == "FIADO":
+			sinPago += p.MontoCentavos
+		}
+	}
+	if v.FacturarManual && sinPago > 0 {
+		out = append(out, ComprobanteAPedir{VentaID: v.VentaID, CUIT: v.CuitFactura, MontoCentavos: sinPago,
+			Receptor: consumidorFinal})
+	}
+	return out
+}
+
+// DecidirCC factura lo imputado a cargos sin facturar; sin nada facturable, nil.
+func (PoliticaDigitales) DecidirCC(p PagoCC, facturable dinero.Centavos) *ComprobanteAPedir {
+	if facturable <= 0 {
+		return nil
+	}
+	return &ComprobanteAPedir{PagoID: p.PagoID, CUIT: p.CuitCuenta, MontoCentavos: facturable, Receptor: consumidorFinal}
+}
 
 // NuevaPolitica devuelve la política de la clave, o error si no existe.
 func NuevaPolitica(clave string) (PoliticaFacturacion, error) {
 	if clave == ClavePoliticaDigitales {
-		return politicaStub{}, nil
+		return PoliticaDigitales{}, nil
 	}
-	return nil, errors.New("no implementado")
+	return nil, errors.New("política de facturación desconocida")
 }
