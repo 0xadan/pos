@@ -34,7 +34,7 @@ Una cola por **CUIT + Punto de Venta**, procesada de a un comprobante (la numera
 ## Política (Strategy, RN-01 / RN-04 / RN-16)
 - Cada pago digital (Transferencia, QR, Tarjeta) → su comprobante, por su monto, con el CUIT **de la cuenta que cobró**.
 - Efectivo y fiado → ticket no fiscal; con `C`, comprobante aparte (`pago_id` NULL) con el CUIT elegido (`cuit_factura`, el único apto si hay uno), una sola `C` por venta (índice de la 0020) y receptor 99 / `"0"` / 5 (ADR 0040).
-- `Alt+W` digital: imputación FIFO a cargos en `imputacion_cc` (solo agregado) y factura la parte imputada a cargos no facturados (ADR 0040).
+- `Alt+W` digital: imputación FIFO a cargos en `imputacion_cc` (solo agregado) y factura la parte imputada a cargos no facturados (ADR 0040). Receptor: el de `movimiento_cc.receptor_*` (ADR 0042); bajo el tope o en evento sin `tope_centavos`, 99 / `"0"` / 5; sobre el tope sin receptor no se crea comprobante (aviso en T-PC3-08).
 - Un `VentaConfirmada` sin `politica` no factura nunca. Sin PV en un CUIT, el evento espera 5 min y crea solo los comprobantes de los CUIT que sí tienen PV (ADR 0040).
 - Validaciones con el cliente presente **al abrir el cobro** (`CUIT_RUBRO`, DNI desde el tope **igual o superior**, condición IVA). El worker solo verifica.
 
