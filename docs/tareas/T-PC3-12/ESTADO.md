@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — backend en verde (go test ./... 66 paquetes ok, vet/staticcheck ok); sigue dev-frontend |
-| Próximo paso | F3: dev-frontend (lib/receptorCobroCC.ts, clientesApi.ts, ModalCobroCC.svelte; Vitest + Playwright cobro-cc-receptor.spec.ts) → dev-frontend → F4 revisores (fiscal, dinero, datos, pruebas, seguridad, caja, alcance) → F5 verificador → F6 documentador (ADR 0042, CLAUDE.md, CHANGELOG, propuesta escenario @PC-3) → F7 cierre con Dueño delegado |
+| Fase actual | F4 — revisión ronda 1 (backend y frontend en verde: Vitest 1779, e2e receptor 4/4) |
+| Próximo paso | F4: revisores en paralelo (resultado en 04-revision.md); corregir bloqueantes/importantes (máx. 2 rondas) → F5 → F6 → F7 → dev-frontend → F4 revisores (fiscal, dinero, datos, pruebas, seguridad, caja, alcance) → F5 verificador → F6 documentador (ADR 0042, CLAUDE.md, CHANGELOG, propuesta escenario @PC-3) → F7 cierre con Dueño delegado |
 | Plan aprobado | sí (Dueño delegado, 3.ª consulta, 2026-12-11) |
 | Commit base | da0fc27 |
 | Etapa | PC-3 |
@@ -25,3 +25,4 @@
 | 2026-12-11 | Claude Code (autónomo) | F2 | 02-plan.md aprobado en la 3.ª consulta (abogado del diablo: 2 vueltas de cambios) |
 | 2026-12-11 | Claude Code (autónomo) | F3 | qa-pruebas: pruebas rojas en 9 archivos + 03-pruebas.md |
 | 2026-12-11 | Claude Code (autónomo) | F3 | dev-backend: 0022 + contabilidad + fiscal + main.go; tocó 3 pruebas por error evidente (esquema 14 cols, helper cablear, intentos==1) |
+| 2026-12-11 | Claude Code (autónomo) | F3 | dev-frontend: receptorCobroCC.ts, clientesApi, ModalCobroCC (resumen tras cobro digital, scroll interno) |

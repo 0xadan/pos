@@ -3,6 +3,7 @@
 // Sin reintentos automáticos en POST. Plan T-PC1-15 / T-PC1-16.
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
 import { MAX_IMPORTE_CENTAVOS } from './dinero'
+import { receptorAJSON, type ReceptorCobro } from './cobro'
 
 export type EstadoDeuda = 'sin_deuda' | 'dentro_limite' | 'limite_superado'
 export type TipoMovimientoCC = 'CARGO' | 'PAGO' | 'AJUSTE' | 'SALDO_INICIAL'
@@ -111,9 +112,19 @@ export interface PedidoCobroCC {
   cuotas?: number | null
   lote?: string | null
   cupon?: string | null
+  /** T-PC3-12 (RN-09, RN-11): receptor de la factura; solo con medio digital. */
+  receptor?: ReceptorCobro
+}
+
+/** GET /api/clientes/{id}/aptitud-cobro-cc (T-PC3-12): si el facturable del cobro exige receptor. */
+export interface AptitudCobroCC {
+  exigeReceptor: boolean
+  facturableCentavos: number
+  topeCentavos: number
 }
 
 export interface ClienteClientesApi {
+  aptitudCobroCC(id: number, medio: string, montoCentavos: number): Promise<AptitudCobroCC>
   obtenerFeatures(): Promise<FeaturesCaja>
   obtenerEfectivoEsperado(): Promise<EfectivoEsperadoTurno>
   listar(op?: { q?: string; incluirBajas?: boolean }): Promise<Cliente[]>
@@ -385,6 +396,16 @@ export function crearClienteClientesApi(api: Api): ClienteClientesApi {
       }))
     },
 
+    async aptitudCobroCC(id, medio, montoCentavos) {
+      exigirId(id)
+      exigirEnteroEnRango(montoCentavos, 1, MAX_IMPORTE_CENTAVOS, 'Ingresá un monto mayor a $0.')
+      const r = await api.pedir<{ exige_receptor: boolean; facturable_centavos: number; tope_centavos: number }>(
+        'GET',
+        `/api/clientes/${id}/aptitud-cobro-cc?medio=${encodeURIComponent(medio)}&monto=${montoCentavos}`,
+      )
+      return { exigeReceptor: r.exige_receptor, facturableCentavos: r.facturable_centavos, topeCentavos: r.tope_centavos }
+    },
+
     async registrarPago(id, p) {
       exigirId(id)
       exigirEnteroEnRango(p.montoCentavos, 1, MAX_IMPORTE_CENTAVOS, 'Ingresá un monto mayor a $0.')
@@ -424,6 +445,7 @@ export function crearClienteClientesApi(api: Api): ClienteClientesApi {
           cuerpo.lote = lote
           cuerpo.cupon = cupon
         }
+        if (p.receptor !== undefined) cuerpo.receptor = receptorAJSON(p.receptor)
       }
       const r = await api.pedir<CobroCCJSON>('POST', `/api/clientes/${id}/pagos`, cuerpo)
       return {

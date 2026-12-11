@@ -5,8 +5,9 @@
   import { onMount } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
-  import { crearClienteClientesApi, type Deudor, type ResultadoCobroCC } from '../lib/clientesApi'
-  import { cuentasParaMedio } from '../lib/cobro'
+  import { crearClienteClientesApi, type AptitudCobroCC, type Deudor, type ResultadoCobroCC } from '../lib/clientesApi'
+  import { crearConsultorAptitudCC, estadoReceptorCC, precargarReceptorCC, receptorAEnviarCC } from '../lib/receptorCobroCC'
+  import { CODIGO_FALTA_RECEPTOR, TIPOS_DOCUMENTO, cuentasParaMedio, type CondicionIvaOpcion } from '../lib/cobro'
   import type { CuentaCobro } from '../lib/cuentasApi'
   import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../lib/dinero'
   import { urlWhatsAppPago } from '../lib/whatsapp'
@@ -52,6 +53,19 @@
     { id: 'QR', nombre: 'QR' },
     { id: 'TARJETA', nombre: 'Tarjeta' },
   ]
+  // Receptor de la factura (T-PC3-12, RN-09, RN-11): el bloque aparece según la aptitud o ante falta_receptor.
+  let aptitud = $state<AptitudCobroCC | null>(null)
+  let faltaReceptor = $state(false)
+  let docTipo = $state<80 | 86 | 96>(96)
+  let docNro = $state('')
+  let condicionIva = $state('5')
+  let condiciones = $state<CondicionIvaOpcion[]>([])
+  let condicionesPedidas = false
+  const consultor = crearConsultorAptitudCC(clientesApi)
+  const estadoReceptor = $derived(estadoReceptorCC({ medio, aptitud, faltaReceptor }))
+  const receptorEnvio = $derived(
+    receptorAEnviarCC(estadoReceptor, { docTipo, docNro, condicionIva: Number(condicionIva) || 5 }),
+  )
   const cuentasDelMedio = $derived(medio === 'EFECTIVO' ? [] : cuentasParaMedio(cuentas, medio))
   const mediosVisibles = $derived(
     MEDIOS.filter((m) => m.id === 'EFECTIVO' || cuentasParaMedio(cuentas, m.id).length > 0),
@@ -60,6 +74,7 @@
   function elegirMedio(m: MedioCC): void {
     medio = m
     error = null
+    faltaReceptor = false
     const lista = m === 'EFECTIVO' ? [] : cuentasParaMedio(cuentas, m)
     cuentaIdStr = lista.length > 0 ? String(lista[0].id) : ''
   }
@@ -99,8 +114,13 @@
   function seleccionarDeudor(idStr: string): void {
     clienteIdStr = idStr
     error = null
+    faltaReceptor = false
     const d = deudores.find((x) => String(x.cliente.id) === idStr)
     if (d) textoMonto = centavosAEntrada(d.cliente.saldoCentavos)
+    const pre = precargarReceptorCC(d?.cliente.docNro ?? null)
+    docTipo = pre?.docTipo ?? 96
+    docNro = pre?.docNro ?? ''
+    condicionIva = '5'
   }
 
   async function cargarDeudores(): Promise<void> {
@@ -125,6 +145,31 @@
       cargando = false
     }
   }
+
+  // Consulta de aptitud al cambiar cliente, medio o monto (respuestas viejas descartadas); sin ella manda el backend.
+  $effect(() => {
+    const id = deudorSeleccionado?.cliente.id ?? 0
+    const m = medio
+    const monto = montoCentavos ?? 0
+    if (id === 0 || m === 'EFECTIVO' || monto <= 0) {
+      void consultor.consultar(id, 'EFECTIVO', 0)
+      aptitud = null
+      return
+    }
+    void consultor.consultar(id, m, monto).then((a) => {
+      if (a !== null) aptitud = a
+    })
+  })
+
+  // Condiciones frente al IVA: una sola vez, al mostrarse el bloque; sin ellas queda Consumidor Final.
+  $effect(() => {
+    if (!estadoReceptor.visible || condicionesPedidas) return
+    condicionesPedidas = true
+    api
+      .pedir<{ condiciones: CondicionIvaOpcion[] | null }>('GET', '/api/fiscal/condiciones-iva')
+      .then((r) => (condiciones = r.condiciones ?? []))
+      .catch(() => undefined)
+  })
 
   onMount(() => {
     const previo = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -182,7 +227,12 @@
       return
     }
 
-    let cerrarAlTerminar = false
+    if (receptorEnvio.bloqueo !== undefined) {
+      audio.error()
+      error = receptorEnvio.bloqueo
+      return
+    }
+
     enviando = true
     onEnviandoChange?.(true)
     error = null
@@ -193,28 +243,32 @@
         nota: textoNota.trim() === '' ? null : textoNota.trim(),
         medio,
         cuentaCobroId: medio === 'EFECTIVO' ? null : Number(cuentaIdStr),
+        ...(receptorEnvio.receptor !== undefined ? { receptor: receptorEnvio.receptor } : {}),
         ...(medio === 'TARJETA'
           ? { marcaTarjeta: textoMarca.trim(), cuotas, lote: textoLote.trim(), cupon: textoCupon.trim() }
           : {}),
       })
       await onCobrado(res)
-      // El efectivo muestra el resumen con el vuelto; un medio digital a mano ya está anotado: se cierra directo.
-      if (res.pago.medio === 'EFECTIVO') resultado = res
-      else cerrarAlTerminar = true
+      // Todos los medios muestran el resumen (el efectivo con el vuelto); Enter o Cerrar lo cierran.
+      resultado = res
     } catch (e) {
       audio.error()
-      error = mensajeError(e)
+      if (e instanceof ErrorApi && e.codigo === CODIGO_FALTA_RECEPTOR && medio !== 'EFECTIVO') {
+        faltaReceptor = true
+        error = 'Pedí DNI, CUIT o CUIL del cliente.'
+      } else {
+        error = mensajeError(e)
+      }
     } finally {
       enviando = false
       onEnviandoChange?.(false)
     }
-    if (cerrarAlTerminar) onCerrar()
   }
 </script>
 
 <div class="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/50 p-4" role="presentation">
   <div
-    class="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl outline-none"
+    class="max-h-[94vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-6 shadow-xl outline-none"
     role="dialog"
     aria-modal="true"
     aria-labelledby="titulo-cobro-cc"
@@ -386,6 +440,59 @@
         </div>
         {/if}
 
+        {#if estadoReceptor.visible}
+          <fieldset class="space-y-3 rounded-xl border border-slate-300 bg-slate-50 p-4" data-testid="bloque-receptor">
+            <legend class="px-1 text-base font-semibold text-slate-900">
+              Identificar cliente{estadoReceptor.obligatorio ? ' (obligatorio)' : ' (opcional)'}
+            </legend>
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <label class="block text-sm font-medium text-slate-700">
+                Tipo de documento
+                <select
+                  class="mt-1 min-h-11 w-full rounded-lg border border-slate-400 bg-white px-3 text-base"
+                  disabled={enviando}
+                  value={String(docTipo)}
+                  onchange={(ev) => (docTipo = Number(ev.currentTarget.value) as 80 | 86 | 96)}
+                >
+                  {#each TIPOS_DOCUMENTO as d (d.tipo)}
+                    <option value={String(d.tipo)}>{d.nombre}</option>
+                  {/each}
+                </select>
+              </label>
+              <label class="block text-sm font-medium text-slate-700">
+                Número de documento
+                <input
+                  class="mt-1 min-h-11 w-full rounded-lg border border-slate-400 bg-white px-3 text-base"
+                  type="text"
+                  inputmode="numeric"
+                  autocomplete="off"
+                  spellcheck="false"
+                  data-texto-libre="true"
+                  disabled={enviando}
+                  bind:value={docNro}
+                />
+              </label>
+              <label class="block text-sm font-medium text-slate-700">
+                Condición frente al IVA
+                <select
+                  class="mt-1 min-h-11 w-full rounded-lg border border-slate-400 bg-white px-3 text-base"
+                  disabled={enviando}
+                  bind:value={condicionIva}
+                >
+                  {#each condiciones.length > 0 ? condiciones : [{ id: 5, descripcion: 'Consumidor Final' }] as c (c.id)}
+                    <option value={String(c.id)}>{c.descripcion}</option>
+                  {/each}
+                </select>
+              </label>
+            </div>
+            {#if receptorEnvio.bloqueo !== undefined && docNro.trim() !== ''}
+              <p class="text-sm font-medium text-red-700" role="alert">{receptorEnvio.bloqueo}</p>
+            {:else if estadoReceptor.obligatorio && docNro.trim() === ''}
+              <p class="text-sm text-slate-700">Pedí DNI, CUIT o CUIL del cliente.</p>
+            {/if}
+          </fieldset>
+        {/if}
+
         <div>
           <label class="block text-sm font-medium text-slate-700" for="cc-nota">Nota (opcional)</label>
           <input
@@ -400,10 +507,10 @@
       </div>
     {/if}
 
-    <div class="mt-6 flex justify-end gap-3">
+    <div class="sticky bottom-0 -mb-2 mt-6 flex justify-end gap-3 bg-white pb-2 pt-2">
       <button
         type="button"
-        class="rounded-lg px-4 py-2.5 text-lg disabled:opacity-60"
+        class="min-h-11 rounded-lg px-4 py-2.5 text-lg disabled:opacity-60"
         tabindex="-1"
         disabled={enviando}
         onclick={onCerrar}
@@ -413,9 +520,9 @@
       {#if resultado === null}
         <button
           type="button"
-          class="rounded-lg bg-slate-900 px-4 py-2.5 text-lg font-semibold text-white disabled:opacity-60"
+          class="min-h-11 rounded-lg bg-slate-900 px-4 py-2.5 text-lg font-semibold text-white disabled:opacity-60"
           tabindex="-1"
-          disabled={enviando || cargando || deudores.length === 0}
+          disabled={enviando || cargando || deudores.length === 0 || receptorEnvio.bloqueo !== undefined}
           onclick={() => void confirmar()}
         >
           {enviando ? 'Registrando…' : 'Cobrar deuda (Enter)'}
