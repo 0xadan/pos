@@ -3,7 +3,7 @@
 | Campo | Valor |
 | :--- | :--- |
 | Fase actual | F4 — revisión ronda 1 lanzada (8 revisores en paralelo: alcance, fiscal, datos, pagos, caja, dinero, pruebas, seguridad) |
-| Próximo paso | Si no existe 04-revision.md, relanzar los revisores; consolidar hallazgos en 04-revision.md, corregir BLOQUEANTE/IMPORTANTE (máx. 2 rondas). Después F4 original: revisores alcance, fiscal, datos, pagos, caja, dinero, pruebas (riesgo alto), seguridad; luego F5 verificación (make test, lint, test-e2e), F6 docs (ADR 0041, propuesta 0030, CLAUDE.md Red, CHANGELOG), F7 cierre con Dueño delegado |
+| Próximo paso | Recibidos 7 de 8 revisores en 04-revision.md (falta pruebas; relanzar si no llegó); consolidar hallazgos en 04-revision.md, corregir BLOQUEANTE/IMPORTANTE (máx. 2 rondas). Después F4 original: revisores alcance, fiscal, datos, pagos, caja, dinero, pruebas (riesgo alto), seguridad; luego F5 verificación (make test, lint, test-e2e), F6 docs (ADR 0041, propuesta 0030, CLAUDE.md Red, CHANGELOG), F7 cierre con Dueño delegado |
 | Plan aprobado | sí (Dueño delegado, 3.ª consulta; abogado: menores incorporados) |
 | Commit base | 8afc8a706e6cb0323f583d104187e53075a63f5a |
 | Etapa | PC-3 |

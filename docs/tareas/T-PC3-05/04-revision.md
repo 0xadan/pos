@@ -38,5 +38,11 @@ Sin bloqueantes; validación dentro de la tx antes de llamar a MP; idempotencia 
 - MEDIO P1: receptor guardado en EnCurso aunque no se necesite (tramo bajo el tope) → `ErrReceptorFijado` en el tramo 2 si cambia (validacion_fiscal.go:100-110,125-127). Guardar solo si `exige`; confirmar con dec. 11 del plan.
 - BAJO P2: `ConfirmoRubro` sin rastro (igual que seguridad); P3: cuenta ausente en el mapa → CUIT "" saltea rubros (validacion_fiscal.go:238), cortar con `ok`; P4: aptitud y apertura leen tope en vivo distinto si no está congelado (el backend manda); P5: fijar con prueba que `parteSinPago==0` en confirmarIntegrado.
 
+## Fiscal (recibido)
+Sin bloqueantes; tope, recargo, C sin vuelto, congelado y sin ARCA al abrir: ok.
+- IMPORTANTE F1: la `C` no tiene aviso de rubro con «Cobrar igual» ni preselección por rubro (validacion_fiscal.go:66,240; ModalCobro.svelte:213); efectivo con `C` y CUIT sin el rubro da error sin salida (RN-16 pide aviso y valor modificable). Mensaje cobro.ts:538 dice «cuenta», en `C` es CUIT.
+- IMPORTANTE F2: `ConfirmoRubro` global saltea rubros de todos los comprobantes (incluida la `C`); debe llevar la lista de cuentas/CUIT confirmados (coincide con C5 y P2).
+- MENOR: F3 comprobante no creado solo deja Warn (anotar para T-PC3-08 en ADR 0041); F4 precarga marca CUIL como tipo 80; F5 receptor viejo oculta el bloque (ModalCobro.svelte:250); F6 descripciones de condición IVA fijas (aptitud_cobro.go:40-43). Alt+W: confirmar nota en AUTONOMO.md (ya está) y en ADR 0041.
+
 ## Pendientes de recibir
-fiscal, pagos, caja, dinero, pruebas, seguridad (si no llegaron al retomar, relanzarlos).
+ pagos, caja, dinero, pruebas, seguridad (si no llegaron al retomar, relanzarlos).
