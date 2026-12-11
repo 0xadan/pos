@@ -64,6 +64,7 @@
   import type { ProductoPanel } from '../lib/panel'
   import {
     puedeAbrirCobro,
+    avisoReaperturaFallida,
     type CategoriaActiva,
     type PedidoAgregarAjuste,
     type PedidoAgregarPesable,
@@ -86,7 +87,7 @@
   import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
   import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   import { accionPara, filasAyuda, filasFijas, idDeEvento, teclaDe } from '../teclado/mapa'
-  import { AVISO_COBRO, AVISO_MODAL, type DestinoLectura, destinoLectura, entradaParaLectura, modoDe, type TipoModal } from '../teclado/modos'
+  import { AVISO_COBRO, AVISO_MODAL, type DestinoLectura, destinoLectura, entradaParaLectura, modoDe, tipoModalCobro, type TipoModal } from '../teclado/modos'
 
   const TXT_ILEGIBLE = 'Ingresá un importe válido'
   const TXT_NO_DISPONIBLE = 'Todavía no está disponible.'
@@ -185,6 +186,7 @@
   const qrHabilitado = $derived(cuentasParaMedio(cuentasCobro, 'QR').length > 0)
   const tarjetaHabilitada = $derived(cuentasParaMedio(cuentasCobro, 'TARJETA').length > 0)
   let cobroAbierto = $state(false)
+  let reabriendoCobro = $state(false)
   let cobroPaso = $state<PasoCobro>('selector')
   let cobroEnCampoTexto = $state(false)
   // QR, transferencia y Point integrados (T-PC2-03, T-PC2-05, T-PC2-06).
@@ -260,6 +262,7 @@
       clienteAbierto ||
       cobroCCAbierto ||
       cobroAbierto ||
+      reabriendoCobro ||
       esperaQR !== null ||
       cancelarAbierto ||
       modalCaja !== null ||
@@ -277,7 +280,7 @@
         ? 'consultor'
         : pesablePendiente !== null
           ? 'pesable'
-          : cobroAbierto || esperaQR !== null
+          : tipoModalCobro({ cobroAbierto, esperaQR: esperaQR !== null, reabriendo: reabriendoCobro }) !== null
             ? 'cobro'
             : modalFondoAbierto ||
                 genericoPendiente !== null ||
@@ -1403,14 +1406,33 @@
   }
 
   async function reabrirCobroParcial(): Promise<void> {
-    await ticket.cargar()
+    // Modal de cobro desde el primer instante: la lectura se ignora (RN-15).
+    reabriendoCobro = true
     try {
-      cuentasCobro = await cuentasApi.listar()
-    } catch {
-      // Sin red se sigue con las cuentas ya cargadas.
+      await ticket.cargar()
+      try {
+        cuentasCobro = await cuentasApi.listar()
+      } catch {
+        // Sin red se sigue con las cuentas ya cargadas.
+      }
+      let v = ticket.estado.venta
+      if (v === null || !puedeAbrirCobro(v)) {
+        await ticket.cargar()
+        v = ticket.estado.venta
+      }
+      if (cobroAbierto) return
+      if (v === null || !puedeAbrirCobro(v)) {
+        audio.error()
+        avisoCaja = avisoReaperturaFallida(v)
+        return
+      }
+      abrirModalCobroParcial()
+    } finally {
+      reabriendoCobro = false
     }
-    const v = ticket.estado.venta
-    if (v === null || !puedeAbrirCobro(v) || cobroAbierto) return
+  }
+
+  function abrirModalCobroParcial(): void {
     avisoCaja = null
     ultimaVentaAviso = null
     manualQR = null

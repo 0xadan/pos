@@ -71,6 +71,17 @@ export function puedeAbrirCobro(venta: VentaTicket | null): boolean {
   return cobroHabilitado(venta).habilitado
 }
 
+export const AVISO_COBRO_EN_CURSO = 'Esta venta tiene un cobro en curso.'
+export const AVISO_FALTA_COBRAR = 'Falta cobrar una parte de esta venta. Tocá Cobrar para seguir.'
+
+/** Aviso cuando no se pudo reabrir el cobro tras un tramo parcial (T-PC2-07, H6). */
+export function avisoReaperturaFallida(venta: VentaTicket | null): string {
+  if (venta !== null && venta.items.length > 0 && (venta.pagosParciales ?? []).some((p) => p.pasadoManual !== true)) {
+    return AVISO_COBRO_EN_CURSO
+  }
+  return AVISO_FALTA_COBRAR
+}
+
 export interface ProductoRapidoCreado {
   id: number
   nombre: string

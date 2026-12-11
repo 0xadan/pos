@@ -873,11 +873,11 @@
     {#if hayParciales}
       <div class="mt-3 grid grid-cols-2 gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5">
         <div>
-          <span class="block text-xs font-medium text-emerald-900">Ya cobrado</span>
+          <span class="block text-sm font-medium text-emerald-900">Ya cobrado</span>
           <span class="text-xl font-bold text-emerald-900" data-testid="cobro-ya-cobrado">{formatearPantalla(yaCobradoCentavos)}</span>
         </div>
         <div class="text-right">
-          <span class="block text-xs font-medium text-slate-600">Falta cobrar</span>
+          <span class="block text-sm font-medium text-slate-600">Falta cobrar</span>
           <span class="text-xl font-extrabold text-slate-900" data-testid="cobro-restante">{formatearPantalla(aCobrarCentavos)}</span>
         </div>
       </div>
@@ -1067,7 +1067,7 @@
                     tabindex="-1"
                     disabled={enviando}
                     onclick={() => quitarTramo(t.id)}
-                    class="text-xs font-medium text-slate-500 underline hover:text-slate-900"
+                    class="inline-flex min-h-11 items-center px-4 text-base font-medium text-slate-500 underline hover:text-slate-900"
                   >
                     Quitar
                   </button>
@@ -1182,7 +1182,7 @@
                     tabindex="-1"
                     disabled={enviando}
                     onclick={() => quitarTramo(t.id)}
-                    class="text-xs font-medium text-sky-800 underline hover:text-sky-950"
+                    class="inline-flex min-h-11 items-center px-4 text-base font-medium text-sky-800 underline hover:text-sky-950"
                   >
                     Quitar
                   </button>
@@ -1255,7 +1255,7 @@
                     tabindex="-1"
                     disabled={enviando}
                     onclick={() => quitarTramo(t.id)}
-                    class="text-xs font-medium text-emerald-800 underline hover:text-emerald-950"
+                    class="inline-flex min-h-11 items-center px-4 text-base font-medium text-emerald-800 underline hover:text-emerald-950"
                   >
                     Quitar
                   </button>
@@ -1321,7 +1321,7 @@
                     tabindex="-1"
                     disabled={enviando}
                     onclick={() => quitarTramo(t.id)}
-                    class="text-xs font-medium text-indigo-800 underline hover:text-indigo-950"
+                    class="inline-flex min-h-11 items-center px-4 text-base font-medium text-indigo-800 underline hover:text-indigo-950"
                   >
                     Quitar
                   </button>
@@ -1500,7 +1500,7 @@
                     tabindex="-1"
                     disabled={enviando}
                     onclick={() => quitarTramo(t.id)}
-                    class="text-xs font-medium text-amber-800 underline hover:text-amber-950"
+                    class="inline-flex min-h-11 items-center px-4 text-base font-medium text-amber-800 underline hover:text-amber-950"
                   >
                     Quitar
                   </button>
@@ -1560,7 +1560,7 @@
                 tabindex="-1"
                 disabled={enviando || (m === 'FIADO' && !fiadoEnabled)}
                 onclick={() => sumarMedio(m)}
-                class="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
+                class="rounded border border-slate-300 bg-white min-h-11 px-4 text-base font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
               >
                 {etiquetaSumar(m)}
               </button>

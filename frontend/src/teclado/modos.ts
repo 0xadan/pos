@@ -24,6 +24,14 @@ export function modoDe(e: EstadoModos): ModoTeclado {
   return 'escaneo'
 }
 
+/**
+ * Modal de cobro: abierto, en espera de QR o reabriéndose tras un tramo parcial
+ * (mientras se recarga el ticket ya es Modal: la lectura se ignora, RN-15).
+ */
+export function tipoModalCobro(e: { cobroAbierto: boolean; esperaQR: boolean; reabriendo: boolean }): 'cobro' | null {
+  return e.cobroAbierto || e.esperaQR || e.reabriendo ? 'cobro' : null
+}
+
 export const AVISO_SIN_TURNO = 'Abrí la caja con F antes de escanear.'
 export const AVISO_COBRO = 'Terminá el cobro antes de escanear'
 export const AVISO_MODAL = 'Cerrá esta ventana antes de escanear.'

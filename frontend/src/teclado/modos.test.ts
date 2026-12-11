@@ -168,3 +168,22 @@ describe('modos: lectura en el modal de etiquetas Alt+E (RN-15, T-PC1-20)', () =
     expect(modoDe({ modal: 'campo_codigo', busqueda: false })).toBe('modal')
   })
 })
+
+// T-PC2-07 (H5, RN-15): mientras se reabre el cobro tras un tramo parcial, el modo es Modal
+// y la lectura se ignora con aviso de cobro.
+import { tipoModalCobro } from './modos'
+describe('tipoModalCobro (reapertura del cobro parcial)', () => {
+  it('durante la reapertura el modo no es Escaneo y la lectura se ignora', () => {
+    const modal = tipoModalCobro({ cobroAbierto: false, esperaQR: false, reabriendo: true })
+    expect(modal).toBe('cobro')
+    expect(modoDe({ modal, busqueda: false })).toBe('modal')
+    expect(destinoLectura({ modal, busqueda: false, turno: 'abierto' })).toEqual({ tipo: 'ignorar', aviso: AVISO_COBRO })
+  })
+  it('sin cobro ni reapertura no hay modal de cobro', () => {
+    expect(tipoModalCobro({ cobroAbierto: false, esperaQR: false, reabriendo: false })).toBeNull()
+  })
+  it('cobro abierto o espera de QR siguen siendo modal de cobro', () => {
+    expect(tipoModalCobro({ cobroAbierto: true, esperaQR: false, reabriendo: false })).toBe('cobro')
+    expect(tipoModalCobro({ cobroAbierto: false, esperaQR: true, reabriendo: false })).toBe('cobro')
+  })
+})

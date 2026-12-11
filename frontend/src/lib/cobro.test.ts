@@ -464,6 +464,33 @@ describe('recargoCuotasYValidacionManual: medios 1–5, cuentas y tarjeta manual
     })
   })
 
+  it('dos tramos de tarjeta manual en cuentas distintas suman el recargo de cada tramo (T-PC2-07)', () => {
+    const t = (cuentaCobroId: number, recargoPb: number, cupon: string) => ({
+      medio: 'TARJETA' as const,
+      montoCentavos: 500_000,
+      cuentaCobroId,
+      marcaTarjeta: 'Visa',
+      cuotas: 3,
+      recargoPb,
+      lote: '001',
+      cupon,
+    })
+    const r = validarCobro({
+      totalFinalCentavos: 1_000_000,
+      cliente: null,
+      fiadoEnabled: false,
+      cuentas: [...CUENTAS, { ...CUENTAS[1]!, id: 7, nombre: 'Posnet 2' }],
+      tramos: [t(2, 300, '0001'), t(7, 500, '0002')],
+    })
+    expect(r).toMatchObject({
+      valido: true,
+      tarjetaBaseCentavos: 1_000_000,
+      recargoTarjetaCentavos: 40_000,
+      tarjetaTotalCentavos: 1_040_000,
+      totalACobrarCentavos: 1_040_000,
+    })
+  })
+
   it('rechaza cuentas inválidas/incompatibles y campos obligatorios/inválidos de tarjeta', () => {
     const baseTarjeta = {
       medio: 'TARJETA' as const,

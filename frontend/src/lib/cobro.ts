@@ -376,9 +376,9 @@ export function validarCobro(p: {
         return errorValidacion('datos_invalidos', 'El total con recargo de tarjeta supera el tope permitido.')
       }
       incluyeDigital = true
-      tarjetaBaseCentavos = tr.montoCentavos
-      recargoTarjetaCentavos = recargo
-      tarjetaTotalCentavos = tr.montoCentavos + recargo
+      tarjetaBaseCentavos += tr.montoCentavos
+      recargoTarjetaCentavos += recargo
+      tarjetaTotalCentavos += tr.montoCentavos + recargo
     }
 
     if (suma > MAX_IMPORTE_CENTAVOS - tr.montoCentavos) {

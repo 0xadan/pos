@@ -109,7 +109,7 @@
 //   export function crearClienteTicket(api: Api): ClienteTicket
 import { describe, expect, it, vi } from 'vitest'
 import { ErrorApi, crearApi } from './api'
-import { cobroHabilitado, crearClienteTicket } from './ticket'
+import { AVISO_COBRO_EN_CURSO, AVISO_FALTA_COBRAR, avisoReaperturaFallida, cobroHabilitado, crearClienteTicket } from './ticket'
 
 const VENTA_JSON = {
   id: 10,
@@ -719,5 +719,18 @@ describe('ticket API: pagos parciales y habilitación de Cobrar (T-PC2-07)', () 
   it('cobroHabilitado: sin ítems no habilita', async () => {
     const v = (await cliente(fetchFalso(respuesta(200, { venta: { ...VENTA_JSON, items: [] } }))).obtener())!
     expect(cobroHabilitado(v)).toEqual({ habilitado: false, montoCentavos: 0 })
+  })
+})
+
+describe('avisoReaperturaFallida (T-PC2-07, H6)', () => {
+  it('sin venta o sin cobro abierto avisa que falta cobrar una parte', async () => {
+    expect(avisoReaperturaFallida(null)).toBe(AVISO_FALTA_COBRAR)
+    const v = (await cliente(fetchFalso(respuesta(200, { venta: VENTA_JSON }))).obtener())!
+    expect(avisoReaperturaFallida(v)).toBe(AVISO_FALTA_COBRAR)
+  })
+  it('con un pago parcial en curso avisa del cobro en curso', async () => {
+    const v = (await cliente(fetchFalso(respuesta(200, { venta: VENTA_JSON }))).obtener())!
+    const conParcial = { ...v, pagosParciales: [{ pasadoManual: false }] } as unknown as typeof v
+    expect(avisoReaperturaFallida(conParcial)).toBe(AVISO_COBRO_EN_CURSO)
   })
 })
