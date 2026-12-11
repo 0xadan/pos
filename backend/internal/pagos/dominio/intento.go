@@ -109,3 +109,11 @@ type IntentoCobro struct {
 	Respuesta         string // respuesta_json
 	CreadoEn          time.Time
 }
+
+// Claves de intento_cobro.respuesta_json que las consultas SQL de pagos leen por nombre. La
+// escribe pos/servicio (struct respuestaIntento); una prueba de contrato fija que coincidan
+// (RN-12: renombrar un tag sin cambiar esto dejaría pasar un pago externo usado).
+const (
+	ClaveRespuestaAviso     = "aviso"
+	ClaveRespuestaIDExterno = "id_externo"
+)
