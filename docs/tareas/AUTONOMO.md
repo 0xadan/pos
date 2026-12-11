@@ -35,10 +35,15 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 | 2026-12-11 | T-PC2-08 Medición y criterio de PC-2 | Cerrada salvo [Persona] y mergeada a `main` (checkbox sin tildar) | `3854a12` (merge `f587cc2`) | `make test`: 71 paquetes Go + 1660 Vitest; `make lint` ok; `make test-e2e` 173/173; `-race` TestSerieQR ok, 0 SQLITE_BUSY | Riesgo alto. F4: 1 importante (429 al cancelar) y menores corregidos en 1 ronda. Sigue: cierre de etapa PC-2 (falta tag `etapa-pc-2`; incluir el race de `TestServicio_PollerCobros_IntervaloYDespertar`). |
 
 ## Iteración en curso: cierre-etapa PC-2 (2026-12-11)
-- Hecho: trazabilidad PC-2 15/15; `make test` (Go + 1660 Vitest) y `make lint` en verde en `main`.
-- Lanzados: `auditor-etapa` → `AUDITORIA-PC-2.md`; `cajero-simulado` → `CAJERO-PC-2.md`.
-- Falta: `revisor-rendimiento` (después, sin otra carga), `make test-e2e`, corregir BLOQUEANTE/IMPORTANTE (una por iteración, `corregir/pc-2-<n>`), `CIERRE-PC-2.md`, consulta al Dueño delegado y tag `etapa-pc-2`.
-- Nota: `Límite` del archivo es T-PC3-10 y manda sobre el T-PC3-11 del lanzador (paso 0.2).
+- Hecho: trazabilidad PC-2 15/15; `make test` y `make lint` en verde en `main`; `auditor-etapa` → `AUDITORIA-PC-2.md` (0 bloqueantes, 4 importantes H1, H2, H9, H12, 12 menores); `cajero-simulado` → `CAJERO-PC-2.md` (0 bloqueantes, 3 importantes, 7 menores).
+- Falta, en este orden (una corrección por iteración, rama `corregir/pc-2-<n>`, flujo `corregir`):
+  1. H1 (race en `TestServicio_PollerCobros_IntervaloYDespertar`, solo la prueba; hacer que `go test -race` de ese paquete pase).
+  2. H2 (contrato JSON de `respuesta_json` entre `pos` y `pagos`: prueba que lo ate).
+  3. H12 (cinco menores de revisión sin retomar; ver auditoría).
+  4. Importantes del cajero: "Efectivo recibido" no acepta `13.000`; producto normal sin código desde mouse/táctil; Point "pasado a mano" con orden abierta se puede vaciar/cancelar (duda de negocio: consultar al Dueño delegado, motivo A).
+  5. H9 (CajaPC/ModalCobro 2590/1641 líneas, ADR 0028): evaluar con el Dueño delegado si se difiere a PC-3 (`docs/ideas.md`).
+  6. Después: `revisor-rendimiento` (sin otra carga; medir también `pagosPendientes`/`cobrosSinVinculo` en HDD), `make test-e2e`, `CIERRE-PC-2.md`, consulta al Dueño delegado y tag `etapa-pc-2`.
+- Nota: `Límite` del archivo es T-PC3-10 y manda sobre el T-PC3-11 del lanzador (paso 0.2). No correr e2e mientras haya servidores ajenos en 7171/7272.
 
 ## Resumen
 - (se completa al terminar el loop)
