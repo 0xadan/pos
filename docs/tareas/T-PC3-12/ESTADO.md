@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F5 — verificación (F4 ronda 1 corregida; sin ronda 2: solo menores) |
-| Próximo paso | F5: verificador (make test, lint, test-e2e → 05-verificacion.md) → F6 documentador (ADR 0042, CLAUDE.md, CHANGELOG, propuesta @PC-3, 06-cierre.md) → F7 cierre con Dueño delegado + merge → dev-frontend → F4 revisores (fiscal, dinero, datos, pruebas, seguridad, caja, alcance) → F5 verificador → F6 documentador (ADR 0042, CLAUDE.md, CHANGELOG, propuesta escenario @PC-3) → F7 cierre con Dueño delegado |
+| Fase actual | F6 — documentador (F5: test 67 pkgs Go + 1779 Vitest, lint ok, e2e 193✓ + spec facturacion corregido 4/4) |
+| Próximo paso | F6 documentador (ADR 0042, CLAUDE.md, CHANGELOG, propuesta @PC-3, 06-cierre.md) → F7 cierre con Dueño delegado + merge → dev-frontend → F4 revisores (fiscal, dinero, datos, pruebas, seguridad, caja, alcance) → F5 verificador → F6 documentador (ADR 0042, CLAUDE.md, CHANGELOG, propuesta escenario @PC-3) → F7 cierre con Dueño delegado |
 | Plan aprobado | sí (Dueño delegado, 3.ª consulta, 2026-12-11) |
 | Commit base | da0fc27 |
 | Etapa | PC-3 |
@@ -28,3 +28,4 @@
 | 2026-12-11 | Claude Code (autónomo) | F3 | dev-frontend: receptorCobroCC.ts, clientesApi, ModalCobroCC (resumen tras cobro digital, scroll interno) |
 | 2026-12-11 | Claude Code (autónomo) | F4 | Ronda 1: 0 bloqueantes/importantes, 6 menores a corregir (04-revision.md); mutación 8 probadas, 2 equivalentes vivas |
 | 2026-12-11 | Claude Code (autónomo) | F4 | Corregidos los 6 menores (aptitud null al consultar, faltaReceptor, reintento IVA, texto, error 500 del validador, Warn único). Sin ronda 2 |
+| 2026-12-11 | Claude Code (autónomo) | F5 | Verificador: 1 e2e roja (facturacion.spec.ts:160 esperaba cierre sin resumen) → spec ajustada, 4/4 |
