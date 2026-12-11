@@ -611,6 +611,30 @@ test('cobro: CP-43 RF-40 cobro exacto $1.130 sin redondeo', async ({ page }) => 
   await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$1.130')
 })
 
+// Cajero PC-2 (H importante): un efectivo recibido con punto de miles (13.000) no se lee (vectores
+// compartidos con Go); el aviso tiene que decir cómo escribirlo y no «Ingresá el efectivo recibido».
+test('cobro: efectivo recibido con punto de miles avisa cómo escribirlo', async ({ page }) => {
+  await prepararCajaCobro(page)
+  const ean = '7798001000103'
+  await asegurarProducto(page, { nombre: 'Yerba CPM', precioCentavos: 1_300_000, codigos: [{ codigo: ean }] })
+  const posts = capturarPosts(page)
+
+  await escanearConLector(page, ean)
+  await page.keyboard.press(' ')
+  const modal = page.getByRole('dialog', { name: 'Cobrar venta' })
+  await expect(modal).toBeVisible()
+  await page.keyboard.press('1')
+  await modal.getByLabel('Efectivo recibido').fill('13.000')
+  await page.keyboard.press('Enter')
+  await expect(modal).toContainText('No entendí el importe. Escribilo sin puntos: 13000 o 13000,50.')
+  await expect(modal).not.toContainText('Ingresá el efectivo recibido.')
+  expect(posts.filter((p) => p.ruta === '/api/caja/ticket/cobrar')).toHaveLength(0)
+
+  await modal.getByLabel('Efectivo recibido').fill('13000')
+  await page.keyboard.press('Enter')
+  await expect(modal).toHaveCount(0)
+})
+
 // F11 (@PC-1 HU-17) + ayuda H + medios 2/3/4 deshabilitados en ModalCobro.
 test('cobro: F11 @PC-1 HU-17 cancelar con motivo y vacío, ayuda H y medios 2/3/4 deshabilitados', async ({ page }) => {
   await prepararCajaCobro(page)
