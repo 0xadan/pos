@@ -260,7 +260,8 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 						if e, ok := errors.AsType[*dominio.Error](err); ok {
 							return e
 						}
-						return dominio.DatosInvalidos(err.Error())
+						// Un error de la base u otro inesperado: 500, sin eco del documento.
+						return fmt.Errorf("contabilidad: validar el receptor del cobro: %w", err)
 					}
 					r := *p.Receptor
 					receptor = &r

@@ -156,8 +156,13 @@
       aptitud = null
       return
     }
+    aptitud = null
+    faltaReceptor = false
     void consultor.consultar(id, m, monto).then((a) => {
-      if (a !== null) aptitud = a
+      if (a !== null) {
+        aptitud = a
+        faltaReceptor = false
+      }
     })
   })
 
@@ -168,7 +173,9 @@
     api
       .pedir<{ condiciones: CondicionIvaOpcion[] | null }>('GET', '/api/fiscal/condiciones-iva')
       .then((r) => (condiciones = r.condiciones ?? []))
-      .catch(() => undefined)
+      .catch(() => {
+        condicionesPedidas = false
+      })
   })
 
   onMount(() => {
@@ -487,7 +494,7 @@
             </div>
             {#if receptorEnvio.bloqueo !== undefined && docNro.trim() !== ''}
               <p class="text-sm font-medium text-red-700" role="alert">{receptorEnvio.bloqueo}</p>
-            {:else if estadoReceptor.obligatorio && docNro.trim() === ''}
+            {:else if estadoReceptor.obligatorio && docNro.trim() === '' && !faltaReceptor}
               <p class="text-sm text-slate-700">Pedí DNI, CUIT o CUIL del cliente.</p>
             {/if}
           </fieldset>

@@ -113,6 +113,9 @@ func TestPlanCC_TopeSinReceptor_NoCreaYAvisa(t *testing.T) {
 	if !strings.Contains(l, `"level":"WARN"`) || !strings.Contains(l, `"pago_id"`) {
 		t.Errorf("falta el Warn con pago_id: %s", l)
 	}
+	if n := strings.Count(l, "sin receptor sobre el tope"); n != 1 {
+		t.Errorf("Warn por entrega = %d; quiero 1: %s", n, l)
+	}
 	f.pedirCC(pago, topeCCFx) // 2.ª entrega
 	f.procesar()
 	if cs := f.comprobantes(); len(cs) != 0 {

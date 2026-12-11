@@ -9,6 +9,7 @@ package http_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -62,7 +63,11 @@ func nuevaAPIDigitalConTope(t *testing.T, tope int64) *apiDigital {
 	svc.ConOutbox(outbox.Nuevo(b, r, slog.New(slog.NewTextHandler(io.Discard, nil))))
 	svc.ConReceptorCC(func() dinero.Centavos { return dinero.Centavos(tope) }, fiscaldominio.ExigeIdentificacion,
 		func(ctx context.Context, q db.Ejecutor, r contabilidaddominio.ReceptorCC) error {
-			return fiscaldominio.ValidarReceptor(fiscaldominio.Receptor{DocTipo: r.DocTipo, DocNro: r.DocNro, CondicionIVA: r.CondicionIVA}, nil)
+			err := fiscaldominio.ValidarReceptor(fiscaldominio.Receptor{DocTipo: r.DocTipo, DocNro: r.DocNro, CondicionIVA: r.CondicionIVA}, nil)
+			if forma, ok := errors.AsType[*fiscaldominio.ErrReceptor](err); ok {
+				return contabilidaddominio.DatosInvalidos(forma.Mensaje)
+			}
+			return err
 		})
 	u, _, err := usuarios.NuevoServicio(b, r, nil, aud).AsegurarDueno(t.Context())
 	if err != nil {

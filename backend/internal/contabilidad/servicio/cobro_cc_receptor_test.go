@@ -57,7 +57,11 @@ func validarReceptorCC(ctx context.Context, q db.Ejecutor, r dominio.ReceptorCC)
 	if err := filas.Err(); err != nil {
 		return err
 	}
-	return fiscaldominio.ValidarReceptor(fiscaldominio.Receptor{DocTipo: r.DocTipo, DocNro: r.DocNro, CondicionIVA: r.CondicionIVA}, conds)
+	err = fiscaldominio.ValidarReceptor(fiscaldominio.Receptor{DocTipo: r.DocTipo, DocNro: r.DocNro, CondicionIVA: r.CondicionIVA}, conds)
+	if forma, ok := errors.AsType[*fiscaldominio.ErrReceptor](err); ok {
+		return dominio.DatosInvalidos(forma.Mensaje)
+	}
+	return err
 }
 
 func cablearReceptorCC(svc *servicio.Servicio, tope int64) {
@@ -433,6 +437,23 @@ func TestCobroCC_Tope0_ReceptorInvalido_Rechaza(t *testing.T) {
 	_, err := e.svc.CobrarCuentaCorriente(conCaja(t), e.cliente, e.qrCon(300_000, &dominio.ReceptorCC{DocTipo: 96, DocNro: "123", CondicionIVA: 5}))
 	if !esDatosInvalidos(err) {
 		t.Fatalf("err = %v; quiero datos_invalidos", err)
+	}
+	if e.rastro() != antes {
+		t.Errorf("rastro %v -> %v; quiero idéntico", antes, e.rastro())
+	}
+}
+
+// Un error inesperado del validador (no de forma) no se devuelve como datos_invalidos ni con su texto: error interno sin rastro.
+func TestCobroCC_ValidarReceptor_ErrorInesperado_NoEsDatosInvalidos(t *testing.T) {
+	e := nuevoCCDigital(t, 800_000)
+	e.svc.ConReceptorCC(func() dinero.Centavos { return topeCC }, fiscaldominio.ExigeIdentificacion,
+		func(ctx context.Context, q db.Ejecutor, r dominio.ReceptorCC) error {
+			return errors.New("fallo de base con " + r.DocNro)
+		})
+	antes := e.rastro()
+	_, err := e.svc.CobrarCuentaCorriente(conCaja(t), e.cliente, e.qrCon(600_000, dni(dniJuan)))
+	if err == nil || esDatosInvalidos(err) {
+		t.Fatalf("err = %v; quiero un error interno (no datos_invalidos)", err)
 	}
 	if e.rastro() != antes {
 		t.Errorf("rastro %v -> %v; quiero idéntico", antes, e.rastro())

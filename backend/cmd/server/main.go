@@ -362,8 +362,12 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 			for _, c := range conds {
 				ids = append(ids, c.ID)
 			}
-			return fiscaldominio.ValidarReceptor(fiscaldominio.Receptor{DocTipo: r.DocTipo, DocNro: r.DocNro,
+			err = fiscaldominio.ValidarReceptor(fiscaldominio.Receptor{DocTipo: r.DocTipo, DocNro: r.DocNro,
 				CondicionIVA: r.CondicionIVA}, ids)
+			if forma, ok := errors.AsType[*fiscaldominio.ErrReceptor](err); ok {
+				return contabilidaddominio.DatosInvalidos(forma.Mensaje)
+			}
+			return err
 		})
 
 	// Manejadores del outbox (T-PC1-17, ADR 0018): el repartidor de
