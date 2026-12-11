@@ -3,7 +3,7 @@
 | Campo | Valor |
 | :--- | :--- |
 | Fase actual | F3 — tanda 2 (integración) |
-| Próximo paso | Tanda 1 (dominio) VERDE. F3 tanda 2 (integración): qa-pruebas → dev-backend (migración 0021, pos, fiscal, API) |
+| Próximo paso | Tanda 1 verde y commiteada. Tanda 2 partida: 2a (migración 0021 + apertura de cobro en pos/servicio) — qa-pruebas lanzado; luego dev-backend 2a; luego 2b (fiscal/servicio, condiciones, API de rubros, Repartidor) |
 | Plan aprobado | sí (Dueño delegado, 3.ª consulta; abogado: menores incorporados) |
 | Commit base | 8afc8a706e6cb0323f583d104187e53075a63f5a |
 | Etapa | PC-3 |
