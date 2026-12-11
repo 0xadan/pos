@@ -722,12 +722,19 @@ func TestCliente_XMLEnRechazoEIncierto_RN10(t *testing.T) {
 // en vez de abrir un cliente y un pool nuevos en cada pedido.
 func TestCliente_ReusaHTTPClient(t *testing.T) {
 	var nuevas atomic.Int32
-	s := nuevoServidor(t, texto(200, okResp().xml()))
+	s := &servidor{}
+	s.cuerpo.Store("")
+	s.Server = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.pedidos.Add(1)
+		texto(200, okResp().xml())(w, r)
+	}))
 	s.Config.ConnState = func(_ net.Conn, e http.ConnState) {
 		if e == http.StateNew {
 			nuevas.Add(1)
 		}
 	}
+	s.Start() // ConnState se asigna antes de iniciar: sin carrera
+	t.Cleanup(s.Close)
 	cl := cliente(s)
 	for i := 0; i < 5; i++ {
 		if _, err := cl.SolicitarCAE(t.Context(), auth, solicitud()); err != nil {
