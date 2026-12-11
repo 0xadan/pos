@@ -269,6 +269,7 @@ export interface VentaJSON {
   cliente_id?: number | null
   cliente?: ClienteVentaJSON | null
   items: ItemVentaJSON[]
+  facturar_manual?: boolean
 }
 
 interface RespuestaVentaJSON {
@@ -376,6 +377,7 @@ export function mapearVenta(v: VentaJSON): VentaTicket {
   }
   if (v.cliente_id !== undefined) venta.clienteId = v.cliente_id
   if (v.cliente !== undefined) venta.cliente = v.cliente === null ? null : mapearClienteVenta(v.cliente)
+  if (v.facturar_manual !== undefined) venta.facturarManual = v.facturar_manual
   return venta
 }
 
@@ -552,6 +554,19 @@ export function crearClienteTicket(api: Api): ClienteTicketCompleto {
       return r.venta === null ? null : mapearVenta(r.venta)
     },
 
+    async alternarFactura(facturar) {
+      const r = await api.pedir<{ venta: VentaJSON | null; cuits?: Array<{ cuit: string; razon_social: string }> }>(
+        'PUT',
+        '/api/caja/ticket/factura',
+        { facturar },
+      )
+      if (r.venta === null) throw new ErrorApi('error_interno', MENSAJE_GENERICO, 0)
+      return {
+        venta: mapearVenta(r.venta),
+        cuits: (r.cuits ?? []).map((c) => ({ cuit: c.cuit, razonSocial: c.razon_social })),
+      }
+    },
+
     async cobrar(p) {
       if (!Array.isArray(p.pagos) || p.pagos.length === 0) {
         throw new ErrorApi('datos_invalidos', 'Elegí al menos un medio de pago.', 0)
@@ -667,7 +682,9 @@ export function crearClienteTicket(api: Api): ClienteTicketCompleto {
         pagos: typeof pagosJSON
         imprimir?: boolean
         pin?: string
+        cuit_factura?: string
       } = { pagos: pagosJSON }
+      if (p.cuitFactura !== undefined && p.cuitFactura !== '') cuerpo.cuit_factura = p.cuitFactura
       if (p.imprimir !== undefined) cuerpo.imprimir = p.imprimir
       if (p.pin !== undefined) cuerpo.pin = p.pin
 

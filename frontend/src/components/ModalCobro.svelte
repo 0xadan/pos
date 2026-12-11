@@ -22,7 +22,9 @@
     type MedioPago,
     type PagoParcialCobro,
     type TramoCobroInput,
+    necesitaCuitFactura,
   } from '../lib/cobro'
+  import type { CuitFacturable } from '../lib/ticket'
   import {
     calcularRecargoCuotas,
     centavosAEntrada,
@@ -71,6 +73,8 @@
     cliente = null,
     fiadoEnabled = true,
     cuentas = [],
+    facturar = false,
+    cuitsFacturables = [],
     impresionModo = 'preguntar',
     impresionDefault = 'no_imprimir',
     enviando = false,
@@ -103,6 +107,9 @@
     cliente?: ClienteVentaEnTicket | null
     fiadoEnabled?: boolean
     cuentas?: CuentaCobro[]
+    /** Ticket marcado como Factura (tecla C, T-PC3-04) y CUIT listos para facturar. */
+    facturar?: boolean
+    cuitsFacturables?: CuitFacturable[]
     impresionModo?: ImpresionModo
     impresionDefault?: ImpresionDefault
     enviando?: boolean
@@ -164,6 +171,17 @@
   const enMixto = $derived(tramos.length > 1)
   const tramoEfectivo = $derived(tramos.find((t) => t.medio === 'EFECTIVO') ?? null)
   const tramoFiado = $derived(tramos.find((t) => t.medio === 'FIADO') ?? null)
+
+  let cuitFacturaElegido = $state('')
+  const pedirCuitFactura = $derived(
+    necesitaCuitFactura({
+      facturar,
+      efectivoCentavos: tramoEfectivo === null ? 0 : (montoDe(tramoEfectivo) ?? 0),
+      fiadoCentavos: tramoFiado === null ? 0 : (montoDe(tramoFiado) ?? 0),
+      cuitsAptos: cuitsFacturables.length,
+    }),
+  )
+
 
   function cuentasDe(medio: MedioPago): CuentaCobro[] {
     if (medio === 'TRANSFERENCIA') return cuentasTransferencia
@@ -616,6 +634,13 @@
       imprimir,
     }
     if (pin !== undefined) pedido.pin = pin
+    if (pedirCuitFactura) {
+      if (cuitFacturaElegido === '') {
+        falla('Elegí con qué CUIT se factura.', '[data-testid="selector-cuit-factura"]')
+        return
+      }
+      pedido.cuitFactura = cuitFacturaElegido
+    }
     const ok = await onConfirmarCobro(pedido)
     if (!ok && paso === 'pin') {
       textoPin = ''
@@ -1060,6 +1085,25 @@
       </div>
     {:else}
       <div class="mt-4 min-h-0 flex-1 space-y-4 overflow-y-auto pr-1" data-testid="tramos-cobro">
+        {#if pedirCuitFactura}
+          <div class="rounded-xl border border-violet-200 bg-violet-50 p-4">
+            <label class="block text-base font-semibold text-violet-900" for="cuit-factura">
+              Factura de la parte en efectivo o fiado: ¿con qué CUIT?
+            </label>
+            <select
+              id="cuit-factura"
+              data-testid="selector-cuit-factura"
+              class="mt-1 min-h-11 w-full rounded-lg border border-slate-400 bg-white px-3 py-2.5 text-lg"
+              bind:value={cuitFacturaElegido}
+              onchange={() => (errorLocal = null)}
+            >
+              <option value="">Elegí un CUIT</option>
+              {#each cuitsFacturables as c (c.cuit)}
+                <option value={c.cuit}>{c.razonSocial} ({c.cuit})</option>
+              {/each}
+            </select>
+          </div>
+        {/if}
         {#each tramos as t (t.id)}
           {@const medio = t.medio}
           {@const integ = esIntegrado(t)}

@@ -426,7 +426,8 @@ export function validarCobro(p: {
   }
 }
 
-// STUB de T-PC3-04 (F3, pruebas primero): ¿hay que elegir el CUIT de la factura de la parte efectivo/fiado con C?
+// T-PC3-04 (RN-16): ¿hay que elegir el CUIT de la factura de la parte efectivo/fiado con C?
+// Solo si hay parte efectivo o fiado y más de un CUIT listo (con uno solo va automático).
 export interface EntradaCuitFactura {
   facturar: boolean
   efectivoCentavos: number
@@ -434,6 +435,6 @@ export interface EntradaCuitFactura {
   cuitsAptos: number
 }
 
-export function necesitaCuitFactura(_e: EntradaCuitFactura): boolean {
-  throw new Error('no implementado')
+export function necesitaCuitFactura(e: EntradaCuitFactura): boolean {
+  return e.facturar && (e.efectivoCentavos > 0 || e.fiadoCentavos > 0) && e.cuitsAptos > 1
 }

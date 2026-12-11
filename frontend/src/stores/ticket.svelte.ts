@@ -7,6 +7,7 @@ import { crearAudioWeb, type ReproductorAudio } from '../lib/audio'
 import { MAX_IMPORTE_CENTAVOS, MAX_MULTIPLICADOR } from '../lib/dinero'
 import type { ClientePanel, ProductoCodigoCaja } from '../lib/panel'
 import {
+  type CuitFacturable,
   crearClienteTicket,
   type ClienteTicket,
   type OrigenCodigo,
@@ -41,6 +42,8 @@ export interface EstadoTicketDatos {
   codigoInexistente: string | null
   aviso: string | null
   error: string | null
+  /** CUIT listos para facturar (respuesta de la tecla C, T-PC3-04). */
+  cuitsFactura: CuitFacturable[]
 }
 
 export interface EstadoTicket {
@@ -67,6 +70,8 @@ export interface EstadoTicket {
   rechazarMultiplicadorPesable(): void
   establecerVenta(v: VentaTicket | null): void
   cobrar(p: PedidoCobrar): Promise<ResultadoCobroTicket | null>
+  /** Tecla C / botón «Ticket / Factura» (RF-10). Sin argumento, alterna la marca vigente. */
+  alternarFactura(facturar?: boolean): Promise<boolean>
   cancelar(motivo?: string): Promise<VentaTicket | null>
   agregarAjuste(p: PedidoAgregarAjuste): Promise<boolean>
   agregarSenaEnvase(p: PedidoAgregarSenaEnvase): Promise<boolean>
@@ -94,6 +99,7 @@ export function crearEstadoTicket(
     codigoInexistente: null,
     aviso: null,
     error: null,
+    cuitsFactura: [],
   })
 
   let lectura = 0
@@ -479,6 +485,27 @@ export function crearEstadoTicket(
       const actualId = estado.venta?.cliente?.id ?? estado.venta?.clienteId ?? null
       if (actualId === clienteId) {
         await cargar()
+      }
+    },
+
+    async alternarFactura(facturar) {
+      if (estado.enviando || estado.venta === null || !cliente.alternarFactura) return false
+      const nuevo = facturar ?? estado.venta.facturarManual !== true
+      estado.enviando = true
+      estado.error = null
+      estado.aviso = null
+      try {
+        const r = await cliente.alternarFactura(nuevo)
+        lectura++
+        estado.venta = r.venta
+        estado.cuitsFactura = r.cuits
+        return true
+      } catch (e) {
+        audio.error()
+        estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+        return false
+      } finally {
+        estado.enviando = false
       }
     },
 

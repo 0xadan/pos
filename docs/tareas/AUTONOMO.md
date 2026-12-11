@@ -68,7 +68,7 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 
 ## Iteración en curso: T-PC3-04 (2026-12-11)
 - Rama `tarea/T-PC3-04` (base `eb173e7`). F1 y F2 HECHAS; Parada 1 APROBADA por el Dueño delegado en la 2.ª consulta (abogado del diablo aplicado). `02-plan.md` incluye el plan de pruebas.
-- F3 pruebas HECHAS; F3 backend HECHO (commit parcial; Go en verde). Sigue (próxima iteración): F3 frontend con dev-frontend, F4 con revisores, F5 verificador, F6 documentador (ADR 0040, propuesta 0029, CHANGELOG, ayuda H), F7 cierre con el Dueño delegado y merge. Retomar con `retomar` desde `docs/tareas/T-PC3-04/ESTADO.md`.
+- F3 pruebas HECHAS; F3 backend y frontend HECHOS (frontend sin commitear antes; ahora commit parcial). Sigue (próxima iteración): F4 con revisores (más `make test-e2e` completo en segundo plano), F5 verificador, F6 documentador (ADR 0040, propuesta 0029, CHANGELOG, ayuda H), F7 cierre con el Dueño delegado y merge. Retomar con `retomar` desde `docs/tareas/T-PC3-04/ESTADO.md`.
 - Para revisar al cerrar: (i) cobro digital imputado a SALDO_INICIAL/AJUSTE+ no se factura (RN-01 literal) — decisión del Dueño real; (ii) la defensa contra doble factura de `Alt+W` Manual con `ver_cobros` es requisito obligatorio de T-PC3-11 (anotado en `docs/ideas.md`).
 
 ## Resumen

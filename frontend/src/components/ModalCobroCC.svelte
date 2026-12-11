@@ -6,17 +6,22 @@
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteClientesApi, type Deudor, type ResultadoCobroCC } from '../lib/clientesApi'
+  import { cuentasParaMedio } from '../lib/cobro'
+  import type { CuentaCobro } from '../lib/cuentasApi'
   import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../lib/dinero'
   import { urlWhatsAppPago } from '../lib/whatsapp'
   import { api } from '../stores/sesion.svelte'
 
   let {
     clientePreseleccionadoId = null,
+    cuentas = [],
     onCobrado,
     onEnviandoChange,
     onCerrar,
   }: {
     clientePreseleccionadoId?: number | null
+    /** Cuentas de cobro activas (T-PC3-04: Alt+W con medio digital en modo Manual, RF-77). */
+    cuentas?: CuentaCobro[]
     onCobrado: (res: ResultadoCobroCC) => Promise<void> | void
     onEnviandoChange?: (enviando: boolean) => void
     onCerrar: () => void
@@ -34,6 +39,30 @@
   let textoMonto = $state('')
   let textoRecibido = $state('')
   let textoNota = $state('')
+  type MedioCC = 'EFECTIVO' | 'TRANSFERENCIA' | 'QR' | 'TARJETA'
+  let medio = $state<MedioCC>('EFECTIVO')
+  let cuentaIdStr = $state('')
+  let textoMarca = $state('')
+  let textoCuotas = $state('1')
+  let textoLote = $state('')
+  let textoCupon = $state('')
+  const MEDIOS: Array<{ id: MedioCC; nombre: string }> = [
+    { id: 'EFECTIVO', nombre: 'Efectivo' },
+    { id: 'TRANSFERENCIA', nombre: 'Transferencia' },
+    { id: 'QR', nombre: 'QR' },
+    { id: 'TARJETA', nombre: 'Tarjeta' },
+  ]
+  const cuentasDelMedio = $derived(medio === 'EFECTIVO' ? [] : cuentasParaMedio(cuentas, medio))
+  const mediosVisibles = $derived(
+    MEDIOS.filter((m) => m.id === 'EFECTIVO' || cuentasParaMedio(cuentas, m.id).length > 0),
+  )
+
+  function elegirMedio(m: MedioCC): void {
+    medio = m
+    error = null
+    const lista = m === 'EFECTIVO' ? [] : cuentasParaMedio(cuentas, m)
+    cuentaIdStr = lista.length > 0 ? String(lista[0].id) : ''
+  }
   let error = $state<string | null>(null)
   let resultado = $state<ResultadoCobroCC | null>(null)
 
@@ -128,13 +157,32 @@
       error = 'El monto a cobrar no puede superar la deuda actual.'
       return
     }
-    const conRecibido = textoRecibido.trim() !== ''
+    const conRecibido = medio === 'EFECTIVO' && textoRecibido.trim() !== ''
+    if (medio !== 'EFECTIVO' && cuentaIdStr === '') {
+      audio.error()
+      error = 'Elegí una cuenta de cobro.'
+      return
+    }
+    const cuotas = Number(textoCuotas)
+    if (medio === 'TARJETA') {
+      if (textoMarca.trim() === '' || textoLote.trim() === '' || textoCupon.trim() === '') {
+        audio.error()
+        error = 'Completá marca, lote y cupón de la tarjeta.'
+        return
+      }
+      if (!Number.isInteger(cuotas) || cuotas < 1) {
+        audio.error()
+        error = 'Indicá la cantidad de cuotas (1 o más).'
+        return
+      }
+    }
     if (conRecibido && (recibidoCentavos === null || recibidoCentavos < montoCentavos)) {
       audio.error()
       error = 'El efectivo recibido tiene que cubrir el monto a cobrar.'
       return
     }
 
+    let cerrarAlTerminar = false
     enviando = true
     onEnviandoChange?.(true)
     error = null
@@ -143,9 +191,16 @@
         montoCentavos,
         efectivoRecibidoCentavos: conRecibido ? recibidoCentavos : null,
         nota: textoNota.trim() === '' ? null : textoNota.trim(),
+        medio,
+        cuentaCobroId: medio === 'EFECTIVO' ? null : Number(cuentaIdStr),
+        ...(medio === 'TARJETA'
+          ? { marcaTarjeta: textoMarca.trim(), cuotas, lote: textoLote.trim(), cupon: textoCupon.trim() }
+          : {}),
       })
       await onCobrado(res)
-      resultado = res
+      // El efectivo muestra el resumen con el vuelto; un medio digital a mano ya está anotado: se cierra directo.
+      if (res.pago.medio === 'EFECTIVO') resultado = res
+      else cerrarAlTerminar = true
     } catch (e) {
       audio.error()
       error = mensajeError(e)
@@ -153,6 +208,7 @@
       enviando = false
       onEnviandoChange?.(false)
     }
+    if (cerrarAlTerminar) onCerrar()
   }
 </script>
 
@@ -165,7 +221,7 @@
   >
     <div class="flex items-baseline justify-between gap-2">
       <h2 id="titulo-cobro-cc" class="text-2xl font-bold">Cobro de cuenta corriente</h2>
-      <span class="text-sm text-slate-500">Efectivo · Esc cerrar</span>
+      <span class="text-sm text-slate-500">Esc cerrar</span>
     </div>
 
     {#if error}
@@ -180,10 +236,15 @@
           <dd class="text-right font-semibold text-slate-900">{resultado.cliente.nombre}</dd>
           <dt class="text-slate-600">Monto cobrado</dt>
           <dd class="text-right font-bold text-slate-900">{formatearPantalla(resultado.pago.montoCentavos)}</dd>
+{#if resultado.pago.medio === 'EFECTIVO'}
           <dt class="text-slate-600">Efectivo recibido</dt>
           <dd class="text-right font-medium text-slate-900">{formatearPantalla(resultado.efectivoRecibidoCentavos)}</dd>
           <dt class="text-slate-600">Vuelto</dt>
           <dd class="text-right font-bold text-slate-900">{formatearPantalla(resultado.pago.vueltoCentavos)}</dd>
+{:else}
+          <dt class="text-slate-600">Medio</dt>
+          <dd class="text-right font-medium text-slate-900">{MEDIOS.find((m) => m.id === resultado?.pago.medio)?.nombre ?? resultado.pago.medio}</dd>
+{/if}
           <dt class="text-slate-600">Nuevo saldo</dt>
           <dd class="text-right text-lg font-extrabold text-slate-900">{formatearPantalla(resultado.saldoActualCentavos)}</dd>
         </dl>
@@ -231,6 +292,60 @@
           </p>
         {/if}
 
+        <div>
+          <label class="block text-base font-medium text-slate-700" for="cc-medio">Medio</label>
+          <select
+            id="cc-medio"
+            data-testid="cc-medio"
+            class="mt-1 min-h-11 w-full rounded-lg border border-slate-400 bg-white px-3 py-2.5 text-lg"
+            value={medio}
+            onchange={(ev) => elegirMedio(ev.currentTarget.value as MedioCC)}
+          >
+            {#each mediosVisibles as m (m.id)}
+              <option value={m.id}>{m.nombre}</option>
+            {/each}
+          </select>
+        </div>
+
+        {#if medio !== 'EFECTIVO'}
+          <div>
+            <label class="block text-base font-medium text-slate-700" for="cc-cuenta">Cuenta de cobro</label>
+            <select
+              id="cc-cuenta"
+              data-testid="cc-cuenta"
+              class="mt-1 min-h-11 w-full rounded-lg border border-slate-400 bg-white px-3 py-2.5 text-lg"
+              bind:value={cuentaIdStr}
+              onchange={() => (error = null)}
+            >
+              {#each cuentasDelMedio as c (c.id)}
+                <option value={String(c.id)}>{c.nombre}</option>
+              {/each}
+            </select>
+            <p class="mt-1 text-sm text-slate-600">Se anota a mano, sin consultar a Mercado Pago.</p>
+          </div>
+        {/if}
+
+        {#if medio === 'TARJETA'}
+          <div class="grid grid-cols-2 gap-3">
+            <label class="block text-sm font-medium text-slate-700">
+              Marca
+              <input class="mt-1 min-h-11 w-full rounded-lg border border-slate-400 px-3 py-2 text-base" bind:value={textoMarca} autocomplete="off" />
+            </label>
+            <label class="block text-sm font-medium text-slate-700">
+              Cuotas
+              <input class="mt-1 min-h-11 w-full rounded-lg border border-slate-400 px-3 py-2 text-base" bind:value={textoCuotas} inputmode="numeric" autocomplete="off" />
+            </label>
+            <label class="block text-sm font-medium text-slate-700">
+              Lote
+              <input class="mt-1 min-h-11 w-full rounded-lg border border-slate-400 px-3 py-2 text-base" bind:value={textoLote} autocomplete="off" />
+            </label>
+            <label class="block text-sm font-medium text-slate-700">
+              Cupón
+              <input class="mt-1 min-h-11 w-full rounded-lg border border-slate-400 px-3 py-2 text-base" bind:value={textoCupon} autocomplete="off" />
+            </label>
+          </div>
+        {/if}
+
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label class="block text-base font-medium text-slate-700" for="cc-monto">Monto a cobrar</label>
@@ -246,6 +361,7 @@
               spellcheck="false"
             />
           </div>
+          {#if medio === 'EFECTIVO'}
           <div>
             <label class="block text-base font-medium text-slate-700" for="cc-recibido">Efectivo recibido</label>
             <input
@@ -260,12 +376,15 @@
               placeholder="Exacto"
             />
           </div>
+          {/if}
         </div>
 
+        {#if medio === 'EFECTIVO'}
         <div class="flex items-baseline justify-between rounded-lg bg-slate-100 px-4 py-3">
           <span class="text-base font-medium text-slate-700">Vuelto</span>
           <span class="text-2xl font-extrabold text-slate-900" data-testid="cobro-cc-vuelto">{vueltoTexto}</span>
         </div>
+        {/if}
 
         <div>
           <label class="block text-sm font-medium text-slate-700" for="cc-nota">Nota (opcional)</label>
@@ -299,7 +418,7 @@
           disabled={enviando || cargando || deudores.length === 0}
           onclick={() => void confirmar()}
         >
-          {enviando ? 'Registrando…' : 'Confirmar cobro (Enter)'}
+          {enviando ? 'Registrando…' : 'Cobrar deuda (Enter)'}
         </button>
       {/if}
     </div>

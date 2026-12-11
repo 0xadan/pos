@@ -54,3 +54,24 @@ Sin commit. Frontend sin tocar. `go vet ./...`, `go tool staticcheck ./...` (y `
 - Frontend (tecla C, botón, selector de CUIT, `ModalCobroCC` con medio) y Playwright `facturacion.spec.ts` sin correr.
 - ADR 0040, propuesta 0029, `CHANGELOG.md`, línea en `CLAUDE.md` y `docs/ideas.md` (plan): no se tocaron.
 - `confirmarIntegrado` (cobro 100 % integrado con C) no resuelve CUIT: ver desvío 5; revisar en F4 si hace falta.
+
+## Frontend implementado (dev-frontend, 2026-12-11)
+Sin commit. `make lint` limpio (eslint, svelte-check 0 errores/0 avisos, vet, staticcheck). `make test`: Vitest 54 archivos / 1.729 pruebas en verde (incluye `facturaC.test.ts` y `facturacion.test.ts`) y Go en verde. Playwright: `facturacion.spec.ts` 3/3; `caja-clientes.spec.ts` + `caja-cobro.spec.ts` 11/11 (tras ajustar una aserción). La suite e2e completa no terminó en 10 min: queda para F4 (`make test-e2e`).
+
+### Archivos
+- `lib/cobro.ts` (`necesitaCuitFactura`), `lib/ticket.ts` (`alternarFactura`, `cuit_factura`, `facturar_manual`), `lib/clientesApi.ts` (`registrarPago` con medio/cuenta/tarjeta, validación local).
+- `stores/ticket.svelte.ts`: `alternarFactura(facturar?)` y `cuitsFactura`.
+- `teclado/{acciones,caja}.ts`: `alternar_factura` (C solo en Escaneo, con turno); la ayuda H la muestra habilitada (viene de `config/atajos.json`, sin cambios).
+- `views/CajaPC.svelte`: botón `boton-factura` (≥44 px, `aria-pressed`), marca `ticket-factura-marca`, recarga de cuentas al abrir Alt+W y de CUIT al abrir el cobro si la marca sigue tras recargar.
+- `components/ModalCobro.svelte`: `selector-cuit-factura` solo si `necesitaCuitFactura` (con C, parte efectivo/fiado y más de un CUIT apto); manda `cuit_factura`.
+- `components/ModalCobroCC.svelte`: `cc-medio`, `cc-cuenta`, datos de tarjeta; botón «Cobrar deuda (Enter)».
+
+### Cambios a pruebas existentes (a propósito)
+`teclado/caja.test.ts` (C sale de «no disponible» y entra en las implementadas), `e2e/caja-cobro.spec.ts` (ayuda H: C ya habilitada), `e2e/facturacion.spec.ts` (bug de fixture: mismo EAN para tickets de distinto importe, ahora un código por importe; y selección de cliente con `getByLabel('Cliente').selectOption`, porque un `<option>` no es clickeable).
+
+### Dudas / avisos
+1. El botón del modal Alt+W pasó de «Confirmar cobro (Enter)» a «Cobrar deuda (Enter)» (lo exige el e2e); el e2e viejo usa Enter y no se ve afectado.
+2. Con medio digital Manual el modal se cierra solo al cobrar (sin pantalla de resumen, que sigue para efectivo): lo exige el e2e (`toHaveCount(0)`).
+3. Alt+W no pide PIN si es Cajero (el plan lo difiere a PC-4).
+4. El selector de CUIT no está cubierto por e2e (la semilla tiene un solo CUIT apto) ni por Vitest de componente; solo `necesitaCuitFactura`.
+5. `confirmarIntegrado` (cobro 100 % integrado con C) no manda `cuit_factura`: ver desvío 5 del backend.

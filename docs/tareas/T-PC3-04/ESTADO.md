@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 a medias — backend implementado (Go en verde: 65 paquetes, vet/staticcheck ok); falta frontend |
-| Próximo paso | F3 frontend con dev-frontend (botón «Ticket / Factura» `boton-factura`, marca `ticket-factura-marca`, tecla C `alternar_factura` habilitada en ayuda H, selector de CUIT, `cc-medio`/`cc-cuenta` en Alt+W; pruebas Vitest `facturaC.test.ts`, `facturacion.test.ts` y e2e `facturacion.spec.ts` a correr). Luego F4 (revisor-alcance, verificador, fiscal, datos, pagos, dinero, caja, pruebas, seguridad; revisar aviso 4 de 03-implementacion: cobro 100 % integrado con C no crea la C), F5, F6 (ADR 0040, propuesta 0029, CHANGELOG, ayuda H, línea en CLAUDE.md), F7. Observación: actualizar encabezado «borrador v1» de 02-plan.md |
+| Fase actual | F3 completa (backend + frontend); sigue F4 |
+| Próximo paso | F4 con revisores (revisor-alcance, fiscal, datos, pagos, dinero, caja, pruebas, seguridad; revisar desvío 5: cobro 100 % integrado con C no crea la C; dudas 1–5 de «Frontend implementado» en 03-implementacion.md), correr `make test-e2e` completo (la suite no terminó en 10 min dentro del agente: correrlo en segundo plano), F5 verificador, F6 (ADR 0040, propuesta 0029, CHANGELOG, línea en CLAUDE.md), F7 cierre con Dueño delegado y merge. Actualizar encabezado «borrador v1» de 02-plan.md |
 | Plan aprobado | sí (Dueño delegado, 2.ª consulta, 2026-12-11) |
 | Commit base | eb173e746bf5c29207b7c8d867e92b5189ea0435 |
 | Etapa | PC-3 |
@@ -37,3 +37,4 @@
 | 2026-12-11 | Claude Code (autónomo) | Parada 1 | 1.ª consulta: delegado CAMBIOS (3) + abogado del diablo CAMBIOS (5 puntos: PV por comprobante, índice de C con WHERE para NC, fiado C sin PV, saldo inicial sin facturar, doble factura Alt+W Manual→T-PC3-11). Plan corregido; 2.ª consulta: APROBADO |
 | 2026-12-11 | Claude Code (autónomo) | F3 | qa-pruebas escribió tandas 1–3 (Go, Vitest, Playwright sin correr) con stubs mínimos; en rojo. Faltan pruebas HTTP de `PUT /api/caja/ticket/factura` y `POST /api/clientes/{id}/pagos` con medio (agregarlas al implementar). `contabilidad.Acciones()` debe incluir `COBRO_DIGITAL_MANUAL`. Commit parcial. Sigue dev-backend, luego dev-frontend |
 | 2026-12-11 | Claude Code (autónomo) | F3 backend | dev-backend: migración 0020, fiscal/contabilidad/pos/HTTP implementados; `go test ./...` 65 paquetes ok. Ver 03-implementacion.md «Backend implementado». Sigue frontend |
+| 2026-12-11 | Claude Code (autónomo) | F3 frontend | dev-frontend: botón/marca/tecla C, selector CUIT, Alt+W con medio. Vitest 1729 ok, lint ok, go ok; e2e facturacion 3/3, clientes+cobro 11/11; e2e completo pendiente |

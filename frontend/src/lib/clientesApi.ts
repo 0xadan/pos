@@ -396,11 +396,36 @@ export function crearClienteClientesApi(api: Api): ClienteClientesApi {
         }
       }
       const nota = normalizarOpcional(p.nota, 500, 'La nota no puede superar 500 caracteres.')
-      const r = await api.pedir<CobroCCJSON>('POST', `/api/clientes/${id}/pagos`, {
+      const medio = p.medio ?? 'EFECTIVO'
+      const cuerpo: Record<string, unknown> = {
         monto_centavos: p.montoCentavos,
         efectivo_recibido_centavos: recibido,
         nota,
-      })
+        medio,
+        cuenta_cobro_id: p.cuentaCobroId ?? null,
+      }
+      if (medio === 'EFECTIVO') {
+        if (p.cuentaCobroId !== undefined && p.cuentaCobroId !== null) {
+          throw new ErrorApi('datos_invalidos', 'El efectivo no lleva cuenta de cobro.', 0)
+        }
+      } else {
+        if (recibido !== null) throw new ErrorApi('datos_invalidos', 'Este medio no lleva efectivo recibido.', 0)
+        exigirEnteroEnRango(p.cuentaCobroId ?? 0, 1, Number.MAX_SAFE_INTEGER, 'Elegí una cuenta de cobro.')
+        if (medio === 'TARJETA') {
+          const marca = p.marcaTarjeta?.trim() ?? ''
+          const lote = p.lote?.trim() ?? ''
+          const cupon = p.cupon?.trim() ?? ''
+          if (marca === '') throw new ErrorApi('datos_invalidos', 'Ingresá la marca de la tarjeta.', 0)
+          exigirEnteroEnRango(p.cuotas ?? 0, 1, 999, 'Indicá la cantidad de cuotas (1 o más).')
+          if (lote === '') throw new ErrorApi('datos_invalidos', 'Ingresá el número de lote.', 0)
+          if (cupon === '') throw new ErrorApi('datos_invalidos', 'Ingresá el número de cupón.', 0)
+          cuerpo.marca_tarjeta = marca
+          cuerpo.cuotas = p.cuotas
+          cuerpo.lote = lote
+          cuerpo.cupon = cupon
+        }
+      }
+      const r = await api.pedir<CobroCCJSON>('POST', `/api/clientes/${id}/pagos`, cuerpo)
       return {
         cliente: mapearCliente(r.cliente),
         movimiento: mapearMovimiento(r.movimiento),

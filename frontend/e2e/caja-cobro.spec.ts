@@ -711,7 +711,9 @@ test('cobro: F11 @PC-1 HU-17 cancelar con motivo y vacío, ayuda H y medios 2/3/
     await expect(fila, accion).not.toContainText('Próximamente')
     await expect(fila, accion).not.toHaveAttribute('aria-disabled', 'true')
   }
-  await expect(ayuda.locator('[data-testid="ayuda-fila"][data-accion="alternar_factura"]')).toContainText('Desde PC-3')
+  // T-PC3-04 (cambio a propósito): C (alternar_factura) ya está habilitada.
+  await expect(ayuda.locator('[data-testid="ayuda-fila"][data-accion="alternar_factura"]')).not.toContainText('Desde PC-3')
+  await expect(ayuda.locator('[data-testid="ayuda-fila"][data-accion="alternar_factura"]')).not.toHaveAttribute('aria-disabled', 'true')
   await page.keyboard.press('Escape')
 })
 
