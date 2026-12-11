@@ -26,6 +26,10 @@ Marcas:
 
 Dependencias entre etapas: cada tarea supone hechas todas las anteriores de la lista.
 
+Al cerrar cada etapa se corre el flujo `cierre-etapa`: además de las pruebas, una auditoría del código entero (`auditor-etapa`), una jornada simulada (`cajero-simulado`) y una medición de rendimiento (`revisor-rendimiento`). Lo que encuentren se corrige antes de empezar la etapa siguiente.
+
+**Alcance congelado (2026-12-11):** hasta la puesta en marcha no se agregan requisitos; las ideas nuevas van a `docs/ideas.md`.
+
 Las intervenciones físicas y las operaciones con cuentas o servicios reales se dejan para una única validación al finalizar todo el proyecto. No bloquean el desarrollo, las pruebas automáticas ni el cierre de una etapa.
 
 ---
@@ -216,6 +220,12 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* CP-22 con Payway.
 - [ ] **T-PC6-09 Asistente IA: borradores.** Etiquetas en la cola, ofertas en borrador, carteles, compra «a revisar» desde la foto de una boleta y lista de reposición, siempre confirmados por el Dueño (RF-83, RN-24). Va antes de T-PC6-08 y depende de T-PC5-01 a 03, T-PC5-09, T-PC6-01 y T-PC6-02.
   *Acepta:* CP-54 y el escenario `@PC-6` de HU-23.
+- [ ] **T-PC6-10 Repetición de una jornada real.** Prueba automática que reproduce contra el POS las 59 ventas de los exportes de StarPOS de `testdata/starpos/` (cabecera, detalle y pie; doc 1.6): abre turno, carga cada venta con sus líneas y su medio (digitales en modo Manual, «Vale Ofertas» como «Otro»), hace el arqueo y el Cierre Z. No agrega funciones al sistema: solo pruebas y datos de prueba. *(Agregada el 2026-12-11 por decisión del Dueño: reemplaza con pruebas lo que se pueda del piloto.)*
+  *Acepta:* el total de cada venta y el total por medio coinciden al centavo con los exportes; el efectivo esperado del cierre coincide con RN-22; corre dentro de `make test` en la PC de desarrollo. Los `VENTAS_*.csv` son ventas reales y no se versionan (`.gitignore`): donde no están (CI), la prueba se saltea con un aviso claro y corre una versión reducida con ventas inventadas del mismo formato.
+- [ ] **T-PC6-11 Pruebas de fallas.** Pruebas de integración que cortan el proceso (`kill -9`) a mitad de una venta, de un cobro abierto y de la entrega del outbox, y simulan disco lleno, base bloqueada y reloj corrido; restauración automática de un backup en una carpeta limpia. Si aparece un error, se corrige en esta tarea con su prueba (RNF-11, RNF-13, RNF-14, RN-07, RN-10, RN-12). No agrega funciones.
+  *Acepta:* después de cada corte no hay venta a medio confirmar, ningún pago ni comprobante duplicado y el outbox entrega lo pendiente una sola vez en su efecto; el backup restaurado abre y sus totales coinciden con el original.
+- [ ] **T-PC6-12 Diagnóstico para la puesta en marcha.** Comando `pos-server diagnostico` que en la PC del local revisa y deja un informe de texto, sin secretos: impresora y regla `udev` (sin imprimir, salvo que se pida la página de prueba), CUPS sin tomar la impresora, permisos de `/var/lib/pos`, NTP y zona horaria, espacio en disco, RAM del backend con 4.000 productos y un ticket de 50 ítems, tiempos de búsqueda y de escritura en el disco, y último backup (RNF-01, RNF-02, RNF-04, RNF-05, RNF-15, sección 13). Solo lee: no cambia nada del sistema.
+  *Acepta:* con adaptadores falsos y carpetas temporales, el informe marca ✅/❌ cada punto y una prueba cubre cada ❌ posible; ningún secreto aparece en el informe.
 - [ ] **T-PC6-08 Revisión final.** Todos los RF de la fase PC cerrados y todos los escenarios `@PC-1` a `@PC-6` en verde. **Versión PC completa.**
   *Acepta:* criterio de PC-6 (doc sección 9).
 
@@ -249,7 +259,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
 Después de cerrar las tareas técnicas y Android, hacer una sola sesión de puesta en marcha real:
 
 - Restablecer y verificar un backup en otra PC.
-- Instalar y actualizar en la PC del local.
+- Instalar y actualizar en la PC del local, y correr `pos-server diagnostico` (T-PC6-12): el informe cubre RAM, disco, impresora, reloj y tiempos de búsqueda.
 - Medir RAM y verificar teclado, lecturas, pantalla táctil y tiempos de búsqueda.
 - Probar impresora, cajón, balanza y etiquetas en hardware real.
 - Cargar certificados reales y completar homologación y producción fiscal.

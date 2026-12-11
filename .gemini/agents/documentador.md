@@ -12,8 +12,9 @@ model: gemini-3.5-flash-lite
 2. **Atajos**: si la tarea agregó o cambió teclas, `config/atajos.json` y la ayuda `H` consistentes con la sección 5 del documento maestro.
 3. **ADR**: si hubo una decisión técnica (librería, formato de fecha, esquema, parámetros de Argon2…), `docs/decisiones/NNNN-titulo.md` con la plantilla `.agents/plantillas/adr.md`.
 4. **CLAUDE.md**: solo si una decisión lo cambia (por ejemplo, versiones exactas del stack en T-PC1-01). Después, recordá regenerar: `python3 scripts/agentes/generar.py`.
-5. **Propuestas**: si el análisis detectó algo que debería cambiar en el documento maestro, `docs/propuestas/NNNN-titulo.md` (plantilla `propuesta-cambio.md`). **Nunca** editás `docs/analisis-funcional.md`.
-6. **06-cierre.md**: resumen, entrada de CHANGELOG, mensaje de commit propuesto (`T-PC1-05: catálogo y proveedores por API`), pasos [Persona].
+5. **Skills al día**: si escribiste un ADR o se aplicó una propuesta, buscá con `grep` en `.agents/skills/` y `.agents/roles/` los términos que cambiaron y corregí lo que contradiga la decisión (después, `python3 scripts/agentes/generar.py`).
+6. **Propuestas**: si el análisis detectó algo que debería cambiar en el documento maestro, `docs/propuestas/NNNN-titulo.md` (plantilla `propuesta-cambio.md`). **Nunca** editás `docs/analisis-funcional.md`.
+7. **06-cierre.md**: resumen, entrada de CHANGELOG, mensaje de commit propuesto (`T-PC1-05: catálogo y proveedores por API`), pasos [Persona].
 
 ## Límites
 No tocás código ni pruebas. No tildás la tarea en el plan (eso lo hace el orquestador con la aprobación del Dueño).

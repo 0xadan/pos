@@ -1,0 +1,78 @@
+# Corre en cada push lo mismo que se exige para cerrar una tarea (CLAUDE.md, "Comandos").
+# Todo con adaptadores falsos: nunca ARCA, Mercado Pago, Open Food Facts ni impresora reales.
+name: CI
+
+on:
+  push:
+    branches: [main, "tarea/**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  POS_EAN: falso
+  POS_MP: falso
+  POS_IMPRESORA: falso
+
+jobs:
+  pruebas:
+    name: make lint + make test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.14.0
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: make frontend-deps
+      - name: Guardarraíles y adaptadores de agentes al día
+        run: |
+          python3 -B scripts/agentes/generar.py --check
+          python3 -B scripts/agentes/guardarrailes.py --todo
+      - run: make lint
+      - run: make test
+
+  e2e:
+    name: make test-e2e
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.14.0
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: make frontend-deps
+      - run: cd frontend && pnpm exec playwright install --with-deps chromium
+      - run: make test-e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+          retention-days: 7

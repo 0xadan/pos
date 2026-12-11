@@ -14,6 +14,11 @@ Regla de oro: **no empezar una etapa hasta cerrar el criterio de la anterior.**
 2. `python3 scripts/agentes/estado.py --etapa $ARGUMENTS`: ¿todas las tareas tildadas? ¿alguna `cerrada salvo [Persona]`?
 3. `python3 scripts/agentes/trazabilidad.py --etapa $ARGUMENTS`: RF y CP de la etapa sin prueba.
 4. `make test`, `make lint`, `make test-e2e`.
-5. Separá lo que se verifica con pruebas de lo que solo puede verificar el Dueño (por ejemplo, "una semana registrando todas las ventas").
-6. Escribí `docs/tareas/CIERRE-$ARGUMENTS.md` con el resultado y mostrá: ✅ cumplido / ❌ falta, con la lista.
-7. Si todo está ✅ salvo lo del Dueño, preguntale por eso. No declares cerrada la etapa sin su confirmación.
+5. **Auditoría de la etapa** (en paralelo, los tres son de solo lectura):
+   - `auditor-etapa` → `docs/tareas/AUDITORIA-$ARGUMENTS.md`.
+   - `cajero-simulado` → recorridos de jornada, errores del cajero, cortes y uso solo con mouse o táctil.
+   - `revisor-rendimiento` → medidas contra RNF-01 y RNF-02 con la CPU limitada.
+6. Cada hallazgo `BLOQUEANTE` o `IMPORTANTE` se corrige con el flujo `corregir` (prueba que falla primero) antes de cerrar la etapa; los `MENOR` quedan en la auditoría y las sugerencias sin regla en el maestro van a `docs/ideas.md`.
+7. Separá lo que se verifica con pruebas de lo que solo puede verificar el Dueño (por ejemplo, "una semana registrando todas las ventas"). Por decisión del Dueño (plan, "Validación física final"), lo físico y lo que usa servicios reales **no bloquea** la etapa: se lista en `CIERRE-$ARGUMENTS.md` → "Para la validación final".
+8. Escribí `docs/tareas/CIERRE-$ARGUMENTS.md` con el resultado y mostrá: ✅ cumplido / ❌ falta, con la lista.
+9. Con todo ✅: `git tag -a etapa-$ARGUMENTS -m "Cierre de $ARGUMENTS"` (minúsculas en el nombre: `etapa-pc-2`). No declares cerrada la etapa sin la confirmación del Dueño (en modo autónomo, del Dueño delegado).

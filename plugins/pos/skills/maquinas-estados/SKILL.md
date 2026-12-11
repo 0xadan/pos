@@ -1,6 +1,6 @@
 ---
 name: maquinas-estados
-description: Las tres máquinas de estados explícitas del POS (venta, intento de cobro y comprobante fiscal, documento maestro 7.4) como tablas de transición en Go, con actualización controlada en SQLite, invariantes y pruebas exhaustivas de transiciones válidas e inválidas. Usala al tocar estados de ventas, cobros o comprobantes.
+description: Las cuatro máquinas de estados explícitas del POS (venta, intento de cobro, comprobante fiscal y cobro recibido, documento maestro 7.4) como tablas de transición en Go, con actualización controlada en SQLite, invariantes y pruebas exhaustivas de transiciones válidas e inválidas. Usala al tocar estados de ventas, cobros, comprobantes o cobros recibidos.
 ---
 
 # Máquinas de estados (documento maestro 7.4)
@@ -15,7 +15,7 @@ description: Las tres máquinas de estados explícitas del POS (venta, intento d
 | `Pausada` | `Q` y retomar | `EnCurso` |
 | `EnCurso` | `F11` (motivo si tiene ítems) | `Cancelada` |
 | `EnCurso` | cobro QR/Point/Transferencia **integrados** | `EsperandoPago` |
-| `EsperandoPago` | intento vencido, cancelado o rechazado | `EnCurso` |
+| `EsperandoPago` | intento vencido, cancelado, rechazado o sin respuesta (pasa a Manual) | `EnCurso` |
 | `EsperandoPago` | todos los pagos aprobados (uso único) | `Confirmada` |
 | `EnCurso` | efectivo, fiado o medios en modo Manual | `Confirmada` |
 | `Confirmada` | devolución parcial | `DevueltaParcial` |
@@ -34,6 +34,8 @@ Invariantes:
 | :--- | :--- | :--- |
 | (nuevo) | — | `Creado` |
 | `Creado` | orden creada / enviada a la terminal | `EsperandoPago` |
+| `Creado` | MP rechaza la orden | `Rechazado` |
+| `Creado` | sin respuesta al crear | `Timeout` |
 | `EsperandoPago` | `processed` / terminal aprueba / transferencia elegida | `Aprobado` |
 | `EsperandoPago` | pago rechazado | `Rechazado` |
 | `EsperandoPago` | `expiration_time` | `Vencido` |
@@ -54,6 +56,18 @@ Invariantes:
 | `ConNCParcial` | otra NC parcial | `ConNCParcial` |
 | `FacturadaCAE` | NC total | `AnuladaConNC` |
 | `ConNCParcial` | NC por el resto | `AnuladaConNC` |
+
+## Cobro recibido (RN-23, propuesta 0017)
+| Desde | Evento | Hacia |
+| :--- | :--- | :--- |
+| (nuevo) | entra una transferencia sin venta | `Recibido` |
+| `Recibido` | automático o a mano | `AFacturar` |
+| `Recibido` | no cumple RN-23 | `ARevisar` |
+| `Recibido` | lo marca el Dueño | `NoEsVenta` |
+| `ARevisar` | el Dueño lo resuelve | `AFacturar` o `NoEsVenta` |
+| `NoEsVenta` | el Dueño lo reabre | `ARevisar` |
+
+Esta tabla resume lo principal: antes de tocar estos estados, leé el diagrama completo de 7.4 (la facturación automática llega en T-PC3-11).
 
 ## Patrón en Go
 ```go

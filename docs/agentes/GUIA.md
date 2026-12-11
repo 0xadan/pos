@@ -150,6 +150,10 @@ Invocación: Claude Code `/pos:<nombre>` · Antigravity `/pos-<nombre>` · Codex
 | `revisor-seguridad` | — | F4 | hay secretos, PIN, logs, config, instalación |
 | `revisor-caja` | — | F4 | hay teclado, lector, atajos, mensajes |
 | `revisor-alcance` | — | F4 | siempre |
+| `revisor-pruebas` | — | F4 | la tarea es de riesgo alto (dinero, cobros, fiscal, estados, outbox, migraciones) |
+| `revisor-rendimiento` | — | F4 / cierre de etapa | hay búsqueda, informes o cambios en la pantalla de caja |
+| `auditor-etapa` | — | cierre de etapa | se cierra una etapa (mira el código entero) |
+| `cajero-simulado` | — | cierre de etapa | se cierra una etapa o antes de instalar |
 | `verificador` | — | F5 | siempre |
 | `documentador` | docs | F6 | siempre |
 

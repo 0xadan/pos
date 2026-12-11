@@ -10,6 +10,8 @@ argument-hint: "<qué habría que cambiar y por qué>"
 
 **Nunca edites `docs/analisis-funcional.md`.**
 
+**Alcance congelado (2026-12-11):** hasta que el sistema esté vendiendo en el local, las propuestas solo corrigen o aclaran lo que ya está en el documento. Si el pedido es una función nueva, anotala en `docs/ideas.md` (una línea: fecha, idea, quién la pidió) y avisá que queda para después de la puesta en marcha; no escribas la propuesta salvo que el Dueño diga expresamente que la quiere ahora.
+
 1. Ubicá la sección exacta (ID o número) y copiá el texto actual (solo lo necesario).
 2. Escribí `docs/propuestas/NNNN-<tema>.md` con `.agents/plantillas/propuesta-cambio.md`: motivo, texto actual, texto propuesto, impacto (RF, CP, tareas, código ya hecho), alternativas.
 3. **🛑 Mostrá la propuesta en 5–10 líneas y preguntá si la aprueba.**

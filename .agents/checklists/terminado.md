@@ -10,6 +10,7 @@ Cada punto con evidencia (archivo, prueba o salida de comando). "N/A" con motivo
 ## Pruebas
 - [ ] Pruebas del dominio (de tabla).
 - [ ] Si toca un sistema externo: pruebas con su adaptador falso (ARCA, MP, terminal, balanza, impresora, LLM, Drive).
+- [ ] En tareas de riesgo alto: `revisor-pruebas` sin mutaciones sobrevivientes en dinero, idempotencia o fiscal.
 - [ ] `make test` en verde.
 - [ ] `make lint` en verde.
 - [ ] `make test-e2e` en verde si toca la caja (desde T-PC1-08).
@@ -30,5 +31,6 @@ Cada punto con evidencia (archivo, prueba o salida de comando). "N/A" con motivo
 - [ ] Atajos y ayuda `H` actualizados si hay teclas nuevas (las de etapas posteriores, deshabilitadas).
 - [ ] `CHANGELOG.md` con la entrada de la tarea.
 - [ ] ADR si hubo decisión técnica; `CLAUDE.md` actualizado si la decisión lo cambia (y adaptadores regenerados).
+- [ ] Ninguna skill ni rol de `.agents/` contradice el ADR o la propuesta de esta tarea.
 - [ ] Documento maestro sin cambios (o cambio aprobado por el Dueño, en commit aparte).
 - [ ] Registro `docs/tareas/<ID>/` completo.

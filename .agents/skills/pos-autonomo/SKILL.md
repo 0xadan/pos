@@ -36,6 +36,12 @@ Seguí el flujo `tarea` (`.agents/ORQUESTADOR.md`, F0 a F7) en **modo A**, con e
   - `CAMBIOS` → aplicalos (nuevo arquitecto o vuelta a F3) y volvé a consultar. Máximo 2 vueltas por parada; a la tercera → `PARAR`.
   - `PARAR` → paso 5.
 - **Motivo A (falta información en el maestro):** pedile al Dueño delegado que elija. Él toma la opción más conservadora y compatible con el maestro, sin ampliar el alcance. Anotala en `ESTADO.md` → "Decisiones tomadas en la tarea" con la marca `(Dueño delegado)` y en `AUTONOMO.md` → "Para revisar". Si la única salida es cambiar el maestro → motivo G.
+- **Riesgo alto** (definición en `.agents/ORQUESTADOR.md` §6: dinero, cobros, fiscal, estados, outbox, migraciones, cripto). No se frena, pero se mira dos veces:
+  - En la Parada 1, además del Dueño delegado, lanzá un segundo subagente `general-purpose` con `model: "fable"` como **abogado del diablo**: lee solo `01-analisis.md`, `02-plan.md` y las secciones del maestro citadas, y tiene que buscar la forma en que ese plan pierde dinero, duplica un cobro o una factura, o rompe una regla de `CLAUDE.md`. Si encuentra una concreta (con el ID de la regla), cuenta como `CAMBIOS`.
+  - En F4 participa siempre `revisor-pruebas`.
+  - Al cerrar, anotá la tarea en `AUTONOMO.md` → "Para revisar" con la marca `riesgo alto` y, en una línea, qué decidió el Dueño delegado.
+- **Fin de etapa:** cuando la tarea cerrada es la última de su etapa, la iteración siguiente corre el flujo `cierre-etapa` (con el Dueño delegado en lugar del Dueño) antes de empezar la etapa nueva. Los hallazgos `BLOQUEANTE` e `IMPORTANTE` de la auditoría se corrigen con el flujo `corregir`, una corrección por iteración, con commits `T-<etapa>-NN` de la tarea que originó el problema.
+- **Ideas nuevas:** no se proponen requisitos nuevos (alcance congelado, `.agents/ORQUESTADOR.md` §8): se anotan en `docs/ideas.md`.
 - **Motivos B, D, E, F y G** (sección 8 del orquestador) → paso 5. Para G, antes escribí la propuesta en `docs/propuestas/` (flujo `proponer-cambio`).
 - **Pasos `[Persona]`:** hacé todo lo automatizable, cerrá como `cerrada salvo [Persona]` (sin tildar) y anotá en `AUTONOMO.md` → "Para el Dueño" qué tiene que hacer y cómo (flujo `persona`).
 - **Cierre (F7), con `APROBADO`:**

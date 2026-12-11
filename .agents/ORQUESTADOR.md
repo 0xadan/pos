@@ -39,8 +39,12 @@ Las definiciones completas están en `.agents/roles/<rol>.md`. Cada herramienta 
 | `revisor-seguridad` | no | F4 | Secretos, cifrado, PIN, logs, auditoría RN-21, red. |
 | `revisor-caja` | no | F4 | Teclado, modos, lector, atajos, ayuda `H`, offline, mensajes. |
 | `revisor-alcance` | no | F4 | Que se hizo lo pedido y nada más; etiquetas de etapa; documento maestro. |
+| `revisor-pruebas` | no | F4 | Que las pruebas fallen de verdad si el código se rompe; mutación a mano en tareas de riesgo alto. |
+| `revisor-rendimiento` | no | F4 / cierre de etapa | RNF-01 y RNF-02 pensando en la PC del local. |
 | `verificador` | no | F5 | Corre `make test`/`lint`/`test-e2e`, guardarraíles y la definición de terminado. |
 | `documentador` | docs | F6 | `CHANGELOG`, ayuda de atajos, ADR, propuestas, registro de cierre. |
+| `auditor-etapa` | no | cierre de etapa | Mira el código entero: duplicación, código muerto, desvíos de arquitectura, skills contra ADR. |
+| `cajero-simulado` | no | cierre de etapa | Usa la caja como un cajero apurado con Playwright y adaptadores falsos; busca errores de uso. |
 
 ---
 
@@ -155,6 +159,7 @@ Si algo falla → volver a F3 (cuenta como ronda de F4).
 - Entrada en `CHANGELOG.md` (sección "Sin publicar") con el ID de la tarea.
 - Ayuda `H` / `config/atajos.json` si la tarea agrega teclas (las de etapas posteriores, deshabilitadas).
 - ADR en `docs/decisiones/NNNN-*.md` si hubo una decisión técnica. Si la decisión cambia algo de `CLAUDE.md`, actualizar `CLAUDE.md` (eso sí está permitido) y regenerar adaptadores (`python3 scripts/agentes/generar.py`).
+- **Skills al día:** si hubo ADR o propuesta aplicada, buscar en `.agents/skills/` y `.agents/roles/` lo que la contradiga (`grep` por los términos que cambiaron) y corregirlo en el mismo cierre. Una skill vieja hace que la próxima tarea arranque mal.
 - Propuestas al documento maestro en `docs/propuestas/` (nunca editarlo).
 - `06-cierre.md` con el mensaje de commit propuesto.
 
@@ -187,6 +192,12 @@ Con el "sí":
 | `revisor-fiscal` | `internal/fiscal` | ARCA, CAE, comprobante, CUIT, NC, `CondicionIVAReceptorId` |
 | `revisor-seguridad` | `internal/shared` (cripto, usuarios, logs, config), `cmd/server`, `scripts/` | secreto, token, clave, PIN, Argon2, AES, `slog`, `Listen`, auditoría |
 | `revisor-caja` | `frontend/src/teclado`, vistas de caja, `config/atajos.json` | atajos, modo, lector, modal, sonido, mensajes al usuario |
+| `revisor-pruebas` | `internal/shared/dinero`, `internal/pagos`, `internal/fiscal`, cobro y estados en `internal/pos`, outbox, `backend/migrations/` | tarea de **riesgo alto** (ver abajo) |
+| `revisor-rendimiento` | búsqueda del catálogo, consultas de informes, vista principal de caja | `SELECT` nuevo sobre tablas de registro, búsqueda, listados |
+
+**Riesgo alto:** una tarea es de riesgo alto si toca dinero (`shared/dinero`, cálculos de cobro), cobros o pagos, fiscal, máquinas de estados, outbox, migraciones, cripto o secretos. En esas tareas `revisor-pruebas` participa siempre y el modo autónomo pide una segunda mirada (flujo `autonomo`). Se anota `Riesgo: alto` en `ESTADO.md` al terminar F2.
+
+`auditor-etapa`, `cajero-simulado` y `revisor-rendimiento` corren juntos **una vez por etapa**, en el flujo `cierre-etapa`: no frenan cada tarea.
 
 Ante la duda, se incluye el revisor: una revisión de más es barata; un error de dinero o fiscal no.
 
@@ -225,6 +236,8 @@ Además de las dos paradas obligatorias, el orquestador para y pregunta cuando:
 - **E.** Una prueba pediría ARCA producción, credenciales reales de MP o la impresora real.
 - **F.** Una operación destructiva: borrar archivos, `git reset`/`checkout` que pierde cambios, editar una migración ya aplicada, tocar datos de `/var/lib/pos`.
 - **G.** Hay que cambiar el documento maestro (se escribe la propuesta y se espera).
+
+**Alcance congelado (decisión del Dueño, 2026-12-11):** hasta que el sistema esté instalado y vendiendo en el local no se suman requisitos nuevos al documento maestro. Una idea nueva (del Dueño o de un agente) se anota en `docs/ideas.md` con una línea y se sigue con el plan. Las propuestas solo corrigen o aclaran lo que ya está (huecos, contradicciones, columnas que faltan).
 
 Al parar: actualizar `ESTADO.md` (fase, motivo, pregunta exacta) y hacer **una** pregunta clara, con opciones si se puede.
 
