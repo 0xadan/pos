@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F4 — revisión (tanda 3 en verde, F3 completa) |
-| Próximo paso | F4: revisores alcance, fiscal, datos, pagos, caja, dinero, pruebas (riesgo alto), seguridad; luego F5 verificación (make test, lint, test-e2e), F6 docs (ADR 0041, propuesta 0030, CLAUDE.md Red, CHANGELOG), F7 cierre con Dueño delegado |
+| Fase actual | F4 — revisión ronda 1 lanzada (8 revisores en paralelo: alcance, fiscal, datos, pagos, caja, dinero, pruebas, seguridad) |
+| Próximo paso | Si no existe 04-revision.md, relanzar los revisores; consolidar hallazgos en 04-revision.md, corregir BLOQUEANTE/IMPORTANTE (máx. 2 rondas). Después F4 original: revisores alcance, fiscal, datos, pagos, caja, dinero, pruebas (riesgo alto), seguridad; luego F5 verificación (make test, lint, test-e2e), F6 docs (ADR 0041, propuesta 0030, CLAUDE.md Red, CHANGELOG), F7 cierre con Dueño delegado |
 | Plan aprobado | sí (Dueño delegado, 3.ª consulta; abogado: menores incorporados) |
 | Commit base | 8afc8a706e6cb0323f583d104187e53075a63f5a |
 | Etapa | PC-3 |
@@ -22,3 +22,4 @@
 | 2026-12-11 | Claude Code (autónomo) | F0 | Inicio |
 | 2026-12-11 | Claude Code (autónomo) | F1-F2 | 01-analisis.md y 02-plan.md escritos; consultados Dueño delegado (fable) y abogado del diablo |
 | 2026-12-11 | Claude Code (autónomo) | F3 | Tanda 3 en verde (Vitest 83, e2e validacion-cobro 5/5, lint). Sigue F4 |
+| 2026-12-11 | Claude Code (autónomo) | F4 | Ronda 1: 8 revisores lanzados en segundo plano; falta consolidar en 04-revision.md |

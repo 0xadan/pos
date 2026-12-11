@@ -70,7 +70,7 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 - Nota: `Límite` del archivo es T-PC3-10 y manda sobre el T-PC3-11 del lanzador (paso 0.2). No correr e2e mientras haya servidores ajenos en 7171/7272.
 
 ## Iteración en curso
-- T-PC3-05 en curso en la rama `tarea/T-PC3-05`: plan v3 APROBADO por el Dueño delegado (3.ª consulta; riesgo alto). Backend F3 completo (tandas 1, 2a, 2b en verde). F3 completa (tanda 3 en verde). Sigue F4-F7. Ver `ESTADO.md` y `03-implementacion.md` de la tarea. Pendiente en F6: ADR 0041, propuesta 0030, CLAUDE.md (Red), CHANGELOG.
+- T-PC3-05 en curso en la rama `tarea/T-PC3-05`: plan v3 APROBADO por el Dueño delegado (3.ª consulta; riesgo alto). Backend F3 completo (tandas 1, 2a, 2b en verde). F3 completa (tanda 3 en verde). F4 ronda 1 lanzada (8 revisores); sigue consolidar 04-revision.md, F5-F7. Ver `ESTADO.md` y `03-implementacion.md` de la tarea. Pendiente en F6: ADR 0041, propuesta 0030, CLAUDE.md (Red), CHANGELOG.
 
 ## Resumen
 - (se completa al terminar el loop)
