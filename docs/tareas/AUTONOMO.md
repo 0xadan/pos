@@ -16,6 +16,8 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 
 - **T-PC2-08 (opcional):** corrida real de 50 cobros QR con tu token de Mercado Pago; guía y consulta SQL en `docs/tareas/T-PC2-08/persona.md`. PC-2 no se marca terminada sin tu OK.
 
+- **Cierre de PC-2:** lo aprobó el Dueño delegado; falta tu OK. Pendiente tuyo para la validación final: ver `docs/tareas/CIERRE-PC-2.md`.
+
 ## Para revisar (decisiones del Dueño delegado)
 - **T-PC2-07 — riesgo alto.** El Dueño delegado aprobó el plan en la 3.ª consulta (el abogado del diablo lo hizo cambiar dos veces) y el cierre. Decisiones que tomó en tu lugar (detalle en `docs/tareas/T-PC2-07/ESTADO.md` y ADR 0035):
   - **RN-23.3 al pie de la letra:** una transferencia confirmada a mano que después aparece en Mercado Pago se vincula a la venta (un solo `PAGO` con su ID) y el cobro queda **"A revisar · vinculado a la venta N"**, visible, no oculto. Con 2 o más candidatos iguales no se vincula: quedan "A revisar".
@@ -26,6 +28,7 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
   - **Ventana para vincular (RN-03):** va desde que se abrió el cobro (menos el margen) hasta el cierre de la venta más el margen; es una lectura amplia, aceptada porque el resultado siempre queda "A revisar".
   - Menores anotados sin cambio: con dos tarjetas manuales el renglón de recargo describe las cuotas de la primera; consultas sin índice a medir en T-PC2-08 (un índice exigiría migración).
 - **T-PC2-08 — riesgo alto.** Aprobada por el Dueño delegado (plan y cierre). Decidió: serie de 50 con MP falso y reloj falso; la medición pedía índice → migración `0017_indices_intento_cobro.sql` (ADR 0036) con `CAST(... AS TEXT)` en dos consultas (corrige comparar número JSON contra texto de `id_externo`). Con 10.000 filas pendientes sintéticas `cobrosSinVinculo` 108 s → 65 ms y `pagosPendientes` 83 ms quedan sobre 50 ms por devolver miles de filas: aceptado; `revisor-rendimiento` lo mide en el HDD del local al cerrar PC-2 (si molesta: paginar). Ideas anotadas en `docs/ideas.md`: 429 que no sobrevive al reinicio, transferencia duplicada, reintento con la misma `X-Idempotency-Key`.
+- **Cierre de PC-2 (Dueño delegado):** H9, I1 e I2 son IMPORTANTES diferidos a `docs/ideas.md`, no corregidos (se aparta del paso 6 del flujo por decisión del delegado). Detalle en `docs/tareas/CIERRE-PC-2.md`.
 - **Fuera de la tarea:** `TestServicio_PollerCobros_IntervaloYDespertar` (`pagos/servicio`) da carrera de datos con `go test -race`; ya pasaba antes de T-PC2-07. `make test` no usa `-race`. Queda para el cierre de PC-2.
 
 ## Bitácora
@@ -52,7 +55,7 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
      - ~~4b~~ HECHO (merge de `corregir/pc-2-6`; prueba nueva `TestPointPasadoManual_VentaVaciadaYCancelada_ProcessedTardio_D1`, pasó sin tocar código). Point «pasado a mano» + Supr/F11: NO se bloquea nada (ADR 0035 dec. 5 y 9). Solo agregar prueba de integración en `pos/servicio`: Point pasado a mano, venta vaciada y cancelada, llega `processed` tardío → D1 con auditoría y aviso, y el poller cancela la orden. Tocar código solo si falla; si exigiera estado nuevo → PARAR + propuesta. Rama `corregir/pc-2-6`.
      - ~~4c~~ HECHO (rama `corregir/pc-2-7`, botón `boton-buscar-nombre` + e2e táctil; caja-busqueda 21/21, caja-modos y teclas 22/22, lint ok). Original: Búsqueda por nombre sin teclado: botón visible «Buscar por nombre» (≥ 44 px) junto al campo Código, que abra el `PanelBusqueda` existente (`abrirBusqueda` en `CajaPC.svelte`, modo `nombre`); sin atajos nuevos; prueba e2e táctil. Escribir nombre en «Código»+Enter sin aviso → `docs/ideas.md`. Rama `corregir/pc-2-7`.
   5. ~~H9 y menores del cajero registrados en `docs/ideas.md`~~ HECHO (2026-12-11).
-  6. **SIGUE ESTO (paso 6, próxima iteración).**
+  6. ~~paso 6~~ HECHO (tag `etapa-pc-2`; e2e 175/175). Próxima iteración: primera tarea de PC-3 (ver plan, respetando el límite). Avance: `revisor-rendimiento` HECHO → `docs/tareas/RENDIMIENTO-PC-2.md` (0 bloqueantes; I1 `pagosPendientes` 11 ms con 20.000 pagos y I2 `cobrosSinVinculo` 9,9 ms con 10.000, ambos en el poller de 30–60 s, fuera del camino de caja; sin HDD). `make test-e2e` lanzado en segundo plano con salida en `/tmp/e2e-pc2.log` (si la sesión se cortó, relanzarlo). Falta: resultado e2e, `CIERRE-PC-2.md`, consulta al Dueño delegado (I1/I2: proponer diferir a `docs/ideas.md` o índice parcial en migración), tag `etapa-pc-2`.
   (H9: **DIFERIDO** a `docs/ideas.md` (decisión del Dueño delegado). Anotar allí la condición: la primera tarea de PC-3 que toque `ModalCobro`/`CajaPC` pone su lógica nueva en `lib/` o `stores/` con Vitest. Los menores del cajero (botones <44 px, textos, scroll 1366×768) también van a `docs/ideas.md`.)
   (Detalle del paso 6: `make test-e2e` completo en segundo plano, sin servidores en 7171/7272): `revisor-rendimiento` (sin otra carga; medir también `pagosPendientes`/`cobrosSinVinculo` en HDD), `make test-e2e`, `CIERRE-PC-2.md`, consulta al Dueño delegado y tag `etapa-pc-2`.
 - Nota: `Límite` del archivo es T-PC3-10 y manda sobre el T-PC3-11 del lanzador (paso 0.2). No correr e2e mientras haya servidores ajenos en 7171/7272.
@@ -63,3 +66,4 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 ## Bloqueadas
 | Tarea | Motivo | Rama |
 | :--- | :--- | :--- |
+
