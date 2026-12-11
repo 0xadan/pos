@@ -43,3 +43,30 @@ Archivo: `backend/migrations/0019_comprobante_fiscal.sql` (sin tocar migraciones
 - El plan decía "exactamente uno de venta/cobro"; se implementó el CHECK de v2.1 (el de las pruebas).
 - `INSERT` solo en `PendienteCAE` (trigger), no pedido explícitamente por el plan; las pruebas lo suponen.
 - `ConNCParcial -> ConNCParcial` no es transición de estado (no cambia), por eso el trigger no la menciona.
+
+## Tanda T2 — pruebas: dominio y adaptadores WSFE (rojo)
+Solo pruebas (sin stubs: no compilan hasta que el dev cree los símbolos; el contrato está en el encabezado de cada archivo).
+| Archivo / prueba | Cubre | Rojo por |
+| :--- | :--- | :--- |
+| `dominio/emision_test.go`: `Comprobante_SerieYSolicitud`, `EstadoComprobante_PuedePasarA` (6x6), `MismoContenido`, `DecidirTrasConsulta`, `DecidirTrasRechazo` (v2.1.3), `ErroresEmision_CodigoFijo` | RN-10, RN-11, CP-24, 7.4 | `undefined: Comprobante` etc. |
+| `dominio/wsfe_test.go`: `RechazoARCA_MensajeFijo` | deuda T-PC3-02 | compila con lo anterior; hoy `Error()` trae el texto de ARCA |
+| `adaptadores/wsfe/cliente_test.go`: `Cliente_XMLEnRechazoEIncierto` | RN-10, RNF-04 | `RequestXML = ""` (falla en aserción) |
+| idem: `Cliente_ReusaHTTPClient` | deuda T-PC3-02 | **hoy pasa** (el pool de `DefaultTransport` ya reusa la conexión); queda como guarda contra regresión |
+| `adaptadores/falso/wsfe_test.go`: `EmitirPorFuera`, `AlterarEmitido`, `PerderRespuestaVeces` | RN-10, CP-24 | `undefined: EmitirPorFuera` |
+
+Decisiones para el dev: `Decision` = {Adoptar, Reenviar, Incierto, Conflicto, RechazoReal}; con `Intentos>0`, existe con otro contenido tras rechazo es `Incierto` (literal v2.1.3); `Comprobante.Numero 0` = sin número; `CondicionIVAReceptor 0` → 5.
+
+## Tanda T2 — código: dominio y adaptadores WSFE (verde)
+- `dominio/comprobante.go` (nuevo): `EstadoComprobante` + `PuedePasarA` (grafo 7.4), `Serie`, `Comprobante` (`Serie()`, `Solicitud()`; condición 0 → 5).
+- `dominio/emision.go` (nuevo): `Decision`, `MismoContenido`, `DecidirTrasConsulta`, `DecidirTrasRechazo`, errores `SERIE_OCUPADA`, `NUMERO_AJENO`, `CONFLICTO_CAE`, `PV_CAMBIADO`.
+- `dominio/wsfe_errores.go`: `RechazoARCA.Error()` fijo con los códigos ("ARCA rechazó el comprobante (códigos 10016, 10245).").
+- `adaptadores/wsfe/cliente.go`: `Cliente.http` único (creado en `NuevoCliente`, sin redirecciones); `SolicitarCAE` devuelve `RequestXML`/`ResponseXML` (sin Token/Sign) también con rechazo, incierto y TA rechazado. Sin respuesta: solo `RequestXML`. Sin conexión: nada.
+- `adaptadores/falso/wsfe.go`: `EmitirPorFuera`, `AlterarEmitido`, `PerderRespuestaVeces`.
+- `adaptadores/wsfe/cliente_interno_test.go` (nuevo): `TestCliente_UnSoloHTTPClient` mira el campo `http` (la prueba externa de conexiones ya pasaba en rojo).
+
+### Desvíos
+- Ajuste del orquestador: `DecidirTrasRechazo` con `Intentos>0` y comprobante existente con OTRO contenido devuelve `Conflicto` (decisión 5a), no `Incierto`. Se cambió esa fila de `emision_test.go` y su encabezado.
+- Se borró `ErrNoImplementado` de `errores.go` (stub sin usos).
+
+### Verde
+`go test ./internal/fiscal/...`, `make test` y `make lint` en verde.

@@ -71,5 +71,4 @@ var (
 	ErrPINIncorrecto  = &Error{CodigoPINIncorrecto, "El PIN del Dueño no coincide."}
 	ErrPINFormato     = &Error{CodigoPINFormato, "El PIN tiene que tener entre 4 y 6 números."}
 	ErrFaltaDueno     = &Error{CodigoFaltaDueno, "Falta configurar el PIN del Dueño."}
-	ErrNoImplementado = &Error{"no_implementado", "stub de la tanda 2: lo reemplaza dev-backend"}
 )

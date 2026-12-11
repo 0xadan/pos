@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -658,4 +659,85 @@ func TestWSFE_SinTokenNiSign_RNF04(t *testing.T) {
 		}
 		limpio(t, "Error() consultar", err.Error())
 	})
+}
+
+// RN-10, RNF-04 @PC-3 (deuda T-PC3-02, T-PC3-03 tanda T2): SolicitarCAE devuelve RequestXML y ResponseXML
+// también con rechazo o incierto (el emisor los guarda para auditar), siempre sin Token ni Sign.
+func TestCliente_XMLEnRechazoEIncierto_RN10(t *testing.T) {
+	r10016 := okResp()
+	r10016.Res, r10016.CAE, r10016.Vto = "R", "", ""
+	r10016.Obs = observaciones(10016, "CbteDesde 8 no coincide con el próximo a autorizar")
+	casos := []struct {
+		nombre       string
+		h            http.HandlerFunc
+		rechazo      bool
+		hayRespuesta bool
+	}{
+		{"rechazo seguro 10016", texto(200, r10016.xml()), true, true},
+		{"rechazo por Errors 10245", texto(200, soloErrores(10245, "Falta CondicionIVAReceptorId")), true, true},
+		{"incierto por HTTP 500", texto(500, "<html>caído</html>"), false, true},
+		{"incierto por fault SOAP", texto(200, fault("Server was unable to process request")), false, true},
+		{"incierto por timeout (no hubo respuesta)", func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }, false, false},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			s := nuevoServidor(t, c.h)
+			cl := wsfe.NuevoCliente(s.URL).ConTimeout(300 * time.Millisecond)
+			r, err := cl.SolicitarCAE(t.Context(), auth, solicitud())
+			var rech *dominio.RechazoARCA
+			if c.rechazo != errors.As(err, &rech) || (!c.rechazo && !esIncierto(err)) {
+				t.Fatalf("error = %v; quiero rechazo=%v o incierto", err, c.rechazo)
+			}
+			if !strings.Contains(r.RequestXML, "FECAESolicitar") || !strings.Contains(r.RequestXML, "<CbteDesde>8</CbteDesde>") {
+				t.Errorf("RequestXML = %.200q; quiero el pedido enviado", r.RequestXML)
+			}
+			if c.hayRespuesta && r.ResponseXML == "" {
+				t.Error("falta ResponseXML con respuesta recibida")
+			}
+			if !c.hayRespuesta && r.ResponseXML != "" {
+				t.Errorf("ResponseXML = %.100q; sin respuesta tiene que quedar vacío", r.ResponseXML)
+			}
+			for _, x := range []string{r.RequestXML, r.ResponseXML} {
+				if strings.Contains(x, tokenWF) || strings.Contains(x, signWF) {
+					t.Fatalf("el XML guardado trae Token o Sign: %.200q", x)
+				}
+			}
+			if r.CAE != "" {
+				t.Errorf("sin aprobación no hay CAE (%q)", r.CAE)
+			}
+		})
+	}
+	t.Run("sin conexión (no salió ni un byte) no hay XML que guardar", func(t *testing.T) {
+		s := nuevoServidor(t, texto(200, ""))
+		url := s.URL
+		s.Close()
+		r, err := wsfe.NuevoCliente(url).ConTimeout(time.Second).SolicitarCAE(t.Context(), auth, solicitud())
+		if !errors.Is(err, dominio.ErrWSFENoDisponible) || r.ResponseXML != "" {
+			t.Errorf("error %v, ResponseXML %.50q; quiero ErrWSFENoDisponible sin respuesta", err, r.ResponseXML)
+		}
+	})
+}
+
+// RN-10 @PC-3 (deuda T-PC3-02): un solo http.Client por cliente; las llamadas seguidas reusan la conexión
+// en vez de abrir un cliente y un pool nuevos en cada pedido.
+func TestCliente_ReusaHTTPClient(t *testing.T) {
+	var nuevas atomic.Int32
+	s := nuevoServidor(t, texto(200, okResp().xml()))
+	s.Config.ConnState = func(_ net.Conn, e http.ConnState) {
+		if e == http.StateNew {
+			nuevas.Add(1)
+		}
+	}
+	cl := cliente(s)
+	for i := 0; i < 5; i++ {
+		if _, err := cl.SolicitarCAE(t.Context(), auth, solicitud()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := nuevas.Load(); n != 1 {
+		t.Errorf("conexiones abiertas = %d; quiero 1 para 5 pedidos con el mismo cliente", n)
+	}
+	if got := s.pedidos.Load(); got != 5 {
+		t.Errorf("pedidos = %d; quiero 5", got)
+	}
 }

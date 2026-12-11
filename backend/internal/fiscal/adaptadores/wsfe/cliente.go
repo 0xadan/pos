@@ -32,12 +32,16 @@ const (
 type Cliente struct {
 	url     string
 	timeout time.Duration
+	http    *http.Client // uno solo por cliente: reusa conexiones; sin redirecciones
 }
 
 var _ dominio.WSFE = (*Cliente)(nil)
 
 // NuevoCliente arma el cliente contra url.
-func NuevoCliente(url string) *Cliente { return &Cliente{url: url, timeout: 30 * time.Second} }
+func NuevoCliente(url string) *Cliente {
+	return &Cliente{url: url, timeout: 30 * time.Second,
+		http: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+}
 
 // ConTimeout cambia el timeout de todas las operaciones.
 func (c *Cliente) ConTimeout(d time.Duration) *Cliente { c.timeout = d; return c }
@@ -61,8 +65,7 @@ func (c *Cliente) enviar(ctx context.Context, op, cuerpo string) (res resultadoH
 	}
 	req.Header.Set("Content-Type", "text/xml; charset=utf-8")
 	req.Header.Set("SOAPAction", `"`+nsFEV1+op+`"`)
-	cl := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := cl.Do(req)
+	resp, err := c.http.Do(req)
 	if err != nil {
 		return res, !conectado, err
 	}
@@ -361,55 +364,57 @@ func (c *Cliente) SolicitarCAE(ctx context.Context, auth dominio.AuthWSFE, s dom
 		`<ImpTrib>0</ImpTrib><ImpIVA>0</ImpIVA><MonId>PES</MonId><MonCotiz>1</MonCotiz><CondicionIVAReceptorId>` +
 		strconv.Itoa(s.CondicionIVAReceptorId) + `</CondicionIVAReceptorId></FECAEDetRequest></FeDetReq></FeCAEReq>`
 	const op = "FECAESolicitar"
+	pedido := armar(op, authXML(auth, true), cuerpo)
 	res, sinEnviar, err := c.enviar(ctx, op, armar(op, authXML(auth, false), cuerpo))
 	if err != nil {
 		if sinEnviar {
 			return cero, dominio.ErrWSFENoDisponible
 		}
-		return cero, dominio.ErrResultadoIncierto
+		// Salió el pedido y no hubo respuesta: se guarda lo enviado (sin Token ni Sign).
+		return dominio.RespuestaCAE{RequestXML: pedido}, dominio.ErrResultadoIncierto
 	}
-	pedido := armar(op, authXML(auth, true), cuerpo)
+	parcial := dominio.RespuestaCAE{RequestXML: pedido, ResponseXML: limpiar(auth, string(res.cuerpo))}
 	if res.estado != http.StatusOK {
-		return cero, dominio.ErrResultadoIncierto
+		return parcial, dominio.ErrResultadoIncierto
 	}
 	r, err := resultado(res.cuerpo, op)
 	if err != nil {
-		return cero, dominio.ErrResultadoIncierto
+		return parcial, dominio.ErrResultadoIncierto
 	}
 	if errs, hay := codigosErrors(auth, r); hay {
 		if e := errorTA(errs); e != nil {
-			return cero, e
+			return parcial, e
 		}
 		// Errors junto con un detalle (aunque sea aprobado) es contradictorio: incierto.
 		if r.hijo("FeDetResp") == nil && dominio.EsRechazoSeguro(codigos(errs)) {
-			return cero, &dominio.RechazoARCA{Observaciones: errs}
+			return parcial, &dominio.RechazoARCA{Observaciones: errs}
 		}
-		return cero, dominio.ErrResultadoIncierto
+		return parcial, dominio.ErrResultadoIncierto
 	}
 	cab, det := r.hijo("FeCabResp"), r.hijo("FeDetResp").hijo("FECAEDetResponse")
 	nro := strconv.FormatInt(s.Nro, 10)
 	if cab == nil || det == nil || cab.txt("PtoVta") != strconv.Itoa(s.PtoVta) || cab.txt("CbteTipo") != strconv.Itoa(s.CbteTipo) ||
 		det.txt("CbteDesde") != nro || det.txt("CbteHasta") != nro || cab.txt("Resultado") != det.txt("Resultado") {
-		return cero, dominio.ErrResultadoIncierto
+		return parcial, dominio.ErrResultadoIncierto
 	}
 	obs := observacionesDe(auth, det, "Observaciones", "Obs")
 	switch det.txt("Resultado") {
 	case "A":
 		cae, vto := det.txt("CAE"), det.txt("CAEFchVto")
 		if !soloDigitos(cae, 14) || !soloDigitos(vto, 8) {
-			return cero, dominio.ErrResultadoIncierto
+			return parcial, dominio.ErrResultadoIncierto
 		}
 		if _, err := time.Parse("20060102", vto); err != nil {
-			return cero, dominio.ErrResultadoIncierto
+			return parcial, dominio.ErrResultadoIncierto
 		}
-		return dominio.RespuestaCAE{CAE: cae, VenceCAE: vto, Observaciones: obs,
-			RequestXML: pedido, ResponseXML: limpiar(auth, string(res.cuerpo))}, nil
+		parcial.CAE, parcial.VenceCAE, parcial.Observaciones = cae, vto, obs
+		return parcial, nil
 	case "R":
 		// La respuesta corresponde al pedido (ya validado arriba): R es siempre rechazo,
 		// aunque los códigos no estén en la lista cerrada.
-		return cero, &dominio.RechazoARCA{Observaciones: obs}
+		return parcial, &dominio.RechazoARCA{Observaciones: obs}
 	}
-	return cero, dominio.ErrResultadoIncierto
+	return parcial, dominio.ErrResultadoIncierto
 }
 
 func soloDigitos(s string, n int) bool {
