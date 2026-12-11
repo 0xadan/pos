@@ -15,8 +15,9 @@ description: Las cuatro máquinas de estados explícitas del POS (venta, intento
 | `Pausada` | `Q` y retomar | `EnCurso` |
 | `EnCurso` | `F11` (motivo si tiene ítems) | `Cancelada` |
 | `EnCurso` | cobro QR/Point/Transferencia **integrados** | `EsperandoPago` |
-| `EsperandoPago` | intento vencido, cancelado, rechazado o sin respuesta (pasa a Manual) | `EnCurso` |
-| `EsperandoPago` | todos los pagos aprobados (uso único) | `Confirmada` |
+| `EsperandoPago` | intento vencido, cancelado, rechazado o sin respuesta, sin tramos aprobados (pasa a Manual) | `EnCurso` |
+| `EsperandoPago` | tramo aprobado y saldo pendiente (ADR 0035) | `EsperandoPago` (no confirma) |
+| `EsperandoPago` | la suma de tramos aprobados cubre el total (uso único) | `Confirmada` |
 | `EnCurso` | efectivo, fiado o medios en modo Manual | `Confirmada` |
 | `Confirmada` | devolución parcial | `DevueltaParcial` |
 | `DevueltaParcial` | otra devolución parcial | `DevueltaParcial` |
@@ -26,6 +27,7 @@ description: Las cuatro máquinas de estados explícitas del POS (venta, intento
 Invariantes:
 - `Confirmada` es el único punto de no retorno: venta + pagos + intento + evento del outbox en **una** transacción.
 - Con un cobro abierto (`EsperandoPago`) el backend **rechaza** agregar o quitar ítems.
+- Mixto (ADR 0035): con un tramo `Aprobado` la venta no se edita ni se cancela (`cobro_parcial`). Un `Timeout` con `pasado_manual` bloquea la venta hasta resolverse (`intento_sin_resolver`). Todos los `PAGO` y un solo evento de outbox se guardan en la transacción que confirma; ningún tramo confirma antes.
 - No se devuelve una venta con un comprobante `PendienteCAE` (hasta CAE o descarte).
 - En PC-1 no existe `EsperandoPago` (todo es Manual): no implementarlo antes de PC-2.
 
@@ -41,8 +43,10 @@ Invariantes:
 | `EsperandoPago` | `expiration_time` | `Vencido` |
 | `EsperandoPago` | cambio de medio (cancelar por API y consultar) | `Cancelado` |
 | `EsperandoPago` | sin respuesta | `Timeout` |
-| `Timeout` | `Consultar` confirma | `Aprobado` |
-| `Timeout` | `Consultar` sin aprobación → carga manual | `Cancelado` |
+| `EsperandoPago` | pasar a Manual (QR, Point) | `Timeout` con `respuesta_json.pasado_manual = true` (ADR 0035) |
+| `Timeout` | `Consultar` confirma (`processed`) | `Aprobado`, por D6, vínculo o D1 (nunca directo a `Cancelado`, RN-14) |
+| `Timeout` | Point pasado a Manual: cancelar y consultar en la primera vuelta del poller, sin aprobación | `Cancelado` |
+| `Timeout` (sin `pasado_manual`) | `Consultar` sin aprobación → carga manual | `Cancelado` |
 
 ## Comprobante fiscal
 | Desde | Evento | Hacia |
@@ -63,9 +67,13 @@ Invariantes:
 | (nuevo) | entra una transferencia sin venta | `Recibido` |
 | `Recibido` | automático o a mano | `AFacturar` |
 | `Recibido` | no cumple RN-23 | `ARevisar` |
+| `Recibido` | vínculo 1:1 con un `PAGO` manual (`pago_id` + `pago.id_externo`, ADR 0035, RN-23.3) | `ARevisar` (visible como «vinculado a la venta N») |
+| `Recibido` | transferencia integrada con el mismo `id_externo` (solo anota `pago_id`) | sin cambio (`Recibido`) |
 | `Recibido` | lo marca el Dueño | `NoEsVenta` |
 | `ARevisar` | el Dueño lo resuelve | `AFacturar` o `NoEsVenta` |
 | `NoEsVenta` | el Dueño lo reabre | `ARevisar` |
+
+Con `pago_id` no nulo (ADR 0035), un cobro **no** pasa a `AFacturar` (ni automática ni a mano): lo rechaza la transición de T-PC3-11. `NoEsVenta` sí se permite.
 
 Esta tabla resume lo principal: antes de tocar estos estados, leé el diagrama completo de 7.4 (la facturación automática llega en T-PC3-11).
 

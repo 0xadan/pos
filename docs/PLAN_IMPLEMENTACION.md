@@ -126,7 +126,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* una transferencia entrante aparece una sola vez; las salidas no aparecen; sin internet se ve lo ya traído y la hora de la última consulta (adaptador falso).
 - [x] **T-PC2-06 MP Point.** Adaptador `TerminalTarjeta` para Point por API de Orders, con `Consultar` antes de reintentar (RF-53, RN-14).
   *Acepta:* CP-22 con el adaptador falso de Point.
-- [ ] **T-PC2-07 Aprobación manual y pagos mixtos digitales.** "Aprobar manualmente" (CU-01 Alternativo D), vínculo posterior del pago real sin duplicar, pagos mixtos con varios medios digitales.
+- [x] **T-PC2-07 Aprobación manual y pagos mixtos digitales.** "Aprobar manualmente" (CU-01 Alternativo D), vínculo posterior del pago real sin duplicar, pagos mixtos con varios medios digitales.
   *Acepta:* un pago aprobado a mano y luego detectado queda como un solo `PAGO` con su ID externo; una venta QR + efectivo se confirma con dos pagos.
 - [ ] **T-PC2-08 Medición y criterio de PC-2.** 50 cobros QR seguidos.
   *Acepta:* criterio de PC-2 (doc sección 9).

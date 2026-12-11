@@ -4,6 +4,7 @@
   import {
     etiquetaEstadoCobro,
     etiquetaTipoCobro,
+    etiquetaVinculoCobro,
     filtrarCobrosPanel,
     hayCuentaSinConexion,
     ultimaConsultaVisible,
@@ -192,6 +193,11 @@
               </span>
             {/if}
           </div>
+          {#if etiquetaVinculoCobro(c, c.ventaNumeroTicket)}
+            <p class="mt-1 text-xs font-semibold text-slate-700" data-testid="cobro-vinculo">
+              {etiquetaVinculoCobro(c, c.ventaNumeroTicket)}
+            </p>
+          {/if}
         </li>
       {/each}
     </ul>

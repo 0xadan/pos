@@ -141,22 +141,59 @@ func (*Repositorio) CuentaTieneIntentoAbierto(ctx context.Context, q db.Ejecutor
 	return existe(ctx, q, "SELECT 1 FROM intento_cobro WHERE cuenta_cobro_id = ? AND "+intentoAbierto, cuentaID)
 }
 
-// PagoExternoUsado indica si el ID externo ya está en un pago (RN-12).
+// PagoExternoUsado indica si el ID externo ya está en un pago o en un intento
+// Aprobado (RN-12). El intento en Timeout todavía no lo "usó".
 func (*Repositorio) PagoExternoUsado(ctx context.Context, q db.Ejecutor, idExterno string) (bool, error) {
-	return existe(ctx, q, "SELECT 1 FROM pago WHERE id_externo = ?", idExterno)
+	var hay bool
+	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pago WHERE id_externo = ?)
+		OR EXISTS (SELECT 1 FROM intento_cobro WHERE estado = 'Aprobado' AND json_extract(respuesta_json, '$.id_externo') = ?)`,
+		idExterno, idExterno).Scan(&hay)
+	return hay, err
 }
 
-// VincularPagoManualQR anota el ID externo en el QR cobrado a mano (D1).
-func (*Repositorio) VincularPagoManualQR(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, monto dinero.Centavos, idExterno string) (bool, error) {
+// VincularPagoManual anota el ID externo en el pago cobrado a mano (QR,
+// TRANSFERENCIA o TARJETA) de esa venta, cuenta y monto (D1). Una sola vez.
+func (*Repositorio) VincularPagoManual(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, medio string, monto dinero.Centavos, idExterno string) (bool, error) {
 	res, err := tx.ExecContext(ctx, `UPDATE pago SET id_externo = ? WHERE id = (
 		SELECT id FROM pago WHERE venta_id = ? AND cuenta_cobro_id = ? AND monto_centavos = ?
-		AND medio = 'QR' AND aprobado_manual = 1 AND estado = 'APROBADO' AND id_externo IS NULL ORDER BY id LIMIT 1)`,
-		idExterno, ventaID, cuentaID, int64(monto))
+		AND medio = ? AND aprobado_manual = 1 AND estado = 'APROBADO' AND id_externo IS NULL ORDER BY id LIMIT 1)`,
+		idExterno, ventaID, cuentaID, int64(monto), medio)
 	if err != nil {
-		return false, fmt.Errorf("vincular pago QR: %w", err)
+		return false, fmt.Errorf("vincular pago manual: %w", err)
 	}
 	n, err := res.RowsAffected()
 	return n == 1, err
+}
+
+// IntentosDeVenta devuelve los intentos de la venta por número.
+func (*Repositorio) IntentosDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) ([]dominio.IntentoCobro, error) {
+	filas, err := q.QueryContext(ctx, "SELECT "+columnasIntento+" FROM intento_cobro WHERE venta_id = ? ORDER BY numero", ventaID)
+	if err != nil {
+		return nil, fmt.Errorf("listar intentos de la venta: %w", err)
+	}
+	defer filas.Close()
+	var out []dominio.IntentoCobro
+	for filas.Next() {
+		i, err := escanearIntento(filas)
+		if err != nil {
+			return nil, fmt.Errorf("leer intento: %w", err)
+		}
+		out = append(out, i)
+	}
+	return out, filas.Err()
+}
+
+// InicioCobroVenta devuelve cuándo se creó el primer intento de la venta.
+func (*Repositorio) InicioCobroVenta(ctx context.Context, q db.Ejecutor, ventaID int64) (time.Time, bool, error) {
+	var ini sql.NullString
+	if err := q.QueryRowContext(ctx, "SELECT MIN(created_at) FROM intento_cobro WHERE venta_id = ?", ventaID).Scan(&ini); err != nil {
+		return time.Time{}, false, fmt.Errorf("inicio del cobro de la venta: %w", err)
+	}
+	if !ini.Valid {
+		return time.Time{}, false, nil
+	}
+	t, err := db.LeerFecha(ini.String)
+	return t, err == nil, err
 }
 
 // IntentoPorPagoExterno lee el intento cuyo PAGO tiene ese ID externo (RN-12).

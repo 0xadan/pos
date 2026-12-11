@@ -41,12 +41,11 @@ const (
 )
 
 var (
-	errSinCobroQR     = &dominio.Error{Codigo: "sin_cobro_qr", Mensaje: "No hay un cobro con QR en curso."}
-	errQRApagado      = &dominio.Error{Codigo: "no_disponible", Mensaje: "El cobro con QR integrado está apagado."}
-	errMPNoResponde   = &dominio.Error{Codigo: "no_disponible", Mensaje: "Mercado Pago no responde. Probá de nuevo."}
-	errNoSeCancelo    = &dominio.Error{Codigo: "no_disponible", Mensaje: "Todavía no se pudo cancelar. Probá de nuevo."}
-	errMPSiResponde   = &dominio.Error{Codigo: "mp_responde", Mensaje: "Mercado Pago está respondiendo: esperá o cancelá el cobro."}
-	errQRSoloPorTotal = dominio.DatosInvalidos("El QR integrado se cobra por el total del ticket.")
+	errSinCobroQR   = &dominio.Error{Codigo: "sin_cobro_qr", Mensaje: "No hay un cobro con QR en curso."}
+	errQRApagado    = &dominio.Error{Codigo: "no_disponible", Mensaje: "El cobro con QR integrado está apagado."}
+	errMPNoResponde = &dominio.Error{Codigo: "no_disponible", Mensaje: "Mercado Pago no responde. Probá de nuevo."}
+	errNoSeCancelo  = &dominio.Error{Codigo: "no_disponible", Mensaje: "Todavía no se pudo cancelar. Probá de nuevo."}
+	errMPSiResponde = &dominio.Error{Codigo: "mp_responde", Mensaje: "Mercado Pago está respondiendo: esperá o cancelá el cobro."}
 )
 
 // IntentoQR es un intento de cobro. OrdenID queda vacío hasta que Mercado Pago
@@ -89,7 +88,13 @@ type PagosQR interface {
 	MarcarAvisoVisto(ctx context.Context, tx db.Ejecutor, id int64) error
 	CambiarIntento(ctx context.Context, tx db.Ejecutor, id int64, desde, hacia, ordenID, respuesta string) error
 	PagoExternoUsado(ctx context.Context, q db.Ejecutor, idExterno string) (bool, error)
-	VincularPagoManualQR(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, monto dinero.Centavos, idExterno string) (bool, error)
+	// VincularPagoManual le pone el ID externo al PAGO cobrado a mano de esa venta, cuenta, medio y monto.
+	VincularPagoManual(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, medio string, monto dinero.Centavos, idExterno string) (bool, error)
+	// IntentosDeVenta devuelve los intentos de la venta, por número (T-PC2-07).
+	IntentosDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) ([]IntentoQR, error)
+	// VincularTransferenciaManual y AnotarCobroRecibidoIntegrado corren en la transacción del cierre (RN-03, RN-23).
+	VincularTransferenciaManual(ctx context.Context, tx db.Ejecutor, pagoID int64) error
+	AnotarCobroRecibidoIntegrado(ctx context.Context, tx db.Ejecutor, pagoID int64) (bool, error)
 
 	CrearOrden(ctx context.Context, intentoID int64) (OrdenQR, error)
 	ConsultarOrden(ctx context.Context, intentoID int64) (OrdenQR, error)
@@ -152,6 +157,10 @@ type CobroQR struct {
 	RecargoCentavos      dinero.Centavos      `json:"recargo_centavos,omitempty"`
 	RequiereAccion       bool                 `json:"requiere_accion,omitempty"`
 	CancelacionPendiente bool                 `json:"cancelacion_pendiente,omitempty"`
+	// Tramo aprobado de una venta que todavía no está cubierta (T-PC2-07): la pantalla
+	// reabre el cobro por lo que falta.
+	Parcial          bool            `json:"parcial,omitempty"`
+	RestanteCentavos dinero.Centavos `json:"restante_centavos,omitempty"`
 }
 
 // PagoQRSinVenta es un aviso que queda hasta el "Entendido": entró plata sin
@@ -193,6 +202,20 @@ type respuestaIntento struct {
 	RecargoCentavos dinero.Centavos      `json:"recargo_centavos,omitempty"`
 	RequiereAccion  bool                 `json:"requiere_accion,omitempty"`
 	CancelPendiente bool                 `json:"cancel_pendiente,omitempty"`
+	// T-PC2-07: el pago externo del tramo aprobado (lo mira PagoExternoUsado), el cobro pasado
+	// a mano y los datos de la tarjeta del Point, para armar el PAGO al cerrar la venta.
+	IDExterno    string          `json:"id_externo,omitempty"`
+	PasadoManual bool            `json:"pasado_manual,omitempty"`
+	Tarjeta      *tarjetaIntento `json:"tarjeta,omitempty"`
+}
+
+// tarjetaIntento son los datos de la tarjeta que informó la terminal Point.
+type tarjetaIntento struct {
+	Marca    string `json:"marca,omitempty"`
+	Ultimos4 string `json:"ultimos4,omitempty"`
+	Cuotas   int    `json:"cuotas,omitempty"`
+	Lote     string `json:"lote,omitempty"`
+	Cupon    string `json:"cupon,omitempty"`
 }
 
 // respuestaDe lee lo guardado; vacío si todavía no hay nada.
@@ -222,7 +245,11 @@ func noCoincide(pagado, cobro dinero.Centavos) string {
 }
 
 func vistaSinCobrar(i IntentoQR, v *dominio.Venta, monto dinero.Centavos) PagoQRSinCobrar {
-	mensaje := "El cliente ya pagó " + dinero.FormatearPantalla(monto) + " con QR, no le cobres de otra forma"
+	etiqueta := "QR"
+	if esPoint(i) {
+		etiqueta = "tarjeta"
+	}
+	mensaje := "El cliente ya pagó " + dinero.FormatearPantalla(monto) + " con " + etiqueta + ", no le cobres de otra forma"
 	if monto != i.MontoCentavos {
 		mensaje = noCoincide(monto, i.MontoCentavos)
 	}
@@ -348,6 +375,9 @@ type marcaQR struct {
 	fallos  int // consultas seguidas sin respuesta
 	envios  int // envíos de la orden sin respuesta
 	mensaje string
+	// tramo aprobado que dejó la venta sin cubrir (T-PC2-07)
+	parcial  bool
+	restante dinero.Centavos
 }
 
 // ConCobroQR configura el cobro con QR integrado (RF-08).
@@ -383,6 +413,9 @@ func (s *Servicio) vistaQR(i IntentoQR) CobroQR {
 		c.Mensaje = r.Motivo
 	}
 	c.RevisarPago = r.Revisar
+	if i.Estado == intentoAprobado && m.parcial {
+		c.Parcial, c.RestanteCentavos = true, m.restante
+	}
 	c.Medio, c.Candidatas = MedioQRCobro, []CandidataTransferencia{}
 	if esTransferencia(i) {
 		hasta := i.VenceEn.UTC()
@@ -442,7 +475,9 @@ func (s *Servicio) intentoActual(ctx context.Context) (*IntentoQR, error) {
 			return err
 		}
 		i, ok, err := s.qr.UltimoIntento(ctx, q, v.ID)
-		if ok {
+		// Un tramo aprobado, vencido o pasado a mano ya no es el cobro abierto: la venta
+		// espera el resto (T-PC2-07).
+		if ok && intentoAbierto(i) && !(i.Estado == intentoTimeout && respuestaDe(i).PasadoManual) {
 			out = &i
 		}
 		return err
@@ -489,19 +524,14 @@ func (s *Servicio) IniciarCobroQR(ctx context.Context, p PedidoCobroQR) (CobroQR
 			tomado.Unlock()
 			tomado = nil
 		}
-		abierta, err := s.repo.LeerEsperandoPago(ctx, tx, disp.ID)
+		v, intentos, rep, err := s.ventaDelTramo(ctx, tx, disp.ID, func(i IntentoQR) bool {
+			return !esTransferencia(i) && !esPoint(i) && i.CuentaCobroID == p.CuentaCobroID && i.MontoCentavos == p.MontoCentavos
+		})
 		if err != nil {
 			return err
 		}
-		if abierta != nil {
-			i, ok, err := s.qr.UltimoIntento(ctx, tx, abierta.ID)
-			if err != nil {
-				return err
-			}
-			if !ok || esTransferencia(i) || esPoint(i) || i.CuentaCobroID != p.CuentaCobroID || i.MontoCentavos != p.MontoCentavos {
-				return dominio.ErrCobroEnCurso
-			}
-			intento, repetido = i, true
+		if rep != nil {
+			intento, repetido = *rep, true
 			return nil
 		}
 		cfg := s.configQR()
@@ -511,31 +541,17 @@ func (s *Servicio) IniciarCobroQR(ctx context.Context, p PedidoCobroQR) (CobroQR
 		if _, err := s.turno.ExigirTurnoAbierto(ctx, tx); err != nil {
 			return err
 		}
-		v, err := s.repo.LeerEnCurso(ctx, tx, disp.ID)
-		if err != nil {
-			return err
-		}
 		if v == nil || !v.TieneItemsActivos() {
 			return dominio.ErrTicketVacioCobro
 		}
-		if p.MontoCentavos != v.TotalFinalCentavos {
-			return errQRSoloPorTotal
-		}
-		tramos := []dominio.TramoCobro{{Medio: dominio.MedioQR, MontoCentavos: p.MontoCentavos, CuentaCobroID: &p.CuentaCobroID}}
-		cuentas, err := s.cargarCuentasCobro(ctx, tx, tramos)
-		if err != nil {
-			return err
-		}
-		if _, err := dominio.ValidarCobroConCuentas(v, tramos, s.fiadoEnabled, cuentas); err != nil {
+		tramo := dominio.TramoCobro{Medio: dominio.MedioQR, MontoCentavos: p.MontoCentavos, CuentaCobroID: &p.CuentaCobroID}
+		if err := s.validarTramo(ctx, tx, v, intentos, tramo); err != nil {
 			return err
 		}
 		if err := s.qr.CajaQR(ctx, tx, p.CuentaCobroID); err != nil {
 			return err
 		}
-		if v.Estado, err = v.Estado.Aplicar(dominio.EvIniciarPagoIntegrado); err != nil {
-			return err
-		}
-		if err := s.repo.ActualizarEstadoVenta(ctx, tx, *v, dominio.VentaEnCurso); err != nil {
+		if err := s.iniciarPagoIntegrado(ctx, tx, v); err != nil {
 			return err
 		}
 		modo, porDefecto := s.impresion()
@@ -669,8 +685,14 @@ func (s *Servicio) PasarCobroQRAManual(ctx context.Context) (CobroQR, error) {
 		if !s.vistaQR(*i).SinConexion {
 			return errMPSiResponde
 		}
-		err := s.base.EnTransaccion(context.WithoutCancel(ctx), func(tx db.Ejecutor) error {
-			if err := s.qr.CambiarIntento(ctx, tx, i.ID, i.Estado, intentoTimeout, "", ""); err != nil {
+		r := respuestaDe(*i)
+		r.PasadoManual = true
+		respuesta, err := r.texto()
+		if err != nil {
+			return err
+		}
+		err = s.base.EnTransaccion(context.WithoutCancel(ctx), func(tx db.Ejecutor) error {
+			if err := s.qr.CambiarIntento(ctx, tx, i.ID, i.Estado, intentoTimeout, "", respuesta); err != nil {
 				return err
 			}
 			return s.volverATicket(ctx, tx, i.VentaID)
@@ -678,7 +700,7 @@ func (s *Servicio) PasarCobroQRAManual(ctx context.Context) (CobroQR, error) {
 		if err != nil {
 			return err
 		}
-		i.Estado = intentoTimeout
+		i.Estado, i.Respuesta = intentoTimeout, respuesta
 		s.marcar(i.ID, func(m *marcaQR) { m.mensaje = avisoManual })
 		s.publicarQR(*i)
 		return nil

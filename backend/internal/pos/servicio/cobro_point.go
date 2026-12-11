@@ -15,8 +15,7 @@ import (
 const MedioPointCobro = "POINT"
 
 var (
-	errPointApagado      = &dominio.Error{Codigo: "no_disponible", Mensaje: "El cobro con Mercado Pago Point está apagado."}
-	errPointSoloPorTotal = dominio.DatosInvalidos("El cobro con Point se hace por el total del ticket.")
+	errPointApagado = &dominio.Error{Codigo: "no_disponible", Mensaje: "El cobro con Mercado Pago Point está apagado."}
 )
 
 // PedidoCobroPoint inicia un cobro integrado con Mercado Pago Point (RF-53).
@@ -73,27 +72,22 @@ func (s *Servicio) IniciarCobroPoint(ctx context.Context, p PedidoCobroPoint) (C
 			tomado.Unlock()
 			tomado = nil
 		}
-		abierta, err := s.repo.LeerEsperandoPago(ctx, tx, disp.ID)
-		if err != nil {
-			return err
-		}
-		if abierta != nil {
-			i, ok, err := s.qr.UltimoIntento(ctx, tx, abierta.ID)
-			if err != nil {
-				return err
-			}
-			if !ok || !esPoint(i) || i.CuentaCobroID != p.CuentaCobroID || p.Cuotas < 1 || p.RecargoPB < 0 {
-				return dominio.ErrCobroEnCurso
+		v, intentos, rep, err := s.ventaDelTramo(ctx, tx, disp.ID, func(i IntentoQR) bool {
+			if !esPoint(i) || i.CuentaCobroID != p.CuentaCobroID || p.Cuotas < 1 || p.RecargoPB < 0 {
+				return false
 			}
 			recargo, err := dominio.CalcularRecargoCuotas(p.MontoCentavos, p.RecargoPB)
 			if err != nil {
-				return dominio.ErrCobroEnCurso
+				return false
 			}
 			r := respuestaDe(i)
-			if i.MontoCentavos != p.MontoCentavos+recargo || r.Cuotas != p.Cuotas || r.RecargoPB != p.RecargoPB {
-				return dominio.ErrCobroEnCurso
-			}
-			intento, repetido = i, true
+			return i.MontoCentavos == p.MontoCentavos+recargo && r.Cuotas == p.Cuotas && r.RecargoPB == p.RecargoPB
+		})
+		if err != nil {
+			return err
+		}
+		if rep != nil {
+			intento, repetido = *rep, true
 			return nil
 		}
 		cfg := s.configQR()
@@ -109,15 +103,8 @@ func (s *Servicio) IniciarCobroPoint(ctx context.Context, p PedidoCobroPoint) (C
 		if _, err := s.turno.ExigirTurnoAbierto(ctx, tx); err != nil {
 			return err
 		}
-		v, err := s.repo.LeerEnCurso(ctx, tx, disp.ID)
-		if err != nil {
-			return err
-		}
 		if v == nil || !v.TieneItemsActivos() {
 			return dominio.ErrTicketVacioCobro
-		}
-		if p.MontoCentavos != v.TotalFinalCentavos {
-			return errPointSoloPorTotal
 		}
 		recargo, err := dominio.CalcularRecargoCuotas(p.MontoCentavos, p.RecargoPB)
 		if err != nil {
@@ -137,13 +124,14 @@ func (s *Servicio) IniciarCobroPoint(ctx context.Context, p PedidoCobroPoint) (C
 		if !cta.AdmiteTarjeta {
 			return dominio.DatosInvalidos("Esa cuenta no admite cobros con tarjeta.")
 		}
+		tramo := dominio.TramoCobro{Medio: dominio.MedioTarjeta, MontoCentavos: p.MontoCentavos, CuentaCobroID: &p.CuentaCobroID}
+		if err := s.validarTramo(ctx, tx, v, intentos, tramo); err != nil {
+			return err
+		}
 		if err := s.qr.CuentaPoint(ctx, tx, p.CuentaCobroID); err != nil {
 			return err
 		}
-		if v.Estado, err = v.Estado.Aplicar(dominio.EvIniciarPagoIntegrado); err != nil {
-			return err
-		}
-		if err := s.repo.ActualizarEstadoVenta(ctx, tx, *v, dominio.VentaEnCurso); err != nil {
+		if err := s.iniciarPagoIntegrado(ctx, tx, v); err != nil {
 			return err
 		}
 		respJSON, err := respuestaIntento{
@@ -287,7 +275,8 @@ func (s *Servicio) avanzarPoint(ctx context.Context, i *IntentoQR) error {
 		return s.aplicarPoint(ctx, i, o)
 	}
 	r := respuestaDe(*i)
-	if s.reloj.Ahora().After(i.VenceEn.Add(margenVencida)) && !r.CancelPendiente && i.OrdenID != "" {
+	pasadoAMano := i.Estado == intentoTimeout && r.PasadoManual
+	if (pasadoAMano || s.reloj.Ahora().After(i.VenceEn.Add(margenVencida))) && !r.CancelPendiente && i.OrdenID != "" {
 		if err := s.cancelarYConsultarPoint(ctx, i); codigoDe(err) != "" {
 			return nil
 		} else {
@@ -388,23 +377,29 @@ func (s *Servicio) cancelarYConsultarPoint(ctx context.Context, i *IntentoQR) er
 
 func (s *Servicio) pasarPointAManual(ctx context.Context, i *IntentoQR) error {
 	r := respuestaDe(*i)
-	if !s.vistaQR(*i).SinConexion && !r.RequiereAccion {
+	if !s.vistaQR(*i).SinConexion && !r.RequiereAccion && !r.Revisar {
 		return errMPSiResponde
 	}
-	o, err := s.consultarPoint(ctx, *i)
-	if err == nil {
+	// RN-14: se consulta antes de pasar a mano. Una orden ya cerrada se resuelve como siempre.
+	// Con un pago que no coincide (Revisar) ya se consultó y quedó anotado: se conserva Revisar.
+	var o OrdenPoint
+	var err error
+	if !r.Revisar {
+		o, err = s.consultarPoint(ctx, *i)
+	}
+	if err == nil && !r.Revisar {
 		if o.OrdenID != "" && i.OrdenID == "" {
 			_ = s.cambiar(ctx, i, i.Estado, o.OrdenID, "")
 		}
-		if o.Resultado == intentoAprobado {
+		if o.Resultado != "" {
 			return s.aplicarPoint(ctx, i, o)
 		}
 	}
 	ctx = context.WithoutCancel(ctx)
 	r.Motivo = "Cobro Point pasado a carga manual."
-	r.Revisar = false
 	r.RequiereAccion = false
 	r.CancelPendiente = false
+	r.PasadoManual = true
 	respuesta, err := r.texto()
 	if err != nil {
 		return err
@@ -417,14 +412,7 @@ func (s *Servicio) pasarPointAManual(ctx context.Context, i *IntentoQR) error {
 		if v == nil {
 			return dominio.ErrNoExiste
 		}
-		estadoActual := i.Estado
-		if estadoActual == intentoCreado {
-			if err := s.qr.CambiarIntento(ctx, tx, i.ID, intentoCreado, intentoTimeout, "", ""); err != nil {
-				return err
-			}
-			estadoActual = intentoTimeout
-		}
-		if err := s.qr.CambiarIntento(ctx, tx, i.ID, estadoActual, intentoCancelado, o.OrdenID, respuesta); err != nil {
+		if err := s.qr.CambiarIntento(ctx, tx, i.ID, i.Estado, intentoTimeout, o.OrdenID, respuesta); err != nil {
 			return err
 		}
 		if err := s.auditarQR(ctx, tx, AccionCobroPointManual, v, *i, i.MontoCentavos, ""); err != nil {
@@ -435,7 +423,10 @@ func (s *Servicio) pasarPointAManual(ctx context.Context, i *IntentoQR) error {
 	if err != nil {
 		return err
 	}
-	i.Estado, i.Respuesta = intentoCancelado, respuesta
+	i.Estado, i.Respuesta = intentoTimeout, respuesta
+	if o.OrdenID != "" && i.OrdenID == "" {
+		i.OrdenID = o.OrdenID
+	}
 	s.publicarQR(*i)
 	return nil
 }
@@ -513,13 +504,19 @@ func (s *Servicio) cobradoPoint(ctx context.Context, i *IntentoQR, o OrdenPoint)
 		return nil
 	}
 	ctx = context.WithoutCancel(ctx)
-	var (
-		hacia      = intentoAprobado
-		confirmada bool
-		guardado   string
-	)
+	var res resolucionPago
 	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
-		v, err := s.repo.LeerVentaPorID(ctx, tx, i.VentaID)
+		res = resolucionPago{}
+		// Todo se decide acá adentro: una segunda entrega del mismo pago (otra vuelta, otro
+		// servicio tras un reinicio) encuentra el intento ya resuelto y no hace nada.
+		cur, ok, err := s.qr.LeerIntento(ctx, tx, i.ID)
+		if err != nil {
+			return err
+		}
+		if !ok || !intentoAbierto(cur) {
+			return nil
+		}
+		v, err := s.repo.LeerVentaPorID(ctx, tx, cur.VentaID)
 		if err != nil {
 			return err
 		}
@@ -530,153 +527,46 @@ func (s *Servicio) cobradoPoint(ctx context.Context, i *IntentoQR, o OrdenPoint)
 		if err != nil {
 			return err
 		}
-		coincide := o.MontoCentavos <= 0 || o.MontoCentavos == i.MontoCentavos
 		montoRecibido := o.MontoCentavos
 		if montoRecibido <= 0 {
-			montoRecibido = i.MontoCentavos
+			montoRecibido = cur.MontoCentavos
 		}
-		recibido := respuestaDe(*i)
+		recibido := respuestaDe(cur)
+		pedido := recibido
 		recibido.Status = "processed"
 		recibido.PagoID = o.PagoID
 		recibido.MontoCentavos = montoRecibido
 		recibido.RequiereAccion = false
 		recibido.CancelPendiente = false
-
-		if v.Estado != dominio.VentaEsperandoPago || usado || !coincide {
-			hacia = intentoTimeout
-			if recibido.Revisar {
-				return nil
-			}
-			recibido.Revisar = true
-			switch {
-			case usado:
-				recibido.Motivo = "Ese pago de Mercado Pago ya está en otra venta. Revisalo en Mercado Pago."
-			case !coincide:
-				recibido.Motivo = noCoincide(o.MontoCentavos, i.MontoCentavos)
-			default:
-				recibido.Motivo = "La venta ya no esperaba este cobro Point. Revisalo en Mercado Pago."
-			}
-			if err := s.auditarQR(ctx, tx, AccionPagoQRNoCoincide, v, *i, montoRecibido, idExterno); err != nil {
-				return err
-			}
-			if guardado, err = recibido.texto(); err != nil {
-				return err
-			}
-			return s.qr.CambiarIntento(ctx, tx, i.ID, i.Estado, hacia, o.OrdenID, guardado)
-		}
-
-		if err := s.confirmarPoint(ctx, tx, v, *i, o, idExterno); err != nil {
-			return err
-		}
-		confirmada = true
-		recibido.Revisar = false
-		recibido.Motivo = ""
-		if guardado, err = recibido.texto(); err != nil {
-			return err
-		}
-		estadoActual := i.Estado
-		if estadoActual == intentoCreado {
-			if err := s.qr.CambiarIntento(ctx, tx, i.ID, intentoCreado, intentoEsperando, o.OrdenID, ""); err != nil {
-				return err
-			}
-			estadoActual = intentoEsperando
-		}
-		return s.qr.CambiarIntento(ctx, tx, i.ID, estadoActual, intentoAprobado, o.OrdenID, guardado)
-	})
-	if err != nil {
-		return err
-	}
-	if guardado == "" {
-		return nil
-	}
-	i.Estado, i.Respuesta = hacia, guardado
-	if o.OrdenID != "" {
-		i.OrdenID = o.OrdenID
-	}
-	if confirmada {
-		s.outbox.Despertar()
-	}
-	s.publicarQR(*i)
-	return nil
-}
-
-func (s *Servicio) confirmarPoint(ctx context.Context, tx db.Ejecutor, v *dominio.Venta, i IntentoQR, o OrdenPoint, idExterno string) error {
-	turnoID, err := s.turno.ExigirTurnoAbierto(ctx, tx)
-	if err != nil {
-		return err
-	}
-	ahora := s.ahora()
-	rec := respuestaDe(i)
-	if rec.RecargoCentavos > 0 {
-		cuotas := rec.Cuotas
+		recibido.Tarjeta = tarjetaDe(o, pedido)
+		cuotas := pedido.Cuotas
 		if cuotas < 1 {
 			cuotas = o.Cuotas
 		}
-		itemAjuste, err := v.AgregarRecargoCobro(rec.RecargoCentavos, cuotas, ahora)
-		if err != nil {
-			return err
-		}
-		if _, err := s.repo.InsertarItem(ctx, tx, itemAjuste); err != nil {
-			return err
-		}
-		if err := s.repo.ActualizarTotalesEnCobro(ctx, tx, *v); err != nil {
-			return err
-		}
-	}
-	if v.Estado, err = v.Estado.Aplicar(dominio.EvConfirmarIntegrado); err != nil {
+		res, err = s.resolverPago(ctx, tx, pagoLlegado{cur: cur, v: v, recibido: recibido, idExterno: idExterno,
+			monto: montoRecibido, coincide: o.MontoCentavos <= 0 || o.MontoCentavos == cur.MontoCentavos, usado: usado,
+			ordenID: o.OrdenID, recargo: pedido.RecargoCentavos, cuotas: cuotas})
 		return err
-	}
-	v.FechaHora = ahora
-	if err := s.repo.ActualizarEstadoVenta(ctx, tx, *v, dominio.VentaEsperandoPago); err != nil {
-		return err
-	}
-
-	tramo := dominio.TramoCobro{
-		Medio:         dominio.MedioTarjeta,
-		MontoCentavos: i.MontoCentavos,
-		CuentaCobroID: &i.CuentaCobroID,
-	}
-	if m := strings.TrimSpace(o.MarcaTarjeta); m != "" {
-		tramo.MarcaTarjeta = &m
-	}
-	if o.Ultimos4 != nil && strings.TrimSpace(*o.Ultimos4) != "" {
-		u := strings.TrimSpace(*o.Ultimos4)
-		tramo.Ultimos4 = &u
-	}
-	cuotasPago := o.Cuotas
-	if cuotasPago < 1 && rec.Cuotas > 0 {
-		cuotasPago = rec.Cuotas
-	}
-	if cuotasPago > 0 {
-		tramo.Cuotas = &cuotasPago
-	}
-	if l := strings.TrimSpace(o.Lote); l != "" {
-		tramo.Lote = &l
-	}
-	if c := strings.TrimSpace(o.Cupon); c != "" {
-		tramo.Cupon = &c
-	}
-
-	if _, err := s.cobros.RegistrarCobroVenta(ctx, tx, RegistroCobroVenta{
-		VentaID:            v.ID,
-		TurnoID:            turnoID,
-		UsuarioID:          v.UsuarioID,
-		ClienteID:          v.ClienteID,
-		TotalFinalCentavos: v.TotalFinalCentavos,
-		Tramos:             []dominio.TramoCobro{tramo},
-		Integrado:          &CobroIntegrado{IntentoID: i.ID, IDExterno: idExterno},
-	}); err != nil {
-		return err
-	}
-	confirmadaEn := v.FechaHora.UTC()
-	_, err = s.outbox.Publicar(ctx, tx, EventoVentaConfirmada, payloadVentaConfirmada{
-		VentaID:        v.ID,
-		NumeroTicket:   v.NumeroTicket,
-		TurnoID:        turnoID,
-		DispositivoID:  v.DispositivoID,
-		Imprimir:       i.Imprimir,
-		FacturarManual: v.FacturarManual,
-		ConfirmadaEn:   &confirmadaEn,
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	return s.publicarResolucion(i, res, o.OrdenID)
+}
+
+// tarjetaDe junta los datos de la tarjeta que informó la terminal; las cuotas del pedido
+// valen si la terminal no las informa.
+func tarjetaDe(o OrdenPoint, pedido respuestaIntento) *tarjetaIntento {
+	t := tarjetaIntento{Marca: strings.TrimSpace(o.MarcaTarjeta), Cuotas: o.Cuotas,
+		Lote: strings.TrimSpace(o.Lote), Cupon: strings.TrimSpace(o.Cupon)}
+	if o.Ultimos4 != nil {
+		t.Ultimos4 = strings.TrimSpace(*o.Ultimos4)
+	}
+	if t.Cuotas < 1 && pedido.Cuotas > 0 {
+		t.Cuotas = pedido.Cuotas
+	}
+	if t == (tarjetaIntento{}) {
+		return nil
+	}
+	return &t
 }

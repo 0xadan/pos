@@ -116,6 +116,8 @@ type Repositorio interface {
 	CerrarTurno(ctx context.Context, q db.Ejecutor, turnoID int64, esperado, contado, diferencia dinero.Centavos, cierre time.Time) error
 	// ContarBloqueosCierre cuenta las ventas EnCurso con ítems activos y EsperandoPago.
 	ContarBloqueosCierre(ctx context.Context, q db.Ejecutor) (int, error)
+	// ContarParcialesCierre cuenta las ventas EsperandoPago con un tramo ya cobrado (intento Aprobado).
+	ContarParcialesCierre(ctx context.Context, q db.Ejecutor) (int, error)
 	// ContarPausadas cuenta los tickets en espera.
 	ContarPausadas(ctx context.Context, q db.Ejecutor) (int, error)
 	// ListarCerrados devuelve los turnos CERRADO, el más reciente primero.

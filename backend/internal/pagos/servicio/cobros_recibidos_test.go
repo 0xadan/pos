@@ -27,6 +27,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -40,6 +41,7 @@ import (
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/sesion"
@@ -516,5 +518,278 @@ func TestServicio_ConsultarCobrosCuenta_CancelacionDuranteBuscarPagos(t *testing
 	}
 	if tipos := e.avisador.tipos(); len(tipos) != 0 {
 		t.Errorf("eventos WS = %v; quiero ninguno", tipos)
+	}
+}
+
+// --- T-PC2-07, Tanda 2a: vínculo de la transferencia manual (RN-03, RN-23.3) ---
+//
+// Firmas esperadas (servicio):
+//
+//	func (s *Servicio) ConVentanaVinculo(v dominio.VentanaVinculo) *Servicio  // ventana RN-03 inyectada
+//	func (s *Servicio) VincularTransferenciaManual(ctx, tx db.Ejecutor, pagoID int64) (dominio.ResultadoVinculo, error)
+//	func (s *Servicio) AnotarCobroRecibidoIntegrado(ctx, tx db.Ejecutor, pagoID int64) (bool, error)
+//	func (s *Servicio) VincularPagoManual(ctx, tx db.Ejecutor, ventaID, cuentaID int64, medio string, monto dinero.Centavos, idExterno string) (bool, error)
+
+func (e *entornoCobros) sql(q string, args ...any) {
+	e.t.Helper()
+	if err := e.base.EnTransaccion(e.ctx, func(tx db.Ejecutor) error {
+		_, err := tx.ExecContext(e.ctx, q, args...)
+		return err
+	}); err != nil {
+		e.t.Fatalf("%s: %v", q, err)
+	}
+}
+
+func (e *entornoCobros) n(q string, args ...any) int {
+	e.t.Helper()
+	var n int
+	if err := e.base.Lector().QueryRowContext(e.ctx, q, args...).Scan(&n); err != nil {
+		e.t.Fatalf("%s: %v", q, err)
+	}
+	return n
+}
+
+// pagoManual siembra una venta (ticket) con su PAGO TRANSFERENCIA pasado a mano; si
+// inicio no es cero, un intento Cancelado creado en ese momento fija el inicio del cobro.
+func (e *entornoCobros) pagoManual(pagoID, ventaID, ticket, monto int64, inicio time.Time) {
+	e.t.Helper()
+	ahora := e.reloj.Ahora()
+	e.sql(`INSERT INTO venta (id, numero_ticket, turno_id, usuario_id, dispositivo_id, fecha_hora, estado, created_at)
+		VALUES (?, ?, 1, 1, 1, ?, 'EsperandoPago', ?)`, ventaID, ticket, db.Fecha(ahora), db.Fecha(ahora))
+	e.sql(`INSERT INTO pago (id, venta_id, turno_id, cuenta_cobro_id, medio, monto_centavos, estado, aprobado_manual, created_at)
+		VALUES (?, ?, 1, ?, 'TRANSFERENCIA', ?, 'APROBADO', 1, ?)`, pagoID, ventaID, e.cuentaMP, monto, db.Fecha(ahora))
+	if inicio.IsZero() {
+		return
+	}
+	if err := e.base.EnTransaccion(e.ctx, func(tx db.Ejecutor) error {
+		_, err := e.repo.InsertarIntento(e.ctx, tx, dominio.IntentoCobro{
+			VentaID: ventaID, Numero: 1, Medio: "TRANSFERENCIA", CuentaCobroID: e.cuentaMP, Monto: dinero.Centavos(monto),
+			ClaveIdempotencia: "k-venta-" + strconv.FormatInt(ventaID, 10), ReferenciaExterna: "venta-" + strconv.FormatInt(ventaID, 10) + "-1",
+			Estado: dominio.IntentoCancelado, VenceEn: ahora, CreadoEn: inicio,
+		})
+		return err
+	}); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func ingresoCVU(id, monto int64, creado time.Time) dominio.PagoMP {
+	return dominio.PagoMP{ID: id, Estado: "approved", Detalle: "accredited", TipoPago: "bank_transfer", MedioPago: "cvu",
+		Operacion: "account_fund", Monto: dinero.Centavos(monto), Creado: creado, CollectorID: 100001}
+}
+
+func (e *entornoCobros) consultar() map[string]dominio.CobroRecibido {
+	e.t.Helper()
+	if err := e.svc.ConsultarCobrosCuenta(e.ctx, e.cuentaMP); err != nil {
+		e.t.Fatalf("ConsultarCobrosCuenta: %v", err)
+	}
+	lista, _, err := e.svc.ListarCobrosRecibidos(e.ctx, 0, "", 50)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	out := map[string]dominio.CobroRecibido{}
+	for _, c := range lista {
+		out[c.OperacionID] = c
+	}
+	return out
+}
+
+func (e *entornoCobros) idExternoDelPago(id int64) (s string, nulo bool) {
+	e.t.Helper()
+	var v *string
+	if err := e.base.Lector().QueryRowContext(e.ctx, "SELECT id_externo FROM pago WHERE id = ?", id).Scan(&v); err != nil {
+		e.t.Fatal(err)
+	}
+	if v == nil {
+		return "", true
+	}
+	return *v, false
+}
+
+// RF-80, RN-03, RN-23, CP-06, CU-01 (sentido a): un ingreso con un único PAGO manual candidato
+// se vincula (id_externo + pago_id) y queda ARevisar, sin PAGO ni outbox nuevos; con 2+ candidatos,
+// colisión en el lote o un ARevisar previo del mismo monto queda ARevisar sin vínculo; con 0, Recibido.
+func TestConsultarCobrosCuenta_VinculoARevisar(t *testing.T) {
+	const monto = 350_000 // $3.500
+	armar := func(t *testing.T) (*entornoCobros, time.Time) {
+		e := nuevoEntornoCobros(t)
+		e.svc.ConVentanaVinculo(dominio.VentanaVinculo{Antes: 3 * time.Minute, Despues: 5 * time.Minute})
+		if _, _, err := e.svc.ConfigurarCobrosCuenta(e.ctx, e.cuentaMP, true, true, pin); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.base.Escritor().ExecContext(e.ctx, "PRAGMA foreign_keys = OFF"); err != nil {
+			t.Fatal(err)
+		}
+		return e, e.reloj.Ahora() // 15:00; ventana del pago: [14:55, 15:05] con el cobro abierto a las 14:58
+	}
+
+	t.Run("un candidato vincula en una transacción", func(t *testing.T) {
+		e, ahora := armar(t)
+		e.pagoManual(1, 1, 41, monto, ahora.Add(-2*time.Minute))
+		pagos0, outbox0 := e.n("SELECT count(*) FROM pago"), e.n("SELECT count(*) FROM outbox")
+		// 14:56: dentro de [inicio-antes] = 14:55, pero antes de pago-antes = 14:57: la ventana va anclada al inicio.
+		e.mpPagos.pagos = []dominio.PagoMP{ingresoCVU(2001, monto, ahora.Add(-4*time.Minute))}
+		cobros := e.consultar()
+		c, ok := cobros["2001"]
+		if !ok || c.Estado != dominio.CobroRecibidoARevisar || c.PagoID == nil || *c.PagoID != 1 {
+			t.Fatalf("cobro 2001 = %+v; quiero ARevisar con pago_id 1", c)
+		}
+		if c.VentaNumeroTicket == nil || *c.VentaNumeroTicket != 41 {
+			t.Errorf("venta_numero_ticket = %v; quiero 41", c.VentaNumeroTicket)
+		}
+		if id, nulo := e.idExternoDelPago(1); nulo || id != "mp:2001" {
+			t.Errorf("pago.id_externo = %q (nulo=%v); quiero mp:2001", id, nulo)
+		}
+		if p, o := e.n("SELECT count(*) FROM pago"), e.n("SELECT count(*) FROM outbox"); p != pagos0 || o != outbox0 {
+			t.Errorf("pago %d->%d, outbox %d->%d; no deben crecer", pagos0, p, outbox0, o)
+		}
+		if usado, err := e.svc.PagoExternoUsado(e.ctx, e.base.Lector(), "mp:2001"); err != nil || !usado {
+			t.Errorf("PagoExternoUsado(mp:2001) = %v, %v; quiero true", usado, err)
+		}
+		// Segunda consulta: idempotente, sin cambios.
+		e.reloj.Avanzar(40 * time.Second)
+		if c2 := e.consultar()["2001"]; c2.Estado != dominio.CobroRecibidoARevisar || c2.PagoID == nil || *c2.PagoID != 1 {
+			t.Errorf("tras reconsultar: %+v", c2)
+		}
+	})
+
+	t.Run("fuera de la ventana anclada queda Recibido", func(t *testing.T) {
+		e, ahora := armar(t)
+		e.pagoManual(1, 1, 41, monto, ahora.Add(-2*time.Minute))
+		e.mpPagos.pagos = []dominio.PagoMP{ingresoCVU(2001, monto, ahora.Add(-6*time.Minute))} // 14:54 < 14:55
+		if c := e.consultar()["2001"]; c.Estado != dominio.CobroRecibidoRecibido || c.PagoID != nil {
+			t.Errorf("cobro = %+v; quiero Recibido sin pago_id", c)
+		}
+		if _, nulo := e.idExternoDelPago(1); !nulo {
+			t.Error("pago.id_externo debe seguir NULL")
+		}
+	})
+
+	t.Run("dos pagos candidatos: ARevisar sin vínculo", func(t *testing.T) {
+		e, ahora := armar(t)
+		e.pagoManual(1, 1, 41, monto, ahora.Add(-2*time.Minute))
+		e.pagoManual(2, 2, 42, monto, time.Time{})
+		e.mpPagos.pagos = []dominio.PagoMP{ingresoCVU(2001, monto, ahora.Add(-90*time.Second))}
+		if c := e.consultar()["2001"]; c.Estado != dominio.CobroRecibidoARevisar || c.PagoID != nil {
+			t.Errorf("cobro = %+v; quiero ARevisar sin pago_id", c)
+		}
+		for _, id := range []int64{1, 2} {
+			if _, nulo := e.idExternoDelPago(id); !nulo {
+				t.Errorf("pago %d: id_externo debe seguir NULL", id)
+			}
+		}
+	})
+
+	t.Run("colisión en el lote: dos ingresos para un pago", func(t *testing.T) {
+		e, ahora := armar(t)
+		e.pagoManual(1, 1, 41, monto, ahora.Add(-2*time.Minute))
+		e.mpPagos.pagos = []dominio.PagoMP{ingresoCVU(2001, monto, ahora.Add(-90*time.Second)), ingresoCVU(2002, monto, ahora.Add(-60*time.Second))}
+		cobros := e.consultar()
+		for _, op := range []string{"2001", "2002"} {
+			if c := cobros[op]; c.Estado != dominio.CobroRecibidoARevisar || c.PagoID != nil {
+				t.Errorf("cobro %s = %+v; quiero ARevisar sin pago_id", op, c)
+			}
+		}
+		if _, nulo := e.idExternoDelPago(1); !nulo {
+			t.Error("pago.id_externo debe seguir NULL")
+		}
+	})
+
+	t.Run("un ARevisar previo cuenta como competidor", func(t *testing.T) {
+		e, ahora := armar(t)
+		e.pagoManual(1, 1, 41, monto, ahora.Add(-2*time.Minute))
+		if err := e.base.EnTransaccion(e.ctx, func(tx db.Ejecutor) error {
+			_, _, err := e.repo.InsertarCobroRecibido(e.ctx, tx, dominio.CobroRecibido{
+				CuentaCobroID: e.cuentaMP, IDExterno: "mp:3000", OperacionID: "3000", Monto: monto, FechaPago: ahora.Add(-3 * time.Minute),
+				Tipo: dominio.TipoCobroTransferenciaCVU, Estado: dominio.CobroRecibidoARevisar, CreatedAt: ahora,
+			})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		e.mpPagos.pagos = []dominio.PagoMP{ingresoCVU(2001, monto, ahora.Add(-90*time.Second))}
+		cobros := e.consultar()
+		if c := cobros["2001"]; c.Estado != dominio.CobroRecibidoARevisar || c.PagoID != nil {
+			t.Errorf("cobro 2001 = %+v; quiero ARevisar sin pago_id", c)
+		}
+		if c := cobros["3000"]; c.Estado != dominio.CobroRecibidoARevisar || c.PagoID != nil {
+			t.Errorf("cobro 3000 (previo) = %+v; no se vincula", c)
+		}
+		if _, nulo := e.idExternoDelPago(1); !nulo {
+			t.Error("pago.id_externo debe seguir NULL")
+		}
+	})
+
+	t.Run("solo PAGO de venta: uno de cuenta corriente no es candidato", func(t *testing.T) {
+		e, ahora := armar(t)
+		e.sql(`INSERT INTO pago (id, movimiento_cc_id, turno_id, cuenta_cobro_id, medio, monto_centavos, estado, aprobado_manual, created_at)
+			VALUES (1, 9, 1, ?, 'TRANSFERENCIA', ?, 'APROBADO', 1, ?)`, e.cuentaMP, monto, db.Fecha(ahora))
+		e.mpPagos.pagos = []dominio.PagoMP{ingresoCVU(2001, monto, ahora.Add(-90*time.Second))}
+		if c := e.consultar()["2001"]; c.Estado != dominio.CobroRecibidoRecibido || c.PagoID != nil {
+			t.Errorf("cobro = %+v; quiero Recibido sin pago_id", c)
+		}
+		if _, nulo := e.idExternoDelPago(1); !nulo {
+			t.Error("pago.id_externo debe seguir NULL")
+		}
+	})
+}
+
+// RN-03, RN-23, CP-06 (sentido b) y RN-12: el servicio expone VincularTransferenciaManual y
+// AnotarCobroRecibidoIntegrado dentro de la transacción del llamador, con la ventana inyectada.
+func TestServicio_VincularTransferenciaManual_YAnotarIntegrado(t *testing.T) {
+	const monto = 350_000
+	e := nuevoEntornoCobros(t)
+	e.svc.ConVentanaVinculo(dominio.VentanaVinculo{Antes: 3 * time.Minute, Despues: 5 * time.Minute})
+	if _, err := e.base.Escritor().ExecContext(e.ctx, "PRAGMA foreign_keys = OFF"); err != nil {
+		t.Fatal(err)
+	}
+	ahora := e.reloj.Ahora()
+	e.pagoManual(1, 1, 41, monto, ahora.Add(-2*time.Minute))
+	e.pagoManual(2, 2, 42, 120_000, time.Time{})
+	insertar := func(op string, m int64, fecha time.Time, estado dominio.EstadoCobroRecibido) {
+		t.Helper()
+		if err := e.base.EnTransaccion(e.ctx, func(tx db.Ejecutor) error {
+			_, _, err := e.repo.InsertarCobroRecibido(e.ctx, tx, dominio.CobroRecibido{
+				CuentaCobroID: e.cuentaMP, IDExterno: "mp:" + op, OperacionID: op, Monto: dinero.Centavos(m), FechaPago: fecha,
+				Tipo: dominio.TipoCobroTransferenciaCVU, Estado: estado, CreatedAt: ahora,
+			})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insertar("2001", monto, ahora.Add(-90*time.Second), dominio.CobroRecibidoRecibido)
+	var res dominio.ResultadoVinculo
+	if err := e.base.EnTransaccion(e.ctx, func(tx db.Ejecutor) error {
+		var err error
+		res, err = e.svc.VincularTransferenciaManual(e.ctx, tx, 1)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Pares) != 1 || res.Pares[0].PagoID != 1 || len(res.ARevisar) != 0 {
+		t.Fatalf("resultado = %+v; quiero un par con el pago 1", res)
+	}
+	lista, _, _ := e.svc.ListarCobrosRecibidos(e.ctx, 0, "", 10)
+	if len(lista) != 1 || lista[0].Estado != dominio.CobroRecibidoARevisar || lista[0].PagoID == nil || *lista[0].PagoID != 1 {
+		t.Errorf("lista = %+v; quiero ARevisar con pago_id 1", lista)
+	}
+
+	// Transferencia integrada con cobro NoEsVenta ya existente: solo se anota el pago_id.
+	insertar("2002", 120_000, ahora.Add(-time.Minute), dominio.CobroRecibidoNoEsVenta)
+	e.sql(`UPDATE pago SET id_externo = 'mp:2002' WHERE id = 2`)
+	var anotado bool
+	if err := e.base.EnTransaccion(e.ctx, func(tx db.Ejecutor) error {
+		var err error
+		anotado, err = e.svc.AnotarCobroRecibidoIntegrado(e.ctx, tx, 2)
+		return err
+	}); err != nil || !anotado {
+		t.Fatalf("AnotarCobroRecibidoIntegrado = %v, %v; quiero true", anotado, err)
+	}
+	lista, _, _ = e.svc.ListarCobrosRecibidos(e.ctx, 0, "", 10)
+	for _, c := range lista {
+		if c.OperacionID == "2002" && (c.Estado != dominio.CobroRecibidoNoEsVenta || c.PagoID == nil || *c.PagoID != 2) {
+			t.Errorf("cobro 2002 = %+v; quiero NoEsVenta con pago_id 2", c)
+		}
 	}
 }

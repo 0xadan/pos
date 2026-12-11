@@ -22,6 +22,7 @@ import {
   estadoCuentaCobrosDeJSON,
   etiquetaEstadoCobro,
   etiquetaTipoCobro,
+  etiquetaVinculoCobro,
   evaluarAvisoCobrosNuevos,
   filtrarCobrosPanel,
   fusionarCobrosRecibidos,
@@ -42,6 +43,7 @@ function cobro(p: Partial<CobroRecibido> = {}): CobroRecibido {
     tipo: 'TRANSFERENCIA_CVU',
     estado: 'Recibido',
     pagoId: null,
+    ventaNumeroTicket: null,
     e2eFin: '123456',
     ...p,
   }
@@ -105,6 +107,7 @@ describe('parseo seguro y cliente HTTP de cobros recibidos (RF-80, RN-23, RNF-04
       estado: 'ARevisar',
       pagoId: null,
       e2eFin: null,
+      ventaNumeroTicket: null,
     })
     expect('payer' in parsed).toBe(false)
     expect(JSON.stringify(parsed)).not.toContain('cliente@ejemplo.com')
@@ -366,5 +369,82 @@ describe('estado offline, última consulta y etiquetas (RF-80, RN-23, RNF-03)', 
     expect(etiquetaTipoCobro('TRANSFERENCIA_CVU')).toBe('Transferencia CVU')
     expect(etiquetaTipoCobro('ENVIO_MP')).toBe('Envío MP')
     expect(etiquetaTipoCobro('OTRO_INGRESO')).toBe('Otro ingreso')
+  })
+})
+
+// T-PC2-07 Tanda 1. RF-80, RN-23, RN-12, CU-01 @PC-2: cobros vinculados a una venta.
+//
+// Contrato nuevo (frontend/src/lib/cobrosRecibidos.ts):
+//   export function etiquetaVinculoCobro(c: CobroRecibido, numeroVenta: number | null): string | null
+//     - pagoId === null -> null (no está vinculado)
+//     - Recibido/NoEsVenta con pagoId (transferencia integrada) -> 'vinculado a la venta N'
+//     - ARevisar con pagoId (vínculo manual RN-23.3)            -> 'A revisar · vinculado a la venta N'
+//     - numeroVenta null (venta aún no resuelta)                 -> 'vinculado a una venta' / 'A revisar · vinculado a una venta'
+//   filtrarCobrosPanel NO excluye los vinculados (se muestran en el panel de caja y en Cobros recibidos).
+//   evaluarAvisoCobrosNuevos no suena por cobros con pagoId (ni integrados ni manuales); si entra
+//   alguno sin pagoId junto con ellos, suena como siempre.
+describe('cobro vinculado a una venta (T-PC2-07, RN-23.3, RN-12)', () => {
+  const cuentas: EstadoCuentaCobros[] = [cuentaEstado({ cuentaCobroId: 10, sonidoCobros: true })]
+
+  it('las dos etiquetas de vínculo y null si no está vinculado', () => {
+    expect(etiquetaVinculoCobro(cobro({ estado: 'Recibido', pagoId: 77 }), 41)).toBe('vinculado a la venta 41')
+    expect(etiquetaVinculoCobro(cobro({ estado: 'ARevisar', pagoId: 77 }), 41)).toBe(
+      'A revisar · vinculado a la venta 41',
+    )
+    expect(etiquetaVinculoCobro(cobro({ estado: 'NoEsVenta', pagoId: 77 }), 41)).toBe('vinculado a la venta 41')
+    expect(etiquetaVinculoCobro(cobro({ estado: 'ARevisar', pagoId: null }), null)).toBeNull()
+    expect(etiquetaVinculoCobro(cobro({ estado: 'Recibido', pagoId: null }), 41)).toBeNull()
+  })
+
+  it('sin número de venta resuelto no inventa un número', () => {
+    expect(etiquetaVinculoCobro(cobro({ estado: 'Recibido', pagoId: 77 }), null)).toBe('vinculado a una venta')
+    expect(etiquetaVinculoCobro(cobro({ estado: 'ARevisar', pagoId: 77 }), null)).toBe(
+      'A revisar · vinculado a una venta',
+    )
+  })
+
+  it('filtrarCobrosPanel no excluye los vinculados', () => {
+    const lista = [
+      cobro({ id: 3, operacionId: 'c', pagoId: 77, estado: 'ARevisar' }),
+      cobro({ id: 2, operacionId: 'b', pagoId: 78, estado: 'Recibido' }),
+      cobro({ id: 1, operacionId: 'a', pagoId: null }),
+    ]
+    expect(filtrarCobrosPanel(lista, null).map((c) => c.id)).toEqual([3, 2, 1])
+  })
+
+  it('un cobro vinculado no suena; si entra uno libre junto con él, sí', () => {
+    const integrado = cobro({ id: 61, operacionId: 'x', estado: 'Recibido', pagoId: 77 })
+    const manual = cobro({ id: 62, operacionId: 'y', estado: 'ARevisar', pagoId: 78 })
+    const libre = cobro({ id: 63, operacionId: 'z', pagoId: null })
+    expect(evaluarAvisoCobrosNuevos({ entrantes: [integrado, manual], cuentas, modalCobroAbierto: false }).sonar).toBe(false)
+    expect(
+      evaluarAvisoCobrosNuevos({ entrantes: [integrado, manual], cuentas, sonidoEvento: true, modalCobroAbierto: false }).sonar,
+    ).toBe(false)
+    expect(evaluarAvisoCobrosNuevos({ entrantes: [integrado, libre], cuentas, modalCobroAbierto: false }).sonar).toBe(true)
+  })
+
+  it('cobroRecibidoDeJSON conserva pago_id del vínculo', () => {
+    const c = cobroRecibidoDeJSON({
+      id: 5, cuenta_cobro_id: 10, cuenta_nombre: 'MP Principal', operacion_id: '900005', monto_centavos: 130_000,
+      fecha_pago: '2026-12-09T15:00:00Z', tipo: 'TRANSFERENCIA_CVU', estado: 'ARevisar', pago_id: 77, e2e_fin: null,
+    })
+    expect(c.pagoId).toBe(77)
+    expect(c.estado).toBe('ARevisar')
+  })
+})
+
+// T-PC2-07 tanda 3. RF-80, RN-23 @PC-2: el listado trae `venta_numero_ticket` del cobro vinculado.
+//   CobroRecibido suma ventaNumeroTicket: number | null (JSON `venta_numero_ticket`; ausente o null = null).
+describe('cobroRecibidoDeJSON: venta del vínculo (T-PC2-07)', () => {
+  const base = {
+    id: 1, cuenta_cobro_id: 2, cuenta_nombre: 'MP', operacion_id: 'mp:9', monto_centavos: 350_000,
+    fecha_pago: '2026-12-11T15:00:00Z', tipo: 'TRANSFERENCIA_CVU', estado: 'ARevisar', pago_id: 5,
+  }
+  it('mapea venta_numero_ticket', () => {
+    expect(cobroRecibidoDeJSON({ ...base, venta_numero_ticket: 12 })).toMatchObject({ pagoId: 5, ventaNumeroTicket: 12 })
+  })
+  it('sin vínculo o sin el campo queda en null', () => {
+    expect(cobroRecibidoDeJSON({ ...base, pago_id: null, venta_numero_ticket: null })).toMatchObject({ pagoId: null, ventaNumeroTicket: null })
+    expect(cobroRecibidoDeJSON(base).ventaNumeroTicket).toBeNull()
   })
 })

@@ -1,0 +1,627 @@
+package servicio
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+
+	"pos/backend/internal/pos/dominio"
+	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
+)
+
+// Cobros en tramos (T-PC2-07, RF-06, RF-08, RF-53, RN-04): una venta EsperandoPago puede
+// tener varios intentos integrados aprobados. Mientras lo cobrado no llegue al total la venta
+// sigue EsperandoPago; con el total, una sola transacción guarda todos los PAGO y el evento.
+
+// medioDe es el medio de pago que le corresponde a un intento de cobro.
+func medioDe(i IntentoQR) dominio.MedioPago {
+	switch {
+	case esTransferencia(i):
+		return dominio.MedioTransferencia
+	case esPoint(i):
+		return dominio.MedioTarjeta
+	}
+	return dominio.MedioQR
+}
+
+// esManualPendiente: un Timeout que el cajero pasó a mano y Mercado Pago todavía no cerró.
+func esManualPendiente(i IntentoQR) bool {
+	return i.Estado == intentoTimeout && respuestaDe(i).PasadoManual
+}
+
+// abiertoActivo: hay una espera en curso (un Timeout pasado a mano ya no es una espera).
+func abiertoActivo(i IntentoQR) bool { return intentoAbierto(i) && !esManualPendiente(i) }
+
+// previosDe son los tramos que ya cuentan para el restante: los aprobados, y los pasados a
+// mano (que figuran pero no restan).
+func previosDe(intentos []IntentoQR) []dominio.TramoPrevio {
+	var out []dominio.TramoPrevio
+	for _, i := range intentos {
+		switch {
+		case i.Estado == intentoAprobado:
+			out = append(out, dominio.TramoPrevio{Medio: medioDe(i), CuentaCobroID: i.CuentaCobroID, MontoCentavos: i.MontoCentavos})
+		case esManualPendiente(i):
+			out = append(out, dominio.TramoPrevio{Medio: medioDe(i), CuentaCobroID: i.CuentaCobroID, MontoCentavos: i.MontoCentavos, PasadoManual: true})
+		}
+	}
+	return out
+}
+
+// cubiertoPor suma lo cobrado por los tramos aprobados, sin contar el intento excepto.
+func cubiertoPor(intentos []IntentoQR, excepto int64) dinero.Centavos {
+	var suma dinero.Centavos
+	for _, i := range intentos {
+		if i.Estado == intentoAprobado && i.ID != excepto {
+			suma += i.MontoCentavos
+		}
+	}
+	return suma
+}
+
+func hayAprobado(intentos []IntentoQR) bool {
+	for _, i := range intentos {
+		if i.Estado == intentoAprobado {
+			return true
+		}
+	}
+	return false
+}
+
+func hayAbierto(intentos []IntentoQR) bool {
+	for _, i := range intentos {
+		if abiertoActivo(i) {
+			return true
+		}
+	}
+	return false
+}
+
+// pagoSinCerrar devuelve el Timeout de la venta cuyo pago ya llegó (D6), si lo hay.
+func pagoSinCerrar(intentos []IntentoQR) (IntentoQR, respuestaIntento, bool) {
+	for _, i := range intentos {
+		if i.Estado != intentoTimeout {
+			continue
+		}
+		if r, ok := pagadoSinCobrar(i); ok {
+			return i, r, true
+		}
+	}
+	return IntentoQR{}, respuestaIntento{}, false
+}
+
+func (s *Servicio) intentosDe(ctx context.Context, q db.Ejecutor, ventaID int64) ([]IntentoQR, error) {
+	if s.qr == nil {
+		return nil, nil
+	}
+	return s.qr.IntentosDeVenta(ctx, q, ventaID)
+}
+
+// ventaDelTramo elige la venta sobre la que se abre un tramo integrado: la que espera el pago
+// (con tramos ya aprobados) o el ticket en curso. Si hay una espera abierta y el pedido la
+// repite, devuelve ese intento; si no es lo mismo, el cobro está en curso.
+func (s *Servicio) ventaDelTramo(ctx context.Context, tx db.Ejecutor, dispositivoID int64, repite func(IntentoQR) bool) (
+	*dominio.Venta, []IntentoQR, *IntentoQR, error) {
+	abierta, err := s.repo.LeerEsperandoPago(ctx, tx, dispositivoID)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if abierta == nil {
+		v, err := s.repo.LeerEnCurso(ctx, tx, dispositivoID)
+		if err != nil || v == nil {
+			return v, nil, nil, err
+		}
+		intentos, err := s.intentosDe(ctx, tx, v.ID)
+		return v, intentos, nil, err
+	}
+	intentos, err := s.intentosDe(ctx, tx, abierta.ID)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if n := len(intentos); n > 0 && abiertoActivo(intentos[n-1]) {
+		if repite(intentos[n-1]) {
+			return nil, nil, &intentos[n-1], nil
+		}
+		return nil, nil, nil, dominio.ErrCobroEnCurso
+	}
+	if !hayAprobado(intentos) {
+		return nil, nil, nil, dominio.ErrCobroEnCurso
+	}
+	return abierta, intentos, nil, nil
+}
+
+// iniciarPagoIntegrado lleva la venta a EsperandoPago con el primer tramo; con tramos ya
+// aprobados sigue como está.
+func (s *Servicio) iniciarPagoIntegrado(ctx context.Context, tx db.Ejecutor, v *dominio.Venta) error {
+	if v.Estado != dominio.VentaEnCurso {
+		return nil
+	}
+	var err error
+	if v.Estado, err = v.Estado.Aplicar(dominio.EvIniciarPagoIntegrado); err != nil {
+		return err
+	}
+	return s.repo.ActualizarEstadoVenta(ctx, tx, *v, dominio.VentaEnCurso)
+}
+
+// validarTramo exige que no haya un cobro pasado a mano sin resolver en la venta o la cuenta y
+// valida el monto, la cuenta y las repeticiones del tramo nuevo.
+func (s *Servicio) validarTramo(ctx context.Context, tx db.Ejecutor, v *dominio.Venta, intentos []IntentoQR, tramo dominio.TramoCobro) error {
+	if err := s.exigirSinResolver(ctx, tx, v, *tramo.CuentaCobroID); err != nil {
+		return err
+	}
+	cuentas, err := s.cargarCuentasCobro(ctx, tx, []dominio.TramoCobro{tramo})
+	if err != nil {
+		return err
+	}
+	var previos []dominio.TramoPrevio
+	if v.Estado == dominio.VentaEsperandoPago {
+		previos = previosDe(intentos)
+	}
+	return dominio.ValidarTramoIntegrado(v, previos, tramo, cuentas)
+}
+
+// exigirSinResolver responde ErrIntentoSinResolver si un Timeout pasado a mano ocupa la venta
+// o la cuenta: no se abre otro cobro integrado hasta que Mercado Pago lo cierre (RF-77, RN-14).
+func (s *Servicio) exigirSinResolver(ctx context.Context, tx db.Ejecutor, v *dominio.Venta, cuentaID int64) error {
+	abiertos, err := s.qr.IntentosAbiertos(ctx, tx)
+	if err != nil {
+		return err
+	}
+	var hallado *IntentoQR
+	for k, i := range abiertos {
+		if !esManualPendiente(i) || (i.VentaID != v.ID && i.CuentaCobroID != cuentaID) {
+			continue
+		}
+		_, conPago := pagadoSinCobrar(i)
+		if hallado == nil || (conPago && i.VentaID == v.ID) {
+			hallado = &abiertos[k]
+		}
+	}
+	if hallado == nil {
+		return nil
+	}
+	dueña, err := s.repo.LeerVentaPorID(ctx, tx, hallado.VentaID)
+	if err != nil {
+		return err
+	}
+	if dueña == nil {
+		return dominio.ErrNoExiste
+	}
+	nombre := "MP"
+	if s.pagos != nil {
+		if c, ok, err := s.pagos.ObtenerCuenta(ctx, tx, hallado.CuentaCobroID); err != nil {
+			return err
+		} else if ok && strings.TrimSpace(c.Nombre) != "" {
+			nombre = c.Nombre
+		}
+	}
+	_, conPago := pagadoSinCobrar(*hallado)
+	return dominio.ErrIntentoSinResolver(nombre, dueña.NumeroTicket, conPago && hallado.VentaID == v.ID)
+}
+
+// ventaParaCobrar es la venta que cierra CobrarTicket: el ticket en curso o la venta que espera
+// el resto de un cobro con tramos aprobados. Con una espera abierta no hay cierre posible.
+func (s *Servicio) ventaParaCobrar(ctx context.Context, q db.Ejecutor, dispositivoID int64) (*dominio.Venta, []IntentoQR, error) {
+	abierta, err := s.repo.LeerEsperandoPago(ctx, q, dispositivoID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if abierta != nil {
+		intentos, err := s.intentosDe(ctx, q, abierta.ID)
+		if err != nil {
+			return nil, nil, err
+		}
+		if hayAbierto(intentos) || !hayAprobado(intentos) {
+			return nil, nil, dominio.ErrCobroEnCurso
+		}
+		return abierta, intentos, nil
+	}
+	v, err := s.repo.LeerEnCurso(ctx, q, dispositivoID)
+	if err != nil || v == nil {
+		return nil, nil, err
+	}
+	intentos, err := s.intentosDe(ctx, q, v.ID)
+	return v, intentos, err
+}
+
+// PagoParcial es un pago de la venta que todavía espera el resto (GET /api/caja/ticket).
+type PagoParcial struct {
+	Medio         string          `json:"medio"`
+	CuentaCobroID int64           `json:"cuenta_cobro_id"`
+	MontoCentavos dinero.Centavos `json:"monto_centavos"`
+	PasadoManual  bool            `json:"pasado_manual,omitempty"`
+}
+
+// EstadoCobroTicket resume el cobro en tramos del dispositivo: lo ya cobrado, lo que falta y si
+// hay una espera abierta. Es nil mientras la venta no tenga un tramo aprobado.
+type EstadoCobroTicket struct {
+	PagosParciales   []PagoParcial
+	RestanteCentavos dinero.Centavos
+	CobroAbierto     bool
+}
+
+// EstadoCobroTicket lee el cobro en tramos de la venta que espera el resto, o nil.
+func (s *Servicio) EstadoCobroTicket(ctx context.Context) (*EstadoCobroTicket, error) {
+	disp, err := dispositivoDe(ctx)
+	if err != nil || s.qr == nil {
+		return nil, err
+	}
+	var out *EstadoCobroTicket
+	err = s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		v, err := s.repo.LeerEsperandoPago(ctx, q, disp.ID)
+		if err != nil || v == nil {
+			return err
+		}
+		intentos, err := s.intentosDe(ctx, q, v.ID)
+		if err != nil || !hayAprobado(intentos) {
+			return err
+		}
+		e := &EstadoCobroTicket{RestanteCentavos: v.TotalFinalCentavos - cubiertoPor(intentos, 0), CobroAbierto: hayAbierto(intentos)}
+		for _, i := range intentos {
+			if i.Estado == intentoAprobado || esManualPendiente(i) {
+				e.PagosParciales = append(e.PagosParciales, PagoParcial{Medio: string(medioDe(i)), CuentaCobroID: i.CuentaCobroID,
+					MontoCentavos: i.MontoCentavos, PasadoManual: i.Estado != intentoAprobado})
+			}
+		}
+		out = e
+		return nil
+	})
+	return out, err
+}
+
+// tramoDeIntento arma el tramo del PAGO de un intento aprobado.
+func tramoDeIntento(i IntentoQR, r respuestaIntento) dominio.TramoCobro {
+	cuenta := i.CuentaCobroID
+	tr := dominio.TramoCobro{Medio: medioDe(i), MontoCentavos: i.MontoCentavos, CuentaCobroID: &cuenta}
+	if t := r.Tarjeta; t != nil && tr.Medio == dominio.MedioTarjeta {
+		if m := strings.TrimSpace(t.Marca); m != "" {
+			tr.MarcaTarjeta = &m
+		}
+		if u := strings.TrimSpace(t.Ultimos4); u != "" {
+			tr.Ultimos4 = &u
+		}
+		if t.Cuotas > 0 {
+			c := t.Cuotas
+			tr.Cuotas = &c
+		}
+		if l := strings.TrimSpace(t.Lote); l != "" {
+			tr.Lote = &l
+		}
+		if c := strings.TrimSpace(t.Cupon); c != "" {
+			tr.Cupon = &c
+		}
+	}
+	return tr
+}
+
+// confirmarIntegrado confirma la venta con todos sus tramos integrados (los ya aprobados y el
+// actual): una sola transacción, un solo VentaConfirmada y sin abrir el cajón. ra es lo que se
+// guardará del tramo actual (con su id_externo y los datos de tarjeta).
+func (s *Servicio) confirmarIntegrado(ctx context.Context, tx db.Ejecutor, v *dominio.Venta, actual IntentoQR, ra respuestaIntento) error {
+	turnoID, err := s.turno.ExigirTurnoAbierto(ctx, tx)
+	if err != nil {
+		return err
+	}
+	intentos, err := s.qr.IntentosDeVenta(ctx, tx, v.ID)
+	if err != nil {
+		return err
+	}
+	var (
+		tramos     []dominio.TramoCobro
+		integrados []CobroIntegrado
+	)
+	imprimir := actual.Imprimir // basta con que lo haya pedido cualquier tramo
+	agregar := func(i IntentoQR, r respuestaIntento) {
+		integrados = append(integrados, CobroIntegrado{Tramo: len(tramos), IntentoID: i.ID, IDExterno: r.IDExterno})
+		tramos = append(tramos, tramoDeIntento(i, r))
+	}
+	for _, i := range intentos {
+		if r := respuestaDe(i); i.ID != actual.ID && i.Estado == intentoAprobado && r.IDExterno != "" {
+			agregar(i, r)
+			imprimir = imprimir || i.Imprimir
+		}
+	}
+	agregar(actual, ra)
+	if v.Estado, err = v.Estado.Aplicar(dominio.EvConfirmarIntegrado); err != nil {
+		return err
+	}
+	v.FechaHora = s.ahora()
+	if err := s.repo.ActualizarEstadoVenta(ctx, tx, *v, dominio.VentaEsperandoPago); err != nil {
+		return err
+	}
+	pagos, err := s.cobros.RegistrarCobroVenta(ctx, tx, RegistroCobroVenta{
+		VentaID:            v.ID,
+		TurnoID:            turnoID,
+		UsuarioID:          v.UsuarioID,
+		ClienteID:          v.ClienteID,
+		TotalFinalCentavos: v.TotalFinalCentavos,
+		Tramos:             tramos,
+		Integrados:         integrados,
+	})
+	if err != nil {
+		return err
+	}
+	if err := s.vincularCobrosRecibidos(ctx, tx, tramos, integrados, pagos); err != nil {
+		return err
+	}
+	confirmadaEn := v.FechaHora.UTC()
+	_, err = s.outbox.Publicar(ctx, tx, EventoVentaConfirmada, payloadVentaConfirmada{
+		VentaID:        v.ID,
+		NumeroTicket:   v.NumeroTicket,
+		TurnoID:        turnoID,
+		DispositivoID:  v.DispositivoID,
+		Imprimir:       imprimir,
+		FacturarManual: v.FacturarManual,
+		ConfirmadaEn:   &confirmadaEn,
+	})
+	return err
+}
+
+// vincularCobrosRecibidos, ya guardados los PAGO de transferencia: el manual se empareja con su
+// COBRO_RECIBIDO (RN-03, RN-23.3) y el integrado le anota su pago_id sin cambiarle el estado.
+func (s *Servicio) vincularCobrosRecibidos(ctx context.Context, tx db.Ejecutor, tramos []dominio.TramoCobro,
+	integrados []CobroIntegrado, pagos []PagoRegistrado) error {
+	if s.qr == nil {
+		return nil
+	}
+	for k, tr := range tramos {
+		if tr.Medio != dominio.MedioTransferencia || k >= len(pagos) {
+			continue
+		}
+		integrado := false
+		for _, in := range integrados {
+			integrado = integrado || in.Tramo == k
+		}
+		// El vínculo es todo o nada por pareja y nunca revierte una venta ya cobrada.
+		err := conSavepoint(ctx, tx, "vinculo_cobro", func() error {
+			if integrado {
+				_, err := s.qr.AnotarCobroRecibidoIntegrado(ctx, tx, pagos[k].ID)
+				return err
+			}
+			return s.qr.VincularTransferenciaManual(ctx, tx, pagos[k].ID)
+		})
+		if errors.Is(err, errSavepointRoto) {
+			return err
+		}
+		if err != nil {
+			slog.WarnContext(ctx, "no se pudo vincular el cobro recibido con la venta; la venta queda confirmada",
+				"pago_id", pagos[k].ID, "error", err)
+		}
+	}
+	return nil
+}
+
+// conSavepoint corre fn dentro de un SAVEPOINT de la transacción del llamador: si falla, deshace
+// solo lo de fn y devuelve el error sin abortar el resto de la transacción.
+// errSavepointRoto: no se pudo deshacer un vínculo fallido; el llamador tiene que propagarlo.
+var errSavepointRoto = errors.New("no se pudo deshacer el vínculo")
+
+func conSavepoint(ctx context.Context, tx db.Ejecutor, nombre string, fn func() error) error {
+	if _, err := tx.ExecContext(ctx, "SAVEPOINT "+nombre); err != nil {
+		return err
+	}
+	if err := fn(); err != nil {
+		if _, errRb := tx.ExecContext(ctx, "ROLLBACK TO "+nombre); errRb != nil {
+			// Sin poder deshacer el vínculo a medias, se aborta la transacción entera.
+			return fmt.Errorf("%w: %v", errSavepointRoto, errRb)
+		}
+		_, _ = tx.ExecContext(ctx, "RELEASE "+nombre)
+		return err
+	}
+	_, err := tx.ExecContext(ctx, "RELEASE "+nombre)
+	return err
+}
+
+// vincularPasadosAMano, ya guardados los PAGO manuales del cierre: un Timeout pasado a mano cuyo
+// pago ya llegó (D6) y coincide con un tramo manual se vincula en el acto y pasa a Aprobado. Lo
+// que no coincide queda para el poller (D1). No llama a Mercado Pago.
+func (s *Servicio) vincularPasadosAMano(ctx context.Context, tx db.Ejecutor, v *dominio.Venta, intentos []IntentoQR) error {
+	for _, t := range intentos {
+		if !esManualPendiente(t) {
+			continue
+		}
+		err := conSavepoint(ctx, tx, "vinculo_pasado", func() error { return s.vincularPasadoAMano(ctx, tx, v, t) })
+		if errors.Is(err, errSavepointRoto) {
+			return err
+		}
+		if err != nil {
+			slog.WarnContext(ctx, "no se pudo vincular un pago pasado a mano; la venta queda confirmada",
+				"intento_id", t.ID, "error", err)
+		}
+	}
+	return nil
+}
+
+func (s *Servicio) vincularPasadoAMano(ctx context.Context, tx db.Ejecutor, v *dominio.Venta, t IntentoQR) error {
+	r := respuestaDe(t)
+	if r.Status != "processed" || r.Revisar {
+		return nil
+	}
+	id := r.IDExterno
+	if id == "" && r.PagoID != "" {
+		id = "mp:" + r.PagoID
+	}
+	if id == "" {
+		return nil
+	}
+	usado, err := s.qr.PagoExternoUsado(ctx, tx, id)
+	if err != nil || usado {
+		return err
+	}
+	vinculado, err := s.qr.VincularPagoManual(ctx, tx, v.ID, t.CuentaCobroID, string(medioDe(t)), t.MontoCentavos, id)
+	if err != nil || !vinculado {
+		return err
+	}
+	r.IDExterno, r.Revisar, r.Motivo = id, false, ""
+	respuesta, err := r.texto()
+	if err != nil {
+		return err
+	}
+	return s.qr.CambiarIntento(ctx, tx, t.ID, intentoTimeout, intentoAprobado, "", respuesta)
+}
+
+// errPagoSinCerrarDe arma ErrPagoSinCerrar con el monto del pago ya llegado (D6).
+func errPagoSinCerrarDe(r respuestaIntento, i IntentoQR) error {
+	monto := r.MontoCentavos
+	if monto == 0 {
+		monto = i.MontoCentavos
+	}
+	return dominio.ErrPagoSinCerrar(monto)
+}
+
+// resolucionPago es lo que quedó escrito al resolver un pago que Mercado Pago informó.
+type resolucionPago struct {
+	hacia      string // estado del intento tras la resolución
+	guardado   string // respuesta_json nueva ("" si no se escribió nada)
+	confirmada bool
+	parcial    bool
+	restante   dinero.Centavos
+	sinVenta   *PagoQRSinVenta
+	sinCobrar  *PagoQRSinCobrar
+}
+
+// pagoLlegado es un pago aprobado que informó Mercado Pago para un intento (QR o Point). Todo
+// se decide dentro de la transacción de escritura, releyendo la venta y el intento.
+type pagoLlegado struct {
+	cur       IntentoQR        // el intento, leído en la transacción
+	v         *dominio.Venta   // la venta, leída en la transacción
+	recibido  respuestaIntento // lo guardado más lo que informó Mercado Pago
+	idExterno string
+	monto     dinero.Centavos // lo que informó Mercado Pago
+	coincide  bool
+	usado     bool
+	ordenID   string
+	recargo   dinero.Centavos // Point: recargo por cuotas que entra como AJUSTE al aprobar
+	cuotas    int
+}
+
+func (p pagoLlegado) viaPoint() bool { return esPoint(p.cur) }
+
+// cambiarEnTx lleva el intento al estado hacia (desde Creado pasa primero por EsperandoPago).
+func (s *Servicio) cambiarEnTx(ctx context.Context, tx db.Ejecutor, cur IntentoQR, hacia, ordenID, respuesta string) error {
+	desde := cur.Estado
+	if desde == intentoCreado && hacia != intentoTimeout && hacia != intentoCreado {
+		if err := s.qr.CambiarIntento(ctx, tx, cur.ID, intentoCreado, intentoEsperando, ordenID, ""); err != nil {
+			return err
+		}
+		desde = intentoEsperando
+	}
+	return s.qr.CambiarIntento(ctx, tx, cur.ID, desde, hacia, ordenID, respuesta)
+}
+
+// resolverPago decide qué pasa con un pago de Mercado Pago según la venta (7.4, CU-01 Alt. D):
+//   - la venta espera este cobro: tramo aprobado, y con el total cubierto cierra la venta;
+//   - la venta sigue abierta tras pasar a mano: se avisa una sola vez (D6) y el intento queda Timeout;
+//   - la venta ya se cerró: se vincula al PAGO manual o, si no coincide, se avisa y se audita (D1).
+func (s *Servicio) resolverPago(ctx context.Context, tx db.Ejecutor, p pagoLlegado) (resolucionPago, error) {
+	var (
+		res = resolucionPago{hacia: intentoAprobado}
+		cur = p.cur
+		v   = p.v
+		rec = p.recibido
+		err error
+	)
+	switch {
+	case v.Estado == dominio.VentaEsperandoPago && !rec.PasadoManual:
+		intentos, err := s.qr.IntentosDeVenta(ctx, tx, v.ID)
+		if err != nil {
+			return res, err
+		}
+		cubierto := cubiertoPor(intentos, cur.ID) + cur.MontoCentavos
+		total := v.TotalFinalCentavos + p.recargo
+		if p.usado || !p.coincide || cubierto > total {
+			res.hacia = intentoTimeout
+			if rec.Revisar {
+				return resolucionPago{}, nil // ya está anotado y auditado
+			}
+			rec.Revisar = true
+			switch {
+			case p.usado:
+				rec.Motivo = "Ese pago de Mercado Pago ya está en otra venta. Revisalo en Mercado Pago."
+			case !p.coincide:
+				rec.Motivo = noCoincide(p.monto, cur.MontoCentavos)
+			default:
+				rec.Motivo = "La venta ya no esperaba este cobro. Revisalo en Mercado Pago."
+			}
+			if err := s.auditarQR(ctx, tx, AccionPagoQRNoCoincide, v, cur, p.monto, p.idExterno); err != nil {
+				return res, err
+			}
+			break
+		}
+		if p.recargo > 0 {
+			item, err := v.AgregarRecargoCobro(p.recargo, p.cuotas, s.ahora())
+			if err != nil {
+				return res, err
+			}
+			if _, err := s.repo.InsertarItem(ctx, tx, item); err != nil {
+				return res, err
+			}
+			if err := s.repo.ActualizarTotalesEnCobro(ctx, tx, *v); err != nil {
+				return res, err
+			}
+		}
+		rec.IDExterno, rec.Revisar, rec.Motivo = p.idExterno, false, ""
+		if cubierto == total {
+			if err := s.confirmarIntegrado(ctx, tx, v, cur, rec); err != nil {
+				return res, err
+			}
+			res.confirmada = true
+		} else {
+			res.parcial, res.restante = true, total-cubierto
+		}
+	case v.Estado == dominio.VentaEnCurso || v.Estado == dominio.VentaPausada || v.Estado == dominio.VentaEsperandoPago:
+		// El cajero todavía no cerró el ticket: se resuelve al cobrarlo o cancelarlo. Mientras
+		// tanto se avisa una sola vez (D6).
+		res.hacia = cur.Estado
+		if _, avisado := pagadoSinCobrar(cur); avisado || p.usado {
+			return resolucionPago{}, nil
+		}
+		rec.SinCobrar, rec.IDExterno = true, p.idExterno
+		if !p.coincide {
+			rec.Revisar, rec.Motivo = true, noCoincide(p.monto, cur.MontoCentavos)
+		}
+		res.guardado, err = rec.texto()
+		if err != nil {
+			return res, err
+		}
+		aviso := vistaSinCobrar(cur, v, p.monto)
+		res.sinCobrar = &aviso
+		return res, s.qr.CambiarIntento(ctx, tx, cur.ID, cur.Estado, cur.Estado, "", res.guardado)
+	default:
+		if p.usado {
+			res.hacia = intentoCancelado
+			break
+		}
+		vinculado := false
+		if p.coincide && v.Estado != dominio.VentaCancelada {
+			if vinculado, err = s.qr.VincularPagoManual(ctx, tx, v.ID, cur.CuentaCobroID, string(medioDe(cur)), cur.MontoCentavos, p.idExterno); err != nil {
+				return res, err
+			}
+		}
+		if vinculado {
+			break
+		}
+		rec.Aviso = "Entró un pago " + p.etiquetaPago() + " de " + dinero.FormatearPantalla(p.monto) + " sin venta: devolvelo desde MP"
+		aviso := vistaSinVenta(cur, v, p.monto, rec.Aviso)
+		res.sinVenta = &aviso
+		if err := s.auditarQR(ctx, tx, AccionPagoQRSinVenta, v, cur, p.monto, p.idExterno); err != nil {
+			return res, err
+		}
+	}
+	if res.hacia == intentoAprobado || res.hacia == intentoCancelado {
+		rec.Revisar, rec.Motivo = false, ""
+	}
+	if res.guardado, err = rec.texto(); err != nil {
+		return res, err
+	}
+	return res, s.cambiarEnTx(ctx, tx, cur, res.hacia, p.ordenID, res.guardado)
+}
+
+func (p pagoLlegado) etiquetaPago() string {
+	if p.viaPoint() {
+		return "con tarjeta"
+	}
+	return "QR"
+}

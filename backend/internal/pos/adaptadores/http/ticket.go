@@ -157,13 +157,50 @@ func salidaProductoRapido(p servicio.ProductoRapidoCreado) productoRapidoSalida 
 	}
 }
 
+// parcialesSalida es el cobro en tramos de la venta que espera el resto (T-PC2-07). Sin un
+// tramo aprobado las tres claves no aparecen.
+type parcialesSalida struct {
+	PagosParciales   []pagoParcialSalida `json:"pagos_parciales,omitempty"`
+	RestanteCentavos *int64              `json:"restante_centavos,omitempty"`
+	CobroAbierto     *bool               `json:"cobro_abierto,omitempty"`
+}
+
+type pagoParcialSalida struct {
+	Medio         string `json:"medio"`
+	CuentaCobroID int64  `json:"cuenta_cobro_id"`
+	MontoCentavos int64  `json:"monto_centavos"`
+	PasadoManual  bool   `json:"pasado_manual,omitempty"`
+}
+
+func salidaParciales(e *servicio.EstadoCobroTicket) parcialesSalida {
+	if e == nil {
+		return parcialesSalida{}
+	}
+	out := parcialesSalida{PagosParciales: make([]pagoParcialSalida, 0, len(e.PagosParciales))}
+	for _, p := range e.PagosParciales {
+		out.PagosParciales = append(out.PagosParciales, pagoParcialSalida{Medio: p.Medio, CuentaCobroID: p.CuentaCobroID,
+			MontoCentavos: int64(p.MontoCentavos), PasadoManual: p.PasadoManual})
+	}
+	restante, abierto := int64(e.RestanteCentavos), e.CobroAbierto
+	out.RestanteCentavos, out.CobroAbierto = &restante, &abierto
+	return out
+}
+
 func (m *manejador) verTicket(w http.ResponseWriter, r *http.Request) {
 	v, err := m.svc.TicketEnCurso(r.Context())
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusOK, respuestaVenta{Venta: salidaVenta(v)})
+	estado, err := m.svc.EstadoCobroTicket(r.Context())
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, struct {
+		respuestaVenta
+		parcialesSalida
+	}{respuestaVenta{Venta: salidaVenta(v)}, salidaParciales(estado)})
 }
 
 type escanearEntrada struct {

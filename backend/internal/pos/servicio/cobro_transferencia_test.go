@@ -675,3 +675,430 @@ func TestRegresion_TransferenciaManual_PC1(t *testing.T) {
 		}
 	})
 }
+
+// ---------------------------------------------------------------------------
+// T-PC2-07, tanda 2b: transferencia manual vs COBRO_RECIBIDO (RN-03, RN-23.3) y
+// transferencia integrada en tramos parciales. Sin símbolos nuevos de pos:
+// IniciarCobroTransferencia acepta un monto <= restante; el vínculo y el pago_id
+// los pone CobrarTicket / ConfirmarTransferencia en su transacción.
+// ---------------------------------------------------------------------------
+
+// conCobrosRecibidos habilita ver cobros en la cuenta T y fija la ventana del vínculo (3 min / 5 min).
+func (e *entornoTransf) conCobrosRecibidos() {
+	e.t.Helper()
+	e.pagos.ConVentanaVinculo(pagosdominio.VentanaVinculo{Antes: 3 * time.Minute, Despues: 5 * time.Minute})
+	if _, _, err := e.pagos.ConfigurarCobrosCuenta(conCaja(e.t), e.cuentaT, true, true, registro.Secreto(pinDuenoPrueba)); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func (e *entornoTransf) consultarCobros() {
+	e.t.Helper()
+	if err := e.pagos.ConsultarCobrosCuenta(conCaja(e.t), e.cuentaT); err != nil {
+		e.t.Fatalf("ConsultarCobrosCuenta: %v", err)
+	}
+}
+
+// cobro devuelve estado y pago_id (0 = sin vínculo) del cobro recibido mp:<op>; "" si no existe.
+func (e *entornoTransf) cobro(op string) (estado string, pagoID int) {
+	e.t.Helper()
+	if e.contar("SELECT count(*) FROM cobro_recibido WHERE id_externo = ?", "mp:"+op) == 0 {
+		return "", 0
+	}
+	return e.texto("SELECT estado FROM cobro_recibido WHERE id_externo = ?", "mp:"+op),
+		e.contar("SELECT COALESCE(pago_id, 0) FROM cobro_recibido WHERE id_externo = ?", "mp:"+op)
+}
+
+func (e *entornoTransf) quieroCobro(op, estado string, conVinculo bool) {
+	e.t.Helper()
+	got, pagoID := e.cobro(op)
+	if got != estado || (pagoID != 0) != conVinculo {
+		e.t.Fatalf("cobro mp:%s = %q con pago_id %d; quiero %q (vinculado=%v)", op, got, pagoID, estado, conVinculo)
+	}
+}
+
+func (e *entornoTransf) transfManual(monto int64) dominio.TramoCobro {
+	return dominio.TramoCobro{Medio: dominio.MedioTransferencia, MontoCentavos: dinero.Centavos(monto), CuentaCobroID: &e.cuentaT}
+}
+
+func (e *entornoTransf) iniciarTransf(cuenta int64, monto int64) servicio.CobroQR {
+	e.t.Helper()
+	c, err := e.pos.IniciarCobroTransferencia(conCaja(e.t), servicio.PedidoCobroTransferencia{CuentaCobroID: cuenta, MontoCentavos: dinero.Centavos(monto)})
+	if err != nil {
+		e.t.Fatalf("IniciarCobroTransferencia(%d): %v", monto, err)
+	}
+	return c
+}
+
+// RF-80, RN-03, RN-23, CP-06, CP-39, Acepta 1: el cobro recibido llega ANTES del cierre manual; la
+// venta, en la misma transacción, lo vincula (1 PAGO, 1 outbox, sin cajón) o, si son 2+, los manda a revisar.
+func TestTransfManual_OrdenInvertido(t *testing.T) {
+	t.Run("simple: 1 candidato exacto vincula y queda A revisar", func(t *testing.T) {
+		e := nuevoEntornoTransf(t)
+		e.conCobrosRecibidos()
+		v := e.escanear(codTransf, 1)
+		t0 := e.reloj.Ahora()
+		e.mpp.agregar(e.pago(5001, t0.Add(10*time.Second), totalTransf))
+		e.irA(t0.Add(30 * time.Second))
+		e.consultarCobros()
+		e.quieroCobro("5001", "Recibido", false)
+
+		e.reloj.Avanzar(time.Minute)
+		res := e.cobrar(e.transfManual(totalTransf))
+		if res.Venta.Estado != dominio.VentaConfirmada {
+			t.Fatalf("venta = %+v", res.Venta)
+		}
+		pagoID := e.contar("SELECT id FROM pago WHERE venta_id = ?", v.ID)
+		if e.contar("SELECT count(*) FROM pago WHERE id = ? AND medio = 'TRANSFERENCIA' AND aprobado_manual = 1 AND id_externo = 'mp:5001'", pagoID) != 1 {
+			t.Fatal("el PAGO manual tiene que quedar con id_externo mp:5001")
+		}
+		e.quieroCobro("5001", "ARevisar", true)
+		if got := e.contar("SELECT pago_id FROM cobro_recibido WHERE id_externo = 'mp:5001'"); got != pagoID {
+			t.Fatalf("cobro.pago_id = %d; quiero %d", got, pagoID)
+		}
+		if e.contar("SELECT count(*) FROM pago") != 1 || e.contar("SELECT count(*) FROM outbox") != 1 || e.cajonesAbiertos() != 0 {
+			t.Fatal("tiene que haber 1 PAGO, 1 outbox y ningún pulso de cajón")
+		}
+		if e.contar("SELECT count(*) FROM log_auditoria WHERE accion = ?", servicio.AccionCobroDigitalManual) != 1 {
+			t.Error("COBRO_DIGITAL_MANUAL tiene que auditarse una vez")
+		}
+		e.reloj.Avanzar(40 * time.Second) // reconsultar no cambia nada
+		e.consultarCobros()
+		e.quieroCobro("5001", "ARevisar", true)
+		if e.contar("SELECT count(*) FROM pago") != 1 || e.contar("SELECT count(*) FROM outbox") != 1 {
+			t.Fatal("reconsultar duplicó algo")
+		}
+	})
+
+	t.Run("mixto: cierre final más tarde que la ventana, anclada al 1.º intento", func(t *testing.T) {
+		e := nuevoEntornoTransf(t)
+		e.conCobrosRecibidos()
+		v := e.escanear(codTransf, 1) // $13.000
+		t0 := e.reloj.Ahora()
+		e.iniciarQR(e.cuenta, 300_000)
+		e.aprobarTramo("PAYQ")
+		e.quieroEstados(v.ID, "EsperandoPago/Aprobado")
+		e.mpp.agregar(e.pago(5002, t0.Add(time.Minute), 1_000_000))
+		e.irA(t0.Add(2 * time.Minute))
+		e.consultarCobros()
+		e.quieroCobro("5002", "Recibido", false)
+
+		e.irA(t0.Add(20 * time.Minute)) // el cierre queda 19 min después del ingreso: más que "antes"
+		e.cobrar(e.transfManual(1_000_000))
+		e.quieroEstados(v.ID, "Confirmada/Aprobado")
+		e.quieroCobro("5002", "ARevisar", true)
+		if e.contar("SELECT count(*) FROM pago WHERE medio = 'TRANSFERENCIA' AND aprobado_manual = 1 AND id_externo = 'mp:5002' AND monto_centavos = 1000000") != 1 ||
+			e.contar("SELECT count(*) FROM pago WHERE medio = 'QR' AND id_externo = 'mp:PAYQ'") != 1 ||
+			e.contar("SELECT count(*) FROM pago") != 2 || e.contar("SELECT count(*) FROM outbox") != 1 || e.cajonesAbiertos() != 0 {
+			t.Fatal("tienen que ser 2 PAGO (QR integrado + transferencia vinculada), 1 outbox y sin cajón")
+		}
+	})
+
+	t.Run("2 cobros candidatos: los dos A revisar, sin vínculo", func(t *testing.T) {
+		e := nuevoEntornoTransf(t)
+		e.conCobrosRecibidos()
+		v := e.escanear(codTransf, 1)
+		t0 := e.reloj.Ahora()
+		e.mpp.agregar(e.pago(5003, t0.Add(10*time.Second), totalTransf), e.pago(5004, t0.Add(40*time.Second), totalTransf))
+		e.irA(t0.Add(time.Minute))
+		e.consultarCobros()
+		e.quieroCobro("5003", "Recibido", false)
+		e.quieroCobro("5004", "Recibido", false)
+		e.cobrar(e.transfManual(totalTransf))
+		e.quieroCobro("5003", "ARevisar", false)
+		e.quieroCobro("5004", "ARevisar", false)
+		if e.contar("SELECT count(*) FROM pago WHERE venta_id = ? AND id_externo IS NULL AND aprobado_manual = 1", v.ID) != 1 || e.contar("SELECT count(*) FROM pago") != 1 {
+			t.Fatal("el PAGO manual tiene que quedar sin id_externo")
+		}
+	})
+
+	t.Run("venta abierta por horas: la ventana se estira y 2+ siguen A revisar sin vínculo", func(t *testing.T) {
+		e := nuevoEntornoTransf(t)
+		e.conCobrosRecibidos()
+		e.escanear(codTransf, 1)
+		t0 := e.reloj.Ahora()
+		e.iniciarQR(e.cuenta, 300_000)
+		e.aprobarTramo("PAYQ")
+		e.mpp.agregar(e.pago(5005, t0.Add(10*time.Minute), 1_000_000), e.pago(5006, t0.Add(2*time.Hour), 1_000_000))
+		e.irA(t0.Add(2*time.Hour + time.Minute))
+		e.consultarCobros()
+		e.irA(t0.Add(3 * time.Hour))
+		e.cobrar(e.transfManual(1_000_000))
+		e.quieroCobro("5005", "ARevisar", false)
+		e.quieroCobro("5006", "ARevisar", false)
+		if e.contar("SELECT count(*) FROM pago WHERE medio = 'TRANSFERENCIA' AND id_externo IS NULL") != 1 {
+			t.Fatal("el PAGO manual no puede quedar vinculado con 2 candidatos")
+		}
+	})
+
+	t.Run("control, orden normal: primero el cierre y después llega el ingreso", func(t *testing.T) {
+		e := nuevoEntornoTransf(t)
+		e.conCobrosRecibidos()
+		v := e.escanear(codTransf, 1)
+		t0 := e.reloj.Ahora()
+		e.cobrar(e.transfManual(totalTransf))
+		e.mpp.agregar(e.pago(5007, t0.Add(10*time.Second), totalTransf))
+		e.irA(t0.Add(30 * time.Second))
+		e.consultarCobros()
+		e.quieroCobro("5007", "ARevisar", true)
+		if e.contar("SELECT count(*) FROM pago WHERE venta_id = ? AND id_externo = 'mp:5007' AND aprobado_manual = 1", v.ID) != 1 ||
+			e.contar("SELECT count(*) FROM pago") != 1 || e.contar("SELECT count(*) FROM outbox") != 1 {
+			t.Fatal("tiene que quedar 1 PAGO vinculado y 1 outbox")
+		}
+	})
+}
+
+// CU-01 Alt. B, RN-12, CP-06: un cobro vinculado a una venta no se ofrece a otra, y confirmarlo
+// (la candidata había quedado guardada) responde «ya se usó».
+func TestCobroVinculado_NoElegibleEnCaja(t *testing.T) {
+	e := nuevoEntornoTransf(t)
+	e.conCobrosRecibidos()
+	cuenta2 := e.cuentaMP("MP transf 2", "transf2.mp", tokenT2, false)
+	e.agregarCelular()
+	ctxCel := sesion.ConDispositivo(t.Context(), celular)
+	e.escanear(codTransf, 1) // venta 1, en la caja PC
+	if _, err := e.pos.EscanearCodigo(ctxCel, servicio.EscanearPedido{Codigo: codTransf, Origen: dominio.OrigenLector, Multiplicador: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pos.IniciarCobroTransferencia(ctxCel, servicio.PedidoCobroTransferencia{CuentaCobroID: cuenta2, MontoCentavos: totalTransf}); err != nil {
+		t.Fatal(err)
+	}
+	t0 := e.reloj.Ahora()
+	compartido := e.pago(5001, t0.Add(10*time.Second), totalTransf)
+	compartido.CollectorID = 0 // lo ven las dos cuentas
+	e.mpp.agregar(compartido)
+	e.irA(t0.Add(10 * time.Second))
+	e.seguir()
+	a, err := e.pos.CobroQRActual(ctxCel)
+	if err != nil || a == nil {
+		t.Fatalf("actual del celular = %+v, %v", a, err)
+	}
+	quieroIDs(t, *a, 5001)
+	e.consultarCobros()
+	e.quieroCobro("5001", "Recibido", false)
+
+	e.reloj.Avanzar(20 * time.Second)
+	e.cobrar(e.transfManual(totalTransf)) // la venta 1 se cobra a mano y vincula la 5001
+	e.quieroCobro("5001", "ARevisar", true)
+
+	_, err = e.pos.ConfirmarTransferencia(ctxCel, 5001)
+	if codigoPos(err) != "transferencia_usada" || mensajePos(err) != yaUsada {
+		t.Fatalf("confirmar la vinculada = %v; quiero transferencia_usada «%s»", err, yaUsada)
+	}
+	if e.contar("SELECT count(*) FROM pago") != 1 || e.contar("SELECT count(*) FROM outbox") != 1 {
+		t.Fatal("la confirmación rechazada dejó un PAGO o un evento")
+	}
+	e.seguir()
+	a, err = e.pos.CobroQRActual(ctxCel)
+	if err != nil || a == nil || a.Estado != "EsperandoPago" {
+		t.Fatalf("el celular sigue esperando: %+v, %v", a, err)
+	}
+	quieroIDs(t, *a) // no se vuelve a ofrecer
+}
+
+// RN-12, RN-23, CP-21: la transferencia integrada en un tramo parcial no se ofrece a otra venta ni entra
+// como cobro recibido; con el cobro recibido primero queda con pago_id y SIN cambiar de estado.
+func TestTransferenciaIntegradaParcial(t *testing.T) {
+	t.Run("Transf + Efectivo: el tramo no entra en COBRO_RECIBIDO ni se ofrece a otra venta", func(t *testing.T) {
+		e := nuevoEntornoTransf(t)
+		e.conCobrosRecibidos()
+		cuenta2 := e.cuentaMP("MP transf 2", "transf2.mp", tokenT2, false)
+		e.agregarCelular()
+		ctxCel := sesion.ConDispositivo(t.Context(), celular)
+		v := e.escanear(codTransf, 1) // $13.000
+		c := e.iniciarTransf(e.cuentaT, 800_000)
+		if c.MontoCentavos != 800_000 || c.Medio != "TRANSFERENCIA" {
+			t.Fatalf("cobro = %+v", c)
+		}
+		t0 := e.reloj.Ahora()
+		compartido := e.pago(1001, t0.Add(10*time.Second), 800_000)
+		compartido.CollectorID = 0
+		e.mpp.agregar(compartido)
+		e.irA(t0.Add(10 * time.Second))
+		e.seguir()
+		quieroIDs(t, e.actual(), 1001)
+		if r, err := e.confirmar(1001); err != nil || r.Estado != "Aprobado" {
+			t.Fatalf("confirmar = %+v, %v", r, err)
+		}
+		e.quieroEstados(v.ID, "EsperandoPago/Aprobado")
+		e.sinPagos()
+		if a, err := e.pos.CobroQRActual(conCaja(t)); err != nil || a != nil {
+			t.Fatalf("actual con el tramo Aprobado = %+v, %v; quiero nil", a, err)
+		}
+
+		e.consultarCobros()
+		if e.contar("SELECT count(*) FROM cobro_recibido WHERE id_externo = 'mp:1001'") != 0 {
+			t.Fatal("el tramo parcial entró como cobro recibido")
+		}
+		if _, err := e.pos.EscanearCodigo(ctxCel, servicio.EscanearPedido{Codigo: codTransf, Origen: dominio.OrigenLector, Multiplicador: 1}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.pos.IniciarCobroTransferencia(ctxCel, servicio.PedidoCobroTransferencia{CuentaCobroID: cuenta2, MontoCentavos: 800_000}); err != nil {
+			t.Fatal(err)
+		}
+		e.seguir()
+		if a, err := e.pos.CobroQRActual(ctxCel); err != nil || a == nil {
+			t.Fatalf("actual del celular = %+v, %v", a, err)
+		} else {
+			quieroIDs(t, *a) // la 1001 no se ofrece
+		}
+
+		e.cobrar(dominio.TramoCobro{Medio: dominio.MedioEfectivo, MontoCentavos: 500_000, EfectivoRecibidoCentavos: cent(500_000)})
+		e.quieroEstados(v.ID, "Confirmada/Aprobado")
+		if e.contar("SELECT count(*) FROM pago WHERE venta_id = ? AND medio = 'TRANSFERENCIA' AND monto_centavos = 800000 AND id_externo = 'mp:1001' AND aprobado_manual = 0", v.ID) != 1 ||
+			e.contar("SELECT count(*) FROM pago WHERE venta_id = ? AND medio = 'EFECTIVO' AND monto_centavos = 500000", v.ID) != 1 ||
+			e.contar("SELECT count(*) FROM pago") != 2 || e.contar("SELECT count(*) FROM outbox") != 1 || e.cajonesAbiertos() != 1 {
+			t.Fatal("tienen que ser 2 PAGO (transferencia integrada + efectivo), 1 outbox y 1 pulso")
+		}
+		e.irA(e.reloj.Ahora().Add(time.Minute))
+		e.consultarCobros()
+		if e.contar("SELECT count(*) FROM cobro_recibido WHERE id_externo = 'mp:1001'") != 0 {
+			t.Fatal("tras cerrar, el pago de la venta entró como cobro recibido")
+		}
+	})
+
+	t.Run("Transf + QR: dos tramos integrados cierran con un solo evento", func(t *testing.T) {
+		e := nuevoEntornoTransf(t)
+		v := e.escanear(codTransf, 1)
+		e.iniciarTransf(e.cuentaT, 800_000)
+		t0 := e.reloj.Ahora()
+		e.mpp.agregar(e.pago(1002, t0.Add(10*time.Second), 800_000))
+		e.irA(t0.Add(10 * time.Second))
+		e.seguir()
+		if _, err := e.confirmar(1002); err != nil {
+			t.Fatal(err)
+		}
+		e.quieroEstados(v.ID, "EsperandoPago/Aprobado")
+		e.iniciarQR(e.cuenta, 500_000)
+		e.aprobarTramo("PAYQ")
+		e.quieroEstados(v.ID, "Confirmada/Aprobado")
+		if e.contar("SELECT count(*) FROM pago WHERE medio = 'TRANSFERENCIA' AND id_externo = 'mp:1002' AND aprobado_manual = 0 AND monto_centavos = 800000") != 1 ||
+			e.contar("SELECT count(*) FROM pago WHERE medio = 'QR' AND id_externo = 'mp:PAYQ' AND aprobado_manual = 0 AND monto_centavos = 500000") != 1 ||
+			e.contar("SELECT count(*) FROM pago") != 2 || e.contar("SELECT count(*) FROM outbox") != 1 || e.cajonesAbiertos() != 0 {
+			t.Fatal("tienen que ser 2 PAGO integrados, 1 outbox y sin cajón")
+		}
+	})
+
+	for _, mixto := range []bool{false, true} {
+		t.Run(fmt.Sprintf("cobro recibido primero, mixto=%v: queda con pago_id y sigue Recibido", mixto), func(t *testing.T) {
+			e := nuevoEntornoTransf(t)
+			e.conCobrosRecibidos()
+			cuenta2 := e.cuentaMP("MP transf 2", "transf2.mp", tokenT2, false)
+			e.agregarCelular()
+			ctxCel := sesion.ConDispositivo(t.Context(), celular)
+			v := e.escanear(codTransf, 1)
+			monto := int64(totalTransf)
+			if mixto {
+				monto = 800_000
+			}
+			e.iniciarTransf(e.cuentaT, monto)
+			t0 := e.reloj.Ahora()
+			e.mpp.agregar(e.pago(9, t0.Add(10*time.Second), monto))
+			e.irA(t0.Add(10 * time.Second))
+			e.consultarCobros() // el cliente transfirió antes: entra como cobro recibido
+			e.quieroCobro("9", "Recibido", false)
+			e.seguir()
+			quieroIDs(t, e.actual(), 9)
+			if _, err := e.confirmar(9); err != nil {
+				t.Fatal(err)
+			}
+			if mixto {
+				e.quieroEstados(v.ID, "EsperandoPago/Aprobado")
+				e.quieroCobro("9", "Recibido", false) // con el tramo Aprobado y la venta abierta no es de nadie más
+				e.cobrar(dominio.TramoCobro{Medio: dominio.MedioEfectivo, MontoCentavos: totalTransf - 800_000, EfectivoRecibidoCentavos: cent(totalTransf - 800_000)})
+			}
+			e.quieroEstados(v.ID, "Confirmada/Aprobado")
+			pagoID := e.contar("SELECT id FROM pago WHERE venta_id = ? AND id_externo = 'mp:9'", v.ID)
+			e.quieroCobro("9", "Recibido", true)
+			if got := e.contar("SELECT pago_id FROM cobro_recibido WHERE id_externo = 'mp:9'"); got != pagoID {
+				t.Fatalf("cobro.pago_id = %d; quiero %d", got, pagoID)
+			}
+			wantPagos := 1
+			if mixto {
+				wantPagos = 2
+			}
+			if e.contar("SELECT count(*) FROM pago") != wantPagos || e.contar("SELECT count(*) FROM outbox") != 1 {
+				t.Fatalf("PAGO = %d, outbox = %d; quiero %d y 1", e.contar("SELECT count(*) FROM pago"), e.contar("SELECT count(*) FROM outbox"), wantPagos)
+			}
+			// No es candidato de (b) ni se ofrece a otra venta; reconsultar no lo toca.
+			if _, err := e.pos.EscanearCodigo(ctxCel, servicio.EscanearPedido{Codigo: codTransf, Origen: dominio.OrigenLector, Multiplicador: 1}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := e.pos.IniciarCobroTransferencia(ctxCel, servicio.PedidoCobroTransferencia{CuentaCobroID: cuenta2, MontoCentavos: dinero.Centavos(monto)}); err != nil {
+				t.Fatal(err)
+			}
+			e.seguir()
+			if a, err := e.pos.CobroQRActual(ctxCel); err != nil || a == nil {
+				t.Fatalf("actual del celular = %+v, %v", a, err)
+			} else {
+				quieroIDs(t, *a)
+			}
+			e.consultarCobros()
+			e.quieroCobro("9", "Recibido", true)
+		})
+	}
+
+	t.Run("con el tramo Aprobado y la venta abierta, el cobro no es candidato del cierre manual de otra venta", func(t *testing.T) {
+		e := nuevoEntornoTransf(t)
+		e.conCobrosRecibidos()
+		e.agregarCelular()
+		ctxCel := sesion.ConDispositivo(t.Context(), celular)
+		v1 := e.escanear(codTransf, 2) // $26.000
+		e.iniciarTransf(e.cuentaT, totalTransf)
+		t0 := e.reloj.Ahora()
+		e.mpp.agregar(e.pago(9, t0.Add(10*time.Second), totalTransf))
+		e.irA(t0.Add(10 * time.Second))
+		e.consultarCobros()
+		e.seguir()
+		if _, err := e.confirmar(9); err != nil {
+			t.Fatal(err)
+		}
+		e.quieroEstados(v1.ID, "EsperandoPago/Aprobado")
+
+		if _, err := e.pos.EscanearCodigo(ctxCel, servicio.EscanearPedido{Codigo: codTransf, Origen: dominio.OrigenLector, Multiplicador: 1}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.pos.CobrarTicket(ctxCel, servicio.CobrarPedido{Tramos: []dominio.TramoCobro{e.transfManual(totalTransf)}}); err != nil {
+			t.Fatal(err)
+		}
+		e.quieroCobro("9", "Recibido", false) // no se lo lleva la venta 2
+		if e.contar("SELECT count(*) FROM pago WHERE id_externo IS NULL AND medio = 'TRANSFERENCIA' AND aprobado_manual = 1") != 1 {
+			t.Fatal("el PAGO manual de la venta 2 tiene que quedar sin id_externo")
+		}
+
+		e.cobrar(dominio.TramoCobro{Medio: dominio.MedioEfectivo, MontoCentavos: totalTransf, EfectivoRecibidoCentavos: cent(totalTransf)})
+		e.quieroEstados(v1.ID, "Confirmada/Aprobado")
+		pagoID := e.contar("SELECT id FROM pago WHERE venta_id = ? AND id_externo = 'mp:9'", v1.ID)
+		e.quieroCobro("9", "Recibido", true)
+		if got := e.contar("SELECT pago_id FROM cobro_recibido WHERE id_externo = 'mp:9'"); got != pagoID {
+			t.Fatalf("cobro.pago_id = %d; quiero el PAGO de la venta 1 (%d)", got, pagoID)
+		}
+		if e.contar("SELECT count(*) FROM pago") != 3 || e.contar("SELECT count(*) FROM outbox") != 2 {
+			t.Fatal("tienen que ser 3 PAGO y 2 eventos (una venta cada uno)")
+		}
+	})
+
+	t.Run("un cobro ya A revisar elegido en caja (CP-06) solo recibe pago_id", func(t *testing.T) {
+		e := nuevoEntornoTransf(t)
+		e.conCobrosRecibidos()
+		v := e.escanear(codTransf, 1)
+		e.iniciar()
+		t0 := e.reloj.Ahora()
+		e.mpp.agregar(e.pago(9, t0.Add(10*time.Second), totalTransf))
+		e.irA(t0.Add(10 * time.Second))
+		e.consultarCobros()
+		if _, err := e.base.Escritor().Exec("UPDATE cobro_recibido SET estado = 'ARevisar' WHERE id_externo = 'mp:9'"); err != nil {
+			t.Fatal(err)
+		}
+		e.seguir()
+		quieroIDs(t, e.actual(), 9)
+		if _, err := e.confirmar(9); err != nil {
+			t.Fatal(err)
+		}
+		e.quieroEstados(v.ID, "Confirmada/Aprobado")
+		e.quieroCobro("9", "ARevisar", true)
+		if e.contar("SELECT count(*) FROM pago") != 1 || e.contar("SELECT count(*) FROM outbox") != 1 {
+			t.Fatal("tiene que haber 1 PAGO y 1 evento")
+		}
+	})
+}

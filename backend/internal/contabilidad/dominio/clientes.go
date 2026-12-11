@@ -1,6 +1,7 @@
 package dominio
 
 import (
+	"strconv"
 	"strings"
 	"time"
 	_ "time/tzdata"
@@ -434,6 +435,9 @@ func ValidarCobroVenta(p PedidoCobroVentaTx) (ResultadoCobroVenta, error) {
 		return ResultadoCobroVenta{}, DatosInvalidos("Elegí al menos un medio de pago.")
 	}
 
+	if len(p.Tramos) > 5 {
+		return ResultadoCobroVenta{}, DatosInvalidos("Podés usar hasta 5 pagos por venta.")
+	}
 	vistos := make(map[string]bool, len(p.Tramos))
 	pagos := make([]Pago, 0, len(p.Tramos))
 	var (
@@ -449,10 +453,18 @@ func ValidarCobroVenta(p PedidoCobroVentaTx) (ResultadoCobroVenta, error) {
 		default:
 			return ResultadoCobroVenta{}, DatosInvalidos("Ese medio de pago no está habilitado.")
 		}
-		if vistos[tr.Medio] {
+		clave := tr.Medio
+		if tr.Medio != "EFECTIVO" && tr.Medio != "FIADO" {
+			var cuenta int64
+			if tr.CuentaCobroID != nil {
+				cuenta = *tr.CuentaCobroID
+			}
+			clave = tr.Medio + ":" + strconv.FormatInt(cuenta, 10)
+		}
+		if vistos[clave] {
 			return ResultadoCobroVenta{}, DatosInvalidos("No podés repetir el mismo medio de pago.")
 		}
-		vistos[tr.Medio] = true
+		vistos[clave] = true
 
 		if tr.MontoCentavos <= 0 || tr.MontoCentavos > dinero.MaxImporteCentavos {
 			return ResultadoCobroVenta{}, DatosInvalidos("El monto de cada pago tiene que ser mayor a $0 y hasta $100.000.000.")

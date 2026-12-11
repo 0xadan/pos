@@ -265,8 +265,9 @@ func TestAPICobroPoint_RF53_RN14(t *testing.T) {
 	if s, resp := a.get(rutaQR); s != http.StatusOK || !dec(resp).Cobro.SinConexion {
 		t.Fatalf("esperaba SinConexion=true tras 3 fallos: %d %s", s, resp)
 	}
-	if s, resp := a.post(rutaQR+"/manual", `{}`); s != http.StatusOK || dec(resp).Cobro.Estado != "Cancelado" {
-		t.Fatalf("manual RN-14 = %d %s; quiero 200 Cancelado", s, resp)
+	if s, resp := a.post(rutaQR+"/manual", `{}`); s != http.StatusOK || dec(resp).Cobro.Estado != "Timeout" {
+		// T-PC2-07 (P5): sin orden cerrada queda Timeout con pasado_manual, para vincular un pago tardío.
+		t.Fatalf("manual RN-14 = %d %s; quiero 200 Timeout", s, resp)
 	}
 	if n := contar("SELECT count(*) FROM log_auditoria WHERE accion = 'COBRO_POINT_MANUAL'"); n != 1 {
 		t.Fatalf("auditorías COBRO_POINT_MANUAL = %d; quiero 1", n)

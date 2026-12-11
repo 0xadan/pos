@@ -7,10 +7,11 @@
 
   let {
     cobro,
+    restoCentavos = 0,
     enviando,
     error = null,
     onAccion,
-  }: { cobro: CobroQR; enviando: boolean; error?: string | null; onAccion: (b: BotonQR) => void } = $props()
+  }: { cobro: CobroQR; restoCentavos?: number; enviando: boolean; error?: string | null; onAccion: (b: BotonQR) => void } = $props()
 
   const TEXTOS: Record<BotonQR, string> = {
     cancelar: 'Cancelar cobro (Esc)',
@@ -50,6 +51,9 @@
   >
     <h2 id="titulo-espera-qr" class="text-2xl font-bold text-slate-900">{titulo}</h2>
     <p class="mt-3 text-5xl font-extrabold text-slate-900" data-testid="qr-monto">{formatearPantalla(cobro.montoCentavos)}</p>
+    {#if restoCentavos > 0}
+      <p class="mt-1 text-base font-medium text-slate-600" data-testid="espera-resto">Después falta cobrar {formatearPantalla(restoCentavos)}</p>
+    {/if}
     {#if !final}
       <p class="mt-2 text-lg text-slate-600">Que el cliente escanee el QR de la caja.</p>
       <p class="mt-2 text-3xl font-bold text-emerald-800" data-testid="qr-cuenta-regresiva">

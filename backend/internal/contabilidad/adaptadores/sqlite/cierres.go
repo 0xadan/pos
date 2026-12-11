@@ -169,6 +169,19 @@ func (*Repositorio) ContarBloqueosCierre(ctx context.Context, q db.Ejecutor) (in
 	return n, nil
 }
 
+// ContarParcialesCierre cuenta las ventas EsperandoPago con un tramo ya cobrado
+// (un intento de cobro Aprobado): el Z responde con un mensaje propio (RF-33).
+func (*Repositorio) ContarParcialesCierre(ctx context.Context, q db.Ejecutor) (int, error) {
+	var n int
+	err := q.QueryRowContext(ctx, `SELECT count(*) FROM venta v
+		WHERE v.estado = 'EsperandoPago'
+		  AND EXISTS (SELECT 1 FROM intento_cobro i WHERE i.venta_id = v.id AND i.estado = 'Aprobado')`).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("contar ventas con una parte cobrada: %w", err)
+	}
+	return n, nil
+}
+
 // ContarPausadas cuenta los tickets en espera de todos los dispositivos.
 func (*Repositorio) ContarPausadas(ctx context.Context, q db.Ejecutor) (int, error) {
 	var n int

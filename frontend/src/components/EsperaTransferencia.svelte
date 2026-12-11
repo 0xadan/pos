@@ -19,6 +19,7 @@
 
   let {
     cobro,
+    restoCentavos = 0,
     cuenta = null,
     enviando,
     error = null,
@@ -26,6 +27,8 @@
     onConfirmar,
   }: {
     cobro: CobroQR
+    /** Lo que falta cobrar después de este tramo (cobro mixto). */
+    restoCentavos?: number
     cuenta?: CuentaCobro | null
     enviando: boolean
     error?: string | null
@@ -91,6 +94,9 @@
   >
     <h2 id="titulo-espera-transf" class="text-2xl font-bold text-slate-900">Esperando la transferencia</h2>
     <p class="mt-3 text-5xl font-extrabold text-slate-900" data-testid="transf-monto">{formatearPantalla(cobro.montoCentavos)}</p>
+    {#if restoCentavos > 0}
+      <p class="mt-1 text-base font-medium text-slate-600" data-testid="espera-resto">Después falta cobrar {formatearPantalla(restoCentavos)}</p>
+    {/if}
     {#if cuenta?.alias || cuenta?.cvu}
       <p class="mt-2 text-lg text-slate-700">
         Que transfiera a <span class="font-bold" data-testid="transf-cuenta">{cuenta.alias ?? cuenta.cvu}</span>

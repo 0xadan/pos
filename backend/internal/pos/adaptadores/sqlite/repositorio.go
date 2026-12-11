@@ -377,6 +377,16 @@ func (*Repositorio) ActualizarClienteVenta(ctx context.Context, tx db.Ejecutor, 
 	return exigirUnaFila(res, err, fmt.Sprintf("actualizar cliente de venta %d", ventaID), dominio.ErrTransicionInvalida)
 }
 
+// ActualizarClienteVentaEsperando asigna o quita cliente_id de una venta EsperandoPago con una
+// parte ya cobrada, para cerrar el resto con Fiado (T-PC2-07, Nota 3).
+func (*Repositorio) ActualizarClienteVentaEsperando(ctx context.Context, tx db.Ejecutor, ventaID int64, clienteID *int64) error {
+	res, err := tx.ExecContext(ctx, `UPDATE venta
+		SET cliente_id = ?
+		WHERE id = ? AND estado = 'EsperandoPago'`,
+		entero(clienteID), ventaID)
+	return exigirUnaFila(res, err, fmt.Sprintf("actualizar cliente de venta %d", ventaID), dominio.ErrTransicionInvalida)
+}
+
 // InsertarItem guarda una línea nueva de item_venta y devuelve su id.
 func (*Repositorio) InsertarItem(ctx context.Context, tx db.Ejecutor, item dominio.ItemVenta) (int64, error) {
 	res, err := tx.ExecContext(ctx, `INSERT INTO item_venta

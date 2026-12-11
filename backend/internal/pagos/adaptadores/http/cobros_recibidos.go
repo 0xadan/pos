@@ -14,16 +14,17 @@ import (
 )
 
 type cobroRecibidoSalida struct {
-	ID            int64   `json:"id"`
-	CuentaCobroID int64   `json:"cuenta_cobro_id"`
-	CuentaNombre  string  `json:"cuenta_nombre"`
-	OperacionID   string  `json:"operacion_id"`
-	MontoCentavos int64   `json:"monto_centavos"`
-	FechaPago     string  `json:"fecha_pago"`
-	Tipo          string  `json:"tipo"`
-	Estado        string  `json:"estado"`
-	PagoID        *int64  `json:"pago_id"`
-	E2EFin        *string `json:"e2e_fin"`
+	ID                int64   `json:"id"`
+	CuentaCobroID     int64   `json:"cuenta_cobro_id"`
+	CuentaNombre      string  `json:"cuenta_nombre"`
+	OperacionID       string  `json:"operacion_id"`
+	MontoCentavos     int64   `json:"monto_centavos"`
+	FechaPago         string  `json:"fecha_pago"`
+	Tipo              string  `json:"tipo"`
+	Estado            string  `json:"estado"`
+	PagoID            *int64  `json:"pago_id"`
+	VentaNumeroTicket *int64  `json:"venta_numero_ticket"`
+	E2EFin            *string `json:"e2e_fin"`
 }
 
 type cuentaConsultaSalida struct {
@@ -78,16 +79,17 @@ func (m *manejador) listarCobrosRecibidos(w http.ResponseWriter, r *http.Request
 			e2e = &v
 		}
 		cobrosOut = append(cobrosOut, cobroRecibidoSalida{
-			ID:            c.ID,
-			CuentaCobroID: c.CuentaCobroID,
-			CuentaNombre:  c.CuentaNombre,
-			OperacionID:   c.OperacionID,
-			MontoCentavos: int64(c.Monto),
-			FechaPago:     db.Fecha(c.FechaPago),
-			Tipo:          string(c.Tipo),
-			Estado:        string(c.Estado),
-			PagoID:        c.PagoID,
-			E2EFin:        e2e,
+			ID:                c.ID,
+			CuentaCobroID:     c.CuentaCobroID,
+			CuentaNombre:      c.CuentaNombre,
+			OperacionID:       c.OperacionID,
+			MontoCentavos:     int64(c.Monto),
+			FechaPago:         db.Fecha(c.FechaPago),
+			Tipo:              string(c.Tipo),
+			Estado:            string(c.Estado),
+			PagoID:            c.PagoID,
+			VentaNumeroTicket: c.VentaNumeroTicket,
+			E2EFin:            e2e,
 		})
 	}
 

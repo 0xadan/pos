@@ -201,13 +201,42 @@ function validarCuentaManual(
   return null
 }
 
+/** Máximo de tramos de un cobro, contando los pagos parciales ya aprobados (RF-06). */
+export const MAX_TRAMOS_COBRO = 5
+
+/** Pago parcial ya registrado en la venta. `pasadoManual`: no cubre nada ni cuenta para el máximo. */
+export interface PagoParcialCobro {
+  medio: MedioPago
+  cuentaCobroId: number | null
+  montoCentavos: number
+  pasadoManual?: boolean
+}
+
+export function restanteCobro(totalFinalCentavos: number, parciales: readonly PagoParcialCobro[]): number {
+  let r = totalFinalCentavos
+  for (const p of parciales) if (p.pasadoManual !== true) r -= p.montoCentavos
+  return r
+}
+
+export function maxTramosEditables(parciales: readonly PagoParcialCobro[]): number {
+  return MAX_TRAMOS_COBRO - parciales.filter((p) => p.pasadoManual !== true).length
+}
+
+function claveTramo(medio: MedioPago, cuentaCobroId: number | null | undefined): string {
+  return medio === 'EFECTIVO' || medio === 'FIADO' ? medio : `${medio}:${cuentaCobroId ?? 0}`
+}
+
 export function validarCobro(p: {
   totalFinalCentavos: number
   cliente: EstadoClienteFiado | null
   fiadoEnabled: boolean
   cuentas?: readonly CuentaCobro[]
   tramos: TramoCobroInput[]
+  pagosParciales?: PagoParcialCobro[]
 }): ResultadoValidacionCobro {
+  const parciales = p.pagosParciales ?? []
+  const totalOriginal = p.totalFinalCentavos
+  p = { ...p, totalFinalCentavos: restanteCobro(totalOriginal, parciales) }
   if (
     !Number.isSafeInteger(p.totalFinalCentavos) ||
     p.totalFinalCentavos <= 0 ||
@@ -218,11 +247,15 @@ export function validarCobro(p: {
   if (p.tramos.length === 0) {
     return errorValidacion('datos_invalidos', 'Elegí al menos un medio de pago.')
   }
+  if (p.tramos.length > maxTramosEditables(parciales)) {
+    return errorValidacion('datos_invalidos', 'Podés cobrar con hasta 5 pagos por venta.')
+  }
 
   const mapaCuentas = new Map<number, CuentaCobro>()
   for (const c of p.cuentas ?? []) mapaCuentas.set(c.id, c)
 
-  const vistos = new Set<MedioPago>()
+  const vistos = new Set<string>()
+  for (const pp of parciales) if (pp.pasadoManual !== true) vistos.add(claveTramo(pp.medio, pp.cuentaCobroId))
   let suma = 0
   let efectivoCentavos = 0
   let efectivoRecibidoCentavos = 0
@@ -241,10 +274,11 @@ export function validarCobro(p: {
     if (!esMedioValido(tr.medio)) {
       return errorValidacion('datos_invalidos', 'Ese medio de pago no está habilitado.')
     }
-    if (vistos.has(tr.medio)) {
+    const clave = claveTramo(tr.medio, tr.cuentaCobroId)
+    if (vistos.has(clave)) {
       return errorValidacion('datos_invalidos', 'No podés repetir el mismo medio de pago.')
     }
-    vistos.add(tr.medio)
+    vistos.add(clave)
 
     if (!Number.isSafeInteger(tr.montoCentavos) || tr.montoCentavos <= 0 || tr.montoCentavos > MAX_IMPORTE_CENTAVOS) {
       return errorValidacion(
@@ -342,9 +376,9 @@ export function validarCobro(p: {
         return errorValidacion('datos_invalidos', 'El total con recargo de tarjeta supera el tope permitido.')
       }
       incluyeDigital = true
-      tarjetaBaseCentavos = tr.montoCentavos
-      recargoTarjetaCentavos = recargo
-      tarjetaTotalCentavos = tr.montoCentavos + recargo
+      tarjetaBaseCentavos += tr.montoCentavos
+      recargoTarjetaCentavos += recargo
+      tarjetaTotalCentavos += tr.montoCentavos + recargo
     }
 
     if (suma > MAX_IMPORTE_CENTAVOS - tr.montoCentavos) {

@@ -158,6 +158,13 @@ func (s *Servicio) CerrarZConLotesFrase(ctx context.Context, contado, esperadoVi
 		if err != nil {
 			return err
 		}
+		parciales, err := s.repo.ContarParcialesCierre(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if parciales > 0 {
+			return dominio.ErrCobroParcialCierre
+		}
 		bloqueos, err := s.repo.ContarBloqueosCierre(ctx, tx)
 		if err != nil {
 			return err

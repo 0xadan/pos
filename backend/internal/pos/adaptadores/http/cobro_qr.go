@@ -32,6 +32,7 @@ type respuestaCobroQR struct {
 // los pendientes de "Entendido" y el motivo del último cobro fallido.
 type respuestaVerCobroQR struct {
 	respuestaCobroQR
+	parcialesSalida
 	PagosSinCobrar []servicio.PagoQRSinCobrar `json:"pagos_sin_cobrar"`
 	PagosSinVenta  []servicio.PagoQRSinVenta  `json:"pagos_sin_venta"`
 	UltimoFallido  *servicio.CobroQR          `json:"ultimo_fallido"`
@@ -66,7 +67,12 @@ func (m *manejador) verCobroQR(w http.ResponseWriter, r *http.Request) {
 		m.responderFallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusOK, respuestaVerCobroQR{respuestaCobroQR{Cobro: c}, pagados, sinVenta, fallido})
+	estado, err := m.svc.EstadoCobroTicket(r.Context())
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, respuestaVerCobroQR{respuestaCobroQR{Cobro: c}, salidaParciales(estado), pagados, sinVenta, fallido})
 }
 
 func (m *manejador) entenderPagoQR(w http.ResponseWriter, r *http.Request) {

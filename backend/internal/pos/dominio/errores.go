@@ -3,6 +3,12 @@
 // adaptadores ni otros módulos de negocio (RNF-07, RNF-08).
 package dominio
 
+import (
+	"strconv"
+
+	"pos/backend/internal/shared/dinero"
+)
+
 // Error es un error de dominio de caja con código de API y mensaje corto en
 // español rioplatense para el cajero. El detalle técnico va solo al log.
 type Error struct {
@@ -89,3 +95,24 @@ func PLUNoCargado(plu string) *Error {
 
 // ErrCobroEnCurso: con un cobro abierto no se toca el ticket (RN-03).
 var ErrCobroEnCurso = &Error{Codigo: "cobro_en_curso", Mensaje: "Hay un cobro en curso. Terminalo o cancelalo."}
+
+// ErrCobroParcial: con un tramo ya cobrado la venta no se edita ni se cancela (T-PC2-07, 7.4).
+var ErrCobroParcial = &Error{Codigo: "cobro_parcial", Mensaje: "Ya se cobró una parte de esta venta. Cobrá el resto (efectivo, a mano u otro medio); " +
+	"si el cliente no sigue, cerrala y hacé la devolución desde Consultar ventas."}
+
+// ErrPagoSinCerrar: Mercado Pago ya informó el pago de una venta pasada a mano y la venta sigue abierta.
+func ErrPagoSinCerrar(monto dinero.Centavos) *Error {
+	return &Error{Codigo: "pago_sin_cerrar", Mensaje: "El cliente ya pagó " + dinero.FormatearPantalla(monto) +
+		" por Mercado Pago. Cobrá esta venta con esa cuenta para cerrarla (el pago se vincula solo); no la canceles ni la cambies."}
+}
+
+// ErrIntentoSinResolver: un cobro pasado a mano que Mercado Pago todavía no cerró impide abrir otro integrado
+// en esa venta o cuenta. conPago: el pago ya llegó (D6) y lo que falta es cerrar la venta.
+func ErrIntentoSinResolver(cuenta string, numeroTicket int64, conPago bool) *Error {
+	if conPago {
+		return &Error{Codigo: "intento_sin_resolver", Mensaje: "La venta " + strconv.FormatInt(numeroTicket, 10) +
+			" ya tiene un pago de Mercado Pago sin cerrar: cobrala con esa cuenta para terminarla."}
+	}
+	return &Error{Codigo: "intento_sin_resolver", Mensaje: "Esta venta (o la cuenta " + cuenta + ", venta " + strconv.FormatInt(numeroTicket, 10) +
+		") tiene un cobro pasado a mano que Mercado Pago todavía no cerró. Cobrá a mano o en efectivo."}
+}

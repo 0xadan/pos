@@ -17,6 +17,8 @@ export interface CobroRecibido {
   tipo: TipoCobroRecibido
   estado: EstadoCobroRecibido
   pagoId: number | null
+  /** Número de ticket de la venta vinculada (si hay vínculo). */
+  ventaNumeroTicket: number | null
   e2eFin: string | null
 }
 
@@ -103,6 +105,8 @@ export function cobroRecibidoDeJSON(v: unknown): CobroRecibido {
     tipo: parsearTipo(o.tipo),
     estado: parsearEstado(o.estado),
     pagoId: o.pago_id === undefined || o.pago_id === null ? null : entero(o.pago_id),
+    ventaNumeroTicket:
+      o.venta_numero_ticket === undefined || o.venta_numero_ticket === null ? null : entero(o.venta_numero_ticket),
     e2eFin: o.e2e_fin === undefined || o.e2e_fin === null || o.e2e_fin === '' ? null : texto(o.e2e_fin),
   }
 }
@@ -206,6 +210,12 @@ export function filtrarCobrosPanel(
   return filtrados.slice(0, Math.max(0, limite))
 }
 
+export function etiquetaVinculoCobro(c: CobroRecibido, numeroVenta: number | null): string | null {
+  if (c.pagoId === null) return null
+  const venta = numeroVenta === null ? 'una venta' : `la venta ${numeroVenta}`
+  return `${c.estado === 'ARevisar' ? 'A revisar · ' : ''}vinculado a ${venta}`
+}
+
 export function evaluarAvisoCobrosNuevos(op: {
   entrantes: ReadonlyArray<CobroRecibido>
   cuentas: ReadonlyArray<EstadoCuentaCobros>
@@ -221,6 +231,7 @@ export function evaluarAvisoCobrosNuevos(op: {
   }
   let sonar = false
   for (const c of op.entrantes) {
+    if (c.pagoId !== null) continue
     const cta = op.cuentas.find((x) => x.cuentaCobroId === c.cuentaCobroId)
     if (op.sonidoEvento !== undefined) {
       if (op.sonidoEvento) {

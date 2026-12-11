@@ -39,6 +39,11 @@ import {
   moverCandidata,
   teclaEspera,
   candidataElegida,
+  reaperturaParcial,
+  ventaCerrada,
+  primerTramoIntegrado,
+  mostrarConfirmarAMano,
+  puedeSumarMedio,
   type CobroQR,
   type EstadoQR,
   type PedidoPoint,
@@ -58,6 +63,7 @@ const COBRO: CobroQR = {
   limitado: false, reintentoEn: null,
   medio: 'QR', candidatas: [], ventanaHasta: null,
   cuotas: 0, recargoPb: 0, recargoCentavos: 0, requiereAccion: false, cancelacionPendiente: false,
+  parcial: false, restanteCentavos: 0,
 }
 const JSON_PAGADO = {
   venta_id: 7, numero_ticket: 12, cuenta_cobro_id: 3, monto_centavos: 1_300_000,
@@ -639,5 +645,84 @@ describe('estado y botones de Point (RN-14, CP-22)', () => {
     expect(botonesDe({ ...base, estado: 'Timeout', sinConexion: true })).toEqual(['cancelar', 'verificar', 'manual'])
     expect(botonesDe({ ...base, requiereAccion: true })).toEqual(['cancelar', 'verificar', 'manual'])
     expect(botonesDe({ ...base, estado: 'Rechazado' })).toEqual(['otro', 'volver'])
+  })
+})
+
+// T-PC2-07 tanda 3: tramos, reapertura con `parcial` y «Confirmar a mano».
+// RF-06 RF-08 RF-53 RF-77 RN-04 RN-15 CP-36 @PC-2.
+// Contrato nuevo (frontend/src/lib/cobroQR.ts):
+//   CobroQR suma parcial: boolean y restanteCentavos: number (WS cobro_qr `parcial`, `restante_centavos`;
+//     ausentes = false / 0).
+//   reaperturaParcial(c): { reabrir: boolean; restanteCentavos: number }: reabrir solo con Aprobado + parcial + resto > 0.
+//   ventaCerrada(c): boolean: Aprobado y no parcial (la única que dice «Venta cobrada»).
+//   primerTramoIntegrado(tramos, esIntegrado): índice del primer tramo que va por MP, o -1 (los demás se cierran después).
+//   mostrarConfirmarAMano(tramos, esIntegrado): hay al menos un tramo integrado.
+//   puedeSumarMedio(medio, tramos, parciales): cabe otro tramo (máx. 5 con parciales) y el medio se puede repetir:
+//     EFECTIVO y FIADO una vez; QR, TRANSFERENCIA y TARJETA siguen disponibles (otra cuenta).
+describe('cobro mixto digital: WS parcial y reapertura (RF-06, RF-08, RN-04)', () => {
+  const PARCIAL = { ...JSON_COBRO, estado: 'Aprobado', monto_centavos: 600_000, parcial: true, restante_centavos: 700_000 }
+
+  it('cobro_qr con parcial mapea parcial y restante; sin los campos quedan false y 0', () => {
+    const r = alMensajeQR(conCobro(), ws('cobro_qr', PARCIAL))
+    expect(r.estado.cobro).toMatchObject({ estado: 'Aprobado', parcial: true, restanteCentavos: 700_000 })
+    expect(r.aprobado).toBe(true)
+    const sin = alMensajeQR(conCobro(), ws('cobro_qr', { ...JSON_COBRO, estado: 'Aprobado' }))
+    expect(sin.estado.cobro).toMatchObject({ parcial: false, restanteCentavos: 0 })
+  })
+
+  it('reaperturaParcial: reabre solo con un tramo aprobado que deja resto', () => {
+    const parcial = { ...COBRO, estado: 'Aprobado', parcial: true, restanteCentavos: 700_000 }
+    expect(reaperturaParcial(parcial)).toEqual({ reabrir: true, restanteCentavos: 700_000 })
+    expect(reaperturaParcial({ ...parcial, parcial: false, restanteCentavos: 0 }).reabrir).toBe(false)
+    expect(reaperturaParcial({ ...parcial, estado: 'EsperandoPago' }).reabrir).toBe(false)
+    expect(reaperturaParcial({ ...parcial, estado: 'Cancelado' }).reabrir).toBe(false)
+    expect(reaperturaParcial({ ...parcial, restanteCentavos: 0 }).reabrir).toBe(false)
+  })
+
+  it('ventaCerrada: un aprobado parcial no cierra la venta; el último sí', () => {
+    expect(ventaCerrada({ ...COBRO, estado: 'Aprobado', parcial: true, restanteCentavos: 700_000 })).toBe(false)
+    expect(ventaCerrada({ ...COBRO, estado: 'Aprobado' })).toBe(true)
+    expect(ventaCerrada({ ...COBRO, estado: 'EsperandoPago' })).toBe(false)
+  })
+
+  it('un parcial aprobado no deja botones en la espera (se reabre el cobro, no la espera)', () => {
+    expect(botonesDe({ ...COBRO, estado: 'Aprobado', parcial: true, restanteCentavos: 700_000 })).toEqual([])
+  })
+})
+
+describe('tramos del mixto digital (RF-06, RF-53, RN-04)', () => {
+  const qrA = { medio: 'QR', cuentaCobroId: 3 } as const
+  const qrB = { medio: 'QR', cuentaCobroId: 4 } as const
+  const efectivo = { medio: 'EFECTIVO' } as const
+  const point = { medio: 'TARJETA', cuentaCobroId: 5 } as const
+  const integrada = (t: { medio: string; cuentaCobroId?: number | null }) => t.cuentaCobroId === 3 || t.cuentaCobroId === 5
+
+  it('primerTramoIntegrado: el primero que va por MP en el orden del cobro, o -1', () => {
+    expect(primerTramoIntegrado([efectivo, qrA], integrada)).toBe(1)
+    expect(primerTramoIntegrado([qrB, qrA], integrada)).toBe(1) // QR B es manual: no espera nada
+    expect(primerTramoIntegrado([qrA, point], integrada)).toBe(0)
+    expect(primerTramoIntegrado([efectivo, qrB], integrada)).toBe(-1)
+    expect(primerTramoIntegrado([], integrada)).toBe(-1)
+  })
+
+  it('mostrarConfirmarAMano: con al menos un tramo integrado', () => {
+    expect(mostrarConfirmarAMano([qrA, efectivo], integrada)).toBe(true)
+    expect(mostrarConfirmarAMano([qrB, qrA], integrada)).toBe(true)
+    expect(mostrarConfirmarAMano([efectivo, qrB], integrada)).toBe(false)
+    expect(mostrarConfirmarAMano([efectivo], integrada)).toBe(false)
+  })
+
+  it('puedeSumarMedio: efectivo y fiado una vez; los digitales se repiten por cuenta; máximo 5 con parciales', () => {
+    expect(puedeSumarMedio('QR', [qrA], [])).toBe(true)
+    expect(puedeSumarMedio('TARJETA', [qrA, point], [])).toBe(true)
+    expect(puedeSumarMedio('EFECTIVO', [qrA, efectivo], [])).toBe(false)
+    expect(puedeSumarMedio('FIADO', [{ medio: 'FIADO' }], [])).toBe(false)
+    expect(puedeSumarMedio('QR', [qrA, qrB, point, efectivo], [])).toBe(true) // 5.º
+    expect(puedeSumarMedio('QR', [qrA, qrB, point, efectivo, { medio: 'TRANSFERENCIA', cuentaCobroId: 9 }], [])).toBe(false)
+    const parcial = { medio: 'QR', cuentaCobroId: 3, montoCentavos: 600_000 } as const
+    expect(puedeSumarMedio('QR', [qrB, point, efectivo], [parcial])).toBe(true) // 1 + 3 = 4 < 5
+    expect(puedeSumarMedio('QR', [qrB, point, efectivo, qrA], [parcial])).toBe(false) // 1 + 4 = 5
+    // Un parcial pasado a mano no cuenta para el máximo.
+    expect(puedeSumarMedio('QR', [qrB, point, efectivo, qrA], [{ ...parcial, pasadoManual: true }])).toBe(true)
   })
 })

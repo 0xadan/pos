@@ -84,13 +84,17 @@ import {
   DENOMINACIONES_BILLETES,
   aplicarBilleteRapido,
   calcularVueltoEfectivo,
+  MAX_TRAMOS_COBRO,
   cuentasParaMedio,
+  maxTramosEditables,
   resolverImpresion,
+  restanteCobro,
   superaLimiteFiado,
   validarCobro,
   type AccionBillete,
   type CuentaCobro,
   type MedioPago,
+  type PagoParcialCobro,
 } from './cobro'
 
 interface VectorBilletes {
@@ -460,6 +464,33 @@ describe('recargoCuotasYValidacionManual: medios 1–5, cuentas y tarjeta manual
     })
   })
 
+  it('dos tramos de tarjeta manual en cuentas distintas suman el recargo de cada tramo (T-PC2-07)', () => {
+    const t = (cuentaCobroId: number, recargoPb: number, cupon: string) => ({
+      medio: 'TARJETA' as const,
+      montoCentavos: 500_000,
+      cuentaCobroId,
+      marcaTarjeta: 'Visa',
+      cuotas: 3,
+      recargoPb,
+      lote: '001',
+      cupon,
+    })
+    const r = validarCobro({
+      totalFinalCentavos: 1_000_000,
+      cliente: null,
+      fiadoEnabled: false,
+      cuentas: [...CUENTAS, { ...CUENTAS[1]!, id: 7, nombre: 'Posnet 2' }],
+      tramos: [t(2, 300, '0001'), t(7, 500, '0002')],
+    })
+    expect(r).toMatchObject({
+      valido: true,
+      tarjetaBaseCentavos: 1_000_000,
+      recargoTarjetaCentavos: 40_000,
+      tarjetaTotalCentavos: 1_040_000,
+      totalACobrarCentavos: 1_040_000,
+    })
+  })
+
   it('rechaza cuentas inválidas/incompatibles y campos obligatorios/inválidos de tarjeta', () => {
     const baseTarjeta = {
       medio: 'TARJETA' as const,
@@ -532,5 +563,130 @@ describe('recargoCuotasYValidacionManual: medios 1–5, cuentas y tarjeta manual
       expect(r.valido, nombre).toBe(false)
       if (!r.valido) expect(r.errorCodigo, nombre).toBe('datos_invalidos')
     }
+  })
+})
+
+// T-PC2-07 Tanda 1. RF-06, RF-08, RF-53, RN-04 @PC-2: pagos mixtos con varios
+// tramos digitales por (medio, cuenta), máximo 5 y restante tras los pagos parciales.
+//
+// Contrato nuevo (frontend/src/lib/cobro.ts):
+//   export const MAX_TRAMOS_COBRO = 5
+//   export interface PagoParcialCobro {
+//     medio: MedioPago; cuentaCobroId: number | null; montoCentavos: number
+//     pasadoManual?: boolean // Timeout pasado a mano: no cubre nada ni cuenta para el máximo
+//   }
+//   export function restanteCobro(totalFinalCentavos: number, parciales: readonly PagoParcialCobro[]): number
+//   export function maxTramosEditables(parciales: readonly PagoParcialCobro[]): number // 5 - parciales no pasadoManual
+//   validarCobro acepta además `pagosParciales?: PagoParcialCobro[]`: los tramos suman
+//   restanteCobro(total, parciales), repetir (medio, cuenta) con un parcial no pasadoManual
+//   se rechaza y tramos + parciales no pasadoManual <= 5. EFECTIVO y FIADO no se repiten nunca.
+//   Espejo de ValidarCobroConCuentas / ValidarCobroRestante de pos/dominio/cobro.go.
+describe('cobro mixto digital: (medio, cuenta), máximo 5 y restante (T-PC2-07)', () => {
+  const cuenta = (id: number): CuentaCobro => ({
+    id,
+    cuit: '20123456786',
+    tipo: 'MP',
+    nombre: `Cuenta ${id}`,
+    activo: true,
+    admiteTransferencia: true,
+    admiteQr: true,
+    admiteTarjeta: false,
+  })
+  const CUENTAS = [cuenta(1), cuenta(5)]
+  const ef = (m: number) => ({ medio: 'EFECTIVO' as const, montoCentavos: m, efectivoRecibidoCentavos: m })
+  const dig = (medio: 'QR' | 'TRANSFERENCIA', cuentaCobroId: number, m: number) => ({
+    medio,
+    montoCentavos: m,
+    cuentaCobroId,
+  })
+  const cliente = { limiteCentavos: 0, saldoCentavos: 0 }
+  const fiado = (m: number) => ({ medio: 'FIADO' as const, montoCentavos: m })
+  const cobrar = (total: number, tramos: Parameters<typeof validarCobro>[0]['tramos'], pagosParciales?: PagoParcialCobro[]) =>
+    validarCobro({ totalFinalCentavos: total, cliente, fiadoEnabled: true, cuentas: CUENTAS, tramos, pagosParciales })
+
+  it('máximo de tramos es 5', () => {
+    expect(MAX_TRAMOS_COBRO).toBe(5)
+  })
+
+  it.each([
+    ['QR cuenta 1 + QR cuenta 5', [dig('QR', 1, 100_000), dig('QR', 5, 100_000)], true],
+    ['Transf cuenta 1 + QR cuenta 1', [dig('TRANSFERENCIA', 1, 100_000), dig('QR', 1, 100_000)], true],
+    ['QR cuenta 1 dos veces', [dig('QR', 1, 100_000), dig('QR', 1, 100_000)], false],
+    ['Transf cuenta 5 dos veces', [dig('TRANSFERENCIA', 5, 100_000), dig('TRANSFERENCIA', 5, 100_000)], false],
+    ['Efectivo repetido', [ef(100_000), ef(100_000)], false],
+    ['Fiado repetido', [fiado(100_000), fiado(100_000)], false],
+    [
+      '5 tramos (Ef, Fiado, Transf 1, Transf 5, QR 1)',
+      [ef(100_000), fiado(100_000), dig('TRANSFERENCIA', 1, 100_000), dig('TRANSFERENCIA', 5, 100_000), dig('QR', 1, 100_000)],
+      true,
+    ],
+    [
+      '6 tramos distintos',
+      [ef(100_000), fiado(100_000), dig('TRANSFERENCIA', 1, 100_000), dig('TRANSFERENCIA', 5, 100_000), dig('QR', 1, 100_000), dig('QR', 5, 100_000)],
+      false,
+    ],
+  ])('sin parciales: %s', (_n, tramos, ok) => {
+    const r = cobrar(100_000 * tramos.length, tramos)
+    expect(r.valido).toBe(ok)
+    if (!r.valido) expect(r.errorCodigo).toBe('datos_invalidos')
+  })
+
+  it('restanteCobro: total menos parciales, sin contar los pasados a mano', () => {
+    const qr1: PagoParcialCobro = { medio: 'QR', cuentaCobroId: 1, montoCentavos: 400_000 }
+    expect(restanteCobro(1_000_000, [])).toBe(1_000_000)
+    expect(restanteCobro(1_000_000, [qr1])).toBe(600_000)
+    expect(restanteCobro(1_040_000, [{ medio: 'TARJETA', cuentaCobroId: 2, montoCentavos: 440_000 }])).toBe(600_000)
+    expect(restanteCobro(1_000_000, [qr1, { medio: 'QR', cuentaCobroId: 5, montoCentavos: 300_000, pasadoManual: true }])).toBe(600_000)
+  })
+
+  it('maxTramosEditables: 5 menos los parciales aprobados', () => {
+    const p = (c: number): PagoParcialCobro => ({ medio: 'QR', cuentaCobroId: c, montoCentavos: 100_000 })
+    expect(maxTramosEditables([])).toBe(5)
+    expect(maxTramosEditables([p(1)])).toBe(4)
+    expect(maxTramosEditables([p(1), p(5), { ...p(1), medio: 'TRANSFERENCIA' }, { ...p(5), medio: 'TRANSFERENCIA' }])).toBe(1)
+    expect(maxTramosEditables([{ ...p(1), pasadoManual: true }])).toBe(5)
+  })
+
+  it('con parcial QR $4.000: Efectivo $6.000 cierra; repetir (QR, 1) o no sumar el restante, no', () => {
+    const parcial: PagoParcialCobro[] = [{ medio: 'QR', cuentaCobroId: 1, montoCentavos: 400_000 }]
+    expect(cobrar(1_000_000, [ef(600_000)], parcial).valido).toBe(true)
+    expect(cobrar(1_000_000, [dig('QR', 5, 600_000)], parcial).valido).toBe(true)
+    expect(cobrar(1_000_000, [dig('QR', 1, 600_000)], parcial).valido).toBe(false)
+    expect(cobrar(1_000_000, [ef(1_000_000)], parcial).valido).toBe(false)
+    expect(cobrar(1_000_000, [ef(500_000)], parcial).valido).toBe(false)
+  })
+
+  it('con 4 parciales solo entra 1 tramo más', () => {
+    const parciales: PagoParcialCobro[] = [
+      { medio: 'QR', cuentaCobroId: 1, montoCentavos: 100_000 },
+      { medio: 'QR', cuentaCobroId: 5, montoCentavos: 100_000 },
+      { medio: 'TRANSFERENCIA', cuentaCobroId: 1, montoCentavos: 100_000 },
+      { medio: 'TRANSFERENCIA', cuentaCobroId: 5, montoCentavos: 100_000 },
+    ]
+    expect(cobrar(500_000, [ef(100_000)], parciales).valido).toBe(true)
+    expect(cobrar(500_000, [ef(50_000), fiado(50_000)], parciales).valido).toBe(false)
+  })
+
+  it('recargo de tarjeta manual en el 1.er tramo de un mixto con QR (RF-53, RN-04)', () => {
+    const r = validarCobro({
+      totalFinalCentavos: 1_000_000,
+      cliente: null,
+      fiadoEnabled: true,
+      cuentas: [{ ...cuenta(2), admiteQr: true, admiteTransferencia: false, admiteTarjeta: true }, cuenta(1)],
+      tramos: [
+        { medio: 'TARJETA', montoCentavos: 500_000, cuentaCobroId: 2, marcaTarjeta: 'Visa', cuotas: 3, lote: '001', cupon: '0042', recargoPb: 1000 },
+        dig('QR', 1, 500_000),
+      ],
+    })
+    expect(r.valido).toBe(true)
+    if (r.valido) {
+      expect(r.recargoTarjetaCentavos).toBe(50_000)
+      expect(r.totalACobrarCentavos).toBe(1_050_000)
+    }
+  })
+
+  it('Nota 1: un parcial pasadoManual no cubre ni bloquea el mismo (QR, cuenta)', () => {
+    const parcial: PagoParcialCobro[] = [{ medio: 'QR', cuentaCobroId: 1, montoCentavos: 300_000, pasadoManual: true }]
+    expect(cobrar(1_000_000, [dig('QR', 1, 300_000), ef(700_000)], parcial).valido).toBe(true)
   })
 })

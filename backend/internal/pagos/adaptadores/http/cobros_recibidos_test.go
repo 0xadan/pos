@@ -36,6 +36,8 @@ type cobroRecibidoJSON struct {
 	Estado        string  `json:"estado"`
 	PagoID        *int64  `json:"pago_id"`
 	E2EFin        *string `json:"e2e_fin"`
+	// T-PC2-07: número de ticket de la venta vinculada (null si no hay vínculo).
+	VentaNumeroTicket *int64 `json:"venta_numero_ticket"`
 }
 
 type cuentaConsultaJSON struct {
@@ -161,4 +163,48 @@ func TestCobrosRecibidosHTTP_FlujoCompleto(t *testing.T) {
 	}
 
 	sinSecretos(t, a, okRes, act, listaResp, cuentasResp)
+}
+
+// RF-80, RN-23, CU-01 (T-PC2-07): un cobro vinculado a una venta expone `pago_id` y
+// `venta_numero_ticket` (número visible, no el id interno); sin vínculo ambos son null.
+func TestCobrosRecibidosHTTP_VentaNumeroTicketDelVinculo(t *testing.T) {
+	a, cuentaID, _ := nuevaAPICobrosRecibidos(t)
+	ctx := t.Context()
+	if _, err := a.base.Escritor().ExecContext(ctx, "PRAGMA foreign_keys = OFF"); err != nil {
+		t.Fatal(err)
+	}
+	const f = "2026-12-09T15:00:00.000Z"
+	for _, q := range []string{
+		`INSERT INTO venta (id, numero_ticket, turno_id, usuario_id, dispositivo_id, fecha_hora, estado, created_at)
+			VALUES (7, 41, 1, 1, 1, '` + f + `', 'Confirmada', '` + f + `')`,
+		fmt.Sprintf(`INSERT INTO pago (id, venta_id, turno_id, cuenta_cobro_id, medio, monto_centavos, estado, aprobado_manual, id_externo, created_at)
+			VALUES (3, 7, 1, %d, 'TRANSFERENCIA', 350000, 'APROBADO', 1, 'mp:2001', '%s')`, cuentaID, f),
+		fmt.Sprintf(`INSERT INTO cobro_recibido (cuenta_cobro_id, id_externo, monto_centavos, fecha_pago, tipo, estado, pago_id, created_at)
+			VALUES (%d, 'mp:2001', 350000, '%s', 'TRANSFERENCIA_CVU', 'ARevisar', 3, '%s')`, cuentaID, f, f),
+		fmt.Sprintf(`INSERT INTO cobro_recibido (cuenta_cobro_id, id_externo, monto_centavos, fecha_pago, tipo, estado, created_at)
+			VALUES (%d, 'mp:2002', 120000, '%s', 'ENVIO_MP', 'Recibido', '%s')`, cuentaID, f, f),
+	} {
+		if _, err := a.base.Escritor().ExecContext(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	res := decodificar[cobrosRecibidosRespuesta](t, a.get("/api/cobros-recibidos").quiere(t, http.StatusOK))
+	vistos := 0
+	for _, c := range res.Cobros {
+		switch c.OperacionID {
+		case "2001":
+			vistos++
+			if c.PagoID == nil || *c.PagoID != 3 || c.VentaNumeroTicket == nil || *c.VentaNumeroTicket != 41 || c.Estado != "ARevisar" {
+				t.Errorf("cobro 2001 = %+v; quiero pago_id 3 y venta_numero_ticket 41", c)
+			}
+		case "2002":
+			vistos++
+			if c.PagoID != nil || c.VentaNumeroTicket != nil {
+				t.Errorf("cobro 2002 = %+v; sin vínculo quiero null en ambos", c)
+			}
+		}
+	}
+	if vistos != 2 {
+		t.Fatalf("cobros vistos = %d; quiero 2 (%+v)", vistos, res.Cobros)
+	}
 }
