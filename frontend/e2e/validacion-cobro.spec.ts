@@ -145,6 +145,27 @@ test('validacionCobro_CP28: sin cuenta apta no preselecciona; la no apta avisa y
   }
 })
 
+// CP-28 C3: Enter con el foco en el aviso acciona «Cobrar igual» (no queda en un error sin salida).
+test('validacionCobro_C3: Enter en el aviso de rubro equivale a «Cobrar igual»', async ({ page }) => {
+  test.setTimeout(60_000)
+  await preparar(page)
+  const cuentaA = await crearCuentaTransferencia(page, CUIT_A, 'Cuenta A enter')
+  try {
+    const panel = await abrirTransferencia(page, EAN_QUESO, '$1.000')
+    await panel.getByLabel('Cuenta de cobro').selectOption(String(cuentaA))
+    const aviso = page.getByTestId('aviso-rubro')
+    await expect(aviso.getByRole('button', { name: 'Cobrar igual' })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(aviso).toHaveCount(0)
+    await page.getByTestId('boton-confirmar-cobro').click()
+    await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$1.000', { timeout: 20_000 })
+    await expect(dialogo(page)).toHaveCount(0)
+  } finally {
+    await limpiarTicketSiExiste(page)
+    await bajaCuenta(page, cuentaA)
+  }
+})
+
 // CP-28: con una cuenta apta ofrecida antes, se preselecciona esa y no hay aviso.
 test('validacionCobro_CP28: preselecciona la primera cuenta apta del medio', async ({ page }) => {
   test.setTimeout(60_000)

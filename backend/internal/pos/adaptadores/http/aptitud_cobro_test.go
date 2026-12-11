@@ -106,7 +106,11 @@ func (a *cobroAPI) idRubro(nombre string) int64 {
 func aptitudBase(t *testing.T, tope int64, f *fiscalAptitud) (*cobroAPI, int64, int64) {
 	t.Helper()
 	topeV := dinero.Centavos(tope)
-	a := nuevaAPICobro(t, func(c *cfgAPICobro) { c.puertoFiscal = f; c.topeReceptor = func() dinero.Centavos { return topeV } })
+	a := nuevaAPICobro(t, func(c *cfgAPICobro) {
+		c.puertoFiscal = f
+		c.pagos = cuentasDeTabla{}
+		c.topeReceptor = func() dinero.Centavos { return topeV }
+	})
 	for _, c := range []string{cuitFacA, cuitFacB} {
 		a.sql(`INSERT INTO cuit_monotributo (cuit, razon_social, activo, created_at, updated_at) VALUES (?, 'x', 1,
 			'2026-12-11T15:00:00.000Z', '2026-12-11T15:00:00.000Z')`, c)

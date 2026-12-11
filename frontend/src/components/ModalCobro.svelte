@@ -970,6 +970,12 @@
     }
 
     if (avisoPendiente !== null) {
+      // C3: Enter con el foco en un botón del aviso acciona ese botón (accionCaja ya hizo preventDefault).
+      const activo = document.activeElement
+      if (activo instanceof HTMLButtonElement && activo.closest('[data-testid="aviso-rubro"]') !== null) {
+        activo.click()
+        return
+      }
       falla('Elegí otra cuenta o tocá «Cobrar igual».', '[data-testid="aviso-rubro"] button')
       return
     }
@@ -1852,6 +1858,7 @@
             >
               Cobrar igual
             </button>
+            {#if avisoPendiente.tramoId !== null || cuitsFacturables.length > 1}
             <button
               type="button"
               class="min-h-11 rounded-lg border border-amber-600 bg-white px-4 text-base font-semibold text-amber-900 hover:bg-amber-100"
@@ -1860,6 +1867,7 @@
             >
               {avisoPendiente.tramoId === null ? 'Elegir otro CUIT' : 'Elegir otra cuenta'}
             </button>
+            {/if}
           </div>
         </div>
       {/if}

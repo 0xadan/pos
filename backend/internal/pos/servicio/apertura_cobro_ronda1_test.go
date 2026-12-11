@@ -254,3 +254,49 @@ func TestAperturaCobro_Ronda1_P5_ConfirmarIntegradoSinParteEfectivo(t *testing.T
 		t.Fatalf("cuit_factura = %v; quiero ausente (no hay parte efectivo/fiado en un tramo integrado)", got)
 	}
 }
+
+// Ronda 2, RN-09 dec. 11: con el tope apagado (0) el receptor es opcional pero, si viene, se valida y se guarda.
+func TestAperturaCobro_Ronda2_TopeCeroConReceptorOpcional(t *testing.T) {
+	t.Run("válido: se guarda", func(t *testing.T) {
+		c := casoTransferencia(t, "Almacén", 5_000_000_000)
+		c.tope.Store(0)
+		if err := c.abrir(dni(), false); err != nil {
+			t.Fatal(err)
+		}
+		c.e.quieroReceptor(c.venta, 96, prefijoDNI, 5)
+	})
+	t.Run("inválido: datos_invalidos y no se crea nada", func(t *testing.T) {
+		c := casoTransferencia(t, "Almacén", 5_000_000_000)
+		c.tope.Store(0)
+		malo := &servicio.ReceptorPedido{DocTipo: 96, DocNro: "123", CondicionIVA: 5}
+		if got := codigoPos(c.abrir(malo, false)); got != "datos_invalidos" {
+			t.Fatalf("error = %q; quiero datos_invalidos", got)
+		}
+		c.e.quieroNada(c.venta)
+	})
+	t.Run("sin receptor: abre sin guardar", func(t *testing.T) {
+		c := casoTransferencia(t, "Almacén", 5_000_000_000)
+		c.tope.Store(0)
+		if err := c.abrir(nil, false); err != nil {
+			t.Fatal(err)
+		}
+		c.e.quieroSinReceptor(c.venta)
+	})
+}
+
+// Ronda 2: confirmar la C con rubros_confirmados_c habilita el CUIT, pero otro CUIT no queda confirmado (F2).
+func TestAperturaCobro_Ronda2_ConfirmadosCHabilitaLaC(t *testing.T) {
+	c := casoEfectivoC(t, "Fiambrería", 495_000)
+	c.fis.fijarRubros(c.e.rubroID("Almacén"))
+	if got := codigoPos(c.abrir(nil, false)); got != "rubro_no_habilitado_c" {
+		t.Fatalf("sin confirmar = %q; quiero rubro_no_habilitado_c", got)
+	}
+	p := c.e.efectivoExacto(495_000)
+	p.RubrosConfirmadosC = []string{"20999999991"}
+	if _, err := c.e.pos.CobrarTicket(conCaja(t), p); codigoPos(err) != "rubro_no_habilitado_c" {
+		t.Fatalf("confirmando otro CUIT = %v; quiero rubro_no_habilitado_c", err)
+	}
+	if err := c.abrir(nil, true); err != nil {
+		t.Fatalf("confirmando el CUIT de la C: %v", err)
+	}
+}
