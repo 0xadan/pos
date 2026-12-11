@@ -126,3 +126,8 @@ revisor-alcance, verificador, revisor-fiscal, revisor-datos, revisor-pagos, revi
 - Tocar 5 aperturas de cobro puede romper QR, Point y Transferencia: pruebas existentes en verde y validación antes de llamar a MP.
 - El documento es dato personal: nunca a logs ni al payload.
 - Descartadas: receptor solo en el payload (los QR asíncronos lo perderían); consultar condiciones al abrir (rompe offline y la regla de red); comprobante en estado bloqueado sin receptor (agrega un estado a 7.4).
+
+## Precisiones de la 3.ª consulta (abogado: menores, incorporadas)
+- Prueba del Repartidor (`repartidor.go`): `tope_centavos` se propaga de `VentaConfirmada` a `VentaFacturacionPedida` (valor, 0 y ausente) o prueba de punta a punta hasta el comprobante con receptor.
+- Recargo de tarjeta: probar el tope por comprobante con el recargo incluido en los DOS caminos (Manual: recargo dentro de la tx después de `validarCierre`; Point: base en `validarTramo`, total en `montoTotal`). El monto comparado con el tope es el del comprobante con recargo.
+- Notas del Dueño delegado: caso de prueba del tramo «pasado a Manual» (`esManualPendiente`) y comentario en `confirmarIntegrado` sobre validar el tope de la `C` si algún día entra un tramo efectivo/fiado.

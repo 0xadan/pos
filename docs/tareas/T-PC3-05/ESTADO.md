@@ -2,13 +2,13 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F2 — plan listo, esperando Dueño delegado (Riesgo: alto) |
-| Próximo paso | Dueño delegado APROBÓ plan v3 (3.ª consulta). Falta veredicto del abogado (ver AUTONOMO.md); SIN HALLAZGOS → F3 tanda 1 |
-| Plan aprobado | no |
+| Fase actual | F3 — tanda 1 (dominio) |
+| Próximo paso | F3 tanda 1: qa-pruebas escribe pruebas de dominio (rojas), luego dev-backend |
+| Plan aprobado | sí (Dueño delegado, 3.ª consulta; abogado: menores incorporados) |
 | Commit base | 8afc8a706e6cb0323f583d104187e53075a63f5a |
 | Etapa | PC-3 |
 | Marcas | ninguna (T-PC2-08 [Persona] cerrada salvo Persona; no aporta resultado a esta tarea) |
-| Revisores previstos | revisor-alcance, verificador, … |
+| Revisores previstos | alcance, verificador, fiscal, datos, pagos, caja, dinero, pruebas, seguridad (Riesgo: alto) |
 
 ## Preguntas abiertas
 - (ninguna)
