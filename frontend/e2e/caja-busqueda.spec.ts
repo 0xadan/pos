@@ -845,3 +845,24 @@ test('F4: Enter con la búsqueda en error la relanza sin agregar', async ({ page
   await cerroBusqueda(page)
   await limpiarTicketSiExiste(page)
 })
+
+// Corrección pc-2-7 (ADR 0028): la búsqueda por nombre se abre con un botón
+// visible, sin teclado, y se elige el resultado con el toque. RF-01, RF-27.
+test.describe('búsqueda sin teclado', () => {
+  test.use({ hasTouch: true })
+  test('búsqueda: botón «Buscar por nombre» (≥ 44 px) abre la búsqueda y se agrega con un toque', async ({ page }) => {
+    await cajaLista(page)
+    await limpiarTicketSiExiste(page)
+    const boton = page.getByTestId('boton-buscar-nombre')
+    await expect(boton).toBeVisible()
+    expect((await boton.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
+    await boton.tap()
+    await expect(indicador(page)).toHaveText('BÚSQUEDA')
+    await panelBusqueda(page).getByLabel('Buscar').fill('yerba')
+    await expect(filas(page).first()).toBeVisible()
+    await filas(page).first().tap()
+    await expect(page.getByTestId('ticket-item')).toHaveCount(1)
+    await cerroBusqueda(page)
+    await limpiarTicketSiExiste(page)
+  })
+})
