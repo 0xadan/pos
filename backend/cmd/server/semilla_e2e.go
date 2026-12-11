@@ -16,8 +16,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
+	fiscalsqlite "pos/backend/internal/fiscal/adaptadores/sqlite"
+	"pos/backend/internal/fiscal/certprueba"
+	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/config"
+	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/usuarios"
 )
@@ -85,8 +90,64 @@ func runE2ESemilla(ctx context.Context, getenv func(string) string, stdout, stde
 		fmt.Fprintln(stderr, txtNoSeGuardo)
 		return err
 	}
+	if err := sembrarFiscalE2E(ctx, ini, getenv("POS_DIR_DATOS"), time.Now()); err != nil {
+		fmt.Fprintln(stderr, "e2e-semilla: no se pudo sembrar el CUIT con certificado.")
+		return err
+	}
 	fmt.Fprintln(stdout, txtPINGuardado)
 	return nil
+}
+
+// CUITs de la semilla fiscal (T-PC3-01): el primero ya tiene un certificado
+// que vence en 29 días (muestra la alerta); el segundo no tiene certificado y
+// su par de prueba queda en <POS_DIR_DATOS>/e2e/ para subirlo desde la pantalla.
+const (
+	CuitSemillaConCertificado = "20300000011"
+	CuitSemillaParaCargar     = "27300000024"
+	archivoCertE2E            = "certificado.crt"
+	archivoClaveE2E           = "clave.key"
+)
+
+// sembrarFiscalE2E inserta los dos CUITs, cifra el certificado del primero y
+// escribe el par del segundo. Los certificados son de prueba (autofirmados).
+func sembrarFiscalE2E(ctx context.Context, ini *arranque, dirDatos string, ahora time.Time) error {
+	cif, err := cifrado.NuevoCifrador(ini.clave)
+	if err != nil {
+		return err
+	}
+	repo := fiscalsqlite.NuevoRepositorio(ini.base, cif)
+	vigente, err := certprueba.Generar(CuitSemillaConCertificado, ahora.AddDate(0, 0, 29))
+	if err != nil {
+		return err
+	}
+	paraCargar, err := certprueba.Generar(CuitSemillaParaCargar, ahora.AddDate(1, 0, 0))
+	if err != nil {
+		return err
+	}
+	f := db.Fecha(ahora)
+	err = ini.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		for cuit, razon := range map[string]string{
+			CuitSemillaConCertificado: "Almacén con certificado por vencer",
+			CuitSemillaParaCargar:     "Verdulería sin certificado",
+		} {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO cuit_monotributo (cuit, razon_social, created_at, updated_at)
+				VALUES (?, ?, ?, ?)`, cuit, razon, f, f); err != nil {
+				return err
+			}
+		}
+		return repo.GuardarCertificado(ctx, tx, CuitSemillaConCertificado, vigente.CertPEM, registro.Secreto(vigente.ClavePEM), vigente.NotAfter, ahora)
+	})
+	if err != nil {
+		return err
+	}
+	dir := filepath.Join(dirDatos, "e2e")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(dir, archivoCertE2E), paraCargar.CertPEM, 0o600); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, archivoClaveE2E), paraCargar.ClavePEM, 0o600)
 }
 
 // datosE2E es bajoTemporal más el nombre: el último segmento de la ruta (y

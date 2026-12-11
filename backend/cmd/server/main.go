@@ -32,6 +32,10 @@ import (
 	contabilidadhttp "pos/backend/internal/contabilidad/adaptadores/http"
 	contabilidadsqlite "pos/backend/internal/contabilidad/adaptadores/sqlite"
 	contabilidad "pos/backend/internal/contabilidad/servicio"
+	fiscalhttp "pos/backend/internal/fiscal/adaptadores/http"
+	fiscalsqlite "pos/backend/internal/fiscal/adaptadores/sqlite"
+	fiscalusuarios "pos/backend/internal/fiscal/adaptadores/usuarios"
+	fiscalservicio "pos/backend/internal/fiscal/servicio"
 	"pos/backend/internal/hardware"
 	hwcont "pos/backend/internal/hardware/adaptadores/contabilidad"
 	hwpos "pos/backend/internal/hardware/adaptadores/pos"
@@ -142,6 +146,12 @@ func main() {
 // No crea carpetas: eso es de la instalación.
 func run(ctx context.Context, getenv func(string) string, stderr io.Writer, listo func(addr string)) error {
 	cfg, err := config.Cargar(getenv)
+	if err != nil {
+		fmt.Fprintf(stderr, "configuración inválida: %v\n", err)
+		return err
+	}
+
+	modoARCA, err := arcaDe(getenv)
 	if err != nil {
 		fmt.Fprintf(stderr, "configuración inválida: %v\n", err)
 		return err
@@ -301,6 +311,12 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	logger.Info("Mercado Pago", "modo", cfg.MP)
 	logger.Info("terminal tarjeta", "modo", cfg.Terminal)
 
+	// Fiscal (T-PC3-01): datos fiscales, certificados y TA de WSAA según POS_ARCA.
+	repoFiscal := fiscalsqlite.NuevoRepositorio(base, cifradorPagos)
+	taFiscal := fiscalservicio.NuevoProveedorTA(base, repoFiscal, wsaaDe(modoARCA), reloj.Sistema{}, modoARCA)
+	svcFiscal := fiscalservicio.Nuevo(base, repoFiscal, fiscalusuarios.Nuevo(ini.usuarios), reloj.Sistema{}, ini.auditoria).ConTA(taFiscal)
+	logger.Info("ARCA", "modo", modoARCA)
+
 	// Caja / POS (T-PC1-10, T-PC1-15, T-PC1-16, T-PC1-23): ticket en curso, escaneo,
 	// agrupación, alta rápida, cliente asignado al ticket y cobro en efectivo/digital/fiado.
 	adaptCont := poscont.Nuevo(svcContabilidad)
@@ -400,6 +416,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		iahttp.Rutas(svcIA, logger),
 		contabilidadhttp.Rutas(svcContabilidad, logger),
 		pagoshttp.Rutas(svcPagos, logger),
+		fiscalhttp.Rutas(svcFiscal, logger),
 		poshttp.Rutas(svcPOS, logger),
 		atajos.Rutas(mapaAtajos, features.LectorUmbralMs, logger),
 		flags.Rutas(vigentes, logger),

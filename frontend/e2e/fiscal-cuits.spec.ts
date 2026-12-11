@@ -1,0 +1,164 @@
+// T-PC3-01 tanda 3: Configuración → CUITs → datos fiscales y certificado, solo
+// con mouse. RF-09, RN-21, RNF-04, ADR 0028, @PC-3.
+// Backend con POS_ARCA=falso (servidor.sh) y -tags e2e: la semilla trae
+//   20300000011  con certificado que vence en 29 días (muestra la alerta);
+//   27300000024  sin certificado, con su par de prueba en
+//                <POS_E2E_TMP>/pos-e2e-datos/e2e/{certificado.crt,clave.key}.
+//
+// Contrato de pantalla:
+//   - Región «CUITs»: cada fila (listitem) suma, junto al CUIT, la etiqueta
+//     data-testid="alerta-certificado" («Vence en 29 días», «Certificado
+//     vencido», «Sin certificado»; sin etiqueta con 31 días o más) y el botón
+//     «Datos fiscales».
+//   - Diálogo «Datos fiscales: <cuit>» con «Cerrar»; campos «Domicilio»,
+//     «Inicio de actividades», «Ingresos Brutos», «Punto de venta» y
+//     «Categoría»; botón «Guardar datos» (pide «PIN del Dueño»).
+//   - Certificado: inputs de archivo «Archivo del certificado (.crt)» y
+//     «Archivo de la clave (.key)» (también hay pegado en los campos de texto
+//     «Certificado (PEM)» y «Clave privada (PEM)»); botón «Cargar certificado»
+//     (pide PIN). Tras cargar, role="status" «Certificado cargado».
+//   - «Probar conexión con ARCA» (sin PIN): role="status" con «Vence» y
+//     data-testid="entorno-arca" con «Entorno de ARCA: falso». El entorno es
+//     solo texto: no hay selector.
+//   - role="alert" con el error de validación o del backend.
+import { join } from 'node:path'
+import { expect, test, type Page } from '@playwright/test'
+import { PIN_E2E, abrirEmparejada } from './ayudas'
+
+test.describe.configure({ mode: 'serial' })
+
+const PIN_MALO = PIN_E2E === '0000' ? '1111' : '0000'
+const CUIT_CON_CERT = '20300000011'
+const CUIT_PARA_CARGAR = '27300000024'
+
+function carpetaPar(): string {
+  const tmp = process.env.POS_E2E_TMP
+  if (!tmp) throw new Error('POS_E2E_TMP no está definida (la fija playwright.config.ts)')
+  return join(tmp, 'pos-e2e-datos', 'e2e')
+}
+
+interface FilaApi {
+  cuit: string
+  domicilio: string
+  inicio_actividades: string
+  iibb: string
+  punto_venta: number | null
+  categoria: string
+  certificado: { estado: string; vence: string | null; dias_restantes: number; huella: string }
+}
+
+async function filaApi(page: Page, cuit: string): Promise<FilaApi> {
+  const r = await page.request.get('/api/fiscal/cuits')
+  const texto = await r.text()
+  // RNF-04: la lista nunca trae certificado, clave ni tokens.
+  expect(texto).not.toContain('BEGIN')
+  expect(texto).not.toMatch(/"(token|sign|cert_pem|clave_pem)"/)
+  return (JSON.parse(texto) as { cuits: FilaApi[] }).cuits.find((c) => c.cuit === cuit)!
+}
+
+async function confirmarPin(page: Page, pin = PIN_E2E): Promise<void> {
+  const d = page.getByRole('dialog', { name: 'PIN del Dueño' })
+  await expect(d).toBeVisible()
+  await d.getByLabel('PIN', { exact: true }).fill(pin)
+  await d.getByRole('button', { name: 'Confirmar' }).click()
+}
+
+async function irACuits(page: Page) {
+  await page.getByRole('link', { name: 'Configuración' }).click()
+  return page.getByRole('region', { name: 'CUITs', exact: true })
+}
+
+async function abrirDatosFiscales(page: Page, cuit: string) {
+  const region = await irACuits(page)
+  await region.getByRole('listitem').filter({ hasText: cuit }).getByRole('button', { name: 'Datos fiscales' }).click()
+  const modal = page.getByRole('dialog', { name: `Datos fiscales: ${cuit}` })
+  await expect(modal).toBeVisible()
+  return modal
+}
+
+// RF-09 h4, ADR 0028: la alerta se ve en la lista, sin abrir nada.
+test('fiscal: el CUIT sembrado con certificado a 29 días muestra la alerta ámbar y el otro dice sin certificado', async ({ page }) => {
+  await abrirEmparejada(page)
+  const region = await irACuits(page)
+  const con = region.getByRole('listitem').filter({ hasText: CUIT_CON_CERT })
+  await expect(con.getByTestId('alerta-certificado')).toHaveText('Vence en 29 días')
+  const sin = region.getByRole('listitem').filter({ hasText: CUIT_PARA_CARGAR })
+  await expect(sin.getByTestId('alerta-certificado')).toHaveText('Sin certificado')
+  expect((await filaApi(page, CUIT_CON_CERT)).certificado).toMatchObject({ estado: 'POR_VENCER', dias_restantes: 29 })
+})
+
+// RF-09 RN-21: los datos fiscales se editan siempre y con PIN del Dueño.
+test('fiscal: cargar los datos fiscales con PIN (el PIN malo no guarda) y validación del formulario', async ({ page }) => {
+  await abrirEmparejada(page)
+  const modal = await abrirDatosFiscales(page, CUIT_PARA_CARGAR)
+
+  // Punto de venta fuera de rango: error en pantalla, sin pedir PIN ni llamar al backend.
+  await modal.getByLabel('Punto de venta').fill('100000')
+  await modal.getByRole('button', { name: 'Guardar datos' }).click()
+  await expect(modal.getByRole('alert')).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'PIN del Dueño' })).toHaveCount(0)
+
+  await modal.getByLabel('Domicilio').fill('Belgrano 456, Rosario')
+  await modal.getByLabel('Inicio de actividades').fill('2019-03-01')
+  await modal.getByLabel('Ingresos Brutos').fill('901-123456-7')
+  await modal.getByLabel('Punto de venta').fill('3')
+  await modal.getByLabel('Categoría').fill('C')
+  await modal.getByRole('button', { name: 'Guardar datos' }).click()
+
+  await confirmarPin(page, PIN_MALO)
+  await expect(page.getByRole('dialog', { name: 'PIN del Dueño' }).getByRole('alert')).toBeVisible()
+  expect((await filaApi(page, CUIT_PARA_CARGAR)).domicilio).toBe('')
+
+  await page.getByRole('dialog', { name: 'PIN del Dueño' }).getByLabel('PIN', { exact: true }).fill(PIN_E2E)
+  await page.getByRole('dialog', { name: 'PIN del Dueño' }).getByRole('button', { name: 'Confirmar' }).click()
+  await expect(modal.getByRole('status')).toContainText('Guardado')
+
+  expect(await filaApi(page, CUIT_PARA_CARGAR)).toMatchObject({
+    domicilio: 'Belgrano 456, Rosario', inicio_actividades: '2019-03-01', iibb: '901-123456-7', punto_venta: 3, categoria: 'C',
+  })
+})
+
+// RF-09 RN-21 RNF-04 h1 h2: el par de prueba se sube con mouse (archivos) y PIN.
+test('fiscal: subir el .crt y el .key de prueba con PIN y la alerta desaparece (vence en más de 30 días)', async ({ page }) => {
+  await abrirEmparejada(page)
+  const modal = await abrirDatosFiscales(page, CUIT_PARA_CARGAR)
+
+  // Sin archivos no se puede cargar: avisa y no pide PIN.
+  await modal.getByRole('button', { name: 'Cargar certificado' }).click()
+  await expect(modal.getByRole('alert')).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'PIN del Dueño' })).toHaveCount(0)
+
+  await modal.getByLabel('Archivo del certificado (.crt)').setInputFiles(join(carpetaPar(), 'certificado.crt'))
+  await modal.getByLabel('Archivo de la clave (.key)').setInputFiles(join(carpetaPar(), 'clave.key'))
+  // La clave nunca se muestra en pantalla.
+  await expect(modal.getByLabel('Clave privada (PEM)')).not.toHaveValue(/PRIVATE/)
+  await modal.getByRole('button', { name: 'Cargar certificado' }).click()
+  await confirmarPin(page)
+  await expect(modal.getByRole('status')).toContainText('Certificado cargado')
+
+  const c = (await filaApi(page, CUIT_PARA_CARGAR)).certificado
+  expect(c.estado).toBe('VIGENTE')
+  expect(c.huella).not.toBe('')
+
+  await modal.getByRole('button', { name: 'Cerrar' }).click()
+  await expect(modal).toHaveCount(0)
+  const fila = page.getByRole('region', { name: 'CUITs', exact: true }).getByRole('listitem').filter({ hasText: CUIT_PARA_CARGAR })
+  await expect(fila.getByTestId('alerta-certificado')).toHaveCount(0)
+})
+
+// RF-09 ADR 0028: «Probar conexión» no pide PIN; el entorno es solo texto.
+test('fiscal: Probar conexión muestra el vencimiento y el entorno falso como texto, sin selector', async ({ page }) => {
+  await abrirEmparejada(page)
+  const modal = await abrirDatosFiscales(page, CUIT_CON_CERT)
+
+  // El entorno es una etiqueta: ningún select ni combobox lo cambia.
+  await expect(modal.getByTestId('entorno-arca')).toHaveText('Entorno de ARCA: falso')
+  await expect(modal.getByRole('combobox', { name: /entorno/i })).toHaveCount(0)
+  await expect(modal.locator('select')).toHaveCount(0)
+
+  await modal.getByRole('button', { name: 'Probar conexión con ARCA' }).click()
+  await expect(page.getByRole('dialog', { name: 'PIN del Dueño' })).toHaveCount(0)
+  await expect(modal.getByRole('status')).toContainText('Vence')
+  await expect(modal.getByTestId('entorno-arca')).toHaveText('Entorno de ARCA: falso')
+  await expect(modal.getByRole('alert')).toHaveCount(0)
+})

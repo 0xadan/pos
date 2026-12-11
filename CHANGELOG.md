@@ -15,6 +15,10 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - Auditoría PC-2 (H2): los nombres que el cobro y la búsqueda de pagos usados comparten (el id del pago de Mercado Pago y el aviso pendiente) ahora están fijados en un solo lugar y con una prueba. Si alguien cambia uno sin el otro, falla antes de que un mismo pago se pueda usar en dos ventas.
 
 ### Agregado
+- T-PC3-01: **CUITs y certificados de ARCA** (RF-09 parcial: sin tope con vigencia, que llega después). En **Configuración → CUITs** tocás **Datos fiscales** en cada CUIT y cargás domicilio, inicio de actividades, Ingresos Brutos, punto de venta y categoría.
+  - **Certificado:** subís el archivo del certificado (`.crt`) y el de la clave (`.key`) con tu PIN. La lista te avisa cuando el certificado vence en 30 días o menos, y dice «Vence en N días» o «Certificado vencido».
+  - **Probar conexión con ARCA:** muestra hasta cuándo sirve el certificado y en qué entorno estás, sin cambiar nada y sin pedir PIN.
+  - Todo queda guardado cifrado. El certificado y la clave nunca se muestran en pantalla, y cada cambio con PIN queda en la auditoría.
 - T-PC2-08: **medición de PC-2 con cobros QR seguidos**. Probamos 50 cobros con QR uno atrás del otro (con un Mercado Pago simulado, sin plata real): las 50 ventas quedaron cobradas y confirmadas, cada una con un solo pago, y ningún pago de Mercado Pago se usó en dos ventas. Si un mismo pago llega a dos ventas, la caja no lo confirma en la segunda, y la base de datos también lo impide.
   - **Búsqueda de pagos y cobros más rápida:** se agregaron índices a los intentos de cobro (QR, tarjeta y transferencia). Buscar un pago ya usado y vincular un pago real con su venta ya no depende de cuántos cobros hay guardados. Se aplica sola al arrancar la próxima versión, sin cambiar nada en la pantalla.
   - La prueba con 50 cobros **reales** de Mercado Pago es opcional y la hacés vos cuando quieras (guía en la tarea). Hasta que la hagas, PC-2 sigue sin marcarse como terminada.
