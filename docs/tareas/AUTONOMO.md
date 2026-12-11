@@ -81,7 +81,7 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 - Nota: `Límite` del archivo es T-PC3-10 y manda sobre el T-PC3-11 del lanzador (paso 0.2). No correr e2e mientras haya servidores ajenos en 7171/7272.
 
 ## Iteración en curso
-- T-PC3-12 en curso en la rama `tarea/T-PC3-12` (commit base da0fc27), fase F1 hecha, sigue F2 (plan). Retomar con `docs/tareas/T-PC3-12/ESTADO.md`. Límite real: T-PC3-09.
+- T-PC3-12 (riesgo alto) en la rama `tarea/T-PC3-12`: F2 hecha y plan aprobado; sigue F3 (pruebas primero). Retomar con `docs/tareas/T-PC3-12/ESTADO.md`. Límite real: T-PC3-09.
 
 ## Resumen
 - (se completa al terminar el loop)

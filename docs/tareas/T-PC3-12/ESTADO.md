@@ -2,22 +2,24 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F1 — análisis hecho (01-analisis.md, 74 líneas) |
-| Próximo paso | F2: arquitecto + qa-pruebas escriben 02-plan.md (huecos con recomendación en 01-analisis.md); Parada 1 con Dueño delegado + abogado del diablo (riesgo alto) |
-| Plan aprobado | no |
+| Fase actual | F3 — plan aprobado (Dueño delegado, 3.ª consulta); qa-pruebas escribe las pruebas que fallan |
+| Próximo paso | F3: qa-pruebas (pruebas primero, rojas) → dev-backend → dev-frontend → F4 revisores (fiscal, dinero, datos, pruebas, seguridad, caja, alcance) → F5 verificador → F6 documentador (ADR 0042, CLAUDE.md, CHANGELOG, propuesta escenario @PC-3) → F7 cierre con Dueño delegado |
+| Plan aprobado | sí (Dueño delegado, 3.ª consulta, 2026-12-11) |
 | Commit base | da0fc27 |
 | Etapa | PC-3 |
-| Marcas | ninguna |
-| Revisores previstos | revisor-alcance, verificador, … |
+| Marcas | riesgo alto |
+| Revisores previstos | fiscal, dinero, datos, pruebas, seguridad, caja, alcance, pagos |
 
 ## Preguntas abiertas
 - (ninguna)
 
 ## Decisiones tomadas en la tarea
-- (ninguna)
+- Parada 1, vuelta 1 (Dueño delegado + abogado): CAMBIOS. (1) planCC sin receptor sobre tope: no crea, Warn solo con pago_id, evento procesado (no error/reintento); (2) precarga desde cliente.doc_nro solo si valida; (3) trigger movimiento_cc_inmutable recreado en 0022; (4) tope 0 viaja como 0, ausente = evento viejo; (5) hueco 7 → opción a: endpoint de aptitud (dry-run) antes de cobrar; (6) validar forma del receptor solo si se guarda; (7) facturableDe en la misma tx que imputar, con remanentes.
+- Vuelta 2: (a) TopeReceptor/ValidarReceptor nil en camino digital = error + prueba de cableado en cmd/server; (b) evaluar `digital && facturable>0` antes de validar/guardar receptor (incl. tope 0); (c) ValidarReceptor(ctx, q, rec) con la tx; (d) inyectar ExigeIdentificacion, mutación de >= cubre contabilidad; (e) revisar si el runner migra en tx (trigger 0022 sin ventana); (f) F6: ADR 0042 + CLAUDE.md «Receptor, rubros y tope»; (g) tipo de documento editable en precarga; (h) aptitud con facturable 0 no exige. (Dueño delegado + abogado, 2.ª consulta)
 
 ## Bitácora
 | Fecha | Herramienta / agente | Fase | Nota |
 | :--- | :--- | :--- | :--- |
 | 2026-12-11 | Claude Code (autónomo) | F0 | Inicio; rama tarea/T-PC3-12 |
 | 2026-12-11 | Claude Code (autónomo) | F1 | Análisis hecho, sin preguntas bloqueantes |
+| 2026-12-11 | Claude Code (autónomo) | F2 | 02-plan.md aprobado en la 3.ª consulta (abogado del diablo: 2 vueltas de cambios) |
