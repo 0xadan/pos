@@ -33,5 +33,10 @@ Sin bloqueantes. Tres medios (a corregir):
 Bajos: C4 `aplicarAptitud` pisa `cuentaId` tras carga async; C5 backend no debe confiar en el booleano `confirmo_rubro` global; C7 `GET /api/rubros` en serie (usar Promise.all); C8 `doc_tipo` desconocido descartado en silencio; C9 diálogo RubrosCuit sin trampa de foco.
 Pruebas faltantes: Playwright para C1 y C2.
 
+## Pagos (recibido)
+Sin bloqueantes; validación dentro de la tx antes de llamar a MP; idempotencia y estados intactos.
+- MEDIO P1: receptor guardado en EnCurso aunque no se necesite (tramo bajo el tope) → `ErrReceptorFijado` en el tramo 2 si cambia (validacion_fiscal.go:100-110,125-127). Guardar solo si `exige`; confirmar con dec. 11 del plan.
+- BAJO P2: `ConfirmoRubro` sin rastro (igual que seguridad); P3: cuenta ausente en el mapa → CUIT "" saltea rubros (validacion_fiscal.go:238), cortar con `ok`; P4: aptitud y apertura leen tope en vivo distinto si no está congelado (el backend manda); P5: fijar con prueba que `parteSinPago==0` en confirmarIntegrado.
+
 ## Pendientes de recibir
 fiscal, pagos, caja, dinero, pruebas, seguridad (si no llegaron al retomar, relanzarlos).
