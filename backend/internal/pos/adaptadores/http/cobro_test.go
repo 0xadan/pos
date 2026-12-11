@@ -88,16 +88,21 @@ type cfgAPICobro struct {
 	fiadoEnabled     bool
 	impresionModo    string
 	impresionDefault string
-	cuitsFacturables []string                     // T-PC3-04: CUIT aptos para la factura C (vacío = sin facturación configurada)
-	puertoFiscal     posservicio.CuitsFacturables // T-PC3-05 2b: pisa a cuitsFacturables (rubros y condiciones a medida)
-	pagos            posservicio.Pagos            // T-PC3-05 ronda 2: cuentas de cobro para los tramos digitales
-	topeReceptor     func() dinero.Centavos       // T-PC3-05 2b: tope de RN-09 en vivo
+	cuitsFacturables []string                      // T-PC3-04: CUIT aptos para la factura C (vacío = sin facturación configurada)
+	puertoFiscal     posservicio.CuitsFacturables  // T-PC3-05 2b: pisa a cuitsFacturables (rubros y condiciones a medida)
+	pagos            posservicio.Pagos             // T-PC3-05 ronda 2: cuentas de cobro para los tramos digitales
+	topeReceptor     func() dinero.Centavos        // T-PC3-05 2b: tope de RN-09 en vivo
+	comprobantes     posservicio.ComprobantesVenta // T-PC3-06: pertenencia y CAE de los comprobantes de una venta
 }
 
 type opcionAPICobro func(*cfgAPICobro)
 
 func conAPICuitsFacturables(cuits ...string) opcionAPICobro {
 	return func(c *cfgAPICobro) { c.cuitsFacturables = cuits }
+}
+
+func conAPIComprobantes(c posservicio.ComprobantesVenta) opcionAPICobro {
+	return func(cfg *cfgAPICobro) { cfg.comprobantes = c }
 }
 
 func conAPISinTurno() opcionAPICobro    { return func(c *cfgAPICobro) { c.abrirTurno = false } }
@@ -180,6 +185,9 @@ func nuevaAPICobro(t *testing.T, opts ...opcionAPICobro) *cobroAPI {
 	}
 	if cfg.pagos != nil {
 		posSvc.ConPagos(cfg.pagos)
+	}
+	if cfg.comprobantes != nil {
+		posSvc.ConComprobantes(cfg.comprobantes)
 	}
 	if cfg.topeReceptor != nil {
 		posSvc.ConTopeReceptor(cfg.topeReceptor)

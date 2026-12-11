@@ -123,6 +123,19 @@ func volcar(b []byte) string {
 					i += 3
 					continue
 				}
+			case 0x28: // T-PC3-06: GS ( k pL pH cn fn [datos] (QR nativo); el almacenado se muestra como texto
+				if a, ok := arg(i+2, 3); ok && a[0] == 0x6B {
+					largo := int(a[1]) + int(a[2])<<8
+					if d, ok := arg(i+5, largo); ok {
+						if len(d) > 2 && d[0] == 0x31 && d[1] == 0x50 {
+							fmt.Fprintf(&sb, "[GS ( k QR guardar %q]", d[3:])
+						} else {
+							fmt.Fprintf(&sb, "[GS ( k % x]", d)
+						}
+						i += 5 + largo
+						continue
+					}
+				}
 			case 0x6B: // T-PC1-20: GS k m n d1…dn (formato B: m ≥ 65), dígitos tal cual
 				if a, ok := arg(i+2, 2); ok && a[0] >= 65 {
 					if d, ok := arg(i+4, int(a[1])); ok {
