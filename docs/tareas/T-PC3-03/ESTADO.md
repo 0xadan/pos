@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F4 — revisión ronda 1 (lanzada) |
-| Próximo paso | consolidar 04-revision.md; corregir importantes; ronda 2 solo del revisor que marcó; luego F5 verificador, F6 documentador (CHANGELOG, ADR 0039, propuesta no necesaria), F7 Dueño delegado |
+| Fase actual | F5 — verificación |
+| Próximo paso | verificador → 05-verificacion.md; F6 documentador (CHANGELOG, ADR 0039); F7 Dueño delegado + merge a main |
 | Plan aprobado | sí (Dueño delegado, 2.ª consulta, plan v2.1) |
 | Commit base | 52a3a2e8217da4f6c5361630cf88cc623de1ba2f |
 | Etapa | PC-3 |
@@ -26,3 +26,4 @@
 | 2026-12-11 | Claude Code (autónomo) | F1-F2 | Análisis, plan; abogado del diablo: CAMBIOS (8 puntos) → plan v2 (sin error_codigo, RechazadaARCA mínimo, incidentes bloquean serie) |
 | 2026-12-11 | Claude Code (autónomo) | F2 | Dueño delegado: CAMBIOS (5) → v2.1 incorporado, aprobado |
 | 2026-12-11 | Claude Code (autónomo) | F3 | T1–T4 verdes (4 tandas). Desvío: Resultado.Cierre en shared/outbox |
+| 2026-12-11 | Claude Code (autónomo) | F4 | Ronda 1: 3 importantes y menores corregidos; ronda 2 limpia (6/7 mutantes muertos, el 7.º con prueba agregada) |
