@@ -60,3 +60,9 @@ Archivos: `frontend/src/lib/{fiscalApi,fiscalVista}.test.ts`, `frontend/e2e/fisc
 
 ## Tanda 3 — verde
 - `DatosFiscalesCuit.svelte` (diálogo), alerta y botón «Datos fiscales» en `Cuits.svelte`, cableado en `Configuracion.svelte`. Vitest 48/48, svelte-check y eslint limpios, e2e `fiscal-cuits` 4/4. Único cambio a pruebas: el spec e2e volvía a pulsar el enlace «Configuración» estando ya ahí. Pendiente: suite e2e completa (F5).
+- Los 2 casos sin nombre de la tanda 3 roja (agrupados como «A/K») son los bordes de categoría: `categoría A es válida (borde)` y `categoría K es válida (borde)` (`it.each(['A', 'K'])` en `frontend/src/lib/fiscalVista.test.ts`). Los otros 4 que pasan de casualidad: alerta a 31 días sin alerta, formulario vacío válido, «acepta la clave PKCS#1 y PKCS#8» y rechazo cruzado (clave en el campo del certificado, y al revés).
+
+## Tanda 4 — correcciones de la revisión (F4, rondas 1 y 2)
+- Corregidos los hallazgos 1, 2, 3, 5 y 6 de `04-revision.md` (ronda 1: TA atado a servicio, carrera de `GuardarTA`/`GuardarCertificado`, caso `NotAfter == ahora` y orden del DER, validar el par antes del PIN, errores de WSAA y NotBefore futuro). La ronda 2 los verificó: 0 bloqueantes, 0 importantes.
+- Los 2 mutantes que sobrevivieron (`certificado.go:56` y el `sort` del DER en `wsaa/cms.go`) quedaron muertos con pruebas nuevas.
+- Sin desvíos del plan. Menores anotados sin cambio para T-PC3-02 en `ESTADO.md`.
