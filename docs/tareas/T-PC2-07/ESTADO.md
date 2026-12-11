@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F7 — Parada 2 (cierre) con el Dueño delegado |
-| Próximo paso | Consultar al Dueño delegado el cierre; con APROBADO: tildar la tarea en el plan, commit final en `tarea/T-PC2-07` con el mensaje de `06-cierre.md`, merge `--no-ff` a `main`, borrar la rama y fila en la bitácora de `AUTONOMO.md` |
+| Fase actual | cerrada |
+| Próximo paso | Ninguno. Tarea cerrada y mergeada a `main` (modo autónomo). Sigue T-PC2-08 |
 | Plan aprobado | sí — v3, Dueño delegado (2026-12-11), abogado del diablo sin objeciones |
 | Commit base | `7b2c2f9` (main al crear `tarea/T-PC2-07`; antes de eso no había código de la tarea) |
 | Etapa | PC-2 |
@@ -39,3 +39,4 @@
 | 2026-12-11 | Claude Code (autónomo) | F4 | Ronda 1: 1 BLOQUEANTE (recargo con dos tarjetas manuales), 8 IMPORTANTES y 9 MENORES en `04-revision.md`. Alcance y seguridad sin hallazgos de peso. Mutación: 16/20 muertas. |
 | 2026-12-11 | Claude Code (autónomo) | F4 | Ronda 1 corregida (hallazgos 1–12) y ronda 2: dinero, pagos, datos y caja RESUELTO; pruebas: 2 mutaciones restantes cerradas con 2 pruebas nuevas. Sin BLOQUEANTE ni IMPORTANTE abiertos. |
 | 2026-12-11 | Claude Code (autónomo) | F5–F6 | Verificación en verde (`make test` 71 paquetes Go + 1660 Vitest; `make lint`; `make test-e2e` 172/172; guardarraíles y trazabilidad ok). Documentación: ADR 0035, CHANGELOG, skills al día, `06-cierre.md`. |
+| 2026-12-11 | Claude Code (autónomo) | F7 | Parada 2: cierre **APROBADO** por el Dueño delegado (corrió por su cuenta 3 pruebas de los *Acepta* y `go test ./...`: 58 paquetes ok). Tarea tildada, commit final y merge `--no-ff` a `main`. |

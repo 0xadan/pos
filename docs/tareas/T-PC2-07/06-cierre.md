@@ -28,7 +28,7 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 ```
 
 ## Evidencia (de 05-verificacion.md, HEAD ab32afc)
-- `make test`: Go 71 paquetes ok, 0 FAIL; Vitest 50 archivos, 1660 pruebas, 0 fallas (~57 s). `make lint`: 0 errores, 0 avisos.
+- `make test`: Go 58 paquetes ok, 0 FAIL (más 13 pruebas de scripts); Vitest 50 archivos, 1660 pruebas, 0 fallas (~57 s). `make lint`: 0 errores, 0 avisos.
 - `make test-e2e`: 172 passed, 0 failed (11 min 27 s).
 - Guardarraíles: 72 archivos, 0 errores. Trazabilidad CU-01: cubierto (20 archivos).
 - Revisión: ronda 1 con 1 BLOQUEANTE y 8 IMPORTANTES, todos resueltos; ronda 2 sin BLOQUEANTE ni IMPORTANTE abiertos. Mutaciones de riesgo alto: 9 de 9 muertas.

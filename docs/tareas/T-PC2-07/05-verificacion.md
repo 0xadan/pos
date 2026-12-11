@@ -5,7 +5,7 @@ Commit base: `7b2c2f9` · Verificado sobre: `HEAD ab32afc` (árbol limpio) · Fe
 ## Comandos
 | Comando | Resultado |
 | :--- | :--- |
-| `make test` | ✅ Go: 71 paquetes ok, 0 FAIL (18 sin pruebas). Vitest: 50 archivos, 1660 pruebas, 0 fallas. Scripts bash ok. ~57 s |
+| `make test` | ✅ Go: 58 paquetes ok, 0 FAIL (18 sin pruebas); 13 pruebas de scripts ok. Vitest: 50 archivos, 1660 pruebas, 0 fallas. Scripts bash ok. ~57 s |
 | `make lint` | ✅ go vet, staticcheck (con tag e2e), build sin CGO, eslint, svelte-check: 655 archivos, 0 errores, 0 avisos |
 | `make test-e2e` | ✅ 172 passed, 0 failed, exit 0 · 11m27s |
 | `guardarrailes.py --base 7b2c2f9` | ✅ 72 archivos · 0 errores · 0 avisos |
@@ -26,8 +26,8 @@ Commit base: `7b2c2f9` · Verificado sobre: `HEAD ab32afc` (árbol limpio) · Fe
 - [x] Backend en `127.0.0.1`; sin red nueva; ningún secreto en repo ni logs (revisión de seguridad sin hallazgos).
 - [x] Tablas de registro de solo agregado; maestro y migraciones sin cambios (diff vacío).
 - [x] Ayuda de atajos: `config/atajos.json` sin cambios; no hay teclas nuevas (solo `teclado/modos.ts`, sin teclas agregadas).
-- [ ] `CHANGELOG.md` con la entrada de T-PC2-07: pendiente F6 (documentador).
-- [ ] ADR `docs/decisiones/0035-pagos-mixtos-y-vinculo-manual.md`: pendiente F6 (documentador). Sin cambios en `CLAUDE.md`.
+- [x] `CHANGELOG.md` con la entrada de T-PC2-07 (hecho en F6).
+- [x] ADR `docs/decisiones/0035-pagos-mixtos-y-vinculo-manual.md` (hecho en F6). Sin cambios en `CLAUDE.md`.
 - [x] Registro `docs/tareas/T-PC2-07/`: 01-analisis, 02-plan, 03-implementacion, 04-revision presentes; este informe.
 
 ## Criterio *Acepta* — prueba manual para el Dueño (`make dev`, `POS_MP=falso`)
