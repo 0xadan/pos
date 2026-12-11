@@ -3,7 +3,7 @@
 | Campo | Valor |
 | :--- | :--- |
 | Fase actual | F2 — plan listo, esperando Dueño delegado (Riesgo: alto) |
-| Próximo paso | Plan v3 listo; 3.ª consulta (última) en curso; APROBADO → F3 tanda 1; CAMBIOS → PARAR |
+| Próximo paso | Dueño delegado APROBÓ plan v3 (3.ª consulta). Falta veredicto del abogado (ver AUTONOMO.md); SIN HALLAZGOS → F3 tanda 1 |
 | Plan aprobado | no |
 | Commit base | 8afc8a706e6cb0323f583d104187e53075a63f5a |
 | Etapa | PC-3 |

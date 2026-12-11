@@ -22,3 +22,6 @@ Aprueba: llamada a ARCA en el worker (ADR 0041 + Red en CLAUDE.md), columnas rec
 5. `tope_centavos` en payload: tope 0 ≠ campo ausente (evento viejo): puntero o versión; probar tope 0 con receptor identificado.
 6. Declarar y probar: `confirmarIntegrado`/`resolverPago` (pagos asíncronos) no revalidan receptor ni rubros; un pago aprobado siempre confirma aunque cambien cuit_rubro, tope o caché.
 7. Condición ya fijada en la venta que desaparece de la caché: validar contra la caché solo el receptor nuevo, nunca el ya fijado.
+
+# 3.ª consulta — Dueño delegado: APROBADO
+Notas para F3 (no bloquean): (a) caso de prueba del tramo «pasado a Manual» (`esManualPendiente`, cierra en CobrarTicket): no revalida ni pisa el receptor fijado y el monto de la `C` no lo incluye; (b) comentario en `confirmarIntegrado`: si algún día entra un tramo efectivo/fiado, validar también ahí el tope de la `C`.
