@@ -459,6 +459,15 @@ func TestActualizarGuardia_ExitoYRechazos(t *testing.T) {
 				verificarSinSecretosEnSalida(t, "FIFO estado", l, pinBueno, frasePruebaAct)
 				return l
 			case err := <-fin:
+				// La guardia puede terminar justo después de escribir su última línea:
+				// se espera esa línea antes de dar la prueba por fallada.
+				select {
+				case l := <-lineas:
+					fin <- err
+					verificarSinSecretosEnSalida(t, "FIFO estado", l, pinBueno, frasePruebaAct)
+					return l
+				case <-time.After(2 * time.Second):
+				}
 				t.Fatalf("actualizar-guardia terminó antes de tiempo (%v)\nstdout:\n%s\nstderr:\n%s", err, out.String(), errOut.String())
 			case <-time.After(15 * time.Second):
 				t.Fatalf("timeout esperando respuesta en FIFO estado\nstderr:\n%s", errOut.String())
@@ -606,6 +615,14 @@ func TestActualizarGuardia_RollbackMigracionFallida_CP33(t *testing.T) {
 				case l := <-lineas:
 					return l
 				case err := <-fin:
+					// La guardia puede terminar justo después de escribir su última línea:
+					// se espera esa línea antes de dar la prueba por fallada.
+					select {
+					case l := <-lineas:
+						fin <- err
+						return l
+					case <-time.After(2 * time.Second):
+					}
 					t.Fatalf("actualizar-guardia terminó antes de tiempo (%v)\nstderr:\n%s", err, errOut.String())
 				case <-time.After(15 * time.Second):
 					t.Fatalf("timeout esperando FIFO estado\nstderr:\n%s", errOut.String())
