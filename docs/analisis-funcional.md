@@ -1,7 +1,7 @@
 # Documento Funcional Maestro — Sistema POS & Gestión Comercial a Medida
 
 > **Proyecto:** Sistema de Punto de Venta (POS) y Gestión para Autoservicio, Almacén, Verdulería y Fiambrería (Reemplazo de StarPOS Market)
-> **Versión:** 3.5 (aplica las propuestas 0029 y 0030: imputación FIFO de la cuenta corriente y receptor de la venta con rubros por CUIT; antes, 0022 a 0028: asistente IA, combos con piso de margen, antigüedad del fiado, búsqueda tolerante, rentabilidad neta con comisiones, conciliación del mes para el contador y pedidos a proveedores con notas de turno)
+> **Versión:** 3.6 (aplica la propuesta 0031: escenarios de identificación en el cobro de cuenta `Alt+W`; antes, 0029 y 0030: imputación FIFO de la cuenta corriente y receptor de la venta con rubros por CUIT; antes, 0022 a 0028: asistente IA, combos con piso de margen, antigüedad del fiado, búsqueda tolerante, rentabilidad neta con comisiones, conciliación del mes para el contador y pedidos a proveedores con notas de turno)
 > **Metodología:** Híbrida (Historias de Usuario en Gherkin + Casos de Uso Críticos)
 > **Arquitectura Objetivo:** Monolito Modular en Go (Puertos y Adaptadores) en Linux Mint + SQLite WAL + Outbox persistente + Frontend Único (Svelte; Tauri o navegador en kiosco / PWA)
 > **Propósito del Documento:** Especificación maestra de traspaso (*handoff*) lista para desarrollo por etapas sin dependencia de contexto externo.
@@ -339,7 +339,7 @@ Cada producto muestra si su ganancia y su comisión son reales o estimadas (RN-1
 * **RN-06 (Pesables):** Por gramos: `Subtotal = Precio_por_Kg × Peso_en_gramos / 1000`, en enteros, redondeo al centavo (RNF-12). **Por importe:** el subtotal es el importe pedido por el cliente, sin recalcular; la cantidad se calcula como `importe × 1000 / precio_por_kg` redondeada al gramo y es informativa (ejemplo: $1.000 de jamón a $12.000/kg → línea de $1.000 con 83 g). En etiquetas de balanza con importe embebido se toma el importe tal cual y la cantidad se deriva igual.
 * **RN-07 (Backup al cierre):** Al confirmar el Cierre Z: `VACUUM INTO`, empaquetado, cifrado con la clave derivada de la frase del Dueño (RNF-04), copia local y, desde la PC-4, subida a Drive (en cola si no hay internet).
 * **RN-08 (Recargos y descuentos):** `%` o `$`, por ítem o total, siempre como **líneas** `AJUSTE` en `ITEM_VENTA` (con `item_ajustado_id` si es por ítem). Para los informes por producto y rubro, un ajuste total se prorratea entre los ítems en proporción a su importe; cada parte se trunca hacia cero y el resto va al ítem de mayor importe (la suma de las partes es exacta). El recargo por cuotas de tarjeta es un recargo.
-* **RN-09 (Identificación del Consumidor Final):** Si el monto de un comprobante es **igual o superior** al tope vigente (configurable; hoy $10.000.000 según RG 5700/2025), se exige DNI/CUIT/CUIL **al abrir el cobro**, con el cliente presente; el worker fiscal solo verifica que el dato esté. Un valor 0 en la configuración significa "sin tope", no "pedir siempre". El monto se compara por comprobante (el tramo digital con su recargo, o la parte en efectivo neto de vuelto y fiado de la venta para la `C`), no por el total de la venta. El tope vigente se congela la primera vez que se abre un cobro con comprobante; el worker verifica contra ese valor. Un comprobante que llega al tope sin receptor no se crea y queda un aviso en el log (sin documento).
+* **RN-09 (Identificación del Consumidor Final):** Si el monto de un comprobante es **igual o superior** al tope vigente (configurable; hoy $10.000.000 según RG 5700/2025), se exige DNI/CUIT/CUIL **al abrir el cobro**, con el cliente presente; el worker fiscal solo verifica que el dato esté. Un valor 0 en la configuración significa "sin tope", no "pedir siempre". El monto se compara por comprobante (el tramo digital con su recargo, o la parte en efectivo neto de vuelto y fiado de la venta para la `C`), no por el total de la venta. El tope vigente se congela la primera vez que se abre un cobro con comprobante; el worker verifica contra ese valor. Un comprobante que llega al tope sin receptor no se crea y queda un aviso en el log (sin documento). El monto que se compara es el facturable imputado (lo que cubre cargos no facturados), y la regla también aplica al cobro de deuda de cuenta corriente (`Alt+W`).
 * **RN-10 (Secuencialidad ARCA):** Una cola por **CUIT + Punto de Venta**; antes de reintentar se consulta si el número ya tiene CAE.
 * **RN-11 (Condición IVA del receptor):** Todo `FECAESolicitar` informa `CondicionIVAReceptorId`: 5 = Consumidor Final por defecto; si el operador identifica al receptor al abrir el cobro, elige su condición entre los valores vigentes de `FEParamGetCondicionIvaReceptor` (por ejemplo 1 = Responsable Inscripto, 4 = Exento, 6 = Responsable Monotributo). Desde el 01/12/2026 ARCA rechaza los pedidos sin ese dato. La condición se elige entre la caché de `ARCA_CONDICION_IVA` (se reemplaza entera al refrescarse; no es de solo agregado) o, si está vacía, el respaldo {1, 4, 5, 6}. Abrir el cobro no consulta ARCA: la caché se refresca con `FEParamGetCondicionIvaReceptor` como máximo una vez por día, después de emitir.
 * **RN-12 (Pago de uso único):** Un pago externo (MP, Point, Payway) se asocia a una sola venta: `UNIQUE` sobre su ID externo. En tarjeta Manual la clave única es (cuenta de cobro, lote, cupón).
@@ -707,6 +707,22 @@ Eliminados respecto de StarPOS: `N` (el lector entra solo), `L` (listas de preci
     Dado que el tope de identificación es $10.000.000
     Cuando abro el cobro de una venta de $10.000.000 con transferencia
     Entonces el modal pide DNI/CUIT/CUIL y condición IVA antes de cobrar
+
+  @PC-3
+  Escenario: Identificación al cobrar una deuda de cuenta corriente desde el tope
+    Dado que el tope de identificación es $10.000.000
+    Y que el cliente tiene cargos sin facturar por $12.000.000
+    Cuando cobro $10.000.000 con transferencia en modo Manual con `Alt+W`
+    Entonces el cobro pide DNI/CUIT/CUIL y condición IVA antes de cobrar
+    Y si no los cargo, el cobro no se registra
+
+  @PC-3
+  Escenario: Cobro de deuda bajo el tope no pide identificación
+    Dado que el tope de identificación es $10.000.000
+    Y que el cliente tiene cargos sin facturar por $8.000
+    Cuando cobro $5.000 con QR en modo Manual con `Alt+W`
+    Entonces el cobro no pide documento
+    Y la factura sale como Consumidor Final por $5.000 con el CUIT de la cuenta
   ```
 
 #### Etapa PC-5 y fase Android — Ofertas, analítica, costos y celular
