@@ -69,7 +69,7 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 - Nota: `Límite` del archivo es T-PC3-10 y manda sobre el T-PC3-11 del lanzador (paso 0.2). No correr e2e mientras haya servidores ajenos en 7171/7272.
 
 ## Iteración en curso
-- Ninguna. T-PC3-04 cerrada y mergeada (`8761d0b`). Sigue: T-PC3-05 (primera no tildada del plan, respetando el límite).
+- T-PC3-05 en curso en la rama `tarea/T-PC3-05` (registro en `docs/tareas/T-PC3-05/ESTADO.md`). F1 lanzada (analista escribe `01-analisis.md`); si no existe al retomar, relanzarla. Después: F2 plan → Parada 1 con Dueño delegado (+ abogado del diablo, riesgo alto probable).
 
 ## Resumen
 - (se completa al terminar el loop)
