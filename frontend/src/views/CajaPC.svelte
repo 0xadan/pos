@@ -610,6 +610,13 @@
     buscador.cerrar()
   }
 
+  // Botón «Buscar por nombre» (ADR 0028): abre la misma búsqueda por nombre
+  // que la tecla M, para usarla sin teclado.
+  function abrirBusquedaPorNombre(): void {
+    if (modalAbierto || operandoEspera || busquedaAbierta) return
+    buscador.abrir('nombre')
+  }
+
   // Enter en Búsqueda (RF-01, RF-27): espera la búsqueda pendiente y agrega la
   // fila resaltada. Sin resultados: sonido de error, la búsqueda sigue y no se
   // ofrece alta rápida.
@@ -2010,6 +2017,16 @@
               spellcheck="false"
               placeholder="Escaneá o ingresá un código (ej: 3*779..., 02 o 101)"
             />
+            <button
+              type="button"
+              class="min-h-11 shrink-0 rounded-lg bg-slate-900 px-4 py-2 text-base font-semibold text-white disabled:opacity-40"
+              data-testid="boton-buscar-nombre"
+              tabindex="-1"
+              disabled={modalAbierto || operandoEspera || busquedaAbierta}
+              onclick={abrirBusquedaPorNombre}
+            >
+              Buscar por nombre
+            </button>
           </div>
 
           {#if ticket.estado.codigoInexistente}
