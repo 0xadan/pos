@@ -56,3 +56,6 @@ func DecidirTrasRechazo(c Comprobante, a ComprobanteARCA, existe bool, ultimo in
 	}
 	return Incierto
 }
+
+// ErrComprobanteNoExiste: el id pedido no está en la base.
+var ErrComprobanteNoExiste = &Error{"no_existe", "Ese comprobante no existe."}

@@ -1,0 +1,241 @@
+package servicio
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sync"
+	"time"
+
+	"pos/backend/internal/fiscal/dominio"
+	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/reloj"
+)
+
+// RepoComprobantes persiste el comprobante fiscal (tabla comprobante_fiscal). Las escrituras van en
+// transacciones propias y cortas del Emisor: nunca mientras se llama a ARCA.
+type RepoComprobantes interface {
+	ObtenerComprobante(ctx context.Context, q db.Ejecutor, id int64) (dominio.Comprobante, bool, error)
+	HayNumeroEnVuelo(ctx context.Context, q db.Ejecutor, s dominio.Serie, excluirID int64) (bool, error)
+	// ReservarNumero devuelve dominio.ErrSerieOcupada si la base ya tiene ese número o un número en vuelo.
+	ReservarNumero(ctx context.Context, tx db.Ejecutor, id, numero int64, fecha string, ahora time.Time) error
+	MarcarFacturada(ctx context.Context, tx db.Ejecutor, id int64, cae, caeVto, reqXML, respXML string, ahora time.Time) error
+	MarcarRechazada(ctx context.Context, tx db.Ejecutor, id int64, reqXML, respXML string, ahora time.Time) error
+	RegistrarIncierto(ctx context.Context, tx db.Ejecutor, id int64, reqXML, respXML string, ahora time.Time) error
+}
+
+// Emisor emite comprobantes: de a uno por CUIT + punto de venta + tipo, con el número guardado antes de
+// llamar a ARCA y consultando antes de reintentar (RN-10, CP-24). El candado en memoria evita trabajo
+// repetido; la garantía es el UNIQUE y el índice de número en vuelo de la base.
+type Emisor struct {
+	base  *db.Base
+	repo  RepoComprobantes
+	cli   *ClienteWSFE
+	reloj reloj.Reloj
+
+	mu       sync.Mutex
+	candados map[dominio.Serie]*sync.Mutex
+}
+
+// NuevoEmisor arma el emisor.
+func NuevoEmisor(b *db.Base, repo RepoComprobantes, cli *ClienteWSFE, rel reloj.Reloj) *Emisor {
+	return &Emisor{base: b, repo: repo, cli: cli, reloj: rel, candados: map[dominio.Serie]*sync.Mutex{}}
+}
+
+func (e *Emisor) candado(s dominio.Serie) *sync.Mutex {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	m, ok := e.candados[s]
+	if !ok {
+		m = &sync.Mutex{}
+		e.candados[s] = m
+	}
+	return m
+}
+
+func (e *Emisor) leer(ctx context.Context, id int64) (c dominio.Comprobante, err error) {
+	err = e.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		var ok bool
+		if c, ok, err = e.repo.ObtenerComprobante(ctx, q, id); err != nil {
+			return err
+		}
+		if !ok {
+			return dominio.ErrComprobanteNoExiste
+		}
+		return nil
+	})
+	return c, err
+}
+
+func (e *Emisor) escribir(ctx context.Context, fn func(tx db.Ejecutor, ahora time.Time) error) error {
+	return e.base.EnTransaccion(ctx, func(tx db.Ejecutor) error { return fn(tx, e.reloj.Ahora()) })
+}
+
+// Emitir lleva el comprobante a FacturadaCAE o RechazadaARCA. Es idempotente: sobre un comprobante ya
+// resuelto no hace nada ni llama a ARCA. Un rechazo firme se informa (*dominio.RechazoARCA) solo la vez
+// que ocurre.
+func (e *Emisor) Emitir(ctx context.Context, id int64) error {
+	c, err := e.leer(ctx, id)
+	if err != nil || c.Estado != dominio.PendienteCAE {
+		return err
+	}
+	m := e.candado(c.Serie())
+	m.Lock()
+	defer m.Unlock()
+	if c, err = e.leer(ctx, id); err != nil || c.Estado != dominio.PendienteCAE {
+		return err
+	}
+	pv, err := e.cli.puntoVenta(ctx, c.CUIT)
+	if err != nil {
+		return err
+	}
+	if pv != c.PuntoVenta {
+		slog.Warn("fiscal: incidente de emisión", "codigo", dominio.ErrPVCambiado.Codigo, "comprobante", id)
+		return dominio.ErrPVCambiado
+	}
+	if c.Numero == 0 {
+		if err := e.reservar(ctx, &c); err != nil {
+			return err
+		}
+		return e.enviar(ctx, c)
+	}
+	// Con número guardado: consultar antes de volver a enviar.
+	a, existe, ultimo, err := e.consultar(ctx, c)
+	if err != nil {
+		return e.incierto(ctx, c, dominio.RespuestaCAE{}, err)
+	}
+	switch dominio.DecidirTrasConsulta(c, a, existe, ultimo) {
+	case dominio.Adoptar:
+		return e.adoptar(ctx, c, a)
+	case dominio.Conflicto:
+		return e.conflicto(c)
+	case dominio.Reenviar:
+		return e.enviar(ctx, c)
+	}
+	return e.incierto(ctx, c, dominio.RespuestaCAE{}, dominio.ErrResultadoIncierto)
+}
+
+// reservar toma el siguiente número de ARCA y lo guarda con la fecha (Buenos Aires) antes de enviar.
+func (e *Emisor) reservar(ctx context.Context, c *dominio.Comprobante) error {
+	var ocupada bool
+	err := e.base.EnLectura(ctx, func(q db.Ejecutor) (err error) {
+		ocupada, err = e.repo.HayNumeroEnVuelo(ctx, q, c.Serie(), c.ID)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	if ocupada {
+		return dominio.ErrSerieOcupada
+	}
+	ultimo, err := e.cli.UltimoAutorizado(ctx, c.CUIT, c.TipoCbte)
+	if err != nil {
+		return err
+	}
+	ahora := e.reloj.Ahora()
+	f := dominio.FechaCbte(ahora) // AAAAMMDD en Buenos Aires
+	fecha := f[:4] + "-" + f[4:6] + "-" + f[6:]
+	err = e.escribir(ctx, func(tx db.Ejecutor, ahora time.Time) error {
+		return e.repo.ReservarNumero(ctx, tx, c.ID, ultimo+1, fecha, ahora)
+	})
+	if err != nil {
+		return err
+	}
+	// Misma fecha que releerá el repositorio: mediodía UTC del día de Buenos Aires.
+	d, _ := time.Parse("2006-01-02", fecha)
+	c.Numero, c.FechaCbte = ultimo+1, d.Add(12*time.Hour)
+	return nil
+}
+
+func (e *Emisor) consultar(ctx context.Context, c dominio.Comprobante) (dominio.ComprobanteARCA, bool, int64, error) {
+	a, existe, err := e.cli.ConsultarComprobante(ctx, c.CUIT, c.TipoCbte, c.Numero)
+	if err != nil {
+		return a, false, 0, err
+	}
+	if existe && a.CAE == "" {
+		return a, false, 0, dominio.ErrResultadoIncierto
+	}
+	var ultimo int64
+	if !existe {
+		if ultimo, err = e.cli.UltimoAutorizado(ctx, c.CUIT, c.TipoCbte); err != nil {
+			return a, false, 0, err
+		}
+	}
+	return a, existe, ultimo, nil
+}
+
+func (e *Emisor) enviar(ctx context.Context, c dominio.Comprobante) error {
+	r, err := e.cli.SolicitarCAE(ctx, c.CUIT, c.Solicitud())
+	if err == nil {
+		return e.facturar(ctx, c, r.CAE, r.VenceCAE, r.RequestXML, r.ResponseXML)
+	}
+	var rech *dominio.RechazoARCA
+	if !errors.As(err, &rech) {
+		return e.incierto(ctx, c, r, err)
+	}
+	var (
+		a      dominio.ComprobanteARCA
+		existe bool
+		ultimo int64
+	)
+	if c.Intentos > 0 { // v2.1.3: con envío previo se consulta antes de liberar
+		var errC error
+		if a, existe, ultimo, errC = e.consultar(ctx, c); errC != nil {
+			return e.incierto(ctx, c, r, errC)
+		}
+	}
+	switch dominio.DecidirTrasRechazo(c, a, existe, ultimo) {
+	case dominio.Adoptar:
+		return e.adoptar(ctx, c, a)
+	case dominio.Conflicto:
+		return e.conflicto(c)
+	case dominio.RechazoReal:
+		if err := e.escribir(ctx, func(tx db.Ejecutor, ahora time.Time) error {
+			return e.repo.MarcarRechazada(ctx, tx, c.ID, r.RequestXML, r.ResponseXML, ahora)
+		}); err != nil {
+			return err
+		}
+		slog.Info("fiscal: ARCA rechazó el comprobante", "comprobante", c.ID, "error", rech.Error())
+		return rech
+	}
+	return e.incierto(ctx, c, r, dominio.ErrResultadoIncierto)
+}
+
+func (e *Emisor) adoptar(ctx context.Context, c dominio.Comprobante, a dominio.ComprobanteARCA) error {
+	return e.facturar(ctx, c, a.CAE, a.VenceCAE, "", "")
+}
+
+// facturar guarda el CAE; el vencimiento llega como AAAAMMDD.
+func (e *Emisor) facturar(ctx context.Context, c dominio.Comprobante, cae, vto, req, resp string) error {
+	if len(vto) != 8 {
+		return fmt.Errorf("fiscal: vencimiento del CAE inválido: %w", dominio.ErrResultadoIncierto)
+	}
+	vto = vto[:4] + "-" + vto[4:6] + "-" + vto[6:]
+	return e.escribir(ctx, func(tx db.Ejecutor, ahora time.Time) error {
+		return e.repo.MarcarFacturada(ctx, tx, c.ID, cae, vto, req, resp, ahora)
+	})
+}
+
+// conflicto: ARCA tiene ese número con otro contenido. Queda PendienteCAE con su número y la serie
+// espera a una persona (plan v2.3).
+func (e *Emisor) conflicto(c dominio.Comprobante) error {
+	slog.Error("fiscal: incidente de emisión", "codigo", dominio.ErrConflictoCAE.Codigo, "comprobante", c.ID)
+	return dominio.ErrConflictoCAE
+}
+
+// incierto conserva el número, suma un intento y devuelve el error (sin texto de ARCA en el log).
+func (e *Emisor) incierto(ctx context.Context, c dominio.Comprobante, r dominio.RespuestaCAE, causa error) error {
+	if err := e.escribir(ctx, func(tx db.Ejecutor, ahora time.Time) error {
+		return e.repo.RegistrarIncierto(ctx, tx, c.ID, r.RequestXML, r.ResponseXML, ahora)
+	}); err != nil {
+		return err
+	}
+	var de *dominio.Error
+	if errors.As(causa, &de) {
+		slog.Warn("fiscal: emisión sin resolver", "codigo", de.Codigo, "comprobante", c.ID)
+	} else {
+		slog.Warn("fiscal: emisión sin resolver", "comprobante", c.ID)
+	}
+	return causa
+}

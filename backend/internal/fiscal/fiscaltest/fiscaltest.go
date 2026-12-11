@@ -6,6 +6,7 @@ package fiscaltest
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"log/slog"
 	"path/filepath"
 	"testing"
@@ -19,6 +20,7 @@ import (
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/sesion"
@@ -156,4 +158,84 @@ func (e *Entorno) ConCertificado(cuit string) certprueba.Par {
 	p := Par(e.T, cuit, 200)
 	e.GuardarPar(cuit, p)
 	return p
+}
+
+// DatosComprobante son los datos de un comprobante de fixture; el cero toma el valor por defecto
+// (monto $1.500,00, Consumidor Final: doc 99 / 0, condición IVA 5).
+type DatosComprobante struct {
+	Monto     dinero.Centavos
+	DocTipo   int
+	DocNro    int64
+	Condicion int
+}
+
+// NuevoComprobante inserta venta Confirmada, pago TRANSFERENCIA y un comprobante tipo 11 PendienteCAE
+// sin número (T-PC3-03, RN-04). Usa el punto de venta que el CUIT tenga guardado (si no hay, falla la prueba)
+// y devuelve el id del comprobante. Abre el turno de caja la primera vez.
+func (e *Entorno) NuevoComprobante(cuit string, d DatosComprobante) int64 {
+	e.T.Helper()
+	if d.Monto == 0 {
+		d.Monto = 150000
+	}
+	if d.DocTipo == 0 {
+		d.DocTipo = 99
+	}
+	if d.Condicion == 0 {
+		d.Condicion = 5
+	}
+	var pv int
+	if err := e.Base.Lector().QueryRowContext(e.T.Context(),
+		`SELECT punto_venta FROM cuit_monotributo WHERE cuit = ? AND punto_venta IS NOT NULL`, cuit).Scan(&pv); err != nil {
+		e.T.Fatalf("el CUIT %s necesita punto_venta: %v", cuit, err)
+	}
+	f := db.Fecha(e.Reloj.Ahora())
+	var id int64
+	err := e.Base.EnTransaccion(e.T.Context(), func(tx db.Ejecutor) error {
+		ctx := e.T.Context()
+		var disp, turno int64
+		if err := tx.QueryRowContext(ctx, `SELECT id FROM dispositivo WHERE tipo = 'CAJA' ORDER BY id LIMIT 1`).Scan(&disp); err != nil {
+			return err
+		}
+		err := tx.QueryRowContext(ctx, `SELECT id FROM caja_turno WHERE estado = 'ABIERTO'`).Scan(&turno)
+		if err != nil {
+			r, err := tx.ExecContext(ctx, `INSERT INTO caja_turno (usuario_id, dispositivo_id, estado, fondo_fijo_centavos, apertura, created_at)
+				VALUES (?, ?, 'ABIERTO', 0, ?, ?)`, e.Dueno, disp, f, f)
+			if err != nil {
+				return err
+			}
+			if turno, err = r.LastInsertId(); err != nil {
+				return err
+			}
+		}
+		var ticket int64
+		if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(numero_ticket), 0) + 1 FROM venta`).Scan(&ticket); err != nil {
+			return err
+		}
+		r, err := tx.ExecContext(ctx, `INSERT INTO venta (numero_ticket, turno_id, usuario_id, dispositivo_id, fecha_hora,
+			total_bruto_centavos, ajustes_centavos, total_final_centavos, estado, facturar_manual, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, 0, ?, 'Confirmada', 0, ?)`, ticket, turno, e.Dueno, disp, f, int64(d.Monto), int64(d.Monto), f)
+		if err != nil {
+			return err
+		}
+		venta, _ := r.LastInsertId()
+		r, err = tx.ExecContext(ctx, `INSERT INTO pago (venta_id, turno_id, medio, monto_centavos, created_at)
+			VALUES (?, ?, 'TRANSFERENCIA', ?, ?)`, venta, turno, int64(d.Monto), f)
+		if err != nil {
+			return err
+		}
+		pago, _ := r.LastInsertId()
+		r, err = tx.ExecContext(ctx, `INSERT INTO comprobante_fiscal (venta_id, pago_id, cuit, punto_venta, tipo_cbte, doc_tipo, doc_nro,
+			condicion_iva_receptor, monto_centavos, estado, intentos, created_at, updated_at)
+			VALUES (?, ?, ?, ?, 11, ?, ?, ?, ?, 'PendienteCAE', 0, ?, ?)`,
+			venta, pago, cuit, pv, d.DocTipo, fmt.Sprint(d.DocNro), d.Condicion, int64(d.Monto), f, f)
+		if err != nil {
+			return err
+		}
+		id, _ = r.LastInsertId()
+		return nil
+	})
+	if err != nil {
+		e.T.Fatalf("nuevo comprobante: %v", err)
+	}
+	return id
 }
