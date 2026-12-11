@@ -108,7 +108,7 @@ func observaciones(codigo int, msg string) string {
 
 // caeResp arma una respuesta de FECAESolicitar; cada campo se pisa para armar los casos.
 type caeResp struct {
-	PtoVta, Tipo, Desde, Hasta, Res, CAE, Vto, Obs, Errores string
+	PtoVta, Tipo, Desde, Hasta, Res, ResCab, CAE, Vto, Obs, Errores string
 }
 
 func okResp() caeResp {
@@ -116,6 +116,10 @@ func okResp() caeResp {
 }
 
 func (r caeResp) xml() string {
+	resCab := r.Res
+	if r.ResCab != "" {
+		resCab = r.ResCab
+	}
 	det := ""
 	if r.Errores == "" || r.Desde != "" {
 		det = `<FeDetResp><FECAEDetResponse><Concepto>1</Concepto><DocTipo>96</DocTipo><DocNro>30111222</DocNro>` +
@@ -125,7 +129,7 @@ func (r caeResp) xml() string {
 	}
 	return sobre(`<FECAESolicitarResponse xmlns="` + nsFEV1 + `"><FECAESolicitarResult>` +
 		`<FeCabResp><Cuit>` + cuitWF + `</Cuit><PtoVta>` + r.PtoVta + `</PtoVta><CbteTipo>` + r.Tipo + `</CbteTipo>` +
-		`<FchProceso>20261211114927</FchProceso><CantReg>1</CantReg><Resultado>` + r.Res + `</Resultado><Reproceso>N</Reproceso></FeCabResp>` +
+		`<FchProceso>20261211114927</FchProceso><CantReg>1</CantReg><Resultado>` + resCab + `</Resultado><Reproceso>N</Reproceso></FeCabResp>` +
 		det + r.Errores + `</FECAESolicitarResult></FECAESolicitarResponse>`)
 }
 
@@ -257,6 +261,8 @@ func TestFECAESolicitar_Respuestas(t *testing.T) {
 	r10016 := okResp()
 	r10016.Res, r10016.CAE, r10016.Vto = "R", "", ""
 	r10016.Obs = observaciones(10016, "CbteDesde 8 no coincide con el próximo a autorizar")
+	r99999 := r10016
+	r99999.Obs = observaciones(99999, "Código que no está en la lista cerrada")
 	rFecha := r10016
 	rFecha.Obs = observaciones(10016, "CbteFch anterior a la del último comprobante autorizado")
 
@@ -283,6 +289,7 @@ func TestFECAESolicitar_Respuestas(t *testing.T) {
 	}{
 		{"R por 10016 (número no es el próximo)", r10016.xml(), 10016},
 		{"R por fecha anterior a la última (RN-19: comprobante viejo, no se emitió)", rFecha.xml(), 10016},
+		{"R con código fuera de la lista cerrada es rechazo si la respuesta corresponde al pedido", r99999.xml(), 99999},
 		{"Errors 10245 (falta condición IVA) es rechazo", soloErrores(10245, "Falta CondicionIVAReceptorId"), 10245},
 	}
 	for _, c := range rechazos {
@@ -390,6 +397,9 @@ func TestFECAESolicitar_NoCorresponde_Incierto(t *testing.T) {
 		{"CbteHasta distinto", mut(func(r *caeResp) { r.Hasta = "9" })},
 		{"CAE de 13 dígitos", mut(func(r *caeResp) { r.CAE = "6328800128661" })},
 		{"CAE con letras", mut(func(r *caeResp) { r.CAE = "6328800128661X" })},
+		{"CAEFchVto imposible (mes 13)", mut(func(r *caeResp) { r.Vto = "20261345" })},
+		{"resultado de cabecera distinto del detalle", mut(func(r *caeResp) { r.ResCab = "R" })},
+		{"Errors de la lista pero con detalle aprobado y CAE", mut(func(r *caeResp) { r.Errores = errores(10245, "x") })},
 		{"CAEFchVto ilegible", mut(func(r *caeResp) { r.Vto = "21-12-2026" })},
 		{"aprobado sin CAE", mut(func(r *caeResp) { r.CAE = "" })},
 		{"rechazo de otro número", mut(func(r *caeResp) { r.Res, r.CAE, r.Vto, r.Desde, r.Hasta = "R", "", "", "9", "9" })},
@@ -421,9 +431,11 @@ func TestFECAESolicitar_SinConexion(t *testing.T) {
 	}
 }
 
-func ultimoResp(nro string, extra string) string {
+func ultimoResp(nro string, extra string) string { return ultimoRespDe("1", "11", nro, extra) }
+
+func ultimoRespDe(pv, tipo, nro, extra string) string {
 	return sobre(`<FECompUltimoAutorizadoResponse xmlns="` + nsFEV1 + `"><FECompUltimoAutorizadoResult>` +
-		`<PtoVta>1</PtoVta><CbteTipo>11</CbteTipo><CbteNro>` + nro + `</CbteNro>` + extra +
+		`<PtoVta>` + pv + `</PtoVta><CbteTipo>` + tipo + `</CbteTipo><CbteNro>` + nro + `</CbteNro>` + extra +
 		`</FECompUltimoAutorizadoResult></FECompUltimoAutorizadoResponse>`)
 }
 
@@ -446,6 +458,8 @@ func TestFECompUltimoAutorizado(t *testing.T) {
 		{"HTTP 500", 500, "", 0, dominio.ErrWSFENoDisponible, true},
 		{"fault", 500, fault("boom"), 0, dominio.ErrWSFENoDisponible, true},
 		{"ilegible", 200, "<html/>", 0, dominio.ErrWSFENoDisponible, true},
+		{"otro punto de venta en la respuesta", 200, ultimoRespDe("2", "11", "7", ""), 0, dominio.ErrWSFENoDisponible, true},
+		{"otro tipo de comprobante en la respuesta", 200, ultimoRespDe("1", "13", "7", ""), 0, dominio.ErrWSFENoDisponible, true},
 		{"CbteNro no numérico", 200, ultimoResp("abc", ""), 0, dominio.ErrWSFENoDisponible, true},
 	}
 	for _, c := range casos {
@@ -521,6 +535,8 @@ func TestFECompConsultar(t *testing.T) {
 		{"Errors 500", solo500},
 		{"número distinto del pedido", consultaResp("9", "1", "")},
 		{"punto de venta distinto del pedido", consultaResp("8", "2", "")},
+		{"CbteDesde distinto del pedido", strings.Replace(consultaResp("8", "1", ""), "<CbteDesde>8<", "<CbteDesde>9<", 1)},
+		{"CbteHasta distinto del pedido", strings.Replace(consultaResp("8", "1", ""), "<CbteHasta>8<", "<CbteHasta>9<", 1)},
 		{"ilegible", "<html/>"},
 	}
 	for _, c := range errs {

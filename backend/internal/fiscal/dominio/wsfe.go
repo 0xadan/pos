@@ -3,6 +3,7 @@ package dominio
 import (
 	"context"
 	"time"
+	_ "time/tzdata" // la zona de Argentina va dentro del binario
 
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/registro"
@@ -25,6 +26,14 @@ type SolicitudCAE struct {
 func (s SolicitudCAE) Validar() error {
 	if s.CbteTipo != cbteFacturaC {
 		return ErrTipoNoSoportado
+	}
+	if s.Concepto != 1 || s.Nro <= 0 {
+		return ErrSolicitudInvalida
+	}
+	switch s.DocTipo {
+	case 99, 96, 80, 86:
+	default:
+		return ErrSolicitudInvalida
 	}
 	if s.CondicionIVAReceptorId == 0 {
 		return ErrFaltaCondicionIVA
@@ -58,7 +67,11 @@ func NuevaFacturaC(ptoVta int, nro int64, fecha time.Time, docTipo int, docNro i
 // FechaCbte devuelve la fecha yyyymmdd en Buenos Aires.
 func FechaCbte(t time.Time) string {
 	// Argentina no tiene horario de verano: UTC-3 fijo.
-	return t.In(time.FixedZone("ART", -3*60*60)).Format("20060102")
+	loc, err := time.LoadLocation("America/Argentina/Buenos_Aires")
+	if err != nil {
+		loc = time.FixedZone("ART", -3*60*60)
+	}
+	return t.In(loc).Format("20060102")
 }
 
 // AuthWSFE son las credenciales de una llamada a WSFE (el TA del CUIT emisor).

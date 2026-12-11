@@ -24,7 +24,7 @@ import (
 const (
 	nsFEV1       = "http://ar.gov.afip.dif.FEV1/"
 	nsSOAP       = "http://schemas.xmlsoap.org/soap/envelope/"
-	maxRespuesta = 2 << 20
+	maxRespuesta = 2 << 20 // 2 MiB: lo que pase de ahí se trunca y no parsea
 	tachado      = "***"
 )
 
@@ -380,7 +380,8 @@ func (c *Cliente) SolicitarCAE(ctx context.Context, auth dominio.AuthWSFE, s dom
 		if e := errorTA(errs); e != nil {
 			return cero, e
 		}
-		if dominio.EsRechazoSeguro(codigos(errs)) {
+		// Errors junto con un detalle (aunque sea aprobado) es contradictorio: incierto.
+		if r.hijo("FeDetResp") == nil && dominio.EsRechazoSeguro(codigos(errs)) {
 			return cero, &dominio.RechazoARCA{Observaciones: errs}
 		}
 		return cero, dominio.ErrResultadoIncierto
@@ -404,9 +405,9 @@ func (c *Cliente) SolicitarCAE(ctx context.Context, auth dominio.AuthWSFE, s dom
 		return dominio.RespuestaCAE{CAE: cae, VenceCAE: vto, Observaciones: obs,
 			RequestXML: pedido, ResponseXML: limpiar(auth, string(res.cuerpo))}, nil
 	case "R":
-		if dominio.EsRechazoSeguro(codigos(obs)) {
-			return cero, &dominio.RechazoARCA{Observaciones: obs}
-		}
+		// La respuesta corresponde al pedido (ya validado arriba): R es siempre rechazo,
+		// aunque los códigos no estén en la lista cerrada.
+		return cero, &dominio.RechazoARCA{Observaciones: obs}
 	}
 	return cero, dominio.ErrResultadoIncierto
 }

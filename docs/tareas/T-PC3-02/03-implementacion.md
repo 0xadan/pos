@@ -36,4 +36,12 @@ Rojo: todas fallan por aserción (stubs devuelven ceros/nil); compila, gofmt y v
 
 ## Tanda 3 (dev-backend)
 Falso (`falso/wsfe.go`), `servicio/wsfe.go` (`ClienteWSFE`, `InvalidarTA` conservador) y `wsfeDe` implementados; URLs `wsfe.URLHomologacion/URLProduccion` (wswhomo / servicios1). Huella exigida también al TA en memoria; cert guardado vencido -> `ErrCertificadoGuardadoVencido` (409). Sin cablear el servicio en `cmd/server` (el plan no lo pide).
-Pendiente: `TestClienteWSFE_SinPuntoVenta_SinTA` hace `UPDATE punto_venta = 0`, pero el trigger de la migración 0018 exige NULL o 1..99999 (error 1811): la prueba debería usar NULL. No se tocó; el servicio trata nil y <=0 como "sin punto de venta".
+Corregido: `TestClienteWSFE_SinPuntoVenta_SinTA` ya usa `punto_venta = NULL` (el trigger de 0018 no admite 0); el servicio trata nil y <=0 como "sin punto de venta".
+
+## Corrección F4 ronda 1 (dev-backend)
+R con respuesta que corresponde al pedido es siempre `*RechazoARCA` (aunque el código no esté en la lista cerrada); la lista solo vale para `Errors` sin detalle. `Errors` junto con `FeDetResp` -> incierto. Pruebas nuevas: R 99999, Errors+detalle A, cabecera distinta del detalle, CAEFchVto 20261345, UltimoAutorizado con PtoVta/CbteTipo ajenos, ConsultarComprobante con CbteDesde/CbteHasta ajenos. `Validar()` exige Concepto 1, Nro>0 y DocTipo en {99,96,80,86} (tabla). `FechaCbte` usa America/Argentina/Buenos_Aires con `time/tzdata` (fallback UTC-3). `TestClienteWSFE_UsaTAyPuntoVenta_RF09` comprueba el PtoVta de la solicitud (3) y el `UltimoAutorizado` consulta la serie de ese punto de venta (si fuera otro, devolvería 0).
+
+## Desvíos
+- `adaptadores/wsfe/cliente.go` fusiona xml, respuesta y filtro (el plan los separaba).
+- `ErrCertificadoGuardadoVencido` vive en `dominio/wsfe_errores.go`.
+- `ConWSFE` no se cablea en `cmd/server/main.go`: lo cablea T-PC3-03 cuando haya consumidor.
