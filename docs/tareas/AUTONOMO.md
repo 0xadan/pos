@@ -34,6 +34,12 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 | 2026-12-11 | T-PC2-07 Aprobación manual y pagos mixtos digitales | Cerrada y mergeada a `main` | `1087323` (merge `e53ad51`) | `make test`: 58 paquetes Go + 1660 Vitest; `make lint` ok; `make test-e2e` 172/172; mutación a mano 20 + 9, todas muertas al final | Riesgo alto. Plan aprobado en la 3.ª consulta (2 vueltas de CAMBIOS por el abogado del diablo). F4: 1 bloqueante y 8 importantes corregidos en 2 rondas. Cierre aprobado por el Dueño delegado. Sigue T-PC2-08. |
 | 2026-12-11 | T-PC2-08 Medición y criterio de PC-2 | Cerrada salvo [Persona] y mergeada a `main` (checkbox sin tildar) | `3854a12` (merge `f587cc2`) | `make test`: 71 paquetes Go + 1660 Vitest; `make lint` ok; `make test-e2e` 173/173; `-race` TestSerieQR ok, 0 SQLITE_BUSY | Riesgo alto. F4: 1 importante (429 al cancelar) y menores corregidos en 1 ronda. Sigue: cierre de etapa PC-2 (falta tag `etapa-pc-2`; incluir el race de `TestServicio_PollerCobros_IntervaloYDespertar`). |
 
+## Iteración en curso: cierre-etapa PC-2 (2026-12-11)
+- Hecho: trazabilidad PC-2 15/15; `make test` (Go + 1660 Vitest) y `make lint` en verde en `main`.
+- Lanzados: `auditor-etapa` → `AUDITORIA-PC-2.md`; `cajero-simulado` → `CAJERO-PC-2.md`.
+- Falta: `revisor-rendimiento` (después, sin otra carga), `make test-e2e`, corregir BLOQUEANTE/IMPORTANTE (una por iteración, `corregir/pc-2-<n>`), `CIERRE-PC-2.md`, consulta al Dueño delegado y tag `etapa-pc-2`.
+- Nota: `Límite` del archivo es T-PC3-10 y manda sobre el T-PC3-11 del lanzador (paso 0.2).
+
 ## Resumen
 - (se completa al terminar el loop)
 
