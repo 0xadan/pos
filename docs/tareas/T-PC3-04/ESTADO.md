@@ -39,3 +39,4 @@
 | 2026-12-11 | Claude Code (autónomo) | F3 backend | dev-backend: migración 0020, fiscal/contabilidad/pos/HTTP implementados; `go test ./...` 65 paquetes ok. Ver 03-implementacion.md «Backend implementado». Sigue frontend |
 | 2026-12-11 | Claude Code (autónomo) | F3 frontend | dev-frontend: botón/marca/tecla C, selector CUIT, Alt+W con medio. Vitest 1729 ok, lint ok, go ok; e2e facturacion 3/3, clientes+cobro 11/11; e2e completo pendiente |
 | 2026-12-11 | Claude Code (autónomo) | F4 ronda 1 | 8 revisores → `04-revision.md` (1 bloqueante, 11 importantes). e2e: falló `caja-modos` H por ayuda `alternar_factura` ('Desde PC-3'), spec corregido sin re-correr |
+| 2026-12-11 | Claude Code (autónomo) | F4 e2e | Resultado: 172 pasaron, 1 falló (caja-modos:403, ya corregido), 9 sin correr tras esa falla (caja-modos 80–88). Hay que repetir el e2e completo tras las correcciones |
