@@ -185,6 +185,13 @@
     return t.recibido.trim() === '' ? null : parsearCentavos(t.recibido)
   }
 
+  /** Mensaje para un «efectivo recibido» que no se pudo leer (vacío o con formato que no se entiende). */
+  function mensajeRecibidoInvalido(texto: string): string {
+    return texto.trim() === ''
+      ? 'Ingresá el efectivo recibido.'
+      : 'No entendí el importe. Escribilo sin puntos: 13000 o 13000,50.'
+  }
+
   function pbDe(t: TramoEd): number | null {
     const limpio = t.recargoPct.trim()
     if (limpio === '') return 0
@@ -688,7 +695,9 @@
     if (t.medio === 'EFECTIVO') {
       if (monto === null || monto <= 0) return falla('Ingresá un monto en efectivo válido.') || null
       const rec = recibidoDe(t)
-      if (rec === null) return falla('Ingresá el efectivo recibido.', `${base}[data-campo="recibido"]`) || null
+      if (rec === null) {
+        return falla(mensajeRecibidoInvalido(t.recibido), `${base}[data-campo="recibido"]`) || null
+      }
       if (rec < monto) {
         return falla('El efectivo recibido tiene que cubrir el monto en efectivo.', `${base}[data-campo="recibido"]`) || null
       }
