@@ -690,3 +690,13 @@ describe('cobro mixto digital: (medio, cuenta), máximo 5 y restante (T-PC2-07)'
     expect(cobrar(1_000_000, [dig('QR', 1, 300_000), ef(700_000)], parcial).valido).toBe(true)
   })
 })
+
+// T-PC3-04 (RF-77): aviso al anotar un cobro de cuenta corriente con medio digital.
+describe('avisoCobroCCAnotado', () => {
+  it('avisa con medio digital y calla con efectivo', async () => {
+    const { avisoCobroCCAnotado } = await import('./cobro')
+    expect(avisoCobroCCAnotado('TRANSFERENCIA')).toBe('Cobro anotado.')
+    expect(avisoCobroCCAnotado('QR')).toBe('Cobro anotado.')
+    expect(avisoCobroCCAnotado('EFECTIVO')).toBeNull()
+  })
+})

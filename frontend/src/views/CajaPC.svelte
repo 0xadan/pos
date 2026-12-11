@@ -45,7 +45,7 @@
   import type { ResultadoDevolucion } from '../lib/devolucionesApi'
   import { mensajeConsultor, type FilaBusqueda, type OrigenConsulta, type ProductoConsultado, type TipoBusqueda } from '../lib/busqueda'
   import { crearClienteClientesApi, type ImpresionDefault, type ImpresionModo } from '../lib/clientesApi'
-  import { cuentasParaMedio } from '../lib/cobro'
+  import { avisoCobroCCAnotado, cuentasParaMedio } from '../lib/cobro'
   import {
     botonesDe,
     crearClienteCobroQR,
@@ -2469,6 +2469,8 @@
     clientePreseleccionadoId={ticket.estado.venta?.cliente?.id ?? ticket.estado.venta?.clienteId ?? null}
     onCobrado={async (res) => {
       await ticket.refrescarSiCliente(res.cliente.id)
+      const aviso = avisoCobroCCAnotado(res.pago.medio)
+      if (aviso !== null) avisoCaja = aviso
     }}
     onEnviandoChange={(v) => (operandoCobroCC = v)}
     onCerrar={cerrarModalCobroCC}

@@ -183,6 +183,12 @@
   )
 
 
+  // T-PC3-04: al aparecer el selector de CUIT, el foco va ahí (teclado y lector).
+  $effect(() => {
+    // Un tick más tarde que el foco del tramo recién elegido, para que no lo pise.
+    if (pedirCuitFactura) void tick().then(() => enfocar('[data-testid="selector-cuit-factura"]'))
+  })
+
   function cuentasDe(medio: MedioPago): CuentaCobro[] {
     if (medio === 'TRANSFERENCIA') return cuentasTransferencia
     if (medio === 'QR') return cuentasQr

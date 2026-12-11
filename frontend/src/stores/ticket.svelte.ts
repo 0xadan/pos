@@ -109,6 +109,7 @@ export function crearEstadoTicket(
   function establecerVenta(v: VentaTicket | null): void {
     lectura++
     estado.venta = v
+    estado.cuitsFactura = []
     estado.cargando = false
     estado.itemSeleccionadoId = seleccionPorDefecto(v)
     estado.multiplicador = 1

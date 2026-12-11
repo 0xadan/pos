@@ -184,3 +184,28 @@ test('facturación: Alt+W con QR Manual de $5.000 sobre cargos de $3.000 y $5.00
   expect(c).toMatchObject({ venta_id: null, cuit: CUIT, monto_centavos: 500_000, doc_tipo: 99, doc_nro: '0', condicion_iva_receptor: 5 })
   expect(c.pago_id).not.toBeNull()
 })
+
+// T-PC3-04 (RN-16): con C, parte en efectivo y 2 CUIT aptos, el cobro pide el CUIT y enfoca el selector.
+// Se simula la respuesta de la API con un segundo CUIT (la semilla tiene uno solo).
+test('facturación: con 2 CUIT aptos el selector aparece enfocado y pide elegir antes de cobrar', async ({ page }) => {
+  await prepararFiscal(page)
+  await page.route('**/api/caja/ticket/factura', async (route) => {
+    const resp = await route.fetch()
+    const cuerpo = (await resp.json()) as Record<string, unknown>
+    cuerpo.cuits = [
+      { cuit: CUIT, razon_social: 'Uno SA' },
+      { cuit: '20111111112', razon_social: 'Dos SA' },
+    ]
+    await route.fulfill({ response: resp, json: cuerpo })
+  })
+  await ticketDe(page, 150_000)
+  await page.keyboard.press('c')
+  await expect(page.getByTestId('ticket-factura-marca')).toHaveText(/Factura/)
+  await page.getByRole('button', { name: /^Cobrar/ }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('1')
+  const selector = page.getByTestId('selector-cuit-factura')
+  await expect(selector).toBeVisible()
+  await expect(selector).toBeFocused()
+  await expect(selector.locator('option')).toHaveCount(3)
+})
