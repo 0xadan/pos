@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — tanda 1 hecha; sigue tanda 2 (integración) |
+| Fase actual | F3 — tandas 1 y 2 hechas (backend verde); sigue tanda 3 (pantalla) |
 | Próximo paso | Tanda 1 dominio: qa-pruebas (rojo) → dev-backend (verde); luego tanda 2 integración y tanda 3 pantalla. En F6: ADR 0037 debe explicar que se usa AccionConfiguracionCambiada y no acciones nuevas; nombrar los 2 casos sin nombre de la tanda 3 |
 | Plan aprobado | sí (Dueño delegado, consulta 3) |
 | Commit base | ea07a317161e9e707e4d5aeb75832a6b51977f63 |
