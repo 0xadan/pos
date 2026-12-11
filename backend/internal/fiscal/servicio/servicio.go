@@ -1,0 +1,58 @@
+// Package servicio implementa los casos de uso fiscales de T-PC3-01: datos
+// fiscales y certificado de cada CUIT (PIN y auditoría, RN-21) y el TA de WSAA.
+package servicio
+
+import (
+	"context"
+	"time"
+
+	"pos/backend/internal/fiscal/dominio"
+	"pos/backend/internal/shared/auditoria"
+	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/registro"
+	"pos/backend/internal/shared/reloj"
+)
+
+// VerificadorPIN valida el PIN del Dueño fuera de una transacción (RN-21).
+// Devuelve los errores tipados dominio.ErrPIN*.
+type VerificadorPIN interface {
+	VerificarDueno(ctx context.Context, accion string, operadorID, dispositivoID int64, pin registro.Secreto) (int64, error)
+}
+
+// Repositorio persiste las columnas fiscales de cuit_monotributo. El alta, la
+// baja y la razón social siguen en pagos. Los secretos se guardan cifrados.
+type Repositorio interface {
+	DuenoConPIN(ctx context.Context, q db.Ejecutor) (int64, error)
+	ObtenerFiscal(ctx context.Context, q db.Ejecutor, cuit string) (dominio.CuitFiscal, bool, error)
+	ListarFiscal(ctx context.Context, q db.Ejecutor) ([]dominio.CuitFiscal, error)
+	GuardarDatos(ctx context.Context, tx db.Ejecutor, cuit string, d dominio.DatosFiscalesCuit, ahora time.Time) error
+	GuardarCertificado(ctx context.Context, tx db.Ejecutor, cuit string, certPEM []byte, clave registro.Secreto, vence, ahora time.Time) error
+	// LeerCredencial devuelve el par descifrado (con Huella). ok=false si no hay certificado.
+	LeerCredencial(ctx context.Context, q db.Ejecutor, cuit string) (dominio.Credencial, bool, error)
+	LeerTA(ctx context.Context, q db.Ejecutor, cuit, servicio string) (dominio.TAGuardado, bool, error)
+	GuardarTA(ctx context.Context, tx db.Ejecutor, cuit, servicio string, ta dominio.TAGuardado, ahora time.Time) error
+}
+
+// Servicio orquesta datos fiscales, certificado y prueba de conexión.
+type Servicio struct {
+	base  *db.Base
+	repo  Repositorio
+	pin   VerificadorPIN
+	reloj reloj.Reloj
+	aud   *auditoria.Servicio
+	ta    *ProveedorTA
+}
+
+// Acciones es el catálogo de auditoría del módulo (CONFIGURACION_CAMBIADA).
+func Acciones() []string { return []string{auditoria.AccionConfiguracionCambiada} }
+
+// Nuevo arma el servicio.
+func Nuevo(b *db.Base, repo Repositorio, pin VerificadorPIN, r reloj.Reloj, aud *auditoria.Servicio) *Servicio {
+	return &Servicio{base: b, repo: repo, pin: pin, reloj: r, aud: aud}
+}
+
+// ConTA configura el proveedor de TA que usa ProbarConexion.
+func (s *Servicio) ConTA(p *ProveedorTA) *Servicio {
+	s.ta = p
+	return s
+}

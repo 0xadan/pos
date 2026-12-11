@@ -11,6 +11,8 @@ import (
 type Credencial struct {
 	CertPEM  []byte
 	ClavePEM registro.Secreto
+	// Huella es el SHA-256 (hex) del certificado; la completa el repositorio.
+	Huella string
 }
 
 // WSAA es el puerto del servicio de autenticación de ARCA. Hay un adaptador

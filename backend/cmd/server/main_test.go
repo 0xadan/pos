@@ -63,6 +63,10 @@ func entorno(m map[string]string) func(string) string {
 		if k == "POS_MP" && m[k] == "" {
 			return "falso"
 		}
+		// T-PC3-01 (RF-09): las pruebas nunca hablan con WSAA de ARCA real.
+		if k == "POS_ARCA" && m[k] == "" {
+			return "falso"
+		}
 		return m[k]
 	}
 }

@@ -47,6 +47,7 @@ dev-backend: dev-config ## Solo el backend en modo desarrollo (datos en ./.dev-d
 		POS_IMPRESORA=falso \
 		POS_EAN=falso \
 		POS_MP=falso \
+		POS_ARCA=falso \
 		go run ./cmd/server
 
 dev-pin: dev-config ## Carga el PIN del Dueño en ./.dev-data (pide el PIN dos veces, sin eco)

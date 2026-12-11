@@ -21,7 +21,7 @@ const CodigoDatosInvalidos = "datos_invalidos"
 
 // Errores de certificado y datos.
 var (
-	ErrNoEsPEM             = &Error{CodigoDatosInvalidos, "El archivo tiene que estar en formato PEM (texto con BEGIN y END)."}
+	ErrNoEsPEM             = &Error{CodigoDatosInvalidos, "El archivo tiene que estar en formato PEM (texto, no binario)."}
 	ErrCertificadoInvalido = &Error{CodigoDatosInvalidos, "No se pudo leer el certificado."}
 	ErrClaveInvalida       = &Error{CodigoDatosInvalidos, "No se pudo leer la clave privada (tiene que ser RSA)."}
 	ErrClaveConFrase       = &Error{CodigoDatosInvalidos, "La clave tiene frase de paso. Cargá una clave sin frase."}
@@ -37,4 +37,27 @@ var (
 	ErrDomicilioLargo     = &Error{CodigoDatosInvalidos, "El domicilio es demasiado largo (máximo 150 letras)."}
 	ErrIIBBLargo          = &Error{CodigoDatosInvalidos, "El número de IIBB es demasiado largo (máximo 30)."}
 	ErrInicioInvalido     = &Error{CodigoDatosInvalidos, "El inicio de actividades no es una fecha válida (AAAA-MM-DD)."}
+)
+
+// Códigos de API de la configuración fiscal (T-PC3-01, tanda 2).
+const (
+	CodigoNoExiste       = "no_existe"
+	CodigoPINRequerido   = "pin_requerido"
+	CodigoPINIncorrecto  = "pin_incorrecto"
+	CodigoPINFormato     = "pin_formato"
+	CodigoFaltaDueno     = "falta_dueno"
+	CodigoCuitDeBaja     = "cuit_de_baja"
+	CodigoSinCertificado = "sin_certificado"
+)
+
+// Errores de configuración fiscal.
+var (
+	ErrCuitNoExiste   = &Error{CodigoNoExiste, "Ese CUIT no existe."}
+	ErrCuitDeBaja     = &Error{CodigoCuitDeBaja, "Ese CUIT está dado de baja."}
+	ErrSinCertificado = &Error{CodigoSinCertificado, "Ese CUIT todavía no tiene certificado cargado."}
+	ErrPINRequerido   = &Error{CodigoPINRequerido, "Ingresá el PIN del Dueño."}
+	ErrPINIncorrecto  = &Error{CodigoPINIncorrecto, "El PIN del Dueño no coincide."}
+	ErrPINFormato     = &Error{CodigoPINFormato, "El PIN tiene que tener entre 4 y 6 números."}
+	ErrFaltaDueno     = &Error{CodigoFaltaDueno, "Falta configurar el PIN del Dueño."}
+	ErrNoImplementado = &Error{"no_implementado", "stub de la tanda 2: lo reemplaza dev-backend"}
 )

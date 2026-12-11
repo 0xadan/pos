@@ -1,0 +1,162 @@
+// Package http expone /api/fiscal/cuits… (RF-09, RN-21, RNF-04). Nunca devuelve
+// certificado, clave, token ni sign, y no los escribe en los logs.
+package http
+
+import (
+	"errors"
+	"log/slog"
+	"net/http"
+
+	"pos/backend/internal/fiscal/dominio"
+	"pos/backend/internal/fiscal/servicio"
+	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/registro"
+	"pos/backend/internal/shared/servidor"
+)
+
+type manejador struct {
+	svc    *servicio.Servicio
+	logger *slog.Logger
+}
+
+// Rutas registra los endpoints fiscales en el mux.
+func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	m := &manejador{svc: svc, logger: logger}
+	return func(mux *http.ServeMux) {
+		mux.HandleFunc("GET /api/fiscal/cuits", m.listar)
+		mux.HandleFunc("PUT /api/fiscal/cuits/{cuit}", m.guardarDatos)
+		mux.HandleFunc("POST /api/fiscal/cuits/{cuit}/certificado", m.cargarCertificado)
+		mux.HandleFunc("POST /api/fiscal/cuits/{cuit}/wsaa/probar", m.probar)
+	}
+}
+
+func estadoDe(codigo string) int {
+	switch codigo {
+	case dominio.CodigoDatosInvalidos, dominio.CodigoPINFormato:
+		return http.StatusBadRequest
+	case dominio.CodigoPINIncorrecto:
+		return http.StatusForbidden
+	case dominio.CodigoNoExiste:
+		return http.StatusNotFound
+	default:
+		return http.StatusConflict
+	}
+}
+
+func (m *manejador) responderFallo(w http.ResponseWriter, r *http.Request, err error) {
+	if e, ok := errors.AsType[*dominio.Error](err); ok {
+		servidor.ResponderError(w, estadoDe(e.Codigo), e.Codigo, e.Mensaje)
+		return
+	}
+	// Solo el tipo de ruta y el error: nunca el cuerpo del pedido.
+	m.logger.Error("fiscal: error interno", "metodo", r.Method, "ruta", r.Pattern, "error", err)
+	servidor.ResponderError(w, http.StatusInternalServerError, "error_interno", "Algo falló. Probá de nuevo.")
+}
+
+func (m *manejador) cuerpoInvalido(w http.ResponseWriter) {
+	servidor.ResponderError(w, http.StatusBadRequest, dominio.CodigoDatosInvalidos, "Los datos no son válidos.")
+}
+
+type certificadoSalida struct {
+	Estado        string  `json:"estado"`
+	Vence         *string `json:"vence"`
+	DiasRestantes int     `json:"dias_restantes"`
+	Huella        string  `json:"huella"`
+}
+
+type cuitSalida struct {
+	CUIT              string            `json:"cuit"`
+	RazonSocial       string            `json:"razon_social"`
+	Activo            bool              `json:"activo"`
+	Domicilio         string            `json:"domicilio"`
+	InicioActividades string            `json:"inicio_actividades"`
+	IIBB              string            `json:"iibb"`
+	PuntoVenta        *int              `json:"punto_venta"`
+	Categoria         string            `json:"categoria"`
+	Certificado       certificadoSalida `json:"certificado"`
+}
+
+func (m *manejador) salida(c dominio.CuitFiscal) cuitSalida {
+	estado, dias := dominio.EstadoCertificado(c.CertVence, m.svc.Ahora())
+	cert := certificadoSalida{Estado: string(estado), DiasRestantes: dias, Huella: c.CertHuella}
+	if !c.CertVence.IsZero() {
+		v := db.Fecha(c.CertVence)
+		cert.Vence = &v
+	}
+	return cuitSalida{
+		CUIT: c.CUIT, RazonSocial: c.RazonSocial, Activo: c.Activo,
+		Domicilio: c.Domicilio, InicioActividades: c.InicioActividades, IIBB: c.IIBB,
+		PuntoVenta: c.PuntoVenta, Categoria: c.Categoria, Certificado: cert,
+	}
+}
+
+func (m *manejador) listar(w http.ResponseWriter, r *http.Request) {
+	lista, err := m.svc.ListarFiscal(r.Context())
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	out := make([]cuitSalida, 0, len(lista))
+	for _, c := range lista {
+		out = append(out, m.salida(c))
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"entorno": m.svc.Entorno(), "cuits": out})
+}
+
+type datosEntrada struct {
+	Domicilio         string           `json:"domicilio"`
+	InicioActividades string           `json:"inicio_actividades"`
+	IIBB              string           `json:"iibb"`
+	PuntoVenta        *int             `json:"punto_venta"`
+	Categoria         string           `json:"categoria"`
+	PIN               registro.Secreto `json:"pin"`
+}
+
+func (m *manejador) guardarDatos(w http.ResponseWriter, r *http.Request) {
+	var e datosEntrada
+	if err := servidor.LeerJSON(w, r, &e); err != nil {
+		m.cuerpoInvalido(w)
+		return
+	}
+	c, err := m.svc.GuardarDatos(r.Context(), r.PathValue("cuit"), dominio.DatosFiscalesCuit{
+		Domicilio: e.Domicilio, InicioActividades: e.InicioActividades, IIBB: e.IIBB,
+		PuntoVenta: e.PuntoVenta, Categoria: e.Categoria,
+	}, e.PIN)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"cuit": m.salida(c)})
+}
+
+type certificadoEntrada struct {
+	CertPEM  string           `json:"cert_pem"`
+	ClavePEM registro.Secreto `json:"clave_pem"`
+	PIN      registro.Secreto `json:"pin"`
+}
+
+func (m *manejador) cargarCertificado(w http.ResponseWriter, r *http.Request) {
+	var e certificadoEntrada
+	if err := servidor.LeerJSON(w, r, &e); err != nil {
+		m.cuerpoInvalido(w)
+		return
+	}
+	c, err := m.svc.CargarCertificado(r.Context(), r.PathValue("cuit"), []byte(e.CertPEM), e.ClavePEM, e.PIN)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"cuit": m.salida(c)})
+}
+
+func (m *manejador) probar(w http.ResponseWriter, r *http.Request) {
+	ta, err := m.svc.ProbarConexion(r.Context(), r.PathValue("cuit"))
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]string{"vence": db.Fecha(ta.Vence), "entorno": m.svc.Entorno()})
+}

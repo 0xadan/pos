@@ -76,3 +76,14 @@ func parsearClaveRSA(b *pem.Block) (*rsa.PrivateKey, error) {
 	}
 	return nil, ErrClaveInvalida
 }
+
+// HuellaCertificado devuelve el SHA-256 (hex) del DER del certificado PEM, o ""
+// si no se puede leer.
+func HuellaCertificado(certPEM []byte) string {
+	b, _ := pem.Decode(certPEM)
+	if b == nil {
+		return ""
+	}
+	h := sha256.Sum256(b.Bytes)
+	return hex.EncodeToString(h[:])
+}
