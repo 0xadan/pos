@@ -2,6 +2,8 @@ package servicio
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 
@@ -380,6 +382,9 @@ func (s *Servicio) vincularCobrosRecibidos(ctx context.Context, tx db.Ejecutor, 
 			}
 			return s.qr.VincularTransferenciaManual(ctx, tx, pagos[k].ID)
 		})
+		if errors.Is(err, errSavepointRoto) {
+			return err
+		}
 		if err != nil {
 			slog.WarnContext(ctx, "no se pudo vincular el cobro recibido con la venta; la venta queda confirmada",
 				"pago_id", pagos[k].ID, "error", err)
@@ -390,13 +395,17 @@ func (s *Servicio) vincularCobrosRecibidos(ctx context.Context, tx db.Ejecutor, 
 
 // conSavepoint corre fn dentro de un SAVEPOINT de la transacción del llamador: si falla, deshace
 // solo lo de fn y devuelve el error sin abortar el resto de la transacción.
+// errSavepointRoto: no se pudo deshacer un vínculo fallido; el llamador tiene que propagarlo.
+var errSavepointRoto = errors.New("no se pudo deshacer el vínculo")
+
 func conSavepoint(ctx context.Context, tx db.Ejecutor, nombre string, fn func() error) error {
 	if _, err := tx.ExecContext(ctx, "SAVEPOINT "+nombre); err != nil {
 		return err
 	}
 	if err := fn(); err != nil {
 		if _, errRb := tx.ExecContext(ctx, "ROLLBACK TO "+nombre); errRb != nil {
-			return errRb
+			// Sin poder deshacer el vínculo a medias, se aborta la transacción entera.
+			return fmt.Errorf("%w: %v", errSavepointRoto, errRb)
 		}
 		_, _ = tx.ExecContext(ctx, "RELEASE "+nombre)
 		return err
@@ -414,6 +423,9 @@ func (s *Servicio) vincularPasadosAMano(ctx context.Context, tx db.Ejecutor, v *
 			continue
 		}
 		err := conSavepoint(ctx, tx, "vinculo_pasado", func() error { return s.vincularPasadoAMano(ctx, tx, v, t) })
+		if errors.Is(err, errSavepointRoto) {
+			return err
+		}
 		if err != nil {
 			slog.WarnContext(ctx, "no se pudo vincular un pago pasado a mano; la venta queda confirmada",
 				"intento_id", t.ID, "error", err)

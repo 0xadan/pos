@@ -62,7 +62,7 @@ func TestTransfManual_VinculoFalla_NoRevierteLaVenta_Hallazgo4(t *testing.T) {
 	e.irA(t0.Add(30 * time.Second))
 	e.consultarCobros()
 	e.quieroCobro("5002", "Recibido", false)
-	if _, err := e.base.Escritor().ExecContext(t.Context(), `CREATE TRIGGER prueba_vinculo_falla BEFORE UPDATE ON cobro_recibido
+	if _, err := e.base.Escritor().ExecContext(t.Context(), `CREATE TRIGGER prueba_vinculo_falla BEFORE UPDATE ON cobro_recibido WHEN NEW.pago_id IS NOT NULL
 		BEGIN SELECT RAISE(ABORT, 'falla de prueba'); END`); err != nil {
 		t.Fatal(err)
 	}

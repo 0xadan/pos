@@ -590,3 +590,41 @@ func TestAnotarCobroRecibidoIntegrado_SinCambiarEstado(t *testing.T) {
 		t.Errorf("sin cobro: anotado=%v, %v; quiero false y sin error", anotado, err)
 	}
 }
+
+// RN-12, RN-03, RN-23, RF-80, CP-06 @PC-2, ronda 2 (mutación p3): un cobro Recibido sin pago_id cuyo
+// id_externo ya está en el PAGO de otra venta no es candidato. La guarda NOT EXISTS lo saca de la lista:
+// el resultado viene vacío y sin error (no depende del índice único pago_id_externo).
+func TestVincularTransferenciaManual_CobroConIdExternoYaEnOtroPago_NoEsCandidato_Ronda2(t *testing.T) {
+	b, repo := abrirBasePagos(t)
+	ctx := t.Context()
+	ahora := time.Date(2026, 12, 9, 15, 0, 0, 0, time.UTC)
+	cta1, _ := sembrarCuentasMP(t, b, repo, ahora)
+	sinFK(t, b)
+	sembrarVentaTicket(t, b, 1, 41, ahora)
+	sembrarVentaTicket(t, b, 2, 42, ahora)
+	cobro := sembrarCobro(t, b, repo, cta1, "3001", 350_000, ahora, dominio.TipoCobroTransferenciaCVU, dominio.CobroRecibidoRecibido)
+	// La venta 1 ya se cobró con ese pago de MP (sin intento Aprobado que lo explique).
+	ejecutarSQL(t, b, `INSERT INTO pago (id, venta_id, turno_id, cuenta_cobro_id, medio, monto_centavos, estado, aprobado_manual, id_externo, created_at)
+		VALUES (1, 1, 1, ?, 'QR', 350000, 'APROBADO', 0, 'mp:3001', ?)`, cta1, db.Fecha(ahora))
+	// La venta 2 tiene un PAGO manual candidato por cuenta, monto y ventana.
+	sembrarPagoTransf(t, b, 2, 2, nil, cta1, "TRANSFERENCIA", 350_000, 1, ahora)
+
+	var res dominio.ResultadoVinculo
+	if err := b.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		var err error
+		res, err = repo.VincularTransferenciaManual(ctx, tx, 2, dominio.VentanaVinculo{Antes: 3 * time.Minute, Despues: 5 * time.Minute})
+		return err
+	}); err != nil {
+		t.Fatalf("VincularTransferenciaManual: %v; quiero sin error (el cobro no es candidato)", err)
+	}
+	if len(res.Pares) != 0 || len(res.ARevisar) != 0 {
+		t.Errorf("resultado = %+v; quiero vacío", res)
+	}
+	if c := cobroPorID(t, b, repo, cobro.ID); c.Estado != dominio.CobroRecibidoRecibido || c.PagoID != nil {
+		t.Errorf("cobro = %+v; quiero Recibido sin pago_id", c)
+	}
+	var idExt *string
+	if err := b.Lector().QueryRowContext(ctx, "SELECT id_externo FROM pago WHERE id = 2").Scan(&idExt); err != nil || idExt != nil {
+		t.Errorf("pago 2 id_externo = %v, %v; quiero NULL", idExt, err)
+	}
+}

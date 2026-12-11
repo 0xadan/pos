@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F4 — ronda 1: corrigiendo hallazgos |
-| Próximo paso | Corregir los hallazgos 1–12 de `04-revision.md` (qa-pruebas escribe las pruebas que faltan → dev-backend → dev-frontend), re-revisar solo con dinero, pagos, datos, caja y pruebas (ronda 2, la última); después F5, F6 y Parada 2 |
+| Fase actual | F5 — verificación |
+| Próximo paso | F5: `verificador` (make test, lint, test-e2e, guardarraíles, trazabilidad) → `05-verificacion.md`; después F6 `documentador` (ADR 0035, CHANGELOG, corregir `03-implementacion.md`, `06-cierre.md`) y Parada 2 con el Dueño delegado |
 | Plan aprobado | sí — v3, Dueño delegado (2026-12-11), abogado del diablo sin objeciones |
 | Commit base | `7b2c2f9` (main al crear `tarea/T-PC2-07`; antes de eso no había código de la tarea) |
 | Etapa | PC-2 |
@@ -37,3 +37,4 @@
 | 2026-12-11 | Claude Code (autónomo) | F3 | Tandas 2a (`pagos`) y 2b (`pos`, HTTP, Cierre Z) en verde: `go test ./...` 58 paquetes ok. Se actualizaron 2 pruebas HTTP viejas al criterio nuevo (Point a mano → `Timeout`; transferencia parcial válida). Pendiente de mirar: carrera preexistente con `-race` en `TestServicio_PollerCobros_IntervaloYDespertar` (no es de esta tarea). |
 | 2026-12-11 | Claude Code (autónomo) | F3 | Tanda 3 (pantalla) en verde: Vitest 1654/1654, `make test-e2e` 172/172, `make test` y `make lint` ok. El E2E de vínculo manual simula el listado con `page.route` (el servidor e2e no puede inyectar un cobro en ventana); el vínculo real lo cubren las pruebas Go. |
 | 2026-12-11 | Claude Code (autónomo) | F4 | Ronda 1: 1 BLOQUEANTE (recargo con dos tarjetas manuales), 8 IMPORTANTES y 9 MENORES en `04-revision.md`. Alcance y seguridad sin hallazgos de peso. Mutación: 16/20 muertas. |
+| 2026-12-11 | Claude Code (autónomo) | F4 | Ronda 1 corregida (hallazgos 1–12) y ronda 2: dinero, pagos, datos y caja RESUELTO; pruebas: 2 mutaciones restantes cerradas con 2 pruebas nuevas. Sin BLOQUEANTE ni IMPORTANTE abiertos. |
