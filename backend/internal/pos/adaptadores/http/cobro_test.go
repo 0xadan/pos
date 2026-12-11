@@ -88,7 +88,9 @@ type cfgAPICobro struct {
 	fiadoEnabled     bool
 	impresionModo    string
 	impresionDefault string
-	cuitsFacturables []string // T-PC3-04: CUIT aptos para la factura C (vacío = sin facturación configurada)
+	cuitsFacturables []string                     // T-PC3-04: CUIT aptos para la factura C (vacío = sin facturación configurada)
+	puertoFiscal     posservicio.CuitsFacturables // T-PC3-05 2b: pisa a cuitsFacturables (rubros y condiciones a medida)
+	topeReceptor     func() dinero.Centavos       // T-PC3-05 2b: tope de RN-09 en vivo
 }
 
 type opcionAPICobro func(*cfgAPICobro)
@@ -171,6 +173,12 @@ func nuevaAPICobro(t *testing.T, opts ...opcionAPICobro) *cobroAPI {
 	)
 	if len(cfg.cuitsFacturables) > 0 {
 		posSvc.ConFacturacion(cuitsFalsos(cfg.cuitsFacturables), "digitales")
+	}
+	if cfg.puertoFiscal != nil {
+		posSvc.ConFacturacion(cfg.puertoFiscal, "digitales")
+	}
+	if cfg.topeReceptor != nil {
+		posSvc.ConTopeReceptor(cfg.topeReceptor)
 	}
 	mux := servidor.NuevoMux("v-prueba", poshttp.Rutas(posSvc, logger))
 	a.h = servidor.ProtegerOrigen(hostPropio, sesion.Exigir(verificador{}, mux, logger), logger)
