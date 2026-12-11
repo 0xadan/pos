@@ -156,9 +156,10 @@ func (s *Servicio) CondicionesIVA(ctx context.Context, q db.Ejecutor) ([]dominio
 	return c.Listar(ctx, q)
 }
 
-// RubrosHabilitados lee cuit_rubro; sin filas, vacío = el CUIT factura todo (RF-54, dec. 2).
+// RubrosHabilitados lee cuit_rubro (sin los rubros dados de baja); sin filas, vacío = el CUIT factura todo (RF-54, dec. 2).
 func (s *Servicio) RubrosHabilitados(ctx context.Context, q db.Ejecutor, cuit string) ([]int64, error) {
-	filas, err := q.QueryContext(ctx, `SELECT rubro_id FROM cuit_rubro WHERE cuit = ? ORDER BY rubro_id`, cuit)
+	filas, err := q.QueryContext(ctx, `SELECT cr.rubro_id FROM cuit_rubro cr JOIN rubro r ON r.id = cr.rubro_id
+		WHERE cr.cuit = ? AND r.deleted_at IS NULL ORDER BY cr.rubro_id`, cuit)
 	if err != nil {
 		return nil, fmt.Errorf("fiscal: leer rubros del CUIT: %w", err)
 	}

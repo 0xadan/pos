@@ -33,13 +33,15 @@ func (v *Venta) MarcarFactura(facturar bool) error {
 
 // Validaciones al abrir el cobro (T-PC3-05, RF-54, RN-09, RN-11, RN-16).
 const (
-	CodigoRubroNoHabilitado = "rubro_no_habilitado"
-	CodigoFaltaReceptor     = "falta_receptor"
-	CodigoReceptorFijado    = "receptor_fijado"
+	CodigoRubroNoHabilitado  = "rubro_no_habilitado"
+	CodigoRubroNoHabilitadoC = "rubro_no_habilitado_c"
+	CodigoFaltaReceptor      = "falta_receptor"
+	CodigoReceptorFijado     = "receptor_fijado"
 )
 
 var (
-	ErrRubroNoHabilitado = &Error{CodigoRubroNoHabilitado, "Ese CUIT no puede facturar algún rubro del ticket."}
-	ErrFaltaReceptor     = &Error{CodigoFaltaReceptor, "Pedí DNI, CUIT o CUIL."}
-	ErrReceptorFijado    = &Error{CodigoReceptorFijado, "Ya se identificó al cliente con otro documento."}
+	ErrRubroNoHabilitado  = &Error{CodigoRubroNoHabilitado, "Esa cuenta no puede facturar algún rubro del ticket."}
+	ErrRubroNoHabilitadoC = &Error{CodigoRubroNoHabilitadoC, "Ese CUIT no puede facturar algún rubro del ticket."}
+	ErrFaltaReceptor      = &Error{CodigoFaltaReceptor, "Pedí DNI, CUIT o CUIL."}
+	ErrReceptorFijado     = &Error{CodigoReceptorFijado, "Ya se identificó al cliente con otro documento."}
 )

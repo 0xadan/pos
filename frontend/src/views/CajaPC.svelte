@@ -1147,6 +1147,7 @@
     cobroAbierto = false
     cobroPaso = 'selector'
     cobroEnCampoTexto = false
+    ultimoCodigoQR = null
     ticket.limpiarEntrada()
   }
 
@@ -1170,7 +1171,12 @@
     return true
   }
 
+  // T-PC3-05: código del último error de apertura QR/Point/transferencia; el modal de cobro reacciona al código.
+  let ultimoCodigoQR = $state<string | null>(null)
+  const codigoErrorCobro = $derived(ticket.estado.codigoError ?? ultimoCodigoQR)
+
   function textoDeError(e: unknown): string {
+    ultimoCodigoQR = e instanceof ErrorApi ? e.codigo : null
     return e instanceof ErrorApi ? mensajeErrorFiscal(e.codigo, e.message) : MENSAJE_GENERICO
   }
 
@@ -1178,6 +1184,7 @@
     if (operandoQR) return null
     operandoQR = true
     errorQR = null
+    ultimoCodigoQR = null
     noCobradoQR = null
     try {
       const c = await clienteQR.iniciar(p)
@@ -1199,6 +1206,7 @@
     if (operandoQR) return null
     operandoQR = true
     errorQR = null
+    ultimoCodigoQR = null
     noCobradoQR = null
     try {
       const c = await clienteQR.iniciarTransferencia(p)
@@ -1219,6 +1227,7 @@
     if (operandoQR) return null
     operandoQR = true
     errorQR = null
+    ultimoCodigoQR = null
     noCobradoQR = null
     try {
       const c = await clienteQR.iniciarCobroPoint(p)
@@ -2501,6 +2510,7 @@
     {impresionDefault}
     enviando={ticket.estado.enviando || operandoQR}
     errorExterno={ticket.estado.error}
+    codigoErrorExterno={codigoErrorCobro}
     teclas={teclasCobro}
     onPasoChange={(p) => (cobroPaso = p)}
     onCampoTextoChange={(v) => (cobroEnCampoTexto = v)}

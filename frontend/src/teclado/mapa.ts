@@ -110,7 +110,7 @@ export function filasFijas(fijas: readonly string[]): FilaFija[] {
   const out: FilaFija[] = []
   if (hay(...DIGITOS, '*')) out.push({ tecla: 'N*', descripcion: 'Multiplicador antes del código (3*)' })
   if (hay(...DIGITOS, 'Enter')) out.push({ tecla: '01…09 + Enter', descripcion: 'Genérico de precio libre: pide el importe' })
-  if (hay('Enter')) out.push({ tecla: 'Enter', descripcion: 'Agregar el código escrito / confirmar' })
+  if (hay('Enter')) out.push({ tecla: 'Enter', descripcion: 'Agregar el código escrito / confirmar; en el aviso de rubro del cobro, activa el botón con foco' })
   if (hay('Esc')) out.push({ tecla: 'Esc', descripcion: 'Volver a ventas / cancelar / limpiar el código' })
   if (hay(',', '.')) out.push({ tecla: ', .', descripcion: 'Separador decimal' })
   return out

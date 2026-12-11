@@ -23,3 +23,6 @@
 | 2026-12-11 | Claude Code (autónomo) | F1-F2 | 01-analisis.md y 02-plan.md escritos; consultados Dueño delegado (fable) y abogado del diablo |
 | 2026-12-11 | Claude Code (autónomo) | F3 | Tanda 3 en verde (Vitest 83, e2e validacion-cobro 5/5, lint). Sigue F4 |
 | 2026-12-11 | Claude Code (autónomo) | F4 | Ronda 1: 8 revisores lanzados en segundo plano; falta consolidar en 04-revision.md |
+| 2026-12-11 | Claude Code (autónomo) | F4 | 04-revision.md consolidada. Corrección backend (T1, T2, T3, D1, F1/F2, P1, P3) lanzada a dev-backend; después dev-frontend (C1, C2, C3, C4, C7, F1 UI, Playwright C1/C2), luego ronda 2 |
+| 2026-12-11 | Claude Code (autónomo) | F4 | Corrección backend ronda 1 HECHA (go test/vet/staticcheck ok, contrato nuevo en 03-implementacion.md). Corrección frontend lanzada; falta: ronda 2 de revisores (pruebas, fiscal, caja, pagos), F5-F7 |
+| 2026-12-11 | Claude Code (autónomo) | F4 | Corrección frontend ronda 1 HECHA (Vitest 1756, lint 0, e2e validacion-cobro 7 y caja 27 ok). Ronda 2 lanzada (revisor-pruebas, revisor-fiscal+pagos, revisor-caja); cambios SIN commitear en tarea/T-PC3-05. Sigue: consolidar ronda 2, F5 (make test/lint/test-e2e), F6 (ADR 0041, propuesta 0030, CLAUDE.md Red, CHANGELOG), F7 |

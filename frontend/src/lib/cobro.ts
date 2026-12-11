@@ -535,10 +535,20 @@ export const TIPOS_DOCUMENTO: ReadonlyArray<{ tipo: 80 | 86 | 96; nombre: string
 
 /** Mensaje corto para los errores fiscales de apertura de cobro; el resto conserva el del backend. */
 export function mensajeErrorFiscal(codigo: string, mensaje: string): string {
-  if (codigo === 'rubro_no_habilitado') return 'Ese CUIT no puede facturar algún rubro del ticket. Elegí otra cuenta.'
+  if (codigo === 'rubro_no_habilitado') return 'Esa cuenta no puede facturar algún rubro del ticket. Elegí otra cuenta.'
+  if (codigo === 'rubro_no_habilitado_c') return 'Ese CUIT no puede facturar algún rubro del ticket. Elegí otro CUIT o cobrá igual.'
   if (codigo === 'falta_receptor') return 'Pedí DNI, CUIT o CUIL del cliente.'
   if (codigo === 'receptor_fijado') return 'Ya se identificó al cliente con otro documento.'
   return mensaje
+}
+
+/** Códigos de error de apertura que el modal interpreta (no se adivinan por el texto del mensaje). */
+export const CODIGO_FALTA_RECEPTOR = 'falta_receptor'
+export const CODIGO_RUBRO_C = 'rubro_no_habilitado_c'
+
+/** Texto del aviso de rubro para la parte con C (efectivo/fiado): habla del CUIT, no de la cuenta (RN-16). */
+export function avisoRubroC(cuit: string): string {
+  return `El CUIT ${cuit} no puede facturar algún rubro del ticket. Elegí otro CUIT o tocá «Cobrar igual».`
 }
 
 export interface ReceptorJSON {

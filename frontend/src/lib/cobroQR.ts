@@ -66,7 +66,7 @@ export interface PedidoQR {
   montoCentavos: number
   imprimir: boolean | null
   receptor?: ReceptorCobro
-  confirmoRubro?: boolean
+  rubrosConfirmados?: number[]
 }
 
 export interface PedidoPoint {
@@ -76,7 +76,7 @@ export interface PedidoPoint {
   recargoPb: number
   imprimir: boolean | null
   receptor?: ReceptorCobro
-  confirmoRubro?: boolean
+  rubrosConfirmados?: number[]
 }
 
 export interface LecturaQR {
@@ -94,10 +94,10 @@ export interface EstadoQR {
   sinVenta: PagoSinVenta[]
 }
 
-function camposFiscales(p: { receptor?: ReceptorCobro; confirmoRubro?: boolean }): Objeto {
+function camposFiscales(p: { receptor?: ReceptorCobro; rubrosConfirmados?: number[] }): Objeto {
   return {
     ...(p.receptor === undefined ? {} : { receptor: receptorAJSON(p.receptor) }),
-    ...(p.confirmoRubro === true ? { confirmo_rubro: true } : {}),
+    ...(p.rubrosConfirmados !== undefined && p.rubrosConfirmados.length > 0 ? { rubros_confirmados: p.rubrosConfirmados } : {}),
   }
 }
 

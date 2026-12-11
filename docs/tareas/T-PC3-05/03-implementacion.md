@@ -59,3 +59,32 @@ eslint limpio. Stub: `frontend/src/lib/cobroValidacionStub.ts` (lanza «no imple
 
 ## Tanda 3 — implementación (dev-frontend) — en verde
 `lib/cobro.ts` (cuentaPreseleccionada, avisoRubro, exigeReceptor, validarDocumento), `aptitudApi.ts`, `ModalCobro` (aviso de rubro, «Cobrar igual»/«Elegir otra cuenta», bloque receptor), `RubrosCuit.svelte` en Configuración. Stub borrado. Vitest cobro 83/83, svelte-check y eslint limpios, e2e `validacion-cobro` 5/5.
+
+## Ronda 1 de revisión — backend (dev-backend)
+`go vet`, `staticcheck` y `go test ./...` en verde. Pruebas primero: `apertura_cobro_ronda1_test.go`, `tope_receptor_arranque_test.go` (cmd/server) y `TestAdaptador_RubrosHabilitados_IgnoraRubrosDeBaja`.
+Mutantes comprobados a mano: `if guardado.Tope != nil`→`if false` (T1) y `7..8`→`6..9` (T3) ahora fallan; `len != 11`→`< 11` es equivalente (`cuit.Normalizar` rechaza los 12 dígitos con el mismo error). El DNI de 6 o 9 dígitos exige `datos_invalidos` del servicio (si no, lo atajaba el trigger de la base y el mutante sobrevivía).
+
+### Cambio de contrato API (el frontend lo adapta después)
+- `POST /api/caja/ticket/cobrar`: suma `rubros_confirmados: [cuenta_id…]` (cuentas de los tramos digitales) y `rubros_confirmados_c: ["<cuit>"…]` (CUIT emisores de la `C`). `confirmo_rubro` sigue aceptado pero ya no es global: confirma solo las cuentas de los tramos y **nunca la `C`**.
+- `POST …/cobro-qr`, `…/cobro-transferencia`, `…/cobro-point`: suman `rubros_confirmados: [cuenta_id]`; `confirmo_rubro` vale solo para la cuenta que se abre.
+- Errores 409: `rubro_no_habilitado` ahora dice «Esa cuenta no puede facturar…»; **nuevo** `rubro_no_habilitado_c` («Ese CUIT no puede facturar…») cuando el rubro falta en el CUIT de la `C` (efectivo/fiado). La `C` ya tiene salida: reenviar con `rubros_confirmados_c`.
+- Rastro (F1/F2/C5/P2): cada confirmación usada audita `RUBRO_CONFIRMADO` (sin PIN; entidad `venta`; detalle `{venta_id, cuentas:[ids], cuits_c:[cuit]}`, sin documento del cliente). Acción nueva en `pos.Acciones()`. No va en el detalle de `VentaConfirmada` (la venta puede confirmarse mucho después de abrir el cobro y no hay columna para guardarlo sin migración).
+
+### Otros cambios
+- D1: `RubrosHabilitados` filtra `rubro.deleted_at IS NULL`; si todos los rubros del CUIT están de baja vuelve a «factura todo». Sin migración.
+- P1: el receptor se guarda en `EnCurso` solo si algún comprobante llega al tope (`exige`) o el tope está apagado (0, donde es opcional y se aplica); bajo el tope se ignora y no se valida. Ajusté dos fixtures de `apertura_cobro_test.go` (mixto y «fijado no se revalida»): el primer tramo ahora supera el tope, porque antes dependían de que el receptor se guardara bajo el tope.
+- P3 y dinero: `aperturaDeCierre` devuelve error si la cuenta no está en el mapa o si falla `CalcularRecargoCuotas` (antes saltaba rubros o subestimaba el monto).
+- P5: prueba que fija `parteSinPago == 0` en `confirmarIntegrado` (el payload no lleva `cuit_factura` con `C` y QR).
+- Seguridad INFO: `TestMain_CablaTopeReceptor` (AST de `main.go`: una llamada a `ConTopeReceptor` leyendo `ArcaTopeConsumidorFinalCentavos`).
+- Tests existentes tocados por el contrato: helpers `casoTarjetaManual` y `casoEfectivoC` (usan `RubrosConfirmados`/`RubrosConfirmadosC`) y el caso `EfectivoConC` de CP-28 (espera `rubro_no_habilitado_c`).
+- Sin prueba HTTP propia para los campos nuevos (se prueban en el servicio); queda para el revisor de ronda 2.
+
+### Desvíos señalados por «Alcance» (menores)
+Archivos fuera de la tabla del plan: `RubrosCuit.svelte` en lugar de `DatosFiscalesCuit.svelte`; extra `cobroQR.ts`, `ticket.ts`, `CajaPC.svelte`, `aptitudApi.ts`, `fiscalApi.ts`, `pos/dominio/errores.go` y `pos/dominio/factura_manual.go` (códigos de error nuevos). Pendientes de otros agentes: ADR 0041, propuesta 0030, CHANGELOG y líneas de CLAUDE.md.
+
+## Frontend ronda 1 (revisión)
+- F1/F2/C5: `PedidoCobrar`/`PedidoQR`/`PedidoPoint` llevan `rubrosConfirmados` (ids de cuenta) y `rubrosConfirmadosC` (CUIT); ya no existe `confirmoRubro`. La `C` muestra el aviso de rubro («El CUIT … no puede facturar…», «Cobrar igual» / «Elegir otro CUIT») al llegar `rubro_no_habilitado_c`; el CUIT es el elegido en el selector o el único apto.
+- C1 `data-texto-libre` en `docNro`; C2 `receptorForzado` por código `falta_receptor` (store `ticket.codigoError`, y `ultimoCodigoQR` en CajaPC para QR/Point/transferencia); el bloque aparece con aptitud null y pisa un `receptorFijado` viejo (F5).
+- C3 foco al aviso + fila Enter de la ayuda H lo menciona (sin teclas nuevas). C4 la precarga no pisa lo tipeado. C7 `Promise.all`. C8 `doc_tipo` desconocido corta la carga (cobro sigue sin aptitud). C9 trampa de Tab en RubrosCuit.
+- DUDA dinero: `montoDe(tramoEfectivo)` es el monto a cobrar del tramo (neto de vuelto; el recibido va aparte en `recibidoDe`): sin cambio.
+- Sin e2e propio de la `C` con «Cobrar igual» (necesita CUIT con certificado y PV): cubierto por pruebas de backend y Vitest del cuerpo.

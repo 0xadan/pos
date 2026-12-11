@@ -25,6 +25,9 @@
     necesitaCuitFactura,
     TIPOS_DOCUMENTO,
     avisoRubro,
+    avisoRubroC,
+    CODIGO_FALTA_RECEPTOR,
+    CODIGO_RUBRO_C,
     cuentaPreseleccionada,
     exigeReceptor,
     validarDocumento,
@@ -88,6 +91,7 @@
     impresionDefault = 'no_imprimir',
     enviando = false,
     errorExterno = null,
+    codigoErrorExterno = null,
     teclas = {
       billete1000: 'F5',
       billete2000: 'F6',
@@ -124,6 +128,8 @@
     impresionDefault?: ImpresionDefault
     enviando?: boolean
     errorExterno?: string | null
+    /** Código del error del backend (falta_receptor, rubro_no_habilitado_c…): el modal reacciona al código, no al texto. */
+    codigoErrorExterno?: string | null
     teclas?: {
       billete1000: string
       billete2000: string
@@ -212,22 +218,40 @@
 
   const digitales = $derived(tramos.filter((t) => t.medio === 'TRANSFERENCIA' || t.medio === 'QR' || t.medio === 'TARJETA'))
 
-  /** Primer tramo cuya cuenta no es apta y todavía no se confirmó con «Cobrar igual» (RF-54, CP-28). */
-  const avisoPendiente = $derived.by(() => {
-    if (aptitud === null) return null
-    for (const t of digitales) {
-      if (t.cuentaId === null || cuentasConfirmadas.includes(t.cuentaId)) continue
-      const ap = aptitud.cuentas.find((a) => a.id === t.cuentaId)
-      if (ap === undefined || ap.apta) continue
-      const texto = avisoRubro(ap.faltantes, aptitud.rubros)
-      if (texto !== null) return { tramoId: t.id, cuentaId: t.cuentaId, texto }
+  // CUIT de la factura C (efectivo/fiado): el elegido o el único apto (RN-16).
+  let cuitsCConfirmados = $state<string[]>([])
+  const cuitC = $derived(cuitFacturaElegido !== '' ? cuitFacturaElegido : cuitsFacturables.length === 1 ? cuitsFacturables[0].cuit : '')
+
+  /**
+   * Primer aviso de rubro sin confirmar: el de un tramo digital (cuenta no apta, RF-54, CP-28) o, si el backend dijo
+   * `rubro_no_habilitado_c`, el de la C (CUIT sin el rubro, RN-16). `tramoId` null = es el aviso de la C.
+   */
+  const avisoPendiente = $derived.by((): { tramoId: number | null; cuentaId: number | null; texto: string } | null => {
+    if (aptitud !== null) {
+      for (const t of digitales) {
+        if (t.cuentaId === null || cuentasConfirmadas.includes(t.cuentaId)) continue
+        const ap = aptitud.cuentas.find((a) => a.id === t.cuentaId)
+        if (ap === undefined || ap.apta) continue
+        const texto = avisoRubro(ap.faltantes, aptitud.rubros)
+        if (texto !== null) return { tramoId: t.id, cuentaId: t.cuentaId, texto }
+      }
+    }
+    if (codigoErrorExterno === CODIGO_RUBRO_C && facturar && cuitC !== '' && !cuitsCConfirmados.includes(cuitC)) {
+      return { tramoId: null, cuentaId: null, texto: avisoRubroC(cuitC) }
     }
     return null
   })
 
-  const confirmoRubro = $derived(
-    digitales.some((t) => t.cuentaId !== null && cuentasConfirmadas.includes(t.cuentaId) && aptitud?.cuentas.find((a) => a.id === t.cuentaId)?.apta === false),
-  )
+  /** Cuentas de los tramos digitales confirmadas con «Cobrar igual» (solo las que no eran aptas). */
+  const rubrosConfirmados = $derived.by(() => {
+    const ids: number[] = []
+    for (const t of digitales) {
+      if (t.cuentaId === null || ids.includes(t.cuentaId)) continue
+      if (cuentasConfirmadas.includes(t.cuentaId) && aptitud?.cuentas.find((a) => a.id === t.cuentaId)?.apta === false) ids.push(t.cuentaId)
+    }
+    return ids
+  })
+  const rubrosConfirmadosC = $derived(facturar && cuitC !== '' && cuitsCConfirmados.includes(cuitC) ? [cuitC] : [])
 
   // RN-09: el monto del comprobante (con recargo) o la parte C (efectivo + fiado) contra el tope, en centavos.
   const montoComprobante = $derived.by(() => {
@@ -246,8 +270,10 @@
     receptorForzado || (aptitud !== null && exigeReceptor(montoComprobante, aptitud.topeCentavos)),
   )
   const hayComprobante = $derived(digitales.length > 0 || facturar)
+  // Si el backend dijo `falta_receptor` el bloque se muestra aunque la aptitud no haya cargado (offline) o vaya vieja (F5).
   const receptorVisible = $derived(
-    aptitud !== null && aptitud.receptorFijado === null && hayComprobante && (receptorObligatorio || receptorAbierto),
+    receptorForzado ||
+      (aptitud !== null && aptitud.receptorFijado === null && hayComprobante && (receptorObligatorio || receptorAbierto)),
   )
   const resultadoDoc = $derived(validarDocumento(docTipo, docNro))
   const receptorBloquea = $derived(
@@ -259,19 +285,37 @@
   })
   const faltaAlgoFiscal = $derived(avisoPendiente !== null || receptorBloquea)
 
-  // Si el backend pide el documento (p. ej. porque cambió el tope), se muestra el bloque.
+  // Si el backend pide el documento (p. ej. porque cambió el tope), se muestra el bloque (por código, no por texto).
   $effect(() => {
-    const msg = errorLocal ?? errorExterno ?? ''
-    if (/DNI, CUIT o CUIL/.test(msg)) receptorForzado = true
+    if (codigoErrorExterno === CODIGO_FALTA_RECEPTOR) receptorForzado = true
+  })
+
+  // C3: el aviso de rubro toma el foco apenas aparece, así Enter lo activa (teclado y lector no se pelean con él).
+  let avisoVisto = ''
+  $effect(() => {
+    const a = avisoPendiente
+    const clave = a === null ? '' : `${a.tramoId}:${a.cuentaId}:${a.texto}`
+    if (clave !== '' && clave !== avisoVisto) void tick().then(() => enfocar('[data-testid="aviso-rubro"] button'))
+    avisoVisto = clave
   })
 
   function cobrarIgual(): void {
-    if (avisoPendiente !== null) cuentasConfirmadas = [...cuentasConfirmadas, avisoPendiente.cuentaId]
+    const a = avisoPendiente
+    if (a === null) return
+    if (a.cuentaId !== null) cuentasConfirmadas = [...cuentasConfirmadas, a.cuentaId]
+    else if (cuitC !== '') cuitsCConfirmados = [...cuitsCConfirmados, cuitC]
+    errorLocal = null
+    onLimpiarError?.()
   }
 
   function elegirOtraCuenta(): void {
     const a = avisoPendiente
     if (a === null) return
+    if (a.tramoId === null) {
+      // C: otro CUIT del selector (o, si hay uno solo, se cobra igual o se cambia en Configuración).
+      void tick().then(() => enfocar('[data-testid="selector-cuit-factura"]'))
+      return
+    }
     const t = tramos.find((x) => x.id === a.tramoId)
     if (t) {
       t.cuentaId = null
@@ -463,7 +507,8 @@
 
   function aplicarAptitud(a: AptitudCobro): void {
     aptitud = a
-    if (a.receptorPrecargado !== null) {
+    // C4: lo que el cajero ya tipeó no se pisa con la precarga que llega tarde.
+    if (a.receptorPrecargado !== null && docNro.trim() === '') {
       docTipo = a.receptorPrecargado.docTipo
       docNro = a.receptorPrecargado.docNro
       condicionIva = String(a.receptorPrecargado.condicionIva)
@@ -765,7 +810,8 @@
     }
     if (pin !== undefined) pedido.pin = pin
     if (receptorAEnviar !== undefined) pedido.receptor = receptorAEnviar
-    if (confirmoRubro) pedido.confirmoRubro = true
+    if (rubrosConfirmados.length > 0) pedido.rubrosConfirmados = rubrosConfirmados
+    if (rubrosConfirmadosC.length > 0) pedido.rubrosConfirmadosC = rubrosConfirmadosC
     if (pedirCuitFactura) {
       if (cuitFacturaElegido === '') {
         falla('Elegí con qué CUIT se factura.', '[data-testid="selector-cuit-factura"]')
@@ -780,10 +826,10 @@
     }
   }
 
-  function camposFiscales(): { receptor?: ReceptorCobro; confirmoRubro?: boolean } {
+  function camposFiscales(): { receptor?: ReceptorCobro; rubrosConfirmados?: number[] } {
     return {
       ...(receptorAEnviar === undefined ? {} : { receptor: receptorAEnviar }),
-      ...(confirmoRubro ? { confirmoRubro: true } : {}),
+      ...(rubrosConfirmados.length > 0 ? { rubrosConfirmados } : {}),
     }
   }
 
@@ -1812,14 +1858,14 @@
               disabled={enviando}
               onclick={elegirOtraCuenta}
             >
-              Elegir otra cuenta
+              {avisoPendiente.tramoId === null ? 'Elegir otro CUIT' : 'Elegir otra cuenta'}
             </button>
           </div>
         </div>
       {/if}
 
-      {#if aptitud !== null && hayComprobante}
-        {#if aptitud.receptorFijado !== null}
+      {#if (aptitud !== null && hayComprobante) || receptorForzado}
+        {#if aptitud !== null && aptitud.receptorFijado !== null && !receptorForzado}
           <p class="mt-4 rounded-lg bg-slate-100 px-3 py-2 text-base text-slate-800" data-testid="receptor-fijado">
             Cliente identificado: {TIPOS_DOCUMENTO.find((x) => x.tipo === aptitud!.receptorFijado!.docTipo)?.nombre ?? 'Documento'}
             {aptitud.receptorFijado.docNro}
@@ -1860,6 +1906,7 @@
                   inputmode="numeric"
                   autocomplete="off"
                   spellcheck="false"
+                  data-texto-libre="true"
                   disabled={enviando}
                   bind:value={docNro}
                 />
@@ -1871,7 +1918,7 @@
                   disabled={enviando}
                   bind:value={condicionIva}
                 >
-                  {#each aptitud.condiciones.length > 0 ? aptitud.condiciones : [{ id: 5, descripcion: 'Consumidor Final' }] as c (c.id)}
+                  {#each aptitud !== null && aptitud.condiciones.length > 0 ? aptitud.condiciones : [{ id: 5, descripcion: 'Consumidor Final' }] as c (c.id)}
                     <option value={String(c.id)}>{c.descripcion}</option>
                   {/each}
                 </select>

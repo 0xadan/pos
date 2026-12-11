@@ -2,6 +2,7 @@ package http
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 
 	"pos/backend/internal/pos/dominio"
@@ -30,9 +31,13 @@ type cobrarEntrada struct {
 	Imprimir *bool               `json:"imprimir"`
 	PIN      *registro.Secreto   `json:"pin"`
 	// CUITFactura es el CUIT de la factura C de la parte efectivo/fiado (T-PC3-04, RN-16).
-	CUITFactura   string           `json:"cuit_factura"`
-	Receptor      *receptorEntrada `json:"receptor"`
-	ConfirmoRubro bool             `json:"confirmo_rubro"`
+	CUITFactura string           `json:"cuit_factura"`
+	Receptor    *receptorEntrada `json:"receptor"`
+	// RubrosConfirmados: ids de cuenta de los tramos digitales cuyo rubro faltante el cajero confirmó; RubrosConfirmadosC:
+	// CUIT emisores de la C confirmados. ConfirmoRubro (anterior) vale solo para las cuentas de los tramos, nunca para la C.
+	RubrosConfirmados  []int64  `json:"rubros_confirmados"`
+	RubrosConfirmadosC []string `json:"rubros_confirmados_c"`
+	ConfirmoRubro      bool     `json:"confirmo_rubro"`
 }
 
 type pagoSalida struct {
@@ -132,14 +137,23 @@ func (m *manejador) cobrar(w http.ResponseWriter, r *http.Request) {
 		pin = *e.PIN
 	}
 
+	confirmadas := slices.Clone(e.RubrosConfirmados)
+	if e.ConfirmoRubro {
+		for _, tr := range tramos {
+			if tr.CuentaCobroID != nil {
+				confirmadas = append(confirmadas, *tr.CuentaCobroID)
+			}
+		}
+	}
 	res, err := m.svc.CobrarTicket(r.Context(), servicio.CobrarPedido{
 		Tramos:   tramos,
 		Imprimir: e.Imprimir,
 		PIN:      pin,
 
-		CUITFactura:   strings.TrimSpace(e.CUITFactura),
-		Receptor:      e.Receptor.aPedido(),
-		ConfirmoRubro: e.ConfirmoRubro,
+		CUITFactura:        strings.TrimSpace(e.CUITFactura),
+		Receptor:           e.Receptor.aPedido(),
+		RubrosConfirmados:  confirmadas,
+		RubrosConfirmadosC: e.RubrosConfirmadosC,
 	})
 	if err != nil {
 		m.responderFallo(w, r, err)

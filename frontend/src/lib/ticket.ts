@@ -169,7 +169,10 @@ export interface PedidoCobrar {
   cuitFactura?: string
   /** T-PC3-05: receptor de la factura (obligatorio desde el tope, RN-09) y confirmación de rubro (RF-54). */
   receptor?: ReceptorCobro
-  confirmoRubro?: boolean
+  /** Cuentas (ids) de los tramos digitales cuyo rubro faltante se confirmó con «Cobrar igual». */
+  rubrosConfirmados?: number[]
+  /** CUIT de la C (efectivo/fiado) cuyo rubro faltante se confirmó. */
+  rubrosConfirmadosC?: string[]
 }
 
 export interface CuitFacturable {
@@ -687,10 +690,12 @@ export function crearClienteTicket(api: Api): ClienteTicketCompleto {
         pin?: string
         cuit_factura?: string
         receptor?: ReceptorJSON
-        confirmo_rubro?: boolean
+        rubros_confirmados?: number[]
+        rubros_confirmados_c?: string[]
       } = { pagos: pagosJSON }
       if (p.receptor !== undefined) cuerpo.receptor = receptorAJSON(p.receptor)
-      if (p.confirmoRubro === true) cuerpo.confirmo_rubro = true
+      if (p.rubrosConfirmados !== undefined && p.rubrosConfirmados.length > 0) cuerpo.rubros_confirmados = p.rubrosConfirmados
+      if (p.rubrosConfirmadosC !== undefined && p.rubrosConfirmadosC.length > 0) cuerpo.rubros_confirmados_c = p.rubrosConfirmadosC
       if (p.cuitFactura !== undefined && p.cuitFactura !== '') cuerpo.cuit_factura = p.cuitFactura
       if (p.imprimir !== undefined) cuerpo.imprimir = p.imprimir
       if (p.pin !== undefined) cuerpo.pin = p.pin

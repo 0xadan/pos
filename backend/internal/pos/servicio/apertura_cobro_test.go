@@ -238,8 +238,12 @@ func casoTarjetaManual(t *testing.T, rubro string, precio int64) *casoApertura {
 	e.productoDeRubro(rubro, "Prueba", precio, codApert)
 	c.venta = e.escanear(codApert, 1).ID
 	c.abrir = func(rec *servicio.ReceptorPedido, confirmo bool) error {
-		_, err := e.pos.CobrarTicket(conCaja(t), servicio.CobrarPedido{Receptor: rec, ConfirmoRubro: confirmo,
-			Tramos: []dominio.TramoCobro{e.tarjetaManual(precio, 1, 0)}})
+		tr := e.tarjetaManual(precio, 1, 0)
+		p := servicio.CobrarPedido{Receptor: rec, Tramos: []dominio.TramoCobro{tr}}
+		if confirmo {
+			p.RubrosConfirmados = []int64{*tr.CuentaCobroID}
+		}
+		_, err := e.pos.CobrarTicket(conCaja(t), p)
 		return err
 	}
 	return c
@@ -256,7 +260,10 @@ func casoEfectivoC(t *testing.T, rubro string, precio int64) *casoApertura {
 	}
 	c.abrir = func(rec *servicio.ReceptorPedido, confirmo bool) error {
 		p := e.efectivoExacto(precio)
-		p.Receptor, p.ConfirmoRubro = rec, confirmo
+		p.Receptor = rec
+		if confirmo {
+			p.RubrosConfirmadosC = []string{cuitPruebaA}
+		}
 		_, err := e.pos.CobrarTicket(conCaja(t), p)
 		return err
 	}
@@ -276,8 +283,12 @@ func TestAperturaCobro_CP28_RubroNoHabilitado(t *testing.T) {
 			t.Run("sin confirmar: error y nada se crea", func(t *testing.T) {
 				c := m.nuevo(t, "Fiambrería", 495_000)
 				c.fis.fijarRubros(c.e.rubroID("Almacén"))
-				if got := codigoPos(c.abrir(nil, false)); got != "rubro_no_habilitado" {
-					t.Fatalf("error = %q; quiero rubro_no_habilitado", got)
+				quiero := "rubro_no_habilitado"
+				if m.nombre == "EfectivoConC" {
+					quiero = "rubro_no_habilitado_c" // la C avisa por CUIT, no por cuenta (F1)
+				}
+				if got := codigoPos(c.abrir(nil, false)); got != quiero {
+					t.Fatalf("error = %q; quiero %s", got, quiero)
 				}
 				c.e.quieroNada(c.venta)
 				if n := c.mp(); n != 0 {
@@ -390,9 +401,9 @@ func TestAperturaCobro_CondicionFijadaFueraDeCache(t *testing.T) {
 		e := nuevoEntornoTransf(t)
 		fis, _ := cablear(e.entornoCobro)
 		fis.fijarConds(5, 6)
-		e.productoDeRubro("Almacén", "Prueba", 1_100_000_000, codApert)
+		e.productoDeRubro("Almacén", "Prueba", 2_100_000_000, codApert)
 		v := e.escanear(codApert, 1)
-		e.iniciarQRRec(e.cuenta, 100_000_000, cuit6())
+		e.iniciarQRRec(e.cuenta, 1_000_000_000, cuit6()) // sobre el tope: el receptor queda guardado (P1)
 		e.aprobarTramo("PAY-A")
 		e.mp.fijar(func() { e.mp.status = "created" })
 		fis.fijarConds(5) // la 6 sale de la caché
@@ -588,9 +599,13 @@ func TestAperturaCobro_Reabrir(t *testing.T) {
 		t.Helper()
 		e := nuevoEntornoTransf(t)
 		cablear(e.entornoCobro)
-		e.productoDeRubro("Almacén", "Prueba", 1_100_000_000, codApert)
+		e.productoDeRubro("Almacén", "Prueba", 2_100_000_000, codApert)
 		v := e.escanear(codApert, 1)
-		e.iniciarQRRec(e.cuenta, 100_000_000, primero)
+		primerMonto := int64(1_000_000_000) // sobre el tope: el receptor queda guardado (P1)
+		if primero == nil {
+			primerMonto = 100_000_000 // sin receptor, el primer tramo tiene que quedar bajo el tope
+		}
+		e.iniciarQRRec(e.cuenta, primerMonto, primero)
 		e.aprobarTramo("PAY-A")
 		e.mp.fijar(func() { e.mp.status = "created" })
 		return e, v

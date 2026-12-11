@@ -121,6 +121,8 @@ test('validacionCobro_CP28: sin cuenta apta no preselecciona; la no apta avisa y
     await cuenta.selectOption(String(cuentaA))
     const aviso = page.getByTestId('aviso-rubro')
     await expect(aviso).toBeVisible()
+    // C3: el foco pasa solo al aviso, así Enter lo activa.
+    await expect(aviso.getByRole('button', { name: 'Cobrar igual' })).toBeFocused()
     await expect(aviso).toContainText('Fiambrería')
     const igual = aviso.getByRole('button', { name: 'Cobrar igual' })
     const otra = aviso.getByRole('button', { name: 'Elegir otra cuenta' })
@@ -196,6 +198,50 @@ test('validacionCobro_CP08: el tope exige documento y condición; debajo no los 
     await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$10.000.000', { timeout: 20_000 })
     await expect(dialogo(page)).toHaveCount(0)
   } finally {
+    await limpiarTicketSiExiste(page)
+    await bajaCuenta(page, cuentaB)
+  }
+})
+
+// RN-09 CP-37 C1: una ráfaga del lector con el cursor en «Número de documento» no carga un EAN como DNI.
+test('validacionCobro_C1: el lector no carga un código de barras en el documento', async ({ page }) => {
+  test.setTimeout(60_000)
+  await preparar(page)
+  const cuentaB = await crearCuentaTransferencia(page, CUIT_B, 'Cuenta B doc lector')
+  try {
+    await abrirTransferencia(page, EAN_TOPE, '$10.000.000')
+    const doc = dialogo(page).getByTestId('bloque-receptor').getByLabel('Número de documento')
+    await doc.focus()
+    const antes = await tonosError(page)
+    await page.waitForTimeout(120)
+    await escanearConLector(page, EAN_QUESO)
+    await expect(doc).not.toHaveValue(EAN_QUESO)
+    await expect(doc).toHaveValue('')
+    await expect.poll(() => tonosError(page)).toBeGreaterThan(antes)
+  } finally {
+    await limpiarTicketSiExiste(page)
+    await bajaCuenta(page, cuentaB)
+  }
+})
+
+// RN-09 C2: sin aptitud (offline o falla) el backend manda `falta_receptor` y el bloque aparece igual; el cobro sigue.
+test('validacionCobro_C2: sin aptitud, falta_receptor muestra el bloque del receptor y deja cobrar', async ({ page }) => {
+  test.setTimeout(60_000)
+  await preparar(page)
+  const cuentaB = await crearCuentaTransferencia(page, CUIT_B, 'Cuenta B sin aptitud')
+  try {
+    await page.route('**/api/caja/ticket/aptitud-cobro', (r) => r.fulfill({ status: 500, body: '{}' }))
+    await abrirTransferencia(page, EAN_TOPE, '$10.000.000')
+    await expect(dialogo(page).getByLabel('Cuenta de cobro')).toHaveValue(String(cuentaB))
+    await expect(dialogo(page).getByTestId('bloque-receptor')).toHaveCount(0)
+    await page.getByTestId('boton-confirmar-cobro').click()
+    const bloque = dialogo(page).getByTestId('bloque-receptor')
+    await expect(bloque).toBeVisible()
+    await bloque.getByLabel('Número de documento').fill('12345678')
+    await page.getByTestId('boton-confirmar-cobro').click()
+    await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$10.000.000', { timeout: 20_000 })
+  } finally {
+    await page.unroute('**/api/caja/ticket/aptitud-cobro')
     await limpiarTicketSiExiste(page)
     await bajaCuenta(page, cuentaB)
   }

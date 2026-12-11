@@ -74,6 +74,24 @@
   }
 
   function alTeclear(ev: KeyboardEvent): void {
+    if (ev.key === 'Tab' && dialogo !== undefined) {
+      // Trampa de foco: Tab no sale del diálogo.
+      const foco = [...dialogo.querySelectorAll<HTMLElement>('button, input, select, [tabindex]:not([tabindex="-1"])')].filter(
+        (e) => !(e as HTMLButtonElement).disabled,
+      )
+      if (foco.length > 0) {
+        const primero = foco[0]
+        const ultimo = foco[foco.length - 1]
+        const actual = document.activeElement
+        if (ev.shiftKey && (actual === primero || actual === dialogo)) {
+          ev.preventDefault()
+          ultimo.focus()
+        } else if (!ev.shiftKey && actual === ultimo) {
+          ev.preventDefault()
+          primero.focus()
+        }
+      }
+    }
     if (ev.key === 'Escape' && !ocupado) {
       ev.preventDefault()
       onCerrar()

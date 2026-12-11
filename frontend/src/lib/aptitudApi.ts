@@ -18,22 +18,24 @@ interface AptitudJSON {
 }
 
 function receptor(r: ReceptorJSON | null): ReceptorCobro | null {
-  if (r === null || (r.doc_tipo !== 80 && r.doc_tipo !== 86 && r.doc_tipo !== 96)) return null
+  if (r === null) return null
+  // Un tipo que no conocemos no se descarta en silencio: se corta y el cobro sigue sin aptitud (el backend valida igual).
+  if (r.doc_tipo !== 80 && r.doc_tipo !== 86 && r.doc_tipo !== 96) throw new Error(`doc_tipo desconocido: ${r.doc_tipo}`)
   return { docTipo: r.doc_tipo, docNro: r.doc_nro, condicionIva: r.condicion_iva }
 }
 
 export function crearClienteAptitud(api: Api): { cargar(): Promise<AptitudCobro> } {
   return {
     async cargar() {
-      const r = await api.pedir<AptitudJSON>('GET', '/api/caja/ticket/aptitud-cobro')
-      let rubros: Array<{ id: number; nombre: string }> = []
-      try {
-        const x = await api.pedir<unknown>('GET', '/api/rubros')
-        const lista = Array.isArray(x) ? x : ((x as { rubros?: unknown }).rubros ?? [])
-        rubros = (lista as Array<{ id: number; nombre: string }>).map((y) => ({ id: y.id, nombre: y.nombre }))
-      } catch {
+      const nombres = api
+        .pedir<unknown>('GET', '/api/rubros')
+        .then((x) => {
+          const lista = Array.isArray(x) ? x : ((x as { rubros?: unknown }).rubros ?? [])
+          return (lista as Array<{ id: number; nombre: string }>).map((y) => ({ id: y.id, nombre: y.nombre }))
+        })
         // Sin nombres, el aviso muestra «rubro N»: no frena el cobro.
-      }
+        .catch(() => [] as Array<{ id: number; nombre: string }>)
+      const [r, rubros] = await Promise.all([api.pedir<AptitudJSON>('GET', '/api/caja/ticket/aptitud-cobro'), nombres])
       return {
         topeCentavos: r.tope_centavos,
         rubrosTicket: r.rubros_ticket ?? [],

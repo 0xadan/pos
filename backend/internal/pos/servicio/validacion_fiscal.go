@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"pos/backend/internal/pos/dominio"
+	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/cuit"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
@@ -34,15 +35,32 @@ func (s *Servicio) ConTopeReceptor(tope func() dinero.Centavos) *Servicio {
 
 // comprobanteApertura es un comprobante que va a generar el cobro: CUIT emisor y monto (con recargo en tarjeta).
 type comprobanteApertura struct {
-	CUIT  string
-	Monto dinero.Centavos
+	CUIT     string
+	Monto    dinero.Centavos
+	CuentaID int64 // cuenta que cobra el tramo digital; 0 = la C del efectivo/fiado (se identifica por CUIT)
 }
 
 // aperturaFiscal es lo que se valida al abrir el cobro.
 type aperturaFiscal struct {
-	Comprobantes  []comprobanteApertura
-	Receptor      *ReceptorPedido
-	ConfirmoRubro bool
+	Comprobantes []comprobanteApertura
+	Receptor     *ReceptorPedido
+	// ConfirmadasCuentas y ConfirmadosC: confirmaciones de rubro del cajero, solo para esas cuentas y esos CUIT de la C
+	// (F2, C5): una confirmación nunca vale para otro comprobante.
+	ConfirmadasCuentas []int64
+	ConfirmadosC       []string
+}
+
+// confirmacionRubro es una confirmación de rubro que se usó (rastro de auditoría, sin datos del cliente).
+type confirmacionRubro struct {
+	CuentaID int64
+	CUIT     string
+}
+
+// detalleRubroConfirmado es el detalle de auditoría RUBRO_CONFIRMADO: ids y CUIT del emisor, nunca el documento del cliente.
+type detalleRubroConfirmado struct {
+	VentaID int64    `json:"venta_id"`
+	Cuentas []int64  `json:"cuentas"`
+	CuitsC  []string `json:"cuits_c,omitempty"`
 }
 
 // decisionApertura es lo que hay que guardar en la venta si la validación pasó.
@@ -50,6 +68,7 @@ type decisionApertura struct {
 	tope          *int64          // a congelar (nil = ya estaba congelado o nada que hacer)
 	receptor      *ReceptorPedido // receptor resultante
 	escribirRecep bool
+	confirmadas   []confirmacionRubro // confirmaciones de rubro que hicieron falta
 }
 
 // evaluarApertura valida rubros, tope y receptor sin escribir. Sin política de facturación o sin comprobantes no hace nada
@@ -62,8 +81,10 @@ func (s *Servicio) evaluarApertura(ctx context.Context, q db.Ejecutor, v *domini
 	if err != nil {
 		return decisionApertura{}, err
 	}
-	// 2. Rubros del ticket contra los del CUIT de cada comprobante (dec. 1-4).
-	if !a.ConfirmoRubro && s.cuitsFact != nil {
+	// 2. Rubros del ticket contra los del CUIT de cada comprobante (dec. 1-4). La confirmación del cajero vale solo para
+	// la cuenta (o el CUIT de la C) que nombra.
+	var d decisionApertura
+	if s.cuitsFact != nil {
 		rubros := rubrosDelTicket(v)
 		for _, c := range a.Comprobantes {
 			habilitados, err := s.cuitsFact.RubrosHabilitados(ctx, q, c.CUIT)
@@ -74,14 +95,23 @@ func (s *Servicio) evaluarApertura(ctx context.Context, q db.Ejecutor, v *domini
 				continue // sin filas: factura todo (dec. 2)
 			}
 			for _, r := range rubros {
-				if !slices.Contains(habilitados, r) {
+				if slices.Contains(habilitados, r) {
+					continue
+				}
+				switch {
+				case c.CuentaID != 0 && slices.Contains(a.ConfirmadasCuentas, c.CuentaID):
+				case c.CuentaID == 0 && slices.Contains(a.ConfirmadosC, c.CUIT):
+				case c.CuentaID == 0:
+					return decisionApertura{}, dominio.ErrRubroNoHabilitadoC
+				default:
 					return decisionApertura{}, dominio.ErrRubroNoHabilitado
 				}
+				d.confirmadas = append(d.confirmadas, confirmacionRubro{CuentaID: c.CuentaID, CUIT: c.CUIT})
+				break // un comprobante confirmado una vez, aunque falten varios rubros
 			}
 		}
 	}
 	// 3. Tope congelado: el de la venta si ya está, si no el vigente (dec. 12).
-	var d decisionApertura
 	tope := int64(0)
 	if guardado.Tope != nil {
 		tope = *guardado.Tope
@@ -95,16 +125,18 @@ func (s *Servicio) evaluarApertura(ctx context.Context, q db.Ejecutor, v *domini
 	for _, c := range a.Comprobantes {
 		exige = exige || (tope > 0 && int64(c.Monto) >= tope)
 	}
-	// 4. Receptor efectivo (dec. 11): en EnCurso el nuevo pisa; sin nuevo, el guardado se conserva solo si hace falta
-	// (si no, se borra). En EsperandoPago NULL→valor, el mismo se reutiliza y uno distinto se rechaza.
-	efectivo := a.Receptor
-	nuevoAValidar := a.Receptor
+	// 4. Receptor efectivo (dec. 11, P1): en EnCurso el nuevo pisa y se guarda solo si hace falta (exige, o tope apagado
+	// donde el receptor es opcional); sin nuevo, el guardado se conserva solo si hace falta (si no, se borra). En
+	// EsperandoPago NULL→valor, el mismo se reutiliza y uno distinto se rechaza.
+	var efectivo, nuevoAValidar *ReceptorPedido
 	switch {
 	case v.Estado == dominio.VentaEsperandoPago && guardado.Receptor != nil:
 		if a.Receptor != nil && *a.Receptor != *guardado.Receptor {
 			return decisionApertura{}, dominio.ErrReceptorFijado
 		}
-		efectivo, nuevoAValidar = guardado.Receptor, nil // el fijado no se revalida (dec. 19)
+		efectivo = guardado.Receptor // el fijado no se revalida (dec. 19)
+	case a.Receptor != nil && (exige || tope == 0):
+		efectivo, nuevoAValidar = a.Receptor, a.Receptor
 	case a.Receptor == nil && exige:
 		efectivo = guardado.Receptor
 	}
@@ -134,10 +166,35 @@ func (s *Servicio) validarYGuardarApertura(ctx context.Context, tx db.Ejecutor, 
 	if err != nil {
 		return err
 	}
-	if d.tope == nil && !d.escribirRecep {
+	if d.tope != nil || d.escribirRecep {
+		if err := s.repo.GuardarReceptorVenta(ctx, tx, v.ID, d.escribirRecep, d.receptor, d.tope); err != nil {
+			return err
+		}
+	}
+	return s.auditarRubrosConfirmados(ctx, tx, v, d.confirmadas)
+}
+
+// auditarRubrosConfirmados deja rastro (RN-21, sin PIN) de que el cajero cobró igual con un CUIT sin el rubro del ticket.
+func (s *Servicio) auditarRubrosConfirmados(ctx context.Context, tx db.Ejecutor, v *dominio.Venta, cs []confirmacionRubro) error {
+	if len(cs) == 0 || s.aud == nil {
 		return nil
 	}
-	return s.repo.GuardarReceptorVenta(ctx, tx, v.ID, d.escribirRecep, d.receptor, d.tope)
+	disp, err := dispositivoDe(ctx)
+	if err != nil {
+		return err
+	}
+	det := detalleRubroConfirmado{VentaID: v.ID, Cuentas: []int64{}}
+	for _, c := range cs {
+		if c.CuentaID != 0 {
+			det.Cuentas = append(det.Cuentas, c.CuentaID)
+		} else {
+			det.CuitsC = append(det.CuitsC, c.CUIT)
+		}
+	}
+	entID := v.ID
+	_, err = s.aud.Registrar(ctx, tx, auditoria.Entrada{UsuarioID: v.UsuarioID, DispositivoID: disp.ID, Accion: AccionRubroConfirmado,
+		Entidad: entidadVenta, EntidadID: &entID, Detalle: det})
+	return err
 }
 
 func mismoReceptor(a, b *ReceptorPedido) bool {
@@ -214,33 +271,40 @@ func (s *Servicio) aperturaIntegrada(ctx context.Context, tx db.Ejecutor, v *dom
 	if !ok {
 		return dominio.DatosInvalidos("Esa cuenta de cobro no existe.")
 	}
-	return s.validarYGuardarApertura(ctx, tx, v, aperturaFiscal{
-		Comprobantes:  []comprobanteApertura{{CUIT: cuenta.CUIT, Monto: monto}},
-		Receptor:      receptor,
-		ConfirmoRubro: confirmoRubro,
-	})
+	a := aperturaFiscal{Comprobantes: []comprobanteApertura{{CUIT: cuenta.CUIT, Monto: monto, CuentaID: cuentaID}}, Receptor: receptor}
+	if confirmoRubro {
+		a.ConfirmadasCuentas = []int64{cuentaID}
+	}
+	return s.validarYGuardarApertura(ctx, tx, v, a)
 }
 
 // aperturaDeCierre arma lo que genera el cierre de CobrarTicket: un comprobante por tramo digital (con el recargo de
-// la tarjeta, RN-04) y, con C, uno por el efectivo neto de vuelto más el fiado (dec. 5).
-func (s *Servicio) aperturaDeCierre(res dominio.ResumenCobro, cuentas map[int64]dominio.CuentaCobro, cuitC string, p CobrarPedido) aperturaFiscal {
-	a := aperturaFiscal{Receptor: p.Receptor, ConfirmoRubro: p.ConfirmoRubro}
+// la tarjeta, RN-04) y, con C, uno por el efectivo neto de vuelto más el fiado (dec. 5). Una cuenta que no está en el
+// mapa o un recargo inválido cortan con error: nunca se saltea la validación (P3).
+func (s *Servicio) aperturaDeCierre(res dominio.ResumenCobro, cuentas map[int64]dominio.CuentaCobro, cuitC string, p CobrarPedido) (aperturaFiscal, error) {
+	a := aperturaFiscal{Receptor: p.Receptor, ConfirmadasCuentas: p.RubrosConfirmados, ConfirmadosC: p.RubrosConfirmadosC}
 	for _, tr := range res.Tramos {
 		if tr.CuentaCobroID == nil || (tr.Medio != dominio.MedioTransferencia && tr.Medio != dominio.MedioQR && tr.Medio != dominio.MedioTarjeta) {
 			continue
 		}
+		cuenta, ok := cuentas[*tr.CuentaCobroID]
+		if !ok {
+			return aperturaFiscal{}, dominio.DatosInvalidos("Esa cuenta de cobro no existe.")
+		}
 		monto := tr.MontoCentavos
 		if tr.Medio == dominio.MedioTarjeta {
-			if rec, err := dominio.CalcularRecargoCuotas(tr.MontoCentavos, tr.RecargoPB); err == nil {
-				monto += rec
+			rec, err := dominio.CalcularRecargoCuotas(tr.MontoCentavos, tr.RecargoPB)
+			if err != nil {
+				return aperturaFiscal{}, err
 			}
+			monto += rec
 		}
-		a.Comprobantes = append(a.Comprobantes, comprobanteApertura{CUIT: cuentas[*tr.CuentaCobroID].CUIT, Monto: monto})
+		a.Comprobantes = append(a.Comprobantes, comprobanteApertura{CUIT: cuenta.CUIT, Monto: monto, CuentaID: *tr.CuentaCobroID})
 	}
 	if cuitC != "" {
 		a.Comprobantes = append(a.Comprobantes, comprobanteApertura{CUIT: cuitC, Monto: res.EfectivoCentavos + res.FiadoCentavos})
 	}
-	return a
+	return a, nil
 }
 
 // topeCongelado devuelve el tope guardado en la venta para el evento (nil = nunca se congeló: evento sin el campo).

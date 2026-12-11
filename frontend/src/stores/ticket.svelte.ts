@@ -42,6 +42,8 @@ export interface EstadoTicketDatos {
   codigoInexistente: string | null
   aviso: string | null
   error: string | null
+  /** Código del último error de cobro (p. ej. falta_receptor); el modal reacciona al código, no al texto. */
+  codigoError: string | null
   /** CUIT listos para facturar (respuesta de la tecla C, T-PC3-04). */
   cuitsFactura: CuitFacturable[]
 }
@@ -99,6 +101,7 @@ export function crearEstadoTicket(
     codigoInexistente: null,
     aviso: null,
     error: null,
+    codigoError: null,
     cuitsFactura: [],
   })
 
@@ -116,6 +119,7 @@ export function crearEstadoTicket(
     estado.codigoInexistente = null
     estado.aviso = null
     estado.error = null
+    estado.codigoError = null
   }
 
   function limpiar(): void {
@@ -190,6 +194,7 @@ export function crearEstadoTicket(
       estado.multiplicador = 1
       estado.codigoInexistente = null
       estado.error = null
+      estado.codigoError = null
     },
 
     cerrarAviso() {
@@ -514,6 +519,7 @@ export function crearEstadoTicket(
       if (estado.enviando || !cliente.cobrar) return null
       estado.enviando = true
       estado.error = null
+      estado.codigoError = null
       estado.aviso = null
       try {
         const res = await cliente.cobrar(p)
@@ -529,6 +535,7 @@ export function crearEstadoTicket(
       } catch (e) {
         audio.error()
         estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+        estado.codigoError = e instanceof ErrorApi ? e.codigo : null
         return null
       } finally {
         estado.enviando = false

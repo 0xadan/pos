@@ -76,3 +76,31 @@ func TestAdaptador_RubrosHabilitados(t *testing.T) {
 		t.Fatalf("rubros = %v; quiero [1 2]", got)
 	}
 }
+
+// D1 (ronda 1 de revisión): un rubro dado de baja deja su fila en cuit_rubro pero no habilita nada; si era el único,
+// el CUIT vuelve a «sin rubros cargados» (factura todo) en vez de no facturar nada.
+func TestAdaptador_RubrosHabilitados_IgnoraRubrosDeBaja(t *testing.T) {
+	e := fiscaltest.Nuevo(t)
+	e.Sembrar(fiscaltest.CuitA, true)
+	ad := posfiscal.Nuevo(e.Svc)
+	leer := func() []int64 {
+		var got []int64
+		if err := e.Base.EnLectura(e.Ctx, func(q db.Ejecutor) (err error) {
+			got, err = ad.RubrosHabilitados(e.Ctx, q, fiscaltest.CuitA)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	e.SQL(`INSERT INTO cuit_rubro (cuit, rubro_id, created_at) VALUES (?, 1, '2026-12-11T15:00:00.000Z'), (?, 2, '2026-12-11T15:00:00.000Z')`,
+		fiscaltest.CuitA, fiscaltest.CuitA)
+	e.SQL(`UPDATE rubro SET deleted_at = '2026-12-11T16:00:00.000Z' WHERE id = 2`)
+	if got := leer(); !slices.Equal(got, []int64{1}) {
+		t.Fatalf("rubros = %v; quiero [1] (el 2 está de baja)", got)
+	}
+	e.SQL(`UPDATE rubro SET deleted_at = '2026-12-11T16:00:00.000Z' WHERE id = 1`)
+	if got := leer(); len(got) != 0 {
+		t.Fatalf("rubros = %v; quiero vacío (todos de baja = sin rubros cargados)", got)
+	}
+}

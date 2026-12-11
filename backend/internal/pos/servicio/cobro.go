@@ -23,9 +23,12 @@ type CobrarPedido struct {
 	PIN      registro.Secreto
 	// CUITFactura es el CUIT elegido para facturar la parte efectivo/fiado con C (T-PC3-04, RN-16).
 	CUITFactura string
-	// Receptor y ConfirmoRubro: validación al abrir el cobro (T-PC3-05, RN-09, RF-54).
-	Receptor      *ReceptorPedido
-	ConfirmoRubro bool
+	// Receptor y confirmaciones de rubro: validación al abrir el cobro (T-PC3-05, RN-09, RF-54, RN-16). La confirmación
+	// vale solo para lo que nombra: RubrosConfirmados son ids de cuenta de los tramos digitales y RubrosConfirmadosC los
+	// CUIT emisores de la C (parte efectivo/fiado).
+	Receptor           *ReceptorPedido
+	RubrosConfirmados  []int64
+	RubrosConfirmadosC []string
 }
 
 // ResultadoCobro devuelve la venta confirmada, pagos creados, vuelto, recargo
@@ -203,7 +206,11 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 			return err
 		}
 		// Validación fiscal antes de cobrar con la terminal (T-PC3-05): acá solo se evalúa, se guarda dentro de la tx.
-		if _, err := s.evaluarApertura(ctx, q, v, s.aperturaDeCierre(resPre, cuentas, cuitC, p)); err != nil {
+		apPre, err := s.aperturaDeCierre(resPre, cuentas, cuitC, p)
+		if err != nil {
+			return err
+		}
+		if _, err := s.evaluarApertura(ctx, q, v, apPre); err != nil {
 			return err
 		}
 		if resPre.IncluyeFiado && !clienteActivo {
@@ -320,7 +327,11 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 		if res.SuperaLimiteFiado && autorizadoPor == nil {
 			return dominio.ErrPINRequerido
 		}
-		if err := s.validarYGuardarApertura(ctx, tx, v, s.aperturaDeCierre(res, cuentas, cuitFactura, p)); err != nil {
+		apertura, err := s.aperturaDeCierre(res, cuentas, cuitFactura, p)
+		if err != nil {
+			return err
+		}
+		if err := s.validarYGuardarApertura(ctx, tx, v, apertura); err != nil {
 			return err
 		}
 
