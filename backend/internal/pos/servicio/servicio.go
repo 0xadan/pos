@@ -34,6 +34,7 @@ const (
 	AccionPagoQRSinVenta       = "PAGO_QR_SIN_VENTA"
 	AccionPagoQRNoCoincide     = "PAGO_QR_NO_COINCIDE"
 	AccionCobroQRSinConfirmar  = "COBRO_QR_SIN_CONFIRMAR"
+	AccionVinculoCobroFallido  = "VINCULO_COBRO_FALLIDO"
 )
 
 // Acciones devuelve el catálogo de acciones de auditoría del módulo pos.
@@ -52,6 +53,7 @@ func Acciones() []string {
 		AccionPagoQRSinVenta,
 		AccionPagoQRNoCoincide,
 		AccionCobroQRSinConfirmar,
+		AccionVinculoCobroFallido,
 	}
 }
 

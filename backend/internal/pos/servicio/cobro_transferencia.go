@@ -286,10 +286,11 @@ func (s *Servicio) confirmarTransferencia(ctx context.Context, i *IntentoQR, pag
 		guardado   string
 		confirmada bool
 		parcial    bool
+		aRevisar   bool
 		restante   dinero.Centavos
 	)
 	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
-		yaUsado, guardado, confirmada, parcial, restante = false, "", false, false, 0
+		yaUsado, guardado, confirmada, parcial, restante, aRevisar = false, "", false, false, 0, false
 		v, err := s.repo.LeerVentaPorID(ctx, tx, i.VentaID)
 		if err != nil {
 			return err
@@ -331,7 +332,19 @@ func (s *Servicio) confirmarTransferencia(ctx context.Context, i *IntentoQR, pag
 		case cubierto < v.TotalFinalCentavos:
 			parcial, restante = true, v.TotalFinalCentavos-cubierto
 		default:
-			return errSinCobroQR
+			// La venta ya no admite este monto: no se cobra ni se repite el error. Queda a revisar,
+			// auditado una sola vez, igual que un pago que no coincide (RN-23, ADR 0035).
+			aRevisar = true
+			nueva.Status, nueva.PagoID, nueva.IDExterno = "", "", ""
+			nueva.Revisar = true
+			nueva.Motivo = "La venta ya no esperaba este cobro. Revisalo en Mercado Pago."
+			if err := s.auditarQRMotivo(ctx, tx, AccionPagoQRNoCoincide, v, *i, r.Candidatas[elegida].MontoCentavos, idExterno, "cubierto_supera_total"); err != nil {
+				return err
+			}
+			if guardado, err = nueva.texto(); err != nil {
+				return err
+			}
+			return s.qr.CambiarIntento(ctx, tx, i.ID, i.Estado, intentoTimeout, "", guardado)
 		}
 		if guardado, err = nueva.texto(); err != nil {
 			return err
@@ -345,6 +358,11 @@ func (s *Servicio) confirmarTransferencia(ctx context.Context, i *IntentoQR, pag
 	if yaUsado {
 		s.publicarQR(*i)
 		return errTransfYaUsada
+	}
+	if aRevisar {
+		i.Estado = intentoTimeout
+		s.publicarQR(*i)
+		return nil
 	}
 	i.Estado = intentoAprobado
 	if parcial {

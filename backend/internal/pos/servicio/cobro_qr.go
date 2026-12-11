@@ -34,6 +34,9 @@ const (
 const (
 	// fallosSinConexion consultas seguidas sin respuesta habilitan Manual.
 	fallosSinConexion = 3
+	// TopeCancelacionesPoint: pedidos de cancelación de una orden Point que se hacen antes de
+	// dejar de insistir (H12 c, ADR 0035). Con cada vuelta del poller son unos 20 s de intentos.
+	TopeCancelacionesPoint = 10
 	// enviosMaximos de la orden (1 + 3) antes de pasar a Timeout.
 	enviosMaximos = 4
 
@@ -372,9 +375,12 @@ func (s *Servicio) UltimoCobroQRFallido(ctx context.Context) (*CobroQR, error) {
 
 // marcaQR es lo que se recuerda de un intento solo en memoria.
 type marcaQR struct {
-	fallos  int // consultas seguidas sin respuesta
-	envios  int // envíos de la orden sin respuesta
-	mensaje string
+	fallos int // consultas seguidas sin respuesta
+	envios int // envíos de la orden sin respuesta
+	// cancelaciones pedidas a Point y si ya se avisó que se agotó el tope
+	cancelaciones int
+	cancelAgotada bool
+	mensaje       string
 	// tramo aprobado que dejó la venta sin cubrir (T-PC2-07)
 	parcial  bool
 	restante dinero.Centavos

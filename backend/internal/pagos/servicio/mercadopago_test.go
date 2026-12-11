@@ -749,3 +749,29 @@ func TestGuardarTerminalMP_YConservaEnEdicion_RF07_RN21(t *testing.T) {
 		t.Errorf("esperaba terminal_id nil al limpiar, got %q", *limpia.TerminalID)
 	}
 }
+
+// H12 (d), RF-07, ADR 0031: al conectar o verificar bien una cuenta se avisa para que el poller
+// de caja retome; si falla, no se avisa.
+func TestAlReconectarMP_Avisa_H12d(t *testing.T) {
+	e := nuevo(t)
+	c := e.cuenta("MP Mostrador")
+	var avisadas []int64
+	e.svc.ConAlReconectarMP(func(id int64) { avisadas = append(avisadas, id) })
+	e.mp.err = dominio.ErrMPTokenRechazado
+	if _, err := e.svc.ConectarMP(e.ctx, c.ID, token, pin); err == nil {
+		t.Fatal("conectó con el token rechazado")
+	}
+	if len(avisadas) != 0 {
+		t.Fatalf("avisó %v con la conexión fallida", avisadas)
+	}
+	e.mp.err = nil
+	if _, err := e.svc.ConectarMP(e.ctx, c.ID, token, pin); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.VerificarMP(e.ctx, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(avisadas) != 2 || avisadas[0] != c.ID || avisadas[1] != c.ID {
+		t.Fatalf("avisadas = %v; quiero la cuenta %d dos veces", avisadas, c.ID)
+	}
+}

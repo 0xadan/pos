@@ -309,6 +309,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		cola, reloj.Sistema{}, ini.auditoria, features.AgruparEscaneos, features.FiadoEnabled,
 		features.ImpresionModo, features.ImpresionDefault).ConPagos(pospagos.Nuevo(svcPagos)).
 		ConCoordinadorCuentaMP(limiteMP)
+	svcPagos.ConAlReconectarMP(svcPOS.CuentaReconectada)
 
 	// Manejadores del outbox (T-PC1-17, ADR 0018): el repartidor de
 	// VentaConfirmada y la impresora y el cajón. Se registran antes de

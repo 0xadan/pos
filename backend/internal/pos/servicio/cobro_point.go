@@ -3,6 +3,7 @@ package servicio
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"sync"
 
@@ -277,7 +278,7 @@ func (s *Servicio) avanzarPoint(ctx context.Context, i *IntentoQR) error {
 	r := respuestaDe(*i)
 	pasadoAMano := i.Estado == intentoTimeout && r.PasadoManual
 	if (pasadoAMano || s.reloj.Ahora().After(i.VenceEn.Add(margenVencida))) && !r.CancelPendiente && i.OrdenID != "" {
-		if err := s.cancelarYConsultarPoint(ctx, i); codigoDe(err) != "" {
+		if err := s.cancelarYConsultarPoint(ctx, i, false); codigoDe(err) != "" {
 			return nil
 		} else {
 			return err
@@ -330,17 +331,36 @@ func (s *Servicio) cancelarPointFlow(ctx context.Context, i *IntentoQR) error {
 			return errMPNoResponde
 		}
 	}
-	err := s.cancelarYConsultarPoint(ctx, i)
+	err := s.cancelarYConsultarPoint(ctx, i, true)
 	if propio := errSiNoCoincide(*i); propio != nil {
 		return propio
 	}
 	return err
 }
 
-func (s *Servicio) cancelarYConsultarPoint(ctx context.Context, i *IntentoQR) error {
-	resCan, errCancelar := s.cancelarPoint(ctx, *i)
-	if codigoDe(errCancelar) == "mp_limite" {
-		return errCancelar
+// manual: la pidió el cajero; no cuenta contra el tope ni queda bloqueada por él.
+func (s *Servicio) cancelarYConsultarPoint(ctx context.Context, i *IntentoQR, manual bool) error {
+	var resCan OrdenPoint
+	var errCancelar error
+	if !manual && s.marca(i.ID).cancelaciones >= TopeCancelacionesPoint {
+		// Tope agotado: no se insiste con la cancelación. La cuenta queda sin cobro integrado
+		// hasta que Mercado Pago conteste (ADR 0035); se avisa una sola vez.
+		if !s.marca(i.ID).cancelAgotada {
+			s.marcar(i.ID, func(m *marcaQR) { m.cancelAgotada = true })
+			slog.WarnContext(ctx, "se agotaron los pedidos de cancelación de la orden Point; la cuenta sigue sin cobro integrado hasta que Mercado Pago conteste",
+				"intento_id", i.ID, "cuenta_cobro_id", i.CuentaCobroID, "pedidos", TopeCancelacionesPoint)
+		}
+		errCancelar = errNoSeCancelo
+	} else {
+		resCan, errCancelar = s.cancelarPoint(ctx, *i)
+		switch {
+		case codigoDe(errCancelar) == "mp_limite": // el 429 no cuenta: no se pidió nada
+			return errCancelar
+		case errCancelar == nil: // Mercado Pago contestó válido: se reinicia el contador
+			s.marcar(i.ID, func(m *marcaQR) { m.cancelaciones, m.cancelAgotada = 0, false })
+		case !manual:
+			s.marcar(i.ID, func(m *marcaQR) { m.cancelaciones++ })
+		}
 	}
 	o, err := s.consultarPoint(ctx, *i)
 	if err != nil {

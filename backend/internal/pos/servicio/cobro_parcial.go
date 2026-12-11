@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"pos/backend/internal/pos/dominio"
+	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
 )
@@ -343,7 +344,7 @@ func (s *Servicio) confirmarIntegrado(ctx context.Context, tx db.Ejecutor, v *do
 	if err != nil {
 		return err
 	}
-	if err := s.vincularCobrosRecibidos(ctx, tx, tramos, integrados, pagos); err != nil {
+	if err := s.vincularCobrosRecibidos(ctx, tx, v, tramos, integrados, pagos); err != nil {
 		return err
 	}
 	confirmadaEn := v.FechaHora.UTC()
@@ -361,7 +362,7 @@ func (s *Servicio) confirmarIntegrado(ctx context.Context, tx db.Ejecutor, v *do
 
 // vincularCobrosRecibidos, ya guardados los PAGO de transferencia: el manual se empareja con su
 // COBRO_RECIBIDO (RN-03, RN-23.3) y el integrado le anota su pago_id sin cambiarle el estado.
-func (s *Servicio) vincularCobrosRecibidos(ctx context.Context, tx db.Ejecutor, tramos []dominio.TramoCobro,
+func (s *Servicio) vincularCobrosRecibidos(ctx context.Context, tx db.Ejecutor, v *dominio.Venta, tramos []dominio.TramoCobro,
 	integrados []CobroIntegrado, pagos []PagoRegistrado) error {
 	if s.qr == nil {
 		return nil
@@ -388,9 +389,38 @@ func (s *Servicio) vincularCobrosRecibidos(ctx context.Context, tx db.Ejecutor, 
 		if err != nil {
 			slog.WarnContext(ctx, "no se pudo vincular el cobro recibido con la venta; la venta queda confirmada",
 				"pago_id", pagos[k].ID, "error", err)
+			s.auditarVinculoFallido(ctx, tx, v, pagos[k].ID, 0)
 		}
 	}
 	return nil
+}
+
+// detalleVinculoFallido: solo ids y el ticket; el error técnico va al log, no a la auditoría.
+type detalleVinculoFallido struct {
+	VentaID      int64 `json:"venta_id"`
+	NumeroTicket int64 `json:"numero_ticket"`
+	PagoID       int64 `json:"pago_id,omitempty"`
+	IntentoID    int64 `json:"intento_id,omitempty"`
+}
+
+// auditarVinculoFallido deja constancia de un vínculo que no se pudo hacer (RN-23, RN-21). Va en
+// su propio savepoint: si la auditoría falla, solo se loguea y la venta sigue confirmada.
+func (s *Servicio) auditarVinculoFallido(ctx context.Context, tx db.Ejecutor, v *dominio.Venta, pagoID, intentoID int64) {
+	err := conSavepoint(ctx, tx, "aud_vinculo", func() error {
+		entID := v.ID
+		_, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
+			UsuarioID:     v.UsuarioID,
+			DispositivoID: v.DispositivoID,
+			Accion:        AccionVinculoCobroFallido,
+			Entidad:       entidadVenta,
+			EntidadID:     &entID,
+			Detalle:       detalleVinculoFallido{VentaID: v.ID, NumeroTicket: v.NumeroTicket, PagoID: pagoID, IntentoID: intentoID},
+		})
+		return err
+	})
+	if err != nil {
+		slog.WarnContext(ctx, "no se pudo auditar el vínculo fallido", "venta_id", v.ID, "error", err)
+	}
 }
 
 // conSavepoint corre fn dentro de un SAVEPOINT de la transacción del llamador: si falla, deshace
@@ -429,6 +459,7 @@ func (s *Servicio) vincularPasadosAMano(ctx context.Context, tx db.Ejecutor, v *
 		if err != nil {
 			slog.WarnContext(ctx, "no se pudo vincular un pago pasado a mano; la venta queda confirmada",
 				"intento_id", t.ID, "error", err)
+			s.auditarVinculoFallido(ctx, tx, v, 0, t.ID)
 		}
 	}
 	return nil
