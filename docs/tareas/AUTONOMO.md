@@ -12,14 +12,23 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 - **Límite:** ID de la última tarea a hacer (ej. `T-PC3-05`). Si está vacío, vale el argumento del `/loop`.
 
 ## Para el Dueño
-- (nada todavía)
+- **T-PC2-07 (opcional, cuando tengas credenciales reales a mano):** cobrar un mixto real (QR + efectivo) y confirmar una transferencia a mano para ver que después queda "A revisar · vinculado a la venta N". No bloquea nada: la tarea no tiene marca `[Persona]` y quedó cerrada. Pasos en `docs/tareas/T-PC2-07/06-cierre.md`.
 
 ## Para revisar (decisiones del Dueño delegado)
-- (nada todavía)
+- **T-PC2-07 — riesgo alto.** El Dueño delegado aprobó el plan en la 3.ª consulta (el abogado del diablo lo hizo cambiar dos veces) y el cierre. Decisiones que tomó en tu lugar (detalle en `docs/tareas/T-PC2-07/ESTADO.md` y ADR 0035):
+  - **RN-23.3 al pie de la letra:** una transferencia confirmada a mano que después aparece en Mercado Pago se vincula a la venta (un solo `PAGO` con su ID) y el cobro queda **"A revisar · vinculado a la venta N"**, visible, no oculto. Con 2 o más candidatos iguales no se vincula: quedan "A revisar".
+  - **Transferencia detectada en caja cuyo ingreso ya figuraba en Cobros recibidos:** queda "vinculado a la venta N" sin pedir revisión (antes quedaba como cobro sin venta; se corrigió también para el cobro simple). T-PC3-11 no debe facturar cobros ya vinculados.
+  - **Venta con una parte ya cobrada no se puede cancelar ni cerrar la caja:** se cobra el resto (efectivo o a mano) y, si el cliente se fue, se devuelve desde Consultar ventas. Mirá si los textos de esos avisos te parecen largos (`04-revision.md`, fila 15).
+  - **Pago que llega tarde a una venta cancelada:** queda auditado como pago sin venta, con aviso de devolverlo desde Mercado Pago.
+  - **Point pasado a mano:** la terminal se libera enseguida (cancela y consulta); si Mercado Pago no responde, esa cuenta queda sin cobro integrado hasta que conteste (se puede cobrar a mano o en efectivo).
+  - **Ventana para vincular (RN-03):** va desde que se abrió el cobro (menos el margen) hasta el cierre de la venta más el margen; es una lectura amplia, aceptada porque el resultado siempre queda "A revisar".
+  - Menores anotados sin cambio: con dos tarjetas manuales el renglón de recargo describe las cuotas de la primera; consultas sin índice a medir en T-PC2-08 (un índice exigiría migración).
+- **Fuera de la tarea:** `TestServicio_PollerCobros_IntervaloYDespertar` (`pagos/servicio`) da carrera de datos con `go test -race`; ya pasaba antes de T-PC2-07. `make test` no usa `-race`. Queda para el cierre de PC-2.
 
 ## Bitácora
 | Fecha | Tarea | Resultado | Commit | Pruebas | Notas |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| 2026-12-11 | T-PC2-07 Aprobación manual y pagos mixtos digitales | Cerrada y mergeada a `main` | `1087323` (merge `e53ad51`) | `make test`: 58 paquetes Go + 1660 Vitest; `make lint` ok; `make test-e2e` 172/172; mutación a mano 20 + 9, todas muertas al final | Riesgo alto. Plan aprobado en la 3.ª consulta (2 vueltas de CAMBIOS por el abogado del diablo). F4: 1 bloqueante y 8 importantes corregidos en 2 rondas. Cierre aprobado por el Dueño delegado. Sigue T-PC2-08. |
 
 ## Resumen
 - (se completa al terminar el loop)
