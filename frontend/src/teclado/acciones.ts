@@ -44,4 +44,5 @@ export const ACCIONES_IMPLEMENTADAS: ReadonlySet<string> = new Set([
   'consultar_ventas', // T-PC1-19
   'etiquetas', // T-PC1-20
   'reportes', // T-PC1-22
+  'alternar_factura', // T-PC3-04
 ])

@@ -2,6 +2,7 @@ package http
 
 import (
 	"net/http"
+	"strings"
 
 	"pos/backend/internal/pos/dominio"
 	"pos/backend/internal/pos/servicio"
@@ -28,6 +29,8 @@ type cobrarEntrada struct {
 	Pagos    []tramoCobroEntrada `json:"pagos"`
 	Imprimir *bool               `json:"imprimir"`
 	PIN      *registro.Secreto   `json:"pin"`
+	// CUITFactura es el CUIT de la factura C de la parte efectivo/fiado (T-PC3-04, RN-16).
+	CUITFactura string `json:"cuit_factura"`
 }
 
 type pagoSalida struct {
@@ -131,6 +134,8 @@ func (m *manejador) cobrar(w http.ResponseWriter, r *http.Request) {
 		Tramos:   tramos,
 		Imprimir: e.Imprimir,
 		PIN:      pin,
+
+		CUITFactura: strings.TrimSpace(e.CUITFactura),
 	})
 	if err != nil {
 		m.responderFallo(w, r, err)

@@ -21,6 +21,8 @@ type CobrarPedido struct {
 	Tramos   []dominio.TramoCobro
 	Imprimir *bool
 	PIN      registro.Secreto
+	// CUITFactura es el CUIT elegido para facturar la parte efectivo/fiado con C (T-PC3-04, RN-16).
+	CUITFactura string
 }
 
 // ResultadoCobro devuelve la venta confirmada, pagos creados, vuelto, recargo
@@ -46,6 +48,9 @@ type payloadVentaConfirmada struct {
 	AbrirCajon     bool       `json:"abrir_cajon"`
 	FacturarManual bool       `json:"facturar_manual"`
 	ConfirmadaEn   *time.Time `json:"confirmada_en"`
+	// Politica (T-PC3-04) marca los eventos nuevos: sin ella (eventos viejos) no se factura nunca.
+	Politica    string `json:"politica,omitempty"`
+	CuitFactura string `json:"cuit_factura,omitempty"`
 }
 
 type detalleFiadoSobreLimite struct {
@@ -187,6 +192,9 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 			return err
 		}
 		preParcial = v.Estado == dominio.VentaEsperandoPago
+		if _, err := s.cuitFacturaDelCobro(ctx, q, v, resPre.EfectivoCentavos+resPre.FiadoCentavos, p.CUITFactura); err != nil {
+			return err
+		}
 		if resPre.IncluyeFiado && !clienteActivo {
 			return dominio.ErrClienteInactivo
 		}
@@ -294,6 +302,10 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 		if res.IncluyeFiado && !activoTx {
 			return dominio.ErrClienteInactivo
 		}
+		cuitFactura, err := s.cuitFacturaDelCobro(ctx, tx, v, res.EfectivoCentavos+res.FiadoCentavos, p.CUITFactura)
+		if err != nil {
+			return err
+		}
 		if res.SuperaLimiteFiado && autorizadoPor == nil {
 			return dominio.ErrPINRequerido
 		}
@@ -395,6 +407,7 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 			Tramos:             tramosTodos,
 			AutorizadoPor:      autorizadoPor,
 			Integrados:         integrados,
+			FacturarManual:     v.FacturarManual,
 		})
 		if err != nil {
 			return err
@@ -480,6 +493,8 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 			AbrirCajon:     res.IncluyeEfectivo,
 			FacturarManual: v.FacturarManual,
 			ConfirmadaEn:   &confirmadaEn,
+			Politica:       s.clavePolitica,
+			CuitFactura:    cuitFactura,
 		}); err != nil {
 			return err
 		}

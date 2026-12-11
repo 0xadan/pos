@@ -1,0 +1,215 @@
+// T-PC3-04 tanda 3: política de facturación por pago. RF-10 RN-01 RN-04 RN-16 RN-15 ADR 0028 CP-07 CP-47 @PC-3 HU-08.
+// Backend con POS_ARCA=falso y POS_MP=falso (servidor.sh); nada sale a ARCA ni a Mercado Pago.
+//
+// Contrato de pantalla nuevo (CajaPC / ModalCobro / ModalCobroCC):
+//   - Tecla C en Escaneo y botón visible data-testid="boton-factura" («Ticket / Factura») alternan la marca; con la marca
+//     encendida el ticket muestra data-testid="ticket-factura-marca" con el texto «Factura».
+//   - Con C, parte efectivo/fiado y más de un CUIT apto, el cobro muestra data-testid="selector-cuit-factura" (no se prueba acá:
+//     hay un solo CUIT con certificado y punto de venta en la semilla).
+//   - ModalCobroCC (Alt+W): selector «Medio» (Efectivo, Transferencia, QR, Tarjeta), «Cuenta de cobro» y botón «Cobrar deuda»
+//     (los mismos nombres accesibles de T-PC1-15, más data-testid="cc-medio" y data-testid="cc-cuenta").
+// Los comprobantes se leen de la base temporal (solo lectura): <POS_E2E_TMP>/pos-e2e-datos/pos.db.
+import { DatabaseSync } from 'node:sqlite'
+import { join } from 'node:path'
+import { expect, test, type Page } from '@playwright/test'
+import {
+  MS_HUMANO,
+  ORIGEN,
+  PIN_E2E,
+  abrirEmparejada,
+  asegurarProducto,
+  asegurarTurnoAbierto,
+  contarTonosError,
+  escanearConLector,
+  limpiarTicketSiExiste,
+} from './ayudas'
+
+test.describe.configure({ mode: 'serial' })
+test.use({ actionTimeout: 15_000 })
+
+const CUIT = '20300000011' // sembrado por e2e-semilla con certificado vigente
+const EAN = '7798001023077'
+const con = (data: object) => ({ headers: { Origin: ORIGEN }, data })
+
+interface Comprobante {
+  venta_id: number | null
+  pago_id: number | null
+  cuit: string
+  monto_centavos: number
+  doc_tipo: number
+  doc_nro: string
+  condicion_iva_receptor: number
+}
+
+function comprobantes(): Comprobante[] {
+  const tmp = process.env.POS_E2E_TMP
+  if (!tmp) throw new Error('POS_E2E_TMP no está definida (la fija playwright.config.ts)')
+  const base = new DatabaseSync(join(tmp, 'pos-e2e-datos', 'pos.db'), { readOnly: true })
+  try {
+    return base
+      .prepare(
+        `SELECT venta_id, pago_id, cuit, monto_centavos, doc_tipo, doc_nro, condicion_iva_receptor
+         FROM comprobante_fiscal WHERE tipo_cbte = 11 ORDER BY id`,
+      )
+      .all() as unknown as Comprobante[]
+  } finally {
+    base.close()
+  }
+}
+
+async function prepararFiscal(page: Page): Promise<number> {
+  // El CUIT sembrado ya tiene certificado; hace falta su punto de venta y una cuenta Manual que admita transferencia y QR.
+  const g = await page.request.put(
+    `/api/fiscal/cuits/${CUIT}`,
+    con({ domicilio: 'Belgrano 123, Rosario', inicio_actividades: '2019-03-01', iibb: '901-123456-7', punto_venta: 3, categoria: 'C', pin: PIN_E2E }),
+  )
+  expect(g.status(), await g.text()).toBe(200)
+  const r = await page.request.post(
+    '/api/cuentas-cobro',
+    con({
+      cuit: CUIT, tipo: 'MANUAL', nombre: `Factura ${Date.now()}`, alias: null, cvu: null, terminal_id: null,
+      admite_transferencia: true, admite_qr: true, admite_tarjeta: false, pin: PIN_E2E,
+    }),
+  )
+  expect(r.status(), await r.text()).toBe(201)
+  return ((await r.json()) as { cuenta: { id: number } }).cuenta.id
+}
+
+async function ticketDe(page: Page, total: number): Promise<void> {
+  // Un código por importe: así cada ticket suma exactamente `total` aunque otro test haya creado el producto antes.
+  const codigo = `${EAN.slice(0, 8)}${String(total / 100).padStart(5, '0')}`
+  await asegurarProducto(page, { nombre: `Aceite Factura ${total}`, precioCentavos: total, codigos: [{ codigo }] })
+  await escanearConLector(page, codigo)
+}
+
+test.beforeEach(async ({ page }) => {
+  await contarTonosError(page)
+  await abrirEmparejada(page)
+  await asegurarTurnoAbierto(page)
+  await limpiarTicketSiExiste(page)
+})
+
+// RF-10 RN-15 ADR 0028 CP-07: C y el botón alternan la marca; el cobro mixto $7.000 efectivo + $13.000 transferencia con C
+// da una factura de $13.000 (transferencia, cuenta del CUIT) y otra de $7.000 (efectivo, aparte), ambas Consumidor Final.
+test('facturación: C y el botón alternan la marca y el cobro mixto con C factura transferencia y efectivo por separado', async ({ page }) => {
+  const cuenta = await prepararFiscal(page)
+  await ticketDe(page, 2_000_000)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$20.000')
+  const marca = page.getByTestId('ticket-factura-marca')
+  await expect(marca).toHaveCount(0)
+
+  // Tecla C (modo Escaneo).
+  await page.waitForTimeout(MS_HUMANO * 3) // pausa de persona: pegada a la lectura, la C sería parte de la ráfaga
+  await page.keyboard.press('c')
+  await expect(marca).toHaveText(/Factura/)
+  // Botón visible (ADR 0028): apaga y vuelve a encender.
+  await page.getByTestId('boton-factura').click()
+  await expect(marca).toHaveCount(0)
+  await page.getByTestId('boton-factura').click()
+  await expect(marca).toHaveText(/Factura/)
+
+  // Cobro mixto por la API (un solo CUIT apto: el CUIT de la factura va automático).
+  const antes = comprobantes().length
+  const cobro = await page.request.post(
+    '/api/caja/ticket/cobrar',
+    con({
+      pagos: [
+        { medio: 'EFECTIVO', monto_centavos: 700_000, efectivo_recibido_centavos: 1_000_000 },
+        { medio: 'TRANSFERENCIA', monto_centavos: 1_300_000, cuenta_cobro_id: cuenta },
+      ],
+      imprimir: false,
+    }),
+  )
+  expect(cobro.status(), await cobro.text()).toBe(200)
+
+  await expect.poll(() => comprobantes().length - antes, { timeout: 20_000 }).toBe(2)
+  const nuevos = comprobantes().slice(antes)
+  const transferencia = nuevos.find((c) => c.pago_id !== null)
+  const efectivo = nuevos.find((c) => c.pago_id === null)
+  expect(transferencia).toMatchObject({ cuit: CUIT, monto_centavos: 1_300_000, doc_tipo: 99, doc_nro: '0', condicion_iva_receptor: 5 })
+  // Neto de vuelto: $7.000, no los $10.000 que entregó el cliente.
+  expect(efectivo).toMatchObject({ cuit: CUIT, monto_centavos: 700_000, doc_tipo: 99, doc_nro: '0', condicion_iva_receptor: 5 })
+})
+
+// RF-10 RN-01 CP-07: sin C, el mismo cobro mixto factura solo la transferencia ($13.000) y el efectivo queda en ticket no fiscal.
+test('facturación: sin C el efectivo no se factura (solo la transferencia)', async ({ page }) => {
+  const cuenta = await prepararFiscal(page)
+  await ticketDe(page, 2_000_000)
+  await expect(page.getByTestId('ticket-factura-marca')).toHaveCount(0)
+  const antes = comprobantes().length
+  const cobro = await page.request.post(
+    '/api/caja/ticket/cobrar',
+    con({
+      pagos: [
+        { medio: 'EFECTIVO', monto_centavos: 700_000, efectivo_recibido_centavos: 700_000 },
+        { medio: 'TRANSFERENCIA', monto_centavos: 1_300_000, cuenta_cobro_id: cuenta },
+      ],
+      imprimir: false,
+    }),
+  )
+  expect(cobro.status(), await cobro.text()).toBe(200)
+  await expect.poll(() => comprobantes().length - antes, { timeout: 20_000 }).toBe(1)
+  expect(comprobantes().slice(antes)[0]).toMatchObject({ cuit: CUIT, monto_centavos: 1_300_000 })
+  // No aparece uno más (efectivo) con el tiempo.
+  await page.waitForTimeout(MS_HUMANO * 10)
+  expect(comprobantes().length - antes).toBe(1)
+})
+
+// CP-47 RF-10 RN-01 RF-77: cliente con cargos $3.000 + $5.000 en fiado; Alt+W cobra $5.000 por QR en modo Manual con la
+// cuenta del CUIT: una factura de $5.000, sin venta, con el pago del abono.
+test('facturación: Alt+W con QR Manual de $5.000 sobre cargos de $3.000 y $5.000 factura $5.000', async ({ page }) => {
+  const cuenta = await prepararFiscal(page)
+  const alta = await page.request.post('/api/clientes', con({ nombre: `Juan Factura ${Date.now()}`, limite_centavos: 5_000_000 }))
+  expect(alta.status(), await alta.text()).toBe(201)
+  const cliente = ((await alta.json()) as { cliente: { id: number; nombre: string } }).cliente
+  for (const total of [300_000, 500_000]) {
+    await ticketDe(page, total)
+    expect((await page.request.post('/api/caja/ticket/cliente', con({ cliente_id: cliente.id }))).status()).toBe(200)
+    const f = await page.request.post('/api/caja/ticket/cobrar', con({ pagos: [{ medio: 'FIADO', monto_centavos: total }], imprimir: false }))
+    expect(f.status(), await f.text()).toBe(200)
+  }
+  const antes = comprobantes().length
+
+  await page.keyboard.press('Alt+w')
+  const dialogo = page.getByRole('dialog', { name: /cuenta corriente/i })
+  await expect(dialogo).toBeVisible()
+  await dialogo.getByLabel('Cliente').selectOption(String(cliente.id))
+  await dialogo.getByTestId('cc-medio').selectOption('QR')
+  await dialogo.getByTestId('cc-cuenta').selectOption(String(cuenta))
+  await dialogo.getByLabel('Monto a cobrar').fill('5000')
+  await dialogo.getByRole('button', { name: 'Cobrar deuda' }).click()
+  await expect(dialogo).toHaveCount(0)
+
+  await expect.poll(() => comprobantes().length - antes, { timeout: 20_000 }).toBe(1)
+  const c = comprobantes().slice(antes)[0]
+  expect(c).toMatchObject({ venta_id: null, cuit: CUIT, monto_centavos: 500_000, doc_tipo: 99, doc_nro: '0', condicion_iva_receptor: 5 })
+  expect(c.pago_id).not.toBeNull()
+})
+
+// T-PC3-04 (RN-16): con C, parte en efectivo y 2 CUIT aptos, el cobro pide el CUIT y enfoca el selector.
+// Se simula la respuesta de la API con un segundo CUIT (la semilla tiene uno solo).
+test('facturación: con 2 CUIT aptos el selector aparece enfocado y pide elegir antes de cobrar', async ({ page }) => {
+  await prepararFiscal(page)
+  await page.route('**/api/caja/ticket/factura', async (route) => {
+    const resp = await route.fetch()
+    const cuerpo = (await resp.json()) as Record<string, unknown>
+    cuerpo.cuits = [
+      { cuit: CUIT, razon_social: 'Uno SA' },
+      { cuit: '20111111112', razon_social: 'Dos SA' },
+    ]
+    const headers = { ...resp.headers() }
+    delete headers['content-length']
+    await route.fulfill({ status: resp.status(), headers, json: cuerpo })
+  })
+  await ticketDe(page, 150_000)
+  await page.waitForTimeout(MS_HUMANO * 3) // pausa de persona: pegada a la lectura, la C sería parte de la ráfaga
+  await page.keyboard.press('c')
+  await expect(page.getByTestId('ticket-factura-marca')).toHaveText(/Factura/)
+  await page.getByRole('button', { name: /^Cobrar/ }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('1')
+  const selector = page.getByTestId('selector-cuit-factura')
+  await expect(selector).toBeVisible()
+  await expect(selector).toBeFocused()
+  await expect(selector.locator('option')).toHaveCount(3)
+})

@@ -135,6 +135,8 @@ type PedidoCobroVentaTx struct {
 	TotalFinalCentavos dinero.Centavos
 	Tramos             []TramoPagoVenta
 	AutorizadoPor      *int64
+	// FacturarManual: con C, el cargo de fiado nace facturado (T-PC3-04).
+	FacturarManual bool
 }
 
 // ResultadoCobroVenta devuelve los pagos, el cargo en CC (si hubo fiado) y los
@@ -226,10 +228,19 @@ type PedidoCobroCC struct {
 	MontoCentavos            dinero.Centavos
 	EfectivoRecibidoCentavos *dinero.Centavos
 	Nota                     *string
+	// T-PC3-04 (Alt+W digital en modo Manual, RF-77): vacío = EFECTIVO; TRANSFERENCIA, QR o TARJETA piden cuenta;
+	// TARJETA pide además marca, cuotas, lote y cupón (sin recargo).
+	Medio         string
+	CuentaCobroID *int64
+	MarcaTarjeta  *string
+	Cuotas        *int
+	Lote          *string
+	Cupon         *string
 }
 
 // ResultadoValidacionCobroCC son los importes verificados de un cobro CC.
 type ResultadoValidacionCobroCC struct {
+	Medio                    string // EFECTIVO, TRANSFERENCIA, QR o TARJETA
 	MontoCentavos            dinero.Centavos
 	EfectivoRecibidoCentavos dinero.Centavos
 	VueltoCentavos           dinero.Centavos
@@ -384,6 +395,29 @@ func ValidarCobroCC(saldoActual dinero.Centavos, p PedidoCobroCC) (ResultadoVali
 	if nota != nil && utf8.RuneCountInString(*nota) > maxNotaMovCC {
 		return ResultadoValidacionCobroCC{}, DatosInvalidos("La nota no puede superar los 500 caracteres.")
 	}
+	medio := p.Medio
+	if medio == "" {
+		medio = "EFECTIVO"
+	}
+	switch medio {
+	case "EFECTIVO":
+		if p.CuentaCobroID != nil {
+			return ResultadoValidacionCobroCC{}, DatosInvalidos("El efectivo no lleva cuenta de cobro.")
+		}
+	case "TRANSFERENCIA", "QR", "TARJETA":
+		if p.EfectivoRecibidoCentavos != nil {
+			return ResultadoValidacionCobroCC{}, DatosInvalidos("Ese medio de pago no lleva efectivo recibido.")
+		}
+		if p.CuentaCobroID == nil || *p.CuentaCobroID <= 0 {
+			return ResultadoValidacionCobroCC{}, DatosInvalidos("Elegí una cuenta de cobro válida.")
+		}
+		if medio == "TARJETA" && (textoOpcional(p.MarcaTarjeta) == nil || p.Cuotas == nil || *p.Cuotas < 1 ||
+			textoOpcional(p.Lote) == nil || textoOpcional(p.Cupon) == nil) {
+			return ResultadoValidacionCobroCC{}, DatosInvalidos("Completá marca, cuotas, lote y cupón para cobrar con tarjeta.")
+		}
+	default:
+		return ResultadoValidacionCobroCC{}, DatosInvalidos("Ese medio de pago no está habilitado.")
+	}
 	recibido := p.MontoCentavos
 	if p.EfectivoRecibidoCentavos != nil {
 		recibido = *p.EfectivoRecibidoCentavos
@@ -401,6 +435,7 @@ func ValidarCobroCC(saldoActual dinero.Centavos, p PedidoCobroCC) (ResultadoVali
 		return ResultadoValidacionCobroCC{}, ErrAbonoSuperaDeuda
 	}
 	return ResultadoValidacionCobroCC{
+		Medio:                    medio,
 		MontoCentavos:            p.MontoCentavos,
 		EfectivoRecibidoCentavos: recibido,
 		VueltoCentavos:           recibido - p.MontoCentavos,
@@ -548,4 +583,35 @@ func ValidarCobroVenta(p PedidoCobroVentaTx) (ResultadoCobroVenta, error) {
 		VueltoCentavos:           vueltoTotal,
 		MontoFiadoCentavos:       montoFiado,
 	}, nil
+}
+
+// CuentaCobroCC es lo que Alt+W necesita de una cuenta de cobro (solo lectura, T-PC3-04).
+type CuentaCobroCC struct {
+	CUIT                string
+	Activa              bool
+	AdmiteTransferencia bool
+	AdmiteQR            bool
+	AdmiteTarjeta       bool
+}
+
+// Admite dice si la cuenta está activa y admite el medio.
+func (c CuentaCobroCC) Admite(medio string) bool {
+	if !c.Activa {
+		return false
+	}
+	switch medio {
+	case "TRANSFERENCIA":
+		return c.AdmiteTransferencia
+	case "QR":
+		return c.AdmiteQR
+	case "TARJETA":
+		return c.AdmiteTarjeta
+	}
+	return false
+}
+
+// AbonoPendienteCC es un abono (movimiento < 0) con remanente sin imputar.
+type AbonoPendienteCC struct {
+	MovimientoID      int64
+	RemanenteCentavos dinero.Centavos
 }

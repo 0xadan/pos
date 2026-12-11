@@ -1,0 +1,262 @@
+package servicio
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"pos/backend/internal/fiscal/dominio"
+	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/outbox"
+	"pos/backend/internal/shared/reloj"
+)
+
+// Manejador de facturación (T-PC3-04, RN-01, RN-04, RN-16, CU-02 paso 1, ADR 0040). Crea los comprobantes
+// PendienteCAE de una venta o de un cobro de cuenta corriente y pide su emisión; nunca llama a ARCA.
+
+// Eventos que crean los comprobantes PendienteCAE.
+const (
+	// EventoVentaFacturacionPedida: {venta_id, politica, facturar_manual, cuit_factura}; lo publica el repartidor de pos.
+	EventoVentaFacturacionPedida = "VentaFacturacionPedida"
+	// EventoCobroCCFacturacionPedida: {pago_id}; lo publica contabilidad en Alt+W digital.
+	EventoCobroCCFacturacionPedida = "CobroCCFacturacionPedida"
+)
+
+// EsperaPuntoVentaFaltante es lo que espera el evento mientras a un CUIT le falta el punto de venta (dec. 6).
+const EsperaPuntoVentaFaltante = 5 * time.Minute
+
+// errPuntoVentaCambio: entre la lectura y el cierre del evento un CUIT perdió el punto de venta; se reintenta.
+var errPuntoVentaCambio = errors.New("fiscal: un CUIT perdió el punto de venta antes de crear el comprobante")
+
+// PublicadorOutbox publica eventos en la transacción de quien llama (lo cumple *outbox.Outbox).
+type PublicadorOutbox interface {
+	Publicar(ctx context.Context, tx db.Ejecutor, tipo string, payload any) (int64, error)
+}
+
+// ManejadorFacturacion crea los comprobantes de VentaFacturacionPedida y CobroCCFacturacionPedida.
+type ManejadorFacturacion struct {
+	base  *db.Base
+	pol   dominio.PoliticaFacturacion
+	pub   PublicadorOutbox
+	reloj reloj.Reloj
+}
+
+var _ outbox.Manejador = (*ManejadorFacturacion)(nil)
+
+// NuevoManejadorFacturacion arma el manejador.
+func NuevoManejadorFacturacion(b *db.Base, pol dominio.PoliticaFacturacion, pub PublicadorOutbox, r reloj.Reloj) *ManejadorFacturacion {
+	return &ManejadorFacturacion{base: b, pol: pol, pub: pub, reloj: r}
+}
+
+// Registrar suma los dos eventos al outbox, sin tope de intentos.
+func (m *ManejadorFacturacion) Registrar(o *outbox.Outbox) {
+	o.Registrar(EventoVentaFacturacionPedida, m, outbox.Politica{MaxIntentos: outbox.SinTope})
+	o.Registrar(EventoCobroCCFacturacionPedida, m, outbox.Politica{MaxIntentos: outbox.SinTope})
+}
+
+// plan es lo que falta crear y si algún CUIT espera su punto de venta.
+type plan struct {
+	crear   []pedidoConPV
+	faltaPV bool
+}
+
+type pedidoConPV struct {
+	dominio.ComprobanteAPedir
+	PuntoVenta int
+}
+
+// Manejar decide en Resultado.Aplicar, en la transacción que cierra el evento. Un evento sin política (formato
+// anterior a T-PC3-04) o ilegible se cierra sin facturar.
+func (m *ManejadorFacturacion) Manejar(ctx context.Context, ev outbox.Evento) (outbox.Resultado, error) {
+	var calcular func(ctx context.Context, q db.Ejecutor) (plan, error)
+	switch ev.Tipo {
+	case EventoVentaFacturacionPedida:
+		var p struct {
+			VentaID        int64  `json:"venta_id"`
+			Politica       string `json:"politica"`
+			FacturarManual bool   `json:"facturar_manual"`
+			CuitFactura    string `json:"cuit_factura"`
+		}
+		if err := json.Unmarshal(ev.Payload, &p); err != nil || p.VentaID <= 0 || p.Politica == "" {
+			return outbox.Resultado{}, nil
+		}
+		calcular = func(ctx context.Context, q db.Ejecutor) (plan, error) {
+			return m.planVenta(ctx, q, p.VentaID, p.FacturarManual, p.CuitFactura)
+		}
+	case EventoCobroCCFacturacionPedida:
+		var p struct {
+			PagoID int64 `json:"pago_id"`
+		}
+		if err := json.Unmarshal(ev.Payload, &p); err != nil || p.PagoID <= 0 {
+			return outbox.Resultado{}, nil
+		}
+		calcular = func(ctx context.Context, q db.Ejecutor) (plan, error) { return m.planCC(ctx, q, p.PagoID) }
+	default:
+		return outbox.Resultado{}, fmt.Errorf("fiscal: evento %q no es de facturación", ev.Tipo)
+	}
+
+	var previo plan
+	if err := m.base.EnLectura(ctx, func(q db.Ejecutor) (err error) {
+		previo, err = calcular(ctx, q)
+		return err
+	}); err != nil {
+		return outbox.Resultado{}, err
+	}
+	res := outbox.Resultado{Aplicar: func(ctx context.Context, tx db.Ejecutor) error {
+		p, err := calcular(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if p.faltaPV && !previo.faltaPV {
+			return errPuntoVentaCambio
+		}
+		for _, c := range p.crear {
+			id, err := m.insertar(ctx, tx, c)
+			if err != nil {
+				return err
+			}
+			if _, err := m.pub.Publicar(ctx, tx, EventoComprobanteEmisionPedida, map[string]int64{"comprobante_id": id}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}}
+	if previo.faltaPV {
+		slog.Warn("facturación: a un CUIT le falta el punto de venta; el comprobante espera", "evento_id", ev.ID,
+			"evento", ev.Tipo, "espera", EsperaPuntoVentaFaltante.String())
+		res.SeguirEn = EsperaPuntoVentaFaltante
+	}
+	return res, nil
+}
+
+// planVenta lee los pagos de la venta, aplica la política y descarta lo que ya tiene comprobante (en cualquier estado).
+func (m *ManejadorFacturacion) planVenta(ctx context.Context, q db.Ejecutor, ventaID int64, manual bool, cuitFactura string) (plan, error) {
+	filas, err := q.QueryContext(ctx, `SELECT p.id, p.medio, p.monto_centavos, COALESCE(cc.cuit, ''),
+			EXISTS (SELECT 1 FROM cobro_recibido cr JOIN comprobante_fiscal cf ON cf.cobro_recibido_id = cr.id
+				WHERE cr.pago_id = p.id AND cf.estado <> 'Descartado')
+		FROM pago p LEFT JOIN cuenta_cobro cc ON cc.id = p.cuenta_cobro_id
+		WHERE p.venta_id = ? AND p.devolucion_id IS NULL AND p.estado = 'APROBADO' ORDER BY p.id`, ventaID)
+	if err != nil {
+		return plan{}, fmt.Errorf("fiscal: leer pagos de la venta: %w", err)
+	}
+	venta := dominio.VentaAFacturar{VentaID: ventaID, FacturarManual: manual, CuitFactura: cuitFactura}
+	for filas.Next() {
+		var pg dominio.PagoAFacturar
+		var monto int64
+		var ya int
+		if err := filas.Scan(&pg.ID, &pg.Medio, &monto, &pg.CuitCuenta, &ya); err != nil {
+			filas.Close()
+			return plan{}, err
+		}
+		pg.MontoCentavos, pg.CobroRecibidoFacturado = dinero.Centavos(monto), ya == 1
+		venta.Pagos = append(venta.Pagos, pg)
+	}
+	if err := filas.Err(); err != nil {
+		filas.Close()
+		return plan{}, err
+	}
+	filas.Close()
+	return m.armar(ctx, q, m.pol.Decidir(venta), false)
+}
+
+// planCC lee el abono y lo facturable imputado, y aplica la política.
+func (m *ManejadorFacturacion) planCC(ctx context.Context, q db.Ejecutor, pagoID int64) (plan, error) {
+	var cuit string
+	var facturable int64
+	err := q.QueryRowContext(ctx, `SELECT COALESCE(cc.cuit, ''),
+			COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_cc i WHERE i.abono_movimiento_id = p.movimiento_cc_id AND i.facturable = 1), 0)
+		FROM pago p LEFT JOIN cuenta_cobro cc ON cc.id = p.cuenta_cobro_id
+		WHERE p.id = ? AND p.movimiento_cc_id IS NOT NULL AND p.estado = 'APROBADO'`, pagoID).Scan(&cuit, &facturable)
+	if errors.Is(err, sql.ErrNoRows) {
+		return plan{}, nil
+	}
+	if err != nil {
+		return plan{}, fmt.Errorf("fiscal: leer el cobro de cuenta corriente: %w", err)
+	}
+	c := m.pol.DecidirCC(dominio.PagoCC{PagoID: pagoID, CuitCuenta: cuit}, dinero.Centavos(facturable))
+	if c == nil {
+		return plan{}, nil
+	}
+	return m.armar(ctx, q, []dominio.ComprobanteAPedir{*c}, true)
+}
+
+// armar quita lo que ya existe y busca el punto de venta de cada CUIT: sin él, ese comprobante espera.
+//
+// Un comprobante sin CUIT es un error (el evento reintenta y queda a la vista) cuando la marca de facturado ya está
+// puesta: la C de efectivo/fiado (sin pago) y el cobro de cuenta corriente (cc). Para el pago digital de una cuenta
+// sin CUIT se avisa y se sigue. Un CUIT que no existe (no está dado de alta; no se filtra por activo, RN-16) también es error, distinto de «falta el PV».
+func (m *ManejadorFacturacion) armar(ctx context.Context, q db.Ejecutor, pedidos []dominio.ComprobanteAPedir, cc bool) (plan, error) {
+	var p plan
+	for _, c := range pedidos {
+		existe, err := yaTieneComprobante(ctx, q, c)
+		if err != nil {
+			return plan{}, err
+		}
+		if existe {
+			continue
+		}
+		if c.CUIT == "" && (cc || c.PagoID == 0) {
+			return plan{}, fmt.Errorf("fiscal: falta el CUIT del comprobante (venta %d, pago %d)", c.VentaID, c.PagoID)
+		}
+		if c.CUIT == "" {
+			slog.Warn("facturación: el comprobante no tiene CUIT; no se crea", "venta_id", c.VentaID, "pago_id", c.PagoID)
+			continue
+		}
+		var pv sql.NullInt64
+		err = q.QueryRowContext(ctx, `SELECT punto_venta FROM cuit_monotributo WHERE cuit = ?`, c.CUIT).Scan(&pv)
+		if errors.Is(err, sql.ErrNoRows) {
+			return plan{}, fmt.Errorf("fiscal: el CUIT %s no está dado de alta para facturar", c.CUIT)
+		}
+		if err != nil {
+			return plan{}, fmt.Errorf("fiscal: leer el punto de venta: %w", err)
+		}
+		if !pv.Valid {
+			p.faltaPV = true
+			continue
+		}
+		p.crear = append(p.crear, pedidoConPV{ComprobanteAPedir: c, PuntoVenta: int(pv.Int64)})
+	}
+	return p, nil
+}
+
+// yaTieneComprobante: un pago, una factura tipo 11 y una C por venta, en cualquier estado (incluido Descartado,
+// para no recrear lo que T-PC3-08 descartó).
+func yaTieneComprobante(ctx context.Context, q db.Ejecutor, c dominio.ComprobanteAPedir) (bool, error) {
+	var n int
+	var err error
+	if c.PagoID != 0 {
+		err = q.QueryRowContext(ctx, `SELECT count(*) FROM comprobante_fiscal WHERE pago_id = ? AND tipo_cbte = 11`, c.PagoID).Scan(&n)
+	} else {
+		err = q.QueryRowContext(ctx, `SELECT count(*) FROM comprobante_fiscal
+			WHERE venta_id = ? AND tipo_cbte = 11 AND pago_id IS NULL AND cobro_recibido_id IS NULL`, c.VentaID).Scan(&n)
+	}
+	if err != nil {
+		return false, fmt.Errorf("fiscal: buscar el comprobante: %w", err)
+	}
+	return n > 0, nil
+}
+
+func (m *ManejadorFacturacion) insertar(ctx context.Context, tx db.Ejecutor, c pedidoConPV) (int64, error) {
+	var venta, pago any
+	if c.VentaID != 0 {
+		venta = c.VentaID
+	}
+	if c.PagoID != 0 {
+		pago = c.PagoID
+	}
+	f := db.Fecha(m.reloj.Ahora())
+	r, err := tx.ExecContext(ctx, `INSERT INTO comprobante_fiscal (venta_id, pago_id, cuit, punto_venta, tipo_cbte, doc_tipo, doc_nro,
+			condicion_iva_receptor, monto_centavos, estado, intentos, created_at, updated_at)
+		VALUES (?, ?, ?, ?, 11, ?, ?, ?, ?, 'PendienteCAE', 0, ?, ?)`,
+		venta, pago, c.CUIT, c.PuntoVenta, c.Receptor.DocTipo, c.Receptor.DocNro, c.Receptor.CondicionIVA,
+		int64(c.MontoCentavos), f, f)
+	if err != nil {
+		return 0, fmt.Errorf("fiscal: crear el comprobante: %w", err)
+	}
+	return r.LastInsertId()
+}

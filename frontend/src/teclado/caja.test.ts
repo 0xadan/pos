@@ -426,6 +426,7 @@ describe('teclado caja: acciones implementadas en T-PC1-16', () => {
   it('son exactamente las de esta versión (incluye cobro, billetes rápidos, cancelar F11 y reimprimir con P)', () => {
     expect([...ACCIONES_IMPLEMENTADAS].sort()).toEqual(
       [
+        'alternar_factura', // T-PC3-04
         'asignar_cliente',
         'ayuda',
         'billete_1000',
@@ -547,7 +548,7 @@ describe('teclado caja: teclas todavía no disponibles', () => {
       // T-PC1-17: sale t('p') (reimprimir_ultimo ya está implementada; ver su bloque).
       // T-PC1-18: salen R, Y, X, Z, F2, F6 y Alt+I (implementadas; ver su bloque).
       // T-PC1-19: salen E, D, G y Alt+T (implementadas; ver su bloque).
-      t('c'), // PC-3
+      // C (alternar_factura) se habilitó en T-PC3-04: ver facturaC.test.ts
       t('u'), // PC-4
       // T-PC1-20: sale Alt+E (etiquetas implementada; ver su bloque).
     ]
@@ -1438,7 +1439,7 @@ describe('teclado caja: ajustes E/D, cajón G y consultar ventas Alt+T (T-PC1-19
 
   it('las teclas de etapas posteriores siguen devolviendo no_disponible', () => {
     // T-PC1-20: Alt+E (etiquetas) ya está implementada; ver su bloque.
-    for (const k of [t('c'), t('u')]) {
+    for (const k of [t('u')]) {
       expect(accionCaja(k, ESCANEO), JSON.stringify(k)).toBe('no_disponible')
     }
   })

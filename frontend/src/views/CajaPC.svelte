@@ -45,7 +45,7 @@
   import type { ResultadoDevolucion } from '../lib/devolucionesApi'
   import { mensajeConsultor, type FilaBusqueda, type OrigenConsulta, type ProductoConsultado, type TipoBusqueda } from '../lib/busqueda'
   import { crearClienteClientesApi, type ImpresionDefault, type ImpresionModo } from '../lib/clientesApi'
-  import { cuentasParaMedio } from '../lib/cobro'
+  import { avisoCobroCCAnotado, cuentasParaMedio } from '../lib/cobro'
   import {
     botonesDe,
     crearClienteCobroQR,
@@ -1063,14 +1063,30 @@
     }
   }
 
-  function abrirModalCobroCC(): void {
+  async function abrirModalCobroCC(): Promise<void> {
     avisoCaja = null
+    try {
+      cuentasCobro = await cuentasApi.listar()
+      cuentasCargadas = true
+    } catch {
+      // Sin red se mantienen las cuentas ya cargadas: el efectivo anda igual.
+    }
     cobroCCAbierto = true
   }
 
   function cerrarModalCobroCC(): void {
     if (operandoCobroCC) return
     cobroCCAbierto = false
+  }
+
+  // RF-10: tecla C y botón «Ticket / Factura». El backend es quien decide (CUIT listo, ticket abierto).
+  async function alternarFacturaTicket(): Promise<void> {
+    if (ticket.estado.venta === null) {
+      avisoCaja = 'Escaneá algo antes de marcar la factura.'
+      return
+    }
+    avisoCaja = null
+    await ticket.alternarFactura()
   }
 
   let abriendoCobro = false
@@ -1083,6 +1099,8 @@
       while (ticket.estado.enviando) await new Promise((r) => setTimeout(r, 10))
       if (modalAbierto) return
       const v = ticket.estado.venta
+      // Tras recargar la página la marca sigue, pero los CUIT no: se piden de nuevo (es idempotente).
+      if (v?.facturarManual === true && ticket.estado.cuitsFactura.length === 0) await ticket.alternarFactura(true)
       if (v === null || v.items.length === 0) {
         audio.error()
         avisoCaja = 'Agregá al menos un producto antes de cobrar.'
@@ -1777,11 +1795,12 @@
     else if (accion === 'espera_anterior') espera.moverSeleccion(-1)
     else if (accion === 'espera_siguiente') espera.moverSeleccion(1)
     else if (accion === 'abrir_asignar_cliente') abrirModalCliente()
-    else if (accion === 'abrir_cobro_cc') abrirModalCobroCC()
+    else if (accion === 'abrir_cobro_cc') void abrirModalCobroCC()
     else if (accion === 'cliente_anterior') modalClienteRef?.moverSeleccion(-1)
     else if (accion === 'cliente_siguiente') modalClienteRef?.moverSeleccion(1)
     else if (accion === 'abrir_cobro') void abrirModalCobro()
     else if (accion === 'cancelar_ticket') void iniciarCancelacionTicket()
+    else if (accion === 'alternar_factura') void alternarFacturaTicket()
     else if (accion === 'elegir_efectivo') modalCobroRef?.elegirEfectivo()
     else if (accion === 'elegir_transferencia') modalCobroRef?.elegirTransferencia()
     else if (accion === 'elegir_qr') modalCobroRef?.elegirQr()
@@ -2201,6 +2220,30 @@
           </div>
         </div>
 
+        <div class="mt-3 flex items-center gap-3">
+          <button
+            type="button"
+            data-testid="boton-factura"
+            tabindex="-1"
+            aria-pressed={venta?.facturarManual === true}
+            class="min-h-11 rounded-xl border px-4 py-2 text-lg font-semibold disabled:opacity-50 {venta?.facturarManual === true
+              ? 'border-violet-700 bg-violet-700 text-white hover:bg-violet-800'
+              : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'}"
+            disabled={venta === null || ticket.estado.enviando}
+            onclick={() => void alternarFacturaTicket()}
+          >
+            Ticket / Factura (C)
+          </button>
+          {#if venta?.facturarManual === true}
+            <span
+              class="rounded-lg bg-violet-100 px-3 py-1.5 text-lg font-bold text-violet-900"
+              data-testid="ticket-factura-marca"
+            >
+              Factura
+            </span>
+          {/if}
+        </div>
+
         <button
           type="button"
           data-testid="boton-cobrar"
@@ -2246,7 +2289,7 @@
         </div>
 
         <p class="mt-3 text-center text-sm text-slate-500">
-          ↑ ↓ seleccionar línea · Supr borrar unidad · N* multiplicar · E recargo · D descuento · Espacio cobrar · F11 cancelar · Alt+T ventas · G cajón · Esc limpiar
+          ↑ ↓ seleccionar línea · Supr borrar unidad · N* multiplicar · E recargo · D descuento · Espacio cobrar · C factura · F11 cancelar · Alt+T ventas · G cajón · Esc limpiar
         </p>
       </div>
 
@@ -2422,9 +2465,12 @@
 {#if cobroCCAbierto}
   <ModalCobroCC
     bind:this={modalCobroCCRef}
+    cuentas={cuentasCobro}
     clientePreseleccionadoId={ticket.estado.venta?.cliente?.id ?? ticket.estado.venta?.clienteId ?? null}
     onCobrado={async (res) => {
       await ticket.refrescarSiCliente(res.cliente.id)
+      const aviso = avisoCobroCCAnotado(res.pago.medio)
+      if (aviso !== null) avisoCaja = aviso
     }}
     onEnviandoChange={(v) => (operandoCobroCC = v)}
     onCerrar={cerrarModalCobroCC}
@@ -2439,6 +2485,8 @@
     cliente={ticket.estado.venta.cliente ?? null}
     fiadoEnabled={fiadoHabilitado}
     cuentas={cuentasCobro}
+    facturar={ticket.estado.venta.facturarManual === true}
+    cuitsFacturables={ticket.estado.cuitsFactura}
     {impresionModo}
     {impresionDefault}
     enviando={ticket.estado.enviando || operandoQR}

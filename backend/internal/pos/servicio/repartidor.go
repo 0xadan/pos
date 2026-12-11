@@ -43,16 +43,28 @@ func (r *Repartidor) Manejar(_ context.Context, ev outbox.Evento) (outbox.Result
 		r.log.Warn("VentaConfirmada ilegible: no se abre el cajón ni se imprime", "evento_id", ev.ID, "error", err)
 		return outbox.Resultado{}, nil
 	}
-	if p.ConfirmadaEn == nil || p.ConfirmadaEn.IsZero() {
+	var derivados []func(ctx context.Context, tx db.Ejecutor) error
+	// Facturación (T-PC3-04): sin ventana y solo si el evento trae la política (los eventos viejos no facturan).
+	if p.Politica != "" {
+		derivados = append(derivados, func(ctx context.Context, tx db.Ejecutor) error {
+			_, err := r.pub.Publicar(ctx, tx, EventoVentaFacturacionPedida, payloadFacturacionPedida{
+				VentaID: p.VentaID, Politica: p.Politica, FacturarManual: p.FacturarManual, CuitFactura: p.CuitFactura,
+			})
+			return err
+		})
+	}
+	sinFecha := p.ConfirmadaEn == nil || p.ConfirmadaEn.IsZero()
+	if sinFecha {
 		r.log.Warn("VentaConfirmada sin confirmada_en: no se abre el cajón ni se imprime",
 			"evento_id", ev.ID, "venta_id", p.VentaID)
-		return outbox.Resultado{}, nil
 	}
-	confirmada := p.ConfirmadaEn.UTC().Truncate(time.Millisecond) // vence_en en ms, como las demás fechas
+	var confirmada time.Time
+	if !sinFecha {
+		confirmada = p.ConfirmadaEn.UTC().Truncate(time.Millisecond) // vence_en en ms, como las demás fechas
+	}
 	ahora := r.reloj.Ahora().UTC()
 
-	var derivados []func(ctx context.Context, tx db.Ejecutor) error
-	if p.AbrirCajon {
+	if p.AbrirCajon && !sinFecha {
 		vence := confirmada.Add(VentanaCajon)
 		if vigente(ahora, vence) {
 			derivados = append(derivados, func(ctx context.Context, tx db.Ejecutor) error {
@@ -65,7 +77,7 @@ func (r *Repartidor) Manejar(_ context.Context, ev outbox.Evento) (outbox.Result
 			r.log.Warn("cajón vencido: no se abre", "evento_id", ev.ID, "venta_id", p.VentaID, "numero_ticket", p.NumeroTicket)
 		}
 	}
-	if p.Imprimir {
+	if p.Imprimir && !sinFecha {
 		vence := confirmada.Add(VentanaTicket)
 		if vigente(ahora, vence) {
 			derivados = append(derivados, func(ctx context.Context, tx db.Ejecutor) error {

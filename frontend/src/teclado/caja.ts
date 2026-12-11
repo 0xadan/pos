@@ -70,6 +70,7 @@ export type AccionCaja =
   | 'abrir_cajon'
   | 'abrir_consultar_ventas'
   | 'abrir_etiquetas'
+  | 'alternar_factura'
   | 'abrir_informe_ventas'
   | 'descartar_etiqueta'
   | 'no_disponible'
@@ -376,6 +377,7 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
   if (acc === 'ver_espera') return 'ver_espera'
   if (acc === 'cobrar') return 'abrir_cobro'
   if (acc === 'cancelar_ticket') return 'cancelar_ticket'
+  if (acc === 'alternar_factura') return 'alternar_factura'
   const fiadoHabilitado = ctx.fiadoHabilitado !== false
   if (acc === 'asignar_cliente') return fiadoHabilitado ? 'abrir_asignar_cliente' : 'no_disponible'
   if (acc === 'cobro_cuenta_corriente') return fiadoHabilitado ? 'abrir_cobro_cc' : 'no_disponible'

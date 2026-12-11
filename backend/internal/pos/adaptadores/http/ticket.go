@@ -516,3 +516,37 @@ func (m *manejador) asignarCliente(w http.ResponseWriter, r *http.Request) {
 	}
 	servidor.ResponderJSON(w, http.StatusOK, respuestaVenta{Venta: salidaVenta(v)})
 }
+
+type alternarFacturaEntrada struct {
+	Facturar *bool `json:"facturar"`
+}
+
+type cuitFacturableSalida struct {
+	CUIT        string `json:"cuit"`
+	RazonSocial string `json:"razon_social"`
+}
+
+type respuestaFactura struct {
+	Venta *ventaSalida           `json:"venta"`
+	Cuits []cuitFacturableSalida `json:"cuits"`
+}
+
+// alternarFactura es PUT /api/caja/ticket/factura {facturar}: la tecla C (RF-10). Devuelve el ticket con su
+// marca y los CUIT con certificado y punto de venta para elegir el de la parte efectivo/fiado.
+func (m *manejador) alternarFactura(w http.ResponseWriter, r *http.Request) {
+	var e alternarFacturaEntrada
+	if err := servidor.LeerJSON(w, r, &e); err != nil || e.Facturar == nil {
+		m.responderFallo(w, r, dominio.DatosInvalidos("Indicá si el ticket va con factura."))
+		return
+	}
+	res, err := m.svc.AlternarFactura(r.Context(), *e.Facturar)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	cuits := make([]cuitFacturableSalida, 0, len(res.Cuits))
+	for _, c := range res.Cuits {
+		cuits = append(cuits, cuitFacturableSalida{CUIT: c.CUIT, RazonSocial: c.RazonSocial})
+	}
+	servidor.ResponderJSON(w, http.StatusOK, respuestaFactura{Venta: salidaVenta(&res.Venta), Cuits: cuits})
+}

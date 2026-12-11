@@ -423,7 +423,9 @@ test('modos: H abre la ayuda generada del mapa; tecla no disponible avisa', asyn
   await expect(fila('recargo')).toContainText('Recargo')
   await expect(fila('recargo')).not.toContainText('Próximamente')
   await expect(fila('reportes')).not.toContainText('Próximamente')
-  await expect(fila('alternar_factura')).toContainText('Desde PC-3')
+  // T-PC3-04 (cambio a propósito): C (factura del ticket) ya está habilitada.
+  await expect(fila('alternar_factura')).toContainText('Factura')
+  await expect(fila('alternar_factura')).not.toContainText('Desde PC-3')
   await expect(fila('cambiar_usuario')).toContainText('Desde PC-4')
   await expect(fila('stock_articulo')).toContainText('Desde PC-6')
   await expect(fila('panel_pestana_1')).toContainText('Alt+1')
@@ -465,9 +467,9 @@ test('modos: H abre la ayuda generada del mapa; tecla no disponible avisa', asyn
   await page.keyboard.press('Alt+v')
   await expect(ayuda).toHaveCount(0)
 
-  // C (factura, PC-3) todavía no existe (T-PC1-22: Alt+Z ya está).
+  // U (cambiar usuario, PC-4) todavía no existe (C ya está desde T-PC3-04).
   await pausaHumana(page)
-  await page.keyboard.press('c')
+  await page.keyboard.press('u')
   await expect(page.getByText(TXT_NO_DISPONIBLE)).toBeVisible()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')

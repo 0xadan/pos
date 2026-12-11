@@ -768,3 +768,13 @@ describe('ticket store: cobrar y cancelar (T-PC1-16)', () => {
     expect(s.estado.error).toBeNull()
   })
 })
+
+// T-PC3-04: establecerVenta limpia los CUIT de la factura del ticket anterior.
+describe('ticket store: cuitsFactura (T-PC3-04)', () => {
+  it('establecerVenta(null) limpia cuitsFactura', () => {
+    const s = crearEstadoTicket(clienteFalso({}), crearAudioFalso())
+    s.estado.cuitsFactura = [{ cuit: '20300000011', razonSocial: 'A' }]
+    s.establecerVenta(null)
+    expect(s.estado.cuitsFactura).toEqual([])
+  })
+})

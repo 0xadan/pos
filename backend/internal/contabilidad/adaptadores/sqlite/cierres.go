@@ -73,7 +73,7 @@ func (r *Repositorio) ResumenTurno(ctx context.Context, q db.Ejecutor, turnoID i
 		FROM pago p
 		JOIN cuenta_cobro c ON c.id = p.cuenta_cobro_id
 		WHERE p.turno_id = ? AND p.cuenta_cobro_id IS NOT NULL
-		  AND (p.venta_id IS NOT NULL OR p.devolucion_id IS NOT NULL)
+		  AND (p.venta_id IS NOT NULL OR p.movimiento_cc_id IS NOT NULL OR p.devolucion_id IS NOT NULL)
 		  AND p.estado = 'APROBADO' AND p.created_at <= ?
 		GROUP BY p.cuenta_cobro_id, c.nombre
 		HAVING SUM(p.monto_centavos) <> 0
@@ -102,7 +102,7 @@ func (r *Repositorio) ResumenTurno(ctx context.Context, q db.Ejecutor, turnoID i
 	filasLotes, err := q.QueryContext(ctx, `SELECT p.cuenta_cobro_id, c.nombre, p.lote, COUNT(*), SUM(p.monto_centavos)
 		FROM pago p
 		JOIN cuenta_cobro c ON c.id = p.cuenta_cobro_id
-		WHERE p.turno_id = ? AND p.venta_id IS NOT NULL
+		WHERE p.turno_id = ? AND (p.venta_id IS NOT NULL OR p.movimiento_cc_id IS NOT NULL)
 		  AND p.medio = 'TARJETA' AND p.estado = 'APROBADO'
 		  AND p.cuenta_cobro_id IS NOT NULL AND p.lote IS NOT NULL
 		  AND p.created_at <= ?

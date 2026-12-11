@@ -377,6 +377,13 @@ func (*Repositorio) ActualizarClienteVenta(ctx context.Context, tx db.Ejecutor, 
 	return exigirUnaFila(res, err, fmt.Sprintf("actualizar cliente de venta %d", ventaID), dominio.ErrTransicionInvalida)
 }
 
+// ActualizarFacturaVenta enciende o apaga facturar_manual solo si la venta está EnCurso (tecla C, RF-10).
+func (*Repositorio) ActualizarFacturaVenta(ctx context.Context, tx db.Ejecutor, ventaID int64, facturar bool) error {
+	res, err := tx.ExecContext(ctx, `UPDATE venta SET facturar_manual = ? WHERE id = ? AND estado = 'EnCurso'`,
+		bit(facturar), ventaID)
+	return exigirUnaFila(res, err, fmt.Sprintf("actualizar marca de factura de venta %d", ventaID), dominio.ErrFacturaTrasCobro)
+}
+
 // ActualizarClienteVentaEsperando asigna o quita cliente_id de una venta EsperandoPago con una
 // parte ya cobrada, para cerrar el resto con Fiado (T-PC2-07, Nota 3).
 func (*Repositorio) ActualizarClienteVentaEsperando(ctx context.Context, tx db.Ejecutor, ventaID int64, clienteID *int64) error {

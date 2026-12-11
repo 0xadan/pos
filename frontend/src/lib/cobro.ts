@@ -425,3 +425,22 @@ export function validarCobro(p: {
     superaLimiteFiado: superaLimite,
   }
 }
+
+// T-PC3-04 (RN-16): ¿hay que elegir el CUIT de la factura de la parte efectivo/fiado con C?
+// Solo si hay parte efectivo o fiado y más de un CUIT listo (con uno solo va automático).
+export interface EntradaCuitFactura {
+  facturar: boolean
+  efectivoCentavos: number
+  fiadoCentavos: number
+  cuitsAptos: number
+}
+
+export function necesitaCuitFactura(e: EntradaCuitFactura): boolean {
+  return e.facturar && (e.efectivoCentavos > 0 || e.fiadoCentavos > 0) && e.cuitsAptos > 1
+}
+
+// T-PC3-04: Alt+W con un medio digital a mano cierra el modal solo; la caja avisa que el cobro quedó anotado.
+// El efectivo no avisa: muestra su propio resumen con el vuelto.
+export function avisoCobroCCAnotado(medio: string): string | null {
+  return medio === 'EFECTIVO' ? null : 'Cobro anotado.'
+}

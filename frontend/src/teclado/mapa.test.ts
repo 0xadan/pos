@@ -289,7 +289,7 @@ describe('mapa: filas de la ayuda H (RF-27, hueco 6)', () => {
       })
     }
     for (const [accion, nota] of [
-      ['alternar_factura', 'Desde PC-3'],
+      // T-PC3-04 (cambio a propósito): alternar_factura (C) ya está habilitada.
       ['cambiar_usuario', 'Desde PC-4'],
       // T-PC1-20 (cambio a propósito): etiquetas (Alt+E) ya está habilitada.
       ['stock_articulo', 'Desde PC-6'],

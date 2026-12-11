@@ -216,3 +216,19 @@ func (s *Servicio) Entorno() string {
 
 // Ahora es la hora del reloj del servicio (para calcular los días de vigencia).
 func (s *Servicio) Ahora() time.Time { return s.reloj.Ahora() }
+
+// CuitsParaFacturar devuelve los CUIT activos con certificado y punto de venta, aptos para emitir una factura C
+// (T-PC3-04, dec. 3). Lee con el ejecutor de quien llama.
+func (s *Servicio) CuitsParaFacturar(ctx context.Context, q db.Ejecutor) ([]dominio.CuitFiscal, error) {
+	todos, err := s.repo.ListarFiscal(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	var aptos []dominio.CuitFiscal
+	for _, c := range todos {
+		if c.Activo && c.PuntoVenta != nil && !c.CertVence.IsZero() {
+			aptos = append(aptos, c)
+		}
+	}
+	return aptos, nil
+}

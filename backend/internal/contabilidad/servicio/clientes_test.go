@@ -36,6 +36,7 @@
 package servicio_test
 
 import (
+	"context"
 	"errors"
 	"path/filepath"
 	"testing"
@@ -512,5 +513,32 @@ func TestServicioClientes_RegistrarCobroVentaEnTx(t *testing.T) {
 		return err
 	}); !errors.Is(err, dominio.ErrFiadoDeshabilitado) {
 		t.Errorf("FIADO con fiado_enabled=false = %v; quiero ErrFiadoDeshabilitado", err)
+	}
+}
+
+// repoSinDeudas simula una inconsistencia: el cliente debe pero no hay deudas imputables.
+type repoSinDeudas struct{ *sqlite.Repositorio }
+
+func (repoSinDeudas) DeudasConSaldo(context.Context, db.Ejecutor, int64) ([]dominio.DeudaCC, error) {
+	return nil, nil
+}
+
+// RF-86: ErrAbonoSinDeuda no sale crudo (500): se informa como datos inválidos.
+func TestServicioClientes_AbonoSinDeudaEsDatosInvalidos(t *testing.T) {
+	e := armarClientes(t, duenoConPIN, true)
+	cli, err := e.svc.CrearCliente(conCaja(t), dominio.DatosCliente{Nombre: "Juan", SaldoInicialCentavos: 100_000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.abrir(0)
+	svc, err := servicio.NuevoConFlags(e.base, repoSinDeudas{sqlite.NuevoRepositorio(e.base)}, e.ventas, e.reloj,
+		auditoria.NuevoServicio(e.reloj, e.base, servicio.Acciones()...), porDefecto, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = svc.CobrarCuentaCorriente(conCaja(t), cli.ID, dominio.PedidoCobroCC{MontoCentavos: 50_000})
+	var de *dominio.Error
+	if !errors.As(err, &de) || de.Codigo != dominio.CodigoDatosInvalidos || errors.Is(err, dominio.ErrAbonoSinDeuda) {
+		t.Fatalf("err = %v; quiero DatosInvalidos", err)
 	}
 }

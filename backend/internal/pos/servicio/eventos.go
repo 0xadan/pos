@@ -18,6 +18,14 @@ const (
 	VentanaTicket = 120 * time.Second
 )
 
+// payloadFacturacionPedida es VentaFacturacionPedida (sin ventana): lo consume el módulo fiscal (ADR 0040).
+type payloadFacturacionPedida struct {
+	VentaID        int64  `json:"venta_id"`
+	Politica       string `json:"politica"`
+	FacturarManual bool   `json:"facturar_manual"`
+	CuitFactura    string `json:"cuit_factura,omitempty"`
+}
+
 // payloadCajon es CajonAperturaPedida.
 type payloadCajon struct {
 	VentaID       int64     `json:"venta_id"`

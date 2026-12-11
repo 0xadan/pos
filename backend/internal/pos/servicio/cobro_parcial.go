@@ -325,6 +325,20 @@ func (s *Servicio) confirmarIntegrado(ctx context.Context, tx db.Ejecutor, v *do
 		}
 	}
 	agregar(actual, ra)
+	// La parte efectivo/fiado con C se resuelve igual que en los otros cobros (RN-16, ADR 0040).
+	// Hoy inalcanzable: los tramos de confirmarIntegrado son siempre de medios integrados (QR/Point), así que
+	// parteSinPago es 0 y cuitFacturaDelCobro devuelve "" sin consultar; no se abre el intento con el CUIT resuelto
+	// porque no hace falta. Queda por si un tramo efectivo/fiado entra algún día.
+	var parteSinPago dinero.Centavos
+	for _, t := range tramos {
+		if t.Medio == dominio.MedioEfectivo || t.Medio == dominio.MedioFiado {
+			parteSinPago += t.MontoCentavos
+		}
+	}
+	cuitFactura, err := s.cuitFacturaDelCobro(ctx, tx, v, parteSinPago, "")
+	if err != nil {
+		return err
+	}
 	if v.Estado, err = v.Estado.Aplicar(dominio.EvConfirmarIntegrado); err != nil {
 		return err
 	}
@@ -356,6 +370,8 @@ func (s *Servicio) confirmarIntegrado(ctx context.Context, tx db.Ejecutor, v *do
 		Imprimir:       imprimir,
 		FacturarManual: v.FacturarManual,
 		ConfirmadaEn:   &confirmadaEn,
+		Politica:       s.clavePolitica,
+		CuitFactura:    cuitFactura,
 	})
 	return err
 }
