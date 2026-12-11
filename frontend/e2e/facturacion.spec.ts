@@ -99,6 +99,7 @@ test('facturación: C y el botón alternan la marca y el cobro mixto con C factu
   await expect(marca).toHaveCount(0)
 
   // Tecla C (modo Escaneo).
+  await page.waitForTimeout(MS_HUMANO * 3) // pausa de persona: pegada a la lectura, la C sería parte de la ráfaga
   await page.keyboard.press('c')
   await expect(marca).toHaveText(/Factura/)
   // Botón visible (ADR 0028): apaga y vuelve a encender.
@@ -196,9 +197,12 @@ test('facturación: con 2 CUIT aptos el selector aparece enfocado y pide elegir 
       { cuit: CUIT, razon_social: 'Uno SA' },
       { cuit: '20111111112', razon_social: 'Dos SA' },
     ]
-    await route.fulfill({ response: resp, json: cuerpo })
+    const headers = { ...resp.headers() }
+    delete headers['content-length']
+    await route.fulfill({ status: resp.status(), headers, json: cuerpo })
   })
   await ticketDe(page, 150_000)
+  await page.waitForTimeout(MS_HUMANO * 3) // pausa de persona: pegada a la lectura, la C sería parte de la ráfaga
   await page.keyboard.press('c')
   await expect(page.getByTestId('ticket-factura-marca')).toHaveText(/Factura/)
   await page.getByRole('button', { name: /^Cobrar/ }).click()
