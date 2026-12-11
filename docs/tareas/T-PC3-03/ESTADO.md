@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F5 — verificación |
-| Próximo paso | verificador → 05-verificacion.md; F6 documentador (CHANGELOG, ADR 0039); F7 Dueño delegado + merge a main |
+| Fase actual | F7 — cierre (consulta al Dueño delegado) |
+| Próximo paso | Dueño delegado cierre; si APROBADO: tildar plan, commit final, merge --no-ff a main, borrar rama, bitácora AUTONOMO.md |
 | Plan aprobado | sí (Dueño delegado, 2.ª consulta, plan v2.1) |
 | Commit base | 52a3a2e8217da4f6c5361630cf88cc623de1ba2f |
 | Etapa | PC-3 |
