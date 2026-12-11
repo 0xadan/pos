@@ -1,6 +1,6 @@
 # ESTADO — T-PC3-06 Factura impresa y entrega digital
 
-- Fase: F1 — análisis HECHO (`01-analisis.md`). Consulta al Dueño delegado HECHA (ver decisiones). Sigue F2: arquitecto + qa-pruebas → `02-plan.md`, luego Parada 1 con Dueño delegado + abogado del diablo.
+- Fase: F2 — 02-plan.md escrito (borrador del arquitecto). Parada 1 lanzada (Dueño delegado + abogado del diablo, fable). Si no hay veredicto anotado abajo al retomar, relanzar ambos. Después: F3 (qa-pruebas primero, luego dev-backend y dev-frontend).
 - Rama: tarea/T-PC3-06 (base: 023d059)
 - Riesgo: alto (fiscal, outbox, estados) — confirmar al terminar F2
 - Próximo paso: (1) consultar al Dueño delegado (fable, "elegir entre opciones", motivo A) las 2 preguntas bloqueantes del análisis: a qué apunta el enlace `wa.me` (recomendación del analista: enlace verificable del QR de ARCA + datos en el texto) y cuándo se registra `impreso`/`digital`/`rechazado` (recomendación: `impreso` al imprimir bien, `digital` al abrir `wa.me`, `rechazado` si el cliente no quiere el comprobante). Anotar la elección aquí con `(Dueño delegado)` y en AUTONOMO.md "Para revisar". (2) F2: arquitecto + qa-pruebas → `02-plan.md`. (3) Parada 1 con Dueño delegado + abogado del diablo (riesgo alto).
