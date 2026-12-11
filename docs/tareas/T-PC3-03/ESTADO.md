@@ -3,7 +3,7 @@
 | Campo | Valor |
 | :--- | :--- |
 | Fase actual | F3 — implementación (plan aprobado v2.1) |
-| Próximo paso | F3 por tandas T1 migración, T2 dominio/adaptadores, T3 repo+Emisor, T4 manejador/cableado/CP-24 (qa-pruebas → dev-backend, subagente nuevo por tanda) |
+| Próximo paso | F3: T1 hecha (migración 0019 verde, commit). T2 en curso (qa escribe pruebas dominio/adaptadores → dev). Luego T3 repo+Emisor, T4 manejador/cableado/CP-24. Ver 03-implementacion.md |
 | Plan aprobado | sí (Dueño delegado, 2.ª consulta, plan v2.1) |
 | Commit base | 52a3a2e8217da4f6c5361630cf88cc623de1ba2f |
 | Etapa | PC-3 |

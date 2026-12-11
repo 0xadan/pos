@@ -64,6 +64,9 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
   (Detalle del paso 6: `make test-e2e` completo en segundo plano, sin servidores en 7171/7272): `revisor-rendimiento` (sin otra carga; medir también `pagosPendientes`/`cobrosSinVinculo` en HDD), `make test-e2e`, `CIERRE-PC-2.md`, consulta al Dueño delegado y tag `etapa-pc-2`.
 - Nota: `Límite` del archivo es T-PC3-10 y manda sobre el T-PC3-11 del lanzador (paso 0.2). No correr e2e mientras haya servidores ajenos en 7171/7272.
 
+## Iteración en curso: T-PC3-03 (2026-12-11)
+- Rama `tarea/T-PC3-03`; plan v2.1 aprobado por el Dueño delegado (abogado: CAMBIOS en 1.ª vuelta). Retomar con flujo `retomar` desde `docs/tareas/T-PC3-03/ESTADO.md` (tandas F3 T1..T4). Pendiente del Dueño a registrar al cerrar: cómo se resuelve un incidente que bloquea la serie (propuesta en T-PC3-08).
+
 ## Resumen
 - (se completa al terminar el loop)
 
