@@ -43,3 +43,16 @@
 - Las descripciones de condiciones en `aptitud-cobro` salen de una tabla fija en `pos/servicio` (el puerto devuelve solo Id); `GET /api/fiscal/condiciones-iva` sí usa las persistidas.
 - La señal de refresco tras emitir no tiene prueba propia (`Disparar` sí); el cableado `facturar` → `Disparar` es una línea. Queda para el revisor-pruebas.
 - Un refresco fallido no marca el día: se reintenta en la próxima emisión (acotado por el timeout y un solo vuelo).
+
+## Tanda 3 — pruebas (QA) — rojas
+eslint limpio. Stub: `frontend/src/lib/cobroValidacionStub.ts` (lanza «no implementado»); dev-frontend mueve las 4 funciones a `lib/cobro.ts`, cambia el import en `cobro.test.ts` a `./cobro` y borra el stub.
+
+| Archivo | Pruebas | Cubre | Rojo por |
+| :--- | :--- | :--- | :--- |
+| `src/lib/cobro.test.ts` (describes nuevos al final) | `cuentaPreseleccionada` (primera apta en orden, ninguna, sin dato), `avisoRubro` (nombres, sin faltantes → null), `exigeReceptor` (1.000.000.000 sí, 999.999.999 no, tope 0 no), `validarDocumento` (DNI 7/8, puntos, CUIT/CUIL con DV, DV malo, largo) | RF-54, RN-16, RN-09, RN-11, CP-08, CP-28 | stub: 18 fallan «no implementado» (65 previas pasan) |
+| `e2e/validacion-cobro.spec.ts` | CP-28 aviso + «Cobrar igual»/«Elegir otra cuenta»; CP-28 preselección (A no apta, B apta → B); CP-08 tope exacto pide documento y condición, 9.999.999,99 no; RN-15 lector ignorado con sonido; Configuración rubros con PIN | CP-28, CP-08, RN-15, RN-21, ADR 0028 | corre y falla en el 1.º: hoy se preselecciona la cuenta no apta (Expected "" / Received "1"); el resto no corre (serial) |
+
+- Contrato de pantalla en el encabezado del spec (testids `aviso-rubro`, `bloque-receptor`, `aviso-sin-rubros`; etiquetas «Tipo de documento», «Número de documento», «Condición frente al IVA»; botones «Cobrar igual», «Elegir otra cuenta», «Rubros habilitados», «Guardar rubros»). Botones y campos nuevos ≥ 44 px.
+- Siembra e2e: no hace falta endpoint nuevo. El spec crea CUITs (20333333334 solo Almacén, 20222222223 sin filas, 20555555556 para Configuración), cuentas MANUAL de transferencia y productos por API, y fija rubros con `PUT /api/fiscal/cuits/{cuit}/rubros`. Da de baja las cuentas activas previas (corre última por orden alfabético).
+- Supuestos a verificar: categoría «Fiambrería» tiene rubro Fiambrería y «General» rubro Almacén; `GET /api/fiscal/cuits/{cuit}/rubros` devuelve los ids; «Cobrar igual» no cierra el modal de cobro.
+- La prueba RN-15 y el caso «debajo del tope» ya cumplen hoy (guardas de regresión).
