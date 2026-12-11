@@ -18,3 +18,5 @@ El alcance está congelado desde el 2026-12-11 (decisión del Dueño): hasta que
 
 ## Requisito para T-PC3-11 (anotado en T-PC3-04)
 - Un cobro de `Alt+W` registrado en Manual (Transferencia/QR/Tarjeta) ya genera su Factura C en T-PC3-04. Si ese mismo ingreso aparece luego en Cobros recibidos (cuenta con `ver_cobros`), T-PC3-11 **debe** vincularlo al pago y no facturarlo de nuevo (RN-23, RN-04). Sin esa defensa hay doble factura.
+
+- T-PC3-04: una venta vaciada (sin ítems) conserva la marca de factura (C) y el próximo ticket la hereda. Decidir si al vaciar debe apagarse. (Hoy lo evita solo el helper de e2e.)

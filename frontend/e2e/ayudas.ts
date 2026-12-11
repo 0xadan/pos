@@ -142,8 +142,17 @@ export async function limpiarTicketSiExiste(page: Page): Promise<void> {
   for (;;) {
     const r = await page.request.get('/api/caja/ticket')
     if (r.status() !== 200) return
-    const data = (await r.json()) as { venta: null | { items: Array<{ id: number }> } }
-    if (!data.venta || data.venta.items.length === 0) return
+    const data = (await r.json()) as {
+      venta: null | { items: Array<{ id: number }>; facturar_manual?: boolean }
+    }
+    if (!data.venta) return
+    if (data.venta.items.length === 0) {
+      // La venta vaciada conserva la marca de factura (C): se apaga para que no la herede el próximo ticket.
+      if (data.venta.facturar_manual) {
+        await page.request.put('/api/caja/ticket/factura', { headers: { Origin: ORIGEN }, data: { facturar: false } })
+      }
+      return
+    }
     const item = data.venta.items[0]
     const s = await page.request.post(`/api/caja/ticket/items/${item.id}/supr`, {
       headers: { Origin: ORIGEN },
