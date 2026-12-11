@@ -31,6 +31,7 @@ var (
 	ErrFaltaDueno            = &Error{"falta_dueno", "Primero configurá el PIN del Dueño."}
 	ErrClienteNoExiste       = &Error{CodigoNoExiste, "Ese cliente no existe."}
 	ErrDocRepetido           = &Error{"doc_repetido", "Ya hay un cliente activo con ese DNI o CUIT."}
+	ErrFaltaReceptor         = &Error{"falta_receptor", "Pedí DNI, CUIT o CUIL."}
 	ErrClienteInactivo       = &Error{"cliente_inactivo", "Ese cliente está dado de baja."}
 	ErrClienteYaActivo       = &Error{"cliente_ya_activo", "Ese cliente ya está activo."}
 	ErrClienteConSaldo       = &Error{"cliente_con_saldo", "No podés dar de baja un cliente con saldo pendiente."}

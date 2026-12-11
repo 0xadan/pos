@@ -297,6 +297,7 @@ func TestCobroCC_CargoConCNoSeRefactura(t *testing.T) {
 func TestCobroCC_SaldoInicialNoSeFactura(t *testing.T) {
 	base := armarClientes(t, duenoConPIN, true)
 	e := &ccDigital{entornoCaja: nuevaCajaDe(t, base)}
+	cablearReceptorCC(e.svc, 1_000_000_000)
 	e.abrir(2_000_000)
 	cli, err := e.svc.CrearCliente(conCaja(t), dominio.DatosCliente{Nombre: "Ana Gómez", LimiteCentavos: 10_000_000, SaldoInicialCentavos: 200_000})
 	if err != nil {

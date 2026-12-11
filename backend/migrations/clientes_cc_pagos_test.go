@@ -103,6 +103,9 @@ func TestClientes0007_ColumnasIndicesYCheck(t *testing.T) {
 			{"nota", "TEXT", 0, 0},
 			{"fecha_hora", "TEXT", 1, 0},
 			{"created_at", "TEXT", 1, 0},
+			{"receptor_doc_tipo", "INTEGER", 0, 0}, // 0022 (T-PC3-12)
+			{"receptor_doc_nro", "TEXT", 0, 0},
+			{"receptor_condicion_iva", "INTEGER", 0, 0},
 		},
 		"pago": {
 			{"id", "INTEGER", -1, 1},

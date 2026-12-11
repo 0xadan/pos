@@ -83,6 +83,22 @@ type MovimientoCC struct {
 	Nota          *string
 	FechaHora     time.Time
 	CreatedAt     time.Time
+	// Receptor del abono digital (T-PC3-12); nil = Consumidor Final. Solo lo guardan los PAGO.
+	Receptor *ReceptorCC
+}
+
+// ReceptorCC identifica al receptor de la factura de un cobro de cuenta (RN-09, RN-11).
+type ReceptorCC struct {
+	DocTipo      int
+	DocNro       string
+	CondicionIVA int
+}
+
+// AptitudCobroCC es el resultado de la consulta de solo lectura previa al cobro de cuenta.
+type AptitudCobroCC struct {
+	ExigeReceptor      bool
+	FacturableCentavos dinero.Centavos
+	TopeCentavos       dinero.Centavos
 }
 
 // Pago es un registro de PAGO (7.2).
@@ -236,6 +252,8 @@ type PedidoCobroCC struct {
 	Cuotas        *int
 	Lote          *string
 	Cupon         *string
+	// Receptor (T-PC3-12): se guarda solo si el cobro es digital y la regla del tope lo pide o el tope está apagado.
+	Receptor *ReceptorCC
 }
 
 // ResultadoValidacionCobroCC son los importes verificados de un cobro CC.

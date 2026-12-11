@@ -106,8 +106,8 @@ func TestPlanCC_TopeSinReceptor_NoCreaYAvisa(t *testing.T) {
 	if cs := f.comprobantes(); len(cs) != 0 {
 		t.Fatalf("comprobantes = %+v; quiero ninguno", cs)
 	}
-	if est, _, intentos := f.estadoEvento(ev); est != "PROCESADO" || intentos != 0 {
-		t.Errorf("evento (%s, %d intentos); quiero PROCESADO sin reintentos", est, intentos)
+	if est, _, intentos := f.estadoEvento(ev); est != "PROCESADO" || intentos != 1 {
+		t.Errorf("evento (%s, %d intentos); quiero PROCESADO al primer intento (sin reintentos)", est, intentos)
 	}
 	l := f.Logs.String()
 	if !strings.Contains(l, `"level":"WARN"`) || !strings.Contains(l, `"pago_id"`) {

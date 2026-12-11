@@ -338,6 +338,12 @@ type cobroCCEntrada struct {
 	Cuotas        *int    `json:"cuotas"`
 	Lote          *string `json:"lote"`
 	Cupon         *string `json:"cupon"`
+	// Receptor de la factura (T-PC3-12); nunca se loguea.
+	Receptor *struct {
+		DocTipo      int    `json:"doc_tipo"`
+		DocNro       string `json:"doc_nro"`
+		CondicionIVA int    `json:"condicion_iva"`
+	} `json:"receptor"`
 }
 
 func (m *manejador) cobrarCC(w http.ResponseWriter, r *http.Request) {
@@ -356,7 +362,12 @@ func (m *manejador) cobrarCC(w http.ResponseWriter, r *http.Request) {
 		c := dinero.Centavos(*e.EfectivoRecibidoCentavos)
 		recibido = &c
 	}
+	var rec *dominio.ReceptorCC
+	if e.Receptor != nil {
+		rec = &dominio.ReceptorCC{DocTipo: e.Receptor.DocTipo, DocNro: e.Receptor.DocNro, CondicionIVA: e.Receptor.CondicionIVA}
+	}
 	res, err := m.svc.CobrarCuentaCorriente(r.Context(), id, dominio.PedidoCobroCC{
+		Receptor:                 rec,
 		MontoCentavos:            dinero.Centavos(*e.MontoCentavos),
 		EfectivoRecibidoCentavos: recibido,
 		Nota:                     e.Nota,
@@ -379,4 +390,31 @@ func (m *manejador) cobrarCC(w http.ResponseWriter, r *http.Request) {
 		SaldoAnteriorCentavos:    int64(res.SaldoAnteriorCentavos),
 		SaldoActualCentavos:      int64(res.SaldoActualCentavos),
 	})
+}
+
+type aptitudCobroCCSalida struct {
+	ExigeReceptor      bool  `json:"exige_receptor"`
+	FacturableCentavos int64 `json:"facturable_centavos"`
+	TopeCentavos       int64 `json:"tope_centavos"`
+}
+
+// aptitudCobroCC es la consulta de solo lectura previa al cobro de cuenta (T-PC3-12, RN-09).
+func (m *manejador) aptitudCobroCC(w http.ResponseWriter, r *http.Request) {
+	id, err := parsearIDCliente(r)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	monto, err := strconv.ParseInt(r.URL.Query().Get("monto"), 10, 64)
+	if err != nil || monto <= 0 {
+		m.responderFallo(w, r, dominio.DatosInvalidos("El monto a cobrar no es válido."))
+		return
+	}
+	ap, err := m.svc.AptitudCobroCC(r.Context(), id, r.URL.Query().Get("medio"), dinero.Centavos(monto))
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, aptitudCobroCCSalida{ExigeReceptor: ap.ExigeReceptor,
+		FacturableCentavos: int64(ap.FacturableCentavos), TopeCentavos: int64(ap.TopeCentavos)})
 }
