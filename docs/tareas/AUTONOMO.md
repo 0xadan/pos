@@ -86,6 +86,7 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 - T-PC3-06 en rama `tarea/T-PC3-06`, F1 hecha; consulta al Dueño delegado hecha; sigue F2 (plan). Ver `docs/tareas/T-PC3-06/ESTADO.md`.
 
 ## Para revisar: T-PC3-06 (en curso, riesgo alto)
+- Plan aprobado (Parada 1): sin teléfono el botón WhatsApp queda deshabilitado; la factura del cobro de cuenta (`Alt+W`, CP-47) no se imprime ni se envía y **no tiene tarea**: hueco que necesita propuesta tuya; concepto de la factura "Según ticket Nº" (consultar con el contador); QR sin escanear en papel real ([Persona] recomendado antes de producción).
 - Decisiones del Dueño delegado: `wa.me` apunta al QR de ARCA + datos en texto; `entrega` se sobrescribe (sin tabla nueva); `rechazado` = el cliente no lo quiere; textos de falla de impresión literales de RN-13. Detalle en `docs/tareas/T-PC3-06/ESTADO.md`.
 
 ## Resumen

@@ -111,3 +111,17 @@ NC (T-PC3-07); visor del cliente (PC-5); avisos nuevos en caja al obtener el CAE
 - Tamaño: si no alcanza una sesión, partir en 06a (backend) y 06b (`Alt+T` y `wa.me`).
 
 **Alternativas descartadas:** ticket ya y facturas al llegar el CAE (leyenda casi siempre y facturas intercaladas con la venta siguiente); que fiscal publique el ticket (ata PC-1 a la espera de 5 min); buscar `VentaFacturacionPedida` con `json_extract` (recorre la tabla); tabla `comprobante_entrega` (dec. 3); evento `FacturaImpresionPedida` (duplica ventana, avisos y dedup).
+
+---
+
+## Enmiendas de la Parada 1 (Dueño delegado + abogado del diablo, 2026-12-11) — MANDAN sobre el texto de arriba
+Estado del plan: **APROBADO con estos cambios** (el Dueño delegado dijo que con a–e aplicados no hace falta otra vuelta).
+
+1. **Sin concepto "Cobro de cuenta".** `ComponerFactura` solo usa "Según ticket Nº N". La factura del cobro de cuenta (`Alt+W`, CP-47) queda **fuera y sin dueño**: va a AUTONOMO.md "Para revisar" como hueco que necesita una propuesta del Dueño (no se asigna a T-PC3-08 ni a T-PC3-11).
+2. **WhatsApp sin teléfono:** `urlWhatsAppFactura` devuelve `null` sin teléfono válido (patrón de `urlWhatsApp`, RF-44, CP-63); botón deshabilitado "Sin teléfono"; el campo "Teléfono" de `Alt+T` permite tipearlo. Se elimina `wa.me/?text=` sin número (también del ADR 0043).
+3. **La espera del CAE no demora lo que no hay que facturar.** Esperar solo si la facturación de la venta no está resuelta **y** el evento de facturación no registra intentos fallidos/inciertos ni serie bloqueada (si no, imprimir ya con la leyenda). Pruebas en `TestManejadorEsperaCAE`: (i) venta con política y cero comprobantes → imprime sin `SeguirEn`; (ii) venta mixta efectivo + transferencia: el pulso del cajón sale de inmediato (evento aparte); (iii) `espera_cae_hasta ≤ vence_en`; (iv) evento de facturación con error previo → sin espera. Confirmar en F3 que la llamada a ARCA no corre en el mismo worker que imprime; si corre, acotar el timeout por debajo de la espera.
+4. **Leyenda en reimpresión:** mismo criterio que el ticket original (`!Resuelta || Pendientes > 0`).
+5. **Entrega sin pisar:** `MarcarImpresos` (impresión automática y reimpresión `P`) solo escribe `IMPRESO` cuando `entrega IS NULL`; el botón explícito "Imprimir factura" de `Alt+T` y el PUT manual sí sobrescriben (acción deliberada). Pruebas: `P` no pisa `DIGITAL`/`RECHAZADO`; el botón sí; un `Aplicar` fallido no reimprime en la reentrega. Golden de reimpresión = ticket con "REIMPRESIÓN" + factura.
+6. **QR:** `cuit`, `nroCmp` y `codAut` son números en el JSON (fijado en `TestURLQR`). El escaneo con celular de la factura impresa queda como [Persona] **recomendado antes de producción** (anotar en AUTONOMO.md "Para el Dueño"); si el símbolo no entra, la impresora lo omite sin error.
+7. **Playwright de `Alt+T` obligatorio** (con `POS_ARCA=falso`; se crea el fixture si falta): Imprimir factura, No la quiere, WhatsApp deshabilitado sin teléfono y habilitado al tipearlo.
+8. **ADR 0043 / "Para revisar":** anotar el concepto "Según ticket Nº" (a ver con el contador) y el hueco de la factura del cobro de cuenta. Emisor con datos faltantes: se omite la línea (dec. 5); anotar en "Para revisar" que 11.1 pide domicilio/IIBB/inicio de actividades como mínimos.
