@@ -1,6 +1,6 @@
 # Propuesta 0024 — Antigüedad de la deuda de fiado (saldo vencido)
 
-- Estado: **aprobada (2026-12-10)**, pendiente de aplicar al documento maestro
+- Estado: **aprobada y aplicada (2026-12-10)**
 - Detectada en: pedido del Dueño (2026-12-10), revisión de ideas
 - Sección del documento maestro: 2.6 (RF-86 nuevo; RF-44, RF-58 y RF-71 se mencionan), 4 (RN-01 y RN-21 sin cambios), 6 (HU-07), 7.2 (`CLIENTE`), 8.1 (CP-62 y CP-63), 8.2, 9, 10.5, 11.
 

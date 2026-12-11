@@ -33,10 +33,10 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0019 | Visor y CP-16 sin QR por venta (RF-52, HU-13, CP-16) | aprobada y aplicada (2026-12-09) | T-PC2-03 |
 | 0020 | Columnas de `INTENTO_COBRO` en 7.2 (`imprimir`, `visto_en`, `created_at`, `mp:PAY…`) | aprobada y aplicada (2026-12-09) | T-PC2-03 |
 | 0021 | Panel de cobros recibidos en la pantalla principal (RF-80) | aprobada y aplicada (2026-12-09) | T-PC2-04 |
-| 0022 | Asistente IA en lenguaje natural, PC y celular (RF-82, RF-83, RN-24) | aprobada (2026-12-10) | pedido del Dueño |
-| 0023 | Combos y venta cruzada con piso de margen (RF-14, RN-18, RF-84, RF-85, RN-25) | aprobada (2026-12-10) | pedido del Dueño |
-| 0024 | Antigüedad de la deuda de fiado (RF-86) | aprobada (2026-12-10) | pedido del Dueño |
-| 0025 | Búsqueda tolerante a errores y sinónimos (RF-87) | aprobada (2026-12-10) | pedido del Dueño |
-| 0026 | Rentabilidad neta con comisiones y mapa de productos (RF-22, RN-26) | aprobada (2026-12-10) | pedido del Dueño |
-| 0027 | Conciliación mensual para el contador (RF-89) | aprobada (2026-12-10) | pedido del Dueño |
-| 0028 | Pedido al proveedor por WhatsApp y notas de turno (RF-90, RF-91) | aprobada (2026-12-10) | pedido del Dueño |
+| 0022 | Asistente IA en lenguaje natural, PC y celular (RF-82, RF-83, RN-24) | aprobada y aplicada (2026-12-10) | pedido del Dueño |
+| 0023 | Combos y venta cruzada con piso de margen (RF-14, RN-18, RF-84, RF-85, RN-25) | aprobada y aplicada (2026-12-10) | pedido del Dueño |
+| 0024 | Antigüedad de la deuda de fiado (RF-86) | aprobada y aplicada (2026-12-10) | pedido del Dueño |
+| 0025 | Búsqueda tolerante a errores y sinónimos (RF-87) | aprobada y aplicada (2026-12-10) | pedido del Dueño |
+| 0026 | Rentabilidad neta con comisiones y mapa de productos (RF-22, RN-26) | aprobada y aplicada (2026-12-10) | pedido del Dueño |
+| 0027 | Conciliación mensual para el contador (RF-89) | aprobada y aplicada (2026-12-10) | pedido del Dueño |
+| 0028 | Pedido al proveedor por WhatsApp y notas de turno (RF-90, RF-91) | aprobada y aplicada (2026-12-10) | pedido del Dueño |

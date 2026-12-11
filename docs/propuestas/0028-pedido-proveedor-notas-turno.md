@@ -1,6 +1,6 @@
 # Propuesta 0028 — Pedido al proveedor por WhatsApp y notas para el turno siguiente
 
-- Estado: **aprobada (2026-12-10)**, pendiente de aplicar al documento maestro
+- Estado: **aprobada y aplicada (2026-12-10)**
 - Detectada en: pedido del Dueño (2026-12-10), revisión de ideas. No es parte de una tarea en curso.
 - Sección del documento maestro: 2.5 (RF-90 nuevo), 2.6 (RF-91 nuevo), 6 (HU-06 y HU-14), 7.2, 8.1 (CP-70 a CP-72), 8.2, 9, 11.
 

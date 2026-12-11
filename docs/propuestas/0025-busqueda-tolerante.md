@@ -1,6 +1,6 @@
 # Propuesta 0025 — Búsqueda de productos tolerante a errores y con sinónimos
 
-- Estado: **aprobada (2026-12-10)**, pendiente de aplicar al documento maestro
+- Estado: **aprobada y aplicada (2026-12-10)**
 - Detectada en: pedido del Dueño (2026-12-10), revisión de ideas. No es parte de una tarea en curso.
 - Sección del documento maestro: 2.1 (RF-87 nuevo; RF-01 sin cambios), 3 (RNF-01), 6 (HU-01, escenario `@PC-5` nuevo), 7.2 (`SINONIMO` nueva), 8.1 (CP-64 y CP-65), 8.2, 9, 10.3, 10.5, 11.
 

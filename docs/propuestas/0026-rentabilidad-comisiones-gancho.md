@@ -1,6 +1,6 @@
 # Propuesta 0026 — Rentabilidad neta con comisiones de cobro y mapa de productos
 
-- Estado: **aprobada (2026-12-10)**, pendiente de aplicar al documento maestro
+- Estado: **aprobada y aplicada (2026-12-10)**
 - Detectada en: pedido del Dueño (2026-12-10), revisión de ideas. No es parte de una tarea en curso.
 - Sección del documento maestro: 2.6 (RF-22), 4 (RN-17 y RN-26 nueva), 6 (HU-12), 7.2 (`COMISION_COBRO` nueva y `PAGO`), 8.1 (CP-66 y CP-67), 8.2, 9.
 

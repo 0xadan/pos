@@ -1,6 +1,6 @@
 # Plan de Implementación — POS a medida (para trabajar con Claude Code)
 
-Este plan parte el documento maestro (`docs/analisis-funcional.md`, v3.3) en tareas chicas, en orden de dependencias. Cada tarea entra en una sesión de Claude Code, deja el sistema funcionando y tiene un criterio de aceptación verificable.
+Este plan parte el documento maestro (`docs/analisis-funcional.md`, v3.4) en tareas chicas, en orden de dependencias. Cada tarea entra en una sesión de Claude Code, deja el sistema funcionando y tiene un criterio de aceptación verificable.
 
 ## Cómo usar este plan
 
@@ -160,17 +160,21 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* CP-20 y escenarios `@PC-4` de HU-03.
 - [ ] **T-PC4-03 Backup a Google Drive.** Subida con cola offline, alcance `drive.file` (RF-25).
   *Acepta:* CP-19 y escenario `@PC-4` de HU-06.
+- [ ] **T-PC4-07 Antigüedad del fiado y saldo vencido.** Plazo de pago general y por cliente, tramos de 0 a 30, 31 a 60 y más de 60 días, lista de deudores por antigüedad y aviso al asignar con `W` (RF-86).
+  *Acepta:* CP-62, CP-63 y los escenarios `@PC-4` de HU-07.
 - [ ] **T-PC4-04 Resumen diario y avisos de salud.** RF-58 y RF-75.
   *Acepta:* escenarios "Aviso de backup fallido" y "Resumen diario por WhatsApp" de HU-19.
 - [ ] **T-PC4-05 Informe de aperturas de cajón y anulaciones.** RF-76.
   *Acepta:* escenario "Informe de aperturas de cajón y anulaciones" de HU-19.
+- [ ] **T-PC4-08 Notas para el turno siguiente.** Notas o pendientes que ve quien abre el turno, sin bloquear la venta; se marcan hechas con usuario y hora (RF-91). Depende de T-PC4-02 (usuarios Cajero).
+  *Acepta:* escenario «Nota para el turno siguiente» de HU-06 (CP-72).
 - [ ] **T-PC4-06 Dos semanas sin StarPOS.** Apagar StarPOS.
   *Acepta:* criterio de PC-4 (doc sección 9).
 
 ### PC-5 — Ofertas, analítica y costos
 
-- [ ] **T-PC5-01 Ofertas en caja.** Precio, combo, cantidad y vigencia aplicados al escanear, convivencia con la agrupación de RF-60 (RF-14, RN-18).
-  *Acepta:* CP-26 y escenario "La oferta se aplica en caja" de HU-11.
+- [ ] **T-PC5-01 Ofertas en caja.** Precio, combo, cantidad y vigencia aplicados al escanear, convivencia con la agrupación de RF-60; venta cruzada con aviso en caja (RF-84), piso de margen (RN-25) y simulador (RF-85 b) (RF-14, RN-18).
+  *Acepta:* CP-26, CP-58 a CP-61 y escenario "La oferta se aplica en caja" de HU-11.
 - [ ] **T-PC5-02 Diseñador de imagen.** Plantillas de posteo y de Estado, copiar imagen y texto, abrir WhatsApp Web (RF-57, RF-73).
   *Acepta:* escenario "Publicar una oferta desde la PC" de HU-11 y HU-22.
 - [ ] **T-PC5-03 Carteles A4/PDF.** Desde las ofertas (RF-16).
@@ -179,12 +183,18 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* foto cargada desde archivo y desde webcam, con el fondo quitado por el adaptador falso.
 - [ ] **T-PC5-05 Visor cliente.** Segunda pantalla por WebSocket (RF-52).
   *Acepta:* CP-16.
-- [ ] **T-PC5-06 Ranking y rentabilidad.** Real y estimada, con ajustes prorrateados (RF-22, RN-17, RN-08).
-  *Acepta:* el ranking distingue ganancia real de estimada y suma igual que el informe de ventas.
+- [ ] **T-PC5-06 Ranking, rentabilidad neta y mapa de productos.** Real y estimada, con ajustes prorrateados, comisiones de cobro por cuenta y medio, y clasificación Estrella / Gancho / Inmovilizado / A revisar (RF-22, RN-17, RN-08, RN-26).
+  *Acepta:* el ranking distingue ganancia real de estimada y suma igual que el informe de ventas; CP-66, CP-67 y los escenarios `@PC-5` de HU-12.
+- [ ] **T-PC5-10 Asistente IA: consultas.** Asistente en lenguaje natural para consultas, con funciones de lectura de un catálogo cerrado (RF-82, RN-24). Va después de T-PC5-06 y depende de T-PC4-02 (roles).
+  *Acepta:* CP-52, CP-53 y CP-55 a CP-57, y el escenario `@PC-5` de HU-23.
+- [ ] **T-PC5-11 Búsqueda tolerante y sinónimos.** RF-87.
+  *Acepta:* CP-64, CP-65 y los escenarios `@PC-5` de HU-01.
+- [ ] **T-PC5-12 Combos sugeridos y resultado de ofertas.** Combos sugeridos desde las ventas (RF-85 a) y resultado real de cada oferta al terminar su vigencia (RF-85 b). Usa la rentabilidad real o estimada de T-PC5-06 (RF-85, RN-25).
+  *Acepta:* escenario "Combo sugerido desde las ventas" de HU-11.
 - [ ] **T-PC5-07 Mermas y consumo interno.** RF-51.
   *Acepta:* CP-15 (parte de merma).
-- [ ] **T-PC5-08 Exportación mensual por CUIT.** RF-48.
-  *Acepta:* el CSV de cada CUIT suma facturas − NC del mes.
+- [ ] **T-PC5-08 Exportación mensual por CUIT y conciliación del mes.** CSV/Excel de comprobantes por CUIT, conciliación de cobros digitales contra comprobantes y paquete del mes para el contador (RF-48, RF-89). Depende de PC-3 (T-PC3-04, T-PC3-07, T-PC3-08, T-PC3-09 y T-PC3-11).
+  *Acepta:* el CSV de cada CUIT suma facturas − NC del mes; CP-68, CP-69 y el escenario `@PC-5` de HU-12.
 - [ ] **T-PC5-09 IA de boletas y alerta de costo.** RF-41 y RF-72.
   *Acepta:* CP-17 y escenario `@PC-5` de HU-20.
 
@@ -192,10 +202,10 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
 
 - [ ] **T-PC6-01 IA de listas de corredores.** RF-17.
   *Acepta:* comparación entre dos proveedores con el adaptador falso; nada se aplica sin confirmar.
-- [ ] **T-PC6-02 Lista de reposición.** RF-18.
+- [ ] **T-PC6-02 Lista de reposición.** RF-18 y RF-90 (armado y envío del pedido por `wa.me`).
   *Acepta:* escenario de HU-14.
-- [ ] **T-PC6-03 Agenda de proveedores.** Pagos pendientes con vencimiento y aviso (RF-43).
-  *Acepta:* un pago pendiente que vence mañana aparece en los avisos.
+- [ ] **T-PC6-03 Agenda de proveedores.** Pagos pendientes con vencimiento y aviso (RF-43); pedido desde la agenda, vínculo con la compra y comparación con lo recibido (RF-90).
+  *Acepta:* un pago pendiente que vence mañana aparece en los avisos, y «Faltantes al recibir la compra» (CP-71).
 - [ ] **T-PC6-04 Stock opcional.** Global, por categoría o producto; `Alt+S` en la búsqueda (RF-19, RN-05).
   *Acepta:* con stock apagado no se bloquea ni se descuenta; con stock activo se descuenta al confirmar.
 - [ ] **T-PC6-05 Vencimientos y precios desactualizados.** RF-36 y RF-45.
@@ -204,6 +214,8 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* parte de auditoría de HU-15.
 - [ ] **T-PC6-07 Adaptador Payway integrado.** Si hay credenciales (RF-53). **[Bloquea: pendiente 5]**
   *Acepta:* CP-22 con Payway.
+- [ ] **T-PC6-09 Asistente IA: borradores.** Etiquetas en la cola, ofertas en borrador, carteles, compra «a revisar» desde la foto de una boleta y lista de reposición, siempre confirmados por el Dueño (RF-83, RN-24). Va antes de T-PC6-08 y depende de T-PC5-01 a 03, T-PC5-09, T-PC6-01 y T-PC6-02.
+  *Acepta:* CP-54 y el escenario `@PC-6` de HU-23.
 - [ ] **T-PC6-08 Revisión final.** Todos los RF de la fase PC cerrados y todos los escenarios `@PC-1` a `@PC-6` en verde. **Versión PC completa.**
   *Acepta:* criterio de PC-6 (doc sección 9).
 
@@ -215,6 +227,8 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* la PWA instalada abre por HTTPS desde el celular; un dispositivo sin token es rechazado.
 - [ ] **T-AND1-02 Productos, cobro y etiquetas desde el celular.** RF-15 y RF-23.
   *Acepta:* CP-14 y HU-09.
+- [ ] **T-AND1-03 Asistente desde el celular.** La misma API de T-PC5-10 desde la PWA por Tailscale, sin funciones nuevas (RF-82). Depende de T-AND1-01, T-AND1-02 y T-PC5-10.
+  *Acepta:* escenario `@AND-1` de HU-23.
 - [ ] **T-AND2-01 Snapshot offline.** IndexedDB y sincronización por diferencias con `updated_at`/`deleted_at` (RF-24).
   *Acepta:* después de sincronizar, en modo avión se consulta un producto; un producto borrado en la PC desaparece en la próxima sincronización.
 - [ ] **T-AND2-02 Escáner con cámara y calculadora de pack.** Librería WASM (RF-42).

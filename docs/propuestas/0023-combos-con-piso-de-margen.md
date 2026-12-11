@@ -1,6 +1,6 @@
 # Propuesta 0023 — Combos y venta cruzada con piso de margen
 
-- Estado: **aprobada (2026-12-10)**, pendiente de aplicar al documento maestro
+- Estado: **aprobada y aplicada (2026-12-10)**
 - Detectada en: pedido del Dueño (2026-12-10), revisión de ideas
 - Sección del documento maestro: RF-14, RN-18, 2.6 (RF-84 y RF-85 nuevos), 4 (RN-25 nueva), CU-04, HU-11, 7.2 (`OFERTA`, `OFERTA_ITEM`), 8.1 (CP-58 a CP-61), 8.2, 9, 10.5, 11.
 
@@ -42,7 +42,7 @@ La propuesta suma además dos ideas de la revisión del 2026-12-10: el **simulad
 
 **Regla nueva:**
 
-> * **RN-25 (Piso de margen en ofertas):** Toda oferta tiene un margen mínimo en puntos básicos (por defecto `oferta_margen_minimo_pb` en `features.json`; editable por oferta). Para el conjunto mínimo de la oferta (disparadores + complemento con sus cantidades) se calcula `costo_total` con el costo vigente de cada producto (real o, si falta, el estimado de RN-17; los pesables por gramos según RN-06) y `precio_oferta` con los precios vigentes menos el descuento. La oferta solo se guarda si `precio_oferta − costo_total ≥ costo_total × margen_minimo_pb / 10000`. El **descuento máximo seguro** es el mayor descuento que cumple esa condición, en centavos y truncado (nunca se redondea a favor del descuento). Si algún producto del conjunto tiene costo estimado, la oferta se puede guardar, pero queda marcada «costo estimado». Guardar una oferta por debajo del costo (margen negativo) pide el PIN del Dueño y se audita (`OFERTA_BAJO_COSTO`, RN-21). Si el costo de un producto sube (RF-41, RF-65) y una oferta vigente queda por debajo del piso, el sistema avisa al Dueño; la oferta no se desactiva sola. Todo el cálculo vive en el dominio con centavos `int64` y puntos básicos.
+> * **RN-25 (Piso de margen en ofertas):** Toda oferta tiene un margen mínimo en puntos básicos (por defecto `oferta_margen_minimo_pb` en `features.json`; editable por oferta). Para el conjunto mínimo de la oferta (disparadores + complemento con sus cantidades) se calcula `costo_total` con el costo vigente de cada producto (real o, si falta, el estimado de RN-17; los pesables por gramos según RN-06) y `precio_oferta` con los precios vigentes menos el descuento. La oferta se guarda si `precio_oferta − costo_total ≥ costo_total × margen_minimo_pb / 10000`. Por debajo de ese piso (incluso por debajo del costo, por ejemplo para liquidar mercadería por vencer) solo se guarda si el Dueño la fuerza con su PIN, y queda auditada (`OFERTA_BAJO_PISO`, RN-21). El **descuento máximo seguro** es el mayor descuento que cumple esa condición, en centavos y truncado (nunca se redondea a favor del descuento). Si algún producto del conjunto tiene costo estimado, la oferta se puede guardar, pero queda marcada «costo estimado». Si el costo de un producto sube (RF-41, RF-65) y una oferta vigente queda por debajo del piso, el sistema avisa al Dueño; la oferta no se desactiva sola. Todo el cálculo vive en el dominio con centavos `int64` y puntos básicos.
 
 **CU-04, paso 1** (se amplía):
 > 1. El Dueño crea la oferta: productos, precio o regla, vigencia y margen mínimo, o parte de un **combo sugerido** (RF-85). La IA puede sugerir candidatos (baja rotación, buen margen, vencimiento próximo, productos que se compran juntos). El simulador muestra el margen y el descuento máximo seguro antes de guardar.
@@ -71,6 +71,7 @@ Escenario: No se guarda una oferta por debajo del piso
   Dado que el descuento máximo seguro del combo es $420
   Cuando intento guardar la oferta con $500 de descuento
   Entonces el sistema no la guarda y me muestra el máximo de $420
+  Y solo podría guardarla si el Dueño la fuerza con su PIN
 
 @PC-5
 Escenario: Combo sugerido desde las ventas
@@ -96,7 +97,7 @@ Escenario: Combo sugerido desde las ventas
 
 ## Impacto
 
-- **Requisitos y CP:** RF-14 y RN-18 cambian de texto; RF-84, RF-85, RN-25 y CP-58 a CP-61 son nuevos. RN-21 suma la acción `OFERTA_BAJO_COSTO`, con PIN. No cambian las máquinas de estados de 7.4: el `estado` de la oferta es un atributo, no una de las cuatro máquinas.
+- **Requisitos y CP:** RF-14 y RN-18 cambian de texto; RF-84, RF-85, RN-25 y CP-58 a CP-61 son nuevos. RN-21 suma la acción `OFERTA_BAJO_PISO`, con PIN (corrección del 2026-12-10: piso firme, el Dueño puede forzarlo con PIN). No cambian las máquinas de estados de 7.4: el `estado` de la oferta es un atributo, no una de las cuatro máquinas.
 - **Tareas:**
   - **T-PC5-01 Ofertas en caja** suma los tipos `CRUZADA`, el piso RN-25, el aviso RF-84 y el simulador sin «combos sugeridos».
   - **Tarea nueva T-PC5-12 Combos sugeridos y resultado de ofertas** (RF-85 a), después de T-PC5-06, porque usa la rentabilidad real o estimada.

@@ -1,6 +1,6 @@
 # Propuesta 0022 — Asistente IA en lenguaje natural (PC y celular)
 
-- Estado: **aprobada (2026-12-10)**, pendiente de aplicar al documento maestro
+- Estado: **aprobada y aplicada (2026-12-10)**
 - Detectada en: pedido del Dueño (2026-12-10), durante PC-2. No es parte de una tarea en curso.
 - Sección del documento maestro: 1.5 (S7), 2.6 (RF-82 y RF-83 nuevos), 3 (RNF-06, RNF-08), 4 (RN-24 nueva), 6 (HU-23 nueva), 7.2, 8.1 (CP-52 a CP-57), 8.2, 9, 10.2, 10.3, 10.5, 11.
 - Base técnica: diseño del arquitecto e investigación de APIs del 2026-12-10, resumidos en las secciones Diseño y Tecnología.

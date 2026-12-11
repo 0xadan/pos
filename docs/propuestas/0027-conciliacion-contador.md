@@ -1,6 +1,6 @@
 # Propuesta 0027 — Pre-cierre mensual para el contador: conciliación de cobros digitales contra comprobantes
 
-- Estado: **aprobada (2026-12-10)**, pendiente de aplicar al documento maestro
+- Estado: **aprobada y aplicada (2026-12-10)**
 - Detectada en: pedido del Dueño (2026-12-10), revisión de ideas. No es parte de una tarea en curso.
 - Sección del documento maestro: 2.3 (RF-89 nuevo), 6 (HU-12, escenario `@PC-5` nuevo), 8.1 (CP-68 y CP-69), 8.2 (OBJ-03), 9 (PC-5), 11 (pantalla «Conciliación del mes»). Plan: ampliación de T-PC5-08.
 
