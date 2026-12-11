@@ -33,11 +33,12 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | 2026-12-11 | T-PC2-07 Aprobación manual y pagos mixtos digitales | Cerrada y mergeada a `main` | `1087323` (merge `e53ad51`) | `make test`: 58 paquetes Go + 1660 Vitest; `make lint` ok; `make test-e2e` 172/172; mutación a mano 20 + 9, todas muertas al final | Riesgo alto. Plan aprobado en la 3.ª consulta (2 vueltas de CAMBIOS por el abogado del diablo). F4: 1 bloqueante y 8 importantes corregidos en 2 rondas. Cierre aprobado por el Dueño delegado. Sigue T-PC2-08. |
 | 2026-12-11 | T-PC2-08 Medición y criterio de PC-2 | Cerrada salvo [Persona] y mergeada a `main` (checkbox sin tildar) | `3854a12` (merge `f587cc2`) | `make test`: 71 paquetes Go + 1660 Vitest; `make lint` ok; `make test-e2e` 173/173; `-race` TestSerieQR ok, 0 SQLITE_BUSY | Riesgo alto. F4: 1 importante (429 al cancelar) y menores corregidos en 1 ronda. Sigue: cierre de etapa PC-2 (falta tag `etapa-pc-2`; incluir el race de `TestServicio_PollerCobros_IntervaloYDespertar`). |
+| 2026-12-11 | Corrección H1 de PC-2 (T-PC2-07) | Corregida y mergeada a `main` (`corregir/pc-2-1`) | ver `git log` | `go test -race ./internal/pagos/...` ok; poller `-count=5 -race` ok; staticcheck ok | Solo cambia la prueba. Sigue H2. |
 
 ## Iteración en curso: cierre-etapa PC-2 (2026-12-11)
 - Hecho: trazabilidad PC-2 15/15; `make test` y `make lint` en verde en `main`; `auditor-etapa` → `AUDITORIA-PC-2.md` (0 bloqueantes, 4 importantes H1, H2, H9, H12, 12 menores); `cajero-simulado` → `CAJERO-PC-2.md` (0 bloqueantes, 3 importantes, 7 menores).
 - Falta, en este orden (una corrección por iteración, rama `corregir/pc-2-<n>`, flujo `corregir`):
-  1. H1 (race en `TestServicio_PollerCobros_IntervaloYDespertar`, solo la prueba; hacer que `go test -race` de ese paquete pase).
+  1. ~~H1~~ HECHO (merge de `corregir/pc-2-1`). (race en `TestServicio_PollerCobros_IntervaloYDespertar`, solo la prueba; hacer que `go test -race` de ese paquete pase).
   2. H2 (contrato JSON de `respuesta_json` entre `pos` y `pagos`: prueba que lo ate).
   3. H12 (cinco menores de revisión sin retomar; ver auditoría).
   4. Importantes del cajero: "Efectivo recibido" no acepta `13.000`; producto normal sin código desde mouse/táctil; Point "pasado a mano" con orden abierta se puede vaciar/cancelar (duda de negocio: consultar al Dueño delegado, motivo A).

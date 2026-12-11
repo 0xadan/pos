@@ -125,7 +125,7 @@ type entornoCobros struct {
 	mpPagos  *pagosMPEspia
 	avisador *avisadorCobrosEspia
 	limite   *servicio.ControlLimiteMP
-	cfg      dominio.ConfigCobrosRecibidos
+	cfg      atomic.Pointer[dominio.ConfigCobrosRecibidos]
 	cuentaMP int64
 	manualID int64
 }
@@ -165,14 +165,15 @@ func nuevoEntornoCobros(t *testing.T) *entornoCobros {
 		mpPagos:  &pagosMPEspia{},
 		avisador: &avisadorCobrosEspia{},
 		limite:   servicio.NuevoControlLimiteMP(),
-		cfg:      dominio.ConfigCobrosRecibidosPorDefecto(),
 	}
+	porDefecto := dominio.ConfigCobrosRecibidosPorDefecto()
+	e.cfg.Store(&porDefecto)
 	e.svc = servicio.Nuevo(b, repo, pagosusuarios.Nuevo(usu), r, aud).
 		ConMercadoPago(falso.NuevaCuentasMP()).
 		ConPagosMP(e.mpPagos).
 		ConAvisadorCobros(e.avisador).
 		ConControlLimiteMP(e.limite).
-		ConConfigCobrosRecibidos(func() dominio.ConfigCobrosRecibidos { return e.cfg })
+		ConConfigCobrosRecibidos(func() dominio.ConfigCobrosRecibidos { return *e.cfg.Load() })
 
 	if _, err := e.svc.CrearCuit(e.ctx, dominio.DatosCuitMonotributo{CUIT: cuit1, RazonSocial: "Almacén"}, pin); err != nil {
 		t.Fatal(err)
@@ -472,7 +473,7 @@ func TestServicio_PollerCobros_IntervaloYDespertar(t *testing.T) {
 	}
 
 	// Cambiamos el intervalo a 45 s en caliente: a los 30 s ya no consulta, a los 45 s sí.
-	e.cfg = dominio.ConfigCobrosRecibidos{IntervaloS: 45}
+	e.cfg.Store(&dominio.ConfigCobrosRecibidos{IntervaloS: 45})
 	e.reloj.Avanzar(1 * time.Second) // 30 s total
 	ticks <- e.reloj.Ahora()
 	if n := e.mpPagos.totalLlamadas(); n != 1 {
