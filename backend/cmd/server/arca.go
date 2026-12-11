@@ -5,6 +5,7 @@ import (
 
 	fiscalfalso "pos/backend/internal/fiscal/adaptadores/falso"
 	"pos/backend/internal/fiscal/adaptadores/wsaa"
+	"pos/backend/internal/fiscal/adaptadores/wsfe"
 	fiscaldominio "pos/backend/internal/fiscal/dominio"
 	"pos/backend/internal/shared/reloj"
 )
@@ -39,5 +40,17 @@ func wsaaDe(modo string) fiscaldominio.WSAA {
 		return wsaa.NuevoCliente(wsaa.URLProduccion)
 	default:
 		return wsaa.NuevoCliente(wsaa.URLHomologacion)
+	}
+}
+
+// wsfeDe arma el puerto de WSFE según POS_ARCA: el real de homologación o producción, o el falso.
+func wsfeDe(modo string) fiscaldominio.WSFE {
+	switch modo {
+	case arcaFalso:
+		return fiscalfalso.NuevoWSFE()
+	case arcaProduccion:
+		return wsfe.NuevoCliente(wsfe.URLProduccion)
+	default:
+		return wsfe.NuevoCliente(wsfe.URLHomologacion)
 	}
 }

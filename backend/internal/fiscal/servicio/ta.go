@@ -106,7 +106,7 @@ func (p *ProveedorTA) ObtenerTA(ctx context.Context, cuit, servicio string) (dom
 	p.mu.Lock()
 	mem, ok := p.memoria[cuit]
 	p.mu.Unlock()
-	if ok && (!hayTA || mem.Vence.After(guard.Vence)) {
+	if ok && mem.Huella == cred.Huella && (!hayTA || mem.Vence.After(guard.Vence)) {
 		guard, hayTA = mem, true
 	}
 	ahora := p.reloj.Ahora()
@@ -117,7 +117,7 @@ func (p *ProveedorTA) ObtenerTA(ctx context.Context, cuit, servicio string) (dom
 	}
 
 	if !vence.IsZero() && !vence.After(ahora) {
-		return dominio.TA{}, dominio.ErrCertificadoVencido
+		return dominio.TA{}, dominio.ErrCertificadoGuardadoVencido
 	}
 	nuevo, err := p.renovar(ctx, cuit, servicio, cred)
 	if err == nil {

@@ -82,7 +82,7 @@ func TestTACertificadoVencidoNoLlama_RF09(t *testing.T) {
 	f := nuevoFx(t)
 	f.Reloj.Avanzar(201 * 24 * time.Hour)
 	_, err := f.TA.ObtenerTA(f.Ctx, f.cuit, wsfe)
-	esperarError(t, err, dominio.ErrCertificadoVencido)
+	esperarError(t, err, dominio.ErrCertificadoGuardadoVencido)
 	if f.WSAA.Llamadas() != 0 {
 		t.Errorf("llamadas = %d; quiero 0", f.WSAA.Llamadas())
 	}
