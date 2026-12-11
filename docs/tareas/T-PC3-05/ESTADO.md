@@ -3,7 +3,7 @@
 | Campo | Valor |
 | :--- | :--- |
 | Fase actual | F2 — plan listo, esperando Dueño delegado (Riesgo: alto) |
-| Próximo paso | Parada 1: abogado = CAMBIOS (ver parada1-abogado.md, 6 puntos). Falta veredicto del Dueño delegado (si no hay registro, relanzarlo). Luego: arquitecto corrige 02-plan.md con los 6 puntos y 2.ª consulta (máx. 2 vueltas); recién después F3 |
+| Próximo paso | Parada 1: abogado = CAMBIOS (ver parada1-abogado.md, 6 puntos). Dueño delegado = CAMBIOS (5 puntos, mismo archivo). Luego: arquitecto corrige 02-plan.md con los 6 puntos y 2.ª consulta (máx. 2 vueltas); recién después F3 |
 | Plan aprobado | no |
 | Commit base | 8afc8a706e6cb0323f583d104187e53075a63f5a |
 | Etapa | PC-3 |

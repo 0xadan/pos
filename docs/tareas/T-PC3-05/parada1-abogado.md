@@ -5,3 +5,11 @@
 4. Receptor congelado fuera de EnCurso: cubrir (a) `C` sobre venta Confirmada, (b) mixto con primer tramo QR aprobado: el UPDATE del receptor va antes del paso de estado en la misma tx, (c) copiar el receptor al `comprobante_fiscal` al crearlo y reenviar desde ahí.
 5. Receptor precargado del cliente inválido no debe frenar efectivo/fiado sin `C`: precargar solo si valida; ignorar receptor si ningún tramo genera comprobante.
 6. Caché de condiciones IVA solo en memoria: persistirla; refrescar fuera de la cola por CUIT+PV y con timeout.
+
+# Parada 1 — Dueño delegado (fable), vuelta 1: CAMBIOS
+Aprueba: llamada a ARCA en el worker (ADR 0041 + Red en CLAUDE.md), columnas receptor_* y propuesta 0030, PUT de rubros con PIN (RN-21). Pide:
+1. "Sin filas = todos los rubros" (dec. 2) va a la propuesta 0030 como aclaración de RF-54 (comportamiento provisorio).
+2. `Alt+W` (CobroCCFacturacionPedida): declarar fuera de alcance (o validar tope) explícitamente en el plan y el ADR 0041.
+3. Receptor al reabrir el cobro (intento cancelado/vencido, mixto con tramo confirmado): definir pisa/conserva y probarlo en `TestAperturaCobro_*`.
+4. Regla "condiciones 1, 4 y 6 exigen CUIT": registrarla en ADR 0041; Id fuera del respaldo sin restricción; 1/4/6 a confirmar en homologación (T-PC3-10).
+5. Worker sin receptor sobre el tope: los demás comprobantes del evento se crean igual; el Warn lleva venta_id y pago_id, nunca el documento; sumar el caso a `TestPolitica_SinReceptorSobreTope_NoCrea`.
