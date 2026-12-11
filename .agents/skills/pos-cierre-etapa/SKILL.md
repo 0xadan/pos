@@ -14,7 +14,7 @@ Regla de oro: **no empezar una etapa hasta cerrar el criterio de la anterior.**
 2. `python3 scripts/agentes/estado.py --etapa <argumento>`: ¿todas las tareas tildadas? ¿alguna `cerrada salvo [Persona]`?
 3. `python3 scripts/agentes/trazabilidad.py --etapa <argumento>`: RF y CP de la etapa sin prueba.
 4. `make test`, `make lint`, `make test-e2e`.
-5. **Auditoría de la etapa** (en paralelo, los tres son de solo lectura):
+5. **Auditoría de la etapa** (los tres son de solo lectura; `auditor-etapa` y `cajero-simulado` en paralelo, `revisor-rendimiento` **después**, con la máquina sin otra carga, para no medir de más):
    - `auditor-etapa` → `docs/tareas/AUDITORIA-<argumento>.md`.
    - `cajero-simulado` → recorridos de jornada, errores del cajero, cortes y uso solo con mouse o táctil.
    - `revisor-rendimiento` → medidas contra RNF-01 y RNF-02 con la CPU limitada.

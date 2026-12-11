@@ -8,25 +8,31 @@ Autorización del Dueño (2026-12-11): trabajar sin él "hasta donde diga", con 
 **Nunca uses AskUserQuestion ni esperes una respuesta en el chat.** El Dueño no está.
 
 ## 0. Control (cada iteración)
-1. Leé `docs/tareas/AUTONOMO.md`. Si `Estado` dice `PARAR` → paso 6 (terminar).
+1. Leé `docs/tareas/AUTONOMO.md`. Si `Estado` no dice `ACTIVO` (`PARAR`, `TERMINADO`) → paso 6 (terminar).
 2. Límite = `Límite` de ese archivo si no está vacío; si no, `{{args}}`. Sin ninguno de los dos → terminá avisando que falta el límite.
+3. Cada iteración hace **una sola unidad de trabajo** (una tarea, un cierre de etapa o una corrección) y termina en el paso 7. No encadenes dos tareas en la misma iteración.
 
-## 1. Elegir la tarea
-1. `python3 scripts/agentes/estado.py`.
-2. Si hay un registro abierto en `docs/tareas/<ID>/ESTADO.md` (fase distinta de `cerrada`), retomalo (flujo `retomar`).
-3. Si no, la primera tarea no tildada del plan. Si está después del límite en el orden del plan → paso 6.
+## 1. Elegir qué hacer (en este orden, siempre)
+1. `python3 scripts/agentes/estado.py --completo` y `git tag -l 'etapa-*'`.
+2. **Corrección o cierre de etapa en curso:** si existe `docs/tareas/CIERRE-<etapa>.md` o `AUDITORIA-<etapa>.md` sin tag `etapa-<etapa>` y con hallazgos `BLOQUEANTE`/`IMPORTANTE` sin corregir → la próxima corrección (flujo `corregir`, sección 3).
+3. **Etapa terminada sin cerrar:** si una etapa **desde PC-2** tiene todas sus tareas tildadas (o `cerrada salvo [Persona]`) y no tiene tag `etapa-<etapa en minúsculas>` (ej. `etapa-pc-2`) → flujo `cierre-etapa` de esa etapa. PC-1 se cerró antes de la auditoría por etapa: no se audita en modo autónomo salvo que el Dueño lo pida.
+4. Si hay un registro abierto en `docs/tareas/<ID>/ESTADO.md` (fase distinta de `cerrada` y de `cerrada salvo [Persona]`), retomalo (flujo `retomar`).
+5. Si no, la primera tarea no tildada del plan. Si está después del límite en el orden del plan → paso 6.
+6. **Límite y fin de etapa:** si la tarea límite es la última de su etapa, el loop no termina al cerrarla: hace también el `cierre-etapa` de esa etapa (con sus correcciones) y recién ahí va al paso 6.
 4. Dependencias: una tarea anterior `cerrada salvo [Persona]` cuenta como hecha, **salvo** que la tarea nueva necesite el resultado de ese paso (por ejemplo una medición o un criterio de etapa). Si hay duda, preguntale al Dueño delegado.
 
 ## 2. Preparar el árbol
 - Debés estar en `main` con `git status` limpio, o en `tarea/<ID>` de la tarea que retomás.
 - Si hay cambios sin commitear que no son de la tarea en curso → **parar** (motivo F).
 - Tarea nueva: `git switch -c tarea/<ID>` desde `main`.
+- Corrección de auditoría: `git switch -c corregir/<etapa>-<n>` desde `main` (`n` = número del hallazgo en la auditoría). El cierre de etapa sin correcciones trabaja en `main` (solo escribe `CIERRE-`/`AUDITORIA-` y el tag).
+- Si quedó una rama `tarea/<ID>` o `corregir/…` de una iteración cortada, seguí en ella; no crees otra.
 
 ## 3. Trabajar la tarea
 Seguí el flujo `tarea` (`.agents/ORQUESTADOR.md`, F0 a F7) en **modo A**, con estos reemplazos:
 
 - **Contexto liviano:** delegá todo el trabajo pesado en subagentes (analista, arquitecto, qa, dev, revisores, verificador, documentador). En tu propio contexto quedan solo resúmenes cortos y `ESTADO.md`.
-- **Parada 1 (plan) y Parada 2 (cierre)** → consultá al Dueño delegado (sección 4). Anotá en `ESTADO.md` el veredicto y que lo dio el Dueño delegado.
+- **Toda parada 🛑 de cualquier flujo** (`tarea`: plan y cierre; `corregir`: plan y cierre; `cierre-etapa`: confirmación final) → consultá al Dueño delegado (sección 4) en lugar de preguntar. Anotá en `ESTADO.md` (o en el `CIERRE-`/`AUDITORIA-` de la etapa) el veredicto y que lo dio el Dueño delegado.
   - `APROBADO` → seguí.
   - `CAMBIOS` → aplicalos (nuevo arquitecto o vuelta a F3) y volvé a consultar. Máximo 2 vueltas por parada; a la tercera → `PARAR`.
   - `PARAR` → paso 5.
@@ -35,7 +41,7 @@ Seguí el flujo `tarea` (`.agents/ORQUESTADOR.md`, F0 a F7) en **modo A**, con e
   - En la Parada 1, además del Dueño delegado, lanzá un segundo subagente `general-purpose` con `model: "fable"` como **abogado del diablo**: lee solo `01-analisis.md`, `02-plan.md` y las secciones del maestro citadas, y tiene que buscar la forma en que ese plan pierde dinero, duplica un cobro o una factura, o rompe una regla de `CLAUDE.md`. Si encuentra una concreta (con el ID de la regla), cuenta como `CAMBIOS`.
   - En F4 participa siempre `revisor-pruebas`.
   - Al cerrar, anotá la tarea en `AUTONOMO.md` → "Para revisar" con la marca `riesgo alto` y, en una línea, qué decidió el Dueño delegado.
-- **Fin de etapa:** cuando la tarea cerrada es la última de su etapa, la iteración siguiente corre el flujo `cierre-etapa` (con el Dueño delegado en lugar del Dueño) antes de empezar la etapa nueva. Los hallazgos `BLOQUEANTE` e `IMPORTANTE` de la auditoría se corrigen con el flujo `corregir`, una corrección por iteración, con commits `T-<etapa>-NN` de la tarea que originó el problema.
+- **Fin de etapa:** lo dispara el paso 1 (etapa con todo tildado y sin tag), no la memoria de la iteración anterior. `cierre-etapa` corre con el Dueño delegado en lugar del Dueño. Los hallazgos `BLOQUEANTE` e `IMPORTANTE` de la auditoría se corrigen con el flujo `corregir`, **una corrección por iteración**, en `corregir/<etapa>-<n>`, con commit `T-<etapa>-NN: corrige …` (ID de la tarea que originó el problema) y el mismo merge `--no-ff` a `main` del cierre. Al corregir cada hallazgo, marcalo como corregido en `AUDITORIA-<etapa>.md`. Cuando no quedan pendientes, la iteración siguiente vuelve a `cierre-etapa` para confirmar y poner el tag.
 - **Ideas nuevas:** no se proponen requisitos nuevos (alcance congelado, `.agents/ORQUESTADOR.md` §8): se anotan en `docs/ideas.md`.
 - **Motivos B, D, E, F y G** (sección 8 del orquestador) → paso 5. Para G, antes escribí la propuesta en `docs/propuestas/` (flujo `proponer-cambio`).
 - **Pasos `[Persona]`:** hacé todo lo automatizable, cerrá como `cerrada salvo [Persona]` (sin tildar) y anotá en `AUTONOMO.md` → "Para el Dueño" qué tiene que hacer y cómo (flujo `persona`).
@@ -61,9 +67,13 @@ Lanzá un subagente `general-purpose` con `model: "fable"` y un prompt nuevo (si
 3. Dejá el trabajo commiteado en `tarea/<ID>` con un commit `<ID>: avance parcial (F<n>)` si hay cambios. No lo mergees.
 4. Paso 6.
 
-## 6. Terminar el loop
-Escribí en `AUTONOMO.md` → "Resumen" (tareas cerradas, paradas, qué revisar a la mañana) y llamá a `ScheduleWakeup` con `stop: true`. Mostrá ese resumen en el chat.
+## 6. Terminar
+1. Escribí en `AUTONOMO.md` → "Resumen" (tareas cerradas, paradas, qué revisar a la mañana) y poné `Estado` en `TERMINADO` (salvo que ya diga `PARAR`). Commit en `main`: `Docs: resumen del modo autónomo`.
+2. Si estás dentro de `/loop`: `ScheduleWakeup` con `stop: true`. Si te lanzó `scripts/agentes/autonomo.sh`: solo terminá la respuesta (el script lee `Estado` y no lanza otra).
+3. Mostrá el resumen.
 
 ## 7. Siguiente iteración
-`ScheduleWakeup` con `delaySeconds: 60`, `noop: false` y el mismo prompt del `/loop`.
+- Antes de terminar la iteración, `ESTADO.md` y `AUTONOMO.md` tienen que alcanzar para retomar sin tu memoria: la próxima iteración puede ser una sesión nueva.
+- Dentro de `/loop`: `ScheduleWakeup` con `delaySeconds: 60`, `noop: false` y el mismo prompt del `/loop`.
+- Lanzado por `scripts/agentes/autonomo.sh`: terminá la respuesta; el script abre una sesión nueva para la siguiente.
 '''
