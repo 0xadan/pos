@@ -18,5 +18,12 @@ Sin bloqueantes ni importantes.
 - BAJO: DNI/CUIT en claro en `venta.receptor_doc_nro` (necesario); no debe ir a logs ni auditoría (hoy no va).
 - INFO: cablear `topeReceptor` en main.go (si falta, tope 0 = apagado): prueba de arranque.
 
+## Dinero (recibido)
+Sin críticos ni altos; tope `>=` con `tope>0` coherente en backend, frontend y worker.
+- BAJO: `validacion_fiscal.go:218-221` ignora el error de `CalcularRecargoCuotas` (subestimaría el monto): propagarlo.
+- BAJO: `cobro_parcial.go ~369` `confirmarIntegrado` no revalida el tope (supuesto frágil, anotar).
+- DUDA: `ModalCobro.svelte:240` `montoDe(tramoEfectivo)` ¿neto de vuelto? Confirmar.
+- Confirmar prueba de borde `monto == tope` y `tope-1` en `apertura_cobro_test.go`.
+
 ## Pendientes de recibir
 fiscal, pagos, caja, dinero, pruebas, seguridad (si no llegaron al retomar, relanzarlos).
