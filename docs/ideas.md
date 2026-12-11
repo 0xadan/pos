@@ -15,8 +15,13 @@ El alcance está congelado desde el 2026-12-11 (decisión del Dueño): hasta que
 | 2026-12-11 | Textos: transferencia pasada a Manual dice «El cobro se canceló.»; aviso rojo de cobro «pasado a mano» tapa el título del tramo y usa jerga; escanear con pago parcial no da mensaje; tras reiniciar con un QR abierto no hay aviso | cajero PC-2 | Detalle en `CAJERO-PC-2.md` |
 | 2026-12-11 | Cobros recibidos: acción para pasar un cobro a «A revisar / A facturar / No es venta» desde la pantalla; distinguir candidatas de igual monto | cajero PC-2 | Probablemente T-PC3-11 |
 | 2026-12-11 | Rendimiento PC-2 I1/I2: índices parciales para `pagosPendientes` (11 ms con 20.000 pagos) y `cobrosSinVinculo` (9,9 ms con 10.000; también corre al cerrar una venta con transferencia manual). Condición: medir ambas en el HDD del local con `synchronous=FULL` en la validación final; si I2 pasa de 10 ms, migración antes de instalar | revisor-rendimiento PC-2 (Dueño delegado: diferido) | Ver `docs/tareas/RENDIMIENTO-PC-2.md` |
+| 2026-12-11 | Impreso de cierre: línea propia para los cobros digitales de cuenta corriente (hoy cuentan por cuenta y lote, no en «ventas por medio») | T-PC3-04 (R2, Dueño delegado) | ADR 0040, desvío 3 |
+| 2026-12-11 | `Alt+W` en vivo: cobrar deuda con QR o tarjeta Point (hoy solo Manual, sin consultar a Mercado Pago ni a la terminal) | T-PC3-04 (decisión 1 del Dueño delegado) | ADR 0040, punto 6 |
+| 2026-12-11 | `Alt+W` digital sin clave de idempotencia: un reintento del mismo envío puede dar dos pagos (riesgo aceptado) | T-PC3-04 (revisión, fila 6) | ADR 0040, desvío 6. Si pasa, clave por envío |
+| 2026-12-11 | `Alt+W` Manual: pedir PIN si el operador es Cajero (RN-21, RF-77) | T-PC3-04 (revisión, fila 7) | Pendiente para PC-4 (T-PC4-02), ADR 0040, desvío 7 |
 
 ## Requisito para T-PC3-11 (anotado en T-PC3-04)
 - Un cobro de `Alt+W` registrado en Manual (Transferencia/QR/Tarjeta) ya genera su Factura C en T-PC3-04. Si ese mismo ingreso aparece luego en Cobros recibidos (cuenta con `ver_cobros`), T-PC3-11 **debe** vincularlo al pago y no facturarlo de nuevo (RN-23, RN-04). Sin esa defensa hay doble factura.
 
 - T-PC3-04: una venta vaciada (sin ítems) conserva la marca de factura (C) y el próximo ticket la hereda. Decidir si al vaciar debe apagarse. (Hoy lo evita solo el helper de e2e.)
+- T-PC3-04 (R8, menor): renombrar los `*_ronda1_test.go`, e2e del aviso «Cobro anotado.» y prueba de servicio con CUIT elegido inválido.

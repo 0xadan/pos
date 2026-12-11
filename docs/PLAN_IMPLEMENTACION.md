@@ -140,7 +140,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* CP-23.
 - [x] **T-PC3-03 Cola por CUIT + PV e idempotencia.** Número guardado antes de enviar; `FECompConsultar` antes de reintentar (RN-10).
   *Acepta:* CP-24.
-- [ ] **T-PC3-04 Política de facturación por pago.** Strategy de RN-01, un `COMPROBANTE_FISCAL` por pago digital (RN-04), tecla `C`, CUIT de la cuenta que cobró (RN-16), cobros digitales de cuenta corriente con imputación FIFO (RF-10).
+- [x] **T-PC3-04 Política de facturación por pago.** Strategy de RN-01, un `COMPROBANTE_FISCAL` por pago digital (RN-04), tecla `C`, CUIT de la cuenta que cobró (RN-16), cobros digitales de cuenta corriente con imputación FIFO (RF-10).
   *Acepta:* CP-07, CP-35, CP-47 y los escenarios de pago mixto de HU-08.
 - [ ] **T-PC3-05 Validaciones al abrir el cobro.** Filtro de cuentas por `CUIT_RUBRO`, aviso si se elige otra, DNI/CUIT/CUIL desde el tope de RN-09, condición IVA del receptor (RF-54, RN-09, RN-11, RN-16).
   *Acepta:* CP-08 y CP-28.

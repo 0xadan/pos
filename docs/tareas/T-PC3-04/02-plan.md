@@ -1,6 +1,6 @@
 # Plan — T-PC3-04 Política de facturación por pago
 
-Estado: **borrador v1** (F2; aplica las decisiones 1–8 del Dueño delegado de `ESTADO.md`)
+Estado: **aprobado** por el Dueño delegado (2.ª consulta, 2026-12-11). Aplica las decisiones 1–8 de `ESTADO.md`; después de F4 se corrigió según `04-revision.md` (desvíos y límites en ADR 0040)
 
 ## Resumen (lo que ve el Dueño)
 Cada pago con Transferencia, QR o Tarjeta crea su Factura C pendiente, por su monto (con recargo) y con el CUIT de la cuenta que cobró. El efectivo y el fiado salen en ticket no fiscal. Con `C`, o con el botón «Factura» de la caja, la parte en efectivo (sin el vuelto) o fiado se factura aparte como Consumidor Final. `Alt+W` cobra deuda también por Transferencia, QR o Tarjeta en modo Manual: el cobro se reparte por FIFO y se factura solo lo que cubre cargos no facturados. La emisión a ARCA sigue siendo la de T-PC3-03. Las ventas viejas no se facturan. Se prueba con ARCA falso: CP-07, CP-35, CP-47 y los escenarios de HU-08.

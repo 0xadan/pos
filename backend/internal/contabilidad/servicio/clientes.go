@@ -324,6 +324,7 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 	return out, nil
 }
 
+// TODO PC-4: RN-21 pide PIN del Dueño si el operador es Cajero; hoy el operador es siempre el Dueño (ADR 0040).
 // detalleCobroDigitalCC es el detalle de auditoría de COBRO_DIGITAL_MANUAL (sin datos de tarjeta).
 type detalleCobroDigitalCC struct {
 	ClienteID     int64           `json:"cliente_id"`

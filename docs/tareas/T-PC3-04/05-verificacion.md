@@ -53,3 +53,8 @@ Commit base: `eb173e746bf5c29207b7c8d867e92b5189ea0435` · Verificado sobre: wor
 - Causa de `informe-ventas.spec.ts:65`: la venta vaciada por `limpiarTicketSiExiste` conservaba `facturar_manual=1` (marca C puesta por un spec anterior, p. ej. `facturacion`) y el próximo ticket pedía elegir CUIT. Solo ocurría en la corrida acumulada (bisecado: specs 12–24 + informe-ventas).
 - Arreglo: `frontend/e2e/ayudas.ts` apaga la marca al limpiar. Reproducción 64/64 ok (specs 12–24 + informe-ventas). No cambia código de producto. Pendiente anotar en `docs/ideas.md`: ¿una venta vaciada debería apagar C? (Dueño).
 - Falta repetir `make test-e2e` completo una vez (F5 final) antes de cerrar.
+
+## Verificación final (2026-12-11, orquestador)
+- `make test-e2e` completo: **183/183** (12,7 min; `/tmp/e2e-pc3-04-final.log`). El veredicto «NO LISTO» de arriba queda superado.
+- `make test` y `make lint` en verde tras el último cambio (solo un comentario `// TODO PC-4` en `contabilidad/servicio/clientes.go`, fila 7).
+- F6 hecha: ADR 0040, propuesta 0029, CHANGELOG, CLAUDE.md, `06-cierre.md`; ayuda `H` y `config/atajos.json` con `C` habilitada en PC-3 (verificado por el documentador).
