@@ -6,7 +6,7 @@
 - Desvíos de 2a: dec. 11 afinada (en `EnCurso` sin receptor nuevo se conserva el guardado solo si algún comprobante llega al tope); `adaptadores/fiscal` lee las tablas directo (provisorio, 2b lo pasa a `fiscal/servicio`); `Repartidor` no propaga el tope y `ConTopeReceptor` no está en `main.go` (2b).
 - `TestMigracion0021_TopeCongelado_Inmutable_Dec12` ya pasa hoy (`go test ./migrations` en verde).
 
-## Tanda 2b — pruebas (QA) — en rojo
+## Tanda 2b — pruebas (QA)
 `go vet ./...` limpio; `go test ./...` falla solo en las pruebas nuevas (aserción, 404 de ruta o función stub vacía).
 
 | Archivo | Pruebas | Cubre | Rojo por |
@@ -26,3 +26,20 @@
 - `VentaFacturacionPedida` suma `tope_centavos` y el manejador copia el receptor de `venta.receptor_*` al comprobante. `pos/adaptadores/fiscal` debe devolver el respaldo {1,4,5,6} cuando no hay caché.
 - Cambios en pruebas existentes: `cobro_test.go` (http) suma opciones `puertoFiscal` y `topeReceptor`. `conReceptor` baja el trigger `venta_receptor_estado` solo en la base temporal (el fixture nace Confirmada).
 - Pendiente: Vitest y Playwright (tanda 3). Faltó probar la señal de refresco tras la emisión (`emision.go`): `Disparar` se prueba aparte.
+
+## Tanda 2b — implementación (dev-backend) — en verde
+`go test ./...` (66 paquetes), `go vet` y `staticcheck` limpios. `stubs_t_pc3_05_2b.go` borrado.
+- `fiscal/servicio/condiciones.go`: caché `arca_condicion_iva` (respaldo {1,4,5,6}), `Disparar` en gorutina propia (fuera de la cola por serie), timeout 10 s, una vez cada 24 h (mira `actualizado_at`); reemplaza entera en una tx; si falla queda lo persistido. Suma `Servicio.CondicionesIVA` y `RubrosHabilitados` (la lectura salió de `adaptadores/fiscal`).
+- `fiscal/servicio/rubros.go`: `RubrosDelCuit`/`GuardarRubros` (PIN, auditoría `rubros_cuit`, vacío rechazado, sin cambios no escribe ni audita).
+- `fiscal/adaptadores/http`: `GET`/`PUT .../rubros` y `GET /api/fiscal/condiciones-iva` (400 `rubros_vacios`; PIN como las rutas existentes: 409/403).
+- `facturacion.go`: lee `tope_centavos` del payload y el receptor de `venta.receptor_*`; la política lo copia al comprobante al crearlo. Los reintentos ya leían del comprobante.
+- `emision.go`: `Emisor.ConCondiciones`; `facturar` dispara el refresco tras guardar el CAE, sin bloquear.
+- `pos/servicio/aptitud_cobro.go` + `pos/adaptadores/http/aptitud_cobro.go`: `GET /api/caja/ticket/aptitud-cobro` (409 `sin_ticket`). Puerto `Repositorio` suma `ListarCuentasCobroActivas` y `LeerDocumentoCliente`.
+- `repartidor.go` propaga `tope_centavos`; comentario en `confirmarIntegrado` (nota del Dueño delegado).
+- `cmd/server/main.go`: un único `ClienteWSFE` para emisión y refresco; `ConCondiciones` en servicio y emisor; `ConTopeReceptor` desde `arca_tope_consumidor_final_centavos`.
+
+### Desvíos
+- `PoliticaDigitales.Log` nil ahora usa `slog.Default()` (antes sin log): el Warn de dec. 16 sale también desde `NuevaPoliticaConReceptor`, que no setea Log.
+- Las descripciones de condiciones en `aptitud-cobro` salen de una tabla fija en `pos/servicio` (el puerto devuelve solo Id); `GET /api/fiscal/condiciones-iva` sí usa las persistidas.
+- La señal de refresco tras emitir no tiene prueba propia (`Disparar` sí); el cableado `facturar` → `Disparar` es una línea. Queda para el revisor-pruebas.
+- Un refresco fallido no marca el día: se reintenta en la próxima emisión (acotado por el timeout y un solo vuelo).

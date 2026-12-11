@@ -30,12 +30,15 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("PUT /api/fiscal/cuits/{cuit}", m.guardarDatos)
 		mux.HandleFunc("POST /api/fiscal/cuits/{cuit}/certificado", m.cargarCertificado)
 		mux.HandleFunc("POST /api/fiscal/cuits/{cuit}/wsaa/probar", m.probar)
+		mux.HandleFunc("GET /api/fiscal/cuits/{cuit}/rubros", m.leerRubros)
+		mux.HandleFunc("PUT /api/fiscal/cuits/{cuit}/rubros", m.guardarRubros)
+		mux.HandleFunc("GET /api/fiscal/condiciones-iva", m.condicionesIVA)
 	}
 }
 
 func estadoDe(codigo string) int {
 	switch codigo {
-	case dominio.CodigoDatosInvalidos, dominio.CodigoPINFormato:
+	case dominio.CodigoDatosInvalidos, dominio.CodigoPINFormato, servicio.CodigoRubrosVacios:
 		return http.StatusBadRequest
 	case dominio.CodigoPINIncorrecto:
 		return http.StatusForbidden
@@ -159,4 +162,53 @@ func (m *manejador) probar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	servidor.ResponderJSON(w, http.StatusOK, map[string]string{"vence": db.Fecha(ta.Vence), "entorno": m.svc.Entorno()})
+}
+
+type rubrosEntrada struct {
+	RubroIDs []int64          `json:"rubro_ids"`
+	PIN      registro.Secreto `json:"pin"`
+}
+
+func (m *manejador) leerRubros(w http.ResponseWriter, r *http.Request) {
+	ids, err := m.svc.RubrosDelCuit(r.Context(), r.PathValue("cuit"))
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"rubro_ids": ids})
+}
+
+func (m *manejador) guardarRubros(w http.ResponseWriter, r *http.Request) {
+	var e rubrosEntrada
+	if err := servidor.LeerJSON(w, r, &e); err != nil {
+		m.cuerpoInvalido(w)
+		return
+	}
+	ids, err := m.svc.GuardarRubros(r.Context(), r.PathValue("cuit"), e.RubroIDs, e.PIN)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"rubro_ids": ids})
+}
+
+func (m *manejador) condicionesIVA(w http.ResponseWriter, r *http.Request) {
+	var lista []dominio.CondicionIVA
+	err := m.svc.LeerBase(r.Context(), func(q db.Ejecutor) (err error) {
+		lista, err = m.svc.CondicionesIVA(r.Context(), q)
+		return err
+	})
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	type c struct {
+		ID          int    `json:"id"`
+		Descripcion string `json:"descripcion"`
+	}
+	out := make([]c, 0, len(lista))
+	for _, x := range lista {
+		out = append(out, c{ID: x.ID, Descripcion: x.Desc})
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"condiciones": out})
 }

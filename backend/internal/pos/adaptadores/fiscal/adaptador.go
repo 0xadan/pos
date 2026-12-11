@@ -30,40 +30,20 @@ func (a *Adaptador) CuitsParaFacturar(ctx context.Context, q db.Ejecutor) ([]ser
 	return out, nil
 }
 
-// RubrosHabilitados lee cuit_rubro (0021); sin filas, vacío = el CUIT factura todo (RF-54, dec. 2).
-// Provisorio de la tanda 2a: la tanda 2b lo pasa a fiscal/servicio.
+// RubrosHabilitados delega en fiscal/servicio; vacío = el CUIT factura todo (RF-54, dec. 2).
 func (a *Adaptador) RubrosHabilitados(ctx context.Context, q db.Ejecutor, cuit string) ([]int64, error) {
-	filas, err := q.QueryContext(ctx, `SELECT rubro_id FROM cuit_rubro WHERE cuit = ? ORDER BY rubro_id`, cuit)
-	if err != nil {
-		return nil, err
-	}
-	defer filas.Close()
-	var out []int64
-	for filas.Next() {
-		var id int64
-		if err := filas.Scan(&id); err != nil {
-			return nil, err
-		}
-		out = append(out, id)
-	}
-	return out, filas.Err()
+	return a.svc.RubrosHabilitados(ctx, q, cuit)
 }
 
-// CondicionesIVA lee la caché persistida arca_condicion_iva (0021); vacía = respaldo (dec. 8). No consulta a ARCA.
-// Provisorio de la tanda 2a: la tanda 2b lo pasa a fiscal/servicio.
+// CondicionesIVA devuelve los Id de la caché persistida o el respaldo {1, 4, 5, 6}. No consulta a ARCA (dec. 8).
 func (a *Adaptador) CondicionesIVA(ctx context.Context, q db.Ejecutor) ([]int, error) {
-	filas, err := q.QueryContext(ctx, `SELECT id FROM arca_condicion_iva ORDER BY id`)
+	cs, err := a.svc.CondicionesIVA(ctx, q)
 	if err != nil {
 		return nil, err
 	}
-	defer filas.Close()
-	var out []int
-	for filas.Next() {
-		var id int
-		if err := filas.Scan(&id); err != nil {
-			return nil, err
-		}
-		out = append(out, id)
+	out := make([]int, 0, len(cs))
+	for _, c := range cs {
+		out = append(out, c.ID)
 	}
-	return out, filas.Err()
+	return out, nil
 }

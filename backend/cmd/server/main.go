@@ -317,6 +317,10 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	repoFiscal := fiscalsqlite.NuevoRepositorio(base, cifradorPagos)
 	taFiscal := fiscalservicio.NuevoProveedorTA(base, repoFiscal, wsaaDe(modoARCA), reloj.Sistema{}, modoARCA)
 	svcFiscal := fiscalservicio.Nuevo(base, repoFiscal, fiscalusuarios.Nuevo(ini.usuarios), reloj.Sistema{}, ini.auditoria).ConTA(taFiscal)
+	// Un único cliente WSFE para la emisión (T-PC3-03) y el refresco diario de condiciones IVA (T-PC3-05, dec. 8).
+	clienteWSFE := fiscalservicio.NuevoClienteWSFE(base, repoFiscal, taFiscal, wsfeDe(modoARCA))
+	condicionesIVA := fiscalservicio.NuevasCondiciones(base, clienteWSFE, reloj.Sistema{})
+	svcFiscal.ConCondiciones(condicionesIVA)
 	logger.Info("ARCA", "modo", modoARCA)
 
 	// Caja / POS (T-PC1-10, T-PC1-15, T-PC1-16, T-PC1-23): ticket en curso, escaneo,
@@ -339,7 +343,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		logger.Error("no arranca: politica_facturacion no es válida", "valor", clavePolitica)
 		return fmt.Errorf("politica_facturacion %q no es válida: %w", clavePolitica, err)
 	}
-	svcPOS.ConFacturacion(posfiscal.Nuevo(svcFiscal), clavePolitica)
+	svcPOS.ConFacturacion(posfiscal.Nuevo(svcFiscal), clavePolitica).
+		ConTopeReceptor(func() dinero.Centavos { return dinero.Centavos(features.ArcaTopeConsumidorFinalCentavos) })
 
 	// Manejadores del outbox (T-PC1-17, ADR 0018): el repartidor de
 	// VentaConfirmada y la impresora y el cajón. Se registran antes de
@@ -374,8 +379,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	cola.Registrar(pos.EventoVentaConfirmada, pos.NuevoRepartidor(cola, reloj.Sistema{}, logger), outbox.Politica{})
 	modHardware.Registrar(cola)
 	// Emisión fiscal (T-PC3-03): un único cliente WSFE; sin CUIT, PV ni certificado no hace nada.
-	emisor := fiscalservicio.NuevoEmisor(base, repoFiscal,
-		fiscalservicio.NuevoClienteWSFE(base, repoFiscal, taFiscal, wsfeDe(modoARCA)), reloj.Sistema{})
+	emisor := fiscalservicio.NuevoEmisor(base, repoFiscal, clienteWSFE, reloj.Sistema{}).ConCondiciones(condicionesIVA)
 	fiscalservicio.NuevoManejadorEmision(emisor).Registrar(cola)
 	// Creación de los comprobantes PendienteCAE por pago (T-PC3-04): lee eventos del repartidor y de Alt+W; nunca llama a ARCA.
 	fiscalservicio.NuevoManejadorFacturacion(base, politicaFacturacion, cola, reloj.Sistema{}).Registrar(cola)

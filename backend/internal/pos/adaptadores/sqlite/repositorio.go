@@ -462,3 +462,30 @@ func (*Repositorio) GuardarReceptorVenta(ctx context.Context, tx db.Ejecutor, ve
 	}
 	return nil
 }
+
+// ListarCuentasCobroActivas devuelve id y CUIT de las cuentas de cobro activas (T-PC3-05, aptitud de rubros).
+func (*Repositorio) ListarCuentasCobroActivas(ctx context.Context, q db.Ejecutor) ([]dominio.CuentaCobro, error) {
+	filas, err := q.QueryContext(ctx, `SELECT id, cuit FROM cuenta_cobro WHERE activo = 1 ORDER BY id`)
+	if err != nil {
+		return nil, fmt.Errorf("listar cuentas de cobro activas: %w", err)
+	}
+	defer filas.Close()
+	var out []dominio.CuentaCobro
+	for filas.Next() {
+		c := dominio.CuentaCobro{Activo: true}
+		if err := filas.Scan(&c.ID, &c.CUIT); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, filas.Err()
+}
+
+// LeerDocumentoCliente devuelve el doc_nro del cliente, vacío si no tiene (T-PC3-05, precarga del receptor).
+func (*Repositorio) LeerDocumentoCliente(ctx context.Context, q db.Ejecutor, clienteID int64) (string, error) {
+	var nro sql.NullString
+	if err := q.QueryRowContext(ctx, `SELECT doc_nro FROM cliente WHERE id = ?`, clienteID).Scan(&nro); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", fmt.Errorf("leer documento del cliente %d: %w", clienteID, err)
+	}
+	return nro.String, nil
+}

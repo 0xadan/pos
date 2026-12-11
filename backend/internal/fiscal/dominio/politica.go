@@ -66,10 +66,17 @@ type PoliticaFacturacion interface {
 // CondicionIVAReceptor es la condición IVA del receptor (arca_condicion_iva_receptor_default); 0 vale 5, Consumidor Final.
 type PoliticaDigitales struct {
 	CondicionIVAReceptor int
-	Log                  *slog.Logger // T-PC3-05: Warn del comprobante omitido; nil = sin log
+	Log                  *slog.Logger // T-PC3-05: Warn del comprobante omitido; nil = slog.Default()
 }
 
 const condicionIVAConsumidorFinal = 5
+
+func (p PoliticaDigitales) logger() *slog.Logger {
+	if p.Log != nil {
+		return p.Log
+	}
+	return slog.Default()
+}
 
 // receptor es siempre consumidor final anónimo (99/"0"); solo cambia la condición IVA configurada.
 func (p PoliticaDigitales) receptor() Receptor {
@@ -105,8 +112,8 @@ func (pd PoliticaDigitales) Decidir(v VentaAFacturar) []ComprobanteAPedir {
 	var out []ComprobanteAPedir
 	var sinPago dinero.Centavos
 	omitir := func(pagoID int64) {
-		if pd.Log != nil {
-			pd.Log.Warn("comprobante sin receptor sobre el tope: no se crea", "venta_id", v.VentaID, "pago_id", pagoID)
+		if lg := pd.logger(); lg != nil {
+			lg.Warn("comprobante sin receptor sobre el tope: no se crea", "venta_id", v.VentaID, "pago_id", pagoID)
 		}
 	}
 	for _, p := range v.Pagos {

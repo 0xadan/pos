@@ -281,6 +281,10 @@ type Repositorio interface {
 	LeerReceptorVenta(ctx context.Context, q db.Ejecutor, ventaID int64) (ReceptorGuardado, error)
 	// GuardarReceptorVenta fija el tope (si tope != nil) y, con escribirReceptor, el receptor (nil lo borra).
 	GuardarReceptorVenta(ctx context.Context, tx db.Ejecutor, ventaID int64, escribirReceptor bool, r *ReceptorPedido, tope *int64) error
+	// ListarCuentasCobroActivas devuelve (id, cuit) de las cuentas de cobro activas, para la aptitud de rubros (T-PC3-05).
+	ListarCuentasCobroActivas(ctx context.Context, q db.Ejecutor) ([]dominio.CuentaCobro, error)
+	// LeerDocumentoCliente devuelve el doc_nro del cliente ("" si no tiene).
+	LeerDocumentoCliente(ctx context.Context, q db.Ejecutor, clienteID int64) (string, error)
 	// ActualizarClienteVentaEsperando cambia el cliente de una venta EsperandoPago con una parte ya cobrada.
 	ActualizarClienteVentaEsperando(ctx context.Context, tx db.Ejecutor, ventaID int64, clienteID *int64) error
 	InsertarItem(ctx context.Context, tx db.Ejecutor, item dominio.ItemVenta) (int64, error)

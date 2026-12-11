@@ -300,6 +300,10 @@ func tramoDeIntento(i IntentoQR, r respuestaIntento) dominio.TramoCobro {
 // confirmarIntegrado confirma la venta con todos sus tramos integrados (los ya aprobados y el
 // actual): una sola transacción, un solo VentaConfirmada y sin abrir el cajón. ra es lo que se
 // guardará del tramo actual (con su id_externo y los datos de tarjeta).
+//
+// No valida rubros, receptor ni tope: sus tramos son todos integrados y ya se validaron al abrir (dec. 18), y su parte
+// efectivo/fiado sin pago es siempre 0, así que no hay `C` que topar. Si algún día entra acá un tramo de efectivo o
+// fiado con `C`, hay que validar el tope de esa `C` en esta transacción (nota del Dueño delegado, T-PC3-05).
 func (s *Servicio) confirmarIntegrado(ctx context.Context, tx db.Ejecutor, v *dominio.Venta, actual IntentoQR, ra respuestaIntento) error {
 	turnoID, err := s.turno.ExigirTurnoAbierto(ctx, tx)
 	if err != nil {
