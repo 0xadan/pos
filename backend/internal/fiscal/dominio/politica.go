@@ -2,6 +2,7 @@ package dominio
 
 import (
 	"errors"
+	"log/slog"
 
 	"pos/backend/internal/shared/dinero"
 )
@@ -33,6 +34,9 @@ type VentaAFacturar struct {
 	FacturarManual bool   // tecla C
 	CuitFactura    string // CUIT elegido para la parte efectivo/fiado con C
 	Pagos          []PagoAFacturar
+	// T-PC3-05: receptor de la venta (nil = Consumidor Final) y tope congelado (nil = evento viejo, 99/"0"/5; 0 = apagado).
+	Receptor     *Receptor
+	TopeCentavos *int64
 }
 
 // ComprobanteAPedir es un comprobante a crear. PagoID 0 = sin pago (la factura C de efectivo/fiado).
@@ -60,7 +64,10 @@ type PoliticaFacturacion interface {
 // PoliticaDigitales es RN-01: un comprobante por cada pago digital; el efectivo y el fiado solo con C.
 //
 // CondicionIVAReceptor es la condición IVA del receptor (arca_condicion_iva_receptor_default); 0 vale 5, Consumidor Final.
-type PoliticaDigitales struct{ CondicionIVAReceptor int }
+type PoliticaDigitales struct {
+	CondicionIVAReceptor int
+	Log                  *slog.Logger // T-PC3-05: Warn del comprobante omitido; nil = sin log
+}
 
 const condicionIVAConsumidorFinal = 5
 
