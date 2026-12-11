@@ -104,6 +104,13 @@ export interface PedidoCobroCC {
   montoCentavos: number
   efectivoRecibidoCentavos?: number | null
   nota?: string | null
+  /** T-PC3-04 (Alt+W digital en modo Manual, RF-77): por defecto EFECTIVO. */
+  medio?: 'EFECTIVO' | 'TRANSFERENCIA' | 'QR' | 'TARJETA'
+  cuentaCobroId?: number | null
+  marcaTarjeta?: string | null
+  cuotas?: number | null
+  lote?: string | null
+  cupon?: string | null
 }
 
 export interface ClienteClientesApi {

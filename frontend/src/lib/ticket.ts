@@ -49,6 +49,8 @@ export interface VentaTicket {
   pagosParciales?: PagoParcialCobro[]
   restanteCentavos?: number
   cobroAbierto?: boolean
+  /** Marca de factura (tecla C, T-PC3-04). */
+  facturarManual?: boolean
 }
 
 /** Si Cobrar está habilitado y por cuánto (total o restante tras pagos parciales). */
@@ -163,6 +165,18 @@ export interface PedidoCobrar {
   pagos: TramoCobroPedido[]
   imprimir?: boolean
   pin?: string
+  /** CUIT de la factura de la parte efectivo/fiado con C (T-PC3-04, RN-16). Se manda como cuit_factura. */
+  cuitFactura?: string
+}
+
+export interface CuitFacturable {
+  cuit: string
+  razonSocial: string
+}
+
+export interface ResultadoAlternarFactura {
+  venta: VentaTicket
+  cuits: CuitFacturable[]
 }
 
 export interface ResultadoCobroTicket {
@@ -205,6 +219,8 @@ export interface ClienteTicket {
   agregarProducto(p: PedidoAgregarProducto): Promise<VentaTicket>
   asignarCliente?(clienteId: number | null): Promise<VentaTicket | null>
   cobrar?(p: PedidoCobrar): Promise<ResultadoCobroTicket>
+  /** T-PC3-04 (RF-10): tecla C. PUT /api/caja/ticket/factura {facturar} → ticket y CUIT aptos. */
+  alternarFactura?(facturar: boolean): Promise<ResultadoAlternarFactura>
   cancelar?(motivo?: string): Promise<VentaTicket>
   agregarAjuste?(p: PedidoAgregarAjuste): Promise<VentaTicket>
   agregarSenaEnvase?(p: PedidoAgregarSenaEnvase): Promise<VentaTicket>

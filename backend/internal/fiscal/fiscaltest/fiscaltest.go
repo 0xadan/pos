@@ -239,3 +239,193 @@ func (e *Entorno) NuevoComprobante(cuit string, d DatosComprobante) int64 {
 	}
 	return id
 }
+
+// --- T-PC3-04: fixtures de la política de facturación (RN-01, RN-04, RN-16, CP-07, CP-35, CP-47) ---
+
+// PagoFx describe un pago de una venta de fixture. Cuit vacío = sin cuenta (efectivo, fiado).
+type PagoFx struct {
+	Medio string // EFECTIVO, TRANSFERENCIA, QR, TARJETA o FIADO
+	Monto dinero.Centavos
+	Cuit  string
+}
+
+// VentaFx es la venta creada: ids de la venta y de sus pagos, en el orden dado.
+type VentaFx struct {
+	ID    int64
+	Pagos []int64
+}
+
+// PuntoVenta fija el punto de venta de un CUIT sembrado.
+func (e *Entorno) PuntoVenta(cuit string, pv int) {
+	e.T.Helper()
+	e.SQL(`UPDATE cuit_monotributo SET punto_venta = ? WHERE cuit = ?`, pv, cuit)
+}
+
+// SinPuntoVenta borra el punto de venta de un CUIT (lo deja pendiente de configurar).
+func (e *Entorno) SinPuntoVenta(cuit string) {
+	e.T.Helper()
+	e.SQL(`UPDATE cuit_monotributo SET punto_venta = NULL WHERE cuit = ?`, cuit)
+}
+
+// CuentaCobro da de alta una cuenta Manual del CUIT (ya sembrado) y devuelve su id.
+func (e *Entorno) CuentaCobro(cuit string) int64 {
+	e.T.Helper()
+	f := db.Fecha(e.Reloj.Ahora())
+	var id int64
+	err := e.Base.EnTransaccion(e.T.Context(), func(tx db.Ejecutor) error {
+		r, err := tx.ExecContext(e.T.Context(), `INSERT INTO cuenta_cobro (cuit, tipo, nombre, admite_transferencia, admite_qr, admite_tarjeta, created_at, updated_at)
+			VALUES (?, 'MANUAL', ?, 1, 1, 1, ?, ?)`, cuit, "Cuenta "+cuit, f, f)
+		if err != nil {
+			return err
+		}
+		id, err = r.LastInsertId()
+		return err
+	})
+	if err != nil {
+		e.T.Fatalf("cuenta de cobro: %v", err)
+	}
+	return id
+}
+
+// turnoYDispositivo abre el turno de caja la primera vez y devuelve sus ids.
+func (e *Entorno) turnoYDispositivo(tx db.Ejecutor) (turno, disp int64, err error) {
+	ctx := e.T.Context()
+	f := db.Fecha(e.Reloj.Ahora())
+	if err = tx.QueryRowContext(ctx, `SELECT id FROM dispositivo WHERE tipo = 'CAJA' ORDER BY id LIMIT 1`).Scan(&disp); err != nil {
+		return 0, 0, err
+	}
+	if err = tx.QueryRowContext(ctx, `SELECT id FROM caja_turno WHERE estado = 'ABIERTO'`).Scan(&turno); err == nil {
+		return turno, disp, nil
+	}
+	r, err := tx.ExecContext(ctx, `INSERT INTO caja_turno (usuario_id, dispositivo_id, estado, fondo_fijo_centavos, apertura, created_at)
+		VALUES (?, ?, 'ABIERTO', 0, ?, ?)`, e.Dueno, disp, f, f)
+	if err != nil {
+		return 0, 0, err
+	}
+	turno, err = r.LastInsertId()
+	return turno, disp, err
+}
+
+// NuevaVentaConPagos inserta una venta Confirmada con sus pagos (monto ya con recargo y neto de vuelto, como
+// los guarda el cobro). Los pagos con Cuit llevan la cuenta Manual de ese CUIT (se crea una por CUIT).
+func (e *Entorno) NuevaVentaConPagos(ps ...PagoFx) VentaFx {
+	e.T.Helper()
+	cuentas := map[string]int64{}
+	for _, p := range ps {
+		if p.Cuit != "" && cuentas[p.Cuit] == 0 {
+			cuentas[p.Cuit] = e.cuentaDe(p.Cuit)
+		}
+	}
+	var total dinero.Centavos
+	for _, p := range ps {
+		total += p.Monto
+	}
+	f := db.Fecha(e.Reloj.Ahora())
+	out := VentaFx{}
+	err := e.Base.EnTransaccion(e.T.Context(), func(tx db.Ejecutor) error {
+		ctx := e.T.Context()
+		turno, disp, err := e.turnoYDispositivo(tx)
+		if err != nil {
+			return err
+		}
+		var ticket int64
+		if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(numero_ticket), 0) + 1 FROM venta`).Scan(&ticket); err != nil {
+			return err
+		}
+		r, err := tx.ExecContext(ctx, `INSERT INTO venta (numero_ticket, turno_id, usuario_id, dispositivo_id, fecha_hora,
+			total_bruto_centavos, ajustes_centavos, total_final_centavos, estado, facturar_manual, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, 0, ?, 'Confirmada', 0, ?)`, ticket, turno, e.Dueno, disp, f, int64(total), int64(total), f)
+		if err != nil {
+			return err
+		}
+		out.ID, _ = r.LastInsertId()
+		for _, p := range ps {
+			var cuenta any
+			if p.Cuit != "" {
+				cuenta = cuentas[p.Cuit]
+			}
+			r, err := tx.ExecContext(ctx, `INSERT INTO pago (venta_id, turno_id, cuenta_cobro_id, medio, monto_centavos, created_at)
+				VALUES (?, ?, ?, ?, ?, ?)`, out.ID, turno, cuenta, p.Medio, int64(p.Monto), f)
+			if err != nil {
+				return err
+			}
+			id, _ := r.LastInsertId()
+			out.Pagos = append(out.Pagos, id)
+		}
+		return nil
+	})
+	if err != nil {
+		e.T.Fatalf("nueva venta con pagos: %v", err)
+	}
+	return out
+}
+
+// NuevoPagoCC inserta un cliente con un cargo de 800.000 y un abono PAGO digital de monto (Alt+W Manual, CP-47) en la
+// cuenta Manual del CUIT; devuelve el id del pago (con movimiento_cc_id, sin venta).
+func (e *Entorno) NuevoPagoCC(cuit string, monto dinero.Centavos) int64 {
+	e.T.Helper()
+	cuenta := e.cuentaDe(cuit)
+	f := db.Fecha(e.Reloj.Ahora())
+	var pago int64
+	err := e.Base.EnTransaccion(e.T.Context(), func(tx db.Ejecutor) error {
+		ctx := e.T.Context()
+		turno, _, err := e.turnoYDispositivo(tx)
+		if err != nil {
+			return err
+		}
+		r, err := tx.ExecContext(ctx, `INSERT INTO cliente (nombre, limite_centavos, activo, created_at, updated_at) VALUES ('Juan Pérez', 0, 1, ?, ?)`, f, f)
+		if err != nil {
+			return err
+		}
+		cli, _ := r.LastInsertId()
+		r, err = tx.ExecContext(ctx, `INSERT INTO movimiento_cc (cliente_id, turno_id, usuario_id, tipo, monto_centavos, facturado, fecha_hora, created_at)
+			VALUES (?, ?, ?, 'PAGO', ?, 0, ?, ?)`, cli, turno, e.Dueno, -int64(monto), f, f)
+		if err != nil {
+			return err
+		}
+		mov, _ := r.LastInsertId()
+		r, err = tx.ExecContext(ctx, `INSERT INTO pago (movimiento_cc_id, turno_id, cuenta_cobro_id, medio, monto_centavos, aprobado_manual, created_at)
+			VALUES (?, ?, ?, 'QR', ?, 1, ?)`, mov, turno, cuenta, int64(monto), f)
+		if err != nil {
+			return err
+		}
+		pago, _ = r.LastInsertId()
+		return nil
+	})
+	if err != nil {
+		e.T.Fatalf("pago de cuenta corriente: %v", err)
+	}
+	return pago
+}
+
+// CobroRecibidoFacturado vincula el pago a un cobro recibido que ya tiene un comprobante PendienteCAE (RN-23.3).
+func (e *Entorno) CobroRecibidoFacturado(pago int64, cuit string) {
+	e.T.Helper()
+	var cuenta int64
+	if err := e.Base.Lector().QueryRowContext(e.T.Context(), `SELECT id FROM cuenta_cobro WHERE cuit = ? ORDER BY id LIMIT 1`, cuit).Scan(&cuenta); err != nil {
+		e.T.Fatal(err)
+	}
+	var pv int
+	if err := e.Base.Lector().QueryRowContext(e.T.Context(), `SELECT punto_venta FROM cuit_monotributo WHERE cuit = ?`, cuit).Scan(&pv); err != nil {
+		e.T.Fatal(err)
+	}
+	f := db.Fecha(e.Reloj.Ahora())
+	e.SQL(`INSERT INTO cobro_recibido (cuenta_cobro_id, id_externo, monto_centavos, fecha_pago, tipo, estado, pago_id, created_at)
+		VALUES (?, 'mp:fixture-1', 1300000, ?, 'TRANSFERENCIA_CVU', 'AFacturar', ?, ?)`, cuenta, f, pago, f)
+	e.SQL(`INSERT INTO comprobante_fiscal (cobro_recibido_id, cuit, punto_venta, tipo_cbte, doc_tipo, doc_nro, condicion_iva_receptor,
+		monto_centavos, estado, intentos, created_at, updated_at)
+		VALUES ((SELECT id FROM cobro_recibido WHERE pago_id = ?), ?, ?, 11, 99, '0', 5, 1300000, 'PendienteCAE', 0, ?, ?)`, pago, cuit, pv, f, f)
+}
+
+// cuentaDe devuelve la cuenta Manual del CUIT, creándola si no existe.
+func (e *Entorno) cuentaDe(cuit string) int64 {
+	e.T.Helper()
+	if e.Contar(`SELECT count(*) FROM cuenta_cobro WHERE cuit = ?`, cuit) == 0 {
+		return e.CuentaCobro(cuit)
+	}
+	var id int64
+	if err := e.Base.Lector().QueryRowContext(e.T.Context(), `SELECT id FROM cuenta_cobro WHERE cuit = ? ORDER BY id LIMIT 1`, cuit).Scan(&id); err != nil {
+		e.T.Fatal(err)
+	}
+	return id
+}

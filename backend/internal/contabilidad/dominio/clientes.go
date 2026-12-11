@@ -226,6 +226,14 @@ type PedidoCobroCC struct {
 	MontoCentavos            dinero.Centavos
 	EfectivoRecibidoCentavos *dinero.Centavos
 	Nota                     *string
+	// T-PC3-04 (Alt+W digital en modo Manual, RF-77): vacío = EFECTIVO; TRANSFERENCIA, QR o TARJETA piden cuenta;
+	// TARJETA pide además marca, cuotas, lote y cupón (sin recargo).
+	Medio         string
+	CuentaCobroID *int64
+	MarcaTarjeta  *string
+	Cuotas        *int
+	Lote          *string
+	Cupon         *string
 }
 
 // ResultadoValidacionCobroCC son los importes verificados de un cobro CC.

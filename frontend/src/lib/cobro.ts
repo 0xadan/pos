@@ -425,3 +425,15 @@ export function validarCobro(p: {
     superaLimiteFiado: superaLimite,
   }
 }
+
+// STUB de T-PC3-04 (F3, pruebas primero): ¿hay que elegir el CUIT de la factura de la parte efectivo/fiado con C?
+export interface EntradaCuitFactura {
+  facturar: boolean
+  efectivoCentavos: number
+  fiadoCentavos: number
+  cuitsAptos: number
+}
+
+export function necesitaCuitFactura(_e: EntradaCuitFactura): boolean {
+  throw new Error('no implementado')
+}

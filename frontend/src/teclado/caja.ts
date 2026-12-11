@@ -70,6 +70,7 @@ export type AccionCaja =
   | 'abrir_cajon'
   | 'abrir_consultar_ventas'
   | 'abrir_etiquetas'
+  | 'alternar_factura'
   | 'abrir_informe_ventas'
   | 'descartar_etiqueta'
   | 'no_disponible'

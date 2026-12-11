@@ -21,6 +21,8 @@ type CobrarPedido struct {
 	Tramos   []dominio.TramoCobro
 	Imprimir *bool
 	PIN      registro.Secreto
+	// CUITFactura es el CUIT elegido para facturar la parte efectivo/fiado con C (T-PC3-04, RN-16).
+	CUITFactura string
 }
 
 // ResultadoCobro devuelve la venta confirmada, pagos creados, vuelto, recargo

@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F2 cerrada — Parada 1 APROBADA por el Dueño delegado (2.ª consulta); próximo F3 |
-| Próximo paso | F3: qa-pruebas escribe las pruebas ejecutables de la sección «Plan de pruebas» (deben fallar), luego dev-backend (migración 0020, fiscal `ManejadorFacturacion`, `VentaFacturacionPedida`, `CobroCCFacturacionPedida`, imputación FIFO, Alt+W Manual, `PUT /api/caja/ticket/factura`) y dev-frontend (botón «Ticket / Factura», tecla C habilitada en ayuda H, selector de CUIT). Observaciones del delegado: actualizar el encabezado «borrador v1» de 02-plan.md; `TestFacturacion_FiadoC_CuitPierdePV` con valores exactos (0 filas C, evento en espera, cargo facturado=1). F4: revisor-alcance, verificador, fiscal, datos, pagos, dinero, caja, pruebas (riesgo alto), seguridad |
+| Fase actual | F3 a medias — pruebas escritas y en rojo (qa-pruebas, `03-implementacion.md`); falta implementar |
+| Próximo paso | F3 (implementar, pruebas ya escritas; leer `03-implementacion.md` con contratos nuevos y el rojo esperado): dev-backend (migración 0020, fiscal `ManejadorFacturacion`, `VentaFacturacionPedida`, `CobroCCFacturacionPedida`, imputación FIFO, Alt+W Manual, `PUT /api/caja/ticket/factura`) y dev-frontend (botón «Ticket / Factura», tecla C habilitada en ayuda H, selector de CUIT). Observaciones del delegado: actualizar el encabezado «borrador v1» de 02-plan.md; `TestFacturacion_FiadoC_CuitPierdePV` con valores exactos (0 filas C, evento en espera, cargo facturado=1). F4: revisor-alcance, verificador, fiscal, datos, pagos, dinero, caja, pruebas (riesgo alto), seguridad |
 | Plan aprobado | sí (Dueño delegado, 2.ª consulta, 2026-12-11) |
 | Commit base | eb173e746bf5c29207b7c8d867e92b5189ea0435 |
 | Etapa | PC-3 |
@@ -35,3 +35,4 @@
 | 2026-12-11 | Claude Code (autónomo) | F1 | Dueño delegado (fable) resolvió las 8 preguntas (ver Decisiones). Próximo: F2 |
 | 2026-12-11 | Claude Code (autónomo) | F2 | arquitecto → `02-plan.md` (ADR 0040, propuesta 0029, migración 0020); qa-pruebas → sección Plan de pruebas. Parada 1 lanzada |
 | 2026-12-11 | Claude Code (autónomo) | Parada 1 | 1.ª consulta: delegado CAMBIOS (3) + abogado del diablo CAMBIOS (5 puntos: PV por comprobante, índice de C con WHERE para NC, fiado C sin PV, saldo inicial sin facturar, doble factura Alt+W Manual→T-PC3-11). Plan corregido; 2.ª consulta: APROBADO |
+| 2026-12-11 | Claude Code (autónomo) | F3 | qa-pruebas escribió tandas 1–3 (Go, Vitest, Playwright sin correr) con stubs mínimos; en rojo. Faltan pruebas HTTP de `PUT /api/caja/ticket/factura` y `POST /api/clientes/{id}/pagos` con medio (agregarlas al implementar). `contabilidad.Acciones()` debe incluir `COBRO_DIGITAL_MANUAL`. Commit parcial. Sigue dev-backend, luego dev-frontend |
