@@ -51,9 +51,10 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
      - ~~4a~~ HECHO.
      - ~~4b~~ HECHO (merge de `corregir/pc-2-6`; prueba nueva `TestPointPasadoManual_VentaVaciadaYCancelada_ProcessedTardio_D1`, pasó sin tocar código). Point «pasado a mano» + Supr/F11: NO se bloquea nada (ADR 0035 dec. 5 y 9). Solo agregar prueba de integración en `pos/servicio`: Point pasado a mano, venta vaciada y cancelada, llega `processed` tardío → D1 con auditoría y aviso, y el poller cancela la orden. Tocar código solo si falla; si exigiera estado nuevo → PARAR + propuesta. Rama `corregir/pc-2-6`.
      - ~~4c~~ HECHO (rama `corregir/pc-2-7`, botón `boton-buscar-nombre` + e2e táctil; caja-busqueda 21/21, caja-modos y teclas 22/22, lint ok). Original: Búsqueda por nombre sin teclado: botón visible «Buscar por nombre» (≥ 44 px) junto al campo Código, que abra el `PanelBusqueda` existente (`abrirBusqueda` en `CajaPC.svelte`, modo `nombre`); sin atajos nuevos; prueba e2e táctil. Escribir nombre en «Código»+Enter sin aviso → `docs/ideas.md`. Rama `corregir/pc-2-7`.
-  5. **SIGUE ESTO (paso 6):** H9 ya diferido; falta registrar en `docs/ideas.md` la condición de H9 y los menores del cajero si no están, y pasar a 6.
+  5. ~~H9 y menores del cajero registrados en `docs/ideas.md`~~ HECHO (2026-12-11).
+  6. **SIGUE ESTO (paso 6, próxima iteración).**
   (H9: **DIFERIDO** a `docs/ideas.md` (decisión del Dueño delegado). Anotar allí la condición: la primera tarea de PC-3 que toque `ModalCobro`/`CajaPC` pone su lógica nueva en `lib/` o `stores/` con Vitest. Los menores del cajero (botones <44 px, textos, scroll 1366×768) también van a `docs/ideas.md`.)
-  6. Después (la próxima iteración: `make test-e2e` completo en segundo plano, sin servidores en 7171/7272): `revisor-rendimiento` (sin otra carga; medir también `pagosPendientes`/`cobrosSinVinculo` en HDD), `make test-e2e`, `CIERRE-PC-2.md`, consulta al Dueño delegado y tag `etapa-pc-2`.
+  (Detalle del paso 6: `make test-e2e` completo en segundo plano, sin servidores en 7171/7272): `revisor-rendimiento` (sin otra carga; medir también `pagosPendientes`/`cobrosSinVinculo` en HDD), `make test-e2e`, `CIERRE-PC-2.md`, consulta al Dueño delegado y tag `etapa-pc-2`.
 - Nota: `Límite` del archivo es T-PC3-10 y manda sobre el T-PC3-11 del lanzador (paso 0.2). No correr e2e mientras haya servidores ajenos en 7171/7272.
 
 ## Resumen
