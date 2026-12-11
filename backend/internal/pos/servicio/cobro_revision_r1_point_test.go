@@ -122,3 +122,55 @@ func TestPointPagoNoCoincide_PasarAManualYCerrarEnEfectivo_Hallazgo3(t *testing.
 		t.Fatal("quiero 1 PAGO en Efectivo sin id_externo y 1 outbox")
 	}
 }
+
+// RF-53, RF-77, RN-14, RN-23, ADR 0035 dec. 5 y 9, CU-01 Alt. D @PC-2, cajero 4b: un Point pasado a mano
+// con la venta vaciada (Supr) y cancelada (F11) no se bloquea; si MP informa processed después, la
+// venta cancelada no se reabre: queda D1 auditado con aviso y el poller cierra (cancela) la orden.
+func TestPointPasadoManual_VentaVaciadaYCancelada_ProcessedTardio_D1(t *testing.T) {
+	e := nuevoEntornoPoint(t, "TEST-point-action-1")
+	e.conTerminalManual()
+	v := e.escanear(codPoint, 1)
+	e.iniciarPoint(495_000, 1, 0)
+	e.seguir() // action_required
+	if _, err := e.pos.PasarCobroQRAManual(conCaja(t)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pos.SuprimirItem(conCaja(t), v.Items[0].ID); err != nil {
+		t.Fatalf("Supr con Point pasado a mano sin pago llegado: %v", err)
+	}
+	if _, err := e.pos.CancelarTicket(conCaja(t), ""); err != nil {
+		t.Fatalf("F11 con Point pasado a mano sin pago llegado: %v", err)
+	}
+	e.quieroEstados(v.ID, "Cancelada/Timeout")
+
+	var canceladas atomic.Int32
+	var consultadas atomic.Bool
+	e.tp.mu.Lock()
+	e.tp.overrideCan = func(ctx context.Context, p pagosdominio.PedidoTerminalEstado) (pagosdominio.RespuestaTerminal, error) {
+		canceladas.Add(1)
+		return e.tp.TerminalPoint.Cancelar(ctx, p)
+	}
+	e.tp.overrideCon = func(ctx context.Context, p pagosdominio.PedidoTerminalEstado) (pagosdominio.RespuestaTerminal, error) {
+		if canceladas.Load() == 0 {
+			return e.tp.TerminalPoint.Consultar(ctx, p)
+		}
+		consultadas.Store(true)
+		ext := "mp:PAY-4B"
+		return pagosdominio.RespuestaTerminal{Estado: pagosdominio.TerminalAprobado, OrdenID: p.OrdenID, PagoID: "PAY-4B",
+			IDExterno: &ext, MontoCentavos: 495_000, StatusMP: "processed", Cuotas: 1}, nil
+	}
+	e.tp.mu.Unlock()
+
+	e.seguir()
+	e.seguir()
+	if canceladas.Load() == 0 || !consultadas.Load() {
+		t.Fatalf("el poller tenía que cancelar y consultar la orden (cancelaciones %d)", canceladas.Load())
+	}
+	e.quieroEstados(v.ID, "Cancelada/Aprobado")
+	if e.contar("SELECT count(*) FROM pago") != 0 {
+		t.Fatal("la venta cancelada no puede quedar con PAGO")
+	}
+	if n := e.contar("SELECT count(*) FROM log_auditoria WHERE accion = ?", servicio.AccionPagoQRSinVenta); n != 1 {
+		t.Fatalf("D1 auditados = %d; quiero 1", n)
+	}
+}
