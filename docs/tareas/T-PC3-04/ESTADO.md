@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F1 — análisis hecho y 8 preguntas resueltas; próximo F2 |
-| Próximo paso | F2: arquitecto + qa-pruebas → `02-plan.md` aplicando las decisiones de abajo (incluir pruebas: eventos viejos no se facturan en retroactivo; monto con recargo). Luego Parada 1: Dueño delegado (fable) + abogado del diablo (fable). Después F3–F7 |
+| Fase actual | F2 — `02-plan.md` escrito (arquitecto + plan de pruebas de qa); Parada 1 en curso (Dueño delegado + abogado del diablo) |
+| Próximo paso | Parada 1: consultar al Dueño delegado y al abogado del diablo (fable) sobre `02-plan.md`; aplicar CAMBIOS (máx. 2 vueltas) y, aprobado, F3 (qa escribe pruebas ejecutables primero, luego dev-backend/dev-frontend). Desvíos a juzgar: dec. 6 (sin PV el evento espera), dec. 2 ("cubierto entero"), evento nuevo `VentaFacturacionPedida`; QA pide definir qué evento/pago usa la prueba de eventos viejos |
 | Plan aprobado | no |
 | Commit base | eb173e746bf5c29207b7c8d867e92b5189ea0435 |
 | Etapa | PC-3 |
@@ -33,3 +33,4 @@
 | 2026-12-11 | Claude Code (autónomo) | F0 | Rama creada desde main. Límite efectivo T-PC3-10 (AUTONOMO.md). |
 | 2026-12-11 | Claude Code (autónomo) | F1 | `01-analisis.md` escrito (73 líneas); 3 preguntas que bloquean planificar, para el Dueño delegado |
 | 2026-12-11 | Claude Code (autónomo) | F1 | Dueño delegado (fable) resolvió las 8 preguntas (ver Decisiones). Próximo: F2 |
+| 2026-12-11 | Claude Code (autónomo) | F2 | arquitecto → `02-plan.md` (ADR 0040, propuesta 0029, migración 0020); qa-pruebas → sección Plan de pruebas. Parada 1 lanzada |
