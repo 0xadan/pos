@@ -30,7 +30,8 @@ skills:
 - [ ] No se pueden agregar ítems a una venta con cobro abierto (el backend lo rechaza).
 - [ ] Confirmación en una transacción: venta Confirmada + `PAGO`s + intento Aprobado + evento outbox.
 - [ ] Manejadores del outbox idempotentes (el efecto se observa una vez aunque el evento llegue dos).
-- [ ] Pagos mixtos: un `PAGO` por medio; suma = total final; vuelto solo en efectivo.
+- [ ] Pagos mixtos (ADR 0035): un `PAGO` por tramo; hasta 5 tramos; un medio digital se repite solo con otra cuenta (nunca el mismo `(medio, cuenta)`, ni efectivo ni fiado); suma = total final; todos los `PAGO` y un solo `VentaConfirmada` en la transacción que confirma; vuelto solo en efectivo.
+- [ ] Aprobación manual (ADR 0035): un `processed` tardío entra por D6, vínculo o D1 dentro de la transacción de la venta, nunca directo a `Cancelado` (RN-14). El vínculo 1:1 de transferencias corre en un `SAVEPOINT` propio. Un `PAGO` con `id_externo` ya usado no se vincula (RN-12).
 - [ ] Modo Manual: `aprobado_manual = true`, sin ID externo, auditado (RN-21); vínculo posterior del pago real sin duplicar.
 - [ ] Fiado: `PAGO` medio `FIADO` + `MOVIMIENTO_CC` `CARGO`; límite con PIN (RN-21); `Alt+W` como `PAGO` del turno.
 - [ ] Cajón solo si el cobro incluye efectivo.

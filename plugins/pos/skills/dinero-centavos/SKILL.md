@@ -71,7 +71,7 @@ Para informes por producto/rubro, un ajuste total `A` se reparte entre ítems co
 
 ## Recargos, descuentos y otras líneas
 
-Recargo `E`, descuento `D`, seña, envase y recargo por cuotas son **líneas** de `ITEM_VENTA` (`AJUSTE`, `SENA`, `ENVASE`), con `item_ajustado_id` si son por ítem. Porcentaje → importe con `dividirRedondeando(base × pb, 10_000)`.
+Recargo `E`, descuento `D`, seña, envase y recargo por cuotas son **líneas** de `ITEM_VENTA` (`AJUSTE`, `SENA`, `ENVASE`), con `item_ajustado_id` si son por ítem. Porcentaje → importe con `dividirRedondeando(base × pb, 10_000)`. En pago mixto (ADR 0035), cada tramo de tarjeta calcula su recargo y el `AJUSTE` de la venta es la suma exacta de esos recargos, en centavos.
 
 ## Formato
 

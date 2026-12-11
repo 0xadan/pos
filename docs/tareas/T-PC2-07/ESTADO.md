@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F5 — verificación |
-| Próximo paso | F5: `verificador` (make test, lint, test-e2e, guardarraíles, trazabilidad) → `05-verificacion.md`; después F6 `documentador` (ADR 0035, CHANGELOG, corregir `03-implementacion.md`, `06-cierre.md`) y Parada 2 con el Dueño delegado |
+| Fase actual | F7 — Parada 2 (cierre) con el Dueño delegado |
+| Próximo paso | Consultar al Dueño delegado el cierre; con APROBADO: tildar la tarea en el plan, commit final en `tarea/T-PC2-07` con el mensaje de `06-cierre.md`, merge `--no-ff` a `main`, borrar la rama y fila en la bitácora de `AUTONOMO.md` |
 | Plan aprobado | sí — v3, Dueño delegado (2026-12-11), abogado del diablo sin objeciones |
 | Commit base | `7b2c2f9` (main al crear `tarea/T-PC2-07`; antes de eso no había código de la tarea) |
 | Etapa | PC-2 |
@@ -38,3 +38,4 @@
 | 2026-12-11 | Claude Code (autónomo) | F3 | Tanda 3 (pantalla) en verde: Vitest 1654/1654, `make test-e2e` 172/172, `make test` y `make lint` ok. El E2E de vínculo manual simula el listado con `page.route` (el servidor e2e no puede inyectar un cobro en ventana); el vínculo real lo cubren las pruebas Go. |
 | 2026-12-11 | Claude Code (autónomo) | F4 | Ronda 1: 1 BLOQUEANTE (recargo con dos tarjetas manuales), 8 IMPORTANTES y 9 MENORES en `04-revision.md`. Alcance y seguridad sin hallazgos de peso. Mutación: 16/20 muertas. |
 | 2026-12-11 | Claude Code (autónomo) | F4 | Ronda 1 corregida (hallazgos 1–12) y ronda 2: dinero, pagos, datos y caja RESUELTO; pruebas: 2 mutaciones restantes cerradas con 2 pruebas nuevas. Sin BLOQUEANTE ni IMPORTANTE abiertos. |
+| 2026-12-11 | Claude Code (autónomo) | F5–F6 | Verificación en verde (`make test` 71 paquetes Go + 1660 Vitest; `make lint`; `make test-e2e` 172/172; guardarraíles y trazabilidad ok). Documentación: ADR 0035, CHANGELOG, skills al día, `06-cierre.md`. |

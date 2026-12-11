@@ -43,7 +43,12 @@ X-Idempotency-Key: <UUID del INTENTO_COBRO>
 - Estados del intento: ver skill `maquinas-estados`.
 
 ## Confirmación
-En una transacción: `PAGO` (con `id_externo` `UNIQUE`) + intento `Aprobado` + venta `Confirmada` + evento outbox. Sonido de pago aprobado.
+En una transacción: todos los `PAGO` de la venta (cada uno con `id_externo` `UNIQUE`) + los intentos `Aprobado` + venta `Confirmada` + **un solo** evento `VentaConfirmada` en outbox. Sonido de pago aprobado. Con mixto, ningún tramo confirma por sí solo: la venta queda en `EsperandoPago` hasta cubrir el total (ADR 0035).
+
+## Mixtos y repetición (RF-06, RN-04, ADR 0035)
+- Hasta 5 tramos por venta. Un medio digital (`QR`, `TRANSFERENCIA`, `TARJETA`) se repite solo con **otra** `cuenta_cobro_id`. Nunca se repite el mismo `(medio, cuenta)`, ni `EFECTIVO` ni `FIADO`.
+- Cada tramo de tarjeta manual suma su recargo al `PAGO` que le corresponde; el `AJUSTE` es la suma exacta.
+- Point pasado a Manual: el intento queda en `Timeout` con `pasado_manual`. El cierre cancela y consulta la orden en la primera vuelta del poller. Un `processed` que llegue entra por D6, vínculo o D1 (nunca directo a `Cancelado`).
 
 ## Poller por cuenta (ADR 0031)
 - Un poller **por cuenta**, solo mientras hay un intento abierto en esa cuenta; se detiene al cerrar el cobro (T-PC2-04).
@@ -59,8 +64,11 @@ En una transacción: `PAGO` (con `id_externo` `UNIQUE`) + intento `Aprobado` + v
 - Poller periódico por cuenta con `ver_cobros` activo, sobre `GET /v1/payments/search` cada 30–60 s (`config/cobros_recibidos.json`).
 - Comparte la espera ante 429 y el candado por cuenta con el poller de caja.
 
-## Aprobación manual con integración (T-PC2-07)
-Sin respuesta de MP → "Aprobar manualmente" (auditado). Si después aparece el pago real, se **vincula** su ID al `PAGO` manual; no se crea otro.
+## Aprobación manual con integración (T-PC2-07, ADR 0035)
+Sin respuesta de MP → "Pasar a Manual" o "Confirmar a mano" (auditado). Si después aparece el pago real, se **vincula** su ID al `PAGO` manual; no se crea otro (RN-12).
+- Transferencia: vínculo 1:1 en los dos sentidos (`EmparejarTransferenciaManual`), con ventana anclada al inicio del cobro y `ARevisar` como competidor. Un solo candidato → `pago.id_externo` + `cobro_recibido.pago_id` y el cobro queda `ARevisar`, visible. Dos o más → nada se vincula y los cobros quedan `ARevisar`.
+- Cobros recibidos con `ver_cobros` apagado no existen en la tabla, así que el vínculo depende de ese poller (ADR 0033).
+- Cada vínculo corre en un `SAVEPOINT` propio: si falla, la venta igual queda cobrada.
 
 ## Pruebas
 Servidor falso de MP (httptest) que simula: `processed`, vencimiento, respuesta perdida, 429, idempotencia (misma clave → misma orden), referencia repetida → error. Nunca tokens reales (`APP_USR-…`, `TEST-…`) en el repositorio: guardarraíles lo bloquea. La única prueba con cuenta real es `[Persona]` en T-PC2-01, fuera de `make test`.
