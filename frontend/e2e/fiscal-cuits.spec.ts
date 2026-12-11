@@ -142,7 +142,7 @@ test('fiscal: subir el .crt y el .key de prueba con PIN y la alerta desaparece (
 
   await modal.getByRole('button', { name: 'Cerrar' }).click()
   await expect(modal).toHaveCount(0)
-  const fila = (await irACuits(page)).getByRole('listitem').filter({ hasText: CUIT_PARA_CARGAR })
+  const fila = page.getByRole('region', { name: 'CUITs', exact: true }).getByRole('listitem').filter({ hasText: CUIT_PARA_CARGAR })
   await expect(fila.getByTestId('alerta-certificado')).toHaveCount(0)
 })
 

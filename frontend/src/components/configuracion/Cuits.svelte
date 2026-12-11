@@ -1,6 +1,8 @@
 <script lang="ts">
   // CUITs monotributistas (RF-07), con PIN (RN-21). T-PC1-24.
   import type { crearAdminCuentas, CuitMonotributo } from '../../lib/cuentasApi'
+  import type { CuitFiscal } from '../../lib/fiscalApi'
+  import { alertaCertificado } from '../../lib/fiscalVista'
   import { CLASE_BOTON, CLASE_BOTON_SUAVE, CLASE_CAMPO, CLASE_SECCION, CLASE_TITULO, GUARDADO, SIN_CAMBIOS, mensajeDe, type PedirPin } from './comun'
   import Resultado from './Resultado.svelte'
 
@@ -9,12 +11,19 @@
     cuits,
     recargar,
     pedirPin,
+    fiscal = [],
+    abrirFiscal,
   }: {
     admin: ReturnType<typeof crearAdminCuentas>
     cuits: CuitMonotributo[]
     recargar: () => Promise<void>
     pedirPin: PedirPin
+    fiscal?: CuitFiscal[]
+    abrirFiscal?: (cuit: string, origen: HTMLElement) => void
   } = $props()
+
+  const COLOR = { ninguna: '', ambar: 'bg-amber-100 text-amber-900', rojo: 'bg-red-100 text-red-800', gris: 'bg-slate-100 text-slate-700' }
+  const fiscalDe = (cuit: string): CuitFiscal | undefined => fiscal.find((f) => f.cuit === cuit)
 
   let editando = $state<CuitMonotributo | null>(null)
   let cuit = $state('')
@@ -71,8 +80,15 @@
         <span class="font-mono">{c.cuit}</span>
         <span class="flex-1">{c.razonSocial}</span>
         {#if !c.activo}<span class="text-sm text-slate-500">dado de baja</span>{/if}
-        <button type="button" class={CLASE_BOTON_SUAVE} onclick={() => editar(c)}>Editar</button>
-        <button type="button" class={CLASE_BOTON_SUAVE} onclick={() => void conPin((pin) => admin.activarCuit(c.cuit, !c.activo, pin))}>
+        {#if fiscalDe(c.cuit)}
+          {@const alerta = alertaCertificado(fiscalDe(c.cuit)!.certificado)}
+          {#if alerta.nivel !== 'ninguna'}
+            <span class="rounded-full px-3 py-1 text-sm font-semibold {COLOR[alerta.nivel]}" data-testid="alerta-certificado">{alerta.texto}</span>
+          {/if}
+          <button type="button" class="{CLASE_BOTON_SUAVE} min-h-11" onclick={(ev) => abrirFiscal?.(c.cuit, ev.currentTarget)}>Datos fiscales</button>
+        {/if}
+        <button type="button" class="{CLASE_BOTON_SUAVE} min-h-11" onclick={() => editar(c)}>Editar</button>
+        <button type="button" class="{CLASE_BOTON_SUAVE} min-h-11" onclick={() => void conPin((pin) => admin.activarCuit(c.cuit, !c.activo, pin))}>
           {c.activo ? 'Dar de baja' : 'Reactivar'}
         </button>
       </li>

@@ -1,5 +1,4 @@
 // Cliente HTTP de los datos fiscales y certificados por CUIT (RF-09, RN-21).
-// STUB de la tanda 3 (pruebas rojas): dev-frontend lo implementa.
 import type { Api } from './api'
 
 export type EstadoCertificado = 'SIN_CERTIFICADO' | 'VIGENTE' | 'POR_VENCER' | 'VENCIDO'
@@ -43,9 +42,60 @@ export interface ClienteFiscal {
   probar(cuit: string): Promise<ResultadoProbar>
 }
 
-export function crearClienteFiscal(_api: Api): ClienteFiscal {
-  const sinHacer = async (): Promise<never> => {
-    throw new Error('no implementado')
+interface FilaJson {
+  cuit: string
+  razon_social: string
+  activo: boolean
+  domicilio: string
+  inicio_actividades: string
+  iibb: string
+  punto_venta: number | null
+  categoria: string
+  certificado: { estado: EstadoCertificado; vence: string | null; dias_restantes: number; huella: string }
+}
+
+function aFila(f: FilaJson): CuitFiscal {
+  return {
+    cuit: f.cuit,
+    razonSocial: f.razon_social,
+    activo: f.activo,
+    domicilio: f.domicilio,
+    inicioActividades: f.inicio_actividades,
+    iibb: f.iibb,
+    puntoVenta: f.punto_venta,
+    categoria: f.categoria,
+    certificado: {
+      estado: f.certificado.estado,
+      vence: f.certificado.vence,
+      diasRestantes: f.certificado.dias_restantes,
+      huella: f.certificado.huella,
+    },
   }
-  return { listar: sinHacer, guardarDatos: sinHacer, cargarCertificado: sinHacer, probar: sinHacer }
+}
+
+export function crearClienteFiscal(api: Api): ClienteFiscal {
+  const base = (cuit: string): string => `/api/fiscal/cuits/${encodeURIComponent(cuit)}`
+  return {
+    async listar() {
+      const r = await api.pedir<{ entorno: string; cuits: FilaJson[] }>('GET', '/api/fiscal/cuits')
+      return { entorno: r.entorno, cuits: r.cuits.map(aFila) }
+    },
+    async guardarDatos(cuit, d, pin) {
+      await api.pedir('PUT', base(cuit), {
+        domicilio: d.domicilio,
+        inicio_actividades: d.inicioActividades,
+        iibb: d.iibb,
+        punto_venta: d.puntoVenta,
+        categoria: d.categoria,
+        pin,
+      })
+    },
+    async cargarCertificado(cuit, certPem, clavePem, pin) {
+      await api.pedir('POST', `${base(cuit)}/certificado`, { cert_pem: certPem, clave_pem: clavePem, pin })
+    },
+    async probar(cuit) {
+      const r = await api.pedir<ResultadoProbar>('POST', `${base(cuit)}/wsaa/probar`, {})
+      return { vence: r.vence, entorno: r.entorno }
+    },
+  }
 }
