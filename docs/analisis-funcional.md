@@ -1,7 +1,7 @@
 # Documento Funcional Maestro — Sistema POS & Gestión Comercial a Medida
 
 > **Proyecto:** Sistema de Punto de Venta (POS) y Gestión para Autoservicio, Almacén, Verdulería y Fiambrería (Reemplazo de StarPOS Market)
-> **Versión:** 3.4 (aplica las propuestas 0022 a 0028: asistente IA, combos con piso de margen, antigüedad del fiado, búsqueda tolerante, rentabilidad neta con comisiones, conciliación del mes para el contador y pedidos a proveedores con notas de turno)
+> **Versión:** 3.5 (aplica las propuestas 0029 y 0030: imputación FIFO de la cuenta corriente y receptor de la venta con rubros por CUIT; antes, 0022 a 0028: asistente IA, combos con piso de margen, antigüedad del fiado, búsqueda tolerante, rentabilidad neta con comisiones, conciliación del mes para el contador y pedidos a proveedores con notas de turno)
 > **Metodología:** Híbrida (Historias de Usuario en Gherkin + Casos de Uso Críticos)
 > **Arquitectura Objetivo:** Monolito Modular en Go (Puertos y Adaptadores) en Linux Mint + SQLite WAL + Outbox persistente + Frontend Único (Svelte; Tauri o navegador en kiosco / PWA)
 > **Propósito del Documento:** Especificación maestra de traspaso (*handoff*) lista para desarrollo por etapas sin dependencia de contexto externo.
@@ -27,6 +27,7 @@
 | Caja | El lector **no** agrega al ticket con el modal de cobro abierto ni dentro de formularios con campo de código (RN-15). Agrupación de escaneos iguales aunque no sean consecutivos (RF-60). Stock en la búsqueda pasa a `Alt+S`. Orden de búsqueda de códigos (RN-20). Pesable por importe conserva el importe pedido (RN-06). Lista de acciones sensibles (RN-21). |
 | Seguridad | Usuario Dueño con PIN desde la PC-1 (RF-26); roles de Cajero en PC-4. Esquema de claves: clave de datos local para operar y frase del Dueño solo para backups y restauración (RNF-04). |
 | Balanza | Se quita el peso en vivo por puerto serie de la fase PC (la balanza recomendada no lo envía). Queda como futuro por feature flag. |
+| Fiscal (v3.5) | Receptor de la venta (DNI/CUIT/CUIL y condición IVA) y tope congelado en `VENTA`; `CUIT_RUBRO` con atributos y regla «sin filas factura todos»; caché `ARCA_CONDICION_IVA`; imputación FIFO de la cuenta corriente en `IMPUTACION_CC` y una sola `C` por venta; acción `RUBRO_CONFIRMADO` en RN-21 (propuestas 0029 y 0030). |
 | Datos | Modelo completo sin referencias a la v2.0: `USUARIO`, `PROVEEDOR`, `HISTORIAL_PRECIO`, `COMPRA`, `COLA_ETIQUETA`, `CACHE_EAN`, `DISPOSITIVO`, `INTENTO_COBRO`, etc. Recargos y descuentos como líneas. Pagos de cuenta corriente con su propio registro. |
 | Migración | Los códigos con letras que equivalen a un genérico (por ejemplo, `Ver1356` = Verdulería) se descartan y se usa el genérico (`04`); el resto se renumera. |
 | Pruebas | Escenarios nuevos HU-16 a HU-22 para los RF que no tenían; CP-35 a CP-47; CP-31 a CP-34 incorporados a la matriz; escenarios etiquetados por etapa (`@PC-1`…). |
@@ -199,7 +200,7 @@ Priorización **MoSCoW**. La columna Etapa indica en qué etapa se construye (PC
 | **RF-11** | Calcular el **facturado** de cada CUIT en ventana móvil de 12 meses y alertar al 80% y 95% del tope anual; sugerir el CUIT con más margen. La pantalla aclara que mide lo facturado, no los ingresos brutos totales que usa ARCA para recategorizar. | Must | PC-3 | OBJ-03 |
 | **RF-38** | Nota de Crédito C en 1 clic (total o parcial) asociada al comprobante del pago que se devuelve; si la venta tiene varios comprobantes, el operador elige cuál. El monto de la NC no puede superar el del comprobante asociado. | Must | PC-3 | OBJ-03 |
 | **RF-48** | Exportación mensual CSV/Excel de comprobantes por CUIT. | Should | PC-5 | OBJ-03 |
-| **RF-54** | Rubros (Almacén, Verdulería, Fiambrería, Panadería…) y tabla `CUIT_RUBRO` con los rubros que cada CUIT puede facturar. **Al abrir el cobro** el modal solo preselecciona cuentas cuyo CUIT tenga habilitados todos los rubros del ticket y avisa si se elige otra (RN-16). | Must | PC-3 | OBJ-03 |
+| **RF-54** | Rubros (Almacén, Verdulería, Fiambrería, Panadería…) y tabla `CUIT_RUBRO` con los rubros que cada CUIT puede facturar. **Al abrir el cobro** el modal solo preselecciona cuentas cuyo CUIT tenga habilitados todos los rubros del ticket y avisa si se elige otra (RN-16). Un CUIT sin filas en `CUIT_RUBRO` factura todos los rubros; Configuración lo avisa («Sin rubros cargados: factura todos»). Una vez cargado, no se puede guardar sin ningún rubro. Los ítems sin rubro (genéricos, seña, envase, ajuste) no cuentan para la validación. El aviso al elegir una cuenta no apta **no bloquea**: el operador puede cobrar igual, y el rastro queda en `LOG_AUDITORIA`. `CUIT_RUBRO` es configuración (no de registro): se reemplaza entera con el PIN del Dueño y queda auditada; un rubro dado de baja no se puede habilitar. | Must | PC-3 | OBJ-03 |
 | **RF-70** | Proyección de tope por CUIT ("a este ritmo llega al tope en N meses") y recordatorio de recategorización al inicio de **enero y julio** (vence el 5 de febrero y el 5 de agosto) con el facturado de 12 meses. | Should | PC-3 | OBJ-03 |
 | **RF-55** | Registrar la entrega del comprobante facturado (`impreso`, `digital`, `rechazado`) y ofrecer entrega digital (QR en visor o envío `wa.me`). | Should | PC-3 | OBJ-03 |
 | **RF-81** | **Facturación automática** de cobros recibidos, activable por cuenta (apagada por defecto), con botón **Pausar**. Cada cobro que cumple RN-23 genera una Factura C a Consumidor Final por su monto. Desde la pantalla se puede facturar a mano, marcar "No es venta" o hacer una Nota de Crédito (RF-38). | Should | PC-3 | OBJ-03 |
@@ -327,7 +328,7 @@ Cada producto muestra si su ganancia y su comisión son reales o estimadas (RN-1
 
 ## 4. Reglas de Negocio (`RN-XX`)
 
-* **RN-01 (Política de facturación configurable):** Por defecto, **cada pago** con Transferencia, QR o Tarjeta genera una Factura C por su monto. Efectivo y Fiado emiten ticket no fiscal salvo que el operador presione `C` ("Facturar esta venta"); en ese caso la parte en efectivo o fiado se factura en un comprobante aparte con el CUIT sugerido (RN-16). Los cobros digitales de cuenta corriente (`Alt+W`) se imputan a los cargos más viejos (FIFO) y se factura la parte imputada a cargos que no se facturaron. La política es una Strategy configurable por el Dueño. Los cobros recibidos sin venta siguen RN-23.
+* **RN-01 (Política de facturación configurable):** Por defecto, **cada pago** con Transferencia, QR o Tarjeta genera una Factura C por su monto. Efectivo y Fiado emiten ticket no fiscal salvo que el operador presione `C` ("Facturar esta venta"); en ese caso la parte en efectivo o fiado se factura en un comprobante aparte con el CUIT sugerido (RN-16). Los cobros digitales de cuenta corriente (`Alt+W`) se imputan a los cargos más viejos (FIFO) y se factura la parte imputada a cargos que no se facturaron (la imputación se guarda en `IMPUTACION_CC`: deudas = movimientos mayores que 0 en orden `fecha_hora, id`; antes de imputar un abono nuevo se imputan los remanentes de abonos anteriores con `facturable = 0`; un cargo pasa a `facturado = 1` cuando la suma de sus imputaciones facturables iguala su monto). Una venta tiene como máximo una `C` que cubre efectivo y fiado (`tipo_cbte = 11`, `pago_id` y `cobro_recibido_id` nulos, estado distinto de `Descartado`; las NC no cuentan). La política es una Strategy configurable por el Dueño. Los cobros recibidos sin venta siguen RN-23.
 * **RN-02 (Tope anual de Monotributo):** El facturado de cada CUIT se calcula sumando sus comprobantes (Facturas − NC) de los últimos 12 meses. Umbrales: 80% alerta amarilla, 95% alerta roja. Los topes se cargan con fecha de vigencia (ARCA los actualiza dos veces al año). El sistema sugiere pero nunca cambia de CUIT por sí solo.
 * **RN-03 (Conciliación MP):**
   * **Intento de cobro:** cada orden QR o Point es un `INTENTO_COBRO` con número correlativo dentro de la venta, `external_reference = venta-{id}-{intento}` y `X-Idempotency-Key` = UUID del intento. Si una orden vence o se cancela, el próximo cobro crea un intento nuevo; nunca se reutiliza la clave de un intento anterior.
@@ -338,9 +339,9 @@ Cada producto muestra si su ganancia y su comisión son reales o estimadas (RN-1
 * **RN-06 (Pesables):** Por gramos: `Subtotal = Precio_por_Kg × Peso_en_gramos / 1000`, en enteros, redondeo al centavo (RNF-12). **Por importe:** el subtotal es el importe pedido por el cliente, sin recalcular; la cantidad se calcula como `importe × 1000 / precio_por_kg` redondeada al gramo y es informativa (ejemplo: $1.000 de jamón a $12.000/kg → línea de $1.000 con 83 g). En etiquetas de balanza con importe embebido se toma el importe tal cual y la cantidad se deriva igual.
 * **RN-07 (Backup al cierre):** Al confirmar el Cierre Z: `VACUUM INTO`, empaquetado, cifrado con la clave derivada de la frase del Dueño (RNF-04), copia local y, desde la PC-4, subida a Drive (en cola si no hay internet).
 * **RN-08 (Recargos y descuentos):** `%` o `$`, por ítem o total, siempre como **líneas** `AJUSTE` en `ITEM_VENTA` (con `item_ajustado_id` si es por ítem). Para los informes por producto y rubro, un ajuste total se prorratea entre los ítems en proporción a su importe; cada parte se trunca hacia cero y el resto va al ítem de mayor importe (la suma de las partes es exacta). El recargo por cuotas de tarjeta es un recargo.
-* **RN-09 (Identificación del Consumidor Final):** Si el monto de un comprobante es **igual o superior** al tope vigente (configurable; hoy $10.000.000 según RG 5700/2025), se exige DNI/CUIT/CUIL **al abrir el cobro**, con el cliente presente; el worker fiscal solo verifica que el dato esté. Un valor 0 en la configuración significa "sin tope", no "pedir siempre".
+* **RN-09 (Identificación del Consumidor Final):** Si el monto de un comprobante es **igual o superior** al tope vigente (configurable; hoy $10.000.000 según RG 5700/2025), se exige DNI/CUIT/CUIL **al abrir el cobro**, con el cliente presente; el worker fiscal solo verifica que el dato esté. Un valor 0 en la configuración significa "sin tope", no "pedir siempre". El monto se compara por comprobante (el tramo digital con su recargo, o la parte en efectivo neto de vuelto y fiado de la venta para la `C`), no por el total de la venta. El tope vigente se congela la primera vez que se abre un cobro con comprobante; el worker verifica contra ese valor. Un comprobante que llega al tope sin receptor no se crea y queda un aviso en el log (sin documento).
 * **RN-10 (Secuencialidad ARCA):** Una cola por **CUIT + Punto de Venta**; antes de reintentar se consulta si el número ya tiene CAE.
-* **RN-11 (Condición IVA del receptor):** Todo `FECAESolicitar` informa `CondicionIVAReceptorId`: 5 = Consumidor Final por defecto; si el operador identifica al receptor al abrir el cobro, elige su condición entre los valores vigentes de `FEParamGetCondicionIvaReceptor` (por ejemplo 1 = Responsable Inscripto, 4 = Exento, 6 = Responsable Monotributo). Desde el 01/12/2026 ARCA rechaza los pedidos sin ese dato.
+* **RN-11 (Condición IVA del receptor):** Todo `FECAESolicitar` informa `CondicionIVAReceptorId`: 5 = Consumidor Final por defecto; si el operador identifica al receptor al abrir el cobro, elige su condición entre los valores vigentes de `FEParamGetCondicionIvaReceptor` (por ejemplo 1 = Responsable Inscripto, 4 = Exento, 6 = Responsable Monotributo). Desde el 01/12/2026 ARCA rechaza los pedidos sin ese dato. La condición se elige entre la caché de `ARCA_CONDICION_IVA` (se reemplaza entera al refrescarse; no es de solo agregado) o, si está vacía, el respaldo {1, 4, 5, 6}. Abrir el cobro no consulta ARCA: la caché se refresca con `FEParamGetCondicionIvaReceptor` como máximo una vez por día, después de emitir.
 * **RN-12 (Pago de uso único):** Un pago externo (MP, Point, Payway) se asocia a una sola venta: `UNIQUE` sobre su ID externo. En tarjeta Manual la clave única es (cuenta de cobro, lote, cupón).
 * **RN-13 (Impresión y entrega):** Imprimir es opcional por venta. Si la impresora no imprime el ticket, se reintenta hasta 120 s desde la confirmación; después se descarta, la venta queda igual y la caja avisa, según desde dónde se pidió la impresión:
   * Al cobrar o al reimprimir con `P` (RF-47): «No se imprimió el ticket Nº …. Revisá la impresora y apretá P para reimprimir.».
@@ -354,7 +355,7 @@ Cada producto muestra si su ganancia y su comisión son reales o estimadas (RN-1
   * **Modal de cobro:** se ignora, con sonido de error y el aviso "Terminá el cobro antes de escanear". Así el total no cambia con una orden QR abierta.
   * **Recuadro de pesable y demás modales** (fondo fijo, genérico, ayuda `H`, etc.): se ignora, con sonido de error y el aviso "Cerrá esta ventana antes de escanear.".
   * **Sin turno abierto** (en Escaneo o Búsqueda): la lectura se ignora, con sonido de error y el aviso "Abrí la caja con F antes de escanear.". No se agrega nada al ticket.
-* **RN-16 (CUIT emisor):** El CUIT de la factura es el dueño de la cuenta que cobró; nunca se factura con otro CUIT lo que cobró una cuenta. Por eso la elección se valida **al abrir el cobro**: el modal preselecciona la cuenta del CUIT sugerido (más margen hasta su tope) que tenga habilitados todos los rubros del ticket (`CUIT_RUBRO`); si el operador elige una cuenta cuyo CUIT no los tiene, se avisa antes de cobrar. En efectivo facturado a pedido se usa el CUIT sugerido con el mismo criterio, modificable por el operador.
+* **RN-16 (CUIT emisor):** El CUIT de la factura es el dueño de la cuenta que cobró; nunca se factura con otro CUIT lo que cobró una cuenta. Por eso la elección se valida **al abrir el cobro**: el modal preselecciona la cuenta del CUIT sugerido (más margen hasta su tope) que tenga habilitados todos los rubros del ticket (`CUIT_RUBRO`); si el operador elige una cuenta cuyo CUIT no los tiene, se avisa antes de cobrar. En efectivo facturado a pedido se usa el CUIT sugerido con el mismo criterio, modificable por el operador. En la `C` (efectivo o fiado a pedido) el CUIT se elige a mano, o es el único facturable; no hay preselección por rubro, y el aviso aparece cuando el CUIT elegido no factura algún rubro de la venta. La cuenta preseleccionada es la primera apta en el orden actual, hasta que T-PC3-09 agregue el margen del tope.
 * **RN-17 (Margen estimado):** Los genéricos y los productos sin costo usan el margen estimado de su genérico o categoría. Los reportes distinguen ganancia real de estimada. Los reportes también distinguen la comisión real de la estimada (RN-26).
 * **RN-18 (Ofertas):** Si un producto escaneado tiene una oferta vigente, se aplica su precio o la regla de cantidad; la línea guarda el ID de la oferta. En una **venta cruzada**, cuando el ticket tiene todos los disparadores y se agrega el complemento, el descuento se aplica como línea `AJUSTE` sobre el complemento (RN-08), con el ID de la oferta. Si después se quita un disparador, el ajuste se quita también. Cada disparador habilita el descuento una sola vez por unidad (o por la cantidad mínima configurada). La caja aplica las ofertas con reglas fijas, sin IA (S7).
 * **RN-19 (Contingencia ARCA):** Un comprobante `PendienteCAE` genera alerta a las 24 h; ARCA no acepta comprobantes transmitidos con más de 5 días corridos de su fecha. La contingencia por CAEA (RG 5782/5785) se evalúa con el contador.
@@ -387,6 +388,7 @@ Cada producto muestra si su ganancia y su comisión son reales o estimadas (RN-1
   | Marcar un cobro "No es venta" o facturarlo a mano | No | Sí |
   | Nota de Crédito de un cobro recibido | Sí | Sí |
   | Guardar una oferta por debajo del piso de margen de RN-25 (`OFERTA_BAJO_PISO`) | Sí | Sí |
+  | Cobrar con un rubro no habilitado tras aceptar el aviso (`RUBRO_CONFIRMADO`; detalle: venta, cuentas y CUIT emisores de la `C`, nunca el documento del cliente) | No | Sí |
 * **RN-22 (Efectivo esperado en el arqueo):** fondo fijo + pagos en efectivo de ventas (neto de vuelto; incluye las líneas de seña y envase) + cobros de cuenta corriente en efectivo + ingresos (`Alt+I`) − retiros (`R`) − pagos a proveedores (`Y`) − gastos − devoluciones en efectivo. El arqueo de los demás medios se discrimina por cuenta de cobro; la tarjeta Manual se concilia por lote al Cierre Z, registrando monto declarado y diferencia por `(cuenta, lote)` en `CONCILIACION_LOTE` (no bloquea el cierre si queda pendiente o con diferencia; avisa en el resumen y en el impreso).
 * **RN-23 (Cobros recibidos):**
   1. Cuenta como transferencia recibida un pago aprobado que entra a la cuenta y es: transferencia al CVU, o envío desde otra cuenta de Mercado Pago. Los demás ingresos se muestran como **A revisar** y no se facturan solos. Las salidas no se muestran.
@@ -1128,7 +1130,7 @@ flowchart LR
 
 > **Convenciones.** Importes en centavos (`INTEGER`), cantidades en milésimas (1 unidad = 1000; en pesables 1 g = 1), porcentajes en puntos básicos (`_pb`, 1% = 100). Fechas en UTC.
 > **Maestros** (catálogo, clientes, proveedores, usuarios, cuentas, CUITs, ofertas) llevan `created_at`, `updated_at` y `deleted_at` (borrado lógico) para sincronizar el snapshot por diferencias.
-> **Registros** (`VENTA`, `ITEM_VENTA`, `PAGO`, `INTENTO_COBRO`, `DEVOLUCION`, `DEVOLUCION_ITEM`, `CONCILIACION_LOTE`, `COMPROBANTE_FISCAL`, `COBRO_RECIBIDO`, `MOVIMIENTO_CAJA`, `MOVIMIENTO_CC`, `HISTORIAL_PRECIO`, `OUTBOX`, `LOG_AUDITORIA`, `NOTA_TURNO`, `OFERTA_AVISO`, `COMISION_COBRO`, `ASISTENTE_CONVERSACION`, `ASISTENTE_MENSAJE`, `ASISTENTE_PASO`, `ASISTENTE_ADJUNTO` y los `PEDIDO_PROVEEDOR` enviados con sus ítems) son de solo agregado: llevan `created_at`, cambian de estado pero **nunca se borran**. Un pedido en `BORRADOR` se puede editar o descartar.
+> **Registros** (`VENTA`, `ITEM_VENTA`, `PAGO`, `INTENTO_COBRO`, `DEVOLUCION`, `DEVOLUCION_ITEM`, `CONCILIACION_LOTE`, `COMPROBANTE_FISCAL`, `COBRO_RECIBIDO`, `MOVIMIENTO_CAJA`, `MOVIMIENTO_CC`, `IMPUTACION_CC`, `HISTORIAL_PRECIO`, `OUTBOX`, `LOG_AUDITORIA`, `NOTA_TURNO`, `OFERTA_AVISO`, `COMISION_COBRO`, `ASISTENTE_CONVERSACION`, `ASISTENTE_MENSAJE`, `ASISTENTE_PASO`, `ASISTENTE_ADJUNTO` y los `PEDIDO_PROVEEDOR` enviados con sus ítems) son de solo agregado: llevan `created_at`, cambian de estado pero **nunca se borran**. Un pedido en `BORRADOR` se puede editar o descartar.
 > Los estados de `PEDIDO_PROVEEDOR` y `NOTA_TURNO` son una columna simple, como los de `CAJA_TURNO`: 7.4 no cambia y no se suma una quinta máquina de estados.
 
 ```mermaid
@@ -1176,6 +1178,8 @@ erDiagram
     CLIENTE ||--o{ VENTA : compra
     CLIENTE ||--o{ MOVIMIENTO_CC : tiene
     MOVIMIENTO_CC ||--o| PAGO : cobrado_con
+    MOVIMIENTO_CC ||--o{ IMPUTACION_CC : abona
+    MOVIMIENTO_CC ||--o{ IMPUTACION_CC : se_cubre_con
 
     CUIT_MONOTRIBUTO ||--o{ CUENTA_COBRO : posee
     CUIT_MONOTRIBUTO ||--o{ CUIT_RUBRO : habilita
@@ -1352,6 +1356,10 @@ erDiagram
         string estado "ver 7.4"
         boolean facturar_manual "tecla C"
         string motivo_cancelacion
+        int receptor_doc_tipo "80 CUIT, 86 CUIL, 96 DNI; null = Consumidor Final"
+        string receptor_doc_nro "null junto con receptor_doc_tipo"
+        int receptor_condicion_iva "null = 5 Consumidor Final"
+        int receptor_tope_centavos "tope de RN-09 congelado la primera vez que se abre un cobro con comprobante; null = sin congelar"
     }
     ITEM_VENTA {
         int id PK
@@ -1497,14 +1505,20 @@ erDiagram
         date vigencia_desde
     }
     CUIT_RUBRO {
-        string cuit FK
-        int rubro_id FK
+        string cuit PK "FK a CUIT_MONOTRIBUTO"
+        int rubro_id PK "FK a RUBRO"
+        datetime created_at
+    }
+    ARCA_CONDICION_IVA {
+        int id PK "valor de CondicionIVAReceptorId"
+        string descripcion
+        datetime actualizado_at
     }
     COMPROBANTE_FISCAL {
         int id PK
-        int venta_id FK "una venta o un cobro recibido"
+        int venta_id FK "null en comprobantes de cuenta corriente (usa pago_id)"
         int cobro_recibido_id FK "una venta o un cobro recibido"
-        int pago_id FK "null si factura efectivo con C"
+        int pago_id FK "null si la C factura efectivo o fiado de una venta"
         string cuit FK
         int punto_venta
         int tipo_cbte "11 Factura C | 13 NC C"
@@ -1566,6 +1580,14 @@ erDiagram
         boolean facturado "solo CARGO"
         string nota
         datetime fecha_hora
+    }
+    IMPUTACION_CC {
+        int id PK
+        int abono_movimiento_id FK "MOVIMIENTO_CC tipo PAGO o AJUSTE negativo"
+        int cargo_movimiento_id FK "MOVIMIENTO_CC tipo CARGO, SALDO_INICIAL o AJUSTE positivo"
+        int monto_centavos "mayor que 0"
+        boolean facturable "1 solo si el abono es un PAGO digital y el cargo es un CARGO sin facturar"
+        datetime created_at
     }
     CAJA_TURNO {
         int id PK

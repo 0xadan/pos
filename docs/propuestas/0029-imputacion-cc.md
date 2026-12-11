@@ -1,6 +1,6 @@
 # Propuesta 0029 — Tabla de imputaciones de la cuenta corriente (FIFO) y `C` sin venta
 
-- Estado: propuesta (pendiente de aprobación del Dueño)
+- Estado: **aprobada por el Dueño y aplicada al documento maestro (2026-12-11, v3.5)**
 - Detectada en: T-PC3-04 (plan aprobado por el Dueño delegado, 2.ª consulta, 2026-12-11)
 - Sección del documento maestro: 7.2 (`erDiagram`: entidad nueva, relaciones, registros de solo agregado y dos campos de `COMPROBANTE_FISCAL`). Sin cambios en 7.4.
 

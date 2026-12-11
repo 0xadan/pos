@@ -5,7 +5,7 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 | Campo | Valor |
 | :--- | :--- |
 | Estado | ACTIVO |
-| Límite | T-PC3-10 |
+| Límite | T-PC3-09 |
 
 - **Estado:** `ACTIVO` sigue; `PARAR` termina el loop al empezar la próxima iteración (la tarea en curso termina su fase y queda registrada). El loop pone `TERMINADO` al llegar al límite o al frenar: para la próxima corrida, volvé a poner `ACTIVO`.
 - **Cómo se lanza:** `scripts/agentes/autonomo.sh <límite>` (recomendado: una sesión nueva por iteración) o `/loop /pos:autonomo <límite>` dentro de una sesión.
@@ -17,6 +17,14 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 - **T-PC2-08 (opcional):** corrida real de 50 cobros QR con tu token de Mercado Pago; guía y consulta SQL en `docs/tareas/T-PC2-08/persona.md`. PC-2 no se marca terminada sin tu OK.
 
 - **Cierre de PC-2:** lo aprobó el Dueño delegado; falta tu OK. Pendiente tuyo para la validación final: ver `docs/tareas/CIERRE-PC-2.md`.
+
+## Decisiones del Dueño real (2026-12-11)
+- Aprobadas y aplicadas al maestro (v3.5): propuestas 0029 y 0030.
+- `Alt+W` sin identificar al receptor: **se hace tarea** → T-PC3-12 en el plan (corre justo después de T-PC3-05).
+- Límite bajado a **T-PC3-09**: T-PC3-10 (homologación y producción) necesita certificados y credenciales reales del Dueño; no la hace el autónomo.
+- Pendientes del Dueño (no los puede hacer el agente): dar de alta un punto de venta exclusivo del POS en ARCA; pedirle al contador las actividades inscriptas de cada CUIT (10.6 #4); fijar `POS_ARCA=produccion` al instalar; `claude setup-token` antes del 16/12; OK final de PC-2 y corrida real de T-PC2-08.
+- Serie ARCA bloqueada: T-PC3-08 debe incluir una acción manual del Dueño (con PIN y auditoría) para destrabarla.
+- Aviso de «comprobante omitido por falta de receptor»: debe llegar a pantalla antes de producción (T-PC3-08).
 
 ## Para revisar (decisiones del Dueño delegado)
 - **T-PC2-07 — riesgo alto.** El Dueño delegado aprobó el plan en la 3.ª consulta (el abogado del diablo lo hizo cambiar dos veces) y el cierre. Decisiones que tomó en tu lugar (detalle en `docs/tareas/T-PC2-07/ESTADO.md` y ADR 0035):

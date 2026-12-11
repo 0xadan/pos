@@ -40,3 +40,5 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0026 | Rentabilidad neta con comisiones y mapa de productos (RF-22, RN-26) | aprobada y aplicada (2026-12-10) | pedido del Dueño |
 | 0027 | Conciliación mensual para el contador (RF-89) | aprobada y aplicada (2026-12-10) | pedido del Dueño |
 | 0028 | Pedido al proveedor por WhatsApp y notas de turno (RF-90, RF-91) | aprobada y aplicada (2026-12-10) | pedido del Dueño |
+| 0029 | Tabla `IMPUTACION_CC` (FIFO de la cuenta corriente) y `C` sin venta (7.2, RN-01) | aprobada y aplicada (2026-12-11) | T-PC3-04 |
+| 0030 | Receptor de la venta, `CUIT_RUBRO`, caché de condiciones IVA y `RUBRO_CONFIRMADO` (7.2, RF-54, RN-09, RN-11, RN-16, RN-21) | aprobada y aplicada (2026-12-11) | T-PC3-05 |

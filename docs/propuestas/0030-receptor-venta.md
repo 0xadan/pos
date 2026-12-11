@@ -1,6 +1,6 @@
 # Propuesta 0030 — Receptor de la venta, rubros por CUIT y confirmación de rubro en el modelo y las reglas
 
-- Estado: propuesta (pendiente de aprobación del Dueño)
+- Estado: **aprobada por el Dueño y aplicada al documento maestro (2026-12-11, v3.5)**
 - Detectada en: T-PC3-05 (plan aprobado por el Dueño delegado, 3.ª consulta, 2026-12-11; decisión en ADR 0041)
 - Sección del documento maestro: 7.2 (`erDiagram`: `VENTA`, `CUIT_RUBRO`, entidad nueva de la caché de condiciones IVA, `COMPROBANTE_FISCAL`) y aclaraciones en RF-54, RN-09, RN-11, RN-16 y RN-21. Sin cambios en 7.4.
 

@@ -1,6 +1,6 @@
 # 0041 — Rubros por CUIT, receptor de la venta y validaciones al abrir el cobro
 
-- Estado: aceptada (2026-12-11) por el Dueño delegado (3.ª consulta del plan). Pendiente de revisión del Dueño real en dos puntos: `Alt+W` (sección «Fuera de alcance») y la regla de identificación de condiciones 1, 4 y 6. El maestro no se editó; los cambios van en la propuesta 0030.
+- Estado: aceptada (2026-12-11) por el Dueño delegado (3.ª consulta del plan). Pendiente de revisión del Dueño real en dos puntos: `Alt+W` (sección «Fuera de alcance») y la regla de identificación de condiciones 1, 4 y 6. Propuesta 0030 aprobada y aplicada al maestro (v3.5, 2026-12-11). `Alt+W` pasa a la tarea T-PC3-12.
 - Tarea: T-PC3-05
 - Requisitos: RF-54, RN-09, RN-11, RN-16, RN-21, RN-15, RN-04, HU-08 (`@PC-3` «Rubro no habilitado se detecta al abrir el cobro» e «Identificación»), CP-08, CP-28. Se apoya en el ADR 0040 (un comprobante por pago digital; la `C` por venta) y no lo cambia.
 
