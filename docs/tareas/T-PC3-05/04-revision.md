@@ -1,4 +1,4 @@
-# Revisión T-PC3-05 — ronda 1 (en curso)
+# Revisión T-PC3-05 — rondas 1 y 2 (cerradas)
 
 ## Alcance (recibido)
 Sin bloqueantes. Trazabilidad 6/6 (RN-09, RF-54, RN-11, RN-16, CP-08, CP-28); maestro sin tocar.
@@ -52,3 +52,15 @@ Sin bloqueantes; tope, recargo, C sin vuelto, congelado y sin ARCA al abrir: ok.
 
 ## Resumen de la ronda 1
 8/8 revisores recibidos. Hay que corregir: T1 (bloqueante); IMPORTANTES: D1, F1, F2/C5/P2 (confirmo_rubro por cuenta), T2, T3; MEDIOS: C1, C2, C3, P1; y los bajos baratos (dinero: propagar error de CalcularRecargoCuotas; P3 ok explícito). Luego ronda 2 de revisores sobre lo corregido.
+
+## Ronda 2 (cerrada)
+Revisores: pruebas, fiscal+pagos y caja. 0 bloqueantes. Corregido en `59d92f7` (ronda 1) y `17f69c7` (ronda 2); detalle en `03-implementacion.md`.
+- T1 (bloqueante): `Ronda1_*` en `apertura_cobro_ronda1_test.go` (tope vivo cambia entre aperturas). Mutante `if guardado.Tope != nil`→`if false` muerto.
+- T2/T3: pruebas de receptor fijado fuera de caché y bordes DNI 6/7/8/9, CUIT de 10 y 12. `7..8`→`6..9` muerto; `len != 11`→`< 11` es equivalente (`cuit.Normalizar` ya lo rechaza).
+- D1: `RubrosHabilitados` filtra `rubro.deleted_at IS NULL`, con prueba. F1/F2/C5/P2: confirmación por cuenta y por CUIT de la `C` (`rubros_confirmados`, `rubros_confirmados_c`, `rubro_no_habilitado_c`), auditada como `RUBRO_CONFIRMADO`; `Ronda2_ConfirmadosCHabilitaLaC` mata el mutante del case borrado.
+- P1/P3/dinero: receptor guardado solo si exige (`exige || tope==0`, mutante muerto); cuenta ausente y error de recargo cortan con error.
+- C1, C2, C4–C9: e2e `validacion-cobro` (8/8) y Vitest `rubrosConfirmados.test.ts`.
+- C3 (importante de ronda 2): Enter sobre el aviso ahora activa el botón con foco; e2e `validacionCobro_C3`.
+- M1 (`RUBRO_CONFIRMADO` se repite al reabrir un QR), M2 (la `C` sin preselección por rubro): aceptados, registrados en el ADR 0041. M4 (prueba HTTP): agregada (`cobro_rubros_confirmados_test.go`). M5 (sin e2e de la `C` con «Cobrar igual»): cubierto por backend y Vitest.
+
+**Estado final: 0 bloqueantes, 0 importantes abiertos.**

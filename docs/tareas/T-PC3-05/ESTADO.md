@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F5 — verificación lanzada (verificador escribe 05-verificacion.md); F4 cerrada tras 2 rondas (0 bloqueantes/importantes abiertos) |
-| Próximo paso | F5: si no existe 05-verificacion.md, relanzar verificador (make test, lint, test-e2e). Luego F6 (ADR 0041 con M1/M2/F3, propuesta 0030, CLAUDE.md Red, CHANGELOG, 06-cierre.md) y F7 con Dueño delegado. (Histórico: Ronda 1 completa (8/8) en 04-revision.md: corregir en el orden de su "Resumen de la ronda 1" (flujo dev-backend/dev-frontend + qa-pruebas), luego ronda 2; consolidar hallazgos en 04-revision.md, corregir BLOQUEANTE/IMPORTANTE (máx. 2 rondas). Después F4 original: revisores alcance, fiscal, datos, pagos, caja, dinero, pruebas (riesgo alto), seguridad; luego F5 verificación (make test, lint, test-e2e), F6 docs (ADR 0041, propuesta 0030, CLAUDE.md Red, CHANGELOG), F7 cierre con Dueño delegado |
+| Fase actual | F6 — documentador lanzado (ADR 0041, propuesta 0030, CLAUDE.md Red, CHANGELOG, 06-cierre.md); F5 en verde |
+| Próximo paso | F6: comprobar que existan ADR 0041, propuesta 0030, entrada CHANGELOG y 06-cierre.md (si faltan, relanzar documentador). Luego F7 con Dueño delegado: consulta de cierre, tildar plan, commit, merge --no-ff a main, bitácora. (Histórico: F6 (ADR 0041 con M1/M2/F3, propuesta 0030, CLAUDE.md Red, CHANGELOG, 06-cierre.md) y F7 con Dueño delegado. (Histórico: Ronda 1 completa (8/8) en 04-revision.md: corregir en el orden de su "Resumen de la ronda 1" (flujo dev-backend/dev-frontend + qa-pruebas), luego ronda 2; consolidar hallazgos en 04-revision.md, corregir BLOQUEANTE/IMPORTANTE (máx. 2 rondas). Después F4 original: revisores alcance, fiscal, datos, pagos, caja, dinero, pruebas (riesgo alto), seguridad; luego F5 verificación (make test, lint, test-e2e), F6 docs (ADR 0041, propuesta 0030, CLAUDE.md Red, CHANGELOG), F7 cierre con Dueño delegado |
 | Plan aprobado | sí (Dueño delegado, 3.ª consulta; abogado: menores incorporados) |
 | Commit base | 8afc8a706e6cb0323f583d104187e53075a63f5a |
 | Etapa | PC-3 |
@@ -28,3 +28,5 @@
 | 2026-12-11 | Claude Code (autónomo) | F4 | Corrección frontend ronda 1 HECHA (Vitest 1756, lint 0, e2e validacion-cobro 7 y caja 27 ok). Ronda 2 lanzada (revisor-pruebas, revisor-fiscal+pagos, revisor-caja); cambios SIN commitear en tarea/T-PC3-05. Sigue: consolidar ronda 2, F5 (make test/lint/test-e2e), F6 (ADR 0041, propuesta 0030, CLAUDE.md Red, CHANGELOG), F7 |
 | 2026-12-11 | Claude Code (autónomo) | F4 | Ronda 2 recibida (pruebas, fiscal+pagos, caja): 0 bloqueantes; 1 importante (C3 Enter sobre aviso) + pruebas faltantes + mutación en sitio. Corrección final lanzada a un agente (commit previo 59d92f7). Sigue: commit, F5, F6, F7 |
 | 2026-12-11 | Claude Code (autónomo) | F4→F5 | Ronda 2 corregida y commiteada; mutantes todos muertos; verificador lanzado |
+| 2026-12-11 | Claude Code (autónomo) | F5 | 05-verificacion.md: todo en verde (make test, lint, e2e, trazabilidad 6/6); faltan solo entregables de F6 |
+| 2026-12-11 | Claude Code (autónomo) | F6 | Documentador lanzado |
