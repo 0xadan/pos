@@ -83,7 +83,10 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 - Nota: `Límite` del archivo es T-PC3-10 y manda sobre el T-PC3-11 del lanzador (paso 0.2). No correr e2e mientras haya servidores ajenos en 7171/7272.
 
 ## Iteración en curso
-- T-PC3-06 en rama `tarea/T-PC3-06`, F1 hecha; sigue consulta al Dueño delegado por 2 preguntas y F2. Ver `docs/tareas/T-PC3-06/ESTADO.md`.
+- T-PC3-06 en rama `tarea/T-PC3-06`, F1 hecha; consulta al Dueño delegado hecha; sigue F2 (plan). Ver `docs/tareas/T-PC3-06/ESTADO.md`.
+
+## Para revisar: T-PC3-06 (en curso, riesgo alto)
+- Decisiones del Dueño delegado: `wa.me` apunta al QR de ARCA + datos en texto; `entrega` se sobrescribe (sin tabla nueva); `rechazado` = el cliente no lo quiere; textos de falla de impresión literales de RN-13. Detalle en `docs/tareas/T-PC3-06/ESTADO.md`.
 
 ## Resumen
 - (se completa al terminar el loop)
