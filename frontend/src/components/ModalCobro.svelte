@@ -27,7 +27,7 @@
     parsearPuntosBasicosNoNegativo,
   } from '../lib/dinero'
   import type { ClienteVentaEnTicket, PedidoCobrar, TramoCobroPedido } from '../lib/ticket'
-  import { usaQRIntegrado, usaTransferenciaIntegrada, type PedidoQR } from '../lib/cobroQR'
+  import { usaPointIntegrado, usaQRIntegrado, usaTransferenciaIntegrada, type PedidoPoint, type PedidoQR } from '../lib/cobroQR'
   import { esDeRafaga } from '../teclado/lectorDom'
 
   export type PasoCobro = 'selector' | 'efectivo' | 'transferencia' | 'qr' | 'tarjeta' | 'fiado' | 'pin'
@@ -52,10 +52,13 @@
       confirmarImprimir: 'P',
     },
     qrIntegrado = false,
+    pointIntegrado = false,
     manualQR = null,
     manualTransferencia = null,
+    manualPoint = null,
     onPedirQR,
     onPedirTransferencia,
+    onPedirPoint,
     onPasoChange,
     onCampoTextoChange,
     onConfirmarCobro,
@@ -80,6 +83,8 @@
     }
     /** Flag mp_integracion_enabled (T-PC2-03). */
     qrIntegrado?: boolean
+    /** Flag mp_integracion_enabled + mp_point en terminales (T-PC2-06). */
+    pointIntegrado?: boolean
     /** Viene de «Pasar a Manual»: QR a mano en esa cuenta, con el aviso (RF-77). */
     manualQR?: { cuentaCobroId: number; aviso: string } | null
     /** Pide la orden QR; devuelve el mensaje de error o null. */
@@ -88,6 +93,10 @@
     manualTransferencia?: { cuentaCobroId: number; aviso: string; conCandidatas?: boolean } | null
     /** Abre la espera de la transferencia; devuelve el mensaje de error o null. */
     onPedirTransferencia?: (p: PedidoQR) => Promise<string | null>
+    /** Viene de «Pasar a Manual» en Point: tarjeta manual en esa cuenta, con el aviso (RN-14). */
+    manualPoint?: { cuentaCobroId: number; aviso: string } | null
+    /** Inicia el cobro en terminal Point; devuelve el mensaje de error o null. */
+    onPedirPoint?: (p: PedidoPoint) => Promise<string | null>
     onPasoChange?: (paso: PasoCobro) => void
     onCampoTextoChange?: (enTexto: boolean) => void
     onConfirmarCobro: (pedido: PedidoCobrar) => Promise<boolean>
@@ -105,7 +114,9 @@
   let campoCuentaQr: HTMLSelectElement | undefined = $state()
   let campoCuentaTarjeta: HTMLSelectElement | undefined = $state()
   let campoMarcaTarjeta: HTMLInputElement | undefined = $state()
+  let campoCuotasTarjeta: HTMLInputElement | undefined = $state()
   let campoPin: HTMLInputElement | undefined = $state()
+  let forzarManualTarjeta = $state(false)
 
   let paso = $state<PasoCobro>('selector')
   let ordenMedios = $state<MedioPago[]>([])
@@ -220,6 +231,7 @@
     cuentasTransferencia.find((c) => c.id === cuentaTransferenciaId) ?? null,
   )
   const cuentaQrElegida = $derived(cuentasQr.find((c) => c.id === cuentaQrId) ?? null)
+  const cuentaTarjetaElegida = $derived(cuentasTarjeta.find((c) => c.id === cuentaTarjetaId) ?? null)
 
   // El QR integrado cobra solo el total (mixtos en T-PC2-07).
   const integrado = $derived(
@@ -237,6 +249,16 @@
       ordenMedios[0] === 'TRANSFERENCIA' &&
       cuentaTransferenciaElegida !== null &&
       usaTransferenciaIntegrada(qrIntegrado, cuentaTransferenciaElegida),
+  )
+
+  // Point integrado también cobra solo el total (mixtos en T-PC2-07).
+  const integradoPoint = $derived(
+    manualPoint === null &&
+      !forzarManualTarjeta &&
+      !enMixto &&
+      ordenMedios[0] === 'TARJETA' &&
+      cuentaTarjetaElegida !== null &&
+      usaPointIntegrado(qrIntegrado, pointIntegrado, cuentaTarjetaElegida),
   )
 
   const mediosDisponiblesParaSumar = $derived.by(() => {
@@ -285,6 +307,9 @@
     } else if (manualTransferencia !== null) {
       elegirTransferencia()
       cuentaTransferenciaId = manualTransferencia.cuentaCobroId
+    } else if (manualPoint !== null) {
+      elegirTarjeta()
+      cuentaTarjetaId = manualPoint.cuentaCobroId
     }
     return () => {
       onCampoTextoChange?.(false)
@@ -428,6 +453,7 @@
     cuentaTransferenciaId = null
     cuentaQrId = null
     cuentaTarjetaId = null
+    forzarManualTarjeta = false
     marcaTarjeta = ''
     cuotasTarjeta = '1'
     recargoPctTarjeta = '0'
@@ -443,7 +469,9 @@
       const integrada = cuentasQr.find((c) => usaQRIntegrado(qrIntegrado, c))
       cuentaQrId = cuentasQr.length === 1 ? cuentasQr[0].id : (integrada?.id ?? null)
     } else {
-      cuentaTarjetaId = cuentasTarjeta.length === 1 ? cuentasTarjeta[0].id : null
+      const integrada = cuentasTarjeta.find((c) => usaPointIntegrado(qrIntegrado, pointIntegrado, c))
+      cuentaTarjetaId = cuentasTarjeta.length === 1 ? cuentasTarjeta[0].id : (integrada?.id ?? null)
+      forzarManualTarjeta = false
       marcaTarjeta = ''
       cuotasTarjeta = '1'
       recargoPctTarjeta = '0'
@@ -508,7 +536,9 @@
     errorLocal = null
     onLimpiarError?.()
     cambiarPaso('tarjeta')
-    void tick().then(() => campoMarcaTarjeta?.focus())
+    void tick().then(() =>
+      integradoPoint ? (campoCuotasTarjeta ?? campoCuentaTarjeta)?.focus() : campoMarcaTarjeta?.focus(),
+    )
   }
 
   export function elegirFiado(): void {
@@ -688,6 +718,44 @@
       const falla = await onPedirTransferencia?.({
         cuentaCobroId: cuentaTransferenciaId,
         montoCentavos: totalFinalCentavos,
+        imprimir: forzarImprimir ? true : null,
+      })
+      if (falla) mostrarAviso(falla)
+      return
+    }
+    if (integradoPoint && aMano && paso === 'tarjeta') {
+      forzarManualTarjeta = true
+      errorLocal = null
+      onLimpiarError?.()
+      void tick().then(() => campoMarcaTarjeta?.focus())
+      return
+    }
+    if (integradoPoint && !aMano && paso === 'tarjeta' && cuentaTarjetaId !== null) {
+      const cuotas = parsearCuotas(cuotasTarjeta)
+      if (cuotas === null) {
+        audio.error()
+        errorLocal = 'Indicá la cantidad de cuotas (1 o más).'
+        void tick().then(() => campoCuotasTarjeta?.focus())
+        return
+      }
+      const pb = recargoPbTarjeta
+      if (pb === null) {
+        audio.error()
+        errorLocal = 'Ingresá un porcentaje de recargo válido (0 o más).'
+        return
+      }
+      if (recargoTarjetaPreview === null) {
+        audio.error()
+        errorLocal = 'El total con recargo de tarjeta supera el tope permitido.'
+        return
+      }
+      errorLocal = null
+      onLimpiarError?.()
+      const falla = await onPedirPoint?.({
+        cuentaCobroId: cuentaTarjetaId,
+        montoCentavos: totalFinalCentavos,
+        cuotas,
+        recargoPb: pb,
         imprimir: forzarImprimir ? true : null,
       })
       if (falla) mostrarAviso(falla)
@@ -1332,7 +1400,9 @@
           {:else if medio === 'TARJETA'}
             <div class="rounded-xl border border-indigo-200 bg-indigo-50 p-4 space-y-3" data-testid="cobro-tarjeta">
               <div class="flex items-center justify-between">
-                <h3 class="text-lg font-bold text-indigo-950">Tarjeta (Manual)</h3>
+                <h3 class="text-lg font-bold text-indigo-950">
+                  {integradoPoint ? 'Tarjeta con Mercado Pago Point' : 'Tarjeta (Manual)'}
+                </h3>
                 {#if enMixto}
                   <button
                     type="button"
@@ -1345,6 +1415,12 @@
                   </button>
                 {/if}
               </div>
+
+              {#if manualPoint}
+                <p class="rounded-lg bg-amber-100 px-3 py-2 font-medium text-amber-900" data-testid="aviso-point-manual">
+                  {manualPoint.aviso}
+                </p>
+              {/if}
 
               {#if enMixto}
                 <div>
@@ -1371,6 +1447,7 @@
                   onchange={(ev) => {
                     const v = (ev.currentTarget as HTMLSelectElement).value
                     cuentaTarjetaId = v === '' ? null : Number(v)
+                    forzarManualTarjeta = false
                     errorLocal = null
                     onLimpiarError?.()
                   }}
@@ -1382,35 +1459,41 @@
                     <option value={String(c.id)}>{c.nombre}{c.terminalId ? ` (${c.terminalId})` : ''}</option>
                   {/each}
                 </select>
+                {#if integradoPoint && cuentaTarjetaElegida?.terminalId}
+                  <p class="mt-1 text-xs text-indigo-900">Terminal Point: {cuentaTarjetaElegida.terminalId}</p>
+                {/if}
               </div>
 
-              <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div class="sm:col-span-1">
-                  <label class="block text-sm font-medium text-indigo-900" for="cobro-tarjeta-marca">Marca</label>
-                  <input
-                    id="cobro-tarjeta-marca"
-                    bind:this={campoMarcaTarjeta}
-                    data-texto-libre="true"
-                    list="marcas-tarjeta-sugeridas"
-                    value={marcaTarjeta}
-                    oninput={(ev) => alEditarCampoTexto('marcaTarjeta', (v) => (marcaTarjeta = v), ev)}
-                    class="mt-1 w-full rounded-lg border border-indigo-400 bg-white px-3 py-2 text-base"
-                    type="text"
-                    autocomplete="off"
-                    spellcheck="false"
-                    placeholder="Visa, Mastercard…"
-                  />
-                  <datalist id="marcas-tarjeta-sugeridas">
-                    {#each MARCAS_SUGERIDAS as m (m)}
-                      <option value={m}></option>
-                    {/each}
-                  </datalist>
-                </div>
+              <div class="grid grid-cols-1 gap-3 {integradoPoint ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}">
+                {#if !integradoPoint}
+                  <div class="sm:col-span-1">
+                    <label class="block text-sm font-medium text-indigo-900" for="cobro-tarjeta-marca">Marca</label>
+                    <input
+                      id="cobro-tarjeta-marca"
+                      bind:this={campoMarcaTarjeta}
+                      data-texto-libre="true"
+                      list="marcas-tarjeta-sugeridas"
+                      value={marcaTarjeta}
+                      oninput={(ev) => alEditarCampoTexto('marcaTarjeta', (v) => (marcaTarjeta = v), ev)}
+                      class="mt-1 w-full rounded-lg border border-indigo-400 bg-white px-3 py-2 text-base"
+                      type="text"
+                      autocomplete="off"
+                      spellcheck="false"
+                      placeholder="Visa, Mastercard…"
+                    />
+                    <datalist id="marcas-tarjeta-sugeridas">
+                      {#each MARCAS_SUGERIDAS as m (m)}
+                        <option value={m}></option>
+                      {/each}
+                    </datalist>
+                  </div>
+                {/if}
 
                 <div>
                   <label class="block text-sm font-medium text-indigo-900" for="cobro-tarjeta-cuotas">Cuotas</label>
                   <input
                     id="cobro-tarjeta-cuotas"
+                    bind:this={campoCuotasTarjeta}
                     value={cuotasTarjeta}
                     oninput={(ev) => alEditarCampoTexto('cuotasTarjeta', (v) => (cuotasTarjeta = v), ev)}
                     class="mt-1 w-full rounded-lg border border-indigo-400 bg-white px-3 py-2 text-right text-base"
@@ -1436,52 +1519,54 @@
                 </div>
               </div>
 
-              <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div>
-                  <label class="block text-sm font-medium text-indigo-900" for="cobro-tarjeta-lote">Lote</label>
-                  <input
-                    id="cobro-tarjeta-lote"
-                    data-texto-libre="true"
-                    value={loteTarjeta}
-                    oninput={(ev) => alEditarCampoTexto('loteTarjeta', (v) => (loteTarjeta = v), ev)}
-                    class="mt-1 w-full rounded-lg border border-indigo-400 bg-white px-3 py-2 text-base"
-                    type="text"
-                    autocomplete="off"
-                    spellcheck="false"
-                  />
-                </div>
+              {#if !integradoPoint}
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div>
+                    <label class="block text-sm font-medium text-indigo-900" for="cobro-tarjeta-lote">Lote</label>
+                    <input
+                      id="cobro-tarjeta-lote"
+                      data-texto-libre="true"
+                      value={loteTarjeta}
+                      oninput={(ev) => alEditarCampoTexto('loteTarjeta', (v) => (loteTarjeta = v), ev)}
+                      class="mt-1 w-full rounded-lg border border-indigo-400 bg-white px-3 py-2 text-base"
+                      type="text"
+                      autocomplete="off"
+                      spellcheck="false"
+                    />
+                  </div>
 
-                <div>
-                  <label class="block text-sm font-medium text-indigo-900" for="cobro-tarjeta-cupon">Cupón</label>
-                  <input
-                    id="cobro-tarjeta-cupon"
-                    data-texto-libre="true"
-                    value={cuponTarjeta}
-                    oninput={(ev) => alEditarCampoTexto('cuponTarjeta', (v) => (cuponTarjeta = v), ev)}
-                    class="mt-1 w-full rounded-lg border border-indigo-400 bg-white px-3 py-2 text-base"
-                    type="text"
-                    autocomplete="off"
-                    spellcheck="false"
-                  />
-                </div>
+                  <div>
+                    <label class="block text-sm font-medium text-indigo-900" for="cobro-tarjeta-cupon">Cupón</label>
+                    <input
+                      id="cobro-tarjeta-cupon"
+                      data-texto-libre="true"
+                      value={cuponTarjeta}
+                      oninput={(ev) => alEditarCampoTexto('cuponTarjeta', (v) => (cuponTarjeta = v), ev)}
+                      class="mt-1 w-full rounded-lg border border-indigo-400 bg-white px-3 py-2 text-base"
+                      type="text"
+                      autocomplete="off"
+                      spellcheck="false"
+                    />
+                  </div>
 
-                <div>
-                  <label class="block text-sm font-medium text-indigo-900" for="cobro-tarjeta-ultimos4">
-                    Últimos 4 (opcional)
-                  </label>
-                  <input
-                    id="cobro-tarjeta-ultimos4"
-                    value={ultimos4Tarjeta}
-                    oninput={(ev) => alEditarCampoTexto('ultimos4Tarjeta', (v) => (ultimos4Tarjeta = v), ev)}
-                    class="mt-1 w-full rounded-lg border border-indigo-400 bg-white px-3 py-2 text-right text-base"
-                    type="text"
-                    inputmode="numeric"
-                    maxlength="4"
-                    autocomplete="off"
-                    spellcheck="false"
-                  />
+                  <div>
+                    <label class="block text-sm font-medium text-indigo-900" for="cobro-tarjeta-ultimos4">
+                      Últimos 4 (opcional)
+                    </label>
+                    <input
+                      id="cobro-tarjeta-ultimos4"
+                      value={ultimos4Tarjeta}
+                      oninput={(ev) => alEditarCampoTexto('ultimos4Tarjeta', (v) => (ultimos4Tarjeta = v), ev)}
+                      class="mt-1 w-full rounded-lg border border-indigo-400 bg-white px-3 py-2 text-right text-base"
+                      type="text"
+                      inputmode="numeric"
+                      maxlength="4"
+                      autocomplete="off"
+                      spellcheck="false"
+                    />
+                  </div>
                 </div>
-              </div>
+              {/if}
 
               <div class="grid grid-cols-2 gap-3 rounded-lg border border-indigo-200 bg-white px-4 py-2.5">
                 <div>
@@ -1609,7 +1694,7 @@
         >
           Cancelar (Esc)
         </button>
-        {#if integrado || integradoTransferencia}
+        {#if integrado || integradoTransferencia || integradoPoint}
           <button
             type="button"
             class="rounded-lg border border-slate-300 px-4 py-2.5 text-lg text-slate-700 hover:bg-slate-100 disabled:opacity-60"
@@ -1628,7 +1713,7 @@
             disabled={enviando}
             onclick={() => void confirmar(true)}
           >
-            {integrado ? 'Cobrar con QR e imprimir' : integradoTransferencia ? 'Esperar transferencia e imprimir' : 'Confirmar e imprimir'} ({teclas.confirmarImprimir})
+            {integrado ? 'Cobrar con QR e imprimir' : integradoTransferencia ? 'Esperar transferencia e imprimir' : integradoPoint ? 'Cobrar con Point e imprimir' : 'Confirmar e imprimir'} ({teclas.confirmarImprimir})
           </button>
         {/if}
         <button
@@ -1644,7 +1729,9 @@
               ? 'Cobrar con QR (Enter)'
               : integradoTransferencia
                 ? 'Esperar transferencia (Enter)'
-                : 'Confirmar (Enter)'}
+                : integradoPoint
+                  ? 'Cobrar con Point (Enter)'
+                  : 'Confirmar (Enter)'}
         </button>
       </div>
     {/if}

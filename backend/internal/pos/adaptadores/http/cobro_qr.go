@@ -16,6 +16,14 @@ type cobroQREntrada struct {
 	Imprimir      *bool `json:"imprimir"`
 }
 
+type cobroPointEntrada struct {
+	CuentaCobroID int64 `json:"cuenta_cobro_id"`
+	MontoCentavos int64 `json:"monto_centavos"`
+	Cuotas        int   `json:"cuotas"`
+	RecargoPB     int64 `json:"recargo_pb"`
+	Imprimir      *bool `json:"imprimir"`
+}
+
 type respuestaCobroQR struct {
 	Cobro *servicio.CobroQR `json:"cobro"`
 }
@@ -122,5 +130,22 @@ func (m *manejador) confirmarTransferencia(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	c, err := m.svc.ConfirmarTransferencia(context.WithoutCancel(r.Context()), e.PagoID)
+	m.responderCobroQR(w, r, &c, err)
+}
+
+// iniciarCobroPoint inicia un cobro integrado con Mercado Pago Point (RF-53).
+func (m *manejador) iniciarCobroPoint(w http.ResponseWriter, r *http.Request) {
+	var e cobroPointEntrada
+	if err := servidor.LeerJSON(w, r, &e); err != nil || e.CuentaCobroID <= 0 {
+		m.responderFallo(w, r, dominio.DatosInvalidos("Los datos del cobro con Point no son válidos."))
+		return
+	}
+	c, err := m.svc.IniciarCobroPoint(context.WithoutCancel(r.Context()), servicio.PedidoCobroPoint{
+		CuentaCobroID: e.CuentaCobroID,
+		MontoCentavos: dinero.Centavos(e.MontoCentavos),
+		Cuotas:        e.Cuotas,
+		RecargoPB:     dinero.PuntosBasicos(e.RecargoPB),
+		Imprimir:      e.Imprimir,
+	})
 	m.responderCobroQR(w, r, &c, err)
 }

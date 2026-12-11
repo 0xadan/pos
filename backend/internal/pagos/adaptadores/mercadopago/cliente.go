@@ -198,3 +198,38 @@ func (c *Cliente) ListarCajas(ctx context.Context, token registro.Secreto) ([]do
 	}
 	return out, nil
 }
+
+// ListarTerminales devuelve todas las terminales Point (GET /terminals/v1/list).
+func (c *Cliente) ListarTerminales(ctx context.Context, token registro.Secreto) ([]dominio.TerminalMP, error) {
+	out := []dominio.TerminalMP{}
+	err := paginar("/terminals/v1/list", func(ruta string) (int, int, error) {
+		var r struct {
+			Paging paginado `json:"paging"`
+			Data   struct {
+				Terminals *[]struct {
+					ID            string `json:"id"`
+					StoreID       texto  `json:"store_id"`
+					OperatingMode string `json:"operating_mode"`
+				} `json:"terminals"`
+			} `json:"data"`
+		}
+		if err := c.pedir(ctx, ruta, token, &r); err != nil {
+			return 0, 0, err
+		}
+		if r.Data.Terminals == nil {
+			return 0, 0, dominio.ErrMPSinConexion
+		}
+		for _, t := range *r.Data.Terminals {
+			out = append(out, dominio.TerminalMP{
+				ID:         t.ID,
+				SucursalID: string(t.StoreID),
+				Modo:       t.OperatingMode,
+			})
+		}
+		return len(*r.Data.Terminals), r.Paging.Total, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}

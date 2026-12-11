@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"pos/backend/internal/pagos/dominio"
 	"pos/backend/internal/shared/auditoria"
@@ -95,6 +96,7 @@ func (s *Servicio) auditarMP(ctx context.Context, tx db.Ejecutor, disp sesion.Di
 			"mp_user_id":         c.MPUserID,
 			"mp_store_id":        c.MPStoreID,
 			"mp_external_pos_id": c.MPExternalPosID,
+			"terminal_id":        c.TerminalID,
 			"accion":             accion,
 		},
 	})
@@ -333,6 +335,53 @@ func (s *Servicio) QuitarMP(ctx context.Context, id int64, pin registro.Secreto)
 			return err
 		}
 		return s.auditarMP(ctx, tx, disp, operadorID, duenoID, cuenta, "mp_quitada")
+	})
+	return cuenta, err
+}
+
+// ListarTerminalesMP lista las terminales Point de la cuenta conectada (RF-07,
+// RF-53). Lee el token fuera de toda transacción y no exige PIN.
+func (s *Servicio) ListarTerminalesMP(ctx context.Context, id int64) ([]dominio.TerminalMP, error) {
+	_, token, err := s.leerConectada(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return s.mp.ListarTerminales(ctx, token)
+}
+
+// GuardarTerminalMP fija o limpia la terminal Point de la cuenta conectada
+// tras validar el PIN del Dueño y auditar CONFIGURACION_CAMBIADA (RF-07, RN-21).
+func (s *Servicio) GuardarTerminalMP(ctx context.Context, id int64, terminalID string, pin registro.Secreto) (dominio.CuentaCobro, error) {
+	var term *string
+	if v := strings.TrimSpace(terminalID); v != "" {
+		if utf8.RuneCountInString(v) > dominio.MaxNombre {
+			return dominio.CuentaCobro{}, dominio.DatosInvalidos("El identificador de terminal no puede superar los 100 caracteres.")
+		}
+		term = &v
+	}
+	controlar := func(q db.Ejecutor) error {
+		if _, err := s.cuentaConectada(ctx, q, id); err != nil {
+			return err
+		}
+		return s.sinCobroAbierto(ctx, q, id)
+	}
+	if err := s.base.EnLectura(ctx, controlar); err != nil {
+		return dominio.CuentaCobro{}, err
+	}
+	disp, operadorID, duenoID, err := s.verificarPIN(ctx, pin, "Ingresá el PIN del Dueño para elegir la terminal Point.")
+	if err != nil {
+		return dominio.CuentaCobro{}, err
+	}
+	var cuenta dominio.CuentaCobro
+	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		if err := controlar(tx); err != nil {
+			return err
+		}
+		var err error
+		if cuenta, err = s.repo.GuardarTerminalMP(ctx, tx, id, term, s.ahora()); err != nil {
+			return err
+		}
+		return s.auditarMP(ctx, tx, disp, operadorID, duenoID, cuenta, "mp_terminal_elegida")
 	})
 	return cuenta, err
 }

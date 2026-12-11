@@ -20,6 +20,12 @@ export interface CajaMP {
   modo: string
 }
 
+export interface TerminalMP {
+  id: string
+  sucursalId: string
+  modo: string
+}
+
 export function crearClienteMP(api: Api) {
   const ruta = (id: number, resto = '') => `/api/cuentas-cobro/${id}/mp${resto}`
   async function pedir(metodo: string, destino: string, cuerpo: unknown): Promise<ResultadoMP> {
@@ -42,6 +48,20 @@ export function crearClienteMP(api: Api) {
     },
     elegirCaja: (id: number, sucursalId: string, externalPosId: string, pin: string) =>
       pedir('PUT', ruta(id, '/caja'), { sucursal_id: sucursalId, external_pos_id: externalPosId, pin }),
+    async listarTerminalesMP(id: number): Promise<TerminalMP[]> {
+      const r = await api.pedir<{ terminales: Array<{ id: string; sucursal_id: string; modo: string }> | null }>(
+        'GET',
+        ruta(id, '/terminales'),
+      )
+      return (r.terminales ?? []).map((t) => ({ id: t.id, sucursalId: t.sucursal_id, modo: t.modo }))
+    },
+    async guardarTerminalMP(id: number, terminalId: string, pin: string): Promise<CuentaCobro> {
+      const r = await api.pedir<{ cuenta: CuentaCobroJSON }>('PUT', ruta(id, '/terminal'), {
+        terminal_id: terminalId,
+        pin,
+      })
+      return cuentaDeJSON(r.cuenta)
+    },
     async quitar(id: number, pin: string): Promise<CuentaCobro> {
       return (await pedir('POST', ruta(id, '/quitar'), { pin })).cuenta
     },

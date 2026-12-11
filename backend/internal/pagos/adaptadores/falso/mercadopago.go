@@ -54,3 +54,14 @@ func (f *CuentasMP) ListarCajas(ctx context.Context, token registro.Secreto) ([]
 		{ExternalID: "CAJA2", Nombre: "Caja 2", SucursalID: "S2", UsuarioID: u.ID, Modo: "standalone"},
 	}, nil
 }
+
+// ListarTerminales devuelve terminales fijas, una en modo PDV y otra en STANDALONE.
+func (f *CuentasMP) ListarTerminales(ctx context.Context, token registro.Secreto) ([]dominio.TerminalMP, error) {
+	if _, err := f.VerificarToken(ctx, token); err != nil {
+		return nil, err
+	}
+	return []dominio.TerminalMP{
+		{ID: "TERM-1", SucursalID: "S1", Modo: "PDV"},
+		{ID: "TERM-2", SucursalID: "S2", Modo: "STANDALONE"},
+	}, nil
+}

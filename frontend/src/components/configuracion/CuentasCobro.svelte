@@ -140,6 +140,7 @@
         <span class="flex-1 font-medium">
           {c.nombre}
           {#if conexionMP.conectada}<span class="block text-sm text-slate-600" data-testid="estado-mp">{conexionMP.texto}</span>{/if}
+          {#if c.terminalId}<span class="block text-xs text-slate-500">Terminal Point: {c.terminalId}</span>{/if}
         </span>
         <span class="font-mono text-sm">{c.cuit}</span>
         {#if !c.activo}<span class="text-sm text-slate-500">dada de baja</span>{/if}

@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -293,6 +294,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	limiteMP := pagos.NuevoControlLimiteMP()
 	svcPagos := pagos.Nuevo(base, repoPagos, pagosusuarios.Nuevo(ini.usuarios), reloj.Sistema{}, ini.auditoria).
 		ConTerminal(terminalDe(cfg)).ConMercadoPago(cuentasMPDe(cfg.MP)).ConOrdenesMP(ordenesMPDe(cfg.MP)).ConPagosMP(pagosMPDe(cfg.MP)).
+		ConPoint(pointDe(cfg.MP)).
 		ConAvisadorCobros(difusor).ConControlLimiteMP(limiteMP).
 		ConConfigCobrosRecibidos(func() pagosdominio.ConfigCobrosRecibidos { return *cobrosVigentes.Load() })
 	logger.Info("Mercado Pago", "modo", cfg.MP)
@@ -500,6 +502,14 @@ func pagosMPDe(modo string) pagosdominio.PagosMP {
 	return mercadopago.Nuevo(mercadopago.URLProduccion, mercadopago.TiempoMaximo)
 }
 
+// pointDe arma la terminal Mercado Pago Point según POS_MP (RF-53, T-PC2-06).
+func pointDe(modo string) pagosdominio.TerminalTarjeta {
+	if modo == config.MPFalso {
+		return pagosfalso.NuevaTerminalPoint(reloj.Sistema{})
+	}
+	return mercadopago.Nuevo(mercadopago.URLProduccion, mercadopago.TiempoMaximo)
+}
+
 // configQR traduce los flags; un vencimiento ilegible vale 10 minutos.
 func configQR(f flags.Features) pos.ConfigQR {
 	d, err := flags.Duracion(f.MPQRVencimiento)
@@ -511,7 +521,12 @@ func configQR(f flags.Features) pos.ConfigQR {
 	if t := f.TransferenciaVentana; t.AntesMin != 0 || t.DespuesMin != 0 {
 		v = pos.VentanaDe(t.AntesMin, t.DespuesMin)
 	}
-	return pos.ConfigQR{Integrado: f.MPIntegracionEnabled, Vencimiento: d, Ventana: v}
+	return pos.ConfigQR{
+		Integrado:   f.MPIntegracionEnabled,
+		Point:       slices.Contains(f.Terminales, "mp_point"),
+		Vencimiento: d,
+		Ventana:     v,
+	}
 }
 
 // seguirCobrosQR corre el poller por cuenta del cobro con QR: una vuelta cada

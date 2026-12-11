@@ -67,10 +67,10 @@ func TestPagos_TerminalManualYFalsaYCrudPIN(t *testing.T) {
 		if !errors.Is(err, dominio.ErrTerminalNoDisponible) {
 			t.Fatalf("err = %v; quiero ErrTerminalNoDisponible", err)
 		}
-		if _, err := tf.Consultar(t.Context(), ped.ClaveIdempotencia); !errors.Is(err, dominio.ErrTerminalNoDisponible) {
+		if _, err := tf.Consultar(t.Context(), dominio.PedidoTerminalEstado{ClaveIdempotencia: ped.ClaveIdempotencia}); !errors.Is(err, dominio.ErrTerminalNoDisponible) {
 			t.Errorf("Consultar err = %v; quiero ErrTerminalNoDisponible", err)
 		}
-		if _, err := tf.Cancelar(t.Context(), ped.ClaveIdempotencia); !errors.Is(err, dominio.ErrTerminalNoDisponible) {
+		if _, err := tf.Cancelar(t.Context(), dominio.PedidoTerminalEstado{ClaveIdempotencia: ped.ClaveIdempotencia}); !errors.Is(err, dominio.ErrTerminalNoDisponible) {
 			t.Errorf("Cancelar err = %v; quiero ErrTerminalNoDisponible", err)
 		}
 		if _, err := tf.Devolver(t.Context(), dominio.PedidoTerminalDevolucion{ClaveIdempotencia: "dev-1", CuentaCobroID: 2, MontoCentavos: 500_000}); !errors.Is(err, dominio.ErrTerminalNoDisponible) {

@@ -49,6 +49,13 @@ func (r *Repositorio) GuardarCajaMP(ctx context.Context, tx db.Ejecutor, id int6
 		WHERE id = ? AND activo = 1 AND tipo = 'MP'`, sucursal, caja, db.Fecha(ahora), id)
 }
 
+// GuardarTerminalMP fija la terminal Point de una cuenta MP (nil la limpia).
+func (r *Repositorio) GuardarTerminalMP(ctx context.Context, tx db.Ejecutor, id int64, terminalID *string, ahora time.Time) (dominio.CuentaCobro, error) {
+	return r.cambiarMP(ctx, tx, id, `UPDATE cuenta_cobro
+		SET terminal_id = ?, updated_at = ?
+		WHERE id = ? AND activo = 1 AND tipo = 'MP'`, terminalID, db.Fecha(ahora), id)
+}
+
 // QuitarMP vuelve la cuenta a Manual y borra token, sucursal y caja. Conserva
 // mp_user_id para el control de RN-16 y apaga el monitoreo de cobros recibidos.
 func (r *Repositorio) QuitarMP(ctx context.Context, tx db.Ejecutor, id int64, ahora time.Time) (dominio.CuentaCobro, error) {

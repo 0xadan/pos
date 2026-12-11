@@ -59,6 +59,7 @@ var (
 	ErrCuentaSinCajaMP        = &Error{CodigoDatosInvalidos, "Esa cuenta no tiene una caja de Mercado Pago elegida."}
 	ErrTerminalNoDisponible   = &Error{CodigoNoDisponible, "La terminal de tarjeta no respondió. Revisá e intentá de nuevo."}
 	ErrTerminalRechazada      = &Error{CodigoDatosInvalidos, "La terminal rechazó el cobro con tarjeta."}
+	ErrTerminalOcupada        = &Error{"terminal_ocupada", "La terminal Point ya tiene otro cobro en curso."}
 )
 
 // DatosInvalidos devuelve un error datos_invalidos con mensaje para el usuario.

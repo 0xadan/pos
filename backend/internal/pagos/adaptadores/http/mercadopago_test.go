@@ -7,6 +7,8 @@
 //	GET  mp/sucursales                   (sin PIN)           -> 200 {"sucursales":[{"id","nombre"}]}
 //	GET  mp/cajas                        (sin PIN)           -> 200 {"cajas":[{"external_id","nombre","sucursal_id","modo"}]}
 //	PUT  mp/caja      {"sucursal_id","external_pos_id","pin"} -> 200 {"cuenta","avisos":[]}
+//	GET  mp/terminales                   (sin PIN)           -> 200 {"terminales":[{"id","sucursal_id","modo"}]}
+//	PUT  mp/terminal  {"terminal_id","pin"}                  -> 200 {"cuenta"}
 //	POST mp/quitar    {"pin"}                                -> 200 {"cuenta"}
 //
 // La cuenta suma mp_user_id, mp_store_id, mp_external_pos_id (string|null) y
@@ -47,6 +49,13 @@ func (m *mpCortable) VerificarToken(ctx context.Context, t registro.Secreto) (do
 	return m.CuentasMP.VerificarToken(ctx, t)
 }
 
+func (m *mpCortable) ListarTerminales(ctx context.Context, t registro.Secreto) ([]dominio.TerminalMP, error) {
+	if m.cortado {
+		return nil, dominio.ErrMPSinConexion
+	}
+	return m.CuentasMP.ListarTerminales(ctx, t)
+}
+
 type cuentaMPJSON struct {
 	ID              int64   `json:"id"`
 	Tipo            string  `json:"tipo"`
@@ -54,6 +63,7 @@ type cuentaMPJSON struct {
 	MPUserID        *string `json:"mp_user_id"`
 	MPStoreID       *string `json:"mp_store_id"`
 	MPExternalPosID *string `json:"mp_external_pos_id"`
+	TerminalID      *string `json:"terminal_id"`
 	TieneToken      *bool   `json:"tiene_token"`
 }
 
@@ -173,6 +183,8 @@ func pedidosMP() []pedidoMP {
 		{"GET", "/mp/sucursales", ""},
 		{"GET", "/mp/cajas", ""},
 		{"PUT", "/mp/caja", fmt.Sprintf(`{"sucursal_id":"S1","external_pos_id":"CAJA1","pin":%q}`, pinPrueba)},
+		{"GET", "/mp/terminales", ""},
+		{"PUT", "/mp/terminal", fmt.Sprintf(`{"terminal_id":"TERM-1","pin":%q}`, pinPrueba)},
 		{"POST", "/mp/quitar", fmt.Sprintf(`{"pin":%q}`, pinPrueba)},
 	}
 }
@@ -240,4 +252,54 @@ func TestMP_AltaYEdicionComunesNoFijanMP_RF07(t *testing.T) {
 		t.Errorf("%d cuentas quedaron con datos de Mercado Pago", n)
 	}
 	sinSecretos(t, a)
+}
+
+// RF-07, RF-53, RN-21, RNF-04 @PC-2: GET /mp/terminales y PUT /mp/terminal con PIN,
+// auditoría CONFIGURACION_CAMBIADA, sin exponer token y conservando terminal_id al editar.
+func TestMP_TerminalesHTTP_RF07_RF53_RN21(t *testing.T) {
+	a, mp, cuenta := nuevaAPIMP(t)
+
+	// Cuenta sin conectar a MP rechaza ambos endpoints.
+	a.get(cuenta+"/mp/terminales").quiere(t, http.StatusBadRequest)
+	a.put(cuenta+"/mp/terminal", fmt.Sprintf(`{"terminal_id":"TERM-1","pin":%q}`, pinPrueba)).quiere(t, http.StatusBadRequest)
+
+	a.post(cuenta+"/mp", conectar(tokenMP, pinPrueba)).quiere(t, http.StatusOK)
+
+	termResp := a.get(cuenta+"/mp/terminales").quiere(t, http.StatusOK)
+	if !strings.Contains(string(termResp.cuerpo), `{"id":"TERM-1","sucursal_id":"S1","modo":"PDV"}`) {
+		t.Errorf("terminales = %s", termResp.cuerpo)
+	}
+
+	// Sin PIN o PIN incorrecto rechaza y no cambia terminal_id.
+	if got := a.put(cuenta+"/mp/terminal", `{"terminal_id":"TERM-1"}`).quiere(t, http.StatusConflict).codigoError(t); got != "pin_requerido" {
+		t.Errorf("sin PIN = %q; quiero pin_requerido", got)
+	}
+	if got := a.put(cuenta+"/mp/terminal", `{"terminal_id":"TERM-1","pin":"0000"}`).quiere(t, http.StatusForbidden).codigoError(t); got != "pin_incorrecto" {
+		t.Errorf("PIN malo = %q; quiero pin_incorrecto", got)
+	}
+
+	guardada := a.put(cuenta+"/mp/terminal", fmt.Sprintf(`{"terminal_id":"TERM-1","pin":%q}`, pinPrueba)).quiere(t, http.StatusOK)
+	res := decodificar[resultadoMPJSON](t, guardada)
+	if texto(res.Cuenta.TerminalID) != "TERM-1" {
+		t.Fatalf("terminal_id = %s; quiero TERM-1", texto(res.Cuenta.TerminalID))
+	}
+	if n := a.contar(`SELECT count(*) FROM log_auditoria WHERE accion = 'CONFIGURACION_CAMBIADA'
+		AND autorizado_por IS NOT NULL AND detalle_json LIKE '%TERM-1%'`); n == 0 {
+		t.Error("no auditó CONFIGURACION_CAMBIADA con PIN y terminal_id")
+	}
+
+	// Editar otros datos de la cuenta MP (sin enviar terminal_id) conserva TERM-1.
+	edit := a.put(cuenta, fmt.Sprintf(`{"cuit":%q,"tipo":"MP","nombre":"MP Point Caja","admite_transferencia":true,"admite_qr":true,"admite_tarjeta":true,"pin":%q}`,
+		cuitValido, pinPrueba)).quiere(t, http.StatusOK)
+	resEdit := decodificar[resultadoMPJSON](t, edit)
+	if texto(resEdit.Cuenta.TerminalID) != "TERM-1" {
+		t.Errorf("la edición común borró terminal_id: %s", edit.cuerpo)
+	}
+
+	// Sin conexión al listar terminales responde 409 no_disponible.
+	mp.cortado = true
+	a.get(cuenta+"/mp/terminales").quiere(t, http.StatusConflict)
+	mp.cortado = false
+
+	sinSecretos(t, a, termResp, guardada, edit)
 }

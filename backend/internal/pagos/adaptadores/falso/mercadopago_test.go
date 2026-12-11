@@ -39,7 +39,8 @@ func TestCuentasMPFalsa_SegunPrefijo(t *testing.T) {
 			u, errV := f.VerificarToken(t.Context(), tok)
 			_, errS := f.ListarSucursales(t.Context(), tok, u.ID)
 			_, errC := f.ListarCajas(t.Context(), tok)
-			for op, err := range map[string]error{"verificar": errV, "sucursales": errS, "cajas": errC} {
+			_, errT := f.ListarTerminales(t.Context(), tok)
+			for op, err := range map[string]error{"verificar": errV, "sucursales": errS, "cajas": errC, "terminales": errT} {
 				if !errors.Is(err, c.quiere) {
 					t.Errorf("%s: error = %v; quiero %v", op, err, c.quiere)
 				}
@@ -105,5 +106,24 @@ func TestCuentasMPFalsa_Determinista(t *testing.T) {
 	// Hace falta para probar el aviso de modo y el rechazo por otra sucursal.
 	if len(porSucursal) < 2 || !pdv || !otroModo {
 		t.Errorf("quiero cajas en 2 sucursales, una pdv y otra no: %+v", cajas)
+	}
+
+	terminales, err := a.ListarTerminales(t.Context(), tok)
+	if err != nil || len(terminales) < 2 {
+		t.Fatalf("terminales = %+v, %v; quiero al menos 2", terminales, err)
+	}
+	if t2, _ := b.ListarTerminales(t.Context(), tok); !slices.Equal(t2, terminales) {
+		t.Errorf("terminales no deterministas: %+v / %+v", terminales, t2)
+	}
+	var termPDV, termOtro bool
+	for _, term := range terminales {
+		if term.ID == "" || term.SucursalID == "" || term.Modo == "" {
+			t.Errorf("terminal inválida: %+v", term)
+		}
+		termPDV = termPDV || term.Modo == "PDV"
+		termOtro = termOtro || term.Modo != "PDV"
+	}
+	if !termPDV || !termOtro {
+		t.Errorf("quiero al menos una terminal PDV y otra no-PDV: %+v", terminales)
 	}
 }

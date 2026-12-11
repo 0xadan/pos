@@ -70,6 +70,8 @@ func TestCatalogo_RNF10(t *testing.T) {
 		"redondeo_precio_multiplo_centavos": flags.AplicaReinicio, "ia_module_enabled": flags.AplicaReinicio,
 		// T-PC2-03, decisión 6: se editan en Configuración.
 		"mp_integracion_enabled": flags.AplicaInstante, "mp_qr_vencimiento": flags.AplicaInstante,
+		// T-PC2-06: habilitación de Point en Configuración.
+		"terminales": flags.AplicaInstante,
 	}
 	cat := map[string]flags.Flag{}
 	for _, f := range flags.Catalogo() {
@@ -122,5 +124,30 @@ func TestVigente_RF47(t *testing.T) {
 	wg.Wait()
 	if got := v.Actual().ImpresionModo; got != "siempre" {
 		t.Errorf("después de Fijar = %q", got)
+	}
+}
+
+// RF-53, RF-07, RNF-10 (T-PC2-06): terminales admite ["manual"] y
+// ["manual", "mp_point"], y rechaza valores desconocidos o vacíos.
+func TestTerminales_Validacion_RF53(t *testing.T) {
+	for _, validos := range []string{`["manual"]`, `["manual", "mp_point"]`} {
+		t.Run("valido_"+validos, func(t *testing.T) {
+			crudo := strings.Replace(features105, `"terminales": ["manual"]`, `"terminales": `+validos, 1)
+			f, err := flags.Decodificar([]byte(crudo))
+			if err != nil {
+				t.Fatalf("Decodificar(%s): %v", validos, err)
+			}
+			if _, err := flags.Serializar(f); err != nil {
+				t.Fatalf("Serializar(%s): %v", validos, err)
+			}
+		})
+	}
+	for _, invalidos := range []string{`["desconocido"]`, `["manual", "otro"]`, `["MP_POINT"]`, `[""]`} {
+		t.Run("invalido_"+invalidos, func(t *testing.T) {
+			crudo := strings.Replace(features105, `"terminales": ["manual"]`, `"terminales": `+invalidos, 1)
+			if _, err := flags.Decodificar([]byte(crudo)); err == nil {
+				t.Errorf("Decodificar(%s) = nil; quiero error", invalidos)
+			}
+		})
 	}
 }

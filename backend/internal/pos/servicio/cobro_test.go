@@ -1465,6 +1465,10 @@ func (m *mpSinInternet) ListarCajas(context.Context, registro.Secreto) ([]pagosd
 	return nil, m.llamar()
 }
 
+func (m *mpSinInternet) ListarTerminales(context.Context, registro.Secreto) ([]pagosdominio.TerminalMP, error) {
+	return nil, m.llamar()
+}
+
 // RF-77, CP-39, HU-16, T-PC2-02: transferencia, QR y tarjeta a mano con cuenta MP, sin
 // internet, suman al arqueo de esa cuenta y no abren el cajón.
 func TestCobroManual_CuentaMPSinInternet_RF77_CP39(t *testing.T) {

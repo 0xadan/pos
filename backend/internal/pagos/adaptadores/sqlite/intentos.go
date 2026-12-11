@@ -44,10 +44,10 @@ func (*Repositorio) InsertarIntento(ctx context.Context, tx db.Ejecutor, i domin
 		i.Medio = dominio.MedioIntentoQR
 	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO intento_cobro
-		(venta_id, numero, medio, cuenta_cobro_id, monto_centavos, idempotency_key, external_reference, estado, vence_en, imprimir, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		(venta_id, numero, medio, cuenta_cobro_id, monto_centavos, idempotency_key, external_reference, estado, respuesta_json, vence_en, imprimir, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?)`,
 		i.VentaID, i.Numero, i.Medio, i.CuentaCobroID, int64(i.Monto), i.ClaveIdempotencia, i.ReferenciaExterna,
-		string(i.Estado), db.Fecha(i.VenceEn), i.Imprimir, db.Fecha(i.CreadoEn))
+		string(i.Estado), i.Respuesta, db.Fecha(i.VenceEn), i.Imprimir, db.Fecha(i.CreadoEn))
 	if err != nil {
 		return dominio.IntentoCobro{}, fmt.Errorf("guardar intento de cobro: %w", err)
 	}

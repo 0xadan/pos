@@ -60,7 +60,7 @@ func ResultadoOrdenMP(status string) (EstadoIntento, bool) {
 		return IntentoVencido, true
 	case "canceled":
 		return IntentoCancelado, true
-	case "refunded":
+	case "failed", "refunded":
 		return IntentoRechazado, true
 	}
 	return "", false
@@ -88,6 +88,7 @@ func ClaveCancelacion(claveIntento string) string {
 const (
 	MedioIntentoQR            = "QR"
 	MedioIntentoTransferencia = "TRANSFERENCIA"
+	MedioIntentoPoint         = "POINT"
 )
 
 // IntentoCobro es una orden de cobro integrado (INTENTO_COBRO, 7.2).
@@ -104,7 +105,7 @@ type IntentoCobro struct {
 	Estado            EstadoIntento
 	VenceEn           time.Time
 	Imprimir          bool
-	Medio             string // QR o TRANSFERENCIA (vacío vale QR)
+	Medio             string // QR, TRANSFERENCIA o POINT (vacío vale QR)
 	Respuesta         string // respuesta_json
 	CreadoEn          time.Time
 }

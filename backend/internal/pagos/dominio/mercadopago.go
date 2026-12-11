@@ -27,12 +27,20 @@ type CajaMP struct {
 	Modo       string
 }
 
+// TerminalMP es una terminal Point asociada a una cuenta de Mercado Pago.
+type TerminalMP struct {
+	ID         string
+	SucursalID string
+	Modo       string
+}
+
 // CuentasMP consulta la cuenta de Mercado Pago de un token (RF-07). Devuelve
 // ErrMPTokenRechazado o ErrMPSinConexion, nunca el token ni la respuesta.
 type CuentasMP interface {
 	VerificarToken(ctx context.Context, token registro.Secreto) (UsuarioMP, error)
 	ListarSucursales(ctx context.Context, token registro.Secreto, usuarioID string) ([]SucursalMP, error)
 	ListarCajas(ctx context.Context, token registro.Secreto) ([]CajaMP, error)
+	ListarTerminales(ctx context.Context, token registro.Secreto) ([]TerminalMP, error)
 }
 
 // AplicarUsuarioMP deja la cuenta conectada al usuario de Mercado Pago. Con

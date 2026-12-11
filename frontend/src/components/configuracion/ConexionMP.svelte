@@ -5,7 +5,14 @@
   // campo a como estaba (RN-15). T-PC2-02.
   import { onMount, tick } from 'svelte'
   import type { CuentaCobro } from '../../lib/cuentasApi'
-  import { cajasDeSucursal, textosAvisos, type CajaMP, type crearClienteMP, type SucursalMP } from '../../lib/cuentasMP'
+  import {
+    cajasDeSucursal,
+    textosAvisos,
+    type CajaMP,
+    type crearClienteMP,
+    type SucursalMP,
+    type TerminalMP,
+  } from '../../lib/cuentasMP'
   import { teclado } from '../../stores/teclado.svelte'
   import { idDeEvento } from '../../teclado/mapa'
   import { CLASE_BOTON, CLASE_BOTON_SUAVE, CLASE_CAMPO, mensajeDe, type PedirPin } from './comun'
@@ -44,21 +51,29 @@
   let avisos = $state<string[]>([])
   let sucursales = $state<SucursalMP[]>([])
   let cajas = $state<CajaMP[]>([])
+  let terminales = $state<TerminalMP[]>([])
   let sucursal = $state('')
   let caja = $state('')
+  let terminal = $state('')
 
   const conectada = $derived(cuenta.tieneToken === true)
 
   async function cargarListas(): Promise<void> {
     sucursales = []
     cajas = []
+    terminales = []
     sucursal = cuenta.mpStoreId ?? ''
     caja = cuenta.mpExternalPosId ?? ''
+    terminal = cuenta.terminalId ?? ''
     listas = false
     if (!conectada) return
     cargando = true
     try {
-      ;[sucursales, cajas] = await Promise.all([mp.sucursales(cuenta.id), mp.cajas(cuenta.id)])
+      ;[sucursales, cajas, terminales] = await Promise.all([
+        mp.sucursales(cuenta.id),
+        mp.cajas(cuenta.id),
+        mp.listarTerminalesMP(cuenta.id).catch(() => [] as TerminalMP[]),
+      ])
       listas = true
     } catch (e) {
       error = mensajeDe(e)
@@ -141,6 +156,14 @@
     void ejecutar('Caja guardada.', () =>
       pedirPin(async (pin) => {
         avisos = (await mp.elegirCaja(cuenta.id, sucursal, caja, pin)).avisos
+      }),
+    )
+  }
+
+  function guardarTerminal(): void {
+    void ejecutar('Terminal guardada.', () =>
+      pedirPin(async (pin) => {
+        await mp.guardarTerminalMP(cuenta.id, terminal, pin)
       }),
     )
   }
@@ -237,6 +260,22 @@
         {/if}
       {/if}
       <button type="button" class="{BOTON} mt-3" disabled={ocupado || !listas || !sucursal || !caja} onclick={guardarCaja}>Guardar caja</button>
+
+      <div class="mt-4 border-t border-slate-200 pt-4">
+        <div class="font-medium text-slate-700">
+          <label for="mp-terminal">Terminal Point</label>
+          <select id="mp-terminal" class={CLASE_CAMPO} bind:value={terminal} disabled={!listas || terminales.length === 0}>
+            <option value="">Elegí…</option>
+            {#each terminales as t (t.id)}
+              <option value={t.id}>{t.id} ({t.modo})</option>
+            {/each}
+          </select>
+        </div>
+        {#if listas && terminales.length === 0}
+          <p class="mt-2 text-slate-600">No hay terminales Point asociadas.</p>
+        {/if}
+        <button type="button" class="{BOTON} mt-3" disabled={ocupado || !listas || !terminal} onclick={guardarTerminal}>Guardar terminal</button>
+      </div>
     {/if}
 
     <div class="mt-6 flex justify-end">

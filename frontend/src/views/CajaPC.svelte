@@ -15,6 +15,7 @@
   import ModalAsignarCliente from '../components/ModalAsignarCliente.svelte'
   import ModalAyuda from '../components/ModalAyuda.svelte'
   import ModalCancelarTicket from '../components/ModalCancelarTicket.svelte'
+  import EsperaPoint from '../components/EsperaPoint.svelte'
   import EsperaQR from '../components/EsperaQR.svelte'
   import EsperaTransferencia from '../components/EsperaTransferencia.svelte'
   import ModalCobro, { type PasoCobro } from '../components/ModalCobro.svelte'
@@ -45,7 +46,15 @@
   import { mensajeConsultor, type FilaBusqueda, type OrigenConsulta, type ProductoConsultado, type TipoBusqueda } from '../lib/busqueda'
   import { crearClienteClientesApi, type ImpresionDefault, type ImpresionModo } from '../lib/clientesApi'
   import { cuentasParaMedio } from '../lib/cobro'
-  import { botonesDe, crearClienteCobroQR, textoVentaCobrada, type BotonQR, type CobroQR, type PedidoQR } from '../lib/cobroQR'
+  import {
+    botonesDe,
+    crearClienteCobroQR,
+    textoVentaCobrada,
+    type BotonQR,
+    type CobroQR,
+    type PedidoPoint,
+    type PedidoQR,
+  } from '../lib/cobroQR'
   import { cobroQR } from '../stores/cobroQR.svelte'
   import { crearColaSerial } from '../lib/colaSerial'
   import { crearClienteCuentas, type CuentaCobro } from '../lib/cuentasApi'
@@ -175,8 +184,9 @@
   let cobroAbierto = $state(false)
   let cobroPaso = $state<PasoCobro>('selector')
   let cobroEnCampoTexto = $state(false)
-  // QR integrado (T-PC2-03).
+  // QR, transferencia y Point integrados (T-PC2-03, T-PC2-05, T-PC2-06).
   let qrIntegrado = $state(false)
+  let pointIntegrado = $state(false)
   let operandoQR = $state(false)
   let errorQR = $state<string | null>(null)
   let noCobradoQR = $state<string | null>(null)
@@ -184,6 +194,7 @@
   let cerradoPorCajero = ''
   let manualQR = $state<{ cuentaCobroId: number; aviso: string } | null>(null)
   let manualTransferencia = $state<{ cuentaCobroId: number; aviso: string; conCandidatas?: boolean } | null>(null)
+  let manualPoint = $state<{ cuentaCobroId: number; aviso: string } | null>(null)
   const esperaQR = $derived(cobroQR.estado.cobro)
   let modalCobroRef:
     | {
@@ -353,6 +364,10 @@
     void clienteQR
       .integrado()
       .then((v) => (qrIntegrado = v))
+      .catch(() => {})
+    void clienteQR
+      .pointIntegrado()
+      .then((v) => (pointIntegrado = v))
       .catch(() => {})
   }
 
@@ -1073,6 +1088,7 @@
       cobroEnCampoTexto = false
       manualQR = null
       manualTransferencia = null
+      manualPoint = null
       noCobradoQR = null
       cobroAbierto = true
     } finally {
@@ -1153,6 +1169,26 @@
     }
   }
 
+  async function pedirPoint(p: PedidoPoint): Promise<string | null> {
+    if (operandoQR) return null
+    operandoQR = true
+    errorQR = null
+    noCobradoQR = null
+    try {
+      const c = await clienteQR.iniciarCobroPoint(p)
+      cobroAbierto = false
+      cobroPaso = 'selector'
+      cobroEnCampoTexto = false
+      cobroQR.respuesta(c)
+      return null
+    } catch (e) {
+      leerCobroQR()
+      return textoDeError(e)
+    } finally {
+      operandoQR = false
+    }
+  }
+
   async function confirmarTransferencia(pagoId: number): Promise<void> {
     if (operandoQR) return
     operandoQR = true
@@ -1178,6 +1214,21 @@
       return
     }
     if (b === 'otro') {
+      if (c.medio === 'POINT') {
+        const baseCentavos = ticket.estado.venta?.totalFinalCentavos ?? c.montoCentavos - c.recargoCentavos
+        const falla = await pedirPoint({
+          cuentaCobroId: c.cuentaCobroId,
+          montoCentavos: baseCentavos,
+          cuotas: c.cuotas || 1,
+          recargoPb: c.recargoPb,
+          imprimir: c.imprimir,
+        })
+        if (falla !== null) {
+          audio.error()
+          errorQR = falla
+        }
+        return
+      }
       const pedir = c.medio === 'TRANSFERENCIA' ? pedirTransferencia : pedirQR
       const falla = await pedir({ cuentaCobroId: c.cuentaCobroId, montoCentavos: c.montoCentavos, imprimir: c.imprimir })
       if (falla !== null) {
@@ -1191,11 +1242,16 @@
     try {
       const r = await clienteQR[b]()
       if (b === 'manual') {
+        if (r.estado === 'Aprobado') {
+          if (cobroQR.estado.cobro !== null) cobroQR.respuesta(r)
+          return
+        }
         cobroPrevio = null
         cobroQR.cerrar()
         await ticket.cargar()
         const aMano = { cuentaCobroId: r.cuentaCobroId, aviso: r.mensaje }
         if (c.medio === 'TRANSFERENCIA') manualTransferencia = { ...aMano, conCandidatas: c.candidatas.length > 0 }
+        else if (c.medio === 'POINT') manualPoint = aMano
         else manualQR = aMano
         cobroPaso = 'selector'
         cobroAbierto = true
@@ -2290,10 +2346,13 @@
     onCancelar={cerrarModalCobro}
     onLimpiarError={() => ticket.limpiarEntrada()}
     {qrIntegrado}
+    {pointIntegrado}
     {manualQR}
     {manualTransferencia}
+    {manualPoint}
     onPedirQR={pedirQR}
     onPedirTransferencia={pedirTransferencia}
+    onPedirPoint={pedirPoint}
   />
 {/if}
 
@@ -2305,6 +2364,14 @@
     error={errorQR}
     onAccion={(b) => void accionQR(b)}
     onConfirmar={(id) => void confirmarTransferencia(id)}
+  />
+{:else if esperaQR && esperaQR.medio === 'POINT' && botonesDe(esperaQR).length > 0}
+  <EsperaPoint
+    cobro={esperaQR}
+    cuenta={cuentasCobro.find((c) => c.id === esperaQR.cuentaCobroId) ?? null}
+    enviando={operandoQR}
+    error={errorQR}
+    onAccion={(b) => void accionQR(b)}
   />
 {:else if esperaQR && botonesDe(esperaQR).length > 0}
   <EsperaQR cobro={esperaQR} enviando={operandoQR} error={errorQR} onAccion={(b) => void accionQR(b)} />

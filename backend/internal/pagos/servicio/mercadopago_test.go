@@ -11,6 +11,8 @@
 //	SucursalesMP(ctx, id) ([]dominio.SucursalMP, error)
 //	CajasMP(ctx, id) ([]dominio.CajaMP, error)
 //	ElegirCajaMP(ctx, id, sucursalID, externalPosID string, pin) (ResultadoMP, error)
+//	ListarTerminalesMP(ctx, id) ([]dominio.TerminalMP, error)            // sin PIN, lee token fuera de tx
+//	GuardarTerminalMP(ctx, id, terminalID string, pin) (dominio.CuentaCobro, error)
 //	QuitarMP(ctx, id, pin) (dominio.CuentaCobro, error)
 //	dominio.ErrCuentaMPRepetida {datos_invalidos, "Esa cuenta de Mercado Pago ya está conectada en otra."}
 //	dominio.ErrCuentaSinMP      {datos_invalidos, "Esa cuenta no está conectada a Mercado Pago."}
@@ -52,13 +54,15 @@ const (
 
 // mpDoble es un puerto CuentasMP programable.
 type mpDoble struct {
-	usuario     dominio.UsuarioMP
-	err         error
-	sucursales  []dominio.SucursalMP
-	cajas       []dominio.CajaMP
-	llamadas    int
-	ultimoToken registro.Secreto
-	alVerificar func()
+	usuario            dominio.UsuarioMP
+	err                error
+	sucursales         []dominio.SucursalMP
+	cajas              []dominio.CajaMP
+	terminales         []dominio.TerminalMP
+	llamadas           int
+	ultimoToken        registro.Secreto
+	alVerificar        func()
+	alListarTerminales func()
 }
 
 func (m *mpDoble) llamar(t registro.Secreto) error { m.llamadas++; m.ultimoToken = t; return m.err }
@@ -85,6 +89,16 @@ func (m *mpDoble) ListarCajas(_ context.Context, t registro.Secreto) ([]dominio.
 		return nil, err
 	}
 	return m.cajas, nil
+}
+
+func (m *mpDoble) ListarTerminales(_ context.Context, t registro.Secreto) ([]dominio.TerminalMP, error) {
+	if m.alListarTerminales != nil {
+		m.alListarTerminales()
+	}
+	if err := m.llamar(t); err != nil {
+		return nil, err
+	}
+	return m.terminales, nil
 }
 
 type repoDoble struct {
@@ -160,6 +174,10 @@ func nuevo(t *testing.T) *entorno {
 			{ExternalID: "CAJA1", SucursalID: "S1", UsuarioID: "100001", Modo: "pdv"},
 			{ExternalID: "CAJA2", SucursalID: "S2", UsuarioID: "100001", Modo: "standalone"},
 			{ExternalID: "AJENA", SucursalID: "S1", UsuarioID: "999", Modo: "pdv"},
+		},
+		terminales: []dominio.TerminalMP{
+			{ID: "TERM-1", SucursalID: "S1", Modo: "PDV"},
+			{ID: "TERM-2", SucursalID: "S2", Modo: "STANDALONE"},
 		},
 	}
 	e.svc = servicio.Nuevo(b, e.repo, e.pin, r, aud).ConMercadoPago(e.mp)
@@ -636,5 +654,98 @@ func TestTokenNuncaSale_RNF04(t *testing.T) {
 	}
 	if strings.Contains(salida.String()+e.logs.String(), "centinela") {
 		t.Error("el token aparece en resultados, errores, logs o auditoría")
+	}
+}
+
+// RF-07, RF-53, RNF-04, RNF-13 @PC-2: ListarTerminalesMP lee el token fuera de
+// transacción, no exige PIN, rechaza cuentas sin MP y nunca expone el token.
+func TestListarTerminalesMP_RF07_RF53(t *testing.T) {
+	e := nuevo(t)
+	manual := e.cuenta("Manual")
+	if _, err := e.svc.ListarTerminalesMP(e.ctx, manual.ID); !errors.Is(err, dominio.ErrCuentaSinMP) {
+		t.Fatalf("cuenta manual = %v; quiero ErrCuentaSinMP", err)
+	}
+
+	c := e.conectada("MP Point")
+	var escrituraFueraTx bool
+	e.mp.alListarTerminales = func() {
+		e.sql(`UPDATE cuenta_cobro SET updated_at = updated_at WHERE id = ?`, c.ID)
+		escrituraFueraTx = true
+	}
+	lista, err := e.svc.ListarTerminalesMP(e.ctx, c.ID)
+	if err != nil {
+		t.Fatalf("ListarTerminalesMP: %v", err)
+	}
+	if !escrituraFueraTx {
+		t.Error("no ejecutó ListarTerminales")
+	}
+	if len(lista) != 2 || lista[0].ID != "TERM-1" || lista[0].Modo != "PDV" {
+		t.Errorf("terminales = %+v; quiero TERM-1 (PDV) y TERM-2", lista)
+	}
+	if e.mp.ultimoToken != token {
+		t.Errorf("no usó el token guardado")
+	}
+	if strings.Contains(e.logs.String(), "centinela") {
+		t.Error("el token apareció en los logs")
+	}
+}
+
+// RF-07, RF-53, RN-21 @PC-2: GuardarTerminalMP exige PIN del Dueño, guarda
+// terminal_id, audita CONFIGURACION_CAMBIADA y la edición común lo conserva.
+func TestGuardarTerminalMP_YConservaEnEdicion_RF07_RN21(t *testing.T) {
+	e := nuevo(t)
+	c := e.conectada("MP Point")
+
+	// Sin PIN o PIN inválido no cambia terminal_id ni audita.
+	for _, malo := range []struct {
+		pin    registro.Secreto
+		codigo string
+	}{
+		{"", dominio.CodigoPINRequerido},
+		{"0000", dominio.CodigoPINIncorrecto},
+	} {
+		if _, err := e.svc.GuardarTerminalMP(e.ctx, c.ID, "TERM-1", malo.pin); codigo(err) != malo.codigo {
+			t.Fatalf("PIN %q: err = %v; quiero %s", malo.pin, err, malo.codigo)
+		}
+		got, _, err := e.svc.ObtenerCuenta(e.ctx, nil, c.ID)
+		if err != nil || got.TerminalID != nil {
+			t.Fatalf("terminal_id cambió tras PIN inválido: %+v, %v", got.TerminalID, err)
+		}
+	}
+
+	guardada, err := e.svc.GuardarTerminalMP(e.ctx, c.ID, "TERM-1", pin)
+	if err != nil {
+		t.Fatalf("GuardarTerminalMP: %v", err)
+	}
+	if valor(guardada.TerminalID) != "TERM-1" {
+		t.Fatalf("terminal_id = %q; quiero TERM-1", valor(guardada.TerminalID))
+	}
+	detalle, autorizada := e.ultimaAuditoria()
+	if !autorizada || !strings.Contains(detalle, "TERM-1") {
+		t.Errorf("auditoría = %s (autorizada %v); quiero CONFIGURACION_CAMBIADA con PIN y TERM-1", detalle, autorizada)
+	}
+
+	// Editar otros datos de la cuenta MP (venga como MANUAL o MP y con TerminalID nil) conserva terminal_id.
+	for _, tipo := range []dominio.TipoCuenta{dominio.TipoCuentaManual, dominio.TipoCuentaMP} {
+		d := datos("MP Point Editada " + string(tipo))
+		d.Tipo = tipo
+		d.AdmiteTarjeta = true
+		d.TerminalID = nil
+		editada, err := e.svc.ModificarCuenta(e.ctx, c.ID, d, pin)
+		if err != nil {
+			t.Fatalf("ModificarCuenta(%s): %v", tipo, err)
+		}
+		if valor(editada.TerminalID) != "TERM-1" {
+			t.Errorf("ModificarCuenta(%s) borró terminal_id: %q", tipo, valor(editada.TerminalID))
+		}
+	}
+
+	// Permite limpiar terminal_id con cadena vacía (con PIN).
+	limpia, err := e.svc.GuardarTerminalMP(e.ctx, c.ID, "", pin)
+	if err != nil {
+		t.Fatalf("limpiar terminal_id: %v", err)
+	}
+	if limpia.TerminalID != nil {
+		t.Errorf("esperaba terminal_id nil al limpiar, got %q", *limpia.TerminalID)
 	}
 }

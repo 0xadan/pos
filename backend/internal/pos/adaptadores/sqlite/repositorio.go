@@ -347,6 +347,16 @@ func (*Repositorio) ActualizarTotalesVenta(ctx context.Context, tx db.Ejecutor, 
 	return exigirUnaFila(res, err, fmt.Sprintf("actualizar totales de venta %d", v.ID), dominio.ErrTransicionInvalida)
 }
 
+// ActualizarTotalesEnCobro actualiza los importes de una venta EsperandoPago al
+// confirmar un cobro integrado con recargo por cuotas (RF-53, RN-08).
+func (*Repositorio) ActualizarTotalesEnCobro(ctx context.Context, tx db.Ejecutor, v dominio.Venta) error {
+	res, err := tx.ExecContext(ctx, `UPDATE venta
+		SET total_bruto_centavos = ?, ajustes_centavos = ?, total_final_centavos = ?
+		WHERE id = ? AND estado = 'EsperandoPago'`,
+		int64(v.TotalBrutoCentavos), int64(v.AjustesCentavos), int64(v.TotalFinalCentavos), v.ID)
+	return exigirUnaFila(res, err, fmt.Sprintf("actualizar totales en cobro de venta %d", v.ID), dominio.ErrTransicionInvalida)
+}
+
 // ActualizarEstadoVenta persiste una transición de estado de venta verificando
 // concurrencia optimista sobre el estado esperado (7.4, RNF-14).
 func (*Repositorio) ActualizarEstadoVenta(ctx context.Context, tx db.Ejecutor, v dominio.Venta, estadoEsperado dominio.EstadoVenta) error {

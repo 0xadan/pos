@@ -59,6 +59,7 @@ type Repositorio interface {
 	ConectarMP(ctx context.Context, tx db.Ejecutor, id int64, d dominio.DatosCuentaCobro, token registro.Secreto, ahora time.Time) (dominio.CuentaCobro, error)
 	LeerTokenMP(ctx context.Context, q db.Ejecutor, id int64) (registro.Secreto, error)
 	GuardarCajaMP(ctx context.Context, tx db.Ejecutor, id int64, sucursal, caja *string, ahora time.Time) (dominio.CuentaCobro, error)
+	GuardarTerminalMP(ctx context.Context, tx db.Ejecutor, id int64, terminalID *string, ahora time.Time) (dominio.CuentaCobro, error)
 	QuitarMP(ctx context.Context, tx db.Ejecutor, id int64, ahora time.Time) (dominio.CuentaCobro, error)
 
 	InsertarIntento(ctx context.Context, tx db.Ejecutor, i dominio.IntentoCobro) (dominio.IntentoCobro, error)
@@ -89,6 +90,7 @@ type Servicio struct {
 	reloj            reloj.Reloj
 	aud              *auditoria.Servicio
 	terminal         dominio.TerminalTarjeta
+	point            dominio.TerminalTarjeta
 	mp               dominio.CuentasMP
 	ordenes          dominio.OrdenesMP
 	pagosMP          dominio.PagosMP
@@ -117,6 +119,12 @@ func Nuevo(b *db.Base, repo Repositorio, pin VerificadorPIN, r reloj.Reloj, aud 
 // ConTerminal configura la terminal de tarjeta (Manual en PC-1, Falsa en dev/tests).
 func (s *Servicio) ConTerminal(t dominio.TerminalTarjeta) *Servicio {
 	s.terminal = t
+	return s
+}
+
+// ConPoint configura la terminal Mercado Pago Point (RF-53).
+func (s *Servicio) ConPoint(t dominio.TerminalTarjeta) *Servicio {
+	s.point = t
 	return s
 }
 
@@ -454,6 +462,9 @@ func (s *Servicio) ModificarCuenta(ctx context.Context, id int64, d dominio.Dato
 		}
 		limpio.Tipo, limpio.MPUserID = actual.Tipo, actual.MPUserID
 		limpio.MPStoreID, limpio.MPExternalPosID = actual.MPStoreID, actual.MPExternalPosID
+		if actual.Tipo == dominio.TipoCuentaMP && limpio.TerminalID == nil {
+			limpio.TerminalID = actual.TerminalID
+		}
 		return nil
 	}
 	// controlarCuit rechaza mover a otro CUIT una cuenta con cobros (RN-16).

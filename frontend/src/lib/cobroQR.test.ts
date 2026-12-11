@@ -34,12 +34,14 @@ import {
   segundosRestantes,
   usaQRIntegrado,
   usaTransferenciaIntegrada,
+  usaPointIntegrado,
   tarjetaDeCandidata,
   moverCandidata,
   teclaEspera,
   candidataElegida,
   type CobroQR,
   type EstadoQR,
+  type PedidoPoint,
 } from './cobroQR'
 import type { CuentaCobro } from './cuentasApi'
 import { AVISO_COBRO, destinoLectura } from '../teclado/modos'
@@ -55,6 +57,7 @@ const COBRO: CobroQR = {
   montoCentavos: 1_300_000, venceEn: '2026-12-08T15:10:00Z', sinConexion: false, mensaje: '', imprimir: false, revisarPago: false,
   limitado: false, reintentoEn: null,
   medio: 'QR', candidatas: [], ventanaHasta: null,
+  cuotas: 0, recargoPb: 0, recargoCentavos: 0, requiereAccion: false, cancelacionPendiente: false,
 }
 const JSON_PAGADO = {
   venta_id: 7, numero_ticket: 12, cuenta_cobro_id: 3, monto_centavos: 1_300_000,
@@ -489,5 +492,152 @@ describe('teclaEspera: ↑/↓/Enter de la espera (RN-15, CP-06)', () => {
 describe('el lector en la espera de transferencia (RN-15)', () => {
   it('se ignora con sonido de error: la espera es del modal de cobro', () => {
     expect(destinoLectura({ modal: 'cobro', busqueda: false, turno: 'abierto' })).toEqual({ tipo: 'ignorar', aviso: AVISO_COBRO })
+  })
+})
+
+// ---------------------------------------------------------------------------
+// T-PC2-06 tanda 3: Mercado Pago Point, lógica sin DOM.
+// RF-53 RF-07 RN-08 RN-14 CP-22 @PC-2. Contrato nuevo (lib/cobroQR.ts):
+//   MedioCobro suma 'POINT'.
+//   CobroQR suma cuotas: number, recargoPb: number, recargoCentavos: number,
+//     requiereAccion: boolean, cancelacionPendiente: boolean (JSON cuotas, recargo_pb,
+//     recargo_centavos, requiere_accion, cancelacion_pendiente; ausentes = 0 / false).
+//   PedidoPoint { cuentaCobroId, montoCentavos, cuotas, recargoPb, imprimir }.
+//   cliente.iniciarCobroPoint(p) POST /api/caja/ticket/cobro-point con
+//     { cuenta_cobro_id, monto_centavos, cuotas, recargo_pb, imprimir? } (imprimir null no se manda).
+//   cliente.pointIntegrado(): Promise<boolean> GET /api/caja/features ->
+//     mp_integracion_enabled === true && terminales incluye 'mp_point'.
+//   usaPointIntegrado(flagMP, flagPoint, cuenta): ambos flags + MP + tieneToken + admiteTarjeta + terminalId.
+//   botonesDe(c) con medio 'POINT' pendiente: incluye 'manual' si sinConexion || requiereAccion.
+const JSON_POINT = {
+  ...JSON_COBRO,
+  medio: 'POINT',
+  monto_centavos: 1_150_000,
+  cuotas: 3,
+  recargo_pb: 1500,
+  recargo_centavos: 150_000,
+  requiere_accion: false,
+  cancelacion_pendiente: false,
+}
+
+const CUENTA_POINT = {
+  id: 3,
+  tipo: 'MP',
+  tieneToken: true,
+  admiteTarjeta: true,
+  terminalId: 'TERM-1',
+} as unknown as CuentaCobro
+
+describe('cliente de MP Point (RF-53, RN-08)', () => {
+  it('iniciarCobroPoint manda cuenta, monto, cuotas, recargo_pb e imprimir opcional, y mapea la respuesta POINT', async () => {
+    const resp = {
+      cobro: {
+        ...JSON_POINT,
+        requiere_accion: true,
+        cancelacion_pendiente: true,
+      },
+    }
+    const { cliente, llamadas } = armar(resp, { cobro: JSON_POINT })
+    const p1: PedidoPoint = {
+      cuentaCobroId: 3,
+      montoCentavos: 1_000_000,
+      cuotas: 3,
+      recargoPb: 1500,
+      imprimir: true,
+    }
+    const c1 = await cliente.iniciarCobroPoint(p1)
+    expect(c1).toMatchObject({
+      ventaId: 7,
+      numero: 1,
+      estado: 'EsperandoPago',
+      cuentaCobroId: 3,
+      montoCentavos: 1_150_000,
+      medio: 'POINT',
+      cuotas: 3,
+      recargoPb: 1500,
+      recargoCentavos: 150_000,
+      requiereAccion: true,
+      cancelacionPendiente: true,
+    })
+
+    await cliente.iniciarCobroPoint({ ...p1, cuotas: 1, recargoPb: 0, imprimir: null })
+    expect(llamadas()).toEqual([
+      [
+        'POST',
+        '/api/caja/ticket/cobro-point',
+        { cuenta_cobro_id: 3, monto_centavos: 1_000_000, cuotas: 3, recargo_pb: 1500, imprimir: true },
+      ],
+      [
+        'POST',
+        '/api/caja/ticket/cobro-point',
+        { cuenta_cobro_id: 3, monto_centavos: 1_000_000, cuotas: 1, recargo_pb: 0 },
+      ],
+    ])
+  })
+
+  it('pointIntegrado exige mp_integracion_enabled y "mp_point" en terminales (RF-53, RF-07)', async () => {
+    const { cliente, llamadas } = armar(
+      { mp_integracion_enabled: true, terminales: ['manual', 'mp_point'] },
+      { mp_integracion_enabled: true, terminales: ['manual'] },
+      { mp_integracion_enabled: false, terminales: ['manual', 'mp_point'] },
+    )
+    expect(await cliente.pointIntegrado()).toBe(true)
+    expect(await cliente.pointIntegrado()).toBe(false)
+    expect(await cliente.pointIntegrado()).toBe(false)
+    expect(llamadas()[0]).toEqual(['GET', '/api/caja/features', undefined])
+  })
+})
+
+describe('usaPointIntegrado (RF-53, RF-07)', () => {
+  it.each([
+    ['todo habilitado con terminal', true, true, {}, true],
+    ['sin mp_integracion_enabled', false, true, {}, false],
+    ['sin mp_point en terminales', true, false, {}, false],
+    ['cuenta manual', true, true, { tipo: 'MANUAL' }, false],
+    ['sin token MP', true, true, { tieneToken: false }, false],
+    ['no admite tarjeta', true, true, { admiteTarjeta: false }, false],
+    ['sin terminal_id', true, true, { terminalId: null }, false],
+    ['terminal_id vacía', true, true, { terminalId: '' }, false],
+  ])('%s', (_n, flagMP, flagPoint, cambio, quiero) => {
+    expect(usaPointIntegrado(flagMP, flagPoint, { ...CUENTA_POINT, ...cambio } as CuentaCobro)).toBe(quiero)
+  })
+})
+
+describe('estado y botones de Point (RN-14, CP-22)', () => {
+  it('mapea campos POINT en WS cobro_qr y deja defaults en 0/false si faltan', () => {
+    const r1 = alMensajeQR(conCobro(), ws('cobro_qr', { ...JSON_POINT, requiere_accion: true, cancelacion_pendiente: true }))
+    expect(r1.estado.cobro).toMatchObject({
+      medio: 'POINT',
+      cuotas: 3,
+      recargoPb: 1500,
+      recargoCentavos: 150_000,
+      requiereAccion: true,
+      cancelacionPendiente: true,
+    })
+    const r2 = alMensajeQR(conCobro(), ws('cobro_qr', JSON_COBRO))
+    expect(r2.estado.cobro).toMatchObject({
+      medio: 'QR',
+      cuotas: 0,
+      recargoPb: 0,
+      recargoCentavos: 0,
+      requiereAccion: false,
+      cancelacionPendiente: false,
+    })
+  })
+
+  it('botonesDe con Point habilita Pasar a Manual ante sinConexion o requiereAccion (RN-14, CP-22)', () => {
+    const base = {
+      ...COBRO,
+      medio: 'POINT',
+      cuotas: 3,
+      recargoPb: 1500,
+      recargoCentavos: 150_000,
+      requiereAccion: false,
+      cancelacionPendiente: false,
+    } as CobroQR
+    expect(botonesDe(base)).toEqual(['cancelar', 'verificar'])
+    expect(botonesDe({ ...base, estado: 'Timeout', sinConexion: true })).toEqual(['cancelar', 'verificar', 'manual'])
+    expect(botonesDe({ ...base, requiereAccion: true })).toEqual(['cancelar', 'verificar', 'manual'])
+    expect(botonesDe({ ...base, estado: 'Rechazado' })).toEqual(['otro', 'volver'])
   })
 })

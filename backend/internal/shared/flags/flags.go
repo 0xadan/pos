@@ -127,6 +127,21 @@ func validarEnums(f Features) error {
 	default:
 		return fmt.Errorf("impresion_default %q inválido (usar no_imprimir o imprimir)", f.ImpresionDefault)
 	}
+	if len(f.Terminales) == 0 {
+		return errors.New("terminales no puede estar vacío")
+	}
+	vistas := make(map[string]bool, len(f.Terminales))
+	for _, t := range f.Terminales {
+		switch t {
+		case "manual", "mp_point":
+		default:
+			return fmt.Errorf("terminal %q inválida (usar manual o mp_point)", t)
+		}
+		if vistas[t] {
+			return fmt.Errorf("terminal %q repetida", t)
+		}
+		vistas[t] = true
+	}
 	return nil
 }
 

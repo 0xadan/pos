@@ -100,7 +100,7 @@ func TestRun_ConfiguracionPersisteYPendienteReinicio(t *testing.T) {
 	if c.seccion("comercio").PendienteReinicio || c.seccion("impresora").PendienteReinicio {
 		t.Error("comercio e impresora se aplican al instante")
 	}
-	c.quiereFeatures(`{"fiado_enabled":true,"impresion_modo":"preguntar","impresion_default":"no_imprimir","mp_integracion_enabled":false}`)
+	c.quiereFeatures(`{"fiado_enabled":true,"impresion_modo":"preguntar","impresion_default":"no_imprimir","mp_integracion_enabled":false,"terminales":["manual"]}`)
 	apagar(t, c.e)
 
 	c = arrancarConfig(t, env, tok)
@@ -114,7 +114,7 @@ func TestRun_ConfiguracionPersisteYPendienteReinicio(t *testing.T) {
 	if got := c.seccion("impresora").Valores["columnas"]; got != float64(42) {
 		t.Errorf("columnas = %v", got)
 	}
-	c.quiereFeatures(`{"fiado_enabled":false,"impresion_modo":"preguntar","impresion_default":"no_imprimir","mp_integracion_enabled":false}`)
+	c.quiereFeatures(`{"fiado_enabled":false,"impresion_modo":"preguntar","impresion_default":"no_imprimir","mp_integracion_enabled":false,"terminales":["manual"]}`)
 }
 
 // RF-47 HU-04 RF-39: impresion_modo y el encabezado rigen en el cobro
@@ -130,7 +130,7 @@ func TestRun_ImpresionYComercioAlInstante_RF47(t *testing.T) {
 
 	c.debeGuardar("flags", map[string]any{"impresion_modo": "siempre"})
 	c.debeGuardar("comercio", map[string]any{"nombre_fantasia": "ZZ NOMBRE NUEVO"})
-	c.quiereFeatures(`{"fiado_enabled":true,"impresion_modo":"siempre","impresion_default":"no_imprimir","mp_integracion_enabled":false}`)
+	c.quiereFeatures(`{"fiado_enabled":true,"impresion_modo":"siempre","impresion_default":"no_imprimir","mp_integracion_enabled":false,"terminales":["manual"]}`)
 
 	if s, b := c.pedir("POST", "/api/caja/ticket/escanear",
 		map[string]any{"codigo": "7799002000018", "origen": "lector", "multiplicador": 1}, c.origin); s != http.StatusOK {

@@ -10,10 +10,12 @@
 //     «Token de Mercado Pago» (password) y «Conectar».
 //   - Conectada: «Usuario <mp_user_id>», «Verificar de nuevo», «Reemplazar token»
 //     (muestra el campo y «Guardar token»), «Quitar Mercado Pago», selects
-//     «Sucursal» y «Caja» (se cargan al abrir) y «Guardar caja».
+//     «Sucursal», «Caja» y «Terminal Point» (se cargan al abrir), «Guardar caja»
+//     y «Guardar terminal» (T-PC2-06).
+//   - Configuración → Opciones (flag-terminales): checkbox «Mercado Pago Point».
 //   - role="status" con el resultado, role="alert" con el error,
 //     data-testid="avisos-mp" con los avisos.
-//   - Conectar, Guardar token, Guardar caja y Quitar piden «PIN del Dueño».
+//   - Conectar, Guardar token, Guardar caja, Guardar terminal y Quitar piden «PIN del Dueño».
 import { expect, test, type Page } from '@playwright/test'
 import {
   MS_HUMANO,
@@ -350,6 +352,63 @@ test('mercado pago: quitar en una cuenta dada de baja', async ({ page }) => {
     await expect(fila.getByRole('button', { name: 'Quitar Mercado Pago' })).toHaveCount(0)
     expect(await cuentaApi(page, id)).toMatchObject({ activo: false, tiene_token: false })
   } finally {
+    await borrarCuenta(page, id)
+  }
+})
+
+// T-PC2-06 tanda 3: RF-07 RF-53 RN-21 @PC-2 — seleccionar terminal Point y activar "mp_point" en Opciones.
+test('mercado pago: elegir terminal Point con PIN y habilitar mp_point en Opciones', async ({ page }) => {
+  await abrirEmparejada(page)
+  const nombre = `MP Point ${nuevoUsuario()}`
+  const id = await crearCuenta(page, nombre)
+  const restaurarFlags = async () => {
+    const r = await page.request.get('/api/configuracion')
+    if (!r.ok()) return
+    const { flags } = (await r.json()) as { flags: { huella: string; valores: object } }
+    await page.request.put(
+      '/api/configuracion/flags',
+      opciones({ huella: flags.huella, valores: { ...flags.valores, terminales: ['manual'] }, pin: PIN_E2E }),
+    )
+  }
+  try {
+    await conectarPorApi(page, id)
+    const { modal } = await abrirDialogo(page, nombre, 'Mercado Pago')
+    const selectTerminal = modal.getByLabel('Terminal Point')
+    await expect(selectTerminal).toBeEnabled()
+    await selectTerminal.selectOption('TERM-1')
+    await modal.getByRole('button', { name: 'Guardar terminal' }).click()
+
+    await confirmarPin(page, PIN_MALO)
+    await expect(page.getByRole('dialog', { name: 'PIN del Dueño' }).getByRole('alert')).toBeVisible()
+    expect(await cuentaApi(page, id)).toMatchObject({ terminal_id: null })
+
+    await confirmarPin(page)
+    await expect(modal.getByRole('status')).toContainText('Terminal guardada.')
+    expect(await cuentaApi(page, id)).toMatchObject({ terminal_id: 'TERM-1' })
+
+    await modal.getByRole('button', { name: 'Cerrar' }).click()
+    await page.getByRole('region', { name: 'Cuentas de cobro', exact: true })
+      .getByRole('listitem')
+      .filter({ hasText: nombre })
+      .getByRole('button', { name: 'Mercado Pago', exact: true })
+      .click()
+    await expect(modal.getByLabel('Terminal Point')).toHaveValue('TERM-1')
+    await modal.getByRole('button', { name: 'Cerrar' }).click()
+
+    const regOpciones = page.getByRole('region', { name: 'Opciones', exact: true })
+    const checkPoint = regOpciones.getByTestId('flag-terminales').getByLabel('Mercado Pago Point')
+    await expect(checkPoint).toBeEnabled()
+    await checkPoint.check()
+    await regOpciones.getByRole('button', { name: 'Guardar' }).click()
+    await confirmarPin(page)
+    await expect(regOpciones.getByRole('status')).toBeVisible()
+
+    await page.reload()
+    await expect(regOpciones.getByTestId('flag-terminales').getByLabel('Mercado Pago Point')).toBeChecked()
+    const feat = (await (await page.request.get('/api/caja/features')).json()) as { terminales: string[] }
+    expect(feat.terminales).toEqual(expect.arrayContaining(['manual', 'mp_point']))
+  } finally {
+    await restaurarFlags()
     await borrarCuenta(page, id)
   }
 })

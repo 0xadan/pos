@@ -14,7 +14,7 @@ export interface CandidataTransferencia {
   e2eFin: string
 }
 
-export type MedioCobro = 'QR' | 'TRANSFERENCIA'
+export type MedioCobro = 'QR' | 'TRANSFERENCIA' | 'POINT'
 
 export interface CobroQR {
   ventaId: number
@@ -36,6 +36,12 @@ export interface CobroQR {
   candidatas: CandidataTransferencia[]
   /** Solo transferencia: fin de la ventana de búsqueda. */
   ventanaHasta: string | null
+  // MP Point (T-PC2-06).
+  cuotas: number
+  recargoPb: number
+  recargoCentavos: number
+  requiereAccion: boolean
+  cancelacionPendiente: boolean
 }
 
 export interface PagoSinCobrar {
@@ -57,6 +63,14 @@ export interface PedidoQR {
   imprimir: boolean | null
 }
 
+export interface PedidoPoint {
+  cuentaCobroId: number
+  montoCentavos: number
+  cuotas: number
+  recargoPb: number
+  imprimir: boolean | null
+}
+
 export interface LecturaQR {
   cobro: CobroQR | null
   pagosSinCobrar: PagoSinCobrar[]
@@ -74,6 +88,7 @@ export interface EstadoQR {
 
 const RUTA = '/api/caja/ticket/cobro-qr'
 const RUTA_TRANSFERENCIA = '/api/caja/ticket/cobro-transferencia'
+const RUTA_POINT = '/api/caja/ticket/cobro-point'
 
 type Objeto = Record<string, unknown>
 
@@ -87,6 +102,8 @@ function candidataDeJSON(o: Objeto): CandidataTransferencia {
 }
 
 function cobroDeJSON(o: Objeto): CobroQR {
+  const medio: MedioCobro =
+    o.medio === 'TRANSFERENCIA' ? 'TRANSFERENCIA' : o.medio === 'POINT' ? 'POINT' : 'QR'
   return {
     ventaId: Number(o.venta_id),
     numero: Number(o.numero),
@@ -100,9 +117,15 @@ function cobroDeJSON(o: Objeto): CobroQR {
     revisarPago: o.revisar_pago === true,
     limitado: o.limitado === true,
     reintentoEn: typeof o.reintento_en === 'string' ? o.reintento_en : null,
-    medio: o.medio === 'TRANSFERENCIA' ? 'TRANSFERENCIA' : 'QR',
+    medio,
     candidatas: Array.isArray(o.candidatas) ? (o.candidatas as Objeto[]).map(candidataDeJSON) : [],
     ventanaHasta: typeof o.ventana_hasta === 'string' ? o.ventana_hasta : null,
+    cuotas: typeof o.cuotas === 'number' && Number.isFinite(o.cuotas) ? o.cuotas : 0,
+    recargoPb: typeof o.recargo_pb === 'number' && Number.isFinite(o.recargo_pb) ? o.recargo_pb : 0,
+    recargoCentavos:
+      typeof o.recargo_centavos === 'number' && Number.isFinite(o.recargo_centavos) ? o.recargo_centavos : 0,
+    requiereAccion: o.requiere_accion === true,
+    cancelacionPendiente: o.cancelacion_pendiente === true,
   }
 }
 
@@ -129,6 +152,14 @@ export function crearClienteCobroQR(api: Api) {
     async integrado(): Promise<boolean> {
       const r = await api.pedir<Objeto>('GET', '/api/caja/features')
       return r.mp_integracion_enabled === true
+    },
+    async pointIntegrado(): Promise<boolean> {
+      const r = await api.pedir<Objeto>('GET', '/api/caja/features')
+      return (
+        r.mp_integracion_enabled === true &&
+        Array.isArray(r.terminales) &&
+        r.terminales.includes('mp_point')
+      )
     },
     async ver(): Promise<LecturaQR> {
       const r = await api.pedir<{
@@ -158,6 +189,15 @@ export function crearClienteCobroQR(api: Api) {
         ...(p.imprimir === null ? {} : { imprimir: p.imprimir }),
       })
     },
+    iniciarCobroPoint(p: PedidoPoint): Promise<CobroQR> {
+      return operar(RUTA_POINT, {
+        cuenta_cobro_id: p.cuentaCobroId,
+        monto_centavos: p.montoCentavos,
+        cuotas: p.cuotas,
+        recargo_pb: p.recargoPb,
+        ...(p.imprimir === null ? {} : { imprimir: p.imprimir }),
+      })
+    },
     confirmarTransferencia: (pagoId: number) => operar(`${RUTA_TRANSFERENCIA}/confirmar`, { pago_id: pagoId }),
     verificar: () => operar(`${RUTA}/verificar`),
     cancelar: () => operar(`${RUTA}/cancelar`),
@@ -177,6 +217,19 @@ export function usaQRIntegrado(flag: boolean, c: CuentaCobro): boolean {
 /** Transferencia integrada: flag y cuenta MP con token que admite transferencia (sin caja). */
 export function usaTransferenciaIntegrada(flag: boolean, c: CuentaCobro): boolean {
   return flag && c.tipo === 'MP' && c.tieneToken === true && c.admiteTransferencia === true
+}
+
+/** Point integrado: flags MP + mp_point y cuenta MP con token que admite tarjeta y terminal asociada. */
+export function usaPointIntegrado(flagMP: boolean, flagPoint: boolean, c: CuentaCobro): boolean {
+  return (
+    flagMP &&
+    flagPoint &&
+    c.tipo === 'MP' &&
+    c.tieneToken === true &&
+    c.admiteTarjeta === true &&
+    typeof c.terminalId === 'string' &&
+    c.terminalId.trim() !== ''
+  )
 }
 
 export interface TarjetaCandidata {
@@ -267,6 +320,9 @@ const PENDIENTES: ReadonlySet<string> = new Set(['Creado', 'EsperandoPago', 'Tim
 export function botonesDe(c: CobroQR): BotonQR[] {
   if (PENDIENTES.has(c.estado)) {
     if (c.medio === 'TRANSFERENCIA') return ['cancelar', 'verificar', 'manual']
+    if (c.medio === 'POINT') {
+      return c.sinConexion || c.requiereAccion ? ['cancelar', 'verificar', 'manual'] : ['cancelar', 'verificar']
+    }
     return c.sinConexion ? ['cancelar', 'verificar', 'manual'] : ['cancelar', 'verificar']
   }
   return c.estado === 'Vencido' || c.estado === 'Rechazado' ? ['otro', 'volver'] : []

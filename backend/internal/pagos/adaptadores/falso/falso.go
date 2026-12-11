@@ -89,7 +89,7 @@ func (t *TerminalFalsa) Cobrar(ctx context.Context, p dominio.PedidoTerminalCobr
 }
 
 // Consultar devuelve el estado simulado o el error programado.
-func (t *TerminalFalsa) Consultar(ctx context.Context, _ string) (dominio.RespuestaTerminal, error) {
+func (t *TerminalFalsa) Consultar(ctx context.Context, _ dominio.PedidoTerminalEstado) (dominio.RespuestaTerminal, error) {
 	if err := ctx.Err(); err != nil {
 		return dominio.RespuestaTerminal{}, err
 	}
@@ -108,7 +108,7 @@ func (t *TerminalFalsa) Consultar(ctx context.Context, _ string) (dominio.Respue
 }
 
 // Cancelar devuelve estado CANCELADO o el error programado.
-func (t *TerminalFalsa) Cancelar(ctx context.Context, _ string) (dominio.RespuestaTerminal, error) {
+func (t *TerminalFalsa) Cancelar(ctx context.Context, _ dominio.PedidoTerminalEstado) (dominio.RespuestaTerminal, error) {
 	if err := ctx.Err(); err != nil {
 		return dominio.RespuestaTerminal{}, err
 	}

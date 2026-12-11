@@ -30,6 +30,7 @@ const (
 	AccionDevolucionRegistrada = "DEVOLUCION_REGISTRADA"
 	AccionCajonAbierto         = "CAJON_ABIERTO"
 	AccionCobroDigitalManual   = "COBRO_DIGITAL_MANUAL"
+	AccionCobroPointManual     = "COBRO_POINT_MANUAL"
 	AccionPagoQRSinVenta       = "PAGO_QR_SIN_VENTA"
 	AccionPagoQRNoCoincide     = "PAGO_QR_NO_COINCIDE"
 	AccionCobroQRSinConfirmar  = "COBRO_QR_SIN_CONFIRMAR"
@@ -47,6 +48,7 @@ func Acciones() []string {
 		AccionDevolucionRegistrada,
 		AccionCajonAbierto,
 		AccionCobroDigitalManual,
+		AccionCobroPointManual,
 		AccionPagoQRSinVenta,
 		AccionPagoQRNoCoincide,
 		AccionCobroQRSinConfirmar,
@@ -266,6 +268,7 @@ type Repositorio interface {
 	SiguienteNumeroTicket(ctx context.Context, q db.Ejecutor) (int64, error)
 	InsertarVenta(ctx context.Context, tx db.Ejecutor, v dominio.Venta) (int64, error)
 	ActualizarTotalesVenta(ctx context.Context, tx db.Ejecutor, v dominio.Venta) error
+	ActualizarTotalesEnCobro(ctx context.Context, tx db.Ejecutor, v dominio.Venta) error
 	ActualizarEstadoVenta(ctx context.Context, tx db.Ejecutor, v dominio.Venta, estadoEsperado dominio.EstadoVenta) error
 	ActualizarClienteVenta(ctx context.Context, tx db.Ejecutor, ventaID int64, clienteID *int64) error
 	InsertarItem(ctx context.Context, tx db.Ejecutor, item dominio.ItemVenta) (int64, error)

@@ -61,6 +61,9 @@ func (s *Servicio) avanzar(ctx context.Context, i *IntentoQR) error {
 	if esTransferencia(*i) {
 		return s.avanzarTransferencia(ctx, i)
 	}
+	if esPoint(*i) {
+		return s.avanzarPoint(ctx, i)
+	}
 	if i.OrdenID == "" {
 		o, err := s.enviarOrden(ctx, i, false)
 		if err != nil || o == nil {
@@ -194,6 +197,9 @@ func (s *Servicio) cambiar(ctx context.Context, i *IntentoQR, hacia, ordenID, re
 		i.Estado = hacia
 		if ordenID != "" {
 			i.OrdenID = ordenID
+		}
+		if respuesta != "" {
+			i.Respuesta = respuesta
 		}
 	}
 	return err

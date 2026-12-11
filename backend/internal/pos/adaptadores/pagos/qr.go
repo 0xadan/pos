@@ -155,3 +155,91 @@ func (a *Adaptador) BuscarTransferencias(ctx context.Context, intentoID int64, d
 	}
 	return out, nil
 }
+
+func ordenPoint(resp pagosdominio.RespuestaTerminal, err error) (servicio.OrdenPoint, error) {
+	if err != nil {
+		return servicio.OrdenPoint{}, traducirError(err)
+	}
+	var resultado string
+	if resp.StatusMP != "" {
+		if r, ok := pagosdominio.ResultadoOrdenMP(resp.StatusMP); ok {
+			resultado = string(r)
+		}
+	}
+	if resultado == "" {
+		switch resp.Estado {
+		case pagosdominio.TerminalAprobado:
+			resultado = "Aprobado"
+		case pagosdominio.TerminalRechazado, pagosdominio.TerminalDevuelto:
+			resultado = "Rechazado"
+		case pagosdominio.TerminalCancelado:
+			if resp.StatusMP == "expired" {
+				resultado = "Vencido"
+			} else {
+				resultado = "Cancelado"
+			}
+		}
+	}
+	idExt := ""
+	if resp.IDExterno != nil {
+		idExt = *resp.IDExterno
+	} else if resp.PagoID != "" {
+		idExt = "mp:" + resp.PagoID
+	}
+	return servicio.OrdenPoint{
+		OrdenID:              resp.OrdenID,
+		Resultado:            resultado,
+		PagoID:               resp.PagoID,
+		IDExterno:            idExt,
+		MontoCentavos:        resp.MontoCentavos,
+		StatusMP:             resp.StatusMP,
+		CancelacionPendiente: resp.CancelacionPendiente,
+		RequiereAccion:       resp.RequiereAccion,
+		MarcaTarjeta:         resp.MarcaTarjeta,
+		Ultimos4:             resp.Ultimos4,
+		Cuotas:               resp.Cuotas,
+		Lote:                 resp.Lote,
+		Cupon:                resp.Cupon,
+		Mensaje:              resp.Mensaje,
+	}, nil
+}
+
+// CuentaPoint verifica que la cuenta MP admita tarjeta y tenga terminal Point configurada.
+func (a *Adaptador) CuentaPoint(ctx context.Context, q db.Ejecutor, cuentaID int64) error {
+	_, err := a.svc.CuentaPoint(ctx, q, cuentaID)
+	return traducirError(err)
+}
+
+// CrearIntentoPoint guarda un intento nuevo de Mercado Pago Point.
+func (a *Adaptador) CrearIntentoPoint(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, monto dinero.Centavos,
+	vencimiento time.Duration, imprimir bool, respuestaJSON string) (servicio.IntentoQR, error) {
+	i, err := a.svc.CrearIntentoPoint(ctx, tx, ventaID, cuentaID, monto, vencimiento, imprimir, respuestaJSON)
+	return intento(i), traducirError(err)
+}
+
+// CobrarPoint envía el cobro a la terminal MP Point fuera de toda transacción.
+func (a *Adaptador) CobrarPoint(ctx context.Context, intentoID int64, cuotas int) (servicio.OrdenPoint, error) {
+	i, err := a.leerIntento(ctx, intentoID)
+	if err != nil {
+		return servicio.OrdenPoint{}, err
+	}
+	return ordenPoint(a.svc.CobrarPoint(ctx, i, cuotas))
+}
+
+// ConsultarPoint consulta el estado de la orden MP Point (recuperando por clave si falta OrdenID).
+func (a *Adaptador) ConsultarPoint(ctx context.Context, intentoID int64, cuotas int) (servicio.OrdenPoint, error) {
+	i, err := a.leerIntento(ctx, intentoID)
+	if err != nil {
+		return servicio.OrdenPoint{}, err
+	}
+	return ordenPoint(a.svc.ConsultarPoint(ctx, i, cuotas))
+}
+
+// CancelarPoint pide cancelar la orden MP Point con clave UUIDv5.
+func (a *Adaptador) CancelarPoint(ctx context.Context, intentoID int64) (servicio.OrdenPoint, error) {
+	i, err := a.leerIntento(ctx, intentoID)
+	if err != nil {
+		return servicio.OrdenPoint{}, err
+	}
+	return ordenPoint(a.svc.CancelarPoint(ctx, i))
+}

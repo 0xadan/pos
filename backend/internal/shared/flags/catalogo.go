@@ -37,7 +37,7 @@ var catalogo = []Flag{
 	{Clave: "visor_cliente_enabled", Etapa: "PC-5"},
 	{"ia_module_enabled", "PC-1", true, AplicaReinicio},
 	{Clave: "multi_cuit_enabled", Etapa: "PC-3"},
-	{Clave: "terminales", Etapa: "PC-2"},
+	{"terminales", "PC-2", true, AplicaInstante},
 	{"mp_integracion_enabled", "PC-2", true, AplicaInstante},
 	{"mp_qr_vencimiento", "PC-2", true, AplicaInstante},
 	{Clave: "transferencia_ventana", Etapa: "PC-2"},

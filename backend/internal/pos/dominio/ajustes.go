@@ -1,6 +1,7 @@
 package dominio
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
@@ -247,6 +248,44 @@ func (v *Venta) AgregarSenaOEnvase(req PedidoSenaEnvase, ahora time.Time) (ItemV
 		UnidadesPorPack:        1,
 		PrecioUnitarioCentavos: req.MontoCentavos,
 		ImporteCentavos:        importe,
+		CostoUnitarioCentavos:  0,
+		CostoEstimado:          false,
+		CreatedAt:              ahora.UTC().Truncate(time.Millisecond),
+	}
+	return v.agregarItem(nuevo)
+}
+
+// AgregarRecargoCobro agrega la línea AJUSTE por recargo de cuotas al confirmar
+// un cobro integrado que estaba en EsperandoPago (RF-53, RN-08).
+func (v *Venta) AgregarRecargoCobro(recargo dinero.Centavos, cuotas int, ahora time.Time) (ItemVenta, error) {
+	if v == nil {
+		return ItemVenta{}, ErrTicketVacioCobro
+	}
+	if v.Estado != VentaEsperandoPago {
+		return ItemVenta{}, ErrTransicionInvalida
+	}
+	if recargo <= 0 || recargo > dinero.MaxImporteCentavos {
+		return ItemVenta{}, DatosInvalidos("El recargo por cuotas no es válido.")
+	}
+	if !v.tieneItemsNoAjusteActivos() {
+		return ItemVenta{}, ErrTicketVacioCobro
+	}
+	if _, err := sumarCentavos(v.TotalFinalCentavos, recargo); err != nil {
+		return ItemVenta{}, err
+	}
+	desc := fmt.Sprintf("Recargo tarjeta %d cuotas", cuotas)
+	if cuotas <= 1 {
+		desc = "Recargo tarjeta 1 cuota"
+	}
+	nuevo := ItemVenta{
+		ID:                     v.siguienteItemID(),
+		VentaID:                v.ID,
+		Tipo:                   ItemAjuste,
+		Descripcion:            desc,
+		CantidadMilesimas:      1000,
+		UnidadesPorPack:        1,
+		PrecioUnitarioCentavos: recargo,
+		ImporteCentavos:        recargo,
 		CostoUnitarioCentavos:  0,
 		CostoEstimado:          false,
 		CreatedAt:              ahora.UTC().Truncate(time.Millisecond),

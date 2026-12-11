@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
+	"strings"
 	"time"
 
 	"pos/backend/internal/pagos/dominio"
@@ -58,11 +59,17 @@ func uuidNuevo() string {
 // (RN-03). Se llama antes de pedirle nada a Mercado Pago.
 func (s *Servicio) CrearIntento(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, monto dinero.Centavos,
 	vencimiento time.Duration, imprimir bool) (dominio.IntentoCobro, error) {
-	return s.crearIntento(ctx, tx, ventaID, cuentaID, monto, vencimiento, imprimir, dominio.MedioIntentoQR)
+	return s.crearIntento(ctx, tx, ventaID, cuentaID, monto, vencimiento, imprimir, dominio.MedioIntentoQR, "")
+}
+
+// CrearIntentoPoint guarda un intento Creado de MP Point con sus metadatos de cuotas/recargo.
+func (s *Servicio) CrearIntentoPoint(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, monto dinero.Centavos,
+	vencimiento time.Duration, imprimir bool, respuestaJSON string) (dominio.IntentoCobro, error) {
+	return s.crearIntento(ctx, tx, ventaID, cuentaID, monto, vencimiento, imprimir, dominio.MedioIntentoPoint, respuestaJSON)
 }
 
 func (s *Servicio) crearIntento(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, monto dinero.Centavos,
-	vencimiento time.Duration, imprimir bool, medio string) (dominio.IntentoCobro, error) {
+	vencimiento time.Duration, imprimir bool, medio, respuestaJSON string) (dominio.IntentoCobro, error) {
 	if err := s.sinCobroAbierto(ctx, tx, cuentaID); err != nil {
 		return dominio.IntentoCobro{}, err
 	}
@@ -85,8 +92,24 @@ func (s *Servicio) crearIntento(ctx context.Context, tx db.Ejecutor, ventaID, cu
 		VenceEn:           ahora.Add(vencimiento),
 		Imprimir:          imprimir,
 		Medio:             medio,
+		Respuesta:         respuestaJSON,
 		CreadoEn:          ahora,
 	})
+}
+
+// CuentaPoint verifica que la cuenta MP esté conectada, admita tarjeta y tenga terminal Point elegida.
+func (s *Servicio) CuentaPoint(ctx context.Context, q db.Ejecutor, cuentaID int64) (string, error) {
+	c, err := s.cuentaConectada(ctx, q, cuentaID)
+	if err != nil {
+		return "", err
+	}
+	if !c.AdmiteTarjeta {
+		return "", dominio.DatosInvalidos("Esa cuenta no admite cobros con tarjeta.")
+	}
+	if c.TerminalID == nil || strings.TrimSpace(*c.TerminalID) == "" {
+		return "", dominio.DatosInvalidos("Esa cuenta no tiene una terminal Point elegida.")
+	}
+	return *c.TerminalID, nil
 }
 
 // IntentosAbiertos devuelve los intentos sin resolver.
@@ -202,4 +225,84 @@ func (s *Servicio) CancelarOrden(ctx context.Context, i dominio.IntentoCobro) er
 		return err
 	}
 	return s.ordenes.CancelarOrden(ctx, token, i.OrdenID, dominio.ClaveCancelacion(i.ClaveIdempotencia))
+}
+
+func (s *Servicio) tokenPointDe(ctx context.Context, cuentaID int64) (token registro.Secreto, terminalID *string, err error) {
+	if s.point == nil {
+		return "", nil, dominio.ErrMPSinConexion
+	}
+	err = s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		c, ok, err := s.repo.ObtenerCuenta(ctx, q, cuentaID)
+		switch {
+		case err != nil:
+			return err
+		case !ok:
+			return dominio.ErrCuentaNoExiste
+		case c.TerminalID == nil || strings.TrimSpace(*c.TerminalID) == "":
+			return dominio.DatosInvalidos("Esa cuenta no tiene una terminal Point elegida.")
+		}
+		terminalID = c.TerminalID
+		token, err = s.repo.LeerTokenMP(ctx, q, cuentaID)
+		return err
+	})
+	return token, terminalID, err
+}
+
+func (s *Servicio) pedidoPoint(i dominio.IntentoCobro, token registro.Secreto, terminalID *string, cuotas int) dominio.PedidoTerminalCobro {
+	if cuotas < 1 {
+		cuotas = 1
+	}
+	return dominio.PedidoTerminalCobro{
+		ClaveIdempotencia: i.ClaveIdempotencia,
+		CuentaCobroID:     i.CuentaCobroID,
+		TerminalID:        terminalID,
+		MontoCentavos:     i.Monto,
+		Cuotas:            cuotas,
+		Token:             token,
+		ReferenciaExterna: i.ReferenciaExterna,
+		Vencimiento:       i.VenceEn.Sub(i.CreadoEn),
+	}
+}
+
+// CobrarPoint envía una orden de cobro a Mercado Pago Point fuera de toda transacción (RF-53).
+func (s *Servicio) CobrarPoint(ctx context.Context, i dominio.IntentoCobro, cuotas int) (dominio.RespuestaTerminal, error) {
+	token, terminalID, err := s.tokenPointDe(context.WithoutCancel(ctx), i.CuentaCobroID)
+	if err != nil {
+		return dominio.RespuestaTerminal{}, err
+	}
+	return s.point.Cobrar(ctx, s.pedidoPoint(i, token, terminalID, cuotas))
+}
+
+// ConsultarPoint consulta el estado de la orden Point fuera de toda transacción.
+// Si falta OrdenID (timeout en Cobrar, CP-22), adjunta PedidoOriginal para recuperar por clave.
+func (s *Servicio) ConsultarPoint(ctx context.Context, i dominio.IntentoCobro, cuotas int) (dominio.RespuestaTerminal, error) {
+	token, terminalID, err := s.tokenPointDe(context.WithoutCancel(ctx), i.CuentaCobroID)
+	if err != nil {
+		return dominio.RespuestaTerminal{}, err
+	}
+	p := dominio.PedidoTerminalEstado{
+		CuentaCobroID:     i.CuentaCobroID,
+		OrdenID:           i.OrdenID,
+		ClaveIdempotencia: i.ClaveIdempotencia,
+		Token:             token,
+	}
+	if i.OrdenID == "" {
+		orig := s.pedidoPoint(i, token, terminalID, cuotas)
+		p.PedidoOriginal = &orig
+	}
+	return s.point.Consultar(ctx, p)
+}
+
+// CancelarPoint pide cancelar la orden Point fuera de toda transacción usando UUIDv5 del intento.
+func (s *Servicio) CancelarPoint(ctx context.Context, i dominio.IntentoCobro) (dominio.RespuestaTerminal, error) {
+	token, _, err := s.tokenPointDe(context.WithoutCancel(ctx), i.CuentaCobroID)
+	if err != nil {
+		return dominio.RespuestaTerminal{}, err
+	}
+	return s.point.Cancelar(ctx, dominio.PedidoTerminalEstado{
+		CuentaCobroID:     i.CuentaCobroID,
+		OrdenID:           i.OrdenID,
+		ClaveIdempotencia: dominio.ClaveCancelacion(i.ClaveIdempotencia),
+		Token:             token,
+	})
 }

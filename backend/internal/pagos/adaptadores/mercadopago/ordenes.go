@@ -137,6 +137,10 @@ func errorOrden(estado int, codigo, retryAfter string) error {
 		return dominio.ErrOrdenMPBloqueada
 	case codigo == "order_already_canceled":
 		return dominio.ErrOrdenMPYaCancelada
+	case codigo == "already_queued_order_for_terminal":
+		return dominio.ErrTerminalOcupada
+	case codigo == "cannot_cancel_order":
+		return dominio.ErrOrdenMPRechazada
 	case codigo == "idempotency_key_already_used":
 		return dominio.ErrOrdenMPClaveUsada
 	// Un 409 que no se reconoce puede ser un envío anterior en curso: incierto.

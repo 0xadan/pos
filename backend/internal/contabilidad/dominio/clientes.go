@@ -490,7 +490,11 @@ func ValidarCobroVenta(p PedidoCobroVentaTx) (ResultadoCobroVenta, error) {
 				return ResultadoCobroVenta{}, DatosInvalidos("Elegí una cuenta de cobro válida.")
 			}
 			if tr.Medio == "TARJETA" {
-				if textoOpcional(tr.MarcaTarjeta) == nil || tr.Cuotas == nil || *tr.Cuotas < 1 ||
+				if tr.IntentoCobroID != nil && !tr.AprobadoManual {
+					if textoOpcional(tr.IDExterno) == nil {
+						return ResultadoCobroVenta{}, DatosInvalidos("Falta el identificador externo del cobro con tarjeta.")
+					}
+				} else if textoOpcional(tr.MarcaTarjeta) == nil || tr.Cuotas == nil || *tr.Cuotas < 1 ||
 					textoOpcional(tr.Lote) == nil || textoOpcional(tr.Cupon) == nil {
 					return ResultadoCobroVenta{}, DatosInvalidos("Completá marca, cuotas, lote y cupón para cobrar con tarjeta.")
 				}

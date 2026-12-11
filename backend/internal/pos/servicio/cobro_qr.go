@@ -96,6 +96,13 @@ type PagosQR interface {
 	CancelarOrden(ctx context.Context, intentoID int64) error
 	// BuscarTransferencias llama a Mercado Pago: nunca dentro de una transacción.
 	BuscarTransferencias(ctx context.Context, intentoID int64, desde, hasta time.Time) ([]CandidataTransferencia, error)
+
+	// MP Point (T-PC2-06): nunca dentro de una transacción los métodos sin ejecutor.
+	CuentaPoint(ctx context.Context, q db.Ejecutor, cuentaID int64) error
+	CrearIntentoPoint(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, monto dinero.Centavos, vencimiento time.Duration, imprimir bool, respuestaJSON string) (IntentoQR, error)
+	CobrarPoint(ctx context.Context, intentoID int64, cuotas int) (OrdenPoint, error)
+	ConsultarPoint(ctx context.Context, intentoID int64, cuotas int) (OrdenPoint, error)
+	CancelarPoint(ctx context.Context, intentoID int64) (OrdenPoint, error)
 }
 
 // AvisadorQR publica cambios a las pantallas conectadas.
@@ -106,6 +113,7 @@ type AvisadorQR interface {
 // ConfigQR son los flags vigentes del QR integrado (10.5).
 type ConfigQR struct {
 	Integrado   bool
+	Point       bool
 	Vencimiento time.Duration
 	Ventana     VentanaTransferencia // RN-03: transferencia_ventana
 }
@@ -138,6 +146,12 @@ type CobroQR struct {
 	Medio        string                   `json:"medio"`
 	Candidatas   []CandidataTransferencia `json:"candidatas"`
 	VentanaHasta *time.Time               `json:"ventana_hasta"`
+	// MP Point (T-PC2-06).
+	Cuotas               int                  `json:"cuotas,omitempty"`
+	RecargoPB            dinero.PuntosBasicos `json:"recargo_pb,omitempty"`
+	RecargoCentavos      dinero.Centavos      `json:"recargo_centavos,omitempty"`
+	RequiereAccion       bool                 `json:"requiere_accion,omitempty"`
+	CancelacionPendiente bool                 `json:"cancelacion_pendiente,omitempty"`
 }
 
 // PagoQRSinVenta es un aviso que queda hasta el "Entendido": entró plata sin
@@ -173,6 +187,12 @@ type respuestaIntento struct {
 	// Transferencia automática: ventana fija y candidatas (sin datos del pagador).
 	VentanaDesde *time.Time               `json:"ventana_desde,omitempty"`
 	Candidatas   []CandidataTransferencia `json:"candidatas,omitempty"`
+	// MP Point (T-PC2-06): cuotas, recargo y estado en terminal.
+	Cuotas          int                  `json:"cuotas,omitempty"`
+	RecargoPB       dinero.PuntosBasicos `json:"recargo_pb,omitempty"`
+	RecargoCentavos dinero.Centavos      `json:"recargo_centavos,omitempty"`
+	RequiereAccion  bool                 `json:"requiere_accion,omitempty"`
+	CancelPendiente bool                 `json:"cancel_pendiente,omitempty"`
 }
 
 // respuestaDe lee lo guardado; vacío si todavía no hay nada.
@@ -370,6 +390,16 @@ func (s *Servicio) vistaQR(i IntentoQR) CobroQR {
 		if i.Estado == intentoCreado || i.Estado == intentoEsperando {
 			c.Candidatas = append(c.Candidatas, r.Candidatas...)
 		}
+	} else if esPoint(i) {
+		c.Medio = MedioPointCobro
+		c.Cuotas = r.Cuotas
+		c.RecargoPB = r.RecargoPB
+		c.RecargoCentavos = r.RecargoCentavos
+		c.RequiereAccion = r.RequiereAccion
+		c.CancelacionPendiente = r.CancelPendiente
+		if r.RequiereAccion && c.Mensaje == "" && (i.Estado == intentoEsperando || i.Estado == intentoTimeout) {
+			c.Mensaje = "La terminal espera una acción. Revisala o pasá a cobro manual."
+		}
 	}
 	switch i.Estado {
 	case intentoCreado, intentoEsperando, intentoTimeout:
@@ -468,7 +498,7 @@ func (s *Servicio) IniciarCobroQR(ctx context.Context, p PedidoCobroQR) (CobroQR
 			if err != nil {
 				return err
 			}
-			if !ok || esTransferencia(i) || i.CuentaCobroID != p.CuentaCobroID || i.MontoCentavos != p.MontoCentavos {
+			if !ok || esTransferencia(i) || esPoint(i) || i.CuentaCobroID != p.CuentaCobroID || i.MontoCentavos != p.MontoCentavos {
 				return dominio.ErrCobroEnCurso
 			}
 			intento, repetido = i, true
@@ -594,6 +624,9 @@ func (s *Servicio) CancelarCobroQR(ctx context.Context) (CobroQR, error) {
 		if esTransferencia(*i) {
 			return s.cerrarTransferencia(ctx, i)
 		}
+		if esPoint(*i) {
+			return s.cancelarPointFlow(ctx, i)
+		}
 		if err := errSiNoCoincide(*i); err != nil {
 			return err // ya está pagada: no hay nada que cancelar
 		}
@@ -629,6 +662,9 @@ func (s *Servicio) PasarCobroQRAManual(ctx context.Context) (CobroQR, error) {
 	return s.operar(ctx, func(i *IntentoQR) error {
 		if esTransferencia(*i) {
 			return s.cerrarTransferencia(ctx, i) // no hay orden que resolver
+		}
+		if esPoint(*i) {
+			return s.pasarPointAManual(ctx, i)
 		}
 		if !s.vistaQR(*i).SinConexion {
 			return errMPSiResponde

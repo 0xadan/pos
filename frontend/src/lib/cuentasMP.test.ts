@@ -6,12 +6,15 @@
 //   export interface ResultadoMP { cuenta: CuentaCobro; avisos: string[] }
 //   export interface SucursalMP { id: string; nombre: string }
 //   export interface CajaMP { externalId: string; nombre: string; sucursalId: string; modo: string }
+//   export interface TerminalMP { id: string; sucursalId: string; modo: string } // T-PC2-06
 //   export function crearClienteMP(api: Api): {
 //     conectar(id: number, token: string, pin: string): Promise<ResultadoMP>
 //     verificar(id: number): Promise<ResultadoMP>
 //     sucursales(id: number): Promise<SucursalMP[]>
 //     cajas(id: number): Promise<CajaMP[]>
 //     elegirCaja(id: number, sucursalId: string, externalPosId: string, pin: string): Promise<ResultadoMP>
+//     listarTerminalesMP(id: number): Promise<TerminalMP[]>                // T-PC2-06
+//     guardarTerminalMP(id: number, terminalId: string, pin: string): Promise<CuentaCobro> // T-PC2-06
 //     quitar(id: number, pin: string): Promise<CuentaCobro>
 //   }
 //   export function estadoMP(c: CuentaCobro): { conectada: boolean; texto: string }
@@ -131,5 +134,44 @@ describe('estado y avisos (RF-07)', () => {
     ]
     expect(cajasDeSucursal(cajas, 'S2')).toEqual([cajas[1]])
     expect(cajasDeSucursal(cajas, '')).toEqual([])
+  })
+})
+
+// T-PC2-06 tanda 3: RF-07, RF-53, RN-21, RNF-04 — terminales Point de MP.
+describe('terminales Point de Mercado Pago (RF-07, RF-53, RN-21)', () => {
+  it('listarTerminalesMP consulta GET /mp/terminales y mapea sucursal_id', async () => {
+    const t = armar(200, {
+      terminales: [
+        { id: 'TERM-1', sucursal_id: 'S1', modo: 'PDV' },
+        { id: 'TERM-2', sucursal_id: 'S2', modo: 'STANDALONE' },
+      ],
+    })
+    expect(await t.mp.listarTerminalesMP(7)).toEqual([
+      { id: 'TERM-1', sucursalId: 'S1', modo: 'PDV' },
+      { id: 'TERM-2', sucursalId: 'S2', modo: 'STANDALONE' },
+    ])
+    expect(t.llamada()).toEqual({ url: '/api/cuentas-cobro/7/mp/terminales', metodo: 'GET', cuerpo: undefined })
+
+    const vacio = armar(200, { terminales: null })
+    expect(await vacio.mp.listarTerminalesMP(7)).toEqual([])
+  })
+
+  it('guardarTerminalMP envía PUT /mp/terminal con terminal_id y pin sin retener el PIN (RN-21, RNF-04)', async () => {
+    const a = armar(200, { cuenta: { ...CUENTA_JSON, terminal_id: 'TERM-1', admite_tarjeta: true } })
+    const cuenta = await a.mp.guardarTerminalMP(7, 'TERM-1', PIN)
+    expect(a.llamada()).toEqual({
+      url: '/api/cuentas-cobro/7/mp/terminal',
+      metodo: 'PUT',
+      cuerpo: { terminal_id: 'TERM-1', pin: PIN },
+    })
+    expect(cuenta).toMatchObject({ id: 7, terminalId: 'TERM-1', admiteTarjeta: true })
+    expect(JSON.stringify(cuenta)).not.toContain(PIN)
+  })
+
+  it('guardarTerminalMP propaga error de PIN incorrecto como ErrorApi', async () => {
+    const a = armar(403, { error: { codigo: 'pin_incorrecto', mensaje: 'El PIN no es correcto.' } })
+    const e = await a.mp.guardarTerminalMP(7, 'TERM-1', '0000').catch((x: unknown) => x)
+    expect(e).toBeInstanceOf(ErrorApi)
+    expect((e as ErrorApi).message).toBe('El PIN no es correcto.')
   })
 })

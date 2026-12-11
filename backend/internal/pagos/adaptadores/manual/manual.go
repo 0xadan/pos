@@ -69,7 +69,7 @@ func (*TerminalManual) Cobrar(ctx context.Context, p dominio.PedidoTerminalCobro
 }
 
 // Consultar en modo Manual no consulta ninguna terminal externa.
-func (*TerminalManual) Consultar(ctx context.Context, _ string) (dominio.RespuestaTerminal, error) {
+func (*TerminalManual) Consultar(ctx context.Context, _ dominio.PedidoTerminalEstado) (dominio.RespuestaTerminal, error) {
 	if err := ctx.Err(); err != nil {
 		return dominio.RespuestaTerminal{}, err
 	}
@@ -77,7 +77,7 @@ func (*TerminalManual) Consultar(ctx context.Context, _ string) (dominio.Respues
 }
 
 // Cancelar en modo Manual confirma la cancelación local.
-func (*TerminalManual) Cancelar(ctx context.Context, _ string) (dominio.RespuestaTerminal, error) {
+func (*TerminalManual) Cancelar(ctx context.Context, _ dominio.PedidoTerminalEstado) (dominio.RespuestaTerminal, error) {
 	if err := ctx.Err(); err != nil {
 		return dominio.RespuestaTerminal{}, err
 	}

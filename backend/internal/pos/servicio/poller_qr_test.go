@@ -521,3 +521,141 @@ func TestPoller_CoordinadorCuentaMP_SegundaRacha429_VuelveAAvisarManual(t *testi
 		t.Fatalf("segunda racha >=60 s: avisos manual = %d; quiero 2", got)
 	}
 }
+
+// RF-53, RNF-03, RNF-13 @PC-2: pollerQR atiende intentos medio='POINT', publica
+// eventos WebSocket cobro_qr y cobro_visor, y se detiene al cerrar el cobro.
+func TestPoller_Point_AtiendeYNotificaWS_RF53_RNF13(t *testing.T) {
+	e := nuevoEntornoPoint(t, "TEST-point-ok-1")
+	v := e.escanear(codPoint, 1)
+
+	c, err := e.pos.IniciarCobroPoint(conCaja(t), servicio.PedidoCobroPoint{
+		CuentaCobroID: e.cuenta,
+		MontoCentavos: 495_000,
+		Cuotas:        1,
+		Imprimir:      ptr(false),
+	})
+	if err != nil {
+		t.Fatalf("IniciarCobroPoint: %v", err)
+	}
+	if c.Medio != "POINT" {
+		t.Fatalf("medio = %q; quiero POINT", c.Medio)
+	}
+
+	e.seguir()
+	if a := e.pos.PollersQRActivos(); !slices.Equal(a, []int64{e.cuenta}) {
+		t.Fatalf("pollers activos con POINT abierto = %v; quiero [%d]", a, e.cuenta)
+	}
+
+	e.reloj.Avanzar(10 * time.Second)
+	e.seguir()
+	e.quieroEstados(v.ID, "Confirmada/Aprobado")
+
+	// Al cerrar el último intento de la cuenta, el poller se detiene.
+	e.reloj.Avanzar(2 * time.Second)
+	e.seguir()
+	if a := e.pos.PollersQRActivos(); len(a) != 0 {
+		t.Fatalf("pollers activos tras cerrar POINT = %v; quiero ninguno", a)
+	}
+
+	avQR := e.avisos.de("cobro_qr")
+	avVisor := e.avisos.de("cobro_visor")
+	if len(avQR) == 0 || avQR[len(avQR)-1]["medio"] != "POINT" || avQR[len(avQR)-1]["estado"] != "Aprobado" {
+		t.Fatalf("último WS cobro_qr = %v; quiero medio=POINT, estado=Aprobado", avQR)
+	}
+	if len(avVisor) != len(avQR) || avVisor[len(avVisor)-1]["estado"] != "Aprobado" {
+		t.Fatalf("WS cobro_visor = %v; quiero igual cantidad que cobro_qr y estado=Aprobado", avVisor)
+	}
+}
+
+// RF-53, RF-80, RNF-03, RNF-13 @PC-2: pollerQR con intentos POINT respeta 429
+// en el CoordinadorCuentaMP compartido (ControlLimiteMP) y notifica por WS.
+func TestPoller_Point_429_ControlLimiteMPCompartido_RNF13(t *testing.T) {
+	t.Run("reporta 429 de Point al coordinador y notifica WS limitado/salida", func(t *testing.T) {
+		e := nuevoEntornoPoint(t, "TEST-point-ok-1")
+		coord := nuevoCoordinadorMPDoble()
+		e.pos.ConCoordinadorCuentaMP(coord)
+		v := e.escanear(codPoint, 1)
+
+		if _, err := e.pos.IniciarCobroPoint(conCaja(t), servicio.PedidoCobroPoint{
+			CuentaCobroID: e.cuenta, MontoCentavos: 495_000, Cuotas: 1, Imprimir: ptr(false),
+		}); err != nil {
+			t.Fatal(err)
+		}
+
+		e.tp.mu.Lock()
+		e.tp.overrideCon = func(context.Context, pagosdominio.PedidoTerminalEstado) (pagosdominio.RespuestaTerminal, error) {
+			return pagosdominio.RespuestaTerminal{}, &pagosdominio.LimiteMP{Espera: 5 * time.Second}
+		}
+		e.tp.mu.Unlock()
+
+		t0 := e.reloj.Ahora()
+		antesWS := len(e.avisos.de("cobro_qr"))
+		e.seguir() // 429 con Retry-After 5 s
+
+		if len(coord.regs) != 1 || coord.regs[0] != 5*time.Second {
+			t.Fatalf("429 reportados al coordinador = %v; quiero [5s]", coord.regs)
+		}
+		av := e.avisos.de("cobro_qr")
+		if len(av) != antesWS+1 {
+			t.Fatalf("avisos WS tras 429 = %d; quiero %d", len(av), antesWS+1)
+		}
+		ultimo := av[len(av)-1]
+		if ultimo["limitado"] != true || ultimo["medio"] != "POINT" ||
+			ultimo["reintento_en"] != t0.Add(5*time.Second).UTC().Format(time.RFC3339) {
+			t.Fatalf("aviso WS limitado = %+v", ultimo)
+		}
+
+		// No consulta ni un milisegundo antes de vencer los 5 s.
+		consultasTras429 := len(e.tp.LlamadasConsulta())
+		e.reloj.Avanzar(5*time.Second - time.Millisecond)
+		e.seguir()
+		if got := len(e.tp.LlamadasConsulta()); got != consultasTras429 {
+			t.Fatalf("consultó antes de vencer 429: %d -> %d", consultasTras429, got)
+		}
+
+		// En el instante exacto vuelve a consultar, limpia la racha y aprueba.
+		e.tp.mu.Lock()
+		e.tp.overrideCon = nil
+		e.tp.mu.Unlock()
+		e.reloj.Avanzar(time.Millisecond + 10*time.Second)
+		e.seguir()
+
+		e.quieroEstados(v.ID, "Confirmada/Aprobado")
+		if coord.exitos == 0 {
+			t.Error("esperaba RegistrarExito en el coordinador compartido")
+		}
+		av = e.avisos.de("cobro_qr")
+		fin := av[len(av)-1]
+		if fin["limitado"] != false || fin["reintento_en"] != nil || fin["estado"] != "Aprobado" {
+			t.Fatalf("aviso WS tras salir de 429 = %+v", fin)
+		}
+	})
+
+	t.Run("respeta 429 externo en el coordinador compartido", func(t *testing.T) {
+		e := nuevoEntornoPoint(t, "TEST-point-ok-1")
+		coord := nuevoCoordinadorMPDoble()
+		e.pos.ConCoordinadorCuentaMP(coord)
+		e.escanear(codPoint, 1)
+
+		if _, err := e.pos.IniciarCobroPoint(conCaja(t), servicio.PedidoCobroPoint{
+			CuentaCobroID: e.cuenta, MontoCentavos: 495_000, Cuotas: 1, Imprimir: ptr(false),
+		}); err != nil {
+			t.Fatal(err)
+		}
+
+		t0 := e.reloj.Ahora()
+		coord.Registrar429(e.cuenta, t0, 8*time.Second)
+
+		e.reloj.Avanzar(7*time.Second + 999*time.Millisecond)
+		e.seguir()
+		if n := len(e.tp.LlamadasConsulta()); n != 0 {
+			t.Fatalf("con 429 externo consultó %d veces; quiero 0", n)
+		}
+
+		e.reloj.Avanzar(time.Millisecond)
+		e.seguir()
+		if n := len(e.tp.LlamadasConsulta()); n != 1 {
+			t.Fatalf("al vencer 429 externo consultó %d veces; quiero 1", n)
+		}
+	})
+}

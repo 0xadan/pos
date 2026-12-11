@@ -718,3 +718,152 @@ func TestEfectivoEsperadoTurno_SumaMovimientos(t *testing.T) {
 		})
 	}
 }
+
+// RF-06, RF-53, RN-12, RNF-12: ValidarCobroVenta distingue TARJETA integrada
+// (IntentoCobroID != nil && !AprobadoManual: exige IDExterno y permite
+// marca/cuotas/lote/cupón opcionales) de TARJETA Manual (exige los 4 campos).
+func TestValidarCobroVenta_TarjetaIntegradaYManual_RF06_RN12(t *testing.T) {
+	ctaID := int64(2)
+	intentoID := int64(44)
+	cuotas1 := 1
+	cuotas3 := 3
+
+	casos := []struct {
+		nombre string
+		tramo  dominio.TramoPagoVenta
+		ok     bool
+	}{
+		{
+			nombre: "TARJETA integrada con IDExterno sin marca/cuotas/lote/cupón -> ok",
+			tramo: dominio.TramoPagoVenta{
+				Medio:          "TARJETA",
+				MontoCentavos:  115_000,
+				CuentaCobroID:  &ctaID,
+				IntentoCobroID: &intentoID,
+				AprobadoManual: false,
+				IDExterno:      ptr("mp:PAY_PT_1"),
+			},
+			ok: true,
+		},
+		{
+			nombre: "TARJETA integrada con IDExterno + marca y cuotas opcionales -> ok",
+			tramo: dominio.TramoPagoVenta{
+				Medio:          "TARJETA",
+				MontoCentavos:  115_000,
+				CuentaCobroID:  &ctaID,
+				IntentoCobroID: &intentoID,
+				AprobadoManual: false,
+				IDExterno:      ptr("mp:PAY_PT_2"),
+				MarcaTarjeta:   ptr("visa"),
+				Cuotas:         &cuotas3,
+			},
+			ok: true,
+		},
+		{
+			nombre: "TARJETA integrada sin IDExterno -> rechaza",
+			tramo: dominio.TramoPagoVenta{
+				Medio:          "TARJETA",
+				MontoCentavos:  115_000,
+				CuentaCobroID:  &ctaID,
+				IntentoCobroID: &intentoID,
+				AprobadoManual: false,
+			},
+			ok: false,
+		},
+		{
+			nombre: "TARJETA integrada con IDExterno en blanco -> rechaza",
+			tramo: dominio.TramoPagoVenta{
+				Medio:          "TARJETA",
+				MontoCentavos:  115_000,
+				CuentaCobroID:  &ctaID,
+				IntentoCobroID: &intentoID,
+				AprobadoManual: false,
+				IDExterno:      ptr("   "),
+			},
+			ok: false,
+		},
+		{
+			nombre: "TARJETA manual completa -> ok",
+			tramo: dominio.TramoPagoVenta{
+				Medio:         "TARJETA",
+				MontoCentavos: 115_000,
+				CuentaCobroID: &ctaID,
+				MarcaTarjeta:  ptr("Visa"),
+				Cuotas:        &cuotas1,
+				Lote:          ptr("001"),
+				Cupon:         ptr("0042"),
+			},
+			ok: true,
+		},
+		{
+			nombre: "TARJETA manual sin lote ni cupón -> rechaza",
+			tramo: dominio.TramoPagoVenta{
+				Medio:         "TARJETA",
+				MontoCentavos: 115_000,
+				CuentaCobroID: &ctaID,
+				MarcaTarjeta:  ptr("Visa"),
+				Cuotas:        &cuotas1,
+			},
+			ok: false,
+		},
+		{
+			nombre: "TARJETA con IntentoCobroID pero AprobadoManual=true sin datos manuales -> rechaza",
+			tramo: dominio.TramoPagoVenta{
+				Medio:          "TARJETA",
+				MontoCentavos:  115_000,
+				CuentaCobroID:  &ctaID,
+				IntentoCobroID: &intentoID,
+				AprobadoManual: true,
+				IDExterno:      ptr("mp:PAY_PT_3"),
+			},
+			ok: false,
+		},
+		{
+			nombre: "TARJETA con IntentoCobroID y AprobadoManual=true con datos manuales -> ok",
+			tramo: dominio.TramoPagoVenta{
+				Medio:          "TARJETA",
+				MontoCentavos:  115_000,
+				CuentaCobroID:  &ctaID,
+				IntentoCobroID: &intentoID,
+				AprobadoManual: true,
+				IDExterno:      ptr("mp:PAY_PT_3"),
+				MarcaTarjeta:   ptr("Mastercard"),
+				Cuotas:         &cuotas1,
+				Lote:           ptr("002"),
+				Cupon:          ptr("0099"),
+			},
+			ok: true,
+		},
+	}
+
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			got, err := dominio.ValidarCobroVenta(dominio.PedidoCobroVentaTx{
+				VentaID:            99,
+				TurnoID:            1,
+				UsuarioID:          1,
+				TotalFinalCentavos: 115_000,
+				Tramos:             []dominio.TramoPagoVenta{c.tramo},
+			})
+			if !c.ok {
+				var de *dominio.Error
+				if !errors.As(err, &de) || de.Codigo != dominio.CodigoDatosInvalidos {
+					t.Fatalf("ValidarCobroVenta = %v; quiero Error(%s)", err, dominio.CodigoDatosInvalidos)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("ValidarCobroVenta inesperado: %v", err)
+			}
+			if len(got.Pagos) != 1 || got.Pagos[0].Medio != "TARJETA" || got.Pagos[0].MontoCentavos != 115_000 {
+				t.Fatalf("pagos = %+v", got.Pagos)
+			}
+			if c.tramo.IDExterno != nil && (got.Pagos[0].IDExterno == nil || *got.Pagos[0].IDExterno == "") {
+				t.Errorf("IDExterno no conservado: %+v", got.Pagos[0])
+			}
+			if c.tramo.IntentoCobroID != nil && (got.Pagos[0].IntentoCobroID == nil || *got.Pagos[0].IntentoCobroID != *c.tramo.IntentoCobroID) {
+				t.Errorf("IntentoCobroID no conservado: %+v", got.Pagos[0])
+			}
+		})
+	}
+}

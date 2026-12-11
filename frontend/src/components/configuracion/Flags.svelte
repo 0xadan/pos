@@ -44,11 +44,13 @@
   function inicial() {
     const v = flags.valores
     const mas = v.mas_usados as { cantidad: number; dias: number }
+    const terminales = Array.isArray(v.terminales) ? (v.terminales as string[]) : ['manual']
     return {
       fiado_enabled: v.fiado_enabled as boolean,
       agrupar_escaneos: v.agrupar_escaneos as boolean,
       ia_module_enabled: v.ia_module_enabled as boolean,
       mp_integracion_enabled: v.mp_integracion_enabled as boolean,
+      terminales_mp_point: terminales.includes('mp_point'),
       vencimiento: vencimientoASegundos(String(v.mp_qr_vencimiento)),
       redondeo: centavosAEntrada(v.redondeo_precio_multiplo_centavos as number),
       umbral: String(v.lector_umbral_ms),
@@ -89,12 +91,18 @@
       error = 'Revisá los números.'
       return
     }
+    const terminalesBase = Array.isArray(flags.valores.terminales)
+      ? (flags.valores.terminales as string[]).filter((t) => t !== 'mp_point')
+      : ['manual']
+    if (terminalesBase.length === 0) terminalesBase.push('manual')
+    const terminales = b.terminales_mp_point ? [...terminalesBase, 'mp_point'] : terminalesBase
     try {
       estado = await guardar('flags', {
         fiado_enabled: b.fiado_enabled,
         agrupar_escaneos: b.agrupar_escaneos,
         ia_module_enabled: b.ia_module_enabled,
         mp_integracion_enabled: b.mp_integracion_enabled,
+        terminales,
         mp_qr_vencimiento: vencimiento,
         redondeo_precio_multiplo_centavos: redondeo,
         lector_umbral_ms: umbral,
@@ -131,6 +139,14 @@
             <input type="checkbox" class="size-5" bind:checked={b[f.clave]} />
             {nombre}
           </label>
+        {:else if f.clave === 'terminales'}
+          <div class="font-medium text-slate-700">
+            <span class="block">{nombre}</span>
+            <label class="mt-1 flex items-center gap-2">
+              <input type="checkbox" class="size-5" bind:checked={b.terminales_mp_point} />
+              Mercado Pago Point
+            </label>
+          </div>
         {:else if f.clave === 'redondeo_precio_multiplo_centavos'}
           <label class="block font-medium text-slate-700">
             {nombre}

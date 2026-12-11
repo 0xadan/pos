@@ -8,10 +8,11 @@ import (
 )
 
 type featuresSalida struct {
-	FiadoEnabled         bool   `json:"fiado_enabled"`
-	ImpresionModo        string `json:"impresion_modo"`
-	ImpresionDefault     string `json:"impresion_default"`
-	MPIntegracionEnabled bool   `json:"mp_integracion_enabled"`
+	FiadoEnabled         bool     `json:"fiado_enabled"`
+	ImpresionModo        string   `json:"impresion_modo"`
+	ImpresionDefault     string   `json:"impresion_default"`
+	MPIntegracionEnabled bool     `json:"mp_integracion_enabled"`
+	Terminales           []string `json:"terminales"`
 }
 
 // Rutas expone GET /api/caja/features (solo lectura, bajo ProtegerOrigen y
@@ -30,6 +31,7 @@ func Rutas(v *Vigente, logger *slog.Logger) servidor.Registrador {
 				ImpresionModo:        f.ImpresionModo,
 				ImpresionDefault:     f.ImpresionDefault,
 				MPIntegracionEnabled: f.MPIntegracionEnabled,
+				Terminales:           f.Terminales,
 			})
 		})
 	}

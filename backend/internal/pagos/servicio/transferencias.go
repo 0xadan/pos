@@ -31,7 +31,7 @@ func (s *Servicio) CuentaTransferencia(ctx context.Context, q db.Ejecutor, cuent
 // CrearIntentoTransferencia guarda un intento Creado de transferencia (sin orden).
 func (s *Servicio) CrearIntentoTransferencia(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, monto dinero.Centavos,
 	vencimiento time.Duration, imprimir bool) (dominio.IntentoCobro, error) {
-	return s.crearIntento(ctx, tx, ventaID, cuentaID, monto, vencimiento, imprimir, dominio.MedioIntentoTransferencia)
+	return s.crearIntento(ctx, tx, ventaID, cuentaID, monto, vencimiento, imprimir, dominio.MedioIntentoTransferencia, "")
 }
 
 // IntentoPorPagoExterno lee el intento cuyo PAGO tiene ese ID externo.

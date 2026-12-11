@@ -32,6 +32,17 @@ type cajaMPSalida struct {
 	Modo       string `json:"modo"`
 }
 
+type terminalMPEntrada struct {
+	TerminalID string            `json:"terminal_id"`
+	PIN        *registro.Secreto `json:"pin"`
+}
+
+type terminalMPSalida struct {
+	ID         string `json:"id"`
+	SucursalID string `json:"sucursal_id"`
+	Modo       string `json:"modo"`
+}
+
 // leerPedidoMP toma el id de la ruta y, si e no es nil, el cuerpo JSON.
 func (m *manejador) leerPedidoMP(w http.ResponseWriter, r *http.Request, e any) (int64, bool) {
 	id, ok := leerID(w, r)
@@ -126,6 +137,37 @@ func (m *manejador) quitarMP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, err := m.svc.QuitarMP(r.Context(), id, leerPIN(e.PIN))
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"cuenta": salidaCuenta(c)})
+}
+
+func (m *manejador) terminalesMP(w http.ResponseWriter, r *http.Request) {
+	id, ok := m.leerPedidoMP(w, r, nil)
+	if !ok {
+		return
+	}
+	lista, err := m.svc.ListarTerminalesMP(r.Context(), id)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	out := make([]terminalMPSalida, 0, len(lista))
+	for _, t := range lista {
+		out = append(out, terminalMPSalida{ID: t.ID, SucursalID: t.SucursalID, Modo: t.Modo})
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"terminales": out})
+}
+
+func (m *manejador) guardarTerminalMP(w http.ResponseWriter, r *http.Request) {
+	var e terminalMPEntrada
+	id, ok := m.leerPedidoMP(w, r, &e)
+	if !ok {
+		return
+	}
+	c, err := m.svc.GuardarTerminalMP(r.Context(), id, e.TerminalID, leerPIN(e.PIN))
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return

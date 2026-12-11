@@ -83,10 +83,13 @@ func TestResultadoOrdenMP_CP05(t *testing.T) {
 		resuelta bool
 	}{
 		{"processed", dominio.IntentoAprobado, true},
+		{"failed", dominio.IntentoRechazado, true},
 		{"expired", dominio.IntentoVencido, true},
 		{"canceled", dominio.IntentoCancelado, true},
 		{"refunded", dominio.IntentoRechazado, true},
 		{"created", "", false},
+		{"at_terminal", "", false},
+		{"action_required", "", false},
 		{"algo_nuevo", "", false},
 		{"", "", false},
 	}
@@ -133,5 +136,15 @@ func TestClaveCancelacion_RN03(t *testing.T) {
 	}
 	if dominio.ClaveCancelacion(b) == ca {
 		t.Error("dos intentos comparten clave de cancelación")
+	}
+}
+
+// RF-53, RN-03: constante MedioIntentoPoint distinta a QR y TRANSFERENCIA.
+func TestMedioIntentoPoint_RN03(t *testing.T) {
+	if dominio.MedioIntentoPoint != "POINT" {
+		t.Fatalf("MedioIntentoPoint = %q; quiero POINT", dominio.MedioIntentoPoint)
+	}
+	if dominio.MedioIntentoPoint == dominio.MedioIntentoQR || dominio.MedioIntentoPoint == dominio.MedioIntentoTransferencia {
+		t.Error("MedioIntentoPoint choca con otro medio")
 	}
 }

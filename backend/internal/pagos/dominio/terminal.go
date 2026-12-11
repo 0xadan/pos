@@ -2,8 +2,10 @@ package dominio
 
 import (
 	"context"
+	"time"
 
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/registro"
 )
 
 // EstadoTerminal representa el resultado de una operación sobre una terminal de tarjeta.
@@ -28,18 +30,37 @@ type PedidoTerminalCobro struct {
 	Cuotas            int
 	Lote              string
 	Cupon             string
+	Token             registro.Secreto
+	ReferenciaExterna string
+	Descripcion       string
+	Vencimiento       time.Duration
+}
+
+// PedidoTerminalEstado identifica un intento de cobro en terminal para consultar o cancelar (RF-53, CP-22).
+type PedidoTerminalEstado struct {
+	CuentaCobroID     int64
+	OrdenID           string
+	ClaveIdempotencia string
+	Token             registro.Secreto
+	PedidoOriginal    *PedidoTerminalCobro
 }
 
 // RespuestaTerminal describe el estado devuelto por una terminal de tarjeta.
 type RespuestaTerminal struct {
-	Estado       EstadoTerminal
-	IDExterno    *string
-	MarcaTarjeta string
-	Ultimos4     *string
-	Cuotas       int
-	Lote         string
-	Cupon        string
-	Mensaje      string
+	Estado               EstadoTerminal
+	IDExterno            *string
+	OrdenID              string
+	PagoID               string
+	MontoCentavos        dinero.Centavos
+	StatusMP             string
+	CancelacionPendiente bool
+	RequiereAccion       bool
+	MarcaTarjeta         string
+	Ultimos4             *string
+	Cuotas               int
+	Lote                 string
+	Cupon                string
+	Mensaje              string
 }
 
 // PedidoTerminalDevolucion contiene los datos para anular o devolver un cobro con tarjeta.
@@ -47,6 +68,8 @@ type PedidoTerminalDevolucion struct {
 	ClaveIdempotencia string
 	CuentaCobroID     int64
 	TerminalID        *string
+	OrdenID           string
+	Token             registro.Secreto
 	MontoCentavos     dinero.Centavos
 	IDExternoOriginal *string
 }
@@ -55,7 +78,7 @@ type PedidoTerminalDevolucion struct {
 // PC-2, Payway en PC-6; RF-53).
 type TerminalTarjeta interface {
 	Cobrar(ctx context.Context, p PedidoTerminalCobro) (RespuestaTerminal, error)
-	Consultar(ctx context.Context, claveIdempotencia string) (RespuestaTerminal, error)
-	Cancelar(ctx context.Context, claveIdempotencia string) (RespuestaTerminal, error)
+	Consultar(ctx context.Context, p PedidoTerminalEstado) (RespuestaTerminal, error)
+	Cancelar(ctx context.Context, p PedidoTerminalEstado) (RespuestaTerminal, error)
 	Devolver(ctx context.Context, p PedidoTerminalDevolucion) (RespuestaTerminal, error)
 }

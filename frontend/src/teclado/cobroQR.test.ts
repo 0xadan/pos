@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { Atajo } from '../lib/teclado'
 import { accionCaja, type ContextoCaja } from './caja'
+import { DetectorLector } from './lector'
 import { crearMapa } from './mapa'
 import { AVISO_COBRO, destinoLectura } from './modos'
 
@@ -28,5 +29,77 @@ describe('esperando el pago con QR', () => {
   })
   it('el lector se ignora', () => {
     expect(destinoLectura({ modal: 'cobro', busqueda: false, turno: 'abierto' })).toEqual({ tipo: 'ignorar', aviso: AVISO_COBRO })
+  })
+})
+
+// T-PC2-06 tanda 3: atajo Espacio -> 4 y bloqueo del lector en espera Point (RN-15, CP-37, RF-53).
+describe('esperando el pago con MP Point (RN-15, CP-37)', () => {
+  const ctxSelector = {
+    turno: 'abierto',
+    modalAbierto: true,
+    enviando: false,
+    cobroAbierto: true,
+    cobroPaso: 'selector',
+    tarjetaHabilitada: true,
+    mapa: crearMapa(ATAJOS),
+  } as ContextoCaja
+
+  const ctxPointEspera = {
+    turno: 'abierto',
+    modalAbierto: true,
+    enviando: false,
+    cobroAbierto: true,
+    cobroPaso: 'tarjeta',
+    esperandoQR: true,
+    mapa: crearMapa(ATAJOS),
+  } as ContextoCaja
+
+  it('en selector, 4 elige tarjeta y en ráfaga se bloquea', () => {
+    expect(accionCaja(tecla('4'), ctxSelector)).toBe('elegir_tarjeta')
+    expect(accionCaja(tecla('4'), { ...ctxSelector, enRafaga: true })).toBe('ninguna')
+  })
+
+  it('en espera Point, Esc y Alt+V cancelan y otras teclas/ráfagas no hacen nada', () => {
+    expect(accionCaja(tecla('Escape'), ctxPointEspera)).toBe('cancelar')
+    expect(accionCaja(tecla('v', { altKey: true, code: 'KeyV' }), ctxPointEspera)).toBe('cancelar')
+    for (const k of ['Enter', 'p', 'j', 'm', 'h', '1', '4', 'F5', ' ']) {
+      expect(accionCaja(tecla(k), ctxPointEspera)).toBe('ninguna')
+      expect(accionCaja(tecla(k), { ...ctxPointEspera, enRafaga: true })).toBe('ninguna')
+    }
+  })
+
+  it('CP-37: una ráfaga del lector durante la espera Point se ignora sin tocar el ticket', () => {
+    const detector = new DetectorLector({ umbralMs: 50 })
+    let ts = 100
+    let lectura: string | null = null
+    for (const ch of '7798001023069') {
+      const r = detector.procesar({
+        key: ch,
+        altKey: false,
+        ctrlKey: false,
+        metaKey: false,
+        shiftKey: false,
+        repeat: false,
+        timeStamp: ts,
+      })
+      expect(['inicio', 'rafaga']).toContain(r.tipo)
+      expect(accionCaja(tecla(ch), { ...ctxPointEspera, enRafaga: r.tipo === 'rafaga' })).toBe('ninguna')
+      ts += 10
+    }
+    const fin = detector.procesar({
+      key: 'Enter',
+      altKey: false,
+      ctrlKey: false,
+      metaKey: false,
+      shiftKey: false,
+      repeat: false,
+      timeStamp: ts,
+    })
+    if (fin.tipo === 'lectura') lectura = fin.codigo
+    expect(lectura).toBe('7798001023069')
+    expect(destinoLectura({ modal: 'cobro', busqueda: false, turno: 'abierto' })).toEqual({
+      tipo: 'ignorar',
+      aviso: AVISO_COBRO,
+    })
   })
 })

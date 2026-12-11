@@ -81,7 +81,7 @@ func TestPagos_TerminalManualYFalsaYCrudPIN(t *testing.T) {
 			t.Errorf("Devolver estado = %s; quiero DEVUELTO", dev.Estado)
 		}
 
-		can, err := term.Cancelar(t.Context(), "venta-1-manual")
+		can, err := term.Cancelar(t.Context(), dominio.PedidoTerminalEstado{ClaveIdempotencia: "venta-1-manual"})
 		if err != nil {
 			t.Fatalf("Cancelar: %v", err)
 		}

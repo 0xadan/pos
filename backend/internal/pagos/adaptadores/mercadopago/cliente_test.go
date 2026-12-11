@@ -124,12 +124,33 @@ func TestListarCajas_Paginado_RF07(t *testing.T) {
 	}
 }
 
+// RF-07, RF-53: listado de terminales Point vía GET /terminals/v1/list.
+func TestListarTerminales_RF07(t *testing.T) {
+	cl := servir(t, "/terminals/v1/list", 200, `{"paging":{"total":2,"limit":30,"offset":0},"data":{"terminals":[
+		{"id":"PAX_A910__SMARTPOS1","pos_id":101,"store_id":"111","external_pos_id":"CAJA1","operating_mode":"PDV"},
+		{"id":"PAX_A910__SMARTPOS2","pos_id":102,"store_id":222,"external_pos_id":"CAJA2","operating_mode":"STANDALONE"}]}}`)
+	got, err := cl.ListarTerminales(t.Context(), centinela)
+	if err != nil {
+		t.Fatalf("ListarTerminales: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("len = %d; quiero 2 (%+v)", len(got), got)
+	}
+	if got[0].ID != "PAX_A910__SMARTPOS1" || got[0].SucursalID != "111" || got[0].Modo != "PDV" {
+		t.Errorf("terminal[0] = %+v", got[0])
+	}
+	if got[1].ID != "PAX_A910__SMARTPOS2" || got[1].SucursalID != "222" || got[1].Modo != "STANDALONE" {
+		t.Errorf("terminal[1] = %+v", got[1])
+	}
+}
+
 func llamadas(cl *mercadopago.Cliente, ctx context.Context) map[string]func() error {
 	tok := registro.Secreto(centinela)
 	return map[string]func() error{
 		"verificar":  func() error { _, err := cl.VerificarToken(ctx, tok); return err },
 		"sucursales": func() error { _, err := cl.ListarSucursales(ctx, tok, "100001"); return err },
 		"cajas":      func() error { _, err := cl.ListarCajas(ctx, tok); return err },
+		"terminales": func() error { _, err := cl.ListarTerminales(ctx, tok); return err },
 	}
 }
 
