@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F4 ronda 1 hecha (ver 04-revision.md); sigue la ronda de correcciones |
+| Fase actual | F4 correcciones lanzadas (dev-backend: filas 1–5 y 10; dev-frontend: fila 9) — verificar con `git status`/`git diff` si terminaron; la columna Estado de 04-revision.md dice qué quedó |
 | Próximo paso | Corregir los pendientes de `04-revision.md` (filas 1–5, 9, 10 y 12 con código/pruebas; 6–8 y 11 son ADR/ideas en F6). Decidir con el Dueño delegado la fila 1 (resolver CUIT en `confirmarIntegrado`) y la 6. Ronda 2 de revisores (alcance, fiscal, pagos, pruebas, caja), correr `make test-e2e` entero (resultado de la ronda 1 en `/tmp/e2e-pc3-04.log`: falló solo `caja-modos.spec.ts:403`, ya corregido en el spec; mirar si hubo más), F5, F6 (ADR 0040, propuesta 0029, CHANGELOG, CLAUDE.md, encabezado de 02-plan.md), F7 |
 | Plan aprobado | sí (Dueño delegado, 2.ª consulta, 2026-12-11) |
 | Commit base | eb173e746bf5c29207b7c8d867e92b5189ea0435 |
@@ -40,3 +40,4 @@
 | 2026-12-11 | Claude Code (autónomo) | F3 frontend | dev-frontend: botón/marca/tecla C, selector CUIT, Alt+W con medio. Vitest 1729 ok, lint ok, go ok; e2e facturacion 3/3, clientes+cobro 11/11; e2e completo pendiente |
 | 2026-12-11 | Claude Code (autónomo) | F4 ronda 1 | 8 revisores → `04-revision.md` (1 bloqueante, 11 importantes). e2e: falló `caja-modos` H por ayuda `alternar_factura` ('Desde PC-3'), spec corregido sin re-correr |
 | 2026-12-11 | Claude Code (autónomo) | F4 e2e | Resultado: 172 pasaron, 1 falló (caja-modos:403, ya corregido), 9 sin correr tras esa falla (caja-modos 80–88). Hay que repetir el e2e completo tras las correcciones |
+| 2026-12-11 | Claude Code (autónomo) | F4 correcciones | Lancé dev-backend (filas 1–5, 10) y dev-frontend (fila 9) en paralelo. Decisión del orquestador (sin consulta): fila 1 = resolver CUIT en confirmarIntegrado; fila 6 = riesgo aceptado en ADR 0040 + docs/ideas.md; filas 7, 8, 11 van al ADR en F6. Si la sesión se cortó antes de commitear, revisar el árbol y commitear `T-PC3-04: correcciones F4 ronda 1 (avance parcial)`. Sigue: ronda 2 de revisores, e2e completo, F5, F6, F7 |
