@@ -22,3 +22,18 @@ Paquete `backend/internal/fiscal/dominio` (`go test .`): compila; fallan por ase
 - `politica.go`: `receptorVenta` (tope nil = 99/"0"/5; receptor de la venta si hay; sin receptor y ≥ tope = no se crea y `Warn` con `venta_id`, `pago_id`).
 - Rojo→verde: `_ReceptorAplicado`, `_SinReceptorSobreTope_*`, `_TopeCero_ConReceptor`, `TestHabilitaRubros_CP28`, `TestExigeIdentificacion_CP08`, `TestValidarReceptor_RN11`.
 - Desvíos: ninguno.
+
+## Tanda 2a — pruebas de integración (QA) — en rojo
+`go test ./migrations -run TestMigracion0021` y `go test ./internal/pos/servicio -run 'TestAperturaCobro|TestPagoAsincrono_NoRevalida'`: compilan; fallan por aserción o por tabla/columna inexistente (la 0021 la crea dev-backend).
+
+| Archivo | Pruebas | Cubre | Rojo |
+| :--- | :--- | :--- | :--- |
+| `migrations/cuit_rubro_receptor_test.go` | `TestMigracion0021_*` (6): PK/FK/rubro de baja, caché de condiciones, receptor todo o nada, `EsperandoPago` NULL→valor, `Confirmada` inmutable, tope congelado | RN-09, RN-11, dec. 7, 11, 12 | `no such table cuit_rubro` / `no such column receptor_*` |
+| `pos/servicio/apertura_cobro_test.go` | `_CP28_RubroNoHabilitado` (5 medios × 4), `_CP08_TopeIdentificacion` (5 medios + tope−1, tope 0, inválidos), `_TopePorComprobante` (2 QR; tarjeta Manual y Point con recargo), `_EfectivoSinC_IgnoraReceptor`, `_C_EfectivoYFiado` (neto de vuelto, 6M+5M, mixto QR+C), `_Reabrir` (pisa, igual, `receptor_fijado`, NULL→valor), `_CondicionFijadaFueraDeCache`, `_Offline`, `_TopeCongelado`, `TestPagoAsincrono_NoRevalida` (QR y Point) | CP-08, CP-28, RF-54, RN-04, RN-09, RN-16, dec. 5, 6, 8, 11, 12, 18, 19 | `error = <nil>; quiero rubro_no_habilitado / falta_receptor / receptor_fijado`; `tope_centavos` ausente del evento; `no such column receptor_*` |
+| mismo | `_QRPasadoAManual_NoSumaALaC` (3.ª consulta a) | dec. 5 | ya pasa (guarda de regresión) |
+
+### Stubs mínimos (dev-backend los llena y borra `stubs_t_pc3_05_2a.go`)
+- `ReceptorPedido{DocTipo, DocNro, CondicionIVA}`; `Receptor *ReceptorPedido` y `ConfirmoRubro bool` agregados a `CobrarPedido`, `PedidoCobroQR`, `PedidoCobroPoint`, `PedidoCobroTransferencia`; `(*Servicio).ConTopeReceptor(func() dinero.Centavos)` (no-op).
+- El fake `fiscalApertura` implementa además `RubrosHabilitados(ctx, q, cuit) ([]int64, error)` y `CondicionesIVA(ctx, q) ([]int, error)`: al ampliar `CuitsFacturables`, `cuitsFalsos` (`factura_manual_test.go`) necesita esos dos métodos.
+- Códigos: `rubro_no_habilitado`, `falta_receptor`, `receptor_fijado`. Tope congelado: `venta.receptor_tope_centavos`; `VentaConfirmada.tope_centavos` presente aunque sea 0.
+- Pendientes de otras tandas: `PrecargaInvalida` (dec. 10, es de la API `aptitud-cobro`), `TestFacturacion_*`, refresco de condiciones, rubros por HTTP, Repartidor.

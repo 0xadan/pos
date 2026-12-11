@@ -23,6 +23,9 @@ type CobrarPedido struct {
 	PIN      registro.Secreto
 	// CUITFactura es el CUIT elegido para facturar la parte efectivo/fiado con C (T-PC3-04, RN-16).
 	CUITFactura string
+	// Receptor y ConfirmoRubro: validación al abrir el cobro (T-PC3-05; stub 2a, lo implementa dev-backend).
+	Receptor      *ReceptorPedido
+	ConfirmoRubro bool
 }
 
 // ResultadoCobro devuelve la venta confirmada, pagos creados, vuelto, recargo

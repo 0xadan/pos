@@ -58,6 +58,9 @@ type PedidoCobroTransferencia struct {
 	CuentaCobroID int64
 	MontoCentavos dinero.Centavos
 	Imprimir      *bool
+	// Receptor y ConfirmoRubro: validación al abrir el cobro (T-PC3-05; stub 2a, lo implementa dev-backend).
+	Receptor      *ReceptorPedido
+	ConfirmoRubro bool
 }
 
 func esTransferencia(i IntentoQR) bool { return i.Medio == MedioTransferenciaCobro }

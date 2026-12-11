@@ -26,6 +26,9 @@ type PedidoCobroPoint struct {
 	Cuotas        int
 	RecargoPB     dinero.PuntosBasicos
 	Imprimir      *bool
+	// Receptor y ConfirmoRubro: validación al abrir el cobro (T-PC3-05; stub 2a, lo implementa dev-backend).
+	Receptor      *ReceptorPedido
+	ConfirmoRubro bool
 }
 
 // OrdenPoint es el resultado normalizado que devuelve el puerto Point.
