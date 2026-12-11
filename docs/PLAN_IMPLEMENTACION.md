@@ -136,7 +136,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
 
 - [x] **T-PC3-01 CUITs, certificados y WSAA.** Datos completos de `CUIT_MONOTRIBUTO`, certificado y clave privada cifrados, alerta de vencimiento a 30 días, TA de WSAA cacheado en disco (RF-09).
   *Acepta:* el TA se reutiliza hasta que vence; un certificado que vence en 29 días genera alerta.
-- [ ] **T-PC3-02 Cliente WSFEv1 en homologación.** `FECompUltimoAutorizado`, `FECAESolicitar` con `CondicionIVAReceptorId`, `FECompConsultar` y `FEParamGetCondicionIvaReceptor` (RN-11).
+- [x] **T-PC3-02 Cliente WSFEv1 en homologación.** `FECompUltimoAutorizado`, `FECAESolicitar` con `CondicionIVAReceptorId`, `FECompConsultar` y `FEParamGetCondicionIvaReceptor` (RN-11).
   *Acepta:* CP-23.
 - [ ] **T-PC3-03 Cola por CUIT + PV e idempotencia.** Número guardado antes de enviar; `FECompConsultar` antes de reintentar (RN-10).
   *Acepta:* CP-24.

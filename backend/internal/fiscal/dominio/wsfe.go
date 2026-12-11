@@ -66,7 +66,7 @@ func NuevaFacturaC(ptoVta int, nro int64, fecha time.Time, docTipo int, docNro i
 
 // FechaCbte devuelve la fecha yyyymmdd en Buenos Aires.
 func FechaCbte(t time.Time) string {
-	// Argentina no tiene horario de verano: UTC-3 fijo.
+	// Zona America/Argentina/Buenos_Aires; si no carga, UTC-3 fijo (sin horario de verano).
 	loc, err := time.LoadLocation("America/Argentina/Buenos_Aires")
 	if err != nil {
 		loc = time.FixedZone("ART", -3*60*60)

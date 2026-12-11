@@ -15,6 +15,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - Auditoría PC-2 (H2): los nombres que el cobro y la búsqueda de pagos usados comparten (el id del pago de Mercado Pago y el aviso pendiente) ahora están fijados en un solo lugar y con una prueba. Si alguien cambia uno sin el otro, falla antes de que un mismo pago se pueda usar en dos ventas.
 
 ### Agregado
+- T-PC3-02: el POS ya sabe hablar con ARCA para facturar (en modo de prueba, homologación): pide el número de la próxima factura, pide el CAE y consulta si una factura ya quedó autorizada. Todavía **no factura en la caja**; eso llega en las próximas tareas. Si ARCA no contesta o responde algo raro, el sistema no asume que la factura falló: no pide el mismo número otra vez a ciegas, para no duplicar facturas.
 - T-PC3-01: **CUITs y certificados de ARCA** (RF-09 parcial: sin tope con vigencia, que llega después). En **Configuración → CUITs** tocás **Datos fiscales** en cada CUIT y cargás domicilio, inicio de actividades, Ingresos Brutos, punto de venta y categoría.
   - **Certificado:** subís el archivo del certificado (`.crt`) y el de la clave (`.key`) con tu PIN. La lista te avisa cuando el certificado vence en 30 días o menos, y dice «Vence en N días» o «Certificado vencido».
   - **Probar conexión con ARCA:** muestra hasta cuándo sirve el certificado y en qué entorno estás, sin cambiar nada y sin pedir PIN.
