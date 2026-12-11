@@ -25,5 +25,13 @@ Sin críticos ni altos; tope `>=` con `tope>0` coherente en backend, frontend y 
 - DUDA: `ModalCobro.svelte:240` `montoDe(tramoEfectivo)` ¿neto de vuelto? Confirmar.
 - Confirmar prueba de borde `monto == tope` y `tope-1` en `apertura_cobro_test.go`.
 
+## Caja (recibido)
+Sin bloqueantes. Tres medios (a corregir):
+- C1: input `docNro` en ModalCobro.svelte (~1860) sin `data-texto-libre="true"`: una ráfaga del lector puede cargar un EAN-8 como DNI (CP-37/38).
+- C2: `receptorForzado`/`receptorVisible` (~243, 262): con aptitud `null` (offline) y backend `falta_receptor` el bloque del receptor no aparece y el cobro queda trabado; además detecta por regex del mensaje: usar el código de error `falta_receptor`.
+- C3: aviso «Cobrar igual / Elegir otra cuenta» sin foco automático ni mención en la ayuda H; Enter solo dispara falla.
+Bajos: C4 `aplicarAptitud` pisa `cuentaId` tras carga async; C5 backend no debe confiar en el booleano `confirmo_rubro` global; C7 `GET /api/rubros` en serie (usar Promise.all); C8 `doc_tipo` desconocido descartado en silencio; C9 diálogo RubrosCuit sin trampa de foco.
+Pruebas faltantes: Playwright para C1 y C2.
+
 ## Pendientes de recibir
 fiscal, pagos, caja, dinero, pruebas, seguridad (si no llegaron al retomar, relanzarlos).
