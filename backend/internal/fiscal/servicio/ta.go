@@ -60,6 +60,9 @@ func aTA(g dominio.TAGuardado) dominio.TA {
 
 // ObtenerTA devuelve un TA que sirve para el servicio ("wsfe").
 func (p *ProveedorTA) ObtenerTA(ctx context.Context, cuit, servicio string) (dominio.TA, error) {
+	if servicio != dominio.ServicioWSFE {
+		return dominio.TA{}, dominio.ErrServicioNoSoportado
+	}
 	m := p.candado(cuit)
 	m.Lock()
 	defer m.Unlock()
@@ -68,6 +71,7 @@ func (p *ProveedorTA) ObtenerTA(ctx context.Context, cuit, servicio string) (dom
 		cred  dominio.Credencial
 		guard dominio.TAGuardado
 		hayTA bool
+		vence time.Time
 	)
 	if err := p.base.EnLectura(ctx, func(q db.Ejecutor) error {
 		c, ok, err := p.repo.ObtenerFiscal(ctx, q, cuit)
@@ -80,6 +84,7 @@ func (p *ProveedorTA) ObtenerTA(ctx context.Context, cuit, servicio string) (dom
 		if !c.Activo {
 			return dominio.ErrCuitDeBaja
 		}
+		vence = c.CertVence
 		var tieneCred bool
 		if cred, tieneCred, err = p.repo.LeerCredencial(ctx, q, cuit); err != nil {
 			return err
@@ -87,8 +92,12 @@ func (p *ProveedorTA) ObtenerTA(ctx context.Context, cuit, servicio string) (dom
 		if !tieneCred {
 			return dominio.ErrSinCertificado
 		}
-		guard, hayTA, err = p.repo.LeerTA(ctx, q, cuit, servicio)
-		return err
+		if guard, hayTA, err = p.repo.LeerTA(ctx, q, cuit, servicio); err != nil {
+			// Un TA ilegible se trata como sin TA: se renueva.
+			slog.Warn("fiscal: el TA guardado no se pudo leer; se pide uno nuevo", "cuit", cuit)
+			guard, hayTA = dominio.TAGuardado{}, false
+		}
+		return nil
 	}); err != nil {
 		return dominio.TA{}, err
 	}
@@ -107,6 +116,9 @@ func (p *ProveedorTA) ObtenerTA(ctx context.Context, cuit, servicio string) (dom
 		return aTA(guard), nil
 	}
 
+	if !vence.IsZero() && !vence.After(ahora) {
+		return dominio.TA{}, dominio.ErrCertificadoVencido
+	}
 	nuevo, err := p.renovar(ctx, cuit, servicio, cred)
 	if err == nil {
 		return aTA(nuevo), nil

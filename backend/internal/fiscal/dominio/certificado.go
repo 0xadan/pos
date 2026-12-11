@@ -51,6 +51,9 @@ func ValidarParCertificado(certPEM, clavePEM []byte, cuit string, ahora time.Tim
 	if !cert.NotAfter.After(ahora) {
 		return ParCertificado{}, ErrCertificadoVencido
 	}
+	if cert.NotBefore.After(ahora) {
+		return ParCertificado{}, ErrCertificadoAunNoVigente
+	}
 	h := sha256.Sum256(cert.Raw)
 	return ParCertificado{NotAfter: cert.NotAfter, HuellaSHA256: hex.EncodeToString(h[:])}, nil
 }

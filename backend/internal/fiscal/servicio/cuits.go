@@ -166,11 +166,11 @@ func (s *Servicio) CargarCertificado(ctx context.Context, cuit string, certPEM [
 	if !actual.Activo {
 		return dominio.CuitFiscal{}, dominio.ErrCuitDeBaja
 	}
-	par, err := dominio.ValidarParCertificado(certPEM, []byte(clavePEM), cuit, s.ahora())
+	disp, operadorID, duenoID, err := s.verificarPIN(ctx, pin)
 	if err != nil {
 		return dominio.CuitFiscal{}, err
 	}
-	disp, operadorID, duenoID, err := s.verificarPIN(ctx, pin)
+	par, err := dominio.ValidarParCertificado(certPEM, []byte(clavePEM), cuit, s.ahora())
 	if err != nil {
 		return dominio.CuitFiscal{}, err
 	}

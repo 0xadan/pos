@@ -65,7 +65,8 @@ type respuestaTicket struct {
 func (c *Cliente) LoginCms(ctx context.Context, cred dominio.Credencial, servicio, traXML string) (dominio.TA, error) {
 	cms, err := FirmarCMS([]byte(traXML), cred.CertPEM, cred.ClavePEM)
 	if err != nil {
-		return dominio.TA{}, err
+		slog.Warn("wsaa: no se pudo firmar con el certificado guardado", "servicio", servicio)
+		return dominio.TA{}, dominio.ErrCertificadoDanado
 	}
 	cuerpo := `<?xml version="1.0" encoding="UTF-8"?>` +
 		`<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:wsaa="http://wsaa.view.sua.dvadac.desein.afip.gov">` +
@@ -113,6 +114,8 @@ func mapearFault(codigo, servicio string) error {
 		return dominio.ErrHoraDesfasada
 	case strings.Contains(c, "alreadyauthenticated"):
 		return dominio.ErrTAYaEmitido
+	case strings.Contains(c, "notauthorized"):
+		return dominio.ErrCertificadoNoAutorizado
 	case strings.Contains(c, "cms."):
 		return dominio.ErrCertificadoRechazado
 	}

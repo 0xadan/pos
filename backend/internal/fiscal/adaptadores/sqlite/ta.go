@@ -48,10 +48,29 @@ func (r *Repositorio) LeerTA(ctx context.Context, q db.Ejecutor, cuit, servicio 
 		Generado: j.Generado, Vence: j.Vence}, true, nil
 }
 
-// GuardarTA cifra y guarda el TA (reemplaza el anterior).
+// GuardarTA cifra y guarda el TA (reemplaza el anterior) solo si su huella es la del
+// certificado vigente; si no, no guarda y no da error.
 func (r *Repositorio) GuardarTA(ctx context.Context, tx db.Ejecutor, cuit, servicio string, ta dominio.TAGuardado, ahora time.Time) error {
 	if servicio != ServicioTA {
 		return fmt.Errorf("fiscal: no se guarda el TA del servicio %q", servicio)
+	}
+	var cert sql.NullString
+	err := tx.QueryRowContext(ctx, `SELECT cert_cifrado FROM cuit_monotributo WHERE cuit = ?`, cuit).Scan(&cert)
+	if errors.Is(err, sql.ErrNoRows) {
+		return dominio.ErrCuitNoExiste
+	}
+	if err != nil {
+		return fmt.Errorf("fiscal: leer certificado: %w", err)
+	}
+	if !cert.Valid {
+		return nil
+	}
+	certPEM, err := r.cif.Descifrar(cert.String, PropositoCert(cuit))
+	if err != nil {
+		return fmt.Errorf("fiscal: descifrar certificado: %w", err)
+	}
+	if dominio.HuellaCertificado(certPEM) != ta.Huella {
+		return nil
 	}
 	plano, err := json.Marshal(taJSON{Entorno: ta.Entorno, Huella: ta.Huella, Token: ta.Token, Sign: ta.Sign,
 		Generado: ta.Generado.UTC(), Vence: ta.Vence.UTC()})

@@ -161,3 +161,27 @@ func TestValidarParCertificado_ErrorSinClave_RNF04(t *testing.T) {
 		t.Fatalf("el error contiene la clave: %v", err)
 	}
 }
+
+// RF-09: bordes del vencimiento (NotAfter == ahora se rechaza; ahora+1s vale) y NotBefore futuro.
+func TestValidarParCertificadoBordes_RF09(t *testing.T) {
+	ahora, _ := time.Parse(time.RFC3339, ahoraCer)
+	casos := []struct {
+		nombre       string
+		desde, hasta time.Time
+		err          error
+	}{
+		{"NotAfter igual a ahora", ahora.AddDate(-1, 0, 0), ahora, ErrCertificadoVencido},
+		{"NotAfter ahora más 1 s", ahora.AddDate(-1, 0, 0), ahora.Add(time.Second), nil},
+		{"NotBefore futuro", ahora.Add(time.Hour), ahora.AddDate(1, 0, 0), ErrCertificadoAunNoVigente},
+		{"NotBefore igual a ahora", ahora, ahora.AddDate(1, 0, 0), nil},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			p := generarPar(t, cuitUno, nil, c.desde, c.hasta)
+			_, err := ValidarParCertificado(p.certPEM, p.clavePKCS8, cuitUno, ahora)
+			if c.err == nil && err != nil || c.err != nil && !errors.Is(err, c.err) {
+				t.Fatalf("error = %v; se esperaba %v", err, c.err)
+			}
+		})
+	}
+}

@@ -28,6 +28,18 @@ var (
 	ErrParNoCoincide       = &Error{CodigoDatosInvalidos, "Esa clave no es la de este certificado."}
 	ErrCuitDistinto        = &Error{CodigoDatosInvalidos, "Ese certificado es de otro CUIT."}
 	ErrCertificadoVencido  = &Error{CodigoDatosInvalidos, "Ese certificado ya está vencido."}
+	// ErrCertificadoAunNoVigente: el NotBefore del certificado es futuro.
+	ErrCertificadoAunNoVigente = &Error{CodigoDatosInvalidos, "Ese certificado todavía no está vigente."}
+)
+
+// ServicioWSFE es el único servicio de ARCA cuyo TA maneja el sistema.
+const ServicioWSFE = "wsfe"
+
+// Errores de servicio y de certificado frente a ARCA.
+var (
+	ErrServicioNoSoportado     = &Error{"servicio_no_soportado", "Ese servicio de ARCA no está soportado."}
+	ErrCertificadoNoAutorizado = &Error{"certificado_no_autorizado", "El certificado no está autorizado para facturar en ARCA."}
+	ErrCertificadoDanado       = &Error{"certificado_danado", "Certificado o clave dañados; cargalos de nuevo."}
 )
 
 // Errores de datos fiscales.

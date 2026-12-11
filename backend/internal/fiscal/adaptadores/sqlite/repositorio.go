@@ -18,7 +18,7 @@ import (
 )
 
 // ServicioTA es el único servicio cuyo TA se guarda (ta_cifrado es una columna).
-const ServicioTA = "wsfe"
+const ServicioTA = dominio.ServicioWSFE
 
 // Repositorio implementa servicio.Repositorio.
 type Repositorio struct {
@@ -149,7 +149,7 @@ func exigirUnaFila(res sql.Result) error {
 	return nil
 }
 
-// GuardarCertificado cifra y guarda el par. No toca el TA guardado.
+// GuardarCertificado cifra y guarda el par y borra el TA guardado (era del certificado anterior).
 func (r *Repositorio) GuardarCertificado(ctx context.Context, tx db.Ejecutor, cuit string, certPEM []byte, clave registro.Secreto, vence, ahora time.Time) error {
 	cert, err := r.cif.Cifrar(certPEM, PropositoCert(cuit))
 	if err != nil {
@@ -160,7 +160,7 @@ func (r *Repositorio) GuardarCertificado(ctx context.Context, tx db.Ejecutor, cu
 		return fmt.Errorf("fiscal: cifrar clave: %w", err)
 	}
 	res, err := tx.ExecContext(ctx, `UPDATE cuit_monotributo
-		SET cert_cifrado = ?, clave_privada_cifrada = ?, cert_vence = ?, updated_at = ? WHERE cuit = ?`,
+		SET cert_cifrado = ?, clave_privada_cifrada = ?, cert_vence = ?, ta_cifrado = NULL, updated_at = ? WHERE cuit = ?`,
 		cert, k, db.Fecha(vence), db.Fecha(ahora), cuit)
 	if err != nil {
 		return fmt.Errorf("fiscal: guardar certificado: %w", err)

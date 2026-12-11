@@ -174,3 +174,11 @@ func TestGuardarDatosFiscalesPINyAuditoria_RF09_RN21(t *testing.T) {
 	_, err = e.Svc.GuardarDatos(e.Ctx, "30711111116", d, fiscaltest.PIN)
 	esperarError(t, err, dominio.ErrCuitNoExiste)
 }
+
+// RN-21: el PIN se pide antes de validar el par (un par roto con PIN malo da error de PIN).
+func TestCargarCertificadoPINAntesDelPar_RN21(t *testing.T) {
+	e := fiscaltest.Nuevo(t)
+	e.Sembrar(fiscaltest.CuitA, true)
+	_, err := e.Svc.CargarCertificado(e.Ctx, fiscaltest.CuitA, []byte("no es pem"), registro.Secreto("x"), "0000")
+	esperarError(t, err, dominio.ErrPINIncorrecto)
+}

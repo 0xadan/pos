@@ -119,8 +119,8 @@ func FirmarCMS(contenido, certPEM []byte, clavePEM registro.Secreto) ([]byte, er
 
 	// Atributos firmados, ordenados por su codificación DER (SET OF).
 	atributos := [][]byte{
-		secuencia(oidTipoAttr, conjunto(oidTipo)),
 		secuencia(oidDigestAttr, conjunto(digest)),
+		secuencia(oidTipoAttr, conjunto(oidTipo)),
 	}
 	sort.Slice(atributos, func(i, j int) bool { return bytes.Compare(atributos[i], atributos[j]) < 0 })
 	// La firma es sobre los atributos con etiqueta SET (0x31), no [0] (0xA0).

@@ -227,3 +227,26 @@ func TestFirmaCMS_OpenSSL_RF09(t *testing.T) {
 		t.Errorf("openssl no devolvió el TRA firmado:\n%s", salida)
 	}
 }
+
+// RF-09: los atributos firmados van en orden DER ascendente (SET OF), aunque se armen en otro orden.
+func TestFirmaCMSAtributosEnOrdenDER_RF09(t *testing.T) {
+	par := fiscaltest.Par(t, fiscaltest.CuitA, 200)
+	der, err := wsaa.FirmarCMS([]byte(tra), par.CertPEM, registro.Secreto(par.ClavePEM))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ci asn1.RawValue
+	if _, err := asn1.Unmarshal(der, &ci); err != nil {
+		t.Fatal(err)
+	}
+	partes := hijos(t, ci.Bytes)
+	sd := hijos(t, hijos(t, partes[1].Bytes)[0].Bytes)
+	si := hijos(t, hijos(t, sd[4].Bytes)[0].Bytes)
+	attrs := hijos(t, si[3].Bytes)
+	if len(attrs) != 2 {
+		t.Fatalf("atributos = %d; quiero 2", len(attrs))
+	}
+	if bytes.Compare(attrs[0].FullBytes, attrs[1].FullBytes) >= 0 {
+		t.Error("los atributos firmados no están en orden DER ascendente")
+	}
+}

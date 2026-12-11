@@ -225,3 +225,23 @@ func TestClienteWSAA_RF09_RNF15_RNF04(t *testing.T) {
 		}
 	})
 }
+
+// RF-09: coe.notAuthorized y una clave dañada tienen mensaje propio.
+func TestClienteWSAAErroresPropios_RF09(t *testing.T) {
+	par := fiscaltest.Par(t, fiscaltest.CuitA, 200)
+	tra, _ := dominio.ArmarTRA("wsfe", fiscaltest.Ahora)
+	t.Run("no autorizado", func(t *testing.T) {
+		s := nuevoServidor(t, texto(500, fault("ns1:coe.notAuthorized", "Computador no autorizado a acceder al servicio")))
+		_, err := wsaa.NuevoCliente(s.URL).LoginCms(t.Context(), dominio.Credencial{CertPEM: par.CertPEM, ClavePEM: registro.Secreto(par.ClavePEM)}, "wsfe", tra)
+		if !errors.Is(err, dominio.ErrCertificadoNoAutorizado) {
+			t.Fatalf("error = %v; quiero ErrCertificadoNoAutorizado", err)
+		}
+	})
+	t.Run("clave dañada", func(t *testing.T) {
+		s := nuevoServidor(t, texto(200, ""))
+		_, err := wsaa.NuevoCliente(s.URL).LoginCms(t.Context(), dominio.Credencial{CertPEM: par.CertPEM, ClavePEM: registro.Secreto("basura")}, "wsfe", tra)
+		if !errors.Is(err, dominio.ErrCertificadoDanado) || s.pedidos.Load() != 0 {
+			t.Fatalf("error = %v, pedidos %d; quiero ErrCertificadoDanado sin pedido", err, s.pedidos.Load())
+		}
+	})
+}

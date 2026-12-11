@@ -297,8 +297,8 @@ func TestTAEntornoDistinto_RF09(t *testing.T) {
 	}
 }
 
-// RF-09: mismo entorno y otra huella (certificado reemplazado): se intenta
-// renovar sin borrar el guardado y, si falla, se usa hasta su Vence.
+// RF-09: al reemplazar el certificado el TA guardado se borra (era del certificado anterior):
+// sin TA, una renovación fallida da el error de ARCA; una sana guarda el TA con la huella nueva.
 func TestTAHuellaDistinta_RF09(t *testing.T) {
 	preparar := func(t *testing.T) (*fx, dominio.TA) {
 		f := nuevoFx(t)
@@ -314,15 +314,16 @@ func TestTAHuellaDistinta_RF09(t *testing.T) {
 		{"alreadyAuthenticated", dominio.ErrTAYaEmitido},
 		{"sin red", dominio.ErrWSAANoDisponible},
 	} {
-		t.Run(c.nombre+": usa el guardado", func(t *testing.T) {
-			f, viejo := preparar(t)
+		t.Run(c.nombre+": no usa el TA del certificado anterior", func(t *testing.T) {
+			f, _ := preparar(t)
 			f.WSAA.Err = c.falla
-			ta := f.obtener()
+			_, err := f.TA.ObtenerTA(f.Ctx, f.cuit, wsfe)
+			esperarError(t, err, c.falla)
 			if f.WSAA.Llamadas() != 2 {
 				t.Errorf("llamadas = %d; quiero 2 (intentó renovar)", f.WSAA.Llamadas())
 			}
-			if g, ok := f.guardado(); f.token(ta) != f.token(viejo) || !ok || g.Token != f.token(viejo) {
-				t.Errorf("token %q, guardado %+v; quiero el TA viejo intacto", f.token(ta), g)
+			if g, ok := f.guardado(); ok {
+				t.Errorf("quedó un TA guardado: %+v", g)
 			}
 		})
 	}

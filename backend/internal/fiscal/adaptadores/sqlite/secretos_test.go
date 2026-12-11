@@ -103,10 +103,10 @@ func leer(t *testing.T, e *fiscaltest.Entorno, cuit string) dominio.Credencial {
 // RNF-04: el TA va cifrado con su AAD, con el JSON de persistencia propio.
 func TestTACifradoConAAD_RNF04(t *testing.T) {
 	e := fiscaltest.Nuevo(t)
-	e.ConCertificado(fiscaltest.CuitA)
+	parA := e.ConCertificado(fiscaltest.CuitA)
 	e.ConCertificado(fiscaltest.CuitB)
 	ctx := t.Context()
-	ta := dominio.TAGuardado{Entorno: "homologacion", Huella: "abc123", Token: "TOKEN-secreto-uno", Sign: "SIGN-secreto-uno",
+	ta := dominio.TAGuardado{Entorno: "homologacion", Huella: parA.Huella, Token: "TOKEN-secreto-uno", Sign: "SIGN-secreto-uno",
 		Generado: fiscaltest.Ahora, Vence: fiscaltest.Ahora.Add(12 * time.Hour)}
 	if err := e.Base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		return e.Repo.GuardarTA(ctx, tx, fiscaltest.CuitA, "wsfe", ta, fiscaltest.Ahora)
