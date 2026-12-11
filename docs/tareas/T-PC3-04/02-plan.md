@@ -51,10 +51,10 @@ Cada pago con Transferencia, QR o Tarjeta crea su Factura C pendiente, por su mo
   - `VentaConfirmada` suma `politica` y `cuit_factura` en `cobro.go` y `cobro_parcial.go`. El repartidor publica `VentaFacturacionPedida {venta_id, politica, facturar_manual, cuit_factura}` en su `Aplicar`, en la misma tx que los derivados físicos y **sin ventana**, **solo si el evento trae `politica`**.
   - **Eventos viejos:** un `VentaConfirmada` sin `politica` (ya procesado, o pendiente al actualizar) no factura nunca. Lo mismo un abono de CC anterior a 0020: no publica nada y se imputa con `facturable=0`.
   - `ManejadorFacturacion` (fiscal, `SinTope`) arma todo en `Resultado.Aplicar`, en la tx que cierra el evento (CU-02 paso 1). Lee, aplica la Strategy, omite lo que ya tiene comprobante en **cualquier** estado (incluido `Descartado`, para no recrear tras T-PC3-08), inserta `PendienteCAE` y publica `ComprobanteEmisionPedida {comprobante_id}` por cada alta. Si se reentrega, encuentra las filas y no publica de nuevo. La red de datos son el índice `comprobante_fiscal_pago` y el nuevo de `C`.
-  - **PV faltante (dec. 6, desvío):** `punto_venta` es NOT NULL en 0019. Si a un CUIT del evento le falta el PV, el evento entero queda en `SeguirEn: 5 min` sin crear nada, todo o nada. Con PV y sin certificado se crea y espera al Emisor (ADR 0039 p. 7 y 11). El PV se lee en la misma tx del alta.
+  - **PV faltante (dec. 6, desvío):** `punto_venta` es NOT NULL en 0019. La creación es **por comprobante, no todo o nada**: se crean los de los CUIT con PV y el evento queda en `SeguirEn: 5 min` mientras falte alguno, con `Warn` en el log (sin secretos). Tras cargar el PV, la reentrega crea solo el faltante (los demás ya existen y se omiten). Con PV y sin certificado se crea y espera al Emisor (ADR 0039 p. 7 y 11). El PV se lee en la misma tx del alta. Nota para ADR 0040 y T-PC3-08: mientras espera no hay fila `PendienteCAE`, y la alerta de 24 h no lo ve.
 - **`C` (backend).** `PUT /api/caja/ticket/factura {facturar}` → `{ticket, cuits:[{cuit, razon_social}]}`. Rechaza con cobro abierto o tramo cobrado («Marcá la factura antes de cobrar.»). Encenderla sin ningún CUIT apto da el error «No hay un CUIT listo para facturar.». Sin auditoría: RN-21 no lo lista.
   - En `CobrarTicket`, con `facturar_manual` y parte efectivo/fiado mayor que 0, `cuit_factura` es obligatorio si hay varios CUIT aptos y automático si hay uno. Se valida en la tx (dec. 3). `confirmarIntegrado` no tiene efectivo, así que no lo usa. No hay columna nueva en `venta`: el CUIT viaja en el payload del outbox y queda en el comprobante.
-  - Con `C` y fiado, el CARGO nace `facturado=1` (dec. 4).
+  - Con `C` y fiado, el CARGO nace `facturado=1` (dec. 4). El selector de `C` ofrece solo CUIT con certificado y PV. Si el CUIT pierde el PV entre el cobro y el evento, el comprobante `C` espera (ver arriba) y, como `cuit_factura` vive solo en el payload, no se puede reasignar a otro CUIT: limitación para ADR 0040.
 - **`Alt+W` digital Manual (dec. 1).** En la misma tx de `CobrarCuentaCorriente`:
   - Valida que la cuenta esté activa y admita el medio. TARJETA pide marca, cuotas, lote y cupón (`UNIQUE` de 0007), **sin recargo**.
   - Guarda `PAGO` con `aprobado_manual=1` y sin vuelto, y audita `COBRO_DIGITAL_MANUAL` sin PIN, igual que en caja: hasta PC-4 el operador es el Dueño (RN-21, «PIN solo si es Cajero»).
@@ -66,6 +66,7 @@ Cada pago con Transferencia, QR o Tarjeta crea su Factura C pendiente, por su mo
   - Antes de imputar el abono nuevo, `regularizar` imputa en orden los remanentes de abonos anteriores (incluidos los anteriores a 0020) con `facturable=0`. Así RF-86 queda consistente y el abono nuevo cabe entero (ya se valida abono ≤ saldo).
   - `facturable=1` solo si el abono es digital y el CARGO tenía `facturado=0`. Lo imputado a SALDO_INICIAL o AJUSTE no se factura.
   - El cargo pasa a `facturado=1` cuando Σ imputaciones facturables = su monto. El trigger de 0007 ya permite 0→1.
+  - **Índice único del comprobante `C` (0020):** `UNIQUE(venta_id) WHERE tipo_cbte=11 AND pago_id IS NULL AND cobro_recibido_id IS NULL AND estado <> 'Descartado'`. Debe llevar el filtro de tipo: las NC de T-PC3-07 también tienen `pago_id` NULL y `venta_id`, y puede haber varias NC parciales sobre la misma venta con `C`.
   - Comprobante CC: `pago_id` del abono, `venta_id` NULL (el CHECK de 0019 lo admite) y monto = Σ facturable.
 - **Estados (7.4).** Solo el alta `[*] → PendienteCAE`. No se agregan estados ni transiciones. La venta no cambia de estado.
 - **Frontend.**
@@ -84,13 +85,13 @@ Cada pago con Transferencia, QR o Tarjeta crea su Factura C pendiente, por su mo
 | `TestFacturacion_CP07`, `_CP35`, `_QRCuitB` | integración | @PC-3 HU-08 (3 escenarios), RN-16, `CondicionIVAReceptorId`=5 | `fiscal/servicio/facturacion_test.go` |
 | `TestFacturacion_Reentrega` (2×, y tras `Descartado`) | integración | idempotencia del outbox | idem |
 | `TestFacturacion_EventoViejoNoFactura` | integración | eventos sin `politica` (procesados y pendientes) | idem + `pos/servicio/repartidor_test.go` |
-| `TestFacturacion_SinPVEspera` / `_SinCertCrea` | integración | dec. 6 | `facturacion_test.go` |
+| `TestFacturacion_PVParcial_CreaPorComprobante` / `_SinCertCrea` | integración | dec. 6 | `facturacion_test.go` |
 | `TestFacturacion_CobroRecibidoYaFacturado` | integración | RN-23.3 (defensa) | idem |
 | `TestImputarFIFO` (tabla) | tabla | RN-01, RF-86, parciales y saldo inicial | `contabilidad/dominio/imputacion_test.go` |
-| `TestCobroCC_CP47` (cargos $8.000, QR Manual $5.000) | integración | CP-47, RF-10 | `contabilidad/servicio/clientes_test.go` + `facturacion_test.go` |
+| `TestCobroCC_CP47` (cargos $3.000 + $5.000, QR Manual $5.000) | integración | CP-47, RF-10 | `contabilidad/servicio/clientes_test.go` + `facturacion_test.go` |
 | `TestCobroCC_AbonosViejosRegularizados` | integración | legado sin factura retroactiva | `clientes_test.go` |
 | `TestCobroCC_CargoConCNoSeRefactura` | integración | dec. 4 | idem |
-| `TestMigracion0020_*` | integración | solo agregado, sumas, `C` único por venta | `migrations/imputacion_cc_test.go` |
+| `TestMigracion0020_*` | integración | solo agregado, sumas, `C` único por venta, NC permitidas | `migrations/imputacion_cc_test.go` |
 | `TestAlternarFactura_*` | integración | `C`, estados, sin CUIT apto | `pos/servicio/factura_manual_test.go` |
 | `necesitaCuitFactura`, `alternar_factura` en mapa/ayuda | Vitest | RN-15, `H` | `lib/cobro.test.ts`, `teclado/*.test.ts` |
 | `facturacion.spec.ts`: `C` + mixto; botón; `Alt+W` QR Manual | Playwright | CP-07, CP-47, ADR 0028 | `frontend/e2e/` |
@@ -100,6 +101,7 @@ Cada pago con Transferencia, QR o Tarjeta crea su Factura C pendiente, por su mo
 - [Persona]: no aplica (homologación real en T-PC3-10).
 
 ## Decisiones
+- ADR 0040 (además): limitación de `cuit_factura` solo en el payload; espera por PV sin fila `PendienteCAE` (invisible a la alerta de 24 h, nota para T-PC3-08); **decisión explícita para revisión del Dueño real:** un cobro digital imputado a SALDO_INICIAL o AJUSTE+ no se factura (RN-01 literal «cargos»); y un cobro de `Alt+W` Manual que luego aparezca en Cobros recibidos (`ver_cobros`) puede duplicar la factura: la defensa («no facturar dos veces», vincular el cobro recibido) es **requisito obligatorio de T-PC3-11**, no de esta tarea.
 - ADR 0040: Strategy y clave; evento derivado del repartidor y marca `politica`; tratamiento de los eventos viejos; `C` con un comprobante aparte con `pago_id` NULL; CUIT de `C` en el payload; espera por falta de PV; imputación FIFO y `facturado`; `Alt+W` digital Manual sin recargo. Nota para T-PC3-07 (dec. 8): una devolución de una venta facturada no emite NC ni se bloquea.
 - Propuesta 0029: tabla `IMPUTACION_CC` en 7.2. El maestro no se edita.
 - Dependencias nuevas: ninguna. `CLAUDE.md`: una línea en Arquitectura (eventos de facturación, ADR 0040), regenerando los adaptadores.
@@ -141,6 +143,7 @@ Importes en centavos (`$13.000` = 1.300.000). ARCA y MP falsos, SQLite en `t.Tem
 | `TestNuevaPolitica_ClaveDesconocida` | idem | `"digitales"` ok; `"otra"` → error |
 | `TestImputarFIFO` | `contabilidad/dominio` | cargos 800.000 + 300.000 (orden `fecha_hora,id`), abono 500.000 → 1 imputación 500.000 al primero, `facturable`=1; saldo inicial y AJUSTE no son facturables; abono efectivo → `facturable`=0 |
 | `TestImputarFIFO_CargoPagadoEnParte` | idem | cargo 800.000: QR 500.000 → cargo sigue `facturado`=0 (restan 300.000); 2º QR 300.000 → imputa 300.000 facturable, cargo cubierto → `facturado`=1; no se factura dos veces los 800.000 |
+| `TestImputarFIFO_CP47` | idem | dos cargos 300.000 + 500.000 (suman 800.000), QR 500.000 → factura 500.000; 1er cargo `facturado`=1, 2º en 0 con 200.000 imputados facturables |
 | `TestImputarFIFO_CargoYaFacturado` | idem | cargo 800.000 con `facturado`=1 (nació con `C`), QR 500.000 → imputación `facturable`=0, comprobante no se crea |
 | `TestMarcarFactura_Estados` | `pos/dominio` | solo `EnCurso` sin tramos ni cobro abierto; con cobro abierto o tramo cobrado → error «Marcá la factura antes de cobrar.» |
 
@@ -150,15 +153,19 @@ Importes en centavos (`$13.000` = 1.300.000). ARCA y MP falsos, SQLite en `t.Tem
 | `TestFacturacion_CP07` / `_CP35` | `fiscal/servicio` | evento `VentaFacturacionPedida` → filas `comprobante_fiscal` en `PendienteCAE` (los mismos importes que arriba), 1 `ComprobanteEmisionPedida` por fila en la misma tx |
 | `TestFacturacion_QRCuitB` | idem | QR en cuenta CUIT B por el total → 1 factura del CUIT B, `condicion_iva_receptor`=5 |
 | `TestFacturacion_Reentrega_Idempotente` | idem | procesar el mismo evento 2×: sigue 1 fila por pago y 0 eventos nuevos; con la 1ª en `Descartado` tampoco se recrea |
-| `TestFacturacion_EventoViejoNoFactura` | idem + `pos/servicio/repartidor_test.go` | `VentaConfirmada` sin `politica` (ya procesado o pendiente) con pago QR 1.300.000 → 0 comprobantes y el repartidor no publica `VentaFacturacionPedida`; abono CC previo a 0020 → sin comprobante |
-| `TestFacturacion_SinPVEspera` | idem | CUIT sin PV → evento `SeguirEn` 5 min y 0 filas (todo o nada); con PV y sin certificado → se crea `PendienteCAE` |
+| `TestFacturacion_EventoViejoNoFactura` | idem + `pos/servicio/repartidor_test.go` | `VentaConfirmada` sin campo `politica` con pago QR 1.300.000 → 0 comprobantes y 0 eventos de facturación (el repartidor no publica `VentaFacturacionPedida`); abono CC previo a 0020 → sin comprobante |
+| `TestFacturacion_Reentrega_C` | idem | reentrega de `VentaFacturacionPedida` con `C` (comprobante `pago_id` NULL): 1 fila y 0 eventos nuevos |
+| `TestCobroCC_Reentrega` | idem | reentrega de `CobroCCFacturacionPedida`: 1 fila, mismo monto, sin reimputar |
+| `TestFacturacion_PVParcial_CreaPorComprobante` | idem | CP-35 con CUIT A con PV y B sin PV: se crea el de A, no el de B; el evento sigue esperando (`SeguirEn` 5 min) con `Warn` sin secretos; tras cargar el PV, la reentrega crea el de B una sola vez y no duplica el de A |
+| `TestFacturacion_SinCertCrea` | idem | con PV y sin certificado → se crea `PendienteCAE` |
+| `TestFacturacion_FiadoC_CuitPierdePV` | idem | cargo de fiado con `C` (nace `facturado`=1); el CUIT pierde el PV entre cobro y evento → el comprobante `C` no se crea, el evento espera y no se reasigna a otro CUIT (queda documentado el resultado y la limitación) |
 | `TestCobrarTicket_CuitFactura` | `pos/servicio` | `C` + efectivo con 2 CUIT aptos sin `cuit_factura` → error; con 1 CUIT apto → automático; cargo de fiado con `C` nace `facturado`=1 |
 | `TestAlternarFactura_*` | `pos/servicio` | enciende/apaga en `EnCurso`; sin CUIT apto → «No hay un CUIT listo para facturar.»; sin auditoría |
-| `TestCobroCC_CP47` | `contabilidad/servicio` + `fiscal/servicio` | cliente con cargos 800.000, `Alt+W` QR Manual 500.000: `PAGO` `aprobado_manual`=1, imputación 500.000 facturable, comprobante 500.000 con el CUIT de la cuenta, `pago_id` del abono, `venta_id` NULL; `COBRO_DIGITAL_MANUAL` auditado |
+| `TestCobroCC_CP47` | `contabilidad/servicio` + `fiscal/servicio` | cliente con cargos 300.000 + 500.000, `Alt+W` QR Manual 500.000: `PAGO` `aprobado_manual`=1, imputaciones facturables 300.000 y 200.000, 1er cargo `facturado`=1 y 2º en 0, comprobante 500.000 con el CUIT de la cuenta, `pago_id` del abono, `venta_id` NULL; `COBRO_DIGITAL_MANUAL` auditado |
 | `TestCobroCC_Efectivo_NoFactura` | idem | `Alt+W` efectivo 500.000 → imputa, sin evento ni comprobante |
 | `TestCobroCC_TarjetaManual` | idem | exige marca, cuotas, lote y cupón; `UNIQUE(cuenta,lote,cupón)` repetido → rechaza; sin recargo (monto = 500.000) |
 | `TestCobroCC_AbonosViejosRegularizados` | idem | abono anterior a 0020 con remanente se imputa antes, `facturable`=0 |
-| `TestMigracion0020_*` | `migrations` | `imputacion_cc` sin UPDATE/DELETE/REPLACE; Σ por deuda ≤ monto y Σ por abono ≤ |monto|; `facturable`=1 solo PAGO→CARGO; un comprobante `C` por venta (`pago_id` NULL) |
+| `TestMigracion0020_*` | `migrations` | `imputacion_cc` sin UPDATE/DELETE/REPLACE; Σ por deuda ≤ monto y Σ por abono ≤ |monto|; `facturable`=1 solo PAGO→CARGO; un comprobante `C` por venta (`tipo_cbte=11`, `pago_id` y `cobro_recibido_id` NULL, no descartado); `TestMigracion0020_PermiteNC`: una NC (tipo 13) y dos NC parciales con `venta_id` y `pago_id` NULL sobre la misma venta con `C` se insertan sin error |
 
 ### Tanda 3 — pantalla
 | Prueba | Archivo | Comprueba |
@@ -166,7 +173,7 @@ Importes en centavos (`$13.000` = 1.300.000). ARCA y MP falsos, SQLite en `t.Tem
 | Vitest `alternar_factura` | `teclado/{mapa,caja,acciones}.test.ts` | `C` habilitada en Escaneo; letra ignorada en Búsqueda y Modal (RN-15); `H` ya no dice «Desde PC-3» |
 | Vitest `necesitaCuitFactura` | `lib/cobro.test.ts` | true solo con `C` + parte efectivo/fiado > 0 + más de 1 CUIT apto |
 | Vitest `ModalCobroCC`/`clientesApi` | `lib/clientesApi.test.ts` | el pedido manda `medio`, `cuenta_cobro_id` y tarjeta; por defecto EFECTIVO |
-| Playwright `facturacion.spec.ts` | `frontend/e2e/` | (1) `C` y botón «Ticket / Factura» alternan la marca «Factura»; mixto 7.000 efectivo + 13.000 transferencia → factura por 13.000 (CP-07); (2) `Alt+W` con QR Manual 5.000 sobre deuda 8.000 (CP-47) |
+| Playwright `facturacion.spec.ts` | `frontend/e2e/` | (1) `C` y botón «Ticket / Factura» alternan la marca «Factura»; mixto 7.000 efectivo + 13.000 transferencia → factura por 13.000 (CP-07); (2) `Alt+W` con QR Manual 5.000 sobre dos cargos 3.000 + 5.000 (CP-47): factura por 5.000 |
 
 ### Rojo esperado en F3
 Fallan por función/tabla inexistente (`NuevaPolitica`, `imputacion_cc`, `AlternarFactura`) o por aserción; con stubs mínimos que compilen. Anotarlo en `03-implementacion.md`.

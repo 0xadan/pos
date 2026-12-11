@@ -2,9 +2,9 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F2 — `02-plan.md` escrito (arquitecto + plan de pruebas de qa); Parada 1 en curso (Dueño delegado + abogado del diablo) |
-| Próximo paso | Parada 1: consultar al Dueño delegado y al abogado del diablo (fable) sobre `02-plan.md`; aplicar CAMBIOS (máx. 2 vueltas) y, aprobado, F3 (qa escribe pruebas ejecutables primero, luego dev-backend/dev-frontend). Desvíos a juzgar: dec. 6 (sin PV el evento espera), dec. 2 ("cubierto entero"), evento nuevo `VentaFacturacionPedida`; QA pide definir qué evento/pago usa la prueba de eventos viejos |
-| Plan aprobado | no |
+| Fase actual | F2 cerrada — Parada 1 APROBADA por el Dueño delegado (2.ª consulta); próximo F3 |
+| Próximo paso | F3: qa-pruebas escribe las pruebas ejecutables de la sección «Plan de pruebas» (deben fallar), luego dev-backend (migración 0020, fiscal `ManejadorFacturacion`, `VentaFacturacionPedida`, `CobroCCFacturacionPedida`, imputación FIFO, Alt+W Manual, `PUT /api/caja/ticket/factura`) y dev-frontend (botón «Ticket / Factura», tecla C habilitada en ayuda H, selector de CUIT). Observaciones del delegado: actualizar el encabezado «borrador v1» de 02-plan.md; `TestFacturacion_FiadoC_CuitPierdePV` con valores exactos (0 filas C, evento en espera, cargo facturado=1). F4: revisor-alcance, verificador, fiscal, datos, pagos, dinero, caja, pruebas (riesgo alto), seguridad |
+| Plan aprobado | sí (Dueño delegado, 2.ª consulta, 2026-12-11) |
 | Commit base | eb173e746bf5c29207b7c8d867e92b5189ea0435 |
 | Etapa | PC-3 |
 | Rama | tarea/T-PC3-04 |
@@ -34,3 +34,4 @@
 | 2026-12-11 | Claude Code (autónomo) | F1 | `01-analisis.md` escrito (73 líneas); 3 preguntas que bloquean planificar, para el Dueño delegado |
 | 2026-12-11 | Claude Code (autónomo) | F1 | Dueño delegado (fable) resolvió las 8 preguntas (ver Decisiones). Próximo: F2 |
 | 2026-12-11 | Claude Code (autónomo) | F2 | arquitecto → `02-plan.md` (ADR 0040, propuesta 0029, migración 0020); qa-pruebas → sección Plan de pruebas. Parada 1 lanzada |
+| 2026-12-11 | Claude Code (autónomo) | Parada 1 | 1.ª consulta: delegado CAMBIOS (3) + abogado del diablo CAMBIOS (5 puntos: PV por comprobante, índice de C con WHERE para NC, fiado C sin PV, saldo inicial sin facturar, doble factura Alt+W Manual→T-PC3-11). Plan corregido; 2.ª consulta: APROBADO |

@@ -15,3 +15,6 @@ El alcance está congelado desde el 2026-12-11 (decisión del Dueño): hasta que
 | 2026-12-11 | Textos: transferencia pasada a Manual dice «El cobro se canceló.»; aviso rojo de cobro «pasado a mano» tapa el título del tramo y usa jerga; escanear con pago parcial no da mensaje; tras reiniciar con un QR abierto no hay aviso | cajero PC-2 | Detalle en `CAJERO-PC-2.md` |
 | 2026-12-11 | Cobros recibidos: acción para pasar un cobro a «A revisar / A facturar / No es venta» desde la pantalla; distinguir candidatas de igual monto | cajero PC-2 | Probablemente T-PC3-11 |
 | 2026-12-11 | Rendimiento PC-2 I1/I2: índices parciales para `pagosPendientes` (11 ms con 20.000 pagos) y `cobrosSinVinculo` (9,9 ms con 10.000; también corre al cerrar una venta con transferencia manual). Condición: medir ambas en el HDD del local con `synchronous=FULL` en la validación final; si I2 pasa de 10 ms, migración antes de instalar | revisor-rendimiento PC-2 (Dueño delegado: diferido) | Ver `docs/tareas/RENDIMIENTO-PC-2.md` |
+
+## Requisito para T-PC3-11 (anotado en T-PC3-04)
+- Un cobro de `Alt+W` registrado en Manual (Transferencia/QR/Tarjeta) ya genera su Factura C en T-PC3-04. Si ese mismo ingreso aparece luego en Cobros recibidos (cuenta con `ver_cobros`), T-PC3-11 **debe** vincularlo al pago y no facturarlo de nuevo (RN-23, RN-04). Sin esa defensa hay doble factura.

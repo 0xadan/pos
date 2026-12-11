@@ -67,8 +67,9 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 - Nota: `Límite` del archivo es T-PC3-10 y manda sobre el T-PC3-11 del lanzador (paso 0.2). No correr e2e mientras haya servidores ajenos en 7171/7272.
 
 ## Iteración en curso: T-PC3-04 (2026-12-11)
-- Rama `tarea/T-PC3-04` creada desde `main` (base `eb173e7`). F1 HECHA: `01-analisis.md` escrito. Las 8 preguntas ya las resolvió el Dueño delegado (ver ESTADO.md → Decisiones).
-- Sigue (próxima iteración): F2 (arquitecto + qa-pruebas → `02-plan.md`), Parada 1 con Dueño delegado (fable) + abogado del diablo (riesgo alto), y luego F3–F7. Retomar con el flujo `retomar` desde `docs/tareas/T-PC3-04/ESTADO.md`.
+- Rama `tarea/T-PC3-04` (base `eb173e7`). F1 y F2 HECHAS; Parada 1 APROBADA por el Dueño delegado en la 2.ª consulta (abogado del diablo aplicado). `02-plan.md` incluye el plan de pruebas.
+- Sigue (próxima iteración): F3 (qa escribe pruebas ejecutables primero, luego dev-backend y dev-frontend), F4 con revisores, F5 verificador, F6 documentador (ADR 0040, propuesta 0029, CHANGELOG, ayuda H), F7 cierre con el Dueño delegado y merge. Retomar con `retomar` desde `docs/tareas/T-PC3-04/ESTADO.md`.
+- Para revisar al cerrar: (i) cobro digital imputado a SALDO_INICIAL/AJUSTE+ no se factura (RN-01 literal) — decisión del Dueño real; (ii) la defensa contra doble factura de `Alt+W` Manual con `ver_cobros` es requisito obligatorio de T-PC3-11 (anotado en `docs/ideas.md`).
 
 ## Resumen
 - (se completa al terminar el loop)
