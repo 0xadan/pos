@@ -48,7 +48,7 @@ func (r *Repartidor) Manejar(_ context.Context, ev outbox.Evento) (outbox.Result
 	if p.Politica != "" {
 		derivados = append(derivados, func(ctx context.Context, tx db.Ejecutor) error {
 			_, err := r.pub.Publicar(ctx, tx, EventoVentaFacturacionPedida, payloadFacturacionPedida{
-				VentaID: p.VentaID, Politica: p.Politica, FacturarManual: p.FacturarManual, CuitFactura: p.CuitFactura,
+				VentaID: p.VentaID, Politica: p.Politica, FacturarManual: p.FacturarManual, CuitFactura: p.CuitFactura, TopeCentavos: p.TopeCentavos,
 			})
 			return err
 		})

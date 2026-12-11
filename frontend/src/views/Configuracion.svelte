@@ -8,6 +8,7 @@
   import ConexionMP from '../components/configuracion/ConexionMP.svelte'
   import ConfigCobrosRecibidos from '../components/configuracion/ConfigCobrosRecibidos.svelte'
   import CuentasCobro from '../components/configuracion/CuentasCobro.svelte'
+  import RubrosCuit from '../components/configuracion/RubrosCuit.svelte'
   import DatosFiscalesCuit from '../components/configuracion/DatosFiscalesCuit.svelte'
   import Cuits from '../components/configuracion/Cuits.svelte'
   import Flags from '../components/configuracion/Flags.svelte'
@@ -48,6 +49,7 @@
   let fiscal = $state<ListaFiscal>({ entorno: '', cuits: [] })
   // Diálogo de datos fiscales: también fuera del fondo inerte.
   let enFiscal = $state<{ cuit: string; origen: HTMLElement } | null>(null)
+  let enRubros = $state<{ cuit: string; origen: HTMLElement } | null>(null)
   const cuitFiscal = $derived(fiscal.cuits.find((c) => c.cuit === enFiscal?.cuit))
   let errorGeneral = $state('')
   let avisoLector = $state('')
@@ -96,6 +98,18 @@
   function abrirFiscal(cuit: string, origen: HTMLElement): void {
     avisoLector = ''
     enFiscal = { cuit, origen }
+  }
+
+  function abrirRubros(cuit: string, origen: HTMLElement): void {
+    avisoLector = ''
+    enRubros = { cuit, origen }
+  }
+
+  async function cerrarRubros(): Promise<void> {
+    const origen = enRubros?.origen
+    enRubros = null
+    await tick()
+    origen?.focus()
   }
 
   async function cerrarFiscal(): Promise<void> {
@@ -172,7 +186,7 @@
       <Comercio comercio={config.comercio} guardar={guardarSeccion} />
       <Impresora impresora={config.impresora} guardar={guardarSeccion} />
       <Genericos {cliente} categorias={() => productosApi.listarCategorias()} {pedirPin} />
-      <Cuits {admin} {cuits} recargar={recargarCuentas} {pedirPin} fiscal={fiscal.cuits} {abrirFiscal} />
+      <Cuits {admin} {cuits} recargar={recargarCuentas} {pedirPin} fiscal={fiscal.cuits} {abrirFiscal} {abrirRubros} />
       <CuentasCobro {admin} {cuentas} {cuits} recargar={recargarCuentas} {pedirPin} {mp} {abrirMP} {cobrosApi} />
       {#if config.cobros_recibidos}
         <ConfigCobrosRecibidos cobrosRecibidos={config.cobros_recibidos} guardar={guardarSeccion} />
@@ -197,6 +211,19 @@
 {#if cuentaMP}
   <div inert={pedido !== null}>
     <ConexionMP {mp} cuenta={cuentaMP} recargar={recargarCuentas} {pedirPin} aviso={pedido === null ? avisoLector : ''} onCerrar={() => void cerrarMP()} />
+  </div>
+{/if}
+
+{#if enRubros}
+  <div inert={pedido !== null}>
+    <RubrosCuit
+      fiscal={fiscalApi}
+      cuit={enRubros.cuit}
+      rubros={() => productosApi.listarRubros(false)}
+      {pedirPin}
+      aviso={pedido === null ? avisoLector : ''}
+      onCerrar={() => void cerrarRubros()}
+    />
   </div>
 {/if}
 

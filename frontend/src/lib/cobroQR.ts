@@ -2,6 +2,7 @@
 // (RF-08, RN-03, RF-77, CP-05, CP-36; decisiones 6, D1 y D6). El backend es la
 // fuente de verdad: acá solo se decide qué mostrar. T-PC2-03.
 import type { Api } from './api'
+import { receptorAJSON, type ReceptorCobro } from './cobro'
 import type { CuentaCobro } from './cuentasApi'
 import { formatearPantalla } from './dinero'
 import type { MensajeWS } from './ws'
@@ -64,6 +65,8 @@ export interface PedidoQR {
   cuentaCobroId: number
   montoCentavos: number
   imprimir: boolean | null
+  receptor?: ReceptorCobro
+  rubrosConfirmados?: number[]
 }
 
 export interface PedidoPoint {
@@ -72,6 +75,8 @@ export interface PedidoPoint {
   cuotas: number
   recargoPb: number
   imprimir: boolean | null
+  receptor?: ReceptorCobro
+  rubrosConfirmados?: number[]
 }
 
 export interface LecturaQR {
@@ -87,6 +92,13 @@ export interface EstadoQR {
   cobro: CobroQR | null
   pagados: PagoSinCobrar[]
   sinVenta: PagoSinVenta[]
+}
+
+function camposFiscales(p: { receptor?: ReceptorCobro; rubrosConfirmados?: number[] }): Objeto {
+  return {
+    ...(p.receptor === undefined ? {} : { receptor: receptorAJSON(p.receptor) }),
+    ...(p.rubrosConfirmados !== undefined && p.rubrosConfirmados.length > 0 ? { rubros_confirmados: p.rubrosConfirmados } : {}),
+  }
 }
 
 const RUTA = '/api/caja/ticket/cobro-qr'
@@ -186,6 +198,7 @@ export function crearClienteCobroQR(api: Api) {
         cuenta_cobro_id: p.cuentaCobroId,
         monto_centavos: p.montoCentavos,
         ...(p.imprimir === null ? {} : { imprimir: p.imprimir }),
+        ...camposFiscales(p),
       })
     },
     iniciarTransferencia(p: PedidoQR): Promise<CobroQR> {
@@ -193,6 +206,7 @@ export function crearClienteCobroQR(api: Api) {
         cuenta_cobro_id: p.cuentaCobroId,
         monto_centavos: p.montoCentavos,
         ...(p.imprimir === null ? {} : { imprimir: p.imprimir }),
+        ...camposFiscales(p),
       })
     },
     iniciarCobroPoint(p: PedidoPoint): Promise<CobroQR> {
@@ -202,6 +216,7 @@ export function crearClienteCobroQR(api: Api) {
         cuotas: p.cuotas,
         recargo_pb: p.recargoPb,
         ...(p.imprimir === null ? {} : { imprimir: p.imprimir }),
+        ...camposFiscales(p),
       })
     },
     confirmarTransferencia: (pagoId: number) => operar(`${RUTA_TRANSFERENCIA}/confirmar`, { pago_id: pagoId }),

@@ -33,6 +33,7 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 - **T-PC3-02 — riesgo alto.** Plan y cierre aprobados por el Dueño delegado. Revisar: ADR 0038 (cliente WSFEv1: incierto por defecto, R siempre rechazo, 600 no borra el TA y 601 no invalida); Id de condición IVA 5/6 y código 10245 del falso sin verificar (T-PC3-10); CP-23 real contra homologación pendiente en T-PC3-10. Menores diferidos a T-PC3-03: `ConWSFE` sin cablear, texto de ARCA en `RechazoARCA.Error()`, `http.Client` por llamada, XML en rechazo/incierto. La skill `arca-wsfev1` aún dice que Go no firma CMS (contradice ADR 0037): corregir aparte.
 - **T-PC3-03 — riesgo alto.** Plan (2.ª consulta, abogado del diablo: 8 puntos) y cierre aprobados por el Dueño delegado. Revisar: (1) **PENDIENTE TUYO:** cómo se destraba una serie bloqueada por `CONFLICTO_CAE`/`PV_CAMBIADO` o por un incierto eterno (nada la libera hoy; propuesta en T-PC3-08); (2) usé la transición `PendienteCAE→RechazadaARCA` (ya en 7.4) en vez de una columna nueva; (3) usá un punto de venta exclusivo del POS, distinto del de la web de ARCA, o la numeración choca (avisar en T-PC3-10); (4) la migración 0019 se editó antes de mergear (el guardarraíl dio falso positivo; nunca estuvo en main); (5) cambio en `shared/outbox`: `Resultado.Cierre` para dejar un código fijo en `ultimo_error`; (6) sin certificado/CUIT/PV el evento reintenta cada 10 min sin tope. Menores en `04-revision.md` y ADR 0039.
 - **T-PC3-04 — riesgo alto.** Plan y cierre aprobados por el Dueño delegado. Revisar (Dueño real): propuesta 0029 (`IMPUTACION_CC`); si un cobro digital imputado a SALDO_INICIAL/AJUSTE se factura (hoy no, ADR 0040 pto. 7); si una venta vaciada debe apagar la `C`; PIN de `Alt+W` Manual para Cajero queda en PC-4. T-PC3-07 debe emitir NC o bloquear la devolución de venta facturada; T-PC3-11 debe vincular el cobro para no facturar dos veces.
+- **T-PC3-05 — Alt+W (decisión tuya):** el cobro de cuenta `Alt+W` no valida rubros ni pide DNI desde el tope; sigue facturando a 99/0/5 (ADR 0041, fuera de alcance). Un cobro de cuenta igual o superior al tope saldría sin identificar. Decidir tarea o aceptar el riesgo.
 - **Fuera de la tarea:** `TestServicio_PollerCobros_IntervaloYDespertar` (`pagos/servicio`) da carrera de datos con `go test -race`; ya pasaba antes de T-PC2-07. `make test` no usa `-race`. Queda para el cierre de PC-2.
 
 ## Bitácora
@@ -69,7 +70,7 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 - Nota: `Límite` del archivo es T-PC3-10 y manda sobre el T-PC3-11 del lanzador (paso 0.2). No correr e2e mientras haya servidores ajenos en 7171/7272.
 
 ## Iteración en curso
-- Ninguna. T-PC3-04 cerrada y mergeada (`8761d0b`). Sigue: T-PC3-05 (primera no tildada del plan, respetando el límite).
+- T-PC3-05 en curso en `tarea/T-PC3-05`: plan aprobado; F3 y F4 (2 rondas) hechas y commiteadas (`17f69c7`); F5 verificador lanzado (escribe `05-verificacion.md`; si no existe, relanzarlo). Sigue F6 (ADR 0041 con M1/M2/F3 de la revisión, propuesta 0030, CLAUDE.md Red, CHANGELOG, `06-cierre.md`) y F7 con el Dueño delegado. Ver `ESTADO.md` de la tarea.
 
 ## Resumen
 - (se completa al terminar el loop)

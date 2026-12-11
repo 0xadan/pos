@@ -81,12 +81,13 @@ func (m *ManejadorFacturacion) Manejar(ctx context.Context, ev outbox.Evento) (o
 			Politica       string `json:"politica"`
 			FacturarManual bool   `json:"facturar_manual"`
 			CuitFactura    string `json:"cuit_factura"`
+			TopeCentavos   *int64 `json:"tope_centavos"`
 		}
 		if err := json.Unmarshal(ev.Payload, &p); err != nil || p.VentaID <= 0 || p.Politica == "" {
 			return outbox.Resultado{}, nil
 		}
 		calcular = func(ctx context.Context, q db.Ejecutor) (plan, error) {
-			return m.planVenta(ctx, q, p.VentaID, p.FacturarManual, p.CuitFactura)
+			return m.planVenta(ctx, q, p.VentaID, p.FacturarManual, p.CuitFactura, p.TopeCentavos)
 		}
 	case EventoCobroCCFacturacionPedida:
 		var p struct {
@@ -135,7 +136,7 @@ func (m *ManejadorFacturacion) Manejar(ctx context.Context, ev outbox.Evento) (o
 }
 
 // planVenta lee los pagos de la venta, aplica la política y descarta lo que ya tiene comprobante (en cualquier estado).
-func (m *ManejadorFacturacion) planVenta(ctx context.Context, q db.Ejecutor, ventaID int64, manual bool, cuitFactura string) (plan, error) {
+func (m *ManejadorFacturacion) planVenta(ctx context.Context, q db.Ejecutor, ventaID int64, manual bool, cuitFactura string, tope *int64) (plan, error) {
 	filas, err := q.QueryContext(ctx, `SELECT p.id, p.medio, p.monto_centavos, COALESCE(cc.cuit, ''),
 			EXISTS (SELECT 1 FROM cobro_recibido cr JOIN comprobante_fiscal cf ON cf.cobro_recibido_id = cr.id
 				WHERE cr.pago_id = p.id AND cf.estado <> 'Descartado')
@@ -144,7 +145,7 @@ func (m *ManejadorFacturacion) planVenta(ctx context.Context, q db.Ejecutor, ven
 	if err != nil {
 		return plan{}, fmt.Errorf("fiscal: leer pagos de la venta: %w", err)
 	}
-	venta := dominio.VentaAFacturar{VentaID: ventaID, FacturarManual: manual, CuitFactura: cuitFactura}
+	venta := dominio.VentaAFacturar{VentaID: ventaID, FacturarManual: manual, CuitFactura: cuitFactura, TopeCentavos: tope}
 	for filas.Next() {
 		var pg dominio.PagoAFacturar
 		var monto int64
@@ -161,6 +162,16 @@ func (m *ManejadorFacturacion) planVenta(ctx context.Context, q db.Ejecutor, ven
 		return plan{}, err
 	}
 	filas.Close()
+	// El receptor de la venta (migración 0021) se copia a cada comprobante al crearlo; el documento nunca va al log.
+	var tipo, cond sql.NullInt64
+	var nro sql.NullString
+	if err := q.QueryRowContext(ctx, `SELECT receptor_doc_tipo, receptor_doc_nro, receptor_condicion_iva FROM venta WHERE id = ?`,
+		ventaID).Scan(&tipo, &nro, &cond); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return plan{}, fmt.Errorf("fiscal: leer el receptor de la venta: %w", err)
+	}
+	if tipo.Valid && nro.Valid && cond.Valid {
+		venta.Receptor = &dominio.Receptor{DocTipo: int(tipo.Int64), DocNro: nro.String, CondicionIVA: int(cond.Int64)}
+	}
 	return m.armar(ctx, q, m.pol.Decidir(venta), false)
 }
 

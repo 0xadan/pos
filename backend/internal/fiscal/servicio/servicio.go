@@ -41,6 +41,7 @@ type Servicio struct {
 	reloj reloj.Reloj
 	aud   *auditoria.Servicio
 	ta    *ProveedorTA
+	cond  *Condiciones
 }
 
 // Acciones es el catálogo de auditoría del módulo (CONFIGURACION_CAMBIADA).

@@ -33,9 +33,16 @@ type Emisor struct {
 	repo  RepoComprobantes
 	cli   *ClienteWSFE
 	reloj reloj.Reloj
+	cond  *Condiciones // T-PC3-05: refresco diario de condiciones IVA tras emitir (nil = sin refresco)
 
 	mu       sync.Mutex
 	candados map[dominio.Serie]*sync.Mutex
+}
+
+// ConCondiciones activa el refresco de condiciones IVA, que se dispara sin bloquear tras emitir (dec. 8).
+func (e *Emisor) ConCondiciones(c *Condiciones) *Emisor {
+	e.cond = c
+	return e
 }
 
 // NuevoEmisor arma el emisor.
@@ -214,9 +221,13 @@ func (e *Emisor) facturar(ctx context.Context, c dominio.Comprobante, cae, vto, 
 		return fmt.Errorf("fiscal: vencimiento del CAE inválido: %w", dominio.ErrResultadoIncierto)
 	}
 	vto = vto[:4] + "-" + vto[4:6] + "-" + vto[6:]
-	return e.escribir(ctx, func(tx db.Ejecutor, ahora time.Time) error {
+	err := e.escribir(ctx, func(tx db.Ejecutor, ahora time.Time) error {
 		return e.repo.MarcarFacturada(ctx, tx, c.ID, cae, vto, req, resp, ahora)
 	})
+	if err == nil {
+		e.cond.Disparar(c.CUIT) // sin bloquear y fuera de la cola de la serie
+	}
+	return err
 }
 
 // conflicto: ARCA tiene ese número con otro contenido. Queda PendienteCAE con su número y la serie

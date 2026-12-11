@@ -24,6 +24,8 @@ type payloadFacturacionPedida struct {
 	Politica       string `json:"politica"`
 	FacturarManual bool   `json:"facturar_manual"`
 	CuitFactura    string `json:"cuit_factura,omitempty"`
+	// TopeCentavos: tope de RN-09 congelado en la venta (T-PC3-05, dec. 12); ausente = evento viejo.
+	TopeCentavos *int64 `json:"tope_centavos,omitempty"`
 }
 
 // payloadCajon es CajonAperturaPedida.

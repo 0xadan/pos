@@ -29,3 +29,21 @@ func (a *Adaptador) CuitsParaFacturar(ctx context.Context, q db.Ejecutor) ([]ser
 	}
 	return out, nil
 }
+
+// RubrosHabilitados delega en fiscal/servicio; vacío = el CUIT factura todo (RF-54, dec. 2).
+func (a *Adaptador) RubrosHabilitados(ctx context.Context, q db.Ejecutor, cuit string) ([]int64, error) {
+	return a.svc.RubrosHabilitados(ctx, q, cuit)
+}
+
+// CondicionesIVA devuelve los Id de la caché persistida o el respaldo {1, 4, 5, 6}. No consulta a ARCA (dec. 8).
+func (a *Adaptador) CondicionesIVA(ctx context.Context, q db.Ejecutor) ([]int, error) {
+	cs, err := a.svc.CondicionesIVA(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]int, 0, len(cs))
+	for _, c := range cs {
+		out = append(out, c.ID)
+	}
+	return out, nil
+}

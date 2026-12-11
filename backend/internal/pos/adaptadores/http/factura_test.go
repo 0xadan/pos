@@ -148,3 +148,10 @@ func TestHTTP_AlternarFactura_ConCobroAbierto(t *testing.T) {
 		t.Errorf("con cobro abierto = %d %s; quiero 409 factura_tras_cobro", st, b)
 	}
 }
+
+// T-PC3-05: sin rubros cargados el CUIT factura todo y sin caché rige el respaldo.
+func (cuitsFalsos) RubrosHabilitados(context.Context, db.Ejecutor, string) ([]int64, error) {
+	return nil, nil
+}
+
+func (cuitsFalsos) CondicionesIVA(context.Context, db.Ejecutor) ([]int, error) { return nil, nil }

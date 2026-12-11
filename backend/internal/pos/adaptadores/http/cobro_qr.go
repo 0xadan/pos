@@ -3,6 +3,7 @@ package http
 import (
 	"context"
 	"net/http"
+	"slices"
 
 	"pos/backend/internal/pos/dominio"
 	"pos/backend/internal/pos/servicio"
@@ -14,14 +15,27 @@ type cobroQREntrada struct {
 	CuentaCobroID int64 `json:"cuenta_cobro_id"`
 	MontoCentavos int64 `json:"monto_centavos"`
 	Imprimir      *bool `json:"imprimir"`
+	// Receptor y confirmación de rubro: validación al abrir el cobro (T-PC3-05). RubrosConfirmados lleva ids de cuenta
+	// (vale la que se abre); ConfirmoRubro es el booleano anterior y vale solo para esta cuenta.
+	Receptor          *receptorEntrada `json:"receptor"`
+	ConfirmoRubro     bool             `json:"confirmo_rubro"`
+	RubrosConfirmados []int64          `json:"rubros_confirmados"`
 }
 
 type cobroPointEntrada struct {
-	CuentaCobroID int64 `json:"cuenta_cobro_id"`
-	MontoCentavos int64 `json:"monto_centavos"`
-	Cuotas        int   `json:"cuotas"`
-	RecargoPB     int64 `json:"recargo_pb"`
-	Imprimir      *bool `json:"imprimir"`
+	CuentaCobroID     int64            `json:"cuenta_cobro_id"`
+	MontoCentavos     int64            `json:"monto_centavos"`
+	Cuotas            int              `json:"cuotas"`
+	RecargoPB         int64            `json:"recargo_pb"`
+	Imprimir          *bool            `json:"imprimir"`
+	Receptor          *receptorEntrada `json:"receptor"`
+	ConfirmoRubro     bool             `json:"confirmo_rubro"`
+	RubrosConfirmados []int64          `json:"rubros_confirmados"`
+}
+
+// confirmaCuenta dice si el cajero confirmó el rubro de esta cuenta (lista nueva o booleano anterior).
+func confirmaCuenta(legado bool, ids []int64, cuenta int64) bool {
+	return legado || slices.Contains(ids, cuenta)
 }
 
 type respuestaCobroQR struct {
@@ -103,7 +117,8 @@ func (m *manejador) iniciarCobroQR(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, err := m.svc.IniciarCobroQR(context.WithoutCancel(r.Context()), servicio.PedidoCobroQR{
-		CuentaCobroID: e.CuentaCobroID, MontoCentavos: dinero.Centavos(e.MontoCentavos), Imprimir: e.Imprimir})
+		CuentaCobroID: e.CuentaCobroID, MontoCentavos: dinero.Centavos(e.MontoCentavos), Imprimir: e.Imprimir,
+		Receptor: e.Receptor.aPedido(), ConfirmoRubro: confirmaCuenta(e.ConfirmoRubro, e.RubrosConfirmados, e.CuentaCobroID)})
 	m.responderCobroQR(w, r, &c, err)
 }
 
@@ -122,7 +137,8 @@ func (m *manejador) iniciarCobroTransferencia(w http.ResponseWriter, r *http.Req
 		return
 	}
 	c, err := m.svc.IniciarCobroTransferencia(context.WithoutCancel(r.Context()), servicio.PedidoCobroTransferencia{
-		CuentaCobroID: e.CuentaCobroID, MontoCentavos: dinero.Centavos(e.MontoCentavos), Imprimir: e.Imprimir})
+		CuentaCobroID: e.CuentaCobroID, MontoCentavos: dinero.Centavos(e.MontoCentavos), Imprimir: e.Imprimir,
+		Receptor: e.Receptor.aPedido(), ConfirmoRubro: confirmaCuenta(e.ConfirmoRubro, e.RubrosConfirmados, e.CuentaCobroID)})
 	m.responderCobroQR(w, r, &c, err)
 }
 
@@ -152,6 +168,8 @@ func (m *manejador) iniciarCobroPoint(w http.ResponseWriter, r *http.Request) {
 		Cuotas:        e.Cuotas,
 		RecargoPB:     dinero.PuntosBasicos(e.RecargoPB),
 		Imprimir:      e.Imprimir,
+		Receptor:      e.Receptor.aPedido(),
+		ConfirmoRubro: confirmaCuenta(e.ConfirmoRubro, e.RubrosConfirmados, e.CuentaCobroID),
 	})
 	m.responderCobroQR(w, r, &c, err)
 }

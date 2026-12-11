@@ -69,6 +69,7 @@ var (
 	ErrClienteRequerido    = &Error{CodigoClienteRequerido, "Elegí un cliente antes de cobrar con fiado."}
 	ErrTicketModificado    = &Error{CodigoTicketModificado, "El ticket cambió mientras autorizabas. Revisá el total y cobrá de nuevo."}
 	ErrSinTicketReimprimir = &Error{CodigoSinTicket, "No hay ticket para reimprimir."}
+	ErrSinTicketCobro      = &Error{CodigoSinTicket, "No hay un ticket abierto."}
 	ErrVentaNoReimprimible = &Error{"venta_no_reimprimible", "Esa venta no tiene ticket para reimprimir."}
 	ErrCuponRepetido       = &Error{"cupon_repetido", "Ese cupón ya se cargó en ese lote y cuenta."}
 )

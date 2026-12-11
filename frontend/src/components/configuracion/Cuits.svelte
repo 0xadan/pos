@@ -13,6 +13,7 @@
     pedirPin,
     fiscal = [],
     abrirFiscal,
+    abrirRubros,
   }: {
     admin: ReturnType<typeof crearAdminCuentas>
     cuits: CuitMonotributo[]
@@ -20,6 +21,7 @@
     pedirPin: PedirPin
     fiscal?: CuitFiscal[]
     abrirFiscal?: (cuit: string, origen: HTMLElement) => void
+    abrirRubros?: (cuit: string, origen: HTMLElement) => void
   } = $props()
 
   const COLOR = { ninguna: '', ambar: 'bg-amber-100 text-amber-900', rojo: 'bg-red-100 text-red-800', gris: 'bg-slate-100 text-slate-700' }
@@ -86,6 +88,9 @@
             <span class="rounded-full px-3 py-1 text-sm font-semibold {COLOR[alerta.nivel]}" data-testid="alerta-certificado">{alerta.texto}</span>
           {/if}
           <button type="button" class="{CLASE_BOTON_SUAVE} min-h-11" onclick={(ev) => abrirFiscal?.(c.cuit, ev.currentTarget)}>Datos fiscales</button>
+        {/if}
+        {#if abrirRubros}
+          <button type="button" class="{CLASE_BOTON_SUAVE} min-h-11" onclick={(ev) => abrirRubros(c.cuit, ev.currentTarget)}>Rubros habilitados</button>
         {/if}
         <button type="button" class="{CLASE_BOTON_SUAVE} min-h-11" onclick={() => editar(c)}>Editar</button>
         <button type="button" class="{CLASE_BOTON_SUAVE} min-h-11" onclick={() => void conPin((pin) => admin.activarCuit(c.cuit, !c.activo, pin))}>

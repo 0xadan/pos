@@ -45,7 +45,8 @@
   import type { ResultadoDevolucion } from '../lib/devolucionesApi'
   import { mensajeConsultor, type FilaBusqueda, type OrigenConsulta, type ProductoConsultado, type TipoBusqueda } from '../lib/busqueda'
   import { crearClienteClientesApi, type ImpresionDefault, type ImpresionModo } from '../lib/clientesApi'
-  import { avisoCobroCCAnotado, cuentasParaMedio } from '../lib/cobro'
+  import { avisoCobroCCAnotado, cuentasParaMedio, mensajeErrorFiscal } from '../lib/cobro'
+  import { crearClienteAptitud } from '../lib/aptitudApi'
   import {
     botonesDe,
     crearClienteCobroQR,
@@ -180,6 +181,15 @@
   // Cobro en efectivo/fiado/manuales (Espacio) y cancelación F11 (T-PC1-16, T-PC1-23).
   const cuentasApi = crearClienteCuentas(api)
   const clienteQR = crearClienteCobroQR(api)
+  const clienteAptitud = crearClienteAptitud(api)
+  // T-PC3-05: sin conexión o con error el cobro sigue (el backend valida igual al confirmar).
+  async function cargarAptitud() {
+    try {
+      return await clienteAptitud.cargar()
+    } catch {
+      return null
+    }
+  }
   let cuentasCobro = $state<CuentaCobro[]>([])
   let cuentasCargadas = false
   const transferenciaHabilitada = $derived(cuentasParaMedio(cuentasCobro, 'TRANSFERENCIA').length > 0)
@@ -1137,6 +1147,7 @@
     cobroAbierto = false
     cobroPaso = 'selector'
     cobroEnCampoTexto = false
+    ultimoCodigoQR = null
     ticket.limpiarEntrada()
   }
 
@@ -1160,14 +1171,20 @@
     return true
   }
 
+  // T-PC3-05: código del último error de apertura QR/Point/transferencia; el modal de cobro reacciona al código.
+  let ultimoCodigoQR = $state<string | null>(null)
+  const codigoErrorCobro = $derived(ticket.estado.codigoError ?? ultimoCodigoQR)
+
   function textoDeError(e: unknown): string {
-    return e instanceof ErrorApi ? e.message : MENSAJE_GENERICO
+    ultimoCodigoQR = e instanceof ErrorApi ? e.codigo : null
+    return e instanceof ErrorApi ? mensajeErrorFiscal(e.codigo, e.message) : MENSAJE_GENERICO
   }
 
   async function pedirQR(p: PedidoQR): Promise<string | null> {
     if (operandoQR) return null
     operandoQR = true
     errorQR = null
+    ultimoCodigoQR = null
     noCobradoQR = null
     try {
       const c = await clienteQR.iniciar(p)
@@ -1189,6 +1206,7 @@
     if (operandoQR) return null
     operandoQR = true
     errorQR = null
+    ultimoCodigoQR = null
     noCobradoQR = null
     try {
       const c = await clienteQR.iniciarTransferencia(p)
@@ -1209,6 +1227,7 @@
     if (operandoQR) return null
     operandoQR = true
     errorQR = null
+    ultimoCodigoQR = null
     noCobradoQR = null
     try {
       const c = await clienteQR.iniciarCobroPoint(p)
@@ -2491,6 +2510,7 @@
     {impresionDefault}
     enviando={ticket.estado.enviando || operandoQR}
     errorExterno={ticket.estado.error}
+    codigoErrorExterno={codigoErrorCobro}
     teclas={teclasCobro}
     onPasoChange={(p) => (cobroPaso = p)}
     onCampoTextoChange={(v) => (cobroEnCampoTexto = v)}
@@ -2502,6 +2522,7 @@
     {manualQR}
     {manualTransferencia}
     {manualPoint}
+    cargarAptitud={cargarAptitud}
     onPedirQR={pedirQR}
     onPedirTransferencia={pedirTransferencia}
     onPedirPoint={pedirPoint}

@@ -83,6 +83,10 @@ import type { ImpresionDefault, ImpresionModo } from './clientesApi'
 import {
   DENOMINACIONES_BILLETES,
   aplicarBilleteRapido,
+  avisoRubro,
+  cuentaPreseleccionada,
+  exigeReceptor,
+  validarDocumento,
   calcularVueltoEfectivo,
   MAX_TRAMOS_COBRO,
   cuentasParaMedio,
@@ -698,5 +702,72 @@ describe('avisoCobroCCAnotado', () => {
     expect(avisoCobroCCAnotado('TRANSFERENCIA')).toBe('Cobro anotado.')
     expect(avisoCobroCCAnotado('QR')).toBe('Cobro anotado.')
     expect(avisoCobroCCAnotado('EFECTIVO')).toBeNull()
+  })
+})
+
+// RF-54 RN-16 CP-28 @PC-3 HU-08 (T-PC3-05): rubro habilitado por cuenta. Las ofrecidas ya vienen filtradas por medio.
+describe('cuentaPreseleccionada / avisoRubro (RF-54, RN-16, CP-28)', () => {
+  const apt = [
+    { id: 1, apta: false, faltantes: [7] },
+    { id: 2, apta: true, faltantes: [] },
+    { id: 3, apta: true, faltantes: [] },
+  ]
+  it('elige la primera apta en el orden ofrecido', () => {
+    expect(cuentaPreseleccionada([{ id: 1 }, { id: 2 }, { id: 3 }], apt)).toBe(2)
+    expect(cuentaPreseleccionada([{ id: 3 }, { id: 2 }], apt)).toBe(3)
+  })
+  it('CP-28: si la única ofrecida no es apta, no preselecciona ninguna', () => {
+    expect(cuentaPreseleccionada([{ id: 1 }], apt)).toBeNull()
+  })
+  it('ofrecida sin dato de aptitud no cuenta como apta; lista vacía da null', () => {
+    expect(cuentaPreseleccionada([{ id: 9 }], apt)).toBeNull()
+    expect(cuentaPreseleccionada([], apt)).toBeNull()
+  })
+  it('avisoRubro nombra los rubros que faltan; sin faltantes no hay aviso', () => {
+    const rubros = [{ id: 7, nombre: 'Fiambrería' }, { id: 8, nombre: 'Verdulería' }]
+    expect(avisoRubro([7], rubros)).toContain('Fiambrería')
+    const dos = avisoRubro([7, 8], rubros) ?? ''
+    expect(dos).toContain('Fiambrería')
+    expect(dos).toContain('Verdulería')
+    expect(avisoRubro([], rubros)).toBeNull()
+  })
+})
+
+// RN-09 CP-08: «igual o superior» al tope, en centavos.
+describe('exigeReceptor (RN-09, CP-08)', () => {
+  const TOPE = 1_000_000_000
+  it.each([
+    [1_000_000_000, TOPE, true],
+    [1_000_000_001, TOPE, true],
+    [999_999_999, TOPE, false],
+    [0, TOPE, false],
+    [5_000_000_000, 0, false],
+    [1_000_000_000, 0, false],
+  ])('monto %i con tope %i -> %s', (monto, tope, esperado) => {
+    expect(exigeReceptor(monto, tope)).toBe(esperado)
+  })
+})
+
+// RN-11, RN-09: documento del receptor (mismas reglas que el backend).
+describe('validarDocumento (RN-11)', () => {
+  it('DNI de 7 y 8 dígitos válido; con puntos se normaliza', () => {
+    expect(validarDocumento(96, '12345678')).toEqual({ valido: true, docTipo: 96, docNro: '12345678' })
+    expect(validarDocumento(96, '1234567')).toEqual({ valido: true, docTipo: 96, docNro: '1234567' })
+    expect(validarDocumento(96, '12.345.678')).toEqual({ valido: true, docTipo: 96, docNro: '12345678' })
+  })
+  it.each(['123456', '123456789', '1234567a', '', '   '])('DNI inválido %j', (nro) => {
+    const r = validarDocumento(96, nro)
+    expect(r.valido).toBe(false)
+    if (!r.valido) expect(r.mensaje).not.toBe('')
+  })
+  it('CUIT y CUIL con dígito verificador correcto; guiones se normalizan', () => {
+    expect(validarDocumento(80, '20123456786')).toEqual({ valido: true, docTipo: 80, docNro: '20123456786' })
+    expect(validarDocumento(86, '20-30000001-1')).toEqual({ valido: true, docTipo: 86, docNro: '20300000011' })
+    expect(validarDocumento(80, '27300000024').valido).toBe(true)
+  })
+  it('CUIT con dígito verificador malo o largo incorrecto se rechaza', () => {
+    expect(validarDocumento(80, '20123456785').valido).toBe(false)
+    expect(validarDocumento(80, '2012345678').valido).toBe(false)
+    expect(validarDocumento(86, '201234567860').valido).toBe(false)
   })
 })
