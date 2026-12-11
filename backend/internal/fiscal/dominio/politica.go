@@ -117,6 +117,9 @@ func NuevaPolitica(clave string) (PoliticaFacturacion, error) {
 // NuevaPoliticaConReceptor es NuevaPolitica con la condición IVA del receptor de config/features.json.
 func NuevaPoliticaConReceptor(clave string, condicionIVA int) (PoliticaFacturacion, error) {
 	if clave == ClavePoliticaDigitales {
+		if condicionIVA != 0 && condicionIVA != condicionIVAConsumidorFinal {
+			return nil, errors.New("arca_condicion_iva_receptor_default tiene que ser 5 (Consumidor Final); por ahora no se admite otro valor")
+		}
 		return PoliticaDigitales{CondicionIVAReceptor: condicionIVA}, nil
 	}
 	return nil, errors.New("política de facturación desconocida")

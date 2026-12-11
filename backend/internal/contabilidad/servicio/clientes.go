@@ -2,6 +2,7 @@ package servicio
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"pos/backend/internal/contabilidad/dominio"
@@ -344,6 +345,9 @@ func (s *Servicio) imputar(ctx context.Context, tx db.Ejecutor, clienteID, abono
 	}
 	aplicar := func(a dominio.AbonoCC) (dinero.Centavos, error) {
 		r, err := dominio.ImputarFIFO(deudas, a)
+		if errors.Is(err, dominio.ErrAbonoSinDeuda) {
+			return 0, dominio.DatosInvalidos("El cobro supera lo que debe el cliente.")
+		}
 		if err != nil {
 			return 0, err
 		}

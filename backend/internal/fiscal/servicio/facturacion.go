@@ -189,7 +189,7 @@ func (m *ManejadorFacturacion) planCC(ctx context.Context, q db.Ejecutor, pagoID
 //
 // Un comprobante sin CUIT es un error (el evento reintenta y queda a la vista) cuando la marca de facturado ya está
 // puesta: la C de efectivo/fiado (sin pago) y el cobro de cuenta corriente (cc). Para el pago digital de una cuenta
-// sin CUIT se avisa y se sigue. Un CUIT que no existe o está inactivo también es error, distinto de «falta el PV».
+// sin CUIT se avisa y se sigue. Un CUIT que no existe (no está dado de alta; no se filtra por activo, RN-16) también es error, distinto de «falta el PV».
 func (m *ManejadorFacturacion) armar(ctx context.Context, q db.Ejecutor, pedidos []dominio.ComprobanteAPedir, cc bool) (plan, error) {
 	var p plan
 	for _, c := range pedidos {
