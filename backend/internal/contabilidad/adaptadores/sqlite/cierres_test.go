@@ -338,3 +338,62 @@ func TestArqueoPorCuentaYConciliacionZ(t *testing.T) {
 		t.Errorf("ListarConciliacionesLote = %+v", leidas)
 	}
 }
+
+// RN-22, RF-21 @PC-3: un cobro de cuenta corriente (Alt+W, pago con movimiento_cc_id y sin
+// venta_id) con tarjeta entra al esperado de su lote y al total de su cuenta; con QR, al
+// total de su cuenta. VentasPorMedio y CantidadVentas no cambian (no es una venta).
+func TestResumenTurno_CobroCuentaCorrienteEntraAlLoteYCuenta(t *testing.T) {
+	e := nuevoRepoCaja(t)
+	f := db.Fecha(t0Caja)
+	e.exec(`INSERT INTO cuit_monotributo (cuit, razon_social, activo, created_at, updated_at)
+		VALUES ('20123456786', 'Almacén Don José', 1, ?, ?)`, f, f)
+	ctaMP := e.exec(`INSERT INTO cuenta_cobro
+		(cuit, tipo, nombre, admite_transferencia, admite_qr, admite_tarjeta, activo, created_at, updated_at)
+		VALUES ('20123456786', 'MANUAL', 'MP Mostrador', 1, 1, 0, 1, ?, ?)`, f, f)
+	ctaPosnet := e.exec(`INSERT INTO cuenta_cobro
+		(cuit, tipo, nombre, terminal_id, admite_transferencia, admite_qr, admite_tarjeta, activo, created_at, updated_at)
+		VALUES ('20123456786', 'MANUAL', 'Posnet Caja', 'TERM-01', 0, 0, 1, 1, ?, ?)`, f, f)
+	cli := e.exec(`INSERT INTO cliente (nombre, limite_centavos, activo, created_at, updated_at)
+		VALUES ('Doña Rosa', 0, 1, ?, ?)`, f, f)
+
+	v1 := e.venta(e.turno, 1, "Confirmada", t0Caja.Add(time.Minute))
+	e.item(v1, false, t0Caja.Add(time.Minute))
+	e.exec(`INSERT INTO pago (venta_id, turno_id, cuenta_cobro_id, medio, monto_centavos, vuelto_centavos, estado, aprobado_manual, marca_tarjeta, cuotas, lote, cupon, created_at)
+		VALUES (?, ?, ?, 'TARJETA', 1000000, 0, 'APROBADO', 1, 'Visa', 1, '001', '0001', ?)`, v1, e.turno, ctaPosnet, db.Fecha(t0Caja.Add(time.Minute)))
+
+	mov := func(monto int64, cuando time.Time) int64 {
+		return e.exec(`INSERT INTO movimiento_cc (cliente_id, turno_id, usuario_id, tipo, monto_centavos, facturado, fecha_hora, created_at)
+			VALUES (?, ?, ?, 'PAGO', ?, 0, ?, ?)`, cli, e.turno, e.usuario, -monto, db.Fecha(cuando), db.Fecha(cuando))
+	}
+	m1 := mov(300_000, t0Caja.Add(2*time.Minute))
+	e.exec(`INSERT INTO pago (movimiento_cc_id, turno_id, cuenta_cobro_id, medio, monto_centavos, vuelto_centavos, estado, aprobado_manual, marca_tarjeta, cuotas, lote, cupon, created_at)
+		VALUES (?, ?, ?, 'TARJETA', 300000, 0, 'APROBADO', 1, 'Visa', 1, '001', '0002', ?)`, m1, e.turno, ctaPosnet, db.Fecha(t0Caja.Add(2*time.Minute)))
+	m2 := mov(200_000, t0Caja.Add(3*time.Minute))
+	e.exec(`INSERT INTO pago (movimiento_cc_id, turno_id, cuenta_cobro_id, medio, monto_centavos, vuelto_centavos, estado, aprobado_manual, created_at)
+		VALUES (?, ?, ?, 'QR', 200000, 0, 'APROBADO', 1, ?)`, m2, e.turno, ctaMP, db.Fecha(t0Caja.Add(3*time.Minute)))
+
+	r, err := e.repo.ResumenTurno(t.Context(), e.b.Lector(), e.turno, t0Caja.Add(10*time.Minute))
+	if err != nil {
+		t.Fatalf("ResumenTurno: %v", err)
+	}
+	porCuenta := make(map[int64]dinero.Centavos)
+	for _, vc := range r.VentasPorCuenta {
+		porCuenta[vc.CuentaCobroID] += vc.MontoCentavos
+	}
+	if porCuenta[ctaPosnet] != 1_300_000 || porCuenta[ctaMP] != 200_000 {
+		t.Errorf("VentasPorCuenta = %+v; quiero Posnet=1300000 MP=200000", r.VentasPorCuenta)
+	}
+	quiero := []dominio.LoteTarjetaEsperado{
+		{CuentaCobroID: ctaPosnet, CuentaNombre: "Posnet Caja", Lote: "001", CantidadPagos: 2, EsperadoCentavos: 1_300_000},
+	}
+	if !slices.Equal(r.LotesTarjeta, quiero) {
+		t.Errorf("LotesTarjeta = %+v; quiero %+v", r.LotesTarjeta, quiero)
+	}
+	if r.CantidadVentas != 1 {
+		t.Errorf("CantidadVentas = %d; quiero 1", r.CantidadVentas)
+	}
+	quieroMedios := []dominio.VentasMedio{{Medio: "TARJETA", MontoCentavos: 1_000_000}}
+	if !slices.Equal(r.VentasPorMedio, quieroMedios) {
+		t.Errorf("VentasPorMedio = %+v; quiero %+v", r.VentasPorMedio, quieroMedios)
+	}
+}
