@@ -80,6 +80,21 @@ func (p PoliticaDigitales) receptor() Receptor {
 	return Receptor{DocTipo: 99, DocNro: "0", CondicionIVA: c}
 }
 
+// receptorVenta elige el receptor de un comprobante: sin tope en el evento (viejo) siempre 99/"0"/5; con tope, el de
+// la venta si hay; sin receptor y monto igual o superior al tope no se crea (ok=false, RN-09).
+func (pd PoliticaDigitales) receptorVenta(v VentaAFacturar, monto dinero.Centavos) (Receptor, bool) {
+	if v.TopeCentavos == nil {
+		return pd.receptor(), true
+	}
+	if v.Receptor != nil {
+		return *v.Receptor, true
+	}
+	if ExigeIdentificacion(monto, dinero.Centavos(*v.TopeCentavos)) {
+		return Receptor{}, false
+	}
+	return pd.receptor(), true
+}
+
 func esDigital(medio string) bool {
 	return medio == "TRANSFERENCIA" || medio == "QR" || medio == "TARJETA"
 }
@@ -89,21 +104,35 @@ func esDigital(medio string) bool {
 func (pd PoliticaDigitales) Decidir(v VentaAFacturar) []ComprobanteAPedir {
 	var out []ComprobanteAPedir
 	var sinPago dinero.Centavos
+	omitir := func(pagoID int64) {
+		if pd.Log != nil {
+			pd.Log.Warn("comprobante sin receptor sobre el tope: no se crea", "venta_id", v.VentaID, "pago_id", pagoID)
+		}
+	}
 	for _, p := range v.Pagos {
 		switch {
 		case esDigital(p.Medio):
 			if p.CobroRecibidoFacturado || p.MontoCentavos <= 0 {
 				continue
 			}
+			rec, ok := pd.receptorVenta(v, p.MontoCentavos)
+			if !ok {
+				omitir(p.ID)
+				continue
+			}
 			out = append(out, ComprobanteAPedir{VentaID: v.VentaID, PagoID: p.ID, CUIT: p.CuitCuenta,
-				MontoCentavos: p.MontoCentavos, Receptor: pd.receptor()})
+				MontoCentavos: p.MontoCentavos, Receptor: rec})
 		case p.Medio == "EFECTIVO" || p.Medio == "FIADO":
 			sinPago += p.MontoCentavos
 		}
 	}
 	if v.FacturarManual && sinPago > 0 {
-		out = append(out, ComprobanteAPedir{VentaID: v.VentaID, CUIT: v.CuitFactura, MontoCentavos: sinPago,
-			Receptor: pd.receptor()})
+		if rec, ok := pd.receptorVenta(v, sinPago); ok {
+			out = append(out, ComprobanteAPedir{VentaID: v.VentaID, CUIT: v.CuitFactura, MontoCentavos: sinPago,
+				Receptor: rec})
+		} else {
+			omitir(0)
+		}
 	}
 	return out
 }

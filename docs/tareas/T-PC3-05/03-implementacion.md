@@ -14,3 +14,11 @@ Paquete `backend/internal/fiscal/dominio` (`go test .`): compila; fallan por ase
 - `politica.go` (campos agregados, sin lógica): `VentaAFacturar.Receptor *Receptor` y `.TopeCentavos *int64`; `PoliticaDigitales.Log *slog.Logger` (nil = sin log).
 - Contrato que fijan las pruebas: tope nil = 99/"0"/5 siempre; tope 0 = aplica receptor si hay, nunca omite; monto ≥ tope sin receptor = no crea ese comprobante (Warn `venta_id`, `pago_id`, sin documento) y crea los demás; la `C` también lleva el receptor.
 - Pendiente de otras tandas: Vitest `lib/cobro.test.ts` (tanda de pantalla).
+
+## Tanda 1 — dominio (dev-backend) — verde
+`go test ./internal/fiscal/...` y `go vet` en verde; `stubs_t_pc3_05.go` borrado.
+- `rubros.go`: `HabilitaRubros` (sin habilitados = todos; rubro 0 ignorado; faltantes sin repetir).
+- `receptor.go`: `ExigeIdentificacion` (≥, tope 0 = nunca); `ValidarReceptor` (DNI 7–8 dígitos; CUIT/CUIL 11 sin guiones con DV vía `shared/cuit`; condición en caché o respaldo {1,4,5,6}; 1/4/6 exigen doc 80).
+- `politica.go`: `receptorVenta` (tope nil = 99/"0"/5; receptor de la venta si hay; sin receptor y ≥ tope = no se crea y `Warn` con `venta_id`, `pago_id`).
+- Rojo→verde: `_ReceptorAplicado`, `_SinReceptorSobreTope_*`, `_TopeCero_ConReceptor`, `TestHabilitaRubros_CP28`, `TestExigeIdentificacion_CP08`, `TestValidarReceptor_RN11`.
+- Desvíos: ninguno.

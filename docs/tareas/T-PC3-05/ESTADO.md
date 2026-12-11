@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — tanda 1 (dominio) |
-| Próximo paso | F3 tanda 1: qa-pruebas escribe pruebas de dominio (rojas), luego dev-backend |
+| Fase actual | F3 — tanda 2 (integración) |
+| Próximo paso | Tanda 1 (dominio) VERDE. F3 tanda 2 (integración): qa-pruebas → dev-backend (migración 0021, pos, fiscal, API) |
 | Plan aprobado | sí (Dueño delegado, 3.ª consulta; abogado: menores incorporados) |
 | Commit base | 8afc8a706e6cb0323f583d104187e53075a63f5a |
 | Etapa | PC-3 |
