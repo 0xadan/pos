@@ -334,7 +334,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	if clavePolitica == "" {
 		clavePolitica = fiscaldominio.ClavePoliticaDigitales
 	}
-	politicaFacturacion, err := fiscaldominio.NuevaPolitica(clavePolitica)
+	politicaFacturacion, err := fiscaldominio.NuevaPoliticaConReceptor(clavePolitica, features.ArcaCondicionIVAReceptorDefault)
 	if err != nil {
 		logger.Error("no arranca: politica_facturacion no es válida", "valor", clavePolitica)
 		return fmt.Errorf("politica_facturacion %q no es válida: %w", clavePolitica, err)

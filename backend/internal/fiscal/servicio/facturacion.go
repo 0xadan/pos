@@ -161,7 +161,7 @@ func (m *ManejadorFacturacion) planVenta(ctx context.Context, q db.Ejecutor, ven
 		return plan{}, err
 	}
 	filas.Close()
-	return m.armar(ctx, q, m.pol.Decidir(venta))
+	return m.armar(ctx, q, m.pol.Decidir(venta), false)
 }
 
 // planCC lee el abono y lo facturable imputado, y aplica la política.
@@ -182,11 +182,15 @@ func (m *ManejadorFacturacion) planCC(ctx context.Context, q db.Ejecutor, pagoID
 	if c == nil {
 		return plan{}, nil
 	}
-	return m.armar(ctx, q, []dominio.ComprobanteAPedir{*c})
+	return m.armar(ctx, q, []dominio.ComprobanteAPedir{*c}, true)
 }
 
 // armar quita lo que ya existe y busca el punto de venta de cada CUIT: sin él, ese comprobante espera.
-func (m *ManejadorFacturacion) armar(ctx context.Context, q db.Ejecutor, pedidos []dominio.ComprobanteAPedir) (plan, error) {
+//
+// Un comprobante sin CUIT es un error (el evento reintenta y queda a la vista) cuando la marca de facturado ya está
+// puesta: la C de efectivo/fiado (sin pago) y el cobro de cuenta corriente (cc). Para el pago digital de una cuenta
+// sin CUIT se avisa y se sigue. Un CUIT que no existe o está inactivo también es error, distinto de «falta el PV».
+func (m *ManejadorFacturacion) armar(ctx context.Context, q db.Ejecutor, pedidos []dominio.ComprobanteAPedir, cc bool) (plan, error) {
 	var p plan
 	for _, c := range pedidos {
 		existe, err := yaTieneComprobante(ctx, q, c)
@@ -196,13 +200,19 @@ func (m *ManejadorFacturacion) armar(ctx context.Context, q db.Ejecutor, pedidos
 		if existe {
 			continue
 		}
+		if c.CUIT == "" && (cc || c.PagoID == 0) {
+			return plan{}, fmt.Errorf("fiscal: falta el CUIT del comprobante (venta %d, pago %d)", c.VentaID, c.PagoID)
+		}
 		if c.CUIT == "" {
 			slog.Warn("facturación: el comprobante no tiene CUIT; no se crea", "venta_id", c.VentaID, "pago_id", c.PagoID)
 			continue
 		}
 		var pv sql.NullInt64
 		err = q.QueryRowContext(ctx, `SELECT punto_venta FROM cuit_monotributo WHERE cuit = ?`, c.CUIT).Scan(&pv)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, sql.ErrNoRows) {
+			return plan{}, fmt.Errorf("fiscal: el CUIT %s no está dado de alta para facturar", c.CUIT)
+		}
+		if err != nil {
 			return plan{}, fmt.Errorf("fiscal: leer el punto de venta: %w", err)
 		}
 		if !pv.Valid {

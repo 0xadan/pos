@@ -58,9 +58,20 @@ type PoliticaFacturacion interface {
 }
 
 // PoliticaDigitales es RN-01: un comprobante por cada pago digital; el efectivo y el fiado solo con C.
-type PoliticaDigitales struct{}
+//
+// CondicionIVAReceptor es la condición IVA del receptor (arca_condicion_iva_receptor_default); 0 vale 5, Consumidor Final.
+type PoliticaDigitales struct{ CondicionIVAReceptor int }
 
-var consumidorFinal = Receptor{DocTipo: 99, DocNro: "0", CondicionIVA: 5}
+const condicionIVAConsumidorFinal = 5
+
+// receptor es siempre consumidor final anónimo (99/"0"); solo cambia la condición IVA configurada.
+func (p PoliticaDigitales) receptor() Receptor {
+	c := p.CondicionIVAReceptor
+	if c <= 0 {
+		c = condicionIVAConsumidorFinal
+	}
+	return Receptor{DocTipo: 99, DocNro: "0", CondicionIVA: c}
+}
 
 func esDigital(medio string) bool {
 	return medio == "TRANSFERENCIA" || medio == "QR" || medio == "TARJETA"
@@ -68,7 +79,7 @@ func esDigital(medio string) bool {
 
 // Decidir arma los comprobantes de la venta: uno por pago digital (CUIT de su cuenta, RN-16) y, con C, uno aparte
 // por efectivo + fiado con el CUIT elegido.
-func (PoliticaDigitales) Decidir(v VentaAFacturar) []ComprobanteAPedir {
+func (pd PoliticaDigitales) Decidir(v VentaAFacturar) []ComprobanteAPedir {
 	var out []ComprobanteAPedir
 	var sinPago dinero.Centavos
 	for _, p := range v.Pagos {
@@ -78,30 +89,35 @@ func (PoliticaDigitales) Decidir(v VentaAFacturar) []ComprobanteAPedir {
 				continue
 			}
 			out = append(out, ComprobanteAPedir{VentaID: v.VentaID, PagoID: p.ID, CUIT: p.CuitCuenta,
-				MontoCentavos: p.MontoCentavos, Receptor: consumidorFinal})
+				MontoCentavos: p.MontoCentavos, Receptor: pd.receptor()})
 		case p.Medio == "EFECTIVO" || p.Medio == "FIADO":
 			sinPago += p.MontoCentavos
 		}
 	}
 	if v.FacturarManual && sinPago > 0 {
 		out = append(out, ComprobanteAPedir{VentaID: v.VentaID, CUIT: v.CuitFactura, MontoCentavos: sinPago,
-			Receptor: consumidorFinal})
+			Receptor: pd.receptor()})
 	}
 	return out
 }
 
 // DecidirCC factura lo imputado a cargos sin facturar; sin nada facturable, nil.
-func (PoliticaDigitales) DecidirCC(p PagoCC, facturable dinero.Centavos) *ComprobanteAPedir {
+func (pd PoliticaDigitales) DecidirCC(p PagoCC, facturable dinero.Centavos) *ComprobanteAPedir {
 	if facturable <= 0 {
 		return nil
 	}
-	return &ComprobanteAPedir{PagoID: p.PagoID, CUIT: p.CuitCuenta, MontoCentavos: facturable, Receptor: consumidorFinal}
+	return &ComprobanteAPedir{PagoID: p.PagoID, CUIT: p.CuitCuenta, MontoCentavos: facturable, Receptor: pd.receptor()}
 }
 
 // NuevaPolitica devuelve la política de la clave, o error si no existe.
 func NuevaPolitica(clave string) (PoliticaFacturacion, error) {
+	return NuevaPoliticaConReceptor(clave, condicionIVAConsumidorFinal)
+}
+
+// NuevaPoliticaConReceptor es NuevaPolitica con la condición IVA del receptor de config/features.json.
+func NuevaPoliticaConReceptor(clave string, condicionIVA int) (PoliticaFacturacion, error) {
 	if clave == ClavePoliticaDigitales {
-		return PoliticaDigitales{}, nil
+		return PoliticaDigitales{CondicionIVAReceptor: condicionIVA}, nil
 	}
 	return nil, errors.New("política de facturación desconocida")
 }

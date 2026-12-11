@@ -96,8 +96,11 @@ func (s *Servicio) cuitsAptos(ctx context.Context, q db.Ejecutor) ([]CuitFactura
 // cuitFacturaDelCobro resuelve el CUIT de la factura C para la parte efectivo/fiado (RN-16, dec. 3): obligatorio si
 // hay varios CUIT aptos, automático si hay uno. Vacío si no hay C o no hay parte efectivo/fiado.
 func (s *Servicio) cuitFacturaDelCobro(ctx context.Context, q db.Ejecutor, v *dominio.Venta, parte dinero.Centavos, elegido string) (string, error) {
-	if !v.FacturarManual || s.cuitsFact == nil || parte <= 0 {
+	if !v.FacturarManual || parte <= 0 {
 		return "", nil
+	}
+	if s.cuitsFact == nil {
+		return "", dominio.ErrSinCuitFacturable // con C y parte efectivo/fiado, sin puerto no hay con qué facturar
 	}
 	cuits, err := s.cuitsAptos(ctx, q)
 	if err != nil {

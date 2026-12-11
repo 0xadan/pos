@@ -94,8 +94,12 @@ func (*Repositorio) InsertarImputacion(ctx context.Context, tx db.Ejecutor, i do
 
 // MarcarCargoFacturado pasa el CARGO de facturado 0 a 1 (el trigger de 0007 solo permite ese cambio).
 func (*Repositorio) MarcarCargoFacturado(ctx context.Context, tx db.Ejecutor, movimientoID int64) error {
-	if _, err := tx.ExecContext(ctx, `UPDATE movimiento_cc SET facturado = 1 WHERE id = ? AND tipo = 'CARGO' AND facturado = 0`, movimientoID); err != nil {
+	r, err := tx.ExecContext(ctx, `UPDATE movimiento_cc SET facturado = 1 WHERE id = ? AND tipo = 'CARGO' AND facturado = 0`, movimientoID)
+	if err != nil {
 		return fmt.Errorf("marcar el cargo %d como facturado: %w", movimientoID, err)
+	}
+	if n, err := r.RowsAffected(); err != nil || n != 1 {
+		return fmt.Errorf("marcar el cargo %d como facturado: no hay un cargo sin facturar con ese id", movimientoID)
 	}
 	return nil
 }

@@ -325,6 +325,17 @@ func (s *Servicio) confirmarIntegrado(ctx context.Context, tx db.Ejecutor, v *do
 		}
 	}
 	agregar(actual, ra)
+	// La parte efectivo/fiado con C se resuelve igual que en los otros cobros (RN-16, ADR 0040).
+	var parteSinPago dinero.Centavos
+	for _, t := range tramos {
+		if t.Medio == dominio.MedioEfectivo || t.Medio == dominio.MedioFiado {
+			parteSinPago += t.MontoCentavos
+		}
+	}
+	cuitFactura, err := s.cuitFacturaDelCobro(ctx, tx, v, parteSinPago, "")
+	if err != nil {
+		return err
+	}
 	if v.Estado, err = v.Estado.Aplicar(dominio.EvConfirmarIntegrado); err != nil {
 		return err
 	}
@@ -357,6 +368,7 @@ func (s *Servicio) confirmarIntegrado(ctx context.Context, tx db.Ejecutor, v *do
 		FacturarManual: v.FacturarManual,
 		ConfirmadaEn:   &confirmadaEn,
 		Politica:       s.clavePolitica,
+		CuitFactura:    cuitFactura,
 	})
 	return err
 }
