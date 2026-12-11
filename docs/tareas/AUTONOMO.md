@@ -67,8 +67,8 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 - Nota: `Límite` del archivo es T-PC3-10 y manda sobre el T-PC3-11 del lanzador (paso 0.2). No correr e2e mientras haya servidores ajenos en 7171/7272.
 
 ## Iteración en curso: T-PC3-04 (2026-12-11)
-- Rama `tarea/T-PC3-04` creada desde `main` (base `eb173e7`). F1 HECHA: `01-analisis.md` escrito. Quedan 3 preguntas (motivo A) para el Dueño delegado antes de F2; ver ESTADO.md.
-- Sigue: F2 (arquitecto + qa-pruebas → `02-plan.md`), Parada 1 con Dueño delegado (fable) + abogado del diablo (riesgo alto), y luego F3–F7. Retomar con el flujo `retomar` desde `docs/tareas/T-PC3-04/ESTADO.md`.
+- Rama `tarea/T-PC3-04` creada desde `main` (base `eb173e7`). F1 HECHA: `01-analisis.md` escrito. Las 8 preguntas ya las resolvió el Dueño delegado (ver ESTADO.md → Decisiones).
+- Sigue (próxima iteración): F2 (arquitecto + qa-pruebas → `02-plan.md`), Parada 1 con Dueño delegado (fable) + abogado del diablo (riesgo alto), y luego F3–F7. Retomar con el flujo `retomar` desde `docs/tareas/T-PC3-04/ESTADO.md`.
 
 ## Resumen
 - (se completa al terminar el loop)
