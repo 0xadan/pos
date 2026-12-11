@@ -17,6 +17,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	fiscalfalso "pos/backend/internal/fiscal/adaptadores/falso"
 )
 
 // RF-09
@@ -27,6 +29,21 @@ func TestSinARCAReal(t *testing.T) {
 		}
 		if got := entorno(map[string]string{"POS_ARCA": "homologacion"})("POS_ARCA"); got != "homologacion" {
 			t.Fatalf("con POS_ARCA explícita = %q; quiero homologacion", got)
+		}
+	})
+
+	t.Run("wsfeDe(falso) devuelve el WSFE falso y los otros modos no", func(t *testing.T) {
+		if _, ok := wsfeDe("falso").(*fiscalfalso.WSFE); !ok {
+			t.Errorf("wsfeDe(falso) = %T; quiero *falso.WSFE", wsfeDe("falso"))
+		}
+		for _, modo := range []string{"homologacion", "produccion"} {
+			w := wsfeDe(modo)
+			if w == nil {
+				t.Fatalf("wsfeDe(%s) = nil; quiero el cliente real", modo)
+			}
+			if _, ok := w.(*fiscalfalso.WSFE); ok {
+				t.Errorf("wsfeDe(%s) devolvió el falso", modo)
+			}
 		}
 	})
 

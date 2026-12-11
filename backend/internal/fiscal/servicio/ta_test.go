@@ -413,3 +413,34 @@ func TestCuitDeBajaRechazado_RF09(t *testing.T) {
 		t.Errorf("llamadas = %d tras probar; quiero 0", e.WSAA.Llamadas())
 	}
 }
+
+// RF-09 (menor de T-PC3-01): el TA que quedó en memoria también lleva la huella del certificado:
+// si el certificado se reemplazó, no se usa ni como respaldo ante un fallo de WSAA.
+func TestTAMemoriaHuella_RF09(t *testing.T) {
+	for _, c := range []struct {
+		nombre string
+		falla  error
+	}{
+		{"sin red", dominio.ErrWSAANoDisponible},
+		{"alreadyAuthenticated", dominio.ErrTAYaEmitido},
+	} {
+		t.Run(c.nombre, func(t *testing.T) {
+			f := nuevoFx(t)
+			p := servicio.NuevoProveedorTA(f.Base, repoSinGuardar{f.Repo}, f.WSAA, f.Reloj, fiscaltest.EntornoFalso)
+			viejo, err := p.ObtenerTA(f.Ctx, f.cuit, wsfe)
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.GuardarPar(f.cuit, fiscaltest.Par(t, f.cuit, 300)) // certificado reemplazado
+			f.WSAA.Err = c.falla
+			ta, err := p.ObtenerTA(f.Ctx, f.cuit, wsfe)
+			esperarError(t, err, c.falla)
+			if f.token(ta) == f.token(viejo) {
+				t.Errorf("devolvió el TA en memoria del certificado anterior (%q)", f.token(ta))
+			}
+			if f.WSAA.Llamadas() != 2 {
+				t.Errorf("llamadas = %d; quiero 2 (intentó renovar)", f.WSAA.Llamadas())
+			}
+		})
+	}
+}

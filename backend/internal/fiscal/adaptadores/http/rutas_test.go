@@ -25,6 +25,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	fiscalhttp "pos/backend/internal/fiscal/adaptadores/http"
 	"pos/backend/internal/fiscal/dominio"
@@ -330,5 +331,19 @@ func TestAPIFiscalSinSecretos_RNF04(t *testing.T) {
 	}
 	if strings.Contains(a.Logs.String(), "AAAAAAAAAAAAAAAAAAAA") {
 		t.Error("el log lleva el contenido del cuerpo rechazado")
+	}
+}
+
+// RF-09 (menor de T-PC3-01): un certificado guardado que ya venció da 409 certificado_vencido
+// (no 400: el pedido está bien, falta cargar un certificado) y no llama a ARCA.
+func TestProbarConexion_CertVencido409_RF09(t *testing.T) {
+	a := nuevaAPI(t)
+	a.ConCertificado(fiscaltest.CuitA)
+	a.Reloj.Avanzar(201 * 24 * time.Hour)
+	if c := a.post(ruta+"/wsaa/probar", "").quiere(t, http.StatusConflict).codigoError(t); c != "certificado_vencido" {
+		t.Errorf("probar = %s; quiero certificado_vencido", c)
+	}
+	if a.WSAA.Llamadas() != 0 {
+		t.Errorf("llamadas = %d; quiero 0", a.WSAA.Llamadas())
 	}
 }
