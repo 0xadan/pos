@@ -14,6 +14,8 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 ## Para el Dueño
 - **T-PC2-07 (opcional, cuando tengas credenciales reales a mano):** cobrar un mixto real (QR + efectivo) y confirmar una transferencia a mano para ver que después queda "A revisar · vinculado a la venta N". No bloquea nada: la tarea no tiene marca `[Persona]` y quedó cerrada. Pasos en `docs/tareas/T-PC2-07/06-cierre.md`.
 
+- **T-PC2-08 (opcional):** corrida real de 50 cobros QR con tu token de Mercado Pago; guía y consulta SQL en `docs/tareas/T-PC2-08/persona.md`. PC-2 no se marca terminada sin tu OK.
+
 ## Para revisar (decisiones del Dueño delegado)
 - **T-PC2-07 — riesgo alto.** El Dueño delegado aprobó el plan en la 3.ª consulta (el abogado del diablo lo hizo cambiar dos veces) y el cierre. Decisiones que tomó en tu lugar (detalle en `docs/tareas/T-PC2-07/ESTADO.md` y ADR 0035):
   - **RN-23.3 al pie de la letra:** una transferencia confirmada a mano que después aparece en Mercado Pago se vincula a la venta (un solo `PAGO` con su ID) y el cobro queda **"A revisar · vinculado a la venta N"**, visible, no oculto. Con 2 o más candidatos iguales no se vincula: quedan "A revisar".
@@ -23,6 +25,7 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
   - **Point pasado a mano:** la terminal se libera enseguida (cancela y consulta); si Mercado Pago no responde, esa cuenta queda sin cobro integrado hasta que conteste (se puede cobrar a mano o en efectivo).
   - **Ventana para vincular (RN-03):** va desde que se abrió el cobro (menos el margen) hasta el cierre de la venta más el margen; es una lectura amplia, aceptada porque el resultado siempre queda "A revisar".
   - Menores anotados sin cambio: con dos tarjetas manuales el renglón de recargo describe las cuotas de la primera; consultas sin índice a medir en T-PC2-08 (un índice exigiría migración).
+- **T-PC2-08 — riesgo alto.** Aprobada por el Dueño delegado (plan y cierre). Decidió: serie de 50 con MP falso y reloj falso; la medición pedía índice → migración `0017_indices_intento_cobro.sql` (ADR 0036) con `CAST(... AS TEXT)` en dos consultas (corrige comparar número JSON contra texto de `id_externo`). Con 10.000 filas pendientes sintéticas `cobrosSinVinculo` 108 s → 65 ms y `pagosPendientes` 83 ms quedan sobre 50 ms por devolver miles de filas: aceptado; `revisor-rendimiento` lo mide en el HDD del local al cerrar PC-2 (si molesta: paginar). Ideas anotadas en `docs/ideas.md`: 429 que no sobrevive al reinicio, transferencia duplicada, reintento con la misma `X-Idempotency-Key`.
 - **Fuera de la tarea:** `TestServicio_PollerCobros_IntervaloYDespertar` (`pagos/servicio`) da carrera de datos con `go test -race`; ya pasaba antes de T-PC2-07. `make test` no usa `-race`. Queda para el cierre de PC-2.
 
 ## Bitácora
