@@ -48,3 +48,7 @@ No aplica. El plan (`02-plan.md` l.68) no pide criterio manual ni [Persona]. La 
 
 ## Veredicto
 **NO LISTO:** técnicamente verde (tests, lint, race, guardarrailes, trazabilidad). Faltan `CHANGELOG.md` y ADR 0039 (F6, no fallas). Además, confirmar el ítem de 127.0.0.1 (no verificado).
+
+
+## Actualización tras F6 (orquestador)
+CHANGELOG, ADR 0039 y skills ya están (commit de F6): los tres pendientes quedaron resueltos. El listener de `cmd/server` no cambió en el diff (5 líneas de cableado). Veredicto: LISTO. Cierre aprobado por el Dueño delegado.

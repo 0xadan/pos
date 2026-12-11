@@ -138,7 +138,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* el TA se reutiliza hasta que vence; un certificado que vence en 29 días genera alerta.
 - [x] **T-PC3-02 Cliente WSFEv1 en homologación.** `FECompUltimoAutorizado`, `FECAESolicitar` con `CondicionIVAReceptorId`, `FECompConsultar` y `FEParamGetCondicionIvaReceptor` (RN-11).
   *Acepta:* CP-23.
-- [ ] **T-PC3-03 Cola por CUIT + PV e idempotencia.** Número guardado antes de enviar; `FECompConsultar` antes de reintentar (RN-10).
+- [x] **T-PC3-03 Cola por CUIT + PV e idempotencia.** Número guardado antes de enviar; `FECompConsultar` antes de reintentar (RN-10).
   *Acepta:* CP-24.
 - [ ] **T-PC3-04 Política de facturación por pago.** Strategy de RN-01, un `COMPROBANTE_FISCAL` por pago digital (RN-04), tecla `C`, CUIT de la cuenta que cobró (RN-16), cobros digitales de cuenta corriente con imputación FIFO (RF-10).
   *Acepta:* CP-07, CP-35, CP-47 y los escenarios de pago mixto de HU-08.

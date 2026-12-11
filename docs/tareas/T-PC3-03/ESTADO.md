@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F7 — cierre (consulta al Dueño delegado) |
-| Próximo paso | Dueño delegado cierre; si APROBADO: tildar plan, commit final, merge --no-ff a main, borrar rama, bitácora AUTONOMO.md |
+| Fase actual | cerrada (F7, Dueño delegado APROBADO; mergeada a main) |
+| Próximo paso | ninguno; sigue T-PC3-04 |
 | Plan aprobado | sí (Dueño delegado, 2.ª consulta, plan v2.1) |
 | Commit base | 52a3a2e8217da4f6c5361630cf88cc623de1ba2f |
 | Etapa | PC-3 |
@@ -27,3 +27,4 @@
 | 2026-12-11 | Claude Code (autónomo) | F2 | Dueño delegado: CAMBIOS (5) → v2.1 incorporado, aprobado |
 | 2026-12-11 | Claude Code (autónomo) | F3 | T1–T4 verdes (4 tandas). Desvío: Resultado.Cierre en shared/outbox |
 | 2026-12-11 | Claude Code (autónomo) | F4 | Ronda 1: 3 importantes y menores corregidos; ronda 2 limpia (6/7 mutantes muertos, el 7.º con prueba agregada) |
+| 2026-12-11 | Claude Code (autónomo) | F5-F7 | Verificación verde; F6 documentación; cierre aprobado por el Dueño delegado |
