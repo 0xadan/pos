@@ -34,3 +34,18 @@
 ### Verificación
 - `go test -race ./internal/fiscal/... ./internal/shared/outbox/... ./cmd/...` verde (servicio 145 s, cmd/server 367 s).
 - `make lint` verde.
+
+### Revisión F4, ronda 1 (correcciones)
+- `DecidirTrasRechazo(c, numeroPrevio, a, existe, ultimo)`: hay envío previo si `Intentos>0` o si el número ya estaba
+  guardado al entrar a `Emitir` (el proceso pudo caer durante `SolicitarCAE` con intentos=0). `enviar(ctx, c, numeroPrevio)`.
+  Pruebas: corte con intentos=0 + rechazo del reenvío (incierto si ARCA ya avanzó; libera solo si el último es N-1).
+- 0019 (editada, no mergeada): inmutables `monto_centavos`, `doc_tipo`, `doc_nro`, `condicion_iva_receptor` y
+  `cbte_asociado_id` desde que hay número o CAE; `numero` NULL a N solo con `NEW.estado='PendienteCAE'`; CHECK
+  `estado <> 'RechazadaARCA' OR numero IS NULL`. Las pruebas de transición ahora guardan el número antes de facturar.
+- `manejador.go`: un error que no es `*dominio.Error` se devuelve al outbox como `ErrResultadoIncierto` (nada de
+  "dial tcp"/URL en `ultimo_error`).
+- Pruebas nuevas: existe=true con CAE vacío (queda PendienteCAE, 1 intento, sin reenvío), `// RN-19` fecha nueva tras
+  liberar, `Resultado.Cierre` en `shared/outbox`.
+- Desvío: `Resultado{}` vacío ahora conserva `ultimo_error` (`COALESCE(NULLIF(?, ''), ultimo_error)`); antes lo borraba.
+  Pedido por la revisión ("vacío mantiene lo anterior").
+- Borrados: `ErrNumeroAjeno` (sin uso) y `ErrNoImplementado` (ya no hay stubs).

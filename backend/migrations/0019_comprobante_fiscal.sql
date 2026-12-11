@@ -35,6 +35,8 @@ CREATE TABLE comprobante_fiscal (
 	CHECK ((numero IS NULL) = (fecha_cbte IS NULL)),
 	CHECK ((cae IS NULL) = (cae_vto IS NULL)),
 	CHECK (cae IS NULL OR numero IS NOT NULL),
+	-- Un rechazo libera el número.
+	CHECK (estado <> 'RechazadaARCA' OR numero IS NULL),
 	-- Con CAE: facturado o posterior; sin CAE: nunca.
 	CHECK ((estado IN ('FacturadaCAE', 'ConNCParcial', 'AnuladaConNC')) = (cae IS NOT NULL))
 ) STRICT;
@@ -74,6 +76,15 @@ WHEN NEW.id IS NOT OLD.id
   OR NEW.punto_venta IS NOT OLD.punto_venta
   OR NEW.tipo_cbte IS NOT OLD.tipo_cbte
   OR NEW.created_at IS NOT OLD.created_at
+  -- Lo que se envió a ARCA no cambia desde que hay número o CAE.
+  OR ((OLD.numero IS NOT NULL OR OLD.cae IS NOT NULL) AND (
+	NEW.monto_centavos IS NOT OLD.monto_centavos
+	OR NEW.doc_tipo IS NOT OLD.doc_tipo
+	OR NEW.doc_nro IS NOT OLD.doc_nro
+	OR NEW.condicion_iva_receptor IS NOT OLD.condicion_iva_receptor
+	OR NEW.cbte_asociado_id IS NOT OLD.cbte_asociado_id))
+  -- El número se asigna (NULL a N) solo a un PendienteCAE.
+  OR (OLD.numero IS NULL AND NEW.numero IS NOT NULL AND NEW.estado <> 'PendienteCAE')
   OR (OLD.cae IS NOT NULL AND (NEW.cae IS NOT OLD.cae OR NEW.cae_vto IS NOT OLD.cae_vto))
   -- Número ya guardado: solo se libera (N a NULL) con el rechazo del mismo UPDATE y sin CAE.
   OR (OLD.numero IS NOT NULL AND NEW.numero IS NOT OLD.numero

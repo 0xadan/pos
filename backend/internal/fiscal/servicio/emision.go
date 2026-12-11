@@ -98,7 +98,7 @@ func (e *Emisor) Emitir(ctx context.Context, id int64) error {
 		if err := e.reservar(ctx, &c); err != nil {
 			return err
 		}
-		return e.enviar(ctx, c)
+		return e.enviar(ctx, c, false)
 	}
 	// Con número guardado: consultar antes de volver a enviar.
 	a, existe, ultimo, err := e.consultar(ctx, c)
@@ -111,7 +111,7 @@ func (e *Emisor) Emitir(ctx context.Context, id int64) error {
 	case dominio.Conflicto:
 		return e.conflicto(c)
 	case dominio.Reenviar:
-		return e.enviar(ctx, c)
+		return e.enviar(ctx, c, true)
 	}
 	return e.incierto(ctx, c, dominio.RespuestaCAE{}, dominio.ErrResultadoIncierto)
 }
@@ -165,7 +165,9 @@ func (e *Emisor) consultar(ctx context.Context, c dominio.Comprobante) (dominio.
 	return a, existe, ultimo, nil
 }
 
-func (e *Emisor) enviar(ctx context.Context, c dominio.Comprobante) error {
+// enviar pide el CAE. numeroPrevio: el número ya estaba guardado al entrar a Emitir, así que un envío
+// anterior pudo haber llegado a ARCA aunque Intentos sea 0.
+func (e *Emisor) enviar(ctx context.Context, c dominio.Comprobante, numeroPrevio bool) error {
 	r, err := e.cli.SolicitarCAE(ctx, c.CUIT, c.Solicitud())
 	if err == nil {
 		return e.facturar(ctx, c, r.CAE, r.VenceCAE, r.RequestXML, r.ResponseXML)
@@ -179,13 +181,13 @@ func (e *Emisor) enviar(ctx context.Context, c dominio.Comprobante) error {
 		existe bool
 		ultimo int64
 	)
-	if c.Intentos > 0 { // v2.1.3: con envío previo se consulta antes de liberar
+	if c.Intentos > 0 || numeroPrevio { // v2.1.3: con envío previo se consulta antes de liberar
 		var errC error
 		if a, existe, ultimo, errC = e.consultar(ctx, c); errC != nil {
 			return e.incierto(ctx, c, r, errC)
 		}
 	}
-	switch dominio.DecidirTrasRechazo(c, a, existe, ultimo) {
+	switch dominio.DecidirTrasRechazo(c, numeroPrevio, a, existe, ultimo) {
 	case dominio.Adoptar:
 		return e.adoptar(ctx, c, a)
 	case dominio.Conflicto:

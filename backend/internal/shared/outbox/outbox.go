@@ -280,7 +280,7 @@ func (o *Outbox) ProcesarUno(ctx context.Context) (bool, error) {
 				return err
 			}
 		} else if err := cambiar(ctx, tx, ev.ID, enProceso,
-			"estado = 'PROCESADO', procesado_en = ?, ultimo_error = NULLIF(?, '')", db.Fecha(ahora), res.Cierre); err != nil {
+			"estado = 'PROCESADO', procesado_en = ?, ultimo_error = COALESCE(NULLIF(?, ''), ultimo_error)", db.Fecha(ahora), res.Cierre); err != nil {
 			return err
 		}
 		if res.Aplicar != nil {

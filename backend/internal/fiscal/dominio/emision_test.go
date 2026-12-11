@@ -13,9 +13,9 @@
 //	type Decision int con Adoptar, Reenviar, Incierto, Conflicto, RechazoReal.
 //	MismoContenido(c Comprobante, a ComprobanteARCA) bool: tipo de cbte, monto, doc tipo/nro y fecha (yyyymmdd BA).
 //	DecidirTrasConsulta(c, a ComprobanteARCA, existe bool, ultimo int64) Decision.
-//	DecidirTrasRechazo(c, a, existe, ultimo) Decision: Intentos==0 -> RechazoReal; Intentos>0 -> misma consulta (v2.1 punto 3);
+//	DecidirTrasRechazo(c, numeroPrevio, a, existe, ultimo) Decision: Intentos==0 y sin número previo -> RechazoReal; Intentos>0 -> misma consulta (v2.1 punto 3);
 //	existe con otro contenido -> Conflicto (decisión 5a), no Incierto.
-//	Errores *Error con Codigo fijo: ErrSerieOcupada "SERIE_OCUPADA", ErrNumeroAjeno "NUMERO_AJENO",
+//	Errores *Error con Codigo fijo: ErrSerieOcupada "SERIE_OCUPADA",
 //	  ErrConflictoCAE "CONFLICTO_CAE", ErrPVCambiado "PV_CAMBIADO" (mensaje fijo, sin texto de ARCA).
 package dominio
 
@@ -155,27 +155,36 @@ func TestDecidirTrasRechazo_RN10_CP24(t *testing.T) {
 	otro := arcaDe(c)
 	otro.DocNro = 1
 	t.Run("primer envío (intentos 0): rechazo real, libera el número", func(t *testing.T) {
-		if got := DecidirTrasRechazo(c, ComprobanteARCA{}, false, 7); got != RechazoReal {
+		if got := DecidirTrasRechazo(c, false, ComprobanteARCA{}, false, 7); got != RechazoReal {
+			t.Errorf("decisión = %v; quiero RechazoReal", got)
+		}
+	})
+	t.Run("intentos 0 pero el número ya estaba guardado: cuenta como envío previo, consulta", func(t *testing.T) {
+		if got := DecidirTrasRechazo(c, true, ComprobanteARCA{}, false, 8); got != Incierto {
+			t.Errorf("decisión = %v; quiero Incierto", got)
+		}
+		if got := DecidirTrasRechazo(c, true, ComprobanteARCA{}, false, 7); got != RechazoReal {
 			t.Errorf("decisión = %v; quiero RechazoReal", got)
 		}
 	})
 	c.Intentos = 1
 	casos := []struct {
 		nombre string
+		previo bool
 		a      ComprobanteARCA
 		existe bool
 		ultimo int64
 		quiero Decision
 	}{
-		{"hubo envío previo y existe con el mismo contenido: adopta el CAE", arcaDe(c), true, 8, Adoptar},
-		{"hubo envío previo, no existe y el último es N-1: rechazo real", ComprobanteARCA{}, false, 7, RechazoReal},
-		{"hubo envío previo, no existe y el último es N: incierto", ComprobanteARCA{}, false, 8, Incierto},
-		{"hubo envío previo, no existe y el último es N-2: incierto", ComprobanteARCA{}, false, 6, Incierto},
-		{"hubo envío previo y existe con otro contenido: conflicto (decisión 5a)", otro, true, 8, Conflicto},
+		{"hubo envío previo y existe con el mismo contenido: adopta el CAE", false, arcaDe(c), true, 8, Adoptar},
+		{"hubo envío previo, no existe y el último es N-1: rechazo real", false, ComprobanteARCA{}, false, 7, RechazoReal},
+		{"hubo envío previo, no existe y el último es N: incierto", false, ComprobanteARCA{}, false, 8, Incierto},
+		{"hubo envío previo, no existe y el último es N-2: incierto", false, ComprobanteARCA{}, false, 6, Incierto},
+		{"hubo envío previo y existe con otro contenido: conflicto (decisión 5a)", false, otro, true, 8, Conflicto},
 	}
 	for _, c2 := range casos {
 		t.Run(c2.nombre, func(t *testing.T) {
-			if got := DecidirTrasRechazo(c, c2.a, c2.existe, c2.ultimo); got != c2.quiero {
+			if got := DecidirTrasRechazo(c, c2.previo, c2.a, c2.existe, c2.ultimo); got != c2.quiero {
 				t.Errorf("decisión = %v; quiero %v", got, c2.quiero)
 			}
 		})
@@ -189,7 +198,6 @@ func TestErroresEmision_CodigoFijo_RN10(t *testing.T) {
 		codigo string
 	}{
 		{ErrSerieOcupada, "SERIE_OCUPADA"},
-		{ErrNumeroAjeno, "NUMERO_AJENO"},
 		{ErrConflictoCAE, "CONFLICTO_CAE"},
 		{ErrPVCambiado, "PV_CAMBIADO"},
 	}

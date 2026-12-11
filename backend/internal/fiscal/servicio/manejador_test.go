@@ -20,6 +20,7 @@ package servicio_test
 import (
 	"bytes"
 	"database/sql"
+	"errors"
 	"io"
 	"log/slog"
 	"strings"
@@ -344,4 +345,27 @@ func TestManejador_ReinicioConRespuestaPerdidaCP24(t *testing.T) {
 		t.Errorf("evento %+v; quiero PROCESADO", e)
 	}
 	r.nadaPendiente()
+}
+
+// Seguridad: un error de transporte (no *dominio.Error) no llega crudo a ultimo_error del outbox.
+func TestManejador_ErrorCrudoNoLlegaAlOutbox(t *testing.T) {
+	m := nuevoMj(t)
+	id := m.nuevo()
+	ev := m.publicar(id)
+	m.esp.guion = []paso{func(dominio.SolicitudCAE) (dominio.RespuestaCAE, error) {
+		return dominio.RespuestaCAE{}, errors.New(`Post "https://servicio.ejemplo.test/wsfev1": dial tcp 10.0.0.1:443: connect: refused`)
+	}}
+	m.procesar()
+	f := m.evento(ev)
+	if f.Estado != "PENDIENTE" || !f.Error.Valid {
+		t.Fatalf("evento %+v; quiero PENDIENTE con un error fijo", f)
+	}
+	for _, malo := range []string{"dial tcp", "https://", "refused"} {
+		if strings.Contains(f.Error.String, malo) {
+			t.Errorf("ultimo_error lleva el error crudo (%q): %q", malo, f.Error.String)
+		}
+	}
+	if !strings.Contains(f.Error.String, dominio.ErrResultadoIncierto.Error()) && !strings.Contains(f.Error.String, dominio.ErrResultadoIncierto.Codigo) {
+		t.Errorf("ultimo_error = %q; quiero el error fijo del incierto", f.Error.String)
+	}
 }

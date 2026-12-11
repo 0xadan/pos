@@ -57,7 +57,12 @@ func (m *ManejadorEmision) Manejar(ctx context.Context, ev outbox.Evento) (outbo
 			return terminal(t.Codigo), nil
 		}
 	}
-	return outbox.Resultado{}, err
+	// Solo errores fijos del dominio llegan al outbox: uno crudo (transporte, URL) no se guarda.
+	var de *dominio.Error
+	if errors.As(err, &de) {
+		return outbox.Resultado{}, de
+	}
+	return outbox.Resultado{}, dominio.ErrResultadoIncierto
 }
 
 // terminal cierra el evento sin reintento y deja solo el código fijo en ultimo_error.

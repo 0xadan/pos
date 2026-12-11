@@ -58,13 +58,14 @@ type espia struct {
 	*falso.WSFE
 	base *db.Base
 
-	mu          sync.Mutex
-	guion       []paso
-	solicitudes []dominio.SolicitudCAE
-	violaciones []string
-	enSolicitar func(cuit string)
-	enVuelo     int32
-	maxEnVuelo  int32
+	mu             sync.Mutex
+	guion          []paso
+	solicitudes    []dominio.SolicitudCAE
+	violaciones    []string
+	enSolicitar    func(cuit string)
+	consultaSinCAE bool // ConsultarComprobante devuelve existe=true con CAE vacío
+	enVuelo        int32
+	maxEnVuelo     int32
 }
 
 func (e *espia) entrar(op string) {
@@ -88,7 +89,11 @@ func (e *espia) UltimoAutorizado(ctx context.Context, a dominio.AuthWSFE, pv, ti
 
 func (e *espia) ConsultarComprobante(ctx context.Context, a dominio.AuthWSFE, pv, tipo int, nro int64) (dominio.ComprobanteARCA, bool, error) {
 	e.entrar("ConsultarComprobante")
-	return e.WSFE.ConsultarComprobante(ctx, a, pv, tipo, nro)
+	c, ok, err := e.WSFE.ConsultarComprobante(ctx, a, pv, tipo, nro)
+	if e.consultaSinCAE && ok {
+		c.CAE = ""
+	}
+	return c, ok, err
 }
 
 func (e *espia) SolicitarCAE(ctx context.Context, a dominio.AuthWSFE, s dominio.SolicitudCAE) (dominio.RespuestaCAE, error) {
@@ -606,4 +611,79 @@ func TestEmitir_ARCANuncaDentroDeTransaccion(t *testing.T) {
 		t.Errorf("violaciones: %v", m.esp.violaciones)
 	}
 	m.esp.violaciones = nil // ya informadas
+}
+
+// guardarNumero deja el comprobante como si el proceso hubiera caído durante SolicitarCAE: número y fecha
+// guardados, intentos en 0.
+func (m *em) guardarNumero(id, numero int64) {
+	m.T.Helper()
+	m.SQL(`UPDATE comprobante_fiscal SET numero = ?, fecha_cbte = '2026-12-11' WHERE id = ?`, numero, id)
+}
+
+// RN-10, CP-24: corte tras el envío con intentos=0 y número guardado: el rechazo del reenvío NO libera a ciegas.
+func TestEmitir_RechazoConNumeroPrevioSinIntentosConsulta(t *testing.T) {
+	t.Run("ARCA ya avanzó: incierto, conserva el número", func(t *testing.T) {
+		m := nuevoEm(t)
+		id := m.nuevo()
+		m.guardarNumero(id, 1)
+		var w *em = m
+		m.esp.guion = []paso{func(s dominio.SolicitudCAE) (dominio.RespuestaCAE, error) {
+			s.Nro = 2
+			w.w.EmitirPorFuera(w.cuit, s) // el último de ARCA salta a 2 y el 1 no existe
+			return rechazo10016(s)
+		}}
+		esperarError(t, m.emitir(id), dominio.ErrResultadoIncierto)
+		f := m.debePendiente(id, 1)
+		if f.Intentos != 1 {
+			t.Errorf("intentos = %d; quiero 1", f.Intentos)
+		}
+	})
+	t.Run("rechazo real (último N-1): libera", func(t *testing.T) {
+		m := nuevoEm(t)
+		id := m.nuevo()
+		m.guardarNumero(id, 1)
+		m.esp.guion = []paso{rechazo10016}
+		var r *dominio.RechazoARCA
+		if err := m.emitir(id); !errors.As(err, &r) {
+			t.Fatalf("Emitir = %v; quiero *RechazoARCA", err)
+		}
+		if f := m.fila(id); f.Estado != "RechazadaARCA" || f.Numero.Valid || f.Fecha.Valid {
+			t.Fatalf("fila = %+v; quiero RechazadaARCA sin número ni fecha", f)
+		}
+	})
+}
+
+// RN-10: ARCA dice que existe pero sin CAE: no se adopta ni se reenvía; sigue incierto con el número.
+func TestEmitir_ExisteSinCAEEsIncierto(t *testing.T) {
+	m := nuevoEm(t)
+	id := m.nuevo()
+	m.guardarNumero(id, 1)
+	m.w.EmitirPorFuera(m.cuit, dominio.NuevaFacturaC(puntoVenta, 1, fiscaltest.Ahora, 99, 0, 150000, 5))
+	m.esp.consultaSinCAE = true
+	esperarError(t, m.emitir(id), dominio.ErrResultadoIncierto)
+	f := m.debePendiente(id, 1)
+	if f.Intentos != 1 {
+		t.Errorf("intentos = %d; quiero 1", f.Intentos)
+	}
+	if m.esp.nSolicitudes() != 0 {
+		t.Errorf("SolicitarCAE llamada %d veces; quiero 0", m.esp.nSolicitudes())
+	}
+}
+
+// RN-19: tras un rechazo que libera número y fecha, el siguiente número trae la fecha del momento.
+func TestEmitir_RN19_FechaNuevaTrasLiberar(t *testing.T) {
+	m := nuevoEm(t)
+	id := m.nuevo()
+	m.w.Rechazar(10015)
+	var r *dominio.RechazoARCA
+	if err := m.emitir(id); !errors.As(err, &r) {
+		t.Fatalf("Emitir = %v; quiero *RechazoARCA", err)
+	}
+	m.w.Rechazar(0)
+	m.Reloj.Avanzar(48 * time.Hour)
+	sig := m.nuevo()
+	m.debeEmitir(sig)
+	if f := m.debeFacturada(sig, 1); f.Fecha.String != "2026-12-13" {
+		t.Errorf("fecha_cbte = %q; quiero 2026-12-13", f.Fecha.String)
+	}
 }

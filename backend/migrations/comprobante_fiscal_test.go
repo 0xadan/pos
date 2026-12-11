@@ -132,6 +132,13 @@ func (f *fixtureCF) numeroEnVuelo(id int64, n int) {
 // facturar pasa a FacturadaCAE con número y CAE (número ya guardado o no).
 func (f *fixtureCF) facturar(id int64, n int) {
 	f.t.Helper()
+	var guardado bool
+	if err := f.b.Lector().QueryRowContext(f.t.Context(), "SELECT numero IS NOT NULL FROM comprobante_fiscal WHERE id = ?", id).Scan(&guardado); err != nil {
+		f.t.Fatal(err)
+	}
+	if !guardado { // el número se guarda antes de enviar (PendienteCAE) y recién después se factura
+		f.numeroEnVuelo(id, n)
+	}
 	f.debeActualizar(id, m{"estado": "FacturadaCAE", "numero": n, "fecha_cbte": fecha, "cae": fmt.Sprintf("7000000000%04d", n), "cae_vto": fechaV})
 }
 
@@ -406,7 +413,8 @@ func TestComprobanteFiscal_TransicionesEstado(t *testing.T) {
 				id := f.llegarA(desde, n)
 				cols := m{"estado": hasta}
 				if desde == "PendienteCAE" && hasta == "FacturadaCAE" {
-					cols = m{"estado": hasta, "numero": n, "fecha_cbte": fecha, "cae": "70000000000100", "cae_vto": fechaV}
+					f.numeroEnVuelo(id, n) // el número se guarda antes de enviar
+					cols = m{"estado": hasta, "cae": "70000000000100", "cae_vto": fechaV}
 				}
 				err := f.actualizar(id, cols)
 				if permitidas[[2]string{desde, hasta}] && err != nil {
@@ -527,6 +535,68 @@ func TestComprobanteFiscal_UnPagoUnaFactura(t *testing.T) {
 		f.debeActualizar(id, m{"estado": "RechazadaARCA"})
 		if _, err := f.insertar(m{"pago_id": p}); err == nil {
 			t.Error("aceptó una segunda factura con la primera rechazada (no descartada)")
+		}
+	})
+}
+
+// RN-10, 7.2 (revisión F4): con número o CAE, lo que se envió a ARCA no cambia.
+func TestComprobanteFiscal_DatosEnviadosInmutables(t *testing.T) {
+	f := nuevoFixtureCF(t)
+	cambios := m{"monto_centavos": 999, "doc_tipo": 80, "doc_nro": "20111111112", "condicion_iva_receptor": 1}
+	t.Run("sin número ni CAE se pueden corregir", func(t *testing.T) {
+		id := f.debeInsertar(m{"punto_venta": 5})
+		for k, v := range cambios {
+			f.debeActualizar(id, m{k: v})
+		}
+	})
+	t.Run("con número en vuelo no cambian", func(t *testing.T) {
+		id := f.debeInsertar(m{"punto_venta": 6})
+		f.numeroEnVuelo(id, 50)
+		for k, v := range cambios {
+			if f.actualizar(id, m{k: v}) == nil {
+				t.Errorf("cambió %s con número guardado", k)
+			}
+		}
+	})
+	t.Run("con CAE no cambian", func(t *testing.T) {
+		id := f.debeInsertar(m{"punto_venta": 7})
+		f.facturar(id, 51)
+		for k, v := range cambios {
+			if f.actualizar(id, m{k: v}) == nil {
+				t.Errorf("cambió %s con CAE", k)
+			}
+		}
+	})
+	t.Run("cbte_asociado_id con número no cambia", func(t *testing.T) {
+		base := f.debeInsertar(m{"punto_venta": 8})
+		f.facturar(base, 52)
+		id := f.debeInsertar(m{"punto_venta": 8, "tipo_cbte": 13})
+		f.debeActualizar(id, m{"cbte_asociado_id": base}) // sin número: se puede
+		f.numeroEnVuelo(id, 1)
+		if f.actualizar(id, m{"cbte_asociado_id": nil}) == nil {
+			t.Error("cambió cbte_asociado_id con número guardado")
+		}
+	})
+}
+
+// RN-10 (revisión F4): el número se asigna solo a un PendienteCAE, y un rechazado no conserva número.
+func TestComprobanteFiscal_NumeroSoloEnPendiente(t *testing.T) {
+	f := nuevoFixtureCF(t)
+	t.Run("NULL→N junto con FacturadaCAE", func(t *testing.T) {
+		id := f.debeInsertar(m{"punto_venta": 10})
+		if f.actualizar(id, m{"estado": "FacturadaCAE", "numero": 1, "fecha_cbte": fecha, "cae": "70000000000001", "cae_vto": fechaV}) == nil {
+			t.Error("asignó el número saltando PendienteCAE")
+		}
+	})
+	t.Run("NULL→N junto con RechazadaARCA", func(t *testing.T) {
+		id := f.debeInsertar(m{"punto_venta": 11})
+		if f.actualizar(id, m{"estado": "RechazadaARCA", "numero": 1, "fecha_cbte": fecha}) == nil {
+			t.Error("dejó un rechazado con número")
+		}
+	})
+	t.Run("RechazadaARCA con número", func(t *testing.T) {
+		if _, err := f.insertar(m{"punto_venta": 12, "estado": "RechazadaARCA", "numero": 1, "fecha_cbte": fecha}); err == nil {
+			t.Error("insertó un rechazado con número")
 		}
 	})
 }

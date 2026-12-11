@@ -14,7 +14,6 @@ const (
 // Errores de incidente de emisión: código fijo, mensaje sin texto de ARCA.
 var (
 	ErrSerieOcupada = &Error{"SERIE_OCUPADA", "Esa numeración ya tiene una factura en curso."}
-	ErrNumeroAjeno  = &Error{"NUMERO_AJENO", "ARCA ya usó ese número para otra factura."}
 	ErrConflictoCAE = &Error{"CONFLICTO_CAE", "ARCA tiene esa factura con otros datos. Hay que revisarla."}
 	ErrPVCambiado   = &Error{"PV_CAMBIADO", "El punto de venta cambió. Hay que revisar la factura."}
 )
@@ -40,9 +39,10 @@ func DecidirTrasConsulta(c Comprobante, a ComprobanteARCA, existe bool, ultimo i
 }
 
 // DecidirTrasRechazo resuelve un rechazo: sin envío previo es firme; con envío previo
-// se consulta antes de liberar el número (v2.1 punto 3).
-func DecidirTrasRechazo(c Comprobante, a ComprobanteARCA, existe bool, ultimo int64) Decision {
-	if c.Intentos == 0 {
+// se consulta antes de liberar el número (v2.1 punto 3). Hay envío previo si Intentos>0 o si el
+// número ya estaba guardado al entrar a Emitir (el proceso pudo caer durante SolicitarCAE).
+func DecidirTrasRechazo(c Comprobante, numeroPrevio bool, a ComprobanteARCA, existe bool, ultimo int64) Decision {
+	if c.Intentos == 0 && !numeroPrevio {
 		return RechazoReal
 	}
 	if existe {
