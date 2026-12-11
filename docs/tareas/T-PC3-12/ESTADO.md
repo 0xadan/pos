@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — plan aprobado (Dueño delegado, 3.ª consulta); qa-pruebas escribe las pruebas que fallan |
-| Próximo paso | F3: qa-pruebas (pruebas primero, rojas) → dev-backend → dev-frontend → F4 revisores (fiscal, dinero, datos, pruebas, seguridad, caja, alcance) → F5 verificador → F6 documentador (ADR 0042, CLAUDE.md, CHANGELOG, propuesta escenario @PC-3) → F7 cierre con Dueño delegado |
+| Fase actual | F3 — pruebas rojas escritas (03-pruebas.md, sin commit); sigue dev-backend |
+| Próximo paso | F3: dev-backend (migración 0022, contabilidad, fiscal, cmd/server; poner en verde lo rojo de 03-pruebas.md) → dev-frontend → F4 revisores (fiscal, dinero, datos, pruebas, seguridad, caja, alcance) → F5 verificador → F6 documentador (ADR 0042, CLAUDE.md, CHANGELOG, propuesta escenario @PC-3) → F7 cierre con Dueño delegado |
 | Plan aprobado | sí (Dueño delegado, 3.ª consulta, 2026-12-11) |
 | Commit base | da0fc27 |
 | Etapa | PC-3 |
@@ -23,3 +23,4 @@
 | 2026-12-11 | Claude Code (autónomo) | F0 | Inicio; rama tarea/T-PC3-12 |
 | 2026-12-11 | Claude Code (autónomo) | F1 | Análisis hecho, sin preguntas bloqueantes |
 | 2026-12-11 | Claude Code (autónomo) | F2 | 02-plan.md aprobado en la 3.ª consulta (abogado del diablo: 2 vueltas de cambios) |
+| 2026-12-11 | Claude Code (autónomo) | F3 | qa-pruebas: pruebas rojas en 9 archivos + 03-pruebas.md |

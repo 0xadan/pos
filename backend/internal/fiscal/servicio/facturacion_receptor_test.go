@@ -6,7 +6,7 @@
 //	VentaFacturacionPedida suma "tope_centavos" (int64, opcional): ausente = evento viejo (99/"0"/5); 0 = tope apagado
 //	(aplica el receptor si hay, nunca exige); >0 = un comprobante >= tope sin receptor no se crea (Warn sin documento) y los demás sí.
 //	El receptor se lee de venta.receptor_doc_tipo/_doc_nro/_condicion_iva y se copia a doc_tipo/doc_nro/condicion_iva_receptor.
-//	CobroCCFacturacionPedida no cambia (dec. 17): sigue 99/"0"/5 aunque traiga tope_centavos.
+//	CobroCCFacturacionPedida: dec. 17 reemplazada por T-PC3-12 (facturacion_cobro_cc_receptor_test.go); acá solo el evento viejo.
 package servicio_test
 
 import (
@@ -129,12 +129,12 @@ func TestFacturacion_ExistentesSinRubros(t *testing.T) {
 	}
 }
 
-// Dec. 17: el cobro de cuenta (Alt+W) sigue a 99/"0"/5 aunque el evento traiga un tope.
+// Dec. 17 (acotada por T-PC3-12): el cobro de cuenta (Alt+W) con un evento viejo (sin tope) sigue a 99/"0"/5.
 func TestFacturacion_CobroCCSinCambios(t *testing.T) {
 	f := nuevoFz(t)
 	pago := f.NuevoPagoCC(cuitB, 500_000)
 	f.imputarCC(pago, 500_000, 1)
-	f.publicar(servicio.EventoCobroCCFacturacionPedida, map[string]any{"pago_id": pago, "tope_centavos": 1})
+	f.publicar(servicio.EventoCobroCCFacturacionPedida, map[string]any{"pago_id": pago})
 	f.procesar()
 	cs := f.comprobantes()
 	if len(cs) != 1 {
