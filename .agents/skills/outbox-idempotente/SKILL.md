@@ -42,7 +42,7 @@ pasada (al arrancar, cada tick de 1 s o con Despertar()):
 - **Claves idempotentes fuera del payload.** `clave_idempotencia`, tokens o `X-Idempotency-Key` contienen segmentos sensibles (`clave`, `token`) y `Publicar` los rechaza. La clave no es un secreto en sí, pero no se duplica: la fuente de verdad es la fila del intento. El payload lleva ids (`venta_id`, `intento_id`, `pago_id`); el manejador lee la clave idempotente (UUID del intento, `external_reference`) de la fila de `INTENTO_COBRO` (o del comprobante) en la base. Lo mismo en el detalle de auditoría, que se redacta.
 - **Al arrancar**: el backend es un único proceso, así que todo `EN_PROCESO` quedó huérfano → `RecuperarHuerfanos` lo vuelve a `PENDIENTE` y avisa (Warn) de pendientes sin manejador. Se llama después de abrir y migrar la base y antes de escuchar. `Correr` hace una pasada al arrancar, sin esperar al primer tick.
 - Un manejador por tipo de evento; el worker no conoce el dominio. En `Aplicar` solo se escribe en la base (nada de red).
-- Para la cola fiscal (PC-3): una cola por CUIT + Punto de Venta (orden estricto dentro de cada cola). Va en un ADR propio de PC-3; hoy la cola es FIFO global.
+- Para la emisión fiscal (PC-3): una serie por CUIT + Punto de Venta + tipo, con candado en el emisor y un número en vuelo (ADR 0039). El outbox sigue siendo FIFO global; el orden por serie lo da el emisor, no el outbox.
 
 ## "Al menos una vez" ⇒ manejadores idempotentes
 El mismo evento puede llegar dos veces (murió entre el efecto y marcar `PROCESADO`). Cada manejador garantiza que el **efecto se observa una sola vez**:

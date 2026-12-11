@@ -16,20 +16,20 @@ Fuentes: documento maestro CU-02, RF-09/10/11/38/54/55/70, RN-01/02/04/09/10/11/
 
 ## WSAA
 - TRA (XML con `uniqueId`, `generationTime`, `expirationTime`, `service=wsfe`) firmado CMS/PKCS#7 con el certificado y la clave del CUIT → `loginCms` → TA (`token`, `sign`, vence ~12 h).
-- La biblioteca estándar de Go no firma CMS: hace falta una librería o `openssl` → **ADR en T-PC3-01**.
+- Firma CMS propia con `crypto` y `encoding/asn1` de la biblioteca estándar, sin dependencias nuevas (ADR 0037).
 - TA cacheado **cifrado** en disco (`ta_cifrado`) y reutilizado hasta vencer (criterio de T-PC3-01). WSAA rechaza horas desfasadas: NTP activo (RNF-15).
 
 ## WSFEv1 — Factura C (11) / NC C (13)
 1. `FECompUltimoAutorizado(PtoVta, CbteTipo)` → `n`.
 2. **Guardar `n+1` en el comprobante** (estado `PendienteCAE`) antes de enviar.
 3. `FECAESolicitar` con: `CantReg 1`, `CbteTipo`, `Concepto 1` (productos), `DocTipo` (99 sin identificar / 96 DNI / 80 CUIT / 86 CUIL) y `DocNro` (0 si 99), `CbteDesde = CbteHasta = n+1`, `CbteFch` (aaaammdd, hora de Buenos Aires), `ImpTotal = ImpNeto` (C sin IVA discriminado), `ImpIVA 0`, `ImpTrib 0`, `ImpOpEx 0`, `MonId PES`, `MonCotiz 1`, **`CondicionIVAReceptorId`** (5 = Consumidor Final por defecto, RN-11), y en NC `CbtesAsoc` con el comprobante original.
-4. Respuesta `A` → CAE + `CAEFchVto` → `FacturadaCAE`. `R` → `RechazadaARCA` con observaciones legibles.
-5. **Respuesta perdida / error de red** → `FECompConsultar(CbteTipo, PtoVta, n+1)`: si existe, recuperar el CAE; si no, reintentar con el mismo número (RN-10, CP-24).
+4. Respuesta `A` → CAE + `CAEFchVto` → `FacturadaCAE`. `R` → `RechazadaARCA` y libera número y fecha, solo si no hubo envío previo sin consultar; con envío previo se consulta antes (ADR 0039). El mensaje de ARCA no va a logs ni a `ultimo_error`.
+5. **Respuesta perdida / error de red** → `FECompConsultar(CbteTipo, PtoVta, n+1)` antes de reintentar (RN-10, CP-24, ADR 0039): mismo contenido → adoptar el CAE; otro contenido → `CONFLICTO_CAE` (incidente, no adopta); no existe y el último autorizado es n → reenviar el mismo número; cualquier otro caso → incierto (conserva el número).
 - Valores de condición IVA desde `FEParamGetCondicionIvaReceptor` (cacheados).
 - Importes como string con 2 decimales **desde centavos sin float**.
 
 ## Cola y orden
-Una cola por **CUIT + Punto de Venta**, procesada de a un comprobante (la numeración es secuencial). Varias colas en paralelo están bien.
+Una cola por **CUIT + Punto de Venta**, procesada de a un comprobante (la numeración es secuencial). Varias colas en paralelo están bien. Un número en vuelo por CUIT + PV + tipo, con índice único en la base como red (ADR 0039). Un incidente (`CONFLICTO_CAE`, `PV_CAMBIADO`) bloquea su serie hasta que una persona la destrabe (T-PC3-08).
 
 ## Política (Strategy, RN-01 / RN-04 / RN-16)
 - Cada pago digital (Transferencia, QR, Tarjeta) → su comprobante, por su monto, con el CUIT **de la cuenta que cobró**.

@@ -53,7 +53,7 @@ Invariantes:
 | :--- | :--- | :--- |
 | (nuevo) | pago a facturar (RN-01) | `PendienteCAE` |
 | `PendienteCAE` | CAE obtenido o recuperado con `FECompConsultar` | `FacturadaCAE` |
-| `PendienteCAE` | error de validación | `RechazadaARCA` |
+| `PendienteCAE` | rechazo firme de ARCA (`R`) sin envío previo sin consultar; libera número y fecha (ADR 0039) | `RechazadaARCA` |
 | `RechazadaARCA` | corregir y reenviar | `PendienteCAE` |
 | `RechazadaARCA` | el Dueño decide no facturar (PIN, auditado) | `Descartado` |
 | `FacturadaCAE` | NC parcial | `ConNCParcial` |
