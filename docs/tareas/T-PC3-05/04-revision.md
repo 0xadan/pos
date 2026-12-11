@@ -44,5 +44,11 @@ Sin bloqueantes; tope, recargo, C sin vuelto, congelado y sin ARCA al abrir: ok.
 - IMPORTANTE F2: `ConfirmoRubro` global saltea rubros de todos los comprobantes (incluida la `C`); debe llevar la lista de cuentas/CUIT confirmados (coincide con C5 y P2).
 - MENOR: F3 comprobante no creado solo deja Warn (anotar para T-PC3-08 en ADR 0041); F4 precarga marca CUIL como tipo 80; F5 receptor viejo oculta el bloque (ModalCobro.svelte:250); F6 descripciones de condición IVA fijas (aptitud_cobro.go:40-43). Alt+W: confirmar nota en AUTONOMO.md (ya está) y en ADR 0041.
 
-## Pendientes de recibir
-Solo falta el revisor de pruebas (si no llegó al retomar, relanzarlo).
+## Pruebas (recibido) — 11 mutantes, 3 sobrevivieron (todos en validacion_fiscal.go)
+- BLOQUEANTE T1: `if guardado.Tope != nil` (~l.87) → `if false` no rompe nada: falta prueba que cambie el tope entre dos aperturas (ej. mixto de dos QR) y exija que la segunda use el congelado (dec. 12).
+- IMPORTANTE T2: receptor fijado revalidado (~l.104): falta caso en EsperandoPago con receptor guardado cuya condición ya no está en la caché; debe abrir el tramo siguiente sin error.
+- IMPORTANTE T3: longitud CUIT (`len != 11`→`<11`) y rango DNI (`7..8`→`6..9`) sobreviven: faltan bordes DNI 6 y 9 dígitos y CUIT de 12 (la copia en `pos` duplica `fiscal/dominio.ValidarReceptor`).
+- MENOR: tope 0 (apagado) y "CUIT sin rubros" solo se prueban por HTTP; agregar prueba directa en pos/servicio. No revisados: Playwright, cobro.test.ts, worker/política, repartidor, sleeps/time.Now.
+
+## Resumen de la ronda 1
+8/8 revisores recibidos. Hay que corregir: T1 (bloqueante); IMPORTANTES: D1, F1, F2/C5/P2 (confirmo_rubro por cuenta), T2, T3; MEDIOS: C1, C2, C3, P1; y los bajos baratos (dinero: propagar error de CalcularRecargoCuotas; P3 ok explícito). Luego ronda 2 de revisores sobre lo corregido.
