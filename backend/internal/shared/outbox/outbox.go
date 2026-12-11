@@ -71,6 +71,9 @@ type Evento struct {
 type Resultado struct {
 	Aplicar  func(ctx context.Context, tx db.Ejecutor) error // misma tx que el cierre
 	SeguirEn time.Duration                                   // >0: sigue PENDIENTE sin ser error
+	// Cierre es un código fijo (sin datos de terceros): el evento termina PROCESADO sin reintento y lo deja
+	// en ultimo_error, en el mismo UPDATE (un PROCESADO ya no cambia). Vacío: cierre normal.
+	Cierre string
 }
 
 // Manejador procesa un tipo de evento, fuera de transacción. Tiene que ser idempotente.
@@ -277,7 +280,7 @@ func (o *Outbox) ProcesarUno(ctx context.Context) (bool, error) {
 				return err
 			}
 		} else if err := cambiar(ctx, tx, ev.ID, enProceso,
-			"estado = 'PROCESADO', procesado_en = ?", db.Fecha(ahora)); err != nil {
+			"estado = 'PROCESADO', procesado_en = ?, ultimo_error = COALESCE(NULLIF(?, ''), ultimo_error)", db.Fecha(ahora), res.Cierre); err != nil {
 			return err
 		}
 		if res.Aplicar != nil {

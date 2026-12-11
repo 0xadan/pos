@@ -1,6 +1,9 @@
 package dominio
 
-import "fmt"
+import (
+	"strconv"
+	"strings"
+)
 
 var (
 	ErrFaltaCondicionIVA = &Error{CodigoDatosInvalidos, "Falta la condición frente al IVA del cliente."}
@@ -17,11 +20,16 @@ type Observacion struct {
 // RechazoARCA es un rechazo seguro (no se emitió).
 type RechazoARCA struct{ Observaciones []Observacion }
 
+// Error es un mensaje fijo con los códigos: el texto de ARCA no sale (va al registro del comprobante).
 func (r *RechazoARCA) Error() string {
 	if len(r.Observaciones) == 0 {
 		return "ARCA rechazó el comprobante."
 	}
-	return fmt.Sprintf("ARCA rechazó el comprobante: %d %s", r.Observaciones[0].Codigo, r.Observaciones[0].Mensaje)
+	cods := make([]string, len(r.Observaciones))
+	for i, o := range r.Observaciones {
+		cods[i] = strconv.Itoa(o.Codigo)
+	}
+	return "ARCA rechazó el comprobante (códigos " + strings.Join(cods, ", ") + ")."
 }
 
 // Tiene dice si el rechazo trae ese código.

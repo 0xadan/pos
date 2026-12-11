@@ -359,6 +359,11 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcCatalogo.FijarImpresoraEtiquetas(catalogoimp.NuevasEtiquetas(impEtiquetas))
 	cola.Registrar(pos.EventoVentaConfirmada, pos.NuevoRepartidor(cola, reloj.Sistema{}, logger), outbox.Politica{})
 	modHardware.Registrar(cola)
+	// Emisión fiscal (T-PC3-03): un único cliente WSFE; sin CUIT, PV ni certificado no hace nada.
+	// No se conecta a VentaConfirmada (T-PC3-04).
+	emisor := fiscalservicio.NuevoEmisor(base, repoFiscal,
+		fiscalservicio.NuevoClienteWSFE(base, repoFiscal, taFiscal, wsfeDe(modoARCA)), reloj.Sistema{})
+	fiscalservicio.NuevoManejadorEmision(emisor).Registrar(cola)
 	logger.Info("impresora", "ruta", rutaImpresora, "columnas", cfgImpresora.Columnas, "cajon_pin", cfgImpresora.CajonPin)
 
 	if _, err := cola.RecuperarHuerfanos(ctx); err != nil {

@@ -8,16 +8,18 @@ import (
 	"time"
 
 	"pos/backend/internal/fiscal/dominio"
+	"pos/backend/internal/shared/dinero"
 )
 
 // WSFE es el WSFEv1 falso: determinista, sin red y sin reloj (la fecha viene en la solicitud).
 // Numeración por (CUIT, PtoVta, CbteTipo); un número que no es el siguiente, o una fecha
 // anterior a la del último, se rechaza con 10016 como ARCA.
-// Perillas: Err, EmitirYPerderRespuesta, TARechazadoVeces, Rechazar(codigo).
+// Perillas: Err, EmitirYPerderRespuesta, PerderRespuestaVeces, TARechazadoVeces, Rechazar(codigo), EmitirPorFuera, AlterarEmitido.
 type WSFE struct {
 	Err                    error
 	EmitirYPerderRespuesta bool
 	TARechazadoVeces       int
+	PerderRespuestaVeces   int // las próximas N SolicitarCAE emiten y devuelven incierto
 
 	mu         sync.Mutex
 	rechazo    int
@@ -52,6 +54,30 @@ func (w *WSFE) Rechazar(codigo int) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.rechazo = codigo
+}
+
+// EmitirPorFuera emite ese número como si lo hubiera hecho otro (la web de ARCA): ocupa la numeración
+// y se puede consultar, pero no cuenta como solicitud ni como llamada.
+func (w *WSFE) EmitirPorFuera(cuit string, s dominio.SolicitudCAE) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	k := claveSerie{cuit, s.PtoVta, s.CbteTipo}
+	fecha := dominio.FechaCbte(s.Fecha)
+	w.ultimoNro[k], w.ultimaFech[k] = s.Nro, fecha
+	w.emitidos[claveWSFE{k, s.Nro}] = dominio.ComprobanteARCA{
+		PtoVta: s.PtoVta, CbteTipo: s.CbteTipo, Nro: s.Nro, Resultado: "A", CAE: caeDe(k, s.Nro), VenceCAE: venceDe(s.Fecha),
+		ImpTotalCentavos: s.ImpTotalCentavos, DocTipo: s.DocTipo, DocNro: s.DocNro, CbteFch: fecha}
+}
+
+// AlterarEmitido cambia el monto de un comprobante ya emitido.
+func (w *WSFE) AlterarEmitido(cuit string, pv, tipo int, nro int64, monto dinero.Centavos) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	k := claveWSFE{claveSerie{cuit, pv, tipo}, nro}
+	if c, ok := w.emitidos[k]; ok {
+		c.ImpTotalCentavos = monto
+		w.emitidos[k] = c
+	}
 }
 
 // Llamadas cuenta todas las operaciones recibidas (incluidas las que fallan).
@@ -122,6 +148,10 @@ func (w *WSFE) SolicitarCAE(_ context.Context, auth dominio.AuthWSFE, s dominio.
 	w.emitidos[claveWSFE{k, s.Nro}] = dominio.ComprobanteARCA{
 		PtoVta: s.PtoVta, CbteTipo: s.CbteTipo, Nro: s.Nro, Resultado: "A", CAE: cae, VenceCAE: vence,
 		ImpTotalCentavos: s.ImpTotalCentavos, DocTipo: s.DocTipo, DocNro: s.DocNro, CbteFch: fecha}
+	if w.PerderRespuestaVeces > 0 {
+		w.PerderRespuestaVeces--
+		return dominio.RespuestaCAE{}, dominio.ErrResultadoIncierto
+	}
 	if w.EmitirYPerderRespuesta {
 		return dominio.RespuestaCAE{}, dominio.ErrResultadoIncierto
 	}

@@ -221,3 +221,77 @@ func TestWSFEFalso_Perillas(t *testing.T) {
 		t.Errorf("llamadas %d, auths %d; quiero 5 y 5", w.Llamadas(), len(w.Auths()))
 	}
 }
+
+// RN-10, CP-24 @PC-3 (T-PC3-03, tanda T2): perillas nuevas del falso para probar la idempotencia.
+//
+//	EmitirPorFuera(cuit string, s dominio.SolicitudCAE): emite ese número como si lo hubiera hecho otro (la web de ARCA):
+//	  avanza el último autorizado y ConsultarComprobante lo devuelve. No cuenta como Solicitud ni falla por numeración.
+//	AlterarEmitido(cuit string, pv, tipo int, nro int64, monto dinero.Centavos): el comprobante ya emitido pasa a tener otro monto.
+//	PerderRespuestaVeces int: las próximas N SolicitarCAE emiten y devuelven ErrResultadoIncierto (como TARechazadoVeces).
+
+// RN-10 @PC-3 "Un número emitido por fuera ocupa la numeración"
+func TestWSFEFalso_EmitirPorFuera_RN10(t *testing.T) {
+	w := falso.NuevoWSFE()
+	if _, err := w.SolicitarCAE(bgContxt, authA, pedido(3, 1, hoy)); err != nil {
+		t.Fatal(err)
+	}
+	w.EmitirPorFuera(cuitA, pedido(3, 2, hoy))
+	if n := ultimo(t, w, authA, 3); n != 2 {
+		t.Fatalf("último = %d; quiero 2 (el 2 salió por fuera)", n)
+	}
+	c, ok, err := w.ConsultarComprobante(bgContxt, authA, 3, 11, 2)
+	if err != nil || !ok || !reCAE14.MatchString(c.CAE) || c.ImpTotalCentavos != importe {
+		t.Errorf("consulta del 2: %+v ok=%v err=%v; quiero el comprobante emitido", c, ok, err)
+	}
+	if got := len(w.Solicitudes()); got != 1 {
+		t.Errorf("solicitudes = %d; lo de afuera no es una solicitud del POS (quiero 1)", got)
+	}
+	_, err = w.SolicitarCAE(bgContxt, authA, pedido(3, 2, hoy))
+	if !rechazo(t, err).Tiene(10016) {
+		t.Errorf("reenviar el 2 ocupado: error %v; quiero rechazo 10016", err)
+	}
+	if _, err := w.SolicitarCAE(bgContxt, authA, pedido(3, 3, hoy)); err != nil {
+		t.Errorf("el siguiente (3) tiene que salir: %v", err)
+	}
+}
+
+// RN-10, CP-24 @PC-3 "CAE con otro contenido no se adopta"
+func TestWSFEFalso_AlterarEmitido_RN10(t *testing.T) {
+	w := falso.NuevoWSFE()
+	if _, err := w.SolicitarCAE(bgContxt, authA, pedido(3, 1, hoy)); err != nil {
+		t.Fatal(err)
+	}
+	w.AlterarEmitido(cuitA, 3, 11, 1, 150001)
+	c, ok, err := w.ConsultarComprobante(bgContxt, authA, 3, 11, 1)
+	if err != nil || !ok || c.ImpTotalCentavos != 150001 {
+		t.Errorf("consulta: %+v ok=%v err=%v; quiero monto 150001 ($1.500,01)", c, ok, err)
+	}
+	if c.DocTipo != 99 || c.CbteFch != "20261211" {
+		t.Errorf("solo cambia el monto: %+v", c)
+	}
+}
+
+// RN-10, CP-24 @PC-3 "La respuesta se pierde N veces"
+func TestWSFEFalso_PerderRespuestaVeces_CP24(t *testing.T) {
+	w := falso.NuevoWSFE()
+	w.PerderRespuestaVeces = 2
+	for nro := int64(1); nro <= 2; nro++ {
+		r, err := w.SolicitarCAE(bgContxt, authA, pedido(3, nro, hoy))
+		if !errors.Is(err, dominio.ErrResultadoIncierto) || r.CAE != "" {
+			t.Fatalf("nro %d: CAE %q error %v; quiero incierto sin CAE", nro, r.CAE, err)
+		}
+	}
+	if n := ultimo(t, w, authA, 3); n != 2 {
+		t.Errorf("último = %d; quiero 2 (se emitió aunque la respuesta se perdió)", n)
+	}
+	c, ok, err := w.ConsultarComprobante(bgContxt, authA, 3, 11, 2)
+	if err != nil || !ok || !reCAE14.MatchString(c.CAE) {
+		t.Errorf("la consulta recupera el CAE del 2: %+v ok=%v err=%v", c, ok, err)
+	}
+	if r, err := w.SolicitarCAE(bgContxt, authA, pedido(3, 3, hoy)); err != nil || r.CAE == "" {
+		t.Errorf("a la tercera responde: CAE %q error %v", r.CAE, err)
+	}
+	if w.PerderRespuestaVeces != 0 {
+		t.Errorf("PerderRespuestaVeces = %d; quiero 0 (se descuenta)", w.PerderRespuestaVeces)
+	}
+}

@@ -2,6 +2,7 @@ package dominio
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -142,5 +143,24 @@ func TestRechazoARCA_ListaCerrada(t *testing.T) {
 	}
 	if EsRechazoSeguro(nil) {
 		t.Error("sin códigos no es rechazo seguro")
+	}
+}
+
+// RN-10 @PC-3 (deuda T-PC3-02, T-PC3-03): el texto de ARCA no sale en Error() (va a ultimo_error y a los logs).
+func TestRechazoARCA_MensajeFijo_RN10(t *testing.T) {
+	const textoARCA = "CbteDesde 8 no coincide; Token=abc"
+	r := &RechazoARCA{Observaciones: []Observacion{{10016, textoARCA}, {10245, "Falta CondicionIVAReceptorId"}}}
+	msg := r.Error()
+	if strings.Contains(msg, textoARCA) || strings.Contains(msg, "Falta Condicion") || strings.Contains(msg, "Token") {
+		t.Errorf("Error() = %q; no puede traer texto de ARCA", msg)
+	}
+	if !strings.Contains(msg, "10016") || !strings.Contains(msg, "10245") {
+		t.Errorf("Error() = %q; quiero los códigos 10016 y 10245", msg)
+	}
+	if !strings.Contains(msg, "ARCA") {
+		t.Errorf("Error() = %q; quiero el mensaje fijo", msg)
+	}
+	if vacio := (&RechazoARCA{}).Error(); vacio == "" || strings.Contains(vacio, "0") {
+		t.Errorf("sin observaciones: %q; quiero mensaje fijo sin código", vacio)
 	}
 }
