@@ -9,6 +9,9 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - Los precios calculados (costo + margen o aumento por %) se redondean **siempre hacia arriba de a $50**. Por ejemplo, $1.587,60 queda en $1.600.
 
 ### Agregado
+- T-PC2-08: **medición de PC-2 con cobros QR seguidos**. Probamos 50 cobros con QR uno atrás del otro (con un Mercado Pago simulado, sin plata real): las 50 ventas quedaron cobradas y confirmadas, cada una con un solo pago, y ningún pago de Mercado Pago se usó en dos ventas. Si un mismo pago llega a dos ventas, la caja no lo confirma en la segunda, y la base de datos también lo impide.
+  - **Búsqueda de pagos y cobros más rápida:** se agregaron índices a los intentos de cobro (QR, tarjeta y transferencia). Buscar un pago ya usado y vincular un pago real con su venta ya no depende de cuántos cobros hay guardados. Se aplica sola al arrancar la próxima versión, sin cambiar nada en la pantalla.
+  - La prueba con 50 cobros **reales** de Mercado Pago es opcional y la hacés vos cuando quieras (guía en la tarea). Hasta que la hagas, PC-2 sigue sin marcarse como terminada.
 - T-PC2-07: **pagos mixtos y aprobación manual**. Una venta ya se puede cobrar en partes, por ejemplo una parte con QR, otra con transferencia y el resto en efectivo. Hasta 5 partes por venta.
   - **Mixtos en la caja:** cada parte cobrada queda guardada y la caja muestra cuánto falta. Cuando la suma cubre el total, la venta se confirma una sola vez, con todos sus pagos juntos. Podés repetir un medio digital con **otra cuenta** de Mercado Pago. No se repite efectivo, fiado ni la misma cuenta con el mismo medio.
   - **Tarjeta Point en partes:** cada tarjeta suma su recargo de cuotas a su parte, y el recargo queda registrado recién cuando el pago se aprueba.

@@ -29,11 +29,14 @@ type OrdenesMP struct {
 	reloj    reloj.Reloj
 	ordenes  map[string]*ordenFalsa
 	llamadas map[string]int
+	// momento de cada ConsultarOrden por token. Solo para pruebas (T-PC2-08): también cuenta las
+	// consultas rechazadas por 429 u otro error, porque se registra antes de validar el token.
+	consultas map[string][]time.Time
 }
 
 // NuevasOrdenesMP crea el adaptador falso.
 func NuevasOrdenesMP(r reloj.Reloj) *OrdenesMP {
-	return &OrdenesMP{reloj: r, ordenes: map[string]*ordenFalsa{}, llamadas: map[string]int{}}
+	return &OrdenesMP{reloj: r, ordenes: map[string]*ordenFalsa{}, llamadas: map[string]int{}, consultas: map[string][]time.Time{}}
 }
 
 func validarTokenOrdenes(token registro.Secreto) error {
@@ -99,10 +102,18 @@ func (f *OrdenesMP) CrearOrdenQR(_ context.Context, token registro.Secreto, p do
 	return f.ver(id), nil
 }
 
+// ConsultasDe devuelve el momento (según el reloj) de cada consulta de ese token, para las pruebas.
+func (f *OrdenesMP) ConsultasDe(token registro.Secreto) []time.Time {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]time.Time(nil), f.consultas[string(token)]...)
+}
+
 // ConsultarOrden devuelve el estado según el reloj.
 func (f *OrdenesMP) ConsultarOrden(_ context.Context, token registro.Secreto, id string) (dominio.OrdenMP, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.consultas[string(token)] = append(f.consultas[string(token)], f.reloj.Ahora())
 	if err := f.entrar(token); err != nil {
 		return dominio.OrdenMP{}, err
 	}

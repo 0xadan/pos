@@ -146,7 +146,7 @@ func (*Repositorio) CuentaTieneIntentoAbierto(ctx context.Context, q db.Ejecutor
 func (*Repositorio) PagoExternoUsado(ctx context.Context, q db.Ejecutor, idExterno string) (bool, error) {
 	var hay bool
 	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pago WHERE id_externo = ?)
-		OR EXISTS (SELECT 1 FROM intento_cobro WHERE estado = 'Aprobado' AND json_extract(respuesta_json, '$.id_externo') = ?)`,
+		OR EXISTS (SELECT 1 FROM intento_cobro WHERE estado = 'Aprobado' AND CAST(json_extract(respuesta_json, '$.id_externo') AS TEXT) = ?)`,
 		idExterno, idExterno).Scan(&hay)
 	return hay, err
 }
