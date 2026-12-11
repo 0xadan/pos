@@ -165,10 +165,10 @@ func (s *Servicio) PagoExternoUsado(ctx context.Context, q db.Ejecutor, idExtern
 	return s.repo.PagoExternoUsado(ctx, q, idExterno)
 }
 
-// VincularPagoManualQR le pone el ID externo al QR cobrado a mano de esa
-// venta, cuenta y monto (D1).
-func (s *Servicio) VincularPagoManualQR(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, monto dinero.Centavos, idExterno string) (bool, error) {
-	return s.repo.VincularPagoManualQR(ctx, tx, ventaID, cuentaID, monto, idExterno)
+// VincularPagoManual le pone el ID externo al pago cobrado a mano (QR,
+// TRANSFERENCIA o TARJETA) de esa venta, cuenta y monto (D1).
+func (s *Servicio) VincularPagoManual(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, medio string, monto dinero.Centavos, idExterno string) (bool, error) {
+	return s.repo.VincularPagoManual(ctx, tx, ventaID, cuentaID, medio, monto, idExterno)
 }
 
 // tokenDe lee el token fuera de la llamada a Mercado Pago. No exige cuenta

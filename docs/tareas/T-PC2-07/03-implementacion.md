@@ -29,8 +29,6 @@ Frontend:
 - `ticket.ts`: `GET /api/caja/ticket` devuelve `pagos_parciales`, `restante_centavos`, `cobro_abierto` como hermanos de `venta`; `obtener()` los mapea a `pagosParciales`, `restanteCentavos`, `cobroAbierto` (sin claves si no vienen); `cobroHabilitado(venta | null): { habilitado, montoCentavos }`.
 - `cobrosRecibidos.ts`: `etiquetaVinculoCobro(c, numeroVenta | null): string | null` ("vinculado a la venta N" / "A revisar · vinculado a la venta N"); `evaluarAvisoCobrosNuevos` no suena con `pagoId`.
 
-Decisiones a confirmar: el número de venta del vínculo no está en `CobroRecibido` (solo `pagoId`); la prueba lo recibe por parámetro (Tanda 2/3 decide si el WS agrega `venta_numero`).
-
 ### Tanda 1: resultado F3 (VERDE)
 - `pos/dominio/cobro.go`: `ValidarCobroConCuentas` y `ValidarCobroRestante` comparten `validarCobroTramos`; `TramoPrevio`, `MaxTramosCobro = 5`, regla (medio, cuenta) solo para digitales (EFECTIVO/FIADO nunca se repiten).
 - `contabilidad/dominio/clientes.go`: `ValidarCobroVenta` con máx. 5 tramos y repetición por (medio, cuenta).
@@ -42,3 +40,20 @@ Decisiones a confirmar: el número de venta del vínculo no está en `CobroRecib
 - `cobro.ts`: `MAX_TRAMOS_COBRO`, `PagoParcialCobro`, `restanteCobro`, `maxTramosEditables`; `validarCobro` con `pagosParciales`, unicidad (medio, cuenta) solo para digitales y máx. 5.
 - `ticket.ts`: `obtener()` mapea `pagos_parciales`/`restante_centavos`/`cobro_abierto` (solo si vienen); `cobroHabilitado(venta)`.
 - `cobrosRecibidos.ts`: `etiquetaVinculoCobro`; los cobros con `pagoId` no suenan. Corridas: vitest 1645/1645, svelte-check 0 errores. Sin desvíos.
+
+## Tanda 2a: integración `pagos` (pruebas escritas, ROJO)
+Sin cambios a pruebas viejas (ninguna usaba `VincularPagoManualQR`). Rojo: sqlite y servicio no compilan (símbolos nuevos); HTTP falla por aserción (`venta_numero_ticket` null).
+- `sqlite/intentos_test.go`: `TestVincularPagoManual_Y_PagoExternoUsado` (CU-01, RN-12)
+- `sqlite/cobros_recibidos_test.go`: `..._VinculoManualPendientesYLista`, `TestVincularTransferenciaManual_OrdenInvertido`, `TestAnotarCobroRecibidoIntegrado_SinCambiarEstado` (RN-03, RN-23, CP-06)
+- `servicio/cobros_recibidos_test.go`: `TestConsultarCobrosCuenta_VinculoARevisar` (6 subcasos), `TestServicio_VincularTransferenciaManual_YAnotarIntegrado`
+- `http/cobros_recibidos_test.go`: `TestCobrosRecibidosHTTP_VentaNumeroTicketDelVinculo`
+### Firmas esperadas
+- `dominio.CobroRecibido` suma `VentaNumeroTicket *int64` (`ListarCobrosRecibidos` lo llena por `pago_id`→venta); HTTP `venta_numero_ticket`.
+- Repo: `VincularPagoManual(ctx, tx, ventaID, cuentaID int64, medio string, monto dinero.Centavos, idExterno string) (bool, error)`; `IntentosDeVenta(ctx, q, ventaID) ([]IntentoCobro, error)` (por número); `InicioCobroVenta(ctx, q, ventaID) (time.Time, bool, error)`.
+- Repo: `PagosTransferenciaManualPendientes(ctx, q, cuentaID) ([]dominio.PagoTransferenciaManual, error)` (PAGO de venta, TRANSFERENCIA, manual, APROBADO, sin `id_externo`; inicio = MIN intento o `created_at`); `VincularCobroRecibido(ctx, tx, pagoID, cobroID int64, idExterno string) error`; `VincularTransferenciaManual(ctx, tx, pagoID int64, v dominio.VentanaVinculo) (dominio.ResultadoVinculo, error)`; `AnotarCobroRecibidoIntegrado(ctx, tx, pagoID int64) (bool, error)` (cobro hallado por `pago.id_externo`).
+- Servicio: `ConVentanaVinculo(v dominio.VentanaVinculo) *Servicio`; `VincularTransferenciaManual(ctx, tx, pagoID) (dominio.ResultadoVinculo, error)`; `AnotarCobroRecibidoIntegrado(ctx, tx, pagoID) (bool, error)`; `VincularPagoManual` (pasa-plato, misma firma que el repo; sin prueba propia). Interfaz `Repositorio` cambia en consecuencia.
+### Tanda 2a: resultado F3 (casi VERDE)
+- Implementado: repo (`VincularPagoManual`, `PagoExternoUsado` con intentos Aprobado, `IntentosDeVenta`, `InicioCobroVenta`, pendientes, `VincularCobroRecibido`, `VincularTransferenciaManual`, `AnotarCobroRecibidoIntegrado`, ticket en la lista), servicio (`ConVentanaVinculo`, vínculo dentro de la transacción de `ConsultarCobrosCuenta`), HTTP `venta_numero_ticket`, WS con `pago_id`, `main.go` con la ventana de `features`. Servicio y HTTP en verde; build y vet en verde.
+- Extras del repo/interfaz (no listados): `AplicarVinculos` y `MarcarCobrosARevisar`. `pos/adaptadores/pagos/qr.go` sigue llamándose `VincularPagoManualQR` y pasa `"QR"`.
+- Desvío: `IntentoCobro.Numero` pasó de `int` a `int64` (la prueba pasa un `int64`); `ReferenciaExterna` conserva `int`.
+- ROJO que queda: `TestVincularPagoManual_Y_PagoExternoUsado` inserta PAGO con `cuenta_cobro_id = 5` sin sembrar la cuenta y el trigger de 0013 lo rechaza: falla de la prueba, no del código (falta `sembrarCuentasMP`).

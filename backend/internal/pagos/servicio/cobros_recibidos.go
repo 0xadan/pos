@@ -51,6 +51,24 @@ func (s *Servicio) ConConfigCobrosRecibidos(fn func() dominio.ConfigCobrosRecibi
 	return s
 }
 
+// ConVentanaVinculo fija la ventana de tiempo del vínculo de transferencias manuales (RN-03).
+func (s *Servicio) ConVentanaVinculo(v dominio.VentanaVinculo) *Servicio {
+	s.ventanaVinculo = v
+	return s
+}
+
+// VincularTransferenciaManual busca, dentro de la transacción del llamador, el
+// cobro recibido de un PAGO manual recién creado (RN-03, RN-23).
+func (s *Servicio) VincularTransferenciaManual(ctx context.Context, tx db.Ejecutor, pagoID int64) (dominio.ResultadoVinculo, error) {
+	return s.repo.VincularTransferenciaManual(ctx, tx, pagoID, s.ventanaVinculo)
+}
+
+// AnotarCobroRecibidoIntegrado anota el pago_id en el cobro de una transferencia
+// integrada, sin cambiar su estado.
+func (s *Servicio) AnotarCobroRecibidoIntegrado(ctx context.Context, tx db.Ejecutor, pagoID int64) (bool, error) {
+	return s.repo.AnotarCobroRecibidoIntegrado(ctx, tx, pagoID)
+}
+
 func (s *Servicio) configCobrosRecibidos() dominio.ConfigCobrosRecibidos {
 	if s.configCobros == nil {
 		return dominio.ConfigCobrosRecibidosPorDefecto()
@@ -334,6 +352,25 @@ func (s *Servicio) ConsultarCobrosCuenta(ctx context.Context, cuentaID int64) er
 				nuevos = append(nuevos, guardado)
 			}
 		}
+		if len(nuevos) > 0 {
+			if _, err := s.repo.AplicarVinculos(dbCtx, tx, cuentaID, s.ventanaVinculo); err != nil {
+				return err
+			}
+			// Los avisos llevan el estado y el vínculo ya resueltos.
+			actuales, err := s.repo.ListarCobrosRecibidos(dbCtx, tx, cuentaID, "", 0)
+			if err != nil {
+				return err
+			}
+			porID := make(map[int64]dominio.CobroRecibido, len(actuales))
+			for _, c := range actuales {
+				porID[c.ID] = c
+			}
+			for i, c := range nuevos {
+				if a, ok := porID[c.ID]; ok {
+					nuevos[i] = a
+				}
+			}
+		}
 		return s.repo.GuardarConsultaCobros(dbCtx, tx, cuentaID, dominio.ConsultaCobrosOK, ahora)
 	}); err != nil {
 		return err
@@ -359,6 +396,7 @@ type wsCobroRecibido struct {
 	Tipo          string  `json:"tipo"`
 	Estado        string  `json:"estado"`
 	E2EFin        *string `json:"e2e_fin"`
+	PagoID        *int64  `json:"pago_id,omitempty"`
 }
 
 func (s *Servicio) publicarNuevosCobros(cuenta dominio.CuentaCobro, nuevos []dominio.CobroRecibido) {
@@ -379,6 +417,7 @@ func (s *Servicio) publicarNuevosCobros(cuenta dominio.CuentaCobro, nuevos []dom
 			Tipo:          string(c.Tipo),
 			Estado:        string(c.Estado),
 			E2EFin:        e2e,
+			PagoID:        c.PagoID,
 		})
 	}
 	s.publicarCobrosWS(eventoCobrosNuevos, map[string]any{

@@ -85,7 +85,7 @@ func (a *Adaptador) PagoExternoUsado(ctx context.Context, q db.Ejecutor, idExter
 
 // VincularPagoManualQR vincula el pago externo al QR cobrado a mano.
 func (a *Adaptador) VincularPagoManualQR(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, monto dinero.Centavos, idExterno string) (bool, error) {
-	return a.svc.VincularPagoManualQR(ctx, tx, ventaID, cuentaID, monto, idExterno)
+	return a.svc.VincularPagoManual(ctx, tx, ventaID, cuentaID, "QR", monto, idExterno)
 }
 
 func (a *Adaptador) leerIntento(ctx context.Context, id int64) (pagosdominio.IntentoCobro, error) {

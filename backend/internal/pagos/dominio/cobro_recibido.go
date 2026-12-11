@@ -106,8 +106,10 @@ type CobroRecibido struct {
 	Tipo          TipoCobroRecibido
 	Estado        EstadoCobroRecibido
 	PagoID        *int64
-	E2EFin        string
-	CreatedAt     time.Time
+	// VentaNumeroTicket es el ticket de la venta vinculada (solo lectura).
+	VentaNumeroTicket *int64
+	E2EFin            string
+	CreatedAt         time.Time
 }
 
 // EstadoConsultaCuenta resume el estado de monitoreo y la última consulta de una cuenta MP.

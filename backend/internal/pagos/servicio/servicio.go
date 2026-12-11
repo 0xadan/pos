@@ -72,7 +72,12 @@ type Repositorio interface {
 	CambiarIntento(ctx context.Context, tx db.Ejecutor, id int64, desde, hacia dominio.EstadoIntento, ordenID, respuesta string) error
 	CuentaTieneIntentoAbierto(ctx context.Context, q db.Ejecutor, cuentaID int64) (bool, error)
 	PagoExternoUsado(ctx context.Context, q db.Ejecutor, idExterno string) (bool, error)
-	VincularPagoManualQR(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, monto dinero.Centavos, idExterno string) (bool, error)
+	VincularPagoManual(ctx context.Context, tx db.Ejecutor, ventaID, cuentaID int64, medio string, monto dinero.Centavos, idExterno string) (bool, error)
+	IntentosDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) ([]dominio.IntentoCobro, error)
+	InicioCobroVenta(ctx context.Context, q db.Ejecutor, ventaID int64) (time.Time, bool, error)
+	AplicarVinculos(ctx context.Context, tx db.Ejecutor, cuentaID int64, v dominio.VentanaVinculo) (dominio.ResultadoVinculo, error)
+	VincularTransferenciaManual(ctx context.Context, tx db.Ejecutor, pagoID int64, v dominio.VentanaVinculo) (dominio.ResultadoVinculo, error)
+	AnotarCobroRecibidoIntegrado(ctx context.Context, tx db.Ejecutor, pagoID int64) (bool, error)
 
 	InsertarCobroRecibido(ctx context.Context, tx db.Ejecutor, c dominio.CobroRecibido) (dominio.CobroRecibido, bool, error)
 	ListarCobrosRecibidos(ctx context.Context, q db.Ejecutor, cuentaID int64, estado dominio.EstadoCobroRecibido, limite int) ([]dominio.CobroRecibido, error)
@@ -97,6 +102,7 @@ type Servicio struct {
 	avisadorCobros   AvisadorCobros
 	limiteMP         *ControlLimiteMP
 	configCobros     func() dominio.ConfigCobrosRecibidos
+	ventanaVinculo   dominio.VentanaVinculo
 	despertarCobros  chan struct{}
 	muPollCobros     sync.Mutex
 	ultimoPollCobros map[int64]time.Time
