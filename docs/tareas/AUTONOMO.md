@@ -22,7 +22,8 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 - Aprobadas y aplicadas al maestro (v3.5): propuestas 0029 y 0030.
 - `Alt+W` sin identificar al receptor: **se hace tarea** → T-PC3-12 en el plan (corre justo después de T-PC3-05).
 - Límite bajado a **T-PC3-09**: T-PC3-10 (homologación y producción) necesita certificados y credenciales reales del Dueño; no la hace el autónomo.
-- Pendientes del Dueño (no los puede hacer el agente): dar de alta un punto de venta exclusivo del POS en ARCA; pedirle al contador las actividades inscriptas de cada CUIT (10.6 #4); fijar `POS_ARCA=produccion` al instalar; `claude setup-token` antes del 16/12; OK final de PC-2 y corrida real de T-PC2-08.
+- Pendientes del Dueño (no los puede hacer el agente): dar de alta un punto de venta exclusivo del POS en ARCA; fijar `POS_ARCA=produccion` al instalar; `claude setup-token` antes del 16/12; OK final de PC-2 y corrida real de T-PC2-08.
+- Rubros: no se cargan (10.6 #4 resuelto): todos los CUIT facturan todo y se alternan solo por el tope (T-PC3-09). No cargar filas en `CUIT_RUBRO`.
 - Serie ARCA bloqueada: T-PC3-08 debe incluir una acción manual del Dueño (con PIN y auditoría) para destrabarla.
 - Aviso de «comprobante omitido por falta de receptor»: debe llegar a pantalla antes de producción (T-PC3-08).
 

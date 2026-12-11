@@ -2111,7 +2111,7 @@ Todos los valores son configurables desde la pantalla Configuración (cambio aud
 1. Exportación completa y actual del catálogo de StarPOS (y, si es posible, acceso de solo lectura a su base para traer ventas históricas).
 2. ~~Significado del medio "VALE OFERTAS"~~ **Resuelto (2026-12-08):** se quita; no se migra como medio de pago (las ventas históricas lo mapean a "Otro").
 3. Qué sistema se usa hoy para facturar y cuántos CUITs, cuentas MP y terminales habrá al arrancar.
-4. Actividades inscriptas de cada CUIT para cargar `CUIT_RUBRO` (con el contador).
+4. ~~Actividades inscriptas de cada CUIT para cargar `CUIT_RUBRO`~~ **Resuelto (2026-12-11):** no hace falta; todos los CUIT facturan todos los rubros y se dejan sin filas en `CUIT_RUBRO`. Un CUIT se usa hasta acercarse a su tope y después se pasa al otro (RN-02, T-PC3-09).
 5. Credenciales de desarrollador de Payway para el adaptador integrado.
 6. Lista de fiambres, panes y verduras por kilo con su precio para cargar el panel lateral (RF-63).
 7. ~~Modelo exacto de la TM-T20~~ **Resuelto (2026-12-05):** Epson TM-T20II. Confirmar en la PC del local con la prueba [Persona] de T-PC1-17 (`pos-server prueba-impresora`).
