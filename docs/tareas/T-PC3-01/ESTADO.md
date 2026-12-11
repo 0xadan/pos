@@ -3,7 +3,7 @@
 | Campo | Valor |
 | :--- | :--- |
 | Fase actual | F3 — tandas 1, 2 y 3 hechas (verde: Vitest 48 y e2e fiscal-cuits 4/4); sigue F4 (revisión) |
-| Próximo paso | F4 ronda 1: revisores terminados (`04-revision.md`); dev-backend corrigiendo hallazgos 1, 2, 3, 5, 6 (agente lanzado). Después: verificar `go test ./...`, y ronda 2 solo con revisor-fiscal y revisor-datos sobre lo corregido; luego F5 (`make test`, `make lint`, `make test-e2e` completo), F6 (ADR 0037: explicar AccionConfiguracionCambiada en vez de acciones nuevas; CLAUDE.md Stack/Red con WSAA y `POS_ARCA`; CHANGELOG con «RF-09 parcial: sin tope con vigencia»; nombrar los 2 casos sin nombre de la tanda 3; corregir nota InvalidarTA) y F7 con Dueño delegado |
+| Próximo paso | F4 cerrada (2 rondas, `04-revision.md`). F5 EN CURSO: agente verificador corriendo make test/lint/test-e2e → `05-verificacion.md` (si se cortó, relanzarlo). Después F6 (ADR 0037: explicar AccionConfiguracionCambiada en vez de acciones nuevas; CLAUDE.md Stack/Red con WSAA y `POS_ARCA`; CHANGELOG con «RF-09 parcial: sin tope con vigencia»; nombrar los 2 casos sin nombre de la tanda 3; corregir nota InvalidarTA; anotar tanda 4 en 03-implementacion.md) y F7 con Dueño delegado + merge a main |
 | Plan aprobado | sí (Dueño delegado, consulta 3) |
 | Commit base | ea07a317161e9e707e4d5aeb75832a6b51977f63 |
 | Etapa | PC-3 |
