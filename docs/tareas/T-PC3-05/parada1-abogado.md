@@ -13,3 +13,12 @@ Aprueba: llamada a ARCA en el worker (ADR 0041 + Red en CLAUDE.md), columnas rec
 3. Receptor al reabrir el cobro (intento cancelado/vencido, mixto con tramo confirmado): definir pisa/conserva y probarlo en `TestAperturaCobro_*`.
 4. Regla "condiciones 1, 4 y 6 exigen CUIT": registrarla en ADR 0041; Id fuera del respaldo sin restricción; 1/4/6 a confirmar en homologación (T-PC3-10).
 5. Worker sin receptor sobre el tope: los demás comprobantes del evento se crean igual; el Warn lleva venta_id y pago_id, nunca el documento; sumar el caso a `TestPolitica_SinReceptorSobreTope_NoCrea`.
+
+# 2.ª consulta — Dueño delegado: APROBADO (3 precisiones, ya aplicadas). Abogado del diablo: CAMBIOS
+1. El trigger del receptor debe permitir NULL→valor también en `EsperandoPago` (mixto: QR aprobado y tramo posterior sobre el tope); probarlo.
+2. `C` sobre venta Confirmada NO existe (`AlternarFactura` solo en EnCurso; `venta_estado_final` congela `facturar_manual`): sacar esa apertura, la excepción del trigger y `_CSobreConfirmada_GuardaReceptor`; la `C` se valida en `CobrarTicket` y en el tramo final de `confirmarIntegrado`.
+3. Dec. 11: NULL→valor siempre permitido; `receptor_fijado` solo si ya había un valor distinto.
+4. Monto de la `C` = efectivo neto de vuelto + fiado acumulados de toda la venta; validar el acumulado en la tx que confirma; prueba (6M efectivo + 5M fiado).
+5. `tope_centavos` en payload: tope 0 ≠ campo ausente (evento viejo): puntero o versión; probar tope 0 con receptor identificado.
+6. Declarar y probar: `confirmarIntegrado`/`resolverPago` (pagos asíncronos) no revalidan receptor ni rubros; un pago aprobado siempre confirma aunque cambien cuit_rubro, tope o caché.
+7. Condición ya fijada en la venta que desaparece de la caché: validar contra la caché solo el receptor nuevo, nunca el ya fijado.
