@@ -12,5 +12,11 @@ Sin bloqueantes.
 - IMPORTANTE D1: rubro dado de baja (`rubro.deleted_at`) deja su fila en `cuit_rubro`; si era el único del CUIT, pasa de "factura todo" a "no factura nada" sin aviso. Corregir en servicio (`condiciones.go:161`, filtrar `rubro.deleted_at IS NULL`) sin migración nueva.
 - MENOR: trigger `venta_receptor_forma` no cubre INSERT; sin índice `cuit_rubro(rubro_id)`; `RubrosHabilitados` lee `ObtenerFiscal` fuera de `tx` (rubros.go:50-70); confirmar prueba de EsperandoPago con receptor ya cargado.
 
+## Seguridad (recibido)
+Sin bloqueantes ni importantes.
+- BAJO: `confirmo_rubro: true` saltea validación sin PIN ni rastro (validacion_fiscal.go:66, dec. 4 del plan); dejar rastro en el detalle de VentaConfirmada o anotar riesgo aceptado.
+- BAJO: DNI/CUIT en claro en `venta.receptor_doc_nro` (necesario); no debe ir a logs ni auditoría (hoy no va).
+- INFO: cablear `topeReceptor` en main.go (si falta, tope 0 = apagado): prueba de arranque.
+
 ## Pendientes de recibir
 fiscal, pagos, caja, dinero, pruebas, seguridad (si no llegaron al retomar, relanzarlos).
