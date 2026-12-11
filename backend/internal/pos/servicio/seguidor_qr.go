@@ -17,6 +17,7 @@ type detalleSinVenta struct {
 	CuentaCobroID int64           `json:"cuenta_cobro_id"`
 	MontoCentavos dinero.Centavos `json:"monto_centavos"`
 	IDExterno     string          `json:"id_externo"`
+	Motivo        string          `json:"motivo,omitempty"`
 }
 
 func (s *Servicio) publicarQR(i IntentoQR) {
@@ -286,6 +287,11 @@ func (s *Servicio) sinConfirmar(ctx context.Context, i *IntentoQR) error {
 
 func (s *Servicio) auditarQR(ctx context.Context, tx db.Ejecutor, accion string, v *dominio.Venta, i IntentoQR,
 	monto dinero.Centavos, idExterno string) error {
+	return s.auditarQRMotivo(ctx, tx, accion, v, i, monto, idExterno, "")
+}
+
+func (s *Servicio) auditarQRMotivo(ctx context.Context, tx db.Ejecutor, accion string, v *dominio.Venta, i IntentoQR,
+	monto dinero.Centavos, idExterno, motivo string) error {
 	entID := v.ID
 	_, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
 		UsuarioID:     v.UsuarioID,
@@ -294,7 +300,7 @@ func (s *Servicio) auditarQR(ctx context.Context, tx db.Ejecutor, accion string,
 		Entidad:       entidadVenta,
 		EntidadID:     &entID,
 		Detalle: detalleSinVenta{VentaID: v.ID, NumeroTicket: v.NumeroTicket, CuentaCobroID: i.CuentaCobroID,
-			MontoCentavos: monto, IDExterno: idExterno},
+			MontoCentavos: monto, IDExterno: idExterno, Motivo: motivo},
 	})
 	return err
 }

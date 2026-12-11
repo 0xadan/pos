@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"sync"
 	"time"
@@ -40,6 +41,17 @@ type cuentaQR struct {
 	ocupada       bool                // una vuelta ya la está atendiendo
 }
 
+// avisoTokenRechazado es lo que ve el cajero cuando Mercado Pago contesta 401/403 (H12 d).
+const avisoTokenRechazado = "Mercado Pago rechazó el acceso de esta cuenta; revisá la conexión en Cuentas de cobro."
+
+// CuentaReconectada levanta el freno de una cuenta cuyo token había sido rechazado: se llama al
+// conectarla o verificarla de nuevo, y el poller retoma la consulta.
+func (s *Servicio) CuentaReconectada(cuentaID int64) {
+	s.poller.mu.Lock()
+	delete(s.poller.rechazadas, cuentaID)
+	s.poller.mu.Unlock()
+}
+
 // pollerQR guarda las cuentas vivas y los locks por intento. Su valor cero sirve.
 type pollerQR struct {
 	mu      sync.Mutex
@@ -47,6 +59,8 @@ type pollerQR struct {
 	locks   map[int64]*sync.Mutex
 	vistos  map[int64]bool // intentos abiertos en la vuelta anterior
 	sueltos map[int64]bool // locks sin intento abierto vistos libres en la vuelta anterior
+	// rechazadas: cuentas cuyo token Mercado Pago rechazó; no se consultan hasta reconectarlas.
+	rechazadas map[int64]bool
 }
 
 // cuenta devuelve (y crea) el estado de la cuenta. Con p.mu tomado.
@@ -126,6 +140,23 @@ func (s *Servicio) exigirSinEspera(cuentaID int64) error {
 // anotarMP toma nota de lo que contestó Mercado Pago: un 429 arma o agranda la
 // espera de la cuenta; una respuesta válida la borra. Un corte de red no cambia nada.
 func (s *Servicio) anotarMP(i IntentoQR, err error) {
+	if codigoDe(err) == "mp_token_rechazado" {
+		s.tokenRechazado(i)
+		return
+	}
+	s.poller.mu.Lock()
+	levanta := s.poller.rechazadas[i.CuentaCobroID] && err == nil
+	if levanta {
+		delete(s.poller.rechazadas, i.CuentaCobroID)
+	}
+	s.poller.mu.Unlock()
+	if levanta {
+		s.marcar(i.ID, func(m *marcaQR) {
+			if m.mensaje == avisoTokenRechazado {
+				m.mensaje = ""
+			}
+		})
+	}
 	if s.coordMP != nil {
 		if e, ok := errors.AsType[*EsperaMP](err); ok {
 			if _, cambio := s.coordMP.Registrar429(i.CuentaCobroID, s.reloj.Ahora(), e.Espera); cambio {
@@ -173,6 +204,27 @@ func (s *Servicio) anotarMP(i IntentoQR, err error) {
 	s.poller.mu.Unlock()
 	if salio {
 		s.publicarQR(i)
+	}
+}
+
+// tokenRechazado frena a la cuenta (ya no sale a la red) y le avisa al cajero que no es un corte
+// de conexión. Habilita Manual igual que un corte. Avisa una sola vez.
+func (s *Servicio) tokenRechazado(i IntentoQR) {
+	s.poller.mu.Lock()
+	if s.poller.rechazadas == nil {
+		s.poller.rechazadas = map[int64]bool{}
+	}
+	nueva := !s.poller.rechazadas[i.CuentaCobroID]
+	s.poller.rechazadas[i.CuentaCobroID] = true
+	s.poller.mu.Unlock()
+	s.marcar(i.ID, func(m *marcaQR) {
+		m.mensaje = avisoTokenRechazado
+		if m.fallos < fallosSinConexion {
+			m.fallos = fallosSinConexion - 1 // el fallo() que sigue la habilita sin avisar dos veces
+		}
+	})
+	if nueva {
+		slog.Warn("Mercado Pago rechazó el token de la cuenta: se frena el poller hasta reconectarla", "cuenta_cobro_id", i.CuentaCobroID)
 	}
 }
 
@@ -297,7 +349,7 @@ func (s *Servicio) sincronizarPoller(porCuenta map[int64][]IntentoQR, abiertos [
 				delete(c.ultimo, intento)
 			}
 		}
-		if c.ocupada {
+		if c.ocupada || p.rechazadas[id] {
 			continue
 		}
 		if s.coordMP != nil {

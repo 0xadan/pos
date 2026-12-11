@@ -9,6 +9,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - Los precios calculados (costo + margen o aumento por %) se redondean **siempre hacia arriba de a $50**. Por ejemplo, $1.587,60 queda en $1.600.
 
 ### Corregido
+- Auditoría PC-2 (H12): (a) si una transferencia cubre más que el total de la venta, el cobro queda "a revisar" y auditado una sola vez, sin repetir el error en cada vuelta; (b) un vínculo de cobro que falla ahora deja registro en la auditoría; (c) la caja deja de pedir cancelaciones a la terminal Point después de 10 intentos (la cancelación del cajero siempre se envía); (d) si Mercado Pago rechaza el acceso (401/403), la caja avisa "Mercado Pago rechazó el acceso de esta cuenta; revisá la conexión en Cuentas de cobro" y deja de consultar hasta reconectar la cuenta.
 - Auditoría PC-2 (H2): los nombres que el cobro y la búsqueda de pagos usados comparten (el id del pago de Mercado Pago y el aviso pendiente) ahora están fijados en un solo lugar y con una prueba. Si alguien cambia uno sin el otro, falla antes de que un mismo pago se pueda usar en dos ventas.
 
 ### Agregado

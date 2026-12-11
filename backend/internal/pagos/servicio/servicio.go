@@ -97,6 +97,7 @@ type Servicio struct {
 	terminal         dominio.TerminalTarjeta
 	point            dominio.TerminalTarjeta
 	mp               dominio.CuentasMP
+	alReconectarMP   func(cuentaID int64)
 	ordenes          dominio.OrdenesMP
 	pagosMP          dominio.PagosMP
 	avisadorCobros   AvisadorCobros

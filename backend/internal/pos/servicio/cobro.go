@@ -399,7 +399,7 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 		if err != nil {
 			return err
 		}
-		if err := s.vincularCobrosRecibidos(ctx, tx, tramosTodos, integrados, pagos); err != nil {
+		if err := s.vincularCobrosRecibidos(ctx, tx, v, tramosTodos, integrados, pagos); err != nil {
 			return err
 		}
 		if s.qr != nil {

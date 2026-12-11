@@ -26,6 +26,19 @@ type ResultadoMP struct {
 	Avisos []string
 }
 
+// ConAlReconectarMP registra qué hacer cuando una cuenta se conecta o se verifica bien: la caja
+// retoma el poller de esa cuenta si Mercado Pago le había rechazado el token (H12 d).
+func (s *Servicio) ConAlReconectarMP(fn func(cuentaID int64)) *Servicio {
+	s.alReconectarMP = fn
+	return s
+}
+
+func (s *Servicio) reconectada(cuentaID int64) {
+	if s.alReconectarMP != nil {
+		s.alReconectarMP(cuentaID)
+	}
+}
+
 // ConMercadoPago configura el puerto CuentasMP.
 func (s *Servicio) ConMercadoPago(p dominio.CuentasMP) *Servicio {
 	s.mp = p
@@ -182,6 +195,7 @@ func (s *Servicio) ConectarMP(ctx context.Context, id int64, token registro.Secr
 	if err != nil {
 		return ResultadoMP{}, err
 	}
+	s.reconectada(id)
 	return ResultadoMP{Cuenta: cuenta, Avisos: avisos(cuenta, usuario.CUIT)}, nil
 }
 
@@ -195,6 +209,7 @@ func (s *Servicio) VerificarMP(ctx context.Context, id int64) (ResultadoMP, erro
 	if err != nil {
 		return ResultadoMP{}, err
 	}
+	s.reconectada(id)
 	return ResultadoMP{Cuenta: c, Avisos: avisos(c, u.CUIT)}, nil
 }
 
