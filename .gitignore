@@ -42,3 +42,6 @@ backend/cmd/server/server
 
 # Ventas reales exportadas de StarPOS: solo en la PC
 testdata/starpos/VENTAS_*.csv
+
+# Configuración local de Claude Code
+.claude/settings.local.json
