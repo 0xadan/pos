@@ -3,7 +3,7 @@
 | Campo | Valor |
 | :--- | :--- |
 | Fase actual | F2 — plan listo, esperando Dueño delegado (Riesgo: alto) |
-| Próximo paso | Aplicar al plan los 7 puntos de la 2.ª consulta del abogado (parada1-abogado.md) y hacer la 3.ª consulta (última; si CAMBIOS otra vez → PARAR) |
+| Próximo paso | Plan v3 listo; 3.ª consulta (última) en curso; APROBADO → F3 tanda 1; CAMBIOS → PARAR |
 | Plan aprobado | no |
 | Commit base | 8afc8a706e6cb0323f583d104187e53075a63f5a |
 | Etapa | PC-3 |
