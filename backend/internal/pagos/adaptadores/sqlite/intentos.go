@@ -63,7 +63,7 @@ func (*Repositorio) IntentosAbiertos(ctx context.Context, q db.Ejecutor) ([]domi
 // IntentosConAviso devuelve los que dejaron un aviso que nadie marcó como visto.
 func (*Repositorio) IntentosConAviso(ctx context.Context, q db.Ejecutor) ([]dominio.IntentoCobro, error) {
 	return listarIntentos(ctx, q, `visto_en IS NULL AND estado IN ('Aprobado', 'Cancelado')
-		AND json_extract(respuesta_json, '$.aviso') IS NOT NULL`)
+		AND json_extract(respuesta_json, '$.`+dominio.ClaveRespuestaAviso+`') IS NOT NULL`)
 }
 
 // MarcarAvisoVisto anota el "Entendido". Repetirlo no cambia nada.
@@ -146,7 +146,7 @@ func (*Repositorio) CuentaTieneIntentoAbierto(ctx context.Context, q db.Ejecutor
 func (*Repositorio) PagoExternoUsado(ctx context.Context, q db.Ejecutor, idExterno string) (bool, error) {
 	var hay bool
 	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pago WHERE id_externo = ?)
-		OR EXISTS (SELECT 1 FROM intento_cobro WHERE estado = 'Aprobado' AND CAST(json_extract(respuesta_json, '$.id_externo') AS TEXT) = ?)`,
+		OR EXISTS (SELECT 1 FROM intento_cobro WHERE estado = 'Aprobado' AND CAST(json_extract(respuesta_json, '$.`+dominio.ClaveRespuestaIDExterno+`') AS TEXT) = ?)`,
 		idExterno, idExterno).Scan(&hay)
 	return hay, err
 }

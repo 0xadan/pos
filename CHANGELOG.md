@@ -8,6 +8,9 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - El ticket sale con los datos de **El Molino** (Luis Braille 763, 11 3443-8718).
 - Los precios calculados (costo + margen o aumento por %) se redondean **siempre hacia arriba de a $50**. Por ejemplo, $1.587,60 queda en $1.600.
 
+### Corregido
+- Auditoría PC-2 (H2): los nombres que el cobro y la búsqueda de pagos usados comparten (el id del pago de Mercado Pago y el aviso pendiente) ahora están fijados en un solo lugar y con una prueba. Si alguien cambia uno sin el otro, falla antes de que un mismo pago se pueda usar en dos ventas.
+
 ### Agregado
 - T-PC2-08: **medición de PC-2 con cobros QR seguidos**. Probamos 50 cobros con QR uno atrás del otro (con un Mercado Pago simulado, sin plata real): las 50 ventas quedaron cobradas y confirmadas, cada una con un solo pago, y ningún pago de Mercado Pago se usó en dos ventas. Si un mismo pago llega a dos ventas, la caja no lo confirma en la segunda, y la base de datos también lo impide.
   - **Búsqueda de pagos y cobros más rápida:** se agregaron índices a los intentos de cobro (QR, tarjeta y transferencia). Buscar un pago ya usado y vincular un pago real con su venta ya no depende de cuántos cobros hay guardados. Se aplica sola al arrancar la próxima versión, sin cambiar nada en la pantalla.
