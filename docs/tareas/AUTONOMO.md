@@ -32,6 +32,7 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 | Fecha | Tarea | Resultado | Commit | Pruebas | Notas |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | 2026-12-11 | T-PC2-07 Aprobación manual y pagos mixtos digitales | Cerrada y mergeada a `main` | `1087323` (merge `e53ad51`) | `make test`: 58 paquetes Go + 1660 Vitest; `make lint` ok; `make test-e2e` 172/172; mutación a mano 20 + 9, todas muertas al final | Riesgo alto. Plan aprobado en la 3.ª consulta (2 vueltas de CAMBIOS por el abogado del diablo). F4: 1 bloqueante y 8 importantes corregidos en 2 rondas. Cierre aprobado por el Dueño delegado. Sigue T-PC2-08. |
+| 2026-12-11 | T-PC2-08 Medición y criterio de PC-2 | Cerrada salvo [Persona] y mergeada a `main` (checkbox sin tildar) | `3854a12` (merge `f587cc2`) | `make test`: 71 paquetes Go + 1660 Vitest; `make lint` ok; `make test-e2e` 173/173; `-race` TestSerieQR ok, 0 SQLITE_BUSY | Riesgo alto. F4: 1 importante (429 al cancelar) y menores corregidos en 1 ronda. Sigue: cierre de etapa PC-2 (falta tag `etapa-pc-2`; incluir el race de `TestServicio_PollerCobros_IntervaloYDespertar`). |
 
 ## Resumen
 - (se completa al terminar el loop)
