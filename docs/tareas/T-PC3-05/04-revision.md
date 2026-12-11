@@ -45,4 +45,4 @@ Sin bloqueantes; tope, recargo, C sin vuelto, congelado y sin ARCA al abrir: ok.
 - MENOR: F3 comprobante no creado solo deja Warn (anotar para T-PC3-08 en ADR 0041); F4 precarga marca CUIL como tipo 80; F5 receptor viejo oculta el bloque (ModalCobro.svelte:250); F6 descripciones de condición IVA fijas (aptitud_cobro.go:40-43). Alt+W: confirmar nota en AUTONOMO.md (ya está) y en ADR 0041.
 
 ## Pendientes de recibir
- pagos, caja, dinero, pruebas, seguridad (si no llegaron al retomar, relanzarlos).
+Solo falta el revisor de pruebas (si no llegó al retomar, relanzarlo).
