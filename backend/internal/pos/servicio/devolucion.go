@@ -25,6 +25,10 @@ type DevolverVentaPedido struct {
 	PIN     registro.Secreto
 }
 
+// AvisoFacturacionConError acompaña a una devolución que sale sin nota de crédito porque la factura de la venta quedó con
+// error (RF-38, E1).
+const AvisoFacturacionConError = "La factura de esta venta quedó con error: la devolución sale sin nota de crédito. Avisá al Dueño."
+
 // DevolverSenaEnvasePedido es la entrada para devolver una seña o envase sin ticket (RF-35, ADR 0020).
 type DevolverSenaEnvasePedido struct {
 	Tipo          dominio.TipoItem
@@ -39,6 +43,18 @@ type ResultadoDevolucion struct {
 	Devolucion Devolucion
 	Venta      *dominio.Venta
 	AbrirCajon bool
+	// NotasCredito son las NC reservadas (PendienteCAE) por la devolución; Aviso, el motivo de que salga sin NC cuando el
+	// evento de facturación quedó en ERROR (RF-38).
+	NotasCredito []NotaCreditoCreada
+	Aviso        string
+}
+
+// NotaCreditoCreada es una NC reservada (PendienteCAE) por una devolución.
+type NotaCreditoCreada struct {
+	ID            int64
+	ComprobanteID int64 // la factura que anula
+	MontoCentavos dinero.Centavos
+	Estado        string
 }
 
 // DetalleVentaResultado reúne la venta con sus pagos, devoluciones, remanentes e ítems prorrateados.
@@ -59,6 +75,31 @@ type detalleDevolucionRegistrada struct {
 	MontoCentavos dinero.Centavos           `json:"monto_centavos"`
 	Motivo        string                    `json:"motivo"`
 	Tramos        []dominio.TramoDevolucion `json:"tramos"`
+	// NotasCredito: sin el documento del cliente (RF-38, decisión 7). FacturacionConError: la devolución salió sin NC.
+	NotasCredito        []detalleNotaCredito `json:"notas_credito"`
+	FacturacionConError bool                 `json:"facturacion_con_error,omitempty"`
+}
+
+type detalleNotaCredito struct {
+	ComprobanteID int64           `json:"comprobante_id"`
+	NotaCreditoID int64           `json:"nota_credito_id"`
+	MontoCentavos dinero.Centavos `json:"monto_centavos"`
+}
+
+// pedidoNotaCredito arma el pedido a fiscal. Es Total (una NC por factura, por su saldo) si la devolución es total o si
+// deja la venta sin remanente y el cajero no eligió factura ni marcó «sin nota de crédito» en ningún tramo: si eligió,
+// se respeta su elección también en la última devolución.
+func pedidoNotaCredito(ventaID int64, req dominio.PedidoDevolucion, res dominio.ResumenDevolucion, disp map[dominio.MedioPago]dinero.Centavos) PedidoNotaCredito {
+	total := req.Total
+	if !total && res.NuevoEstado == dominio.VentaAnulada {
+		total = true
+		for _, t := range req.Tramos {
+			if t.ComprobanteID != 0 || t.SinNotaCredito {
+				total = false
+			}
+		}
+	}
+	return PedidoNotaCredito{VentaID: ventaID, Total: total, Tramos: res.Tramos, Disponible: disp}
 }
 
 func sumarYaDevuelto(devs []Devolucion) dinero.Centavos {
@@ -122,6 +163,11 @@ func (s *Servicio) RegistrarDevolucion(ctx context.Context, p DevolverVentaPedid
 		if err != nil {
 			return err
 		}
+		if s.notas != nil { // bloqueos y reparto de la NC antes de pedir el PIN
+			if err := s.notas.Planificar(ctx, q, pedidoNotaCredito(p.VentaID, reqDom, resPre, dispMedios)); err != nil {
+				return err
+			}
+		}
 		requiereTurno := false
 		for _, tr := range resPre.Tramos {
 			if tr.Medio != dominio.MedioFiado {
@@ -158,6 +204,7 @@ func (s *Servicio) RegistrarDevolucion(ctx context.Context, p DevolverVentaPedid
 	var (
 		salida     ResultadoDevolucion
 		abrirCajon bool
+		reserva    ReservaNotaCredito
 	)
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		v, err := s.repo.LeerVentaPorID(ctx, tx, p.VentaID)
@@ -232,6 +279,12 @@ func (s *Servicio) RegistrarDevolucion(ctx context.Context, p DevolverVentaPedid
 			return err
 		}
 
+		if s.notas != nil { // repite los bloqueos y reserva el saldo en la misma transacción (RF-38, V3)
+			if reserva, err = s.notas.Reservar(ctx, tx, devID, pedidoNotaCredito(v.ID, reqDom, res, dispMedios)); err != nil {
+				return err
+			}
+		}
+
 		if res.IncluyeEfectivo {
 			abrirCajon = true
 			if _, err := s.outbox.Publicar(ctx, tx, EventoCajonAperturaPedida, payloadCajon{
@@ -245,6 +298,10 @@ func (s *Servicio) RegistrarDevolucion(ctx context.Context, p DevolverVentaPedid
 			}
 		}
 
+		detNC := make([]detalleNotaCredito, 0, len(reserva.Notas))
+		for _, n := range reserva.Notas {
+			detNC = append(detNC, detalleNotaCredito{ComprobanteID: n.ComprobanteID, NotaCreditoID: n.ID, MontoCentavos: n.MontoCentavos})
+		}
 		entID := devID
 		if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
 			UsuarioID:     v.UsuarioID,
@@ -254,13 +311,15 @@ func (s *Servicio) RegistrarDevolucion(ctx context.Context, p DevolverVentaPedid
 			Entidad:       entidadDevolucion,
 			EntidadID:     &entID,
 			Detalle: detalleDevolucionRegistrada{
-				DevolucionID:  devID,
-				VentaID:       &ventaID,
-				Tipo:          string(DevolucionVenta),
-				Total:         res.Total,
-				MontoCentavos: res.MontoCentavos,
-				Motivo:        res.Motivo,
-				Tramos:        res.Tramos,
+				DevolucionID:        devID,
+				VentaID:             &ventaID,
+				Tipo:                string(DevolucionVenta),
+				Total:               res.Total,
+				MontoCentavos:       res.MontoCentavos,
+				Motivo:              res.Motivo,
+				Tramos:              res.Tramos,
+				NotasCredito:        detNC,
+				FacturacionConError: reserva.FacturacionConError,
 			},
 		}); err != nil {
 			return err
@@ -274,16 +333,20 @@ func (s *Servicio) RegistrarDevolucion(ctx context.Context, p DevolverVentaPedid
 			return err
 		}
 		salida = ResultadoDevolucion{
-			Devolucion: dev,
-			Venta:      vActualizada,
-			AbrirCajon: res.IncluyeEfectivo,
+			Devolucion:   dev,
+			Venta:        vActualizada,
+			AbrirCajon:   res.IncluyeEfectivo,
+			NotasCredito: reserva.Notas,
+		}
+		if reserva.FacturacionConError {
+			salida.Aviso = AvisoFacturacionConError
 		}
 		return nil
 	})
 	if err != nil {
 		return ResultadoDevolucion{}, err
 	}
-	if abrirCajon {
+	if abrirCajon || len(salida.NotasCredito) > 0 {
 		s.outbox.Despertar()
 	}
 	return salida, nil

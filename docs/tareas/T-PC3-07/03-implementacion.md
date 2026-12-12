@@ -13,4 +13,10 @@
 - Desvíos: el bloque de reparto aparece también con un solo medio si está en modo `elegir`; aviso previo al PIN «Elegí la factura de {Medio} que anula la devolución.»; la ayuda `H` no se tocó; «Entregué digital» de la NC registra `DIGITAL` sin abrir WhatsApp.
 - Falta: spec Playwright `e2e/nota-credito.spec.ts` (después de la tanda 2).
 
-## Tanda 2 — integración (backend) — pendiente
+## Tanda 2 — integración (backend) — hecha
+- Rojo (qa-pruebas): 39 pruebas nuevas en `migrations`, `fiscal/servicio`, `fiscal/adaptadores/http`, `contabilidad/servicio`, `pos/servicio` (arnés `nuevoEntornoNC`), `pos/adaptadores/{http,fiscal}`, `hardware/adaptadores/fiscal`.
+- Verde (dev-backend): migración `0025_nota_credito.sql` (tabla `devolucion_nc`, triggers de alta, reintento y asociado); `fiscal` (sqlite `nota_credito.go`, `servicio/nota_credito.go` con plan en lectura y reserva en la transacción, `AplicarNC` en la transacción del CAE, HTTP con campos nuevos); `pos` (puerto `NotasCredito`, devolución, auditoría con tramos en snake_case, HTTP 400/409); `contabilidad` (V1: `CargoDeVenta`, imputación del `AJUSTE` a su cargo); `hardware` (`Factura` admite 13; `FacturasDeVenta` ignora NC); `cmd/server/main.go`. `make test` en verde.
+- Pruebas viejas cambiadas (chocaban con 0025): `migrations/comprobante_fiscal_test.go` (NC ahora cuelga de una factura con CAE), `imputacion_cc_test.go`, `esquema_test.go`, `entrega_comprobante_test.go`.
+- Desvíos: (1) `Total` implícito («queda sin remanente») solo si ningún tramo trae `comprobante_id` ni `sin_nota_credito`; con `total: true` explícito se ignoran. (2) Sin `NotasCredito` falso en `pos/adaptadores/falso`: con `notas == nil` no hay NC. (3) Tramos de `DEVOLUCION_REGISTRADA` en snake_case (antes nombres Go; sin lectores).
+- No cubierto por prueba: `facturacion_con_error` sin `ultimo_error` (CUIT sin alta); el golden por HTTP con `FakeImpresora` se cubre en tres tramos. `-race` completo de `pos/servicio` y `fiscal` no terminó en plazo (las pruebas de NC sí pasan con `-race`).
+- e2e: `POS_ARCA=falso`, CUIT con certificado y PV, venta digital con receptor o efectivo + `C`.

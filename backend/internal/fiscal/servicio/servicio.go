@@ -37,6 +37,8 @@ type Repositorio interface {
 	NombreCondicionIVA(ctx context.Context, q db.Ejecutor, id int) (string, error)
 	// FijarEntrega escribe la entrega solo en comprobantes con CAE; con soloSiVacia no pisa una entrega previa.
 	FijarEntrega(ctx context.Context, tx db.Ejecutor, id int64, e dominio.Entrega, soloSiVacia bool, ahora time.Time) error
+	// T-PC3-07: Nota de Crédito por devolución.
+	RepoNC
 }
 
 // Servicio orquesta datos fiscales, certificado y prueba de conexión.
@@ -48,6 +50,8 @@ type Servicio struct {
 	aud   *auditoria.Servicio
 	ta    *ProveedorTA
 	cond  *Condiciones
+	fact  *ManejadorFacturacion // T-PC3-07: bloqueos de facturación en curso (nil = no se miran)
+	pub   PublicadorOutbox      // T-PC3-07: publica la emisión de la NC en la transacción de la devolución
 }
 
 // Acciones es el catálogo de auditoría del módulo (CONFIGURACION_CAMBIADA).

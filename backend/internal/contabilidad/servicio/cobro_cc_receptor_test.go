@@ -364,6 +364,11 @@ func TestCobroCC_FacturableDe_ParidadConImputar(t *testing.T) {
 			e.cargo(300_000, false, 2*time1m)
 			e.cargo(300_000, false, 3*time1m)
 		}, 300_000, -1},
+		{"ajuste de una devolución de fiado ya imputado a su cargo (T-PC3-07)", func(e *ccDigital) {
+			e.cargo(300_000, false, time1m)
+			venta, _ := e.cargoDeVenta(500_000, true, 2*time1m) // el más nuevo ya facturado por Alt+W
+			e.devolverFiado(venta, 200_000)
+		}, 300_000, 300_000},
 		{"remanente y cargo facturado", func(e *ccDigital) {
 			e.remanente(100_000)
 			e.cargo(150_000, true, 2*time1m)

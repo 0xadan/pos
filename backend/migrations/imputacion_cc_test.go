@@ -151,6 +151,7 @@ func TestMigracion0020_UnComprobanteCPorVenta(t *testing.T) {
 func TestMigracion0020_PermiteNC(t *testing.T) {
 	f := nuevoFixtureCF(t)
 	c := f.debeInsertar(m{"pago_id": nil, "monto_centavos": 700_000})
+	f.facturar(c, 1) // 0025: la NC cuelga de una factura con CAE
 	for _, monto := range []int64{200_000, 150_000, 100_000} {
 		f.debeInsertar(m{"pago_id": nil, "tipo_cbte": 13, "cbte_asociado_id": c, "monto_centavos": monto})
 	}

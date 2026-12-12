@@ -103,3 +103,18 @@ func (*Repositorio) MarcarCargoFacturado(ctx context.Context, tx db.Ejecutor, mo
 	}
 	return nil
 }
+
+// CargoDeVenta devuelve el CARGO de la venta con lo que le queda sin imputar (monto − Σ imputado); ok=false si no hay.
+func (*Repositorio) CargoDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) (int64, dinero.Centavos, bool, error) {
+	var id, libre int64
+	err := q.QueryRowContext(ctx, `SELECT m.id, m.monto_centavos - COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_cc i
+			WHERE i.cargo_movimiento_id = m.id), 0)
+		FROM movimiento_cc m WHERE m.venta_id = ? AND m.tipo = 'CARGO' ORDER BY m.id LIMIT 1`, ventaID).Scan(&id, &libre)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, 0, false, nil
+	}
+	if err != nil {
+		return 0, 0, false, fmt.Errorf("leer el cargo de la venta %d: %w", ventaID, err)
+	}
+	return id, dinero.Centavos(libre), true, nil
+}

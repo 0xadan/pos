@@ -83,7 +83,7 @@ func (f *Fuente) FacturasDeVenta(ctx context.Context, ventaID, facturacionEvento
 		}
 		f.enGancho(EtapaTrasLista)
 		for _, c := range lista {
-			if c.Estado != fiscaldominio.PendienteCAE {
+			if c.TipoCbte != 11 || c.Estado != fiscaldominio.PendienteCAE { // las NC no cuentan para el ticket (T-PC3-07)
 				continue
 			}
 			// Fallas previas a reservar el número (TA, último autorizado, serie ocupada) quedan en el evento de
@@ -119,12 +119,13 @@ func (f *Fuente) FacturasDeVenta(ctx context.Context, ventaID, facturacionEvento
 	var ticket int64
 	for _, c := range lista {
 		switch {
+		case c.TipoCbte != 11:
 		case c.Estado == fiscaldominio.PendienteCAE:
 			out.Pendientes++
 			if c.Intentos > 0 {
 				out.ConError = true
 			}
-		case c.TipoCbte == 11 && c.CAE != "":
+		case c.CAE != "":
 			if ticket == 0 {
 				if ticket, err = f.numeroTicket(ctx, ventaID); err != nil {
 					return out, err
@@ -140,13 +141,13 @@ func (f *Fuente) FacturasDeVenta(ctx context.Context, ventaID, facturacionEvento
 	return out, nil
 }
 
-// Factura devuelve una Factura C con CAE; error si no existe, no tiene CAE o no es de una venta.
+// Factura devuelve una Factura C o una Nota de Crédito C con CAE; error si no existe, no tiene CAE o no es de una venta.
 func (f *Fuente) Factura(ctx context.Context, comprobanteID int64) (servicio.FacturaImprimible, error) {
 	c, err := f.svc.ComprobanteDe(ctx, comprobanteID)
 	if err != nil {
 		return servicio.FacturaImprimible{}, err
 	}
-	if c.TipoCbte != 11 || c.CAE == "" {
+	if (c.TipoCbte != 11 && c.TipoCbte != 13) || c.CAE == "" {
 		return servicio.FacturaImprimible{}, hwdominio.ErrFacturaSinCAE
 	}
 	if c.VentaID == 0 {
@@ -179,7 +180,12 @@ func (f *Fuente) armar(ctx context.Context, c fiscalservicio.ComprobanteVenta, t
 	if err != nil {
 		return servicio.FacturaImprimible{}, err
 	}
+	var asoc *hwdominio.AsociadoFactura
+	if c.TipoCbte == 13 && c.Asociado != nil {
+		asoc = &hwdominio.AsociadoFactura{TipoCbte: c.Asociado.Tipo, PuntoVenta: c.Asociado.PtoVta, Numero: c.Asociado.Nro}
+	}
 	return servicio.FacturaImprimible{ComprobanteID: c.ID, Datos: hwdominio.DatosFactura{
+		TipoCbte: c.TipoCbte, Asociado: asoc,
 		RazonSocial: c.RazonSocial, CUIT: c.CUIT, IIBB: c.IIBB, Domicilio: c.Domicilio, InicioActividades: c.InicioActividades,
 		PuntoVenta: c.PuntoVenta, Numero: c.Numero, FechaCbte: c.FechaCbte, DocTipo: c.DocTipo, DocNro: c.DocNro,
 		CondicionIVAID: cond, CondicionIVA: nombre, NumeroTicket: ticket, MontoCentavos: c.MontoCentavos,

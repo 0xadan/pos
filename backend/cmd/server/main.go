@@ -348,6 +348,11 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	}
 	// Reimpresión de una factura desde Alt+T (T-PC3-06): pertenencia y CAE del comprobante.
 	svcPOS.ConComprobantes(posfiscal.Nuevo(svcFiscal))
+	// Creación de los comprobantes PendienteCAE por pago (T-PC3-04): lee eventos del repartidor y de Alt+W; nunca llama a
+	// ARCA. La misma instancia calcula los bloqueos de la Nota de Crédito (T-PC3-07, RF-38).
+	manejadorFacturacion := fiscalservicio.NuevoManejadorFacturacion(base, politicaFacturacion, cola, reloj.Sistema{})
+	svcFiscal.ConFacturacionNC(manejadorFacturacion, cola)
+	svcPOS.ConNotasCredito(posfiscal.Nuevo(svcFiscal))
 	svcPOS.ConFacturacion(posfiscal.Nuevo(svcFiscal), clavePolitica).
 		ConTopeReceptor(func() dinero.Centavos { return dinero.Centavos(features.ArcaTopeConsumidorFinalCentavos) })
 
@@ -412,8 +417,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// Emisión fiscal (T-PC3-03): un único cliente WSFE; sin CUIT, PV ni certificado no hace nada.
 	emisor := fiscalservicio.NuevoEmisor(base, repoFiscal, clienteWSFE, reloj.Sistema{}).ConCondiciones(condicionesIVA)
 	fiscalservicio.NuevoManejadorEmision(emisor).Registrar(cola)
-	// Creación de los comprobantes PendienteCAE por pago (T-PC3-04): lee eventos del repartidor y de Alt+W; nunca llama a ARCA.
-	fiscalservicio.NuevoManejadorFacturacion(base, politicaFacturacion, cola, reloj.Sistema{}).Registrar(cola)
+	manejadorFacturacion.Registrar(cola)
 	logger.Info("impresora", "ruta", rutaImpresora, "columnas", cfgImpresora.Columnas, "cajon_pin", cfgImpresora.CajonPin)
 
 	if _, err := cola.RecuperarHuerfanos(ctx); err != nil {

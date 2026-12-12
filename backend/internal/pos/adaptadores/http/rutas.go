@@ -76,7 +76,8 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 
 func estadoDe(codigo string) int {
 	switch codigo {
-	case dominio.CodigoDatosInvalidos, dominio.CodigoPINFormato:
+	case dominio.CodigoDatosInvalidos, dominio.CodigoPINFormato, dominio.CodigoElegirComprobante,
+		dominio.CodigoComprobanteNoCorresponde, dominio.CodigoNotaCreditoObligatoria:
 		return http.StatusBadRequest
 	case dominio.CodigoPINIncorrecto:
 		return http.StatusForbidden

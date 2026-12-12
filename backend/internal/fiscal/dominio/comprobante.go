@@ -84,4 +84,6 @@ func (c Comprobante) Solicitud() SolicitudCAE {
 type ComprobanteEmitido struct {
 	Comprobante
 	RazonSocial, Domicilio, IIBB, InicioActividades string
+	Medio                                           string          // medio del pago de la factura (TRANSFERENCIA, QR, TARJETA); vacío en la C y en una NC
+	NCConCAE                                        dinero.Centavos // lo que suman las NC con CAE de esta factura (0 en una NC)
 }

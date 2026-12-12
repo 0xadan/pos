@@ -115,6 +115,8 @@ type Repositorio interface {
 	DeudasConSaldo(ctx context.Context, q db.Ejecutor, clienteID int64) ([]dominio.DeudaCC, error)
 	// AbonosConRemanente devuelve los abonos (< 0) del cliente con algo sin imputar, en orden fecha_hora, id.
 	AbonosConRemanente(ctx context.Context, q db.Ejecutor, clienteID int64) ([]dominio.AbonoPendienteCC, error)
+	// CargoDeVenta devuelve el CARGO de la venta y lo que le queda sin imputar; ok=false si no tiene (T-PC3-07, V1).
+	CargoDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) (movimientoID int64, libreCentavos dinero.Centavos, ok bool, err error)
 	// InsertarImputacion agrega una imputación (solo agregado).
 	InsertarImputacion(ctx context.Context, tx db.Ejecutor, i dominio.Imputacion, ahora time.Time) error
 	// MarcarCargoFacturado pasa un CARGO de facturado 0 a 1.

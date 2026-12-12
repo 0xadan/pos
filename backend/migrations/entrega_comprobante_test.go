@@ -72,6 +72,7 @@ func TestEntregaTrigger0023_InmutableDe0019NoLaBloquea(t *testing.T) {
 	id := f.debeInsertar(m{})
 	f.facturar(id, 40)
 	f.debeActualizar(id, m{"entrega": "DIGITAL"})
+	f.ncFacturada(id, 150000)
 	f.debeActualizar(id, m{"estado": "AnuladaConNC"}) // la entrega no frena el grafo de 7.4
 	// Lo inmutable de 0019 sigue inmutable.
 	if err := f.actualizar(id, m{"monto_centavos": 1}); err == nil {
