@@ -1,4 +1,4 @@
-# Revisión — T-PC3-11 (ronda 1, en curso)
+# Revisión — T-PC3-11 (ronda 1 cerrada; ronda 2 en curso)
 
 ## revisor-caja (terminó; sin bloqueantes)
 - IMPORTANTE C1 `CuentasCobro.svelte`: cuenta con rubro y facturación apagada figura «Pausada» (`cobrosFacturacion.ts:126-130`); confirmar que el backend distingue pausada de apagada. Checkbox deshabilitado y sin forma de apagar o cambiar rubro sin reanudar.
@@ -38,3 +38,9 @@ pruebas.
 - IMPORTANTE F2 = M3/P4: `FacturarCobroAMano` no rechaza al pedir cuando `tope > 0 && monto >= tope` o el tope es ilegible; el botón queda habilitado (`cobrosFacturacion.ts:118`). Validar al pedir (ADR 0041) y deshabilitar.
 - IMPORTANTE F3 = A1: ADR 0047/0048 y línea de CLAUDE.md (tercer evento `CobroRecibidoFacturacionPedida`, `AFacturar` final, pausa, tope congelado) — F6.
 - Menores: F4 el frontend lee `nc_pendiente` que el backend no manda; F5 NC parcial sin pantalla; F6 rubro dado de baja (= P6); F7 la baja de la cuenta (`CambiarEstadoCuenta`) no apaga `facturar_automatico` y al reactivar vuelve sola con el `facturar_desde` viejo (RN-23.2) — apagarla como `QuitarMP`; F8 el CUIT emisor se lee al emitir, no al recibir (congelar en el evento o bloquear cambio de CUIT con facturación activa); F9 sin marca visible si falta PV o certificado (hueco 14) y plazo de 5 días duplicado en dos dominios.
+
+## Correcciones de ronda 1
+- Frontend `0ddefb6` y backend `04bc15f`: M1/M2/F1, F2/M3/P4, S1, P1, P2/S3, D1 (migración 0032), F7, C2, C3, F4. Sin hacer: S2 (patrón de toda la capa de pagos; queda menor). A1/F3 (ADR 0047/0048, CLAUDE.md, CHANGELOG) en `50ad9eb`.
+
+## Ronda 2 (diff `230db50..HEAD`)
+(en curso)
