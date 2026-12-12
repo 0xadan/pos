@@ -25,6 +25,8 @@ type RepoComprobantes interface {
 	AplicarNC(ctx context.Context, tx db.Ejecutor, asociadoID int64, ahora time.Time) error
 	MarcarRechazada(ctx context.Context, tx db.Ejecutor, id int64, reqXML, respXML string, ahora time.Time) error
 	RegistrarIncierto(ctx context.Context, tx db.Ejecutor, id int64, reqXML, respXML string, ahora time.Time) error
+	// MarcarEnvio guarda la hora del envío (updated_at) justo antes de SolicitarCAE: el destrabe cuenta sus 10 min desde ahí.
+	MarcarEnvio(ctx context.Context, tx db.Ejecutor, id int64, ahora time.Time) error
 }
 
 // Emisor emite comprobantes: de a uno por CUIT + punto de venta + tipo, con el número guardado antes de
@@ -136,9 +138,24 @@ func (e *Emisor) Emitir(ctx context.Context, id int64) error {
 	case dominio.Conflicto:
 		return e.conflicto(c)
 	case dominio.Reenviar:
+		// ADR 0045: pasados los 5 días desde la fecha del comprobante ARCA ya no lo acepta; no se reenvía, la serie
+		// queda trabada hasta que el Dueño la destrabe.
+		if dominio.CbteVencido(c.FechaCbte, e.reloj.Ahora()) {
+			slog.Warn("fiscal: incidente de emisión", "codigo", dominio.ErrVencido.Codigo, "comprobante", id)
+			return dominio.ErrVencido
+		}
 		return e.enviar(ctx, red, c, true)
 	}
 	return e.incierto(ctx, c, dominio.RespuestaCAE{}, dominio.ErrResultadoIncierto)
+}
+
+// BajoCandado corre fn con el candado de la serie, el mismo que usa Emitir (ADR 0039): el destrabe no se cruza con
+// una emisión en curso.
+func (e *Emisor) BajoCandado(s dominio.Serie, fn func() error) error {
+	m := e.candado(s)
+	m.Lock()
+	defer m.Unlock()
+	return fn()
 }
 
 // reservar toma el siguiente número de ARCA y lo guarda con la fecha (Buenos Aires) antes de enviar.
@@ -193,6 +210,13 @@ func (e *Emisor) consultar(ctx context.Context, c dominio.Comprobante) (dominio.
 // enviar pide el CAE. numeroPrevio: el número ya estaba guardado al entrar a Emitir, así que un envío
 // anterior pudo haber llegado a ARCA aunque Intentos sea 0.
 func (e *Emisor) enviar(ctx, red context.Context, c dominio.Comprobante, numeroPrevio bool) error {
+	if numeroPrevio { // con número recién reservado, updated_at ya es la hora del envío
+		if err := e.escribir(ctx, func(tx db.Ejecutor, ahora time.Time) error {
+			return e.repo.MarcarEnvio(ctx, tx, c.ID, ahora)
+		}); err != nil {
+			return err
+		}
+	}
 	r, err := e.cli.SolicitarCAE(red, c.CUIT, c.Solicitud())
 	if err == nil {
 		return e.facturar(ctx, c, r.CAE, r.VenceCAE, r.RequestXML, r.ResponseXML)

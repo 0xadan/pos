@@ -123,6 +123,36 @@ func (c *ClienteWSFE) ConsultarComprobante(ctx context.Context, cuit string, cbt
 	return comp, hay, err
 }
 
+// ConsultarEnPV es ConsultarComprobante en el punto de venta dado: el destrabe consulta en el del comprobante, que
+// puede no ser el de hoy (ADR 0045).
+func (c *ClienteWSFE) ConsultarEnPV(ctx context.Context, cuit string, pv, cbteTipo int, nro int64) (dominio.ComprobanteARCA, bool, error) {
+	if _, err := c.puntoVenta(ctx, cuit); err != nil {
+		return dominio.ComprobanteARCA{}, false, err
+	}
+	var (
+		comp dominio.ComprobanteARCA
+		hay  bool
+	)
+	err := c.conAuth(ctx, cuit, func(a dominio.AuthWSFE) (e error) {
+		comp, hay, e = c.wsfe.ConsultarComprobante(ctx, a, pv, cbteTipo, nro)
+		return e
+	})
+	return comp, hay, err
+}
+
+// UltimoEnPV es UltimoAutorizado en el punto de venta dado.
+func (c *ClienteWSFE) UltimoEnPV(ctx context.Context, cuit string, pv, cbteTipo int) (int64, error) {
+	if _, err := c.puntoVenta(ctx, cuit); err != nil {
+		return 0, err
+	}
+	var n int64
+	err := c.conAuth(ctx, cuit, func(a dominio.AuthWSFE) (e error) {
+		n, e = c.wsfe.UltimoAutorizado(ctx, a, pv, cbteTipo)
+		return e
+	})
+	return n, err
+}
+
 func (c *ClienteWSFE) CondicionesIVAReceptor(ctx context.Context, cuit, clase string) ([]dominio.CondicionIVA, error) {
 	if _, err := c.puntoVenta(ctx, cuit); err != nil {
 		return nil, err

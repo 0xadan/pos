@@ -9,6 +9,7 @@
   import CobrosRecibidos from './views/CobrosRecibidos.svelte'
   import Compras from './views/Compras.svelte'
   import Configuracion from './views/Configuracion.svelte'
+  import FacturacionPendiente from './views/FacturacionPendiente.svelte'
   import Emparejar from './views/Emparejar.svelte'
   import Productos from './views/Productos.svelte'
   import PruebaRam from './views/PruebaRam.svelte'
@@ -67,6 +68,8 @@
       <Configuracion />
     {:else if ruta.actual === 'cobros-recibidos'}
       <CobrosRecibidos />
+    {:else if ruta.actual === 'facturacion-pendiente'}
+      <FacturacionPendiente />
     {:else}
       <CajaPC />
     {/if}

@@ -28,7 +28,7 @@ Invariantes:
 - `Confirmada` es el único punto de no retorno: venta + pagos + intento + evento del outbox en **una** transacción.
 - Con un cobro abierto (`EsperandoPago`) el backend **rechaza** agregar o quitar ítems.
 - Mixto (ADR 0035): con un tramo `Aprobado` la venta no se edita ni se cancela (`cobro_parcial`). Un `Timeout` con `pasado_manual` bloquea la venta hasta resolverse (`intento_sin_resolver`). Todos los `PAGO` y un solo evento de outbox se guardan en la transacción que confirma; ningún tramo confirma antes.
-- No se devuelve una venta con un comprobante `PendienteCAE` ni `RechazadaARCA`, con una NC `PendienteCAE` o con facturación en curso que crearía un comprobante (ADR 0044). Con pago digital, tampoco si falta el PV del CUIT (decisión 18). `RechazadaARCA` se levanta en T-PC3-08.
+- No se devuelve una venta con un comprobante `PendienteCAE` ni `RechazadaARCA`, con una NC `PendienteCAE` o con facturación en curso que crearía un comprobante (ADR 0044). Con pago digital, tampoco si falta el PV del CUIT (decisión 18). `RechazadaARCA` se levanta con Reenviar o Descartar (PIN y auditoría, ADR 0045); un incidente se destraba con PIN (ADR 0045).
 - En PC-1 no existe `EsperandoPago` (todo es Manual): no implementarlo antes de PC-2.
 
 ## Intento de cobro (QR, Point, Payway, Transferencia integrada)
@@ -54,14 +54,16 @@ Invariantes:
 | (nuevo) | pago a facturar (RN-01) | `PendienteCAE` |
 | `PendienteCAE` | CAE obtenido o recuperado con `FECompConsultar` | `FacturadaCAE` |
 | `PendienteCAE` | rechazo firme de ARCA (`R`) sin envío previo sin consultar; libera número y fecha (ADR 0039) | `RechazadaARCA` |
-| `RechazadaARCA` | corregir y reenviar | `PendienteCAE` |
-| `RechazadaARCA` | el Dueño decide no facturar (PIN, auditado) | `Descartado` |
+| `PendienteCAE` | destrabe con PIN y motivo, tras la tabla de ADR 0045 (incidente resuelto a mano, o vencido) | `RechazadaARCA` (libera el número) |
+| `PendienteCAE` | destrabe: ARCA ya tiene el CAE del mismo contenido (ADR 0045) | `FacturadaCAE` |
+| `RechazadaARCA` | corregir receptor y reenviar (PIN, auditado; ADR 0045) | `PendienteCAE` |
+| `RechazadaARCA` | el Dueño decide no facturar (PIN y motivo, auditado; solo facturas tipo 11; ADR 0045) | `Descartado` |
 | `FacturadaCAE` | NC parcial | `ConNCParcial` |
 | `ConNCParcial` | otra NC parcial | `ConNCParcial` |
 | `FacturadaCAE` | NC total | `AnuladaConNC` |
 | `ConNCParcial` | NC por el resto | `AnuladaConNC` |
 
-Las NC (tipo 13) recorren la misma tabla: `PendienteCAE → FacturadaCAE | RechazadaARCA`. La factura solo cambia de estado con el CAE de la NC, en la misma transacción (`AplicarNC`, ADR 0044), y la suma de sus NC con CAE decide `ConNCParcial` o `AnuladaConNC` (trigger 0025). Una NC `RechazadaARCA` libera su saldo reservado.
+Las NC (tipo 13) recorren la misma tabla: `PendienteCAE → FacturadaCAE | RechazadaARCA`. La factura solo cambia de estado con el CAE de la NC, en la misma transacción (`AplicarNC`, ADR 0044), y la suma de sus NC con CAE decide `ConNCParcial` o `AnuladaConNC` (trigger 0025). Una NC `RechazadaARCA` libera su saldo reservado, no se descarta (solo se reenvía, ADR 0045).
 
 ## Cobro recibido (RN-23, propuesta 0017)
 | Desde | Evento | Hacia |

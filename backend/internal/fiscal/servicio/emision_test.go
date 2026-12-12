@@ -687,3 +687,49 @@ func TestEmitir_RN19_FechaNuevaTrasLiberar(t *testing.T) {
 		t.Errorf("fecha_cbte = %q; quiero 2026-12-13", f.Fecha.String)
 	}
 }
+
+// RN-19 RN-10 ADR-0045 @PC-3 (T-PC3-08): un número con más de 5 días (fecha_cbte + 5, día de Buenos Aires) no se reenvía:
+// se consulta; si ARCA lo tiene se adopta y si no, ErrVencido (cierre VENCIDO) y la serie queda trabada hasta destrabar.
+//
+//	dominio.ErrVencido = &dominio.Error{"VENCIDO", ...}; el manejador cierra el evento con terminal(ErrVencido.Codigo).
+func TestEmitirVencidoNoReenvia(t *testing.T) {
+	m := nuevoMj(t)
+	id := m.nuevo()
+	m.esp.guion = []paso{incierto}
+	esperarError(t, m.emitir(id), dominio.ErrResultadoIncierto) // número 1, fecha 2026-12-11; ARCA no lo tiene
+	solicitudes := m.esp.nSolicitudes()
+	m.Reloj.Avanzar(5 * 24 * time.Hour) // 2026-12-16: último día válido, todavía se reenvía
+	m.esp.guion = []paso{incierto}
+	esperarError(t, m.emitir(id), dominio.ErrResultadoIncierto)
+	if m.esp.nSolicitudes() != solicitudes+1 {
+		t.Fatalf("el día 5 todavía se reenvía: solicitudes = %d", m.esp.nSolicitudes())
+	}
+
+	m.Reloj.Avanzar(24 * time.Hour) // 2026-12-17: vencido
+	antes, sol := m.w.Llamadas(), m.esp.nSolicitudes()
+	if err := m.emitir(id); !errors.Is(err, dominio.ErrVencido) {
+		t.Fatalf("Emitir vencido = %v; quiero ErrVencido", err)
+	}
+	if m.w.Llamadas() <= antes {
+		t.Error("tiene que consultar a ARCA (FECompConsultar) antes de decidir")
+	}
+	if m.esp.nSolicitudes() != sol {
+		t.Errorf("SolicitarCAE = %d veces más; quiero 0", m.esp.nSolicitudes()-sol)
+	}
+	m.debePendiente(id, 1) // sigue PendienteCAE con su número: lo resuelve el destrabe
+
+	ev := m.publicar(id)
+	m.procesar()
+	m.terminado(ev, "VENCIDO")
+}
+
+// Vencido pero ARCA lo tiene (respuesta perdida): se adopta el CAE, no se cierra VENCIDO.
+func TestEmitirVencidoAdoptaSiARCALoTiene(t *testing.T) {
+	m := nuevoEm(t)
+	id := m.nuevo()
+	m.w.PerderRespuestaVeces = 1
+	esperarError(t, m.emitir(id), dominio.ErrResultadoIncierto)
+	m.Reloj.Avanzar(6 * 24 * time.Hour)
+	m.debeEmitir(id)
+	m.debeFacturada(id, 1)
+}

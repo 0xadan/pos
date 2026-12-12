@@ -5,8 +5,7 @@
   import { onMount } from 'svelte'
   import { ErrorApi } from '../../lib/api'
   import { crearAudioWeb } from '../../lib/audio'
-  import { teclado } from '../../stores/teclado.svelte'
-  import { idDeEvento } from '../../teclado/mapa'
+  import { esTeclaVolver } from '../../lib/volver'
   import { CLASE_BOTON, CLASE_BOTON_SUAVE, CLASE_CAMPO } from './comun'
 
   let {
@@ -63,9 +62,7 @@
   }
 
   function alTeclear(ev: KeyboardEvent): void {
-    const volver = teclado.estado.config?.atajos.find((a) => a.accion === 'volver')?.tecla ?? 'Alt+V'
-    const id = idDeEvento(ev)
-    if ((id === 'Esc' || id === volver) && !enviando) {
+    if (esTeclaVolver(ev) && !enviando) {
       ev.preventDefault()
       alTerminar({ hecho: false })
     }

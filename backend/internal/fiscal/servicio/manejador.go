@@ -52,7 +52,7 @@ func (m *ManejadorEmision) Manejar(ctx context.Context, ev outbox.Evento) (outbo
 	case errors.Is(err, dominio.ErrSerieOcupada):
 		return outbox.Resultado{SeguirEn: EsperaSerieOcupada}, nil
 	}
-	for _, t := range []*dominio.Error{dominio.ErrConflictoCAE, dominio.ErrPVCambiado, dominio.ErrComprobanteNoExiste} {
+	for _, t := range []*dominio.Error{dominio.ErrConflictoCAE, dominio.ErrPVCambiado, dominio.ErrVencido, dominio.ErrComprobanteNoExiste} {
 		if errors.Is(err, t) {
 			return terminal(t.Codigo), nil
 		}

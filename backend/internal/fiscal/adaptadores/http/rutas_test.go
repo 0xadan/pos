@@ -60,6 +60,7 @@ type api struct {
 type respuesta struct {
 	codigo int
 	cuerpo []byte
+	cab    http.Header
 }
 
 func nuevaAPI(t *testing.T) *api {
@@ -96,7 +97,7 @@ func (a *api) hacer(metodo, ruta, cuerpo string, sinCookie bool, cab map[string]
 			a.T.Errorf("%s %s: Content-Type = %q; quiero application/json", metodo, ruta, w.Header().Get("Content-Type"))
 		}
 	}
-	return respuesta{codigo: w.Code, cuerpo: w.Body.Bytes()}
+	return respuesta{codigo: w.Code, cuerpo: w.Body.Bytes(), cab: w.Header()}
 }
 
 func (a *api) get(ruta string) respuesta  { return a.hacer("GET", ruta, "", false, nil) }

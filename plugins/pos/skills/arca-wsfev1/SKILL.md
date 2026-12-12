@@ -29,18 +29,18 @@ Fuentes: documento maestro CU-02, RF-09/10/11/38/54/55/70, RN-01/02/04/09/10/11/
 - Importes como string con 2 decimales **desde centavos sin float**.
 
 ## Cola y orden
-Una cola por **CUIT + Punto de Venta**, procesada de a un comprobante (la numeración es secuencial). Varias colas en paralelo están bien. Un número en vuelo por CUIT + PV + tipo, con índice único en la base como red (ADR 0039). Un incidente (`CONFLICTO_CAE`, `PV_CAMBIADO`) bloquea su serie hasta que una persona la destrabe (T-PC3-08).
+Una cola por **CUIT + Punto de Venta**, procesada de a un comprobante (la numeración es secuencial). Varias colas en paralelo están bien. Un número en vuelo por CUIT + PV + tipo, con índice único en la base como red (ADR 0039). Un incidente (`CONFLICTO_CAE`, `PV_CAMBIADO`) bloquea su serie hasta que una persona la destrabe con PIN y motivo (ADR 0045).
 
 ## Nota de Crédito (tipo 13, ADR 0044)
 - La devolución crea la NC en su transacción y pide su emisión por outbox (`ComprobanteEmisionPedida`); ARCA nunca corre dentro de esa transacción. Su saldo queda reservado al insertarse: la suma de NC en `PendienteCAE` o `FacturadaCAE` no supera el monto de la factura (trigger 0025, ampliado en 0026).
 - Copia CUIT, PV, `doc_tipo`, `doc_nro` y `condicion_iva_receptor` de la factura asociada. Serie propia CUIT + PV + 13 (ADR 0039).
-- La factura pasa a `ConNCParcial` o `AnuladaConNC` solo con el CAE de la NC, en la misma transacción. Una NC rechazada libera su saldo y no revierte la devolución (corrección en T-PC3-08).
+- La factura pasa a `ConNCParcial` o `AnuladaConNC` solo con el CAE de la NC, en la misma transacción. Una NC rechazada libera su saldo y no revierte la devolución; se reenvía desde Facturación pendiente y no se descarta (ADR 0045).
 - Sin `CbtesAsoc` no hay NC. El monto es el del tramo devuelto (sin detalle de ítems).
 
 ## Política (Strategy, RN-01 / RN-04 / RN-16)
 - Cada pago digital (Transferencia, QR, Tarjeta) → su comprobante, por su monto, con el CUIT **de la cuenta que cobró**.
 - Efectivo y fiado → ticket no fiscal; con `C`, comprobante aparte (`pago_id` NULL) con el CUIT elegido (`cuit_factura`, el único apto si hay uno), una sola `C` por venta (índice de la 0020) y receptor 99 / `"0"` / 5 (ADR 0040).
-- `Alt+W` digital: imputación FIFO a cargos en `imputacion_cc` (solo agregado) y factura la parte imputada a cargos no facturados (ADR 0040). Receptor: el de `movimiento_cc.receptor_*` (ADR 0042); bajo el tope o en evento sin `tope_centavos`, 99 / `"0"` / 5; sobre el tope sin receptor no se crea comprobante (aviso en T-PC3-08).
+- `Alt+W` digital: imputación FIFO a cargos en `imputacion_cc` (solo agregado) y factura la parte imputada a cargos no facturados (ADR 0040). Receptor: el de `movimiento_cc.receptor_*` (ADR 0042); bajo el tope o en evento sin `tope_centavos`, 99 / `"0"` / 5; sobre el tope sin receptor el evento se cierra como `omitido_receptor` (no es falla; se avisa en Facturación pendiente, ADR 0045).
 - Un `VentaConfirmada` sin `politica` no factura nunca. Sin PV en un CUIT, el evento espera 5 min y crea solo los comprobantes de los CUIT que sí tienen PV (ADR 0040).
 - Validaciones con el cliente presente **al abrir el cobro** (`CUIT_RUBRO`, DNI desde el tope **igual o superior**, condición IVA). El worker solo verifica.
 
@@ -49,7 +49,7 @@ Una cola por **CUIT + Punto de Venta**, procesada de a un comprobante (la numera
 
 ## Contingencia y topes
 - Plazos (ADR 0043): `FECAESolicitar` corta a los 8 s y `Emitir` completo a los 9 s (incluye el TA de WSAA). Vencido con número guardado = incierto; se consulta `FECompConsultar` antes de reintentar. Nunca reenviar a ciegas.
-- `PendienteCAE` → alerta a las 24 h; ARCA no acepta comprobantes con más de 5 días corridos (RN-19).
+- `PendienteCAE` → alerta a las 24 h; ARCA no acepta comprobantes con más de 5 días corridos (RN-19). Más de 5 días: marca «Vencido» derivada (no es un estado nuevo), `Emitir` no reenvía el número, la serie queda trabada hasta el destrabe, y el reenvío toma número y fecha nuevos (ADR 0045).
 - Tope anual: Facturas − NC de los últimos 12 meses por CUIT; topes por categoría con vigencia; alertas 80/95%; proyección; recordatorio en enero y julio. Nunca cambia de CUIT solo.
 
 ## Secretos

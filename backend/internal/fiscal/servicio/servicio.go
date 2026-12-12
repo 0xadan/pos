@@ -39,6 +39,8 @@ type Repositorio interface {
 	FijarEntrega(ctx context.Context, tx db.Ejecutor, id int64, e dominio.Entrega, soloSiVacia bool, ahora time.Time) error
 	// T-PC3-07: Nota de Crédito por devolución.
 	RepoNC
+	// T-PC3-08: contingencia fiscal (listado, reenviar, descartar, destrabar).
+	RepoContingencia
 }
 
 // Servicio orquesta datos fiscales, certificado y prueba de conexión.
@@ -52,10 +54,13 @@ type Servicio struct {
 	cond  *Condiciones
 	fact  *ManejadorFacturacion // T-PC3-07: bloqueos de facturación en curso (nil = no se miran)
 	pub   PublicadorOutbox      // T-PC3-07: publica la emisión de la NC en la transacción de la devolución
+	emi   *Emisor               // T-PC3-08: candado de la serie y cliente de ARCA para destrabar (nil = sin contingencia)
 }
 
 // Acciones es el catálogo de auditoría del módulo (CONFIGURACION_CAMBIADA).
-func Acciones() []string { return []string{auditoria.AccionConfiguracionCambiada} }
+func Acciones() []string {
+	return []string{auditoria.AccionConfiguracionCambiada, AccionComprobanteReenviado, AccionComprobanteDescartado, AccionSerieDestrabada}
+}
 
 // Nuevo arma el servicio.
 func Nuevo(b *db.Base, repo Repositorio, pin VerificadorPIN, r reloj.Reloj, aud *auditoria.Servicio) *Servicio {

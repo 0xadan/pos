@@ -9,6 +9,7 @@
   import AvisoImpresora from '../components/AvisoImpresora.svelte'
   import AvisoLector from '../components/AvisoLector.svelte'
   import IndicadorConexion from '../components/IndicadorConexion.svelte'
+  import IndicadorFacturacion from '../components/IndicadorFacturacion.svelte'
   import IndicadorModo from '../components/IndicadorModo.svelte'
   import ModalAbrirCajon from '../components/ModalAbrirCajon.svelte'
   import ModalAjuste from '../components/ModalAjuste.svelte'
@@ -1895,6 +1896,7 @@
     </a>
   </div>
   <div class="flex items-center gap-4">
+    <IndicadorFacturacion />
     {#if turno.estado.carga === 'abierto' && espera.estado.cantidad > 0}
       <button
         type="button"

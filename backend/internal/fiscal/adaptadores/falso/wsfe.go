@@ -41,6 +41,9 @@ type claveWSFE struct {
 	nro int64
 }
 
+// DocumentoRechazado es el DocNro que el falso siempre rechaza con 10015 (documento inválido).
+const DocumentoRechazado = 11111111
+
 var _ dominio.WSFE = (*WSFE)(nil)
 
 // NuevoWSFE arma el falso.
@@ -63,10 +66,14 @@ func (w *WSFE) EmitirPorFuera(cuit string, s dominio.SolicitudCAE) {
 	defer w.mu.Unlock()
 	k := claveSerie{cuit, s.PtoVta, s.CbteTipo}
 	fecha := dominio.FechaCbte(s.Fecha)
+	var asociados []dominio.CbteAsoc
+	if s.Asociado != nil {
+		asociados = []dominio.CbteAsoc{*s.Asociado}
+	}
 	w.ultimoNro[k], w.ultimaFech[k] = s.Nro, fecha
 	w.emitidos[claveWSFE{k, s.Nro}] = dominio.ComprobanteARCA{
 		PtoVta: s.PtoVta, CbteTipo: s.CbteTipo, Nro: s.Nro, Resultado: "A", CAE: caeDe(k, s.Nro), VenceCAE: venceDe(s.Fecha),
-		ImpTotalCentavos: s.ImpTotalCentavos, DocTipo: s.DocTipo, DocNro: s.DocNro, CbteFch: fecha}
+		ImpTotalCentavos: s.ImpTotalCentavos, DocTipo: s.DocTipo, DocNro: s.DocNro, CbteFch: fecha, Asociados: asociados}
 }
 
 // AlterarEmitido cambia el monto de un comprobante ya emitido.
@@ -137,6 +144,10 @@ func (w *WSFE) SolicitarCAE(_ context.Context, auth dominio.AuthWSFE, s dominio.
 	}
 	if w.rechazo != 0 {
 		return dominio.RespuestaCAE{}, rechazar(w.rechazo)
+	}
+	// Regla fija para probar «Reenviar» de punta a punta (e2e): el documento 11111111 se rechaza con 10015.
+	if s.DocNro == DocumentoRechazado {
+		return dominio.RespuestaCAE{}, rechazar(10015)
 	}
 	k := claveSerie{auth.CUIT, s.PtoVta, s.CbteTipo}
 	fecha := dominio.FechaCbte(s.Fecha)

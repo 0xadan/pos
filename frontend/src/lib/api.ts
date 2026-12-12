@@ -8,8 +8,11 @@ export const MENSAJE_GENERICO = 'Algo falló. Probá de nuevo.'
 export class ErrorApi extends Error {
   readonly codigo: string
   readonly estado: number
-  constructor(codigo: string, mensaje: string, estado: number) {
+  /** Campos extra del error (por ejemplo `arca` y `propio` en un conflicto fiscal); vacío si no hay. */
+  readonly detalle: Readonly<Record<string, unknown>>
+  constructor(codigo: string, mensaje: string, estado: number, detalle: Record<string, unknown> = {}) {
     super(mensaje)
+    this.detalle = detalle
     this.name = 'ErrorApi'
     this.codigo = codigo
     this.estado = estado
@@ -36,6 +39,16 @@ function errorDelCuerpo(v: unknown): { codigo: string; mensaje: string } | null 
   const { codigo, mensaje } = e as { codigo?: unknown; mensaje?: unknown }
   if (typeof codigo !== 'string' || typeof mensaje !== 'string' || codigo === '' || mensaje === '') return null
   return { codigo, mensaje }
+}
+
+/** Campos del cuerpo de error que no son codigo/mensaje (propios del error y del cuerpo). */
+function extrasDelError(v: unknown): Record<string, unknown> {
+  const cuerpo = v as Record<string, unknown>
+  const interno = cuerpo.error as Record<string, unknown>
+  const extras: Record<string, unknown> = {}
+  for (const [k, val] of Object.entries(cuerpo)) if (k !== 'error') extras[k] = val
+  for (const [k, val] of Object.entries(interno)) if (k !== 'codigo' && k !== 'mensaje') extras[k] = val
+  return extras
 }
 
 export function crearApi(op: { fetch: typeof fetch; alSinSesion?: () => void }): Api {
@@ -76,7 +89,7 @@ export function crearApi(op: { fetch: typeof fetch; alSinSesion?: () => void }):
       const e = jsonValido ? errorDelCuerpo(datos) : null
       if (e === null) throw new ErrorApi('error_interno', MENSAJE_GENERICO, res.status)
       if (res.status === 401 && e.codigo === 'sin_sesion') op.alSinSesion?.()
-      throw new ErrorApi(e.codigo, e.mensaje, res.status)
+      throw new ErrorApi(e.codigo, e.mensaje, res.status, extrasDelError(datos))
     },
   }
 }

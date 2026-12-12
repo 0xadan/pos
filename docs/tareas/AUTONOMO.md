@@ -21,6 +21,7 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 - **T-PC3-06 — [Persona] recomendado antes de producción:** con `POS_IMPRESORA` real, vender con transferencia y cliente identificado, imprimir la factura en la TM-T20II y escanearla con el celular. Tiene que llevar a la página de ARCA. Si el símbolo no entra, la impresora lo omite sin error.
 - **T-PC3-06 — propuesta tuya para la factura del cobro de cuenta (`Alt+W`, CP-47):** hoy no sale factura y no tiene tarea. Hace falta decidir si debe salir, con qué concepto y a nombre de quién. Después se arma la propuesta en `docs/propuestas/`.
 - **T-PC3-07 — aprobar o no la propuesta 0032** (`docs/propuestas/0032-nota-credito-en-11-1-y-7-2.md`): NC impresa en 11.1, `devolucion_nc` en 7.2 y la aclaración de RN-01 y RF-86 del ajuste de fiado. No bloquea nada; el maestro no se editó.
+- **T-PC3-08 — aprobar o no la propuesta 0033** (`docs/propuestas/0033-rn21-contingencia-fiscal.md`): suma a RN-21 Reenviar, Descartar y Destrabar con PIN y auditoría y aclara 7.4. El código ya lo hace; el maestro no se editó.
 
 ## Decisiones del Dueño real (2026-12-12)
 - **Límite subido a T-PC3-10: el autónomo llega hasta el cierre de PC-3** (T-PC3-07, 08, 09, 11 y 10, en el orden del plan) y hace el `cierre-etapa` de PC-3 con sus correcciones y el tag `etapa-pc-3`. **Se frena ahí: no empezar PC-4.** El Dueño hace después el rediseño del frontend.
@@ -63,6 +64,16 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
   - **`sin_nota_credito`:** el backend lo acepta solo si hay más pagos del medio que facturas. **T-PC3-09** debe restar las NC con CAE del acumulado por CUIT.
   - **Migración `0026`** (ajustes de la revisión, solo hacia adelante). Propuesta 0032 pendiente de tu aprobación.
   - **Sin cubrir en e2e:** la tarjeta «Sin nota de crédito» y un `PendienteCAE` real (cubiertos en Vitest y en servicio/HTTP). `-race` completo de `pos/servicio` y `fiscal` no terminó en plazo.
+- **T-PC3-08 — riesgo alto.** Plan aprobado en la 2.ª vuelta (abogado del diablo: 5 hallazgos adoptados) y cierre por el Dueño delegado. Revisar (Dueño real):
+  - **Destrabar** (ADR 0045): consulta a ARCA y usa solo transiciones existentes de 7.4. Con un conflicto (ARCA tiene ese número con otros datos) muestra las dos versiones y, con PIN, motivo y una segunda consulta, libera el número. Liberar exige 10 min desde el último envío.
+  - **Más de 5 días:** sigue `PendienteCAE`, marca «Vencido» derivada, no se reenvía solo; la salida es destrabar y reenviar (toma número y fecha nuevos).
+  - **Reenviar** corrige solo receptor y condición IVA; una NC rechazada solo se reenvía (no se descarta). Si cambió el punto de venta, la salida de una NC es restaurar el PV original.
+  - **Limitaciones aceptadas:** al cambiar de punto de venta una factura sin número se libera y su pago queda sin factura (sin refacturar); `GET /api/fiscal/pendientes` no filtra por rol (T-PC4-02 debe limitarlo al Dueño); leer el documento completo al reenviar no se audita; los eventos en `ERROR` solo se muestran.
+  - **Cambios que arrastran:** `LeerNC` excluye facturas `Descartado`; descartar la factura de un cobro recibido no se vuelve a facturar; migraciones 0027 y 0028 (solo índices).
+  - **Enmascarado** de documentos en el texto de ARCA: también tapa un `0001-00001234` o una fecha (lado seguro).
+  - **Pago sin factura** (roza RN-04): confirmá que aceptás que un pago digital cuya factura se descartó no se refactura, o pedí una acción «refacturar».
+  - **Punto de mayor riesgo fiscal:** liberar un número con conflicto (dos pedidos, PIN, 10 min). Probarlo una vez en homologación antes de instalar (T-PC3-10).
+  - Para T-PC4-02: limitar `GET /api/fiscal/pendientes` por rol y decidir si se audita la lectura del documento completo. Los omitidos dejan de listarse a los 30 días.
 - **Fuera de la tarea:** `TestServicio_PollerCobros_IntervaloYDespertar` (`pagos/servicio`) da carrera de datos con `go test -race`; ya pasaba antes de T-PC2-07. `make test` no usa `-race`. Queda para el cierre de PC-2.
 
 ## Bitácora
@@ -83,6 +94,7 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 | 2026-12-11 | T-PC3-05 Validaciones al abrir el cobro | Cerrada y mergeada a `main` | `78d25ca` (merge `8086a5c`) | `make test`: 79 paquetes Go + 1756 Vitest; `make lint` ok; `make test-e2e` 191/191; 5 mutantes muertos (1 equivalente) | Riesgo alto. Plan aprobado en la 3.ª consulta. F4: 1 bloqueante y 5 importantes en ronda 1, 1 importante (C3) en ronda 2, corregidos. Cierre: el Dueño delegado pidió solo actualizar 04/05 y aprobó. Sigue T-PC3-06. |
 | 2026-12-11 | T-PC3-12 Receptor en el cobro de cuenta (Alt+W) | Cerrada y mergeada a `main` | ver `git log` | `make test`: 67 paquetes Go + 1779 Vitest; `make lint` ok; `make test-e2e` 193✓ y 1 roja corregida (`facturacion.spec.ts` 4/4); 8 mutantes, 2 equivalentes | Riesgo alto. F4: 0 bloqueantes/importantes, 6 menores corregidos. Sigue T-PC3-06. |
 | 2026-12-12 | T-PC3-07 Nota de Crédito total y parcial | Cerrada y mergeada a `main` | ver `git log` | `make test`: 80 paquetes Go + 1858 Vitest; `make lint` ok; `make test-e2e` 205/205 (3.ª corrida; las 2 primeras fallaron por el arnés de la spec nueva); 36 mutantes, 0 vivos al final | Riesgo alto. 00:16 → 02:40 (2 h 24 min); lo más largo: F3 tanda 2 de backend (pruebas 16 min + implementación 23 min) y F5 (3 corridas e2e, 28 min). Plan aprobado en la 3.ª consulta (abogado del diablo: 2 vueltas, 6 fallas). F4: 0 bloqueantes, 8 importantes corregidos en ronda 1, ronda 2 limpia. Ajustes de la revisión en migración 0026. Sigue T-PC3-08. |
+| 2026-12-12 | T-PC3-08 Estados del comprobante y contingencia | Cerrada y mergeada a `main` | ver `git log` | `make test`: 80 paquetes Go + 1896 Vitest; `make lint` ok; `make test-e2e` 208/208 (1 corrida); 38 mutantes: 3 vivos muertos con pruebas, 2 equivalentes | Riesgo alto. 02:35 → 04:50 (~2 h 15 min); lo más largo: F4 (el revisor de pruebas tardó ~50 min por la mutación) y F3 tanda 2 de backend (~10 min la implementación, ~8 min las pruebas). Plan aprobado en la 2.ª vuelta (abogado del diablo: 5 hallazgos adoptados). F4: 1 bloqueante (NC en el destrabe) y 8 importantes corregidos en ronda 1, ronda 2 limpia. La 0028 sale aparte porque el guardarraíl no deja editar la 0027 ya commiteada. Sigue T-PC3-09. |
 
 ## Iteración en curso: cierre-etapa PC-2 (2026-12-11)
 - Hecho: trazabilidad PC-2 15/15; `make test` y `make lint` en verde en `main`; `auditor-etapa` → `AUDITORIA-PC-2.md` (0 bloqueantes, 4 importantes H1, H2, H9, H12, 12 menores); `cajero-simulado` → `CAJERO-PC-2.md` (0 bloqueantes, 3 importantes, 7 menores).
@@ -102,9 +114,9 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 - Nota: `Límite` del archivo es T-PC3-10 y manda sobre el T-PC3-11 del lanzador (paso 0.2). No correr e2e mientras haya servidores ajenos en 7171/7272.
 
 ## Iteración en curso
-- Ninguna a medias. Última cerrada: T-PC3-07 (2026-12-12, mergeada a `main`). Próxima: **T-PC3-08** (Estados del comprobante y contingencia), rama nueva `tarea/T-PC3-08` desde `main`. Traé a esa tarea lo que le dejaron pendiente T-PC3-03, T-PC3-05, T-PC3-12 y T-PC3-07 (ver «Decisiones del Dueño real» y «Para revisar»): destrabar una serie bloqueada con PIN y auditoría, aviso en pantalla de «comprobante omitido por falta de receptor», NC rechazada que bloquea devoluciones, eventos de facturación en espera por falta de punto de venta o en `ERROR`.
-- El `Límite` del archivo pasó de T-PC3-09 a T-PC3-10 durante la iteración de T-PC3-07 (lo escribió otra sesión de Claude Code del Dueño, no el loop; ver «Decisiones del Dueño real (2026-12-12)»). Manda el archivo (paso 0.2).
-- Hay un `git stash` («T-PC3-07: edicion de 0025…») que se puede borrar: su contenido quedó en `0026_nota_credito_ajustes.sql`.
+- Ninguna a medias. Última cerrada: T-PC3-08 (2026-12-12, mergeada a `main`). Próxima: **T-PC3-09** (Tope anual, proyección y recategorización), rama nueva `tarea/T-PC3-09` desde `main`. Traé lo que le dejaron T-PC3-07 y T-PC3-04: restar las NC con CAE del acumulado por CUIT (`sin_nota_credito`); el tope anual con vigencia (RF-09 parcial de T-PC3-01); rubros: no se cargan, los CUIT se alternan solo por el tope.
+- Después siguen, en el orden del plan: T-PC3-11 (facturación automática de cobros recibidos; no debe facturar cobros ya vinculados) y T-PC3-10 (cerrada salvo [Persona]); luego el `cierre-etapa` de PC-3 con el tag `etapa-pc-3`. El `Límite` del archivo es T-PC3-10. **No empezar PC-4.**
+- Hay un `git stash` («T-PC3-07: edicion de 0025…») que se puede borrar.
 
 ## Para revisar: T-PC3-06 (riesgo alto)
 - **`url_qr` con el documento del receptor (decisión 1 del Dueño):** el enlace del QR lleva el documento del cliente en base64 (formato ARCA) y viaja dentro del texto del WhatsApp. Alternativa: sacar el enlace del texto (ADR 0043, consecuencias).

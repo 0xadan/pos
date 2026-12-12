@@ -18,6 +18,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"pos/backend/internal/shared/db"
 )
 
 // RF-46, RN-21 @PC-1
@@ -164,7 +166,7 @@ func TestRN21_TablaCompletaPC1_19(t *testing.T) {
 	}
 
 	const claveIARN21 = "clave-rn21-no-log-9988"
-	var itemSuprID int64
+	var itemSuprID, idReenviar, idDescartar, idDestrabar int64
 
 	tabla := []casoRN21{
 		{
@@ -299,6 +301,42 @@ func TestRN21_TablaCompletaPC1_19(t *testing.T) {
 				return c.pedir("POST", fmt.Sprintf("/api/ventas/%d/reimprimir", ventaEfResp.Venta.ID), map[string]any{}, origin)
 			},
 			wantStatus: http.StatusAccepted,
+		},
+		{
+			// RN-21 (propuesta 0033, T-PC3-08): reenviar un comprobante rechazado, con PIN y auditoría.
+			accion:      "COMPROBANTE_REENVIADO",
+			requierePIN: true,
+			preparar:    func() { idReenviar = sembrarComprobante(t, dir, ventaEfResp.Venta.ID, "RechazadaARCA") },
+			ejecutar: func(pin string) (int, []byte) {
+				return c.pedir("POST", fmt.Sprintf("/api/fiscal/comprobantes/%d/reenviar", idReenviar), map[string]any{
+					"pin": pin, "receptor": map[string]any{"doc_tipo": 96, "doc_nro": "30123456", "condicion_iva": 5},
+				}, origin)
+			},
+			wantStatus: http.StatusOK,
+		},
+		{
+			// RN-21 (propuesta 0033): descartar una factura rechazada, con motivo, PIN y auditoría.
+			accion:      "COMPROBANTE_DESCARTADO",
+			requierePIN: true,
+			preparar:    func() { idDescartar = sembrarComprobante(t, dir, ventaEfResp.Venta.ID, "RechazadaARCA") },
+			ejecutar: func(pin string) (int, []byte) {
+				return c.pedir("POST", fmt.Sprintf("/api/fiscal/comprobantes/%d/descartar", idDescartar), map[string]any{
+					"pin": pin, "motivo": "El cliente no quiso factura",
+				}, origin)
+			},
+			wantStatus: http.StatusOK,
+		},
+		{
+			// RN-21 (propuesta 0033): destrabar una serie fiscal (sin número y mismo punto de venta: se re-encola).
+			accion:      "SERIE_DESTRABADA",
+			requierePIN: true,
+			preparar:    func() { idDestrabar = sembrarComprobante(t, dir, ventaEfResp.Venta.ID, "PendienteCAE") },
+			ejecutar: func(pin string) (int, []byte) {
+				return c.pedir("POST", fmt.Sprintf("/api/fiscal/comprobantes/%d/destrabar", idDestrabar), map[string]any{
+					"pin": pin, "motivo": "Se trabó la serie",
+				}, origin)
+			},
+			wantStatus: http.StatusOK,
 		},
 		{
 			accion:      "CAJON_ABIERTO",
@@ -468,8 +506,8 @@ func TestRN21_TablaCompletaPC1_19(t *testing.T) {
 		"SELECT count(*) FROM log_auditoria WHERE accion = 'PIN_RECHAZADO'").Scan(&rechazos); err != nil {
 		t.Fatal(err)
 	}
-	if rechazos != 5 {
-		t.Errorf("PIN_RECHAZADO = %d; quiero 5 (uno por cada acción con PIN probada)", rechazos)
+	if rechazos != 8 {
+		t.Errorf("PIN_RECHAZADO = %d; quiero 8 (uno por cada acción con PIN probada)", rechazos)
 	}
 
 	for _, sec := range []string{pinBueno, pinMalo, claveIARN21} {
@@ -477,4 +515,54 @@ func TestRN21_TablaCompletaPC1_19(t *testing.T) {
 			t.Fatalf("secreto %q filtrado en stderr del servidor", sec)
 		}
 	}
+}
+
+// sembrarComprobante inserta, en la base del servidor en marcha, un comprobante tipo 11 sin número del CUIT de prueba
+// (punto de venta 2) sobre la venta dada: PendienteCAE o RechazadaARCA. Devuelve su id. (T-PC3-08, RN-21.)
+func sembrarComprobante(t *testing.T, dir string, venta int64, estado string) int64 {
+	t.Helper()
+	base := abrirBase(t, dir)
+	defer func() { _ = base.Cerrar() }()
+	const cuit = "20123456786"
+	f := time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
+	var id int64
+	err := base.EnTransaccion(t.Context(), func(tx db.Ejecutor) error {
+		var hay int
+		if err := tx.QueryRowContext(t.Context(), `SELECT count(*) FROM cuit_monotributo WHERE cuit = ?`, cuit).Scan(&hay); err != nil {
+			return err
+		}
+		if hay == 0 {
+			if _, err := tx.ExecContext(t.Context(), `INSERT INTO cuit_monotributo (cuit, razon_social, activo, punto_venta, created_at, updated_at)
+				VALUES (?, 'Almacén de prueba', 1, 2, ?, ?)`, cuit, f, f); err != nil {
+				return err
+			}
+		}
+		// Una venta propia por comprobante (la base permite una C manual por venta): copia de la dada.
+		rv, err := tx.ExecContext(t.Context(), `INSERT INTO venta (numero_ticket, turno_id, usuario_id, dispositivo_id, fecha_hora,
+			total_bruto_centavos, ajustes_centavos, total_final_centavos, estado, facturar_manual, created_at)
+			SELECT (SELECT max(numero_ticket) + 1 FROM venta), turno_id, usuario_id, dispositivo_id, fecha_hora,
+			total_bruto_centavos, ajustes_centavos, total_final_centavos, estado, facturar_manual, created_at FROM venta WHERE id = ?`, venta)
+		if err != nil {
+			return err
+		}
+		nueva, _ := rv.LastInsertId()
+		r, err := tx.ExecContext(t.Context(), `INSERT INTO comprobante_fiscal (venta_id, cuit, punto_venta, tipo_cbte, doc_tipo, doc_nro,
+			condicion_iva_receptor, monto_centavos, estado, intentos, created_at, updated_at)
+			VALUES (?, ?, 2, 11, 99, '0', 5, 150000, 'PendienteCAE', 0, ?, ?)`, nueva, cuit, f, f)
+		if err != nil {
+			return err
+		}
+		if id, err = r.LastInsertId(); err != nil {
+			return err
+		}
+		if estado == "PendienteCAE" {
+			return nil
+		}
+		_, err = tx.ExecContext(t.Context(), `UPDATE comprobante_fiscal SET estado = ? WHERE id = ?`, estado, id)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("sembrar comprobante %s: %v", estado, err)
+	}
+	return id
 }

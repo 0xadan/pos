@@ -131,3 +131,54 @@ func TestNuevaPolitica_ClaveDesconocida(t *testing.T) {
 		t.Fatalf(`"otra" = (%v, %v); quiero error`, p, err)
 	}
 }
+
+// RN-09 RN-04 7.4 @PC-3 HU-08 (T-PC3-08, tanda 1): Omitidos devuelve los pagos (0 = la C manual) que Decidir no crea
+// por falta de receptor sobre el tope. Misma regla que receptorVenta: sin tope en el evento no se omite nada.
+func TestOmitidos(t *testing.T) {
+	tope := int64(1000000) // $10.000
+	dni := &dominio.Receptor{DocTipo: 96, DocNro: "12345678", CondicionIVA: 5}
+	casos := []struct {
+		nombre string
+		v      dominio.VentaAFacturar
+		quiero []int64
+	}{
+		{"QR sobre el tope sin receptor", dominio.VentaAFacturar{VentaID: 1, TopeCentavos: &tope,
+			Pagos: []dominio.PagoAFacturar{pago(5, "QR", 1300000, cuitA)}}, []int64{5}},
+		{"justo en el tope (igual o superior)", dominio.VentaAFacturar{VentaID: 1, TopeCentavos: &tope,
+			Pagos: []dominio.PagoAFacturar{pago(5, "TARJETA", 1000000, cuitA)}}, []int64{5}},
+		{"un centavo bajo el tope", dominio.VentaAFacturar{VentaID: 1, TopeCentavos: &tope,
+			Pagos: []dominio.PagoAFacturar{pago(5, "TARJETA", 999999, cuitA)}}, nil},
+		{"sobre el tope con receptor", dominio.VentaAFacturar{VentaID: 1, TopeCentavos: &tope, Receptor: dni,
+			Pagos: []dominio.PagoAFacturar{pago(5, "QR", 1300000, cuitA)}}, nil},
+		{"evento viejo sin tope", dominio.VentaAFacturar{VentaID: 1,
+			Pagos: []dominio.PagoAFacturar{pago(5, "QR", 1300000, cuitA)}}, nil},
+		{"pago digital de 0 centavos con tope: no se omite", dominio.VentaAFacturar{VentaID: 1, TopeCentavos: ptrI64(1),
+			Pagos: []dominio.PagoAFacturar{pago(5, "QR", 0, cuitA)}}, nil},
+		{"tope 0 = apagado", dominio.VentaAFacturar{VentaID: 1, TopeCentavos: ptrI64(0),
+			Pagos: []dominio.PagoAFacturar{pago(5, "QR", 1300000, cuitA)}}, nil},
+		{"C manual de efectivo sobre el tope: 0", dominio.VentaAFacturar{VentaID: 1, TopeCentavos: &tope, FacturarManual: true,
+			CuitFactura: cuitA, Pagos: []dominio.PagoAFacturar{pago(1, "EFECTIVO", 1100000, "")}}, []int64{0}},
+		{"efectivo sobre el tope sin C: no se factura, no se omite", dominio.VentaAFacturar{VentaID: 1, TopeCentavos: &tope,
+			Pagos: []dominio.PagoAFacturar{pago(1, "EFECTIVO", 1100000, "")}}, nil},
+		{"C manual bajo el tope", dominio.VentaAFacturar{VentaID: 1, TopeCentavos: &tope, FacturarManual: true,
+			CuitFactura: cuitA, Pagos: []dominio.PagoAFacturar{pago(1, "EFECTIVO", 500000, "")}}, nil},
+		{"mixta: QR sobre el tope omitido, transferencia bajo el tope no", dominio.VentaAFacturar{VentaID: 1, TopeCentavos: &tope,
+			Pagos: []dominio.PagoAFacturar{pago(5, "QR", 1200000, cuitA), pago(6, "TRANSFERENCIA", 300000, cuitB)}}, []int64{5}},
+		{"dos omitidos y la C, en orden de pago", dominio.VentaAFacturar{VentaID: 1, TopeCentavos: &tope, FacturarManual: true,
+			CuitFactura: cuitA, Pagos: []dominio.PagoAFacturar{pago(5, "QR", 1200000, cuitA), pago(6, "TARJETA", 1500000, cuitB),
+				pago(7, "FIADO", 2000000, "")}}, []int64{5, 6, 0}},
+		{"cobro recibido ya facturado no se omite", dominio.VentaAFacturar{VentaID: 1, TopeCentavos: &tope,
+			Pagos: []dominio.PagoAFacturar{{ID: 5, Medio: "QR", MontoCentavos: 1300000, CuitCuenta: cuitA, CobroRecibidoFacturado: true}}}, nil},
+	}
+	for _, c := range casos {
+		got := dominio.Omitidos(c.v)
+		if len(got) == 0 && len(c.quiero) == 0 {
+			continue
+		}
+		if !reflect.DeepEqual(got, c.quiero) {
+			t.Errorf("%s: Omitidos = %v; quiero %v", c.nombre, got, c.quiero)
+		}
+	}
+}
+
+func ptrI64(v int64) *int64 { return &v }

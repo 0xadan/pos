@@ -74,7 +74,8 @@ func (f *Fuente) FacturasDeVenta(ctx context.Context, ventaID, facturacionEvento
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return fmt.Errorf("hardware: leer el evento de facturación: %w", err)
 			}
-			eventoConError = e.Valid && e.String != ""
+			// «omitido_receptor» no es una falla: un pago quedó sin factura a propósito y el ticket espera el CAE de los demás.
+			eventoConError = e.Valid && e.String != "" && e.String != fiscaldominio.CierreOmitidoReceptor
 		}
 		f.enGancho(EtapaTrasEvento)
 		var err error
