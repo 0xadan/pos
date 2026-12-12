@@ -12,6 +12,8 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 - **Límite:** ID de la última tarea a hacer (ej. `T-PC3-05`). Si está vacío, vale el argumento del `/loop`.
 
 ## Para el Dueño
+- **Cierre de PC-3 (delegado):** el Dueño delegado decidió corregir C1, C2, H3 y H2 antes del tag y diferir H1, H11 e I1 con condiciones (ver «Decisión del Dueño delegado» en `docs/tareas/AUDITORIA-PC-3.md`). Falta tu OK. También: sumar al plan una tarea «menores PC-3» (H1 y menores de la auditoría, ver `docs/ideas.md`) y revisar lo de H14 (corrida real de T-PC3-10, propuestas 0032–0034, ADR 0041).
+
 - **T-PC2-07 (opcional, cuando tengas credenciales reales a mano):** cobrar un mixto real (QR + efectivo) y confirmar una transferencia a mano para ver que después queda "A revisar · vinculado a la venta N". No bloquea nada: la tarea no tiene marca `[Persona]` y quedó cerrada. Pasos en `docs/tareas/T-PC2-07/06-cierre.md`.
 
 - **T-PC2-08 (opcional):** corrida real de 50 cobros QR con tu token de Mercado Pago; guía y consulta SQL en `docs/tareas/T-PC2-08/persona.md`. PC-2 no se marca terminada sin tu OK.
@@ -141,12 +143,15 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 
 ## Iteración en curso: cierre-etapa PC-3 (2026-12-12)
 - Base de la auditoría: tag `etapa-pc-2` (`ea07a31`) → `main` (`ff52d3b`). Estado: 11/12 tildadas; T-PC3-10 `cerrada salvo [Persona]`. Trazabilidad PC-3: 35/35.
-- Pasos: (1) `make test` + `make lint` en `main`; (2) `auditor-etapa` → `AUDITORIA-PC-3.md` y `cajero-simulado` → `CAJERO-PC-3.md`, en paralelo; (3) `make test-e2e` completo; (4) `revisor-rendimiento` sin otra carga → `RENDIMIENTO-PC-3.md`; (5) correcciones `BLOQUEANTE`/`IMPORTANTE`, una por iteración (`corregir/pc-3-<n>`); (6) `CIERRE-PC-3.md`, Dueño delegado, tag `etapa-pc-3`, `Estado` = `TERMINADO`.
-- Avance:
-  1. HECHO: `make test` 81 paquetes Go + 1978 Vitest; `make lint` ok (en `main` `ff52d3b`).
-  2b. HECHO cajero: `CAJERO-PC-3.md` (sin commitear) — 0 bloqueantes, 2 IMPORTANTES: (C1) marcar `C` con cliente asignado le saca el cliente (`PUT /api/caja/ticket/factura` devuelve `venta.cliente = null`) y el Fiado dice «Sin cliente asignado»; (C2) ADR 0028: sin botón para `Alt+T` ni `Alt+W` en la caja.
-  2. EN CURSO: `auditor-etapa` y `cajero-simulado` lanzados (escriben `AUDITORIA-PC-3.md` y `CAJERO-PC-3.md`, sin commitear). Si la sesión se cortó y los archivos no están o están incompletos, relanzarlos.
-  3. HECHO: `make test-e2e` 214/214 (88+59+67, 373 s en 3 partes), con la auditoría corriendo en paralelo.
+- HECHO (pasos 1–4): `make test` 81 paquetes Go + 1978 Vitest y `make lint` ok; `AUDITORIA-PC-3.md` (0 bloqueantes, 4 importantes H1, H2, H3, H11, 11 menores); `CAJERO-PC-3.md` (2 importantes C1, C2); `make test-e2e` 214/214 (373 s); `RENDIMIENTO-PC-3.md` (1 importante I1). Todo commiteado en `main` (`0315846`).
+- HECHO: triage del Dueño delegado, anotado al final de `AUDITORIA-PC-3.md` (sección «Decisión del Dueño delegado»). H1, H11 e I1 diferidos a `docs/ideas.md` con su condición.
+- **Falta (paso 5), una corrección por iteración, flujo `corregir`, rama `corregir/pc-3-<n>`, commit `T-PC3-NN: corrige …`, merge `--no-ff` a `main`, marcar «corregido» en la tabla de `AUDITORIA-PC-3.md`:**
+  1. **C1** (rama `corregir/pc-3-1`): `PUT /api/caja/ticket/factura` devuelve `venta.cliente = null` con `cliente_id` puesto; la caja pierde el cliente y el fiado con `C` queda trabado. Prueba Go de la respuesta + e2e de fiado con `C`. Origen probable: T-PC3-04 (marca `C`). **← PRÓXIMA**
+  2. **C2** (`corregir/pc-3-2`): botones visibles en la caja para `Alt+T` (consultar ventas), `Alt+W` (cobro de cuenta) y asignar cliente (`W`) sin cliente previo. Sin rediseño, sin los menores de 44 px. e2e táctil.
+  3. **H3** (`corregir/pc-3-3`): inyectar `fiscal/dominio.ExigeIdentificacion` en `pos` y `pagos` (como en `contabilidad`, `main.go:380`) y vector `testdata/fiscal/rn09_tope.json` (bordes −1, =, +1, tope 0) leído por Go y Vitest (`frontend/src/lib/cobro.ts:521`). Sin cambio de comportamiento.
+  4. **H2** (`corregir/pc-3-4`): solo pruebas — contrato de estados/tipos de `cobro_recibido` entre `pagos/dominio` y `fiscal` (`fiscal/servicio/facturacion_cobro.go:135`, `fiscal/dominio/cobro_recibido.go:71-92`) y vector `testdata/fiscal/rn23_elegibilidad.json` para `ElegibleRN23` y su par en `fiscal`.
+  5. Después (paso 6): `make test`, `make lint`, `make test-e2e` en verde; `CIERRE-PC-3.md`; consulta al Dueño delegado; tag `etapa-pc-3`; `Estado` = `TERMINADO` y `Resumen`. No empezar PC-4.
+- Nota: el lanzador pasó `T-PC3-09` como límite, pero manda el `Límite` del archivo (T-PC3-10, paso 0.2). T-PC3-10 es la última de PC-3, así que el loop sigue hasta el cierre de etapa (paso 1.6).
 
 ## Iteración anterior
 - Última cerrada: **T-PC3-10** (`cerrada salvo [Persona]`, mergeada a `main`). **Próxima iteración: `cierre-etapa` de PC-3** (todas las tareas de PC-3 tildadas o `cerrada salvo [Persona]`, sin tag `etapa-pc-3`), con sus correcciones de una por iteración y el tag. Después, `Estado` = `TERMINADO`. No empezar PC-4.

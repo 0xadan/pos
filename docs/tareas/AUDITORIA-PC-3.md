@@ -95,3 +95,20 @@ Veredicto: CAMBIOS REQUERIDOS (0 BLOQUEANTE · 4 IMPORTANTE · 11 MENOR)
 6. **H5/H6/H7** `AdoptarEnTx`, `BloqueoNC`, un solo `publicarEmision` y contrato de nombres de evento. *Chico.*
 7. **H15** Esperas fijas del e2e. *Mediano.*
 8. **H4/H8/H9/H10/H12** Limpieza: import de `cortes`, comentarios viejos, log de condiciones IVA, redacción de CLAUDE.md, skill y ADR, partir `contingencia.go`. *Chico.*
+
+## Decisión del Dueño delegado (2026-12-12)
+Veredicto: APROBADO, con el cierre de PC-3 condicionado a 4 correcciones, una por iteración (flujo `corregir`, rama `corregir/pc-3-<n>`). Ninguna cambia el maestro.
+
+| Orden | Hallazgo | Decisión | Estado |
+| :--- | :--- | :--- | :--- |
+| 1 | Cajero C1: `PUT /api/caja/ticket/factura` devuelve `venta.cliente = null` y traba el fiado con `C` (RN-04, CP-07, ADR 0040) | CORREGIR: prueba Go de la respuesta y e2e de fiado con `C` | pendiente |
+| 2 | Cajero C2: sin botón visible para `Alt+T`, `Alt+W` ni para asignar cliente (`W`) sin cliente previo (ADR 0028) | CORREGIR: solo esas tres entradas visibles, sin rediseño ni los menores de 44 px | pendiente |
+| 3 | H3: RN-09 escrita cuatro veces | CORREGIR: inyectar `ExigeIdentificacion` en `pos` y `pagos` y crear `testdata/fiscal/rn09_tope.json` para Go y Vitest, sin cambiar el comportamiento | pendiente |
+| 4 | H2: estados del cobro recibido duplicados entre `pagos` y `fiscal` | CORREGIR, solo con pruebas: contrato de estados y tipos y vector `rn23_elegibilidad.json`. El puerto opcional va a `docs/ideas.md` | pendiente |
+| — | H1: compuerta `-race` | DIFERIR: tarea «menores PC-3», antes del tag `etapa-pc-4` | en `docs/ideas.md` |
+| — | H11: partir los componentes grandes | DIFERIR: primer paso del rediseño; mientras tanto, la lógica nueva va a `lib/` o `stores/` | en `docs/ideas.md` |
+| — | Rendimiento I1 (y M1) | DIFERIR: medir en la PC del local; si pasa de 150 ms, migración con índice cubridor antes de instalar | en `docs/ideas.md` |
+
+- Duda RN-09 del cajero (mixto con `C`): la resuelve el maestro (sección 4, RN-09: «el monto se compara por comprobante…, no por el total de la venta»). No se cambia nada.
+- Los menores H4–H10, H12, H13 y H15 van a la tarea «menores PC-3» (anotada en `docs/ideas.md`). Los menores del cajero también están en `docs/ideas.md`.
+- Después de las 4 correcciones: `make test`, `make lint` y `make test-e2e` en verde, `CIERRE-PC-3.md`, confirmación del Dueño delegado y tag `etapa-pc-3`.
