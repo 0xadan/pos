@@ -3,7 +3,7 @@
 | Campo | Valor |
 | :--- | :--- |
 | Fase actual | F2 cerrada — plan aprobado (vuelta 3). Sigue F3 |
-| Próximo paso | F3 tanda 1: pruebas rojas de dominio (pagos/fiscal) y migración 0031, con las precisiones al final de 02-plan.md; luego implementación, HTTP y pantalla |
+| Próximo paso | F3: qa-pruebas lanzados (backend → 03-pruebas.md, frontend → 03-pruebas-frontend.md). Si existen y no hay commit, revisar que estén rojas, commitear y lanzar dev-backend y dev-frontend en paralelo; luego F4 |
 | Plan aprobado | sí (Dueño delegado, vuelta 3) |
 | Commit base | 3665602 |
 | Etapa | PC-3 |
@@ -24,3 +24,4 @@
 | 2026-12-12 | Claude Code (autónomo) | F2 | Parada 1 vuelta 1: Dueño delegado = CAMBIOS (6) y abogado del diablo = 6 hallazgos; aplicados en 02-plan.md «Cambios de la Parada 1». Hueco 11 = opción b (Dueño delegado). Falta vuelta 2. |
 | 2026-12-12 | Claude Code (autónomo) | F2 | Vuelta 2: CAMBIOS (vínculo de AFacturar, NC trigger 0026, receptor); aplicados en 02-plan.md. Falta vuelta 3 (la 3.ª consulta ya fue norma en PC3-01/05/07). |
 | 2026-12-12 | Claude Code (autónomo) | F2 | Vuelta 3: APROBADO por el Dueño delegado (+2 precisiones para F3). Riesgo alto. Sigue F3. |
+| 2026-12-12 | Claude Code (autónomo) | F3 | Sesión retomada; lanzados qa-pruebas backend y frontend (pruebas rojas). |
