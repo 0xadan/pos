@@ -251,7 +251,7 @@
                 {nombreTipoCbte(c.tipoCbte)} {numeroComprobante(c.puntoVenta, c.numero)} · {formatearPantalla(c.montoCentavos)}
               </p>
               <p class="font-semibold {c.motivo === 'RECHAZADO' || c.motivo === 'VENCIDO' ? 'text-red-700' : 'text-amber-800'}" data-testid="motivo-{c.id}">
-                {textoMotivo(c.motivo)}{#if c.codigo} (código {c.codigo}){/if}
+                {textoMotivo(c.motivo)}
               </p>
               <p class="mt-1 text-sm text-slate-600">
                 CUIT {c.cuit} · Punto de venta {c.puntoVenta}{#if c.ventaId !== null} · Venta {c.ventaId}{/if} · {antiguedad(c.creado, ahora)}
@@ -292,7 +292,7 @@
     <ul class="mt-3 space-y-3" data-testid="lista-eventos">
       {#each datos.eventos as e (e.id)}
         <li class="rounded-xl bg-white p-4 shadow {e.alerta ? 'border-l-4 border-red-500' : ''}" data-testid="evento-pendiente-{e.id}">
-          <p class="font-bold text-slate-900">{textoEvento(e.motivo)}{#if e.codigo} (código {e.codigo}){/if}</p>
+          <p class="font-bold text-slate-900">{textoEvento(e.motivo)}</p>
           <p class="text-sm text-slate-600">
             {#if e.ventaId !== null}Venta {e.ventaId} · {/if}Intentos: {e.intentos} · {antiguedad(e.creado, ahora)}
           </p>

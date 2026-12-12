@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — implementación (tanda 1 dominio + tanda 3 frontend en paralelo) |
-| Próximo paso | Tanda 1 dominio VERDE (commit). qa tanda 2 en curso (abdbf1ce), frontend tanda 3 en curso (a86820b8). Luego dev-backend tanda 2 (servicio, sqlite, http, migración 0027, hardware, cablear), e2e, F4 |
+| Fase actual | F4 — revisión ronda 1 |
+| Próximo paso | Revisores en paralelo (alcance, fiscal, datos, pagos, seguridad, caja, pruebas) sobre git diff f142f2a; consolidar 04-revision.md |
 | Plan aprobado | sí (Dueño delegado, 2.ª vuelta; abogado del diablo: 5 hallazgos adoptados) |
 | Commit base | f142f2a2901dd417125e4cbafc5e5af48f606bf8 |
 | Etapa | PC-3 |
