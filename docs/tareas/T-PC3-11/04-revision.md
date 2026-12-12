@@ -7,7 +7,7 @@
 - Menores C4–C10: «Pausar» envía el rubro del borrador sin guardar; `$effect` de `factDraft` pisa ediciones al cambiar `cuentas`; rubro dado de baja se ve como «Sin rubro»; `data-testid` por `includes('rubro')` frágil; «Facturar»/«No es venta» sin PIN (coherente con el plan); «Factura descartada: revisar a mano» en infinitivo; controles `size-5` algo chicos para táctil.
 
 ## Pendientes de la ronda 1
-pruebas, fiscal.
+pruebas.
 
 ## revisor-alcance (terminó; sin bloqueantes; trazabilidad 6/6)
 - IMPORTANTE A1: faltan ADR 0047 y 0048, línea en CLAUDE.md y CHANGELOG (F6; el código ya los cita).
@@ -32,3 +32,9 @@ pruebas, fiscal.
 - IMPORTANTE P1: devolver una venta cuyo pago se vinculó a un cobro ya facturado (`AFacturar`): `LeerNC` (`fiscal/adaptadores/sqlite/nota_credito.go:21-26`) busca por `venta_id` y no ve la factura del cobro (`venta_id`/`pago_id` NULL); `LeerNCCobro` (`:117-140`) tampoco la devuelve como `FacturaDeVenta`. Se devuelve la plata sin NC y la Factura C queda sin anular. Sumar esas facturas a `LeerNC` o bloquear la devolución con mensaje claro; prueba de integración cobro facturado → vínculo → devolución.
 - IMPORTANTE P2: `ConfigurarFacturacionCobros` decide «activar y no estaba activo» con `actual` leído fuera de la tx de escritura: dos dispositivos pueden reiniciar `facturar_desde` (RN-23.2). Releer dentro de la tx (coincide con S3 y D2).
 - Menores: P3 el manejador cierra sin facturar si entre la lectura y `Aplicar` el estado pasa a `CobroFacturar` (reintentar); P4 factura a mano sobre tope/ilegible no avisa (= M3); P5 doble clic ok; P6 el worker no mira `rubro.deleted_at`; P7 receptor del cobro vs. receptor de la venta al vincular (explicitar en ADR).
+
+## revisor-fiscal (terminó; veredicto CAMBIOS; sin bloqueantes; una factura vigente por cobro, NC, CUIT y emisión verificados)
+- IMPORTANTE F1 = M1/M2: contrato de motivos distinto entre backend y frontend, sin motivo de rubro; `completarMotivos` recalcula con la config de hoy, no con lo ocurrido.
+- IMPORTANTE F2 = M3/P4: `FacturarCobroAMano` no rechaza al pedir cuando `tope > 0 && monto >= tope` o el tope es ilegible; el botón queda habilitado (`cobrosFacturacion.ts:118`). Validar al pedir (ADR 0041) y deshabilitar.
+- IMPORTANTE F3 = A1: ADR 0047/0048 y línea de CLAUDE.md (tercer evento `CobroRecibidoFacturacionPedida`, `AFacturar` final, pausa, tope congelado) — F6.
+- Menores: F4 el frontend lee `nc_pendiente` que el backend no manda; F5 NC parcial sin pantalla; F6 rubro dado de baja (= P6); F7 la baja de la cuenta (`CambiarEstadoCuenta`) no apaga `facturar_automatico` y al reactivar vuelve sola con el `facturar_desde` viejo (RN-23.2) — apagarla como `QuitarMP`; F8 el CUIT emisor se lee al emitir, no al recibir (congelar en el evento o bloquear cambio de CUIT con facturación activa); F9 sin marca visible si falta PV o certificado (hueco 14) y plazo de 5 días duplicado en dos dominios.
