@@ -145,3 +145,44 @@ func TestSiembraHomologacion_BorraCredencialYTA(t *testing.T) {
 		t.Fatalf("el CUIT no se borra: %d", n)
 	}
 }
+
+// Criterio PC-3 (T-PC3-10 F4): sembrar dos veces la misma base (paso 10245) no repite id_externo, montos ni cuenta.
+func TestSiembraHomologacion_DosVecesNoRepite(t *testing.T) {
+	e, esp1 := sembrar(t)
+	esp2, err := sqlite.SembrarHomologacion(e.Ctx, e.Base, []sqlite.SerieHomologacion{{CUIT: fiscaltest.CuitA, PV: 2, Facturas: 1}}, e.Reloj.Ahora())
+	if err != nil || len(esp2) != 1 {
+		t.Fatalf("segunda siembra: %v (%d)", err, len(esp2))
+	}
+	montos := map[dinero.Centavos]bool{}
+	for _, x := range append(esp1, esp2...) {
+		if montos[x.Monto] {
+			t.Errorf("monto %d repetido entre siembras", x.Monto)
+		}
+		montos[x.Monto] = true
+	}
+	var cuentas, ids, distintos int
+	if err := e.Base.Lector().QueryRowContext(e.Ctx, `SELECT (SELECT count(*) FROM cuenta_cobro WHERE cuit = ? AND activo = 1),
+		count(id_externo), count(DISTINCT id_externo) FROM cobro_recibido`, fiscaltest.CuitA).Scan(&cuentas, &ids, &distintos); err != nil {
+		t.Fatal(err)
+	}
+	if cuentas != 1 || ids != distintos {
+		t.Errorf("cuentas del CUIT = %d (quiero 1); id_externo %d filas, %d distintos", cuentas, ids, distintos)
+	}
+}
+
+// Criterio PC-3 (T-PC3-10 F4): la siembra y el borrado de credenciales rechazan una base con ventas; el trigger queda.
+func TestSiembraHomologacion_RechazaBaseConVentas(t *testing.T) {
+	e := fiscaltest.Nuevo(t)
+	s := series(e)
+	e.NuevaVentaConPagos(fiscaltest.PagoFx{Medio: "EFECTIVO", Monto: 1000})
+	if _, err := sqlite.SembrarHomologacion(e.Ctx, e.Base, s, e.Reloj.Ahora()); err == nil {
+		t.Fatal("quiero error: la base tiene una venta")
+	}
+	if err := sqlite.BorrarCredenciales(e.Ctx, e.Base); err == nil {
+		t.Fatal("BorrarCredenciales: quiero error con una venta")
+	}
+	var n int
+	if err := e.Base.Lector().QueryRowContext(e.Ctx, `SELECT count(*) FROM sqlite_master WHERE type = 'trigger' AND name = 'comprobante_fiscal_nc_alta'`).Scan(&n); err != nil || n != 1 {
+		t.Errorf("trigger comprobante_fiscal_nc_alta: %d (%v); quiero 1", n, err)
+	}
+}

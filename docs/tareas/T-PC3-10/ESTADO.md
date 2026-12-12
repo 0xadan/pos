@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — implementación |
-| Próximo paso | En paralelo: dev-backend tanda C (`cmd/server/homologacion.go` + `main.go`) y documentador (ADR 0049, persona.md, runbook, CHANGELOG, CLAUDE.md, ideas, AUTONOMO «Para el Dueño», 06-cierre). Si se corta: `git status` y relanzar el que falte. Luego `make test` + `make lint`, F4 (alcance, fiscal, seguridad, datos, pruebas). |
+| Fase actual | F4 — revisión ronda 1 |
+| Próximo paso | Ronda 2 (fiscal, datos, seguridad, pruebas sobre el diff del commit de corrección) + `make test`/`make lint`. Si queda BLOQUEANTE/IMPORTANTE → bloquear (motivo D). Si no: F5 (verificador, sin e2e: no toca la caja), Parada 2 con Dueño delegado + cierre F7 `cerrada salvo [Persona]`. |
 | Plan aprobado | sí (Dueño delegado, vuelta 3) |
 | Commit base | 0f4edc8 |
 | Etapa | PC-3 |
@@ -32,3 +32,7 @@
 | 2026-12-12 | Claude Code (autónomo) | F3 | Tanda A en verde (df02f01). Ojo para revisor-datos: la siembra quita y restituye el trigger `comprobante_fiscal_nc_alta` dentro de su transacción (solo base de homologación). Tanda B: qa lanzado. |
 | 2026-12-12 | Claude Code (autónomo) | F3 | Tanda B: pruebas commiteadas (ab59b85; la de 100 pasa en 2,8 s y mata el mutante «reenvía sin consultar»). Lanzados en paralelo dev tanda B y qa tanda C. |
 | 2026-12-12 | Claude Code (autónomo) | F3 | Tanda B verde y tanda C roja commiteadas (394860c). Lanzados dev tanda C y documentador (F6 adelantada). |
+| 2026-12-12 | Claude Code (autónomo) | F3–F4 | Tanda C verde y docs de F6 (71b7e03). `make test` + `make lint` en segundo plano; 5 revisores de la ronda 1 lanzados. |
+| 2026-12-12 | Claude Code (autónomo) | F4 | 09:20. Sesión nueva: los revisores de la sesión anterior no dejaron informe; relanzados los 5 (alcance, fiscal, seguridad, datos, pruebas) sobre 0f4edc8..71b7e03, con `make test` + `make lint` en segundo plano (logs en /tmp/t-pc3-10-*.log). |
+| 2026-12-12 | Claude Code (autónomo) | F4 | Ronda 1: `make test` (Vitest 1978/1978) y `make lint` en verde. Hallazgos: 1 BLOQUEANTE (siembra repetida en `--condicion-invalida`), 10 IMPORTANTES y 8 MENORES (04-revision.md). Corrección lanzada a dev-backend y documentador. |
+| 2026-12-12 | Claude Code (autónomo) | F4 | Corrección de la ronda 1 aplicada (backend + docs), commit «correcciones de la ronda 1». Ronda 2 lanzada. |

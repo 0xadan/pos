@@ -23,6 +23,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -353,11 +354,15 @@ func TestHomologacion_TAYaEmitidoCorta(t *testing.T) {
 // RNF-04 "stdout/stderr sin secretos"
 func TestHomologacion_SalidaSinSecretos(t *testing.T) {
 	f := nuevoFxHom(t)
-	out, errOut, err := f.correr(t.Context(), map[string]string{"POS_DIR_DATOS": t.TempDir()}, f.args("--condicion-invalida")...)
-	todo := out + errOut
+	p := f.puertos()
+	p.wsfe = wsfeRechazaCondicion{WSFE: f.wsfe, fal: f.wsfe}
+	var o, e bytes.Buffer
+	err := runHomologacion(t.Context(), f.args("--condicion-invalida"), getenvHom(map[string]string{"POS_DIR_DATOS": t.TempDir()}), &o, &e, p)
+	out, errOut := o.String(), e.String()
 	if err != nil {
-		todo += err.Error()
+		t.Fatalf("runHomologacion: %v\n%s\n%s", err, out, errOut)
 	}
+	todo := out + errOut
 	bajo := strings.ToLower(todo)
 	prohibidos := []string{"falso-token", "falso-sign", "private key", "begin ", "token=", "sign=", "<token>", "<sign>"}
 	for _, linea := range strings.Split(string(f.par.ClavePEM), "\n") {
@@ -369,5 +374,147 @@ func TestHomologacion_SalidaSinSecretos(t *testing.T) {
 		if strings.Contains(bajo, p) {
 			t.Errorf("la salida contiene %q", p)
 		}
+	}
+}
+
+// wsfeConFuera emite por fuera un número tras la primera autorización: la corrida da una falla de serie.
+type wsfeConFuera struct {
+	fiscaldominio.WSFE
+	fal   *fiscalfalso.WSFE
+	hecho bool
+}
+
+func (w *wsfeConFuera) SolicitarCAE(ctx context.Context, auth fiscaldominio.AuthWSFE, s fiscaldominio.SolicitudCAE) (fiscaldominio.RespuestaCAE, error) {
+	r, err := w.WSFE.SolicitarCAE(ctx, auth, s)
+	if err == nil && !w.hecho {
+		w.hecho = true
+		ult, _ := w.WSFE.UltimoAutorizado(ctx, auth, s.PtoVta, s.CbteTipo)
+		w.fal.EmitirPorFuera(auth.CUIT, fiscaldominio.NuevaFacturaC(s.PtoVta, ult+1, time.Now(), 99, 0, 5000, 5))
+	}
+	return r, err
+}
+
+// wsfeRechazaCondicion rechaza con 10245 toda solicitud con una condición IVA que no sea la 5 (como hace ARCA).
+type wsfeRechazaCondicion struct {
+	fiscaldominio.WSFE
+	fal *fiscalfalso.WSFE
+}
+
+func (w wsfeRechazaCondicion) SolicitarCAE(ctx context.Context, auth fiscaldominio.AuthWSFE, s fiscaldominio.SolicitudCAE) (fiscaldominio.RespuestaCAE, error) {
+	if s.CondicionIVAReceptorId != 5 {
+		w.fal.Rechazar(10245)
+		defer w.fal.Rechazar(0)
+	}
+	return w.WSFE.SolicitarCAE(ctx, auth, s)
+}
+
+// T-PC3-10 F4: el paso 10245 siembra por segunda vez sobre la misma base y termina bien con los falsos.
+func TestHomologacion_CondicionInvalidaConFalsos(t *testing.T) {
+	f := nuevoFxHom(t)
+	p := f.puertos()
+	p.wsfe = wsfeRechazaCondicion{WSFE: f.wsfe, fal: f.wsfe}
+	var o, e bytes.Buffer
+	err := runHomologacion(t.Context(), f.args("--condicion-invalida"), getenvHom(map[string]string{"POS_DIR_DATOS": t.TempDir()}), &o, &e, p)
+	out, errOut := o.String(), e.String()
+	if err != nil {
+		t.Fatalf("runHomologacion: %v\n%s\n%s", err, out, errOut)
+	}
+	if !strings.Contains(out, "rechazó la condición IVA") || !strings.Contains(out, "Resultado: OK") {
+		t.Errorf("falta «rechazó la condición IVA» y «Resultado: OK»:\n%s", out)
+	}
+}
+
+// T-PC3-10 F4: --conservar con una corrida con fallas deja la carpeta y lo dice.
+func TestHomologacion_ConservarConFallas(t *testing.T) {
+	f := nuevoFxHom(t)
+	p := f.puertos()
+	p.wsfe = &wsfeConFuera{WSFE: f.wsfe, fal: f.wsfe}
+	var out, errOut bytes.Buffer
+	err := runHomologacion(t.Context(), f.args("--conservar"), getenvHom(map[string]string{"POS_DIR_DATOS": t.TempDir()}), &out, &errOut, p)
+	if err == nil {
+		t.Fatalf("quiero error por las fallas:\n%s", out.String())
+	}
+	carpetas := entradas(t, f.dir)
+	if len(carpetas) != 1 {
+		t.Fatalf("quiero la carpeta conservada, hay %v\n%s", carpetas, out.String())
+	}
+	if !strings.Contains(out.String(), "Borrá la carpeta "+filepath.Join(f.dir, carpetas[0])) {
+		t.Errorf("falta el aviso de la carpeta conservada:\n%s", out.String())
+	}
+}
+
+// T-PC3-10 F4: sin --conservar, una corrida con fallas no deja nada.
+func TestHomologacion_FallasSinConservarLimpia(t *testing.T) {
+	f := nuevoFxHom(t)
+	p := f.puertos()
+	p.wsfe = &wsfeConFuera{WSFE: f.wsfe, fal: f.wsfe}
+	var out, errOut bytes.Buffer
+	err := runHomologacion(t.Context(), f.args(), getenvHom(map[string]string{"POS_DIR_DATOS": t.TempDir()}), &out, &errOut, p)
+	if err == nil {
+		t.Fatalf("quiero error por las fallas:\n%s", out.String())
+	}
+	if n := entradas(t, f.dir); len(n) != 0 {
+		t.Errorf("quedó %v en --dir", n)
+	}
+}
+
+// RNF-04 T-PC3-10 F4: la clave privada con permisos de más se rechaza antes de llamar a ARCA.
+func TestHomologacion_ClaveConPermisosDeMas(t *testing.T) {
+	f := nuevoFxHom(t)
+	if err := os.Chmod(f.clave, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := f.correr(t.Context(), map[string]string{"POS_DIR_DATOS": t.TempDir()}, f.args()...)
+	if err == nil || !strings.Contains(err.Error(), "chmod 600") {
+		t.Fatalf("error = %v; quiero el rechazo con «chmod 600»", err)
+	}
+	if f.wsaa.Llamadas() != 0 || len(entradas(t, f.dir)) != 0 {
+		t.Error("tocó red o disco antes de rechazar la clave")
+	}
+}
+
+// T-PC3-10 F4: --dir con una base ajena (*.db, *.db-wal) se rechaza.
+func TestHomologacion_DirConBaseAjena(t *testing.T) {
+	for _, n := range []string{"caja.db", "caja.db-wal"} {
+		t.Run(n, func(t *testing.T) {
+			f := nuevoFxHom(t)
+			if err := os.WriteFile(filepath.Join(f.dir, n), []byte("x"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			_, _, err := f.correr(t.Context(), map[string]string{"POS_DIR_DATOS": t.TempDir()}, f.args()...)
+			if err == nil || f.wsaa.Llamadas() != 0 {
+				t.Fatalf("quiero rechazo sin llamar a WSAA; err=%v", err)
+			}
+		})
+	}
+}
+
+// RNF-04 T-PC3-10 F4: un error de WSAA con token o sign adentro no sale por stdout ni stderr.
+func TestHomologacion_ErrorDeWSAAConTokenNoSale(t *testing.T) {
+	f := nuevoFxHom(t)
+	f.wsaa.Err = errors.New("falló: token=ABCSECRETOTOKEN sign=XYZSECRETOSIGN <token>TOKENXML</token> <sign>SIGNXML</sign>")
+	out, errOut, err := f.correr(t.Context(), map[string]string{"POS_DIR_DATOS": t.TempDir()}, f.args()...)
+	if err == nil {
+		t.Fatal("quiero error")
+	}
+	todo := out + errOut + err.Error()
+	for _, p := range []string{"ABCSECRETOTOKEN", "XYZSECRETOSIGN", "TOKENXML", "SIGNXML"} {
+		if strings.Contains(todo, p) {
+			t.Errorf("sale %q", p)
+		}
+	}
+}
+
+// T-PC3-10 F4: el arranque muestra las URL de WSAA y WSFEv1 en uso.
+func TestHomologacion_MuestraLasURL(t *testing.T) {
+	f := nuevoFxHom(t)
+	p := f.puertos()
+	p.urlWSAA, p.urlWSFE = "https://wsaa.prueba.invalid/LoginCms", "https://wsfe.prueba.invalid/service"
+	var out, errOut bytes.Buffer
+	if err := runHomologacion(t.Context(), f.args(), getenvHom(map[string]string{"POS_DIR_DATOS": t.TempDir()}), &out, &errOut, p); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), p.urlWSAA) || !strings.Contains(out.String(), p.urlWSFE) {
+		t.Errorf("faltan las URL:\n%s", out.String())
 	}
 }

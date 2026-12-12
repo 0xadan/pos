@@ -2,58 +2,78 @@
 
 Lo hace el Dueño, en este orden. Sale de T-PC3-10 (ADR 0049 y ADR 0037–0045). No se pasa al paso siguiente si el anterior no está hecho. Nunca pegues certificados, claves ni tokens en el chat ni en el repositorio.
 
+Por qué este orden: el certificado se carga en una base que ya está limpia (si después se descarta, se pierde), y se carga con `POS_ARCA=produccion` (con `homologacion` el WSAA de homologación rechaza un certificado de producción).
+
+Convención: `<CARPETA_PRIVADA>` es una carpeta de tu PC fuera de `/tmp` y de `/var/lib/pos`, con permisos `0700`. `<CARPETA_DEL_REPO>` es la carpeta del repositorio del POS.
+
 ## Antes de empezar
 - La corrida de homologación de `docs/tareas/T-PC3-10/persona.md` salió con **Resultado: OK** (informe aprobado).
-- El CUIT del local, con clave fiscal y acceso a ARCA.
+- El CUIT de cada cuenta de cobro del local (cada CUIT emisor), con clave fiscal y acceso a ARCA.
 - Un backup vigente de la base del local (`/var/lib/pos/pos.db`), antes de cualquier cambio.
 
-## 1. Certificado de producción
-1. Generá una clave y un pedido de certificado (CSR) en una carpeta privada `0700`, fuera de `/tmp` y de `/var/lib/pos`. Es el mismo procedimiento que en homologación, con el CUIT del local:
-   ```bash
-   mkdir -m 700 -p /home/arod/pos-certs-prod
-   cd /home/arod/pos-certs-prod
-   umask 077
-   openssl genrsa -out prod.key 2048
-   openssl req -new -key prod.key -subj "/C=AR/O=<NOMBRE_DEL_COMERCIO>/CN=pos-local/serialNumber=CUIT <CUIT_DEL_LOCAL>" -out prod.csr
-   ```
-2. En ARCA, en **producción** (no en homologación), subí `prod.csr` en la administración de certificados y descargá el certificado (`prod.crt`). Los nombres de los menús cambian: buscá «certificado» y «WSFE» en la ayuda de ARCA.
-3. **Delegá el servicio `wsfe`** en el alias de ese certificado, para el CUIT del local. Sin esa delegación WSAA devuelve error de autorización.
-4. Cargá el certificado y la clave en el POS desde la pantalla de configuración de ARCA (la misma que se usó en la caja). El POS los guarda cifrados con la clave de datos (RNF-04). No los copies a la carpeta de configuración.
-5. Guardá `prod.key` y `prod.crt` en un lugar seguro y sin conexión (copia en papel o pendrive cifrado), y borrá las copias de trabajo de `/home/arod/pos-certs-prod`. Decidí vos dónde queda la copia de respaldo.
-
-## 2. Punto de venta exclusivo del POS
-- En ARCA (producción), dá de alta un **punto de venta nuevo** para el POS, de tipo «RECE para aplicación y web services». No uses el de la web de ARCA ni uno que comparta otro sistema: si la numeración se comparte, ARCA rechaza con `NUMERO_AJENO` o la serie se pisa.
-- Anotá el número. Ese PV va en la configuración del CUIT del POS.
-
-## 3. Base limpia (obligatoria)
+## 1. Base limpia (obligatoria)
 La base del local no puede tener **ningún comprobante de homologación**. El tope anual suma por CUIT sin mirar el punto de venta (RF-11, RN-02), así que un CAE de homologación contaría como facturado en producción y podría reimprimirse. **No hay alternativa**: no sirve cambiar el PV ni «limpiar a mano».
 
-Chequeo de solo lectura (con el POS detenido o con una copia de la base):
+Chequeos de solo lectura (con el POS detenido o con una copia de la base). Los tres tienen que dar **`0`**:
 ```bash
 sqlite3 -readonly /var/lib/pos/pos.db 'SELECT COUNT(*) FROM comprobante_fiscal;'
+sqlite3 -readonly /var/lib/pos/pos.db "SELECT COUNT(*) FROM outbox WHERE evento IN ('VentaFacturacionPedida', 'CobroCCFacturacionPedida', 'CobroRecibidoFacturacionPedida') AND estado <> 'PROCESADO';"
+sqlite3 -readonly /var/lib/pos/pos.db "SELECT COUNT(*) FROM cobro_recibido WHERE estado = 'AFacturar';"
 ```
-- Tiene que dar **`0`**. Si da otro número, **no se pasa a producción**.
+- El primero cuenta comprobantes fiscales. El segundo cuenta eventos de facturación sin procesar (`PENDIENTE`, `EN_PROCESO` o `ERROR`). El tercero cuenta cobros recibidos que esperan factura (`AFacturar`).
+- Si cualquiera da otro número, **no se pasa a producción**. Si es un evento o un cobro pendiente, resolvelo desde la pantalla de pendientes fiscales y repetí el chequeo.
 - Si hay comprobantes de homologación, dejá la base de lado y elegí una de estas opciones:
   - **Instalación nueva**: una carpeta `/var/lib/pos` vacía, con la configuración del local cargada de nuevo.
-  - **Backup previo a toda prueba fiscal**: restauralo desde Configuración (RF-74) y volvé a correr el chequeo hasta que dé `0`.
+  - **Backup previo a toda prueba fiscal**: restauralo desde Configuración (RF-74) y volvé a correr los chequeos hasta que den `0`.
 - El subcomando `pos-server homologacion` **no escribe** en la base del local, pero la caja con `POS_ARCA=homologacion` sí. Por eso el chequeo es obligatorio aunque el subcomando haya corrido en una carpeta aparte.
+
+## 2. Fijar `POS_ARCA=produccion`
+- **Importante:** si la variable no está, el backend usa `homologacion` por defecto. En producción tiene que estar **fijada en `produccion`** en el arranque del servicio. La fija el instalador (PC-6).
+- Cualquier otro valor distinto de `produccion` o `homologacion` corta el arranque (ADR 0037). `falso` no sirve en el local.
+- Después de arrancar, pedí en el registro la línea de ARCA: tiene que decir `modo=produccion`. Si además muestra las URL, tienen que ser `wsaa.afip.gov.ar` (WSAA) y `servicios1.afip.gov.ar` (WSFEv1). Si el registro no muestra las URL o dudás, alcanza con `modo=produccion`. Si dice `homologacion`, no sigas.
+
+## 3. Certificado y punto de venta, por cada CUIT emisor
+El POS factura con el CUIT de cada cuenta de cobro (RN-16). **Repetí los pasos 3.1 a 3.5 por cada CUIT emisor activo**: cada CUIT tiene su certificado, su delegación de `wsfe` y su punto de venta exclusivo.
+
+### 3.1 Clave y pedido de certificado (CSR)
+Generá la clave y el CSR en una carpeta privada por CUIT, fuera de `/tmp` y de `/var/lib/pos`:
+```bash
+mkdir -m 700 -p <CARPETA_PRIVADA>/<CUIT_EMISOR>
+cd <CARPETA_PRIVADA>/<CUIT_EMISOR>
+umask 077
+openssl genrsa -out prod.key 2048
+chmod 600 prod.key
+openssl req -new -key prod.key -subj "/C=AR/O=<NOMBRE_DEL_COMERCIO>/CN=pos-local/serialNumber=CUIT <CUIT_EMISOR>" -out prod.csr
+```
+Reemplazá `<CUIT_EMISOR>` por el CUIT de la cuenta, sin guiones.
+
+### 3.2 Certificado y delegación en ARCA (producción)
+- En ARCA, en **producción** (no en homologación), subí `prod.csr` en la administración de certificados y descargá el certificado (`prod.crt`). Los nombres de los menús cambian: buscá «certificado» y «WSFE» en la ayuda de ARCA.
+- **Delegá el servicio `wsfe`** en el alias de ese certificado, para ese CUIT. Sin esa delegación WSAA devuelve error de autorización.
+
+### 3.3 Cargar certificado y clave en el POS
+- Cargá el certificado y la clave en el POS desde la pantalla de configuración de ARCA, en la cuenta de ese CUIT (la misma que se usó en la caja). El POS los guarda cifrados con la clave de datos (RNF-04). No los copies a la carpeta de configuración.
+
+### 3.4 Punto de venta exclusivo del POS
+- En ARCA (producción), dá de alta un **punto de venta nuevo** para el POS de ese CUIT, de tipo **«Factura Electrónica - Monotributo - Web Services»** (es el tipo para monotributista que emite Factura C). No es «RECE para aplicación y web services», que es de Responsable Inscripto. No uses el de la web de ARCA ni uno que comparta otro sistema: si la numeración se comparte, ARCA rechaza con `NUMERO_AJENO` o la serie se pisa.
+- Anotá el número. Ese PV va en la configuración de ese CUIT en el POS.
+
+### 3.5 Copia segura y limpieza
+- Guardá `prod.key` y `prod.crt` de cada CUIT en un lugar seguro y sin conexión (copia en papel o pendrive cifrado). Decidí vos dónde queda la copia de respaldo.
+- Borrá las copias de trabajo de `<CARPETA_PRIVADA>` cuando termines.
 
 ## 4. Cargar los topes
 - En Configuración, en la sección de **tope anual** (ADR 0046), cargá el tope vigente de la categoría de monotributo de cada CUIT. Los valores los confirma el Dueño contra la página de ARCA; el POS no los inventa.
-- Revisá que la alerta del 80 % y del 95 % aparezca con el tope cargado.
+- Revisá que la alerta del 80 % y del 95 % aparezca con el tope cargado en cada CUIT.
 
-## 5. Fijar `POS_ARCA=produccion`
-- **Importante:** si la variable no está, el backend usa `homologacion` por defecto. En producción tiene que estar **fijada en `produccion`** en el arranque del servicio. La fija el instalador (PC-6).
-- Cualquier otro valor distinto de `produccion` o `homologacion` corta el arranque (ADR 0037). `falso` no sirve en el local.
-- Después de arrancar, confirmá en el registro que WSAA y WSFEv1 apuntan a `wsaa.afip.gov.ar` y `servicios1.afip.gov.ar`.
-
-## 6. Primera factura de prueba, chica
+## 5. Primera factura de prueba, chica
 - Hacé una venta chica con un pago digital (transferencia o QR) a una cuenta del local. Es una **factura real**: se cuenta en el tope y tiene validez fiscal.
+- Hacelo **una vez por cada CUIT emisor**: una venta chica con un pago a una cuenta de cada CUIT.
 - Verificá en la pantalla de pendientes fiscales que quedó con CAE (`GET /api/fiscal/pendientes`: sin alertas, sin comprobantes pendientes).
-- Buscá el comprobante en la página de ARCA con el número y el CAE. Tienen que coincidir monto, fecha y CUIT.
+- Buscá cada comprobante en la página de ARCA con el número y el CAE. Tienen que coincidir monto, fecha y CUIT.
 - Si el ticket salió con «Comprobante en trámite», esperá y mirá después en `Alt+T` que la factura quedó con CAE.
 
-## 7. Una semana en producción, con 0 incidentes
+## 6. Una semana en producción, con 0 incidentes
 Un incidente es cualquiera de estos. Si pasa uno, se corrige antes de seguir la cuenta de la semana:
 - Un comprobante en **RechazadaARCA** sin resolver, o un **PendienteCAE** que no se resuelve en 10 minutos.
 - Una serie **trabada** o un comprobante **omitido** por falta de receptor (aparecen en `GET /api/fiscal/pendientes`).
@@ -63,9 +83,9 @@ Un incidente es cualquiera de estos. Si pasa uno, se corrige antes de seguir la 
 
 Revisión diaria, 5 minutos: abrí la pantalla de pendientes fiscales y mirá alertas, comprobantes, eventos y omitidos. Anotá la fecha y el resultado. Al cabo de **7 días seguidos con 0 incidentes**, el Dueño lo registra como criterio de PC-3 cumplido.
 
-## 8. Borrar las carpetas de `--conservar`
+## 7. Borrar las carpetas de `--conservar`
 - Si corriste el subcomando con `--conservar`, la salida dice qué carpeta quedó. Revisala y **borrala** cuando termines (`rm -rf <ruta>`). Las credenciales y el TA de esa base ya se borraron al terminar.
-- Borrá también `/home/arod/pos-homologacion-run` y `/home/arod/pos-certs-homo` si ya no las necesitás.
+- Borrá también `<CARPETA_PRIVADA>/homologacion-run` y `<CARPETA_PRIVADA>/certs-homo` si ya no las necesitás (son las de `persona.md`).
 
 ## Si algo sale mal
 - Un rechazo de ARCA o un incierto: no reenvíes a mano. La contingencia (ADR 0045) pide PIN y queda auditada.

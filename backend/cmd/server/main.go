@@ -153,7 +153,8 @@ func main() {
 // puertosARCA arma los puertos de ARCA según el modo: único lugar que llama a wsaaDe y wsfeDe (el servidor y el
 // subcomando homologacion, ADR 0049; homologacion.go no importa los clientes reales).
 func puertosARCA(modo string) puertosHomologacion {
-	return puertosHomologacion{wsaa: wsaaDe(modo), wsfe: wsfeDe(modo)}
+	u1, u2 := urlsARCA(modo)
+	return puertosHomologacion{wsaa: wsaaDe(modo), wsfe: wsfeDe(modo), urlWSAA: u1, urlWSFE: u2}
 }
 
 // run arranca el servidor y bloquea hasta que ctx se cancela (apagado ordenado).
@@ -339,7 +340,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	clienteWSFE := fiscalservicio.NuevoClienteWSFE(base, repoFiscal, taFiscal, puertosFiscales.wsfe)
 	condicionesIVA := fiscalservicio.NuevasCondiciones(base, clienteWSFE, reloj.Sistema{})
 	svcFiscal.ConCondiciones(condicionesIVA)
-	logger.Info("ARCA", "modo", modoARCA)
+	urlWSAA, urlWSFE := urlsARCA(modoARCA)
+	logger.Info("ARCA", "modo", modoARCA, "wsaa", urlWSAA, "wsfe", urlWSFE)
 
 	// Caja / POS (T-PC1-10, T-PC1-15, T-PC1-16, T-PC1-23): ticket en curso, escaneo,
 	// agrupación, alta rápida, cliente asignado al ticket y cobro en efectivo/digital/fiado.

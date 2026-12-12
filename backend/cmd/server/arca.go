@@ -54,3 +54,15 @@ func wsfeDe(modo string) fiscaldominio.WSFE {
 		return wsfe.NuevoCliente(wsfe.URLHomologacion)
 	}
 }
+
+// urlsARCA devuelve las URL de WSAA y WSFEv1 que usa el modo (sin secretos); "falso" no sale a la red.
+func urlsARCA(modo string) (urlWSAA, urlWSFE string) {
+	switch modo {
+	case arcaFalso:
+		return "(falso, sin red)", "(falso, sin red)"
+	case arcaProduccion:
+		return wsaa.URLProduccion, wsfe.URLProduccion
+	default:
+		return wsaa.URLHomologacion, wsfe.URLHomologacion
+	}
+}

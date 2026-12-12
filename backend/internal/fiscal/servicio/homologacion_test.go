@@ -164,6 +164,48 @@ func TestVerificarSeries_DetectaFallas(t *testing.T) {
 	conAlterador := func(h *homFx, f func(*dominio.ComprobanteARCA)) *servicio.ClienteWSFE {
 		return servicio.NuevoClienteWSFE(h.Base, h.Repo, h.TA, alterador{WSFE: h.dec, alterar: f})
 	}
+	// facturaRepetida suma facturas con CAE para el mismo origen (la base real lo impide con índices únicos: se
+	// quitan acá para que el verificador sea la última defensa). campo: "pago_id" o "cobro_recibido_id".
+	facturaRepetida := func(h *homFx, campo string) []servicio.Esperado {
+		esp := append([]servicio.Esperado(nil), h.esp...)
+		var origen int64
+		if campo == "pago_id" {
+			origen = h.NuevoPagoCC(fiscaltest.CuitA, 777)
+			esp[0].PagoID = origen
+		} else {
+			origen = esp[0].CobroRecibidoID
+		}
+		err := h.Base.EnTransaccion(h.Ctx, func(tx db.Ejecutor) error {
+			for _, sql := range []string{`DROP TRIGGER comprobante_fiscal_alta`, `DROP INDEX comprobante_fiscal_pago`, `DROP INDEX comprobante_fiscal_cobro_vigente`} {
+				if _, err := tx.ExecContext(h.Ctx, sql); err != nil {
+					return err
+				}
+			}
+			for i, n := range []int{900001, 900002} {
+				if campo == "cobro_recibido_id" && i == 1 {
+					break // la factura original ya cuenta como una: con una copia hay 2
+				}
+				pago, cobro := any(nil), any(nil)
+				if campo == "pago_id" {
+					pago = origen
+				} else {
+					cobro = origen
+				}
+				f := db.Fecha(h.Reloj.Ahora())
+				if _, err := tx.ExecContext(h.Ctx, `INSERT INTO comprobante_fiscal (cobro_recibido_id, pago_id, cuit, punto_venta, tipo_cbte, numero,
+					fecha_cbte, doc_tipo, doc_nro, condicion_iva_receptor, monto_centavos, cae, cae_vto, estado, intentos, created_at, updated_at)
+					VALUES (?, ?, ?, 2, 11, ?, '2026-12-01', 99, '0', 5, 777, '12345678901234', '2026-12-11', 'FacturadaCAE', 1, ?, ?)`,
+					cobro, pago, fiscaltest.CuitA, n, f, f); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return esp
+	}
 	casos := []struct {
 		nombre  string
 		palabra string
@@ -197,6 +239,34 @@ func TestVerificarSeries_DetectaFallas(t *testing.T) {
 		}},
 		{"comprobante sin emitir (pendiente)", "pendiente", 1, func(h *homFx) (*servicio.ClienteWSFE, []servicio.Esperado, []cortes.Llamada) {
 			return h.cli, h.esp, h.dec.Registro()
+		}},
+		{"dos facturas con CAE para el mismo pago", "repetidas", 0, func(h *homFx) (*servicio.ClienteWSFE, []servicio.Esperado, []cortes.Llamada) {
+			return h.cli, facturaRepetida(h, "pago_id"), h.dec.Registro()
+		}},
+		{"dos facturas con CAE para el mismo cobro recibido", "repetidas", 0, func(h *homFx) (*servicio.ClienteWSFE, []servicio.Esperado, []cortes.Llamada) {
+			return h.cli, facturaRepetida(h, "cobro_recibido_id"), h.dec.Registro()
+		}},
+		{"mismo número en dos comprobantes de la serie", "lo llevan los comprobantes", 0, func(h *homFx) (*servicio.ClienteWSFE, []servicio.Esperado, []cortes.Llamada) {
+			// Serie A tipo 11: 3 esperados. Se repite el primero en lugar del segundo: la cantidad cuadra con ARCA
+			// (último − inicio = 3) y solo queda el número repetido.
+			esp := append([]servicio.Esperado(nil), h.esp...)
+			esp[1] = esp[0]
+			return h.cli, esp, h.dec.Registro()
+		}},
+		{"monto de la base distinto del esperado", "monto: comprobante", 0, func(h *homFx) (*servicio.ClienteWSFE, []servicio.Esperado, []cortes.Llamada) {
+			esp := append([]servicio.Esperado(nil), h.esp...)
+			esp[0].Monto += 100
+			return h.cli, esp, h.dec.Registro()
+		}},
+		{"suma autorizada menor que la sembrada (falta una autorización)", "la suma de", 0, func(h *homFx) (*servicio.ClienteWSFE, []servicio.Esperado, []cortes.Llamada) {
+			reg := h.dec.Registro()
+			for i, l := range reg {
+				if l.Op == cortes.OpSolicitarCAE && l.CAE != "" {
+					reg = append(reg[:i:i], reg[i+1:]...)
+					break
+				}
+			}
+			return h.cli, h.esp, reg
 		}},
 		{"falta una autorización en el registro", "autoriz", 0, func(h *homFx) (*servicio.ClienteWSFE, []servicio.Esperado, []cortes.Llamada) {
 			reg := h.dec.Registro()

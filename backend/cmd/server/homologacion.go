@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -47,6 +48,8 @@ type puertosHomologacion struct {
 	wsfe fiscaldominio.WSFE
 	// raizTemporalProhibida: "" = os.TempDir(). --dir no puede estar bajo esa raíz.
 	raizTemporalProhibida string
+	// urlWSAA y urlWSFE: las URL en uso, solo para mostrarlas al arrancar (sin secretos).
+	urlWSAA, urlWSFE string
 	// dormir: nil = espera real entre reintentos.
 	dormir func(ctx context.Context, d time.Duration) error
 }
@@ -128,18 +131,31 @@ func guardarDirHomologacion(dir string, getenv func(string) string, raizTemp str
 			return fmt.Errorf("--dir no puede ser ni tocar las carpetas del local (%s): la prueba no se mezcla con la caja", r)
 		}
 	}
-	if _, err := os.Lstat(filepath.Join(dir, "pos.db")); err == nil {
-		return errors.New("--dir ya tiene un pos.db: elegí otra carpeta")
+	entradas, err := os.ReadDir(dir)
+	if err != nil {
+		return fmt.Errorf("no se pudo leer --dir: %w", err)
+	}
+	for _, e := range entradas {
+		n := e.Name()
+		if strings.HasSuffix(n, ".db") || strings.HasSuffix(n, ".db-wal") || strings.HasSuffix(n, ".db-shm") {
+			return fmt.Errorf("--dir ya tiene una base (%s): elegí una carpeta vacía, no la de una caja", n)
+		}
 	}
 	return nil
 }
 
-func leerCredencial(ruta string) ([]byte, error) {
+// leerCredencial lee un certificado o una clave. La clave privada tiene que ser tuya y sin permisos para otros (0600).
+func leerCredencial(ruta string, privada bool) ([]byte, error) {
 	f, err := os.Open(ruta)
 	if err != nil {
 		return nil, fmt.Errorf("no se pudo abrir %s", ruta)
 	}
 	defer f.Close()
+	if privada {
+		if err := cifrado.VerificarArchivoPrivado(f); err != nil {
+			return nil, fmt.Errorf("la clave %s tiene que ser solo tuya: hacé chmod 600 y probá de nuevo", ruta)
+		}
+	}
 	b, err := io.ReadAll(io.LimitReader(f, limiteArchivoCredencial+1))
 	if err != nil {
 		return nil, fmt.Errorf("no se pudo leer %s", ruta)
@@ -154,7 +170,11 @@ func leerCredencial(ruta string) ([]byte, error) {
 func runHomologacion(ctx context.Context, args []string, getenv func(string) string, stdout, stderr io.Writer, p puertosHomologacion) (err error) {
 	defer func() {
 		if err != nil {
-			fmt.Fprintln(stderr, err) // los errores de este subcomando nunca llevan secretos
+			// Los errores de este subcomando no llevan secretos; por las dudas, se tapa lo que parezca uno.
+			if t := redactarSecretos(err.Error()); t != err.Error() {
+				err = errors.New(t)
+			}
+			fmt.Fprintln(stderr, err)
 		}
 	}()
 	if getenv("POS_ARCA") != arcaHomologacion {
@@ -170,11 +190,11 @@ func runHomologacion(ctx context.Context, args []string, getenv func(string) str
 	if err := guardarDirHomologacion(o.dir, getenv, p.raizTemporalProhibida); err != nil {
 		return err
 	}
-	certPEM, err := leerCredencial(o.cert)
+	certPEM, err := leerCredencial(o.cert, false)
 	if err != nil {
 		return err
 	}
-	clavePEM, err := leerCredencial(o.clave)
+	clavePEM, err := leerCredencial(o.clave, true)
 	if err != nil {
 		return err
 	}
@@ -191,18 +211,28 @@ func runHomologacion(ctx context.Context, args []string, getenv func(string) str
 	if err != nil {
 		return fmt.Errorf("no se pudo crear la carpeta de trabajo: %w", err)
 	}
+	// Con --conservar la carpeta queda aunque la corrida dé fallas o se corte, si ya se creó la base.
+	queda := false
 	defer func() {
-		if o.conservar && err == nil {
+		if queda {
 			return
 		}
 		_ = os.RemoveAll(carpeta)
 	}()
 
 	informeOK, err := correrHomologacion(ctx, o, p, carpeta, certPEM, clave, par.NotAfter, stdout)
+	if o.conservar {
+		if _, e := os.Stat(filepath.Join(carpeta, nombreBaseHomologacion)); e == nil {
+			queda = true
+		}
+	}
 	if err != nil {
+		if queda {
+			fmt.Fprintf(stdout, "Se conservó la carpeta de la prueba (la corrida se cortó; la base no lleva clave legible).\nBorrá la carpeta %s cuando termines de revisarla.\n", carpeta)
+		}
 		return err
 	}
-	if o.conservar {
+	if queda {
 		fmt.Fprintf(stdout, "Se conservó la base sin certificado, clave ni permiso de acceso.\nBorrá la carpeta %s cuando termines de revisarla.\n", carpeta)
 	}
 	if !informeOK {
@@ -214,6 +244,9 @@ func runHomologacion(ctx context.Context, args []string, getenv func(string) str
 func correrHomologacion(ctx context.Context, o opcionesHomologacion, p puertosHomologacion, carpeta string, certPEM []byte,
 	clave registro.Secreto, vence time.Time, stdout io.Writer) (ok bool, err error) {
 	rel := reloj.Sistema{}
+	if p.urlWSAA != "" || p.urlWSFE != "" {
+		fmt.Fprintf(stdout, "WSAA en uso: %s\nWSFEv1 en uso: %s\n", p.urlWSAA, p.urlWSFE)
+	}
 	b, err := db.Abrir(ctx, filepath.Join(carpeta, nombreBaseHomologacion), migrations.Archivos)
 	if err != nil {
 		return false, fmt.Errorf("no se pudo preparar la base de la prueba: %w", err)
@@ -353,6 +386,20 @@ func correrHomologacion(ctx context.Context, o opcionesHomologacion, p puertosHo
 	}
 	cerrada = true
 	return ok, nil
+}
+
+var reSecretos = []*regexp.Regexp{
+	regexp.MustCompile(`(?is)<(token|sign)>.*?</(token|sign)>`),
+	regexp.MustCompile(`(?i)\b(token|sign)\b\s*[=:]\s*\S+`),
+	regexp.MustCompile(`[A-Za-z0-9+/=_-]{60,}`),
+}
+
+// redactarSecretos tapa token, sign y blobs largos (base64) que pudieran venir en un mensaje de error.
+func redactarSecretos(t string) string {
+	for _, re := range reSecretos {
+		t = re.ReplaceAllString(t, "[oculto]")
+	}
+	return t
 }
 
 func mapaSiNo(v bool, si, no string) string {
