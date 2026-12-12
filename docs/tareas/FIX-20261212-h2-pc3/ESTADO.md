@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | reproducir (pruebas) |
-| Próximo paso | qa-pruebas escribe las pruebas; mutaciones a mano |
+| Fase actual | cerrada |
+| Próximo paso | Ninguno. Mergeada a `main`. Sigue: paso 6 del cierre de PC-3 (e2e entero, `CIERRE-PC-3.md`, Dueño delegado, tag `etapa-pc-3`) |
 | Rama | `corregir/pc-3-4` |
 | Commit base | `37c9d10` |
 | Riesgo | alto (máquina de estados del cobro recibido, RN-23), **solo pruebas**, sin cambio de comportamiento |
@@ -46,8 +46,53 @@ Sin código de producción, sin migraciones, sin API ni pantalla.
 - **D5/A7 mutaciones** (en copia temporal, evidencia en este registro): fiscal `"ENVIO_MP"`→`"ENVIO"`; plazo 6 en un solo lado; `>`→`>=` en fiscal y en `ElegibleRN23`; `'AFacturar'`→`'Facturado'` y sacar `'ARevisar'` del `IN` en `pasarCobro`; renombrar `TipoCobroEnvioMP` y `CobroRecibidoARevisar` en pagos; quitar `c.TieneComprobante`; cambiar `ahora.estado == "Recibido"` y el `"ARevisar"` de `Aplicar` en `fiscal/servicio`.
 - **Nota (delegado):** en `docs/ideas.md`, junto al puerto `TransicionCobroRecibido`: `pagos/dominio` no exporta la lista de estados/tipos.
 
+## Pruebas (solo pruebas; nacen en verde, el rojo se muestra con mutaciones)
+- Nuevas: `testdata/fiscal/rn23_elegibilidad.json` (`ahora` fijo `2026-12-12T15:00:00Z`, 19 casos, 4 de varias causas con solo `elegible=false`); `backend/internal/fiscal/servicio/rn23_contrato_test.go` (paquete `servicio_test`; importa `pagos/dominio` solo desde pruebas) y `export_cobro_test.go` (expone `pasarCobro` a las pruebas).
+- `TestContratoRN23_VectorPagosYFiscal` (vector contra `ElegibleRN23` con `fiscaldominio.ExigeIdentificacion` real y contra `EvaluarCobroRecibido`, más la inclusión A1), `_MismoPlazo`, `_PagosFueraDelVector`, `_FiscalFueraDelVector` (A6), `_ExhaustividadEstadosYTipos` (A4: `CHECK` de `cobro_recibido` en la base migrada = constantes = `Valido()` = destinos de `Aplicar`), `_PasarCobroSigueLaTablaDePagos` (D2), `_EstadosFinalesConConstantesDePagos` (D3).
+- Citadas sin duplicar: `TestMontoDesdeTopeARevisar_CP50`, `TestMasDe5DiasARevisar`, `TestManual`, `TestAutomaticoUnaFactura_CP48`, `TestEventoViejoNoFacturaUnCobroRevisado`, `TestTopeIlegibleFallaCerrado`, `TestElegibleRN23`, `TestEvaluarCobroRecibido_ConComprobanteSeOmite`.
+
+### Mutaciones (worktree temporal, ya quitado): 13/13 muertas
+| Mutación | La mata |
+| :--- | :--- |
+| fiscal `"ENVIO_MP"`→`"ENVIO"` | `VectorPagosYFiscal`, `ExhaustividadEstadosYTipos` |
+| plazo 6 solo en fiscal | `VectorPagosYFiscal`, `MismoPlazo`, `EstadosFinales…` |
+| plazo 6 solo en pagos | `VectorPagosYFiscal`, `MismoPlazo` |
+| `>`→`>=` en fiscal | `VectorPagosYFiscal` (5 días exactos) |
+| `>`→`>=` en `ElegibleRN23` | `VectorPagosYFiscal` (5 días exactos) |
+| `pasarCobro` `'AFacturar'`→`'Facturado'` | `EstadosFinales…` |
+| sin `'ARevisar'` en el `IN` de `pasarCobro` | `PasarCobroSigueLaTablaDePagos/ARevisar`, `EstadosFinales…` |
+| valor de `TipoCobroEnvioMP` renombrado | `VectorPagosYFiscal`, `ExhaustividadEstadosYTipos` |
+| valor de `CobroRecibidoARevisar` renombrado | `ExhaustividadEstadosYTipos`, `PasarCobro…`, `EstadosFinales…` |
+| sin `c.TieneComprobante` | `FiscalFueraDelVector` |
+| `ahora.estado == "Recibido"` roto (`fiscal/servicio`) | `EstadosFinales…` |
+| `"ARevisar"` del manejador roto | `EstadosFinales…` |
+| estado `!= "Recibido"` → `!= "ARevisar"` (extra) | `VectorPagosYFiscal` |
+
+## Documentación
+- CHANGELOG «Corregido» (H2); `docs/ideas.md` (puerto opcional + lista de estados no exportada); fila 4 de `AUDITORIA-PC-3.md` → corregido.
+
+## Revisión (ronda 1)
+- `revisor-alcance` (con mirada de pagos y fiscal sobre RN-23 y 7.4): 0 bloqueantes, 0 importantes. Solo los 3 archivos de prueba; guardarraíles 0/0; `modulos_test.go` ignora los `_test.go`. Los 19 casos coinciden con RN-23. Menores: `enLista` redundante en `ExhaustividadEstadosYTipos` → quitado; regex de `listaDelCheck` frágil pero falla fuerte → aceptado; RN-23.3 (ventana RN-03) y `rubro_no_habilitado` fuera del vector → aceptado (fuera del plan; rubro cubierto en `FiscalFueraDelVector`).
+- `revisor-pruebas`: 0 bloqueantes; 2 importantes «probables sobrevivientes» (no pudo confirmar sus mutaciones). Comprobadas a mano en worktree temporal:
+  - **M2** (sacar `pago_id IS NULL` de `pasarCobro`): **sobrevivía** → caso nuevo `PasarCobroSigueLaTablaDePagos/vinculado_{Recibido,ARevisar}` (RN-23.3); ahora muere.
+  - **M3** (`SuperaTope` con regla `nil` → false): ya muere con `TestElegibleRN23_ReglaInyectada` y `TestFacturarAMano_ReglaRN09Inyectada` (H3). Sin cambio.
+  - Menores aceptados: sin `ENVIO_MP` en otros bordes (el tipo tiene caso sí y caso no); `EstadosFinales…` secuencial con un solo fixture (un fallo temprano tapa los siguientes, sin efecto entre pruebas).
+- No hace falta ronda 2: los cambios son solo de prueba y las dos mutaciones quedaron confirmadas.
+
+## Verificación
+- `make test` exit 0 (Go sin FAIL, Vitest 67 archivos / 1992) y `make lint` exit 0 antes de los ajustes de la revisión.
+- Después de los ajustes (solo `rn23_contrato_test.go`): `go test ./internal/fiscal/... ./internal/pagos/...` sin FAIL, `make lint` exit 0, guardarraíles 0/0.
+- e2e: no aplica (no toca la caja ni la interfaz); la suite entera corre en el cierre de PC-3 (paso 6).
+
+## Cierre
+- Veredicto del Dueño delegado (cierre): **APROBADO**. Comprobó por su cuenta `go test -run ContratoRN23` en `fiscal/servicio`, `go test ./internal/fiscal/... ./internal/pagos/...` y `make lint`. Tomó del registro `make test` y las mutaciones.
+- Mensaje de commit: `T-PC3-11: corrige H2 de PC-3 con contrato RN-23 entre pagos y fiscal (solo pruebas)`.
+
 ## Bitácora
 | Fecha | Agente | Fase | Nota |
 | :--- | :--- | :--- | :--- |
 | 2026-12-12 | autónomo | plan | Rama `corregir/pc-3-4` y plan corto; consulta al Dueño delegado + abogado del diablo. |
 | 2026-12-12 | Dueño delegado | plan v1 | CAMBIOS (5), aprobado con ellos sin nueva consulta; abogado del diablo 7 hallazgos, adoptados. |
+| 2026-12-12 | qa-pruebas | reproducir | 7 pruebas nuevas + vector; 13/13 mutaciones muertas; sin divergencia real. |
+| 2026-12-12 | revisores | revisar | alcance 0/0; pruebas: M2 sobrevivía → caso vinculado agregado; M3 ya muere. |
+| 2026-12-12 | Dueño delegado | cierre | APROBADO. Commit y merge `--no-ff` a `main`. |
