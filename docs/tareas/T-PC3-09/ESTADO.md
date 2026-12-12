@@ -1,8 +1,9 @@
 # T-PC3-09 — Tope anual, proyección y recategorización
 
 - Rama: `tarea/T-PC3-09` (desde `main` 7db9475). Modo autónomo (Dueño delegado).
-- Fase: F1 — análisis en curso
-- Riesgo: alto (fiscal, a confirmar en F2)
-- Próximo paso: analista → `01-analisis.md`; luego arquitecto → `02-plan.md`; Parada 1 con Dueño delegado + abogado del diablo.
-- Arrastres a incluir: restar NC con CAE del acumulado por CUIT (`sin_nota_credito`, T-PC3-07); tope anual con vigencia (RF-09 parcial, T-PC3-01); rubros no se cargan, los CUIT se alternan solo por el tope.
+- Fase: F2 — plan hecho; Parada 1 en curso (vuelta 2 con el Dueño delegado)
+- Riesgo: alto (fiscal). ADR previsto 0046; propuesta 0034; migración 0029.
+- Parada 1, vuelta 1: Dueño delegado = CAMBIOS (preselección RN-16, Playwright proyección, citar CP-09, punto 10.6 #4 en 0034). Abogado del diablo: 10 hallazgos, todos adoptados en `02-plan.md` (la venta en curso va a `docs/ideas.md`).
+- Próximo paso: si vuelta 2 = APROBADO → F3 por tandas (dominio → integración → pantalla; backend y frontend en paralelo cuando se pueda). Si CAMBIOS → máximo una vuelta más; si no, PARAR.
+- Arrastres: restar NC con CAE del acumulado por CUIT (`sin_nota_credito`); tope con vigencia (RF-09); rubros no se cargan.
 - T-PC2-08 queda `cerrada salvo [Persona]` (no bloquea).
