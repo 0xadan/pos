@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F4 ronda 1: 7 informes consolidados en 04-revision.md; lanzados revisor-pruebas (copia en /tmp/mut-pc3-11) y correcciones backend/frontend en paralelo (2026-12-12) |
+| Fase actual | F4 ronda 2: los informes de ronda 2 y de revisor-pruebas de la sesión anterior se perdieron (no quedaron en 04-revision.md); relanzados el 2026-12-12 |
 | Próximo paso | F4: revisores (alcance, pruebas con mutación a mano —obligatorio—, fiscal, pagos, datos, dinero, seguridad, caja) en un solo mensaje; máx. 2 rondas. Luego F5 (make test, lint, make test-e2e entero), F6 (CHANGELOG, ayuda, ADR 0048 si falta) y F7 (Dueño delegado, merge). Escribir 04-revision.md |
 | Plan aprobado | sí (Dueño delegado, vuelta 3) |
 | Commit base | 3665602 |
@@ -34,3 +34,4 @@
 | 2026-12-12 | Claude Code (autónomo) | F4 | Sesión nueva: faltaba el informe de pruebas. Lanzados revisor-pruebas, dev-backend y dev-frontend con las correcciones de 04-revision.md (M1/M2 contrato de motivos, F2 tope al pedir, S1 auditoría pedido, P1 NC de cobro vinculado, P2 relectura en tx, D1 índice, F7 baja apaga facturación; frontend C2, C3, F4, M1). Si se corta: ver `git log` por commits «corrección backend/frontend (F4)»; falta ronda 2 (solo diff de correcciones), F5, F6, F7. |
 | 2026-12-12 | Claude Code (autónomo) | F4 | Correcciones de ronda 1 commiteadas: frontend `0ddefb6` (Vitest 1977; el tope RN-09 se lee de `GET /api/configuracion`, revisar en ronda 2) y backend `04bc15f` (go test y lint ok; migración nueva 0032 para el índice; S2 no hecho; motivo de «a revisar» se recalcula con la config de hoy, anotar en ADR 0047). Falta: informe de revisor-pruebas (ronda 1), ronda 2 sobre el diff `230db50..HEAD`, F5, F6, F7. |
 | 2026-12-12 | Claude Code (autónomo) | F4 | Sesión nueva: el informe de pruebas de ronda 1 nunca llegó. Lanzados en paralelo: revisor-pruebas sobre toda la tarea (mutación en /tmp/mut-pc3-11-r2), ronda 2 (fiscal+pagos, caja, datos+seguridad) sobre `230db50..HEAD` y documentador (F6: ADR 0047/0048, CLAUDE.md, CHANGELOG, 03-implementacion, 06-cierre). Si se corta: relanzar los que falten. |
+| 2026-12-12 | Claude Code (autónomo) | F4 | Sesión nueva: 04-revision.md solo tenía la ronda 1. Relanzados en paralelo revisor-pruebas (toda la tarea, mutación en /tmp/mut-pc3-11-r3) y ronda 2 sobre `230db50..HEAD` (fiscal+pagos, caja, datos+seguridad+dinero). Al volver: consolidar en 04-revision.md y commitear enseguida. |
