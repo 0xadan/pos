@@ -152,7 +152,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* CP-11.
 - [x] **T-PC3-08 Estados del comprobante y contingencia.** `PendienteCAE`, `RechazadaARCA`, `Descartado` con PIN, reintentos, alerta a las 24 h, límite de 5 días (RN-19, 7.4).
   *Acepta:* CP-10.
-- [ ] **T-PC3-09 Tope anual, proyección y recategorización.** Ventana de 12 meses, alertas 80/95%, CUIT sugerido, proyección, recordatorio en enero y julio (RF-11, RF-70, RN-02).
+- [x] **T-PC3-09 Tope anual, proyección y recategorización.** Ventana de 12 meses, alertas 80/95%, CUIT sugerido, proyección, recordatorio en enero y julio (RF-11, RF-70, RN-02).
   *Acepta:* CP-09 y escenarios de HU-21.
 - [ ] **T-PC3-11 Facturación automática de cobros recibidos.** Activación y pausa por cuenta, estados de 7.4, vínculo con la venta sin facturar dos veces, "No es venta" y NC (RF-81, RN-23, RN-21).
   *Acepta:* CP-48, CP-49 y CP-50.
