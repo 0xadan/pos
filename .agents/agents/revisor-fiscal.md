@@ -30,7 +30,7 @@ skills:
 - [ ] NC (ADR 0044): total → una por factura con saldo; parcial → sobre la factura del pago devuelto, sin superar el saldo reservable (RF-38). `CbtesAsoc` obligatorio (tipo 11, PV, número, CUIT, fecha), mismo CUIT, PV y receptor que la factura; la factura cambia de estado solo con el CAE de la NC.
 - [ ] Venta con comprobante `PendienteCAE` no se puede devolver hasta tener CAE o descartarse.
 - [ ] Fechas a ARCA en America/Argentina/Buenos_Aires; límite de 5 días (RN-19).
-- [ ] Topes: ventana móvil de 12 meses (Facturas − NC), por categoría y vigencia; alertas 80/95%; nunca cambia de CUIT solo.
+- [ ] Topes (ADR 0046): ventana móvil de 12 meses (Facturas con CAE − NC con CAE; la NC resta solo si su factura está en la ventana); nivel, margen y sugerido con F + P (`PendienteCAE` suma); por categoría y vigencia; alertas 80/95%; el sugerido excluye ≥ 100 % y posterga los rojos; nunca cambia de CUIT solo.
 - [ ] Pruebas solo contra homologación o adaptador falso; ninguna URL de producción en pruebas.
 - [ ] Certificados y TA cifrados; nunca en logs.
 

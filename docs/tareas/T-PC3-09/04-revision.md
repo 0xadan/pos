@@ -14,3 +14,8 @@ Revisores: alcance, fiscal, dinero, datos, pruebas (41 mutantes, 3 vivos), segur
 | 8 | seguridad | MENOR | Validar datos antes del PIN; bloqueo por PIN solo en PC-4 | Sin cambio (aceptado) |
 | 9 | alcance | MENOR | `03-implementacion.md` sin algunos desvíos; falta F5/F6 | F5/F6 |
 | 10 | fiscal | MENOR | Preselección por rubro del sugerido | `docs/ideas.md` |
+
+## Ronda 2
+- datos: APROBADO (índice + consulta UNION ALL equivalentes, sin doble conteo, 0030 solo hacia adelante; el desplazamiento −3 h pasó al ADR 0046).
+- caja y pruebas: APROBADO. Menores aceptados sin cambio: `AvisoTope` fija la clave una vez (se remonta al cambiar de turno); sin prueba para `cuentas[].cuit` ausente (el backend siempre lo manda); `comprobante_fiscal_tope_sin_fecha` se recorre, no se busca por rango (índice parcial chico).
+- 0 bloqueantes, 0 importantes abiertos. Mutación a mano de la ronda 2 no se pudo ejecutar (permiso denegado en /tmp): quedó verificada por lectura; la ronda 1 hizo 41 mutantes.
