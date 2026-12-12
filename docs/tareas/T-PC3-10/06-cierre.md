@@ -37,9 +37,9 @@ T-PC3-10: homologación con cortes simulados y guion para ARCA real
 ```
 
 ## Verificación
-- `make test`: (completar en F5)
-- `make lint`: (completar en F5)
-- Tiempo de la prueba de 100: (completar en F5)
+- `make test`: verde (81 paquetes Go ok, Vitest 1978/1978), sobre de103ce
+- `make lint`: verde (vet, staticcheck, eslint, svelte-check 706 archivos 0 errores 0 avisos); `make test-e2e` no aplica (no toca la caja)
+- Tiempo de la prueba de 100: ~2,6 s (`TestCien_CortesOutboxCeroDuplicados`); revisión ronda 2 con 9 mutantes, 0 vivos
 
 ## Pasos [Persona]
 1. Corrida real en homologación con `pos-server homologacion` en una sola invocación y revisión del informe (`docs/tareas/T-PC3-10/persona.md`).
@@ -48,4 +48,4 @@ T-PC3-10: homologación con cortes simulados y guion para ARCA real
 4. Primera factura de prueba chica y una semana en producción con 0 incidentes.
 
 ## Aprobación
-- Dueño aprobó: (pendiente) · Commit: (pendiente)
+- Dueño delegado aprobó el cierre (2026-12-12) como `cerrada salvo [Persona]`, sin tildar en el plan · Commit: ver merge `Merge T-PC3-10` en main

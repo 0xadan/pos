@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F5 — verificada; Parada 2 |
-| Próximo paso | Parada 2: Dueño delegado (cierre). Con APROBADO: F7 `cerrada salvo [Persona]` (no tildar), commit con el mensaje de 06-cierre.md, merge --no-ff a main, bitácora de AUTONOMO.md. Después de esto la próxima iteración es `cierre-etapa` de PC-3. |
+| Fase actual | cerrada salvo [Persona] |
+| Próximo paso | Pasos [Persona] del Dueño: corrida real en homologación (`persona.md`) y paso a producción (`docs/runbooks/produccion-arca.md`). Nada más para el agente. |
 | Plan aprobado | sí (Dueño delegado, vuelta 3) |
 | Commit base | 0f4edc8 |
 | Etapa | PC-3 |
@@ -37,3 +37,4 @@
 | 2026-12-12 | Claude Code (autónomo) | F4 | Ronda 1: `make test` (Vitest 1978/1978) y `make lint` en verde. Hallazgos: 1 BLOQUEANTE (siembra repetida en `--condicion-invalida`), 10 IMPORTANTES y 8 MENORES (04-revision.md). Corrección lanzada a dev-backend y documentador. |
 | 2026-12-12 | Claude Code (autónomo) | F4 | Corrección de la ronda 1 aplicada (backend + docs), commit «correcciones de la ronda 1». Ronda 2 lanzada. |
 | 2026-12-12 | Claude Code (autónomo) | F4–F5 | Ronda 2 APROBADA (fiscal, seguridad, pruebas: 9 mutantes, 0 vivos), de103ce. F5 VERDE: `make test` (81 paquetes Go, Vitest 1978/1978), `make lint` ok, guardarraíles 0/0, e2e no aplica. Parada 2 lanzada. |
+| 2026-12-12 | Claude Code (autónomo) | F7 | Parada 2: Dueño delegado APROBADO (cerrada salvo [Persona], sin tildar). Merge --no-ff a main. |
