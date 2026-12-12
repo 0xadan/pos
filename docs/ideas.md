@@ -33,6 +33,7 @@ El alcance está congelado desde el 2026-12-11 (decisión del Dueño): hasta que
 | 2026-12-12 | Cobro en efectivo: billetes sugeridos según el total (con $23.200, ofrecer $25.000, $30.000 y $50.000) en vez de F5–F8 fijos | rediseño en Claude Design (Dueño) | Cambia `config/atajos.json` y la lógica del modal de cobro |
 | 2026-12-12 | Caja: botones + / − en la línea elegida para cambiar la cantidad con el dedo | rediseño en Claude Design (Dueño) | Hoy solo multiplicador `3*` y `Supr` |
 | 2026-12-12 | Cobro: recordar la última cuenta usada en cada medio y preseleccionarla | rediseño en Claude Design (Dueño) | |
+| 2026-12-12 | Carteles de oferta también en la Epson de 80 mm: ticket vertical y tira de estante horizontal (girada, modo página), solo con texto nativo 1×–8× | rediseño (Dueño) | RF-16 pide solo A4/PDF. La tira girada hay que probarla en la TM-T20II real |
 
 ## Requisito para T-PC3-11 (anotado en T-PC3-04)
 - Un cobro de `Alt+W` registrado en Manual (Transferencia/QR/Tarjeta) ya genera su Factura C en T-PC3-04. Si ese mismo ingreso aparece luego en Cobros recibidos (cuenta con `ver_cobros`), T-PC3-11 **debe** vincularlo al pago y no facturarlo de nuevo (RN-23, RN-04). Sin esa defensa hay doble factura.
