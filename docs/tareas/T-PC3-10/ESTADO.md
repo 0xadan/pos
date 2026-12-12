@@ -3,7 +3,7 @@
 | Campo | Valor |
 | :--- | :--- |
 | Fase actual | F3 — implementación |
-| Próximo paso | Tanda A: dev-backend implementa (pruebas rojas en c6013e9). Si se corta: ver `git status`; relanzar dev-backend con las pruebas de la tanda A. Luego tanda B (prueba de 100 + `Corrida` + 10245) y C (subcomando). |
+| Próximo paso | Tanda B: qa escribe `homologacion_cien_test.go` y pruebas de `Corrida`/10245; luego dev-backend. Después tanda C (subcomando, `TestMain` solo-loopback, AST). |
 | Plan aprobado | sí (Dueño delegado, vuelta 3) |
 | Commit base | 0f4edc8 |
 | Etapa | PC-3 |
@@ -29,3 +29,4 @@
 | 2026-12-12 | Claude Code (autónomo) | F2 | Vuelta 2: Dueño delegado APROBADO con 3 condiciones; abogado del diablo 5 hallazgos nuevos. Todo aplicado por el orquestador en 02-plan.md («Cambios de la Parada 1 (vuelta 2)»). Vuelta 3 (última) lanzada. |
 | 2026-12-12 | Claude Code (autónomo) | F2 | Vuelta 3: APROBADO por el Dueño delegado; abogado del diablo: 5 resueltos + N1/N2 no bloqueantes → condiciones de F3 en 02-plan.md. Tandas de F3 agrupadas: A (1+2), B (3+4), C (5); la 6 (docs) en F6. |
 | 2026-12-12 | Claude Code (autónomo) | F3 | Tanda A: pruebas rojas commiteadas (c6013e9); dev-backend implementando. |
+| 2026-12-12 | Claude Code (autónomo) | F3 | Tanda A en verde (df02f01). Ojo para revisor-datos: la siembra quita y restituye el trigger `comprobante_fiscal_nc_alta` dentro de su transacción (solo base de homologación). Tanda B: qa lanzado. |

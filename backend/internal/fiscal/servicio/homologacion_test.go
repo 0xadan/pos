@@ -16,12 +16,52 @@
 //	    "autoriz" (autorizaciones del registro = SolicitarCAE con CAE del interno ≠ esperados), "condici" (autorización con
 //	    CondicionIVA 0: el falso no devuelve XML, así que CP-23 se verifica en Llamada.CondicionIVA y no en request_xml).
 //	func VerificarSecuencia(reg []cortes.Llamada) []string  // vacío = bien; ver TestVerificarSecuencia_DetectaReintentoACiegas
+//
+// T-PC3-10, tanda B2: Corrida y paso de la condición IVA inválida (10245). API esperada, paquete servicio (todavía no existe):
+//
+//	type OpcionesCorrida struct {
+//	    Base      *db.Base
+//	    Emisor    *Emisor                           // el real, sobre el cliente con cortes
+//	    Cliente   *ClienteWSFE                      // la verdad de ARCA (sin cortes), para VerificarSeries
+//	    Registro  func() []cortes.Llamada           // del decorador
+//	    Esperados []Esperado                        // la siembra (facturas de cada serie antes que sus NC)
+//	    Inicio    map[dominio.Serie]int64           // último autorizado de cada serie antes de la corrida
+//	    Reabrir   func(ctx context.Context, id int64) error // RechazadaARCA -> PendienteCAE (RN-19); lo da el llamador
+//	    MaxIntentos int                             // por comprobante; superado = error de Corrida
+//	    Pausa     time.Duration                     // entre reintentos tras un incierto (1 s real, 0 en pruebas)
+//	    Dormir    func(ctx context.Context, d time.Duration) error // nil = espera real; las pruebas la reemplazan
+//	}
+//	type InformeCorrida struct {
+//	    Informe                                     // VerificarSeries
+//	    Secuencia []string                          // VerificarSecuencia
+//	    Emitidos, Intentos, Inciertos, SerieOcupada, Reabiertos int
+//	}
+//	func (InformeCorrida) OK() bool                 // Informe.OK() && len(Secuencia) == 0
+//	func Corrida(ctx context.Context, o OpcionesCorrida) (InformeCorrida, error)
+//	    Emite de a uno con Emisor.Emitir; tras un incierto reintenta el MISMO (Dormir(Pausa) antes) y, antes de resolverlo,
+//	    intenta el siguiente de su serie y exige dominio.ErrSerieOcupada (cuenta en SerieOcupada; si lo emite, falla en Informe).
+//	    CUITs, series, cantidad, NC y semilla son de la siembra y del decorador (los arma el llamador: servicio no importa sqlite).
+//
+//	type OpcionesCondicion struct {
+//	    Emisor  *Emisor
+//	    Lista   []int                               // ids de FEParamGetCondicionIvaReceptor de la corrida
+//	    Sembrar func(ctx context.Context, condicion int) (Esperado, error) // deja una factura PendienteCAE con esa condición
+//	}
+//	type ResultadoCondicion struct {
+//	    Condicion int; ComprobanteID int64
+//	    NoProbado, Rechazado, Hallazgo bool
+//	    Texto string                                // «10245: no probado ...»; hallazgo cita «ADR 0038»
+//	}
+//	func CondicionInvalida(ctx context.Context, o OpcionesCondicion) (ResultadoCondicion, error)
+//	    Elige el menor id en 1..99 que SolicitudCAE.Validar acepta y no está en Lista; sin candidato: NoProbado y no siembra.
+//	    Emite una sola vez: rechazo -> Rechazado (número liberado, RN-19); CAE -> Hallazgo. Siempre con CondicionIVAReceptorId > 0.
 package servicio_test
 
 import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"pos/backend/internal/fiscal/adaptadores/cortes"
 	"pos/backend/internal/fiscal/adaptadores/falso"
@@ -29,6 +69,7 @@ import (
 	"pos/backend/internal/fiscal/dominio"
 	"pos/backend/internal/fiscal/fiscaltest"
 	"pos/backend/internal/fiscal/servicio"
+	"pos/backend/internal/shared/db"
 )
 
 type homFx struct {
@@ -235,5 +276,236 @@ func TestVerificarSecuencia_DetectaReintentoACiegas(t *testing.T) {
 				t.Fatalf("no quiero violaciones: %v", f)
 			}
 		})
+	}
+}
+
+// --- Corrida -------------------------------------------------------------------------------------------------------
+
+type corridaFx struct {
+	*fiscaltest.Entorno
+	fal    *falso.WSFE
+	dec    *cortes.WSFE
+	verdad *servicio.ClienteWSFE
+	esp    []servicio.Esperado
+	inicio map[dominio.Serie]int64
+	opt    servicio.OpcionesCorrida
+	pausas []time.Duration
+}
+
+func nuevaCorrida(t *testing.T, plan cortes.Plan) *corridaFx {
+	t.Helper()
+	e := fiscaltest.Nuevo(t)
+	for cuit, pv := range map[string]int{fiscaltest.CuitA: 2, fiscaltest.CuitB: 3} {
+		e.ConCertificado(cuit)
+		e.PuntoVenta(cuit, pv)
+	}
+	fal := falso.NuevoWSFE()
+	dec := cortes.Nuevo(fal, plan)
+	cli := servicio.NuevoClienteWSFE(e.Base, e.Repo, e.TA, dec)
+	verdad := servicio.NuevoClienteWSFE(e.Base, e.Repo, e.TA, fal)
+	esp, err := sqlite.SembrarHomologacion(e.Ctx, e.Base, []sqlite.SerieHomologacion{
+		{CUIT: fiscaltest.CuitA, PV: 2, Facturas: 4, NC: 1}, {CUIT: fiscaltest.CuitB, PV: 3, Facturas: 3, NC: 1}}, e.Reloj.Ahora())
+	if err != nil {
+		t.Fatal(err)
+	}
+	inicio := map[dominio.Serie]int64{}
+	for _, x := range esp {
+		s := dominio.Serie{CUIT: x.CUIT, PuntoVenta: x.PV, Tipo: x.Tipo}
+		n, err := verdad.UltimoEnPV(e.Ctx, s.CUIT, s.PuntoVenta, s.Tipo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		inicio[s] = n
+	}
+	c := &corridaFx{Entorno: e, fal: fal, dec: dec, verdad: verdad, esp: esp, inicio: inicio}
+	c.opt = servicio.OpcionesCorrida{
+		Base: e.Base, Emisor: servicio.NuevoEmisor(e.Base, e.Repo, cli, e.Reloj).ConPlazo(100 * time.Millisecond),
+		Cliente: verdad, Registro: dec.Registro, Esperados: esp, Inicio: inicio, MaxIntentos: 50, Pausa: time.Second,
+		Reabrir: func(ctx context.Context, id int64) error {
+			return e.Base.EnTransaccion(ctx, func(tx db.Ejecutor) error { return e.Repo.VolverAPendiente(ctx, tx, id, nil, e.Reloj.Ahora()) })
+		},
+		Dormir: func(_ context.Context, d time.Duration) error { c.pausas = append(c.pausas, d); return nil },
+	}
+	return c
+}
+
+// Criterio PC-3, RN-10, CP-24, RN-16, RN-19, RF-38, CP-23: la Corrida (sin outbox) con cortes sembrados da informe OK; tras un
+// incierto el siguiente de la serie recibe ErrSerieOcupada y el mismo comprobante se reintenta tras la pausa.
+func TestCorrida_FalsoConCortes(t *testing.T) {
+	c := nuevaCorrida(t, cortes.Plan{Semilla: 7, PorCien: map[cortes.Corte]int{
+		cortes.PerderRespuesta: 30, cortes.CortarAntes: 10, cortes.Colgar: 5, cortes.RechazarSinEnviar: 10}})
+	inf, err := servicio.Corrida(c.Ctx, c.opt)
+	if err != nil {
+		t.Fatalf("Corrida: %v", err)
+	}
+	if !inf.OK() {
+		t.Fatalf("informe con fallas: %v / secuencia %v", inf.Fallas, inf.Secuencia)
+	}
+	if inf.Emitidos != 10 || inf.Comprobantes != 10 || inf.Series != 4 {
+		t.Errorf("emitidos %d, comprobantes %d, series %d; quiero 10, 10 y 4", inf.Emitidos, inf.Comprobantes, inf.Series)
+	}
+	if inf.Inciertos < 1 || inf.SerieOcupada < 1 || inf.SerieOcupada > inf.Inciertos {
+		t.Errorf("inciertos %d, ErrSerieOcupada vistos %d; quiero al menos un incierto y ErrSerieOcupada para el siguiente", inf.Inciertos, inf.SerieOcupada)
+	}
+	if inf.Intentos <= inf.Emitidos {
+		t.Errorf("intentos %d con %d emitidos: los cortes tendrían que forzar reintentos", inf.Intentos, inf.Emitidos)
+	}
+	if len(c.pausas) < inf.Inciertos {
+		t.Errorf("pausas %d con %d inciertos; quiero una por cada reintento tras un incierto", len(c.pausas), inf.Inciertos)
+	}
+	for _, p := range c.pausas {
+		if p != time.Second {
+			t.Errorf("pausa %v; quiero la de las opciones (1 s)", p)
+		}
+	}
+}
+
+// RN-10, CP-24: sin cortes no hay inciertos, ni pausas, ni reintentos; informe OK.
+func TestCorrida_SinCortesUnIntentoCadaUno(t *testing.T) {
+	c := nuevaCorrida(t, cortes.Plan{Semilla: 7})
+	inf, err := servicio.Corrida(c.Ctx, c.opt)
+	if err != nil || !inf.OK() {
+		t.Fatalf("Corrida = %v, fallas %v / %v", err, inf.Fallas, inf.Secuencia)
+	}
+	if inf.Intentos != 10 || inf.Inciertos != 0 || inf.SerieOcupada != 0 || len(c.pausas) != 0 || inf.Reabiertos != 0 {
+		t.Errorf("intentos %d inciertos %d serie ocupada %d pausas %d reabiertos %d; quiero 10 y todo lo demás en 0",
+			inf.Intentos, inf.Inciertos, inf.SerieOcupada, len(c.pausas), inf.Reabiertos)
+	}
+}
+
+// RN-10: el tope de intentos corta una corrida que no avanza (ARCA caída), con error y sin pausas infinitas.
+func TestCorrida_TopeDeIntentos(t *testing.T) {
+	c := nuevaCorrida(t, cortes.Plan{Semilla: 7, PorCien: map[cortes.Corte]int{cortes.CortarAntes: 100}})
+	c.opt.MaxIntentos = 3
+	if _, err := servicio.Corrida(c.Ctx, c.opt); err == nil {
+		t.Fatal("Corrida con ARCA caída no devolvió error")
+	}
+	if len(c.pausas) > 3 {
+		t.Errorf("pausas %d; el tope de intentos es 3", len(c.pausas))
+	}
+}
+
+// --- Condición IVA inválida (10245) ----------------------------------------------------------------------------------
+
+type condFx struct {
+	*fiscaltest.Entorno
+	fal       *falso.WSFE
+	opt       servicio.OpcionesCondicion
+	sembradas []int
+}
+
+func nuevaCondicion(t *testing.T, lista []int) *condFx {
+	t.Helper()
+	e := fiscaltest.Nuevo(t)
+	e.ConCertificado(fiscaltest.CuitA)
+	e.PuntoVenta(fiscaltest.CuitA, 2)
+	fal := falso.NuevoWSFE()
+	cli := servicio.NuevoClienteWSFE(e.Base, e.Repo, e.TA, fal)
+	c := &condFx{Entorno: e, fal: fal}
+	c.opt = servicio.OpcionesCondicion{
+		Emisor: servicio.NuevoEmisor(e.Base, e.Repo, cli, e.Reloj), Lista: lista,
+		Sembrar: func(_ context.Context, cond int) (servicio.Esperado, error) {
+			c.sembradas = append(c.sembradas, cond)
+			id := e.NuevoComprobante(fiscaltest.CuitA, fiscaltest.DatosComprobante{Monto: 77700, Condicion: cond})
+			return servicio.Esperado{ComprobanteID: id, CUIT: fiscaltest.CuitA, PV: 2, Tipo: 11, Monto: 77700}, nil
+		},
+	}
+	return c
+}
+
+func (c *condFx) estadoYNumero(id int64) (string, int64) {
+	var estado string
+	var n int64
+	if err := c.Base.Lector().QueryRowContext(c.Ctx, `SELECT estado, COALESCE(numero, 0) FROM comprobante_fiscal WHERE id = ?`, id).Scan(&estado, &n); err != nil {
+		c.T.Fatal(err)
+	}
+	return estado, n
+}
+
+// Criterio PC-3, CP-23, RN-19: elige el menor id 1..99 que no está en la lista; ARCA rechaza (10245) y el número se libera.
+func TestCondicionInvalida_EligeIdFueraDeLaListaYRechazoLibera(t *testing.T) {
+	c := nuevaCondicion(t, []int{1, 2, 3, 5, 6})
+	c.fal.Rechazar(10245)
+	r, err := servicio.CondicionInvalida(c.Ctx, c.opt)
+	if err != nil {
+		t.Fatalf("CondicionInvalida: %v", err)
+	}
+	if r.Condicion != 4 || len(c.sembradas) != 1 || c.sembradas[0] != 4 {
+		t.Fatalf("condición %d, sembradas %v; quiero el 4 (menor id fuera de la lista)", r.Condicion, c.sembradas)
+	}
+	if !r.Rechazado || r.Hallazgo || r.NoProbado {
+		t.Errorf("resultado %+v; quiero Rechazado solo", r)
+	}
+	if estado, n := c.estadoYNumero(r.ComprobanteID); estado != "RechazadaARCA" || n != 0 {
+		t.Errorf("comprobante %s número %d; quiero RechazadaARCA con el número liberado (RN-19)", estado, n)
+	}
+	for _, s := range c.fal.Solicitudes() {
+		if s.CondicionIVAReceptorId <= 0 {
+			t.Errorf("FECAESolicitar sin CondicionIVAReceptorId: %+v", s)
+		}
+	}
+}
+
+// Criterio PC-3, CP-23: si ARCA acepta el id inválido es un hallazgo para reabrir el ADR 0038.
+func TestCondicionInvalida_CAEEsHallazgo(t *testing.T) {
+	c := nuevaCondicion(t, []int{5})
+	r, err := servicio.CondicionInvalida(c.Ctx, c.opt)
+	if err != nil {
+		t.Fatalf("CondicionInvalida: %v", err)
+	}
+	if r.Condicion != 1 || !r.Hallazgo || r.Rechazado || r.NoProbado {
+		t.Fatalf("resultado %+v; quiero condición 1 y Hallazgo", r)
+	}
+	if !strings.Contains(r.Texto, "10245") || !strings.Contains(r.Texto, "0038") {
+		t.Errorf("texto %q; quiero que cite 10245 y el ADR 0038", r.Texto)
+	}
+	if estado, _ := c.estadoYNumero(r.ComprobanteID); estado != "FacturadaCAE" {
+		t.Errorf("estado %s; quiero FacturadaCAE (es lo que se reporta como hallazgo)", estado)
+	}
+}
+
+// Criterio PC-3, CP-23: lista completa (1..99) = «10245: no probado»; no se siembra ni se llama a ARCA.
+func TestCondicionInvalida_ListaCompletaNoProbado(t *testing.T) {
+	var lista []int
+	for i := 1; i <= 99; i++ {
+		lista = append(lista, i)
+	}
+	c := nuevaCondicion(t, lista)
+	r, err := servicio.CondicionInvalida(c.Ctx, c.opt)
+	if err != nil {
+		t.Fatalf("CondicionInvalida: %v", err)
+	}
+	if !r.NoProbado || r.Hallazgo || r.Rechazado || !strings.Contains(r.Texto, "10245: no probado") {
+		t.Fatalf("resultado %+v; quiero NoProbado con «10245: no probado»", r)
+	}
+	if len(c.sembradas) != 0 || len(c.fal.Solicitudes()) != 0 {
+		t.Errorf("sembradas %v, solicitudes %d; quiero ninguna", c.sembradas, len(c.fal.Solicitudes()))
+	}
+}
+
+// Criterio PC-3, RN-16, CP-24: el paso va fuera de los 100 y del verificador: el comprobante no es un esperado y, corrido
+// después de verificar, no cambia lo ya verificado.
+func TestCondicionInvalida_FueraDeLosCienYDelVerificador(t *testing.T) {
+	h := nuevoHom(t, 0)
+	if inf := h.verificar(t, h.cli, h.esp, h.dec.Registro()); !inf.OK() {
+		t.Fatalf("antes del paso: %v", inf.Fallas)
+	}
+	cli := servicio.NuevoClienteWSFE(h.Base, h.Repo, h.TA, h.fal)
+	opt := servicio.OpcionesCondicion{Emisor: servicio.NuevoEmisor(h.Base, h.Repo, cli, h.Reloj), Lista: []int{5},
+		Sembrar: func(_ context.Context, cond int) (servicio.Esperado, error) {
+			id := h.NuevoComprobante(fiscaltest.CuitA, fiscaltest.DatosComprobante{Monto: 88800, Condicion: cond})
+			return servicio.Esperado{ComprobanteID: id, CUIT: fiscaltest.CuitA, PV: 2, Tipo: 11, Monto: 88800}, nil
+		}}
+	r, err := servicio.CondicionInvalida(h.Ctx, opt)
+	if err != nil {
+		t.Fatalf("CondicionInvalida: %v", err)
+	}
+	for _, x := range h.esp {
+		if x.ComprobanteID == r.ComprobanteID || x.Monto == 88800 {
+			t.Fatalf("el comprobante del paso 10245 quedó entre los esperados: %+v", x)
+		}
+	}
+	if r.ComprobanteID == 0 {
+		t.Fatal("el resultado no trae el comprobante")
 	}
 }
