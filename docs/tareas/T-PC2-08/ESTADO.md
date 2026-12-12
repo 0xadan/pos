@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | cerrada salvo [Persona] |
-| Próximo paso | Corrida real opcional de 50 cobros (persona.md); cierre de etapa PC-2 |
+| Fase actual | cerrada (PC-2 cerrada con aprobación del Dueño, 2026-12-12) |
+| Próximo paso | Ninguno; la corrida real de 50 cobros [Persona] queda para la validación final |
 | Cierre aprobado | sí (Dueño delegado) |
 | Plan aprobado | sí (Dueño delegado, 2026-12-11, con 3 condiciones) |
 | Commit base | 18ad8b9 (main) |
