@@ -40,7 +40,7 @@ Para cada pantalla: el diseño en los **estados** que muestran las capturas (vac
 ## 4. Reglas que el diseño no puede romper
 
 1. **Todo se puede hacer tocando la pantalla** (decisión ADR 0028). Ninguna función puede quedar solo en un atajo de teclado. Objetivo táctil mínimo: **44×44 px**; para la caja, mejor 56 px o más. Hoy hay botones más chicos (ver sección 8).
-2. **Los atajos de teclado se mantienen** como aceleradores y **se muestran** en los botones (por ejemplo, «Cobrar · Espacio»). La lista completa está en la sección 6.
+2. **Los atajos de teclado se mantienen** como aceleradores, pero **no se muestran siempre** (decisión del Dueño, 2026-12-12: hacen ruido). Al mantener `Alt` o tocar el botón «Teclas» aparecen sobre cada botón y en un panel flotante con las que no tienen botón; `H` abre la ayuda completa. La lista está en la sección 6.
 3. **Modos de teclado de la caja**, y tienen que verse siempre:
    - **Escaneo** (por defecto): el campo de código acepta números; las letras son comandos (`A` buscar, `W` cliente…).
    - **Búsqueda**: las letras escriben en el buscador; `Esc` vuelve a Escaneo.
