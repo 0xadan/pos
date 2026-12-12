@@ -47,3 +47,6 @@ pruebas.
 - **datos + seguridad + dinero:** 0 bloqueantes, 0 importantes. Cerrados D1 (0032 nueva, 0031 intacta), P2/S3, S1, F7, F2, F1, P1. Menores: mismo `OR` de `nota_credito.go`; auditoría de un cambio sin efecto si otro dispositivo ganó; falta test «desactivar con rubro dado de baja».
 - **caja:** 0 bloqueantes. Cerrados C1 (Pausar/Reanudar usan el rubro guardado), C2, M1, F4, tope en pantalla. **IMPORTANTE C3 parcial:** si la NC falla por algo que no es el PIN, el modal se cierra y el error queda en un aviso `sticky top-2` arriba de la tabla (visible con scroll), no dentro del modal. Menores: `ModalPIN` muestra `error || aviso` (tras PIN malo se pierde el «NC por $X»); si falla `GET /api/configuracion` «Facturar» queda deshabilitado sin reintento; checkbox `size-5` compensado por `min-h-11`.
 - **Abiertos de ronda 1 fuera del diff (menores, sin cambio):** S2, S4, S5, S6, F5, F8, F9, P3, P6/F6.
+
+## Decisión sobre C3 (Dueño delegado, 2026-12-12)
+APROBADO opción (a): C3 pasa a MENOR. El aviso es `sticky` con `role="alert"`, persiste hasta la próxima acción y el modal ya está cerrado cuando aparece; RN-21 intacta. Anotado en `docs/ideas.md` (error dentro del modal y e2e de `error-accion-cobro`). El Dueño real puede revertirlo.
