@@ -33,12 +33,14 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("GET /api/fiscal/cuits/{cuit}/rubros", m.leerRubros)
 		mux.HandleFunc("PUT /api/fiscal/cuits/{cuit}/rubros", m.guardarRubros)
 		mux.HandleFunc("GET /api/fiscal/condiciones-iva", m.condicionesIVA)
+		mux.HandleFunc("GET /api/fiscal/comprobantes", m.listarComprobantes)
+		mux.HandleFunc("PUT /api/fiscal/comprobantes/{id}/entrega", m.registrarEntrega)
 	}
 }
 
 func estadoDe(codigo string) int {
 	switch codigo {
-	case dominio.CodigoDatosInvalidos, dominio.CodigoPINFormato, servicio.CodigoRubrosVacios:
+	case dominio.CodigoDatosInvalidos, dominio.ErrEntregaInvalida.Codigo, dominio.CodigoPINFormato, servicio.CodigoRubrosVacios:
 		return http.StatusBadRequest
 	case dominio.CodigoPINIncorrecto:
 		return http.StatusForbidden

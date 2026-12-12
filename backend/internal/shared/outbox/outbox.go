@@ -499,3 +499,17 @@ func Espera(intento int) time.Duration {
 	}
 	return min(EsperaBase<<(intento-1), EsperaMaxima)
 }
+
+// EstaProcesado dice si el evento ya terminó (PROCESADO). Lectura por clave primaria: false si no existe o está
+// PENDIENTE, EN_PROCESO o en ERROR. No cambia el contrato del outbox (RN-13, T-PC3-06).
+func EstaProcesado(ctx context.Context, q db.Ejecutor, id int64) (bool, error) {
+	var estado string
+	err := q.QueryRowContext(ctx, `SELECT estado FROM outbox WHERE id = ?`, id).Scan(&estado)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("outbox: leer estado del evento: %w", err)
+	}
+	return estado == procesado, nil
+}

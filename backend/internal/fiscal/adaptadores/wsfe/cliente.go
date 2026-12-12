@@ -28,23 +28,42 @@ const (
 	tachado      = "***"
 )
 
+// PlazoSolicitarCAE es el timeout de FECAESolicitar (T-PC3-06, RN-13, ADR 0043). La llamada a ARCA comparte worker
+// con la impresión: se acota por debajo de la espera del CAE del ticket (10 s). Al vencer, el comprobante queda
+// incierto y se resuelve con FECompConsultar antes de cualquier reintento (RN-10, ADR 0038/0039). Las demás
+// operaciones siguen con el timeout general.
+const PlazoSolicitarCAE = 8 * time.Second
+
 // Cliente habla con WSFEv1.
 type Cliente struct {
-	url     string
-	timeout time.Duration
-	http    *http.Client // uno solo por cliente: reusa conexiones; sin redirecciones
+	url        string
+	timeout    time.Duration
+	timeoutCAE time.Duration // solo FECAESolicitar; el menor entre este y timeout rige
+	http       *http.Client  // uno solo por cliente: reusa conexiones; sin redirecciones
 }
 
 var _ dominio.WSFE = (*Cliente)(nil)
 
 // NuevoCliente arma el cliente contra url.
 func NuevoCliente(url string) *Cliente {
-	return &Cliente{url: url, timeout: 30 * time.Second,
+	return &Cliente{url: url, timeout: 30 * time.Second, timeoutCAE: PlazoSolicitarCAE,
 		http: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }
 
 // ConTimeout cambia el timeout de todas las operaciones.
 func (c *Cliente) ConTimeout(d time.Duration) *Cliente { c.timeout = d; return c }
+
+// ConTimeoutCAE cambia el timeout de FECAESolicitar (por defecto PlazoSolicitarCAE). Rige el menor entre este y el
+// general.
+func (c *Cliente) ConTimeoutCAE(d time.Duration) *Cliente { c.timeoutCAE = d; return c }
+
+// plazo es el timeout de una operación: FECAESolicitar usa el acotado; las demás, el general.
+func (c *Cliente) plazo(op string) time.Duration {
+	if op == "FECAESolicitar" && c.timeoutCAE < c.timeout {
+		return c.timeoutCAE
+	}
+	return c.timeout
+}
 
 // --- transporte ---
 
@@ -55,7 +74,7 @@ type resultadoHTTP struct {
 
 // enviar hace UNA request. sinEnviar=true solo si no se llegó a abrir conexión (no salió ni un byte).
 func (c *Cliente) enviar(ctx context.Context, op, cuerpo string) (res resultadoHTTP, sinEnviar bool, err error) {
-	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	ctx, cancel := context.WithTimeout(ctx, c.plazo(op))
 	defer cancel()
 	conectado := false
 	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { conectado = true }})

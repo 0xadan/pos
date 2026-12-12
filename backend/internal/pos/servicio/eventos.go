@@ -16,6 +16,9 @@ const (
 const (
 	VentanaCajon  = 60 * time.Second
 	VentanaTicket = 120 * time.Second
+	// EsperaCAE es cuánto espera el ticket al CAE de la factura antes de salir con "Comprobante en trámite"
+	// (RN-13, ADR 0043). Siempre menor que VentanaTicket.
+	EsperaCAE = 10 * time.Second
 )
 
 // payloadFacturacionPedida es VentaFacturacionPedida (sin ventana): lo consume el módulo fiscal (ADR 0040).
@@ -45,4 +48,9 @@ type payloadTicket struct {
 	Reimpresion   bool      `json:"reimpresion"`
 	DesdeConsulta bool      `json:"desde_consulta,omitempty"` // pedida desde Alt+T
 	VenceEn       time.Time `json:"vence_en"`
+	// T-PC3-06: id del VentaFacturacionPedida de la venta, hasta cuándo espera el CAE y, en el botón "Imprimir
+	// factura", el comprobante que se imprime solo.
+	FacturacionEventoID int64      `json:"facturacion_evento_id,omitempty"`
+	EsperaCAEHasta      *time.Time `json:"espera_cae_hasta,omitempty"`
+	ComprobanteID       int64      `json:"comprobante_id,omitempty"`
 }

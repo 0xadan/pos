@@ -36,6 +36,9 @@ type DatosTicket struct {
 	VueltoCentavos dinero.Centavos
 	Cliente        *ClienteTicket // si hubo fiado
 	Reimpresion    bool           // RF-47
+	// ComprobanteEnTramite agrega la leyenda "Comprobante en trámite" cuando la venta tiene una factura sin CAE
+	// todavía (RN-13, T-PC3-06).
+	ComprobanteEnTramite bool
 }
 
 // ItemTicket es un ítem activo. El importe se imprime tal cual (RN-06).
@@ -130,6 +133,9 @@ func ComponerTicket(d DatosTicket, columnas int) ([]Linea, error) {
 		separadorLinea(n),
 		Linea{Texto: "Documento no válido como factura", Alineacion: AlinearCentro},
 	)
+	if d.ComprobanteEnTramite {
+		l = append(l, Linea{Texto: "Comprobante en trámite", Alineacion: AlinearCentro})
+	}
 	return l, nil
 }
 

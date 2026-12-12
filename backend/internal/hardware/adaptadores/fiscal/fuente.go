@@ -1,0 +1,188 @@
+// Package fiscal conecta hardware/servicio (FuenteFacturas y RegistroEntrega) con fiscal/servicio y el outbox, sin que
+// hardware conozca el módulo fiscal (T-PC3-06, RF-55, RN-13).
+package fiscal
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+
+	fiscaldominio "pos/backend/internal/fiscal/dominio"
+	fiscalservicio "pos/backend/internal/fiscal/servicio"
+	hwdominio "pos/backend/internal/hardware/dominio"
+	"pos/backend/internal/hardware/servicio"
+	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/outbox"
+)
+
+// Fuente implementa servicio.FuenteFacturas y servicio.RegistroEntrega.
+type Fuente struct {
+	base   *db.Base
+	svc    *fiscalservicio.Servicio
+	gancho func(etapa string) // solo pruebas: corre entre las lecturas del snapshot
+}
+
+// Etapas del gancho de pruebas de FacturasDeVenta.
+const (
+	EtapaTrasEvento = "tras_evento"
+	EtapaTrasLista  = "tras_lista"
+)
+
+// ConGancho fija un gancho que FacturasDeVenta llama tras leer el evento y tras leer la lista (para forzar un
+// intercalado en las pruebas). En producción no se usa.
+func (f *Fuente) ConGancho(g func(etapa string)) *Fuente { f.gancho = g; return f }
+
+func (f *Fuente) enGancho(etapa string) {
+	if f.gancho != nil {
+		f.gancho(etapa)
+	}
+}
+
+var (
+	_ servicio.FuenteFacturas  = (*Fuente)(nil)
+	_ servicio.RegistroEntrega = (*Fuente)(nil)
+)
+
+// Nuevo arma la fuente.
+func Nuevo(b *db.Base, svc *fiscalservicio.Servicio) *Fuente { return &Fuente{base: b, svc: svc} }
+
+// MarcarImpresos delega en fiscal: marca IMPRESO en la transacción que cierra el evento.
+func (f *Fuente) MarcarImpresos(ctx context.Context, tx db.Ejecutor, ids []int64, sobrescribir bool) error {
+	return f.svc.MarcarImpresos(ctx, tx, ids, sobrescribir)
+}
+
+// FacturasDeVenta devuelve el estado de la facturación de la venta y sus Facturas C con CAE, en orden de id.
+// facturacionEventoID 0 (reimpresión) cuenta como resuelta: no hay evento que esperar.
+func (f *Fuente) FacturasDeVenta(ctx context.Context, ventaID, facturacionEventoID int64) (servicio.FacturasVenta, error) {
+	var out servicio.FacturasVenta
+	var lista []fiscalservicio.ComprobanteVenta
+	var eventoConError bool
+	// Una sola lectura (mismo snapshot) y el evento antes que la lista: si el evento ya estaba PROCESADO, la lista
+	// seguro incluye lo que creó (si no, el ticket saldría sin factura dándola por resuelta).
+	err := f.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		if facturacionEventoID == 0 {
+			out.Resuelta = true
+		} else {
+			ok, err := outbox.EstaProcesado(ctx, q, facturacionEventoID)
+			if err != nil {
+				return err
+			}
+			out.Resuelta = ok
+			var e sql.NullString
+			err = q.QueryRowContext(ctx, `SELECT ultimo_error FROM outbox WHERE id = ?`, facturacionEventoID).Scan(&e)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return fmt.Errorf("hardware: leer el evento de facturación: %w", err)
+			}
+			eventoConError = e.Valid && e.String != ""
+		}
+		f.enGancho(EtapaTrasEvento)
+		var err error
+		if lista, err = f.svc.ComprobantesDeVentaEn(ctx, q, ventaID); err != nil {
+			return err
+		}
+		f.enGancho(EtapaTrasLista)
+		for _, c := range lista {
+			if c.Estado != fiscaldominio.PendienteCAE {
+				continue
+			}
+			// Fallas previas a reservar el número (TA, último autorizado, serie ocupada) quedan en el evento de
+			// emisión y no suben `intentos` del comprobante.
+			var n int
+			err := q.QueryRowContext(ctx, `SELECT count(*) FROM outbox WHERE evento = 'ComprobanteEmisionPedida'
+				AND json_extract(payload_json, '$.comprobante_id') = ?
+				AND (estado = 'ERROR' OR (estado != 'PROCESADO' AND (intentos > 0 OR ultimo_error IS NOT NULL)))`, c.ID).Scan(&n)
+			if err != nil {
+				return fmt.Errorf("hardware: leer el evento de emisión: %w", err)
+			}
+			if n > 0 {
+				eventoConError = true
+			}
+			// Serie ocupada: otro comprobante de la misma serie tiene número sin CAE e intentos > 0 (incierto o
+			// incidente). El outbox deja ese evento sin error (SeguirEn), así que se mira la serie, no el evento.
+			if err := q.QueryRowContext(ctx, `SELECT count(*) FROM comprobante_fiscal o JOIN comprobante_fiscal c
+				ON o.cuit = c.cuit AND o.punto_venta = c.punto_venta AND o.tipo_cbte = c.tipo_cbte AND o.id <> c.id
+				WHERE c.id = ? AND o.estado = 'PendienteCAE' AND o.numero IS NOT NULL AND o.cae IS NULL AND o.intentos > 0`,
+				c.ID).Scan(&n); err != nil {
+				return fmt.Errorf("hardware: leer la serie: %w", err)
+			}
+			if n > 0 {
+				eventoConError = true
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return out, err
+	}
+	out.ConError = eventoConError
+	var ticket int64
+	for _, c := range lista {
+		switch {
+		case c.Estado == fiscaldominio.PendienteCAE:
+			out.Pendientes++
+			if c.Intentos > 0 {
+				out.ConError = true
+			}
+		case c.TipoCbte == 11 && c.CAE != "":
+			if ticket == 0 {
+				if ticket, err = f.numeroTicket(ctx, ventaID); err != nil {
+					return out, err
+				}
+			}
+			fi, err := f.armar(ctx, c, ticket)
+			if err != nil {
+				return out, err
+			}
+			out.Facturas = append(out.Facturas, fi)
+		}
+	}
+	return out, nil
+}
+
+// Factura devuelve una Factura C con CAE; error si no existe, no tiene CAE o no es de una venta.
+func (f *Fuente) Factura(ctx context.Context, comprobanteID int64) (servicio.FacturaImprimible, error) {
+	c, err := f.svc.ComprobanteDe(ctx, comprobanteID)
+	if err != nil {
+		return servicio.FacturaImprimible{}, err
+	}
+	if c.TipoCbte != 11 || c.CAE == "" {
+		return servicio.FacturaImprimible{}, hwdominio.ErrFacturaSinCAE
+	}
+	if c.VentaID == 0 {
+		return servicio.FacturaImprimible{}, errors.New("hardware: la factura no es de una venta")
+	}
+	ticket, err := f.numeroTicket(ctx, c.VentaID)
+	if err != nil {
+		return servicio.FacturaImprimible{}, err
+	}
+	return f.armar(ctx, c, ticket)
+}
+
+func (f *Fuente) numeroTicket(ctx context.Context, ventaID int64) (int64, error) {
+	var n int64
+	err := f.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		return q.QueryRowContext(ctx, `SELECT numero_ticket FROM venta WHERE id = ?`, ventaID).Scan(&n)
+	})
+	if err != nil {
+		return 0, fmt.Errorf("hardware: leer el número de ticket de la venta %d: %w", ventaID, err)
+	}
+	return n, nil
+}
+
+func (f *Fuente) armar(ctx context.Context, c fiscalservicio.ComprobanteVenta, ticket int64) (servicio.FacturaImprimible, error) {
+	cond := c.CondicionIVAReceptor
+	if cond == 0 {
+		cond = 5
+	}
+	nombre, err := f.svc.NombreCondicionIVA(ctx, cond)
+	if err != nil {
+		return servicio.FacturaImprimible{}, err
+	}
+	return servicio.FacturaImprimible{ComprobanteID: c.ID, Datos: hwdominio.DatosFactura{
+		RazonSocial: c.RazonSocial, CUIT: c.CUIT, IIBB: c.IIBB, Domicilio: c.Domicilio, InicioActividades: c.InicioActividades,
+		PuntoVenta: c.PuntoVenta, Numero: c.Numero, FechaCbte: c.FechaCbte, DocTipo: c.DocTipo, DocNro: c.DocNro,
+		CondicionIVAID: cond, CondicionIVA: nombre, NumeroTicket: ticket, MontoCentavos: c.MontoCentavos,
+		CAE: c.CAE, CAEVto: c.CAEVto, URLQR: c.URLQR,
+	}}, nil
+}

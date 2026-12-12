@@ -37,3 +37,23 @@ func (m *manejador) reimprimirVenta(w http.ResponseWriter, r *http.Request) {
 	}
 	servidor.ResponderJSON(w, http.StatusAccepted, respuestaReimprimir{NumeroTicket: res.NumeroTicket})
 }
+
+// reimprimirComprobante pide imprimir solo una factura de la venta (botón "Imprimir factura" de Alt+T, RF-55).
+func (m *manejador) reimprimirComprobante(w http.ResponseWriter, r *http.Request) {
+	venta, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || venta <= 0 {
+		m.responderFallo(w, r, dominio.DatosInvalidos("Esa venta no es válida."))
+		return
+	}
+	cid, err := strconv.ParseInt(r.PathValue("cid"), 10, 64)
+	if err != nil || cid <= 0 {
+		m.responderFallo(w, r, dominio.DatosInvalidos("Esa factura no es válida."))
+		return
+	}
+	res, err := m.svc.ReimprimirComprobante(r.Context(), venta, cid)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusAccepted, respuestaReimprimir{NumeroTicket: res.NumeroTicket})
+}

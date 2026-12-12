@@ -18,6 +18,9 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 
 - **Cierre de PC-2:** lo aprobó el Dueño delegado; falta tu OK. Pendiente tuyo para la validación final: ver `docs/tareas/CIERRE-PC-2.md`.
 
+- **T-PC3-06 — [Persona] recomendado antes de producción:** con `POS_IMPRESORA` real, vender con transferencia y cliente identificado, imprimir la factura en la TM-T20II y escanearla con el celular. Tiene que llevar a la página de ARCA. Si el símbolo no entra, la impresora lo omite sin error.
+- **T-PC3-06 — propuesta tuya para la factura del cobro de cuenta (`Alt+W`, CP-47):** hoy no sale factura y no tiene tarea. Hace falta decidir si debe salir, con qué concepto y a nombre de quién. Después se arma la propuesta en `docs/propuestas/`.
+
 ## Decisiones del Dueño real (2026-12-11)
 - Aprobadas y aplicadas al maestro (v3.5): propuestas 0029 y 0030.
 - `Alt+W` sin identificar al receptor: **se hace tarea** → T-PC3-12 en el plan (corre justo después de T-PC3-05).
@@ -83,7 +86,25 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 - Nota: `Límite` del archivo es T-PC3-10 y manda sobre el T-PC3-11 del lanzador (paso 0.2). No correr e2e mientras haya servidores ajenos en 7171/7272.
 
 ## Iteración en curso
-- Ninguna. T-PC3-12 cerrada y mergeada. Sigue T-PC3-06 (primera no tildada del plan; límite T-PC3-09). Antes, correr `make test-e2e` completo en `main` (no se corrió entero tras ajustar `facturacion.spec.ts`).
+- T-PC3-06 en rama `tarea/T-PC3-06`, F1 hecha; consulta al Dueño delegado hecha; sigue F2 (plan). Ver `docs/tareas/T-PC3-06/ESTADO.md`.
+
+## Para revisar: T-PC3-06 (riesgo alto)
+- **`url_qr` con el documento del receptor (decisión 1 del Dueño):** el enlace del QR lleva el documento del cliente en base64 (formato ARCA) y viaja dentro del texto del WhatsApp. Alternativa: sacar el enlace del texto (ADR 0043, consecuencias).
+- **Timeout de ARCA (decisión del Dueño, 2026-12-11):** `FECAESolicitar` corta a los 8 s, por debajo de la espera del CAE de 10 s, porque ARCA y la impresión comparten worker. `Emitir` completo, a 9 s. Vencido con número guardado = incierto, y el próximo intento consulta `FECompConsultar` antes de reenviar. El TA de WSAA corre en segundo plano: si llega tarde, se guarda y lo usa el próximo `Emitir`; con WSAA caído, la serie puede quedar tomada hasta 15 s (ADR 0043).
+- **Plazo por `Emitir`, no por venta:** con dos pagos digitales, las emisiones van en serie y el ticket puede salir unos 17 s después. Dentro de la ventana de 120 s de RN-13 (ADR 0043).
+- **Concepto "Según ticket Nº N":** a ver con el contador (ADR 0043, decisión 9).
+- **11.1 pide domicilio, Ingresos Brutos e inicio de actividades:** si faltan en `comercio.json`, se omite la línea y la factura sale igual. Confirmar con el contador que alcanza.
+- **Factura del cobro de cuenta `Alt+W` (CP-47): hueco sin tarea.** No se imprime ni se envía. Necesita tu propuesta (ver "Para el Dueño").
+- **QR sin escanear en papel real:** la prueba en la TM-T20II está pendiente; el [Persona] de "Para el Dueño" es recomendado antes de producción.
+- **Vitest sin DOM:** el clic de «Reintentar» solo lo cubre el e2e (`consultar-ventas-factura.spec.ts`). Probarlo en Vitest necesita jsdom o happy-dom, que es una dependencia nueva y requiere tu decisión.
+- **Menores abiertos de las revisiones (no bloquean):**
+  - El texto «Entregada: —» sigue cuando no hay entrega (revisión de caja r2, menor 3).
+  - Índice de `outbox` por `evento` para la consulta de emisiones (datos r2, menor 1): hoy son milisegundos; si crece, una migración hacia adelante.
+  - Prueba del caso de cola sin política (pagos r2, menor 2).
+  - Caso de `ConError` con `intentos = 0` y `ultimo_error` (pruebas 6).
+  - Un comprobante que no es `PendienteCAE` se saltea con `continue` (pruebas 7, equivalente en la práctica).
+  - Red que vence antes de salir el pedido: queda incierto con un `FECompConsultar` de más (fiscal r2, menor 2). Sin cambio, comentado en el código.
+- Detalle en `docs/tareas/T-PC3-06/ESTADO.md` y `docs/tareas/T-PC3-06/04-revision*.md`.
 
 ## Resumen
 - (se completa al terminar el loop)

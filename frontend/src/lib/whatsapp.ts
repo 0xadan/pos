@@ -82,3 +82,40 @@ export function urlWhatsAppPago(
   const texto = `Hola ${nombre.trim()}, registramos tu pago de ${pagoTxt}. Tu saldo actual es ${saldoTxt}.`
   return urlWhatsApp(telefono, texto)
 }
+
+export interface DatosFacturaWhatsApp {
+  tipo: string
+  puntoVenta: number
+  numero: number
+  /** AAAA-MM-DD */
+  fechaCbte: string
+  montoCentavos: number
+  cae: string
+  /** AAAA-MM-DD */
+  caeVto: string
+  razonSocial: string
+  urlQr: string
+}
+
+function rellenar(n: number, largo: number): string {
+  return String(n).padStart(largo, '0')
+}
+
+function fechaLatina(iso: string): string {
+  const [a, m, d] = iso.slice(0, 10).split('-')
+  return `${d}/${m}/${a}`
+}
+
+/**
+ * Enlace wa.me de una factura con CAE (RF-55). Null sin teléfono válido: nunca se arma
+ * `wa.me/?text=`. Solo abre el chat con el texto listo; no se envía solo (S9).
+ */
+export function urlWhatsAppFactura(telefono: string | null | undefined, d: DatosFacturaWhatsApp): string | null {
+  exigirEnteroSeguro(d.montoCentavos, 'montoCentavos')
+  if (d.montoCentavos <= 0) return null
+  const texto =
+    `Hola, te enviamos tu ${d.tipo} ${rellenar(d.puntoVenta, 5)}-${rellenar(d.numero, 8)} del ${fechaLatina(d.fechaCbte)} ` +
+    `por ${formatearPantalla(d.montoCentavos)} de ${d.razonSocial.trim()}. ` +
+    `CAE ${d.cae} (vence ${fechaLatina(d.caeVto)}). Verificala acá: ${d.urlQr}`
+  return urlWhatsApp(telefono, texto)
+}

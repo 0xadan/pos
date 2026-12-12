@@ -140,7 +140,12 @@ func (c *ClienteWSFE) CondicionesIVAReceptor(ctx context.Context, cuit, clase st
 func (p *ProveedorTA) InvalidarTA(ctx context.Context, cuit string) (bool, error) {
 	m := p.candado(cuit)
 	m.Lock()
-	defer m.Unlock()
+	retenido := false
+	defer func() {
+		if !retenido {
+			m.Unlock()
+		}
+	}()
 	var cred dominio.Credencial
 	var vence = p.reloj.Ahora()
 	if err := p.base.EnLectura(ctx, func(q db.Ejecutor) error {
@@ -169,7 +174,7 @@ func (p *ProveedorTA) InvalidarTA(ctx context.Context, cuit string) (bool, error
 	if !vence.IsZero() && !vence.After(p.reloj.Ahora()) {
 		return false, dominio.ErrCertificadoGuardadoVencido
 	}
-	if _, err := p.renovar(ctx, cuit, dominio.ServicioWSFE, cred); err != nil {
+	if _, err := p.renovar(ctx, m, &retenido, cuit, dominio.ServicioWSFE, cred); err != nil {
 		return false, err
 	}
 	return true, nil

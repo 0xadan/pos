@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"pos/backend/internal/hardware/dominio"
+	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/outbox"
 	"pos/backend/internal/shared/reloj"
 )
@@ -40,11 +41,14 @@ type Dependencias struct {
 	Fuente    FuenteTicket
 	// FuenteCaja da los datos de los impresos de caja (T-PC1-18).
 	FuenteCaja FuenteCaja
-	Avisador   Avisador
-	Comercio   dominio.Comercio
-	Config     dominio.ConfigImpresora
-	Reloj      reloj.Reloj
-	Log        *slog.Logger
+	// Facturas y Entrega son opcionales (T-PC3-06): con nil el ticket sale como en PC-1, sin espera ni facturas.
+	Facturas FuenteFacturas
+	Entrega  RegistroEntrega
+	Avisador Avisador
+	Comercio dominio.Comercio
+	Config   dominio.ConfigImpresora
+	Reloj    reloj.Reloj
+	Log      *slog.Logger
 }
 
 func (d Dependencias) validar() error {
@@ -168,6 +172,24 @@ type pedido struct {
 	MovimientoTipo string     `json:"movimiento_tipo"`
 	TurnoID        int64      `json:"turno_id"`
 	Hasta          *time.Time `json:"hasta"`
+	// T-PC3-06: espera del CAE y solo-factura.
+	FacturacionEventoID int64      `json:"facturacion_evento_id"`
+	EsperaCAEHasta      *time.Time `json:"espera_cae_hasta"`
+	ComprobanteID       int64      `json:"comprobante_id"`
+}
+
+// esperaCAEPaso es cada cuánto se vuelve a mirar si llegó el CAE mientras el ticket espera (RN-13, ADR 0043).
+const esperaCAEPaso = 2 * time.Second
+
+// errEsperarCAE: el ticket espera al CAE; no es un error ni gasta intentos.
+var errEsperarCAE = errors.New("hardware: esperando el CAE")
+
+// marcaEntrega es lo que hay que marcar IMPRESO cuando cierra el evento. Se recuerda por id de evento para que, si
+// el cierre falló y el evento vuelve, no se reimprima pero se devuelva el mismo Aplicar.
+type marcaEntrega struct {
+	ids          []int64
+	sobrescribir bool
+	vence        time.Time
 }
 
 // estado recuerda, por id de evento, lo resuelto (enviado o descartado) y lo
@@ -177,10 +199,15 @@ type estado struct {
 	mu        sync.Mutex
 	resueltos map[int64]time.Time
 	fallaron  map[int64]time.Time
+	marcas    map[int64]marcaEntrega
+	vistos    map[int64]visto
 }
 
+// visto recuerda cuándo se vio por primera vez un ticket que espera el CAE.
+type visto struct{ primera, vence time.Time }
+
 func nuevoEstado() *estado {
-	return &estado{resueltos: map[int64]time.Time{}, fallaron: map[int64]time.Time{}}
+	return &estado{resueltos: map[int64]time.Time{}, fallaron: map[int64]time.Time{}, marcas: map[int64]marcaEntrega{}, vistos: map[int64]visto{}}
 }
 
 func (e *estado) podar(ahora time.Time) {
@@ -192,6 +219,16 @@ func (e *estado) podar(ahora time.Time) {
 	for id, vence := range e.fallaron {
 		if ahora.After(vence) {
 			delete(e.fallaron, id)
+		}
+	}
+	for id, m := range e.marcas {
+		if ahora.After(m.vence) {
+			delete(e.marcas, id)
+		}
+	}
+	for id, v := range e.vistos {
+		if ahora.After(v.vence) {
+			delete(e.vistos, id)
 		}
 	}
 }
@@ -234,7 +271,7 @@ func (h *manejador) Manejar(ctx context.Context, ev outbox.Evento) (outbox.Resul
 
 	if _, ok := h.estado.resueltos[ev.ID]; ok {
 		log.Info("pedido de impresora ya resuelto: no se repite")
-		return outbox.Resultado{}, nil
+		return h.aplicarMarca(ev.ID), nil
 	}
 	if !ahora.Before(vence) {
 		log.Warn("pedido de impresora vencido: se descarta sin enviar", "vence_en", vence)
@@ -242,7 +279,10 @@ func (h *manejador) Manejar(ctx context.Context, ev outbox.Evento) (outbox.Resul
 		return outbox.Resultado{}, nil
 	}
 
-	datos, err := h.bytes(ctx, p)
+	datos, marca, err := h.bytes(ctx, p, ev.ID, ahora, vence)
+	if errors.Is(err, errEsperarCAE) {
+		return outbox.Resultado{SeguirEn: esperaCAEPaso}, nil
+	}
 	if err != nil {
 		var permanente errPermanente
 		if errors.As(err, &permanente) {
@@ -257,11 +297,15 @@ func (h *manejador) Manejar(ctx context.Context, ev outbox.Evento) (outbox.Resul
 	err = h.m.d.Impresora.Enviar(ctx, datos)
 	if err == nil {
 		h.estado.resueltos[ev.ID] = vence
+		if len(marca.ids) > 0 {
+			marca.vence = vence
+			h.estado.marcas[ev.ID] = marca
+		}
 		if _, fallo := h.estado.fallaron[ev.ID]; fallo {
 			delete(h.estado.fallaron, ev.ID)
 			h.avisar(AvisoOK, p)
 		}
-		return outbox.Resultado{}, nil
+		return h.aplicarMarca(ev.ID), nil
 	}
 	if h.objeto == ObjetoCajon && (!errors.Is(err, ErrNoEnviado) || errors.Is(err, ErrIncierto)) {
 		// Un pulso que pudo haber salido no se repite: abriría el cajón dos veces.
@@ -279,25 +323,113 @@ type errPermanente struct{ err error }
 func (e errPermanente) Error() string { return e.err.Error() }
 func (e errPermanente) Unwrap() error { return e.err }
 
-func (h *manejador) bytes(ctx context.Context, p pedido) ([]byte, error) {
+// aplicarMarca devuelve el Aplicar que marca IMPRESO (vacío si no hay nada que marcar o no hay registro).
+func (h *manejador) aplicarMarca(id int64) outbox.Resultado {
+	m, ok := h.estado.marcas[id]
+	if !ok || h.m.d.Entrega == nil {
+		return outbox.Resultado{}
+	}
+	entrega := h.m.d.Entrega
+	return outbox.Resultado{Aplicar: func(ctx context.Context, tx db.Ejecutor) error {
+		return entrega.MarcarImpresos(ctx, tx, m.ids, m.sobrescribir)
+	}}
+}
+
+// bytes arma lo que sale a la impresora. Para el ticket de venta devuelve además las facturas que hay que marcar
+// IMPRESO si el envío sale bien; o errEsperarCAE si todavía conviene esperar la autorización.
+func (h *manejador) bytes(ctx context.Context, p pedido, id int64, ahora, vence time.Time) ([]byte, marcaEntrega, error) {
 	comercio, columnas, pulso := h.m.vigente()
 	if h.objeto == ObjetoCajon {
-		return pulso, nil
+		return pulso, marcaEntrega{}, nil
 	}
 	if h.objeto == ObjetoCaja {
-		return h.bytesCaja(ctx, p, comercio, columnas)
+		b, err := h.bytesCaja(ctx, p, comercio, columnas)
+		return b, marcaEntrega{}, err
+	}
+	if p.ComprobanteID != 0 && h.m.d.Facturas != nil {
+		return h.bytesSoloFactura(ctx, p, comercio, columnas)
+	}
+	var fv FacturasVenta
+	if h.m.d.Facturas != nil {
+		evID := p.FacturacionEventoID
+		if p.Reimpresion {
+			evID = 0 // no hay evento que esperar
+		}
+		var err error
+		if fv, err = h.m.d.Facturas.FacturasDeVenta(ctx, p.VentaID, evID); err != nil {
+			return nil, marcaEntrega{}, fmt.Errorf("leer las facturas de la venta %d: %w", p.VentaID, err)
+		}
+		if !p.Reimpresion && p.FacturacionEventoID != 0 && sinResolver(fv) && !fv.ConError && ahora.Before(h.limiteEspera(p, id, ahora, vence)) {
+			return nil, marcaEntrega{}, errEsperarCAE
+		}
 	}
 	d, err := h.m.d.Fuente.DatosTicket(ctx, p.VentaID)
 	if err != nil {
-		return nil, fmt.Errorf("leer el ticket %d: %w", p.NumeroTicket, err)
+		return nil, marcaEntrega{}, fmt.Errorf("leer el ticket %d: %w", p.NumeroTicket, err)
 	}
 	d.Comercio = comercio
 	d.Reimpresion = p.Reimpresion
+	d.ComprobanteEnTramite = h.m.d.Facturas != nil && sinResolver(fv)
 	b, err := dominio.ImpresoTicket(d, columnas)
 	if err != nil {
-		return nil, errPermanente{fmt.Errorf("armar el ticket %d: %w", p.NumeroTicket, err)}
+		return nil, marcaEntrega{}, errPermanente{fmt.Errorf("armar el ticket %d: %w", p.NumeroTicket, err)}
 	}
-	return b, nil
+	var marca marcaEntrega
+	for _, f := range fv.Facturas {
+		f.Datos.Comercio = comercio
+		fb, err := dominio.ImpresoFactura(f.Datos, columnas)
+		if err != nil {
+			return nil, marcaEntrega{}, errPermanente{fmt.Errorf("armar la factura %d: %w", f.ComprobanteID, err)}
+		}
+		b = append(b, fb...)
+		marca.ids = append(marca.ids, f.ComprobanteID)
+	}
+	return b, marca, nil
+}
+
+// sinResolver: la venta tiene facturación sin terminar o comprobantes sin CAE (leyenda "Comprobante en trámite").
+func sinResolver(fv FacturasVenta) bool { return !fv.Resuelta || fv.Pendientes > 0 }
+
+// maxEsperaCAE es el tope de espera del CAE contado desde que este manejador ve el evento por primera vez (el mismo
+// valor que pos/servicio.EsperaCAE): defensa por si el payload trae una espera absurda (RN-13, ADR 0043).
+const maxEsperaCAE = 10 * time.Second
+
+// limiteEspera es hasta cuándo espera el ticket al CAE: espera_cae_hasta, nunca más allá de la ventana de 120 s ni de
+// maxEsperaCAE desde la primera vez que se vio el evento.
+func (h *manejador) limiteEspera(p pedido, id int64, ahora, vence time.Time) time.Time {
+	if p.EsperaCAEHasta == nil || p.EsperaCAEHasta.IsZero() {
+		return time.Time{}
+	}
+	limite := p.EsperaCAEHasta.UTC()
+	if vence.Before(limite) {
+		limite = vence
+	}
+	v, ok := h.estado.vistos[id]
+	if !ok {
+		v = visto{primera: ahora, vence: vence}
+		h.estado.vistos[id] = v
+	}
+	if tope := v.primera.Add(maxEsperaCAE); tope.Before(limite) {
+		limite = tope
+	}
+	return limite
+}
+
+// bytesSoloFactura imprime únicamente la factura del botón "Imprimir factura" y sobrescribe la entrega.
+func (h *manejador) bytesSoloFactura(ctx context.Context, p pedido, comercio dominio.Comercio, cols int) ([]byte, marcaEntrega, error) {
+	f, err := h.m.d.Facturas.Factura(ctx, p.ComprobanteID)
+	if errors.Is(err, dominio.ErrFacturaSinCAE) { // sin CAE no hay factura que imprimir: no se reintenta
+		return nil, marcaEntrega{}, errPermanente{fmt.Errorf("la factura %d no tiene CAE: %w", p.ComprobanteID, err)}
+	}
+	if err != nil {
+		return nil, marcaEntrega{}, fmt.Errorf("leer la factura %d: %w", p.ComprobanteID, err)
+	}
+	f.Datos.Comercio = comercio
+	b, err := dominio.ImpresoFactura(f.Datos, cols)
+	if err != nil {
+		return nil, marcaEntrega{}, errPermanente{fmt.Errorf("armar la factura %d: %w", p.ComprobanteID, err)}
+	}
+	return b, marcaEntrega{ids: []int64{f.ComprobanteID}, sobrescribir: true}, nil
 }
 
 // bytesCaja arma el ticket interno o el cierre con la fuente de caja; el

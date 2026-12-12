@@ -26,7 +26,14 @@ type Linea struct {
 	// EAN-8 (solo dígitos) sin texto; si es inválido, la línea no emite nada.
 	// RF-15.
 	Barras string
+	// QR, si no está vacío, hace de la línea un QR nativo (GS ( k: modelo 2, módulo 5, corrección M), sin texto ni
+	// LF. Solo ASCII imprimible y hasta MaxQR bytes; si no, la línea no emite nada. RF-55, 11.1.
+	QR string
 }
+
+// MaxQR es el largo máximo del dato de un QR (bytes). Con módulo 5 y corrección M, 700 bytes entran en la versión
+// que la TM-T20II imprime en 80 mm.
+const MaxQR = 700
 
 const (
 	esc = 0x1B
@@ -51,6 +58,17 @@ func CodificarLineas(lineas []Linea) []byte {
 	var negrita bool
 	var tamano byte
 	for _, l := range lineas {
+		if l.QR != "" {
+			if !qrValido(l.QR) {
+				continue
+			}
+			if l.Alineacion != alin {
+				out = append(out, esc, 'a', byte(l.Alineacion))
+				alin = l.Alineacion
+			}
+			out = append(out, codificarQR(l.QR)...)
+			continue
+		}
 		if l.Barras != "" {
 			m, ok := tipoBarras(l.Barras)
 			if !ok {
@@ -80,6 +98,30 @@ func CodificarLineas(lineas []Linea) []byte {
 		out = append(out, lf)
 	}
 	return append(out, gs, 'V', 66, 0)
+}
+
+// qrValido: solo ASCII imprimible (nada que inyecte comandos) y de largo acotado.
+func qrValido(s string) bool {
+	if len(s) > MaxQR {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < 0x20 || s[i] > 0x7E {
+			return false
+		}
+	}
+	return true
+}
+
+// codificarQR arma la secuencia GS ( k: modelo 2, módulo 5, nivel M (0x31), guardar el dato e imprimirlo.
+func codificarQR(dato string) []byte {
+	n := len(dato) + 3
+	out := []byte{gs, '(', 'k', 4, 0, 0x31, 0x41, 0x32, 0,
+		gs, '(', 'k', 3, 0, 0x31, 0x43, 5,
+		gs, '(', 'k', 3, 0, 0x31, 0x45, 0x31,
+		gs, '(', 'k', byte(n & 0xFF), byte(n >> 8), 0x31, 0x50, 0x30}
+	out = append(out, dato...)
+	return append(out, gs, '(', 'k', 3, 0, 0x31, 0x51, 0x30)
 }
 
 // Código de barras de la etiqueta: alto 80 puntos (10 mm), módulo 3 y números

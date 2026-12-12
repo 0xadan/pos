@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"pos/backend/internal/hardware/dominio"
+	"pos/backend/internal/shared/db"
 )
 
 // Errores de la impresora (ADR 0018). El adaptador real los envuelve junto con
@@ -28,6 +29,36 @@ type Impresora interface {
 // ni marca de reimpresión: los completa el manejador).
 type FuenteTicket interface {
 	DatosTicket(ctx context.Context, ventaID int64) (dominio.DatosTicket, error)
+}
+
+// FacturaImprimible es una Factura C con CAE lista para imprimir. Datos va sin Comercio: lo completa el manejador.
+type FacturaImprimible struct {
+	ComprobanteID int64
+	Datos         dominio.DatosFactura
+}
+
+// FacturasVenta es el estado de la facturación de una venta y sus facturas con CAE (T-PC3-06, RF-55, RN-13).
+type FacturasVenta struct {
+	// Resuelta: el evento de facturación de la venta ya terminó (con o sin comprobantes).
+	Resuelta bool
+	// Pendientes: comprobantes de la venta en PendienteCAE.
+	Pendientes int
+	// ConError: el evento de facturación ya falló o quedó incierto, o la serie está bloqueada: no vale esperar.
+	ConError bool
+	// Facturas: solo las que tienen CAE, en orden de id.
+	Facturas []FacturaImprimible
+}
+
+// FuenteFacturas da las facturas de una venta. facturacionEventoID 0 = no hay evento que esperar (reimpresión).
+type FuenteFacturas interface {
+	FacturasDeVenta(ctx context.Context, ventaID, facturacionEventoID int64) (FacturasVenta, error)
+	Factura(ctx context.Context, comprobanteID int64) (FacturaImprimible, error)
+}
+
+// RegistroEntrega marca IMPRESO en los comprobantes, dentro de la transacción que cierra el evento.
+// sobrescribir=false (impresión automática y P) no pisa DIGITAL ni RECHAZADO; true es el botón "Imprimir factura".
+type RegistroEntrega interface {
+	MarcarImpresos(ctx context.Context, tx db.Ejecutor, ids []int64, sobrescribir bool) error
 }
 
 // FuenteCaja da los datos de los impresos de caja: ticket interno de un

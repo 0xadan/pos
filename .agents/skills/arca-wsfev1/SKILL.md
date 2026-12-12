@@ -39,9 +39,10 @@ Una cola por **CUIT + Punto de Venta**, procesada de a un comprobante (la numera
 - Validaciones con el cliente presente **al abrir el cobro** (`CUIT_RUBRO`, DNI desde el tope **igual o superior**, condición IVA). El worker solo verifica.
 
 ## QR de ARCA (en la factura impresa)
-`https://www.afip.gob.ar/fe/qr/?p=` + base64 de un JSON `{ver, fecha, cuit, ptoVta, tipoCmp, nroCmp, importe, moneda, ctz, tipoDocRec, nroDocRec, tipoCodAut:"E", codAut}`. Verificar formato vigente.
+`https://www.afip.gob.ar/fe/qr/?p=` + base64 de un JSON `{ver, fecha, cuit, ptoVta, tipoCmp, nroCmp, importe, moneda, ctz, tipoDocRec, nroDocRec, tipoCodAut:"E", codAut}`. Implementado en `fiscal/dominio/qr.go` (T-PC3-06, ADR 0043): `ver`, `cuit`, `nroCmp`, `codAut` van como número; `importe` > 0 y CAE distinto de "0", o no hay QR. Verificar el formato vigente contra ARCA en T-PC3-10.
 
 ## Contingencia y topes
+- Plazos (ADR 0043): `FECAESolicitar` corta a los 8 s y `Emitir` completo a los 9 s (incluye el TA de WSAA). Vencido con número guardado = incierto; se consulta `FECompConsultar` antes de reintentar. Nunca reenviar a ciegas.
 - `PendienteCAE` → alerta a las 24 h; ARCA no acepta comprobantes con más de 5 días corridos (RN-19).
 - Tope anual: Facturas − NC de los últimos 12 meses por CUIT; topes por categoría con vigencia; alertas 80/95%; proyección; recordatorio en enero y julio. Nunca cambia de CUIT solo.
 

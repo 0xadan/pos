@@ -4,9 +4,10 @@
   // PIN del Dueño (Alt+T; RF-33, RN-08, RN-15, RN-21, RN-22, HU-17, CP-41).
   // Filtra por período y reimprime con el botón o P sobre la fila (RF-47).
   // Modo MODAL 'ignorar'; blindado contra ráfagas del lector con esDeRafaga.
-  import { onMount } from 'svelte'
+  import { onDestroy, onMount } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
+  import { crearClienteComprobantes, type ComprobanteVenta } from '../lib/comprobantesApi'
   import {
     crearClienteDevoluciones,
     textoEstadoVenta,
@@ -22,9 +23,11 @@
     parsearCentavos,
   } from '../lib/dinero'
   import { hoyLocal, periodoCompleto } from '../lib/fecha'
+  import { crearVigencia } from '../lib/vigencia'
   import { api } from '../stores/sesion.svelte'
   import { esDeRafaga } from '../teclado/lectorDom'
   import { idDeEvento } from '../teclado/mapa'
+  import ComprobantesVenta from './ComprobantesVenta.svelte'
   import FiltroPeriodo from './FiltroPeriodo.svelte'
 
   let {
@@ -40,6 +43,7 @@
   } = $props()
 
   const devolucionesApi = crearClienteDevoluciones(api)
+  const comprobantesApi = crearClienteComprobantes(api)
   const TOPE = 200
   const audio = crearAudioWeb()
 
@@ -65,6 +69,13 @@
   let ventas = $state<VentaResumen[]>([])
   let ventaSeleccionadaId = $state<number | null>(null)
   let detalle = $state<DetalleVenta | null>(null)
+  let comprobantes = $state<ComprobanteVenta[]>([])
+  let telefono = $state('')
+  let errorFacturas = $state(false)
+  let registrandoEntrega = $state(false)
+  const vigenciaVenta = crearVigencia()
+  let temporizadorFacturas: ReturnType<typeof setTimeout> | null = null
+  let pidiendoFactura = $state(false)
 
   let cargandoLista = $state(true)
   let cargandoDetalle = $state(false)
@@ -95,6 +106,7 @@
     tramosTexto: Record<string, string>
     motivo: string
     pin: string
+    telefono: string
     error: string | null
   }
 
@@ -109,6 +121,7 @@
       tramosTexto: { ...tramosTexto },
       motivo,
       pin,
+      telefono,
       error,
     }
   }
@@ -119,6 +132,7 @@
     tramosTexto = { ...s.tramosTexto }
     motivo = s.motivo
     pin = s.pin
+    telefono = s.telefono
     error = s.error
     enRafaga = false
     previoALaRafaga = null
@@ -253,21 +267,94 @@
     pin = ''
   }
 
+  async function cargarComprobantes(ventaId: number, token: number = vigenciaVenta.nueva()): Promise<void> {
+    errorFacturas = false
+    try {
+      const lista = await comprobantesApi.listar(ventaId)
+      if (!vigenciaVenta.esVigente(token)) return
+      comprobantes = lista
+    } catch {
+      if (!vigenciaVenta.esVigente(token)) return
+      comprobantes = []
+      errorFacturas = true
+    }
+  }
+
+  function limpiarTemporizadorFacturas(): void {
+    if (temporizadorFacturas !== null) clearTimeout(temporizadorFacturas)
+    temporizadorFacturas = null
+  }
+
+  onDestroy(() => {
+    limpiarTemporizadorFacturas()
+    vigenciaVenta.invalidar()
+  })
+
+  // Imprimir y "No la quiere" son acciones explícitas del cajero (RF-55, ADR 0028).
+  async function imprimirFactura(cid: number): Promise<void> {
+    if (!detalle || pidiendoFactura || registrandoEntrega || enviando) return
+    pidiendoFactura = true
+    error = null
+    mensajeExito = null
+    try {
+      const r = await comprobantesApi.imprimir(detalle.venta.id, cid)
+      mensajeExito = `Factura del ticket Nº ${r.numeroTicket} enviada a imprimir.`
+      const ventaId = detalle.venta.id
+      limpiarTemporizadorFacturas()
+      temporizadorFacturas = setTimeout(() => {
+        temporizadorFacturas = null
+        if (detalle && detalle.venta.id === ventaId) void cargarComprobantes(ventaId)
+      }, 1500)
+    } catch (e) {
+      audio.error()
+      error = mensajeError(e)
+    } finally {
+      pidiendoFactura = false
+    }
+  }
+
+  async function registrarEntrega(cid: number, entrega: 'DIGITAL' | 'RECHAZADO'): Promise<void> {
+    if (!detalle || registrandoEntrega || enviando) return
+    const ventaId = detalle.venta.id
+    registrandoEntrega = true
+    error = null
+    try {
+      await comprobantesApi.registrarEntrega(cid, entrega)
+      if (detalle && detalle.venta.id === ventaId) await cargarComprobantes(ventaId)
+    } catch (e) {
+      audio.error()
+      error = mensajeError(e)
+    } finally {
+      registrandoEntrega = false
+    }
+  }
+
   async function seleccionarVenta(id: number): Promise<void> {
-    if (enviando) return
+    // Con una impresión o una entrega en vuelo no se cambia de venta: el aviso no puede caer sobre otra.
+    if (enviando || pidiendoFactura || registrandoEntrega) return
     ventaSeleccionadaId = id
+    const token = vigenciaVenta.nueva()
+    limpiarTemporizadorFacturas()
+    comprobantes = []
+    telefono = ''
+    errorFacturas = false
+    detalle = null
     cargandoDetalle = true
     error = null
     mensajeExito = null
     try {
       const det = await devolucionesApi.detalleVenta(id)
+      if (!vigenciaVenta.esVigente(token)) return
       detalle = det
       reiniciarFormularioDevolucion(det)
+      telefono = det.venta.cliente?.telefono ?? ''
+      await cargarComprobantes(id, token)
     } catch (e) {
+      if (!vigenciaVenta.esVigente(token)) return
       audio.error()
       error = mensajeError(e)
     } finally {
-      cargandoDetalle = false
+      if (vigenciaVenta.esVigente(token)) cargandoDetalle = false
     }
   }
 
@@ -576,6 +663,37 @@
                 </dd>
               </div>
             </dl>
+
+            {#if comprobantes.length > 0 || errorFacturas}
+              <div class="space-y-2">
+                <div class="max-w-xs">
+                  <label class="block text-sm font-medium text-slate-700" for="factura-telefono">Teléfono</label>
+                  <input
+                    id="factura-telefono"
+                    value={telefono}
+                    oninput={(ev) => {
+                      const v = (ev.currentTarget as HTMLInputElement).value
+                      if (restaurarSiRafaga(ev, (s) => v === s.telefono)) return
+                      telefono = v
+                    }}
+                    class="mt-1 w-full rounded-lg border border-slate-400 px-3 py-2 text-base"
+                    type="tel"
+                    maxlength="30"
+                    autocomplete="off"
+                  />
+                </div>
+                <ComprobantesVenta
+                  {comprobantes}
+                  errorCarga={errorFacturas}
+                  alReintentar={() => detalle && void cargarComprobantes(detalle.venta.id)}
+                  telefono={telefono}
+                  ocupado={pidiendoFactura || enviando || registrandoEntrega}
+                  alImprimir={(cid) => void imprimirFactura(cid)}
+                  alWhatsApp={(cid) => void registrarEntrega(cid, 'DIGITAL')}
+                  alRechazar={(cid) => void registrarEntrega(cid, 'RECHAZADO')}
+                />
+              </div>
+            {/if}
 
             {#if detalle.devoluciones.length > 0}
               <div class="rounded-lg border border-slate-200 p-3">

@@ -1,6 +1,6 @@
 # Propuesta 0031 — Escenario `@PC-3` para el cobro de cuenta con receptor (`Alt+W`)
 
-- Estado: propuesta
+- Estado: **aprobada por el Dueño y aplicada al documento maestro (2026-12-11, v3.6)**
 - Detectada en: T-PC3-12 (plan aprobado por el Dueño delegado, 2026-12-11; decisión en ADR 0042)
 - Sección del documento maestro: HU-08 (Facturación con CUIT de la cuenta que cobra, ~l.676–710) y RN-09 (~l.342); CP-08 y CP-47 (tabla de pruebas).
 
