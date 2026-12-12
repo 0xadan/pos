@@ -64,6 +64,7 @@ type entornoNC struct {
 	*entornoTransf
 	fsvc    *fiscalservicio.Servicio
 	wsfe    *falso.WSFE
+	wsaa    *falso.WSAA
 	fact    *fiscalservicio.ManejadorFacturacion
 	tope    *atomic.Int64
 	pin     *pinGancho
@@ -105,7 +106,8 @@ func nuevoEntornoNC(t *testing.T, conPolitica bool) *entornoNC {
 	if _, err := e.base.Escritor().ExecContext(t.Context(), `UPDATE cuit_monotributo SET punto_venta = 1 WHERE cuit = ?`, cuitPruebaA); err != nil {
 		t.Fatal(err)
 	}
-	ta := fiscalservicio.NuevoProveedorTA(e.base, repo, falso.NuevoWSAA(e.reloj), e.reloj, "falso")
+	e.wsaa = falso.NuevoWSAA(e.reloj)
+	ta := fiscalservicio.NuevoProveedorTA(e.base, repo, e.wsaa, e.reloj, "falso")
 	cli := fiscalservicio.NuevoClienteWSFE(e.base, repo, ta, e.wsfe)
 	fiscalservicio.NuevoManejadorEmision(fiscalservicio.NuevoEmisor(e.base, repo, cli, e.reloj)).Registrar(e.outbox)
 	e.registrarRepartidor(nil)

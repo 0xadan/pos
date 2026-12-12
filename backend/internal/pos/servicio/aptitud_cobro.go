@@ -16,6 +16,7 @@ import (
 // CuentaAptitud dice si el CUIT de una cuenta puede facturar los rubros del ticket y cuáles le faltan.
 type CuentaAptitud struct {
 	ID        int64
+	CUIT      string
 	Apta      bool
 	Faltantes []int64
 }
@@ -35,6 +36,9 @@ type AptitudCobro struct {
 	Condiciones        []CondicionIVAInfo
 	ReceptorPrecargado *ReceptorPedido
 	ReceptorFijado     *ReceptorPedido
+	// T-PC3-09 (RF-11, CP-09): CUIT con más margen frente al tope anual ("" = ninguno) y nivel de cada CUIT apto.
+	CuitSugerido     string
+	TopesMonotributo []NivelTopeCuit
 }
 
 var descripcionesCondicion = map[int]string{
@@ -83,6 +87,7 @@ func (s *Servicio) AptitudCobro(ctx context.Context) (AptitudCobro, error) {
 		slices.Sort(res.RubrosTicket)
 		res.Cuentas = []CuentaAptitud{}
 		res.Cuits = []CuitFacturable{}
+		res.TopesMonotributo = []NivelTopeCuit{}
 		var condiciones []int
 		if s.cuitsFact != nil {
 			if res.Cuits, err = s.cuitsAptos(ctx, q); err != nil {
@@ -94,6 +99,11 @@ func (s *Servicio) AptitudCobro(ctx context.Context) (AptitudCobro, error) {
 			if res.Cuentas, err = s.aptitudCuentas(ctx, q, res.RubrosTicket); err != nil {
 				return err
 			}
+			sug, err := s.cuitsFact.SugerenciaTope(ctx, q)
+			if err != nil {
+				return err
+			}
+			res.CuitSugerido, res.TopesMonotributo = sug.CuitSugerido, sug.Niveles
 		}
 		if len(condiciones) == 0 {
 			condiciones = condicionesRespaldo
@@ -137,7 +147,7 @@ func (s *Servicio) aptitudCuentas(ctx context.Context, q db.Ejecutor, rubros []i
 				}
 			}
 		}
-		out = append(out, CuentaAptitud{ID: c.ID, Apta: len(falt) == 0, Faltantes: falt})
+		out = append(out, CuentaAptitud{ID: c.ID, CUIT: c.CUIT, Apta: len(falt) == 0, Faltantes: falt})
 	}
 	return out, nil
 }

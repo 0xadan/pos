@@ -50,7 +50,7 @@ Una cola por **CUIT + Punto de Venta**, procesada de a un comprobante (la numera
 ## Contingencia y topes
 - Plazos (ADR 0043): `FECAESolicitar` corta a los 8 s y `Emitir` completo a los 9 s (incluye el TA de WSAA). Vencido con número guardado = incierto; se consulta `FECompConsultar` antes de reintentar. Nunca reenviar a ciegas.
 - `PendienteCAE` → alerta a las 24 h; ARCA no acepta comprobantes con más de 5 días corridos (RN-19). Más de 5 días: marca «Vencido» derivada (no es un estado nuevo), `Emitir` no reenvía el número, la serie queda trabada hasta el destrabe, y el reenvío toma número y fecha nuevos (ADR 0045).
-- Tope anual: Facturas − NC de los últimos 12 meses por CUIT; topes por categoría con vigencia; alertas 80/95%; proyección; recordatorio en enero y julio. Nunca cambia de CUIT solo.
+- Tope anual (ADR 0046): por CUIT, Facturas con CAE − NC con CAE de los últimos 12 meses (la NC resta solo si su factura está en la ventana). Nivel, margen y sugerido usan además las facturas `PendienteCAE` (F + P); el número mostrado es solo F. Alertas 80/95%; topes por categoría con vigencia; proyección (mes = 30 días); recordatorio en enero y julio. El sugerido excluye al CUIT ≥ 100 % y posterga a los rojos; nunca cambia de CUIT solo.
 
 ## Secretos
 Certificado, clave privada y TA cifrados con la clave de datos; nunca en logs, en la API ni en el repositorio. Request/response XML guardados sin `token`/`sign`.

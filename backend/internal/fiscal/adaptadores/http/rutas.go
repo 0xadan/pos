@@ -36,6 +36,11 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("GET /api/fiscal/condiciones-iva", m.condicionesIVA)
 		mux.HandleFunc("GET /api/fiscal/comprobantes", m.listarComprobantes)
 		mux.HandleFunc("PUT /api/fiscal/comprobantes/{id}/entrega", m.registrarEntrega)
+		// T-PC3-09: tope anual del monotributo.
+		mux.HandleFunc("GET /api/fiscal/tope", m.resumenTope)
+		mux.HandleFunc("GET /api/fiscal/topes", m.listarTopes)
+		mux.HandleFunc("POST /api/fiscal/topes", m.altaTope)
+		mux.HandleFunc("PUT /api/fiscal/topes/{id}", m.editarTope)
 		// T-PC3-08: contingencia fiscal.
 		mux.HandleFunc("GET /api/fiscal/pendientes", m.pendientes)
 		mux.HandleFunc("POST /api/fiscal/comprobantes/{id}/receptor", m.receptor)

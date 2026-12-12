@@ -26,6 +26,21 @@ type CuitsFacturables interface {
 	RubrosHabilitados(ctx context.Context, q db.Ejecutor, cuit string) ([]int64, error)
 	// CondicionesIVA son las condiciones IVA del receptor persistidas; vacío = respaldo {1, 4, 5, 6} (dec. 8).
 	CondicionesIVA(ctx context.Context, q db.Ejecutor) ([]int, error)
+	// SugerenciaTope es el CUIT con más margen frente al tope anual y el nivel de cada CUIT apto (T-PC3-09, RF-11). Solo lee.
+	SugerenciaTope(ctx context.Context, q db.Ejecutor) (SugerenciaTope, error)
+}
+
+// NivelTopeCuit es el nivel del tope anual de un CUIT apto: sin_tope|normal|amarilla|roja|superado; PorcentajePB nil sin tope.
+type NivelTopeCuit struct {
+	CUIT         string
+	Nivel        string
+	PorcentajePB *int64
+}
+
+// SugerenciaTope es la sugerencia de CUIT para facturar ("" = ninguna) con el nivel de cada CUIT.
+type SugerenciaTope struct {
+	CuitSugerido string
+	Niveles      []NivelTopeCuit
 }
 
 // ResultadoFactura es el ticket con su marca y los CUIT que se pueden elegir.

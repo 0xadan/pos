@@ -320,3 +320,8 @@ func (cuitsFalsos) RubrosHabilitados(context.Context, db.Ejecutor, string) ([]in
 }
 
 func (cuitsFalsos) CondicionesIVA(context.Context, db.Ejecutor) ([]int, error) { return nil, nil }
+
+// SugerenciaTope: sin topes en este falso (T-PC3-09).
+func (cuitsFalsos) SugerenciaTope(context.Context, db.Ejecutor) (servicio.SugerenciaTope, error) {
+	return servicio.SugerenciaTope{}, nil
+}

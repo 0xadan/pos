@@ -7,6 +7,8 @@
   // T-PC1-18 R, Alt+I, Y, F2, X, Z y F6: movimientos y cierres de caja).
   import { onMount, untrack } from 'svelte'
   import AvisoImpresora from '../components/AvisoImpresora.svelte'
+  import AvisoTope from '../components/AvisoTope.svelte'
+  import { crearClienteTope, type ResumenTope } from '../lib/topeApi'
   import AvisoLector from '../components/AvisoLector.svelte'
   import IndicadorConexion from '../components/IndicadorConexion.svelte'
   import IndicadorFacturacion from '../components/IndicadorFacturacion.svelte'
@@ -183,6 +185,11 @@
   const cuentasApi = crearClienteCuentas(api)
   const clienteQR = crearClienteCobroQR(api)
   const clienteAptitud = crearClienteAptitud(api)
+  // T-PC3-09: recordatorio de recategorización (solo lectura; si falla, no se muestra y la caja sigue).
+  let resumenTope = $state<ResumenTope | null>(null)
+  onMount(() => {
+    void crearClienteTope(api).resumen().then((r) => (resumenTope = r), () => {})
+  })
   // T-PC3-05: sin conexión o con error el cobro sigue (el backend valida igual al confirmar).
   async function cargarAptitud() {
     try {
@@ -1923,6 +1930,7 @@
   {/if}
 
   <AvisoImpresora avisos={impresora.estado.avisos} onCerrar={(objeto) => impresora.cerrarAviso(objeto)} />
+  <AvisoTope resumen={resumenTope} turnoId={turno.estado.turno?.id ?? null} />
 
   {#if impresora.estado.mensaje}
     <div

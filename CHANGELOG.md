@@ -15,6 +15,12 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - Auditoría PC-2 (H2): los nombres que el cobro y la búsqueda de pagos usados comparten (el id del pago de Mercado Pago y el aviso pendiente) ahora están fijados en un solo lugar y con una prueba. Si alguien cambia uno sin el otro, falla antes de que un mismo pago se pueda usar en dos ventas.
 
 ### Agregado
+- T-PC3-09: **tope anual del monotributo**. En Configuración → CUITs aparece el bloque «Tope anual».
+  - **Topes por categoría:** cargás el tope de cada categoría con su fecha de vigencia. Pide tu PIN y queda en la auditoría. Hasta que cargues un tope, el CUIT dice «Falta cargar el tope» y no se sugiere.
+  - **Por CUIT:** lo facturado en los últimos 12 meses (facturas menos notas de crédito con CAE), aparte lo que está «en trámite», el % del tope (amarillo desde 80 %, rojo desde 95 %) y «A este ritmo llega al tope en N meses». Aclara que mide lo facturado desde este sistema, no los ingresos brutos que usa ARCA.
+  - **Recategorización:** del 1/1 al 5/2 y del 1/7 al 5/8, la caja avisa «Recategorización hasta el 5 de…» con el facturado de cada CUIT. Se cierra con «Entendido»; no bloquea.
+  - **Cobro:** la cuenta preseleccionada es la del CUIT con más margen hasta su tope. Ese CUIT gana aunque una cuenta integrada sea de otro CUIT (RN-16). Si el elegido está en amarillo o rojo, el cobro avisa. Nunca cambia de CUIT solo.
+  - **Lo que no hace:** no consulta ARCA. El CUIT con 100 % o más no se sugiere, y los que están en rojo quedan al final aunque tengan más margen. Son criterios que el Dueño real tiene que confirmar (propuesta 0034); hasta entonces ese punto queda pendiente.
 - T-PC3-08: **Facturación pendiente**. Un botón «Facturación pendiente (N)» aparece en la caja cuando hay algo para mirar, y también se entra desde `Alt+T`. No hay teclas nuevas.
   - **Qué muestra:** facturas sin CAE hace más de 24 horas, facturas rechazadas por ARCA (con el mensaje de ARCA), series trabadas, comprobantes vencidos (más de 5 días), eventos de facturación en espera o con error, y ventas sin factura por falta de receptor.
   - **Reenviar:** corrige el DNI, CUIT o condición IVA de una factura rechazada y la vuelve a mandar. Pide tu PIN. No cambia el monto ni el CUIT.

@@ -763,3 +763,8 @@ func TestAperturaCobro_TopeCongelado(t *testing.T) {
 		}
 	})
 }
+
+// SugerenciaTope: sin topes en este falso (T-PC3-09).
+func (*fiscalApertura) SugerenciaTope(context.Context, db.Ejecutor) (servicio.SugerenciaTope, error) {
+	return servicio.SugerenciaTope{}, nil
+}

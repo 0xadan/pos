@@ -355,3 +355,82 @@ func TestPesablesVectorCompartido_RN06_CP40(t *testing.T) {
 		}
 	})
 }
+
+// RN-02 RF-11 (T-PC3-09, tanda 1): techo exacto y proporción truncada, sin float.
+//
+// Firma a implementar en dinero.go (reusa multiplicarDividir, sin overflow):
+//
+//	func MultiplicarDividirHaciaArriba(a, b, d int64) (int64, error)
+//
+// Techo matemático (hacia +∞) de a×b/d; d <= 0 → ErrDivisorInvalido; ErrDesborde si no entra.
+func TestMultiplicarDividirHaciaArriba(t *testing.T) {
+	casos := []struct {
+		nombre  string
+		a, b, d int64
+		quiere  int64
+		err     error
+	}{
+		{"exacto no sube", 40, 225, 60, 150, nil},
+		{"HU-21: 9000/1800 = 5", 9_000, 1, 1_800, 5, nil},
+		{"9040/1800 sube a 6", 9_040, 1, 1_800, 6, nil},
+		{"un cuarto sube a 1", 1, 1, 4, 1, nil},
+		{"mitad sube (no mitad lejos de cero)", 1, 1, 2, 1, nil},
+		{"cero", 0, 5, 3, 0, nil},
+		{"negativo: techo hacia +inf (-7/2 = -3)", -7, 1, 2, -3, nil},
+		{"producto de 128 bits sin overflow", math.MaxInt64, 4, 8, 1 << 62, nil},
+		{"divisor cero", 1, 1, 0, 0, dinero.ErrDivisorInvalido},
+		{"divisor negativo", 1, 1, -1, 0, dinero.ErrDivisorInvalido},
+		{"no entra en int64", math.MaxInt64, 2, 1, 0, dinero.ErrDesborde},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			got, err := dinero.MultiplicarDividirHaciaArriba(c.a, c.b, c.d)
+			if !errors.Is(err, c.err) {
+				t.Fatalf("error = %v, quiere %v", err, c.err)
+			}
+			if err == nil && got != c.quiere {
+				t.Fatalf("= %d, quiere %d", got, c.quiere)
+			}
+		})
+	}
+}
+
+// RN-02 RF-11 CP-09: porcentaje en puntos básicos truncado (80% exacto, 79,99% no llega a 80%).
+//
+// Firma a implementar en dinero.go:
+//
+//	func ProporcionPB(parte, total Centavos) (PuntosBasicos, error)
+//
+// parte×10000/total truncado hacia cero; total <= 0 → ErrDivisorInvalido; ErrDesborde si no entra.
+func TestProporcionPB(t *testing.T) {
+	casos := []struct {
+		nombre       string
+		parte, total dinero.Centavos
+		quiere       dinero.PuntosBasicos
+		err          error
+	}{
+		{"80% exacto", 80_000_00, 100_000_00, 8_000, nil},
+		{"79,99% truncado", 7_999, 10_000, 7_999, nil},
+		{"un tercio trunca", 1, 3, 3_333, nil},
+		{"dos tercios trunca, no redondea", 2, 3, 6_666, nil},
+		{"100%", 5, 5, 10_000, nil},
+		{"supera el 100%", 15, 10, 15_000, nil},
+		{"parte cero", 0, 7, 0, nil},
+		{"parte negativa trunca hacia cero", -1, 3, -3_333, nil},
+		{"importes grandes sin overflow", 1 << 61, 1 << 62, 5_000, nil},
+		{"total cero", 1, 0, 0, dinero.ErrDivisorInvalido},
+		{"total negativo", 1, -1, 0, dinero.ErrDivisorInvalido},
+		{"no entra en int64", math.MaxInt64, 1, 0, dinero.ErrDesborde},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			got, err := dinero.ProporcionPB(c.parte, c.total)
+			if !errors.Is(err, c.err) {
+				t.Fatalf("error = %v, quiere %v", err, c.err)
+			}
+			if err == nil && got != c.quiere {
+				t.Fatalf("= %d, quiere %d", got, c.quiere)
+			}
+		})
+	}
+}

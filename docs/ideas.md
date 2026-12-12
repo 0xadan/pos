@@ -28,3 +28,5 @@ El alcance está congelado desde el 2026-12-11 (decisión del Dueño): hasta que
 
 - T-PC3-04: una venta vaciada (sin ítems) conserva la marca de factura (C) y el próximo ticket la hereda. Decidir si al vaciar debe apagarse. (Hoy lo evita solo el helper de e2e.)
 - T-PC3-04 (R8, menor): renombrar los `*_ronda1_test.go`, e2e del aviso «Cobro anotado.» y prueba de servicio con CUIT elegido inválido.
+
+- T-PC3-09: el nivel del tope (alerta 80/95%) podría considerar la venta en curso (facturado + en trámite + monto ≥ tope) en el modal de cobro. Fuera de alcance de T-PC3-09.

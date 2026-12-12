@@ -9,6 +9,7 @@ import (
 	"pos/backend/internal/fiscal/dominio"
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/reloj"
 )
@@ -41,6 +42,12 @@ type Repositorio interface {
 	RepoNC
 	// T-PC3-08: contingencia fiscal (listado, reenviar, descartar, destrabar).
 	RepoContingencia
+	// T-PC3-09: topes anuales por categoría y acumulado facturado.
+	ListarTopes(ctx context.Context, q db.Ejecutor) ([]dominio.TopeMonotributo, error)
+	ObtenerTope(ctx context.Context, q db.Ejecutor, id int64) (dominio.TopeMonotributo, error)
+	InsertarTope(ctx context.Context, tx db.Ejecutor, t dominio.TopeMonotributo, ahora time.Time) (dominio.TopeMonotributo, error)
+	ActualizarTope(ctx context.Context, tx db.Ejecutor, id int64, tope dinero.Centavos, vigenciaDesde string, ahora time.Time) (dominio.TopeMonotributo, error)
+	FacturadoPorCuit(ctx context.Context, q db.Ejecutor, desdeExclusivo, hasta string) (map[string]dominio.AcumuladoCuit, error)
 }
 
 // Servicio orquesta datos fiscales, certificado y prueba de conexión.
