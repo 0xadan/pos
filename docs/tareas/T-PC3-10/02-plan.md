@@ -1,95 +1,120 @@
 # Plan — T-PC3-10 Homologación completa y paso a producción
 
-Estado: **borrador**
+Estado: **borrador (Parada 1, vuelta 2)**
 
 ## Resumen (lo que ve el Dueño)
-- `make test` corre una prueba que emite 100 comprobantes (facturas y NC, dos CUIT) por el outbox real contra el WSFE falso, con cortes de red sembrados (semilla fija), y exige cero duplicados.
-- Nuevo `pos-server homologacion [--cantidad N] [--nc N] [--semilla S] [--cuit C] [--conservar]`: corre la misma mezcla de cortes contra **homologación real**, en una base temporal, con el certificado que el Dueño ya cargó en el POS; pide el PIN y termina con un informe de cero duplicados y de los arrastres. Rechaza `POS_ARCA=produccion` y `falso`.
+- `make test` corre una prueba que emite 100 comprobantes (facturas y NC, dos CUIT) por el outbox real contra el WSFE falso, con cortes de red sembrados (semilla fija), y exige cero duplicados y «consultar antes de reintentar» por la secuencia de llamadas.
+- Nuevo `pos-server homologacion --dir D --cert C.pem --clave K.pem --cuit N --pv P [--cantidad N] [--nc N] [--semilla S] [--condicion-invalida] [--conservar]`: corre la misma mezcla de cortes contra **homologación real** en una base propia y nueva dentro de `D`, con el certificado de **homologación** que el Dueño pasa por archivo. **Nunca abre la base del local**, no pide PIN y exige `POS_ARCA=homologacion` explícito. Termina con un informe sin secretos.
 - Runbook para el certificado de producción, el PV exclusivo, `POS_ARCA=produccion` y la semana en producción. La corrida real y la semana son [Persona]: la tarea cierra `cerrada salvo [Persona]`.
 
 ## Archivos
 | Archivo | Nuevo/Modif. | Para qué |
 | :--- | :--- | :--- |
-| `backend/internal/fiscal/adaptadores/cortes/wsfe.go` | nuevo | Decorador de `dominio.WSFE` que inyecta cortes según un `Plan` con semilla (`math/rand/v2`, PCG); cuenta cada corte aplicado |
-| `backend/internal/fiscal/adaptadores/cortes/wsfe_test.go` | nuevo | Tabla de cortes sobre el falso; determinismo por semilla |
-| `backend/internal/fiscal/servicio/homologacion.go` | nuevo | `Corrida` (siembra, emisión secuencial con reintentos, chequeos) y `VerificarSeries` (informe de cero duplicados), compartidos por la prueba y el subcomando |
-| `backend/internal/fiscal/servicio/homologacion_test.go` | nuevo | `Corrida` + `VerificarSeries` con cortes sobre el falso; verificador que detecta duplicados/huecos |
-| `backend/internal/fiscal/servicio/homologacion_cien_test.go` | nuevo | Los 100 por el outbox real (VentaFacturacionPedida → ComprobanteEmisionPedida), multi-CUIT, NC, reinicios |
-| `backend/internal/fiscal/adaptadores/sqlite/homologacion.go` | nuevo | Siembra en la base temporal (cuenta MANUAL + `cobro_recibido` + `comprobante_fiscal` `PendienteCAE`) y lectura de emitidos por serie |
-| `backend/internal/fiscal/adaptadores/sqlite/homologacion_test.go` | nuevo | Siembra respeta CHECK y solo agregado; lectura por serie |
-| `backend/cmd/server/homologacion.go` | nuevo | Subcomando: guarda de `POS_ARCA`, PIN, copia de credencial/PV/TA a base temporal, corrida, informe, TA de vuelta |
-| `backend/cmd/server/homologacion_test.go` | nuevo | Subcomando de punta a punta con puertos falsos inyectados; guardas; sin secretos en la salida |
-| `backend/cmd/server/main.go` | modif. | `case` del subcomando y `txtUso` |
-| `backend/cmd/server/sin_arca_real_test.go` | modif. | Subprueba: el subcomando nunca arma los clientes reales en pruebas |
+| `backend/internal/fiscal/adaptadores/cortes/wsfe.go` | nuevo | Decorador de `dominio.WSFE`: cortes según `Plan` con semilla (`math/rand/v2`, PCG), contadores y **registro de llamadas** (op, CUIT, PV, tipo, nro, monto, resultado, si llegó al interno) |
+| `backend/internal/fiscal/adaptadores/cortes/wsfe_test.go` | nuevo | Tabla de cortes; determinismo; registro fiel |
+| `backend/internal/fiscal/servicio/homologacion.go` | nuevo | `Corrida`, `VerificarSeries` y `VerificarSecuencia` (puros sobre siembra + registro + base + WSFE), compartidos por la prueba y el subcomando |
+| `backend/internal/fiscal/servicio/homologacion_test.go` | nuevo | `Corrida` sobre el falso; verificadores que detectan fallas sembradas |
+| `backend/internal/fiscal/servicio/homologacion_cien_test.go` | nuevo | Los 100 por el outbox real, multi-CUIT, NC, reinicios |
+| `backend/internal/fiscal/adaptadores/sqlite/homologacion.go` | nuevo | Siembra en la base de homologación (cuenta MANUAL + `cobro_recibido` + `comprobante_fiscal` `PendienteCAE`) que devuelve los **esperados**; lectura por serie; borrado de credencial y TA para `--conservar` |
+| `backend/internal/fiscal/adaptadores/sqlite/homologacion_test.go` | nuevo | Siembra respeta CHECK; montos únicos; borrado de credencial |
+| `backend/cmd/server/homologacion.go` | nuevo | Subcomando: guardas, directorio propio, clave efímera, credencial desde archivos, corrida, informe, limpieza con señales |
+| `backend/cmd/server/homologacion_test.go` | nuevo | Guardas, punta a punta con puertos falsos, salida sin secretos, limpieza |
+| `backend/cmd/server/main.go` | modif. | `case "homologacion"` (único lugar que arma `wsaaDe/wsfeDe(arcaHomologacion)` para el subcomando) y `txtUso` |
+| `backend/cmd/server/sin_arca_real_test.go` | modif. | `TestMain` con transporte solo-loopback; prueba por AST del subcomando |
 | `docs/decisiones/0049-subcomando-homologacion.md` | nuevo | ADR (ver Decisiones) |
-| `docs/tareas/T-PC3-10/persona.md` | nuevo | [Persona]: guion de la corrida real y chequeos del informe (plantilla persona) |
-| `docs/runbooks/produccion-arca.md` | nuevo | Certificado de producción, PV exclusivo, `POS_ARCA=produccion`, semana en producción y qué mirar |
+| `docs/tareas/T-PC3-10/persona.md` | nuevo | [Persona]: guion de la corrida real, chequeos del informe, 10245 si quedó «no probado» |
+| `docs/runbooks/produccion-arca.md` | nuevo | Certificado de producción, PV exclusivo, base limpia, `POS_ARCA=produccion`, semana en producción |
 | `CHANGELOG.md` | modif. | Subcomando y prueba de 100 |
 
 ## Diseño
-- Módulos: solo `fiscal` y `cmd/server`. Sin frontend, sin migraciones, sin dependencias nuevas.
-- Puertos y adaptadores: `cortes.WSFE{interno dominio.WSFE, plan Plan}` implementa `dominio.WSFE` (adaptador decorador; el dominio no lo conoce). Cortes por operación:
-  - `PerderRespuesta` (SolicitarCAE): llama al interno y descarta la respuesta → `ErrResultadoIncierto` (CP-24).
-  - `CortarAntes` (SolicitarCAE, UltimoAutorizado, ConsultarComprobante): no llama; devuelve el mismo error que el cliente real ante falla de conexión.
-  - `Colgar` (SolicitarCAE): llama al interno y espera `ctx.Done()` → plazo vencido (ADR 0043). En pruebas el Emisor va con `ConPlazo(50ms)`; contra ARCA real usa el plazo real (9 s).
-  - `RechazarSinEnviar` (SolicitarCAE): no llama; `*RechazoARCA` sintético → libera el número (RN-19) o, con envío previo, consulta y adopta.
-  - `TARechazado`: **solo pruebas** (con WSAA real dispararía `alreadyAuthenticated`); el `Plan` del subcomando no lo admite.
-  - `Plan{Semilla, Probabilidades}`; `PlanPorDefecto` ≈ 1/3 sin corte en total; contadores por tipo para que las pruebas exijan que cada corte ocurrió.
-- `servicio.Corrida` (lo usa el subcomando; prueba de integración propia): siembra N facturas + M NC (NC sobre facturas ya con CAE), por CUIT; emite con `Emisor.Emitir` de a uno, reintentando el mismo comprobante tras incierto (pausa configurable: 1 s real, 0 en pruebas, tope de intentos); tras un incierto prueba emitir el siguiente y exige `ErrSerieOcupada`. El outbox no se usa acá (con reloj real, la espera de serie ocupada de 30 s haría la corrida de 15+ min); el camino del outbox lo cubre la prueba de 100.
-- `servicio.VerificarSeries(ctx, base, cli, series, inicioPorSerie)` (mismo código para falso y ARCA real): por serie, `UltimoAutorizado` final − inicial = emitidos esperados; números de la base `inicio+1..final` sin huecos ni repetidos; cada uno con CAE propio y `ConsultarComprobante` coincide en CAE, monto, `DocTipo/DocNro`, `CbteFch` y `CbtesAsoc` (NC); `request_xml` con `CondicionIVAReceptorId` (5 por defecto, CP-23); 0 `PendienteCAE`, 0 incidentes; rechazados sin número. Devuelve un `Informe` sin secretos.
-- Chequeos de arrastres (solo lectura, en el informe): WSAA OK (firma sin `signingTime`, ADR 0037) y si el TA fue reusado o nuevo; `FEParamGetCondicionIvaReceptor` con la lista de ids (¿5 y 6?); `FECompConsultar` de `último+1` (qué responde); códigos de observación vistos. 10245: opcional `--condicion-invalida` que siembra un comprobante con condición inexistente por el Emisor (queda registrado sea rechazo o CAE); si `Validar` lo impide, el informe dice «no probado». `alreadyAuthenticated`: solo se observa (no se fuerza).
-- Datos: ninguna migración. La siembra usa tablas existentes (`cuenta_cobro` MANUAL, `cobro_recibido` `id_externo = homologacion-<n>`, `comprobante_fiscal`) en la base **temporal**.
-- Subcomando: 1) `arcaDe`; si no es `homologacion`, error antes de abrir nada. 2) Abre la base real como `prueba-impresora cajon` (`inicializar`), exige PIN del Dueño (`LectorPIN`, sin eco; sin auditoría: no es acción de RN-21). 3) Lee CUIT (activo, con PV y certificado; `--cuit` si hay varios), credencial y TA con el cifrador de la clave de datos y los guarda en una base temporal (`0700`, clave de datos en memoria). 4) Corre `Corrida` con `cortes.WSFE` sobre `wsfeDe(homologacion)`. 5) Si sacó un TA nuevo, lo devuelve a la base real (solo esa fila, `GuardarTA`) para que el servidor no choque con `alreadyAuthenticated`. 6) Imprime el informe y borra la temporal salvo `--conservar`. Costura de prueba: `runHomologacion(..., puertos{wsaa, wsfe})`; `main` pasa `wsaaDe/wsfeDe`.
-- Estados (7.4): ninguno nuevo; ejercita `PendienteCAE → FacturadaCAE`, `→ RechazadaARCA`, NC → `ConNCParcial/AnuladaConNC`.
-- Outbox: sin eventos nuevos; la prueba de 100 usa `VentaFacturacionPedida`, `ComprobanteEmisionPedida` y `RecuperarHuerfanos`.
-- API: ninguna (herramienta de consola, como `prueba-impresora`). Frontend: nada.
+- Módulos: solo `fiscal` y `cmd/server`. Sin frontend, sin migraciones, sin dependencias nuevas, sin API (herramienta de consola).
+- **Decorador** `cortes.WSFE{interno, plan, registro}` implementa `dominio.WSFE` (el dominio no lo conoce). Cortes:
+  - `PerderRespuesta` (SolicitarCAE): llama al interno y descarta → `ErrResultadoIncierto` (CP-24).
+  - `CortarAntes` (SolicitarCAE, UltimoAutorizado, ConsultarComprobante): no llama; mismo error que el cliente real sin conexión.
+  - `Colgar` (SolicitarCAE): llama y espera `ctx.Done()` → plazo vencido (ADR 0043). Pruebas: `ConPlazo(50ms)`; real: 9 s.
+  - `RechazarSinEnviar` (SolicitarCAE): no llama; `*RechazoARCA` sintético → libera el número (RN-19).
+  - `TARechazado`: solo pruebas; el `Plan` del subcomando no lo admite (alreadyAuthenticated, ADR 0038).
+  - El registro anota cada llamada y si llegó al interno; es la fuente de «autorizaciones» (SolicitarCAE con CAE del interno).
+- **Siembra** devuelve `[]Esperado{ComprobanteID, CUIT, PV, Tipo, Monto, CobroRecibidoID | PagoID | AsociadoID}` con **monto único** por comprobante. Es la única fuente del esperado.
+- **`VerificarSeries(ctx, base, cli, esperados, registro, inicioPorSerie)`** (mismo código para falso y real), por serie: `UltimoAutorizado` final − inicial = esperados de la serie; números `inicio+1..final` sin huecos ni repetidos; autorizaciones del registro = esperados (biyección por monto); exactamente un comprobante con CAE por `pago_id`/`cobro_recibido_id`/asociado; Σ montos con CAE por CUIT = Σ sembrado; `ConsultarComprobante` coincide en CAE, monto, `DocTipo/DocNro`, `CbteFch`, `CbtesAsoc`; `request_xml` con `CondicionIVAReceptorId` (5, CP-23); 0 `PendienteCAE`, 0 incidentes. Devuelve un `Informe` sin secretos.
+- **`VerificarSecuencia(registro)`** (CP-24, ADR 0039): para cada nro con un SolicitarCAE incierto (o que llegó al interno sin respuesta), la **próxima** llamada sobre ese nro es `ConsultarComprobante`; nunca un segundo SolicitarCAE de un nro que ya llegó al interno con CAE o que la consulta encontró; un SolicitarCAE repetido solo tras una consulta que dijo «no existe». No depende del 10016 del falso.
+- **`Corrida`** (subcomando; prueba propia): siembra N facturas + M NC por CUIT; `Emisor.Emitir` de a uno, reintentando el mismo tras incierto (pausa 1 s real / 0 en pruebas, tope de intentos); tras un incierto exige `ErrSerieOcupada` para el siguiente. Sin outbox (la espera de serie ocupada de 30 s con reloj real la haría de 15+ min); el outbox lo cubre la prueba de 100.
+- **Arrastres** (solo lectura, en el informe): WSAA OK (firma sin `signingTime`, ADR 0037); `FEParamGetCondicionIvaReceptor` con la lista de ids; `FECompConsultar` de `último+1`; códigos de observación vistos; `alreadyAuthenticated` solo se observa.
+- **10245 (`--condicion-invalida`, apagada por defecto)**: no se toca `Validar` ni se agrega atajo; nunca un `FECAESolicitar` sin `CondicionIVAReceptorId`. Se elige el menor id en 1..99 (acepta `Validar`) que **no** figure en la lista de `FEParamGetCondicionIvaReceptor` de esa corrida; si no hay, el informe dice «10245: no probado» y pasa a `persona.md`. Se siembra y emite **después** de `VerificarSeries` (fuera de los 100 y del verificador). Rechazo → el número se libera (RN-19); CAE → el informe lo marca como hallazgo para reabrir ADR 0038.
+- **Subcomando** (`runHomologacion(ctx, args, getenv, stdout, stderr, p puertosHomologacion)`):
+  1. `POS_ARCA` debe ser **exactamente** `homologacion`; vacío, `produccion`, `falso` u otro → error antes de tocar disco o red.
+  2. `p.wsaa` o `p.wsfe` nil → error (sin valores por defecto).
+  3. Flags obligatorios `--dir`, `--cert`, `--clave`, `--cuit`, `--pv`. `--dir` debe existir, ser `0700` del usuario (`cifrado.VerificarCarpetaPrivada`), no estar bajo `os.TempDir()`, y no ser ni contener `POS_DIR_DATOS`/`POS_DIR_SECRETOS` ni tener un `pos.db` propio (rutas con `EvalSymlinks`). Adentro crea `os.MkdirTemp(D, "homologacion-*")` (`0700`): siempre base nueva, nunca la del local.
+  4. Clave de datos **efímera** (`cifrado.ClaveAleatoria`, solo en memoria); lee cert y clave (≤ 64 KiB, `registro.Secreto` para la clave), `dominio.ValidarParCertificado` contra `--cuit`, y los guarda cifrados en la base nueva con el repositorio (sin PIN: no es la base del local). Nunca los imprime.
+  5. Migra solo la base nueva (`db.Abrir`), alta del CUIT con `--pv`, corre `Corrida` con `cortes.WSFE` sobre `p.wsfe`, luego `VerificarSeries` y `VerificarSecuencia`, luego el paso 10245 si se pidió. Informe a stdout.
+  6. Limpieza: `signal.NotifyContext` (SIGINT, SIGTERM) + `defer` que borra la carpeta. Con `--conservar`, antes de salir borra las filas de credencial y TA de esa base, la deja y dice «Borrá la carpeta <ruta> cuando termines de revisarla». Un SIGKILL deja solo texto cifrado con una clave que ya no existe.
+  - Sin PIN ni auditoría: no se abre la base del local, no hay acción de RN-21 (se justifica en el ADR 0049). Sin TA que devolver: el TA vive en la base nueva.
+- **Costura**: `main.go` es el único que pasa `puertosHomologacion{wsaaDe(arcaHomologacion), wsfeDe(arcaHomologacion)}`; `homologacion.go` no importa `wsaa`/`wsfe` ni llama `wsaaDe/wsfeDe`.
+- Estados (7.4): ninguno nuevo; ejercita `PendienteCAE → FacturadaCAE`, `→ RechazadaARCA`, NC → `ConNCParcial/AnuladaConNC`. Outbox: sin eventos nuevos (la prueba usa `VentaFacturacionPedida`, `ComprobanteEmisionPedida`, `RecuperarHuerfanos`).
 
 ## Plan de pruebas
 | Prueba | Tipo | Cubre | Archivo |
 | :--- | :--- | :--- | :--- |
-| `TestCortes_TablaPorTipo` | tabla | cada corte: llama o no al interno, error devuelto (incierto/rechazo/ctx) | `cortes/wsfe_test.go` |
-| `TestCortes_MismaSemillaMismaSecuencia` | tabla | reproducibilidad | `cortes/wsfe_test.go` |
-| `TestCortes_PlanSubcomandoSinTARechazado` | unidad | alreadyAuthenticated (ADR 0038) | `cortes/wsfe_test.go` |
-| `TestSiembraHomologacion_*` | integración | CHECK de `comprobante_fiscal`, NC con asociado, `id_externo` único | `sqlite/homologacion_test.go` |
-| `TestCien_CortesOutboxCeroDuplicados` | integración (reloj falso, `ProcesarUno`) | Criterio PC-3, RN-10, CP-24, RN-16 (CUIT A y B), RN-19, RF-38 (≈10 NC), CP-23: 100 con CAE, números consecutivos por serie, `falso` con exactamente 100 emitidos (vía `VerificarSeries` + `len(Solicitudes)` de éxitos), 0 incidentes, cada corte ≥ 3 veces, 2 reinicios con `RecuperarHuerfanos`; < 20 s | `servicio/homologacion_cien_test.go` |
-| `TestCien_SinCortesMismoResultado` | integración | control: la misma siembra sin cortes da la misma numeración | `servicio/homologacion_cien_test.go` |
+| `TestCortes_TablaPorTipo` | tabla | llama o no al interno, error devuelto | `cortes/wsfe_test.go` |
+| `TestCortes_MismaSemillaMismaSecuencia` / `_RegistroFiel` | tabla | reproducibilidad; registro marca «llegó al interno» | `cortes/wsfe_test.go` |
+| `TestCortes_PlanSubcomandoSinTARechazado` | unidad | ADR 0038 | `cortes/wsfe_test.go` |
+| `TestSiembraHomologacion_*` | integración | CHECK, NC con asociado, montos únicos, borrado de credencial y TA | `sqlite/homologacion_test.go` |
+| `TestCien_CortesOutboxCeroDuplicados` | integración (reloj falso) | Criterio PC-3, RN-10, CP-24, RN-16 (CUIT A y B), RN-19, RF-38, CP-23: 100 con CAE, `VerificarSeries` y `VerificarSecuencia` en verde, 0 incidentes, cada corte ≥ 3 veces, 2 reinicios con `RecuperarHuerfanos`; < 20 s | `servicio/homologacion_cien_test.go` |
+| `TestCien_SinCortesMismoResultado` | integración | control: misma siembra, misma numeración | `servicio/homologacion_cien_test.go` |
 | `TestCorrida_FalsoConCortes` | integración | `Corrida` + informe OK; `ErrSerieOcupada` tras incierto | `servicio/homologacion_test.go` |
-| `TestVerificarSeries_DetectaFallas` | tabla | duplicado (EmitirPorFuera), hueco, CAE distinto (`AlterarEmitido`), pendiente, sin condición IVA → informe en rojo (mata mutantes del verificador) | `servicio/homologacion_test.go` |
-| `TestHomologacion_RechazaProduccionYFalso` | tabla | guardas; no abre la base ni llama puertos | `cmd/server/homologacion_test.go` |
-| `TestHomologacion_PuntaAPunta` | integración | base real temporal con Dueño/PIN/CUIT/cert (`certprueba`), puertos falsos: informe OK, base real sin comprobantes nuevos, TA devuelto | `cmd/server/homologacion_test.go` |
-| `TestHomologacion_PINMalNoCorre` / `SinCertificado` / `VariosCUITSinFlag` | integración | PIN (sin eco, sin pipe), mensajes cortos | `cmd/server/homologacion_test.go` |
+| `TestVerificarSeries_DetectaFallas` | tabla | duplicado (`EmitirPorFuera`), hueco, CAE distinto, monto cambiado, dos CAE por un pago, Σ por CUIT distinta, pendiente, sin condición IVA → rojo | `servicio/homologacion_test.go` |
+| `TestVerificarSecuencia_DetectaReintentoACiegas` | tabla | registro con SolicitarCAE repetido sin consulta, o tras consulta que encontró → rojo; secuencia correcta → verde | `servicio/homologacion_test.go` |
+| `TestCondicionInvalida_*` | integración | elige id fuera de la lista; lista completa → «no probado»; rechazo libera; CAE → hallazgo; fuera de los 100 | `servicio/homologacion_test.go` |
+| `TestHomologacion_Guardas` | tabla | `POS_ARCA` vacío/produccion/falso/otro, puertos nil, `--dir` = datos/secretos/contenedor/con `pos.db`/bajo TempDir/no `0700`, flags faltantes: error sin tocar disco ni puertos | `cmd/server/homologacion_test.go` |
+| `TestHomologacion_PuntaAPunta` | integración | puertos falsos + `certprueba`; informe OK; un `POS_DIR_DATOS` sembrado queda byte a byte igual (no se abre); carpeta borrada al final | `cmd/server/homologacion_test.go` |
+| `TestHomologacion_ConservarSinCredencial` / `_CanceladoLimpia` | integración | `--conservar` sin filas de credencial y TA y con el aviso; ctx cancelado borra la carpeta | `cmd/server/homologacion_test.go` |
 | `TestHomologacion_SalidaSinSecretos` | integración | stdout/stderr/logs sin clave, token, sign ni PEM | `cmd/server/homologacion_test.go` |
-| `TestSinARCAReal/subcomando` | unidad | nunca clientes reales en pruebas | `cmd/server/sin_arca_real_test.go` |
+| `TestSinARCAReal/subcomando_por_AST` | unidad | `homologacion.go` sin imports `wsaa`/`wsfe` ni llamadas `wsaaDe/wsfeDe`; esas llamadas solo en `main.go`/`arca.go` | `cmd/server/sin_arca_real_test.go` |
+| `TestMain` (paquete `cmd/server`) | red | `http.DefaultTransport` reemplazado por uno que solo deja pasar `127.0.0.1`/`::1`/`localhost` y falla con todo otro host (los clientes `wsaa`/`wsfe` usan el transporte por defecto). Las pruebas que hoy usan `&http.Client{}` contra el servidor local siguen andando; se agrega una subprueba que verifica el rechazo a un host externo | `cmd/server/sin_arca_real_test.go` |
 
 Cada prueba cita su ID (`// RN-10, CP-24`, `// Criterio PC-3`). Nada de hosts de ARCA en archivos `_test.go`.
 
 ## Tandas de F3
-1. Decorador `cortes` + `cortes/wsfe_test.go`.
-2. Siembra sqlite + `VerificarSeries` + `TestVerificarSeries_DetectaFallas` + `TestSiembraHomologacion_*`.
-3. `homologacion_cien_test.go` (outbox, multi-CUIT, NC, reinicios); medir tiempo.
-4. `Corrida` + `TestCorrida_FalsoConCortes`.
-5. Subcomando + `homologacion_test.go` + `sin_arca_real_test.go` + `main.go`.
+1. Decorador `cortes` con registro + pruebas.
+2. Siembra sqlite (esperados) + `VerificarSeries` + `VerificarSecuencia` + pruebas de detección.
+3. `homologacion_cien_test.go`; medir tiempo.
+4. `Corrida` + 10245 + pruebas.
+5. Subcomando + `TestMain` + AST + `main.go`.
 6. ADR 0049, `persona.md`, runbook, CHANGELOG.
 
 ## Verificación
 - Comandos: `make test`, `make lint`. Sin `make test-e2e` (no toca la caja).
-- [Persona] (`persona.md`): con el servidor parado, `POS_ARCA=homologacion pos-server homologacion`; devolver el informe (sin secretos). Después: runbook de producción y una semana con 0 incidentes. No se tilda.
+- [Persona] (`persona.md`): `POS_ARCA=homologacion pos-server homologacion --dir ... --cert ... --clave ... --cuit ... --pv ...` con certificado de **homologación**, un PV que la caja no use, y el servidor parado si usa homologación con el mismo certificado (o un certificado de homologación distinto; si no, `alreadyAuthenticated`). Devolver el informe. Después: runbook y una semana con 0 incidentes. No se tilda.
 
 ## Decisiones
-- ADR 0049 «Subcomando de homologación»: guarda de entorno, base temporal, copia de credencial y TA (única escritura en la base real: el TA), PIN sin auditoría, cortes por decorador y sin `TARechazado` real, `Corrida` sin outbox.
-- Propuestas al maestro: ninguna (el CP de «100 comprobantes» queda en la prueba; se puede proponer después).
-- Dependencias nuevas: ninguna (`math/rand/v2` es estándar).
+- ADR 0049 «Subcomando de homologación»: `POS_ARCA=homologacion` explícito; nunca abre la base del local (ni migra, ni crea clave o Dueño, ni escribe TA); credencial de homologación por archivo con clave efímera; directorio propio con limpieza y `--conservar` sin credencial; sin PIN ni auditoría (no hay acción de RN-21 sobre el local); cortes por decorador sin `TARechazado` real; `Corrida` sin outbox; 10245 opcional y fuera del verificador; transporte solo-loopback en pruebas.
+- Propuestas al maestro: ninguna. Dependencias nuevas: ninguna (`math/rand/v2`, `os/signal`, `go/parser` son estándar).
 
 ## Revisores previstos
-revisor-alcance, verificador, revisor-fiscal, revisor-seguridad, revisor-datos, revisor-pruebas (riesgo alto: fiscal, secretos, outbox). `Riesgo: alto`.
+revisor-alcance, verificador, revisor-fiscal, revisor-seguridad, revisor-datos, revisor-pruebas. `Riesgo: alto`.
 
 ## Fuera de alcance
 - Corrida real, certificado de producción, alta del PV, semana en producción → [Persona].
-- Receptores con condición 1/4/6 y CUIL en real: pasos manuales en `persona.md` por la caja en homologación.
+- Receptores 1/4/6 y CUIL en real: pasos manuales en `persona.md` por la caja en homologación.
 - Forzar `alreadyAuthenticated` o un TA rechazado contra WSAA real.
+- Marcar el entorno en `comprobante_fiscal` (pediría migración): queda como riesgo y runbook.
 
 ## Riesgos
-- El servidor corriendo a la vez en homologación sobre el mismo PV → `NUMERO_AJENO`: el subcomando lo avisa y `persona.md` pide pararlo.
-- `--conservar` deja la credencial cifrada en disco: carpeta `0700`, aviso en la salida.
-- Prueba de 100 lenta en CI: un solo SQLite temporal, cortes `Colgar` con 50 ms; si pasa de 20 s, bajar a 100 con menos `Colgar`, nunca menos de 100.
-- El falso puede ser más laxo que ARCA: por eso el mismo `VerificarSeries` corre contra homologación real.
+- **Homologación y producción en la misma base** (índice `cuit, pv, tipo, numero` sin entorno): el subcomando ya no escribe en la base del local, pero la caja con `POS_ARCA=homologacion` (valor por defecto) sí deja CAE de homologación reimprimibles. Sin columna de entorno no se puede distinguir sin migración: el runbook exige **base limpia** antes de `POS_ARCA=produccion` (instalación nueva o restaurar un backup previo a las pruebas) o, como mínimo, un PV de producción nunca usado en homologación. Riesgo a confirmar por el Dueño en esta parada.
+- Serie de homologación compartida con la caja (mismo CUIT+PV): `VerificarSeries` lo marca en rojo (final − inicial ≠ esperados); `--pv` obligatorio y `persona.md` pide uno exclusivo.
+- Prueba de 100 lenta en CI: un SQLite temporal, `Colgar` con 50 ms; si pasa de 20 s, menos `Colgar`, nunca menos de 100.
+- El falso puede ser más laxo que ARCA: por eso el mismo verificador corre contra homologación real.
+
+## Cambios de la Parada 1 (vuelta 1)
+- (a) TA en la base real: ya no aplica; el subcomando nunca abre la base del local y la punta a punta exige que un `POS_DIR_DATOS` sembrado quede byte a byte igual.
+- (b) `--condicion-invalida`: apagada por defecto, id aceptado por `Validar` y ausente de la lista de la corrida, «no probado» → `persona.md`, después de `VerificarSeries`, rechazo libera, CAE = hallazgo ADR 0038; sin tocar `Validar` ni atajos.
+- Runbook `--conservar`: la salida pide borrar la carpeta; además se borran credencial y TA de esa base.
+- 1: riesgo en Riesgos + runbook (base limpia o PV nuevo); sin migración.
+- 2: `POS_ARCA` debe ser exactamente `homologacion` (vacío corta); el subcomando no lee la clave ni el TA del local.
+- 3: sin base compartida no hay CAE ajeno que adoptar ni serie del local que trabar; la serie de homologación compartida la detecta el verificador y `--pv` es obligatorio.
+- 4: no se llama a `inicializar`; solo se migra la base nueva del directorio propio.
+- 5: `VerificarSecuencia` sobre el registro del decorador + prueba de mutante «reintento a ciegas».
+- 6: esperados desde la siembra, monto único, un CAE por pago/cobro, Σ por CUIT, autorizaciones del registro propio.
+- 7: puertos nil = error; AST de `homologacion.go`; `TestMain` con transporte solo-loopback (un transporte que falle siempre rompería las pruebas que usan `&http.Client{}` contra `127.0.0.1`).
+- 8: clave efímera en memoria; carpeta propia `0700` dentro de `--dir` (no bajo TempDir); `defer` + señales; `--conservar` sin credencial ni TA.
+- 9: sin PIN ni auditoría porque no se toca la base del local; justificado en ADR 0049.
