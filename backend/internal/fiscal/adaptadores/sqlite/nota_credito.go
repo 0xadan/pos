@@ -2,6 +2,8 @@ package sqlite
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -18,11 +20,13 @@ var _ servicio.RepoNC = (*Repositorio)(nil)
 // por medio (RF-38, E4).
 func (*Repositorio) LeerNC(ctx context.Context, q db.Ejecutor, ventaID int64) (servicio.DatosNC, error) {
 	var out servicio.DatosNC
-	filas, err := q.QueryContext(ctx, `SELECT c.id, COALESCE(c.pago_id, 0), COALESCE(p.medio, ''), c.cuit, c.estado, c.monto_centavos,
+	filas, err := q.QueryContext(ctx, `SELECT c.id, COALESCE(c.pago_id, cr.pago_id, 0), COALESCE(p.medio, ''), c.cuit, c.estado, c.monto_centavos,
 			c.monto_centavos - COALESCE((SELECT SUM(n.monto_centavos) FROM comprobante_fiscal n
 				WHERE n.cbte_asociado_id = c.id AND n.tipo_cbte = 13 AND n.estado IN ('PendienteCAE', 'FacturadaCAE')), 0)
-		FROM comprobante_fiscal c LEFT JOIN pago p ON p.id = c.pago_id
-		WHERE c.venta_id = ? AND c.tipo_cbte = 11 AND c.estado <> 'Descartado' ORDER BY c.id`, ventaID)
+		FROM comprobante_fiscal c LEFT JOIN cobro_recibido cr ON cr.id = c.cobro_recibido_id
+		LEFT JOIN pago p ON p.id = COALESCE(c.pago_id, cr.pago_id)
+		WHERE (c.venta_id = ? OR cr.pago_id IN (SELECT id FROM pago WHERE venta_id = ?))
+		AND c.tipo_cbte = 11 AND c.estado <> 'Descartado' ORDER BY c.id`, ventaID, ventaID)
 	if err != nil {
 		return out, fmt.Errorf("fiscal: leer las facturas de la venta: %w", err)
 	}
@@ -43,8 +47,11 @@ func (*Repositorio) LeerNC(ctx context.Context, q db.Ejecutor, ventaID int64) (s
 	}
 	filas.Close()
 
-	filas, err = q.QueryContext(ctx, `SELECT estado FROM comprobante_fiscal
-		WHERE venta_id = ? AND tipo_cbte = 13 AND estado IN ('PendienteCAE', 'RechazadaARCA')`, ventaID)
+	// P1: las NC de las facturas de cobros vinculados a un pago de la venta cuentan igual (llevan cobro_recibido_id, no venta_id).
+	filas, err = q.QueryContext(ctx, `SELECT n.estado FROM comprobante_fiscal n
+		LEFT JOIN cobro_recibido cr ON cr.id = n.cobro_recibido_id
+		WHERE (n.venta_id = ? OR cr.pago_id IN (SELECT id FROM pago WHERE venta_id = ?))
+		AND n.tipo_cbte = 13 AND n.estado IN ('PendienteCAE', 'RechazadaARCA')`, ventaID, ventaID)
 	if err != nil {
 		return out, fmt.Errorf("fiscal: leer las notas de crédito de la venta: %w", err)
 	}
@@ -88,9 +95,9 @@ func (*Repositorio) LeerNC(ctx context.Context, q db.Ejecutor, ventaID int64) (s
 // de ella (RN-16, decisión 8). Sin número ni fecha: los pone el Emisor. El trigger de 0025 es la red del tope.
 func (*Repositorio) InsertarNC(ctx context.Context, tx db.Ejecutor, asociadoID int64, monto dinero.Centavos, ahora time.Time) (int64, error) {
 	f := db.Fecha(ahora)
-	r, err := tx.ExecContext(ctx, `INSERT INTO comprobante_fiscal (venta_id, cuit, punto_venta, tipo_cbte, doc_tipo, doc_nro,
+	r, err := tx.ExecContext(ctx, `INSERT INTO comprobante_fiscal (venta_id, cobro_recibido_id, cuit, punto_venta, tipo_cbte, doc_tipo, doc_nro,
 			condicion_iva_receptor, monto_centavos, cbte_asociado_id, estado, intentos, created_at, updated_at)
-		SELECT venta_id, cuit, punto_venta, 13, doc_tipo, doc_nro, condicion_iva_receptor, ?, id, 'PendienteCAE', 0, ?, ?
+		SELECT venta_id, cobro_recibido_id, cuit, punto_venta, 13, doc_tipo, doc_nro, condicion_iva_receptor, ?, id, 'PendienteCAE', 0, ?, ?
 		FROM comprobante_fiscal WHERE id = ?`, int64(monto), f, f, asociadoID)
 	if err != nil {
 		return 0, fmt.Errorf("fiscal: crear la nota de crédito: %w", err)
@@ -105,4 +112,41 @@ func (*Repositorio) VincularNC(ctx context.Context, tx db.Ejecutor, devolucionID
 		return fmt.Errorf("fiscal: vincular la nota de crédito: %w", err)
 	}
 	return nil
+}
+
+// LeerNCCobro lee, para un cobro recibido, la factura tipo 11 vigente (no Descartada) con su saldo reservable y las NC
+// esperando o rechazadas; si no hay factura propia dice si el cobro está vinculado a una venta ya facturada.
+func (*Repositorio) LeerNCCobro(ctx context.Context, q db.Ejecutor, cobroID int64) (servicio.DatosNCCobro, error) {
+	var out servicio.DatosNCCobro
+	var pago sql.NullInt64
+	err := q.QueryRowContext(ctx, `SELECT pago_id FROM cobro_recibido WHERE id = ?`, cobroID).Scan(&pago)
+	if errors.Is(err, sql.ErrNoRows) {
+		return out, nil
+	}
+	if err != nil {
+		return out, fmt.Errorf("fiscal: leer el cobro recibido: %w", err)
+	}
+	out.Existe = true
+	err = q.QueryRowContext(ctx, `SELECT c.id, c.estado, c.monto_centavos,
+			c.monto_centavos - COALESCE((SELECT SUM(n.monto_centavos) FROM comprobante_fiscal n
+				WHERE n.cbte_asociado_id = c.id AND n.tipo_cbte = 13 AND n.estado IN ('PendienteCAE', 'FacturadaCAE')), 0),
+			(SELECT count(*) FROM comprobante_fiscal n WHERE n.cbte_asociado_id = c.id AND n.tipo_cbte = 13 AND n.estado = 'PendienteCAE'),
+			(SELECT count(*) FROM comprobante_fiscal n WHERE n.cbte_asociado_id = c.id AND n.tipo_cbte = 13 AND n.estado = 'RechazadaARCA')
+		FROM comprobante_fiscal c WHERE c.cobro_recibido_id = ? AND c.tipo_cbte = 11 AND c.estado <> 'Descartado'
+		ORDER BY c.id DESC LIMIT 1`, cobroID).
+		Scan(&out.FacturaID, &out.Estado, &out.MontoCentavos, &out.SaldoCentavos, &out.NCPendientes, &out.NCRechazadas)
+	switch {
+	case err == nil:
+		out.TieneFactura = true
+	case errors.Is(err, sql.ErrNoRows):
+		if pago.Valid {
+			if err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM comprobante_fiscal WHERE pago_id = ? AND tipo_cbte = 11 AND estado <> 'Descartado')`,
+				pago.Int64).Scan(&out.FacturaDeVenta); err != nil {
+				return out, fmt.Errorf("fiscal: leer la factura de la venta del cobro: %w", err)
+			}
+		}
+	default:
+		return out, fmt.Errorf("fiscal: leer la factura del cobro: %w", err)
+	}
+	return out, nil
 }

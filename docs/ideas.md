@@ -30,3 +30,5 @@ El alcance está congelado desde el 2026-12-11 (decisión del Dueño): hasta que
 - T-PC3-04 (R8, menor): renombrar los `*_ronda1_test.go`, e2e del aviso «Cobro anotado.» y prueba de servicio con CUIT elegido inválido.
 
 - T-PC3-09: el nivel del tope (alerta 80/95%) podría considerar la venta en curso (facturado + en trámite + monto ≥ tope) en el modal de cobro. Fuera de alcance de T-PC3-09.
+- **T-PC3-11 (C3, menor por decisión del Dueño delegado):** mostrar el error de la Nota de Crédito de un cobro recibido dentro del modal de PIN en vez de cerrar el modal y avisar arriba de la tabla; sumar un e2e del camino `error-accion-cobro`. También: `ModalPIN` muestra `error || aviso` (tras un PIN malo se pierde «NC por $X») y «Facturar» queda deshabilitado sin reintento si falla `GET /api/configuracion`.
+- T-PC3-11 (cierre): `e2e/cobro-qr-serie.spec.ts` falló una vez en la corrida entera con `ticket-total` en $0 tras el escaneo (antes de cualquier paso QR) y pasó en 3 reintentos; revisar la intermitencia en la auditoría de PC-3.

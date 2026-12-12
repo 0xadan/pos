@@ -1,0 +1,151 @@
+// RF-81 RN-21 RN-23 CP-48 CP-50 @PC-3 HU-08 (T-PC3-11, tanda 1): contratos HTTP de la facturación de cobros recibidos.
+//
+//	PUT  /api/cuentas-cobro/{id}/facturacion {"activo":bool,"rubro_id":int,"pin":"…"}
+//	     -> 200 {"cuenta":{"id","facturar_automatico":bool,"facturar_desde":ISO|null,"rubro_id":int|null},"sin_cambios":bool}
+//	     403 pin_incorrecto · 400 datos_invalidos (activar sin rubro, rubro no habilitado en CUIT_RUBRO, cuenta sin MP) · 404 no_existe
+//	     GET /api/cuentas-cobro suma facturar_automatico, facturar_desde y rubro_id (sin secretos).
+//	POST /api/cobros-recibidos/{id}/facturar        (sin PIN) -> 200 {"ok":true}; 400 datos_invalidos (vinculado, sin rubro, estado)
+//	POST /api/cobros-recibidos/{id}/no-es-venta     (sin PIN) -> 200 {"cobro":{...,"estado":"NoEsVenta"}}
+//	POST /api/cobros-recibidos/{id}/volver-a-revisar (sin PIN) -> 200 {"cobro":{...,"estado":"ARevisar"}}; transición no permitida -> 409
+//	GET  /api/cobros-recibidos suma por cobro "comprobante" ({"estado","numero"}|null) y "motivo_a_revisar" (string|null);
+//	     importes *_centavos.
+package http_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+
+	"pos/backend/internal/pagos/adaptadores/falso"
+	pagossqlite "pos/backend/internal/pagos/adaptadores/sqlite"
+	"pos/backend/internal/pagos/servicio"
+	"pos/backend/internal/shared/cifrado"
+	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/reloj"
+)
+
+type pubNulo struct{}
+
+func (pubNulo) Publicar(context.Context, db.Ejecutor, string, any) (int64, error) { return 1, nil }
+
+func nuevaAPIFacturacionCobros(t *testing.T) (a *apiPagos, cuentaID int64, rutaCuenta string) {
+	t.Helper()
+	cif, err := cifrado.NuevoCifrador(cifrado.ClaveAleatoria())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a = nuevaAPIPagos(t, func(s *servicio.Servicio, r *pagossqlite.Repositorio) {
+		r.ConCifrador(cif)
+		s.ConMercadoPago(falso.NuevaCuentasMP()).ConPagosMP(falso.NuevosPagosMP(reloj.NuevoFalso(fechaRef))).
+			ConFacturacionCobros(pubNulo{}, func(context.Context, db.Ejecutor) (dinero.Centavos, error) { return 500_000, nil })
+	})
+	a.post("/api/cuits", fmt.Sprintf(`{"cuit":%q,"razon_social":"Almacén","pin":%q}`, cuitValido, pinPrueba)).quiere(t, http.StatusCreated)
+	r := a.post("/api/cuentas-cobro", cuerpoCuenta("MANUAL", "MP Mostrador", "")).quiere(t, http.StatusCreated)
+	id := decodificar[resultadoMPJSON](t, r).Cuenta.ID
+	ruta := fmt.Sprintf("/api/cuentas-cobro/%d", id)
+	a.post(ruta+"/mp", conectar("TEST-recibidos-centinela-http", pinPrueba)).quiere(t, http.StatusOK)
+	return a, id, ruta
+}
+
+type cuentaFacturacionSalida struct {
+	Cuenta struct {
+		ID                 int64   `json:"id"`
+		FacturarAutomatico bool    `json:"facturar_automatico"`
+		FacturarDesde      *string `json:"facturar_desde"`
+		RubroID            *int64  `json:"rubro_id"`
+	} `json:"cuenta"`
+	SinCambios bool `json:"sin_cambios"`
+}
+
+func TestHTTPCobrosFacturacion_ActivarPausar(t *testing.T) {
+	a, cuentaID, ruta := nuevaAPIFacturacionCobros(t)
+	malPIN := a.put(ruta+"/facturacion", `{"activo":true,"rubro_id":1,"pin":"0000"}`).quiere(t, http.StatusForbidden)
+	if cod := malPIN.codigoError(t); cod != "pin_incorrecto" {
+		t.Errorf("código = %q; quiero pin_incorrecto", cod)
+	}
+	a.put(ruta+"/facturacion", fmt.Sprintf(`{"activo":true,"rubro_id":0,"pin":%q}`, pinPrueba)).quiere(t, http.StatusBadRequest)
+	a.put("/api/cuentas-cobro/99999/facturacion", fmt.Sprintf(`{"activo":true,"rubro_id":1,"pin":%q}`, pinPrueba)).quiere(t, http.StatusNotFound)
+
+	ok := a.put(ruta+"/facturacion", fmt.Sprintf(`{"activo":true,"rubro_id":1,"pin":%q}`, pinPrueba)).quiere(t, http.StatusOK)
+	s := decodificar[cuentaFacturacionSalida](t, ok)
+	if s.SinCambios || !s.Cuenta.FacturarAutomatico || s.Cuenta.FacturarDesde == nil || s.Cuenta.RubroID == nil || *s.Cuenta.RubroID != 1 {
+		t.Errorf("activar = %s", ok.cuerpo)
+	}
+	sin := a.put(ruta+"/facturacion", `{"activo":true,"rubro_id":1}`).quiere(t, http.StatusOK)
+	if !decodificar[cuentaFacturacionSalida](t, sin).SinCambios {
+		t.Errorf("repetir sin PIN = %s; quiero sin_cambios", sin.cuerpo)
+	}
+	pausa := a.put(ruta+"/facturacion", fmt.Sprintf(`{"activo":false,"rubro_id":1,"pin":%q}`, pinPrueba)).quiere(t, http.StatusOK)
+	if decodificar[cuentaFacturacionSalida](t, pausa).Cuenta.FacturarAutomatico {
+		t.Errorf("pausar = %s", pausa.cuerpo)
+	}
+	if n := a.contar(`SELECT count(*) FROM log_auditoria WHERE accion = 'FACTURACION_COBROS_CAMBIADA' AND entidad_id = ?`, cuentaID); n != 2 {
+		t.Errorf("auditorías FACTURACION_COBROS_CAMBIADA = %d; quiero 2 (activar y pausar)", n)
+	}
+	lista := a.get("/api/cuentas-cobro").quiere(t, http.StatusOK)
+	for _, c := range []string{`"facturar_automatico":false`, `"facturar_desde"`, `"rubro_id":1`} {
+		if !strings.Contains(string(lista.cuerpo), c) {
+			t.Errorf("GET cuentas-cobro sin %s: %s", c, lista.cuerpo)
+		}
+	}
+	sinSecretos(t, a, ok, pausa, lista)
+}
+
+func TestHTTPCobrosFacturacion_AccionesDelCobro(t *testing.T) {
+	a, _, ruta := nuevaAPIFacturacionCobros(t)
+	a.put(ruta+"/cobros", fmt.Sprintf(`{"ver_cobros":true,"sonido_cobros":false,"pin":%q}`, pinPrueba)).quiere(t, http.StatusOK)
+	a.post("/api/cobros-recibidos/actualizar", `{}`).quiere(t, http.StatusOK)
+	lista := decodificar[cobrosRecibidosRespuesta](t, a.get("/api/cobros-recibidos").quiere(t, http.StatusOK))
+	var revisar, recibido int64
+	for _, c := range lista.Cobros {
+		switch c.Estado {
+		case "ARevisar":
+			revisar = c.ID
+		case "Recibido":
+			recibido = c.ID
+		}
+	}
+	if revisar == 0 || recibido == 0 {
+		t.Fatalf("el MP falso debe dar un cobro ARevisar y uno Recibido: %+v", lista.Cobros)
+	}
+	rc := func(id int64, accion string) string { return fmt.Sprintf("/api/cobros-recibidos/%d/%s", id, accion) }
+
+	// Sin rubro configurado en la cuenta, facturar a mano se bloquea; con rubro (activar y pausar) pasa, sin PIN.
+	a.post(rc(revisar, "facturar"), `{}`).quiere(t, http.StatusBadRequest)
+	a.put(ruta+"/facturacion", fmt.Sprintf(`{"activo":true,"rubro_id":1,"pin":%q}`, pinPrueba)).quiere(t, http.StatusOK)
+	a.put(ruta+"/facturacion", fmt.Sprintf(`{"activo":false,"rubro_id":1,"pin":%q}`, pinPrueba)).quiere(t, http.StatusOK)
+	a.post(rc(revisar, "facturar"), `{}`).quiere(t, http.StatusOK)
+	if n := a.contar(`SELECT count(*) FROM log_auditoria WHERE accion = 'COBRO_FACTURADO_MANUAL'`); n != 1 {
+		t.Errorf("auditorías COBRO_FACTURADO_MANUAL = %d; quiero 1", n)
+	}
+	a.post(rc(99999, "facturar"), `{}`).quiere(t, http.StatusNotFound)
+
+	r := a.post(rc(recibido, "no-es-venta"), `{}`).quiere(t, http.StatusOK)
+	var s struct {
+		Cobro cobroRecibidoJSON `json:"cobro"`
+	}
+	if err := json.Unmarshal(r.cuerpo, &s); err != nil || s.Cobro.Estado != "NoEsVenta" || s.Cobro.ID != recibido {
+		t.Errorf("no-es-venta = %s (%v)", r.cuerpo, err)
+	}
+	a.post(rc(recibido, "no-es-venta"), `{}`).quiere(t, http.StatusConflict)
+	v := a.post(rc(recibido, "volver-a-revisar"), `{}`).quiere(t, http.StatusOK)
+	if err := json.Unmarshal(v.cuerpo, &s); err != nil || s.Cobro.Estado != "ARevisar" {
+		t.Errorf("volver-a-revisar = %s (%v)", v.cuerpo, err)
+	}
+	a.post(rc(recibido, "volver-a-revisar"), `{}`).quiere(t, http.StatusConflict)
+	if n := a.contar(`SELECT count(*) FROM log_auditoria WHERE accion = 'COBRO_NO_ES_VENTA'`); n != 2 {
+		t.Errorf("auditorías COBRO_NO_ES_VENTA = %d; quiero 2", n)
+	}
+
+	l := a.get("/api/cobros-recibidos").quiere(t, http.StatusOK)
+	for _, c := range []string{`"comprobante"`, `"motivo_a_revisar"`} {
+		if !strings.Contains(string(l.cuerpo), c) {
+			t.Errorf("GET cobros-recibidos sin %s: %s", c, l.cuerpo)
+		}
+	}
+	sinSecretos(t, a, r, v, l)
+}

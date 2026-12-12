@@ -15,6 +15,7 @@ import (
 	"pos/backend/internal/pagos/dominio"
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/registro"
 )
 
@@ -197,6 +198,7 @@ func (s *Servicio) ListarCobrosRecibidos(ctx context.Context, cuentaID int64, es
 		if err != nil {
 			return err
 		}
+		s.completarMotivos(ctx, q, cobros, activas)
 		estados, err := s.repo.ListarEstadosConsultaCobros(ctx, q)
 		if err != nil {
 			return err
@@ -369,6 +371,9 @@ func (s *Servicio) ConsultarCobrosCuenta(ctx context.Context, cuentaID int64) er
 				if a, ok := porID[c.ID]; ok {
 					nuevos[i] = a
 				}
+			}
+			if err := s.publicarFacturacionNuevos(dbCtx, tx, cuentaID, nuevos, ahora); err != nil {
+				return err
 			}
 		}
 		return s.repo.GuardarConsultaCobros(dbCtx, tx, cuentaID, dominio.ConsultaCobrosOK, ahora)
@@ -601,4 +606,60 @@ func SerializarConfigCobrosRecibidos(c dominio.ConfigCobrosRecibidos) ([]byte, e
 		return nil, err
 	}
 	return append(b, '\n'), nil
+}
+
+// publicarFacturacionNuevos pide la factura automática (RN-23) de los cobros nuevos que cumplen, en la misma
+// transacción del poller y después del emparejamiento manual (RN-23.3). El tope y el plazo los verifica el worker.
+func (s *Servicio) publicarFacturacionNuevos(ctx context.Context, tx db.Ejecutor, cuentaID int64, nuevos []dominio.CobroRecibido, ahora time.Time) error {
+	if s.pubFacturacion == nil {
+		return nil
+	}
+	cuenta, ok, err := s.repo.ObtenerCuenta(ctx, tx, cuentaID)
+	if err != nil || !ok || !cuenta.FacturarAutomatico || cuenta.FacturarDesde == nil {
+		return err
+	}
+	cfg := configFacturacion(cuenta)
+	for _, c := range nuevos {
+		if c.Estado != dominio.CobroRecibidoRecibido {
+			continue
+		}
+		elegible, motivo := dominio.ElegibleRN23(c, cfg, 0, ahora)
+		if !elegible && motivo != dominio.MotivoVencido {
+			continue
+		}
+		if err := s.publicarFacturacionCobro(ctx, tx, c.ID, false); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// completarMotivos deriva por qué un cobro ARevisar no se facturó solo (RN-23), con la configuración vigente
+// (el motivo no se guarda: es lo que decidiría el worker hoy; ver ADR 0047).
+func (s *Servicio) completarMotivos(ctx context.Context, q db.Ejecutor, cobros []dominio.CobroRecibido, cuentas []dominio.CuentaCobro) {
+	var tope dinero.Centavos
+	if p := s.topeCongelado(ctx, q); p != nil {
+		tope = dinero.Centavos(*p)
+	}
+	cfgs := make(map[int64]dominio.ConfigFacturacionCuenta, len(cuentas))
+	cuits := make(map[int64]string, len(cuentas))
+	for _, c := range cuentas {
+		cfgs[c.ID] = configFacturacion(c)
+		cuits[c.ID] = c.CUIT
+	}
+	ahora := s.ahora()
+	for i, c := range cobros {
+		if c.Estado == dominio.CobroRecibidoARevisar {
+			_, cobros[i].MotivoARevisar = dominio.ElegibleRN23(c, cfgs[c.CuentaCobroID], tope, ahora)
+			if cobros[i].MotivoARevisar == dominio.MotivoNinguno {
+				// El worker también manda a ARevisar si el CUIT ya no habilita el rubro (AD-4).
+				cfg, cuit := cfgs[c.CuentaCobroID], cuits[c.CuentaCobroID]
+				if cfg.RubroID > 0 {
+					if ok, err := s.repo.RubroHabilitado(ctx, q, cuit, cfg.RubroID); err == nil && !ok {
+						cobros[i].MotivoARevisar = dominio.MotivoRubroNoHabilitado
+					}
+				}
+			}
+		}
+	}
 }

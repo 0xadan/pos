@@ -154,7 +154,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* CP-10.
 - [x] **T-PC3-09 Tope anual, proyección y recategorización.** Ventana de 12 meses, alertas 80/95%, CUIT sugerido, proyección, recordatorio en enero y julio (RF-11, RF-70, RN-02).
   *Acepta:* CP-09 y escenarios de HU-21.
-- [ ] **T-PC3-11 Facturación automática de cobros recibidos.** Activación y pausa por cuenta, estados de 7.4, vínculo con la venta sin facturar dos veces, "No es venta" y NC (RF-81, RN-23, RN-21).
+- [x] **T-PC3-11 Facturación automática de cobros recibidos.** Activación y pausa por cuenta, estados de 7.4, vínculo con la venta sin facturar dos veces, "No es venta" y NC (RF-81, RN-23, RN-21).
   *Acepta:* CP-48, CP-49 y CP-50.
 - [ ] **T-PC3-10 Homologación completa y paso a producción.** 100 comprobantes en homologación con cortes de red simulados; certificados de producción.
   *Acepta:* criterio de PC-3 (doc sección 9).

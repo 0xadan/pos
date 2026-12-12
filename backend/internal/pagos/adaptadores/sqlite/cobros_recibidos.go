@@ -15,20 +15,29 @@ import (
 
 const columnasCobroRecibido = `cr.id, cr.cuenta_cobro_id, cc.nombre, cr.id_externo, cr.monto_centavos,
 	cr.fecha_pago, cr.tipo, cr.estado, cr.pago_id, cr.e2e_fin, cr.created_at,
-	(SELECT v.numero_ticket FROM pago p JOIN venta v ON v.id = p.venta_id WHERE p.id = cr.pago_id)`
+	(SELECT v.numero_ticket FROM pago p JOIN venta v ON v.id = p.venta_id WHERE p.id = cr.pago_id),
+	f.estado, f.numero, f.id, f.monto_centavos`
+
+// joinFacturaCobro une la factura vigente (o, si no, la última) de cada cobro con una sola búsqueda por el índice
+// comprobante_fiscal_cobro (0032).
+const joinFacturaCobro = `LEFT JOIN comprobante_fiscal f ON f.id = (SELECT f2.id FROM comprobante_fiscal f2
+		WHERE f2.cobro_recibido_id = cr.id AND f2.tipo_cbte = 11 ORDER BY (f2.estado = 'Descartado'), f2.id DESC LIMIT 1)`
 
 func leerCobroRecibido(scan func(...any) error) (dominio.CobroRecibido, error) {
 	var (
-		c              dominio.CobroRecibido
-		monto          int64
-		fechaPago, cre string
-		tipo, estado   string
-		pagoID         sql.NullInt64
-		e2e            sql.NullString
-		ticket         sql.NullInt64
+		c                 dominio.CobroRecibido
+		monto             int64
+		fechaPago, cre    string
+		tipo, estado      string
+		pagoID            sql.NullInt64
+		e2e               sql.NullString
+		ticket            sql.NullInt64
+		cbteEstado        sql.NullString
+		cbteNumero        sql.NullInt64
+		cbteID, cbteMonto sql.NullInt64
 	)
 	if err := scan(&c.ID, &c.CuentaCobroID, &c.CuentaNombre, &c.IDExterno, &monto,
-		&fechaPago, &tipo, &estado, &pagoID, &e2e, &cre, &ticket); err != nil {
+		&fechaPago, &tipo, &estado, &pagoID, &e2e, &cre, &ticket, &cbteEstado, &cbteNumero, &cbteID, &cbteMonto); err != nil {
 		return dominio.CobroRecibido{}, err
 	}
 	c.OperacionID = strings.TrimPrefix(c.IDExterno, "mp:")
@@ -46,6 +55,13 @@ func leerCobroRecibido(scan func(...any) error) (dominio.CobroRecibido, error) {
 	if e2e.Valid {
 		c.E2EFin = e2e.String
 	}
+	if cbteEstado.Valid {
+		c.Comprobante = &dominio.ComprobanteCobro{ID: cbteID.Int64, Estado: cbteEstado.String, Monto: cbteMonto.Int64, CobroRecibidoID: c.ID}
+		if cbteNumero.Valid {
+			n := cbteNumero.Int64
+			c.Comprobante.Numero = &n
+		}
+	}
 	var err error
 	if c.FechaPago, err = db.LeerFecha(fechaPago); err != nil {
 		return dominio.CobroRecibido{}, err
@@ -60,6 +76,7 @@ func (*Repositorio) cobroRecibidoPorWhere(ctx context.Context, q db.Ejecutor, wh
 	row := q.QueryRowContext(ctx, `SELECT `+columnasCobroRecibido+`
 		FROM cobro_recibido cr
 		JOIN cuenta_cobro cc ON cc.id = cr.cuenta_cobro_id
+		`+joinFacturaCobro+`
 		WHERE `+where, arg)
 	c, err := leerCobroRecibido(row.Scan)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -128,6 +145,7 @@ func (*Repositorio) ListarCobrosRecibidos(ctx context.Context, q db.Ejecutor, cu
 	filas, err := q.QueryContext(ctx, `SELECT `+columnasCobroRecibido+`
 		FROM cobro_recibido cr
 		JOIN cuenta_cobro cc ON cc.id = cr.cuenta_cobro_id
+		`+joinFacturaCobro+`
 		`+where+`
 		ORDER BY cr.fecha_pago DESC, cr.id DESC`+limitSQL, args...)
 	if err != nil {
@@ -191,7 +209,7 @@ func (*Repositorio) GuardarConsultaCobros(ctx context.Context, tx db.Ejecutor, c
 // ListarEstadosConsultaCobros devuelve los estados persistidos de consultas por cuenta.
 func (*Repositorio) ListarEstadosConsultaCobros(ctx context.Context, q db.Ejecutor) ([]dominio.EstadoConsultaCuenta, error) {
 	filas, err := q.QueryContext(ctx, `
-		SELECT cc.id, cc.nombre, cc.ver_cobros, cc.sonido_cobros,
+		SELECT cc.id, cc.nombre, cc.ver_cobros, cc.sonido_cobros, cc.rubro_id,
 		       crc.ultima_consulta_en, crc.ultimo_intento_en, crc.estado_consulta
 		FROM cobro_recibido_consulta crc
 		JOIN cuenta_cobro cc ON cc.id = crc.cuenta_cobro_id
@@ -206,14 +224,16 @@ func (*Repositorio) ListarEstadosConsultaCobros(ctx context.Context, q db.Ejecut
 		var (
 			e           dominio.EstadoConsultaCuenta
 			ver, sonido int
+			rubro       sql.NullInt64
 			ultima      sql.NullString
 			ultimo, est string
 		)
-		if err := filas.Scan(&e.CuentaCobroID, &e.CuentaNombre, &ver, &sonido, &ultima, &ultimo, &est); err != nil {
+		if err := filas.Scan(&e.CuentaCobroID, &e.CuentaNombre, &ver, &sonido, &rubro, &ultima, &ultimo, &est); err != nil {
 			return nil, fmt.Errorf("leer estado de consulta de cobros: %w", err)
 		}
 		e.VerCobros = ver == 1
 		e.SonidoCobros = sonido == 1
+		e.RubroID = rubro.Int64
 		e.Estado = dominio.EstadoConsultaCobros(est)
 		if ultima.Valid {
 			t, err := db.LeerFecha(ultima.String)
@@ -284,7 +304,8 @@ func pagosPendientes(ctx context.Context, q db.Ejecutor, extra string, arg int64
 func (r *Repositorio) cobrosSinVinculo(ctx context.Context, q db.Ejecutor, cuentaID int64) ([]dominio.CobroRecibido, error) {
 	filas, err := q.QueryContext(ctx, `SELECT `+columnasCobroRecibido+`
 		FROM cobro_recibido cr JOIN cuenta_cobro cc ON cc.id = cr.cuenta_cobro_id
-		WHERE cr.cuenta_cobro_id = ? AND cr.pago_id IS NULL AND cr.estado IN ('Recibido', 'ARevisar')
+		`+joinFacturaCobro+`
+		WHERE cr.cuenta_cobro_id = ? AND cr.pago_id IS NULL AND cr.estado IN ('Recibido', 'ARevisar', 'AFacturar')
 		AND NOT EXISTS (SELECT 1 FROM intento_cobro i WHERE i.estado = 'Aprobado'
 			AND CAST(json_extract(i.respuesta_json, '$.`+dominio.ClaveRespuestaIDExterno+`') AS TEXT) = cr.id_externo)
 		AND NOT EXISTS (SELECT 1 FROM pago p WHERE p.id_externo = cr.id_externo)
@@ -314,8 +335,10 @@ func (*Repositorio) VincularCobroRecibido(ctx context.Context, tx db.Ejecutor, p
 	if n, err := res.RowsAffected(); err != nil || n != 1 {
 		return fmt.Errorf("vincular pago %d: ya tiene ID externo", pagoID)
 	}
-	res, err = tx.ExecContext(ctx, `UPDATE cobro_recibido SET pago_id = ?, estado = 'ARevisar'
-		WHERE id = ? AND pago_id IS NULL AND estado IN ('Recibido', 'ARevisar')`, pagoID, cobroID)
+	// Un cobro AFacturar es final (7.4): conserva el estado y solo anota el vínculo (RN-23.3).
+	res, err = tx.ExecContext(ctx, `UPDATE cobro_recibido SET pago_id = ?,
+		estado = CASE WHEN estado = 'AFacturar' THEN 'AFacturar' ELSE 'ARevisar' END
+		WHERE id = ? AND pago_id IS NULL AND estado IN ('Recibido', 'ARevisar', 'AFacturar')`, pagoID, cobroID)
 	if err != nil {
 		return fmt.Errorf("vincular cobro %d: %w", cobroID, err)
 	}
@@ -394,4 +417,50 @@ func (*Repositorio) AnotarCobroRecibidoIntegrado(ctx context.Context, tx db.Ejec
 	}
 	n, err := res.RowsAffected()
 	return n == 1, err
+}
+
+// ObtenerCobroRecibido lee un cobro recibido por ID.
+func (r *Repositorio) ObtenerCobroRecibido(ctx context.Context, q db.Ejecutor, id int64) (dominio.CobroRecibido, bool, error) {
+	return r.cobroRecibidoPorWhere(ctx, q, "cr.id = ?", id)
+}
+
+// CambiarEstadoCobro pasa un cobro de un estado esperado a otro (7.4); false si ya no estaba en el esperado.
+func (*Repositorio) CambiarEstadoCobro(ctx context.Context, tx db.Ejecutor, id int64, desde, hacia dominio.EstadoCobroRecibido) (bool, error) {
+	res, err := tx.ExecContext(ctx, `UPDATE cobro_recibido SET estado = ? WHERE id = ? AND estado = ?`, string(hacia), id, string(desde))
+	if err != nil {
+		return false, fmt.Errorf("cambiar estado del cobro %d: %w", id, err)
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
+// ConfigurarFacturacionCuenta guarda la facturación automática de una cuenta MP (RF-81).
+// desde y rubro nulos conservan lo guardado.
+func (r *Repositorio) ConfigurarFacturacionCuenta(ctx context.Context, tx db.Ejecutor, id int64, activo bool, desde *time.Time, rubroID *int64, ahora time.Time) (dominio.CuentaCobro, error) {
+	var d, ru any
+	if desde != nil {
+		d = db.Fecha(desde.UTC().Truncate(time.Millisecond))
+	}
+	if rubroID != nil {
+		ru = *rubroID
+	}
+	return r.cambiarMP(ctx, tx, id, `UPDATE cuenta_cobro
+		SET facturar_automatico = ?, facturar_desde = COALESCE(?, facturar_desde), rubro_id = COALESCE(?, rubro_id), updated_at = ?
+		WHERE id = ? AND activo = 1 AND tipo = 'MP'`,
+		boolInt(activo), d, ru, db.Fecha(ahora.UTC().Truncate(time.Millisecond)), id)
+}
+
+// RubroHabilitado informa si el CUIT puede facturar el rubro: sin filas en CUIT_RUBRO factura todos (RF-54).
+func (*Repositorio) RubroHabilitado(ctx context.Context, q db.Ejecutor, cuit string, rubroID int64) (bool, error) {
+	var hay, esta int
+	if err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM cuit_rubro WHERE cuit = ?),
+		EXISTS (SELECT 1 FROM cuit_rubro WHERE cuit = ? AND rubro_id = ?)`, cuit, cuit, rubroID).Scan(&hay, &esta); err != nil {
+		return false, fmt.Errorf("leer rubros del CUIT: %w", err)
+	}
+	return hay == 0 || esta == 1, nil
+}
+
+// RubroExiste informa si el rubro existe y no está dado de baja.
+func (*Repositorio) RubroExiste(ctx context.Context, q db.Ejecutor, rubroID int64) (bool, error) {
+	return existe(ctx, q, `SELECT 1 FROM rubro WHERE id = ? AND deleted_at IS NULL`, rubroID)
 }

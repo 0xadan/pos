@@ -1,6 +1,7 @@
 <script lang="ts">
   // Cuentas de cobro en modo Manual (RF-07), con PIN (RN-21). T-PC1-24.
   // Cada cuenta activa se puede conectar a Mercado Pago. T-PC2-02.
+  import { accionesCuenta, estadoFacturacionCuenta, type ClienteCobrosFacturacion } from '../../lib/cobrosFacturacion'
   import type { ClienteCobrosRecibidos } from '../../lib/cobrosRecibidos'
   import { mismaCuenta } from '../../lib/configuracionVista'
   import type { crearAdminCuentas, CuentaCobro, CuitMonotributo, DatosCuenta } from '../../lib/cuentasApi'
@@ -17,6 +18,8 @@
     mp,
     abrirMP,
     cobrosApi,
+    facturacionApi,
+    rubros,
   }: {
     admin: ReturnType<typeof crearAdminCuentas>
     cuentas: CuentaCobro[]
@@ -26,6 +29,8 @@
     mp: ReturnType<typeof crearClienteMP>
     abrirMP: (id: number, origen: HTMLElement) => void
     cobrosApi: ClienteCobrosRecibidos
+    facturacionApi: ClienteCobrosFacturacion
+    rubros: () => Promise<Array<{ id: number; nombre: string }>>
   } = $props()
 
   const vacia = () => ({
@@ -58,6 +63,39 @@
     }
     cobrosDraft = nuevo
   })
+
+  let listaRubros = $state<Array<{ id: number; nombre: string }>>([])
+  let factDraft = $state<Record<number, { activo: boolean; rubroId: string }>>({})
+
+  $effect(() => {
+    void rubros().then((r) => (listaRubros = r)).catch(() => (listaRubros = []))
+  })
+
+  $effect(() => {
+    const nuevo: Record<number, { activo: boolean; rubroId: string }> = {}
+    for (const c of cuentas) {
+      if (c.activo && c.tieneToken) {
+        nuevo[c.id] = { activo: c.facturarAutomatico ?? false, rubroId: c.rubroId == null ? '' : String(c.rubroId) }
+      }
+    }
+    factDraft = nuevo
+  })
+
+  function rubroDe(id: number): number | null {
+    const t = factDraft[id]?.rubroId ?? ''
+    return t === '' ? null : Number(t)
+  }
+
+  async function configurarFacturacion(c: CuentaCobro, activo: boolean, guardado = false): Promise<void> {
+    // Pausar/reanudar usan el rubro ya guardado, no el borrador sin guardar.
+    const rubroId = guardado ? (c.rubroId ?? null) : rubroDe(c.id)
+    if (activo && rubroId === null) {
+      estado = ''
+      error = 'Elegí el rubro de facturación antes de activar.'
+      return
+    }
+    await conPin((pin) => facturacionApi.configurarFacturacion(c.id, { activo, rubroId, pin }))
+  }
 
   async function guardarCobros(c: CuentaCobro): Promise<void> {
     const draft = cobrosDraft[c.id]
@@ -168,6 +206,44 @@
             <button type="button" class={CLASE_BOTON_SUAVE} onclick={() => void guardarCobros(c)}>
               Guardar cobros
             </button>
+          </div>
+        {/if}
+        {#if c.activo && factDraft[c.id]}
+          {@const fc = { facturarAutomatico: c.facturarAutomatico ?? false, facturarDesde: c.facturarDesde ?? null, rubroId: c.rubroId ?? null, pausada: c.pausada ?? false }}
+          {@const est = estadoFacturacionCuenta(fc)}
+          {@const acc = accionesCuenta(fc)}
+          <div class="flex basis-full flex-wrap items-center gap-4 border-t border-slate-100 pt-2" data-testid="facturacion-cuenta">
+            <label class="flex min-h-11 items-center gap-2 font-medium text-slate-700">
+              <input type="checkbox" class="size-5" bind:checked={factDraft[c.id].activo} disabled={est === 'PAUSADA'} />
+              Facturar automáticamente
+            </label>
+            <label class="flex items-center gap-2 font-medium text-slate-700">
+              Rubro de facturación
+              <select class="rounded-lg border border-slate-400 bg-white px-3 py-2" bind:value={factDraft[c.id].rubroId}>
+                <option value="">Sin rubro</option>
+                {#each listaRubros as r (r.id)}
+                  <option value={String(r.id)}>{r.nombre}</option>
+                {/each}
+              </select>
+            </label>
+            <span class="rounded-full bg-slate-100 px-3 py-1 text-sm font-semibold text-slate-800" data-testid="facturacion-estado">
+              {est === 'ACTIVA' ? 'Activa' : est === 'PAUSADA' ? 'Pausada' : 'Apagada'}
+            </span>
+            {#if est !== 'PAUSADA'}
+              <button type="button" class="{CLASE_BOTON_SUAVE} px-4 py-2" onclick={() => void configurarFacturacion(c, factDraft[c.id].activo)}>
+                Guardar facturación
+              </button>
+            {/if}
+            {#if acc.pausar}
+              <button type="button" class="{CLASE_BOTON_SUAVE} px-4 py-2" onclick={() => void configurarFacturacion(c, false, true)}>
+                Pausar facturación
+              </button>
+            {/if}
+            {#if acc.reanudar}
+              <button type="button" class="{CLASE_BOTON_SUAVE} px-4 py-2" onclick={() => void configurarFacturacion(c, true, true)}>
+                Reanudar facturación
+              </button>
+            {/if}
           </div>
         {/if}
       </li>

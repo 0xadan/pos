@@ -25,6 +25,10 @@ export interface CuentaCobro {
   sonidoCobros?: boolean
   /** El token queda en el backend; acá solo se sabe si está (RNF-04). */
   tieneToken?: boolean
+  facturarAutomatico?: boolean
+  facturarDesde?: string | null
+  rubroId?: number | null
+  pausada?: boolean
 }
 
 export interface ClienteCuentasApi {
@@ -51,6 +55,10 @@ export interface CuentaCobroJSON {
   ver_cobros?: boolean
   sonido_cobros?: boolean
   tiene_token?: boolean
+  facturar_automatico?: boolean
+  facturar_desde?: string | null
+  rubro_id?: number | null
+  pausada?: boolean
 }
 
 interface RespuestaCuentasJSON {
@@ -78,6 +86,10 @@ export function cuentaDeJSON(c: CuentaCobroJSON): CuentaCobro {
     verCobros: c.ver_cobros ?? false,
     sonidoCobros: c.sonido_cobros ?? true,
     tieneToken: c.tiene_token,
+    facturarAutomatico: c.facturar_automatico ?? false,
+    facturarDesde: c.facturar_desde ?? null,
+    rubroId: c.rubro_id ?? null,
+    pausada: c.pausada ?? false,
   }
 }
 

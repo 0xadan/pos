@@ -45,6 +45,8 @@ type RepoNC interface {
 	// InsertarNC crea la NC PendienteCAE copiando CUIT, PV, venta y receptor de la factura.
 	InsertarNC(ctx context.Context, tx db.Ejecutor, asociadoID int64, monto dinero.Centavos, ahora time.Time) (int64, error)
 	VincularNC(ctx context.Context, tx db.Ejecutor, devolucionID, comprobanteID, ncID int64, monto dinero.Centavos, ahora time.Time) error
+	// LeerNCCobro lee la factura de un cobro recibido y sus NC (RF-81, ADR 0048).
+	LeerNCCobro(ctx context.Context, q db.Ejecutor, cobroID int64) (DatosNCCobro, error)
 }
 
 // ConFacturacionNC conecta la facturación de ventas (manejador y outbox) con el servicio para que la devolución calcule

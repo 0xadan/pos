@@ -117,7 +117,8 @@ func simularCobrosRecibidos(token registro.Secreto, filtro dominio.FiltroPagos) 
 		if dur >= 10*time.Minute {
 			creado = filtro.Hasta.Add(-time.Duration(i+1) * time.Minute).UTC()
 		} else {
-			creado = filtro.Desde.Add(dur * time.Duration(i+1) / time.Duration(len(plantillas)+1)).UTC()
+			// Pegados al final de la ventana: «recién llegados» (la facturación automática compara con facturar_desde, RN-23.2).
+			creado = filtro.Hasta.Add(-dur * time.Duration(i) / time.Duration(100*len(plantillas))).UTC()
 		}
 		p := dominio.PagoMP{
 			ID:          int64(s>>14) + 1,

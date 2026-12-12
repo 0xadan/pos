@@ -1,6 +1,7 @@
 // Lógica pura y cliente HTTP de cobros recibidos sin venta (RF-80, RN-23,
 // RNF-03, RNF-04, CP-51). Nunca lee ni expone datos personales del pagador.
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { comprobanteCobroDeJSON, motivoARevisarDeJSON, type ComprobanteCobro, type MotivoARevisar } from './cobrosFacturacion'
 import { cuentaDeJSON, type CuentaCobro, type CuentaCobroJSON } from './cuentasApi'
 
 export type EstadoCobroRecibido = 'Recibido' | 'ARevisar' | 'AFacturar' | 'NoEsVenta'
@@ -20,6 +21,8 @@ export interface CobroRecibido {
   /** Número de ticket de la venta vinculada (si hay vínculo). */
   ventaNumeroTicket: number | null
   e2eFin: string | null
+  comprobante?: ComprobanteCobro | null
+  motivoARevisar?: MotivoARevisar | null
 }
 
 export interface EstadoCuentaCobros {
@@ -30,6 +33,8 @@ export interface EstadoCuentaCobros {
   ultimaConsultaEn: string | null
   ultimoIntentoEn: string
   estadoConsulta: EstadoConsultaCobros
+  /** Rubro de facturación de la cuenta (RF-81); null si no tiene. */
+  rubroId?: number | null
 }
 
 export interface FiltroCobrosRecibidos {
@@ -108,6 +113,8 @@ export function cobroRecibidoDeJSON(v: unknown): CobroRecibido {
     ventaNumeroTicket:
       o.venta_numero_ticket === undefined || o.venta_numero_ticket === null ? null : entero(o.venta_numero_ticket),
     e2eFin: o.e2e_fin === undefined || o.e2e_fin === null || o.e2e_fin === '' ? null : texto(o.e2e_fin),
+    ...(o.comprobante != null ? { comprobante: comprobanteCobroDeJSON(o.comprobante) } : {}),
+    ...(motivoARevisarDeJSON(o.motivo_a_revisar) !== null ? { motivoARevisar: motivoARevisarDeJSON(o.motivo_a_revisar) } : {}),
   }
 }
 
@@ -124,6 +131,7 @@ export function estadoCuentaCobrosDeJSON(v: unknown): EstadoCuentaCobros {
         : texto(o.ultima_consulta_en),
     ultimoIntentoEn: o.ultimo_intento_en === undefined || o.ultimo_intento_en === null ? '' : texto(o.ultimo_intento_en),
     estadoConsulta: parsearEstadoConsulta(o.estado_consulta),
+    ...(typeof o.rubro_id === 'number' ? { rubroId: o.rubro_id } : {}),
   }
 }
 

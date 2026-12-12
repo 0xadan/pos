@@ -66,7 +66,7 @@ type Servicio struct {
 
 // Acciones es el catálogo de auditoría del módulo (CONFIGURACION_CAMBIADA).
 func Acciones() []string {
-	return []string{auditoria.AccionConfiguracionCambiada, AccionComprobanteReenviado, AccionComprobanteDescartado, AccionSerieDestrabada}
+	return []string{auditoria.AccionConfiguracionCambiada, AccionComprobanteReenviado, AccionComprobanteDescartado, AccionSerieDestrabada, AccionNotaCreditoCobro}
 }
 
 // Nuevo arma el servicio.

@@ -41,11 +41,13 @@ type VentaAFacturar struct {
 
 // ComprobanteAPedir es un comprobante a crear. PagoID 0 = sin pago (la factura C de efectivo/fiado).
 type ComprobanteAPedir struct {
-	VentaID       int64
-	PagoID        int64
-	CUIT          string
-	MontoCentavos dinero.Centavos
-	Receptor      Receptor
+	VentaID int64
+	PagoID  int64
+	// CobroRecibidoID: la factura de un cobro recibido sin venta (RF-81); VentaID y PagoID quedan en 0.
+	CobroRecibidoID int64
+	CUIT            string
+	MontoCentavos   dinero.Centavos
+	Receptor        Receptor
 }
 
 // PagoCC es un cobro digital de cuenta corriente (Alt+W).

@@ -15,6 +15,14 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - Auditoría PC-2 (H2): los nombres que el cobro y la búsqueda de pagos usados comparten (el id del pago de Mercado Pago y el aviso pendiente) ahora están fijados en un solo lugar y con una prueba. Si alguien cambia uno sin el otro, falla antes de que un mismo pago se pueda usar en dos ventas.
 
 ### Agregado
+- T-PC3-11: **facturación automática de cobros recibidos**. En Configuración → cuentas de cobro, cada cuenta de Mercado Pago tiene «Facturar automáticamente» (apagado de fábrica) y su rubro. Con eso prendido, cada transferencia que entra desde ese momento sale como Factura C a Consumidor Final por su monto, con el CUIT de esa cuenta.
+  - **Pausar:** la cuenta deja de facturar. Lo que ya estaba en cola tampoco sale: ese cobro queda «Recibido» y lo podés facturar a mano (decisión del Dueño delegado).
+  - **Reanudar:** no factura lo que entró mientras estaba pausada.
+  - **A revisar:** si el monto llega al tope de consumidor final, si pasaron más de 5 días, o si el rubro no está habilitado, el cobro queda «a revisar» y dice el motivo. El tope es el que está vigente cuando se arranca el sistema.
+  - **En Cobros recibidos:** «Facturar» a mano, «No es venta», «Volver a revisar» y «Nota de crédito» (pide tu PIN). Un cobro nunca tiene dos facturas vigentes, aunque después lo vincules a una venta de caja.
+  - **Devoluciones:** si un cobro facturado está vinculado a una venta y devolvés esa venta, la nota de crédito sale con la devolución.
+  - **Dar de baja una cuenta o quitar Mercado Pago** apaga la facturación automática de esa cuenta.
+  - **Lo que no hace:** la nota de crédito parcial solo se pide por API (todavía no tiene botón en pantalla). No hay teclas nuevas.
 - T-PC3-09: **tope anual del monotributo**. En Configuración → CUITs aparece el bloque «Tope anual».
   - **Topes por categoría:** cargás el tope de cada categoría con su fecha de vigencia. Pide tu PIN y queda en la auditoría. Hasta que cargues un tope, el CUIT dice «Falta cargar el tope» y no se sugiere.
   - **Por CUIT:** lo facturado en los últimos 12 meses (facturas menos notas de crédito con CAE), aparte lo que está «en trámite», el % del tope (amarillo desde 80 %, rojo desde 95 %) y «A este ritmo llega al tope en N meses». Aclara que mide lo facturado desde este sistema, no los ingresos brutos que usa ARCA.
