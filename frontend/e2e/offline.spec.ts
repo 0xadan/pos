@@ -1,18 +1,18 @@
 // RNF-03 y offline primero (CLAUDE.md; S5: la PC no tiene internet garantizada) y CSP
 // (plan T-PC1-08 a, "Frontend servido por el backend"): todas las peticiones
-// van al propio backend (127.0.0.1:7171), sin CDN ni fuentes web; ninguna
+// van al propio backend (127.0.0.1, puerto de ayudas.ts), sin CDN ni fuentes web; ninguna
 // violación de CSP ni error de consola. T-PC1-08 (a).
 import { expect, test } from '@playwright/test'
-import { ORIGEN, TXT_CONECTADO, abrirEmparejada } from './ayudas'
+import { ORIGEN, ORIGEN_WS, TXT_CONECTADO, abrirEmparejada, asegurarTurnoAbierto } from './ayudas'
 
 test('offline: solo mismo origen', async ({ page }) => {
   const ajenas: string[] = []
   page.on('request', (r) => {
     const u = r.url()
-    if (!u.startsWith(ORIGEN + '/') && !u.startsWith('ws://127.0.0.1:7171/') && !u.startsWith('data:')) ajenas.push(u)
+    if (!u.startsWith(ORIGEN + '/') && !u.startsWith(ORIGEN_WS + '/') && !u.startsWith('data:')) ajenas.push(u)
   })
   page.on('websocket', (ws) => {
-    if (!ws.url().startsWith('ws://127.0.0.1:7171/')) ajenas.push(ws.url())
+    if (!ws.url().startsWith(ORIGEN_WS + '/')) ajenas.push(ws.url())
   })
   const erroresConsola: string[] = []
   page.on('console', (m) => {
@@ -28,7 +28,7 @@ test('offline: solo mismo origen', async ({ page }) => {
   })
 
   // Sin internet: cualquier pedido fuera del backend falla.
-  await page.route(/^(?!http:\/\/127\.0\.0\.1:7171\/).*/, (r) => r.abort('internetdisconnected'))
+  await page.route((url) => !url.href.startsWith(ORIGEN + '/'), (r) => r.abort('internetdisconnected'))
 
   await abrirEmparejada(page)
   await page.reload()
@@ -36,7 +36,7 @@ test('offline: solo mismo origen', async ({ page }) => {
 
   const resp = await page.request.get('/')
   expect(resp.headers()['content-security-policy']).toContain("default-src 'self'")
-  expect(resp.headers()['content-security-policy']).toContain('connect-src \'self\' ws://127.0.0.1:7171')
+  expect(resp.headers()['content-security-policy']).toContain(`connect-src 'self' ${ORIGEN_WS}`)
 
   expect(ajenas).toEqual([])
   expect(await page.evaluate(() => (window as unknown as { __violacionesCSP: string[] }).__violacionesCSP)).toEqual([])
@@ -49,8 +49,11 @@ test('offline: solo mismo origen', async ({ page }) => {
 
 // T-PC1-22 (RF-64, RF-47, CP-42): el informe y la consulta andan sin internet.
 test('offline: informe de ventas (Alt+Z) y consultar ventas (Alt+T)', async ({ page }) => {
-  await page.route(/^(?!http:\/\/127\.0\.0\.1:7171\/).*/, (r) => r.abort('internetdisconnected'))
+  await page.route((url) => !url.href.startsWith(ORIGEN + '/'), (r) => r.abort('internetdisconnected'))
   await abrirEmparejada(page)
+  // Corrida sola (make test-e2e SPEC=…) no hay turno abierto por otra spec.
+  await asegurarTurnoAbierto(page)
+  await page.reload()
   await expect(page.getByLabel('Código')).toBeFocused()
 
   await page.keyboard.press('Alt+z')

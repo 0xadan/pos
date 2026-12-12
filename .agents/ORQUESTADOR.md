@@ -52,7 +52,8 @@ Las definiciones completas están en `.agents/roles/<rol>.md`. Cada herramienta 
 
 **Modo A — con subagentes** (Claude Code, Antigravity, Codex, Gemini CLI). El orquestador es la sesión principal.
 - Los roles **de solo lectura** (analista, investigador, arquitecto, revisores, verificador) se delegan como subagentes. Los revisores de F4 se pueden lanzar **en paralelo**.
-- Los roles **que editan** (qa-pruebas, dev-backend, dev-frontend, documentador) trabajan **de a uno por vez**: o como subagente secuencial o en la sesión principal. Nunca dos roles que editan en paralelo sobre el mismo árbol.
+- Los roles **que editan** (qa-pruebas, dev-backend, dev-frontend, documentador) trabajan **de a uno por vez**: o como subagente secuencial o en la sesión principal. Nunca dos roles que editan en paralelo sobre las mismas rutas.
+- **Excepción, backend y frontend a la vez:** un rol que edita solo `backend/` y otro que edita solo `frontend/` pueden ir en paralelo (pruebas rojas de cada lado, implementación de la pantalla contra una API ya en verde, correcciones de F4). Condiciones: el contrato de la API está escrito en `02-plan.md`; cada uno corre solo lo suyo (`go test` de sus paquetes o `pnpm vitest run`); ninguno corre `make test-e2e`, `make build` ni `make lint`, ni toca `config/`, migraciones ajenas o el registro del otro; cada uno devuelve su bitácora al orquestador, que es el único que escribe `03-implementacion.md` y hace el commit. Cuando terminan los dos, el orquestador corre `make test` completo. Si una corrección cruza los dos lados (cambia el contrato), va de a uno.
 - A cada subagente se le pasa: el ID de la tarea, la ruta `docs/tareas/<ID>/`, qué archivo tiene que escribir o devolver y los archivos de entrada (plan, diff). No se le pasa el razonamiento propio.
 
 **Modo B — secuencial** (herramienta sin subagentes, o si el Dueño lo pide). El orquestador "se pone el sombrero" de cada rol:
@@ -81,6 +82,8 @@ Se versiona en git. Plantillas en `.agents/plantillas/`.
 | `06-cierre.md` | documentador | Entrada de CHANGELOG, mensaje de commit, pasos [Persona] pendientes. |
 
 `ESTADO.md` se actualiza **al terminar cada fase** (y antes de cualquier parada).
+
+**Un commit por fase, no por archivo.** `ESTADO.md` y el registro van en el mismo commit que el trabajo de la fase (o de la tanda). No se hacen commits sueltos de «estado», ni uno por revisor.
 
 **Presupuesto de tamaño (para no inflar el contexto de las fases siguientes):**
 - `01-analisis.md` ≤ 100 líneas (solo IDs, resumen de 1 línea y preguntas; sin copiar párrafos del maestro).
@@ -133,7 +136,9 @@ Salida: `02-plan.md` (plantilla). Contenido mínimo:
 1. qa-pruebas escribe las pruebas de la tanda. Correrlas y comprobar que **fallan por el motivo correcto** (no por un error de compilación ajeno).
 2. dev-* implementa lo mínimo para ponerlas en verde, respetando la arquitectura hexagonal y las reglas de `CLAUDE.md`.
 3. Refactor con las pruebas en verde.
-4. `make test` al cerrar cada tanda (y `make lint` al final).
+4. `make test` al cerrar cada tanda (y `make lint` al final). Mientras se itera, se corren solo los paquetes tocados (`go test ./internal/<módulo>/...`, `pnpm vitest run <archivo>`).
+   - Playwright en F3 y en las correcciones de F4: **solo las specs tocadas o afectadas**, con `make test-e2e SPEC="e2e/<a>.spec.ts e2e/<b>.spec.ts"`. La suite entera se corre una vez, en F5.
+   - **Un solo `make test-e2e` a la vez** en la máquina (usa puertos fijos desde 7171 y recompila la interfaz embebida): lo corre el orquestador o un único subagente, nunca dos en paralelo.
 5. Bitácora en `03-implementacion.md`: qué prueba, rojo → verde, desvíos.
 - Si el plan aprobado tiene que cambiar **en algo que el Dueño vería** (alcance, tablas, teclas, mensajes, dependencias nuevas) → parada (motivo C).
 - Dependencias nuevas fuera del stack de `CLAUDE.md` → ADR + parada.
@@ -141,14 +146,18 @@ Salida: `02-plan.md` (plantilla). Contenido mínimo:
 ### F4 — Revisión (revisores según matriz, en paralelo)
 1. Armar la lista de revisores con la matriz (sección 6) sobre `git diff --name-only <commit-base>` y el contenido.
 2. A cada revisor especialista se le pasa: ID, `02-plan.md`, su checklist y **solo el diff de sus rutas** (`git diff <commit-base> -- <rutas del revisor>`), nunca el diff entero si no toca su dominio. `revisor-alcance` recibe `git diff --stat <commit-base>` y el diff acotado a archivos de código/config. Cada uno devuelve hallazgos con el formato de la sección 7.
+   Los revisores **devuelven sus hallazgos en la respuesta**; no escriben archivos. No hay `04-revision-<rol>.md`: el único archivo es `04-revision.md`.
 3. El orquestador consolida en `04-revision.md` y decide:
    - `BLOQUEANTE` o `IMPORTANTE` → volver a F3 para corregir; después, **solo el revisor que lo marcó** revisa la corrección.
    - `MENOR` → se corrige si es barato o queda anotado.
-4. Máximo **2 rondas**. Si sigue habiendo bloqueantes → parada (motivo D).
+4. Máximo **2 rondas**. Si sigue habiendo bloqueantes → parada (motivo D). No hay ronda 3.
+   - La ronda 2 no es otra revisión completa: cada revisor que marcó algo recibe **solo el diff de la corrección** (`git diff <commit de la ronda 1>`) y contesta si su hallazgo quedó resuelto y si la corrección rompió algo de su dominio. No se buscan hallazgos nuevos en código que la corrección no tocó.
+   - Las correcciones de backend y de frontend de una misma ronda van en paralelo (sección 3).
 
 ### F5 — Verificación (verificador)
 Salida: `05-verificacion.md`. Corre y resume:
-- `make test` (siempre), `make lint` (siempre), `make test-e2e` (si la tarea toca la caja y ya existe el frontend, desde T-PC1-08).
+- `make test` (siempre), `make lint` (siempre), `make test-e2e` (si la tarea toca la caja y ya existe el frontend, desde T-PC1-08). `make test` y `make lint` pueden correr a la vez; `make test-e2e` va solo, después (la carga de otras corridas hace fallar las specs del lector).
+- `make test-e2e` reparte las specs en 3 partes en paralelo, cada una con su backend (`E2E_PARTES`; unos 6 minutos). Si falla una spec: se corrige, se repite **esa spec** (`make test-e2e SPEC=…`) hasta que pase y recién entonces se corre la suite entera **una vez más**. La evidencia de `05-verificacion.md` es siempre una corrida entera en verde.
 - `python3 scripts/agentes/guardarrailes.py --base <commit-base>`.
 - `python3 scripts/agentes/trazabilidad.py --tarea <ID>`: cada RF/CP de la tarea con al menos una prueba que lo cita.
 - Checklist `.agents/checklists/terminado.md` (sección 12 del documento maestro + `CLAUDE.md`).

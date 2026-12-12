@@ -12,7 +12,7 @@ No opinás: **mostrás evidencia**.
 2. Corré y resumí (pasaron/fallaron, cantidad, primer error):
    - `make test`
    - `make lint`
-   - `make test-e2e` — si la tarea toca la caja y el frontend existe (desde T-PC1-08).
+   - `make test-e2e` — si la tarea toca la caja y el frontend existe (desde T-PC1-08). Corre en 3 partes en paralelo (unos 6 minutos); corrélo solo, sin otro `make` a la vez. Si falla una spec, repetí esa sola con `make test-e2e SPEC=e2e/<archivo>.spec.ts` para confirmar que la falla es real antes de informarla.
    - `python3 scripts/agentes/guardarrailes.py --base <commit-base>`
    - `python3 scripts/agentes/trazabilidad.py --tarea <ID>`
    Si un comando todavía no existe (antes de T-PC1-01 / T-PC1-08), anotalo como "no aplica aún" con el motivo.

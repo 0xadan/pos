@@ -3,7 +3,7 @@ description = "Trabaja las tareas del plan en serie sin el Dueño presente (pens
 prompt = '''
 # Modo autónomo — una tarea por iteración
 
-Autorización del Dueño (2026-12-11): trabajar sin él "hasta donde diga", con un **Dueño delegado** (subagente con el modelo `fable`) que reemplaza sus respuestas en las paradas 1 y 2, y merge a `main` local después de cada cierre aprobado. Todo lo demás de `.agents/ORQUESTADOR.md` sigue igual: pruebas primero, revisores, `make test`/`lint`/`test-e2e` en verde, máximo 2 rondas de revisión, sin `git push`, sin editar el documento maestro.
+Autorización del Dueño (2026-12-11): trabajar sin él "hasta donde diga", con un **Dueño delegado** (subagente con el modelo `fable`) que reemplaza sus respuestas en las paradas 1 y 2, y merge a `main` local después de cada cierre aprobado. Todo lo demás de `.agents/ORQUESTADOR.md` sigue igual: pruebas primero, revisores, `make test`/`lint`/`test-e2e` en verde, máximo 2 rondas de revisión (sin ronda 3), sin `git push`, sin editar el documento maestro.
 
 **Nunca uses AskUserQuestion ni esperes una respuesta en el chat.** El Dueño no está.
 
@@ -31,6 +31,13 @@ Autorización del Dueño (2026-12-11): trabajar sin él "hasta donde diga", con 
 ## 3. Trabajar la tarea
 Seguí el flujo `tarea` (`.agents/ORQUESTADOR.md`, F0 a F7) en **modo A**, con estos reemplazos:
 
+- **Tiempos** (`.agents/ORQUESTADOR.md` §3, F3, F4 y F5; no cambian qué se revisa ni qué se prueba):
+  - Backend y frontend en paralelo cuando las rutas no se pisan: pruebas rojas, implementación y correcciones de F4. Lanzá los dos subagentes en el mismo mensaje.
+  - Los revisores de F4 van todos en el mismo mensaje y devuelven los hallazgos en su respuesta, sin escribir archivos. La ronda 2 mira solo el diff de la corrección. No hay ronda 3: si después de la ronda 2 queda un `BLOQUEANTE` o `IMPORTANTE` → paso 5 (motivo D).
+  - Playwright: specs afectadas con `make test-e2e SPEC=…` mientras se corrige; la suite entera una vez en F5, y otra vez solo si hubo que corregir algo después. Nunca dos `make test-e2e` a la vez, ni junto con `make test`.
+  - Un commit por fase (o por tanda), con `ESTADO.md` adentro. Sin commits sueltos de «estado».
+  - No esperes mirando a un subagente: mientras corre la suite entera o un revisor, adelantá lo que no dependa de su resultado (consolidar `04-revision.md`, lanzar al documentador con lo que ya es firme).
+  - Bitácora de `AUTONOMO.md`: sumá a la fila de cada tarea cuánto tardó (hora del primer y del último commit) y en qué fase se fue más tiempo.
 - **Contexto liviano:** delegá todo el trabajo pesado en subagentes (analista, arquitecto, qa, dev, revisores, verificador, documentador). En tu propio contexto quedan solo resúmenes cortos y `ESTADO.md`.
 - **Toda parada 🛑 de cualquier flujo** (`tarea`: plan y cierre; `corregir`: plan y cierre; `cierre-etapa`: confirmación final) → consultá al Dueño delegado (sección 4) en lugar de preguntar. Anotá en `ESTADO.md` (o en el `CIERRE-`/`AUDITORIA-` de la etapa) el veredicto y que lo dio el Dueño delegado.
   - `APROBADO` → seguí.

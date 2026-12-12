@@ -22,7 +22,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
   EAN_COCA,
-  ORIGEN,
+  ORIGEN, ORIGEN_WS,
   TXT_CONECTADO,
   abrirEmparejada,
   asegurarCocaCola,
@@ -197,7 +197,7 @@ test('pesables: HU-02 completo (gramos, importe, CP-40 con reload, borde 0 g, RF
   page.on('pageerror', (e) => erroresConsola.push(String(e)))
   page.on('request', (r) => {
     const u = r.url()
-    if (!u.startsWith(ORIGEN + '/') && !u.startsWith('ws://127.0.0.1:7171/') && !u.startsWith('data:')) ajenas.push(u)
+    if (!u.startsWith(ORIGEN + '/') && !u.startsWith(ORIGEN_WS + '/') && !u.startsWith('data:')) ajenas.push(u)
   })
 
   const payloadsPesables: Array<Record<string, unknown>> = []

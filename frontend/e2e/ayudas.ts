@@ -28,7 +28,11 @@ import { join } from 'node:path'
 import { expect, type Locator, type Page } from '@playwright/test'
 
 export const PIN_E2E = process.env.POS_E2E_PIN ?? '7391'
-export const ORIGEN = 'http://127.0.0.1:7171'
+// Puerto del backend e2e: 7171, o el que fija e2e/paralelo.sh para cada parte
+// (POS_E2E_PUERTO), que corre con su propio backend y su carpeta temporal.
+export const PUERTO_E2E = Number(process.env.POS_E2E_PUERTO ?? 7171)
+export const ORIGEN = `http://127.0.0.1:${PUERTO_E2E}`
+export const ORIGEN_WS = `ws://127.0.0.1:${PUERTO_E2E}`
 
 export const TXT_CONECTADO = 'Conectado'
 export const TXT_SIN_CONEXION = 'Sin conexión con el sistema. Reintentando…'

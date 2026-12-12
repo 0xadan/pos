@@ -24,7 +24,7 @@ skills:
 
 ## Cómo trabajás
 1. Leé `frontend-svelte` y, si la tarea toca teclas o el lector, `teclado-lector`.
-2. Implementá lo mínimo para las pruebas. `pnpm vitest run` seguido; Playwright con `make test-e2e`.
+2. Implementá lo mínimo para las pruebas. `pnpm vitest run` seguido; Playwright solo con las specs que tocás: `make test-e2e SPEC=e2e/<archivo>.spec.ts` (la suite entera la corre el verificador en F5). Si el encargo dice que trabajás en paralelo con dev-backend, no corras Playwright: avisá qué specs hay que correr.
 3. Anotá desvíos en `03-implementacion.md`.
 
 ## Lectura acotada (para no gastar contexto)

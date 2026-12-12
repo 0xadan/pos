@@ -27,7 +27,7 @@ import {
   EAN_CERVEZA_PACK,
   EAN_COCA,
   MS_HUMANO,
-  ORIGEN,
+  ORIGEN, ORIGEN_WS,
   PRODUCTO_CERVEZA,
   PRODUCTO_JAMON,
   TXT_CONECTADO,
@@ -224,7 +224,7 @@ test('espera: CP-30 2 tickets pausados sobreviven recarga y nuevo contexto sin r
   const ajenas: string[] = []
   page.on('request', (r) => {
     const u = r.url()
-    if (!u.startsWith(ORIGEN + '/') && !u.startsWith('ws://127.0.0.1:7171/') && !u.startsWith('data:')) ajenas.push(u)
+    if (!u.startsWith(ORIGEN + '/') && !u.startsWith(ORIGEN_WS + '/') && !u.startsWith('data:')) ajenas.push(u)
   })
 
   await prepararCajaEspera(page)
@@ -404,7 +404,7 @@ test('espera: auto-pausa, Supr vacío y F3 vacío sin errores de consola ni peti
   page.on('pageerror', (e) => erroresConsola.push(String(e)))
   page.on('request', (r) => {
     const u = r.url()
-    if (!u.startsWith(ORIGEN + '/') && !u.startsWith('ws://127.0.0.1:7171/') && !u.startsWith('data:')) ajenas.push(u)
+    if (!u.startsWith(ORIGEN + '/') && !u.startsWith(ORIGEN_WS + '/') && !u.startsWith('data:')) ajenas.push(u)
   })
 
   await prepararCajaEspera(page)

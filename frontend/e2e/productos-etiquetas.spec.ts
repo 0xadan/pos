@@ -184,6 +184,8 @@ test('caja: CP-13 Crear producto ahora con EAN encontrado → nombre y marca, fo
 // un producto avisa sin trabar la caja.
 test('caja: Crear producto ahora no mueve el foco fuera de Precio y avisa si el código ya existe', async ({ page }) => {
   await cajaLista(page)
+  // La spec no depende de que otra haya creado antes la Coca-Cola (partes en paralelo).
+  await asegurarCocaCola(page)
 
   await escanearConLector(page, EAN_NO_ENCONTRADO)
   await expect(page.getByText('Ese código no existe.')).toBeVisible()

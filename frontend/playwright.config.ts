@@ -1,4 +1,5 @@
-// Playwright (make test-e2e): backend real con -tags e2e en 127.0.0.1:7171,
+// Playwright (make test-e2e): backend real con -tags e2e en 127.0.0.1:7171
+// (o POS_E2E_PUERTO cuando e2e/paralelo.sh reparte las specs en partes),
 // datos temporales y adaptadores falsos (e2e/servidor.sh). Las specs
 // comparten el backend y reemparejar invalida las otras cookies: un solo
 // worker, sin paralelismo. T-PC1-08 (a).
@@ -12,7 +13,8 @@ import { defineConfig, devices } from '@playwright/test'
 // <POS_E2E_TMP>/pos-e2e-datos/impresora-falsa.bin. servidor.sh la borra al terminar.
 process.env.POS_E2E_TMP ??= mkdtempSync(join(tmpdir(), 'pos-e2e.'))
 
-const ORIGEN = 'http://127.0.0.1:7171'
+// POS_E2E_PUERTO: lo fija e2e/paralelo.sh, un puerto por parte (por defecto 7171).
+const ORIGEN = `http://127.0.0.1:${process.env.POS_E2E_PUERTO ?? 7171}`
 
 export default defineConfig({
   testDir: './e2e',
