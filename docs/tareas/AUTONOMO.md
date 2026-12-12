@@ -4,7 +4,7 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 
 | Campo | Valor |
 | :--- | :--- |
-| Estado | ACTIVO |
+| Estado | TERMINADO |
 | Límite | T-PC3-10 |
 
 - **Estado:** `ACTIVO` sigue; `PARAR` termina el loop al empezar la próxima iteración (la tarea en curso termina su fase y queda registrada). El loop pone `TERMINADO` al llegar al límite o al frenar: para la próxima corrida, volvé a poner `ACTIVO`.
@@ -128,6 +128,7 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 | 2026-12-12 | Cierre PC-3 · corrección C2 (botones táctiles para `W`, `Alt+W` y `Alt+T`) | Corregida y mergeada a `main` | `ef73b50` (merge `412385d`) | `make test` exit 0 (Go sin FAIL + 1978 Vitest); `make lint` ok; `make test-e2e SPEC=caja-clientes+caja-cobro` 14/14 (rojo 4/5 sin el arreglo); e2e entero queda para el paso 6 | ~30 min; lo más largo: `make test` (~8 min) y revisores. Revisor de caja: 1 importante (guarda `modalAbierto`) corregido; alcance: solo docs. Menores a `docs/ideas.md` (`Alt+T` sin turno sin botón; doble toque en `abrirModalCobroCC`). Dueño delegado: APROBADO. Origen T-PC3-04. Sigue H3. |
 | 2026-12-12 | Cierre PC-3 · corrección H3 (RN-09 escrita en siete lugares) | Corregida y mergeada a `main` | `0925851` (merge `8ab7bbd`) | `make test` exit 0 (81 paquetes Go + 1992 Vitest); `make lint` ok; `make test-e2e SPEC=cobros-recibidos-facturacion+caja-apertura+cobro-cc-receptor` 17/17; rojo: compilación y prueba de arranque; mutación 7/8 (sobrevive una copia de igual valor) | Riesgo alto (fiscal), sin cambio de comportamiento. 12:04 → ~12:20; lo más largo: plan (2 vueltas: abogado del diablo sumó 2 copias más, `FacturarCobroAMano` y `cobrosFacturacion.ts`, y fallar cerrado con regla `nil`) y `make test`. Revisores fiscal, pagos, pruebas y alcance: 0 bloqueantes; 1 importante de documentación, hecho. Plan y cierre aprobados por el Dueño delegado. Sigue H2. |
 | 2026-12-12 | Cierre PC-3 · corrección H2 (RN-23 y estados del cobro recibido duplicados entre `pagos` y `fiscal`) | Corregida y mergeada a `main` (solo pruebas) | `c38de5d` (merge `27b47a0`) | `make test` exit 0 (Go sin FAIL + 1992 Vitest); `make lint` ok; `go test ./internal/fiscal/... ./internal/pagos/...` ok tras la revisión; 13/13 mutaciones del autor muertas + M2 (sobreviviente de la revisión) muerta con caso nuevo; e2e no aplica | Riesgo alto. Plan: Dueño delegado CAMBIOS (5) + abogado del diablo (7), todo adoptado; cierre APROBADO. Inicio ~11:50, fin ~12:45; la mayor parte en las mutaciones (autor y revisor-pruebas). Registro `docs/tareas/FIX-20261212-h2-pc3/`. |
+| 2026-12-12 | Cierre PC-3 · paso 6 (confirmación y tag) | **Etapa PC-3 cerrada** (falta tu OK), tag `etapa-pc-3` | ver `git log` | `make test` exit 0 (81 paquetes Go + 1992 Vitest); `make lint` ok; `make test-e2e` 216/216 en 3 partes (89+59+68, sin reintentos); trazabilidad PC-3 35/35 | ~12:25 → ~12:55 (~30 min); lo más largo: `make test` + `make lint` (~15 min) y e2e entero (6 min). Dueño delegado: APROBADO (verificó merges, tabla de la auditoría, la prueba de 100 comprobantes y el historial del maestro). Loop TERMINADO en el límite. |
 
 ## Iteración en curso: cierre-etapa PC-2 (2026-12-11)
 - Hecho: trazabilidad PC-2 15/15; `make test` y `make lint` en verde en `main`; `auditor-etapa` → `AUDITORIA-PC-2.md` (0 bloqueantes, 4 importantes H1, H2, H9, H12, 12 menores); `cajero-simulado` → `CAJERO-PC-2.md` (0 bloqueantes, 3 importantes, 7 menores).
@@ -146,7 +147,7 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
   (Detalle del paso 6: `make test-e2e` completo en segundo plano, sin servidores en 7171/7272): `revisor-rendimiento` (sin otra carga; medir también `pagosPendientes`/`cobrosSinVinculo` en HDD), `make test-e2e`, `CIERRE-PC-2.md`, consulta al Dueño delegado y tag `etapa-pc-2`.
 - Nota: `Límite` del archivo es T-PC3-10 y manda sobre el T-PC3-11 del lanzador (paso 0.2). No correr e2e mientras haya servidores ajenos en 7171/7272.
 
-## Iteración en curso: cierre-etapa PC-3 (2026-12-12)
+## Iteración: cierre-etapa PC-3 (2026-12-12, terminada)
 - Base de la auditoría: tag `etapa-pc-2` (`ea07a31`) → `main` (`ff52d3b`). Estado: 11/12 tildadas; T-PC3-10 `cerrada salvo [Persona]`. Trazabilidad PC-3: 35/35.
 - HECHO (pasos 1–4): `make test` 81 paquetes Go + 1978 Vitest y `make lint` ok; `AUDITORIA-PC-3.md` (0 bloqueantes, 4 importantes H1, H2, H3, H11, 11 menores); `CAJERO-PC-3.md` (2 importantes C1, C2); `make test-e2e` 214/214 (373 s); `RENDIMIENTO-PC-3.md` (1 importante I1). Todo commiteado en `main` (`0315846`).
 - HECHO: triage del Dueño delegado, anotado al final de `AUDITORIA-PC-3.md` (sección «Decisión del Dueño delegado»). H1, H11 e I1 diferidos a `docs/ideas.md` con su condición.
@@ -155,13 +156,12 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
   2. ~~**C2**~~ **HECHO** (`412385d`, registro `docs/tareas/FIX-20261212-c2-pc3/`): fila de 3 botones táctiles en la caja; antes decía: botones visibles en la caja para `Alt+T` (consultar ventas), `Alt+W` (cobro de cuenta) y asignar cliente (`W`) sin cliente previo. Sin rediseño, sin los menores de 44 px. e2e táctil.
   3. ~~**H3**~~ **HECHO** (`8ab7bbd`, registro `docs/tareas/FIX-20261212-h3-pc3/`): regla inyectada en `pos` y `pagos` (`ConTopeReceptor(tope, exige)`, `ConFacturacionCobros(pub, tope, exige)`, `pagos/dominio.SuperaTope`), `nil` con tope > 0 falla cerrado, 7 lugares atados, vector `rn09_tope.json`. Antes decía: inyectar `fiscal/dominio.ExigeIdentificacion` en `pos` y `pagos` (como en `contabilidad`, `main.go:380`) y vector `testdata/fiscal/rn09_tope.json` (bordes −1, =, +1, tope 0) leído por Go y Vitest (`frontend/src/lib/cobro.ts:521`). Sin cambio de comportamiento.
   4. ~~**H2**~~ **HECHO** (`27b47a0`, registro `docs/tareas/FIX-20261212-h2-pc3/`): solo pruebas — vector `testdata/fiscal/rn23_elegibilidad.json` contra `ElegibleRN23` (con `ExigeIdentificacion` real) y `EvaluarCobroRecibido`, exhaustividad de estados/tipos desde el `CHECK` de la base, `pasarCobro` atado a la tabla 7.4 de `pagos` (incluido el vinculado). Puerto opcional en `docs/ideas.md`.
-  5. **← PRÓXIMA** (paso 6, en `main`, sin rama): `make test`, `make lint`, `make test-e2e` en verde; `CIERRE-PC-3.md`; consulta al Dueño delegado; tag `etapa-pc-3`; `Estado` = `TERMINADO` y `Resumen`. No empezar PC-4.
+  5. ~~**Paso 6**~~ **HECHO** (2026-12-12): `make test` (81 paquetes Go, Vitest 1992), `make lint` y `make test-e2e` 216/216 en verde; `CIERRE-PC-3.md`; Dueño delegado APROBADO; tag `etapa-pc-3`.
 - Nota: el lanzador pasó `T-PC3-09` como límite, pero manda el `Límite` del archivo (T-PC3-10, paso 0.2). T-PC3-10 es la última de PC-3, así que el loop sigue hasta el cierre de etapa (paso 1.6).
 
 ## Iteración anterior
-- Última: **corrección H2 de PC-3** (mergeada, `27b47a0`). Las 4 correcciones de la decisión del Dueño delegado están hechas (C1, C2, H3, H2).
-- **Próxima iteración: paso 6 del cierre de PC-3** (flujo `cierre-etapa`, en `main`): `make test`, `make lint` y `make test-e2e` entero en verde (nunca dos e2e a la vez; sin servidores ajenos en 7171+), escribir `docs/tareas/CIERRE-PC-3.md` (mismo formato que `CIERRE-PC-2.md`), consultar al Dueño delegado (confirmación final), tag `etapa-pc-3`, y en este archivo `Estado` = `TERMINADO` y `Resumen`. No empezar PC-4.
-- Hay un `git stash` («T-PC3-07: edicion de 0025…») que se puede borrar. No quedan worktrees de mutación.
+- Última: **cierre de PC-3** (paso 6, en `main`): verificaciones en verde, `docs/tareas/CIERRE-PC-3.md`, Dueño delegado APROBADO, tag `etapa-pc-3`. Loop **TERMINADO**: no empezar PC-4.
+- Hay un `git stash` («T-PC3-07: edicion de 0025…») que se puede borrar.
 
 ## Para revisar: T-PC3-06 (riesgo alto)
 - **`url_qr` con el documento del receptor (decisión 1 del Dueño):** el enlace del QR lleva el documento del cliente en base64 (formato ARCA) y viaja dentro del texto del WhatsApp. Alternativa: sacar el enlace del texto (ADR 0043, consecuencias).
@@ -182,7 +182,16 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 - Detalle en `docs/tareas/T-PC3-06/ESTADO.md` y `docs/tareas/T-PC3-06/04-revision*.md`.
 
 ## Resumen
-- (se completa al terminar el loop)
+- **Corrida terminada el 2026-12-12 en el límite (T-PC3-10) con el cierre de PC-3.** Tag `etapa-pc-3`; PC-4 no se empezó (tu decisión del 2026-12-12).
+- Cerradas en esta corrida: T-PC3-07, 08, 09, 11 y 10 (esta `cerrada salvo [Persona]`), el cierre de PC-3 y sus 4 correcciones (C1, C2, H3, H2). Sin tareas bloqueadas.
+- Verde en `main`: `make test` (81 paquetes Go, Vitest 1992), `make lint`, `make test-e2e` 216/216, trazabilidad PC-3 35/35.
+- **Para revisar a la mañana:**
+  1. OK tuyo al cierre de PC-3 (`docs/tareas/CIERRE-PC-3.md`) y al de PC-2 (`CIERRE-PC-2.md`).
+  2. Sumar al plan la tarea «menores PC-3» (`docs/ideas.md`): H1 (compuerta `-race`) condiciona el tag `etapa-pc-4`.
+  3. Propuestas 0032, 0033 y 0034 sin aprobar.
+  4. Pasos [Persona] de «Para el Dueño»: corrida real en homologación, producción ARCA con base limpia, factura con QR en la TM-T20II, medir I1 en el HDD.
+  5. Decidir la entrega de la factura del cobro de cuenta `Alt+W` (CP-47).
+  6. Después: el rediseño del frontend (H11 es su primer paso).
 
 ## Bloqueadas
 | Tarea | Motivo | Rama |
