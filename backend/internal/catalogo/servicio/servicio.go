@@ -234,6 +234,9 @@ type Servicio struct {
 	multiplo dinero.Centavos
 	impEtiq  ImpresoraEtiquetas // nil = sin impresora de etiquetas
 	muEtiq   sync.Mutex         // una tanda de impresión de etiquetas a la vez
+
+	// T-PC4-01: exportación de PLU a la balanza (10.4).
+	balanza estadoBalanza
 }
 
 // FijarRedondeoPrecio fija el múltiplo del redondeo del precio calculado

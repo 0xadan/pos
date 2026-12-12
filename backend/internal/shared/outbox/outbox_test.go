@@ -1029,3 +1029,78 @@ func TestCodigo_SoloAgregado(t *testing.T) {
 		t.Error("no encontré el código del paquete")
 	}
 }
+
+// Outbox agrupado (T-PC4-01): PublicarSiNoHayPendiente no duplica eventos PENDIENTE del mismo tipo.
+func TestPublicarSiNoHayPendiente_Agrupa(t *testing.T) {
+	const tipo = "PLUBalanzaExportacionPedida"
+	llamar := func(e *entorno, tx db.Ejecutor, tp string) (int64, bool) {
+		id, nuevo, err := e.ob.PublicarSiNoHayPendiente(e.t.Context(), tx, tp, map[string]any{})
+		if err != nil {
+			e.t.Fatalf("PublicarSiNoHayPendiente(%s): %v", tp, err)
+		}
+		return id, nuevo
+	}
+	t.Run("agrupa en la misma transacción", func(t *testing.T) {
+		e := nuevoEntorno(t)
+		var id1, id2 int64
+		var n1, n2 bool
+		err := e.base.EnTransaccion(t.Context(), func(tx db.Ejecutor) error {
+			id1, n1 = llamar(e, tx, tipo)
+			id2, n2 = llamar(e, tx, tipo)
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !n1 || id1 <= 0 {
+			t.Errorf("1.ª llamada = (%d, %v); quiero (id>0, true)", id1, n1)
+		}
+		if n2 || id2 != id1 {
+			t.Errorf("2.ª llamada = (%d, %v); quiero (%d, false)", id2, n2, id1)
+		}
+		if n := e.contar(`SELECT COUNT(*) FROM outbox WHERE evento = ?`, tipo); n != 1 {
+			t.Errorf("filas = %d; quiero 1", n)
+		}
+	})
+	t.Run("EN_PROCESO no agrupa", func(t *testing.T) {
+		e := nuevoEntorno(t)
+		e.insertarFila(tipo, "EN_PROCESO", 1)
+		var nuevo bool
+		_ = e.base.EnTransaccion(t.Context(), func(tx db.Ejecutor) error { _, nuevo = llamar(e, tx, tipo); return nil })
+		if !nuevo || e.contar(`SELECT COUNT(*) FROM outbox WHERE evento = ?`, tipo) != 2 {
+			t.Error("con una fila EN_PROCESO tiene que insertar otra")
+		}
+	})
+	t.Run("PROCESADO no agrupa", func(t *testing.T) {
+		e := nuevoEntorno(t)
+		e.insertarFila(tipo, "PROCESADO", 1)
+		var nuevo bool
+		_ = e.base.EnTransaccion(t.Context(), func(tx db.Ejecutor) error { _, nuevo = llamar(e, tx, tipo); return nil })
+		if !nuevo || e.contar(`SELECT COUNT(*) FROM outbox WHERE evento = ?`, tipo) != 2 {
+			t.Error("con una fila PROCESADO tiene que insertar otra")
+		}
+	})
+	t.Run("otro tipo no agrupa", func(t *testing.T) {
+		e := nuevoEntorno(t)
+		e.insertarFila("OtroEvento", "PENDIENTE", 0)
+		var nuevo bool
+		_ = e.base.EnTransaccion(t.Context(), func(tx db.Ejecutor) error { _, nuevo = llamar(e, tx, tipo); return nil })
+		if !nuevo || e.contar(`SELECT COUNT(*) FROM outbox`) != 2 {
+			t.Error("con un PENDIENTE de otro tipo tiene que insertar")
+		}
+	})
+	t.Run("rollback deja 0 filas", func(t *testing.T) {
+		e := nuevoEntorno(t)
+		errPrueba := errors.New("rollback pedido")
+		err := e.base.EnTransaccion(t.Context(), func(tx db.Ejecutor) error {
+			llamar(e, tx, tipo)
+			return errPrueba
+		})
+		if !errors.Is(err, errPrueba) {
+			t.Fatalf("EnTransaccion = %v; quiero errPrueba", err)
+		}
+		if n := e.contar(`SELECT COUNT(*) FROM outbox WHERE evento = ?`, tipo); n != 0 {
+			t.Errorf("filas = %d; quiero 0", n)
+		}
+	})
+}

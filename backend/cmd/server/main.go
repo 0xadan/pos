@@ -225,6 +225,16 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	var cobrosVigentes atomic.Pointer[pagosdominio.ConfigCobrosRecibidos]
 	cobrosVigentes.Store(&cfgCobrosRecibidos)
 
+	cfgBalanza, err := cargarConfigBalanza(filepath.Join(cfg.DirConfig, "balanza.json"))
+	if err != nil {
+		logger.Error("no arranca: balanza.json inválido", "error", err)
+		return err
+	}
+	if err := verificarRutaBalanza(cfgBalanza, cfg.DirSecretos, cfg.DirConfig); err != nil {
+		logger.Error("no arranca: balanza.json apunta a una carpeta que no se puede usar", "error", err)
+		return err
+	}
+
 	cfgImportador := catalogodom.ConfigImportadorPorDefecto()
 	rutaImportador := filepath.Join(cfg.DirConfig, "importador_starpos.json")
 	if _, err := os.Stat(rutaImportador); err == nil {
@@ -430,6 +440,12 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		return err
 	}
 	svcCatalogo.FijarImpresoraEtiquetas(catalogoimp.NuevasEtiquetas(impEtiquetas))
+	// Exportación de PLU a la balanza (T-PC4-01, 10.4): destino real y manejador del outbox.
+	if err := conectarBalanza(ctx, svcCatalogo, cola, cfgBalanza, cfg.DirDatos); err != nil {
+		logger.Error("no arranca: no se pudo pedir la exportación de PLU", "error", err)
+		return err
+	}
+	svcPOS.FijarFormatoBalanza(formatoBalanzaDe(features.BalanzaEAN))
 	cola.Registrar(pos.EventoVentaConfirmada, pos.NuevoRepartidor(cola, reloj.Sistema{}, logger), outbox.Politica{})
 	modHardware.Registrar(cola)
 	// Emisión fiscal (T-PC3-03): un único cliente WSFE; sin CUIT, PV ni certificado no hace nada.
@@ -481,7 +497,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcSesion := sesion.NuevoServicio(base, reloj.Sistema{}, ini.usuarios, ini.auditoria)
 	// Configuración editable (T-PC1-24): impresión, comercio, impresora y cobros
 	// recibidos rigen al instante; el resto, al reiniciar.
-	svcConfig, err := armarConfiguracion(base, cfg.DirConfig, ini, vigentes, &cobrosVigentes, svcPOS, modHardware, impEtiquetas)
+	svcConfig, err := armarConfiguracion(base, cfg.DirConfig, ini, vigentes, &cobrosVigentes, svcPOS, modHardware, impEtiquetas,
+		svcCatalogo, cola, cfg.DirDatos, cfg.DirSecretos)
 	if err != nil {
 		logger.Error("no arranca: no se pudo preparar la configuración", "error", err)
 		return err

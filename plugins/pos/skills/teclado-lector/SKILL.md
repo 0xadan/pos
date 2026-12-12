@@ -29,7 +29,7 @@ Algoritmo sugerido (`frontend/src/teclado/lector.ts`), puro y con reloj inyectab
 Pruebas Vitest con relojes falsos: ráfaga a 10 ms, tecleo a 120 ms, ráfaga con letras en Escaneo, ráfaga sin `Enter`, `Enter` solo.
 
 ## Orden de búsqueda de códigos (RN-20)
-1. Lectura del lector: EAN-13 con prefijo de balanza (`balanza_ean.prefijos`, desde PC-4) → etiqueta de balanza; si no → `CODIGO_BARRA`.
+1. Lectura del lector: EAN-13 con prefijo de balanza (`balanza_ean.prefijos`, desde PC-4) → si el código existe exacto en `CODIGO_BARRA` de un producto activo, gana el producto (decisión del Dueño, ADR 0050; propuesta 0035 pendiente de aprobar). Si no existe: dígito verificador inválido → rechazo con aviso; válido → etiqueta de balanza (PLU 100–399, importe o peso). Si el código no tiene prefijo de balanza → `CODIGO_BARRA`.
 2. Tecleado + `Enter`: exactamente 2 dígitos `01`–`09` → genérico; 3 dígitos `100`–`399` → PLU; otro → `CODIGO_BARRA` y luego `PRODUCTO.referencia`.
 3. Sin coincidencia → sonido de error y "Crear producto ahora" **sin limpiar el ticket**.
 Esta lógica vive en el **backend** (el frontend envía "lectura" o "tecleado"); el frontend solo enruta según el modo.

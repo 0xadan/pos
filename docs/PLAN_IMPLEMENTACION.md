@@ -162,7 +162,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
 
 ### PC-4 — Balanza, roles y continuidad
 
-- [ ] **T-PC4-01 Etiquetas de balanza y exportación de PLU.** Lectura de EAN-13 configurable (`balanza_ean`) y archivo de PLU para iTegra/Qendra (RF-03, 10.4).
+- [x] **T-PC4-01 Etiquetas de balanza y exportación de PLU.** Lectura de EAN-13 configurable (`balanza_ean`) y archivo de PLU para iTegra/Qendra (RF-03, 10.4).
   *Acepta:* escenario `@PC-4` de HU-02.
 - [ ] **T-PC4-02 Usuarios Cajero, roles y cambio de operador.** Permisos de Cajero, bloqueo tras 5 PIN fallidos, `U` (RF-26 parte PC-4, RF-32).
   *Acepta:* CP-20 y escenarios `@PC-4` de HU-03.

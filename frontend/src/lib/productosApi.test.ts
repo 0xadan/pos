@@ -398,3 +398,42 @@ describe('productosApi: aumento masivo y precio sugerido (RF-13, RF-40)', () => 
     await expect(productos(f).precioSugerido(80_000, 3)).rejects.toBeInstanceOf(ErrorApi)
   })
 })
+
+// T-PC4-01, tanda 3 (10.4, ADR 0028): el botón «Exportar a la balanza» llama a
+// POST /api/balanza/plu/exportar (sin cuerpo) y trae el resultado. Contrato nuevo en ClienteProductos:
+//   exportarPLU(): Promise<ResultadoExportacionPLU>
+//   interface ResultadoExportacionPLU { archivo: string; cantidad: number; sinPrecio: number; formato: string; cambiado: boolean }
+// 503 exportacion_plu_fallida llega como ErrorApi con el mensaje del backend, sin reintentar.
+describe('exportarPLU (10.4)', () => {
+  const EXPORTACION_JSON = { archivo: '/mnt/balanza/plu.csv', cantidad: 4, sin_precio: 3, formato: 'generico-1', cambiado: true }
+
+  it('POST /api/balanza/plu/exportar sin cuerpo y mapea la respuesta', async () => {
+    const f = fetchFalso(respuesta(200, EXPORTACION_JSON))
+    const r = await productos(f).exportarPLU()
+    expect(llamada(f, 0)).toEqual({ url: '/api/balanza/plu/exportar', metodo: 'POST', cuerpo: undefined })
+    expect(r).toEqual({ archivo: '/mnt/balanza/plu.csv', cantidad: 4, sinPrecio: 3, formato: 'generico-1', cambiado: true })
+  })
+
+  it('cambiado:false y cantidad 0 se mapean tal cual', async () => {
+    const f = fetchFalso(respuesta(200, { ...EXPORTACION_JSON, cantidad: 0, sin_precio: 0, cambiado: false }))
+    expect(await productos(f).exportarPLU()).toMatchObject({ cantidad: 0, sinPrecio: 0, cambiado: false })
+  })
+
+  it('503 exportacion_plu_fallida: ErrorApi con código y mensaje del backend, una sola llamada', async () => {
+    const mensaje = 'No se pudo escribir el archivo de la balanza. Revisá la carpeta en Configuración.'
+    const f = fetchFalso(respuesta(503, { error: { codigo: 'exportacion_plu_fallida', mensaje } }))
+    const e = await productos(f)
+      .exportarPLU()
+      .catch((x: unknown) => x)
+    expect(e).toBeInstanceOf(ErrorApi)
+    expect((e as ErrorApi).codigo).toBe('exportacion_plu_fallida')
+    expect((e as ErrorApi).estado).toBe(503)
+    expect((e as ErrorApi).message).toBe(mensaje)
+    expect(f).toHaveBeenCalledTimes(1)
+  })
+
+  it('cantidad no entera en la respuesta → ErrorApi', async () => {
+    const f = fetchFalso(respuesta(200, { ...EXPORTACION_JSON, cantidad: 4.5 }))
+    await expect(productos(f).exportarPLU()).rejects.toBeInstanceOf(ErrorApi)
+  })
+})

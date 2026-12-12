@@ -213,6 +213,7 @@ func (s *Servicio) ImportarStarPOS(ctx context.Context, csvBytes []byte, opts do
 	if err != nil {
 		return dominio.ResumenImportacion{}, fmt.Errorf("importar StarPOS: %w", err)
 	}
+	s.despertarPLU()
 	return resumen, nil
 }
 

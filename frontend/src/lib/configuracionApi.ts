@@ -3,7 +3,7 @@
 // viaja en el cuerpo y no se guarda. Nunca reintenta. T-PC1-24.
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
 
-export type NombreSeccion = 'flags' | 'comercio' | 'impresora' | 'atajos' | 'cobros_recibidos'
+export type NombreSeccion = 'flags' | 'comercio' | 'impresora' | 'atajos' | 'cobros_recibidos' | 'balanza'
 
 export interface Seccion {
   huella: string
@@ -24,6 +24,7 @@ export interface Configuracion {
   impresora: Seccion
   atajos: Seccion
   cobros_recibidos?: Seccion
+  balanza?: Seccion
 }
 
 export interface Resultado {
@@ -115,6 +116,7 @@ export function crearClienteConfiguracion(api: Api) {
         impresora: seccion(o.impresora),
         atajos: seccion(o.atajos),
         ...(o.cobros_recibidos !== undefined ? { cobros_recibidos: seccion(o.cobros_recibidos) } : {}),
+        ...(o.balanza !== undefined ? { balanza: seccion(o.balanza) } : {}),
       }
     },
     async guardar(s: NombreSeccion, d: { huella: string; valores: Record<string, unknown>; pin?: string }): Promise<Resultado> {

@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Cambiado
+- En la caja, los pesables del ticket se leen mejor: el nombre y el peso van en letra grande, y el importe también.
 - **Etapa PC-3 cerrada** (facturación electrónica con ARCA). La prueba contra el entorno de prueba de ARCA salió bien: 100 facturas y 10 notas de crédito, con cortes de red simulados, sin números repetidos ni salteados. Los certificados de producción se sacan al instalar.
 - **Etapa PC-2 cerrada** (Mercado Pago: QR, transferencias automáticas, Point, cobros recibidos y pagos mixtos). La prueba con 50 cobros reales queda para la validación final.
 - Las intervenciones físicas y las operaciones con servicios reales se posponen a una validación final única; ya no bloquean tareas ni etapas.
@@ -21,6 +22,14 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - Auditoría PC-2 (H2): los nombres que el cobro y la búsqueda de pagos usados comparten (el id del pago de Mercado Pago y el aviso pendiente) ahora están fijados en un solo lugar y con una prueba. Si alguien cambia uno sin el otro, falla antes de que un mismo pago se pueda usar en dos ventas.
 
 ### Agregado
+- T-PC4-01: **etiquetas de balanza y exportación de PLU** (balanza etiquetadora, PC-4).
+  - **Etiquetas en la caja:** al leer la etiqueta EAN-13 de la balanza (la que empieza con 20), la caja agrega el pesable con el importe o el peso que trae la etiqueta. El precio sale del precio por kg vigente y la cantidad se calcula al gramo. Si la etiqueta tiene mal el dígito verificador, o no trae el valor, avisa con sonido de error y no agrega nada.
+  - **Si un código ya existe como código de barras de un producto, gana el producto.** Así un producto con un EAN que empieza con 20 se sigue leyendo bien. Esto se aparta de lo que dice el documento maestro (RN-20); la propuesta 0035 lo pone en tu mesa para aprobar.
+  - **Archivo de PLU para la balanza:** cada vez que cambiás el número de PLU, el nombre, el precio por kg o si un pesable está activo, el sistema escribe el archivo completo en la carpeta que elegiste. Es un CSV con `;` y acentos en UTF-8, con las columnas PLU, nombre, precio por kg y tipo. Un aumento masivo sale en un solo archivo.
+  - **Botón «Exportar a la balanza»** en Productos para generarlo a mano. Muestra cuántos pesables salieron y avisa si alguno no tiene precio.
+  - **Configuración → Balanza:** la carpeta del archivo (por defecto `<datos>/balanza/plu.csv`). Cambiar la carpeta pide tu PIN; exportar no.
+  - **Lo que no sabemos todavía:** si tu balanza espera exactamente este formato. Hay que importar el archivo en el software del fabricante (iTegra o Qendra) cuando compres la balanza, y ajustarlo si hace falta.
+  - No hay teclas nuevas. El peso en vivo por cable no está en esta etapa: la balanza de referencia no lo envía.
 - T-PC3-10: **homologación de ARCA y guía para producción**. Hay una prueba automática que emite 100 comprobantes (facturas y notas de crédito, dos CUIT) pasando por la cola real, con cortes de red simulados: no se duplica ningún número ni CAE y, si la respuesta se pierde, se consulta a ARCA antes de reintentar. Corre con `make test` y no sale a internet.
   - Nuevo comando `pos-server homologacion` para correr la misma prueba contra la **homologación real** de ARCA, a mano, con tu certificado de homologación. Usa una carpeta propia que se borra al terminar y **nunca toca la base del local**. Te deja un informe sin claves. Guion paso a paso en `docs/tareas/T-PC3-10/persona.md`.
   - Guía para pasar a producción en `docs/runbooks/produccion-arca.md`: certificado, punto de venta exclusivo, topes y la primera factura de prueba.

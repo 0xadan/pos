@@ -35,7 +35,7 @@
 // cortan. Después de una lectura (o de un corte) la ráfaga vuelve a cero.
 import { describe, expect, it } from 'vitest'
 import { DetectorLector, LARGO_MINIMO_LECTURA, type ResultadoLector, type TeclaLector } from './lector'
-import { AVISO_MODAL, destinoLectura, type TipoModal } from './modos'
+import { AVISO_COBRO, AVISO_MODAL, destinoLectura, entradaParaLectura, type TipoModal } from './modos'
 
 type Mods = { alt?: boolean; ctrl?: boolean; meta?: boolean; shift?: boolean; repeat?: boolean }
 
@@ -271,4 +271,48 @@ describe('lector: modales nuevos de T-PC1-19 ignoran ráfagas (RF-27, RN-15)', (
       })
     })
   }
+})
+
+// T-PC4-01, tanda 3 (RN-15, RF-03, @PC-4 HU-02): la etiqueta EAN-13 de la balanza
+// es una lectura más. No hay cambios en teclado/: estas pruebas fijan que el
+// detector y el destino por modo la traten igual que cualquier código; la
+// interpreta el backend (prefijo, PLU, importe), nunca el frontend.
+describe('lector: etiqueta de balanza (RN-15, T-PC4-01)', () => {
+  const ETIQUETA = '2000101012009'
+
+  it('la ráfaga de 13 dígitos + Enter es una lectura con el código tal cual', () => {
+    const d = new DetectorLector({ umbralMs: 50 })
+    expect(correr(d, secuencia(ETIQUETA, 100, 5)).at(-1)).toEqual({ tipo: 'lectura', codigo: ETIQUETA })
+  })
+
+  it('tipeada por una persona (120 ms) no es lectura: no se interpreta como etiqueta', () => {
+    const d = new DetectorLector({ umbralMs: 50 })
+    expect(correr(d, secuencia(ETIQUETA, 100, 120)).at(-1)).toEqual({ tipo: 'nada' })
+  })
+
+  for (const busqueda of [false, true]) {
+    it(`en ${busqueda ? 'Búsqueda' : 'Escaneo'} con turno abierto llega al ticket como lector`, () => {
+      expect(destinoLectura({ modal: null, busqueda, turno: 'abierto' })).toEqual({ tipo: 'ticket' })
+    })
+  }
+
+  it('en el modal de cobro se ignora con aviso (sonido de error)', () => {
+    expect(destinoLectura({ modal: 'cobro', busqueda: false, turno: 'abierto' })).toEqual({ tipo: 'ignorar', aviso: AVISO_COBRO })
+  })
+
+  it('en el modal de pesable y en los de fondo se ignora con aviso', () => {
+    for (const modal of ['pesable', 'ignorar'] as const) {
+      expect(destinoLectura({ modal, busqueda: false, turno: 'abierto' })).toEqual({ tipo: 'ignorar', aviso: AVISO_MODAL })
+    }
+  })
+
+  it('en un modal con campo de código llena el campo, no el ticket', () => {
+    expect(destinoLectura({ modal: 'campo_codigo', busqueda: false, turno: 'abierto' })).toEqual({ tipo: 'campo_codigo' })
+    expect(destinoLectura({ modal: 'consultor', busqueda: false, turno: 'sin_turno' })).toEqual({ tipo: 'campo_codigo' })
+  })
+
+  it('viaja sin tocar: sin multiplicador la entrada es la etiqueta; el backend decide', () => {
+    expect(entradaParaLectura('', ETIQUETA, 1)).toBe(ETIQUETA)
+    expect(entradaParaLectura('3*', ETIQUETA, 1)).toBe(`3*${ETIQUETA}`) // el backend la rechaza (datos_invalidos)
+  })
 })

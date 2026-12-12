@@ -46,6 +46,18 @@ func (s *Servicio) ConsultarPrecio(ctx context.Context, codigo string, origen do
 			prod dominio.ProductoTicket
 			ok   bool
 		)
+		if destino == dominio.BuscarCodigoBarra {
+			etq, esEtiqueta, err := s.resolverEtiqueta(ctx, q, codigo, origen, true)
+			if err != nil {
+				return err
+			}
+			if esEtiqueta {
+				prod = etq.prod
+				prod.ImporteEtiquetaCentavos, prod.GramosEtiquetaMilesimas = etq.importe, etq.gramos
+				out = prod
+				return nil
+			}
+		}
 		switch destino {
 		case dominio.BuscarGenerico:
 			if prod, ok, err = s.cat.BuscarActivoPorGenerico(ctx, q, codigo); err != nil {

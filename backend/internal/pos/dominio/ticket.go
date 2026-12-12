@@ -115,6 +115,10 @@ type ProductoTicket struct {
 	CostoReal           bool
 	UnidadesPorPack     int64
 	PrecioPackCentavos  *dinero.Centavos
+
+	// T-PC4-01: solo el consultor V con una etiqueta de la balanza (RF-03).
+	ImporteEtiquetaCentavos *dinero.Centavos
+	GramosEtiquetaMilesimas *dinero.Milesimas
 }
 
 // ItemVenta es una línea de ITEM_VENTA (7.2) con datos congelados al vender (RN-17).

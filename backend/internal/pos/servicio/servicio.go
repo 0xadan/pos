@@ -337,6 +337,9 @@ type Servicio struct {
 	aud             *auditoria.Servicio
 	agruparEscaneos bool
 	fiadoEnabled    bool
+	// T-PC4-01: formato de la etiqueta de la balanza (nil = no se interpreta).
+	muBalanza      sync.RWMutex
+	formatoBalanza *dominio.FormatoBalanza
 	// muImpresion protege los dos siguientes, que cambian en caliente (RF-47).
 	muImpresion      sync.RWMutex
 	impresionModo    string

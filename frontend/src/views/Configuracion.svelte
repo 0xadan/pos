@@ -14,6 +14,7 @@
   import Flags from '../components/configuracion/Flags.svelte'
   import Genericos from '../components/configuracion/Genericos.svelte'
   import Impresion from '../components/configuracion/Impresion.svelte'
+  import Balanza from '../components/configuracion/Balanza.svelte'
   import Impresora from '../components/configuracion/Impresora.svelte'
   import ModalPIN from '../components/configuracion/ModalPIN.svelte'
   import PinDueno from '../components/configuracion/PinDueno.svelte'
@@ -192,6 +193,9 @@
       <CuentasCobro {admin} {cuentas} {cuits} recargar={recargarCuentas} {pedirPin} {mp} {abrirMP} {cobrosApi} {facturacionApi} rubros={() => productosApi.listarRubros(false)} />
       {#if config.cobros_recibidos}
         <ConfigCobrosRecibidos cobrosRecibidos={config.cobros_recibidos} guardar={guardarSeccion} />
+      {/if}
+      {#if config.balanza}
+        <Balanza balanza={config.balanza} flags={config.flags} guardar={guardarSeccion} />
       {/if}
       {#if teclado.estado.config}
         <Atajos

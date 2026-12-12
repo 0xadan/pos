@@ -195,6 +195,25 @@ func (o *Outbox) Publicar(ctx context.Context, tx db.Ejecutor, tipo string, payl
 	return r.LastInsertId()
 }
 
+// PublicarSiNoHayPendiente agrupa: si ya hay un evento PENDIENTE de ese tipo
+// devuelve su id y nuevo=false; si no, lo publica. Un EN_PROCESO no agrupa
+// (podría haber leído datos viejos). Corre en la transacción de quien llama.
+func (o *Outbox) PublicarSiNoHayPendiente(ctx context.Context, tx db.Ejecutor, tipo string, payload any) (int64, bool, error) {
+	var id int64
+	err := tx.QueryRowContext(ctx, `SELECT id FROM outbox WHERE evento = ? AND estado = 'PENDIENTE' ORDER BY id LIMIT 1`, tipo).Scan(&id)
+	if err == nil {
+		return id, false, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return 0, false, fmt.Errorf("outbox: buscar pendiente %s: %w", tipo, err)
+	}
+	id, err = o.Publicar(ctx, tx, tipo, payload)
+	if err != nil {
+		return 0, false, err
+	}
+	return id, true, nil
+}
+
 // errAplicar marca que la falla vino de Aplicar (se registra como falla del evento).
 type errAplicar struct{ err error }
 

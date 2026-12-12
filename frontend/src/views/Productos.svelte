@@ -6,6 +6,7 @@
   // etiqueta; lista → busca el código). Plan T-PC1-20, tanda C.
   import { onMount } from 'svelte'
   import AumentoMasivo from '../components/productos/AumentoMasivo.svelte'
+  import ExportarPLU from '../components/productos/ExportarPLU.svelte'
   import ColaEtiquetas from '../components/productos/ColaEtiquetas.svelte'
   import FormProducto from '../components/productos/FormProducto.svelte'
   import ListaProductos from '../components/productos/ListaProductos.svelte'
@@ -124,6 +125,8 @@
   {#if errorGeneral}
     <p class="mt-4 rounded-lg bg-red-50 px-4 py-3 text-base font-medium text-red-700" role="alert">{errorGeneral}</p>
   {/if}
+
+  <ExportarPLU {productosApi} />
 
   <div class="mt-5 flex flex-wrap gap-2 border-b border-slate-200 pb-2" role="tablist" aria-label="Secciones de productos">
     {#each PESTANAS as p (p.id)}

@@ -114,7 +114,7 @@ Antes de la primera prueba del frontend: `make frontend-deps` (y una vez `pnpm e
 - QR de la factura con `GS ( k` nativo (modelo 2, módulo 5, corrección M) y la URL de ARCA (`https://www.afip.gob.ar/fe/qr/?p=` + base64 del JSON v1). La TM-T20II lo soporta de forma nativa. `GS v 0` (imagen) no se implementa.
 - En desarrollo, `FakeImpresora` escribe los bytes a `<POS_DIR_DATOS>/impresora-falsa.bin`; las pruebas comparan contra archivos "golden" en `testdata/escpos/`. Ninguna prueba usa la impresora real.
 - Etiquetas de góndola (RF-15, ADR 0021): se imprimen con la misma `POS_IMPRESORA` en 80 mm (columnas 42/48), un corte por etiqueta, sin ventana corta; si falla, la etiqueta queda pendiente en la cola (`Alt+E`) y se reimprime. Los pesables llevan `$/kg` y `$/100 g`.
-- Balanza (PC-4): lectura de etiquetas EAN-13 (formato en `config/features.json` → `balanza_ean`) y exportación de PLU a archivo para el software del fabricante. No hay peso en vivo por puerto serie en la fase PC.
+- Balanza (PC-4): lectura de etiquetas EAN-13 (formato en `config/features.json` → `balanza_ean`) y exportación de PLU a archivo para el software del fabricante (formato `generico-1` y carpeta en `config/balanza.json`; ver `docs/decisiones/0050-balanza-etiquetas-plu.md`). No hay peso en vivo por puerto serie en la fase PC.
 
 ## Pruebas
 

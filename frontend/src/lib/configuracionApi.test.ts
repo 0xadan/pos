@@ -151,3 +151,42 @@ describe('configuracionApi: genéricos (RF-59, RN-20)', () => {
     await expect(c.genericos()).rejects.toBeInstanceOf(ErrorApi)
   })
 })
+
+// T-PC4-01, tanda 3 (ADR 0025, RN-21): sección «balanza» de Configuración.
+// Contrato nuevo: NombreSeccion incluye 'balanza'; Configuracion.balanza?: Seccion
+// (opcional como cobros_recibidos); guardar('balanza', …) = PUT /api/configuracion/balanza con el PIN.
+describe('configuracionApi: sección balanza (ADR 0025)', () => {
+  const BALANZA_JSON = seccion({ archivo_plu: '', formato_plu: 'generico-1' })
+
+  it('obtener mapea balanza sin tocar las claves y la deja opcional', async () => {
+    const { c } = armar(respuesta(200, { ...CONFIG_JSON, balanza: BALANZA_JSON }), respuesta(200, CONFIG_JSON))
+    const con = await c.obtener()
+    expect(con.balanza).toEqual({ huella: 'h1', pendienteReinicio: false, valores: { archivo_plu: '', formato_plu: 'generico-1' } })
+    expect((await c.obtener()).balanza).toBeUndefined()
+  })
+
+  it('guardar balanza: PUT con huella, valores y PIN', async () => {
+    const { c, llamada } = armar(respuesta(200, { huella: 'h2', sin_cambios: false, pendiente_reinicio: false }))
+    const valores = { archivo_plu: '/mnt/balanza/plu.csv', formato_plu: 'generico-1' }
+    expect(await c.guardar('balanza', { huella: 'h1', valores, pin: '7391' })).toEqual({
+      huella: 'h2',
+      sinCambios: false,
+      pendienteReinicio: false,
+    })
+    expect(llamada(0)).toEqual({
+      url: '/api/configuracion/balanza',
+      metodo: 'PUT',
+      cuerpo: { huella: 'h1', valores, pin: '7391' },
+    })
+  })
+
+  it('ruta relativa (400 datos_invalidos) llega como ErrorApi, una sola llamada', async () => {
+    const { c, llamada } = armar(respuesta(400, { error: { codigo: 'datos_invalidos', mensaje: 'La ruta del archivo tiene que ser absoluta.' } }))
+    const e = await c
+      .guardar('balanza', { huella: 'h1', valores: { archivo_plu: 'x/plu.csv', formato_plu: 'generico-1' }, pin: '7391' })
+      .catch((x: unknown) => x)
+    expect(e).toBeInstanceOf(ErrorApi)
+    expect((e as ErrorApi).codigo).toBe('datos_invalidos')
+    expect(llamada(0).metodo).toBe('PUT')
+  })
+})

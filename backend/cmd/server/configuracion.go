@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"sync/atomic"
 
+	catalogo "pos/backend/internal/catalogo/servicio"
 	"pos/backend/internal/hardware"
 	hwdominio "pos/backend/internal/hardware/dominio"
 	hwservicio "pos/backend/internal/hardware/servicio"
@@ -13,6 +14,7 @@ import (
 	"pos/backend/internal/shared/configuracion"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/flags"
+	"pos/backend/internal/shared/outbox"
 	"pos/backend/internal/shared/tiemporeal"
 )
 
@@ -24,6 +26,7 @@ const avisoConfiguracion = "configuracion_cambiada"
 func armarConfiguracion(base *db.Base, dir string, ini *arranque, vigentes *flags.Vigente,
 	cobrosVigentes *atomic.Pointer[pagosdominio.ConfigCobrosRecibidos],
 	svcPOS *pos.Servicio, modHardware *hardware.Modulo, etiquetas *hwservicio.ImpresoraEtiquetas,
+	svcCatalogo *catalogo.Servicio, cola *outbox.Outbox, dirDatos, dirSecretos string,
 ) (*configuracion.Servicio, error) {
 	secFlags := configuracion.SeccionFlags(func(f flags.Features) error {
 		if err := svcPOS.FijarImpresion(f.ImpresionModo, f.ImpresionDefault); err != nil {
@@ -44,8 +47,12 @@ func armarConfiguracion(base *db.Base, dir string, ini *arranque, vigentes *flag
 	if err != nil {
 		return nil, err
 	}
+	balanza, err := seccionBalanza(svcCatalogo, cola, dirDatos, dirSecretos, dir)
+	if err != nil {
+		return nil, err
+	}
 	return configuracion.Nuevo(base, dir, ini.usuarios, ini.auditoria,
-		secFlags, comercio, impresora, cobrosRecibidos, configuracion.SeccionAtajos())
+		secFlags, comercio, impresora, cobrosRecibidos, balanza, configuracion.SeccionAtajos())
 }
 
 func seccionCobrosRecibidos(vigente *atomic.Pointer[pagosdominio.ConfigCobrosRecibidos]) (configuracion.Seccion, error) {

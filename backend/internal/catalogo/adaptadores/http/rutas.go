@@ -95,6 +95,9 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("POST /api/etiquetas/{id}/descartar", m.descartarEtiqueta)
 		mux.HandleFunc("POST /api/etiquetas/imprimir", m.imprimirEtiquetas)
 
+		// T-PC4-01: exportación de PLU a la balanza (10.4).
+		mux.HandleFunc("POST /api/balanza/plu/exportar", m.exportarPLU)
+
 		// T-PC1-07: aplicar lo confirmado de la categorización con IA.
 		mux.HandleFunc("POST /api/catalogo/categorizacion/aplicar", m.aplicarCategorizacion)
 	}
@@ -113,6 +116,8 @@ func estadoDe(codigo string) int {
 		return http.StatusForbidden
 	case dominio.CodigoArchivoMuyGrande:
 		return http.StatusRequestEntityTooLarge
+	case dominio.CodigoExportacionPLUFallida:
+		return http.StatusServiceUnavailable
 	default:
 		return http.StatusConflict
 	}

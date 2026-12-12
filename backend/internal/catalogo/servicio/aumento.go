@@ -79,6 +79,7 @@ func (s *Servicio) AplicarAumento(ctx context.Context, p dominio.PedidoAumento, 
 	if err != nil {
 		return ResultadoAumento{}, fmt.Errorf("aplicar aumento: %w", err)
 	}
+	s.despertarPLU()
 	return res, nil
 }
 

@@ -306,6 +306,8 @@ func TestRunNoCreaCarpetas(t *testing.T) {
 				if info, err := os.Stat(filepath.Join(dir, r)); err != nil || info.IsDir() {
 					t.Errorf("%s no es un archivo (err=%v)", r, err)
 				}
+			case "balanza", filepath.Join("balanza", "plu.csv"):
+				// T-PC4-01: el arranque pide la exportación de PLU a la balanza (I2).
 			default:
 				t.Errorf("run creó %q en POS_DIR_DATOS:\nantes   %v\ndespués %v", r, antes, despues)
 			}

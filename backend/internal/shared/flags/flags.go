@@ -127,6 +127,9 @@ func validarEnums(f Features) error {
 	default:
 		return fmt.Errorf("impresion_default %q inválido (usar no_imprimir o imprimir)", f.ImpresionDefault)
 	}
+	if err := validarBalanzaEAN(f.BalanzaEAN); err != nil {
+		return err
+	}
 	if len(f.Terminales) == 0 {
 		return errors.New("terminales no puede estar vacío")
 	}
@@ -200,4 +203,49 @@ func nombreRuta(ruta string) string {
 		return "el archivo"
 	}
 	return ruta
+}
+
+// validarBalanzaEAN exige que el prefijo más largo + PLU + valor + verificador
+// sumen 13 dígitos (RF-03); los demás prefijos no pueden ser más largos.
+func validarBalanzaEAN(b BalanzaEAN) error {
+	if len(b.Prefijos) == 0 {
+		return errors.New("balanza_ean.prefijos no puede estar vacío")
+	}
+	maximo := 0
+	for _, p := range b.Prefijos {
+		if p == "" {
+			return errors.New("balanza_ean.prefijos: prefijo vacío")
+		}
+		for _, c := range p {
+			if c < '0' || c > '9' {
+				return fmt.Errorf("balanza_ean.prefijos: %q tiene que ser solo dígitos", p)
+			}
+		}
+		maximo = max(maximo, len(p))
+	}
+	maxDec := 0
+	switch b.Valor {
+	case "importe":
+		maxDec = 2
+	case "peso":
+		maxDec = 3
+	default:
+		return fmt.Errorf("balanza_ean.valor %q inválido (usar importe o peso)", b.Valor)
+	}
+	if b.PLUDigitos < 3 {
+		return errors.New("balanza_ean.plu_digitos tiene que ser 3 o más")
+	}
+	if b.ValorDigitos < 1 {
+		return errors.New("balanza_ean.valor_digitos tiene que ser 1 o más")
+	}
+	if maximo+b.PLUDigitos+b.ValorDigitos+1 != 13 {
+		return errors.New("balanza_ean: prefijo + plu_digitos + valor_digitos + 1 tiene que sumar 13")
+	}
+	if b.Decimales > maxDec {
+		return fmt.Errorf("balanza_ean.decimales no puede pasar de %d con %s", maxDec, b.Valor)
+	}
+	if b.Decimales > b.ValorDigitos {
+		return errors.New("balanza_ean.decimales no puede ser mayor que valor_digitos")
+	}
+	return nil
 }

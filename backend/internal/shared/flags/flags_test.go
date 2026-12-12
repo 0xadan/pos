@@ -286,3 +286,95 @@ func TestFeatures_ImpresionEnums(t *testing.T) {
 		})
 	}
 }
+
+// RF-03, Sec. 10.5: balanza_ean inválido no arranca; válidos cargan. Plan T-PC4-01.
+func TestBalanzaEAN_Validacion_RF03(t *testing.T) {
+	def := func(m map[string]any) map[string]any { return sub(m, "balanza_ean") }
+	invalidos := []struct {
+		nombre string
+		cambio func(m map[string]any)
+	}{
+		{"valor otro", func(m map[string]any) { def(m)["valor"] = "otro" }},
+		{"prefijo vacío", func(m map[string]any) { def(m)["prefijos"] = []any{""} }},
+		{"sin prefijos", func(m map[string]any) { def(m)["prefijos"] = []any{} }},
+		{"prefijo con letra", func(m map[string]any) { def(m)["prefijos"] = []any{"2a"} }},
+		{"suma menor a 13", func(m map[string]any) { def(m)["valor_digitos"] = json.Number("4") }},
+		{"suma mayor a 13", func(m map[string]any) { def(m)["valor_digitos"] = json.Number("6") }},
+		{"suma de un prefijo distinto", func(m map[string]any) { def(m)["prefijos"] = []any{"20", "210"} }},
+		{"plu_digitos 2", func(m map[string]any) {
+			def(m)["plu_digitos"] = json.Number("2")
+			def(m)["valor_digitos"] = json.Number("8")
+		}},
+		{"decimales 3 con importe", func(m map[string]any) { def(m)["decimales"] = json.Number("3") }},
+		{"decimales 4 con peso", func(m map[string]any) {
+			def(m)["valor"] = "peso"
+			def(m)["decimales"] = json.Number("4")
+		}},
+		{"decimales mayor que valor_digitos", func(m map[string]any) {
+			def(m)["plu_digitos"] = json.Number("9")
+			def(m)["valor_digitos"] = json.Number("1")
+			def(m)["decimales"] = json.Number("2")
+		}},
+	}
+	for _, c := range invalidos {
+		t.Run("inválido "+c.nombre, func(t *testing.T) {
+			if _, err := flags.Cargar(escribir(t, mutar(t, c.cambio))); err == nil {
+				t.Errorf("Cargar con %s no devolvió error", c.nombre)
+			}
+		})
+	}
+	validos := []struct {
+		nombre string
+		cambio func(m map[string]any)
+	}{
+		{"por defecto", func(m map[string]any) {}},
+		{"peso decimales 3", func(m map[string]any) {
+			def(m)["valor"] = "peso"
+			def(m)["decimales"] = json.Number("3")
+		}},
+		{"dos prefijos de distinto largo", func(m map[string]any) {
+			def(m)["prefijos"] = []any{"20", "210"}
+			def(m)["plu_digitos"] = json.Number("5")
+			def(m)["valor_digitos"] = json.Number("4")
+			def(m)["decimales"] = json.Number("0")
+		}},
+	}
+	for _, c := range validos {
+		t.Run("válido "+c.nombre, func(t *testing.T) {
+			if _, err := flags.Cargar(escribir(t, mutar(t, c.cambio))); err != nil {
+				t.Errorf("Cargar con %s = %v; quiero nil", c.nombre, err)
+			}
+		})
+	}
+}
+
+// RF-03: el config/features.json del repo carga y valida.
+func TestCargarFeatures_BalanzaPorDefecto(t *testing.T) {
+	f, err := flags.Cargar(filepath.Join("..", "..", "..", "..", "config", "features.json"))
+	if err != nil {
+		t.Fatalf("Cargar(config/features.json): %v", err)
+	}
+	if f.BalanzaEAN.Valor != "importe" || f.BalanzaEAN.PLUDigitos != 5 {
+		t.Errorf("BalanzaEAN = %+v", f.BalanzaEAN)
+	}
+}
+
+// RF-03, 10.5 (T-PC4-01, revisión): el prefijo más largo manda aunque no sea el
+// último. ["210","20"] con valor_digitos 4 suma 13 (carga); con 5 suma 14 (no carga).
+func TestBalanzaEAN_PrefijoMasLargoNoUltimo_RF03(t *testing.T) {
+	def := func(m map[string]any) map[string]any { return sub(m, "balanza_ean") }
+	armar := func(valorDigitos string) func(m map[string]any) {
+		return func(m map[string]any) {
+			def(m)["prefijos"] = []any{"210", "20"}
+			def(m)["plu_digitos"] = json.Number("5")
+			def(m)["valor_digitos"] = json.Number(valorDigitos)
+			def(m)["decimales"] = json.Number("0")
+		}
+	}
+	if _, err := flags.Cargar(escribir(t, mutar(t, armar("4")))); err != nil {
+		t.Errorf("Cargar con [210 20] y valor_digitos 4 = %v; quiero nil", err)
+	}
+	if _, err := flags.Cargar(escribir(t, mutar(t, armar("5")))); err == nil {
+		t.Error("Cargar con [210 20] y valor_digitos 5 (suma 14) no devolvió error")
+	}
+}

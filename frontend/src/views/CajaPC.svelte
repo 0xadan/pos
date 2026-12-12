@@ -2194,6 +2194,7 @@
               {:else}
                 {#each items as it (it.id)}
                   {@const seleccionado = it.id === ticket.estado.itemSeleccionadoId}
+                  {@const pesable = it.tipo === 'PESABLE'}
                   <tr
                     data-testid="ticket-item"
                     data-tipo={it.tipo}
@@ -2204,8 +2205,8 @@
                       enfocarCampo()
                     }}
                   >
-                    <td class="px-4 py-2.5">
-                      {it.descripcion}
+                    <td class="px-4 py-2.5 {pesable ? 'max-w-0 text-3xl font-semibold' : ''}">
+                      <span class={pesable ? 'line-clamp-2 break-words' : ''}>{it.descripcion}</span>
                       {#if it.unidadesPorPack > 1}
                         <span class="ml-1 text-sm font-normal text-slate-500">(pack ×{it.unidadesPorPack})</span>
                       {/if}
@@ -2217,7 +2218,7 @@
                         <span class="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-xs font-semibold text-emerald-800">ENVASE</span>
                       {/if}
                     </td>
-                    <td class="px-4 py-2.5 text-right">
+                    <td class="px-4 py-2.5 text-right {pesable ? 'whitespace-nowrap text-3xl font-semibold' : ''}">
                       {#if it.tipo === 'PESABLE'}
                         {formatearKg(it.cantidadMilesimas)}
                       {:else}
@@ -2231,7 +2232,7 @@
                         {formatearPantalla(it.precioUnitarioCentavos)}
                       {/if}
                     </td>
-                    <td class="px-4 py-2.5 text-right font-bold">{formatearPantalla(it.importeCentavos)}</td>
+                    <td class="px-4 py-2.5 text-right font-bold {pesable ? 'whitespace-nowrap text-2xl' : ''}">{formatearPantalla(it.importeCentavos)}</td>
                   </tr>
                 {/each}
               {/if}

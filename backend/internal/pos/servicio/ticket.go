@@ -112,8 +112,21 @@ func (s *Servicio) EscanearCodigo(ctx context.Context, p EscanearPedido) (domini
 			return err
 		}
 
-		prod, err := s.resolverProducto(ctx, tx, destino, p)
-		if err != nil {
+		// RF-03, RN-20: el código exacto gana; si no, una etiqueta de la balanza.
+		var prod dominio.ProductoTicket
+		var etq etiquetaResuelta
+		esEtiqueta := false
+		if destino == dominio.BuscarCodigoBarra {
+			if etq, esEtiqueta, err = s.resolverEtiqueta(ctx, tx, p.Codigo, p.Origen, false); err != nil {
+				return err
+			}
+		}
+		if esEtiqueta {
+			if p.Multiplicador != 1 || p.GramosMilesimas != nil || p.ImporteCentavos != nil {
+				return dominio.DatosInvalidos("La etiqueta de la balanza no admite multiplicador, gramos ni importe.")
+			}
+			prod, p.ImporteCentavos, p.GramosMilesimas = etq.prod, etq.importe, etq.gramos
+		} else if prod, err = s.resolverProducto(ctx, tx, destino, p); err != nil {
 			return err
 		}
 

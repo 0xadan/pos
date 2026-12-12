@@ -112,12 +112,18 @@ func (s *Servicio) CrearProducto(ctx context.Context, d dominio.DatosProducto) (
 		if err != nil {
 			return err
 		}
+		if d.Tipo == dominio.TipoPesable {
+			if err := s.publicarPLU(ctx, tx); err != nil {
+				return err
+			}
+		}
 		p, err = s.repo.LeerProducto(ctx, tx, id)
 		return err
 	})
 	if err != nil {
 		return dominio.Producto{}, fmt.Errorf("crear producto: %w", err)
 	}
+	s.despertarPLU()
 	return p, nil
 }
 
@@ -143,6 +149,7 @@ func (s *Servicio) ModificarProducto(ctx context.Context, id int64, d dominio.Da
 	if err != nil {
 		return dominio.Producto{}, fmt.Errorf("modificar producto %d: %w", id, err)
 	}
+	s.despertarPLU()
 	return p, nil
 }
 
@@ -163,6 +170,7 @@ func (s *Servicio) CambiarPrecios(ctx context.Context, id int64, pedido dominio.
 	if err != nil {
 		return dominio.Producto{}, fmt.Errorf("cambiar precios del producto %d: %w", id, err)
 	}
+	s.despertarPLU()
 	return p, nil
 }
 
@@ -292,6 +300,11 @@ func (s *Servicio) guardar(ctx context.Context, tx db.Ejecutor, actual dominio.P
 			return dominio.Producto{}, err
 		}
 	}
+	if cambiaPLU(actual, nuevo) {
+		if err := s.publicarPLU(ctx, tx); err != nil {
+			return dominio.Producto{}, err
+		}
+	}
 	return s.repo.LeerProducto(ctx, tx, actual.ID)
 }
 
@@ -304,11 +317,18 @@ func (s *Servicio) BajaProducto(ctx context.Context, id int64) error {
 			return err
 		}
 		ahora := s.ahora()
-		return s.repo.FijarBajaProducto(ctx, tx, id, &ahora, ahora)
+		if err := s.repo.FijarBajaProducto(ctx, tx, id, &ahora, ahora); err != nil {
+			return err
+		}
+		if p.Tipo == dominio.TipoPesable {
+			return s.publicarPLU(ctx, tx)
+		}
+		return nil
 	})
 	if err != nil {
 		return fmt.Errorf("baja de producto %d: %w", id, err)
 	}
+	s.despertarPLU()
 	return nil
 }
 
@@ -326,11 +346,18 @@ func (s *Servicio) ReactivarProducto(ctx context.Context, id int64) error {
 		if err := s.sinRepetidos(ctx, tx, p.DatosProducto, id); err != nil {
 			return err
 		}
-		return s.repo.FijarBajaProducto(ctx, tx, id, nil, s.ahora())
+		if err := s.repo.FijarBajaProducto(ctx, tx, id, nil, s.ahora()); err != nil {
+			return err
+		}
+		if p.Tipo == dominio.TipoPesable {
+			return s.publicarPLU(ctx, tx)
+		}
+		return nil
 	})
 	if err != nil {
 		return fmt.Errorf("reactivar producto %d: %w", id, err)
 	}
+	s.despertarPLU()
 	return nil
 }
 

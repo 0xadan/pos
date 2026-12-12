@@ -5,6 +5,7 @@
 // en POST/PUT. Plan T-PC1-20, tanda C.
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
 import { cuerpoAumento, type FilaAumento, type PedidoAumento } from './aumento'
+import type { ResultadoExportacionPLU } from './balanza'
 
 export type TipoProducto = 'NORMAL' | 'PESABLE' | 'PRECIO_LIBRE'
 
@@ -123,6 +124,8 @@ export interface ClienteProductos {
   previsualizarAumento(p: PedidoAumento): Promise<VistaAumento>
   aplicarAumento(p: PedidoAumento, huella: string): Promise<{ cambiados: number }>
   precioSugerido(costoCentavos: number, categoriaId: number): Promise<PrecioSugerido>
+  /** Exporta los PLU de los pesables al archivo de la balanza (10.4). */
+  exportarPLU(): Promise<ResultadoExportacionPLU>
 }
 
 // --- validación de la respuesta ---------------------------------------------
@@ -399,6 +402,17 @@ export function crearClienteProductos(api: Api): ClienteProductos {
         precioCentavos: entero(o.precio_centavos),
         margenPb: entero(o.margen_pb),
         multiploCentavos: entero(o.multiplo_centavos),
+      }
+    },
+
+    async exportarPLU() {
+      const o = obj(await api.pedir<unknown>('POST', '/api/balanza/plu/exportar'))
+      return {
+        archivo: texto(o.archivo),
+        cantidad: entero(o.cantidad),
+        sinPrecio: entero(o.sin_precio),
+        formato: texto(o.formato),
+        cambiado: booleano(o.cambiado),
       }
     },
   }
