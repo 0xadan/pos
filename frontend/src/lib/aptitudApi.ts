@@ -1,6 +1,7 @@
 // Cliente de GET /api/caja/ticket/aptitud-cobro (T-PC3-05, RF-54, RN-09, CP-28). Solo mapea; las reglas viven en el backend.
 import type { Api } from './api'
 import type { AptitudCobro, ReceptorCobro } from './cobro'
+import type { NivelTope } from './topeVista'
 
 interface ReceptorJSON {
   doc_tipo: number
@@ -11,10 +12,12 @@ interface ReceptorJSON {
 interface AptitudJSON {
   tope_centavos: number
   rubros_ticket: number[] | null
-  cuentas: Array<{ id: number; apta: boolean; faltantes: number[] | null }> | null
+  cuentas: Array<{ id: number; apta: boolean; faltantes: number[] | null; cuit?: string }> | null
   condiciones: Array<{ id: number; descripcion: string }> | null
   receptor_precargado: ReceptorJSON | null
   receptor_fijado: ReceptorJSON | null
+  cuit_sugerido?: string | null
+  topes_monotributo?: Array<{ cuit: string; nivel: NivelTope; porcentaje_pb: number | null }> | null
 }
 
 function receptor(r: ReceptorJSON | null): ReceptorCobro | null {
@@ -39,11 +42,13 @@ export function crearClienteAptitud(api: Api): { cargar(): Promise<AptitudCobro>
       return {
         topeCentavos: r.tope_centavos,
         rubrosTicket: r.rubros_ticket ?? [],
-        cuentas: (r.cuentas ?? []).map((c) => ({ id: c.id, apta: c.apta, faltantes: c.faltantes ?? [] })),
+        cuentas: (r.cuentas ?? []).map((c) => ({ id: c.id, apta: c.apta, faltantes: c.faltantes ?? [], cuit: c.cuit })),
         condiciones: r.condiciones ?? [],
         receptorPrecargado: receptor(r.receptor_precargado),
         receptorFijado: receptor(r.receptor_fijado),
         rubros,
+        cuitSugerido: r.cuit_sugerido ?? null,
+        topesMonotributo: (r.topes_monotributo ?? []).map((t) => ({ cuit: t.cuit, nivel: t.nivel, porcentajePB: t.porcentaje_pb })),
       }
     },
   }

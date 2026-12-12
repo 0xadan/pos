@@ -5,6 +5,7 @@
   import { alertaCertificado } from '../../lib/fiscalVista'
   import { CLASE_BOTON, CLASE_BOTON_SUAVE, CLASE_CAMPO, CLASE_SECCION, CLASE_TITULO, GUARDADO, SIN_CAMBIOS, mensajeDe, type PedirPin } from './comun'
   import Resultado from './Resultado.svelte'
+  import TopeAnual from './TopeAnual.svelte'
 
   let {
     admin,
@@ -114,4 +115,5 @@
     {/if}
   </form>
   <Resultado {estado} {error} />
+  <TopeAnual {pedirPin} />
 </section>

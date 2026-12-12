@@ -4,6 +4,7 @@
 // RNF-09, RNF-12). Espejo exacto de pos/dominio/cobro.go; sin float ni DOM.
 import type { ImpresionDefault, ImpresionModo } from './clientesApi'
 import type { CuentaCobro } from './cuentasApi'
+import type { NivelTope } from './topeVista'
 import { MAX_IMPORTE_CENTAVOS, calcularRecargoCuotas } from './dinero'
 
 export type { CuentaCobro } from './cuentasApi'
@@ -450,6 +451,14 @@ export interface AptitudCuenta {
   id: number
   apta: boolean
   faltantes: number[]
+  /** CUIT dueño de la cuenta (T-PC3-09). */
+  cuit?: string
+}
+/** Nivel del tope anual de un CUIT, tal como lo manda la aptitud (T-PC3-09). */
+export interface NivelTopeCuit {
+  cuit: string
+  nivel: NivelTope
+  porcentajePB: number | null
 }
 export interface RubroNombre {
   id: number
@@ -468,6 +477,27 @@ export function cuentaPreseleccionada(
     if (aptitud.find((a) => a.id === c.id)?.apta) return c.id
   }
   return null
+}
+
+/**
+ * Cuenta preseleccionada (RN-16, CP-09, CP-28): lo elegido a mano no se pisa; si no, una apta del CUIT sugerido y,
+ * si no hay, una apta cualquiera; en ambos casos la integrada primero. Nunca una no apta. No cambia de CUIT solo.
+ */
+export function preseleccionarCuenta(
+  ofrecidas: ReadonlyArray<{ id: number; integrada: boolean }>,
+  aptitud: readonly AptitudCuenta[],
+  cuitSugerido: string | null,
+  elegida: number | null,
+): number | null {
+  if (elegida !== null) return elegida
+  const aptas = ofrecidas.filter((c) => aptitud.find((a) => a.id === c.id)?.apta === true)
+  const primera = (l: typeof aptas): number | null => (l.find((c) => c.integrada) ?? l[0])?.id ?? null
+  if (cuitSugerido !== null) {
+    const delSugerido = aptas.filter((c) => aptitud.find((a) => a.id === c.id)?.cuit === cuitSugerido)
+    const id = primera(delSugerido)
+    if (id !== null) return id
+  }
+  return primera(aptas)
 }
 
 /** Aviso con los nombres de los rubros que faltan; null si no falta ninguno. */
@@ -525,6 +555,9 @@ export interface AptitudCobro {
   receptorPrecargado: ReceptorCobro | null
   receptorFijado: ReceptorCobro | null
   rubros: RubroNombre[]
+  /** CUIT con más margen de tope (T-PC3-09); null si no hay. */
+  cuitSugerido: string | null
+  topesMonotributo: NivelTopeCuit[]
 }
 
 export const TIPOS_DOCUMENTO: ReadonlyArray<{ tipo: 80 | 86 | 96; nombre: string }> = [

@@ -111,3 +111,33 @@ func AplicarPorcentaje(base Centavos, pb PuntosBasicos) (Centavos, error) {
 	v, err := MultiplicarDividir(int64(base), int64(pb), 10_000)
 	return Centavos(v), err
 }
+
+// MultiplicarDividirHaciaArriba devuelve el techo (hacia +∞) de a×b/d, con el
+// producto a 128 bits. d tiene que ser positivo; ErrDesborde si no entra.
+func MultiplicarDividirHaciaArriba(a, b, d int64) (int64, error) {
+	q, err := multiplicarDividir(a, b, d, false) // truncado hacia cero
+	if err != nil {
+		return 0, err
+	}
+	if (a < 0) != (b < 0) || a == 0 || b == 0 {
+		return q, nil // negativo o cero: truncar ya es el techo
+	}
+	hi, lo := bits.Mul64(abs(a), abs(b))
+	if _, r := bits.Div64(hi, lo, uint64(d)); r != 0 {
+		if q == math.MaxInt64 {
+			return 0, ErrDesborde
+		}
+		q++
+	}
+	return q, nil
+}
+
+// ProporcionPB devuelve parte/total en puntos básicos, truncado hacia cero
+// (80 % exacto; 79,99 % no llega a 80). total tiene que ser positivo.
+func ProporcionPB(parte, total Centavos) (PuntosBasicos, error) {
+	q, err := multiplicarDividirTruncado(int64(parte), 10_000, int64(total))
+	if err != nil {
+		return 0, err
+	}
+	return PuntosBasicos(q), nil
+}

@@ -28,13 +28,14 @@
     avisoRubroC,
     CODIGO_FALTA_RECEPTOR,
     CODIGO_RUBRO_C,
-    cuentaPreseleccionada,
+    preseleccionarCuenta,
     exigeReceptor,
     validarDocumento,
     type AptitudCobro,
     type ReceptorCobro,
   } from '../lib/cobro'
   import type { CuitFacturable } from '../lib/ticket'
+  import { avisoNivelCuit, claseNivelTope, type NivelTope } from '../lib/topeVista'
   import {
     calcularRecargoCuotas,
     centavosAEntrada,
@@ -221,6 +222,24 @@
   // CUIT de la factura C (efectivo/fiado): el elegido o el único apto (RN-16).
   let cuitsCConfirmados = $state<string[]>([])
   const cuitC = $derived(cuitFacturaElegido !== '' ? cuitFacturaElegido : cuitsFacturables.length === 1 ? cuitsFacturables[0].cuit : '')
+
+  // T-PC3-09: aviso de nivel del tope para los CUIT que van a facturar este cobro (informativo; no cambia de CUIT solo).
+  const avisosTope = $derived.by((): Array<{ cuit: string; nivel: NivelTope; texto: string }> => {
+    if (aptitud === null) return []
+    const cuits: string[] = []
+    for (const t of digitales) {
+      const c = aptitud.cuentas.find((a) => a.id === t.cuentaId)?.cuit
+      if (c !== undefined && !cuits.includes(c)) cuits.push(c)
+    }
+    if (facturar && cuitC !== '' && !cuits.includes(cuitC)) cuits.push(cuitC)
+    const lista: Array<{ cuit: string; nivel: NivelTope; texto: string }> = []
+    for (const cuit of cuits) {
+      const n = aptitud.topesMonotributo.find((x) => x.cuit === cuit)
+      const texto = n === undefined ? null : avisoNivelCuit(cuit, n.nivel, n.porcentajePB)
+      if (n !== undefined && texto !== null) lista.push({ cuit, nivel: n.nivel, texto })
+    }
+    return lista
+  })
 
   /**
    * Primer aviso de rubro sin confirmar: el de un tramo digital (cuenta no apta, RF-54, CP-28) o, si el backend dijo
@@ -482,15 +501,12 @@
     const libres = cuentasDe(medio).filter((c) => !usadas.has(c.id))
     if (aptitud !== null) {
       // RF-54, CP-28: solo se preselecciona una cuenta cuyo CUIT tenga los rubros del ticket.
-      const aptas = libres.filter((c) => aptitud!.cuentas.find((a) => a.id === c.id)?.apta === true)
-      const integradaApta = aptas.find((c) =>
-        medio === 'QR'
-          ? usaQRIntegrado(qrIntegrado, c)
-          : medio === 'TARJETA'
-            ? usaPointIntegrado(qrIntegrado, pointIntegrado, c)
-            : false,
-      )
-      return integradaApta?.id ?? cuentaPreseleccionada(libres, aptitud.cuentas)
+      // T-PC3-09: el CUIT sugerido (más margen de tope) primero; nunca cambia de CUIT solo.
+      const ofrecidas = libres.map((c) => ({
+        id: c.id,
+        integrada: medio === 'QR' ? usaQRIntegrado(qrIntegrado, c) : medio === 'TARJETA' ? usaPointIntegrado(qrIntegrado, pointIntegrado, c) : false,
+      }))
+      return preseleccionarCuenta(ofrecidas, aptitud.cuentas, aptitud.cuitSugerido, null)
     }
     if (libres.length === 1) return libres[0].id
     const integrada = libres.find((c) =>
@@ -507,6 +523,10 @@
 
   function aplicarAptitud(a: AptitudCobro): void {
     aptitud = a
+    // T-PC3-09: el selector de la C arranca en el CUIT sugerido (lo elegido a mano no se pisa).
+    if (cuitFacturaElegido === '' && a.cuitSugerido !== null && cuitsFacturables.some((c) => c.cuit === a.cuitSugerido)) {
+      cuitFacturaElegido = a.cuitSugerido
+    }
     // C4: lo que el cajero ya tipeó no se pisa con la precarga que llega tarde.
     if (a.receptorPrecargado !== null && docNro.trim() === '') {
       docTipo = a.receptorPrecargado.docTipo
@@ -1845,6 +1865,10 @@
           {/if}
         </span>
       </div>
+
+      {#each avisosTope as av (av.cuit)}
+        <p class="mt-3 rounded-lg px-3 py-2 text-base font-medium {claseNivelTope(av.nivel)}" role="status" data-testid="aviso-tope-cuit">{av.texto}</p>
+      {/each}
 
       {#if avisoPendiente !== null}
         <div class="mt-4 space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4" role="alert" data-testid="aviso-rubro">

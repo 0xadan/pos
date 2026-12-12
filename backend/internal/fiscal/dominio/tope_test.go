@@ -158,7 +158,7 @@ func TestElegirSugerido(t *testing.T) {
 		{"excluye certificado vencido", []dominio.CandidatoTope{
 			{CUIT: "20111111112", Tope: tope, CertificadoVencido: true}, c("27222222223", 90_000_000, 0, tope)}, "27222222223", true},
 		{"no rojo antes que rojo aunque tenga menos margen en centavos", []dominio.CandidatoTope{
-			c("20111111112", 96_000_000, 0, 2*tope),                      // rojo, margen 104.000.000 por topes distintos
+			c("20111111112", 960_000_000, 0, 10*tope),                    // rojo (96%), margen 40.000.000 por topes distintos
 			c("27222222223", 90_000_000, 0, tope)}, "27222222223", true}, // no rojo, margen 10.000.000
 		{"95% exacto ya es rojo", []dominio.CandidatoTope{
 			c("20111111112", 95_000_000, 0, tope), c("27222222223", 90_000_000, 0, tope)}, "27222222223", true},
