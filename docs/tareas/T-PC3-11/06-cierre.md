@@ -14,7 +14,7 @@
 Conciliación mensual (T-PC5-08), homologación real (T-PC3-10), NC parcial en pantalla, consulta a ARCA al clasificar, NC automática al devolver una venta con cobro vinculado (límite de ADR 0044). Lista de abiertos en `03-implementacion.md`.
 
 ## Evidencia
-Pendiente de F5 (`make test`, `make lint`, `make test-e2e` completo). Lo que consta hasta ahora: `make test` y `make lint` verdes en la última corrección (`04bc15f`, `0ddefb6`); spec `cobros-recibidos-facturacion.spec.ts` 3/3. Revisión ronda 1 consolidada en `04-revision.md`; ronda 2 pendiente.
+`make test` (80 Go + 1978 Vitest) y `make lint` verdes; `make test-e2e` entero 212/214 con las 2 rojas resueltas (spec de NC corregida, serie QR intermitente) y verdes en 3 reintentos; 37 mutantes, vivos importantes muertos con pruebas. Detalle en `05-verificacion.md`.
 
 ## Pendiente del Dueño
 Nada que pida el Dueño real para cerrar. Antes de producción: el CUIT emisor al cambiar de cuenta (F8) y la marca de falta de PV o certificado (F9).
