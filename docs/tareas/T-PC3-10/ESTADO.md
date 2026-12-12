@@ -3,7 +3,7 @@
 | Campo | Valor |
 | :--- | :--- |
 | Fase actual | F3 — implementación |
-| Próximo paso | F3 tanda A: decorador `cortes` + siembra + verificadores (qa-pruebas → dev-backend) |
+| Próximo paso | Tanda A: dev-backend implementa (pruebas rojas en c6013e9). Si se corta: ver `git status`; relanzar dev-backend con las pruebas de la tanda A. Luego tanda B (prueba de 100 + `Corrida` + 10245) y C (subcomando). |
 | Plan aprobado | sí (Dueño delegado, vuelta 3) |
 | Commit base | 0f4edc8 |
 | Etapa | PC-3 |
@@ -28,3 +28,4 @@
 | 2026-12-12 | Claude Code (autónomo) | F2 | 02-plan.md revisado (subcomando sin abrir la base real: `--dir` propio, `--cert`/`--clave` de homologación con clave efímera, `POS_ARCA=homologacion` obligatorio). Vuelta 2 lanzada (Dueño delegado + abogado del diablo). |
 | 2026-12-12 | Claude Code (autónomo) | F2 | Vuelta 2: Dueño delegado APROBADO con 3 condiciones; abogado del diablo 5 hallazgos nuevos. Todo aplicado por el orquestador en 02-plan.md («Cambios de la Parada 1 (vuelta 2)»). Vuelta 3 (última) lanzada. |
 | 2026-12-12 | Claude Code (autónomo) | F2 | Vuelta 3: APROBADO por el Dueño delegado; abogado del diablo: 5 resueltos + N1/N2 no bloqueantes → condiciones de F3 en 02-plan.md. Tandas de F3 agrupadas: A (1+2), B (3+4), C (5); la 6 (docs) en F6. |
+| 2026-12-12 | Claude Code (autónomo) | F3 | Tanda A: pruebas rojas commiteadas (c6013e9); dev-backend implementando. |
