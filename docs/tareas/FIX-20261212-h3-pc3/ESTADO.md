@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | cierre (consulta al Dueño delegado) |
-| Próximo paso | Veredicto del cierre; con APROBADO, commit, merge `--no-ff` a `main` y bitácora. Sigue H2 (`corregir/pc-3-4`) |
+| Fase actual | cerrada |
+| Próximo paso | Ninguno. Mergeada a `main`. Sigue: H2 (`corregir/pc-3-4`) |
 | Rama | `corregir/pc-3-3` |
 | Commit base | `bc4c548` |
 | Riesgo | alto (fiscal: RN-09), sin cambio de comportamiento |
@@ -68,6 +68,7 @@ Archivos de código: `pos/servicio/validacion_fiscal.go`, `pos/servicio/servicio
 - `revisor-alcance`: 0 bloqueantes, 0 importantes; 7 lugares cubiertos, sin API, pantalla, migraciones ni maestro.
 
 ## Cierre
+- Veredicto del Dueño delegado (cierre): **APROBADO**. Comprobó por su cuenta `TestMain_Cabla*`, `go test` de `pos/servicio`, `pagos/...` y `fiscal/dominio`, `go vet` y Vitest (149). Aceptó la mutación sobreviviente de `cobro_recibido.go:88` (copia de igual valor) y dejar la suite e2e entera para el cierre de PC-3.
 - Mensaje de commit: `T-PC3-05: corrige RN-09 escrita en siete lugares (regla única inyectada y vector compartido)`.
 
 ## Bitácora
@@ -78,3 +79,4 @@ Archivos de código: `pos/servicio/validacion_fiscal.go`, `pos/servicio/servicio
 | 2026-12-12 | Dueño delegado | plan v2 | APROBADO con precisiones P1 y P2. |
 | 2026-12-12 | autónomo | reproducir/arreglar | Rojo (compilación y arranque), arreglo, verde. |
 | 2026-12-12 | revisores | revisar | fiscal, pagos, pruebas y alcance: 0 bloqueantes; 1 importante de documentación, hecho; menores aplicados o aceptados. |
+| 2026-12-12 | Dueño delegado | cierre | APROBADO. Commit y merge `--no-ff` a `main`. |
