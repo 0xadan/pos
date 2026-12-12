@@ -9,6 +9,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - Los precios calculados (costo + margen o aumento por %) se redondean **siempre hacia arriba de a $50**. Por ejemplo, $1.587,60 queda en $1.600.
 
 ### Corregido
+- Auditoría PC-3 (H3): la regla del tope de consumidor final (desde el tope, igual o superior, hay que identificar al cliente; con tope 0 nunca) ahora está escrita en un solo lugar y la usan la caja, los cobros recibidos y la facturación. La pantalla se prueba contra los mismos casos que el sistema, así que no pueden quedar distintas. Lo que ves no cambia.
 - Auditoría PC-3 (cajero C2): en la caja hay botones «Asignar cliente (W)», «Cobro de cuenta (Alt+W)» y «Consultar ventas (Alt+T)», cómodos para el dedo, para usarlos sin teclado.
 - Auditoría PC-3 (cajero C1): con un cliente asignado, marcar la factura (`C` o «Ticket / Factura (C)») ya no le saca el cliente a la pantalla, y se puede cobrar con Fiado y factura sin volver a asignarlo.
 - Auditoría PC-2 (cajero 4c): junto al campo Código hay un botón «Buscar por nombre» (alto cómodo para el dedo) que abre la búsqueda sin usar el teclado.

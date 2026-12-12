@@ -1,6 +1,7 @@
 // Facturación de cobros recibidos sin venta (RF-81, RN-23, RN-21, CP-48 a CP-50).
 // Lógica pura y cliente HTTP. El backend decide; acá solo se habilitan botones y textos.
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
+import { exigeReceptor } from './cobro'
 import type { EstadoComprobante } from './comprobantesApi'
 
 export type EstadoCobro = 'Recibido' | 'ARevisar' | 'AFacturar' | 'NoEsVenta'
@@ -132,7 +133,7 @@ export function accionesCobro(
   let aviso: string | null = null
   if (libre && cuenta.rubroId === null) aviso = 'Elegí el rubro de facturación de la cuenta en Configuración.'
   const montoCobro = cobro.montoCentavos ?? 0
-  const sobreTope = topeCentavos !== null && topeCentavos > 0 && montoCobro >= topeCentavos
+  const sobreTope = topeCentavos !== null && exigeReceptor(montoCobro, topeCentavos)
   if (libre && cuenta.rubroId !== null && topeCentavos === null) aviso = 'No pude leer el tope de facturación: no se factura a mano por ahora.'
   if (libre && cuenta.rubroId !== null && sobreTope) aviso = 'El monto llega al tope de consumidor final: no se factura desde acá.'
   if (autorizada && !delCobro) aviso = 'La factura es de la venta: la nota de crédito sale por la devolución.'

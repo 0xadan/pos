@@ -41,6 +41,7 @@ import (
 	contsqlite "pos/backend/internal/contabilidad/adaptadores/sqlite"
 	contdominio "pos/backend/internal/contabilidad/dominio"
 	contservicio "pos/backend/internal/contabilidad/servicio"
+	fiscaldominio "pos/backend/internal/fiscal/dominio"
 	pagosfalso "pos/backend/internal/pagos/adaptadores/falso"
 	pagosmanual "pos/backend/internal/pagos/adaptadores/manual"
 	pagossqlite "pos/backend/internal/pagos/adaptadores/sqlite"
@@ -190,7 +191,7 @@ func nuevaAPICobro(t *testing.T, opts ...opcionAPICobro) *cobroAPI {
 		posSvc.ConComprobantes(cfg.comprobantes)
 	}
 	if cfg.topeReceptor != nil {
-		posSvc.ConTopeReceptor(cfg.topeReceptor)
+		posSvc.ConTopeReceptor(cfg.topeReceptor, fiscaldominio.ExigeIdentificacion)
 	}
 	mux := servidor.NuevoMux("v-prueba", poshttp.Rutas(posSvc, logger))
 	a.h = servidor.ProtegerOrigen(hostPropio, sesion.Exigir(verificador{}, mux, logger), logger)

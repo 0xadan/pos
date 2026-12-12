@@ -115,6 +115,7 @@ type Servicio struct {
 	ultimoPollCobros map[int64]time.Time
 	pubFacturacion   PublicadorEventos
 	topeFacturacion  func(ctx context.Context, q db.Ejecutor) (dinero.Centavos, error)
+	exigeTope        dominio.ReglaTope // RN-09 (fiscal/dominio.ExigeIdentificacion); nil con tope > 0 = sobre el tope
 }
 
 // Nuevo arma el servicio de pagos.

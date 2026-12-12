@@ -623,7 +623,7 @@ func (s *Servicio) publicarFacturacionNuevos(ctx context.Context, tx db.Ejecutor
 		if c.Estado != dominio.CobroRecibidoRecibido {
 			continue
 		}
-		elegible, motivo := dominio.ElegibleRN23(c, cfg, 0, ahora)
+		elegible, motivo := dominio.ElegibleRN23(c, cfg, 0, s.exigeTope, ahora)
 		if !elegible && motivo != dominio.MotivoVencido {
 			continue
 		}
@@ -650,7 +650,7 @@ func (s *Servicio) completarMotivos(ctx context.Context, q db.Ejecutor, cobros [
 	ahora := s.ahora()
 	for i, c := range cobros {
 		if c.Estado == dominio.CobroRecibidoARevisar {
-			_, cobros[i].MotivoARevisar = dominio.ElegibleRN23(c, cfgs[c.CuentaCobroID], tope, ahora)
+			_, cobros[i].MotivoARevisar = dominio.ElegibleRN23(c, cfgs[c.CuentaCobroID], tope, s.exigeTope, ahora)
 			if cobros[i].MotivoARevisar == dominio.MotivoNinguno {
 				// El worker también manda a ARevisar si el CUIT ya no habilita el rubro (AD-4).
 				cfg, cuit := cfgs[c.CuentaCobroID], cuits[c.CuentaCobroID]

@@ -5,7 +5,7 @@
 // Símbolos nuevos (pagos/servicio y pagos/dominio):
 //
 //	type PublicadorEventos interface { Publicar(ctx, tx db.Ejecutor, tipo string, payload any) (int64, error) }  // lo cumple *outbox.Outbox
-//	(*Servicio).ConFacturacionCobros(pub PublicadorEventos, tope func(ctx, q db.Ejecutor) (dinero.Centavos, error)) *Servicio
+//	(*Servicio).ConFacturacionCobros(pub PublicadorEventos, tope func(ctx, q db.Ejecutor) (dinero.Centavos, error), exige dominio.ReglaTope) *Servicio
 //	const EventoCobroRecibidoFacturacionPedida = "CobroRecibidoFacturacionPedida"   // payload {cobro_recibido_id, manual, tope_centavos}
 //	(*Servicio).ConfigurarFacturacionCobros(ctx, cuentaID int64, activo bool, rubroID int64, pin registro.Secreto) (dominio.CuentaCobro, bool, error)
 //	(*Servicio).FacturarCobroAMano(ctx, cobroID int64) error   // sin PIN; audita; publica manual=true
@@ -25,6 +25,7 @@ import (
 	"testing"
 	"time"
 
+	fiscaldominio "pos/backend/internal/fiscal/dominio"
 	"pos/backend/internal/pagos/dominio"
 	"pos/backend/internal/pagos/servicio"
 	"pos/backend/internal/shared/db"
@@ -71,7 +72,7 @@ const topeFx = 500_000
 func (e *entornoCobros) conFacturacion() *pubEspia {
 	e.t.Helper()
 	pub := &pubEspia{}
-	e.svc.ConFacturacionCobros(pub, func(context.Context, db.Ejecutor) (dinero.Centavos, error) { return topeFx, nil })
+	e.svc.ConFacturacionCobros(pub, func(context.Context, db.Ejecutor) (dinero.Centavos, error) { return topeFx, nil }, fiscaldominio.ExigeIdentificacion)
 	return pub
 }
 

@@ -274,3 +274,17 @@ describe('leerTopeConsumidorFinal', () => {
     expect(await leerTopeConsumidorFinal(apiCon(null, true))).toBeNull()
   })
 })
+
+// RN-09 CP-08 (corrección H3 de PC-3): «sobre el tope» usa exigeReceptor de cobro.ts (igual o superior; tope 0 = nunca).
+describe('accionesCobro: tope de RN-09 con la regla compartida (RN-09, CP-08)', () => {
+  it.each([
+    ['un centavo menos', TOPE - 1, TOPE, true],
+    ['igual al tope', TOPE, TOPE, false],
+    ['un centavo más', TOPE + 1, TOPE, false],
+    ['tope 0 = sin tope', TOPE * 5, 0, true],
+  ] as const)('%s', (_n, monto, tope, facturar) => {
+    const a = accionesCobro(cobro({ estado: 'ARevisar', montoCentavos: monto }), cuentaConRubro, tope)
+    expect(a.facturar).toBe(facturar)
+    if (!facturar) expect(a.aviso).toBe('El monto llega al tope de consumidor final: no se factura desde acá.')
+  })
+})

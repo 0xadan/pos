@@ -27,10 +27,24 @@ type ReceptorGuardado struct {
 	Tope     *int64
 }
 
-// ConTopeReceptor conecta el tope de RN-09 (centavos; 0 = sin tope), leído en vivo.
-func (s *Servicio) ConTopeReceptor(tope func() dinero.Centavos) *Servicio {
+// ConTopeReceptor conecta el tope de RN-09 (centavos; 0 = sin tope), leído en vivo, y la regla que lo aplica
+// (fiscal/dominio.ExigeIdentificacion, inyectada en main.go para que RN-09 viva en un solo lugar).
+func (s *Servicio) ConTopeReceptor(tope func() dinero.Centavos, exige func(monto, tope dinero.Centavos) bool) *Servicio {
 	s.topeReceptor = tope
+	s.exigeReceptor = exige
 	return s
+}
+
+// exigeIdentificacion aplica RN-09 con la regla inyectada. Tope 0 = sin tope (no se consulta la regla); sin regla
+// conectada y tope > 0 (por ejemplo, el congelado en la venta) falla cerrado: exige receptor.
+func (s *Servicio) exigeIdentificacion(monto dinero.Centavos, tope int64) bool {
+	if tope <= 0 {
+		return false
+	}
+	if s.exigeReceptor == nil {
+		return true
+	}
+	return s.exigeReceptor(monto, dinero.Centavos(tope))
 }
 
 // comprobanteApertura es un comprobante que va a generar el cobro: CUIT emisor y monto (con recargo en tarjeta).
@@ -123,7 +137,7 @@ func (s *Servicio) evaluarApertura(ctx context.Context, q db.Ejecutor, v *domini
 	}
 	exige := false
 	for _, c := range a.Comprobantes {
-		exige = exige || (tope > 0 && int64(c.Monto) >= tope)
+		exige = exige || s.exigeIdentificacion(c.Monto, tope)
 	}
 	// 4. Receptor efectivo (dec. 11, P1): en EnCurso el nuevo pisa y se guarda solo si hace falta (exige, o tope apagado
 	// donde el receptor es opcional); sin nuevo, el guardado se conserva solo si hace falta (si no, se borra). En

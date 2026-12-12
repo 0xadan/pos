@@ -5,7 +5,8 @@
 //	type ConfigFacturacionCuenta struct{ Activo bool; Desde time.Time; RubroID int64 }
 //	type MotivoARevisar string  // MotivoNinguno ("") | MotivoTipo | MotivoCuentaApagada | MotivoAntesDeActivar | MotivoTope | MotivoVencido | MotivoVinculado
 //	const LimiteDiasFacturacionCobro = 5
-//	func ElegibleRN23(c CobroRecibido, cfg ConfigFacturacionCuenta, tope dinero.Centavos, ahora time.Time) (bool, MotivoARevisar)
+//	func ElegibleRN23(c CobroRecibido, cfg ConfigFacturacionCuenta, tope dinero.Centavos, exige ReglaTope, ahora time.Time) (bool, MotivoARevisar)
+//	(corrección H3 de PC-3: la regla de RN-09 llega inyectada; la canónica es fiscal/dominio.ExigeIdentificacion)
 //
 // tope 0 = sin tope; el monto se compara con >= (RN-09); más de 5 días corridos desde fecha_pago = vencido (RN-19).
 package dominio_test
@@ -15,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	fiscaldominio "pos/backend/internal/fiscal/dominio"
 	"pos/backend/internal/pagos/dominio"
 	"pos/backend/internal/shared/dinero"
 )
@@ -56,11 +58,48 @@ func TestElegibleRN23(t *testing.T) {
 		{"RN-23.3 vinculado a una venta no", vinc, activa, tope, false, dominio.MotivoVinculado},
 	} {
 		t.Run(c.nombre, func(t *testing.T) {
-			ok, motivo := dominio.ElegibleRN23(c.cobro, c.cfg, c.tope, ahoraFx)
+			ok, motivo := dominio.ElegibleRN23(c.cobro, c.cfg, c.tope, fiscaldominio.ExigeIdentificacion, ahoraFx)
 			if ok != c.ok || motivo != c.motivo {
 				t.Errorf("ElegibleRN23 = (%v, %q); quiero (%v, %q)", ok, motivo, c.ok, c.motivo)
 			}
 		})
+	}
+}
+
+// RN-09 RN-23 CP-08 (corrección H3 de PC-3): ElegibleRN23 usa la regla de tope inyectada, no una copia propia; sin
+// regla y con tope > 0 falla cerrado (MotivoTope); con tope 0 la regla no se consulta.
+func TestElegibleRN23_ReglaInyectada(t *testing.T) {
+	const tope = 500_000
+	activa := dominio.ConfigFacturacionCuenta{Activo: true, Desde: ahoraFx.Add(-24 * time.Hour), RubroID: 1}
+	bajo := cobroFx(dominio.TipoCobroTransferenciaCVU, tope-1, ahoraFx.Add(-time.Hour))
+	sobre := cobroFx(dominio.TipoCobroTransferenciaCVU, tope, ahoraFx.Add(-time.Hour))
+	siempre := func(dinero.Centavos, dinero.Centavos) bool { return true }
+	nunca := func(dinero.Centavos, dinero.Centavos) bool { return false }
+	consultas := 0
+	espia := func(dinero.Centavos, dinero.Centavos) bool { consultas++; return true }
+	for _, c := range []struct {
+		nombre string
+		cobro  dominio.CobroRecibido
+		tope   dinero.Centavos
+		regla  dominio.ReglaTope
+		ok     bool
+		motivo dominio.MotivoARevisar
+	}{
+		{"espía que exige bajo el tope", bajo, tope, siempre, false, dominio.MotivoTope},
+		{"espía que no exige sobre el tope", sobre, tope, nunca, true, dominio.MotivoNinguno},
+		{"sin regla con tope > 0 falla cerrado", bajo, tope, nil, false, dominio.MotivoTope},
+		{"sin regla con tope 0 no evalúa", sobre, 0, nil, true, dominio.MotivoNinguno},
+		{"tope 0 no consulta la regla", sobre, 0, espia, true, dominio.MotivoNinguno},
+	} {
+		t.Run(c.nombre, func(t *testing.T) {
+			ok, motivo := dominio.ElegibleRN23(c.cobro, activa, c.tope, c.regla, ahoraFx)
+			if ok != c.ok || motivo != c.motivo {
+				t.Errorf("ElegibleRN23 = (%v, %q); quiero (%v, %q)", ok, motivo, c.ok, c.motivo)
+			}
+		})
+	}
+	if consultas != 0 {
+		t.Fatalf("la regla se consultó %d veces con tope 0; quiero 0", consultas)
 	}
 }
 

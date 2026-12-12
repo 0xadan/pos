@@ -37,9 +37,25 @@ func MotivosARevisar() []MotivoARevisar {
 	return []MotivoARevisar{MotivoTipo, MotivoCuentaApagada, MotivoAntesDeActivar, MotivoTope, MotivoVencido, MotivoVinculado, MotivoRubroNoHabilitado}
 }
 
+// ReglaTope es la regla de RN-09 (monto igual o superior al tope); la canónica es fiscal/dominio.ExigeIdentificacion
+// y llega inyectada desde main.go.
+type ReglaTope func(monto, tope dinero.Centavos) bool
+
+// SuperaTope aplica RN-09 con la regla inyectada: tope 0 (o negativo) = sin tope y no consulta la regla; sin regla y
+// tope > 0 falla cerrado (true).
+func SuperaTope(exige ReglaTope, monto, tope dinero.Centavos) bool {
+	if tope <= 0 {
+		return false
+	}
+	if exige == nil {
+		return true
+	}
+	return exige(monto, tope)
+}
+
 // ElegibleRN23 decide si un cobro se factura solo: tipo, venta vinculada, cuenta activa,
-// fecha desde la activación, tope (>=, 0 = sin tope) y plazo de 5 días. Función pura.
-func ElegibleRN23(c CobroRecibido, cfg ConfigFacturacionCuenta, tope dinero.Centavos, ahora time.Time) (bool, MotivoARevisar) {
+// fecha desde la activación, tope (RN-09 con la regla inyectada; 0 = sin tope) y plazo de 5 días. Función pura.
+func ElegibleRN23(c CobroRecibido, cfg ConfigFacturacionCuenta, tope dinero.Centavos, exige ReglaTope, ahora time.Time) (bool, MotivoARevisar) {
 	if c.Tipo != TipoCobroTransferenciaCVU && c.Tipo != TipoCobroEnvioMP {
 		return false, MotivoTipo
 	}
@@ -52,7 +68,7 @@ func ElegibleRN23(c CobroRecibido, cfg ConfigFacturacionCuenta, tope dinero.Cent
 	if c.FechaPago.Before(cfg.Desde) {
 		return false, MotivoAntesDeActivar
 	}
-	if tope > 0 && c.Monto >= tope {
+	if SuperaTope(exige, c.Monto, tope) {
 		return false, MotivoTope
 	}
 	if ahora.Sub(c.FechaPago) > LimiteDiasFacturacionCobro*24*time.Hour {

@@ -750,6 +750,19 @@ describe('exigeReceptor (RN-09, CP-08)', () => {
   })
 })
 
+// RN-09 CP-08 (corrección H3 de PC-3): el mismo vector que lee fiscal/dominio.ExigeIdentificacion en Go.
+describe('exigeReceptor contra testdata/fiscal/rn09_tope.json (RN-09, CP-08)', () => {
+  const vector = JSON.parse(
+    readFileSync(new URL('../../../testdata/fiscal/rn09_tope.json', import.meta.url), 'utf8'),
+  ) as { casos: { nombre: string; monto: number; tope: number; exige: boolean }[] }
+  it('tiene los bordes de CP-08 y del tope 0', () => {
+    expect(vector.casos.length).toBeGreaterThanOrEqual(9)
+  })
+  it.each(vector.casos.map((c) => [c.nombre, c] as const))('%s', (_n, c) => {
+    expect(exigeReceptor(c.monto, c.tope)).toBe(c.exige)
+  })
+})
+
 // RN-11, RN-09: documento del receptor (mismas reglas que el backend).
 describe('validarDocumento (RN-11)', () => {
   it('DNI de 7 y 8 dígitos válido; con puntos se normaliza', () => {

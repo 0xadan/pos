@@ -347,6 +347,8 @@ type Servicio struct {
 	clavePolitica string
 	// topeReceptor es el tope de RN-09 en vivo (T-PC3-05); nil = sin tope.
 	topeReceptor func() dinero.Centavos
+	// exigeReceptor es la regla de RN-09 (fiscal/dominio.ExigeIdentificacion); nil con tope > 0 = exige (falla cerrado).
+	exigeReceptor func(monto, tope dinero.Centavos) bool
 
 	// T-PC3-06: pertenencia y CAE de los comprobantes de una venta (botón "Imprimir factura").
 	comprobantes ComprobantesVenta

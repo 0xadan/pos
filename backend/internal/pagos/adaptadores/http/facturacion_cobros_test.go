@@ -19,6 +19,7 @@ import (
 	"strings"
 	"testing"
 
+	fiscaldominio "pos/backend/internal/fiscal/dominio"
 	"pos/backend/internal/pagos/adaptadores/falso"
 	pagossqlite "pos/backend/internal/pagos/adaptadores/sqlite"
 	"pos/backend/internal/pagos/servicio"
@@ -41,7 +42,7 @@ func nuevaAPIFacturacionCobros(t *testing.T) (a *apiPagos, cuentaID int64, rutaC
 	a = nuevaAPIPagos(t, func(s *servicio.Servicio, r *pagossqlite.Repositorio) {
 		r.ConCifrador(cif)
 		s.ConMercadoPago(falso.NuevaCuentasMP()).ConPagosMP(falso.NuevosPagosMP(reloj.NuevoFalso(fechaRef))).
-			ConFacturacionCobros(pubNulo{}, func(context.Context, db.Ejecutor) (dinero.Centavos, error) { return 500_000, nil })
+			ConFacturacionCobros(pubNulo{}, func(context.Context, db.Ejecutor) (dinero.Centavos, error) { return 500_000, nil }, fiscaldominio.ExigeIdentificacion)
 	})
 	a.post("/api/cuits", fmt.Sprintf(`{"cuit":%q,"razon_social":"Almacén","pin":%q}`, cuitValido, pinPrueba)).quiere(t, http.StatusCreated)
 	r := a.post("/api/cuentas-cobro", cuerpoCuenta("MANUAL", "MP Mostrador", "")).quiere(t, http.StatusCreated)

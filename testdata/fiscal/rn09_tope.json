@@ -1,0 +1,14 @@
+{
+  "descripcion": "RN-09, CP-08: el monto (centavos) igual o superior al tope exige receptor identificado; tope 0 = nunca. Lo leen fiscal/dominio (ExigeIdentificacion) y frontend/src/lib/cobro.ts (exigeReceptor).",
+  "casos": [
+    { "nombre": "CP-08: igual al tope", "monto": 1000000000, "tope": 1000000000, "exige": true },
+    { "nombre": "CP-08: un centavo menos", "monto": 999999999, "tope": 1000000000, "exige": false },
+    { "nombre": "un centavo más", "monto": 1000000001, "tope": 1000000000, "exige": true },
+    { "nombre": "tope chico, igual", "monto": 500000, "tope": 500000, "exige": true },
+    { "nombre": "tope chico, uno menos", "monto": 499999, "tope": 500000, "exige": false },
+    { "nombre": "monto 0 con tope", "monto": 0, "tope": 1000000000, "exige": false },
+    { "nombre": "tope 0, monto 0", "monto": 0, "tope": 0, "exige": false },
+    { "nombre": "tope 0, monto grande", "monto": 5000000000, "tope": 0, "exige": false },
+    { "nombre": "tope 0, monto del CP-08", "monto": 1000000000, "tope": 0, "exige": false }
+  ]
+}
