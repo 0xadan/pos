@@ -418,6 +418,9 @@ func (h *manejador) limiteEspera(p pedido, id int64, ahora, vence time.Time) tim
 // bytesSoloFactura imprime únicamente la factura del botón "Imprimir factura" y sobrescribe la entrega.
 func (h *manejador) bytesSoloFactura(ctx context.Context, p pedido, comercio dominio.Comercio, cols int) ([]byte, marcaEntrega, error) {
 	f, err := h.m.d.Facturas.Factura(ctx, p.ComprobanteID)
+	if errors.Is(err, dominio.ErrFacturaSinCAE) { // sin CAE no hay factura que imprimir: no se reintenta
+		return nil, marcaEntrega{}, errPermanente{fmt.Errorf("la factura %d no tiene CAE: %w", p.ComprobanteID, err)}
+	}
 	if err != nil {
 		return nil, marcaEntrega{}, fmt.Errorf("leer la factura %d: %w", p.ComprobanteID, err)
 	}

@@ -114,3 +114,29 @@ func TestRepartidorModoNunca_SinTicketNiFacturas(t *testing.T) {
 		t.Errorf("VentaFacturacionPedida = %d; la factura se emite igual", n)
 	}
 }
+
+// RN-13 ADR 0018 (revisión F4 ronda 1, pagos 1): el orden de publicación es cajón, facturación, ticket. El worker de la
+// cola es uno solo y toma por id: una facturación lenta (ARCA) no puede demorar el pulso del cajón (ventana de 60 s).
+func TestRepartidorOrden_CajonFacturacionTicket(t *testing.T) {
+	e := nuevoEntornoCobro(t)
+	e.registrarRepartidor(nil)
+	confirmada := e.reloj.Ahora().UTC().Truncate(time.Millisecond)
+	e.publicarCrudo(servicio.EventoVentaConfirmada, map[string]any{"venta_id": 78, "numero_ticket": 78, "turno_id": 1,
+		"dispositivo_id": 1, "imprimir": true, "abrir_cajon": true, "facturar_manual": false,
+		"confirmada_en": confirmada, "politica": "digitales"})
+	if !e.procesar() {
+		t.Fatal("no procesó VentaConfirmada")
+	}
+	cajon := e.filasOutbox(servicio.EventoCajonAperturaPedida)
+	fact := e.filasOutbox(servicio.EventoVentaFacturacionPedida)
+	tick := e.filasOutbox(servicio.EventoTicketImpresionPedida)
+	if len(cajon) != 1 || len(fact) != 1 || len(tick) != 1 {
+		t.Fatalf("cajón = %d, facturación = %d, ticket = %d; quiero 1, 1 y 1", len(cajon), len(fact), len(tick))
+	}
+	if !(cajon[0].ID < fact[0].ID && fact[0].ID < tick[0].ID) {
+		t.Errorf("ids cajón %d, facturación %d, ticket %d; quiero cajón < facturación < ticket", cajon[0].ID, fact[0].ID, tick[0].ID)
+	}
+	if id := decodificarMapa(t, tick[0])["facturacion_evento_id"].(float64); int64(id) != fact[0].ID {
+		t.Errorf("el ticket apunta a la facturación %v; quiero %d", id, fact[0].ID)
+	}
+}

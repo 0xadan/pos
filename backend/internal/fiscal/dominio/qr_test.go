@@ -79,11 +79,14 @@ func TestURLQR(t *testing.T) {
 // RF-55 11.1: sin CAE, sin número o sin fecha no hay QR (nunca uno a medias).
 func TestURLQR_Incompleto(t *testing.T) {
 	casos := map[string]func(c *Comprobante){
-		"sin CAE":       func(c *Comprobante) { c.CAE = "" },
-		"sin vto CAE":   func(c *Comprobante) { c.CAEVto = "" },
-		"sin número":    func(c *Comprobante) { c.Numero = 0 },
-		"sin fecha":     func(c *Comprobante) { c.FechaCbte = time.Time{} },
-		"CAE no número": func(c *Comprobante) { c.CAE = "ABC123" },
+		"sin CAE":          func(c *Comprobante) { c.CAE = "" },
+		"sin vto CAE":      func(c *Comprobante) { c.CAEVto = "" },
+		"sin número":       func(c *Comprobante) { c.Numero = 0 },
+		"sin fecha":        func(c *Comprobante) { c.FechaCbte = time.Time{} },
+		"CAE no número":    func(c *Comprobante) { c.CAE = "ABC123" },
+		"CAE cero":         func(c *Comprobante) { c.CAE = "0" },
+		"importe cero":     func(c *Comprobante) { c.MontoCentavos = 0 },
+		"importe negativo": func(c *Comprobante) { c.MontoCentavos = -100 },
 	}
 	for nombre, mod := range casos {
 		t.Run(nombre, func(t *testing.T) {
@@ -114,5 +117,19 @@ func TestURLQR_FechaBuenosAires(t *testing.T) {
 	}
 	if got := jsonDeQR(t, url); !strings.Contains(got, `"fecha":"2026-12-31"`) {
 		t.Errorf("fecha del QR: %s", got)
+	}
+}
+
+// 11.1 (revisión F4 ronda 1, pruebas 2): el día del QR es el de Buenos Aires aunque el instante UTC caiga en otro:
+// 01:30 UTC del 31/12 es 22:30 del 30/12 en Buenos Aires.
+func TestURLQR_FechaBuenosAiresCruzaDeDia(t *testing.T) {
+	cb := comprobanteQR()
+	cb.FechaCbte = time.Date(2026, 12, 31, 1, 30, 0, 0, time.UTC)
+	url, err := URLQR(cb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := jsonDeQR(t, url); !strings.Contains(got, `"fecha":"2026-12-30"`) {
+		t.Errorf("fecha del QR: %s; quiero 2026-12-30", got)
 	}
 }

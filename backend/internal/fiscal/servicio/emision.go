@@ -33,7 +33,8 @@ type Emisor struct {
 	repo  RepoComprobantes
 	cli   *ClienteWSFE
 	reloj reloj.Reloj
-	cond  *Condiciones // T-PC3-05: refresco diario de condiciones IVA tras emitir (nil = sin refresco)
+	cond  *Condiciones  // T-PC3-05: refresco diario de condiciones IVA tras emitir (nil = sin refresco)
+	plazo time.Duration // plazo total de las llamadas a ARCA de un Emitir (PlazoEmision por defecto)
 
 	mu       sync.Mutex
 	candados map[dominio.Serie]*sync.Mutex
@@ -45,9 +46,22 @@ func (e *Emisor) ConCondiciones(c *Condiciones) *Emisor {
 	return e
 }
 
+// PlazoEmision es el plazo TOTAL de las llamadas a ARCA de un Emitir (FECompUltimoAutorizado, FECAESolicitar y
+// FECompConsultar, y el TA de WSAA si hay que pedirlo). Va por debajo de la espera del CAE del ticket (10 s,
+// pos/servicio.EsperaCAE) porque la emisión comparte worker con la impresión (T-PC3-06, RN-13, ADR 0043). Al vencer,
+// un comprobante con número guardado queda incierto y se resuelve con FECompConsultar antes de reenviar (RN-10,
+// ADR 0038/0039). Las escrituras en la base no usan este plazo.
+const PlazoEmision = 9 * time.Second
+
+// ConPlazo cambia el plazo total de un Emitir (pruebas).
+func (e *Emisor) ConPlazo(d time.Duration) *Emisor {
+	e.plazo = d
+	return e
+}
+
 // NuevoEmisor arma el emisor.
 func NuevoEmisor(b *db.Base, repo RepoComprobantes, cli *ClienteWSFE, rel reloj.Reloj) *Emisor {
-	return &Emisor{base: b, repo: repo, cli: cli, reloj: rel, candados: map[dominio.Serie]*sync.Mutex{}}
+	return &Emisor{base: b, repo: repo, cli: cli, reloj: rel, candados: map[dominio.Serie]*sync.Mutex{}, plazo: PlazoEmision}
 }
 
 func (e *Emisor) candado(s dominio.Serie) *sync.Mutex {
@@ -93,7 +107,9 @@ func (e *Emisor) Emitir(ctx context.Context, id int64) error {
 	if c, err = e.leer(ctx, id); err != nil || c.Estado != dominio.PendienteCAE {
 		return err
 	}
-	pv, err := e.cli.puntoVenta(ctx, c.CUIT)
+	red, cancel := context.WithTimeout(ctx, e.plazo) // solo para ARCA: la base sigue con ctx
+	defer cancel()
+	pv, err := e.cli.puntoVenta(red, c.CUIT)
 	if err != nil {
 		return err
 	}
@@ -102,13 +118,13 @@ func (e *Emisor) Emitir(ctx context.Context, id int64) error {
 		return dominio.ErrPVCambiado
 	}
 	if c.Numero == 0 {
-		if err := e.reservar(ctx, &c); err != nil {
+		if err := e.reservar(ctx, red, &c); err != nil {
 			return err
 		}
-		return e.enviar(ctx, c, false)
+		return e.enviar(ctx, red, c, false)
 	}
 	// Con número guardado: consultar antes de volver a enviar.
-	a, existe, ultimo, err := e.consultar(ctx, c)
+	a, existe, ultimo, err := e.consultar(red, c)
 	if err != nil {
 		return e.incierto(ctx, c, dominio.RespuestaCAE{}, err)
 	}
@@ -118,13 +134,13 @@ func (e *Emisor) Emitir(ctx context.Context, id int64) error {
 	case dominio.Conflicto:
 		return e.conflicto(c)
 	case dominio.Reenviar:
-		return e.enviar(ctx, c, true)
+		return e.enviar(ctx, red, c, true)
 	}
 	return e.incierto(ctx, c, dominio.RespuestaCAE{}, dominio.ErrResultadoIncierto)
 }
 
 // reservar toma el siguiente número de ARCA y lo guarda con la fecha (Buenos Aires) antes de enviar.
-func (e *Emisor) reservar(ctx context.Context, c *dominio.Comprobante) error {
+func (e *Emisor) reservar(ctx, red context.Context, c *dominio.Comprobante) error {
 	var ocupada bool
 	err := e.base.EnLectura(ctx, func(q db.Ejecutor) (err error) {
 		ocupada, err = e.repo.HayNumeroEnVuelo(ctx, q, c.Serie(), c.ID)
@@ -136,7 +152,7 @@ func (e *Emisor) reservar(ctx context.Context, c *dominio.Comprobante) error {
 	if ocupada {
 		return dominio.ErrSerieOcupada
 	}
-	ultimo, err := e.cli.UltimoAutorizado(ctx, c.CUIT, c.TipoCbte)
+	ultimo, err := e.cli.UltimoAutorizado(red, c.CUIT, c.TipoCbte)
 	if err != nil {
 		return err
 	}
@@ -174,8 +190,8 @@ func (e *Emisor) consultar(ctx context.Context, c dominio.Comprobante) (dominio.
 
 // enviar pide el CAE. numeroPrevio: el número ya estaba guardado al entrar a Emitir, así que un envío
 // anterior pudo haber llegado a ARCA aunque Intentos sea 0.
-func (e *Emisor) enviar(ctx context.Context, c dominio.Comprobante, numeroPrevio bool) error {
-	r, err := e.cli.SolicitarCAE(ctx, c.CUIT, c.Solicitud())
+func (e *Emisor) enviar(ctx, red context.Context, c dominio.Comprobante, numeroPrevio bool) error {
+	r, err := e.cli.SolicitarCAE(red, c.CUIT, c.Solicitud())
 	if err == nil {
 		return e.facturar(ctx, c, r.CAE, r.VenceCAE, r.RequestXML, r.ResponseXML)
 	}
@@ -190,7 +206,7 @@ func (e *Emisor) enviar(ctx context.Context, c dominio.Comprobante, numeroPrevio
 	)
 	if c.Intentos > 0 || numeroPrevio { // v2.1.3: con envío previo se consulta antes de liberar
 		var errC error
-		if a, existe, ultimo, errC = e.consultar(ctx, c); errC != nil {
+		if a, existe, ultimo, errC = e.consultar(red, c); errC != nil {
 			return e.incierto(ctx, c, r, errC)
 		}
 	}

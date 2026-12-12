@@ -9,7 +9,9 @@ import (
 	"pos/backend/internal/shared/servidor"
 )
 
-// comprobanteSalida es el comprobante para la caja (RF-55): sin el documento del receptor (doc_tipo, doc_nro).
+// comprobanteSalida es el comprobante para la caja (RF-55). No lleva los campos doc_tipo ni doc_nro, pero url_qr sí
+// contiene el documento del receptor dentro del JSON en base64 (formato de ARCA, ADR 0043): quien recibe el enlace lo
+// puede decodificar.
 type comprobanteSalida struct {
 	ID            int64   `json:"id"`
 	TipoCbte      int     `json:"tipo_cbte"`

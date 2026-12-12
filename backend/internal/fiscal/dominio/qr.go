@@ -23,10 +23,10 @@ func zonaBuenosAires() *time.Location {
 	return loc
 }
 
-// URLQR arma la URL del QR de ARCA (JSON v1) del comprobante autorizado. Puro y sin float: el importe sale de
+// URLQR arma (con importe mayor a 0) la URL del QR de ARCA (JSON v1) del comprobante autorizado. Puro y sin float: el importe sale de
 // centavos con punto. cuit, nroCmp y codAut van como números (enmienda 6).
 func URLQR(c Comprobante) (string, error) {
-	if c.CAE == "" || c.CAEVto == "" || c.Numero <= 0 || c.FechaCbte.IsZero() {
+	if c.CAE == "" || c.CAEVto == "" || c.Numero <= 0 || c.FechaCbte.IsZero() || c.MontoCentavos <= 0 {
 		return "", ErrQRIncompleto
 	}
 	cae, err := strconv.ParseInt(c.CAE, 10, 64)

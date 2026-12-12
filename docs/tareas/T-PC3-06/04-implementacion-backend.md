@@ -34,3 +34,19 @@ Todo el Go del plan, con las enmiendas de la Parada 1. `go test ./...` y `make l
 - Frontend: `comprobantesApi.ts`, `urlWhatsAppFactura`, `ComprobantesVenta.svelte`, campo Teléfono; Playwright `consultar-ventas-factura.spec.ts` (no corrido: necesita el frontend; el fixture `POS_ARCA=falso` y el CUIT sembrado `20300000011` ya existen, pero hay que confirmar que `prepararFiscal` del spec alcanza con la semilla).
 - ADR 0043, `CHANGELOG.md`, `CLAUDE.md` (Hardware: factura, espera del CAE, timeout de 8 s) y las notas de AUTONOMO.md "Para revisar" (enmiendas 1, 6 y 8).
 - Prueba punta a punta en `cmd/server` (venta por transferencia con ARCA falso → `impresora-falsa.bin`): no se escribió; la cubre el Playwright.
+
+## Ronda 1 (corrección de la revisión F4)
+Solo backend. Sin commit.
+
+1. **Plazo total por `Emitir`** (`fiscal/servicio/emision.go`): `PlazoEmision = 9 s` (< `EsperaCAE` 10 s), un solo `context.WithTimeout` que cubre `FECompUltimoAutorizado`, `FECAESolicitar`, `FECompConsultar` y el TA de WSAA (si respeta el contexto; WSAA no se tocó). Las escrituras en la base siguen con el contexto original, así que el incierto se guarda aunque el plazo haya vencido. Con número guardado queda incierto y se resuelve con `FECompConsultar` (ADR 0038/0039); sin número no se envió nada. `Emisor.ConPlazo` para pruebas. Se mantiene `wsfe.PlazoSolicitarCAE` (8 s).
+   Orden del repartidor (`pos/servicio/repartidor.go`): cajón, facturación, ticket.
+2. **`ConError`** (`hardware/adaptadores/fiscal/fuente.go`): también cuenta el evento `ComprobanteEmisionPedida` de cada comprobante `PendienteCAE` de la venta (en `ERROR`, o no procesado con `intentos > 0` o `ultimo_error`).
+3. **Carrera**: evento, lista y eventos de emisión se leen en una sola `EnLectura` (mismo snapshot), evento primero. Nuevo `Servicio.ComprobantesDeVentaEn(ctx, q, ventaID)`.
+4. **Migración 0024** (`comprobante_fiscal_venta`): índice parcial por `venta_id` y, de paso (menor de datos), trigger `BEFORE INSERT` que rechaza `entrega` sin CAE.
+8. **Pruebas nuevas**: `sinResolver` ({false,0} y {true,1}), borde `ahora == espera_cae_hasta`, fecha del QR con 01:30 UTC, CAE "0", importe 0 y negativo, orden cajón/facturación/ticket, plazo total (UltimoAutorizado, FECAESolicitar y FECompConsultar colgados), `ConError` por evento de emisión, índice en `EXPLAIN QUERY PLAN`, alta con entrega sin CAE, URL real de QR dentro de `MaxQR` y en los bytes, `eventoIDs == [0]` en la reimpresión.
+   Menores: `URLQR` exige importe > 0 (el CAE "0" ya se rechazaba; faltaba la prueba); un error del QR ahora se registra con `slog` (sin datos del receptor) y `url_qr` sale `null`; solo-factura sin CAE es error permanente (la fuente devuelve `ErrFacturaSinCAE` de hardware y el manejador descarta sin reintentar); comentario de `comprobanteSalida` corregido (el documento viaja dentro del `url_qr`).
+
+Notas:
+- La prueba de la carrera (`TestFuente_EventoYListaDelMismoSnapshot`) es un control de la invariante con escritor y lectores concurrentes; no logré que falle de forma determinista contra el código viejo (ventana de microsegundos). La garantía es estructural: un solo snapshot.
+- No se hizo el "trim de razón social" (es del frontend).
+- Resultados: `make lint` y `make test` en verde.

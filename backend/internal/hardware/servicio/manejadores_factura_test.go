@@ -36,6 +36,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -62,11 +63,12 @@ func facturaImp(id, numero int64, doc int) servicio.FacturaImprimible {
 
 // fuenteFacturasFalsa responde en orden (la última respuesta se repite).
 type fuenteFacturasFalsa struct {
-	mu        sync.Mutex
-	respuesta []servicio.FacturasVenta
-	llamadas  int
-	porID     map[int64]servicio.FacturaImprimible
-	eventoIDs []int64
+	mu         sync.Mutex
+	respuesta  []servicio.FacturasVenta
+	llamadas   int
+	porID      map[int64]servicio.FacturaImprimible
+	eventoIDs  []int64
+	errFactura error // si no es nil, Factura devuelve este error
 }
 
 func (f *fuenteFacturasFalsa) FacturasDeVenta(_ context.Context, ventaID, evID int64) (servicio.FacturasVenta, error) {
@@ -81,6 +83,9 @@ func (f *fuenteFacturasFalsa) FacturasDeVenta(_ context.Context, ventaID, evID i
 func (f *fuenteFacturasFalsa) Factura(_ context.Context, id int64) (servicio.FacturaImprimible, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.errFactura != nil {
+		return servicio.FacturaImprimible{}, f.errFactura
+	}
 	fi, ok := f.porID[id]
 	if !ok {
 		return servicio.FacturaImprimible{}, errors.New("comprobante inexistente")
@@ -478,6 +483,9 @@ func TestManejadorMarcaImpreso_ReimpresionPNoPisa(t *testing.T) {
 	if got, want := e.unEnvio(t), e.esperado(t, true, true, f1); !bytes.Equal(got, want) {
 		t.Errorf("REIMPRESIÓN + leyenda en trámite + factura:\n got %q\nwant %q", got, want)
 	}
+	if ids := e.ff.eventoIDs; len(ids) != 1 || ids[0] != 0 {
+		t.Errorf("la reimpresión consulta la fuente con evento 0 (nada que esperar); recibió %v", ids)
+	}
 	e.aplicar(t, res)
 	if h := e.reg.hechas(); len(h) != 1 || h[0].sobrescribir {
 		t.Errorf("marcas = %+v; la reimpresión P marca con sobrescribir=false (no pisa DIGITAL/RECHAZADO)", h)
@@ -500,3 +508,67 @@ func TestManejadorSinFacturasComoPC1(t *testing.T) {
 }
 
 func pc858Bytes(s string) []byte { return dominio.CodificarPC858(s) }
+
+// RN-13 (revisión F4 ronda 1, pruebas 1): sinResolver combina las dos condiciones. {no resuelta, 0 pendientes}
+// (el comprobante todavía no existe) y {resuelta, 1 pendiente} esperan el CAE y, vencida la espera, salen con la leyenda.
+func TestManejadorEsperaCAE_SinResolverPorCadaCondicion(t *testing.T) {
+	casos := []struct {
+		nombre string
+		fv     servicio.FacturasVenta
+	}{
+		{"evento sin procesar y comprobante sin crear", servicio.FacturasVenta{Resuelta: false, Pendientes: 0}},
+		{"evento procesado con un comprobante pendiente", servicio.FacturasVenta{Resuelta: true, Pendientes: 1}},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			// Dentro de la espera: sigue esperando, sin intento gastado ni envío.
+			e := nuevoEntornoFact(t, &fuenteFacturasFalsa{respuesta: []servicio.FacturasVenta{c.fv}})
+			id := e.pedidoFact(conEspera())
+			if hubo, err := e.outbox.ProcesarUno(t.Context()); err != nil || !hubo {
+				t.Fatalf("ProcesarUno: hubo=%v err=%v", hubo, err)
+			}
+			if s := e.estado(id); s.Estado != "PENDIENTE" || s.Intentos != 0 || s.Proximo.Sub(t0) != 2*time.Second {
+				t.Errorf("estado = %+v; quiero PENDIENTE, 0 intentos, próximo a 2 s", s)
+			}
+			if n := len(e.imp.Envios()); n != 0 {
+				t.Errorf("envíos = %d; quiero 0 mientras espera", n)
+			}
+			// Vencida la espera: ticket con la leyenda.
+			e = nuevoEntornoFact(t, &fuenteFacturasFalsa{respuesta: []servicio.FacturasVenta{c.fv}})
+			e.reloj.Avanzar(11 * time.Second)
+			id = e.pedidoFact(map[string]any{"facturacion_evento_id": 77, "espera_cae_hasta": iso(10 * time.Second)})
+			e.correr(id)
+			if got, want := e.unEnvio(t), e.esperado(t, true, false); !bytes.Equal(got, want) {
+				t.Errorf("tiene que salir con 'Comprobante en trámite':\n got %q\nwant %q", got, want)
+			}
+		})
+	}
+}
+
+// RN-13 (revisión F4 ronda 1, pruebas 3): con el reloj exactamente en espera_cae_hasta ya no se espera.
+func TestManejadorEsperaCAE_BordeIgualNoEspera(t *testing.T) {
+	e := nuevoEntornoFact(t, &fuenteFacturasFalsa{respuesta: []servicio.FacturasVenta{{Resuelta: false, Pendientes: 1}}})
+	e.reloj.Avanzar(10 * time.Second)
+	id := e.pedidoFact(map[string]any{"facturacion_evento_id": 77, "espera_cae_hasta": iso(10 * time.Second)})
+	if n := e.correr(id); n != 1 {
+		t.Errorf("pasadas = %d; quiero 1 (ahora == espera_cae_hasta ya no espera)", n)
+	}
+	if got, want := e.unEnvio(t), e.esperado(t, true, false); !bytes.Equal(got, want) {
+		t.Errorf("tiene que salir el ticket con la leyenda:\n got %q\nwant %q", got, want)
+	}
+}
+
+// RF-55 (revisión F4 ronda 1, fiscal): "Imprimir factura" de un comprobante sin CAE corta sin reintentar.
+func TestManejadorSoloFactura_SinCAECortaSinReintentar(t *testing.T) {
+	e := nuevoEntornoFact(t, &fuenteFacturasFalsa{errFactura: fmt.Errorf("fuente: %w", dominio.ErrFacturaSinCAE)})
+	res, err := e.man.Manejar(t.Context(), evento(905, `{"venta_id":10,"numero_ticket":123,"dispositivo_id":1,"reimpresion":true,"desde_consulta":true,"comprobante_id":501,"vence_en":"`+iso(120*time.Second)+`"}`))
+	if err != nil {
+		t.Errorf("Manejar = %v; quiero nil (error permanente: se descarta, no se reintenta)", err)
+	}
+	if res.SeguirEn != 0 || res.Aplicar != nil {
+		t.Errorf("resultado = %+v; quiero vacío", res)
+	}
+	if n := len(e.imp.Envios()); n != 0 {
+		t.Errorf("envíos = %d; sin CAE no se imprime nada", n)
+	}
+}

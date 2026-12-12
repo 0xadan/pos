@@ -2,6 +2,7 @@ package servicio
 
 import (
 	"context"
+	"log/slog"
 
 	"pos/backend/internal/fiscal/dominio"
 	"pos/backend/internal/shared/db"
@@ -18,9 +19,12 @@ func armarComprobanteVenta(c dominio.ComprobanteEmitido) ComprobanteVenta {
 	out := ComprobanteVenta{ComprobanteEmitido: c}
 	if c.CAE != "" {
 		// Un comprobante con CAE siempre tiene número y fecha (CHECK de 0019); si no, queda sin QR.
-		if u, err := dominio.URLQR(c.Comprobante); err == nil {
-			out.URLQR = u
+		u, err := dominio.URLQR(c.Comprobante)
+		if err != nil {
+			// Sin datos del receptor en el log: solo el id. La API devuelve url_qr null y la caja no ofrece el enlace.
+			slog.Warn("fiscal: no se pudo armar el QR del comprobante", "comprobante", c.ID)
 		}
+		out.URLQR = u // vacío si falló: nunca una URL a medias
 	}
 	return out
 }
@@ -28,14 +32,24 @@ func armarComprobanteVenta(c dominio.ComprobanteEmitido) ComprobanteVenta {
 // ComprobantesDeVenta lista los comprobantes de la venta, en orden de id. Vacío si no tiene.
 func (s *Servicio) ComprobantesDeVenta(ctx context.Context, ventaID int64) ([]ComprobanteVenta, error) {
 	var out []ComprobanteVenta
-	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
-		lista, err := s.repo.ListarComprobantesVenta(ctx, q, ventaID)
-		for _, c := range lista {
-			out = append(out, armarComprobanteVenta(c))
-		}
+	err := s.base.EnLectura(ctx, func(q db.Ejecutor) (err error) {
+		out, err = s.ComprobantesDeVentaEn(ctx, q, ventaID)
 		return err
 	})
 	return out, err
+}
+
+// ComprobantesDeVentaEn es ComprobantesDeVenta dentro de una lectura ya abierta (mismo snapshot que otras consultas).
+func (s *Servicio) ComprobantesDeVentaEn(ctx context.Context, q db.Ejecutor, ventaID int64) ([]ComprobanteVenta, error) {
+	lista, err := s.repo.ListarComprobantesVenta(ctx, q, ventaID)
+	if err != nil {
+		return nil, err
+	}
+	var out []ComprobanteVenta
+	for _, c := range lista {
+		out = append(out, armarComprobanteVenta(c))
+	}
+	return out, nil
 }
 
 // ComprobanteDe devuelve un comprobante con los datos de su emisor (ErrComprobanteNoExiste si no está).

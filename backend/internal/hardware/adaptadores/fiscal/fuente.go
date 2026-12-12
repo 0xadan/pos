@@ -39,13 +39,11 @@ func (f *Fuente) MarcarImpresos(ctx context.Context, tx db.Ejecutor, ids []int64
 // facturacionEventoID 0 (reimpresión) cuenta como resuelta: no hay evento que esperar.
 func (f *Fuente) FacturasDeVenta(ctx context.Context, ventaID, facturacionEventoID int64) (servicio.FacturasVenta, error) {
 	var out servicio.FacturasVenta
-	lista, err := f.svc.ComprobantesDeVenta(ctx, ventaID)
-	if err != nil {
-		return out, err
-	}
-	var ticket int64
+	var lista []fiscalservicio.ComprobanteVenta
 	var eventoConError bool
-	err = f.base.EnLectura(ctx, func(q db.Ejecutor) error {
+	// Una sola lectura (mismo snapshot) y el evento antes que la lista: si el evento ya estaba PROCESADO, la lista
+	// seguro incluye lo que creó (si no, el ticket saldría sin factura dándola por resuelta).
+	err := f.base.EnLectura(ctx, func(q db.Ejecutor) error {
 		if facturacionEventoID == 0 {
 			out.Resuelta = true
 		} else {
@@ -61,12 +59,34 @@ func (f *Fuente) FacturasDeVenta(ctx context.Context, ventaID, facturacionEvento
 			}
 			eventoConError = e.Valid && e.String != ""
 		}
+		var err error
+		if lista, err = f.svc.ComprobantesDeVentaEn(ctx, q, ventaID); err != nil {
+			return err
+		}
+		for _, c := range lista {
+			if c.Estado != fiscaldominio.PendienteCAE {
+				continue
+			}
+			// Fallas previas a reservar el número (TA, último autorizado, serie ocupada) quedan en el evento de
+			// emisión y no suben `intentos` del comprobante.
+			var n int
+			err := q.QueryRowContext(ctx, `SELECT count(*) FROM outbox WHERE evento = 'ComprobanteEmisionPedida'
+				AND json_extract(payload_json, '$.comprobante_id') = ?
+				AND (estado = 'ERROR' OR (estado != 'PROCESADO' AND (intentos > 0 OR ultimo_error IS NOT NULL)))`, c.ID).Scan(&n)
+			if err != nil {
+				return fmt.Errorf("hardware: leer el evento de emisión: %w", err)
+			}
+			if n > 0 {
+				eventoConError = true
+			}
+		}
 		return nil
 	})
 	if err != nil {
 		return out, err
 	}
 	out.ConError = eventoConError
+	var ticket int64
 	for _, c := range lista {
 		switch {
 		case c.Estado == fiscaldominio.PendienteCAE:
@@ -97,7 +117,7 @@ func (f *Fuente) Factura(ctx context.Context, comprobanteID int64) (servicio.Fac
 		return servicio.FacturaImprimible{}, err
 	}
 	if c.TipoCbte != 11 || c.CAE == "" {
-		return servicio.FacturaImprimible{}, fiscaldominio.ErrSinCAE
+		return servicio.FacturaImprimible{}, hwdominio.ErrFacturaSinCAE
 	}
 	if c.VentaID == 0 {
 		return servicio.FacturaImprimible{}, errors.New("hardware: la factura no es de una venta")
