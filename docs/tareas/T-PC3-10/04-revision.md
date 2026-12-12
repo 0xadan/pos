@@ -25,3 +25,9 @@ Revisores: alcance, fiscal, seguridad, datos y pruebas (11 mutantes, 4 vivos), s
 | 15 | alcance | MENOR | Desvíos del plan sin marcar (CP-23 por `Llamada.CondicionIVA`; sin caso «dos CAE por un pago»); 06-cierre desactualizado; trazabilidad 0/0 | Corrección docs: sección de trazabilidad y desvíos en 03/06 |
 
 Corrección de la ronda 1: todos los BLOQUEANTE/IMPORTANTE y los MENORES 9–12, 15–18 aplicados. Pruebas nuevas: `TestSiembraHomologacion_DosVecesNoRepite`, `TestSiembraHomologacion_RechazaBaseConVentas`, `TestHomologacion_CondicionInvalidaConFalsos`, `TestHomologacion_ConservarConFallas`, `TestHomologacion_FallasSinConservarLimpia`, `TestHomologacion_ClaveConPermisosDeMas`, `TestHomologacion_DirConBaseAjena`, `TestHomologacion_ErrorDeWSAAConTokenNoSale` (sí salía: se agregó `redactarSecretos`), `TestHomologacion_MuestraLasURL` y 5 casos nuevos en `TestVerificarSeries_DetectaFallas` (los 4 mutantes vivos ahora mueren). Nota: el WSFE falso no rechaza con 10245; las pruebas del subcomando usan un envoltorio que rechaza condiciones distintas de 5 (el paso real se prueba en homologación, [Persona]).
+
+## Ronda 2 (sobre 77b0c6e)
+- fiscal/datos: APROBADO. Dos MENORES del runbook: se quitó el chequeo redundante de `AFacturar` (ADR 0047: nace junto con su factura) y el registro ahora pide siempre `modo=produccion` y las dos URL.
+- seguridad: APROBADO. Dos MENORES aceptados sin cambio: `redactarSecretos` no cubre `"token":"…"` corto con comillas ni XML escapado (los valores reales de WSAA tienen más de 60 caracteres y los tapa la regla de blobs largos), y los textos `FALLA:` de stdout salen de verificadores propios sin secretos. Anotado en `docs/ideas.md`.
+- pruebas: APROBADO. 9 mutantes (los 4 vivos de la ronda 1 y 5 sobre los arreglos), 0 vivos.
+- `make test` (Vitest 1978/1978, Go ok) y `make lint` en verde sobre 77b0c6e. 0 bloqueantes y 0 importantes abiertos.

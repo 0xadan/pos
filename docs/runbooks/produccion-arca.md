@@ -14,14 +14,13 @@ Convención: `<CARPETA_PRIVADA>` es una carpeta de tu PC fuera de `/tmp` y de `/
 ## 1. Base limpia (obligatoria)
 La base del local no puede tener **ningún comprobante de homologación**. El tope anual suma por CUIT sin mirar el punto de venta (RF-11, RN-02), así que un CAE de homologación contaría como facturado en producción y podría reimprimirse. **No hay alternativa**: no sirve cambiar el PV ni «limpiar a mano».
 
-Chequeos de solo lectura (con el POS detenido o con una copia de la base). Los tres tienen que dar **`0`**:
+Chequeos de solo lectura (con el POS detenido o con una copia de la base). Los dos tienen que dar **`0`**:
 ```bash
 sqlite3 -readonly /var/lib/pos/pos.db 'SELECT COUNT(*) FROM comprobante_fiscal;'
 sqlite3 -readonly /var/lib/pos/pos.db "SELECT COUNT(*) FROM outbox WHERE evento IN ('VentaFacturacionPedida', 'CobroCCFacturacionPedida', 'CobroRecibidoFacturacionPedida') AND estado <> 'PROCESADO';"
-sqlite3 -readonly /var/lib/pos/pos.db "SELECT COUNT(*) FROM cobro_recibido WHERE estado = 'AFacturar';"
 ```
-- El primero cuenta comprobantes fiscales. El segundo cuenta eventos de facturación sin procesar (`PENDIENTE`, `EN_PROCESO` o `ERROR`). El tercero cuenta cobros recibidos que esperan factura (`AFacturar`).
-- Si cualquiera da otro número, **no se pasa a producción**. Si es un evento o un cobro pendiente, resolvelo desde la pantalla de pendientes fiscales y repetí el chequeo.
+- El primero cuenta comprobantes fiscales. El segundo cuenta eventos de facturación sin procesar (`PENDIENTE`, `EN_PROCESO` o `ERROR`), incluidos los de cobros recibidos: un cobro pasa a `AFacturar` en la misma transacción que crea su factura (ADR 0047), así que no hace falta un chequeo aparte.
+- Si cualquiera da otro número, **no se pasa a producción**: tratá la base como una con comprobantes de homologación (abajo).
 - Si hay comprobantes de homologación, dejá la base de lado y elegí una de estas opciones:
   - **Instalación nueva**: una carpeta `/var/lib/pos` vacía, con la configuración del local cargada de nuevo.
   - **Backup previo a toda prueba fiscal**: restauralo desde Configuración (RF-74) y volvé a correr los chequeos hasta que den `0`.
@@ -30,7 +29,7 @@ sqlite3 -readonly /var/lib/pos/pos.db "SELECT COUNT(*) FROM cobro_recibido WHERE
 ## 2. Fijar `POS_ARCA=produccion`
 - **Importante:** si la variable no está, el backend usa `homologacion` por defecto. En producción tiene que estar **fijada en `produccion`** en el arranque del servicio. La fija el instalador (PC-6).
 - Cualquier otro valor distinto de `produccion` o `homologacion` corta el arranque (ADR 0037). `falso` no sirve en el local.
-- Después de arrancar, pedí en el registro la línea de ARCA: tiene que decir `modo=produccion`. Si además muestra las URL, tienen que ser `wsaa.afip.gov.ar` (WSAA) y `servicios1.afip.gov.ar` (WSFEv1). Si el registro no muestra las URL o dudás, alcanza con `modo=produccion`. Si dice `homologacion`, no sigas.
+- Después de arrancar, pedí en el registro la línea de ARCA: tiene que decir `modo=produccion` y las URL `wsaa.afip.gov.ar` (WSAA) y `servicios1.afip.gov.ar` (WSFEv1). Si dice `homologacion` o muestra `wsaahomo`/`wswhomo`, no sigas.
 
 ## 3. Certificado y punto de venta, por cada CUIT emisor
 El POS factura con el CUIT de cada cuenta de cobro (RN-16). **Repetí los pasos 3.1 a 3.5 por cada CUIT emisor activo**: cada CUIT tiene su certificado, su delegación de `wsfe` y su punto de venta exclusivo.
