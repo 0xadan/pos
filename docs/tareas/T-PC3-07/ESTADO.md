@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F7 — parada de cierre (F5 LISTO, F6 hecha) |
-| Próximo paso | Parada 2: consultar al Dueño delegado (cierre). Con APROBADO: tildar en el plan, commit con el mensaje de `06-cierre.md`, merge `--no-ff` a `main`, borrar la rama, fila en la bitácora de `AUTONOMO.md` |
+| Fase actual | cerrada (F7, cierre aprobado por el Dueño delegado; mergeada a main) |
+| Próximo paso | ninguno; próxima tarea del plan: T-PC3-08 (Estados del comprobante y contingencia) |
 | Plan aprobado | sí (Dueño delegado, 3.ª consulta, 2026-12-12; abogado del diablo: 2 vueltas) |
 | Commit base | b8fdf96 |
 | Etapa | PC-3 |
@@ -34,6 +34,7 @@ Parada 1 (Dueño delegado, 2026-12-12):
 15. `sin_nota_credito` (E4/V2): solo si el medio tiene más pagos que facturas y por el monto no facturado; validado en el backend.
 16. Evento de facturación en `ERROR` (E1): no bloquea; la devolución sale sin NC con aviso y `facturacion_con_error` en la auditoría. Falta de PV o error persistente: bloquea con mensaje propio.
 17. Se reusa `ComprobanteEmisionPedida`; tabla `devolucion_nc` fuera de 7.2 con ADR 0044 + propuesta 0032 (no bloquea).
+18. `falta_punto_venta` (F3): se mantiene el bloqueo; cambió solo el arnés de `ajustes-devoluciones.spec.ts` (CUIT facturable y espera del CAE).
 Límites generales: `UNIQUE` por (devolución, comprobante); no editar la migración 0019; HU-17 (`@PC-1`) en verde; CP-11 con NC total y parcial contra el WSFE falso; no editar el maestro.
 
 ## Bitácora
@@ -41,10 +42,11 @@ Límites generales: `UNIQUE` por (devolución, comprobante); no editar la migrac
 | :--- | :--- | :--- | :--- |
 | 2026-12-12 00:16 | Claude Code / orquestador (modo autónomo) | F0 | Inicio. Rama `tarea/T-PC3-07` desde `main` (b8fdf96). Pendiente heredado: T-PC3-04 dejó anotado que T-PC3-07 debe emitir NC o bloquear la devolución de una venta facturada. |
 | 2026-12-12 00:22 | orquestador | F1 | `01-analisis.md` (13 huecos, 4 bloqueaban el plan). Dueño delegado eligió los 13: APROBADO con elecciones. |
-| 2026-12-12 01:05 | orquestador | F2 | Plan del arquitecto. Parada 1: 1.ª consulta CAMBIOS (delegado 7 puntos, abogado 3 fallas) → enmiendas E1–E7; 2.ª consulta CAMBIOS (delegado 3, abogado 3) → V1–V5; 3.ª consulta APROBADO con 6 notas para F3. Commit `0a16ba5` + este. |
-| 2026-12-12 01:25 | orquestador | F3 | Tanda 1 (dominio backend) y pantalla (Vitest + componentes) en verde; ver `03-implementacion.md`. Sigue tanda 2 (qa-pruebas rojo → dev-backend), después spec e2e `nota-credito.spec.ts`. |
-| 2026-12-12 02:15 | orquestador | F3 | Tanda 2 (integración backend) en verde; `make test` ok (80 paquetes Go + Vitest). Sigue: qa-pruebas escribe `frontend/e2e/nota-credito.spec.ts` (CP-11 total, parcial con elección, bloqueo) y HU-17 sin esperar al outbox; después F4. |
-| 2026-12-12 02:45 | orquestador | F4 | Ronda 1: 0 bloqueantes, 8 importantes (datos 3, caja 2, pruebas 3), menores. Dueño delegado (elegir): opción 1 para `falta_punto_venta` (decisión 18: se mantiene el bloqueo; cambia el arnés de la spec). |
-| 2026-12-12 03:20 | orquestador | F4 | Correcciones de la ronda 1 (commit `9810f78`; ajustes de migración en `0026_nota_credito_ajustes.sql`). Ronda 2: datos, caja y pruebas APROBADO (11 mutantes, 0 vivos). Nota: hay un `git stash` con la edición descartada de la 0025 (su contenido es la 0026); se puede borrar. |
-| 2026-12-12 03:25 | documentador | F6 | Adelantada: CHANGELOG, ADR 0044, propuesta 0032, `docs/ideas.md`, `CLAUDE.md` (viñeta «Nota de Crédito»), skills, `AUTONOMO.md` («Para revisar», «Para el Dueño»), `06-cierre.md` (faltan los números de F5). Sin commit todavía. |
-| 2026-12-12 04:00 | verificador + qa | F5 | `make test` 80 Go + 1858 Vitest, `make lint` ok; e2e entera falló 2 veces por el arnés de `nota-credito.spec.ts:179` (faltaba `cuit_factura` con más de un CUIT apto); corregido; corrida 3: 205/205. LISTO. |
+| 2026-12-12 00:42 | orquestador | F2 | Plan del arquitecto. Parada 1: 1.ª consulta CAMBIOS (delegado 7 puntos, abogado 3 fallas) → enmiendas E1–E7; 2.ª consulta CAMBIOS (delegado 3, abogado 3) → V1–V5; 3.ª consulta APROBADO con 6 notas para F3. Commit `0a16ba5` + este. |
+| 2026-12-12 00:50 | orquestador | F3 | Tanda 1 (dominio backend) y pantalla (Vitest + componentes) en verde; ver `03-implementacion.md`. Sigue tanda 2 (qa-pruebas rojo → dev-backend), después spec e2e `nota-credito.spec.ts`. |
+| 2026-12-12 01:31 | orquestador | F3 | Tanda 2 (integración backend) en verde; `make test` ok (80 paquetes Go + Vitest). Sigue: qa-pruebas escribe `frontend/e2e/nota-credito.spec.ts` (CP-11 total, parcial con elección, bloqueo) y HU-17 sin esperar al outbox; después F4. |
+| 2026-12-12 01:45 | orquestador | F4 | Ronda 1: 0 bloqueantes, 8 importantes (datos 3, caja 2, pruebas 3), menores. Dueño delegado (elegir): opción 1 para `falta_punto_venta` (decisión 18: se mantiene el bloqueo; cambia el arnés de la spec). |
+| 2026-12-12 01:58 | orquestador | F4 | Correcciones de la ronda 1 (commit `9810f78`; ajustes de migración en `0026_nota_credito_ajustes.sql`). Ronda 2: datos, caja y pruebas APROBADO (11 mutantes, 0 vivos). Nota: hay un `git stash` con la edición descartada de la 0025 (su contenido es la 0026); se puede borrar. |
+| 2026-12-12 02:04 | documentador | F6 | Adelantada: CHANGELOG, ADR 0044, propuesta 0032, `docs/ideas.md`, `CLAUDE.md` (viñeta «Nota de Crédito»), skills, `AUTONOMO.md` («Para revisar», «Para el Dueño»), `06-cierre.md` (faltan los números de F5). Sin commit todavía. |
+| 2026-12-12 02:33 | verificador + qa | F5 | `make test` 80 Go + 1858 Vitest, `make lint` ok; e2e entera falló 2 veces por el arnés de `nota-credito.spec.ts:179` (faltaba `cuit_factura` con más de un CUIT apto); corregido; corrida 3: 205/205. LISTO. |
+| 2026-12-12 02:40 | orquestador | F7 | Parada 2: Dueño delegado APROBADO (comprobó el log e2e 205/205, `go test` de migraciones/dominio/CP-11, 0025 sin editar, maestro intacto). Tarea tildada, commit y merge `--no-ff` a `main`. Queda un `git stash` («edicion de 0025…») que se puede borrar: su contenido es la 0026. |

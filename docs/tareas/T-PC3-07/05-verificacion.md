@@ -20,7 +20,7 @@ Commit base: `b8fdf96` · Verificado sobre: `9810f78` + working tree (docs F6) �
 **Falla e2e de las corridas 1 y 2 (resuelta en la 3):** `e2e/nota-credito.spec.ts:179`. `POST /api/caja/ticket/cobrar` responde 409 `cuit_factura_requerido` y la spec espera 200. Causa probable, no aislada: specs previas de la parte 3 dejan CUITs aptos en la base compartida; con C y más de uno, el cobro exige elegir CUIT (`pos/servicio/factura_manual.go:124`) y la spec no lo elige. No es intermitencia. Las 3 specs siguientes de esa parte (líneas 220, 272, 294) no corrieron; en la corrida aislada pasaron. Causa confirmada y corregida en el arnés (sin tocar producción): la spec ahora elige el CUIT de la factura.
 
 ## Definición de terminado
-- [ ] ❌ *Acepta* CP-11: `TestCP11NCTotal`, `TestCP11NCParcial` y `TestCP11NCSobreLaCDeEfectivo` ok, pero `nota-credito` no está en verde en la suite entera.
+- [x] *Acepta* CP-11: `TestCP11NCTotal`, `TestCP11NCParcial`, `TestCP11NCSobreLaCDeEfectivo` y `nota-credito.spec.ts` en verde en la suite entera (corrida 3).
 - [x] RF-38 y CP-11 con pruebas que los citan (trazabilidad 2/2). Gherkin `@PC-3` en la spec; escenarios no revisados aparte.
 - [x] Dominio de tabla (`nota_credito_test.go`), adaptador falso (`wsfe_nc_test.go`) y golden NC. Revisor de pruebas: 11 mutantes, 0 vivos.
 - [x] `make test` y `make lint` en verde.

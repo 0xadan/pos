@@ -46,5 +46,5 @@ T-PC3-07: nota de crédito total y parcial
 
 Devolver una venta facturada emite la NC C contra la factura del pago devuelto: una por factura en la total, y en la parcial la del medio. La NC reserva su saldo en la transacción de la devolución y sale por outbox; la factura cambia de estado solo con el CAE de la NC. Migraciones 0025 y 0026, ADR 0044, propuesta 0032.
 
-Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 ```
