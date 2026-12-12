@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F2 — esperando aprobación (Parada 1, vuelta 2) |
+| Fase actual | F2 — esperando aprobación (Parada 1, vuelta 3) |
 | Próximo paso | Consultar Dueño delegado + abogado del diablo sobre 02-plan.md; aplicar CAMBIOS si los hay |
 | Plan aprobado | no |
 | Commit base | 0f4edc8 |
@@ -23,3 +23,4 @@
 | 2026-12-12 | Claude Code (autónomo) | F1–F2 | 01-analisis.md y 02-plan.md escritos (6 tandas: cortes, verificador, prueba de 100, Corrida, subcomando `pos-server homologacion`, docs). Riesgo alto. Parada 1 vuelta 1 lanzada. |
 | 2026-12-12 | Claude Code (autónomo) | F2 | Vuelta 1: Dueño delegado APROBADO con condiciones (a: TA a la base real con guardas; b: `--condicion-invalida` apagada, sin tocar Validar). Abogado del diablo: 9 hallazgos (misma base homologación/producción, guarda de entorno por shell, servidor levantado, migración de la base real, consultar-antes-de-reintentar no probado, verificador circular, red real en make test, credencial en disco, PIN sin auditoría) → CAMBIOS. Arquitecto revisando 02-plan.md (sugerencia: directorio de homologación propio, sin abrir la base real). |
 | 2026-12-12 | Claude Code (autónomo) | F2 | 02-plan.md revisado (subcomando sin abrir la base real: `--dir` propio, `--cert`/`--clave` de homologación con clave efímera, `POS_ARCA=homologacion` obligatorio). Vuelta 2 lanzada (Dueño delegado + abogado del diablo). |
+| 2026-12-12 | Claude Code (autónomo) | F2 | Vuelta 2: Dueño delegado APROBADO con 3 condiciones; abogado del diablo 5 hallazgos nuevos. Todo aplicado por el orquestador en 02-plan.md («Cambios de la Parada 1 (vuelta 2)»). Vuelta 3 (última) lanzada. |

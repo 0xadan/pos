@@ -1,6 +1,6 @@
 # Plan — T-PC3-10 Homologación completa y paso a producción
 
-Estado: **borrador (Parada 1, vuelta 2)**
+Estado: **Parada 1, vuelta 3** (vuelta 2: Dueño delegado APROBADO con 3 condiciones; abogado del diablo 5 hallazgos nuevos, aplicados abajo)
 
 ## Resumen (lo que ve el Dueño)
 - `make test` corre una prueba que emite 100 comprobantes (facturas y NC, dos CUIT) por el outbox real contra el WSFE falso, con cortes de red sembrados (semilla fija), y exige cero duplicados y «consultar antes de reintentar» por la secuencia de llamadas.
@@ -25,6 +25,8 @@ Estado: **borrador (Parada 1, vuelta 2)**
 | `docs/tareas/T-PC3-10/persona.md` | nuevo | [Persona]: guion de la corrida real, chequeos del informe, 10245 si quedó «no probado» |
 | `docs/runbooks/produccion-arca.md` | nuevo | Certificado de producción, PV exclusivo, base limpia, `POS_ARCA=produccion`, semana en producción |
 | `CHANGELOG.md` | modif. | Subcomando y prueba de 100 |
+| `CLAUDE.md` | modif. | Secciones Red y Pruebas automáticas: el subcomando `homologacion` (WSAA y WSFEv1 de homologación solo al correrlo a mano; `FECompUltimoAutorizado`/`FEParamGetCondicionIvaReceptor` dentro de la corrida) y el transporte solo-loopback de `cmd/server` (ADR 0049) |
+| `docs/ideas.md` | modif. | Idea: columna de entorno en `comprobante_fiscal` o guarda de arranque (no se hace: pide migración, alcance congelado) |
 
 ## Diseño
 - Módulos: solo `fiscal` y `cmd/server`. Sin frontend, sin migraciones, sin dependencias nuevas, sin API (herramienta de consola).
@@ -44,10 +46,11 @@ Estado: **borrador (Parada 1, vuelta 2)**
 - **Subcomando** (`runHomologacion(ctx, args, getenv, stdout, stderr, p puertosHomologacion)`):
   1. `POS_ARCA` debe ser **exactamente** `homologacion`; vacío, `produccion`, `falso` u otro → error antes de tocar disco o red.
   2. `p.wsaa` o `p.wsfe` nil → error (sin valores por defecto).
-  3. Flags obligatorios `--dir`, `--cert`, `--clave`, `--cuit`, `--pv`. `--dir` debe existir, ser `0700` del usuario (`cifrado.VerificarCarpetaPrivada`), no estar bajo `os.TempDir()`, y no ser ni contener `POS_DIR_DATOS`/`POS_DIR_SECRETOS` ni tener un `pos.db` propio (rutas con `EvalSymlinks`). Adentro crea `os.MkdirTemp(D, "homologacion-*")` (`0700`): siempre base nueva, nunca la del local.
+  3. Flags obligatorios `--dir`, `--cert`, `--clave`, `--cuit`, `--pv`. `--dir` debe existir, ser `0700` del usuario (`cifrado.VerificarCarpetaPrivada`), no estar bajo la raíz prohibida de temporales (`os.TempDir()` en el binario; en pruebas, `puertosHomologacion.raizTemporalProhibida` inyectada, así `t.TempDir()` sirve sin aflojar la guarda del binario), y no ser ni contener las rutas **efectivas** de datos y secretos (variables `POS_DIR_DATOS`/`POS_DIR_SECRETOS` y, si están vacías, los valores por defecto de `config`: `/var/lib/pos` y `/var/lib/pos/secretos`) ni tener un `pos.db` propio (rutas con `EvalSymlinks`). Adentro crea `os.MkdirTemp(D, "homologacion-*")` (`0700`): siempre base nueva, nunca la del local.
   4. Clave de datos **efímera** (`cifrado.ClaveAleatoria`, solo en memoria); lee cert y clave (≤ 64 KiB, `registro.Secreto` para la clave), `dominio.ValidarParCertificado` contra `--cuit`, y los guarda cifrados en la base nueva con el repositorio (sin PIN: no es la base del local). Nunca los imprime.
   5. Migra solo la base nueva (`db.Abrir`), alta del CUIT con `--pv`, corre `Corrida` con `cortes.WSFE` sobre `p.wsfe`, luego `VerificarSeries` y `VerificarSecuencia`, luego el paso 10245 si se pidió. Informe a stdout.
   6. Limpieza: `signal.NotifyContext` (SIGINT, SIGTERM) + `defer` que borra la carpeta. Con `--conservar`, antes de salir borra las filas de credencial y TA de esa base, la deja y dice «Borrá la carpeta <ruta> cuando termines de revisarla». Un SIGKILL deja solo texto cifrado con una clave que ya no existe.
+  - `ErrTAYaEmitido` (alreadyAuthenticated): el subcomando corta con un mensaje claro («ARCA ya entregó un permiso a este certificado; esperá a que venza o usá otro certificado de homologación») sin reintentar.
   - Sin PIN ni auditoría: no se abre la base del local, no hay acción de RN-21 (se justifica en el ADR 0049). Sin TA que devolver: el TA vive en la base nueva.
 - **Costura**: `main.go` es el único que pasa `puertosHomologacion{wsaaDe(arcaHomologacion), wsfeDe(arcaHomologacion)}`; `homologacion.go` no importa `wsaa`/`wsfe` ni llama `wsaaDe/wsfeDe`.
 - Estados (7.4): ninguno nuevo; ejercita `PendienteCAE → FacturadaCAE`, `→ RechazadaARCA`, NC → `ConNCParcial/AnuladaConNC`. Outbox: sin eventos nuevos (la prueba usa `VentaFacturacionPedida`, `ComprobanteEmisionPedida`, `RecuperarHuerfanos`).
@@ -65,7 +68,7 @@ Estado: **borrador (Parada 1, vuelta 2)**
 | `TestVerificarSeries_DetectaFallas` | tabla | duplicado (`EmitirPorFuera`), hueco, CAE distinto, monto cambiado, dos CAE por un pago, Σ por CUIT distinta, pendiente, sin condición IVA → rojo | `servicio/homologacion_test.go` |
 | `TestVerificarSecuencia_DetectaReintentoACiegas` | tabla | registro con SolicitarCAE repetido sin consulta, o tras consulta que encontró → rojo; secuencia correcta → verde | `servicio/homologacion_test.go` |
 | `TestCondicionInvalida_*` | integración | elige id fuera de la lista; lista completa → «no probado»; rechazo libera; CAE → hallazgo; fuera de los 100 | `servicio/homologacion_test.go` |
-| `TestHomologacion_Guardas` | tabla | `POS_ARCA` vacío/produccion/falso/otro, puertos nil, `--dir` = datos/secretos/contenedor/con `pos.db`/bajo TempDir/no `0700`, flags faltantes: error sin tocar disco ni puertos | `cmd/server/homologacion_test.go` |
+| `TestHomologacion_Guardas` | tabla | `POS_ARCA` vacío/produccion/falso/otro, puertos nil, `--dir` = datos/secretos/contenedor/con `pos.db`/bajo la raíz temporal prohibida/no `0700`, y `--dir` igual a la carpeta de secretos **por defecto** con las variables vacías, flags faltantes: error sin tocar disco ni puertos | `cmd/server/homologacion_test.go` |
 | `TestHomologacion_PuntaAPunta` | integración | puertos falsos + `certprueba`; informe OK; un `POS_DIR_DATOS` sembrado queda byte a byte igual (no se abre); carpeta borrada al final | `cmd/server/homologacion_test.go` |
 | `TestHomologacion_ConservarSinCredencial` / `_CanceladoLimpia` | integración | `--conservar` sin filas de credencial y TA y con el aviso; ctx cancelado borra la carpeta | `cmd/server/homologacion_test.go` |
 | `TestHomologacion_SalidaSinSecretos` | integración | stdout/stderr/logs sin clave, token, sign ni PEM | `cmd/server/homologacion_test.go` |
@@ -84,7 +87,7 @@ Cada prueba cita su ID (`// RN-10, CP-24`, `// Criterio PC-3`). Nada de hosts de
 
 ## Verificación
 - Comandos: `make test`, `make lint`. Sin `make test-e2e` (no toca la caja).
-- [Persona] (`persona.md`): `POS_ARCA=homologacion pos-server homologacion --dir ... --cert ... --clave ... --cuit ... --pv ...` con certificado de **homologación**, un PV que la caja no use, y el servidor parado si usa homologación con el mismo certificado (o un certificado de homologación distinto; si no, `alreadyAuthenticated`). Devolver el informe. Después: runbook y una semana con 0 incidentes. No se tilda.
+- [Persona] (`persona.md`): `POS_ARCA=homologacion pos-server homologacion --dir ... --cert ... --clave ... --cuit ... --pv ...` con un certificado de homologación **exclusivo del subcomando** (distinto del que use la caja en homologación; si no, `alreadyAuthenticated`), un PV que la caja no use, y **todo en una sola invocación** (incluida `--condicion-invalida`): el TA vive en la carpeta que se borra y una segunda corrida dentro de la vigencia del TA recibe `alreadyAuthenticated`. Devolver el informe. Después: runbook y una semana con 0 incidentes. No se tilda.
 
 ## Decisiones
 - ADR 0049 «Subcomando de homologación»: `POS_ARCA=homologacion` explícito; nunca abre la base del local (ni migra, ni crea clave o Dueño, ni escribe TA); credencial de homologación por archivo con clave efímera; directorio propio con limpieza y `--conservar` sin credencial; sin PIN ni auditoría (no hay acción de RN-21 sobre el local); cortes por decorador sin `TARechazado` real; `Corrida` sin outbox; 10245 opcional y fuera del verificador; transporte solo-loopback en pruebas.
@@ -100,7 +103,7 @@ revisor-alcance, verificador, revisor-fiscal, revisor-seguridad, revisor-datos, 
 - Marcar el entorno en `comprobante_fiscal` (pediría migración): queda como riesgo y runbook.
 
 ## Riesgos
-- **Homologación y producción en la misma base** (índice `cuit, pv, tipo, numero` sin entorno): el subcomando ya no escribe en la base del local, pero la caja con `POS_ARCA=homologacion` (valor por defecto) sí deja CAE de homologación reimprimibles. Sin columna de entorno no se puede distinguir sin migración: el runbook exige **base limpia** antes de `POS_ARCA=produccion` (instalación nueva o restaurar un backup previo a las pruebas) o, como mínimo, un PV de producción nunca usado en homologación. Riesgo a confirmar por el Dueño en esta parada.
+- **Homologación y producción en la misma base** (índice `cuit, pv, tipo, numero` sin entorno; `FacturadoPorCuit` suma por CUIT sin mirar el PV, RF-11/RN-02): el subcomando no escribe en la base del local, pero la caja con `POS_ARCA=homologacion` sí deja CAE de homologación que contarían en el tope y serían reimprimibles. El runbook exige **base limpia, sin alternativa**, antes de `POS_ARCA=produccion` (instalación nueva o backup previo a toda prueba fiscal) con un chequeo de solo lectura: `SELECT COUNT(*) FROM comprobante_fiscal` = 0; si no, no se pasa a producción. Anotado en «Para el Dueño» de `AUTONOMO.md` y la idea de columna de entorno en `docs/ideas.md`.
 - Serie de homologación compartida con la caja (mismo CUIT+PV): `VerificarSeries` lo marca en rojo (final − inicial ≠ esperados); `--pv` obligatorio y `persona.md` pide uno exclusivo.
 - Prueba de 100 lenta en CI: un SQLite temporal, `Colgar` con 50 ms; si pasa de 20 s, menos `Colgar`, nunca menos de 100.
 - El falso puede ser más laxo que ARCA: por eso el mismo verificador corre contra homologación real.
@@ -109,7 +112,7 @@ revisor-alcance, verificador, revisor-fiscal, revisor-seguridad, revisor-datos, 
 - (a) TA en la base real: ya no aplica; el subcomando nunca abre la base del local y la punta a punta exige que un `POS_DIR_DATOS` sembrado quede byte a byte igual.
 - (b) `--condicion-invalida`: apagada por defecto, id aceptado por `Validar` y ausente de la lista de la corrida, «no probado» → `persona.md`, después de `VerificarSeries`, rechazo libera, CAE = hallazgo ADR 0038; sin tocar `Validar` ni atajos.
 - Runbook `--conservar`: la salida pide borrar la carpeta; además se borran credencial y TA de esa base.
-- 1: riesgo en Riesgos + runbook (base limpia o PV nuevo); sin migración.
+- 1: riesgo en Riesgos + runbook; sin migración.
 - 2: `POS_ARCA` debe ser exactamente `homologacion` (vacío corta); el subcomando no lee la clave ni el TA del local.
 - 3: sin base compartida no hay CAE ajeno que adoptar ni serie del local que trabar; la serie de homologación compartida la detecta el verificador y `--pv` es obligatorio.
 - 4: no se llama a `inicializar`; solo se migra la base nueva del directorio propio.
@@ -118,3 +121,11 @@ revisor-alcance, verificador, revisor-fiscal, revisor-seguridad, revisor-datos, 
 - 7: puertos nil = error; AST de `homologacion.go`; `TestMain` con transporte solo-loopback (un transporte que falle siempre rompería las pruebas que usan `&http.Client{}` contra `127.0.0.1`).
 - 8: clave efímera en memoria; carpeta propia `0700` dentro de `--dir` (no bajo TempDir); `defer` + señales; `--conservar` sin credencial ni TA.
 - 9: sin PIN ni auditoría porque no se toca la base del local; justificado en ADR 0049.
+
+## Cambios de la Parada 1 (vuelta 2)
+- DD 1 / AD 2: base limpia obligatoria, sin la alternativa del PV nuevo (el tope suma por CUIT); chequeo `COUNT(*) FROM comprobante_fiscal` = 0 en el runbook.
+- DD 2: aviso en «Para el Dueño» de `AUTONOMO.md` e idea en `docs/ideas.md` (en F6).
+- DD 3 / AD 3: raíz temporal prohibida inyectada en `puertosHomologacion` para las pruebas; el binario usa `os.TempDir()`; `TestHomologacion_Guardas` cubre la guarda real.
+- AD 1: `persona.md` exige certificado de homologación exclusivo del subcomando y una sola invocación; `ErrTAYaEmitido` corta con mensaje claro.
+- AD 4: guarda de `--dir` contra rutas efectivas (variables o valores por defecto de `config`), con caso en `TestHomologacion_Guardas`.
+- AD 5: `CLAUDE.md` (Red y Pruebas automáticas) en la tabla de archivos (F6, documentador).
