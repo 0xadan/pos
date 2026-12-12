@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F4 cerrada (2 rondas); falta qa de mutantes vivos (ada3592c), F5 e2e completo, F6 06-cierre, F7 |
-| Próximo paso | Revisores en paralelo (alcance, fiscal, datos, pagos, seguridad, caja, pruebas) sobre git diff f142f2a; consolidar 04-revision.md |
+| Fase actual | F7 — cierre: consulta al Dueño delegado |
+| Próximo paso | Si APROBADO: tildar plan, commit, merge --no-ff a main, bitácora y AUTONOMO.md |
 | Plan aprobado | sí (Dueño delegado, 2.ª vuelta; abogado del diablo: 5 hallazgos adoptados) |
 | Commit base | f142f2a2901dd417125e4cbafc5e5af48f606bf8 |
 | Etapa | PC-3 |
