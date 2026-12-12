@@ -84,8 +84,12 @@ type CuentaCobro struct {
 	Activo       bool
 	VerCobros    bool
 	SonidoCobros bool
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	// Facturación automática de cobros recibidos (RF-81, RN-23): apagada de fábrica.
+	FacturarAutomatico bool
+	FacturarDesde      *time.Time
+	RubroID            *int64
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 }
 
 // ValidarCuentaCobro normaliza textos y valida CUIT, tipo (MANUAL o

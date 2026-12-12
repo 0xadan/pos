@@ -110,6 +110,16 @@ type CobroRecibido struct {
 	VentaNumeroTicket *int64
 	E2EFin            string
 	CreatedAt         time.Time
+	// Comprobante es la Factura C vigente del cobro (solo lectura, RF-81).
+	Comprobante *ComprobanteCobro
+	// MotivoARevisar explica por qué un cobro ARevisar no se factura solo (solo lectura).
+	MotivoARevisar MotivoARevisar
+}
+
+// ComprobanteCobro resume la factura de un cobro recibido para la pantalla.
+type ComprobanteCobro struct {
+	Estado string
+	Numero *int64
 }
 
 // EstadoConsultaCuenta resume el estado de monitoreo y la última consulta de una cuenta MP.
@@ -203,7 +213,7 @@ func EmparejarTransferenciaManual(pagos []PagoTransferenciaManual, cobros []Cobr
 			if c.PagoID != nil || c.CuentaCobroID != p.CuentaCobroID || c.Monto != p.Monto {
 				continue
 			}
-			if c.Estado != CobroRecibidoRecibido && c.Estado != CobroRecibidoARevisar {
+			if c.Estado != CobroRecibidoRecibido && c.Estado != CobroRecibidoARevisar && c.Estado != CobroRecibidoAFacturar {
 				continue
 			}
 			if c.Tipo != TipoCobroTransferenciaCVU && c.Tipo != TipoCobroEnvioMP {
@@ -223,7 +233,7 @@ func EmparejarTransferenciaManual(pagos []PagoTransferenciaManual, cobros []Cobr
 			continue
 		}
 		j := candidatos[i][0]
-		if pagosDeCobro[j] == 1 && cobros[j].Estado == CobroRecibidoRecibido {
+		if pagosDeCobro[j] == 1 && (cobros[j].Estado == CobroRecibidoRecibido || cobros[j].Estado == CobroRecibidoAFacturar) {
 			res.Pares = append(res.Pares, ParVinculo{PagoID: p.ID, CobroID: cobros[j].ID})
 			pareado[j] = true
 		}

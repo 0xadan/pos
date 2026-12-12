@@ -4,6 +4,15 @@
   import { onMount } from 'svelte'
   import AvisoLector from '../components/AvisoLector.svelte'
   import IndicadorConexion from '../components/IndicadorConexion.svelte'
+  import ModalPIN from '../components/configuracion/ModalPIN.svelte'
+  import { ErrorApi, MENSAJE_GENERICO } from '../lib/api'
+  import {
+    accionesCobro,
+    crearClienteCobrosFacturacion,
+    etiquetaFiscalCobro,
+    etiquetaMotivoARevisar,
+    type CobroConFactura,
+  } from '../lib/cobrosFacturacion'
   import { crearAudioWeb } from '../lib/audio'
   import {
     etiquetaEstadoCobro,
@@ -11,16 +20,19 @@
     etiquetaVinculoCobro,
     hayCuentaSinConexion,
     ultimaConsultaVisible,
+    type CobroRecibido,
     type EstadoCobroRecibido,
   } from '../lib/cobrosRecibidos'
   import { formatearPantalla } from '../lib/dinero'
   import { cobrosRecibidos } from '../stores/cobrosRecibidos.svelte'
   import { avisos, conexion } from '../stores/conexion.svelte'
-  import { sesion } from '../stores/sesion.svelte'
+  import { api, sesion } from '../stores/sesion.svelte'
   import { teclado } from '../stores/teclado.svelte'
   import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
   import { instalarLector } from '../teclado/lectorDom'
 
+  const CLASE_ACCION =
+    'min-h-11 rounded-lg border border-slate-400 bg-white px-4 py-2 text-base font-semibold text-slate-900 hover:bg-slate-50 disabled:opacity-60'
   const AVISO_LECTOR = 'En esta pantalla no se puede escanear.'
 
   const audio = crearAudioWeb()
@@ -50,6 +62,41 @@
     const d = new Date(iso)
     if (Number.isNaN(d.getTime())) return ''
     return formatoHoraBA.format(d)
+  }
+
+  const facturacion = crearClienteCobrosFacturacion(api)
+  let ncPara = $state<number | null>(null)
+  let errorAccion = $state('')
+  let ocupado = $state(false)
+
+  function comoFactura(c: CobroRecibido): CobroConFactura {
+    return {
+      id: c.id,
+      estado: c.estado,
+      pagoId: c.pagoId,
+      comprobante: c.comprobante ?? null,
+      motivoARevisar: c.motivoARevisar ?? null,
+      ncPendiente: c.ncPendiente,
+    }
+  }
+
+  function rubroDeCuenta(id: number): number | null {
+    return cobrosRecibidos.estado.cuentas.find((x) => x.cuentaCobroId === id)?.rubroId ?? null
+  }
+
+  async function ejecutar(accion: () => Promise<void>): Promise<void> {
+    if (ocupado) return
+    ocupado = true
+    errorAccion = ''
+    try {
+      await accion()
+      await cobrosRecibidos.cargar()
+    } catch (e) {
+      audio.error()
+      errorAccion = e instanceof ErrorApi ? e.message : MENSAJE_GENERICO
+    } finally {
+      ocupado = false
+    }
   }
 
   let filtroCuentaTexto = $state('')
@@ -182,6 +229,10 @@
     </div>
   {/if}
 
+  {#if errorAccion}
+    <p class="mt-4 rounded-xl bg-red-50 px-4 py-3 font-medium text-red-700" role="alert" data-testid="error-accion-cobro">{errorAccion}</p>
+  {/if}
+
   {#if cobrosRecibidos.estado.error}
     <p class="mt-4 rounded-xl bg-red-50 px-4 py-3 font-medium text-red-700" role="alert">
       {cobrosRecibidos.estado.error}
@@ -203,10 +254,14 @@
             <th class="px-4 py-3">Operación</th>
             <th class="px-4 py-3 text-right">Monto</th>
             <th class="px-4 py-3">Estado</th>
+            <th class="px-4 py-3">Facturación</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-200">
           {#each filas as c (c.id)}
+            {@const f = comoFactura(c)}
+            {@const a = accionesCobro(f, { rubroId: rubroDeCuenta(c.cuentaCobroId) })}
+            {@const fiscal = etiquetaFiscalCobro(f)}
             <tr
               data-testid="fila-cobro-recibido"
               class={cobrosRecibidos.estado.resaltados.includes(c.id) ? 'bg-emerald-50' : 'hover:bg-slate-50'}
@@ -242,6 +297,39 @@
                   </span>
                 {/if}
               </td>
+              <td class="px-4 py-3">
+                {#if fiscal}
+                  <span class="block text-sm font-semibold text-slate-800" data-testid="cobro-factura-estado">{fiscal}</span>
+                {/if}
+                {#if c.estado === 'ARevisar' && c.motivoARevisar}
+                  <span class="block text-sm text-amber-900" data-testid="cobro-motivo-revisar">{etiquetaMotivoARevisar(c.motivoARevisar)}</span>
+                {/if}
+                {#if a.aviso}
+                  <span class="block text-sm text-slate-600" data-testid={a.aviso.includes('rubro') ? 'cobro-aviso-rubro' : 'cobro-aviso'}>{a.aviso}</span>
+                {/if}
+                <div class="mt-1 flex flex-wrap gap-2">
+                  {#if a.facturar}
+                    <button type="button" class={CLASE_ACCION} data-testid="boton-facturar-cobro" disabled={ocupado} onclick={() => void ejecutar(() => facturacion.facturar(c.id))}>
+                      Facturar
+                    </button>
+                  {/if}
+                  {#if a.noEsVenta}
+                    <button type="button" class={CLASE_ACCION} data-testid="boton-no-es-venta" disabled={ocupado} onclick={() => void ejecutar(() => facturacion.noEsVenta(c.id))}>
+                      No es venta
+                    </button>
+                  {/if}
+                  {#if a.volverARevisar}
+                    <button type="button" class={CLASE_ACCION} data-testid="boton-volver-a-revisar" disabled={ocupado} onclick={() => void ejecutar(() => facturacion.volverARevisar(c.id))}>
+                      Volver a revisar
+                    </button>
+                  {/if}
+                  {#if a.notaCredito}
+                    <button type="button" class={CLASE_ACCION} data-testid="boton-nc-cobro" disabled={ocupado} onclick={() => (ncPara = c.id)}>
+                      Nota de crédito
+                    </button>
+                  {/if}
+                </div>
+              </td>
             </tr>
           {/each}
         </tbody>
@@ -254,4 +342,17 @@
   {#key avisoLector.marca}
     <AvisoLector texto={avisoLector.texto} marca={avisoLector.marca} onCerrar={() => (avisoLector = null)} />
   {/key}
+{/if}
+
+{#if ncPara !== null}
+  {@const id = ncPara}
+  <ModalPIN
+    accion={(pin) => facturacion.notaCredito(id, { pin })}
+    alTerminar={(r) => {
+      ncPara = null
+      if (r.hecho) void cobrosRecibidos.cargar()
+      else if (r.error) errorAccion = r.error instanceof ErrorApi ? r.error.message : MENSAJE_GENERICO
+    }}
+    aviso="Se emite la nota de crédito por el total de la factura."
+  />
 {/if}

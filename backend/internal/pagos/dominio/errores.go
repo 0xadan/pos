@@ -59,6 +59,10 @@ var (
 	ErrCuentaSinCajaMP        = &Error{CodigoDatosInvalidos, "Esa cuenta no tiene una caja de Mercado Pago elegida."}
 	ErrTerminalNoDisponible   = &Error{CodigoNoDisponible, "La terminal de tarjeta no respondió. Revisá e intentá de nuevo."}
 	ErrTerminalRechazada      = &Error{CodigoDatosInvalidos, "La terminal rechazó el cobro con tarjeta."}
+	ErrCobroVinculado         = &Error{CodigoDatosInvalidos, "Ese cobro ya está ligado a una venta."}
+	ErrCobroSinRubro          = &Error{CodigoDatosInvalidos, "Elegí el rubro de la cuenta antes de facturar."}
+	ErrRubroNoHabilitado      = &Error{CodigoDatosInvalidos, "Ese rubro no está habilitado para el CUIT de la cuenta."}
+	ErrCobroEstado            = &Error{CodigoDatosInvalidos, "Ese cobro no se puede facturar en su estado actual."}
 	ErrTerminalOcupada        = &Error{"terminal_ocupada", "La terminal Point ya tiene otro cobro en curso."}
 )
 

@@ -26,6 +26,7 @@
   import { crearAdminCuentas, crearClienteCuentas, type CuentaCobro, type CuitMonotributo } from '../lib/cuentasApi'
   import { crearClienteFiscal, type ListaFiscal } from '../lib/fiscalApi'
   import { crearClienteMP } from '../lib/cuentasMP'
+  import { crearClienteCobrosFacturacion } from '../lib/cobrosFacturacion'
   import { crearClienteProductos } from '../lib/productosApi'
   import { conexion } from '../stores/conexion.svelte'
   import { api, sesion } from '../stores/sesion.svelte'
@@ -40,6 +41,7 @@
   const productosApi = crearClienteProductos(api)
   const mp = crearClienteMP(api)
   const cobrosApi = crearClienteCobrosRecibidos(api)
+  const facturacionApi = crearClienteCobrosFacturacion(api)
   const fiscalApi = crearClienteFiscal(api)
   const audio = crearAudioWeb()
 
@@ -187,7 +189,7 @@
       <Impresora impresora={config.impresora} guardar={guardarSeccion} />
       <Genericos {cliente} categorias={() => productosApi.listarCategorias()} {pedirPin} />
       <Cuits {admin} {cuits} recargar={recargarCuentas} {pedirPin} fiscal={fiscal.cuits} {abrirFiscal} {abrirRubros} />
-      <CuentasCobro {admin} {cuentas} {cuits} recargar={recargarCuentas} {pedirPin} {mp} {abrirMP} {cobrosApi} />
+      <CuentasCobro {admin} {cuentas} {cuits} recargar={recargarCuentas} {pedirPin} {mp} {abrirMP} {cobrosApi} {facturacionApi} rubros={() => productosApi.listarRubros(false)} />
       {#if config.cobros_recibidos}
         <ConfigCobrosRecibidos cobrosRecibidos={config.cobros_recibidos} guardar={guardarSeccion} />
       {/if}

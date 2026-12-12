@@ -27,3 +27,4 @@
 | 2026-12-12 | Claude Code (autónomo) | F3 | Sesión retomada; lanzados qa-pruebas backend y frontend (pruebas rojas). |
 | 2026-12-12 | Claude Code (autónomo) | F3 | qa frontend terminó (cobrosFacturacion.test.ts, cobros-recibidos-facturacion.spec.ts, 03-pruebas-frontend.md; sin commit). Backend qa aún sin confirmar. |
 | 2026-12-12 | Claude Code (autónomo) | F3 | Pruebas rojas backend y frontend commiteadas. Lanzada la implementación. |
+| 2026-12-12 | Claude Code (autónomo) | F3 | dev-frontend terminó (Vitest 1969, svelte-check y eslint ok; sin commit ni e2e). dev-backend en curso. Supuesto: cuentas de GET /api/cobros-recibidos traen rubro_id; pausada = facturar_automatico y pausada true. |

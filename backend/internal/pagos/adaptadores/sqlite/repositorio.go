@@ -194,10 +194,13 @@ func leerCuenta(scan func(...any) error) (dominio.CuentaCobro, error) {
 		userID, store, pos   sql.NullString
 		trans, qr, tarj, act int
 		ver, sonido          int
+		fact                 int
+		factDesde            sql.NullString
+		rubro                sql.NullInt64
 		cre, upd             string
 	)
 	if err := scan(&c.ID, &c.CUIT, &tipo, &c.Nombre, &alias, &cvu, &termID,
-		&trans, &qr, &tarj, &act, &cre, &upd, &userID, &store, &pos, &ver, &sonido); err != nil {
+		&trans, &qr, &tarj, &act, &cre, &upd, &userID, &store, &pos, &ver, &sonido, &fact, &factDesde, &rubro); err != nil {
 		return dominio.CuentaCobro{}, err
 	}
 	c.Tipo = dominio.TipoCuenta(tipo)
@@ -225,7 +228,19 @@ func leerCuenta(scan func(...any) error) (dominio.CuentaCobro, error) {
 	c.Activo = act == 1
 	c.VerCobros = ver == 1
 	c.SonidoCobros = sonido == 1
+	c.FacturarAutomatico = fact == 1
 	var err error
+	if factDesde.Valid {
+		t, err := db.LeerFecha(factDesde.String)
+		if err != nil {
+			return dominio.CuentaCobro{}, err
+		}
+		c.FacturarDesde = &t
+	}
+	if rubro.Valid {
+		v := rubro.Int64
+		c.RubroID = &v
+	}
 	if c.CreatedAt, err = db.LeerFecha(cre); err != nil {
 		return dominio.CuentaCobro{}, err
 	}
@@ -256,7 +271,8 @@ func (*Repositorio) ListarCuentas(ctx context.Context, q db.Ejecutor, incluirBaj
 	filas, err := q.QueryContext(ctx, fmt.Sprintf(`
 		SELECT id, cuit, tipo, nombre, alias, cvu, terminal_id,
 		       admite_transferencia, admite_qr, admite_tarjeta, activo, created_at, updated_at,
-		       mp_user_id, mp_store_id, mp_external_pos_id, ver_cobros, sonido_cobros
+		       mp_user_id, mp_store_id, mp_external_pos_id, ver_cobros, sonido_cobros,
+		       facturar_automatico, facturar_desde, rubro_id
 		FROM cuenta_cobro %s
 		ORDER BY activo DESC, id ASC`, where))
 	if err != nil {
@@ -280,7 +296,8 @@ func (*Repositorio) ObtenerCuenta(ctx context.Context, q db.Ejecutor, id int64) 
 	row := q.QueryRowContext(ctx, `
 		SELECT id, cuit, tipo, nombre, alias, cvu, terminal_id,
 		       admite_transferencia, admite_qr, admite_tarjeta, activo, created_at, updated_at,
-		       mp_user_id, mp_store_id, mp_external_pos_id, ver_cobros, sonido_cobros
+		       mp_user_id, mp_store_id, mp_external_pos_id, ver_cobros, sonido_cobros,
+		       facturar_automatico, facturar_desde, rubro_id
 		FROM cuenta_cobro WHERE id = ?`, id)
 	c, err := leerCuenta(row.Scan)
 	if errors.Is(err, sql.ErrNoRows) {

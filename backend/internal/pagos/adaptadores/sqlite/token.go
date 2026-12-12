@@ -60,7 +60,7 @@ func (r *Repositorio) GuardarTerminalMP(ctx context.Context, tx db.Ejecutor, id 
 // mp_user_id para el control de RN-16 y apaga el monitoreo de cobros recibidos.
 func (r *Repositorio) QuitarMP(ctx context.Context, tx db.Ejecutor, id int64, ahora time.Time) (dominio.CuentaCobro, error) {
 	return r.cambiarMP(ctx, tx, id, `UPDATE cuenta_cobro
-		SET tipo = 'MANUAL', token_cifrado = NULL, mp_store_id = NULL, mp_external_pos_id = NULL, ver_cobros = 0, updated_at = ?
+		SET tipo = 'MANUAL', token_cifrado = NULL, mp_store_id = NULL, mp_external_pos_id = NULL, ver_cobros = 0, facturar_automatico = 0, updated_at = ?
 		WHERE id = ? AND tipo = 'MP'`, db.Fecha(ahora), id)
 }
 
