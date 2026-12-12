@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F7 — cierre: consulta al Dueño delegado |
-| Próximo paso | Si APROBADO: tildar plan, commit, merge --no-ff a main, bitácora y AUTONOMO.md |
+| Fase actual | cerrada |
+| Próximo paso | Ninguno (mergeada a main) |
 | Plan aprobado | sí (Dueño delegado, 2.ª vuelta; abogado del diablo: 5 hallazgos adoptados) |
 | Commit base | f142f2a2901dd417125e4cbafc5e5af48f606bf8 |
 | Etapa | PC-3 |
@@ -34,3 +34,4 @@
 | :--- | :--- | :--- | :--- |
 | 2026-12-12 | Claude Code (autónomo) | F0 | Inicio 02:35; rama tarea/T-PC3-08 |
 | 2026-12-12 | Claude Code (autónomo) | F2 | Plan aprobado por el Dueño delegado en 2 vueltas (03:20–04:05 aprox.) |
+| 2026-12-12 | Claude Code (autónomo) | F7 | Cierre aprobado por el Dueño delegado; merge a main |
