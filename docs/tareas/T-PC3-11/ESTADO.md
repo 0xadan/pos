@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F4 ronda 1 en curso (8 revisores lanzados 2026-12-12; si la sesión se corta, relanzarlos) |
+| Fase actual | F4 ronda 1: 7 informes consolidados en 04-revision.md; lanzados revisor-pruebas (copia en /tmp/mut-pc3-11) y correcciones backend/frontend en paralelo (2026-12-12) |
 | Próximo paso | F4: revisores (alcance, pruebas con mutación a mano —obligatorio—, fiscal, pagos, datos, dinero, seguridad, caja) en un solo mensaje; máx. 2 rondas. Luego F5 (make test, lint, make test-e2e entero), F6 (CHANGELOG, ayuda, ADR 0048 si falta) y F7 (Dueño delegado, merge). Escribir 04-revision.md |
 | Plan aprobado | sí (Dueño delegado, vuelta 3) |
 | Commit base | 3665602 |
@@ -31,3 +31,4 @@
 | 2026-12-12 | Claude Code (autónomo) | F3 | dev-backend terminó (go test ./... verde). e2e: arreglados rubro_id en cuentas de GET /api/cobros-recibidos, PIN erróneo en la spec y fecha del MP falso; sigue fallando el test 1 (no emite). Depuración delegada. |
 | 2026-12-12 | Claude Code (autónomo) | F3 | Depuración e2e cerrada: frontend `estadoFacturacionCuenta` mira `pausada` antes que `facturarAutomatico` (el backend marca pausada con auto apagado); comprobante del cobro con id/monto/cobro_recibido_id; spec con recarga (el worker emite después y la lista no se refresca sola), sin botón Facturar sin rubro (hueco 13) y espera del error del PIN malo antes de Esc. `cobros-recibidos-facturacion.spec.ts` 3/3, `make test` (Vitest 1969) y `make lint` ok. Falta e2e entero en F5. |
 | 2026-12-12 | Claude Code (autónomo) | F4 | Lanzados en paralelo alcance, pruebas, fiscal, pagos, datos, dinero, seguridad y caja (ronda 1). Falta consolidar 04-revision.md. |
+| 2026-12-12 | Claude Code (autónomo) | F4 | Sesión nueva: faltaba el informe de pruebas. Lanzados revisor-pruebas, dev-backend y dev-frontend con las correcciones de 04-revision.md (M1/M2 contrato de motivos, F2 tope al pedir, S1 auditoría pedido, P1 NC de cobro vinculado, P2 relectura en tx, D1 índice, F7 baja apaga facturación; frontend C2, C3, F4, M1). Si se corta: ver `git log` por commits «corrección backend/frontend (F4)»; falta ronda 2 (solo diff de correcciones), F5, F6, F7. |
