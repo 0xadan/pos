@@ -127,7 +127,7 @@ func TestFacturadoPorCuit(t *testing.T) {
 	}
 
 	// Una ventana corta cambia lo que cuenta; un CUIT sin movimientos no suma nada.
-	corta := e.acumulado("2026-06-01", "2026-06-30")
+	corta := e.acumulado("2026-05-31", "2026-06-30") // desde es exclusivo
 	if c := corta[fiscaltest.CuitA]; c.Facturado != 200_000-50_000 || c.PrimeraFactura != "2026-06-01" {
 		t.Errorf("A en junio = %+v; quiero facturado 150000 desde 2026-06-01", c)
 	}

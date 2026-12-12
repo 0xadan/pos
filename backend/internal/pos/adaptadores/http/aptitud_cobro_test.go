@@ -249,3 +249,8 @@ func TestHTTP_AptitudCobro_Errores(t *testing.T) {
 		t.Errorf("POST = %d; quiero 405", st)
 	}
 }
+
+// SugerenciaTope: sin topes en este falso (T-PC3-09).
+func (*fiscalAptitud) SugerenciaTope(context.Context, db.Ejecutor) (posservicio.SugerenciaTope, error) {
+	return posservicio.SugerenciaTope{}, nil
+}

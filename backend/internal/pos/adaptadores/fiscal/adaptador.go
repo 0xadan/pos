@@ -56,6 +56,24 @@ func (a *Adaptador) CondicionesIVA(ctx context.Context, q db.Ejecutor) ([]int, e
 	return out, nil
 }
 
+// SugerenciaTope delega en fiscal/servicio: lee la base local y nunca consulta a ARCA (T-PC3-09).
+func (a *Adaptador) SugerenciaTope(ctx context.Context, q db.Ejecutor) (servicio.SugerenciaTope, error) {
+	s, err := a.svc.SugerenciaTope(ctx, q)
+	if err != nil {
+		return servicio.SugerenciaTope{}, err
+	}
+	out := servicio.SugerenciaTope{CuitSugerido: s.CuitSugerido, Niveles: make([]servicio.NivelTopeCuit, 0, len(s.Niveles))}
+	for _, n := range s.Niveles {
+		x := servicio.NivelTopeCuit{CUIT: n.CUIT, Nivel: string(n.Nivel)}
+		if n.PorcentajePB != nil {
+			pb := int64(*n.PorcentajePB)
+			x.PorcentajePB = &pb
+		}
+		out.Niveles = append(out.Niveles, x)
+	}
+	return out, nil
+}
+
 // ComprobanteImprimible verifica que el comprobante sea de la venta y tenga CAE (botón "Imprimir factura", RF-55).
 // No es de esa venta o no existe: ErrNoExiste; sin CAE: ErrComprobanteSinCAE.
 func (a *Adaptador) ComprobanteImprimible(ctx context.Context, q db.Ejecutor, ventaID, comprobanteID int64) error {

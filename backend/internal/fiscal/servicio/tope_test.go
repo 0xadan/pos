@@ -177,8 +177,8 @@ func facturaEl(e *fiscaltest.Entorno, cuit string, monto dinero.Centavos, numero
 // RF-11 RF-70 RN-02 @PC-3 HU-21 «Proyección de tope»: A = 60%, 225 días ⇒ 5 meses; el tope vigente es el de la categoría
 // con mayor vigencia ≤ hoy; sin tope o con categoría inválida no hay % ni alerta.
 func TestResumenTopes_RF11_RF70(t *testing.T) {
-	e := fiscaltest.Nuevo(t) // reloj: 2026-12-11 (Buenos Aires)
-	e.Sembrar(fiscaltest.CuitA, true)
+	e := fiscaltest.Nuevo(t)           // reloj: 2026-12-11 (Buenos Aires)
+	e.ConCertificado(fiscaltest.CuitA) // con certificado: solo los CUIT aptos para facturar se sugieren
 	e.Sembrar(fiscaltest.CuitB, true)
 	e.PuntoVenta(fiscaltest.CuitA, 2)
 	e.SQL(`UPDATE cuit_monotributo SET categoria = ' c ' WHERE cuit = ?`, fiscaltest.CuitA) // se normaliza
@@ -271,7 +271,7 @@ func TestResumenTopes_Recordatorio(t *testing.T) {
 func TestSugerenciaTope_CP09(t *testing.T) {
 	e := fiscaltest.Nuevo(t)
 	for _, c := range []string{fiscaltest.CuitA, fiscaltest.CuitB} {
-		e.Sembrar(c, true)
+		e.ConCertificado(c)
 		e.PuntoVenta(c, 2)
 		e.SQL(`UPDATE cuit_monotributo SET categoria = 'C' WHERE cuit = ?`, c)
 	}

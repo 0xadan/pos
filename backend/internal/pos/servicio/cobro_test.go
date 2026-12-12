@@ -89,6 +89,7 @@ import (
 	contsqlite "pos/backend/internal/contabilidad/adaptadores/sqlite"
 	contdominio "pos/backend/internal/contabilidad/dominio"
 	contservicio "pos/backend/internal/contabilidad/servicio"
+	fiscalservicio "pos/backend/internal/fiscal/servicio"
 	pagosfalso "pos/backend/internal/pagos/adaptadores/falso"
 	pagosmanual "pos/backend/internal/pagos/adaptadores/manual"
 	pagossqlite "pos/backend/internal/pagos/adaptadores/sqlite"
@@ -204,7 +205,7 @@ func nuevoEntornoCobro(t *testing.T, opts ...opcionCobro) *entornoCobro {
 		t.Fatal(err)
 	}
 
-	acciones := append(append(append(catservicio.Acciones(), contservicio.Acciones()...), servicio.Acciones()...), usuarios.Acciones()...)
+	acciones := append(append(append(append(catservicio.Acciones(), contservicio.Acciones()...), servicio.Acciones()...), usuarios.Acciones()...), fiscalservicio.Acciones()...)
 	e.aud = auditoria.NuevoServicio(e.reloj, b, acciones...)
 	hash := usuarios.NuevoHasheador(cifrado.ClaveAleatoria(), cifrado.ParametrosArgon2{MemoriaKiB: 64, Pasadas: 1, Hilos: 1})
 	e.usu = usuarios.NuevoServicio(b, e.reloj, hash, e.aud)

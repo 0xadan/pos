@@ -152,7 +152,7 @@ func TestTope_HTTP(t *testing.T) {
 // RF-11 RF-70 RN-02: forma del GET /api/fiscal/tope con un CUIT al 60% y otro sin tope cargado.
 func TestTope_HTTP_Resumen(t *testing.T) {
 	a := nuevaAPI(t)
-	a.Sembrar(fiscaltest.CuitA, true)
+	a.ConCertificado(fiscaltest.CuitA) // con certificado: solo los aptos se sugieren
 	a.Sembrar(fiscaltest.CuitB, true)
 	a.PuntoVenta(fiscaltest.CuitA, 2)
 	a.SQL(`UPDATE cuit_monotributo SET categoria = 'C' WHERE cuit = ?`, fiscaltest.CuitA)

@@ -50,6 +50,7 @@ func (m *manejador) aptitudCobro(w http.ResponseWriter, r *http.Request) {
 	}
 	type cuenta struct {
 		ID        int64   `json:"id"`
+		CUIT      string  `json:"cuit"`
 		Apta      bool    `json:"apta"`
 		Faltantes []int64 `json:"faltantes"`
 	}
@@ -59,7 +60,7 @@ func (m *manejador) aptitudCobro(w http.ResponseWriter, r *http.Request) {
 	}
 	cuentas := make([]cuenta, 0, len(a.Cuentas))
 	for _, c := range a.Cuentas {
-		cuentas = append(cuentas, cuenta{ID: c.ID, Apta: c.Apta, Faltantes: c.Faltantes})
+		cuentas = append(cuentas, cuenta{ID: c.ID, CUIT: c.CUIT, Apta: c.Apta, Faltantes: c.Faltantes})
 	}
 	cuits := make([]cuitFacturableSalida, 0, len(a.Cuits))
 	for _, c := range a.Cuits {
@@ -69,7 +70,21 @@ func (m *manejador) aptitudCobro(w http.ResponseWriter, r *http.Request) {
 	for _, c := range a.Condiciones {
 		conds = append(conds, cond{ID: c.ID, Descripcion: c.Descripcion})
 	}
+	type nivel struct {
+		CUIT         string `json:"cuit"`
+		Nivel        string `json:"nivel"`
+		PorcentajePB *int64 `json:"porcentaje_pb"`
+	}
+	topes := make([]nivel, 0, len(a.TopesMonotributo))
+	for _, n := range a.TopesMonotributo {
+		topes = append(topes, nivel{CUIT: n.CUIT, Nivel: n.Nivel, PorcentajePB: n.PorcentajePB})
+	}
+	var sugerido *string
+	if a.CuitSugerido != "" {
+		sugerido = &a.CuitSugerido
+	}
 	servidor.ResponderJSON(w, http.StatusOK, map[string]any{
+		"cuit_sugerido": sugerido, "topes_monotributo": topes,
 		"tope_centavos": a.TopeCentavos, "rubros_ticket": a.RubrosTicket, "cuentas": cuentas, "cuits": cuits,
 		"condiciones": conds, "receptor_precargado": salidaReceptor(a.ReceptorPrecargado), "receptor_fijado": salidaReceptor(a.ReceptorFijado),
 	})
