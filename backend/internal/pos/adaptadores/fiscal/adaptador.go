@@ -5,6 +5,7 @@ import (
 	"context"
 
 	fiscalservicio "pos/backend/internal/fiscal/servicio"
+	posdominio "pos/backend/internal/pos/dominio"
 	"pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/db"
 )
@@ -12,7 +13,10 @@ import (
 // Adaptador implementa pos/servicio.CuitsFacturables sobre *fiscalservicio.Servicio.
 type Adaptador struct{ svc *fiscalservicio.Servicio }
 
-var _ servicio.CuitsFacturables = (*Adaptador)(nil)
+var (
+	_ servicio.CuitsFacturables  = (*Adaptador)(nil)
+	_ servicio.ComprobantesVenta = (*Adaptador)(nil)
+)
 
 // Nuevo arma el adaptador.
 func Nuevo(svc *fiscalservicio.Servicio) *Adaptador { return &Adaptador{svc: svc} }
@@ -46,4 +50,20 @@ func (a *Adaptador) CondicionesIVA(ctx context.Context, q db.Ejecutor) ([]int, e
 		out = append(out, c.ID)
 	}
 	return out, nil
+}
+
+// ComprobanteImprimible verifica que el comprobante sea de la venta y tenga CAE (botón "Imprimir factura", RF-55).
+// No es de esa venta o no existe: ErrNoExiste; sin CAE: ErrComprobanteSinCAE.
+func (a *Adaptador) ComprobanteImprimible(ctx context.Context, q db.Ejecutor, ventaID, comprobanteID int64) error {
+	c, ok, err := a.svc.ObtenerComprobante(ctx, q, comprobanteID)
+	if err != nil {
+		return err
+	}
+	if !ok || c.VentaID != ventaID {
+		return posdominio.ErrNoExiste
+	}
+	if c.TipoCbte != 11 || c.CAE == "" {
+		return posdominio.ErrComprobanteSinCAE
+	}
+	return nil
 }

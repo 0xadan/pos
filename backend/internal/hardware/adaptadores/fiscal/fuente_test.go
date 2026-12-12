@@ -135,7 +135,7 @@ func TestFuente_EstadoDeLaFacturacion(t *testing.T) {
 	}
 	// Resuelto con CAE.
 	x.facturar(cid, 7)
-	x.SQL(`UPDATE outbox SET estado = 'PROCESADO' WHERE id = ?`, ev)
+	x.SQL(`UPDATE outbox SET estado = 'PROCESADO', procesado_en = created_at WHERE id = ?`, ev)
 	r, _ = x.f.FacturasDeVenta(t.Context(), venta, ev)
 	if !r.Resuelta || r.Pendientes != 0 || len(r.Facturas) != 1 {
 		t.Errorf("resuelto = %+v", r)

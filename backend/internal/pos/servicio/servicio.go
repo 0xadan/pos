@@ -348,6 +348,9 @@ type Servicio struct {
 	// topeReceptor es el tope de RN-09 en vivo (T-PC3-05); nil = sin tope.
 	topeReceptor func() dinero.Centavos
 
+	// T-PC3-06: pertenencia y CAE de los comprobantes de una venta (botón "Imprimir factura").
+	comprobantes ComprobantesVenta
+
 	qr         PagosQR
 	configQR   func() ConfigQR
 	avisadorQR AvisadorQR
@@ -406,6 +409,19 @@ func NuevoCompleto(b *db.Base, repo Repositorio, turno VerificadorTurno, cat Cat
 // ConDevoluciones configura explícitamente el puerto RegistradorDevoluciones.
 func (s *Servicio) ConDevoluciones(d RegistradorDevoluciones) *Servicio {
 	s.devoluciones = d
+	return s
+}
+
+// ComprobantesVenta es el puerto hacia fiscal para reimprimir una factura (T-PC3-06, RF-55). Devuelve nil si el
+// comprobante es de la venta y tiene CAE; dominio.ErrNoExiste si no es de esa venta (o no existe);
+// dominio.ErrComprobanteSinCAE si todavía no tiene CAE.
+type ComprobantesVenta interface {
+	ComprobanteImprimible(ctx context.Context, q db.Ejecutor, ventaID, comprobanteID int64) error
+}
+
+// ConComprobantes configura el puerto ComprobantesVenta.
+func (s *Servicio) ConComprobantes(c ComprobantesVenta) *Servicio {
+	s.comprobantes = c
 	return s
 }
 

@@ -107,3 +107,106 @@ func (*Repositorio) RegistrarIncierto(ctx context.Context, tx db.Ejecutor, id in
 		request_xml = COALESCE(NULLIF(?, ''), request_xml), response_xml = COALESCE(NULLIF(?, ''), response_xml), updated_at = ?
 		WHERE id = ? AND estado = 'PendienteCAE' AND cae IS NULL`, reqXML, respXML, db.Fecha(ahora), id))
 }
+
+// columnasEmitido son las columnas de comprobante_fiscal y del emisor que lee el listado.
+const columnasEmitido = `c.id, c.cuit, c.punto_venta, c.tipo_cbte, c.numero, c.fecha_cbte, c.doc_tipo, c.doc_nro,
+	c.condicion_iva_receptor, c.monto_centavos, c.cae, c.cae_vto, c.estado, c.intentos, c.entrega, c.venta_id, c.pago_id,
+	m.razon_social, m.domicilio, m.iibb, m.inicio_actividades`
+
+type escaner interface{ Scan(dest ...any) error }
+
+func escanearEmitido(r escaner) (dominio.ComprobanteEmitido, error) {
+	var (
+		c                           dominio.ComprobanteEmitido
+		numero, venta, pago         sql.NullInt64
+		fecha, cae, caeVto, entrega sql.NullString
+		dom, iibb, inicio           sql.NullString
+		docNro, estado              string
+		condicion, montoCen         int64
+	)
+	if err := r.Scan(&c.ID, &c.CUIT, &c.PuntoVenta, &c.TipoCbte, &numero, &fecha, &c.DocTipo, &docNro,
+		&condicion, &montoCen, &cae, &caeVto, &estado, &c.Intentos, &entrega, &venta, &pago,
+		&c.RazonSocial, &dom, &iibb, &inicio); err != nil {
+		return dominio.ComprobanteEmitido{}, err
+	}
+	var err error
+	if c.DocNro, err = strconv.ParseInt(docNro, 10, 64); err != nil {
+		return dominio.ComprobanteEmitido{}, fmt.Errorf("fiscal: documento del comprobante: %w", err)
+	}
+	if fecha.Valid {
+		d, err := time.Parse("2006-01-02", fecha.String)
+		if err != nil {
+			return dominio.ComprobanteEmitido{}, fmt.Errorf("fiscal: fecha del comprobante: %w", err)
+		}
+		c.FechaCbte = d.Add(12 * time.Hour)
+	}
+	c.Numero = numero.Int64
+	c.CondicionIVAReceptor = int(condicion)
+	c.MontoCentavos = dinero.Centavos(montoCen)
+	c.CAE, c.CAEVto, c.Estado = cae.String, caeVto.String, dominio.EstadoComprobante(estado)
+	c.Entrega = dominio.Entrega(entrega.String)
+	c.VentaID, c.PagoID = venta.Int64, pago.Int64
+	c.Domicilio, c.IIBB, c.InicioActividades = dom.String, iibb.String, inicio.String
+	return c, nil
+}
+
+// ListarComprobantesVenta devuelve los comprobantes de la venta, en orden de id, con los datos del emisor.
+func (*Repositorio) ListarComprobantesVenta(ctx context.Context, q db.Ejecutor, ventaID int64) ([]dominio.ComprobanteEmitido, error) {
+	filas, err := q.QueryContext(ctx, `SELECT `+columnasEmitido+` FROM comprobante_fiscal c
+		JOIN cuit_monotributo m ON m.cuit = c.cuit WHERE c.venta_id = ? ORDER BY c.id`, ventaID)
+	if err != nil {
+		return nil, fmt.Errorf("fiscal: listar comprobantes de la venta: %w", err)
+	}
+	defer filas.Close()
+	var out []dominio.ComprobanteEmitido
+	for filas.Next() {
+		c, err := escanearEmitido(filas)
+		if err != nil {
+			return nil, fmt.Errorf("fiscal: leer comprobante: %w", err)
+		}
+		out = append(out, c)
+	}
+	return out, filas.Err()
+}
+
+// ObtenerComprobanteEmitido lee un comprobante con los datos de su emisor.
+func (*Repositorio) ObtenerComprobanteEmitido(ctx context.Context, q db.Ejecutor, id int64) (dominio.ComprobanteEmitido, bool, error) {
+	c, err := escanearEmitido(q.QueryRowContext(ctx, `SELECT `+columnasEmitido+` FROM comprobante_fiscal c
+		JOIN cuit_monotributo m ON m.cuit = c.cuit WHERE c.id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return dominio.ComprobanteEmitido{}, false, nil
+	}
+	if err != nil {
+		return dominio.ComprobanteEmitido{}, false, fmt.Errorf("fiscal: leer comprobante: %w", err)
+	}
+	return c, true, nil
+}
+
+// NombreCondicionIVA da el nombre de la condición desde la caché arca_condicion_iva o, si no está, el de respaldo.
+func (*Repositorio) NombreCondicionIVA(ctx context.Context, q db.Ejecutor, id int) (string, error) {
+	if id == 0 {
+		id = 5
+	}
+	var desc string
+	err := q.QueryRowContext(ctx, `SELECT descripcion FROM arca_condicion_iva WHERE id = ?`, id).Scan(&desc)
+	if errors.Is(err, sql.ErrNoRows) {
+		return dominio.NombreCondicionIVA(id), nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("fiscal: leer condición IVA: %w", err)
+	}
+	return desc, nil
+}
+
+// FijarEntrega escribe la entrega y updated_at solo si el comprobante tiene CAE (el trigger 0023 es la red de
+// seguridad). No falla si no hay fila que tocar: el cierre del outbox no debe abortar por eso.
+func (*Repositorio) FijarEntrega(ctx context.Context, tx db.Ejecutor, id int64, e dominio.Entrega, soloSiVacia bool, ahora time.Time) error {
+	q := `UPDATE comprobante_fiscal SET entrega = ?, updated_at = ? WHERE id = ? AND cae IS NOT NULL`
+	if soloSiVacia {
+		q += ` AND entrega IS NULL`
+	}
+	if _, err := tx.ExecContext(ctx, q, string(e), db.Fecha(ahora), id); err != nil {
+		return fmt.Errorf("fiscal: guardar la entrega: %w", err)
+	}
+	return nil
+}

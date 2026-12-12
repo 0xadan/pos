@@ -44,12 +44,14 @@ func (r *Repartidor) Manejar(_ context.Context, ev outbox.Evento) (outbox.Result
 		return outbox.Resultado{}, nil
 	}
 	var derivados []func(ctx context.Context, tx db.Ejecutor) error
+	var facturacionID int64 // id del VentaFacturacionPedida publicado en esta misma transacción (T-PC3-06)
 	// Facturación (T-PC3-04): sin ventana y solo si el evento trae la política (los eventos viejos no facturan).
 	if p.Politica != "" {
 		derivados = append(derivados, func(ctx context.Context, tx db.Ejecutor) error {
-			_, err := r.pub.Publicar(ctx, tx, EventoVentaFacturacionPedida, payloadFacturacionPedida{
+			id, err := r.pub.Publicar(ctx, tx, EventoVentaFacturacionPedida, payloadFacturacionPedida{
 				VentaID: p.VentaID, Politica: p.Politica, FacturarManual: p.FacturarManual, CuitFactura: p.CuitFactura, TopeCentavos: p.TopeCentavos,
 			})
+			facturacionID = id
 			return err
 		})
 	}
@@ -81,9 +83,12 @@ func (r *Repartidor) Manejar(_ context.Context, ev outbox.Evento) (outbox.Result
 		vence := confirmada.Add(VentanaTicket)
 		if vigente(ahora, vence) {
 			derivados = append(derivados, func(ctx context.Context, tx db.Ejecutor) error {
-				_, err := r.pub.Publicar(ctx, tx, EventoTicketImpresionPedida, payloadTicket{
-					VentaID: p.VentaID, NumeroTicket: p.NumeroTicket, DispositivoID: p.DispositivoID, VenceEn: vence,
-				})
+				pt := payloadTicket{VentaID: p.VentaID, NumeroTicket: p.NumeroTicket, DispositivoID: p.DispositivoID, VenceEn: vence}
+				if facturacionID != 0 { // con política: el ticket espera un poco el CAE (RN-13)
+					hasta := confirmada.Add(EsperaCAE)
+					pt.FacturacionEventoID, pt.EsperaCAEHasta = facturacionID, &hasta
+				}
+				_, err := r.pub.Publicar(ctx, tx, EventoTicketImpresionPedida, pt)
 				return err
 			})
 		} else {

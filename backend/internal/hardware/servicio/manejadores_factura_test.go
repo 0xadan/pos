@@ -265,7 +265,7 @@ func TestManejadorEsperaCAE_VenceLaEspera(t *testing.T) {
 	if got, want := e.unEnvio(t), e.esperado(t, true, false); !bytes.Equal(got, want) {
 		t.Errorf("tiene que salir el ticket con 'Comprobante en trámite' y sin factura:\n got %q\nwant %q", got, want)
 	}
-	if !bytes.Contains(e.imp.Envios()[0], pc858Bytes("Comprobante en trámite\n")) {
+	if !bytes.Contains(e.imp.Envios()[0], pc858Bytes("Comprobante en trámite")) {
 		t.Error("falta la leyenda Comprobante en trámite")
 	}
 }

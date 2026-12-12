@@ -40,6 +40,7 @@ import (
 	fiscalservicio "pos/backend/internal/fiscal/servicio"
 	"pos/backend/internal/hardware"
 	hwcont "pos/backend/internal/hardware/adaptadores/contabilidad"
+	hwfiscal "pos/backend/internal/hardware/adaptadores/fiscal"
 	hwpos "pos/backend/internal/hardware/adaptadores/pos"
 	hwtiemporeal "pos/backend/internal/hardware/adaptadores/tiemporeal"
 	hwservicio "pos/backend/internal/hardware/servicio"
@@ -345,6 +346,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		logger.Error("no arranca: politica_facturacion no es válida", "valor", clavePolitica)
 		return fmt.Errorf("politica_facturacion %q no es válida: %w", clavePolitica, err)
 	}
+	// Reimpresión de una factura desde Alt+T (T-PC3-06): pertenencia y CAE del comprobante.
+	svcPOS.ConComprobantes(posfiscal.Nuevo(svcFiscal))
 	svcPOS.ConFacturacion(posfiscal.Nuevo(svcFiscal), clavePolitica).
 		ConTopeReceptor(func() dinero.Centavos { return dinero.Centavos(features.ArcaTopeConsumidorFinalCentavos) })
 
@@ -378,10 +381,14 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	vigentes := flags.NuevoVigente(features)
 	svcPOS.ConCobroQR(pospagos.Nuevo(svcPagos), func() pos.ConfigQR { return configQR(vigentes.Actual()) }, difusor)
 	impresora, rutaImpresora := impresoraDe(cfg)
+	// Facturas impresas y marca de entrega (T-PC3-06, RF-55): un solo adaptador sobre fiscal y el outbox.
+	fuenteFacturas := hwfiscal.Nuevo(base, svcFiscal)
 	modHardware, err := hardware.Nuevo(hwservicio.Dependencias{
 		Impresora:  impresora,
 		Fuente:     hwpos.NuevaFuente(svcPOS),
 		FuenteCaja: hwcont.NuevaFuente(svcContabilidad),
+		Facturas:   fuenteFacturas,
+		Entrega:    fuenteFacturas,
 		Avisador:   hwtiemporeal.NuevoAvisador(difusor),
 		Comercio:   comercio,
 		Config:     cfgImpresora,

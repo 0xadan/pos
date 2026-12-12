@@ -31,6 +31,12 @@ type Repositorio interface {
 	LeerCredencial(ctx context.Context, q db.Ejecutor, cuit string) (dominio.Credencial, bool, error)
 	LeerTA(ctx context.Context, q db.Ejecutor, cuit, servicio string) (dominio.TAGuardado, bool, error)
 	GuardarTA(ctx context.Context, tx db.Ejecutor, cuit, servicio string, ta dominio.TAGuardado, ahora time.Time) error
+	// T-PC3-06: lectura de comprobantes para listar e imprimir y marca de entrega.
+	ListarComprobantesVenta(ctx context.Context, q db.Ejecutor, ventaID int64) ([]dominio.ComprobanteEmitido, error)
+	ObtenerComprobanteEmitido(ctx context.Context, q db.Ejecutor, id int64) (dominio.ComprobanteEmitido, bool, error)
+	NombreCondicionIVA(ctx context.Context, q db.Ejecutor, id int) (string, error)
+	// FijarEntrega escribe la entrega solo en comprobantes con CAE; con soloSiVacia no pisa una entrega previa.
+	FijarEntrega(ctx context.Context, tx db.Ejecutor, id int64, e dominio.Entrega, soloSiVacia bool, ahora time.Time) error
 }
 
 // Servicio orquesta datos fiscales, certificado y prueba de conexión.

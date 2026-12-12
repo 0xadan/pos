@@ -54,6 +54,8 @@ type Comprobante struct {
 	CAE, CAEVto          string
 	Estado               EstadoComprobante
 	Intentos             int
+	Entrega              Entrega // vacía = sin entrega (T-PC3-06)
+	VentaID, PagoID      int64   // 0 = no tiene
 }
 
 // Serie devuelve la serie de numeración del comprobante.
@@ -69,4 +71,10 @@ func (c Comprobante) Solicitud() SolicitudCAE {
 	}
 	return SolicitudCAE{PtoVta: c.PuntoVenta, CbteTipo: c.TipoCbte, Concepto: 1, DocTipo: c.DocTipo, DocNro: c.DocNro,
 		Nro: c.Numero, Fecha: c.FechaCbte, ImpTotalCentavos: c.MontoCentavos, CondicionIVAReceptorId: cond}
+}
+
+// ComprobanteEmitido es un comprobante con los datos de su emisor (cuit_monotributo) para imprimirlo o listarlo.
+type ComprobanteEmitido struct {
+	Comprobante
+	RazonSocial, Domicilio, IIBB, InicioActividades string
 }

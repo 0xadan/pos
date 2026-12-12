@@ -72,6 +72,7 @@ var (
 	ErrSinTicketCobro      = &Error{CodigoSinTicket, "No hay un ticket abierto."}
 	ErrVentaNoReimprimible = &Error{"venta_no_reimprimible", "Esa venta no tiene ticket para reimprimir."}
 	ErrCuponRepetido       = &Error{"cupon_repetido", "Ese cupón ya se cargó en ese lote y cuenta."}
+	ErrComprobanteSinCAE   = &Error{"sin_cae", "Esa factura todavía no tiene CAE."}
 )
 
 // DatosInvalidos devuelve un error datos_invalidos con un mensaje claro para el cajero.
