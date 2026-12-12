@@ -302,3 +302,32 @@ func TestFuente_URLRealDelQRSaleEnLaFactura(t *testing.T) {
 		t.Error("los bytes de la factura no llevan la URL del QR")
 	}
 }
+
+// RN-13 ADR-0043 RN-09 @PC-3 (T-PC3-08): venta mixta con un pago omitido por falta de receptor (evento cerrado con
+// omitido_receptor) y otro pago facturable sin CAE todavía: no es una falla (ConError false) y el ticket espera el CAE
+// del otro pago; un cierre con otro código sí sigue siendo ConError.
+func TestTicketOmitidoEsperaCAE(t *testing.T) {
+	x := nuevoFx(t)
+	cid, venta := x.comprobante(fiscaltest.DatosComprobante{}) // el pago facturable: PendienteCAE, intentos 0
+	ev := x.publicar("VentaFacturacionPedida", map[string]any{"venta_id": venta})
+	x.SQL(`UPDATE outbox SET estado = 'PROCESADO', procesado_en = created_at, ultimo_error = ? WHERE id = ?`, fiscaldominio.CierreOmitidoReceptor, ev)
+	r, err := x.f.FacturasDeVenta(t.Context(), venta, ev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.ConError || !r.Resuelta || r.Pendientes != 1 || len(r.Facturas) != 0 {
+		t.Errorf("con omitido = %+v; quiero sin error, evento resuelto y 1 pendiente (el ticket espera el CAE)", r)
+	}
+	x.facturar(cid, 7)
+	if r, _ = x.f.FacturasDeVenta(t.Context(), venta, ev); r.ConError || r.Pendientes != 0 || len(r.Facturas) != 1 {
+		t.Errorf("con el CAE = %+v; quiero la factura y sin error", r)
+	}
+
+	otro, venta2 := x.comprobante(fiscaltest.DatosComprobante{})
+	_ = otro
+	ev2 := x.publicar("VentaFacturacionPedida", map[string]any{"venta_id": venta2})
+	x.SQL(`UPDATE outbox SET estado = 'PROCESADO', procesado_en = created_at, ultimo_error = 'arca_no_disponible' WHERE id = ?`, ev2)
+	if r, _ = x.f.FacturasDeVenta(t.Context(), venta2, ev2); !r.ConError {
+		t.Errorf("cierre con otro código = %+v; sigue siendo ConError", r)
+	}
+}

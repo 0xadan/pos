@@ -4,6 +4,7 @@
   // enviar o cerrar (RNF-04). El entorno de ARCA es solo texto. T-PC3-01.
   import { onMount } from 'svelte'
   import type { CuitFiscal, crearClienteFiscal } from '../../lib/fiscalApi'
+  import { AVISO_PUNTO_VENTA } from '../../lib/pendientes'
   import { alertaCertificado, etiquetaEntorno, leerPEM, validarFormFiscal } from '../../lib/fiscalVista'
   import { CLASE_BOTON, CLASE_BOTON_SUAVE, CLASE_CAMPO, GUARDADO, mensajeDe, type PedirPin } from './comun'
   import Resultado from './Resultado.svelte'
@@ -211,6 +212,7 @@
       <label class="block font-medium text-slate-700">
         Punto de venta
         <input class={CLASE_CAMPO} inputmode="numeric" bind:value={puntoVenta} aria-invalid={errores.puntoVenta ? 'true' : undefined} />
+        <span class="mt-1 block text-sm font-normal text-slate-600" data-testid="aviso-pv-pendiente">{AVISO_PUNTO_VENTA}</span>
       </label>
       <label class="block font-medium text-slate-700">
         Categoría

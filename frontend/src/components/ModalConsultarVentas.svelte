@@ -1052,7 +1052,16 @@
       </div>
     </div>
 
-    <div class="mt-4 flex justify-end">
+    <div class="mt-4 flex justify-end gap-3">
+      <a
+        class="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-4 py-2 text-lg font-medium text-slate-800 hover:bg-slate-50"
+        href="#/facturacion-pendiente"
+        tabindex="-1"
+        aria-disabled={enviando}
+        data-testid="ir-facturacion-pendiente"
+      >
+        Facturación pendiente
+      </a>
       <button
         type="button"
         class="rounded-lg px-4 py-2 text-lg disabled:opacity-60"

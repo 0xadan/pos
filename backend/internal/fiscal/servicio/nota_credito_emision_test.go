@@ -250,3 +250,25 @@ func TestEmitirNC_AplicarNCFallaDeshaceElCAE(t *testing.T) {
 		t.Errorf("factura = %s; quiero ConNCParcial", got)
 	}
 }
+
+// RN-09 pendiente 3 ADR-0045 @PC-3 (T-PC3-08): un evento de facturación cerrado con "omitido_receptor" no es una falla:
+// no da facturacion_con_error ni facturacion_en_curso en la devolución (bloqueoDeVenta) y la venta se puede devolver.
+func TestOmitidoNoEsFalla(t *testing.T) {
+	c := nuevoCt(t)
+	v := c.NuevaVentaConPagos(
+		fiscaltest.PagoFx{Medio: "TRANSFERENCIA", Monto: 1_300_000, Cuit: cuitB}, // sobre el tope y sin receptor: omitido
+		fiscaltest.PagoFx{Medio: "QR", Monto: 100_000, Cuit: cuitA})
+	ev := c.pedirVenta(v.ID, map[string]any{"tope_centavos": topeOmitir})
+	c.procesar()
+	if estado, ultimo := c.cierre(ev); estado != "PROCESADO" || ultimo != dominio.CierreOmitidoReceptor {
+		t.Fatalf("evento = %s/%q; quiero PROCESADO con omitido_receptor", estado, ultimo)
+	}
+	err := c.Base.EnLectura(c.Ctx, func(q db.Ejecutor) error {
+		return c.svc.PlanNCEnLectura(c.Ctx, q, servicio.PedidoNC{VentaID: v.ID, Total: true})
+	})
+	for _, bloqueo := range []error{servicio.ErrFacturacionConError, servicio.ErrFacturacionEnCurso} {
+		if errors.Is(err, bloqueo) {
+			t.Errorf("PlanNCEnLectura = %v; un omitido no es falla ni facturación en curso", err)
+		}
+	}
+}
