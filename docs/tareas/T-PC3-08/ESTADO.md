@@ -2,9 +2,9 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F2 — plan |
-| Próximo paso | Arquitecto → 02-plan.md; Parada 1 (Dueño delegado + abogado del diablo, riesgo alto) |
-| Plan aprobado | no |
+| Fase actual | F3 — implementación (tanda 1 dominio + tanda 3 frontend en paralelo) |
+| Próximo paso | qa+dev backend tanda 1 y qa+dev frontend (contrato en 02-plan.md); luego tanda 2 |
+| Plan aprobado | sí (Dueño delegado, 2.ª vuelta; abogado del diablo: 5 hallazgos adoptados) |
 | Commit base | f142f2a2901dd417125e4cbafc5e5af48f606bf8 |
 | Etapa | PC-3 |
 | Marcas | ninguna (T-PC2-08 cerrada salvo [Persona]; no se necesita su resultado) |
@@ -25,9 +25,12 @@
 8. Descartar factura de pago digital permitido; sin acción de refacturar.
 9. Omitido por falta de receptor: solo aviso persistente.
 10. Motivo obligatorio en descartar y destrabar; reenviar no.
+11. (Parada 1, ajustes) Destrabar con conflicto de contenido: 2 pedidos (confirmar_conflicto, PIN, motivo, nueva consulta) libera el número; liberar exige 10 min desde el último intento; fuente.go ignora omitido_receptor; listado enmascara doc_nro y endpoint POST receptor con PIN; PV cambiado no crea comprobante nuevo (limitación en ADR 0045). Vigilar en F4: «mismo contenido» = DecidirTrasConsulta (ADR 0039 pto 4); el cuerpo de POST receptor no va a ningún log.
+- Riesgo: alto.
 - Propuesta 0033 + ADR nuevo (destrabe y límite 5 días); pruebas solo con ARCA falso.
 
 ## Bitácora
 | Fecha | Herramienta / agente | Fase | Nota |
 | :--- | :--- | :--- | :--- |
 | 2026-12-12 | Claude Code (autónomo) | F0 | Inicio 02:35; rama tarea/T-PC3-08 |
+| 2026-12-12 | Claude Code (autónomo) | F2 | Plan aprobado por el Dueño delegado en 2 vueltas (03:20–04:05 aprox.) |
