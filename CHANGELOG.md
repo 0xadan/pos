@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Cambiado
+- **Etapa PC-3 cerrada** (facturación electrónica con ARCA). La prueba contra el entorno de prueba de ARCA salió bien: 100 facturas y 10 notas de crédito, con cortes de red simulados, sin números repetidos ni salteados. Los certificados de producción se sacan al instalar.
 - **Etapa PC-2 cerrada** (Mercado Pago: QR, transferencias automáticas, Point, cobros recibidos y pagos mixtos). La prueba con 50 cobros reales queda para la validación final.
 - Las intervenciones físicas y las operaciones con servicios reales se posponen a una validación final única; ya no bloquean tareas ni etapas.
 - El ticket sale con los datos de **El Molino** (Luis Braille 763, 11 3443-8718).

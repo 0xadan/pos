@@ -85,4 +85,4 @@ Estos son los chequeos del informe. Si algún ítem sale distinto, no sigas: ano
 - Condiciones IVA que lista ARCA: 1, 4, 5, 6, 7, 8, 9, 10, 13, 15, 16 (incluye 5 y 6).
 - Último + 1: `FECompConsultar` del 1 en ambas series devolvió «no existe».
 - Condición inválida: ARCA rechazó la condición IVA 2 con el código **10242** (valor inválido), no 10245; el número quedó liberado. Es lo esperado (ver `T-PC3-02/investigacion-wsfev1.md`).
-- Paso 6 (chequeo de la caja en homologación): no hecho.
+- Paso 6 (chequeo de la caja en homologación): no hecho; el Dueño lo deja para la validación final (2026-12-12). Las carpetas de la corrida se borran.

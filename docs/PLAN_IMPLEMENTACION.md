@@ -156,8 +156,9 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* CP-09 y escenarios de HU-21.
 - [x] **T-PC3-11 Facturación automática de cobros recibidos.** Activación y pausa por cuenta, estados de 7.4, vínculo con la venta sin facturar dos veces, "No es venta" y NC (RF-81, RN-23, RN-21).
   *Acepta:* CP-48, CP-49 y CP-50.
-- [ ] **T-PC3-10 Homologación completa y paso a producción.** 100 comprobantes en homologación con cortes de red simulados; certificados de producción.
+- [x] **T-PC3-10 Homologación completa y paso a producción.** 100 comprobantes en homologación con cortes de red simulados; certificados de producción.
   *Acepta:* criterio de PC-3 (doc sección 9).
+  *Estado: cerrada. Corrida real en homologación OK (2026-12-12, `docs/tareas/T-PC3-10/persona.md`). PC-3 cerrada con aprobación del Dueño (2026-12-12). Quedan para la instalación: el chequeo de la caja en homologación (paso 6 de `persona.md`) y los certificados de producción (`docs/runbooks/produccion-arca.md`).*
 
 ### PC-4 — Balanza, roles y continuidad
 

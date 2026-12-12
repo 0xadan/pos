@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | cerrada salvo [Persona] |
-| Próximo paso | Pasos [Persona] del Dueño: corrida real en homologación (`persona.md`) y paso a producción (`docs/runbooks/produccion-arca.md`). Nada más para el agente. |
+| Fase actual | cerrada (PC-3 cerrada con aprobación del Dueño, 2026-12-12) |
+| Próximo paso | Ninguno. Corrida real en homologación OK (2026-12-12). Para la instalación: paso 6 de `persona.md` y `docs/runbooks/produccion-arca.md`. |
 | Plan aprobado | sí (Dueño delegado, vuelta 3) |
 | Commit base | 0f4edc8 |
 | Etapa | PC-3 |
