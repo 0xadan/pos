@@ -131,9 +131,8 @@ func TestProyeccionTope(t *testing.T) {
 //	}
 //	func ElegirSugerido(cands []CandidatoTope) (cuit string, ok bool)
 //
-// Excluye sin tope, certificado vencido y A >= T. Primero los debajo del 80 % por mayor uso (A/T: se sigue
-// llenando el que está en uso, 10.6 #4); después los amarillos y al final los rojos, cada grupo por mayor margen
-// T−A en centavos. Empate → menor CUIT (orden de string). Ninguno → ("", false).
+// Excluye sin tope, certificado vencido y A >= T. Primero los no rojos (A·100 < T·95) por mayor margen T−A
+// en centavos; los rojos solo si no hay otro. Empate → menor CUIT (orden de string). Ninguno → ("", false).
 func TestElegirSugerido(t *testing.T) {
 	c := func(cuit string, f, p, tp dinero.Centavos) dominio.CandidatoTope {
 		return dominio.CandidatoTope{CUIT: cuit, Facturado: f, EnTramite: p, Tope: tp}
@@ -146,20 +145,12 @@ func TestElegirSugerido(t *testing.T) {
 	}{
 		{"CP-09: A al 80%, B al 30% → B", []dominio.CandidatoTope{
 			c("20111111112", 80_000_000, 0, tope), c("27222222223", 30_000_000, 0, tope)}, "27222222223", true},
-		{"10.6 #4: debajo del 80% se sigue con el más usado", []dominio.CandidatoTope{
-			c("20111111112", 10_000_000, 0, tope), c("27222222223", 5_000_000, 0, tope)}, "20111111112", true},
-		{"10.6 #4: el uso se mide en % del tope, no en centavos", []dominio.CandidatoTope{
-			c("20111111112", 30_000_000, 0, 2*tope), c("27222222223", 20_000_000, 0, tope)}, "27222222223", true},
-		{"79% sigue en uso frente a uno vacío", []dominio.CandidatoTope{
-			c("20111111112", 79_000_000, 0, tope), c("27222222223", 0, 0, tope)}, "20111111112", true},
-		{"debajo del 80% gana a un amarillo aunque tenga menos margen", []dominio.CandidatoTope{
-			c("20111111112", 850_000_000, 0, 10*tope), c("27222222223", 50_000_000, 0, tope)}, "27222222223", true},
-		{"empate de uso → menor CUIT", []dominio.CandidatoTope{
+		{"más margen gana", []dominio.CandidatoTope{
+			c("20111111112", 10_000_000, 0, tope), c("27222222223", 5_000_000, 0, tope)}, "27222222223", true},
+		{"empate de margen → menor CUIT", []dominio.CandidatoTope{
 			c("27222222223", 10_000_000, 0, tope), c("20111111112", 10_000_000, 0, tope)}, "20111111112", true},
-		{"en trámite cuenta para el uso", []dominio.CandidatoTope{
-			c("20111111112", 10_000_000, 75_000_000, tope), c("27222222223", 40_000_000, 0, tope)}, "27222222223", true},
-		{"entre amarillos, más margen en centavos", []dominio.CandidatoTope{
-			c("20111111112", 85_000_000, 0, tope), c("27222222223", 170_000_000, 0, 2*tope)}, "27222222223", true},
+		{"en trámite cuenta para el margen", []dominio.CandidatoTope{
+			c("20111111112", 10_000_000, 50_000_000, tope), c("27222222223", 40_000_000, 0, tope)}, "27222222223", true},
 		{"excluye el que llegó al tope", []dominio.CandidatoTope{
 			c("20111111112", tope, 0, tope), c("27222222223", 90_000_000, 0, tope)}, "27222222223", true},
 		{"excluye sin tope vigente", []dominio.CandidatoTope{
@@ -175,6 +166,8 @@ func TestElegirSugerido(t *testing.T) {
 			c("20111111112", 96_000_000, 0, tope)}, "20111111112", true},
 		{"entre rojos, más margen", []dominio.CandidatoTope{
 			c("20111111112", 99_000_000, 0, tope), c("27222222223", 96_000_000, 0, tope)}, "27222222223", true},
+		{"topes distintos: se compara el margen en centavos", []dominio.CandidatoTope{
+			c("20111111112", 10_000_000, 0, tope), c("27222222223", 10_000_000, 0, 2*tope)}, "27222222223", true},
 		{"ninguno elegible", []dominio.CandidatoTope{
 			c("20111111112", tope, 0, tope), c("27222222223", 0, 0, 0)}, "", false},
 		{"sin candidatos", nil, "", false},

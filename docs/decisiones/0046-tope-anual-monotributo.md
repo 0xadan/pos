@@ -41,12 +41,11 @@ Limitación aceptada: si el operador alterna CUIT, el ritmo histórico de cada u
 
 **Sugerido.** Entre los CUIT de `CuitsParaFacturar` con tope vigente y certificado no vencido:
 1. se excluye el CUIT con `A ≥ T` (100 % o más), aunque tenga margen en centavos de otro tope;
-2. van primero los que están **debajo del 80 %**, ordenados por **mayor uso** (`A / T`, en puntos básicos): se sigue llenando el CUIT que está en uso (10.6 #4: «un CUIT se usa hasta acercarse a su tope y después se pasa al otro»);
-3. después los amarillos (80 % a 95 %) por **mayor margen `T − A` en centavos**, y los rojos (≥ 95 %) solo si no hay otro, con el mismo orden;
-4. empate → menor CUIT (orden estable);
-5. ninguno → sin sugerido (vuelve el orden actual).
+2. van primero los que no están en rojo, ordenados por **mayor margen `T − A` en centavos**; los rojos (≥ 95 %) solo si no hay otro;
+3. empate → menor CUIT (orden estable);
+4. ninguno → sin sugerido (vuelve el orden actual).
 
-**Actualizado (2026-12-12, propuesta 0034 aprobada con cambio en a).** La primera versión ordenaba a todos los no rojos por más margen en centavos. Con dos CUIT debajo del 80 % eso hace que el sugerido salte de uno a otro, contra lo que el Dueño confirmó en 10.6 #4 y lo que pide CP-09 («al 80 % … sugiere otro»). Entre amarillos y rojos el margen en centavos sigue mandando: es lo que queda por facturar antes del límite.
+Se compara en centavos aunque los CUIT tengan topes distintos: es lo que queda por facturar antes del límite, que es lo que importa al elegir. **Se aparta del «más margen» literal de RF-11 en dos puntos** (el CUIT ≥ 100 % queda fuera y los rojos se posponen aun con más margen en centavos). El Dueño lo confirmó el 2026-12-12 (propuesta 0034 a, aprobada).
 
 **Preselección en el cobro (RN-16).** `cuentaInicial` → `preseleccionarCuenta` (`frontend/src/lib/cobro.ts`), en este orden: lo elegido a mano no se pisa; si no, una cuenta apta del CUIT sugerido (la integrada primero); si no hay, la primera apta del orden actual (integrada primero). Nunca una cuenta no apta (CP-28). El sugerido **gana a una cuenta integrada de otro CUIT**: es lo que pide RN-16 («la cuenta del CUIT sugerido»). Esta regla va en el CHANGELOG para que el Dueño la vea. El CUIT sugerido no se preselecciona si ninguna de sus cuentas es apta (`cuitSugeridoPreseleccionable`). Nunca cambia de CUIT solo. En la `C` (efectivo o fiado a pedido), el selector arranca en el sugerido solo si ese CUIT cubre los rubros de la venta; si no, queda sin preselección. El backend no cambia `cuitFacturaDelCobro`: con varios CUIT la `C` sigue exigiendo elección explícita.
 

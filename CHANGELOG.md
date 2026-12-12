@@ -4,7 +4,6 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Cambiado
-- Facturación con varios CUIT: el POS te sugiere **seguir con el mismo CUIT hasta que llegue al 80 % de su tope**, y recién ahí te sugiere pasar al otro (antes sugería siempre el de más margen, y el sugerido podía cambiar de una venta a otra). Nunca cambia de CUIT solo.
 - Las intervenciones físicas y las operaciones con servicios reales se posponen a una validación final única; ya no bloquean tareas ni etapas.
 - El ticket sale con los datos de **El Molino** (Luis Braille 763, 11 3443-8718).
 - Los precios calculados (costo + margen o aumento por %) se redondean **siempre hacia arriba de a $50**. Por ejemplo, $1.587,60 queda en $1.600.
