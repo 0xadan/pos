@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Cambiado
+- **Etapa PC-2 cerrada** (Mercado Pago: QR, transferencias automáticas, Point, cobros recibidos y pagos mixtos). La prueba con 50 cobros reales queda para la validación final.
 - Las intervenciones físicas y las operaciones con servicios reales se posponen a una validación final única; ya no bloquean tareas ni etapas.
 - El ticket sale con los datos de **El Molino** (Luis Braille 763, 11 3443-8718).
 - Los precios calculados (costo + margen o aumento por %) se redondean **siempre hacia arriba de a $50**. Por ejemplo, $1.587,60 queda en $1.600.

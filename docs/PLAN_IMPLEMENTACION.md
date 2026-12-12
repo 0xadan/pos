@@ -128,9 +128,9 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* CP-22 con el adaptador falso de Point.
 - [x] **T-PC2-07 Aprobación manual y pagos mixtos digitales.** "Aprobar manualmente" (CU-01 Alternativo D), vínculo posterior del pago real sin duplicar, pagos mixtos con varios medios digitales.
   *Acepta:* un pago aprobado a mano y luego detectado queda como un solo `PAGO` con su ID externo; una venta QR + efectivo se confirma con dos pagos.
-- [ ] **T-PC2-08 Medición y criterio de PC-2.** 50 cobros QR seguidos.
+- [x] **T-PC2-08 Medición y criterio de PC-2.** 50 cobros QR seguidos.
   *Acepta:* criterio de PC-2 (doc sección 9).
-  *Estado: cerrada salvo [Persona] (corrida real de 50 cobros opcional, `docs/tareas/T-PC2-08/persona.md`). PC-2 no se marca sin aprobación del Dueño.*
+  *Estado: cerrada. PC-2 cerrada con aprobación del Dueño (2026-12-12). La corrida real de 50 cobros [Persona] queda para la validación final (`docs/tareas/T-PC2-08/persona.md`); no bloquea.*
 
 ### PC-3 — ARCA
 
