@@ -73,7 +73,7 @@ import { expect, test, type Page } from '@playwright/test'
 import {
   EAN_COCA,
   MS_HUMANO,
-  ORIGEN,
+  ORIGEN, ORIGEN_WS,
   PIN_E2E,
   TXT_CONECTADO,
   abrirEmparejada,
@@ -133,7 +133,7 @@ function vigilarAjenas(page: Page): string[] {
   const ajenas: string[] = []
   page.on('request', (r) => {
     const u = r.url()
-    if (!u.startsWith(ORIGEN + '/') && !u.startsWith('ws://127.0.0.1:7171/') && !u.startsWith('data:')) ajenas.push(u)
+    if (!u.startsWith(ORIGEN + '/') && !u.startsWith(ORIGEN_WS + '/') && !u.startsWith('data:')) ajenas.push(u)
   })
   return ajenas
 }
@@ -808,7 +808,7 @@ test('cierre: RN-15 lector ignorado en los modales de caja y Esc vuelve a Escane
 test('cierre: sin peticiones externas', async ({ page }) => {
   const ajenas = vigilarAjenas(page)
   await page.route(
-    (url) => !url.href.startsWith(ORIGEN + '/') && !url.href.startsWith('ws://127.0.0.1:7171/') && !url.href.startsWith('data:'),
+    (url) => !url.href.startsWith(ORIGEN + '/') && !url.href.startsWith(ORIGEN_WS + '/') && !url.href.startsWith('data:'),
     (r) => r.abort(),
   )
   await prepararCaja(page)

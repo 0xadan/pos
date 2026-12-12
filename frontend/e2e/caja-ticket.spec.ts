@@ -30,7 +30,7 @@
 import { expect, test } from '@playwright/test'
 import {
   EAN_COCA,
-  ORIGEN,
+  ORIGEN, ORIGEN_WS,
   TXT_CONECTADO,
   abrirEmparejada,
   asegurarCocaCola,
@@ -109,7 +109,7 @@ test('ticket: CP-02 código inexistente, alerta sonora, ticket intacto y Crear p
   page.on('pageerror', (e) => erroresConsola.push(String(e)))
   page.on('request', (r) => {
     const u = r.url()
-    if (!u.startsWith(ORIGEN + '/') && !u.startsWith('ws://127.0.0.1:7171/') && !u.startsWith('data:')) ajenas.push(u)
+    if (!u.startsWith(ORIGEN + '/') && !u.startsWith(ORIGEN_WS + '/') && !u.startsWith('data:')) ajenas.push(u)
   })
 
   await abrirEmparejada(page)

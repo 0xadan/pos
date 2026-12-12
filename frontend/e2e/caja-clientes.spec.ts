@@ -42,7 +42,7 @@ import { expect, test, type Page } from '@playwright/test'
 import {
   EAN_COCA,
   MS_HUMANO,
-  ORIGEN,
+  ORIGEN, ORIGEN_WS,
   TXT_CONECTADO,
   abrirEmparejada,
   asegurarCocaCola,
@@ -398,7 +398,7 @@ test('clientes: RN-15 y CP-37 aislamiento en modales W/Alt+W, ayuda H y offline 
   page.on('pageerror', (e) => erroresConsola.push(String(e)))
   page.on('request', (r) => {
     const u = r.url()
-    if (!u.startsWith(ORIGEN + '/') && !u.startsWith('ws://127.0.0.1:7171/') && !u.startsWith('data:')) ajenas.push(u)
+    if (!u.startsWith(ORIGEN + '/') && !u.startsWith(ORIGEN_WS + '/') && !u.startsWith('data:')) ajenas.push(u)
   })
 
   await prepararCajaClientes(page)

@@ -47,7 +47,7 @@ import { expect, test, type Page } from '@playwright/test'
 import {
   EAN_COCA,
   MS_HUMANO,
-  ORIGEN,
+  ORIGEN, ORIGEN_WS,
   PIN_E2E,
   TXT_CONECTADO,
   abrirEmparejada,
@@ -174,7 +174,7 @@ test('cobro: CP-04 @PC-1 HU-04 efectivo $4.950 offline sin imprimir y modos RF-4
   page.on('pageerror', (e) => erroresConsola.push(String(e)))
   page.on('request', (r) => {
     const u = r.url()
-    if (!u.startsWith(ORIGEN + '/') && !u.startsWith('ws://127.0.0.1:7171/') && !u.startsWith('data:')) ajenas.push(u)
+    if (!u.startsWith(ORIGEN + '/') && !u.startsWith(ORIGEN_WS + '/') && !u.startsWith('data:')) ajenas.push(u)
   })
 
   await prepararCajaCobro(page)
@@ -348,7 +348,7 @@ test('cobro: CP-31 @PC-1 HU-18 billetes rápidos F5-F8, J, Retroceso, RNF-01 y R
   await expect(modal).toHaveCount(0)
 
   // RNF-16: F5/F7 dentro del modal no recargaron la ventana ni perdieron la ruta.
-  expect(page.url()).toContain('127.0.0.1:7171')
+  expect(page.url()).toContain(ORIGEN)
 })
 
 // CP-29 + @PC-1 HU-07 + RF-71 + RN-22: fiado puro, Alt+W baja saldo y suma efectivo esperado,
@@ -805,7 +805,7 @@ test('cobroManualYMixto_HU16_CP39: transferencia, mixto efectivo+QR, arqueo por 
   page.on('pageerror', (e) => erroresConsola.push(String(e)))
   page.on('request', (r) => {
     const u = r.url()
-    if (!u.startsWith(ORIGEN + '/') && !u.startsWith('ws://127.0.0.1:7171/') && !u.startsWith('data:')) ajenas.push(u)
+    if (!u.startsWith(ORIGEN + '/') && !u.startsWith(ORIGEN_WS + '/') && !u.startsWith('data:')) ajenas.push(u)
   })
 
   await prepararCajaCobro(page)

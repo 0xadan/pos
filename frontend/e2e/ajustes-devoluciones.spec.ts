@@ -48,7 +48,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
   MS_HUMANO,
-  ORIGEN,
+  ORIGEN, ORIGEN_WS,
   PIN_E2E,
   TXT_CONECTADO,
   abrirEmparejada,
@@ -452,7 +452,7 @@ test('lector RN-15 y RNF-03: los 4 modales nuevos ignoran lecturas con sonido de
   const ajenas: string[] = []
   page.on('request', (r) => {
     const u = r.url()
-    if (!u.startsWith(ORIGEN + '/') && !u.startsWith('ws://127.0.0.1:7171/') && !u.startsWith('data:')) ajenas.push(u)
+    if (!u.startsWith(ORIGEN + '/') && !u.startsWith(ORIGEN_WS + '/') && !u.startsWith('data:')) ajenas.push(u)
   })
 
   await prepararCaja(page)

@@ -25,12 +25,19 @@ limpiar() {
 trap limpiar EXIT
 trap 'exit 0' INT TERM
 
-cd "$raiz/frontend"
-pnpm run --silent build >/dev/null
-./scripts/copiar-interfaz.sh
+# POS_E2E_BINARIO: binario e2e ya compilado (lo arma e2e/paralelo.sh una sola
+# vez para todas las partes). Sin ella, se compila acá.
+binario="${POS_E2E_BINARIO:-}"
+if [[ -z "$binario" ]]; then
+  cd "$raiz/frontend"
+  pnpm run --silent build >/dev/null
+  ./scripts/copiar-interfaz.sh
 
+  cd "$raiz/backend"
+  binario="$tmp/pos-server-e2e"
+  CGO_ENABLED=0 go build -tags e2e -o "$binario" ./cmd/server
+fi
 cd "$raiz/backend"
-CGO_ENABLED=0 go build -tags e2e -o "$tmp/pos-server-e2e" ./cmd/server
 
 # e2e-semilla exige que el último segmento de POS_DIR_DATOS empiece con pos-e2e.
 mkdir -p -m 0700 "$tmp/pos-e2e-datos/secretos"
@@ -46,7 +53,7 @@ grep -q '"redondeo_precio_multiplo_centavos": *0\b' "$tmp/config/features.json"
 sed -i 's/"transferencia_ventana": *{[^}]*}/"transferencia_ventana": { "antes_min": 0, "despues_min": 1 }/' "$tmp/config/features.json"
 grep -q '"despues_min": 1 }' "$tmp/config/features.json"
 export POS_DIR_CONFIG="$tmp/config"
-export POS_DIRECCION="127.0.0.1:7171"
+export POS_DIRECCION="127.0.0.1:${POS_E2E_PUERTO:-7171}"
 export POS_LOG_FORMATO=texto
 export POS_LOG_NIVEL=warn
 export POS_LLM=falso
@@ -56,9 +63,9 @@ export POS_MP=falso
 export POS_ARCA=falso
 export POS_E2E_PIN="${POS_E2E_PIN:-7391}"
 
-"$tmp/pos-server-e2e" e2e-semilla >/dev/null
+"$binario" e2e-semilla >/dev/null
 unset POS_E2E_PIN
 
-"$tmp/pos-server-e2e" &
+"$binario" &
 pid=$!
 wait "$pid"

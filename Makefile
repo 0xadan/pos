@@ -72,9 +72,21 @@ test: verificar-deps ## Pruebas unitarias y de integración (Go + Vitest + medir
 	bash scripts/interfaz/medir-ram_test.sh
 	bash scripts/mint/instalacion_test.sh
 
-test-e2e: verificar-deps ## Playwright contra el backend con -tags e2e (datos temporales, 127.0.0.1:7171) + e2e-semilla
+# Partes en paralelo de make test-e2e (cada una con su backend y su puerto).
+# En CI va de a una. SPEC corre solo esas specs, en un proceso:
+#   make test-e2e SPEC="e2e/caja-cobro.spec.ts e2e/cobro-qr.spec.ts"
+E2E_PARTES ?= $(if $(CI),1,3)
+SPEC ?=
+
+test-e2e: verificar-deps ## Playwright contra el backend con -tags e2e (datos temporales, 127.0.0.1:7171+) + e2e-semilla; E2E_PARTES=N partes en paralelo, SPEC=archivos para correr solo esas specs
 	cd $(BACKEND) && go test -tags e2e -run E2ESemilla ./cmd/server
+ifneq ($(strip $(SPEC)),)
+	cd $(FRONTEND) && pnpm exec playwright test $(SPEC)
+else ifeq ($(E2E_PARTES),1)
 	cd $(FRONTEND) && pnpm exec playwright test
+else
+	cd $(FRONTEND) && bash e2e/paralelo.sh $(E2E_PARTES)
+endif
 
 lint: verificar-deps ## go vet, staticcheck, gofmt, compilación sin CGO, eslint y svelte-check
 	cd $(BACKEND) && go vet ./...

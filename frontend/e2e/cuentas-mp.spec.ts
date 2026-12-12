@@ -19,7 +19,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
   MS_HUMANO,
-  ORIGEN,
+  ORIGEN, ORIGEN_WS,
   PIN_E2E,
   TXT_CONECTADO,
   abrirEmparejada,
@@ -90,7 +90,7 @@ test('mercado pago: conectar, elegir caja, verificar, reemplazar y quitar', asyn
   test.setTimeout(60_000)
   const ajenas: string[] = []
   page.on('request', (r) => {
-    if (!r.url().startsWith(ORIGEN + '/') && !r.url().startsWith('data:') && !r.url().startsWith('ws://127.0.0.1:7171/')) {
+    if (!r.url().startsWith(ORIGEN + '/') && !r.url().startsWith('data:') && !r.url().startsWith(ORIGEN_WS + '/')) {
       ajenas.push(r.url())
     }
   })

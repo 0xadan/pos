@@ -23,7 +23,7 @@ import { expect, test, type Page, type WebSocketRoute } from '@playwright/test'
 import {
   EAN_COCA,
   MS_HUMANO,
-  ORIGEN,
+  ORIGEN, ORIGEN_WS,
   TXT_CONECTADO,
   abrirEmparejada,
   asegurarCocaCola,
@@ -115,7 +115,7 @@ test('impresora: CP-04 @PC-1 HU-04 efectivo con Enter abre el cajón sin imprimi
   const ajenas: string[] = []
   page.on('request', (r) => {
     const u = r.url()
-    if (!u.startsWith(ORIGEN + '/') && !u.startsWith('ws://127.0.0.1:7171/') && !u.startsWith('data:')) ajenas.push(u)
+    if (!u.startsWith(ORIGEN + '/') && !u.startsWith(ORIGEN_WS + '/') && !u.startsWith('data:')) ajenas.push(u)
   })
   await prepararCaja(page)
   const antes = await impresoraQuieta(page)
