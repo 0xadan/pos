@@ -19,7 +19,7 @@ const columnasCobroRecibido = `cr.id, cr.cuenta_cobro_id, cc.nombre, cr.id_exter
 	f.estado, f.numero, f.id, f.monto_centavos`
 
 // joinFacturaCobro une la factura vigente (o, si no, la última) de cada cobro con una sola búsqueda por el índice
-// comprobante_fiscal_cobro (0031).
+// comprobante_fiscal_cobro (0032).
 const joinFacturaCobro = `LEFT JOIN comprobante_fiscal f ON f.id = (SELECT f2.id FROM comprobante_fiscal f2
 		WHERE f2.cobro_recibido_id = cr.id AND f2.tipo_cbte = 11 ORDER BY (f2.estado = 'Descartado'), f2.id DESC LIMIT 1)`
 

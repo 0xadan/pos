@@ -77,7 +77,7 @@ Las NC (tipo 13) recorren la misma tabla: `PendienteCAE → FacturadaCAE | Recha
 | `ARevisar` | el Dueño lo resuelve | `AFacturar` o `NoEsVenta` |
 | `NoEsVenta` | el Dueño lo reabre | `ARevisar` |
 
-Con `pago_id` no nulo (ADR 0035), un cobro **no** pasa a `AFacturar` (ni automática ni a mano): lo rechaza la transición de T-PC3-11. `NoEsVenta` sí se permite.
+`AFacturar` es **final** (ADR 0047): no hay transición de salida. La transición a `AFacturar` ocurre en la misma transacción que crea el comprobante tipo 11, nunca al encolar. Un cobro con `pago_id` no nulo (ADR 0035) no pasa a `AFacturar` ni a mano ni automático; un cobro ya en `AFacturar` sin `pago_id` sí puede vincularse a una venta, y conserva su estado (ADR 0047). `NoEsVenta` sí se permite desde `Recibido` y `ARevisar`.
 
 Esta tabla resume lo principal: antes de tocar estos estados, leé el diagrama completo de 7.4 (la facturación automática llega en T-PC3-11).
 
