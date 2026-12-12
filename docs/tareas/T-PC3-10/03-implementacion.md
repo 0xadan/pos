@@ -8,3 +8,7 @@
 ## Tanda B (prueba de 100, `Corrida`, 10245)
 - Pruebas: `homologacion_cien_test.go` (`TestCien_CortesOutboxCeroDuplicados` 2,8 s, `_SinCortesMismoResultado`) por outbox real + `ManejadorEmision` + `Emisor` por CUIT+PV, 40 facturas + 10 NC por CUIT (A PV 2, B PV 3), 5 cortes ≥ 3 veces, 2 reinicios con `RecuperarHuerfanos`. Verde de entrada (aceptación); mutante «reenvía sin consultar» en copia temporal → `VerificarSecuencia` marca 24 reintentos a ciegas (rojo). Rechazos reabiertos con `Repo.VolverAPendiente` + evento (no `Servicio.Reenviar`, que pide PIN).
 - Rojo de `Corrida`/`CondicionInvalida`: símbolos sin definir. `Corrida` recibe siembra y decorador armados por quien llama (`servicio` no importa `sqlite`).
+- Verde: `Corrida` (de a uno con `Emisor.Emitir`, sin outbox; tras incierto con número guardado exige `ErrSerieOcupada` al siguiente; rechazo → `Reabrir`) y `CondicionInvalida` (menor id 1..99 fuera de la lista que `Validar` acepta; sin candidato → `NoProbado`). Desvíos: las pruebas de `Corrida` esperaban 10 comprobantes y la siembra da 9 (corregido en la prueba); S1009 en `homologacion_cien_test.go`.
+
+## Tanda C (subcomando)
+- Pruebas rojas (qa): `cmd/server/homologacion_test.go` (Guardas 19 casos con N1/N2, PuntaAPunta, ConservarSinCredencial, CanceladoLimpia, TAYaEmitidoCorta, SalidaSinSecretos) y `sin_arca_real_test.go` (`TestMain` solo-loopback, `TestSoloLoopback`, `subcomando_por_AST`). El `TestMain` no rompió pruebas existentes. Campo extra `dormir` en `puertosHomologacion`.

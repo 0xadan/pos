@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"pos/backend/internal/fiscal/adaptadores/cortes"
 	"pos/backend/internal/fiscal/dominio"
@@ -329,4 +330,187 @@ func VerificarSecuencia(reg []cortes.Llamada) []string {
 func esRechazo(err error) bool {
 	var r *dominio.RechazoARCA
 	return errors.As(err, &r)
+}
+
+// OpcionesCorrida son los datos de una corrida de homologación (T-PC3-10). Servicio no importa sqlite: la siembra, los
+// CUITs, las series, el decorador de cortes y la semilla los arma el llamador.
+type OpcionesCorrida struct {
+	Base        *db.Base
+	Emisor      *Emisor                                   // el real, sobre el cliente con cortes
+	Cliente     *ClienteWSFE                              // la verdad de ARCA (sin cortes), para VerificarSeries
+	Registro    func() []cortes.Llamada                   // del decorador
+	Esperados   []Esperado                                // la siembra (facturas de cada serie antes que sus NC)
+	Inicio      map[dominio.Serie]int64                   // último autorizado de cada serie antes de la corrida
+	Reabrir     func(ctx context.Context, id int64) error // RechazadaARCA -> PendienteCAE (RN-19)
+	MaxIntentos int                                       // por comprobante; superado = error de Corrida
+	Pausa       time.Duration                             // entre reintentos tras un incierto
+	Dormir      func(ctx context.Context, d time.Duration) error
+}
+
+// InformeCorrida suma al informe de series la secuencia de llamadas y los contadores de la corrida.
+type InformeCorrida struct {
+	Informe
+	Secuencia                                               []string
+	Emitidos, Intentos, Inciertos, SerieOcupada, Reabiertos int
+}
+
+// OK dice si la corrida salió sin fallas de series ni de secuencia.
+func (i InformeCorrida) OK() bool { return i.Informe.OK() && len(i.Secuencia) == 0 }
+
+func dormirReal(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
+}
+
+// numeroGuardado dice si el comprobante tiene número reservado (hay un número en vuelo en su serie).
+func numeroGuardado(ctx context.Context, b *db.Base, id int64) (bool, error) {
+	var n sql.NullInt64
+	err := b.EnLectura(ctx, func(q db.Ejecutor) error {
+		return q.QueryRowContext(ctx, `SELECT numero FROM comprobante_fiscal WHERE id = ?`, id).Scan(&n)
+	})
+	return err == nil && n.Valid && n.Int64 > 0, err
+}
+
+// Corrida emite de a uno los esperados con el Emisor real (número guardado antes, consultar antes de reintentar, RN-10)
+// y verifica el resultado. Tras un incierto reintenta el mismo comprobante después de la pausa y, antes de resolverlo,
+// exige que el siguiente de su serie reciba ErrSerieOcupada (ADR 0039). No usa el outbox.
+func Corrida(ctx context.Context, o OpcionesCorrida) (InformeCorrida, error) {
+	var inf InformeCorrida
+	dormir := o.Dormir
+	if dormir == nil {
+		dormir = dormirReal
+	}
+	hechos := map[int64]bool{}
+	var fallas []string
+	for i, x := range o.Esperados {
+		if hechos[x.ComprobanteID] {
+			continue
+		}
+		for intento := 1; ; intento++ {
+			if err := ctx.Err(); err != nil {
+				return inf, err
+			}
+			inf.Intentos++
+			err := o.Emisor.Emitir(ctx, x.ComprobanteID)
+			var rech *dominio.RechazoARCA
+			if err == nil {
+				inf.Emitidos++
+				hechos[x.ComprobanteID] = true
+				break
+			}
+			if errors.Is(err, dominio.ErrSerieOcupada) {
+				return inf, fmt.Errorf("homologación: comprobante %d: %w", x.ComprobanteID, err)
+			}
+			if intento >= o.MaxIntentos {
+				return inf, fmt.Errorf("homologación: comprobante %d sin resolver tras %d intentos: %w", x.ComprobanteID, intento, err)
+			}
+			if errors.As(err, &rech) {
+				if o.Reabrir == nil {
+					return inf, fmt.Errorf("homologación: comprobante %d rechazado y sin forma de reabrirlo: %w", x.ComprobanteID, err)
+				}
+				if err := o.Reabrir(ctx, x.ComprobanteID); err != nil {
+					return inf, fmt.Errorf("homologación: reabrir %d: %w", x.ComprobanteID, err)
+				}
+				inf.Reabiertos++
+				continue
+			}
+			inf.Inciertos++
+			enVuelo, errN := numeroGuardado(ctx, o.Base, x.ComprobanteID)
+			if errN != nil {
+				return inf, fmt.Errorf("homologación: leer el comprobante %d: %w", x.ComprobanteID, errN)
+			}
+			if enVuelo {
+				for _, sig := range o.Esperados[i+1:] {
+					if serieDe(sig) != serieDe(x) || hechos[sig.ComprobanteID] {
+						continue
+					}
+					errS := o.Emisor.Emitir(ctx, sig.ComprobanteID)
+					switch {
+					case errors.Is(errS, dominio.ErrSerieOcupada):
+						inf.SerieOcupada++
+					case errS == nil:
+						hechos[sig.ComprobanteID] = true
+						fallas = append(fallas, fmt.Sprintf("serie %s/%d tipo %d: se emitió el comprobante %d con el %d sin resolver (quería ErrSerieOcupada)",
+							x.CUIT, x.PV, x.Tipo, sig.ComprobanteID, x.ComprobanteID))
+					default:
+						fallas = append(fallas, fmt.Sprintf("serie %s/%d tipo %d: el siguiente (%d) dio %v y no ErrSerieOcupada",
+							x.CUIT, x.PV, x.Tipo, sig.ComprobanteID, errS))
+					}
+					break
+				}
+			}
+			if err := dormir(ctx, o.Pausa); err != nil {
+				return inf, err
+			}
+		}
+	}
+	ver, err := VerificarSeries(ctx, o.Base, o.Cliente, o.Esperados, o.Registro(), o.Inicio)
+	if err != nil {
+		return inf, err
+	}
+	inf.Informe = ver
+	inf.Fallas = append(inf.Fallas, fallas...)
+	inf.Secuencia = VerificarSecuencia(o.Registro())
+	return inf, nil
+}
+
+// OpcionesCondicion son los datos del paso de la condición IVA inválida (10245, CP-23).
+type OpcionesCondicion struct {
+	Emisor  *Emisor
+	Lista   []int                                                      // ids de FEParamGetCondicionIvaReceptor de la corrida
+	Sembrar func(ctx context.Context, condicion int) (Esperado, error) // deja una factura PendienteCAE con esa condición
+}
+
+// ResultadoCondicion es lo que pasó con el id inválido.
+type ResultadoCondicion struct {
+	Condicion                      int
+	ComprobanteID                  int64
+	NoProbado, Rechazado, Hallazgo bool
+	Texto                          string
+}
+
+// CondicionInvalida manda una sola factura con el menor id de condición IVA (1..99) que la validación local acepta y
+// que ARCA no lista. Se espera el rechazo 10245; si ARCA da CAE es un hallazgo para reabrir el ADR 0038. Nunca sin
+// CondicionIVAReceptorId.
+func CondicionInvalida(ctx context.Context, o OpcionesCondicion) (ResultadoCondicion, error) {
+	en := map[int]bool{}
+	for _, c := range o.Lista {
+		en[c] = true
+	}
+	muestra := dominio.SolicitudCAE{CbteTipo: 11, Concepto: 1, Nro: 1, DocTipo: 99, ImpTotalCentavos: 100}
+	cand := 0
+	for c := 1; c <= 99 && cand == 0; c++ {
+		muestra.CondicionIVAReceptorId = c
+		if !en[c] && muestra.Validar() == nil {
+			cand = c
+		}
+	}
+	if cand == 0 {
+		return ResultadoCondicion{NoProbado: true,
+			Texto: "10245: no probado (la lista de ARCA ya trae todos los ids de 1 a 99)"}, nil
+	}
+	x, err := o.Sembrar(ctx, cand)
+	if err != nil {
+		return ResultadoCondicion{}, fmt.Errorf("homologación: sembrar la condición %d: %w", cand, err)
+	}
+	r := ResultadoCondicion{Condicion: cand, ComprobanteID: x.ComprobanteID}
+	err = o.Emisor.Emitir(ctx, x.ComprobanteID)
+	var rech *dominio.RechazoARCA
+	switch {
+	case err == nil:
+		r.Hallazgo = true
+		r.Texto = fmt.Sprintf("10245: ARCA autorizó la condición IVA %d que no lista; reabrir el ADR 0038", cand)
+	case errors.As(err, &rech):
+		r.Rechazado = true
+		r.Texto = fmt.Sprintf("10245: ARCA rechazó la condición IVA %d, como se esperaba", cand)
+	default:
+		return r, fmt.Errorf("homologación: emitir la condición %d: %w", cand, err)
+	}
+	return r, nil
 }

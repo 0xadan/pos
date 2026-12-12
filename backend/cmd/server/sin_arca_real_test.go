@@ -10,8 +10,13 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io/fs"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,6 +28,8 @@ import (
 
 // RF-09
 func TestSinARCAReal(t *testing.T) {
+	t.Run("subcomando_por_AST", subcomandoPorAST)
+
 	t.Run("las ayudas de cmd/server usan el WSAA falso", func(t *testing.T) {
 		if got := entorno(nil)("POS_ARCA"); got != "falso" {
 			t.Fatalf("entorno(nil)(POS_ARCA) = %q; quiero falso", got)
@@ -120,4 +127,74 @@ func TestSinARCAReal(t *testing.T) {
 			t.Errorf("GET /api/fiscal/cuits = %s; quiero entorno falso y la lista de CUITs (aunque esté vacía)", b)
 		}
 	})
+}
+
+// transporteSoloLoopback deja pasar solo 127.0.0.1, ::1 y localhost (T-PC3-10, ADR 0049): ninguna prueba de
+// cmd/server llega a un host externo (ARCA, Mercado Pago, Open Food Facts) por http.DefaultTransport.
+type transporteSoloLoopback struct{ base http.RoundTripper }
+
+func (t transporteSoloLoopback) RoundTrip(r *http.Request) (*http.Response, error) {
+	switch r.URL.Hostname() {
+	case "127.0.0.1", "::1", "localhost":
+		return t.base.RoundTrip(r)
+	}
+	return nil, fmt.Errorf("cmd/server: prueba con host externo %q: solo loopback", r.URL.Host)
+}
+
+func TestMain(m *testing.M) {
+	http.DefaultTransport = transporteSoloLoopback{base: http.DefaultTransport}
+	os.Exit(m.Run())
+}
+
+// RF-09 ADR 0049 "las pruebas de cmd/server no salen a internet"
+func TestSoloLoopback(t *testing.T) {
+	t.Run("rechaza un host externo", func(t *testing.T) {
+		_, err := http.Get("http://203.0.113.1/") // TEST-NET-3: nunca se llega a conectar
+		if err == nil || !strings.Contains(err.Error(), "solo loopback") {
+			t.Fatalf("error = %v; quiero el rechazo «solo loopback»", err)
+		}
+	})
+	t.Run("deja pasar 127.0.0.1", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) }))
+		defer srv.Close()
+		resp, err := http.Get(srv.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+	})
+}
+
+// RF-09 ADR 0049 "homologacion.go no arma clientes reales de ARCA"
+func subcomandoPorAST(t *testing.T) {
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "homologacion.go", nil, 0)
+	if err != nil {
+		t.Fatalf("homologacion.go: %v", err)
+	}
+	for _, im := range f.Imports {
+		ruta := strings.Trim(im.Path.Value, `"`)
+		if strings.HasSuffix(ruta, "/wsaa") || strings.HasSuffix(ruta, "/wsfe") {
+			t.Errorf("homologacion.go importa %s: los clientes reales los pasa main.go", ruta)
+		}
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		if c, ok := n.(*ast.CallExpr); ok {
+			if id, ok := c.Fun.(*ast.Ident); ok && (id.Name == "wsaaDe" || id.Name == "wsfeDe") {
+				t.Errorf("homologacion.go llama a %s", id.Name)
+			}
+		}
+		return true
+	})
+	// Las llamadas a wsaaDe/wsfeDe solo viven en main.go y arca.go.
+	archivos, _ := filepath.Glob("*.go")
+	for _, a := range archivos {
+		if strings.HasSuffix(a, "_test.go") || a == "main.go" || a == "arca.go" {
+			continue
+		}
+		b, _ := os.ReadFile(a)
+		if strings.Contains(string(b), "wsaaDe(") || strings.Contains(string(b), "wsfeDe(") {
+			t.Errorf("%s llama a wsaaDe/wsfeDe; solo main.go y arca.go", a)
+		}
+	}
 }

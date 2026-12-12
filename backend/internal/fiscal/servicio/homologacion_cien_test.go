@@ -262,7 +262,7 @@ func TestCien_CortesOutboxCeroDuplicados(t *testing.T) {
 	if !res.inf.OK() {
 		t.Fatalf("VerificarSeries con cortes: %v", res.inf.Fallas)
 	}
-	if res.secuencia != nil && len(res.secuencia) > 0 {
+	if len(res.secuencia) > 0 {
 		t.Fatalf("VerificarSecuencia (reintento a ciegas): %v", res.secuencia)
 	}
 	if res.noResueltos != 0 || res.incidentes != 0 {

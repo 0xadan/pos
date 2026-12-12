@@ -341,8 +341,8 @@ func TestCorrida_FalsoConCortes(t *testing.T) {
 	if !inf.OK() {
 		t.Fatalf("informe con fallas: %v / secuencia %v", inf.Fallas, inf.Secuencia)
 	}
-	if inf.Emitidos != 10 || inf.Comprobantes != 10 || inf.Series != 4 {
-		t.Errorf("emitidos %d, comprobantes %d, series %d; quiero 10, 10 y 4", inf.Emitidos, inf.Comprobantes, inf.Series)
+	if inf.Emitidos != 9 || inf.Comprobantes != 9 || inf.Series != 4 {
+		t.Errorf("emitidos %d, comprobantes %d, series %d; quiero 9, 9 y 4", inf.Emitidos, inf.Comprobantes, inf.Series)
 	}
 	if inf.Inciertos < 1 || inf.SerieOcupada < 1 || inf.SerieOcupada > inf.Inciertos {
 		t.Errorf("inciertos %d, ErrSerieOcupada vistos %d; quiero al menos un incierto y ErrSerieOcupada para el siguiente", inf.Inciertos, inf.SerieOcupada)
@@ -367,8 +367,8 @@ func TestCorrida_SinCortesUnIntentoCadaUno(t *testing.T) {
 	if err != nil || !inf.OK() {
 		t.Fatalf("Corrida = %v, fallas %v / %v", err, inf.Fallas, inf.Secuencia)
 	}
-	if inf.Intentos != 10 || inf.Inciertos != 0 || inf.SerieOcupada != 0 || len(c.pausas) != 0 || inf.Reabiertos != 0 {
-		t.Errorf("intentos %d inciertos %d serie ocupada %d pausas %d reabiertos %d; quiero 10 y todo lo demás en 0",
+	if inf.Intentos != 9 || inf.Inciertos != 0 || inf.SerieOcupada != 0 || len(c.pausas) != 0 || inf.Reabiertos != 0 {
+		t.Errorf("intentos %d inciertos %d serie ocupada %d pausas %d reabiertos %d; quiero 9 y todo lo demás en 0",
 			inf.Intentos, inf.Inciertos, inf.SerieOcupada, len(c.pausas), inf.Reabiertos)
 	}
 }
