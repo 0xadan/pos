@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F1 — análisis |
-| Próximo paso | analista-requisitos escribe 01-analisis.md |
+| Fase actual | F2 — esperando aprobación (Parada 1, vuelta 1) |
+| Próximo paso | Consultar Dueño delegado + abogado del diablo sobre 02-plan.md; aplicar CAMBIOS si los hay |
 | Plan aprobado | no |
 | Commit base | 0f4edc8 |
 | Etapa | PC-3 |
@@ -20,3 +20,4 @@
 | Fecha | Herramienta / agente | Fase | Nota |
 | :--- | :--- | :--- | :--- |
 | 2026-12-12 | Claude Code (autónomo) | F0 | 08:31. Rama `tarea/T-PC3-10` desde `main` 0f4edc8. Criterio PC-3 (sección 9): 100 comprobantes en homologación con cortes de red simulados y cero duplicados; luego una semana en producción. |
+| 2026-12-12 | Claude Code (autónomo) | F1–F2 | 01-analisis.md y 02-plan.md escritos (6 tandas: cortes, verificador, prueba de 100, Corrida, subcomando `pos-server homologacion`, docs). Riesgo alto. Parada 1 vuelta 1 lanzada. |
