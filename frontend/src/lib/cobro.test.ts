@@ -85,6 +85,7 @@ import {
   aplicarBilleteRapido,
   avisoRubro,
   cuentaPreseleccionada,
+  preseleccionarCuenta,
   exigeReceptor,
   validarDocumento,
   calcularVueltoEfectivo,
@@ -769,5 +770,50 @@ describe('validarDocumento (RN-11)', () => {
     expect(validarDocumento(80, '20123456785').valido).toBe(false)
     expect(validarDocumento(80, '2012345678').valido).toBe(false)
     expect(validarDocumento(86, '201234567860').valido).toBe(false)
+  })
+})
+
+// T-PC3-09 CP-09 CP-28 RF-11 RN-16 @PC-3 HU-08: preselección por CUIT sugerido (nunca cambia de CUIT solo).
+//
+// Export esperado de lib/cobro.ts:
+//   preseleccionarCuenta(
+//     ofrecidas: ReadonlyArray<{ id: number; integrada: boolean }>,   // ya filtradas por medio y libres, en el orden actual
+//     aptitud: ReadonlyArray<AptitudCuenta & { cuit: string }>,       // AptitudCuenta suma `cuit`
+//     cuitSugerido: string | null,
+//     elegida: number | null,                                         // lo elegido a mano por el cajero
+//   ): number | null
+describe('preseleccionarCuenta (CP-09, CP-28, RN-16)', () => {
+  const A = '20300000011'
+  const B = '27300000024'
+  const apt = [
+    { id: 1, apta: true, faltantes: [], cuit: A },
+    { id: 2, apta: true, faltantes: [], cuit: B },
+    { id: 3, apta: true, faltantes: [], cuit: B },
+    { id: 4, apta: false, faltantes: [7], cuit: B },
+  ]
+  it('CP-09: apta del sugerido con la integrada primero', () => {
+    const of = [{ id: 1, integrada: true }, { id: 2, integrada: false }, { id: 3, integrada: true }]
+    expect(preseleccionarCuenta(of, apt, B, null)).toBe(3)
+  })
+  it('CP-09: sin integrada entre las del sugerido, la primera del sugerido (aunque otro CUIT tenga integrada)', () => {
+    const of = [{ id: 1, integrada: true }, { id: 2, integrada: false }]
+    expect(preseleccionarCuenta(of, apt, B, null)).toBe(2)
+  })
+  it('CP-09: si el sugerido no tiene cuenta ofrecida, cae al resto de las aptas con la integrada primero', () => {
+    const of = [{ id: 2, integrada: false }, { id: 1, integrada: true }]
+    expect(preseleccionarCuenta(of, apt, '23000000000', null)).toBe(1)
+  })
+  it('no pisa lo elegido por el cajero', () => {
+    const of = [{ id: 1, integrada: true }, { id: 2, integrada: false }]
+    expect(preseleccionarCuenta(of, apt, B, 1)).toBe(1)
+  })
+  it('CP-28: nunca preselecciona una no apta, ni siquiera del sugerido', () => {
+    expect(preseleccionarCuenta([{ id: 4, integrada: true }], apt, B, null)).toBeNull()
+    expect(preseleccionarCuenta([{ id: 4, integrada: true }, { id: 1, integrada: false }], apt, B, null)).toBe(1)
+  })
+  it('sin sugerido: orden actual (integrada apta primero, si no la primera apta)', () => {
+    expect(preseleccionarCuenta([{ id: 1, integrada: false }, { id: 3, integrada: true }], apt, null, null)).toBe(3)
+    expect(preseleccionarCuenta([{ id: 4, integrada: false }, { id: 2, integrada: false }], apt, null, null)).toBe(2)
+    expect(preseleccionarCuenta([], apt, null, null)).toBeNull()
   })
 })
