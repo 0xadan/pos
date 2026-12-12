@@ -225,7 +225,7 @@ test('cobrosFacturacion_NoEsVenta_y_NC: marcar, volver a revisar y nota de créd
     await confirmarPin(page, PIN_MALO)
     // Esc se ignora mientras se envía: esperar a que vuelva el error (el campo se vacía).
     const dialogoPin = page.getByRole('dialog', { name: 'PIN del Dueño' })
-    await expect(dialogoPin.getByRole('alert')).not.toContainText('Se emite la nota de crédito')
+    await expect(dialogoPin.getByRole('alert')).not.toContainText(/nota de crédito/i)
     await page.keyboard.press('Escape')
     await expect(dialogoPin).toHaveCount(0)
     await expect(cvu.getByTestId('cobro-factura-estado')).toHaveText(/Factura C N° \d+$/)
