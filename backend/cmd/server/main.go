@@ -312,7 +312,11 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		ConPoint(pointDe(cfg.MP)).
 		ConVentanaVinculo(pagosdominio.VentanaVinculo{Antes: configQR(features).Ventana.Antes, Despues: configQR(features).Ventana.Despues}).
 		ConAvisadorCobros(difusor).ConControlLimiteMP(limiteMP).
-		ConConfigCobrosRecibidos(func() pagosdominio.ConfigCobrosRecibidos { return *cobrosVigentes.Load() })
+		ConConfigCobrosRecibidos(func() pagosdominio.ConfigCobrosRecibidos { return *cobrosVigentes.Load() }).
+		// Facturación de cobros recibidos (T-PC3-11, ADR 0047): el evento va por el outbox; el tope de RN-09 se congela al publicar.
+		ConFacturacionCobros(cola, func(context.Context, db.Ejecutor) (dinero.Centavos, error) {
+			return dinero.Centavos(features.ArcaTopeConsumidorFinalCentavos), nil
+		})
 	logger.Info("Mercado Pago", "modo", cfg.MP)
 	logger.Info("terminal tarjeta", "modo", cfg.Terminal)
 

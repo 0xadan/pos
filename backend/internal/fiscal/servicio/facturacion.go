@@ -25,6 +25,8 @@ const (
 	EventoVentaFacturacionPedida = "VentaFacturacionPedida"
 	// EventoCobroCCFacturacionPedida: {pago_id}; lo publica contabilidad en Alt+W digital.
 	EventoCobroCCFacturacionPedida = "CobroCCFacturacionPedida"
+	// EventoCobroRecibidoFacturacionPedida: {cobro_recibido_id, manual, tope_centavos}; lo publica pagos (poller o «Facturar»), ADR 0047.
+	EventoCobroRecibidoFacturacionPedida = "CobroRecibidoFacturacionPedida"
 )
 
 // EsperaPuntoVentaFaltante es lo que espera el evento mientras a un CUIT le falta el punto de venta (dec. 6).
@@ -53,10 +55,11 @@ func NuevoManejadorFacturacion(b *db.Base, pol dominio.PoliticaFacturacion, pub 
 	return &ManejadorFacturacion{base: b, pol: pol, pub: pub, reloj: r}
 }
 
-// Registrar suma los dos eventos al outbox, sin tope de intentos.
+// Registrar suma los tres eventos al outbox, sin tope de intentos.
 func (m *ManejadorFacturacion) Registrar(o *outbox.Outbox) {
 	o.Registrar(EventoVentaFacturacionPedida, m, outbox.Politica{MaxIntentos: outbox.SinTope})
 	o.Registrar(EventoCobroCCFacturacionPedida, m, outbox.Politica{MaxIntentos: outbox.SinTope})
+	o.Registrar(EventoCobroRecibidoFacturacionPedida, m, outbox.Politica{MaxIntentos: outbox.SinTope})
 }
 
 // plan es lo que falta crear y si algún CUIT espera su punto de venta.
@@ -92,6 +95,8 @@ func (m *ManejadorFacturacion) Manejar(ctx context.Context, ev outbox.Evento) (o
 		calcular = func(ctx context.Context, q db.Ejecutor, pol dominio.PoliticaFacturacion) (plan, error) {
 			return m.planVenta(ctx, q, pol, p.VentaID, p.FacturarManual, p.CuitFactura, p.TopeCentavos)
 		}
+	case EventoCobroRecibidoFacturacionPedida:
+		return m.manejarCobroRecibido(ctx, ev)
 	case EventoCobroCCFacturacionPedida:
 		var p struct {
 			PagoID       int64  `json:"pago_id"`
@@ -273,7 +278,9 @@ func (m *ManejadorFacturacion) armar(ctx context.Context, q db.Ejecutor, pedidos
 func yaTieneComprobante(ctx context.Context, q db.Ejecutor, c dominio.ComprobanteAPedir) (bool, error) {
 	var n int
 	var err error
-	if c.PagoID != 0 {
+	if c.CobroRecibidoID != 0 {
+		err = q.QueryRowContext(ctx, `SELECT count(*) FROM comprobante_fiscal WHERE cobro_recibido_id = ? AND tipo_cbte = 11`, c.CobroRecibidoID).Scan(&n)
+	} else if c.PagoID != 0 {
 		err = q.QueryRowContext(ctx, `SELECT count(*) FROM comprobante_fiscal WHERE pago_id = ? AND tipo_cbte = 11`, c.PagoID).Scan(&n)
 	} else {
 		err = q.QueryRowContext(ctx, `SELECT count(*) FROM comprobante_fiscal
@@ -286,7 +293,10 @@ func yaTieneComprobante(ctx context.Context, q db.Ejecutor, c dominio.Comprobant
 }
 
 func (m *ManejadorFacturacion) insertar(ctx context.Context, tx db.Ejecutor, c pedidoConPV) (int64, error) {
-	var venta, pago any
+	var venta, pago, cobro any
+	if c.CobroRecibidoID != 0 {
+		cobro = c.CobroRecibidoID
+	}
 	if c.VentaID != 0 {
 		venta = c.VentaID
 	}
@@ -294,10 +304,10 @@ func (m *ManejadorFacturacion) insertar(ctx context.Context, tx db.Ejecutor, c p
 		pago = c.PagoID
 	}
 	f := db.Fecha(m.reloj.Ahora())
-	r, err := tx.ExecContext(ctx, `INSERT INTO comprobante_fiscal (venta_id, pago_id, cuit, punto_venta, tipo_cbte, doc_tipo, doc_nro,
+	r, err := tx.ExecContext(ctx, `INSERT INTO comprobante_fiscal (venta_id, pago_id, cobro_recibido_id, cuit, punto_venta, tipo_cbte, doc_tipo, doc_nro,
 			condicion_iva_receptor, monto_centavos, estado, intentos, created_at, updated_at)
-		VALUES (?, ?, ?, ?, 11, ?, ?, ?, ?, 'PendienteCAE', 0, ?, ?)`,
-		venta, pago, c.CUIT, c.PuntoVenta, c.Receptor.DocTipo, c.Receptor.DocNro, c.Receptor.CondicionIVA,
+		VALUES (?, ?, ?, ?, ?, 11, ?, ?, ?, ?, 'PendienteCAE', 0, ?, ?)`,
+		venta, pago, cobro, c.CUIT, c.PuntoVenta, c.Receptor.DocTipo, c.Receptor.DocNro, c.Receptor.CondicionIVA,
 		int64(c.MontoCentavos), f, f)
 	if err != nil {
 		return 0, fmt.Errorf("fiscal: crear el comprobante: %w", err)

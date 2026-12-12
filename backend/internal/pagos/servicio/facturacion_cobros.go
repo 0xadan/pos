@@ -1,0 +1,288 @@
+package servicio
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"pos/backend/internal/pagos/dominio"
+	"pos/backend/internal/shared/auditoria"
+	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/registro"
+	"pos/backend/internal/shared/sesion"
+)
+
+// Acciones de auditoría de la facturación de cobros recibidos (RN-21, ADR 0047).
+const (
+	AccionFacturacionCobrosCambiada = "FACTURACION_COBROS_CAMBIADA"
+	AccionCobroFacturadoManual      = "COBRO_FACTURADO_MANUAL"
+	AccionCobroNoEsVenta            = "COBRO_NO_ES_VENTA"
+
+	// EventoCobroRecibidoFacturacionPedida lo consume el worker fiscal (ADR 0047).
+	EventoCobroRecibidoFacturacionPedida = "CobroRecibidoFacturacionPedida"
+
+	entidadCobroRecibido = "cobro_recibido"
+)
+
+// PublicadorEventos escribe un evento del outbox dentro de la transacción del llamador.
+type PublicadorEventos interface {
+	Publicar(ctx context.Context, tx db.Ejecutor, tipo string, payload any) (int64, error)
+}
+
+type eventoFacturacionCobro struct {
+	CobroRecibidoID int64  `json:"cobro_recibido_id"`
+	Manual          bool   `json:"manual"`
+	TopeCentavos    *int64 `json:"tope_centavos"`
+}
+
+// ConFacturacionCobros conecta el outbox y la lectura del tope de RN-09 (ADR 0047).
+func (s *Servicio) ConFacturacionCobros(pub PublicadorEventos, tope func(ctx context.Context, q db.Ejecutor) (dinero.Centavos, error)) *Servicio {
+	s.pubFacturacion = pub
+	s.topeFacturacion = tope
+	return s
+}
+
+// topeCongelado lee el tope vigente; ante cualquier falla devuelve nil y el worker falla cerrado.
+func (s *Servicio) topeCongelado(ctx context.Context, q db.Ejecutor) *int64 {
+	if s.topeFacturacion == nil {
+		return nil
+	}
+	t, err := s.topeFacturacion(ctx, q)
+	if err != nil || t < 0 {
+		return nil
+	}
+	v := int64(t)
+	return &v
+}
+
+func (s *Servicio) publicarFacturacionCobro(ctx context.Context, tx db.Ejecutor, cobroID int64, manual bool) error {
+	_, err := s.pubFacturacion.Publicar(ctx, tx, EventoCobroRecibidoFacturacionPedida, eventoFacturacionCobro{
+		CobroRecibidoID: cobroID, Manual: manual, TopeCentavos: s.topeCongelado(ctx, tx),
+	})
+	return err
+}
+
+func configFacturacion(c dominio.CuentaCobro) dominio.ConfigFacturacionCuenta {
+	cfg := dominio.ConfigFacturacionCuenta{Activo: c.FacturarAutomatico}
+	if c.FacturarDesde != nil {
+		cfg.Desde = *c.FacturarDesde
+	}
+	if c.RubroID != nil {
+		cfg.RubroID = *c.RubroID
+	}
+	return cfg
+}
+
+// rubroDeLaCuenta valida que la cuenta tenga rubro y que su CUIT lo habilite (RF-54).
+func (s *Servicio) rubroDeLaCuenta(ctx context.Context, q db.Ejecutor, c dominio.CuentaCobro) error {
+	if c.RubroID == nil {
+		return dominio.ErrCobroSinRubro
+	}
+	return s.rubroHabilitado(ctx, q, c.CUIT, *c.RubroID)
+}
+
+func (s *Servicio) rubroHabilitado(ctx context.Context, q db.Ejecutor, cuit string, rubroID int64) error {
+	hay, err := s.repo.RubroExiste(ctx, q, rubroID)
+	if err != nil {
+		return err
+	}
+	if !hay {
+		return dominio.DatosInvalidos("Ese rubro no existe.")
+	}
+	ok, err := s.repo.RubroHabilitado(ctx, q, cuit, rubroID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return dominio.ErrRubroNoHabilitado
+	}
+	return nil
+}
+
+// ConfigurarFacturacionCobros activa, pausa o reanuda la facturación automática de una cuenta MP (RF-81).
+// Pide PIN del Dueño y audita; sin cambios no pide PIN. Activar o reanudar fija facturar_desde = ahora (RN-23.2).
+func (s *Servicio) ConfigurarFacturacionCobros(ctx context.Context, id int64, activo bool, rubroID int64, pin registro.Secreto) (dominio.CuentaCobro, bool, error) {
+	if id <= 0 {
+		return dominio.CuentaCobro{}, false, dominio.ErrCuentaNoExiste
+	}
+	var actual dominio.CuentaCobro
+	if err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		var err error
+		if actual, err = s.cuentaConectada(ctx, q, id); err != nil {
+			return err
+		}
+		if activo && rubroID <= 0 {
+			return dominio.ErrCobroSinRubro
+		}
+		if rubroID > 0 {
+			return s.rubroHabilitado(ctx, q, actual.CUIT, rubroID)
+		}
+		return nil
+	}); err != nil {
+		return dominio.CuentaCobro{}, false, err
+	}
+	mismoRubro := rubroID <= 0 || (actual.RubroID != nil && *actual.RubroID == rubroID)
+	if actual.FacturarAutomatico == activo && mismoRubro {
+		return actual, true, nil
+	}
+
+	disp, operadorID, duenoID, err := s.verificarPIN(ctx, pin, "Ingresá el PIN del Dueño para cambiar la facturación automática.")
+	if err != nil {
+		return dominio.CuentaCobro{}, false, err
+	}
+	var mod dominio.CuentaCobro
+	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		if _, err := s.cuentaConectada(ctx, tx, id); err != nil {
+			return err
+		}
+		var desde *time.Time
+		if activo && !actual.FacturarAutomatico {
+			t := s.ahora()
+			desde = &t
+		}
+		var rub *int64
+		if rubroID > 0 {
+			rub = &rubroID
+		}
+		var err error
+		if mod, err = s.repo.ConfigurarFacturacionCuenta(ctx, tx, id, activo, desde, rub, s.ahora()); err != nil {
+			return err
+		}
+		entID := mod.ID
+		aut := duenoID
+		_, err = s.aud.Registrar(ctx, tx, auditoria.Entrada{
+			UsuarioID:     operadorID,
+			AutorizadoPor: &aut,
+			DispositivoID: disp.ID,
+			Accion:        AccionFacturacionCobrosCambiada,
+			Entidad:       entidadCuenta,
+			EntidadID:     &entID,
+			Detalle: map[string]any{
+				"cuenta_cobro_id": mod.ID,
+				"nombre":          mod.Nombre,
+				"activo":          mod.FacturarAutomatico,
+				"rubro_id":        mod.RubroID,
+				"facturar_desde":  mod.FacturarDesde,
+			},
+		})
+		return err
+	})
+	if err != nil {
+		return dominio.CuentaCobro{}, false, err
+	}
+	return mod, false, nil
+}
+
+// contextoAuditoria devuelve el dispositivo de la sesión y el usuario operador (Dueño en PC-3).
+func (s *Servicio) contextoAuditoria(ctx context.Context) (sesion.Dispositivo, int64, error) {
+	disp, ok := sesion.DispositivoDe(ctx)
+	if !ok {
+		return sesion.Dispositivo{}, 0, ErrSinDispositivo
+	}
+	var operadorID int64
+	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		var err error
+		operadorID, err = s.repo.DuenoConPIN(ctx, q)
+		return err
+	})
+	return disp, operadorID, err
+}
+
+func (s *Servicio) auditarCobro(ctx context.Context, tx db.Ejecutor, disp sesion.Dispositivo, operadorID int64, accion string, cobroID int64, detalle map[string]any) error {
+	id := cobroID
+	detalle["cobro_recibido_id"] = cobroID
+	_, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
+		UsuarioID: operadorID, DispositivoID: disp.ID, Accion: accion, Entidad: entidadCobroRecibido, EntidadID: &id, Detalle: detalle,
+	})
+	return err
+}
+
+var errCobroNoExiste = dominio.NoExiste("Ese cobro no existe.")
+
+// FacturarCobroAMano pide la Factura C de un cobro recibido (RF-81): sin PIN, audita; ignora pausa y
+// facturar_desde, no el vínculo con una venta ni el rubro. La emite el worker fiscal.
+func (s *Servicio) FacturarCobroAMano(ctx context.Context, cobroID int64) error {
+	if s.pubFacturacion == nil {
+		return errors.New("pagos: facturación de cobros sin configurar")
+	}
+	disp, operadorID, err := s.contextoAuditoria(ctx)
+	if err != nil {
+		return err
+	}
+	return s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		c, ok, err := s.repo.ObtenerCobroRecibido(ctx, tx, cobroID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return errCobroNoExiste
+		}
+		if c.PagoID != nil {
+			return dominio.ErrCobroVinculado
+		}
+		if c.Estado != dominio.CobroRecibidoRecibido && c.Estado != dominio.CobroRecibidoARevisar {
+			return dominio.ErrCobroEstado
+		}
+		cuenta, ok, err := s.repo.ObtenerCuenta(ctx, tx, c.CuentaCobroID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return dominio.ErrCuentaNoExiste
+		}
+		if err := s.rubroDeLaCuenta(ctx, tx, cuenta); err != nil {
+			return err
+		}
+		if err := s.publicarFacturacionCobro(ctx, tx, cobroID, true); err != nil {
+			return err
+		}
+		return s.auditarCobro(ctx, tx, disp, operadorID, AccionCobroFacturadoManual, cobroID, map[string]any{
+			"cuenta_cobro_id": c.CuentaCobroID, "monto_centavos": int64(c.Monto), "estado": string(c.Estado),
+		})
+	})
+}
+
+// MarcarNoEsVenta saca el cobro de la facturación (7.4). Sin PIN, audita.
+func (s *Servicio) MarcarNoEsVenta(ctx context.Context, cobroID int64) (dominio.CobroRecibido, error) {
+	return s.cambiarEstadoCobro(ctx, cobroID, dominio.EvCobroNoEsVenta, "no_es_venta")
+}
+
+// VolverARevisarCobro devuelve a ARevisar un cobro marcado «No es venta» (7.4). Sin PIN, audita.
+func (s *Servicio) VolverARevisarCobro(ctx context.Context, cobroID int64) (dominio.CobroRecibido, error) {
+	return s.cambiarEstadoCobro(ctx, cobroID, dominio.EvCobroVolverARevisar, "volver_a_revisar")
+}
+
+func (s *Servicio) cambiarEstadoCobro(ctx context.Context, cobroID int64, ev dominio.EventoCobroRecibido, accion string) (dominio.CobroRecibido, error) {
+	disp, operadorID, err := s.contextoAuditoria(ctx)
+	if err != nil {
+		return dominio.CobroRecibido{}, err
+	}
+	var out dominio.CobroRecibido
+	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		c, ok, err := s.repo.ObtenerCobroRecibido(ctx, tx, cobroID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return errCobroNoExiste
+		}
+		hacia, err := c.Estado.Aplicar(ev)
+		if err != nil {
+			return err
+		}
+		if cambio, err := s.repo.CambiarEstadoCobro(ctx, tx, cobroID, c.Estado, hacia); err != nil {
+			return err
+		} else if !cambio {
+			return dominio.ErrTransicionCobroRecibido
+		}
+		if err := s.auditarCobro(ctx, tx, disp, operadorID, AccionCobroNoEsVenta, cobroID, map[string]any{
+			"accion": accion, "desde": string(c.Estado), "hacia": string(hacia),
+		}); err != nil {
+			return err
+		}
+		out, _, err = s.repo.ObtenerCobroRecibido(ctx, tx, cobroID)
+		return err
+	})
+	return out, err
+}

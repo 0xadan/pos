@@ -32,7 +32,7 @@ var ErrSinDispositivo = errors.New("pagos: pedido sin dispositivo de sesión")
 
 // Acciones devuelve el catálogo de acciones de auditoría propias del módulo.
 func Acciones() []string {
-	return []string{auditoria.AccionConfiguracionCambiada}
+	return []string{auditoria.AccionConfiguracionCambiada, AccionFacturacionCobrosCambiada, AccionCobroFacturadoManual, AccionCobroNoEsVenta}
 }
 
 // VerificadorPIN valida el PIN del Dueño fuera de una transacción (RN-21).
@@ -85,6 +85,12 @@ type Repositorio interface {
 	GuardarConsultaCobros(ctx context.Context, tx db.Ejecutor, cuentaID int64, estado dominio.EstadoConsultaCobros, intentoEn time.Time) error
 	ListarEstadosConsultaCobros(ctx context.Context, q db.Ejecutor) ([]dominio.EstadoConsultaCuenta, error)
 	ConfigurarCobrosCuenta(ctx context.Context, tx db.Ejecutor, id int64, verCobros, sonidoCobros bool, ahora time.Time) (dominio.CuentaCobro, error)
+
+	ObtenerCobroRecibido(ctx context.Context, q db.Ejecutor, id int64) (dominio.CobroRecibido, bool, error)
+	CambiarEstadoCobro(ctx context.Context, tx db.Ejecutor, id int64, desde, hacia dominio.EstadoCobroRecibido) (bool, error)
+	ConfigurarFacturacionCuenta(ctx context.Context, tx db.Ejecutor, id int64, activo bool, desde *time.Time, rubroID *int64, ahora time.Time) (dominio.CuentaCobro, error)
+	RubroHabilitado(ctx context.Context, q db.Ejecutor, cuit string, rubroID int64) (bool, error)
+	RubroExiste(ctx context.Context, q db.Ejecutor, rubroID int64) (bool, error)
 }
 
 // Servicio orquesta los casos de uso de pagos.
@@ -107,6 +113,8 @@ type Servicio struct {
 	despertarCobros  chan struct{}
 	muPollCobros     sync.Mutex
 	ultimoPollCobros map[int64]time.Time
+	pubFacturacion   PublicadorEventos
+	topeFacturacion  func(ctx context.Context, q db.Ejecutor) (dinero.Centavos, error)
 }
 
 // Nuevo arma el servicio de pagos.

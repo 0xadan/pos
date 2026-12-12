@@ -47,6 +47,8 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("POST /api/fiscal/comprobantes/{id}/reenviar", m.reenviar)
 		mux.HandleFunc("POST /api/fiscal/comprobantes/{id}/descartar", m.descartar)
 		mux.HandleFunc("POST /api/fiscal/comprobantes/{id}/destrabar", m.destrabar)
+		// T-PC3-11: Nota de Crédito de un cobro recibido.
+		mux.HandleFunc("POST /api/fiscal/cobros-recibidos/{id}/nota-credito", m.notaCreditoCobro)
 	}
 }
 

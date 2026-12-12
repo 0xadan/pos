@@ -27,7 +27,7 @@ import (
 )
 
 const (
-	topeCobroFx  = 500_000
+	topeCobroFx  = 2_000_000 // $20.000: por encima de montoCobroFx (la prueba original lo dejaba en $5.000 y mandaba a ARevisar el cobro de $13.000)
 	montoCobroFx = 1_300_000
 )
 
@@ -279,7 +279,11 @@ func TestManual(t *testing.T) {
 	}
 	nada := f.cobro("TRANSFERENCIA_CVU", "NoEsVenta", 100_000, f.Reloj.Ahora().Add(-time.Hour))
 	ev := f.pedirCobro(nada, true, topeCobroFx)
-	f.exigirNoFactura(ev, nada, "NoEsVenta")
+	emisiones := len(f.emisiones()) // la de «otro» sigue pendiente: exigirNoFactura la contaría
+	f.procesar()
+	if est, _, _ := f.estadoEvento(ev); est != "PROCESADO" || f.nCbtes(nada) != 0 || len(f.emisiones()) != emisiones || f.estadoCobro(nada) != "NoEsVenta" {
+		t.Errorf("a mano sobre NoEsVenta: evento %s, %d comprobantes, estado %s; quiero PROCESADO, 0 y NoEsVenta", est, f.nCbtes(nada), f.estadoCobro(nada))
+	}
 }
 
 func TestManualRespetaTope(t *testing.T) {

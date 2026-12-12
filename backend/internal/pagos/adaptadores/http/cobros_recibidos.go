@@ -14,17 +14,55 @@ import (
 )
 
 type cobroRecibidoSalida struct {
-	ID                int64   `json:"id"`
-	CuentaCobroID     int64   `json:"cuenta_cobro_id"`
-	CuentaNombre      string  `json:"cuenta_nombre"`
-	OperacionID       string  `json:"operacion_id"`
-	MontoCentavos     int64   `json:"monto_centavos"`
-	FechaPago         string  `json:"fecha_pago"`
-	Tipo              string  `json:"tipo"`
-	Estado            string  `json:"estado"`
-	PagoID            *int64  `json:"pago_id"`
-	VentaNumeroTicket *int64  `json:"venta_numero_ticket"`
-	E2EFin            *string `json:"e2e_fin"`
+	ID                int64                   `json:"id"`
+	CuentaCobroID     int64                   `json:"cuenta_cobro_id"`
+	CuentaNombre      string                  `json:"cuenta_nombre"`
+	OperacionID       string                  `json:"operacion_id"`
+	MontoCentavos     int64                   `json:"monto_centavos"`
+	FechaPago         string                  `json:"fecha_pago"`
+	Tipo              string                  `json:"tipo"`
+	Estado            string                  `json:"estado"`
+	PagoID            *int64                  `json:"pago_id"`
+	VentaNumeroTicket *int64                  `json:"venta_numero_ticket"`
+	E2EFin            *string                 `json:"e2e_fin"`
+	Comprobante       *comprobanteCobroSalida `json:"comprobante"`
+	MotivoARevisar    *string                 `json:"motivo_a_revisar"`
+}
+
+type comprobanteCobroSalida struct {
+	Estado string `json:"estado"`
+	Numero *int64 `json:"numero"`
+}
+
+func salidaCobro(c dominio.CobroRecibido) cobroRecibidoSalida {
+	var e2e, motivo *string
+	if c.E2EFin != "" {
+		v := c.E2EFin
+		e2e = &v
+	}
+	if c.MotivoARevisar != "" {
+		v := string(c.MotivoARevisar)
+		motivo = &v
+	}
+	var cbte *comprobanteCobroSalida
+	if c.Comprobante != nil {
+		cbte = &comprobanteCobroSalida{Estado: c.Comprobante.Estado, Numero: c.Comprobante.Numero}
+	}
+	return cobroRecibidoSalida{
+		ID:                c.ID,
+		CuentaCobroID:     c.CuentaCobroID,
+		CuentaNombre:      c.CuentaNombre,
+		OperacionID:       c.OperacionID,
+		MontoCentavos:     int64(c.Monto),
+		FechaPago:         db.Fecha(c.FechaPago),
+		Tipo:              string(c.Tipo),
+		Estado:            string(c.Estado),
+		PagoID:            c.PagoID,
+		VentaNumeroTicket: c.VentaNumeroTicket,
+		E2EFin:            e2e,
+		Comprobante:       cbte,
+		MotivoARevisar:    motivo,
+	}
 }
 
 type cuentaConsultaSalida struct {
@@ -73,24 +111,7 @@ func (m *manejador) listarCobrosRecibidos(w http.ResponseWriter, r *http.Request
 
 	cobrosOut := make([]cobroRecibidoSalida, 0, len(cobros))
 	for _, c := range cobros {
-		var e2e *string
-		if c.E2EFin != "" {
-			v := c.E2EFin
-			e2e = &v
-		}
-		cobrosOut = append(cobrosOut, cobroRecibidoSalida{
-			ID:                c.ID,
-			CuentaCobroID:     c.CuentaCobroID,
-			CuentaNombre:      c.CuentaNombre,
-			OperacionID:       c.OperacionID,
-			MontoCentavos:     int64(c.Monto),
-			FechaPago:         db.Fecha(c.FechaPago),
-			Tipo:              string(c.Tipo),
-			Estado:            string(c.Estado),
-			PagoID:            c.PagoID,
-			VentaNumeroTicket: c.VentaNumeroTicket,
-			E2EFin:            e2e,
-		})
+		cobrosOut = append(cobrosOut, salidaCobro(c))
 	}
 
 	cuentasOut := make([]cuentaConsultaSalida, 0, len(cuentas))
@@ -149,4 +170,74 @@ func (m *manejador) configurarCobrosCuenta(w http.ResponseWriter, r *http.Reques
 		"cuenta":      salidaCuenta(cuenta),
 		"sin_cambios": sinCambios,
 	})
+}
+
+type configurarFacturacionEntrada struct {
+	Activo  bool              `json:"activo"`
+	RubroID int64             `json:"rubro_id"`
+	PIN     *registro.Secreto `json:"pin"`
+}
+
+func (m *manejador) configurarFacturacionCuenta(w http.ResponseWriter, r *http.Request) {
+	var e configurarFacturacionEntrada
+	id, ok := m.leerPedidoMP(w, r, &e)
+	if !ok {
+		return
+	}
+	cuenta, sinCambios, err := m.svc.ConfigurarFacturacionCobros(r.Context(), id, e.Activo, e.RubroID, leerPIN(e.PIN))
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{
+		"cuenta":      salidaCuenta(cuenta),
+		"sin_cambios": sinCambios,
+	})
+}
+
+func (m *manejador) idCobro(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		m.responderFallo(w, r, dominio.DatosInvalidos("El identificador de cobro no es válido."))
+		return 0, false
+	}
+	var v struct{}
+	if err := servidor.LeerJSON(w, r, &v); err != nil && !errors.Is(err, io.EOF) {
+		m.responderFallo(w, r, dominio.DatosInvalidos("Los datos enviados no son válidos."))
+		return 0, false
+	}
+	return id, true
+}
+
+func (m *manejador) facturarCobro(w http.ResponseWriter, r *http.Request) {
+	id, ok := m.idCobro(w, r)
+	if !ok {
+		return
+	}
+	if err := m.svc.FacturarCobroAMano(r.Context(), id); err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (m *manejador) noEsVentaCobro(w http.ResponseWriter, r *http.Request) {
+	m.cambiarCobro(w, r, m.svc.MarcarNoEsVenta)
+}
+
+func (m *manejador) volverARevisarCobro(w http.ResponseWriter, r *http.Request) {
+	m.cambiarCobro(w, r, m.svc.VolverARevisarCobro)
+}
+
+func (m *manejador) cambiarCobro(w http.ResponseWriter, r *http.Request, f func(context.Context, int64) (dominio.CobroRecibido, error)) {
+	id, ok := m.idCobro(w, r)
+	if !ok {
+		return
+	}
+	c, err := f(r.Context(), id)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"cobro": salidaCobro(c)})
 }

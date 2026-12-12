@@ -51,6 +51,10 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("GET /api/cobros-recibidos", m.listarCobrosRecibidos)
 		mux.HandleFunc("POST /api/cobros-recibidos/actualizar", m.actualizarCobrosRecibidos)
 		mux.HandleFunc("PUT /api/cuentas-cobro/{id}/cobros", m.configurarCobrosCuenta)
+		mux.HandleFunc("PUT /api/cuentas-cobro/{id}/facturacion", m.configurarFacturacionCuenta)
+		mux.HandleFunc("POST /api/cobros-recibidos/{id}/facturar", m.facturarCobro)
+		mux.HandleFunc("POST /api/cobros-recibidos/{id}/no-es-venta", m.noEsVentaCobro)
+		mux.HandleFunc("POST /api/cobros-recibidos/{id}/volver-a-revisar", m.volverARevisarCobro)
 	}
 }
 
@@ -68,6 +72,10 @@ func estadoDe(codigo string) int {
 }
 
 func (m *manejador) responderFallo(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, dominio.ErrTransicionCobroRecibido) {
+		servidor.ResponderError(w, http.StatusConflict, "transicion_no_permitida", "Ese cobro no se puede pasar a ese estado.")
+		return
+	}
 	if e, ok := errors.AsType[*dominio.Error](err); ok {
 		servidor.ResponderError(w, estadoDe(e.Codigo), e.Codigo, e.Mensaje)
 		return
@@ -113,12 +121,26 @@ type cuentaSalida struct {
 	MPExternalPosID     *string `json:"mp_external_pos_id"`
 	VerCobros           bool    `json:"ver_cobros"`
 	SonidoCobros        bool    `json:"sonido_cobros"`
+	// Facturación automática de cobros recibidos (RF-81). Pausada = tiene rubro y está apagada.
+	FacturarAutomatico bool    `json:"facturar_automatico"`
+	FacturarDesde      *string `json:"facturar_desde"`
+	RubroID            *int64  `json:"rubro_id"`
+	Pausada            bool    `json:"pausada"`
 	// El token nunca sale; una cuenta MP siempre lo tiene (migración 0014).
 	TieneToken bool `json:"tiene_token"`
 }
 
 func salidaCuenta(c dominio.CuentaCobro) cuentaSalida {
+	var desde *string
+	if c.FacturarDesde != nil {
+		f := db.Fecha(*c.FacturarDesde)
+		desde = &f
+	}
 	return cuentaSalida{
+		FacturarAutomatico:  c.FacturarAutomatico,
+		FacturarDesde:       desde,
+		RubroID:             c.RubroID,
+		Pausada:             !c.FacturarAutomatico && c.FacturarDesde != nil,
 		ID:                  c.ID,
 		CUIT:                c.CUIT,
 		Tipo:                string(c.Tipo),
