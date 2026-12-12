@@ -1,6 +1,11 @@
 # ESTADO — T-PC3-06 Factura impresa y entrega digital
 
-- Fase: F7 hecha — cerrada y mergeada a main (aprobada por el Dueño, 2026-12-11).
+| Campo | Valor |
+| :--- | :--- |
+| Fase actual | cerrada (F7, mergeada a main) |
+| Próximo paso | ninguno |
+
+- Fase: cerrada — F7 hecha, mergeada a main (aprobada por el Dueño, 2026-12-11).
 - Rama: tarea/T-PC3-06 (base: 023d059)
 - Riesgo: alto (fiscal, outbox, estados) — confirmar al terminar F2
 - Próximo paso: ninguno; próxima tarea del plan: T-PC3-07 (Nota de Crédito total y parcial).

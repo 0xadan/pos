@@ -5,7 +5,7 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 | Campo | Valor |
 | :--- | :--- |
 | Estado | ACTIVO |
-| Límite | T-PC3-09 |
+| Límite | T-PC3-10 |
 
 - **Estado:** `ACTIVO` sigue; `PARAR` termina el loop al empezar la próxima iteración (la tarea en curso termina su fase y queda registrada). El loop pone `TERMINADO` al llegar al límite o al frenar: para la próxima corrida, volvé a poner `ACTIVO`.
 - **Cómo se lanza:** `scripts/agentes/autonomo.sh <límite>` (recomendado: una sesión nueva por iteración) o `/loop /pos:autonomo <límite>` dentro de una sesión.
@@ -21,10 +21,14 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 - **T-PC3-06 — [Persona] recomendado antes de producción:** con `POS_IMPRESORA` real, vender con transferencia y cliente identificado, imprimir la factura en la TM-T20II y escanearla con el celular. Tiene que llevar a la página de ARCA. Si el símbolo no entra, la impresora lo omite sin error.
 - **T-PC3-06 — propuesta tuya para la factura del cobro de cuenta (`Alt+W`, CP-47):** hoy no sale factura y no tiene tarea. Hace falta decidir si debe salir, con qué concepto y a nombre de quién. Después se arma la propuesta en `docs/propuestas/`.
 
+## Decisiones del Dueño real (2026-12-12)
+- **Límite subido a T-PC3-10: el autónomo llega hasta el cierre de PC-3** (T-PC3-07, 08, 09, 11 y 10, en el orden del plan) y hace el `cierre-etapa` de PC-3 con sus correcciones y el tag `etapa-pc-3`. **Se frena ahí: no empezar PC-4.** El Dueño hace después el rediseño del frontend.
+- T-PC3-10 reemplaza lo que dice el punto de 2026-12-11 sobre el límite: se hace **todo lo automatizable** (100 comprobantes con cortes de red simulados contra un WSFE falso, guion para correr contra homologación real, lista de pasos para los certificados de producción) y cierra como `cerrada salvo [Persona]`, sin tildar. Nunca usar ARCA de producción ni credenciales reales. Lo pendiente va a "Para el Dueño".
+
 ## Decisiones del Dueño real (2026-12-11)
 - Aprobadas y aplicadas al maestro (v3.5): propuestas 0029 y 0030.
 - `Alt+W` sin identificar al receptor: **se hace tarea** → T-PC3-12 en el plan (corre justo después de T-PC3-05).
-- Límite bajado a **T-PC3-09**: T-PC3-10 (homologación y producción) necesita certificados y credenciales reales del Dueño; no la hace el autónomo.
+- (Reemplazado el 2026-12-12, ver arriba) Límite bajado a **T-PC3-09**: T-PC3-10 (homologación y producción) necesita certificados y credenciales reales del Dueño; no la hace el autónomo.
 - Pendientes del Dueño (no los puede hacer el agente): dar de alta un punto de venta exclusivo del POS en ARCA; fijar `POS_ARCA=produccion` al instalar; `claude setup-token` antes del 16/12; OK final de PC-2 y corrida real de T-PC2-08.
 - Rubros: no se cargan (10.6 #4 resuelto): todos los CUIT facturan todo y se alternan solo por el tope (T-PC3-09). No cargar filas en `CUIT_RUBRO`.
 - Serie ARCA bloqueada: T-PC3-08 debe incluir una acción manual del Dueño (con PIN y auditoría) para destrabarla.
