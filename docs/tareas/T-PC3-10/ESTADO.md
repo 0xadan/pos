@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F4 — revisión ronda 1 |
-| Próximo paso | Ronda 2 (fiscal, datos, seguridad, pruebas sobre el diff del commit de corrección) + `make test`/`make lint`. Si queda BLOQUEANTE/IMPORTANTE → bloquear (motivo D). Si no: F5 (verificador, sin e2e: no toca la caja), Parada 2 con Dueño delegado + cierre F7 `cerrada salvo [Persona]`. |
+| Fase actual | F5 — verificada; Parada 2 |
+| Próximo paso | Parada 2: Dueño delegado (cierre). Con APROBADO: F7 `cerrada salvo [Persona]` (no tildar), commit con el mensaje de 06-cierre.md, merge --no-ff a main, bitácora de AUTONOMO.md. Después de esto la próxima iteración es `cierre-etapa` de PC-3. |
 | Plan aprobado | sí (Dueño delegado, vuelta 3) |
 | Commit base | 0f4edc8 |
 | Etapa | PC-3 |
@@ -36,3 +36,4 @@
 | 2026-12-12 | Claude Code (autónomo) | F4 | 09:20. Sesión nueva: los revisores de la sesión anterior no dejaron informe; relanzados los 5 (alcance, fiscal, seguridad, datos, pruebas) sobre 0f4edc8..71b7e03, con `make test` + `make lint` en segundo plano (logs en /tmp/t-pc3-10-*.log). |
 | 2026-12-12 | Claude Code (autónomo) | F4 | Ronda 1: `make test` (Vitest 1978/1978) y `make lint` en verde. Hallazgos: 1 BLOQUEANTE (siembra repetida en `--condicion-invalida`), 10 IMPORTANTES y 8 MENORES (04-revision.md). Corrección lanzada a dev-backend y documentador. |
 | 2026-12-12 | Claude Code (autónomo) | F4 | Corrección de la ronda 1 aplicada (backend + docs), commit «correcciones de la ronda 1». Ronda 2 lanzada. |
+| 2026-12-12 | Claude Code (autónomo) | F4–F5 | Ronda 2 APROBADA (fiscal, seguridad, pruebas: 9 mutantes, 0 vivos), de103ce. F5 VERDE: `make test` (81 paquetes Go, Vitest 1978/1978), `make lint` ok, guardarraíles 0/0, e2e no aplica. Parada 2 lanzada. |
