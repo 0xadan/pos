@@ -4,7 +4,7 @@
   import { onMount } from 'svelte'
   import { crearAudioWeb } from '../../lib/audio'
   import { AVISO_MOTIVO, MOTIVO_MAX, validarMotivo } from '../../lib/pendientes'
-  import { idDeEvento } from '../../teclado/mapa'
+  import { esTeclaVolver } from '../../lib/volver'
 
   let {
     titulo,
@@ -42,7 +42,7 @@
   }
 
   function alTeclear(ev: KeyboardEvent): void {
-    if (idDeEvento(ev) === 'Esc') {
+    if (esTeclaVolver(ev)) {
       ev.preventDefault()
       alCancelar()
     }

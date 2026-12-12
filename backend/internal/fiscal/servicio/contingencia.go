@@ -62,6 +62,8 @@ type RepoContingencia interface {
 	// EmisionesAbiertas devuelve los comprobantes con un ComprobanteEmisionPedida PENDIENTE o EN_PROCESO y el último
 	// código de cierre de los eventos de emisión cerrados con motivo.
 	EmisionesAbiertas(ctx context.Context, q db.Ejecutor) (abiertas map[int64]bool, cierres map[int64]string, err error)
+	// EmisionAbierta dice si el comprobante ya tiene un ComprobanteEmisionPedida PENDIENTE o EN_PROCESO.
+	EmisionAbierta(ctx context.Context, q db.Ejecutor, id int64) (bool, error)
 	// EventosFacturacion devuelve los eventos de facturación abiertos con intentos o en ERROR.
 	EventosFacturacion(ctx context.Context, q db.Ejecutor) ([]FilaEvento, error)
 	// Omitidos devuelve los VentaFacturacionPedida cerrados con omitido_receptor desde la fecha.
@@ -134,7 +136,6 @@ type PendienteEvento struct {
 type PendienteOmitido struct {
 	EventoID int64
 	VentaID  *int64
-	PagoID   *int64
 	Creado   time.Time
 	Alerta   bool
 }
@@ -168,7 +169,11 @@ func (s *Servicio) Pendientes(ctx context.Context) (Pendientes, error) {
 			return err
 		}
 		for _, f := range filas {
-			out.Comprobantes = append(out.Comprobantes, armarPendiente(f, abiertas[f.ID], cierres[f.ID], ahora))
+			cierre := cierres[f.ID]
+			if abiertas[f.ID] { // hay un intento más nuevo en marcha: el código del cierre viejo ya no vale
+				cierre = ""
+			}
+			out.Comprobantes = append(out.Comprobantes, armarPendiente(f, abiertas[f.ID], cierre, ahora))
 		}
 		evs, err := s.repo.EventosFacturacion(ctx, q)
 		if err != nil {
@@ -216,7 +221,7 @@ func armarPendiente(f FilaPendiente, abierta bool, cierre string, ahora time.Tim
 	c := f.Comprobante
 	p := PendienteComprobante{ID: f.ID, VentaID: opcionalID(c.VentaID), PagoID: opcionalID(c.PagoID), CUIT: c.CUIT, PuntoVenta: c.PuntoVenta,
 		TipoCbte: c.TipoCbte, MontoCentavos: int64(c.MontoCentavos), Estado: string(c.Estado), Intentos: c.Intentos, Creado: f.Creado,
-		Receptor: ReceptorEnmascarado{DocTipo: c.DocTipo, DocNroEnmascarado: dominio.Enmascarar(fmt.Sprint(c.DocNro)), CondicionIVA: c.CondicionIVAReceptor},
+		Receptor: ReceptorEnmascarado{DocTipo: c.DocTipo, DocNroEnmascarado: dominio.EnmascararDocumento(fmt.Sprint(c.DocNro)), CondicionIVA: c.CondicionIVAReceptor},
 		Rechazo:  []dominio.MotivoARCA{}, Acciones: []string{}}
 	if cierre != "" {
 		p.Codigo = &cierre
@@ -333,7 +338,7 @@ func motivoValido(m string) (string, error) {
 	if n := utf8.RuneCountInString(m); n < 1 || n > maxLetrasMotivo {
 		return "", &dominio.Error{Codigo: dominio.CodigoDatosInvalidos, Mensaje: "Escribí el motivo (hasta 200 letras)."}
 	}
-	return m, nil
+	return dominio.Enmascarar(m), nil // un documento escrito en el motivo no llega a la auditoría
 }
 
 func (s *Servicio) leerPendiente(ctx context.Context, q db.Ejecutor, id int64) (FilaPendiente, error) {
@@ -402,13 +407,17 @@ func (s *Servicio) ReceptorCompleto(ctx context.Context, id int64, pin registro.
 	return r, err
 }
 
-// puntoVentaActual es el punto de venta de hoy del CUIT (0 si no tiene).
-func (s *Servicio) puntoVentaActual(ctx context.Context, q db.Ejecutor, cuit string) int {
+// puntoVentaActual es el punto de venta de hoy del CUIT: 0 si no tiene configurado (eso sí cuenta como cambio de PV).
+// Un error de lectura se propaga: no se decide un destrabe ni un reenvío con un PV que no se pudo leer.
+func (s *Servicio) puntoVentaActual(ctx context.Context, q db.Ejecutor, cuit string) (int, error) {
 	f, ok, err := s.repo.ObtenerFiscal(ctx, q, cuit)
-	if err != nil || !ok || f.PuntoVenta == nil {
-		return 0
+	if err != nil {
+		return 0, err
 	}
-	return *f.PuntoVenta
+	if !ok || f.PuntoVenta == nil {
+		return 0, nil
+	}
+	return *f.PuntoVenta, nil
 }
 
 func errPVCambiado(pv int) *dominio.Error {
@@ -435,7 +444,11 @@ func (s *Servicio) Reenviar(ctx context.Context, id int64, p PedidoReenvio) (Com
 		if c.TipoCbte == 13 && p.Receptor != nil {
 			return dominio.ErrNCSinCorreccion
 		}
-		if pv := s.puntoVentaActual(ctx, tx, c.CUIT); pv != c.PuntoVenta {
+		pv, err := s.puntoVentaActual(ctx, tx, c.CUIT)
+		if err != nil {
+			return err
+		}
+		if pv != c.PuntoVenta {
 			return errPVCambiado(c.PuntoVenta)
 		}
 		if c.TipoCbte != 13 {
@@ -606,7 +619,9 @@ func (s *Servicio) destrabarBajoCandado(ctx context.Context, id int64, confirmar
 		if f, err = s.leerPendiente(ctx, q, id); err != nil {
 			return err
 		}
-		pvActual = s.puntoVentaActual(ctx, q, f.CUIT)
+		if pvActual, err = s.puntoVentaActual(ctx, q, f.CUIT); err != nil {
+			return err
+		}
 		abiertas, _, err := s.repo.EmisionesAbiertas(ctx, q)
 		trabado = !abiertas[id]
 		return err
@@ -653,6 +668,22 @@ func (s *Servicio) destrabarBajoCandado(ctx context.Context, id int64, confirmar
 			}
 		case dominio.DestrabeReencolado:
 			resultado = "REENCOLADO"
+			// Se relee dentro de la transacción: si en el medio se resolvió o ya hay un evento abierto, no se duplica ni se
+			// vuelve a auditar (el destrabe es idempotente).
+			actual, err := s.leerPendiente(ctx, tx, id)
+			if err != nil {
+				return err
+			}
+			if actual.Estado != dominio.PendienteCAE {
+				return dominio.ErrNoTrabado
+			}
+			abierta, err := s.repo.EmisionAbierta(ctx, tx, id)
+			if err != nil {
+				return err
+			}
+			if abierta {
+				return nil
+			}
 			if err := s.publicarEmision(ctx, tx, id); err != nil {
 				return err
 			}
@@ -695,13 +726,13 @@ func (s *Servicio) consultarEnSuPV(ctx context.Context, c dominio.Comprobante) *
 
 func conflictoDe(c dominio.Comprobante, a dominio.ComprobanteARCA) *ConflictoARCA {
 	propio := LadoCbte{Numero: c.Numero, MontoCentavos: int64(c.MontoCentavos), DocTipo: c.DocTipo,
-		DocNroEnmascarado: dominio.Enmascarar(fmt.Sprint(c.DocNro))}
+		DocNroEnmascarado: dominio.EnmascararDocumento(fmt.Sprint(c.DocNro))}
 	if !c.FechaCbte.IsZero() {
 		propio.FechaCbte = c.FechaCbte.Format("2006-01-02")
 	}
 	return &ConflictoARCA{
 		ARCA: LadoCbte{Numero: a.Nro, FechaCbte: fechaARCA(a.CbteFch), MontoCentavos: int64(a.ImpTotalCentavos), DocTipo: a.DocTipo,
-			DocNroEnmascarado: dominio.Enmascarar(fmt.Sprint(a.DocNro))},
+			DocNroEnmascarado: dominio.EnmascararDocumento(fmt.Sprint(a.DocNro))},
 		Propio: propio,
 	}
 }

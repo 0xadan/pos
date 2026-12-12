@@ -170,6 +170,9 @@ func TestRutasContingencia_Receptor(t *testing.T) {
 		DocNro       string `json:"doc_nro"`
 		CondicionIVA int    `json:"condicion_iva"`
 	}
+	if cc := r.cab.Get("Cache-Control"); cc != "no-store" {
+		t.Errorf("Cache-Control = %q; quiero no-store (lleva el documento completo)", cc)
+	}
 	if err := json.Unmarshal(r.cuerpo, &rec); err != nil || rec.DocTipo != 96 || rec.DocNro != "30123456" || rec.CondicionIVA != 5 {
 		t.Errorf("receptor = %s (%v)", r.cuerpo, err)
 	}

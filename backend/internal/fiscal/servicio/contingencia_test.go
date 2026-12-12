@@ -278,6 +278,25 @@ func TestPendientesListado_ComprobantesRechazadoTrabadoVencido(t *testing.T) {
 	}
 }
 
+// Ronda 1 F4 (pagos): el código de un cierre viejo no se muestra si ya hay un evento abierto más nuevo para el comprobante.
+func TestPendientesListado_CodigoViejoSeIgnoraConEventoAbierto(t *testing.T) {
+	c := nuevoCt(t)
+	id := c.incierto()
+	f, f2 := db.Fecha(c.Reloj.Ahora()), db.Fecha(c.Reloj.Ahora().Add(time.Minute))
+	c.SQL(`INSERT INTO outbox (evento, payload_json, estado, intentos, proximo_intento, ultimo_error, created_at, procesado_en)
+		VALUES (?, ?, 'PROCESADO', 1, ?, 'CONFLICTO_CAE', ?, ?)`, servicio.EventoComprobanteEmisionPedida,
+		fmt.Sprintf(`{"comprobante_id":%d}`, id), f, f, f)
+	if pc := buscar(c.pendientes(), id); pc == nil || pc.Codigo == nil || *pc.Codigo != "CONFLICTO_CAE" {
+		t.Fatalf("sin evento abierto = %+v; quiero el código CONFLICTO_CAE", pc)
+	}
+	c.Reloj.Avanzar(time.Minute)
+	c.SQL(`INSERT INTO outbox (evento, payload_json, estado, intentos, proximo_intento, created_at)
+		VALUES (?, ?, 'PENDIENTE', 0, ?, ?)`, servicio.EventoComprobanteEmisionPedida, fmt.Sprintf(`{"comprobante_id":%d}`, id), f2, f2)
+	if pc := buscar(c.pendientes(), id); pc == nil || pc.Codigo != nil {
+		t.Errorf("con un evento abierto más nuevo = %+v; quiero sin código", pc)
+	}
+}
+
 // Pendientes 2 y 4: eventos de facturación sin punto de venta, en ERROR y en espera; solo cuentan los abiertos.
 func TestPendientesListado_Eventos(t *testing.T) {
 	c := nuevoCt(t)
@@ -795,6 +814,31 @@ func TestDestrabar_NCAdoptadaAplicaALaFactura(t *testing.T) {
 	c.exigirEstado(fac, "ConNCParcial")
 }
 
+// Ronda 1 F4 (fiscal, bloqueante): ARCA tiene una NC igual en monto, documento y fecha pero asociada a OTRA factura:
+// es conflicto, no se adopta ni se aplica a la factura ajena.
+func TestDestrabar_NCAsociadoDistintoEsConflicto(t *testing.T) {
+	c := nuevoCt(t)
+	a, b := c.nuevo(0, dniBueno), c.nuevo(0, dniBueno)
+	for _, id := range []int64{a, b} {
+		if err := c.emi.Emitir(c.Ctx, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	nc := c.NuevaNC(b, 50000)
+	c.SQL(`UPDATE comprobante_fiscal SET numero = 1, fecha_cbte = '2026-12-11' WHERE id = ?`, nc)
+	// ARCA tiene la NC n.º 1 igual, pero asociada a la factura a (n.º 1).
+	c.w.EmitirPorFuera(cuitA, dominio.NuevaNotaCreditoC(pvFz, 1, fiscaltest.Ahora, 96, dniBueno, 50000, 5,
+		dominio.CbteAsoc{Tipo: 11, PtoVta: pvFz, Nro: 1, Cuit: cuitA, CbteFch: dominio.FechaCbte(fiscaltest.Ahora)}))
+	c.Reloj.Avanzar(11 * time.Minute)
+	_, err := c.destrabar(nc, false)
+	if !errors.Is(err, dominio.ErrConflictoARCA) {
+		t.Fatalf("Destrabar = %v; quiero conflicto_arca", err)
+	}
+	c.exigirEstado(nc, "PendienteCAE")
+	c.exigirEstado(b, "FacturadaCAE")
+	c.sinAuditoria(servicio.AccionSerieDestrabada)
+}
+
 // Fila 5: existe con otro contenido -> 1.er pedido: conflicto con los dos lados y sin cambios; 2.º con confirmación,
 // pasados 10 min: se libera el número.
 func TestDestrabar_ConflictoDeContenido(t *testing.T) {
@@ -839,6 +883,27 @@ func TestDestrabar_ConflictoConfirmadoAntesDeLos10Min(t *testing.T) {
 	c.liberado(id)
 }
 
+// Ronda 1 F4 (fiscal): la espera de 10 min cuenta desde el ÚLTIMO envío, también el de un reenvío con número previo. Si el
+// proceso cae dentro de SolicitarCAE, el destrabe inmediato no libera el número (el envío pudo llegar a ARCA).
+func TestDestrabar_CaidaDuranteElReenvioEsperaLos10Min(t *testing.T) {
+	c := nuevoCt(t)
+	id := c.incierto() // número 1; el último intento queda en T0
+	c.Reloj.Avanzar(11 * time.Minute)
+	c.esp.guion = []paso{func(dominio.SolicitudCAE) (dominio.RespuestaCAE, error) { panic("caída del proceso") }}
+	func() {
+		defer func() { _ = recover() }()
+		_ = c.emi.Emitir(c.Ctx, id) // reenvío con número previo: cae adentro de SolicitarCAE
+	}()
+	c.PuntoVenta(cuitA, 7) // el PV cambió: el único camino que libera necesita los 10 min
+	if _, err := c.destrabar(id, false); !errors.Is(err, dominio.ErrConsultaAmbigua) {
+		t.Fatalf("destrabe inmediato tras la caída = %v; quiero ErrConsultaAmbigua", err)
+	}
+	c.exigirEstado(id, "PendienteCAE")
+	c.sinAuditoria(servicio.AccionSerieDestrabada)
+	c.Reloj.Avanzar(dominio.EsperaLiberar)
+	c.resultado(id, false, "LIBERADO")
+}
+
 // Fila 6: no existe, último = N-1, mismo PV, no vencido -> evento nuevo, mismo número (Emitir vuelve a consultar).
 func TestDestrabar_NoExisteReencola(t *testing.T) {
 	c := nuevoCt(t)
@@ -855,6 +920,60 @@ func TestDestrabar_NoExisteReencola(t *testing.T) {
 	c.exigirEstado(id, "FacturadaCAE")
 	if n := c.fila(id).Numero; n == nil || *n != 1 {
 		t.Errorf("número final = %v; quiero 1", n)
+	}
+}
+
+// Ronda 1 F4 (datos): Destrabar es idempotente. Dos pedidos seguidos dejan un solo evento abierto y una sola auditoría.
+func TestDestrabar_DosVecesSeguidasUnSoloEventoYUnaAuditoria(t *testing.T) {
+	c := nuevoCt(t)
+	id := c.incierto()
+	c.Reloj.Avanzar(25 * time.Hour) // más de 24 h: sigue pudiéndose destrabar aunque ya haya un evento abierto
+	c.resultado(id, false, "REENCOLADO")
+	c.resultado(id, false, "REENCOLADO")
+	if n := c.emisionesDe(id); n != 1 {
+		t.Errorf("eventos de emisión = %d; quiero 1 (no se duplica)", n)
+	}
+	c.auditoriaDestrabe(id, "REENCOLADO") // exige exactamente una auditoría
+}
+
+// Ronda 1 F4 (datos): con un evento viejo abierto y otro nuevo para el mismo comprobante, ARCA recibe un solo pedido de CAE.
+func TestDestrabar_EventoViejoYNuevoUnaSolaSolicitud(t *testing.T) {
+	c := nuevoCt(t)
+	id := c.nuevo(0, dniBueno)
+	c.pedirEmision(id)
+	c.pedirEmision(id)
+	c.procesar()
+	c.exigirEstado(id, "FacturadaCAE")
+	if n := c.esp.nSolicitudes(); n != 1 {
+		t.Errorf("SolicitarCAE = %d veces; quiero 1", n)
+	}
+}
+
+func (c *ct) pedirEmision(id int64) {
+	c.T.Helper()
+	c.SQL(`INSERT INTO outbox (evento, payload_json, estado, intentos, proximo_intento, created_at)
+		VALUES (?, ?, 'PENDIENTE', 0, ?, ?)`, servicio.EventoComprobanteEmisionPedida, fmt.Sprintf(`{"comprobante_id":%d}`, id),
+		db.Fecha(c.Reloj.Ahora()), db.Fecha(c.Reloj.Ahora()))
+}
+
+// Ronda 1 F4 (seguridad): el motivo libre se enmascara antes de auditar (un documento escrito ahí no queda en el log).
+func TestMotivoSeEnmascaraAntesDeAuditar(t *testing.T) {
+	c := nuevoCt(t)
+	rech := c.rechazado(dniBueno)
+	motivo := fmt.Sprintf("Era el DNI %d / 30.123.456", dniBueno)
+	if _, err := c.svc.Descartar(c.Ctx, rech, servicio.PedidoDescarte{PIN: fiscaltest.PIN, Motivo: motivo}); err != nil {
+		t.Fatal(err)
+	}
+	trabado := c.incierto()
+	if _, err := c.svc.Destrabar(c.Ctx, trabado, servicio.PedidoDestrabe{PIN: fiscaltest.PIN, Motivo: motivo}); err != nil {
+		t.Fatal(err)
+	}
+	for _, accion := range []string{servicio.AccionComprobanteDescartado, servicio.AccionSerieDestrabada} {
+		au := c.auditorias(accion)
+		if len(au) != 1 || strings.Contains(au[0].Crudo, "30123456") || strings.Contains(au[0].Crudo, "30.123.456") ||
+			au[0].Detalle["motivo"] != "Era el DNI *****456 / **.***.456" {
+			t.Errorf("%s: auditoría = %+v; quiero el motivo enmascarado", accion, au)
+		}
 	}
 }
 

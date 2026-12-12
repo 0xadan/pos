@@ -63,7 +63,6 @@ type eventoSalida struct {
 type omitidoSalida struct {
 	EventoID int64  `json:"evento_id"`
 	VentaID  *int64 `json:"venta_id"`
-	PagoID   *int64 `json:"pago_id"`
 	Creado   string `json:"creado"`
 	Alerta   bool   `json:"alerta"`
 }
@@ -94,7 +93,7 @@ func (m *manejador) pendientes(w http.ResponseWriter, r *http.Request) {
 	}
 	os := make([]omitidoSalida, 0, len(p.Omitidos))
 	for _, o := range p.Omitidos {
-		os = append(os, omitidoSalida{EventoID: o.EventoID, VentaID: o.VentaID, PagoID: o.PagoID, Creado: db.Fecha(o.Creado), Alerta: o.Alerta})
+		os = append(os, omitidoSalida{EventoID: o.EventoID, VentaID: o.VentaID, Creado: db.Fecha(o.Creado), Alerta: o.Alerta})
 	}
 	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"alertas": p.Alertas, "comprobantes": cs, "eventos": es, "omitidos": os})
 }
@@ -132,6 +131,7 @@ func (m *manejador) receptor(w http.ResponseWriter, r *http.Request) {
 		m.responderFallo(w, r, err)
 		return
 	}
+	w.Header().Set("Cache-Control", "no-store") // lleva el documento completo
 	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"doc_tipo": rec.DocTipo, "doc_nro": rec.DocNro, "condicion_iva": rec.CondicionIVA})
 }
 

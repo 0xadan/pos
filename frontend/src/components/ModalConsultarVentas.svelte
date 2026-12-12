@@ -1058,6 +1058,9 @@
         href="#/facturacion-pendiente"
         tabindex="-1"
         aria-disabled={enviando}
+        onclick={(ev) => {
+          if (enviando) ev.preventDefault()
+        }}
         data-testid="ir-facturacion-pendiente"
       >
         Facturación pendiente

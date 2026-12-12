@@ -15,6 +15,13 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - Auditoría PC-2 (H2): los nombres que el cobro y la búsqueda de pagos usados comparten (el id del pago de Mercado Pago y el aviso pendiente) ahora están fijados en un solo lugar y con una prueba. Si alguien cambia uno sin el otro, falla antes de que un mismo pago se pueda usar en dos ventas.
 
 ### Agregado
+- T-PC3-08: **Facturación pendiente**. Un botón «Facturación pendiente (N)» aparece en la caja cuando hay algo para mirar, y también se entra desde `Alt+T`. No hay teclas nuevas.
+  - **Qué muestra:** facturas sin CAE hace más de 24 horas, facturas rechazadas por ARCA (con el mensaje de ARCA), series trabadas, comprobantes vencidos (más de 5 días), eventos de facturación en espera o con error, y ventas sin factura por falta de receptor.
+  - **Reenviar:** corrige el DNI, CUIT o condición IVA de una factura rechazada y la vuelve a mandar. Pide tu PIN. No cambia el monto ni el CUIT.
+  - **Descartar:** para no facturar una factura rechazada. Pide motivo y PIN. Una nota de crédito rechazada no se descarta: se reenvía.
+  - **Destrabar:** libera una serie bloqueada o un comprobante vencido. Pide motivo y PIN, y consulta a ARCA antes. Si ARCA ya tiene una factura con otros datos, te muestra las dos versiones una al lado de la otra y te pide confirmar con PIN.
+  - **Cuidado con el motivo:** no pongas el DNI ni el CUIT. Las acciones quedan en la auditoría.
+  - **Lo que no hace:** no vuelve a facturar un pago cuya factura descartaste. Si cambió el punto de venta, la factura sin número se libera y el pago queda sin factura (por eso Configuración avisa del cambio).
 - T-PC3-07: **nota de crédito al devolver una venta facturada**. Si devolvés una venta que tiene factura, el sistema emite sola la Nota de Crédito C contra esa factura. Confirmás la devolución en `Alt+T` como siempre.
   - **Devolución total:** sale una nota de crédito por cada factura de la venta, por lo que le queda a cada una.
   - **Devolución parcial:** la nota va contra la factura del pago que devolvés, por el monto devuelto. Si hay más de una factura del mismo medio (por ejemplo, dos QR), tocás la tarjeta de la que tiene que anular la devolución. Si un pago no se facturó, tocás «Sin nota de crédito».

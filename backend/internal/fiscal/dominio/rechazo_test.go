@@ -22,10 +22,29 @@ func TestEnmascarar(t *testing.T) {
 		{"dos dígitos sueltos", "Campo 10015 y 3 más", "Campo 10015 y 3 más"},
 		{"sin dígitos largos", "Receptor sin identificar", "Receptor sin identificar"},
 		{"corrida de 7 pegada a letras", "dni12345678x", "dni*****678x"},
+		{"DNI con puntos", "30.123.456", "**.***.456"},
+		{"CUIT con guiones", "30-12345678-9", "**-******78-9"},
+		{"CUIT con espacios", "20 12345678 6", "** ******78 6"},
+		{"puntos en el texto", "El DNI 30.123.456 no existe", "El DNI **.***.456 no existe"},
+		{"separadas que no llegan a 7", "12.345.6", "12.345.6"},
+		{"número seguido de oración", "Campo 10015. Documento 12345678.", "Campo 10015. Documento *****678."},
+		{"separador colgado", "12345678-", "*****678-"},
 	}
 	for _, c := range casos {
 		if got := dominio.Enmascarar(c.entra); got != c.quiero {
 			t.Errorf("%s: Enmascarar(%q) = %q; quiero %q", c.nombre, c.entra, got, c.quiero)
+		}
+	}
+}
+
+func TestEnmascararDocumento(t *testing.T) {
+	casos := []struct{ entra, quiero string }{
+		{"30123456", "*****456"}, {"20123456786", "********786"}, {"1234567", "****567"},
+		{"123456", "******"}, {"12", "**"}, {"0", "0"}, {"", ""},
+	}
+	for _, c := range casos {
+		if got := dominio.EnmascararDocumento(c.entra); got != c.quiero {
+			t.Errorf("EnmascararDocumento(%q) = %q; quiero %q", c.entra, got, c.quiero)
 		}
 	}
 }

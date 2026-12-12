@@ -21,26 +21,60 @@ type MotivoARCA struct {
 	Mensaje string
 }
 
-// Enmascarar deja visibles solo los 3 últimos dígitos de toda corrida de 7 o más dígitos.
+// Enmascarar deja visibles solo los 3 últimos dígitos de toda corrida de 7 o más dígitos. Una corrida admite un
+// separador suelto (punto, guion o espacio) entre dígitos: «30.123.456» y «30-12345678-9» cuentan como un número. Los
+// separadores se conservan.
 func Enmascarar(s string) string {
 	b := []byte(s)
+	esDigito := func(i int) bool { return i < len(b) && b[i] >= '0' && b[i] <= '9' }
+	esSep := func(c byte) bool { return c == '.' || c == '-' || c == ' ' }
 	for i := 0; i < len(b); {
-		if b[i] < '0' || b[i] > '9' {
+		if !esDigito(i) {
 			i++
 			continue
 		}
-		j := i
-		for j < len(b) && b[j] >= '0' && b[j] <= '9' {
-			j++
+		j, n := i, 0
+		for j < len(b) {
+			if esDigito(j) {
+				n++
+				j++
+			} else if esSep(b[j]) && esDigito(j+1) {
+				j++
+			} else {
+				break
+			}
 		}
-		if j-i >= 7 {
-			for k := i; k < j-3; k++ {
+		if n >= 7 {
+			quedan := 3 // dígitos que se muestran, contados desde el final
+			for k := j - 1; k >= i; k-- {
+				if !esDigito(k) {
+					continue
+				}
+				if quedan > 0 {
+					quedan--
+					continue
+				}
 				b[k] = '*'
 			}
 		}
 		i = j
 	}
 	return string(b)
+}
+
+// EnmascararDocumento es el documento del receptor para mostrar: con 7 o más dígitos solo los 3 últimos; con menos, todo
+// enmascarado. El 0 del consumidor final no es un documento y se muestra tal cual.
+func EnmascararDocumento(nro string) string {
+	if nro == "0" || nro == "" {
+		return nro
+	}
+	r := []rune(nro)
+	for i := range r {
+		if len(r)-i > 3 || len(r) < 7 {
+			r[i] = '*'
+		}
+	}
+	return string(r)
 }
 
 // MotivosRechazo saca los Errors y luego las Obs de la respuesta de FECAESolicitar (máx. 10). XML roto: nil.

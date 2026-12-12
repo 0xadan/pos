@@ -29,6 +29,8 @@ const EAN_A = '7798001024011'
 const EAN_B = '7798001024028'
 const PRECIO_A = 1_000_000_000 // igual al tope de RN-09: solo así el receptor (DNI 11111111) viaja al comprobante
 const PRECIO_B = 1_000_000_100
+const LECTURA_AJENA = '7798001099999'
+const AVISO_LECTOR = 'En esta pantalla no se puede escanear.'
 const con = (data: object) => ({ headers: { Origin: ORIGEN }, data })
 
 interface PendienteAPI {
@@ -141,6 +143,12 @@ test('pendiente: el rechazo se ve en la caja y se corrige con Reenviar (DNI + PI
   const form = page.getByRole('dialog', { name: 'Reenviar a ARCA' })
   await expect(form.getByLabel('Número de documento')).toHaveValue('11111111')
   await form.getByLabel('Número de documento').fill('22222222')
+  // RN-15: una ráfaga de lector + Enter en el campo no lo cambia, avisa y no avanza el paso.
+  await escanearConLector(page, LECTURA_AJENA)
+  await expect(form.getByLabel('Número de documento')).toHaveValue('22222222')
+  await expect(page.getByText(AVISO_LECTOR)).toBeVisible()
+  await expect(form).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'PIN del Dueño' })).toHaveCount(0)
   await form.getByRole('button', { name: 'Reenviar' }).click()
   await pedirPin(page)
   await expect(page.getByTestId('aviso-pendientes')).toHaveText('Se reenvió a ARCA.')
@@ -161,6 +169,12 @@ test('pendiente: Descartar con motivo y PIN; con PIN malo no cambia nada', async
   await motivo.getByRole('button', { name: 'Seguir' }).click()
   await expect(motivo.getByRole('alert')).toHaveText('Escribí el motivo.')
   await motivo.getByTestId('campo-motivo').fill('El cliente no quiso factura')
+  // RN-15: una ráfaga de lector + Enter en el motivo lo deja como estaba, avisa y no avanza el paso.
+  await escanearConLector(page, LECTURA_AJENA)
+  await expect(motivo.getByTestId('campo-motivo')).toHaveValue('El cliente no quiso factura')
+  await expect(page.getByText(AVISO_LECTOR)).toBeVisible()
+  await expect(motivo).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'PIN del Dueño' })).toHaveCount(0)
   await motivo.getByRole('button', { name: 'Seguir' }).click()
 
   const pin = page.getByRole('dialog', { name: 'PIN del Dueño' })

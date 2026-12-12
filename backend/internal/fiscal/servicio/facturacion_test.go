@@ -471,3 +471,21 @@ func TestFacturacion_CobroRecibidoYaFacturado(t *testing.T) {
 		t.Fatalf("emisiones = %v; quiero 0", em)
 	}
 }
+
+// Ronda 1 F4 (pagos, decisión 8): descartar la factura de un cobro recibido y reprocesar el evento no crea otra factura.
+func TestFacturacion_CobroRecibidoDescartadoNoSeRefactura(t *testing.T) {
+	f := nuevoFz(t)
+	v := f.NuevaVentaConPagos(fiscaltest.PagoFx{Medio: "TRANSFERENCIA", Monto: 1_300_000, Cuit: cuitB})
+	f.CobroRecibidoFacturado(v.Pagos[0], cuitB)
+	f.SQL(`UPDATE comprobante_fiscal SET estado = 'RechazadaARCA' WHERE cobro_recibido_id IS NOT NULL`)
+	f.SQL(`UPDATE comprobante_fiscal SET estado = 'Descartado' WHERE cobro_recibido_id IS NOT NULL`)
+	antes := len(f.comprobantes())
+	f.pedirVenta(v.ID, nil)
+	f.procesar()
+	if cs := f.comprobantes(); len(cs) != antes {
+		t.Fatalf("comprobantes = %+v; quiero los %d que ya había (descartado no se refactura)", cs, antes)
+	}
+	if em := f.emisiones(); len(em) != 0 {
+		t.Fatalf("emisiones = %v; quiero 0", em)
+	}
+}

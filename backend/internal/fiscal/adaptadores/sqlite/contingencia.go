@@ -17,21 +17,27 @@ import (
 
 var _ servicio.RepoContingencia = (*Repositorio)(nil)
 
-const columnasPendiente = `id, cuit, punto_venta, tipo_cbte, numero, fecha_cbte, doc_tipo, doc_nro, condicion_iva_receptor,
-	monto_centavos, estado, intentos, venta_id, pago_id, cbte_asociado_id, created_at, updated_at, response_xml`
+// columnasPendiente lleva también el comprobante asociado de una NC (LEFT JOIN): sin él, MismoContenido no compara CbtesAsoc.
+const columnasPendiente = `c.id, c.cuit, c.punto_venta, c.tipo_cbte, c.numero, c.fecha_cbte, c.doc_tipo, c.doc_nro, c.condicion_iva_receptor,
+	c.monto_centavos, c.estado, c.intentos, c.venta_id, c.pago_id, c.cbte_asociado_id, c.created_at, c.updated_at, c.response_xml,
+	a.tipo_cbte, a.punto_venta, a.numero, a.cuit, a.fecha_cbte`
+
+const desdePendiente = ` FROM comprobante_fiscal c LEFT JOIN comprobante_fiscal a ON a.id = c.cbte_asociado_id`
 
 func escanearPendiente(r escaner) (servicio.FilaPendiente, error) {
 	var (
 		f                   servicio.FilaPendiente
 		numero, venta, pago sql.NullInt64
 		asoc                sql.NullInt64
+		aso                 asociadoFila
 		fecha, resp         sql.NullString
 		docNro, estado      string
 		condicion, monto    int64
 		creado, actualizado string
 	)
 	if err := r.Scan(&f.ID, &f.CUIT, &f.PuntoVenta, &f.TipoCbte, &numero, &fecha, &f.DocTipo, &docNro, &condicion, &monto,
-		&estado, &f.Intentos, &venta, &pago, &asoc, &creado, &actualizado, &resp); err != nil {
+		&estado, &f.Intentos, &venta, &pago, &asoc, &creado, &actualizado, &resp,
+		&aso.tipo, &aso.pv, &aso.numero, &aso.cuit, &aso.fecha); err != nil {
 		return servicio.FilaPendiente{}, err
 	}
 	var err error
@@ -53,14 +59,16 @@ func escanearPendiente(r escaner) (servicio.FilaPendiente, error) {
 	}
 	f.Numero, f.CondicionIVAReceptor, f.MontoCentavos = numero.Int64, int(condicion), dinero.Centavos(monto)
 	f.Estado, f.VentaID, f.PagoID, f.CbteAsociadoID = dominio.EstadoComprobante(estado), venta.Int64, pago.Int64, asoc.Int64
+	aso.id = asoc
+	f.Asociado = aso.cbte()
 	f.ResponseXML = resp.String
 	return f, nil
 }
 
 // ListarPendientes devuelve los PendienteCAE y RechazadaARCA, en orden de id.
 func (*Repositorio) ListarPendientes(ctx context.Context, q db.Ejecutor) ([]servicio.FilaPendiente, error) {
-	filas, err := q.QueryContext(ctx, `SELECT `+columnasPendiente+` FROM comprobante_fiscal
-		WHERE estado IN ('PendienteCAE', 'RechazadaARCA') ORDER BY id`)
+	filas, err := q.QueryContext(ctx, `SELECT `+columnasPendiente+` `+desdePendiente+`
+		WHERE c.estado IN ('PendienteCAE', 'RechazadaARCA') ORDER BY c.id`)
 	if err != nil {
 		return nil, fmt.Errorf("fiscal: listar los pendientes: %w", err)
 	}
@@ -78,7 +86,7 @@ func (*Repositorio) ListarPendientes(ctx context.Context, q db.Ejecutor) ([]serv
 
 // LeerPendiente lee un comprobante con los campos del listado (sea cual sea su estado).
 func (*Repositorio) LeerPendiente(ctx context.Context, q db.Ejecutor, id int64) (servicio.FilaPendiente, bool, error) {
-	f, err := escanearPendiente(q.QueryRowContext(ctx, `SELECT `+columnasPendiente+` FROM comprobante_fiscal WHERE id = ?`, id))
+	f, err := escanearPendiente(q.QueryRowContext(ctx, `SELECT `+columnasPendiente+desdePendiente+` WHERE c.id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return servicio.FilaPendiente{}, false, nil
 	}
@@ -113,8 +121,12 @@ func (*Repositorio) EmisionesAbiertas(ctx context.Context, q db.Ejecutor) (map[i
 		return nil, nil, err
 	}
 	filas.Close()
+	// Solo los cierres desde el comprobante pendiente más antiguo: un evento anterior no puede ser de ninguno de los listados
+	// (se publica después de crear el comprobante). Sin pendientes, el subselect es NULL y no devuelve nada.
 	filas, err = q.QueryContext(ctx, `SELECT json_extract(payload_json, '$.comprobante_id'), ultimo_error FROM outbox
-		WHERE evento = ? AND estado = 'PROCESADO' AND ultimo_error IS NOT NULL ORDER BY created_at, id`, servicio.EventoComprobanteEmisionPedida)
+		WHERE evento = ? AND estado = 'PROCESADO' AND ultimo_error IS NOT NULL
+		AND created_at >= (SELECT min(created_at) FROM comprobante_fiscal WHERE estado IN ('PendienteCAE', 'RechazadaARCA'))
+		ORDER BY created_at, id`, servicio.EventoComprobanteEmisionPedida)
 	if err != nil {
 		return nil, nil, fmt.Errorf("fiscal: leer los cierres de emisión: %w", err)
 	}
@@ -130,6 +142,17 @@ func (*Repositorio) EmisionesAbiertas(ctx context.Context, q db.Ejecutor) (map[i
 		}
 	}
 	return abiertas, cierres, filas.Err()
+}
+
+// EmisionAbierta: el comprobante tiene un ComprobanteEmisionPedida PENDIENTE o EN_PROCESO (índice outbox_abiertos).
+func (*Repositorio) EmisionAbierta(ctx context.Context, q db.Ejecutor, id int64) (bool, error) {
+	var n int
+	err := q.QueryRowContext(ctx, `SELECT count(*) FROM outbox WHERE evento = ? AND estado <> 'PROCESADO' AND estado <> 'ERROR'
+		AND json_extract(payload_json, '$.comprobante_id') = ?`, servicio.EventoComprobanteEmisionPedida, id).Scan(&n)
+	if err != nil {
+		return false, fmt.Errorf("fiscal: leer el evento de emisión: %w", err)
+	}
+	return n > 0, nil
 }
 
 func leerEventos(filas *sql.Rows) ([]servicio.FilaEvento, error) {

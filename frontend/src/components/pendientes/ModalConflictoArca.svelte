@@ -4,7 +4,7 @@
   import { onMount } from 'svelte'
   import { filasConflicto } from '../../lib/pendientes'
   import type { ConflictoArca } from '../../lib/pendientesApi'
-  import { idDeEvento } from '../../teclado/mapa'
+  import { esTeclaVolver } from '../../lib/volver'
 
   let {
     conflicto,
@@ -22,7 +22,7 @@
   onMount(() => liberar?.focus())
 
   function alTeclear(ev: KeyboardEvent): void {
-    if (idDeEvento(ev) === 'Esc') {
+    if (esTeclaVolver(ev)) {
       ev.preventDefault()
       alCancelar()
     }

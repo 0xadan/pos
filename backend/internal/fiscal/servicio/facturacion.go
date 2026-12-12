@@ -156,11 +156,11 @@ func (m *ManejadorFacturacion) politicaCallada() dominio.PoliticaFacturacion {
 	return m.pol
 }
 
-// planVenta lee los pagos de la venta, aplica la política y descarta lo que ya tiene comprobante (en cualquier estado).
+// planVenta lee los pagos de la venta, aplica la política y descarta lo que ya tiene comprobante (en cualquier estado; el cobro recibido ya facturado y descartado tampoco se refactura).
 func (m *ManejadorFacturacion) planVenta(ctx context.Context, q db.Ejecutor, pol dominio.PoliticaFacturacion, ventaID int64, manual bool, cuitFactura string, tope *int64) (plan, error) {
 	filas, err := q.QueryContext(ctx, `SELECT p.id, p.medio, p.monto_centavos, COALESCE(cc.cuit, ''),
 			EXISTS (SELECT 1 FROM cobro_recibido cr JOIN comprobante_fiscal cf ON cf.cobro_recibido_id = cr.id
-				WHERE cr.pago_id = p.id AND cf.estado <> 'Descartado')
+				WHERE cr.pago_id = p.id)
 		FROM pago p LEFT JOIN cuenta_cobro cc ON cc.id = p.cuenta_cobro_id
 		WHERE p.venta_id = ? AND p.devolucion_id IS NULL AND p.estado = 'APROBADO' ORDER BY p.id`, ventaID)
 	if err != nil {

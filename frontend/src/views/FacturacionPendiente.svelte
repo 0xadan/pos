@@ -231,7 +231,9 @@
     </p>
   {/if}
   {#if facturacionPendiente.estado.error}
-    <p class="mt-4 rounded-xl bg-red-50 px-4 py-3 font-medium text-red-700" role="alert">{facturacionPendiente.estado.error}</p>
+    <p class="mt-4 rounded-xl bg-red-50 px-4 py-3 font-medium text-red-700" role="alert">
+      {datos === null ? 'No se pudo cargar. Revisá la conexión y tocá Actualizar.' : facturacionPendiente.estado.error}
+    </p>
   {/if}
 
   {#if datos === null && facturacionPendiente.estado.cargando}
@@ -321,7 +323,10 @@
 
 {#if consultando}
   <div class="fixed inset-0 z-30 flex items-center justify-center bg-slate-900/50" role="status" data-testid="consultando-arca">
-    <p class="rounded-xl bg-white px-8 py-6 text-2xl font-bold shadow-xl">Consultando a ARCA…</p>
+    <p class="rounded-xl bg-white px-8 py-6 text-center shadow-xl">
+      <span class="block text-2xl font-bold">Consultando a ARCA…</span>
+      <span class="mt-1 block text-base font-normal text-slate-600">Puede tardar unos segundos.</span>
+    </p>
   </div>
 {/if}
 

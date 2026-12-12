@@ -6,7 +6,7 @@
   import { TIPOS_DOCUMENTO } from '../../lib/cobro'
   import { opcionesCondicion, validarReceptorReenvio } from '../../lib/pendientes'
   import type { ReceptorCompleto } from '../../lib/pendientesApi'
-  import { idDeEvento } from '../../teclado/mapa'
+  import { esTeclaVolver } from '../../lib/volver'
 
   let {
     inicial,
@@ -49,7 +49,7 @@
   }
 
   function alTeclear(ev: KeyboardEvent): void {
-    if (idDeEvento(ev) === 'Esc') {
+    if (esTeclaVolver(ev)) {
       ev.preventDefault()
       alCancelar()
     }

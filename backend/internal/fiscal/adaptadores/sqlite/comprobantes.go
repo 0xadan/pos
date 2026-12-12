@@ -141,6 +141,12 @@ func (*Repositorio) MarcarRechazada(ctx context.Context, tx db.Ejecutor, id int6
 		WHERE id = ? AND estado = 'PendienteCAE' AND cae IS NULL`, reqXML, respXML, db.Fecha(ahora), id))
 }
 
+// MarcarEnvio guarda la hora del envío a ARCA (updated_at) sin cambiar nada más.
+func (*Repositorio) MarcarEnvio(ctx context.Context, tx db.Ejecutor, id int64, ahora time.Time) error {
+	return afectar(tx.ExecContext(ctx, `UPDATE comprobante_fiscal SET updated_at = ?
+		WHERE id = ? AND estado = 'PendienteCAE' AND cae IS NULL`, db.Fecha(ahora), id))
+}
+
 // RegistrarIncierto suma un intento y conserva número y fecha.
 func (*Repositorio) RegistrarIncierto(ctx context.Context, tx db.Ejecutor, id int64, reqXML, respXML string, ahora time.Time) error {
 	return afectar(tx.ExecContext(ctx, `UPDATE comprobante_fiscal SET intentos = intentos + 1,
