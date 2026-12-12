@@ -79,5 +79,10 @@ Estos son los chequeos del informe. Si algún ítem sale distinto, no sigas: ano
 - Borrá las carpetas de la corrida (`<CARPETA_PRIVADA>/homologacion-run` y, si la usaste, la de `--conservar`) y la carpeta `<CARPETA_PRIVADA>/certs-homo` cuando ya no las necesites.
 
 ## Resultado (lo completa el agente con lo que informa el Dueño)
-- Fecha: …
-- Resultado: …
+- Fecha: 2026-12-12 (corrida del paso 5, PV 10 exclusivo, `--cantidad 100 --nc 10 --semilla 20261212 --condicion-invalida`).
+- Resultado: **OK**. 110 comprobantes en 2 series (Factura C tipo 11 y NC C tipo 13), los 110 emitidos con CAE; 170 intentos, 53 inciertos y 46 series ocupadas por los cortes simulados, 7 rechazos simulados (10015, «Rechazo simulado» del adaptador de cortes) reabiertos y emitidos. Sin observaciones de ARCA.
+- WSAA: permiso obtenido; la firma CMS sin `signingTime` fue aceptada.
+- Condiciones IVA que lista ARCA: 1, 4, 5, 6, 7, 8, 9, 10, 13, 15, 16 (incluye 5 y 6).
+- Último + 1: `FECompConsultar` del 1 en ambas series devolvió «no existe».
+- Condición inválida: ARCA rechazó la condición IVA 2 con el código **10242** (valor inválido), no 10245; el número quedó liberado. Es lo esperado (ver `T-PC3-02/investigacion-wsfev1.md`).
+- Paso 6 (chequeo de la caja en homologación): no hecho.
