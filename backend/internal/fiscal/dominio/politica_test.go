@@ -152,6 +152,8 @@ func TestOmitidos(t *testing.T) {
 			Pagos: []dominio.PagoAFacturar{pago(5, "QR", 1300000, cuitA)}}, nil},
 		{"evento viejo sin tope", dominio.VentaAFacturar{VentaID: 1,
 			Pagos: []dominio.PagoAFacturar{pago(5, "QR", 1300000, cuitA)}}, nil},
+		{"pago digital de 0 centavos con tope: no se omite", dominio.VentaAFacturar{VentaID: 1, TopeCentavos: ptrI64(1),
+			Pagos: []dominio.PagoAFacturar{pago(5, "QR", 0, cuitA)}}, nil},
 		{"tope 0 = apagado", dominio.VentaAFacturar{VentaID: 1, TopeCentavos: ptrI64(0),
 			Pagos: []dominio.PagoAFacturar{pago(5, "QR", 1300000, cuitA)}}, nil},
 		{"C manual de efectivo sobre el tope: 0", dominio.VentaAFacturar{VentaID: 1, TopeCentavos: &tope, FacturarManual: true,
