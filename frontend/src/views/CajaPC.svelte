@@ -320,6 +320,8 @@
   const teclaAyuda = $derived(teclado.estado.mapa ? teclaDe(teclado.estado.mapa, 'ayuda') : null)
   const teclaEspera = $derived(teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'ver_espera') ?? 'Q') : 'Q')
   const teclaCliente = $derived(teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'asignar_cliente') ?? 'W') : 'W')
+  const teclaCobroCC = $derived(teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'cobro_cuenta_corriente') ?? 'Alt+W') : 'Alt+W')
+  const teclaConsultarVentas = $derived(teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'consultar_ventas') ?? 'Alt+T') : 'Alt+T')
   const teclasCobro = $derived({
     billete1000: teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'billete_1000') ?? 'F5') : 'F5',
     billete2000: teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'billete_2000') ?? 'F6') : 'F6',
@@ -1057,6 +1059,7 @@
   }
 
   function abrirModalCliente(): void {
+    if (modalAbierto) return
     avisoCaja = null
     clienteError = null
     clienteAbierto = true
@@ -1082,6 +1085,7 @@
   }
 
   async function abrirModalCobroCC(): Promise<void> {
+    if (modalAbierto) return
     avisoCaja = null
     try {
       cuentasCobro = await cuentasApi.listar()
@@ -2314,6 +2318,44 @@
             onclick={() => abrirModalSenaEnvase('devolver')}
           >
             Devolver seña/envase
+          </button>
+        </div>
+
+        <!-- Corrección C2 de PC-3 (ADR 0028): entradas táctiles a W (sin cliente previo), Alt+W y Alt+T. -->
+        <div class="mt-3 flex flex-wrap items-center gap-2">
+          {#if fiadoHabilitado && !venta?.cliente}
+            <button
+              type="button"
+              data-testid="boton-asignar-cliente"
+              tabindex="-1"
+              class="min-h-11 rounded-lg border border-slate-300 bg-white px-4 py-2 text-base font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
+              disabled={ticket.estado.enviando}
+              onclick={abrirModalCliente}
+            >
+              Asignar cliente ({teclaCliente})
+            </button>
+          {/if}
+          {#if fiadoHabilitado}
+            <button
+              type="button"
+              data-testid="boton-cobro-cc"
+              tabindex="-1"
+              class="min-h-11 rounded-lg border border-slate-300 bg-white px-4 py-2 text-base font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
+              disabled={ticket.estado.enviando}
+              onclick={() => void abrirModalCobroCC()}
+            >
+              Cobro de cuenta ({teclaCobroCC})
+            </button>
+          {/if}
+          <button
+            type="button"
+            data-testid="boton-consultar-ventas"
+            tabindex="-1"
+            class="min-h-11 rounded-lg border border-slate-300 bg-white px-4 py-2 text-base font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
+            disabled={ticket.estado.enviando}
+            onclick={abrirModalConsultarVentas}
+          >
+            Consultar ventas ({teclaConsultarVentas})
           </button>
         </div>
 
