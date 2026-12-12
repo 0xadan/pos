@@ -1,0 +1,341 @@
+// Recorrido de capturas para el rediseño (ver playwright.config.ts de esta
+// carpeta). Cada captura es un test independiente: si una pantalla no abre, se
+// guarda igual lo que se ve y el resto sigue. Al final queda capturas/INDICE.md.
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { expect, test, type Page, type WebSocketRoute } from '@playwright/test'
+import {
+  CUIT_FACTURABLE,
+  EAN_CERVEZA,
+  EAN_CERVEZA_PACK,
+  EAN_COCA,
+  ORIGEN,
+  PIN_E2E,
+  PRODUCTO_CERVEZA,
+  PRODUCTO_JAMON,
+  PRODUCTO_REXONA,
+  PRODUCTO_YERBA_MANANITA,
+  PRODUCTO_YERBA_PLAYADITO,
+  PRODUCTO_YERBA_ROSAMONTE,
+  TXT_CONECTADO,
+  TXT_SIN_CONEXION,
+  asegurarCocaCola,
+  asegurarProducto,
+  emparejar,
+  escanearConLector,
+  limpiarTicketSiExiste,
+  prepararCuitFacturable,
+  tituloCaja,
+} from '../e2e/ayudas'
+
+const DIR = resolve(process.env.POS_CAPTURAS_DIR ?? join(process.cwd(), '..', '..', 'pos-rediseno', 'capturas'))
+const INDICE = join(DIR, 'INDICE.md')
+const ORIGEN_HDR = { Origin: ORIGEN }
+
+let numero = 0
+
+// El índice se arranca una sola vez por corrida: el proceso principal fija
+// POS_CAPTURAS_INICIADO y los workers (que se reinician tras una falla) la heredan.
+if (!process.env.POS_CAPTURAS_INICIADO) {
+  process.env.POS_CAPTURAS_INICIADO = '1'
+  mkdirSync(DIR, { recursive: true })
+  writeFileSync(
+    INDICE,
+    '# Capturas del POS para el rediseño\n\nDatos de ejemplo, adaptadores falsos. Cada captura está en 1366×768 y 1920×1080.\n\n| Archivo | Qué muestra |\n| :--- | :--- |\n',
+  )
+}
+
+test.beforeEach(() => {
+  numero = 0
+})
+
+async function foto(page: Page, nombre: string, descripcion: string, completa = false): Promise<void> {
+  const proyecto = test.info().project.name
+  numero++
+  const base = `${test.info().title.slice(0, 2)}${numero > 1 ? String.fromCharCode(96 + numero) : ''}-${nombre}`
+  await page.waitForTimeout(250)
+  await page.screenshot({ path: join(DIR, `${base}-${proyecto}.png`), fullPage: completa })
+  if (proyecto === '1366x768') appendFileSync(INDICE, `| \`${base}-*.png\` | ${descripcion} |\n`)
+}
+
+async function entrar(page: Page): Promise<void> {
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: 'Emparejar' })).toBeVisible()
+  await emparejar(page)
+  await expect(tituloCaja(page)).toBeVisible()
+  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+}
+
+async function post(page: Page, url: string, data: unknown): Promise<unknown> {
+  const r = await page.request.post(url, { headers: ORIGEN_HDR, data })
+  if (r.status() >= 300) throw new Error(`${url}: ${r.status()} ${await r.text()}`)
+  return r.json()
+}
+
+async function turnoAbierto(page: Page): Promise<boolean> {
+  const r = await page.request.get('/api/caja/turno')
+  return ((await r.json()) as { turno: unknown }).turno !== null
+}
+
+async function abrirTurno(page: Page): Promise<void> {
+  if (!(await turnoAbierto(page))) await post(page, '/api/caja/turno/apertura', { fondo_fijo_centavos: 2_000_000 })
+  await page.reload()
+  await expect(page.getByTestId('resumen-turno')).toBeVisible()
+}
+
+async function cajaLista(page: Page): Promise<void> {
+  await entrar(page)
+  await abrirTurno(page)
+  await limpiarTicketSiExiste(page)
+  await page.reload()
+  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await page.getByLabel('Código').focus()
+}
+
+async function tecla(page: Page, t: string): Promise<void> {
+  await page.waitForTimeout(150)
+  await page.keyboard.press(t)
+  await page.getByRole('dialog').first().waitFor({ timeout: 5_000 }).catch(() => {})
+}
+
+async function ticketConItems(page: Page): Promise<void> {
+  for (const ean of [EAN_COCA, EAN_COCA, '7793704000928', EAN_CERVEZA_PACK, PRODUCTO_REXONA.codigos![0].codigo]) {
+    await escanearConLector(page, ean)
+    await page.waitForTimeout(200)
+  }
+}
+
+async function cuentaManual(page: Page): Promise<number> {
+  const r = await page.request.get('/api/cuentas-cobro?incluir_bajas=1')
+  const { cuentas } = (await r.json()) as { cuentas: Array<{ id: number; nombre: string }> }
+  const existe = cuentas.find((c) => c.nombre === 'Mercado Pago Adán')
+  if (existe) return existe.id
+  const c = (await post(page, '/api/cuentas-cobro', {
+    cuit: CUIT_FACTURABLE,
+    tipo: 'MANUAL',
+    nombre: 'Mercado Pago Adán',
+    alias: null,
+    cvu: null,
+    terminal_id: null,
+    admite_transferencia: false,
+    admite_qr: true,
+    admite_tarjeta: true,
+    pin: PIN_E2E,
+  })) as { cuenta?: { id: number }; id?: number }
+  return c.cuenta?.id ?? c.id!
+}
+
+async function vender(page: Page, ean: string, pagos: unknown[]): Promise<void> {
+  await post(page, '/api/caja/ticket/escanear', { codigo: ean, origen: 'teclado', multiplicador: 1, importe_centavos: null })
+  await post(page, '/api/caja/ticket/cobrar', { pagos, imprimir: false })
+}
+
+// ---------------------------------------------------------------- recorrido
+
+test('01 emparejar', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: 'Emparejar' })).toBeVisible()
+  await foto(page, 'emparejar', 'Primera vez en un equipo: pide el PIN del Dueño')
+})
+
+test('02 datos y caja sin turno', async ({ page }) => {
+  await entrar(page)
+  await asegurarCocaCola(page)
+  for (const p of [PRODUCTO_REXONA, PRODUCTO_YERBA_MANANITA, PRODUCTO_YERBA_PLAYADITO, PRODUCTO_YERBA_ROSAMONTE, PRODUCTO_CERVEZA, PRODUCTO_JAMON]) {
+    await asegurarProducto(page, p)
+  }
+  await prepararCuitFacturable(page)
+  await cuentaManual(page)
+  if (!(await turnoAbierto(page))) {
+    await page.reload()
+    await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+    await foto(page, 'caja-sin-turno', 'Caja sin turno abierto')
+    await tecla(page, 'f')
+    await foto(page, 'modal-fondo-fijo', 'Apertura del turno: fondo fijo (F)')
+    await page.keyboard.press('Escape')
+  }
+  await abrirTurno(page)
+  const clientes = (await (await page.request.get('/api/clientes')).json()) as unknown
+  const lista = Array.isArray(clientes) ? clientes : ((clientes as { clientes?: unknown[] }).clientes ?? [])
+  if (lista.length === 0) {
+    await post(page, '/api/clientes', { nombre: 'María Gómez', telefono: '3415551234', doc_nro: '28123456', limite_centavos: 5_000_000, saldo_inicial_centavos: 1_250_000 })
+    await post(page, '/api/clientes', { nombre: 'Juan Pérez', telefono: null, doc_nro: null, limite_centavos: 2_000_000, saldo_inicial_centavos: 0 })
+    await post(page, '/api/proveedores', { nombre: 'Distribuidora Sur', cuit: null, telefono: '3415559876', contacto: 'Carlos', dias_visita: null, notas: null })
+    const cuenta = await cuentaManual(page)
+    await limpiarTicketSiExiste(page)
+    await vender(page, EAN_COCA, [{ medio: 'EFECTIVO', monto_centavos: 150_000, efectivo_recibido_centavos: 200_000 }])
+    await vender(page, EAN_CERVEZA, [{ medio: 'EFECTIVO', monto_centavos: 100_000, efectivo_recibido_centavos: 100_000 }])
+    await vender(page, '7793704000928', [{ medio: 'QR', monto_centavos: 450_000, cuenta_cobro_id: cuenta }])
+    await vender(page, '7791293000011', [{ medio: 'TARJETA', monto_centavos: 320_000, cuenta_cobro_id: cuenta, marca_tarjeta: 'Visa', cuotas: 1, lote: '10', cupon: '205' }])
+  }
+})
+
+test('03 caja vacía', async ({ page }) => {
+  await cajaLista(page)
+  await foto(page, 'caja-vacia', 'Caja con turno abierto y ticket vacío, modo Escaneo')
+  await foto(page, 'caja-vacia-completa', 'Caja vacía en página completa (botones de abajo: Cobrar, seña, envase)', true)
+})
+
+test('04 caja con ticket', async ({ page }) => {
+  await cajaLista(page)
+  await ticketConItems(page)
+  await foto(page, 'caja-ticket', 'Ticket con varios ítems; el último agregado aparece destacado')
+  await foto(page, 'caja-ticket-completa', 'La misma caja en página completa: en 1366×768 el botón Cobrar queda debajo del borde', true)
+  await page.keyboard.press('ArrowUp')
+  await foto(page, 'caja-linea-seleccionada', 'Línea del ticket seleccionada con ↑')
+  await tecla(page, 'c')
+  await page.keyboard.press('Escape').catch(() => {})
+  await foto(page, 'caja-factura', 'Ticket marcado para Factura con C')
+})
+
+test('05 producto inexistente', async ({ page }) => {
+  await cajaLista(page)
+  await escanearConLector(page, '7799999000071')
+  await page.waitForTimeout(400)
+  await foto(page, 'caja-codigo-inexistente', 'Aviso: el código escaneado no existe')
+  await page.getByRole('button', { name: 'Crear producto ahora' }).click({ timeout: 3_000 }).catch(() => {})
+  await foto(page, 'modal-producto-rapido', 'Crear producto ahora desde la caja')
+})
+
+const MEDIOS: Array<[string, string, string]> = [
+  ['1', 'efectivo', 'Cobro en efectivo con billete rápido F8 ($20.000) y vuelto'],
+  ['2', 'transferencia', 'Cobro por transferencia: elegir cuenta de cobro'],
+  ['3', 'qr', 'Cobro con QR: elegir cuenta de cobro'],
+  ['4', 'tarjeta', 'Cobro con tarjeta (modo Manual: marca, lote y cupón)'],
+  ['5', 'fiado', 'Fiado: pide el cliente'],
+]
+
+test('06 cobro', async ({ page }) => {
+  await cajaLista(page)
+  await ticketConItems(page)
+  await tecla(page, 'Space')
+  await foto(page, 'modal-cobro', 'Modal de cobro al abrir: medios 1–5')
+  for (const [t, nombre, descripcion] of MEDIOS) {
+    if (!(await page.getByRole('dialog').first().isVisible())) await tecla(page, 'Space')
+    await page.waitForTimeout(150)
+    await page.keyboard.press(t)
+    await page.waitForTimeout(300)
+    if (t === '1') await page.keyboard.press('F8')
+    await foto(page, `modal-cobro-${nombre}`, descripcion)
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(300)
+  }
+})
+
+const MODALES_CAJA: Array<[string, string, string, string, boolean]> = [
+  // [número, tecla, nombre, descripción, con ítems en el ticket]
+  ['07', 'a', 'modal-busqueda', 'Búsqueda de artículos (A), modo Búsqueda', false],
+  ['08', 'v', 'modal-consultor', 'Consultor de precio (V)', false],
+  ['09', 'w', 'modal-asignar-cliente', 'Asignar cliente al ticket (W)', true],
+  ['10', 'Alt+w', 'modal-cobro-cuenta', 'Cobro de cuenta corriente (Alt+W)', false],
+  ['11', 'q', 'modal-espera', 'Tickets en espera (Q)', false],
+  ['12', 'e', 'modal-recargo', 'Recargo (E)', true],
+  ['13', 'd', 'modal-descuento', 'Descuento (D, pide PIN)', true],
+  ['14', 'F11', 'modal-cancelar-ticket', 'Cancelar ticket con motivo (F11)', true],
+  ['15', 'r', 'modal-retiro', 'Retiro de valores (R)', false],
+  ['16', 'Alt+i', 'modal-ingreso', 'Ingreso de valores (Alt+I)', false],
+  ['17', 'y', 'modal-pago-proveedor', 'Pago a proveedor (Y)', false],
+  ['18', 'F2', 'modal-declaracion', 'Declaración de caja, arqueo ciego (F2)', false],
+  ['19', 'x', 'modal-cierre-x', 'Cierre X (X)', false],
+  ['20', 'z', 'modal-cierre-z', 'Cierre Z (Z)', false],
+  ['21', 'F6', 'modal-reimprimir-cierre', 'Reimprimir cierres (F6)', false],
+  ['22', 'g', 'modal-abrir-cajon', 'Abrir cajón con PIN (G)', false],
+  ['23', 'Alt+t', 'modal-consultar-ventas', 'Consultar ventas: reimprimir, anular, Nota de Crédito, facturas (Alt+T)', false],
+  ['24', 'Alt+z', 'modal-informe-ventas', 'Informe de ventas (Alt+Z)', false],
+  ['25', 'Alt+e', 'modal-etiquetas', 'Cola de etiquetas (Alt+E)', false],
+  ['26', 'h', 'modal-ayuda', 'Ayuda con el mapa de teclas (H); las de etapas futuras deshabilitadas', false],
+]
+
+for (const [n, t, nombre, descripcion, conItems] of MODALES_CAJA) {
+  test(`${n} ${nombre}`, async ({ page }) => {
+    await cajaLista(page)
+    if (conItems) await ticketConItems(page)
+    await tecla(page, t)
+    if (nombre === 'modal-busqueda') await page.keyboard.type('yerba', { delay: 120 })
+    await foto(page, nombre, descripcion)
+  })
+}
+
+test('27 espera con ticket', async ({ page }) => {
+  await cajaLista(page)
+  await ticketConItems(page)
+  await page.waitForTimeout(150)
+  await page.keyboard.press('F3')
+  await page.waitForTimeout(500)
+  await foto(page, 'caja-con-espera', 'Caja con un ticket en espera (indicador arriba)')
+  await tecla(page, 'q')
+  await foto(page, 'modal-espera-lista', 'Lista de tickets en espera para retomar')
+})
+
+test('28 genérico y pesable', async ({ page }) => {
+  await cajaLista(page)
+  await page.keyboard.type('01', { delay: 120 })
+  await page.keyboard.press('Enter')
+  await page.getByRole('dialog').first().waitFor({ timeout: 5_000 }).catch(() => {})
+  await foto(page, 'modal-generico', 'Genérico de precio libre: pide el importe (01 + Enter)')
+  await page.keyboard.press('Escape')
+  await page.getByText('Jamón cocido').first().click({ timeout: 3_000 }).catch(() => {})
+  await page.getByRole('dialog').first().waitFor({ timeout: 3_000 }).catch(() => {})
+  await foto(page, 'modal-pesable', 'Pesable: gramos ↔ importe y precio por kg')
+})
+
+test('29 sin conexión', async ({ page }) => {
+  let cortado = false
+  const abiertas: WebSocketRoute[] = []
+  await page.routeWebSocket(/\/ws$/, (ws) => {
+    if (cortado) {
+      void ws.close({ code: 1011, reason: 'corte para la captura' })
+      return
+    }
+    ws.connectToServer()
+    abiertas.push(ws)
+  })
+  await cajaLista(page)
+  cortado = true
+  for (const ws of abiertas.splice(0)) await ws.close({ code: 1011, reason: 'corte para la captura' })
+  await expect(page.getByText(TXT_SIN_CONEXION)).toBeVisible()
+  await foto(page, 'caja-sin-conexion', 'Caja sin conexión con el sistema (se reintenta sola)')
+})
+
+const PANTALLAS: Array<[string, string, string, string]> = [
+  ['30', '#/productos', 'productos', 'Productos: lista y búsqueda'],
+  ['31', '#/clientes', 'clientes', 'Clientes y cuenta corriente'],
+  ['32', '#/compras', 'compras', 'Compras y proveedores'],
+  ['33', '#/configuracion', 'configuracion', 'Configuración (página completa)'],
+  ['34', '#/cobros-recibidos', 'cobros-recibidos', 'Cobros recibidos sin venta'],
+  ['35', '#/facturacion-pendiente', 'facturacion-pendiente', 'Facturación pendiente'],
+]
+
+for (const [n, hash, nombre, descripcion] of PANTALLAS) {
+  test(`${n} ${nombre}`, async ({ page }) => {
+    await entrar(page)
+    await page.goto(`/${hash}`)
+    await page.waitForTimeout(1_200)
+    await foto(page, nombre, `${descripcion} — lo que entra en pantalla`)
+    await foto(page, `${nombre}-completa`, `${descripcion} — página completa`, true)
+  })
+}
+
+test('36 ficha de producto', async ({ page }) => {
+  await entrar(page)
+  await page.goto('/#/productos')
+  await page.getByRole('row', { name: /Yerba Mate Playadito/ }).getByRole('button', { name: 'Editar' }).click({ timeout: 5_000 }).catch(() => {})
+  await page.waitForTimeout(800)
+  await foto(page, 'producto-ficha', 'Ficha de un producto: códigos, precio, historial', true)
+})
+
+test('37 cliente con deuda', async ({ page }) => {
+  await entrar(page)
+  await page.goto('/#/clientes')
+  await page.getByRole('row', { name: /María Gómez/ }).getByRole('button', { name: 'Ver movimientos' }).click({ timeout: 5_000 }).catch(() => {})
+  await page.waitForTimeout(800)
+  await foto(page, 'cliente-ficha', 'Cliente con saldo: movimientos y límite', true)
+})
+
+test('38 nueva compra', async ({ page }) => {
+  await entrar(page)
+  await page.goto('/#/compras')
+  await page.getByRole('button', { name: /nueva compra/i }).first().click({ timeout: 5_000 }).catch(() => {})
+  await page.waitForTimeout(800)
+  await foto(page, 'compra-nueva', 'Carga manual de una compra', true)
+})

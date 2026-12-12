@@ -11,6 +11,8 @@ DEV_DATA := $(CURDIR)/.dev-data
 DEV_CONFIG := $(DEV_DATA)/config
 VERSION  ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
+
+.PHONY: capturas-diseno
 .PHONY: help dev-config frontend-deps verificar-deps dev dev-backend dev-pin dev-ia-clave test test-e2e lint fmt build build-frontend build-tauri paquete-medicion paquete-release
 
 help: ## Lista los objetivos disponibles
@@ -87,6 +89,9 @@ else ifeq ($(E2E_PARTES),1)
 else
 	cd $(FRONTEND) && bash e2e/paralelo.sh $(E2E_PARTES)
 endif
+
+capturas-diseno: verificar-deps ## Capturas de todas las pantallas para el rediseño (1366×768 y 1920×1080, datos de ejemplo, adaptadores falsos); CAPTURAS=carpeta (por defecto ../pos-rediseno/capturas)
+	cd $(FRONTEND) && POS_CAPTURAS_DIR=$(if $(CAPTURAS),$(abspath $(CAPTURAS)),$(abspath ../pos-rediseno/capturas)) pnpm exec playwright test --config diseno/playwright.config.ts
 
 lint: verificar-deps ## go vet, staticcheck, gofmt, compilación sin CGO, eslint y svelte-check
 	cd $(BACKEND) && go vet ./...
