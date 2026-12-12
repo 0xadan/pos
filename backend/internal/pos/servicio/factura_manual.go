@@ -96,6 +96,9 @@ func (s *Servicio) AlternarFactura(ctx context.Context, facturar bool) (Resultad
 		if err := s.repo.ActualizarFacturaVenta(ctx, tx, v.ID, facturar); err != nil {
 			return err
 		}
+		if err := s.hidratarCliente(ctx, tx, v); err != nil {
+			return err
+		}
 		salida = ResultadoFactura{Venta: *v, Cuits: cuits}
 		return nil
 	})

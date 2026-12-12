@@ -9,6 +9,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - Los precios calculados (costo + margen o aumento por %) se redondean **siempre hacia arriba de a $50**. Por ejemplo, $1.587,60 queda en $1.600.
 
 ### Corregido
+- Auditoría PC-3 (cajero C1): con un cliente asignado, marcar la factura (`C` o «Ticket / Factura (C)») ya no le saca el cliente a la pantalla, y se puede cobrar con Fiado y factura sin volver a asignarlo.
 - Auditoría PC-2 (cajero 4c): junto al campo Código hay un botón «Buscar por nombre» (alto cómodo para el dedo) que abre la búsqueda sin usar el teclado.
 - Auditoría PC-2 (H12 e): en Configuración, si falla el listado de terminales Point, se avisa "No pudimos traer las terminales" en vez de decir que no hay ninguna.
 - Auditoría PC-2 (H12): (a) si una transferencia cubre más que el total de la venta, el cobro queda "a revisar" y auditado una sola vez, sin repetir el error en cada vuelta; (b) un vínculo de cobro que falla ahora deja registro en la auditoría; (c) la caja deja de pedir cancelaciones a la terminal Point después de 10 intentos (la cancelación del cajero siempre se envía); (d) si Mercado Pago rechaza el acceso (401/403), la caja avisa "Mercado Pago rechazó el acceso de esta cuenta; revisá la conexión en Cuentas de cobro" y deja de consultar hasta reconectar la cuenta.

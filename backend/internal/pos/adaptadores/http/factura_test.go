@@ -160,3 +160,37 @@ func (cuitsFalsos) CondicionesIVA(context.Context, db.Ejecutor) ([]int, error) {
 func (cuitsFalsos) SugerenciaTope(context.Context, db.Ejecutor) (posservicio.SugerenciaTope, error) {
 	return posservicio.SugerenciaTope{}, nil
 }
+
+// RN-04 / CP-07 (corrección C1 de PC-3): marcar o desmarcar la factura con un cliente asignado devuelve la venta con
+// el cliente cargado. Antes salía "cliente": null con "cliente_id" puesto y la caja perdía el cliente (fiado con C).
+func TestHTTP_AlternarFactura_ConservaCliente(t *testing.T) {
+	a := nuevaAPICobro(t, conAPICuitsFacturables(cuitFacA))
+	a.sembrarProducto("Yerba", 250_000, "7790001000011")
+	a.escanear("7790001000011")
+	id := a.crearCliente("Rosa", 5_000_000, 120_000)
+	a.asignarCliente(id)
+	type ventaConCliente struct {
+		Venta struct {
+			ClienteID *int64 `json:"cliente_id"`
+			Cliente   *struct {
+				ID            int64  `json:"id"`
+				Nombre        string `json:"nombre"`
+				SaldoCentavos int64  `json:"saldo_centavos"`
+			} `json:"cliente"`
+		} `json:"venta"`
+	}
+	for _, facturar := range []string{"true", "false"} {
+		st, b := a.put("/api/caja/ticket/factura", `{"facturar":`+facturar+`}`)
+		if st != http.StatusOK {
+			t.Fatalf("PUT factura %s = %d %s", facturar, st, b)
+		}
+		var r ventaConCliente
+		if err := json.Unmarshal(b, &r); err != nil {
+			t.Fatalf("JSON %s: %v", b, err)
+		}
+		if r.Venta.ClienteID == nil || *r.Venta.ClienteID != id || r.Venta.Cliente == nil ||
+			r.Venta.Cliente.ID != id || r.Venta.Cliente.Nombre != "Rosa" || r.Venta.Cliente.SaldoCentavos != 120_000 {
+			t.Errorf("facturar=%s: venta = %s; quiero cliente_id %d y cliente Rosa con saldo 120000", facturar, b, id)
+		}
+	}
+}
