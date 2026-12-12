@@ -6,11 +6,15 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"pos/backend/internal/pagos/dominio"
 	"pos/backend/internal/pagos/servicio"
+	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/registro"
+	"pos/backend/internal/shared/usuarios"
 )
 
 // M2: un ARevisar cuyo rubro dejó de estar habilitado en CUIT_RUBRO dice «rubro_no_habilitado».
@@ -111,5 +115,69 @@ func TestBajaCuentaApagaFacturacion(t *testing.T) {
 	}
 	if n := e.n(`SELECT facturar_automatico FROM cuenta_cobro WHERE id = ?`, e.cuentaMP); n != 0 {
 		t.Errorf("facturar_automatico tras reactivar = %d; quiero 0", n)
+	}
+}
+
+// pinConHook acepta cualquier PIN del Dueño y corre un gancho antes: simula otro dispositivo cambiando la cuenta entre la
+// lectura previa y la transacción.
+type pinConHook struct{ hook func() }
+
+func (p pinConHook) VerificarDueno(context.Context, string, int64, int64, registro.Secreto) (int64, error) {
+	p.hook()
+	return 1, nil
+}
+
+// RN-23.2 RF-81 (T3): un cambio intercalado (otro dispositivo activó) no reinicia facturar_desde: se relee dentro de la tx.
+func TestConfigurarFacturacion_RelecturaEnTxNoReiniciaDesde(t *testing.T) {
+	e := nuevoEntornoCobros(t)
+	aud := auditoria.NuevoServicio(e.reloj, e.base, append(servicio.Acciones(), usuarios.Acciones()...)...)
+	original := e.reloj.Ahora().Add(-2 * time.Hour)
+	pin := pinConHook{hook: func() {
+		e.sql(`UPDATE cuenta_cobro SET facturar_automatico = 1, facturar_desde = ?, rubro_id = 1 WHERE id = ?`, db.Fecha(original), e.cuentaMP)
+	}}
+	svc := servicio.Nuevo(e.base, e.repo, pin, e.reloj, aud)
+	svc.ConFacturacionCobros(&pubEspia{}, func(context.Context, db.Ejecutor) (dinero.Centavos, error) { return topeFx, nil })
+	cta, _, err := svc.ConfigurarFacturacionCobros(e.ctx, e.cuentaMP, true, 1, "1234")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cta.FacturarDesde == nil || !cta.FacturarDesde.Equal(original) {
+		t.Errorf("facturar_desde = %v; quiero %v (la otra activación manda)", cta.FacturarDesde, original)
+	}
+}
+
+// RN-23 RN-19 ADR 0047 (T4): un cobro nuevo con fecha_pago de hace 6 días en cuenta activa se encola igual: el worker lo pasa a
+// ARevisar con motivo «vencido» (no queda Recibido en silencio).
+func TestPollerEncolaCobroNuevoVencido(t *testing.T) {
+	e := nuevoEntornoCobros(t)
+	pub := e.conFacturacion()
+	if _, _, err := e.svc.ConfigurarCobrosCuenta(e.ctx, e.cuentaMP, true, true, pin); err != nil {
+		t.Fatal(err)
+	}
+	e.activarFacturacion()
+	e.sql(`UPDATE cuenta_cobro SET facturar_desde = ? WHERE id = ?`, db.Fecha(e.reloj.Ahora().Add(-240*time.Hour)), e.cuentaMP)
+	e.mpPagos.pagos = []dominio.PagoMP{ingresoCVU(3101, 100_000, e.reloj.Ahora().Add(-144*time.Hour))}
+	c := e.consultar()["3101"]
+	ev := pub.lista()
+	if len(ev) != 1 || ev[0].tipo != servicio.EventoCobroRecibidoFacturacionPedida || ev[0].p.CobroID != c.ID {
+		t.Errorf("eventos = %+v; quiero uno para el cobro vencido %d", ev, c.ID)
+	}
+}
+
+// RF-81 RN-23.3 (T8): facturar a mano un cobro AFacturar o NoEsVenta falla con ErrCobroEstado y no publica.
+func TestFacturarAManoEstadoFinalRechazado(t *testing.T) {
+	for _, est := range []dominio.EstadoCobroRecibido{dominio.CobroRecibidoAFacturar, dominio.CobroRecibidoNoEsVenta} {
+		t.Run(string(est), func(t *testing.T) {
+			e := nuevoEntornoCobros(t)
+			pub := e.conFacturacion()
+			e.activarFacturacion()
+			c := e.cobroEn(est, dominio.TipoCobroTransferenciaCVU, "6301", 80_000, e.reloj.Ahora())
+			if err := e.svc.FacturarCobroAMano(e.ctx, c); !errors.Is(err, dominio.ErrCobroEstado) {
+				t.Errorf("= %v; quiero ErrCobroEstado", err)
+			}
+			if n := len(pub.lista()); n != 0 {
+				t.Errorf("eventos = %d; quiero 0", n)
+			}
+		})
 	}
 }

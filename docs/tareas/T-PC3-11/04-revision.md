@@ -59,3 +59,4 @@ APROBADO opción (a): C3 pasa a MENOR. El aviso es `sticky` con `role="alert"`, 
 - IMPORTANTE T4 (M28) `pagos/servicio/cobros_recibidos.go:~627`: falta prueba de que un cobro nuevo ya vencido se encola y el worker lo pasa a `ARevisar` (`vencido`).
 - Menores: T5 (M11) unidad de `EvaluarCobroRecibido` con `TieneComprobante`; T6 (M9) `pasarCobro` no mueve `AFacturar`; T7 Vitest `accionesCobro` con `AFacturar` sin comprobante; T8 (M23) prueba dedicada de `ErrCobroEstado`; T9 contrato de motivos en dos listas a mano; M27 equivalente.
 - e2e entero (F5, 1.ª corrida): 212/214; `cobro-qr-serie` intermitente (pasó en 3 reintentos) y `cobros-recibidos-facturacion` esperaba el texto viejo del aviso del PIN (C2): spec corregida, 3/3 en 3 corridas.
+- **Corrección (solo pruebas, qa-pruebas):** T1, T2, T3, T4 (encolado), T5, T7, T8 agregadas; cada una falla con su mutante y pasa sin él. Sin bugs de producción. T6 y T9 quedan menores sin cambio.

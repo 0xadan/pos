@@ -49,6 +49,12 @@ describe('accionesCobro: botones por estado, vínculo y comprobante (RF-81, RN-2
     expect(a.aviso).toMatch(/rubro/i)
     expect(a.noEsVenta).toBe(true)
   })
+  // RF-81 RN-23.3 (T7): AFacturar sin comprobante cargado (aún no llegó) no se ofrece facturar ni marcar No es venta.
+  it('AFacturar sin comprobante: no se factura ni se marca No es venta', () => {
+    expect(accionesCobro(cobro({ estado: 'AFacturar', comprobante: null }), cuentaConRubro, TOPE)).toMatchObject({
+      facturar: false, noEsVenta: false, volverARevisar: false, notaCredito: false,
+    })
+  })
   it('ARevisar sin vínculo: facturar y No es venta', () => {
     expect(accionesCobro(cobro({ estado: 'ARevisar', motivoARevisar: 'tope' }), cuentaConRubro, TOPE)).toMatchObject({
       facturar: true, noEsVenta: true,

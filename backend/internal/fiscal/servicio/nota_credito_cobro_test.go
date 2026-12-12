@@ -175,6 +175,20 @@ func TestNCCobroRecibido_Bloqueos(t *testing.T) {
 		}
 		f.exigirSinNC()
 	})
+	// RN-23 ADR 0044 (T1): otra NC del mismo cobro rechazada traba una NC nueva.
+	t.Run("otra NC del cobro rechazada", func(t *testing.T) {
+		f := nuevoFzn(t)
+		cobro, fac := f.facturado()
+		nc := f.NuevaNC(fac, 500_000)
+		f.SQL(`UPDATE comprobante_fiscal SET estado = 'RechazadaARCA' WHERE id = ?`, nc)
+		antes := f.Contar(`SELECT count(*) FROM comprobante_fiscal WHERE tipo_cbte = 13`)
+		if _, err := f.nc(cobro, 0, string(fiscaltest.PIN)); !errors.Is(err, servicio.ErrComprobanteRechazado) {
+			t.Errorf("= %v; quiero ErrComprobanteRechazado", err)
+		}
+		if n := f.Contar(`SELECT count(*) FROM comprobante_fiscal WHERE tipo_cbte = 13`); n != antes {
+			t.Errorf("NC = %d; quiero %d", n, antes)
+		}
+	})
 	t.Run("cobro sin factura", func(t *testing.T) {
 		f := nuevoFzn(t)
 		cobro := f.cvu(montoCobroFx)
