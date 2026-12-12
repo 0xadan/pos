@@ -292,7 +292,7 @@
 
   // Imprimir y "No la quiere" son acciones explícitas del cajero (RF-55, ADR 0028).
   async function imprimirFactura(cid: number): Promise<void> {
-    if (!detalle || pidiendoFactura || enviando) return
+    if (!detalle || pidiendoFactura || registrandoEntrega || enviando) return
     pidiendoFactura = true
     error = null
     mensajeExito = null
@@ -330,7 +330,8 @@
   }
 
   async function seleccionarVenta(id: number): Promise<void> {
-    if (enviando) return
+    // Con una impresión o una entrega en vuelo no se cambia de venta: el aviso no puede caer sobre otra.
+    if (enviando || pidiendoFactura || registrandoEntrega) return
     ventaSeleccionadaId = id
     const token = vigenciaVenta.nueva()
     limpiarTemporizadorFacturas()

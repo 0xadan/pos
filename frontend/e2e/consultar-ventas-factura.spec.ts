@@ -208,3 +208,128 @@ test('factura: si falla la carga de facturas avisa y deja reintentar', async ({ 
   await modal.getByTestId('btn-reintentar-facturas').click()
   await expect(modal.getByTestId('error-facturas')).toHaveCount(0)
 })
+
+// Revisión de pruebas r2 (importante 3) y de caja r2: carreras del modal Alt+T con respuestas demoradas.
+// RF-55 RN-13. Las facturas se simulan con page.route (comprobante con CAE para cada venta); lo demás es real.
+const falsoComprobante = (ventaId: number) => ({
+  id: 9000 + ventaId, tipo_cbte: 11, punto_venta: 3, numero: 100 + ventaId, fecha_cbte: '2026-12-05', monto_centavos: 495_000,
+  estado: 'FacturadaCAE', cae: '70123456789012', cae_vto: '2026-12-15', entrega: null, cuit: CUIT,
+  razon_social: 'Comercio de prueba', url_qr: 'https://www.afip.gob.ar/fe/qr/?p=eyJ2ZXIiOjF9',
+})
+
+async function dosVentasEnEfectivo(page: Page): Promise<void> {
+  await asegurarProducto(page, { nombre: 'Aceite Factura Impresa', precioCentavos: 495_000, codigos: [{ codigo: EAN }] })
+  for (let i = 0; i < 2; i++) {
+    await escanearConLector(page, EAN)
+    const cobro = await page.request.post(
+      '/api/caja/ticket/cobrar',
+      con({ pagos: [{ medio: 'EFECTIVO', monto_centavos: 495_000, efectivo_recibido_centavos: 500_000 }], imprimir: false }),
+    )
+    expect(cobro.status(), await cobro.text()).toBe(200)
+    await page.waitForTimeout(200)
+  }
+}
+
+test('factura: la lista de una venta vieja que llega tarde se descarta y al cambiar de venta se limpia', async ({ page }) => {
+  await dosVentasEnEfectivo(page)
+  const pedidas: number[] = []
+  let soltar: () => void = () => {}
+  const puerta = new Promise<void>((r) => (soltar = r))
+  await page.route('**/api/fiscal/comprobantes?venta_id=*', async (r) => {
+    const id = Number(new URL(r.request().url()).searchParams.get('venta_id'))
+    pedidas.push(id)
+    if (pedidas.length === 1) await puerta // la primera venta pedida responde última
+    await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([falsoComprobante(id)]) })
+  })
+  await page.keyboard.press('Alt+t')
+  const modal = page.getByRole('dialog', { name: 'Consultar ventas' })
+  await modal.getByRole('button', { name: 'Buscar', exact: true }).click()
+  const filas = modal.getByTestId('venta-fila')
+  await expect(filas.nth(1)).toBeVisible()
+  await filas.nth(0).click() // A: la lista queda demorada
+  await expect.poll(() => pedidas.length).toBe(1)
+  const a = pedidas[0]
+  await filas.nth(1).click() // B: responde enseguida
+  await expect.poll(() => pedidas.length).toBe(2)
+  const b = pedidas[1]
+  expect(b).not.toBe(a)
+  await expect(modal.getByTestId(`comprobante-${9000 + b}`)).toBeVisible()
+  // La respuesta vieja llega ahora: no pisa a la de B.
+  soltar()
+  await page.waitForTimeout(500)
+  await expect(modal.getByTestId(`comprobante-${9000 + a}`)).toHaveCount(0)
+  await expect(modal.getByTestId(`comprobante-${9000 + b}`)).toBeVisible()
+
+  // Cambiar de venta limpia comprobantes y teléfono: A responde enseguida, el teléfono tipeado en B no se arrastra.
+  await modal.getByLabel('Teléfono').fill('11 5555-1234')
+  await filas.nth(0).click()
+  await expect(modal.getByTestId(`comprobante-${9000 + a}`)).toBeVisible()
+  await expect(modal.getByLabel('Teléfono')).toHaveValue('')
+  await expect(modal.getByTestId(`comprobante-${9000 + b}`)).toHaveCount(0)
+})
+
+test('factura: "No la quiere" no se duplica, no cambia de venta en vuelo y Imprimir no repite el temporizador', async ({ page }) => {
+  await dosVentasEnEfectivo(page)
+  const listas: number[] = []
+  const puts: string[] = []
+  const detalles: string[] = []
+  let soltar: () => void = () => {}
+  const puerta = new Promise<void>((r) => (soltar = r))
+  await page.route('**/api/fiscal/comprobantes?venta_id=*', async (r) => {
+    const id = Number(new URL(r.request().url()).searchParams.get('venta_id'))
+    listas.push(id)
+    await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([falsoComprobante(id)]) })
+  })
+  await page.route('**/api/fiscal/comprobantes/*/entrega', async (r) => {
+    puts.push(r.request().url())
+    await puerta
+    await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...falsoComprobante(1), entrega: 'RECHAZADO' }) })
+  })
+  page.on('request', (r) => {
+    if (/\/api\/ventas\/\d+$/.test(new URL(r.url()).pathname)) detalles.push(new URL(r.url()).pathname)
+  })
+  await page.keyboard.press('Alt+t')
+  const modal = page.getByRole('dialog', { name: 'Consultar ventas' })
+  await modal.getByRole('button', { name: 'Buscar', exact: true }).click()
+  const filas = modal.getByTestId('venta-fila')
+  await expect(filas.nth(1)).toBeVisible()
+  await filas.nth(0).click()
+  await expect.poll(() => listas.length).toBe(1)
+  const a = listas[0]
+  const noQuiere = modal.getByTestId(`btn-no-la-quiere-${9000 + a}`)
+  await expect(noQuiere).toBeEnabled()
+  await noQuiere.click()
+  await expect(noQuiere).toBeDisabled() // ocupado: no admite un segundo clic
+  await noQuiere.click({ force: true })
+  await modal.getByTestId(`btn-imprimir-factura-${9000 + a}`).click({ force: true })
+  // Con la entrega en vuelo no se cambia de venta.
+  const detallesAntes = detalles.length
+  await filas.nth(1).click()
+  await page.waitForTimeout(300)
+  expect(detalles.length).toBe(detallesAntes)
+  expect(puts).toHaveLength(1)
+  soltar()
+  await expect.poll(() => listas.length).toBe(2) // recarga de la misma venta tras la entrega
+  expect(listas[1]).toBe(a)
+  expect(puts).toHaveLength(1)
+
+  // Imprimir dos veces seguidas: un solo temporizador (una sola recarga a los 1,5 s).
+  await page.route('**/api/ventas/*/comprobantes/*/imprimir', (r) =>
+    r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ numero_ticket: 77 }) }),
+  )
+  const base = listas.length
+  const imprimir = modal.getByTestId(`btn-imprimir-factura-${9000 + a}`)
+  await imprimir.click()
+  await expect(modal.getByText('Factura del ticket Nº 77 enviada a imprimir.')).toBeVisible()
+  await imprimir.click()
+  await page.waitForTimeout(2500)
+  expect(listas.length - base).toBe(1)
+
+  // Cambiar de venta antes de que dispare el temporizador lo cancela: no hay recarga de A.
+  await imprimir.click()
+  await expect(modal.getByText('Factura del ticket Nº 77 enviada a imprimir.')).toBeVisible()
+  const antesCambio = listas.length
+  await filas.nth(1).click()
+  await page.waitForTimeout(2500)
+  expect(listas.slice(antesCambio).includes(a)).toBe(false)
+})

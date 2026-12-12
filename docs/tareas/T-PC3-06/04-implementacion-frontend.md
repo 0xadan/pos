@@ -29,3 +29,11 @@ ADR 0043, `CHANGELOG.md`, `CLAUDE.md` (Hardware), notas de AUTONOMO.md.
 - Menores de caja: "Sin teléfono" solo cuando el enlace falla por teléfono (si falta fecha/vencimiento/QR dice "Enviar por WhatsApp"); candado `registrandoEntrega` (también deshabilita los botones); `urlWhatsAppFactura` devuelve null con importe <= 0; la razón social ya iba con `trim` (sin cambio).
 - Cambio de prueba existente (único permitido): texto "Enviada" -> "Abierta en WhatsApp" en `ComprobantesVenta.test.ts` y `e2e/consultar-ventas-factura.spec.ts`. Se dejó "Entregada: —" como estaba.
 - Pruebas nuevas: `lib/vigencia.test.ts`, `ComprobantesVenta.test.ts` (error con Reintentar; sin QR no dice "Sin teléfono"), `whatsapp.test.ts` (importe <= 0), e2e `factura: si falla la carga de facturas avisa y deja reintentar`. La carrera entre ventas (6) se cubre con la prueba unitaria de vigencia; sin e2e propio.
+
+## Ronda 3 (revisión F4, pruebas r2 y caja r2)
+
+- Caja menor 1 y 2: `seleccionarVenta` no cambia de venta con una impresión o una entrega en vuelo (`pidiendoFactura`, `registrandoEntrega`), así el aviso "enviada a imprimir" no cae sobre otra venta; `imprimirFactura` también mira `registrandoEntrega`. Sin cambios de texto ni teclas.
+- Pruebas (importante 3): e2e `consultar-ventas-factura.spec.ts` con `page.route` demorado (comprobante con CAE simulado por venta): respuesta vieja descartada (M3), comprobantes y teléfono limpios al cambiar de venta (M7), "No la quiere" sin doble PUT (M4, M6), cambio de venta bloqueado en vuelo, un solo temporizador al imprimir dos veces (M5) y temporizador cancelado al cambiar de venta. `vigencia.test.ts` suma dos casos de orden inverso y desmontaje, citando RF-55.
+- Menor 9: `ComprobantesVenta.test.ts` con `fechaCbte` o `caeVto` nulos no dice "Sin teléfono".
+- Menor 8 (clic de Reintentar en Vitest): no se hizo; Vitest corre en `node` sin DOM (ni jsdom ni happy-dom, y agregar una dependencia necesita aprobación). El clic sigue cubierto por el e2e `si falla la carga de facturas avisa y deja reintentar`.
+- No se encontró ningún bug nuevo en el componente más allá del menor de caja.

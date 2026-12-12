@@ -154,4 +154,13 @@ describe('ComprobantesVenta (RF-55, RN-13)', () => {
     const h = html([{ ...CON_CAE, urlQr: null }], '11 5555-1234')
     expect(texto(h, 'btn-whatsapp-factura-501')).toBe('Enviar por WhatsApp')
   })
+
+  // Revisión de pruebas r2 (menor 9): sin fecha del comprobante (o sin vencimiento) tampoco dice "Sin teléfono".
+  it('con CAE pero sin fecha o sin vencimiento no dice "Sin teléfono"', () => {
+    for (const falta of [{ fechaCbte: null }, { caeVto: null }]) {
+      const h = html([{ ...CON_CAE, ...falta }], '11 5555-1234')
+      expect(texto(h, 'btn-whatsapp-factura-501')).toBe('Enviar por WhatsApp')
+      expect(apertura(h, 'btn-whatsapp-factura-501')).toMatch(/^<button /)
+    }
+  })
 })
