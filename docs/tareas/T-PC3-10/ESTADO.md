@@ -2,18 +2,21 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F2 — esperando aprobación (Parada 1, vuelta 3) |
-| Próximo paso | Consultar Dueño delegado + abogado del diablo sobre 02-plan.md; aplicar CAMBIOS si los hay |
-| Plan aprobado | no |
+| Fase actual | F3 — implementación |
+| Próximo paso | F3 tanda A: decorador `cortes` + siembra + verificadores (qa-pruebas → dev-backend) |
+| Plan aprobado | sí (Dueño delegado, vuelta 3) |
 | Commit base | 0f4edc8 |
 | Etapa | PC-3 |
 | Marcas | [Persona] implícito: la corrida real en homologación y los certificados de producción los hace el Dueño (decisión del Dueño real 2026-12-12: todo lo automatizable y cerrar `cerrada salvo [Persona]`, sin tildar). T-PC2-08 cerrada salvo [Persona] no bloquea. |
-| Revisores previstos | alcance, pruebas, fiscal, seguridad, datos (a confirmar en F2) |
+| Revisores previstos | alcance, verificador, fiscal, seguridad, datos, pruebas. Riesgo: alto |
 
 ## Preguntas abiertas
 - (ninguna)
 
 ## Decisiones tomadas en la tarea
+- Subcomando `pos-server homologacion` que nunca abre la base del local (directorio propio, cert de homologación por archivo, clave efímera), sin PIN ni auditoría (Dueño delegado, ADR 0049 a escribir).
+- Base limpia obligatoria antes de `POS_ARCA=produccion` (Dueño delegado): el tope suma por CUIT sin mirar PV.
+- `--condicion-invalida` apagada por defecto, sin tocar `Validar` (Dueño delegado).
 - Alcance fijado por el Dueño real (AUTONOMO.md, 2026-12-12): 100 comprobantes con cortes de red simulados contra un WSFE falso con las mismas reglas de idempotencia; guion o comando para correr contra homologación real; lista de pasos para certificados de producción. Nunca ARCA producción ni credenciales reales.
 
 ## Bitácora
@@ -24,3 +27,4 @@
 | 2026-12-12 | Claude Code (autónomo) | F2 | Vuelta 1: Dueño delegado APROBADO con condiciones (a: TA a la base real con guardas; b: `--condicion-invalida` apagada, sin tocar Validar). Abogado del diablo: 9 hallazgos (misma base homologación/producción, guarda de entorno por shell, servidor levantado, migración de la base real, consultar-antes-de-reintentar no probado, verificador circular, red real en make test, credencial en disco, PIN sin auditoría) → CAMBIOS. Arquitecto revisando 02-plan.md (sugerencia: directorio de homologación propio, sin abrir la base real). |
 | 2026-12-12 | Claude Code (autónomo) | F2 | 02-plan.md revisado (subcomando sin abrir la base real: `--dir` propio, `--cert`/`--clave` de homologación con clave efímera, `POS_ARCA=homologacion` obligatorio). Vuelta 2 lanzada (Dueño delegado + abogado del diablo). |
 | 2026-12-12 | Claude Code (autónomo) | F2 | Vuelta 2: Dueño delegado APROBADO con 3 condiciones; abogado del diablo 5 hallazgos nuevos. Todo aplicado por el orquestador en 02-plan.md («Cambios de la Parada 1 (vuelta 2)»). Vuelta 3 (última) lanzada. |
+| 2026-12-12 | Claude Code (autónomo) | F2 | Vuelta 3: APROBADO por el Dueño delegado; abogado del diablo: 5 resueltos + N1/N2 no bloqueantes → condiciones de F3 en 02-plan.md. Tandas de F3 agrupadas: A (1+2), B (3+4), C (5); la 6 (docs) en F6. |

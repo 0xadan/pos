@@ -1,6 +1,6 @@
 # Plan — T-PC3-10 Homologación completa y paso a producción
 
-Estado: **Parada 1, vuelta 3** (vuelta 2: Dueño delegado APROBADO con 3 condiciones; abogado del diablo 5 hallazgos nuevos, aplicados abajo)
+Estado: **APROBADO** (Parada 1, vuelta 3, Dueño delegado; condiciones N1 y N2 del abogado del diablo para F3, al final)
 
 ## Resumen (lo que ve el Dueño)
 - `make test` corre una prueba que emite 100 comprobantes (facturas y NC, dos CUIT) por el outbox real contra el WSFE falso, con cortes de red sembrados (semilla fija), y exige cero duplicados y «consultar antes de reintentar» por la secuencia de llamadas.
@@ -129,3 +129,7 @@ revisor-alcance, verificador, revisor-fiscal, revisor-seguridad, revisor-datos, 
 - AD 1: `persona.md` exige certificado de homologación exclusivo del subcomando y una sola invocación; `ErrTAYaEmitido` corta con mensaje claro.
 - AD 4: guarda de `--dir` contra rutas efectivas (variables o valores por defecto de `config`), con caso en `TestHomologacion_Guardas`.
 - AD 5: `CLAUDE.md` (Red y Pruebas automáticas) en la tabla de archivos (F6, documentador).
+
+## Condiciones para F3 (vuelta 3, abogado del diablo)
+- N1: `raizTemporalProhibida` vacía = `os.TempDir()` dentro de `runHomologacion`; caso en `TestHomologacion_Guardas` con el campo vacío y `--dir` bajo `os.TempDir()` → error.
+- N2: rutas efectivas con `config.Cargar(getenv)` (datos, secretos, config, backups); `--dir` igual, contenedor o contenido en cualquiera → error; caso con `<datos>/secretos` derivado (`POS_DIR_DATOS=/x`, secretos vacío).
