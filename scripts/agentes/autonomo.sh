@@ -49,8 +49,10 @@ for i in $(seq 1 "$MAX"); do
   log="$LOGS/$(date '+%Y%m%d-%H%M%S')-iter-$i.log"
   echo "$(date '+%F %T') Iteración $i (límite $LIMITE) → $log"
 
+  inicio=$SECONDS
   claude -p --permission-mode bypassPermissions "$PROMPT" >"$log" 2>&1
   rc=$?
+  echo "$(date '+%F %T') Iteración $i: $(( (SECONDS - inicio) / 60 )) min."
 
   if [ $rc -ne 0 ]; then
     errores=$((errores + 1))
