@@ -50,3 +50,12 @@ pruebas.
 
 ## Decisión sobre C3 (Dueño delegado, 2026-12-12)
 APROBADO opción (a): C3 pasa a MENOR. El aviso es `sticky` con `role="alert"`, persiste hasta la próxima acción y el modal ya está cerrado cuando aparece; RN-21 intacta. Anotado en `docs/ideas.md` (error dentro del modal y e2e de `error-accion-cobro`). El Dueño real puede revertirlo.
+
+## revisor-pruebas (toda la tarea, mutación en /tmp/mut-pc3-11-r3*)
+37 mutantes (30 Go, 7 Vitest), 7 vivos. 0 bloqueantes. Higiene ok (sin skip/only/Sleep/time.Now).
+- IMPORTANTE T1 (M16) `fiscal/.../nota_credito_cobro.go:~72`: falta prueba de NC de cobro bloqueada por otra NC del mismo cobro en `RechazadaARCA` (`ErrComprobanteRechazado`).
+- IMPORTANTE T2 (M20) `fiscal/adaptadores/sqlite/nota_credito.go:~52` (P1): falta prueba de devolución de venta bloqueada por NC del cobro vinculado en `PendienteCAE` (`ErrNCPendiente`) y en `RechazadaARCA`.
+- IMPORTANTE T3 (M24) `pagos/servicio/facturacion_cobros.go:~125`: falta prueba de la relectura en tx (cambio intercalado no reinicia `facturar_desde`, RN-23.2).
+- IMPORTANTE T4 (M28) `pagos/servicio/cobros_recibidos.go:~627`: falta prueba de que un cobro nuevo ya vencido se encola y el worker lo pasa a `ARevisar` (`vencido`).
+- Menores: T5 (M11) unidad de `EvaluarCobroRecibido` con `TieneComprobante`; T6 (M9) `pasarCobro` no mueve `AFacturar`; T7 Vitest `accionesCobro` con `AFacturar` sin comprobante; T8 (M23) prueba dedicada de `ErrCobroEstado`; T9 contrato de motivos en dos listas a mano; M27 equivalente.
+- e2e entero (F5, 1.ª corrida): 212/214; `cobro-qr-serie` intermitente (pasó en 3 reintentos) y `cobros-recibidos-facturacion` esperaba el texto viejo del aviso del PIN (C2): spec corregida, 3/3 en 3 corridas.
