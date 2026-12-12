@@ -5,7 +5,7 @@
 //
 //	servicio.ReceptorPedido{DocTipo int; DocNro string; CondicionIVA int}
 //	CobrarPedido / PedidoCobroQR / PedidoCobroPoint / PedidoCobroTransferencia suman Receptor *ReceptorPedido y ConfirmoRubro bool
-//	(*Servicio).ConTopeReceptor(func() dinero.Centavos) *Servicio   // tope de RN-09 en vivo; 0 = sin tope
+//	(*Servicio).ConTopeReceptor(tope func() dinero.Centavos, exige func(monto, tope dinero.Centavos) bool) *Servicio // RN-09 en vivo; 0 = sin tope (regla inyectada: corrección H3)
 //	El puerto CuitsFacturables suma RubrosHabilitados(ctx, q, cuit) ([]int64, error) (vacío = todos los rubros) y
 //	CondicionesIVA(ctx, q) ([]int, error) (vacío = respaldo {1,4,5,6}); el fake de esta prueba ya los implementa.
 //	Códigos de error (dominio.Error): rubro_no_habilitado, falta_receptor, receptor_fijado.
@@ -16,6 +16,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	fiscaldominio "pos/backend/internal/fiscal/dominio"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -69,7 +70,7 @@ func cablear(e *entornoCobro) (*fiscalApertura, *atomic.Int64) {
 	f, tope := &fiscalApertura{}, &atomic.Int64{}
 	tope.Store(topeRN09)
 	e.pos.ConFacturacion(f, "digitales")
-	e.pos.ConTopeReceptor(func() dinero.Centavos { return dinero.Centavos(tope.Load()) })
+	e.pos.ConTopeReceptor(func() dinero.Centavos { return dinero.Centavos(tope.Load()) }, fiscaldominio.ExigeIdentificacion)
 	return f, tope
 }
 

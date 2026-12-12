@@ -5,6 +5,7 @@ package servicio_test
 import (
 	"context"
 	"errors"
+	fiscaldominio "pos/backend/internal/fiscal/dominio"
 	"testing"
 	"time"
 
@@ -52,7 +53,7 @@ func TestFacturarAManoRechazaTopeEIlegible(t *testing.T) {
 	if err := e.svc.FacturarCobroAMano(e.ctx, debajo); err != nil {
 		t.Fatalf("monto < tope: %v", err)
 	}
-	e.svc.ConFacturacionCobros(pub, func(context.Context, db.Ejecutor) (dinero.Centavos, error) { return 0, errors.New("ilegible") })
+	e.svc.ConFacturacionCobros(pub, func(context.Context, db.Ejecutor) (dinero.Centavos, error) { return 0, errors.New("ilegible") }, fiscaldominio.ExigeIdentificacion)
 	otro := e.cobroEn(dominio.CobroRecibidoARevisar, dominio.TipoCobroTransferenciaCVU, "6103", 1_000, e.reloj.Ahora())
 	if err := e.svc.FacturarCobroAMano(e.ctx, otro); !esError(err, dominio.ErrCobroSobreTope) {
 		t.Fatalf("tope ilegible = %v; quiero rechazo (falla cerrado)", err)
@@ -61,7 +62,7 @@ func TestFacturarAManoRechazaTopeEIlegible(t *testing.T) {
 		t.Errorf("eventos = %d; quiero 1 (solo el de debajo del tope)", n)
 	}
 	// tope 0 = sin tope
-	e.svc.ConFacturacionCobros(pub, func(context.Context, db.Ejecutor) (dinero.Centavos, error) { return 0, nil })
+	e.svc.ConFacturacionCobros(pub, func(context.Context, db.Ejecutor) (dinero.Centavos, error) { return 0, nil }, fiscaldominio.ExigeIdentificacion)
 	if err := e.svc.FacturarCobroAMano(e.ctx, en); err != nil {
 		t.Errorf("tope 0 = sin tope: %v", err)
 	}
@@ -136,7 +137,7 @@ func TestConfigurarFacturacion_RelecturaEnTxNoReiniciaDesde(t *testing.T) {
 		e.sql(`UPDATE cuenta_cobro SET facturar_automatico = 1, facturar_desde = ?, rubro_id = 1 WHERE id = ?`, db.Fecha(original), e.cuentaMP)
 	}}
 	svc := servicio.Nuevo(e.base, e.repo, pin, e.reloj, aud)
-	svc.ConFacturacionCobros(&pubEspia{}, func(context.Context, db.Ejecutor) (dinero.Centavos, error) { return topeFx, nil })
+	svc.ConFacturacionCobros(&pubEspia{}, func(context.Context, db.Ejecutor) (dinero.Centavos, error) { return topeFx, nil }, fiscaldominio.ExigeIdentificacion)
 	cta, _, err := svc.ConfigurarFacturacionCobros(e.ctx, e.cuentaMP, true, 1, "1234")
 	if err != nil {
 		t.Fatal(err)
@@ -179,5 +180,31 @@ func TestFacturarAManoEstadoFinalRechazado(t *testing.T) {
 				t.Errorf("eventos = %d; quiero 0", n)
 			}
 		})
+	}
+}
+
+// RN-09 RN-23 CP-08 (corrección H3 de PC-3): facturar a mano usa la regla de tope inyectada; sin regla con tope > 0
+// falla cerrado (ErrCobroSobreTope), sin pánico.
+func TestFacturarAMano_ReglaRN09Inyectada(t *testing.T) {
+	e := nuevoEntornoCobros(t)
+	pub := e.conFacturacion()
+	e.activarFacturacion()
+	tope := func(context.Context, db.Ejecutor) (dinero.Centavos, error) { return topeFx, nil }
+	e.svc.ConFacturacionCobros(pub, tope, func(dinero.Centavos, dinero.Centavos) bool { return true })
+	bajo := e.cobroEn(dominio.CobroRecibidoARevisar, dominio.TipoCobroTransferenciaCVU, "6201", topeFx-1, e.reloj.Ahora())
+	if err := e.svc.FacturarCobroAMano(e.ctx, bajo); !esError(err, dominio.ErrCobroSobreTope) {
+		t.Fatalf("regla espía que exige bajo el tope = %v; quiero ErrCobroSobreTope", err)
+	}
+	e.svc.ConFacturacionCobros(pub, tope, nil)
+	if err := e.svc.FacturarCobroAMano(e.ctx, bajo); !esError(err, dominio.ErrCobroSobreTope) {
+		t.Fatalf("sin regla con tope > 0 = %v; quiero ErrCobroSobreTope (falla cerrado)", err)
+	}
+	e.svc.ConFacturacionCobros(pub, tope, func(dinero.Centavos, dinero.Centavos) bool { return false })
+	sobre := e.cobroEn(dominio.CobroRecibidoARevisar, dominio.TipoCobroTransferenciaCVU, "6202", topeFx, e.reloj.Ahora())
+	if err := e.svc.FacturarCobroAMano(e.ctx, sobre); err != nil {
+		t.Fatalf("regla espía que no exige sobre el tope: %v", err)
+	}
+	if n := len(pub.lista()); n != 1 {
+		t.Errorf("eventos = %d; quiero 1", n)
 	}
 }

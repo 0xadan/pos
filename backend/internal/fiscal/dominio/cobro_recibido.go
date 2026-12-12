@@ -85,7 +85,7 @@ func EvaluarCobroRecibido(c CobroAEvaluar, ahora time.Time) (AccionCobro, string
 			return CobroOmitir, CierreOmitidoCobro
 		}
 	}
-	if c.TopeCentavos == nil || (*c.TopeCentavos > 0 && int64(c.MontoCentavos) >= *c.TopeCentavos) {
+	if c.TopeCentavos == nil || ExigeIdentificacion(c.MontoCentavos, dinero.Centavos(*c.TopeCentavos)) {
 		return CobroARevisar, CierreOmitidoCobro
 	}
 	if !c.Manual && ahora.Sub(c.FechaPago) > LimiteDiasCobroRecibido*24*time.Hour {

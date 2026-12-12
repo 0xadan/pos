@@ -31,6 +31,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	fiscaldominio "pos/backend/internal/fiscal/dominio"
 	"regexp"
 	"strings"
 	"testing"
@@ -190,7 +191,7 @@ func nuevaAPICobro(t *testing.T, opts ...opcionAPICobro) *cobroAPI {
 		posSvc.ConComprobantes(cfg.comprobantes)
 	}
 	if cfg.topeReceptor != nil {
-		posSvc.ConTopeReceptor(cfg.topeReceptor)
+		posSvc.ConTopeReceptor(cfg.topeReceptor, fiscaldominio.ExigeIdentificacion)
 	}
 	mux := servidor.NuevoMux("v-prueba", poshttp.Rutas(posSvc, logger))
 	a.h = servidor.ProtegerOrigen(hostPropio, sesion.Exigir(verificador{}, mux, logger), logger)

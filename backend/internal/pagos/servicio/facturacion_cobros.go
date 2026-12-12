@@ -36,10 +36,12 @@ type eventoFacturacionCobro struct {
 	TopeCentavos    *int64 `json:"tope_centavos"`
 }
 
-// ConFacturacionCobros conecta el outbox y la lectura del tope de RN-09 (ADR 0047).
-func (s *Servicio) ConFacturacionCobros(pub PublicadorEventos, tope func(ctx context.Context, q db.Ejecutor) (dinero.Centavos, error)) *Servicio {
+// ConFacturacionCobros conecta el outbox, la lectura del tope de RN-09 y la regla que lo aplica
+// (fiscal/dominio.ExigeIdentificacion; ADR 0047).
+func (s *Servicio) ConFacturacionCobros(pub PublicadorEventos, tope func(ctx context.Context, q db.Ejecutor) (dinero.Centavos, error), exige dominio.ReglaTope) *Servicio {
 	s.pubFacturacion = pub
 	s.topeFacturacion = tope
+	s.exigeTope = exige
 	return s
 }
 
@@ -246,7 +248,7 @@ func (s *Servicio) FacturarCobroAMano(ctx context.Context, cobroID int64) error 
 			return err
 		}
 		// ADR 0041: desde el tope de RN-09 (>=) hace falta receptor identificado; con el tope ilegible se falla cerrado.
-		if tope := s.topeCongelado(ctx, tx); tope == nil || (*tope > 0 && int64(c.Monto) >= *tope) {
+		if tope := s.topeCongelado(ctx, tx); tope == nil || dominio.SuperaTope(s.exigeTope, c.Monto, dinero.Centavos(*tope)) {
 			return dominio.ErrCobroSobreTope
 		}
 		if err := s.publicarFacturacionCobro(ctx, tx, cobroID, true); err != nil {

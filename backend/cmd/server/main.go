@@ -327,7 +327,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		// Facturación de cobros recibidos (T-PC3-11, ADR 0047): el evento va por el outbox; el tope de RN-09 se congela al publicar.
 		ConFacturacionCobros(cola, func(context.Context, db.Ejecutor) (dinero.Centavos, error) {
 			return dinero.Centavos(features.ArcaTopeConsumidorFinalCentavos), nil
-		})
+		}, fiscaldominio.ExigeIdentificacion)
 	logger.Info("Mercado Pago", "modo", cfg.MP)
 	logger.Info("terminal tarjeta", "modo", cfg.Terminal)
 
@@ -371,7 +371,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcFiscal.ConFacturacionNC(manejadorFacturacion, cola)
 	svcPOS.ConNotasCredito(posfiscal.Nuevo(svcFiscal))
 	svcPOS.ConFacturacion(posfiscal.Nuevo(svcFiscal), clavePolitica).
-		ConTopeReceptor(func() dinero.Centavos { return dinero.Centavos(features.ArcaTopeConsumidorFinalCentavos) })
+		ConTopeReceptor(func() dinero.Centavos { return dinero.Centavos(features.ArcaTopeConsumidorFinalCentavos) },
+			fiscaldominio.ExigeIdentificacion)
 
 	// Receptor del cobro de cuenta (Alt+W, T-PC3-12, RN-09, RN-11): tope de features, regla y validación de fiscal. La
 	// caché de condiciones IVA se lee con la q de la transacción del cobro.
