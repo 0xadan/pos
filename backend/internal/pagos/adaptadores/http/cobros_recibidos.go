@@ -30,8 +30,11 @@ type cobroRecibidoSalida struct {
 }
 
 type comprobanteCobroSalida struct {
-	Estado string `json:"estado"`
-	Numero *int64 `json:"numero"`
+	ID              int64  `json:"id"`
+	Estado          string `json:"estado"`
+	Numero          *int64 `json:"numero"`
+	MontoCentavos   int64  `json:"monto_centavos"`
+	CobroRecibidoID int64  `json:"cobro_recibido_id"`
 }
 
 func salidaCobro(c dominio.CobroRecibido) cobroRecibidoSalida {
@@ -46,7 +49,8 @@ func salidaCobro(c dominio.CobroRecibido) cobroRecibidoSalida {
 	}
 	var cbte *comprobanteCobroSalida
 	if c.Comprobante != nil {
-		cbte = &comprobanteCobroSalida{Estado: c.Comprobante.Estado, Numero: c.Comprobante.Numero}
+		cbte = &comprobanteCobroSalida{ID: c.Comprobante.ID, Estado: c.Comprobante.Estado, Numero: c.Comprobante.Numero,
+			MontoCentavos: c.Comprobante.Monto, CobroRecibidoID: c.Comprobante.CobroRecibidoID}
 	}
 	return cobroRecibidoSalida{
 		ID:                c.ID,

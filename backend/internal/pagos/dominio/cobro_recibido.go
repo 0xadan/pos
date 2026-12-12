@@ -118,8 +118,11 @@ type CobroRecibido struct {
 
 // ComprobanteCobro resume la factura de un cobro recibido para la pantalla.
 type ComprobanteCobro struct {
-	Estado string
-	Numero *int64
+	ID              int64
+	Estado          string
+	Numero          *int64
+	Monto           int64
+	CobroRecibidoID int64
 }
 
 // EstadoConsultaCuenta resume el estado de monitoreo y la última consulta de una cuenta MP.

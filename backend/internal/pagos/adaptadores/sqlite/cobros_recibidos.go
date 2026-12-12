@@ -19,22 +19,27 @@ const columnasCobroRecibido = `cr.id, cr.cuenta_cobro_id, cc.nombre, cr.id_exter
 	(SELECT f.estado FROM comprobante_fiscal f WHERE f.cobro_recibido_id = cr.id AND f.tipo_cbte = 11
 		ORDER BY (f.estado = 'Descartado'), f.id DESC LIMIT 1),
 	(SELECT f.numero FROM comprobante_fiscal f WHERE f.cobro_recibido_id = cr.id AND f.tipo_cbte = 11
+		ORDER BY (f.estado = 'Descartado'), f.id DESC LIMIT 1),
+	(SELECT f.id FROM comprobante_fiscal f WHERE f.cobro_recibido_id = cr.id AND f.tipo_cbte = 11
+		ORDER BY (f.estado = 'Descartado'), f.id DESC LIMIT 1),
+	(SELECT f.monto_centavos FROM comprobante_fiscal f WHERE f.cobro_recibido_id = cr.id AND f.tipo_cbte = 11
 		ORDER BY (f.estado = 'Descartado'), f.id DESC LIMIT 1)`
 
 func leerCobroRecibido(scan func(...any) error) (dominio.CobroRecibido, error) {
 	var (
-		c              dominio.CobroRecibido
-		monto          int64
-		fechaPago, cre string
-		tipo, estado   string
-		pagoID         sql.NullInt64
-		e2e            sql.NullString
-		ticket         sql.NullInt64
-		cbteEstado     sql.NullString
-		cbteNumero     sql.NullInt64
+		c                 dominio.CobroRecibido
+		monto             int64
+		fechaPago, cre    string
+		tipo, estado      string
+		pagoID            sql.NullInt64
+		e2e               sql.NullString
+		ticket            sql.NullInt64
+		cbteEstado        sql.NullString
+		cbteNumero        sql.NullInt64
+		cbteID, cbteMonto sql.NullInt64
 	)
 	if err := scan(&c.ID, &c.CuentaCobroID, &c.CuentaNombre, &c.IDExterno, &monto,
-		&fechaPago, &tipo, &estado, &pagoID, &e2e, &cre, &ticket, &cbteEstado, &cbteNumero); err != nil {
+		&fechaPago, &tipo, &estado, &pagoID, &e2e, &cre, &ticket, &cbteEstado, &cbteNumero, &cbteID, &cbteMonto); err != nil {
 		return dominio.CobroRecibido{}, err
 	}
 	c.OperacionID = strings.TrimPrefix(c.IDExterno, "mp:")
@@ -53,7 +58,7 @@ func leerCobroRecibido(scan func(...any) error) (dominio.CobroRecibido, error) {
 		c.E2EFin = e2e.String
 	}
 	if cbteEstado.Valid {
-		c.Comprobante = &dominio.ComprobanteCobro{Estado: cbteEstado.String}
+		c.Comprobante = &dominio.ComprobanteCobro{ID: cbteID.Int64, Estado: cbteEstado.String, Monto: cbteMonto.Int64, CobroRecibidoID: c.ID}
 		if cbteNumero.Valid {
 			n := cbteNumero.Int64
 			c.Comprobante.Numero = &n

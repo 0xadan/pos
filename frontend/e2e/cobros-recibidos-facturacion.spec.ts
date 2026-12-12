@@ -97,6 +97,8 @@ test('cobrosFacturacion_CP48: activar con PIN, llega el cobro y sale la Factura 
   const nombre = `MP Auto ${uid}`
   const id = await crearCuentaMP(page, nombre, `TEST-usuario-${uid}-inicial`)
   try {
+    // Primera consulta sin cobros: las siguientes miran solo lo reciente (ventana corta), o sea después de activar (RN-23.2).
+    await actualizarCobros(page)
     await page.getByRole('link', { name: 'Configuración' }).click()
     const region = page.getByRole('region', { name: 'Cuentas de cobro', exact: true })
     const f = region.getByRole('listitem').filter({ hasText: nombre })
@@ -112,9 +114,12 @@ test('cobrosFacturacion_CP48: activar con PIN, llega el cobro y sale la Factura 
 
     await conectarTokenMP(page, id, `TEST-usuario-${uid}-recibidos-1`)
     await actualizarCobros(page)
-    await irACobros(page, id)
-
-    await expect(fila(page, '$3.500').getByTestId('cobro-factura-estado')).toHaveText(/Factura C N° \d+/, { timeout: 20_000 })
+    // El worker fiscal emite después del poller y la lista no se refresca sola: se recarga hasta que aparezca.
+    await expect(async () => {
+      await page.reload()
+      await irACobros(page, id)
+      await expect(fila(page, '$3.500').getByTestId('cobro-factura-estado')).toHaveText(/Factura C N° \d+/, { timeout: 1_500 })
+    }).toPass({ timeout: 25_000 })
     await expect(fila(page, '$3.500').getByTestId('boton-facturar-cobro')).toHaveCount(0)
     await expect(fila(page, '$3.500').getByTestId('boton-nc-cobro')).toBeVisible()
     // CP-50: otro ingreso (RN-23.1) no se factura y queda a revisar.
@@ -152,8 +157,13 @@ test('cobrosFacturacion_CP50: pausar con PIN, no factura y se factura a mano', a
 
     // Facturar a mano ignora la pausa (hueco 11) y no pide PIN.
     await cobro.getByTestId('boton-facturar-cobro').click()
-    await expect(cobro.getByTestId('cobro-factura-estado')).toHaveText(/Factura C N° \d+|Factura en trámite/, { timeout: 20_000 })
-    await expect(cobro.getByTestId('boton-facturar-cobro')).toHaveCount(0)
+    // El worker emite después del clic y la lista no se refresca sola: se recarga hasta que aparezca.
+    await expect(async () => {
+      await page.reload()
+      await irACobros(page, id)
+      await expect(fila(page, '$3.500').getByTestId('cobro-factura-estado')).toHaveText(/Factura C N° \d+|Factura en trámite/, { timeout: 1_500 })
+    }).toPass({ timeout: 25_000 })
+    await expect(fila(page, '$3.500').getByTestId('boton-facturar-cobro')).toHaveCount(0)
 
     // Reanudar (PIN) no factura retroactivo: el $1.200 sigue sin factura.
     await page.goto('/#/configuracion')

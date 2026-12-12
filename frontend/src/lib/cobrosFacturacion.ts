@@ -124,8 +124,9 @@ export function accionesCobro(cobro: CobroConFactura, cuenta: Pick<CuentaFactura
 }
 
 export function estadoFacturacionCuenta(c: CuentaFacturacion): 'APAGADA' | 'ACTIVA' | 'PAUSADA' {
-  if (!c.facturarAutomatico) return 'APAGADA'
-  return c.pausada ? 'PAUSADA' : 'ACTIVA'
+  // El backend marca «pausada» a una cuenta con rubro y facturación apagada (rutas.go).
+  if (c.pausada) return 'PAUSADA'
+  return c.facturarAutomatico ? 'ACTIVA' : 'APAGADA'
 }
 
 export function accionesCuenta(c: CuentaFacturacion): { activar: boolean; pausar: boolean; reanudar: boolean } {
