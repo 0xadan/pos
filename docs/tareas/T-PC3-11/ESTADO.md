@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F1 — análisis (en curso) |
-| Próximo paso | Lanzar `analista-requisitos` → `01-analisis.md`; luego F2 (arquitecto + qa), Parada 1 con Dueño delegado + abogado del diablo (riesgo alto) |
+| Fase actual | F2 — plan escrito; Parada 1 en consulta (Dueño delegado + abogado del diablo) |
+| Próximo paso | Aplicar veredicto de la Parada 1 (CAMBIOS → ajustar 02-plan.md y reconsultar, máx. 2 vueltas); luego F3 tanda 1 (dominio) con pruebas primero |
 | Plan aprobado | no |
 | Commit base | 3665602 |
 | Etapa | PC-3 |
