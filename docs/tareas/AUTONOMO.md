@@ -130,7 +130,7 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 - Nota: `Límite` del archivo es T-PC3-10 y manda sobre el T-PC3-11 del lanzador (paso 0.2). No correr e2e mientras haya servidores ajenos en 7171/7272.
 
 ## Iteración en curso
-- Última cerrada: **T-PC3-11** (mergeada a `main`). Próxima: **T-PC3-10** (homologación y producción): hacer todo lo automatizable (100 comprobantes con cortes de red simulados contra un WSFE falso, guion para homologación real, pasos de certificados de producción) y cerrar como `cerrada salvo [Persona]`, sin tildar. Después: `cierre-etapa` de PC-3 con sus correcciones y el tag `etapa-pc-3`. El `Límite` del archivo es T-PC3-10 (manda sobre el T-PC3-09 del lanzador). **No empezar PC-4.**
+- Última cerrada: **T-PC3-11** (mergeada a `main`). **En curso: T-PC3-10** en la rama `tarea/T-PC3-10` (registro `docs/tareas/T-PC3-10/ESTADO.md`; retomar con el flujo `retomar`). Hacer todo lo automatizable y cerrar como `cerrada salvo [Persona]`, sin tildar. Después: `cierre-etapa` de PC-3 con sus correcciones y el tag `etapa-pc-3`. No empezar PC-4.
 - Hay un `git stash` («T-PC3-07: edicion de 0025…») que se puede borrar. Copias de mutación en `/tmp/mut-pc3-11*` (no se pudieron borrar).
 
 ## Para revisar: T-PC3-06 (riesgo alto)
