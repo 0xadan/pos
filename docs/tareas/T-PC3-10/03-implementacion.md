@@ -12,3 +12,4 @@
 
 ## Tanda C (subcomando)
 - Pruebas rojas (qa): `cmd/server/homologacion_test.go` (Guardas 19 casos con N1/N2, PuntaAPunta, ConservarSinCredencial, CanceladoLimpia, TAYaEmitidoCorta, SalidaSinSecretos) y `sin_arca_real_test.go` (`TestMain` solo-loopback, `TestSoloLoopback`, `subcomando_por_AST`). El `TestMain` no rompió pruebas existentes. Campo extra `dormir` en `puertosHomologacion`.
+- Verde: `cmd/server/homologacion.go` + `puertosARCA(modo)` en `main.go` (único lugar que llama `wsaaDe`/`wsfeDe`, por `TestArranque_WSFEUnicoCliente`). Desvíos: corregida la prueba de guarda «--dir es la carpeta de datos» (pisaba la variable); `cortes.Llamada.Codigos` para los códigos de observación del informe; el error se imprime en stderr; valores por defecto 40/10/1. Riesgo a revisar: la siembra del 10245 repite montos e `id_externo` de la corrida principal.

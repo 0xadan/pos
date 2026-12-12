@@ -150,7 +150,7 @@ func TestHomologacion_Guardas(t *testing.T) {
 			env[var_] = f.dir
 			if subir {
 				env["POS_DIR_DATOS"] = f.dir
-			} else {
+			} else if var_ != "POS_DIR_DATOS" {
 				env["POS_DIR_DATOS"] = filepath.Join(t.TempDir(), "datos")
 			}
 			return env, f.args()

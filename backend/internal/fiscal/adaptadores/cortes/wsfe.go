@@ -5,6 +5,7 @@ package cortes
 
 import (
 	"context"
+	"errors"
 	"math/rand/v2"
 	"sync"
 
@@ -61,6 +62,7 @@ type Llamada struct {
 	CAE            string // lo que devolvió el interno, aunque el corte lo haya descartado
 	Existe         bool   // solo OpConsultarComprobante
 	Err            error  // lo que recibió el llamador
+	Codigos        []int  // códigos de observación que devolvió el interno (aprobado u observado/rechazado)
 }
 
 // WSFE es el decorador.
@@ -156,6 +158,15 @@ func (w *WSFE) SolicitarCAE(ctx context.Context, auth dominio.AuthWSFE, s domini
 	}
 	r, err := w.interno.SolicitarCAE(ctx, auth, s)
 	l.LlegoAlInterno, l.CAE = true, r.CAE
+	for _, o := range r.Observaciones {
+		l.Codigos = append(l.Codigos, o.Codigo)
+	}
+	var rech *dominio.RechazoARCA
+	if errors.As(err, &rech) {
+		for _, o := range rech.Observaciones {
+			l.Codigos = append(l.Codigos, o.Codigo)
+		}
+	}
 	switch l.Corte {
 	case PerderRespuesta:
 		r, err = dominio.RespuestaCAE{}, dominio.ErrResultadoIncierto

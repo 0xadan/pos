@@ -15,6 +15,11 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - Auditoría PC-2 (H2): los nombres que el cobro y la búsqueda de pagos usados comparten (el id del pago de Mercado Pago y el aviso pendiente) ahora están fijados en un solo lugar y con una prueba. Si alguien cambia uno sin el otro, falla antes de que un mismo pago se pueda usar en dos ventas.
 
 ### Agregado
+- T-PC3-10: **homologación de ARCA y guía para producción**. Hay una prueba automática que emite 100 comprobantes (facturas y notas de crédito, dos CUIT) pasando por la cola real, con cortes de red simulados: no se duplica ningún número ni CAE y, si la respuesta se pierde, se consulta a ARCA antes de reintentar. Corre con `make test` y no sale a internet.
+  - Nuevo comando `pos-server homologacion` para correr la misma prueba contra la **homologación real** de ARCA, a mano, con tu certificado de homologación. Usa una carpeta propia que se borra al terminar y **nunca toca la base del local**. Te deja un informe sin claves. Guion paso a paso en `docs/tareas/T-PC3-10/persona.md`.
+  - Guía para pasar a producción en `docs/runbooks/produccion-arca.md`: certificado, punto de venta exclusivo, topes y la primera factura de prueba.
+  - **Base limpia obligatoria:** antes de pasar a producción, la base del local no puede tener ni un comprobante de homologación (el chequeo está en el runbook). No hay atajo.
+  - Pendiente tuyo: la corrida real en homologación y la semana en producción sin incidentes. La tarea queda cerrada salvo esos dos pasos.
 - T-PC3-11: **facturación automática de cobros recibidos**. En Configuración → cuentas de cobro, cada cuenta de Mercado Pago tiene «Facturar automáticamente» (apagado de fábrica) y su rubro. Con eso prendido, cada transferencia que entra desde ese momento sale como Factura C a Consumidor Final por su monto, con el CUIT de esa cuenta.
   - **Pausar:** la cuenta deja de facturar. Lo que ya estaba en cola tampoco sale: ese cobro queda «Recibido» y lo podés facturar a mano (decisión del Dueño delegado).
   - **Reanudar:** no factura lo que entró mientras estaba pausada.

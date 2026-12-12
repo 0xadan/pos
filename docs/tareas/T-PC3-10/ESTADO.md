@@ -3,7 +3,7 @@
 | Campo | Valor |
 | :--- | :--- |
 | Fase actual | F3 — implementación |
-| Próximo paso | En paralelo: dev-backend tanda B (`Corrida`, `CondicionInvalida` en fiscal/servicio) y qa tanda C (pruebas del subcomando en cmd/server). Si se corta: `git status`, relanzar el que falte. Luego dev tanda C, `make test`, `make lint`, F4. |
+| Próximo paso | En paralelo: dev-backend tanda C (`cmd/server/homologacion.go` + `main.go`) y documentador (ADR 0049, persona.md, runbook, CHANGELOG, CLAUDE.md, ideas, AUTONOMO «Para el Dueño», 06-cierre). Si se corta: `git status` y relanzar el que falte. Luego `make test` + `make lint`, F4 (alcance, fiscal, seguridad, datos, pruebas). |
 | Plan aprobado | sí (Dueño delegado, vuelta 3) |
 | Commit base | 0f4edc8 |
 | Etapa | PC-3 |
@@ -31,3 +31,4 @@
 | 2026-12-12 | Claude Code (autónomo) | F3 | Tanda A: pruebas rojas commiteadas (c6013e9); dev-backend implementando. |
 | 2026-12-12 | Claude Code (autónomo) | F3 | Tanda A en verde (df02f01). Ojo para revisor-datos: la siembra quita y restituye el trigger `comprobante_fiscal_nc_alta` dentro de su transacción (solo base de homologación). Tanda B: qa lanzado. |
 | 2026-12-12 | Claude Code (autónomo) | F3 | Tanda B: pruebas commiteadas (ab59b85; la de 100 pasa en 2,8 s y mata el mutante «reenvía sin consultar»). Lanzados en paralelo dev tanda B y qa tanda C. |
+| 2026-12-12 | Claude Code (autónomo) | F3 | Tanda B verde y tanda C roja commiteadas (394860c). Lanzados dev tanda C y documentador (F6 adelantada). |
