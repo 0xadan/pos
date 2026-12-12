@@ -24,7 +24,7 @@ Fuentes: `CLAUDE.md` (Hardware), RF-04, RF-39, RF-47, RNF-05, 11.1, 13, T-PC1-17
 | Corte parcial con avance | `1D 56 42 00` |
 | Pulso de cajón (pin 2) | `1B 70 00 19 FA` |
 | Código de barras EAN-13 | `1D 6B 02` + 12/13 dígitos + `00` (o `1D 6B 43 0D` + datos) |
-| QR nativo | secuencia `1D 28 6B` (modelo 2, tamaño, corrección, guardar, imprimir) |
+| QR nativo | secuencia `1D 28 6B` (modelo 2, módulo 5, corrección M, guardar, imprimir; centrado). `GS v 0` (imagen) no se implementa (ADR 0043) |
 | Imagen raster | `1D 76 30 00 xL xH yL yH` + datos |
 
 ## Texto y codificación
