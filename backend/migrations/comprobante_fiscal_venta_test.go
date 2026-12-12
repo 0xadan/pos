@@ -40,8 +40,8 @@ func TestComprobanteFiscalVenta0024_ConsultaUsaElIndice(t *testing.T) {
 		}
 		plan += det + "\n"
 	}
-	if !strings.Contains(plan, "comprobante_fiscal_venta") {
-		t.Errorf("el plan no usa el índice por venta: %q", plan)
+	if !strings.Contains(plan, "comprobante_fiscal_venta") || !strings.Contains(plan, "(venta_id=?)") {
+		t.Errorf("el plan no busca por venta_id con el índice: %q", plan)
 	}
 }
 

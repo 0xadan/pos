@@ -65,7 +65,12 @@ func (p *ProveedorTA) ObtenerTA(ctx context.Context, cuit, servicio string) (dom
 	}
 	m := p.candado(cuit)
 	m.Lock()
-	defer m.Unlock()
+	retenido := false // renovar traspasa el candado a su pedido si el llamador se va antes
+	defer func() {
+		if !retenido {
+			m.Unlock()
+		}
+	}()
 
 	var (
 		cred  dominio.Credencial
@@ -119,7 +124,7 @@ func (p *ProveedorTA) ObtenerTA(ctx context.Context, cuit, servicio string) (dom
 	if !vence.IsZero() && !vence.After(ahora) {
 		return dominio.TA{}, dominio.ErrCertificadoGuardadoVencido
 	}
-	nuevo, err := p.renovar(ctx, cuit, servicio, cred)
+	nuevo, err := p.renovar(ctx, m, &retenido, cuit, servicio, cred)
 	if err == nil {
 		return aTA(nuevo), nil
 	}
@@ -130,15 +135,44 @@ func (p *ProveedorTA) ObtenerTA(ctx context.Context, cuit, servicio string) (dom
 	return dominio.TA{}, err
 }
 
-// renovar pide un TA nuevo (una sola vez, sin reintentos) y lo guarda. Corre
-// con contexto desligado del pedido; si el guardado falla, el TA queda en memoria.
-func (p *ProveedorTA) renovar(ctx context.Context, cuit, servicio string, cred dominio.Credencial) (dominio.TAGuardado, error) {
-	lctx, cancelar := context.WithTimeout(context.WithoutCancel(ctx), timeoutLogin)
-	defer cancelar()
+// renovar pide un TA nuevo (una sola vez, sin reintentos) y lo guarda. El pedido y el guardado corren con
+// contexto desligado del llamador (un TA emitido no se pierde: alreadyAuthenticated), pero el llamador no espera
+// más allá de su plazo: si ctx vence antes, devuelve ErrWSAANoDisponible y el pedido sigue solo, reteniendo el
+// candado del CUIT hasta guardar (así nadie pide otro TA en paralelo). Si el guardado falla, el TA queda en memoria.
+func (p *ProveedorTA) renovar(ctx context.Context, m *sync.Mutex, retenido *bool, cuit, servicio string, cred dominio.Credencial) (dominio.TAGuardado, error) {
 	tra, err := dominio.ArmarTRA(servicio, p.reloj.Ahora())
 	if err != nil {
 		return dominio.TAGuardado{}, err
 	}
+	type res struct {
+		g   dominio.TAGuardado
+		err error
+	}
+	fin := make(chan res, 1)
+	dctx := context.WithoutCancel(ctx)
+	go func() {
+		defer m.Unlock()
+		defer func() {
+			if r := recover(); r != nil {
+				slog.Error("fiscal: falla interna al renovar el TA", "cuit", cuit)
+				fin <- res{err: dominio.ErrWSAANoDisponible}
+			}
+		}()
+		g, err := p.pedirYGuardar(dctx, cuit, servicio, cred, tra)
+		fin <- res{g, err}
+	}()
+	*retenido = true
+	select {
+	case r := <-fin:
+		return r.g, r.err
+	case <-ctx.Done():
+		return dominio.TAGuardado{}, dominio.ErrWSAANoDisponible
+	}
+}
+
+func (p *ProveedorTA) pedirYGuardar(ctx context.Context, cuit, servicio string, cred dominio.Credencial, tra string) (dominio.TAGuardado, error) {
+	lctx, cancelar := context.WithTimeout(ctx, timeoutLogin)
+	defer cancelar()
 	ta, err := p.wsaa.LoginCms(lctx, cred, servicio, tra)
 	if err != nil {
 		return dominio.TAGuardado{}, err
@@ -146,7 +180,7 @@ func (p *ProveedorTA) renovar(ctx context.Context, cuit, servicio string, cred d
 	g := dominio.TAGuardado{Entorno: p.entorno, Huella: cred.Huella, Token: string(ta.Token), Sign: string(ta.Sign),
 		Generado: ta.Generado.UTC(), Vence: ta.Vence.UTC()}
 
-	gctx, cancelarG := context.WithTimeout(context.WithoutCancel(ctx), timeoutGuardar)
+	gctx, cancelarG := context.WithTimeout(ctx, timeoutGuardar)
 	defer cancelarG()
 	if err := p.base.EnTransaccion(gctx, func(tx db.Ejecutor) error {
 		return p.repo.GuardarTA(gctx, tx, cuit, servicio, g, p.reloj.Ahora())

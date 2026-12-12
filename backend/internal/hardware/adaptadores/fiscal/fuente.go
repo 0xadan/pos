@@ -18,8 +18,25 @@ import (
 
 // Fuente implementa servicio.FuenteFacturas y servicio.RegistroEntrega.
 type Fuente struct {
-	base *db.Base
-	svc  *fiscalservicio.Servicio
+	base   *db.Base
+	svc    *fiscalservicio.Servicio
+	gancho func(etapa string) // solo pruebas: corre entre las lecturas del snapshot
+}
+
+// Etapas del gancho de pruebas de FacturasDeVenta.
+const (
+	EtapaTrasEvento = "tras_evento"
+	EtapaTrasLista  = "tras_lista"
+)
+
+// ConGancho fija un gancho que FacturasDeVenta llama tras leer el evento y tras leer la lista (para forzar un
+// intercalado en las pruebas). En producción no se usa.
+func (f *Fuente) ConGancho(g func(etapa string)) *Fuente { f.gancho = g; return f }
+
+func (f *Fuente) enGancho(etapa string) {
+	if f.gancho != nil {
+		f.gancho(etapa)
+	}
 }
 
 var (
@@ -59,10 +76,12 @@ func (f *Fuente) FacturasDeVenta(ctx context.Context, ventaID, facturacionEvento
 			}
 			eventoConError = e.Valid && e.String != ""
 		}
+		f.enGancho(EtapaTrasEvento)
 		var err error
 		if lista, err = f.svc.ComprobantesDeVentaEn(ctx, q, ventaID); err != nil {
 			return err
 		}
+		f.enGancho(EtapaTrasLista)
 		for _, c := range lista {
 			if c.Estado != fiscaldominio.PendienteCAE {
 				continue
@@ -75,6 +94,17 @@ func (f *Fuente) FacturasDeVenta(ctx context.Context, ventaID, facturacionEvento
 				AND (estado = 'ERROR' OR (estado != 'PROCESADO' AND (intentos > 0 OR ultimo_error IS NOT NULL)))`, c.ID).Scan(&n)
 			if err != nil {
 				return fmt.Errorf("hardware: leer el evento de emisión: %w", err)
+			}
+			if n > 0 {
+				eventoConError = true
+			}
+			// Serie ocupada: otro comprobante de la misma serie tiene número sin CAE e intentos > 0 (incierto o
+			// incidente). El outbox deja ese evento sin error (SeguirEn), así que se mira la serie, no el evento.
+			if err := q.QueryRowContext(ctx, `SELECT count(*) FROM comprobante_fiscal o JOIN comprobante_fiscal c
+				ON o.cuit = c.cuit AND o.punto_venta = c.punto_venta AND o.tipo_cbte = c.tipo_cbte AND o.id <> c.id
+				WHERE c.id = ? AND o.estado = 'PendienteCAE' AND o.numero IS NOT NULL AND o.cae IS NULL AND o.intentos > 0`,
+				c.ID).Scan(&n); err != nil {
+				return fmt.Errorf("hardware: leer la serie: %w", err)
 			}
 			if n > 0 {
 				eventoConError = true

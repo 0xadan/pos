@@ -7,6 +7,7 @@ package servicio_test
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -18,6 +19,9 @@ import (
 type colgante struct {
 	*espia
 	ultimo, consultar, solicitar bool
+	rechazar                     bool  // FECAESolicitar responde un rechazo firme
+	consultarDesde               int32 // si > 0, FECompConsultar se cuelga desde la llamada número N (1 = la primera)
+	consultas                    atomic.Int32
 }
 
 func (c *colgante) UltimoAutorizado(ctx context.Context, a dominio.AuthWSFE, pv, tipo int) (int64, error) {
@@ -29,7 +33,8 @@ func (c *colgante) UltimoAutorizado(ctx context.Context, a dominio.AuthWSFE, pv,
 }
 
 func (c *colgante) ConsultarComprobante(ctx context.Context, a dominio.AuthWSFE, pv, tipo int, nro int64) (dominio.ComprobanteARCA, bool, error) {
-	if c.consultar {
+	n := c.consultas.Add(1)
+	if c.consultar || (c.consultarDesde > 0 && n >= c.consultarDesde) {
 		<-ctx.Done()
 		return dominio.ComprobanteARCA{}, false, ctx.Err()
 	}
@@ -41,6 +46,9 @@ func (c *colgante) SolicitarCAE(ctx context.Context, a dominio.AuthWSFE, s domin
 		<-ctx.Done()
 		return dominio.RespuestaCAE{}, ctx.Err()
 	}
+	if c.rechazar {
+		return rechazo10016(dominio.SolicitudCAE{})
+	}
 	return c.espia.SolicitarCAE(ctx, a, s)
 }
 
@@ -51,13 +59,20 @@ func (m *em) emisorColgante(c *colgante) *servicio.Emisor {
 	return servicio.NuevoEmisor(m.Base, m.Repo, cli, m.Reloj).ConPlazo(plazoPrueba)
 }
 
-// emitirAcotado emite y comprueba que el plazo corta la llamada (ni mucho menos ni mucho más que el plazo).
+// emitirAcotado emite y comprueba que el plazo corta la llamada. Un corte por el plazo (150 ms) tarda poco; si el
+// plazo no se respeta, Emitir queda colgado hasta el contexto de seguridad de 4 s y la prueba falla. El margen de
+// 3 s es amplio para un CI cargado.
 func (m *em) emitirAcotado(e *servicio.Emisor, id int64) error {
 	m.T.Helper()
+	ctx, cancel := context.WithTimeout(m.Ctx, 4*time.Second)
+	defer cancel()
 	ini := time.Now()
-	err := e.Emitir(m.Ctx, id)
-	if d := time.Since(ini); d < plazoPrueba || d > 10*plazoPrueba {
+	err := e.Emitir(ctx, id)
+	if d := time.Since(ini); d < plazoPrueba/2 || d > 3*time.Second {
 		m.T.Errorf("Emitir tardó %v; quiero ~%v (plazo total)", d, plazoPrueba)
+	}
+	if ctx.Err() != nil {
+		m.T.Error("Emitir no respetó su plazo: se cortó por el contexto de seguridad")
 	}
 	return err
 }
@@ -128,5 +143,66 @@ func TestEmitir_PlazoTotalEnConsultarDejaIncierto(t *testing.T) {
 	}
 	if !errors.Is(m.emitir(id), nil) {
 		t.Error("con ARCA de vuelta tiene que resolverse")
+	}
+}
+
+// RN-13 RN-10: un rechazo con envío previo consulta antes de liberar el número; si esa consulta se cuelga, el plazo
+// total la corta y el comprobante queda incierto con su número (no se libera ni se marca rechazado).
+func TestEmitir_PlazoTotalEnConsultaTrasRechazoDejaIncierto(t *testing.T) {
+	m := nuevoEm(t)
+	id := m.nuevo()
+	m.esp.guion = []paso{incierto} // el envío se pierde antes de llegar a ARCA
+	esperarError(t, m.emitir(id), dominio.ErrResultadoIncierto)
+	m.debePendiente(id, 1)
+	// 1.ª consulta (antes de reenviar) responde; el reenvío es rechazado; la 2.ª consulta se cuelga.
+	e := m.emisorColgante(&colgante{espia: m.esp, rechazar: true, consultarDesde: 2})
+	if err := m.emitirAcotado(e, id); err == nil {
+		t.Fatal("Emitir con la consulta posterior al rechazo colgada devolvió nil")
+	}
+	f := m.debePendiente(id, 1)
+	if f.Intentos != 2 {
+		t.Errorf("intentos = %d; quiero 2 (el incierto se escribe aunque venció el plazo)", f.Intentos)
+	}
+}
+
+// RN-13 CP-10: el TA de WSAA entra en el plazo total. Con WSAA colgado y sin TA, Emitir corta en el plazo, no manda
+// nada a ARCA y no bloquea al worker; el pedido sigue solo, el TA tardío se guarda y el próximo Emitir anda.
+func TestEmitir_PlazoTotalCubreElTADeWSAA(t *testing.T) {
+	m := nuevoEm(t)
+	id := m.nuevo()
+	liberar := make(chan struct{})
+	t.Cleanup(func() {
+		select {
+		case <-liberar:
+		default:
+			close(liberar)
+		}
+	})
+	m.WSAA.AlLlamar = func(dominio.Credencial) { <-liberar }
+	e := m.emisorColgante(&colgante{espia: m.esp})
+	if err := m.emitirAcotado(e, id); err == nil {
+		t.Fatal("Emitir con WSAA colgado devolvió nil")
+	}
+	if f := m.fila(id); f.Estado != "PendienteCAE" || f.Numero.Valid {
+		t.Errorf("fila = %+v; quiero PendienteCAE sin número", f)
+	}
+	if m.esp.nSolicitudes() != 0 {
+		t.Error("se pidió CAE sin TA")
+	}
+	close(liberar)
+	// El TA obtenido tarde se guarda (no se pierde por alreadyAuthenticated) y el candado se libera.
+	for range 200 {
+		if _, ok := m.guardado(); ok {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if _, ok := m.guardado(); !ok {
+		t.Fatal("el TA tardío no se guardó")
+	}
+	m.debeEmitir(id)
+	m.debeFacturada(id, 1)
+	if m.WSAA.Llamadas() != 1 {
+		t.Errorf("WSAA llamado %d veces; quiero 1", m.WSAA.Llamadas())
 	}
 }

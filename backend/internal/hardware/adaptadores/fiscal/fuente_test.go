@@ -18,13 +18,16 @@ package fiscal_test
 
 import (
 	"bytes"
+	"database/sql"
+	"errors"
 	"log/slog"
 	"strings"
-	"sync"
 	"testing"
 
+	"pos/backend/internal/fiscal/adaptadores/falso"
 	fiscaldominio "pos/backend/internal/fiscal/dominio"
 	"pos/backend/internal/fiscal/fiscaltest"
+	fiscalservicio "pos/backend/internal/fiscal/servicio"
 	hwfiscal "pos/backend/internal/hardware/adaptadores/fiscal"
 	hwdominio "pos/backend/internal/hardware/dominio"
 	"pos/backend/internal/hardware/servicio"
@@ -150,8 +153,8 @@ func TestFuente_EstadoDeLaFacturacion(t *testing.T) {
 func TestFuente_FacturaSinCAE(t *testing.T) {
 	x := nuevoFx(t)
 	cid, _ := x.comprobante(fiscaltest.DatosComprobante{})
-	if _, err := x.f.Factura(t.Context(), cid); err == nil {
-		t.Error("Factura de un PendienteCAE tiene que fallar")
+	if _, err := x.f.Factura(t.Context(), cid); !errors.Is(err, hwdominio.ErrFacturaSinCAE) {
+		t.Errorf("Factura de un PendienteCAE: %v; quiero hwdominio.ErrFacturaSinCAE (el manejador no reintenta con ese)", err)
 	}
 	if _, err := x.f.Factura(t.Context(), 9999); err == nil {
 		t.Error("Factura inexistente tiene que fallar")
@@ -201,64 +204,69 @@ func TestFuente_ConErrorPorFallaPreviaAReservarElNumero(t *testing.T) {
 	}
 }
 
-// RF-55 RN-13 (revisión F4 ronda 1, datos 1): el estado del evento y la lista salen del mismo snapshot. Con el evento
-// PROCESADO el comprobante ya tiene su CAE: nunca "resuelta" con pendientes. (Prueba de carrera: con lecturas
-// separadas y la lista primero, falla de vez en cuando.)
+// RF-55 RN-13 (revisión F4 ronda 1, datos 1; ronda 3): el estado del evento y la lista salen del mismo snapshot. El
+// gancho cierra la facturación (CAE + evento PROCESADO) justo entre las dos lecturas, de forma determinista: la
+// venta nunca puede salir "resuelta" con la lista vieja (pendientes o sin facturas).
 func TestFuente_EventoYListaDelMismoSnapshot(t *testing.T) {
 	x := nuevoFx(t)
-	const n = 200
-	type par struct{ cid, venta, ev int64 }
-	var ps []par
-	for range n {
-		cid, venta := x.comprobante(fiscaltest.DatosComprobante{})
-		ps = append(ps, par{cid, venta, x.publicar("VentaFacturacionPedida", map[string]any{"venta_id": venta})})
-	}
-	hecho := make(chan struct{})
-	go func() {
-		defer close(hecho)
-		for i, p := range ps {
-			err := x.Base.EnTransaccion(t.Context(), func(tx db.Ejecutor) error {
-				if _, err := tx.ExecContext(t.Context(), `UPDATE comprobante_fiscal SET numero = ?, fecha_cbte = '2026-12-05' WHERE id = ?`, i+1, p.cid); err != nil {
-					return err
-				}
-				if _, err := tx.ExecContext(t.Context(), `UPDATE comprobante_fiscal SET cae = '74123456789012', cae_vto = '2026-12-15', estado = 'FacturadaCAE' WHERE id = ?`, p.cid); err != nil {
-					return err
-				}
-				_, err := tx.ExecContext(t.Context(), `UPDATE outbox SET estado = 'PROCESADO', procesado_en = created_at WHERE id = ?`, p.ev)
-				return err
-			})
-			if err != nil {
-				t.Error(err)
-				return
-			}
+	cid, venta := x.comprobante(fiscaltest.DatosComprobante{})
+	ev := x.publicar("VentaFacturacionPedida", map[string]any{"venta_id": venta})
+	hecho := false
+	f := hwfiscal.Nuevo(x.Base, x.Svc).ConGancho(func(string) {
+		if hecho {
+			return
 		}
-	}()
-	var lectores sync.WaitGroup
-	for range 4 {
-		lectores.Add(1)
-		go func() {
-			defer lectores.Done()
-			for fin := false; !fin; {
-				select {
-				case <-hecho:
-					fin = true
-				default:
-				}
-				for _, p := range ps {
-					r, err := x.f.FacturasDeVenta(t.Context(), p.venta, p.ev)
-					if err != nil {
-						t.Error(err)
-						return
-					}
-					if r.Resuelta && (r.Pendientes > 0 || len(r.Facturas) == 0) {
-						t.Errorf("venta %d: resuelta pero con la lista vieja: %+v", p.venta, r)
-						return
-					}
-				}
-			}
-		}()
+		hecho = true
+		x.SQL(`UPDATE comprobante_fiscal SET numero = 1, fecha_cbte = '2026-12-05' WHERE id = ?`, cid)
+		x.SQL(`UPDATE comprobante_fiscal SET cae = '74123456789012', cae_vto = '2026-12-15', estado = 'FacturadaCAE' WHERE id = ?`, cid)
+		x.SQL(`UPDATE outbox SET estado = 'PROCESADO', procesado_en = created_at WHERE id = ?`, ev)
+	})
+	r, err := f.FacturasDeVenta(t.Context(), venta, ev)
+	if err != nil {
+		t.Fatal(err)
 	}
-	lectores.Wait()
+	if !hecho {
+		t.Fatal("el gancho no corrió")
+	}
+	if r.Resuelta && (r.Pendientes > 0 || len(r.Facturas) == 0) {
+		t.Errorf("resuelta pero con la lista vieja: %+v", r)
+	}
+	// Con la facturación ya cerrada, la lectura siguiente ve todo junto.
+	r, err = f.FacturasDeVenta(t.Context(), venta, ev)
+	if err != nil || !r.Resuelta || r.Pendientes != 0 || len(r.Facturas) != 1 {
+		t.Errorf("después de cerrar: %+v, %v", r, err)
+	}
+}
+
+// RF-55 RN-13 enmienda 3 (revisión F4 ronda 3): con la serie ocupada por un incierto de otra venta, el ticket no
+// espera los 10 s: da ConError. Pasa por el ManejadorEmision y el outbox reales (que dejan el evento sin error).
+func TestFuente_ConErrorConLaSerieOcupadaPorElOutbox(t *testing.T) {
+	x := nuevoFx(t)
+	ocupante, _ := x.comprobante(fiscaltest.DatosComprobante{})
+	x.SQL(`UPDATE comprobante_fiscal SET numero = 7, fecha_cbte = '2026-12-05', intentos = 1 WHERE id = ?`, ocupante)
+	cid, venta := x.comprobante(fiscaltest.DatosComprobante{})
+	ev := x.publicar("VentaFacturacionPedida", map[string]any{"venta_id": venta})
+	emi := x.publicar("ComprobanteEmisionPedida", map[string]int64{"comprobante_id": cid})
+
+	cli := fiscalservicio.NuevoClienteWSFE(x.Base, x.Repo, x.TA, falso.NuevoWSFE())
+	ob := outbox.Nuevo(x.Base, x.Reloj, slog.Default())
+	fiscalservicio.NuevoManejadorEmision(fiscalservicio.NuevoEmisor(x.Base, x.Repo, cli, x.Reloj)).Registrar(ob)
+	if _, err := ob.ProcesarUno(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	// El outbox dejó el evento pendiente y sin error (SeguirEn): la serie ocupada es lo único que lo delata.
+	var estado string
+	var intentos int
+	var ult sql.NullString
+	if err := x.Base.Lector().QueryRowContext(t.Context(), `SELECT estado, intentos, ultimo_error FROM outbox WHERE id = ?`, emi).Scan(&estado, &intentos, &ult); err != nil {
+		t.Fatal(err)
+	}
+	if estado != "PENDIENTE" || intentos != 0 || ult.Valid {
+		t.Fatalf("evento de emisión = %s, intentos %d, error %v; quiero PENDIENTE sin intentos ni error (serie ocupada)", estado, intentos, ult)
+	}
+	if r, _ := x.f.FacturasDeVenta(t.Context(), venta, ev); !r.ConError || r.Pendientes != 1 {
+		t.Errorf("con la serie ocupada tiene que dar ConError: %+v", r)
+	}
 }
 
 // RF-55 11.1 (revisión F4 ronda 1, fiscal): la URL real de URLQR (unos 370 bytes) entra en MaxQR y sale en los bytes
