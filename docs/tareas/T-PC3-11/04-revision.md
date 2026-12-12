@@ -7,4 +7,9 @@
 - Menores C4–C10: «Pausar» envía el rubro del borrador sin guardar; `$effect` de `factDraft` pisa ediciones al cambiar `cuentas`; rubro dado de baja se ve como «Sin rubro»; `data-testid` por `includes('rubro')` frágil; «Facturar»/«No es venta» sin PIN (coherente con el plan); «Factura descartada: revisar a mano» en infinitivo; controles `size-5` algo chicos para táctil.
 
 ## Pendientes de la ronda 1
-alcance, pruebas, fiscal, pagos, datos, dinero, seguridad.
+pruebas, fiscal, pagos, datos, dinero, seguridad.
+
+## revisor-alcance (terminó; sin bloqueantes; trazabilidad 6/6)
+- IMPORTANTE A1: faltan ADR 0047 y 0048, línea en CLAUDE.md y CHANGELOG (F6; el código ya los cita).
+- IMPORTANTE A2: confirmar en F6 que no hay atajo nuevo que deshabilitar en la ayuda H.
+- Menores: tope RN-09 cableado desde `features` al arrancar (anotar en ADR 0047); NC parcial solo por API (anotar); falta `03-implementacion.md` (desvíos: falso/pagos.go, `QuitarMP` apaga facturación, nombre de test Vitest); confirmar con revisor-pruebas el trigger de NC y la carrera worker→venta mixta.

@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 terminada (implementación y e2e propios en verde). Sigue F4 |
+| Fase actual | F4 ronda 1 en curso (8 revisores lanzados 2026-12-12; si la sesión se corta, relanzarlos) |
 | Próximo paso | F4: revisores (alcance, pruebas con mutación a mano —obligatorio—, fiscal, pagos, datos, dinero, seguridad, caja) en un solo mensaje; máx. 2 rondas. Luego F5 (make test, lint, make test-e2e entero), F6 (CHANGELOG, ayuda, ADR 0048 si falta) y F7 (Dueño delegado, merge). Escribir 04-revision.md |
 | Plan aprobado | sí (Dueño delegado, vuelta 3) |
 | Commit base | 3665602 |
@@ -30,3 +30,4 @@
 | 2026-12-12 | Claude Code (autónomo) | F3 | dev-frontend terminó (Vitest 1969, svelte-check y eslint ok; sin commit ni e2e). dev-backend en curso. Supuesto: cuentas de GET /api/cobros-recibidos traen rubro_id; pausada = facturar_automatico y pausada true. |
 | 2026-12-12 | Claude Code (autónomo) | F3 | dev-backend terminó (go test ./... verde). e2e: arreglados rubro_id en cuentas de GET /api/cobros-recibidos, PIN erróneo en la spec y fecha del MP falso; sigue fallando el test 1 (no emite). Depuración delegada. |
 | 2026-12-12 | Claude Code (autónomo) | F3 | Depuración e2e cerrada: frontend `estadoFacturacionCuenta` mira `pausada` antes que `facturarAutomatico` (el backend marca pausada con auto apagado); comprobante del cobro con id/monto/cobro_recibido_id; spec con recarga (el worker emite después y la lista no se refresca sola), sin botón Facturar sin rubro (hueco 13) y espera del error del PIN malo antes de Esc. `cobros-recibidos-facturacion.spec.ts` 3/3, `make test` (Vitest 1969) y `make lint` ok. Falta e2e entero en F5. |
+| 2026-12-12 | Claude Code (autónomo) | F4 | Lanzados en paralelo alcance, pruebas, fiscal, pagos, datos, dinero, seguridad y caja (ronda 1). Falta consolidar 04-revision.md. |
