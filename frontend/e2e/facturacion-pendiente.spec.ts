@@ -27,8 +27,8 @@ test.use({ actionTimeout: 15_000 })
 const CUIT = '20300000011' // sembrado por e2e-semilla con certificado vigente
 const EAN_A = '7798001024011'
 const EAN_B = '7798001024028'
-const PRECIO_A = 123_400
-const PRECIO_B = 123_500
+const PRECIO_A = 1_000_000_000 // igual al tope de RN-09: solo así el receptor (DNI 11111111) viaja al comprobante
+const PRECIO_B = 1_000_000_100
 const con = (data: object) => ({ headers: { Origin: ORIGEN }, data })
 
 interface PendienteAPI {
@@ -124,7 +124,7 @@ test('pendiente: el rechazo se ve en la caja y se corrige con Reenviar (DNI + PI
   await expect(indicador).toHaveText(/Facturación pendiente \(\d+\)/, { timeout: 70_000 })
   expect(await alto(indicador)).toBeGreaterThanOrEqual(44)
   await escanearConLector(page, EAN_A)
-  await expect(page.getByTestId('ticket-total')).toHaveText('$1.234')
+  await expect(page.getByTestId('ticket-total')).toHaveText('$10.000.000')
   await limpiarTicketSiExiste(page)
 
   await indicador.click()
