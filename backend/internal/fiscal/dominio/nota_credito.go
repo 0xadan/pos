@@ -1,0 +1,142 @@
+package dominio
+
+import "pos/backend/internal/shared/dinero"
+
+// Códigos de API de la Nota de Crédito por devolución (RF-38).
+const (
+	CodigoElegirComprobante        = "elegir_comprobante"
+	CodigoComprobanteNoCorresponde = "comprobante_no_corresponde"
+	CodigoNCSuperaSaldo            = "nc_supera_saldo"
+	CodigoNotaCreditoObligatoria   = "nota_credito_obligatoria"
+	CodigoCorrespondeNotaCredito   = "corresponde_nota_credito"
+)
+
+// EstadoTrasNC dice en qué estado queda la factura según lo que suman sus NC con CAE (7.4).
+func EstadoTrasNC(monto, sumaNCconCAE dinero.Centavos) EstadoComprobante {
+	switch {
+	case sumaNCconCAE >= monto:
+		return AnuladaConNC
+	case sumaNCconCAE > 0:
+		return ConNCParcial
+	}
+	return FacturadaCAE
+}
+
+// FacturaNC es una factura de la venta que puede recibir una NC. Medio "" = la C de la venta (efectivo y fiado).
+type FacturaNC struct {
+	ComprobanteID, PagoID int64
+	Medio, CUIT           string
+	Estado                EstadoComprobante
+	MontoCentavos         dinero.Centavos
+	SaldoReservable       dinero.Centavos // monto − NC en PendienteCAE o FacturadaCAE
+}
+
+// TramoNC es lo devuelto por un medio.
+type TramoNC struct {
+	Medio          string
+	MontoCentavos  dinero.Centavos
+	ComprobanteID  int64
+	SinNotaCredito bool
+}
+
+// EntradaNC es todo lo que necesita el reparto, ya leído de la base.
+type EntradaNC struct {
+	Total          bool
+	Facturas       []FacturaNC
+	PagosAprobados map[string]int             // pagos digitales aprobados por medio, sin devolver
+	Disponible     map[string]dinero.Centavos // lo que queda para devolver por medio
+	Tramos         []TramoNC
+}
+
+// NCPlan es una NC a emitir contra una factura.
+type NCPlan struct {
+	ComprobanteID int64
+	MontoCentavos dinero.Centavos
+}
+
+func (f FacturaNC) candidata() bool {
+	return (f.Estado == FacturadaCAE || f.Estado == ConNCParcial) && f.SaldoReservable > 0
+}
+
+func esEfectivoOFiado(medio string) bool { return medio == "EFECTIVO" || medio == "FIADO" }
+
+// RepartirNC decide qué NC emitir por una devolución (puro). Los errores son *Error.
+func RepartirNC(e EntradaNC) ([]NCPlan, error) {
+	if e.Total {
+		var out []NCPlan
+		for _, f := range e.Facturas {
+			if f.candidata() {
+				out = append(out, NCPlan{f.ComprobanteID, f.SaldoReservable})
+			}
+		}
+		return out, nil
+	}
+	acumulado := map[int64]dinero.Centavos{}
+	sinPorMedio := map[string]dinero.Centavos{}
+	for _, t := range e.Tramos {
+		if t.MontoCentavos <= 0 {
+			continue
+		}
+		if esEfectivoOFiado(t.Medio) {
+			for _, f := range e.Facturas {
+				if f.Medio == "" && f.candidata() {
+					acumulado[f.ComprobanteID] += t.MontoCentavos
+					break
+				}
+			}
+			continue
+		}
+		if t.SinNotaCredito && t.ComprobanteID != 0 {
+			return nil, &Error{CodigoDatosInvalidos, "Elegí una factura o marcá \"Sin nota de crédito\", no las dos."}
+		}
+		var cand []FacturaNC
+		var saldoCand dinero.Centavos
+		for _, f := range e.Facturas {
+			if f.Medio == t.Medio && f.PagoID != 0 && f.candidata() {
+				cand = append(cand, f)
+				saldoCand += f.SaldoReservable
+			}
+		}
+		pagos := e.PagosAprobados[t.Medio]
+		if t.SinNotaCredito {
+			if pagos <= len(cand) {
+				return nil, &Error{CodigoNotaCreditoObligatoria, "Todos los pagos con " + t.Medio + " tienen factura. Elegí cuál anula la devolución."}
+			}
+			sinPorMedio[t.Medio] += t.MontoCentavos
+			if libre := e.Disponible[t.Medio] - saldoCand; sinPorMedio[t.Medio] > libre {
+				return nil, &Error{CodigoCorrespondeNotaCredito, "De " + t.Medio + " sin factura quedan " + dinero.FormatearImpreso(max(libre, 0)) + " para devolver. Por el resto elegí la factura."}
+			}
+			continue
+		}
+		if t.ComprobanteID != 0 {
+			ok := false
+			for _, f := range cand {
+				ok = ok || f.ComprobanteID == t.ComprobanteID
+			}
+			if !ok {
+				return nil, &Error{CodigoComprobanteNoCorresponde, "Esa factura no corresponde a la devolución de " + t.Medio + "."}
+			}
+			acumulado[t.ComprobanteID] += t.MontoCentavos
+			continue
+		}
+		switch {
+		case len(cand) == 0:
+		case pagos <= 1 && len(cand) == 1:
+			acumulado[cand[0].ComprobanteID] += t.MontoCentavos
+		default:
+			return nil, &Error{CodigoElegirComprobante, "Esta venta tiene más de un pago con " + t.Medio + ". Elegí la factura del pago que devolvés, o marcá \"Sin nota de crédito\" si ese pago no se facturó."}
+		}
+	}
+	var out []NCPlan
+	for _, f := range e.Facturas {
+		m, ok := acumulado[f.ComprobanteID]
+		if !ok {
+			continue
+		}
+		if m > f.SaldoReservable {
+			return nil, &Error{CodigoNCSuperaSaldo, "Esa factura admite hasta " + dinero.FormatearImpreso(f.SaldoReservable) + " de nota de crédito. Elegí otra o devolvé menos."}
+		}
+		out = append(out, NCPlan{f.ComprobanteID, m})
+	}
+	return out, nil
+}

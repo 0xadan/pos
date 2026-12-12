@@ -71,7 +71,7 @@ func TestClienteWSFE_ValidaAntesDeES_CP23(t *testing.T) {
 	_, err := f.c.SolicitarCAE(f.Ctx, f.cuit, sin)
 	esperarError(t, err, dominio.ErrFaltaCondicionIVA)
 	otro := f.pedido(1)
-	otro.CbteTipo = 13
+	otro.CbteTipo = 12
 	_, err = f.c.SolicitarCAE(f.Ctx, f.cuit, otro)
 	esperarError(t, err, dominio.ErrTipoNoSoportado)
 	if f.WSAA.Llamadas() != 0 || f.w.Llamadas() != 0 {

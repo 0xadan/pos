@@ -54,8 +54,10 @@ type Comprobante struct {
 	CAE, CAEVto          string
 	Estado               EstadoComprobante
 	Intentos             int
-	Entrega              Entrega // vacía = sin entrega (T-PC3-06)
-	VentaID, PagoID      int64   // 0 = no tiene
+	Entrega              Entrega   // vacía = sin entrega (T-PC3-06)
+	VentaID, PagoID      int64     // 0 = no tiene
+	CbteAsociadoID       int64     // NC: id de la factura que anula; 0 = no tiene
+	Asociado             *CbteAsoc // NC: datos de esa factura para ARCA
 }
 
 // Serie devuelve la serie de numeración del comprobante.
@@ -69,8 +71,13 @@ func (c Comprobante) Solicitud() SolicitudCAE {
 	if cond == 0 {
 		cond = condicionConsumidorFinal
 	}
+	var asoc *CbteAsoc
+	if c.Asociado != nil {
+		a := *c.Asociado
+		asoc = &a
+	}
 	return SolicitudCAE{PtoVta: c.PuntoVenta, CbteTipo: c.TipoCbte, Concepto: 1, DocTipo: c.DocTipo, DocNro: c.DocNro,
-		Nro: c.Numero, Fecha: c.FechaCbte, ImpTotalCentavos: c.MontoCentavos, CondicionIVAReceptorId: cond}
+		Nro: c.Numero, Fecha: c.FechaCbte, ImpTotalCentavos: c.MontoCentavos, CondicionIVAReceptorId: cond, Asociado: asoc}
 }
 
 // ComprobanteEmitido es un comprobante con los datos de su emisor (cuit_monotributo) para imprimirlo o listarlo.

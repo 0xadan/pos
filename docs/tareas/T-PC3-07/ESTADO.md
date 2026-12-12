@@ -2,9 +2,9 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F2 — plan (en curso) |
-| Próximo paso | arquitecto + qa-pruebas escriben `02-plan.md`; después Parada 1 (Dueño delegado + abogado del diablo) |
-| Plan aprobado | no |
+| Fase actual | F3 — implementación (tanda 1 y pantalla hechas; sigue tanda 2: integración backend) |
+| Próximo paso | F3 por tandas según `02-plan.md` (plan + enmiendas vuelta 1 y 2 + notas para F3): qa-pruebas escribe pruebas rojas, dev-backend/dev-frontend implementan. Ver bitácora para la última tanda hecha |
+| Plan aprobado | sí (Dueño delegado, 3.ª consulta, 2026-12-12; abogado del diablo: 2 vueltas) |
 | Commit base | b8fdf96 |
 | Etapa | PC-3 |
 | Marcas | ninguna (T-PC2-08 anterior está `cerrada salvo [Persona]`; no se necesita su resultado) |
@@ -29,6 +29,11 @@ Huecos de `01-analisis.md`, elegidos por el **(Dueño delegado)** el 2026-12-12 
 11. NC del cobro de cuenta `Alt+W`: fuera de alcance. Una venta fiada devuelta cuyo cargo se facturó por `Alt+W` queda sin NC → «Para revisar».
 12. Acumulado: por comprobante, monto, NC con CAE y saldo en `Alt+T`. Solo las NC con CAE descuentan; nada de tope ni proyección (T-PC3-09).
 13. NC rechazada: queda `RechazadaARCA`, la devolución no se revierte, libera la reserva de saldo, no reintenta sola (corrección en T-PC3-08).
+Parada 1 (Dueño delegado, 2026-12-12):
+14. Fiado (E2/V1): opción (a) — el `AJUSTE` de toda devolución de fiado se imputa al `CARGO` de su propia venta (`facturable = 0`), en la misma transacción; con cargo pagado entero no se imputa.
+15. `sin_nota_credito` (E4/V2): solo si el medio tiene más pagos que facturas y por el monto no facturado; validado en el backend.
+16. Evento de facturación en `ERROR` (E1): no bloquea; la devolución sale sin NC con aviso y `facturacion_con_error` en la auditoría. Falta de PV o error persistente: bloquea con mensaje propio.
+17. Se reusa `ComprobanteEmisionPedida`; tabla `devolucion_nc` fuera de 7.2 con ADR 0044 + propuesta 0032 (no bloquea).
 Límites generales: `UNIQUE` por (devolución, comprobante); no editar la migración 0019; HU-17 (`@PC-1`) en verde; CP-11 con NC total y parcial contra el WSFE falso; no editar el maestro.
 
 ## Bitácora
@@ -36,3 +41,5 @@ Límites generales: `UNIQUE` por (devolución, comprobante); no editar la migrac
 | :--- | :--- | :--- | :--- |
 | 2026-12-12 00:16 | Claude Code / orquestador (modo autónomo) | F0 | Inicio. Rama `tarea/T-PC3-07` desde `main` (b8fdf96). Pendiente heredado: T-PC3-04 dejó anotado que T-PC3-07 debe emitir NC o bloquear la devolución de una venta facturada. |
 | 2026-12-12 00:22 | orquestador | F1 | `01-analisis.md` (13 huecos, 4 bloqueaban el plan). Dueño delegado eligió los 13: APROBADO con elecciones. |
+| 2026-12-12 01:05 | orquestador | F2 | Plan del arquitecto. Parada 1: 1.ª consulta CAMBIOS (delegado 7 puntos, abogado 3 fallas) → enmiendas E1–E7; 2.ª consulta CAMBIOS (delegado 3, abogado 3) → V1–V5; 3.ª consulta APROBADO con 6 notas para F3. Commit `0a16ba5` + este. |
+| 2026-12-12 01:25 | orquestador | F3 | Tanda 1 (dominio backend) y pantalla (Vitest + componentes) en verde; ver `03-implementacion.md`. Sigue tanda 2 (qa-pruebas rojo → dev-backend), después spec e2e `nota-credito.spec.ts`. |

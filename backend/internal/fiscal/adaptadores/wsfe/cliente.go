@@ -344,7 +344,36 @@ func (c *Cliente) ConsultarComprobante(ctx context.Context, auth dominio.AuthWSF
 		PtoVta: pv, CbteTipo: tipo, Nro: nro, Resultado: g.txt("Resultado"), CAE: g.txt("CodAutorizacion"),
 		VenceCAE: g.txt("FchVto"), ImpTotalCentavos: imp, DocTipo: docTipo, DocNro: docNro, CbteFch: g.txt("CbteFch"),
 		Observaciones: observacionesDe(auth, g, "Observaciones", "Obs"),
+		Asociados:     asociadosDe(g),
 	}, true, nil
+}
+
+// cbtesAsocXML arma <CbtesAsoc> (va después de CondicionIVAReceptorId, como en el WSDL); vacío si no hay asociado.
+func cbtesAsocXML(a *dominio.CbteAsoc) string {
+	if a == nil {
+		return ""
+	}
+	x := `<CbtesAsoc><CbteAsoc><Tipo>` + strconv.Itoa(a.Tipo) + `</Tipo><PtoVta>` + strconv.Itoa(a.PtoVta) + `</PtoVta><Nro>` +
+		strconv.FormatInt(a.Nro, 10) + `</Nro><Cuit>` + esc(a.Cuit) + `</Cuit>`
+	if a.CbteFch != "" {
+		x += `<CbteFch>` + esc(a.CbteFch) + `</CbteFch>`
+	}
+	return x + `</CbteAsoc></CbtesAsoc>`
+}
+
+// asociadosDe lee los CbteAsoc del ResultGet; los que no se pueden leer se omiten.
+func asociadosDe(g *nodo) []dominio.CbteAsoc {
+	var out []dominio.CbteAsoc
+	for _, n := range g.hijo("CbtesAsoc").hijosDe("CbteAsoc") {
+		tipo, e1 := strconv.Atoi(n.txt("Tipo"))
+		pv, e2 := strconv.Atoi(n.txt("PtoVta"))
+		nro, e3 := strconv.ParseInt(n.txt("Nro"), 10, 64)
+		if errors.Join(e1, e2, e3) != nil {
+			continue
+		}
+		out = append(out, dominio.CbteAsoc{Tipo: tipo, PtoVta: pv, Nro: nro, Cuit: n.txt("Cuit"), CbteFch: n.txt("CbteFch")})
+	}
+	return out
 }
 
 // CondicionesIVAReceptor lista las condiciones IVA del receptor para una clase de comprobante.
@@ -381,7 +410,7 @@ func (c *Cliente) SolicitarCAE(ctx context.Context, auth dominio.AuthWSFE, s dom
 		`</CbteDesde><CbteHasta>` + strconv.FormatInt(s.Nro, 10) + `</CbteHasta><CbteFch>` + dominio.FechaCbte(s.Fecha) +
 		`</CbteFch><ImpTotal>` + imp + `</ImpTotal><ImpTotConc>0</ImpTotConc><ImpNeto>` + imp + `</ImpNeto><ImpOpEx>0</ImpOpEx>` +
 		`<ImpTrib>0</ImpTrib><ImpIVA>0</ImpIVA><MonId>PES</MonId><MonCotiz>1</MonCotiz><CondicionIVAReceptorId>` +
-		strconv.Itoa(s.CondicionIVAReceptorId) + `</CondicionIVAReceptorId></FECAEDetRequest></FeDetReq></FeCAEReq>`
+		strconv.Itoa(s.CondicionIVAReceptorId) + `</CondicionIVAReceptorId>` + cbtesAsocXML(s.Asociado) + `</FECAEDetRequest></FeDetReq></FeCAEReq>`
 	const op = "FECAESolicitar"
 	pedido := armar(op, authXML(auth, true), cuerpo)
 	res, sinEnviar, err := c.enviar(ctx, op, armar(op, authXML(auth, false), cuerpo))

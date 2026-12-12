@@ -14,8 +14,8 @@
 //   }
 //   data-testid: comprobantes-venta (raíz), sin-comprobantes (lista vacía), comprobante-{id} (fila),
 //   estado-{id}, entrega-{id}, btn-imprimir-factura-{id}, btn-whatsapp-factura-{id}, btn-no-la-quiere-{id}
-//   Fila: "Factura C 00002-00000123 · $4.950 · Autorizada · Entregada: —"; textos de estado: Autorizada (FacturadaCAE, ConNCParcial),
-//   En trámite (PendienteCAE), Rechazada (RechazadaARCA); anulada con NC: "Anulada"; entrega: Impresa, Abierta en WhatsApp, No la quiso, —.
+//   Fila: "Factura C 00002-00000123 · $4.950 · Autorizada · Entregada: —"; textos de estado: Autorizada (FacturadaCAE),
+//   En trámite (PendienteCAE), Rechazada (RechazadaARCA); Con NC parcial; Anulada con NC (T-PC3-07); entrega: Impresa, Abierta en WhatsApp, No la quiso, —.
 //   Botones: <button> "Imprimir factura" y "No la quiere", deshabilitados sin CAE o con ocupado.
 //   WhatsApp: con CAE y teléfono válido es un <a href="https://wa.me/549…" target="_blank" rel="noopener noreferrer">
 //   "Enviar por WhatsApp"; sin teléfono válido es un <button disabled> "Sin teléfono"; sin CAE, <button disabled> "Enviar por WhatsApp".
@@ -28,6 +28,7 @@ const CON_CAE: ComprobanteVenta = {
   id: 501, tipoCbte: 11, puntoVenta: 2, numero: 123, fechaCbte: '2026-12-05', montoCentavos: 495_000,
   estado: 'FacturadaCAE', cae: '70123456789012', caeVto: '2026-12-15', entrega: null, cuit: '20123456786',
   razonSocial: 'Pérez Juan Carlos', urlQr: 'https://www.afip.gob.ar/fe/qr/?p=eyJ2ZXIiOjF9',
+  medio: 'QR', pagoId: 31, cbteAsociadoId: null, asociado: null, ncConCaeCentavos: 0, saldoCentavos: 495_000,
 }
 const PENDIENTE: ComprobanteVenta = {
   ...CON_CAE, id: 502, numero: null, fechaCbte: null, estado: 'PendienteCAE', cae: null, caeVto: null, urlQr: null, montoCentavos: 100_000,
@@ -35,9 +36,12 @@ const PENDIENTE: ComprobanteVenta = {
 
 const noop = () => {}
 
-function html(comprobantes: ComprobanteVenta[], telefono: string | null = null, ocupado = false): string {
+function html(comprobantes: ComprobanteVenta[], telefono: string | null = null, ocupado = false, conNC = false): string {
   return render(ComprobantesVenta, {
-    props: { comprobantes, telefono, ocupado, alImprimir: noop, alWhatsApp: noop, alRechazar: noop },
+    props: {
+      comprobantes, telefono, ocupado, alImprimir: noop, alWhatsApp: noop, alRechazar: noop,
+      ...(conNC ? { alHacerNotaCredito: noop } : {}),
+    },
   }).body
 }
 
@@ -162,5 +166,55 @@ describe('ComprobantesVenta (RF-55, RN-13)', () => {
       expect(texto(h, 'btn-whatsapp-factura-501')).toBe('Enviar por WhatsApp')
       expect(apertura(h, 'btn-whatsapp-factura-501')).toMatch(/^<button /)
     }
+  })
+
+  // T-PC3-07 (RF-38, CP-11): monto, NC con CAE, saldo, estado en texto y tarjeta de la NC.
+  describe('nota de crédito (T-PC3-07)', () => {
+    const PARCIAL: ComprobanteVenta = { ...CON_CAE, estado: 'ConNCParcial', ncConCaeCentavos: 100_000, saldoCentavos: 395_000 }
+    const NC: ComprobanteVenta = {
+      ...CON_CAE, id: 503, tipoCbte: 13, numero: 7, medio: null, pagoId: null, montoCentavos: 100_000, cbteAsociadoId: 501,
+      asociado: { tipoCbte: 11, puntoVenta: 2, numero: 123 }, ncConCaeCentavos: 0, saldoCentavos: null,
+    }
+
+    it('la factura muestra NC con CAE, saldo y estado "Con NC parcial"', () => {
+      const h = html([PARCIAL], '11 5555-1234')
+      expect(texto(h, 'estado-501')).toBe('Con NC parcial')
+      expect(texto(h, 'nc-con-cae-501')).toBe('$1.000')
+      expect(texto(h, 'saldo-501')).toBe('$3.950')
+    })
+
+    it('anulada con NC se dice completo y no ofrece hacer otra', () => {
+      const h = html([{ ...PARCIAL, estado: 'AnuladaConNC', ncConCaeCentavos: 495_000, saldoCentavos: 0 }], null, false, true)
+      expect(texto(h, 'estado-501')).toBe('Anulada con NC')
+      expect(texto(h, 'saldo-501')).toBe('$0')
+      expect(h).not.toContain('btn-hacer-nc-501')
+    })
+
+    it('"Hacer nota de crédito" solo en una factura con saldo y si hay devolución posible', () => {
+      expect(html([CON_CAE], null, false, true)).toContain('data-testid="btn-hacer-nc-501"')
+      expect(html([CON_CAE])).not.toContain('btn-hacer-nc-501')
+      expect(html([PENDIENTE], null, false, true)).not.toContain('btn-hacer-nc-502')
+      expect(apertura(html([CON_CAE], null, true, true), 'btn-hacer-nc-501')).toMatch(/\sdisabled/)
+    })
+
+    it('la NC se muestra como "Nota de crédito C Nº" con su asociado y sus tres botones', () => {
+      const h = html([CON_CAE, NC], '11 5555-1234')
+      expect(texto(h, 'comprobante-503')).toContain('Nota de crédito C 00002-00000007')
+      expect(texto(h, 'nc-asociado-503')).toBe('Anula la Factura C 00002-00000123')
+      expect(texto(h, 'btn-imprimir-nc-503')).toBe('Imprimir')
+      expect(texto(h, 'btn-entregue-digital-503')).toBe('Entregué digital')
+      expect(texto(h, 'btn-no-la-quiso-503')).toBe('No la quiso')
+      expect(apertura(h, 'btn-imprimir-nc-503')).not.toMatch(/\sdisabled/)
+      expect(h).not.toContain('saldo-503')
+      expect(h).not.toContain('btn-hacer-nc-503')
+    })
+
+    it('una NC sin CAE no ofrece botones habilitados', () => {
+      const h = html([{ ...NC, estado: 'PendienteCAE', numero: null, cae: null, caeVto: null, fechaCbte: null }])
+      for (const id of ['btn-imprimir-nc-503', 'btn-entregue-digital-503', 'btn-no-la-quiso-503']) {
+        expect(apertura(h, id)).toMatch(/\sdisabled/)
+      }
+      expect(texto(h, 'estado-503')).toBe('En trámite')
+    })
   })
 })

@@ -1,6 +1,6 @@
 # Plan — T-PC3-07 Nota de Crédito total y parcial
 
-Estado: **borrador**
+Estado: **aprobado** (Dueño delegado, 3.ª consulta, 2026-12-12). Orden de lectura: vuelta 2 manda sobre vuelta 1, que manda sobre el plan.
 
 ## Resumen (lo que ve el Dueño)
 Al devolver en `Alt+T` una venta con factura, el sistema emite solo la Nota de Crédito C contra esa factura: si es total, una por factura y por lo que le queda; si es parcial, por lo devuelto en ese medio. Si hay varias facturas posibles para un medio, el cajero elige una tocando su tarjeta. Cada factura muestra su monto, las NC con CAE y el saldo, y la NC se imprime o se entrega desde su tarjeta. Si ARCA está caído, la devolución se confirma igual y la NC sale después. Se prueba con CP-11 (total y parcial) contra el WSFE falso.
@@ -248,3 +248,11 @@ Mandan sobre todo lo anterior (plan y vuelta 1). Origen: Dueño delegado (2.ª c
 **V4. Propuesta y «Para revisar».** La propuesta al maestro suma, además de 11.1 y `devolucion_nc` en 7.2, una aclaración a RN-01 y RF-86: el ajuste por devolución de fiado se imputa primero a su propio cargo. No bloquea; el maestro no se edita. «Para revisar» suma: efecto en la antigüedad de RF-86 (PC-4) y el uso de `sin_nota_credito`.
 
 **V5. Revisores de F4:** revisor-alcance, revisor-fiscal, revisor-datos, revisor-pagos, revisor-dinero (por `contabilidad`), revisor-seguridad (auditoría), revisor-caja (`Alt+T`), revisor-pruebas, verificador.
+
+## Notas para F3 (Dueño delegado, 3.ª consulta)
+1. Varios pagos del medio y **ninguna** factura candidata: vale «0 candidatos: no hay NC», sin elección ni error (HU-17 con el frontend actual). Caso en `TestRepartirNC`.
+2. Las viñetas originales «1 candidato: va a ese» y `facturacion_en_curso` quedan reemplazadas por E4+V2 y E1+V3.
+3. En `corresponde_nota_credito` el saldo de las candidatas es el **reservable** (monto − NC en `PendienteCAE` o `FacturadaCAE`); el `saldo_centavos` de la API sigue siendo solo con CAE.
+4. El frontend deduce los bloqueos por estado desde la lista de comprobantes; los de facturación llegan como 409 al enviar y se muestra ese mensaje. Sin endpoint nuevo.
+5. Números: migración 0025, ADR 0044, propuesta 0032.
+6. «Acumulado descontado» de CP-11 = saldo por comprobante; «Para revisar»: T-PC3-09 debe restar las NC con CAE del acumulado por CUIT.

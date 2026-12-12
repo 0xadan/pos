@@ -41,7 +41,7 @@ func TestValidarSolicitudCAE_RN11_CP23(t *testing.T) {
 		{"DocTipo 86 (CUIL)", func(s *SolicitudCAE) { s.DocTipo, s.DocNro = 86, 20111111112 }, nil},
 		{"DocTipo 1 desconocido", func(s *SolicitudCAE) { s.DocTipo, s.DocNro = 1, 5 }, ErrSolicitudInvalida},
 		{"DocTipo 0 desconocido", func(s *SolicitudCAE) { s.DocTipo, s.DocNro = 0, 0 }, ErrSolicitudInvalida},
-		{"tipo 13 no soportado", func(s *SolicitudCAE) { s.CbteTipo = 13 }, ErrTipoNoSoportado},
+		{"tipo 12 no soportado", func(s *SolicitudCAE) { s.CbteTipo = 12 }, ErrTipoNoSoportado},
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {

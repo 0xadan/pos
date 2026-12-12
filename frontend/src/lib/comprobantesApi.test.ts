@@ -47,6 +47,8 @@ describe('cliente de comprobantes (RF-55)', () => {
       id: 501, tipoCbte: 11, puntoVenta: 2, numero: 123, fechaCbte: '2026-12-05', montoCentavos: 495_000,
       estado: 'FacturadaCAE', cae: '70123456789012', caeVto: '2026-12-15', entrega: null, cuit: '20123456786',
       razonSocial: 'Pérez Juan Carlos', urlQr: 'https://www.afip.gob.ar/fe/qr/?p=eyJ2ZXIiOjF9',
+      // T-PC3-07: sin los campos nuevos en el JSON, quedan en su valor neutro.
+      medio: null, pagoId: null, cbteAsociadoId: null, asociado: null, ncConCaeCentavos: 0, saldoCentavos: null,
     })
     expect(r[1]).toMatchObject({ id: 502, numero: null, fechaCbte: null, cae: null, caeVto: null, urlQr: null, estado: 'PendienteCAE' })
   })
@@ -101,5 +103,51 @@ describe('cliente de comprobantes (RF-55)', () => {
   it('no expone el documento del receptor aunque el backend lo mande por error', async () => {
     const { cliente } = armar(200, [{ ...FILA, doc_nro: '30123456' }])
     expect(JSON.stringify(await cliente.listar(77))).not.toContain('30123456')
+  })
+})
+
+// RF-38 CP-11 T-PC3-07: campos nuevos de la lista (medio, pago, asociado, NC con CAE y saldo) y errores de la devolución.
+describe('comprobantes con nota de crédito (RF-38, CP-11)', () => {
+  const FACTURA_QR = {
+    ...FILA, id: 601, numero: 124, monto_centavos: 1_000_000, estado: 'ConNCParcial', medio: 'QR', pago_id: 31,
+    cbte_asociado_id: null, asociado: null, nc_con_cae_centavos: 300_000, saldo_centavos: 700_000,
+  }
+  const NC = {
+    ...FILA, id: 602, tipo_cbte: 13, numero: 7, monto_centavos: 300_000, estado: 'FacturadaCAE', medio: null, pago_id: null,
+    cbte_asociado_id: 601, asociado: { tipo_cbte: 11, punto_venta: 2, numero: 124 }, nc_con_cae_centavos: 0, saldo_centavos: null,
+  }
+
+  it('mapea medio, pago, asociado, NC con CAE y saldo de una factura y de su nota de crédito', async () => {
+    const { cliente } = armar(200, [FACTURA_QR, NC])
+    const [f, nc] = await cliente.listar(77)
+    expect(f).toMatchObject({
+      id: 601, tipoCbte: 11, medio: 'QR', pagoId: 31, cbteAsociadoId: null, asociado: null,
+      montoCentavos: 1_000_000, ncConCaeCentavos: 300_000, saldoCentavos: 700_000, estado: 'ConNCParcial',
+    })
+    expect(nc).toMatchObject({
+      id: 602, tipoCbte: 13, medio: null, pagoId: null, cbteAsociadoId: 601,
+      asociado: { tipoCbte: 11, puntoVenta: 2, numero: 124 }, ncConCaeCentavos: 0, saldoCentavos: null,
+    })
+  })
+
+  it('el saldo null de una NC no se confunde con cero', async () => {
+    const { cliente } = armar(200, [NC, { ...FACTURA_QR, id: 603, estado: 'AnuladaConNC', nc_con_cae_centavos: 1_000_000, saldo_centavos: 0 }])
+    const [nc, anulada] = await cliente.listar(77)
+    expect(nc.saldoCentavos).toBeNull()
+    expect(anulada.saldoCentavos).toBe(0)
+  })
+
+  it('una NC pendiente de CAE llega sin número ni CAE', async () => {
+    const { cliente } = armar(200, [{ ...NC, id: 604, numero: null, fecha_cbte: null, estado: 'PendienteCAE', cae: null, cae_vto: null, url_qr: null }])
+    const [nc] = await cliente.listar(77)
+    expect(nc).toMatchObject({ tipoCbte: 13, estado: 'PendienteCAE', numero: null, cae: null, cbteAsociadoId: 601 })
+  })
+
+  it('imprimir una NC sin CAE muestra el mensaje del backend tal cual', async () => {
+    const { cliente } = armar(409, { error: { codigo: 'comprobante_sin_cae', mensaje: 'Ese comprobante todavía no tiene CAE.' } })
+    const e = await cliente.imprimir(77, 604).catch((x: unknown) => x)
+    expect(e).toBeInstanceOf(ErrorApi)
+    expect((e as ErrorApi).codigo).toBe('comprobante_sin_cae')
+    expect((e as ErrorApi).message).toBe('Ese comprobante todavía no tiene CAE.')
   })
 })
