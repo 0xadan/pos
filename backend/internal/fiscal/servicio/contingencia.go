@@ -1,0 +1,707 @@
+package servicio
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"pos/backend/internal/fiscal/dominio"
+	"pos/backend/internal/shared/auditoria"
+	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/registro"
+)
+
+// Contingencia fiscal (T-PC3-08, RN-19, RN-21, 7.4, ADR 0039 y 0045): la pantalla «Facturación pendiente» y las tres
+// acciones del Dueño (Reenviar, Descartar, Destrabar). Cada cambio de estado lleva su auditoría y su evento del outbox
+// en la misma transacción; ARCA nunca se llama dentro de una transacción. Nada de lo que sale al log, a ultimo_error o a
+// la auditoría lleva el documento del cliente ni texto de ARCA.
+
+// Acciones de auditoría de RN-21 (propuesta 0033).
+const (
+	AccionComprobanteReenviado  = "COMPROBANTE_REENVIADO"
+	AccionComprobanteDescartado = "COMPROBANTE_DESCARTADO"
+	AccionSerieDestrabada       = "SERIE_DESTRABADA"
+)
+
+const (
+	entidadComprobante = "comprobante_fiscal"
+	maxLetrasMotivo    = 200
+	// VentanaOmitidos es cuánto tiempo se listan los pagos que quedaron sin factura por falta de receptor.
+	VentanaOmitidos = 30 * 24 * time.Hour
+)
+
+// ErrNCSuperaSaldo: reenviar la NC pasaría el saldo de su factura (lo frena el trigger de 0025).
+var ErrNCSuperaSaldo = &dominio.Error{Codigo: "nc_supera_saldo", Mensaje: "Esa nota de crédito pasa el saldo de la factura."}
+
+// FilaPendiente es un comprobante PendienteCAE o RechazadaARCA tal como lo lee el listado.
+type FilaPendiente struct {
+	dominio.Comprobante // VentaID y PagoID incluidos
+	Creado, Actualizado time.Time
+	ResponseXML         string
+}
+
+// FilaEvento es un evento del outbox (facturación abierta o cerrada con motivo).
+type FilaEvento struct {
+	ID                      int64
+	Evento, Estado, Payload string
+	UltimoError             string
+	Intentos                int
+	Creado                  time.Time
+}
+
+// RepoContingencia lee y escribe lo de la contingencia. Las escrituras exigen exactamente una fila en el estado esperado.
+type RepoContingencia interface {
+	ListarPendientes(ctx context.Context, q db.Ejecutor) ([]FilaPendiente, error)
+	LeerPendiente(ctx context.Context, q db.Ejecutor, id int64) (FilaPendiente, bool, error)
+	// EmisionesAbiertas devuelve los comprobantes con un ComprobanteEmisionPedida PENDIENTE o EN_PROCESO y el último
+	// código de cierre de los eventos de emisión cerrados con motivo.
+	EmisionesAbiertas(ctx context.Context, q db.Ejecutor) (abiertas map[int64]bool, cierres map[int64]string, err error)
+	// EventosFacturacion devuelve los eventos de facturación abiertos con intentos o en ERROR.
+	EventosFacturacion(ctx context.Context, q db.Ejecutor) ([]FilaEvento, error)
+	// Omitidos devuelve los VentaFacturacionPedida cerrados con omitido_receptor desde la fecha.
+	Omitidos(ctx context.Context, q db.Ejecutor, desde time.Time) ([]FilaEvento, error)
+	// TopeDeComprobante es el tope de RN-09 congelado para el comprobante (nil = no se encontró).
+	TopeDeComprobante(ctx context.Context, q db.Ejecutor, c dominio.Comprobante) (*int64, error)
+	// VolverAPendiente: RechazadaARCA -> PendienteCAE, con el receptor corregido si viene.
+	VolverAPendiente(ctx context.Context, tx db.Ejecutor, id int64, r *dominio.Receptor, ahora time.Time) error
+	// Descartar: RechazadaARCA -> Descartado.
+	Descartar(ctx context.Context, tx db.Ejecutor, id int64, ahora time.Time) error
+	// LiberarNumero: PendienteCAE sin CAE -> RechazadaARCA, sin número ni fecha.
+	LiberarNumero(ctx context.Context, tx db.Ejecutor, id int64, ahora time.Time) error
+}
+
+// ConContingencia conecta la contingencia: el Emisor (candado de la serie y cliente de ARCA), el manejador de facturación
+// (para calcular los eventos sin punto de venta) y el outbox.
+func (s *Servicio) ConContingencia(e *Emisor, m *ManejadorFacturacion, pub PublicadorOutbox) *Servicio {
+	s.emi, s.fact, s.pub = e, m, pub
+	return s
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Listado
+
+// ReceptorEnmascarado es el receptor del comprobante sin el documento completo.
+type ReceptorEnmascarado struct {
+	DocTipo           int
+	DocNroEnmascarado string
+	CondicionIVA      int
+}
+
+// PendienteComprobante es un comprobante a mirar.
+type PendienteComprobante struct {
+	ID            int64
+	VentaID       *int64
+	PagoID        *int64
+	CUIT          string
+	PuntoVenta    int
+	TipoCbte      int
+	Numero        *int64
+	FechaCbte     *string
+	LimiteFecha   *string
+	MontoCentavos int64
+	Estado        string
+	Intentos      int
+	Creado        time.Time
+	Motivo        string // RECHAZADO, VENCIDO, SERIE_TRABADA, MAS_DE_24H o EN_TRAMITE
+	Codigo        *string
+	Receptor      ReceptorEnmascarado
+	Rechazo       []dominio.MotivoARCA
+	Acciones      []string
+	Alerta        bool
+}
+
+// PendienteEvento es un evento de facturación en espera o con error.
+type PendienteEvento struct {
+	ID       int64
+	Evento   string
+	Estado   string // PENDIENTE o ERROR
+	Motivo   string // SIN_PUNTO_VENTA, ERROR o EN_ESPERA
+	Codigo   *string
+	VentaID  *int64
+	PagoID   *int64
+	Intentos int
+	Creado   time.Time
+	Alerta   bool
+}
+
+// PendienteOmitido es una venta con pagos sin factura por falta de receptor.
+type PendienteOmitido struct {
+	EventoID int64
+	VentaID  *int64
+	PagoID   *int64
+	Creado   time.Time
+	Alerta   bool
+}
+
+// Pendientes es la pantalla «Facturación pendiente». Alertas cuenta lo que merece el aviso en la caja.
+type Pendientes struct {
+	Alertas      int
+	Comprobantes []PendienteComprobante
+	Eventos      []PendienteEvento
+	Omitidos     []PendienteOmitido
+}
+
+func opcionalID(n int64) *int64 {
+	if n <= 0 {
+		return nil
+	}
+	return &n
+}
+
+// Pendientes arma el listado. Solo lectura; sin PIN.
+func (s *Servicio) Pendientes(ctx context.Context) (Pendientes, error) {
+	out := Pendientes{Comprobantes: []PendienteComprobante{}, Eventos: []PendienteEvento{}, Omitidos: []PendienteOmitido{}}
+	ahora := s.reloj.Ahora()
+	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		filas, err := s.repo.ListarPendientes(ctx, q)
+		if err != nil {
+			return err
+		}
+		abiertas, cierres, err := s.repo.EmisionesAbiertas(ctx, q)
+		if err != nil {
+			return err
+		}
+		for _, f := range filas {
+			out.Comprobantes = append(out.Comprobantes, armarPendiente(f, abiertas[f.ID], cierres[f.ID], ahora))
+		}
+		evs, err := s.repo.EventosFacturacion(ctx, q)
+		if err != nil {
+			return err
+		}
+		for _, ev := range evs {
+			out.Eventos = append(out.Eventos, s.armarEvento(ctx, q, ev, ahora))
+		}
+		oms, err := s.repo.Omitidos(ctx, q, ahora.Add(-VentanaOmitidos))
+		if err != nil {
+			return err
+		}
+		for _, ev := range oms {
+			var p struct {
+				VentaID int64 `json:"venta_id"`
+			}
+			_ = json.Unmarshal([]byte(ev.Payload), &p)
+			out.Omitidos = append(out.Omitidos, PendienteOmitido{EventoID: ev.ID, VentaID: opcionalID(p.VentaID), Creado: ev.Creado,
+				Alerta: !dominio.MasDe24h(ev.Creado, ahora)})
+		}
+		return nil
+	})
+	if err != nil {
+		return Pendientes{}, err
+	}
+	for _, c := range out.Comprobantes {
+		if c.Alerta {
+			out.Alertas++
+		}
+	}
+	for _, e := range out.Eventos {
+		if e.Alerta {
+			out.Alertas++
+		}
+	}
+	for _, o := range out.Omitidos {
+		if o.Alerta {
+			out.Alertas++
+		}
+	}
+	return out, nil
+}
+
+func armarPendiente(f FilaPendiente, abierta bool, cierre string, ahora time.Time) PendienteComprobante {
+	c := f.Comprobante
+	p := PendienteComprobante{ID: f.ID, VentaID: opcionalID(c.VentaID), PagoID: opcionalID(c.PagoID), CUIT: c.CUIT, PuntoVenta: c.PuntoVenta,
+		TipoCbte: c.TipoCbte, MontoCentavos: int64(c.MontoCentavos), Estado: string(c.Estado), Intentos: c.Intentos, Creado: f.Creado,
+		Receptor: ReceptorEnmascarado{DocTipo: c.DocTipo, DocNroEnmascarado: dominio.Enmascarar(fmt.Sprint(c.DocNro)), CondicionIVA: c.CondicionIVAReceptor},
+		Rechazo:  []dominio.MotivoARCA{}, Acciones: []string{}}
+	if cierre != "" {
+		p.Codigo = &cierre
+	}
+	if c.Numero > 0 {
+		n := c.Numero
+		p.Numero = &n
+	}
+	if !c.FechaCbte.IsZero() {
+		fecha := c.FechaCbte.Format("2006-01-02")
+		lim := c.FechaCbte.AddDate(0, 0, dominio.DiasLimiteCbte).Format("2006-01-02")
+		p.FechaCbte, p.LimiteFecha = &fecha, &lim
+	}
+	if c.Estado == dominio.RechazadaARCA {
+		p.Motivo, p.Alerta = "RECHAZADO", true
+		p.Acciones = append(p.Acciones, "reenviar")
+		if c.TipoCbte != 13 {
+			p.Acciones = append(p.Acciones, "descartar")
+		}
+		if r := dominio.MotivosRechazo(f.ResponseXML); r != nil {
+			p.Rechazo = r
+		}
+		return p
+	}
+	trabado := !abierta
+	vencido := dominio.CbteVencido(c.FechaCbte, ahora)
+	mas24 := dominio.MasDe24h(f.Creado, ahora)
+	switch {
+	case vencido:
+		p.Motivo = "VENCIDO"
+	case trabado:
+		p.Motivo = "SERIE_TRABADA"
+	case mas24:
+		p.Motivo = "MAS_DE_24H"
+	default:
+		p.Motivo = "EN_TRAMITE"
+	}
+	if p.Alerta = vencido || trabado || mas24; p.Alerta {
+		p.Acciones = append(p.Acciones, "destrabar")
+	}
+	return p
+}
+
+func (s *Servicio) armarEvento(ctx context.Context, q db.Ejecutor, ev FilaEvento, ahora time.Time) PendienteEvento {
+	p := PendienteEvento{ID: ev.ID, Evento: ev.Evento, Estado: ev.Estado, Intentos: ev.Intentos, Creado: ev.Creado}
+	if ev.UltimoError != "" {
+		c := ev.UltimoError
+		p.Codigo = &c
+	}
+	var pl struct {
+		VentaID        int64  `json:"venta_id"`
+		PagoID         int64  `json:"pago_id"`
+		FacturarManual bool   `json:"facturar_manual"`
+		CuitFactura    string `json:"cuit_factura"`
+		TopeCentavos   *int64 `json:"tope_centavos"`
+	}
+	_ = json.Unmarshal([]byte(ev.Payload), &pl)
+	p.VentaID, p.PagoID = opcionalID(pl.VentaID), opcionalID(pl.PagoID)
+	switch {
+	case ev.Estado == "ERROR":
+		p.Motivo, p.Alerta = "ERROR", true
+		return p
+	case s.sinPuntoVenta(ctx, q, ev.Evento, pl.VentaID, pl.PagoID, pl.FacturarManual, pl.CuitFactura, pl.TopeCentavos):
+		p.Motivo = "SIN_PUNTO_VENTA"
+	default:
+		p.Motivo = "EN_ESPERA"
+	}
+	p.Alerta = dominio.MasDe24h(ev.Creado, ahora)
+	return p
+}
+
+// sinPuntoVenta calcula en lectura, con el mismo plan del manejador, si el evento espera el punto de venta de un CUIT.
+func (s *Servicio) sinPuntoVenta(ctx context.Context, q db.Ejecutor, evento string, ventaID, pagoID int64, manual bool, cuit string, tope *int64) bool {
+	if s.fact == nil {
+		return false
+	}
+	var pl plan
+	var err error
+	switch evento {
+	case EventoVentaFacturacionPedida:
+		pl, err = s.fact.planVenta(ctx, q, s.fact.politicaCallada(), ventaID, manual, cuit, tope)
+	case EventoCobroCCFacturacionPedida:
+		pl, err = s.fact.planCC(ctx, q, s.fact.politicaCallada(), pagoID, tope)
+	default:
+		return false
+	}
+	return err == nil && pl.faltaPV
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Pedidos con PIN
+
+// PedidoReenvio es Reenviar: el receptor corregido es opcional.
+type PedidoReenvio struct {
+	PIN      registro.Secreto
+	Receptor *dominio.Receptor
+}
+
+// PedidoDescarte es Descartar.
+type PedidoDescarte struct {
+	PIN    registro.Secreto
+	Motivo string
+}
+
+// PedidoDestrabe es Destrabar; ConfirmarConflicto es el segundo pedido que libera pese al conflicto.
+type PedidoDestrabe struct {
+	PIN                registro.Secreto
+	Motivo             string
+	ConfirmarConflicto bool
+}
+
+func motivoValido(m string) (string, error) {
+	m = strings.TrimSpace(m)
+	if n := utf8.RuneCountInString(m); n < 1 || n > maxLetrasMotivo {
+		return "", &dominio.Error{Codigo: dominio.CodigoDatosInvalidos, Mensaje: "Escribí el motivo (hasta 200 letras)."}
+	}
+	return m, nil
+}
+
+func (s *Servicio) leerPendiente(ctx context.Context, q db.Ejecutor, id int64) (FilaPendiente, error) {
+	f, ok, err := s.repo.LeerPendiente(ctx, q, id)
+	if err != nil {
+		return FilaPendiente{}, err
+	}
+	if !ok {
+		return FilaPendiente{}, dominio.ErrComprobanteNoExiste
+	}
+	return f, nil
+}
+
+// detalleAuditoria es lo que se audita de un comprobante: nunca el documento del receptor ni texto de ARCA.
+func detalleAuditoria(c dominio.Comprobante, extra map[string]any) map[string]any {
+	d := map[string]any{"comprobante_id": c.ID, "cuit": c.CUIT, "punto_venta": c.PuntoVenta, "tipo_cbte": c.TipoCbte,
+		"monto_centavos": int64(c.MontoCentavos)}
+	if c.VentaID > 0 {
+		d["venta_id"] = c.VentaID
+	}
+	if c.PagoID > 0 {
+		d["pago_id"] = c.PagoID
+	}
+	if c.Numero > 0 {
+		d["numero"] = c.Numero
+	}
+	for k, v := range extra {
+		d[k] = v
+	}
+	return d
+}
+
+func (s *Servicio) auditarComprobante(ctx context.Context, tx db.Ejecutor, accion string, op, dueno, dispID, id int64, detalle map[string]any) error {
+	aut := dueno
+	_, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{UsuarioID: op, AutorizadoPor: &aut, DispositivoID: dispID, Accion: accion,
+		Entidad: entidadComprobante, EntidadID: &id, Detalle: detalle})
+	return err
+}
+
+func (s *Servicio) publicarEmision(ctx context.Context, tx db.Ejecutor, id int64) error {
+	if s.pub == nil {
+		return errors.New("fiscal: la contingencia no está conectada al outbox")
+	}
+	_, err := s.pub.Publicar(ctx, tx, EventoComprobanteEmisionPedida, map[string]int64{"comprobante_id": id})
+	return err
+}
+
+// ReceptorCompleto devuelve el receptor sin enmascarar de un comprobante rechazado, solo con el PIN del Dueño: es lo que
+// precarga el formulario de Reenviar. Nunca se loguea ni se audita.
+func (s *Servicio) ReceptorCompleto(ctx context.Context, id int64, pin registro.Secreto) (dominio.Receptor, error) {
+	if _, _, _, err := s.verificarPINPara(ctx, pin, AccionComprobanteReenviado); err != nil {
+		return dominio.Receptor{}, err
+	}
+	var r dominio.Receptor
+	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		f, err := s.leerPendiente(ctx, q, id)
+		if err != nil {
+			return err
+		}
+		if f.Estado != dominio.RechazadaARCA {
+			return dominio.ErrNoRechazado
+		}
+		r = dominio.Receptor{DocTipo: f.DocTipo, DocNro: fmt.Sprint(f.DocNro), CondicionIVA: f.CondicionIVAReceptor}
+		return nil
+	})
+	return r, err
+}
+
+// puntoVentaActual es el punto de venta de hoy del CUIT (0 si no tiene).
+func (s *Servicio) puntoVentaActual(ctx context.Context, q db.Ejecutor, cuit string) int {
+	f, ok, err := s.repo.ObtenerFiscal(ctx, q, cuit)
+	if err != nil || !ok || f.PuntoVenta == nil {
+		return 0
+	}
+	return *f.PuntoVenta
+}
+
+func errPVCambiado(pv int) *dominio.Error {
+	return &dominio.Error{Codigo: dominio.ErrPVCambiado.Codigo,
+		Mensaje: fmt.Sprintf("Cambió el punto de venta. Volvé a poner el N.º %d y reenviá.", pv)}
+}
+
+// Reenviar lleva un comprobante RechazadaARCA a PendienteCAE (7.4), con el receptor corregido si viene, y pide su emisión
+// por el outbox en la misma transacción. Monto, CUIT, punto de venta y tipo no cambian (RN-21, ADR 0045).
+func (s *Servicio) Reenviar(ctx context.Context, id int64, p PedidoReenvio) (ComprobanteVenta, error) {
+	disp, op, dueno, err := s.verificarPINPara(ctx, p.PIN, AccionComprobanteReenviado)
+	if err != nil {
+		return ComprobanteVenta{}, err
+	}
+	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		f, err := s.leerPendiente(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		c := f.Comprobante
+		if c.Estado != dominio.RechazadaARCA {
+			return dominio.ErrNoRechazado
+		}
+		if c.TipoCbte == 13 && p.Receptor != nil {
+			return dominio.ErrNCSinCorreccion
+		}
+		if pv := s.puntoVentaActual(ctx, tx, c.CUIT); pv != c.PuntoVenta {
+			return errPVCambiado(c.PuntoVenta)
+		}
+		if c.TipoCbte != 13 {
+			if err := s.validarReceptorReenvio(ctx, tx, c, p.Receptor); err != nil {
+				return err
+			}
+		}
+		if err := s.repo.VolverAPendiente(ctx, tx, id, p.Receptor, s.reloj.Ahora()); err != nil {
+			return err
+		}
+		if err := s.publicarEmision(ctx, tx, id); err != nil {
+			return err
+		}
+		return s.auditarComprobante(ctx, tx, AccionComprobanteReenviado, op, dueno, disp.ID, id,
+			detalleAuditoria(c, map[string]any{"resultado": "REENVIADO", "corrigio_receptor": p.Receptor != nil}))
+	})
+	if err != nil {
+		return ComprobanteVenta{}, err
+	}
+	return s.ComprobanteDe(ctx, id)
+}
+
+// validarReceptorReenvio valida el receptor nuevo y la regla de RN-09 sobre el tope congelado: un receptor anónimo no
+// vuelve si el monto alcanza el tope (ni si no se encontró el tope).
+func (s *Servicio) validarReceptorReenvio(ctx context.Context, q db.Ejecutor, c dominio.Comprobante, r *dominio.Receptor) error {
+	anonimo := c.DocTipo == 99
+	if r != nil {
+		var ids []int
+		if conds, err := s.CondicionesIVA(ctx, q); err == nil {
+			for _, x := range conds {
+				ids = append(ids, x.ID)
+			}
+		}
+		if err := dominio.ValidarReceptor(*r, ids); err != nil {
+			if forma, ok := errors.AsType[*dominio.ErrReceptor](err); ok {
+				return &dominio.Error{Codigo: dominio.CodigoDatosInvalidos, Mensaje: "Revisá los datos del cliente: " + forma.Mensaje + "."}
+			}
+			return err
+		}
+		anonimo = false
+	}
+	if !anonimo {
+		return nil
+	}
+	tope, err := s.repo.TopeDeComprobante(ctx, q, c)
+	if err != nil {
+		return err
+	}
+	if tope == nil || dominio.ExigeIdentificacion(c.MontoCentavos, dinero.Centavos(*tope)) {
+		return dominio.ErrReceptorRequerido
+	}
+	return nil
+}
+
+// Descartar lleva una factura RechazadaARCA a Descartado, con motivo (7.4). La NC no se descarta.
+func (s *Servicio) Descartar(ctx context.Context, id int64, p PedidoDescarte) (ComprobanteVenta, error) {
+	motivo, err := motivoValido(p.Motivo)
+	if err != nil {
+		return ComprobanteVenta{}, err
+	}
+	disp, op, dueno, err := s.verificarPINPara(ctx, p.PIN, AccionComprobanteDescartado)
+	if err != nil {
+		return ComprobanteVenta{}, err
+	}
+	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		f, err := s.leerPendiente(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		c := f.Comprobante
+		if c.Estado != dominio.RechazadaARCA {
+			return dominio.ErrNoRechazado
+		}
+		if c.TipoCbte == 13 {
+			return dominio.ErrNCNoSeDescarta
+		}
+		if err := s.repo.Descartar(ctx, tx, id, s.reloj.Ahora()); err != nil {
+			return err
+		}
+		return s.auditarComprobante(ctx, tx, AccionComprobanteDescartado, op, dueno, disp.ID, id,
+			detalleAuditoria(c, map[string]any{"motivo": motivo, "resultado": "DESCARTADO"}))
+	})
+	if err != nil {
+		return ComprobanteVenta{}, err
+	}
+	return s.ComprobanteDe(ctx, id)
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Destrabar
+
+// LadoCbte es un lado de la comparación de un conflicto (el documento va enmascarado).
+type LadoCbte struct {
+	Numero            int64
+	FechaCbte         string // AAAA-MM-DD
+	MontoCentavos     int64
+	DocTipo           int
+	DocNroEnmascarado string
+}
+
+// ConflictoARCA es el error de destrabe cuando ARCA tiene ese número con otro contenido: lleva los dos lados.
+type ConflictoARCA struct{ ARCA, Propio LadoCbte }
+
+func (e *ConflictoARCA) Error() string { return dominio.ErrConflictoARCA.Error() }
+
+// Unwrap hace que errors.Is(err, dominio.ErrConflictoARCA) valga.
+func (e *ConflictoARCA) Unwrap() error { return dominio.ErrConflictoARCA }
+
+// ResultadoDestrabe es lo que pasó con el comprobante trabado: FACTURADO, REENCOLADO o LIBERADO.
+type ResultadoDestrabe struct {
+	Resultado   string
+	Comprobante ComprobanteVenta
+}
+
+func fechaARCA(f string) string {
+	if len(f) == 8 {
+		return f[:4] + "-" + f[4:6] + "-" + f[6:]
+	}
+	return f
+}
+
+// Destrabar resuelve un comprobante PendienteCAE trabado (sin evento abierto), con más de 24 h o vencido, bajo el
+// candado de su serie y consultando a ARCA antes de decidir (tabla del ADR 0045). La consulta va fuera de toda
+// transacción y no cambia nada hasta decidir.
+func (s *Servicio) Destrabar(ctx context.Context, id int64, p PedidoDestrabe) (ResultadoDestrabe, error) {
+	motivo, err := motivoValido(p.Motivo)
+	if err != nil {
+		return ResultadoDestrabe{}, err
+	}
+	disp, op, dueno, err := s.verificarPINPara(ctx, p.PIN, AccionSerieDestrabada)
+	if err != nil {
+		return ResultadoDestrabe{}, err
+	}
+	if s.emi == nil {
+		return ResultadoDestrabe{}, errors.New("fiscal: la contingencia no está conectada a la emisión")
+	}
+	var f FilaPendiente
+	if err := s.base.EnLectura(ctx, func(q db.Ejecutor) (err error) {
+		f, err = s.leerPendiente(ctx, q, id)
+		return err
+	}); err != nil {
+		return ResultadoDestrabe{}, err
+	}
+	var res string
+	err = s.emi.BajoCandado(f.Comprobante.Serie(), func() error {
+		var err error
+		res, err = s.destrabarBajoCandado(ctx, id, p.ConfirmarConflicto, motivo, disp.ID, op, dueno)
+		return err
+	})
+	if err != nil {
+		return ResultadoDestrabe{}, err
+	}
+	c, err := s.ComprobanteDe(ctx, id)
+	if err != nil {
+		return ResultadoDestrabe{}, err
+	}
+	return ResultadoDestrabe{Resultado: res, Comprobante: c}, nil
+}
+
+func (s *Servicio) destrabarBajoCandado(ctx context.Context, id int64, confirmar bool, motivo string, dispID, op, dueno int64) (string, error) {
+	var (
+		f        FilaPendiente
+		pvActual int
+		trabado  bool
+	)
+	if err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		var err error
+		if f, err = s.leerPendiente(ctx, q, id); err != nil {
+			return err
+		}
+		pvActual = s.puntoVentaActual(ctx, q, f.CUIT)
+		abiertas, _, err := s.repo.EmisionesAbiertas(ctx, q)
+		trabado = !abiertas[id]
+		return err
+	}); err != nil {
+		return "", err
+	}
+	c := f.Comprobante
+	ahora := s.reloj.Ahora()
+	if c.Estado != dominio.PendienteCAE || !(trabado || dominio.MasDe24h(f.Creado, ahora) || dominio.CbteVencido(c.FechaCbte, ahora)) {
+		return "", dominio.ErrNoTrabado
+	}
+	entrada := dominio.EntradaDestrabe{Comprobante: c, PVActual: pvActual, Creado: f.Creado, UltimoIntento: f.Actualizado,
+		Trabado: trabado, ConfirmarConflicto: confirmar, Ahora: ahora}
+	if c.Numero != 0 {
+		entrada.Consulta = s.consultarEnSuPV(ctx, c)
+		entrada.Ahora = s.reloj.Ahora()
+	}
+	r, err := dominio.DecidirDestrabe(entrada)
+	if err != nil {
+		if errors.Is(err, dominio.ErrConflictoARCA) && entrada.Consulta != nil {
+			return "", conflictoDe(c, entrada.Consulta.ARCA)
+		}
+		return "", err
+	}
+	var resultado string
+	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		ahora := s.reloj.Ahora()
+		switch r {
+		case dominio.DestrabeFacturado:
+			resultado = "FACTURADO"
+			a := entrada.Consulta.ARCA
+			vto := a.VenceCAE
+			if len(vto) != 8 {
+				return fmt.Errorf("fiscal: vencimiento del CAE inválido: %w", dominio.ErrResultadoIncierto)
+			}
+			vto = vto[:4] + "-" + vto[4:6] + "-" + vto[6:]
+			if err := s.emi.repo.MarcarFacturada(ctx, tx, id, a.CAE, vto, "", "", ahora); err != nil {
+				return err
+			}
+			if c.TipoCbte == 13 && c.CbteAsociadoID != 0 {
+				if err := s.emi.repo.AplicarNC(ctx, tx, c.CbteAsociadoID, ahora); err != nil {
+					return err
+				}
+			}
+		case dominio.DestrabeReencolado:
+			resultado = "REENCOLADO"
+			if err := s.publicarEmision(ctx, tx, id); err != nil {
+				return err
+			}
+		default:
+			resultado = "LIBERADO"
+			if err := s.repo.LiberarNumero(ctx, tx, id, ahora); err != nil {
+				return err
+			}
+		}
+		return s.auditarComprobante(ctx, tx, AccionSerieDestrabada, op, dueno, dispID, id,
+			detalleAuditoria(c, map[string]any{"motivo": motivo, "resultado": resultado}))
+	})
+	if err != nil {
+		return "", err
+	}
+	if resultado == "FACTURADO" {
+		s.emi.cond.Disparar(c.CUIT) // sin bloquear
+	}
+	return resultado, nil
+}
+
+// consultarEnSuPV consulta a ARCA, en el punto de venta del comprobante, si tiene ese número y cuál es el último.
+func (s *Servicio) consultarEnSuPV(ctx context.Context, c dominio.Comprobante) *dominio.ConsultaARCA {
+	red, cancel := context.WithTimeout(ctx, s.emi.plazo)
+	defer cancel()
+	a, existe, err := s.emi.cli.ConsultarEnPV(red, c.CUIT, c.PuntoVenta, c.TipoCbte, c.Numero)
+	if err != nil {
+		slog.Warn("fiscal: no se pudo consultar el comprobante para destrabar", "comprobante", c.ID)
+		return &dominio.ConsultaARCA{Fallo: true}
+	}
+	q := &dominio.ConsultaARCA{Existe: existe, ARCA: a}
+	if !existe {
+		if q.Ultimo, err = s.emi.cli.UltimoEnPV(red, c.CUIT, c.PuntoVenta, c.TipoCbte); err != nil {
+			slog.Warn("fiscal: no se pudo consultar el último número para destrabar", "comprobante", c.ID)
+			return &dominio.ConsultaARCA{Fallo: true}
+		}
+	}
+	return q
+}
+
+func conflictoDe(c dominio.Comprobante, a dominio.ComprobanteARCA) *ConflictoARCA {
+	propio := LadoCbte{Numero: c.Numero, MontoCentavos: int64(c.MontoCentavos), DocTipo: c.DocTipo,
+		DocNroEnmascarado: dominio.Enmascarar(fmt.Sprint(c.DocNro))}
+	if !c.FechaCbte.IsZero() {
+		propio.FechaCbte = c.FechaCbte.Format("2006-01-02")
+	}
+	return &ConflictoARCA{
+		ARCA: LadoCbte{Numero: a.Nro, FechaCbte: fechaARCA(a.CbteFch), MontoCentavos: int64(a.ImpTotalCentavos), DocTipo: a.DocTipo,
+			DocNroEnmascarado: dominio.Enmascarar(fmt.Sprint(a.DocNro))},
+		Propio: propio,
+	}
+}

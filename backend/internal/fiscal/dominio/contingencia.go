@@ -36,7 +36,17 @@ var (
 	ErrConsultaFallida = &Error{"CONSULTA_FALLIDA", "No se pudo consultar a ARCA. Probá de nuevo en un rato."}
 	ErrConsultaAmbigua = &Error{"CONSULTA_AMBIGUA", "ARCA no permite saber qué pasó con ese número. Esperá unos minutos y probá de nuevo."}
 	ErrConflictoARCA   = &Error{"CONFLICTO_ARCA", "ARCA tiene ese número con otros datos. Hay que confirmar para liberarlo."}
+
+	ErrNoRechazado       = &Error{"NO_RECHAZADO", "Ese comprobante ya no está rechazado."}
+	ErrNCNoSeDescarta    = &Error{"NC_NO_SE_DESCARTA", "Una nota de crédito rechazada no se descarta: hay que reenviarla."}
+	ErrNCSinCorreccion   = &Error{"NC_SIN_CORRECCION", "A una nota de crédito no se le cambia el receptor."}
+	ErrReceptorRequerido = &Error{"RECEPTOR_REQUERIDO", "Ese monto exige los datos del cliente. Cargalos para reenviar."}
+	ErrVencido           = &Error{"VENCIDO", "El comprobante pasó los 5 días que admite ARCA. Hay que destrabar la serie."}
 )
+
+// CierreOmitidoReceptor es el código con que se cierra un evento de facturación que dejó pagos sin comprobante por
+// falta de receptor sobre el tope de RN-09 (no es una falla).
+const CierreOmitidoReceptor = "omitido_receptor"
 
 // ResultadoDestrabe es lo que hay que hacer con el comprobante trabado.
 type ResultadoDestrabe int

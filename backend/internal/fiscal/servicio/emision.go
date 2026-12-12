@@ -136,9 +136,24 @@ func (e *Emisor) Emitir(ctx context.Context, id int64) error {
 	case dominio.Conflicto:
 		return e.conflicto(c)
 	case dominio.Reenviar:
+		// ADR 0045: pasados los 5 días desde la fecha del comprobante ARCA ya no lo acepta; no se reenvía, la serie
+		// queda trabada hasta que el Dueño la destrabe.
+		if dominio.CbteVencido(c.FechaCbte, e.reloj.Ahora()) {
+			slog.Warn("fiscal: incidente de emisión", "codigo", dominio.ErrVencido.Codigo, "comprobante", id)
+			return dominio.ErrVencido
+		}
 		return e.enviar(ctx, red, c, true)
 	}
 	return e.incierto(ctx, c, dominio.RespuestaCAE{}, dominio.ErrResultadoIncierto)
+}
+
+// BajoCandado corre fn con el candado de la serie, el mismo que usa Emitir (ADR 0039): el destrabe no se cruza con
+// una emisión en curso.
+func (e *Emisor) BajoCandado(s dominio.Serie, fn func() error) error {
+	m := e.candado(s)
+	m.Lock()
+	defer m.Unlock()
+	return fn()
 }
 
 // reservar toma el siguiente número de ARCA y lo guarda con la fecha (Buenos Aires) antes de enviar.

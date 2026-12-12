@@ -1,0 +1,241 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"pos/backend/internal/fiscal/dominio"
+	"pos/backend/internal/fiscal/servicio"
+	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
+)
+
+var _ servicio.RepoContingencia = (*Repositorio)(nil)
+
+const columnasPendiente = `id, cuit, punto_venta, tipo_cbte, numero, fecha_cbte, doc_tipo, doc_nro, condicion_iva_receptor,
+	monto_centavos, estado, intentos, venta_id, pago_id, cbte_asociado_id, created_at, updated_at, response_xml`
+
+func escanearPendiente(r escaner) (servicio.FilaPendiente, error) {
+	var (
+		f                   servicio.FilaPendiente
+		numero, venta, pago sql.NullInt64
+		asoc                sql.NullInt64
+		fecha, resp         sql.NullString
+		docNro, estado      string
+		condicion, monto    int64
+		creado, actualizado string
+	)
+	if err := r.Scan(&f.ID, &f.CUIT, &f.PuntoVenta, &f.TipoCbte, &numero, &fecha, &f.DocTipo, &docNro, &condicion, &monto,
+		&estado, &f.Intentos, &venta, &pago, &asoc, &creado, &actualizado, &resp); err != nil {
+		return servicio.FilaPendiente{}, err
+	}
+	var err error
+	if f.DocNro, err = strconv.ParseInt(docNro, 10, 64); err != nil {
+		return servicio.FilaPendiente{}, fmt.Errorf("fiscal: documento del comprobante: %w", err)
+	}
+	if fecha.Valid {
+		d, err := time.Parse("2006-01-02", fecha.String)
+		if err != nil {
+			return servicio.FilaPendiente{}, fmt.Errorf("fiscal: fecha del comprobante: %w", err)
+		}
+		f.FechaCbte = d.Add(12 * time.Hour)
+	}
+	if f.Creado, err = db.LeerFecha(creado); err != nil {
+		return servicio.FilaPendiente{}, err
+	}
+	if f.Actualizado, err = db.LeerFecha(actualizado); err != nil {
+		return servicio.FilaPendiente{}, err
+	}
+	f.Numero, f.CondicionIVAReceptor, f.MontoCentavos = numero.Int64, int(condicion), dinero.Centavos(monto)
+	f.Estado, f.VentaID, f.PagoID, f.CbteAsociadoID = dominio.EstadoComprobante(estado), venta.Int64, pago.Int64, asoc.Int64
+	f.ResponseXML = resp.String
+	return f, nil
+}
+
+// ListarPendientes devuelve los PendienteCAE y RechazadaARCA, en orden de id.
+func (*Repositorio) ListarPendientes(ctx context.Context, q db.Ejecutor) ([]servicio.FilaPendiente, error) {
+	filas, err := q.QueryContext(ctx, `SELECT `+columnasPendiente+` FROM comprobante_fiscal
+		WHERE estado IN ('PendienteCAE', 'RechazadaARCA') ORDER BY id`)
+	if err != nil {
+		return nil, fmt.Errorf("fiscal: listar los pendientes: %w", err)
+	}
+	defer filas.Close()
+	var out []servicio.FilaPendiente
+	for filas.Next() {
+		f, err := escanearPendiente(filas)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	return out, filas.Err()
+}
+
+// LeerPendiente lee un comprobante con los campos del listado (sea cual sea su estado).
+func (*Repositorio) LeerPendiente(ctx context.Context, q db.Ejecutor, id int64) (servicio.FilaPendiente, bool, error) {
+	f, err := escanearPendiente(q.QueryRowContext(ctx, `SELECT `+columnasPendiente+` FROM comprobante_fiscal WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return servicio.FilaPendiente{}, false, nil
+	}
+	if err != nil {
+		return servicio.FilaPendiente{}, false, fmt.Errorf("fiscal: leer el comprobante: %w", err)
+	}
+	return f, true, nil
+}
+
+// EmisionesAbiertas: comprobantes con un ComprobanteEmisionPedida PENDIENTE o EN_PROCESO (un ERROR no se reintenta, así
+// que no cuenta) y último código de cierre de los eventos cerrados con motivo (usa el índice outbox_cierres).
+func (*Repositorio) EmisionesAbiertas(ctx context.Context, q db.Ejecutor) (map[int64]bool, map[int64]string, error) {
+	abiertas, cierres := map[int64]bool{}, map[int64]string{}
+	filas, err := q.QueryContext(ctx, `SELECT json_extract(payload_json, '$.comprobante_id'), estado FROM outbox
+		WHERE evento = ? AND estado <> 'PROCESADO'`, servicio.EventoComprobanteEmisionPedida)
+	if err != nil {
+		return nil, nil, fmt.Errorf("fiscal: leer los eventos de emisión: %w", err)
+	}
+	for filas.Next() {
+		var id sql.NullInt64
+		var estado string
+		if err := filas.Scan(&id, &estado); err != nil {
+			filas.Close()
+			return nil, nil, err
+		}
+		if id.Valid && (estado == "PENDIENTE" || estado == "EN_PROCESO") {
+			abiertas[id.Int64] = true
+		}
+	}
+	if err := filas.Err(); err != nil {
+		filas.Close()
+		return nil, nil, err
+	}
+	filas.Close()
+	filas, err = q.QueryContext(ctx, `SELECT json_extract(payload_json, '$.comprobante_id'), ultimo_error FROM outbox
+		WHERE evento = ? AND estado = 'PROCESADO' AND ultimo_error IS NOT NULL ORDER BY created_at, id`, servicio.EventoComprobanteEmisionPedida)
+	if err != nil {
+		return nil, nil, fmt.Errorf("fiscal: leer los cierres de emisión: %w", err)
+	}
+	defer filas.Close()
+	for filas.Next() {
+		var id sql.NullInt64
+		var codigo string
+		if err := filas.Scan(&id, &codigo); err != nil {
+			return nil, nil, err
+		}
+		if id.Valid {
+			cierres[id.Int64] = codigo
+		}
+	}
+	return abiertas, cierres, filas.Err()
+}
+
+func leerEventos(filas *sql.Rows) ([]servicio.FilaEvento, error) {
+	defer filas.Close()
+	var out []servicio.FilaEvento
+	for filas.Next() {
+		var e servicio.FilaEvento
+		var ultimo sql.NullString
+		var creado string
+		if err := filas.Scan(&e.ID, &e.Evento, &e.Estado, &e.Payload, &ultimo, &e.Intentos, &creado); err != nil {
+			return nil, err
+		}
+		var err error
+		if e.Creado, err = db.LeerFecha(creado); err != nil {
+			return nil, err
+		}
+		e.UltimoError = ultimo.String
+		out = append(out, e)
+	}
+	return out, filas.Err()
+}
+
+// EventosFacturacion: VentaFacturacionPedida y CobroCCFacturacionPedida abiertos con intentos o en ERROR.
+func (*Repositorio) EventosFacturacion(ctx context.Context, q db.Ejecutor) ([]servicio.FilaEvento, error) {
+	filas, err := q.QueryContext(ctx, `SELECT id, evento, estado, payload_json, ultimo_error, intentos, created_at FROM outbox
+		WHERE evento IN (?, ?) AND estado <> 'PROCESADO' AND (intentos > 0 OR estado = 'ERROR') ORDER BY id`,
+		servicio.EventoVentaFacturacionPedida, servicio.EventoCobroCCFacturacionPedida)
+	if err != nil {
+		return nil, fmt.Errorf("fiscal: leer los eventos de facturación: %w", err)
+	}
+	return leerEventos(filas)
+}
+
+// Omitidos: eventos de venta cerrados con omitido_receptor desde la fecha (índice outbox_cierres).
+func (*Repositorio) Omitidos(ctx context.Context, q db.Ejecutor, desde time.Time) ([]servicio.FilaEvento, error) {
+	filas, err := q.QueryContext(ctx, `SELECT id, evento, estado, payload_json, ultimo_error, intentos, created_at FROM outbox
+		WHERE estado = 'PROCESADO' AND ultimo_error IS NOT NULL AND evento = ? AND ultimo_error = ? AND created_at >= ?
+		ORDER BY created_at DESC, id DESC`, servicio.EventoVentaFacturacionPedida, dominio.CierreOmitidoReceptor, db.Fecha(desde))
+	if err != nil {
+		return nil, fmt.Errorf("fiscal: leer los pagos omitidos: %w", err)
+	}
+	return leerEventos(filas)
+}
+
+// TopeDeComprobante: el tope congelado en la venta o, en un cobro de cuenta, el del evento del pago.
+func (*Repositorio) TopeDeComprobante(ctx context.Context, q db.Ejecutor, c dominio.Comprobante) (*int64, error) {
+	var tope sql.NullInt64
+	var err error
+	switch {
+	case c.VentaID > 0:
+		err = q.QueryRowContext(ctx, `SELECT receptor_tope_centavos FROM venta WHERE id = ?`, c.VentaID).Scan(&tope)
+	case c.PagoID > 0:
+		err = q.QueryRowContext(ctx, `SELECT json_extract(payload_json, '$.tope_centavos') FROM outbox
+			WHERE evento = 'CobroCCFacturacionPedida' AND json_extract(payload_json, '$.pago_id') = ? ORDER BY id DESC LIMIT 1`, c.PagoID).Scan(&tope)
+	default:
+		return nil, nil
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("fiscal: leer el tope del comprobante: %w", err)
+	}
+	if !tope.Valid {
+		return nil, nil
+	}
+	return &tope.Int64, nil
+}
+
+// filaUnica exige que la escritura toque una fila; si no, devuelve el error de dominio del estado que faltó.
+func filaUnica(r sql.Result, err error, falta *dominio.Error) error {
+	if err != nil {
+		if strings.Contains(err.Error(), "supera el saldo") {
+			return servicio.ErrNCSuperaSaldo
+		}
+		return fmt.Errorf("fiscal: guardar comprobante: %w", err)
+	}
+	if n, _ := r.RowsAffected(); n != 1 {
+		return falta
+	}
+	return nil
+}
+
+// VolverAPendiente: RechazadaARCA -> PendienteCAE; con receptor corrige tipo, número y condición IVA.
+func (*Repositorio) VolverAPendiente(ctx context.Context, tx db.Ejecutor, id int64, r *dominio.Receptor, ahora time.Time) error {
+	if r == nil {
+		res, err := tx.ExecContext(ctx, `UPDATE comprobante_fiscal SET estado = 'PendienteCAE', updated_at = ?
+			WHERE id = ? AND estado = 'RechazadaARCA'`, db.Fecha(ahora), id)
+		return filaUnica(res, err, dominio.ErrNoRechazado)
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE comprobante_fiscal SET estado = 'PendienteCAE', doc_tipo = ?, doc_nro = ?,
+		condicion_iva_receptor = ?, updated_at = ? WHERE id = ? AND estado = 'RechazadaARCA'`,
+		r.DocTipo, r.DocNro, r.CondicionIVA, db.Fecha(ahora), id)
+	return filaUnica(res, err, dominio.ErrNoRechazado)
+}
+
+// Descartar: RechazadaARCA -> Descartado.
+func (*Repositorio) Descartar(ctx context.Context, tx db.Ejecutor, id int64, ahora time.Time) error {
+	res, err := tx.ExecContext(ctx, `UPDATE comprobante_fiscal SET estado = 'Descartado', updated_at = ?
+		WHERE id = ? AND estado = 'RechazadaARCA'`, db.Fecha(ahora), id)
+	return filaUnica(res, err, dominio.ErrNoRechazado)
+}
+
+// LiberarNumero: PendienteCAE sin CAE -> RechazadaARCA, sin número ni fecha (ADR 0039).
+func (*Repositorio) LiberarNumero(ctx context.Context, tx db.Ejecutor, id int64, ahora time.Time) error {
+	res, err := tx.ExecContext(ctx, `UPDATE comprobante_fiscal SET estado = 'RechazadaARCA', numero = NULL, fecha_cbte = NULL,
+		updated_at = ? WHERE id = ? AND estado = 'PendienteCAE' AND cae IS NULL`, db.Fecha(ahora), id)
+	return filaUnica(res, err, dominio.ErrNoTrabado)
+}

@@ -56,6 +56,11 @@ func (s *Servicio) leer(ctx context.Context, q db.Ejecutor, cuit string) (domini
 
 // verificarPIN valida el PIN del Dueño (RN-21) y devuelve quién opera y quién autoriza.
 func (s *Servicio) verificarPIN(ctx context.Context, pin registro.Secreto) (disp sesion.Dispositivo, operadorID, duenoID int64, err error) {
+	return s.verificarPINPara(ctx, pin, auditoria.AccionConfiguracionCambiada)
+}
+
+// verificarPINPara es verificarPIN para una acción de RN-21 dada (queda en el rechazo del PIN).
+func (s *Servicio) verificarPINPara(ctx context.Context, pin registro.Secreto, accion string) (disp sesion.Dispositivo, operadorID, duenoID int64, err error) {
 	disp, ok := sesion.DispositivoDe(ctx)
 	if !ok {
 		return sesion.Dispositivo{}, 0, 0, errSinDispositivo
@@ -73,7 +78,7 @@ func (s *Servicio) verificarPIN(ctx context.Context, pin registro.Secreto) (disp
 	if s.pin == nil {
 		return sesion.Dispositivo{}, 0, 0, dominio.ErrFaltaDueno
 	}
-	duenoID, err = s.pin.VerificarDueno(ctx, auditoria.AccionConfiguracionCambiada, operadorID, disp.ID, pin)
+	duenoID, err = s.pin.VerificarDueno(ctx, accion, operadorID, disp.ID, pin)
 	if err != nil {
 		return sesion.Dispositivo{}, 0, 0, err
 	}

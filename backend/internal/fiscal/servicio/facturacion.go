@@ -64,6 +64,8 @@ type plan struct {
 	crear   []pedidoConPV
 	faltaPV bool
 	sinPV   []string // CUIT del comercio a los que les falta el punto de venta (para el mensaje de la devolución)
+	// omitidos: pagos sin comprobante por falta de receptor sobre el tope de RN-09 (T-PC3-08, pendiente 2).
+	omitidos int
 }
 
 type pedidoConPV struct {
@@ -133,6 +135,10 @@ func (m *ManejadorFacturacion) Manejar(ctx context.Context, ev outbox.Evento) (o
 		}
 		return nil
 	}}
+	if previo.omitidos > 0 && !previo.faltaPV {
+		// No es una falla: el evento cierra con un código fijo y queda a la vista en «Facturación pendiente».
+		res.Cierre = dominio.CierreOmitidoReceptor
+	}
 	if previo.faltaPV {
 		slog.Warn("facturación: a un CUIT le falta el punto de venta; el comprobante espera", "evento_id", ev.ID,
 			"evento", ev.Tipo, "espera", EsperaPuntoVentaFaltante.String())
@@ -187,7 +193,9 @@ func (m *ManejadorFacturacion) planVenta(ctx context.Context, q db.Ejecutor, pol
 	if tipo.Valid && nro.Valid && cond.Valid {
 		venta.Receptor = &dominio.Receptor{DocTipo: int(tipo.Int64), DocNro: nro.String, CondicionIVA: int(cond.Int64)}
 	}
-	return m.armar(ctx, q, pol.Decidir(venta), false)
+	p, err := m.armar(ctx, q, pol.Decidir(venta), false)
+	p.omitidos = len(dominio.Omitidos(venta))
+	return p, err
 }
 
 // planCC lee el abono y lo facturable imputado, y aplica la política.

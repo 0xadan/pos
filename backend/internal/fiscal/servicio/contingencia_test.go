@@ -377,6 +377,7 @@ func TestFacturacionOmitidoCierre_SinOmitidoYTodosOmitidos(t *testing.T) {
 	if estado, ultimo := c.cierre(evOK); estado != "PROCESADO" || ultimo != "" {
 		t.Errorf("sin omitidos = %s/%q; quiero PROCESADO sin ultimo_error", estado, ultimo)
 	}
+	c.procesar() // la emisión del comprobante de la venta anterior (evento 2): ProcesarUno toma de a uno
 	todos := c.NuevaVentaConPagos(fiscaltest.PagoFx{Medio: "QR", Monto: 1_100_000, Cuit: cuitA})
 	evT := c.pedirVenta(todos.ID, map[string]any{"tope_centavos": topeOmitir})
 	c.procesar()

@@ -417,6 +417,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// Emisión fiscal (T-PC3-03): un único cliente WSFE; sin CUIT, PV ni certificado no hace nada.
 	emisor := fiscalservicio.NuevoEmisor(base, repoFiscal, clienteWSFE, reloj.Sistema{}).ConCondiciones(condicionesIVA)
 	fiscalservicio.NuevoManejadorEmision(emisor).Registrar(cola)
+	// Contingencia fiscal (T-PC3-08): listado, reenviar, descartar y destrabar bajo el candado de la emisión.
+	svcFiscal.ConContingencia(emisor, manejadorFacturacion, cola)
 	manejadorFacturacion.Registrar(cola)
 	logger.Info("impresora", "ruta", rutaImpresora, "columnas", cfgImpresora.Columnas, "cajon_pin", cfgImpresora.CajonPin)
 

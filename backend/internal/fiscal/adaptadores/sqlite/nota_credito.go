@@ -22,7 +22,7 @@ func (*Repositorio) LeerNC(ctx context.Context, q db.Ejecutor, ventaID int64) (s
 			c.monto_centavos - COALESCE((SELECT SUM(n.monto_centavos) FROM comprobante_fiscal n
 				WHERE n.cbte_asociado_id = c.id AND n.tipo_cbte = 13 AND n.estado IN ('PendienteCAE', 'FacturadaCAE')), 0)
 		FROM comprobante_fiscal c LEFT JOIN pago p ON p.id = c.pago_id
-		WHERE c.venta_id = ? AND c.tipo_cbte = 11 ORDER BY c.id`, ventaID)
+		WHERE c.venta_id = ? AND c.tipo_cbte = 11 AND c.estado <> 'Descartado' ORDER BY c.id`, ventaID)
 	if err != nil {
 		return out, fmt.Errorf("fiscal: leer las facturas de la venta: %w", err)
 	}

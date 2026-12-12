@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"pos/backend/internal/fiscal/dominio"
 	"pos/backend/internal/fiscal/servicio"
@@ -35,6 +36,12 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("GET /api/fiscal/condiciones-iva", m.condicionesIVA)
 		mux.HandleFunc("GET /api/fiscal/comprobantes", m.listarComprobantes)
 		mux.HandleFunc("PUT /api/fiscal/comprobantes/{id}/entrega", m.registrarEntrega)
+		// T-PC3-08: contingencia fiscal.
+		mux.HandleFunc("GET /api/fiscal/pendientes", m.pendientes)
+		mux.HandleFunc("POST /api/fiscal/comprobantes/{id}/receptor", m.receptor)
+		mux.HandleFunc("POST /api/fiscal/comprobantes/{id}/reenviar", m.reenviar)
+		mux.HandleFunc("POST /api/fiscal/comprobantes/{id}/descartar", m.descartar)
+		mux.HandleFunc("POST /api/fiscal/comprobantes/{id}/destrabar", m.destrabar)
 	}
 }
 
@@ -52,8 +59,14 @@ func estadoDe(codigo string) int {
 }
 
 func (m *manejador) responderFallo(w http.ResponseWriter, r *http.Request, err error) {
+	if c, ok := errors.AsType[*servicio.ConflictoARCA](err); ok {
+		responderConflicto(w, c)
+		return
+	}
 	if e, ok := errors.AsType[*dominio.Error](err); ok {
-		servidor.ResponderError(w, estadoDe(e.Codigo), e.Codigo, e.Mensaje)
+		// Los códigos de la API van en minúscula (T-PC3-08): NO_TRABADO se informa como no_trabado.
+		codigo := strings.ToLower(e.Codigo)
+		servidor.ResponderError(w, estadoDe(codigo), codigo, e.Mensaje)
 		return
 	}
 	// Solo el tipo de ruta y el error: nunca el cuerpo del pedido.
