@@ -7,7 +7,7 @@
 - Menores C4–C10: «Pausar» envía el rubro del borrador sin guardar; `$effect` de `factDraft` pisa ediciones al cambiar `cuentas`; rubro dado de baja se ve como «Sin rubro»; `data-testid` por `includes('rubro')` frágil; «Facturar»/«No es venta» sin PIN (coherente con el plan); «Factura descartada: revisar a mano» en infinitivo; controles `size-5` algo chicos para táctil.
 
 ## Pendientes de la ronda 1
-pruebas, fiscal, pagos, dinero, seguridad.
+pruebas, fiscal, pagos, dinero.
 
 ## revisor-alcance (terminó; sin bloqueantes; trazabilidad 6/6)
 - IMPORTANTE A1: faltan ADR 0047 y 0048, línea en CLAUDE.md y CHANGELOG (F6; el código ya los cita).
@@ -17,3 +17,8 @@ pruebas, fiscal, pagos, dinero, seguridad.
 ## revisor-datos (terminó; sin bloqueantes)
 - IMPORTANTE D1 `pagos/adaptadores/sqlite/cobros_recibidos.go:18-26` (también `fiscal/adaptadores/sqlite/nota_credito.go:130`, `fiscal/servicio/facturacion_cobro.go:38`): los subselects sobre `comprobante_fiscal` por `cobro_recibido_id` no pueden usar el índice parcial (excluye `Descartado`) y recorren la tabla. Arreglo: índice `comprobante_fiscal_cobro (cobro_recibido_id) WHERE cobro_recibido_id IS NOT NULL` (migración 0031, aún sin mergear) y un solo subselect.
 - Menores: D2 `ConfigurarFacturacionCobros` exige rubro nuevo aunque la cuenta ya tenga uno (`facturacion_cobros.go:100-110`); D3 prueba de que reconectar no reactiva; D4 `VincularCobroRecibido` AFacturar→AFacturar depende del trigger (comentario/prueba); D5 doble clic en Facturar: confirmar que el worker trata el choque del índice único como idempotente.
+
+## revisor-seguridad (terminó; sin bloqueantes)
+- IMPORTANTE S1 `pagos/servicio/facturacion_cobros.go:~218-224`: `COBRO_FACTURADO_MANUAL` se audita al encolar; si el worker omite (tope, rubro, cambio), el registro de solo agregado dice «facturado» sin factura. Marcar `pedido: true` en el detalle o auditar el resultado.
+- IMPORTANTE S2 `pagos/servicio/servicio.go:169`: el PIN incorrecto de `ConfigurarFacturacionCobros` se audita con `AccionConfiguracionCambiada` en vez de `AccionFacturacionCobrosCambiada` (patrón de toda la capa de pagos; puede quedar como menor).
+- Menores: S3 `actual.FacturarAutomatico` leído fuera de la tx; S4 «Volver a revisar» audita como `COBRO_NO_ES_VENTA` (confirmar); S5 tope desde `features` (ADR 0047); S6 falta prueba HTTP de que las rutas nuevas exigen sesión de dispositivo.
