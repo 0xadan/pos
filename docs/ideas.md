@@ -34,6 +34,11 @@ El alcance está congelado desde el 2026-12-11 (decisión del Dueño): hasta que
 | 2026-12-12 | Caja: botones + / − en la línea elegida para cambiar la cantidad con el dedo | rediseño en Claude Design (Dueño) | Hoy solo multiplicador `3*` y `Supr` |
 | 2026-12-12 | Cobro: recordar la última cuenta usada en cada medio y preseleccionarla | rediseño en Claude Design (Dueño) | |
 | 2026-12-12 | Carteles de oferta también en la Epson de 80 mm: ticket vertical y tira de estante horizontal (girada, modo página), solo con texto nativo 1×–8× | rediseño (Dueño) | RF-16 pide solo A4/PDF. La tira girada hay que probarla en la TM-T20II real |
+| 2026-12-12 | Etiqueta de góndola con precio por unidad de medida en todos los productos (kg, l o m; cada 10 g hasta 50 g; se omite si es igual al precio), como pide la Res. 4/2025 de exhibición de precios | rediseño (Dueño) | Obligación legal: conviene tratarla antes de la puesta en marcha. Exige guardar el contenido neto del producto. RF-15 hoy solo lo pide en fiambres |
+| 2026-12-12 | «PRECIO SIN IMPUESTOS NACIONALES» en etiquetas y carteles (Res. 4/2025, art. 2 c) | rediseño (Dueño) | Preguntar al contador si aplica a un monotributista; en el diseño queda apagado |
+| 2026-12-12 | Etiqueta de góndola más compacta (≈40 mm, el alto del riel) con código de barras nativo (GS k) y fecha del precio | rediseño (Dueño) | El código permite leer la etiqueta con el lector |
+| 2026-12-12 | Hoja A4 autoadhesiva de 24 etiquetas (70×37 mm) en la impresora láser, para cambios de precio masivos | rediseño (Dueño) | RF-15 pide solo la Epson |
+| 2026-12-12 | Más tipos de titular en los carteles: 2x1, 2ª al 50%, −20% (redondeado para abajo), «Solo hoy» y pesable con precio de 100 g | rediseño (Dueño) | Salen de los datos de RF-14 (precio por cantidad); es solo presentación |
 
 ## Requisito para T-PC3-11 (anotado en T-PC3-04)
 - Un cobro de `Alt+W` registrado en Manual (Transferencia/QR/Tarjeta) ya genera su Factura C en T-PC3-04. Si ese mismo ingreso aparece luego en Cobros recibidos (cuenta con `ver_cobros`), T-PC3-11 **debe** vincularlo al pago y no facturarlo de nuevo (RN-23, RN-04). Sin esa defensa hay doble factura.
