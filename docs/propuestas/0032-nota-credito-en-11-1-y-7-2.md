@@ -1,6 +1,6 @@
 # Propuesta 0032 — Nota de Crédito en 11.1 y 7.2; aclaración de RN-01 y RF-86
 
-- Estado: propuesta (pendiente de aprobación del Dueño; no bloquea T-PC3-07). El documento maestro **no** se editó.
+- Estado: **aprobada y aplicada (2026-12-12)**, maestro v3.7. Decisión delegada por el Dueño: se aprueba tal como está.
 - Detectada en: T-PC3-07 (ADR 0044, decisiones 2, 10 y V1)
 - Sección del documento maestro: 11.1 (impresos), 7.2 (modelo de datos y registros), RN-01 y RF-86
 

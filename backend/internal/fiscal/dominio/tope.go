@@ -120,12 +120,17 @@ type CandidatoTope struct {
 	CertificadoVencido         bool
 }
 
-// ElegirSugerido devuelve el CUIT con más margen; los rojos solo si no hay otro.
+// ElegirSugerido elige el CUIT que se sugiere al cobrar (RF-11, RN-02, RN-16, 10.6 #4; propuesta 0034, ADR 0046).
+// Un CUIT se usa hasta acercarse a su tope y después se pasa al otro: entre los que están debajo del 80 % gana el
+// más usado (porcentaje del tope), así se sigue llenando el que está en uso; si ninguno está debajo del 80 %, gana
+// el de más margen en centavos entre los amarillos, y los rojos (95 % o más) solo si no hay otro. Quedan fuera los
+// que no tienen tope, los de certificado vencido y los que llegaron al tope. Empate → menor CUIT.
 func ElegirSugerido(cands []CandidatoTope) (string, bool) {
 	type el struct {
 		cuit   string
 		margen dinero.Centavos
-		roja   bool
+		nivel  int // 0 debajo del 80 %, 1 amarillo, 2 rojo
+		usoPB  dinero.PuntosBasicos
 	}
 	var els []el
 	for _, c := range cands {
@@ -133,16 +138,32 @@ func ElegirSugerido(cands []CandidatoTope) (string, bool) {
 		if c.Tope <= 0 || c.CertificadoVencido || a >= c.Tope {
 			continue
 		}
-		els = append(els, el{c.CUIT, c.Tope - a, esRoja(a, c.Tope)})
+		e := el{cuit: c.CUIT, margen: c.Tope - a}
+		switch nivelDe(a, c.Tope) {
+		case NivelRoja:
+			e.nivel = 2
+		case NivelAmarilla:
+			e.nivel = 1
+		default:
+			pb, err := dinero.ProporcionPB(a, c.Tope)
+			if err != nil {
+				e.nivel = 1 // lado seguro: sin porcentaje confiable no se lo trata como «en uso»
+			}
+			e.usoPB = pb
+		}
+		els = append(els, e)
 	}
 	if len(els) == 0 {
 		return "", false
 	}
 	sort.Slice(els, func(i, j int) bool {
-		if els[i].roja != els[j].roja {
-			return !els[i].roja
+		if els[i].nivel != els[j].nivel {
+			return els[i].nivel < els[j].nivel
 		}
-		if els[i].margen != els[j].margen {
+		if els[i].nivel == 0 && els[i].usoPB != els[j].usoPB {
+			return els[i].usoPB > els[j].usoPB
+		}
+		if els[i].nivel > 0 && els[i].margen != els[j].margen {
 			return els[i].margen > els[j].margen
 		}
 		return els[i].cuit < els[j].cuit

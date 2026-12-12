@@ -42,5 +42,7 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0028 | Pedido al proveedor por WhatsApp y notas de turno (RF-90, RF-91) | aprobada y aplicada (2026-12-10) | pedido del Dueño |
 | 0029 | Tabla `IMPUTACION_CC` (FIFO de la cuenta corriente) y `C` sin venta (7.2, RN-01) | aprobada y aplicada (2026-12-11) | T-PC3-04 |
 | 0030 | Receptor de la venta, `CUIT_RUBRO`, caché de condiciones IVA y `RUBRO_CONFIRMADO` (7.2, RF-54, RN-09, RN-11, RN-16, RN-21) | aprobada y aplicada (2026-12-11) | T-PC3-05 |
-| 0031 | Escenario `@PC-3` para el cobro de cuenta con receptor desde el tope (HU-08, aclaración de RN-09, CP-08) | propuesta | T-PC3-12 |
-| 0032 | Nota de Crédito en 11.1 (impresión), `devolucion_nc` en 7.2 y aclaración de RN-01 y RF-86 (el ajuste de fiado se imputa a su propio cargo) | propuesta (pendiente de aprobación del Dueño) | T-PC3-07 |
+| 0031 | Escenario `@PC-3` para el cobro de cuenta con receptor desde el tope (HU-08, aclaración de RN-09, CP-08) | aprobada y aplicada | T-PC3-12 |
+| 0032 | Nota de Crédito en 11.1 (impresión), `devolucion_nc` en 7.2 y aclaración de RN-01 y RF-86 (el ajuste de fiado se imputa a su propio cargo) | aprobada y aplicada (2026-12-12) | T-PC3-07 |
+| 0033 | RN-21: reenviar, descartar y destrabar comprobantes; aclaración de 7.4 | aprobada y aplicada (2026-12-12) | T-PC3-08 |
+| 0034 | Tope de monotributo: CUIT sugerido (se usa uno hasta el 80 %), facturado y alerta, ritmo de la proyección, CP-09 | aprobada con cambio en (a) y aplicada (2026-12-12) | T-PC3-09 |

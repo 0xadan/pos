@@ -1,6 +1,6 @@
 # Propuesta 0033 — RN-21: reenvío, descarte y destrabe de comprobantes; aclaración de 7.4
 
-- Estado: propuesta (pendiente de aprobación del Dueño; no bloquea T-PC3-08). El documento maestro **no** se editó.
+- Estado: **aprobada y aplicada (2026-12-12)**, maestro v3.7. Decisión delegada por el Dueño: se aprueba tal como está.
 - Detectada en: T-PC3-08 (ADR 0045, decisiones 1, 2, 5 y 10)
 - Sección del documento maestro: RN-21 (tabla de acciones sensibles), 7.4 (comprobante fiscal) y CU-02 (alternativo de NC)
 

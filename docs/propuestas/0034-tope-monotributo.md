@@ -1,6 +1,7 @@
 # Propuesta 0034 — Tope de monotributo: criterio del sugerido, CP-09 y reglas de medición
 
-- Estado: propuesta
+- Estado: **aprobada con cambio en (a) y aplicada (2026-12-12)**, maestro v3.7. Decisión delegada por el Dueño.
+- **Decisión (a):** gana el criterio de 10.6 #4, que el Dueño confirmó el 2026-12-11 y que coincide con CP-09 («al 80% … sugiere otro»): un CUIT se usa hasta el 80 % y después se pasa al otro. Entre los CUIT debajo del 80 % se sugiere el más usado (en % de su tope); si ninguno está debajo del 80 %, el de más margen en centavos entre los amarillos; los rojos solo si no hay otro; fuera los ≥ 100 %, sin tope o con certificado vencido. Se cambió `ElegirSugerido` y `TestElegirSugerido`. (a bis) a (e): aprobados tal como están.
 - Detectada en: T-PC3-09 (análisis, F2 y revisión F4). Implementada en ADR 0046.
 - Sección del documento maestro: RF-11, RN-02, RN-16, RN-21, RF-70 (HU-21), CP-09, punto 10.6 #4
 
