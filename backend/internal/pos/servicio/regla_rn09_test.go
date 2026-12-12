@@ -37,6 +37,7 @@ func TestAperturaCobro_RN09_ReglaInyectada(t *testing.T) {
 		if got := codigoPos(c.abrir(nil, false)); got != "falta_receptor" {
 			t.Fatalf("regla nil: error = %q; quiero falta_receptor", got)
 		}
+		c.e.quieroNada(c.venta)
 	})
 	t.Run("tope 0: la regla no se consulta y el receptor es opcional", func(t *testing.T) {
 		c := casoTransferencia(t, "Almacén", topeRN09)

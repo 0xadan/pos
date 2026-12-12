@@ -16,10 +16,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	fiscaldominio "pos/backend/internal/fiscal/dominio"
 	"strings"
 	"testing"
 
+	fiscaldominio "pos/backend/internal/fiscal/dominio"
 	"pos/backend/internal/pagos/adaptadores/falso"
 	pagossqlite "pos/backend/internal/pagos/adaptadores/sqlite"
 	"pos/backend/internal/pagos/servicio"

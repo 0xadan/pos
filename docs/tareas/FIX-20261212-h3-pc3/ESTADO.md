@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | reproducir (pruebas en rojo) |
-| Próximo paso | Pruebas en rojo, arreglo, revisión (fiscal, pagos, pruebas, alcance) y verificación |
+| Fase actual | cierre (consulta al Dueño delegado) |
+| Próximo paso | Veredicto del cierre; con APROBADO, commit, merge `--no-ff` a `main` y bitácora. Sigue H2 (`corregir/pc-3-4`) |
 | Rama | `corregir/pc-3-3` |
 | Commit base | `bc4c548` |
 | Riesgo | alto (fiscal: RN-09), sin cambio de comportamiento |
@@ -44,9 +44,37 @@ La regla RN-09 («monto igual o superior al tope exige receptor; tope 0 = nunca�
 
 Archivos de código: `pos/servicio/validacion_fiscal.go`, `pos/servicio/servicio.go`, `pagos/dominio/facturacion_cobro.go`, `pagos/servicio/{facturacion_cobros,cobros_recibidos,servicio}.go`, `fiscal/dominio/cobro_recibido.go`, `cmd/server/main.go`, `frontend/src/lib/cobrosFacturacion.ts`. Sin migraciones, sin cambios de API ni de pantalla.
 
+## Pruebas (rojo → verde)
+- Rojo: con las firmas viejas no compilan `pos/servicio`, `pos/adaptadores/http`, `pagos/...` (`too many arguments` en `ConTopeReceptor`, `ConFacturacionCobros`, `ElegibleRN23`) y fallan `TestMain_CablaTopeReceptor` y `TestMain_CablaReglaFacturacionCobros` (1 argumento / 2 argumentos). El vector Go y Vitest dan verde desde el principio: la regla ya era igual en todos lados; lo que se prueba es que quede atada.
+- Nuevas: `pos/servicio/regla_rn09_test.go` (espía que exige/no exige, `nil` falla cerrado, tope 0 no consulta), `fiscal/dominio/rn09_vector_test.go`, `TestElegibleRN23_ReglaInyectada`, `TestFacturarAMano_ReglaRN09Inyectada`, `cmd/server/tope_receptor_arranque_test.go` (AST: `fiscaldominio.ExigeIdentificacion` en las dos llamadas), Vitest: vector en `cobro.test.ts` y bordes en `cobrosFacturacion.test.ts`. Ningún valor esperado existente cambió.
+
+## Arreglo
+- `pos`: `ConTopeReceptor(tope, exige)` + `exigeIdentificacion` (tope ≤ 0 = no; `nil` con tope > 0 = exige).
+- `pagos`: `dominio.ReglaTope`, `dominio.SuperaTope` (misma semántica del `nil`, un solo ayudante, P1), `ElegibleRN23(…, exige, ahora)`, `ConFacturacionCobros(pub, tope, exige)`, `FacturarCobroAMano` con `SuperaTope`.
+- `fiscal/dominio/cobro_recibido.go:88`: `nil || ExigeIdentificacion(...)`.
+- `main.go`: las dos llamadas pasan `fiscaldominio.ExigeIdentificacion`.
+- Frontend: `cobrosFacturacion.ts` usa `exigeReceptor` de `cobro.ts` (sin ciclo de imports).
+
+## Verificación
+- `make lint` exit 0 (go vet, staticcheck, eslint, svelte-check 0/0).
+- `make test` exit 0: Go sin FAIL (81 paquetes ok), Vitest 67 archivos / 1992 pruebas.
+- `make test-e2e SPEC="e2e/cobros-recibidos-facturacion.spec.ts e2e/caja-apertura.spec.ts e2e/cobro-cc-receptor.spec.ts"`: 17 passed. La suite entera se corre en el cierre de PC-3, después de H2.
+- Tras los menores de ronda 1: `go vet` y `go test` de `pos/servicio`, `pos/adaptadores/http` y `pagos/...` en verde.
+
+## Revisión (ronda 1)
+- `revisor-fiscal`: 0 bloqueantes; 1 importante (CHANGELOG, fila de la auditoría y ESTADO sin hacer → hechos). Menores: import de `fiscaldominio` en el grupo de la biblioteca estándar en 5 pruebas → movido; falta `quieroNada` en el caso `nil` → agregado; el «tope ≤ 0» repetido en `SuperaTope` y `exigeIdentificacion` → desvío aceptado (A2/A5: no consultar la regla con tope 0).
+- `revisor-pagos`: 0 bloqueantes, 0 importantes. Menores: con regla `nil` `completarMotivos` diría `MotivoTope` (consecuente con fallar cerrado; lo impide la prueba de arranque); el `tope == 0` de receptor opcional queda aparte (A5).
+- `revisor-pruebas`: 0 bloqueantes, 0 importantes. 8 mutaciones, 7 detectadas; sobrevive una copia idéntica en `fiscal/dominio/cobro_recibido.go:88` (mismo valor; solo la detectaría una prueba de estructura, no necesaria). El borde «monto = tope» de `FacturarCobroAMano` con la regla real ya lo cubre `TestFacturarAManoRechazaTopeEIlegible`.
+- `revisor-alcance`: 0 bloqueantes, 0 importantes; 7 lugares cubiertos, sin API, pantalla, migraciones ni maestro.
+
+## Cierre
+- Mensaje de commit: `T-PC3-05: corrige RN-09 escrita en siete lugares (regla única inyectada y vector compartido)`.
+
 ## Bitácora
 | Fecha | Agente | Fase | Nota |
 | :--- | :--- | :--- | :--- |
 | 2026-12-12 | autónomo | plan | Rama y plan corto; consulta al Dueño delegado + abogado del diablo. |
 | 2026-12-12 | Dueño delegado | plan v1 | APROBADO con 3 condiciones; abogado del diablo 5 hallazgos → CAMBIOS (A1–A6). |
 | 2026-12-12 | Dueño delegado | plan v2 | APROBADO con precisiones P1 y P2. |
+| 2026-12-12 | autónomo | reproducir/arreglar | Rojo (compilación y arranque), arreglo, verde. |
+| 2026-12-12 | revisores | revisar | fiscal, pagos, pruebas y alcance: 0 bloqueantes; 1 importante de documentación, hecho; menores aplicados o aceptados. |
