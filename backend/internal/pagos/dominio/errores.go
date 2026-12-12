@@ -62,6 +62,7 @@ var (
 	ErrCobroVinculado         = &Error{CodigoDatosInvalidos, "Ese cobro ya está ligado a una venta."}
 	ErrCobroSinRubro          = &Error{CodigoDatosInvalidos, "Elegí el rubro de la cuenta antes de facturar."}
 	ErrRubroNoHabilitado      = &Error{CodigoDatosInvalidos, "Ese rubro no está habilitado para el CUIT de la cuenta."}
+	ErrCobroSobreTope         = &Error{CodigoDatosInvalidos, "Este monto pide los datos del cliente: no se puede facturar a Consumidor Final desde acá."}
 	ErrCobroEstado            = &Error{CodigoDatosInvalidos, "Ese cobro no se puede facturar en su estado actual."}
 	ErrTerminalOcupada        = &Error{"terminal_ocupada", "La terminal Point ya tiene otro cobro en curso."}
 )

@@ -16,14 +16,12 @@ import (
 const columnasCobroRecibido = `cr.id, cr.cuenta_cobro_id, cc.nombre, cr.id_externo, cr.monto_centavos,
 	cr.fecha_pago, cr.tipo, cr.estado, cr.pago_id, cr.e2e_fin, cr.created_at,
 	(SELECT v.numero_ticket FROM pago p JOIN venta v ON v.id = p.venta_id WHERE p.id = cr.pago_id),
-	(SELECT f.estado FROM comprobante_fiscal f WHERE f.cobro_recibido_id = cr.id AND f.tipo_cbte = 11
-		ORDER BY (f.estado = 'Descartado'), f.id DESC LIMIT 1),
-	(SELECT f.numero FROM comprobante_fiscal f WHERE f.cobro_recibido_id = cr.id AND f.tipo_cbte = 11
-		ORDER BY (f.estado = 'Descartado'), f.id DESC LIMIT 1),
-	(SELECT f.id FROM comprobante_fiscal f WHERE f.cobro_recibido_id = cr.id AND f.tipo_cbte = 11
-		ORDER BY (f.estado = 'Descartado'), f.id DESC LIMIT 1),
-	(SELECT f.monto_centavos FROM comprobante_fiscal f WHERE f.cobro_recibido_id = cr.id AND f.tipo_cbte = 11
-		ORDER BY (f.estado = 'Descartado'), f.id DESC LIMIT 1)`
+	f.estado, f.numero, f.id, f.monto_centavos`
+
+// joinFacturaCobro une la factura vigente (o, si no, la última) de cada cobro con una sola búsqueda por el índice
+// comprobante_fiscal_cobro (0031).
+const joinFacturaCobro = `LEFT JOIN comprobante_fiscal f ON f.id = (SELECT f2.id FROM comprobante_fiscal f2
+		WHERE f2.cobro_recibido_id = cr.id AND f2.tipo_cbte = 11 ORDER BY (f2.estado = 'Descartado'), f2.id DESC LIMIT 1)`
 
 func leerCobroRecibido(scan func(...any) error) (dominio.CobroRecibido, error) {
 	var (
@@ -78,6 +76,7 @@ func (*Repositorio) cobroRecibidoPorWhere(ctx context.Context, q db.Ejecutor, wh
 	row := q.QueryRowContext(ctx, `SELECT `+columnasCobroRecibido+`
 		FROM cobro_recibido cr
 		JOIN cuenta_cobro cc ON cc.id = cr.cuenta_cobro_id
+		`+joinFacturaCobro+`
 		WHERE `+where, arg)
 	c, err := leerCobroRecibido(row.Scan)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -146,6 +145,7 @@ func (*Repositorio) ListarCobrosRecibidos(ctx context.Context, q db.Ejecutor, cu
 	filas, err := q.QueryContext(ctx, `SELECT `+columnasCobroRecibido+`
 		FROM cobro_recibido cr
 		JOIN cuenta_cobro cc ON cc.id = cr.cuenta_cobro_id
+		`+joinFacturaCobro+`
 		`+where+`
 		ORDER BY cr.fecha_pago DESC, cr.id DESC`+limitSQL, args...)
 	if err != nil {
@@ -304,6 +304,7 @@ func pagosPendientes(ctx context.Context, q db.Ejecutor, extra string, arg int64
 func (r *Repositorio) cobrosSinVinculo(ctx context.Context, q db.Ejecutor, cuentaID int64) ([]dominio.CobroRecibido, error) {
 	filas, err := q.QueryContext(ctx, `SELECT `+columnasCobroRecibido+`
 		FROM cobro_recibido cr JOIN cuenta_cobro cc ON cc.id = cr.cuenta_cobro_id
+		`+joinFacturaCobro+`
 		WHERE cr.cuenta_cobro_id = ? AND cr.pago_id IS NULL AND cr.estado IN ('Recibido', 'ARevisar', 'AFacturar')
 		AND NOT EXISTS (SELECT 1 FROM intento_cobro i WHERE i.estado = 'Aprobado'
 			AND CAST(json_extract(i.respuesta_json, '$.`+dominio.ClaveRespuestaIDExterno+`') AS TEXT) = cr.id_externo)

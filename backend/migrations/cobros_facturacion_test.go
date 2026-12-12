@@ -13,6 +13,7 @@ package migrations_test
 import (
 	"io/fs"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -240,5 +241,32 @@ func TestMigracion0031_SobreBaseConDatos(t *testing.T) {
 		monto_centavos, cbte_asociado_id, estado, intentos, created_at, updated_at) VALUES (?, ?, 1, 13, 99, '0', 5, 100001, ?, 'PendienteCAE', 0, ?, ?)`,
 		venta, cuitA, fac, ahora, ahora); err == nil {
 		t.Error("el trigger recreado dejó pasar una NC de venta por encima del saldo")
+	}
+}
+
+// D1 (revisión ronda 1): el índice por cobro (no parcial por estado) existe y lo usa la búsqueda por cobro_recibido_id.
+func TestMigracion0031_IndiceDeLecturaPorCobro(t *testing.T) {
+	b := abrir(t)
+	if n := contar(t, b, "SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name = 'comprobante_fiscal_cobro'"); n != 1 {
+		t.Fatal("falta el índice comprobante_fiscal_cobro")
+	}
+	filas, err := b.Lector().QueryContext(t.Context(), `EXPLAIN QUERY PLAN SELECT id FROM comprobante_fiscal WHERE cobro_recibido_id = 1 AND tipo_cbte = 11`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer filas.Close()
+	var usa bool
+	for filas.Next() {
+		var a, b2, c int
+		var det string
+		if err := filas.Scan(&a, &b2, &c, &det); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(det, "USING INDEX comprobante_fiscal_cobro") {
+			usa = true
+		}
+	}
+	if !usa {
+		t.Error("la búsqueda por cobro_recibido_id no usa el índice comprobante_fiscal_cobro")
 	}
 }

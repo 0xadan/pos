@@ -399,7 +399,7 @@ func (r *Repositorio) CambiarEstadoCuenta(ctx context.Context, tx db.Ejecutor, i
 			WHERE id = ? AND activo = 0`, f, id)
 	} else {
 		res, err = tx.ExecContext(ctx, `
-			UPDATE cuenta_cobro SET activo = 0, deleted_at = ?, updated_at = ?
+			UPDATE cuenta_cobro SET activo = 0, facturar_automatico = 0, deleted_at = ?, updated_at = ?
 			WHERE id = ? AND activo = 1`, f, f, id)
 	}
 	if err != nil {

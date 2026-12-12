@@ -20,11 +20,13 @@ var _ servicio.RepoNC = (*Repositorio)(nil)
 // por medio (RF-38, E4).
 func (*Repositorio) LeerNC(ctx context.Context, q db.Ejecutor, ventaID int64) (servicio.DatosNC, error) {
 	var out servicio.DatosNC
-	filas, err := q.QueryContext(ctx, `SELECT c.id, COALESCE(c.pago_id, 0), COALESCE(p.medio, ''), c.cuit, c.estado, c.monto_centavos,
+	filas, err := q.QueryContext(ctx, `SELECT c.id, COALESCE(c.pago_id, cr.pago_id, 0), COALESCE(p.medio, ''), c.cuit, c.estado, c.monto_centavos,
 			c.monto_centavos - COALESCE((SELECT SUM(n.monto_centavos) FROM comprobante_fiscal n
 				WHERE n.cbte_asociado_id = c.id AND n.tipo_cbte = 13 AND n.estado IN ('PendienteCAE', 'FacturadaCAE')), 0)
-		FROM comprobante_fiscal c LEFT JOIN pago p ON p.id = c.pago_id
-		WHERE c.venta_id = ? AND c.tipo_cbte = 11 AND c.estado <> 'Descartado' ORDER BY c.id`, ventaID)
+		FROM comprobante_fiscal c LEFT JOIN cobro_recibido cr ON cr.id = c.cobro_recibido_id
+		LEFT JOIN pago p ON p.id = COALESCE(c.pago_id, cr.pago_id)
+		WHERE (c.venta_id = ? OR cr.pago_id IN (SELECT id FROM pago WHERE venta_id = ?))
+		AND c.tipo_cbte = 11 AND c.estado <> 'Descartado' ORDER BY c.id`, ventaID, ventaID)
 	if err != nil {
 		return out, fmt.Errorf("fiscal: leer las facturas de la venta: %w", err)
 	}
@@ -45,8 +47,11 @@ func (*Repositorio) LeerNC(ctx context.Context, q db.Ejecutor, ventaID int64) (s
 	}
 	filas.Close()
 
-	filas, err = q.QueryContext(ctx, `SELECT estado FROM comprobante_fiscal
-		WHERE venta_id = ? AND tipo_cbte = 13 AND estado IN ('PendienteCAE', 'RechazadaARCA')`, ventaID)
+	// P1: las NC de las facturas de cobros vinculados a un pago de la venta cuentan igual (llevan cobro_recibido_id, no venta_id).
+	filas, err = q.QueryContext(ctx, `SELECT n.estado FROM comprobante_fiscal n
+		LEFT JOIN cobro_recibido cr ON cr.id = n.cobro_recibido_id
+		WHERE (n.venta_id = ? OR cr.pago_id IN (SELECT id FROM pago WHERE venta_id = ?))
+		AND n.tipo_cbte = 13 AND n.estado IN ('PendienteCAE', 'RechazadaARCA')`, ventaID, ventaID)
 	if err != nil {
 		return out, fmt.Errorf("fiscal: leer las notas de crédito de la venta: %w", err)
 	}

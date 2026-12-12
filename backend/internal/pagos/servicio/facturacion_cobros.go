@@ -109,16 +109,8 @@ func (s *Servicio) ConfigurarFacturacionCobros(ctx context.Context, id int64, ac
 	var actual dominio.CuentaCobro
 	if err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
 		var err error
-		if actual, err = s.cuentaConectada(ctx, q, id); err != nil {
-			return err
-		}
-		if activo && rubroID <= 0 {
-			return dominio.ErrCobroSinRubro
-		}
-		if rubroID > 0 {
-			return s.rubroHabilitado(ctx, q, actual.CUIT, rubroID)
-		}
-		return nil
+		actual, err = s.validarConfigFacturacion(ctx, q, id, activo, rubroID)
+		return err
 	}); err != nil {
 		return dominio.CuentaCobro{}, false, err
 	}
@@ -133,7 +125,9 @@ func (s *Servicio) ConfigurarFacturacionCobros(ctx context.Context, id int64, ac
 	}
 	var mod dominio.CuentaCobro
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
-		if _, err := s.cuentaConectada(ctx, tx, id); err != nil {
+		// Se relee dentro de la transacción de escritura: dos dispositivos no pueden reiniciar facturar_desde (RN-23.2).
+		actual, err := s.validarConfigFacturacion(ctx, tx, id, activo, rubroID)
+		if err != nil {
 			return err
 		}
 		var desde *time.Time
@@ -145,7 +139,6 @@ func (s *Servicio) ConfigurarFacturacionCobros(ctx context.Context, id int64, ac
 		if rubroID > 0 {
 			rub = &rubroID
 		}
-		var err error
 		if mod, err = s.repo.ConfigurarFacturacionCuenta(ctx, tx, id, activo, desde, rub, s.ahora()); err != nil {
 			return err
 		}
@@ -172,6 +165,24 @@ func (s *Servicio) ConfigurarFacturacionCobros(ctx context.Context, id int64, ac
 		return dominio.CuentaCobro{}, false, err
 	}
 	return mod, false, nil
+}
+
+// validarConfigFacturacion lee la cuenta y comprueba el rubro: el pedido, o el que ya tiene la cuenta si no se manda uno nuevo.
+func (s *Servicio) validarConfigFacturacion(ctx context.Context, q db.Ejecutor, id int64, activo bool, rubroID int64) (dominio.CuentaCobro, error) {
+	actual, err := s.cuentaConectada(ctx, q, id)
+	if err != nil {
+		return actual, err
+	}
+	if rubroID <= 0 && actual.RubroID != nil {
+		rubroID = *actual.RubroID
+	}
+	if activo && rubroID <= 0 {
+		return actual, dominio.ErrCobroSinRubro
+	}
+	if rubroID > 0 && (activo || (actual.RubroID == nil || *actual.RubroID != rubroID)) {
+		return actual, s.rubroHabilitado(ctx, q, actual.CUIT, rubroID)
+	}
+	return actual, nil
 }
 
 // contextoAuditoria devuelve el dispositivo de la sesión y el usuario operador (Dueño en PC-3).
@@ -234,11 +245,16 @@ func (s *Servicio) FacturarCobroAMano(ctx context.Context, cobroID int64) error 
 		if err := s.rubroDeLaCuenta(ctx, tx, cuenta); err != nil {
 			return err
 		}
+		// ADR 0041: desde el tope de RN-09 (>=) hace falta receptor identificado; con el tope ilegible se falla cerrado.
+		if tope := s.topeCongelado(ctx, tx); tope == nil || (*tope > 0 && int64(c.Monto) >= *tope) {
+			return dominio.ErrCobroSobreTope
+		}
 		if err := s.publicarFacturacionCobro(ctx, tx, cobroID, true); err != nil {
 			return err
 		}
 		return s.auditarCobro(ctx, tx, disp, operadorID, AccionCobroFacturadoManual, cobroID, map[string]any{
 			"cuenta_cobro_id": c.CuentaCobroID, "monto_centavos": int64(c.Monto), "estado": string(c.Estado),
+			"pedido": true, // se encola el pedido; la emite el worker y puede omitirla (tope, rubro, cambio de estado)
 		})
 	})
 }

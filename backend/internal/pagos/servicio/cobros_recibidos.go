@@ -634,20 +634,32 @@ func (s *Servicio) publicarFacturacionNuevos(ctx context.Context, tx db.Ejecutor
 	return nil
 }
 
-// completarMotivos deriva por qué un cobro ARevisar no se facturó solo (RN-23), con la configuración vigente.
+// completarMotivos deriva por qué un cobro ARevisar no se facturó solo (RN-23), con la configuración vigente
+// (el motivo no se guarda: es lo que decidiría el worker hoy; ver ADR 0047).
 func (s *Servicio) completarMotivos(ctx context.Context, q db.Ejecutor, cobros []dominio.CobroRecibido, cuentas []dominio.CuentaCobro) {
 	var tope dinero.Centavos
 	if p := s.topeCongelado(ctx, q); p != nil {
 		tope = dinero.Centavos(*p)
 	}
 	cfgs := make(map[int64]dominio.ConfigFacturacionCuenta, len(cuentas))
+	cuits := make(map[int64]string, len(cuentas))
 	for _, c := range cuentas {
 		cfgs[c.ID] = configFacturacion(c)
+		cuits[c.ID] = c.CUIT
 	}
 	ahora := s.ahora()
 	for i, c := range cobros {
 		if c.Estado == dominio.CobroRecibidoARevisar {
 			_, cobros[i].MotivoARevisar = dominio.ElegibleRN23(c, cfgs[c.CuentaCobroID], tope, ahora)
+			if cobros[i].MotivoARevisar == dominio.MotivoNinguno {
+				// El worker también manda a ARevisar si el CUIT ya no habilita el rubro (AD-4).
+				cfg, cuit := cfgs[c.CuentaCobroID], cuits[c.CuentaCobroID]
+				if cfg.RubroID > 0 {
+					if ok, err := s.repo.RubroHabilitado(ctx, q, cuit, cfg.RubroID); err == nil && !ok {
+						cobros[i].MotivoARevisar = dominio.MotivoRubroNoHabilitado
+					}
+				}
+			}
 		}
 	}
 }

@@ -28,7 +28,14 @@ const (
 	MotivoTope           MotivoARevisar = "tope"
 	MotivoVencido        MotivoARevisar = "vencido"
 	MotivoVinculado      MotivoARevisar = "vinculado"
+	// MotivoRubroNoHabilitado: el CUIT de la cuenta ya no habilita el rubro elegido (AD-4, lo decide el worker).
+	MotivoRubroNoHabilitado MotivoARevisar = "rubro_no_habilitado"
 )
+
+// MotivosARevisar es la lista exacta de códigos que viajan en `motivo_a_revisar` (contrato con el frontend).
+func MotivosARevisar() []MotivoARevisar {
+	return []MotivoARevisar{MotivoTipo, MotivoCuentaApagada, MotivoAntesDeActivar, MotivoTope, MotivoVencido, MotivoVinculado, MotivoRubroNoHabilitado}
+}
 
 // ElegibleRN23 decide si un cobro se factura solo: tipo, venta vinculada, cuenta activa,
 // fecha desde la activación, tope (>=, 0 = sin tope) y plazo de 5 días. Función pura.
