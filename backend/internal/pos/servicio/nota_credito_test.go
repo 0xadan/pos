@@ -283,6 +283,29 @@ func TestBloqueoFacturacionConErrorPersistente(t *testing.T) {
 	e.debeFallar(servicio.DevolverVentaPedido{VentaID: v.ID, Items: item(v.Items[0])}, "facturacion_con_error", msgConError)
 }
 
+// E1: el cálculo falla antes del primer intento del manejador (el CUIT de la cuenta no tiene alta) y el evento aún no
+// tiene ultimo_error: es facturacion_con_error (409), nunca un error genérico.
+func TestBloqueoCalculoFallaSinUltimoError(t *testing.T) {
+	e := nuevoEntornoNC(t, true)
+	v := e.vender([]itemNC{queso, jamon}, e.transf(1_000_000))
+	if !e.procesar() { // VentaConfirmada → VentaFacturacionPedida (con política), todavía sin intentos
+		t.Fatal("no había nada que procesar")
+	}
+	if n := e.contar(`SELECT count(*) FROM outbox WHERE evento = 'VentaFacturacionPedida' AND estado <> 'PROCESADO' AND ultimo_error IS NULL AND intentos = 0`); n != 1 {
+		t.Fatalf("eventos de facturación sin intentos = %d; quiero 1", n)
+	}
+	// La tabla es de registro: para simular el CUIT sin alta se quita el trigger solo en esta base de prueba.
+	for _, q := range []string{`DROP TRIGGER cuit_monotributo_sin_delete`, `PRAGMA foreign_keys = OFF`, `DELETE FROM cuit_monotributo WHERE cuit = '` + cuitPruebaA + `'`, `PRAGMA foreign_keys = ON`} {
+		if _, err := e.base.Escritor().ExecContext(t.Context(), q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	e.debeFallar(servicio.DevolverVentaPedido{VentaID: v.ID, Items: item(v.Items[0])}, "facturacion_con_error", msgConError)
+	if n := e.contar(`SELECT count(*) FROM devolucion`); n != 0 {
+		t.Errorf("devoluciones = %d; quiero 0 (no se devuelve nada)", n)
+	}
+}
+
 // E1: el evento en curso bloquea solo si crearía un comprobante (transferencia sí; efectivo sin C no).
 func TestBloqueoEnCursoSoloSiCreariaComprobante(t *testing.T) {
 	t.Run("transferencia con VentaConfirmada y después VentaFacturacionPedida pendientes: facturacion_en_curso", func(t *testing.T) {
@@ -351,7 +374,7 @@ func TestSinNotaCredito_V2(t *testing.T) {
 		v := e.ventaFacturada()
 		e.debeFallar(servicio.DevolverVentaPedido{VentaID: v.ID, Items: item(v.Items[0]),
 			Tramos: []dominio.TramoDevolucion{{Medio: dominio.MedioTransferencia, MontoCentavos: 300_000, SinNotaCredito: true}}},
-			"nota_credito_obligatoria", "Todos los pagos con TRANSFERENCIA tienen factura. Elegí cuál anula la devolución.")
+			"nota_credito_obligatoria", "Todos los pagos con transferencia tienen factura. Elegí cuál anula la devolución.")
 	})
 	t.Run("dos pagos y una factura descartada: se acepta por lo no facturado y después corresponde_nota_credito", func(t *testing.T) {
 		e := nuevoEntornoNC(t, true)
@@ -393,7 +416,7 @@ func TestSinNotaCredito_V2(t *testing.T) {
 		if !errors.As(err, &de) || de.Codigo != "corresponde_nota_credito" {
 			t.Fatalf("error = %v; quiero corresponde_nota_credito", err)
 		}
-		if !strings.HasPrefix(de.Mensaje, "De TRANSFERENCIA sin factura quedan ") {
+		if !strings.HasPrefix(de.Mensaje, "De transferencia sin factura quedan ") {
 			t.Errorf("mensaje = %q", de.Mensaje)
 		}
 	})

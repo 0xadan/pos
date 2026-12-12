@@ -24,6 +24,14 @@ func TestFacturasDeVentaIgnoraNC(t *testing.T) {
 	pendiente := x.NuevaNC(cid, 50000)
 	x.SQL(`UPDATE comprobante_fiscal SET intentos = 3 WHERE id = ?`, pendiente) // una NC incierta no es «error del ticket»
 
+	// Una NC con su evento de emisión en ERROR y otra con número sin CAE e intentos > 0 (incierta): ninguna es
+	// «falla del ticket» ni cuenta como pendiente.
+	x.publicar("ComprobanteEmisionPedida", map[string]int64{"comprobante_id": pendiente})
+	x.SQL(`UPDATE outbox SET estado = 'ERROR', intentos = 5, ultimo_error = 'arca_no_disponible'
+		WHERE evento = 'ComprobanteEmisionPedida' AND json_extract(payload_json, '$.comprobante_id') = ?`, pendiente)
+	incierta := x.NuevaNC(cid, 10000)
+	x.SQL(`UPDATE comprobante_fiscal SET numero = 9, fecha_cbte = '2026-12-05', intentos = 2 WHERE id = ?`, incierta)
+
 	r, err := x.f.FacturasDeVenta(t.Context(), venta, 0)
 	if err != nil {
 		t.Fatal(err)

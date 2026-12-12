@@ -58,6 +58,23 @@ func (f FacturaNC) candidata() bool {
 	return (f.Estado == FacturadaCAE || f.Estado == ConNCParcial) && f.SaldoReservable > 0
 }
 
+// nombreMedio es el medio como lo lee la persona en un mensaje.
+func nombreMedio(medio string) string {
+	switch medio {
+	case "TRANSFERENCIA":
+		return "transferencia"
+	case "QR":
+		return "QR"
+	case "TARJETA":
+		return "tarjeta"
+	case "EFECTIVO":
+		return "efectivo"
+	case "FIADO":
+		return "fiado"
+	}
+	return medio
+}
+
 func esEfectivoOFiado(medio string) bool { return medio == "EFECTIVO" || medio == "FIADO" }
 
 // RepartirNC decide qué NC emitir por una devolución (puro). Los errores son *Error.
@@ -100,11 +117,11 @@ func RepartirNC(e EntradaNC) ([]NCPlan, error) {
 		pagos := e.PagosAprobados[t.Medio]
 		if t.SinNotaCredito {
 			if pagos <= len(cand) {
-				return nil, &Error{CodigoNotaCreditoObligatoria, "Todos los pagos con " + t.Medio + " tienen factura. Elegí cuál anula la devolución."}
+				return nil, &Error{CodigoNotaCreditoObligatoria, "Todos los pagos con " + nombreMedio(t.Medio) + " tienen factura. Elegí cuál anula la devolución."}
 			}
 			sinPorMedio[t.Medio] += t.MontoCentavos
 			if libre := e.Disponible[t.Medio] - saldoCand; sinPorMedio[t.Medio] > libre {
-				return nil, &Error{CodigoCorrespondeNotaCredito, "De " + t.Medio + " sin factura quedan " + dinero.FormatearImpreso(max(libre, 0)) + " para devolver. Por el resto elegí la factura."}
+				return nil, &Error{CodigoCorrespondeNotaCredito, "De " + nombreMedio(t.Medio) + " sin factura quedan " + dinero.FormatearPantalla(max(libre, 0)) + " para devolver. Por el resto elegí la factura."}
 			}
 			continue
 		}
@@ -114,7 +131,7 @@ func RepartirNC(e EntradaNC) ([]NCPlan, error) {
 				ok = ok || f.ComprobanteID == t.ComprobanteID
 			}
 			if !ok {
-				return nil, &Error{CodigoComprobanteNoCorresponde, "Esa factura no corresponde a la devolución de " + t.Medio + "."}
+				return nil, &Error{CodigoComprobanteNoCorresponde, "Esa factura no corresponde a la devolución de " + nombreMedio(t.Medio) + "."}
 			}
 			acumulado[t.ComprobanteID] += t.MontoCentavos
 			continue
@@ -124,7 +141,7 @@ func RepartirNC(e EntradaNC) ([]NCPlan, error) {
 		case pagos <= 1 && len(cand) == 1:
 			acumulado[cand[0].ComprobanteID] += t.MontoCentavos
 		default:
-			return nil, &Error{CodigoElegirComprobante, "Esta venta tiene más de un pago con " + t.Medio + ". Elegí la factura del pago que devolvés, o marcá \"Sin nota de crédito\" si ese pago no se facturó."}
+			return nil, &Error{CodigoElegirComprobante, "Esta venta tiene más de un pago con " + nombreMedio(t.Medio) + ". Elegí la factura del pago que devolvés, o marcá \"Sin nota de crédito\" si ese pago no se facturó."}
 		}
 	}
 	var out []NCPlan
@@ -134,7 +151,7 @@ func RepartirNC(e EntradaNC) ([]NCPlan, error) {
 			continue
 		}
 		if m > f.SaldoReservable {
-			return nil, &Error{CodigoNCSuperaSaldo, "Esa factura admite hasta " + dinero.FormatearImpreso(f.SaldoReservable) + " de nota de crédito. Elegí otra o devolvé menos."}
+			return nil, &Error{CodigoNCSuperaSaldo, "Esa factura admite hasta " + dinero.FormatearPantalla(f.SaldoReservable) + " de nota de crédito. Elegí otra o devolvé menos."}
 		}
 		out = append(out, NCPlan{f.ComprobanteID, m})
 	}

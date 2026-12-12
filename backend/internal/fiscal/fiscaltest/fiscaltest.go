@@ -16,6 +16,7 @@ import (
 	"pos/backend/internal/fiscal/adaptadores/sqlite"
 	fiscalusuarios "pos/backend/internal/fiscal/adaptadores/usuarios"
 	"pos/backend/internal/fiscal/certprueba"
+	"pos/backend/internal/fiscal/dominio"
 	"pos/backend/internal/fiscal/servicio"
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/cifrado"
@@ -267,7 +268,8 @@ func (e *Entorno) NuevaNC(asociado int64, monto dinero.Centavos) int64 {
 // con la fecha del reloj y un CAE de prueba.
 func (e *Entorno) Facturar(id, numero int64) {
 	e.T.Helper()
-	e.SQL(`UPDATE comprobante_fiscal SET numero = ?, fecha_cbte = ? WHERE id = ?`, numero, e.Reloj.Ahora().Format("2006-01-02"), id)
+	f := dominio.FechaCbte(e.Reloj.Ahora()) // AAAAMMDD en Buenos Aires, como la emisión real
+	e.SQL(`UPDATE comprobante_fiscal SET numero = ?, fecha_cbte = ? WHERE id = ?`, numero, f[:4]+"-"+f[4:6]+"-"+f[6:], id)
 	e.SQL(`UPDATE comprobante_fiscal SET estado = 'FacturadaCAE', cae = ?, cae_vto = '2026-12-21' WHERE id = ?`, fmt.Sprintf("7012345678%04d", numero), id)
 }
 

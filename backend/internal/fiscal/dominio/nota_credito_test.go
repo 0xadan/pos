@@ -60,7 +60,7 @@ func TestRepartirNC(t *testing.T) {
 		codigo string // "" = sin error
 	}{
 		{nombre: "total: una NC por factura por su saldo (CP-11)",
-			e: EntradaNC{Total: true, Facturas: []FacturaNC{fcQR(10, 1, 300000, 300000), fcC(11, 195000, 195000)}},
+			e:      EntradaNC{Total: true, Facturas: []FacturaNC{fcQR(10, 1, 300000, 300000), fcC(11, 195000, 195000)}},
 			quiero: []NCPlan{{10, 300000}, {11, 195000}}},
 		{nombre: "total ignora comprobante_id y sin_nota_credito (E4)",
 			e: EntradaNC{Total: true, Facturas: []FacturaNC{fcQR(10, 1, 300000, 300000)},
@@ -151,7 +151,7 @@ func TestRepartirNC(t *testing.T) {
 		{nombre: "efectivo y fiado contra la C: se suman en una sola NC",
 			e: EntradaNC{Facturas: []FacturaNC{fcQR(10, 1, 300000, 300000), fcC(11, 195000, 195000)},
 				Disponible: map[string]dinero.Centavos{"EFECTIVO": 100000, "FIADO": 95000},
-				Tramos: []TramoNC{{Medio: "EFECTIVO", MontoCentavos: 100000}, {Medio: "FIADO", MontoCentavos: 50000}}},
+				Tramos:     []TramoNC{{Medio: "EFECTIVO", MontoCentavos: 100000}, {Medio: "FIADO", MontoCentavos: 50000}}},
 			quiero: []NCPlan{{11, 150000}}},
 		{nombre: "efectivo sin C: sin NC",
 			e: EntradaNC{Facturas: []FacturaNC{fcQR(10, 1, 300000, 300000)},
@@ -169,7 +169,7 @@ func TestRepartirNC(t *testing.T) {
 		{nombre: "efectivo + fiado superan el saldo de la C: nc_supera_saldo",
 			e: EntradaNC{Facturas: []FacturaNC{fcC(11, 195000, 100000)},
 				Disponible: map[string]dinero.Centavos{"EFECTIVO": 100000, "FIADO": 95000},
-				Tramos: []TramoNC{{Medio: "EFECTIVO", MontoCentavos: 60000}, {Medio: "FIADO", MontoCentavos: 60000}}},
+				Tramos:     []TramoNC{{Medio: "EFECTIVO", MontoCentavos: 60000}, {Medio: "FIADO", MontoCentavos: 60000}}},
 			codigo: CodigoNCSuperaSaldo},
 		{nombre: "la factura AnuladaConNC no es candidata: sin NC",
 			e: EntradaNC{Facturas: []FacturaNC{{ComprobanteID: 10, PagoID: 1, Medio: "QR", CUIT: cuitNC, Estado: AnuladaConNC, MontoCentavos: 300000}},
@@ -203,20 +203,20 @@ func TestRepartirNC(t *testing.T) {
 	}
 }
 
-// RF-38 CP-11 @PC-3: los mensajes dicen el monto y el medio, con el formato del ticket.
+// RF-38 CP-11 @PC-3: los mensajes dicen el monto (formato de pantalla) y el medio legible.
 func TestRepartirNC_MensajesConMontoYMedio(t *testing.T) {
 	_, err := RepartirNC(EntradaNC{Facturas: []FacturaNC{fcQR(10, 1, 300000, 100000)},
 		PagosAprobados: map[string]int{"QR": 1}, Disponible: map[string]dinero.Centavos{"QR": 300000},
 		Tramos: []TramoNC{{Medio: "QR", MontoCentavos: 150000}}})
 	var e *Error
-	if !errors.As(err, &e) || e.Codigo != CodigoNCSuperaSaldo || !strings.Contains(e.Mensaje, "$1.000,00") {
-		t.Errorf("nc_supera_saldo = %v; quiero el saldo $1.000,00 en el mensaje", err)
+	if !errors.As(err, &e) || e.Codigo != CodigoNCSuperaSaldo || !strings.Contains(e.Mensaje, "$1.000") {
+		t.Errorf("nc_supera_saldo = %v; quiero el saldo $1.000 en el mensaje", err)
 	}
 	_, err = RepartirNC(EntradaNC{Facturas: []FacturaNC{fcQR(10, 1, 300000, 300000)},
 		PagosAprobados: map[string]int{"QR": 2}, Disponible: map[string]dinero.Centavos{"QR": 500000},
 		Tramos: []TramoNC{{Medio: "QR", MontoCentavos: 250000, SinNotaCredito: true}}})
-	if !errors.As(err, &e) || e.Codigo != CodigoCorrespondeNotaCredito || !strings.Contains(e.Mensaje, "$2.000,00") {
-		t.Errorf("corresponde_nota_credito = %v; quiero lo no facturado $2.000,00 en el mensaje", err)
+	if !errors.As(err, &e) || e.Codigo != CodigoCorrespondeNotaCredito || !strings.Contains(e.Mensaje, "$2.000") {
+		t.Errorf("corresponde_nota_credito = %v; quiero lo no facturado $2.000 en el mensaje", err)
 	}
 	_, err = RepartirNC(EntradaNC{Facturas: []FacturaNC{fcQR(10, 1, 300000, 300000), fcQR(11, 2, 200000, 200000)},
 		PagosAprobados: map[string]int{"QR": 2}, Disponible: map[string]dinero.Centavos{"QR": 500000},
@@ -352,6 +352,8 @@ func TestMismoContenidoNC(t *testing.T) {
 		{"otro PV del asociado", func(a *ComprobanteARCA) { a.Asociados[0].PtoVta = 4 }, false},
 		{"otro tipo del asociado", func(a *ComprobanteARCA) { a.Asociados[0].Tipo = 12 }, false},
 		{"otro CUIT del asociado", func(a *ComprobanteARCA) { a.Asociados[0].Cuit = "20111111112" }, false},
+		{"ARCA no informa el CUIT del asociado: se compara el resto", func(a *ComprobanteARCA) { a.Asociados[0].Cuit = "" }, true},
+		{"sin CUIT pero otro número de asociado", func(a *ComprobanteARCA) { a.Asociados[0].Cuit = ""; a.Asociados[0].Nro = 42 }, false},
 		{"otro monto", func(a *ComprobanteARCA) { a.ImpTotalCentavos = 120001 }, false},
 		{"otro tipo de comprobante", func(a *ComprobanteARCA) { a.CbteTipo = 11 }, false},
 	}

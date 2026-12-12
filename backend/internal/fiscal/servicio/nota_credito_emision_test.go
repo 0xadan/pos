@@ -7,11 +7,15 @@
 package servicio_test
 
 import (
+	"context"
+	"errors"
 	"testing"
 	"time"
 
 	"pos/backend/internal/fiscal/dominio"
 	"pos/backend/internal/fiscal/fiscaltest"
+	"pos/backend/internal/fiscal/servicio"
+	"pos/backend/internal/shared/db"
 )
 
 // facturaEmitida crea y emite una Factura C de $1.500 (receptor DNI 30.123.456) y devuelve su id.
@@ -198,5 +202,51 @@ func TestOutboxReentregaNoDuplicaNC_Emisor(t *testing.T) {
 	}
 	if n := m.Contar(`SELECT count(*) FROM comprobante_fiscal WHERE tipo_cbte = 13`); n != 1 {
 		t.Errorf("NC en la base = %d; quiero 1", n)
+	}
+}
+
+// repoQueFallaAplicarNC es un repositorio cuyo AplicarNC falla: la transacción del CAE de la NC tiene que deshacerse entera.
+type repoQueFallaAplicarNC struct {
+	servicio.RepoComprobantes
+	llamadas int
+}
+
+func (r *repoQueFallaAplicarNC) AplicarNC(context.Context, db.Ejecutor, int64, time.Time) error {
+	r.llamadas++
+	return errors.New("falla de prueba al aplicar la NC")
+}
+
+// RF-38 RN-10 7.4: el CAE de la NC y el estado de la factura se guardan en una sola transacción. Si AplicarNC falla,
+// Emitir devuelve error, la NC no queda FacturadaCAE (rollback) y el reintento adopta el CAE que ya tiene ARCA con
+// FECompConsultar, sin pedir otro (el falso rechazaría un reenvío ciego del mismo número).
+func TestEmitirNC_AplicarNCFallaDeshaceElCAE(t *testing.T) {
+	m := nuevoEm(t)
+	fac := m.facturaEmitida()
+	nc := m.NuevaNC(fac, 50000)
+
+	roto := &repoQueFallaAplicarNC{RepoComprobantes: m.Repo}
+	cli := servicio.NuevoClienteWSFE(m.Base, m.Repo, m.TA, m.esp)
+	if err := servicio.NuevoEmisor(m.Base, roto, cli, m.Reloj).Emitir(m.Ctx, nc); err == nil {
+		t.Fatal("Emitir devolvió nil aunque AplicarNC falló")
+	}
+	if roto.llamadas != 1 {
+		t.Fatalf("AplicarNC se llamó %d veces; quiero 1", roto.llamadas)
+	}
+	f := m.fila(nc)
+	if f.Estado != "PendienteCAE" || f.CAE.Valid {
+		t.Fatalf("NC tras la falla = %+v; quiero PendienteCAE sin CAE (rollback)", f)
+	}
+	if got := m.estado(fac); got != "FacturadaCAE" {
+		t.Fatalf("factura = %s; quiero FacturadaCAE (no se tocó)", got)
+	}
+	pedidos := len(m.solicitudes13())
+
+	m.debeEmitir(nc) // con el repositorio sano: consulta, adopta el CAE y aplica la NC
+	m.debeFacturada(nc, f.Numero.Int64)
+	if got := len(m.solicitudes13()); got != pedidos {
+		t.Errorf("ARCA recibió %d pedidos tipo 13 tras el reintento; quiero %d (se adopta, no se reenvía)", got, pedidos)
+	}
+	if got := m.estado(fac); got != "ConNCParcial" {
+		t.Errorf("factura = %s; quiero ConNCParcial", got)
 	}
 }

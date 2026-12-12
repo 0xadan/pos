@@ -11,6 +11,7 @@
     telefono,
     ocupado = false,
     errorCarga = false,
+    botonReintentar = true,
     alReintentar = () => {},
     alImprimir,
     alWhatsApp,
@@ -21,6 +22,8 @@
     telefono: string | null
     ocupado?: boolean
     errorCarga?: boolean
+    /** false cuando el panel de devolución ya ofrece el botón «Reintentar». */
+    botonReintentar?: boolean
     alReintentar?: () => void
     alImprimir: (id: number) => void
     alWhatsApp: (id: number) => void
@@ -72,9 +75,11 @@
   {#if errorCarga}
     <div data-testid="error-facturas" class="space-y-2 rounded-lg bg-amber-50 p-3" role="alert">
       <p class="text-base font-semibold text-amber-900">No pudimos traer las facturas. Revisá la conexión y probá de nuevo.</p>
-      <button type="button" data-testid="btn-reintentar-facturas" class={boton} tabindex="-1" onclick={() => alReintentar()}>
-        Reintentar
-      </button>
+      {#if botonReintentar}
+        <button type="button" data-testid="btn-reintentar-facturas" class={boton} tabindex="-1" onclick={() => alReintentar()}>
+          Reintentar
+        </button>
+      {/if}
     </div>
   {:else if comprobantes.length === 0}
     <p data-testid="sin-comprobantes" class="text-sm text-slate-600">Esta venta no tiene facturas.</p>

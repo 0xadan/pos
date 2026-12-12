@@ -310,7 +310,7 @@ func TestHTTPDevolucionNC_ElegirYTopes(t *testing.T) {
 
 	s, b := a.devolver(v.ID, false, aceite, tramoNC("TRANSFERENCIA", 600_000, ""))
 	a.quiereError(s, b, http.StatusBadRequest, "elegir_comprobante",
-		`Esta venta tiene más de un pago con TRANSFERENCIA. Elegí la factura del pago que devolvés, o marcá "Sin nota de crédito" si ese pago no se facturó.`)
+		`Esta venta tiene más de un pago con transferencia. Elegí la factura del pago que devolvés, o marcá "Sin nota de crédito" si ese pago no se facturó.`)
 	s, b = a.devolver(v.ID, false, aceite, tramoNC("TRANSFERENCIA", 600_000, fmt.Sprintf(`,"comprobante_id":%d,"sin_nota_credito":true`, f1)))
 	a.quiereError(s, b, http.StatusBadRequest, "datos_invalidos", "")
 	for _, malo := range []string{`,"comprobante_id":0`, `,"comprobante_id":-4`} {
@@ -318,11 +318,11 @@ func TestHTTPDevolucionNC_ElegirYTopes(t *testing.T) {
 		a.quiereError(s, b, http.StatusBadRequest, "datos_invalidos", "")
 	}
 	s, b = a.devolver(v.ID, false, aceite, tramoNC("TRANSFERENCIA", 600_000, fmt.Sprintf(`,"comprobante_id":%d`, fOtra)))
-	a.quiereError(s, b, http.StatusBadRequest, "comprobante_no_corresponde", "Esa factura no corresponde a la devolución de TRANSFERENCIA.")
+	a.quiereError(s, b, http.StatusBadRequest, "comprobante_no_corresponde", "Esa factura no corresponde a la devolución de transferencia.")
 	s, b = a.devolver(v.ID, false, aceite, tramoNC("TRANSFERENCIA", 600_000, `,"sin_nota_credito":true`))
-	a.quiereError(s, b, http.StatusBadRequest, "nota_credito_obligatoria", "Todos los pagos con TRANSFERENCIA tienen factura. Elegí cuál anula la devolución.")
+	a.quiereError(s, b, http.StatusBadRequest, "nota_credito_obligatoria", "Todos los pagos con transferencia tienen factura. Elegí cuál anula la devolución.")
 	s, b = a.devolver(v.ID, false, aceite, tramoNC("TRANSFERENCIA", 600_000, fmt.Sprintf(`,"comprobante_id":%d`, f2)))
-	a.quiereError(s, b, http.StatusConflict, "nc_supera_saldo", "Esa factura admite hasta $4.000,00 de nota de crédito. Elegí otra o devolvé menos.")
+	a.quiereError(s, b, http.StatusConflict, "nc_supera_saldo", "Esa factura admite hasta $4.000 de nota de crédito. Elegí otra o devolvé menos.")
 	if n := a.contar(`SELECT count(*) FROM devolucion`); n != 0 {
 		t.Errorf("devoluciones = %d; los rechazos no escriben nada", n)
 	}

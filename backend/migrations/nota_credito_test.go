@@ -5,6 +5,7 @@
 package migrations_test
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -153,6 +154,24 @@ func TestNCAsociadoInvalido(t *testing.T) {
 			}
 		}
 	})
+	t.Run("mismo receptor que el asociado (RN-11)", func(t *testing.T) {
+		f := nuevoFixtureCF(t)
+		fac := f.debeInsertar(m{})
+		f.facturar(fac, 1)
+		casos := map[string]m{
+			"otro tipo de documento":   {"doc_tipo": 96},
+			"otro número de documento": {"doc_nro": "30111222"},
+			"otra condición IVA":       {"condicion_iva_receptor": 1},
+		}
+		for nombre, cols := range casos {
+			if _, err := f.nc(fac, 1000, cols); err == nil {
+				t.Errorf("%s: aceptó la NC", nombre)
+			}
+		}
+		if _, err := f.nc(fac, 1000, nil); err != nil {
+			t.Errorf("rechazó una NC con el receptor del asociado: %v", err)
+		}
+	})
 	t.Run("la factura tipo 11 no lleva asociado", func(t *testing.T) {
 		f := nuevoFixtureCF(t)
 		fac := f.debeInsertar(m{})
@@ -215,6 +234,15 @@ func TestDevolucionNCSoloAgregado(t *testing.T) {
 		VALUES (1, ?, ?, ?, 7, ?)`, d1, fac, nc1, ahora); err == nil {
 		t.Error("aceptó un REPLACE")
 	}
+	// REPLACE con un id nuevo que choca con una de las dos UNIQUE: borraría la fila existente en silencio.
+	if err := exec(t, f.b, `INSERT OR REPLACE INTO devolucion_nc (id, devolucion_id, comprobante_id, nota_credito_id, monto_centavos, created_at)
+		VALUES (100, ?, ?, ?, 7, ?)`, d1, fac, nc2, ahora); err == nil {
+		t.Error("aceptó un REPLACE con otro id que choca con UNIQUE(devolucion_id, comprobante_id)")
+	}
+	if err := exec(t, f.b, `INSERT OR REPLACE INTO devolucion_nc (id, devolucion_id, comprobante_id, nota_credito_id, monto_centavos, created_at)
+		VALUES (101, ?, ?, ?, 7, ?)`, d2+1000, fac, nc1, ahora); err == nil {
+		t.Error("aceptó un REPLACE con otro id que choca con nota_credito_id UNIQUE")
+	}
 	if n := contar(t, f.b, "SELECT count(*) FROM devolucion_nc"); n != 2 {
 		t.Errorf("filas = %d; quiero 2", n)
 	}
@@ -253,4 +281,52 @@ func TestTransicionAsociadoSegunSuma(t *testing.T) {
 		t.Error("pasó a ConNCParcial con las NC sumando el total")
 	}
 	g.debeActualizar(fac2, m{"estado": "AnuladaConNC"})
+}
+
+// RF-38 RN-04: el monto y el asociado de una NC no cambian después del alta (si no, se esquivaría el tope).
+func TestNCMontoYAsociadoInmutables(t *testing.T) {
+	f := nuevoFixtureCF(t)
+	fac := f.debeInsertar(m{})
+	f.facturar(fac, 1)
+	otra := f.debeInsertar(m{})
+	f.facturar(otra, 2)
+	nc, err := f.nc(fac, 1000, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.actualizar(nc, m{"monto_centavos": 150000}); err == nil {
+		t.Error("aceptó cambiar el monto de una NC")
+	}
+	if err := f.actualizar(nc, m{"cbte_asociado_id": otra}); err == nil {
+		t.Error("aceptó cambiar el asociado de una NC")
+	}
+	// El flujo real sigue andando: la NC toma número y CAE.
+	f.facturar(nc, 1)
+	if n := contar(t, f.b, "SELECT monto_centavos FROM comprobante_fiscal WHERE id = ?", nc); n != 1000 {
+		t.Errorf("monto = %d; quiero 1000", n)
+	}
+}
+
+// RF-38: bloqueoDeVenta consulta solo eventos abiertos; el índice parcial evita recorrer todo el outbox.
+func TestOutboxAbiertosIndice(t *testing.T) {
+	b := abrir(t)
+	filas, err := b.Lector().QueryContext(t.Context(), `EXPLAIN QUERY PLAN SELECT estado, payload_json, COALESCE(ultimo_error, '') FROM outbox
+		WHERE estado <> 'PROCESADO' AND evento IN ('VentaConfirmada', 'VentaFacturacionPedida')
+		AND json_extract(payload_json, '$.venta_id') = ? ORDER BY id`, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer filas.Close()
+	var plan string
+	for filas.Next() {
+		var a, c, d int
+		var det string
+		if err := filas.Scan(&a, &c, &d, &det); err != nil {
+			t.Fatal(err)
+		}
+		plan += det + "\n"
+	}
+	if !strings.Contains(plan, "outbox_abiertos") {
+		t.Errorf("la consulta no usa outbox_abiertos:\n%s", plan)
+	}
 }

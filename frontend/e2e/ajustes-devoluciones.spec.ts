@@ -54,6 +54,9 @@ import {
   abrirEmparejada,
   asegurarProducto,
   asegurarTurnoAbierto,
+  esperarFacturasConCae,
+  prepararCuitFacturable,
+  CUIT_FACTURABLE,
   contarTonosError,
   escanearConLector,
   leerImpresoraFalsa,
@@ -485,26 +488,6 @@ test('lector RN-15 y RNF-03: los 4 modales nuevos ignoran lecturas con sonido de
   expect(ajenas).toEqual([])
 })
 
-async function asegurarCuitDevAPI(page: Page, cuit: string, razonSocial: string): Promise<void> {
-  const res = await page.request.get('/api/cuits?incluir_bajas=1')
-  expect(res.status()).toBe(200)
-  const { cuits } = (await res.json()) as { cuits: Array<{ cuit: string; activo: boolean }> }
-  const existe = cuits.find((c) => c.cuit === cuit)
-  if (!existe) {
-    const cr = await page.request.post('/api/cuits', {
-      headers: { Origin: ORIGEN },
-      data: { cuit, razon_social: razonSocial, pin: PIN_E2E },
-    })
-    expect(cr.status(), await cr.text()).toBe(201)
-  } else if (!existe.activo) {
-    const ra = await page.request.post(`/api/cuits/${cuit}/reactivar`, {
-      headers: { Origin: ORIGEN },
-      data: { pin: PIN_E2E },
-    })
-    expect(ra.status(), await ra.text()).toBe(200)
-  }
-}
-
 async function asegurarCuentaDevAPI(
   page: Page,
   d: { cuit: string; nombre: string; terminal_id?: string | null; admite_qr: boolean; admite_tarjeta: boolean },
@@ -572,8 +555,9 @@ test('tarjetaConciliadaEnZ_YDevolucion: devolución Alt+T por Tarjeta Manual y Q
   page,
 }) => {
   await prepararCaja(page)
-  const cuit = '20123456786'
-  await asegurarCuitDevAPI(page, cuit, 'Almacén Don José')
+  // Con pago digital la devolución exige punto de venta (409 falta_punto_venta): CUIT sembrado con certificado, WSFE falso.
+  const cuit = CUIT_FACTURABLE
+  await prepararCuitFacturable(page, cuit)
   const sufijo = Date.now()
   const cuentaQRId = await asegurarCuentaDevAPI(page, {
     cuit,
@@ -613,6 +597,8 @@ test('tarjetaConciliadaEnZ_YDevolucion: devolución Alt+T por Tarjeta Manual y Q
       ],
     )
 
+    await esperarFacturasConCae(page, ventaTarjetaId, 1)
+
     // 2) Venta mixta Efectivo ($4.000) + QR ($6.000) -> devolución parcial de $3.000 por QR (sin cajón).
     const ventaMixtaId = await venderDevAPI(
       page,
@@ -622,6 +608,8 @@ test('tarjetaConciliadaEnZ_YDevolucion: devolución Alt+T por Tarjeta Manual y Q
         { medio: 'QR', monto_centavos: 600_000, cuenta_cobro_id: cuentaQRId },
       ],
     )
+
+    await esperarFacturasConCae(page, ventaMixtaId, 1)
 
     const esperadoAntes = await efectivoEsperadoAPI(page)
     const impresoraDesde = leerImpresoraFalsa().length

@@ -24,6 +24,9 @@
 import { describe, expect, it } from 'vitest'
 import type { ComprobanteVenta, EstadoComprobante } from './comprobantesApi'
 import {
+  avisoFacturas,
+  debeRecargarFacturas,
+  resultadoCargaFacturas,
   armarTramos,
   bloqueoDeVenta,
   eleccionDelMedio,
@@ -252,5 +255,29 @@ describe('armado de tramos (RF-38, E4, V2)', () => {
       { medio: 'TARJETA', montoCentavos: 10_000, sinNotaCredito: true },
     ])
     expect(t.map((x) => x.medio)).toEqual(['QR', 'EFECTIVO', 'TARJETA'])
+  })
+})
+
+describe('facturas: aviso, recarga y conservación (C2, C3)', () => {
+  it('debeRecargarFacturas solo con código de elección y sin tarjetas', () => {
+    expect(debeRecargarFacturas('elegir_comprobante', 0)).toBe(true)
+    expect(debeRecargarFacturas('nota_credito_obligatoria', 0)).toBe(true)
+    expect(debeRecargarFacturas('corresponde_nota_credito', 0)).toBe(true)
+    expect(debeRecargarFacturas('comprobante_no_corresponde', 0)).toBe(true)
+    expect(debeRecargarFacturas('elegir_comprobante', 2)).toBe(false)
+    expect(debeRecargarFacturas('otro', 0)).toBe(false)
+    expect(debeRecargarFacturas(undefined, 0)).toBe(false)
+  })
+  it('avisoFacturas', () => {
+    expect(avisoFacturas('cargando')).toBe('Cargando facturas…')
+    expect(avisoFacturas('error')).toBe('No se pudieron cargar las facturas de esta venta.')
+    expect(avisoFacturas('listo')).toBeNull()
+  })
+  it('resultadoCargaFacturas: la silenciosa fallida conserva la lista', () => {
+    const a = [{ id: 1 }] as unknown as ComprobanteVenta[]
+    const n = [{ id: 2 }] as unknown as ComprobanteVenta[]
+    expect(resultadoCargaFacturas(a, n, true)).toEqual({ comprobantes: n, error: false })
+    expect(resultadoCargaFacturas(a, null, true)).toEqual({ comprobantes: a, error: false })
+    expect(resultadoCargaFacturas(a, null, false)).toEqual({ comprobantes: [], error: true })
   })
 })

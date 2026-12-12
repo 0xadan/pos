@@ -20,3 +20,9 @@
 - Desvíos: (1) `Total` implícito («queda sin remanente») solo si ningún tramo trae `comprobante_id` ni `sin_nota_credito`; con `total: true` explícito se ignoran. (2) Sin `NotasCredito` falso en `pos/adaptadores/falso`: con `notas == nil` no hay NC. (3) Tramos de `DEVOLUCION_REGISTRADA` en snake_case (antes nombres Go; sin lectores).
 - No cubierto por prueba: `facturacion_con_error` sin `ultimo_error` (CUIT sin alta); el golden por HTTP con `FakeImpresora` se cubre en tres tramos. `-race` completo de `pos/servicio` y `fiscal` no terminó en plazo (las pruebas de NC sí pasan con `-race`).
 - e2e: `POS_ARCA=falso`, CUIT con certificado y PV, venta digital con receptor o efectivo + `C`.
+
+## Tanda 3b — Playwright — hecha
+- `frontend/e2e/nota-credito.spec.ts` (5): CP-11 parcial y resto; total con dos comprobantes (transferencia + `C`); elección entre dos facturas del mismo medio; bloqueo `PendienteCAE` (con `page.route`, el WSFE falso no demora); imprimir y entrega de la NC. 5/5; `consultar-ventas*.spec.ts` 7/7.
+- `ajustes-devoluciones.spec.ts:571` falla por `falta_punto_venta` (CUIT de prueba sin PV): decisión del Dueño delegado en `04-revision.md` (se corrige el arnés en F4).
+- No cubierto en e2e: tarjeta «Sin nota de crédito» y `PendienteCAE` real (Vitest y pruebas de servicio/HTTP lo cubren).
+- Contabilidad de la rama: se tocaron `docs/tareas/T-PC3-06/ESTADO.md` (formato para `estado.py`) y `AUTONOMO.md`.

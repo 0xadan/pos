@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — implementación (backend completo y pantalla hechos; falta spec e2e `nota-credito.spec.ts`) |
-| Próximo paso | F3 por tandas según `02-plan.md` (plan + enmiendas vuelta 1 y 2 + notas para F3): qa-pruebas escribe pruebas rojas, dev-backend/dev-frontend implementan. Ver bitácora para la última tanda hecha |
+| Fase actual | F4 — revisión (ronda 1 consolidada; corrigiendo importantes) |
+| Próximo paso | Corregir los importantes de `04-revision.md` (D1–D3, C1, C2, P1–P3) y menores baratos; arreglar el arnés de `ajustes-devoluciones.spec.ts:571` (opción 1); ronda 2 (datos, caja, pruebas: solo el diff de la corrección); después F5 |
 | Plan aprobado | sí (Dueño delegado, 3.ª consulta, 2026-12-12; abogado del diablo: 2 vueltas) |
 | Commit base | b8fdf96 |
 | Etapa | PC-3 |
@@ -44,3 +44,4 @@ Límites generales: `UNIQUE` por (devolución, comprobante); no editar la migrac
 | 2026-12-12 01:05 | orquestador | F2 | Plan del arquitecto. Parada 1: 1.ª consulta CAMBIOS (delegado 7 puntos, abogado 3 fallas) → enmiendas E1–E7; 2.ª consulta CAMBIOS (delegado 3, abogado 3) → V1–V5; 3.ª consulta APROBADO con 6 notas para F3. Commit `0a16ba5` + este. |
 | 2026-12-12 01:25 | orquestador | F3 | Tanda 1 (dominio backend) y pantalla (Vitest + componentes) en verde; ver `03-implementacion.md`. Sigue tanda 2 (qa-pruebas rojo → dev-backend), después spec e2e `nota-credito.spec.ts`. |
 | 2026-12-12 02:15 | orquestador | F3 | Tanda 2 (integración backend) en verde; `make test` ok (80 paquetes Go + Vitest). Sigue: qa-pruebas escribe `frontend/e2e/nota-credito.spec.ts` (CP-11 total, parcial con elección, bloqueo) y HU-17 sin esperar al outbox; después F4. |
+| 2026-12-12 02:45 | orquestador | F4 | Ronda 1: 0 bloqueantes, 8 importantes (datos 3, caja 2, pruebas 3), menores. Dueño delegado (elegir): opción 1 para `falta_punto_venta` (decisión 18: se mantiene el bloqueo; cambia el arnés de la spec). |

@@ -117,3 +117,28 @@ export function armarTramos(
     return t
   })
 }
+
+const CODIGOS_ELECCION = ['elegir_comprobante', 'nota_credito_obligatoria', 'corresponde_nota_credito', 'comprobante_no_corresponde']
+
+/** El backend pide elegir factura: si no hay tarjetas en pantalla hay que recargar el listado. */
+export function debeRecargarFacturas(codigo: string | undefined, cantidadComprobantes: number): boolean {
+  return codigo !== undefined && cantidadComprobantes === 0 && CODIGOS_ELECCION.includes(codigo)
+}
+
+export type EstadoFacturas = 'cargando' | 'error' | 'listo'
+
+export function avisoFacturas(estado: EstadoFacturas): string | null {
+  if (estado === 'cargando') return 'Cargando facturas…'
+  if (estado === 'error') return 'No se pudieron cargar las facturas de esta venta.'
+  return null
+}
+
+/** Resultado de una recarga: la silenciosa que falla conserva la lista que ya se veía. */
+export function resultadoCargaFacturas(
+  actual: ComprobanteVenta[],
+  nueva: ComprobanteVenta[] | null,
+  silenciosa: boolean,
+): { comprobantes: ComprobanteVenta[]; error: boolean } {
+  if (nueva !== null) return { comprobantes: nueva, error: false }
+  return silenciosa ? { comprobantes: actual, error: false } : { comprobantes: [], error: true }
+}

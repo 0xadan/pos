@@ -24,7 +24,16 @@
     parsearCentavos,
   } from '../lib/dinero'
   import { hoyLocal, periodoCompleto } from '../lib/fecha'
-  import { armarTramos, bloqueoDeVenta, eleccionDelMedio, resumenNotasCredito } from '../lib/notaCredito'
+  import {
+    armarTramos,
+    avisoFacturas,
+    bloqueoDeVenta,
+    debeRecargarFacturas,
+    eleccionDelMedio,
+    resultadoCargaFacturas,
+    resumenNotasCredito,
+    type EstadoFacturas,
+  } from '../lib/notaCredito'
   import { crearVigencia } from '../lib/vigencia'
   import { api } from '../stores/sesion.svelte'
   import { esDeRafaga } from '../teclado/lectorDom'
@@ -74,6 +83,7 @@
   let comprobantes = $state<ComprobanteVenta[]>([])
   let telefono = $state('')
   let errorFacturas = $state(false)
+  let cargandoFacturas = $state(false)
   let registrandoEntrega = $state(false)
   const vigenciaVenta = crearVigencia()
   let temporizadorFacturas: ReturnType<typeof setTimeout> | null = null
@@ -320,16 +330,37 @@
     panel?.scrollIntoView?.({ block: 'nearest' })
   }
 
-  async function cargarComprobantes(ventaId: number, token: number = vigenciaVenta.nueva()): Promise<void> {
-    errorFacturas = false
+  async function cargarComprobantes(
+    ventaId: number,
+    token: number = vigenciaVenta.nueva(),
+    silenciosa = false,
+  ): Promise<void> {
+    if (!silenciosa) {
+      errorFacturas = false
+      cargandoFacturas = true
+    }
+    let nueva: ComprobanteVenta[] | null = null
     try {
-      const lista = await comprobantesApi.listar(ventaId)
-      if (!vigenciaVenta.esVigente(token)) return
-      comprobantes = lista
+      nueva = await comprobantesApi.listar(ventaId)
     } catch {
-      if (!vigenciaVenta.esVigente(token)) return
-      comprobantes = []
-      errorFacturas = true
+      /* queda null: la lista no se pudo traer */
+    }
+    if (!vigenciaVenta.esVigente(token)) return
+    const r = resultadoCargaFacturas(comprobantes, nueva, silenciosa)
+    comprobantes = r.comprobantes
+    if (!silenciosa) {
+      errorFacturas = r.error
+      cargandoFacturas = false
+    }
+  }
+
+  const estadoFacturas = $derived<EstadoFacturas>(cargandoFacturas ? 'cargando' : errorFacturas ? 'error' : 'listo')
+  const textoAvisoFacturas = $derived(avisoFacturas(estadoFacturas))
+
+  // Si el backend pide elegir factura y no hay tarjetas en pantalla, se recarga el listado para que aparezcan.
+  function recargarSiHaceFalta(e: unknown): void {
+    if (e instanceof ErrorApi && detalle && debeRecargarFacturas(e.codigo, comprobantes.length)) {
+      void cargarComprobantes(detalle.venta.id)
     }
   }
 
@@ -526,13 +557,14 @@
         limpiarTemporizadorFacturas()
         temporizadorFacturas = setTimeout(() => {
           temporizadorFacturas = null
-          if (detalle && detalle.venta.id === ventaId) void cargarComprobantes(ventaId)
+          if (detalle && detalle.venta.id === ventaId) void cargarComprobantes(ventaId, undefined, true)
         }, 1500)
       }
       onDevolucionRegistrada?.(res)
     } catch (e) {
       audio.error()
       error = mensajeError(e)
+      recargarSiHaceFalta(e)
     } finally {
       enviando = false
       onEnviandoChange?.(false)
@@ -825,6 +857,7 @@
                 <ComprobantesVenta
                   {comprobantes}
                   errorCarga={errorFacturas}
+                  botonReintentar={!puedeDevolver}
                   alReintentar={() => detalle && void cargarComprobantes(detalle.venta.id)}
                   telefono={telefono}
                   ocupado={pidiendoFactura || enviando || registrandoEntrega}
@@ -852,6 +885,22 @@
             {#if puedeDevolver}
               <div data-testid="panel-devolucion" class="space-y-4 rounded-lg border border-slate-200 p-4">
                 <h4 class="text-lg font-semibold text-slate-900">Registrar devolución</h4>
+                {#if textoAvisoFacturas}
+                  <div data-testid="aviso-facturas" class="flex flex-wrap items-center gap-3 rounded-lg bg-amber-50 px-4 py-3 font-semibold text-amber-900" role="status">
+                    <span>{textoAvisoFacturas}</span>
+                    {#if estadoFacturas === 'error'}
+                      <button
+                        type="button"
+                        data-testid="btn-reintentar-facturas"
+                        tabindex="-1"
+                        class="min-h-[44px] rounded-lg border border-amber-700 bg-white px-4 py-2 text-base font-semibold text-amber-900"
+                        onclick={() => detalle && void cargarComprobantes(detalle.venta.id)}
+                      >
+                        Reintentar
+                      </button>
+                    {/if}
+                  </div>
+                {/if}
                 {#if bloqueo}
                   <p data-testid="nc-bloqueo" class="rounded-lg bg-amber-50 px-4 py-3 font-semibold text-amber-900" role="alert">{bloqueo.mensaje}</p>
                 {/if}
