@@ -18,4 +18,11 @@
 | 14 | caja | IMPORTANTE | Sin Vitest del store; sin e2e de lector en modales; modales no cierran con `volver` | corrección frontend |
 | 15 | caja | MENOR | enlace con `enviando`; texto de espera; sin hint si falla la carga | corrección frontend |
 | 16 | alcance | MAYOR | Faltaban ADR 0045 y propuesta 0033 (+ CHANGELOG) | documentador F6 |
-| 17 | pruebas | — | informe pendiente (mutación) | — |
+| 17 | pruebas | IMPORTANTE x3 | 38 mutantes, 5 vivos: ventana de 30 días de omitidos, estado dentro de la tx en REENCOLADO, `Descartar`/`VolverAPendiente` sobre estado ya cambiado (+ `LiberarNumero` con CAE y monto 0 en `Omitidos`, menores) | pruebas nuevas (qa) |
+
+## Ronda 2 (solo diff de la corrección, 68a3af3..25370ff)
+- fiscal (incl. pagos): APROBADO. Menor aceptado: `MismoContenido` no compara asociado si ARCA devuelve una NC sin `CbtesAsoc` (anterior a la tarea; WSFEv1 los informa). Anotado en ADR.
+- seguridad: resuelto. Menor aceptado: `Enmascarar` con separadores también tapa un `0001-00001234` o una fecha en el mensaje de ARCA (lado seguro).
+- datos: resuelto (0028 nueva porque el guardarraíl no deja editar la 0027 ya commiteada; solo hacia adelante). Menor: `usa()` del test de plan es laxo.
+- caja: resuelto. La ronda 1 cierra sin bloqueantes ni importantes.
+- Ronda 1 queda cerrada; no hay ronda 3.

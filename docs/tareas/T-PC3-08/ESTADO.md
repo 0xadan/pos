@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F4 — ronda 1: correcciones en curso (backend a484fd75, frontend a34b3644, documentador a48203bc); falta el informe de revisor-pruebas (a1f25049) |
+| Fase actual | F4 cerrada (2 rondas); falta qa de mutantes vivos (ada3592c), F5 e2e completo, F6 06-cierre, F7 |
 | Próximo paso | Revisores en paralelo (alcance, fiscal, datos, pagos, seguridad, caja, pruebas) sobre git diff f142f2a; consolidar 04-revision.md |
 | Plan aprobado | sí (Dueño delegado, 2.ª vuelta; abogado del diablo: 5 hallazgos adoptados) |
 | Commit base | f142f2a2901dd417125e4cbafc5e5af48f606bf8 |
