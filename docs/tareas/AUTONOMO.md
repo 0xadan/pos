@@ -123,7 +123,7 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 - Nota: `Límite` del archivo es T-PC3-10 y manda sobre el T-PC3-11 del lanzador (paso 0.2). No correr e2e mientras haya servidores ajenos en 7171/7272.
 
 ## Iteración en curso
-- Ninguna a medias. Última cerrada: T-PC3-09 (2026-12-12, mergeada a `main`). Próxima: **T-PC3-11** (facturación automática de cobros recibidos; no debe facturar cobros ya vinculados, ADR 0035), rama nueva `tarea/T-PC3-11` desde `main`.
+- **T-PC3-11 a medias** en la rama `tarea/T-PC3-11`: F0–F2 hechas, plan aprobado en la 3.ª vuelta (2026-12-12). Retomar en F3 (pruebas rojas primero) leyendo `docs/tareas/T-PC3-11/ESTADO.md` y `02-plan.md` (secciones «Cambios de la Parada 1» y «Precisiones para F3»). Última cerrada: T-PC3-09.
 - Después siguen, en el orden del plan: T-PC3-11 (facturación automática de cobros recibidos; no debe facturar cobros ya vinculados) y T-PC3-10 (cerrada salvo [Persona]); luego el `cierre-etapa` de PC-3 con el tag `etapa-pc-3`. El `Límite` del archivo es T-PC3-10. **No empezar PC-4.**
 - Hay un `git stash` («T-PC3-07: edicion de 0025…») que se puede borrar.
 
