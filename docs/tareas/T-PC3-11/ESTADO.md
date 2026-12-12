@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F4 ronda 2 consolidada (0 bloqueantes; C3 a menor por el Dueño delegado); F5 en curso: make test (80 Go + 1977 Vitest) y make lint ok; make test-e2e entero corriendo (log /tmp/e2e-pc311.log); falta informe de revisor-pruebas (mutación /tmp/mut-pc3-11-r3) |
-| Próximo paso | F4: revisores (alcance, pruebas con mutación a mano —obligatorio—, fiscal, pagos, datos, dinero, seguridad, caja) en un solo mensaje; máx. 2 rondas. Luego F5 (make test, lint, make test-e2e entero), F6 (CHANGELOG, ayuda, ADR 0048 si falta) y F7 (Dueño delegado, merge). Escribir 04-revision.md |
+| Fase actual | cerrada |
+| Próximo paso | ninguno (mergeada a main) |
 | Plan aprobado | sí (Dueño delegado, vuelta 3) |
 | Commit base | 3665602 |
 | Etapa | PC-3 |
@@ -36,3 +36,4 @@
 | 2026-12-12 | Claude Code (autónomo) | F4 | Sesión nueva: el informe de pruebas de ronda 1 nunca llegó. Lanzados en paralelo: revisor-pruebas sobre toda la tarea (mutación en /tmp/mut-pc3-11-r2), ronda 2 (fiscal+pagos, caja, datos+seguridad) sobre `230db50..HEAD` y documentador (F6: ADR 0047/0048, CLAUDE.md, CHANGELOG, 03-implementacion, 06-cierre). Si se corta: relanzar los que falten. |
 | 2026-12-12 | Claude Code (autónomo) | F4 | Sesión nueva: 04-revision.md solo tenía la ronda 1. Relanzados en paralelo revisor-pruebas (toda la tarea, mutación en /tmp/mut-pc3-11-r3) y ronda 2 sobre `230db50..HEAD` (fiscal+pagos, caja, datos+seguridad+dinero). Al volver: consolidar en 04-revision.md y commitear enseguida. |
 | 2026-12-12 | Claude Code (autónomo) | F4–F5 | Ronda 2 consolidada en 04-revision.md (fiscal+pagos APROBADO; datos/seg/dinero y caja sin bloqueantes; C3 a menor por el Dueño delegado, en docs/ideas.md). ADR 0047/0048 corregidos (R2-1..3). make test y make lint verdes. e2e entero lanzado. Si se corta: relanzar revisor-pruebas y e2e; luego 05-verificacion.md y F7. |
+| 2026-12-12 | Claude Code (autónomo) | F5–F7 | Pruebas de mutantes vivos (T1–T5, T7, T8) agregadas; make test 80 Go + 1978 Vitest, make lint ok, e2e entero 212/214 con las 2 rojas resueltas. Cierre APROBADO por el Dueño delegado (comprobó go test y las 2 specs). Plan tildado, merge a main. |

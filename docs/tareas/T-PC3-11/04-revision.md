@@ -1,4 +1,4 @@
-# Revisión — T-PC3-11 (ronda 1 cerrada; ronda 2 en curso)
+# Revisión — T-PC3-11 (cerrada: ronda 1, ronda 2 y pruebas)
 
 ## revisor-caja (terminó; sin bloqueantes)
 - IMPORTANTE C1 `CuentasCobro.svelte`: cuenta con rubro y facturación apagada figura «Pausada» (`cobrosFacturacion.ts:126-130`); confirmar que el backend distingue pausada de apagada. Checkbox deshabilitado y sin forma de apagar o cambiar rubro sin reanudar.
