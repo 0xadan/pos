@@ -114,7 +114,7 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 - Nota: `Límite` del archivo es T-PC3-10 y manda sobre el T-PC3-11 del lanzador (paso 0.2). No correr e2e mientras haya servidores ajenos en 7171/7272.
 
 ## Iteración en curso
-- Ninguna a medias. Última cerrada: T-PC3-08 (2026-12-12, mergeada a `main`). Próxima: **T-PC3-09** (Tope anual, proyección y recategorización), rama nueva `tarea/T-PC3-09` desde `main`. Traé lo que le dejaron T-PC3-07 y T-PC3-04: restar las NC con CAE del acumulado por CUIT (`sin_nota_credito`); el tope anual con vigencia (RF-09 parcial de T-PC3-01); rubros: no se cargan, los CUIT se alternan solo por el tope.
+- **En curso: T-PC3-09** en la rama `tarea/T-PC3-09` (plan aprobado por el Dueño delegado en la 2.ª vuelta; F3 en marcha; ver `docs/tareas/T-PC3-09/ESTADO.md`). Retomarla con el flujo `retomar`, no crear otra rama. Última cerrada: T-PC3-08. Objetivo: Traé lo que le dejaron T-PC3-07 y T-PC3-04: restar las NC con CAE del acumulado por CUIT (`sin_nota_credito`); el tope anual con vigencia (RF-09 parcial de T-PC3-01); rubros: no se cargan, los CUIT se alternan solo por el tope.
 - Después siguen, en el orden del plan: T-PC3-11 (facturación automática de cobros recibidos; no debe facturar cobros ya vinculados) y T-PC3-10 (cerrada salvo [Persona]); luego el `cierre-etapa` de PC-3 con el tag `etapa-pc-3`. El `Límite` del archivo es T-PC3-10. **No empezar PC-4.**
 - Hay un `git stash` («T-PC3-07: edicion de 0025…») que se puede borrar.
 
