@@ -12,7 +12,7 @@
 //     textoRecordatorio, el facturado de cada CUIT y el botón «Entendido»
 //     (descarte por turno + vencimiento en localStorage); no modal.
 import { expect, test, type Page } from '@playwright/test'
-import { PIN_E2E, abrirEmparejada } from './ayudas'
+import { PIN_E2E, abrirEmparejada, asegurarTurnoAbierto } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -80,9 +80,10 @@ test('tope: cargar el tope de la categoría con PIN muestra el porcentaje y la a
 test('tope: al abrir la caja el 1/7 sale el recordatorio con el facturado y «Entendido» lo cierra', async ({ page }) => {
   await simular(page, resumen({ recordatorio: { vence: '2027-08-05' } }))
   await abrirEmparejada(page)
+  await asegurarTurnoAbierto(page)
   const aviso = page.getByRole('status', { name: 'Recategorización' })
   await expect(aviso).toContainText('Recategorización hasta el 5 de agosto')
-  await expect(aviso).toContainText(CUIT)
+  await expect(aviso).toContainText('Almacén con certificado por vencer')
   await expect(aviso).toContainText('6.000.000')
   // No bloquea: la caja sigue operable.
   await expect(page.getByRole('heading', { name: 'Caja', exact: true })).toBeVisible()
