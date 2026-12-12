@@ -70,6 +70,7 @@ type cuentaConsultaSalida struct {
 	CuentaNombre     string  `json:"cuenta_nombre"`
 	VerCobros        bool    `json:"ver_cobros"`
 	SonidoCobros     bool    `json:"sonido_cobros"`
+	RubroID          *int64  `json:"rubro_id"`
 	UltimaConsultaEn *string `json:"ultima_consulta_en"`
 	UltimoIntentoEn  string  `json:"ultimo_intento_en"`
 	EstadoConsulta   string  `json:"estado_consulta"`
@@ -125,11 +126,16 @@ func (m *manejador) listarCobrosRecibidos(w http.ResponseWriter, r *http.Request
 		if !e.UltimoIntentoEn.IsZero() {
 			ultimo = db.Fecha(e.UltimoIntentoEn)
 		}
+		var rubro *int64
+		if e.RubroID > 0 {
+			rubro = &e.RubroID
+		}
 		cuentasOut = append(cuentasOut, cuentaConsultaSalida{
 			CuentaCobroID:    e.CuentaCobroID,
 			CuentaNombre:     e.CuentaNombre,
 			VerCobros:        e.VerCobros,
 			SonidoCobros:     e.SonidoCobros,
+			RubroID:          rubro,
 			UltimaConsultaEn: ultima,
 			UltimoIntentoEn:  ultimo,
 			EstadoConsulta:   string(e.Estado),

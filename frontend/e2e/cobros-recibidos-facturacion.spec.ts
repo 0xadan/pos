@@ -106,10 +106,8 @@ test('cobrosFacturacion_CP48: activar con PIN, llega el cobro y sale la Factura 
     await f.getByLabel('Rubro de facturación').selectOption({ label: 'Almacén' })
     await f.getByRole('button', { name: 'Guardar facturación' }).click()
     await confirmarPin(page, '0000') // PIN equivocado: no activa (RN-21)
-    await page.keyboard.press('Escape')
     await expect(f.getByTestId('facturacion-estado')).toHaveText('Apagada')
-    await f.getByRole('button', { name: 'Guardar facturación' }).click()
-    await confirmarPin(page)
+    await confirmarPin(page) // el modal sigue abierto: se reintenta con el PIN bueno
     await expect(f.getByTestId('facturacion-estado')).toHaveText('Activa')
 
     await conectarTokenMP(page, id, `TEST-usuario-${uid}-recibidos-1`)

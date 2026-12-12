@@ -3,7 +3,7 @@
 | Campo | Valor |
 | :--- | :--- |
 | Fase actual | F2 cerrada — plan aprobado (vuelta 3). Sigue F3 |
-| Próximo paso | F3 implementación: dev-backend (03-pruebas.md) y dev-frontend (03-pruebas-frontend.md) en paralelo; luego F4 |
+| Próximo paso | F3 depuración e2e: la spec cobros-recibidos-facturacion falla (cobro $3.500 queda Recibido, no emite). Agente dev-backend depurando. Cuando pase: make test + lint, commit, F4 (revisores, revisor-pruebas obligatorio) |
 | Plan aprobado | sí (Dueño delegado, vuelta 3) |
 | Commit base | 3665602 |
 | Etapa | PC-3 |
@@ -28,3 +28,4 @@
 | 2026-12-12 | Claude Code (autónomo) | F3 | qa frontend terminó (cobrosFacturacion.test.ts, cobros-recibidos-facturacion.spec.ts, 03-pruebas-frontend.md; sin commit). Backend qa aún sin confirmar. |
 | 2026-12-12 | Claude Code (autónomo) | F3 | Pruebas rojas backend y frontend commiteadas. Lanzada la implementación. |
 | 2026-12-12 | Claude Code (autónomo) | F3 | dev-frontend terminó (Vitest 1969, svelte-check y eslint ok; sin commit ni e2e). dev-backend en curso. Supuesto: cuentas de GET /api/cobros-recibidos traen rubro_id; pausada = facturar_automatico y pausada true. |
+| 2026-12-12 | Claude Code (autónomo) | F3 | dev-backend terminó (go test ./... verde). e2e: arreglados rubro_id en cuentas de GET /api/cobros-recibidos, PIN erróneo en la spec y fecha del MP falso; sigue fallando el test 1 (no emite). Depuración delegada. |

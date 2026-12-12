@@ -204,7 +204,7 @@ func (*Repositorio) GuardarConsultaCobros(ctx context.Context, tx db.Ejecutor, c
 // ListarEstadosConsultaCobros devuelve los estados persistidos de consultas por cuenta.
 func (*Repositorio) ListarEstadosConsultaCobros(ctx context.Context, q db.Ejecutor) ([]dominio.EstadoConsultaCuenta, error) {
 	filas, err := q.QueryContext(ctx, `
-		SELECT cc.id, cc.nombre, cc.ver_cobros, cc.sonido_cobros,
+		SELECT cc.id, cc.nombre, cc.ver_cobros, cc.sonido_cobros, cc.rubro_id,
 		       crc.ultima_consulta_en, crc.ultimo_intento_en, crc.estado_consulta
 		FROM cobro_recibido_consulta crc
 		JOIN cuenta_cobro cc ON cc.id = crc.cuenta_cobro_id
@@ -219,14 +219,16 @@ func (*Repositorio) ListarEstadosConsultaCobros(ctx context.Context, q db.Ejecut
 		var (
 			e           dominio.EstadoConsultaCuenta
 			ver, sonido int
+			rubro       sql.NullInt64
 			ultima      sql.NullString
 			ultimo, est string
 		)
-		if err := filas.Scan(&e.CuentaCobroID, &e.CuentaNombre, &ver, &sonido, &ultima, &ultimo, &est); err != nil {
+		if err := filas.Scan(&e.CuentaCobroID, &e.CuentaNombre, &ver, &sonido, &rubro, &ultima, &ultimo, &est); err != nil {
 			return nil, fmt.Errorf("leer estado de consulta de cobros: %w", err)
 		}
 		e.VerCobros = ver == 1
 		e.SonidoCobros = sonido == 1
+		e.RubroID = rubro.Int64
 		e.Estado = dominio.EstadoConsultaCobros(est)
 		if ultima.Valid {
 			t, err := db.LeerFecha(ultima.String)

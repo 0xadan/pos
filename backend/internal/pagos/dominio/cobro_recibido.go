@@ -128,6 +128,7 @@ type EstadoConsultaCuenta struct {
 	CuentaNombre     string
 	VerCobros        bool
 	SonidoCobros     bool
+	RubroID          int64 // 0 = sin rubro (RF-81)
 	UltimaConsultaEn *time.Time
 	UltimoIntentoEn  time.Time
 	Estado           EstadoConsultaCobros
