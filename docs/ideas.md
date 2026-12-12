@@ -22,6 +22,8 @@ El alcance está congelado desde el 2026-12-11 (decisión del Dueño): hasta que
 | 2026-12-12 | Reembolso del pago digital por la API de Mercado Pago al devolver (hoy la devolución de transferencia, QR o tarjeta solo registra el `PAGO` negativo) | T-PC3-07 (decisión 4 del Dueño delegado) | ADR 0044, punto 8 |
 | 2026-12-12 | «Devolver igual con PIN y sin NC» cuando falta el punto de venta del CUIT (hoy la devolución se bloquea con `falta_punto_venta`) | T-PC3-07 (decisión 18) | ADR 0044, punto 9; avisar en T-PC3-10 |
 | 2026-12-12 | NC suelta (sin devolución) para facturas que quedaron sin nota de crédito, por ejemplo un fiado devuelto cuyo cargo se facturó por `Alt+W` | T-PC3-07 (decisión 11) | ADR 0044, punto 15; se apoya en T-PC3-11 |
+| 2026-12-12 | Columna de entorno (`homologacion` o `produccion`) en `comprobante_fiscal`, o guarda de arranque que compare la base con `POS_ARCA=produccion`; hoy la base limpia se chequea a mano | T-PC3-10 | ADR 0049, riesgo de la base compartida; pide migración, no se hace (alcance congelado). Ver `docs/runbooks/produccion-arca.md`, paso 1 |
+| 2026-12-12 | `redactarSecretos` del subcomando `homologacion`: aceptar `"token":"…"` con comillas y XML escapado, y filtrar también stdout | T-PC3-10 (ronda 2, seguridad) | Defensa en profundidad; hoy los valores reales los tapa la regla de blobs largos |
 
 ## Requisito para T-PC3-11 (anotado en T-PC3-04)
 - Un cobro de `Alt+W` registrado en Manual (Transferencia/QR/Tarjeta) ya genera su Factura C en T-PC3-04. Si ese mismo ingreso aparece luego en Cobros recibidos (cuenta con `ver_cobros`), T-PC3-11 **debe** vincularlo al pago y no facturarlo de nuevo (RN-23, RN-04). Sin esa defensa hay doble factura.

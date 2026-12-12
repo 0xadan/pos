@@ -110,7 +110,7 @@ const (
 )
 
 // txtUso es la ayuda de los subcomandos.
-const txtUso = "Uso: pos-server [version | dueno-pin | crear-backup | restaurar-backup [--volver-atras] <archivo> | actualizar-guardia ... | llm-clave [borrar] | prueba-impresora [cajon]]"
+const txtUso = "Uso: pos-server [version | dueno-pin | crear-backup | restaurar-backup [--volver-atras] <archivo> | actualizar-guardia ... | llm-clave [borrar] | prueba-impresora [cajon] | homologacion --dir D --cert C --clave K --cuit N --pv P ...]"
 
 func main() {
 	ctx, parar := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -132,6 +132,10 @@ func main() {
 		err = runLLMClave(ctx, os.Getenv, nuevoLectorTerminal(os.Stdin, os.Stderr), os.Args[2:], os.Stdout, os.Stderr)
 	case len(os.Args) >= 2 && os.Args[1] == subcomandoPruebaImpresora:
 		err = runPruebaImpresora(ctx, os.Getenv, nuevoLectorTerminal(os.Stdin, os.Stderr), os.Args[2:], os.Stdout, os.Stderr)
+	case len(os.Args) >= 2 && os.Args[1] == subcomandoHomologacion:
+		// Único lugar que arma los clientes reales de homologación para el subcomando (ADR 0049).
+		err = runHomologacion(ctx, os.Args[2:], os.Getenv, os.Stdout, os.Stderr,
+			puertosARCA(arcaHomologacion))
 	default:
 		if extra, ok := subcomandoExtra(os.Args[1:]); ok { // solo con -tags e2e
 			err = extra(ctx, os.Getenv, os.Stdout, os.Stderr)
@@ -144,6 +148,13 @@ func main() {
 	if err != nil {
 		os.Exit(1)
 	}
+}
+
+// puertosARCA arma los puertos de ARCA según el modo: único lugar que llama a wsaaDe y wsfeDe (el servidor y el
+// subcomando homologacion, ADR 0049; homologacion.go no importa los clientes reales).
+func puertosARCA(modo string) puertosHomologacion {
+	u1, u2 := urlsARCA(modo)
+	return puertosHomologacion{wsaa: wsaaDe(modo), wsfe: wsfeDe(modo), urlWSAA: u1, urlWSFE: u2}
 }
 
 // run arranca el servidor y bloquea hasta que ctx se cancela (apagado ordenado).
@@ -322,13 +333,15 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 
 	// Fiscal (T-PC3-01): datos fiscales, certificados y TA de WSAA según POS_ARCA.
 	repoFiscal := fiscalsqlite.NuevoRepositorio(base, cifradorPagos)
-	taFiscal := fiscalservicio.NuevoProveedorTA(base, repoFiscal, wsaaDe(modoARCA), reloj.Sistema{}, modoARCA)
+	puertosFiscales := puertosARCA(modoARCA)
+	taFiscal := fiscalservicio.NuevoProveedorTA(base, repoFiscal, puertosFiscales.wsaa, reloj.Sistema{}, modoARCA)
 	svcFiscal := fiscalservicio.Nuevo(base, repoFiscal, fiscalusuarios.Nuevo(ini.usuarios), reloj.Sistema{}, ini.auditoria).ConTA(taFiscal)
 	// Un único cliente WSFE para la emisión (T-PC3-03) y el refresco diario de condiciones IVA (T-PC3-05, dec. 8).
-	clienteWSFE := fiscalservicio.NuevoClienteWSFE(base, repoFiscal, taFiscal, wsfeDe(modoARCA))
+	clienteWSFE := fiscalservicio.NuevoClienteWSFE(base, repoFiscal, taFiscal, puertosFiscales.wsfe)
 	condicionesIVA := fiscalservicio.NuevasCondiciones(base, clienteWSFE, reloj.Sistema{})
 	svcFiscal.ConCondiciones(condicionesIVA)
-	logger.Info("ARCA", "modo", modoARCA)
+	urlWSAA, urlWSFE := urlsARCA(modoARCA)
+	logger.Info("ARCA", "modo", modoARCA, "wsaa", urlWSAA, "wsfe", urlWSFE)
 
 	// Caja / POS (T-PC1-10, T-PC1-15, T-PC1-16, T-PC1-23): ticket en curso, escaneo,
 	// agrupación, alta rápida, cliente asignado al ticket y cobro en efectivo/digital/fiado.
