@@ -7,6 +7,7 @@
   import { onMount } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
+  import { crearClienteComprobantes, type ComprobanteVenta } from '../lib/comprobantesApi'
   import {
     crearClienteDevoluciones,
     textoEstadoVenta,
@@ -25,6 +26,7 @@
   import { api } from '../stores/sesion.svelte'
   import { esDeRafaga } from '../teclado/lectorDom'
   import { idDeEvento } from '../teclado/mapa'
+  import ComprobantesVenta from './ComprobantesVenta.svelte'
   import FiltroPeriodo from './FiltroPeriodo.svelte'
 
   let {
@@ -40,6 +42,7 @@
   } = $props()
 
   const devolucionesApi = crearClienteDevoluciones(api)
+  const comprobantesApi = crearClienteComprobantes(api)
   const TOPE = 200
   const audio = crearAudioWeb()
 
@@ -65,6 +68,9 @@
   let ventas = $state<VentaResumen[]>([])
   let ventaSeleccionadaId = $state<number | null>(null)
   let detalle = $state<DetalleVenta | null>(null)
+  let comprobantes = $state<ComprobanteVenta[]>([])
+  let telefono = $state('')
+  let pidiendoFactura = $state(false)
 
   let cargandoLista = $state(true)
   let cargandoDetalle = $state(false)
@@ -95,6 +101,7 @@
     tramosTexto: Record<string, string>
     motivo: string
     pin: string
+    telefono: string
     error: string | null
   }
 
@@ -109,6 +116,7 @@
       tramosTexto: { ...tramosTexto },
       motivo,
       pin,
+      telefono,
       error,
     }
   }
@@ -119,6 +127,7 @@
     tramosTexto = { ...s.tramosTexto }
     motivo = s.motivo
     pin = s.pin
+    telefono = s.telefono
     error = s.error
     enRafaga = false
     previoALaRafaga = null
@@ -253,6 +262,44 @@
     pin = ''
   }
 
+  async function cargarComprobantes(ventaId: number): Promise<void> {
+    try {
+      comprobantes = await comprobantesApi.listar(ventaId)
+    } catch {
+      comprobantes = []
+    }
+  }
+
+  // Imprimir y "No la quiere" son acciones explícitas del cajero (RF-55, ADR 0028).
+  async function imprimirFactura(cid: number): Promise<void> {
+    if (!detalle || pidiendoFactura || enviando) return
+    pidiendoFactura = true
+    error = null
+    mensajeExito = null
+    try {
+      const r = await comprobantesApi.imprimir(detalle.venta.id, cid)
+      mensajeExito = `Factura del ticket Nº ${r.numeroTicket} enviada a imprimir.`
+      setTimeout(() => detalle && void cargarComprobantes(detalle.venta.id), 1500)
+    } catch (e) {
+      audio.error()
+      error = mensajeError(e)
+    } finally {
+      pidiendoFactura = false
+    }
+  }
+
+  async function registrarEntrega(cid: number, entrega: 'DIGITAL' | 'RECHAZADO'): Promise<void> {
+    if (!detalle) return
+    error = null
+    try {
+      await comprobantesApi.registrarEntrega(cid, entrega)
+      await cargarComprobantes(detalle.venta.id)
+    } catch (e) {
+      audio.error()
+      error = mensajeError(e)
+    }
+  }
+
   async function seleccionarVenta(id: number): Promise<void> {
     if (enviando) return
     ventaSeleccionadaId = id
@@ -263,6 +310,8 @@
       const det = await devolucionesApi.detalleVenta(id)
       detalle = det
       reiniciarFormularioDevolucion(det)
+      telefono = det.venta.cliente?.telefono ?? ''
+      await cargarComprobantes(id)
     } catch (e) {
       audio.error()
       error = mensajeError(e)
@@ -576,6 +625,35 @@
                 </dd>
               </div>
             </dl>
+
+            {#if comprobantes.length > 0}
+              <div class="space-y-2">
+                <div class="max-w-xs">
+                  <label class="block text-sm font-medium text-slate-700" for="factura-telefono">Teléfono</label>
+                  <input
+                    id="factura-telefono"
+                    value={telefono}
+                    oninput={(ev) => {
+                      const v = (ev.currentTarget as HTMLInputElement).value
+                      if (restaurarSiRafaga(ev, (s) => v === s.telefono)) return
+                      telefono = v
+                    }}
+                    class="mt-1 w-full rounded-lg border border-slate-400 px-3 py-2 text-base"
+                    type="tel"
+                    maxlength="30"
+                    autocomplete="off"
+                  />
+                </div>
+                <ComprobantesVenta
+                  {comprobantes}
+                  telefono={telefono}
+                  ocupado={pidiendoFactura || enviando}
+                  alImprimir={(cid) => void imprimirFactura(cid)}
+                  alWhatsApp={(cid) => void registrarEntrega(cid, 'DIGITAL')}
+                  alRechazar={(cid) => void registrarEntrega(cid, 'RECHAZADO')}
+                />
+              </div>
+            {/if}
 
             {#if detalle.devoluciones.length > 0}
               <div class="rounded-lg border border-slate-200 p-3">

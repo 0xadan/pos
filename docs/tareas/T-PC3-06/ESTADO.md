@@ -1,9 +1,9 @@
 # ESTADO — T-PC3-06 Factura impresa y entrega digital
 
-- Fase: F2 hecha — plan APROBADO con enmiendas (ver final de 02-plan.md; Dueño delegado + abogado del diablo). Sigue F3: qa-pruebas (pruebas primero que fallan) → dev-backend → dev-frontend → F4 revisores (riesgo alto: fiscal, datos, pagos, caja, dinero, seguridad, pruebas, alcance) → F5 → F6 → F7.
+- Fase: F3 hecha (pruebas 5e340bf, backend dfe510b, frontend); sigue F4 (8 revisores) → F5 → F6 → F7.
 - Rama: tarea/T-PC3-06 (base: 023d059)
 - Riesgo: alto (fiscal, outbox, estados) — confirmar al terminar F2
-- Próximo paso: F3 — qa-pruebas escribe las pruebas que fallan (plan de pruebas de 02-plan.md + enmiendas 1–8), luego dev-backend, dev-frontend, F4 revisores (alcance, fiscal, datos, pagos, caja, dinero, seguridad, pruebas), F5, F6, F7. Las 2 preguntas bloqueantes del análisis ya están resueltas (decisiones 1 y 2).
+- Próximo paso: F4 — revisores alcance, fiscal, datos, pagos, caja, dinero, seguridad, pruebas sobre el diff vs 023d059; consolidar en 04-revision.md; corregir BLOQUEANTE/IMPORTANTE (máx. 2 rondas). Luego F5, F6 (ADR 0043, CHANGELOG, CLAUDE.md Hardware, notas AUTONOMO), F7.
 - Preguntas abiertas: ninguna bloqueante (las 7 no bloqueantes quedaron resueltas por las enmiendas de la Parada 1).
 - Decisiones tomadas en la tarea (Dueño delegado, 2026-12-11, consulta "elegir"):
   1. `wa.me` lleva el enlace del QR de ARCA + datos en el texto (tipo, PV-número, fecha, monto, CAE, vto). Nunca se envía solo (S9).
@@ -21,3 +21,6 @@
 
 ## Bitácora
 - 2026-12-11 — Claude Code / orquestador — retomada en F3 (árbol coincide con el estado; la propuesta 0031 aprobada se commiteó aparte).
+
+- 2026-12-11 — Decisión del Dueño (presente): FECAESolicitar con plazo de 8 s (wsfe.PlazoSolicitarCAE) por debajo de EsperaCAE 10 s, porque ARCA e impresión comparten worker; vencido = incierto + FECompConsultar. Anotar en ADR 0043 y "Para revisar" (renovación de TA en WSAA aún puede pasar de 10 s).
+- 2026-12-11 — F3 completa: make test, lint y test-e2e (197) en verde según dev-frontend.
