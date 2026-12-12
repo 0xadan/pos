@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F6 — documentador lanzado (ADR 0041, propuesta 0030, CLAUDE.md Red, CHANGELOG, 06-cierre.md); F5 en verde |
-| Próximo paso | F6: comprobar que existan ADR 0041, propuesta 0030, entrada CHANGELOG y 06-cierre.md (si faltan, relanzar documentador). Luego F7 con Dueño delegado: consulta de cierre, tildar plan, commit, merge --no-ff a main, bitácora. (Histórico: F6 (ADR 0041 con M1/M2/F3, propuesta 0030, CLAUDE.md Red, CHANGELOG, 06-cierre.md) y F7 con Dueño delegado. (Histórico: Ronda 1 completa (8/8) en 04-revision.md: corregir en el orden de su "Resumen de la ronda 1" (flujo dev-backend/dev-frontend + qa-pruebas), luego ronda 2; consolidar hallazgos en 04-revision.md, corregir BLOQUEANTE/IMPORTANTE (máx. 2 rondas). Después F4 original: revisores alcance, fiscal, datos, pagos, caja, dinero, pruebas (riesgo alto), seguridad; luego F5 verificación (make test, lint, test-e2e), F6 docs (ADR 0041, propuesta 0030, CLAUDE.md Red, CHANGELOG), F7 cierre con Dueño delegado |
+| Fase actual | cerrada (F7, Dueño delegado APROBADO; mergeada a main el 2026-12-11) |
+| Próximo paso | ninguno; siguió T-PC3-12 |
 | Plan aprobado | sí (Dueño delegado, 3.ª consulta; abogado: menores incorporados) |
 | Commit base | 8afc8a706e6cb0323f583d104187e53075a63f5a |
 | Etapa | PC-3 |

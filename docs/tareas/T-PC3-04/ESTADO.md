@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F5 lanzada (verificador en curso; escribe 05-verificacion.md). Si no existe al retomar, relanzarlo |
-| Próximo paso | Corregir los pendientes de `04-revision.md` (filas 1–5, 9, 10 y 12 con código/pruebas; 6–8 y 11 son ADR/ideas en F6). Decidir con el Dueño delegado la fila 1 (resolver CUIT en `confirmarIntegrado`) y la 6. Ronda 2 de revisores (alcance, fiscal, pagos, pruebas, caja), correr `make test-e2e` entero (resultado de la ronda 1 en `/tmp/e2e-pc3-04.log`: falló solo `caja-modos.spec.ts:403`, ya corregido en el spec; mirar si hubo más), F5, F6 (ADR 0040, propuesta 0029, CHANGELOG, CLAUDE.md, encabezado de 02-plan.md), F7 |
+| Fase actual | cerrada (F7, Dueño delegado APROBADO; mergeada a main el 2026-12-11) |
+| Próximo paso | ninguno; siguió T-PC3-05 |
 | Plan aprobado | sí (Dueño delegado, 2.ª consulta, 2026-12-11) |
 | Commit base | eb173e746bf5c29207b7c8d867e92b5189ea0435 |
 | Etapa | PC-3 |
