@@ -94,16 +94,38 @@ func (p PoliticaDigitales) receptor() Receptor {
 // receptorVenta elige el receptor de un comprobante: sin tope en el evento (viejo) siempre 99/"0"/5; con tope, el de
 // la venta si hay; sin receptor y monto igual o superior al tope no se crea (ok=false, RN-09).
 func (pd PoliticaDigitales) receptorVenta(v VentaAFacturar, monto dinero.Centavos) (Receptor, bool) {
-	if v.TopeCentavos == nil {
-		return pd.receptor(), true
-	}
-	if v.Receptor != nil {
-		return *v.Receptor, true
-	}
-	if ExigeIdentificacion(monto, dinero.Centavos(*v.TopeCentavos)) {
+	if sinReceptorSobreTope(v, monto) {
 		return Receptor{}, false
 	}
+	if v.TopeCentavos != nil && v.Receptor != nil {
+		return *v.Receptor, true
+	}
 	return pd.receptor(), true
+}
+
+// sinReceptorSobreTope: hay tope, no hay receptor y el monto lo alcanza (RN-09): el comprobante no se crea.
+func sinReceptorSobreTope(v VentaAFacturar, monto dinero.Centavos) bool {
+	return v.TopeCentavos != nil && v.Receptor == nil && ExigeIdentificacion(monto, dinero.Centavos(*v.TopeCentavos))
+}
+
+// Omitidos devuelve los pagos (0 = la C de efectivo y fiado) que Decidir no crea por falta de receptor sobre el tope.
+func Omitidos(v VentaAFacturar) []int64 {
+	var out []int64
+	var sinPago dinero.Centavos
+	for _, p := range v.Pagos {
+		switch {
+		case esDigital(p.Medio):
+			if !p.CobroRecibidoFacturado && p.MontoCentavos > 0 && sinReceptorSobreTope(v, p.MontoCentavos) {
+				out = append(out, p.ID)
+			}
+		case p.Medio == "EFECTIVO" || p.Medio == "FIADO":
+			sinPago += p.MontoCentavos
+		}
+	}
+	if v.FacturarManual && sinPago > 0 && sinReceptorSobreTope(v, sinPago) {
+		out = append(out, 0)
+	}
+	return out
 }
 
 func esDigital(medio string) bool {
