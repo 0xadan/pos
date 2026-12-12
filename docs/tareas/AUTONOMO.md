@@ -139,7 +139,16 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
   (Detalle del paso 6: `make test-e2e` completo en segundo plano, sin servidores en 7171/7272): `revisor-rendimiento` (sin otra carga; medir también `pagosPendientes`/`cobrosSinVinculo` en HDD), `make test-e2e`, `CIERRE-PC-2.md`, consulta al Dueño delegado y tag `etapa-pc-2`.
 - Nota: `Límite` del archivo es T-PC3-10 y manda sobre el T-PC3-11 del lanzador (paso 0.2). No correr e2e mientras haya servidores ajenos en 7171/7272.
 
-## Iteración en curso
+## Iteración en curso: cierre-etapa PC-3 (2026-12-12)
+- Base de la auditoría: tag `etapa-pc-2` (`ea07a31`) → `main` (`ff52d3b`). Estado: 11/12 tildadas; T-PC3-10 `cerrada salvo [Persona]`. Trazabilidad PC-3: 35/35.
+- Pasos: (1) `make test` + `make lint` en `main`; (2) `auditor-etapa` → `AUDITORIA-PC-3.md` y `cajero-simulado` → `CAJERO-PC-3.md`, en paralelo; (3) `make test-e2e` completo; (4) `revisor-rendimiento` sin otra carga → `RENDIMIENTO-PC-3.md`; (5) correcciones `BLOQUEANTE`/`IMPORTANTE`, una por iteración (`corregir/pc-3-<n>`); (6) `CIERRE-PC-3.md`, Dueño delegado, tag `etapa-pc-3`, `Estado` = `TERMINADO`.
+- Avance:
+  1. HECHO: `make test` 81 paquetes Go + 1978 Vitest; `make lint` ok (en `main` `ff52d3b`).
+  2b. HECHO cajero: `CAJERO-PC-3.md` (sin commitear) — 0 bloqueantes, 2 IMPORTANTES: (C1) marcar `C` con cliente asignado le saca el cliente (`PUT /api/caja/ticket/factura` devuelve `venta.cliente = null`) y el Fiado dice «Sin cliente asignado»; (C2) ADR 0028: sin botón para `Alt+T` ni `Alt+W` en la caja.
+  2. EN CURSO: `auditor-etapa` y `cajero-simulado` lanzados (escriben `AUDITORIA-PC-3.md` y `CAJERO-PC-3.md`, sin commitear). Si la sesión se cortó y los archivos no están o están incompletos, relanzarlos.
+  3. HECHO: `make test-e2e` 214/214 (88+59+67, 373 s en 3 partes), con la auditoría corriendo en paralelo.
+
+## Iteración anterior
 - Última cerrada: **T-PC3-10** (`cerrada salvo [Persona]`, mergeada a `main`). **Próxima iteración: `cierre-etapa` de PC-3** (todas las tareas de PC-3 tildadas o `cerrada salvo [Persona]`, sin tag `etapa-pc-3`), con sus correcciones de una por iteración y el tag. Después, `Estado` = `TERMINADO`. No empezar PC-4.
 - Hay un `git stash` («T-PC3-07: edicion de 0025…») que se puede borrar. Los worktrees de mutación `/tmp/mut-pc3-10-*` y `/tmp/mut-pc311` ya se quitaron con `git worktree remove`.
 
