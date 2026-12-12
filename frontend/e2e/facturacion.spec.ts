@@ -22,6 +22,8 @@ import {
   contarTonosError,
   escanearConLector,
   limpiarTicketSiExiste,
+  prepararCuitFacturable,
+  teclearHumano,
 } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
@@ -215,4 +217,43 @@ test('facturación: con 2 CUIT aptos el selector aparece enfocado y pide elegir 
   await expect(selector).toBeVisible()
   await expect(selector).toBeFocused()
   await expect(selector.locator('option')).toHaveCount(3)
+})
+
+// RN-04 CP-07 @PC-3 corrección C1 de PC-3: con un cliente asignado, marcar la factura (botón gráfico) no le saca el cliente
+// a la pantalla (PUT /api/caja/ticket/factura devolvía venta.cliente = null) y el cobro con Fiado sigue funcionando.
+test('facturación: C1 de PC-3 — marcar la factura con cliente asignado conserva el cliente y permite cobrar con Fiado', async ({ page }) => {
+  await prepararCuitFacturable(page)
+  const nombre = `Cliente C1 ${Date.now()}`
+  const alta = await page.request.post('/api/clientes', con({ nombre, limite_centavos: 5_000_000 }))
+  expect(alta.status(), await alta.text()).toBe(201)
+  await page.request.post('/api/caja/ticket/cliente', con({ cliente_id: null }))
+  await ticketDe(page, 300_000)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$3.000')
+
+  await page.waitForTimeout(MS_HUMANO * 3)
+  await page.keyboard.press('w')
+  const modalW = page.getByRole('dialog', { name: 'Asignar cliente' })
+  await teclearHumano(modalW.getByLabel('Buscar cliente'), nombre)
+  await expect(modalW.getByTestId('cliente-opcion').first()).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(modalW).toHaveCount(0)
+  const panel = page.getByText(nombre).first()
+  await expect(panel).toBeVisible()
+
+  await page.getByTestId('boton-factura').click()
+  await expect(page.getByTestId('ticket-factura-marca')).toHaveText(/Factura/)
+  await expect(page.getByText(nombre).first()).toBeVisible()
+  await expect(page.getByTestId('cliente-ticket')).toContainText(`Cliente: ${nombre}`)
+
+  await page.getByRole('button', { name: /^Cobrar/ }).click()
+  const modal = page.getByRole('dialog', { name: 'Cobrar venta' })
+  await expect(modal).toBeVisible()
+  await page.waitForTimeout(MS_HUMANO)
+  await page.keyboard.press('5')
+  await expect(modal.getByTestId('cobro-fiado')).toBeVisible()
+  await expect(modal.getByText(/Sin cliente asignado|Asigná un cliente/)).toHaveCount(0)
+  await page.waitForTimeout(MS_HUMANO)
+  await page.keyboard.press('Enter')
+  await expect(modal).toHaveCount(0)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$0')
 })

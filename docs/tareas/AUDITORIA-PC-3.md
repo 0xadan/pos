@@ -101,7 +101,7 @@ Veredicto: APROBADO, con el cierre de PC-3 condicionado a 4 correcciones, una po
 
 | Orden | Hallazgo | Decisión | Estado |
 | :--- | :--- | :--- | :--- |
-| 1 | Cajero C1: `PUT /api/caja/ticket/factura` devuelve `venta.cliente = null` y traba el fiado con `C` (RN-04, CP-07, ADR 0040) | CORREGIR: prueba Go de la respuesta y e2e de fiado con `C` | pendiente |
+| 1 | Cajero C1: `PUT /api/caja/ticket/factura` devuelve `venta.cliente = null` y traba el fiado con `C` (RN-04, CP-07, ADR 0040) | CORREGIR: prueba Go de la respuesta y e2e de fiado con `C` | corregido (`corregir/pc-3-1`, `docs/tareas/FIX-20261212-c1-pc3/`) |
 | 2 | Cajero C2: sin botón visible para `Alt+T`, `Alt+W` ni para asignar cliente (`W`) sin cliente previo (ADR 0028) | CORREGIR: solo esas tres entradas visibles, sin rediseño ni los menores de 44 px | pendiente |
 | 3 | H3: RN-09 escrita cuatro veces | CORREGIR: inyectar `ExigeIdentificacion` en `pos` y `pagos` y crear `testdata/fiscal/rn09_tope.json` para Go y Vitest, sin cambiar el comportamiento | pendiente |
 | 4 | H2: estados del cobro recibido duplicados entre `pagos` y `fiscal` | CORREGIR, solo con pruebas: contrato de estados y tipos y vector `rn23_elegibilidad.json`. El puerto opcional va a `docs/ideas.md` | pendiente |
