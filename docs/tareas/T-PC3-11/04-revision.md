@@ -7,7 +7,7 @@
 - Menores C4–C10: «Pausar» envía el rubro del borrador sin guardar; `$effect` de `factDraft` pisa ediciones al cambiar `cuentas`; rubro dado de baja se ve como «Sin rubro»; `data-testid` por `includes('rubro')` frágil; «Facturar»/«No es venta» sin PIN (coherente con el plan); «Factura descartada: revisar a mano» en infinitivo; controles `size-5` algo chicos para táctil.
 
 ## Pendientes de la ronda 1
-pruebas, fiscal, pagos, dinero.
+pruebas, fiscal, pagos.
 
 ## revisor-alcance (terminó; sin bloqueantes; trazabilidad 6/6)
 - IMPORTANTE A1: faltan ADR 0047 y 0048, línea en CLAUDE.md y CHANGELOG (F6; el código ya los cita).
@@ -22,3 +22,8 @@ pruebas, fiscal, pagos, dinero.
 - IMPORTANTE S1 `pagos/servicio/facturacion_cobros.go:~218-224`: `COBRO_FACTURADO_MANUAL` se audita al encolar; si el worker omite (tope, rubro, cambio), el registro de solo agregado dice «facturado» sin factura. Marcar `pedido: true` en el detalle o auditar el resultado.
 - IMPORTANTE S2 `pagos/servicio/servicio.go:169`: el PIN incorrecto de `ConfigurarFacturacionCobros` se audita con `AccionConfiguracionCambiada` en vez de `AccionFacturacionCobrosCambiada` (patrón de toda la capa de pagos; puede quedar como menor).
 - Menores: S3 `actual.FacturarAutomatico` leído fuera de la tx; S4 «Volver a revisar» audita como `COBRO_NO_ES_VENTA` (confirmar); S5 tope desde `features` (ADR 0047); S6 falta prueba HTTP de que las rutas nuevas exigen sesión de dispositivo.
+
+## revisor-dinero (terminó; sin bloqueantes; `>=` del tope, NC e índices bien)
+- IMPORTANTE M1: los códigos de motivo no coinciden. Backend emite `tope`, `vencido`, `tipo`, `cuenta_apagada`, `antes_de_activar`, `vinculado` (`pagos/dominio/facturacion_cobro.go:24-31`); el frontend solo acepta `MONTO_DESDE_TOPE | MAS_DE_5_DIAS | RUBRO_NO_HABILITADO` (`cobrosFacturacion.ts:74-76`) y da `null` para el resto: un cobro a revisar por tope no explica nada en pantalla (RN-23). Ninguna prueba cruza ambos lados. Unificar y probar el contrato.
+- IMPORTANTE M2: `completarMotivos` (`pagos/servicio/cobros_recibidos.go:~640-653`) no emite motivo de rubro no habilitado (`ElegibleRN23` no evalúa rubro; el worker sí manda a ARevisar).
+- Menores: M3 «Facturar a mano» sobre el tope no avisa (el worker lo deja ARevisar sin error); M4 tope leído al arrancar (documentar en ADR 0047); M5 comentario: tope 0 en `publicarFacturacionNuevos` = «no mirar»; M6 NC por API sin monto = total.
