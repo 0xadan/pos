@@ -136,7 +136,7 @@ type calculoTope struct {
 
 // calcular arma el estado de cada CUIT activo y la sugerencia (solo CUIT aptos para facturar con certificado vigente).
 func (s *Servicio) calcular(ctx context.Context, q db.Ejecutor) (calculoTope, error) {
-	ahora := s.reloj.Ahora()
+	ahora := s.ahora()
 	desde, hasta := dominio.VentanaTope(ahora)
 	topes, err := s.repo.ListarTopes(ctx, q)
 	if err != nil {
@@ -239,7 +239,7 @@ func (s *Servicio) ResumenTopes(ctx context.Context) (ResumenTope, error) {
 		return ResumenTope{}, err
 	}
 	r := ResumenTope{Aclaracion: AclaracionTope, Desde: c.desde, Hasta: c.hasta, Cuits: c.cuits, CuitSugerido: c.sugerido}
-	if rec, ok := dominio.Recordatorio(s.reloj.Ahora()); ok {
+	if rec, ok := dominio.Recordatorio(s.ahora()); ok {
 		r.Recordatorio = &rec
 	}
 	return r, nil

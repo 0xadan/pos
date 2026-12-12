@@ -468,6 +468,16 @@ export type ResultadoDocumento =
   | { valido: true; docTipo: 80 | 86 | 96; docNro: string }
   | { valido: false; mensaje: string }
 
+/** CUIT sugerido solo si alguna cuenta suya es apta (cubre los rubros del ticket); si no se sabe, null. */
+export function cuitSugeridoPreseleccionable(
+  sugerido: string | null,
+  cuentas: readonly AptitudCuenta[],
+  facturables: ReadonlyArray<{ cuit: string }>,
+): string | null {
+  if (sugerido === null || !facturables.some((c) => c.cuit === sugerido)) return null
+  return cuentas.some((c) => c.cuit === sugerido && c.apta) ? sugerido : null
+}
+
 /** Primera cuenta apta de las ofrecidas (en su orden); null si ninguna. */
 export function cuentaPreseleccionada(
   ofrecidas: ReadonlyArray<{ id: number }>,

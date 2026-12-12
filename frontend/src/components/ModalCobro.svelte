@@ -33,6 +33,7 @@
     validarDocumento,
     type AptitudCobro,
     type ReceptorCobro,
+    cuitSugeridoPreseleccionable,
   } from '../lib/cobro'
   import type { CuitFacturable } from '../lib/ticket'
   import { avisoNivelCuit, claseNivelTope, type NivelTope } from '../lib/topeVista'
@@ -235,7 +236,7 @@
     const lista: Array<{ cuit: string; nivel: NivelTope; texto: string }> = []
     for (const cuit of cuits) {
       const n = aptitud.topesMonotributo.find((x) => x.cuit === cuit)
-      const texto = n === undefined ? null : avisoNivelCuit(cuit, n.nivel, n.porcentajePB)
+      const texto = n === undefined ? null : avisoNivelCuit(cuit, n.nivel, n.porcentajePB, cuitsFacturables.find((f) => f.cuit === cuit)?.razonSocial)
       if (n !== undefined && texto !== null) lista.push({ cuit, nivel: n.nivel, texto })
     }
     return lista
@@ -524,9 +525,9 @@
   function aplicarAptitud(a: AptitudCobro): void {
     aptitud = a
     // T-PC3-09: el selector de la C arranca en el CUIT sugerido (lo elegido a mano no se pisa).
-    if (cuitFacturaElegido === '' && a.cuitSugerido !== null && cuitsFacturables.some((c) => c.cuit === a.cuitSugerido)) {
-      cuitFacturaElegido = a.cuitSugerido
-    }
+    // Solo si ese CUIT cubre los rubros del ticket (alguna cuenta suya apta); si no se sabe, queda como antes.
+    const sug = cuitSugeridoPreseleccionable(a.cuitSugerido, a.cuentas, cuitsFacturables)
+    if (cuitFacturaElegido === '' && sug !== null) cuitFacturaElegido = sug
     // C4: lo que el cajero ya tipeó no se pisa con la precarga que llega tarde.
     if (a.receptorPrecargado !== null && docNro.trim() === '') {
       docTipo = a.receptorPrecargado.docTipo

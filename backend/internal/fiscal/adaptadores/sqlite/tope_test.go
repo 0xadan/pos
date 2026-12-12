@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"pos/backend/internal/fiscal/dominio"
 	"pos/backend/internal/fiscal/fiscaltest"
@@ -227,5 +228,32 @@ func TestTopes_InsertarListarActualizar(t *testing.T) {
 	leer()
 	if len(lista) != 3 || lista[0].TopeAnualCentavos != 1_600_000_000 || lista[0].VigenciaDesde != "2026-02-01" {
 		t.Errorf("lista tras editar = %+v", lista)
+	}
+}
+
+// RN-02: una pendiente sin número entra por created_at (UTC) llevado a Buenos Aires con UTC−3 fijo; a las 02:30Z todavía es
+// el día anterior. Probamos los dos bordes de la ventana (2025-12-11, 2026-12-11].
+func TestFacturadoPorCuit_PendienteSinNumeroBordeUTC(t *testing.T) {
+	casos := []struct {
+		creada string
+		entra  bool
+	}{
+		{"2025-12-12T02:30:00.000Z", false}, // BA 2025-12-11 23:30: es el día excluido
+		{"2025-12-12T03:00:00.000Z", true},  // BA 2025-12-12 00:00: primer día de la ventana
+		{"2026-12-12T02:30:00.000Z", true},  // BA 2026-12-11 23:30: último día de la ventana
+		{"2026-12-12T03:00:00.000Z", false}, // BA 2026-12-12: fuera
+	}
+	for _, c := range casos {
+		e := nuevoEntornoTope(t)
+		creada, err := time.Parse(time.RFC3339, c.creada)
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.Reloj.Avanzar(creada.Sub(e.Reloj.Ahora())) // created_at sale del reloj y no se puede editar
+		e.NuevoComprobante(fiscaltest.CuitA, fiscaltest.DatosComprobante{Monto: 70_000})
+		a := e.acumulado("2025-12-11", "2026-12-11")[fiscaltest.CuitA]
+		if c.entra && a.EnTramite != 70_000 || !c.entra && a.EnTramite != 0 {
+			t.Errorf("creada %s: en trámite %d; entra=%v", c.creada, a.EnTramite, c.entra)
+		}
 	}
 }

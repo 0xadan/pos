@@ -80,12 +80,13 @@ func nivelDe(a, tope dinero.Centavos) NivelTope {
 
 func esRoja(a, tope dinero.Centavos) bool { return porcentajeAlMenos(a, tope, 95) }
 
-// porcentajeAlMenos: a·100 ≥ tope·pct, sin desbordar (a ≥ tope·pct/100 en exacto).
+// porcentajeAlMenos dice si a ≥ tope·pct/100. Como a es entero, equivale a a ≥ ⌈tope·pct/100⌉, que se calcula con
+// MultiplicarDividirHaciaArriba, que multiplica sin perder precisión y con pct ≤ 100 el resultado siempre entra en int64.
+// Si de todos modos devolviera error, se responde true: el lado seguro es mostrar el nivel más alto antes que ocultar un aviso.
 func porcentajeAlMenos(a, tope dinero.Centavos, pct int64) bool {
-	// a·100 ≥ tope·pct  <=>  a ≥ ⌈tope·pct/100⌉
 	min, err := dinero.MultiplicarDividirHaciaArriba(int64(tope), pct, 100)
 	if err != nil {
-		return false
+		return true
 	}
 	return int64(a) >= min
 }
@@ -100,7 +101,7 @@ func ProyeccionTope(acumulado, tope dinero.Centavos, dias int) (Proyeccion, erro
 	case acumulado >= tope:
 		return Proyeccion{Tipo: ProyeccionSuperado}, nil
 	}
-	// A·30 puede desbordar en importes enormes: se divide en dos pasos exactos no es posible; se usa 128 bits.
+	// A·30 puede desbordar int64 con importes enormes: se detecta y se devuelve dinero.ErrDesborde (no se usa aritmética de 128 bits).
 	den := int64(acumulado) * 30
 	if den/30 != int64(acumulado) {
 		return Proyeccion{}, dinero.ErrDesborde

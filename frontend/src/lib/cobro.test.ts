@@ -100,6 +100,7 @@ import {
   type CuentaCobro,
   type MedioPago,
   type PagoParcialCobro,
+  cuitSugeridoPreseleccionable,
 } from './cobro'
 
 interface VectorBilletes {
@@ -815,5 +816,20 @@ describe('preseleccionarCuenta (CP-09, CP-28, RN-16)', () => {
     expect(preseleccionarCuenta([{ id: 1, integrada: false }, { id: 3, integrada: true }], apt, null, null)).toBe(3)
     expect(preseleccionarCuenta([{ id: 4, integrada: false }, { id: 2, integrada: false }], apt, null, null)).toBe(2)
     expect(preseleccionarCuenta([], apt, null, null)).toBeNull()
+  })
+})
+
+describe('cuitSugeridoPreseleccionable (T-PC3-09, RN-16, CP-28)', () => {
+  const fact = [{ cuit: 'A' }, { cuit: 'B' }]
+  it('sugerido con cuenta apta: se preselecciona', () => {
+    expect(cuitSugeridoPreseleccionable('A', [{ id: 1, apta: true, faltantes: [], cuit: 'A' }], fact)).toBe('A')
+  })
+  it('sugerido sin rubros del ticket (cuentas no aptas): no se preselecciona', () => {
+    expect(cuitSugeridoPreseleccionable('A', [{ id: 1, apta: false, faltantes: [3], cuit: 'A' }], fact)).toBeNull()
+  })
+  it('sin información de cuentas del CUIT o no facturable: no se preselecciona', () => {
+    expect(cuitSugeridoPreseleccionable('A', [], fact)).toBeNull()
+    expect(cuitSugeridoPreseleccionable('Z', [{ id: 1, apta: true, faltantes: [], cuit: 'Z' }], fact)).toBeNull()
+    expect(cuitSugeridoPreseleccionable(null, [], fact)).toBeNull()
   })
 })

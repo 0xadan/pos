@@ -116,7 +116,7 @@ func TestAptitudCobro_CuitSugerido(t *testing.T) { // CP-09
 		e.facturaB(v.ID, 375_000)
 		e.escanear(e.codigo("Yerba", 100_000), 1)
 
-		llamadas := e.wsfe.Llamadas()
+		llamadas, llamadasWSAA := e.wsfe.Llamadas(), e.wsaa.Llamadas()
 		a, err := e.pos.AptitudCobro(conCaja(t))
 		if err != nil {
 			t.Fatal(err)
@@ -147,6 +147,9 @@ func TestAptitudCobro_CuitSugerido(t *testing.T) { // CP-09
 		}
 		if n := e.wsfe.Llamadas(); n != llamadas {
 			t.Errorf("llamadas al WSFE falso = %d → %d; AptitudCobro nunca consulta ARCA", llamadas, n)
+		}
+		if n := e.wsaa.Llamadas(); n != llamadasWSAA {
+			t.Errorf("llamadas al WSAA falso = %d → %d; AptitudCobro nunca pide TA", llamadasWSAA, n)
 		}
 	})
 

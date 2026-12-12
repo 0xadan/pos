@@ -30,8 +30,9 @@ export function claseNivelTope(n: NivelTope): string {
 /** pb enteros (10000 = 100%), truncado a 2 decimales y sin ceros de más. */
 export function textoPorcentajePB(pb: number | null): string {
   if (pb === null) return '—'
-  const entero = Math.trunc(pb / 100)
-  const dec = pb % 100
+  const v = pb < 0 ? 0 : Math.trunc(pb)
+  const entero = (v - (v % 100)) / 100
+  const dec = v % 100
   if (dec === 0) return `${entero}%`
   const d = String(dec).padStart(2, '0').replace(/0$/, '')
   return `${entero},${d}%`
@@ -50,9 +51,12 @@ export function claveDescarteRecordatorio(turnoId: number, vence: string): strin
 }
 
 /** Aviso corto del cobro para un CUIT en alerta; null si no hace falta. */
-export function avisoNivelCuit(cuit: string, nivel: NivelTope, pb: number | null): string | null {
-  if (nivel === 'amarilla') return `El CUIT ${cuit} va por el ${textoPorcentajePB(pb)} del tope anual.`
-  if (nivel === 'roja') return `Ojo: el CUIT ${cuit} está cerca del tope anual (${textoPorcentajePB(pb)}).`
-  if (nivel === 'superado') return `El CUIT ${cuit} ya llegó al tope anual.`
+const cap = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
+
+export function avisoNivelCuit(cuit: string, nivel: NivelTope, pb: number | null, razonSocial?: string): string | null {
+  const quien = razonSocial !== undefined && razonSocial.trim() !== '' ? razonSocial.trim() : `el CUIT ${cuit}`
+  if (nivel === 'amarilla') return `${cap(quien)} va por el ${textoPorcentajePB(pb)} del tope anual.`
+  if (nivel === 'roja') return `Ojo: ${quien} está cerca del tope anual (${textoPorcentajePB(pb)}).`
+  if (nivel === 'superado') return `${cap(quien)} ya llegó al tope anual.`
   return null
 }

@@ -12,6 +12,8 @@ package migrations_test
 import (
 	"strings"
 	"testing"
+
+	fiscalsqlite "pos/backend/internal/fiscal/adaptadores/sqlite"
 )
 
 const altaTope = `INSERT INTO tope_monotributo (categoria, tope_anual_centavos, vigencia_desde, created_at, updated_at)
@@ -74,10 +76,7 @@ func TestMigracion0029_Unico(t *testing.T) {
 // RN-02: el acumulado por CUIT y ventana usa el índice parcial, sin recorrer la tabla de comprobantes.
 func TestMigracion0029_IndiceUsado(t *testing.T) {
 	b := abrir(t)
-	filas, err := b.Escritor().QueryContext(t.Context(), `EXPLAIN QUERY PLAN
-		SELECT cuit, SUM(monto_centavos) FROM comprobante_fiscal
-		WHERE tipo_cbte IN (11, 13) AND estado NOT IN ('RechazadaARCA', 'Descartado')
-		  AND cuit = ? AND fecha_cbte > ? AND fecha_cbte <= ? GROUP BY cuit`, "20123456786", "2025-12-11", "2026-12-11")
+	filas, err := b.Escritor().QueryContext(t.Context(), "EXPLAIN QUERY PLAN "+fiscalsqlite.ConsultaFacturadoPorCuit, "2025-12-11", "2026-12-11")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +94,14 @@ func TestMigracion0029_IndiceUsado(t *testing.T) {
 		t.Fatal(err)
 	}
 	todo := strings.Join(plan, " | ")
-	if !strings.Contains(todo, "comprobante_fiscal_tope") {
-		t.Errorf("el plan no usa comprobante_fiscal_tope: %s", todo)
+	if !strings.Contains(todo, "comprobante_fiscal_tope") || !strings.Contains(todo, "comprobante_fiscal_tope_sin_fecha") {
+		t.Errorf("el plan no usa los dos índices del acumulado: %s", todo)
+	}
+	for _, d := range plan {
+		// "SCAN c" recorre el resultado ya filtrado de la subconsulta; cualquier otro SCAN sin índice es la tabla entera.
+		if strings.HasPrefix(d, "SCAN ") && d != "SCAN c" && !strings.Contains(d, "USING") {
+			t.Errorf("el plan recorre una tabla entera: %s", todo)
+			break
+		}
 	}
 }

@@ -12,6 +12,7 @@ import { describe, expect, it } from 'vitest'
 import {
   claseNivelTope,
   claveDescarteRecordatorio,
+  avisoNivelCuit,
   textoPorcentajePB,
   textoProyeccion,
   textoRecordatorio,
@@ -56,6 +57,8 @@ describe('textoPorcentajePB (RN-02: pb enteros, truncado)', () => {
     [6050, '60,5%'],
     [10000, '100%'],
     [0, '0%'],
+    [-5, '0%'],
+    [-150, '0%'],
   ])('%i pb -> %s', (pb, esperado) => {
     expect(textoPorcentajePB(pb)).toBe(esperado)
   })
@@ -82,5 +85,20 @@ describe('claveDescarteRecordatorio (por turno + vencimiento)', () => {
     expect(claveDescarteRecordatorio(7, '2028-02-05')).not.toBe(k)
     expect(k).toContain('7')
     expect(k).toContain('2027-08-05')
+  })
+})
+
+describe('avisoNivelCuit (T-PC3-09, RF-11)', () => {
+  it.each([
+    ['amarilla', 8000, 'El CUIT 20111111112 va por el 80% del tope anual.'],
+    ['roja', 9550, 'Ojo: el CUIT 20111111112 está cerca del tope anual (95,5%).'],
+    ['superado', 10100, 'El CUIT 20111111112 ya llegó al tope anual.'],
+    ['normal', 1000, null],
+    ['sin_tope', null, null],
+  ] as const)('%s', (nivel, pb, esperado) => {
+    expect(avisoNivelCuit('20111111112', nivel, pb)).toBe(esperado)
+  })
+  it('con razón social la nombra en vez del CUIT', () => {
+    expect(avisoNivelCuit('20111111112', 'superado', 10100, 'Almacén Pérez')).toBe('Almacén Pérez ya llegó al tope anual.')
   })
 })
