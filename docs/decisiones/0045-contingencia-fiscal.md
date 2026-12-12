@@ -38,7 +38,7 @@ Hay que decidir cómo se destraba una serie sin inventar estados en 7.4, qué pu
 3. **«Trabado» y «omitido» derivados.**
    - *Trabado*: `PendienteCAE` sin evento `ComprobanteEmisionPedida` abierto.
    - *Omitido*: evento de facturación `PROCESADO` con `ultimo_error = 'omitido_receptor'`. Es persistente sin tabla nueva (cierre `omitido_receptor`). Un omitido no es falla: no bloquea la devolución ni el ticket (el ticket espera el CAE de los demás pagos).
-   - Índice parcial `outbox (evento, created_at) WHERE estado = 'PROCESADO' AND ultimo_error IS NOT NULL` (migración `0027_outbox_cierres.sql`) para que las series trabadas y los omitidos no recorran todo el outbox. Sin columnas nuevas. `0019`, `0025` y `0026` no se tocan.
+   - Índice parcial `outbox (evento, created_at) WHERE estado = 'PROCESADO' AND ultimo_error IS NOT NULL` (migración `0027_outbox_cierres.sql`) y otro, `comprobante_fiscal_abiertos (estado, id)` parcial sobre `PendienteCAE`/`RechazadaARCA` (migración `0028_comprobante_fiscal_abiertos.sql`) para que las series trabadas y los omitidos no recorran todo el outbox. Sin columnas nuevas. `0019`, `0025` y `0026` no se tocan.
 
 4. **Reenviar** (`POST …/reenviar`). Solo `RechazadaARCA`. El receptor se corrige (`doc_tipo`, `doc_nro`, `condicion_iva`), validado con `receptor.go` y la regla de condición IVA; el tope de RN-09 es el congelado en la venta (o el `tope_centavos` del evento en cobro de cuenta), y sin tope hallado se exige receptor identificado. Monto, CUIT, PV y tipo nunca cambian. El comprobante vuelve a `PendienteCAE` en la misma transacción que publica `ComprobanteEmisionPedida` (outbox, al menos una vez; `Emitir` no hace nada si no está `PendienteCAE`). La venta conserva su receptor original (registro).
    - **NC:** no se corrige el receptor (debe ser el de la factura, ADR 0044). Una NC `RechazadaARCA` solo se reenvía: **no se descarta** (`nc_no_se_descarta`). Si el PV del CUIT cambió (`pv_cambiado`, 409 «Cambió el punto de venta. Volvé a poner el N.º X y reenviá.»), la salida es restaurar el PV y reenviar; no hay otra.
@@ -74,12 +74,12 @@ Hay que decidir cómo se destraba una serie sin inventar estados en 7.4, qué pu
 
 ## Consecuencias
 - 7.4 no cambia. Se usan las transiciones existentes; el destrabe y el reenvío son acciones sobre transiciones que ya estaban.
-- Nuevos índices y migración `0027_outbox_cierres.sql` (solo índice, hacia adelante).
+- Nuevos índices y migraciones `0027_outbox_cierres.sql` y `0028_comprobante_fiscal_abiertos.sql` (solo índice, hacia adelante).
 - Cinco rutas HTTP bajo `/api/fiscal/` (contrato JSON en `http/contingencia_test.go`), tres acciones nuevas en RN-21 (propuesta 0033) con PIN y auditoría.
 - Cambios en `CLAUDE.md`: se agrega una línea en la sección ARCA con la referencia a este ADR. No se cambian versiones del stack.
 - El documento maestro no se edita: la propuesta 0033 pide sumar las tres acciones a RN-21 y aclarar 7.4.
 
 ## Cómo se revierte
-- Las migraciones son solo hacia adelante: la `0027` (índice) se queda. La vuelta atrás de una actualización restaura el backup previo (RF-74).
+- Las migraciones son solo hacia adelante: la `0027` y la `0028` (índices) se quedan. La vuelta atrás de una actualización restaura el backup previo (RF-74).
 - Para deshacer la lógica, revertir los commits de T-PC3-08 y no usar las acciones nuevas.
 - Las filas de auditoría ya escritas no se borran (son de solo agregado).
