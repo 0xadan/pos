@@ -23,7 +23,6 @@ export interface CobroRecibido {
   e2eFin: string | null
   comprobante?: ComprobanteCobro | null
   motivoARevisar?: MotivoARevisar | null
-  ncPendiente?: boolean
 }
 
 export interface EstadoCuentaCobros {
@@ -116,7 +115,6 @@ export function cobroRecibidoDeJSON(v: unknown): CobroRecibido {
     e2eFin: o.e2e_fin === undefined || o.e2e_fin === null || o.e2e_fin === '' ? null : texto(o.e2e_fin),
     ...(o.comprobante != null ? { comprobante: comprobanteCobroDeJSON(o.comprobante) } : {}),
     ...(motivoARevisarDeJSON(o.motivo_a_revisar) !== null ? { motivoARevisar: motivoARevisarDeJSON(o.motivo_a_revisar) } : {}),
-    ...(o.nc_pendiente === true ? { ncPendiente: true } : {}),
   }
 }
 

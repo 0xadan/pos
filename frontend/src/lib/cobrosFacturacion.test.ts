@@ -33,11 +33,12 @@ function cobro(p: Partial<CobroConFactura> = {}): CobroConFactura {
   return { id: 1, estado: 'Recibido', pagoId: null, comprobante: null, motivoARevisar: null, ...p }
 }
 const cuentaConRubro: Pick<CuentaFacturacion, 'rubroId'> = { rubroId: 3 }
+const TOPE = 1_000_000_000
 
 describe('accionesCobro: botones por estado, vínculo y comprobante (RF-81, RN-23.3)', () => {
   // CP-48: Recibido sin vínculo ni factura: se puede facturar a mano, marcar «No es venta»; sin NC.
   it('Recibido libre: facturar y No es venta', () => {
-    expect(accionesCobro(cobro(), cuentaConRubro)).toMatchObject({
+    expect(accionesCobro(cobro(), cuentaConRubro, TOPE)).toMatchObject({
       facturar: true, noEsVenta: true, volverARevisar: false, notaCredito: false,
     })
   })
@@ -49,25 +50,25 @@ describe('accionesCobro: botones por estado, vínculo y comprobante (RF-81, RN-2
     expect(a.noEsVenta).toBe(true)
   })
   it('ARevisar sin vínculo: facturar y No es venta', () => {
-    expect(accionesCobro(cobro({ estado: 'ARevisar', motivoARevisar: 'MONTO_DESDE_TOPE' }), cuentaConRubro)).toMatchObject({
+    expect(accionesCobro(cobro({ estado: 'ARevisar', motivoARevisar: 'tope' }), cuentaConRubro, TOPE)).toMatchObject({
       facturar: true, noEsVenta: true,
     })
   })
   // ADR 0035: un cobro vinculado a una venta no se factura a mano (CP-49).
   it('vinculado a una venta: no se factura ni se marca No es venta', () => {
-    expect(accionesCobro(cobro({ estado: 'ARevisar', pagoId: 9 }), cuentaConRubro)).toMatchObject({
+    expect(accionesCobro(cobro({ estado: 'ARevisar', pagoId: 9 }), cuentaConRubro, TOPE)).toMatchObject({
       facturar: false, noEsVenta: false, volverARevisar: false,
     })
   })
   // AFacturar es final (hueco 4): sin facturar, sin No es venta, sin volver.
   it('AFacturar con factura autorizada: solo nota de crédito', () => {
-    expect(accionesCobro(cobro({ estado: 'AFacturar', comprobante: comp() }), cuentaConRubro)).toMatchObject({
+    expect(accionesCobro(cobro({ estado: 'AFacturar', comprobante: comp() }), cuentaConRubro, TOPE)).toMatchObject({
       facturar: false, noEsVenta: false, volverARevisar: false, notaCredito: true,
     })
   })
   it('NC también para un cobro vinculado cuya factura es del cobro (hueco 10)', () => {
     expect(
-      accionesCobro(cobro({ estado: 'AFacturar', pagoId: 9, comprobante: comp({ cobroRecibidoId: 1 }) }), cuentaConRubro).notaCredito,
+      accionesCobro(cobro({ estado: 'AFacturar', pagoId: 9, comprobante: comp({ cobroRecibidoId: 1 }) }), cuentaConRubro, TOPE).notaCredito,
     ).toBe(true)
   })
   // 12′: si la factura es de la venta (sin cobro_recibido_id), la NC sale por la devolución.
@@ -81,31 +82,40 @@ describe('accionesCobro: botones por estado, vínculo y comprobante (RF-81, RN-2
   })
   it('NC con nota parcial previa sigue habilitada', () => {
     expect(
-      accionesCobro(cobro({ estado: 'AFacturar', comprobante: comp({ estado: 'ConNCParcial' }) }), cuentaConRubro).notaCredito,
+      accionesCobro(cobro({ estado: 'AFacturar', comprobante: comp({ estado: 'ConNCParcial' }) }), cuentaConRubro, TOPE).notaCredito,
     ).toBe(true)
   })
   // ADR 0044: factura en trámite o rechazada no admite NC.
   it.each(['PendienteCAE', 'RechazadaARCA', 'Descartado', 'AnuladaConNC'] as const)('comprobante %s: sin NC', (estado) => {
-    expect(accionesCobro(cobro({ estado: 'AFacturar', comprobante: comp({ estado }) }), cuentaConRubro).notaCredito).toBe(false)
+    expect(accionesCobro(cobro({ estado: 'AFacturar', comprobante: comp({ estado }) }), cuentaConRubro, TOPE).notaCredito).toBe(false)
   })
-  it('NC pendiente bloquea otra NC', () => {
-    const a = accionesCobro(cobro({ estado: 'AFacturar', comprobante: comp(), ncPendiente: true }), cuentaConRubro)
-    expect(a.notaCredito).toBe(false)
+  // RN-09 / F2: «Facturar» a mano se deshabilita desde el tope (>=) o sin tope conocido.
+  it('Facturar con tope: habilitado bajo el tope, no en el tope ni sobre él, ni sin tope conocido', () => {
+    const c = (m: number) => cobro({ montoCentavos: m })
+    expect(accionesCobro(c(TOPE - 1), cuentaConRubro, TOPE).facturar).toBe(true)
+    const igual = accionesCobro(c(TOPE), cuentaConRubro, TOPE)
+    expect(igual.facturar).toBe(false)
+    expect(igual.aviso).toMatch(/tope/i)
+    expect(accionesCobro(c(TOPE + 1), cuentaConRubro, TOPE).facturar).toBe(false)
+    const sinSaber = accionesCobro(c(100), cuentaConRubro, null)
+    expect(sinSaber.facturar).toBe(false)
+    expect(sinSaber.aviso).toMatch(/tope/i)
+    expect(accionesCobro(c(TOPE * 2), cuentaConRubro, 0).facturar).toBe(true)
   })
   // Descartado no se refactura (ADR 0045) y no hay estado nuevo.
   it('comprobante Descartado: no se factura de nuevo', () => {
     expect(
-      accionesCobro(cobro({ estado: 'AFacturar', comprobante: comp({ estado: 'Descartado' }) }), cuentaConRubro).facturar,
+      accionesCobro(cobro({ estado: 'AFacturar', comprobante: comp({ estado: 'Descartado' }) }), cuentaConRubro, TOPE).facturar,
     ).toBe(false)
   })
   it('NoEsVenta: solo Volver a revisar', () => {
-    expect(accionesCobro(cobro({ estado: 'NoEsVenta' }), cuentaConRubro)).toMatchObject({
+    expect(accionesCobro(cobro({ estado: 'NoEsVenta' }), cuentaConRubro, TOPE)).toMatchObject({
       facturar: false, noEsVenta: false, volverARevisar: true, notaCredito: false,
     })
   })
   // Hueco 11: la pausa no afecta a mano; la función ni recibe la pausa.
   it('Recibido en cuenta pausada sigue facturable a mano', () => {
-    expect(accionesCobro(cobro(), { rubroId: 3, pausada: true } as CuentaFacturacion).facturar).toBe(true)
+    expect(accionesCobro(cobro(), { rubroId: 3, pausada: true } as CuentaFacturacion, TOPE).facturar).toBe(true)
   })
 })
 
@@ -143,17 +153,28 @@ describe('etiquetas fiscales del cobro (RF-81)', () => {
 
 describe('motivo de «A revisar» (RN-23.4)', () => {
   it('parsea los motivos conocidos y descarta lo desconocido', () => {
-    expect(motivoARevisarDeJSON('MONTO_DESDE_TOPE')).toBe('MONTO_DESDE_TOPE')
-    expect(motivoARevisarDeJSON('MAS_DE_5_DIAS')).toBe('MAS_DE_5_DIAS')
-    expect(motivoARevisarDeJSON('RUBRO_NO_HABILITADO')).toBe('RUBRO_NO_HABILITADO')
+    // Códigos que emite el backend (pagos/dominio/facturacion_cobro.go) + rubro_no_habilitado.
+    for (const m of ['tope', 'vencido', 'tipo', 'cuenta_apagada', 'antes_de_activar', 'vinculado', 'rubro_no_habilitado']) {
+      expect(motivoARevisarDeJSON(m)).toBe(m)
+    }
+    expect(motivoARevisarDeJSON('MONTO_DESDE_TOPE')).toBeNull()
     expect(motivoARevisarDeJSON(null)).toBeNull()
     expect(motivoARevisarDeJSON('<script>')).toBeNull()
     expect(motivoARevisarDeJSON(42)).toBeNull()
   })
-  it('etiquetas en rioplatense', () => {
-    expect(etiquetaMotivoARevisar('MONTO_DESDE_TOPE')).toMatch(/tope/i)
-    expect(etiquetaMotivoARevisar('MAS_DE_5_DIAS')).toMatch(/5 días/)
-    expect(etiquetaMotivoARevisar('RUBRO_NO_HABILITADO')).toMatch(/rubro/i)
+  it.each([
+      ['tope', /tope/i],
+      ['vencido', /5 días/],
+      ['tipo', /transferencia/i],
+      ['cuenta_apagada', /apagada/i],
+      ['antes_de_activar', /antes de activar/i],
+      ['vinculado', /venta/i],
+      ['rubro_no_habilitado', /rubro/i],
+    ] as const)('texto de %s', (m, re) => {
+      expect(etiquetaMotivoARevisar(m)).toMatch(re)
+    })
+  it('un código desconocido tiene texto genérico', () => {
+    expect(etiquetaMotivoARevisar('algo_nuevo')).toBe('Hay que revisarlo a mano')
   })
 })
 
@@ -235,5 +256,15 @@ describe('cliente HTTP de facturación de cobros (RF-81, RN-21)', () => {
   it('la NC rechaza montos no enteros antes de enviar', async () => {
     const { cliente } = armar({})
     await expect(cliente.notaCredito(42, { montoCentavos: 10.5, pin: '1234' })).rejects.toThrow()
+  })
+})
+
+describe('leerTopeConsumidorFinal', () => {
+  const apiCon = (r: unknown, falla = false) => ({ pedir: vi.fn(async () => { if (falla) throw new Error('x'); return r }) }) as never
+  it('lee el tope de la sección flags; null si falta o falla', async () => {
+    const { leerTopeConsumidorFinal } = await import('./cobrosFacturacion')
+    expect(await leerTopeConsumidorFinal(apiCon({ flags: { valores: { arca_tope_consumidor_final_centavos: 1_000_000_000 } } }))).toBe(1_000_000_000)
+    expect(await leerTopeConsumidorFinal(apiCon({ flags: { valores: {} } }))).toBeNull()
+    expect(await leerTopeConsumidorFinal(apiCon(null, true))).toBeNull()
   })
 })

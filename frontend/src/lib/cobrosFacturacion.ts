@@ -4,7 +4,16 @@ import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
 import type { EstadoComprobante } from './comprobantesApi'
 
 export type EstadoCobro = 'Recibido' | 'ARevisar' | 'AFacturar' | 'NoEsVenta'
-export type MotivoARevisar = 'MONTO_DESDE_TOPE' | 'MAS_DE_5_DIAS' | 'RUBRO_NO_HABILITADO'
+export const MOTIVOS_A_REVISAR = [
+  'tope',
+  'vencido',
+  'tipo',
+  'cuenta_apagada',
+  'antes_de_activar',
+  'vinculado',
+  'rubro_no_habilitado',
+] as const
+export type MotivoARevisar = (typeof MOTIVOS_A_REVISAR)[number]
 
 export interface ComprobanteCobro {
   id: number
@@ -20,7 +29,7 @@ export interface CobroConFactura {
   pagoId: number | null
   comprobante: ComprobanteCobro | null
   motivoARevisar: MotivoARevisar | null
-  ncPendiente?: boolean
+  montoCentavos?: number
 }
 
 export interface CuentaFacturacion {
@@ -72,18 +81,22 @@ export function comprobanteCobroDeJSON(v: unknown): ComprobanteCobro | null {
 }
 
 export function motivoARevisarDeJSON(v: unknown): MotivoARevisar | null {
-  return v === 'MONTO_DESDE_TOPE' || v === 'MAS_DE_5_DIAS' || v === 'RUBRO_NO_HABILITADO' ? v : null
+  return MOTIVOS_A_REVISAR.find((m) => m === v) ?? null
 }
 
-export function etiquetaMotivoARevisar(m: MotivoARevisar): string {
-  switch (m) {
-    case 'MONTO_DESDE_TOPE':
-      return 'El monto llega al tope: se factura a mano'
-    case 'MAS_DE_5_DIAS':
-      return 'Pasaron más de 5 días desde el cobro'
-    case 'RUBRO_NO_HABILITADO':
-      return 'El rubro no está habilitado para este CUIT'
-  }
+const ETIQUETAS_MOTIVO: Record<MotivoARevisar, string> = {
+  tope: 'El monto llega al tope: se factura a mano',
+  vencido: 'Pasaron más de 5 días desde el cobro',
+  tipo: 'No es una transferencia: se revisa a mano',
+  cuenta_apagada: 'La facturación de la cuenta estaba apagada',
+  antes_de_activar: 'Llegó antes de activar la facturación',
+  vinculado: 'Está vinculado a una venta',
+  rubro_no_habilitado: 'El rubro no está habilitado para este CUIT',
+}
+
+// Un código que el frontend no conoce igual explica algo (RN-23).
+export function etiquetaMotivoARevisar(m: MotivoARevisar | string): string {
+  return (ETIQUETAS_MOTIVO as Record<string, string>)[m] ?? 'Hay que revisarlo a mano'
 }
 
 export function etiquetaFiscalCobro(cobro: CobroConFactura): string | null {
@@ -106,19 +119,28 @@ export function etiquetaFiscalCobro(cobro: CobroConFactura): string | null {
   }
 }
 
-export function accionesCobro(cobro: CobroConFactura, cuenta: Pick<CuentaFacturacion, 'rubroId'>): AccionesCobro {
+// Tope de RN-09 (centavos): null = no se conoce; 0 = sin tope.
+export function accionesCobro(
+  cobro: CobroConFactura,
+  cuenta: Pick<CuentaFacturacion, 'rubroId'>,
+  topeCentavos: number | null = null,
+): AccionesCobro {
   const libre = (cobro.estado === 'Recibido' || cobro.estado === 'ARevisar') && cobro.pagoId === null && cobro.comprobante === null
   const c = cobro.comprobante
   const autorizada = c !== null && (c.estado === 'FacturadaCAE' || c.estado === 'ConNCParcial')
   const delCobro = c !== null && c.cobroRecibidoId === cobro.id
   let aviso: string | null = null
   if (libre && cuenta.rubroId === null) aviso = 'Elegí el rubro de facturación de la cuenta en Configuración.'
+  const montoCobro = cobro.montoCentavos ?? 0
+  const sobreTope = topeCentavos !== null && topeCentavos > 0 && montoCobro >= topeCentavos
+  if (libre && cuenta.rubroId !== null && topeCentavos === null) aviso = 'No pude leer el tope de facturación: no se factura a mano por ahora.'
+  if (libre && cuenta.rubroId !== null && sobreTope) aviso = 'El monto llega al tope de consumidor final: no se factura desde acá.'
   if (autorizada && !delCobro) aviso = 'La factura es de la venta: la nota de crédito sale por la devolución.'
   return {
-    facturar: libre && cuenta.rubroId !== null,
+    facturar: libre && cuenta.rubroId !== null && topeCentavos !== null && !sobreTope,
     noEsVenta: libre,
     volverARevisar: cobro.estado === 'NoEsVenta',
-    notaCredito: autorizada && delCobro && cobro.ncPendiente !== true,
+    notaCredito: autorizada && delCobro,
     aviso,
   }
 }
@@ -132,6 +154,16 @@ export function estadoFacturacionCuenta(c: CuentaFacturacion): 'APAGADA' | 'ACTI
 export function accionesCuenta(c: CuentaFacturacion): { activar: boolean; pausar: boolean; reanudar: boolean } {
   const e = estadoFacturacionCuenta(c)
   return { activar: e === 'APAGADA', pausar: e === 'ACTIVA', reanudar: e === 'PAUSADA' }
+}
+
+export async function leerTopeConsumidorFinal(api: Api): Promise<number | null> {
+  try {
+    const r = await api.pedir<{ flags?: { valores?: Record<string, unknown> } }>('GET', '/api/configuracion')
+    const t = r?.flags?.valores?.arca_tope_consumidor_final_centavos
+    return typeof t === 'number' && Number.isSafeInteger(t) && t >= 0 ? t : null
+  } catch {
+    return null
+  }
 }
 
 export function crearClienteCobrosFacturacion(api: Api) {

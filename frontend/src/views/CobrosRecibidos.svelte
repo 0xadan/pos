@@ -11,6 +11,7 @@
     crearClienteCobrosFacturacion,
     etiquetaFiscalCobro,
     etiquetaMotivoARevisar,
+    leerTopeConsumidorFinal,
     type CobroConFactura,
   } from '../lib/cobrosFacturacion'
   import { crearAudioWeb } from '../lib/audio'
@@ -66,6 +67,10 @@
 
   const facturacion = crearClienteCobrosFacturacion(api)
   let ncPara = $state<number | null>(null)
+  let topeCentavos = $state<number | null>(null)
+  onMount(() => {
+    void leerTopeConsumidorFinal(api).then((t) => (topeCentavos = t))
+  })
   let errorAccion = $state('')
   let ocupado = $state(false)
 
@@ -76,7 +81,7 @@
       pagoId: c.pagoId,
       comprobante: c.comprobante ?? null,
       motivoARevisar: c.motivoARevisar ?? null,
-      ncPendiente: c.ncPendiente,
+      montoCentavos: c.montoCentavos,
     }
   }
 
@@ -230,7 +235,7 @@
   {/if}
 
   {#if errorAccion}
-    <p class="mt-4 rounded-xl bg-red-50 px-4 py-3 font-medium text-red-700" role="alert" data-testid="error-accion-cobro">{errorAccion}</p>
+    <p class="sticky top-2 z-10 mt-4 rounded-xl bg-red-50 px-4 py-3 font-medium text-red-700 shadow" role="alert" data-testid="error-accion-cobro">{errorAccion}</p>
   {/if}
 
   {#if cobrosRecibidos.estado.error}
@@ -260,7 +265,7 @@
         <tbody class="divide-y divide-slate-200">
           {#each filas as c (c.id)}
             {@const f = comoFactura(c)}
-            {@const a = accionesCobro(f, { rubroId: rubroDeCuenta(c.cuentaCobroId) })}
+            {@const a = accionesCobro(f, { rubroId: rubroDeCuenta(c.cuentaCobroId) }, topeCentavos)}
             {@const fiscal = etiquetaFiscalCobro(f)}
             <tr
               data-testid="fila-cobro-recibido"
@@ -346,6 +351,7 @@
 
 {#if ncPara !== null}
   {@const id = ncPara}
+  {@const cbte = cobrosRecibidos.estado.cobros.find((x) => x.id === id)?.comprobante ?? null}
   <ModalPIN
     accion={(pin) => facturacion.notaCredito(id, { pin })}
     alTerminar={(r) => {
@@ -353,6 +359,8 @@
       if (r.hecho) void cobrosRecibidos.cargar()
       else if (r.error) errorAccion = r.error instanceof ErrorApi ? r.error.message : MENSAJE_GENERICO
     }}
-    aviso="Se emite la nota de crédito por el total de la factura."
+    aviso={cbte
+      ? `Nota de crédito por ${formatearPantalla(cbte.montoCentavos)} de la factura${cbte.numero === null ? '' : ` N° ${cbte.numero}`}.`
+      : 'Se emite la nota de crédito por el total de la factura.'}
   />
 {/if}

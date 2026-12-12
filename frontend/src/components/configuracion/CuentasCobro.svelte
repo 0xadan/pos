@@ -86,8 +86,9 @@
     return t === '' ? null : Number(t)
   }
 
-  async function configurarFacturacion(c: CuentaCobro, activo: boolean): Promise<void> {
-    const rubroId = rubroDe(c.id)
+  async function configurarFacturacion(c: CuentaCobro, activo: boolean, guardado = false): Promise<void> {
+    // Pausar/reanudar usan el rubro ya guardado, no el borrador sin guardar.
+    const rubroId = guardado ? (c.rubroId ?? null) : rubroDe(c.id)
     if (activo && rubroId === null) {
       estado = ''
       error = 'Elegí el rubro de facturación antes de activar.'
@@ -212,7 +213,7 @@
           {@const est = estadoFacturacionCuenta(fc)}
           {@const acc = accionesCuenta(fc)}
           <div class="flex basis-full flex-wrap items-center gap-4 border-t border-slate-100 pt-2" data-testid="facturacion-cuenta">
-            <label class="flex items-center gap-2 font-medium text-slate-700">
+            <label class="flex min-h-11 items-center gap-2 font-medium text-slate-700">
               <input type="checkbox" class="size-5" bind:checked={factDraft[c.id].activo} disabled={est === 'PAUSADA'} />
               Facturar automáticamente
             </label>
@@ -234,12 +235,12 @@
               </button>
             {/if}
             {#if acc.pausar}
-              <button type="button" class="{CLASE_BOTON_SUAVE} px-4 py-2" onclick={() => void configurarFacturacion(c, false)}>
+              <button type="button" class="{CLASE_BOTON_SUAVE} px-4 py-2" onclick={() => void configurarFacturacion(c, false, true)}>
                 Pausar facturación
               </button>
             {/if}
             {#if acc.reanudar}
-              <button type="button" class="{CLASE_BOTON_SUAVE} px-4 py-2" onclick={() => void configurarFacturacion(c, true)}>
+              <button type="button" class="{CLASE_BOTON_SUAVE} px-4 py-2" onclick={() => void configurarFacturacion(c, true, true)}>
                 Reanudar facturación
               </button>
             {/if}
