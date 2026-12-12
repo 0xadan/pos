@@ -350,6 +350,8 @@ type Servicio struct {
 
 	// T-PC3-06: pertenencia y CAE de los comprobantes de una venta (botón "Imprimir factura").
 	comprobantes ComprobantesVenta
+	// T-PC3-07: Nota de Crédito por devolución (nil = sin NC).
+	notas NotasCredito
 
 	qr         PagosQR
 	configQR   func() ConfigQR
@@ -417,6 +419,36 @@ func (s *Servicio) ConDevoluciones(d RegistradorDevoluciones) *Servicio {
 // dominio.ErrComprobanteSinCAE si todavía no tiene CAE.
 type ComprobantesVenta interface {
 	ComprobanteImprimible(ctx context.Context, q db.Ejecutor, ventaID, comprobanteID int64) error
+}
+
+// PedidoNotaCredito es una devolución vista desde la Nota de Crédito (RF-38).
+type PedidoNotaCredito struct {
+	VentaID int64
+	// Total: devolución total o que deja la venta sin remanente (una NC por factura, por su saldo).
+	Total      bool
+	Tramos     []dominio.TramoDevolucion
+	Disponible map[dominio.MedioPago]dinero.Centavos // lo que queda por devolver por medio, antes de esta devolución
+}
+
+// ReservaNotaCredito es lo que reservó una devolución. FacturacionConError: el evento de facturación quedó en ERROR y la
+// devolución sale sin NC.
+type ReservaNotaCredito struct {
+	Notas               []NotaCreditoCreada
+	FacturacionConError bool
+}
+
+// NotasCredito es el puerto hacia fiscal para la Nota de Crédito por devolución (RF-38, CP-11). Planificar hace las
+// comprobaciones (bloqueos y reparto) en lectura, antes del PIN, sin escribir; Reservar las repite dentro de la
+// transacción de la devolución y crea las NC PendienteCAE con su evento de emisión. Los errores son *dominio.Error.
+type NotasCredito interface {
+	Planificar(ctx context.Context, q db.Ejecutor, p PedidoNotaCredito) error
+	Reservar(ctx context.Context, tx db.Ejecutor, devolucionID int64, p PedidoNotaCredito) (ReservaNotaCredito, error)
+}
+
+// ConNotasCredito configura el puerto NotasCredito (nil = las devoluciones no emiten NC).
+func (s *Servicio) ConNotasCredito(nc NotasCredito) *Servicio {
+	s.notas = nc
+	return s
 }
 
 // ConComprobantes configura el puerto ComprobantesVenta.

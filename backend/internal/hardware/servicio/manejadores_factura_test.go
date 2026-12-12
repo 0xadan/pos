@@ -572,3 +572,32 @@ func TestManejadorSoloFactura_SinCAECortaSinReintentar(t *testing.T) {
 		t.Errorf("envíos = %d; sin CAE no se imprime nada", n)
 	}
 }
+
+// RF-38 CP-11 11.1 (T-PC3-07): el botón «Imprimir» de una NC (solo-factura desde Alt+T) saca la NC sola, sin ticket, sin
+// cajón, con título, código y asociado, y marca la entrega con sobrescribir=true.
+func TestManejadorSoloFactura_NotaDeCredito(t *testing.T) {
+	nc := facturaImp(601, 7, 99)
+	nc.Datos.TipoCbte, nc.Datos.MontoCentavos = 13, 120000
+	nc.Datos.Asociado = &dominio.AsociadoFactura{TipoCbte: 11, PuntoVenta: 2, Numero: 124}
+	e := nuevoEntornoFact(t, &fuenteFacturasFalsa{
+		respuesta: []servicio.FacturasVenta{{Resuelta: true}},
+		porID:     map[int64]servicio.FacturaImprimible{601: nc},
+	})
+	res, err := e.man.Manejar(t.Context(), evento(905, `{"venta_id":10,"numero_ticket":123,"dispositivo_id":1,"reimpresion":true,"desde_consulta":true,"comprobante_id":601,"vence_en":"`+iso(120*time.Second)+`"}`))
+	if err != nil {
+		t.Fatalf("Manejar: %v", err)
+	}
+	got := e.unEnvio(t)
+	if want := e.facturasBytes(t, nc); !bytes.Equal(got, want) {
+		t.Errorf("tiene que salir solo la NC 601:\n got %q\nwant %q", got, want)
+	}
+	for _, q := range []string{"NOTA DE CRÉDITO C", "Cód. 013", "Asoc. Factura C Nº 00002-00000124"} {
+		if !bytes.Contains(got, pc858Bytes(q)) {
+			t.Errorf("la NC impresa no dice %q", q)
+		}
+	}
+	e.aplicar(t, res)
+	if h := e.reg.hechas(); len(h) != 1 || len(h[0].ids) != 1 || h[0].ids[0] != 601 || !h[0].sobrescribir {
+		t.Errorf("marcas = %+v; quiero [601] con sobrescribir=true", h)
+	}
+}

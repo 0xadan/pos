@@ -25,6 +25,7 @@ type fixtureCF struct {
 	turno  int64
 	ventas []int64
 	n      int64 // contador de pagos
+	nNC    int   // contador de números de NC (serie 13)
 }
 
 func nuevoFixtureCF(t *testing.T) *fixtureCF {
@@ -156,15 +157,47 @@ func (f *fixtureCF) llegarA(estado string, n int) int64 {
 	case "Descartado":
 		f.debeActualizar(id, m{"estado": "RechazadaARCA"})
 		f.debeActualizar(id, m{"estado": "Descartado"})
-	case "ConNCParcial":
+	case "ConNCParcial": // 0025: pasa a ConNCParcial solo con NC con CAE por menos que el monto
 		f.facturar(id, n)
+		f.ncFacturada(id, 50000)
 		f.debeActualizar(id, m{"estado": "ConNCParcial"})
-	case "AnuladaConNC":
+	case "AnuladaConNC": // 0025: pasa a AnuladaConNC solo con NC con CAE que suman el monto
 		f.facturar(id, n)
+		f.ncFacturada(id, 150000)
 		f.debeActualizar(id, m{"estado": "AnuladaConNC"})
 	default:
 		f.t.Fatalf("estado desconocido %s", estado)
 	}
+	return id
+}
+
+// nc inserta una Nota de Crédito (tipo 13) PendienteCAE contra la factura dada: copia CUIT, PV y venta del asociado
+// y no lleva pago (T-PC3-07, 0025). cols pisa lo demás.
+func (f *fixtureCF) nc(asociado int64, monto int, cols m) (int64, error) {
+	f.t.Helper()
+	var cuit string
+	var pv, venta int64
+	if err := f.b.Lector().QueryRowContext(f.t.Context(),
+		"SELECT cuit, punto_venta, venta_id FROM comprobante_fiscal WHERE id = ?", asociado).Scan(&cuit, &pv, &venta); err != nil {
+		f.t.Fatal(err)
+	}
+	datos := m{"tipo_cbte": 13, "pago_id": nil, "cbte_asociado_id": asociado, "cuit": cuit, "punto_venta": pv,
+		"venta_id": venta, "monto_centavos": monto}
+	for k, v := range cols {
+		datos[k] = v
+	}
+	return f.insertar(datos)
+}
+
+// ncFacturada inserta una NC y la lleva a FacturadaCAE (número propio de la serie 13).
+func (f *fixtureCF) ncFacturada(asociado int64, monto int) int64 {
+	f.t.Helper()
+	id, err := f.nc(asociado, monto, nil)
+	if err != nil {
+		f.t.Fatalf("NC de %d por %d: %v", asociado, monto, err)
+	}
+	f.nNC++
+	f.facturar(id, f.nNC)
 	return id
 }
 
@@ -204,7 +237,12 @@ func TestComprobanteFiscal_UnicoNumeroPorSerie(t *testing.T) {
 			"otro CUIT": {"cuit": cuitB},
 			"otro tipo": {"tipo_cbte": 13},
 		} {
-			id := f.debeInsertar(cols)
+			var id int64
+			if cols["tipo_cbte"] == 13 { // 0025: la NC cuelga de una factura facturada
+				id, _ = f.nc(a, 1000, nil)
+			} else {
+				id = f.debeInsertar(cols)
+			}
 			if err := f.actualizar(id, m{"numero": 5, "fecha_cbte": fecha}); err != nil {
 				t.Errorf("%s: rechazó el número 5: %v", nombre, err)
 			}
@@ -230,6 +268,8 @@ func TestComprobanteFiscal_UnicoNumeroPorSerie(t *testing.T) {
 // RN-10 CP-24 v2.5: a lo sumo un número en vuelo (numero NOT NULL, cae NULL, PendienteCAE) por serie.
 func TestComprobanteFiscal_UnNumeroEnVueloPorSerie(t *testing.T) {
 	f := nuevoFixtureCF(t)
+	base := f.debeInsertar(m{}) // 0025: las NC de abajo cuelgan de una factura facturada
+	f.facturar(base, 1)
 	a := f.debeInsertar(m{})
 	f.numeroEnVuelo(a, 10)
 
@@ -242,7 +282,12 @@ func TestComprobanteFiscal_UnNumeroEnVueloPorSerie(t *testing.T) {
 	}
 	// Otra serie en paralelo: permitido.
 	for _, cols := range []m{{"punto_venta": 2}, {"cuit": cuitB}, {"tipo_cbte": 13}} {
-		id := f.debeInsertar(cols)
+		var id int64
+		if cols["tipo_cbte"] == 13 {
+			id, _ = f.nc(base, 1000, nil)
+		} else {
+			id = f.debeInsertar(cols)
+		}
 		if err := f.actualizar(id, m{"numero": 11, "fecha_cbte": fecha}); err != nil {
 			t.Errorf("otra serie %v: %v", cols, err)
 		}
@@ -413,6 +458,17 @@ func TestComprobanteFiscal_TransicionesEstado(t *testing.T) {
 			t.Run(desde+"->"+hasta, func(t *testing.T) {
 				id := f.llegarA(desde, n)
 				cols := m{"estado": hasta}
+				// 0025: la factura solo pasa a ConNCParcial/AnuladaConNC si sus NC con CAE lo justifican.
+				if (desde == "FacturadaCAE" || desde == "ConNCParcial") && desde != hasta {
+					switch {
+					case hasta == "ConNCParcial":
+						f.ncFacturada(id, 50000)
+					case hasta == "AnuladaConNC" && desde == "FacturadaCAE":
+						f.ncFacturada(id, 150000)
+					case hasta == "AnuladaConNC":
+						f.ncFacturada(id, 100000)
+					}
+				}
 				if desde == "PendienteCAE" && hasta == "FacturadaCAE" {
 					f.numeroEnVuelo(id, n) // el número se guarda antes de enviar
 					cols = m{"estado": hasta, "cae": "70000000000100", "cae_vto": fechaV}
@@ -480,10 +536,13 @@ func TestComprobanteFiscal_Origen(t *testing.T) {
 // 7.2: tipo 11 (Factura C) o 13 (NC C) y monto positivo.
 func TestComprobanteFiscal_TipoYMonto(t *testing.T) {
 	f := nuevoFixtureCF(t)
-	for _, tipo := range []int{11, 13} {
-		if _, err := f.insertar(m{"tipo_cbte": tipo}); err != nil {
-			t.Errorf("tipo %d rechazado: %v", tipo, err)
-		}
+	base := f.debeInsertar(m{}) // 0025: la NC cuelga de una factura facturada
+	f.facturar(base, 1)
+	if _, err := f.insertar(m{"tipo_cbte": 11}); err != nil {
+		t.Errorf("tipo 11 rechazado: %v", err)
+	}
+	if _, err := f.nc(base, 1000, nil); err != nil {
+		t.Errorf("tipo 13 rechazado: %v", err)
 	}
 	for _, tipo := range []int{0, 1, 6, 12, 15} {
 		if _, err := f.insertar(m{"tipo_cbte": tipo}); err == nil {
@@ -514,9 +573,11 @@ func TestComprobanteFiscal_UnPagoUnaFactura(t *testing.T) {
 			t.Error("aceptó otra factura del mismo pago en otro punto de venta")
 		}
 	})
-	t.Run("la NC del mismo pago sí", func(t *testing.T) {
-		if _, err := f.insertar(m{"pago_id": pago, "tipo_cbte": 13}); err != nil {
-			t.Errorf("rechazó la NC del pago: %v", err)
+	t.Run("la NC de esa factura sí (0025: sin pago_id, cuelga de la venta)", func(t *testing.T) {
+		base := f.debeInsertar(m{})
+		f.facturar(base, 70)
+		if _, err := f.nc(base, 1000, nil); err != nil {
+			t.Errorf("rechazó la NC de la factura: %v", err)
 		}
 	})
 	t.Run("sin pago (efectivo con C) una por venta (índice de 0020, T-PC3-04)", func(t *testing.T) {
@@ -571,7 +632,7 @@ func TestComprobanteFiscal_DatosEnviadosInmutables(t *testing.T) {
 	t.Run("cbte_asociado_id con número no cambia", func(t *testing.T) {
 		base := f.debeInsertar(m{"punto_venta": 8})
 		f.facturar(base, 52)
-		id := f.debeInsertar(m{"punto_venta": 8, "tipo_cbte": 13})
+		id, _ := f.nc(base, 1000, nil)
 		f.debeActualizar(id, m{"cbte_asociado_id": base}) // sin número: se puede
 		f.numeroEnVuelo(id, 1)
 		if f.actualizar(id, m{"cbte_asociado_id": nil}) == nil {

@@ -46,6 +46,10 @@ const (
 	CodigoClienteRequerido    = "cliente_requerido"
 	CodigoTicketModificado    = "ticket_modificado"
 	CodigoSinTicket           = "sin_ticket"
+	// Reparto de la Nota de Crédito por devolución (RF-38): errores del cajero, no conflictos de estado.
+	CodigoElegirComprobante        = "elegir_comprobante"
+	CodigoComprobanteNoCorresponde = "comprobante_no_corresponde"
+	CodigoNotaCreditoObligatoria   = "nota_credito_obligatoria"
 )
 
 // Errores fijos de caja y ticket. Se comparan con errors.Is (identidad).

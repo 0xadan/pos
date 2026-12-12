@@ -5,7 +5,7 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 | Campo | Valor |
 | :--- | :--- |
 | Estado | ACTIVO |
-| Límite | T-PC3-09 |
+| Límite | T-PC3-10 |
 
 - **Estado:** `ACTIVO` sigue; `PARAR` termina el loop al empezar la próxima iteración (la tarea en curso termina su fase y queda registrada). El loop pone `TERMINADO` al llegar al límite o al frenar: para la próxima corrida, volvé a poner `ACTIVO`.
 - **Cómo se lanza:** `scripts/agentes/autonomo.sh <límite>` (recomendado: una sesión nueva por iteración) o `/loop /pos:autonomo <límite>` dentro de una sesión.
@@ -20,11 +20,16 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 
 - **T-PC3-06 — [Persona] recomendado antes de producción:** con `POS_IMPRESORA` real, vender con transferencia y cliente identificado, imprimir la factura en la TM-T20II y escanearla con el celular. Tiene que llevar a la página de ARCA. Si el símbolo no entra, la impresora lo omite sin error.
 - **T-PC3-06 — propuesta tuya para la factura del cobro de cuenta (`Alt+W`, CP-47):** hoy no sale factura y no tiene tarea. Hace falta decidir si debe salir, con qué concepto y a nombre de quién. Después se arma la propuesta en `docs/propuestas/`.
+- **T-PC3-07 — aprobar o no la propuesta 0032** (`docs/propuestas/0032-nota-credito-en-11-1-y-7-2.md`): NC impresa en 11.1, `devolucion_nc` en 7.2 y la aclaración de RN-01 y RF-86 del ajuste de fiado. No bloquea nada; el maestro no se editó.
+
+## Decisiones del Dueño real (2026-12-12)
+- **Límite subido a T-PC3-10: el autónomo llega hasta el cierre de PC-3** (T-PC3-07, 08, 09, 11 y 10, en el orden del plan) y hace el `cierre-etapa` de PC-3 con sus correcciones y el tag `etapa-pc-3`. **Se frena ahí: no empezar PC-4.** El Dueño hace después el rediseño del frontend.
+- T-PC3-10 reemplaza lo que dice el punto de 2026-12-11 sobre el límite: se hace **todo lo automatizable** (100 comprobantes con cortes de red simulados contra un WSFE falso, guion para correr contra homologación real, lista de pasos para los certificados de producción) y cierra como `cerrada salvo [Persona]`, sin tildar. Nunca usar ARCA de producción ni credenciales reales. Lo pendiente va a "Para el Dueño".
 
 ## Decisiones del Dueño real (2026-12-11)
 - Aprobadas y aplicadas al maestro (v3.5): propuestas 0029 y 0030.
 - `Alt+W` sin identificar al receptor: **se hace tarea** → T-PC3-12 en el plan (corre justo después de T-PC3-05).
-- Límite bajado a **T-PC3-09**: T-PC3-10 (homologación y producción) necesita certificados y credenciales reales del Dueño; no la hace el autónomo.
+- (Reemplazado el 2026-12-12, ver arriba) Límite bajado a **T-PC3-09**: T-PC3-10 (homologación y producción) necesita certificados y credenciales reales del Dueño; no la hace el autónomo.
 - Pendientes del Dueño (no los puede hacer el agente): dar de alta un punto de venta exclusivo del POS en ARCA; fijar `POS_ARCA=produccion` al instalar; `claude setup-token` antes del 16/12; OK final de PC-2 y corrida real de T-PC2-08.
 - Rubros: no se cargan (10.6 #4 resuelto): todos los CUIT facturan todo y se alternan solo por el tope (T-PC3-09). No cargar filas en `CUIT_RUBRO`.
 - Serie ARCA bloqueada: T-PC3-08 debe incluir una acción manual del Dueño (con PIN y auditoría) para destrabarla.
@@ -48,6 +53,16 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 - **T-PC3-05 — riesgo alto.** Cierre aprobado por el Dueño delegado. Revisar: `RUBRO_CONFIRMADO` se audita sin PIN (repite al reabrir un QR); la `C` no se preselecciona por rubro; CUIT sin rubros cargados factura todo; comprobante omitido por falta de receptor solo deja Warn hasta T-PC3-08; CUIL como tipo 80 y exigencia de CUIT en condiciones 1/4/6 a confirmar en homologación (T-PC3-10).
 - **T-PC3-05 — Alt+W (decisión tuya):** el cobro de cuenta `Alt+W` no valida rubros ni pide DNI desde el tope; sigue facturando a 99/0/5 (ADR 0041, fuera de alcance). Un cobro de cuenta igual o superior al tope saldría sin identificar. Decidir tarea o aceptar el riesgo.
 - **T-PC3-12 — riesgo alto.** Plan (3.ª consulta) y cierre aprobados por el Dueño delegado. Decidió: el facturable imputado (no el abono) decide si pide receptor (`>=` tope; tope 0 = nunca, pero guarda si viene); receptor en `movimiento_cc` (migración 0022), nunca en el payload; `tope_centavos` en el evento (0 = apagado, ausente = evento viejo → 99/0/5); endpoint de aptitud `GET /api/clientes/{id}/aptitud-cobro-cc`; sin receptor sobre el tope no se factura (solo Warn hasta T-PC3-08). Revisar (Dueño real): propuesta 0031 (escenario @PC-3, pendiente de tu aprobación); el cobro digital de Alt+W ahora muestra resumen y se cierra con Enter; ADR 0042.
+- **T-PC3-07 — riesgo alto.** Plan aprobado en la 3.ª consulta (el abogado del diablo lo hizo cambiar dos veces). Revisar:
+  - **Bloqueo por `RechazadaARCA`** (decisión 5): va más allá del maestro. Una NC rechazada bloquea las devoluciones siguientes de la venta hasta T-PC3-08.
+  - **Sin punto de venta o sin certificado** no se devuelve una venta con pago digital (decisión 18). Avisar en T-PC3-10; T-PC3-08 debe mostrar los eventos en espera.
+  - **Evento de facturación en `ERROR`:** la devolución sale sin NC, con aviso y rastro (incluye las facturas con CAE de otros pagos de la venta).
+  - **Una factura `PendienteCAE`** frena también la parte en efectivo de una venta mixta.
+  - **Fiado facturado por `Alt+W` devuelto** queda sin NC (decisión 11). Un pago vinculado a un cobro recibido facturado también (T-PC3-11).
+  - **Cuenta corriente (V1):** el ajuste de un fiado se imputa a su propio cargo; cambia la antigüedad de RF-86 (PC-4).
+  - **`sin_nota_credito`:** el backend lo acepta solo si hay más pagos del medio que facturas. **T-PC3-09** debe restar las NC con CAE del acumulado por CUIT.
+  - **Migración `0026`** (ajustes de la revisión, solo hacia adelante). Propuesta 0032 pendiente de tu aprobación.
+  - **Sin cubrir en e2e:** la tarjeta «Sin nota de crédito» y un `PendienteCAE` real (cubiertos en Vitest y en servicio/HTTP). `-race` completo de `pos/servicio` y `fiscal` no terminó en plazo.
 - **Fuera de la tarea:** `TestServicio_PollerCobros_IntervaloYDespertar` (`pagos/servicio`) da carrera de datos con `go test -race`; ya pasaba antes de T-PC2-07. `make test` no usa `-race`. Queda para el cierre de PC-2.
 
 ## Bitácora
@@ -67,6 +82,7 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 | 2026-12-11 | T-PC3-04 Política de facturación por pago | Cerrada y mergeada a `main` | `5573f17` (merge `8761d0b`) | `make test` y `make lint` ok; `make test-e2e` 183/183 | Riesgo alto. Plan aprobado en la 2.ª consulta (abogado del diablo). F4: 1 bloqueante y 11 importantes en ronda 1, 3 importantes en ronda 2, corregidos. Cierre aprobado por el Dueño delegado. |
 | 2026-12-11 | T-PC3-05 Validaciones al abrir el cobro | Cerrada y mergeada a `main` | `78d25ca` (merge `8086a5c`) | `make test`: 79 paquetes Go + 1756 Vitest; `make lint` ok; `make test-e2e` 191/191; 5 mutantes muertos (1 equivalente) | Riesgo alto. Plan aprobado en la 3.ª consulta. F4: 1 bloqueante y 5 importantes en ronda 1, 1 importante (C3) en ronda 2, corregidos. Cierre: el Dueño delegado pidió solo actualizar 04/05 y aprobó. Sigue T-PC3-06. |
 | 2026-12-11 | T-PC3-12 Receptor en el cobro de cuenta (Alt+W) | Cerrada y mergeada a `main` | ver `git log` | `make test`: 67 paquetes Go + 1779 Vitest; `make lint` ok; `make test-e2e` 193✓ y 1 roja corregida (`facturacion.spec.ts` 4/4); 8 mutantes, 2 equivalentes | Riesgo alto. F4: 0 bloqueantes/importantes, 6 menores corregidos. Sigue T-PC3-06. |
+| 2026-12-12 | T-PC3-07 Nota de Crédito total y parcial | Cerrada y mergeada a `main` | ver `git log` | `make test`: 80 paquetes Go + 1858 Vitest; `make lint` ok; `make test-e2e` 205/205 (3.ª corrida; las 2 primeras fallaron por el arnés de la spec nueva); 36 mutantes, 0 vivos al final | Riesgo alto. 00:16 → 02:40 (2 h 24 min); lo más largo: F3 tanda 2 de backend (pruebas 16 min + implementación 23 min) y F5 (3 corridas e2e, 28 min). Plan aprobado en la 3.ª consulta (abogado del diablo: 2 vueltas, 6 fallas). F4: 0 bloqueantes, 8 importantes corregidos en ronda 1, ronda 2 limpia. Ajustes de la revisión en migración 0026. Sigue T-PC3-08. |
 
 ## Iteración en curso: cierre-etapa PC-2 (2026-12-11)
 - Hecho: trazabilidad PC-2 15/15; `make test` y `make lint` en verde en `main`; `auditor-etapa` → `AUDITORIA-PC-2.md` (0 bloqueantes, 4 importantes H1, H2, H9, H12, 12 menores); `cajero-simulado` → `CAJERO-PC-2.md` (0 bloqueantes, 3 importantes, 7 menores).
@@ -86,7 +102,9 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 - Nota: `Límite` del archivo es T-PC3-10 y manda sobre el T-PC3-11 del lanzador (paso 0.2). No correr e2e mientras haya servidores ajenos en 7171/7272.
 
 ## Iteración en curso
-- T-PC3-06 en rama `tarea/T-PC3-06`, F1 hecha; consulta al Dueño delegado hecha; sigue F2 (plan). Ver `docs/tareas/T-PC3-06/ESTADO.md`.
+- Ninguna a medias. Última cerrada: T-PC3-07 (2026-12-12, mergeada a `main`). Próxima: **T-PC3-08** (Estados del comprobante y contingencia), rama nueva `tarea/T-PC3-08` desde `main`. Traé a esa tarea lo que le dejaron pendiente T-PC3-03, T-PC3-05, T-PC3-12 y T-PC3-07 (ver «Decisiones del Dueño real» y «Para revisar»): destrabar una serie bloqueada con PIN y auditoría, aviso en pantalla de «comprobante omitido por falta de receptor», NC rechazada que bloquea devoluciones, eventos de facturación en espera por falta de punto de venta o en `ERROR`.
+- El `Límite` del archivo pasó de T-PC3-09 a T-PC3-10 durante la iteración de T-PC3-07 (lo escribió otra sesión de Claude Code del Dueño, no el loop; ver «Decisiones del Dueño real (2026-12-12)»). Manda el archivo (paso 0.2).
+- Hay un `git stash` («T-PC3-07: edicion de 0025…») que se puede borrar: su contenido quedó en `0026_nota_credito_ajustes.sql`.
 
 ## Para revisar: T-PC3-06 (riesgo alto)
 - **`url_qr` con el documento del receptor (decisión 1 del Dueño):** el enlace del QR lleva el documento del cliente en base64 (formato ARCA) y viaja dentro del texto del WhatsApp. Alternativa: sacar el enlace del texto (ADR 0043, consecuencias).

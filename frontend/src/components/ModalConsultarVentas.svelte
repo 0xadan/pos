@@ -18,11 +18,22 @@
   import {
     formatearCantidadEntera,
     formatearKg,
+    centavosAEntrada,
     formatearPantalla,
     parsearCantidadMilesimas,
     parsearCentavos,
   } from '../lib/dinero'
   import { hoyLocal, periodoCompleto } from '../lib/fecha'
+  import {
+    armarTramos,
+    avisoFacturas,
+    bloqueoDeVenta,
+    debeRecargarFacturas,
+    eleccionDelMedio,
+    resultadoCargaFacturas,
+    resumenNotasCredito,
+    type EstadoFacturas,
+  } from '../lib/notaCredito'
   import { crearVigencia } from '../lib/vigencia'
   import { api } from '../stores/sesion.svelte'
   import { esDeRafaga } from '../teclado/lectorDom'
@@ -72,6 +83,7 @@
   let comprobantes = $state<ComprobanteVenta[]>([])
   let telefono = $state('')
   let errorFacturas = $state(false)
+  let cargandoFacturas = $state(false)
   let registrandoEntrega = $state(false)
   const vigenciaVenta = crearVigencia()
   let temporizadorFacturas: ReturnType<typeof setTimeout> | null = null
@@ -88,6 +100,10 @@
   let tramosTexto = $state<Record<string, string>>({})
   let motivo = $state('')
   let pin = $state('')
+  // Nota de crédito (RF-38, T-PC3-07): factura o "Sin nota de crédito" elegida por medio, y lo que se pidió al terminar.
+  let eleccionNC = $state<Record<string, { comprobanteId: number | null; sin: boolean }>>({})
+  let resumenNC = $state<string | null>(null)
+  let avisoDevolucion = $state<string | null>(null)
 
   const mediosActivos = $derived.by(() => {
     if (!detalle) return [] as Array<{ medio: string; disponible: number }>
@@ -96,6 +112,22 @@
       .map(([medio, disponible]) => ({ medio, disponible }))
   })
   const esMixto = $derived(mediosActivos.length > 1)
+  const elecciones = $derived.by(() => {
+    const r: Record<string, ReturnType<typeof eleccionDelMedio>> = {}
+    if (!detalle) return r
+    for (const m of mediosActivos) {
+      r[m.medio] = eleccionDelMedio({
+        medio: m.medio,
+        pagos: detalle.pagos,
+        comprobantes,
+        disponibleCentavos: m.disponible,
+      })
+    }
+    return r
+  })
+  // Con un solo medio y más de una factura posible también hay que decir cuánto y contra cuál.
+  const mostrarReparto = $derived(esMixto || Object.values(elecciones).some((e) => e.modo === 'elegir'))
+  const bloqueo = $derived(bloqueoDeVenta(comprobantes))
   const puedeDevolver = $derived(
     detalle !== null && detalle.venta.estado !== 'Anulada' && detalle.remanenteCentavos > 0,
   )
@@ -265,18 +297,70 @@
     tramosTexto = trs
     motivo = ''
     pin = ''
+    eleccionNC = {}
   }
 
-  async function cargarComprobantes(ventaId: number, token: number = vigenciaVenta.nueva()): Promise<void> {
-    errorFacturas = false
+  function elegirFactura(medio: string, comprobanteId: number): void {
+    const actual = eleccionNC[medio]
+    eleccionNC = { ...eleccionNC, [medio]: actual?.comprobanteId === comprobanteId ? { comprobanteId: null, sin: false } : { comprobanteId, sin: false } }
+    error = null
+  }
+
+  function elegirSinNC(medio: string): void {
+    const actual = eleccionNC[medio]
+    eleccionNC = { ...eleccionNC, [medio]: actual?.sin ? { comprobanteId: null, sin: false } : { comprobanteId: null, sin: true } }
+    error = null
+  }
+
+  // "Hacer nota de crédito" en una factura: abre el panel con esa factura elegida para su medio.
+  function hacerNotaCredito(cid: number): void {
+    const c = comprobantes.find((x) => x.id === cid)
+    if (!c || !puedeDevolver || enviando) return
+    devolucionTotal = false
+    error = null
+    mensajeExito = null
+    resumenNC = null
+    avisoDevolucion = null
+    if (c.medio !== null) {
+      eleccionNC = { ...eleccionNC, [c.medio]: { comprobanteId: c.id, sin: false } }
+      const disp = mediosActivos.find((m) => m.medio === c.medio)?.disponible ?? 0
+      if (disp > 0) tramosTexto = { ...tramosTexto, [c.medio]: centavosAEntrada(Math.min(c.saldoCentavos ?? 0, disp)) }
+    }
+    const panel = dialogo?.querySelector<HTMLElement>('[data-testid="panel-devolucion"]')
+    panel?.scrollIntoView?.({ block: 'nearest' })
+  }
+
+  async function cargarComprobantes(
+    ventaId: number,
+    token: number = vigenciaVenta.nueva(),
+    silenciosa = false,
+  ): Promise<void> {
+    if (!silenciosa) {
+      errorFacturas = false
+      cargandoFacturas = true
+    }
+    let nueva: ComprobanteVenta[] | null = null
     try {
-      const lista = await comprobantesApi.listar(ventaId)
-      if (!vigenciaVenta.esVigente(token)) return
-      comprobantes = lista
+      nueva = await comprobantesApi.listar(ventaId)
     } catch {
-      if (!vigenciaVenta.esVigente(token)) return
-      comprobantes = []
-      errorFacturas = true
+      /* queda null: la lista no se pudo traer */
+    }
+    if (!vigenciaVenta.esVigente(token)) return
+    const r = resultadoCargaFacturas(comprobantes, nueva, silenciosa)
+    comprobantes = r.comprobantes
+    if (!silenciosa) {
+      errorFacturas = r.error
+      cargandoFacturas = false
+    }
+  }
+
+  const estadoFacturas = $derived<EstadoFacturas>(cargandoFacturas ? 'cargando' : errorFacturas ? 'error' : 'listo')
+  const textoAvisoFacturas = $derived(avisoFacturas(estadoFacturas))
+
+  // Si el backend pide elegir factura y no hay tarjetas en pantalla, se recarga el listado para que aparezcan.
+  function recargarSiHaceFalta(e: unknown): void {
+    if (e instanceof ErrorApi && detalle && debeRecargarFacturas(e.codigo, comprobantes.length)) {
+      void cargarComprobantes(detalle.venta.id)
     }
   }
 
@@ -296,6 +380,8 @@
     pidiendoFactura = true
     error = null
     mensajeExito = null
+    resumenNC = null
+    avisoDevolucion = null
     try {
       const r = await comprobantesApi.imprimir(detalle.venta.id, cid)
       mensajeExito = `Factura del ticket Nº ${r.numeroTicket} enviada a imprimir.`
@@ -342,6 +428,8 @@
     cargandoDetalle = true
     error = null
     mensajeExito = null
+    resumenNC = null
+    avisoDevolucion = null
     try {
       const det = await devolucionesApi.detalleVenta(id)
       if (!vigenciaVenta.esVigente(token)) return
@@ -360,6 +448,11 @@
 
   async function confirmarDevolucion(): Promise<void> {
     if (!detalle || enviando || !puedeDevolver) return
+    if (bloqueo !== null) {
+      audio.error()
+      error = bloqueo.mensaje
+      return
+    }
 
     const itemsPedido: Array<{ itemId: number; cantidadMilesimas: number }> = []
     if (!devolucionTotal) {
@@ -388,8 +481,8 @@
       }
     }
 
-    const tramosPedido: Array<{ medio: string; montoCentavos: number }> = []
-    if (!devolucionTotal && esMixto) {
+    const tramosPedido: Array<{ medio: string; montoCentavos: number; comprobanteId?: number | null; sinNotaCredito?: boolean }> = []
+    if (!devolucionTotal && mostrarReparto) {
       for (const m of mediosActivos) {
         const raw = (tramosTexto[m.medio] ?? '').trim()
         if (raw === '') continue
@@ -400,7 +493,21 @@
           return
         }
         if (c === 0) continue
-        tramosPedido.push({ medio: m.medio, montoCentavos: c })
+        const el = elecciones[m.medio]
+        const sel = eleccionNC[m.medio]
+        if (el?.modo === 'elegir') {
+          const elegida = sel?.comprobanteId ?? null
+          const factura = elegida !== null && el.candidatos.some((k) => k.comprobanteId === elegida)
+          const sinNC = sel?.sin === true && el.puedeSinNotaCredito
+          if (!factura && !sinNC) {
+            audio.error()
+            error = `Elegí la factura de ${nombreMedio(m.medio)} que anula la devolución.`
+            return
+          }
+          tramosPedido.push({ medio: m.medio, montoCentavos: c, comprobanteId: factura ? elegida : null, sinNotaCredito: sinNC })
+        } else {
+          tramosPedido.push({ medio: m.medio, montoCentavos: c })
+        }
       }
       if (tramosPedido.length === 0) {
         audio.error()
@@ -433,7 +540,7 @@
         motivo: motivoLimpio,
         total: devolucionTotal,
         items: itemsPedido,
-        tramos: tramosPedido,
+        tramos: armarTramos(tramosPedido),
         pin: pinLimpio,
       })
       const detActualizado = await devolucionesApi.detalleVenta(detalle.venta.id)
@@ -442,10 +549,22 @@
       const nTicket = filtroTicket.trim() !== '' && /^[0-9]+$/.test(filtroTicket.trim()) ? Number(filtroTicket.trim()) : null
       if (nTicket !== null || periodoCompleto(desde, hasta)) ventas = await listar(nTicket)
       mensajeExito = `Devolución registrada por ${formatearPantalla(res.devolucion.montoCentavos)}.`
+      resumenNC = resumenNotasCredito(res.notasCredito)
+      avisoDevolucion = res.aviso
+      if (res.notasCredito.length > 0) {
+        const ventaId = detalle.venta.id
+        await cargarComprobantes(ventaId)
+        limpiarTemporizadorFacturas()
+        temporizadorFacturas = setTimeout(() => {
+          temporizadorFacturas = null
+          if (detalle && detalle.venta.id === ventaId) void cargarComprobantes(ventaId, undefined, true)
+        }, 1500)
+      }
       onDevolucionRegistrada?.(res)
     } catch (e) {
       audio.error()
       error = mensajeError(e)
+      recargarSiHaceFalta(e)
     } finally {
       enviando = false
       onEnviandoChange?.(false)
@@ -495,6 +614,53 @@
   }
 </script>
 
+{#snippet eleccionFactura(medio: string)}
+  {@const el = elecciones[medio]}
+  {@const sel = eleccionNC[medio]}
+  {#if el && el.modo === 'elegir'}
+    <div data-testid="nc-eleccion-{medio}" class="mt-2 space-y-2">
+      <p class="text-xs font-semibold text-slate-700">¿Qué factura anula?</p>
+      {#each el.candidatos as k (k.comprobanteId)}
+        {@const f = comprobantes.find((x) => x.id === k.comprobanteId)}
+        <button
+          type="button"
+          data-testid="nc-factura-{medio}-{k.comprobanteId}"
+          aria-pressed={sel?.comprobanteId === k.comprobanteId}
+          class="min-h-11 w-full rounded-lg border-2 px-3 py-2 text-left text-sm font-semibold {sel?.comprobanteId === k.comprobanteId
+            ? 'border-slate-900 bg-amber-100'
+            : 'border-slate-300 bg-white'}"
+          tabindex="-1"
+          disabled={enviando}
+          onclick={() => elegirFactura(medio, k.comprobanteId)}
+        >
+          Factura C {f?.numero != null ? `${String(f.puntoVenta).padStart(5, '0')}-${String(f.numero).padStart(8, '0')}` : ''}
+          <span class="block font-normal text-slate-700">
+            Pago {formatearPantalla(k.montoCentavos)} · Saldo {formatearPantalla(k.saldoCentavos)}
+          </span>
+        </button>
+      {/each}
+      {#if el.puedeSinNotaCredito}
+        <button
+          type="button"
+          data-testid="nc-sin-{medio}"
+          aria-pressed={sel?.sin === true}
+          class="min-h-11 w-full rounded-lg border-2 px-3 py-2 text-left text-sm font-semibold {sel?.sin
+            ? 'border-slate-900 bg-amber-100'
+            : 'border-slate-300 bg-white'}"
+          tabindex="-1"
+          disabled={enviando}
+          onclick={() => elegirSinNC(medio)}
+        >
+          Sin nota de crédito
+          <span class="block font-normal text-slate-700">Para el pago que no se facturó (hasta {formatearPantalla(el.maxSinNotaCreditoCentavos)})</span>
+        </button>
+      {/if}
+    </div>
+  {:else if el && el.modo === 'automatica'}
+    <p data-testid="nc-auto-{medio}" class="mt-1 text-xs text-slate-600">Se anula con su factura.</p>
+  {/if}
+{/snippet}
+
 <div class="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/50 p-4" role="presentation">
   <div
     class="flex max-h-[92vh] w-full max-w-5xl flex-col rounded-xl bg-white p-6 shadow-xl outline-none"
@@ -512,6 +678,12 @@
 
     {#if error}
       <p class="mt-3 rounded-lg bg-red-50 px-4 py-2 font-medium text-red-700" role="alert">{error}</p>
+    {/if}
+    {#if resumenNC}
+      <p data-testid="resumen-nc" class="mt-3 rounded-lg bg-emerald-50 px-4 py-2 font-medium text-emerald-800" role="status">{resumenNC}</p>
+    {/if}
+    {#if avisoDevolucion}
+      <p data-testid="aviso-devolucion" class="mt-3 rounded-lg bg-amber-50 px-4 py-2 font-medium text-amber-900" role="status">{avisoDevolucion}</p>
     {/if}
     {#if mensajeExito}
       <p class="mt-3 rounded-lg bg-emerald-50 px-4 py-2 font-medium text-emerald-800" role="status">{mensajeExito}</p>
@@ -685,12 +857,14 @@
                 <ComprobantesVenta
                   {comprobantes}
                   errorCarga={errorFacturas}
+                  botonReintentar={!puedeDevolver}
                   alReintentar={() => detalle && void cargarComprobantes(detalle.venta.id)}
                   telefono={telefono}
                   ocupado={pidiendoFactura || enviando || registrandoEntrega}
                   alImprimir={(cid) => void imprimirFactura(cid)}
                   alWhatsApp={(cid) => void registrarEntrega(cid, 'DIGITAL')}
                   alRechazar={(cid) => void registrarEntrega(cid, 'RECHAZADO')}
+                  alHacerNotaCredito={puedeDevolver ? hacerNotaCredito : undefined}
                 />
               </div>
             {/if}
@@ -709,8 +883,27 @@
             {/if}
 
             {#if puedeDevolver}
-              <div class="space-y-4 rounded-lg border border-slate-200 p-4">
+              <div data-testid="panel-devolucion" class="space-y-4 rounded-lg border border-slate-200 p-4">
                 <h4 class="text-lg font-semibold text-slate-900">Registrar devolución</h4>
+                {#if textoAvisoFacturas}
+                  <div data-testid="aviso-facturas" class="flex flex-wrap items-center gap-3 rounded-lg bg-amber-50 px-4 py-3 font-semibold text-amber-900" role="status">
+                    <span>{textoAvisoFacturas}</span>
+                    {#if estadoFacturas === 'error'}
+                      <button
+                        type="button"
+                        data-testid="btn-reintentar-facturas"
+                        tabindex="-1"
+                        class="min-h-[44px] rounded-lg border border-amber-700 bg-white px-4 py-2 text-base font-semibold text-amber-900"
+                        onclick={() => detalle && void cargarComprobantes(detalle.venta.id)}
+                      >
+                        Reintentar
+                      </button>
+                    {/if}
+                  </div>
+                {/if}
+                {#if bloqueo}
+                  <p data-testid="nc-bloqueo" class="rounded-lg bg-amber-50 px-4 py-3 font-semibold text-amber-900" role="alert">{bloqueo.mensaje}</p>
+                {/if}
 
                 <div class="flex items-center gap-2">
                   <input
@@ -771,7 +964,7 @@
                   </table>
                 </div>
 
-                {#if !devolucionTotal && esMixto}
+                {#if !devolucionTotal && mostrarReparto}
                   <div class="rounded-lg bg-slate-50 p-3">
                     <p class="text-sm font-medium text-slate-700">Reparto por medio de pago</p>
                     <div class="mt-2 grid grid-cols-2 gap-3">
@@ -794,6 +987,7 @@
                             class="mt-1 w-full rounded border border-slate-400 px-2 py-1.5 text-right text-base"
                             placeholder="0"
                           />
+                          {@render eleccionFactura(m.medio)}
                         </div>
                       {/each}
                     </div>
@@ -845,7 +1039,7 @@
                     data-testid="btn-confirmar-devolucion"
                     class="rounded-lg bg-slate-900 px-4 py-2.5 text-base font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
                     tabindex="-1"
-                    disabled={enviando}
+                    disabled={enviando || bloqueo !== null}
                     onclick={() => void confirmarDevolucion()}
                   >
                     {enviando ? 'Registrando…' : 'Confirmar devolución'}

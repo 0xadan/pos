@@ -13,6 +13,17 @@ import (
 // ErrFacturaSinCAE: sin CAE no se imprime una factura (RN-13).
 var ErrFacturaSinCAE = errors.New("hardware: la factura no tiene CAE")
 
+// ErrNotaCreditoSinAsociado: una Nota de Crédito C no se imprime sin la factura que anula.
+var ErrNotaCreditoSinAsociado = errors.New("hardware: la nota de crédito no tiene factura asociada")
+
+// AsociadoFactura es la factura que anula una Nota de Crédito C.
+type AsociadoFactura struct {
+	TipoCbte, PuntoVenta int
+	Numero               int64
+}
+
+const tipoCbteNotaCredito = 13
+
 // DatosFactura es lo que lleva la Factura C impresa (11.1, RF-55). La arma el adaptador de fiscal; este paquete no
 // conoce el módulo fiscal.
 type DatosFactura struct {
@@ -30,6 +41,8 @@ type DatosFactura struct {
 	MontoCentavos                      dinero.Centavos
 	CAE, CAEVto                        string // CAEVto AAAA-MM-DD
 	URLQR                              string
+	TipoCbte                           int              // 0 u 11 = Factura C; 13 = Nota de Crédito C
+	Asociado                           *AsociadoFactura // obligatorio con TipoCbte 13
 }
 
 // ImpresoFactura compone y codifica la factura: un solo impreso con su corte y nunca el pulso del cajón.
@@ -59,6 +72,10 @@ func ComponerFactura(d DatosFactura, columnas int) ([]Linea, error) {
 	if d.CAE == "" {
 		return nil, ErrFacturaSinCAE
 	}
+	esNC := d.TipoCbte == tipoCbteNotaCredito
+	if esNC && d.Asociado == nil {
+		return nil, ErrNotaCreditoSinAsociado
+	}
 	n := columnas
 	var l []Linea
 	if s := strings.TrimSpace(d.RazonSocial); s != "" {
@@ -75,15 +92,22 @@ func ComponerFactura(d DatosFactura, columnas int) ([]Linea, error) {
 	if s := strings.TrimSpace(d.InicioActividades); s != "" {
 		l = append(l, izquierda(recortar("Inicio de actividades: "+fechaDDMMAAAA(s), n)))
 	}
+	titulo, codigo := "FACTURA C", "Cód. 011"
+	if esNC {
+		titulo, codigo = "NOTA DE CRÉDITO C", "Cód. 013"
+	}
 	l = append(l,
 		izquierda("Responsable Monotributo"),
 		separadorLinea(n),
-		Linea{Texto: "FACTURA C", Alineacion: AlinearCentro, Negrita: true, DobleAlto: true},
-		Linea{Texto: "Cód. 011", Alineacion: AlinearCentro},
+		Linea{Texto: titulo, Alineacion: AlinearCentro, Negrita: true, DobleAlto: true},
+		Linea{Texto: codigo, Alineacion: AlinearCentro},
 		izquierda(dosColumnas(fmt.Sprintf("Nº %05d-%08d", d.PuntoVenta, d.Numero),
 			d.FechaCbte.In(locBuenosAires).Format("02/01/2006"), n)),
-		separadorLinea(n),
 	)
+	if esNC {
+		l = append(l, izquierda(recortar(fmt.Sprintf("Asoc. Factura C Nº %05d-%08d", d.Asociado.PuntoVenta, d.Asociado.Numero), n)))
+	}
+	l = append(l, separadorLinea(n))
 	if d.CondicionIVAID == 0 || d.CondicionIVAID == 5 {
 		l = append(l, izquierda("A CONSUMIDOR FINAL"))
 	}

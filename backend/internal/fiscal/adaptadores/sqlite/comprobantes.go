@@ -26,11 +26,14 @@ func (*Repositorio) ObtenerComprobante(ctx context.Context, q db.Ejecutor, id in
 		fecha, cae, caeVto  sql.NullString
 		docNro, estado      string
 		condicion, montoCen int64
+		asoc                asociadoFila
 	)
-	err := q.QueryRowContext(ctx, `SELECT id, cuit, punto_venta, tipo_cbte, numero, fecha_cbte, doc_tipo, doc_nro,
-		condicion_iva_receptor, monto_centavos, cae, cae_vto, estado, intentos FROM comprobante_fiscal WHERE id = ?`, id).
+	err := q.QueryRowContext(ctx, `SELECT c.id, c.cuit, c.punto_venta, c.tipo_cbte, c.numero, c.fecha_cbte, c.doc_tipo, c.doc_nro,
+		c.condicion_iva_receptor, c.monto_centavos, c.cae, c.cae_vto, c.estado, c.intentos,
+		c.cbte_asociado_id, a.tipo_cbte, a.punto_venta, a.numero, a.cuit, a.fecha_cbte
+		FROM comprobante_fiscal c LEFT JOIN comprobante_fiscal a ON a.id = c.cbte_asociado_id WHERE c.id = ?`, id).
 		Scan(&c.ID, &c.CUIT, &c.PuntoVenta, &c.TipoCbte, &numero, &fecha, &c.DocTipo, &docNro,
-			&condicion, &montoCen, &cae, &caeVto, &estado, &c.Intentos)
+			&condicion, &montoCen, &cae, &caeVto, &estado, &c.Intentos, &asoc.id, &asoc.tipo, &asoc.pv, &asoc.numero, &asoc.cuit, &asoc.fecha)
 	if errors.Is(err, sql.ErrNoRows) {
 		return dominio.Comprobante{}, false, nil
 	}
@@ -51,7 +54,23 @@ func (*Repositorio) ObtenerComprobante(ctx context.Context, q db.Ejecutor, id in
 	c.CondicionIVAReceptor = int(condicion)
 	c.MontoCentavos = dinero.Centavos(montoCen)
 	c.CAE, c.CAEVto, c.Estado = cae.String, caeVto.String, dominio.EstadoComprobante(estado)
+	c.CbteAsociadoID, c.Asociado = asoc.id.Int64, asoc.cbte()
 	return c, true, nil
+}
+
+// asociadoFila es el comprobante asociado de una NC, leído con LEFT JOIN (todo NULL en una Factura C).
+type asociadoFila struct {
+	id, tipo, pv, numero sql.NullInt64
+	cuit, fecha          sql.NullString
+}
+
+// cbte arma el CbtesAsoc (fecha yyyymmdd) o nil si no hay asociado con número.
+func (a asociadoFila) cbte() *dominio.CbteAsoc {
+	if !a.id.Valid || !a.numero.Valid || !a.fecha.Valid {
+		return nil
+	}
+	return &dominio.CbteAsoc{Tipo: int(a.tipo.Int64), PtoVta: int(a.pv.Int64), Nro: a.numero.Int64, Cuit: a.cuit.String,
+		CbteFch: strings.ReplaceAll(a.fecha.String, "-", "")}
 }
 
 // HayNumeroEnVuelo dice si otro comprobante de la serie tiene número sin CAE (a lo sumo uno por serie).
@@ -94,6 +113,27 @@ func (*Repositorio) MarcarFacturada(ctx context.Context, tx db.Ejecutor, id int6
 		cae, caeVto, reqXML, respXML, db.Fecha(ahora), id))
 }
 
+// AplicarNC lleva la factura asociada a ConNCParcial o AnuladaConNC según lo que suman sus NC con CAE (7.4). Es
+// idempotente: si ya está en el estado que corresponde (o no corresponde ninguno) no escribe. Va en la misma transacción
+// que el CAE de la NC.
+func (*Repositorio) AplicarNC(ctx context.Context, tx db.Ejecutor, asociadoID int64, ahora time.Time) error {
+	var estado string
+	var monto, suma int64
+	err := tx.QueryRowContext(ctx, `SELECT c.estado, c.monto_centavos, COALESCE((SELECT SUM(n.monto_centavos) FROM comprobante_fiscal n
+		WHERE n.cbte_asociado_id = c.id AND n.tipo_cbte = 13 AND n.estado = 'FacturadaCAE'), 0)
+		FROM comprobante_fiscal c WHERE c.id = ?`, asociadoID).Scan(&estado, &monto, &suma)
+	if err != nil {
+		return fmt.Errorf("fiscal: leer la factura asociada: %w", err)
+	}
+	nuevo := dominio.EstadoTrasNC(dinero.Centavos(monto), dinero.Centavos(suma))
+	actual := dominio.EstadoComprobante(estado)
+	if nuevo == actual || nuevo == dominio.FacturadaCAE || !actual.PuedePasarA(nuevo) {
+		return nil
+	}
+	return afectar(tx.ExecContext(ctx, `UPDATE comprobante_fiscal SET estado = ?, updated_at = ? WHERE id = ? AND estado = ?`,
+		string(nuevo), db.Fecha(ahora), asociadoID, estado))
+}
+
 // MarcarRechazada pasa a RechazadaARCA y libera número y fecha juntos.
 func (*Repositorio) MarcarRechazada(ctx context.Context, tx db.Ejecutor, id int64, reqXML, respXML string, ahora time.Time) error {
 	return afectar(tx.ExecContext(ctx, `UPDATE comprobante_fiscal SET estado = 'RechazadaARCA', numero = NULL, fecha_cbte = NULL,
@@ -111,7 +151,14 @@ func (*Repositorio) RegistrarIncierto(ctx context.Context, tx db.Ejecutor, id in
 // columnasEmitido son las columnas de comprobante_fiscal y del emisor que lee el listado.
 const columnasEmitido = `c.id, c.cuit, c.punto_venta, c.tipo_cbte, c.numero, c.fecha_cbte, c.doc_tipo, c.doc_nro,
 	c.condicion_iva_receptor, c.monto_centavos, c.cae, c.cae_vto, c.estado, c.intentos, c.entrega, c.venta_id, c.pago_id,
-	m.razon_social, m.domicilio, m.iibb, m.inicio_actividades`
+	m.razon_social, m.domicilio, m.iibb, m.inicio_actividades,
+	c.cbte_asociado_id, a.tipo_cbte, a.punto_venta, a.numero, a.cuit, a.fecha_cbte, p.medio,
+	COALESCE((SELECT SUM(n.monto_centavos) FROM comprobante_fiscal n
+		WHERE n.cbte_asociado_id = c.id AND n.tipo_cbte = 13 AND n.estado = 'FacturadaCAE'), 0)`
+
+// desdeEmitido son los JOIN que acompañan a columnasEmitido: el emisor, el asociado de una NC y el pago (medio).
+const desdeEmitido = ` FROM comprobante_fiscal c JOIN cuit_monotributo m ON m.cuit = c.cuit
+	LEFT JOIN comprobante_fiscal a ON a.id = c.cbte_asociado_id LEFT JOIN pago p ON p.id = c.pago_id`
 
 type escaner interface{ Scan(dest ...any) error }
 
@@ -120,13 +167,15 @@ func escanearEmitido(r escaner) (dominio.ComprobanteEmitido, error) {
 		c                           dominio.ComprobanteEmitido
 		numero, venta, pago         sql.NullInt64
 		fecha, cae, caeVto, entrega sql.NullString
-		dom, iibb, inicio           sql.NullString
+		dom, iibb, inicio, medio    sql.NullString
 		docNro, estado              string
-		condicion, montoCen         int64
+		condicion, montoCen, ncCAE  int64
+		asoc                        asociadoFila
 	)
 	if err := r.Scan(&c.ID, &c.CUIT, &c.PuntoVenta, &c.TipoCbte, &numero, &fecha, &c.DocTipo, &docNro,
 		&condicion, &montoCen, &cae, &caeVto, &estado, &c.Intentos, &entrega, &venta, &pago,
-		&c.RazonSocial, &dom, &iibb, &inicio); err != nil {
+		&c.RazonSocial, &dom, &iibb, &inicio,
+		&asoc.id, &asoc.tipo, &asoc.pv, &asoc.numero, &asoc.cuit, &asoc.fecha, &medio, &ncCAE); err != nil {
 		return dominio.ComprobanteEmitido{}, err
 	}
 	var err error
@@ -147,13 +196,14 @@ func escanearEmitido(r escaner) (dominio.ComprobanteEmitido, error) {
 	c.Entrega = dominio.Entrega(entrega.String)
 	c.VentaID, c.PagoID = venta.Int64, pago.Int64
 	c.Domicilio, c.IIBB, c.InicioActividades = dom.String, iibb.String, inicio.String
+	c.CbteAsociadoID, c.Asociado = asoc.id.Int64, asoc.cbte()
+	c.Medio, c.NCConCAE = medio.String, dinero.Centavos(ncCAE)
 	return c, nil
 }
 
 // ListarComprobantesVenta devuelve los comprobantes de la venta, en orden de id, con los datos del emisor.
 func (*Repositorio) ListarComprobantesVenta(ctx context.Context, q db.Ejecutor, ventaID int64) ([]dominio.ComprobanteEmitido, error) {
-	filas, err := q.QueryContext(ctx, `SELECT `+columnasEmitido+` FROM comprobante_fiscal c
-		JOIN cuit_monotributo m ON m.cuit = c.cuit WHERE c.venta_id = ? ORDER BY c.id`, ventaID)
+	filas, err := q.QueryContext(ctx, `SELECT `+columnasEmitido+desdeEmitido+` WHERE c.venta_id = ? ORDER BY c.id`, ventaID)
 	if err != nil {
 		return nil, fmt.Errorf("fiscal: listar comprobantes de la venta: %w", err)
 	}
@@ -171,8 +221,7 @@ func (*Repositorio) ListarComprobantesVenta(ctx context.Context, q db.Ejecutor, 
 
 // ObtenerComprobanteEmitido lee un comprobante con los datos de su emisor.
 func (*Repositorio) ObtenerComprobanteEmitido(ctx context.Context, q db.Ejecutor, id int64) (dominio.ComprobanteEmitido, bool, error) {
-	c, err := escanearEmitido(q.QueryRowContext(ctx, `SELECT `+columnasEmitido+` FROM comprobante_fiscal c
-		JOIN cuit_monotributo m ON m.cuit = c.cuit WHERE c.id = ?`, id))
+	c, err := escanearEmitido(q.QueryRowContext(ctx, `SELECT `+columnasEmitido+desdeEmitido+` WHERE c.id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return dominio.ComprobanteEmitido{}, false, nil
 	}

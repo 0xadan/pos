@@ -30,8 +30,12 @@ type ItemDevolucionSolicitado struct {
 
 // TramoDevolucion indica cuánto devolver por cada medio de pago.
 type TramoDevolucion struct {
-	Medio         MedioPago
-	MontoCentavos dinero.Centavos
+	Medio         MedioPago       `json:"medio"`
+	MontoCentavos dinero.Centavos `json:"monto_centavos"`
+	// ComprobanteID es la factura que anula este tramo (0 = automático) y SinNotaCredito marca un pago que no se facturó
+	// (RF-38, E4/V2). Los valida fiscal al repartir las Notas de Crédito.
+	ComprobanteID  int64 `json:"comprobante_id,omitempty"`
+	SinNotaCredito bool  `json:"sin_nota_credito"`
 }
 
 // PedidoDevolucion es la entrada pura para validar una devolución parcial o total (RF-33).
@@ -398,8 +402,10 @@ func resolverTramosDevolucion(
 			return nil, err
 		}
 		copia = append(copia, TramoDevolucion{
-			Medio:         tr.Medio,
-			MontoCentavos: tr.MontoCentavos,
+			Medio:          tr.Medio,
+			MontoCentavos:  tr.MontoCentavos,
+			ComprobanteID:  tr.ComprobanteID,
+			SinNotaCredito: tr.SinNotaCredito,
 		})
 	}
 

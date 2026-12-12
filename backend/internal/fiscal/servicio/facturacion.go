@@ -63,6 +63,7 @@ func (m *ManejadorFacturacion) Registrar(o *outbox.Outbox) {
 type plan struct {
 	crear   []pedidoConPV
 	faltaPV bool
+	sinPV   []string // CUIT del comercio a los que les falta el punto de venta (para el mensaje de la devolución)
 }
 
 type pedidoConPV struct {
@@ -105,11 +106,7 @@ func (m *ManejadorFacturacion) Manejar(ctx context.Context, ev outbox.Evento) (o
 	}
 
 	// El cálculo corre dos veces (lectura y aplicación): la lectura va callada para que el aviso de la política salga una vez.
-	polLectura := m.pol
-	if pd, ok := m.pol.(dominio.PoliticaDigitales); ok {
-		pd.Log = slog.New(slog.DiscardHandler)
-		polLectura = pd
-	}
+	polLectura := m.politicaCallada()
 	var previo plan
 	if err := m.base.EnLectura(ctx, func(q db.Ejecutor) (err error) {
 		previo, err = calcular(ctx, q, polLectura)
@@ -142,6 +139,15 @@ func (m *ManejadorFacturacion) Manejar(ctx context.Context, ev outbox.Evento) (o
 		res.SeguirEn = EsperaPuntoVentaFaltante
 	}
 	return res, nil
+}
+
+// politicaCallada es la política sin log: el cálculo de solo lectura no repite el aviso.
+func (m *ManejadorFacturacion) politicaCallada() dominio.PoliticaFacturacion {
+	if pd, ok := m.pol.(dominio.PoliticaDigitales); ok {
+		pd.Log = slog.New(slog.DiscardHandler)
+		return pd
+	}
+	return m.pol
 }
 
 // planVenta lee los pagos de la venta, aplica la política y descarta lo que ya tiene comprobante (en cualquier estado).
@@ -246,6 +252,7 @@ func (m *ManejadorFacturacion) armar(ctx context.Context, q db.Ejecutor, pedidos
 		}
 		if !pv.Valid {
 			p.faltaPV = true
+			p.sinPV = append(p.sinPV, c.CUIT)
 			continue
 		}
 		p.crear = append(p.crear, pedidoConPV{ComprobanteAPedir: c, PuntoVenta: int(pv.Int64)})

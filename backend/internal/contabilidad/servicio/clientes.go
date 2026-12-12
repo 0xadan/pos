@@ -643,7 +643,7 @@ func (s *Servicio) RegistrarDevolucionEnTx(ctx context.Context, tx db.Ejecutor, 
 			if nota != "" {
 				notaPtr = &nota
 			}
-			if _, err := s.repo.InsertarMovimientoCC(ctx, tx, dominio.MovimientoCC{
+			ajusteID, err := s.repo.InsertarMovimientoCC(ctx, tx, dominio.MovimientoCC{
 				ClienteID:     *p.ClienteID,
 				VentaID:       p.VentaID,
 				TurnoID:       turnoAbiertoID,
@@ -654,8 +654,22 @@ func (s *Servicio) RegistrarDevolucionEnTx(ctx context.Context, tx db.Ejecutor, 
 				Nota:          notaPtr,
 				FechaHora:     ahora,
 				CreatedAt:     ahora,
-			}); err != nil {
+			})
+			if err != nil {
 				return err
+			}
+			// El ajuste se imputa primero al cargo de su propia venta, sin facturar (T-PC3-07, V1, ADR 0040 punto 7):
+			// si no, el FIFO lo aplicaría a la deuda más vieja y un cobro posterior facturaría un cargo ya devuelto.
+			if p.VentaID != nil {
+				cargoID, libre, ok, err := s.repo.CargoDeVenta(ctx, tx, *p.VentaID)
+				if err != nil {
+					return err
+				}
+				if monto := min(tr.MontoCentavos, libre); ok && monto > 0 {
+					if err := s.repo.InsertarImputacion(ctx, tx, dominio.Imputacion{AbonoID: ajusteID, CargoID: cargoID, MontoCentavos: monto}, ahora); err != nil {
+						return err
+					}
+				}
 			}
 		default:
 			return dominio.DatosInvalidos("Ese medio de pago no está habilitado para devoluciones.")

@@ -26,6 +26,19 @@ type comprobanteSalida struct {
 	CUIT          string  `json:"cuit"`
 	RazonSocial   string  `json:"razon_social"`
 	URLQR         *string `json:"url_qr"`
+	// T-PC3-07 (RF-38): medio y pago de la factura, la factura que anula una NC, y lo que suman las NC con CAE.
+	Medio          *string         `json:"medio"`
+	PagoID         *int64          `json:"pago_id"`
+	CbteAsociadoID *int64          `json:"cbte_asociado_id"`
+	Asociado       *asociadoSalida `json:"asociado"`
+	NCConCAE       int64           `json:"nc_con_cae_centavos"`
+	SaldoCentavos  *int64          `json:"saldo_centavos"` // monto − NC con CAE; null en una NC
+}
+
+type asociadoSalida struct {
+	TipoCbte   int   `json:"tipo_cbte"`
+	PuntoVenta int   `json:"punto_venta"`
+	Numero     int64 `json:"numero"`
 }
 
 func aSalida(c servicio.ComprobanteVenta) comprobanteSalida {
@@ -50,6 +63,26 @@ func aSalida(c servicio.ComprobanteVenta) comprobanteSalida {
 	if c.URLQR != "" {
 		u := c.URLQR
 		s.URLQR = &u
+	}
+	if c.Medio != "" {
+		m := c.Medio
+		s.Medio = &m
+	}
+	if c.PagoID > 0 {
+		p := c.PagoID
+		s.PagoID = &p
+	}
+	if c.CbteAsociadoID > 0 {
+		a := c.CbteAsociadoID
+		s.CbteAsociadoID = &a
+	}
+	if c.Asociado != nil {
+		s.Asociado = &asociadoSalida{TipoCbte: c.Asociado.Tipo, PuntoVenta: c.Asociado.PtoVta, Numero: c.Asociado.Nro}
+	}
+	s.NCConCAE = int64(c.NCConCAE)
+	if c.TipoCbte != 13 {
+		saldo := int64(c.MontoCentavos - c.NCConCAE)
+		s.SaldoCentavos = &saldo
 	}
 	return s
 }

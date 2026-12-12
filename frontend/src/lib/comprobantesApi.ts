@@ -25,6 +25,24 @@ export interface ComprobanteVenta {
   cuit: string
   razonSocial: string
   urlQr: string | null
+  /** Medio del pago que facturó (null en la C y en las notas de crédito). T-PC3-07. */
+  medio: MedioFacturado | null
+  pagoId: number | null
+  /** Solo en la nota de crédito: la factura que anula. */
+  cbteAsociadoId: number | null
+  asociado: AsociadoComprobante | null
+  /** Suma de las NC con CAE de esta factura (0 en una NC). */
+  ncConCaeCentavos: number
+  /** Monto menos NC con CAE; null en una NC. */
+  saldoCentavos: number | null
+}
+
+export type MedioFacturado = 'TRANSFERENCIA' | 'QR' | 'TARJETA'
+
+export interface AsociadoComprobante {
+  tipoCbte: number
+  puntoVenta: number
+  numero: number
 }
 
 export interface ClienteComprobantes {
@@ -47,6 +65,12 @@ interface ComprobanteJSON {
   cuit: string
   razon_social: string
   url_qr: string | null
+  medio?: MedioFacturado | null
+  pago_id?: number | null
+  cbte_asociado_id?: number | null
+  asociado?: { tipo_cbte: number; punto_venta: number; numero: number } | null
+  nc_con_cae_centavos?: number | null
+  saldo_centavos?: number | null
 }
 
 function mapear(c: ComprobanteJSON): ComprobanteVenta {
@@ -64,6 +88,14 @@ function mapear(c: ComprobanteJSON): ComprobanteVenta {
     cuit: c.cuit,
     razonSocial: c.razon_social,
     urlQr: c.url_qr ?? null,
+    medio: c.medio ?? null,
+    pagoId: c.pago_id ?? null,
+    cbteAsociadoId: c.cbte_asociado_id ?? null,
+    asociado: c.asociado
+      ? { tipoCbte: c.asociado.tipo_cbte, puntoVenta: c.asociado.punto_venta, numero: c.asociado.numero }
+      : null,
+    ncConCaeCentavos: c.nc_con_cae_centavos ?? 0,
+    saldoCentavos: c.saldo_centavos ?? null,
   }
 }
 

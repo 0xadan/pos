@@ -45,3 +45,36 @@ func TestAdaptador_ComprobanteImprimible(t *testing.T) {
 		}
 	}
 }
+
+// RF-38 11.1 (T-PC3-07): el botón «Imprimir» de una Nota de Crédito (tipo 13): con CAE y de su venta, se imprime; sin CAE, no.
+func TestAdaptador_ComprobanteImprimible_NotaCredito(t *testing.T) {
+	e := fiscaltest.Nuevo(t)
+	e.Sembrar(fiscaltest.CuitA, true)
+	e.PuntoVenta(fiscaltest.CuitA, 2)
+	fac := e.NuevoComprobante(fiscaltest.CuitA, fiscaltest.DatosComprobante{Monto: 495000})
+	e.Facturar(fac, 5)
+	conCAE := e.NuevaNC(fac, 100000)
+	e.Facturar(conCAE, 1)
+	sinCAE := e.NuevaNC(fac, 50000)
+	var venta int64
+	if err := e.Base.Lector().QueryRowContext(t.Context(), `SELECT venta_id FROM comprobante_fiscal WHERE id = ?`, fac).Scan(&venta); err != nil {
+		t.Fatal(err)
+	}
+	ad := posfiscal.Nuevo(e.Svc)
+	for _, c := range []struct {
+		nombre     string
+		venta, cid int64
+		quiero     error
+	}{
+		{"NC con CAE de su venta", venta, conCAE, nil},
+		{"NC sin CAE", venta, sinCAE, posdominio.ErrComprobanteSinCAE},
+		{"NC de otra venta", venta + 1000, conCAE, posdominio.ErrNoExiste},
+	} {
+		err := e.Base.EnLectura(t.Context(), func(q db.Ejecutor) error {
+			return ad.ComprobanteImprimible(t.Context(), q, c.venta, c.cid)
+		})
+		if c.quiero == nil && err != nil || c.quiero != nil && !errors.Is(err, c.quiero) {
+			t.Errorf("%s: error = %v; quiero %v", c.nombre, err, c.quiero)
+		}
+	}
+}

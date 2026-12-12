@@ -3,11 +3,14 @@ package fiscal
 
 import (
 	"context"
+	"errors"
 
+	fiscaldominio "pos/backend/internal/fiscal/dominio"
 	fiscalservicio "pos/backend/internal/fiscal/servicio"
 	posdominio "pos/backend/internal/pos/dominio"
 	"pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
 )
 
 // Adaptador implementa pos/servicio.CuitsFacturables sobre *fiscalservicio.Servicio.
@@ -16,6 +19,7 @@ type Adaptador struct{ svc *fiscalservicio.Servicio }
 var (
 	_ servicio.CuitsFacturables  = (*Adaptador)(nil)
 	_ servicio.ComprobantesVenta = (*Adaptador)(nil)
+	_ servicio.NotasCredito      = (*Adaptador)(nil)
 )
 
 // Nuevo arma el adaptador.
@@ -62,8 +66,48 @@ func (a *Adaptador) ComprobanteImprimible(ctx context.Context, q db.Ejecutor, ve
 	if !ok || c.VentaID != ventaID {
 		return posdominio.ErrNoExiste
 	}
-	if c.TipoCbte != 11 || c.CAE == "" {
+	if (c.TipoCbte != 11 && c.TipoCbte != 13) || c.CAE == "" {
 		return posdominio.ErrComprobanteSinCAE
 	}
 	return nil
+}
+
+// Planificar hace los bloqueos y el reparto de la NC en lectura, sin escribir (RF-38).
+func (a *Adaptador) Planificar(ctx context.Context, q db.Ejecutor, p servicio.PedidoNotaCredito) error {
+	return traducir(a.svc.PlanNCEnLectura(ctx, q, pedidoFiscal(p)))
+}
+
+// Reservar crea las NC PendienteCAE de la devolución y publica su emisión, dentro de la transacción de pos.
+func (a *Adaptador) Reservar(ctx context.Context, tx db.Ejecutor, devolucionID int64, p servicio.PedidoNotaCredito) (servicio.ReservaNotaCredito, error) {
+	r, err := a.svc.ReservarNCEnTx(ctx, tx, devolucionID, pedidoFiscal(p))
+	if err != nil {
+		return servicio.ReservaNotaCredito{}, traducir(err)
+	}
+	out := servicio.ReservaNotaCredito{FacturacionConError: r.FacturacionConError}
+	for _, n := range r.Notas {
+		out.Notas = append(out.Notas, servicio.NotaCreditoCreada{ID: n.ID, ComprobanteID: n.ComprobanteID, MontoCentavos: n.MontoCentavos,
+			Estado: string(fiscaldominio.PendienteCAE)})
+	}
+	return out, nil
+}
+
+func pedidoFiscal(p servicio.PedidoNotaCredito) fiscalservicio.PedidoNC {
+	out := fiscalservicio.PedidoNC{VentaID: p.VentaID, Total: p.Total, Disponible: make(map[string]dinero.Centavos, len(p.Disponible))}
+	for _, t := range p.Tramos {
+		out.Tramos = append(out.Tramos, fiscaldominio.TramoNC{Medio: string(t.Medio), MontoCentavos: t.MontoCentavos,
+			ComprobanteID: t.ComprobanteID, SinNotaCredito: t.SinNotaCredito})
+	}
+	for m, d := range p.Disponible {
+		out.Disponible[string(m)] = d
+	}
+	return out
+}
+
+// traducir pasa los errores de dominio de fiscal a los de pos (mismo código y mensaje); el resto sigue igual.
+func traducir(err error) error {
+	var fe *fiscaldominio.Error
+	if errors.As(err, &fe) {
+		return &posdominio.Error{Codigo: fe.Codigo, Mensaje: fe.Mensaje}
+	}
+	return err
 }

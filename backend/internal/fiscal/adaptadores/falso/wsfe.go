@@ -140,6 +140,14 @@ func (w *WSFE) SolicitarCAE(_ context.Context, auth dominio.AuthWSFE, s dominio.
 	}
 	k := claveSerie{auth.CUIT, s.PtoVta, s.CbteTipo}
 	fecha := dominio.FechaCbte(s.Fecha)
+	var asociados []dominio.CbteAsoc
+	if s.Asociado != nil {
+		a := *s.Asociado
+		if _, ok := w.emitidos[claveWSFE{claveSerie{auth.CUIT, a.PtoVta, a.Tipo}, a.Nro}]; !ok || a.Cuit != auth.CUIT {
+			return dominio.RespuestaCAE{}, rechazar(10151) // el comprobante asociado no existe para este emisor
+		}
+		asociados = []dominio.CbteAsoc{a}
+	}
 	if s.Nro != w.ultimoNro[k]+1 || fecha < w.ultimaFech[k] {
 		return dominio.RespuestaCAE{}, rechazar(10016)
 	}
@@ -147,7 +155,7 @@ func (w *WSFE) SolicitarCAE(_ context.Context, auth dominio.AuthWSFE, s dominio.
 	cae, vence := caeDe(k, s.Nro), venceDe(s.Fecha)
 	w.emitidos[claveWSFE{k, s.Nro}] = dominio.ComprobanteARCA{
 		PtoVta: s.PtoVta, CbteTipo: s.CbteTipo, Nro: s.Nro, Resultado: "A", CAE: cae, VenceCAE: vence,
-		ImpTotalCentavos: s.ImpTotalCentavos, DocTipo: s.DocTipo, DocNro: s.DocNro, CbteFch: fecha}
+		ImpTotalCentavos: s.ImpTotalCentavos, DocTipo: s.DocTipo, DocNro: s.DocNro, CbteFch: fecha, Asociados: asociados}
 	if w.PerderRespuestaVeces > 0 {
 		w.PerderRespuestaVeces--
 		return dominio.RespuestaCAE{}, dominio.ErrResultadoIncierto

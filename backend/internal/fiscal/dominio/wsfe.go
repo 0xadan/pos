@@ -20,11 +20,29 @@ type SolicitudCAE struct {
 	Fecha                  time.Time
 	ImpTotalCentavos       dinero.Centavos
 	CondicionIVAReceptorId int
+	Asociado               *CbteAsoc // la factura que anula una Nota de Crédito (tipo 13); nil en la Factura C
+}
+
+// CbteAsoc es el comprobante asociado de una Nota de Crédito (CbtesAsoc de WSFEv1). CbteFch va en yyyymmdd.
+type CbteAsoc struct {
+	Tipo, PtoVta int
+	Nro          int64
+	Cuit         string
+	CbteFch      string
 }
 
 // Validar chequea el pedido antes de cualquier E/S.
 func (s SolicitudCAE) Validar() error {
-	if s.CbteTipo != cbteFacturaC {
+	switch s.CbteTipo {
+	case cbteFacturaC:
+		if s.Asociado != nil {
+			return ErrSolicitudInvalida
+		}
+	case cbteNotaCreditoC:
+		if !s.asociadoValido() {
+			return ErrSolicitudInvalida
+		}
+	default:
 		return ErrTipoNoSoportado
 	}
 	if s.Concepto != 1 || s.Nro <= 0 {
@@ -50,8 +68,22 @@ func (s SolicitudCAE) Validar() error {
 	return nil
 }
 
+func (s SolicitudCAE) asociadoValido() bool {
+	a := s.Asociado
+	if a == nil || a.Tipo != cbteFacturaC || a.PtoVta != s.PtoVta || a.Nro <= 0 || len(a.Cuit) != 11 {
+		return false
+	}
+	for _, r := range a.Cuit {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
 const (
 	cbteFacturaC             = 11
+	cbteNotaCreditoC         = 13
 	condicionConsumidorFinal = 5
 )
 
@@ -62,6 +94,14 @@ func NuevaFacturaC(ptoVta int, nro int64, fecha time.Time, docTipo int, docNro i
 	}
 	return SolicitudCAE{PtoVta: ptoVta, CbteTipo: cbteFacturaC, Concepto: 1, DocTipo: docTipo, DocNro: docNro,
 		Nro: nro, Fecha: fecha, ImpTotalCentavos: importe, CondicionIVAReceptorId: condicion}
+}
+
+// NuevaNotaCreditoC arma una Nota de Crédito C (tipo 13) contra la factura asociada; condicion 0 = Consumidor Final (5).
+func NuevaNotaCreditoC(ptoVta int, nro int64, fecha time.Time, docTipo int, docNro int64, importe dinero.Centavos, condicion int, asociado CbteAsoc) SolicitudCAE {
+	s := NuevaFacturaC(ptoVta, nro, fecha, docTipo, docNro, importe, condicion)
+	s.CbteTipo = cbteNotaCreditoC
+	s.Asociado = &asociado
+	return s
 }
 
 // FechaCbte devuelve la fecha yyyymmdd en Buenos Aires.
@@ -102,6 +142,7 @@ type ComprobanteARCA struct {
 	DocNro           int64
 	CbteFch          string
 	Observaciones    []Observacion
+	Asociados        []CbteAsoc // CbtesAsoc; vacío en la Factura C
 }
 
 // CondicionIVA es una condición frente al IVA del receptor.

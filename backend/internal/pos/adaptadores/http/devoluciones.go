@@ -64,10 +64,19 @@ type respuestaDetalleVenta struct {
 	ItemsDevolvibles  []itemDevolvibleSalida `json:"items_devolvibles"`
 }
 
+type notaCreditoSalida struct {
+	ID            int64  `json:"id"`
+	ComprobanteID int64  `json:"comprobante_id"`
+	MontoCentavos int64  `json:"monto_centavos"`
+	Estado        string `json:"estado"`
+}
+
 type respuestaDevolucion struct {
-	Devolucion devolucionSalida `json:"devolucion"`
-	Venta      *ventaSalida     `json:"venta,omitempty"`
-	AbrirCajon bool             `json:"abrir_cajon"`
+	Devolucion   devolucionSalida    `json:"devolucion"`
+	Venta        *ventaSalida        `json:"venta,omitempty"`
+	AbrirCajon   bool                `json:"abrir_cajon"`
+	NotasCredito []notaCreditoSalida `json:"notas_credito"`
+	Aviso        string              `json:"aviso,omitempty"`
 }
 
 func salidaDevolucion(d servicio.Devolucion) devolucionSalida {
@@ -185,8 +194,10 @@ type itemDevolucionEntrada struct {
 }
 
 type tramoDevolucionEntrada struct {
-	Medio         *string `json:"medio"`
-	MontoCentavos *int64  `json:"monto_centavos"`
+	Medio          *string `json:"medio"`
+	MontoCentavos  *int64  `json:"monto_centavos"`
+	ComprobanteID  *int64  `json:"comprobante_id"`
+	SinNotaCredito *bool   `json:"sin_nota_credito"`
 }
 
 type registrarDevolucionEntrada struct {
@@ -227,10 +238,25 @@ func (m *manejador) registrarDevolucion(w http.ResponseWriter, r *http.Request) 
 			m.responderFallo(w, r, dominio.DatosInvalidos("Cada tramo de devolución necesita medio y monto."))
 			return
 		}
-		tramos = append(tramos, dominio.TramoDevolucion{
+		t := dominio.TramoDevolucion{
 			Medio:         dominio.MedioPago(*tr.Medio),
 			MontoCentavos: dinero.Centavos(*tr.MontoCentavos),
-		})
+		}
+		if tr.ComprobanteID != nil {
+			if *tr.ComprobanteID <= 0 {
+				m.responderFallo(w, r, dominio.DatosInvalidos("Esa factura no es válida."))
+				return
+			}
+			t.ComprobanteID = *tr.ComprobanteID
+		}
+		if tr.SinNotaCredito != nil {
+			t.SinNotaCredito = *tr.SinNotaCredito
+		}
+		if t.SinNotaCredito && t.ComprobanteID != 0 {
+			m.responderFallo(w, r, dominio.DatosInvalidos("Elegí una factura o marcá \"Sin nota de crédito\", no las dos."))
+			return
+		}
+		tramos = append(tramos, t)
 	}
 
 	var pin registro.Secreto
@@ -251,10 +277,16 @@ func (m *manejador) registrarDevolucion(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	notas := make([]notaCreditoSalida, 0, len(res.NotasCredito))
+	for _, n := range res.NotasCredito {
+		notas = append(notas, notaCreditoSalida{ID: n.ID, ComprobanteID: n.ComprobanteID, MontoCentavos: int64(n.MontoCentavos), Estado: n.Estado})
+	}
 	servidor.ResponderJSON(w, http.StatusCreated, respuestaDevolucion{
-		Devolucion: salidaDevolucion(res.Devolucion),
-		Venta:      salidaVenta(res.Venta),
-		AbrirCajon: res.AbrirCajon,
+		Devolucion:   salidaDevolucion(res.Devolucion),
+		Venta:        salidaVenta(res.Venta),
+		AbrirCajon:   res.AbrirCajon,
+		NotasCredito: notas,
+		Aviso:        res.Aviso,
 	})
 }
 
@@ -286,7 +318,8 @@ func (m *manejador) devolverSenaEnvase(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	servidor.ResponderJSON(w, http.StatusCreated, respuestaDevolucion{
-		Devolucion: salidaDevolucion(res.Devolucion),
-		AbrirCajon: res.AbrirCajon,
+		Devolucion:   salidaDevolucion(res.Devolucion),
+		AbrirCajon:   res.AbrirCajon,
+		NotasCredito: []notaCreditoSalida{},
 	})
 }

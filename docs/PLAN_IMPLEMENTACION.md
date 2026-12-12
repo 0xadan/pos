@@ -148,7 +148,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* un cobro de cuenta por encima del tope no se factura sin receptor; por debajo sigue igual (CP-08, CP-47).
 - [x] **T-PC3-06 Factura impresa y entrega digital.** Contenido de 11.1, QR de ARCA (nativo o imagen según el modelo), entrega `impreso`/`digital`/`rechazado`, leyenda "Comprobante en trámite" (RF-55, RN-13).
   *Acepta:* golden test de una Factura C y envío `wa.me` con el enlace del comprobante.
-- [ ] **T-PC3-07 Nota de Crédito total y parcial.** Una NC por comprobante en devolución total; parcial sobre el comprobante elegido, sin superar su monto (RF-38).
+- [x] **T-PC3-07 Nota de Crédito total y parcial.** Una NC por comprobante en devolución total; parcial sobre el comprobante elegido, sin superar su monto (RF-38).
   *Acepta:* CP-11.
 - [ ] **T-PC3-08 Estados del comprobante y contingencia.** `PendienteCAE`, `RechazadaARCA`, `Descartado` con PIN, reintentos, alerta a las 24 h, límite de 5 días (RN-19, 7.4).
   *Acepta:* CP-10.

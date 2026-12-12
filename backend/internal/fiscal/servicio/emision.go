@@ -21,6 +21,8 @@ type RepoComprobantes interface {
 	// ReservarNumero devuelve dominio.ErrSerieOcupada si la base ya tiene ese número o un número en vuelo.
 	ReservarNumero(ctx context.Context, tx db.Ejecutor, id, numero int64, fecha string, ahora time.Time) error
 	MarcarFacturada(ctx context.Context, tx db.Ejecutor, id int64, cae, caeVto, reqXML, respXML string, ahora time.Time) error
+	// AplicarNC lleva la factura asociada a ConNCParcial o AnuladaConNC según sus NC con CAE; idempotente.
+	AplicarNC(ctx context.Context, tx db.Ejecutor, asociadoID int64, ahora time.Time) error
 	MarcarRechazada(ctx context.Context, tx db.Ejecutor, id int64, reqXML, respXML string, ahora time.Time) error
 	RegistrarIncierto(ctx context.Context, tx db.Ejecutor, id int64, reqXML, respXML string, ahora time.Time) error
 }
@@ -238,7 +240,14 @@ func (e *Emisor) facturar(ctx context.Context, c dominio.Comprobante, cae, vto, 
 	}
 	vto = vto[:4] + "-" + vto[4:6] + "-" + vto[6:]
 	err := e.escribir(ctx, func(tx db.Ejecutor, ahora time.Time) error {
-		return e.repo.MarcarFacturada(ctx, tx, c.ID, cae, vto, req, resp, ahora)
+		if err := e.repo.MarcarFacturada(ctx, tx, c.ID, cae, vto, req, resp, ahora); err != nil {
+			return err
+		}
+		// Una NC con CAE descuenta de su factura en la misma transacción (7.4, T-PC3-07).
+		if c.TipoCbte == 13 && c.CbteAsociadoID != 0 {
+			return e.repo.AplicarNC(ctx, tx, c.CbteAsociadoID, ahora)
+		}
+		return nil
 	})
 	if err == nil {
 		e.cond.Disparar(c.CUIT) // sin bloquear y fuera de la cola de la serie

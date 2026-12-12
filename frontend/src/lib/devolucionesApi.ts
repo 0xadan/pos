@@ -66,11 +66,26 @@ export interface DetalleVenta {
   itemsDevolvibles: ItemDevolvible[]
 }
 
+/** Tramo por medio; comprobanteId elige la factura que anula, sinNotaCredito dice que ese pago no se facturó (T-PC3-07). */
+export interface TramoDevolucion {
+  medio: string
+  montoCentavos: number
+  comprobanteId?: number
+  sinNotaCredito?: boolean
+}
+
+export interface NotaCreditoPedida {
+  id: number
+  comprobanteId: number
+  montoCentavos: number
+  estado: string
+}
+
 export interface PedidoDevolucionVenta {
   motivo: string
   total: boolean
   items: Array<{ itemId: number; cantidadMilesimas: number }>
-  tramos?: Array<{ medio: string; montoCentavos: number }>
+  tramos?: TramoDevolucion[]
   pin: string
 }
 
@@ -85,6 +100,8 @@ export interface ResultadoDevolucion {
   devolucion: DevolucionRegistrada
   venta: VentaTicket | null
   abrirCajon: boolean
+  notasCredito: NotaCreditoPedida[]
+  aviso: string | null
 }
 
 export interface ClienteDevolucionesApi {
@@ -167,6 +184,38 @@ interface RespuestaDevolucionJSON {
   devolucion: DevolucionSalidaJSON
   venta?: VentaJSON | null
   abrir_cajon: boolean
+  notas_credito?: Array<{ id: number; comprobante_id: number; monto_centavos: number; estado: string }> | null
+  aviso?: string | null
+}
+
+function mapearResultado(r: RespuestaDevolucionJSON): ResultadoDevolucion {
+  return {
+    devolucion: mapearDevolucion(r.devolucion),
+    venta: r.venta ? mapearVenta(r.venta) : null,
+    abrirCajon: r.abrir_cajon,
+    notasCredito: (r.notas_credito ?? []).map((n) => ({
+      id: n.id,
+      comprobanteId: n.comprobante_id,
+      montoCentavos: n.monto_centavos,
+      estado: n.estado,
+    })),
+    aviso: r.aviso ?? null,
+  }
+}
+
+function cuerpoTramo(tr: TramoDevolucion): Record<string, unknown> {
+  const t: Record<string, unknown> = { medio: tr.medio, monto_centavos: tr.montoCentavos }
+  if (tr.comprobanteId !== undefined && tr.comprobanteId !== null) {
+    if (!Number.isSafeInteger(tr.comprobanteId) || tr.comprobanteId <= 0) {
+      throw new ErrorApi('datos_invalidos', 'Esa factura no es válida.', 0)
+    }
+    if (tr.sinNotaCredito) {
+      throw new ErrorApi('datos_invalidos', 'Elegí una factura o "Sin nota de crédito", no las dos.', 0)
+    }
+    t.comprobante_id = tr.comprobanteId
+  }
+  if (tr.sinNotaCredito) t.sin_nota_credito = true
+  return t
 }
 
 export function textoEstadoVenta(estado: string): string {
@@ -297,18 +346,11 @@ export function crearClienteDevoluciones(api: Api): ClienteDevolucionesApi {
           item_id: it.itemId,
           cantidad_milesimas: it.cantidadMilesimas,
         })),
-        tramos: (p.tramos ?? []).map((tr) => ({
-          medio: tr.medio,
-          monto_centavos: tr.montoCentavos,
-        })),
+        tramos: (p.tramos ?? []).map(cuerpoTramo),
         pin,
       }
       const r = await api.pedir<RespuestaDevolucionJSON>('POST', `/api/ventas/${ventaId}/devoluciones`, cuerpo)
-      return {
-        devolucion: mapearDevolucion(r.devolucion),
-        venta: r.venta ? mapearVenta(r.venta) : null,
-        abrirCajon: r.abrir_cajon,
-      }
+      return mapearResultado(r)
     },
 
     async devolverSenaEnvase(p) {
@@ -332,11 +374,7 @@ export function crearClienteDevoluciones(api: Api): ClienteDevolucionesApi {
         motivo,
         pin,
       })
-      return {
-        devolucion: mapearDevolucion(r.devolucion),
-        venta: r.venta ? mapearVenta(r.venta) : null,
-        abrirCajon: r.abrir_cajon,
-      }
+      return mapearResultado(r)
     },
   }
 }

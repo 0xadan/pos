@@ -364,3 +364,33 @@ export function leerImpresoraFalsa(): Buffer {
     throw e
   }
 }
+
+/** CUIT sembrado por e2e-semilla con certificado vigente: único que emite contra el WSFE falso. */
+export const CUIT_FACTURABLE = '20300000011'
+
+/**
+ * Deja un CUIT listo para facturar (domicilio, inicio, IIBB, punto de venta 3, categoría C).
+ * Sin punto de venta una venta con pago digital no se puede devolver (409 falta_punto_venta).
+ */
+export async function prepararCuitFacturable(page: Page, cuit: string = CUIT_FACTURABLE): Promise<void> {
+  const g = await page.request.put(`/api/fiscal/cuits/${cuit}`, {
+    headers: { Origin: ORIGEN },
+    data: { domicilio: 'Belgrano 123, Rosario', inicio_actividades: '2019-03-01', iibb: '901-123456-7', punto_venta: 3, categoria: 'C', pin: PIN_E2E },
+  })
+  if (g.status() !== 200) throw new Error(`No se pudo preparar el CUIT ${cuit}: ${g.status()} ${await g.text()}`)
+}
+
+/** Espera por API a que la venta tenga `cantidad` facturas (tipo 11) con CAE. */
+export async function esperarFacturasConCae(page: Page, ventaId: number, cantidad: number): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const r = await page.request.get(`/api/fiscal/comprobantes?venta_id=${ventaId}`)
+        if (r.status() !== 200) return -1
+        const j = (await r.json()) as Array<{ tipo_cbte: number; cae: string | null }>
+        return j.filter((c) => c.tipo_cbte === 11 && c.cae).length
+      },
+      { timeout: 20_000 },
+    )
+    .toBe(cantidad)
+}

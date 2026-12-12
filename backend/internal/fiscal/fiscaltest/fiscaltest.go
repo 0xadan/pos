@@ -16,6 +16,7 @@ import (
 	"pos/backend/internal/fiscal/adaptadores/sqlite"
 	fiscalusuarios "pos/backend/internal/fiscal/adaptadores/usuarios"
 	"pos/backend/internal/fiscal/certprueba"
+	"pos/backend/internal/fiscal/dominio"
 	"pos/backend/internal/fiscal/servicio"
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/cifrado"
@@ -238,6 +239,38 @@ func (e *Entorno) NuevoComprobante(cuit string, d DatosComprobante) int64 {
 		e.T.Fatalf("nuevo comprobante: %v", err)
 	}
 	return id
+}
+
+// NuevaNC inserta una Nota de Crédito C (tipo 13) PendienteCAE contra la factura dada, por monto: copia CUIT, punto de
+// venta, venta y receptor del asociado, y no lleva pago (T-PC3-07, RF-38). Devuelve el id de la NC.
+func (e *Entorno) NuevaNC(asociado int64, monto dinero.Centavos) int64 {
+	e.T.Helper()
+	f := db.Fecha(e.Reloj.Ahora())
+	var id int64
+	err := e.Base.EnTransaccion(e.T.Context(), func(tx db.Ejecutor) error {
+		r, err := tx.ExecContext(e.T.Context(), `INSERT INTO comprobante_fiscal (venta_id, cuit, punto_venta, tipo_cbte, doc_tipo, doc_nro,
+			condicion_iva_receptor, monto_centavos, cbte_asociado_id, estado, intentos, created_at, updated_at)
+			SELECT venta_id, cuit, punto_venta, 13, doc_tipo, doc_nro, condicion_iva_receptor, ?, id, 'PendienteCAE', 0, ?, ?
+			FROM comprobante_fiscal WHERE id = ?`, int64(monto), f, f, asociado)
+		if err != nil {
+			return err
+		}
+		id, err = r.LastInsertId()
+		return err
+	})
+	if err != nil {
+		e.T.Fatalf("nueva NC de %d por %d: %v", asociado, monto, err)
+	}
+	return id
+}
+
+// Facturar lleva un comprobante PendienteCAE a FacturadaCAE como lo hace la emisión (primero el número, después el CAE),
+// con la fecha del reloj y un CAE de prueba.
+func (e *Entorno) Facturar(id, numero int64) {
+	e.T.Helper()
+	f := dominio.FechaCbte(e.Reloj.Ahora()) // AAAAMMDD en Buenos Aires, como la emisión real
+	e.SQL(`UPDATE comprobante_fiscal SET numero = ?, fecha_cbte = ? WHERE id = ?`, numero, f[:4]+"-"+f[4:6]+"-"+f[6:], id)
+	e.SQL(`UPDATE comprobante_fiscal SET estado = 'FacturadaCAE', cae = ?, cae_vto = '2026-12-21' WHERE id = ?`, fmt.Sprintf("7012345678%04d", numero), id)
 }
 
 // --- T-PC3-04: fixtures de la política de facturación (RN-01, RN-04, RN-16, CP-07, CP-35, CP-47) ---

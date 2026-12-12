@@ -20,8 +20,20 @@ var (
 
 // MismoContenido dice si lo que tiene ARCA es este comprobante: tipo, monto, documento y fecha (Buenos Aires).
 func MismoContenido(c Comprobante, a ComprobanteARCA) bool {
-	return a.CbteTipo == c.TipoCbte && a.ImpTotalCentavos == c.MontoCentavos &&
-		a.DocTipo == c.DocTipo && a.DocNro == c.DocNro && a.CbteFch == FechaCbte(c.FechaCbte)
+	if !(a.CbteTipo == c.TipoCbte && a.ImpTotalCentavos == c.MontoCentavos &&
+		a.DocTipo == c.DocTipo && a.DocNro == c.DocNro && a.CbteFch == FechaCbte(c.FechaCbte)) {
+		return false
+	}
+	// Nota de Crédito: si ARCA devuelve el asociado, tiene que ser el mismo (el CUIT se compara solo si viene informado).
+	if c.TipoCbte == cbteNotaCreditoC && c.Asociado != nil && len(a.Asociados) > 0 {
+		for _, x := range a.Asociados {
+			if x.Tipo == c.Asociado.Tipo && x.PtoVta == c.Asociado.PtoVta && x.Nro == c.Asociado.Nro && (x.Cuit == "" || x.Cuit == c.Asociado.Cuit) {
+				return true
+			}
+		}
+		return false
+	}
+	return true
 }
 
 // DecidirTrasConsulta resuelve un comprobante con número guardado y respuesta perdida.

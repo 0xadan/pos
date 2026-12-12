@@ -64,7 +64,7 @@ lector.SetMaxOpenConns(4)   // CUATRO lectoras
 - Importes `INTEGER NOT NULL` (centavos, ver `dinero-centavos`); booleanos `INTEGER NOT NULL CHECK (x IN (0,1))`.
 - Fechas `TEXT NOT NULL` con `CHECK GLOB` del formato fijo (ver «Fechas»). Si la columna admite NULL, el CHECK deja pasar el NULL.
 - Maestros: `created_at`, `updated_at`, `deleted_at` (borrado lógico, para sincronizar el snapshot de la PWA).
-- Registros (venta, ítems, pagos, intentos, devoluciones, comprobantes, movimientos, historial, outbox, auditoría): `created_at`; cambian de estado, **nunca se borran**.
+- Registros (venta, ítems, pagos, intentos, devoluciones, `devolucion_nc`, comprobantes, movimientos, historial, outbox, auditoría): `created_at`; cambian de estado, **nunca se borran**.
 - `id INTEGER PRIMARY KEY CHECK (id > 0)` sin `AUTOINCREMENT`: en las tablas de registro no hay borrado, así que no se reusan ids.
 
 ### Solo agregado, en la base

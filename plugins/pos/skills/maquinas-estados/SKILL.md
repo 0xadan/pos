@@ -28,7 +28,7 @@ Invariantes:
 - `Confirmada` es el único punto de no retorno: venta + pagos + intento + evento del outbox en **una** transacción.
 - Con un cobro abierto (`EsperandoPago`) el backend **rechaza** agregar o quitar ítems.
 - Mixto (ADR 0035): con un tramo `Aprobado` la venta no se edita ni se cancela (`cobro_parcial`). Un `Timeout` con `pasado_manual` bloquea la venta hasta resolverse (`intento_sin_resolver`). Todos los `PAGO` y un solo evento de outbox se guardan en la transacción que confirma; ningún tramo confirma antes.
-- No se devuelve una venta con un comprobante `PendienteCAE` (hasta CAE o descarte).
+- No se devuelve una venta con un comprobante `PendienteCAE` ni `RechazadaARCA`, con una NC `PendienteCAE` o con facturación en curso que crearía un comprobante (ADR 0044). Con pago digital, tampoco si falta el PV del CUIT (decisión 18). `RechazadaARCA` se levanta en T-PC3-08.
 - En PC-1 no existe `EsperandoPago` (todo es Manual): no implementarlo antes de PC-2.
 
 ## Intento de cobro (QR, Point, Payway, Transferencia integrada)
@@ -60,6 +60,8 @@ Invariantes:
 | `ConNCParcial` | otra NC parcial | `ConNCParcial` |
 | `FacturadaCAE` | NC total | `AnuladaConNC` |
 | `ConNCParcial` | NC por el resto | `AnuladaConNC` |
+
+Las NC (tipo 13) recorren la misma tabla: `PendienteCAE → FacturadaCAE | RechazadaARCA`. La factura solo cambia de estado con el CAE de la NC, en la misma transacción (`AplicarNC`, ADR 0044), y la suma de sus NC con CAE decide `ConNCParcial` o `AnuladaConNC` (trigger 0025). Una NC `RechazadaARCA` libera su saldo reservado.
 
 ## Cobro recibido (RN-23, propuesta 0017)
 | Desde | Evento | Hacia |
