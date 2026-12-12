@@ -25,7 +25,7 @@ Una factura de cobro recibido (ADR 0047) puede estar mal: envío entre cuentas p
 - **Estado de la factura.** La factura cambia de estado solo con el CAE de la NC, en la misma transacción (`AplicarNC`): `FacturadaCAE → ConNCParcial | AnuladaConNC` por el trigger 0025. La NC se emite por el worker fiscal (ADR 0039, cola por CUIT + PV). Nunca se llama a ARCA dentro de la transacción.
 - **CbtesAsoc.** Obligatorio y con el mismo CUIT, PV y receptor que la factura (ADR 0044). Como el receptor de un cobro es siempre Consumidor Final 99/0/5 (ADR 0047), la NC lleva el mismo.
 - **Cobro.** El estado del cobro no cambia con la NC: `AFacturar` es final (ADR 0047) y lo que cambia es el comprobante (`ConNCParcial` o `AnuladaConNC`). Nunca se vuelve a facturar el mismo cobro desde la pantalla (`yaTieneComprobante`).
-- **Pantalla.** Muestra el monto y el número de la factura en el modal de PIN (C2 de la revisión, ya corregido). Si la NC falla por otro motivo, el error aparece en el modal, no fuera de vista (C3).
+- **Pantalla.** Muestra el monto y el número de la factura en el modal de PIN (C2 de la revisión, ya corregido). Si la NC falla por otro motivo que el PIN, el modal se cierra y el error queda en un aviso fijo (`sticky`) arriba de la tabla, visible aunque la lista esté desplazada (C3).
 
 ## Consecuencias
 - Una sola regla de saldo para venta y cobro (ADR 0044). No hay reserva cruzada.
