@@ -473,3 +473,54 @@ test('clientes: RN-15 y CP-37 aislamiento en modales W/Alt+W, ayuda H y offline 
   expect(erroresConsola).toEqual([])
   expect(ajenas).toEqual([])
 })
+
+// Corrección C2 de PC-3 (CAJERO-PC-3, ADR 0028): solo con toques, sin teclado, la caja abre
+// asignar cliente (W) sin cliente previo, el cobro de cuenta corriente (Alt+W) y consultar
+// ventas (Alt+T), con botones visibles de al menos 44 px. RF-21, RF-44, RF-33.
+test.describe('clientes y ventas sin teclado (C2 de PC-3)', () => {
+  test.use({ hasTouch: true })
+  test('clientes: C2 de PC-3 — botones táctiles para asignar cliente, cobro de cuenta y consultar ventas', async ({ page }) => {
+    await prepararCajaClientes(page)
+    const nombre = `Cliente C2 ${Date.now()}`
+    await crearClienteAPI(page, { nombre, limite_centavos: 1_000_000, saldo_inicial_centavos: 0 })
+    await expect(page.getByTestId('cliente-ticket')).toHaveCount(0)
+
+    // Asignar cliente sin cliente previo.
+    const asignar = page.getByTestId('boton-asignar-cliente')
+    await expect(asignar).toBeVisible()
+    expect((await asignar.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
+    await asignar.tap()
+    const modalW = page.getByRole('dialog', { name: 'Asignar cliente' })
+    await expect(modalW).toBeVisible()
+    await modalW.getByLabel('Buscar cliente').fill(nombre)
+    const opcion = modalW.getByTestId('cliente-opcion').filter({ hasText: nombre }).first()
+    await expect(opcion).toBeVisible()
+    await opcion.tap()
+    await expect(modalW).toHaveCount(0)
+    await expect(page.getByTestId('cliente-ticket')).toContainText(nombre)
+    // Con cliente asignado queda «Cambiar (W)»; el botón de asignar no se duplica.
+    await expect(asignar).toHaveCount(0)
+
+    // Cobro de cuenta corriente (Alt+W).
+    const cobroCC = page.getByTestId('boton-cobro-cc')
+    await expect(cobroCC).toBeVisible()
+    expect((await cobroCC.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
+    await cobroCC.tap()
+    const modalCC = page.getByRole('dialog', { name: 'Cobro de cuenta corriente' })
+    await expect(modalCC).toBeVisible()
+    await modalCC.getByRole('button', { name: /Cerrar|Cancelar/ }).first().tap()
+    await expect(modalCC).toHaveCount(0)
+
+    // Consultar ventas (Alt+T).
+    const consultar = page.getByTestId('boton-consultar-ventas')
+    await expect(consultar).toBeVisible()
+    expect((await consultar.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
+    await consultar.tap()
+    const modalV = page.getByRole('dialog', { name: 'Consultar ventas' })
+    await expect(modalV).toBeVisible()
+    await modalV.getByRole('button', { name: /Cerrar/ }).first().tap()
+    await expect(modalV).toHaveCount(0)
+
+    await limpiarTicketYClientes(page)
+  })
+})
