@@ -4,7 +4,7 @@
 // Contrato de pantalla (ModalConsultarVentas + ComprobantesVenta.svelte):
 //   - En el detalle de una venta con comprobantes: [data-testid="comprobantes-venta"], una fila
 //     [data-testid="comprobante-{id}"] con [data-testid="estado-{id}"] ("Autorizada") y [data-testid="entrega-{id}"]
-//     ("Entregada: Impresa|Enviada|No la quiso|—").
+//     ("Entregada: Impresa|Abierta en WhatsApp|No la quiso|—").
 //   - Botones: btn-imprimir-factura-{id} "Imprimir factura", btn-whatsapp-factura-{id} (enlace "Enviar por WhatsApp" o,
 //     sin teléfono válido, botón deshabilitado "Sin teléfono"), btn-no-la-quiere-{id} "No la quiere".
 //   - Campo opcional getByLabel('Teléfono') en el detalle, precargado con el del cliente de la venta.
@@ -156,7 +156,7 @@ test('factura: ticket + Factura C impresos y entrega desde Alt+T (imprimir, What
   const [pestania] = await Promise.all([context.waitForEvent('page'), wa.click()])
   await pestania.close()
   await expect.poll(() => ultimoComprobante()?.entrega ?? null, { timeout: 10_000 }).toBe('DIGITAL')
-  await expect(modal.getByTestId(`entrega-${id}`)).toContainText('Enviada')
+  await expect(modal.getByTestId(`entrega-${id}`)).toContainText('Abierta en WhatsApp')
 
   // "No la quiere" → RECHAZADO (el cliente no quiso la factura).
   await modal.getByTestId(`btn-no-la-quiere-${id}`).click()
@@ -185,4 +185,26 @@ test('factura: una venta en efectivo no tiene facturas ni botones en Alt+T', asy
   await modal.getByTestId('venta-fila').first().click()
   await expect(modal.getByTestId('venta-detalle')).toBeVisible()
   await expect(modal.locator('[data-testid^="btn-imprimir-factura-"]')).toHaveCount(0)
+})
+
+// Revisión ronda 1 (caja 1): si falla la carga de facturas, aviso claro con Reintentar (no sección vacía).
+test('factura: si falla la carga de facturas avisa y deja reintentar', async ({ page }) => {
+  await asegurarProducto(page, { nombre: 'Aceite Factura Impresa', precioCentavos: 495_000, codigos: [{ codigo: EAN }] })
+  await escanearConLector(page, EAN)
+  const cobro = await page.request.post(
+    '/api/caja/ticket/cobrar',
+    con({ pagos: [{ medio: 'EFECTIVO', monto_centavos: 495_000, efectivo_recibido_centavos: 500_000 }], imprimir: false }),
+  )
+  expect(cobro.status(), await cobro.text()).toBe(200)
+  await page.waitForTimeout(300)
+  await page.route('**/api/fiscal/comprobantes?venta_id=*', (r) => r.abort())
+  await page.keyboard.press('Alt+t')
+  const modal = page.getByRole('dialog', { name: 'Consultar ventas' })
+  await modal.getByRole('button', { name: 'Buscar', exact: true }).click()
+  await modal.getByTestId('venta-fila').first().click()
+  await expect(modal.getByTestId('error-facturas')).toContainText('No pudimos traer las facturas')
+  await expect(modal.getByTestId('sin-comprobantes')).toHaveCount(0)
+  await page.unroute('**/api/fiscal/comprobantes?venta_id=*')
+  await modal.getByTestId('btn-reintentar-facturas').click()
+  await expect(modal.getByTestId('error-facturas')).toHaveCount(0)
 })

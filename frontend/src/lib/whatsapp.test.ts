@@ -91,6 +91,11 @@ describe('whatsapp: urlWhatsAppFactura', () => {
     urlQr: 'https://www.afip.gob.ar/fe/qr/?p=eyJ2ZXIiOjF9',
   }
 
+  it('importe cero o negativo no arma enlace (revisión ronda 1)', () => {
+    expect(urlWhatsAppFactura('11 5555-1234', { ...DATOS, montoCentavos: 0 })).toBeNull()
+    expect(urlWhatsAppFactura('11 5555-1234', { ...DATOS, montoCentavos: -100 })).toBeNull()
+  })
+
   it('arma el enlace con el texto completo y el enlace del QR de ARCA', () => {
     const url = urlWhatsAppFactura('11 5555-1234', DATOS)
     expect(url).not.toBeNull()

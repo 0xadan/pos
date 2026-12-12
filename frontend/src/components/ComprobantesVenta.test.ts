@@ -15,7 +15,7 @@
 //   data-testid: comprobantes-venta (raíz), sin-comprobantes (lista vacía), comprobante-{id} (fila),
 //   estado-{id}, entrega-{id}, btn-imprimir-factura-{id}, btn-whatsapp-factura-{id}, btn-no-la-quiere-{id}
 //   Fila: "Factura C 00002-00000123 · $4.950 · Autorizada · Entregada: —"; textos de estado: Autorizada (FacturadaCAE, ConNCParcial),
-//   En trámite (PendienteCAE), Rechazada (RechazadaARCA); anulada con NC: "Anulada"; entrega: Impresa, Enviada, No la quiso, —.
+//   En trámite (PendienteCAE), Rechazada (RechazadaARCA); anulada con NC: "Anulada"; entrega: Impresa, Abierta en WhatsApp, No la quiso, —.
 //   Botones: <button> "Imprimir factura" y "No la quiere", deshabilitados sin CAE o con ocupado.
 //   WhatsApp: con CAE y teléfono válido es un <a href="https://wa.me/549…" target="_blank" rel="noopener noreferrer">
 //   "Enviar por WhatsApp"; sin teléfono válido es un <button disabled> "Sin teléfono"; sin CAE, <button disabled> "Enviar por WhatsApp".
@@ -70,10 +70,10 @@ describe('ComprobantesVenta (RF-55, RN-13)', () => {
     expect(texto(h, 'entrega-501')).toContain('—')
   })
 
-  it('estados: En trámite y Rechazada; entrega: Impresa, Enviada, No la quiso', () => {
+  it('estados: En trámite y Rechazada; entrega: Impresa, Abierta en WhatsApp, No la quiso', () => {
     expect(texto(html([PENDIENTE]), 'estado-502')).toBe('En trámite')
     expect(texto(html([{ ...PENDIENTE, estado: 'RechazadaARCA' }]), 'estado-502')).toBe('Rechazada')
-    for (const [entrega, quiero] of [['IMPRESO', 'Impresa'], ['DIGITAL', 'Enviada'], ['RECHAZADO', 'No la quiso']] as const) {
+    for (const [entrega, quiero] of [['IMPRESO', 'Impresa'], ['DIGITAL', 'Abierta en WhatsApp'], ['RECHAZADO', 'No la quiso']] as const) {
       expect(texto(html([{ ...CON_CAE, entrega }]), 'entrega-501')).toContain(quiero)
     }
   })
@@ -136,5 +136,22 @@ describe('ComprobantesVenta (RF-55, RN-13)', () => {
   it('una venta mixta lista las dos facturas en orden', () => {
     const h = html([CON_CAE, PENDIENTE], '11 5555-1234')
     expect(h.indexOf('comprobante-501')).toBeLessThan(h.indexOf('comprobante-502'))
+  })
+
+  // Revisión ronda 1 (caja 1): error de carga visible con reintento, no sección vacía.
+  it('errorCarga muestra aviso con Reintentar y no dice que no hay facturas', () => {
+    const h = render(ComprobantesVenta, {
+      props: { comprobantes: [], telefono: null, errorCarga: true, alImprimir: noop, alWhatsApp: noop, alRechazar: noop },
+    }).body
+    expect(h).toContain('data-testid="error-facturas"')
+    expect(h).toContain('No pudimos traer las facturas')
+    expect(texto(h, 'btn-reintentar-facturas')).toBe('Reintentar')
+    expect(h).not.toContain('data-testid="sin-comprobantes"')
+  })
+
+  // Revisión ronda 1 (caja menor 1): "Sin teléfono" solo cuando falta el teléfono.
+  it('con CAE pero sin URL del QR no dice "Sin teléfono"', () => {
+    const h = html([{ ...CON_CAE, urlQr: null }], '11 5555-1234')
+    expect(texto(h, 'btn-whatsapp-factura-501')).toBe('Enviar por WhatsApp')
   })
 })

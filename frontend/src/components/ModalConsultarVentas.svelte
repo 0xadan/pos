@@ -4,7 +4,7 @@
   // PIN del Dueño (Alt+T; RF-33, RN-08, RN-15, RN-21, RN-22, HU-17, CP-41).
   // Filtra por período y reimprime con el botón o P sobre la fila (RF-47).
   // Modo MODAL 'ignorar'; blindado contra ráfagas del lector con esDeRafaga.
-  import { onMount } from 'svelte'
+  import { onDestroy, onMount } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteComprobantes, type ComprobanteVenta } from '../lib/comprobantesApi'
@@ -23,6 +23,7 @@
     parsearCentavos,
   } from '../lib/dinero'
   import { hoyLocal, periodoCompleto } from '../lib/fecha'
+  import { crearVigencia } from '../lib/vigencia'
   import { api } from '../stores/sesion.svelte'
   import { esDeRafaga } from '../teclado/lectorDom'
   import { idDeEvento } from '../teclado/mapa'
@@ -70,6 +71,10 @@
   let detalle = $state<DetalleVenta | null>(null)
   let comprobantes = $state<ComprobanteVenta[]>([])
   let telefono = $state('')
+  let errorFacturas = $state(false)
+  let registrandoEntrega = $state(false)
+  const vigenciaVenta = crearVigencia()
+  let temporizadorFacturas: ReturnType<typeof setTimeout> | null = null
   let pidiendoFactura = $state(false)
 
   let cargandoLista = $state(true)
@@ -262,13 +267,28 @@
     pin = ''
   }
 
-  async function cargarComprobantes(ventaId: number): Promise<void> {
+  async function cargarComprobantes(ventaId: number, token: number = vigenciaVenta.nueva()): Promise<void> {
+    errorFacturas = false
     try {
-      comprobantes = await comprobantesApi.listar(ventaId)
+      const lista = await comprobantesApi.listar(ventaId)
+      if (!vigenciaVenta.esVigente(token)) return
+      comprobantes = lista
     } catch {
+      if (!vigenciaVenta.esVigente(token)) return
       comprobantes = []
+      errorFacturas = true
     }
   }
+
+  function limpiarTemporizadorFacturas(): void {
+    if (temporizadorFacturas !== null) clearTimeout(temporizadorFacturas)
+    temporizadorFacturas = null
+  }
+
+  onDestroy(() => {
+    limpiarTemporizadorFacturas()
+    vigenciaVenta.invalidar()
+  })
 
   // Imprimir y "No la quiere" son acciones explícitas del cajero (RF-55, ADR 0028).
   async function imprimirFactura(cid: number): Promise<void> {
@@ -279,7 +299,12 @@
     try {
       const r = await comprobantesApi.imprimir(detalle.venta.id, cid)
       mensajeExito = `Factura del ticket Nº ${r.numeroTicket} enviada a imprimir.`
-      setTimeout(() => detalle && void cargarComprobantes(detalle.venta.id), 1500)
+      const ventaId = detalle.venta.id
+      limpiarTemporizadorFacturas()
+      temporizadorFacturas = setTimeout(() => {
+        temporizadorFacturas = null
+        if (detalle && detalle.venta.id === ventaId) void cargarComprobantes(ventaId)
+      }, 1500)
     } catch (e) {
       audio.error()
       error = mensajeError(e)
@@ -289,34 +314,46 @@
   }
 
   async function registrarEntrega(cid: number, entrega: 'DIGITAL' | 'RECHAZADO'): Promise<void> {
-    if (!detalle) return
+    if (!detalle || registrandoEntrega || enviando) return
+    const ventaId = detalle.venta.id
+    registrandoEntrega = true
     error = null
     try {
       await comprobantesApi.registrarEntrega(cid, entrega)
-      await cargarComprobantes(detalle.venta.id)
+      if (detalle && detalle.venta.id === ventaId) await cargarComprobantes(ventaId)
     } catch (e) {
       audio.error()
       error = mensajeError(e)
+    } finally {
+      registrandoEntrega = false
     }
   }
 
   async function seleccionarVenta(id: number): Promise<void> {
     if (enviando) return
     ventaSeleccionadaId = id
+    const token = vigenciaVenta.nueva()
+    limpiarTemporizadorFacturas()
+    comprobantes = []
+    telefono = ''
+    errorFacturas = false
+    detalle = null
     cargandoDetalle = true
     error = null
     mensajeExito = null
     try {
       const det = await devolucionesApi.detalleVenta(id)
+      if (!vigenciaVenta.esVigente(token)) return
       detalle = det
       reiniciarFormularioDevolucion(det)
       telefono = det.venta.cliente?.telefono ?? ''
-      await cargarComprobantes(id)
+      await cargarComprobantes(id, token)
     } catch (e) {
+      if (!vigenciaVenta.esVigente(token)) return
       audio.error()
       error = mensajeError(e)
     } finally {
-      cargandoDetalle = false
+      if (vigenciaVenta.esVigente(token)) cargandoDetalle = false
     }
   }
 
@@ -626,7 +663,7 @@
               </div>
             </dl>
 
-            {#if comprobantes.length > 0}
+            {#if comprobantes.length > 0 || errorFacturas}
               <div class="space-y-2">
                 <div class="max-w-xs">
                   <label class="block text-sm font-medium text-slate-700" for="factura-telefono">Teléfono</label>
@@ -646,8 +683,10 @@
                 </div>
                 <ComprobantesVenta
                   {comprobantes}
+                  errorCarga={errorFacturas}
+                  alReintentar={() => detalle && void cargarComprobantes(detalle.venta.id)}
                   telefono={telefono}
-                  ocupado={pidiendoFactura || enviando}
+                  ocupado={pidiendoFactura || enviando || registrandoEntrega}
                   alImprimir={(cid) => void imprimirFactura(cid)}
                   alWhatsApp={(cid) => void registrarEntrega(cid, 'DIGITAL')}
                   alRechazar={(cid) => void registrarEntrega(cid, 'RECHAZADO')}

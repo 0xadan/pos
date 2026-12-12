@@ -20,3 +20,12 @@ Solo `frontend/`. Sin teclas nuevas; sin tocar backend ni el documento maestro.
 
 ## Pendientes (no son de esta tanda)
 ADR 0043, `CHANGELOG.md`, `CLAUDE.md` (Hardware), notas de AUTONOMO.md.
+
+## Ronda 1 (revisión F4)
+
+- Hallazgo 5: `ComprobantesVenta` recibe `errorCarga` y `alReintentar`; si falla `listar` muestra "No pudimos traer las facturas. Revisá la conexión y probá de nuevo." con botón Reintentar (el bloque ya no se oculta).
+- Hallazgo 6: `lib/vigencia.ts` (token por pedido). `seleccionarVenta` limpia `comprobantes`, `telefono`, `detalle` y el temporizador, y descarta respuestas de ventas anteriores (detalle y facturas). El `setTimeout` de 1,5 s se limpia al cambiar de venta y en `onDestroy`, y solo consulta si sigue la misma venta.
+- Hallazgo 7: etiqueta "Enviada" pasó a "Abierta en WhatsApp".
+- Menores de caja: "Sin teléfono" solo cuando el enlace falla por teléfono (si falta fecha/vencimiento/QR dice "Enviar por WhatsApp"); candado `registrandoEntrega` (también deshabilita los botones); `urlWhatsAppFactura` devuelve null con importe <= 0; la razón social ya iba con `trim` (sin cambio).
+- Cambio de prueba existente (único permitido): texto "Enviada" -> "Abierta en WhatsApp" en `ComprobantesVenta.test.ts` y `e2e/consultar-ventas-factura.spec.ts`. Se dejó "Entregada: —" como estaba.
+- Pruebas nuevas: `lib/vigencia.test.ts`, `ComprobantesVenta.test.ts` (error con Reintentar; sin QR no dice "Sin teléfono"), `whatsapp.test.ts` (importe <= 0), e2e `factura: si falla la carga de facturas avisa y deja reintentar`. La carrera entre ventas (6) se cubre con la prueba unitaria de vigencia; sin e2e propio.

@@ -112,6 +112,7 @@ function fechaLatina(iso: string): string {
  */
 export function urlWhatsAppFactura(telefono: string | null | undefined, d: DatosFacturaWhatsApp): string | null {
   exigirEnteroSeguro(d.montoCentavos, 'montoCentavos')
+  if (d.montoCentavos <= 0) return null
   const texto =
     `Hola, te enviamos tu ${d.tipo} ${rellenar(d.puntoVenta, 5)}-${rellenar(d.numero, 8)} del ${fechaLatina(d.fechaCbte)} ` +
     `por ${formatearPantalla(d.montoCentavos)} de ${d.razonSocial.trim()}. ` +

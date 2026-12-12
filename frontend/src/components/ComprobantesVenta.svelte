@@ -9,6 +9,8 @@
     comprobantes,
     telefono,
     ocupado = false,
+    errorCarga = false,
+    alReintentar = () => {},
     alImprimir,
     alWhatsApp,
     alRechazar,
@@ -16,6 +18,8 @@
     comprobantes: ComprobanteVenta[]
     telefono: string | null
     ocupado?: boolean
+    errorCarga?: boolean
+    alReintentar?: () => void
     alImprimir: (id: number) => void
     alWhatsApp: (id: number) => void
     alRechazar: (id: number) => void
@@ -29,7 +33,7 @@
     AnuladaConNC: 'Anulada',
     Descartado: 'Descartada',
   }
-  const TEXTO_ENTREGA: Record<Entrega, string> = { IMPRESO: 'Impresa', DIGITAL: 'Enviada', RECHAZADO: 'No la quiso' }
+  const TEXTO_ENTREGA: Record<Entrega, string> = { IMPRESO: 'Impresa', DIGITAL: 'Abierta en WhatsApp', RECHAZADO: 'No la quiso' }
 
   const relleno = (n: number, l: number) => String(n).padStart(l, '0')
   const tieneCAE = (c: ComprobanteVenta) => c.cae !== null && c.numero !== null
@@ -60,7 +64,14 @@
 
 <div data-testid="comprobantes-venta" class="space-y-2 rounded-lg border border-slate-200 p-3">
   <h4 class="text-base font-bold text-slate-900">Facturas</h4>
-  {#if comprobantes.length === 0}
+  {#if errorCarga}
+    <div data-testid="error-facturas" class="space-y-2 rounded-lg bg-amber-50 p-3" role="alert">
+      <p class="text-base font-semibold text-amber-900">No pudimos traer las facturas. Revisá la conexión y probá de nuevo.</p>
+      <button type="button" data-testid="btn-reintentar-facturas" class={boton} tabindex="-1" onclick={() => alReintentar()}>
+        Reintentar
+      </button>
+    </div>
+  {:else if comprobantes.length === 0}
     <p data-testid="sin-comprobantes" class="text-sm text-slate-600">Esta venta no tiene facturas.</p>
   {:else}
     {#each comprobantes as c (c.id)}
@@ -97,7 +108,7 @@
             </a>
           {:else}
             <button type="button" data-testid="btn-whatsapp-factura-{c.id}" class={boton} tabindex="-1" disabled>
-              {con && !ocupado ? 'Sin teléfono' : 'Enviar por WhatsApp'}
+              {con && !ocupado && c.fechaCbte !== null && c.caeVto !== null && c.urlQr !== null ? 'Sin teléfono' : 'Enviar por WhatsApp'}
             </button>
           {/if}
           <button
