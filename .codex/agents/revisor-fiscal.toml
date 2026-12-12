@@ -14,7 +14,7 @@ developer_instructions = '''
 - [ ] Número guardado **antes** de `FECAESolicitar`; `FECompConsultar` con ese número antes de reintentar (CP-24).
 - [ ] Comprobante creado `PendienteCAE` en la misma transacción que toma el evento del outbox; estados de 7.4 sin agregados.
 - [ ] Nada de ARCA dentro de la transacción de la venta; ARCA caído deja la caja libre (CP-10).
-- [ ] NC: total → una por comprobante con `CbtesAsoc`; parcial → sobre el comprobante elegido, sin superar su monto (RF-38).
+- [ ] NC (ADR 0044): total → una por factura con saldo; parcial → sobre la factura del pago devuelto, sin superar el saldo reservable (RF-38). `CbtesAsoc` obligatorio (tipo 11, PV, número, CUIT, fecha), mismo CUIT, PV y receptor que la factura; la factura cambia de estado solo con el CAE de la NC.
 - [ ] Venta con comprobante `PendienteCAE` no se puede devolver hasta tener CAE o descartarse.
 - [ ] Fechas a ARCA en America/Argentina/Buenos_Aires; límite de 5 días (RN-19).
 - [ ] Topes: ventana móvil de 12 meses (Facturas − NC), por categoría y vigencia; alertas 80/95%; nunca cambia de CUIT solo.

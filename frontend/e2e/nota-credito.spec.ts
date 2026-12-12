@@ -88,7 +88,7 @@ async function vender(page: Page, eans: string[], pagos: unknown[], opts: { conC
     const f = await page.request.put('/api/caja/ticket/factura', con({ facturar: true }))
     expect(f.status(), await f.text()).toBe(200)
   }
-  const c = await page.request.post('/api/caja/ticket/cobrar', con({ pagos, imprimir: false }))
+  const c = await page.request.post('/api/caja/ticket/cobrar', con({ pagos, imprimir: false, ...(opts.conC ? { cuit_factura: CUIT } : {}) }))
   expect(c.status(), await c.text()).toBe(200)
   const id = ((await c.json()) as { venta: { id: number } }).venta.id
   await expect

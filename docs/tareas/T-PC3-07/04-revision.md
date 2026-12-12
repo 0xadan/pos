@@ -48,5 +48,9 @@ Base `b8fdf96`. Ronda 1 sobre `f5f228c` (2026-12-12). Revisores: alcance, fiscal
 
 - **Migración:** los ajustes D1, D2, D3 y F2 van en `0026_nota_credito_ajustes.sql` (solo hacia adelante). El dev había editado la 0025 ya commiteada en la rama; el guardarraíl lo frenó. La edición quedó guardada en `git stash` («edicion de 0025…») y la 0025 volvió a su versión commiteada; el stash se puede descartar (su contenido es el de la 0026).
 
-## Ronda 2
-(pendiente: datos, caja y pruebas miran solo el diff de la corrección)
+## Ronda 2 (sobre `9810f78`, solo el diff de la corrección)
+- **datos: APROBADO.** D1, D2, D3 y el menor resueltos; 0026 corre en una transacción, sin ventana sin protección; el trigger nuevo no choca con los UPDATE del `Emisor` ni con 0019; 0025 sin editar.
+- **caja: APROBADO.** C1, C2, C3 resueltos; C4 y C5 aceptados como anotados. Menor nuevo: `cargandoFacturas` no se reinicia al cambiar de venta (sin efecto visible; anotado).
+- **pruebas: APROBADO.** P1–P4 resueltos; 11 mutantes, 0 vivos (las pruebas «ya cumplía» no son vacías).
+
+**Resultado F4:** sin bloqueantes ni importantes abiertos. Menores anotados: C4, C5, S1, G1, `cargandoFacturas`.

@@ -15,6 +15,16 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - Auditoría PC-2 (H2): los nombres que el cobro y la búsqueda de pagos usados comparten (el id del pago de Mercado Pago y el aviso pendiente) ahora están fijados en un solo lugar y con una prueba. Si alguien cambia uno sin el otro, falla antes de que un mismo pago se pueda usar en dos ventas.
 
 ### Agregado
+- T-PC3-07: **nota de crédito al devolver una venta facturada**. Si devolvés una venta que tiene factura, el sistema emite sola la Nota de Crédito C contra esa factura. Confirmás la devolución en `Alt+T` como siempre.
+  - **Devolución total:** sale una nota de crédito por cada factura de la venta, por lo que le queda a cada una.
+  - **Devolución parcial:** la nota va contra la factura del pago que devolvés, por el monto devuelto. Si hay más de una factura del mismo medio (por ejemplo, dos QR), tocás la tarjeta de la que tiene que anular la devolución. Si un pago no se facturó, tocás «Sin nota de crédito».
+  - **Saldo por factura:** cada factura muestra su monto, las notas de crédito con CAE y lo que todavía admite. Una factura anulada del todo dice «Anulada con NC».
+  - **Imprimir o entregar:** la nota no sale sola en papel. La imprimís o la entregás desde `Alt+T`, como las facturas. No abre el cajón.
+  - **Si ARCA está caído:** la devolución se confirma igual y la nota sale cuando ARCA responde.
+  - **Bloqueos:** no se devuelve mientras una factura o nota espera el CAE o está rechazada, o si falta el punto de venta del CUIT. La pantalla dice qué hacer. Si la factura de la venta quedó con error, la devolución sale sin nota de crédito y te avisa.
+  - **Rechazo:** si ARCA rechaza una nota, queda marcada en `Alt+T`. La devolución no se deshace, y hasta que se corrija la nota bloquea otras devoluciones de esa venta.
+  - **Fiado:** la devolución de un fiado se descuenta del cargo de su propia venta.
+  - **Lo que no cambia:** las ventas en efectivo sin factura siguen igual, y el cobro de deuda con `Alt+W` todavía no genera nota de crédito.
 - T-PC3-06: **factura impresa y entrega digital**. Cuando una venta se cobra con transferencia, QR o tarjeta, la impresora saca primero el ticket de siempre y después una Factura C por cada pago digital, cada una con su corte. La factura trae los datos del comercio, el número, el cliente, el CAE con su vencimiento y un QR para verificarla en ARCA.
   - **Si ARCA tarda:** el ticket espera hasta 10 segundos el CAE. Si no llega, sale igual con la leyenda «Comprobante en trámite». La factura no sale sola después: la sacás desde `Alt+T`.
   - **Desde `Alt+T`:** cada factura autorizada tiene tres botones grandes: **Imprimir factura**, **Enviar por WhatsApp** y **No la quiere**. WhatsApp abre el chat con un texto que incluye el enlace del QR. Nunca manda nada solo: lo enviás vos.

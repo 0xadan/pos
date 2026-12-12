@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F4 — revisión (ronda 1 consolidada; corrigiendo importantes) |
-| Próximo paso | Corregir los importantes de `04-revision.md` (D1–D3, C1, C2, P1–P3) y menores baratos; arreglar el arnés de `ajustes-devoluciones.spec.ts:571` (opción 1); ronda 2 (datos, caja, pruebas: solo el diff de la corrección); después F5 |
+| Fase actual | F7 — parada de cierre (F5 LISTO, F6 hecha) |
+| Próximo paso | Parada 2: consultar al Dueño delegado (cierre). Con APROBADO: tildar en el plan, commit con el mensaje de `06-cierre.md`, merge `--no-ff` a `main`, borrar la rama, fila en la bitácora de `AUTONOMO.md` |
 | Plan aprobado | sí (Dueño delegado, 3.ª consulta, 2026-12-12; abogado del diablo: 2 vueltas) |
 | Commit base | b8fdf96 |
 | Etapa | PC-3 |
@@ -45,3 +45,6 @@ Límites generales: `UNIQUE` por (devolución, comprobante); no editar la migrac
 | 2026-12-12 01:25 | orquestador | F3 | Tanda 1 (dominio backend) y pantalla (Vitest + componentes) en verde; ver `03-implementacion.md`. Sigue tanda 2 (qa-pruebas rojo → dev-backend), después spec e2e `nota-credito.spec.ts`. |
 | 2026-12-12 02:15 | orquestador | F3 | Tanda 2 (integración backend) en verde; `make test` ok (80 paquetes Go + Vitest). Sigue: qa-pruebas escribe `frontend/e2e/nota-credito.spec.ts` (CP-11 total, parcial con elección, bloqueo) y HU-17 sin esperar al outbox; después F4. |
 | 2026-12-12 02:45 | orquestador | F4 | Ronda 1: 0 bloqueantes, 8 importantes (datos 3, caja 2, pruebas 3), menores. Dueño delegado (elegir): opción 1 para `falta_punto_venta` (decisión 18: se mantiene el bloqueo; cambia el arnés de la spec). |
+| 2026-12-12 03:20 | orquestador | F4 | Correcciones de la ronda 1 (commit `9810f78`; ajustes de migración en `0026_nota_credito_ajustes.sql`). Ronda 2: datos, caja y pruebas APROBADO (11 mutantes, 0 vivos). Nota: hay un `git stash` con la edición descartada de la 0025 (su contenido es la 0026); se puede borrar. |
+| 2026-12-12 03:25 | documentador | F6 | Adelantada: CHANGELOG, ADR 0044, propuesta 0032, `docs/ideas.md`, `CLAUDE.md` (viñeta «Nota de Crédito»), skills, `AUTONOMO.md` («Para revisar», «Para el Dueño»), `06-cierre.md` (faltan los números de F5). Sin commit todavía. |
+| 2026-12-12 04:00 | verificador + qa | F5 | `make test` 80 Go + 1858 Vitest, `make lint` ok; e2e entera falló 2 veces por el arnés de `nota-credito.spec.ts:179` (faltaba `cuit_factura` con más de un CUIT apto); corregido; corrida 3: 205/205. LISTO. |

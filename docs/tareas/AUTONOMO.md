@@ -20,6 +20,7 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 
 - **T-PC3-06 — [Persona] recomendado antes de producción:** con `POS_IMPRESORA` real, vender con transferencia y cliente identificado, imprimir la factura en la TM-T20II y escanearla con el celular. Tiene que llevar a la página de ARCA. Si el símbolo no entra, la impresora lo omite sin error.
 - **T-PC3-06 — propuesta tuya para la factura del cobro de cuenta (`Alt+W`, CP-47):** hoy no sale factura y no tiene tarea. Hace falta decidir si debe salir, con qué concepto y a nombre de quién. Después se arma la propuesta en `docs/propuestas/`.
+- **T-PC3-07 — aprobar o no la propuesta 0032** (`docs/propuestas/0032-nota-credito-en-11-1-y-7-2.md`): NC impresa en 11.1, `devolucion_nc` en 7.2 y la aclaración de RN-01 y RF-86 del ajuste de fiado. No bloquea nada; el maestro no se editó.
 
 ## Decisiones del Dueño real (2026-12-12)
 - **Límite subido a T-PC3-10: el autónomo llega hasta el cierre de PC-3** (T-PC3-07, 08, 09, 11 y 10, en el orden del plan) y hace el `cierre-etapa` de PC-3 con sus correcciones y el tag `etapa-pc-3`. **Se frena ahí: no empezar PC-4.** El Dueño hace después el rediseño del frontend.
@@ -52,6 +53,16 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 - **T-PC3-05 — riesgo alto.** Cierre aprobado por el Dueño delegado. Revisar: `RUBRO_CONFIRMADO` se audita sin PIN (repite al reabrir un QR); la `C` no se preselecciona por rubro; CUIT sin rubros cargados factura todo; comprobante omitido por falta de receptor solo deja Warn hasta T-PC3-08; CUIL como tipo 80 y exigencia de CUIT en condiciones 1/4/6 a confirmar en homologación (T-PC3-10).
 - **T-PC3-05 — Alt+W (decisión tuya):** el cobro de cuenta `Alt+W` no valida rubros ni pide DNI desde el tope; sigue facturando a 99/0/5 (ADR 0041, fuera de alcance). Un cobro de cuenta igual o superior al tope saldría sin identificar. Decidir tarea o aceptar el riesgo.
 - **T-PC3-12 — riesgo alto.** Plan (3.ª consulta) y cierre aprobados por el Dueño delegado. Decidió: el facturable imputado (no el abono) decide si pide receptor (`>=` tope; tope 0 = nunca, pero guarda si viene); receptor en `movimiento_cc` (migración 0022), nunca en el payload; `tope_centavos` en el evento (0 = apagado, ausente = evento viejo → 99/0/5); endpoint de aptitud `GET /api/clientes/{id}/aptitud-cobro-cc`; sin receptor sobre el tope no se factura (solo Warn hasta T-PC3-08). Revisar (Dueño real): propuesta 0031 (escenario @PC-3, pendiente de tu aprobación); el cobro digital de Alt+W ahora muestra resumen y se cierra con Enter; ADR 0042.
+- **T-PC3-07 — riesgo alto.** Plan aprobado en la 3.ª consulta (el abogado del diablo lo hizo cambiar dos veces). Revisar:
+  - **Bloqueo por `RechazadaARCA`** (decisión 5): va más allá del maestro. Una NC rechazada bloquea las devoluciones siguientes de la venta hasta T-PC3-08.
+  - **Sin punto de venta o sin certificado** no se devuelve una venta con pago digital (decisión 18). Avisar en T-PC3-10; T-PC3-08 debe mostrar los eventos en espera.
+  - **Evento de facturación en `ERROR`:** la devolución sale sin NC, con aviso y rastro (incluye las facturas con CAE de otros pagos de la venta).
+  - **Una factura `PendienteCAE`** frena también la parte en efectivo de una venta mixta.
+  - **Fiado facturado por `Alt+W` devuelto** queda sin NC (decisión 11). Un pago vinculado a un cobro recibido facturado también (T-PC3-11).
+  - **Cuenta corriente (V1):** el ajuste de un fiado se imputa a su propio cargo; cambia la antigüedad de RF-86 (PC-4).
+  - **`sin_nota_credito`:** el backend lo acepta solo si hay más pagos del medio que facturas. **T-PC3-09** debe restar las NC con CAE del acumulado por CUIT.
+  - **Migración `0026`** (ajustes de la revisión, solo hacia adelante). Propuesta 0032 pendiente de tu aprobación.
+  - **Sin cubrir en e2e:** la tarjeta «Sin nota de crédito» y un `PendienteCAE` real (cubiertos en Vitest y en servicio/HTTP). `-race` completo de `pos/servicio` y `fiscal` no terminó en plazo.
 - **Fuera de la tarea:** `TestServicio_PollerCobros_IntervaloYDespertar` (`pagos/servicio`) da carrera de datos con `go test -race`; ya pasaba antes de T-PC2-07. `make test` no usa `-race`. Queda para el cierre de PC-2.
 
 ## Bitácora
