@@ -27,7 +27,14 @@ Para cada pantalla: el diseño en los **estados** que muestran las capturas (vac
 
 - PC **todo en uno con pantalla táctil**, procesador de entrada, 8 GB de RAM, disco HDD. Linux Mint.
 - La app corre en una ventana a pantalla completa (Tauri, un navegador embebido), siempre en primer plano.
-- Resolución: las capturas están en **1366×768** y **1920×1080**. El diseño tiene que funcionar bien en las dos; 1366×768 es la más exigente.
+- Resolución: **todavía no se sabe la exacta** de la pantalla del local. Las capturas están en **1366×768** y **1920×1080**.
+- **Diseño adaptable (responsive)**, obligatorio:
+  - Tiene que funcionar bien desde **1280×720** hasta **1920×1080**, incluidas las intermedias (1366×768, 1440×900, 1600×900). Diseñá primero para **1366×768**, que es la más exigente, y mostrá cómo se reacomoda en 1920×1080.
+  - En la **caja**, en todas las resoluciones, el **total** y el botón **Cobrar** se ven siempre sin bajar, aunque el ticket tenga muchos productos. Lo único que se desplaza es la lista del ticket.
+  - Los modales entran completos en 1366×768 sin bajar; si un contenido es largo, se desplaza solo esa parte y los botones de confirmar y cancelar quedan fijos.
+  - Con más espacio (1920×1080) se aprovecha con letra e importes más grandes o un panel lateral extra, no estirando los botones a lo ancho.
+  - Más adelante el mismo sistema se usa en **celular y tablet** (fase Android, como PWA). No hace falta diseñarlo ahora, pero los componentes tienen que poder pasar a una columna.
+  - Indicá los puntos de corte que uses; se implementan con los de Tailwind (`sm`, `md`, `lg`, `xl`, `2xl`) o con unos propios en `@theme`.
 - Se usa con **tres entradas a la vez**: lector de códigos (escribe como un teclado muy rápido), **teclado físico** y **dedo** sobre la pantalla. A veces mouse.
 
 ## 4. Reglas que el diseño no puede romper
