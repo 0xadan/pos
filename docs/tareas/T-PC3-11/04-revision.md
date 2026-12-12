@@ -7,7 +7,7 @@
 - Menores C4–C10: «Pausar» envía el rubro del borrador sin guardar; `$effect` de `factDraft` pisa ediciones al cambiar `cuentas`; rubro dado de baja se ve como «Sin rubro»; `data-testid` por `includes('rubro')` frágil; «Facturar»/«No es venta» sin PIN (coherente con el plan); «Factura descartada: revisar a mano» en infinitivo; controles `size-5` algo chicos para táctil.
 
 ## Pendientes de la ronda 1
-pruebas, fiscal, pagos.
+pruebas, fiscal.
 
 ## revisor-alcance (terminó; sin bloqueantes; trazabilidad 6/6)
 - IMPORTANTE A1: faltan ADR 0047 y 0048, línea en CLAUDE.md y CHANGELOG (F6; el código ya los cita).
@@ -27,3 +27,8 @@ pruebas, fiscal, pagos.
 - IMPORTANTE M1: los códigos de motivo no coinciden. Backend emite `tope`, `vencido`, `tipo`, `cuenta_apagada`, `antes_de_activar`, `vinculado` (`pagos/dominio/facturacion_cobro.go:24-31`); el frontend solo acepta `MONTO_DESDE_TOPE | MAS_DE_5_DIAS | RUBRO_NO_HABILITADO` (`cobrosFacturacion.ts:74-76`) y da `null` para el resto: un cobro a revisar por tope no explica nada en pantalla (RN-23). Ninguna prueba cruza ambos lados. Unificar y probar el contrato.
 - IMPORTANTE M2: `completarMotivos` (`pagos/servicio/cobros_recibidos.go:~640-653`) no emite motivo de rubro no habilitado (`ElegibleRN23` no evalúa rubro; el worker sí manda a ARevisar).
 - Menores: M3 «Facturar a mano» sobre el tope no avisa (el worker lo deja ARevisar sin error); M4 tope leído al arrancar (documentar en ADR 0047); M5 comentario: tope 0 en `publicarFacturacionNuevos` = «no mirar»; M6 NC por API sin monto = total.
+
+## revisor-pagos (terminó; sin bloqueantes; idempotencia, outbox y trigger de NC sin hallazgos)
+- IMPORTANTE P1: devolver una venta cuyo pago se vinculó a un cobro ya facturado (`AFacturar`): `LeerNC` (`fiscal/adaptadores/sqlite/nota_credito.go:21-26`) busca por `venta_id` y no ve la factura del cobro (`venta_id`/`pago_id` NULL); `LeerNCCobro` (`:117-140`) tampoco la devuelve como `FacturaDeVenta`. Se devuelve la plata sin NC y la Factura C queda sin anular. Sumar esas facturas a `LeerNC` o bloquear la devolución con mensaje claro; prueba de integración cobro facturado → vínculo → devolución.
+- IMPORTANTE P2: `ConfigurarFacturacionCobros` decide «activar y no estaba activo» con `actual` leído fuera de la tx de escritura: dos dispositivos pueden reiniciar `facturar_desde` (RN-23.2). Releer dentro de la tx (coincide con S3 y D2).
+- Menores: P3 el manejador cierra sin facturar si entre la lectura y `Aplicar` el estado pasa a `CobroFacturar` (reintentar); P4 factura a mano sobre tope/ilegible no avisa (= M3); P5 doble clic ok; P6 el worker no mira `rubro.deleted_at`; P7 receptor del cobro vs. receptor de la venta al vincular (explicitar en ADR).
