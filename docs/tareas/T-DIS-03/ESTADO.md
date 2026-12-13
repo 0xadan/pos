@@ -1,0 +1,27 @@
+# Estado — T-DIS-03 Diseño «Mostrador»: cobro y sus medios
+
+| Campo | Valor |
+| :--- | :--- |
+| Fase actual | F3 tanda 0 |
+| Próximo paso | Tanda 0 (tokens y MarcoCobro sin uso, línea base de capturas, latencia y JS) |
+| Plan aprobado | sí (Dueño, 2026-12-13) con las 6 recomendaciones |
+| Commit base | 8cbe312 |
+| Etapa | Rediseño |
+| Marcas | solo capa visual; sin cambio de comportamiento |
+
+## Decisiones del Dueño (2026-12-13, «aprobá todo con tus recomendaciones»)
+1. Al abrir el cobro, la lista de medios está fija y no hay ninguno elegido (1–5 como hoy).
+2. La espera de QR, transferencia y Point sigue siendo una ventana aparte después de confirmar, con estilo nuevo y todas sus funciones.
+3. Atajos visibles con Alt o «Teclas»; se mantienen los textos de hoy; no se agregan «Sin internet» ni «La factura se hace sola».
+4. Teclado numérico en pantalla: no entra (a `docs/ideas.md`).
+5. Fiado: tres cifras (Debe hoy, Esta compra, Va a deber), «Sin tope» y aviso de límite con PIN; sin «Cambiar» cliente.
+6. Cobro de cuenta: última tanda, solo marco, colores y tamaños, con todos sus campos.
+
+Pedido del Dueño: al terminar el rediseño, un relevamiento completo de todo lo hecho contra el diseño de Claude Design.
+
+## Bitácora
+| Fecha | Quién | Fase | Nota |
+| :--- | :--- | :--- | :--- |
+| 2026-12-13 | Claude Code | F0 | Registro creado; el Dueño pidió arrancar («hacelo») |
+| 2026-12-13 | Claude Code | F1-F2 | Análisis (21 puntos, 6 preguntas) y plan en 7 tandas escritos; esperando al Dueño |
+| 2026-12-13 | Claude Code | F2 | Plan aprobado por el Dueño con las 6 recomendaciones |
