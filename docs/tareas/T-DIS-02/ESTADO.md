@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — implementación (tanda 0) |
-| Próximo paso | Tanda 0: tokens `@theme` en `frontend/src/app.css`, sin cambio visible, y línea base de capturas |
+| Fase actual | F3 — implementación (tanda 1) |
+| Próximo paso | Tanda 1: cabecera, menús, botón Teclas/Alt y resumen del turno en la cabecera |
 | Plan aprobado | sí (Dueño, 2026-12-13) con las 6 recomendaciones |
 | Commit base | bd7e266 |
 | Etapa | Rediseño |
@@ -21,3 +21,4 @@
 | Fecha | Quién | Fase | Nota |
 | :--- | :--- | :--- | :--- |
 | 2026-12-13 | Claude Code | F1-F2 | Análisis y plan escritos; aprobados con las 6 recomendaciones |
+| 2026-12-13 | Claude Code | F3 | Tanda 0 verde (tokens en app.css, capturas idénticas) y commiteada |
