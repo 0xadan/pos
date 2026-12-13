@@ -9,11 +9,25 @@
     onCerrar: () => void
     children: Snippet
     pie?: Snippet
+    /** Raíz del diálogo (para enfocarlo y buscar campos); la usa quien tiene que mover el foco. */
+    dialogo?: HTMLDivElement
+    /** Clases de tamaño (literales: Tailwind las lee del código del que llama). */
+    tamano?: string
+    /** Id del título (lo usan las pruebas de caracterización: `titulo-modal-cobro`). */
+    idTitulo?: string
+    /** Cuerpo con scroll propio (por defecto) o libre, para que el que llama reparta columnas. */
+    cuerpoLibre?: boolean
+    cerrarDeshabilitado?: boolean
+    onkeydown?: (ev: KeyboardEvent) => void
+    onfocusin?: (ev: FocusEvent) => void
+    onfocusout?: (ev: FocusEvent) => void
   }
-  const { titulo, onCerrar, children, pie }: Props = $props()
+  let {
+    titulo, onCerrar, children, pie, dialogo = $bindable(), tamano = 'h-[43em] max-w-[65em]', idTitulo = `marco-cobro-titulo-${Math.random().toString(36).slice(2, 8)}`,
+    cuerpoLibre = false, cerrarDeshabilitado = false, onkeydown, onfocusin, onfocusout,
+  }: Props = $props()
 
   const teclas = crearTeclasVisibles()
-  const idTitulo = `marco-cobro-titulo-${Math.random().toString(36).slice(2, 8)}`
 </script>
 
 <svelte:window
@@ -27,24 +41,33 @@
   role="presentation"
 >
   <div
+    bind:this={dialogo}
+    tabindex="-1"
+    {onkeydown}
+    {onfocusin}
+    {onfocusout}
     role="dialog"
     aria-modal="true"
     aria-labelledby={idTitulo}
-    class="caja aro-foco {teclas.estado.visible ? 'con-teclas' : 'sin-teclas'} flex max-h-full w-full max-w-[65em] flex-col overflow-hidden rounded-modal bg-white shadow-modal"
+    class="caja aro-foco {teclas.estado.visible ? 'con-teclas' : 'sin-teclas'} flex max-h-full w-full {tamano} flex-col overflow-hidden outline-none rounded-modal bg-white shadow-modal"
   >
     <header class="flex h-[4.5em] shrink-0 items-center justify-between border-b border-slate-200 px-[1.5em]">
       <h2 id={idTitulo} class="text-[1.25em] font-semibold">{titulo}</h2>
+      <div class="flex items-center gap-[0.5em]">
+      <kbd>Esc</kbd>
       <button
         type="button"
         tabindex="-1"
+        disabled={cerrarDeshabilitado}
         aria-label="Cerrar"
         data-testid="marco-cobro-cerrar"
-        class="flex h-[3em] w-[3em] items-center justify-center rounded-boton text-[1.25em] hover:bg-slate-100"
+        class="flex h-[3em] w-[3em] items-center justify-center rounded-boton text-[1.25em] hover:bg-slate-100 disabled:opacity-60"
         onmousedown={(ev) => ev.preventDefault()}
         onclick={onCerrar}>✕</button
       >
+      </div>
     </header>
-    <div class="min-h-0 flex-1 overflow-y-auto px-[1.5em] py-[1em]">
+    <div class="min-h-0 flex-1 {cuerpoLibre ? 'flex gap-[1.5em] overflow-hidden px-[1.5em] py-[1.25em]' : 'overflow-y-auto px-[1.5em] py-[1em]'}">
       {@render children()}
     </div>
     {#if pie}

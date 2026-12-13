@@ -135,7 +135,7 @@ test('configuracion: impresion_modo preguntar → siempre con PIN rige en el cob
 
   // Control: en «preguntar» el cobro ofrece imprimir.
   const antesModal = await abrirCobro(page)
-  await expect(antesModal.getByRole('button', { name: 'Confirmar e imprimir (P)' })).toBeVisible()
+  await expect(antesModal.getByRole('button', { name: /^Confirmar e imprimir\b/ })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(antesModal).toHaveCount(0)
   await limpiarTicketSiExiste(page)
@@ -163,7 +163,7 @@ test('configuracion: impresion_modo preguntar → siempre con PIN rige en el cob
   await page.getByRole('link', { name: 'Volver a la caja' }).click()
   await expect(tituloCaja(page)).toBeVisible()
   const modal = await abrirCobro(page)
-  await expect(modal.getByRole('button', { name: 'Confirmar e imprimir (P)' })).toHaveCount(0)
+  await expect(modal.getByRole('button', { name: /^Confirmar e imprimir\b/ })).toHaveCount(0)
   const antes = leerImpresoraFalsa().length
   await page.waitForTimeout(MS_HUMANO)
   const resp = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/caja/ticket/cobrar')

@@ -105,12 +105,12 @@ async function pedir(page: Page, medio: 'QR' | 'TRANSFERENCIA', id: number): Pro
   if (medio === 'QR') {
     await dialogo(page).getByTestId('medio-qr').click()
     await dialogo(page).getByTestId('cobro-qr').getByLabel('Cuenta de cobro').selectOption(String(id))
-    await page.getByRole('button', { name: 'Cobrar con QR (Enter)' }).click()
+    await page.getByTestId('boton-confirmar-cobro').click()
     await expect(page.getByTestId('esperando-qr')).toBeVisible()
   } else {
     await dialogo(page).getByTestId('medio-transferencia').click()
     await dialogo(page).getByTestId('cobro-transferencia').getByLabel('Cuenta de cobro').selectOption(String(id))
-    await page.getByRole('button', { name: 'Esperar transferencia (Enter)' }).click()
+    await page.getByTestId('boton-confirmar-cobro').click()
     await expect(page.getByTestId('esperando-transferencia')).toBeVisible()
   }
   return ((await (await creado).json()) as { cobro: Record<string, unknown> }).cobro

@@ -77,7 +77,7 @@ test('serieQR_CP05_CP21: cinco cobros QR seguidos confirman solos, uno por venta
       await page.getByTestId('boton-cobrar').click()
       await dialogo(page).getByTestId('medio-qr').click()
       await dialogo(page).getByTestId('cobro-qr').getByLabel('Cuenta de cobro').selectOption(String(id))
-      await page.getByRole('button', { name: 'Cobrar con QR (Enter)' }).click()
+      await page.getByTestId('boton-confirmar-cobro').click()
       await expect(page.getByTestId('esperando-qr')).toBeVisible()
       // Sin cancelar, sin "Verificar ahora" ni confirmar a mano: el seguidor lo cierra solo.
       await expect(page.getByTestId('esperando-qr')).toHaveCount(0, { timeout: 40_000 })

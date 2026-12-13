@@ -10,30 +10,20 @@
   // de cada tramo se queda acá (muta `t` directo) y el resto son componentes de cobro/.
   import { onMount, tick } from 'svelte'
   import { crearAudioWeb } from '../lib/audio'
-  import {
-    aplicarBilleteRapido, cuentasParaMedio, resolverImpresion, restanteCobro, superaLimiteFiado, validarCobro,
-    necesitaCuitFactura, TIPOS_DOCUMENTO, CODIGO_FALTA_RECEPTOR, validarDocumento, cuitSugeridoPreseleccionable,
-    type AccionBillete, type AptitudCobro, type CuentaCobro, type MedioPago, type ReceptorCobro, type TramoCobroInput,
-  } from '../lib/cobro'
+import { aplicarBilleteRapido, cuentasParaMedio, resolverImpresion, restanteCobro, superaLimiteFiado, validarCobro, necesitaCuitFactura, TIPOS_DOCUMENTO, CODIGO_FALTA_RECEPTOR, validarDocumento, cuitSugeridoPreseleccionable, type AccionBillete, type AptitudCobro, type CuentaCobro, type MedioPago, type ReceptorCobro, type TramoCobroInput, } from '../lib/cobro'
   import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../lib/dinero'
   import type { PedidoCobrar } from '../lib/ticket'
   import { mostrarConfirmarAMano, primerTramoIntegrado, puedeSumarMedio, type PedidoQR } from '../lib/cobroQR'
-  import {
-    avisoPendiente as calcularAvisoPendiente, avisosTope as calcularAvisosTope, cuitDeC, derivarReceptor, errorCuitFactura,
-    errorFiscalAlConfirmar, faltaAlgoFiscal as hayFaltaFiscal, montoComprobante as calcularMontoComprobante,
-    rubrosConfirmados as calcularRubrosConfirmados, rubrosConfirmadosC as calcularRubrosConfirmadosC,
-  } from '../lib/fiscalCobro'
-  import {
-    aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POINT, esIntegradoTramo, etiquetaPrincipal, mediosParaSumar, montoDe as montoPuro,
-    nuevoTramo as nuevoTramoEd, recargoDe as recargoPuro, recargoTotal, recibidoDe, validarIntegrado, vueltoTextoDe as vueltoPuro,
-    pasoDeMedio, valorPrevio, type CampoTramo, type ClaveCampo, type ErrorCobro, type EstadoEdicion, type TramoEd,
-  } from '../lib/tramosCobro'
+import { avisoPendiente as calcularAvisoPendiente, avisosTope as calcularAvisosTope, cuitDeC, derivarReceptor, errorCuitFactura, errorFiscalAlConfirmar, faltaAlgoFiscal as hayFaltaFiscal, montoComprobante as calcularMontoComprobante, rubrosConfirmados as calcularRubrosConfirmados, rubrosConfirmadosC as calcularRubrosConfirmadosC, } from '../lib/fiscalCobro'
+import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POINT, esIntegradoTramo, etiquetaPrincipal, mediosParaSumar, montoDe as montoPuro, nuevoTramo as nuevoTramoEd, recargoDe as recargoPuro, recargoTotal, recibidoDe, validarIntegrado, vueltoTextoDe as vueltoPuro, pasoDeMedio, valorPrevio, type CampoTramo, type ClaveCampo, type ErrorCobro, type EstadoEdicion, type TramoEd, } from '../lib/tramosCobro'
   import type { PasoCobro, PropsModalCobro } from './cobro/propsCobro'
   import CobroAvisosTope from './cobro/CobroAvisosTope.svelte'
   import CobroPie from './cobro/CobroPie.svelte'
   import CobroPin from './cobro/CobroPin.svelte'
   import CobroSelector from './cobro/CobroSelector.svelte'
   import CobroSumar from './cobro/CobroSumar.svelte'
+  import MarcoCobro from './cobro/MarcoCobro.svelte'
+  import { accionAlTocarMedio, listaMedios } from '../lib/listaMedios'
   import { esDeRafaga } from '../teclado/lectorDom'
   import { crearGuardaRafaga } from '../lib/rafaga'
 
@@ -562,6 +552,16 @@
     await enviarCobro(lista, imprimirFinal)
   }
 
+  const itemsMedios = $derived(listaMedios({ paso, medios: tramos.map((t) => t.medio), enviando, fiadoEnabled, cliente,
+    cuentas: { TRANSFERENCIA: cuentasTransferencia.length, QR: cuentasQr.length, TARJETA: cuentasTarjeta.length } }))
+  const ELEGIR = { EFECTIVO: elegirEfectivo, TRANSFERENCIA: elegirTransferencia, QR: elegirQr, TARJETA: elegirTarjeta, FIADO: elegirFiado }
+
+  // Tocar un medio de la lista: en el selector se elige; en el detalle es «Cambiar medio» + elegir (RF-06).
+  function tocarMedio(m: MedioPago): void {
+    if (accionAlTocarMedio(paso) === 'cambiar') { if (itemsMedios.find((i) => i.medio === m)?.elegido) return; volverASelector() }
+    ELEGIR[m]()
+  }
+
   function volverASelector(): void {
     if (enviando) return
     tramos = []
@@ -579,30 +579,20 @@
   }
 </script>
 
-<div class="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/50 p-4" role="presentation">
-  <div
-    bind:this={dialogoEl}
-    class="flex max-h-[94vh] w-full max-w-2xl flex-col rounded-xl bg-white p-6 shadow-xl outline-none"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="titulo-modal-cobro"
-    tabindex="-1"
-    onkeydown={alTeclearModal}
-    onfocusin={actualizarFocoTexto}
-    onfocusout={() => queueMicrotask(actualizarFocoTexto)}
-  >
-    <div class="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 pb-3">
-      <h2 id="titulo-modal-cobro" class="text-2xl font-bold text-slate-900">Cobrar venta</h2>
-      <div class="text-right">
-        <p class="text-2xl font-extrabold text-slate-900" data-testid="cobro-total">{formatearPantalla(totalFinalCentavos)}</p>
-        {#if hayTarjeta && recargoTotalPreview !== null && recargoTotalPreview > 0}
-          <p class="text-sm font-semibold text-indigo-700" data-testid="cobro-total-con-recargo">
-            Total a cobrar: {formatearPantalla(totalACobrarPreview)}
-          </p>
-        {/if}
-      </div>
-    </div>
-
+<MarcoCobro
+  titulo="Cobrar venta"
+  idTitulo="titulo-modal-cobro"
+  onCerrar={onCancelar}
+  cerrarDeshabilitado={enviando}
+  bind:dialogo={dialogoEl}
+  cuerpoLibre
+  tamano="h-[43em] max-w-[65em]"
+  onkeydown={alTeclearModal}
+  onfocusin={actualizarFocoTexto}
+  onfocusout={() => queueMicrotask(actualizarFocoTexto)}
+>
+  <CobroSelector items={itemsMedios} onTocar={tocarMedio} />
+  <div class="flex min-w-0 flex-1 flex-col overflow-y-auto pr-[0.25em]">
     {#if hayParciales}
       <div class="mt-3 grid grid-cols-2 gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5">
         <div>
@@ -621,20 +611,7 @@
     {/if}
 
     {#if paso === 'selector'}
-      <CobroSelector
-        {enviando}
-        {fiadoEnabled}
-        {cliente}
-        nTransferencia={cuentasTransferencia.length}
-        nQr={cuentasQr.length}
-        nTarjeta={cuentasTarjeta.length}
-        onEfectivo={elegirEfectivo}
-        onTransferencia={elegirTransferencia}
-        onQr={elegirQr}
-        onTarjeta={elegirTarjeta}
-        onFiado={elegirFiado}
-        {onCancelar}
-      />
+      <p class="mt-4 text-base text-slate-600">Elegí el medio de pago:</p>
     {:else if paso === 'pin'}
       <CobroPin
         {cliente}
@@ -647,7 +624,7 @@
         onConfirmar={() => void confirmar(imprimirPendiente)}
       />
     {:else}
-      <div class="mt-4 min-h-0 flex-1 space-y-4 overflow-y-auto pr-1" data-testid="tramos-cobro">
+      <div class="mt-4 space-y-4" data-testid="tramos-cobro">
         {#if pedirCuitFactura}
           <div class="rounded-xl border border-violet-200 bg-violet-50 p-4">
             <label class="block text-base font-semibold text-violet-900" for="cuit-factura">
@@ -730,7 +707,7 @@
                   tabindex="-1"
                   disabled={enviando}
                   onclick={() => aplicarBillete('billete_1000')}
-                  class="rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm font-semibold hover:bg-slate-100"
+                  class="min-h-11 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm font-semibold hover:bg-slate-100"
                 >
                   {teclas.billete1000} · $1.000
                 </button>
@@ -739,7 +716,7 @@
                   tabindex="-1"
                   disabled={enviando}
                   onclick={() => aplicarBillete('billete_2000')}
-                  class="rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm font-semibold hover:bg-slate-100"
+                  class="min-h-11 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm font-semibold hover:bg-slate-100"
                 >
                   {teclas.billete2000} · $2.000
                 </button>
@@ -748,7 +725,7 @@
                   tabindex="-1"
                   disabled={enviando}
                   onclick={() => aplicarBillete('billete_10000')}
-                  class="rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm font-semibold hover:bg-slate-100"
+                  class="min-h-11 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm font-semibold hover:bg-slate-100"
                 >
                   {teclas.billete10000} · $10.000
                 </button>
@@ -757,7 +734,7 @@
                   tabindex="-1"
                   disabled={enviando}
                   onclick={() => aplicarBillete('billete_20000')}
-                  class="rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm font-semibold hover:bg-slate-100"
+                  class="min-h-11 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm font-semibold hover:bg-slate-100"
                 >
                   {teclas.billete20000} · $20.000
                 </button>
@@ -766,7 +743,7 @@
                   tabindex="-1"
                   disabled={enviando}
                   onclick={() => aplicarBillete('justo')}
-                  class="rounded-lg border border-emerald-400 bg-emerald-50 px-2 py-2 text-sm font-semibold text-emerald-900 hover:bg-emerald-100"
+                  class="min-h-11 rounded-lg border border-emerald-400 bg-emerald-50 px-2 py-2 text-sm font-semibold text-emerald-900 hover:bg-emerald-100"
                 >
                   {teclas.justo} · Justo
                 </button>
@@ -775,7 +752,7 @@
                   tabindex="-1"
                   disabled={enviando}
                   onclick={() => aplicarBillete('retroceso')}
-                  class="rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+                  class="min-h-11 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
                 >
                   Borrar
                 </button>
@@ -1269,17 +1246,20 @@
           </fieldset>
         {/if}
       {/if}
-
-      <CobroPie
-        {enviando}
-        {mostrarAMano}
-        {impresionModo}
-        etiqueta={etiquetaPrincipal(medioIntegrado)}
-        teclaImprimir={teclas.confirmarImprimir}
-        bloqueado={faltaAlgoFiscal}
-        {onCancelar}
-        onConfirmar={(imprimir, aMano) => void confirmar(imprimir, aMano)}
-      />
     {/if}
   </div>
-</div>
+  {#snippet pie()}
+    <CobroPie
+      {enviando}
+      {mostrarAMano}
+      {impresionModo}
+      etiqueta={etiquetaPrincipal(medioIntegrado)}
+      teclaImprimir={teclas.confirmarImprimir}
+      bloqueado={faltaAlgoFiscal || paso === 'selector' || paso === 'pin'}
+      enDetalle={paso !== 'selector' && paso !== 'pin'}
+      total={formatearPantalla(totalFinalCentavos)}
+      totalConRecargo={hayTarjeta && recargoTotalPreview !== null && recargoTotalPreview > 0 ? formatearPantalla(totalACobrarPreview) : null}
+      onConfirmar={(imprimir, aMano) => void confirmar(imprimir, aMano)}
+    />
+  {/snippet}
+</MarcoCobro>

@@ -33,9 +33,9 @@
 //           campo "Monto fiado" cuando es pago mixto / botón "Combinar con Efectivo (1)"
 //           data-testid="cobro-alerta-limite" visible cuando saldo + fiado > límite
 //       - Impresión y confirmación (RF-47):
-//           botón "Confirmar (Enter)" (muestra estado imprimir/no imprimir según config)
-//           y opción/botón "Confirmar e imprimir (P)" cuando impresion_modo = 'preguntar'
-//           botón "Cancelar (Esc)"
+//           botón verde "Confirmar" + monto (data-testid="boton-confirmar-cobro"; el atajo Enter va en un <kbd> oculto sin Alt, T-DIS-03)
+//           y botón "Confirmar e imprimir" (atajo P) cuando impresion_modo = 'preguntar'
+//           botón "Cancelar" (atajo Esc) y la ✕ del marco (data-testid="marco-cobro-cerrar")
 //       - Paso PIN (data-testid="cobro-pin"):
 //           campo con etiqueta "PIN del Dueño" (type="password", foco al abrir)
 //   - Banner no bloqueante en CajaPC tras confirmar cobro:

@@ -100,7 +100,7 @@ async function pedirTransferencia(page: Page, id: number): Promise<void> {
   await page.getByTestId('boton-cobrar').click()
   await dialogo(page).getByTestId('medio-transferencia').click()
   await dialogo(page).getByTestId('cobro-transferencia').getByLabel('Cuenta de cobro').selectOption(String(id))
-  await page.getByRole('button', { name: 'Esperar transferencia (Enter)' }).click()
+  await page.getByTestId('boton-confirmar-cobro').click()
   await expect(espera(page)).toBeVisible()
 }
 
@@ -274,7 +274,7 @@ test('transferenciaAutomatica_RN03: pasada la ventana sigue abierta y Pasar a Ma
     await expect(panel.getByTestId('aviso-transferencia-candidata')).toHaveCount(0) // sin candidatas, sin aviso
     await expect(panel.getByLabel('Cuenta de cobro')).toHaveValue(String(id))
     const resp = page.waitForResponse((x) => new URL(x.url()).pathname === '/api/caja/ticket/cobrar')
-    await dialogo(page).getByRole('button', { name: 'Confirmar (Enter)' }).click()
+    await dialogo(page).getByTestId('boton-confirmar-cobro').click()
     expect((await resp).status()).toBe(200)
     await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$13.000')
   } finally {

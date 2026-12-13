@@ -107,7 +107,7 @@ async function elegirQR(page: Page, id: number): Promise<void> {
 
 async function pedirQR(page: Page, id: number): Promise<void> {
   await elegirQR(page, id)
-  await page.getByRole('button', { name: 'Cobrar con QR (Enter)' }).click()
+  await page.getByTestId('boton-confirmar-cobro').click()
   await expect(espera(page)).toBeVisible()
 }
 
@@ -170,7 +170,7 @@ test('cobroQR_cancelar: el lector se ignora y se vuelve al ticket sin cobro', as
     await page.getByTestId('boton-cobrar').click()
     await dialogo(page).getByTestId('medio-qr').click()
     await dialogo(page).getByTestId('cobro-qr').getByLabel('Cuenta de cobro').selectOption(String(id))
-    await page.getByRole('button', { name: 'Cobrar con QR (Enter)' }).click()
+    await page.getByTestId('boton-confirmar-cobro').click()
     await expect(espera(page)).toBeVisible()
     await page.waitForTimeout(120)
     await page.keyboard.press('Escape')
@@ -509,7 +509,7 @@ test('cobroQR_manual: sin conexión se cobra a mano con el aviso', async ({ page
     await expect(espera(page)).toHaveCount(0)
     await expect(dialogo(page).getByTestId('aviso-qr-manual')).toContainText('Mercado Pago no responde.')
     const resp = page.waitForResponse((x) => new URL(x.url()).pathname === '/api/caja/ticket/cobrar')
-    await dialogo(page).getByRole('button', { name: 'Confirmar (Enter)' }).click()
+    await dialogo(page).getByTestId('boton-confirmar-cobro').click()
     expect((await resp).status()).toBe(200)
     await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$13.000')
   } finally {

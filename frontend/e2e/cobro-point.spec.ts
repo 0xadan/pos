@@ -150,7 +150,7 @@ test('cobroPoint_flujoNormal: Espacio -> 4 con cuotas y recargo confirma PAGO TA
     await expect(panel.getByTestId('cobro-tarjeta-total')).toHaveText('$11.500')
     await expect(dialogo(page).getByRole('button', { name: 'Confirmar a mano' })).toBeVisible()
 
-    await dialogo(page).getByRole('button', { name: 'Cobrar con Point (Enter)' }).click()
+    await dialogo(page).getByTestId('boton-confirmar-cobro').click()
     await expect(espera(page)).toBeVisible()
     await expect(espera(page).getByTestId('point-monto')).toHaveText('$11.500')
     await expect(espera(page).getByRole('button', { name: 'Pasar a Manual' })).toHaveCount(0)
@@ -179,7 +179,7 @@ test('cobroPoint_CP22: timeout recuperado por Consultar sin segundo cobro', asyn
   })
   try {
     await abrirPointPorTeclado(page, id)
-    await dialogo(page).getByRole('button', { name: 'Cobrar con Point (Enter)' }).click()
+    await dialogo(page).getByTestId('boton-confirmar-cobro').click()
     await expect(espera(page)).toBeVisible()
     await expect(espera(page).getByTestId('point-monto')).toHaveText('$10.000')
     await espera(page).getByRole('button', { name: 'Verificar ahora' }).click()
@@ -206,7 +206,7 @@ test('cobroPoint_RN14_caido: Pasar a Manual cobra tarjeta manual por el monto co
     const panel = dialogo(page).getByTestId('cobro-tarjeta')
     await panel.getByLabel('Cuotas').fill('3')
     await panel.getByLabel('Recargo (%)').fill('15')
-    await dialogo(page).getByRole('button', { name: 'Cobrar con Point (Enter)' }).click()
+    await dialogo(page).getByTestId('boton-confirmar-cobro').click()
 
     await expect(espera(page)).toBeVisible()
     await espera(page).getByRole('button', { name: 'Pasar a Manual' }).click({ timeout: 20_000 })
@@ -220,7 +220,7 @@ test('cobroPoint_RN14_caido: Pasar a Manual cobra tarjeta manual por el monto co
     await panel.getByLabel('Cupón').fill('205')
 
     const resp = page.waitForResponse((x) => new URL(x.url()).pathname === '/api/caja/ticket/cobrar')
-    await dialogo(page).getByRole('button', { name: 'Confirmar (Enter)' }).click()
+    await dialogo(page).getByTestId('boton-confirmar-cobro').click()
     const cobro = await resp
     expect(cobro.status()).toBe(200)
     expect(cobro.request().postDataJSON()).toMatchObject({
@@ -238,7 +238,7 @@ test('cobroPoint_RN14_actionRequired: habilita Pasar a Manual y muestra el aviso
   const id = await preparar(page, 'TEST-point-action-rn14')
   try {
     await abrirPointPorTeclado(page, id)
-    await dialogo(page).getByRole('button', { name: 'Cobrar con Point (Enter)' }).click()
+    await dialogo(page).getByTestId('boton-confirmar-cobro').click()
     await expect(espera(page)).toBeVisible()
     await expect(espera(page).getByTestId('point-mensaje')).toContainText('La terminal espera una acción')
     await expect(espera(page).getByRole('button', { name: 'Pasar a Manual' })).toBeEnabled()
@@ -250,7 +250,7 @@ test('cobroPoint_RN14_actionRequired: habilita Pasar a Manual y muestra el aviso
     await panel.getByLabel('Marca').fill('Visa')
     await panel.getByLabel('Lote').fill('11')
     await panel.getByLabel('Cupón').fill('206')
-    await dialogo(page).getByRole('button', { name: 'Confirmar (Enter)' }).click()
+    await dialogo(page).getByTestId('boton-confirmar-cobro').click()
     await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$10.000')
   } finally {
     await limpiar(page, id)
@@ -263,7 +263,7 @@ test('cobroPoint_CP37: el lector se ignora durante la espera Point sin modificar
   const id = await preparar(page, 'TEST-point-action-cp37')
   try {
     await abrirPointPorTeclado(page, id)
-    await dialogo(page).getByRole('button', { name: 'Cobrar con Point (Enter)' }).click()
+    await dialogo(page).getByTestId('boton-confirmar-cobro').click()
     await expect(espera(page)).toBeVisible()
 
     const antes = await tonosError(page)

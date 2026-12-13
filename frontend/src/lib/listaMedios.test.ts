@@ -1,0 +1,131 @@
+// T-DIS-03 Tanda 1. RF-06 RF-53 RN-15 CP-29 CP-31 @PC-1 @PC-2 «Lista fija de medios del cobro».
+// Contrato de `src/lib/listaMedios.ts` (puro, sin DOM; la plantilla solo pinta lo que devuelve):
+//
+//   export interface EntradaListaMedios {
+//     paso: PasoCobro                       // 'selector' | 'efectivo' | … | 'pin'
+//     medios: MedioPago[]                   // medios de los tramos en edición (vacío en 'selector')
+//     enviando: boolean
+//     fiadoEnabled: boolean
+//     cliente: { nombre: string } | null
+//     cuentas: { TRANSFERENCIA: number; QR: number; TARJETA: number }   // cuentas de cobro por medio
+//   }
+//   export interface ItemMedio {
+//     medio: MedioPago; testid: string      // `medio-efectivo`…
+//     etiqueta: string; atajo: string       // 'Efectivo' / '1'…'5' (el atajo va en un <kbd>)
+//     elegido: boolean; deshabilitado: boolean
+//     nota: string | null                   // texto visible (no solo color): 'Sin cuenta', '(Deshabilitado)', …
+//   }
+//   export function listaMedios(e: EntradaListaMedios): ItemMedio[]   // siempre 5, orden fijo
+//   export function accionAlTocarMedio(paso: PasoCobro): 'elegir' | 'cambiar'
+//     // 'selector' → elegir; en cualquier otro paso tocar otro medio = volverASelector() + elegir
+import { describe, expect, it } from 'vitest'
+import { accionAlTocarMedio, listaMedios, type EntradaListaMedios } from './listaMedios'
+
+const base: EntradaListaMedios = {
+  paso: 'selector',
+  medios: [],
+  enviando: false,
+  fiadoEnabled: true,
+  cliente: null,
+  cuentas: { TRANSFERENCIA: 1, QR: 1, TARJETA: 1 },
+}
+const con = (p: Partial<EntradaListaMedios>): EntradaListaMedios => ({ ...base, ...p })
+const de = (e: EntradaListaMedios, testid: string) => listaMedios(e).find((i) => i.testid === testid)!
+
+describe('listaMedios: orden, etiquetas y atajos (RN-15)', () => {
+  it('siempre los 5 medios, en orden fijo, con su atajo 1–5', () => {
+    const l = listaMedios(base)
+    expect(l.map((i) => i.testid)).toEqual(['medio-efectivo', 'medio-transferencia', 'medio-qr', 'medio-tarjeta', 'medio-fiado'])
+    expect(l.map((i) => i.medio)).toEqual(['EFECTIVO', 'TRANSFERENCIA', 'QR', 'TARJETA', 'FIADO'])
+    expect(l.map((i) => i.etiqueta)).toEqual(['Efectivo', 'Transferencia', 'QR', 'Tarjeta', 'Fiado'])
+    expect(l.map((i) => i.atajo)).toEqual(['1', '2', '3', '4', '5'])
+  })
+})
+
+describe('listaMedios: sin medio elegido al abrir (decisión 1 del Dueño)', () => {
+  it('en el paso selector ningún medio está elegido', () => {
+    expect(listaMedios(base).some((i) => i.elegido)).toBe(false)
+  })
+  it('con cuentas y cliente, ninguno deshabilitado y sin notas salvo el fiado', () => {
+    const l = listaMedios(con({ cliente: { nombre: 'María Gómez' } }))
+    expect(l.every((i) => !i.deshabilitado)).toBe(true)
+    expect(l.filter((i) => i.nota !== null).map((i) => [i.testid, i.nota])).toEqual([['medio-fiado', 'María Gómez']])
+  })
+})
+
+describe('listaMedios: medio elegido según el paso', () => {
+  it('efectivo en edición: solo Efectivo elegido', () => {
+    const l = listaMedios(con({ paso: 'efectivo', medios: ['EFECTIVO'] }))
+    expect(l.filter((i) => i.elegido).map((i) => i.medio)).toEqual(['EFECTIVO'])
+  })
+  it('QR en edición: solo QR elegido', () => {
+    const l = listaMedios(con({ paso: 'qr', medios: ['QR'] }))
+    expect(l.filter((i) => i.elegido).map((i) => i.medio)).toEqual(['QR'])
+  })
+  it('mixto (RF-06): con tramos Efectivo y Fiado, los dos están elegidos', () => {
+    const l = listaMedios(con({ paso: 'fiado', medios: ['EFECTIVO', 'FIADO'], cliente: { nombre: 'Doña Rosa' } }))
+    expect(l.filter((i) => i.elegido).map((i) => i.medio)).toEqual(['EFECTIVO', 'FIADO'])
+  })
+  it('paso PIN: siguen elegidos los medios de los tramos (el PIN es del fiado sobre el límite)', () => {
+    const l = listaMedios(con({ paso: 'pin', medios: ['FIADO'], cliente: { nombre: 'Doña Rosa' } }))
+    expect(l.filter((i) => i.elegido).map((i) => i.medio)).toEqual(['FIADO'])
+  })
+  it('un medio repetido en dos tramos cuenta una sola vez', () => {
+    const l = listaMedios(con({ paso: 'tarjeta', medios: ['TARJETA', 'TARJETA'] }))
+    expect(l.filter((i) => i.elegido)).toHaveLength(1)
+  })
+})
+
+describe('listaMedios: deshabilitado y nota como texto (ADR 0028, nunca solo color)', () => {
+  it('sin cuenta de transferencia: deshabilitada con «Sin cuenta»', () => {
+    const i = de(con({ cuentas: { TRANSFERENCIA: 0, QR: 1, TARJETA: 1 } }), 'medio-transferencia')
+    expect(i).toMatchObject({ deshabilitado: true, nota: 'Sin cuenta', elegido: false })
+  })
+  it('sin cuentas de QR ni de tarjeta: las dos deshabilitadas con «Sin cuenta»; Efectivo sigue libre', () => {
+    const e = con({ cuentas: { TRANSFERENCIA: 2, QR: 0, TARJETA: 0 } })
+    expect(de(e, 'medio-qr')).toMatchObject({ deshabilitado: true, nota: 'Sin cuenta' })
+    expect(de(e, 'medio-tarjeta')).toMatchObject({ deshabilitado: true, nota: 'Sin cuenta' })
+    expect(de(e, 'medio-transferencia')).toMatchObject({ deshabilitado: false, nota: null })
+    expect(de(e, 'medio-efectivo')).toMatchObject({ deshabilitado: false, nota: null })
+  })
+  it('efectivo nunca lleva nota ni se deshabilita por falta de cuentas', () => {
+    const e = con({ cuentas: { TRANSFERENCIA: 0, QR: 0, TARJETA: 0 }, fiadoEnabled: false })
+    expect(de(e, 'medio-efectivo')).toMatchObject({ deshabilitado: false, nota: null })
+  })
+  it('fiado deshabilitado en la configuración: «(Deshabilitado)», aunque haya cliente', () => {
+    const i = de(con({ fiadoEnabled: false, cliente: { nombre: 'María Gómez' } }), 'medio-fiado')
+    expect(i).toMatchObject({ deshabilitado: true, nota: '(Deshabilitado)' })
+  })
+  it('fiado habilitado sin cliente: sigue tocable (el aviso lo da el modal) y dice «(Sin cliente asignado)»', () => {
+    const i = de(con({ fiadoEnabled: true, cliente: null }), 'medio-fiado')
+    expect(i).toMatchObject({ deshabilitado: false, nota: '(Sin cliente asignado)' })
+  })
+  it('fiado con cliente: la nota es el nombre del cliente', () => {
+    expect(de(con({ cliente: { nombre: 'María Gómez' } }), 'medio-fiado').nota).toBe('María Gómez')
+  })
+})
+
+describe('listaMedios: enviando bloquea todo (RN-15, nada se toca mientras se confirma)', () => {
+  it('con enviando, los 5 quedan deshabilitados y conservan sus notas', () => {
+    const l = listaMedios(con({ enviando: true, cuentas: { TRANSFERENCIA: 0, QR: 1, TARJETA: 1 } }))
+    expect(l.every((i) => i.deshabilitado)).toBe(true)
+    expect(l.find((i) => i.testid === 'medio-transferencia')?.nota).toBe('Sin cuenta')
+    expect(l.find((i) => i.testid === 'medio-fiado')?.nota).toBe('(Sin cliente asignado)')
+  })
+  it('con enviando el medio elegido sigue marcado como elegido', () => {
+    const l = listaMedios(con({ paso: 'efectivo', medios: ['EFECTIVO'], enviando: true }))
+    expect(l.find((i) => i.medio === 'EFECTIVO')).toMatchObject({ elegido: true, deshabilitado: true })
+  })
+})
+
+describe('accionAlTocarMedio', () => {
+  it('en el selector se elige', () => {
+    expect(accionAlTocarMedio('selector')).toBe('elegir')
+  })
+  it.each(['efectivo', 'transferencia', 'qr', 'tarjeta', 'fiado', 'pin'] as const)(
+    'en el detalle (%s) tocar otro medio es cambiar de medio',
+    (paso) => {
+      expect(accionAlTocarMedio(paso)).toBe('cambiar')
+    },
+  )
+})

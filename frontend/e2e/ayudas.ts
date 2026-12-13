@@ -416,3 +416,12 @@ export async function esperarFacturasConCae(page: Page, ventaId: number, cantida
     )
     .toBe(cantidad)
 }
+
+// --- Cobro (T-DIS-03, tanda 1): los atajos pasan a <kbd> ocultos y el nombre accesible deja de llevarlos ---
+
+/** Botones del pie del cobro por testid (el nombre accesible ya no lleva «(Enter)», «(Esc)» ni «(P)»). */
+export const TESTID_CONFIRMAR_COBRO = 'boton-confirmar-cobro'
+export const TESTID_CERRAR_COBRO = 'marco-cobro-cerrar'
+/** Nombre de «Cancelar» y de «Confirmar e imprimir» sin atajo (RegExp: el <kbd> oculto no cuenta). */
+export const NOMBRE_CANCELAR_COBRO = /^Cancelar\b/
+export const NOMBRE_CONFIRMAR_IMPRIMIR = /^Confirmar e imprimir\b|^Cobrar e imprimir\b/
