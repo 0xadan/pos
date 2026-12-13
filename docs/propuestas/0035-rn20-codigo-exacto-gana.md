@@ -1,6 +1,6 @@
 # Propuesta 0035 — En la lectura de etiquetas de balanza, un EAN exacto en `CODIGO_BARRA` gana al prefijo (RN-20.1) y la exportación de PLU sale completa (10.4)
 
-- Estado: propuesta
+- Estado: **aprobada y aplicada (2026-12-13)**, maestro v3.8.
 - Detectada en: T-PC4-01 (análisis, pregunta 11; decisión 11 del Dueño, 2026-12-12)
 - Sección del documento maestro: RN-20 (punto 1); 10.4 (punto 1)
 

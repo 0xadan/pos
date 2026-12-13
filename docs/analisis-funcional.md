@@ -1,7 +1,7 @@
 # Documento Funcional Maestro — Sistema POS & Gestión Comercial a Medida
 
 > **Proyecto:** Sistema de Punto de Venta (POS) y Gestión para Autoservicio, Almacén, Verdulería y Fiambrería (Reemplazo de StarPOS Market)
-> **Versión:** 3.7 (aplica las propuestas 0032 a 0034: Nota de Crédito impresa y `DEVOLUCION_NC`, acciones fiscales de contingencia en RN-21 y criterio del tope de monotributo; antes, 0031: escenarios de identificación en el cobro de cuenta `Alt+W`; antes, 0029 y 0030: imputación FIFO de la cuenta corriente y receptor de la venta con rubros por CUIT; antes, 0022 a 0028: asistente IA, combos con piso de margen, antigüedad del fiado, búsqueda tolerante, rentabilidad neta con comisiones, conciliación del mes para el contador y pedidos a proveedores con notas de turno)
+> **Versión:** 3.8 (aplica la propuesta 0035: un código exacto en `CODIGO_BARRA` gana a la etiqueta de balanza y la exportación de PLU sale completa; antes, v3.7, propuestas 0032 a 0034: Nota de Crédito impresa y `DEVOLUCION_NC`, acciones fiscales de contingencia en RN-21 y criterio del tope de monotributo; antes, 0031: escenarios de identificación en el cobro de cuenta `Alt+W`; antes, 0029 y 0030: imputación FIFO de la cuenta corriente y receptor de la venta con rubros por CUIT; antes, 0022 a 0028: asistente IA, combos con piso de margen, antigüedad del fiado, búsqueda tolerante, rentabilidad neta con comisiones, conciliación del mes para el contador y pedidos a proveedores con notas de turno)
 > **Metodología:** Híbrida (Historias de Usuario en Gherkin + Casos de Uso Críticos)
 > **Arquitectura Objetivo:** Monolito Modular en Go (Puertos y Adaptadores) en Linux Mint + SQLite WAL + Outbox persistente + Frontend Único (Svelte; Tauri o navegador en kiosco / PWA)
 > **Propósito del Documento:** Especificación maestra de traspaso (*handoff*) lista para desarrollo por etapas sin dependencia de contexto externo.
@@ -366,7 +366,7 @@ Cada producto muestra si su ganancia y su comisión son reales o estimadas (RN-1
 * **RN-18 (Ofertas):** Si un producto escaneado tiene una oferta vigente, se aplica su precio o la regla de cantidad; la línea guarda el ID de la oferta. En una **venta cruzada**, cuando el ticket tiene todos los disparadores y se agrega el complemento, el descuento se aplica como línea `AJUSTE` sobre el complemento (RN-08), con el ID de la oferta. Si después se quita un disparador, el ajuste se quita también. Cada disparador habilita el descuento una sola vez por unidad (o por la cantidad mínima configurada). La caja aplica las ofertas con reglas fijas, sin IA (S7).
 * **RN-19 (Contingencia ARCA):** Un comprobante `PendienteCAE` genera alerta a las 24 h; ARCA no acepta comprobantes transmitidos con más de 5 días corridos de su fecha. La contingencia por CAEA (RG 5782/5785) se evalúa con el contador.
 * **RN-20 (Orden de búsqueda de códigos):**
-  1. **Lectura del lector:** si es un EAN-13 con prefijo de balanza (`balanza_ean.prefijos`, desde PC-4) se interpreta como etiqueta de balanza; si no, se busca en `CODIGO_BARRA`.
+  1. **Lectura del lector:** si es un EAN-13 con prefijo de balanza (`balanza_ean.prefijos`, desde PC-4): (a) si el código existe exacto en `CODIGO_BARRA` de un producto activo, gana el producto; (b) si no, y el dígito verificador es válido, se interpreta como etiqueta de balanza; (c) si el dígito verificador es inválido, se rechaza con aviso y sonido de error. Si el código no es de balanza, se busca en `CODIGO_BARRA`.
   2. **Tecleado + `Enter`:** exactamente 2 dígitos `01`–`09` → genérico; 3 dígitos `100`–`399` → PLU de pesable; cualquier otro → `CODIGO_BARRA` y luego `PRODUCTO.referencia`.
   3. **Sin coincidencia:** sonido de error y "Crear producto ahora" sin limpiar el ticket (CP-02).
 
@@ -2084,7 +2084,7 @@ En producción, la configuración vigente está en `/var/lib/pos/config/` (se cr
 ### 10.4 Hardware Recomendado: Balanza Etiquetadora
 
 **Sincronización con el POS (unidireccional, por archivo):**
-1. El sistema exporta a una carpeta un archivo de PLU (PLU, nombre, precio por kg, tipo) cada vez que cambia un precio de pesable.
+1. El sistema escribe en una carpeta configurada el archivo completo de PLU (PLU, nombre, precio por kg, tipo) cada vez que cambia el PLU, el nombre, el precio por kg o el estado activo de un pesable. Un aumento masivo genera una sola exportación. El Dueño también puede exportarlo a mano («Exportar a la balanza»).
 2. El software del fabricante lo importa y lo transmite: Kretz **iTegra** (gratuito, hecho en Java, importa archivos de texto a la tabla de PLU y los envía a los equipos) o Systel **Qendra** (importación automática desde un CSV en una carpeta + "transmisión de novedades").
 3. La balanza imprime la etiqueta EAN-13 (prefijo + PLU + importe); en caja se escanea y el sistema identifica el producto por su PLU.
 4. El PLU de la balanza debe ser el mismo que el del sistema (plan de numeración: `100`–`199` fiambrería, `200`–`299` panadería, `300`–`399` verdulería).
