@@ -79,3 +79,22 @@ Notas: `mascaras.json` queda sin entradas porque no hay ruido de reloj/ticket en
 - Script (líneas): ModalCobro 1101 → 1086, ModalConsultarVentas 613 → 597.
 - `rg enRafaga|previoALaRafaga|candidatoPrevio` en ambos modales: sin resultados.
 - Verde: `pnpm vitest run` (76 archivos, 2610 pruebas), eslint, svelte-check 0 errores. E2E: 102 pruebas en verde (caracterizacion-{rafaga,lectura,modales,cobro-errores,devolucion-errores}, cobro-*, consultar-ventas*, validacion-cobro).
+
+## Tanda 2 — pruebas (rojo)
+- `frontend/src/lib/devolucionForm.test.ts`: `validarDevolucion(entrada)` → `{ ok:true, pedido } | { ok:false, mensaje, foco:'motivo'|'pin'|null }`; contrato en la cabecera. Cubre los 8 mensajes de `caracterizacion-devolucion-errores.spec.ts` + el bloqueo por factura en trámite (primero), orden con dos errores, motivo 500/501 por puntos de código, «Sin nota de crédito» permitido o no, factura no candidata, pesable (0,250 kg = 250), monto con coma en centavos, mixto con monto 0 omitido, devolución total (items y tramos vacíos) y sin reparto.
+- La guarda `detalle/enviando/puedeDevolver` queda en el componente (sin mensaje ni sonido).
+- Rojo: `pnpm vitest run src/lib/devolucionForm.test.ts` falla por import inexistente (`./devolucionForm`), 0 pruebas ejecutadas. `src/` intacto salvo el test.
+
+## Tanda 2 — implementación
+- `frontend/src/lib/devolucionForm.ts`: `validarDevolucion` (mismo orden y mensajes que `confirmarDevolucion`, `armarTramos` adentro), `nombreMedio`, y puros extra: `formularioInicial`, `alternarFactura`, `alternarSinNC`, `mediosConSaldo`, `eleccionesPorMedio`.
+- `frontend/src/components/ConsultarListaVentas.svelte`: lista de ventas (props `ventas, cargando, seleccionadaId, tope, formatoFecha, onElegir`); `FiltroPeriodo` y sus `bind:` siguen en el padre.
+- `frontend/src/lib/fecha.ts`: `fechaHoraAR` (el formateador que estaba en el modal).
+- `ModalConsultarVentas`: aplica el resultado (audio, error, foco motivo/PIN) y llama a la API; la guarda `detalle/enviando/puedeDevolver` sigue ahí. `buscar()` junta las dos condiciones del ticket inválido en una (mismo mensaje y foco).
+- Correcciones al test: ninguna; los 28 casos pasaron contra el código tal cual.
+- Script de ModalConsultarVentas: 597 → 478 líneas (meta ≤ 480).
+- Verde: vitest completo (77 archivos, 2638), eslint, svelte-check 0 errores; e2e 60 pruebas (consultar-ventas*, nota-credito, ajustes-devoluciones, caracterizacion-devolucion-errores/-lectura/-modales/-rafaga).
+
+## Tanda 2 — verificación (orquestador)
+- `make test`, `make lint` y `make test-e2e` (325) en verde.
+- Capturas `despues-2` contra `antes-1/2`: VERDE (112 capturas, 0 px fuera de máscara). La línea base se sacó en la misma hora y no captó el ruido de las horas (apertura del turno, hora del ticket, fecha del movimiento): se enmascararon esas zonas una por una en `frontend/diseno/mascaras.json`, cada una con su motivo. Verificado a ojo que la diferencia es solo la hora (20:42 → 21:43). Para las próximas tandas, si hay que tocar la máscara, repetir la línea base en la misma hora.
+- Script de ModalConsultarVentas: 478 líneas (meta ≤ 480).

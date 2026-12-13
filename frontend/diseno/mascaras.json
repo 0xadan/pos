@@ -1,1 +1,363 @@
-{}
+{
+  "03-caja-vacia-1920x1080.png": [
+    {
+      "x": 740,
+      "y": 160,
+      "ancho": 60,
+      "alto": 24,
+      "motivo": "Hora de apertura del turno (dato del reloj): cambia entre corridas hechas en horas distintas"
+    }
+  ],
+  "03b-caja-vacia-completa-1920x1080.png": [
+    {
+      "x": 740,
+      "y": 160,
+      "ancho": 60,
+      "alto": 24,
+      "motivo": "Hora de apertura del turno (dato del reloj): cambia entre corridas hechas en horas distintas"
+    }
+  ],
+  "04-caja-ticket-1920x1080.png": [
+    {
+      "x": 740,
+      "y": 160,
+      "ancho": 60,
+      "alto": 24,
+      "motivo": "Hora de apertura del turno (dato del reloj): cambia entre corridas hechas en horas distintas"
+    }
+  ],
+  "04b-caja-ticket-completa-1920x1080.png": [
+    {
+      "x": 740,
+      "y": 160,
+      "ancho": 60,
+      "alto": 24,
+      "motivo": "Hora de apertura del turno (dato del reloj): cambia entre corridas hechas en horas distintas"
+    }
+  ],
+  "04c-caja-linea-seleccionada-1920x1080.png": [
+    {
+      "x": 740,
+      "y": 160,
+      "ancho": 60,
+      "alto": 24,
+      "motivo": "Hora de apertura del turno (dato del reloj): cambia entre corridas hechas en horas distintas"
+    }
+  ],
+  "04d-caja-factura-1920x1080.png": [
+    {
+      "x": 740,
+      "y": 160,
+      "ancho": 60,
+      "alto": 24,
+      "motivo": "Hora de apertura del turno (dato del reloj): cambia entre corridas hechas en horas distintas"
+    }
+  ],
+  "05-caja-codigo-inexistente-1920x1080.png": [
+    {
+      "x": 740,
+      "y": 160,
+      "ancho": 60,
+      "alto": 24,
+      "motivo": "Hora de apertura del turno (dato del reloj): cambia entre corridas hechas en horas distintas"
+    }
+  ],
+  "05b-modal-producto-rapido-1920x1080.png": [
+    {
+      "x": 740,
+      "y": 160,
+      "ancho": 60,
+      "alto": 24,
+      "motivo": "Hora de apertura del turno (dato del reloj): cambia entre corridas hechas en horas distintas"
+    }
+  ],
+  "06-modal-cobro-1920x1080.png": [
+    {
+      "x": 740,
+      "y": 160,
+      "ancho": 60,
+      "alto": 24,
+      "motivo": "Hora de apertura del turno (dato del reloj): cambia entre corridas hechas en horas distintas"
+    }
+  ],
+  "06b-modal-cobro-efectivo-1920x1080.png": [
+    {
+      "x": 740,
+      "y": 160,
+      "ancho": 60,
+      "alto": 24,
+      "motivo": "Hora de apertura del turno (dato del reloj): cambia entre corridas hechas en horas distintas"
+    }
+  ],
+  "06c-modal-cobro-transferencia-1920x1080.png": [
+    {
+      "x": 740,
+      "y": 160,
+      "ancho": 60,
+      "alto": 24,
+      "motivo": "Hora de apertura del turno (dato del reloj): cambia entre corridas hechas en horas distintas"
+    }
+  ],
+  "06d-modal-cobro-qr-1920x1080.png": [
+    {
+      "x": 740,
+      "y": 160,
+      "ancho": 60,
+      "alto": 24,
+      "motivo": "Hora de apertura del turno (dato del reloj): cambia entre corridas hechas en horas distintas"
+    }
+  ],
+  "06f-modal-cobro-fiado-1920x1080.png": [
+    {
+      "x": 740,
+      "y": 160,
+      "ancho": 60,
+      "alto": 24,
+      "motivo": "Hora de apertura del turno (dato del reloj): cambia entre corridas hechas en horas distintas"
+    }
+  ],
+  "07-modal-busqueda-1920x1080.png": [
+    {
+      "x": 740,
+      "y": 160,
+      "ancho": 60,
+      "alto": 24,
+      "motivo": "Hora de apertura del turno (dato del reloj): cambia entre corridas hechas en horas distintas"
+    }
+  ],
+  "08-modal-consultor-1920x1080.png": [
+    {
+      "x": 740,
+      "y": 160,
+      "ancho": 60,
+      "alto": 24,
+      "motivo": "Hora de apertura del turno (dato del reloj): cambia entre corridas hechas en horas distintas"
+    }
+  ],
+  "09-modal-asignar-cliente-1920x1080.png": [
+    {
+      "x": 740,
+      "y": 160,
+      "ancho": 60,
+      "alto": 24,
+      "motivo": "Hora de apertura del turno (dato del reloj): cambia entre corridas hechas en horas distintas"
+    }
+  ],
+  "10-modal-cobro-cuenta-1920x1080.png": [
+    {
+      "x": 740,
+      "y": 160,
+      "ancho": 60,
+      "alto": 24,
+      "motivo": "Hora de apertura del turno (dato del reloj): cambia entre corridas hechas en horas distintas"
+    }
+  ],
+  "11-modal-espera-1920x1080.png": [
+    {
+      "x": 575,
+      "y": 390,
+      "ancho": 50,
+      "alto": 22,
+      "motivo": "Hora del ticket en espera (dato del reloj)"
+    },
+    {
+      "x": 740,
+      "y": 160,
+      "ancho": 60,
+      "alto": 24,
+      "motivo": "Hora de apertura del turno (dato del reloj): cambia entre corridas hechas en horas distintas"
+    }
+  ],
+  "12-modal-recargo-1920x1080.png": [
+    {
+      "x": 740,
+      "y": 160,
+      "ancho": 60,
+      "alto": 24,
+      "motivo": "Hora de apertura del turno (dato del reloj): cambia entre corridas hechas en horas distintas"
+    }
+  ],
+  "13-modal-descuento-1920x1080.png": [
+    {
+      "x": 740,
+      "y": 160,
+      "ancho": 60,
+      "alto": 24,
+      "motivo": "Hora de apertura del turno (dato del reloj): cambia entre corridas hechas en horas distintas"
+    }
+  ],
+  "14-modal-cancelar-ticket-1920x1080.png": [
+    {
+      "x": 740,
+      "y": 160,
+      "ancho": 60,
+      "alto": 24,
+      "motivo": "Hora de apertura del turno (dato del reloj): cambia entre corridas hechas en horas distintas"
+    }
+  ],
+  "15-modal-retiro-1920x1080.png": [
+    {
+      "x": 740,
+      "y": 160,
+      "ancho": 60,
+      "alto": 24,
+      "motivo": "Hora de apertura del turno (dato del reloj): cambia entre corridas hechas en horas distintas"
+    }
+  ],
+  "16-modal-ingreso-1920x1080.png": [
+    {
+      "x": 740,
+      "y": 160,
+      "ancho": 60,
+      "alto": 24,
+      "motivo": "Hora de apertura del turno (dato del reloj): cambia entre corridas hechas en horas distintas"
+    }
+  ],
+  "17-modal-pago-proveedor-1920x1080.png": [
+    {
+      "x": 740,
+      "y": 160,
+      "ancho": 60,
+      "alto": 24,
+      "motivo": "Hora de apertura del turno (dato del reloj): cambia entre corridas hechas en horas distintas"
+    }
+  ],
+  "18-modal-declaracion-1920x1080.png": [
+    {
+      "x": 740,
+      "y": 160,
+      "ancho": 60,
+      "alto": 24,
+      "motivo": "Hora de apertura del turno (dato del reloj): cambia entre corridas hechas en horas distintas"
+    }
+  ],
+  "20-modal-cierre-z-1920x1080.png": [
+    {
+      "x": 740,
+      "y": 160,
+      "ancho": 60,
+      "alto": 24,
+      "motivo": "Hora de apertura del turno (dato del reloj): cambia entre corridas hechas en horas distintas"
+    }
+  ],
+  "21-modal-reimprimir-cierre-1920x1080.png": [
+    {
+      "x": 740,
+      "y": 160,
+      "ancho": 60,
+      "alto": 24,
+      "motivo": "Hora de apertura del turno (dato del reloj): cambia entre corridas hechas en horas distintas"
+    }
+  ],
+  "22-modal-abrir-cajon-1920x1080.png": [
+    {
+      "x": 740,
+      "y": 160,
+      "ancho": 60,
+      "alto": 24,
+      "motivo": "Hora de apertura del turno (dato del reloj): cambia entre corridas hechas en horas distintas"
+    }
+  ],
+  "23-modal-consultar-ventas-1920x1080.png": [
+    {
+      "x": 545,
+      "y": 698,
+      "ancho": 45,
+      "alto": 18,
+      "motivo": "Hora del ticket en el detalle de la venta (dato del reloj)"
+    },
+    {
+      "x": 740,
+      "y": 160,
+      "ancho": 60,
+      "alto": 24,
+      "motivo": "Hora de apertura del turno (dato del reloj): cambia entre corridas hechas en horas distintas"
+    }
+  ],
+  "24-modal-informe-ventas-1920x1080.png": [
+    {
+      "x": 740,
+      "y": 160,
+      "ancho": 60,
+      "alto": 24,
+      "motivo": "Hora de apertura del turno (dato del reloj): cambia entre corridas hechas en horas distintas"
+    }
+  ],
+  "25-modal-etiquetas-1920x1080.png": [
+    {
+      "x": 740,
+      "y": 160,
+      "ancho": 60,
+      "alto": 24,
+      "motivo": "Hora de apertura del turno (dato del reloj): cambia entre corridas hechas en horas distintas"
+    }
+  ],
+  "27-caja-con-espera-1920x1080.png": [
+    {
+      "x": 740,
+      "y": 160,
+      "ancho": 60,
+      "alto": 24,
+      "motivo": "Hora de apertura del turno (dato del reloj): cambia entre corridas hechas en horas distintas"
+    }
+  ],
+  "27b-modal-espera-lista-1920x1080.png": [
+    {
+      "x": 575,
+      "y": 390,
+      "ancho": 50,
+      "alto": 22,
+      "motivo": "Hora del ticket en espera (dato del reloj)"
+    },
+    {
+      "x": 740,
+      "y": 160,
+      "ancho": 60,
+      "alto": 24,
+      "motivo": "Hora de apertura del turno (dato del reloj): cambia entre corridas hechas en horas distintas"
+    },
+    {
+      "x": 575,
+      "y": 468,
+      "ancho": 50,
+      "alto": 20,
+      "motivo": "Hora del segundo ticket en espera (dato del reloj)"
+    }
+  ],
+  "28-modal-generico-1920x1080.png": [
+    {
+      "x": 740,
+      "y": 160,
+      "ancho": 60,
+      "alto": 24,
+      "motivo": "Hora de apertura del turno (dato del reloj): cambia entre corridas hechas en horas distintas"
+    }
+  ],
+  "28b-modal-pesable-1920x1080.png": [
+    {
+      "x": 740,
+      "y": 160,
+      "ancho": 60,
+      "alto": 24,
+      "motivo": "Hora de apertura del turno (dato del reloj): cambia entre corridas hechas en horas distintas"
+    }
+  ],
+  "29-caja-sin-conexion-1920x1080.png": [
+    {
+      "x": 740,
+      "y": 160,
+      "ancho": 60,
+      "alto": 24,
+      "motivo": "Hora de apertura del turno (dato del reloj): cambia entre corridas hechas en horas distintas"
+    }
+  ],
+  "37-cliente-ficha-1366x768.png": [
+    {
+      "x": 150,
+      "y": 528,
+      "ancho": 140,
+      "alto": 28,
+      "motivo": "Fecha y hora del movimiento de la cuenta (dato del reloj)"
+    }
+  ]
+}

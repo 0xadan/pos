@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — implementación (tanda 1) |
-| Próximo paso | Tanda 1: qa-pruebas (rafaga.test.ts) → dev-frontend (lib/rafaga.ts en ModalCobro y ModalConsultarVentas) |
+| Fase actual | F3 — implementación (tanda 2) |
+| Próximo paso | Tanda 2: ModalConsultarVentas (devolucionForm.ts + ConsultarListaVentas.svelte) |
 | Plan aprobado | sí (Dueño, 2026-12-12; stores solo con fábrica, sin singleton) |
 | Commit base | 1c8e6bcd31291a96c69155d7bb30e724bd05935f |
 | Etapa | Rediseño (entre PC-3 y PC-4; ver docs/ideas.md H9/H11) |
@@ -26,3 +26,4 @@
 | 2026-12-12 | Claude Code | F2 | Plan aprobado por el Dueño |
 | 2026-12-12 | Claude Code | F3 | Tanda 0 verde: make test, make lint, e2e 325 (141+77+107); línea base medida (latencia p95 21,9 ms; JS gzip 183.654 B). src/ sin cambios |
 | 2026-12-12 | Claude Code | F3 | Tanda 0 commiteada |
+| 2026-12-12 | Claude Code | F3 | Tanda 1 verde (test, lint, e2e 325) y commiteada |

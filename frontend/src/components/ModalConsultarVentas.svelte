@@ -20,16 +20,13 @@
     formatearKg,
     centavosAEntrada,
     formatearPantalla,
-    parsearCantidadMilesimas,
-    parsearCentavos,
   } from '../lib/dinero'
-  import { hoyLocal, periodoCompleto } from '../lib/fecha'
+  import { alternarFactura, eleccionesPorMedio, mediosConSaldo, alternarSinNC, formularioInicial, nombreMedio, validarDevolucion } from '../lib/devolucionForm'
+  import { fechaHoraAR as fechaHora, hoyLocal, periodoCompleto } from '../lib/fecha'
   import {
-    armarTramos,
     avisoFacturas,
     bloqueoDeVenta,
     debeRecargarFacturas,
-    eleccionDelMedio,
     resultadoCargaFacturas,
     resumenNotasCredito,
     type EstadoFacturas,
@@ -39,6 +36,7 @@
   import { esDeRafaga } from '../teclado/lectorDom'
   import { crearGuardaRafaga } from '../lib/rafaga'
   import { idDeEvento } from '../teclado/mapa'
+  import ConsultarListaVentas from './ConsultarListaVentas.svelte'
   import ComprobantesVenta from './ComprobantesVenta.svelte'
   import FiltroPeriodo from './FiltroPeriodo.svelte'
 
@@ -58,16 +56,6 @@
   const comprobantesApi = crearClienteComprobantes(api)
   const TOPE = 200
   const audio = crearAudioWeb()
-
-  const fechaHora = new Intl.DateTimeFormat('es-AR', {
-    timeZone: 'America/Argentina/Buenos_Aires',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  })
 
   let dialogo: HTMLDivElement | undefined = $state()
   let campoBuscar: HTMLInputElement | undefined = $state()
@@ -106,26 +94,9 @@
   let resumenNC = $state<string | null>(null)
   let avisoDevolucion = $state<string | null>(null)
 
-  const mediosActivos = $derived.by(() => {
-    if (!detalle) return [] as Array<{ medio: string; disponible: number }>
-    return Object.entries(detalle.mediosRemanentes)
-      .filter(([, disp]) => disp > 0)
-      .map(([medio, disponible]) => ({ medio, disponible }))
-  })
+  const mediosActivos = $derived(detalle ? mediosConSaldo(detalle.mediosRemanentes) : [])
   const esMixto = $derived(mediosActivos.length > 1)
-  const elecciones = $derived.by(() => {
-    const r: Record<string, ReturnType<typeof eleccionDelMedio>> = {}
-    if (!detalle) return r
-    for (const m of mediosActivos) {
-      r[m.medio] = eleccionDelMedio({
-        medio: m.medio,
-        pagos: detalle.pagos,
-        comprobantes,
-        disponibleCentavos: m.disponible,
-      })
-    }
-    return r
-  })
+  const elecciones = $derived(detalle ? eleccionesPorMedio(mediosActivos, detalle.pagos, comprobantes) : {})
   // Con un solo medio y más de una factura posible también hay que decir cuánto y contra cuál.
   const mostrarReparto = $derived(esMixto || Object.values(elecciones).some((e) => e.modo === 'elegir'))
   const bloqueo = $derived(bloqueoDeVenta(comprobantes))
@@ -251,14 +222,8 @@
       await cargarLista(null)
       return
     }
-    if (!/^[0-9]+$/.test(limpio)) {
-      audio.error()
-      error = 'Ingresá un número de ticket válido.'
-      campoBuscar?.focus()
-      return
-    }
     const n = Number(limpio)
-    if (!Number.isSafeInteger(n) || n <= 0) {
+    if (!/^[0-9]+$/.test(limpio) || !Number.isSafeInteger(n) || n <= 0) {
       audio.error()
       error = 'Ingresá un número de ticket válido.'
       campoBuscar?.focus()
@@ -268,31 +233,22 @@
   }
 
   function reiniciarFormularioDevolucion(det: DetalleVenta): void {
+    const f = formularioInicial(det)
     devolucionTotal = false
-    const cants: Record<number, string> = {}
-    for (const it of det.itemsDevolvibles) {
-      cants[it.itemId] = ''
-    }
-    cantidadesTexto = cants
-    const trs: Record<string, string> = {}
-    for (const [medio, disp] of Object.entries(det.mediosRemanentes)) {
-      if (disp > 0) trs[medio] = ''
-    }
-    tramosTexto = trs
+    cantidadesTexto = f.cantidadesTexto
+    tramosTexto = f.tramosTexto
     motivo = ''
     pin = ''
     eleccionNC = {}
   }
 
   function elegirFactura(medio: string, comprobanteId: number): void {
-    const actual = eleccionNC[medio]
-    eleccionNC = { ...eleccionNC, [medio]: actual?.comprobanteId === comprobanteId ? { comprobanteId: null, sin: false } : { comprobanteId, sin: false } }
+    eleccionNC = alternarFactura(eleccionNC, medio, comprobanteId)
     error = null
   }
 
   function elegirSinNC(medio: string): void {
-    const actual = eleccionNC[medio]
-    eleccionNC = { ...eleccionNC, [medio]: actual?.sin ? { comprobanteId: null, sin: false } : { comprobanteId: null, sin: true } }
+    eleccionNC = alternarSinNC(eleccionNC, medio)
     error = null
   }
 
@@ -432,86 +388,24 @@
 
   async function confirmarDevolucion(): Promise<void> {
     if (!detalle || enviando || !puedeDevolver) return
-    if (bloqueo !== null) {
+    const r = validarDevolucion({
+      itemsDevolvibles: detalle.itemsDevolvibles,
+      devolucionTotal,
+      cantidadesTexto,
+      mostrarReparto,
+      mediosActivos,
+      tramosTexto,
+      elecciones,
+      eleccionNC,
+      bloqueo,
+      motivo,
+      pin,
+    })
+    if (!r.ok) {
       audio.error()
-      error = bloqueo.mensaje
-      return
-    }
-
-    const itemsPedido: Array<{ itemId: number; cantidadMilesimas: number }> = []
-    if (!devolucionTotal) {
-      for (const it of detalle.itemsDevolvibles) {
-        if (it.disponibleMilesimas <= 0) continue
-        const raw = cantidadesTexto[it.itemId] ?? ''
-        const mil = parsearCantidadMilesimas(raw, it.tipo === 'PESABLE')
-        if (mil === null) {
-          audio.error()
-          error = `Cantidad inválida para "${it.descripcion}".`
-          return
-        }
-        if (mil > it.disponibleMilesimas) {
-          audio.error()
-          error = `La cantidad a devolver de "${it.descripcion}" supera lo disponible.`
-          return
-        }
-        if (mil > 0) {
-          itemsPedido.push({ itemId: it.itemId, cantidadMilesimas: mil })
-        }
-      }
-      if (itemsPedido.length === 0) {
-        audio.error()
-        error = 'Ingresá al menos una cantidad a devolver o marcá devolución total.'
-        return
-      }
-    }
-
-    const tramosPedido: Array<{ medio: string; montoCentavos: number; comprobanteId?: number | null; sinNotaCredito?: boolean }> = []
-    if (!devolucionTotal && mostrarReparto) {
-      for (const m of mediosActivos) {
-        const raw = (tramosTexto[m.medio] ?? '').trim()
-        if (raw === '') continue
-        const c = parsearCentavos(raw)
-        if (c === null) {
-          audio.error()
-          error = `Monto inválido para ${nombreMedio(m.medio)}.`
-          return
-        }
-        if (c === 0) continue
-        const el = elecciones[m.medio]
-        const sel = eleccionNC[m.medio]
-        if (el?.modo === 'elegir') {
-          const elegida = sel?.comprobanteId ?? null
-          const factura = elegida !== null && el.candidatos.some((k) => k.comprobanteId === elegida)
-          const sinNC = sel?.sin === true && el.puedeSinNotaCredito
-          if (!factura && !sinNC) {
-            audio.error()
-            error = `Elegí la factura de ${nombreMedio(m.medio)} que anula la devolución.`
-            return
-          }
-          tramosPedido.push({ medio: m.medio, montoCentavos: c, comprobanteId: factura ? elegida : null, sinNotaCredito: sinNC })
-        } else {
-          tramosPedido.push({ medio: m.medio, montoCentavos: c })
-        }
-      }
-      if (tramosPedido.length === 0) {
-        audio.error()
-        error = 'Indicá cuánto devolver por cada medio de pago.'
-        return
-      }
-    }
-
-    const motivoLimpio = motivo.trim()
-    if (motivoLimpio === '' || [...motivoLimpio].length > 500) {
-      audio.error()
-      error = 'Ingresá un motivo de hasta 500 caracteres para registrar la devolución.'
-      campoMotivo?.focus()
-      return
-    }
-    const pinLimpio = pin.trim()
-    if (pinLimpio === '') {
-      audio.error()
-      error = 'Ingresá el PIN del Dueño para registrar la devolución.'
-      campoPin?.focus()
+      error = r.mensaje
+      if (r.foco === 'motivo') campoMotivo?.focus()
+      else if (r.foco === 'pin') campoPin?.focus()
       return
     }
 
@@ -520,13 +414,7 @@
     error = null
     mensajeExito = null
     try {
-      const res = await devolucionesApi.registrarDevolucion(detalle.venta.id, {
-        motivo: motivoLimpio,
-        total: devolucionTotal,
-        items: itemsPedido,
-        tramos: armarTramos(tramosPedido),
-        pin: pinLimpio,
-      })
+      const res = await devolucionesApi.registrarDevolucion(detalle.venta.id, r.pedido)
       const detActualizado = await devolucionesApi.detalleVenta(detalle.venta.id)
       detalle = detActualizado
       reiniciarFormularioDevolucion(detActualizado)
@@ -587,15 +475,6 @@
       if (previo?.isConnected && document.activeElement === document.body) previo.focus()
     }
   })
-
-  function nombreMedio(medio: string): string {
-    if (medio === 'EFECTIVO') return 'Efectivo'
-    if (medio === 'TRANSFERENCIA') return 'Transferencia'
-    if (medio === 'QR') return 'QR'
-    if (medio === 'TARJETA') return 'Tarjeta'
-    if (medio === 'FIADO') return 'Fiado'
-    return medio
-  }
 </script>
 
 {#snippet eleccionFactura(medio: string)}
@@ -720,49 +599,14 @@
     </div>
 
     <div class="mt-4 grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-hidden md:grid-cols-[20rem_minmax(0,1fr)]">
-      <div class="flex min-h-0 flex-col overflow-hidden rounded-lg border border-slate-200">
-        <div class="border-b bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-600">Ventas</div>
-        <div class="min-h-0 flex-1 overflow-y-auto">
-          {#if cargandoLista}
-            <p class="px-4 py-6 text-center text-slate-500">Cargando ventas…</p>
-          {:else if ventas.length === 0}
-            <p class="px-4 py-6 text-center text-slate-600">No hay ventas para mostrar.</p>
-          {:else}
-            <ul class="divide-y divide-slate-100">
-              {#each ventas as v (v.id)}
-                {@const seleccionada = v.id === ventaSeleccionadaId}
-                <li>
-                  <button
-                    type="button"
-                    data-testid="venta-fila"
-                    data-estado={v.estado}
-                    data-venta-id={v.id}
-                    class="w-full px-3 py-2.5 text-left transition {seleccionada ? 'bg-amber-100' : 'hover:bg-slate-50'}"
-                    onclick={() => void seleccionarVenta(v.id)}
-                  >
-                    <div class="flex items-baseline justify-between gap-2">
-                      <span class="font-bold text-slate-900">Ticket #{v.numeroTicket}</span>
-                      <span class="font-bold text-slate-900">{formatearPantalla(v.totalFinalCentavos)}</span>
-                    </div>
-                    <div class="mt-0.5 flex items-center justify-between gap-2 text-xs text-slate-600">
-                      <span>{fechaHora.format(new Date(v.fechaHora))}</span>
-                      <span class="rounded bg-slate-200 px-1.5 py-0.5 font-medium text-slate-800">{textoEstadoVenta(v.estado)}</span>
-                    </div>
-                    {#if v.clienteNombre}
-                      <p class="mt-0.5 truncate text-xs text-slate-600">Cliente: {v.clienteNombre}</p>
-                    {/if}
-                  </button>
-                </li>
-              {/each}
-            </ul>
-            {#if ventas.length >= TOPE}
-              <p class="border-t bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                Se ven las {TOPE} más recientes. Buscá por número o achicá las fechas.
-              </p>
-            {/if}
-          {/if}
-        </div>
-      </div>
+      <ConsultarListaVentas
+        {ventas}
+        cargando={cargandoLista}
+        seleccionadaId={ventaSeleccionadaId}
+        tope={TOPE}
+        formatoFecha={(iso) => fechaHora.format(new Date(iso))}
+        onElegir={(id) => void seleccionarVenta(id)}
+      />
 
       <div class="flex min-h-0 flex-col overflow-y-auto rounded-lg border border-slate-200 p-4">
         {#if cargandoDetalle}
