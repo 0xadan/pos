@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 tanda 6 |
-| Próximo paso | Tanda 6 (cobro de cuenta) |
+| Fase actual | F4 revisión |
+| Próximo paso | F4 revisión y suite completa |
 | Plan aprobado | sí (Dueño, 2026-12-13) con las 6 recomendaciones |
 | Commit base | 8cbe312 |
 | Etapa | Rediseño |
@@ -31,3 +31,4 @@ Pedido del Dueño: al terminar el rediseño, un relevamiento completo de todo lo
 | 2026-12-13 | Claude Code | F3 | Tanda 3 verde (vitest 3119, lint, e2e 44 + 125, después del ajuste 68). Foco de campos del cobro = borde azul + halo (.marco-cobro), sin aro separado. JS gzip 199.718 B (+0,8 % sobre la base) |
 | 2026-12-13 | Claude Code | F3 | Tanda 4 verde (vitest 3127, lint, e2e 32 + 57). cifrasFiado en centavos, «supera» desde superaLimiteFiado. Capturas: solo cambia el cobro |
 | 2026-12-13 | Claude Code | F3 | Tanda 5 verde (vitest 3127, lint, e2e 41 + 57; tras ajustar el botón punteado, 32). «Sumar otro medio» pasa a un botón punteado que despliega los medios: un clic más con mouse, como en el lienzo |
+| 2026-12-13 | Claude Code | F3 | Tanda 6 verde (vitest 3127, lint, e2e 7 + 51). Cobro de cuenta sobre MarcoCobro con todos sus campos; se quitó el párrafo «Saldo pendiente», repetido en «Debe $…» de la tarjeta |
