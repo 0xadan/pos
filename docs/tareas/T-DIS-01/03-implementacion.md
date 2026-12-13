@@ -192,3 +192,15 @@ Rojo: `pnpm vitest run` de los 2 archivos -> `Cannot find module './entradaCajaP
 - `make test`, `make lint` y `make test-e2e` (325) en verde en el árbol principal (la otra sesión ya había cerrado su parte de backend y compila).
 - Capturas: al cambiar el día (13/12) las de la base (12/12) ya no servían: la fecha de apertura y de los movimientos difería en 72 capturas. Se repitió la línea base con el código anterior al refactor (worktree en 24926e5, sin cambios de la app respecto de 1c8e6bc): `antes-1b` y `antes-2b`. `despues-4c` contra esas: VERDE (112, 0 px fuera de máscara). Para las capturas de 4d usar `antes-1b/2b` (mismo día) o repetir la base si cambia el día otra vez.
 - CajaPC script: 1366 → 669 (meta ≤ 560, queda para 4d).
+
+## Tanda 4d — componentes de la caja (dev-frontend)
+- Nuevos en `frontend/src/components/caja/` (solo presentación, props y callbacks, sin stores): `CajaCabecera` (22 líneas de script), `CajaResumenTurno` (15, lleva su `fechaHora`), `CajaTicket` (25; cliente, destacado, tabla, totales; recibe `items` y `venta`, el `itemDestacado` derivado se mudó adentro; las filas PESABLE conservan `text-3xl`), `CajaAccionesTicket` (31) y `CajaSinTurno` (26; con su `PanelCobrosRecibidos`). Marcado cortado en bordes de bloque; el `{#if}` del botón de espera pasó a la prop `cantidadEspera` (0 = oculto).
+- Se quedan en `CajaPC`: `bind:this`, campo Código y su foco, los `{#if modal}`, `PanelBusqueda`, `PanelGenericos`/`PanelCobrosRecibidos` de la columna derecha, oyentes y los `switch`.
+- Para llegar a la meta se sacó la lógica de búsqueda (abrir/cerrar, elegir resultado, `agregarFila`, pestañas por tecla, `TIPO_BUSQUEDA`) movida sin cambios a `stores/busquedaCaja.ts` (fábrica `crearBusquedaCaja`, sin runas; `bloqueado()` reemplaza `modales.abierto || ops.operandoEspera`), y se compactaron `cargarAptitud`, `teclasCobro` (helper `teclaMapa`) y `enviandoModal`. Mismo comportamiento.
+- Script de CajaPC: 669 -> 556 (meta ≤ 560 cumplida). Plantilla 1523 -> ~1330.
+- Espacios: Svelte recorta los blancos en el borde de cada componente; entre bloques (`div`, `table`, `button`, `dl`) no cambia nada visible. Lo confirma la comparación de capturas (abajo).
+- Verde: vitest completo (85 archivos, 3007), eslint src y svelte-check 0/0.
+- Capturas `despues-4d` contra `antes-1b`/`antes-2b`: VERDE (112 capturas, 0 px fuera de máscara). e2e: 248 pasaron (12 min).
+
+- Mutaciones de `tramosCobro.ts` (revisor): 4 casos nuevos en `tramosCobro.test.ts` (`validarIntegrado`: suma menor, suma mayor, tramo en 0, tramo vacío). Con `suma < a` falla el de suma mayor; con `m < 0` falla el de monto 0; sobre el código real pasan (82/82). Las mutaciones se aplicaron un instante sobre el archivo y se restauraron (`git status` limpio en src).
+- El selector del error de monto con `t.id` (el tramo integrado) es heredado: `1c8e6bc:ModalCobro.svelte` línea 874-879 usa `base` de `t.id` para ese error; solo el de cuenta usa `x.id`. Ya hay una prueba que lo fija.

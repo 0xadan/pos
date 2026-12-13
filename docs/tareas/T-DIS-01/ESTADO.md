@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — implementación (tanda 4d) |
-| Próximo paso | Tanda 4d: componentes de plantilla components/caja/ (Cabecera, ResumenTurno, Ticket, AccionesTicket, SinTurno); script de CajaPC 669 → ≤ 560 |
+| Fase actual | cerrada |
+| Próximo paso | Ninguno: cerrada. Siguiente: aplicar el diseño por zonas. |
 | Plan aprobado | sí (Dueño, 2026-12-12; stores solo con fábrica, sin singleton) |
 | Commit base | 1c8e6bcd31291a96c69155d7bb30e724bd05935f |
 | Etapa | Rediseño (entre PC-3 y PC-4; ver docs/ideas.md H9/H11) |
@@ -32,3 +32,4 @@
 | 2026-12-12 | Claude Code | F3 | Tanda 4a verde (e2e 325, capturas 112 OK; make test/lint raíz rojos por T-PC4-03 de otra sesión). Commit por ruta |
 | 2026-12-12 | Claude Code | F3 | Tanda 4b verde (e2e en worktree, 2 flakes de caracterización que pasan 3/3 solas; capturas 112 OK) y commiteada por ruta |
 | 2026-12-13 | Claude Code | F3 | Tanda 4c verde (make test, lint, e2e 325; capturas con base repetida 13/12) y commiteada por ruta |
+| 2026-12-13 | Claude Code | F7 | Cerrada. JS +3,0 % aceptado por el Dueño. |

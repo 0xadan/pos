@@ -12,9 +12,11 @@
   import AvisoTope from '../components/AvisoTope.svelte'
   import { crearClienteTope, type ResumenTope } from '../lib/topeApi'
   import AvisoLector from '../components/AvisoLector.svelte'
-  import IndicadorConexion from '../components/IndicadorConexion.svelte'
-  import IndicadorFacturacion from '../components/IndicadorFacturacion.svelte'
-  import IndicadorModo from '../components/IndicadorModo.svelte'
+  import CajaAccionesTicket from '../components/caja/CajaAccionesTicket.svelte'
+  import CajaCabecera from '../components/caja/CajaCabecera.svelte'
+  import CajaResumenTurno from '../components/caja/CajaResumenTurno.svelte'
+  import CajaSinTurno from '../components/caja/CajaSinTurno.svelte'
+  import CajaTicket from '../components/caja/CajaTicket.svelte'
   import ModalAbrirCajon from '../components/ModalAbrirCajon.svelte'
   import ModalAjuste from '../components/ModalAjuste.svelte'
   import ModalAsignarCliente from '../components/ModalAsignarCliente.svelte'
@@ -44,18 +46,17 @@
   import PanelCobrosRecibidos from '../components/PanelCobrosRecibidos.svelte'
   import PanelGenericos from '../components/PanelGenericos.svelte'
   import { crearAudioWeb } from '../lib/audio'
-  import { type FilaBusqueda, type TipoBusqueda } from '../lib/busqueda'
   import { crearClienteClientesApi, type ImpresionDefault, type ImpresionModo } from '../lib/clientesApi'
   import { crearClienteAptitud } from '../lib/aptitudApi'
   import { botonesDe, textoVentaCobrada } from '../lib/cobroQR'
   import { cobroQR } from '../stores/cobroQR.svelte'
   import { crearCobroCaja, type CobroCaja } from '../stores/cobroCaja.svelte'
+  import { crearBusquedaCaja, type BusquedaCaja } from '../stores/busquedaCaja'
   import { crearEntradaCaja, type EntradaCaja } from '../stores/entradaCaja.svelte'
   import { crearModalesCaja, type ModalesCaja } from '../stores/modalesCaja.svelte'
   import { crearOperacionesCaja, type OperacionesCaja } from '../stores/operacionesCaja.svelte'
   import { crearColaSerial } from '../lib/colaSerial'
-  import { formatearCantidadEntera, formatearKg, formatearPantalla } from '../lib/dinero'
-  import { puedeAbrirCobro } from '../lib/ticket'
+  import { formatearPantalla } from '../lib/dinero'
   import { busqueda as buscador } from '../stores/busqueda.svelte'
   import { cobrosRecibidos } from '../stores/cobrosRecibidos.svelte'
   import { avisos, conexion } from '../stores/conexion.svelte'
@@ -67,32 +68,16 @@
   import { teclado } from '../stores/teclado.svelte'
   import { turno } from '../stores/turno.svelte'
   import { ACCIONES_IMPLEMENTADAS } from '../teclado/acciones'
-  import { accionCaja, pestanaDeAccion } from '../teclado/caja'
+  import { accionCaja } from '../teclado/caja'
   import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
   import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
-  import { accionPara, filasAyuda, filasFijas, idDeEvento, teclaDe } from '../teclado/mapa'
+  import { filasAyuda, filasFijas, teclaDe } from '../teclado/mapa'
   import { type DestinoLectura, destinoLectura, modoDe } from '../teclado/modos'
   import { crearDespachoCaja } from '../teclado/despachoCaja'
   import { decidirLectura, TXT_ESPERA } from '../lib/lecturaCaja'
   import { modalActivo } from '../lib/modalesCaja'
 
   const TXT_NO_DISPONIBLE = 'Todavía no está disponible.'
-  // Cola de lecturas llena o alta rápida confirmándose (hallazgo 11).
-  const TIPO_BUSQUEDA: Readonly<Record<string, TipoBusqueda>> = {
-    buscar_articulo: 'articulo',
-    buscar_nombre: 'nombre',
-    buscar_referencia: 'referencia',
-  }
-
-  const fechaHora = new Intl.DateTimeFormat('es-AR', {
-    timeZone: 'America/Argentina/Buenos_Aires',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  })
 
   // Estado del ticket en curso (T-PC1-10): el campo Código y sus refs viven acá (bind:this).
   let campoCodigo: HTMLInputElement | undefined = $state()
@@ -119,13 +104,7 @@
     void crearClienteTope(api).resumen().then((r) => (resumenTope = r), () => {})
   })
   // T-PC3-05: sin conexión o con error el cobro sigue (el backend valida igual al confirmar).
-  async function cargarAptitud() {
-    try {
-      return await clienteAptitud.cargar()
-    } catch {
-      return null
-    }
-  }
+  const cargarAptitud = () => clienteAptitud.cargar().catch(() => null)
   let modalCobroRef:
     | {
         elegirEfectivo(): void
@@ -200,19 +179,28 @@
     enfocarCampo: () => enfocarCampo(),
   })
 
+  const busq: BusquedaCaja = crearBusquedaCaja({
+    audio,
+    entrada,
+    enfocarCampo: () => enfocarCampo(),
+    bloqueado: () => modales.abierto || ops.operandoEspera,
+  })
+
   const modo = $derived(modoDe({ modal: modales.tipo, busqueda: busquedaAbierta }))
   const teclaAyuda = $derived(teclado.estado.mapa ? teclaDe(teclado.estado.mapa, 'ayuda') : null)
   const teclaEspera = $derived(teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'ver_espera') ?? 'Q') : 'Q')
   const teclaCliente = $derived(teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'asignar_cliente') ?? 'W') : 'W')
   const teclaCobroCC = $derived(teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'cobro_cuenta_corriente') ?? 'Alt+W') : 'Alt+W')
   const teclaConsultarVentas = $derived(teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'consultar_ventas') ?? 'Alt+T') : 'Alt+T')
+  const teclaMapa = (accion: string, defecto: string): string =>
+    teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, accion) ?? defecto) : defecto
   const teclasCobro = $derived({
-    billete1000: teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'billete_1000') ?? 'F5') : 'F5',
-    billete2000: teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'billete_2000') ?? 'F6') : 'F6',
-    billete10000: teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'billete_10000') ?? 'F7') : 'F7',
-    billete20000: teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'billete_20000') ?? 'F8') : 'F8',
-    justo: teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'justo') ?? 'J') : 'J',
-    confirmarImprimir: teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'confirmar_imprimir') ?? 'P') : 'P',
+    billete1000: teclaMapa('billete_1000', 'F5'),
+    billete2000: teclaMapa('billete_2000', 'F6'),
+    billete10000: teclaMapa('billete_10000', 'F7'),
+    billete20000: teclaMapa('billete_20000', 'F8'),
+    justo: teclaMapa('justo', 'J'),
+    confirmarImprimir: teclaMapa('confirmar_imprimir', 'P'),
   })
   const accionesHabilitadas = $derived(
     fiadoHabilitado
@@ -222,14 +210,8 @@
   const filas = $derived(teclado.estado.config ? filasAyuda(teclado.estado.config.atajos, accionesHabilitadas) : [])
   const fijas = $derived(teclado.estado.config ? filasFijas(teclado.estado.config.fijas) : [])
   const enviandoModal = $derived(
-    turno.estado.enviando ||
-      ticket.estado.enviando ||
-      espera.estado.enviando ||
-      ops.operandoEspera ||
-      modales.operandoCobroCC ||
-      cobro.operandoQR ||
-      modales.operandoCaja ||
-      modales.operandoDevoluciones,
+    turno.estado.enviando || ticket.estado.enviando || espera.estado.enviando || ops.operandoEspera ||
+      modales.operandoCobroCC || cobro.operandoQR || modales.operandoCaja || modales.operandoDevoluciones,
   )
   const avisoActivo = $derived(modales.avisoCaja ?? ticket.estado.aviso)
   const tieneCobrosMonitoreados = $derived(cobrosRecibidos.estado.cuentas.some((c) => c.verCobros))
@@ -247,12 +229,6 @@
     if (impresora.estado.mensaje === null) return
     const t = setTimeout(() => impresora.cerrarMensaje(), DURACION_MENSAJE_REIMPRESION_MS)
     return () => clearTimeout(t)
-  })
-
-  const itemDestacado = $derived.by(() => {
-    const v = ticket.estado.venta
-    if (!v || v.items.length === 0) return null
-    return v.items.find((i) => i.id === v.ultimoItemId) ?? v.items[v.items.length - 1]
   })
 
   // Lecturas del lector en orden, de a una, sin perderse (hueco 11).
@@ -421,94 +397,6 @@
     }
   }
 
-  function abrirBusqueda(ev: KeyboardEvent): void {
-    const mapa = teclado.estado.mapa
-    const acc = mapa ? accionPara(mapa, idDeEvento(ev), 'escaneo') : null
-    const tipo = acc ? TIPO_BUSQUEDA[acc] : undefined
-    if (tipo === undefined) return
-    buscador.abrir(tipo)
-  }
-
-  function cerrarBusqueda(): void {
-    buscador.cerrar()
-  }
-
-  // Botón «Buscar por nombre» (ADR 0028): abre la misma búsqueda por nombre
-  // que la tecla M, para usarla sin teclado.
-  function abrirBusquedaPorNombre(): void {
-    if (modales.abierto || ops.operandoEspera || busquedaAbierta) return
-    buscador.abrir('nombre')
-  }
-
-  // Enter en Búsqueda (RF-01, RF-27): espera la búsqueda pendiente y agrega la
-  // fila resaltada. Sin resultados: sonido de error, la búsqueda sigue y no se
-  // ofrece alta rápida.
-  async function elegirResultado(): Promise<void> {
-    const habiaError = buscador.estado.error !== null
-    const fila = await buscador.elegir()
-    if (fila === null) {
-      // Esc mientras esperaba la respuesta: no es un error (revisión F4).
-      if (buscador.estado.tipo === null) return
-      // Enter con la búsqueda en error la relanza; si volvió con filas, se ven.
-      if (habiaError && buscador.estado.error === null && buscador.estado.resultados.length > 0) return
-      audio.error()
-      return
-    }
-    await agregarFila(fila)
-  }
-
-  async function elegirResultadoPorIndice(indice: number): Promise<void> {
-    buscador.seleccionar(indice)
-    const fila = buscador.estado.resultados[indice]
-    if (fila !== undefined) await agregarFila(fila)
-  }
-
-  /**
-   * Agrega una fila de la búsqueda (hueco 10 y 11). NORMAL: si se agrega, la
-   * búsqueda se cierra; si falla, queda abierta con el error. Con el código
-   * exacto de un pack, va como un código tecleado (RF-34). PESABLE y
-   * PRECIO_LIBRE cierran la búsqueda y abren su recuadro. El N* pendiente se
-   * conserva (RF-60).
-   */
-  async function agregarFila(f: FilaBusqueda): Promise<void> {
-    if (ticket.estado.enviando) return
-    if (f.tipo === 'PESABLE') {
-      if (ticket.estado.multiplicador > 1) {
-        ticket.rechazarMultiplicadorPesable()
-        return
-      }
-      if (entrada.rechazarPesableSinPrecio(f.precioKgCentavos)) return
-      cerrarBusqueda()
-      entrada.abrirPesable(f)
-      return
-    }
-    if (f.tipo === 'PRECIO_LIBRE') {
-      if (f.codigoGenerico === null) {
-        audio.error()
-        return
-      }
-      cerrarBusqueda()
-      entrada.abrirGenerico(f.codigoGenerico, f.nombre)
-      return
-    }
-    const ok =
-      f.codigoExacto && f.codigo !== null
-        ? (await ticket.escanear(f.codigo, 'teclado')) === 'agregado'
-        : await ticket.agregarProductoPanel(f.productoId)
-    if (ok) cerrarBusqueda()
-    enfocarCampo()
-  }
-
-  function cambiarPestanaDesdeTecla(ev: KeyboardEvent): void {
-    const mapa = teclado.estado.mapa
-    const acc = mapa ? accionPara(mapa, idDeEvento(ev), 'escaneo') : null
-    const idx = acc ? pestanaDeAccion(acc) : null
-    if (idx !== null) {
-      panel.seleccionarPestana(idx)
-      enfocarCampo()
-    }
-  }
-
   function cancelarModalActivo(): void {
     switch (modalActivo(modales.estado, 'cancelar')) {
       case 'etiquetas': return modales.cerrarModalEtiquetas()
@@ -574,12 +462,12 @@
     suprimir: () => void ticket.suprimirSeleccionado(),
     enviar_codigo: () => void entrada.enviarCodigoActual(),
     limpiar_entrada: () => entrada.limpiarTodoEntrada(),
-    abrir_busqueda: (ev) => abrirBusqueda(ev),
-    cerrar_busqueda: () => cerrarBusqueda(),
+    abrir_busqueda: (ev) => busq.abrirBusqueda(ev),
+    cerrar_busqueda: () => busq.cerrarBusqueda(),
     abrir_ayuda: () => (modales.ayudaAbierta = true),
-    cambiar_pestana: (ev) => cambiarPestanaDesdeTecla(ev),
+    cambiar_pestana: (ev) => busq.cambiarPestanaDesdeTecla(ev),
     abrir_consultor: () => ops.abrirConsultor(),
-    elegir_resultado: () => void elegirResultado(),
+    elegir_resultado: () => void busq.elegirResultado(),
     resultado_anterior: () => buscador.anterior(),
     resultado_siguiente: () => buscador.siguiente(),
     enviar_espera: () => void ops.pausarTicket(),
@@ -671,55 +559,14 @@
 
 <svelte:window onkeydown={alTeclear} />
 
-<header class="flex items-center justify-between bg-white px-6 py-3 shadow">
-  <div class="flex items-center gap-4">
-    <span class="text-lg font-semibold">{sesion.dispositivo?.nombre ?? ''}</span>
-    <IndicadorModo {modo} />
-    <a
-      class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-50"
-      href="#/clientes"
-      tabindex="-1"
-    >
-      Clientes
-    </a>
-    <a
-      class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-50"
-      href="#/productos"
-      tabindex="-1"
-    >
-      Productos
-    </a>
-    <a
-      class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-50"
-      href="#/compras"
-      tabindex="-1"
-    >
-      Compras
-    </a>
-    <a
-      class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-50"
-      href="#/configuracion"
-      tabindex="-1"
-    >
-      Configuración
-    </a>
-  </div>
-  <div class="flex items-center gap-4">
-    <IndicadorFacturacion />
-    {#if turno.estado.carga === 'abierto' && espera.estado.cantidad > 0}
-      <button
-        type="button"
-        class="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm font-semibold text-amber-900 hover:bg-amber-100"
-        tabindex="-1"
-        data-testid="indicador-espera"
-        onclick={ops.abrirEspera}
-      >
-        En espera: {espera.estado.cantidad} ({teclaEspera})
-      </button>
-    {/if}
-    <IndicadorConexion estado={conexion.estado} />
-  </div>
-</header>
+<CajaCabecera
+  nombre={sesion.dispositivo?.nombre ?? ''}
+  {modo}
+  cantidadEspera={turno.estado.carga === 'abierto' ? espera.estado.cantidad : 0}
+  {teclaEspera}
+  conexion={conexion.estado}
+  onAbrirEspera={ops.abrirEspera}
+/>
 
 <section class="mx-auto mt-6 px-4 pb-10 {turno.estado.carga === 'abierto' ? 'max-w-7xl' : 'max-w-4xl'}">
   <h1 class="text-center text-3xl font-bold">Caja</h1>
@@ -787,27 +634,7 @@
     {@const venta = ticket.estado.venta}
     {@const items = venta?.items ?? []}
 
-    <dl
-      class="mt-4 grid grid-cols-2 gap-x-6 gap-y-2 rounded-xl bg-white px-5 py-3 text-sm shadow sm:grid-cols-4"
-      data-testid="resumen-turno"
-    >
-      <div>
-        <dt class="text-slate-500">Fondo fijo</dt>
-        <dd class="text-lg font-bold">{formatearPantalla(t.fondoFijoCentavos)}</dd>
-      </div>
-      <div>
-        <dt class="text-slate-500">Apertura</dt>
-        <dd class="font-medium">{fechaHora.format(new Date(t.apertura))}</dd>
-      </div>
-      <div>
-        <dt class="text-slate-500">Abrió</dt>
-        <dd class="font-medium">{t.usuario.nombre}</dd>
-      </div>
-      <div>
-        <dt class="text-slate-500">Pantalla</dt>
-        <dd class="font-medium">{t.dispositivo.nombre}</dd>
-      </div>
-    </dl>
+    <CajaResumenTurno turno={t} />
 
     {#if modales.ultimaVentaAviso}
       <div
@@ -842,7 +669,7 @@
             bind:this={panelBusqueda}
             estado={buscador.estado}
             onEscribir={(texto) => buscador.escribir(texto)}
-            onElegir={(i) => void elegirResultadoPorIndice(i)}
+            onElegir={(i) => void busq.elegirResultadoPorIndice(i)}
           />
         {/if}
 
@@ -873,7 +700,7 @@
               data-testid="boton-buscar-nombre"
               tabindex="-1"
               disabled={modales.abierto || ops.operandoEspera || busquedaAbierta}
-              onclick={abrirBusquedaPorNombre}
+              onclick={busq.abrirBusquedaPorNombre}
             >
               Buscar por nombre
             </button>
@@ -913,254 +740,32 @@
           {/if}
         </div>
 
-        {#if venta?.cliente}
-          {@const cli = venta.cliente}
-          <div class="mt-4 rounded-xl border border-slate-300 bg-white px-4 py-3 shadow" data-testid="cliente-ticket">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <span class="text-sm font-medium text-slate-500">Cliente:</span>
-                <span class="ml-1 text-lg font-bold text-slate-900">{cli.nombre}</span>
-              </div>
-              <button
-                type="button"
-                class="rounded border border-slate-300 px-2.5 py-1 text-sm font-medium text-slate-700 hover:bg-slate-50"
-                tabindex="-1"
-                onclick={ops.abrirModalCliente}
-              >
-                Cambiar ({teclaCliente})
-              </button>
-            </div>
-            {#if cli.saldoCentavos > 0}
-              <div
-                class="mt-2 rounded-lg border px-3 py-2 text-base font-semibold {cli.estadoDeuda === 'limite_superado'
-                  ? 'border-red-400 bg-red-50 text-red-900'
-                  : 'border-amber-400 bg-amber-50 text-amber-900'}"
-                data-testid="aviso-deuda-cliente"
-                data-estado-deuda={cli.estadoDeuda}
-              >
-                {#if cli.estadoDeuda === 'limite_superado'}
-                  Límite de fiado superado · Deuda actual: {formatearPantalla(cli.saldoCentavos)}
-                  {#if cli.limiteCentavos > 0}
-                    (límite {formatearPantalla(cli.limiteCentavos)})
-                  {/if}
-                {:else}
-                  Deuda en cuenta corriente: {formatearPantalla(cli.saldoCentavos)}
-                  {#if cli.limiteCentavos > 0}
-                    (límite {formatearPantalla(cli.limiteCentavos)})
-                  {/if}
-                {/if}
-              </div>
-            {/if}
-          </div>
-        {/if}
+        <CajaTicket
+          {items}
+          {venta}
+          seleccionadoId={ticket.estado.itemSeleccionadoId}
+          {teclaCliente}
+          onCambiarCliente={ops.abrirModalCliente}
+          onSeleccionarItem={(id) => {
+            ticket.seleccionarItem(id)
+            enfocarCampo()
+          }}
+        />
 
-        <div class="mt-4 rounded-xl bg-slate-900 px-5 py-4 text-white shadow" data-testid="item-destacado">
-          {#if itemDestacado}
-            <div class="flex items-baseline justify-between gap-4">
-              <div class="min-w-0">
-                <p class="truncate text-2xl font-bold">{itemDestacado.descripcion}</p>
-                <p class="mt-0.5 text-base text-slate-300">
-                  {#if itemDestacado.tipo === 'PESABLE'}
-                    {formatearKg(itemDestacado.cantidadMilesimas)} · {formatearPantalla(itemDestacado.precioUnitarioCentavos)}/kg
-                  {:else}
-                    x{formatearCantidadEntera(itemDestacado.cantidadMilesimas)} · {formatearPantalla(itemDestacado.precioUnitarioCentavos)}
-                  {/if}
-                </p>
-              </div>
-              <p class="shrink-0 text-3xl font-extrabold">{formatearPantalla(itemDestacado.importeCentavos)}</p>
-            </div>
-          {:else}
-            <p class="text-lg text-slate-300">Ticket vacío. Escaneá o escribí un código para empezar.</p>
-          {/if}
-        </div>
-
-        <div class="mt-4 overflow-hidden rounded-xl bg-white shadow">
-          <table class="w-full border-collapse text-lg" data-testid="ticket-lista">
-            <thead>
-              <tr class="border-b bg-slate-50 text-left text-sm font-semibold text-slate-600">
-                <th class="px-4 py-2">Artículo</th>
-                <th class="px-4 py-2 text-right">Cant.</th>
-                <th class="px-4 py-2 text-right">Precio</th>
-                <th class="px-4 py-2 text-right">Subtotal</th>
-              </tr>
-            </thead>
-            <tbody>
-              {#if items.length === 0}
-                <tr>
-                  <td colspan="4" class="px-4 py-6 text-center text-slate-500">Todavía no hay ítems en este ticket.</td>
-                </tr>
-              {:else}
-                {#each items as it (it.id)}
-                  {@const seleccionado = it.id === ticket.estado.itemSeleccionadoId}
-                  {@const pesable = it.tipo === 'PESABLE'}
-                  <tr
-                    data-testid="ticket-item"
-                    data-tipo={it.tipo}
-                    data-seleccionado={seleccionado ? 'true' : 'false'}
-                    class="cursor-pointer border-b {seleccionado ? 'bg-amber-100 font-semibold' : 'hover:bg-slate-50'}"
-                    onclick={() => {
-                      ticket.seleccionarItem(it.id)
-                      enfocarCampo()
-                    }}
-                  >
-                    <td class="px-4 py-2.5 {pesable ? 'max-w-0 text-3xl font-semibold' : ''}">
-                      <span class={pesable ? 'line-clamp-2 break-words' : ''}>{it.descripcion}</span>
-                      {#if it.unidadesPorPack > 1}
-                        <span class="ml-1 text-sm font-normal text-slate-500">(pack ×{it.unidadesPorPack})</span>
-                      {/if}
-                      {#if it.tipo === 'AJUSTE'}
-                        <span class="ml-1.5 rounded bg-slate-200 px-1.5 py-0.5 text-xs font-semibold text-slate-700">AJUSTE</span>
-                      {:else if it.tipo === 'SENA'}
-                        <span class="ml-1.5 rounded bg-sky-100 px-1.5 py-0.5 text-xs font-semibold text-sky-800">SEÑA</span>
-                      {:else if it.tipo === 'ENVASE'}
-                        <span class="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-xs font-semibold text-emerald-800">ENVASE</span>
-                      {/if}
-                    </td>
-                    <td class="px-4 py-2.5 text-right {pesable ? 'whitespace-nowrap text-3xl font-semibold' : ''}">
-                      {#if it.tipo === 'PESABLE'}
-                        {formatearKg(it.cantidadMilesimas)}
-                      {:else}
-                        x{formatearCantidadEntera(it.cantidadMilesimas)}
-                      {/if}
-                    </td>
-                    <td class="px-4 py-2.5 text-right text-slate-600">
-                      {#if it.tipo === 'PESABLE'}
-                        {formatearPantalla(it.precioUnitarioCentavos)}/kg
-                      {:else}
-                        {formatearPantalla(it.precioUnitarioCentavos)}
-                      {/if}
-                    </td>
-                    <td class="px-4 py-2.5 text-right font-bold {pesable ? 'whitespace-nowrap text-2xl' : ''}">{formatearPantalla(it.importeCentavos)}</td>
-                  </tr>
-                {/each}
-              {/if}
-            </tbody>
-          </table>
-
-          <div class="flex flex-wrap items-center justify-between gap-4 border-t bg-slate-50 px-5 py-4">
-            <p class="text-lg font-medium text-slate-700">
-              Unidades: <span class="font-bold text-slate-900" data-testid="contador-unidades">{venta?.unidades ?? 0}</span>
-            </p>
-            <p class="text-2xl font-bold text-slate-900">
-              Total: <span class="text-3xl font-extrabold" data-testid="ticket-total">{formatearPantalla(venta?.totalFinalCentavos ?? 0)}</span>
-            </p>
-            {#if venta && (venta.pagosParciales ?? []).some((p) => p.pasadoManual !== true) && (venta.restanteCentavos ?? 0) > 0}
-              <p class="w-full text-right text-lg font-semibold text-emerald-800">
-                Falta cobrar: <span class="text-2xl font-extrabold" data-testid="ticket-restante">{formatearPantalla(venta.restanteCentavos ?? 0)}</span>
-              </p>
-            {/if}
-          </div>
-        </div>
-
-        <div class="mt-3 flex items-center gap-3">
-          <button
-            type="button"
-            data-testid="boton-factura"
-            tabindex="-1"
-            aria-pressed={venta?.facturarManual === true}
-            class="min-h-11 rounded-xl border px-4 py-2 text-lg font-semibold disabled:opacity-50 {venta?.facturarManual === true
-              ? 'border-violet-700 bg-violet-700 text-white hover:bg-violet-800'
-              : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'}"
-            disabled={venta === null || ticket.estado.enviando}
-            onclick={() => void ops.alternarFacturaTicket()}
-          >
-            Ticket / Factura (C)
-          </button>
-          {#if venta?.facturarManual === true}
-            <span
-              class="rounded-lg bg-violet-100 px-3 py-1.5 text-lg font-bold text-violet-900"
-              data-testid="ticket-factura-marca"
-            >
-              Factura
-            </span>
-          {/if}
-        </div>
-
-        <button
-          type="button"
-          data-testid="boton-cobrar"
-          tabindex="-1"
-          class="mt-3 w-full rounded-xl bg-emerald-700 px-5 py-4 text-2xl font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
-          disabled={!puedeAbrirCobro(venta) || ticket.estado.enviando}
-          onclick={() => void cobro.abrirModalCobro()}
-        >
-          Cobrar (Espacio)
-        </button>
-
-        <div class="mt-3 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            data-testid="btn-rapido-sena"
-            tabindex="-1"
-            class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
-            disabled={ticket.estado.enviando}
-            onclick={() => ops.abrirModalSenaEnvase('agregar_sena')}
-          >
-            + Seña
-          </button>
-          <button
-            type="button"
-            data-testid="btn-rapido-envase"
-            tabindex="-1"
-            class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
-            disabled={ticket.estado.enviando}
-            onclick={() => ops.abrirModalSenaEnvase('agregar_envase')}
-          >
-            + Envase
-          </button>
-          <button
-            type="button"
-            data-testid="btn-devolver-sena-envase"
-            tabindex="-1"
-            class="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
-            disabled={ticket.estado.enviando}
-            onclick={() => ops.abrirModalSenaEnvase('devolver')}
-          >
-            Devolver seña/envase
-          </button>
-        </div>
-
-        <!-- Corrección C2 de PC-3 (ADR 0028): entradas táctiles a W (sin cliente previo), Alt+W y Alt+T. -->
-        <div class="mt-3 flex flex-wrap items-center gap-2">
-          {#if fiadoHabilitado && !venta?.cliente}
-            <button
-              type="button"
-              data-testid="boton-asignar-cliente"
-              tabindex="-1"
-              class="min-h-11 rounded-lg border border-slate-300 bg-white px-4 py-2 text-base font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
-              disabled={ticket.estado.enviando}
-              onclick={ops.abrirModalCliente}
-            >
-              Asignar cliente ({teclaCliente})
-            </button>
-          {/if}
-          {#if fiadoHabilitado}
-            <button
-              type="button"
-              data-testid="boton-cobro-cc"
-              tabindex="-1"
-              class="min-h-11 rounded-lg border border-slate-300 bg-white px-4 py-2 text-base font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
-              disabled={ticket.estado.enviando}
-              onclick={() => void ops.abrirModalCobroCC()}
-            >
-              Cobro de cuenta ({teclaCobroCC})
-            </button>
-          {/if}
-          <button
-            type="button"
-            data-testid="boton-consultar-ventas"
-            tabindex="-1"
-            class="min-h-11 rounded-lg border border-slate-300 bg-white px-4 py-2 text-base font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
-            disabled={ticket.estado.enviando}
-            onclick={modales.abrirModalConsultarVentas}
-          >
-            Consultar ventas ({teclaConsultarVentas})
-          </button>
-        </div>
-
-        <p class="mt-3 text-center text-sm text-slate-500">
-          ↑ ↓ seleccionar línea · Supr borrar unidad · N* multiplicar · E recargo · D descuento · Espacio cobrar · C factura · F11 cancelar · Alt+T ventas · G cajón · Esc limpiar
-        </p>
+        <CajaAccionesTicket
+          {venta}
+          enviando={ticket.estado.enviando}
+          {fiadoHabilitado}
+          {teclaCliente}
+          {teclaCobroCC}
+          {teclaConsultarVentas}
+          onAlternarFactura={() => void ops.alternarFacturaTicket()}
+          onCobrar={() => void cobro.abrirModalCobro()}
+          onSenaEnvase={ops.abrirModalSenaEnvase}
+          onAsignarCliente={ops.abrirModalCliente}
+          onCobroCC={() => void ops.abrirModalCobroCC()}
+          onConsultarVentas={modales.abrirModalConsultarVentas}
+        />
       </div>
 
       <div class="min-w-0 space-y-4">
@@ -1193,30 +798,17 @@
       </div>
     </div>
   {:else if turno.estado.carga === 'sin_turno'}
-    <div class="mt-10 text-center">
-      <p class="text-2xl">Sin turno abierto</p>
-      <button
-        type="button"
-        class="mt-6 rounded-lg bg-slate-900 px-6 py-4 text-xl font-semibold text-white"
-        tabindex="-1"
-        onclick={ops.abrirModalFondo}
-      >
-        Abrir turno (F)
-      </button>
-    </div>
-    {#if tieneCobrosMonitoreados}
-      <div class="mx-auto mt-8 max-w-md text-left">
-        <PanelCobrosRecibidos
-          cobros={cobrosRecibidos.estado.cobros}
-          cuentas={cobrosRecibidos.estado.cuentas}
-          resaltados={cobrosRecibidos.estado.resaltados}
-          cargando={cobrosRecibidos.estado.cargando}
-          actualizando={cobrosRecibidos.estado.actualizando}
-          error={cobrosRecibidos.estado.error}
-          onActualizar={() => void cobrosRecibidos.actualizar()}
-        />
-      </div>
-    {/if}
+    <CajaSinTurno
+      mostrarCobros={tieneCobrosMonitoreados}
+      cobros={cobrosRecibidos.estado.cobros}
+      cuentas={cobrosRecibidos.estado.cuentas}
+      resaltados={cobrosRecibidos.estado.resaltados}
+      cargando={cobrosRecibidos.estado.cargando}
+      actualizando={cobrosRecibidos.estado.actualizando}
+      error={cobrosRecibidos.estado.error}
+      onAbrirTurno={ops.abrirModalFondo}
+      onActualizar={() => void cobrosRecibidos.actualizar()}
+    />
   {:else if turno.estado.carga === 'error'}
     <div class="mt-10 text-center">
       <p class="text-xl text-red-700">No se pudo saber si la caja está abierta.</p>

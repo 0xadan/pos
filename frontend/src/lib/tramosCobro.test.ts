@@ -300,6 +300,27 @@ describe('validarIntegrado (Mercado Pago / Point)', () => {
     const ef = tramo(2, 'EFECTIVO', { monto: '900' })
     expect(validarIntegrado(point, [point, ef], 150_000)).toStrictEqual(E(`Los pagos tienen que sumar ${formatearPantalla(150_000)}.`))
   })
+  // Mutaciones sobrevivientes (T-DIS-01): `suma !== a` -> `<` y `m <= 0` -> `< 0`.
+  it('multi-pago con suma MENOR al total: no arma el pedido y dice cuánto tiene que sumar', () => {
+    const point = tramo(1, 'TARJETA', { monto: '500', cuentaId: 5 })
+    const ef = tramo(2, 'EFECTIVO', { monto: '999,99' })
+    expect(validarIntegrado(point, [point, ef], 150_000)).toStrictEqual(E(`Los pagos tienen que sumar ${formatearPantalla(150_000)}.`))
+  })
+  it('multi-pago con suma MAYOR al total: no arma el pedido y dice cuánto tiene que sumar', () => {
+    const point = tramo(1, 'TARJETA', { monto: '500', cuentaId: 5 })
+    const ef = tramo(2, 'EFECTIVO', { monto: '1000,01' })
+    expect(validarIntegrado(point, [point, ef], 150_000)).toStrictEqual(E(`Los pagos tienen que sumar ${formatearPantalla(150_000)}.`))
+  })
+  it('multi-pago con un tramo en monto 0 (aunque el resto cubra el total): monto inválido', () => {
+    const point = tramo(1, 'TARJETA', { monto: '1500', cuentaId: 5 })
+    const ef = tramo(2, 'EFECTIVO', { monto: '0' })
+    expect(validarIntegrado(point, [point, ef], 150_000)).toStrictEqual(E('Ingresá un monto válido en cada pago.', `${base(1)}[data-campo="monto"]`))
+  })
+  it('multi-pago con un tramo vacío (aunque el resto cubra el total): monto inválido', () => {
+    const point = tramo(1, 'TARJETA', { monto: '1500', cuentaId: 5 })
+    const ef = tramo(2, 'EFECTIVO', { monto: '' })
+    expect(validarIntegrado(point, [point, ef], 150_000)).toStrictEqual(E('Ingresá un monto válido en cada pago.', `${base(1)}[data-campo="monto"]`))
+  })
   it('Point: cuotas vacías enfoca Cuotas (a diferencia de armarTramo)', () => {
     const t = tramo(1, 'TARJETA', { cuentaId: 5, cuotas: '' })
     expect(validarIntegrado(t, [t], 150_000)).toStrictEqual(E('Indicá la cantidad de cuotas (1 o más).', `${base(1)}[data-campo="cuotas"]`))

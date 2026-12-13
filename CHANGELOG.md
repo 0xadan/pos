@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Cambiado
+- **Interno (T-DIS-01):** la pantalla de caja, el cobro y la consulta de ventas se partieron en piezas más chicas para poder aplicar el rediseño sin riesgo. No cambia nada de lo que se ve ni de cómo anda: se comprobó con 112 capturas idénticas y toda la suite de pruebas. La latencia de escaneo quedó igual (p95 de 20 ms) y el JS creció 3 % (5,5 KB), aceptado por el Dueño.
 - En la caja, los pesables del ticket se leen mejor: el nombre y el peso van en letra grande, y el importe también.
 - **Etapa PC-3 cerrada** (facturación electrónica con ARCA). La prueba contra el entorno de prueba de ARCA salió bien: 100 facturas y 10 notas de crédito, con cortes de red simulados, sin números repetidos ni salteados. Los certificados de producción se sacan al instalar.
 - **Etapa PC-2 cerrada** (Mercado Pago: QR, transferencias automáticas, Point, cobros recibidos y pagos mixtos). La prueba con 50 cobros reales queda para la validación final.
