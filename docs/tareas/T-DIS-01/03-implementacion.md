@@ -98,3 +98,32 @@ Notas: `mascaras.json` queda sin entradas porque no hay ruido de reloj/ticket en
 - `make test`, `make lint` y `make test-e2e` (325) en verde.
 - Capturas `despues-2` contra `antes-1/2`: VERDE (112 capturas, 0 px fuera de máscara). La línea base se sacó en la misma hora y no captó el ruido de las horas (apertura del turno, hora del ticket, fecha del movimiento): se enmascararon esas zonas una por una en `frontend/diseno/mascaras.json`, cada una con su motivo. Verificado a ojo que la diferencia es solo la hora (20:42 → 21:43). Para las próximas tandas, si hay que tocar la máscara, repetir la línea base en la misma hora.
 - Script de ModalConsultarVentas: 478 líneas (meta ≤ 480).
+
+## Tanda 3 — pruebas (qa-pruebas, rojo)
+- `frontend/src/lib/tramosCobro.test.ts` (nuevo, ~70 casos) y `frontend/src/lib/fiscalCobro.test.ts` (nuevo, ~45 casos). Contratos de firma en la cabecera de cada archivo. Las puras devuelven `{ ok, error: { mensaje, selector } }` (selector `null` = `falla` sin foco); el id del tramo y los montos (`montoDe`) llegan como parámetro.
+- Rojo: `pnpm vitest run src/lib/tramosCobro.test.ts src/lib/fiscalCobro.test.ts` falla por `Cannot find module './tramosCobro'` y `'./fiscalCobro'` (0 pruebas ejecutadas). `src/` intacto salvo los dos tests.
+- Derivadas del código actual (anotar si el implementador discrepa):
+  - Mensajes y selectores: los de `e2e/caracterizacion-cobro-errores.spec.ts`; los casos sin selector (monto, cuotas y recargo en `armarTramo`) son `null`.
+  - `validarIntegrado`: el selector de «monto válido en cada pago» usa el tramo integrado (`t`), no el que falló; el de la cuenta, el del tramo `x`. La suma ≠ restante no se alcanza por pantalla (solo unitaria).
+  - Recargo: los «−X,5» no existen (base ≤ 0 y % negativo dan `null`); el redondeo mitad lejos de cero se prueba con X,5 positivos (50,5→51; 52,5→53). El tope del recargo = `calcularRecargoCuotas` tira y `recargoDe` devuelve `null`.
+  - `montoComprobante` toma el MAYOR digital (la tarjeta suma recargo), no la suma; la C suma efectivo+fiado solo con `facturar`.
+  - `derivarReceptor`: «tope − 1 no exige; tope y tope + 1 sí; tope 0 nunca» (`exigeReceptor`); `receptorForzado` muestra el bloque aun sin aptitud.
+  - Duda: `avisosTope` usa niveles reales (`normal`, no `verde`); el test de `avisosTope` mira solo `cuit`, `nivel` y que el texto nombre al CUIT/razón social.
+
+## Tanda 3 — implementación
+- `frontend/src/lib/tramosCobro.ts` y `frontend/src/lib/fiscalCobro.ts`: puras, centavos int64, recargo en pb con `calcularRecargoCuotas`. Extras fuera del contrato: `esIntegradoTramo`, `pasoDeMedio`, `valorPrevio` + tipos `EstadoEdicion/ClaveCampo/CampoTramo`, y `ERRORES_POINT` (los 3 mensajes de Point tras los que el modal limpiaba `onLimpiarError` antes de mostrar el error; así `pedirIntegrado` conserva ese efecto).
+- Componentes en `frontend/src/components/cobro/`: `CobroSelector`, `CobroPin`, `CobroAvisosTope` (tope + aviso de rubro), `CobroPie` (botones finales) y un quinto, `CobroSumar` (el «Sumar otro medio» está dentro del scroll de tramos, no es contiguo al pie). La fila «Cambiar medio / texto de impresión» quedó en línea (sin script). Todos ≤ 18 líneas de script. `propsCobro.ts` guarda el tipo de las props y `PasoCobro` (se reexporta con `<script module>` porque `export type X = Importado` no compila en el script de instancia).
+- `ModalCobro.svelte`: mismas props, `export` (`elegir*`, `aplicarBillete`, `confirmar`, `mostrarAviso`), plantilla de cada tramo y bloque del receptor en el lugar. Los derivados fiscales se envuelven en `$derived` (`receptor` se usa como objeto, sin desestructurar). Repetidos unificados: `limpiarError`, `elegirDigital`, `errorFiado`, `editar` (campos con guarda de ráfaga), `falla/fallar`.
+- Correcciones al test (el código actual manda):
+  - `fiscalCobro.test.ts` «monto o recargo inválido cuenta 0»: con monto null y recargo 500 el código suma `(monto ?? 0) + recargo` = 500, no 0. Esperado corregido a 500.
+  - `fiscalCobro.test.ts` «sin razón social conocida»: el texto real es «El CUIT … va por el 80 % …» (mayúscula); ahora busca `CUIT ${CUIT_A}`.
+  - `tramosCobro.test.ts` L364-365: faltaba `cuentaCobroId` en `PagoParcialCobro` (error de tipos de svelte-check); se agregó `cuentaCobroId: 1`.
+- Script de ModalCobro: 1086 → 576 líneas (meta ≤ 580).
+- Verde: vitest completo (79 archivos, 2759), eslint, svelte-check 0 errores; e2e 171 pruebas (caja-cobro, validacion-cobro, cobro-*, cobros-recibidos*, fiscal-cuits/-tope, transferencia-automatica, caracterizacion-*).
+
+## Tanda 3 — verificación (orquestador)
+- `make test`, `make lint`, `make test-e2e` (325) en verde. Capturas `despues-3` contra `antes-1/2`: VERDE, 112 capturas, 0 px fuera de máscara.
+- Revisores dinero y fiscal: 0 bloqueantes y 0 importantes. Menor pendiente (ambos): `ERRORES_POINT` decide por el texto del mensaje si limpia el error; conviene una marca `limpiaAntes` en `ErrorCobro`. No se toca ahora (riesgo sin beneficio visible); anotado para el cierre de la tarea.
+- Latencia p95 (3 corridas): 22,4 / 21,7 / 27,2 ms; mediana 22,4 ms contra base 21,9 (límite 25,2). La corrida 3 pasó el límite por un valor atípico (máx. 28 ms); todas muy por debajo de 300 ms (RNF-01).
+- JS gzip 184.944 B (base 183.654 B, +0,70 %, tope +2 %); CSS gzip 6.840 B (base 6.831).
+- Script: ModalCobro 575 (meta ≤ 580), ModalConsultarVentas 476, CajaPC 1870 (tanda 4).
