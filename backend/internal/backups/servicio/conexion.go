@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -22,7 +23,7 @@ const entidadConexion = "drive_conexion"
 // credencial del dispositivo, nunca se guarda en la base ni sale en un log).
 type enCurso struct {
 	ConexionEnCurso
-	deviceCode string
+	deviceCode registro.Secreto
 	cliente    dominio.ClienteOAuth
 	intervalo  time.Duration
 	disp       sesion.Dispositivo
@@ -61,7 +62,7 @@ func (s *Servicio) auditar(ctx context.Context, tx db.Ejecutor, disp sesion.Disp
 func (s *Servicio) Conectar(ctx context.Context, pin registro.Secreto, cli *dominio.ClienteOAuth) (ConexionEnCurso, error) {
 	var cliente dominio.ClienteOAuth
 	if cli != nil {
-		cliente = dominio.ClienteOAuth{ClientID: strings.TrimSpace(cli.ClientID), ClientSecret: strings.TrimSpace(cli.ClientSecret)}
+		cliente = dominio.ClienteOAuth{ClientID: strings.TrimSpace(cli.ClientID), ClientSecret: registro.Secreto(strings.TrimSpace(string(cli.ClientSecret)))}
 	} else {
 		guardado, ok, err := s.d.Secretos.Cliente(ctx, s.d.Base.Lector())
 		if err != nil {
@@ -149,7 +150,7 @@ func (s *Servicio) sondearCurso(ctx context.Context, c *enCurso) (bool, error) {
 	}
 	s.mu.Unlock()
 
-	tok, err := s.d.Auth.Sondear(ctx, c.cliente, c.deviceCode)
+	tok, err := s.d.Auth.Sondear(ctx, c.cliente, string(c.deviceCode))
 	switch {
 	case err == nil:
 	case errors.Is(err, dominio.ErrAutorizacionPendiente):
@@ -195,16 +196,21 @@ func (s *Servicio) cerrarCurso(c *enCurso) {
 // completar guarda, en una transaccion, los tres secretos, CONECTADA y la
 // auditoria; despues asegura la carpeta (necesita el token, que sale de los
 // secretos recien guardados).
-func (s *Servicio) completar(ctx context.Context, c *enCurso, refresh string) error {
+func (s *Servicio) completar(ctx context.Context, c *enCurso, refresh registro.Secreto) error {
 	ctx = context.WithoutCancel(ctx)
+	// Con la pasada tomada no hay una subida en vuelo: el cambio de cliente no
+	// le borra el drive_file_id a una fila SUBIENDO.
+	s.pasada.Lock()
+	defer s.pasada.Unlock()
+	var cambio bool
 	err := s.d.Base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		ahora := s.d.Reloj.Ahora()
 		previo, hay, err := s.d.Secretos.Cliente(ctx, tx)
 		if err != nil {
 			return err
 		}
-		cambio := hay && previo.ClientID != c.cliente.ClientID
-		if err := s.d.Secretos.Guardar(ctx, tx, ahora, c.cliente, registro.Secreto(refresh)); err != nil {
+		cambio = hay && previo.ClientID != c.cliente.ClientID
+		if err := s.d.Secretos.Guardar(ctx, tx, ahora, c.cliente, refresh); err != nil {
 			return err
 		}
 		if err := s.d.Repo.FijarConectada(ctx, tx, ahora, cambio); err != nil {
@@ -227,10 +233,11 @@ func (s *Servicio) completar(ctx context.Context, c *enCurso, refresh string) er
 		return fmt.Errorf("guardar la conexion con Drive: %w", err)
 	}
 	s.invalidarToken()
-	s.pasada.Lock()
 	s.carpetaOK = ""
+	if cambio { // las sesiones de subida son de la otra app de Google
+		clear(s.sesiones)
+	}
 	_, err = s.asegurarCarpeta(ctx)
-	s.pasada.Unlock()
 	if err != nil {
 		// Queda conectada: el subidor vuelve a intentar la carpeta antes de subir.
 		s.d.Logger.Warn("drive: no se pudo crear la carpeta al conectar", "motivo", motivo(err))
@@ -302,3 +309,9 @@ func motivo(err error) string {
 		return strings.ToLower(string(r.Accion))
 	}
 }
+
+// String, GoString y LogValue: la conexion en curso nunca vuelca el cliente ni
+// el device_code, aunque se formatee entera.
+func (*enCurso) String() string         { return "enCurso{" + registro.Redactado + "}" }
+func (c *enCurso) GoString() string     { return c.String() }
+func (c *enCurso) LogValue() slog.Value { return slog.StringValue(c.String()) }

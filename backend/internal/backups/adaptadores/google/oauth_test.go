@@ -2,6 +2,7 @@ package google_test
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"testing"
 	"time"
@@ -192,4 +193,18 @@ func TestOAuth_401RefrescaUnaSolaVez(t *testing.T) {
 			t.Fatalf("invalidaciones = %d; se esperaba 1", f.invalidadas)
 		}
 	})
+}
+
+// RF-25 (revision T-PC4-03, hallazgo 9): la URL que se le muestra al Duenio
+// tiene que ser https de google.com.
+func TestOAuth_PedirCodigo_URLDeVerificacionInvalida(t *testing.T) {
+	for _, url := range []string{"http://www.google.com/device", "https://google.com.evil.example/device", "https://evil.example/device", "javascript:alert(1)", ""} {
+		srv, _ := servidor(t, func(w http.ResponseWriter, p pedido) {
+			json(w, 200, `{"device_code":"DC","user_code":"ABCD-EFGH","verification_url":"`+url+`","expires_in":1800,"interval":5}`)
+		})
+		_, err := google.NuevaAutorizacion(cfg(srv.URL, srv.URL)).PedirCodigo(context.Background(), cliID)
+		if !errors.Is(err, dominio.ErrRechazado) {
+			t.Errorf("verification_url %q: error = %v; quiero ErrRechazado", url, err)
+		}
+	}
 }

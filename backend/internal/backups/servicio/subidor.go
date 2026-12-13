@@ -17,6 +17,12 @@ import (
 // NombreCarpeta es la carpeta de Drive donde se suben los backups.
 const NombreCarpeta = "POS Backups"
 
+// LimiteSubiendo es la edad desde la que una fila SUBIENDO se da por huerfana
+// (el cierre fallo): el subidor la vuelve a PENDIENTE y la retoma. Una subida
+// en vuelo tiene s.pasada tomado, asi que ninguna fila SUBIENDO que se vea al
+// empezar una pasada esta en curso.
+const LimiteSubiendo = 10 * time.Minute
+
 // falloLocal es un problema del archivo local: va a ERROR sin llamar a Drive.
 type falloLocal struct{ codigo string }
 
@@ -41,6 +47,18 @@ func (s *Servicio) ProcesarSiguiente(ctx context.Context) (bool, error) {
 	}
 	if con.Estado != ConexionConectada {
 		return false, nil
+	}
+	// Con la pasada tomada, una fila SUBIENDO vieja es de un cierre que fallo.
+	err = s.d.Base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		ahora := s.d.Reloj.Ahora()
+		n, err := s.d.Repo.RecuperarSubiendoViejas(ctx, tx, ahora.Add(-LimiteSubiendo), ahora)
+		if n > 0 {
+			s.d.Logger.Warn("drive: subidas colgadas vueltas a pendiente", "cantidad", n)
+		}
+		return err
+	})
+	if err != nil {
+		return false, err
 	}
 	id, hay, err := s.d.Repo.SiguienteVencida(ctx, s.d.Base.Lector(), s.d.Reloj.Ahora())
 	if err != nil || !hay {
@@ -270,20 +288,27 @@ func (s *Servicio) resolver(ctx context.Context, id int64, err error) error {
 		in  errInterno
 		lim dominio.ErrLimite
 	)
+	// Si la base falla al cerrar se prueba una vez mas; si sigue fallando, la fila
+	// queda SUBIENDO y el barrido de ProcesarSiguiente la retoma.
 	cerrar := func(f func(tx db.Ejecutor) error) error {
+		if err := s.d.Base.EnTransaccion(ctx, f); err == nil {
+			return nil
+		}
 		return s.d.Base.EnTransaccion(ctx, f)
 	}
 	switch {
 	case err == nil:
 		s.d.Logger.Info("drive: backup subido", "backup", id)
 		return cerrar(func(tx db.Ejecutor) error { return s.d.Repo.MarcarSubido(ctx, tx, id, ahora) })
-	case errors.As(err, &in):
-		_ = cerrar(func(tx db.Ejecutor) error { return s.d.Repo.SoltarSinGastar(ctx, tx, id, ahora) })
-		s.d.Logger.Error("drive: falla local al subir", "backup", id)
-		return in.err
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
-		_ = cerrar(func(tx db.Ejecutor) error { return s.d.Repo.SoltarSinGastar(ctx, tx, id, ahora) })
-		return nil
+		// Antes que errInterno: una base cancelada por el apagado no es una falla.
+		return cerrar(func(tx db.Ejecutor) error { return s.d.Repo.SoltarSinGastar(ctx, tx, id, ahora) })
+	case errors.As(err, &in):
+		s.d.Logger.Error("drive: falla local al subir", "backup", id)
+		if cerr := cerrar(func(tx db.Ejecutor) error { return s.d.Repo.SoltarSinGastar(ctx, tx, id, ahora) }); cerr != nil {
+			return errors.Join(in.err, cerr)
+		}
+		return in.err
 	case errors.As(err, &loc):
 		s.d.Logger.Warn("drive: backup local no usable", "backup", id, "motivo", loc.codigo)
 		return cerrar(func(tx db.Ejecutor) error { return s.d.Repo.MarcarError(ctx, tx, id, loc.codigo, ahora) })

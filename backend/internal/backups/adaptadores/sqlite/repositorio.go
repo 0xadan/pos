@@ -9,6 +9,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"time"
 
 	"pos/backend/internal/backups/dominio"
@@ -112,6 +113,22 @@ func (*Repositorio) ReintentarSubida(ctx context.Context, q db.Ejecutor, backupI
 	return n == 1, err
 }
 
+// unaFila exige que el UPDATE de cierre haya tocado exactamente una fila: si no,
+// la subida ya no estaba en el estado esperado (error, no exito silencioso).
+func unaFila(r sql.Result, err error, que string, backupID int64) error {
+	if err != nil {
+		return err
+	}
+	n, err := r.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return fmt.Errorf("%s del backup %d: %w", que, backupID, dominio.ErrSubidaCambio)
+	}
+	return nil
+}
+
 type escaner interface{ Scan(dest ...any) error }
 
 func leerBackup(r escaner) (dominio.Backup, error) {
@@ -194,38 +211,38 @@ func (*Repositorio) IniciarIntento(ctx context.Context, q db.Ejecutor, backupID 
 
 // GuardarDriveFileID guarda el ID generado antes de subir (solo si no habia uno).
 func (*Repositorio) GuardarDriveFileID(ctx context.Context, q db.Ejecutor, backupID int64, id string, ahora time.Time) error {
-	_, err := q.ExecContext(ctx, `UPDATE backup_subida SET drive_file_id = ?, updated_at = ?
-		WHERE backup_id = ? AND drive_file_id IS NULL`, id, db.Fecha(ahora), backupID)
-	return err
+	r, err := q.ExecContext(ctx, `UPDATE backup_subida SET drive_file_id = ?, updated_at = ?
+		WHERE backup_id = ? AND estado = 'SUBIENDO' AND drive_file_id IS NULL`, id, db.Fecha(ahora), backupID)
+	return unaFila(r, err, "guardar el id", backupID)
 }
 
 // MarcarSubido cierra la subida (SUBIENDO a SUBIDO) con el ID ya guardado.
 func (*Repositorio) MarcarSubido(ctx context.Context, q db.Ejecutor, backupID int64, ahora time.Time) error {
 	f := db.Fecha(ahora)
-	_, err := q.ExecContext(ctx, `UPDATE backup_subida SET estado = 'SUBIDO', intentos = intentos + 1, subido_en = ?,
+	r, err := q.ExecContext(ctx, `UPDATE backup_subida SET estado = 'SUBIDO', intentos = intentos + 1, subido_en = ?,
 		proximo_intento = NULL, ultimo_error = NULL, updated_at = ? WHERE backup_id = ? AND estado = 'SUBIENDO'`, f, f, backupID)
-	return err
+	return unaFila(r, err, "marcar subido", backupID)
 }
 
 // ProgramarReintento vuelve a PENDIENTE gastando un intento.
 func (*Repositorio) ProgramarReintento(ctx context.Context, q db.Ejecutor, backupID int64, proximo time.Time, codigo string, ahora time.Time) error {
-	_, err := q.ExecContext(ctx, `UPDATE backup_subida SET estado = 'PENDIENTE', intentos = intentos + 1, proximo_intento = ?,
+	r, err := q.ExecContext(ctx, `UPDATE backup_subida SET estado = 'PENDIENTE', intentos = intentos + 1, proximo_intento = ?,
 		ultimo_error = ?, updated_at = ? WHERE backup_id = ? AND estado = 'SUBIENDO'`, db.Fecha(proximo), codigo, db.Fecha(ahora), backupID)
-	return err
+	return unaFila(r, err, "programar el reintento", backupID)
 }
 
 // MarcarError pasa a ERROR (solo sale con Reintentar) gastando un intento.
 func (*Repositorio) MarcarError(ctx context.Context, q db.Ejecutor, backupID int64, codigo string, ahora time.Time) error {
-	_, err := q.ExecContext(ctx, `UPDATE backup_subida SET estado = 'ERROR', intentos = intentos + 1, proximo_intento = NULL,
+	r, err := q.ExecContext(ctx, `UPDATE backup_subida SET estado = 'ERROR', intentos = intentos + 1, proximo_intento = NULL,
 		ultimo_error = ?, updated_at = ? WHERE backup_id = ? AND estado = 'SUBIENDO'`, codigo, db.Fecha(ahora), backupID)
-	return err
+	return unaFila(r, err, "marcar error", backupID)
 }
 
 // SoltarSinGastar vuelve a PENDIENTE sin gastar intentos ni mover proximo_intento.
 func (*Repositorio) SoltarSinGastar(ctx context.Context, q db.Ejecutor, backupID int64, ahora time.Time) error {
-	_, err := q.ExecContext(ctx, `UPDATE backup_subida SET estado = 'PENDIENTE', updated_at = ?
+	r, err := q.ExecContext(ctx, `UPDATE backup_subida SET estado = 'PENDIENTE', updated_at = ?
 		WHERE backup_id = ? AND estado = 'SUBIENDO'`, db.Fecha(ahora), backupID)
-	return err
+	return unaFila(r, err, "soltar la subida", backupID)
 }
 
 // RecuperarSubiendo pasa SUBIENDO a PENDIENTE, vencida ya (arranque del servidor).
@@ -236,10 +253,23 @@ func (*Repositorio) RecuperarSubiendo(ctx context.Context, q db.Ejecutor, ahora 
 	return err
 }
 
-// LimpiarIDsPendientes olvida los drive_file_id de lo que no se subio (otra app de Google no los ve).
+// RecuperarSubiendoViejas pasa a PENDIENTE, vencida ya, las SUBIENDO cuyo ultimo
+// intento es anterior a `antes` (el cierre fallo y nadie las retomo). Devuelve cuantas.
+func (*Repositorio) RecuperarSubiendoViejas(ctx context.Context, q db.Ejecutor, antes, ahora time.Time) (int, error) {
+	f := db.Fecha(ahora)
+	r, err := q.ExecContext(ctx, `UPDATE backup_subida SET estado = 'PENDIENTE', proximo_intento = ?, updated_at = ?
+		WHERE estado = 'SUBIENDO' AND (ultimo_intento_en IS NULL OR ultimo_intento_en < ?)`, f, f, db.Fecha(antes))
+	if err != nil {
+		return 0, err
+	}
+	n, err := r.RowsAffected()
+	return int(n), err
+}
+
+// LimpiarIDsPendientes olvida los drive_file_id de lo PENDIENTE o en ERROR (otra app de Google no los ve).
 func (*Repositorio) LimpiarIDsPendientes(ctx context.Context, q db.Ejecutor, ahora time.Time) error {
 	_, err := q.ExecContext(ctx, `UPDATE backup_subida SET drive_file_id = NULL, updated_at = ?
-		WHERE estado <> 'SUBIDO' AND drive_file_id IS NOT NULL`, db.Fecha(ahora))
+		WHERE estado IN ('PENDIENTE', 'ERROR') AND drive_file_id IS NOT NULL`, db.Fecha(ahora))
 	return err
 }
 

@@ -29,7 +29,7 @@ func NuevoSecretos(c *cifrado.Cifrador) *Secretos { return &Secretos{cifrador: c
 // Guardar escribe los tres juntos (o ninguno: usar la transacción de quien llama).
 func (s *Secretos) Guardar(ctx context.Context, q db.Ejecutor, ahora time.Time, cli dominio.ClienteOAuth, refresh registro.Secreto) error {
 	for _, p := range []struct{ proposito, valor string }{
-		{PropositoClientID, cli.ClientID}, {PropositoClientSecret, cli.ClientSecret}, {PropositoRefreshToken, string(refresh)},
+		{PropositoClientID, cli.ClientID}, {PropositoClientSecret, string(cli.ClientSecret)}, {PropositoRefreshToken, string(refresh)},
 	} {
 		c, err := s.cifrador.Cifrar([]byte(p.valor), p.proposito)
 		if err != nil {
@@ -55,7 +55,7 @@ func (s *Secretos) Cliente(ctx context.Context, q db.Ejecutor) (cli dominio.Clie
 	if err != nil || !okSec {
 		return dominio.ClienteOAuth{}, false, err
 	}
-	return dominio.ClienteOAuth{ClientID: id, ClientSecret: sec}, true, nil
+	return dominio.ClienteOAuth{ClientID: id, ClientSecret: registro.Secreto(sec)}, true, nil
 }
 
 // RefreshToken devuelve el refresh token guardado; ok=false si no hay.

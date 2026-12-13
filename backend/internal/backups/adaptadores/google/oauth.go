@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 
 	"pos/backend/internal/backups/dominio"
+	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/reloj"
 )
 
@@ -69,15 +71,29 @@ func (a *Autorizacion) PedirCodigo(ctx context.Context, clientID string) (domini
 	if json.Unmarshal(r.cuerpo, &d) != nil || d.DeviceCode == "" || d.UserCode == "" {
 		return dominio.CodigoDispositivo{}, dominio.ErrRechazado
 	}
+	// La URL se le muestra al Duenio para que ingrese el codigo: solo https en Google.
+	if !urlDeGoogle(d.VerificationURL) {
+		return dominio.CodigoDispositivo{}, dominio.ErrRechazado
+	}
 	return dominio.CodigoDispositivo{
-		DeviceCode: d.DeviceCode, CodigoUsuario: d.UserCode, URLVerificacion: d.VerificationURL,
+		DeviceCode: registro.Secreto(d.DeviceCode), CodigoUsuario: d.UserCode, URLVerificacion: d.VerificationURL,
 		ExpiraEn: time.Duration(d.ExpiresIn) * time.Second, Intervalo: time.Duration(d.Interval) * time.Second,
 	}, nil
 }
 
+// urlDeGoogle dice si u es https y de un host google.com (o subdominio).
+func urlDeGoogle(u string) bool {
+	p, err := url.Parse(u)
+	if err != nil || p.Scheme != "https" || p.User != nil {
+		return false
+	}
+	h := strings.ToLower(p.Hostname())
+	return h == "google.com" || strings.HasSuffix(h, ".google.com")
+}
+
 func (a *Autorizacion) Sondear(ctx context.Context, cli dominio.ClienteOAuth, deviceCode string) (dominio.TokensDrive, error) {
 	r, err := a.form(ctx, "/token", url.Values{
-		"client_id": {cli.ClientID}, "client_secret": {cli.ClientSecret},
+		"client_id": {cli.ClientID}, "client_secret": {string(cli.ClientSecret)},
 		"device_code": {deviceCode}, "grant_type": {"urn:ietf:params:oauth:grant-type:device_code"},
 	})
 	if err != nil {
@@ -101,13 +117,13 @@ func (a *Autorizacion) Sondear(ctx context.Context, cli dominio.ClienteOAuth, de
 	if json.Unmarshal(r.cuerpo, &t) != nil || t.AccessToken == "" || t.RefreshToken == "" {
 		return dominio.TokensDrive{}, dominio.ErrRechazado
 	}
-	return dominio.TokensDrive{AccessToken: t.AccessToken, RefreshToken: t.RefreshToken,
+	return dominio.TokensDrive{AccessToken: registro.Secreto(t.AccessToken), RefreshToken: registro.Secreto(t.RefreshToken),
 		ExpiraEn: time.Duration(t.ExpiresIn) * time.Second}, nil
 }
 
 func (a *Autorizacion) Refrescar(ctx context.Context, cli dominio.ClienteOAuth, refreshToken string) (dominio.AccesoDrive, error) {
 	r, err := a.form(ctx, "/token", url.Values{
-		"client_id": {cli.ClientID}, "client_secret": {cli.ClientSecret},
+		"client_id": {cli.ClientID}, "client_secret": {string(cli.ClientSecret)},
 		"refresh_token": {refreshToken}, "grant_type": {"refresh_token"},
 	})
 	if err != nil {
@@ -120,7 +136,7 @@ func (a *Autorizacion) Refrescar(ctx context.Context, cli dominio.ClienteOAuth, 
 	if json.Unmarshal(r.cuerpo, &t) != nil || t.AccessToken == "" {
 		return dominio.AccesoDrive{}, dominio.ErrRechazado
 	}
-	return dominio.AccesoDrive{AccessToken: t.AccessToken, ExpiraEn: time.Duration(t.ExpiresIn) * time.Second}, nil
+	return dominio.AccesoDrive{AccessToken: registro.Secreto(t.AccessToken), ExpiraEn: time.Duration(t.ExpiresIn) * time.Second}, nil
 }
 
 func (a *Autorizacion) Revocar(ctx context.Context, token string) error {
@@ -171,7 +187,7 @@ func (f *FuenteToken) Token(ctx context.Context) (string, error) {
 		f.token = ""
 		return "", err
 	}
-	f.token = acc.AccessToken
+	f.token = string(acc.AccessToken)
 	f.vence = f.reloj.Ahora().Add(acc.ExpiraEn)
 	return f.token, nil
 }

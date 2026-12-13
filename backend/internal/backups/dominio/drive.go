@@ -4,7 +4,10 @@ package dominio
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"time"
+
+	"pos/backend/internal/shared/registro"
 )
 
 // TamanoTrozo es el tamano de cada trozo de una subida resumable: 8 MiB,
@@ -24,6 +27,9 @@ var (
 	ErrNoExiste     = errors.New("drive: no existe")
 	ErrRechazado    = errors.New("drive: rechazado")
 
+	// ErrSubidaCambio: un UPDATE de cierre no encontro la subida en el estado esperado.
+	ErrSubidaCambio = errors.New("backups: la subida ya no estaba en el estado esperado")
+
 	// Al sondear el codigo de dispositivo (no son fallas: son la espera normal).
 	ErrAutorizacionPendiente = errors.New("drive: autorizacion pendiente")
 	ErrSondearMasLento       = errors.New("drive: sondear mas espaciado")
@@ -36,11 +42,14 @@ type ErrLimite struct{ RetryAfter time.Duration }
 func (ErrLimite) Error() string { return "drive: límite de pedidos" }
 
 // ClienteOAuth son las credenciales de la app de Google del Dueno.
-type ClienteOAuth struct{ ClientID, ClientSecret string }
+type ClienteOAuth struct {
+	ClientID     string
+	ClientSecret registro.Secreto
+}
 
 // CodigoDispositivo es la respuesta de device/code. DeviceCode nunca se persiste.
 type CodigoDispositivo struct {
-	DeviceCode      string
+	DeviceCode      registro.Secreto
 	CodigoUsuario   string
 	URLVerificacion string
 	ExpiraEn        time.Duration
@@ -49,14 +58,14 @@ type CodigoDispositivo struct {
 
 // TokensDrive es el resultado de un sondeo exitoso.
 type TokensDrive struct {
-	AccessToken  string
-	RefreshToken string
+	AccessToken  registro.Secreto
+	RefreshToken registro.Secreto
 	ExpiraEn     time.Duration
 }
 
 // AccesoDrive es un access token renovado (el refresh token no cambia).
 type AccesoDrive struct {
-	AccessToken string
+	AccessToken registro.Secreto
 	ExpiraEn    time.Duration
 }
 
@@ -116,4 +125,34 @@ type ArchivosDrive interface {
 	// SubirTrozo envia datos desde el byte `desde` de un total de `total`.
 	SubirTrozo(ctx context.Context, sesion string, desde int64, datos []byte, total int64) (ProgresoSubida, error)
 	ConsultarSubida(ctx context.Context, sesion string, total int64) (ProgresoSubida, error)
+}
+
+// Las credenciales no salen en logs ni en errores aunque se formateen enteras
+// (%v, %+v, %#v, slog): los campos secretos ya son registro.Secreto y estos
+// metodos cubren tambien el volcado de la estructura completa.
+
+func (c ClienteOAuth) String() string {
+	return "ClienteOAuth{" + c.ClientID + ", " + registro.Redactado + "}"
+}
+func (c ClienteOAuth) GoString() string { return c.String() }
+func (c ClienteOAuth) LogValue() slog.Value {
+	return slog.StringValue(c.String())
+}
+
+func (CodigoDispositivo) String() string     { return "CodigoDispositivo{" + registro.Redactado + "}" }
+func (c CodigoDispositivo) GoString() string { return c.String() }
+func (c CodigoDispositivo) LogValue() slog.Value {
+	return slog.StringValue(c.String())
+}
+
+func (TokensDrive) String() string     { return "TokensDrive{" + registro.Redactado + "}" }
+func (t TokensDrive) GoString() string { return t.String() }
+func (t TokensDrive) LogValue() slog.Value {
+	return slog.StringValue(t.String())
+}
+
+func (AccesoDrive) String() string     { return "AccesoDrive{" + registro.Redactado + "}" }
+func (a AccesoDrive) GoString() string { return a.String() }
+func (a AccesoDrive) LogValue() slog.Value {
+	return slog.StringValue(a.String())
 }

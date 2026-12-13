@@ -15,6 +15,7 @@ package http
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	stdhttp "net/http"
 	"strconv"
@@ -90,7 +91,7 @@ func (m *manejador) conectar(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	}
 	var cli *dominio.ClienteOAuth
 	if in.ClientID != "" || in.ClientSecret != "" {
-		cli = &dominio.ClienteOAuth{ClientID: in.ClientID, ClientSecret: in.ClientSecret}
+		cli = &dominio.ClienteOAuth{ClientID: in.ClientID, ClientSecret: registro.Secreto(in.ClientSecret)}
 	}
 	c, err := m.s.Conectar(r.Context(), registro.Secreto(in.PIN), cli)
 	if err != nil {
@@ -218,7 +219,16 @@ func (m *manejador) fallo(w stdhttp.ResponseWriter, err error) {
 	case errors.Is(err, dominio.ErrServidor):
 		servidor.ResponderError(w, stdhttp.StatusBadGateway, "google_no_responde", "Google no responde. Probá más tarde.")
 	default:
-		m.logger.Error("backups: error interno en la API", "error", err)
+		m.logger.Error("backups: error interno en la API", "motivo", motivo(err))
 		servidor.ResponderError(w, stdhttp.StatusInternalServerError, "error_interno", "Algo falló. Probá de nuevo.")
 	}
+}
+
+// motivo es un codigo corto del error para el log: nunca su texto (puede traer
+// tokens, la URL de una sesion de subida o datos del pedido).
+func motivo(err error) string {
+	if r := dominio.Clasificar(err); r.Codigo != "" {
+		return r.Codigo
+	}
+	return fmt.Sprintf("%T", err)
 }

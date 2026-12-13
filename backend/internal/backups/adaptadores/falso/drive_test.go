@@ -38,25 +38,25 @@ func TestFalso_Autorizacion_Determinista(t *testing.T) {
 		c.ExpiraEn != 30*time.Minute || c.Intervalo <= 0 {
 		t.Fatalf("PedirCodigo = %+v", c)
 	}
-	if d.UltimoDeviceCode() != c.DeviceCode {
-		t.Errorf("UltimoDeviceCode = %q; quiero %q", d.UltimoDeviceCode(), c.DeviceCode)
+	if d.UltimoDeviceCode() != string(c.DeviceCode) {
+		t.Errorf("UltimoDeviceCode = %q; quiero %q", d.UltimoDeviceCode(), string(c.DeviceCode))
 	}
-	if _, err := d.Sondear(ctx, cli, c.DeviceCode); !errors.Is(err, dominio.ErrAutorizacionPendiente) {
+	if _, err := d.Sondear(ctx, cli, string(c.DeviceCode)); !errors.Is(err, dominio.ErrAutorizacionPendiente) {
 		t.Fatalf("1.er Sondear = %v; quiero ErrAutorizacionPendiente", err)
 	}
-	tk, err := d.Sondear(ctx, cli, c.DeviceCode)
+	tk, err := d.Sondear(ctx, cli, string(c.DeviceCode))
 	if err != nil || tk.RefreshToken != falso.RefreshToken || tk.AccessToken != falso.AccessToken || tk.ExpiraEn <= 0 {
 		t.Fatalf("2.º Sondear = %+v, %v; quiero los tokens del falso", tk, err)
 	}
 
 	c2, _ := d.PedirCodigo(ctx, cli.ClientID)
 	if c2.DeviceCode != falso.DeviceCodePrefijo+"2" {
-		t.Errorf("2.º código = %q", c2.DeviceCode)
+		t.Errorf("2.º código = %q", string(c2.DeviceCode))
 	}
-	if _, err := d.Sondear(ctx, cli, c.DeviceCode); !errors.Is(err, dominio.ErrRechazado) {
+	if _, err := d.Sondear(ctx, cli, string(c.DeviceCode)); !errors.Is(err, dominio.ErrRechazado) {
 		t.Errorf("Sondear con el código viejo = %v; quiero ErrRechazado", err)
 	}
-	if _, err := d.Sondear(ctx, cli, c2.DeviceCode); !errors.Is(err, dominio.ErrAutorizacionPendiente) {
+	if _, err := d.Sondear(ctx, cli, string(c2.DeviceCode)); !errors.Is(err, dominio.ErrAutorizacionPendiente) {
 		t.Errorf("1.er Sondear del código nuevo = %v; quiero pendiente (el conteo se reinicia)", err)
 	}
 

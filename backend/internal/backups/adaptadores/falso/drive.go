@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"pos/backend/internal/backups/dominio"
+	"pos/backend/internal/shared/registro"
 )
 
 const (
@@ -235,7 +236,7 @@ func (d *Drive) PedirCodigo(_ context.Context, _ string) (dominio.CodigoDisposit
 	d.codigos++
 	d.actual = fmt.Sprintf("%s%d", DeviceCodePrefijo, d.codigos)
 	d.sondeos[d.actual] = 0
-	return dominio.CodigoDispositivo{DeviceCode: d.actual, CodigoUsuario: CodigoUsuario, URLVerificacion: URLVerificacion,
+	return dominio.CodigoDispositivo{DeviceCode: registro.Secreto(d.actual), CodigoUsuario: CodigoUsuario, URLVerificacion: URLVerificacion,
 		ExpiraEn: 30 * time.Minute, Intervalo: time.Second}, nil
 }
 

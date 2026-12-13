@@ -83,6 +83,7 @@ type Repositorio interface {
 	MarcarError(ctx context.Context, q db.Ejecutor, backupID int64, codigo string, ahora time.Time) error
 	SoltarSinGastar(ctx context.Context, q db.Ejecutor, backupID int64, ahora time.Time) error
 	RecuperarSubiendo(ctx context.Context, q db.Ejecutor, ahora time.Time) error
+	RecuperarSubiendoViejas(ctx context.Context, q db.Ejecutor, antes, ahora time.Time) (int, error)
 
 	// Conexion (conexion.go).
 	LimpiarIDsPendientes(ctx context.Context, q db.Ejecutor, ahora time.Time) error

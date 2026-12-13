@@ -226,3 +226,24 @@ func TestSoloAgregar_Backup(t *testing.T) {
 		}
 	})
 }
+
+// RF-25 RN-07 (revisión T-PC4-03, hallazgos 1 y 8): INSERT OR REPLACE no dispara
+// los triggers de DELETE, y el drive_file_id de una subida en vuelo no se borra.
+func TestSoloAgregar_Backup_ReplaceYSubiendo(t *testing.T) {
+	e := nuevaBD(t)
+	bk := e.backupCreado(7)
+	e.cola(bk, "PENDIENTE")
+	f := db.Fecha(ahora)
+
+	e.falla("INSERT OR REPLACE de backup_subida", `INSERT OR REPLACE INTO backup_subida (backup_id, estado, intentos, proximo_intento, created_at, updated_at)
+		VALUES (?, 'PENDIENTE', 0, ?, ?, ?)`, bk, f, f, f)
+	if n := e.contar("SELECT count(*) FROM backup_subida"); n != 1 {
+		t.Errorf("backup_subida = %d filas; quiero 1", n)
+	}
+
+	e.exec("UPDATE backup_subida SET drive_file_id = 'id-a' WHERE backup_id = ?", bk)
+	e.exec("UPDATE backup_subida SET estado = 'SUBIENDO', ultimo_intento_en = ?, updated_at = ? WHERE backup_id = ?", f, f, bk)
+	e.falla("borrar el id de una subida en vuelo", "UPDATE backup_subida SET drive_file_id = NULL WHERE backup_id = ?", bk)
+	e.exec("UPDATE backup_subida SET estado = 'ERROR', ultimo_error = 'rechazado', updated_at = ? WHERE backup_id = ?", f, bk)
+	e.exec("UPDATE backup_subida SET drive_file_id = NULL WHERE backup_id = ?", bk)
+}
