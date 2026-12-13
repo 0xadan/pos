@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 tanda 4 |
-| Próximo paso | Tanda 4 (fiado y lo fiscal) |
+| Fase actual | F3 tanda 5 |
+| Próximo paso | Tanda 5 (mixto y estados) |
 | Plan aprobado | sí (Dueño, 2026-12-13) con las 6 recomendaciones |
 | Commit base | 8cbe312 |
 | Etapa | Rediseño |
@@ -29,3 +29,4 @@ Pedido del Dueño: al terminar el rediseño, un relevamiento completo de todo lo
 | 2026-12-13 | Claude Code | F3 | Tanda 1 verde (vitest 3107, lint, specs de cobro 195+). Capturas: solo cambian las 12 del cobro (resto ruido ≤ 38 px). JS gzip 198.638 B (+0,3 %) |
 | 2026-12-13 | Claude Code | F3 | Tanda 2 verde (vitest, lint, specs de cobro 55 + 105, después del arreglo 39). Corregido el doble borde de «Efectivo recibido» con .sin-aro. Solo cambian capturas del cobro |
 | 2026-12-13 | Claude Code | F3 | Tanda 3 verde (vitest 3119, lint, e2e 44 + 125, después del ajuste 68). Foco de campos del cobro = borde azul + halo (.marco-cobro), sin aro separado. JS gzip 199.718 B (+0,8 % sobre la base) |
+| 2026-12-13 | Claude Code | F3 | Tanda 4 verde (vitest 3127, lint, e2e 32 + 57). cifrasFiado en centavos, «supera» desde superaLimiteFiado. Capturas: solo cambia el cobro |

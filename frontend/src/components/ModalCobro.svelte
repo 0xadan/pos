@@ -10,7 +10,7 @@
   // de cada tramo se queda acá (muta `t` directo) y el resto son componentes de cobro/.
   import { onMount, tick } from 'svelte'
   import { crearAudioWeb } from '../lib/audio'
-import { aplicarBilleteRapido, cuentasParaMedio, resolverImpresion, restanteCobro, superaLimiteFiado, validarCobro, necesitaCuitFactura, TIPOS_DOCUMENTO, CODIGO_FALTA_RECEPTOR, validarDocumento, cuitSugeridoPreseleccionable, type AccionBillete, type AptitudCobro, type CuentaCobro, type MedioPago, type ReceptorCobro, type TramoCobroInput, } from '../lib/cobro'
+import { aplicarBilleteRapido, cuentasParaMedio, resolverImpresion, restanteCobro, validarCobro, necesitaCuitFactura, CODIGO_FALTA_RECEPTOR, validarDocumento, cuitSugeridoPreseleccionable, type AccionBillete, type AptitudCobro, type CuentaCobro, type MedioPago, type ReceptorCobro, type TramoCobroInput, } from '../lib/cobro'
   import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../lib/dinero'
   import type { PedidoCobrar } from '../lib/ticket'
   import { mostrarConfirmarAMano, primerTramoIntegrado, puedeSumarMedio, type PedidoQR } from '../lib/cobroQR'
@@ -19,7 +19,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   import type { PasoCobro, PropsModalCobro } from './cobro/propsCobro'
   import CobroAvisosTope from './cobro/CobroAvisosTope.svelte'
   import PanelEfectivo from './cobro/PanelEfectivo.svelte'; import CobroPie from './cobro/CobroPie.svelte'; import PanelTransferencia from './cobro/PanelTransferencia.svelte'; import PanelQR from './cobro/PanelQR.svelte'; import PanelTarjeta from './cobro/PanelTarjeta.svelte'
-  import CobroPin from './cobro/CobroPin.svelte'
+  import CobroPin from './cobro/CobroPin.svelte'; import PanelFiado from './cobro/PanelFiado.svelte'; import CobroReceptor from './cobro/CobroReceptor.svelte'
   import CobroSelector from './cobro/CobroSelector.svelte'
   import CobroSumar from './cobro/CobroSumar.svelte'
   import MarcoCobro from './cobro/MarcoCobro.svelte'
@@ -187,12 +187,6 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   // Recargo de cuotas de todos los tramos de tarjeta; null si alguno no es válido.
   const recargoTotalPreview = $derived(recargoTotal(tramos, aCobrarCentavos))
   const totalACobrarPreview = $derived(aCobrarCentavos + (recargoTotalPreview ?? 0))
-
-  const superaLimite = $derived.by(() => {
-    if (tramoFiado === null || cliente === null) return false
-    const monto = montoDe(tramoFiado)
-    return monto !== null && monto > 0 && superaLimiteFiado(cliente, monto)
-  })
 
   const vistaTramos = $derived(tramos.map((t) => ({ medio: t.medio, cuentaCobroId: t.cuentaId, integrado: esIntegrado(t) })))
   const indiceIntegrado = $derived(primerTramoIntegrado(vistaTramos, (v) => v.integrado))
@@ -625,14 +619,14 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
     {:else}
       <div class="mt-4 space-y-4" data-testid="tramos-cobro">
         {#if pedirCuitFactura}
-          <div class="rounded-xl border border-violet-200 bg-violet-50 p-4">
-            <label class="block text-base font-semibold text-violet-900" for="cuit-factura">
+          <div class="rounded-[0.75em] border border-factura/30 bg-violeta-fondo p-[1em]">
+            <label class="block text-[0.8125em] font-bold uppercase tracking-[0.05em] text-factura" for="cuit-factura">
               Factura de la parte en efectivo o fiado: ¿con qué CUIT?
             </label>
             <select
               id="cuit-factura"
               data-testid="selector-cuit-factura"
-              class="mt-1 min-h-11 w-full rounded-lg border border-slate-400 bg-white px-3 py-2.5 text-lg"
+              class="mt-[0.375em] h-[3.25em] w-full rounded-[0.625em] border border-borde-fuerte bg-white px-[0.875em] text-[1.0625em] font-semibold text-tinta"
               bind:value={cuitFacturaElegido}
               onchange={() => (errorLocal = null)}
             >
@@ -714,61 +708,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
               onQuitar={() => quitarTramo(t.id)}
             />
           {:else}
-            <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 space-y-3" data-testid="cobro-fiado">
-              <div class="flex items-center justify-between">
-                <h3 class="text-lg font-bold text-amber-950">Fiado</h3>
-                {#if enMixto}
-                  <button
-                    type="button"
-                    tabindex="-1"
-                    disabled={enviando}
-                    onclick={() => quitarTramo(t.id)}
-                    class="inline-flex min-h-11 items-center px-4 text-base font-medium text-amber-800 underline hover:text-amber-950"
-                  >
-                    Quitar
-                  </button>
-                {/if}
-              </div>
-
-              {#if cliente}
-                <dl class="grid grid-cols-2 gap-y-1 text-sm text-amber-950">
-                  <dt class="text-amber-800">Cliente</dt>
-                  <dd class="text-right font-bold">{cliente.nombre}</dd>
-                  <dt class="text-amber-800">Saldo actual</dt>
-                  <dd class="text-right font-semibold">{formatearPantalla(cliente.saldoCentavos)}</dd>
-                  <dt class="text-amber-800">Límite de fiado</dt>
-                  <dd class="text-right font-semibold">
-                    {cliente.limiteCentavos > 0 ? formatearPantalla(cliente.limiteCentavos) : 'Sin tope'}
-                  </dd>
-                </dl>
-              {/if}
-
-              {#if enMixto}
-                <div>
-                  <label class="block text-sm font-medium text-amber-900" for="cobro-monto-fiado-{t.id}">Monto fiado</label>
-                  <input
-                    id="cobro-monto-fiado-{t.id}"
-                    value={t.monto}
-                    data-campo="monto"
-                    oninput={(ev) => alEditarMontoMedio(t, ev)}
-                    class="mt-1 w-full rounded-lg border border-amber-400 bg-white px-4 py-2.5 text-right text-2xl"
-                    type="text"
-                    inputmode="decimal"
-                    autocomplete="off"
-                    spellcheck="false"
-                  />
-                </div>
-              {/if}
-
-              {#if superaLimite}
-                <div
-                  class="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm font-semibold text-red-800"
-                  data-testid="cobro-alerta-limite"
-                >
-                  Supera el límite de fiado. Al confirmar se pedirá el PIN del Dueño.
-                </div>
-              {/if}
-            </div>
+            <PanelFiado tramoId={t.id} {cliente} montoCentavos={montoDe(t)} monto={t.monto} {enMixto} {enviando} onMontoInput={(ev) => alEditarMontoMedio(t, ev)} onQuitar={() => quitarTramo(t.id)} />
           {/if}
           </div>
         {/each}
@@ -809,72 +749,21 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
       />
 
       {#if (aptitud !== null && hayComprobante) || receptorForzado}
-        {#if aptitud !== null && aptitud.receptorFijado !== null && !receptorForzado}
-          <p class="mt-4 rounded-lg bg-slate-100 px-3 py-2 text-base text-slate-800" data-testid="receptor-fijado">
-            Cliente identificado: {TIPOS_DOCUMENTO.find((x) => x.tipo === aptitud!.receptorFijado!.docTipo)?.nombre ?? 'Documento'}
-            {aptitud.receptorFijado.docNro}
-          </p>
-        {:else if !receptor.visible}
-          <button
-            type="button"
-            class="mt-4 min-h-11 rounded-lg border border-slate-300 px-4 text-base text-slate-700 hover:bg-slate-100"
-            disabled={enviando}
-            onclick={() => (receptorAbierto = true)}
-          >
-            Identificar cliente
-          </button>
-        {:else}
-          <fieldset class="mt-4 space-y-3 rounded-xl border border-slate-300 bg-slate-50 p-4" data-testid="bloque-receptor">
-            <legend class="px-1 text-base font-semibold text-slate-900">
-              Identificar cliente{receptor.obligatorio ? ' (obligatorio)' : ''}
-            </legend>
-            <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <label class="block text-sm font-medium text-slate-700">
-                Tipo de documento
-                <select
-                  class="mt-1 min-h-11 w-full rounded-lg border border-slate-400 bg-white px-3 text-base"
-                  disabled={enviando}
-                  value={String(docTipo)}
-                  onchange={(ev) => (docTipo = Number((ev.currentTarget as HTMLSelectElement).value) as 80 | 86 | 96)}
-                >
-                  {#each TIPOS_DOCUMENTO as d (d.tipo)}
-                    <option value={String(d.tipo)}>{d.nombre}</option>
-                  {/each}
-                </select>
-              </label>
-              <label class="block text-sm font-medium text-slate-700">
-                Número de documento
-                <input
-                  class="mt-1 min-h-11 w-full rounded-lg border border-slate-400 bg-white px-3 text-base"
-                  type="text"
-                  inputmode="numeric"
-                  autocomplete="off"
-                  spellcheck="false"
-                  data-texto-libre="true"
-                  disabled={enviando}
-                  bind:value={docNro}
-                />
-              </label>
-              <label class="block text-sm font-medium text-slate-700">
-                Condición frente al IVA
-                <select
-                  class="mt-1 min-h-11 w-full rounded-lg border border-slate-400 bg-white px-3 text-base"
-                  disabled={enviando}
-                  bind:value={condicionIva}
-                >
-                  {#each aptitud !== null && aptitud.condiciones.length > 0 ? aptitud.condiciones : [{ id: 5, descripcion: 'Consumidor Final' }] as c (c.id)}
-                    <option value={String(c.id)}>{c.descripcion}</option>
-                  {/each}
-                </select>
-              </label>
-            </div>
-            {#if !resultadoDoc.valido && docNro.trim() !== ''}
-              <p class="text-sm font-medium text-red-700" role="alert">{resultadoDoc.mensaje}</p>
-            {:else if receptor.obligatorio && docNro.trim() === ''}
-              <p class="text-sm text-slate-700">Pedí DNI, CUIT o CUIL del cliente.</p>
-            {/if}
-          </fieldset>
-        {/if}
+        <CobroReceptor
+          fijado={aptitud !== null && !receptorForzado ? aptitud.receptorFijado : null}
+          visible={receptor.visible}
+          obligatorio={receptor.obligatorio}
+          {enviando}
+          {docTipo}
+          {docNro}
+          {condicionIva}
+          condiciones={aptitud !== null && aptitud.condiciones.length > 0 ? aptitud.condiciones : [{ id: 5, descripcion: 'Consumidor Final' }]}
+          errorDoc={!resultadoDoc.valido && docNro.trim() !== '' ? resultadoDoc.mensaje : null}
+          onAbrir={() => (receptorAbierto = true)}
+          onTipo={(t) => (docTipo = t)}
+          onNro={(n) => (docNro = n)}
+          onCondicion={(c) => (condicionIva = c)}
+        />
       {/if}
     {/if}
   </div>

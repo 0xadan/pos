@@ -15,16 +15,16 @@
 </script>
 
 {#each avisosTope as av (av.cuit)}
-  <p class="mt-3 rounded-lg px-3 py-2 text-base font-medium {claseNivelTope(av.nivel)}" role="status" data-testid="aviso-tope-cuit">{av.texto}</p>
+  <p class="mt-[0.75em] rounded-[0.625em] px-[1em] py-[0.625em] font-medium {claseNivelTope(av.nivel)}" role="status" data-testid="aviso-tope-cuit">{av.texto}</p>
 {/each}
 
 {#if avisoPendiente !== null}
-  <div class="mt-4 space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4" role="alert" data-testid="aviso-rubro">
-    <p class="text-base font-medium text-amber-900">{avisoPendiente.texto}</p>
-    <div class="flex flex-wrap gap-3">
+  <div class="mt-[1em] space-y-[0.75em] rounded-[0.75em] border border-aviso-borde bg-aviso-fondo p-[1em]" role="alert" data-testid="aviso-rubro">
+    <p class="font-medium text-aviso-texto">{avisoPendiente.texto}</p>
+    <div class="flex flex-wrap gap-[0.75em]">
       <button
         type="button"
-        class="min-h-11 rounded-lg bg-amber-600 px-4 text-base font-semibold text-white hover:bg-amber-700"
+        class="h-[3em] rounded-[0.625em] bg-aviso px-[1.25em] font-semibold text-white hover:opacity-90"
         disabled={enviando}
         onclick={onCobrarIgual}
       >
@@ -33,7 +33,7 @@
       {#if avisoPendiente.tramoId !== null || hayVariosCuits}
       <button
         type="button"
-        class="min-h-11 rounded-lg border border-amber-600 bg-white px-4 text-base font-semibold text-amber-900 hover:bg-amber-100"
+        class="h-[3em] rounded-[0.625em] border border-aviso bg-white px-[1.25em] font-semibold text-aviso-texto hover:bg-aviso-fondo"
         disabled={enviando}
         onclick={onElegirOtra}
       >

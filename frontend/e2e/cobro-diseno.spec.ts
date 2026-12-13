@@ -15,6 +15,9 @@
 //   - La espera (esperando-qr) se arma con data-testid="estado-espera-icono" (aria-hidden, data-tono=
 //     espera|aviso|error, texto «…», «!» o «✕»), "estado-espera-titulo" y "estado-espera-texto", más la cuenta
 //     regresiva (qr-cuenta-regresiva) y botones ≥ 44 px.
+// Tanda 4 (cobro/PanelFiado): con el fiado elegido se ven «Debe hoy», «Esta compra» y «Va a deber»
+//   (data-testid cobro-fiado-debe-hoy|esta-compra|va-a-deber), la banda «Dentro del límite. Le quedan…»
+//   (cobro-fiado-dentro), «Sin tope» o, si supera el límite, cobro-alerta-limite (pide PIN); controles ≥ 44 px.
 // Lo que es de tanda posterior va con test.fixme.
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
@@ -30,6 +33,7 @@ import {
   contarTonosError,
   escanearConLector,
   limpiarTicketSiExiste,
+  teclearHumano,
   tonosError,
 } from './ayudas'
 
@@ -426,5 +430,88 @@ test('espera QR: ícono de estado, título, texto, cuenta regresiva y botones de
     await page.request.post(`/api/cuentas-cobro/${id}/mp/quitar`, con({ pin: PIN_E2E }))
     await page.request.post(`/api/cuentas-cobro/${id}/baja`, con({ pin: PIN_E2E }))
     await flags({ mp_integracion_enabled: false, mp_qr_vencimiento: 'PT10M' })
+  }
+})
+
+// Tanda 4: tres cifras del fiado con los valores del cliente, banda de límite / alerta / Sin tope, controles táctiles.
+// RF-06, RN-21, CP-34, ADR 0028. Importes en centavos enteros (se parsean del texto, sin float).
+const aCentavos = (t: string): number => {
+  const m = /(\d[\d.]*)(?:,(\d{2}))?/.exec(t.replace(/\s/g, ''))!
+  return Number(m[1].replace(/\./g, '')) * 100 + Number(m[2] ?? '0')
+}
+const pesos = (c: number): string => `$${Math.floor(c / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')}${c % 100 === 0 ? '' : ',' + String(c % 100).padStart(2, '0')}`
+
+async function clienteFiado(page: Page, limite: number, saldo: number, nombre: string): Promise<void> {
+  const r = await page.request.post('/api/clientes', {
+    headers: { Origin: ORIGEN },
+    data: { nombre, telefono: null, doc_nro: null, limite_centavos: limite, saldo_inicial_centavos: saldo },
+  })
+  expect(r.status(), await r.text()).toBe(201)
+}
+
+async function asignarYAbrir(page: Page, nombre: string): Promise<Locator> {
+  await page.waitForTimeout(150)
+  await page.keyboard.press('w')
+  const w = page.getByRole('dialog', { name: 'Asignar cliente' })
+  await teclearHumano(w.getByLabel('Buscar cliente'), nombre)
+  await expect(w.getByTestId('cliente-opcion').first()).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(w).toHaveCount(0)
+  await page.waitForTimeout(150)
+  await page.keyboard.press(' ')
+  const d = dialogo(page)
+  await expect(d).toBeVisible()
+  await page.waitForTimeout(150)
+  await page.keyboard.press('5')
+  await expect(d.getByTestId('cobro-fiado')).toBeVisible()
+  return d
+}
+
+test('fiado: tres cifras, banda de límite, alerta con PIN y Sin tope, con controles táctiles (tanda 4)', async ({ page }) => {
+  const sufijo = Date.now()
+  const dentro = `Dentro Diseno ${sufijo}`
+  const sobre = `Sobre Diseno ${sufijo}`
+  const libre = `Libre Diseno ${sufijo}`
+  await contarTonosError(page)
+  await abrirEmparejada(page)
+  await clienteFiado(page, 1_000_000_000, 1_250_000, dentro)
+  await clienteFiado(page, 100, 0, sobre)
+  await clienteFiado(page, 0, 777_700, libre)
+  try {
+    let d = await abrirCobro(page, VISTAS[0], true)
+    const total = aCentavos((await page.getByTestId('ticket-total').textContent()) ?? '')
+    await page.keyboard.press('Escape')
+    await expect(d).toHaveCount(0)
+
+    d = await asignarYAbrir(page, dentro)
+    await expect(d.getByTestId('cobro-fiado-debe-hoy')).toHaveText('$12.500')
+    await expect(d.getByTestId('cobro-fiado-esta-compra')).toHaveText(`+ ${pesos(total)}`)
+    await expect(d.getByTestId('cobro-fiado-va-a-deber')).toHaveText(pesos(1_250_000 + total))
+    await expect(d.getByTestId('cobro-fiado-dentro')).toContainText(`Dentro del límite. Le quedan ${pesos(1_000_000_000 - 1_250_000 - total)}.`)
+    await expect(d.getByTestId('cobro-alerta-limite')).toHaveCount(0)
+    await expect(d.getByRole('button', { name: 'Cambiar', exact: true })).toHaveCount(0)
+    const controles = d.getByTestId('cobro-fiado').locator('input:visible, select:visible, button:visible')
+    for (let i = 0; i < (await controles.count()); i++) {
+      expect((await caja(controles.nth(i))).height).toBeGreaterThanOrEqual(44)
+    }
+    await page.keyboard.press('Escape')
+    await expect(d).toHaveCount(0)
+
+    d = await asignarYAbrir(page, sobre)
+    await expect(d.getByTestId('cobro-alerta-limite')).toBeVisible()
+    await expect(d.getByTestId('cobro-fiado-dentro')).toHaveCount(0)
+    await expect(d.getByTestId('cobro-fiado-va-a-deber')).toHaveText(pesos(total))
+    await page.keyboard.press('Escape')
+    await expect(d).toHaveCount(0)
+
+    d = await asignarYAbrir(page, libre)
+    await expect(d.getByTestId('cobro-fiado-sin-tope')).toBeVisible()
+    await expect(d.getByTestId('cobro-fiado-cliente')).toContainText('Sin tope')
+    await expect(d.getByTestId('cobro-alerta-limite')).toHaveCount(0)
+    await expect(d.getByTestId('cobro-fiado-va-a-deber')).toHaveText(pesos(777_700 + total))
+    await page.keyboard.press('Escape')
+    await expect(d).toHaveCount(0)
+  } finally {
+    await limpiarTicketSiExiste(page)
   }
 })

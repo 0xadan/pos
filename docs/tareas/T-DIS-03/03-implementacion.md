@@ -45,3 +45,12 @@
 - Los paneles ya no tienen un color por medio (celeste, verde, índigo): una sola superficie, como el lienzo. Los colores del estado de la espera salen de `estadoVisualEspera` (tono), siempre con ícono y título.
 - Sin cambios en specs existentes (los selectores por testid y texto siguen valiendo).
 - Sin medir todavía: capturas, latencia y `gzip`.
+
+## Tanda 4 — fiado y lo fiscal del cobro
+- `lib/cifrasFiado.ts` (+ `.test.ts`, 8 casos): Debe hoy, Esta compra, Va a deber y Le quedan en centavos enteros; el «supera» sale de `superaLimiteFiado` (prueba de grilla contra ella). Límite 0 = Sin tope; justo en el límite no supera (Le quedan $0).
+- `cobro/PanelFiado.svelte`: tarjeta con iniciales, tres cifras, banda «Dentro del límite. Le quedan…», `cobro-alerta-limite` (PIN), «Sin tope». Sin botón «Cambiar» (decisión 5). Monto fiado en mixto con `CampoMontoMedio` (mismo label «Monto fiado»). Testids nuevos: `cobro-fiado-cliente|debe-hoy|esta-compra|va-a-deber|dentro|sin-tope`.
+- `cobro/CobroReceptor.svelte`: `bloque-receptor`, `receptor-fijado` y el botón «Identificar cliente»; el estado sigue en ModalCobro. Los labels pasaron a `<span>` dentro de `<label>` (el `em` de los campos salía del texto chico y medían 41 px).
+- Restyle de `selector-cuit-factura`, `CobroAvisosTope` (`aviso-rubro`, `aviso-tope-cuit`) y `CobroPin` (botones ≥ 44 px, sin robar foco: `tabindex=-1` + `onmousedown` preventDefault).
+- ModalCobro: se sacó el derivado `superaLimite` y el import de `superaLimiteFiado`; script 573 líneas (≤ 574).
+- Spec nueva en `cobro-diseno.spec.ts` (fiado: cifras, banda, alerta, Sin tope, ≥ 44 px). Único ajuste propio: `getByRole('button', { name: 'Cambiar', exact: true })` porque «Cambiar medio» coincidía. Specs existentes sin cambios.
+- Verificado: vitest 3127 en verde, `make lint` limpio, e2e (cobro-diseno, validacion-cobro, caja-cobro: 32 en verde; caja-modos, caracterizacion-cobro-errores/rafaga, cobro-cc-receptor, facturacion, cobros-recibidos-facturacion: 57 en verde).
