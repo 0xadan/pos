@@ -584,20 +584,14 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   onfocusin={actualizarFocoTexto}
   onfocusout={() => queueMicrotask(actualizarFocoTexto)}
 >
-  <CobroSelector items={itemsMedios} onTocar={tocarMedio} />
+  <CobroSelector items={itemsMedios} onTocar={tocarMedio} pagado={hayParciales ? { ya: formatearPantalla(yaCobradoCentavos), falta: formatearPantalla(aCobrarCentavos) } : null}>
+    {#snippet sumar()}
+      {#if paso !== 'selector' && paso !== 'pin'}
+        <CobroSumar medios={mediosDisponiblesParaSumar} {enviando} {fiadoEnabled} onSumar={sumarMedio} />
+      {/if}
+    {/snippet}
+  </CobroSelector>
   <div class="flex min-w-0 flex-1 flex-col overflow-y-auto pr-[0.25em]">
-    {#if hayParciales}
-      <div class="mt-3 grid grid-cols-2 gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5">
-        <div>
-          <span class="block text-sm font-medium text-emerald-900">Ya cobrado</span>
-          <span class="text-xl font-bold text-emerald-900" data-testid="cobro-ya-cobrado">{formatearPantalla(yaCobradoCentavos)}</span>
-        </div>
-        <div class="text-right">
-          <span class="block text-sm font-medium text-slate-600">Falta cobrar</span>
-          <span class="text-xl font-extrabold text-slate-900" data-testid="cobro-restante">{formatearPantalla(aCobrarCentavos)}</span>
-        </div>
-      </div>
-    {/if}
 
     {#if errorVisible}
       <p class="mt-3 rounded-lg bg-red-50 px-4 py-2 font-medium text-red-700" role="alert">{errorVisible}</p>
@@ -713,7 +707,6 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
           </div>
         {/each}
 
-        <CobroSumar medios={mediosDisponiblesParaSumar} {enviando} {fiadoEnabled} onSumar={sumarMedio} />
       </div>
 
       <div class="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600">

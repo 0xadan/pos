@@ -421,6 +421,8 @@ export async function esperarFacturasConCae(page: Page, ventaId: number, cantida
 
 /** Botones del pie del cobro por testid (el nombre accesible ya no lleva «(Enter)», «(Esc)» ni «(P)»). */
 export const TESTID_CONFIRMAR_COBRO = 'boton-confirmar-cobro'
+/** Botón punteado que despliega los medios para sumar al cobro (T-DIS-03, tanda 5). */
+export const NOMBRE_SUMAR_MEDIO = '+ Pagar una parte con otro medio'
 export const TESTID_CERRAR_COBRO = 'marco-cobro-cerrar'
 /** Nombre de «Cancelar» y de «Confirmar e imprimir» sin atajo (RegExp: el <kbd> oculto no cuenta). */
 export const NOMBRE_CANCELAR_COBRO = /^Cancelar\b/

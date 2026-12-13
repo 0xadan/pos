@@ -45,6 +45,7 @@
 //       Con 0 ítems activos, F11 cancela directo sin pedir motivo.
 import { expect, test, type Page } from '@playwright/test'
 import {
+  NOMBRE_SUMAR_MEDIO,
   EAN_COCA,
   MS_HUMANO,
   ORIGEN, ORIGEN_WS,
@@ -434,6 +435,7 @@ test('cobro: CP-29 @PC-1 HU-07 fiado, Alt+W con RN-22, mixto 1+5 / 5+1 y bloqueo
   await pausaHumana(page)
   await page.keyboard.press('1')
   await modal.getByLabel('Efectivo recibido').fill('5000')
+  await modal.getByRole('button', { name: NOMBRE_SUMAR_MEDIO }).click()
   await modal.getByRole('button', { name: /Combinar con Fiado/i }).click()
   await modal.getByLabel('Monto efectivo').fill('2000')
   await expect(modal.getByTestId('cobro-fiado')).toBeVisible()
@@ -463,6 +465,7 @@ test('cobro: CP-29 @PC-1 HU-07 fiado, Alt+W con RN-22, mixto 1+5 / 5+1 y bloqueo
   await expect(modal).toBeVisible()
   await pausaHumana(page)
   await page.keyboard.press('5')
+  await modal.getByRole('button', { name: NOMBRE_SUMAR_MEDIO }).click()
   await modal.getByRole('button', { name: /Combinar con Efectivo/i }).click()
   await modal.getByLabel('Monto fiado').fill('1000')
   await pausaHumana(page)
@@ -570,6 +573,7 @@ test('cobro: CP-34 @PC-1 HU-07 RN-21 fiado sobre límite pide PIN, rechaza malo 
   await expect(modal).toBeVisible()
   await pausaHumana(page)
   await page.keyboard.press('5')
+  await modal.getByRole('button', { name: NOMBRE_SUMAR_MEDIO }).click()
   await modal.getByRole('button', { name: /Combinar con Efectivo/i }).click()
   await modal.getByLabel('Monto fiado').fill('1500')
   await pausaHumana(page)
@@ -878,6 +882,7 @@ test('cobroManualYMixto_HU16_CP39: transferencia, mixto efectivo+QR, arqueo por 
     await page.keyboard.press('1')
     await expect(modal.getByTestId('cobro-efectivo')).toBeVisible()
 
+    await modal.getByRole('button', { name: NOMBRE_SUMAR_MEDIO }).click()
     await modal.getByTestId('sumar-medio-qr').click()
     const subQR = modal.getByTestId('cobro-qr')
     await expect(subQR).toBeVisible()

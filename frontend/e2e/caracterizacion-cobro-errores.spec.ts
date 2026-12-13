@@ -7,6 +7,7 @@
 // (los montos de un cobro de 2 medios se completan solos y suman siempre el total).
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
+  NOMBRE_SUMAR_MEDIO,
   CUIT_FACTURABLE,
   EAN_COCA,
   PIN_E2E,
@@ -107,6 +108,7 @@ async function abrirCobro(page: Page, medio: 'efectivo' | 'transferencia' | 'qr'
 }
 
 async function sumar(page: Page, medio: 'efectivo' | 'transferencia' | 'qr' | 'tarjeta' | 'fiado'): Promise<void> {
+  await dialogo(page).getByRole('button', { name: NOMBRE_SUMAR_MEDIO }).click()
   await dialogo(page).getByTestId(`sumar-medio-${medio}`).click()
 }
 

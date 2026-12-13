@@ -18,6 +18,7 @@
 //   - F11 con un tramo aprobado no abre el modal de cancelar: aviso-caja con el texto de MENSAJE_PARCIAL.
 import { expect, test, type Page } from '@playwright/test'
 import {
+  NOMBRE_SUMAR_MEDIO,
   MS_HUMANO,
   ORIGEN,
   PIN_E2E,
@@ -171,6 +172,7 @@ test('mixtoDigital_QREfectivo: espera del QR, reapertura por el restante y cierr
     await escanearYAbrirCobro(page)
     await dialogo(page).getByTestId('medio-qr').click()
     await tramo(page, 0).getByLabel('Cuenta de cobro').selectOption(String(cuentaQR))
+    await dialogo(page).getByRole('button', { name: NOMBRE_SUMAR_MEDIO }).click()
     await dialogo(page).getByTestId('sumar-medio-efectivo').click()
     await expect(dialogo(page).getByTestId('tramo-cobro')).toHaveCount(2)
     await tramo(page, 0).getByLabel('Monto QR').fill('6000')
@@ -214,6 +216,7 @@ test('mixtoDigital_F5: recargar con un parcial aprobado deja cobrar el restante 
     await escanearYAbrirCobro(page)
     await dialogo(page).getByTestId('medio-qr').click()
     await tramo(page, 0).getByLabel('Cuenta de cobro').selectOption(String(cuentaQR))
+    await dialogo(page).getByRole('button', { name: NOMBRE_SUMAR_MEDIO }).click()
     await dialogo(page).getByTestId('sumar-medio-efectivo').click()
     await tramo(page, 0).getByLabel('Monto QR').fill('6000')
     await tramo(page, 1).getByLabel('Monto efectivo').fill('7000')
@@ -263,6 +266,7 @@ test('mixtoDigital_DosQR: dos cuentas, lector ignorado y F11 explica cómo segui
     await escanearYAbrirCobro(page)
     await dialogo(page).getByTestId('medio-qr').click()
     await tramo(page, 0).getByLabel('Cuenta de cobro').selectOption(String(cuentaA))
+    await dialogo(page).getByRole('button', { name: NOMBRE_SUMAR_MEDIO }).click()
     await dialogo(page).getByTestId('sumar-medio-qr').click()
     await expect(dialogo(page).getByTestId('tramo-cobro')).toHaveCount(2)
     await tramo(page, 1).getByLabel('Cuenta de cobro').selectOption(String(cuentaB))
@@ -322,6 +326,7 @@ test('mixtoDigital_QRPoint: QR y después Point cierran la venta con dos pagos',
     await escanearYAbrirCobro(page)
     await dialogo(page).getByTestId('medio-qr').click()
     await tramo(page, 0).getByLabel('Cuenta de cobro').selectOption(String(cuentaQR))
+    await dialogo(page).getByRole('button', { name: NOMBRE_SUMAR_MEDIO }).click()
     await dialogo(page).getByTestId('sumar-medio-tarjeta').click()
     await expect(dialogo(page).getByTestId('tramo-cobro')).toHaveCount(2)
     await tramo(page, 1).getByLabel('Cuenta de cobro').selectOption(String(cuentaPoint))

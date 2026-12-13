@@ -27,8 +27,11 @@ import {
   NOMBRE_CONFIRMAR_IMPRIMIR,
   TESTID_CERRAR_COBRO,
   TESTID_CONFIRMAR_COBRO,
+  MS_HUMANO,
   abrirEmparejada,
   asegurarCocaCola,
+  asegurarProducto,
+  esperarConectada,
   asegurarTurnoAbierto,
   contarTonosError,
   escanearConLector,
@@ -513,5 +516,139 @@ test('fiado: tres cifras, banda de límite, alerta con PIN y Sin tope, con contr
     await expect(d).toHaveCount(0)
   } finally {
     await limpiarTicketSiExiste(page)
+  }
+})
+
+
+// ---- Tanda 5: mixto y estados de las esperas ----
+
+// RF-06, ADR 0028: «+ Pagar una parte con otro medio» (punteado) despliega sumar-medio-*; cada tramo con «Quitar»; todo ≥ 44 px.
+for (const vista of VISTAS) {
+  test(`cobro mixto: botón punteado despliega los medios, tramos con Quitar y controles táctiles a ${vista.width}x${vista.height} (tanda 5)`, async ({ page }) => {
+    await contarTonosError(page)
+    await abrirEmparejada(page)
+    const cuentaId = await cuentaManualTodos(page)
+    try {
+      const d = await abrirCobro(page, vista, true)
+      await aEfectivo(page, d)
+      await expect(d.getByTestId('sumar-medio-qr')).toHaveCount(0)
+      await expect(d.getByTestId('cobro-selector').getByTestId('cobro-ya-cobrado')).toHaveCount(0)
+      const abrir = d.getByRole('button', { name: '+ Pagar una parte con otro medio' })
+      expect((await caja(abrir)).height).toBeGreaterThanOrEqual(44)
+      await expect(abrir).toHaveAttribute('aria-expanded', 'false')
+      await abrir.click()
+      await expect(abrir).toHaveAttribute('aria-expanded', 'true')
+      for (const m of ['qr', 'transferencia', 'tarjeta', 'fiado']) {
+        const b = d.getByTestId(`sumar-medio-${m}`)
+        await expect(b).toBeVisible()
+        expect((await caja(b)).height, `sumar-medio-${m}`).toBeGreaterThanOrEqual(44)
+      }
+      await expect(d.getByLabel('Efectivo recibido')).toBeFocused()
+      await d.getByTestId('sumar-medio-qr').click()
+      await expect(d.getByTestId('tramo-cobro')).toHaveCount(2)
+      const quitar = d.getByRole('button', { name: 'Quitar' })
+      await expect(quitar).toHaveCount(2)
+      for (let i = 0; i < 2; i++) expect((await caja(quitar.nth(i))).height, 'Quitar').toBeGreaterThanOrEqual(44)
+      const controles = d.getByTestId('tramos-cobro').locator('input:visible, select:visible, button:visible')
+      const n = await controles.count()
+      for (let i = 0; i < n; i++) {
+        expect((await caja(controles.nth(i))).height, `control ${i} del mixto`).toBeGreaterThanOrEqual(44)
+      }
+      await quitar.last().click()
+      await expect(d.getByTestId('tramo-cobro')).toHaveCount(1)
+      await page.keyboard.press('Escape')
+      await expect(d).toHaveCount(0)
+    } finally {
+      await limpiarTicketSiExiste(page)
+      await bajaCuenta(page, cuentaId)
+    }
+  })
+}
+
+// RF-53, RN-14: Point caído = aviso ámbar «!»; Point rechazado = error rojo «✕» (ícono + título, no solo color).
+const EAN_POINT = '7798001023069'
+async function esperaPointCon(page: Page, token: string): Promise<{ id: number; limpiar: () => Promise<void> }> {
+  const CUIT = '20123456786'
+  const con = (data: object) => ({ headers: { Origin: ORIGEN }, data })
+  const flags = async (valores: Record<string, unknown>) => {
+    const r = await page.request.get('/api/configuracion')
+    const { flags: f } = (await r.json()) as { flags: { huella: string; valores: object } }
+    const g = await page.request.put('/api/configuracion/flags', con({ huella: f.huella, valores: { ...f.valores, ...valores }, pin: PIN_E2E }))
+    expect(g.status(), await g.text()).toBe(200)
+  }
+  await contarTonosError(page)
+  await abrirEmparejada(page)
+  await asegurarTurnoAbierto(page)
+  await limpiarTicketSiExiste(page)
+  await flags({ mp_integracion_enabled: true, terminales: ['manual', 'mp_point'] })
+  const lista = await page.request.get('/api/cuits?incluir_bajas=1')
+  const { cuits } = (await lista.json()) as { cuits: Array<{ cuit: string }> }
+  if (!cuits.some((c) => c.cuit === CUIT)) await page.request.post('/api/cuits', con({ cuit: CUIT, razon_social: 'Almacén Don José', pin: PIN_E2E }))
+  const r = await page.request.post('/api/cuentas-cobro', con({
+    cuit: CUIT, tipo: 'MANUAL', nombre: `Point diseño ${Date.now()}`, alias: null, cvu: null, terminal_id: null,
+    admite_transferencia: false, admite_qr: false, admite_tarjeta: true, pin: PIN_E2E,
+  }))
+  expect(r.status(), await r.text()).toBe(201)
+  const id = ((await r.json()) as { cuenta: { id: number } }).cuenta.id
+  expect((await page.request.post(`/api/cuentas-cobro/${id}/mp`, con({ token, pin: PIN_E2E }))).status()).toBe(200)
+  expect((await page.request.put(`/api/cuentas-cobro/${id}/mp/terminal`, con({ terminal_id: 'TERM-1', pin: PIN_E2E }))).status()).toBe(200)
+  await asegurarProducto(page, { nombre: 'Aceite Bidón Point', precioCentavos: 1_000_000, codigos: [{ codigo: EAN_POINT }] })
+  await page.setViewportSize(VISTAS[0])
+  await page.reload()
+  await expect(page.getByTestId('resumen-turno')).toBeVisible()
+  await esperarConectada(page)
+  await escanearConLector(page, EAN_POINT)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$10.000')
+  await page.waitForTimeout(MS_HUMANO)
+  await page.keyboard.press(' ')
+  const d = dialogo(page)
+  await expect(d).toBeVisible()
+  await d.getByTestId('medio-tarjeta').click()
+  await d.getByTestId('cobro-tarjeta').getByLabel('Cuenta de cobro').selectOption(String(id))
+  await d.getByTestId(TESTID_CONFIRMAR_COBRO).click()
+  return {
+    id,
+    limpiar: async () => {
+      await page.request.post(`/api/cuentas-cobro/${id}/mp`, con({ token: 'TEST-point-ok-liberar', pin: PIN_E2E }))
+      await page.request.post('/api/caja/ticket/cobro-qr/cancelar', con({}))
+      await page.request.post('/api/caja/ticket/cobro-qr/manual', con({}))
+      await limpiarTicketSiExiste(page)
+      await page.request.post(`/api/cuentas-cobro/${id}/mp/quitar`, con({ pin: PIN_E2E }))
+      await page.request.post(`/api/cuentas-cobro/${id}/baja`, con({ pin: PIN_E2E }))
+      await flags({ mp_integracion_enabled: false, terminales: ['manual'] })
+    },
+  }
+}
+
+test('espera Point: sin conexión = «!» ámbar con «Mercado Pago no responde» (tanda 5)', async ({ page }) => {
+  test.setTimeout(90_000)
+  const { limpiar } = await esperaPointCon(page, 'TEST-point-caido-diseno')
+  try {
+    const espera = page.getByTestId('esperando-point')
+    await expect(espera).toBeVisible()
+    await expect(espera.getByTestId('point-mensaje')).toContainText('Mercado Pago no responde', { timeout: 40_000 })
+    const icono = espera.getByTestId('estado-espera-icono')
+    await expect(icono).toHaveText('!')
+    await expect(icono).toHaveAttribute('data-tono', 'aviso')
+    await expect(icono).toHaveAttribute('aria-hidden', 'true')
+    expect((await caja(espera.getByRole('button', { name: 'Pasar a Manual' }))).height).toBeGreaterThanOrEqual(44)
+  } finally {
+    await limpiar()
+  }
+})
+
+test('espera Point: rechazado = «✕» rojo con su título (tanda 5)', async ({ page }) => {
+  test.setTimeout(90_000)
+  const { limpiar } = await esperaPointCon(page, 'TEST-point-rechaza-diseno')
+  try {
+    const espera = page.getByTestId('esperando-point')
+    await expect(espera).toBeVisible()
+    const icono = espera.getByTestId('estado-espera-icono')
+    await expect(icono).toHaveText('✕', { timeout: 40_000 })
+    await expect(icono).toHaveAttribute('data-tono', 'error')
+    await expect(espera.getByTestId('estado-espera-titulo')).toHaveText('Cobro rechazado en terminal')
+    expect((await caja(espera.getByRole('button', { name: /^Volver/ }))).height).toBeGreaterThanOrEqual(44)
+  } finally {
+    await limpiar()
   }
 })

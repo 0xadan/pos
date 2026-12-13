@@ -8,6 +8,7 @@
 // confianza): lo cubre rafaga.referencia.test.ts. RN-15 ADR-0013 F6 @PC-1 T-DIS-01.
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
+  NOMBRE_SUMAR_MEDIO,
   EAN_COCA,
   PIN_E2E,
   abrirEmparejada,
@@ -111,6 +112,7 @@ test('ráfaga: ModalCobro conserva el monto de un segundo medio', async ({ page 
   await ticketConCoca(page)
   await page.getByTestId('boton-cobrar').click()
   await dialogoCobro(page).getByTestId('medio-efectivo').click()
+  await dialogoCobro(page).getByRole('button', { name: NOMBRE_SUMAR_MEDIO }).click()
   await dialogoCobro(page).getByTestId('sumar-medio-transferencia').click()
   await afirmarRafaga(page, dialogoCobro(page).getByTestId('tramo-cobro').nth(1).locator('[data-campo="monto"]'), AVISO_COBRO)
   await expect(dialogoCobro(page)).toBeVisible()
