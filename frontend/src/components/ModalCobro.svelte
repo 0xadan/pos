@@ -56,6 +56,7 @@
     type PedidoQR,
   } from '../lib/cobroQR'
   import { esDeRafaga } from '../teclado/lectorDom'
+  import { crearGuardaRafaga } from '../lib/rafaga'
 
   export type PasoCobro = 'selector' | 'efectivo' | 'transferencia' | 'qr' | 'tarjeta' | 'fiado' | 'pin'
 
@@ -571,10 +572,6 @@
 
   type ClaveCampo = 'textoPin' | { id: number; campo: CampoTramo }
 
-  let enRafaga = false
-  let candidatoPrevio: EstadoEdicion | null = null
-  let previoALaRafaga: EstadoEdicion | null = null
-
   function capturarEstado(): EstadoEdicion {
     return { tramos: tramos.map((t) => ({ ...t })), textoPin, errorLocal }
   }
@@ -590,29 +587,17 @@
     return s.tramos.find((t) => t.id === clave.id)?.[clave.campo] ?? null
   }
 
+  const guardaRafaga = crearGuardaRafaga<EstadoEdicion>({
+    capturar: capturarEstado,
+    aplicar: restaurarEstado,
+    esDeRafaga,
+  })
+
   function intentarRestaurarTrasRafaga(clave: ClaveCampo, valor: string, ev: Event): boolean {
-    if (!enRafaga || previoALaRafaga === null || ev.isTrusted) return false
-    if (valor !== valorPrevio(previoALaRafaga, clave)) return false
-    restaurarEstado(previoALaRafaga)
-    enRafaga = false
-    previoALaRafaga = null
-    candidatoPrevio = null
-    return true
+    return guardaRafaga.restaurarSi(ev, (previo) => valor === valorPrevio(previo, clave))
   }
 
-  function alTeclearModal(ev: KeyboardEvent): void {
-    if (esDeRafaga(ev)) {
-      if (!enRafaga) {
-        enRafaga = true
-        previoALaRafaga = candidatoPrevio ?? capturarEstado()
-      }
-    } else if (ev.key !== 'Shift') {
-      enRafaga = false
-      previoALaRafaga = null
-      candidatoPrevio =
-        ev.key.length === 1 && !ev.ctrlKey && !ev.altKey && !ev.metaKey && !ev.repeat ? capturarEstado() : null
-    }
-  }
+  const alTeclearModal = guardaRafaga.alTeclear
 
   function alTeclearRecibido(t: TramoEd, ev: KeyboardEvent): void {
     if (ev.key === 'Backspace' && !ev.ctrlKey && !ev.altKey && !ev.metaKey && !esDeRafaga(ev)) {

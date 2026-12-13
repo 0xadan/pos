@@ -68,3 +68,14 @@ Todo sobre `1c8e6bc`, sin tocar `src/` (solo archivos nuevos en `src/lib/testdat
 | CSS gzip | **6 831 B** |
 | Script (líneas) | CajaPC 1870 · ModalCobro 1101 · ModalConsultarVentas 613 |
 Notas: `mascaras.json` queda sin entradas porque no hay ruido de reloj/ticket en el conjunto de capturas; si aparece tras una tanda se agrega una por una con motivo. Latencia corrida con `POS_LATENCIA=1 POS_LATENCIA_ETIQUETA=antes-N POS_LATENCIA_DIR=… make test-e2e SPEC=…`.
+
+## Tanda 1 — pruebas (rojo)
+- `frontend/src/lib/rafaga.test.ts`: corre `CASOS_RAFAGA` (importada de `testdata/rafaga.casos.ts`, sin copiar) × 3 comprobaciones por caso (estado tras teclas, restaurar, estado final) contra `crearGuardaRafaga`. El contrato (firma y semántica) está en la cabecera del archivo; el módulo no expone sus campos, se observan por comportamiento (`restaurarSi`, `aplicar`, `capturar` con centinela).
+- Rojo: `pnpm vitest run src/lib/rafaga.test.ts` falla por import inexistente (`./rafaga`), 0 pruebas ejecutadas. Es el motivo correcto; `src/` intacto.
+
+## Tanda 1 — implementación
+- `frontend/src/lib/rafaga.ts`: `crearGuardaRafaga<S>` (sin runas, estado en la clausura) según el contrato de `rafaga.test.ts`.
+- `ModalCobro` y `ModalConsultarVentas` usan el módulo en lugar de `enRafaga`/`previoALaRafaga`/`candidatoPrevio`. Mismos oyentes y momentos de captura; en ConsultarVentas la `P` de reimprimir sigue antes de `guardaRafaga.alTeclear`. En ConsultarVentas `aplicarSnapshot` ya no resetea la ráfaga (lo hace `restaurarSi`; solo se llamaba desde ahí). Otros 5 modales sin tocar.
+- Script (líneas): ModalCobro 1101 → 1086, ModalConsultarVentas 613 → 597.
+- `rg enRafaga|previoALaRafaga|candidatoPrevio` en ambos modales: sin resultados.
+- Verde: `pnpm vitest run` (76 archivos, 2610 pruebas), eslint, svelte-check 0 errores. E2E: 102 pruebas en verde (caracterizacion-{rafaga,lectura,modales,cobro-errores,devolucion-errores}, cobro-*, consultar-ventas*, validacion-cobro).

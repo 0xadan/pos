@@ -37,6 +37,7 @@
   import { crearVigencia } from '../lib/vigencia'
   import { api } from '../stores/sesion.svelte'
   import { esDeRafaga } from '../teclado/lectorDom'
+  import { crearGuardaRafaga } from '../lib/rafaga'
   import { idDeEvento } from '../teclado/mapa'
   import ComprobantesVenta from './ComprobantesVenta.svelte'
   import FiltroPeriodo from './FiltroPeriodo.svelte'
@@ -142,10 +143,6 @@
     error: string | null
   }
 
-  let enRafaga = false
-  let candidatoPrevio: SnapshotEstado | null = null
-  let previoALaRafaga: SnapshotEstado | null = null
-
   function capturar(): SnapshotEstado {
     return {
       filtroTicket,
@@ -166,15 +163,12 @@
     pin = s.pin
     telefono = s.telefono
     error = s.error
-    enRafaga = false
-    previoALaRafaga = null
-    candidatoPrevio = null
   }
 
+  const guardaRafaga = crearGuardaRafaga<SnapshotEstado>({ capturar, aplicar: aplicarSnapshot, esDeRafaga })
+
   function restaurarSiRafaga(ev: Event, coincide: (s: SnapshotEstado) => boolean): boolean {
-    if (!enRafaga || previoALaRafaga === null || ev.isTrusted || !coincide(previoALaRafaga)) return false
-    aplicarSnapshot(previoALaRafaga)
-    return true
+    return guardaRafaga.restaurarSi(ev, coincide)
   }
 
   function mensajeError(e: unknown): string {
@@ -221,17 +215,7 @@
       ev.preventDefault()
       void reimprimir(id)
     }
-    if (esDeRafaga(ev)) {
-      if (!enRafaga) {
-        enRafaga = true
-        previoALaRafaga = candidatoPrevio ?? capturar()
-      }
-    } else if (ev.key !== 'Shift') {
-      enRafaga = false
-      previoALaRafaga = null
-      candidatoPrevio =
-        ev.key.length === 1 && !ev.ctrlKey && !ev.altKey && !ev.metaKey && !ev.repeat ? capturar() : null
-    }
+    guardaRafaga.alTeclear(ev)
   }
 
   // Con número de ticket se busca en todas las fechas.
