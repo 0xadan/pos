@@ -232,7 +232,7 @@ func (s *Servicio) CerrarZConLotesFrase(ctx context.Context, contado, esperadoVi
 	if err != nil {
 		return dominio.ResultadoCierreZ{}, err
 	}
-	if s.crearBackup != nil && frase != "" {
+	if s.crearBackup != nil {
 		_ = s.crearBackup(ctx, out.Resumen.TurnoID, frase)
 	}
 	s.pub.Despertar()

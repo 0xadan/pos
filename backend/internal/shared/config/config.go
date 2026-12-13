@@ -32,6 +32,7 @@ type Config struct {
 	EAN         string // consultor de códigos de barras (POS_EAN): "openfoodfacts" (por defecto) | "falso" | "apagado"
 	Terminal    string // terminal de tarjeta (POS_TERMINAL): "manual" (por defecto) | "falso"
 	MP          string // Mercado Pago (POS_MP): "mercadopago" (por defecto) | "falso"
+	Drive       string // Google Drive (POS_DRIVE): "google" (por defecto) | "falso"
 }
 
 // Cargar lee la configuración con getenv (os.Getenv en producción).
@@ -116,6 +117,12 @@ func Cargar(getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("POS_MP desconocido: %q (mercadopago o falso)", c.MP)
 	}
 
+	switch c.Drive = leer("POS_DRIVE", DriveGoogle); c.Drive {
+	case DriveGoogle, DriveFalso:
+	default:
+		return Config{}, fmt.Errorf("POS_DRIVE desconocido: %q (google o falso)", c.Drive)
+	}
+
 	return c, nil
 }
 
@@ -143,6 +150,12 @@ const (
 const (
 	TerminalManual = "manual"
 	TerminalFalsa  = "falso"
+)
+
+// Google Drive (POS_DRIVE, T-PC4-03, RF-25).
+const (
+	DriveGoogle = "google"
+	DriveFalso  = "falso"
 )
 
 // Mercado Pago (POS_MP, T-PC2-02, RF-07).

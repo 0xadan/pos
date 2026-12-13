@@ -37,6 +37,7 @@ func TestCargarDefaults(t *testing.T) {
 		EAN:         config.EANOpenFoodFacts, // T-PC1-20, RF-12
 		Terminal:    config.TerminalManual,   // T-PC1-23, RF-53
 		MP:          config.MPReal,           // T-PC2-02, RF-07
+		Drive:       config.DriveGoogle,      // T-PC4-03, RF-25
 	}
 	if c != quiero {
 		t.Errorf("Cargar sin variables =\n %+v\nquiero\n %+v", c, quiero)
@@ -120,6 +121,7 @@ func TestCargarAnulaciones(t *testing.T) {
 			EAN:         config.EANOpenFoodFacts, // T-PC1-20, RF-12
 			Terminal:    config.TerminalManual,   // T-PC1-23, RF-53
 			MP:          config.MPReal,           // T-PC2-02, RF-07
+			Drive:       config.DriveGoogle,      // T-PC4-03, RF-25
 		}
 		if c != quiero {
 			t.Errorf("Cargar =\n %+v\nquiero\n %+v", c, quiero)
@@ -382,6 +384,37 @@ func TestConfig_POS_MP(t *testing.T) {
 		t.Run("rechaza "+malo, func(t *testing.T) {
 			if _, err := config.Cargar(entorno(map[string]string{"POS_DIR_DATOS": datos, "POS_MP": malo})); err == nil {
 				t.Errorf("POS_MP=%q no devolvió error", malo)
+			}
+		})
+	}
+}
+
+// RF-25 @PC-4 HU-06 "Backup del Cierre Z en Drive" (T-PC4-03 a): POS_DRIVE elige el adaptador
+// de Google Drive; `google` por defecto, `falso` en desarrollo y e2e; otro valor corta el arranque.
+func TestConfig_POS_DRIVE(t *testing.T) {
+	if config.DriveGoogle != "google" || config.DriveFalso != "falso" {
+		t.Fatalf("constantes = %q, %q; quiero google, falso", config.DriveGoogle, config.DriveFalso)
+	}
+	datos := t.TempDir()
+	for _, v := range []struct{ valor, quiero string }{
+		{"", "google"},
+		{"google", "google"},
+		{"falso", "falso"},
+	} {
+		t.Run("acepta "+v.valor, func(t *testing.T) {
+			c, err := config.Cargar(entorno(map[string]string{"POS_DIR_DATOS": datos, "POS_DRIVE": v.valor}))
+			if err != nil {
+				t.Fatalf("POS_DRIVE=%q: %v", v.valor, err)
+			}
+			if c.Drive != v.quiero {
+				t.Errorf("POS_DRIVE=%q → Drive = %q; quiero %q", v.valor, c.Drive, v.quiero)
+			}
+		})
+	}
+	for _, malo := range []string{"Google", "FALSO", "gdrive", "apagado", " falso"} {
+		t.Run("rechaza "+malo, func(t *testing.T) {
+			if _, err := config.Cargar(entorno(map[string]string{"POS_DIR_DATOS": datos, "POS_DRIVE": malo})); err == nil {
+				t.Errorf("POS_DRIVE=%q no devolvió error", malo)
 			}
 		})
 	}

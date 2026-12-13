@@ -67,6 +67,10 @@ func entorno(m map[string]string) func(string) string {
 		if k == "POS_ARCA" && m[k] == "" {
 			return "falso"
 		}
+		// T-PC4-03 (RF-25): las pruebas nunca hablan con Google Drive real.
+		if k == "POS_DRIVE" && m[k] == "" {
+			return "falso"
+		}
 		return m[k]
 	}
 }

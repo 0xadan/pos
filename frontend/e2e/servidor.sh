@@ -60,6 +60,7 @@ export POS_LLM=falso
 export POS_IMPRESORA=falso
 export POS_EAN=falso
 export POS_MP=falso
+export POS_DRIVE=falso
 export POS_ARCA=falso
 export POS_E2E_PIN="${POS_E2E_PIN:-7391}"
 

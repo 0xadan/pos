@@ -210,8 +210,8 @@ func TestEsquema_TablasStrict(t *testing.T) {
 		}
 	}
 	quiero := []string{
-		"arca_condicion_iva", "cache_ean", "caja_turno", "caja_turno_mas_usado",
-		"categoria", "cliente", "cobro_recibido", "cobro_recibido_consulta", "codigo_barra", "cola_etiqueta", "compra", "compra_item", "comprobante_fiscal", "conciliacion_lote", "cuenta_cobro", "cuit_monotributo", "cuit_rubro", "devolucion", "devolucion_item", "devolucion_nc", "dispositivo", "historial_precio", "importacion_mapeo",
+		"arca_condicion_iva", "backup", "backup_subida", "cache_ean", "caja_turno", "caja_turno_mas_usado",
+		"categoria", "cliente", "cobro_recibido", "cobro_recibido_consulta", "codigo_barra", "cola_etiqueta", "compra", "compra_item", "comprobante_fiscal", "conciliacion_lote", "cuenta_cobro", "cuit_monotributo", "cuit_rubro", "devolucion", "devolucion_item", "devolucion_nc", "dispositivo", "drive_conexion", "historial_precio", "importacion_mapeo",
 		"imputacion_cc", "intento_cobro",
 		"item_venta", "log_auditoria", "movimiento_caja", "movimiento_cc", "outbox", "pago", "producto", "proveedor", "rubro", "schema_migraciones", "secreto", "tope_monotributo", "usuario", "venta",
 	}

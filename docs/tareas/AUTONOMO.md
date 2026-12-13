@@ -4,8 +4,8 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 
 | Campo | Valor |
 | :--- | :--- |
-| Estado | TERMINADO |
-| Límite | T-PC3-10 |
+| Estado | ACTIVO |
+| Límite | T-PC4-03 |
 
 - **Estado:** `ACTIVO` sigue; `PARAR` termina el loop al empezar la próxima iteración (la tarea en curso termina su fase y queda registrada). El loop pone `TERMINADO` al llegar al límite o al frenar: para la próxima corrida, volvé a poner `ACTIVO`.
 - **Cómo se lanza:** `scripts/agentes/autonomo.sh <límite>` (recomendado: una sesión nueva por iteración) o `/loop /pos:autonomo <límite>` dentro de una sesión.
@@ -29,6 +29,7 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 - **T-PC3-10 — base limpia obligatoria antes de producción:** la base del local no puede tener ni un comprobante de homologación. El tope suma por CUIT sin mirar el PV, así que un CAE de prueba contaría como facturado de verdad y podría reimprimirse. Chequeos (paso 1 del runbook): `comprobante_fiscal` y eventos de facturación sin procesar en el outbox, los dos en 0. No hay alternativa con un PV nuevo.
 
 ## Decisiones del Dueño real (2026-12-12)
+- **(2026-12-12, más tarde) Orden directa del Dueño:** corré `/pos:autonomo` sobre **T-PC4-03** (Backup a Google Drive, parte (a) backend). Esto reemplaza el «no empezar PC-4» de abajo para esa tarea; el límite pasa a T-PC4-03. La parte (b) (frontend) espera a que cierre T-DIS-01, que trabaja otra sesión en el mismo árbol: por eso en esta tarea **no se usan ramas** (se trabaja en `main`, con `git add` por ruta) y no se toca `frontend/`.
 - **Límite subido a T-PC3-10: el autónomo llega hasta el cierre de PC-3** (T-PC3-07, 08, 09, 11 y 10, en el orden del plan) y hace el `cierre-etapa` de PC-3 con sus correcciones y el tag `etapa-pc-3`. **Se frena ahí: no empezar PC-4.** El Dueño hace después el rediseño del frontend.
 - T-PC3-10 reemplaza lo que dice el punto de 2026-12-11 sobre el límite: se hace **todo lo automatizable** (100 comprobantes con cortes de red simulados contra un WSFE falso, guion para correr contra homologación real, lista de pasos para los certificados de producción) y cierra como `cerrada salvo [Persona]`, sin tildar. Nunca usar ARCA de producción ni credenciales reales. Lo pendiente va a "Para el Dueño".
 

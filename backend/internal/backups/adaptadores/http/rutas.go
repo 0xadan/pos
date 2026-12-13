@@ -1,0 +1,224 @@
+// Package http expone la API del backup en Drive (RF-25).
+//
+// Contrato (JSON, bajo servidor.ProtegerOrigen y sesion.Exigir; nunca devuelve secretos):
+//
+//	GET  /api/backups/drive               200 {"estado","tiene_cliente","conexion":null|{"codigo_usuario","url_verificacion","vence_en"}}
+//	POST /api/backups/drive/conectar      {pin, client_id?, client_secret?} 202 {"codigo_usuario","url_verificacion","vence_en"}
+//	POST /api/backups/drive/conectar/cancelar  204
+//	POST /api/backups/drive/desconectar   {pin} 204
+//	GET  /api/backups?limite=10           200 {"backups":[{"id","turno_id","estado","archivo","tamano_bytes","creado_en","subida":null|{"estado","ultimo_error","intentos","proximo_intento","subido_en"}}]}
+//	POST /api/backups/{id}/reintentar     204
+//
+//	Errores {"error":{"codigo","mensaje"}}: 400 datos_invalidos | pin_formato,
+//	403 pin_incorrecto, 404 no_existe, 409 no_reintentable.
+package http
+
+import (
+	"errors"
+	"log/slog"
+	stdhttp "net/http"
+	"strconv"
+	"time"
+
+	"pos/backend/internal/backups/dominio"
+	"pos/backend/internal/backups/servicio"
+	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/registro"
+	"pos/backend/internal/shared/servidor"
+	"pos/backend/internal/shared/sesion"
+	"pos/backend/internal/shared/usuarios"
+)
+
+type manejador struct {
+	s      *servicio.Servicio
+	logger *slog.Logger
+}
+
+// Rutas registra los endpoints (nil logger = slog.Default()).
+func Rutas(s *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	m := &manejador{s: s, logger: logger}
+	return func(mux *stdhttp.ServeMux) {
+		mux.HandleFunc("GET /api/backups/drive", m.estado)
+		mux.HandleFunc("POST /api/backups/drive/conectar", m.conectar)
+		mux.HandleFunc("POST /api/backups/drive/conectar/cancelar", m.cancelar)
+		mux.HandleFunc("POST /api/backups/drive/desconectar", m.desconectar)
+		mux.HandleFunc("GET /api/backups", m.listar)
+		mux.HandleFunc("POST /api/backups/{id}/reintentar", m.reintentar)
+	}
+}
+
+type conexionJSON struct {
+	Codigo string `json:"codigo_usuario"`
+	URL    string `json:"url_verificacion"`
+	Vence  string `json:"vence_en"`
+}
+
+func aJSON(c servicio.ConexionEnCurso) conexionJSON {
+	return conexionJSON{Codigo: c.CodigoUsuario, URL: c.URLVerificacion, Vence: db.Fecha(c.VenceEn)}
+}
+
+func (m *manejador) estado(w stdhttp.ResponseWriter, r *stdhttp.Request) {
+	e, err := m.s.Estado(r.Context())
+	if err != nil {
+		m.fallo(w, err)
+		return
+	}
+	out := struct {
+		Estado       string        `json:"estado"`
+		TieneCliente bool          `json:"tiene_cliente"`
+		Conexion     *conexionJSON `json:"conexion"`
+	}{Estado: e.Estado, TieneCliente: e.TieneCliente}
+	if e.Conexion != nil {
+		c := aJSON(*e.Conexion)
+		out.Conexion = &c
+	}
+	servidor.ResponderJSON(w, stdhttp.StatusOK, out)
+}
+
+func (m *manejador) conectar(w stdhttp.ResponseWriter, r *stdhttp.Request) {
+	var in struct {
+		PIN          string `json:"pin"`
+		ClientID     string `json:"client_id"`
+		ClientSecret string `json:"client_secret"`
+	}
+	if err := servidor.LeerJSON(w, r, &in); err != nil {
+		datosInvalidos(w)
+		return
+	}
+	var cli *dominio.ClienteOAuth
+	if in.ClientID != "" || in.ClientSecret != "" {
+		cli = &dominio.ClienteOAuth{ClientID: in.ClientID, ClientSecret: in.ClientSecret}
+	}
+	c, err := m.s.Conectar(r.Context(), registro.Secreto(in.PIN), cli)
+	if err != nil {
+		m.fallo(w, err)
+		return
+	}
+	servidor.ResponderJSON(w, stdhttp.StatusAccepted, aJSON(c))
+}
+
+func (m *manejador) cancelar(w stdhttp.ResponseWriter, _ *stdhttp.Request) {
+	m.s.Cancelar()
+	w.WriteHeader(stdhttp.StatusNoContent)
+}
+
+func (m *manejador) desconectar(w stdhttp.ResponseWriter, r *stdhttp.Request) {
+	var in struct {
+		PIN string `json:"pin"`
+	}
+	if err := servidor.LeerJSON(w, r, &in); err != nil {
+		datosInvalidos(w)
+		return
+	}
+	if err := m.s.Desconectar(r.Context(), registro.Secreto(in.PIN)); err != nil {
+		m.fallo(w, err)
+		return
+	}
+	w.WriteHeader(stdhttp.StatusNoContent)
+}
+
+type subidaJSON struct {
+	Estado         string  `json:"estado"`
+	UltimoError    string  `json:"ultimo_error"`
+	Intentos       int     `json:"intentos"`
+	ProximoIntento *string `json:"proximo_intento"`
+	SubidoEn       *string `json:"subido_en"`
+}
+
+type backupJSON struct {
+	ID      int64       `json:"id"`
+	TurnoID int64       `json:"turno_id"`
+	Estado  string      `json:"estado"`
+	Archivo string      `json:"archivo"`
+	Tamano  int64       `json:"tamano_bytes"`
+	Error   string      `json:"error"`
+	Creado  string      `json:"creado_en"`
+	Subida  *subidaJSON `json:"subida"`
+}
+
+func fecha(t *time.Time) *string {
+	if t == nil {
+		return nil
+	}
+	s := db.Fecha(*t)
+	return &s
+}
+
+func (m *manejador) listar(w stdhttp.ResponseWriter, r *stdhttp.Request) {
+	limite := 0
+	if v := r.URL.Query().Get("limite"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			datosInvalidos(w)
+			return
+		}
+		limite = n
+	}
+	lista, err := m.s.Listar(r.Context(), limite)
+	if err != nil {
+		m.fallo(w, err)
+		return
+	}
+	out := make([]backupJSON, 0, len(lista))
+	for _, b := range lista {
+		j := backupJSON{ID: b.ID, TurnoID: b.TurnoID, Estado: b.Estado, Archivo: b.Archivo,
+			Tamano: b.TamanoBytes, Error: b.Error, Creado: db.Fecha(b.CreadoEn)}
+		if b.Subida != nil {
+			j.Subida = &subidaJSON{Estado: string(b.Subida.Estado), UltimoError: b.Subida.UltimoError,
+				Intentos: b.Subida.Intentos, ProximoIntento: fecha(b.Subida.ProximoIntento), SubidoEn: fecha(b.Subida.SubidoEn)}
+		}
+		out = append(out, j)
+	}
+	servidor.ResponderJSON(w, stdhttp.StatusOK, map[string]any{"backups": out})
+}
+
+func (m *manejador) reintentar(w stdhttp.ResponseWriter, r *stdhttp.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id < 1 {
+		datosInvalidos(w)
+		return
+	}
+	if err := m.s.Reintentar(r.Context(), id); err != nil {
+		m.fallo(w, err)
+		return
+	}
+	w.WriteHeader(stdhttp.StatusNoContent)
+}
+
+func datosInvalidos(w stdhttp.ResponseWriter) {
+	servidor.ResponderError(w, stdhttp.StatusBadRequest, "datos_invalidos", "Revisá los datos.")
+}
+
+// fallo traduce un error del servicio. Los mensajes son cortos y nunca llevan
+// el texto de un error de Google (puede traer secretos).
+func (m *manejador) fallo(w stdhttp.ResponseWriter, err error) {
+	var lim dominio.ErrLimite
+	switch {
+	case errors.Is(err, usuarios.ErrFormatoPIN):
+		servidor.ResponderError(w, stdhttp.StatusBadRequest, "pin_formato", usuarios.ErrFormatoPIN.Error())
+	case errors.Is(err, usuarios.ErrPINIncorrecto):
+		servidor.ResponderError(w, stdhttp.StatusForbidden, "pin_incorrecto", usuarios.ErrPINIncorrecto.Error())
+	case errors.Is(err, servicio.ErrSinCliente):
+		servidor.ResponderError(w, stdhttp.StatusBadRequest, "datos_invalidos", "Pegá el client_id y el client_secret de Google.")
+	case errors.Is(err, servicio.ErrNoExiste):
+		servidor.ResponderError(w, stdhttp.StatusNotFound, "no_existe", "Ese backup no existe.")
+	case errors.Is(err, servicio.ErrNoReintentable):
+		servidor.ResponderError(w, stdhttp.StatusConflict, "no_reintentable", "Ese backup no se puede reintentar.")
+	case errors.Is(err, servicio.ErrSinDispositivo), errors.Is(err, sesion.ErrSinSesion):
+		servidor.ResponderError(w, stdhttp.StatusUnauthorized, "sin_sesion", "Hay que iniciar sesión.")
+	case errors.Is(err, dominio.ErrSinRed):
+		servidor.ResponderError(w, stdhttp.StatusServiceUnavailable, "sin_internet", "No hay internet. Probá de nuevo.")
+	case errors.As(err, &lim):
+		servidor.ResponderError(w, stdhttp.StatusTooManyRequests, "limite", "Google pide esperar un rato. Probá más tarde.")
+	case errors.Is(err, dominio.ErrRechazado), errors.Is(err, dominio.ErrNoAutorizado):
+		servidor.ResponderError(w, stdhttp.StatusBadRequest, "cliente_rechazado", "Google no aceptó esos datos. Revisalos.")
+	case errors.Is(err, dominio.ErrServidor):
+		servidor.ResponderError(w, stdhttp.StatusBadGateway, "google_no_responde", "Google no responde. Probá más tarde.")
+	default:
+		m.logger.Error("backups: error interno en la API", "error", err)
+		servidor.ResponderError(w, stdhttp.StatusInternalServerError, "error_interno", "Algo falló. Probá de nuevo.")
+	}
+}

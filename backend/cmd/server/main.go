@@ -18,6 +18,9 @@ import (
 	"time"
 
 	"pos/backend/internal/backups"
+	backupshttp "pos/backend/internal/backups/adaptadores/http"
+	backupssqlite "pos/backend/internal/backups/adaptadores/sqlite"
+	backupsservicio "pos/backend/internal/backups/servicio"
 	catalogofalso "pos/backend/internal/catalogo/adaptadores/falso"
 	catalogohttp "pos/backend/internal/catalogo/adaptadores/http"
 	catalogoimp "pos/backend/internal/catalogo/adaptadores/impresora"
@@ -305,18 +308,41 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	}
 	// Movimientos y cierres de caja (T-PC1-18): pulso e impresos por el outbox.
 	svcContabilidad.ConOutbox(cola)
+	// Backup del Cierre Z (RN-07, RF-25, T-PC4-03): el backup local se crea después del commit del Z y se anota;
+	// con Drive conectado entra en la cola de subida (worker propio, no el outbox). Sin frase deja rastro SIN_FRASE.
+	cifradorDrive, err := cifrado.NuevoCifrador(ini.clave)
+	if err != nil {
+		logger.Error("no arranca: no se pudo preparar el cifrado de Drive", "error", err)
+		return err
+	}
+	secretosDrive := backupssqlite.NuevoSecretos(cifradorDrive)
+	drive := driveDe(cfg.Drive, cfg.DirDatos, base, secretosDrive)
+	svcBackups := backupsservicio.Nuevo(backupsservicio.Deps{
+		Base: base, Reloj: reloj.Sistema{}, Auditoria: ini.auditoria, Autorizador: ini.usuarios,
+		Repo: backupssqlite.NuevoRepositorio(), Secretos: secretosDrive, Auth: drive.auth, Archivos: drive.archivos,
+		DirBackups: cfg.DirBackups, DuenoID: ini.dueno.ID, Logger: logger,
+		SondeoAutomatico: true, InvalidarToken: drive.invalidar,
+	})
+	logger.Info("Drive", "modo", cfg.Drive)
 	svcContabilidad.ConBackup(func(ctx context.Context, turnoID int64, frase registro.Secreto) error {
-		ruta, err := backups.Crear(ctx, backups.Config{
-			DirDatos: cfg.DirDatos, DirConfig: cfg.DirConfig,
-			DirSecretos: cfg.DirSecretos, DirBackups: cfg.DirBackups,
-		}, ini.clave, frase, turnoID)
-		if err != nil {
-			logger.Error("backup del Cierre Z falló", "turno_id", turnoID, "error", err)
-			return err
+		sinFrase := frase == ""
+		var ruta string
+		var errCrear error
+		if !sinFrase {
+			ruta, errCrear = backups.Crear(ctx, backups.Config{
+				DirDatos: cfg.DirDatos, DirConfig: cfg.DirConfig,
+				DirSecretos: cfg.DirSecretos, DirBackups: cfg.DirBackups,
+			}, ini.clave, frase, turnoID)
+			if errCrear != nil {
+				logger.Error("backup del Cierre Z falló", "turno_id", turnoID, "error", errCrear)
+			} else {
+				logger.Info("backup del Cierre Z creado", "turno_id", turnoID)
+			}
 		}
-		logger.Info("backup del Cierre Z creado", "turno_id", turnoID)
-		_ = ruta
-		return nil
+		if err := svcBackups.RegistrarBackup(context.WithoutCancel(ctx), turnoID, ruta, errCrear, sinFrase); err != nil {
+			logger.Error("backup del Cierre Z: no se pudo anotar", "turno_id", turnoID, "error", err)
+		}
+		return errCrear
 	})
 
 	// Pagos (T-PC1-23): CUITs de monotributo, cuentas de cobro Manual y terminal.
@@ -460,6 +486,11 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		logger.Error("no arranca: no se pudo recuperar el outbox", "error", err)
 		return err
 	}
+	// Subidas a Drive: lo que quedó SUBIENDO vuelve a PENDIENTE antes de arrancar el worker.
+	if err := svcBackups.RecuperarSubiendo(ctx); err != nil {
+		logger.Error("no arranca: no se pudo recuperar la cola de subidas a Drive", "error", err)
+		return err
+	}
 	ctxWorker, pararWorker := context.WithCancel(context.WithoutCancel(ctx))
 	ticker := time.NewTicker(tickOutbox)
 	finWorker := make(chan error, 1)
@@ -484,6 +515,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	defer pararSeguidor()
 	pararPollerCobros := seguirCobrosRecibidos(context.WithoutCancel(ctx), svcPagos, logger)
 	defer pararPollerCobros()
+	pararSubidorDrive := correrSubidorDrive(context.WithoutCancel(ctx), svcBackups)
+	defer pararSubidorDrive()
 
 	ln, err := servidor.Escuchar(cfg.Direccion)
 	if err != nil {
@@ -512,6 +545,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		iahttp.Rutas(svcIA, logger),
 		contabilidadhttp.Rutas(svcContabilidad, logger),
 		pagoshttp.Rutas(svcPagos, logger),
+		backupshttp.Rutas(svcBackups, logger),
 		fiscalhttp.Rutas(svcFiscal, logger),
 		poshttp.Rutas(svcPOS, logger),
 		atajos.Rutas(mapaAtajos, features.LectorUmbralMs, logger),
@@ -551,9 +585,10 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		logger.Error("el servidor se detuvo", "error", err)
 		return err
 	}
-	// Orden: servidor → seguidor → poller cobros → worker → base.
+	// Orden: servidor → seguidor → poller cobros → subidor Drive → worker → base.
 	pararSeguidor()
 	pararPollerCobros()
+	pararSubidorDrive()
 	pararCola()
 	if err := cerrarBase(); err != nil {
 		return err

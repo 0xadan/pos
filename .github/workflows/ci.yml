@@ -18,6 +18,7 @@ permissions:
 env:
   POS_EAN: falso
   POS_MP: falso
+  POS_DRIVE: falso
   POS_IMPRESORA: falso
 
 jobs:
