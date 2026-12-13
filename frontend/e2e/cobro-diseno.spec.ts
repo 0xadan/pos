@@ -9,7 +9,7 @@
 //   - ✕ del marco: data-testid="marco-cobro-cerrar" (= Cancelar, vuelve a la caja).
 //   - Los <kbd> están ocultos sin Alt y visibles con Alt mantenido (no tapa F5–F8, J, P, Enter, Esc).
 //   - Tamaños (px): botones de la lista ≥ 56, botón de confirmar del pie ≥ 60, el resto de controles ≥ 44.
-// Lo que es de tanda posterior va con test.fixme (billetes: tanda 2).
+// Lo que es de tanda posterior va con test.fixme.
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
   EAN_COCA,
@@ -189,9 +189,11 @@ test('cobro: controles táctiles de al menos 44 px, la lista 56 y el pie 60', as
 })
 
 // Tanda 2 (PanelEfectivo): billetes 2×3 de 56 px como mínimo, que no sacan el foco de «Efectivo recibido».
-test.fixme('cobro: los billetes, Justo y Borrar miden al menos 56 px y el foco sigue en «Efectivo recibido» (tanda 2)', async ({ page }) => {
+test('cobro: los billetes, Justo y Borrar miden al menos 56 px, el campo es grande y el foco sigue en «Efectivo recibido» (tanda 2)', async ({ page }) => {
   const d = await abrirCobro(page)
   const recibido = await aEfectivo(page, d)
+  expect((await caja(recibido)).height).toBeGreaterThanOrEqual(60)
+  await expect(d.getByTestId('cobro-vuelto')).toBeVisible()
   for (const nombre of [/\$1\.000/, /\$2\.000/, /\$10\.000/, /\$20\.000/, /Justo/, /Borrar/]) {
     const b = d.getByRole('button', { name: nombre })
     expect((await caja(b)).height).toBeGreaterThanOrEqual(56)

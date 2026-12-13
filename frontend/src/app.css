@@ -116,7 +116,8 @@ textarea {
 
 /* Aro de foco del sistema. Global cambiaría el aspecto actual: queda opt-in
    (.aro-foco en la raíz de la caja) hasta que la tanda 1 lo active. */
-.aro-foco :focus-visible {
+/* .sin-aro: campos cuyo recuadro ya dibuja el foco (p. ej. «Efectivo recibido»). */
+.aro-foco :focus-visible:not(.sin-aro) {
   outline: 3px solid var(--color-foco, #1f4fa3);
   outline-offset: 2px;
 }

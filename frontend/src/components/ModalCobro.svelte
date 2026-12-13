@@ -18,7 +18,7 @@ import { avisoPendiente as calcularAvisoPendiente, avisosTope as calcularAvisosT
 import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POINT, esIntegradoTramo, etiquetaPrincipal, mediosParaSumar, montoDe as montoPuro, nuevoTramo as nuevoTramoEd, recargoDe as recargoPuro, recargoTotal, recibidoDe, validarIntegrado, vueltoTextoDe as vueltoPuro, pasoDeMedio, valorPrevio, type CampoTramo, type ClaveCampo, type ErrorCobro, type EstadoEdicion, type TramoEd, } from '../lib/tramosCobro'
   import type { PasoCobro, PropsModalCobro } from './cobro/propsCobro'
   import CobroAvisosTope from './cobro/CobroAvisosTope.svelte'
-  import CobroPie from './cobro/CobroPie.svelte'
+  import PanelEfectivo from './cobro/PanelEfectivo.svelte'; import CobroPie from './cobro/CobroPie.svelte'
   import CobroPin from './cobro/CobroPin.svelte'
   import CobroSelector from './cobro/CobroSelector.svelte'
   import CobroSumar from './cobro/CobroSumar.svelte'
@@ -651,118 +651,20 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
           {@const recargoT = recargoDe(t)}
           <div data-testid="tramo-cobro" data-tramo={t.id}>
           {#if medio === 'EFECTIVO'}
-            <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3" data-testid="cobro-efectivo">
-              <div class="flex items-center justify-between">
-                <h3 class="text-lg font-bold text-slate-900">Efectivo</h3>
-                {#if enMixto}
-                  <button
-                    type="button"
-                    tabindex="-1"
-                    disabled={enviando}
-                    onclick={() => quitarTramo(t.id)}
-                    class="inline-flex min-h-11 items-center px-4 text-base font-medium text-slate-500 underline hover:text-slate-900"
-                  >
-                    Quitar
-                  </button>
-                {/if}
-              </div>
-
-              {#if enMixto}
-                <div>
-                  <label class="block text-sm font-medium text-slate-700" for="cobro-monto-efectivo-{t.id}">Monto efectivo</label>
-                  <input
-                    id="cobro-monto-efectivo-{t.id}"
-                    value={t.monto}
-                    data-campo="monto"
-                    oninput={(ev) => alEditarMontoMedio(t, ev)}
-                    class="mt-1 w-full rounded-lg border border-slate-400 bg-white px-4 py-2.5 text-right text-2xl"
-                    type="text"
-                    inputmode="decimal"
-                    autocomplete="off"
-                    spellcheck="false"
-                  />
-                </div>
-              {/if}
-
-              <div>
-                <label class="block text-sm font-medium text-slate-700" for="cobro-recibido-{t.id}">Efectivo recibido</label>
-                <input
-                  id="cobro-recibido-{t.id}"
-                  value={t.recibido}
-                  data-campo="recibido"
-                  onkeydown={(ev) => alTeclearRecibido(t, ev)}
-                  oninput={(ev) => alEditarRecibido(t, ev)}
-                  class="mt-1 w-full rounded-lg border border-slate-400 bg-white px-4 py-3 text-right text-3xl font-bold"
-                  type="text"
-                  inputmode="decimal"
-                  autocomplete="off"
-                  spellcheck="false"
-                  placeholder="0"
-                />
-              </div>
-
-              <div class="grid grid-cols-3 gap-2 sm:grid-cols-6">
-                <button
-                  type="button"
-                  tabindex="-1"
-                  disabled={enviando}
-                  onclick={() => aplicarBillete('billete_1000')}
-                  class="min-h-11 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm font-semibold hover:bg-slate-100"
-                >
-                  {teclas.billete1000} · $1.000
-                </button>
-                <button
-                  type="button"
-                  tabindex="-1"
-                  disabled={enviando}
-                  onclick={() => aplicarBillete('billete_2000')}
-                  class="min-h-11 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm font-semibold hover:bg-slate-100"
-                >
-                  {teclas.billete2000} · $2.000
-                </button>
-                <button
-                  type="button"
-                  tabindex="-1"
-                  disabled={enviando}
-                  onclick={() => aplicarBillete('billete_10000')}
-                  class="min-h-11 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm font-semibold hover:bg-slate-100"
-                >
-                  {teclas.billete10000} · $10.000
-                </button>
-                <button
-                  type="button"
-                  tabindex="-1"
-                  disabled={enviando}
-                  onclick={() => aplicarBillete('billete_20000')}
-                  class="min-h-11 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm font-semibold hover:bg-slate-100"
-                >
-                  {teclas.billete20000} · $20.000
-                </button>
-                <button
-                  type="button"
-                  tabindex="-1"
-                  disabled={enviando}
-                  onclick={() => aplicarBillete('justo')}
-                  class="min-h-11 rounded-lg border border-emerald-400 bg-emerald-50 px-2 py-2 text-sm font-semibold text-emerald-900 hover:bg-emerald-100"
-                >
-                  {teclas.justo} · Justo
-                </button>
-                <button
-                  type="button"
-                  tabindex="-1"
-                  disabled={enviando}
-                  onclick={() => aplicarBillete('retroceso')}
-                  class="min-h-11 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
-                >
-                  Borrar
-                </button>
-              </div>
-
-              <div class="flex items-baseline justify-between rounded-lg border border-slate-200 bg-white px-4 py-3">
-                <span class="text-base font-medium text-slate-700">Vuelto</span>
-                <span class="text-2xl font-extrabold text-slate-900" data-testid="cobro-vuelto">{vueltoTextoDe(t)}</span>
-              </div>
-            </div>
+            <PanelEfectivo
+              tramoId={t.id}
+              recibido={t.recibido}
+              monto={t.monto}
+              {enMixto}
+              {enviando}
+              vuelto={vueltoTextoDe(t)}
+              {teclas}
+              onRecibidoInput={(ev) => alEditarRecibido(t, ev)}
+              onRecibidoKeydown={(ev) => alTeclearRecibido(t, ev)}
+              onMontoInput={(ev) => alEditarMontoMedio(t, ev)}
+              onBillete={aplicarBillete}
+              onQuitar={() => quitarTramo(t.id)}
+            />
           {:else if medio === 'TRANSFERENCIA'}
             <div class="rounded-xl border border-sky-200 bg-sky-50 p-4 space-y-3" data-testid="cobro-transferencia">
               <div class="flex items-center justify-between">

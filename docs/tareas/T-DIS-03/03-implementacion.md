@@ -28,3 +28,10 @@
 - `MarcoCobro` recibe `idTitulo="titulo-modal-cobro"`: `caracterizacion-atajos` observa `dialogo:titulo-modal-cobro`.
 - Specs existentes ajustadas (solo nombre accesible, sin atajo): `cobro-qr`, `cobro-qr-serie`, `cobro-point`, `transferencia-automatica`, `caracterizacion-dedupe-qr` («Cobrar con QR/Point (Enter)», «Esperar transferencia (Enter)», «Confirmar (Enter)» → `getByTestId('boton-confirmar-cobro')`) y `configuracion` («Confirmar e imprimir (P)» → regex sin atajo). `caja-cobro.spec.ts` (ya tocada antes) sigue igual.
 - Sin medir todavía: capturas, latencia y `gzip` (criterio de cierre de la tanda).
+
+## Tanda 2 — efectivo
+- `components/cobro/PanelEfectivo.svelte` (nuevo): campo «Efectivo recibido» 4,5 em con cifra 2,5 em y foco 2,5 px + halo `--color-foco-halo`, billetes 2×3 de 3,5 em con `<kbd>` (F5–F8, J) y Borrar, vuelto verde 3 em (`cobro-efectivo`, `cobro-vuelto`), monto y «Quitar» en mixto. Botones con `tabindex=-1` + `onmousedown` con `preventDefault`. Solo presentación: el vuelto sigue saliendo de `tramosCobro` vía `vueltoTextoDe`.
+- `ModalCobro.svelte`: el bloque de efectivo (~110 líneas de marcado) se reemplaza por `<PanelEfectivo>`; script igual que la base (576 líneas con etiquetas, el import va en la línea de `CobroPie`).
+- `e2e/cobro-diseno.spec.ts`: el `test.fixme` de billetes pasa a test (billetes ≥ 56 px, campo ≥ 60 px, vuelto visible, foco). Falló antes (44 px) y pasa ahora.
+- Sin cambios en otras specs: los nombres accesibles ya no llevan «F5 ·» pero las specs usan regex por monto.
+- Pendiente (no es de esta tanda): teclado numérico del lienzo (función nueva, descartado en el plan); columnas lado a lado quedan para el rediseño de columnas.

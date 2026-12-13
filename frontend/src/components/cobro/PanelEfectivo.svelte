@@ -1,0 +1,106 @@
+<script lang="ts">
+  // Panel de efectivo del cobro (T-DIS-03, tanda 2). Solo presentación: el vuelto y los handlers
+  // llegan de ModalCobro (tramosCobro). Botones con tabindex -1 y mousedown sin foco (RN-15).
+  import type { AccionBillete } from '../../lib/cobro'
+
+  interface Props {
+    tramoId: number | string
+    recibido: string
+    /** Monto del tramo (solo en mixto). */
+    monto: string
+    enMixto: boolean
+    enviando: boolean
+    vuelto: string
+    teclas: { billete1000: string; billete2000: string; billete10000: string; billete20000: string; justo: string }
+    onRecibidoInput: (ev: Event) => void
+    onRecibidoKeydown: (ev: KeyboardEvent) => void
+    onMontoInput: (ev: Event) => void
+    onBillete: (accion: AccionBillete) => void
+    onQuitar: () => void
+  }
+  const { tramoId, recibido, monto, enMixto, enviando, vuelto, teclas, onRecibidoInput, onRecibidoKeydown, onMontoInput, onBillete, onQuitar }: Props = $props()
+
+  const claseBoton =
+    'flex h-[3.5em] items-center justify-center gap-[0.5em] rounded-[0.625em] border border-borde bg-white px-[0.5em] text-[1.0625em] font-bold text-tinta hover:bg-fondo disabled:opacity-60'
+  const billetes = $derived([
+    { accion: 'billete_1000', texto: '$1.000', tecla: teclas.billete1000, clase: claseBoton },
+    { accion: 'billete_2000', texto: '$2.000', tecla: teclas.billete2000, clase: claseBoton },
+    { accion: 'billete_10000', texto: '$10.000', tecla: teclas.billete10000, clase: claseBoton },
+    { accion: 'billete_20000', texto: '$20.000', tecla: teclas.billete20000, clase: claseBoton },
+    { accion: 'justo', texto: 'Justo', tecla: teclas.justo, clase: claseBoton.replace('border-borde bg-white text-tinta hover:bg-fondo', 'border-exito-borde bg-exito-fondo text-exito-texto hover:bg-exito-borde') },
+    { accion: 'retroceso', texto: 'Borrar', tecla: '', clase: claseBoton },
+  ] as { accion: AccionBillete; texto: string; tecla: string; clase: string }[])
+</script>
+
+<div class="flex flex-col gap-[0.875em]" data-testid="cobro-efectivo">
+  {#if enMixto}
+    <div class="flex items-end gap-[0.75em]">
+      <div class="flex-1">
+        <label class="block text-[0.8125em] font-bold uppercase tracking-[0.05em] text-tinta-2" for="cobro-monto-efectivo-{tramoId}">Monto efectivo</label>
+        <input
+          id="cobro-monto-efectivo-{tramoId}"
+          value={monto}
+          data-campo="monto"
+          oninput={onMontoInput}
+          class="mt-[0.375em] h-[3.25em] w-full rounded-[0.625em] border border-borde-fuerte bg-white px-[1em] text-right text-[1.5em] font-bold text-tinta"
+          type="text"
+          inputmode="decimal"
+          autocomplete="off"
+          spellcheck="false"
+        />
+      </div>
+      <button
+        type="button"
+        tabindex="-1"
+        disabled={enviando}
+        onmousedown={(ev) => ev.preventDefault()}
+        onclick={onQuitar}
+        class="inline-flex h-[3em] items-center px-[1em] text-[1em] font-medium text-tinta-2 underline hover:text-tinta"
+      >
+        Quitar
+      </button>
+    </div>
+  {/if}
+
+  <div class="flex flex-col gap-[0.375em]">
+    <label class="text-[0.8125em] font-bold uppercase tracking-[0.05em] text-tinta-2" for="cobro-recibido-{tramoId}">Efectivo recibido</label>
+    <span
+      class="flex h-[4.5em] items-center justify-end rounded-[0.75em] border-[2.5px] border-foco px-[1.25em] shadow-[0_0_0_4px_var(--color-foco-halo)]"
+    >
+      <input
+        id="cobro-recibido-{tramoId}"
+        value={recibido}
+        data-campo="recibido"
+        onkeydown={onRecibidoKeydown}
+        oninput={onRecibidoInput}
+        class="sin-aro w-full border-0 bg-transparent text-right text-[2.5em] font-extrabold text-tinta outline-0"
+        type="text"
+        inputmode="decimal"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="0"
+      />
+    </span>
+  </div>
+
+  <div class="grid grid-cols-2 gap-[0.5em]">
+    {#each billetes as b (b.accion)}
+      <button
+        type="button"
+        tabindex="-1"
+        disabled={enviando}
+        onmousedown={(ev) => ev.preventDefault()}
+        onclick={() => onBillete(b.accion)}
+        class={b.clase}
+      >
+        {#if b.tecla}<kbd>{b.tecla}</kbd>{/if}
+        <span>{b.texto}</span>
+      </button>
+    {/each}
+  </div>
+
+  <div class="flex flex-col justify-center rounded-[0.75em] bg-exito-fondo px-[1.25em] py-[0.75em]">
+    <span class="text-[1em] font-semibold text-exito-texto">Vuelto</span>
+    <span class="text-[3em] font-extrabold leading-[1.1] tracking-[-0.02em] text-exito-texto" data-testid="cobro-vuelto">{vuelto}</span>
+  </div>
+</div>
