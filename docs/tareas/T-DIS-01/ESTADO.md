@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — implementación (tanda 4b) |
-| Próximo paso | Tanda 4b: stores/cobroCaja.svelte.ts (cobro QR/transferencia/Point y los 3 $effect de dedupe) |
+| Fase actual | F3 — implementación (tanda 4c) |
+| Próximo paso | Tanda 4c: stores entradaCaja, modalesCaja y operacionesCaja |
 | Plan aprobado | sí (Dueño, 2026-12-12; stores solo con fábrica, sin singleton) |
 | Commit base | 1c8e6bcd31291a96c69155d7bb30e724bd05935f |
 | Etapa | Rediseño (entre PC-3 y PC-4; ver docs/ideas.md H9/H11) |
@@ -30,3 +30,4 @@
 | 2026-12-12 | Claude Code | F3 | Tanda 2 verde (test, lint, e2e 325, capturas 112 OK) y commiteada |
 | 2026-12-12 | Claude Code | F3 | Tanda 3 verde y commiteada (script ModalCobro 575; latencia y JS dentro del tope) |
 | 2026-12-12 | Claude Code | F3 | Tanda 4a verde (e2e 325, capturas 112 OK; make test/lint raíz rojos por T-PC4-03 de otra sesión). Commit por ruta |
+| 2026-12-12 | Claude Code | F3 | Tanda 4b verde (e2e en worktree, 2 flakes de caracterización que pasan 3/3 solas; capturas 112 OK) y commiteada por ruta |

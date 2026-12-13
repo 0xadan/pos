@@ -1,0 +1,75 @@
+// Parte pura de los $effect de dedupe del cobro de la caja (RF-08, RF-06, RF-77, RN-03, CP-05; T-DIS-01).
+// Sin runas ni DOM: la decisión es dato y el store (stores/cobroCaja.svelte.ts) aplica audio y llamadas.
+import { botonesDe, reaperturaParcial, ventaCerrada, type CobroQR } from './cobroQR'
+
+export { reaperturaParcial }
+
+export type AccionCobro =
+  | 'reabrir-parcial'
+  | 'recargar-ticket'
+  | 'avisar-cobrada'
+  | 'cancelado-aviso'
+  | 'cancelado-mudo'
+  | 'volver-error'
+  | 'ninguna'
+
+/** Marca de un cobro: vacía sin cobro; si no `ventaId-numero-estado`. */
+export function marcaCobro(c: CobroQR | null): string {
+  return c === null ? '' : `${c.ventaId}-${c.numero}-${c.estado}`
+}
+
+/** Cada cambio de marca se atiende una vez (viene de la API o de /ws). */
+export function crearDedupeMarca(): { cambio(c: CobroQR | null): boolean } {
+  let ultima = ''
+  return {
+    cambio(c) {
+      const marca = marcaCobro(c)
+      if (marca === ultima) return false
+      ultima = marca
+      return true
+    },
+  }
+}
+
+/** Qué hacer con un cobro cuya marca cambió (el caso «sin cobro» lo resuelve el store). */
+export function accionCobro(c: CobroQR, cerradoPorCajero: string): AccionCobro {
+  if (c.estado === 'Aprobado' && !ventaCerrada(c)) {
+    return reaperturaParcial(c).reabrir ? 'reabrir-parcial' : 'recargar-ticket'
+  }
+  if (c.estado === 'Aprobado') return 'avisar-cobrada'
+  if (c.estado === 'Cancelado') {
+    return cerradoPorCajero !== `${c.ventaId}-${c.numero}` ? 'cancelado-aviso' : 'cancelado-mudo'
+  }
+  if (botonesDe(c).includes('volver')) return 'volver-error'
+  return 'ninguna'
+}
+
+/**
+ * Suena cuando aparece una transferencia candidata nueva (RF-08). La primera vez que se ve un cobro
+ * (p. ej. tras F5) las candidatas ya guardadas no suenan (RF-77). `true` = suena.
+ */
+export function crearCandidatasVistas(): { alVer(c: CobroQR | null): boolean } {
+  let vistas: string[] = []
+  let cobroVisto = ''
+  return {
+    alVer(c) {
+      if (c === null || c.medio !== 'TRANSFERENCIA') {
+        vistas = []
+        cobroVisto = ''
+        return false
+      }
+      const claves = c.candidatas.map((k) => `${c.ventaId}-${c.numero}-${k.id}`)
+      if (cobroVisto !== `${c.ventaId}-${c.numero}`) {
+        cobroVisto = `${c.ventaId}-${c.numero}`
+        vistas = claves
+        return false
+      }
+      const nuevas = claves.filter((k) => !vistas.includes(k))
+      if (nuevas.length > 0) {
+        vistas = [...vistas, ...nuevas]
+        return true
+      }
+      return false
+    },
+  }
+}

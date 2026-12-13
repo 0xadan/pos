@@ -148,3 +148,22 @@ Contratos en la cabecera de cada test. Decisiones para el implementador: `Estado
 ## Tanda 4a — verificación (orquestador)
 - Vitest 82 archivos / 2978 pruebas, eslint y svelte-check en 0; `make test-e2e` completo 325 en verde; capturas `despues-4a` contra la base: VERDE (112, 0 px fuera de máscara).
 - `make test` y `make lint` de la raíz fallan por el trabajo en curso de **otra sesión** (T-PC4-03: migración 0033 y paquete `backups`, pruebas escritas en rojo a propósito). No hay ningún fallo de T-DIS-01. Se commitea por ruta, sin tocar sus archivos.
+
+## Tanda 4b — pruebas (rojo)
+- `frontend/src/stores/cobroCaja.test.ts` (18 casos): parte pura de los 3 `$effect` en el helper `frontend/src/lib/cobroCajaPuro.ts` (no en el store, así se prueba sin runas): `marcaCobro`, `crearDedupeMarca().cambio(c)`, `accionCobro(c, cerradoPorCajero)` (reabrir-parcial, recargar-ticket, avisar-cobrada, cancelado-aviso/mudo, volver-error, ninguna), `crearCandidatasVistas().alVer(c)` (true = suena ok) y `reaperturaParcial` re-exportada de `cobroQR.ts`. Contrato en la cabecera del test.
+- Cubre F4 1 a 5: Cancelado ×3 y Aprobado repetido = una acción; candidata nueva suena una vez, mismo conjunto no, tercera sí; primera vista no suena (RF-77); reapertura con y sin resto.
+- Rojo: `pnpm vitest run src/stores/cobroCaja.test.ts` falla por módulo inexistente `../lib/cobroCajaPuro`. `src/` sin tocar.
+
+## Tanda 4b — implementación (verde)
+- Nuevos: `frontend/src/lib/cobroCajaPuro.ts` (puro: `marcaCobro`, `crearDedupeMarca`, `accionCobro`, `crearCandidatasVistas`, `reaperturaParcial` re-exportada) y `frontend/src/stores/cobroCaja.svelte.ts` (`crearCobroCaja(deps)`, sin singleton; objeto con getters y setters, no se desestructura).
+- Movido desde `CajaPC.svelte` al store: cuentas de cobro y habilitados por medio, estado del cobro (`abierto`, `paso`, `enCampoTexto`, `reabriendo`, QR/Point integrados, errores y manuales), apertura/cierre/confirmación, `pedirQR/Transferencia/Point`, `confirmarTransferencia`, `accionQR`, reapertura parcial, `avisarCobradaQR`, `entenderPagoQR`, `restoTrasTramo`, `leerCobroQR`, `cargarCuentasCobro`. Lo que sigue en la vista (`avisoCaja`, `ultimaVentaAviso`, `entradaCodigo`, campo Código, cola, `modalAbierto`, `operandoEspera`) entra por `deps` (callbacks).
+- Desvío menor al plan: la fábrica se instancia antes (junto a `audio`) porque svelte-check no admite usar una `const` declarada más abajo dentro de un `$derived`. Los 4 `$effect` (ticketDelQR, marca, candidatas, avisos de pago) viven en `cobro.crearEfectos()`, que la vista llama en el mismo lugar de antes (tras el efecto de «ticket desaparece»). `rg -n '\$effect'` antes/después: los 9 primeros siguen en el mismo orden y los 4 del cobro vienen después, como en el original. En el efecto de marca, `accionCobro` decide la rama y el `switch` hace los mismos pasos y en el mismo orden que el `if` original (`untrack`, lecturas dentro/fuera iguales).
+- Se dejó en la vista `const esperaQR = $derived(cobro.espera)` para no cambiar la plantilla ni el estrechamiento de tipos.
+- Correcciones a los tests: ninguna (15 casos en verde contra la implementación; el encabezado decía 18).
+- Script de CajaPC: 1802 → 1366 líneas (store: 533 con comentarios y getters).
+- Verde: vitest completo (83 archivos, 2993), eslint, svelte-check 0/0; e2e de caracterizacion-dedupe-qr, cobro-qr*, cobro-point, transferencia-automatica, cobros-recibidos*, caja-cobro y validacion-cobro: 54 pasaron (7,1 min).
+
+## Tanda 4b — verificación (orquestador)
+- Vitest 83 archivos / 2993 pruebas, eslint y svelte-check en 0. `make test-e2e` completo en un worktree aparte (HEAD de la otra sesión, que compila, más los cambios de frontend de esta tanda, porque el árbol principal tenía el backend de T-PC4-03 a medias): 325 de 327; fallaron 2 specs de caracterización en la parte 2 bajo carga (informe Alt+Z y ráfaga en Consultar ventas) y repetidas solas pasan 3 de 3 (28 pruebas). Mismo patrón de flake bajo carga que `caja-pesables:540`.
+- Capturas `despues-4b`: VERDE (112, 0 px fuera de máscara).
+- CajaPC script: 1802 → 1366.
