@@ -3,7 +3,7 @@
 | Campo | Valor |
 | :--- | :--- |
 | Fase actual | F3 tanda 0 |
-| Próximo paso | Tanda 0 (tokens y MarcoCobro sin uso, línea base de capturas, latencia y JS) |
+| Próximo paso | Tanda 1 (marco y dos columnas): pruebas en curso |
 | Plan aprobado | sí (Dueño, 2026-12-13) con las 6 recomendaciones |
 | Commit base | 8cbe312 |
 | Etapa | Rediseño |
@@ -25,3 +25,4 @@ Pedido del Dueño: al terminar el rediseño, un relevamiento completo de todo lo
 | 2026-12-13 | Claude Code | F0 | Registro creado; el Dueño pidió arrancar («hacelo») |
 | 2026-12-13 | Claude Code | F1-F2 | Análisis (21 puntos, 6 preguntas) y plan en 7 tandas escritos; esperando al Dueño |
 | 2026-12-13 | Claude Code | F2 | Plan aprobado por el Dueño con las 6 recomendaciones |
+| 2026-12-13 | Claude Code | F3 | Tanda 0 verde (vitest 3084, lint). Capturas: 3 y 2 diferencias de 13–43 px en pantallas distintas en cada corrida (ruido de 1–2 px de borde, no del cambio). Base JS gzip 198.042 B, CSS 9.296 B |
