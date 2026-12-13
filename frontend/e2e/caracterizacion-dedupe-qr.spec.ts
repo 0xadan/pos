@@ -160,6 +160,13 @@ test('dedupe QR: un Aprobado repetido avisa una vez y recarga el ticket una vez'
       if (r.method() === 'GET' && new URL(r.url()).pathname === '/api/caja/ticket') recargas++
     })
     const okAntes = await tonosOk(page)
+    // El Aprobado es simulado por /ws y el backend no cobró nada: la recarga del ticket devolvería la venta con
+    // su ítem. La tarjeta de la última venta (T-DIS-02, tanda 3) vive en el ticket vacío, así que la recarga
+    // se responde con el ticket ya cerrado, como haría el backend.
+    await page.route('**/api/caja/ticket', (ruta) => {
+      if (ruta.request().method() !== 'GET') return ruta.fallback()
+      return ruta.fulfill({ json: { venta: null } })
+    })
     enviar(aprobado)
     enviar(aprobado)
     await expect(page.getByTestId('aviso-ultima-venta')).toBeVisible()
@@ -169,6 +176,7 @@ test('dedupe QR: un Aprobado repetido avisa una vez y recarga el ticket una vez'
     expect(await tonosOk(page)).toBe(okAntes + OSC_POR_SONIDO)
     expect(recargas).toBe(1)
   } finally {
+    await page.unroute('**/api/caja/ticket')
     await limpiar(page, id)
   }
 })

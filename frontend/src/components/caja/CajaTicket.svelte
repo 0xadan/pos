@@ -5,6 +5,7 @@
   import { formatearCantidadEntera, formatearKg, formatearPantalla } from '../../lib/dinero'
   import { puedeAbrirCobro, type ItemTicket, type VentaTicket } from '../../lib/ticket'
   import { textoResumenArticulos } from '../../lib/ticketResumen'
+  import { textoVentaCobrada } from '../../lib/cobroQR'
 
   let {
     items,
@@ -18,6 +19,8 @@
     onSeleccionarItem,
     onQuitarItem,
     onCobrar,
+    ultimaVenta = null,
+    onCerrarUltimaVenta = () => {},
   }: {
     items: ItemTicket[]
     venta: VentaTicket | null
@@ -31,6 +34,9 @@
     /** Quita la fila entera (el botón de cada fila). */
     onQuitarItem: (id: number) => void
     onCobrar: () => void
+    /** Vuelto de la última venta: solo se ve con el ticket vacío. */
+    ultimaVenta?: { numeroTicket: number | null; totalCentavos: number; tuvoEfectivo: boolean; vueltoCentavos: number; imprimir: boolean | null } | null
+    onCerrarUltimaVenta?: () => void
   } = $props()
 
   // El último ítem agregado (o el último de la lista) va en amarillo.
@@ -122,9 +128,35 @@
   <div class="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto">
     <ul bind:this={lista} role="listbox" aria-label="Ticket" class="m-0 list-none p-0" data-testid="ticket-lista">
       {#if items.length === 0}
-        <li class="px-[0.9em] py-[1.5em] text-center text-tinta-3" role="presentation">
+        <li class="px-[0.9em] py-[1.5em] text-center text-tinta-3" role="presentation" data-testid="ticket-vacio">
           <p>Todavía no hay ítems en este ticket.</p>
           <p class="mt-[0.25em] text-[0.875em]">Escaneá o escribí un código para empezar.</p>
+          {#if ultimaVenta}
+            <div
+              class="mx-auto mt-[1em] flex max-w-[28em] flex-wrap items-center justify-between gap-[0.75em] rounded-[12px] border border-exito-borde bg-exito-fondo px-[1em] py-[0.75em] text-left text-exito-texto"
+              data-testid="aviso-ultima-venta"
+              role="status"
+            >
+              <div class="flex flex-wrap items-baseline gap-x-[1em] gap-y-[0.25em]">
+                <span class="font-bold">{textoVentaCobrada(ultimaVenta.numeroTicket)}: {formatearPantalla(ultimaVenta.totalCentavos)}</span>
+                {#if ultimaVenta.tuvoEfectivo}
+                  <span class="text-[1.25em] font-extrabold">Vuelto: {formatearPantalla(ultimaVenta.vueltoCentavos)}</span>
+                {/if}
+                {#if ultimaVenta.imprimir !== null}
+                  <span class="text-[0.8em]">{ultimaVenta.imprimir ? 'Con impresión' : 'Sin impresión'}</span>
+                {/if}
+              </div>
+              <button
+                type="button"
+                class="min-h-[44px] rounded-[8px] px-[0.9em] text-[0.875em] font-semibold hover:bg-white/60"
+                tabindex="-1"
+                onmousedown={(ev) => ev.preventDefault()}
+                onclick={onCerrarUltimaVenta}
+              >
+                Cerrar
+              </button>
+            </div>
+          {/if}
         </li>
       {:else}
         {#each items as it (it.id)}

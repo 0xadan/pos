@@ -8,8 +8,7 @@
   // T-DIS-01: el estado y las operaciones viven en stores/ (cobroCaja, entradaCaja, modalesCaja,
   // operacionesCaja); acá quedan las instancias, los $effect, el foco, los oyentes y las refs.
   import { onDestroy, onMount } from 'svelte'
-  import AvisoImpresora from '../components/AvisoImpresora.svelte'
-  import AvisoTope from '../components/AvisoTope.svelte'
+  import CajaAvisos from '../components/caja/CajaAvisos.svelte'
   import { crearClienteTope, type ResumenTope } from '../lib/topeApi'
   import AvisoLector from '../components/AvisoLector.svelte'
   import CajaAccionesTicket from '../components/caja/CajaAccionesTicket.svelte'
@@ -49,7 +48,7 @@
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteClientesApi, type ImpresionDefault, type ImpresionModo } from '../lib/clientesApi'
   import { crearClienteAptitud } from '../lib/aptitudApi'
-  import { botonesDe, textoVentaCobrada } from '../lib/cobroQR'
+  import { botonesDe } from '../lib/cobroQR'
   import { contarCobrosPendientes } from '../lib/cobrosRecibidos'
   import { cobroQR } from '../stores/cobroQR.svelte'
   import { crearCobroCaja, type CobroCaja } from '../stores/cobroCaja.svelte'
@@ -58,7 +57,6 @@
   import { crearModalesCaja, type ModalesCaja } from '../stores/modalesCaja.svelte'
   import { crearOperacionesCaja, type OperacionesCaja } from '../stores/operacionesCaja.svelte'
   import { crearColaSerial } from '../lib/colaSerial'
-  import { formatearPantalla } from '../lib/dinero'
   import { busqueda as buscador } from '../stores/busqueda.svelte'
   import { cobrosRecibidos } from '../stores/cobrosRecibidos.svelte'
   import { avisos, conexion } from '../stores/conexion.svelte'
@@ -703,86 +701,28 @@
     </div>
   {/if}
 
-  <AvisoImpresora avisos={impresora.estado.avisos} onCerrar={(objeto) => impresora.cerrarAviso(objeto)} />
-  <AvisoTope resumen={resumenTope} turnoId={turno.estado.turno?.id ?? null} />
-
-  {#if impresora.estado.mensaje}
-    <div
-      class="mt-4 rounded-lg px-4 py-3 text-lg font-medium {impresora.estado.mensaje.error
-        ? 'bg-red-50 text-red-800'
-        : 'bg-sky-50 text-sky-900'}"
-      role="status"
-      data-testid="mensaje-reimpresion"
-    >{impresora.estado.mensaje.texto}</div>
-  {/if}
-
-  {#if avisoActivo}
-    <div class="mt-4" role="alert" data-testid="aviso-caja">
-      <button
-        type="button"
-        class="w-full rounded-lg bg-amber-50 px-4 py-3 text-lg font-medium text-amber-800"
-        tabindex="-1"
-        onclick={cerrarAvisoActivo}
-      >
-        {avisoActivo} <span class="text-base font-normal text-amber-700">Cerrar (Esc)</span>
-      </button>
-    </div>
-  {/if}
-
-  <!-- Con un modal abierto, los avisos del QR quedan por encima. -->
-  <div class={modales.abierto ? 'fixed inset-x-0 top-0 z-40 mx-auto max-h-[40vh] max-w-3xl overflow-y-auto px-4' : ''}>
-    {#each cobroQR.estado.pagados as p (p.ventaId)}
-      <p class="mt-4 rounded-xl border-2 border-amber-500 bg-amber-100 px-5 py-3 text-lg font-bold text-amber-950" role="alert" data-testid="aviso-qr-pagado">
-        {p.mensaje} (ticket #{p.numeroTicket})
-      </p>
-    {/each}
-    {#each cobroQR.estado.sinVenta as p (p.intentoId)}
-      <div class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-red-500 bg-red-50 px-5 py-3 text-lg font-bold text-red-900" role="alert" data-testid="aviso-qr-sin-venta">
-        <span>{p.mensaje} (ticket #{p.numeroTicket})</span>
-        <button type="button" tabindex="-1" class="rounded-lg border border-red-400 bg-white px-4 py-2" onmousedown={(ev) => ev.preventDefault()} onclick={() => void cobro.entenderPagoQR(p.intentoId)}>
-          Entendido
-        </button>
-      </div>
-    {/each}
-    {#if cobro.noCobradoQR}
-      <div class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-red-500 bg-red-50 px-5 py-3 text-lg font-bold text-red-900" role="alert" data-testid="aviso-qr-no-cobrado">
-        <span>{cobro.noCobradoQR}</span>
-        <button type="button" tabindex="-1" class="rounded-lg border border-red-400 bg-white px-4 py-2" onmousedown={(ev) => ev.preventDefault()} onclick={() => (cobro.noCobradoQR = null)}>
-          Cerrar
-        </button>
-      </div>
-    {/if}
-  </div>
+  <CajaAvisos
+    modalAbierto={modales.abierto}
+    codigoInexistente={ticket.estado.codigoInexistente}
+    avisosImpresora={impresora.estado.avisos}
+    qrPagados={cobroQR.estado.pagados}
+    qrSinVenta={cobroQR.estado.sinVenta}
+    qrNoCobrado={cobro.noCobradoQR}
+    {resumenTope}
+    turnoId={turno.estado.turno?.id ?? null}
+    mensajeReimpresion={impresora.estado.mensaje}
+    avisoCaja={avisoActivo}
+    onCrearProducto={entrada.abrirModalRapido}
+    onDescartarCodigo={entrada.limpiarTodoEntrada}
+    onCerrarImpresora={(objeto) => impresora.cerrarAviso(objeto)}
+    onEntendidoQR={(id) => void cobro.entenderPagoQR(id)}
+    onCerrarNoCobrado={() => (cobro.noCobradoQR = null)}
+    onCerrarAvisoCaja={cerrarAvisoActivo}
+  />
 
   {#if turno.estado.carga === 'abierto' && turno.estado.turno}
     {@const venta = ticket.estado.venta}
     {@const items = venta?.items ?? []}
-
-    {#if modales.ultimaVentaAviso}
-      <div
-        class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-50 px-5 py-3 text-emerald-950 shadow-sm"
-        data-testid="aviso-ultima-venta"
-        role="status"
-      >
-        <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-lg">
-          <span class="font-bold">{textoVentaCobrada(modales.ultimaVentaAviso.numeroTicket)}: {formatearPantalla(modales.ultimaVentaAviso.totalCentavos)}</span>
-          {#if modales.ultimaVentaAviso.tuvoEfectivo}
-            <span class="font-semibold">Vuelto: {formatearPantalla(modales.ultimaVentaAviso.vueltoCentavos)}</span>
-          {/if}
-          {#if modales.ultimaVentaAviso.imprimir !== null}
-            <span class="text-sm text-emerald-800">{modales.ultimaVentaAviso.imprimir ? 'Con impresión' : 'Sin impresión'}</span>
-          {/if}
-        </div>
-        <button
-          type="button"
-          class="rounded px-2.5 py-1 text-sm font-medium text-emerald-900 hover:bg-emerald-100"
-          tabindex="-1"
-          onclick={() => (modales.ultimaVentaAviso = null)}
-        >
-          Cerrar
-        </button>
-      </div>
-    {/if}
 
     <div class="mt-[0.5em] grid min-h-0 flex-1 grid-cols-1 gap-[0.75em] md:grid-cols-[minmax(0,1fr)_24rem] min-[1600px]:grid-cols-[minmax(0,1fr)_32rem]">
       <div class="flex min-h-0 min-w-0 flex-col">
@@ -833,33 +773,6 @@
             </button>
           </div>
 
-          {#if ticket.estado.codigoInexistente}
-            <div class="mt-[0.5em] flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-aviso-borde bg-aviso-fondo px-4 py-3 text-aviso-texto">
-              <p class="text-lg font-medium">
-                Ese código no existe.
-                <span class="font-mono text-base font-normal">({ticket.estado.codigoInexistente})</span>
-              </p>
-              <div class="flex items-center gap-2">
-                <button
-                  type="button"
-                  class="rounded-lg bg-tinta px-4 py-2 text-base font-semibold text-white"
-                  tabindex="-1"
-                  onclick={entrada.abrirModalRapido}
-                >
-                  Crear producto ahora
-                </button>
-                <button
-                  type="button"
-                  class="rounded-lg px-3 py-2 text-sm text-aviso-texto underline"
-                  tabindex="-1"
-                  onclick={entrada.limpiarTodoEntrada}
-                >
-                  Descartar (Esc)
-                </button>
-              </div>
-            </div>
-          {/if}
-
           {#if ticket.estado.error && !modales.abierto}
             <p class="mt-[0.5em] rounded-[10px] bg-error-fondo px-4 py-2 font-medium text-error-texto" role="alert">
               {ticket.estado.error}
@@ -892,6 +805,8 @@
             }}
             onQuitarItem={(id) => void quitarFila(id)}
             onCobrar={() => void cobro.abrirModalCobro()}
+            ultimaVenta={modales.ultimaVentaAviso}
+            onCerrarUltimaVenta={() => (modales.ultimaVentaAviso = null)}
           />
         </div>
 

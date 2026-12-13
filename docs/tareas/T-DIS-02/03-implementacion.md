@@ -152,3 +152,45 @@ Dejado como está (cambiaría comportamiento o textos que leen las specs):
 - «Descuento» sin la nota «pide PIN»; el menú «Más» conserva Seña, Envase y Devolver, que el lienzo no muestra.
 - Ventana de cobros recibidos: no se leyó la variante del lienzo; sin cambios de estilo.
 - CSP: no usar `style=""` (bloquea inline); se usan clases con `!`.
+
+## Tanda 3 — pruebas en rojo (qa-pruebas, 2026-12-13)
+
+| Prueba | Tipo | Cubre | Archivo |
+| :--- | :--- | :--- | :--- |
+| `avisosCaja` (7 casos: orden, `prioridadAviso`, cada tipo gana a los menores, vacío, estable sin mutar) | Vitest | prioridad error de código > impresora > QR > tope > reimpresión > informativos | `frontend/src/lib/avisosCaja.test.ts` |
+| código inexistente en la banda, 1 tono de error, foco en Código, Esc descarta | Playwright | RF-01, RF-31, CP-02, RN-15 | `frontend/e2e/caja-diseno-estados.spec.ts` |
+| una sola banda: el error de código le gana a la impresora y, al descartarlo, aparece la impresora | Playwright | RF-39, RF-47 | ídem |
+| tarjeta de vuelto (`aviso-ultima-venta`) dentro de `ticket-vacio`, fuera de la banda | Playwright | RF-20, CP-02 | ídem |
+| sin turno (GET turno simulado con `page.route`): apertura con mouse/táctil, controles ≥ 44 px | Playwright | RF-20, ADR 0028 | ídem |
+| «Sin conexión con el sistema» al cortar el WS, sin «Sin internet»; cobro en efectivo offline | Playwright | RNF-03, decisión 4 | ídem |
+
+Rojo confirmado:
+- Vitest: falla al importar `./avisosCaja` (módulo inexistente), sin casos corridos.
+- Playwright (`make test-e2e SPEC=e2e/caja-diseno-estados.spec.ts`): 5 de 5 rojos por elemento inexistente: `banda-avisos` / `aviso-codigo-inexistente` / `aviso-impresora-ticket` dentro de la banda (casos 1 y 2), `ticket-vacio` (3 y 5), `caja-sin-turno` (4). El caso 5 pasó antes todo lo ya existente (indicador, corte del WS, escaneo, cobro en efectivo con el WS cortado) y cae recién en `ticket-vacio`.
+
+Contrato nuevo (cabecera de la spec): `banda-avisos`, `aviso-codigo-inexistente` (hoy sin testid; texto «Ese código no existe.» + código + «Crear producto ahora» / «Descartar (Esc)»), `ticket-vacio`, `caja-sin-turno`; `src/lib/avisosCaja.ts` exporta `TipoAviso`, `PRIORIDAD_AVISOS`, `prioridadAviso`, `ordenarAvisos`, `avisoPrioritario`. Los testid `aviso-impresora(-ticket/-cajon/-caja)`, `aviso-qr-*`, `mensaje-reimpresion`, `aviso-caja` y `aviso-ultima-venta` se conservan.
+
+Specs existentes que pueden cambiar de selector (sin editarlas; cada cambio se justifica en la implementación):
+- `aviso-ultima-venta` pasa al estado vacío del ticket: `caja-cobro`, `cobro-qr`, `cobro-point`, `cobro-qr-serie`, `cobro-mixto-digital` siguen válidas por testid; revisar solo las que lo miran con ítems en el ticket (`toHaveCount(0)` sigue cumpliéndose).
+- Banda única (si coinciden dos avisos solo se ve uno): `ajustes-devoluciones` (`aviso-caja`, l. 391 y 448), `cobro-mixto-digital` (`aviso-caja`, l. 292), `caja-impresora` (`mensaje-reimpresion` l. 159/205 y `aviso-impresora` con QR/código a la vez), `caracterizacion-dedupe-qr` y `cobro-qr` (`aviso-qr-*`). Si hoy coexisten dos avisos en un mismo paso, hay que cerrar o esperar el de mayor prioridad antes de mirar el otro.
+- `caja-ticket` (CP-02, `getByText('Ese código no existe.')` y `Crear producto ahora`): sin cambios mientras el texto y los botones sigan; el aviso gana testid `aviso-codigo-inexistente`.
+- `caja-apertura` (`Sin turno abierto`, `Abrir turno (F)`): sin cambios si se mantienen texto y nombre accesible; el restyle solo agrega `caja-sin-turno`.
+- `conexion` y `ayudas.ts` (`esperarConectada`, `TXT_SIN_CONEXION`): ya reflejan la decisión 4; sin cambios.
+
+## Tanda 3 — implementación
+
+Hecho en `frontend/src`: `lib/avisosCaja.ts` (prioridad pura), `components/caja/CajaAvisos.svelte` (banda única `banda-avisos`), `CajaTicket.svelte` (estado vacío `ticket-vacio` con `aviso-ultima-venta` adentro), `CajaSinTurno.svelte` (`caja-sin-turno`, botón de 56 px), `AvisoTope.svelte` y `AvisoImpresora.svelte` (tokens, sin `mt-4`) y `views/CajaPC.svelte` (solo marcado: se reemplazaron los bloques de avisos por `<CajaAvisos>`; no se tocó ningún `$effect` ni oyente). `IndicadorConexion` ya cumplía la decisión 4: sin cambios.
+
+Desvíos y decisiones (para revisar):
+1. **Banda con un solo tipo a la vez**, como exige la spec de qa: los demás avisos siguen activos y aparecen apenas se resuelve o cierra el prioritario (no se pierde ninguno). Un «tipo» agrupa todos sus avisos (los 3 de impresora, los 3 de QR juntos). Con un modal abierto y un aviso de QR, el error de código y la impresora ceden al QR (la banda flota arriba como antes), para que «pagó y no hay venta» nunca quede tapado. Efecto conocido: sin modal, un error de código pendiente tapa al QR hasta descartarlo (Esc o «Descartar»).
+2. **Tope**: el estado «descartado por turno y vencimiento» pasó de `AvisoTope` a `CajaAvisos` (misma clave de `localStorage`, misma regla); `AvisoTope` quedó solo de presentación. La banda sabe así si el recordatorio está activo para ordenarlo.
+3. **Error de código**: el bloque salió de debajo del campo Código y vive en la banda (arriba del ticket), con `data-testid="aviso-codigo-inexistente"`, botones ≥ 44 px y mismos textos. El resto de los errores (`ticket.estado.error`) sigue bajo el campo.
+4. **Última venta**: ya no ocupa una fila arriba; es una tarjeta dentro de `ticket-vacio` (vuelto en grande). Solo se ve con el ticket vacío; al cerrar el ticket con ítems no se ve, y vuelve si el ticket queda vacío y no se cerró.
+5. **`avisosCaja.test.ts`**: se tipó `id: string` en el helper `aviso(...)` (svelte-check fallaba: `id = tipo` heredaba el tipo `TipoAviso`). Sin cambio de lógica.
+6. **`caja-diseno-estados.spec.ts`**: un tono de error son 2 notas `sawtooth` (`audio.error()`), así que el contador sube 2 y no 1; se corrigió `antes + 1` por `antes + 2` (sigue siendo un solo sonido). Sin esto el caso 1 no podía pasar.
+7. **Sin turno**: tarjeta centrada con ícono, título y botón de 56 px (el `mousedown` no roba foco). El panel de cobros recibidos sigue debajo, sin cambios. No quedó ninguna spec existente con selector cambiado en esta tanda.
+
+Verificación: vitest 3074 en verde, eslint y svelte-check sin avisos; e2e en verde con `caja-diseno-estados`, `caja-diseno*` y `caja-*` (119 casos). Ver el cierre de abajo para el resto de las specs.
+8. **`caracterizacion-dedupe-qr.spec.ts`** (Aprobado repetido): el Aprobado se simula por `/ws` y el backend no cobra, así que la recarga del ticket seguía trayendo el ítem y la tarjeta (ahora solo en el ticket vacío) no aparecía. La spec responde el `GET /api/caja/ticket` con `{ venta: null }` antes de enviar el Aprobado, como haría el backend real; no cambia ningún valor esperado.
+
+Cierre de verificación: segunda corrida (`cobro-*`, `ajustes-devoluciones`, `conexion`, `caracterizacion-*`, `facturacion-pendiente`): 142 en verde, 1 salteado de siempre y 1 rojo (el de dedupe-qr, corregido arriba y vuelto a correr: 4 de 4 en verde).

@@ -15,7 +15,7 @@
 </script>
 
 {#if lista.length > 0}
-  <div class="mt-4 flex flex-col gap-2" data-testid="aviso-impresora">
+  <div class="flex flex-col gap-[0.5em]" data-testid="aviso-impresora">
     {#each lista as aviso (aviso.objeto)}
       <div
         class="flex items-center justify-between gap-3 rounded-lg border px-4 py-3 {aviso.estado === 'descartado'
