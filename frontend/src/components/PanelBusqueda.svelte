@@ -73,20 +73,20 @@
 
 <!-- T-DIS-02: lista flotante pegada bajo el campo Código (el contenedor es `relative`); no empuja el ticket ni el Total. -->
 <section
-  class="absolute inset-x-0 top-full z-20 mt-[0.5em] rounded-[14px] border-2 border-aviso bg-superficie p-[0.9em] shadow-menu"
+  class="absolute inset-x-0 top-full z-20 mt-[0.5em] rounded-[12px] border border-borde bg-superficie p-[0.4em] shadow-[0_8px_24px_rgba(27,29,31,0.18)]"
   data-testid="panel-busqueda"
 >
-  <div class="flex items-baseline justify-between gap-3">
-    <h2 class="text-[1.25em] font-bold text-tinta">{titulo}</h2>
-    <span class="text-[0.875em] text-tinta-3">↑ ↓ elegir · Enter agregar · Esc para volver</span>
+  <div class="flex items-baseline justify-between gap-3 px-[0.35em]">
+    <h2 class="text-[0.8em] font-bold uppercase tracking-[0.05em] text-tinta-2">{titulo}</h2>
+    <span class="text-[0.8125em] text-tinta-2">↑ ↓ elegir · Enter agregar · Esc para volver</span>
   </div>
-  <label class="mt-[0.5em] block text-[0.875em] font-medium text-tinta-2" for="campo-busqueda">Buscar</label>
+  <label class="mt-[0.35em] block px-[0.35em] text-[0.8em] font-bold uppercase tracking-[0.05em] text-tinta-2" for="campo-busqueda">Buscar</label>
   <input
     id="campo-busqueda"
     bind:this={campo}
     value={estado.texto}
     oninput={(ev) => onEscribir(ev.currentTarget.value)}
-    class="mt-1 w-full rounded-[10px] border border-borde-fuerte bg-superficie px-[0.75em] py-[0.5em] text-[1.5em]"
+    class="mt-[0.25em] w-full rounded-[10px] border-2 border-aviso bg-[#fff8ec] px-[0.75em] py-[0.35em] text-[1.5em]"
     type="text"
     autocomplete="off"
     spellcheck="false"
@@ -106,7 +106,7 @@
     <ul
       id="lista-busqueda"
       bind:this={lista}
-      class="mt-[0.5em] max-h-[45vh] overflow-y-auto rounded-[10px] border border-borde"
+      class="mt-[0.4em] max-h-[45vh] overflow-y-auto"
       role="listbox"
       aria-label="Resultados"
     >
@@ -118,26 +118,26 @@
           role="option"
           aria-selected={elegida}
           tabindex="-1"
-          class="flex min-h-[3.5em] cursor-pointer items-center justify-between gap-[1em] border-b border-borde px-[0.9em] py-[0.4em] last:border-b-0 {elegida
-            ? 'bg-seleccion font-semibold'
+          class="flex min-h-[3em] cursor-pointer items-center justify-between gap-[1em] rounded-[8px] px-[0.75em] py-[0.3em] {elegida
+            ? 'bg-aviso-fondo font-bold'
             : 'hover:bg-suave'}"
           onmousedown={retenerFoco}
           onclick={() => onElegir(i)}
           onkeydown={() => {}}
         >
           <div class="min-w-0">
-            <p class="truncate text-[1.125em]">
+            <p class="truncate text-[1.0625em]">
               {f.nombre}
               {#if f.marca}<span class="ml-1 text-[0.9em] font-normal text-tinta-3">· {f.marca}</span>{/if}
             </p>
-            <p class="text-[0.8125em] font-normal text-tinta-3">
+            <p class="text-[0.8em] font-normal text-tinta-2">
               {#if f.referencia}<span>Ref. {f.referencia}</span>{/if}
               {#if f.codigo}<span class="ml-2 font-mono">{f.codigo}</span>{/if}
               {#if f.plu !== null}<span class="ml-2">PLU {f.plu}</span>{/if}
               {#if f.codigoGenerico}<span class="ml-2">Código {f.codigoGenerico}</span>{/if}
             </p>
           </div>
-          <p class="shrink-0 text-[1.125em] font-bold">{precio(f)}</p>
+          <p class="shrink-0 text-[1.0625em] font-bold tabular-nums">{precio(f)}</p>
         </li>
       {/each}
     </ul>

@@ -7,6 +7,8 @@
     /** Enlace de navegación (Gestión). Sin href es un botón. */
     href?: string
     deshabilitado?: boolean
+    /** Opción destructiva (Cancelar ticket): fondo rojo suave, separada del resto. */
+    peligro?: boolean
     onElegir?: () => void
   }
   export interface GrupoMenuCaja {
@@ -78,6 +80,9 @@
   }
 
   // Diseño: cada opción es una baldosa de 4 em de alto; el menú es un panel ancho con grupos.
+  const claseItemLista =
+    'flex h-[3.5em] w-full items-center gap-[0.6em] rounded-[10px] px-[0.9em] text-left text-[1.0625em] font-semibold text-tinta hover:bg-suave aria-disabled:cursor-not-allowed aria-disabled:text-tinta-3'
+  const clasePeligro = 'mt-[0.35em] bg-error-fondo text-error-texto hover:brightness-95'
   const claseItem =
     'flex h-[4em] w-full flex-col items-start justify-center gap-[0.1em] rounded-[12px] border border-borde bg-suave px-[0.9em] text-left font-semibold text-tinta hover:bg-superficie-2 aria-disabled:cursor-not-allowed aria-disabled:text-tinta-3'
 </script>
@@ -114,15 +119,15 @@
       role={rolItem === 'menuitem' ? 'menu' : undefined}
       aria-label={rolItem === 'menuitem' ? etiqueta : undefined}
       class="{variante === 'barra'
-        ? 'absolute right-0 bottom-[calc(100%+0.5em)] z-30 flex max-h-[70vh] w-[28em] max-w-[calc(100vw-1.5em)]'
-        : 'fixed top-[3.75em] right-[0.75em] z-30 flex max-h-[85vh] w-[48em] max-w-[calc(100vw-1.5em)]'} flex-col gap-[1em] overflow-y-auto rounded-[16px] bg-superficie p-[1.25em] shadow-[0_1px_2px_rgba(27,29,31,0.12),0_12px_32px_rgba(27,29,31,0.25)]"
+        ? 'absolute right-0 bottom-[calc(100%+0.5em)] z-30 flex max-h-[70vh] w-[21em] max-w-[calc(100vw-1.5em)] flex-col overflow-y-auto rounded-[14px] p-[0.5em]'
+        : 'fixed top-[3.75em] right-[0.75em] z-30 flex max-h-[85vh] w-[48em] max-w-[calc(100vw-1.5em)] flex-col gap-[1em] overflow-y-auto rounded-[16px] p-[1.25em]'} bg-superficie shadow-[0_1px_2px_rgba(27,29,31,0.12),0_12px_32px_rgba(27,29,31,0.25)]"
     >
       {#each grupos as grupo (grupo.titulo)}
         <div>
           {#if grupo.titulo}
             <p class="mb-[0.5em] text-[0.8125em] font-bold uppercase tracking-[0.05em] text-tinta-2">{grupo.titulo}</p>
           {/if}
-          <div class="grid {variante === 'barra' ? 'grid-cols-2' : 'grid-cols-4'} gap-[0.5em]">
+          <div class="grid {variante === 'barra' ? 'grid-cols-1 gap-0' : 'grid-cols-4 gap-[0.5em]'}">
             {#each grupo.items as item (item.id)}
               {#if item.href}
                 <a
@@ -141,13 +146,13 @@
                   tabindex="-1"
                   data-testid="menu-item-{item.id}"
                   role={rolItem}
-                  class={claseItem}
+                  class={variante === 'barra' ? `${claseItemLista} ${item.peligro ? clasePeligro : ''}` : claseItem}
                   aria-disabled={item.deshabilitado ? 'true' : undefined}
                   disabled={item.deshabilitado}
                   onmousedown={sinFoco}
                   onclick={() => elegir(item)}
                 >
-                  <span>{item.texto}</span>
+                  <span class={variante === 'barra' ? 'flex-1' : ''}>{item.texto}</span>
                   {#if item.tecla}<kbd>{item.tecla}</kbd>{/if}
                 </button>
               {/if}

@@ -53,7 +53,7 @@
   })
 </script>
 
-<div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[14px] border border-borde bg-superficie shadow-[0_1px_2px_rgba(27,29,31,0.08)]">
+<div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[12px] border border-borde bg-superficie">
   {#if venta?.cliente}
     {@const cli = venta.cliente}
     <div class="shrink-0 border-b border-borde bg-suave px-[0.9em] py-[0.5em]" data-testid="cliente-ticket">
@@ -96,8 +96,8 @@
     </div>
   {/if}
 
-  <div class="flex shrink-0 items-center justify-between gap-[0.75em] border-b border-borde px-[0.9em] py-[0.5em]">
-    <p class="text-[0.9375em] font-semibold text-tinta-2" data-testid="ticket-cabecera">
+  <div class="flex shrink-0 items-center justify-between gap-[0.75em] border-b border-borde bg-suave px-[0.75em] py-[0.6em]">
+    <p class="text-[0.8em] font-bold uppercase tracking-[0.04em] text-tinta-2" data-testid="ticket-cabecera">
       {textoResumenArticulos(items)}
     </p>
     <span class="sr-only">Unidades: <span data-testid="contador-unidades">{venta?.unidades ?? 0}</span></span>
@@ -111,7 +111,7 @@
     {/if}
   </div>
 
-  <div class="grid shrink-0 grid-cols-[6.5em_minmax(0,1fr)_8em_2.75em] gap-x-[0.5em] border-b border-borde bg-suave px-[0.9em] py-[0.3em] text-[0.8125em] font-bold uppercase tracking-[0.04em] text-tinta-3" aria-hidden="true">
+  <div class="grid shrink-0 grid-cols-[6.5em_minmax(0,1fr)_8em_2.75em] gap-x-[0.75em] border-b border-borde bg-suave py-[0.45em] pr-[0.75em] pl-[0.5em] text-[0.8em] font-bold uppercase tracking-[0.04em] text-tinta-2" aria-hidden="true">
     <span>Cant.</span>
     <span>Artículo</span>
     <span class="text-right">Importe</span>
@@ -139,8 +139,8 @@
             role="option"
             aria-selected={seleccionado}
             tabindex="-1"
-            class="grid cursor-pointer grid-cols-[6.5em_minmax(0,1fr)_8em_2.75em] items-center gap-x-[0.5em] border-b border-borde px-[0.9em] py-[0.35em] last:border-b-0 {seleccionado
-              ? 'border-l-4 border-l-foco bg-seleccion'
+            class="grid cursor-pointer grid-cols-[6.5em_minmax(0,1fr)_8em_2.75em] min-h-[3.5em] items-center gap-x-[0.75em] border-b border-[#eceae4] py-[0.35em] pr-[0.75em] pl-[0.5em] last:border-b-0 {seleccionado
+              ? 'bg-seleccion shadow-[inset_4px_0_0_var(--color-foco)]'
               : ultimo
                 ? 'bg-destacado font-bold'
                 : 'hover:bg-suave'}"
@@ -148,7 +148,7 @@
             onclick={() => onSeleccionarItem(it.id)}
             onkeydown={() => {}}
           >
-            <span data-testid="item-cantidad" class="whitespace-nowrap font-semibold tabular-nums {pesable ? 'text-3xl' : 'text-[1.0625em]'}">
+            <span data-testid="item-cantidad" class="whitespace-nowrap font-bold text-tinta tabular-nums {pesable ? 'text-3xl' : 'text-[1.0625em]'}">
               {#if pesable}
                 {formatearKg(it.cantidadMilesimas)}
               {:else}
@@ -169,7 +169,7 @@
                   <span class="ml-1.5 rounded bg-exito-fondo px-1.5 py-0.5 text-xs font-semibold text-exito-texto">ENVASE</span>
                 {/if}
               </span>
-              <span class="block truncate text-[0.8125em] font-normal text-tinta-3">
+              <span class="block truncate text-[0.8em] font-normal text-tinta-2">
                 {#if pesable}
                   {formatearPantalla(it.precioUnitarioCentavos)}/kg
                 {:else}
@@ -206,24 +206,27 @@
     type="button"
     data-testid="boton-cobrar"
     tabindex="-1"
-    class="flex min-h-[4.75em] w-full shrink-0 items-center justify-between gap-[1em] bg-cobrar px-[1.1em] py-[0.5em] text-left text-white hover:bg-cobrar-oscuro disabled:cursor-not-allowed disabled:bg-tinta-3 disabled:opacity-80"
+    class="flex min-h-[4.75em] w-full shrink-0 items-center justify-between gap-[1em] bg-cobrar px-[1.25em] py-[0.5em] text-left text-white hover:bg-cobrar-oscuro disabled:cursor-not-allowed disabled:bg-superficie-2 disabled:text-tinta-3"
     disabled={!puedeAbrirCobro(venta) || enviando}
     onmousedown={sinFoco}
     onclick={onCobrar}
   >
     <span class="flex flex-col">
-      <span class="text-[1.25em] font-bold">Cobrar <kbd>{teclaCobrar}</kbd></span>
+      <span class="text-[1.125em] font-semibold">Cobrar <kbd class="bg-cobrar-oscuro! text-white! border-[#084b37]!">{teclaCobrar}</kbd></span>
       {#if hayParcial}
         <span class="text-[0.9375em] font-semibold">Falta cobrar</span>
       {/if}
     </span>
+    <span class="flex items-center gap-[0.5em]">
     <span class="flex flex-col items-end">
       {#if hayParcial}
-        <span class="text-[2.75em] font-bold leading-none tabular-nums" data-testid="ticket-restante">{formatearPantalla(venta?.restanteCentavos ?? 0)}</span>
+        <span class="text-[2.75em] font-extrabold leading-none tracking-[-0.02em] tabular-nums" data-testid="ticket-restante">{formatearPantalla(venta?.restanteCentavos ?? 0)}</span>
         <span class="text-[0.9375em] font-semibold opacity-90">Total <span data-testid="ticket-total">{formatearPantalla(venta?.totalFinalCentavos ?? 0)}</span></span>
       {:else}
-        <span class="text-[2.75em] font-bold leading-none tabular-nums" data-testid="ticket-total">{formatearPantalla(venta?.totalFinalCentavos ?? 0)}</span>
+        <span class="text-[2.75em] font-extrabold leading-none tracking-[-0.02em] tabular-nums" data-testid="ticket-total">{formatearPantalla(venta?.totalFinalCentavos ?? 0)}</span>
       {/if}
+    </span>
+    <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
     </span>
   </button>
 </div>

@@ -67,14 +67,14 @@
         { id: 'sena', texto: 'Seña', deshabilitado: enviando, onElegir: () => onSenaEnvase('agregar_sena') },
         { id: 'envase', texto: 'Envase', deshabilitado: enviando, onElegir: () => onSenaEnvase('agregar_envase') },
         { id: 'devolver-sena-envase', texto: 'Devolver seña/envase', deshabilitado: enviando, onElegir: () => onSenaEnvase('devolver') },
-        { id: 'cancelar-ticket', texto: 'Cancelar ticket', tecla: 'F11', deshabilitado: enviando, onElegir: onCancelarTicket },
+        { id: 'cancelar-ticket', texto: 'Cancelar ticket', tecla: 'F11', peligro: true, deshabilitado: enviando, onElegir: onCancelarTicket },
       ],
     },
   ])
 
   const sinFoco = (ev: Event): void => ev.preventDefault()
   const clase =
-    'flex min-h-[3.75em] w-full min-w-0 flex-1 items-center justify-center gap-[0.5em] rounded-[12px] border px-[0.75em] text-[1.0625em] font-semibold disabled:cursor-not-allowed disabled:opacity-50'
+    'flex min-h-[3.75em] w-full min-w-0 flex-1 items-center justify-center gap-[0.5em] rounded-[12px] border px-[0.75em] text-[0.9375em] font-semibold disabled:cursor-not-allowed disabled:opacity-50'
   const claseNeutra = 'border-borde bg-superficie text-tinta hover:bg-superficie-2'
   const facturaActiva = $derived(venta?.facturarManual === true)
 </script>
@@ -126,7 +126,7 @@
       <span
         data-testid="indicador-espera"
         title="Ver tickets en espera ({teclaVerEspera})"
-        class="inline-flex min-w-[1.75em] items-center justify-center rounded-full border border-aviso-borde bg-aviso-fondo px-[0.5em] py-[0.1em] text-[0.9em] font-bold text-aviso-texto"
+        class="inline-flex min-w-[1.4em] items-center justify-center rounded-full bg-tinta px-[0.3em] text-[0.85em] font-bold text-white tabular-nums"
         onmousedown={sinFoco}
         onclick={(ev) => {
           ev.stopPropagation()

@@ -133,3 +133,22 @@ Desvíos y decisiones (para revisar):
 11. `caracterizacion-modales.spec.ts` recorre `modalesCaja.json`: la fila nueva exigió un abridor (`ABRIR.cobrosRecibidos`: simula el listado con una cuenta «Ver cobros» y toca el botón); la fila del JSON lleva `dialogo: titulo-ventana-cobros` y `alLeer: 2`.
 
 Verificación: `vitest` 3063 en verde (barrido de 2^21 banderas incluido), eslint y svelte-check sin avisos; `make test-e2e` con caja-diseno-ticket, caja-diseno, `caja-*`, `caracterizacion-*`, ajustes-devoluciones, `cobro-*`, `cobros-recibidos*`, productos-etiquetas, informe-ventas y facturacion: 277 casos (268 en verde a la primera, 1 salteado de siempre; los 3 rojos eran selectores viejos de `ajustes-devoluciones`, `caracterizacion-modales` y `cobros-recibidos`, corregidos y vueltos a correr en verde). Pendiente para el verificador (F5): suite completa, capturas contra el lienzo (la tarjeta del ticket, la barra y la ventana no se compararon a ojo) y la ayuda `H`/`CHANGELOG` de la tanda final.
+
+## Ajuste de estilo contra el lienzo de Claude Design (Caja1920.dc.html)
+
+Corregido (solo clases y marcado visual; mismos `data-testid`, textos, foco y comportamiento):
+
+- Ticket: tarjeta con radio 12 y sin sombra; cabecera «N artículos» y encabezado de columnas en mayúsculas 0,8 em tinta-2; filas de 3,5 em con borde `#eceae4` y separación 0,75 em; fila seleccionada con barra interna `inset 4px` (ya no desplaza el contenido); detalle 0,8 em tinta-2; cantidad en negrita; pesables siguen en `text-3xl`.
+- Total/Cobrar: etiqueta 1,125 em semibold, importe 2,75 em extrabold con flecha, tecla en verde oscuro; deshabilitado gris `superficie-2` con texto `tinta-3`.
+- Barra de acciones: texto 0,9375 em; contador de «En espera» como píldora oscura.
+- Menú «Más»: panel de 21 em con lista vertical de filas de 3,5 em, radio 14; «Cancelar ticket» en rojo suave y separado (`peligro` en `ItemMenuCaja`).
+- Panel lateral: radio 12, sin sombra; pestañas de 3,15 em (0,875 em) blancas con borde y activa oscura; sin línea divisoria; baldosas de 4,5 em, radio 10, código sin fondo y sin recorte, notas 0,8 em.
+- Búsqueda flotante: borde fino, radio 12, filas de 3 em con radio 8, fila elegida en `aviso-fondo` y negrita, campo con borde naranja.
+- Campo Código: caja de 2,5 px con anillo (azul en Escaneo, naranja en Búsqueda), etiqueta «CÓDIGO» visible dentro, sin tarjeta alrededor; el multiplicador sigue dentro del campo.
+
+Dejado como está (cambiaría comportamiento o textos que leen las specs):
+- La marca «Último» y el botón de quitar en todas las filas (el diseño lo muestra solo en la seleccionada, con la tecla Supr).
+- Cabecera y encabezado de columnas en dos franjas (el diseño las une); la cantidad sigue como «x2» en una columna de 6,5 em.
+- «Descuento» sin la nota «pide PIN»; el menú «Más» conserva Seña, Envase y Devolver, que el lienzo no muestra.
+- Ventana de cobros recibidos: no se leyó la variante del lienzo; sin cambios de estilo.
+- CSP: no usar `style=""` (bloquea inline); se usan clases con `!`.

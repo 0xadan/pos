@@ -787,11 +787,13 @@
     <div class="mt-[0.5em] grid min-h-0 flex-1 grid-cols-1 gap-[0.75em] md:grid-cols-[minmax(0,1fr)_24rem] min-[1600px]:grid-cols-[minmax(0,1fr)_32rem]">
       <div class="flex min-h-0 min-w-0 flex-col">
         <!-- La búsqueda flota bajo este contenedor: `relative`. -->
-        <div class="relative shrink-0 rounded-[14px] border border-borde bg-superficie p-[0.6em] shadow-[0_1px_2px_rgba(27,29,31,0.08)]">
+        <div class="relative shrink-0">
           <label class="sr-only" for="campo-codigo">Código</label>
-          <div class="flex items-center gap-[0.5em]">
-            <div class="relative min-w-0 flex-1">
-              {#if ticket.estado.multiplicador > 1}
+          <div class="flex items-stretch gap-[0.5em]">
+            <div class="relative flex min-w-0 flex-1 items-center gap-[0.75em] rounded-[12px] border-[2.5px] px-[1em] {busquedaAbierta ? 'border-aviso bg-[#fff8ec] shadow-[0_0_0_4px_#f5d9a8]' : 'border-foco bg-superficie shadow-[0_0_0_4px_#c9d8f2]'}">
+              <span class="text-[0.8em] font-bold uppercase tracking-[0.05em] text-tinta-2" aria-hidden="true">Código</span>
+              <div class="relative min-w-0 flex-1">
+{#if ticket.estado.multiplicador > 1}
                 <span
                   class="absolute top-1/2 left-[0.5em] z-10 -translate-y-1/2 rounded-[8px] bg-tinta px-[0.6em] py-[0.15em] text-[1.25em] font-bold text-white"
                   data-testid="multiplicador-activo"
@@ -805,19 +807,20 @@
                 value={entrada.entradaCodigo}
                 onkeydown={entrada.alTeclearCodigo}
                 oninput={entrada.alEditarCodigo}
-                class="h-[2.75em] w-full rounded-[10px] border-2 border-borde-fuerte bg-superficie text-[1.5em] font-semibold tracking-wide focus:border-foco focus:outline-none {ticket.estado.multiplicador > 1
-                  ? 'pr-[0.5em] pl-[2.6em]'
-                  : 'px-[0.5em]'}"
+                class="h-[2.4em] w-full min-w-0 border-0 bg-transparent text-[1.5em] font-semibold tracking-wide outline-none focus:outline-none {ticket.estado.multiplicador > 1
+                  ? 'pl-[2.6em]'
+                  : ''}"
                 type="text"
                 inputmode="decimal"
                 autocomplete="off"
                 spellcheck="false"
                 placeholder="Escaneá o ingresá un código (ej: 3*779..., 02 o 101)"
               />
+</div>
             </div>
             <button
               type="button"
-              class="flex min-h-[4em] shrink-0 items-center gap-[0.5em] rounded-[10px] border border-borde bg-superficie px-[1em] font-semibold text-tinta hover:bg-superficie-2 disabled:cursor-not-allowed disabled:opacity-40"
+              class="flex min-h-[4em] shrink-0 items-center gap-[0.5em] rounded-[12px] border border-borde bg-superficie px-[1em] font-semibold text-tinta hover:bg-superficie-2 disabled:cursor-not-allowed disabled:opacity-40"
               data-testid="boton-buscar-nombre"
               tabindex="-1"
               disabled={modales.abierto || ops.operandoEspera || busquedaAbierta}
