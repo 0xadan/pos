@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — implementación (tanda 3) |
-| Próximo paso | Tanda 3: ModalCobro (tramosCobro.ts, fiscalCobro.ts, componentes de paso); revisores dinero y fiscal sobre el diff |
+| Fase actual | F3 — implementación (tanda 4a) |
+| Próximo paso | Tanda 4a: módulos puros de CajaPC (modalesCaja, lecturaCaja, despachoCaja) |
 | Plan aprobado | sí (Dueño, 2026-12-12; stores solo con fábrica, sin singleton) |
 | Commit base | 1c8e6bcd31291a96c69155d7bb30e724bd05935f |
 | Etapa | Rediseño (entre PC-3 y PC-4; ver docs/ideas.md H9/H11) |
@@ -28,3 +28,4 @@
 | 2026-12-12 | Claude Code | F3 | Tanda 0 commiteada |
 | 2026-12-12 | Claude Code | F3 | Tanda 1 verde (test, lint, e2e 325) y commiteada |
 | 2026-12-12 | Claude Code | F3 | Tanda 2 verde (test, lint, e2e 325, capturas 112 OK) y commiteada |
+| 2026-12-12 | Claude Code | F3 | Tanda 3 verde y commiteada (script ModalCobro 575; latencia y JS dentro del tope) |
