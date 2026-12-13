@@ -15,7 +15,7 @@
 //   Emparejar.svelte: campo con etiqueta "PIN" (type=password, inputmode=numeric)
 //                     y botón "Emparejar"; el error muestra el mensaje del backend.
 //   CajaPC.svelte:    título (heading) "Caja" (T-PC1-09).
-//   IndicadorConexion: "Conectado" / "Sin conexión con el sistema. Reintentando…".
+//   IndicadorConexion: sin texto cuando anda bien (T-DIS-02); "Sin conexión con el sistema" cuando falla.
 //
 // Desde T-PC1-11 (RN-15, plan "Plan de pruebas", convención Playwright): la
 // caja distingue el lector por velocidad (ráfaga a menos de
@@ -34,8 +34,21 @@ export const PUERTO_E2E = Number(process.env.POS_E2E_PUERTO ?? 7171)
 export const ORIGEN = `http://127.0.0.1:${PUERTO_E2E}`
 export const ORIGEN_WS = `ws://127.0.0.1:${PUERTO_E2E}`
 
-export const TXT_CONECTADO = 'Conectado'
-export const TXT_SIN_CONEXION = 'Sin conexión con el sistema. Reintentando…'
+export const TXT_SIN_CONEXION = 'Sin conexión con el sistema'
+
+/**
+ * Espera la conexión en vivo: el indicador no dice nada cuando anda bien (T-DIS-02, decisión 4), así
+ * que se espera que no diga «Conectando…», «Sin conexión…» ni «Pantalla sin emparejar».
+ */
+export async function esperarConectada(page: Page): Promise<void> {
+  await expect(page.getByRole('status').filter({ hasText: /Conectando|Sin conexión con el sistema|sin emparejar/ })).toHaveCount(0)
+}
+
+/** Abre un enlace del menú «Gestión» de la cabecera de la caja (T-DIS-02, tanda 1). */
+export async function irAGestion(page: Page, nombre: string): Promise<void> {
+  await page.getByRole('button', { name: 'Gestión' }).click()
+  await page.getByTestId('menu-gestion').getByRole('link', { name: nombre, exact: true }).click()
+}
 
 /** Título de la vista de caja (con o sin turno abierto). T-PC1-09. */
 export function tituloCaja(page: Page): Locator {
@@ -53,7 +66,7 @@ export async function abrirEmparejada(page: Page): Promise<void> {
   await expect(page.getByRole('button', { name: 'Emparejar' })).toBeVisible()
   await emparejar(page)
   await expect(tituloCaja(page)).toBeVisible()
-  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await esperarConectada(page)
 }
 
 /** Milisegundos entre teclas del lector simulado (muy por debajo de 50 ms). */
@@ -136,7 +149,7 @@ export async function asegurarTurnoAbierto(page: Page): Promise<void> {
     expect(ap.status()).toBe(201)
     await page.reload()
     await expect(tituloCaja(page)).toBeVisible()
-    await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+    await esperarConectada(page)
   }
   await expect(page.getByTestId('resumen-turno')).toBeVisible()
 }

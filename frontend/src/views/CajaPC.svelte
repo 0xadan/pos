@@ -7,14 +7,15 @@
   // T-PC1-18 R, Alt+I, Y, F2, X, Z y F6: movimientos y cierres de caja).
   // T-DIS-01: el estado y las operaciones viven en stores/ (cobroCaja, entradaCaja, modalesCaja,
   // operacionesCaja); acá quedan las instancias, los $effect, el foco, los oyentes y las refs.
-  import { onMount } from 'svelte'
+  import { onDestroy, onMount } from 'svelte'
   import AvisoImpresora from '../components/AvisoImpresora.svelte'
   import AvisoTope from '../components/AvisoTope.svelte'
   import { crearClienteTope, type ResumenTope } from '../lib/topeApi'
   import AvisoLector from '../components/AvisoLector.svelte'
   import CajaAccionesTicket from '../components/caja/CajaAccionesTicket.svelte'
   import CajaCabecera from '../components/caja/CajaCabecera.svelte'
-  import CajaResumenTurno from '../components/caja/CajaResumenTurno.svelte'
+  import type { GrupoMenuCaja } from '../components/caja/MenuCaja.svelte'
+  import PanelTeclas from '../components/caja/PanelTeclas.svelte'
   import CajaSinTurno from '../components/caja/CajaSinTurno.svelte'
   import CajaTicket from '../components/caja/CajaTicket.svelte'
   import ModalAbrirCajon from '../components/ModalAbrirCajon.svelte'
@@ -66,6 +67,7 @@
   import { api, sesion } from '../stores/sesion.svelte'
   import { ticket } from '../stores/ticket.svelte'
   import { teclado } from '../stores/teclado.svelte'
+  import { teclasVisibles } from '../stores/teclasVisibles.svelte'
   import { turno } from '../stores/turno.svelte'
   import { ACCIONES_IMPLEMENTADAS } from '../teclado/acciones'
   import { accionCaja } from '../teclado/caja'
@@ -340,6 +342,13 @@
   // y espera, para conservar el orden de creación.
   cobro.crearEfectos()
 
+  // T-DIS-02: con un modal abierto las teclas visibles se apagan (y Alt no las muestra). Efecto nuevo,
+  // al final de los existentes: no cambia el orden de los demás.
+  $effect(() => {
+    teclasVisibles.modalAbierto(modales.abierto)
+  })
+  onDestroy(() => teclasVisibles.alPerderFoco())
+
   function enfocarCampo(): void {
     if (turno.estado.carga !== 'abierto' || modales.abierto) return
     if (busquedaAbierta) panelBusqueda?.enfocar()
@@ -518,6 +527,83 @@
     },
   })
 
+  // Menús de la cabecera (T-DIS-02). Hacen lo mismo que el atajo: las funciones validan igual.
+  const conTurno = $derived(turno.estado.carga === 'abierto')
+  const conOSinTurno = $derived(turno.estado.carga === 'abierto' || turno.estado.carga === 'sin_turno')
+  const gruposCaja = $derived<GrupoMenuCaja[]>([
+    {
+      titulo: 'Dinero de la caja',
+      items: [
+        { id: 'retiro', texto: 'Retiro', tecla: teclaMapa('retiro', 'R'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('retiro') },
+        { id: 'ingreso', texto: 'Ingreso de valores', tecla: teclaMapa('ingreso_valores', 'Alt+I'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('ingreso') },
+        { id: 'pago-proveedor', texto: 'Pago a proveedor', tecla: teclaMapa('pago_proveedores', 'Y'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('pago_proveedor') },
+        { id: 'abrir-cajon', texto: 'Abrir cajón', tecla: teclaMapa('abrir_cajon', 'G'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalCajon() },
+      ],
+    },
+    {
+      titulo: 'Ventas',
+      items: [
+        { id: 'consultar-ventas', texto: 'Consultar ventas', tecla: teclaConsultarVentas, deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalConsultarVentas() },
+        ...(fiadoHabilitado
+          ? [{ id: 'cobro-cuenta', texto: 'Cobro de cuenta', tecla: teclaCobroCC, deshabilitado: !conTurno, onElegir: () => void ops.abrirModalCobroCC() }]
+          : []),
+        { id: 'reimprimir-ultimo', texto: 'Reimprimir último ticket', tecla: teclaMapa('reimprimir_ultimo', 'P'), deshabilitado: !conOSinTurno, onElegir: () => void impresora.reimprimirUltimo() },
+        { id: 'informe-ventas', texto: 'Informe de ventas', tecla: teclaMapa('reportes', 'Alt+Z'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalInforme() },
+      ],
+    },
+    {
+      titulo: 'Turno',
+      items: [
+        { id: 'declaracion', texto: 'Declaración de caja', tecla: teclaMapa('declaracion_caja', 'F2'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('declaracion') },
+        { id: 'cierre-x', texto: 'Cierre X', tecla: teclaMapa('cierre_x', 'X'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('cierre_x') },
+        {
+          id: 'cierre-z',
+          texto: 'Cierre Z',
+          tecla: teclaMapa('cierre_z', 'Z'),
+          deshabilitado: !conTurno,
+          onElegir: () => ((ticket.estado.venta?.items.length ?? 0) > 0 ? ops.avisarTicketEnCurso() : modales.abrirModalCaja('cierre_z')),
+        },
+        { id: 'reimprimir-cierres', texto: 'Reimprimir cierres', tecla: teclaMapa('reimprimir_cierres', 'F6'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalCaja('reimprimir_cierre') },
+      ],
+    },
+    {
+      titulo: 'Otros',
+      items: [
+        { id: 'etiquetas', texto: 'Etiquetas', tecla: teclaMapa('etiquetas', 'Alt+E'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalEtiquetas() },
+        { id: 'consultor', texto: 'Consultor de precios', tecla: teclaMapa('consultar_precio', 'V'), onElegir: () => ops.abrirConsultor() },
+        { id: 'ayuda', texto: 'Ayuda de teclas', tecla: teclaMapa('ayuda', 'H'), onElegir: () => (modales.ayudaAbierta = true) },
+      ],
+    },
+  ])
+  const gruposGestion: GrupoMenuCaja[] = [
+    {
+      titulo: 'Gestión',
+      items: [
+        { id: 'clientes', texto: 'Clientes', href: '#/clientes' },
+        { id: 'productos', texto: 'Productos', href: '#/productos' },
+        { id: 'compras', texto: 'Compras', href: '#/compras' },
+        { id: 'configuracion', texto: 'Configuración', href: '#/configuracion' },
+      ],
+    },
+  ]
+  // Atajos que no tienen botón (panel de teclas visibles).
+  const filasTeclas = $derived([
+    { tecla: teclaMapa('buscar_articulo', 'A'), accion: 'Buscar artículo' },
+    { tecla: teclaMapa('buscar_nombre', 'M'), accion: 'Buscar por nombre' },
+    { tecla: teclaMapa('buscar_referencia', 'B'), accion: 'Buscar por referencia' },
+    { tecla: `${teclaMapa('linea_anterior', '↑')} ${teclaMapa('linea_siguiente', '↓')}`, accion: 'Elegir línea' },
+    { tecla: teclaMapa('borrar_item', 'Supr'), accion: 'Borrar una unidad' },
+    { tecla: 'N*', accion: 'Multiplicar' },
+    { tecla: teclaMapa('recargo', 'E'), accion: 'Recargo' },
+    { tecla: teclaMapa('descuento', 'D'), accion: 'Descuento' },
+    { tecla: teclaMapa('alternar_factura', 'C'), accion: 'Factura' },
+    { tecla: teclaMapa('enviar_espera', 'F3'), accion: 'Dejar en espera' },
+    { tecla: teclaMapa('cancelar_ticket', 'F11'), accion: 'Cancelar ticket' },
+    { tecla: teclaMapa('cobrar', 'Espacio'), accion: 'Cobrar' },
+    { tecla: 'Alt+1…5', accion: 'Pestañas del panel' },
+    { tecla: 'Esc', accion: 'Limpiar' },
+  ])
+
   function alTeclear(ev: KeyboardEvent): void {
     const accion = accionCaja(ev, {
       turno: turno.estado.carga,
@@ -557,7 +643,14 @@
 
 </script>
 
-<svelte:window onkeydown={alTeclear} />
+<svelte:window
+  onkeydown={alTeclear}
+  onkeydowncapture={(ev) => teclasVisibles.alPresionar(ev)}
+  onkeyup={(ev) => teclasVisibles.alSoltar(ev)}
+  onblur={() => teclasVisibles.alPerderFoco()}
+/>
+
+<div class="caja aro-foco flex h-screen flex-col bg-fondo font-caja text-tinta {teclasVisibles.estado.visible ? 'con-teclas' : 'sin-teclas'}">
 
 <CajaCabecera
   nombre={sesion.dispositivo?.nombre ?? ''}
@@ -565,12 +658,20 @@
   cantidadEspera={turno.estado.carga === 'abierto' ? espera.estado.cantidad : 0}
   {teclaEspera}
   conexion={conexion.estado}
+  turno={turno.estado.carga === 'abierto' ? turno.estado.turno : null}
+  teclasFijas={teclasVisibles.estado.fijo}
+  {gruposCaja}
+  {gruposGestion}
   onAbrirEspera={ops.abrirEspera}
+  onAlternarTeclas={() => teclasVisibles.alternar()}
+  onMenuCerrado={enfocarCampo}
 />
 
-<section class="mx-auto mt-6 px-4 pb-10 {turno.estado.carga === 'abierto' ? 'max-w-7xl' : 'max-w-4xl'}">
-  <h1 class="text-center text-3xl font-bold">Caja</h1>
+{#if teclasVisibles.estado.visible}
+  <PanelTeclas filas={filasTeclas} />
+{/if}
 
+<section class="mx-auto min-h-0 w-full flex-1 overflow-y-auto px-4 pt-4 pb-10 {turno.estado.carga === 'abierto' ? '' : 'max-w-4xl'}">
   {#if teclado.estado.carga === 'error'}
     <div class="mt-4 flex items-center justify-between gap-3 rounded-lg bg-red-50 px-4 py-3 text-red-800" role="alert">
       <span class="text-lg font-medium">{teclado.estado.error}</span>
@@ -630,11 +731,8 @@
   </div>
 
   {#if turno.estado.carga === 'abierto' && turno.estado.turno}
-    {@const t = turno.estado.turno}
     {@const venta = ticket.estado.venta}
     {@const items = venta?.items ?? []}
-
-    <CajaResumenTurno turno={t} />
 
     {#if modales.ultimaVentaAviso}
       <div
@@ -829,6 +927,7 @@
     <a class="underline" href="#/prueba-teclas" tabindex="-1">Prueba de teclas</a>
   </nav>
 </section>
+</div>
 
 {#if modales.fondoAbierto}
   <ModalFondoFijo

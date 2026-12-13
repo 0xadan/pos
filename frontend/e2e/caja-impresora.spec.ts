@@ -24,7 +24,6 @@ import {
   EAN_COCA,
   MS_HUMANO,
   ORIGEN, ORIGEN_WS,
-  TXT_CONECTADO,
   abrirEmparejada,
   asegurarCocaCola,
   asegurarProducto,
@@ -35,6 +34,7 @@ import {
   limpiarTicketSiExiste,
   teclearHumano,
   tonosError,
+  esperarConectada,
 } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
@@ -69,7 +69,7 @@ async function prepararCaja(page: Page): Promise<void> {
   await limpiarTicketSiExiste(page)
   await page.reload()
   await expect(page.getByTestId('resumen-turno')).toBeVisible()
-  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await esperarConectada(page)
   await expect(page.getByLabel('Código')).toBeFocused()
 }
 

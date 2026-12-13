@@ -10,7 +10,6 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
   MS_HUMANO,
   ORIGEN,
-  TXT_CONECTADO,
   abrirEmparejada,
   asegurarProducto,
   asegurarTurnoAbierto,
@@ -18,6 +17,7 @@ import {
   escanearConLector,
   limpiarTicketSiExiste,
   tonosError,
+  esperarConectada,
 } from './ayudas'
 
 const EAN = '7798001022026'
@@ -70,7 +70,7 @@ test('informe: CP-42 HU-19 cuatro vistas, CSV igual a la pantalla y seña fuera 
   await asegurarProducto(page, { nombre: 'Arroz T22', precioCentavos: 230_000, codigos: [{ codigo: EAN }] })
   await page.reload()
   await expect(page.getByTestId('resumen-turno')).toBeVisible()
-  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await esperarConectada(page)
   const antes = await netoAPI(page)
 
   // Venta: Arroz $2.300 + seña $1.500 en efectivo.

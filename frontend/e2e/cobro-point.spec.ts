@@ -22,7 +22,6 @@ import {
   MS_HUMANO,
   ORIGEN,
   PIN_E2E,
-  TXT_CONECTADO,
   abrirEmparejada,
   asegurarProducto,
   asegurarTurnoAbierto,
@@ -31,6 +30,7 @@ import {
   leerImpresoraFalsa,
   limpiarTicketSiExiste,
   tonosError,
+  esperarConectada,
 } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
@@ -92,7 +92,7 @@ async function preparar(page: Page, token: string): Promise<number> {
   await asegurarProducto(page, { nombre: 'Aceite Bidón Point', precioCentavos: 1_000_000, codigos: [{ codigo: EAN }] })
   await page.reload()
   await expect(page.getByTestId('resumen-turno')).toBeVisible()
-  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await esperarConectada(page)
   return id
 }
 

@@ -49,7 +49,6 @@ import {
   MS_HUMANO,
   ORIGEN, ORIGEN_WS,
   PIN_E2E,
-  TXT_CONECTADO,
   abrirEmparejada,
   asegurarCocaCola,
   asegurarProducto,
@@ -60,6 +59,7 @@ import {
   limpiarTicketSiExiste,
   teclearHumano,
   tonosError,
+  esperarConectada,
 } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
@@ -119,7 +119,7 @@ async function prepararCajaCobro(page: Page): Promise<void> {
   await limpiarEstadoCaja(page)
   await page.reload()
   await expect(page.getByTestId('resumen-turno')).toBeVisible()
-  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await esperarConectada(page)
   await expect(page.getByLabel('Código')).toBeFocused()
 }
 
@@ -254,7 +254,7 @@ test('cobro: CP-04 @PC-1 HU-04 efectivo $4.950 offline sin imprimir y modos RF-4
     )
     await page.reload()
     await expect(page.getByTestId('resumen-turno')).toBeVisible()
-    await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+    await esperarConectada(page)
     await expect(page.getByLabel('Código')).toBeFocused()
     await escanearConLector(page, EAN_COCA)
     await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
@@ -488,7 +488,7 @@ test('cobro: CP-29 @PC-1 HU-07 fiado, Alt+W con RN-22, mixto 1+5 / 5+1 y bloqueo
   )
   await page.reload()
   await expect(page.getByTestId('resumen-turno')).toBeVisible()
-  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await esperarConectada(page)
   await expect(page.getByLabel('Código')).toBeFocused()
   await escanearConLector(page, ean3000)
   await expect(page.getByTestId('ticket-total')).toHaveText('$3.000')
@@ -829,7 +829,7 @@ test('cobroManualYMixto_HU16_CP39: transferencia, mixto efectivo+QR, arqueo por 
 
     await page.reload()
     await expect(page.getByTestId('resumen-turno')).toBeVisible()
-    await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+    await esperarConectada(page)
     const posts = capturarPosts(page)
 
     // 1) HU-16 "Transferencia confirmada a mano": $13.000, Espacio -> 2 -> cuenta B -> confirma sin abrir cajón.
@@ -949,7 +949,7 @@ test('tarjetaConciliadaEnZ_YDevolucion: tarjeta manual con recargo AJUSTE, P lib
 
     await page.reload()
     await expect(page.getByTestId('resumen-turno')).toBeVisible()
-    await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+    await esperarConectada(page)
 
     await escanearConLector(page, ean10000)
     await expect(page.getByTestId('ticket-total')).toHaveText('$10.000')

@@ -21,7 +21,6 @@ import {
   MS_HUMANO,
   ORIGEN, ORIGEN_WS,
   PIN_E2E,
-  TXT_CONECTADO,
   abrirEmparejada,
   asegurarProducto,
   asegurarTurnoAbierto,
@@ -29,6 +28,8 @@ import {
   escanearConLector,
   limpiarTicketSiExiste,
   tonosError,
+  esperarConectada,
+  irAGestion,
 } from './ayudas'
 
 const CUIT = '20123456786'
@@ -81,7 +82,7 @@ async function confirmarPin(page: Page, pin = PIN_E2E): Promise<void> {
 }
 
 async function irAConfiguracion(page: Page) {
-  await page.getByRole('link', { name: 'Configuración' }).click()
+  await irAGestion(page, 'Configuración')
   return page.getByRole('region', { name: 'Cuentas de cobro', exact: true })
 }
 
@@ -230,7 +231,7 @@ test('mercado pago: transferencia y QR a mano con la cuenta conectada', async ({
     await asegurarProducto(page, { nombre: 'Aceite Bidón MP', precioCentavos: 1_300_000, codigos: [{ codigo: ean }] })
     await page.reload()
     await expect(page.getByTestId('resumen-turno')).toBeVisible()
-    await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+    await esperarConectada(page)
 
     for (const [tecla, medio, panel] of [
       ['2', 'TRANSFERENCIA', 'cobro-transferencia'],

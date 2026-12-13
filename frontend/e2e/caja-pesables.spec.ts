@@ -23,7 +23,6 @@ import { expect, test, type Page } from '@playwright/test'
 import {
   EAN_COCA,
   ORIGEN, ORIGEN_WS,
-  TXT_CONECTADO,
   abrirEmparejada,
   asegurarCocaCola,
   asegurarTurnoAbierto,
@@ -32,6 +31,7 @@ import {
   limpiarTicketSiExiste,
   teclearHumano,
   tonosError,
+  esperarConectada,
 } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
@@ -307,7 +307,7 @@ test('pesables: HU-02 completo (gramos, importe, CP-40 con reload, borde 0 g, RF
 
   // Persistencia tras recargar la página (RF-05): CP-40 sigue siendo 0,083 kg por $1.000 exacto.
   await page.reload()
-  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await esperarConectada(page)
   const filaRecargada = page.getByTestId('ticket-item').nth(2)
   await expect(filaRecargada).toContainText('0,083 kg')
   await expect(filaRecargada).toContainText('$1.000')

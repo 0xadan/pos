@@ -75,7 +75,6 @@ import {
   MS_HUMANO,
   ORIGEN, ORIGEN_WS,
   PIN_E2E,
-  TXT_CONECTADO,
   abrirEmparejada,
   asegurarCocaCola,
   asegurarProducto,
@@ -85,6 +84,7 @@ import {
   leerImpresoraFalsa,
   limpiarTicketSiExiste,
   tonosError,
+  esperarConectada,
 } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
@@ -233,7 +233,7 @@ async function turnoNuevo(page: Page, fondoCentavos: number): Promise<number> {
   await limpiarEstadoCaja(page)
   await page.reload()
   await expect(page.getByTestId('resumen-turno')).toBeVisible()
-  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await esperarConectada(page)
   await expect(page.getByLabel('Código')).toBeFocused()
   const id = await turnoAbiertoId(page)
   if (id === null) throw new Error('no quedó un turno abierto')
@@ -711,7 +711,7 @@ test('cierre: F6 reimprime el último Z sin turno abierto', async ({ page }) => 
   await cerrarTurnoPorAPI(page)
   await page.reload()
   await expect(page.getByText('Sin turno abierto')).toBeVisible()
-  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await esperarConectada(page)
   const l = await page.request.get('/api/caja/cierres?limite=10')
   expect(l.status()).toBe(200)
   const cierres = (await l.json()) as Array<{ turno_id: number }>

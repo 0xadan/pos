@@ -6,12 +6,12 @@ import { expect, test, type Page } from '@playwright/test'
 import {
   ORIGEN,
   PIN_E2E,
-  TXT_CONECTADO,
   abrirEmparejada,
   asegurarProducto,
   asegurarTurnoAbierto,
   escanearConLector,
   limpiarTicketSiExiste,
+  esperarConectada,
 } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
@@ -67,7 +67,7 @@ test('serieQR_CP05_CP21: cinco cobros QR seguidos confirman solos, uno por venta
   const id = await crearCuentaConCaja(page)
   await asegurarProducto(page, { nombre: 'Yerba Serie QR', precioCentavos: 500_000, codigos: [{ codigo: EAN }] })
   await page.reload()
-  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await esperarConectada(page)
   try {
     const antes = await page.request.get('/api/ventas?limite=1')
     const previa = ((await antes.json()) as { ventas: Array<{ id: number }> }).ventas[0]?.id ?? 0

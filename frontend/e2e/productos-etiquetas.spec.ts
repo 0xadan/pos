@@ -35,7 +35,6 @@ import {
   EAN_COCA,
   MS_HUMANO,
   ORIGEN,
-  TXT_CONECTADO,
   abrirEmparejada,
   asegurarCocaCola,
   asegurarProducto,
@@ -46,6 +45,7 @@ import {
   teclearHumano,
   tituloCaja,
   type ProductoE2E,
+  esperarConectada,
 } from './ayudas'
 
 // Orden de archivo con un solo worker (playwright.config.ts). Sin 'serial': una
@@ -115,7 +115,7 @@ async function cajaLista(page: Page): Promise<void> {
   await limpiarTicketSiExiste(page)
   await page.reload()
   await expect(page.getByTestId('resumen-turno')).toBeVisible()
-  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await esperarConectada(page)
   await expect(page.getByLabel('Código')).toBeFocused()
 }
 
@@ -401,10 +401,11 @@ test('caja: con el cobro abierto Alt+E no abre la cola', async ({ page }) => {
   await limpiarTicketSiExiste(page)
 })
 
-// RF-13 (plan T-PC1-20, Frontend): enlace a #/productos en la barra de la caja.
+// RF-13 (plan T-PC1-20, Frontend): enlace a #/productos en el menú «Gestión» de la caja.
 test('caja: el enlace Productos lleva a #/productos y se vuelve a la caja', async ({ page }) => {
   await abrirEmparejada(page)
-  const enlace = page.getByRole('link', { name: 'Productos', exact: true })
+  await page.getByRole('button', { name: 'Gestión' }).click()
+  const enlace = page.getByTestId('menu-gestion').getByRole('link', { name: 'Productos', exact: true })
   await expect(enlace).toHaveAttribute('href', '#/productos')
   await enlace.click()
   await expect(page).toHaveURL(/#\/productos$/)

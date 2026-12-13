@@ -31,7 +31,6 @@ import {
   MS_HUMANO,
   ORIGEN,
   PIN_E2E,
-  TXT_CONECTADO,
   abrirEmparejada,
   asegurarCocaCola,
   asegurarTurnoAbierto,
@@ -41,6 +40,8 @@ import {
   limpiarTicketSiExiste,
   tituloCaja,
   tonosError,
+  esperarConectada,
+  irAGestion,
 } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
@@ -62,7 +63,7 @@ async function seccion(page: Page, nombre: string): Promise<SeccionE2E> {
 }
 
 async function irAConfiguracion(page: Page): Promise<void> {
-  await page.getByRole('link', { name: 'Configuración' }).click()
+  await irAGestion(page, 'Configuración')
   await expect(page.getByRole('heading', { name: 'Configuración', exact: true })).toBeVisible()
 }
 
@@ -104,7 +105,7 @@ async function prepararCaja(page: Page): Promise<void> {
   await limpiarTicketSiExiste(page)
   await page.reload()
   await expect(page.getByTestId('resumen-turno')).toBeVisible()
-  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await esperarConectada(page)
 }
 
 test.afterAll(async ({ browser }) => {

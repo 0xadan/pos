@@ -29,6 +29,7 @@ import {
   escanearConLector,
   limpiarTicketSiExiste,
   tonosError,
+  irAGestion,
 } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
@@ -299,7 +300,7 @@ test('validacionCobro_Configuracion: rubros del CUIT con PIN y aviso «Sin rubro
   test.setTimeout(60_000)
   await abrirEmparejada(page)
   await asegurarCuit(page, CUIT_SIN_RUBROS, 'Sin rubros e2e')
-  await page.getByRole('link', { name: 'Configuración' }).click()
+  await irAGestion(page, 'Configuración')
   const region = page.getByRole('region', { name: 'CUITs', exact: true })
   const fila = region.getByRole('listitem').filter({ hasText: CUIT_SIN_RUBROS })
   const abrir = fila.getByRole('button', { name: 'Rubros habilitados' })

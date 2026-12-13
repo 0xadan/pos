@@ -8,7 +8,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
   PIN_E2E,
-  TXT_CONECTADO,
   abrirEmparejada,
   asegurarProducto,
   asegurarTurnoAbierto,
@@ -18,6 +17,7 @@ import {
   limpiarTicketSiExiste,
   tonosError,
   tonosOk,
+  esperarConectada,
 } from './ayudas'
 import { OSC_POR_SONIDO, con } from './caracterizacion-ayudas'
 
@@ -81,7 +81,7 @@ async function preparar(page: Page, medio: 'QR' | 'TRANSFERENCIA', token: string
   await asegurarProducto(page, { nombre: 'Aceite carac dedupe', precioCentavos: 1_300_000, codigos: [{ codigo: EAN }] })
   await page.reload()
   await expect(page.getByTestId('resumen-turno')).toBeVisible()
-  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await esperarConectada(page)
   return id
 }
 

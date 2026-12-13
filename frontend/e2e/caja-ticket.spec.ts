@@ -31,13 +31,13 @@ import { expect, test } from '@playwright/test'
 import {
   EAN_COCA,
   ORIGEN, ORIGEN_WS,
-  TXT_CONECTADO,
   abrirEmparejada,
   asegurarCocaCola,
   asegurarTurnoAbierto,
   escanearConLector,
   limpiarTicketSiExiste,
   teclearHumano,
+  esperarConectada,
 } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
@@ -264,7 +264,7 @@ test('ticket: ↑/↓, Supr y persistencia tras recarga de página (RF-05)', asy
 
   // Recarga de página: el ticket EnCurso se recupera intacto.
   await page.reload()
-  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await esperarConectada(page)
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
   await expect(page.getByTestId('ticket-item').first()).toContainText('Coca-Cola 2.25L')
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')

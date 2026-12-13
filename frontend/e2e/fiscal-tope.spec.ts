@@ -12,7 +12,7 @@
 //     textoRecordatorio, el facturado de cada CUIT y el botón «Entendido»
 //     (descarte por turno + vencimiento en localStorage); no modal.
 import { expect, test, type Page } from '@playwright/test'
-import { PIN_E2E, abrirEmparejada, asegurarTurnoAbierto } from './ayudas'
+import { PIN_E2E, abrirEmparejada, asegurarTurnoAbierto, irAGestion } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -40,7 +40,7 @@ async function simular(page: Page, cuerpo: unknown): Promise<void> {
 }
 
 async function irATope(page: Page) {
-  await page.getByRole('link', { name: 'Configuración' }).click()
+  await irAGestion(page, 'Configuración')
   return page.getByRole('region', { name: 'Tope anual', exact: true })
 }
 

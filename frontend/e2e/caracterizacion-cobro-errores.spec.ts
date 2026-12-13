@@ -10,7 +10,6 @@ import {
   CUIT_FACTURABLE,
   EAN_COCA,
   PIN_E2E,
-  TXT_CONECTADO,
   abrirEmparejada,
   asegurarProducto,
   asegurarTurnoAbierto,
@@ -19,6 +18,7 @@ import {
   limpiarTicketSiExiste,
   prepararCuitFacturable,
   tonosError,
+  esperarConectada,
 } from './ayudas'
 import {
   OSC_POR_SONIDO,
@@ -227,7 +227,7 @@ async function abrirPoint(page: Page, token: string, ean: string = EAN_COCA, tot
   expect(term.status(), await term.text()).toBe(200)
   await page.reload()
   await expect(page.getByTestId('resumen-turno')).toBeVisible()
-  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await esperarConectada(page)
   await escanearConLector(page, ean)
   await expect(page.getByTestId('ticket-total')).toHaveText(total)
   await page.getByTestId('boton-cobrar').click()

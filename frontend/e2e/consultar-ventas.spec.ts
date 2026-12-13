@@ -8,13 +8,13 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
   MS_HUMANO,
-  TXT_CONECTADO,
   abrirEmparejada,
   asegurarProducto,
   asegurarTurnoAbierto,
   escanearConLector,
   leerImpresoraFalsa,
   limpiarTicketSiExiste,
+  esperarConectada,
 } from './ayudas'
 
 const EAN = '7798001022019'
@@ -39,7 +39,7 @@ test('consultar ventas: RF-47 filtra por fecha y ticket y reimprime con botón y
   await asegurarProducto(page, { nombre: 'Fideos T22', precioCentavos: 120_000, codigos: [{ codigo: EAN }] })
   await page.reload()
   await expect(page.getByTestId('resumen-turno')).toBeVisible()
-  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await esperarConectada(page)
   await vender(page)
   await vender(page)
 

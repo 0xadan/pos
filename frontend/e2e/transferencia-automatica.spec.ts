@@ -21,7 +21,6 @@ import { expect, test, type Page } from '@playwright/test'
 import {
   ORIGEN,
   PIN_E2E,
-  TXT_CONECTADO,
   abrirEmparejada,
   asegurarProducto,
   asegurarTurnoAbierto,
@@ -30,6 +29,7 @@ import {
   leerImpresoraFalsa,
   limpiarTicketSiExiste,
   tonosError,
+  esperarConectada,
 } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
@@ -78,7 +78,7 @@ async function preparar(page: Page, token: string): Promise<number> {
   await asegurarProducto(page, { nombre: 'Aceite Bidón Transf', precioCentavos: 1_300_000, codigos: [{ codigo: EAN }] })
   await page.reload()
   await expect(page.getByTestId('resumen-turno')).toBeVisible()
-  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await esperarConectada(page)
   return id
 }
 

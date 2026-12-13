@@ -10,7 +10,7 @@
 //   - Tecla "+" agrega un ítem y muestra data-testid="tiempo-pintado" con "<número> ms".
 import { expect, test } from '@playwright/test'
 import { ticketInicial } from '../src/lib/ticketSimulado'
-import { TXT_CONECTADO, abrirEmparejada } from './ayudas'
+import { abrirEmparejada, esperarConectada } from './ayudas'
 
 test('prueba-ram: 50 ítems y WS', async ({ page }) => {
   await abrirEmparejada(page)
@@ -22,7 +22,7 @@ test('prueba-ram: 50 ítems y WS', async ({ page }) => {
   await expect(page.locator('[data-item="1"]')).toContainText(inicial.items[0].descripcion)
   await expect(page.locator('[data-item="50"]')).toContainText(inicial.items[49].importe)
   await expect(page.getByTestId('total')).toHaveText(inicial.total)
-  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await esperarConectada(page)
 
   // El último ítem es el destacado (y solo ese).
   await expect(page.locator('[data-destacado="true"]')).toHaveCount(1)

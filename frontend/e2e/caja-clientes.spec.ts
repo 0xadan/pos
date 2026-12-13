@@ -43,7 +43,6 @@ import {
   EAN_COCA,
   MS_HUMANO,
   ORIGEN, ORIGEN_WS,
-  TXT_CONECTADO,
   abrirEmparejada,
   asegurarCocaCola,
   asegurarTurnoAbierto,
@@ -53,6 +52,8 @@ import {
   teclearHumano,
   tituloCaja,
   tonosError,
+  esperarConectada,
+  irAGestion,
 } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
@@ -139,7 +140,7 @@ async function prepararCajaClientes(page: Page): Promise<void> {
   await limpiarTicketYClientes(page)
   await page.reload()
   await expect(page.getByTestId('resumen-turno')).toBeVisible()
-  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await esperarConectada(page)
   await expect(page.getByLabel('Código')).toBeFocused()
 }
 
@@ -319,7 +320,7 @@ test('clientes: Acepta 2 — #/clientes ABM, movimientos BA, lista de deudores y
   await prepararCajaClientes(page)
 
   // Navegar desde la barra superior de CajaPC a #/clientes.
-  await page.getByRole('link', { name: 'Clientes' }).click()
+  await irAGestion(page, 'Clientes')
   await expect(page.getByRole('heading', { name: 'Clientes y cuenta corriente' })).toBeVisible()
 
   // Alta por UI de Carlos SinTel con saldo inicial $5.000 y sin teléfono.

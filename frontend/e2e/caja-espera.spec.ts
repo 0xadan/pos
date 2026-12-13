@@ -30,7 +30,6 @@ import {
   ORIGEN, ORIGEN_WS,
   PRODUCTO_CERVEZA,
   PRODUCTO_JAMON,
-  TXT_CONECTADO,
   abrirEmparejada,
   asegurarCocaCola,
   asegurarProducto,
@@ -40,6 +39,7 @@ import {
   limpiarTicketSiExiste,
   teclearHumano,
   tonosError,
+  esperarConectada,
 } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
@@ -107,7 +107,7 @@ async function prepararCajaEspera(page: Page): Promise<void> {
   await limpiarEsperaYTicket(page)
   await page.reload()
   await expect(page.getByTestId('resumen-turno')).toBeVisible()
-  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await esperarConectada(page)
   await expect(page.getByLabel('Código')).toBeFocused()
 }
 
@@ -245,13 +245,13 @@ test('espera: CP-30 2 tickets pausados sobreviven recarga y nuevo contexto sin r
 
   // Recarga de página: el indicador y la lista persisten intactos.
   await page.reload()
-  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await esperarConectada(page)
   await expect(page.getByTestId('indicador-espera')).toHaveText('En espera: 2 (Q)')
 
   // Nuevo contexto de página (misma sesión del dispositivo) también ve ambos tickets en Q.
   const pagina2 = await page.context().newPage()
   await pagina2.goto('/')
-  await expect(pagina2.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await esperarConectada(pagina2)
   await expect(pagina2.getByTestId('indicador-espera')).toHaveText('En espera: 2 (Q)')
   await pagina2.keyboard.press('q')
   const modal2 = pagina2.getByRole('dialog', { name: 'Tickets en espera' })

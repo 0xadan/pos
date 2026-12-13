@@ -23,7 +23,7 @@
 //   - role="alert" con el error de validación o del backend.
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
-import { PIN_E2E, abrirEmparejada } from './ayudas'
+import { PIN_E2E, abrirEmparejada, irAGestion } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -64,7 +64,7 @@ async function confirmarPin(page: Page, pin = PIN_E2E): Promise<void> {
 }
 
 async function irACuits(page: Page) {
-  await page.getByRole('link', { name: 'Configuración' }).click()
+  await irAGestion(page, 'Configuración')
   return page.getByRole('region', { name: 'CUITs', exact: true })
 }
 

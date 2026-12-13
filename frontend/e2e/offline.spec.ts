@@ -3,7 +3,7 @@
 // van al propio backend (127.0.0.1, puerto de ayudas.ts), sin CDN ni fuentes web; ninguna
 // violación de CSP ni error de consola. T-PC1-08 (a).
 import { expect, test } from '@playwright/test'
-import { ORIGEN, ORIGEN_WS, TXT_CONECTADO, abrirEmparejada, asegurarTurnoAbierto } from './ayudas'
+import { ORIGEN, ORIGEN_WS, abrirEmparejada, asegurarTurnoAbierto, esperarConectada } from './ayudas'
 
 test('offline: solo mismo origen', async ({ page }) => {
   const ajenas: string[] = []
@@ -32,7 +32,7 @@ test('offline: solo mismo origen', async ({ page }) => {
 
   await abrirEmparejada(page)
   await page.reload()
-  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await esperarConectada(page)
 
   const resp = await page.request.get('/')
   expect(resp.headers()['content-security-policy']).toContain("default-src 'self'")

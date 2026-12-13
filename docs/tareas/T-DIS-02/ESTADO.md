@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — implementación (tanda 1) |
-| Próximo paso | Tanda 1: cabecera, menús, botón Teclas/Alt y resumen del turno en la cabecera |
+| Fase actual | F3 — implementación (tanda 2) |
+| Próximo paso | Revisar la cabecera contra el lienzo (el dev no pudo leerlo) y tanda 2: ticket, Total como botón, acciones, búsqueda y panel lateral |
 | Plan aprobado | sí (Dueño, 2026-12-13) con las 6 recomendaciones |
 | Commit base | bd7e266 |
 | Etapa | Rediseño |
@@ -22,3 +22,4 @@
 | :--- | :--- | :--- | :--- |
 | 2026-12-13 | Claude Code | F1-F2 | Análisis y plan escritos; aprobados con las 6 recomendaciones |
 | 2026-12-13 | Claude Code | F3 | Tanda 0 verde (tokens en app.css, capturas idénticas) y commiteada |
+| 2026-12-13 | Claude Code | F3 | Tanda 1 verde (make test, lint, e2e 336) y commiteada. Fondo fijo y pantalla del resumen quedaron en sr-only. Pendiente: comparar la cabecera con el lienzo |

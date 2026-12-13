@@ -50,7 +50,6 @@ import {
   MS_HUMANO,
   ORIGEN, ORIGEN_WS,
   PIN_E2E,
-  TXT_CONECTADO,
   abrirEmparejada,
   asegurarProducto,
   asegurarTurnoAbierto,
@@ -63,6 +62,7 @@ import {
   limpiarTicketSiExiste,
   teclearHumano,
   tonosError,
+  esperarConectada,
 } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
@@ -106,7 +106,7 @@ async function prepararCaja(page: Page): Promise<void> {
   await limpiarEstadoCaja(page)
   await page.reload()
   await expect(page.getByTestId('resumen-turno')).toBeVisible()
-  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await esperarConectada(page)
   await expect(page.getByLabel('Código')).toBeFocused()
 }
 

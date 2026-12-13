@@ -41,6 +41,7 @@ import {
   teclearHumano,
   tituloCaja,
   type ProductoE2E,
+  irAGestion,
 } from './ayudas'
 
 const EAN_ACEITE = '7798021000017'
@@ -250,7 +251,7 @@ test('enlace desde la caja y vuelta con el ticket intacto; Y abre Pago a proveed
   await escanearConLector(page, EAN_COCA)
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
 
-  await page.getByRole('link', { name: 'Compras' }).click()
+  await irAGestion(page, 'Compras')
   await expect(page.getByRole('heading', { name: 'Compras', level: 1 })).toBeVisible()
   // En la lista, una lectura no hace nada (RN-15).
   await escanearConLector(page, EAN_COCA)
@@ -281,7 +282,7 @@ test('ir a la caja y volver conserva el borrador de la compra', async ({ page })
 
   await page.getByRole('link', { name: 'Volver a caja' }).click()
   await expect(tituloCaja(page)).toBeVisible()
-  await page.getByRole('link', { name: 'Compras' }).click()
+  await irAGestion(page, 'Compras')
   await page.getByRole('tab', { name: 'Nueva compra' }).click()
 
   await expect(page.getByTestId('compra-linea')).toHaveCount(1)

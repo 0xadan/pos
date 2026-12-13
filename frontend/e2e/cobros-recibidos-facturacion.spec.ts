@@ -10,7 +10,7 @@
 //     cobro-motivo-revisar. Un botón no permitido no se renderiza.
 // Supuesto del arnés falso: los cobros del token «-recibidos-<n>» llevan fecha_pago de «ahora» (>= facturar_desde).
 import { expect, test, type Page } from '@playwright/test'
-import { ORIGEN, PIN_E2E, abrirEmparejada, CUIT_FACTURABLE, prepararCuitFacturable } from './ayudas'
+import { ORIGEN, PIN_E2E, abrirEmparejada, CUIT_FACTURABLE, prepararCuitFacturable, irAGestion } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000 })
@@ -108,7 +108,7 @@ test('cobrosFacturacion_CP48: activar con PIN, llega el cobro y sale la Factura 
   try {
     // Primera consulta sin cobros: las siguientes miran solo lo reciente (ventana corta), o sea después de activar (RN-23.2).
     await actualizarCobros(page)
-    await page.getByRole('link', { name: 'Configuración' }).click()
+    await irAGestion(page, 'Configuración')
     const region = page.getByRole('region', { name: 'Cuentas de cobro', exact: true })
     const f = region.getByRole('listitem').filter({ hasText: nombre })
     await expect(f.getByTestId('facturacion-estado')).toHaveText('Apagada')
@@ -150,7 +150,7 @@ test('cobrosFacturacion_CP50: pausar con PIN, no factura y se factura a mano', a
   const rubro = await rubroAlmacen(page)
   try {
     await activarPorApi(page, id, true, rubro)
-    await page.getByRole('link', { name: 'Configuración' }).click()
+    await irAGestion(page, 'Configuración')
     const f = page.getByRole('region', { name: 'Cuentas de cobro', exact: true }).getByRole('listitem').filter({ hasText: nombre })
     await expect(f.getByTestId('facturacion-estado')).toHaveText('Activa')
     await f.getByRole('button', { name: 'Pausar facturación' }).click()

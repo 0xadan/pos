@@ -34,7 +34,7 @@
 // (120 ms entre teclas): 4 o más caracteres de un tirón + Enter serían una
 // lectura del lector y el modal la ignoraría. Las aserciones no cambian.
 import { expect, test, type Page, type Request } from '@playwright/test'
-import { abrirEmparejada, TXT_CONECTADO, teclearHumano, tituloCaja } from './ayudas'
+import { abrirEmparejada, teclearHumano, tituloCaja, esperarConectada } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -249,7 +249,7 @@ test('caja: Enter o F reintentan la lectura', async ({ page }) => {
     await page.route('**/api/caja/turno', (r) => r.abort())
     await page.reload()
     await expect(page.getByText(TXT_ERROR_LECTURA)).toBeVisible()
-    await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+    await esperarConectada(page)
     await page.unroute('**/api/caja/turno')
     await expect(page.getByText(TXT_ERROR_LECTURA)).toBeVisible()
 

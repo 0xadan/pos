@@ -15,7 +15,7 @@
 //   - Indicador de conexión ("Conectado") en el encabezado.
 import { expect, test, type Page } from '@playwright/test'
 import { GESTOS, TECLAS, type TeclaVerificar } from '../src/teclado/teclasVerificar'
-import { TXT_CONECTADO, abrirEmparejada } from './ayudas'
+import { abrirEmparejada, esperarConectada } from './ayudas'
 
 // Tecla de Playwright para cada key (las que no son un nombre válido tal cual).
 const NOMBRE_PW: Record<string, string> = { ' ': 'Space', '+': 'NumpadAdd', '-': 'Minus', '*': 'NumpadMultiply', ',': 'Comma', '.': 'Period' }
@@ -35,7 +35,7 @@ async function abrirPrueba(page: Page): Promise<void> {
   await page.goto('/#/prueba-teclas')
   await expect(page.getByRole('heading', { name: 'Verificación de teclas' })).toBeVisible()
   // Revisión ronda 1, ítem 4: indicador de conexión en el encabezado.
-  await expect(page.locator('header').getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await esperarConectada(page)
 }
 
 test('teclas: llegan a la página', async ({ page }) => {

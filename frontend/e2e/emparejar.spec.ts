@@ -4,7 +4,7 @@
 // correcto → Inicio con "Conectado"; recargar no pide PIN. T-PC1-08 (a).
 // Desde T-PC1-09 el inicio es la vista de caja (título «Caja», decisión 11).
 import { expect, test } from '@playwright/test'
-import { PIN_E2E, TXT_CONECTADO, emparejar, tituloCaja } from './ayudas'
+import { PIN_E2E, emparejar, tituloCaja, esperarConectada } from './ayudas'
 
 const TXT_SIN_CONEXION_EMPAREJAR = 'Sin conexión con el sistema.'
 
@@ -32,7 +32,7 @@ test('emparejar: primera vez, PIN malo y bueno', async ({ page, context }) => {
   // PIN correcto: Inicio conectado.
   await emparejar(page)
   await expect(tituloCaja(page)).toBeVisible()
-  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await esperarConectada(page)
 
   // Cookie con los atributos del plan; JS no la ve (HttpOnly).
   const cookie = (await context.cookies()).find((c) => c.name === 'pos_sesion')
@@ -50,7 +50,7 @@ test('emparejar: primera vez, PIN malo y bueno', async ({ page, context }) => {
   // Recargar no vuelve a pedir el PIN.
   await page.reload()
   await expect(tituloCaja(page)).toBeVisible()
-  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await esperarConectada(page)
   await expect(page.getByRole('button', { name: 'Emparejar' })).toHaveCount(0)
 })
 
@@ -61,11 +61,11 @@ test('emparejar: otra pantalla que se empareja deja a la anterior sin sesión', 
   const pb = await b.newPage()
   await pa.goto('/')
   await emparejar(pa)
-  await expect(pa.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await esperarConectada(pa)
 
   await pb.goto('/')
   await emparejar(pb)
-  await expect(pb.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await esperarConectada(pb)
 
   // La primera pierde el WS (CerrarDispositivo) y, al reconectar, GET
   // /api/sesion dice emparejado=false → vuelve a Emparejar.

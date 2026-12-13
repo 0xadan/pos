@@ -19,7 +19,6 @@ import { expect, test, type Page } from '@playwright/test'
 import {
   ORIGEN,
   PIN_E2E,
-  TXT_CONECTADO,
   abrirEmparejada,
   asegurarProducto,
   asegurarTurnoAbierto,
@@ -28,6 +27,8 @@ import {
   leerImpresoraFalsa,
   limpiarTicketSiExiste,
   tonosError,
+  esperarConectada,
+  irAGestion,
 } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
@@ -81,7 +82,7 @@ async function preparar(page: Page, token: string): Promise<number> {
   await asegurarProducto(page, { nombre: 'Aceite Bidón QR', precioCentavos: 1_300_000, codigos: [{ codigo: EAN }] })
   await page.reload()
   await expect(page.getByTestId('resumen-turno')).toBeVisible()
-  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await esperarConectada(page)
   return id
 }
 
@@ -363,7 +364,7 @@ test('cobroQR_noCoincide: muestra el motivo una sola vez', async ({ page }) => {
 test('cobroQR_configuracion: integración y vencimiento', async ({ page }) => {
   await abrirEmparejada(page)
   try {
-    await page.getByRole('link', { name: 'Configuración' }).click()
+    await irAGestion(page, 'Configuración')
     const opciones = page.getByRole('region', { name: 'Opciones', exact: true })
     const integracion = opciones.getByLabel('Integración con Mercado Pago')
     const vence = opciones.getByLabel('Vencimiento del QR (segundos)')

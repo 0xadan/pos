@@ -39,6 +39,7 @@ import {
   limpiarTicketSiExiste,
   tonosError,
   tonosOk,
+  irAGestion,
 } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
@@ -124,7 +125,7 @@ test('cobrosRecibidos_CP51: panel en Caja, filtro, sonido por cuenta y modal de 
 
   try {
     // 1. Configurar desde UI ambas cuentas con ver_cobros=true, A con sonido y B sin sonido (PIN RN-21).
-    await page.getByRole('link', { name: 'Configuración' }).click()
+    await irAGestion(page, 'Configuración')
     const region = page.getByRole('region', { name: 'Cuentas de cobro', exact: true })
 
     const filaA = region.getByRole('listitem').filter({ hasText: nombreA })
