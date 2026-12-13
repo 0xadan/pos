@@ -19,6 +19,7 @@
 
 <script lang="ts">
   import type { Snippet } from 'svelte'
+  import { contarMenu, menusCaja } from '../../lib/menusCaja.svelte'
   // Menú desplegable de la cabecera de la caja (T-DIS-02, tanda 1). No toma el foco: el lector sigue
   // escribiendo en Código (RN-15). Cierra con Esc o tocando afuera. Solo presentación.
   let {
@@ -51,10 +52,33 @@
 
   let raiz: HTMLDivElement | undefined = $state()
 
+  // Cuenta de menús abiertos: con uno abierto la lectura se ignora (RN-15).
+  $effect(() => {
+    if (!abierto) return
+    contarMenu(1)
+    return () => contarMenu(-1)
+  })
+
+  // Un modal que se abre cierra el menú (señal de lib/menusCaja).
+  let cierreVisto = menusCaja.cierre
+  $effect(() => {
+    const c = menusCaja.cierre
+    if (c === cierreVisto) return
+    cierreVisto = c
+    if (abierto) onCerrar(false)
+  })
+
+  const SOLO_MODIFICADOR = new Set(['Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'CapsLock'])
+
   $effect(() => {
     if (!abierto) return
     const alTeclear = (ev: KeyboardEvent): void => {
-      if (ev.key !== 'Escape') return
+      if (ev.key !== 'Escape') {
+        // Cualquier otra tecla cierra el menú sin consumirla (el atajo sigue andando). Se cierra después
+        // del evento para que la lectura que arranca vea el menú abierto y se ignore.
+        if (!SOLO_MODIFICADOR.has(ev.key)) setTimeout(() => onCerrar(false), 0)
+        return
+      }
       ev.preventDefault()
       ev.stopPropagation()
       onCerrar(true)
@@ -99,7 +123,7 @@
     tabindex="-1"
     aria-haspopup="true"
     aria-expanded={abierto}
-    class="flex h-[2.75em] items-center gap-[0.45em] rounded-[8px] border border-borde px-[0.9em] text-[0.875em] font-semibold text-tinta hover:bg-superficie-2 {abierto
+    class="flex h-[2.75em] min-h-[44px] items-center gap-[0.45em] rounded-[8px] border border-borde px-[0.9em] text-[0.875em] font-semibold text-tinta hover:bg-superficie-2 {abierto
       ? 'bg-superficie-2'
       : 'bg-superficie'}"
     onmousedown={sinFoco}

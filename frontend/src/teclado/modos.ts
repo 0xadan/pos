@@ -38,10 +38,12 @@ export const AVISO_MODAL = 'Cerrá esta ventana antes de escanear.'
 
 export type DestinoLectura = { tipo: 'ticket' } | { tipo: 'campo_codigo' } | { tipo: 'ignorar'; aviso: string }
 
-export function destinoLectura(e: EstadoModos & { turno: CargaTurno }): DestinoLectura {
+export function destinoLectura(e: EstadoModos & { turno: CargaTurno; menu?: boolean }): DestinoLectura {
   if (e.modal === 'campo_codigo' || e.modal === 'consultor') return { tipo: 'campo_codigo' }
   if (e.modal === 'cobro') return { tipo: 'ignorar', aviso: AVISO_COBRO }
   if (e.modal !== null) return { tipo: 'ignorar', aviso: AVISO_MODAL }
+  // Con un menú desplegado el ticket está tapado por el velo: la lectura se ignora como en un modal.
+  if (e.menu) return { tipo: 'ignorar', aviso: AVISO_MODAL }
   if (e.turno !== 'abierto') return { tipo: 'ignorar', aviso: AVISO_SIN_TURNO }
   return { tipo: 'ticket' }
 }

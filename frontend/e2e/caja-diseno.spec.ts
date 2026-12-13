@@ -11,7 +11,7 @@
 //   - Sin etiqueta MODAL visible (indicador-modo queda en el DOM, sin ocupar espacio), sin texto «Conectado»; «Sin conexión con el
 //     sistema» (sin «Reintentando…») cuando se corta el WebSocket.
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test'
-import { abrirEmparejada, asegurarTurnoAbierto, limpiarTicketSiExiste } from './ayudas'
+import { EAN_COCA, abrirEmparejada, asegurarCocaCola, asegurarTurnoAbierto, contarTonosError, escanearConLector, limpiarTicketSiExiste, tonosError } from './ayudas'
 
 const codigo = (page: Page) => page.locator('#campo-codigo')
 const enCodigo = (page: Page) => page.evaluate(() => document.activeElement?.id ?? '')
@@ -181,3 +181,39 @@ async function prepararCajaSinConectado(page: Page): Promise<void> {
   await expect(tituloCaja(page)).toBeVisible()
   await expect(codigo(page)).toBeVisible()
 }
+
+// T-DIS-02 F4 ronda 1 (caja M-7): el panel de teclas no tapa el botón Cobrar en 1366x768.
+test('teclas: el panel no tapa el botón Cobrar en 1366x768', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await prepararCaja(page)
+  await page.getByTestId('boton-teclas').click()
+  const panel = await page.getByTestId('teclas-visibles').boundingBox()
+  const cobrar = await page.getByTestId('boton-cobrar').boundingBox()
+  expect(panel).not.toBeNull()
+  expect(cobrar).not.toBeNull()
+  if (!panel || !cobrar) return
+  const seSuperponen = panel.x < cobrar.x + cobrar.width && cobrar.x < panel.x + panel.width && panel.y < cobrar.y + cobrar.height && cobrar.y < panel.y + panel.height
+  expect(seSuperponen).toBe(false)
+})
+
+// T-DIS-02 F4 ronda 1 (caja I-3): con un menú desplegado la lectura se ignora con tono de error, y una
+// tecla de atajo cierra el menú sin consumirse (Alt+T sigue abriendo Consultar ventas).
+test('menús: con un menú abierto el lector se ignora con error y un atajo lo cierra', async ({ page }) => {
+  await contarTonosError(page)
+  await prepararCaja(page)
+  await asegurarCocaCola(page)
+  const antes = await tonosError(page)
+  await page.getByRole('button', { name: 'Gestión' }).click()
+  await expect(page.getByTestId('menu-gestion')).toBeVisible()
+  await escanearConLector(page, EAN_COCA)
+  await expect.poll(() => tonosError(page)).toBeGreaterThan(antes)
+  await expect(page.getByTestId('ticket-item')).toHaveCount(0)
+  await expect(page.getByTestId('menu-gestion')).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Caja y cierres' }).click()
+  await expect(page.getByTestId('menu-caja-y-cierres')).toBeVisible()
+  await page.keyboard.press('Alt+t')
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await expect(page.getByTestId('menu-caja-y-cierres')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+})

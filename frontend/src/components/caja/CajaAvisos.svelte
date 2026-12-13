@@ -1,12 +1,12 @@
 <script lang="ts">
   // Banda única de avisos de la caja (T-DIS-02, tanda 3). Muestra solo el aviso de mayor prioridad
-  // (error de código > impresora > QR > tope > reimpresión > informativos, lib/avisosCaja); los demás
+  // (QR > error de código > impresora > tope > reimpresión > informativos, lib/avisosCaja); los demás
   // quedan pendientes y aparecen apenas se resuelve o se cierra el prioritario. Los data-testid y los
   // textos son los de siempre. Con un modal abierto solo flotan los avisos del QR (como antes). Solo
   // presentación: ningún control toma el foco (RN-15).
   import AvisoImpresora from '../AvisoImpresora.svelte'
   import AvisoTope from '../AvisoTope.svelte'
-  import { avisoPrioritario, type TipoAviso } from '../../lib/avisosCaja'
+  import { avisoPrioritario, avisosOcultos, type TipoAviso } from '../../lib/avisosCaja'
   import { claveDescarteRecordatorio } from '../../lib/topeVista'
   import type { PagoSinCobrar, PagoSinVenta } from '../../lib/cobroQR'
   import type { AvisoImpresora as AvisoImp, ObjetoImpresora } from '../../lib/impresora'
@@ -78,11 +78,11 @@
 
   const hayQR = $derived(qrPagados.length > 0 || qrSinVenta.length > 0 || qrNoCobrado !== null)
   const hayImpresora = $derived(Object.values(avisosImpresora).some((a) => a !== null))
-  // Con un modal abierto, el error de código (que vive detrás del modal) no tapa a los avisos del QR.
+  // El QR (plata cobrada sin ticket) es lo más prioritario: nada lo tapa.
   const candidatos = $derived.by(() => {
     const l: { tipo: TipoAviso }[] = []
-    if (codigoInexistente && !(modalAbierto && hayQR)) l.push({ tipo: 'codigo' })
-    if (hayImpresora && !(modalAbierto && hayQR)) l.push({ tipo: 'impresora' })
+    if (codigoInexistente) l.push({ tipo: 'codigo' })
+    if (hayImpresora) l.push({ tipo: 'impresora' })
     if (hayQR) l.push({ tipo: 'qr' })
     if (topeActivo) l.push({ tipo: 'tope' })
     if (mensajeReimpresion) l.push({ tipo: 'reimpresion' })
@@ -90,6 +90,7 @@
     return l
   })
   const actual = $derived(avisoPrioritario(candidatos)?.tipo ?? null)
+  const ocultos = $derived(avisosOcultos(candidatos))
   const flotante = $derived(modalAbierto && hayQR && actual === 'qr')
 </script>
 
@@ -160,6 +161,11 @@
           {avisoCaja} <span class="text-base font-normal">Cerrar (Esc)</span>
         </button>
       </div>
+    {/if}
+    {#if ocultos > 0}
+      <p class="self-end rounded-full bg-tinta px-3 py-1 text-sm font-semibold text-white" data-testid="avisos-ocultos">
+        +{ocultos} {ocultos === 1 ? 'aviso' : 'avisos'}
+      </p>
     {/if}
   </div>
 {/if}

@@ -38,10 +38,10 @@ export const TXT_SIN_CONEXION = 'Sin conexión con el sistema'
 
 /**
  * Espera la conexión en vivo: el indicador no dice nada cuando anda bien (T-DIS-02, decisión 4), así
- * que se espera que no diga «Conectando…», «Sin conexión…» ni «Pantalla sin emparejar».
+ * que se espera el atributo `data-estado="conectado"` del indicador (condición positiva).
  */
 export async function esperarConectada(page: Page): Promise<void> {
-  await expect(page.getByRole('status').filter({ hasText: /Conectando|Sin conexión con el sistema|sin emparejar/ })).toHaveCount(0)
+  await expect(page.locator('[data-testid="indicador-conexion"]').first()).toHaveAttribute('data-estado', 'conectado')
 }
 
 /** Abre un enlace del menú «Gestión» de la cabecera de la caja (T-DIS-02, tanda 1). */

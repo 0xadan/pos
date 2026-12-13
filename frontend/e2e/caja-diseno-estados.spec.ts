@@ -4,7 +4,7 @@
 // Contrato de la interfaz (CajaAvisos.svelte, CajaTicket.svelte, CajaSinTurno.svelte, IndicadorConexion.svelte):
 //   - Banda de avisos: UN solo elemento data-testid="banda-avisos" (role="alert" o "status"), siempre a la
 //     vista cuando hay algún aviso y ausente (0 elementos) cuando no hay ninguno. Muestra solo el aviso de
-//     mayor prioridad (error de código > impresora > QR > tope > reimpresión > informativos); los demás
+//     mayor prioridad (QR > error de código > impresora > tope > reimpresión > informativos; ronda 1 de F4); los demás
 //     avisos activos no están en el DOM. Los data-testid y textos de cada aviso actual se conservan, ahora
 //     DENTRO de la banda:
 //       código inexistente  -> data-testid="aviso-codigo-inexistente", texto «Ese código no existe.» + el

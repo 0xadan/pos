@@ -70,7 +70,7 @@
         </div>
         <button
           type="button"
-          class="min-h-[2.75em] rounded-[8px] border border-borde bg-superficie px-[0.9em] text-[0.875em] font-semibold text-tinta hover:bg-superficie-2"
+          class="min-h-[44px] rounded-[8px] border border-borde bg-superficie px-[0.9em] text-[0.875em] font-semibold text-tinta hover:bg-superficie-2"
           tabindex="-1"
           onmousedown={sinFoco}
           onclick={onCambiarCliente}
@@ -117,7 +117,7 @@
     {/if}
   </div>
 
-  <div class="grid shrink-0 grid-cols-[6.5em_minmax(0,1fr)_8em_2.75em] gap-x-[0.75em] border-b border-borde bg-suave py-[0.45em] pr-[0.75em] pl-[0.5em] text-[0.8em] font-bold uppercase tracking-[0.04em] text-tinta-2" aria-hidden="true">
+  <div class="grid shrink-0 grid-cols-[9.5em_minmax(0,1fr)_11em_2.75em] gap-x-[0.75em] border-b border-borde bg-suave py-[0.45em] pr-[0.75em] pl-[0.5em] text-[0.8em] font-bold uppercase tracking-[0.04em] text-tinta-2" aria-hidden="true">
     <span>Cant.</span>
     <span>Artículo</span>
     <span class="text-right">Importe</span>
@@ -171,7 +171,7 @@
             role="option"
             aria-selected={seleccionado}
             tabindex="-1"
-            class="grid cursor-pointer grid-cols-[6.5em_minmax(0,1fr)_8em_2.75em] min-h-[3.5em] items-center gap-x-[0.75em] border-b border-[#eceae4] py-[0.35em] pr-[0.75em] pl-[0.5em] last:border-b-0 {seleccionado
+            class="grid cursor-pointer grid-cols-[9.5em_minmax(0,1fr)_11em_2.75em] min-h-[3.5em] items-center gap-x-[0.75em] border-b border-[#eceae4] py-[0.35em] pr-[0.75em] pl-[0.5em] last:border-b-0 {seleccionado
               ? 'bg-seleccion shadow-[inset_4px_0_0_var(--color-foco)]'
               : ultimo
                 ? 'bg-destacado font-bold'

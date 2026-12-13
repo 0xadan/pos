@@ -47,6 +47,8 @@
   import PanelGenericos from '../components/PanelGenericos.svelte'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteClientesApi, type ImpresionDefault, type ImpresionModo } from '../lib/clientesApi'
+  import { cerrarMenusCaja, menusCaja } from '../lib/menusCaja.svelte'
+  import { quitarFilaCompleta, TXT_NO_SE_PUDO_QUITAR } from '../lib/quitarFila'
   import { crearClienteAptitud } from '../lib/aptitudApi'
   import { botonesDe } from '../lib/cobroQR'
   import { contarCobrosPendientes } from '../lib/cobrosRecibidos'
@@ -273,13 +275,18 @@
       // El destino se fija con el modo en que arrancó la ráfaga: si su primera
       // letra abrió la Búsqueda o cerró la ayuda, la lectura entera va adonde
       // iba (hallazgo 1).
-      contexto: () => destinoLectura({ modal: modales.tipo, busqueda: busquedaAbierta, turno: turno.estado.carga }),
+      contexto: () => destinoLectura({ modal: modales.tipo, busqueda: busquedaAbierta, turno: turno.estado.carga, menu: menusCaja.abiertos > 0 }),
       alLeer,
     })
     return () => {
       desinstalarLector()
       cobrosRecibidos.fijarModalCobroAbierto(false)
     }
+  })
+
+  // Un modal que se abre cierra los menús desplegados.
+  $effect(() => {
+    if (modales.abierto) cerrarMenusCaja()
   })
 
   // No sonar ni interrumpir con avisos de cobros recibidos mientras hay un cobro abierto (CP-51).
@@ -366,15 +373,17 @@
   }
 
   // T-DIS-02: la X de cada fila quita la fila entera: repite Supr (una unidad por vez) hasta que desaparece.
-  const MAX_SUPR_POR_FILA = 200
   async function quitarFila(id: number): Promise<void> {
     if (modales.abierto || ops.operandoEspera || ticket.estado.enviando) return
     ticket.seleccionarItem(id)
-    for (let n = 0; n < MAX_SUPR_POR_FILA; n++) {
-      if (!ticket.estado.venta?.items.some((i) => i.id === id)) break
-      await ticket.suprimirSeleccionado()
-      if (ticket.estado.error) break
-    }
+    const quitada = await quitarFilaCompleta({
+      sigueFila: () => !!ticket.estado.venta?.items.some((i) => i.id === id),
+      enviando: () => ticket.estado.enviando,
+      hayError: () => !!ticket.estado.error,
+      suprimir: () => ticket.suprimirSeleccionado(),
+      pausa: (ms) => new Promise((r) => setTimeout(r, ms)),
+    })
+    if (!quitada && !ticket.estado.error) modales.avisoCaja = TXT_NO_SE_PUDO_QUITAR
     enfocarCampo()
   }
 

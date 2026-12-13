@@ -698,3 +698,41 @@ test('pesables: RN-15 lector en ModalPesable, ayuda H con Alt+1..Alt+5 habilitad
   // Baja del PLU 101 al finalizar para no interferir con caja-ticket.spec.ts.
   await darDeBajaPLUs(page, [101])
 })
+
+// T-DIS-02 F4 ronda 1 (caja M-4/M-5): en la fila de un pesable, «0,350 kg» (text-3xl) y el importe
+// (text-2xl) no se pisan entre sí ni con el nombre ni con la X, a base 16 px (1366) y 20 px (1600).
+for (const ancho of [1366, 1600]) {
+  test(`pesables: la fila no se pisa a ${ancho} px de ancho`, async ({ page }) => {
+    await page.setViewportSize({ width: ancho, height: 800 })
+    await prepararCajaConJamon(page)
+    for (const gramos of ['350', '99999']) {
+      await page.keyboard.press('Alt+2')
+      await page.getByTestId('panel-lateral').getByRole('tabpanel').getByRole('button', { name: /Jamón cocido/ }).click()
+      const modal = page.getByRole('dialog')
+      await teclearHumano(modal.getByLabel('Gramos'), gramos)
+      await page.keyboard.press('Enter')
+      await expect(modal).toHaveCount(0)
+    }
+    const filas = page.getByTestId('ticket-item')
+    await expect(filas).toHaveCount(2)
+    for (let i = 0; i < 2; i++) {
+      const fila = filas.nth(i)
+      const cant = await fila.getByTestId('item-cantidad').boundingBox()
+      const nombre = await fila.getByTestId('item-nombre').boundingBox()
+      const quitar = await fila.getByTestId('quitar-item').boundingBox()
+      const importe = await fila.locator('span.text-right').boundingBox()
+      if (!cant || !nombre || !quitar || !importe) throw new Error('faltan cajas')
+      expect(cant.x + cant.width).toBeLessThanOrEqual(nombre.x + 0.5)
+      expect(nombre.x + nombre.width).toBeLessThanOrEqual(importe.x + 0.5)
+      expect(importe.x + importe.width).toBeLessThanOrEqual(quitar.x + 0.5)
+      for (const id of ['item-cantidad']) {
+        const desborda = await fila.getByTestId(id).evaluate((e) => e.scrollWidth > e.clientWidth)
+        expect(desborda).toBe(false)
+      }
+      const desbordaImporte = await fila.locator('span.text-right').evaluate((e) => e.scrollWidth > e.clientWidth)
+      expect(desbordaImporte).toBe(false)
+    }
+    // El botón de quitar y los demás controles de la fila miden al menos 44 px.
+    expect((await filas.first().getByTestId('quitar-item').boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
+  })
+}

@@ -1,11 +1,11 @@
 // T-DIS-02 Tanda 3: una sola banda de avisos en la caja, con prioridad. RF-31, RF-39, RF-47, RN-09, RN-15,
-// ADR 0028. Pruebas en rojo hasta crear src/lib/avisosCaja.ts.
+// ADR 0028. Ronda 1 de F4: el QR subió a la mayor prioridad.
 //
 // Contrato (función pura, sin DOM ni stores) que asumen estas pruebas:
 //
-//   export type TipoAviso = 'codigo' | 'impresora' | 'qr' | 'tope' | 'reimpresion' | 'informativo'
+//   export type TipoAviso = 'qr' | 'codigo' | 'impresora' | 'tope' | 'reimpresion' | 'informativo'
 //   export const PRIORIDAD_AVISOS: readonly TipoAviso[]
-//     // de mayor a menor: error de código > impresora > QR > tope > reimpresión > informativos
+//     // de mayor a menor: QR > error de código > impresora > tope > reimpresión > informativos
 //   export function prioridadAviso(tipo: TipoAviso): number          // 0 = la más alta
 //   export function ordenarAvisos<T extends { tipo: TipoAviso }>(avisos: readonly T[]): T[]
 //     // por prioridad; estable (mismo tipo = mismo orden de llegada); no muta la entrada
@@ -17,12 +17,12 @@ import { PRIORIDAD_AVISOS, avisoPrioritario, ordenarAvisos, prioridadAviso, type
 const aviso = (tipo: TipoAviso, id: string = tipo) => ({ tipo, id })
 
 describe('avisosCaja: prioridad de la banda', () => {
-  it('el orden es error de código > impresora > QR > tope > reimpresión > informativos', () => {
-    expect(PRIORIDAD_AVISOS).toEqual(['codigo', 'impresora', 'qr', 'tope', 'reimpresion', 'informativo'])
+  it('el orden es QR > error de código > impresora > tope > reimpresión > informativos', () => {
+    expect(PRIORIDAD_AVISOS).toEqual(['qr', 'codigo', 'impresora', 'tope', 'reimpresion', 'informativo'])
   })
 
   it('prioridadAviso: 0 es la más alta y crece en el orden de la lista', () => {
-    expect(prioridadAviso('codigo')).toBe(0)
+    expect(prioridadAviso('qr')).toBe(0)
     PRIORIDAD_AVISOS.forEach((t, i) => expect(prioridadAviso(t)).toBe(i))
   })
 
@@ -40,15 +40,15 @@ describe('avisosCaja: prioridad de la banda', () => {
     expect(avisoPrioritario([])).toBeNull()
   })
 
-  it('con todos los avisos activos se ve el error de código', () => {
+  it('con todos los avisos activos se ve el del QR (plata cobrada sin ticket)', () => {
     const todos = [...PRIORIDAD_AVISOS].reverse().map((t) => aviso(t))
-    expect(avisoPrioritario(todos)?.tipo).toBe('codigo')
+    expect(avisoPrioritario(todos)?.tipo).toBe('qr')
   })
 
   it('ordenarAvisos ordena por prioridad, es estable y no muta la entrada', () => {
     const entrada = [aviso('informativo', 'a'), aviso('qr', 'b'), aviso('qr', 'c'), aviso('impresora', 'd'), aviso('informativo', 'e')]
     const copia = entrada.map((a) => ({ ...a }))
-    expect(ordenarAvisos(entrada).map((a) => a.id)).toEqual(['d', 'b', 'c', 'a', 'e'])
+    expect(ordenarAvisos(entrada).map((a) => a.id)).toEqual(['b', 'c', 'd', 'a', 'e'])
     expect(entrada).toEqual(copia)
   })
 

@@ -7,7 +7,7 @@
 <aside
   data-testid="teclas-visibles"
   aria-label="Teclas"
-  class="pointer-events-none fixed bottom-[7em] left-1/2 z-30 w-[44em] max-w-[calc(100vw-1.5em)] -translate-x-1/2 rounded-[14px] bg-tinta px-[1.25em] py-[1em] text-white shadow-[0_8px_24px_rgba(27,29,31,0.35)]"
+  class="pointer-events-none fixed bottom-[11em] left-1/2 z-30 w-[44em] max-w-[calc(100vw-1.5em)] -translate-x-1/2 rounded-[14px] bg-tinta px-[1.25em] py-[1em] text-white shadow-[0_8px_24px_rgba(27,29,31,0.35)]"
 >
   <div class="mb-[0.75em] flex items-baseline justify-between gap-4">
     <span class="font-extrabold">Teclas de la caja</span>

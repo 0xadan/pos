@@ -16,9 +16,12 @@
   )
   // Diseño: aviso rojo sólido con ícono de wifi tachado; «Conectando…» en ámbar.
   const fondo = $derived(estado === 'conectando' ? 'bg-aviso' : 'bg-error')
+  const dataEstado = $derived(
+    estado === 'conectado' ? 'conectado' : estado === 'conectando' ? 'conectando' : estado === 'no_emparejado' ? 'sin-emparejar' : 'sin-conexion',
+  )
 </script>
 
-<p role="status" aria-live="polite" class={texto ? '' : 'contents'}>
+<p role="status" aria-live="polite" class={texto ? '' : 'contents'} data-testid="indicador-conexion" data-estado={dataEstado}>
   {#if texto}
     <span class="flex h-[2.75em] min-h-[44px] items-center gap-[0.45em] rounded-[8px] px-[0.8em] text-[0.875em] font-bold text-white {fondo}">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0M12 19h.01M3 3l18 18"></path></svg>

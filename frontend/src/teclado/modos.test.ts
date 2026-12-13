@@ -187,3 +187,14 @@ describe('tipoModalCobro (reapertura del cobro parcial)', () => {
     expect(tipoModalCobro({ cobroAbierto: false, esperaQR: true, reabriendo: false })).toBe('cobro')
   })
 })
+
+// T-DIS-02 F4 ronda 1: con un menú desplegado la lectura se ignora como en un modal (RN-15).
+describe('destinoLectura con un menú desplegado', () => {
+  it('ignora con el aviso de modal; sin menú va al ticket', () => {
+    expect(destinoLectura({ modal: null, busqueda: false, turno: 'abierto', menu: true })).toEqual({ tipo: 'ignorar', aviso: AVISO_MODAL })
+    expect(destinoLectura({ modal: null, busqueda: false, turno: 'abierto', menu: false })).toEqual({ tipo: 'ticket' })
+  })
+  it('un modal con campo de código sigue ganando', () => {
+    expect(destinoLectura({ modal: 'campo_codigo', busqueda: false, turno: 'abierto', menu: true })).toEqual({ tipo: 'campo_codigo' })
+  })
+})
