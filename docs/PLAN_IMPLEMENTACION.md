@@ -168,7 +168,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
 - [x] **T-DIS-02 Diseño «Mostrador»: caja y ticket.** Aplicar el diseño de Claude Design a la cabecera, el campo Código, el ticket, el Total como botón de cobrar, las acciones, la búsqueda, el panel lateral y los estados vacío, sin turno, sin red y error (ADR 0028). Sin cambiar el comportamiento. Tandas 0 a 3 en `docs/tareas/T-DIS-02/02-plan.md`.
   *Acepta:* los 8 `caracterizacion-*.spec.ts` y `make test-e2e` en verde (solo cambian selectores), capturas antes/después revisadas por el Dueño, pesables con nombre y gramos grandes.
 
-- [ ] **T-DIS-03 Diseño «Mostrador»: cobro y sus medios.** Aplicar el diseño de Claude Design al modal de cobro (efectivo, transferencia, QR, tarjeta, fiado, mixto), sus estados (QR vencido, rechazado, sin red) y el cobro de cuenta (ADR 0028). Sin cambiar el comportamiento.
+- [x] **T-DIS-03 Diseño «Mostrador»: cobro y sus medios.** Aplicar el diseño de Claude Design al modal de cobro (efectivo, transferencia, QR, tarjeta, fiado, mixto), sus estados (QR vencido, rechazado, sin red) y el cobro de cuenta (ADR 0028). Sin cambiar el comportamiento.
   *Acepta:* `make test-e2e` en verde (solo cambian selectores), capturas antes/después del cobro, controles ≥ 44 px.
 
 ### PC-4 — Balanza, roles y continuidad

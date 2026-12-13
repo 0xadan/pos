@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F5 verificación |
-| Próximo paso | F5 verificación completa |
+| Fase actual | cerrada |
+| Próximo paso | Ninguno: cerrada (Dueño, 2026-12-13). Siguiente zona del rediseño: los 24 modales |
 | Plan aprobado | sí (Dueño, 2026-12-13) con las 6 recomendaciones |
 | Commit base | 8cbe312 |
 | Etapa | Rediseño |
@@ -33,3 +33,5 @@ Pedido del Dueño: al terminar el rediseño, un relevamiento completo de todo lo
 | 2026-12-13 | Claude Code | F3 | Tanda 5 verde (vitest 3127, lint, e2e 41 + 57; tras ajustar el botón punteado, 32). «Sumar otro medio» pasa a un botón punteado que despliega los medios: un clic más con mouse, como en el lienzo |
 | 2026-12-13 | Claude Code | F3 | Tanda 6 verde (vitest 3127, lint, e2e 7 + 51). Cobro de cuenta sobre MarcoCobro con todos sus campos; se quitó el párrafo «Saldo pendiente», repetido en «Debe $…» de la tarjeta |
 | 2026-12-13 | Claude Code | F4 | Revisión: ronda 1 (4 IMPORTANTES corregidos) y ronda 2 sin bloqueantes ni importantes. e2e del cobro 72 en verde |
+| 2026-12-13 | Claude Code | F5-F6 | Verificación final verde (test 3133, lint, e2e 379, capturas solo cobro + ruido de hora). CHANGELOG y 06-cierre listos. Esperando al Dueño para el cierre |
+| 2026-12-13 | Claude Code | F7 | Cerrada con aprobación del Dueño («tilda y hace commit») |
