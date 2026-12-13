@@ -299,6 +299,8 @@ func (s *Servicio) resolver(ctx context.Context, id int64, err error) error {
 	switch {
 	case err == nil:
 		s.d.Logger.Info("drive: backup subido", "backup", id)
+		// Si MarcarSubido da ErrSubidaCambio (la fila ya no estaba SUBIENDO), el
+		// error sube a vaciar y se loguea; el barrido de la pasada la retoma.
 		return cerrar(func(tx db.Ejecutor) error { return s.d.Repo.MarcarSubido(ctx, tx, id, ahora) })
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		// Antes que errInterno: una base cancelada por el apagado no es una falla.
@@ -388,7 +390,7 @@ func (s *Servicio) vaciar(ctx context.Context) {
 	for ctx.Err() == nil {
 		hizo, err := s.ProcesarSiguiente(ctx)
 		if err != nil {
-			s.d.Logger.Error("drive: el subidor fallo", "error", err)
+			s.d.Logger.Error("drive: el subidor fallo", "motivo", motivo(err))
 			return
 		}
 		if !hizo {

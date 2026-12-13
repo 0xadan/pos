@@ -198,10 +198,8 @@ func (s *Servicio) cerrarCurso(c *enCurso) {
 // secretos recien guardados).
 func (s *Servicio) completar(ctx context.Context, c *enCurso, refresh registro.Secreto) error {
 	ctx = context.WithoutCancel(ctx)
-	// Con la pasada tomada no hay una subida en vuelo: el cambio de cliente no
-	// le borra el drive_file_id a una fila SUBIENDO.
-	s.pasada.Lock()
-	defer s.pasada.Unlock()
+	// Sin la pasada: los secretos se guardan ya, sin esperar a una subida larga
+	// (el refresh token no puede quedar solo en memoria).
 	var cambio bool
 	err := s.d.Base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		ahora := s.d.Reloj.Ahora()
@@ -216,11 +214,6 @@ func (s *Servicio) completar(ctx context.Context, c *enCurso, refresh registro.S
 		if err := s.d.Repo.FijarConectada(ctx, tx, ahora, cambio); err != nil {
 			return err
 		}
-		if cambio {
-			if err := s.d.Repo.LimpiarIDsPendientes(ctx, tx, ahora); err != nil {
-				return err
-			}
-		}
 		if err := s.auditar(ctx, tx, c.disp, c.autorizo, "drive_conectado"); err != nil {
 			return err
 		}
@@ -232,11 +225,21 @@ func (s *Servicio) completar(ctx context.Context, c *enCurso, refresh registro.S
 	if err != nil {
 		return fmt.Errorf("guardar la conexion con Drive: %w", err)
 	}
-	s.invalidarToken()
-	s.carpetaOK = ""
-	if cambio { // las sesiones de subida son de la otra app de Google
+	// Con la pasada tomada no hay una subida en vuelo: la limpieza no le borra
+	// el drive_file_id a una fila SUBIENDO (solo PENDIENTE y ERROR).
+	s.pasada.Lock()
+	defer s.pasada.Unlock()
+	if cambio { // las sesiones y los IDs son de la otra app de Google
+		err = s.d.Base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+			return s.d.Repo.LimpiarIDsPendientes(ctx, tx, s.d.Reloj.Ahora())
+		})
+		if err != nil {
+			return fmt.Errorf("limpiar los IDs de Drive pendientes: %w", err)
+		}
 		clear(s.sesiones)
 	}
+	s.invalidarToken()
+	s.carpetaOK = ""
 	_, err = s.asegurarCarpeta(ctx)
 	if err != nil {
 		// Queda conectada: el subidor vuelve a intentar la carpeta antes de subir.

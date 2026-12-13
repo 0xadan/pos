@@ -12,7 +12,9 @@ package servicio_test
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -369,5 +371,69 @@ func verificarDesconexion(t *testing.T, e *entorno, backupID int64) {
 	e.procesar()
 	if s := e.subida(backupID); s.estado != "SUBIDO" {
 		t.Errorf("subida tras reconectar = %+v; quiero SUBIDO", s)
+	}
+}
+
+// RF-25: reconectar con una subida larga en vuelo guarda los secretos y deja
+// CONECTADA sin esperar a que la subida termine (el refresh token no queda
+// solo en memoria); la limpieza espera a la pasada y la subida queda SUBIDO.
+func TestConectar_ConSubidaEnVuelo_GuardaSinEsperar(t *testing.T) {
+	e := nuevoEntorno(t)
+	e.conectar()
+	id, _ := e.registrar(7)
+
+	dentro, soltar := make(chan struct{}), make(chan struct{})
+	var una sync.Once
+	e.drv.GanchoSubirTrozo(func() {
+		una.Do(func() { close(dentro) })
+		<-soltar
+	})
+	subio := make(chan struct{})
+	go func() {
+		defer close(subio)
+		_, _ = e.svc.ProcesarSiguiente(conCaja(t))
+	}()
+	select {
+	case <-dentro:
+	case <-time.After(5 * time.Second):
+		t.Fatal("la subida no llegó a enviar el trozo")
+	}
+
+	if _, err := e.svc.Conectar(conCaja(t), pinBueno, &dominio.ClienteOAuth{ClientID: otroClienteID, ClientSecret: clienteSecreto}); err != nil {
+		t.Fatalf("Conectar = %v", err)
+	}
+	if ok, err := e.svc.Sondear(conCaja(t)); err != nil || ok {
+		t.Fatalf("1.er Sondear = %v, %v", ok, err)
+	}
+	fin := make(chan error, 1)
+	go func() {
+		ok, err := e.svc.Sondear(conCaja(t))
+		if err == nil && !ok {
+			err = errors.New("Sondear = false")
+		}
+		fin <- err
+	}()
+	guardado := func() bool { return slices.Contains(e.ajustes(), "drive_cliente_reemplazado") }
+	for limite := time.Now().Add(5 * time.Second); !guardado(); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(limite) {
+			t.Fatal("los secretos no se guardaron mientras la subida seguía en vuelo")
+		}
+	}
+	if estado, _ := e.conexion(); estado != "CONECTADA" {
+		t.Errorf("estado = %q; quiero CONECTADA", estado)
+	}
+
+	close(soltar)
+	select {
+	case err := <-fin:
+		if err != nil {
+			t.Fatalf("Sondear = %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Sondear quedó trabado")
+	}
+	<-subio
+	if s := e.subida(id); s.estado != "SUBIDO" {
+		t.Errorf("subida = %+v; quiero SUBIDO", s)
 	}
 }

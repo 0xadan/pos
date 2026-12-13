@@ -81,10 +81,10 @@ func (a *Autorizacion) PedirCodigo(ctx context.Context, clientID string) (domini
 	}, nil
 }
 
-// urlDeGoogle dice si u es https y de un host google.com (o subdominio).
+// urlDeGoogle dice si u es https (puerto 443 o ninguno) y de un host google.com (o subdominio).
 func urlDeGoogle(u string) bool {
 	p, err := url.Parse(u)
-	if err != nil || p.Scheme != "https" || p.User != nil {
+	if err != nil || p.Scheme != "https" || p.User != nil || (p.Port() != "" && p.Port() != "443") {
 		return false
 	}
 	h := strings.ToLower(p.Hostname())
@@ -164,7 +164,7 @@ type FuenteToken struct {
 	reloj reloj.Reloj
 
 	mu    sync.Mutex
-	token string
+	token registro.Secreto
 	vence time.Time
 }
 
@@ -176,7 +176,7 @@ func (f *FuenteToken) Token(ctx context.Context) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.token != "" && f.reloj.Ahora().Before(f.vence.Add(-margenRenovar)) {
-		return f.token, nil
+		return string(f.token), nil
 	}
 	cli, refresh, err := f.creds(ctx)
 	if err != nil {
@@ -187,9 +187,9 @@ func (f *FuenteToken) Token(ctx context.Context) (string, error) {
 		f.token = ""
 		return "", err
 	}
-	f.token = string(acc.AccessToken)
+	f.token = acc.AccessToken
 	f.vence = f.reloj.Ahora().Add(acc.ExpiraEn)
-	return f.token, nil
+	return string(f.token), nil
 }
 
 func (f *FuenteToken) Invalidar() {

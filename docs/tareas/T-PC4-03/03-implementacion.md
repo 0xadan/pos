@@ -34,3 +34,10 @@ Pruebas existentes tocadas solo por el cambio de tipo: `falso/drive_test.go` (co
 Desvío: `RecuperarSubiendoViejas` es un método nuevo del puerto `Repositorio`. El barrido usa 10 min por criterio propio (el encargo no fijaba el valor).
 
 Resultado: `cd backend && go test ./... && go vet ./... && go tool staticcheck ./...` (ver el cierre del encargo). Pendiente de la parte (b): frontend, ADR 0051, `persona.md`, `CLAUDE.md`, `CHANGELOG`, `docs/ideas.md`.
+
+## Ronda 2
+- `completar` guarda secretos + CONECTADA + auditoría sin tomar la pasada; después, con la pasada, limpia IDs PENDIENTE/ERROR, sesiones y token, y asegura la carpeta. Prueba: `TestConectar_ConSubidaEnVuelo_GuardaSinEsperar`.
+- `urlDeGoogle` exige puerto vacío o 443 (caso `:8443` en `TestOAuth_PedirCodigo_URLDeVerificacionInvalida`).
+- `FuenteToken.token` es `registro.Secreto`.
+- `vaciar` loguea `motivo(err)`; comentario en `resolver` sobre `ErrSubidaCambio` en `MarcarSubido`.
+- `Correr`: con `context.Canceled`, `resolver` suelta sin gastar intento y devuelve nil; `vaciar` corta por `ctx.Err()`. Sin cambios.

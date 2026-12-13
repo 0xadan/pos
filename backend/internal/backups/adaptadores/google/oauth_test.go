@@ -198,7 +198,7 @@ func TestOAuth_401RefrescaUnaSolaVez(t *testing.T) {
 // RF-25 (revision T-PC4-03, hallazgo 9): la URL que se le muestra al Duenio
 // tiene que ser https de google.com.
 func TestOAuth_PedirCodigo_URLDeVerificacionInvalida(t *testing.T) {
-	for _, url := range []string{"http://www.google.com/device", "https://google.com.evil.example/device", "https://evil.example/device", "javascript:alert(1)", ""} {
+	for _, url := range []string{"http://www.google.com/device", "https://google.com.evil.example/device", "https://evil.example/device", "javascript:alert(1)", "https://www.google.com:8443/device", ""} {
 		srv, _ := servidor(t, func(w http.ResponseWriter, p pedido) {
 			json(w, 200, `{"device_code":"DC","user_code":"ABCD-EFGH","verification_url":"`+url+`","expires_in":1800,"interval":5}`)
 		})
