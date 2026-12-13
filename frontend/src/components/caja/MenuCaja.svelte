@@ -23,7 +23,7 @@
     testid,
     grupos,
     abierto,
-    alineado = 'derecha',
+    icono = 'lineas',
     onAlternar,
     onCerrar,
   }: {
@@ -31,7 +31,7 @@
     testid: string
     grupos: GrupoMenuCaja[]
     abierto: boolean
-    alineado?: 'derecha' | 'izquierda'
+    icono?: 'lineas' | 'cuadros'
     onAlternar: () => void
     /** `devolverFoco`: cerró por Esc o por tocar afuera (hay que devolver el foco a Código). */
     onCerrar: (devolverFoco: boolean) => void
@@ -67,63 +67,72 @@
     item.onElegir?.()
   }
 
+  // Diseño: cada opción es una baldosa de 4 em de alto; el menú es un panel ancho con grupos.
   const claseItem =
-    'flex min-h-11 w-full items-center justify-between gap-4 rounded-boton px-3 py-2 text-left text-cuerpo font-medium text-tinta hover:bg-superficie-2 aria-disabled:cursor-not-allowed aria-disabled:text-tinta-3'
+    'flex h-[4em] w-full flex-col items-start justify-center gap-[0.1em] rounded-[12px] border border-borde bg-suave px-[0.9em] text-left font-semibold text-tinta hover:bg-superficie-2 aria-disabled:cursor-not-allowed aria-disabled:text-tinta-3'
 </script>
 
+{#if abierto}
+  <div class="fixed inset-0 z-20 bg-[rgba(27,29,31,0.35)]" aria-hidden="true"></div>
+{/if}
 <div class="relative" bind:this={raiz}>
   <button
     type="button"
     tabindex="-1"
     aria-haspopup="true"
     aria-expanded={abierto}
-    class="flex min-h-11 items-center gap-2 rounded-boton border border-borde-fuerte bg-superficie px-4 text-cuerpo font-semibold text-tinta hover:bg-superficie-2 {abierto
+    class="flex h-[2.75em] items-center gap-[0.45em] rounded-[8px] border border-borde px-[0.9em] text-[0.875em] font-semibold text-tinta hover:bg-superficie-2 {abierto
       ? 'bg-superficie-2'
-      : ''}"
+      : 'bg-superficie'}"
     onmousedown={sinFoco}
     onclick={onAlternar}
   >
+    {#if icono === 'lineas'}
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>
+    {:else}
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect></svg>
+    {/if}
     {etiqueta}
-    <span aria-hidden="true" class="text-tinta-3">▾</span>
   </button>
   {#if abierto}
     <div
       data-testid={testid}
-      class="absolute top-full z-30 mt-1 max-h-[80vh] w-72 overflow-y-auto rounded-panel border border-borde bg-superficie p-2 shadow-menu {alineado ===
-      'derecha'
-        ? 'right-0'
-        : 'left-0'}"
+      class="fixed top-[3.75em] right-[0.75em] z-30 flex max-h-[85vh] w-[48em] max-w-[calc(100vw-1.5em)] flex-col gap-[1em] overflow-y-auto rounded-[16px] bg-superficie p-[1.25em] shadow-[0_1px_2px_rgba(27,29,31,0.12),0_12px_32px_rgba(27,29,31,0.25)]"
     >
       {#each grupos as grupo (grupo.titulo)}
-        <p class="px-3 pt-2 pb-1 text-etiqueta uppercase tracking-wide text-tinta-3">{grupo.titulo}</p>
-        {#each grupo.items as item (item.id)}
-          {#if item.href}
-            <a
-              href={item.href}
-              tabindex="-1"
-              data-testid="menu-item-{item.id}"
-              class={claseItem}
-              onmousedown={sinFoco}
-              onclick={() => onCerrar(false)}
-            >
-              <span>{item.texto}</span>
-            </a>
-          {:else}
-            <button
-              type="button"
-              tabindex="-1"
-              data-testid="menu-item-{item.id}"
-              class={claseItem}
-              aria-disabled={item.deshabilitado ? 'true' : undefined}
-              disabled={item.deshabilitado}
-              onmousedown={sinFoco}
-              onclick={() => elegir(item)}
-            >
-              <span>{item.texto}</span>
-              {#if item.tecla}<kbd>{item.tecla}</kbd>{/if}
-            </button>
-          {/if}
-        {/each}
+        <div>
+          <p class="mb-[0.5em] text-[0.8125em] font-bold uppercase tracking-[0.05em] text-tinta-2">{grupo.titulo}</p>
+          <div class="grid grid-cols-4 gap-[0.5em]">
+            {#each grupo.items as item (item.id)}
+              {#if item.href}
+                <a
+                  href={item.href}
+                  tabindex="-1"
+                  data-testid="menu-item-{item.id}"
+                  class={claseItem}
+                  onmousedown={sinFoco}
+                  onclick={() => onCerrar(false)}
+                >
+                  <span>{item.texto}</span>
+                </a>
+              {:else}
+                <button
+                  type="button"
+                  tabindex="-1"
+                  data-testid="menu-item-{item.id}"
+                  class={claseItem}
+                  aria-disabled={item.deshabilitado ? 'true' : undefined}
+                  disabled={item.deshabilitado}
+                  onmousedown={sinFoco}
+                  onclick={() => elegir(item)}
+                >
+                  <span>{item.texto}</span>
+                  {#if item.tecla}<kbd>{item.tecla}</kbd>{/if}
+                </button>
+              {/if}
+            {/each}
+          </div>
+        </div>
       {/each}
     </div>
   {/if}

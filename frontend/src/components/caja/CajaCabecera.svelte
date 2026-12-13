@@ -55,20 +55,21 @@
   const sinFoco = (ev: Event): void => ev.preventDefault()
 </script>
 
-<header class="relative flex h-[3.25em] shrink-0 items-center justify-between gap-4 border-b border-borde bg-superficie px-4">
-  <div class="flex min-w-0 items-center gap-3">
-    <h1 class="text-titulo font-bold text-tinta">Caja</h1>
+<header class="relative flex h-[3.25em] shrink-0 items-center gap-[0.75em] border-b border-borde bg-superficie px-[0.75em]">
+  <div class="flex min-w-0 items-center gap-[0.6em]">
+    <h1 class="text-[1.25em] font-bold tracking-[-0.01em] text-tinta">Caja</h1>
     <IndicadorModo {modo} />
-    {#if nombre}<span class="truncate text-etiqueta text-tinta-3">{nombre}</span>{/if}
+    {#if nombre}<span class="truncate text-[0.8em] text-tinta-3">{nombre}</span>{/if}
     {#if turno}<CajaResumenTurno {turno} />{/if}
   </div>
-  <div class="flex items-center gap-3">
+  <div class="flex-1"></div>
+  <div class="flex items-center gap-[0.4em]">
     <IndicadorConexion estado={conexion} />
     <IndicadorFacturacion />
     {#if cantidadEspera > 0}
       <button
         type="button"
-        class="min-h-11 rounded-boton border border-aviso-borde bg-aviso-fondo px-3 text-cuerpo font-semibold text-aviso-texto hover:brightness-95"
+        class="flex h-[2.75em] items-center gap-[0.45em] rounded-[8px] border border-aviso-borde bg-aviso-fondo px-[0.8em] text-[0.875em] font-semibold text-aviso-texto hover:brightness-95"
         tabindex="-1"
         data-testid="indicador-espera"
         onmousedown={sinFoco}
@@ -82,16 +83,19 @@
       tabindex="-1"
       data-testid="boton-teclas"
       aria-pressed={teclasFijas}
-      class="min-h-11 rounded-boton border border-borde-fuerte px-4 text-cuerpo font-semibold text-tinta hover:bg-superficie-2 {teclasFijas
+      title="Ver teclas (mantené Alt)"
+      class="flex size-[2.75em] items-center justify-center rounded-[8px] border border-borde text-tinta hover:brightness-95 {teclasFijas
         ? 'bg-tecla-fondo'
         : 'bg-superficie'}"
       onmousedown={sinFoco}
       onclick={onAlternarTeclas}
     >
-      Teclas
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"></rect><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"></path></svg>
+      <span class="sr-only">Teclas</span>
     </button>
     <MenuCaja
       etiqueta="Caja y cierres"
+      icono="lineas"
       testid="menu-caja-y-cierres"
       grupos={gruposCaja}
       abierto={menu === 'caja'}
@@ -100,6 +104,7 @@
     />
     <MenuCaja
       etiqueta="Gestión"
+      icono="cuadros"
       testid="menu-gestion"
       grupos={gruposGestion}
       abierto={menu === 'gestion'}

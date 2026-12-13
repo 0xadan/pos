@@ -7,12 +7,20 @@
   let { modo }: { modo: ModoTeclado } = $props()
 
   const texto = $derived(modo === 'escaneo' ? 'ESCANEO' : modo === 'busqueda' ? 'BÚSQUEDA' : 'MODAL')
-  const color = $derived(modo === 'escaneo' ? 'bg-cobrar text-white' : 'bg-info-fondo text-info-texto')
+  // Diseño: Escaneo en azul claro, Búsqueda en ámbar sólido.
+  const color = $derived(modo === 'busqueda' ? 'bg-aviso text-white' : 'bg-info-fondo text-info-texto')
 </script>
 
 <span
-  class={modo === 'modal' ? 'sr-only' : `rounded-boton px-3 py-1 text-etiqueta font-bold tracking-wider ${color}`}
+  class={modo === 'modal'
+    ? 'sr-only'
+    : `inline-flex h-[1.75em] items-center gap-[0.4em] rounded-full px-[0.65em] text-[0.8em] font-extrabold tracking-[0.06em] ${color}`}
   data-testid="indicador-modo"
   data-modo={modo}
-  aria-live="polite">{texto}</span
+  aria-live="polite"
+  title="Modo de teclado"
+>
+  {#if modo !== 'modal'}
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 5v14M7 5v14M11 5v14M14 5v14M18 5v14M21 5v14"></path></svg>
+  {/if}{texto}</span
 >

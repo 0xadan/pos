@@ -7,14 +7,17 @@
 <aside
   data-testid="teclas-visibles"
   aria-label="Teclas"
-  class="pointer-events-none fixed top-[4em] left-4 z-30 w-72 rounded-panel bg-tinta p-4 text-superficie shadow-menu"
+  class="pointer-events-none fixed bottom-[7em] left-1/2 z-30 w-[44em] max-w-[calc(100vw-1.5em)] -translate-x-1/2 rounded-[14px] bg-tinta px-[1.25em] py-[1em] text-white shadow-[0_8px_24px_rgba(27,29,31,0.35)]"
 >
-  <p class="mb-2 text-etiqueta uppercase tracking-wide text-borde-fuerte">Teclas sin botón</p>
-  <ul class="space-y-1 text-cuerpo">
+  <div class="mb-[0.75em] flex items-baseline justify-between gap-4">
+    <span class="font-extrabold">Teclas de la caja</span>
+    <span class="text-[0.8125em] text-[#b9b6ae]">Las amarillas son las de cada botón · soltá Alt para cerrar · H: ayuda completa</span>
+  </div>
+  <ul class="grid grid-cols-3 gap-x-[1.25em] gap-y-[0.45em] text-[0.875em]">
     {#each filas as fila (fila.tecla + fila.accion)}
-      <li class="flex items-center justify-between gap-3">
+      <li class="flex justify-between gap-[0.5em]">
         <span>{fila.accion}</span>
-        <span class="rounded-tecla border border-tecla-borde bg-tecla-fondo px-2 text-etiqueta font-bold text-tinta">{fila.tecla}</span>
+        <span class="whitespace-nowrap rounded-tecla border border-tecla-borde bg-tecla-fondo px-[0.45em] text-[0.8em] font-bold text-tinta shadow-[0_1px_3px_rgba(27,29,31,0.25)]">{fila.tecla}</span>
       </li>
     {/each}
   </ul>

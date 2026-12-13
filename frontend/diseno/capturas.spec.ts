@@ -17,7 +17,7 @@ import {
   PRODUCTO_YERBA_MANANITA,
   PRODUCTO_YERBA_PLAYADITO,
   PRODUCTO_YERBA_ROSAMONTE,
-  TXT_CONECTADO,
+  esperarConectada,
   TXT_SIN_CONEXION,
   asegurarCocaCola,
   asegurarProducto,
@@ -63,7 +63,7 @@ async function entrar(page: Page): Promise<void> {
   await expect(page.getByRole('button', { name: 'Emparejar' })).toBeVisible()
   await emparejar(page)
   await expect(tituloCaja(page)).toBeVisible()
-  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await esperarConectada(page)
 }
 
 async function post(page: Page, url: string, data: unknown): Promise<unknown> {
@@ -88,7 +88,7 @@ async function cajaLista(page: Page): Promise<void> {
   await abrirTurno(page)
   await limpiarTicketSiExiste(page)
   await page.reload()
-  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await esperarConectada(page)
   await page.getByLabel('Código').focus()
 }
 
@@ -148,7 +148,7 @@ test('02 datos y caja sin turno', async ({ page }) => {
   await cuentaManual(page)
   if (!(await turnoAbierto(page))) {
     await page.reload()
-    await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+    await esperarConectada(page)
     await foto(page, 'caja-sin-turno', 'Caja sin turno abierto')
     await tecla(page, 'f')
     await foto(page, 'modal-fondo-fijo', 'Apertura del turno: fondo fijo (F)')

@@ -55,3 +55,29 @@ Archivos: `stores/teclasVisibles.svelte.ts` (fábrica + instancia `teclasVisible
 
 ### Verificación
 Vitest 3033/3033, eslint y svelte-check sin errores. e2e: `caja-diseno`, `conexion`, `emparejar` 15/15; `caja-*` y `caracterizacion-*` (189 verdes; 2 fallos propios corregidos: la cabecera con `z-20` quedaba sobre el fondo del modal de fondo fijo y le sacaba el foco al campo → se quitó el z-index; y los enlaces del menú tenían `role=menuitem` y dejaban de ser `link` → se sacó el rol) y luego `caja-apertura` + `caja-clientes` verdes; las 21 specs tocadas más `caja-diseno` 115/115. La suite entera la corre el verificador en F5.
+
+## Tanda 1: comparación con el lienzo (Caja1920.dc.html) y correcciones visuales
+
+Se leyó el lienzo de Claude Design y se corrigió solo estilo y marcado; `data-testid`, textos leídos por las specs, foco y comportamiento quedaron igual.
+
+Corregido:
+- Cabecera: padding `0.75em`, separación `0.75em`, título `1.25em` con `tracking -0.01em`, espaciador flexible y grupo derecho con separación `0.4em`.
+- Modo (`IndicadorModo`): píldora de `1.75em` con ícono de código de barras; Escaneo en azul claro (`info-fondo`/`info-texto`) y Búsqueda en ámbar sólido con texto blanco. Antes Escaneo era verde.
+- Conexión (`IndicadorConexion`): aviso rojo sólido de `2.75em` con ícono de wifi tachado (ámbar si «Conectando…»). Mismos textos.
+- Facturación y En espera: alto `2.75em`, radio 8 px, ícono de triángulo en facturación (textos iguales).
+- Botón Teclas: cuadrado de `2.75em` solo con ícono de teclado (texto «Teclas» queda para lectores de pantalla), amarillo al estar fijado.
+- Botones «Caja y cierres» y «Gestión»: alto `2.75em`, radio 8 px, ícono de líneas y de cuadrícula, sin flecha.
+- Menús (`MenuCaja`): panel fijo de `48em` (arriba `3.75em`, derecha `0.75em`, radio 16 px) con grupos y rejilla de 4 columnas de baldosas de `4em`, más velo oscuro detrás. Antes era una lista angosta de `w-72`.
+- Panel de teclas: centrado abajo (`bottom 7em`, `44em`), fondo oscuro con título «Teclas de la caja», leyenda y rejilla de 3 columnas. Antes estaba arriba a la izquierda.
+- `CajaResumenTurno`: tamaño `0.8em`.
+- `diseno/capturas.spec.ts`: usaba `TXT_CONECTADO`, que ya no existe desde la tanda 1 (`make capturas-diseno` fallaba); ahora usa `esperarConectada`.
+
+Dejado, y por qué:
+- Escala de tipografía: el lienzo usa base 20 px a 1920 (`escala` 1.25) y la caja usa 16 px; es de la grilla general de CajaPC, no de la cabecera (tanda posterior).
+- Estilo global de `kbd` (fuente monoespaciada, borde inferior de 2 px, sombra) en `app.css`: fuera de la lista de archivos de esta corrección.
+- «N sin facturar» del lienzo: se dejó el texto «Facturación pendiente (N)» porque lo leen las specs.
+- Nombre de la pantalla y resumen del turno: el lienzo no los muestra, pero son la decisión 1 del Dueño.
+- Panel «Caja y cierres» con grupos «Dinero de la caja / Ventas / Turno / Otros» y notas («pide PIN»): depende de los datos que arma CajaPC, no del componente.
+- Las capturas de los menús abiertos no se generan en `capturas-diseno`, así que esos estilos se tomaron del lienzo y se probaron solo con las specs.
+
+Verificación: vitest 3033 en verde, eslint y svelte-check sin errores; `make test-e2e` de caja-diseno, caja-modos, caracterizacion-atajos y caracterizacion-modales: 91 en verde.
