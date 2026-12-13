@@ -4,7 +4,7 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 
 | Campo | Valor |
 | :--- | :--- |
-| Estado | ACTIVO |
+| Estado | TERMINADO |
 | Límite | T-PC4-03 |
 
 - **Estado:** `ACTIVO` sigue; `PARAR` termina el loop al empezar la próxima iteración (la tarea en curso termina su fase y queda registrada). El loop pone `TERMINADO` al llegar al límite o al frenar: para la próxima corrida, volvé a poner `ACTIVO`.
@@ -203,3 +203,8 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 - **Parte (a) backend hecha y verificada** (commits 453ca2e, 1db97a7, 9241821 + documentación). Riesgo alto (cripto, migraciones, cola idempotente): revisión en 2 rondas, sin bloqueantes abiertos. No se tildó en el plan.
 - **Bloqueada, motivo B:** la parte (b) (pantalla de Configuración, e2e) espera a que cierre T-DIS-01, que trabaja otra sesión en el mismo árbol (ADR 0028 y `make test-e2e` comparten puerto). Cuando T-DIS-01 cierre, retomar con `/pos:retomar T-PC4-03`.
 - **Para el Dueño:** (1) revisar ADR 0051 (decisiones 13 y la del PIN de ~30 min) y aprobar o no la propuesta 0036 (tablas de backup en 7.2); (2) [Persona] `docs/tareas/T-PC4-03/persona.md` (app de Google Cloud, los nombres de la consola están escritos de memoria: confirmarlos); (3) hueco: un Z con Drive desconectada no se sube nunca desde la pantalla.
+
+## Resumen (modo autónomo, 2026-12-12)
+- Cerrado: nada tildado. T-PC4-03 parte (a) backend hecha y verificada (`make test` y `make lint` verdes; sin e2e porque no toca la caja) y documentada.
+- Parado en el límite: la parte (b) (pantalla de Configuración, e2e) espera a T-DIS-01. Retomar con `/pos:retomar T-PC4-03` y volver a poner `Estado` en `ACTIVO`.
+- A revisar a la mañana: ADR 0051, propuesta 0036, `persona.md` y el hueco del Z con Drive desconectada (ver arriba).
