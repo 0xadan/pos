@@ -127,3 +127,24 @@ Notas: `mascaras.json` queda sin entradas porque no hay ruido de reloj/ticket en
 - Latencia p95 (3 corridas): 22,4 / 21,7 / 27,2 ms; mediana 22,4 ms contra base 21,9 (límite 25,2). La corrida 3 pasó el límite por un valor atípico (máx. 28 ms); todas muy por debajo de 300 ms (RNF-01).
 - JS gzip 184.944 B (base 183.654 B, +0,70 %, tope +2 %); CSS gzip 6.840 B (base 6.831).
 - Script: ModalCobro 575 (meta ≤ 580), ModalConsultarVentas 476, CajaPC 1870 (tanda 4).
+
+## Tanda 4a — pruebas escritas (rojo)
+| Archivo | Cubre | Rojo por |
+| :--- | :--- | :--- |
+| `frontend/src/lib/modalesCaja.test.ts` | 20 filas de `modalesCaja.json`, precedencias y las 2^20 combinaciones contra la referencia (los 5 resultados + `bloqueoDeLectura`) | `Cannot find module './modalesCaja'` |
+| `frontend/src/lib/lecturaCaja.test.ts` | 23 casos de `lecturaCaja.casos.json`, orden de los 8 pasos, 2^20 contra `alLeer` de la referencia | `Cannot find module './lecturaCaja'` |
+| `frontend/src/teclado/despachoCaja.test.ts` | cada atajo de `ACCIONES_IMPLEMENTADAS` -> acción(es) de `AccionCaja` con manejador; llama solo al suyo; sin manejador lanza con el nombre | falta `./despachoCaja` (mismo error de módulo) |
+
+Contratos en la cabecera de cada test. Decisiones para el implementador: `EstadoModalesCaja` usa las 20 banderas de `modalesCaja.json`; `bloqueoDeLectura` devuelve `'cobro'|'modal'|null` (pasos 1 y 2 de `alLeer`); `decidirLectura` devuelve lo mismo que la referencia (`error` con `aviso` y `fila`); `crearDespachoCaja` lanza al crearse si falta un manejador y exporta `ACCIONES_DESPACHABLES`. `src/` sin tocar salvo los 3 tests.
+
+## Tanda 4a — implementación (verde)
+- Nuevos, puros y sin runas: `frontend/src/lib/modalesCaja.ts` (una `TABLA` con orden de Esc/Enter y columnas `sinConsultor`, `cancelar`, `confirmar`, `bloqueo`, `tipo`), `frontend/src/lib/lecturaCaja.ts` (`decidirLectura`, `TXT_ESPERA`) y `frontend/src/teclado/despachoCaja.ts` (`ACCIONES_DESPACHABLES`, `crearDespachoCaja`, lanza al crearse si falta un manejador).
+- `CajaPC.svelte`: un `$derived` `estadoModales` (20 banderas); `modalAbierto` y `tipoModal` salen de la tabla; se borró `modalAbiertoSinConsultor`; `alLeer` aplica la decisión (audio, aviso, campos, cola); `cancelarModalActivo`/`confirmarModalActivo` son un `switch` sobre `modalActivo`; `alTeclear` termina en `despachar(accion, ev)` con la tabla `crearDespachoCaja({...})`. Mismos oyentes y orden, refs `bind:this` y campo Código en la vista. Cola llena: la vista decide con `colaLlena: false` y, si `encolar` devuelve false, avisa igual que antes (el estado de la cola solo se sabe al encolar).
+- Las listas duplicadas ya no existen (`rg 'modalFondoAbierto \|\|'` sin coincidencias en `src/`).
+- Script de CajaPC: 1870 → 1802 líneas (la baja grande llega con los stores de 4b-4d).
+- Correcciones a los tests: ninguna (los 219 casos pasaron sin cambios contra el código actual).
+- Verde: vitest completo (82 archivos, 2978), eslint, svelte-check 0 errores 0 avisos; e2e de caracterizacion-*, caja-*, cobro-qr*, validacion-cobro: 220 pruebas pasaron (9,7 min).
+
+## Tanda 4a — verificación (orquestador)
+- Vitest 82 archivos / 2978 pruebas, eslint y svelte-check en 0; `make test-e2e` completo 325 en verde; capturas `despues-4a` contra la base: VERDE (112, 0 px fuera de máscara).
+- `make test` y `make lint` de la raíz fallan por el trabajo en curso de **otra sesión** (T-PC4-03: migración 0033 y paquete `backups`, pruebas escritas en rojo a propósito). No hay ningún fallo de T-DIS-01. Se commitea por ruta, sin tocar sus archivos.

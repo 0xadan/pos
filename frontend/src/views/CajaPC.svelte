@@ -91,12 +91,14 @@
   import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
   import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   import { accionPara, filasAyuda, filasFijas, idDeEvento, teclaDe } from '../teclado/mapa'
-  import { AVISO_COBRO, AVISO_MODAL, type DestinoLectura, destinoLectura, entradaParaLectura, modoDe, tipoModalCobro, type TipoModal } from '../teclado/modos'
+  import { type DestinoLectura, destinoLectura, modoDe } from '../teclado/modos'
+  import { crearDespachoCaja } from '../teclado/despachoCaja'
+  import { decidirLectura, TXT_ESPERA } from '../lib/lecturaCaja'
+  import { hayModalAbierto, modalActivo, tipoModalCaja, type EstadoModalesCaja } from '../lib/modalesCaja'
 
   const TXT_ILEGIBLE = 'Ingresá un importe válido'
   const TXT_NO_DISPONIBLE = 'Todavía no está disponible.'
   // Cola de lecturas llena o alta rápida confirmándose (hallazgo 11).
-  const TXT_ESPERA = 'Esperá un momento y volvé a escanear.'
   const TIPO_BUSQUEDA: Readonly<Record<string, TipoBusqueda>> = {
     buscar_articulo: 'articulo',
     buscar_nombre: 'nombre',
@@ -269,53 +271,31 @@
 
   const audio = crearAudioWeb()
 
-  const modalAbierto = $derived(
-    modalFondoAbierto ||
-      genericoPendiente !== null ||
-      pesablePendiente !== null ||
-      modalRapidoAbierto ||
-      ayudaAbierta ||
-      consultorAbierto ||
-      esperaAbierta ||
-      clienteAbierto ||
-      cobroCCAbierto ||
-      cobroAbierto ||
-      reabriendoCobro ||
-      esperaQR !== null ||
-      cancelarAbierto ||
-      modalCaja !== null ||
-      modalAjuste !== null ||
-      modalAbrirCajonAbierto ||
-      modalConsultarVentasAbierto ||
-      modalSenaEnvase !== null ||
-      modalInformeAbierto ||
-      modalEtiquetasAbierto,
-  )
-  const tipoModal: TipoModal | null = $derived(
-    modalRapidoAbierto || modalEtiquetasAbierto
-      ? 'campo_codigo'
-      : consultorAbierto
-        ? 'consultor'
-        : pesablePendiente !== null
-          ? 'pesable'
-          : tipoModalCobro({ cobroAbierto, esperaQR: esperaQR !== null, reabriendo: reabriendoCobro }) !== null
-            ? 'cobro'
-            : modalFondoAbierto ||
-                genericoPendiente !== null ||
-                ayudaAbierta ||
-                esperaAbierta ||
-                clienteAbierto ||
-                cobroCCAbierto ||
-                cancelarAbierto ||
-                modalCaja !== null ||
-                modalAjuste !== null ||
-                modalAbrirCajonAbierto ||
-                modalConsultarVentasAbierto ||
-                modalInformeAbierto ||
-                modalSenaEnvase !== null
-              ? 'ignorar'
-              : null,
-  )
+  // Una sola tabla de modales (lib/modalesCaja): las 20 banderas de la pantalla.
+  const estadoModales: EstadoModalesCaja = $derived({
+    fondo: modalFondoAbierto,
+    generico: genericoPendiente !== null,
+    pesable: pesablePendiente !== null,
+    rapido: modalRapidoAbierto,
+    ayuda: ayudaAbierta,
+    consultor: consultorAbierto,
+    espera: esperaAbierta,
+    cliente: clienteAbierto,
+    cobroCC: cobroCCAbierto,
+    cobro: cobroAbierto,
+    reabriendo: reabriendoCobro,
+    esperaQR: esperaQR !== null,
+    cancelar: cancelarAbierto,
+    caja: modalCaja !== null,
+    ajuste: modalAjuste !== null,
+    cajon: modalAbrirCajonAbierto,
+    consultarVentas: modalConsultarVentasAbierto,
+    senaEnvase: modalSenaEnvase !== null,
+    informe: modalInformeAbierto,
+    etiquetas: modalEtiquetasAbierto,
+  })
+  const modalAbierto = $derived(hayModalAbierto(estadoModales))
+  const tipoModal = $derived(tipoModalCaja(estadoModales))
   const modo = $derived(modoDe({ modal: tipoModal, busqueda: busquedaAbierta }))
   const teclaAyuda = $derived(teclado.estado.mapa ? teclaDe(teclado.estado.mapa, 'ayuda') : null)
   const teclaEspera = $derived(teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'ver_espera') ?? 'Q') : 'Q')
@@ -511,30 +491,6 @@
     avisoLector = { texto, marca: ++marcaAviso }
   }
 
-  /** Hay otro modal además del consultor (el consultor se abre solo desde Escaneo, sin modal). */
-  function modalAbiertoSinConsultor(): boolean {
-    return (
-      modalFondoAbierto ||
-      genericoPendiente !== null ||
-      pesablePendiente !== null ||
-      modalRapidoAbierto ||
-      ayudaAbierta ||
-      esperaAbierta ||
-      clienteAbierto ||
-      cobroCCAbierto ||
-      cobroAbierto ||
-      esperaQR !== null ||
-      cancelarAbierto ||
-      modalCaja !== null ||
-      modalAjuste !== null ||
-      modalAbrirCajonAbierto ||
-      modalConsultarVentasAbierto ||
-      modalSenaEnvase !== null ||
-      modalInformeAbierto ||
-      modalEtiquetasAbierto
-    )
-  }
-
   /** Quita la letra de consultar_precio del principio de una lectura que abrió el consultor. */
   function sinTeclaConsultor(codigo: string): string {
     const tecla = teclado.estado.mapa ? teclaDe(teclado.estado.mapa, 'consultar_precio') : null
@@ -544,77 +500,45 @@
 
   // Destino de cada lectura según el modo en que arrancó (RN-15, CP-37, CP-38).
   function alLeer(codigo: string, d: DestinoLectura): void {
+    // La decisión es pura (lib/lecturaCaja); acá se aplican el audio, los avisos y la cola.
     // Protección ADR 0013: si la 1ª tecla de la ráfaga abrió cobro, Q, H, W, Alt+W o F11, se ignora toda la lectura.
-    if (cobroAbierto || esperaQR !== null) {
+    const dec = decidirLectura(codigo, d, {
+      banderas: estadoModales,
+      codigoSinTeclaConsultor: sinTeclaConsultor(codigo),
+      ticketEnviando: ticket.estado.enviando,
+      operandoEspera,
+      esperaEnviando: espera.estado.enviando,
+      busquedaAbierta,
+      entradaCodigo,
+      multiplicador: ticket.estado.multiplicador,
+      colaLlena: false,
+    })
+    if (dec.tipo === 'error') {
       audio.error()
-      mostrarAvisoLector(AVISO_COBRO)
-      return
-    }
-    if (
-      esperaAbierta ||
-      ayudaAbierta ||
-      clienteAbierto ||
-      cobroCCAbierto ||
-      cancelarAbierto ||
-      modalCaja !== null ||
-      modalAjuste !== null ||
-      modalAbrirCajonAbierto ||
-      modalConsultarVentasAbierto ||
-      modalInformeAbierto ||
-      modalSenaEnvase !== null
-    ) {
-      audio.error()
-      mostrarAvisoLector(AVISO_MODAL)
-      return
-    }
-    // Consultor V: la lectura llena su campo y consulta sola (RF-30, RN-15).
-    // Si la ráfaga arrancó fuera del consultor y ahora está abierto, su primera
-    // tecla fue la que lo abrió (V a menos de lector_umbral_ms de la lectura,
-    // límite de ADR 0013): la lectura va al consultor sin esa letra.
-    if (consultorAbierto && (d.tipo === 'campo_codigo' || !modalAbiertoSinConsultor())) {
-      const lectura = d.tipo === 'campo_codigo' ? codigo : sinTeclaConsultor(codigo)
-      consultorCodigo = lectura
-      void consultarPrecio(lectura, 'lector')
-      return
-    }
-    // Etiquetas Alt+E: la lectura agrega el producto a la cola, no al ticket (RN-15).
-    if (modalEtiquetasAbierto && d.tipo === 'campo_codigo') {
-      void modalEtiquetasRef?.agregarCodigo(codigo)
-      return
-    }
-    if (d.tipo === 'campo_codigo') {
-      // Mientras se confirma el alta, la lectura no se pierde en silencio (hallazgo 11).
-      if (!modalRapidoAbierto || ticket.estado.enviando) {
+      mostrarAvisoLector(dec.aviso)
+    } else if (dec.tipo === 'consultor') {
+      // Consultor V: la lectura llena su campo y consulta sola (RF-30, RN-15).
+      consultorCodigo = dec.codigo
+      void consultarPrecio(dec.codigo, 'lector')
+    } else if (dec.tipo === 'etiquetas') {
+      // Etiquetas Alt+E: la lectura agrega el producto a la cola, no al ticket (RN-15).
+      void modalEtiquetasRef?.agregarCodigo(dec.codigo)
+    } else if (dec.tipo === 'rapido') {
+      rapidoCodigo = dec.codigo
+      rapidoError = null
+      void modalRapidoRef?.consultarEAN(dec.codigo)
+    } else {
+      // Al ticket: reemplaza lo tecleado a mano (conserva N*) y se lleva el
+      // multiplicador fijado (hallazgo 9); en Búsqueda, la búsqueda sigue abierta.
+      if (dec.limpiarEntrada) {
+        entradaCodigo = ''
+        if (campoCodigo) campoCodigo.value = ''
+      }
+      if (dec.tomarMultiplicador) ticket.tomarMultiplicador()
+      if (!colaLecturas.encolar(dec.entrada)) {
         audio.error()
         mostrarAvisoLector(TXT_ESPERA)
-        return
       }
-      rapidoCodigo = codigo
-      rapidoError = null
-      void modalRapidoRef?.consultarEAN(codigo)
-      return
-    }
-    if (d.tipo === 'ignorar') {
-      audio.error()
-      mostrarAvisoLector(d.aviso)
-      return
-    }
-    if (operandoEspera || espera.estado.enviando) {
-      audio.error()
-      mostrarAvisoLector(TXT_ESPERA)
-      return
-    }
-    // Al ticket: reemplaza lo tecleado a mano (conserva N*) y se lleva el
-    // multiplicador fijado (hallazgo 9); en Búsqueda, la búsqueda sigue abierta.
-    const entrada = entradaParaLectura(busquedaAbierta ? '' : entradaCodigo, codigo, ticket.estado.multiplicador)
-    if (!busquedaAbierta) {
-      entradaCodigo = ''
-      if (campoCodigo) campoCodigo.value = ''
-    }
-    if (entrada.includes('*')) ticket.tomarMultiplicador()
-    if (!colaLecturas.encolar(entrada)) {
-      audio.error()
-      mostrarAvisoLector(TXT_ESPERA)
     }
   }
 
@@ -1692,46 +1616,50 @@
   }
 
   function cancelarModalActivo(): void {
-    if (modalEtiquetasAbierto) cerrarModalEtiquetas()
-    else if (modalInformeAbierto) cerrarModalInforme()
-    else if (modalAjuste !== null) cerrarModalAjuste()
-    else if (modalAbrirCajonAbierto) cerrarModalCajon()
-    else if (modalConsultarVentasAbierto) cerrarModalConsultarVentas()
-    else if (modalSenaEnvase !== null) cerrarModalSenaEnvase()
-    else if (modalCaja !== null) cerrarModalCaja()
-    else if (ayudaAbierta) ayudaAbierta = false
-    else if (consultorAbierto) cerrarConsultor()
-    else if (esperaAbierta) cerrarEspera()
-    else if (clienteAbierto) cerrarModalCliente()
-    else if (cobroCCAbierto) cerrarModalCobroCC()
-    else if (esperaQR !== null) void accionQR(botonesDe(esperaQR)[0] === 'cancelar' ? 'cancelar' : 'volver')
-    else if (cobroAbierto) cerrarModalCobro()
-    else if (cancelarAbierto) cerrarModalCancelar()
-    else if (modalFondoAbierto) cerrarModalFondo()
-    else if (genericoPendiente !== null) cerrarModalGenerico()
-    else if (pesablePendiente !== null) cerrarModalPesable()
-    else if (modalRapidoAbierto) cerrarModalRapido()
+    switch (modalActivo(estadoModales, 'cancelar')) {
+      case 'etiquetas': return cerrarModalEtiquetas()
+      case 'informe': return cerrarModalInforme()
+      case 'ajuste': return cerrarModalAjuste()
+      case 'cajon': return cerrarModalCajon()
+      case 'consultarVentas': return cerrarModalConsultarVentas()
+      case 'senaEnvase': return cerrarModalSenaEnvase()
+      case 'caja': return cerrarModalCaja()
+      case 'ayuda': ayudaAbierta = false; return
+      case 'consultor': return cerrarConsultor()
+      case 'espera': return cerrarEspera()
+      case 'cliente': return cerrarModalCliente()
+      case 'cobroCC': return cerrarModalCobroCC()
+      case 'esperaQR': return void accionQR(botonesDe(esperaQR!)[0] === 'cancelar' ? 'cancelar' : 'volver')
+      case 'cobro': return cerrarModalCobro()
+      case 'cancelar': return cerrarModalCancelar()
+      case 'fondo': return cerrarModalFondo()
+      case 'generico': return cerrarModalGenerico()
+      case 'pesable': return cerrarModalPesable()
+      case 'rapido': return cerrarModalRapido()
+    }
   }
 
   async function confirmarModalActivo(): Promise<void> {
-    if (modalEtiquetasAbierto) await modalEtiquetasRef?.confirmar()
-    else if (modalInformeAbierto) await modalInformeRef?.confirmar()
-    else if (modalAjuste !== null) await modalAjusteRef?.confirmar()
-    else if (modalAbrirCajonAbierto) await modalAbrirCajonRef?.confirmar()
-    else if (modalConsultarVentasAbierto) await modalConsultarVentasRef?.confirmar()
-    else if (modalSenaEnvase !== null) await modalSenaEnvaseRef?.confirmar()
-    else if (modalCaja !== null) await modalCajaRef?.confirmar()
-    else if (ayudaAbierta) ayudaAbierta = false
-    else if (consultorAbierto) await consultarPrecio(consultorCodigo, 'teclado')
-    else if (esperaAbierta) await retomarTicket()
-    else if (clienteAbierto) await modalClienteRef?.confirmar()
-    else if (cobroCCAbierto) await modalCobroCCRef?.confirmar()
-    else if (cobroAbierto) await modalCobroRef?.confirmar(false)
-    else if (cancelarAbierto) await modalCancelarRef?.confirmar()
-    else if (modalFondoAbierto) await confirmarFondo()
-    else if (genericoPendiente !== null) await confirmarGenerico()
-    else if (pesablePendiente !== null) modalPesableRef?.confirmar()
-    else if (modalRapidoAbierto) await confirmarProductoRapido()
+    switch (modalActivo(estadoModales, 'confirmar')) {
+      case 'etiquetas': return await modalEtiquetasRef?.confirmar()
+      case 'informe': return await modalInformeRef?.confirmar()
+      case 'ajuste': return await modalAjusteRef?.confirmar()
+      case 'cajon': return await modalAbrirCajonRef?.confirmar()
+      case 'consultarVentas': return await modalConsultarVentasRef?.confirmar()
+      case 'senaEnvase': return await modalSenaEnvaseRef?.confirmar()
+      case 'caja': return await modalCajaRef?.confirmar()
+      case 'ayuda': ayudaAbierta = false; return
+      case 'consultor': return await consultarPrecio(consultorCodigo, 'teclado')
+      case 'espera': return await retomarTicket()
+      case 'cliente': return await modalClienteRef?.confirmar()
+      case 'cobroCC': return await modalCobroCCRef?.confirmar()
+      case 'cobro': return await modalCobroRef?.confirmar(false)
+      case 'cancelar': return await modalCancelarRef?.confirmar()
+      case 'fondo': return await confirmarFondo()
+      case 'generico': return await confirmarGenerico()
+      case 'pesable': return modalPesableRef?.confirmar()
+      case 'rapido': return await confirmarProductoRapido()
+    }
   }
 
   function cerrarAvisoActivo(): void {
@@ -1769,6 +1697,74 @@
     if (input.value !== filtrado) input.value = filtrado
   }
 
+  // Tabla acción -> manejador (teclado/despachoCaja); cada acción tiene el suyo.
+  const despachar = crearDespachoCaja({
+    abrir_modal: () => abrirModalFondo(),
+    cancelar: () => cancelarModalActivo(),
+    confirmar: () => void confirmarModalActivo(),
+    reintentar: () => void turno.cargar(),
+    cerrar_aviso: () => cerrarAvisoActivo(),
+    subir: () => ticket.moverSeleccion(-1),
+    bajar: () => ticket.moverSeleccion(1),
+    suprimir: () => void ticket.suprimirSeleccionado(),
+    enviar_codigo: () => void enviarCodigoActual(),
+    limpiar_entrada: () => limpiarTodoEntrada(),
+    abrir_busqueda: (ev) => abrirBusqueda(ev),
+    cerrar_busqueda: () => cerrarBusqueda(),
+    abrir_ayuda: () => (ayudaAbierta = true),
+    cambiar_pestana: (ev) => cambiarPestanaDesdeTecla(ev),
+    abrir_consultor: () => abrirConsultor(),
+    elegir_resultado: () => void elegirResultado(),
+    resultado_anterior: () => buscador.anterior(),
+    resultado_siguiente: () => buscador.siguiente(),
+    enviar_espera: () => void pausarTicket(),
+    ver_espera: () => abrirEspera(),
+    espera_anterior: () => espera.moverSeleccion(-1),
+    espera_siguiente: () => espera.moverSeleccion(1),
+    abrir_asignar_cliente: () => abrirModalCliente(),
+    abrir_cobro_cc: () => void abrirModalCobroCC(),
+    cliente_anterior: () => modalClienteRef?.moverSeleccion(-1),
+    cliente_siguiente: () => modalClienteRef?.moverSeleccion(1),
+    abrir_cobro: () => void abrirModalCobro(),
+    cancelar_ticket: () => void iniciarCancelacionTicket(),
+    alternar_factura: () => void alternarFacturaTicket(),
+    elegir_efectivo: () => modalCobroRef?.elegirEfectivo(),
+    elegir_transferencia: () => modalCobroRef?.elegirTransferencia(),
+    elegir_qr: () => modalCobroRef?.elegirQr(),
+    elegir_tarjeta: () => modalCobroRef?.elegirTarjeta(),
+    elegir_fiado: () => modalCobroRef?.elegirFiado(),
+    billete_1000: () => modalCobroRef?.aplicarBillete('billete_1000'),
+    billete_2000: () => modalCobroRef?.aplicarBillete('billete_2000'),
+    billete_10000: () => modalCobroRef?.aplicarBillete('billete_10000'),
+    billete_20000: () => modalCobroRef?.aplicarBillete('billete_20000'),
+    justo: () => modalCobroRef?.aplicarBillete('justo'),
+    confirmar_imprimir: () => void modalCobroRef?.confirmar(true),
+    reimprimir_ultimo: () => void impresora.reimprimirUltimo(),
+    abrir_retiro: () => abrirModalCaja('retiro'),
+    abrir_ingreso: () => abrirModalCaja('ingreso'),
+    abrir_pago_proveedor: () => abrirModalCaja('pago_proveedor'),
+    abrir_declaracion: () => abrirModalCaja('declaracion'),
+    abrir_cierre_x: () => abrirModalCaja('cierre_x'),
+    abrir_cierre_z: () => abrirModalCaja('cierre_z'),
+    avisar_ticket_en_curso: () => avisarTicketEnCurso(),
+    abrir_reimprimir_cierre: () => abrirModalCaja('reimprimir_cierre'),
+    abrir_recargo: () => abrirModalAjuste('RECARGO'),
+    abrir_descuento: () => abrirModalAjuste('DESCUENTO'),
+    abrir_cajon: () => abrirModalCajon(),
+    abrir_consultar_ventas: () => abrirModalConsultarVentas(),
+    abrir_etiquetas: () => abrirModalEtiquetas(),
+    abrir_informe_ventas: () => abrirModalInforme(),
+    descartar_etiqueta: () => void modalEtiquetasRef?.descartarEnFoco(),
+    proveedor_anterior: () => modalCajaRef?.moverSeleccion?.(-1),
+    cierre_anterior: () => modalCajaRef?.moverSeleccion?.(-1),
+    proveedor_siguiente: () => modalCajaRef?.moverSeleccion?.(1),
+    cierre_siguiente: () => modalCajaRef?.moverSeleccion?.(1),
+    no_disponible: () => {
+      if (cobroAbierto) modalCobroRef?.mostrarAviso(TXT_NO_DISPONIBLE)
+      else avisoCaja = TXT_NO_DISPONIBLE
+    },
+  })
+
   function alTeclear(ev: KeyboardEvent): void {
     const accion = accionCaja(ev, {
       turno: turno.estado.carga,
@@ -1803,71 +1799,7 @@
     if (accion === 'ninguna') return
     ev.preventDefault()
     if (operandoEspera && !modalAbierto) return
-    if (accion === 'abrir_modal') abrirModalFondo()
-    else if (accion === 'cancelar') cancelarModalActivo()
-    else if (accion === 'confirmar') void confirmarModalActivo()
-    else if (accion === 'reintentar') void turno.cargar()
-    else if (accion === 'cerrar_aviso') cerrarAvisoActivo()
-    else if (accion === 'subir') ticket.moverSeleccion(-1)
-    else if (accion === 'bajar') ticket.moverSeleccion(1)
-    else if (accion === 'suprimir') void ticket.suprimirSeleccionado()
-    else if (accion === 'enviar_codigo') void enviarCodigoActual()
-    else if (accion === 'limpiar_entrada') limpiarTodoEntrada()
-    else if (accion === 'abrir_busqueda') abrirBusqueda(ev)
-    else if (accion === 'cerrar_busqueda') cerrarBusqueda()
-    else if (accion === 'abrir_ayuda') ayudaAbierta = true
-    else if (accion === 'cambiar_pestana') cambiarPestanaDesdeTecla(ev)
-    else if (accion === 'abrir_consultor') abrirConsultor()
-    else if (accion === 'elegir_resultado') void elegirResultado()
-    else if (accion === 'resultado_anterior') buscador.anterior()
-    else if (accion === 'resultado_siguiente') buscador.siguiente()
-    else if (accion === 'enviar_espera') void pausarTicket()
-    else if (accion === 'ver_espera') abrirEspera()
-    else if (accion === 'espera_anterior') espera.moverSeleccion(-1)
-    else if (accion === 'espera_siguiente') espera.moverSeleccion(1)
-    else if (accion === 'abrir_asignar_cliente') abrirModalCliente()
-    else if (accion === 'abrir_cobro_cc') void abrirModalCobroCC()
-    else if (accion === 'cliente_anterior') modalClienteRef?.moverSeleccion(-1)
-    else if (accion === 'cliente_siguiente') modalClienteRef?.moverSeleccion(1)
-    else if (accion === 'abrir_cobro') void abrirModalCobro()
-    else if (accion === 'cancelar_ticket') void iniciarCancelacionTicket()
-    else if (accion === 'alternar_factura') void alternarFacturaTicket()
-    else if (accion === 'elegir_efectivo') modalCobroRef?.elegirEfectivo()
-    else if (accion === 'elegir_transferencia') modalCobroRef?.elegirTransferencia()
-    else if (accion === 'elegir_qr') modalCobroRef?.elegirQr()
-    else if (accion === 'elegir_tarjeta') modalCobroRef?.elegirTarjeta()
-    else if (accion === 'elegir_fiado') modalCobroRef?.elegirFiado()
-    else if (
-      accion === 'billete_1000' ||
-      accion === 'billete_2000' ||
-      accion === 'billete_10000' ||
-      accion === 'billete_20000' ||
-      accion === 'justo'
-    ) {
-      modalCobroRef?.aplicarBillete(accion)
-    } else if (accion === 'confirmar_imprimir') void modalCobroRef?.confirmar(true)
-    else if (accion === 'reimprimir_ultimo') void impresora.reimprimirUltimo()
-    else if (accion === 'abrir_retiro') abrirModalCaja('retiro')
-    else if (accion === 'abrir_ingreso') abrirModalCaja('ingreso')
-    else if (accion === 'abrir_pago_proveedor') abrirModalCaja('pago_proveedor')
-    else if (accion === 'abrir_declaracion') abrirModalCaja('declaracion')
-    else if (accion === 'abrir_cierre_x') abrirModalCaja('cierre_x')
-    else if (accion === 'abrir_cierre_z') abrirModalCaja('cierre_z')
-    else if (accion === 'avisar_ticket_en_curso') avisarTicketEnCurso()
-    else if (accion === 'abrir_reimprimir_cierre') abrirModalCaja('reimprimir_cierre')
-    else if (accion === 'abrir_recargo') abrirModalAjuste('RECARGO')
-    else if (accion === 'abrir_descuento') abrirModalAjuste('DESCUENTO')
-    else if (accion === 'abrir_cajon') abrirModalCajon()
-    else if (accion === 'abrir_consultar_ventas') abrirModalConsultarVentas()
-    else if (accion === 'abrir_etiquetas') abrirModalEtiquetas()
-    else if (accion === 'abrir_informe_ventas') abrirModalInforme()
-    else if (accion === 'descartar_etiqueta') void modalEtiquetasRef?.descartarEnFoco()
-    else if (accion === 'proveedor_anterior' || accion === 'cierre_anterior') modalCajaRef?.moverSeleccion?.(-1)
-    else if (accion === 'proveedor_siguiente' || accion === 'cierre_siguiente') modalCajaRef?.moverSeleccion?.(1)
-    else if (accion === 'no_disponible') {
-      if (cobroAbierto) modalCobroRef?.mostrarAviso(TXT_NO_DISPONIBLE)
-      else avisoCaja = TXT_NO_DISPONIBLE
-    }
+    despachar(accion, ev)
   }
 </script>
 
