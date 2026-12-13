@@ -5,6 +5,8 @@
   // T-PC1-13 resultados de la búsqueda A/M/B y consultor de precios V;
   // T-PC1-17 P reimprime el último ticket y aviso de la impresora que no bloquea;
   // T-PC1-18 R, Alt+I, Y, F2, X, Z y F6: movimientos y cierres de caja).
+  // T-DIS-01: el estado y las operaciones viven en stores/ (cobroCaja, entradaCaja, modalesCaja,
+  // operacionesCaja); acá quedan las instancias, los $effect, el foco, los oyentes y las refs.
   import { onMount } from 'svelte'
   import AvisoImpresora from '../components/AvisoImpresora.svelte'
   import AvisoTope from '../components/AvisoTope.svelte'
@@ -37,57 +39,43 @@
   import ModalEtiquetas from '../components/ModalEtiquetas.svelte'
   import ModalInformeVentas from '../components/ModalInformeVentas.svelte'
   import ModalReimprimirCierre from '../components/ModalReimprimirCierre.svelte'
-  import ModalSenaEnvase, { type ModoModalSenaEnvase } from '../components/ModalSenaEnvase.svelte'
+  import ModalSenaEnvase from '../components/ModalSenaEnvase.svelte'
   import PanelBusqueda from '../components/PanelBusqueda.svelte'
   import PanelCobrosRecibidos from '../components/PanelCobrosRecibidos.svelte'
   import PanelGenericos from '../components/PanelGenericos.svelte'
-  import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
-  import type { ResultadoCierreZ } from '../lib/cajaApi'
-  import { TXT_Z_CON_TICKET, textoTicketsEnEspera } from '../lib/cierre'
-  import type { ResultadoDevolucion } from '../lib/devolucionesApi'
-  import { mensajeConsultor, type FilaBusqueda, type OrigenConsulta, type ProductoConsultado, type TipoBusqueda } from '../lib/busqueda'
+  import { type FilaBusqueda, type TipoBusqueda } from '../lib/busqueda'
   import { crearClienteClientesApi, type ImpresionDefault, type ImpresionModo } from '../lib/clientesApi'
-  import { avisoCobroCCAnotado } from '../lib/cobro'
   import { crearClienteAptitud } from '../lib/aptitudApi'
-  import {
-    botonesDe,
-    textoVentaCobrada,
-  } from '../lib/cobroQR'
+  import { botonesDe, textoVentaCobrada } from '../lib/cobroQR'
   import { cobroQR } from '../stores/cobroQR.svelte'
-  import { crearCobroCaja } from '../stores/cobroCaja.svelte'
+  import { crearCobroCaja, type CobroCaja } from '../stores/cobroCaja.svelte'
+  import { crearEntradaCaja, type EntradaCaja } from '../stores/entradaCaja.svelte'
+  import { crearModalesCaja, type ModalesCaja } from '../stores/modalesCaja.svelte'
+  import { crearOperacionesCaja, type OperacionesCaja } from '../stores/operacionesCaja.svelte'
   import { crearColaSerial } from '../lib/colaSerial'
-  import { formatearCantidadEntera, formatearKg, formatearPantalla, parsearCentavos, parsearMultiplicador } from '../lib/dinero'
-  import type { ProductoPanel } from '../lib/panel'
-  import {
-    puedeAbrirCobro,
-    type CategoriaActiva,
-    type PedidoAgregarAjuste,
-    type PedidoAgregarPesable,
-    type PedidoAgregarSenaEnvase,
-    type TipoAjuste,
-  } from '../lib/ticket'
-  import { busqueda as buscador, clienteBusqueda } from '../stores/busqueda.svelte'
+  import { formatearCantidadEntera, formatearKg, formatearPantalla } from '../lib/dinero'
+  import { puedeAbrirCobro } from '../lib/ticket'
+  import { busqueda as buscador } from '../stores/busqueda.svelte'
   import { cobrosRecibidos } from '../stores/cobrosRecibidos.svelte'
   import { avisos, conexion } from '../stores/conexion.svelte'
   import { espera } from '../stores/espera.svelte'
   import { impresora } from '../stores/impresora.svelte'
   import { panel } from '../stores/panel.svelte'
   import { api, sesion } from '../stores/sesion.svelte'
-  import { clienteTicket, ticket } from '../stores/ticket.svelte'
+  import { ticket } from '../stores/ticket.svelte'
   import { teclado } from '../stores/teclado.svelte'
   import { turno } from '../stores/turno.svelte'
   import { ACCIONES_IMPLEMENTADAS } from '../teclado/acciones'
-  import { accionCaja, esCaracterCodigoValido, filtrarEntradaCodigo, parsearEntradaCodigo, pestanaDeAccion } from '../teclado/caja'
+  import { accionCaja, pestanaDeAccion } from '../teclado/caja'
   import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
   import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
   import { accionPara, filasAyuda, filasFijas, idDeEvento, teclaDe } from '../teclado/mapa'
   import { type DestinoLectura, destinoLectura, modoDe } from '../teclado/modos'
   import { crearDespachoCaja } from '../teclado/despachoCaja'
   import { decidirLectura, TXT_ESPERA } from '../lib/lecturaCaja'
-  import { hayModalAbierto, modalActivo, tipoModalCaja, type EstadoModalesCaja } from '../lib/modalesCaja'
+  import { modalActivo } from '../lib/modalesCaja'
 
-  const TXT_ILEGIBLE = 'Ingresá un importe válido'
   const TXT_NO_DISPONIBLE = 'Todavía no está disponible.'
   // Cola de lecturas llena o alta rápida confirmándose (hallazgo 11).
   const TIPO_BUSQUEDA: Readonly<Record<string, TipoBusqueda>> = {
@@ -95,7 +83,6 @@
     buscar_nombre: 'nombre',
     buscar_referencia: 'referencia',
   }
-  const PATRON_MULT_PARCIAL = /^([0-9]+)\*$/
 
   const fechaHora = new Intl.DateTimeFormat('es-AR', {
     timeZone: 'America/Argentina/Buenos_Aires',
@@ -107,71 +94,21 @@
     hour12: false,
   })
 
-  // Estado de apertura de turno (T-PC1-09).
-  let modalFondoAbierto = $state(false)
-  let textoFondo = $state('')
-  let errorFondo: string | null = $state(null)
-  // Aviso de caja: «La caja ya está abierta.» (T-PC1-09) o «Todavía no está disponible.» (T-PC1-11).
-  let avisoCaja: string | null = $state(null)
-
-  // Estado del ticket en curso y modales de escaneo (T-PC1-10).
+  // Estado del ticket en curso (T-PC1-10): el campo Código y sus refs viven acá (bind:this).
   let campoCodigo: HTMLInputElement | undefined = $state()
-  let entradaCodigo = $state('')
-
-  let genericoPendiente: string | null = $state(null)
-  let genericoNombre: string | null = $state(null)
-  let genericoTexto = $state('')
-  let genericoError: string | null = $state(null)
-
-  let pesablePendiente: {
-    productoId: number
-    nombre: string
-    plu: number | null
-    precioKgCentavos: number
-    rubroNombre: string
-  } | null = $state(null)
-  let pesableError: string | null = $state(null)
   let modalPesableRef: { confirmar(): void } | undefined = $state()
-
-  let modalRapidoAbierto = $state(false)
-  let rapidoCodigo = $state('')
-  let rapidoNombre = $state('')
-  let rapidoPrecio = $state('')
-  let rapidoCategoriaId: number | null = $state(null)
-  let rapidoMarca = $state('')
-  let rapidoCosto = $state('')
-  let rapidoError: string | null = $state(null)
-  let categorias = $state<CategoriaActiva[]>([])
-  let cargandoCategorias = $state(false)
 
   // Modos de teclado (T-PC1-11). La búsqueda vive en stores/busqueda.svelte.ts (T-PC1-13).
   const busquedaAbierta = $derived(buscador.estado.tipo !== null)
   let panelBusqueda: { enfocar(): void } | undefined = $state()
-  let ayudaAbierta = $state(false)
   const esperaAbierta = $derived(espera.estado.abierto)
-  let operandoEspera = $state(false)
-  let avisoLector: { texto: string; marca: number } | null = $state(null)
-  let marcaAviso = 0
-
-  // Consultor de precios V (T-PC1-13, RF-30): no toca el ticket.
-  let consultorAbierto = $state(false)
-  let consultorCodigo = $state('')
-  let consultorProducto: ProductoConsultado | null = $state(null)
-  let consultorError: string | null = $state(null)
-  let consultorCargando = $state(false)
-  let consultorRespuesta: { codigo: string; marca: number } | null = $state(null)
-  let consultaVigente = 0
 
   // Clientes y cuenta corriente (T-PC1-15: W asignar cliente, Alt+W cobro CC).
   const clientesApi = crearClienteClientesApi(api)
   let fiadoHabilitado = $state(true)
   let impresionModo = $state<ImpresionModo>('preguntar')
   let impresionDefault = $state<ImpresionDefault>('no_imprimir')
-  let clienteAbierto = $state(false)
-  let clienteError: string | null = $state(null)
   let modalClienteRef: { moverSeleccion(delta: -1 | 1): void; confirmar(): Promise<void> } | undefined = $state()
-  let cobroCCAbierto = $state(false)
-  let operandoCobroCC = $state(false)
   let modalCobroCCRef: { confirmar(): Promise<void> } | undefined = $state()
 
   // Cobro en efectivo/fiado/manuales (Espacio) y cancelación F11 (T-PC1-16, T-PC1-23).
@@ -201,37 +138,15 @@
         mostrarAviso(mensaje: string): void
       }
     | undefined = $state()
-  let cancelarAbierto = $state(false)
   let modalCancelarRef: { confirmar(): Promise<void> } | undefined = $state()
-  let ultimaVentaAviso = $state<{
-    numeroTicket: number | null
-    totalCentavos: number
-    vueltoCentavos: number
-    tuvoEfectivo: boolean
-    imprimir: boolean | null
-  } | null>(null)
 
-  // Movimientos y cierres de caja (T-PC1-18): un modal por vez.
-  type ModalCaja = 'retiro' | 'ingreso' | 'pago_proveedor' | 'declaracion' | 'cierre_z' | 'cierre_x' | 'reimprimir_cierre'
-  let modalCaja = $state<ModalCaja | null>(null)
-  let operandoCaja = $state(false)
+  // Movimientos y cierres de caja (T-PC1-18), ajustes, cajón, ventas, señas/envases (T-PC1-19) y etiquetas (T-PC1-20).
   let modalCajaRef: { confirmar(): Promise<void>; moverSeleccion?(delta: -1 | 1): void } | undefined = $state()
-
-  // Ajustes E/D, abrir cajón G, consultar ventas Alt+T y señas/envases (T-PC1-19).
-  let modalAjuste = $state<TipoAjuste | null>(null)
   let modalAjusteRef: { confirmar(): Promise<void> } | undefined = $state()
-  let modalAbrirCajonAbierto = $state(false)
   let modalAbrirCajonRef: { confirmar(): Promise<void> } | undefined = $state()
-  let modalInformeAbierto = $state(false)
   let modalInformeRef: { confirmar(): Promise<void> } | undefined = $state()
-  let modalConsultarVentasAbierto = $state(false)
   let modalConsultarVentasRef: { confirmar(): Promise<void> } | undefined = $state()
-  let modalSenaEnvase = $state<ModoModalSenaEnvase | null>(null)
   let modalSenaEnvaseRef: { confirmar(): Promise<void> } | undefined = $state()
-  let operandoDevoluciones = $state(false)
-
-  // Cola de etiquetas Alt+E (T-PC1-20, RF-13, RF-15): modal 'campo_codigo'.
-  let modalEtiquetasAbierto = $state(false)
   let modalEtiquetasRef:
     | { agregarCodigo(c: string): Promise<void>; confirmar(): Promise<void>; descartarEnFoco(): Promise<void>; campoVacio(): boolean }
     | undefined = $state()
@@ -239,15 +154,30 @@
 
   const audio = crearAudioWeb()
 
-  // Cobro de la caja (stores/cobroCaja): estado y operaciones; los $effect se crean más abajo.
-  const cobro = crearCobroCaja({
+  // Los stores se crean en este orden; se leen entre sí de forma perezosa (callbacks).
+  const modales: ModalesCaja = crearModalesCaja({
     audio,
-    modalAbierto: () => modalAbierto,
-    operandoEspera: () => operandoEspera,
+    enfocarCampo: () => enfocarCampo(),
+    externas: () => ({
+      generico: entrada.genericoPendiente !== null,
+      pesable: entrada.pesablePendiente !== null,
+      rapido: entrada.modalRapidoAbierto,
+      espera: esperaAbierta,
+      cobro: cobro.abierto,
+      reabriendo: cobro.reabriendo,
+      esperaQR: cobro.espera !== null,
+    }),
+  })
+
+  // Cobro de la caja (stores/cobroCaja): estado y operaciones; los $effect se crean más abajo.
+  const cobro: CobroCaja = crearCobroCaja({
+    audio,
+    modalAbierto: () => modales.abierto,
+    operandoEspera: () => ops.operandoEspera,
     esperarLecturas: () => colaLecturas.esperar(),
-    fijarAviso: (t) => (avisoCaja = t),
-    fijarVentaAviso: (a) => (ultimaVentaAviso = a),
-    limpiarEntradaCodigo: () => (entradaCodigo = ''),
+    fijarAviso: (t) => (modales.avisoCaja = t),
+    fijarVentaAviso: (a) => (modales.ultimaVentaAviso = a),
+    limpiarEntradaCodigo: () => (entrada.entradaCodigo = ''),
     vaciarYEnfocarCodigo: () => {
       if (campoCodigo) campoCodigo.value = ''
       campoCodigo?.focus()
@@ -255,32 +185,22 @@
   })
   const esperaQR = $derived(cobro.espera)
 
-  // Una sola tabla de modales (lib/modalesCaja): las 20 banderas de la pantalla.
-  const estadoModales: EstadoModalesCaja = $derived({
-    fondo: modalFondoAbierto,
-    generico: genericoPendiente !== null,
-    pesable: pesablePendiente !== null,
-    rapido: modalRapidoAbierto,
-    ayuda: ayudaAbierta,
-    consultor: consultorAbierto,
-    espera: esperaAbierta,
-    cliente: clienteAbierto,
-    cobroCC: cobroCCAbierto,
-    cobro: cobro.abierto,
-    reabriendo: cobro.reabriendo,
-    esperaQR: esperaQR !== null,
-    cancelar: cancelarAbierto,
-    caja: modalCaja !== null,
-    ajuste: modalAjuste !== null,
-    cajon: modalAbrirCajonAbierto,
-    consultarVentas: modalConsultarVentasAbierto,
-    senaEnvase: modalSenaEnvase !== null,
-    informe: modalInformeAbierto,
-    etiquetas: modalEtiquetasAbierto,
+  const entrada: EntradaCaja = crearEntradaCaja({ audio, modales, enfocarCampo: () => enfocarCampo() })
+
+  const ops: OperacionesCaja = crearOperacionesCaja({
+    audio,
+    modales,
+    entrada,
+    cobro,
+    esperarLecturas: () => colaLecturas.esperar(),
+    vaciarCampoCodigo: () => {
+      if (campoCodigo) campoCodigo.value = ''
+    },
+    enfocarCodigo: () => campoCodigo?.focus(),
+    enfocarCampo: () => enfocarCampo(),
   })
-  const modalAbierto = $derived(hayModalAbierto(estadoModales))
-  const tipoModal = $derived(tipoModalCaja(estadoModales))
-  const modo = $derived(modoDe({ modal: tipoModal, busqueda: busquedaAbierta }))
+
+  const modo = $derived(modoDe({ modal: modales.tipo, busqueda: busquedaAbierta }))
   const teclaAyuda = $derived(teclado.estado.mapa ? teclaDe(teclado.estado.mapa, 'ayuda') : null)
   const teclaEspera = $derived(teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'ver_espera') ?? 'Q') : 'Q')
   const teclaCliente = $derived(teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'asignar_cliente') ?? 'W') : 'W')
@@ -305,13 +225,13 @@
     turno.estado.enviando ||
       ticket.estado.enviando ||
       espera.estado.enviando ||
-      operandoEspera ||
-      operandoCobroCC ||
+      ops.operandoEspera ||
+      modales.operandoCobroCC ||
       cobro.operandoQR ||
-      operandoCaja ||
-      operandoDevoluciones,
+      modales.operandoCaja ||
+      modales.operandoDevoluciones,
   )
-  const avisoActivo = $derived(avisoCaja ?? ticket.estado.aviso)
+  const avisoActivo = $derived(modales.avisoCaja ?? ticket.estado.aviso)
   const tieneCobrosMonitoreados = $derived(cobrosRecibidos.estado.cuentas.some((c) => c.verCobros))
   const itemAjustableSeleccionado = $derived.by(() => {
     const v = ticket.estado.venta
@@ -336,10 +256,10 @@
   })
 
   // Lecturas del lector en orden, de a una, sin perderse (hueco 11).
-  const colaLecturas = crearColaSerial<string>(async (entrada) => {
+  const colaLecturas = crearColaSerial<string>(async (codigo) => {
     // Si hay otro envío en vuelo (Enter a mano, Supr), la lectura espera su turno.
     while (ticket.estado.enviando) await new Promise((r) => setTimeout(r, 10))
-    await ticket.escanear(entrada, 'lector')
+    await ticket.escanear(codigo, 'lector')
   })
 
   function cargarFeatures(): void {
@@ -371,7 +291,7 @@
       // El destino se fija con el modo en que arrancó la ráfaga: si su primera
       // letra abrió la Búsqueda o cerró la ayuda, la lectura entera va adonde
       // iba (hallazgo 1).
-      contexto: () => destinoLectura({ modal: tipoModal, busqueda: busquedaAbierta, turno: turno.estado.carga }),
+      contexto: () => destinoLectura({ modal: modales.tipo, busqueda: busquedaAbierta, turno: turno.estado.carga }),
       alLeer,
     })
     return () => {
@@ -410,7 +330,7 @@
 
   // Sin modal, el foco vive en Buscar (Búsqueda abierta) o en Código (hallazgo 3).
   $effect(() => {
-    if (turno.estado.carga === 'abierto' && !modalAbierto) {
+    if (turno.estado.carga === 'abierto' && !modales.abierto) {
       if (busquedaAbierta) panelBusqueda?.enfocar()
       else campoCodigo?.focus()
     }
@@ -433,10 +353,10 @@
   // Si el ticket desaparece (ej. cobro confirmado cuya respuesta se perdió y se
   // recupera al reconectar WS), cerramos cobro/cancelación para no trabar en MODAL.
   $effect(() => {
-    if (ticket.estado.venta === null && !ticket.estado.enviando && (cobro.abierto || cancelarAbierto)) {
+    if (ticket.estado.venta === null && !ticket.estado.enviando && (cobro.abierto || modales.cancelarAbierto)) {
       cobro.abierto = false
       cobro.paso = 'selector'
-      cancelarAbierto = false
+      modales.cancelarAbierto = false
     }
   })
 
@@ -445,13 +365,9 @@
   cobro.crearEfectos()
 
   function enfocarCampo(): void {
-    if (turno.estado.carga !== 'abierto' || modalAbierto) return
+    if (turno.estado.carga !== 'abierto' || modales.abierto) return
     if (busquedaAbierta) panelBusqueda?.enfocar()
     else campoCodigo?.focus()
-  }
-
-  function mostrarAvisoLector(texto: string): void {
-    avisoLector = { texto, marca: ++marcaAviso }
   }
 
   /** Quita la letra de consultar_precio del principio de una lectura que abrió el consultor. */
@@ -466,41 +382,41 @@
     // La decisión es pura (lib/lecturaCaja); acá se aplican el audio, los avisos y la cola.
     // Protección ADR 0013: si la 1ª tecla de la ráfaga abrió cobro, Q, H, W, Alt+W o F11, se ignora toda la lectura.
     const dec = decidirLectura(codigo, d, {
-      banderas: estadoModales,
+      banderas: modales.estado,
       codigoSinTeclaConsultor: sinTeclaConsultor(codigo),
       ticketEnviando: ticket.estado.enviando,
-      operandoEspera,
+      operandoEspera: ops.operandoEspera,
       esperaEnviando: espera.estado.enviando,
       busquedaAbierta,
-      entradaCodigo,
+      entradaCodigo: entrada.entradaCodigo,
       multiplicador: ticket.estado.multiplicador,
       colaLlena: false,
     })
     if (dec.tipo === 'error') {
       audio.error()
-      mostrarAvisoLector(dec.aviso)
+      modales.mostrarAvisoLector(dec.aviso)
     } else if (dec.tipo === 'consultor') {
       // Consultor V: la lectura llena su campo y consulta sola (RF-30, RN-15).
-      consultorCodigo = dec.codigo
-      void consultarPrecio(dec.codigo, 'lector')
+      ops.consultorCodigo = dec.codigo
+      void ops.consultarPrecio(dec.codigo, 'lector')
     } else if (dec.tipo === 'etiquetas') {
       // Etiquetas Alt+E: la lectura agrega el producto a la cola, no al ticket (RN-15).
       void modalEtiquetasRef?.agregarCodigo(dec.codigo)
     } else if (dec.tipo === 'rapido') {
-      rapidoCodigo = dec.codigo
-      rapidoError = null
+      entrada.rapidoCodigo = dec.codigo
+      entrada.rapidoError = null
       void modalRapidoRef?.consultarEAN(dec.codigo)
     } else {
       // Al ticket: reemplaza lo tecleado a mano (conserva N*) y se lleva el
       // multiplicador fijado (hallazgo 9); en Búsqueda, la búsqueda sigue abierta.
       if (dec.limpiarEntrada) {
-        entradaCodigo = ''
+        entrada.entradaCodigo = ''
         if (campoCodigo) campoCodigo.value = ''
       }
       if (dec.tomarMultiplicador) ticket.tomarMultiplicador()
       if (!colaLecturas.encolar(dec.entrada)) {
         audio.error()
-        mostrarAvisoLector(TXT_ESPERA)
+        modales.mostrarAvisoLector(TXT_ESPERA)
       }
     }
   }
@@ -520,7 +436,7 @@
   // Botón «Buscar por nombre» (ADR 0028): abre la misma búsqueda por nombre
   // que la tecla M, para usarla sin teclado.
   function abrirBusquedaPorNombre(): void {
-    if (modalAbierto || operandoEspera || busquedaAbierta) return
+    if (modales.abierto || ops.operandoEspera || busquedaAbierta) return
     buscador.abrir('nombre')
   }
 
@@ -561,20 +477,9 @@
         ticket.rechazarMultiplicadorPesable()
         return
       }
-      if (f.precioKgCentavos === null || f.precioKgCentavos <= 0) {
-        audio.error()
-        avisoCaja = 'Ese pesable no tiene precio por kilo cargado.'
-        return
-      }
+      if (entrada.rechazarPesableSinPrecio(f.precioKgCentavos)) return
       cerrarBusqueda()
-      pesablePendiente = {
-        productoId: f.productoId,
-        nombre: f.nombre,
-        plu: f.plu,
-        precioKgCentavos: f.precioKgCentavos,
-        rubroNombre: f.rubroNombre,
-      }
-      pesableError = null
+      entrada.abrirPesable(f)
       return
     }
     if (f.tipo === 'PRECIO_LIBRE') {
@@ -583,10 +488,7 @@
         return
       }
       cerrarBusqueda()
-      genericoPendiente = f.codigoGenerico
-      genericoNombre = f.nombre
-      genericoTexto = ''
-      genericoError = null
+      entrada.abrirGenerico(f.codigoGenerico, f.nombre)
       return
     }
     const ok =
@@ -595,206 +497,6 @@
         : await ticket.agregarProductoPanel(f.productoId)
     if (ok) cerrarBusqueda()
     enfocarCampo()
-  }
-
-  function abrirConsultor(): void {
-    consultaVigente++
-    consultorCodigo = ''
-    consultorProducto = null
-    consultorError = null
-    consultorCargando = false
-    consultorRespuesta = null
-    consultorAbierto = true
-  }
-
-  function cerrarConsultor(): void {
-    consultaVigente++
-    consultorAbierto = false
-    consultorCargando = false
-  }
-
-  async function consultarPrecio(codigo: string, origen: OrigenConsulta): Promise<void> {
-    const mia = ++consultaVigente
-    consultorCargando = true
-    consultorError = null
-    consultorProducto = null
-    try {
-      const p = await clienteBusqueda.consultarPrecio(codigo, origen)
-      if (mia !== consultaVigente) return
-      consultorProducto = p
-    } catch (e) {
-      if (mia !== consultaVigente) return
-      audio.error()
-      consultorError = mensajeConsultor(e)
-    } finally {
-      if (mia === consultaVigente) {
-        consultorCargando = false
-        consultorRespuesta = { codigo, marca: mia }
-      }
-    }
-  }
-
-  function abrirModalFondo(): void {
-    textoFondo = ''
-    errorFondo = null
-    avisoCaja = null
-    modalFondoAbierto = true
-  }
-
-  function cerrarModalFondo(): void {
-    if (turno.estado.enviando) return
-    modalFondoAbierto = false
-    errorFondo = null
-  }
-
-  async function confirmarFondo(): Promise<void> {
-    if (turno.estado.enviando) return
-    const centavos = parsearCentavos(textoFondo)
-    if (centavos === null) {
-      errorFondo = TXT_ILEGIBLE
-      return
-    }
-    errorFondo = null
-    try {
-      await turno.abrir(centavos)
-      modalFondoAbierto = false
-    } catch (e) {
-      if (e instanceof ErrorApi && e.codigo === 'turno_abierto') {
-        avisoCaja = e.message
-        modalFondoAbierto = false
-      } else if (e instanceof ErrorApi) {
-        errorFondo = e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
-      } else {
-        errorFondo = MENSAJE_GENERICO
-      }
-    }
-  }
-
-  async function enviarCodigoActual(): Promise<void> {
-    const entrada = entradaCodigo.trim()
-    if (entrada === '' || ticket.estado.enviando) return
-    const parsed = parsearEntradaCodigo(entrada)
-    if (parsed !== null && (parsed.esGenerico || parsed.esPLU)) {
-      const res = await ticket.consultarCodigo(entrada)
-      if (res.tipo === 'generico') {
-        genericoPendiente = res.producto.codigoGenerico ?? parsed.codigo
-        genericoNombre = res.producto.nombre
-        genericoTexto = ''
-        genericoError = null
-        entradaCodigo = ''
-      } else if (res.tipo === 'pesable') {
-        if (res.producto.precioKgCentavos === null || res.producto.precioKgCentavos <= 0) {
-          audio.error()
-          avisoCaja = 'Ese pesable no tiene precio por kilo cargado.'
-        } else {
-          pesablePendiente = {
-            productoId: res.producto.productoId,
-            nombre: res.producto.nombre,
-            plu: res.producto.plu,
-            precioKgCentavos: res.producto.precioKgCentavos,
-            rubroNombre: res.producto.rubroNombre,
-          }
-          pesableError = null
-        }
-        entradaCodigo = ''
-      } else if (res.tipo === 'aviso' || res.tipo === 'error') {
-        entradaCodigo = ''
-      }
-      return
-    }
-
-    const res = await ticket.escanear(entrada, 'teclado')
-    if (res === 'pedir_importe' && parsed !== null) {
-      genericoPendiente = parsed.codigo
-      genericoNombre = null
-      genericoTexto = ''
-      genericoError = null
-      entradaCodigo = ''
-    } else if (res === 'agregado' || res === 'inexistente' || res === 'aviso') {
-      entradaCodigo = ''
-    }
-  }
-
-  function cerrarModalGenerico(): void {
-    if (ticket.estado.enviando) return
-    genericoPendiente = null
-    genericoNombre = null
-    genericoError = null
-  }
-
-  async function confirmarGenerico(): Promise<void> {
-    if (genericoPendiente === null || ticket.estado.enviando) return
-    const centavos = parsearCentavos(genericoTexto)
-    if (centavos === null || centavos <= 0) {
-      genericoError = 'Ingresá un importe mayor a $0.'
-      return
-    }
-    genericoError = null
-    const res = await ticket.escanear(genericoPendiente, 'teclado', centavos)
-    if (res === 'agregado') {
-      genericoPendiente = null
-      genericoNombre = null
-      genericoTexto = ''
-    } else if (res === 'inexistente') {
-      genericoPendiente = null
-      genericoNombre = null
-      genericoTexto = ''
-    } else {
-      genericoError = ticket.estado.error ?? ticket.estado.aviso ?? MENSAJE_GENERICO
-    }
-  }
-
-  function cerrarModalPesable(): void {
-    if (ticket.estado.enviando) return
-    pesablePendiente = null
-    pesableError = null
-  }
-
-  async function confirmarPesable(pedido: PedidoAgregarPesable): Promise<void> {
-    if (ticket.estado.enviando) return
-    pesableError = null
-    const ok = await ticket.agregarPesable(pedido)
-    if (ok) {
-      pesablePendiente = null
-      pesableError = null
-    } else {
-      pesableError = ticket.estado.error ?? MENSAJE_GENERICO
-    }
-  }
-
-  function alElegirProductoPanel(prod: ProductoPanel): void {
-    if (!prod.activo || ticket.estado.enviando) return
-    if (prod.tipo === 'PESABLE') {
-      if (ticket.estado.multiplicador > 1) {
-        ticket.rechazarMultiplicadorPesable()
-        enfocarCampo()
-        return
-      }
-      if (prod.precioKgCentavos === null || prod.precioKgCentavos <= 0) {
-        audio.error()
-        avisoCaja = 'Ese pesable no tiene precio por kilo cargado.'
-        enfocarCampo()
-        return
-      }
-      pesablePendiente = {
-        productoId: prod.productoId,
-        nombre: prod.nombre,
-        plu: prod.plu,
-        precioKgCentavos: prod.precioKgCentavos,
-        rubroNombre: prod.rubroNombre,
-      }
-      pesableError = null
-      return
-    }
-    if (prod.tipo === 'PRECIO_LIBRE') {
-      if (prod.codigoGenerico === null) return
-      genericoPendiente = prod.codigoGenerico
-      genericoNombre = prod.nombre
-      genericoTexto = ''
-      genericoError = null
-      return
-    }
-    void ticket.agregarProductoPanel(prod.productoId).finally(() => enfocarCampo())
   }
 
   function cambiarPestanaDesdeTecla(ev: KeyboardEvent): void {
@@ -807,404 +509,32 @@
     }
   }
 
-  async function cargarCategoriasParaRapido(): Promise<void> {
-    if (categorias.length > 0 || cargandoCategorias) return
-    cargandoCategorias = true
-    try {
-      categorias = await clienteTicket.listarCategoriasActivas()
-      const general = categorias.find((c) => c.nombre.toLowerCase() === 'general') ?? categorias[0]
-      if (rapidoCategoriaId === null && general) {
-        rapidoCategoriaId = general.id
-      }
-    } catch (e) {
-      rapidoError = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
-    } finally {
-      cargandoCategorias = false
-    }
-  }
-
-  function abrirModalRapido(): void {
-    rapidoCodigo = ticket.estado.codigoInexistente ?? ''
-    rapidoNombre = ''
-    rapidoPrecio = ''
-    rapidoMarca = ''
-    rapidoCosto = ''
-    rapidoError = null
-    const general = categorias.find((c) => c.nombre.toLowerCase() === 'general') ?? categorias[0]
-    rapidoCategoriaId = general ? general.id : null
-    modalRapidoAbierto = true
-    void cargarCategoriasParaRapido()
-  }
-
-  function cerrarModalRapido(): void {
-    if (ticket.estado.enviando) return
-    modalRapidoAbierto = false
-    rapidoError = null
-  }
-
-  async function confirmarProductoRapido(): Promise<void> {
-    if (ticket.estado.enviando) return
-    const codigo = rapidoCodigo.trim()
-    if (codigo === '') {
-      rapidoError = 'Ingresá un código válido.'
-      return
-    }
-    const nombre = rapidoNombre.trim()
-    if (nombre === '') {
-      rapidoError = 'Ingresá el nombre del producto.'
-      return
-    }
-    const precioCentavos = parsearCentavos(rapidoPrecio)
-    if (precioCentavos === null || precioCentavos <= 0) {
-      rapidoError = 'Ingresá un precio mayor a $0.'
-      return
-    }
-    if (rapidoCategoriaId === null) {
-      rapidoError = 'Elegí una categoría.'
-      return
-    }
-    let costoCentavos = 0
-    if (rapidoCosto.trim() !== '') {
-      const c = parsearCentavos(rapidoCosto)
-      if (c === null) {
-        rapidoError = 'Ingresá un costo válido.'
-        return
-      }
-      costoCentavos = c
-    }
-    rapidoError = null
-    const ok = await ticket.crearProductoRapido({
-      codigo,
-      nombre,
-      precioVentaCentavos: precioCentavos,
-      categoriaId: rapidoCategoriaId,
-      marca: rapidoMarca.trim() === '' ? null : rapidoMarca.trim(),
-      costoCentavos,
-    })
-    if (ok) {
-      modalRapidoAbierto = false
-      rapidoError = null
-    } else {
-      rapidoError = ticket.estado.error ?? MENSAJE_GENERICO
-    }
-  }
-
-  function abrirEspera(): void {
-    if (operandoEspera || espera.estado.enviando) return
-    avisoCaja = null
-    void espera.abrir()
-  }
-
-  function cerrarEspera(): void {
-    if (operandoEspera || espera.estado.enviando) return
-    espera.cerrar()
-  }
-
-  async function pausarTicket(): Promise<void> {
-    if (operandoEspera || espera.estado.enviando || turno.estado.enviando) return
-    operandoEspera = true
-    avisoCaja = null
-    try {
-      await colaLecturas.esperar()
-      while (ticket.estado.enviando) await new Promise((r) => setTimeout(r, 10))
-      const ok = await espera.pausar()
-      if (ok) {
-        entradaCodigo = ''
-        if (campoCodigo) campoCodigo.value = ''
-        ticket.limpiarEntrada()
-        ticket.cerrarAviso()
-        avisoCaja = null
-        enfocarCampo()
-      } else if (espera.estado.error) {
-        avisoCaja = espera.estado.error
-      }
-    } finally {
-      operandoEspera = false
-    }
-  }
-
-  async function retomarTicket(id?: number): Promise<void> {
-    if (operandoEspera || espera.estado.enviando || turno.estado.enviando) return
-    operandoEspera = true
-    try {
-      await colaLecturas.esperar()
-      while (ticket.estado.enviando) await new Promise((r) => setTimeout(r, 10))
-      while (espera.estado.cargando && espera.estado.abierto) await new Promise((r) => setTimeout(r, 10))
-      if (!espera.estado.abierto) return
-      const ok = id === undefined ? await espera.retomarSeleccionado() : await espera.retomar(id)
-      if (ok) {
-        entradaCodigo = ''
-        if (campoCodigo) campoCodigo.value = ''
-        ticket.limpiarEntrada()
-        ticket.cerrarAviso()
-        avisoCaja = null
-        enfocarCampo()
-      }
-    } finally {
-      operandoEspera = false
-    }
-  }
-
-  function abrirModalCliente(): void {
-    if (modalAbierto) return
-    avisoCaja = null
-    clienteError = null
-    clienteAbierto = true
-  }
-
-  function cerrarModalCliente(): void {
-    if (ticket.estado.enviando) return
-    clienteAbierto = false
-    clienteError = null
-    ticket.limpiarEntrada()
-  }
-
-  async function asignarClienteATicket(clienteId: number | null): Promise<void> {
-    if (ticket.estado.enviando) return
-    clienteError = null
-    const ok = await ticket.asignarCliente(clienteId)
-    if (ok) {
-      clienteAbierto = false
-      clienteError = null
-    } else {
-      clienteError = ticket.estado.error ?? MENSAJE_GENERICO
-    }
-  }
-
-  async function abrirModalCobroCC(): Promise<void> {
-    if (modalAbierto) return
-    avisoCaja = null
-    await cobro.recargarCuentas(true)
-    cobroCCAbierto = true
-  }
-
-  function cerrarModalCobroCC(): void {
-    if (operandoCobroCC) return
-    cobroCCAbierto = false
-  }
-
-  // RF-10: tecla C y botón «Ticket / Factura». El backend es quien decide (CUIT listo, ticket abierto).
-  async function alternarFacturaTicket(): Promise<void> {
-    if (ticket.estado.venta === null) {
-      avisoCaja = 'Escaneá algo antes de marcar la factura.'
-      return
-    }
-    avisoCaja = null
-    await ticket.alternarFactura()
-  }
-
-  async function iniciarCancelacionTicket(): Promise<void> {
-    if (cobro.abriendo || ticket.estado.enviando || operandoEspera) return
-    await colaLecturas.esperar()
-    while (ticket.estado.enviando) await new Promise((r) => setTimeout(r, 10))
-    if (modalAbierto) return
-    const v = ticket.estado.venta
-    if (v === null) {
-      audio.error()
-      avisoCaja = 'No hay un ticket en curso para cancelar.'
-      return
-    }
-    if (v.items.length === 0) {
-      const cancelada = await ticket.cancelar()
-      if (cancelada !== null) {
-        entradaCodigo = ''
-        if (campoCodigo) campoCodigo.value = ''
-        avisoCaja = 'Ticket cancelado.'
-        enfocarCampo()
-      }
-      return
-    }
-    if ((v.pagosParciales ?? []).some((p) => p.pasadoManual !== true)) {
-      // Con una parte cobrada no se cancela: el backend explica cómo seguir.
-      await ticket.cancelar()
-      if (ticket.estado.error !== null) {
-        avisoCaja = ticket.estado.error
-        ticket.limpiarEntrada()
-      }
-      return
-    }
-    avisoCaja = null
-    ticket.limpiarEntrada()
-    cancelarAbierto = true
-  }
-
-  function cerrarModalCancelar(): void {
-    if (ticket.estado.enviando) return
-    cancelarAbierto = false
-    ticket.limpiarEntrada()
-  }
-
-  async function confirmarCancelacion(motivo: string): Promise<void> {
-    const cancelada = await ticket.cancelar(motivo)
-    if (cancelada !== null) {
-      cancelarAbierto = false
-      entradaCodigo = ''
-      if (campoCodigo) campoCodigo.value = ''
-      avisoCaja = 'Ticket cancelado.'
-      campoCodigo?.focus()
-    }
-  }
-
-  function abrirModalCaja(m: ModalCaja): void {
-    if (modalAbierto) return
-    avisoCaja = null
-    modalCaja = m
-  }
-
-  function cerrarModalCaja(): void {
-    if (operandoCaja) return
-    modalCaja = null
-  }
-
-  // Z (RF-20, CP-45): la caja queda sin turno; los tickets en espera pasan al siguiente.
-  function alCerrarZ(r: ResultadoCierreZ): void {
-    modalCaja = null
-    operandoCaja = false
-    entradaCodigo = ''
-    if (campoCodigo) campoCodigo.value = ''
-    ultimaVentaAviso = null
-    void turno.cargar()
-    avisoCaja = textoTicketsEnEspera(r.ticketsEnEspera)
-  }
-
-  function avisarTicketEnCurso(): void {
-    audio.error()
-    avisoCaja = TXT_Z_CON_TICKET
-  }
-
-  function abrirModalAjuste(tipo: TipoAjuste): void {
-    if (modalAbierto) return
-    const v = ticket.estado.venta
-    if (v === null || !v.items.some((i) => i.tipo !== 'AJUSTE')) {
-      audio.error()
-      avisoCaja = 'Agregá al menos un producto antes de aplicar un ajuste.'
-      return
-    }
-    avisoCaja = null
-    ticket.limpiarEntrada()
-    modalAjuste = tipo
-  }
-
-  function cerrarModalAjuste(): void {
-    if (ticket.estado.enviando) return
-    modalAjuste = null
-    ticket.limpiarEntrada()
-  }
-
-  async function confirmarAjuste(pedido: PedidoAgregarAjuste): Promise<void> {
-    const ok = await ticket.agregarAjuste(pedido)
-    if (ok) {
-      modalAjuste = null
-      enfocarCampo()
-    }
-  }
-
-  function abrirModalCajon(): void {
-    if (modalAbierto) return
-    avisoCaja = null
-    modalAbrirCajonAbierto = true
-  }
-
-  function cerrarModalCajon(): void {
-    if (operandoDevoluciones) return
-    modalAbrirCajonAbierto = false
-  }
-
-  function alAbrirCajon(): void {
-    modalAbrirCajonAbierto = false
-    operandoDevoluciones = false
-    avisoCaja = 'Cajón abierto.'
-    enfocarCampo()
-  }
-
-  function abrirModalConsultarVentas(): void {
-    if (modalAbierto) return
-    avisoCaja = null
-    modalConsultarVentasAbierto = true
-  }
-
-  function cerrarModalConsultarVentas(): void {
-    if (operandoDevoluciones) return
-    modalConsultarVentasAbierto = false
-  }
-
-  function abrirModalInforme(): void {
-    if (modalAbierto) return
-    avisoCaja = null
-    modalInformeAbierto = true
-  }
-
-  function cerrarModalInforme(): void {
-    modalInformeAbierto = false
-    enfocarCampo()
-  }
-
-  function abrirModalEtiquetas(): void {
-    if (modalAbierto) return
-    avisoCaja = null
-    modalEtiquetasAbierto = true
-  }
-
-  function cerrarModalEtiquetas(): void {
-    modalEtiquetasAbierto = false
-    enfocarCampo()
-  }
-
-  function abrirModalSenaEnvase(m: ModoModalSenaEnvase): void {
-    if (modalAbierto) return
-    avisoCaja = null
-    ticket.limpiarEntrada()
-    modalSenaEnvase = m
-  }
-
-  function cerrarModalSenaEnvase(): void {
-    if (ticket.estado.enviando || operandoDevoluciones) return
-    modalSenaEnvase = null
-    ticket.limpiarEntrada()
-  }
-
-  async function confirmarAgregarSenaEnvase(pedido: PedidoAgregarSenaEnvase): Promise<void> {
-    const ok = await ticket.agregarSenaEnvase(pedido)
-    if (ok) {
-      modalSenaEnvase = null
-      enfocarCampo()
-    }
-  }
-
-  function alDevolverSenaEnvase(res: ResultadoDevolucion): void {
-    modalSenaEnvase = null
-    operandoDevoluciones = false
-    const etiqueta = res.devolucion.tipo === 'SENA' ? 'Seña devuelta' : 'Envase devuelto'
-    avisoCaja = `${etiqueta}: ${formatearPantalla(res.devolucion.montoCentavos)}.`
-    enfocarCampo()
-  }
-
   function cancelarModalActivo(): void {
-    switch (modalActivo(estadoModales, 'cancelar')) {
-      case 'etiquetas': return cerrarModalEtiquetas()
-      case 'informe': return cerrarModalInforme()
-      case 'ajuste': return cerrarModalAjuste()
-      case 'cajon': return cerrarModalCajon()
-      case 'consultarVentas': return cerrarModalConsultarVentas()
-      case 'senaEnvase': return cerrarModalSenaEnvase()
-      case 'caja': return cerrarModalCaja()
-      case 'ayuda': ayudaAbierta = false; return
-      case 'consultor': return cerrarConsultor()
-      case 'espera': return cerrarEspera()
-      case 'cliente': return cerrarModalCliente()
-      case 'cobroCC': return cerrarModalCobroCC()
+    switch (modalActivo(modales.estado, 'cancelar')) {
+      case 'etiquetas': return modales.cerrarModalEtiquetas()
+      case 'informe': return modales.cerrarModalInforme()
+      case 'ajuste': return ops.cerrarModalAjuste()
+      case 'cajon': return modales.cerrarModalCajon()
+      case 'consultarVentas': return modales.cerrarModalConsultarVentas()
+      case 'senaEnvase': return ops.cerrarModalSenaEnvase()
+      case 'caja': return modales.cerrarModalCaja()
+      case 'ayuda': modales.ayudaAbierta = false; return
+      case 'consultor': return ops.cerrarConsultor()
+      case 'espera': return ops.cerrarEspera()
+      case 'cliente': return ops.cerrarModalCliente()
+      case 'cobroCC': return ops.cerrarModalCobroCC()
       case 'esperaQR': return void cobro.accionQR(botonesDe(esperaQR!)[0] === 'cancelar' ? 'cancelar' : 'volver')
       case 'cobro': return cobro.cerrarModalCobro()
-      case 'cancelar': return cerrarModalCancelar()
-      case 'fondo': return cerrarModalFondo()
-      case 'generico': return cerrarModalGenerico()
-      case 'pesable': return cerrarModalPesable()
-      case 'rapido': return cerrarModalRapido()
+      case 'cancelar': return ops.cerrarModalCancelar()
+      case 'fondo': return ops.cerrarModalFondo()
+      case 'generico': return entrada.cerrarModalGenerico()
+      case 'pesable': return entrada.cerrarModalPesable()
+      case 'rapido': return entrada.cerrarModalRapido()
     }
   }
 
   async function confirmarModalActivo(): Promise<void> {
-    switch (modalActivo(estadoModales, 'confirmar')) {
+    switch (modalActivo(modales.estado, 'confirmar')) {
       case 'etiquetas': return await modalEtiquetasRef?.confirmar()
       case 'informe': return await modalInformeRef?.confirmar()
       case 'ajuste': return await modalAjusteRef?.confirmar()
@@ -1212,58 +542,29 @@
       case 'consultarVentas': return await modalConsultarVentasRef?.confirmar()
       case 'senaEnvase': return await modalSenaEnvaseRef?.confirmar()
       case 'caja': return await modalCajaRef?.confirmar()
-      case 'ayuda': ayudaAbierta = false; return
-      case 'consultor': return await consultarPrecio(consultorCodigo, 'teclado')
-      case 'espera': return await retomarTicket()
+      case 'ayuda': modales.ayudaAbierta = false; return
+      case 'consultor': return await ops.consultarPrecio(ops.consultorCodigo, 'teclado')
+      case 'espera': return await ops.retomarTicket()
       case 'cliente': return await modalClienteRef?.confirmar()
       case 'cobroCC': return await modalCobroCCRef?.confirmar()
       case 'cobro': return await modalCobroRef?.confirmar(false)
       case 'cancelar': return await modalCancelarRef?.confirmar()
-      case 'fondo': return await confirmarFondo()
-      case 'generico': return await confirmarGenerico()
+      case 'fondo': return await ops.confirmarFondo()
+      case 'generico': return await entrada.confirmarGenerico()
       case 'pesable': return modalPesableRef?.confirmar()
-      case 'rapido': return await confirmarProductoRapido()
+      case 'rapido': return await entrada.confirmarProductoRapido()
     }
   }
 
   function cerrarAvisoActivo(): void {
-    avisoCaja = null
+    modales.avisoCaja = null
     ticket.cerrarAviso()
     enfocarCampo()
   }
 
-  function limpiarTodoEntrada(): void {
-    entradaCodigo = ''
-    ticket.limpiarEntrada()
-    enfocarCampo()
-  }
-
-  function alTeclearCodigo(ev: KeyboardEvent): void {
-    if (!ev.ctrlKey && !ev.altKey && !ev.metaKey && ev.key.length === 1 && !esCaracterCodigoValido(ev.key)) {
-      ev.preventDefault()
-    }
-  }
-
-  function alEditarCodigo(ev: Event): void {
-    const input = ev.currentTarget as HTMLInputElement
-    const filtrado = filtrarEntradaCodigo(input.value)
-    const multMatch = PATRON_MULT_PARCIAL.exec(filtrado)
-    if (multMatch !== null) {
-      const mult = parsearMultiplicador(multMatch[1])
-      if (mult !== null) {
-        ticket.fijarMultiplicador(mult)
-        entradaCodigo = ''
-        input.value = ''
-        return
-      }
-    }
-    entradaCodigo = filtrado
-    if (input.value !== filtrado) input.value = filtrado
-  }
-
   // Tabla acción -> manejador (teclado/despachoCaja); cada acción tiene el suyo.
   const despachar = crearDespachoCaja({
-    abrir_modal: () => abrirModalFondo(),
+    abrir_modal: () => ops.abrirModalFondo(),
     cancelar: () => cancelarModalActivo(),
     confirmar: () => void confirmarModalActivo(),
     reintentar: () => void turno.cargar(),
@@ -1271,27 +572,27 @@
     subir: () => ticket.moverSeleccion(-1),
     bajar: () => ticket.moverSeleccion(1),
     suprimir: () => void ticket.suprimirSeleccionado(),
-    enviar_codigo: () => void enviarCodigoActual(),
-    limpiar_entrada: () => limpiarTodoEntrada(),
+    enviar_codigo: () => void entrada.enviarCodigoActual(),
+    limpiar_entrada: () => entrada.limpiarTodoEntrada(),
     abrir_busqueda: (ev) => abrirBusqueda(ev),
     cerrar_busqueda: () => cerrarBusqueda(),
-    abrir_ayuda: () => (ayudaAbierta = true),
+    abrir_ayuda: () => (modales.ayudaAbierta = true),
     cambiar_pestana: (ev) => cambiarPestanaDesdeTecla(ev),
-    abrir_consultor: () => abrirConsultor(),
+    abrir_consultor: () => ops.abrirConsultor(),
     elegir_resultado: () => void elegirResultado(),
     resultado_anterior: () => buscador.anterior(),
     resultado_siguiente: () => buscador.siguiente(),
-    enviar_espera: () => void pausarTicket(),
-    ver_espera: () => abrirEspera(),
+    enviar_espera: () => void ops.pausarTicket(),
+    ver_espera: () => ops.abrirEspera(),
     espera_anterior: () => espera.moverSeleccion(-1),
     espera_siguiente: () => espera.moverSeleccion(1),
-    abrir_asignar_cliente: () => abrirModalCliente(),
-    abrir_cobro_cc: () => void abrirModalCobroCC(),
+    abrir_asignar_cliente: () => ops.abrirModalCliente(),
+    abrir_cobro_cc: () => void ops.abrirModalCobroCC(),
     cliente_anterior: () => modalClienteRef?.moverSeleccion(-1),
     cliente_siguiente: () => modalClienteRef?.moverSeleccion(1),
     abrir_cobro: () => void cobro.abrirModalCobro(),
-    cancelar_ticket: () => void iniciarCancelacionTicket(),
-    alternar_factura: () => void alternarFacturaTicket(),
+    cancelar_ticket: () => void ops.iniciarCancelacionTicket(),
+    alternar_factura: () => void ops.alternarFacturaTicket(),
     elegir_efectivo: () => modalCobroRef?.elegirEfectivo(),
     elegir_transferencia: () => modalCobroRef?.elegirTransferencia(),
     elegir_qr: () => modalCobroRef?.elegirQr(),
@@ -1304,20 +605,20 @@
     justo: () => modalCobroRef?.aplicarBillete('justo'),
     confirmar_imprimir: () => void modalCobroRef?.confirmar(true),
     reimprimir_ultimo: () => void impresora.reimprimirUltimo(),
-    abrir_retiro: () => abrirModalCaja('retiro'),
-    abrir_ingreso: () => abrirModalCaja('ingreso'),
-    abrir_pago_proveedor: () => abrirModalCaja('pago_proveedor'),
-    abrir_declaracion: () => abrirModalCaja('declaracion'),
-    abrir_cierre_x: () => abrirModalCaja('cierre_x'),
-    abrir_cierre_z: () => abrirModalCaja('cierre_z'),
-    avisar_ticket_en_curso: () => avisarTicketEnCurso(),
-    abrir_reimprimir_cierre: () => abrirModalCaja('reimprimir_cierre'),
-    abrir_recargo: () => abrirModalAjuste('RECARGO'),
-    abrir_descuento: () => abrirModalAjuste('DESCUENTO'),
-    abrir_cajon: () => abrirModalCajon(),
-    abrir_consultar_ventas: () => abrirModalConsultarVentas(),
-    abrir_etiquetas: () => abrirModalEtiquetas(),
-    abrir_informe_ventas: () => abrirModalInforme(),
+    abrir_retiro: () => modales.abrirModalCaja('retiro'),
+    abrir_ingreso: () => modales.abrirModalCaja('ingreso'),
+    abrir_pago_proveedor: () => modales.abrirModalCaja('pago_proveedor'),
+    abrir_declaracion: () => modales.abrirModalCaja('declaracion'),
+    abrir_cierre_x: () => modales.abrirModalCaja('cierre_x'),
+    abrir_cierre_z: () => modales.abrirModalCaja('cierre_z'),
+    avisar_ticket_en_curso: () => ops.avisarTicketEnCurso(),
+    abrir_reimprimir_cierre: () => modales.abrirModalCaja('reimprimir_cierre'),
+    abrir_recargo: () => ops.abrirModalAjuste('RECARGO'),
+    abrir_descuento: () => ops.abrirModalAjuste('DESCUENTO'),
+    abrir_cajon: () => modales.abrirModalCajon(),
+    abrir_consultar_ventas: () => modales.abrirModalConsultarVentas(),
+    abrir_etiquetas: () => modales.abrirModalEtiquetas(),
+    abrir_informe_ventas: () => modales.abrirModalInforme(),
     descartar_etiqueta: () => void modalEtiquetasRef?.descartarEnFoco(),
     proveedor_anterior: () => modalCajaRef?.moverSeleccion?.(-1),
     cierre_anterior: () => modalCajaRef?.moverSeleccion?.(-1),
@@ -1325,33 +626,33 @@
     cierre_siguiente: () => modalCajaRef?.moverSeleccion?.(1),
     no_disponible: () => {
       if (cobro.abierto) modalCobroRef?.mostrarAviso(TXT_NO_DISPONIBLE)
-      else avisoCaja = TXT_NO_DISPONIBLE
+      else modales.avisoCaja = TXT_NO_DISPONIBLE
     },
   })
 
   function alTeclear(ev: KeyboardEvent): void {
     const accion = accionCaja(ev, {
       turno: turno.estado.carga,
-      modalAbierto,
+      modalAbierto: modales.abierto,
       enviando: enviandoModal,
       aviso: avisoActivo !== null,
-      hayEntrada: entradaCodigo.trim().length > 0,
+      hayEntrada: entrada.entradaCodigo.trim().length > 0,
       tieneMultiplicador: ticket.estado.multiplicador > 1,
       hayInexistente: ticket.estado.codigoInexistente !== null || ticket.estado.error !== null,
       mapa: teclado.estado.mapa,
       busqueda: busquedaAbierta,
-      ayudaAbierta,
+      ayudaAbierta: modales.ayudaAbierta,
       esperaAbierta,
-      clienteAbierto,
-      cobroCCAbierto,
+      clienteAbierto: modales.clienteAbierto,
+      cobroCCAbierto: modales.cobroCCAbierto,
       cobroAbierto: cobro.abierto,
       cobroPaso: cobro.paso,
       esperandoQR: esperaQR !== null,
-      cancelarAbierto,
+      cancelarAbierto: modales.cancelarAbierto,
       ticketConItems: (ticket.estado.venta?.items.length ?? 0) > 0,
-      pagoProveedorAbierto: modalCaja === 'pago_proveedor',
-      reimprimirCierreAbierto: modalCaja === 'reimprimir_cierre',
-      etiquetasAbierto: modalEtiquetasAbierto,
+      pagoProveedorAbierto: modales.modalCaja === 'pago_proveedor',
+      reimprimirCierreAbierto: modales.modalCaja === 'reimprimir_cierre',
+      etiquetasAbierto: modales.etiquetasAbierto,
       etiquetasCampoVacio: modalEtiquetasRef?.campoVacio() ?? true,
       fiadoHabilitado,
       transferenciaHabilitada: cobro.transferenciaHabilitada,
@@ -1362,9 +663,10 @@
     })
     if (accion === 'ninguna') return
     ev.preventDefault()
-    if (operandoEspera && !modalAbierto) return
+    if (ops.operandoEspera && !modales.abierto) return
     despachar(accion, ev)
   }
+
 </script>
 
 <svelte:window onkeydown={alTeclear} />
@@ -1410,7 +712,7 @@
         class="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm font-semibold text-amber-900 hover:bg-amber-100"
         tabindex="-1"
         data-testid="indicador-espera"
-        onclick={abrirEspera}
+        onclick={ops.abrirEspera}
       >
         En espera: {espera.estado.cantidad} ({teclaEspera})
       </button>
@@ -1456,7 +758,7 @@
   {/if}
 
   <!-- Con un modal abierto, los avisos del QR quedan por encima. -->
-  <div class={modalAbierto ? 'fixed inset-x-0 top-0 z-40 mx-auto max-h-[40vh] max-w-3xl overflow-y-auto px-4' : ''}>
+  <div class={modales.abierto ? 'fixed inset-x-0 top-0 z-40 mx-auto max-h-[40vh] max-w-3xl overflow-y-auto px-4' : ''}>
     {#each cobroQR.estado.pagados as p (p.ventaId)}
       <p class="mt-4 rounded-xl border-2 border-amber-500 bg-amber-100 px-5 py-3 text-lg font-bold text-amber-950" role="alert" data-testid="aviso-qr-pagado">
         {p.mensaje} (ticket #{p.numeroTicket})
@@ -1507,26 +809,26 @@
       </div>
     </dl>
 
-    {#if ultimaVentaAviso}
+    {#if modales.ultimaVentaAviso}
       <div
         class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-50 px-5 py-3 text-emerald-950 shadow-sm"
         data-testid="aviso-ultima-venta"
         role="status"
       >
         <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-lg">
-          <span class="font-bold">{textoVentaCobrada(ultimaVentaAviso.numeroTicket)}: {formatearPantalla(ultimaVentaAviso.totalCentavos)}</span>
-          {#if ultimaVentaAviso.tuvoEfectivo}
-            <span class="font-semibold">Vuelto: {formatearPantalla(ultimaVentaAviso.vueltoCentavos)}</span>
+          <span class="font-bold">{textoVentaCobrada(modales.ultimaVentaAviso.numeroTicket)}: {formatearPantalla(modales.ultimaVentaAviso.totalCentavos)}</span>
+          {#if modales.ultimaVentaAviso.tuvoEfectivo}
+            <span class="font-semibold">Vuelto: {formatearPantalla(modales.ultimaVentaAviso.vueltoCentavos)}</span>
           {/if}
-          {#if ultimaVentaAviso.imprimir !== null}
-            <span class="text-sm text-emerald-800">{ultimaVentaAviso.imprimir ? 'Con impresión' : 'Sin impresión'}</span>
+          {#if modales.ultimaVentaAviso.imprimir !== null}
+            <span class="text-sm text-emerald-800">{modales.ultimaVentaAviso.imprimir ? 'Con impresión' : 'Sin impresión'}</span>
           {/if}
         </div>
         <button
           type="button"
           class="rounded px-2.5 py-1 text-sm font-medium text-emerald-900 hover:bg-emerald-100"
           tabindex="-1"
-          onclick={() => (ultimaVentaAviso = null)}
+          onclick={() => (modales.ultimaVentaAviso = null)}
         >
           Cerrar
         </button>
@@ -1555,9 +857,9 @@
             <input
               id="campo-codigo"
               bind:this={campoCodigo}
-              value={entradaCodigo}
-              onkeydown={alTeclearCodigo}
-              oninput={alEditarCodigo}
+              value={entrada.entradaCodigo}
+              onkeydown={entrada.alTeclearCodigo}
+              oninput={entrada.alEditarCodigo}
               class="w-full rounded-lg border border-slate-400 px-4 py-3 text-2xl tracking-wide"
               type="text"
               inputmode="decimal"
@@ -1570,7 +872,7 @@
               class="min-h-11 shrink-0 rounded-lg bg-slate-900 px-4 py-2 text-base font-semibold text-white disabled:opacity-40"
               data-testid="boton-buscar-nombre"
               tabindex="-1"
-              disabled={modalAbierto || operandoEspera || busquedaAbierta}
+              disabled={modales.abierto || ops.operandoEspera || busquedaAbierta}
               onclick={abrirBusquedaPorNombre}
             >
               Buscar por nombre
@@ -1588,7 +890,7 @@
                   type="button"
                   class="rounded-lg bg-slate-900 px-4 py-2 text-base font-semibold text-white"
                   tabindex="-1"
-                  onclick={abrirModalRapido}
+                  onclick={entrada.abrirModalRapido}
                 >
                   Crear producto ahora
                 </button>
@@ -1596,7 +898,7 @@
                   type="button"
                   class="rounded-lg px-3 py-2 text-sm text-amber-800 underline"
                   tabindex="-1"
-                  onclick={limpiarTodoEntrada}
+                  onclick={entrada.limpiarTodoEntrada}
                 >
                   Descartar (Esc)
                 </button>
@@ -1604,7 +906,7 @@
             </div>
           {/if}
 
-          {#if ticket.estado.error && !modalAbierto}
+          {#if ticket.estado.error && !modales.abierto}
             <p class="mt-3 rounded-lg bg-red-50 px-4 py-2 font-medium text-red-700" role="alert">
               {ticket.estado.error}
             </p>
@@ -1623,7 +925,7 @@
                 type="button"
                 class="rounded border border-slate-300 px-2.5 py-1 text-sm font-medium text-slate-700 hover:bg-slate-50"
                 tabindex="-1"
-                onclick={abrirModalCliente}
+                onclick={ops.abrirModalCliente}
               >
                 Cambiar ({teclaCliente})
               </button>
@@ -1760,7 +1062,7 @@
               ? 'border-violet-700 bg-violet-700 text-white hover:bg-violet-800'
               : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'}"
             disabled={venta === null || ticket.estado.enviando}
-            onclick={() => void alternarFacturaTicket()}
+            onclick={() => void ops.alternarFacturaTicket()}
           >
             Ticket / Factura (C)
           </button>
@@ -1792,7 +1094,7 @@
             tabindex="-1"
             class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
             disabled={ticket.estado.enviando}
-            onclick={() => abrirModalSenaEnvase('agregar_sena')}
+            onclick={() => ops.abrirModalSenaEnvase('agregar_sena')}
           >
             + Seña
           </button>
@@ -1802,7 +1104,7 @@
             tabindex="-1"
             class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
             disabled={ticket.estado.enviando}
-            onclick={() => abrirModalSenaEnvase('agregar_envase')}
+            onclick={() => ops.abrirModalSenaEnvase('agregar_envase')}
           >
             + Envase
           </button>
@@ -1812,7 +1114,7 @@
             tabindex="-1"
             class="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
             disabled={ticket.estado.enviando}
-            onclick={() => abrirModalSenaEnvase('devolver')}
+            onclick={() => ops.abrirModalSenaEnvase('devolver')}
           >
             Devolver seña/envase
           </button>
@@ -1827,7 +1129,7 @@
               tabindex="-1"
               class="min-h-11 rounded-lg border border-slate-300 bg-white px-4 py-2 text-base font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
               disabled={ticket.estado.enviando}
-              onclick={abrirModalCliente}
+              onclick={ops.abrirModalCliente}
             >
               Asignar cliente ({teclaCliente})
             </button>
@@ -1839,7 +1141,7 @@
               tabindex="-1"
               class="min-h-11 rounded-lg border border-slate-300 bg-white px-4 py-2 text-base font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
               disabled={ticket.estado.enviando}
-              onclick={() => void abrirModalCobroCC()}
+              onclick={() => void ops.abrirModalCobroCC()}
             >
               Cobro de cuenta ({teclaCobroCC})
             </button>
@@ -1850,7 +1152,7 @@
             tabindex="-1"
             class="min-h-11 rounded-lg border border-slate-300 bg-white px-4 py-2 text-base font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
             disabled={ticket.estado.enviando}
-            onclick={abrirModalConsultarVentas}
+            onclick={modales.abrirModalConsultarVentas}
           >
             Consultar ventas ({teclaConsultarVentas})
           </button>
@@ -1873,7 +1175,7 @@
             panel.seleccionarPestana(idx)
             enfocarCampo()
           }}
-          onElegirProducto={alElegirProductoPanel}
+          onElegirProducto={entrada.alElegirProductoPanel}
           onReintentar={() => void panel.cargar()}
         />
         {#if tieneCobrosMonitoreados}
@@ -1897,7 +1199,7 @@
         type="button"
         class="mt-6 rounded-lg bg-slate-900 px-6 py-4 text-xl font-semibold text-white"
         tabindex="-1"
-        onclick={abrirModalFondo}
+        onclick={ops.abrirModalFondo}
       >
         Abrir turno (F)
       </button>
@@ -1936,72 +1238,72 @@
   </nav>
 </section>
 
-{#if modalFondoAbierto}
+{#if modales.fondoAbierto}
   <ModalFondoFijo
-    bind:texto={textoFondo}
-    error={errorFondo}
+    bind:texto={ops.textoFondo}
+    error={ops.errorFondo}
     enviando={turno.estado.enviando}
-    onConfirmar={() => void confirmarFondo()}
-    onCancelar={cerrarModalFondo}
-    onEditar={() => (errorFondo = null)}
+    onConfirmar={() => void ops.confirmarFondo()}
+    onCancelar={ops.cerrarModalFondo}
+    onEditar={() => (ops.errorFondo = null)}
   />
 {/if}
 
-{#if genericoPendiente !== null}
+{#if entrada.genericoPendiente !== null}
   <ModalGenericoImporte
-    codigo={genericoPendiente}
-    nombre={genericoNombre}
+    codigo={entrada.genericoPendiente}
+    nombre={entrada.genericoNombre}
     multiplicador={ticket.estado.multiplicador}
-    bind:texto={genericoTexto}
-    error={genericoError}
+    bind:texto={entrada.genericoTexto}
+    error={entrada.genericoError}
     enviando={ticket.estado.enviando}
-    onConfirmar={() => void confirmarGenerico()}
-    onCancelar={cerrarModalGenerico}
-    onEditar={() => (genericoError = null)}
+    onConfirmar={() => void entrada.confirmarGenerico()}
+    onCancelar={entrada.cerrarModalGenerico}
+    onEditar={() => (entrada.genericoError = null)}
   />
 {/if}
 
-{#if pesablePendiente !== null}
+{#if entrada.pesablePendiente !== null}
   <ModalPesable
     bind:this={modalPesableRef}
-    producto={pesablePendiente}
-    error={pesableError}
+    producto={entrada.pesablePendiente}
+    error={entrada.pesableError}
     enviando={ticket.estado.enviando}
-    onConfirmar={(pedido) => void confirmarPesable(pedido)}
-    onCancelar={cerrarModalPesable}
-    onEditar={() => (pesableError = null)}
+    onConfirmar={(pedido) => void entrada.confirmarPesable(pedido)}
+    onCancelar={entrada.cerrarModalPesable}
+    onEditar={() => (entrada.pesableError = null)}
   />
 {/if}
 
-{#if modalRapidoAbierto}
+{#if entrada.modalRapidoAbierto}
   <ModalProductoRapido
     bind:this={modalRapidoRef}
-    bind:codigo={rapidoCodigo}
-    bind:nombre={rapidoNombre}
-    bind:precioTexto={rapidoPrecio}
-    bind:categoriaId={rapidoCategoriaId}
-    bind:marca={rapidoMarca}
-    bind:costoTexto={rapidoCosto}
+    bind:codigo={entrada.rapidoCodigo}
+    bind:nombre={entrada.rapidoNombre}
+    bind:precioTexto={entrada.rapidoPrecio}
+    bind:categoriaId={entrada.rapidoCategoriaId}
+    bind:marca={entrada.rapidoMarca}
+    bind:costoTexto={entrada.rapidoCosto}
     multiplicador={ticket.estado.multiplicador}
-    categorias={categorias}
-    cargandoCategorias={cargandoCategorias}
-    error={rapidoError}
+    categorias={entrada.categorias}
+    cargandoCategorias={entrada.cargandoCategorias}
+    error={entrada.rapidoError}
     enviando={ticket.estado.enviando}
-    onConfirmar={() => void confirmarProductoRapido()}
-    onCancelar={cerrarModalRapido}
-    onEditar={() => (rapidoError = null)}
+    onConfirmar={() => void entrada.confirmarProductoRapido()}
+    onCancelar={entrada.cerrarModalRapido}
+    onEditar={() => (entrada.rapidoError = null)}
   />
 {/if}
 
-{#if consultorAbierto}
+{#if modales.consultorAbierto}
   <ModalConsultor
-    bind:codigo={consultorCodigo}
-    producto={consultorProducto}
-    error={consultorError}
-    cargando={consultorCargando}
-    respuesta={consultorRespuesta}
-    onConsultar={() => void consultarPrecio(consultorCodigo, 'teclado')}
-    onCerrar={cerrarConsultor}
+    bind:codigo={ops.consultorCodigo}
+    producto={ops.consultorProducto}
+    error={ops.consultorError}
+    cargando={ops.consultorCargando}
+    respuesta={ops.consultorRespuesta}
+    onConsultar={() => void ops.consultarPrecio(ops.consultorCodigo, 'teclado')}
+    onCerrar={ops.cerrarConsultor}
   />
 {/if}
 
@@ -2010,38 +1312,34 @@
     tickets={espera.estado.tickets}
     seleccion={espera.estado.seleccion}
     cargando={espera.estado.cargando}
-    enviando={espera.estado.enviando || operandoEspera}
+    enviando={espera.estado.enviando || ops.operandoEspera}
     error={espera.estado.error}
     onSeleccionar={(i) => espera.seleccionar(i)}
-    onRetomar={(id) => void retomarTicket(id)}
-    onConfirmar={() => void retomarTicket()}
-    onCerrar={cerrarEspera}
+    onRetomar={(id) => void ops.retomarTicket(id)}
+    onConfirmar={() => void ops.retomarTicket()}
+    onCerrar={ops.cerrarEspera}
   />
 {/if}
 
-{#if clienteAbierto}
+{#if modales.clienteAbierto}
   <ModalAsignarCliente
     bind:this={modalClienteRef}
     clienteActualId={ticket.estado.venta?.cliente?.id ?? ticket.estado.venta?.clienteId ?? null}
     enviando={ticket.estado.enviando}
-    error={clienteError}
-    onAsignar={(id) => void asignarClienteATicket(id)}
-    onCerrar={cerrarModalCliente}
+    error={ops.clienteError}
+    onAsignar={(id) => void ops.asignarClienteATicket(id)}
+    onCerrar={ops.cerrarModalCliente}
   />
 {/if}
 
-{#if cobroCCAbierto}
+{#if modales.cobroCCAbierto}
   <ModalCobroCC
     bind:this={modalCobroCCRef}
     cuentas={cobro.cuentas}
     clientePreseleccionadoId={ticket.estado.venta?.cliente?.id ?? ticket.estado.venta?.clienteId ?? null}
-    onCobrado={async (res) => {
-      await ticket.refrescarSiCliente(res.cliente.id)
-      const aviso = avisoCobroCCAnotado(res.pago.medio)
-      if (aviso !== null) avisoCaja = aviso
-    }}
-    onEnviandoChange={(v) => (operandoCobroCC = v)}
-    onCerrar={cerrarModalCobroCC}
+    onCobrado={ops.alCobrarCC}
+    onEnviandoChange={(v) => (modales.operandoCobroCC = v)}
+    onCerrar={ops.cerrarModalCobroCC}
   />
 {/if}
 
@@ -2101,18 +1399,18 @@
   <EsperaQR cobro={esperaQR} restoCentavos={cobro.restoTrasTramo(esperaQR)} enviando={cobro.operandoQR} error={cobro.errorQR} onAccion={(b) => void cobro.accionQR(b)} />
 {/if}
 
-{#if cancelarAbierto}
+{#if modales.cancelarAbierto}
   <ModalCancelarTicket
     bind:this={modalCancelarRef}
     enviando={ticket.estado.enviando}
     errorExterno={ticket.estado.error}
-    onConfirmar={confirmarCancelacion}
-    onCancelar={cerrarModalCancelar}
+    onConfirmar={ops.confirmarCancelacion}
+    onCancelar={ops.cerrarModalCancelar}
     onLimpiarError={() => ticket.limpiarEntrada()}
   />
 {/if}
 
-{#if ayudaAbierta}
+{#if modales.ayudaAbierta}
   <ModalAyuda
     {filas}
     {fijas}
@@ -2123,103 +1421,103 @@
   />
 {/if}
 
-{#if modalCaja === 'retiro' || modalCaja === 'ingreso'}
-  {#key modalCaja}
+{#if modales.modalCaja === 'retiro' || modales.modalCaja === 'ingreso'}
+  {#key modales.modalCaja}
     <ModalMovimientoCaja
       bind:this={modalCajaRef}
-      tipo={modalCaja === 'retiro' ? 'RETIRO' : 'INGRESO'}
-      onHecho={() => (modalCaja = null)}
-      onEnviandoChange={(v) => (operandoCaja = v)}
-      onCerrar={cerrarModalCaja}
+      tipo={modales.modalCaja === 'retiro' ? 'RETIRO' : 'INGRESO'}
+      onHecho={() => (modales.modalCaja = null)}
+      onEnviandoChange={(v) => (modales.operandoCaja = v)}
+      onCerrar={modales.cerrarModalCaja}
     />
   {/key}
-{:else if modalCaja === 'pago_proveedor'}
+{:else if modales.modalCaja === 'pago_proveedor'}
   <ModalPagoProveedor
     bind:this={modalCajaRef}
-    onHecho={() => (modalCaja = null)}
-    onEnviandoChange={(v) => (operandoCaja = v)}
-    onCerrar={cerrarModalCaja}
+    onHecho={() => (modales.modalCaja = null)}
+    onEnviandoChange={(v) => (modales.operandoCaja = v)}
+    onCerrar={modales.cerrarModalCaja}
   />
-{:else if modalCaja === 'declaracion' || modalCaja === 'cierre_z'}
-  {#key modalCaja}
+{:else if modales.modalCaja === 'declaracion' || modales.modalCaja === 'cierre_z'}
+  {#key modales.modalCaja}
     <ModalDeclaracion
       bind:this={modalCajaRef}
-      modo={modalCaja}
-      onCerrado={alCerrarZ}
-      onEnviandoChange={(v) => (operandoCaja = v)}
-      onCerrar={cerrarModalCaja}
+      modo={modales.modalCaja}
+      onCerrado={ops.alCerrarZ}
+      onEnviandoChange={(v) => (modales.operandoCaja = v)}
+      onCerrar={modales.cerrarModalCaja}
     />
   {/key}
-{:else if modalCaja === 'cierre_x'}
-  <ModalCierreX bind:this={modalCajaRef} onImpreso={() => (modalCaja = null)} onEnviandoChange={(v) => (operandoCaja = v)} onCerrar={cerrarModalCaja} />
-{:else if modalCaja === 'reimprimir_cierre'}
+{:else if modales.modalCaja === 'cierre_x'}
+  <ModalCierreX bind:this={modalCajaRef} onImpreso={() => (modales.modalCaja = null)} onEnviandoChange={(v) => (modales.operandoCaja = v)} onCerrar={modales.cerrarModalCaja} />
+{:else if modales.modalCaja === 'reimprimir_cierre'}
   <ModalReimprimirCierre
     bind:this={modalCajaRef}
-    onReimpreso={() => (modalCaja = null)}
-    onEnviandoChange={(v) => (operandoCaja = v)}
-    onCerrar={cerrarModalCaja}
+    onReimpreso={() => (modales.modalCaja = null)}
+    onEnviandoChange={(v) => (modales.operandoCaja = v)}
+    onCerrar={modales.cerrarModalCaja}
   />
 {/if}
 
-{#if modalAjuste !== null}
-  {#key modalAjuste}
+{#if modales.modalAjuste !== null}
+  {#key modales.modalAjuste}
     <ModalAjuste
       bind:this={modalAjusteRef}
-      tipo={modalAjuste}
+      tipo={modales.modalAjuste}
       itemSeleccionado={itemAjustableSeleccionado}
       enviando={ticket.estado.enviando}
       errorExterno={ticket.estado.error}
-      onConfirmar={confirmarAjuste}
-      onCancelar={cerrarModalAjuste}
+      onConfirmar={ops.confirmarAjuste}
+      onCancelar={ops.cerrarModalAjuste}
       onLimpiarError={() => ticket.limpiarEntrada()}
     />
   {/key}
 {/if}
 
-{#if modalAbrirCajonAbierto}
+{#if modales.cajonAbierto}
   <ModalAbrirCajon
     bind:this={modalAbrirCajonRef}
-    onAbierto={alAbrirCajon}
-    onEnviandoChange={(v) => (operandoDevoluciones = v)}
-    onCerrar={cerrarModalCajon}
+    onAbierto={modales.alAbrirCajon}
+    onEnviandoChange={(v) => (modales.operandoDevoluciones = v)}
+    onCerrar={modales.cerrarModalCajon}
   />
 {/if}
 
-{#if modalConsultarVentasAbierto}
+{#if modales.consultarVentasAbierto}
   <ModalConsultarVentas
     bind:this={modalConsultarVentasRef}
     teclaReimprimir={teclado.estado.mapa ? (teclaDe(teclado.estado.mapa, 'reimprimir_ultimo') ?? 'P') : 'P'}
-    onEnviandoChange={(v) => (operandoDevoluciones = v)}
-    onCerrar={cerrarModalConsultarVentas}
+    onEnviandoChange={(v) => (modales.operandoDevoluciones = v)}
+    onCerrar={modales.cerrarModalConsultarVentas}
   />
 {/if}
 
-{#if modalSenaEnvase !== null}
-  {#key modalSenaEnvase}
+{#if modales.modalSenaEnvase !== null}
+  {#key modales.modalSenaEnvase}
     <ModalSenaEnvase
       bind:this={modalSenaEnvaseRef}
-      modo={modalSenaEnvase}
+      modo={modales.modalSenaEnvase}
       enviandoExterno={ticket.estado.enviando}
       errorExterno={ticket.estado.error}
-      onAgregar={confirmarAgregarSenaEnvase}
-      onDevuelto={alDevolverSenaEnvase}
-      onEnviandoChange={(v) => (operandoDevoluciones = v)}
-      onCancelar={cerrarModalSenaEnvase}
+      onAgregar={ops.confirmarAgregarSenaEnvase}
+      onDevuelto={ops.alDevolverSenaEnvase}
+      onEnviandoChange={(v) => (modales.operandoDevoluciones = v)}
+      onCancelar={ops.cerrarModalSenaEnvase}
       onLimpiarError={() => ticket.limpiarEntrada()}
     />
   {/key}
 {/if}
 
-{#if modalInformeAbierto}
-  <ModalInformeVentas bind:this={modalInformeRef} onCerrar={cerrarModalInforme} />
+{#if modales.informeAbierto}
+  <ModalInformeVentas bind:this={modalInformeRef} onCerrar={modales.cerrarModalInforme} />
 {/if}
 
-{#if modalEtiquetasAbierto}
-  <ModalEtiquetas bind:this={modalEtiquetasRef} onCerrar={cerrarModalEtiquetas} />
+{#if modales.etiquetasAbierto}
+  <ModalEtiquetas bind:this={modalEtiquetasRef} onCerrar={modales.cerrarModalEtiquetas} />
 {/if}
 
-{#if avisoLector}
-  {#key avisoLector.marca}
-    <AvisoLector texto={avisoLector.texto} marca={avisoLector.marca} onCerrar={() => (avisoLector = null)} />
+{#if modales.avisoLector}
+  {#key modales.avisoLector.marca}
+    <AvisoLector texto={modales.avisoLector.texto} marca={modales.avisoLector.marca} onCerrar={() => (modales.avisoLector = null)} />
   {/key}
 {/if}

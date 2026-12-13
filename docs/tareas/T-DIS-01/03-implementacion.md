@@ -167,3 +167,28 @@ Contratos en la cabecera de cada test. Decisiones para el implementador: `Estado
 - Vitest 83 archivos / 2993 pruebas, eslint y svelte-check en 0. `make test-e2e` completo en un worktree aparte (HEAD de la otra sesión, que compila, más los cambios de frontend de esta tanda, porque el árbol principal tenía el backend de T-PC4-03 a medias): 325 de 327; fallaron 2 specs de caracterización en la parte 2 bajo carga (informe Alt+Z y ráfaga en Consultar ventas) y repetidas solas pasan 3 de 3 (28 pruebas). Mismo patrón de flake bajo carga que `caja-pesables:540`.
 - Capturas `despues-4b`: VERDE (112, 0 px fuera de máscara).
 - CajaPC script: 1802 → 1366.
+
+## Tanda 4c — pruebas (qa-pruebas), rojo por módulo inexistente
+Solo lo puro; los stores con runas los cubren las specs e2e de la zona. Contrato en la cabecera de cada test.
+| Módulo nuevo (aún no existe) | Test | Funciones puras acordadas |
+| :--- | :--- | :--- |
+| `lib/entradaCajaPuro.ts` | `entradaCajaPuro.test.ts` | `mensajeErrorApi`, `precioKgValido`, `validarImporteGenerico`, `categoriaPorDefecto`, `validarAltaRapida` (orden: código > nombre > precio > categoría > costo), `multiplicadorTipeado`; consts `AVISO_PESABLE_SIN_PRECIO`, `MSG_IMPORTE_GENERICO` |
+| `lib/operacionesCajaPuro.ts` | `operacionesCajaPuro.test.ts` | `validarFondo`, `resolverErrorFondo`, `decidirCancelacion` (null > sin ítems > pago parcial no pasado a mano > confirmar), `validarAjuste`, `avisoFacturaSinTicket`, `avisoSenaEnvaseDevuelta`; consts de texto |
+| `stores/modalesCaja.svelte.ts` | (sin test nuevo) | Sin lógica pura que valga: abrir/cerrar son asignaciones de banderas; la decisión ya está en `lib/modalesCaja` (4a). Cubren las e2e `caracterizacion-modales` |
+Sin pura (e2e): espera pausar/retomar (esperas con `colaLecturas`), cliente/Alt+W, consultor (token `consultaVigente`), seña/envase abrir/confirmar.
+Rojo: `pnpm vitest run` de los 2 archivos -> `Cannot find module './entradaCajaPuro'` / `'./operacionesCajaPuro'` (2 archivos, 0 tests).
+
+## Tanda 4c — implementación (verde)
+- Nuevos puros: `frontend/src/lib/entradaCajaPuro.ts` y `operacionesCajaPuro.ts` (centavos, sin runas); los 14 casos de 4c pasaron sin cambios contra el código actual (correcciones al test: ninguna). Extra fuera del contrato: `AVISO_SIN_TICKET_PARA_CANCELAR`.
+- Nuevos stores (fábricas, sin singleton, objeto con getters/setters, no se desestructura): `stores/modalesCaja.svelte.ts` (banderas, `estado`/`abierto`/`tipo` derivados, avisos, abrir/cerrar de caja, cajón, informe, etiquetas y consultar ventas, `operando*`), `stores/entradaCaja.svelte.ts` (entrada, N*, genérico, pesable, alta rápida, categorías, `alEditarCodigo`/`alTeclearCodigo`) y `stores/operacionesCaja.svelte.ts` (fondo, espera, cliente y Alt+W, factura C, cancelar ticket, cierre Z, ajuste, seña/envase, consultor). Ninguno crea `$effect`.
+- Orden de creación en `CajaPC`: `audio` -> `modales` -> `cobro` -> `entrada` -> `ops`; se leen entre sí con callbacks perezosos y las tres instancias llevan tipo explícito (`ModalesCaja`, `CobroCaja`, ...) para que TS no vea un ciclo de inferencia. `rg '\$effect'` antes/después: misma secuencia (9 + `cobro.crearEfectos()`); los dos `onMount` en el mismo orden.
+- Se quedan en la vista: refs `bind:this`, campo Código y foco (`enfocarCampo`), `alLeer`, `alTeclear` (burbuja), lector en captura, búsqueda (`agregarFila` usa `entrada.rechazarPesableSinPrecio/abrirPesable/abrirGenerico`), `cancelarModalActivo`/`confirmarModalActivo`, despacho y features (`fiadoHabilitado`, impresión).
+- Repetidos unificados sin cambiar comportamiento: abrir genérico/pesable (3 copias), limpieza tras pausar/retomar. El `onCobrado` de Alt+W pasó a `ops.alCobrarCC`.
+- Script de CajaPC: 1366 -> 669 líneas (los modales del cobro ya salieron en 4b; el resto de la baja a ≤ 560 depende de 4d: las refs, los `switch` de cancelar/confirmar y el despacho siguen acá).
+- Verde: vitest completo (85 archivos, 3007), eslint src y svelte-check 0/0.
+- e2e (ajustes-devoluciones, caja-*, caracterizacion-*, productos-etiquetas): 213 pasaron, 1 salteado (caracterizacion-latencia, sin `POS_LATENCIA`), 7,2 min; el prebuild de Go compiló en el árbol principal.
+
+## Tanda 4c — verificación (orquestador)
+- `make test`, `make lint` y `make test-e2e` (325) en verde en el árbol principal (la otra sesión ya había cerrado su parte de backend y compila).
+- Capturas: al cambiar el día (13/12) las de la base (12/12) ya no servían: la fecha de apertura y de los movimientos difería en 72 capturas. Se repitió la línea base con el código anterior al refactor (worktree en 24926e5, sin cambios de la app respecto de 1c8e6bc): `antes-1b` y `antes-2b`. `despues-4c` contra esas: VERDE (112, 0 px fuera de máscara). Para las capturas de 4d usar `antes-1b/2b` (mismo día) o repetir la base si cambia el día otra vez.
+- CajaPC script: 1366 → 669 (meta ≤ 560, queda para 4d).

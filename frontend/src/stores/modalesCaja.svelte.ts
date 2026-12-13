@@ -1,0 +1,196 @@
+// Banderas de los modales de la caja, `estado` para lib/modalesCaja, abrir/cerrar los modales que son
+// solo una bandera y los avisos de la pantalla (T-DIS-01 Tanda 4c; T-PC1-09, T-PC1-18, T-PC1-19, T-PC1-20).
+// Es una fábrica: se instancia UNA vez en CajaPC.svelte. Se usa el objeto devuelto con sus getters;
+// nunca se desestructura. La decisión de qué modal manda está en lib/modalesCaja (tabla).
+import type { ModoModalSenaEnvase } from '../components/ModalSenaEnvase.svelte'
+import { hayModalAbierto, tipoModalCaja, type EstadoModalesCaja } from '../lib/modalesCaja'
+import type { TipoAjuste } from '../lib/ticket'
+import type { AvisoVentaCobrada } from './cobroCaja.svelte'
+
+export type ModalCaja = 'retiro' | 'ingreso' | 'pago_proveedor' | 'declaracion' | 'cierre_z' | 'cierre_x' | 'reimprimir_cierre'
+
+/** Banderas que viven en otros stores (entrada, cobro, espera); se leen perezosamente. */
+export type BanderasExternas = Pick<
+  EstadoModalesCaja,
+  'generico' | 'pesable' | 'rapido' | 'espera' | 'cobro' | 'reabriendo' | 'esperaQR'
+>
+
+export interface DepsModalesCaja {
+  audio: { error(): void }
+  externas(): BanderasExternas
+  enfocarCampo(): void
+}
+
+export function crearModalesCaja(deps: DepsModalesCaja) {
+  const { audio } = deps
+
+  let fondoAbierto = $state(false)
+  let ayudaAbierta = $state(false)
+  let consultorAbierto = $state(false)
+  let clienteAbierto = $state(false)
+  let cobroCCAbierto = $state(false)
+  let cancelarAbierto = $state(false)
+  let modalCaja = $state<ModalCaja | null>(null)
+  let modalAjuste = $state<TipoAjuste | null>(null)
+  let cajonAbierto = $state(false)
+  let informeAbierto = $state(false)
+  let consultarVentasAbierto = $state(false)
+  let modalSenaEnvase = $state<ModoModalSenaEnvase | null>(null)
+  let etiquetasAbierto = $state(false)
+  // Operaciones en vuelo de los modales (bloquean teclas y cierres).
+  let operandoCobroCC = $state(false)
+  let operandoCaja = $state(false)
+  let operandoDevoluciones = $state(false)
+
+  // Aviso de caja: «La caja ya está abierta.» (T-PC1-09) o «Todavía no está disponible.» (T-PC1-11).
+  let avisoCaja: string | null = $state(null)
+  let avisoLector: { texto: string; marca: number } | null = $state(null)
+  let marcaAviso = 0
+  let ultimaVentaAviso = $state<AvisoVentaCobrada | null>(null)
+
+  // Una sola tabla de modales (lib/modalesCaja): las 20 banderas de la pantalla.
+  const estado: EstadoModalesCaja = $derived({
+    fondo: fondoAbierto,
+    ...deps.externas(),
+    ayuda: ayudaAbierta,
+    consultor: consultorAbierto,
+    cliente: clienteAbierto,
+    cobroCC: cobroCCAbierto,
+    cancelar: cancelarAbierto,
+    caja: modalCaja !== null,
+    ajuste: modalAjuste !== null,
+    cajon: cajonAbierto,
+    consultarVentas: consultarVentasAbierto,
+    senaEnvase: modalSenaEnvase !== null,
+    informe: informeAbierto,
+    etiquetas: etiquetasAbierto,
+  })
+  const abierto = $derived(hayModalAbierto(estado))
+  const tipo = $derived(tipoModalCaja(estado))
+
+  function mostrarAvisoLector(texto: string): void {
+    avisoLector = { texto, marca: ++marcaAviso }
+  }
+
+  function abrirModalCaja(m: ModalCaja): void {
+    if (abierto) return
+    avisoCaja = null
+    modalCaja = m
+  }
+
+  function cerrarModalCaja(): void {
+    if (operandoCaja) return
+    modalCaja = null
+  }
+
+  function avisarTicketEnCurso(texto: string): void {
+    audio.error()
+    avisoCaja = texto
+  }
+
+  function abrirModalCajon(): void {
+    if (abierto) return
+    avisoCaja = null
+    cajonAbierto = true
+  }
+
+  function cerrarModalCajon(): void {
+    if (operandoDevoluciones) return
+    cajonAbierto = false
+  }
+
+  function alAbrirCajon(): void {
+    cajonAbierto = false
+    operandoDevoluciones = false
+    avisoCaja = 'Cajón abierto.'
+    deps.enfocarCampo()
+  }
+
+  function abrirModalConsultarVentas(): void {
+    if (abierto) return
+    avisoCaja = null
+    consultarVentasAbierto = true
+  }
+
+  function cerrarModalConsultarVentas(): void {
+    if (operandoDevoluciones) return
+    consultarVentasAbierto = false
+  }
+
+  function abrirModalInforme(): void {
+    if (abierto) return
+    avisoCaja = null
+    informeAbierto = true
+  }
+
+  function cerrarModalInforme(): void {
+    informeAbierto = false
+    deps.enfocarCampo()
+  }
+
+  function abrirModalEtiquetas(): void {
+    if (abierto) return
+    avisoCaja = null
+    etiquetasAbierto = true
+  }
+
+  function cerrarModalEtiquetas(): void {
+    etiquetasAbierto = false
+    deps.enfocarCampo()
+  }
+
+  return {
+    get estado() { return estado },
+    get abierto() { return abierto },
+    get tipo() { return tipo },
+    get fondoAbierto() { return fondoAbierto },
+    set fondoAbierto(v: boolean) { fondoAbierto = v },
+    get ayudaAbierta() { return ayudaAbierta },
+    set ayudaAbierta(v: boolean) { ayudaAbierta = v },
+    get consultorAbierto() { return consultorAbierto },
+    set consultorAbierto(v: boolean) { consultorAbierto = v },
+    get clienteAbierto() { return clienteAbierto },
+    set clienteAbierto(v: boolean) { clienteAbierto = v },
+    get cobroCCAbierto() { return cobroCCAbierto },
+    set cobroCCAbierto(v: boolean) { cobroCCAbierto = v },
+    get cancelarAbierto() { return cancelarAbierto },
+    set cancelarAbierto(v: boolean) { cancelarAbierto = v },
+    get modalCaja() { return modalCaja },
+    set modalCaja(v: ModalCaja | null) { modalCaja = v },
+    get modalAjuste() { return modalAjuste },
+    set modalAjuste(v: TipoAjuste | null) { modalAjuste = v },
+    get cajonAbierto() { return cajonAbierto },
+    get informeAbierto() { return informeAbierto },
+    get consultarVentasAbierto() { return consultarVentasAbierto },
+    get modalSenaEnvase() { return modalSenaEnvase },
+    set modalSenaEnvase(v: ModoModalSenaEnvase | null) { modalSenaEnvase = v },
+    get etiquetasAbierto() { return etiquetasAbierto },
+    get operandoCobroCC() { return operandoCobroCC },
+    set operandoCobroCC(v: boolean) { operandoCobroCC = v },
+    get operandoCaja() { return operandoCaja },
+    set operandoCaja(v: boolean) { operandoCaja = v },
+    get operandoDevoluciones() { return operandoDevoluciones },
+    set operandoDevoluciones(v: boolean) { operandoDevoluciones = v },
+    get avisoCaja() { return avisoCaja },
+    set avisoCaja(v: string | null) { avisoCaja = v },
+    get avisoLector() { return avisoLector },
+    set avisoLector(v: { texto: string; marca: number } | null) { avisoLector = v },
+    get ultimaVentaAviso() { return ultimaVentaAviso },
+    set ultimaVentaAviso(v: AvisoVentaCobrada | null) { ultimaVentaAviso = v },
+    mostrarAvisoLector,
+    abrirModalCaja,
+    cerrarModalCaja,
+    avisarTicketEnCurso,
+    abrirModalCajon,
+    cerrarModalCajon,
+    alAbrirCajon,
+    abrirModalConsultarVentas,
+    cerrarModalConsultarVentas,
+    abrirModalInforme,
+    cerrarModalInforme,
+    abrirModalEtiquetas,
+    cerrarModalEtiquetas,
+  }
+}
+
+export type ModalesCaja = ReturnType<typeof crearModalesCaja>

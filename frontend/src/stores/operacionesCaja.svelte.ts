@@ -1,0 +1,415 @@
+// Operaciones de la caja: fondo de apertura, tickets en espera (pausar/retomar), cliente y cobro de
+// cuenta, cancelar ticket, ajuste, seña/envase, factura C, cierre Z y consultor de precios
+// (RF-19, RF-20, RF-30, RF-33, RN-21, CP-45). T-DIS-01 Tanda 4c.
+// Es una fábrica: se instancia UNA vez en CajaPC.svelte. Se usa el objeto devuelto con sus getters;
+// nunca se desestructura. Las decisiones puras están en lib/operacionesCajaPuro.
+import type { ModoModalSenaEnvase } from '../components/ModalSenaEnvase.svelte'
+import { MENSAJE_GENERICO } from '../lib/api'
+import { mensajeConsultor, type OrigenConsulta, type ProductoConsultado } from '../lib/busqueda'
+import type { ResultadoCierreZ } from '../lib/cajaApi'
+import { TXT_Z_CON_TICKET, textoTicketsEnEspera } from '../lib/cierre'
+import { avisoCobroCCAnotado } from '../lib/cobro'
+import type { ResultadoDevolucion } from '../lib/devolucionesApi'
+import {
+  avisoFacturaSinTicket,
+  avisoSenaEnvaseDevuelta,
+  decidirCancelacion,
+  resolverErrorFondo,
+  validarAjuste,
+  validarFondo,
+} from '../lib/operacionesCajaPuro'
+import type { PedidoAgregarAjuste, PedidoAgregarSenaEnvase, TipoAjuste } from '../lib/ticket'
+import { clienteBusqueda } from './busqueda.svelte'
+import type { CobroCaja } from './cobroCaja.svelte'
+import type { EntradaCaja } from './entradaCaja.svelte'
+import { espera } from './espera.svelte'
+import type { ModalesCaja } from './modalesCaja.svelte'
+import { ticket } from './ticket.svelte'
+import { turno } from './turno.svelte'
+
+export interface DepsOperacionesCaja {
+  audio: { error(): void }
+  modales: ModalesCaja
+  entrada: EntradaCaja
+  cobro: CobroCaja
+  /** Espera a que la cola de lecturas termine lo que tiene. */
+  esperarLecturas(): Promise<void>
+  /** Vacía el campo Código en el DOM (sin foco). */
+  vaciarCampoCodigo(): void
+  /** Foco directo en Código, sin mirar modales. */
+  enfocarCodigo(): void
+  /** Foco en Código (o Buscar) solo si no hay modal. */
+  enfocarCampo(): void
+}
+
+export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
+  const { audio, modales, entrada, cobro } = deps
+
+  // Apertura de turno (T-PC1-09).
+  let textoFondo = $state('')
+  let errorFondo: string | null = $state(null)
+
+  let operandoEspera = $state(false)
+
+  // Consultor de precios V (T-PC1-13, RF-30): no toca el ticket.
+  let consultorCodigo = $state('')
+  let consultorProducto: ProductoConsultado | null = $state(null)
+  let consultorError: string | null = $state(null)
+  let consultorCargando = $state(false)
+  let consultorRespuesta: { codigo: string; marca: number } | null = $state(null)
+  let consultaVigente = 0
+
+  // Cliente asignado al ticket (T-PC1-15).
+  let clienteError: string | null = $state(null)
+
+  function abrirModalFondo(): void {
+    textoFondo = ''
+    errorFondo = null
+    modales.avisoCaja = null
+    modales.fondoAbierto = true
+  }
+
+  function cerrarModalFondo(): void {
+    if (turno.estado.enviando) return
+    modales.fondoAbierto = false
+    errorFondo = null
+  }
+
+  async function confirmarFondo(): Promise<void> {
+    if (turno.estado.enviando) return
+    const v = validarFondo(textoFondo)
+    if (!v.ok) {
+      errorFondo = v.mensaje
+      return
+    }
+    errorFondo = null
+    try {
+      await turno.abrir(v.centavos)
+      modales.fondoAbierto = false
+    } catch (e) {
+      const r = resolverErrorFondo(e)
+      if (r.tipo === 'turno_abierto') {
+        modales.avisoCaja = r.aviso
+        modales.fondoAbierto = false
+      } else {
+        errorFondo = r.mensaje
+      }
+    }
+  }
+
+  function abrirConsultor(): void {
+    consultaVigente++
+    consultorCodigo = ''
+    consultorProducto = null
+    consultorError = null
+    consultorCargando = false
+    consultorRespuesta = null
+    modales.consultorAbierto = true
+  }
+
+  function cerrarConsultor(): void {
+    consultaVigente++
+    modales.consultorAbierto = false
+    consultorCargando = false
+  }
+
+  async function consultarPrecio(codigo: string, origen: OrigenConsulta): Promise<void> {
+    const mia = ++consultaVigente
+    consultorCargando = true
+    consultorError = null
+    consultorProducto = null
+    try {
+      const p = await clienteBusqueda.consultarPrecio(codigo, origen)
+      if (mia !== consultaVigente) return
+      consultorProducto = p
+    } catch (e) {
+      if (mia !== consultaVigente) return
+      audio.error()
+      consultorError = mensajeConsultor(e)
+    } finally {
+      if (mia === consultaVigente) {
+        consultorCargando = false
+        consultorRespuesta = { codigo, marca: mia }
+      }
+    }
+  }
+
+  function abrirEspera(): void {
+    if (operandoEspera || espera.estado.enviando) return
+    modales.avisoCaja = null
+    void espera.abrir()
+  }
+
+  function cerrarEspera(): void {
+    if (operandoEspera || espera.estado.enviando) return
+    espera.cerrar()
+  }
+
+  /** Después de pausar o retomar: el ticket nuevo arranca con la entrada limpia. */
+  function limpiarTrasEspera(): void {
+    entrada.entradaCodigo = ''
+    deps.vaciarCampoCodigo()
+    ticket.limpiarEntrada()
+    ticket.cerrarAviso()
+    modales.avisoCaja = null
+    deps.enfocarCampo()
+  }
+
+  async function pausarTicket(): Promise<void> {
+    if (operandoEspera || espera.estado.enviando || turno.estado.enviando) return
+    operandoEspera = true
+    modales.avisoCaja = null
+    try {
+      await deps.esperarLecturas()
+      while (ticket.estado.enviando) await new Promise((r) => setTimeout(r, 10))
+      const ok = await espera.pausar()
+      if (ok) {
+        limpiarTrasEspera()
+      } else if (espera.estado.error) {
+        modales.avisoCaja = espera.estado.error
+      }
+    } finally {
+      operandoEspera = false
+    }
+  }
+
+  async function retomarTicket(id?: number): Promise<void> {
+    if (operandoEspera || espera.estado.enviando || turno.estado.enviando) return
+    operandoEspera = true
+    try {
+      await deps.esperarLecturas()
+      while (ticket.estado.enviando) await new Promise((r) => setTimeout(r, 10))
+      while (espera.estado.cargando && espera.estado.abierto) await new Promise((r) => setTimeout(r, 10))
+      if (!espera.estado.abierto) return
+      const ok = id === undefined ? await espera.retomarSeleccionado() : await espera.retomar(id)
+      if (ok) limpiarTrasEspera()
+    } finally {
+      operandoEspera = false
+    }
+  }
+
+  function abrirModalCliente(): void {
+    if (modales.abierto) return
+    modales.avisoCaja = null
+    clienteError = null
+    modales.clienteAbierto = true
+  }
+
+  function cerrarModalCliente(): void {
+    if (ticket.estado.enviando) return
+    modales.clienteAbierto = false
+    clienteError = null
+    ticket.limpiarEntrada()
+  }
+
+  async function asignarClienteATicket(clienteId: number | null): Promise<void> {
+    if (ticket.estado.enviando) return
+    clienteError = null
+    const ok = await ticket.asignarCliente(clienteId)
+    if (ok) {
+      modales.clienteAbierto = false
+      clienteError = null
+    } else {
+      clienteError = ticket.estado.error ?? MENSAJE_GENERICO
+    }
+  }
+
+  async function abrirModalCobroCC(): Promise<void> {
+    if (modales.abierto) return
+    modales.avisoCaja = null
+    await cobro.recargarCuentas(true)
+    modales.cobroCCAbierto = true
+  }
+
+  function cerrarModalCobroCC(): void {
+    if (modales.operandoCobroCC) return
+    modales.cobroCCAbierto = false
+  }
+
+  /** Alt+W cobró una cuenta: refresca el ticket si es de ese cliente y avisa si quedó anotado. */
+  async function alCobrarCC(res: { cliente: { id: number }; pago: { medio: string } }): Promise<void> {
+    await ticket.refrescarSiCliente(res.cliente.id)
+    const aviso = avisoCobroCCAnotado(res.pago.medio)
+    if (aviso !== null) modales.avisoCaja = aviso
+  }
+
+  // RF-10: tecla C y botón «Ticket / Factura». El backend es quien decide (CUIT listo, ticket abierto).
+  async function alternarFacturaTicket(): Promise<void> {
+    const aviso = avisoFacturaSinTicket(ticket.estado.venta)
+    if (aviso !== null) {
+      modales.avisoCaja = aviso
+      return
+    }
+    modales.avisoCaja = null
+    await ticket.alternarFactura()
+  }
+
+  async function iniciarCancelacionTicket(): Promise<void> {
+    if (cobro.abriendo || ticket.estado.enviando || operandoEspera) return
+    await deps.esperarLecturas()
+    while (ticket.estado.enviando) await new Promise((r) => setTimeout(r, 10))
+    if (modales.abierto) return
+    const v = ticket.estado.venta
+    const d = decidirCancelacion(v)
+    if (d.tipo === 'sin_ticket') {
+      audio.error()
+      modales.avisoCaja = d.aviso
+      return
+    }
+    if (d.tipo === 'cancelar_vacio') {
+      const cancelada = await ticket.cancelar()
+      if (cancelada !== null) {
+        entrada.entradaCodigo = ''
+        deps.vaciarCampoCodigo()
+        modales.avisoCaja = 'Ticket cancelado.'
+        deps.enfocarCampo()
+      }
+      return
+    }
+    if (d.tipo === 'pago_parcial') {
+      // Con una parte cobrada no se cancela: el backend explica cómo seguir.
+      await ticket.cancelar()
+      if (ticket.estado.error !== null) {
+        modales.avisoCaja = ticket.estado.error
+        ticket.limpiarEntrada()
+      }
+      return
+    }
+    modales.avisoCaja = null
+    ticket.limpiarEntrada()
+    modales.cancelarAbierto = true
+  }
+
+  function cerrarModalCancelar(): void {
+    if (ticket.estado.enviando) return
+    modales.cancelarAbierto = false
+    ticket.limpiarEntrada()
+  }
+
+  async function confirmarCancelacion(motivo: string): Promise<void> {
+    const cancelada = await ticket.cancelar(motivo)
+    if (cancelada !== null) {
+      modales.cancelarAbierto = false
+      entrada.entradaCodigo = ''
+      deps.vaciarCampoCodigo()
+      modales.avisoCaja = 'Ticket cancelado.'
+      deps.enfocarCodigo()
+    }
+  }
+
+  // Z (RF-20, CP-45): la caja queda sin turno; los tickets en espera pasan al siguiente.
+  function alCerrarZ(r: ResultadoCierreZ): void {
+    modales.modalCaja = null
+    modales.operandoCaja = false
+    entrada.entradaCodigo = ''
+    deps.vaciarCampoCodigo()
+    modales.ultimaVentaAviso = null
+    void turno.cargar()
+    modales.avisoCaja = textoTicketsEnEspera(r.ticketsEnEspera)
+  }
+
+  function avisarTicketEnCurso(): void {
+    modales.avisarTicketEnCurso(TXT_Z_CON_TICKET)
+  }
+
+  function abrirModalAjuste(tipo: TipoAjuste): void {
+    if (modales.abierto) return
+    const v = validarAjuste(ticket.estado.venta)
+    if (!v.ok) {
+      audio.error()
+      modales.avisoCaja = v.aviso
+      return
+    }
+    modales.avisoCaja = null
+    ticket.limpiarEntrada()
+    modales.modalAjuste = tipo
+  }
+
+  function cerrarModalAjuste(): void {
+    if (ticket.estado.enviando) return
+    modales.modalAjuste = null
+    ticket.limpiarEntrada()
+  }
+
+  async function confirmarAjuste(pedido: PedidoAgregarAjuste): Promise<void> {
+    const ok = await ticket.agregarAjuste(pedido)
+    if (ok) {
+      modales.modalAjuste = null
+      deps.enfocarCampo()
+    }
+  }
+
+  function abrirModalSenaEnvase(m: ModoModalSenaEnvase): void {
+    if (modales.abierto) return
+    modales.avisoCaja = null
+    ticket.limpiarEntrada()
+    modales.modalSenaEnvase = m
+  }
+
+  function cerrarModalSenaEnvase(): void {
+    if (ticket.estado.enviando || modales.operandoDevoluciones) return
+    modales.modalSenaEnvase = null
+    ticket.limpiarEntrada()
+  }
+
+  async function confirmarAgregarSenaEnvase(pedido: PedidoAgregarSenaEnvase): Promise<void> {
+    const ok = await ticket.agregarSenaEnvase(pedido)
+    if (ok) {
+      modales.modalSenaEnvase = null
+      deps.enfocarCampo()
+    }
+  }
+
+  function alDevolverSenaEnvase(res: ResultadoDevolucion): void {
+    modales.modalSenaEnvase = null
+    modales.operandoDevoluciones = false
+    modales.avisoCaja = avisoSenaEnvaseDevuelta(res.devolucion)
+    deps.enfocarCampo()
+  }
+
+  return {
+    get textoFondo() { return textoFondo },
+    set textoFondo(v: string) { textoFondo = v },
+    get errorFondo() { return errorFondo },
+    set errorFondo(v: string | null) { errorFondo = v },
+    get operandoEspera() { return operandoEspera },
+    get consultorCodigo() { return consultorCodigo },
+    set consultorCodigo(v: string) { consultorCodigo = v },
+    get consultorProducto() { return consultorProducto },
+    get consultorError() { return consultorError },
+    get consultorCargando() { return consultorCargando },
+    get consultorRespuesta() { return consultorRespuesta },
+    get clienteError() { return clienteError },
+    abrirModalFondo,
+    cerrarModalFondo,
+    confirmarFondo,
+    abrirConsultor,
+    cerrarConsultor,
+    consultarPrecio,
+    abrirEspera,
+    cerrarEspera,
+    pausarTicket,
+    retomarTicket,
+    abrirModalCliente,
+    cerrarModalCliente,
+    asignarClienteATicket,
+    abrirModalCobroCC,
+    cerrarModalCobroCC,
+    alCobrarCC,
+    alternarFacturaTicket,
+    iniciarCancelacionTicket,
+    cerrarModalCancelar,
+    confirmarCancelacion,
+    alCerrarZ,
+    avisarTicketEnCurso,
+    abrirModalAjuste,
+    cerrarModalAjuste,
+    confirmarAjuste,
+    abrirModalSenaEnvase,
+    cerrarModalSenaEnvase,
+    confirmarAgregarSenaEnvase,
+    alDevolverSenaEnvase,
+  }
+}
+
+export type OperacionesCaja = ReturnType<typeof crearOperacionesCaja>
