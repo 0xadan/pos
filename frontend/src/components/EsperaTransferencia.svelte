@@ -15,6 +15,9 @@
   } from '../lib/cobroQR'
   import type { CuentaCobro } from '../lib/cuentasApi'
   import { formatearPantalla } from '../lib/dinero'
+  import { estadoVisualEspera } from '../lib/estadoVisualEspera'
+  import EstadoEspera from './cobro/EstadoEspera.svelte'
+  import MarcoCobro from './cobro/MarcoCobro.svelte'
   import { esDeRafaga } from '../teclado/lectorDom'
 
   let {
@@ -49,6 +52,7 @@
   const botones = $derived(botonesDe(cobro))
   const tarjetas = $derived(cobro.candidatas.map(tarjetaDeCandidata))
   const elegida = $derived(candidataElegida(tarjetas.map((t) => t.id), elegidaId))
+  const visual = $derived(estadoVisualEspera(cobro, ahora))
   const terminada = $derived(ventanaTerminada(cobro, ahora))
 
   const mensaje = $derived.by(() => {
@@ -82,86 +86,76 @@
 
 <svelte:window onkeydown={alTeclear} />
 
-<div class="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/50 p-4" role="presentation">
-  <div
-    bind:this={dialogo}
-    class="w-full max-w-xl rounded-xl bg-white p-6 text-center shadow-xl outline-none"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="titulo-espera-transf"
-    tabindex="-1"
-    data-testid="esperando-transferencia"
+<MarcoCobro
+  titulo="Cobro por transferencia"
+  idTitulo="titulo-espera-transf"
+  tamano="max-w-[44em]"
+  testid="esperando-transferencia"
+  bind:dialogo
+  cerrarDeshabilitado={enviando}
+  onCerrar={() => onAccion('cancelar')}
+>
+  <EstadoEspera
+    {visual}
+    monto={formatearPantalla(cobro.montoCentavos)}
+    idMonto="transf-monto"
+    resto={restoCentavos > 0 ? formatearPantalla(restoCentavos) : ''}
+    {mensaje}
+    idMensaje="transf-mensaje"
+    {error}
+    botones={botones.map((b) => ({ id: b, texto: TEXTOS[b] ?? '' }))}
+    {enviando}
+    onBoton={(id) => onAccion(id as BotonQR)}
   >
-    <h2 id="titulo-espera-transf" class="text-2xl font-bold text-slate-900">Esperando la transferencia</h2>
-    <p class="mt-3 text-5xl font-extrabold text-slate-900" data-testid="transf-monto">{formatearPantalla(cobro.montoCentavos)}</p>
-    {#if restoCentavos > 0}
-      <p class="mt-1 text-base font-medium text-slate-600" data-testid="espera-resto">Después falta cobrar {formatearPantalla(restoCentavos)}</p>
-    {/if}
-    {#if cuenta?.alias || cuenta?.cvu}
-      <p class="mt-2 text-lg text-slate-700">
-        Que transfiera a <span class="font-bold" data-testid="transf-cuenta">{cuenta.alias ?? cuenta.cvu}</span>
-      </p>
-    {/if}
-    {#if cobro.ventanaHasta}
-      <p class="mt-1 text-base text-slate-600" data-testid="transf-ventana">Buscamos hasta {horaVentana(cobro.ventanaHasta)}</p>
-    {/if}
-    <p class="mt-2 min-h-6 font-medium text-amber-800" role="status" data-testid="transf-mensaje">{mensaje}</p>
-
-    {#if tarjetas.length > 0}
-      <ul class="mt-3 space-y-2 text-left" aria-label="Transferencias encontradas">
-        {#each tarjetas as t (t.id)}
-          <li
-            class="flex items-center justify-between gap-3 rounded-lg border-2 px-4 py-3 {t.id === elegida
-              ? 'border-emerald-600 bg-emerald-50'
-              : 'border-slate-200'}"
-            aria-current={t.id === elegida ? 'true' : undefined}
-            data-testid="transf-tarjeta"
-          >
-            <div>
-              <p class="text-2xl font-extrabold text-slate-900" data-testid="transf-tarjeta-monto">{t.monto}</p>
-              <p class="text-sm text-slate-700">
-                <span data-testid="transf-tarjeta-hora">{t.hora}</span> · COELSA
-                <span class="font-mono" data-testid="transf-tarjeta-coelsa">{t.coelsa}</span> · Operación
-                <span class="font-mono" data-testid="transf-tarjeta-operacion">{t.operacion}</span>
-              </p>
-            </div>
-            <button
-              type="button"
-              tabindex="-1"
-              class="rounded-lg bg-emerald-700 px-5 py-3 text-lg font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
-              disabled={enviando}
-              aria-label="Confirmar transferencia de {t.monto} a las {t.hora}"
-              onmousedown={(ev) => ev.preventDefault()}
-              onclick={() => onConfirmar(t.id)}
-            >
-              Confirmar
-            </button>
-          </li>
-        {/each}
-      </ul>
-      {#if tarjetas.length > 1}
-        <p class="mt-2 text-sm text-slate-500">Elegí con ↑ ↓ y Enter, o tocá Confirmar.</p>
-      {:else}
-        <p class="mt-2 text-sm text-slate-500">Enter o tocá Confirmar.</p>
+    {#snippet detalle()}
+      {#if cuenta?.alias || cuenta?.cvu}
+        <p class="text-[1.125em] text-tinta">
+          Que transfiera a <span class="font-bold" data-testid="transf-cuenta">{cuenta.alias ?? cuenta.cvu}</span>
+        </p>
       {/if}
-    {/if}
-
-    {#if error && error !== mensaje}
-      <p class="mt-2 rounded-lg bg-red-50 px-4 py-2 font-medium text-red-700" role="alert">{error}</p>
-    {/if}
-    <div class="mt-5 flex flex-wrap justify-center gap-3">
-      {#each botones as b (b)}
-        <button
-          type="button"
-          tabindex="-1"
-          class="rounded-lg border border-slate-300 px-4 py-3 text-lg font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-60"
-          disabled={enviando}
-          onmousedown={(ev) => ev.preventDefault()}
-          onclick={() => onAccion(b)}
-        >
-          {TEXTOS[b]}
-        </button>
-      {/each}
-    </div>
-  </div>
-</div>
+      {#if cobro.ventanaHasta}
+        <p class="text-[1em] text-tinta-2" data-testid="transf-ventana">Buscamos hasta {horaVentana(cobro.ventanaHasta)}</p>
+      {/if}
+    {/snippet}
+    {#snippet lista()}
+      {#if tarjetas.length > 0}
+        <ul class="w-full space-y-[0.5em] text-left" aria-label="Transferencias encontradas">
+          {#each tarjetas as t (t.id)}
+            <li
+              class="flex items-center justify-between gap-[0.75em] rounded-[0.75em] border-2 px-[1em] py-[0.75em] {t.id === elegida
+                ? 'border-exito-texto bg-exito-fondo'
+                : 'border-borde bg-white'}"
+              aria-current={t.id === elegida ? 'true' : undefined}
+              data-testid="transf-tarjeta"
+            >
+              <div>
+                <p class="text-[1.5em] font-extrabold tabular-nums text-tinta" data-testid="transf-tarjeta-monto">{t.monto}</p>
+                <p class="text-[0.875em] text-tinta-2">
+                  <span data-testid="transf-tarjeta-hora">{t.hora}</span> · COELSA
+                  <span class="font-mono" data-testid="transf-tarjeta-coelsa">{t.coelsa}</span> · Operación
+                  <span class="font-mono" data-testid="transf-tarjeta-operacion">{t.operacion}</span>
+                </p>
+              </div>
+              <button
+                type="button"
+                tabindex="-1"
+                class="h-[3em] rounded-[0.625em] bg-cobrar px-[1.25em] text-[1.0625em] font-semibold text-white hover:bg-cobrar-oscuro disabled:opacity-60"
+                disabled={enviando}
+                aria-label="Confirmar transferencia de {t.monto} a las {t.hora}"
+                onmousedown={(ev) => ev.preventDefault()}
+                onclick={() => onConfirmar(t.id)}
+              >
+                Confirmar
+              </button>
+            </li>
+          {/each}
+        </ul>
+        {#if tarjetas.length > 1}
+          <p class="text-[0.875em] text-tinta-2">Elegí con ↑ ↓ y Enter, o tocá Confirmar.</p>
+        {:else}
+          <p class="text-[0.875em] text-tinta-2">Enter o tocá Confirmar.</p>
+        {/if}
+      {/if}
+    {/snippet}
+  </EstadoEspera>
+</MarcoCobro>

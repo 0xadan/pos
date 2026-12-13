@@ -18,7 +18,7 @@ import { avisoPendiente as calcularAvisoPendiente, avisosTope as calcularAvisosT
 import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POINT, esIntegradoTramo, etiquetaPrincipal, mediosParaSumar, montoDe as montoPuro, nuevoTramo as nuevoTramoEd, recargoDe as recargoPuro, recargoTotal, recibidoDe, validarIntegrado, vueltoTextoDe as vueltoPuro, pasoDeMedio, valorPrevio, type CampoTramo, type ClaveCampo, type ErrorCobro, type EstadoEdicion, type TramoEd, } from '../lib/tramosCobro'
   import type { PasoCobro, PropsModalCobro } from './cobro/propsCobro'
   import CobroAvisosTope from './cobro/CobroAvisosTope.svelte'
-  import PanelEfectivo from './cobro/PanelEfectivo.svelte'; import CobroPie from './cobro/CobroPie.svelte'
+  import PanelEfectivo from './cobro/PanelEfectivo.svelte'; import CobroPie from './cobro/CobroPie.svelte'; import PanelTransferencia from './cobro/PanelTransferencia.svelte'; import PanelQR from './cobro/PanelQR.svelte'; import PanelTarjeta from './cobro/PanelTarjeta.svelte'
   import CobroPin from './cobro/CobroPin.svelte'
   import CobroSelector from './cobro/CobroSelector.svelte'
   import CobroSumar from './cobro/CobroSumar.svelte'
@@ -27,7 +27,6 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   import { esDeRafaga } from '../teclado/lectorDom'
   import { crearGuardaRafaga } from '../lib/rafaga'
 
-  const MARCAS_SUGERIDAS = ['Visa', 'Mastercard', 'Naranja', 'Cabal', 'Amex', 'Prex', 'Visa Débito', 'Mastercard Débito']
   const NOMBRE_DIGITAL = { TRANSFERENCIA: 'transferencia', QR: 'QR', TARJETA: 'tarjeta' } as const
 
   let {
@@ -666,325 +665,54 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
               onQuitar={() => quitarTramo(t.id)}
             />
           {:else if medio === 'TRANSFERENCIA'}
-            <div class="rounded-xl border border-sky-200 bg-sky-50 p-4 space-y-3" data-testid="cobro-transferencia">
-              <div class="flex items-center justify-between">
-                <h3 class="text-lg font-bold text-sky-950">
-                  {integ ? 'Transferencia con Mercado Pago' : 'Transferencia (Manual)'}
-                </h3>
-                {#if enMixto}
-                  <button
-                    type="button"
-                    tabindex="-1"
-                    disabled={enviando}
-                    onclick={() => quitarTramo(t.id)}
-                    class="inline-flex min-h-11 items-center px-4 text-base font-medium text-sky-800 underline hover:text-sky-950"
-                  >
-                    Quitar
-                  </button>
-                {/if}
-              </div>
-
-              {#if enMixto}
-                <div>
-                  <label class="block text-sm font-medium text-sky-900" for="cobro-monto-transferencia-{t.id}">
-                    Monto transferencia
-                  </label>
-                  <input
-                    id="cobro-monto-transferencia-{t.id}"
-                    value={t.monto}
-                    data-campo="monto"
-                    oninput={(ev) => alEditarMontoMedio(t, ev)}
-                    class="mt-1 w-full rounded-lg border border-sky-400 bg-white px-4 py-2.5 text-right text-2xl"
-                    type="text"
-                    inputmode="decimal"
-                    autocomplete="off"
-                    spellcheck="false"
-                  />
-                </div>
-              {/if}
-
-              {#if manualTransferencia}
-                <p class="rounded-lg bg-amber-100 px-3 py-2 font-medium text-amber-900" data-testid="aviso-transferencia-manual">
-                  {manualTransferencia.aviso}
-                </p>
-                {#if manualTransferencia.conCandidatas}
-                  <p class="rounded-lg bg-red-50 px-3 py-2 font-medium text-red-800" data-testid="aviso-transferencia-candidata">
-                    Ya llegó una transferencia por este monto: si la cobrás a mano, revisá que no sea de otra venta.
-                  </p>
-                {/if}
-              {/if}
-
-              <div>
-                <label class="block text-sm font-medium text-sky-900" for="cobro-cuenta-transferencia-{t.id}">
-                  Cuenta de cobro
-                </label>
-                <select
-                  id="cobro-cuenta-transferencia-{t.id}"
-                  value={t.cuentaId === null ? '' : String(t.cuentaId)}
-                  data-campo="cuenta"
-                  onchange={(ev) => alElegirCuenta(t, ev)}
-                  disabled={enviando}
-                  class="mt-1 w-full rounded-lg border border-sky-400 bg-white px-3 py-2.5 text-base font-medium text-slate-900"
-                >
-                  <option value="">Elegí una cuenta…</option>
-                  {#each cuentasTransferencia as c (c.id)}
-                    <option value={String(c.id)}>{c.nombre}{c.alias ? ` (${c.alias})` : ''}</option>
-                  {/each}
-                </select>
-                {#if cuentaElegida?.alias || cuentaElegida?.cvu}
-                  <p class="mt-1 text-xs text-sky-900">
-                    {#if cuentaElegida.alias}Alias: {cuentaElegida.alias}{/if}
-                    {#if cuentaElegida.alias && cuentaElegida.cvu} · {/if}
-                    {#if cuentaElegida.cvu}CVU: {cuentaElegida.cvu}{/if}
-                  </p>
-                {/if}
-              </div>
-            </div>
+            <PanelTransferencia
+              tramoId={t.id}
+              integrada={integ}
+              {enMixto}
+              {enviando}
+              monto={t.monto}
+              cuentas={cuentasTransferencia}
+              cuentaId={t.cuentaId}
+              {cuentaElegida}
+              manual={manualTransferencia}
+              onMontoInput={(ev) => alEditarMontoMedio(t, ev)}
+              onElegirCuenta={(ev) => alElegirCuenta(t, ev)}
+              onQuitar={() => quitarTramo(t.id)}
+            />
           {:else if medio === 'QR'}
-            <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-3" data-testid="cobro-qr">
-              <div class="flex items-center justify-between">
-                <h3 class="text-lg font-bold text-emerald-950">{integ ? 'QR de Mercado Pago' : 'QR (Manual)'}</h3>
-                {#if enMixto}
-                  <button
-                    type="button"
-                    tabindex="-1"
-                    disabled={enviando}
-                    onclick={() => quitarTramo(t.id)}
-                    class="inline-flex min-h-11 items-center px-4 text-base font-medium text-emerald-800 underline hover:text-emerald-950"
-                  >
-                    Quitar
-                  </button>
-                {/if}
-              </div>
-
-              {#if manualQR}
-                <p class="rounded-lg bg-amber-100 px-3 py-2 font-medium text-amber-900" data-testid="aviso-qr-manual">
-                  {manualQR.aviso}
-                </p>
-              {/if}
-
-              {#if enMixto}
-                <div>
-                  <label class="block text-sm font-medium text-emerald-900" for="cobro-monto-qr-{t.id}">Monto QR</label>
-                  <input
-                    id="cobro-monto-qr-{t.id}"
-                    value={t.monto}
-                    data-campo="monto"
-                    oninput={(ev) => alEditarMontoMedio(t, ev)}
-                    class="mt-1 w-full rounded-lg border border-emerald-400 bg-white px-4 py-2.5 text-right text-2xl"
-                    type="text"
-                    inputmode="decimal"
-                    autocomplete="off"
-                    spellcheck="false"
-                  />
-                </div>
-              {/if}
-
-              <div>
-                <label class="block text-sm font-medium text-emerald-900" for="cobro-cuenta-qr-{t.id}">Cuenta de cobro</label>
-                <select
-                  id="cobro-cuenta-qr-{t.id}"
-                  value={t.cuentaId === null ? '' : String(t.cuentaId)}
-                  data-campo="cuenta"
-                  onchange={(ev) => alElegirCuenta(t, ev)}
-                  disabled={enviando}
-                  class="mt-1 w-full rounded-lg border border-emerald-400 bg-white px-3 py-2.5 text-base font-medium text-slate-900"
-                >
-                  <option value="">Elegí una cuenta…</option>
-                  {#each cuentasQr as c (c.id)}
-                    <option value={String(c.id)}>{c.nombre}{c.alias ? ` (${c.alias})` : ''}</option>
-                  {/each}
-                </select>
-                {#if cuentaElegida?.alias || cuentaElegida?.cvu}
-                  <p class="mt-1 text-xs text-emerald-900">
-                    {#if cuentaElegida.alias}Alias: {cuentaElegida.alias}{/if}
-                    {#if cuentaElegida.alias && cuentaElegida.cvu} · {/if}
-                    {#if cuentaElegida.cvu}CVU: {cuentaElegida.cvu}{/if}
-                  </p>
-                {/if}
-              </div>
-            </div>
+            <PanelQR
+              tramoId={t.id}
+              integrada={integ}
+              {enMixto}
+              {enviando}
+              monto={t.monto}
+              cuentas={cuentasQr}
+              cuentaId={t.cuentaId}
+              {cuentaElegida}
+              manual={manualQR}
+              onMontoInput={(ev) => alEditarMontoMedio(t, ev)}
+              onElegirCuenta={(ev) => alElegirCuenta(t, ev)}
+              onQuitar={() => quitarTramo(t.id)}
+            />
           {:else if medio === 'TARJETA'}
-            <div class="rounded-xl border border-indigo-200 bg-indigo-50 p-4 space-y-3" data-testid="cobro-tarjeta">
-              <div class="flex items-center justify-between">
-                <h3 class="text-lg font-bold text-indigo-950">
-                  {integ ? 'Tarjeta con Mercado Pago Point' : 'Tarjeta (Manual)'}
-                </h3>
-                {#if enMixto}
-                  <button
-                    type="button"
-                    tabindex="-1"
-                    disabled={enviando}
-                    onclick={() => quitarTramo(t.id)}
-                    class="inline-flex min-h-11 items-center px-4 text-base font-medium text-indigo-800 underline hover:text-indigo-950"
-                  >
-                    Quitar
-                  </button>
-                {/if}
-              </div>
-
-              {#if manualPoint}
-                <p class="rounded-lg bg-amber-100 px-3 py-2 font-medium text-amber-900" data-testid="aviso-point-manual">
-                  {manualPoint.aviso}
-                </p>
-              {/if}
-
-              {#if enMixto}
-                <div>
-                  <label class="block text-sm font-medium text-indigo-900" for="cobro-monto-tarjeta-{t.id}">Monto tarjeta</label>
-                  <input
-                    id="cobro-monto-tarjeta-{t.id}"
-                    value={t.monto}
-                    data-campo="monto"
-                    oninput={(ev) => alEditarMontoMedio(t, ev)}
-                    class="mt-1 w-full rounded-lg border border-indigo-400 bg-white px-4 py-2.5 text-right text-2xl"
-                    type="text"
-                    inputmode="decimal"
-                    autocomplete="off"
-                    spellcheck="false"
-                  />
-                </div>
-              {/if}
-
-              <div>
-                <label class="block text-sm font-medium text-indigo-900" for="cobro-cuenta-tarjeta-{t.id}">Cuenta de cobro</label>
-                <select
-                  id="cobro-cuenta-tarjeta-{t.id}"
-                  value={t.cuentaId === null ? '' : String(t.cuentaId)}
-                  data-campo="cuenta"
-                  onchange={(ev) => alElegirCuenta(t, ev)}
-                  disabled={enviando}
-                  class="mt-1 w-full rounded-lg border border-indigo-400 bg-white px-3 py-2.5 text-base font-medium text-slate-900"
-                >
-                  <option value="">Elegí una cuenta…</option>
-                  {#each cuentasTarjeta as c (c.id)}
-                    <option value={String(c.id)}>{c.nombre}{c.terminalId ? ` (${c.terminalId})` : ''}</option>
-                  {/each}
-                </select>
-                {#if integ && cuentaElegida?.terminalId}
-                  <p class="mt-1 text-xs text-indigo-900">Terminal Point: {cuentaElegida.terminalId}</p>
-                {/if}
-              </div>
-
-              <div class="grid grid-cols-1 gap-3 {integ ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}">
-                {#if !integ}
-                  <div class="sm:col-span-1">
-                    <label class="block text-sm font-medium text-indigo-900" for="cobro-tarjeta-marca-{t.id}">Marca</label>
-                    <input
-                      id="cobro-tarjeta-marca-{t.id}"
-                      data-texto-libre="true"
-                      list="marcas-tarjeta-sugeridas-{t.id}"
-                      value={t.marca}
-                      data-campo="marca"
-                      oninput={(ev) => alEditarCampoTexto(t, 'marca', ev)}
-                      class="mt-1 w-full rounded-lg border border-indigo-400 bg-white px-3 py-2 text-base"
-                      type="text"
-                      autocomplete="off"
-                      spellcheck="false"
-                      placeholder="Visa, Mastercard…"
-                    />
-                    <datalist id="marcas-tarjeta-sugeridas-{t.id}">
-                      {#each MARCAS_SUGERIDAS as m (m)}
-                        <option value={m}></option>
-                      {/each}
-                    </datalist>
-                  </div>
-                {/if}
-
-                <div>
-                  <label class="block text-sm font-medium text-indigo-900" for="cobro-tarjeta-cuotas-{t.id}">Cuotas</label>
-                  <input
-                    id="cobro-tarjeta-cuotas-{t.id}"
-                    value={t.cuotas}
-                    data-campo="cuotas"
-                    oninput={(ev) => alEditarCampoTexto(t, 'cuotas', ev)}
-                    class="mt-1 w-full rounded-lg border border-indigo-400 bg-white px-3 py-2 text-right text-base"
-                    type="number"
-                    min="1"
-                    step="1"
-                    autocomplete="off"
-                  />
-                </div>
-
-                <div>
-                  <label class="block text-sm font-medium text-indigo-900" for="cobro-tarjeta-recargo-pct-{t.id}">Recargo (%)</label>
-                  <input
-                    id="cobro-tarjeta-recargo-pct-{t.id}"
-                    value={t.recargoPct}
-                    oninput={(ev) => alEditarCampoTexto(t, 'recargoPct', ev)}
-                    class="mt-1 w-full rounded-lg border border-indigo-400 bg-white px-3 py-2 text-right text-base"
-                    type="text"
-                    inputmode="decimal"
-                    autocomplete="off"
-                    spellcheck="false"
-                  />
-                </div>
-              </div>
-
-              {#if !integ}
-                <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <div>
-                    <label class="block text-sm font-medium text-indigo-900" for="cobro-tarjeta-lote-{t.id}">Lote</label>
-                    <input
-                      id="cobro-tarjeta-lote-{t.id}"
-                      data-texto-libre="true"
-                      value={t.lote}
-                      oninput={(ev) => alEditarCampoTexto(t, 'lote', ev)}
-                      class="mt-1 w-full rounded-lg border border-indigo-400 bg-white px-3 py-2 text-base"
-                      type="text"
-                      autocomplete="off"
-                      spellcheck="false"
-                    />
-                  </div>
-
-                  <div>
-                    <label class="block text-sm font-medium text-indigo-900" for="cobro-tarjeta-cupon-{t.id}">Cupón</label>
-                    <input
-                      id="cobro-tarjeta-cupon-{t.id}"
-                      data-texto-libre="true"
-                      value={t.cupon}
-                      oninput={(ev) => alEditarCampoTexto(t, 'cupon', ev)}
-                      class="mt-1 w-full rounded-lg border border-indigo-400 bg-white px-3 py-2 text-base"
-                      type="text"
-                      autocomplete="off"
-                      spellcheck="false"
-                    />
-                  </div>
-
-                  <div>
-                    <label class="block text-sm font-medium text-indigo-900" for="cobro-tarjeta-ultimos4-{t.id}">
-                      Últimos 4 (opcional)
-                    </label>
-                    <input
-                      id="cobro-tarjeta-ultimos4-{t.id}"
-                      value={t.ultimos4}
-                      oninput={(ev) => alEditarCampoTexto(t, 'ultimos4', ev)}
-                      class="mt-1 w-full rounded-lg border border-indigo-400 bg-white px-3 py-2 text-right text-base"
-                      type="text"
-                      inputmode="numeric"
-                      maxlength="4"
-                      autocomplete="off"
-                      spellcheck="false"
-                    />
-                  </div>
-                </div>
-              {/if}
-
-              <div class="grid grid-cols-2 gap-3 rounded-lg border border-indigo-200 bg-white px-4 py-2.5">
-                <div>
-                  <span class="block text-xs font-medium text-slate-600">Recargo cuotas</span>
-                  <span class="text-lg font-bold text-indigo-900" data-testid="cobro-tarjeta-recargo">
-                    {recargoT === null ? '—' : formatearPantalla(recargoT)}
-                  </span>
-                </div>
-                <div class="text-right">
-                  <span class="block text-xs font-medium text-slate-600">Total tarjeta</span>
-                  <span class="text-xl font-extrabold text-slate-900" data-testid="cobro-tarjeta-total">
-                    {recargoT === null || montoDe(t) === null ? '—' : formatearPantalla((montoDe(t) ?? 0) + recargoT)}
-                  </span>
-                </div>
-              </div>
-            </div>
+            <PanelTarjeta
+              tramoId={t.id}
+              integrada={integ}
+              {enMixto}
+              {enviando}
+              monto={t.monto}
+              cuentas={cuentasTarjeta}
+              cuentaId={t.cuentaId}
+              {cuentaElegida}
+              manual={manualPoint}
+              valores={t}
+              recargoTexto={recargoT === null ? '—' : formatearPantalla(recargoT)}
+              totalTexto={recargoT === null || montoDe(t) === null ? '—' : formatearPantalla((montoDe(t) ?? 0) + recargoT)}
+              onMontoInput={(ev) => alEditarMontoMedio(t, ev)}
+              onElegirCuenta={(ev) => alElegirCuenta(t, ev)}
+              onCampo={(campo, ev) => alEditarCampoTexto(t, campo, ev)}
+              onQuitar={() => quitarTramo(t.id)}
+            />
           {:else}
             <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 space-y-3" data-testid="cobro-fiado">
               <div class="flex items-center justify-between">

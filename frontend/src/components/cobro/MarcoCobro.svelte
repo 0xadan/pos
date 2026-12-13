@@ -18,13 +18,15 @@
     /** Cuerpo con scroll propio (por defecto) o libre, para que el que llama reparta columnas. */
     cuerpoLibre?: boolean
     cerrarDeshabilitado?: boolean
+    /** data-testid del diálogo (las esperas conservan `esperando-qr`, etc.). */
+    testid?: string
     onkeydown?: (ev: KeyboardEvent) => void
     onfocusin?: (ev: FocusEvent) => void
     onfocusout?: (ev: FocusEvent) => void
   }
   let {
     titulo, onCerrar, children, pie, dialogo = $bindable(), tamano = 'h-[43em] max-w-[65em]', idTitulo = `marco-cobro-titulo-${Math.random().toString(36).slice(2, 8)}`,
-    cuerpoLibre = false, cerrarDeshabilitado = false, onkeydown, onfocusin, onfocusout,
+    cuerpoLibre = false, cerrarDeshabilitado = false, testid, onkeydown, onfocusin, onfocusout,
   }: Props = $props()
 
   const teclas = crearTeclasVisibles()
@@ -42,6 +44,7 @@
 >
   <div
     bind:this={dialogo}
+    data-testid={testid}
     tabindex="-1"
     {onkeydown}
     {onfocusin}
@@ -49,7 +52,7 @@
     role="dialog"
     aria-modal="true"
     aria-labelledby={idTitulo}
-    class="caja aro-foco {teclas.estado.visible ? 'con-teclas' : 'sin-teclas'} flex max-h-full w-full {tamano} flex-col overflow-hidden outline-none rounded-modal bg-white shadow-modal"
+    class="marco-cobro caja aro-foco {teclas.estado.visible ? 'con-teclas' : 'sin-teclas'} flex max-h-full w-full {tamano} flex-col overflow-hidden outline-none rounded-modal bg-white shadow-modal"
   >
     <header class="flex h-[4.5em] shrink-0 items-center justify-between border-b border-slate-200 px-[1.5em]">
       <h2 id={idTitulo} class="text-[1.25em] font-semibold">{titulo}</h2>

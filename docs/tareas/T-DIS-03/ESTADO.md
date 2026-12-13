@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 tanda 3 |
-| Próximo paso | Tanda 3 (transferencia, QR, tarjeta y esperas) |
+| Fase actual | F3 tanda 4 |
+| Próximo paso | Tanda 4 (fiado y lo fiscal) |
 | Plan aprobado | sí (Dueño, 2026-12-13) con las 6 recomendaciones |
 | Commit base | 8cbe312 |
 | Etapa | Rediseño |
@@ -28,3 +28,4 @@ Pedido del Dueño: al terminar el rediseño, un relevamiento completo de todo lo
 | 2026-12-13 | Claude Code | F3 | Tanda 0 verde (vitest 3084, lint). Capturas: 3 y 2 diferencias de 13–43 px en pantallas distintas en cada corrida (ruido de 1–2 px de borde, no del cambio). Base JS gzip 198.042 B, CSS 9.296 B |
 | 2026-12-13 | Claude Code | F3 | Tanda 1 verde (vitest 3107, lint, specs de cobro 195+). Capturas: solo cambian las 12 del cobro (resto ruido ≤ 38 px). JS gzip 198.638 B (+0,3 %) |
 | 2026-12-13 | Claude Code | F3 | Tanda 2 verde (vitest, lint, specs de cobro 55 + 105, después del arreglo 39). Corregido el doble borde de «Efectivo recibido» con .sin-aro. Solo cambian capturas del cobro |
+| 2026-12-13 | Claude Code | F3 | Tanda 3 verde (vitest 3119, lint, e2e 44 + 125, después del ajuste 68). Foco de campos del cobro = borde azul + halo (.marco-cobro), sin aro separado. JS gzip 199.718 B (+0,8 % sobre la base) |

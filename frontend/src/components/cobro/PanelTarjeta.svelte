@@ -1,0 +1,136 @@
+<script lang="ts">
+  // Detalle del cobro con tarjeta: Point integrado o Manual (T-DIS-03, tanda 3). Solo presentación: los handlers
+  // y los importes (recargo y total, ya calculados con aritmética entera) llegan de ModalCobro.
+  import type { CuentaCobro } from '../../lib/cobro'
+  import type { CampoTramo } from '../../lib/tramosCobro'
+  import CabeceraMedio from './CabeceraMedio.svelte'
+  import CampoCuentaCobro from './CampoCuentaCobro.svelte'
+  import CampoMontoMedio from './CampoMontoMedio.svelte'
+
+  interface Props {
+    tramoId: number | string
+    integrada: boolean
+    enMixto: boolean
+    enviando: boolean
+    monto: string
+    cuentas: CuentaCobro[]
+    cuentaId: number | null
+    cuentaElegida: CuentaCobro | null
+    manual: { aviso: string } | null
+    valores: { marca: string; cuotas: string; recargoPct: string; lote: string; cupon: string; ultimos4: string }
+    /** Textos ya formateados: «—» si el recargo todavía no es válido. */
+    recargoTexto: string
+    totalTexto: string
+    onMontoInput: (ev: Event) => void
+    onElegirCuenta: (ev: Event) => void
+    onCampo: (campo: CampoTramo, ev: Event) => void
+    onQuitar: () => void
+  }
+  const { tramoId, integrada, enMixto, enviando, monto, cuentas, cuentaId, cuentaElegida, manual, valores, recargoTexto, totalTexto, onMontoInput, onElegirCuenta, onCampo, onQuitar }: Props = $props()
+
+  const MARCAS_SUGERIDAS = ['Visa', 'Mastercard', 'Naranja', 'Cabal', 'Amex', 'Prex', 'Visa Débito', 'Mastercard Débito']
+  const etiqueta = 'block text-[0.8125em] font-bold uppercase tracking-[0.05em] text-tinta-2'
+  const campo = 'mt-[0.375em] h-[3em] w-full rounded-[0.625em] border border-borde-fuerte bg-white px-[0.875em] text-[1.0625em] text-tinta'
+</script>
+
+<div class="flex flex-col gap-[0.875em]" data-testid="cobro-tarjeta">
+  <CabeceraMedio titulo={integrada ? 'Tarjeta con Mercado Pago Point' : 'Tarjeta (Manual)'} {enMixto} {enviando} {onQuitar} />
+  {#if manual}
+    <p class="rounded-[0.625em] bg-aviso-fondo px-[1em] py-[0.75em] font-medium text-aviso-texto" data-testid="aviso-point-manual">{manual.aviso}</p>
+  {/if}
+  {#if enMixto}
+    <CampoMontoMedio id="cobro-monto-tarjeta-{tramoId}" etiqueta="Monto tarjeta" valor={monto} onInput={onMontoInput} />
+  {/if}
+  <CampoCuentaCobro id="cobro-cuenta-tarjeta-{tramoId}" {cuentas} {cuentaId} elegida={integrada ? cuentaElegida : null} conTerminal {enviando} onElegir={onElegirCuenta} />
+
+  <div class="grid grid-cols-1 gap-[0.75em] {integrada ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}">
+    {#if !integrada}
+      <div>
+        <label class={etiqueta} for="cobro-tarjeta-marca-{tramoId}">Marca</label>
+        <input
+          id="cobro-tarjeta-marca-{tramoId}"
+          data-texto-libre="true"
+          list="marcas-tarjeta-sugeridas-{tramoId}"
+          value={valores.marca}
+          data-campo="marca"
+          oninput={(ev) => onCampo('marca', ev)}
+          class={campo}
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="Visa, Mastercard…"
+        />
+        <datalist id="marcas-tarjeta-sugeridas-{tramoId}">
+          {#each MARCAS_SUGERIDAS as m (m)}
+            <option value={m}></option>
+          {/each}
+        </datalist>
+      </div>
+    {/if}
+    <div>
+      <label class={etiqueta} for="cobro-tarjeta-cuotas-{tramoId}">Cuotas</label>
+      <input
+        id="cobro-tarjeta-cuotas-{tramoId}"
+        value={valores.cuotas}
+        data-campo="cuotas"
+        oninput={(ev) => onCampo('cuotas', ev)}
+        class="{campo} text-right"
+        type="number"
+        min="1"
+        step="1"
+        autocomplete="off"
+      />
+    </div>
+    <div>
+      <label class={etiqueta} for="cobro-tarjeta-recargo-pct-{tramoId}">Recargo (%)</label>
+      <input
+        id="cobro-tarjeta-recargo-pct-{tramoId}"
+        value={valores.recargoPct}
+        oninput={(ev) => onCampo('recargoPct', ev)}
+        class="{campo} text-right"
+        type="text"
+        inputmode="decimal"
+        autocomplete="off"
+        spellcheck="false"
+      />
+    </div>
+  </div>
+
+  {#if !integrada}
+    <div class="grid grid-cols-1 gap-[0.75em] sm:grid-cols-3">
+      <div>
+        <label class={etiqueta} for="cobro-tarjeta-lote-{tramoId}">Lote</label>
+        <input id="cobro-tarjeta-lote-{tramoId}" data-texto-libre="true" value={valores.lote} oninput={(ev) => onCampo('lote', ev)} class={campo} type="text" autocomplete="off" spellcheck="false" />
+      </div>
+      <div>
+        <label class={etiqueta} for="cobro-tarjeta-cupon-{tramoId}">Cupón</label>
+        <input id="cobro-tarjeta-cupon-{tramoId}" data-texto-libre="true" value={valores.cupon} oninput={(ev) => onCampo('cupon', ev)} class={campo} type="text" autocomplete="off" spellcheck="false" />
+      </div>
+      <div>
+        <label class={etiqueta} for="cobro-tarjeta-ultimos4-{tramoId}">Últimos 4 (opcional)</label>
+        <input
+          id="cobro-tarjeta-ultimos4-{tramoId}"
+          value={valores.ultimos4}
+          oninput={(ev) => onCampo('ultimos4', ev)}
+          class="{campo} text-right"
+          type="text"
+          inputmode="numeric"
+          maxlength="4"
+          autocomplete="off"
+          spellcheck="false"
+        />
+      </div>
+    </div>
+  {/if}
+
+  <div class="grid grid-cols-2 gap-[0.75em] rounded-[0.75em] bg-fondo px-[1.25em] py-[0.75em]">
+    <div>
+      <span class="block text-[0.875em] text-tinta-2">Recargo cuotas</span>
+      <span class="text-[1.25em] font-bold text-info-texto" data-testid="cobro-tarjeta-recargo">{recargoTexto}</span>
+    </div>
+    <div class="text-right">
+      <span class="block text-[0.875em] text-tinta-2">Total tarjeta</span>
+      <span class="text-[1.625em] font-extrabold text-tinta" data-testid="cobro-tarjeta-total">{totalTexto}</span>
+    </div>
+  </div>
+</div>

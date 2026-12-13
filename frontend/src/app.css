@@ -121,3 +121,9 @@ textarea {
   outline: 3px solid var(--color-foco, #1f4fa3);
   outline-offset: 2px;
 }
+/* Campos dentro del modal de cobro: foco del sistema para campos (borde azul + halo), no aro. */
+.marco-cobro :is(input, select, textarea):focus-visible:not(.sin-aro) {
+  outline: none;
+  border-color: var(--color-foco, #1f4fa3);
+  box-shadow: 0 0 0 1.5px var(--color-foco, #1f4fa3), 0 0 0 5.5px var(--color-foco-halo, #c9d8f2);
+}

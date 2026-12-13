@@ -35,3 +35,13 @@
 - `e2e/cobro-diseno.spec.ts`: el `test.fixme` de billetes pasa a test (billetes ≥ 56 px, campo ≥ 60 px, vuelto visible, foco). Falló antes (44 px) y pasa ahora.
 - Sin cambios en otras specs: los nombres accesibles ya no llevan «F5 ·» pero las specs usan regex por monto.
 - Pendiente (no es de esta tanda): teclado numérico del lienzo (función nueva, descartado en el plan); columnas lado a lado quedan para el rediseño de columnas.
+
+## Tanda 3 — transferencia, QR, tarjeta y sus esperas
+**Pruebas primero (rojas):** `lib/estadoVisualEspera.test.ts` (12 casos: QR, Point y transferencia por estado → tono, ícono, título; rojo porque el módulo no existía); en `e2e/cobro-diseno.spec.ts`, 2 casos de paneles (1366×768 y 1920×1080: select de cuenta ≥ 52 px, todo control ≥ 44 px, campos de tarjeta Manual) y 1 de espera QR (ícono con `data-tono`, título, texto, cuenta regresiva, botones ≥ 44 px; al vencer, ícono «!» y «El QR venció», con vencimiento `PT30S`). Fallaban por altura y por no existir `estado-espera-*`.
+**Archivos:** `lib/estadoVisualEspera.ts` (puro; `…` espera, `!` aviso = vencido / sin conexión / 429 / pago a revisar / ventana de transferencia terminada, `✕` error = rechazado; títulos de hoy); `components/cobro/` nuevos: `PanelTransferencia`, `PanelQR`, `PanelTarjeta` (con `MARCAS_SUGERIDAS`, que salió del script de `ModalCobro`), `CabeceraMedio`, `CampoMontoMedio`, `CampoCuentaCobro` (select 52 px, alias/CVU o terminal), `EstadoEspera` (círculo 4 em con ícono + título + monto + resto + texto + mensaje + error + botones de 48 px, `tabindex=-1` y `mousedown` sin foco). `EsperaQR`, `EsperaTransferencia` y `EsperaPoint` quedan sobre `MarcoCobro` (40–44 em, alto automático) conservando cuenta regresiva, «Verificar/Revisar ahora», lista con ↑↓ + Enter, `espera-resto`, mensajes de MP y todos los testids. `ModalCobro.svelte`: el marcado de los tres medios pasa a los paneles; script 574 líneas.
+**Desvíos:**
+- `MarcoCobro` suma la prop `testid` (para conservar `esperando-qr|point|transferencia` en el diálogo, que es quien toma el foco).
+- Cabecera del marco de las esperas: «Cobro con QR» / «Cobro por transferencia» / «Cobro con tarjeta»; el título del estado es un `h3` del cuerpo (así el `heading` «Esperando el pago» de `cobro-qr` sigue siendo uno solo). La ✕ de las esperas hace lo mismo que Esc (`cancelar`, o `volver` en estado final); con `enviando` queda deshabilitada.
+- Los paneles ya no tienen un color por medio (celeste, verde, índigo): una sola superficie, como el lienzo. Los colores del estado de la espera salen de `estadoVisualEspera` (tono), siempre con ícono y título.
+- Sin cambios en specs existentes (los selectores por testid y texto siguen valiendo).
+- Sin medir todavía: capturas, latencia y `gzip`.

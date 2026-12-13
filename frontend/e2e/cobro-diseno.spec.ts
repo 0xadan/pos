@@ -9,6 +9,12 @@
 //   - ✕ del marco: data-testid="marco-cobro-cerrar" (= Cancelar, vuelve a la caja).
 //   - Los <kbd> están ocultos sin Alt y visibles con Alt mantenido (no tapa F5–F8, J, P, Enter, Esc).
 //   - Tamaños (px): botones de la lista ≥ 56, botón de confirmar del pie ≥ 60, el resto de controles ≥ 44.
+// Tanda 3 (cobro/PanelTransferencia, PanelQR, PanelTarjeta y cobro/EstadoEspera):
+//   - En cada panel de medio digital, el select «Cuenta de cobro» (data-campo="cuenta") mide ≥ 52 px y todo
+//     campo o botón visible ≥ 44 px (marca, cuotas, recargo, lote, cupón y últimos 4 en tarjeta Manual).
+//   - La espera (esperando-qr) se arma con data-testid="estado-espera-icono" (aria-hidden, data-tono=
+//     espera|aviso|error, texto «…», «!» o «✕»), "estado-espera-titulo" y "estado-espera-texto", más la cuenta
+//     regresiva (qr-cuenta-regresiva) y botones ≥ 44 px.
 // Lo que es de tanda posterior va con test.fixme.
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
@@ -282,4 +288,143 @@ test('cobro: la ✕ cierra el cobro y vuelve a la caja', async ({ page }) => {
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
   await expect(page.getByTestId('ticket-total')).toHaveText(total)
   await limpiarTicketSiExiste(page)
+})
+
+// ---- Tanda 3: transferencia, QR, tarjeta y sus esperas ----
+
+async function cuentaManualTodos(page: Page): Promise<number> {
+  const cuit = '20123456786'
+  const cu = await page.request.get('/api/cuits?incluir_bajas=1')
+  const { cuits } = (await cu.json()) as { cuits: Array<{ cuit: string; activo: boolean }> }
+  const c = cuits.find((x) => x.cuit === cuit)
+  if (!c) {
+    const r = await page.request.post('/api/cuits', { headers: { Origin: ORIGEN }, data: { cuit, razon_social: 'Almacén Don José', pin: PIN_E2E } })
+    expect(r.status(), await r.text()).toBe(201)
+  } else if (!c.activo) {
+    const r = await page.request.post(`/api/cuits/${cuit}/reactivar`, { headers: { Origin: ORIGEN }, data: { pin: PIN_E2E } })
+    expect(r.status(), await r.text()).toBe(200)
+  }
+  const r = await page.request.post('/api/cuentas-cobro', {
+    headers: { Origin: ORIGEN },
+    data: {
+      cuit, tipo: 'MANUAL', nombre: `Cuenta paneles ${Date.now()}`, alias: 'paneles.cobro', cvu: null, terminal_id: null,
+      admite_transferencia: true, admite_qr: true, admite_tarjeta: true, pin: PIN_E2E,
+    },
+  })
+  expect(r.status(), await r.text()).toBe(201)
+  return ((await r.json()) as { cuenta: { id: number } }).cuenta.id
+}
+
+// ADR 0028: en los paneles de transferencia, QR y tarjeta, el select de cuenta mide ≥ 52 px y todo control ≥ 44 px.
+for (const vista of VISTAS) {
+  test(`cobro: los paneles de transferencia, QR y tarjeta tienen controles táctiles a ${vista.width}x${vista.height} (tanda 3)`, async ({ page }) => {
+    await contarTonosError(page)
+    await abrirEmparejada(page)
+    const cuentaId = await cuentaManualTodos(page)
+    try {
+      const d = await abrirCobro(page, vista, true)
+      for (const medio of ['transferencia', 'qr', 'tarjeta'] as const) {
+        await d.getByTestId(`medio-${medio}`).click()
+        const panel = d.getByTestId(`cobro-${medio}`)
+        await expect(panel).toBeVisible()
+        const cuenta = panel.getByLabel('Cuenta de cobro')
+        expect((await caja(cuenta)).height, `select de cuenta de ${medio}`).toBeGreaterThanOrEqual(52)
+        const controles = panel.locator('input:visible, select:visible, button:visible')
+        const n = await controles.count()
+        for (let i = 0; i < n; i++) {
+          const c = await caja(controles.nth(i))
+          const id = (await controles.nth(i).getAttribute('id')) ?? (await controles.nth(i).textContent()) ?? ''
+          expect(c.height, `control «${id.trim()}» de ${medio}`).toBeGreaterThanOrEqual(44)
+        }
+        if (medio === 'tarjeta') {
+          for (const campo of ['Marca', 'Cuotas', 'Recargo (%)', 'Lote', 'Cupón']) {
+            await expect(panel.getByLabel(campo)).toBeVisible()
+          }
+          await expect(panel.getByTestId('cobro-tarjeta-recargo')).toBeVisible()
+          await expect(panel.getByTestId('cobro-tarjeta-total')).toBeVisible()
+        }
+        // El pie sigue entero en pantalla.
+        const b = await caja(d.getByTestId(TESTID_CONFIRMAR_COBRO))
+        expect(b.y + b.height).toBeLessThanOrEqual(vista.height)
+      }
+      await page.keyboard.press('Escape')
+      await expect(d).toHaveCount(0)
+    } finally {
+      await limpiarTicketSiExiste(page)
+      await bajaCuenta(page, cuentaId)
+    }
+  })
+}
+
+// RF-08, RF-77, ADR 0028: la espera del QR dice su estado con ícono + título + texto (no solo color),
+// con la cuenta regresiva a la vista y botones táctiles; al vencer, el ícono pasa a aviso «!».
+test('espera QR: ícono de estado, título, texto, cuenta regresiva y botones de al menos 44 px; vencido = aviso (tanda 3)', async ({ page }) => {
+  test.setTimeout(120_000)
+  const CUIT = '20123456786'
+  const con = (data: object) => ({ headers: { Origin: ORIGEN }, data })
+  const flags = async (valores: Record<string, unknown>) => {
+    const r = await page.request.get('/api/configuracion')
+    const { flags: f } = (await r.json()) as { flags: { huella: string; valores: object } }
+    const g = await page.request.put('/api/configuracion/flags', con({ huella: f.huella, valores: { ...f.valores, ...valores }, pin: PIN_E2E }))
+    expect(g.status(), await g.text()).toBe(200)
+  }
+  await contarTonosError(page)
+  await abrirEmparejada(page)
+  await asegurarTurnoAbierto(page)
+  await limpiarTicketSiExiste(page)
+  await flags({ mp_integracion_enabled: true, mp_qr_vencimiento: 'PT30S' })
+  const lista = await page.request.get('/api/cuits?incluir_bajas=1')
+  const { cuits } = (await lista.json()) as { cuits: Array<{ cuit: string }> }
+  if (!cuits.some((c) => c.cuit === CUIT)) await page.request.post('/api/cuits', con({ cuit: CUIT, razon_social: 'Almacén Don José', pin: PIN_E2E }))
+  const r = await page.request.post('/api/cuentas-cobro', con({
+    cuit: CUIT, tipo: 'MANUAL', nombre: `QR diseño ${Date.now()}`, alias: null, cvu: null, terminal_id: null,
+    admite_transferencia: false, admite_qr: true, admite_tarjeta: false, pin: PIN_E2E,
+  }))
+  expect(r.status(), await r.text()).toBe(201)
+  const id = ((await r.json()) as { cuenta: { id: number } }).cuenta.id
+  expect((await page.request.post(`/api/cuentas-cobro/${id}/mp`, con({ token: 'TEST-qr-vence-diseno', pin: PIN_E2E }))).status()).toBe(200)
+  expect((await page.request.put(`/api/cuentas-cobro/${id}/mp/caja`, con({ sucursal_id: 'S2', external_pos_id: 'CAJA2', pin: PIN_E2E }))).status()).toBe(200)
+  try {
+    await page.setViewportSize(VISTAS[0])
+    await asegurarCocaCola(page)
+    await page.reload()
+    await expect(page.getByTestId('resumen-turno')).toBeVisible()
+    await escanearConLector(page, EAN_COCA)
+    await expect(page.getByTestId('ticket-item')).toHaveCount(1)
+    await page.waitForTimeout(150)
+    await page.keyboard.press(' ')
+    const d = dialogo(page)
+    await d.getByTestId('medio-qr').click()
+    await d.getByTestId('cobro-qr').getByLabel('Cuenta de cobro').selectOption(String(id))
+    await d.getByTestId(TESTID_CONFIRMAR_COBRO).click()
+    const espera = page.getByTestId('esperando-qr')
+    await expect(espera).toBeVisible()
+    const icono = espera.getByTestId('estado-espera-icono')
+    await expect(icono).toHaveText('…')
+    await expect(icono).toHaveAttribute('aria-hidden', 'true')
+    await expect(icono).toHaveAttribute('data-tono', 'espera')
+    await expect(espera.getByTestId('estado-espera-titulo')).toHaveText('Esperando el pago')
+    await expect(espera.getByTestId('estado-espera-texto')).toContainText('escanee el QR')
+    await expect(espera.getByTestId('qr-cuenta-regresiva')).toHaveText(/^\d:\d\d$/)
+    for (const nombre of ['Cancelar cobro (Esc)', 'Verificar ahora']) {
+      const b = espera.getByRole('button', { name: nombre })
+      expect((await caja(b)).height, nombre).toBeGreaterThanOrEqual(44)
+    }
+    const dlg = await caja(espera)
+    expect(dlg.y + dlg.height).toBeLessThanOrEqual(768)
+    // Al vencer: aviso con «!», título y los botones de salida.
+    await expect(espera.getByRole('button', { name: 'Generar otro QR' })).toBeVisible({ timeout: 50_000 })
+    await expect(icono).toHaveText('!')
+    await expect(icono).toHaveAttribute('data-tono', 'aviso')
+    await expect(espera.getByTestId('estado-espera-titulo')).toHaveText('El QR venció')
+    expect((await caja(espera.getByRole('button', { name: 'Volver (Esc)' }))).height).toBeGreaterThanOrEqual(44)
+    await page.keyboard.press('Escape')
+    await expect(espera).toHaveCount(0)
+  } finally {
+    await page.request.post('/api/caja/ticket/cobro-qr/cancelar', con({}))
+    await limpiarTicketSiExiste(page)
+    await page.request.post(`/api/cuentas-cobro/${id}/mp/quitar`, con({ pin: PIN_E2E }))
+    await page.request.post(`/api/cuentas-cobro/${id}/baja`, con({ pin: PIN_E2E }))
+    await flags({ mp_integracion_enabled: false, mp_qr_vencimiento: 'PT10M' })
+  }
 })

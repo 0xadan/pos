@@ -4,6 +4,9 @@
   import { onMount } from 'svelte'
   import { botonesDe, formatoCuenta, mensajeEspera, segundosRestantes, type BotonQR, type CobroQR } from '../lib/cobroQR'
   import { formatearPantalla } from '../lib/dinero'
+  import { estadoVisualEspera } from '../lib/estadoVisualEspera'
+  import EstadoEspera from './cobro/EstadoEspera.svelte'
+  import MarcoCobro from './cobro/MarcoCobro.svelte'
 
   let {
     cobro,
@@ -26,9 +29,7 @@
 
   const botones = $derived(botonesDe(cobro))
   const final = $derived(botones.includes('volver'))
-  const titulo = $derived(
-    cobro.estado === 'Vencido' ? 'El QR venció' : cobro.estado === 'Rechazado' ? 'Cobro rechazado' : 'Esperando el pago',
-  )
+  const visual = $derived(estadoVisualEspera(cobro, ahora))
 
   const mensaje = $derived(mensajeEspera(cobro, ahora))
 
@@ -39,46 +40,34 @@
   })
 </script>
 
-<div class="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/50 p-4" role="presentation">
-  <div
-    bind:this={dialogo}
-    class="w-full max-w-lg rounded-xl bg-white p-6 text-center shadow-xl outline-none"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="titulo-espera-qr"
-    tabindex="-1"
-    data-testid="esperando-qr"
-  >
-    <h2 id="titulo-espera-qr" class="text-2xl font-bold text-slate-900">{titulo}</h2>
-    <p class="mt-3 text-5xl font-extrabold text-slate-900" data-testid="qr-monto">{formatearPantalla(cobro.montoCentavos)}</p>
-    {#if restoCentavos > 0}
-      <p class="mt-1 text-base font-medium text-slate-600" data-testid="espera-resto">Después falta cobrar {formatearPantalla(restoCentavos)}</p>
-    {/if}
-    {#if !final}
-      <p class="mt-2 text-lg text-slate-600">Que el cliente escanee el QR de la caja.</p>
-      <p class="mt-2 text-3xl font-bold text-emerald-800" data-testid="qr-cuenta-regresiva">
-        {formatoCuenta(segundosRestantes(cobro.venceEn, ahora))}
-      </p>
-    {/if}
-    <p class="mt-2 min-h-6 font-medium text-amber-800" role="status" data-testid="qr-mensaje">
+<MarcoCobro
+  titulo="Cobro con QR"
+  idTitulo="titulo-espera-qr"
+  tamano="max-w-[40em]"
+  testid="esperando-qr"
+  bind:dialogo
+  cerrarDeshabilitado={enviando}
+  onCerrar={() => onAccion(final ? 'volver' : 'cancelar')}
+>
+    <EstadoEspera
+      {visual}
+      monto={formatearPantalla(cobro.montoCentavos)}
+      idMonto="qr-monto"
+      resto={restoCentavos > 0 ? formatearPantalla(restoCentavos) : ''}
+      texto={final ? '' : 'Que el cliente escanee el QR de la caja.'}
       {mensaje}
-    </p>
-    {#if error && error !== mensaje}
-      <p class="mt-2 rounded-lg bg-red-50 px-4 py-2 font-medium text-red-700" role="alert">{error}</p>
-    {/if}
-    <div class="mt-5 flex flex-wrap justify-center gap-3">
-      {#each botones as b (b)}
-        <button
-          type="button"
-          tabindex="-1"
-          class="rounded-lg border border-slate-300 px-4 py-3 text-lg font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-60"
-          disabled={enviando}
-          onmousedown={(ev) => ev.preventDefault()}
-          onclick={() => onAccion(b)}
-        >
-          {TEXTOS[b]}
-        </button>
-      {/each}
-    </div>
-  </div>
-</div>
+      idMensaje="qr-mensaje"
+      {error}
+      botones={botones.map((b) => ({ id: b, texto: TEXTOS[b] }))}
+      {enviando}
+      onBoton={(id) => onAccion(id as BotonQR)}
+    >
+      {#snippet detalle()}
+        {#if !final}
+          <p class="text-[1.75em] font-bold tabular-nums text-exito-texto" data-testid="qr-cuenta-regresiva">
+            {formatoCuenta(segundosRestantes(cobro.venceEn, ahora))}
+          </p>
+        {/if}
+      {/snippet}
+    </EstadoEspera>
+</MarcoCobro>
