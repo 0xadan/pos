@@ -37,6 +37,7 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
   let consultarVentasAbierto = $state(false)
   let modalSenaEnvase = $state<ModoModalSenaEnvase | null>(null)
   let etiquetasAbierto = $state(false)
+  let cobrosRecibidosAbierto = $state(false)
   // Operaciones en vuelo de los modales (bloquean teclas y cierres).
   let operandoCobroCC = $state(false)
   let operandoCaja = $state(false)
@@ -48,7 +49,7 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
   let marcaAviso = 0
   let ultimaVentaAviso = $state<AvisoVentaCobrada | null>(null)
 
-  // Una sola tabla de modales (lib/modalesCaja): las 20 banderas de la pantalla.
+  // Una sola tabla de modales (lib/modalesCaja): las 21 banderas de la pantalla.
   const estado: EstadoModalesCaja = $derived({
     fondo: fondoAbierto,
     ...deps.externas(),
@@ -64,6 +65,7 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     senaEnvase: modalSenaEnvase !== null,
     informe: informeAbierto,
     etiquetas: etiquetasAbierto,
+    cobrosRecibidos: cobrosRecibidosAbierto,
   })
   const abierto = $derived(hayModalAbierto(estado))
   const tipo = $derived(tipoModalCaja(estado))
@@ -139,6 +141,18 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     deps.enfocarCampo()
   }
 
+  // T-DIS-02: ventana de cobros recibidos sin venta (botón de la caja). Abre solo sin otro modal.
+  function abrirCobrosRecibidos(): void {
+    if (abierto) return
+    avisoCaja = null
+    cobrosRecibidosAbierto = true
+  }
+
+  function cerrarCobrosRecibidos(): void {
+    cobrosRecibidosAbierto = false
+    deps.enfocarCampo()
+  }
+
   return {
     get estado() { return estado },
     get abierto() { return abierto },
@@ -165,6 +179,7 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     get modalSenaEnvase() { return modalSenaEnvase },
     set modalSenaEnvase(v: ModoModalSenaEnvase | null) { modalSenaEnvase = v },
     get etiquetasAbierto() { return etiquetasAbierto },
+    get cobrosRecibidosAbierto() { return cobrosRecibidosAbierto },
     get operandoCobroCC() { return operandoCobroCC },
     set operandoCobroCC(v: boolean) { operandoCobroCC = v },
     get operandoCaja() { return operandoCaja },
@@ -190,6 +205,8 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     cerrarModalInforme,
     abrirModalEtiquetas,
     cerrarModalEtiquetas,
+    abrirCobrosRecibidos,
+    cerrarCobrosRecibidos,
   }
 }
 

@@ -305,3 +305,12 @@ export function etiquetaTipoCobro(tipo: TipoCobroRecibido): string {
       return 'Otro ingreso'
   }
 }
+
+/** Cobros que piden una decisión (Recibido o A revisar) de las cuentas con `ver_cobros`: el contador del botón de la caja. */
+export function contarCobrosPendientes(
+  cobros: ReadonlyArray<CobroRecibido>,
+  cuentas: ReadonlyArray<EstadoCuentaCobros>,
+): number {
+  const monitoreadas = new Set(cuentas.filter((c) => c.verCobros).map((c) => c.cuentaCobroId))
+  return cobros.filter((c) => monitoreadas.has(c.cuentaCobroId) && (c.estado === 'Recibido' || c.estado === 'ARevisar')).length
+}

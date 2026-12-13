@@ -27,6 +27,7 @@ export const BANDERAS_MODAL = [
   'senaEnvase',
   'informe',
   'etiquetas',
+  'cobrosRecibidos',
 ] as const
 
 export type BanderaModal = (typeof BANDERAS_MODAL)[number]
@@ -67,6 +68,8 @@ const TABLA: readonly FilaModal[] = [
   { bandera: 'generico', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: null, tipo: 'ignorar' },
   { bandera: 'pesable', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: null, tipo: null },
   { bandera: 'rapido', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: null, tipo: null },
+  // T-DIS-02: ventana de cobros recibidos. Va al final de Esc (no cambia las prioridades de las demás); Enter no actúa.
+  { bandera: 'cobrosRecibidos', sinConsultor: true, cancelar: true, confirmar: false, bloqueo: 'modal', tipo: 'ignorar' },
   { bandera: 'reabriendo', sinConsultor: false, cancelar: false, confirmar: false, bloqueo: null, tipo: null },
 ]
 

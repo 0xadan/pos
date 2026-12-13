@@ -11,6 +11,7 @@ import {
   MS_HUMANO,
   ORIGEN,
   abrirEmparejada,
+  abrirMas,
   asegurarProducto,
   asegurarTurnoAbierto,
   contarTonosError,
@@ -76,7 +77,7 @@ test('informe: CP-42 HU-19 cuatro vistas, CSV igual a la pantalla y seña fuera 
   // Venta: Arroz $2.300 + seña $1.500 en efectivo.
   await escanearConLector(page, EAN)
   await expect(page.getByTestId('ticket-total')).toHaveText('$2.300')
-  await page.getByTestId('btn-rapido-sena').click()
+  await abrirMas(page, 'sena')
   const sena = page.getByRole('dialog', { name: 'Agregar seña' })
   await sena.getByLabel('Monto').fill('1500')
   await sena.getByLabel('Descripción').fill('Seña T22')

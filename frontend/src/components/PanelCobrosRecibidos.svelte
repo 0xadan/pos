@@ -11,6 +11,7 @@
     type CobroRecibido,
     type EstadoCuentaCobros,
   } from '../lib/cobrosRecibidos'
+  import type { AccionesCobro } from '../lib/cobrosFacturacion'
   import { formatearPantalla } from '../lib/dinero'
 
   let {
@@ -20,6 +21,12 @@
     cargando = false,
     actualizando = false,
     error = null,
+    limite = 10,
+    accionesDe,
+    ocupado = false,
+    errorAccion = '',
+    onFacturar,
+    onNoEsVenta,
     onActualizar,
     onDespuesDeAccion,
   }: {
@@ -29,6 +36,14 @@
     cargando?: boolean
     actualizando?: boolean
     error?: string | null
+    /** Cuántos cobros se listan (la ventana de la caja muestra más que el panel de sin turno). */
+    limite?: number
+    /** Con esto la lista muestra «Facturar» y «No es venta» por cobro (ventana de la caja, T-DIS-02). */
+    accionesDe?: (c: CobroRecibido) => AccionesCobro
+    ocupado?: boolean
+    errorAccion?: string
+    onFacturar?: (id: number) => void
+    onNoEsVenta?: (id: number) => void
     onActualizar?: () => void
     onDespuesDeAccion?: () => void
   } = $props()
@@ -57,7 +72,7 @@
     return cuentasMonitoreadas.some((c) => c.cuentaCobroId === id) ? id : null
   })
   const cobrosDeMonitoreadas = $derived(cobros.filter((c) => cuentasMonitoreadasIds.includes(c.cuentaCobroId)))
-  const visibles = $derived(filtrarCobrosPanel(cobrosDeMonitoreadas, cuentaFiltroId, 10))
+  const visibles = $derived(filtrarCobrosPanel(cobrosDeMonitoreadas, cuentaFiltroId, limite))
   const sinConexion = $derived(hayCuentaSinConexion(cuentasMonitoreadas, cuentaFiltroId))
   const tokenRechazado = $derived(
     cuentasMonitoreadas.some(
@@ -156,6 +171,10 @@
     <p class="mt-2.5 rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700" role="alert">{error}</p>
   {/if}
 
+  {#if errorAccion}
+    <p class="mt-2.5 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700" role="alert" data-testid="error-accion-cobro">{errorAccion}</p>
+  {/if}
+
   {#if cargando && visibles.length === 0}
     <p class="py-5 text-center text-sm text-slate-500">Cargando cobros…</p>
   {:else if visibles.length === 0}
@@ -197,6 +216,38 @@
             <p class="mt-1 text-xs font-semibold text-slate-700" data-testid="cobro-vinculo">
               {etiquetaVinculoCobro(c, c.ventaNumeroTicket)}
             </p>
+          {/if}
+          {#if accionesDe}
+            {@const a = accionesDe(c)}
+            {#if a.facturar || a.noEsVenta}
+              <div class="mt-2 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  class="min-h-11 rounded-lg border border-slate-400 bg-white px-4 py-2 text-base font-semibold text-slate-900 hover:bg-slate-50 disabled:opacity-50"
+                  tabindex="-1"
+                  data-testid="boton-facturar-cobro"
+                  disabled={ocupado || !a.facturar}
+                  onmousedown={evitarFoco}
+                  onclick={() => onFacturar?.(c.id)}
+                >
+                  Facturar
+                </button>
+                <button
+                  type="button"
+                  class="min-h-11 rounded-lg border border-slate-400 bg-white px-4 py-2 text-base font-semibold text-slate-900 hover:bg-slate-50 disabled:opacity-50"
+                  tabindex="-1"
+                  data-testid="boton-no-es-venta"
+                  disabled={ocupado || !a.noEsVenta}
+                  onmousedown={evitarFoco}
+                  onclick={() => onNoEsVenta?.(c.id)}
+                >
+                  No es venta
+                </button>
+              </div>
+            {/if}
+            {#if a.aviso}
+              <p class="mt-1 text-xs text-slate-600" data-testid="cobro-aviso">{a.aviso}</p>
+            {/if}
           {/if}
         </li>
       {/each}

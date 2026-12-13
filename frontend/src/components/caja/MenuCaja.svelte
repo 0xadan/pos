@@ -16,6 +16,7 @@
 </script>
 
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   // Menú desplegable de la cabecera de la caja (T-DIS-02, tanda 1). No toma el foco: el lector sigue
   // escribiendo en Código (RN-15). Cierra con Esc o tocando afuera. Solo presentación.
   let {
@@ -24,6 +25,9 @@
     grupos,
     abierto,
     icono = 'lineas',
+    variante = 'cabecera',
+    rolItem,
+    disparador,
     onAlternar,
     onCerrar,
   }: {
@@ -32,6 +36,12 @@
     grupos: GrupoMenuCaja[]
     abierto: boolean
     icono?: 'lineas' | 'cuadros'
+    /** `barra`: panel chico que sube desde la barra de acciones del ticket (menú «Más»). */
+    variante?: 'cabecera' | 'barra'
+    /** Rol de cada opción (el menú «Más» usa `menuitem`). */
+    rolItem?: 'menuitem'
+    /** Botón propio en lugar del de la cabecera; tiene que llevar `tabindex=-1` y no robar el foco. */
+    disparador?: Snippet<[{ abierto: boolean; alternar: () => void; sinFoco: (ev: Event) => void }]>
     onAlternar: () => void
     /** `devolverFoco`: cerró por Esc o por tocar afuera (hay que devolver el foco a Código). */
     onCerrar: (devolverFoco: boolean) => void
@@ -75,7 +85,10 @@
 {#if abierto}
   <div class="fixed inset-0 z-20 bg-[rgba(27,29,31,0.35)]" aria-hidden="true"></div>
 {/if}
-<div class="relative" bind:this={raiz}>
+<div class={variante === 'barra' ? 'relative min-w-0 flex-1' : 'relative'} bind:this={raiz}>
+  {#if disparador}
+    {@render disparador({ abierto, alternar: onAlternar, sinFoco })}
+  {:else}
   <button
     type="button"
     tabindex="-1"
@@ -94,15 +107,22 @@
     {/if}
     {etiqueta}
   </button>
+  {/if}
   {#if abierto}
     <div
       data-testid={testid}
-      class="fixed top-[3.75em] right-[0.75em] z-30 flex max-h-[85vh] w-[48em] max-w-[calc(100vw-1.5em)] flex-col gap-[1em] overflow-y-auto rounded-[16px] bg-superficie p-[1.25em] shadow-[0_1px_2px_rgba(27,29,31,0.12),0_12px_32px_rgba(27,29,31,0.25)]"
+      role={rolItem === 'menuitem' ? 'menu' : undefined}
+      aria-label={rolItem === 'menuitem' ? etiqueta : undefined}
+      class="{variante === 'barra'
+        ? 'absolute right-0 bottom-[calc(100%+0.5em)] z-30 flex max-h-[70vh] w-[28em] max-w-[calc(100vw-1.5em)]'
+        : 'fixed top-[3.75em] right-[0.75em] z-30 flex max-h-[85vh] w-[48em] max-w-[calc(100vw-1.5em)]'} flex-col gap-[1em] overflow-y-auto rounded-[16px] bg-superficie p-[1.25em] shadow-[0_1px_2px_rgba(27,29,31,0.12),0_12px_32px_rgba(27,29,31,0.25)]"
     >
       {#each grupos as grupo (grupo.titulo)}
         <div>
-          <p class="mb-[0.5em] text-[0.8125em] font-bold uppercase tracking-[0.05em] text-tinta-2">{grupo.titulo}</p>
-          <div class="grid grid-cols-4 gap-[0.5em]">
+          {#if grupo.titulo}
+            <p class="mb-[0.5em] text-[0.8125em] font-bold uppercase tracking-[0.05em] text-tinta-2">{grupo.titulo}</p>
+          {/if}
+          <div class="grid {variante === 'barra' ? 'grid-cols-2' : 'grid-cols-4'} gap-[0.5em]">
             {#each grupo.items as item (item.id)}
               {#if item.href}
                 <a
@@ -120,6 +140,7 @@
                   type="button"
                   tabindex="-1"
                   data-testid="menu-item-{item.id}"
+                  role={rolItem}
                   class={claseItem}
                   aria-disabled={item.deshabilitado ? 'true' : undefined}
                   disabled={item.deshabilitado}

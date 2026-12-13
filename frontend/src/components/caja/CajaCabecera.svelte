@@ -14,13 +14,10 @@
     nombre,
     modo,
     turno,
-    cantidadEspera,
-    teclaEspera,
     conexion,
     teclasFijas,
     gruposCaja,
     gruposGestion,
-    onAbrirEspera,
     onAlternarTeclas,
     onMenuCerrado,
   }: {
@@ -28,15 +25,11 @@
     modo: ComponentProps<typeof IndicadorModo>['modo']
     /** Turno abierto, o null (sin turno, cargando o con error): no hay resumen. */
     turno: Turno | null
-    /** 0 oculta el botón (sin turno abierto o sin tickets en espera). */
-    cantidadEspera: number
-    teclaEspera: string
     conexion: ComponentProps<typeof IndicadorConexion>['estado']
     /** Teclas fijadas con el botón (aria-pressed). */
     teclasFijas: boolean
     gruposCaja: GrupoMenuCaja[]
     gruposGestion: GrupoMenuCaja[]
-    onAbrirEspera: () => void
     onAlternarTeclas: () => void
     /** Se cerró un menú por Esc o por tocar afuera: devolver el foco a Código. */
     onMenuCerrado: () => void
@@ -66,18 +59,6 @@
   <div class="flex items-center gap-[0.4em]">
     <IndicadorConexion estado={conexion} />
     <IndicadorFacturacion />
-    {#if cantidadEspera > 0}
-      <button
-        type="button"
-        class="flex h-[2.75em] items-center gap-[0.45em] rounded-[8px] border border-aviso-borde bg-aviso-fondo px-[0.8em] text-[0.875em] font-semibold text-aviso-texto hover:brightness-95"
-        tabindex="-1"
-        data-testid="indicador-espera"
-        onmousedown={sinFoco}
-        onclick={onAbrirEspera}
-      >
-        En espera: {cantidadEspera} ({teclaEspera})
-      </button>
-    {/if}
     <button
       type="button"
       tabindex="-1"

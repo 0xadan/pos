@@ -220,6 +220,17 @@
       "alLeer": 4,
       "cancelar": 1,
       "confirmar": 1
+    },
+    {
+      "bandera": "cobrosRecibidos",
+      "abre": "botón «Cobros recibidos» (T-DIS-02)",
+      "dialogo": "titulo-ventana-cobros",
+      "modalAbierto": true,
+      "sinConsultor": true,
+      "tipoModal": "ignorar",
+      "alLeer": 2,
+      "cancelar": 20,
+      "confirmar": null
     }
   ]
 }

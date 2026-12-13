@@ -23,6 +23,7 @@ import {
   etiquetaEstadoCobro,
   etiquetaTipoCobro,
   etiquetaVinculoCobro,
+  contarCobrosPendientes,
   evaluarAvisoCobrosNuevos,
   filtrarCobrosPanel,
   fusionarCobrosRecibidos,
@@ -446,5 +447,20 @@ describe('cobroRecibidoDeJSON: venta del vínculo (T-PC2-07)', () => {
   it('sin vínculo o sin el campo queda en null', () => {
     expect(cobroRecibidoDeJSON({ ...base, pago_id: null, venta_numero_ticket: null })).toMatchObject({ pagoId: null, ventaNumeroTicket: null })
     expect(cobroRecibidoDeJSON(base).ventaNumeroTicket).toBeNull()
+  })
+})
+
+describe('contarCobrosPendientes (T-DIS-02, botón de la caja)', () => {
+  it('cuenta Recibido y A revisar de las cuentas con ver_cobros', () => {
+    const cuentas = [cuentaEstado({ cuentaCobroId: 10, verCobros: true }), cuentaEstado({ cuentaCobroId: 11, verCobros: false })]
+    const cobros = [
+      cobro({ id: 1, cuentaCobroId: 10, estado: 'Recibido' }),
+      cobro({ id: 2, cuentaCobroId: 10, estado: 'ARevisar' }),
+      cobro({ id: 3, cuentaCobroId: 10, estado: 'AFacturar' }),
+      cobro({ id: 4, cuentaCobroId: 10, estado: 'NoEsVenta' }),
+      cobro({ id: 5, cuentaCobroId: 11, estado: 'Recibido' }),
+    ]
+    expect(contarCobrosPendientes(cobros, cuentas)).toBe(2)
+    expect(contarCobrosPendientes([], cuentas)).toBe(0)
   })
 })

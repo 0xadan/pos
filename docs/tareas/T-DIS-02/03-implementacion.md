@@ -81,3 +81,55 @@ Dejado, y por qué:
 - Las capturas de los menús abiertos no se generan en `capturas-diseno`, así que esos estilos se tomaron del lienzo y se probaron solo con las specs.
 
 Verificación: vitest 3033 en verde, eslint y svelte-check sin errores; `make test-e2e` de caja-diseno, caja-modos, caracterizacion-atajos y caracterizacion-modales: 91 en verde.
+
+## Tanda 2 — pruebas escritas (en rojo, sin tocar src)
+
+| Prueba (`frontend/e2e/caja-diseno-ticket.spec.ts`, 11 casos) | Cubre | Motivo del rojo |
+| :--- | :--- | :--- |
+| Total = botón Cobrar (click, Espacio), «Falta cobrar» tras pago parcial | RF-06, RN-15 | `ticket-total` no está dentro de `boton-cobrar` |
+| último destacado, fila seleccionada, quitar por fila, cabecera «N artículos · kg» | RF-60, RF-63 | sigue `item-destacado`; faltan `data-ultimo`, `quitar-item`, `ticket-cabecera` |
+| pesables a >= 30 px (nombre y gramos) | decisión 2 | faltan `item-nombre` / `item-cantidad` |
+| barra Cliente / Factura / En espera / Más, sin atajos, >= 56 px | decisión 3, ADR 0028 | no hay `barra-acciones` |
+| menú «Más» (6 ítems, foco en Código); Seña y Cancelar ticket desde «Más» | decisión 3 | no hay `menu-mas` |
+| cobros recibidos: botón con contador y ventana con Facturar / No es venta | decisión 5, RF-80, RN-23 | sigue `panel-cobros-recibidos` en la caja |
+| búsqueda flotante bajo el campo, sin mover Total ni ticket | RF-01, RF-27 | `position: static` |
+| 30 ítems a 1366x768 y 1920x1080: Total y Cobrar en el viewport | criterio 2 | el Total queda en y=3354 / 3367 |
+| `3*` muestra `3×` a la izquierda dentro del campo | RF-60 | el chip está fuera del campo (x=32 vs mitad del campo) |
+| limpieza: baja del PLU 392 | — | no falla |
+
+Contrato (testids y nombres) en la cabecera del archivo. Supuestos a confirmar en la implementación: «artículos» = filas del ticket (2 Coca + 0,250 kg de queso = «2 artículos · 0,250 kg», `contador-unidades` = 3); el pago parcial del primer caso se hace por API con efectivo parcial y no llegó a ejecutarse (falla antes): si el backend lo rechaza, cambiarlo por un parcial QR como en `cobro-mixto-digital.spec.ts`. Usa un pesable propio (PLU 392) para no tocar el PLU 101. eslint limpio.
+
+### Specs existentes que cambian de selector con la tanda 2 (sin editar todavía)
+
+| Selector actual | Specs | Qué hay que tocar |
+| :--- | :--- | :--- |
+| `item-destacado` (franja oscura) | caja-ticket, caja-pesables, caja-espera | pasa a la fila `data-ultimo="true"` (texto «0,250 kg · $12.000/kg» ya no está junto: leer la fila) |
+| `ticket-lista`, `pie-caja` | caja-ticket, caja-modos (`pie-caja` con «H Ayuda») | conservar los testids en los contenedores nuevos (lista y pie) |
+| `contador-unidades` | caja-ticket, caja-pesables | se conserva en el DOM; si queda oculto, leerlo con `toHaveText` sin visibilidad |
+| `ticket-total`, `ticket-restante`, `boton-cobrar` | todas las de cobro (ya conservados) | `boton-cobrar` pasa a contener el total y el nombre accesible deja de ser «Cobrar (Espacio)»: revisar `getByRole('button', { name: /Cobrar/ })` en ajustes-devoluciones, caja-balanza, caja-cierre, caja-cobro, caja-impresora, caja-modos y caracterizacion-atajos/cobro-errores/dedupe-qr (pasar a `getByTestId('boton-cobrar')`) |
+| `btn-rapido-sena`, `btn-rapido-envase`, `btn-devolver-sena-envase` | ajustes-devoluciones, caracterizacion-modales, informe-ventas | abrir «Más» y elegir el ítem (helper `abrirMas(page, nombre)` en `ayudas.ts`) |
+| `boton-asignar-cliente`, `boton-cobro-cc`, `boton-consultar-ventas`, nombres «Asignar cliente (W)», «Consultar ventas (Alt+T)» | caja-clientes, caja-cobro, caja-modos, facturacion, ajustes-devoluciones, caracterizacion-devolucion-errores | botón «Cliente» de la barra; Cobro de cuenta y Consultar ventas ya están en «Caja y cierres» (tanda 1): usar ese menú o el atajo |
+| `boton-factura` | caracterizacion-atajos, caracterizacion-cobro-errores, cobros-recibidos-facturacion, facturacion | se conserva el testid en el botón «Factura»; revisar los textos de estado |
+| `indicador-espera` (`En espera: 1 (Q)`) | caja-espera, caja-cierre, caja-clientes | sin atajo visible: texto con el contador solo |
+| `panel-cobros-recibidos`, `cobro-recibido-item` | cobros-recibidos | primero abrir `boton-cobros-recibidos`; los items viven en la ventana (dialog «Cobros recibidos») |
+| `panel-busqueda` / `resultado-busqueda` | caja-busqueda | testids se conservan; solo cambia la posición (flotante) |
+| `multiplicador-activo` | caja-espera, caja-cierre | se conserva; verificar el texto `N×` |
+
+## Tanda 2 — implementación
+
+Hecho en `frontend/src`: `components/caja/CajaTicket.svelte` (tarjeta del ticket; lista de 3 columnas en un contenedor `flex-col-reverse` con una sola `ul` adentro, así el DOM sigue en orden de carga y las specs con `nth`/`first` no cambian; fila del último en `bg-destacado` con insignia «Último» y sin franja oscura; fila seleccionada con barra azul; botón quitar por fila; pesables en `text-3xl`; cabecera «N artículos · kg» con `lib/ticketResumen.ts`; Total = botón `boton-cobrar` con `ticket-total`, `ticket-restante` y «Falta cobrar»), `CajaAccionesTicket.svelte` (barra Cliente / Factura / En espera / Más; «Más» reusa `MenuCaja` con las variantes nuevas `variante="barra"`, `rolItem="menuitem"` y el snippet `disparador`), `VentanaCobrosRecibidos.svelte` (nueva), `PanelCobrosRecibidos.svelte` (acciones opcionales), `PanelBusqueda.svelte` (flotante), `PanelGenericos.svelte` (tokens, 2/3 columnas, scroll propio), `CajaCabecera.svelte` (sin el botón «En espera»: pasa a la barra) y `views/CajaPC.svelte` (columna de alto fijo con solo la lista con scroll, multiplicador dentro del campo, botón de cobros recibidos, ventana). `lib/modalesCaja.ts` y `stores/modalesCaja.svelte.ts`: bandera nueva `cobrosRecibidos`.
+
+Desvíos y decisiones (para revisar):
+1. **Fila nueva en la tabla de modales** (`cobrosRecibidos`, la 21): va al final de Esc (no mueve la prioridad de ninguna otra), `tipo: ignorar`, bloqueo de lectura `modal` (el lector suena error), Enter no actúa. Se actualizaron los oráculos de T-DIS-01 (`testdata/modalesCaja.referencia.ts`, `lecturaCaja.referencia.ts`, `modalesCaja.json` con la fila nueva y los nombres «2^21»): el barrido de 2^21 combinaciones sigue en verde. Los menús «Más», «Caja y cierres» y «Gestión» no son modales de la tabla (como en la tanda 1: se cierran con Esc por su propio oyente en captura).
+2. **«Quitar» por fila quita la fila entera**: el backend solo tiene Supr (una unidad), así que la X repite Supr hasta que la fila desaparece (tope 200). Una fila x2 son 2 llamadas. El spec nuevo lo exige («la Coca sale»). Si se prefiere una sola llamada hace falta un endpoint nuevo (backend, fuera de esta tarea).
+3. **«N artículos»** siempre en plural, también con 1 («1 artículos»): lo pide el spec nuevo. Mejorarlo a «1 artículo» es un cambio de una línea en `lib/ticketResumen.ts` y del spec.
+4. **Botón «En espera»**: con ítems hace lo de F3 (deja el ticket en espera); con el ticket vacío y tickets en espera abre la lista (Q). El contador (`indicador-espera`, solo el número) es un `span` clickeable dentro del botón que abre la lista (Q), para no perder el camino con el mouse cuando hay ítems y tickets en espera. No es un `button` anidado.
+5. **Botón Cliente**: siempre visible en la barra; sin cliente lleva `boton-asignar-cliente` y con cliente `boton-cliente` (así `caja-clientes` sigue viendo que «no se duplica»). La tarjeta del cliente (`cliente-ticket`, «Cambiar») se queda arriba del ticket. Con fiado apagado el botón queda deshabilitado.
+6. **Botón de cobros recibidos**: arriba del panel lateral, visible si hay cuentas con `ver_cobros`; el contador cuenta los cobros en estado Recibido o A revisar de esas cuentas (`contarCobrosPendientes`, con prueba). La ventana reusa `PanelCobrosRecibidos` (se conserva `panel-cobros-recibidos` adentro) y suma «Facturar» y «No es venta» por cobro (mismas llamadas que la pantalla completa, `testid` `boton-facturar-cobro` y `boton-no-es-venta`). «Facturar» se ve deshabilitado, con el aviso de siempre, si falta rubro o supera el tope. `CajaSinTurno` conserva el panel (tanda 3).
+7. **Pie de la caja**: `pie-caja` («H Ayuda») y los enlaces de pruebas quedan en una fila chica al pie. Los atajos de Factura, F3 y Cobrar salen del panel «Teclas» porque ahora tienen botón con su `kbd`.
+8. **Specs**: solo selectores/helpers. `ayudas.ts` suma `abrirMas(page, id)` y `filaUltimo(page)`. `item-destacado` → `filaUltimo` (`caja-ticket`, `caja-espera`, `caja-pesables`; el texto combinado «0,250 kg · $12.000/kg» se partió en dos `toContainText`, la fila ya no lo junta); `btn-rapido-*` y `btn-devolver-sena-envase` → `abrirMas` (`ajustes-devoluciones`, `informe-ventas`, `caracterizacion-modales`); `indicador-espera` pasa a mostrar solo el número (`caja-espera`, `caja-cierre`, `caja-clientes`); en `caja-clientes` Cobro de cuenta y Consultar ventas se abren desde «Caja y cierres» (`menu-item-cobro-cuenta`, `menu-item-consultar-ventas`); `cobros-recibidos.spec.ts` abre la ventana con `boton-cobros-recibidos` antes de mirar el panel (el paso 5 cierra la ventana antes de escanear y mide el cobro nuevo con el contador mientras el modal de cobro está abierto, y cuenta los 9 al reabrirla).
+9. **`caja-diseno-ticket.spec.ts`**, primer caso: el backend rechaza un parcial en efectivo por API (la suma debe igualar el total), como anticipó qa; en vez de un tramo QR real (ya cubierto por `cobro-mixto-digital.spec.ts`, que sigue leyendo `ticket-restante` dentro del botón) se completa la respuesta de `GET /api/caja/ticket` con `page.route` (`pagos_parciales`, `restante_centavos`).
+10. Sin tocar: orden de los `$effect` y de los oyentes de `CajaPC.svelte` (solo se agregaron funciones, derivados y marcado), multiplicador y lectura del lector, `config/atajos.json`, backend.
+11. `caracterizacion-modales.spec.ts` recorre `modalesCaja.json`: la fila nueva exigió un abridor (`ABRIR.cobrosRecibidos`: simula el listado con una cuenta «Ver cobros» y toca el botón); la fila del JSON lleva `dialogo: titulo-ventana-cobros` y `alLeer: 2`.
+
+Verificación: `vitest` 3063 en verde (barrido de 2^21 banderas incluido), eslint y svelte-check sin avisos; `make test-e2e` con caja-diseno-ticket, caja-diseno, `caja-*`, `caracterizacion-*`, ajustes-devoluciones, `cobro-*`, `cobros-recibidos*`, productos-etiquetas, informe-ventas y facturacion: 277 casos (268 en verde a la primera, 1 salteado de siempre; los 3 rojos eran selectores viejos de `ajustes-devoluciones`, `caracterizacion-modales` y `cobros-recibidos`, corregidos y vueltos a correr en verde). Pendiente para el verificador (F5): suite completa, capturas contra el lienzo (la tarjeta del ticket, la barra y la ventana no se compararon a ojo) y la ayuda `H`/`CHANGELOG` de la tanda final.

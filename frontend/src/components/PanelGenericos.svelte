@@ -60,9 +60,9 @@
   }
 </script>
 
-<aside class="rounded-xl bg-white p-4 shadow" data-testid="panel-lateral" aria-label="Panel rápido de productos">
+<aside class="flex min-h-0 flex-1 flex-col rounded-[14px] border border-borde bg-superficie p-[0.75em] shadow-[0_1px_2px_rgba(27,29,31,0.08)]" data-testid="panel-lateral" aria-label="Panel rápido de productos">
   {#if error && !datos}
-    <div class="rounded-lg bg-red-50 p-4 text-center text-red-800">
+    <div class="rounded-[10px] bg-error-fondo p-4 text-center text-error-texto">
       <p class="text-sm font-medium">{error}</p>
       {#if onReintentar}
         <button
@@ -77,9 +77,9 @@
       {/if}
     </div>
   {:else if cargando && !datos}
-    <p class="py-8 text-center text-sm text-slate-500">Cargando panel…</p>
+    <p class="py-8 text-center text-sm text-tinta-3">Cargando panel…</p>
   {:else if datos}
-    <div class="flex flex-wrap gap-1.5 border-b pb-3" role="tablist" aria-label="Categorías del panel">
+    <div class="flex shrink-0 flex-wrap gap-[0.4em] border-b border-borde pb-[0.6em]" role="tablist" aria-label="Categorías del panel">
       <button
         type="button"
         role="tab"
@@ -87,17 +87,13 @@
         tabindex="-1"
         onmousedown={evitarFoco}
         onclick={() => onSeleccionarPestana(0)}
-        class="flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition {pestanaActiva === 0
-          ? 'bg-slate-900 text-white'
-          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}"
+        class="flex min-h-[2.75em] items-center gap-1.5 rounded-[8px] px-[0.9em] text-[0.9375em] font-semibold transition {pestanaActiva === 0
+          ? 'bg-tinta text-white'
+          : 'bg-superficie-2 text-tinta hover:bg-borde'}"
       >
         <span>Más usados</span>
         {#if teclaMasUsados}
-          <kbd
-            class="rounded px-1.5 py-0.5 font-mono text-xs {pestanaActiva === 0
-              ? 'bg-slate-700 text-slate-100'
-              : 'bg-white text-slate-600'}"
-          >
+          <kbd>
             {teclaMasUsados}
           </kbd>
         {/if}
@@ -114,17 +110,13 @@
           tabindex="-1"
           onmousedown={evitarFoco}
           onclick={() => onSeleccionarPestana(indice)}
-          class="flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition {activa
-            ? 'bg-slate-900 text-white'
-            : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}"
+          class="flex min-h-[2.75em] items-center gap-1.5 rounded-[8px] px-[0.9em] text-[0.9375em] font-semibold transition {activa
+            ? 'bg-tinta text-white'
+            : 'bg-superficie-2 text-tinta hover:bg-borde'}"
         >
           <span>{cat.categoriaNombre}</span>
           {#if atajo}
-            <kbd
-              class="rounded px-1.5 py-0.5 font-mono text-xs {activa
-                ? 'bg-slate-700 text-slate-100'
-                : 'bg-white text-slate-600'}"
-            >
+            <kbd>
               {atajo}
             </kbd>
           {/if}
@@ -132,13 +124,13 @@
       {/each}
     </div>
 
-    <div class="mt-3" role="tabpanel">
+    <div class="mt-[0.6em] min-h-0 flex-1 overflow-y-auto" role="tabpanel">
       {#if productosActivos.length === 0}
-        <p class="rounded-lg bg-slate-50 px-4 py-6 text-center text-sm text-slate-500">
+        <p class="rounded-[10px] bg-suave px-4 py-6 text-center text-sm text-tinta-3">
           Todavía no hay productos en esta pestaña.
         </p>
       {:else}
-        <div class="grid grid-cols-2 gap-2.5">
+        <div class="grid grid-cols-2 gap-[0.6em] min-[1600px]:grid-cols-3">
           {#each productosActivos as prod (prod.productoId)}
             {@const foto = fotosPorProducto?.get(prod.productoId) ?? null}
             {@const esFiambreria = prod.rubroNombre.toLowerCase() === 'fiambrería'}
@@ -149,19 +141,19 @@
               disabled={!prod.activo || enviando}
               onmousedown={evitarFoco}
               onclick={() => onElegirProducto(prod)}
-              class="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50 p-3 text-left transition hover:border-slate-400 hover:bg-slate-100 active:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-50"
+              class="flex min-h-[5em] flex-col justify-between rounded-[12px] border border-borde bg-suave p-[0.7em] text-left transition hover:border-borde-fuerte hover:bg-superficie-2 active:bg-borde disabled:cursor-not-allowed disabled:opacity-50"
             >
               {#if foto}
                 <img src={foto} alt="" class="mb-2 h-16 w-full rounded-lg object-cover" />
               {/if}
               <div class="flex items-start justify-between gap-1.5">
-                <span class="text-base font-semibold leading-tight text-slate-900">{prod.nombre}</span>
+                <span class="text-[1em] font-semibold leading-tight text-tinta">{prod.nombre}</span>
                 {#if prod.tipo === 'PESABLE' && prod.plu !== null}
-                  <span class="shrink-0 rounded bg-slate-200 px-1.5 py-0.5 font-mono text-xs font-medium text-slate-700">
+                  <span class="shrink-0 rounded bg-superficie-2 px-1.5 py-0.5 font-mono text-xs font-medium text-tinta-2">
                     PLU {prod.plu}
                   </span>
                 {:else if prod.tipo === 'PRECIO_LIBRE' && prod.codigoGenerico !== null}
-                  <span class="shrink-0 rounded bg-slate-200 px-1.5 py-0.5 font-mono text-xs font-medium text-slate-700">
+                  <span class="shrink-0 rounded bg-superficie-2 px-1.5 py-0.5 font-mono text-xs font-medium text-tinta-2">
                     {prod.codigoGenerico}
                   </span>
                 {/if}
@@ -170,9 +162,9 @@
               <div class="mt-2">
                 {#if prod.tipo === 'PESABLE'}
                   {#if prod.precioKgCentavos !== null && prod.precioKgCentavos > 0}
-                    <p class="text-sm font-bold text-slate-900">{formatearPantalla(prod.precioKgCentavos)}/kg</p>
+                    <p class="text-sm font-bold text-tinta">{formatearPantalla(prod.precioKgCentavos)}/kg</p>
                     {#if esFiambreria}
-                      <p class="text-xs font-medium text-slate-600">
+                      <p class="text-xs font-medium text-tinta-2">
                         {formatearPantalla(precioCada100g(prod.precioKgCentavos))} / 100 g
                       </p>
                     {/if}
@@ -180,13 +172,13 @@
                     <p class="text-xs font-medium text-amber-700">Sin precio/kg</p>
                   {/if}
                 {:else if prod.tipo === 'PRECIO_LIBRE'}
-                  <p class="text-xs font-medium text-slate-600">Importe libre</p>
+                  <p class="text-xs font-medium text-tinta-2">Importe libre</p>
                 {:else if prod.precioVentaCentavos !== null}
-                  <p class="text-sm font-bold text-slate-900">{formatearPantalla(prod.precioVentaCentavos)}</p>
+                  <p class="text-sm font-bold text-tinta">{formatearPantalla(prod.precioVentaCentavos)}</p>
                 {/if}
 
                 {#if !prod.activo}
-                  <p class="mt-0.5 text-xs font-medium text-slate-500">Dado de baja</p>
+                  <p class="mt-0.5 text-xs font-medium text-tinta-3">Dado de baja</p>
                 {/if}
               </div>
             </button>
@@ -194,7 +186,7 @@
         </div>
 
         {#if !tienePesables}
-          <p class="mt-3 text-center text-xs text-slate-500">Esta pestaña todavía no tiene pesables cargados.</p>
+          <p class="mt-3 text-center text-xs text-tinta-3">Esta pestaña todavía no tiene pesables cargados.</p>
         {/if}
       {/if}
     </div>

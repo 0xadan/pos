@@ -16,7 +16,7 @@
 //     botones "Confirmar (Enter)" y "Cancelar (Esc)". Error borde 0 g con role="alert".
 //   - ModalGenericoImporte: role="dialog" con título que incluye "02 — Pan".
 //   - Ticket: filas PESABLE muestran "0,250 kg", "0,083 kg", "1,500 kg" sin "x"
-//     delante y "$12.000/kg"; item-destacado muestra "0,250 kg · $12.000/kg".
+//     delante y "$12.000/kg"; la fila del último (data-ultimo) muestra "0,250 kg" y "$12.000/kg".
 //   - Limpieza al finalizar: da de baja PLU 101 y productos/categorías extra de
 //     este archivo para no interferir con caja-ticket.spec.ts.
 import { expect, test, type Page } from '@playwright/test'
@@ -24,6 +24,7 @@ import {
   EAN_COCA,
   ORIGEN, ORIGEN_WS,
   abrirEmparejada,
+  filaUltimo,
   asegurarCocaCola,
   asegurarTurnoAbierto,
   contarTonosError,
@@ -245,7 +246,8 @@ test('pesables: HU-02 completo (gramos, importe, CP-40 con reload, borde 0 g, RF
   await expect(fila1).not.toContainText('x0,250')
   await expect(fila1).toContainText('$12.000/kg')
   await expect(fila1).toContainText('$3.000')
-  await expect(page.getByTestId('item-destacado')).toContainText('0,250 kg · $12.000/kg')
+  await expect(filaUltimo(page)).toContainText('0,250 kg')
+  await expect(filaUltimo(page)).toContainText('$12.000/kg')
   await expect(page.getByTestId('ticket-total')).toHaveText('$3.000')
 
   // 2) HU-02 "Fiambre por importe": 101 + Enter → Tab a Importe → 3000 → 250 g → Enter (sin agrupar RF-60).
@@ -344,8 +346,9 @@ test('pesables: HU-18 contador 4 unidades, Supr completo en 1,500 kg, 02 — Pan
   await expect(page.getByTestId('ticket-item')).toHaveCount(2)
   await expect(page.getByTestId('ticket-item').nth(1)).toContainText('1,500 kg')
   await expect(page.getByTestId('ticket-item').nth(1)).not.toContainText('x1,500')
-  await expect(page.getByTestId('item-destacado')).toContainText('Jamón cocido')
-  await expect(page.getByTestId('item-destacado')).toContainText('1,500 kg · $12.000/kg')
+  await expect(filaUltimo(page)).toContainText('Jamón cocido')
+  await expect(filaUltimo(page)).toContainText('1,500 kg')
+  await expect(filaUltimo(page)).toContainText('$12.000/kg')
   await expect(page.getByTestId('contador-unidades')).toHaveText('4')
   await expect(page.getByTestId('ticket-total')).toHaveText('$22.500')
 

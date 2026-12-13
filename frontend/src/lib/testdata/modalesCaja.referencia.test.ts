@@ -35,7 +35,7 @@ const bruto = JSON.parse(readFileSync(new URL('./modalesCaja.json', import.meta.
 const filas: Record<string, Fila> = Object.fromEntries(bruto.filas.map((f) => [f.bandera, f]))
 
 describe('modalesCaja.json: una fila por bandera (T-DIS-01 F1)', () => {
-  it('tiene las 20 banderas', () => {
+  it('tiene las 21 banderas', () => {
     expect(Object.keys(filas).sort()).toEqual([...BANDERAS].sort())
   })
 
@@ -112,7 +112,7 @@ describe('modalesCaja.referencia: precedencias (T-DIS-01 F1)', () => {
     expect(confirmarModalActivo(soloBandera(a, b))).toBe(esperado)
   })
 
-  it('todos los pares de las 20 banderas (incluida reabriendo) mantienen modalAbierto y el orden de Esc', () => {
+  it('todos los pares de las 21 banderas (incluida reabriendo) mantienen modalAbierto y el orden de Esc', () => {
     for (let i = 0; i < BANDERAS.length; i++)
       for (let j = i + 1; j < BANDERAS.length; j++) {
         const b = soloBandera(BANDERAS[i]!, BANDERAS[j]!)

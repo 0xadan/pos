@@ -125,7 +125,7 @@ describe('decidirLectura: orden de los pasos (T-DIS-01 F2)', () => {
   })
 })
 
-describe('decidirLectura contra la referencia en las 2^20 combinaciones (T-DIS-01 F2)', () => {
+describe('decidirLectura contra la referencia en las 2^21 combinaciones (T-DIS-01 F2)', () => {
   it('misma decisión con el destino que da la vista para cada combinación', { timeout: 120_000 }, () => {
     const malas: number[] = []
     for (let n = 0; n < 1 << BANDERAS.length; n++) {

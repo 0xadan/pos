@@ -1,9 +1,9 @@
 // T-DIS-01 Tanda 4a. F1. Módulo nuevo `lib/modalesCaja.ts`, comparado con el
 // oráculo de la Tanda 0 (modalesCaja.referencia.ts + modalesCaja.json) y, para
-// las 2^20 combinaciones de banderas, con la referencia. RN-15 ADR-0013.
+// las 2^21 combinaciones de banderas, con la referencia. RN-15 ADR-0013.
 //
 // Contrato fijado (derivado de CajaPC.svelte L272-319, 515-536, 546-619, 1694-1736):
-//   export type EstadoModalesCaja = Record<Bandera, boolean>   // las 20 banderas de modalesCaja.json
+//   export type EstadoModalesCaja = Record<Bandera, boolean>   // las 21 banderas (la 21 es de T-DIS-02) de modalesCaja.json
 //   export function hayModalAbierto(e): boolean                // = modalAbierto
 //   export function hayModalSinConsultor(e): boolean           // = modalAbiertoSinConsultor
 //   export function tipoModalCaja(e): TipoModal | null         // precedencia campo_codigo > consultor > pesable > cobro > ignorar
@@ -90,7 +90,7 @@ describe('modalesCaja contra modalesCaja.json, una bandera sola (T-DIS-01 F1)', 
   })
 })
 
-describe('modalesCaja contra la referencia en las 2^20 combinaciones (T-DIS-01 F1)', () => {
+describe('modalesCaja contra la referencia en las 2^21 combinaciones (T-DIS-01 F1)', () => {
   const ext = (n: number): EstadoModalesCaja => {
     const e = sinBanderas()
     for (let i = 0; i < BANDERAS.length; i++) e[BANDERAS[i]!] = (n & (1 << i)) !== 0

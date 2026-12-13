@@ -16,7 +16,7 @@
 //   - Campo de código con label "Código" (enfocado con turno abierto).
 //   - Lista de ítems en data-testid="ticket-lista"; cada fila con
 //     data-testid="ticket-item" y data-seleccionado="true"|"false".
-//   - Último ítem destacado en grande: data-testid="item-destacado".
+//   - Último ítem destacado: la fila con data-ultimo="true" (T-DIS-02; ya no hay franja item-destacado).
 //   - Contador total de unidades: data-testid="contador-unidades".
 //   - Total del ticket: data-testid="ticket-total".
 //   - Código inexistente: oferta con texto "Ese código no existe." y botón
@@ -32,6 +32,7 @@ import {
   EAN_COCA,
   ORIGEN, ORIGEN_WS,
   abrirEmparejada,
+  filaUltimo,
   asegurarCocaCola,
   asegurarTurnoAbierto,
   escanearConLector,
@@ -91,8 +92,8 @@ test('ticket: CP-01 multiplicador 3*, genérico 02 y agrupación no consecutiva 
   await expect(items.nth(1)).toContainText('Pan')
   await expect(items.nth(1)).toContainText('$1.500')
 
-  await expect(page.getByTestId('item-destacado')).toContainText('Coca-Cola 2.25L')
-  await expect(page.getByTestId('item-destacado')).toContainText('$6.000')
+  await expect(filaUltimo(page)).toContainText('Coca-Cola 2.25L')
+  await expect(filaUltimo(page)).toContainText('$6.000')
   await expect(page.getByTestId('contador-unidades')).toContainText('5')
   await expect(page.getByTestId('ticket-total')).toHaveText('$7.500')
 })

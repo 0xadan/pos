@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — implementación (tanda 2) |
-| Próximo paso | Revisar la cabecera contra el lienzo (el dev no pudo leerlo) y tanda 2: ticket, Total como botón, acciones, búsqueda y panel lateral |
+| Fase actual | F3 — implementación (tanda 3) |
+| Próximo paso | Comparar el ticket con el lienzo y tanda 3: estados vacío, sin turno, sin red, error y banda de avisos |
 | Plan aprobado | sí (Dueño, 2026-12-13) con las 6 recomendaciones |
 | Commit base | bd7e266 |
 | Etapa | Rediseño |
@@ -23,3 +23,4 @@
 | 2026-12-13 | Claude Code | F1-F2 | Análisis y plan escritos; aprobados con las 6 recomendaciones |
 | 2026-12-13 | Claude Code | F3 | Tanda 0 verde (tokens en app.css, capturas idénticas) y commiteada |
 | 2026-12-13 | Claude Code | F3 | Tanda 1 verde (make test, lint, e2e 336) y commiteada. Fondo fijo y pantalla del resumen quedaron en sr-only. Pendiente: comparar la cabecera con el lienzo |
+| 2026-12-13 | Claude Code | F3 | Tanda 2 verde (make test, lint, e2e; el único fallo, facturacion-pendiente, era un alto táctil < 44 px de la cabecera y se corrigió con min-h-[44px]) y commiteada |

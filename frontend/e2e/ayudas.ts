@@ -154,6 +154,15 @@ export async function asegurarTurnoAbierto(page: Page): Promise<void> {
   await expect(page.getByTestId('resumen-turno')).toBeVisible()
 }
 
+/** Abre el menú «Más» de la barra del ticket y elige una opción por su id (T-DIS-02): 'sena', 'envase', 'devolver-sena-envase', 'recargo', 'descuento', 'cancelar-ticket'. */
+export async function abrirMas(page: Page, id: 'sena' | 'envase' | 'devolver-sena-envase' | 'recargo' | 'descuento' | 'cancelar-ticket'): Promise<void> {
+  await page.getByTestId('boton-mas').click()
+  await page.getByTestId('menu-mas').getByTestId(`menu-item-${id}`).click()
+}
+
+/** La fila del último ítem agregado (fondo amarillo, `data-ultimo`). T-DIS-02. */
+export const filaUltimo = (page: Page): Locator => page.locator('[data-testid="ticket-item"][data-ultimo="true"]')
+
 /** Vacía el ticket en curso con Supr por API. T-PC1-10. */
 export async function limpiarTicketSiExiste(page: Page): Promise<void> {
   for (;;) {

@@ -43,7 +43,8 @@ export function alLeer(codigo: string, d: DestinoLectura, c: ContextoLectura): D
     b.cajon ||
     b.consultarVentas ||
     b.informe ||
-    b.senaEnvase
+    b.senaEnvase ||
+    b.cobrosRecibidos
   ) {
     return { tipo: 'error', aviso: AVISO_MODAL, fila: 2 }
   }

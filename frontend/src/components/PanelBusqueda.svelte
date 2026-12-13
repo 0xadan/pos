@@ -71,18 +71,22 @@
   }
 </script>
 
-<section class="mt-4 rounded-xl border-2 border-sky-600 bg-white p-4 shadow" data-testid="panel-busqueda">
+<!-- T-DIS-02: lista flotante pegada bajo el campo Código (el contenedor es `relative`); no empuja el ticket ni el Total. -->
+<section
+  class="absolute inset-x-0 top-full z-20 mt-[0.5em] rounded-[14px] border-2 border-aviso bg-superficie p-[0.9em] shadow-menu"
+  data-testid="panel-busqueda"
+>
   <div class="flex items-baseline justify-between gap-3">
-    <h2 class="text-xl font-bold">{titulo}</h2>
-    <span class="text-sm text-slate-500">↑ ↓ elegir · Enter agregar · Esc para volver</span>
+    <h2 class="text-[1.25em] font-bold text-tinta">{titulo}</h2>
+    <span class="text-[0.875em] text-tinta-3">↑ ↓ elegir · Enter agregar · Esc para volver</span>
   </div>
-  <label class="mt-3 block text-sm font-medium text-slate-700" for="campo-busqueda">Buscar</label>
+  <label class="mt-[0.5em] block text-[0.875em] font-medium text-tinta-2" for="campo-busqueda">Buscar</label>
   <input
     id="campo-busqueda"
     bind:this={campo}
     value={estado.texto}
     oninput={(ev) => onEscribir(ev.currentTarget.value)}
-    class="mt-1 w-full rounded-lg border border-slate-400 px-4 py-3 text-2xl"
+    class="mt-1 w-full rounded-[10px] border border-borde-fuerte bg-superficie px-[0.75em] py-[0.5em] text-[1.5em]"
     type="text"
     autocomplete="off"
     spellcheck="false"
@@ -93,16 +97,16 @@
   />
 
   {#if estado.error}
-    <p class="mt-3 rounded-lg bg-red-50 px-4 py-2 font-medium text-red-700">{estado.error}</p>
+    <p class="mt-[0.5em] rounded-[8px] bg-error-fondo px-[0.75em] py-[0.4em] font-medium text-error-texto">{estado.error}</p>
   {:else if sinResultados}
-    <p class="mt-3 text-lg text-slate-600">No hay resultados</p>
+    <p class="mt-[0.5em] text-[1.125em] text-tinta-2">No hay resultados</p>
   {/if}
 
   {#if estado.resultados.length > 0}
     <ul
       id="lista-busqueda"
       bind:this={lista}
-      class="mt-3 max-h-96 overflow-y-auto rounded-lg border border-slate-200"
+      class="mt-[0.5em] max-h-[45vh] overflow-y-auto rounded-[10px] border border-borde"
       role="listbox"
       aria-label="Resultados"
     >
@@ -114,32 +118,32 @@
           role="option"
           aria-selected={elegida}
           tabindex="-1"
-          class="flex cursor-pointer items-baseline justify-between gap-4 border-b border-slate-100 px-4 py-2.5 last:border-b-0 {elegida
-            ? 'bg-sky-100 font-semibold'
-            : 'hover:bg-slate-50'}"
+          class="flex min-h-[3.5em] cursor-pointer items-center justify-between gap-[1em] border-b border-borde px-[0.9em] py-[0.4em] last:border-b-0 {elegida
+            ? 'bg-seleccion font-semibold'
+            : 'hover:bg-suave'}"
           onmousedown={retenerFoco}
           onclick={() => onElegir(i)}
           onkeydown={() => {}}
         >
           <div class="min-w-0">
-            <p class="truncate text-lg">
+            <p class="truncate text-[1.125em]">
               {f.nombre}
-              {#if f.marca}<span class="ml-1 text-base font-normal text-slate-500">· {f.marca}</span>{/if}
+              {#if f.marca}<span class="ml-1 text-[0.9em] font-normal text-tinta-3">· {f.marca}</span>{/if}
             </p>
-            <p class="text-sm font-normal text-slate-500">
+            <p class="text-[0.8125em] font-normal text-tinta-3">
               {#if f.referencia}<span>Ref. {f.referencia}</span>{/if}
               {#if f.codigo}<span class="ml-2 font-mono">{f.codigo}</span>{/if}
               {#if f.plu !== null}<span class="ml-2">PLU {f.plu}</span>{/if}
               {#if f.codigoGenerico}<span class="ml-2">Código {f.codigoGenerico}</span>{/if}
             </p>
           </div>
-          <p class="shrink-0 text-lg font-bold">{precio(f)}</p>
+          <p class="shrink-0 text-[1.125em] font-bold">{precio(f)}</p>
         </li>
       {/each}
     </ul>
   {/if}
 
   {#if estado.hayMas}
-    <p class="mt-2 text-sm text-slate-600">Hay más resultados: escribí más</p>
+    <p class="mt-[0.4em] text-[0.875em] text-tinta-2">Hay más resultados: escribí más</p>
   {/if}
 </section>

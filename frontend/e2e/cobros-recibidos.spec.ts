@@ -9,7 +9,7 @@
 // Contrato de pantalla esperado:
 //   - Configuración -> Cuentas de cobro: cada cuenta activa conectada a MP tiene checkboxes
 //     «Ver cobros» y «Sonido», y botón «Guardar cobros» (pide «PIN del Dueño», RN-21).
-//   - Caja -> PanelCobrosRecibidos: data-testid="panel-cobros-recibidos", select
+//   - Caja -> botón boton-cobros-recibidos -> ventana con PanelCobrosRecibidos (T-DIS-02): data-testid="panel-cobros-recibidos", select
 //     data-testid="filtro-cuenta-cobros", enlace/botón data-testid="ver-todos-cobros",
 //     aviso data-testid="aviso-cobros-offline", ítems data-testid="cobro-recibido-item"
 //     (con data-testid="cobro-cuenta", data-testid="cobro-monto" y data-resaltado="true" si es nuevo).
@@ -44,6 +44,14 @@ import {
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000 })
+
+/** T-DIS-02: el panel vive en una ventana que se abre con el botón de la caja. */
+async function abrirPanelCobros(page: Page) {
+  await page.getByTestId('boton-cobros-recibidos').click()
+  const panel = page.getByTestId('panel-cobros-recibidos')
+  await expect(panel).toBeVisible()
+  return panel
+}
 
 const CUIT = '20123456786'
 const opciones = (data: object) => ({ headers: { Origin: ORIGEN }, data })
@@ -141,8 +149,7 @@ test('cobrosRecibidos_CP51: panel en Caja, filtro, sonido por cuenta y modal de 
     await confirmarPin(page)
 
     await page.getByRole('link', { name: 'Volver a la caja' }).click()
-    const panel = page.getByTestId('panel-cobros-recibidos')
-    await expect(panel).toBeVisible()
+    const panel = await abrirPanelCobros(page)
 
     // 2. Entra cobro nuevo en cuenta con sonido (sin modal abierto) -> aparece 1 vez, resalta y suena.
     const okAntesA = await tonosOk(page)
@@ -183,6 +190,8 @@ test('cobrosRecibidos_CP51: panel en Caja, filtro, sonido por cuenta y modal de 
     await expect(items).toHaveCount(6)
 
     // 5. Con el modal de cobro abierto: no suena ni interrumpe, pero entra al panel.
+    await page.keyboard.press('Escape')
+    await expect(panel).toHaveCount(0)
     await escanearConLector(page, EAN_COCA)
     await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
     await page.getByTestId('boton-cobrar').click()
@@ -193,13 +202,15 @@ test('cobrosRecibidos_CP51: panel en Caja, filtro, sonido por cuenta y modal de 
     await conectarTokenMP(page, idA, `TEST-usuario-${uidA}-recibidos-2`)
     await actualizarCobros(page)
 
-    await expect(items).toHaveCount(9)
+    await expect(page.getByTestId('contador-cobros-recibidos')).toHaveText('9')
     await expect(modalCobro).toBeVisible()
     await page.waitForTimeout(300)
     expect(await tonosOk(page)).toBe(okConModal)
 
     await page.keyboard.press('Escape')
     await expect(modalCobro).toHaveCount(0)
+    await abrirPanelCobros(page)
+    await expect(items).toHaveCount(9)
   } finally {
     await limpiarTicketSiExiste(page)
     await borrarCuenta(page, idA)
@@ -228,8 +239,7 @@ test('cobrosRecibidos_offline_y_pantallaCompleta: tabla completa sin payer, lect
     await actualizarCobros(page)
 
     await page.reload()
-    const panel = page.getByTestId('panel-cobros-recibidos')
-    await expect(panel).toBeVisible()
+    const panel = await abrirPanelCobros(page)
     await panel.getByTestId('ver-todos-cobros').click()
 
     await expect(page).toHaveURL(/#\/cobros-recibidos$/)
@@ -270,6 +280,7 @@ test('cobrosRecibidos_offline_y_pantallaCompleta: tabla completa sin payer, lect
 
     // Volver a Caja: el panel también conserva cobros y muestra aviso offline.
     await page.getByRole('link', { name: 'Volver a la caja' }).click()
+    await abrirPanelCobros(page)
     await expect(panel.getByTestId('aviso-cobros-offline')).toBeVisible()
     await expect(panel.getByTestId('cobro-recibido-item')).toHaveCount(3)
   } finally {
@@ -320,7 +331,7 @@ test('cobrosRecibidos_vinculoManual: A revisar vinculado a la venta, en el panel
   )
   await abrirEmparejada(page)
   const texto = 'A revisar · vinculado a la venta 22'
-  const panel = page.getByTestId('panel-cobros-recibidos')
+  const panel = await abrirPanelCobros(page)
   const items = panel.getByTestId('cobro-recibido-item')
   await expect(items).toHaveCount(3)
   const item = items.filter({ hasText: '$3.500' })
@@ -367,7 +378,7 @@ test('cobrosRecibidos_vinculoIntegrado: vinculado a la venta N, en Recibido y si
         }),
   )
   await abrirEmparejada(page)
-  const panel = page.getByTestId('panel-cobros-recibidos')
+  const panel = await abrirPanelCobros(page)
   const item = panel.getByTestId('cobro-recibido-item')
   await expect(item).toHaveCount(1)
   await expect(item.getByTestId('cobro-vinculo')).toHaveText('vinculado a la venta 21')

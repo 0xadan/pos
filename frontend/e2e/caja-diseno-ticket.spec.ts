@@ -1,0 +1,348 @@
+// T-DIS-02 Tanda 2 (decisiones del Dueño 2, 3, 5 y 6): ticket, acciones, búsqueda y cobros recibidos.
+// RF-01, RF-06, RF-27, RF-28, RF-60, RF-63, RF-80, RN-15, RN-23, RNF-03, ADR 0028. Pruebas en rojo hasta implementar.
+//
+// Contrato de la interfaz (CajaTicket.svelte, CajaAccionesTicket.svelte, PanelBusqueda.svelte, CajaPC.svelte):
+//   - El Total es el botón de cobrar: data-testid="boton-cobrar" es un <button> que CONTIENE a
+//     data-testid="ticket-total" (monto) y, con un pago parcial, a data-testid="ticket-restante" con el
+//     rótulo «Falta cobrar». Click o Espacio abren «Cobrar venta». No hay otro botón «Cobrar (Espacio)».
+//   - Lista: data-testid="ticket-lista" con filas data-testid="ticket-item". La del último agregado lleva
+//     data-ultimo="true"; la seleccionada, data-seleccionado="true" (ya existe). Cada fila tiene un botón
+//     data-testid="quitar-item" (aria-label «Quitar <nombre>») que hace lo mismo que Supr sobre esa fila.
+//     Sin franja oscura «item-destacado».
+//   - Pesables: nombre y gramos (data-testid="item-nombre" y "item-cantidad" dentro de la fila) a
+//     font-size >= 30 px (text-3xl); los NORMAL, más chicos.
+//   - Cabecera del ticket: data-testid="ticket-cabecera" con «N artículos · X kg» (N = filas; X = suma de
+//     pesables en formato 0,250 kg; sin pesables, solo «N artículos»). contador-unidades (unidades) se
+//     conserva en el DOM.
+//   - Barra data-testid="barra-acciones" con 4 botones por nombre accesible: «Cliente», «Factura»,
+//     «En espera» (con contador data-testid="indicador-espera") y «Más». Sin atajos en el nombre (solo con
+//     Alt/Teclas). «Más» abre data-testid="menu-mas" con role=menuitem: «Recargo», «Descuento»,
+//     «Cancelar ticket», «Seña», «Envase» y «Devolver seña/envase». Abrirlo no saca el foco de Código; Esc lo
+//     cierra y devuelve el foco a Código.
+//   - Cobros recibidos sin venta: botón data-testid="boton-cobros-recibidos" con contador
+//     data-testid="contador-cobros-recibidos" (cantidad de cobros pendientes); al tocarlo abre un
+//     role=dialog de nombre «Cobros recibidos» (data-testid="ventana-cobros-recibidos") con la lista
+//     (cobro-recibido-item) y, por cobro, los botones «Facturar» y «No es venta». Ya no hay panel
+//     panel-cobros-recibidos en la caja. Esc cierra y devuelve el foco a Código.
+//   - Búsqueda: data-testid="panel-busqueda" es una lista flotante (position absolute/fixed) pegada bajo el
+//     campo Código: no empuja el ticket ni el Total.
+//   - Multiplicador: data-testid="multiplicador-activo" «3×» dentro del campo Código, a la izquierda, al
+//     tipear «3*».
+import { expect, test, type Page } from '@playwright/test'
+import {
+  EAN_COCA,
+  ORIGEN,
+  PIN_E2E,
+  abrirEmparejada,
+  asegurarCocaCola,
+  asegurarProducto,
+  asegurarTurnoAbierto,
+  escanearConLector,
+  limpiarTicketSiExiste,
+  teclearHumano,
+} from './ayudas'
+
+const codigo = (page: Page) => page.locator('#campo-codigo')
+const enCodigo = (page: Page) => page.evaluate(() => document.activeElement?.id ?? '')
+const con = (data: object) => ({ headers: { Origin: ORIGEN }, data })
+
+const QUESO = { nombre: 'Queso cremoso e2e', tipo: 'PESABLE', categoria: 'Fiambrería', plu: 392, precioKgCentavos: 1_000_000 } as const
+
+async function prepararCaja(page: Page): Promise<void> {
+  await abrirEmparejada(page)
+  await asegurarTurnoAbierto(page)
+  await asegurarCocaCola(page)
+  await limpiarTicketSiExiste(page)
+  await page.reload()
+  await expect(codigo(page)).toBeVisible()
+  await codigo(page).focus()
+}
+
+async function agregarPesable(page: Page, productoId: number, milesimas: number): Promise<void> {
+  const r = await page.request.post('/api/caja/ticket/pesables', con({ producto_id: productoId, gramos_milesimas: milesimas }))
+  expect(r.status(), await r.text()).toBeLessThan(300)
+}
+
+// RF-06, RN-15: el Total es el botón de cobrar.
+test('ticket: el Total es el botón Cobrar (click y Espacio) y «Falta cobrar» tras un pago parcial', async ({ page }) => {
+  await prepararCaja(page)
+  await escanearConLector(page, EAN_COCA)
+  const cobrar = page.getByTestId('boton-cobrar')
+  await expect(cobrar).toHaveJSProperty('tagName', 'BUTTON')
+  await expect(cobrar.getByTestId('ticket-total')).toHaveText('$1.500')
+  await expect(page.getByRole('button', { name: /Cobrar \(Espacio\)/ })).toHaveCount(0)
+
+  await cobrar.getByTestId('ticket-total').click()
+  const dialogo = page.getByRole('dialog', { name: 'Cobrar venta' })
+  await expect(dialogo).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialogo).toHaveCount(0)
+
+  await codigo(page).focus()
+  await page.keyboard.press(' ')
+  await expect(dialogo).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialogo).toHaveCount(0)
+
+  // Pago parcial: el backend no deja un parcial en efectivo por API (la suma tiene que ser el total), y el
+  // tramo QR real ya lo cubre cobro-mixto-digital.spec.ts; acá se completa la respuesta del ticket con $500
+  // ya cobrados para ver «Falta cobrar $1.000» en el botón.
+  await page.route('**/api/caja/ticket', async (ruta) => {
+    if (ruta.request().method() !== 'GET') return ruta.fallback()
+    const resp = await ruta.fetch()
+    const cuerpo = (await resp.json()) as Record<string, unknown>
+    await ruta.fulfill({
+      response: resp,
+      json: {
+        ...cuerpo,
+        pagos_parciales: [{ medio: 'QR', cuenta_cobro_id: 1, monto_centavos: 50_000 }],
+        restante_centavos: 100_000,
+        cobro_abierto: false,
+      },
+    })
+  })
+  await page.reload()
+  await expect(cobrar).toContainText('Falta cobrar')
+  await expect(cobrar.getByTestId('ticket-restante')).toHaveText('$1.000')
+  await expect(cobrar.getByTestId('ticket-total')).toHaveText('$1.500')
+  await expect(cobrar).toBeEnabled()
+  await page.unroute('**/api/caja/ticket')
+  await limpiarTicketSiExiste(page)
+})
+
+// RF-60, RF-63: último destacado, fila seleccionada, quitar por fila, cabecera de artículos.
+test('ticket: último destacado, fila seleccionada, botón quitar por fila y cabecera «N artículos · kg»', async ({ page }) => {
+  await prepararCaja(page)
+  const queso = await asegurarProducto(page, QUESO)
+  await escanearConLector(page, EAN_COCA)
+  await escanearConLector(page, EAN_COCA)
+  await agregarPesable(page, queso, 250)
+  await page.reload()
+  await codigo(page).focus()
+
+  const filas = page.getByTestId('ticket-item')
+  await expect(filas).toHaveCount(2)
+  await expect(page.getByTestId('item-destacado')).toHaveCount(0)
+  await expect(page.getByTestId('boton-cobrar').getByTestId('ticket-total')).toHaveText('$5.500')
+
+  const cab = page.getByTestId('ticket-cabecera')
+  await expect(cab).toContainText('2 artículos')
+  await expect(cab).toContainText('0,250 kg')
+  await expect(page.getByTestId('contador-unidades')).toHaveText('3')
+
+  // Último destacado: el último agregado (el pesable) lleva data-ultimo; solo uno.
+  await expect(page.locator('[data-testid="ticket-item"][data-ultimo="true"]')).toHaveCount(1)
+  await expect(page.locator('[data-testid="ticket-item"][data-ultimo="true"]')).toContainText('0,250 kg')
+
+  // Fila seleccionada con ↑: cambia data-seleccionado sin perder el foco de Código.
+  await page.keyboard.press('ArrowUp')
+  await expect(page.locator('[data-testid="ticket-item"][data-seleccionado="true"]')).toHaveCount(1)
+  expect(await enCodigo(page)).toBe('campo-codigo')
+
+  // Quitar por fila: el botón de la fila de la Coca la saca (como Supr) y vuelve el foco a Código.
+  const coca = filas.filter({ hasText: 'Coca-Cola 2.25L' })
+  await expect(coca.getByTestId('quitar-item')).toBeVisible()
+  await coca.getByTestId('quitar-item').click()
+  await expect(filas.filter({ hasText: 'Coca-Cola 2.25L' })).toHaveCount(0)
+  await expect(filas).toHaveCount(1)
+  await expect(cab).toContainText('1 artículos')
+  expect(await enCodigo(page)).toBe('campo-codigo')
+  await limpiarTicketSiExiste(page)
+})
+
+// Decisión 2: nombre y gramos del pesable en text-3xl (>= 30 px); el NORMAL, más chico.
+test('ticket: pesables con nombre y gramos a 30 px o más', async ({ page }) => {
+  await prepararCaja(page)
+  const queso = await asegurarProducto(page, QUESO)
+  await escanearConLector(page, EAN_COCA)
+  await agregarPesable(page, queso, 250)
+  await page.reload()
+  const filaPesable = page.getByTestId('ticket-item').filter({ hasText: '0,250 kg' })
+  await expect(filaPesable).toHaveCount(1)
+  for (const id of ['item-nombre', 'item-cantidad']) {
+    const tam = await filaPesable.getByTestId(id).evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
+    expect(tam, id).toBeGreaterThanOrEqual(30)
+  }
+  const filaNormal = page.getByTestId('ticket-item').filter({ hasText: 'Coca-Cola 2.25L' })
+  const tamNormal = await filaNormal.getByTestId('item-nombre').evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
+  expect(tamNormal).toBeLessThan(30)
+  await limpiarTicketSiExiste(page)
+})
+
+// Decisión 3: barra de 4 acciones y menú «Más» con todo lo que el diseño no dibuja.
+test('acciones: barra Cliente / Factura / En espera / Más sin atajos y menú Más sin robar el foco', async ({ page }) => {
+  await prepararCaja(page)
+  await escanearConLector(page, EAN_COCA)
+  const barra = page.getByTestId('barra-acciones')
+  for (const nombre of ['Cliente', 'Factura', 'En espera', 'Más']) {
+    await expect(barra.getByRole('button', { name: new RegExp(`^${nombre}`) }), nombre).toBeVisible()
+  }
+  await expect(barra.getByRole('button')).toHaveCount(4)
+  await expect(barra.getByRole('button', { name: /\((W|C|F3|Espacio)\)/ })).toHaveCount(0)
+  for (const nombre of ['+ Seña', '+ Envase', 'Devolver seña/envase', 'Consultar ventas', 'Cobro de cuenta']) {
+    await expect(barra.getByText(nombre), `${nombre} ya no está suelto en la barra`).toHaveCount(0)
+  }
+  // Botones de toque cómodos (ADR 0028).
+  for (const b of await barra.getByRole('button').all()) {
+    expect((await b.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(56)
+  }
+
+  await barra.getByRole('button', { name: /^Más/ }).click()
+  const menu = page.getByTestId('menu-mas')
+  await expect(menu).toBeVisible()
+  for (const nombre of ['Recargo', 'Descuento', 'Cancelar ticket', 'Seña', 'Envase', 'Devolver seña/envase']) {
+    await expect(menu.getByRole('menuitem', { name: new RegExp(`^${nombre}`) }), nombre).toBeVisible()
+  }
+  expect(await enCodigo(page)).toBe('campo-codigo')
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  expect(await enCodigo(page)).toBe('campo-codigo')
+  await limpiarTicketSiExiste(page)
+})
+
+test('acciones: Seña y Cancelar ticket desde «Más» abren su ventana y devuelven el foco a Código', async ({ page }) => {
+  await prepararCaja(page)
+  await escanearConLector(page, EAN_COCA)
+  const barra = page.getByTestId('barra-acciones')
+  await barra.getByRole('button', { name: /^Más/ }).click()
+  await page.getByTestId('menu-mas').getByRole('menuitem', { name: /^Seña/ }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(await enCodigo(page)).toBe('campo-codigo')
+
+  await barra.getByRole('button', { name: /^Más/ }).click()
+  await page.getByTestId('menu-mas').getByRole('menuitem', { name: /^Cancelar ticket/ }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByTestId('ticket-item')).toHaveCount(1)
+  expect(await enCodigo(page)).toBe('campo-codigo')
+  await limpiarTicketSiExiste(page)
+})
+
+// Decisión 5 (RF-80, RN-23, CP-51): botón con contador que abre una ventana con la lista y sus acciones.
+test('cobros recibidos: botón con contador abre una ventana con Facturar y No es venta', async ({ page }) => {
+  test.setTimeout(60_000)
+  await prepararCaja(page)
+  const uid = String(Date.now())
+  const cuit = '20123456786'
+  const lista = await page.request.get('/api/cuits?incluir_bajas=1')
+  const { cuits } = (await lista.json()) as { cuits: Array<{ cuit: string; activo: boolean }> }
+  const existente = cuits.find((c) => c.cuit === cuit)
+  if (!existente) await page.request.post('/api/cuits', con({ cuit, razon_social: 'Almacén Don José', pin: PIN_E2E }))
+  else if (!existente.activo) await page.request.post(`/api/cuits/${cuit}/reactivar`, con({ pin: PIN_E2E }))
+  const cuenta = await page.request.post(
+    '/api/cuentas-cobro',
+    con({
+      cuit, tipo: 'MANUAL', nombre: `MP Diseño ${uid}`, alias: null, cvu: null, terminal_id: null,
+      admite_transferencia: true, admite_qr: false, admite_tarjeta: false, pin: PIN_E2E,
+    }),
+  )
+  expect(cuenta.status(), await cuenta.text()).toBe(201)
+  const id = ((await cuenta.json()) as { cuenta: { id: number } }).cuenta.id
+  try {
+    expect((await page.request.post(`/api/cuentas-cobro/${id}/mp`, con({ token: `TEST-usuario-${uid}-inicial`, pin: PIN_E2E }))).status()).toBe(200)
+    const cfg = await page.request.put(`/api/cuentas-cobro/${id}/cobros`, con({ ver_cobros: true, sonido_cobros: false, pin: PIN_E2E }))
+    expect(cfg.status(), await cfg.text()).toBeLessThan(300)
+    expect((await page.request.post(`/api/cuentas-cobro/${id}/mp`, con({ token: `TEST-usuario-${uid}-recibidos-1`, pin: PIN_E2E }))).status()).toBe(200)
+    expect((await page.request.post('/api/cobros-recibidos/actualizar', con({}))).status()).toBe(200)
+    await page.reload()
+
+    await expect(page.getByTestId('panel-cobros-recibidos')).toHaveCount(0)
+    const boton = page.getByTestId('boton-cobros-recibidos')
+    await expect(boton).toBeVisible()
+    await expect(page.getByTestId('contador-cobros-recibidos')).toHaveText('3')
+
+    await boton.click()
+    const ventana = page.getByRole('dialog', { name: 'Cobros recibidos' })
+    await expect(ventana).toBeVisible()
+    await expect(ventana.getByTestId('cobro-recibido-item')).toHaveCount(3)
+    await expect(ventana.getByRole('button', { name: 'Facturar' }).first()).toBeVisible()
+    await expect(ventana.getByRole('button', { name: 'No es venta' }).first()).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(ventana).toHaveCount(0)
+    expect(await enCodigo(page)).toBe('campo-codigo')
+  } finally {
+    await page.request.post(`/api/cuentas-cobro/${id}/mp/quitar`, con({ pin: PIN_E2E }))
+    await page.request.post(`/api/cuentas-cobro/${id}/baja`, con({ pin: PIN_E2E }))
+  }
+})
+
+// RF-01, RF-27: la lista de resultados flota bajo el campo y no mueve el ticket ni el Total.
+test('búsqueda: la lista de resultados es flotante bajo el campo Código', async ({ page }) => {
+  await prepararCaja(page)
+  await escanearConLector(page, EAN_COCA)
+  const total = page.getByTestId('boton-cobrar')
+  const antes = await total.boundingBox()
+  const filaAntes = await page.getByTestId('ticket-item').first().boundingBox()
+
+  await page.keyboard.press('a')
+  const panel = page.getByTestId('panel-busqueda')
+  await expect(panel).toBeVisible()
+  await teclearHumano(panel.getByLabel('Buscar'), 'coca')
+  await expect(page.getByTestId('resultado-busqueda').first()).toBeVisible()
+
+  const posicion = await panel.evaluate((el) => getComputedStyle(el).position)
+  expect(['absolute', 'fixed']).toContain(posicion)
+  const campo = await codigo(page).boundingBox()
+  const lista = await panel.boundingBox()
+  expect(lista!.y).toBeGreaterThanOrEqual(campo!.y + campo!.height - 2)
+  const despues = await total.boundingBox()
+  const filaDespues = await page.getByTestId('ticket-item').first().boundingBox()
+  expect(despues!.y).toBeCloseTo(antes!.y, 0)
+  expect(filaDespues!.y).toBeCloseTo(filaAntes!.y, 0)
+  await page.keyboard.press('Escape')
+  await limpiarTicketSiExiste(page)
+})
+
+// Criterio 2: con 30 ítems solo se desplaza la lista; Total y Cobrar siguen dentro del viewport.
+for (const vista of [{ width: 1366, height: 768 }, { width: 1920, height: 1080 }]) {
+  test(`ticket: 30 ítems a ${vista.width}x${vista.height} con Total y Cobrar dentro del viewport`, async ({ page }) => {
+    test.setTimeout(60_000)
+    await page.setViewportSize(vista)
+    await prepararCaja(page)
+    const queso = await asegurarProducto(page, QUESO)
+    for (let i = 0; i < 30; i++) await agregarPesable(page, queso, 100 + i)
+    await page.reload()
+    await expect(page.getByTestId('ticket-item')).toHaveCount(30)
+    const cobrar = page.getByTestId('boton-cobrar')
+    await expect(cobrar).toBeVisible()
+    const caja = await cobrar.boundingBox()
+    expect(caja!.y).toBeGreaterThanOrEqual(0)
+    expect(caja!.y + caja!.height).toBeLessThanOrEqual(vista.height)
+    const total = await cobrar.getByTestId('ticket-total').boundingBox()
+    expect(total!.y + total!.height).toBeLessThanOrEqual(vista.height)
+    // Solo scrollea la lista, no la página.
+    expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)).toBe(true)
+    await cobrar.click()
+    await expect(page.getByRole('dialog', { name: 'Cobrar venta' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await limpiarTicketSiExiste(page)
+  })
+}
+
+// RF-60, RN-15: al tipear «3*» se ve 3× dentro del campo Código, a la izquierda.
+test('código: al tipear «3*» se ve el multiplicador 3× a la izquierda del campo', async ({ page }) => {
+  await prepararCaja(page)
+  await expect(page.getByTestId('multiplicador-activo')).toHaveCount(0)
+  await teclearHumano(codigo(page), '3*')
+  const mult = page.getByTestId('multiplicador-activo')
+  await expect(mult).toHaveText('3×')
+  const m = await mult.boundingBox()
+  const c = await codigo(page).boundingBox()
+  expect(m!.x).toBeGreaterThanOrEqual(c!.x - 2)
+  expect(m!.x + m!.width).toBeLessThanOrEqual(c!.x + c!.width / 2)
+  expect(m!.y).toBeGreaterThanOrEqual(c!.y - 2)
+  expect(m!.y + m!.height).toBeLessThanOrEqual(c!.y + c!.height + 2)
+  expect(await enCodigo(page)).toBe('campo-codigo')
+})
+
+// Limpieza (corre última, en orden de archivo): da de baja el PLU 392 para no interferir con otras specs.
+test('limpieza: da de baja el pesable de prueba (PLU 392)', async ({ page }) => {
+  await abrirEmparejada(page)
+  const prods = (await (await page.request.get('/api/productos?tipo=PESABLE')).json()) as Array<{ id: number; plu: number | null; activo: boolean }>
+  for (const p of prods.filter((x) => x.plu === QUESO.plu && x.activo)) {
+    await page.request.post(`/api/productos/${p.id}/baja`, { headers: { Origin: ORIGEN } })
+  }
+})

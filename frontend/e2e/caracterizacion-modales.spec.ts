@@ -10,6 +10,7 @@ import {
   EAN_COCA,
   ORIGEN,
   abrirEmparejada,
+  abrirMas,
   asegurarProducto,
   contarTonosError,
   escanearConLector,
@@ -70,6 +71,29 @@ const ABRIR: Record<string, (page: Page) => Promise<void>> = {
     await expect(page.getByText('Ese código no existe.')).toBeVisible()
     await page.getByRole('button', { name: 'Crear producto ahora' }).click()
   },
+  // T-DIS-02: el botón de cobros recibidos solo aparece con una cuenta con «Ver cobros»; se simula el listado.
+  cobrosRecibidos: async (page) => {
+    const ahora = new Date().toISOString()
+    await page.route(/\/api\/cobros-recibidos(\?.*)?$/, (r) =>
+      r.request().method() !== 'GET'
+        ? r.continue()
+        : r.fulfill({
+            json: {
+              cobros: [],
+              cuentas: [
+                {
+                  cuenta_cobro_id: 7003, cuenta_nombre: 'MP Modales', ver_cobros: true, sonido_cobros: false,
+                  ultima_consulta_en: ahora, ultimo_intento_en: ahora, estado_consulta: 'OK',
+                },
+              ],
+            },
+          }),
+    )
+    await page.reload()
+    await expect(page.getByTestId('ticket-item')).toHaveCount(1)
+    await pausaHumana(page)
+    await page.getByTestId('boton-cobros-recibidos').click()
+  },
   ayuda: async (page) => tecla(page, 'h'),
   consultor: async (page) => tecla(page, 'v'),
   espera: async (page) => tecla(page, 'q'),
@@ -83,7 +107,7 @@ const ABRIR: Record<string, (page: Page) => Promise<void>> = {
   consultarVentas: async (page) => tecla(page, 'Alt+t'),
   senaEnvase: async (page) => {
     await pausaHumana(page)
-    await page.getByTestId('btn-rapido-sena').click()
+    await abrirMas(page, 'sena')
   },
   informe: async (page) => tecla(page, 'Alt+z'),
   etiquetas: async (page) => tecla(page, 'Alt+e'),

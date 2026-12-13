@@ -293,7 +293,7 @@ test('clientes: RF-71 límite superado en rojo, F3/Q conserva cliente y quitar c
   await escanearConLector(page, EAN_COCA)
   await page.keyboard.press('F3')
   await expect(page.getByTestId('cliente-ticket')).toHaveCount(0)
-  await expect(page.getByTestId('indicador-espera')).toHaveText('En espera: 1 (Q)')
+  await expect(page.getByTestId('indicador-espera')).toHaveText('1')
 
   await page.keyboard.press('q')
   const modalQ = page.getByRole('dialog', { name: 'Tickets en espera' })
@@ -503,7 +503,9 @@ test.describe('clientes y ventas sin teclado (C2 de PC-3)', () => {
     await expect(asignar).toHaveCount(0)
 
     // Cobro de cuenta corriente (Alt+W).
-    const cobroCC = page.getByTestId('boton-cobro-cc')
+    // T-DIS-02: vive en el menú «Caja y cierres».
+    await page.getByRole('button', { name: 'Caja y cierres' }).tap()
+    const cobroCC = page.getByTestId('menu-item-cobro-cuenta')
     await expect(cobroCC).toBeVisible()
     expect((await cobroCC.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
     await cobroCC.tap()
@@ -513,7 +515,8 @@ test.describe('clientes y ventas sin teclado (C2 de PC-3)', () => {
     await expect(modalCC).toHaveCount(0)
 
     // Consultar ventas (Alt+T).
-    const consultar = page.getByTestId('boton-consultar-ventas')
+    await page.getByRole('button', { name: 'Caja y cierres' }).tap()
+    const consultar = page.getByTestId('menu-item-consultar-ventas')
     await expect(consultar).toBeVisible()
     expect((await consultar.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
     await consultar.tap()

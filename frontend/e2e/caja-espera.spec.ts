@@ -9,7 +9,7 @@
 //
 // Contrato de pantalla que asume la spec (CajaPC.svelte, ModalEspera.svelte):
 //   - Indicador en caja: data-testid="indicador-espera" visible cuando
-//     turno === 'abierto' && en_espera > 0, con texto "En espera: N (Q)",
+//     turno === 'abierto' && en_espera > 0, con el contador (N) dentro del botón «En espera»,
 //     clicable para abrir Q.
 //   - ModalEspera: role="dialog" con nombre "Tickets en espera"; contenedor
 //     enfocable (tabindex="-1", foco al abrir); indicador-modo = "MODAL".
@@ -31,6 +31,7 @@ import {
   PRODUCTO_CERVEZA,
   PRODUCTO_JAMON,
   abrirEmparejada,
+  filaUltimo,
   asegurarCocaCola,
   asegurarProducto,
   asegurarTurnoAbierto,
@@ -158,7 +159,7 @@ test('espera: @PC-1 HU-03 pausar ticket de 4 ítems con F3, atender otro y retom
   await expect(page.getByTestId('ticket-item')).toHaveCount(4)
   await expect(page.getByTestId('ticket-total')).toHaveText('$12.500')
   await expect(page.getByTestId('contador-unidades')).toHaveText('10')
-  await expect(page.getByTestId('item-destacado')).toContainText('Jamón cocido')
+  await expect(filaUltimo(page)).toContainText('Jamón cocido')
 
   // Entrada parcial (2*) se limpia al pausar con F3; F3 responde en < 300 ms sin abrir búsqueda del navegador.
   await teclearHumano(campoCodigo, '2*')
@@ -167,7 +168,7 @@ test('espera: @PC-1 HU-03 pausar ticket de 4 ítems con F3, atender otro y retom
   const tPausa = performance.now()
   await page.keyboard.press('F3')
   await expect(page.getByTestId('ticket-item')).toHaveCount(0)
-  await expect(page.getByTestId('indicador-espera')).toHaveText('En espera: 1 (Q)')
+  await expect(page.getByTestId('indicador-espera')).toHaveText('1')
   expect(performance.now() - tPausa).toBeLessThan(300)
 
   await expect(page.getByTestId('ticket-total')).toHaveText('$0')
@@ -213,9 +214,9 @@ test('espera: @PC-1 HU-03 pausar ticket de 4 ítems con F3, atender otro y retom
   await expect(campoCodigo).toBeFocused()
   await expect(page.getByTestId('ticket-total')).toHaveText('$12.500')
   await expect(page.getByTestId('contador-unidades')).toHaveText('10')
-  await expect(page.getByTestId('item-destacado')).toContainText('Jamón cocido')
+  await expect(filaUltimo(page)).toContainText('Jamón cocido')
   // El otro ticket que estaba activo quedó auto-pausado en espera.
-  await expect(page.getByTestId('indicador-espera')).toHaveText('En espera: 1 (Q)')
+  await expect(page.getByTestId('indicador-espera')).toHaveText('1')
 })
 
 // CP-30, RF-02, RF-05, RNF-03: pausar 2 tickets, recargar y abrir otro contexto
@@ -234,25 +235,25 @@ test('espera: CP-30 2 tickets pausados sobreviven recarga y nuevo contexto sin r
   await escanearConLector(page, EAN_COCA)
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
   await page.keyboard.press('F3')
-  await expect(page.getByTestId('indicador-espera')).toHaveText('En espera: 1 (Q)')
+  await expect(page.getByTestId('indicador-espera')).toHaveText('1')
 
   // Ticket B: 2* Cerveza ($2.000)
   await teclearHumano(campoCodigo, '2*')
   await escanearConLector(page, EAN_CERVEZA)
   await expect(page.getByTestId('ticket-total')).toHaveText('$2.000')
   await page.keyboard.press('F3')
-  await expect(page.getByTestId('indicador-espera')).toHaveText('En espera: 2 (Q)')
+  await expect(page.getByTestId('indicador-espera')).toHaveText('2')
 
   // Recarga de página: el indicador y la lista persisten intactos.
   await page.reload()
   await esperarConectada(page)
-  await expect(page.getByTestId('indicador-espera')).toHaveText('En espera: 2 (Q)')
+  await expect(page.getByTestId('indicador-espera')).toHaveText('2')
 
   // Nuevo contexto de página (misma sesión del dispositivo) también ve ambos tickets en Q.
   const pagina2 = await page.context().newPage()
   await pagina2.goto('/')
   await esperarConectada(pagina2)
-  await expect(pagina2.getByTestId('indicador-espera')).toHaveText('En espera: 2 (Q)')
+  await expect(pagina2.getByTestId('indicador-espera')).toHaveText('2')
   await pagina2.keyboard.press('q')
   const modal2 = pagina2.getByRole('dialog', { name: 'Tickets en espera' })
   await expect(modal2.getByTestId('espera-fila')).toHaveCount(2)
@@ -281,7 +282,7 @@ test('espera: CP-30 2 tickets pausados sobreviven recarga y nuevo contexto sin r
   await page.keyboard.press('Enter')
   await expect(modal).toHaveCount(0)
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
-  await expect(page.getByTestId('indicador-espera')).toHaveText('En espera: 1 (Q)')
+  await expect(page.getByTestId('indicador-espera')).toHaveText('1')
 
   // Clic en el indicador abre Q; retomar por clic en la fila también funciona.
   await page.getByTestId('indicador-espera').click()
@@ -289,7 +290,7 @@ test('espera: CP-30 2 tickets pausados sobreviven recarga y nuevo contexto sin r
   await modal.getByTestId('espera-fila').first().click()
   await expect(modal).toHaveCount(0)
   await expect(page.getByTestId('ticket-total')).toHaveText('$2.000')
-  await expect(page.getByTestId('indicador-espera')).toHaveText('En espera: 1 (Q)')
+  await expect(page.getByTestId('indicador-espera')).toHaveText('1')
 
   expect(ajenas).toEqual([])
 })
@@ -393,7 +394,7 @@ test('espera: RN-15 y CP-37 aislamiento en modal Q, Búsqueda y ayuda H', async 
 
 // RF-02, RF-31, RNF-03, RNF-14: F3 vacío (y tras Delete) suena error y avisa;
 // retomar con ticket vaciado por Delete funciona sin error; auto-pausa con
-// ticket activo actualiza "En espera: N (Q)"; sin errores de consola ni externas.
+// ticket activo actualiza el contador N de «En espera»; sin errores de consola ni externas.
 test('espera: auto-pausa, Supr vacío y F3 vacío sin errores de consola ni peticiones externas', async ({ page }) => {
   const erroresConsola: string[] = []
   const ajenas: string[] = []
@@ -434,7 +435,7 @@ test('espera: auto-pausa, Supr vacío y F3 vacío sin errores de consola ni peti
   // 3) Pausar Ticket 1 (Coca), iniciar Ticket 2 (Cerveza), vaciar Ticket 2 con Delete y retomar Ticket 1 sin error.
   await escanearConLector(page, EAN_COCA)
   await page.keyboard.press('F3')
-  await expect(page.getByTestId('indicador-espera')).toHaveText('En espera: 1 (Q)')
+  await expect(page.getByTestId('indicador-espera')).toHaveText('1')
 
   await escanearConLector(page, EAN_CERVEZA)
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.000')
@@ -449,9 +450,9 @@ test('espera: auto-pausa, Supr vacío y F3 vacío sin errores de consola ni peti
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
   await expect(page.getByTestId('indicador-espera')).toHaveCount(0)
 
-  // 4) Auto-pausa: pausar Coca, cargar Cerveza activo y retomar Coca → Cerveza pasa a "En espera: 1 (Q)".
+  // 4) Auto-pausa: pausar Coca, cargar Cerveza activo y retomar Coca → Cerveza pasa a el contador 1.
   await page.keyboard.press('F3')
-  await expect(page.getByTestId('indicador-espera')).toHaveText('En espera: 1 (Q)')
+  await expect(page.getByTestId('indicador-espera')).toHaveText('1')
   await escanearConLector(page, EAN_CERVEZA)
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.000')
 
@@ -460,7 +461,7 @@ test('espera: auto-pausa, Supr vacío y F3 vacío sin errores de consola ni peti
   await page.keyboard.press('Enter')
   await expect(modal).toHaveCount(0)
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
-  await expect(page.getByTestId('indicador-espera')).toHaveText('En espera: 1 (Q)')
+  await expect(page.getByTestId('indicador-espera')).toHaveText('1')
 
   await page.keyboard.press('q')
   await expect(modal.getByTestId('espera-fila')).toHaveCount(1)

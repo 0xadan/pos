@@ -12,9 +12,9 @@
 //         ('PRODUCTO' | 'GENERICO' | 'PESABLE' | 'AJUSTE' | 'SENA' | 'ENVASE').
 //       - Banner de aviso/confirmación en caja: [data-testid="aviso-caja"].
 //       - Botones rápidos de señas y envases (tabindex="-1"):
-//           [data-testid="btn-rapido-sena"] ("+ Seña")
-//           [data-testid="btn-rapido-envase"] ("+ Envase")
-//           [data-testid="btn-devolver-sena-envase"] ("Devolver seña/envase")
+//           menú «Más» (abrirMas): Seña
+//           menú «Más»: Envase
+//           menú «Más»: Devolver seña/envase
 //   - ModalAjuste.svelte (E / D):
 //       - role="dialog" con nombre "Aplicar recargo" (E) o "Aplicar descuento" (D).
 //       - Campos: getByLabel('Alcance') ('TOTAL' | 'ITEM'), getByLabel('Modo') ('IMPORTE' | 'PORCENTAJE'),
@@ -51,6 +51,7 @@ import {
   ORIGEN, ORIGEN_WS,
   PIN_E2E,
   abrirEmparejada,
+  abrirMas,
   asegurarProducto,
   asegurarTurnoAbierto,
   esperarFacturasConCae,
@@ -397,7 +398,7 @@ test('señas y envases: agregar al ticket, cobrar y devolver sin ticket con PIN'
   const esperadoInicial = await efectivoEsperadoAPI(page)
 
   // + Seña $1.500
-  await page.getByTestId('btn-rapido-sena').click()
+  await abrirMas(page, 'sena')
   const modalSena = page.getByRole('dialog', { name: 'Agregar seña' })
   await expect(modalSena).toBeVisible()
   await expect(modalSena.getByLabel('Monto')).toBeFocused()
@@ -408,7 +409,7 @@ test('señas y envases: agregar al ticket, cobrar y devolver sin ticket con PIN'
   await expect(page.locator('[data-testid="ticket-item"][data-tipo="SENA"]')).toHaveCount(1)
 
   // + Envase x2 a $500 = $1.000
-  await page.getByTestId('btn-rapido-envase').click()
+  await abrirMas(page, 'envase')
   const modalEnvase = page.getByRole('dialog', { name: 'Agregar envase' })
   await expect(modalEnvase).toBeVisible()
   await modalEnvase.getByLabel('Monto').fill('500')
@@ -434,7 +435,7 @@ test('señas y envases: agregar al ticket, cobrar y devolver sin ticket con PIN'
 
   // Devolver envase sin ticket ($1.000) con motivo y PIN → baja efectivo esperado $1.000 y pulsa cajón.
   const impresoraDesde = leerImpresoraFalsa().length
-  await page.getByTestId('btn-devolver-sena-envase').click()
+  await abrirMas(page, 'devolver-sena-envase')
   const modalDevSena = page.getByRole('dialog', { name: 'Devolver seña o envase' })
   await expect(modalDevSena).toBeVisible()
   await modalDevSena.getByLabel('Tipo').selectOption('ENVASE')
@@ -467,7 +468,7 @@ test('lector RN-15 y RNF-03: los 4 modales nuevos ignoran lecturas con sonido de
     { nombre: 'Aplicar recargo', abrir: async () => page.keyboard.press('e') },
     { nombre: 'Abrir cajón', abrir: async () => page.keyboard.press('g') },
     { nombre: 'Consultar ventas', abrir: async () => page.keyboard.press('Alt+t') },
-    { nombre: 'Agregar seña', abrir: async () => page.getByTestId('btn-rapido-sena').click() },
+    { nombre: 'Agregar seña', abrir: async () => abrirMas(page, 'sena') },
   ]
 
   for (const m of aperturas) {

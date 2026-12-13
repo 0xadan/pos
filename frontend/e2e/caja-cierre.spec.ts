@@ -579,7 +579,7 @@ test('cierre: CP-45 ticket en espera pasa al turno siguiente y se cobra', async 
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
   await pausaHumana(page)
   await page.keyboard.press('F3')
-  await expect(page.getByTestId('indicador-espera')).toHaveText('En espera: 1 (Q)')
+  await expect(page.getByTestId('indicador-espera')).toHaveText('1')
 
   const z = await abrirConTecla(page, 'z', 'Cierre Z')
   await z.getByLabel('Efectivo contado').fill('20000')
@@ -602,7 +602,7 @@ test('cierre: CP-45 ticket en espera pasa al turno siguiente y se cobra', async 
   await page.keyboard.press('Enter')
   await expect(apertura).toHaveCount(0)
   await expect(page.getByTestId('resumen-turno')).toBeVisible()
-  await expect(page.getByTestId('indicador-espera')).toHaveText('En espera: 1 (Q)')
+  await expect(page.getByTestId('indicador-espera')).toHaveText('1')
 
   // Q → retomar → cobrar en efectivo justo.
   await pausaHumana(page)

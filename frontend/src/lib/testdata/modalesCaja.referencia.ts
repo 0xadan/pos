@@ -27,6 +27,7 @@ export const BANDERAS = [
   'senaEnvase',
   'informe',
   'etiquetas',
+  'cobrosRecibidos',
 ] as const
 
 export type Bandera = (typeof BANDERAS)[number]
@@ -64,7 +65,8 @@ export function modalAbierto(b: Banderas): boolean {
     b.consultarVentas ||
     b.senaEnvase ||
     b.informe ||
-    b.etiquetas
+    b.etiquetas ||
+    b.cobrosRecibidos
   )
 }
 
@@ -89,7 +91,8 @@ export function tipoModal(b: Banderas): TipoModalRef | null {
               b.cajon ||
               b.consultarVentas ||
               b.informe ||
-              b.senaEnvase
+              b.senaEnvase ||
+              b.cobrosRecibidos
             ? 'ignorar'
             : null
 }
@@ -113,7 +116,8 @@ export function modalAbiertoSinConsultor(b: Banderas): boolean {
     b.consultarVentas ||
     b.senaEnvase ||
     b.informe ||
-    b.etiquetas
+    b.etiquetas ||
+    b.cobrosRecibidos
   )
 }
 
@@ -138,6 +142,7 @@ export function cancelarModalActivo(b: Banderas): Bandera | null {
   else if (b.generico) return 'generico'
   else if (b.pesable) return 'pesable'
   else if (b.rapido) return 'rapido'
+  else if (b.cobrosRecibidos) return 'cobrosRecibidos'
   return null
 }
 
@@ -170,8 +175,8 @@ export function confirmarModalActivo(b: Banderas): Bandera | null {
 /** Orden de Esc (posición 0 = actúa primero); `reabriendo` no figura. */
 export const ORDEN_CANCELAR: readonly Bandera[] = [
   'etiquetas', 'informe', 'ajuste', 'cajon', 'consultarVentas', 'senaEnvase', 'caja', 'ayuda', 'consultor', 'espera',
-  'cliente', 'cobroCC', 'esperaQR', 'cobro', 'cancelar', 'fondo', 'generico', 'pesable', 'rapido',
+  'cliente', 'cobroCC', 'esperaQR', 'cobro', 'cancelar', 'fondo', 'generico', 'pesable', 'rapido', 'cobrosRecibidos',
 ]
 
-/** Orden de Enter: igual que Esc sin `esperaQR`. */
-export const ORDEN_CONFIRMAR: readonly Bandera[] = ORDEN_CANCELAR.filter((x) => x !== 'esperaQR')
+/** Orden de Enter: igual que Esc sin `esperaQR` ni `cobrosRecibidos` (T-DIS-02: Enter no actúa). */
+export const ORDEN_CONFIRMAR: readonly Bandera[] = ORDEN_CANCELAR.filter((x) => x !== 'esperaQR' && x !== 'cobrosRecibidos')
