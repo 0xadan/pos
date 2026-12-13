@@ -79,3 +79,11 @@ describe('estadoVisualEspera: transferencia', () => {
     expect(estadoVisualEspera(transf({ estado: 'Vencido' }), AHORA).titulo).toBe('Esperando la transferencia')
   })
 })
+
+describe('estadoVisualEspera: transferencia rechazada (corrección ronda 1)', () => {
+  it('Rechazado en transferencia no es error: sigue esperando', () => {
+    const v = estadoVisualEspera(cobro({ medio: 'TRANSFERENCIA', ventanaHasta: '2026-12-13T15:05:00Z', estado: 'Rechazado' }), AHORA)
+    expect(v.tono).toBe('espera')
+    expect(v.icono).toBe('…')
+  })
+})

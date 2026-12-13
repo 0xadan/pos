@@ -118,6 +118,29 @@ describe('listaMedios: enviando bloquea todo (RN-15, nada se toca mientras se co
   })
 })
 
+describe('listaMedios: mixto y PIN no dejan tocar la lista (corrección ronda 1)', () => {
+  it('con 2 tramos los 5 medios quedan deshabilitados y los elegidos se siguen viendo', () => {
+    const l = listaMedios(con({ paso: 'fiado', medios: ['EFECTIVO', 'FIADO'], cliente: { nombre: 'Doña Rosa' } }))
+    expect(l.every((i) => i.deshabilitado)).toBe(true)
+    expect(l.filter((i) => i.elegido).map((i) => i.medio)).toEqual(['EFECTIVO', 'FIADO'])
+  })
+  it('con 2 tramos del mismo medio también se deshabilita', () => {
+    expect(listaMedios(con({ paso: 'tarjeta', medios: ['TARJETA', 'TARJETA'] })).every((i) => i.deshabilitado)).toBe(true)
+  })
+  it('con 1 tramo sigue tocable (cambiar medio)', () => {
+    expect(listaMedios(con({ paso: 'efectivo', medios: ['EFECTIVO'] })).every((i) => !i.deshabilitado)).toBe(true)
+  })
+  it('en el paso PIN la lista queda deshabilitada aun con 1 tramo', () => {
+    const l = listaMedios(con({ paso: 'pin', medios: ['FIADO'], cliente: { nombre: 'Doña Rosa' } }))
+    expect(l.every((i) => i.deshabilitado)).toBe(true)
+  })
+  it('en el selector se ignoran los medios: ninguno elegido ni deshabilitado', () => {
+    const l = listaMedios(con({ paso: 'selector', medios: ['EFECTIVO', 'FIADO'], cliente: { nombre: 'X' } }))
+    expect(l.some((i) => i.elegido)).toBe(false)
+    expect(l.every((i) => !i.deshabilitado)).toBe(true)
+  })
+})
+
 describe('accionAlTocarMedio', () => {
   it('en el selector se elige', () => {
     expect(accionAlTocarMedio('selector')).toBe('elegir')

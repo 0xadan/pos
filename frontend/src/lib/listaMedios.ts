@@ -36,6 +36,9 @@ const MEDIOS: Array<{ medio: MedioPago; testid: string; etiqueta: string }> = [
 
 export function listaMedios(e: EntradaListaMedios): ItemMedio[] {
   const enTramos = new Set<MedioPago>(e.paso === 'selector' ? [] : e.medios)
+  // Con ≥ 2 tramos (mixto) o en el PIN la lista no se toca: sumar es «+ Pagar una parte…», quitar es «Quitar»
+  // y la única salida del PIN es «Volver».
+  const bloqueada = e.paso === 'pin' || (e.paso !== 'selector' && e.medios.length >= 2)
   return MEDIOS.map((m, i) => {
     let sinOpcion = false
     let nota: string | null = null
@@ -50,7 +53,7 @@ export function listaMedios(e: EntradaListaMedios): ItemMedio[] {
       ...m,
       atajo: String(i + 1),
       elegido: enTramos.has(m.medio),
-      deshabilitado: sinOpcion || e.enviando,
+      deshabilitado: sinOpcion || e.enviando || bloqueada,
       nota,
     }
   })

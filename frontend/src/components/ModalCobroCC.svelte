@@ -361,6 +361,12 @@
           </select>
         </div>
 
+        {#if deudorSeleccionado}
+          <p class="rounded-[0.625em] bg-suave px-[1em] py-[0.5em] text-[1em] text-tinta-2">
+            Saldo pendiente: <span class="font-bold text-tinta">{formatearPantalla(deudorSeleccionado.cliente.saldoCentavos)}</span>
+          </p>
+        {/if}
+
         <div>
           <label class="block text-[0.8125em] font-bold uppercase tracking-[0.05em] text-tinta-2" for="cc-monto">Monto a cobrar</label>
           <input

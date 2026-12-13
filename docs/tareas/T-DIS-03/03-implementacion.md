@@ -66,3 +66,10 @@
 - Desvío menor: se quitó el párrafo «Saldo pendiente: $…» (lo cubre «Debe $…» de la tarjeta; ninguna spec lo usaba).
 - Pruebas: `e2e/cobro-cc-diseno.spec.ts` nueva (3 casos, fallaban antes). Ninguna spec existente cambió de selector.
 - Verde: vitest (3127), `make lint`, e2e `cobro-cc-diseno`+`cobro-cc-receptor` (7), `caja-clientes`, `caja-cobro`, `facturacion`, `caja-diseno`, `cobro-diseno` (51).
+
+## Corrección ronda 1
+- `lib/listaMedios.ts`: la lista queda deshabilitada con ≥ 2 tramos y en el paso PIN (con 1 tramo sigue «Cambiar medio»). Casos nuevos en `listaMedios.test.ts` (incluida la guarda del selector) y en `estadoVisualEspera.test.ts` (transferencia Rechazado). e2e en `cobro-diseno.spec.ts` (mixto y PIN con «Volver»).
+- `cobro-cc-diseno.spec.ts`: valores exactos ($1.234,50, vuelto $765,50, resultado). `ModalCobroCC`: restituido «Saldo pendiente».
+- Nota de la lista a 0,8125 em; `setInterval` de las tres esperas a 1000 ms (la cuenta regresiva muestra segundos enteros).
+- `test.skip` de `cobro-diseno.spec.ts` reemplazado por un `page.route` que devuelve cero cuentas.
+- Desvío: los imports de `ModalCobro.svelte` no se reformatearon; el script pasaría de 574 líneas (573 hoy, 622 reformateado).

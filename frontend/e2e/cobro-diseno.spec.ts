@@ -143,9 +143,11 @@ test('cobro: la lista sigue visible en el detalle de efectivo y marca Efectivo c
 
 // ADR 0028: un medio sin cuenta se ve deshabilitado y con el texto «Sin cuenta» (no solo color).
 test('cobro: un medio sin cuenta queda deshabilitado con su nota escrita', async ({ page }) => {
+  // Aislado: la lista de cuentas llega vacía, sin depender de lo que dejaron otras specs.
+  await page.route('**/api/cuentas-cobro', (r) =>
+    r.request().method() === 'GET' ? r.fulfill({ json: { cuentas: [] } }) : r.fallback())
   const d = await abrirCobro(page)
   const trans = d.getByTestId('medio-transferencia')
-  if (await trans.isEnabled()) test.skip(true, 'otra spec dejó una cuenta de transferencia: este caso no aplica')
   await expect(trans).toBeDisabled()
   await expect(trans).toContainText('Sin cuenta')
   await page.keyboard.press('Escape')
@@ -504,6 +506,13 @@ test('fiado: tres cifras, banda de límite, alerta con PIN y Sin tope, con contr
     await expect(d.getByTestId('cobro-alerta-limite')).toBeVisible()
     await expect(d.getByTestId('cobro-fiado-dentro')).toHaveCount(0)
     await expect(d.getByTestId('cobro-fiado-va-a-deber')).toHaveText(pesos(total))
+    // En el paso PIN la lista de medios no se toca: la única salida es «Volver».
+    await d.getByTestId(TESTID_CONFIRMAR_COBRO).click()
+    await expect(d.getByTestId('cobro-pin')).toBeVisible()
+    for (const m of MEDIOS) await expect(d.getByTestId(`medio-${m}`)).toBeDisabled()
+    await d.getByRole('button', { name: /^Volver/ }).click()
+    await expect(d.getByTestId('cobro-pin')).toHaveCount(0)
+    await expect(d.getByTestId('cobro-alerta-limite')).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(d).toHaveCount(0)
 
@@ -545,6 +554,9 @@ for (const vista of VISTAS) {
       }
       await expect(d.getByLabel('Efectivo recibido')).toBeFocused()
       await d.getByTestId('sumar-medio-qr').click()
+      await expect(d.getByTestId('tramo-cobro')).toHaveCount(2)
+      // Con 2 tramos la lista de medios no se toca: no borra nada (sumar y quitar van por sus botones).
+      for (const m of MEDIOS) await expect(d.getByTestId(`medio-${m}`)).toBeDisabled()
       await expect(d.getByTestId('tramo-cobro')).toHaveCount(2)
       const quitar = d.getByRole('button', { name: 'Quitar' })
       await expect(quitar).toHaveCount(2)

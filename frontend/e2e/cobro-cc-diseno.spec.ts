@@ -48,7 +48,8 @@ for (const vista of [{ width: 1366, height: 768 }, { width: 1920, height: 1080 }
     await expect(d.getByTestId('marco-cobro-cerrar')).toBeVisible()
     const tarjeta = d.getByTestId('cc-cliente-tarjeta')
     await expect(tarjeta).toBeVisible()
-    await expect(d.getByTestId('cc-cliente-debe')).toContainText(/^Debe \$/)
+    await expect(d.getByTestId('cc-cliente-debe')).toHaveText('Debe $1.234,50')
+    await expect(d.getByText(/Saldo pendiente/)).toBeVisible()
     const monto = d.getByLabel('Monto a cobrar')
     const bm = (await monto.boundingBox())!
     expect(bm.height).toBeGreaterThanOrEqual(56)
@@ -56,7 +57,7 @@ for (const vista of [{ width: 1366, height: 768 }, { width: 1920, height: 1080 }
     const boton = d.getByTestId('cobro-cc-confirmar')
     await expect(boton).toBeVisible()
     expect((await boton.boundingBox())!.height).toBeGreaterThanOrEqual(60)
-    await expect(d.getByTestId('cobro-cc-total')).toHaveText(/^\$[\d.]+(,\d\d)?$/)
+    await expect(d.getByTestId('cobro-cc-total')).toHaveText('$1.234,50')
     await expect(boton).toHaveCSS('background-color', 'rgb(15, 127, 92)')
     // controles ≥ 44 px
     for (const loc of [d.locator('#cc-cliente'), d.getByTestId('cc-medio'), d.locator('#cc-nota'), d.getByTestId('marco-cobro-cerrar')]) {
@@ -77,9 +78,17 @@ test('cobro-cc-diseno: atajos ocultos sin Alt, visibles con Alt y el cobro sigue
   await expect(kbd).toBeVisible()
   await page.keyboard.up('Alt')
   await expect(kbd).toBeHidden()
+  // Efectivo recibido mayor que el monto: vuelto = 2.000 − 1.234,50 = 765,50.
+  await d.getByLabel('Efectivo recibido').fill('2000')
+  await expect(d.getByTestId('cobro-cc-vuelto')).toHaveText('$765,50')
   await page.keyboard.press('Enter')
-  await expect(d.getByTestId('cobro-cc-resultado')).toBeVisible()
-  await expect(d.getByTestId('cobro-cc-resultado')).toContainText('Cobro registrado')
+  const res = d.getByTestId('cobro-cc-resultado')
+  await expect(res).toBeVisible()
+  await expect(res).toContainText('Cobro registrado')
+  await expect(res).toContainText('Monto cobrado $1.234,50')
+  await expect(res).toContainText('Efectivo recibido $2.000')
+  await expect(res).toContainText('Vuelto $765,50')
+  await expect(res).toContainText('Nuevo saldo $0')
   await page.keyboard.press('Escape')
   await expect(d).toHaveCount(0)
 })

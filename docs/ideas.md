@@ -42,6 +42,8 @@ El alcance está congelado desde el 2026-12-11 (decisión del Dueño): hasta que
 | 2026-12-12 | Retención de backups en Drive: hoy se suben todos y no se borra ninguno; definir cuántos conservar (por ejemplo, los últimos N) y cómo borrar sin tocar `drive.file` ajeno | T-PC4-03 (parte a) | Hoy Drive crece sin límite; los archivos nunca se borran desde el sistema (solo agregado) |
 | 2026-12-12 | Reencolar al reconectar los backups CREADOS con Drive desconectada (hoy no se suben y no hay forma de subirlos desde la pantalla); también ver el tope de intentos (hoy no hay: un backup reintentable sigue vivo) | T-PC4-03 (parte a, revisión) | ADR 0051, decisiones 8 y 13; la decisión de reencolar está a revisar |
 | 2026-12-12 | Más tipos de titular en los carteles: 2x1, 2ª al 50%, −20% (redondeado para abajo), «Solo hoy» y pesable con precio de 100 g | rediseño (Dueño) | Salen de los datos de RF-14 (precio por cantidad); es solo presentación |
+| 2026-12-13 | Teclado numérico en pantalla en el cobro (efectivo y cobro de cuenta), como en el lienzo «Mostrador» | T-DIS-03 (decisión 4 del Dueño) | Hoy los billetes, «Justo» y «Borrar» ya se tocan con el dedo |
+| 2026-12-13 | Elegir la cuenta de cobro y la terminal con píldoras en vez de lista desplegable, como en el lienzo | T-DIS-03 (plan) | Las píldoras rompen `selectOption` de las specs y el `data-campo` del foco; requiere rehacer esos selectores |
 
 ## Requisito para T-PC3-11 (anotado en T-PC3-04)
 - Un cobro de `Alt+W` registrado en Manual (Transferencia/QR/Tarjeta) ya genera su Factura C en T-PC3-04. Si ese mismo ingreso aparece luego en Cobros recibidos (cuenta con `ver_cobros`), T-PC3-11 **debe** vincularlo al pago y no facturarlo de nuevo (RN-23, RN-04). Sin esa defensa hay doble factura.

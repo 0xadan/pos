@@ -29,11 +29,11 @@
       onclick={() => onTocar(it.medio)}
       class="flex h-[3.5em] items-center gap-[0.75em] rounded-[0.75em] border px-[0.875em] text-left text-[1.0625em] font-semibold disabled:cursor-default {it.elegido
         ? 'border-tinta bg-tinta text-white'
-        : 'border-borde bg-white text-tinta'} {it.elegido ? '' : it.deshabilitado ? 'bg-fondo text-tinta-3' : 'hover:bg-fondo'}"
+        : 'border-borde bg-white text-tinta'} {it.elegido ? '' : it.deshabilitado ? 'border-dashed bg-fondo text-tinta-3' : 'hover:bg-fondo'}"
     >
       <span class="flex-1">{it.etiqueta}</span>
       {#if it.nota}
-        <span class="text-[0.75em] font-semibold {it.elegido ? 'text-white' : 'text-tinta-2'}">{it.nota}</span>
+        <span class="text-[0.8125em] font-semibold {it.elegido ? 'text-white' : 'text-tinta-2'}">{it.nota}</span>
       {/if}
       <kbd>{it.atajo}</kbd>
     </button>
