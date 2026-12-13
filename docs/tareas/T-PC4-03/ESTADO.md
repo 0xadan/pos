@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — implementación parte (a) backend, tanda A |
-| Próximo paso | Tanda A (dominio): qa-pruebas escribe pruebas que fallan y dev-backend implementa; luego B (adaptador google), C (integración, migración 0033, API). Parte (b) frontend solo cuando T-DIS-01 cierre |
+| Fase actual | F3 parte (a) cerrada y verificada; parte (b) frontend pendiente (espera a T-DIS-01) |
+| Próximo paso | Cuando T-DIS-01 cierre: parte (b) = BackupDrive.svelte en Configuración, backupsApi.ts, backupDrive.ts, Vitest, e2e con POS_DRIVE=falso; revisores caja/alcance; verificación con make test-e2e; cierre con aprobación; tildar T-PC4-03 |
 | Plan aprobado | sí (Dueño, 2026-12-12): partición en (a) backend y (b) frontend+cierre; (b) espera a T-DIS-01; commits por ruta; sin make test-e2e mientras la otra sesión pueda correrlo |
 | Commit base | 157d58be4ac56675759a8f17281df1e1d5868717 |
 | Etapa | PC-4 |
@@ -23,3 +23,4 @@
 | 2026-12-12 | Claude Code | F1-F2 | Análisis, investigación Drive y plan (técnico + pruebas) hechos |
 | 2026-12-12 | Claude Code | F2 | Plan aprobado por el Dueño con partición (a)/(b) |
 | 2026-12-12 | Claude Code | F3 | Tandas A y B verdes; tanda C: pruebas rojas escritas, C1 (migración, repo, falso, registro, config, Z sin frase) en implementación. Dueño ordenó modo autónomo (AUTONOMO.md → ACTIVO, límite T-PC4-03); sin ramas por la sesión paralela de T-DIS-01 |
+| 2026-12-12 | Claude Code (autónomo) | F3-F6 | Parte (a) backend: 3 commits (453ca2e, 1db97a7, 9241821), revisión 2 rondas sin bloqueantes, make test y make lint verdes, doc (ADR 0051, propuesta 0036, persona.md, CHANGELOG, CLAUDE.md). Parte (b) bloqueada por dependencia con T-DIS-01 (acordado con el Dueño). Sin tildar en el plan |

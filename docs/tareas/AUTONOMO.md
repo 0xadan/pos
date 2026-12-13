@@ -198,3 +198,8 @@ Lo lee el flujo `autonomo` (`/pos:autonomo`) al empezar cada iteración del loop
 | Tarea | Motivo | Rama |
 | :--- | :--- | :--- |
 
+
+## T-PC4-03 (autónomo, 2026-12-12)
+- **Parte (a) backend hecha y verificada** (commits 453ca2e, 1db97a7, 9241821 + documentación). Riesgo alto (cripto, migraciones, cola idempotente): revisión en 2 rondas, sin bloqueantes abiertos. No se tildó en el plan.
+- **Bloqueada, motivo B:** la parte (b) (pantalla de Configuración, e2e) espera a que cierre T-DIS-01, que trabaja otra sesión en el mismo árbol (ADR 0028 y `make test-e2e` comparten puerto). Cuando T-DIS-01 cierre, retomar con `/pos:retomar T-PC4-03`.
+- **Para el Dueño:** (1) revisar ADR 0051 (decisiones 13 y la del PIN de ~30 min) y aprobar o no la propuesta 0036 (tablas de backup en 7.2); (2) [Persona] `docs/tareas/T-PC4-03/persona.md` (app de Google Cloud, los nombres de la consola están escritos de memoria: confirmarlos); (3) hueco: un Z con Drive desconectada no se sube nunca desde la pantalla.

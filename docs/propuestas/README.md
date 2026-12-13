@@ -47,3 +47,4 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0033 | RN-21: reenviar, descartar y destrabar comprobantes; aclaración de 7.4 | aprobada y aplicada (2026-12-12) | T-PC3-08 |
 | 0034 | Tope de monotributo: CUIT sugerido con más margen, facturado y alerta, ritmo de la proyección, CP-09 | aprobada y aplicada (2026-12-12) | T-PC3-09 |
 | 0035 | RN-20.1: un EAN exacto en `CODIGO_BARRA` gana al prefijo de balanza; 10.4: exportación completa de PLU ante cambios de pesables y botón «Exportar a la balanza» | propuesta | T-PC4-01 |
+| 0036 | Tablas del backup en Drive (`BACKUP`, `BACKUP_SUBIDA`, `DRIVE_CONEXION`) en 7.2 y aclaración de que la cola no es una quinta máquina en 7.4 | propuesta | T-PC4-03 |
