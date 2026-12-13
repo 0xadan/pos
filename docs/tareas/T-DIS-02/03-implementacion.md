@@ -206,3 +206,9 @@ Solo `frontend/` y esta carpeta.
 6. **Caja M-7**: `PanelTeclas` subió de `bottom-[7em]` a `bottom-[11em]`; spec «el panel no tapa el botón Cobrar en 1366x768» en `caja-diseno.spec.ts`.
 
 Nota técnica: los contadores de `menusCaja` se tocan con `untrack` (leer y escribir en un `$effect` daba `effect_update_depth_exceeded`).
+
+## Corrección ronda 2 (F4)
+- `lib/quitarFila.ts`: `DepsQuitarFila` suma `seleccionada()`, `modalAbierto()` y `cambio?()`. El bucle corta (false, sin suprimir) si la fila dejó de estar seleccionada o se abrió un modal, y si una vuelta no cambió la cantidad de la fila. `CajaPC.svelte` muestra «No se pudo quitar el producto. Probá de nuevo.» en esos casos. Pruebas nuevas en `quitarFila.test.ts`.
+- `MenuCaja.svelte`: el `setTimeout(0)` de cierre por tecla solo cierra si esa apertura sigue vigente (bandera por ejecución del efecto).
+- `CajaAvisos.svelte`: la insignia `avisos-ocultos` tiene `aria-label`/`title` con cantidad y tipos; `data-testid` sin cambios.
+- Verificado: vitest (3084), eslint, svelte-check y las 4 specs e2e pedidas (36 pasan).

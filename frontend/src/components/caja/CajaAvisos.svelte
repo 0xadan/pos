@@ -91,6 +91,18 @@
   })
   const actual = $derived(avisoPrioritario(candidatos)?.tipo ?? null)
   const ocultos = $derived(avisosOcultos(candidatos))
+  const NOMBRE_AVISO: Record<string, string> = {
+    codigo: 'código inexistente',
+    impresora: 'impresora',
+    qr: 'cobro QR',
+    tope: 'tope',
+    reimpresion: 'reimpresión',
+    informativo: 'informativo',
+  }
+  const textoOcultos = $derived.by(() => {
+    const tipos = candidatos.filter((c) => c.tipo !== actual).map((c) => NOMBRE_AVISO[c.tipo] ?? c.tipo)
+    return `${ocultos} ${ocultos === 1 ? 'aviso oculto' : 'avisos ocultos'}: ${tipos.join(', ')}`
+  })
   const flotante = $derived(modalAbierto && hayQR && actual === 'qr')
 </script>
 
@@ -163,7 +175,7 @@
       </div>
     {/if}
     {#if ocultos > 0}
-      <p class="self-end rounded-full bg-tinta px-3 py-1 text-sm font-semibold text-white" data-testid="avisos-ocultos">
+      <p class="self-end rounded-full bg-tinta px-3 py-1 text-sm font-semibold text-white" data-testid="avisos-ocultos" aria-label={textoOcultos} title={textoOcultos}>
         +{ocultos} {ocultos === 1 ? 'aviso' : 'avisos'}
       </p>
     {/if}

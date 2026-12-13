@@ -165,7 +165,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
 - [x] **T-DIS-01 Partir los archivos grandes de la caja.** Partir `CajaPC.svelte`, `ModalCobro.svelte` y `ModalConsultarVentas.svelte` en componentes y sacar la lógica a `lib/` y `stores/` con Vitest, **sin cambiar lo que se ve ni el comportamiento** (ADR 0028; ideas H9 y H11). Es el primer paso del rediseño: ningún diseño se aplica antes.
   *Acepta:* mismas pruebas Vitest y `make test-e2e` en verde sin tocar los guiones; ningún archivo de esos tres con más de ~600 líneas de script; capturas antes/después (`make capturas-diseno`) idénticas.
 
-- [ ] **T-DIS-02 Diseño «Mostrador»: caja y ticket.** Aplicar el diseño de Claude Design a la cabecera, el campo Código, el ticket, el Total como botón de cobrar, las acciones, la búsqueda, el panel lateral y los estados vacío, sin turno, sin red y error (ADR 0028). Sin cambiar el comportamiento. Tandas 0 a 3 en `docs/tareas/T-DIS-02/02-plan.md`.
+- [x] **T-DIS-02 Diseño «Mostrador»: caja y ticket.** Aplicar el diseño de Claude Design a la cabecera, el campo Código, el ticket, el Total como botón de cobrar, las acciones, la búsqueda, el panel lateral y los estados vacío, sin turno, sin red y error (ADR 0028). Sin cambiar el comportamiento. Tandas 0 a 3 en `docs/tareas/T-DIS-02/02-plan.md`.
   *Acepta:* los 8 `caracterizacion-*.spec.ts` y `make test-e2e` en verde (solo cambian selectores), capturas antes/después revisadas por el Dueño, pesables con nombre y gramos grandes.
 
 ### PC-4 — Balanza, roles y continuidad

@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F4 — revisión |
-| Próximo paso | Capturas antes/después, revisores de F4 y cierre (aprobación del Dueño) |
+| Fase actual | cerrada |
+| Próximo paso | Ninguno: cerrada (aprobada por el Dueño delegado, autorizado por el Dueño). Siguiente zona: cobro y sus 5 medios |
 | Plan aprobado | sí (Dueño, 2026-12-13) con las 6 recomendaciones |
 | Commit base | bd7e266 |
 | Etapa | Rediseño |
@@ -25,3 +25,5 @@
 | 2026-12-13 | Claude Code | F3 | Tanda 1 verde (make test, lint, e2e 336) y commiteada. Fondo fijo y pantalla del resumen quedaron en sr-only. Pendiente: comparar la cabecera con el lienzo |
 | 2026-12-13 | Claude Code | F3 | Tanda 2 verde (make test, lint, e2e; el único fallo, facturacion-pendiente, era un alto táctil < 44 px de la cabecera y se corrigió con min-h-[44px]) y commiteada |
 | 2026-12-13 | Claude Code | F3 | Tanda 3 verde (make test 3074, lint, e2e 353) y commiteada |
+| 2026-12-13 | Claude Code | F5-F7 | Verificación final verde (test, lint, e2e 357, capturas). Cierre a cargo del Dueño delegado por autorización del Dueño |
+| 2026-12-13 | Claude Code | F7 | Cerrada. Aprobada por el Dueño delegado (fable) por autorización del Dueño. Falta su revisión visual de la ventana de cobros recibidos y de los menús abiertos |

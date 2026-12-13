@@ -378,6 +378,9 @@
     ticket.seleccionarItem(id)
     const quitada = await quitarFilaCompleta({
       sigueFila: () => !!ticket.estado.venta?.items.some((i) => i.id === id),
+      seleccionada: () => ticket.estado.itemSeleccionadoId === id,
+      modalAbierto: () => modales.abierto,
+      cambio: () => String(ticket.estado.venta?.items.find((i) => i.id === id)?.cantidadMilesimas ?? ''),
       enviando: () => ticket.estado.enviando,
       hayError: () => !!ticket.estado.error,
       suprimir: () => ticket.suprimirSeleccionado(),

@@ -72,11 +72,17 @@
 
   $effect(() => {
     if (!abierto) return
+    // Esta apertura del menú: si se cerró (o se abrió otro) antes del timeout, no se cierra de nuevo.
+    let vigente = true
     const alTeclear = (ev: KeyboardEvent): void => {
       if (ev.key !== 'Escape') {
         // Cualquier otra tecla cierra el menú sin consumirla (el atajo sigue andando). Se cierra después
         // del evento para que la lectura que arranca vea el menú abierto y se ignore.
-        if (!SOLO_MODIFICADOR.has(ev.key)) setTimeout(() => onCerrar(false), 0)
+        if (!SOLO_MODIFICADOR.has(ev.key)) {
+          setTimeout(() => {
+            if (vigente) onCerrar(false)
+          }, 0)
+        }
         return
       }
       ev.preventDefault()
@@ -90,6 +96,7 @@
     window.addEventListener('keydown', alTeclear, true)
     window.addEventListener('pointerdown', alTocar, true)
     return () => {
+      vigente = false
       window.removeEventListener('keydown', alTeclear, true)
       window.removeEventListener('pointerdown', alTocar, true)
     }

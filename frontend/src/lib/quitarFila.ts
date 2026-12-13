@@ -8,6 +8,11 @@ export const TXT_NO_SE_PUDO_QUITAR = 'No se pudo quitar el producto. Probá de n
 
 export interface DepsQuitarFila {
   sigueFila(): boolean
+  /** La fila sigue siendo la seleccionada (el cajero no escaneó ni se movió durante el bucle). */
+  seleccionada(): boolean
+  modalAbierto(): boolean
+  /** Huella de la venta (cantidad de la fila); si no cambia tras suprimir, se corta. */
+  cambio?(): string
   enviando(): boolean
   hayError(): boolean
   suprimir(): Promise<void>
@@ -24,8 +29,11 @@ export async function quitarFilaCompleta(d: DepsQuitarFila): Promise<boolean> {
       esperado += PASO_ESPERA_MS
     }
     if (!d.sigueFila()) return true
+    if (!d.seleccionada() || d.modalAbierto()) return false
+    const antes = d.cambio ? d.cambio() : null
     await d.suprimir()
     if (d.hayError()) return false
+    if (d.cambio && d.cambio() === antes && d.sigueFila()) return false
   }
   return !d.sigueFila()
 }
