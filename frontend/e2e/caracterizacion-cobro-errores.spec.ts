@@ -1,0 +1,339 @@
+// T-DIS-01 Tanda 0 (caracterización, F5): los mensajes de error de ModalCobro.svelte en 1c8e6bc
+// (`falla(mensaje, selector)` de armarTramo, pedirIntegrado, confirmar y enviarCobro), con su mensaje
+// exacto y el campo que toma el foco. Cada caso: el modal no se cierra, no sale ningún POST a
+// /api/caja/ticket/cobrar y suena un error. Con dos errores a la vez sale el primero del código.
+// Cuentas Manuales y Point con Mercado Pago falso (TEST-point-*). RN-15 F5 @PC-1 @PC-2 @PC-3 T-DIS-01.
+// Fuera de la caracterización (no se alcanzan por pantalla en 1c8e6bc): «Los pagos tienen que sumar $ X»
+// (los montos de un cobro de 2 medios se completan solos y suman siempre el total).
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import {
+  CUIT_FACTURABLE,
+  EAN_COCA,
+  PIN_E2E,
+  TXT_CONECTADO,
+  abrirEmparejada,
+  asegurarProducto,
+  asegurarTurnoAbierto,
+  contarTonosError,
+  escanearConLector,
+  limpiarTicketSiExiste,
+  prepararCuitFacturable,
+  tonosError,
+} from './ayudas'
+import {
+  OSC_POR_SONIDO,
+  bajaCuenta,
+  cajaLista,
+  capturarPosts,
+  con,
+  crearCuenta,
+  pausaHumana,
+  postsA,
+  tecla,
+  ticketConCoca,
+} from './caracterizacion-ayudas'
+
+test.describe.configure({ mode: 'serial' })
+test.use({ actionTimeout: 10_000 })
+
+const CUIT = '20123456786'
+const CUIT_ALMACEN = '20333333334' // solo Almacén (como validacion-cobro.spec.ts)
+const EAN_QUESO = '7798002099011'
+const EAN_LINGOTE = '7798002099028'
+
+const dialogo = (page: Page) => page.getByRole('dialog', { name: 'Cobrar venta' })
+const tramo = (page: Page, n: number) => dialogo(page).getByTestId('tramo-cobro').nth(n)
+const confirmar = (page: Page) => dialogo(page).getByTestId('boton-confirmar-cobro')
+const alerta = (page: Page) => dialogo(page).locator('p[role="alert"]')
+
+async function guardarFlags(page: Page, valores: Record<string, unknown>): Promise<void> {
+  const r = await page.request.get('/api/configuracion')
+  const { flags } = (await r.json()) as { flags: { huella: string; valores: object } }
+  const g = await page.request.put('/api/configuracion/flags', con({ huella: flags.huella, valores: { ...flags.valores, ...valores }, pin: PIN_E2E }))
+  expect(g.status(), await g.text()).toBe(200)
+}
+
+async function asegurarCuit(page: Page, cuit: string, razon: string): Promise<void> {
+  const r = await page.request.post('/api/cuits', con({ cuit, razon_social: razon, pin: PIN_E2E }))
+  expect([201, 409], await r.text()).toContain(r.status())
+}
+
+const cuentas: number[] = []
+let cuentaGeneral = 0
+let cuentaAlmacen = 0
+let cuentaPoint = 0
+
+test.beforeAll(async ({ browser }) => {
+  const page = await browser.newPage()
+  try {
+    await abrirEmparejada(page)
+    await asegurarCuit(page, CUIT, 'Almacén Don José')
+    await asegurarCuit(page, CUIT_ALMACEN, 'Almacén A carac')
+    const rubros = (await (await page.request.get('/api/rubros')).json()) as Array<{ id: number; nombre: string }>
+    const almacen = rubros.find((x) => x.nombre === 'Almacén')!
+    const r = await page.request.put(`/api/fiscal/cuits/${CUIT_ALMACEN}/rubros`, con({ rubro_ids: [almacen.id], pin: PIN_E2E }))
+    expect(r.status(), await r.text()).toBe(200)
+    cuentaGeneral = await crearCuenta(page, { cuit: CUIT, nombre: `Carac cobro general ${Date.now()}`, transferencia: true, qr: true, tarjeta: true }, PIN_E2E)
+    cuentaAlmacen = await crearCuenta(page, { cuit: CUIT_ALMACEN, nombre: `Carac cobro almacén ${Date.now()}`, transferencia: true }, PIN_E2E)
+    cuentas.push(cuentaGeneral, cuentaAlmacen)
+    await asegurarProducto(page, { nombre: 'Lingote carac cobro', precioCentavos: 500_000_000, codigos: [{ codigo: EAN_LINGOTE }] })
+    await asegurarProducto(page, { nombre: 'Queso carac cobro', categoria: 'Fiambrería', precioCentavos: 100_000, codigos: [{ codigo: EAN_QUESO }] })
+  } finally {
+    await page.close()
+  }
+})
+
+test.afterAll(async ({ browser }) => {
+  const page = await browser.newPage()
+  try {
+    await abrirEmparejada(page)
+    await limpiarTicketSiExiste(page)
+    await page.request.post('/api/caja/ticket/cliente', con({ cliente_id: null }))
+    for (const id of cuentas) await bajaCuenta(page, id, PIN_E2E)
+    await guardarFlags(page, { mp_integracion_enabled: false, terminales: ['manual'] })
+  } finally {
+    await page.close()
+  }
+})
+
+/** Abre el cobro con una Coca-Cola ($1.500) y elige un medio (clic, con la lectura ya hecha). */
+async function abrirCobro(page: Page, medio: 'efectivo' | 'transferencia' | 'qr' | 'tarjeta' | 'fiado'): Promise<void> {
+  await cajaLista(page)
+  await ticketConCoca(page)
+  await page.getByTestId('boton-cobrar').click()
+  await expect(dialogo(page)).toBeVisible()
+  await dialogo(page).getByTestId(`medio-${medio}`).click()
+  await expect(dialogo(page).getByTestId('tramos-cobro')).toBeVisible()
+}
+
+async function sumar(page: Page, medio: 'efectivo' | 'transferencia' | 'qr' | 'tarjeta' | 'fiado'): Promise<void> {
+  await dialogo(page).getByTestId(`sumar-medio-${medio}`).click()
+}
+
+/** Confirma y verifica mensaje exacto, sonido, modal abierto, ningún POST de cobro y el foco. */
+async function afirmarFalla(page: Page, mensaje: string, foco: Locator | null, via: 'boton' | 'enter' = 'boton'): Promise<void> {
+  const posts = capturarPosts(page)
+  const antes = await tonosError(page)
+  await pausaHumana(page)
+  if (via === 'boton') {
+    await confirmar(page).click()
+  } else {
+    // Con el aviso de rubro el botón queda deshabilitado: confirma Enter, con el foco fuera del aviso.
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+    await page.keyboard.press('Enter')
+  }
+  await expect(alerta(page).first()).toHaveText(mensaje)
+  await expect.poll(() => tonosError(page)).toBe(antes + OSC_POR_SONIDO)
+  await expect(dialogo(page)).toBeVisible()
+  expect(postsA(posts, '/api/caja/ticket/cobrar')).toEqual([])
+  if (foco !== null) await expect(foco).toBeFocused()
+  else if (via === 'boton') await expect(confirmar(page)).toBeFocused() // `falla` sin selector no mueve el foco del clic
+}
+
+const campo = (t: Locator, nombre: string) => t.locator(`[data-campo="${nombre}"]`)
+
+// --- ModalCobro: armarTramo (cuentas Manuales) ---
+
+// F5 armarTramo efectivo: en un cobro de 2 medios el monto del primero arranca vacío.
+test('cobro errores: efectivo con monto vacío en un cobro de 2 medios', async ({ page }) => {
+  await abrirCobro(page, 'efectivo')
+  await sumar(page, 'transferencia')
+  await afirmarFalla(page, 'Ingresá un monto en efectivo válido.', null)
+})
+
+test('cobro errores: efectivo recibido menor al monto', async ({ page }) => {
+  await abrirCobro(page, 'efectivo')
+  await campo(tramo(page, 0), 'recibido').fill('1000')
+  await afirmarFalla(page, 'El efectivo recibido tiene que cubrir el monto en efectivo.', campo(tramo(page, 0), 'recibido'))
+})
+
+test('cobro errores: efectivo recibido vacío', async ({ page }) => {
+  await abrirCobro(page, 'efectivo')
+  await afirmarFalla(page, 'Ingresá el efectivo recibido.', campo(tramo(page, 0), 'recibido'))
+})
+
+test('cobro errores: fiado con monto vacío (cliente asignado, fiado primero)', async ({ page }) => {
+  await cajaLista(page)
+  await ticketConCoca(page)
+  const c = await page.request.post('/api/clientes', con({ nombre: `Carac cliente ${Date.now()}`, telefono: null, doc_nro: null, limite_centavos: 10_000_000, saldo_inicial_centavos: 0 }))
+  expect(c.status(), await c.text()).toBe(201)
+  const clienteId = ((await c.json()) as { cliente: { id: number } }).cliente.id
+  const a = await page.request.post('/api/caja/ticket/cliente', con({ cliente_id: clienteId }))
+  expect(a.status(), await a.text()).toBe(200)
+  await page.reload()
+  await expect(page.getByTestId('ticket-item')).toHaveCount(1)
+  await page.getByTestId('boton-cobrar').click()
+  await dialogo(page).getByTestId('medio-fiado').click()
+  await sumar(page, 'efectivo')
+  await afirmarFalla(page, 'Ingresá un monto fiado válido.', null)
+  await page.request.post('/api/caja/ticket/cliente', con({ cliente_id: null }))
+})
+
+for (const [medio, nombre] of [
+  ['transferencia', 'transferencia'],
+  ['qr', 'QR'],
+] as const) {
+  test(`cobro errores: ${nombre} sin cuenta de cobro`, async ({ page }) => {
+    await abrirCobro(page, medio)
+    await campo(tramo(page, 0), 'cuenta').selectOption('')
+    await afirmarFalla(page, `Elegí una cuenta de cobro para ${nombre}.`, campo(tramo(page, 0), 'cuenta'))
+  })
+
+  test(`cobro errores: ${nombre} con monto vacío y sin cuenta avisa primero el monto`, async ({ page }) => {
+    await abrirCobro(page, medio)
+    await sumar(page, 'efectivo')
+    await campo(tramo(page, 0), 'cuenta').selectOption('')
+    await afirmarFalla(page, `Ingresá un monto de ${nombre} válido.`, null)
+  })
+}
+
+test('cobro errores: tarjeta con monto vacío', async ({ page }) => {
+  await abrirCobro(page, 'tarjeta')
+  await sumar(page, 'efectivo')
+  await afirmarFalla(page, 'Ingresá un monto de tarjeta válido.', null)
+})
+
+test('cobro errores: tarjeta sin cuenta de cobro', async ({ page }) => {
+  await abrirCobro(page, 'tarjeta')
+  await campo(tramo(page, 0), 'cuenta').selectOption('')
+  await afirmarFalla(page, 'Elegí una cuenta de cobro para tarjeta.', campo(tramo(page, 0), 'cuenta'))
+})
+
+test('cobro errores: tarjeta con las cuotas vacías', async ({ page }) => {
+  await abrirCobro(page, 'tarjeta')
+  await campo(tramo(page, 0), 'cuotas').fill('')
+  await afirmarFalla(page, 'Indicá la cantidad de cuotas (1 o más).', null)
+})
+
+test('cobro errores: tarjeta con recargo negativo', async ({ page }) => {
+  await abrirCobro(page, 'tarjeta')
+  await tramo(page, 0).getByLabel('Recargo (%)').fill('-1')
+  await afirmarFalla(page, 'Ingresá un porcentaje de recargo válido (0 o más).', null)
+})
+
+// --- ModalCobro: pedirIntegrado (Point) ---
+
+async function abrirPoint(page: Page, token: string, ean: string = EAN_COCA, total: string = '$1.500'): Promise<void> {
+  await contarTonosError(page)
+  await abrirEmparejada(page)
+  await asegurarTurnoAbierto(page)
+  await limpiarTicketSiExiste(page)
+  await guardarFlags(page, { mp_integracion_enabled: true, terminales: ['manual', 'mp_point'] })
+  cuentaPoint = await crearCuenta(page, { cuit: CUIT, nombre: `Carac point ${Date.now()}`, tarjeta: true }, PIN_E2E)
+  cuentas.push(cuentaPoint)
+  const mp = await page.request.post(`/api/cuentas-cobro/${cuentaPoint}/mp`, con({ token, pin: PIN_E2E }))
+  expect(mp.status(), await mp.text()).toBe(200)
+  const term = await page.request.put(`/api/cuentas-cobro/${cuentaPoint}/mp/terminal`, con({ terminal_id: 'TERM-1', pin: PIN_E2E }))
+  expect(term.status(), await term.text()).toBe(200)
+  await page.reload()
+  await expect(page.getByTestId('resumen-turno')).toBeVisible()
+  await expect(page.getByText(TXT_CONECTADO, { exact: true })).toBeVisible()
+  await escanearConLector(page, ean)
+  await expect(page.getByTestId('ticket-total')).toHaveText(total)
+  await page.getByTestId('boton-cobrar').click()
+  await dialogo(page).getByTestId('medio-tarjeta').click()
+  await campo(tramo(page, 0), 'cuenta').selectOption(String(cuentaPoint))
+}
+
+async function cerrarPoint(page: Page): Promise<void> {
+  await page.request.post(`/api/cuentas-cobro/${cuentaPoint}/mp/quitar`, con({ pin: PIN_E2E }))
+  await limpiarTicketSiExiste(page)
+  await guardarFlags(page, { mp_integracion_enabled: false, terminales: ['manual'] })
+}
+
+test('cobro errores: Point con las cuotas vacías enfoca Cuotas', async ({ page }) => {
+  await abrirPoint(page, 'TEST-point-ok-carac1')
+  try {
+    await campo(tramo(page, 0), 'cuotas').fill('')
+    await afirmarFalla(page, 'Indicá la cantidad de cuotas (1 o más).', campo(tramo(page, 0), 'cuotas'))
+  } finally {
+    await cerrarPoint(page)
+  }
+})
+
+test('cobro errores: Point con recargo negativo', async ({ page }) => {
+  await abrirPoint(page, 'TEST-point-ok-carac2')
+  try {
+    await tramo(page, 0).getByLabel('Recargo (%)').fill('-1')
+    await afirmarFalla(page, 'Ingresá un porcentaje de recargo válido (0 o más).', null)
+  } finally {
+    await cerrarPoint(page)
+  }
+})
+
+test('cobro errores: Point con un recargo que pasa el tope', async ({ page }) => {
+  // Con $5.000.000 (debajo del tope de RN-09) y 9999 % el total pasa el máximo de importe.
+  await abrirPoint(page, 'TEST-point-ok-carac3', EAN_LINGOTE, '$5.000.000')
+  try {
+    await tramo(page, 0).getByLabel('Recargo (%)').fill('9999')
+    await afirmarFalla(page, 'El total con recargo de tarjeta supera el tope permitido.', null)
+  } finally {
+    await cerrarPoint(page)
+  }
+})
+
+test('cobro errores: Point con otro medio sin monto avisa «en cada pago» y enfoca el monto del primero', async ({ page }) => {
+  await abrirPoint(page, 'TEST-point-ok-carac4')
+  try {
+    await sumar(page, 'efectivo')
+    await afirmarFalla(page, 'Ingresá un monto válido en cada pago.', campo(tramo(page, 0), 'monto'))
+  } finally {
+    await cerrarPoint(page)
+  }
+})
+
+test('cobro errores: Point con una transferencia sin cuenta avisa «en cada pago» y enfoca su cuenta', async ({ page }) => {
+  await abrirPoint(page, 'TEST-point-ok-carac5')
+  try {
+    await sumar(page, 'transferencia')
+    await campo(tramo(page, 1), 'cuenta').selectOption('')
+    await campo(tramo(page, 0), 'monto').fill('500')
+    await expect(campo(tramo(page, 1), 'monto')).toHaveValue('1000')
+    await afirmarFalla(page, 'Elegí una cuenta de cobro en cada pago.', campo(tramo(page, 1), 'cuenta'))
+  } finally {
+    await cerrarPoint(page)
+  }
+})
+
+// --- Fiscal: aviso de rubro y CUIT de la C ---
+
+// F5 confirmar: con el aviso de rubro sin resolver, confirmar pide elegir otra cuenta o «Cobrar igual».
+test('cobro errores: confirmar con el aviso de rubro pendiente', async ({ page }) => {
+  await cajaLista(page)
+  await escanearConLector(page, EAN_QUESO)
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.000')
+  await page.getByTestId('boton-cobrar').click()
+  await dialogo(page).getByTestId('medio-transferencia').click()
+  await campo(tramo(page, 0), 'cuenta').selectOption(String(cuentaAlmacen))
+  const aviso = dialogo(page).getByTestId('aviso-rubro')
+  await expect(aviso).toBeVisible()
+  await afirmarFalla(page, 'Elegí otra cuenta o tocá «Cobrar igual».', aviso.getByRole('button').first(), 'enter')
+})
+
+// F5 enviarCobro: con C y 2 CUIT aptos, el efectivo no sale sin elegir con cuál se factura.
+test('cobro errores: factura C con 2 CUIT sin elegir con cuál', async ({ page }) => {
+  await cajaLista(page)
+  await prepararCuitFacturable(page)
+  const cuenta = await crearCuenta(page, { cuit: CUIT_FACTURABLE, nombre: `Carac cuit ${Date.now()}`, transferencia: true }, PIN_E2E)
+  cuentas.push(cuenta)
+  // El arnés tiene un solo CUIT facturable: la respuesta del backend se completa con un segundo.
+  await page.route('**/api/caja/ticket/factura', async (route) => {
+    const real = await route.fetch()
+    const cuerpo = (await real.json()) as { cuits?: Array<{ cuit: string; razon_social: string }> }
+    cuerpo.cuits = [...(cuerpo.cuits ?? []), { cuit: '20111111112', razon_social: 'Otro CUIT carac' }]
+    await route.fulfill({ response: real, json: cuerpo })
+  })
+  await ticketConCoca(page)
+  await page.getByTestId('boton-factura').click()
+  await expect(page.getByTestId('ticket-factura-marca')).toBeVisible()
+  await page.getByTestId('boton-cobrar').click()
+  await dialogo(page).getByTestId('medio-efectivo').click()
+  const selector = dialogo(page).getByTestId('selector-cuit-factura')
+  await expect(selector).toBeVisible()
+  await selector.selectOption('')
+  await campo(tramo(page, 0), 'recibido').fill('1500')
+  await afirmarFalla(page, 'Elegí con qué CUIT se factura.', selector)
+  await page.unroute('**/api/caja/ticket/factura')
+  await tecla(page, 'Escape')
+  await limpiarTicketSiExiste(page)
+})

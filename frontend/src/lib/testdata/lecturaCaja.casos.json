@@ -1,0 +1,592 @@
+{
+  "_comentario": "T-DIS-01 Tanda 0. Casos de alLeer() de CajaPC.svelte en 1c8e6bc, en el orden de sus pasos (1 cobro/esperaQR; 2 modales que ignoran; 3 consultor; 4 etiquetas; 5 campo_codigo/rapido; 6 destino ignorar; 7 operandoEspera/espera.enviando; 8 ticket: entradaParaLectura y cola llena). destino = lo que da destinoLectura(); banderas = banderas de modalesCaja.json activas; teclaConsultor = tecla de consultar_precio. resultado.tipo: error (con aviso), consultor, etiquetas, rapido o ticket (con la entrada que se encola). No se edita despues de la Tanda 0.",
+  "casos": [
+    {
+      "id": "1-cobro",
+      "paso": 1,
+      "descripcion": "cobro o esperaQR abiertos: se ignora toda la lectura (ADR 0013)",
+      "entrada": {
+        "banderas": [
+          "cobro"
+        ],
+        "destino": {
+          "tipo": "ignorar",
+          "aviso": "Terminá el cobro antes de escanear"
+        },
+        "codigo": "7790895000997",
+        "teclaConsultor": "V",
+        "ticketEnviando": false,
+        "operandoEspera": false,
+        "esperaEnviando": false,
+        "entradaCodigo": "",
+        "multiplicador": 1,
+        "busquedaAbierta": false,
+        "colaLlena": false
+      },
+      "resultado": {
+        "tipo": "error",
+        "aviso": "Terminá el cobro antes de escanear"
+      }
+    },
+    {
+      "id": "1-esperaQR",
+      "paso": 1,
+      "descripcion": "esperaQR",
+      "entrada": {
+        "banderas": [
+          "esperaQR"
+        ],
+        "destino": {
+          "tipo": "ignorar",
+          "aviso": "Terminá el cobro antes de escanear"
+        },
+        "codigo": "7790895000997",
+        "teclaConsultor": "V",
+        "ticketEnviando": false,
+        "operandoEspera": false,
+        "esperaEnviando": false,
+        "entradaCodigo": "",
+        "multiplicador": 1,
+        "busquedaAbierta": false,
+        "colaLlena": false
+      },
+      "resultado": {
+        "tipo": "error",
+        "aviso": "Terminá el cobro antes de escanear"
+      }
+    },
+    {
+      "id": "1-cobro-gana-a-modal",
+      "paso": 1,
+      "descripcion": "cobro gana a un modal que tambien este abierto",
+      "entrada": {
+        "banderas": [
+          "ayuda",
+          "cobro"
+        ],
+        "destino": {
+          "tipo": "ignorar",
+          "aviso": "Terminá el cobro antes de escanear"
+        },
+        "codigo": "7790895000997",
+        "teclaConsultor": "V",
+        "ticketEnviando": false,
+        "operandoEspera": false,
+        "esperaEnviando": false,
+        "entradaCodigo": "",
+        "multiplicador": 1,
+        "busquedaAbierta": false,
+        "colaLlena": false
+      },
+      "resultado": {
+        "tipo": "error",
+        "aviso": "Terminá el cobro antes de escanear"
+      }
+    },
+    {
+      "id": "2-espera",
+      "paso": 2,
+      "descripcion": "cualquiera de espera, ayuda, cliente, cobroCC, cancelar, caja, ajuste, cajon, consultarVentas, informe, senaEnvase",
+      "entrada": {
+        "banderas": [
+          "espera"
+        ],
+        "destino": {
+          "tipo": "ignorar",
+          "aviso": "Cerrá esta ventana antes de escanear."
+        },
+        "codigo": "7790895000997",
+        "teclaConsultor": "V",
+        "ticketEnviando": false,
+        "operandoEspera": false,
+        "esperaEnviando": false,
+        "entradaCodigo": "",
+        "multiplicador": 1,
+        "busquedaAbierta": false,
+        "colaLlena": false
+      },
+      "resultado": {
+        "tipo": "error",
+        "aviso": "Cerrá esta ventana antes de escanear."
+      }
+    },
+    {
+      "id": "2-senaEnvase",
+      "paso": 2,
+      "descripcion": "senaEnvase",
+      "entrada": {
+        "banderas": [
+          "senaEnvase"
+        ],
+        "destino": {
+          "tipo": "ignorar",
+          "aviso": "Cerrá esta ventana antes de escanear."
+        },
+        "codigo": "7790895000997",
+        "teclaConsultor": "V",
+        "ticketEnviando": false,
+        "operandoEspera": false,
+        "esperaEnviando": false,
+        "entradaCodigo": "",
+        "multiplicador": 1,
+        "busquedaAbierta": false,
+        "colaLlena": false
+      },
+      "resultado": {
+        "tipo": "error",
+        "aviso": "Cerrá esta ventana antes de escanear."
+      }
+    },
+    {
+      "id": "3-consultor-campo",
+      "paso": 3,
+      "descripcion": "consultor abierto y destino campo_codigo: el codigo entero",
+      "entrada": {
+        "banderas": [
+          "consultor"
+        ],
+        "destino": {
+          "tipo": "campo_codigo"
+        },
+        "codigo": "7790895000997",
+        "teclaConsultor": "V",
+        "ticketEnviando": false,
+        "operandoEspera": false,
+        "esperaEnviando": false,
+        "entradaCodigo": "",
+        "multiplicador": 1,
+        "busquedaAbierta": false,
+        "colaLlena": false
+      },
+      "resultado": {
+        "tipo": "consultor",
+        "codigo": "7790895000997"
+      }
+    },
+    {
+      "id": "3-consultor-con-V",
+      "paso": 3,
+      "descripcion": "consultor abierto, ráfaga que arranco en Escaneo (destino ticket): se saca la V",
+      "entrada": {
+        "banderas": [
+          "consultor"
+        ],
+        "destino": {
+          "tipo": "ticket"
+        },
+        "codigo": "V7790895000997",
+        "teclaConsultor": "V",
+        "ticketEnviando": false,
+        "operandoEspera": false,
+        "esperaEnviando": false,
+        "entradaCodigo": "",
+        "multiplicador": 1,
+        "busquedaAbierta": false,
+        "colaLlena": false
+      },
+      "resultado": {
+        "tipo": "consultor",
+        "codigo": "7790895000997"
+      }
+    },
+    {
+      "id": "3-consultor-sin-V",
+      "paso": 3,
+      "descripcion": "idem sin V al principio: codigo entero",
+      "entrada": {
+        "banderas": [
+          "consultor"
+        ],
+        "destino": {
+          "tipo": "ticket"
+        },
+        "codigo": "7790895000997",
+        "teclaConsultor": "V",
+        "ticketEnviando": false,
+        "operandoEspera": false,
+        "esperaEnviando": false,
+        "entradaCodigo": "",
+        "multiplicador": 1,
+        "busquedaAbierta": false,
+        "colaLlena": false
+      },
+      "resultado": {
+        "tipo": "consultor",
+        "codigo": "7790895000997"
+      }
+    },
+    {
+      "id": "3-consultor-gana-a-etiquetas",
+      "paso": 3,
+      "descripcion": "consultor gana a etiquetas",
+      "entrada": {
+        "banderas": [
+          "consultor",
+          "etiquetas"
+        ],
+        "destino": {
+          "tipo": "campo_codigo"
+        },
+        "codigo": "7790895000997",
+        "teclaConsultor": "V",
+        "ticketEnviando": false,
+        "operandoEspera": false,
+        "esperaEnviando": false,
+        "entradaCodigo": "",
+        "multiplicador": 1,
+        "busquedaAbierta": false,
+        "colaLlena": false
+      },
+      "resultado": {
+        "tipo": "consultor",
+        "codigo": "7790895000997"
+      }
+    },
+    {
+      "id": "4-etiquetas",
+      "paso": 4,
+      "descripcion": "etiquetas con destino campo_codigo: agrega a la cola",
+      "entrada": {
+        "banderas": [
+          "etiquetas"
+        ],
+        "destino": {
+          "tipo": "campo_codigo"
+        },
+        "codigo": "7790895000997",
+        "teclaConsultor": "V",
+        "ticketEnviando": false,
+        "operandoEspera": false,
+        "esperaEnviando": false,
+        "entradaCodigo": "",
+        "multiplicador": 1,
+        "busquedaAbierta": false,
+        "colaLlena": false
+      },
+      "resultado": {
+        "tipo": "etiquetas",
+        "codigo": "7790895000997"
+      }
+    },
+    {
+      "id": "5-rapido",
+      "paso": 5,
+      "descripcion": "alta rapida abierta y no enviando: llena el campo",
+      "entrada": {
+        "banderas": [
+          "rapido"
+        ],
+        "destino": {
+          "tipo": "campo_codigo"
+        },
+        "codigo": "7790895000997",
+        "teclaConsultor": "V",
+        "ticketEnviando": false,
+        "operandoEspera": false,
+        "esperaEnviando": false,
+        "entradaCodigo": "",
+        "multiplicador": 1,
+        "busquedaAbierta": false,
+        "colaLlena": false
+      },
+      "resultado": {
+        "tipo": "rapido",
+        "codigo": "7790895000997"
+      }
+    },
+    {
+      "id": "5-rapido-enviando",
+      "paso": 5,
+      "descripcion": "alta rapida con ticket.enviando: espera",
+      "entrada": {
+        "banderas": [
+          "rapido"
+        ],
+        "destino": {
+          "tipo": "campo_codigo"
+        },
+        "codigo": "7790895000997",
+        "teclaConsultor": "V",
+        "ticketEnviando": true,
+        "operandoEspera": false,
+        "esperaEnviando": false,
+        "entradaCodigo": "",
+        "multiplicador": 1,
+        "busquedaAbierta": false,
+        "colaLlena": false
+      },
+      "resultado": {
+        "tipo": "error",
+        "aviso": "Esperá un momento y volvé a escanear."
+      }
+    },
+    {
+      "id": "5-campo-codigo-sin-rapido",
+      "paso": 5,
+      "descripcion": "destino campo_codigo con el alta rapida cerrada (ráfaga que arranco en un modal que se cerró): espera",
+      "entrada": {
+        "banderas": [],
+        "destino": {
+          "tipo": "campo_codigo"
+        },
+        "codigo": "7790895000997",
+        "teclaConsultor": "V",
+        "ticketEnviando": false,
+        "operandoEspera": false,
+        "esperaEnviando": false,
+        "entradaCodigo": "",
+        "multiplicador": 1,
+        "busquedaAbierta": false,
+        "colaLlena": false
+      },
+      "resultado": {
+        "tipo": "error",
+        "aviso": "Esperá un momento y volvé a escanear."
+      }
+    },
+    {
+      "id": "6-ignorar-fondo",
+      "paso": 6,
+      "descripcion": "destino ignorar (fondo, genérico, pesable, reabriendo) con su aviso",
+      "entrada": {
+        "banderas": [
+          "fondo"
+        ],
+        "destino": {
+          "tipo": "ignorar",
+          "aviso": "Cerrá esta ventana antes de escanear."
+        },
+        "codigo": "7790895000997",
+        "teclaConsultor": "V",
+        "ticketEnviando": false,
+        "operandoEspera": false,
+        "esperaEnviando": false,
+        "entradaCodigo": "",
+        "multiplicador": 1,
+        "busquedaAbierta": false,
+        "colaLlena": false
+      },
+      "resultado": {
+        "tipo": "error",
+        "aviso": "Cerrá esta ventana antes de escanear."
+      }
+    },
+    {
+      "id": "6-ignorar-sin-turno",
+      "paso": 6,
+      "descripcion": "destino ignorar sin turno",
+      "entrada": {
+        "banderas": [],
+        "destino": {
+          "tipo": "ignorar",
+          "aviso": "Abrí la caja con F antes de escanear."
+        },
+        "codigo": "7790895000997",
+        "teclaConsultor": "V",
+        "ticketEnviando": false,
+        "operandoEspera": false,
+        "esperaEnviando": false,
+        "entradaCodigo": "",
+        "multiplicador": 1,
+        "busquedaAbierta": false,
+        "colaLlena": false
+      },
+      "resultado": {
+        "tipo": "error",
+        "aviso": "Abrí la caja con F antes de escanear."
+      }
+    },
+    {
+      "id": "7-operandoEspera",
+      "paso": 7,
+      "descripcion": "operandoEspera: espera",
+      "entrada": {
+        "banderas": [],
+        "destino": {
+          "tipo": "ticket"
+        },
+        "codigo": "7790895000997",
+        "teclaConsultor": "V",
+        "ticketEnviando": false,
+        "operandoEspera": true,
+        "esperaEnviando": false,
+        "entradaCodigo": "",
+        "multiplicador": 1,
+        "busquedaAbierta": false,
+        "colaLlena": false
+      },
+      "resultado": {
+        "tipo": "error",
+        "aviso": "Esperá un momento y volvé a escanear."
+      }
+    },
+    {
+      "id": "7-esperaEnviando",
+      "paso": 7,
+      "descripcion": "espera.enviando: espera",
+      "entrada": {
+        "banderas": [],
+        "destino": {
+          "tipo": "ticket"
+        },
+        "codigo": "7790895000997",
+        "teclaConsultor": "V",
+        "ticketEnviando": false,
+        "operandoEspera": false,
+        "esperaEnviando": true,
+        "entradaCodigo": "",
+        "multiplicador": 1,
+        "busquedaAbierta": false,
+        "colaLlena": false
+      },
+      "resultado": {
+        "tipo": "error",
+        "aviso": "Esperá un momento y volvé a escanear."
+      }
+    },
+    {
+      "id": "8-ticket",
+      "paso": 8,
+      "descripcion": "lectura al ticket sin nada tecleado",
+      "entrada": {
+        "banderas": [],
+        "destino": {
+          "tipo": "ticket"
+        },
+        "codigo": "7790895000997",
+        "teclaConsultor": "V",
+        "ticketEnviando": false,
+        "operandoEspera": false,
+        "esperaEnviando": false,
+        "entradaCodigo": "",
+        "multiplicador": 1,
+        "busquedaAbierta": false,
+        "colaLlena": false
+      },
+      "resultado": {
+        "tipo": "ticket",
+        "entrada": "7790895000997"
+      }
+    },
+    {
+      "id": "8-ticket-3x",
+      "paso": 8,
+      "descripcion": "3* tecleado + lectura = 3*<codigo>",
+      "entrada": {
+        "banderas": [],
+        "destino": {
+          "tipo": "ticket"
+        },
+        "codigo": "7790895000997",
+        "teclaConsultor": "V",
+        "ticketEnviando": false,
+        "operandoEspera": false,
+        "esperaEnviando": false,
+        "entradaCodigo": "3*",
+        "multiplicador": 1,
+        "busquedaAbierta": false,
+        "colaLlena": false
+      },
+      "resultado": {
+        "tipo": "ticket",
+        "entrada": "3*7790895000997"
+      }
+    },
+    {
+      "id": "8-ticket-multiplicador-fijado",
+      "paso": 8,
+      "descripcion": "multiplicador fijado 2 + dígitos = 2*<codigo>",
+      "entrada": {
+        "banderas": [],
+        "destino": {
+          "tipo": "ticket"
+        },
+        "codigo": "7790895000997",
+        "teclaConsultor": "V",
+        "ticketEnviando": false,
+        "operandoEspera": false,
+        "esperaEnviando": false,
+        "entradaCodigo": "",
+        "multiplicador": 2,
+        "busquedaAbierta": false,
+        "colaLlena": false
+      },
+      "resultado": {
+        "tipo": "ticket",
+        "entrada": "2*7790895000997"
+      }
+    },
+    {
+      "id": "8-ticket-letras-sin-multiplicador",
+      "paso": 8,
+      "descripcion": "lectura con letras no lleva el multiplicador",
+      "entrada": {
+        "banderas": [],
+        "destino": {
+          "tipo": "ticket"
+        },
+        "codigo": "ABC123",
+        "teclaConsultor": "V",
+        "ticketEnviando": false,
+        "operandoEspera": false,
+        "esperaEnviando": false,
+        "entradaCodigo": "",
+        "multiplicador": 2,
+        "busquedaAbierta": false,
+        "colaLlena": false
+      },
+      "resultado": {
+        "tipo": "ticket",
+        "entrada": "ABC123"
+      }
+    },
+    {
+      "id": "8-ticket-busqueda",
+      "paso": 8,
+      "descripcion": "en Búsqueda lo tecleado no cuenta: la lectura sola",
+      "entrada": {
+        "banderas": [],
+        "destino": {
+          "tipo": "ticket"
+        },
+        "codigo": "7790895000997",
+        "teclaConsultor": "V",
+        "ticketEnviando": false,
+        "operandoEspera": false,
+        "esperaEnviando": false,
+        "entradaCodigo": "3*",
+        "multiplicador": 1,
+        "busquedaAbierta": true,
+        "colaLlena": false
+      },
+      "resultado": {
+        "tipo": "ticket",
+        "entrada": "7790895000997"
+      }
+    },
+    {
+      "id": "8-cola-llena",
+      "paso": 8,
+      "descripcion": "cola de lecturas llena: espera",
+      "entrada": {
+        "banderas": [],
+        "destino": {
+          "tipo": "ticket"
+        },
+        "codigo": "7790895000997",
+        "teclaConsultor": "V",
+        "ticketEnviando": false,
+        "operandoEspera": false,
+        "esperaEnviando": false,
+        "entradaCodigo": "",
+        "multiplicador": 1,
+        "busquedaAbierta": false,
+        "colaLlena": true
+      },
+      "resultado": {
+        "tipo": "error",
+        "aviso": "Esperá un momento y volvé a escanear."
+      }
+    }
+  ]
+}

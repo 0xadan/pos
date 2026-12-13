@@ -134,7 +134,7 @@ def yaml_escalar(valor) -> str:
 # Plan de implementación y documento maestro
 # ---------------------------------------------------------------------------
 
-RE_TAREA = re.compile(r"^- \[( |x|X)\] \*\*(T-(PC[1-6]|AND[1-3])-\d{2})\s+(.+?)\*\*(.*)$")
+RE_TAREA = re.compile(r"^- \[( |x|X)\] \*\*(T-(PC[1-6]|AND[1-3]|DIS)-\d{2})\s+(.+?)\*\*(.*)$")
 RE_ID = re.compile(r"(?<![A-Za-z])(RNF|RF|RN|CP|HU|CU)-?(\d{1,3})(?!\d)")
 
 

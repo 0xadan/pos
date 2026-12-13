@@ -1,0 +1,296 @@
+{
+  "fondo_fijo": {
+    "accion": "fondo_fijo",
+    "tecla": "F",
+    "preparacion": "sin_turno",
+    "observable": "dialogo:titulo-fondo-fijo",
+    "modo": "MODAL"
+  },
+  "buscar_articulo": {
+    "accion": "buscar_articulo",
+    "tecla": "A",
+    "preparacion": "ninguna",
+    "observable": "busqueda",
+    "modo": "BÚSQUEDA"
+  },
+  "buscar_nombre": {
+    "accion": "buscar_nombre",
+    "tecla": "M",
+    "preparacion": "ninguna",
+    "observable": "busqueda",
+    "modo": "BÚSQUEDA"
+  },
+  "buscar_referencia": {
+    "accion": "buscar_referencia",
+    "tecla": "B",
+    "preparacion": "ninguna",
+    "observable": "busqueda",
+    "modo": "BÚSQUEDA"
+  },
+  "ayuda": {
+    "accion": "ayuda",
+    "tecla": "H",
+    "preparacion": "ninguna",
+    "observable": "dialogo:titulo-ayuda",
+    "modo": "MODAL"
+  },
+  "volver": {
+    "accion": "volver",
+    "tecla": "Alt+V",
+    "preparacion": "ayuda_abierta",
+    "observable": "sin-dialogos",
+    "modo": "ESCANEO"
+  },
+  "borrar_item": {
+    "accion": "borrar_item",
+    "tecla": "Supr",
+    "preparacion": "ticket_2_items",
+    "observable": "items:1",
+    "modo": "ESCANEO"
+  },
+  "linea_anterior": {
+    "accion": "linea_anterior",
+    "tecla": "↑",
+    "preparacion": "ticket_2_items",
+    "observable": "linea:0",
+    "modo": "ESCANEO"
+  },
+  "linea_siguiente": {
+    "accion": "linea_siguiente",
+    "tecla": "↓",
+    "preparacion": "ticket_2_items_primera_seleccionada",
+    "observable": "linea:1",
+    "modo": "ESCANEO"
+  },
+  "panel_pestana_1": {
+    "accion": "panel_pestana_1",
+    "tecla": "Alt+1",
+    "preparacion": "ninguna",
+    "observable": "pestana:1",
+    "modo": "ESCANEO"
+  },
+  "panel_pestana_2": {
+    "accion": "panel_pestana_2",
+    "tecla": "Alt+2",
+    "preparacion": "ninguna",
+    "observable": "pestana:2",
+    "modo": "ESCANEO"
+  },
+  "panel_pestana_3": {
+    "accion": "panel_pestana_3",
+    "tecla": "Alt+3",
+    "preparacion": "ninguna",
+    "observable": "pestana:3",
+    "modo": "ESCANEO"
+  },
+  "panel_pestana_4": {
+    "accion": "panel_pestana_4",
+    "tecla": "Alt+4",
+    "preparacion": "ninguna",
+    "observable": "pestana:4",
+    "modo": "ESCANEO"
+  },
+  "panel_pestana_5": {
+    "accion": "panel_pestana_5",
+    "tecla": "Alt+5",
+    "preparacion": "ninguna",
+    "observable": "pestana:5",
+    "modo": "ESCANEO"
+  },
+  "consultar_precio": {
+    "accion": "consultar_precio",
+    "tecla": "V",
+    "preparacion": "ninguna",
+    "observable": "dialogo:titulo-consultor",
+    "modo": "MODAL"
+  },
+  "ver_espera": {
+    "accion": "ver_espera",
+    "tecla": "Q",
+    "preparacion": "ninguna",
+    "observable": "dialogo:titulo-espera",
+    "modo": "MODAL"
+  },
+  "enviar_espera": {
+    "accion": "enviar_espera",
+    "tecla": "F3",
+    "preparacion": "ticket_con_item",
+    "observable": "items:0",
+    "modo": "ESCANEO"
+  },
+  "asignar_cliente": {
+    "accion": "asignar_cliente",
+    "tecla": "W",
+    "preparacion": "ticket_con_item",
+    "observable": "dialogo:titulo-asignar-cliente",
+    "modo": "MODAL"
+  },
+  "cobro_cuenta_corriente": {
+    "accion": "cobro_cuenta_corriente",
+    "tecla": "Alt+W",
+    "preparacion": "ninguna",
+    "observable": "dialogo:titulo-cobro-cc",
+    "modo": "MODAL"
+  },
+  "cobrar": {
+    "accion": "cobrar",
+    "tecla": "Espacio",
+    "preparacion": "ticket_con_item",
+    "observable": "dialogo:titulo-modal-cobro",
+    "modo": "MODAL"
+  },
+  "cancelar_ticket": {
+    "accion": "cancelar_ticket",
+    "tecla": "F11",
+    "preparacion": "ticket_con_item",
+    "observable": "dialogo:titulo-cancelar-ticket",
+    "modo": "MODAL"
+  },
+  "billete_1000": {
+    "accion": "billete_1000",
+    "tecla": "F5",
+    "preparacion": "cobro_efectivo",
+    "observable": "recibido:1000",
+    "modo": "MODAL"
+  },
+  "billete_2000": {
+    "accion": "billete_2000",
+    "tecla": "F6",
+    "preparacion": "cobro_efectivo",
+    "observable": "recibido:2000",
+    "modo": "MODAL"
+  },
+  "billete_10000": {
+    "accion": "billete_10000",
+    "tecla": "F7",
+    "preparacion": "cobro_efectivo",
+    "observable": "recibido:10000",
+    "modo": "MODAL"
+  },
+  "billete_20000": {
+    "accion": "billete_20000",
+    "tecla": "F8",
+    "preparacion": "cobro_efectivo",
+    "observable": "recibido:20000",
+    "modo": "MODAL"
+  },
+  "justo": {
+    "accion": "justo",
+    "tecla": "J",
+    "preparacion": "cobro_efectivo",
+    "observable": "recibido:1500",
+    "modo": "MODAL"
+  },
+  "confirmar_imprimir": {
+    "accion": "confirmar_imprimir",
+    "tecla": "P",
+    "preparacion": "cobro_efectivo_justo",
+    "observable": "venta:cerrada",
+    "modo": "ESCANEO"
+  },
+  "reimprimir_ultimo": {
+    "accion": "reimprimir_ultimo",
+    "tecla": "P",
+    "preparacion": "venta_confirmada",
+    "observable": "impresora:crece",
+    "modo": "ESCANEO"
+  },
+  "retiro": {
+    "accion": "retiro",
+    "tecla": "R",
+    "preparacion": "ninguna",
+    "observable": "dialogo:titulo-retiro",
+    "modo": "MODAL"
+  },
+  "ingreso_valores": {
+    "accion": "ingreso_valores",
+    "tecla": "Alt+I",
+    "preparacion": "ninguna",
+    "observable": "dialogo:titulo-ingreso",
+    "modo": "MODAL"
+  },
+  "pago_proveedores": {
+    "accion": "pago_proveedores",
+    "tecla": "Y",
+    "preparacion": "ninguna",
+    "observable": "dialogo:titulo-pago-proveedor",
+    "modo": "MODAL"
+  },
+  "declaracion_caja": {
+    "accion": "declaracion_caja",
+    "tecla": "F2",
+    "preparacion": "ninguna",
+    "observable": "dialogo:titulo-declaracion",
+    "modo": "MODAL"
+  },
+  "cierre_x": {
+    "accion": "cierre_x",
+    "tecla": "X",
+    "preparacion": "ninguna",
+    "observable": "dialogo:titulo-cierre-x",
+    "modo": "MODAL"
+  },
+  "cierre_z": {
+    "accion": "cierre_z",
+    "tecla": "Z",
+    "preparacion": "ninguna",
+    "observable": "dialogo:titulo-cierre-z",
+    "modo": "MODAL"
+  },
+  "reimprimir_cierres": {
+    "accion": "reimprimir_cierres",
+    "tecla": "F6",
+    "preparacion": "ninguna",
+    "observable": "dialogo:titulo-reimprimir-cierre",
+    "modo": "MODAL"
+  },
+  "recargo": {
+    "accion": "recargo",
+    "tecla": "E",
+    "preparacion": "ticket_con_item",
+    "observable": "dialogo:titulo-modal-recargo",
+    "modo": "MODAL"
+  },
+  "descuento": {
+    "accion": "descuento",
+    "tecla": "D",
+    "preparacion": "ticket_con_item",
+    "observable": "dialogo:titulo-modal-descuento",
+    "modo": "MODAL"
+  },
+  "abrir_cajon": {
+    "accion": "abrir_cajon",
+    "tecla": "G",
+    "preparacion": "ninguna",
+    "observable": "dialogo:titulo-abrir-cajon",
+    "modo": "MODAL"
+  },
+  "consultar_ventas": {
+    "accion": "consultar_ventas",
+    "tecla": "Alt+T",
+    "preparacion": "ninguna",
+    "observable": "dialogo:titulo-consultar-ventas",
+    "modo": "MODAL"
+  },
+  "etiquetas": {
+    "accion": "etiquetas",
+    "tecla": "Alt+E",
+    "preparacion": "ninguna",
+    "observable": "dialogo:titulo-etiquetas",
+    "modo": "MODAL"
+  },
+  "reportes": {
+    "accion": "reportes",
+    "tecla": "Alt+Z",
+    "preparacion": "ninguna",
+    "observable": "dialogo:titulo-informe-ventas",
+    "modo": "MODAL"
+  },
+  "alternar_factura": {
+    "accion": "alternar_factura",
+    "tecla": "C",
+    "preparacion": "ticket_con_item",
+    "observable": "factura:on",
+    "modo": "ESCANEO"
+  }
+}

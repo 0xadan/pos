@@ -160,6 +160,11 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* criterio de PC-3 (doc sección 9).
   *Estado: cerrada. Corrida real en homologación OK (2026-12-12, `docs/tareas/T-PC3-10/persona.md`). PC-3 cerrada con aprobación del Dueño (2026-12-12). Quedan para la instalación: el chequeo de la caja en homologación (paso 6 de `persona.md`) y los certificados de producción (`docs/runbooks/produccion-arca.md`).*
 
+### Rediseño — capa visual «Mostrador» (decidido por el Dueño, 2026-12-12)
+
+- [ ] **T-DIS-01 Partir los archivos grandes de la caja.** Partir `CajaPC.svelte`, `ModalCobro.svelte` y `ModalConsultarVentas.svelte` en componentes y sacar la lógica a `lib/` y `stores/` con Vitest, **sin cambiar lo que se ve ni el comportamiento** (ADR 0028; ideas H9 y H11). Es el primer paso del rediseño: ningún diseño se aplica antes.
+  *Acepta:* mismas pruebas Vitest y `make test-e2e` en verde sin tocar los guiones; ningún archivo de esos tres con más de ~600 líneas de script; capturas antes/después (`make capturas-diseno`) idénticas.
+
 ### PC-4 — Balanza, roles y continuidad
 
 - [x] **T-PC4-01 Etiquetas de balanza y exportación de PLU.** Lectura de EAN-13 configurable (`balanza_ean`) y archivo de PLU para iTegra/Qendra (RF-03, 10.4).

@@ -14,6 +14,7 @@ const ORIGEN = `http://127.0.0.1:${process.env.POS_E2E_PUERTO}`
 
 export default defineConfig({
   testDir: '.',
+  testMatch: 'capturas.spec.ts', // comparar.test.ts es de Vitest
   fullyParallel: false,
   workers: 1,
   retries: 0,

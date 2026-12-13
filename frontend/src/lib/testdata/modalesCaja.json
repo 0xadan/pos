@@ -1,0 +1,225 @@
+{
+  "_comentario": "T-DIS-01 Tanda 0. Tabla calculada observando CajaPC.svelte en 1c8e6bc (modalAbierto, tipoModal, modalAbiertoSinConsultor, alLeer, cancelarModalActivo, confirmarModalActivo). Una fila por bandera, con la bandera sola. alLeer = paso de alLeer() (1..6) que resuelve la lectura con esa bandera sola; sinConsultor = modalAbiertoSinConsultor(); cancelar/confirmar = posicion (1 = gana) en el orden de Esc/Enter, null si no actua. Enter: ayuda solo cierra, consultor consulta el precio, esperaQR y reabriendo no actuan. No se edita despues de la Tanda 0.",
+  "filas": [
+    {
+      "bandera": "fondo",
+      "abre": "F (sin turno)",
+      "dialogo": "titulo-fondo-fijo",
+      "modalAbierto": true,
+      "sinConsultor": true,
+      "tipoModal": "ignorar",
+      "alLeer": 6,
+      "cancelar": 16,
+      "confirmar": 15
+    },
+    {
+      "bandera": "generico",
+      "abre": "02 Enter",
+      "dialogo": "titulo-generico-importe",
+      "modalAbierto": true,
+      "sinConsultor": true,
+      "tipoModal": "ignorar",
+      "alLeer": 6,
+      "cancelar": 17,
+      "confirmar": 16
+    },
+    {
+      "bandera": "pesable",
+      "abre": "PLU Enter",
+      "dialogo": "titulo-modal-pesable",
+      "modalAbierto": true,
+      "sinConsultor": true,
+      "tipoModal": "pesable",
+      "alLeer": 6,
+      "cancelar": 18,
+      "confirmar": 17
+    },
+    {
+      "bandera": "rapido",
+      "abre": "clic Crear producto ahora",
+      "dialogo": "titulo-producto-rapido",
+      "modalAbierto": true,
+      "sinConsultor": true,
+      "tipoModal": "campo_codigo",
+      "alLeer": 5,
+      "cancelar": 19,
+      "confirmar": 18
+    },
+    {
+      "bandera": "ayuda",
+      "abre": "H",
+      "dialogo": "titulo-ayuda",
+      "modalAbierto": true,
+      "sinConsultor": true,
+      "tipoModal": "ignorar",
+      "alLeer": 2,
+      "cancelar": 8,
+      "confirmar": 8
+    },
+    {
+      "bandera": "consultor",
+      "abre": "V",
+      "dialogo": "titulo-consultor",
+      "modalAbierto": true,
+      "sinConsultor": false,
+      "tipoModal": "consultor",
+      "alLeer": 3,
+      "cancelar": 9,
+      "confirmar": 9
+    },
+    {
+      "bandera": "espera",
+      "abre": "Q",
+      "dialogo": "titulo-espera",
+      "modalAbierto": true,
+      "sinConsultor": true,
+      "tipoModal": "ignorar",
+      "alLeer": 2,
+      "cancelar": 10,
+      "confirmar": 10
+    },
+    {
+      "bandera": "cliente",
+      "abre": "W",
+      "dialogo": "titulo-asignar-cliente",
+      "modalAbierto": true,
+      "sinConsultor": true,
+      "tipoModal": "ignorar",
+      "alLeer": 2,
+      "cancelar": 11,
+      "confirmar": 11
+    },
+    {
+      "bandera": "cobroCC",
+      "abre": "Alt+W",
+      "dialogo": "titulo-cobro-cc",
+      "modalAbierto": true,
+      "sinConsultor": true,
+      "tipoModal": "ignorar",
+      "alLeer": 2,
+      "cancelar": 12,
+      "confirmar": 12
+    },
+    {
+      "bandera": "cobro",
+      "abre": "Espacio",
+      "dialogo": "titulo-modal-cobro",
+      "modalAbierto": true,
+      "sinConsultor": true,
+      "tipoModal": "cobro",
+      "alLeer": 1,
+      "cancelar": 14,
+      "confirmar": 13
+    },
+    {
+      "bandera": "reabriendo",
+      "abre": null,
+      "dialogo": null,
+      "modalAbierto": true,
+      "sinConsultor": false,
+      "tipoModal": "cobro",
+      "alLeer": 6,
+      "cancelar": null,
+      "confirmar": null
+    },
+    {
+      "bandera": "esperaQR",
+      "abre": null,
+      "dialogo": "titulo-espera-qr",
+      "modalAbierto": true,
+      "sinConsultor": true,
+      "tipoModal": "cobro",
+      "alLeer": 1,
+      "cancelar": 13,
+      "confirmar": null
+    },
+    {
+      "bandera": "cancelar",
+      "abre": "F11",
+      "dialogo": "titulo-cancelar-ticket",
+      "modalAbierto": true,
+      "sinConsultor": true,
+      "tipoModal": "ignorar",
+      "alLeer": 2,
+      "cancelar": 15,
+      "confirmar": 14
+    },
+    {
+      "bandera": "caja",
+      "abre": "R",
+      "dialogo": "titulo-retiro",
+      "modalAbierto": true,
+      "sinConsultor": true,
+      "tipoModal": "ignorar",
+      "alLeer": 2,
+      "cancelar": 7,
+      "confirmar": 7
+    },
+    {
+      "bandera": "ajuste",
+      "abre": "E",
+      "dialogo": "titulo-modal-recargo",
+      "modalAbierto": true,
+      "sinConsultor": true,
+      "tipoModal": "ignorar",
+      "alLeer": 2,
+      "cancelar": 3,
+      "confirmar": 3
+    },
+    {
+      "bandera": "cajon",
+      "abre": "G",
+      "dialogo": "titulo-abrir-cajon",
+      "modalAbierto": true,
+      "sinConsultor": true,
+      "tipoModal": "ignorar",
+      "alLeer": 2,
+      "cancelar": 4,
+      "confirmar": 4
+    },
+    {
+      "bandera": "consultarVentas",
+      "abre": "Alt+T",
+      "dialogo": "titulo-consultar-ventas",
+      "modalAbierto": true,
+      "sinConsultor": true,
+      "tipoModal": "ignorar",
+      "alLeer": 2,
+      "cancelar": 5,
+      "confirmar": 5
+    },
+    {
+      "bandera": "senaEnvase",
+      "abre": "clic + Seña",
+      "dialogo": "titulo-agregar-sena",
+      "modalAbierto": true,
+      "sinConsultor": true,
+      "tipoModal": "ignorar",
+      "alLeer": 2,
+      "cancelar": 6,
+      "confirmar": 6
+    },
+    {
+      "bandera": "informe",
+      "abre": "Alt+Z",
+      "dialogo": "titulo-informe-ventas",
+      "modalAbierto": true,
+      "sinConsultor": true,
+      "tipoModal": "ignorar",
+      "alLeer": 2,
+      "cancelar": 2,
+      "confirmar": 2
+    },
+    {
+      "bandera": "etiquetas",
+      "abre": "Alt+E",
+      "dialogo": "titulo-etiquetas",
+      "modalAbierto": true,
+      "sinConsultor": true,
+      "tipoModal": "campo_codigo",
+      "alLeer": 4,
+      "cancelar": 1,
+      "confirmar": 1
+    }
+  ]
+}

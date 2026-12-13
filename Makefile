@@ -12,7 +12,7 @@ DEV_CONFIG := $(DEV_DATA)/config
 VERSION  ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
 
-.PHONY: capturas-diseno
+.PHONY: capturas-diseno comparar-capturas
 .PHONY: help dev-config frontend-deps verificar-deps dev dev-backend dev-pin dev-ia-clave test test-e2e lint fmt build build-frontend build-tauri paquete-medicion paquete-release
 
 help: ## Lista los objetivos disponibles
@@ -92,6 +92,10 @@ endif
 
 capturas-diseno: verificar-deps ## Capturas de todas las pantallas para el rediseño (1366×768 y 1920×1080, datos de ejemplo, adaptadores falsos); CAPTURAS=carpeta (por defecto ../pos-rediseno/capturas)
 	cd $(FRONTEND) && POS_CAPTURAS_DIR=$(if $(CAPTURAS),$(abspath $(CAPTURAS)),$(abspath ../pos-rediseno/capturas)) pnpm exec playwright test --config diseno/playwright.config.ts
+
+comparar-capturas: verificar-deps ## Compara capturas pixel a pixel con máscara de ruido: ANTES1=… ANTES2=… DESPUES=… (exit ≠ 0 si hay diferencias)
+	@test -n "$(ANTES1)" -a -n "$(ANTES2)" -a -n "$(DESPUES)" || { echo "Uso: make comparar-capturas ANTES1=… ANTES2=… DESPUES=…"; exit 2; }
+	cd $(FRONTEND) && node diseno/comparar.ts $(abspath $(ANTES1)) $(abspath $(ANTES2)) $(abspath $(DESPUES))
 
 lint: verificar-deps ## go vet, staticcheck, gofmt, compilación sin CGO, eslint y svelte-check
 	cd $(BACKEND) && go vet ./...

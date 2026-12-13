@@ -1,0 +1,70 @@
+# Bitácora de implementación — T-DIS-01
+
+## Tanda 0 — Vitest (qa-pruebas)
+Archivos nuevos (sin tocar `src/` fuera de `lib/testdata` y `*.test.ts`):
+| Archivo | Estado |
+| :--- | :--- |
+| `frontend/src/lib/testdata/modalesCaja.referencia.ts` + `.test.ts` (432 pruebas: 20 filas del JSON ×5, pares de banderas, precedencias) | verde |
+| `frontend/src/lib/testdata/lecturaCaja.referencia.ts` + `.test.ts` (23 casos del JSON, pasos 1-8, paso por bandera, orden) | verde |
+| `frontend/src/lib/testdata/rafaga.referencia.ts`, `rafaga.casos.ts` (tabla compartida con la Tanda 1) + `.referencia.test.ts` (14) | verde |
+| `frontend/src/teclado/despachoCaja.cobertura.test.ts` (43: 42 acciones + conjunto exacto contra `despachoCaja.json`) | verde |
+| `frontend/diseno/comparar.test.ts` (a)-(h) | rojo esperado: `./comparar` no existe |
+
+Cambios mínimos de configuración:
+- `frontend/vite.config.ts`: `test.include` suma `diseno/**/*.test.ts`.
+- `frontend/diseno/playwright.config.ts`: `testMatch: 'capturas.spec.ts'`, para que Playwright (testDir `.`) no recoja `comparar.test.ts` (es de Vitest).
+
+Notas:
+- La referencia de `alLeer` devuelve la decisión como datos (`fila`, `aviso`, `codigo`, `entrada`); `colaLlena` y `sinTeclaConsultor` entran por contexto.
+- `modalesCaja.json` cuenta las posiciones desde 1 (`filas[]`).
+- Contrato de `comparar.ts` documentado en el encabezado de `comparar.test.ts`.
+
+## Tanda 0 — e2e de caracterización (qa-pruebas)
+Todo sobre `1c8e6bc`, sin tocar `src/` (solo archivos nuevos en `src/lib/testdata/`) ni specs/ayudas existentes.
+
+**Archivos** (`frontend/e2e/`): `caracterizacion-{modales,lectura,atajos,dedupe-qr,cobro-errores,devolucion-errores,rafaga,latencia}.spec.ts` y `caracterizacion-ayudas.ts`. Tablas: `src/lib/testdata/{modalesCaja.json,lecturaCaja.casos.json,despachoCaja.json}`.
+
+| Spec | Pruebas | Cubre |
+| :--- | :-: | :--- |
+| modales | 20 | F1/F7: 18 modales por teclado/clic (lectura según tipo, Esc, foco en `campo-codigo`), Enter (ayuda cierra; fondo/genérico no), foco tras cobrar y tras Esc en Búsqueda |
+| lectura | 3 | F2: F3 en vuelo, V + consultor, ayuda abierta |
+| atajos | 42 | F3: una por acción de `ACCIONES_IMPLEMENTADAS` |
+| dedupe-qr | 4 | F4: Cancelado ×3, Aprobado ×2 (1 recarga), candidatas (suena/no suena/recarga), Aprobado con resto |
+| cobro-errores | 19 | F5: 18 mensajes de `falla` + foco (manual, Point, rubro, CUIT de la C) |
+| devolucion-errores | 10 | F5: 8 mensajes + orden + tope de 500 |
+| rafaga | 8 | F6: 3 campos de ModalCobro, 4 de ConsultarVentas, `P` |
+| latencia | 1 | RNF-01 (salteada sin `POS_LATENCIA=1`) |
+
+**Evidencia**: `make test-e2e SPEC="e2e/caracterizacion-*.spec.ts"` ×3 seguidas con el código final: `106 passed, 1 skipped (2,7 min)` las tres. Latencia con `POS_LATENCIA=1` (una vez, solo comprobación, no es línea base): mediana 18,9 ms, p95 23,4 ms. Las tres tablas JSON las leen sin ajustes los `*.referencia.test.ts` y `despachoCaja.cobertura.test.ts` del otro agente (`pnpm vitest run src/lib/testdata src/teclado/despachoCaja.cobertura.test.ts`: 537 verdes; `comparar.test.ts` sigue rojo esperado). Durante el desarrollo: una corrida falló (`rafaga` ModalCobro, 2.º medio) por mi falta de cuenta de transferencia; corregido y repetido ×3.
+
+**Vocabulario de `despachoCaja.json`** (sin `_comentario`, para que `Object.keys` = acciones): `preparacion` = ninguna | sin_turno | ayuda_abierta | ticket_con_item | ticket_2_items | ticket_2_items_primera_seleccionada | cobro_efectivo | cobro_efectivo_justo | venta_confirmada. `observable` = `dialogo:<id>` | `busqueda` | `pestana:N` | `linea:N` (desde 0) | `items:N` | `factura:on` | `recibido:<valor>` | `venta:cerrada` | `impresora:crece` | `sin-dialogos`.
+
+### Hallazgos de la caracterización (el código actual manda)
+1. `ACCIONES_IMPLEMENTADAS` tiene **42** acciones, no 39 (el plan estimó). La tabla y la cobertura usan las 42.
+2. `audio.error()`/`ok()` suenan **2 notas** (2 osciladores): un «tono» = `OSC_POR_SONIDO` = 2 en `contarTonosError/Ok`.
+3. El contexto de una lectura se fija con su **primera tecla** (ADR 0013): una tecla de comando pegada (< 50 ms) a la lectura la absorbe (p. ej. `F` + lectura da «Abrí la caja con F…» y no «Cerrá esta ventana…»). Las specs separan con pausa de persona.
+4. `F6` hace dos cosas según el contexto: Escaneo = `reimprimir_cierres`, cobro = `billete_2000`; ambas en la tabla (la tecla es la misma en `atajos.json`).
+5. `fondo` (F) solo abre con turno `sin_turno` (se simula `GET /api/caja/turno` → `{"turno":null}`); sin turno no hay campo Código y el foco tras Esc no se puede afirmar (queda sin afirmar solo ahí).
+6. **No alcanzables por pantalla** (no cubiertos, el código existe): «Los pagos tienen que sumar $ X» (los montos de 2 medios se completan solos y suman siempre el total) y el bloqueo `bloqueo` de `confirmarDevolucion` (el botón queda deshabilitado; lo cubre `nota-credito.spec.ts`). El aviso «hasta 500 caracteres» tampoco: `maxlength=500` corta antes (la prueba afirma el corte y que el siguiente error es el PIN).
+7. «El total con recargo de tarjeta supera el tope permitido.» solo existe en el camino integrado (Point); en tarjeta manual `armarTramo` no controla el tope. Se alcanza con un ticket de $5.000.000 y recargo 9999 %.
+8. «Elegí otra cuenta o tocá «Cobrar igual».» solo sale con **Enter** (el botón Confirmar queda deshabilitado por `faltaAlgoFiscal`) y con el foco fuera del aviso; con el foco en el aviso, Enter lo acciona.
+9. La ruta de cobro es `/api/caja/ticket/cobrar` (el plan decía `/api/caja/cobrar`); la de devolución, `/api/ventas/<id>/devoluciones`.
+10. `C` (alternar factura) exige un CUIT facturable con cuenta de cobro (`sin_cuit_facturable`): la prueba de atajos lo prepara (`prepararCuitFacturable` + cuenta) y la da de baja.
+11. Dedupe confirmado como describe el plan: Cancelado ×3 = 1 aviso y 1 sonido; Aprobado ×2 = 1 aviso, 1 sonido ok y 1 recarga de `GET /api/caja/ticket`; candidata repetida no suena; tras recargar no suenan las guardadas. La sincronización usa un aviso «centinela» por `/ws` (sin `sleep`).
+12. Latencia: se mide **dentro de la página** (oyente de captura del Enter instalado antes que la app → cambio de `xN` de la fila), no desde Playwright. Playwright **vacía `test-results/`** en cada corrida: la línea base hay que guardarla fuera con `POS_LATENCIA_DIR=<carpeta>` (y `POS_LATENCIA_BASE=<ruta>` para comparar).
+
+**Efectos que dejan las specs en la base del e2e** (para la corrida completa): ventas cobradas (confirmar_imprimir, reimprimir_ultimo, ráfaga, devolución con 2 facturas), clientes `Carac …`, productos `… carac …` (Fiambre y Alfajor se dan de baja; Queso, Lingote, Aceite, Yerba quedan), cuentas de cobro dadas de baja, CUIT `20123456786` y `20333333334` (con rubro Almacén) dados de alta. **No se corrió `make test-e2e` completo** (solo `caracterizacion-*`): falta confirmar que las 219 existentes siguen verdes con estas specs adelante en el orden alfabético.
+
+## Tanda 0 — comparar.ts, línea base y medición (dev-frontend)
+**Código**: `frontend/diseno/comparar.ts` (decodificador PNG con `node:zlib`, filtros 0–4, también RGB/gris/paleta; máscara = mosaicos de 16×16 donde `antes-1` ≠ `antes-2` + un vecino por lado (4, no diagonales) + `mascaras.json`; compara `antes-1` contra `despues`). CLI en el mismo archivo (`node diseno/comparar.ts <antes1> <antes2> <despues> [mascaras.json]`, Node 26 quita los tipos solo). `frontend/diseno/mascaras.json` = `{}` (sin entradas: el ruido real es nulo, ver abajo). Target `make comparar-capturas ANTES1=… ANTES2=… DESPUES=…`: imprime por captura `OK|MAL nombre: fuera=N mascara=P%`, marca > 5 %, exit 1 con diferencias, archivos de más/menos, dimensiones distintas o máscara fuera de la imagen. `comparar.test.ts`: 13 verdes.
+
+**Línea base** (HEAD `1c8e6bc`; `git diff HEAD -- frontend/src` vacío, solo hay archivos nuevos en `lib/testdata/` y `*.test.ts`). PNG en `../pos-rediseno/t-dis-01/` (fuera del repo).
+| Medida | Valor |
+| :--- | :--- |
+| Capturas | `antes-1` y `antes-2`: 112 PNG cada una (56 × 2 resoluciones; el plan decía 113, la corrida da 76 pruebas / 112 archivos) |
+| Ruido `antes-1` vs `antes-2` | 112 capturas con 0 px fuera de máscara (se comparó `antes-2` contra `antes-1`); máscara máx. 1,22 % (`30-productos-1366x768`), `32-compras` y `32b` 1,10 %, `23-modal-consultar-ventas` 0,93 %; ninguna > 5 %; el resto ≤ 0,5 % (la mayoría 0,00 %). Salida completa: `../pos-rediseno/t-dis-01/comparar-base.txt` |
+| Latencia p95 (3 corridas) | 22,5 / 21,9 / 21,0 ms → **base = 21,9 ms** (mediana de p95); medianas 17,5 / 18,0 / 18,3 ms; dispersión de p95 6,8 % (< 15 %). Límite tras la tanda: ≤ 25,2 ms y < 300 ms. Archivos: `../pos-rediseno/t-dis-01/latencia/latencia-antes-{1,2,3}.json`; `latencia-antes.json` (copia de la corrida 2, la mediana) es el que va en `POS_LATENCIA_BASE` |
+| JS gzip (`pnpm build`) | **183 654 B** (tope tanda: ≤ 187 327 B) |
+| CSS gzip | **6 831 B** |
+| Script (líneas) | CajaPC 1870 · ModalCobro 1101 · ModalConsultarVentas 613 |
+Notas: `mascaras.json` queda sin entradas porque no hay ruido de reloj/ticket en el conjunto de capturas; si aparece tras una tanda se agrega una por una con motivo. Latencia corrida con `POS_LATENCIA=1 POS_LATENCIA_ETIQUETA=antes-N POS_LATENCIA_DIR=… make test-e2e SPEC=…`.
