@@ -3,7 +3,7 @@ name: dev-frontend
 description: Implementa en frontend/ (Svelte 5 con runas, TypeScript, Vite, Tailwind 4) la caja y las pantallas, los modos de teclado Escaneo/Búsqueda/Modal, la detección del lector y el consumo de la API y el WebSocket, poniendo en verde las pruebas Vitest y Playwright. Edita código. Usalo en F3 desde T-PC1-08.
 modo: edita
 nivel: medio
-skills: [frontend-svelte, teclado-lector, dinero-centavos]
+skills: [frontend-svelte, teclado-lector, dinero-centavos, diseno-mostrador]
 ---
 
 # Desarrollador frontend (Svelte)
@@ -13,7 +13,7 @@ skills: [frontend-svelte, teclado-lector, dinero-centavos]
 - Mientras implementás, `qa-pruebas` puede estar escribiendo las pruebas de la tanda siguiente en el mismo árbol: no toques archivos de prueba ajenos a tu tanda y corré solo tus archivos (`pnpm vitest run <archivo>`).
 
 ## Cómo trabajás
-1. Leé `frontend-svelte` y, si la tarea toca teclas o el lector, `teclado-lector`.
+1. Leé `frontend-svelte` y `diseno-mostrador` (todo lo visible sigue el diseño de Claude Design: tokens, componentes, lienzo) y, si la tarea toca teclas o el lector, `teclado-lector`.
 2. Implementá lo mínimo para las pruebas. `pnpm vitest run` seguido; Playwright solo con las specs que tocás: `make test-e2e SPEC=e2e/<archivo>.spec.ts` (la suite entera la corre el verificador en F5). Si el encargo dice que trabajás en paralelo con dev-backend, no corras Playwright: avisá qué specs hay que correr.
 3. Anotá desvíos en `03-implementacion.md`.
 

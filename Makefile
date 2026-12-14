@@ -16,7 +16,7 @@ VERSION  ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev
 # en el directorio común de git (scripts/agentes/candado.sh).
 CANDADO := bash $(CURDIR)/scripts/agentes/candado.sh
 
-.PHONY: capturas-diseno comparar-capturas
+.PHONY: capturas-diseno comparar-capturas lienzo
 .PHONY: help dev-config frontend-deps verificar-deps dev dev-backend dev-pin dev-ia-clave test test-e2e test-e2e-directo lint fmt build build-frontend build-tauri paquete-medicion paquete-release
 
 help: ## Lista los objetivos disponibles
@@ -100,6 +100,9 @@ endif
 
 capturas-diseno: verificar-deps ## Capturas de todas las pantallas para el rediseño (1366×768 y 1920×1080, datos de ejemplo, adaptadores falsos); CAPTURAS=carpeta (por defecto ../pos-rediseno/capturas)
 	cd $(FRONTEND) && POS_CAPTURAS_DIR=$(if $(CAPTURAS),$(abspath $(CAPTURAS)),$(abspath ../pos-rediseno/capturas)) $(CANDADO) e2e pnpm exec playwright test --config diseno/playwright.config.ts
+
+lienzo: verificar-deps ## Renderiza artboards del lienzo de Claude Design a PNG para comparar lado a lado: PANTALLAS="Configuracion Informe" (vacío = lista los disponibles); LIENZO=carpeta (por defecto ../pos-rediseno/lienzo), SALIDA=carpeta (por defecto LIENZO/render)
+	cd $(FRONTEND) && node diseno/lienzo.ts $(abspath $(or $(LIENZO),../pos-rediseno/lienzo)) $(abspath $(or $(SALIDA),$(or $(LIENZO),../pos-rediseno/lienzo)/render)) $(PANTALLAS)
 
 comparar-capturas: verificar-deps ## Compara capturas pixel a pixel con máscara de ruido: ANTES1=… ANTES2=… DESPUES=… (exit ≠ 0 si hay diferencias)
 	@test -n "$(ANTES1)" -a -n "$(ANTES2)" -a -n "$(DESPUES)" || { echo "Uso: make comparar-capturas ANTES1=… ANTES2=… DESPUES=…"; exit 2; }

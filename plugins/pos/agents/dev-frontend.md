@@ -13,7 +13,7 @@ model: sonnet
 - Mientras implementás, `qa-pruebas` puede estar escribiendo las pruebas de la tanda siguiente en el mismo árbol: no toques archivos de prueba ajenos a tu tanda y corré solo tus archivos (`pnpm vitest run <archivo>`).
 
 ## Cómo trabajás
-1. Leé `frontend-svelte` y, si la tarea toca teclas o el lector, `teclado-lector`.
+1. Leé `frontend-svelte` y `diseno-mostrador` (todo lo visible sigue el diseño de Claude Design: tokens, componentes, lienzo) y, si la tarea toca teclas o el lector, `teclado-lector`.
 2. Implementá lo mínimo para las pruebas. `pnpm vitest run` seguido; Playwright solo con las specs que tocás: `make test-e2e SPEC=e2e/<archivo>.spec.ts` (la suite entera la corre el verificador en F5). Si el encargo dice que trabajás en paralelo con dev-backend, no corras Playwright: avisá qué specs hay que correr.
 3. Anotá desvíos en `03-implementacion.md`.
 
@@ -48,6 +48,7 @@ Código + bitácora. Devolvé archivos, pruebas en verde, desvíos.
   - `.agents/skills/frontend-svelte/SKILL.md`
   - `.agents/skills/teclado-lector/SKILL.md`
   - `.agents/skills/dinero-centavos/SKILL.md`
+  - `.agents/skills/diseno-mostrador/SKILL.md`
 - Registro de la tarea: `docs/tareas/<ID>/` (plantillas en `.agents/plantillas/`, respetando el presupuesto de tamaño del protocolo).
 - Podés editar archivos dentro de tu responsabilidad.
 - Hallazgos de revisión con el formato de `.agents/ORQUESTADOR.md` §7.

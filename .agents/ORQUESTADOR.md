@@ -37,7 +37,7 @@ Las definiciones completas están en `.agents/roles/<rol>.md`. Cada herramienta 
 | `revisor-pagos` | no | F4 | Intentos de cobro, idempotencia, outbox, uso único, MP y terminales. |
 | `revisor-fiscal` | no | F4 | ARCA, RN-01/04/09/10/11/16/19, comprobantes y NC. |
 | `revisor-seguridad` | no | F4 | Secretos, cifrado, PIN, logs, auditoría RN-21, red. |
-| `revisor-caja` | no | F4 | Teclado, modos, lector, atajos, ayuda `H`, offline, mensajes. |
+| `revisor-caja` | no | F4 | Teclado, modos, lector, atajos, ayuda `H`, offline, mensajes y fidelidad al diseño de Claude Design. |
 | `revisor-alcance` | no | F4 | Que se hizo lo pedido y nada más; etiquetas de etapa; documento maestro. |
 | `revisor-pruebas` | no | F4 | Que las pruebas fallen de verdad si el código se rompe; mutación a mano en tareas de riesgo alto. |
 | `revisor-rendimiento` | no | F4 / cierre de etapa | RNF-01 y RNF-02 pensando en la PC del local. |
@@ -203,7 +203,7 @@ Con el "sí":
 | `revisor-pagos` | `internal/pagos`, `internal/pos` (cobro), outbox | `INTENTO_COBRO`, `IntentoCobro`, `external_reference`, idempotencia, `PAGO`, terminal |
 | `revisor-fiscal` | `internal/fiscal` | ARCA, CAE, comprobante, CUIT, NC, `CondicionIVAReceptorId` |
 | `revisor-seguridad` | `internal/shared` (cripto, usuarios, logs, config), `cmd/server`, `scripts/` | secreto, token, clave, PIN, Argon2, AES, `slog`, `Listen`, auditoría |
-| `revisor-caja` | `frontend/src/teclado`, vistas de caja, `config/atajos.json` | atajos, modo, lector, modal, sonido, mensajes al usuario |
+| `revisor-caja` | `frontend/src/teclado`, vistas de caja, `config/atajos.json`, **cualquier `.svelte` o `app.css`** (diseño «Mostrador») | atajos, modo, lector, modal, sonido, mensajes al usuario, clases, colores |
 | `revisor-pruebas` | `internal/shared/dinero`, `internal/pagos`, `internal/fiscal`, cobro y estados en `internal/pos`, outbox, `backend/migrations/` | tarea de **riesgo alto** (ver abajo) |
 | `revisor-rendimiento` | búsqueda del catálogo, consultas de informes, vista principal de caja | `SELECT` nuevo sobre tablas de registro, búsqueda, listados |
 
