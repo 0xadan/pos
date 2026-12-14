@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F7 parada de cierre (verificación LISTO; esperando al Dueño) |
+| Fase actual | cerrada |
 | Próximo paso | Lado a lado de las pantallas de gestión contra el lienzo; relevamiento con Fable; bocetos del rol disenador para lo que no tiene artboard; plan y parada del Dueño |
 | Plan aprobado | sí (2026-12-14): 01-relevamiento.md §(e) (tanda 0 en serie + carriles A Productos, B Clientes y Compras, C Configuración, D Cobros recibidos y Facturación pendiente) |
 | Commit base | 25ab04e (el registro se abrió en 8757fb4, sobre 573a1cc) |
@@ -16,9 +16,12 @@
 4. Detalles: Cobros recibidos y Facturación pendiente entran al menú Gestión de la caja; «Aumento masivo»; insignia roja «Debe $… · pasó el límite»; «Guardar · PIN» en Configuración; ×1,25 a 1920; «Categorías y rubros» y «Exportar a la balanza» dentro de Productos.
 5. Método de T-DIS-04: tanda 0 en serie, carriles en worktrees, Opus programa, Fable compara, revisores, suite completa.
 
+6. Cierre (2026-12-14): se mantiene «Pausar la facturación · PIN» en Cobros recibidos; se acepta JS 247.316 B / CSS 13.222 B como nueva base.
+
 ## Bitácora
 | Fecha | Quién | Fase | Nota |
 | :--- | :--- | :--- | :--- |
 | 2026-12-14 | Claude Code | F0 | Dueño: «dale, arrancá T-DIS-06». Registro creado |
 | 2026-12-14 | Claude Code | F2 | Inventario (44 pantallas), relevamiento de Fable, 42 bocetos del rol disenador; plan y decisiones 1–5 aprobados |
 | 2026-12-14 | Claude Code | F3–F5 | Tanda 0 + API, carriles A–D con comparador Fable, integración, revisión F4 (alcance, seguridad, fiscal, caja) y correcciones, verificación: e2e 461 en verde |
+| 2026-12-14 | Claude Code | F7 | Cerrada con aprobación del Dueño |
