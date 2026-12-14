@@ -5,8 +5,9 @@
 #
 # Uso:   scripts/agentes/autonomo.sh <ID límite> [máximo de iteraciones, por defecto 40] [etiqueta]
 # Parar: poner `| Estado | PARAR |` en docs/tareas/AUTONOMO.md (o Ctrl+C).
-# Carriles (varias tareas a la vez): no se llama directo, lo lanza scripts/agentes/carril.sh lanzar,
-# con POS_CARRIL=<nombre> y POS_CONTROL=<control del carril>; la etiqueta (carril-<nombre>) sirve para pgrep.
+# En paralelo: no se llama directo, lo lanza scripts/agentes/paralelo.sh (vía carril.sh lanzar) con
+# POS_CARRIL=<carril> y POS_CONTROL=<control compartido>. Antes de cada iteración pide su unidad de
+# trabajo a scripts/agentes/cola.py; si la cola dice ESPERAR o FIN, sale sin abrir una sesión.
 # Logs:  .dev-data/autonomo/ (fuera del repositorio).
 set -u
 
@@ -39,12 +40,11 @@ PROMPT="Seguí el flujo .agents/flujos/autonomo.md (modo autónomo). Donde dice 
 Te lanzó scripts/agentes/autonomo.sh: hacé UNA sola iteración (una unidad de trabajo) y terminá la respuesta; \
 no uses ScheduleWakeup ni AskUserQuestion. Antes de terminar, dejá ESTADO.md y ${CONTROL} al día para que la próxima sesión retome sin tu memoria."
 if [ -n "$CARRIL" ]; then
-  PROMPT="${PROMPT} MODO CARRIL: sos el carril «${CARRIL}» y trabajás en el worktree $(pwd). Tu control es ${CONTROL} \
-(fuera del repositorio; reemplaza a docs/tareas/AUTONOMO.md en todo el flujo). Seguí la sección «Modo carril» de \
-.agents/flujos/autonomo.md: solo las tareas de la fila Tareas del control, nunca git switch main, e integrás con \
-scripts/agentes/carril.sh integrar."
+  PROMPT="${PROMPT} MODO CARRIL: sos el carril «${CARRIL}» y trabajás en el worktree $(pwd), en paralelo con otros carriles. \
+Tu control es ${CONTROL} (fuera del repositorio; reemplaza a docs/tareas/AUTONOMO.md en todo el flujo). Seguí la sección \
+«Modo carril» de .agents/flujos/autonomo.md: nunca git switch main, integrás con scripts/agentes/carril.sh integrar y \
+escribís en el control solo con scripts/agentes/cola.py nota."
 fi
-
 errores=0
 sin_avance=0
 for i in $(seq 1 "$MAX"); do
@@ -54,12 +54,21 @@ for i in $(seq 1 "$MAX"); do
     break
   fi
 
+  prompt_it="$PROMPT"
+  if [ -n "$CARRIL" ]; then
+    unidad="$(python3 scripts/agentes/cola.py tomar "$CARRIL" "$LIMITE")"
+    case "$unidad" in
+      ESPERAR*|FIN*) echo "$(date '+%F %T') Cola: $unidad. El carril $CARRIL se detiene (paralelo.sh lo relanza cuando haga falta)."; break ;;
+    esac
+    prompt_it="$PROMPT TU UNIDAD DE TRABAJO EN ESTA ITERACIÓN (te la asignó la cola): $unidad."
+  fi
+
   antes="$(huella)"
   log="$LOGS/$(date '+%Y%m%d-%H%M%S')-iter-$i.log"
   echo "$(date '+%F %T') Iteración $i (límite $LIMITE) → $log"
 
   inicio=$SECONDS
-  claude -p --permission-mode bypassPermissions "$PROMPT" >"$log" 2>&1
+  claude -p --permission-mode bypassPermissions "$prompt_it" >"$log" 2>&1
   rc=$?
   echo "$(date '+%F %T') Iteración $i: $(( (SECONDS - inicio) / 60 )) min."
 

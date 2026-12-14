@@ -117,10 +117,8 @@ export interface ContextoCaja {
   transferenciaHabilitada?: boolean
   qrHabilitado?: boolean
   tarjetaHabilitada?: boolean
-  /** Cobro con un solo medio y sin cobro en curso: ↑/↓ cambian de medio (T-DIS-05, decisión 7). */
+  /** Cobro con un solo medio y sin cobro en curso: ↑/↓ y Alt+1…Alt+5 cambian de medio (T-DIS-05, decisión 13). */
   cobroMedioCambiable?: boolean
-  /** Además, 1–5 eligen medio: solo mientras «Recibido» está vacío o el foco no está en un campo (decisión 7). */
-  cobroDigitosEligen?: boolean
   /** Foco en campo de texto libre (marca/lote/cupón) en cobro: inhibe P/J (T-PC1-23). */
   enCampoTexto?: boolean
   /** El modal abierto es ModalCancelarTicket F11 (va con modalAbierto: true) (T-PC1-16). */
@@ -231,6 +229,28 @@ function esVolver(id: string | null, mapa: MapaTeclas | null): boolean {
   return accionPara(mapa, id, 'escaneo') === 'volver'
 }
 
+/**
+ * Alt+1…Alt+5 eligen el medio del cobro (T-DIS-05, decisión 13): sin Alt los dígitos escriben el monto. Con el
+ * cobro abierto la rama del modal resuelve antes, así que nunca llegan a cambiar la pestaña del panel.
+ */
+function medioPorAlt(t: TeclaCaja, ctx: ContextoCaja): AccionCaja | null {
+  if (!t.altKey || t.ctrlKey || t.metaKey || t.repeat || ctx.enRafaga) return null
+  switch (t.key) {
+    case '1':
+      return 'elegir_efectivo'
+    case '2':
+      return ctx.transferenciaHabilitada !== false ? 'elegir_transferencia' : 'no_disponible'
+    case '3':
+      return ctx.qrHabilitado !== false ? 'elegir_qr' : 'no_disponible'
+    case '4':
+      return ctx.tarjetaHabilitada !== false ? 'elegir_tarjeta' : 'no_disponible'
+    case '5':
+      return ctx.fiadoHabilitado !== false ? 'elegir_fiado' : 'no_disponible'
+    default:
+      return null
+  }
+}
+
 export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
   const sinMods = !t.altKey && !t.ctrlKey && !t.metaKey
   const id = idDeEvento(t)
@@ -264,13 +284,8 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
     }
     if (ctx.cobroAbierto) {
       if (ctx.cobroPaso === 'selector') {
-        if (!t.repeat && !ctx.enRafaga && sinMods) {
-          if (t.key === '1') return 'elegir_efectivo'
-          if (t.key === '2') return ctx.transferenciaHabilitada !== false ? 'elegir_transferencia' : 'no_disponible'
-          if (t.key === '3') return ctx.qrHabilitado !== false ? 'elegir_qr' : 'no_disponible'
-          if (t.key === '4') return ctx.tarjetaHabilitada !== false ? 'elegir_tarjeta' : 'no_disponible'
-          if (t.key === '5') return ctx.fiadoHabilitado !== false ? 'elegir_fiado' : 'no_disponible'
-        }
+        const medio = medioPorAlt(t, ctx)
+        if (medio !== null) return medio
         if (t.key === 'Enter' && !t.repeat && sinMods) return 'confirmar'
         return 'ninguna'
       }
@@ -281,16 +296,13 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
         ctx.cobroPaso === 'tarjeta' ||
         ctx.cobroPaso === 'fiado'
       ) {
-        if (!t.repeat && !ctx.enRafaga && sinMods && ctx.cobroMedioCambiable === true) {
-          if (t.key === 'ArrowUp') return 'medio_anterior'
-          if (t.key === 'ArrowDown') return 'medio_siguiente'
-          if (ctx.cobroDigitosEligen === true && !ctx.enCampoTexto) {
-            if (t.key === '1') return 'elegir_efectivo'
-            if (t.key === '2') return ctx.transferenciaHabilitada !== false ? 'elegir_transferencia' : 'no_disponible'
-            if (t.key === '3') return ctx.qrHabilitado !== false ? 'elegir_qr' : 'no_disponible'
-            if (t.key === '4') return ctx.tarjetaHabilitada !== false ? 'elegir_tarjeta' : 'no_disponible'
-            if (t.key === '5') return ctx.fiadoHabilitado !== false ? 'elegir_fiado' : 'no_disponible'
+        if (ctx.cobroMedioCambiable === true) {
+          if (!t.repeat && !ctx.enRafaga && sinMods) {
+            if (t.key === 'ArrowUp') return 'medio_anterior'
+            if (t.key === 'ArrowDown') return 'medio_siguiente'
           }
+          const medio = medioPorAlt(t, ctx)
+          if (medio !== null) return medio
         }
         if (!t.repeat && !ctx.enRafaga && mapa !== null) {
           const acc = accionPara(mapa, id, 'cobro')

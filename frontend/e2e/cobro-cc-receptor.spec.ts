@@ -19,9 +19,7 @@ import {
   asegurarTurnoAbierto,
   contarTonosError,
   escanearConLector,
-  limpiarTicketSiExiste,
-} from './ayudas'
-import { LABEL_PAGA_AHORA, NOMBRE_COBRAR_CC, elegirClienteCC, elegirCuentaCC, elegirMedioCC } from './ayudas-cc'
+  limpiarTicketSiExiste, LABEL_PAGA_AHORA, NOMBRE_COBRAR_CC, elegirClienteCC, elegirCuentaCC, elegirMedioCC,} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000 })

@@ -101,7 +101,7 @@ Se versiona en git. Plantillas en `.agents/plantillas/`.
 ### F0 — Contexto (orquestador)
 1. Correr `python3 scripts/agentes/estado.py --tarea <ID>` para ubicar la tarea (título, descripción, *Acepta*, marcas e IDs citados) y el estado del registro. **No leer todavía** `docs/analisis-funcional.md`: ese análisis lo hace `analista-requisitos` en F1 (evita leer el documento maestro dos veces).
 2. Comprobar precondiciones:
-   - Todas las tareas anteriores del plan están tildadas (dependencias). Si no, avisar y preguntar. Excepción: las que el Dueño repartió en **otros carriles** (§11) no cuentan, salvo que el plan diga «Depende de» o esta tarea necesite su código.
+   - Todas las tareas anteriores del plan están tildadas (dependencias). Si no, avisar y preguntar. Excepción: en una corrida en paralelo (§11) la cola ya decidió que la tarea se puede hacer; solo frena una dependencia escrita en el plan o que esta tarea necesite el código de otra.
    - Regla de oro: la etapa anterior cerró su criterio (sección 9 del documento maestro).
    - `[Bloquea: pendiente N]`: leer solo ese pendiente en 10.6. Si no está resuelto → **parada** (motivo B).
    - `[Persona]`: anotar qué parte hace el Dueño; nunca simularla.
@@ -282,7 +282,7 @@ Al parar: actualizar `ESTADO.md` (fase, motivo, pregunta exacta) y hacer **una**
 
 ## 11. Carriles: varias tareas a la vez
 
-Una sesión sigue trabajando **una** tarea; lo que se paraleliza son las sesiones. Cada **carril** es un worktree de git (`../pos-<carril>`) con su propio modo autónomo y una lista de tareas que eligió el Dueño. Herramienta: `scripts/agentes/carril.sh` (`crear`, `lanzar`, `estado`, `parar`, `integrar`, `borrar`).
+Una sesión sigue trabajando **una** unidad de trabajo; lo que se paraleliza son las sesiones. `scripts/agentes/paralelo.sh <límite> [--carriles N] [--tag-dueno]` es el modo autónomo en paralelo: crea N **carriles** (worktrees `../pos-c1`, `../pos-c2`…), cada uno con `autonomo.sh` en «modo carril», y los vigila hasta el límite. Qué hace cada carril lo decide la **cola** (`scripts/agentes/cola.py`): orden del plan, dependencias escritas en el plan («Depende de», «Va después/antes de», con rangos), regla de oro (una etapa empieza cuando la anterior tiene su tag; las `T-DIS` no tienen etapa que cerrar), una tarea o un cierre por carril, y las tareas con zona tomada por otra sesión quedan afuera. Ver cómo va: `scripts/agentes/carril.sh estado`; frenar: `carril.sh parar`.
 
 **Qué se comparte y cómo no choca:**
 
@@ -304,8 +304,9 @@ Una sesión sigue trabajando **una** tarea; lo que se paraleliza son las sesione
 - `plan`: cualquier cambio al plan que no sea tildar la tarea propia.
 - `pantalla-<nombre>`: una pantalla de gestión con lo suyo (`views/<Nombre>.svelte` y `components/<nombre>/`): `pantalla-productos`, `pantalla-clientes`, `pantalla-compras`, `pantalla-configuracion`, `pantalla-cobros-recibidos`, `pantalla-facturacion-pendiente`. Una tarea que agrega una sección a esa pantalla (por ejemplo Backup en Configuración) y T-DIS-06 la toman por turno.
 
-**Cómo armar los carriles (Dueño u orquestador al proponerlos):**
-- Dos tareas van en carriles distintos solo si no comparten zona caliente ni hay «Depende de» entre ellas. Si comparten zona, van en el mismo carril, una detrás de otra.
-- La regla de oro sigue: no se empieza una etapa nueva hasta que la anterior cierre su criterio. Los carriles reparten tareas **de la misma etapa** (o las de diseño `T-DIS`), salvo orden del Dueño.
+**Reglas:**
+- Las dependencias que importan tienen que estar **escritas en el plan** («Depende de T-…», «Va después de T-…»): es lo único que mira la cola. Si una tarea nueva depende de otra, se escribe así al agregarla.
+- Dos tareas que comparten zona caliente pueden estar en curso a la vez: la segunda adelanta lo que no toca la zona y espera.
+- La regla de oro sigue: una etapa no empieza hasta que la anterior tiene su tag. El cierre de etapa lo hace un solo carril cuando todas sus tareas están cerradas.
+- Una tarea que hacés vos en otra sesión: tomá su zona (`reservar.py zona tomar <zona> <ID>`) y la cola no la ofrece; la zona se suelta sola cuando la tarea queda tildada en main.
 - Máximo **3 carriles** en la PC de desarrollo (12 núcleos, 14 GB): más que eso solo agranda la cola de la e2e.
-- El cierre de etapa (`cierre-etapa`) lo hace una sola sesión, en el principal, cuando terminaron todos los carriles de la etapa.

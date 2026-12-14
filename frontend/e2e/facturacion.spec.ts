@@ -23,8 +23,7 @@ import {
   escanearConLector,
   limpiarTicketSiExiste,
   prepararCuitFacturable,
-  teclearHumano, TITULO_COBRO, elegirMedio,} from './ayudas'
-import { LABEL_PAGA_AHORA, NOMBRE_COBRAR_CC, elegirClienteCC, elegirCuentaCC, elegirMedioCC } from './ayudas-cc'
+  teclearHumano, TITULO_COBRO, elegirMedio, LABEL_PAGA_AHORA, NOMBRE_COBRAR_CC, elegirClienteCC, elegirCuentaCC, elegirMedioCC,} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000 })

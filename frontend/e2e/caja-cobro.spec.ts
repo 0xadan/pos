@@ -60,8 +60,7 @@ import {
   limpiarTicketSiExiste,
   teclearHumano,
   tonosError,
-  esperarConectada, LABEL_RECIBIDO, TITULO_COBRO, elegirCuenta, elegirMedio,} from './ayudas'
-import { LABEL_PAGA_AHORA, LABEL_RECIBIDO_CC, elegirClienteCC } from './ayudas-cc'
+  esperarConectada, LABEL_RECIBIDO, TITULO_COBRO, elegirCuenta, elegirMedio, LABEL_PAGA_AHORA, LABEL_RECIBIDO_CC, elegirClienteCC,} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -437,8 +436,10 @@ test('cobro: CP-29 @PC-1 HU-07 fiado, Alt+W con RN-22, mixto 1+5 / 5+1 y bloqueo
   await modal.getByLabel(LABEL_RECIBIDO).fill('5000')
   await modal.getByRole('button', { name: NOMBRE_SUMAR_MEDIO }).click()
   await modal.getByRole('button', { name: /Combinar con Fiado/i }).click()
-  await modal.getByLabel('Monto efectivo').fill('2000')
+  // T-DIS-05 tanda 6: se ve el tramo sumado (fiado); con dos tramos, su monto completa el del efectivo.
   await expect(modal.getByTestId('cobro-fiado')).toBeVisible()
+  await modal.getByLabel('Monto fiado').fill('3000')
+  await expect(modal.getByLabel('Monto efectivo')).toHaveValue('2000')
   await pausaHumana(page)
   await page.keyboard.press('Enter')
   await expect(modal).toHaveCount(0)
@@ -467,7 +468,8 @@ test('cobro: CP-29 @PC-1 HU-07 fiado, Alt+W con RN-22, mixto 1+5 / 5+1 y bloqueo
   await elegirMedio(page, 'FIADO')
   await modal.getByRole('button', { name: NOMBRE_SUMAR_MEDIO }).click()
   await modal.getByRole('button', { name: /Combinar con Efectivo/i }).click()
-  await modal.getByLabel('Monto fiado').fill('1000')
+  await modal.getByLabel('Monto efectivo').fill('4000')
+  await expect(modal.getByLabel('Monto fiado')).toHaveValue('1000')
   await pausaHumana(page)
   await page.keyboard.press('j')
   await pausaHumana(page)
@@ -575,7 +577,8 @@ test('cobro: CP-34 @PC-1 HU-07 RN-21 fiado sobre límite pide PIN, rechaza malo 
   await elegirMedio(page, 'FIADO')
   await modal.getByRole('button', { name: NOMBRE_SUMAR_MEDIO }).click()
   await modal.getByRole('button', { name: /Combinar con Efectivo/i }).click()
-  await modal.getByLabel('Monto fiado').fill('1500')
+  await modal.getByLabel('Monto efectivo').fill('3500')
+  await expect(modal.getByLabel('Monto fiado')).toHaveValue('1500')
   await pausaHumana(page)
   await page.keyboard.press('j')
   await pausaHumana(page)
@@ -886,10 +889,13 @@ test('cobroManualYMixto_HU16_CP39: transferencia, mixto efectivo+QR, arqueo por 
     await modal.getByTestId('sumar-medio-qr').click()
     const subQR = modal.getByTestId('cobro-qr')
     await expect(subQR).toBeVisible()
-    await modal.getByLabel('Monto efectivo').fill('7000')
-    await modal.getByLabel(LABEL_RECIBIDO).fill('7000')
+    // T-DIS-05 tanda 6: se ve un tramo por vez; el monto del QR completa el del efectivo.
     await subQR.getByLabel('Monto QR').fill('13000')
     await elegirCuenta(subQR, cuentaBId)
+    await modal.getByTestId('medio-efectivo').click()
+    await expect(modal.getByTestId('cobro-efectivo')).toBeVisible()
+    await expect(modal.getByLabel('Monto efectivo')).toHaveValue('7000')
+    await modal.getByLabel(LABEL_RECIBIDO).fill('7000')
 
     // RN-15: ráfaga del lector ignorada en subpaso 3 con sonido y aviso.
     const errAntes3 = await tonosError(page)

@@ -85,7 +85,7 @@ async function preparar(page: Page, prep: string): Promise<void> {
       await ticketConCoca(page)
       await tecla(page, ' ')
       await expect(page.getByRole('dialog', { name: TITULO_COBRO })).toBeVisible()
-      await tecla(page, '1')
+      await tecla(page, 'Alt+1') // T-DIS-05, decisión 13: el medio se elige con Alt+N
       await expect(page.locator('[data-campo="recibido"]')).toBeVisible()
       if (prep === 'cobro_efectivo_justo') {
         await tecla(page, 'j')

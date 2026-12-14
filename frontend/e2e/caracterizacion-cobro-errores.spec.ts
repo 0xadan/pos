@@ -182,8 +182,9 @@ for (const [medio, nombre] of [
 
   test(`cobro errores: ${nombre} con monto vacío y sin cuenta avisa primero el monto`, async ({ page }) => {
     await abrirCobro(page, medio)
-    await sumar(page, 'efectivo')
+    // T-DIS-05 tanda 6: se ve un tramo por vez; la cuenta se vacía antes de sumar el efectivo.
     await campo(tramo(page, 0), 'cuenta').selectOption('')
+    await sumar(page, 'efectivo')
     await afirmarFalla(page, `Ingresá un monto de ${nombre} válido.`, null)
   })
 }
@@ -288,8 +289,9 @@ test('cobro errores: Point con una transferencia sin cuenta avisa «en cada pago
   try {
     await sumar(page, 'transferencia')
     await campo(tramo(page, 1), 'cuenta').selectOption('')
-    await campo(tramo(page, 0), 'monto').fill('500')
-    await expect(campo(tramo(page, 1), 'monto')).toHaveValue('1000')
+    // T-DIS-05 tanda 6: se ve el tramo sumado; su monto completa el del primero.
+    await campo(tramo(page, 1), 'monto').fill('1000')
+    await expect(campo(tramo(page, 0), 'monto')).toHaveValue('500')
     await afirmarFalla(page, 'Elegí una cuenta de cobro en cada pago.', campo(tramo(page, 1), 'cuenta'))
   } finally {
     await cerrarPoint(page)

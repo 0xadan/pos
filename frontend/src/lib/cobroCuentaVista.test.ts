@@ -1,17 +1,10 @@
 // T-DIS-05, tanda 6: cobro de cuenta (Alt+W) como el lienzo. RF-21, RNF-12 (centavos enteros), ADR 0028.
 // Entrada en pesos con formato mientras se escribe, teclado numérico, línea de saldo, iniciales y buscador.
 import { describe, expect, it } from 'vitest'
-import {
-  TECLAS_CC,
-  aplicarTeclaCC,
-  centavosDeEntradaCC,
-  entradaCC,
-  entradaDeCentavosCC,
-  filtrarDeudoresCC,
-  formatearEntradaCC,
-  inicialesCC,
-  lineaSaldoCC,
-} from './cobroCuentaVista'
+import { centavosDeEntradaCC, entradaDeCentavosCC, filtrarDeudoresCC, inicialesCC, lineaSaldoCC } from './cobroCuentaVista'
+// Pasada 4b: el cobro de cuenta usa la entrada y el teclado del cobro; los vectores de la tanda 6 siguen valiendo.
+import { entradaDesdeTexto as entradaCC, formatearEntrada as formatearEntradaCC } from './montoEntrada'
+import { TECLAS_NUMERICAS as TECLAS_CC, aplicarTeclaNumerica as aplicarTeclaCC } from './tecladoNumerico'
 
 describe('entradaCC (texto tecleado o pegado → entrada canónica)', () => {
   it.each([

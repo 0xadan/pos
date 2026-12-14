@@ -13,8 +13,7 @@
 //   - Pie: botón verde cobro-cc-confirmar «$X ✓» (nombre «Cobrar $X», cobro-cc-total) con <kbd>Enter</kbd> oculto sin Alt.
 //   - Controles visibles ≥ 44 px.
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { ORIGEN, abrirEmparejada, asegurarProducto, asegurarTurnoAbierto, contarTonosError, escanearConLector, limpiarTicketSiExiste } from './ayudas'
-import { LABEL_PAGA_AHORA, LABEL_RECIBIDO_CC, TESTID_COBRAR_CC, TITULO_COBRO_CC, elegirClienteCC, elegirMedioCC } from './ayudas-cc'
+import { ORIGEN, abrirEmparejada, asegurarProducto, asegurarTurnoAbierto, contarTonosError, escanearConLector, limpiarTicketSiExiste, LABEL_PAGA_AHORA, LABEL_RECIBIDO_CC, TESTID_COBRAR_CC, TITULO_COBRO_CC, elegirClienteCC, elegirMedioCC } from './ayudas'
 
 test.use({ actionTimeout: 15_000 })
 const con = (data: object) => ({ headers: { Origin: ORIGEN }, data })

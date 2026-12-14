@@ -1,14 +1,14 @@
 <script lang="ts">
   // Teclado numérico del cobro de cuenta (T-DIS-05, tanda 6; lienzo CobroCuenta): 12 teclas en 3 columnas que
   // llenan el alto. No toma el foco (tabindex -1 y mousedown sin default): el campo sigue con el cursor.
-  // Pendiente: unificar con el teclado del cobro (lib/tecladoNumerico.ts).
-  import { TECLAS_CC, type TeclaCC } from '../../lib/cobroCuentaVista'
+  // Mismas teclas y misma regla que el teclado del cobro en efectivo (lib/tecladoNumerico.ts).
+  import { TECLAS_NUMERICAS, type TeclaNumerica } from '../../lib/tecladoNumerico'
 
-  let { onTecla, deshabilitado = false }: { onTecla: (t: TeclaCC) => void; deshabilitado?: boolean } = $props()
+  let { onTecla, deshabilitado = false }: { onTecla: (t: TeclaNumerica) => void; deshabilitado?: boolean } = $props()
 </script>
 
 <div class="grid w-[16.5em] shrink-0 auto-rows-fr grid-cols-3 gap-[0.5em]" data-testid="cc-teclado">
-  {#each TECLAS_CC as tecla (tecla)}
+  {#each TECLAS_NUMERICAS as tecla (tecla)}
     <button
       type="button"
       tabindex="-1"

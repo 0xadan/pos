@@ -29,7 +29,7 @@ import {
   limpiarTicketSiExiste,
   tonosError,
   esperarConectada,
-  irAGestion, TITULO_COBRO, elegirCuenta,} from './ayudas'
+  irAGestion, TITULO_COBRO, elegirCuenta, elegirMedio,} from './ayudas'
 
 const CUIT = '20123456786'
 const PIN_MALO = PIN_E2E === '0000' ? '1111' : '0000'
@@ -232,10 +232,10 @@ test('mercado pago: transferencia y QR a mano con la cuenta conectada', async ({
     await expect(page.getByTestId('resumen-turno')).toBeVisible()
     await esperarConectada(page)
 
-    for (const [tecla, medio, panel] of [
-      ['2', 'TRANSFERENCIA', 'cobro-transferencia'],
-      ['3', 'QR', 'cobro-qr'],
-    ]) {
+    for (const [medio, panel] of [
+      ['TRANSFERENCIA', 'cobro-transferencia'],
+      ['QR', 'cobro-qr'],
+    ] as const) {
       await escanearConLector(page, ean)
       await expect(page.getByTestId('ticket-total')).toHaveText('$13.000')
       await page.waitForTimeout(MS_HUMANO)
@@ -243,7 +243,7 @@ test('mercado pago: transferencia y QR a mano con la cuenta conectada', async ({
       const modal = page.getByRole('dialog', { name: TITULO_COBRO })
       await expect(modal).toBeVisible()
       await page.waitForTimeout(MS_HUMANO)
-      await page.keyboard.press(tecla)
+      await elegirMedio(page, medio) // T-DIS-05, decisión 13: Alt+2 / Alt+3
       await elegirCuenta(modal.getByTestId(panel), id)
       const resp = page.waitForResponse((x) => new URL(x.url()).pathname === '/api/caja/ticket/cobrar')
       await page.waitForTimeout(MS_HUMANO)

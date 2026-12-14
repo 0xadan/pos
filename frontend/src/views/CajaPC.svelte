@@ -7,7 +7,8 @@
   // T-PC1-18 R, Alt+I, Y, F2, X, Z y F6: movimientos y cierres de caja).
   // T-DIS-01: el estado y las operaciones viven en stores/ (cobroCaja, entradaCaja, modalesCaja,
   // operacionesCaja); acá quedan las instancias, los $effect, el foco, los oyentes y las refs.
-  import { onDestroy, onMount } from 'svelte'
+  import { onDestroy, onMount, tick } from 'svelte'
+  import { ponerCambiarClienteFiado } from '../components/cobro/contextoFiado'
   import CajaAvisos from '../components/caja/CajaAvisos.svelte'
   import { crearClienteTope, type ResumenTope } from '../lib/topeApi'
   import AvisoLector from '../components/AvisoLector.svelte'
@@ -74,7 +75,7 @@
   import { accionCaja } from '../teclado/caja'
   import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
   import { esDeRafaga, instalarLector } from '../teclado/lectorDom'
-  import { filasAyuda, filasFijas, teclaDe } from '../teclado/mapa'
+  import { FILAS_MEDIO_COBRO, filasAyuda, filasFijas, teclaDe } from '../teclado/mapa'
   import { type DestinoLectura, destinoLectura, modoDe } from '../teclado/modos'
   import { crearDespachoCaja } from '../teclado/despachoCaja'
   import { decidirLectura, TXT_ESPERA } from '../lib/lecturaCaja'
@@ -117,12 +118,35 @@
         elegirFiado(): void
         moverMedio(delta: -1 | 1): void
         medioCambiable(): boolean
-        digitosEligenMedio(): boolean
         aplicarBillete(a: 'billete_1000' | 'billete_2000' | 'billete_10000' | 'billete_20000' | 'justo'): void
         confirmar(forzarImprimir?: boolean): Promise<void>
         mostrarAviso(mensaje: string): void
       }
     | undefined = $state()
+
+  // «Cambiar» del panel de fiado (T-DIS-05, tanda 6): cierra el cobro, abre «Asignar cliente» (W) y, al asignar
+  // o al salir con Esc, vuelve a abrir el cobro con Fiado elegido. Sin backend nuevo: es el mismo camino que W.
+  let volverAlFiado = false
+  function cambiarClienteDesdeFiado(): void {
+    cobro.cerrarModalCobro()
+    if (cobro.abierto) return
+    volverAlFiado = true
+    ops.abrirModalCliente()
+    if (!modales.clienteAbierto) volverAlFiado = false
+  }
+  async function volverAlCobroFiado(): Promise<void> {
+    if (!volverAlFiado || modales.clienteAbierto) return
+    volverAlFiado = false
+    await cobro.abrirModalCobro()
+    if (!cobro.abierto) return
+    await tick()
+    modalCobroRef?.elegirFiado()
+  }
+  function cerrarCliente(): void {
+    ops.cerrarModalCliente()
+    void volverAlCobroFiado()
+  }
+  ponerCambiarClienteFiado(cambiarClienteDesdeFiado)
   let modalCancelarRef: { confirmar(): Promise<void> } | undefined = $state()
 
   // Movimientos y cierres de caja (T-PC1-18), ajustes, cajón, ventas, señas/envases (T-PC1-19) y etiquetas (T-PC1-20).
@@ -218,7 +242,7 @@
       : new Set([...ACCIONES_IMPLEMENTADAS].filter((a) => a !== 'asignar_cliente' && a !== 'cobro_cuenta_corriente')),
   )
   const filas = $derived(teclado.estado.config ? filasAyuda(teclado.estado.config.atajos, accionesHabilitadas) : [])
-  const fijas = $derived(teclado.estado.config ? filasFijas(teclado.estado.config.fijas) : [])
+  const fijas = $derived(teclado.estado.config ? [...filasFijas(teclado.estado.config.fijas), ...FILAS_MEDIO_COBRO] : [])
   const enviandoModal = $derived(
     turno.estado.enviando || ticket.estado.enviando || espera.estado.enviando || ops.operandoEspera ||
       modales.operandoCobroCC || cobro.operandoQR || modales.operandoCaja || modales.operandoDevoluciones,
@@ -456,7 +480,7 @@
       case 'ayuda': modales.ayudaAbierta = false; return
       case 'consultor': return ops.cerrarConsultor()
       case 'espera': return ops.cerrarEspera()
-      case 'cliente': return ops.cerrarModalCliente()
+      case 'cliente': return cerrarCliente()
       case 'cobroCC': return ops.cerrarModalCobroCC()
       case 'esperaQR': return void cobro.accionQR(botonesDe(esperaQR!)[0] === 'cancelar' ? 'cancelar' : 'volver')
       case 'cobro': return cobro.cerrarModalCobro()
@@ -696,7 +720,6 @@
       qrHabilitado: cobro.qrHabilitado,
       tarjetaHabilitada: cobro.tarjetaHabilitada,
       cobroMedioCambiable: modalCobroRef?.medioCambiable() ?? false,
-      cobroDigitosEligen: modalCobroRef?.digitosEligenMedio() ?? false,
       enCampoTexto: cobro.enCampoTexto,
       enRafaga: esDeRafaga(ev),
     })
@@ -1059,8 +1082,8 @@
     clienteActualId={ticket.estado.venta?.cliente?.id ?? ticket.estado.venta?.clienteId ?? null}
     enviando={ticket.estado.enviando}
     error={ops.clienteError}
-    onAsignar={(id) => void ops.asignarClienteATicket(id)}
-    onCerrar={ops.cerrarModalCliente}
+    onAsignar={(id) => void ops.asignarClienteATicket(id).then(volverAlCobroFiado)}
+    onCerrar={cerrarCliente}
   />
 {/if}
 

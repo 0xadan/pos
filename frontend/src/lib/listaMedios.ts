@@ -12,15 +12,19 @@ export interface EntradaListaMedios {
   cliente: { nombre: string } | null
   /** Cuentas de cobro habilitadas por medio. */
   cuentas: { TRANSFERENCIA: number; QR: number; TARJETA: number }
+  /** Medio del tramo que se ve en el panel (mixto: un medio por vez, T-DIS-05 tanda 6). */
+  visible?: MedioPago | null
 }
 
 export interface ItemMedio {
   medio: MedioPago
   testid: string
   etiqueta: string
-  /** Tecla 1–5; va en un <kbd> oculto salvo con Alt. */
+  /** Atajo Alt+1…Alt+5 (T-DIS-05, decisión 13); va en un <kbd> oculto salvo con Alt. */
   atajo: string
   elegido: boolean
+  /** En mixto: el medio tiene un tramo (tocarlo lo muestra en el panel). */
+  conTramo: boolean
   deshabilitado: boolean
   /** Texto visible (nunca solo color): «Sin cuenta», «(Deshabilitado)», nombre del cliente… */
   nota: string | null
@@ -36,9 +40,11 @@ const MEDIOS: Array<{ medio: MedioPago; testid: string; etiqueta: string }> = [
 
 export function listaMedios(e: EntradaListaMedios): ItemMedio[] {
   const enTramos = new Set<MedioPago>(e.paso === 'selector' ? [] : e.medios)
-  // Con ≥ 2 tramos (mixto) o en el PIN la lista no se toca: sumar es «+ Pagar una parte…», quitar es «Quitar»
-  // y la única salida del PIN es «Volver».
-  const bloqueada = e.paso === 'pin' || (e.paso !== 'selector' && e.medios.length >= 2)
+  // En el PIN la lista no se toca (la única salida es «Volver»). Con ≥ 2 tramos (mixto) se bloquean los medios
+  // sin tramo (sumar es «+ Pagar una parte…», quitar es «Quitar»); los que tienen tramo se tocan para verlo y
+  // solo el que se ve queda marcado (T-DIS-05 tanda 6, 16.3).
+  const mixto = e.paso !== 'selector' && e.paso !== 'pin' && e.medios.length >= 2
+  const bloqueada = e.paso === 'pin'
   return MEDIOS.map((m, i) => {
     let sinOpcion = false
     let nota: string | null = null
@@ -49,11 +55,13 @@ export function listaMedios(e: EntradaListaMedios): ItemMedio[] {
       sinOpcion = !e.fiadoEnabled
       nota = !e.fiadoEnabled ? '(Deshabilitado)' : e.cliente ? e.cliente.nombre : '(Sin cliente asignado)'
     }
+    const conTramo = mixto && enTramos.has(m.medio)
     return {
       ...m,
-      atajo: String(i + 1),
-      elegido: enTramos.has(m.medio),
-      deshabilitado: sinOpcion || e.enviando || bloqueada,
+      atajo: `Alt+${i + 1}`,
+      elegido: mixto ? e.visible === m.medio : enTramos.has(m.medio),
+      conTramo,
+      deshabilitado: e.enviando || bloqueada || (mixto ? !conTramo : sinOpcion),
       nota,
     }
   })

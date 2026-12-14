@@ -33,7 +33,7 @@
 {#if mostrarAMano}
   <button
     type="button"
-    class="h-[3.75em] rounded-[0.75em] border border-borde bg-white px-[1.25em] text-[1.0625em] font-semibold text-tinta hover:bg-fondo disabled:opacity-60"
+    class="h-[3.5295em] rounded-[0.706em] border border-borde bg-white px-[1.294em] text-[1.0625em] font-semibold text-tinta hover:bg-fondo disabled:opacity-60"
     tabindex="-1"
     disabled={enviando}
     data-testid="boton-confirmar-a-mano"
@@ -45,7 +45,7 @@
 {#if impresionModo === 'preguntar' && enDetalle}
   <button
     type="button"
-    class="h-[3.75em] rounded-[0.75em] border border-borde bg-white px-[1.25em] text-[1.0625em] font-semibold text-tinta hover:bg-fondo disabled:opacity-60"
+    class="h-[3.5295em] rounded-[0.706em] border border-borde bg-white px-[1.294em] text-[1.0625em] font-semibold text-tinta hover:bg-fondo disabled:opacity-60"
     tabindex="-1"
     disabled={enviando}
     onclick={() => onConfirmar(true)}

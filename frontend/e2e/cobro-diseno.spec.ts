@@ -4,7 +4,7 @@
 // cobro/CobroPie.svelte):
 //   - Diálogo «Cobrar». Lista fija de medios (data-testid="cobro-selector" con los botones
 //     medio-efectivo|transferencia|qr|tarjeta|fiado, aria-pressed) visible en TODOS los pasos; al abrir,
-//     ninguno elegido (aria-pressed="false"). Cada medio lleva su atajo en un <kbd> (1–5).
+//     ninguno elegido (aria-pressed="false"). Cada medio lleva su atajo en un <kbd> (Alt+1…Alt+5).
 //   - Pie: botón verde data-testid="boton-confirmar-cobro" que contiene data-testid="cobro-total" (el monto).
 //   - ✕ del marco: data-testid="marco-cobro-cerrar" (= Cancelar, vuelve a la caja).
 //   - Los <kbd> están ocultos sin Alt y visibles con Alt mantenido (no tapa F5–F8, J, P, Enter, Esc).
@@ -224,7 +224,7 @@ test('cobro: los atajos kbd se ocultan sin Alt y se ven con Alt mantenido', asyn
   await page.keyboard.down('Alt')
   await expect(kbdLista.first()).toBeVisible()
   for (const m of MEDIOS) await expect(d.getByTestId(`medio-${m}`).locator('kbd')).toBeVisible()
-  await expect(d.getByTestId('medio-efectivo').locator('kbd')).toHaveText('1')
+  await expect(d.getByTestId('medio-efectivo').locator('kbd')).toHaveText('Alt+1')
   await page.keyboard.up('Alt')
   await expect(kbdLista.first()).toBeHidden()
 
@@ -493,7 +493,7 @@ test('fiado: tres cifras, banda de límite, alerta con PIN y Sin tope, con contr
     await expect(d.getByTestId('cobro-fiado-va-a-deber')).toHaveText(pesos(1_250_000 + total))
     await expect(d.getByTestId('cobro-fiado-dentro')).toContainText(`Dentro del límite. Le quedan ${pesos(1_000_000_000 - 1_250_000 - total)}.`)
     await expect(d.getByTestId('cobro-alerta-limite')).toHaveCount(0)
-    await expect(d.getByRole('button', { name: 'Cambiar', exact: true })).toHaveCount(0)
+    // «Cambiar» cliente existe desde T-DIS-05 (decisión 1, como el lienzo): lo cubre cobro-fiado-diseno.spec.ts.
     const controles = d.getByTestId('cobro-fiado').locator('input:visible, select:visible, button:visible')
     for (let i = 0; i < (await controles.count()); i++) {
       expect((await caja(controles.nth(i))).height).toBeGreaterThanOrEqual(44)
@@ -530,43 +530,114 @@ test('fiado: tres cifras, banda de límite, alerta con PIN y Sin tope, con contr
 
 // ---- Tanda 5: mixto y estados de las esperas ----
 
-// RF-06, ADR 0028: «+ Pagar una parte con otro medio» (punteado) despliega sumar-medio-*; cada tramo con «Quitar»; todo ≥ 44 px.
+// RF-06, ADR 0028, T-DIS-05 tanda 6 (relevamiento 16.1–16.4): «+ Pagar una parte con otro medio» abre un menú
+// flotante que no achica la lista; en mixto se ve un medio por vez (el marcado), la lista bloquea los medios sin
+// tramo (punteados), la columna izquierda muestra «Otros medios / Falta», el efectivo tiene teclado numérico y
+// todo control mide ≥ 44 px.
 for (const vista of VISTAS) {
-  test(`cobro mixto: botón punteado despliega los medios, tramos con Quitar y controles táctiles a ${vista.width}x${vista.height} (tanda 5)`, async ({ page }) => {
+  test(`cobro mixto: menú flotante, un medio por vez, «Falta» y teclado en efectivo a ${vista.width}x${vista.height} (tanda 6)`, async ({ page }) => {
     await contarTonosError(page)
     await abrirEmparejada(page)
     const cuentaId = await cuentaManualTodos(page)
     try {
       const d = await abrirCobro(page, vista, true)
       await aEfectivo(page, d)
+      const total = (await d.getByTestId('cobro-total').textContent())!.trim()
+      const totalC = aCentavos(total)
       await expect(d.getByTestId('sumar-medio-qr')).toHaveCount(0)
-      await expect(d.getByTestId('cobro-selector').getByTestId('cobro-ya-cobrado')).toHaveCount(0)
+      await expect(d.getByTestId('cobro-resumen')).toHaveCount(0)
+      const antes: Array<{ y: number; height: number }> = []
+      for (const m of MEDIOS) antes.push(await caja(d.getByTestId(`medio-${m}`)))
       const abrir = d.getByRole('button', { name: '+ Pagar una parte con otro medio' })
       expect((await caja(abrir)).height).toBeGreaterThanOrEqual(44)
       await expect(abrir).toHaveAttribute('aria-expanded', 'false')
       await abrir.click()
       await expect(abrir).toHaveAttribute('aria-expanded', 'true')
+      await expect(d.getByTestId('menu-sumar-medio')).toBeVisible()
       for (const m of ['qr', 'transferencia', 'tarjeta', 'fiado']) {
         const b = d.getByTestId(`sumar-medio-${m}`)
         await expect(b).toBeVisible()
         expect((await caja(b)).height, `sumar-medio-${m}`).toBeGreaterThanOrEqual(44)
       }
+      // 16.4: el menú flota; la lista de medios no cambia de tamaño ni de lugar.
+      for (const [i, m] of MEDIOS.entries()) {
+        const c = await caja(d.getByTestId(`medio-${m}`))
+        expect(c.height, `medio-${m} con el menú abierto`).toBeGreaterThanOrEqual(56)
+        expect(Math.abs(c.y - antes[i].y), `medio-${m} no se mueve`).toBeLessThan(1)
+      }
       await expect(d.getByLabel(LABEL_RECIBIDO)).toBeFocused()
+      // Tocar fuera cierra el menú sin sumar nada.
+      await d.getByRole('heading', { name: TITULO_COBRO }).click()
+      await expect(d.getByTestId('menu-sumar-medio')).toHaveCount(0)
+      await expect(abrir).toHaveAttribute('aria-expanded', 'false')
+      await abrir.click()
       await d.getByTestId('sumar-medio-qr').click()
+      await expect(d.getByTestId('menu-sumar-medio')).toHaveCount(0)
       await expect(d.getByTestId('tramo-cobro')).toHaveCount(2)
-      // Con 2 tramos la lista de medios no se toca: no borra nada (sumar y quitar van por sus botones).
-      for (const m of MEDIOS) await expect(d.getByTestId(`medio-${m}`)).toBeDisabled()
-      await expect(d.getByTestId('tramo-cobro')).toHaveCount(2)
+      // 16.1/16.3: un medio por vez en el panel y un solo medio marcado.
+      await expect(d.locator('[data-testid="tramo-cobro"]:visible')).toHaveCount(1)
+      await expect(d.getByTestId('cobro-qr')).toBeVisible()
+      await expect(d.getByTestId('cobro-efectivo')).toBeHidden()
+      for (const m of MEDIOS) await expect(d.getByTestId(`medio-${m}`)).toHaveAttribute('aria-pressed', m === 'qr' ? 'true' : 'false')
+      for (const m of ['transferencia', 'tarjeta', 'fiado'] as const) await expect(d.getByTestId(`medio-${m}`)).toBeDisabled()
+      await expect(d.getByTestId('medio-efectivo')).toBeEnabled()
+      await expect(d.getByTestId('medio-qr')).toBeEnabled()
+      // Columna izquierda: «Otros medios» con el efectivo y «Falta»; el botón verde cobra lo que falta (sin parciales, el total).
+      const resumen = d.getByTestId('cobro-selector').getByTestId('cobro-resumen')
+      await expect(resumen).toBeVisible()
+      await expect(resumen).toContainText('Otros medios')
+      await expect(resumen.getByTestId('cobro-otro-medio')).toHaveText([/^Efectivo/])
+      await expect(resumen.getByTestId('cobro-restante')).toHaveText(total)
+      await expect(d.getByTestId('cobro-ya-cobrado')).toHaveCount(0)
+      await expect(d.getByTestId('cobro-total')).toHaveText(total)
+      // «+ Pagar una parte…» sigue a mano (≥ 44 px) aunque el resumen ocupe su lugar.
+      expect((await caja(d.getByRole('button', { name: '+ Pagar una parte con otro medio' }))).height).toBeGreaterThanOrEqual(44)
       const quitar = d.getByRole('button', { name: 'Quitar' })
-      await expect(quitar).toHaveCount(2)
-      for (let i = 0; i < 2; i++) expect((await caja(quitar.nth(i))).height, 'Quitar').toBeGreaterThanOrEqual(44)
+      await expect(quitar).toHaveCount(1)
+      expect((await caja(quitar)).height, 'Quitar').toBeGreaterThanOrEqual(44)
+      // Monto del QR: el efectivo se completa solo y el resumen lo refleja.
+      await d.getByLabel('Monto QR').fill('100')
+      await expect(resumen.getByTestId('cobro-otro-medio')).toHaveText([`Efectivo${pesos(totalC - 10_000)}`])
+      await expect(resumen.getByTestId('cobro-restante')).toHaveText('$100')
+      // Tocar Efectivo en la lista muestra su tramo, con el teclado numérico como el efectivo simple.
+      await d.getByTestId('medio-efectivo').click()
+      await expect(d.getByTestId('cobro-efectivo')).toBeVisible()
+      await expect(d.getByTestId('cobro-qr')).toBeHidden()
+      await expect(d.getByTestId('medio-efectivo')).toHaveAttribute('aria-pressed', 'true')
+      await expect(d.getByTestId('medio-qr')).toHaveAttribute('aria-pressed', 'false')
+      await expect(d.getByLabel(LABEL_RECIBIDO)).toBeFocused()
+      await expect(d.getByLabel('Monto efectivo')).toHaveValue(String((totalC - 10_000) / 100))
+      await expect(resumen.getByTestId('cobro-otro-medio')).toHaveText(['QR$100'])
+      await expect(resumen.getByTestId('cobro-restante')).toHaveText(pesos(totalC - 10_000))
+      const teclado = d.getByTestId('teclado-numerico')
+      await expect(teclado).toBeVisible()
+      await teclado.locator('[data-tecla="5"]').click()
+      await teclado.locator('[data-tecla="00"]').click()
+      await teclado.locator('[data-tecla="00"]').click()
+      await expect(d.getByLabel(LABEL_RECIBIDO)).toHaveValue('$50.000')
+      await expect(d.getByTestId('cobro-vuelto')).toHaveText(pesos(5_000_000 - (totalC - 10_000)))
+      // ↓ con el foco en Recibido pasa al tramo siguiente (el QR, sumado después); ↑ vuelve; en el borde no se mueve.
+      await page.waitForTimeout(MS_HUMANO)
+      await page.keyboard.press('ArrowDown')
+      await expect(d.getByTestId('cobro-qr')).toBeVisible()
+      await expect(d.getByLabel('Monto QR')).toBeFocused()
+      await page.waitForTimeout(MS_HUMANO)
+      await page.keyboard.press('ArrowUp')
+      await expect(d.getByTestId('cobro-efectivo')).toBeVisible()
+      await page.waitForTimeout(MS_HUMANO)
+      await page.keyboard.press('ArrowUp')
+      await expect(d.getByTestId('cobro-efectivo')).toBeVisible()
       const controles = d.getByTestId('tramos-cobro').locator('input:visible, select:visible, button:visible')
       const n = await controles.count()
       for (let i = 0; i < n; i++) {
         expect((await caja(controles.nth(i))).height, `control ${i} del mixto`).toBeGreaterThanOrEqual(44)
       }
-      await quitar.last().click()
+      // La lista no se aplastó con el mixto armado.
+      for (const m of MEDIOS) expect((await caja(d.getByTestId(`medio-${m}`))).height, `medio-${m}`).toBeGreaterThanOrEqual(56)
+      await quitar.click()
       await expect(d.getByTestId('tramo-cobro')).toHaveCount(1)
+      await expect(d.getByTestId('cobro-resumen')).toHaveCount(0)
+      await expect(d.getByTestId('medio-qr')).toBeEnabled()
       await page.keyboard.press('Escape')
       await expect(d).toHaveCount(0)
     } finally {
@@ -745,22 +816,23 @@ test('cobro (lienzo): el teclado numérico mide al menos 44 px, no roba el foco 
   await limpiarTicketSiExiste(page)
 })
 
-// Decisión 7: 1–5 eligen medio solo con «Recibido» vacío; con un monto escrito son dígitos. ↑/↓ cambian de medio siempre.
-test('cobro (lienzo): 1–5 eligen medio con Recibido vacío y escriben dígitos si no; ↑/↓ cambian de medio', async ({ page }) => {
+// Decisión 13 (reemplaza la 7): los dígitos siempre escriben el monto; el medio se cambia con Alt+1…Alt+5 o ↑/↓.
+test('cobro (lienzo): los dígitos escriben el monto; Alt+1…Alt+5 y ↑/↓ cambian de medio', async ({ page }) => {
   await contarTonosError(page)
   await abrirEmparejada(page)
   const cuentaId = await cuentaTransferenciaManual(page)
   try {
     const d = await abrirCobro(page, VISTAS[0], true)
     const recibido = await aEfectivo(page, d)
-    // Con un monto escrito, el 2 es un dígito.
-    await recibido.fill('7')
+    // Con «Recibido» vacío, el 5 es un dígito (antes elegía Fiado).
+    await expect(recibido).toHaveValue('')
+    await page.keyboard.press('5')
     await page.keyboard.press('2')
-    await expect(recibido).toHaveValue('$72')
+    await expect(recibido).toHaveValue('$52')
     await expect(d.getByTestId('cobro-efectivo')).toBeVisible()
-    // Vacío otra vez: el 2 elige Transferencia.
-    await recibido.fill('')
-    await page.keyboard.press('2')
+    await expect(d.getByTestId('medio-efectivo')).toHaveAttribute('aria-pressed', 'true')
+    // Alt+2 elige Transferencia aunque haya un monto escrito.
+    await page.keyboard.press('Alt+2')
     await expect(d.getByTestId('cobro-transferencia')).toBeVisible()
     await expect(d.getByTestId('medio-transferencia')).toHaveAttribute('aria-pressed', 'true')
     // ↑ vuelve a Efectivo; ↓ a Transferencia (los medios sin cuenta se saltean).
@@ -769,28 +841,26 @@ test('cobro (lienzo): 1–5 eligen medio con Recibido vacío y escriben dígitos
     await expect(d.getByLabel(LABEL_RECIBIDO)).toBeFocused()
     await page.keyboard.press('ArrowDown')
     await expect(d.getByTestId('cobro-transferencia')).toBeVisible()
-    // Con un monto escrito en efectivo, ↓ también cambia de medio.
-    await page.keyboard.press('1')
+    // Alt+1 vuelve a Efectivo.
+    await page.keyboard.press('Alt+1')
     await expect(d.getByTestId('cobro-efectivo')).toBeVisible()
-    await d.getByLabel(LABEL_RECIBIDO).fill('9000')
-    await page.keyboard.press('ArrowDown')
-    await expect(d.getByTestId('cobro-transferencia')).toBeVisible()
-    // 1 con la transferencia elegida (sin campo de texto con foco) vuelve a Efectivo.
-    await page.keyboard.press('1')
-    await expect(d.getByTestId('cobro-efectivo')).toBeVisible()
+    await expect(d.getByLabel(LABEL_RECIBIDO)).toBeFocused()
+    // Alt+3 (último Alt+N del cobro) tampoco cambia la pestaña del panel de la caja.
+    await page.keyboard.press('Alt+3')
     await page.keyboard.press('Escape')
     await expect(d).toHaveCount(0)
+    await expect(page.getByRole('tab', { name: /Más usados/ })).toHaveAttribute('aria-selected', 'true')
   } finally {
     await limpiarTicketSiExiste(page)
     await bajaCuenta(page, cuentaId)
   }
 })
 
-// Decisión 7: un 5 con Recibido vacío intenta elegir Fiado; sin cliente no cambia y se queda en Efectivo.
-test('cobro (lienzo): el 5 sin cliente avisa y el cobro sigue en Efectivo', async ({ page }) => {
+// Decisión 13: Alt+5 sin cliente intenta elegir Fiado: avisa y el cobro sigue en Efectivo.
+test('cobro (lienzo): Alt+5 sin cliente avisa y el cobro sigue en Efectivo', async ({ page }) => {
   const d = await abrirCobro(page)
   await aEfectivo(page, d)
-  await page.keyboard.press('5')
+  await page.keyboard.press('Alt+5')
   await expect(d.getByTestId('medio-fiado')).toHaveAttribute('aria-pressed', 'false')
   await expect(d.getByTestId('cobro-efectivo')).toBeVisible()
   await expect(d.getByTestId('medio-efectivo')).toHaveAttribute('aria-pressed', 'true')

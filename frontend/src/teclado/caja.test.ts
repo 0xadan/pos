@@ -1051,19 +1051,22 @@ describe('teclado caja: cobro Espacio/ModalCobro y cancelar F11 (T-PC1-16)', () 
     expect(accionCaja(t('F11'), { ...ESCANEO, modalAbierto: true })).toBe('ninguna')
   })
 
-  it('en ModalCobro selector: 1/5 eligen medio, 2/3/4 eligen medio manual (o no_disponible sin cuentas), F5-F8/J/P ignorados, Esc/Alt+V cancelan', () => {
-    expect(accionCaja(t('1'), COBRO_SELECTOR)).toBe('elegir_efectivo')
-    expect(accionCaja(t('5'), COBRO_SELECTOR)).toBe('elegir_fiado')
-    expect(accionCaja(t('5'), { ...COBRO_SELECTOR, fiadoHabilitado: false })).toBe('no_disponible')
+  // T-DIS-05, decisión 13: los medios se eligen con Alt+1…Alt+5 (sin Alt, los dígitos no eligen medio).
+  it('en ModalCobro selector: Alt+1/Alt+5 eligen medio, Alt+2/3/4 eligen medio manual (o no_disponible sin cuentas), F5-F8/J/P ignorados, Esc/Alt+V cancelan', () => {
+    expect(accionCaja(t('1', { alt: true }), COBRO_SELECTOR)).toBe('elegir_efectivo')
+    expect(accionCaja(t('5', { alt: true }), COBRO_SELECTOR)).toBe('elegir_fiado')
+    expect(accionCaja(t('5', { alt: true }), { ...COBRO_SELECTOR, fiadoHabilitado: false })).toBe('no_disponible')
+    expect(accionCaja(t('1'), COBRO_SELECTOR)).toBe('ninguna')
+    expect(accionCaja(t('5'), COBRO_SELECTOR)).toBe('ninguna')
     // T-PC1-23 cambia a propósito esta aserción: 2/3/4 ya están habilitados cuando hay cuentas
     // y devuelven 'no_disponible' cuando su medio está deshabilitado (*Habilitada: false).
-    expect(accionCaja(t('2'), { ...COBRO_SELECTOR, transferenciaHabilitada: false })).toBe('no_disponible')
-    expect(accionCaja(t('3'), { ...COBRO_SELECTOR, qrHabilitado: false })).toBe('no_disponible')
-    expect(accionCaja(t('4'), { ...COBRO_SELECTOR, tarjetaHabilitada: false })).toBe('no_disponible')
+    expect(accionCaja(t('2', { alt: true }), { ...COBRO_SELECTOR, transferenciaHabilitada: false })).toBe('no_disponible')
+    expect(accionCaja(t('3', { alt: true }), { ...COBRO_SELECTOR, qrHabilitado: false })).toBe('no_disponible')
+    expect(accionCaja(t('4', { alt: true }), { ...COBRO_SELECTOR, tarjetaHabilitada: false })).toBe('no_disponible')
     for (const noAhora of [t('F5'), t('F6'), t('F7'), t('F8'), t('j'), t('p'), t('a'), t('r'), t('w'), t('m')]) {
       expect(accionCaja(noAhora, COBRO_SELECTOR), noAhora.key).toBe('ninguna')
     }
-    expect(accionCaja(t('1'), { ...COBRO_SELECTOR, enRafaga: true })).toBe('ninguna')
+    expect(accionCaja(t('1', { alt: true }), { ...COBRO_SELECTOR, enRafaga: true })).toBe('ninguna')
     expect(accionCaja(t('Enter'), COBRO_SELECTOR)).toBe('confirmar')
     expect(accionCaja(t('Escape'), COBRO_SELECTOR)).toBe('cancelar')
     expect(accionCaja(t('v', { alt: true }), COBRO_SELECTOR)).toBe('cancelar')
@@ -1537,17 +1540,18 @@ describe('tecladoCobroManualYLector: teclas 2/3/4, P inhibido y lector en subpas
   const COBRO_QR: ContextoCaja = { ...ESCANEO, modalAbierto: true, cobroAbierto: true, cobroPaso: 'qr' }
   const COBRO_TARJETA: ContextoCaja = { ...ESCANEO, modalAbierto: true, cobroAbierto: true, cobroPaso: 'tarjeta' }
 
-  it('teclas 2, 3 y 4 en ModalCobro selector eligen Transferencia, QR y Tarjeta (si habilitadas)', () => {
-    expect(accionCaja(t('2'), COBRO_SELECTOR)).toBe('elegir_transferencia')
-    expect(accionCaja(t('3'), COBRO_SELECTOR)).toBe('elegir_qr')
-    expect(accionCaja(t('4'), COBRO_SELECTOR)).toBe('elegir_tarjeta')
+  // T-DIS-05, decisión 13: ahora con Alt (sin Alt, el dígito no elige medio).
+  it('Alt+2, Alt+3 y Alt+4 en ModalCobro selector eligen Transferencia, QR y Tarjeta (si habilitadas)', () => {
+    expect(accionCaja(t('2', { alt: true }), COBRO_SELECTOR)).toBe('elegir_transferencia')
+    expect(accionCaja(t('3', { alt: true }), COBRO_SELECTOR)).toBe('elegir_qr')
+    expect(accionCaja(t('4', { alt: true }), COBRO_SELECTOR)).toBe('elegir_tarjeta')
 
-    expect(accionCaja(t('2', { repeat: true }), COBRO_SELECTOR)).toBe('ninguna')
-    expect(accionCaja(t('3', { ctrl: true }), COBRO_SELECTOR)).toBe('ninguna')
-    expect(accionCaja(t('4', { alt: true }), COBRO_SELECTOR)).toBe('ninguna')
-    expect(accionCaja(t('2'), { ...COBRO_SELECTOR, transferenciaHabilitada: false })).toBe('no_disponible')
-    expect(accionCaja(t('3'), { ...COBRO_SELECTOR, qrHabilitado: false })).toBe('no_disponible')
-    expect(accionCaja(t('4'), { ...COBRO_SELECTOR, tarjetaHabilitada: false })).toBe('no_disponible')
+    expect(accionCaja(t('2', { alt: true, repeat: true }), COBRO_SELECTOR)).toBe('ninguna')
+    expect(accionCaja(t('3', { alt: true, ctrl: true }), COBRO_SELECTOR)).toBe('ninguna')
+    expect(accionCaja(t('4'), COBRO_SELECTOR)).toBe('ninguna')
+    expect(accionCaja(t('2', { alt: true }), { ...COBRO_SELECTOR, transferenciaHabilitada: false })).toBe('no_disponible')
+    expect(accionCaja(t('3', { alt: true }), { ...COBRO_SELECTOR, qrHabilitado: false })).toBe('no_disponible')
+    expect(accionCaja(t('4', { alt: true }), { ...COBRO_SELECTOR, tarjetaHabilitada: false })).toBe('no_disponible')
   })
 
   it('subpasos 2, 3 y 4 aíslan 1–5 y teclas de Escaneo; Enter confirma y Esc/Alt+V cancelan', () => {
@@ -1620,33 +1624,49 @@ describe('tecladoCobroManualYLector: teclas 2/3/4, P inhibido y lector en subpas
   })
 })
 
-// T-DIS-05, tanda 4 (decisión 7): el cobro abre con Efectivo elegido; ↑/↓ cambian de medio y 1–5 solo cuando «Recibido» está vacío.
+// T-DIS-05, decisión 13 (reemplaza la 7): el cobro abre con Efectivo elegido; los dígitos siempre escriben el
+// monto; el medio se cambia con ↑/↓ o con Alt+1…Alt+5 (que con el cobro abierto no cambian la pestaña del panel).
 describe('teclado del cobro con un medio elegido (T-DIS-05)', () => {
   const EFECTIVO: ContextoCaja = { ...ESCANEO, modalAbierto: true, cobroAbierto: true, cobroPaso: 'efectivo' }
-  const CAMBIABLE: ContextoCaja = { ...EFECTIVO, cobroMedioCambiable: true, cobroDigitosEligen: true }
+  const CAMBIABLE: ContextoCaja = { ...EFECTIVO, cobroMedioCambiable: true }
 
   it('↑/↓ cambian de medio (con un solo medio) y no con ≥ 2 medios ni en ráfaga', () => {
     expect(accionCaja(t('ArrowUp'), CAMBIABLE)).toBe('medio_anterior')
     expect(accionCaja(t('ArrowDown'), CAMBIABLE)).toBe('medio_siguiente')
-    expect(accionCaja(t('ArrowDown'), { ...CAMBIABLE, cobroDigitosEligen: false })).toBe('medio_siguiente')
     expect(accionCaja(t('ArrowDown'), { ...CAMBIABLE, cobroMedioCambiable: false })).toBe('ninguna')
     expect(accionCaja(t('ArrowDown'), EFECTIVO)).toBe('ninguna')
     expect(accionCaja(t('ArrowDown', { repeat: true }), CAMBIABLE)).toBe('ninguna')
     expect(accionCaja(t('ArrowDown'), { ...CAMBIABLE, enRafaga: true })).toBe('ninguna')
   })
 
-  it('1–5 eligen medio solo si cobroDigitosEligen (Recibido vacío); con valor son dígitos', () => {
-    expect(accionCaja(t('1'), CAMBIABLE)).toBe('elegir_efectivo')
-    expect(accionCaja(t('2'), CAMBIABLE)).toBe('elegir_transferencia')
-    expect(accionCaja(t('3'), CAMBIABLE)).toBe('elegir_qr')
-    expect(accionCaja(t('4'), CAMBIABLE)).toBe('elegir_tarjeta')
-    expect(accionCaja(t('5'), CAMBIABLE)).toBe('elegir_fiado')
-    expect(accionCaja(t('2'), { ...CAMBIABLE, transferenciaHabilitada: false })).toBe('no_disponible')
+  it('Alt+1…Alt+5 eligen medio; los dígitos sin Alt nunca eligen medio', () => {
+    expect(accionCaja(t('1', { alt: true }), CAMBIABLE)).toBe('elegir_efectivo')
+    expect(accionCaja(t('2', { alt: true }), CAMBIABLE)).toBe('elegir_transferencia')
+    expect(accionCaja(t('3', { alt: true }), CAMBIABLE)).toBe('elegir_qr')
+    expect(accionCaja(t('4', { alt: true }), CAMBIABLE)).toBe('elegir_tarjeta')
+    expect(accionCaja(t('5', { alt: true }), CAMBIABLE)).toBe('elegir_fiado')
+    expect(accionCaja(t('2', { alt: true }), { ...CAMBIABLE, transferenciaHabilitada: false })).toBe('no_disponible')
+    expect(accionCaja(t('5', { alt: true }), { ...CAMBIABLE, fiadoHabilitado: false })).toBe('no_disponible')
+    // También con el foco en un campo de texto (Alt+dígito no escribe nada).
+    expect(accionCaja(t('2', { alt: true }), { ...CAMBIABLE, enCampoTexto: true })).toBe('elegir_transferencia')
     for (const d of ['1', '2', '3', '4', '5', '0', '9']) {
-      expect(accionCaja(t(d), { ...CAMBIABLE, cobroDigitosEligen: false }), d).toBe('ninguna')
+      expect(accionCaja(t(d), CAMBIABLE), d).toBe('ninguna')
     }
-    expect(accionCaja(t('2'), { ...CAMBIABLE, enCampoTexto: true })).toBe('ninguna')
-    expect(accionCaja(t('2'), { ...CAMBIABLE, enRafaga: true })).toBe('ninguna')
-    expect(accionCaja(t('0'), CAMBIABLE)).toBe('ninguna')
+    expect(accionCaja(t('2', { alt: true }), { ...CAMBIABLE, enRafaga: true })).toBe('ninguna')
+    expect(accionCaja(t('2', { alt: true, repeat: true }), CAMBIABLE)).toBe('ninguna')
+    expect(accionCaja(t('2', { alt: true, ctrl: true }), CAMBIABLE)).toBe('ninguna')
+    expect(accionCaja(t('6', { alt: true }), CAMBIABLE)).toBe('ninguna')
+    // Con ≥ 2 medios o cobrando, Alt+N no hace nada.
+    expect(accionCaja(t('2', { alt: true }), { ...CAMBIABLE, cobroMedioCambiable: false })).toBe('ninguna')
+  })
+
+  it('con el cobro abierto, Alt+1…Alt+5 nunca cambian la pestaña del panel', () => {
+    for (const n of ['1', '2', '3', '4', '5']) {
+      for (const ctx of [CAMBIABLE, EFECTIVO, { ...EFECTIVO, cobroPaso: 'selector' as const }, { ...EFECTIVO, cobroPaso: 'pin' as const }]) {
+        expect(accionCaja(t(n, { alt: true }), ctx), `${ctx.cobroPaso} Alt+${n}`).not.toBe('cambiar_pestana')
+      }
+    }
+    // Sin el cobro, Alt+1 sigue siendo la pestaña 1 del panel.
+    expect(accionCaja(t('1', { alt: true }), ESCANEO)).toBe('cambiar_pestana')
   })
 })

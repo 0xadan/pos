@@ -53,8 +53,7 @@ import {
   tituloCaja,
   tonosError,
   esperarConectada,
-  irAGestion,} from './ayudas'
-import { LABEL_PAGA_AHORA, LABEL_RECIBIDO_CC, elegirClienteCC } from './ayudas-cc'
+  irAGestion, LABEL_PAGA_AHORA, LABEL_RECIBIDO_CC, elegirClienteCC,} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 

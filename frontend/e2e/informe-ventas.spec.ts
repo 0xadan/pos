@@ -83,7 +83,7 @@ test('informe: CP-42 HU-19 cuatro vistas, CSV igual a la pantalla y seña fuera 
   await page.keyboard.press('Enter')
   await expect(page.getByTestId('ticket-total')).toHaveText('$3.800')
   const cobro = page.getByRole('dialog', { name: TITULO_COBRO })
-  for (const tecla of [' ', '1', 'j', 'Enter']) {
+  for (const tecla of [' ', 'Alt+1', 'j', 'Enter']) {
     await page.waitForTimeout(MS_HUMANO)
     await page.keyboard.press(tecla)
     if (tecla === ' ') await expect(cobro).toBeVisible()

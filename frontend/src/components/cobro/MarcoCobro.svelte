@@ -52,9 +52,9 @@
     role="dialog"
     aria-modal="true"
     aria-labelledby={idTitulo}
-    class="marco-cobro caja aro-foco {teclas.estado.visible ? 'con-teclas' : 'sin-teclas'} flex max-h-full w-full {tamano} flex-col overflow-hidden outline-none rounded-modal bg-white shadow-modal"
+    class="marco-cobro caja aro-foco {teclas.estado.visible ? 'con-teclas' : 'sin-teclas'} flex max-h-full w-full {tamano} flex-col overflow-hidden outline-none rounded-modal bg-white text-tinta shadow-modal"
   >
-    <header class="flex h-[4.5em] shrink-0 items-center justify-between border-b border-superficie-2 pl-[1.5em] pr-[1em]">
+    <header class="flex h-[calc(4.5em+1px)] shrink-0 items-center justify-between border-b border-superficie-2 pl-[1.5em] pr-[1em]">
       <h2 id={idTitulo} class="text-[1.375em] font-bold">{titulo}</h2>
       <div class="flex items-center gap-[0.5em]">
       <kbd>Esc</kbd>
@@ -74,7 +74,7 @@
       {@render children()}
     </div>
     {#if pie}
-      <footer class="flex h-[5.5em] shrink-0 items-center gap-[0.75em] border-t border-superficie-2 bg-suave px-[1.5em]">
+      <footer class="flex h-[calc(5.5em+1px)] shrink-0 items-center gap-[0.75em] border-t border-superficie-2 bg-suave px-[1.5em]">
         {@render pie()}
       </footer>
     {/if}
