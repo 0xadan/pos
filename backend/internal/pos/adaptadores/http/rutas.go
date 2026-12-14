@@ -1,8 +1,8 @@
 // Package http expone la API JSON del ticket y panel de caja (T-PC1-10, T-PC1-12):
 // GET /api/caja/panel, GET /api/caja/ticket, GET /api/caja/ticket/codigo/{codigo},
 // POST /api/caja/ticket/escanear, POST /api/caja/ticket/pesables,
-// POST /api/caja/ticket/productos, POST /api/caja/ticket/items/{id}/supr
-// POST /api/caja/ticket/producto-rapido (T-PC1-10, T-PC1-12), GET /api/caja/busqueda,
+// POST /api/caja/ticket/productos, POST /api/caja/ticket/items/{id}/supr,
+// POST /api/caja/ticket/items/{id}/sumar, POST /api/caja/ticket/producto-rapido (T-PC1-10, T-PC1-12), GET /api/caja/busqueda,
 // GET /api/caja/consultor/{codigo} (T-PC1-13), GET /api/caja/espera,
 // POST /api/caja/ticket/espera y POST /api/caja/espera/{id}/retomar (T-PC1-14),
 // POST /api/caja/ticket/reimprimir-ultimo (T-PC1-17), POST /api/ventas/{id}/reimprimir
@@ -39,6 +39,7 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("POST /api/caja/ticket/pesables", m.agregarPesable)
 		mux.HandleFunc("POST /api/caja/ticket/productos", m.agregarProducto)
 		mux.HandleFunc("POST /api/caja/ticket/items/{id}/supr", m.suprimirItem)
+		mux.HandleFunc("POST /api/caja/ticket/items/{id}/sumar", m.sumarItem)
 		mux.HandleFunc("POST /api/caja/ticket/producto-rapido", m.productoRapido)
 		mux.HandleFunc("GET /api/caja/busqueda", m.buscar)
 		mux.HandleFunc("GET /api/caja/consultor/{codigo}", m.consultor)

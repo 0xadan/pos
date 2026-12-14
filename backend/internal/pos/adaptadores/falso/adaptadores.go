@@ -216,6 +216,22 @@ func (c *Catalogo) BuscarActivoPorID(_ context.Context, _ db.Ejecutor, id int64)
 	return p, ok, nil
 }
 
+// BuscarActivoPackPorID devuelve el producto si está registrado como pack con
+// precio de pack y esas unidades.
+func (c *Catalogo) BuscarActivoPackPorID(_ context.Context, _ db.Ejecutor, id, unidadesPorPack int64) (dominio.ProductoTicket, bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.falla != nil {
+		return dominio.ProductoTicket{}, false, c.falla
+	}
+	for _, p := range c.porCodigo {
+		if p.ProductoID == id && p.UnidadesPorPack == unidadesPorPack && p.PrecioPackCentavos != nil {
+			return p, true, nil
+		}
+	}
+	return dominio.ProductoTicket{}, false, nil
+}
+
 // ListarProductosPanel lista los genéricos y pesables activos del catálogo falso.
 func (c *Catalogo) ListarProductosPanel(_ context.Context, _ db.Ejecutor) ([]dominio.ProductoPanel, error) {
 	c.mu.Lock()

@@ -132,6 +132,7 @@ function clienteFalso(op: {
     }),
     escanear: vi.fn(op.escanear ?? (async () => ventaCon([], null, 0, 0))),
     suprimirItem: vi.fn(op.suprimirItem ?? (async () => ventaCon([], null, 0, 0))),
+    sumarItem: vi.fn(async () => ventaCon([], null, 0, 0)),
     crearProductoRapido: vi.fn(
       op.crearProductoRapido ??
         (async (p) => ({

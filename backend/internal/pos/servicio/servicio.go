@@ -108,6 +108,9 @@ type Catalogo interface {
 	BuscarActivoPorGenerico(ctx context.Context, q db.Ejecutor, codigo string) (dominio.ProductoTicket, bool, error)
 	BuscarActivoPorPLU(ctx context.Context, q db.Ejecutor, plu int64) (dominio.ProductoTicket, bool, error)
 	BuscarActivoPorID(ctx context.Context, q db.Ejecutor, id int64) (dominio.ProductoTicket, bool, error)
+	// BuscarActivoPackPorID trae el producto en su forma de pack con precio de
+	// pack y esas unidades (para el «+» de una línea de pack).
+	BuscarActivoPackPorID(ctx context.Context, q db.Ejecutor, id, unidadesPorPack int64) (dominio.ProductoTicket, bool, error)
 	ListarProductosPanel(ctx context.Context, q db.Ejecutor) ([]dominio.ProductoPanel, error)
 	LeerProductosPanelPorIDs(ctx context.Context, q db.Ejecutor, ids []int64) ([]dominio.ProductoPanel, error)
 	CrearProductoConCodigoTx(ctx context.Context, tx db.Ejecutor, d AltaProductoRapido) (ProductoRapidoCreado, error)

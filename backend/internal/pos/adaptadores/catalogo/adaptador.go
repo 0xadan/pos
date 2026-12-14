@@ -140,6 +140,18 @@ func (a *Adaptador) BuscarActivoPorID(ctx context.Context, q db.Ejecutor, id int
 	return aProductoTicket(pv), true, nil
 }
 
+// BuscarActivoPackPorID busca un producto activo por ID en su forma de pack.
+func (a *Adaptador) BuscarActivoPackPorID(ctx context.Context, q db.Ejecutor, id, unidadesPorPack int64) (dominio.ProductoTicket, bool, error) {
+	pv, ok, err := a.svc.BuscarActivoPackPorID(ctx, q, id, unidadesPorPack)
+	if err != nil {
+		return dominio.ProductoTicket{}, false, traducirError(err)
+	}
+	if !ok {
+		return dominio.ProductoTicket{}, false, nil
+	}
+	return aProductoTicket(pv), true, nil
+}
+
 // ListarProductosPanel lista los genéricos y pesables activos del catálogo para armar el panel lateral.
 func (a *Adaptador) ListarProductosPanel(ctx context.Context, q db.Ejecutor) ([]dominio.ProductoPanel, error) {
 	lista, err := a.svc.ListarProductosPanel(ctx, q)

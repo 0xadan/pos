@@ -447,6 +447,20 @@ func (m *manejador) suprimirItem(w http.ResponseWriter, r *http.Request) {
 	servidor.ResponderJSON(w, http.StatusOK, respuestaVenta{Venta: salidaVenta(&v)})
 }
 
+func (m *manejador) sumarItem(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		m.responderFallo(w, r, dominio.DatosInvalidos("Ese ítem no es válido."))
+		return
+	}
+	v, err := m.svc.SumarItem(r.Context(), id)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, respuestaVenta{Venta: salidaVenta(&v)})
+}
+
 type productoRapidoEntrada struct {
 	Codigo              *string `json:"codigo"`
 	Nombre              *string `json:"nombre"`

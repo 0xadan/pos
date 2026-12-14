@@ -416,6 +416,15 @@ func (s *Servicio) BuscarActivoPorID(ctx context.Context, q db.Ejecutor, id int6
 	return s.repo.BuscarActivoPorID(ctx, s.ejecutorLectura(q), id)
 }
 
+// BuscarActivoPackPorID busca un producto activo por id en su forma de pack con
+// precio de pack y esas unidades (RF-34), para sumar un pack desde el ticket.
+func (s *Servicio) BuscarActivoPackPorID(ctx context.Context, q db.Ejecutor, id, unidadesPorPack int64) (ProductoParaVenta, bool, error) {
+	if id <= 0 || unidadesPorPack < 2 {
+		return ProductoParaVenta{}, false, nil
+	}
+	return s.repo.BuscarActivoPackPorID(ctx, s.ejecutorLectura(q), id, unidadesPorPack)
+}
+
 // ListarProductosPanel lista los genéricos y pesables activos con categoría y rubro activos (RF-63).
 func (s *Servicio) ListarProductosPanel(ctx context.Context, q db.Ejecutor) ([]ProductoPanel, error) {
 	return s.repo.ListarProductosPanel(ctx, s.ejecutorLectura(q))

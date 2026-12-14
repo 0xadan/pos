@@ -106,3 +106,19 @@ func (*Repositorio) BuscarActivoPorCodigoBarra(ctx context.Context, q db.Ejecuto
 		PrecioPackCentavos: enteroNulo[dinero.Centavos](precioPack),
 	}, true, nil
 }
+
+// BuscarActivoPackPorID busca un producto activo por id con el primer código de
+// pack que tenga esas unidades y precio de pack (RF-34).
+func (r *Repositorio) BuscarActivoPackPorID(ctx context.Context, q db.Ejecutor, id, unidadesPorPack int64) (servicio.ProductoParaVenta, bool, error) {
+	var codigo string
+	err := q.QueryRowContext(ctx, `SELECT codigo FROM codigo_barra
+		WHERE producto_id = ? AND unidades_por_pack = ? AND precio_pack_centavos IS NOT NULL
+		ORDER BY codigo LIMIT 1`, id, unidadesPorPack).Scan(&codigo)
+	if errors.Is(err, sql.ErrNoRows) {
+		return servicio.ProductoParaVenta{}, false, nil
+	}
+	if err != nil {
+		return servicio.ProductoParaVenta{}, false, err
+	}
+	return r.BuscarActivoPorCodigoBarra(ctx, q, codigo)
+}

@@ -529,6 +529,38 @@ func (v *Venta) AgregarPesablePorImporte(p ProductoTicket, importe dinero.Centav
 	return v.agregarItem(nuevo)
 }
 
+// ItemSumable valida que la línea itemID se pueda sumar con «+»: venta EnCurso,
+// línea existente y con cantidad > 0, de tipo PRODUCTO (suelto o pack). El resto
+// de los tipos se rechaza con un mensaje corto. No muta la venta; la suma real
+// la hace AgregarProducto con multiplicador 1, igual que un re-escaneo.
+func (v *Venta) ItemSumable(itemID int64) (ItemVenta, error) {
+	if v.Estado != VentaEnCurso {
+		return ItemVenta{}, ErrTransicionInvalida
+	}
+	for _, it := range v.Items {
+		if it.ID != itemID {
+			continue
+		}
+		if it.CantidadMilesimas <= 0 {
+			return ItemVenta{}, ErrNoExiste
+		}
+		switch it.Tipo {
+		case ItemProducto:
+			if it.ProductoID == nil {
+				return ItemVenta{}, DatosInvalidos("Esa línea no se puede sumar.")
+			}
+			return it, nil
+		case ItemPesable:
+			return ItemVenta{}, DatosInvalidos("A un pesable no se le suma una unidad: pesalo de nuevo.")
+		case ItemGenerico:
+			return ItemVenta{}, DatosInvalidos("Un importe libre no se suma: cargalo de nuevo.")
+		default:
+			return ItemVenta{}, DatosInvalidos("Esa línea no se puede sumar.")
+		}
+	}
+	return ItemVenta{}, ErrNoExiste
+}
+
 // SuprimirItem decrementa en 1 unidad un producto > 1 o borra la línea completa
 // (y siempre la línea completa en PESABLE, GENERICO, SENA, ENVASE y AJUSTE, RN-21 /
 // solo agregado), anula los AJUSTE vinculados al ítem (y los globales si no quedan

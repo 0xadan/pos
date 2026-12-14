@@ -221,6 +221,18 @@ describe('ticket API: GET /api/caja/ticket nulo y activo', () => {
   })
 })
 
+describe('ticket API: POST sumar (T-DIS-05 1.2)', () => {
+  it('llama a /items/{id}/sumar y valida el id antes', async () => {
+    const f = fetchFalso(respuesta(200, { venta: VENTA_JSON }))
+    const c = cliente(f)
+    expect(await c.sumarItem(1)).toEqual(VENTA_ESP)
+    expect(f.mock.calls[0][0]).toBe('/api/caja/ticket/items/1/sumar')
+    expect(f.mock.calls[0][1]?.method).toBe('POST')
+    await expect(c.sumarItem(0)).rejects.toMatchObject({ codigo: 'datos_invalidos' })
+    expect(f.mock.calls).toHaveLength(1)
+  })
+})
+
 describe('ticket API: POST escanear, supr y producto-rapido', () => {
   it('envía payloads JSON enteros y valida antes de llamar', async () => {
     const prodJSON = {

@@ -735,6 +735,68 @@ func (s *Servicio) SuprimirItem(ctx context.Context, itemID int64) (dominio.Vent
 	return salida, nil
 }
 
+// SumarItem agrega UNA unidad (o un pack) del producto de la línea itemID por el
+// mismo camino que un re-escaneo (AgregarProducto con multiplicador 1), al
+// precio de hoy: si el precio y las condiciones de agrupado coinciden suma en la
+// línea; si no, crea una línea nueva. Sin auditoría: sumar es agregar.
+func (s *Servicio) SumarItem(ctx context.Context, itemID int64) (dominio.Venta, error) {
+	disp, err := dispositivoDe(ctx)
+	if err != nil {
+		return dominio.Venta{}, err
+	}
+	var salida dominio.Venta
+	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		if _, err := s.turno.ExigirTurnoAbierto(ctx, tx); err != nil {
+			return err
+		}
+		if itemID <= 0 {
+			return dominio.DatosInvalidos("Ese ítem no es válido.")
+		}
+		v, err := s.ticketEditable(ctx, tx, disp.ID)
+		if err != nil {
+			return err
+		}
+		if v == nil {
+			return dominio.ErrNoExiste
+		}
+		linea, err := v.ItemSumable(itemID)
+		if err != nil {
+			return err
+		}
+		var (
+			prod dominio.ProductoTicket
+			ok   bool
+		)
+		if linea.UnidadesPorPack > 1 {
+			prod, ok, err = s.cat.BuscarActivoPackPorID(ctx, tx, *linea.ProductoID, linea.UnidadesPorPack)
+		} else {
+			prod, ok, err = s.cat.BuscarActivoPorID(ctx, tx, *linea.ProductoID)
+		}
+		if err != nil {
+			return err
+		}
+		if !ok || prod.Tipo != "NORMAL" {
+			return dominio.DatosInvalidos("Ese producto ya no se puede sumar: escanealo de nuevo.")
+		}
+		item, agrupado, err := v.AgregarProducto(prod, 1, s.agruparEscaneos, s.ahora())
+		if err != nil {
+			return err
+		}
+		if err := s.guardarItemYActualizarVenta(ctx, tx, v, item, agrupado); err != nil {
+			return err
+		}
+		if err := s.hidratarCliente(ctx, tx, v); err != nil {
+			return err
+		}
+		salida = *v
+		return nil
+	})
+	if err != nil {
+		return dominio.Venta{}, err
+	}
+	return salida, nil
+}
+
 // CrearProductoRapidoYAgregar crea el producto + código de barras en el catálogo
 // y lo suma al ticket en una única transacción atómica (CP-02, RF-01).
 func (s *Servicio) CrearProductoRapidoYAgregar(ctx context.Context, p ProductoRapidoPedido) (ResultadoProductoRapido, error) {

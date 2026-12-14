@@ -294,6 +294,7 @@ func TestRutasTicket_SinSesionYOrigenAjeno(t *testing.T) {
 		{metodo: "GET", ruta: "/api/caja/ticket"},
 		{metodo: "POST", ruta: "/api/caja/ticket/escanear", cuerpo: &cuerpo},
 		{metodo: "POST", ruta: "/api/caja/ticket/items/1/supr", cuerpo: &vacio},
+		{metodo: "POST", ruta: "/api/caja/ticket/items/1/sumar", cuerpo: &vacio},
 		{metodo: "POST", ruta: "/api/caja/ticket/producto-rapido", cuerpo: &vacio},
 		{metodo: "GET", ruta: "/api/caja/panel"},
 		{metodo: "GET", ruta: "/api/caja/ticket/codigo/101"},
@@ -325,6 +326,7 @@ func TestRutasTicket_MetodoIncorrecto(t *testing.T) {
 		{metodo: "PUT", ruta: "/api/caja/ticket/escanear", cuerpo: &cuerpo},
 		{metodo: "GET", ruta: "/api/caja/ticket/items/1/supr"},
 		{metodo: "DELETE", ruta: "/api/caja/ticket/items/1/supr"},
+		{metodo: "GET", ruta: "/api/caja/ticket/items/1/sumar"},
 		{metodo: "GET", ruta: "/api/caja/ticket/producto-rapido"},
 		{metodo: "PUT", ruta: "/api/caja/ticket/producto-rapido", cuerpo: &cuerpo},
 		{metodo: "POST", ruta: "/api/caja/panel", cuerpo: &cuerpo},
@@ -920,5 +922,40 @@ func TestPostSuprimirItem_PesableCompleto_RN21(t *testing.T) {
 	}
 	if n != 2 {
 		t.Errorf("ITEM_BORRADO = %d; quiero 2", n)
+	}
+}
+
+// T-DIS-05 1.2: POST /api/caja/ticket/items/{id}/sumar responde 200 con la venta
+// y los errores de dominio (400, 404, 409).
+func TestPostSumarItem_200YErrores(t *testing.T) {
+	sin := nuevaAPI(t, false)
+	if cod := sin.post("/api/caja/ticket/items/1/sumar", "").quiere(t, http.StatusConflict).codigoError(t); cod != "sin_turno" {
+		t.Errorf("sin turno = %s; quiero sin_turno", cod)
+	}
+
+	a := nuevaAPI(t, true)
+	a.sembrarProducto("Coca-Cola 2.25L", 150_000, "7790895000997")
+	r := a.post("/api/caja/ticket/escanear", `{"codigo":"7790895000997","origen":"lector","multiplicador":1}`).quiere(t, http.StatusOK)
+	var esc struct {
+		Venta struct {
+			Items []struct {
+				ID int64 `json:"id"`
+			} `json:"items"`
+		} `json:"venta"`
+	}
+	_ = json.Unmarshal(r.cuerpo, &esc)
+	itemID := esc.Venta.Items[0].ID
+
+	for _, malo := range []string{"abc", "0", "-5"} {
+		if cod := a.post(fmt.Sprintf("/api/caja/ticket/items/%s/sumar", malo), "").quiere(t, http.StatusBadRequest).codigoError(t); cod != "datos_invalidos" {
+			t.Errorf("id=%s -> %s; quiero datos_invalidos", malo, cod)
+		}
+	}
+	if cod := a.post("/api/caja/ticket/items/99999/sumar", "").quiere(t, http.StatusNotFound).codigoError(t); cod != "no_existe" {
+		t.Errorf("id inexistente -> %s; quiero no_existe", cod)
+	}
+	r = a.post(fmt.Sprintf("/api/caja/ticket/items/%d/sumar", itemID), "").quiere(t, http.StatusOK)
+	if !strings.Contains(string(r.cuerpo), `"total_final_centavos":300000`) || !strings.Contains(string(r.cuerpo), `"unidades":2`) {
+		t.Errorf("x1 -> x2: %s", r.cuerpo)
 	}
 }

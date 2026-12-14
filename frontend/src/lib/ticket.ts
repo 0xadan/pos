@@ -219,6 +219,8 @@ export interface ClienteTicket {
   obtener(): Promise<VentaTicket | null>
   escanear(p: PedidoEscanear): Promise<VentaTicket>
   suprimirItem(itemId: number): Promise<VentaTicket>
+  /** «+» de una línea: suma una unidad (o pack) como un re-escaneo (T-DIS-05 1.2). */
+  sumarItem(itemId: number): Promise<VentaTicket>
   crearProductoRapido(p: PedidoProductoRapido): Promise<{ venta: VentaTicket; producto: ProductoRapidoCreado }>
   listarCategoriasActivas(): Promise<CategoriaActiva[]>
   agregarPesable(p: PedidoAgregarPesable): Promise<VentaTicket>
@@ -453,6 +455,15 @@ export function crearClienteTicket(api: Api): ClienteTicketCompleto {
         throw new ErrorApi('datos_invalidos', 'Ese ítem no es válido.', 0)
       }
       const r = await api.pedir<RespuestaVentaJSON>('POST', `/api/caja/ticket/items/${itemId}/supr`)
+      if (r.venta === null) throw new ErrorApi('error_interno', MENSAJE_GENERICO, 0)
+      return mapearVenta(r.venta)
+    },
+
+    async sumarItem(itemId) {
+      if (!Number.isSafeInteger(itemId) || itemId <= 0) {
+        throw new ErrorApi('datos_invalidos', 'Ese ítem no es válido.', 0)
+      }
+      const r = await api.pedir<RespuestaVentaJSON>('POST', `/api/caja/ticket/items/${itemId}/sumar`)
       if (r.venta === null) throw new ErrorApi('error_interno', MENSAJE_GENERICO, 0)
       return mapearVenta(r.venta)
     },
