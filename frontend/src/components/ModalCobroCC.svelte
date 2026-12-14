@@ -12,16 +12,9 @@
   import { CODIGO_FALTA_RECEPTOR, TIPOS_DOCUMENTO, cuentasParaMedio, type CondicionIvaOpcion } from '../lib/cobro'
   import type { CuentaCobro } from '../lib/cuentasApi'
   import { formatearPantalla } from '../lib/dinero'
-  import {
-    aplicarTeclaCC,
-    centavosDeEntradaCC,
-    entradaCC,
-    entradaDeCentavosCC,
-    filtrarDeudoresCC,
-    formatearEntradaCC,
-    lineaSaldoCC,
-    type TeclaCC,
-  } from '../lib/cobroCuentaVista'
+  import { centavosDeEntradaCC, entradaDeCentavosCC, filtrarDeudoresCC, lineaSaldoCC } from '../lib/cobroCuentaVista'
+  import { entradaDesdeTexto, formatearEntrada } from '../lib/montoEntrada'
+  import { aplicarTeclaNumerica, type TeclaNumerica } from '../lib/tecladoNumerico'
   import { api } from '../stores/sesion.svelte'
   import MarcoCobro from './cobro/MarcoCobro.svelte'
   import BuscadorClienteCC from './cobrocc/BuscadorClienteCC.svelte'
@@ -123,17 +116,17 @@
 
   /** Escribe en un campo de monto con formato (el cursor queda al final). */
   function alEscribir(ev: Event & { currentTarget: HTMLInputElement }, campo: 'monto' | 'recibido'): void {
-    const e = entradaCC(ev.currentTarget.value)
+    const e = entradaDesdeTexto(ev.currentTarget.value)
     if (campo === 'monto') entradaMonto = e
     else entradaRecibido = e
-    ev.currentTarget.value = formatearEntradaCC(e)
+    ev.currentTarget.value = formatearEntrada(e)
     error = null
   }
 
-  function alTecla(t: TeclaCC): void {
+  function alTecla(t: TeclaNumerica): void {
     error = null
-    if (campoTeclado === 'recibido' && medio === 'EFECTIVO') entradaRecibido = aplicarTeclaCC(entradaRecibido, t)
-    else entradaMonto = aplicarTeclaCC(entradaMonto, t)
+    if (campoTeclado === 'recibido' && medio === 'EFECTIVO') entradaRecibido = aplicarTeclaNumerica(entradaRecibido, t)
+    else entradaMonto = aplicarTeclaNumerica(entradaMonto, t)
   }
 
   function abrirBuscador(): void {
@@ -386,7 +379,7 @@
             <input
               id="cc-monto"
               bind:this={campoMonto}
-              value={formatearEntradaCC(entradaMonto)}
+              value={formatearEntrada(entradaMonto)}
               oninput={(ev) => alEscribir(ev, 'monto')}
               onfocus={() => (campoTeclado = 'monto')}
               aria-label="Paga ahora"
@@ -436,7 +429,7 @@
               <input
                 id="cc-recibido"
                 bind:this={campoRecibido}
-                value={formatearEntradaCC(entradaRecibido)}
+                value={formatearEntrada(entradaRecibido)}
                 oninput={(ev) => alEscribir(ev, 'recibido')}
                 onfocus={() => (campoTeclado = 'recibido')}
                 class="sin-aro h-[2em] w-full rounded-[0.4167em] border bg-white px-[0.6667em] text-right text-[1.5em] font-bold tabular-nums text-tinta outline-none {campoTeclado === 'recibido'

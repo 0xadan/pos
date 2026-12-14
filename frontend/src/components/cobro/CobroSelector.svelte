@@ -17,7 +17,7 @@
 </script>
 
 <div class="flex w-[16.25em] shrink-0 flex-col gap-[0.5em]" data-testid="cobro-selector">
-  <span class="text-[0.8125em] font-bold uppercase tracking-[0.05em] text-tinta-2">Medio de pago</span>
+  <span class="text-[0.8125em] font-bold uppercase leading-[normal] tracking-[0.05em] text-tinta-2">Medio de pago</span>
   {#each items as it (it.medio)}
     <button
       type="button"
@@ -27,13 +27,13 @@
       disabled={it.deshabilitado}
       onmousedown={(ev) => ev.preventDefault()}
       onclick={() => onTocar(it.medio)}
-      class="flex h-[3.5em] items-center gap-[0.75em] rounded-[0.75em] border px-[0.875em] text-left text-[1.0625em] font-semibold disabled:cursor-default {it.elegido
+      class="flex h-[3.2942em] items-center gap-[0.706em] rounded-[0.706em] border px-[0.8235em] text-left text-[1.0625em] font-semibold disabled:cursor-default {it.elegido
         ? 'border-tinta bg-tinta text-white'
         : 'border-borde bg-white text-tinta'} {it.elegido ? '' : it.deshabilitado ? 'border-dashed bg-fondo text-tinta-3' : 'hover:bg-fondo'}"
     >
       <span class="flex-1">{it.etiqueta}</span>
       {#if it.nota}
-        <span class="text-[0.8125em] font-semibold {it.elegido ? 'text-white' : 'text-tinta-2'}">{it.nota}</span>
+        <span class="text-[0.706em] font-semibold {it.elegido ? 'text-white' : 'text-tinta-2'}">{it.nota}</span>
       {/if}
       <kbd>{it.atajo}</kbd>
     </button>

@@ -24,7 +24,7 @@
       disabled={enviando}
       onmousedown={sinFoco}
       onclick={() => (abierto = !abierto)}
-      class="min-h-[3.5em] rounded-[0.625em] border border-dashed border-borde-fuerte bg-white px-[0.75em] py-[0.375em] text-[0.875em] leading-tight font-semibold text-tinta-2 hover:bg-fondo disabled:opacity-60"
+      class="h-[3.2em] whitespace-nowrap rounded-[0.667em] border border-dashed border-borde-fuerte bg-white px-[0.4em] text-[0.9375em] font-semibold text-[#3A3D40] hover:bg-fondo disabled:opacity-60"
     >
       + Pagar una parte con otro medio
     </button>

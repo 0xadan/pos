@@ -18,7 +18,7 @@ export interface ItemMedio {
   medio: MedioPago
   testid: string
   etiqueta: string
-  /** Tecla 1–5; va en un <kbd> oculto salvo con Alt. */
+  /** Atajo Alt+1…Alt+5 (T-DIS-05, decisión 13); va en un <kbd> oculto salvo con Alt. */
   atajo: string
   elegido: boolean
   deshabilitado: boolean
@@ -51,7 +51,7 @@ export function listaMedios(e: EntradaListaMedios): ItemMedio[] {
     }
     return {
       ...m,
-      atajo: String(i + 1),
+      atajo: `Alt+${i + 1}`,
       elegido: enTramos.has(m.medio),
       deshabilitado: sinOpcion || e.enviando || bloqueada,
       nota,

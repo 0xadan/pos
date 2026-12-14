@@ -446,10 +446,10 @@ export const TITULO_COBRO = /^Cobrar$/
 /** Campo «Recibido en efectivo» del cobro (el del cobro de cuenta sigue siendo «Efectivo recibido»: tanda 6). */
 export const LABEL_RECIBIDO = 'Recibido en efectivo'
 export type MedioCobro = 'EFECTIVO' | 'TRANSFERENCIA' | 'QR' | 'TARJETA' | 'FIADO'
-const TECLA_MEDIO: Record<MedioCobro, string> = { EFECTIVO: '1', TRANSFERENCIA: '2', QR: '3', TARJETA: '4', FIADO: '5' }
+const TECLA_MEDIO: Record<MedioCobro, string> = { EFECTIVO: 'Alt+1', TRANSFERENCIA: 'Alt+2', QR: 'Alt+3', TARJETA: 'Alt+4', FIADO: 'Alt+5' }
 /**
- * Elige el medio en el cobro abierto con la tecla 1–5. El cobro abre con Efectivo elegido y «Recibido» vacío
- * (T-DIS-05, decisión 7): ahí 1–5 son medios; con un monto escrito serían dígitos.
+ * Elige el medio en el cobro abierto con Alt+1…Alt+5 (T-DIS-05, decisión 13: los dígitos solos siempre
+ * escriben el monto; el medio se cambia con Alt+N, ↑/↓ o tocándolo).
  */
 export async function elegirMedio(page: Page, medio: MedioCobro): Promise<void> {
   await page.keyboard.press(TECLA_MEDIO[medio])
@@ -458,7 +458,30 @@ export async function elegirMedio(page: Page, medio: MedioCobro): Promise<void> 
 export async function elegirCuenta(panel: Locator, id: number | string): Promise<void> {
   await panel.getByLabel('Cuenta de cobro').selectOption(String(id))
 }
-/** Elige el cliente en el cobro de cuenta (hoy un `<select>` «Cliente»). */
+// T-DIS-05, tanda 6 (cobro de cuenta Alt+W como el lienzo): textos y pasos del cobro de cuenta.
+/** Nombre accesible del diálogo. */
+export const TITULO_COBRO_CC = 'Cobro de cuenta corriente'
+/** Campo grande del monto («Paga ahora», como el lienzo; antes «Monto a cobrar»). */
+export const LABEL_PAGA_AHORA = 'Paga ahora'
+/** Campo del efectivo que entrega el cliente (no está en el lienzo; se conserva para el vuelto). */
+export const LABEL_RECIBIDO_CC = 'Efectivo recibido'
+/** Botón verde del pie: el nombre accesible es «Cobrar $X» (antes «Cobrar deuda»). */
+export const TESTID_COBRAR_CC = 'cobro-cc-confirmar'
+export const NOMBRE_COBRAR_CC = /^Cobrar \$/
+export type MedioCC = 'EFECTIVO' | 'TRANSFERENCIA' | 'QR' | 'TARJETA'
+
+/** Elige el cliente con «Cambiar» → buscador → el deudor. */
 export async function elegirClienteCC(modal: Locator, id: number | string): Promise<void> {
-  await modal.getByLabel('Cliente').selectOption(String(id))
+  await modal.getByRole('button', { name: 'Cambiar', exact: true }).click()
+  await modal.getByTestId(`cc-deudor-${id}`).click()
+}
+
+/** Elige el medio con los chips «Con». */
+export async function elegirMedioCC(modal: Locator, medio: MedioCC): Promise<void> {
+  await modal.getByTestId(`cc-medio-${medio}`).click()
+}
+
+/** Elige la cuenta de cobro con sus chips. */
+export async function elegirCuentaCC(modal: Locator, id: number | string): Promise<void> {
+  await modal.getByTestId(`cc-cuenta-${id}`).click()
 }

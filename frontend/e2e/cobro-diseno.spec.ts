@@ -4,7 +4,7 @@
 // cobro/CobroPie.svelte):
 //   - Diálogo «Cobrar». Lista fija de medios (data-testid="cobro-selector" con los botones
 //     medio-efectivo|transferencia|qr|tarjeta|fiado, aria-pressed) visible en TODOS los pasos; al abrir,
-//     ninguno elegido (aria-pressed="false"). Cada medio lleva su atajo en un <kbd> (1–5).
+//     ninguno elegido (aria-pressed="false"). Cada medio lleva su atajo en un <kbd> (Alt+1…Alt+5).
 //   - Pie: botón verde data-testid="boton-confirmar-cobro" que contiene data-testid="cobro-total" (el monto).
 //   - ✕ del marco: data-testid="marco-cobro-cerrar" (= Cancelar, vuelve a la caja).
 //   - Los <kbd> están ocultos sin Alt y visibles con Alt mantenido (no tapa F5–F8, J, P, Enter, Esc).
@@ -224,7 +224,7 @@ test('cobro: los atajos kbd se ocultan sin Alt y se ven con Alt mantenido', asyn
   await page.keyboard.down('Alt')
   await expect(kbdLista.first()).toBeVisible()
   for (const m of MEDIOS) await expect(d.getByTestId(`medio-${m}`).locator('kbd')).toBeVisible()
-  await expect(d.getByTestId('medio-efectivo').locator('kbd')).toHaveText('1')
+  await expect(d.getByTestId('medio-efectivo').locator('kbd')).toHaveText('Alt+1')
   await page.keyboard.up('Alt')
   await expect(kbdLista.first()).toBeHidden()
 
@@ -745,22 +745,23 @@ test('cobro (lienzo): el teclado numérico mide al menos 44 px, no roba el foco 
   await limpiarTicketSiExiste(page)
 })
 
-// Decisión 7: 1–5 eligen medio solo con «Recibido» vacío; con un monto escrito son dígitos. ↑/↓ cambian de medio siempre.
-test('cobro (lienzo): 1–5 eligen medio con Recibido vacío y escriben dígitos si no; ↑/↓ cambian de medio', async ({ page }) => {
+// Decisión 13 (reemplaza la 7): los dígitos siempre escriben el monto; el medio se cambia con Alt+1…Alt+5 o ↑/↓.
+test('cobro (lienzo): los dígitos escriben el monto; Alt+1…Alt+5 y ↑/↓ cambian de medio', async ({ page }) => {
   await contarTonosError(page)
   await abrirEmparejada(page)
   const cuentaId = await cuentaTransferenciaManual(page)
   try {
     const d = await abrirCobro(page, VISTAS[0], true)
     const recibido = await aEfectivo(page, d)
-    // Con un monto escrito, el 2 es un dígito.
-    await recibido.fill('7')
+    // Con «Recibido» vacío, el 5 es un dígito (antes elegía Fiado).
+    await expect(recibido).toHaveValue('')
+    await page.keyboard.press('5')
     await page.keyboard.press('2')
-    await expect(recibido).toHaveValue('$72')
+    await expect(recibido).toHaveValue('$52')
     await expect(d.getByTestId('cobro-efectivo')).toBeVisible()
-    // Vacío otra vez: el 2 elige Transferencia.
-    await recibido.fill('')
-    await page.keyboard.press('2')
+    await expect(d.getByTestId('medio-efectivo')).toHaveAttribute('aria-pressed', 'true')
+    // Alt+2 elige Transferencia aunque haya un monto escrito.
+    await page.keyboard.press('Alt+2')
     await expect(d.getByTestId('cobro-transferencia')).toBeVisible()
     await expect(d.getByTestId('medio-transferencia')).toHaveAttribute('aria-pressed', 'true')
     // ↑ vuelve a Efectivo; ↓ a Transferencia (los medios sin cuenta se saltean).
@@ -769,28 +770,26 @@ test('cobro (lienzo): 1–5 eligen medio con Recibido vacío y escriben dígitos
     await expect(d.getByLabel(LABEL_RECIBIDO)).toBeFocused()
     await page.keyboard.press('ArrowDown')
     await expect(d.getByTestId('cobro-transferencia')).toBeVisible()
-    // Con un monto escrito en efectivo, ↓ también cambia de medio.
-    await page.keyboard.press('1')
+    // Alt+1 vuelve a Efectivo.
+    await page.keyboard.press('Alt+1')
     await expect(d.getByTestId('cobro-efectivo')).toBeVisible()
-    await d.getByLabel(LABEL_RECIBIDO).fill('9000')
-    await page.keyboard.press('ArrowDown')
-    await expect(d.getByTestId('cobro-transferencia')).toBeVisible()
-    // 1 con la transferencia elegida (sin campo de texto con foco) vuelve a Efectivo.
-    await page.keyboard.press('1')
-    await expect(d.getByTestId('cobro-efectivo')).toBeVisible()
+    await expect(d.getByLabel(LABEL_RECIBIDO)).toBeFocused()
+    // Alt+3 (último Alt+N del cobro) tampoco cambia la pestaña del panel de la caja.
+    await page.keyboard.press('Alt+3')
     await page.keyboard.press('Escape')
     await expect(d).toHaveCount(0)
+    await expect(page.getByRole('tab', { name: /Más usados/ })).toHaveAttribute('aria-selected', 'true')
   } finally {
     await limpiarTicketSiExiste(page)
     await bajaCuenta(page, cuentaId)
   }
 })
 
-// Decisión 7: un 5 con Recibido vacío intenta elegir Fiado; sin cliente no cambia y se queda en Efectivo.
-test('cobro (lienzo): el 5 sin cliente avisa y el cobro sigue en Efectivo', async ({ page }) => {
+// Decisión 13: Alt+5 sin cliente intenta elegir Fiado: avisa y el cobro sigue en Efectivo.
+test('cobro (lienzo): Alt+5 sin cliente avisa y el cobro sigue en Efectivo', async ({ page }) => {
   const d = await abrirCobro(page)
   await aEfectivo(page, d)
-  await page.keyboard.press('5')
+  await page.keyboard.press('Alt+5')
   await expect(d.getByTestId('medio-fiado')).toHaveAttribute('aria-pressed', 'false')
   await expect(d.getByTestId('cobro-efectivo')).toBeVisible()
   await expect(d.getByTestId('medio-efectivo')).toHaveAttribute('aria-pressed', 'true')

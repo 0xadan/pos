@@ -60,8 +60,7 @@ import {
   limpiarTicketSiExiste,
   teclearHumano,
   tonosError,
-  esperarConectada, LABEL_RECIBIDO, TITULO_COBRO, elegirCuenta, elegirMedio,} from './ayudas'
-import { LABEL_PAGA_AHORA, LABEL_RECIBIDO_CC, elegirClienteCC } from './ayudas-cc'
+  esperarConectada, LABEL_RECIBIDO, TITULO_COBRO, elegirCuenta, elegirMedio, LABEL_PAGA_AHORA, LABEL_RECIBIDO_CC, elegirClienteCC,} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 

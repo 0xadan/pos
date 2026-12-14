@@ -434,13 +434,17 @@ test('modos: H abre la ayuda generada del mapa; tecla no disponible avisa', asyn
   }
   // Hallazgo 6 (hueco 15): también las teclas fijas, las bloqueadas y las reservadas de la API.
   const fijas = ayuda.getByTestId('ayuda-fija')
-  await expect(fijas).toHaveCount(5)
+  // T-DIS-05, decisión 13: más las tres del teclado del cobro (Alt+1…Alt+5, ↑ ↓ y los dígitos del monto).
+  await expect(fijas).toHaveCount(8)
   for (const [tecla, texto] of [
     ['N*', 'Multiplicador'],
     ['01…09 + Enter', 'Genérico de precio libre'],
     ['Enter', 'Agregar el código escrito'],
     ['Esc', 'Volver'],
     [', .', 'Separador decimal'],
+    ['Alt+1…Alt+5', 'En el cobro: elegir Efectivo'],
+    ['↑ ↓', 'En el cobro: medio anterior o siguiente'],
+    ['0…9', 'En el cobro: escribir el monto'],
   ]) {
     await expect(fijas.filter({ hasText: tecla }).filter({ hasText: texto })).toHaveCount(1)
   }

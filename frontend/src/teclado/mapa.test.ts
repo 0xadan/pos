@@ -36,7 +36,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { Atajo } from '../lib/teclado'
 import { ACCIONES_IMPLEMENTADAS } from './acciones'
-import { ETAPA_ACTUAL, accionPara, crearMapa, filasAyuda, filasFijas, idDeEvento } from './mapa'
+import { ETAPA_ACTUAL, FILAS_MEDIO_COBRO, accionPara, crearMapa, filasAyuda, filasFijas, idDeEvento } from './mapa'
 
 function atajosVector(): Atajo[] {
   const ruta = new URL('../../../testdata/teclado/catalogo.json', import.meta.url)
@@ -346,5 +346,14 @@ describe('mapa: filas de teclas fijas en la ayuda (hallazgo 6)', () => {
     expect(filasFijas(['Enter', 'Esc']).map((f) => f.tecla)).toEqual(['Enter', 'Esc'])
     expect(filasFijas(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '*']).map((f) => f.tecla)).toEqual(['N*'])
     expect(filasFijas([])).toEqual([])
+  })
+})
+
+// T-DIS-05, decisión 13: la ayuda H dice cómo se cambia el medio dentro del cobro.
+describe('mapa: filas del medio de pago en la ayuda H (T-DIS-05)', () => {
+  it('Alt+1…Alt+5 y ↑ ↓ cambian el medio; los dígitos escriben el monto', () => {
+    expect(FILAS_MEDIO_COBRO.map((f) => f.tecla)).toEqual(['Alt+1…Alt+5', '↑ ↓', '0…9'])
+    expect(FILAS_MEDIO_COBRO[0].descripcion).toContain('Efectivo')
+    expect(FILAS_MEDIO_COBRO[2].descripcion).toContain('monto')
   })
 })

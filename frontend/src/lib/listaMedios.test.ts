@@ -33,12 +33,13 @@ const con = (p: Partial<EntradaListaMedios>): EntradaListaMedios => ({ ...base, 
 const de = (e: EntradaListaMedios, testid: string) => listaMedios(e).find((i) => i.testid === testid)!
 
 describe('listaMedios: orden, etiquetas y atajos (RN-15)', () => {
-  it('siempre los 5 medios, en orden fijo, con su atajo 1–5', () => {
+  // T-DIS-05, decisión 13: el atajo es Alt+1…Alt+5 (los dígitos solos escriben el monto).
+  it('siempre los 5 medios, en orden fijo, con su atajo Alt+1…Alt+5', () => {
     const l = listaMedios(base)
     expect(l.map((i) => i.testid)).toEqual(['medio-efectivo', 'medio-transferencia', 'medio-qr', 'medio-tarjeta', 'medio-fiado'])
     expect(l.map((i) => i.medio)).toEqual(['EFECTIVO', 'TRANSFERENCIA', 'QR', 'TARJETA', 'FIADO'])
     expect(l.map((i) => i.etiqueta)).toEqual(['Efectivo', 'Transferencia', 'QR', 'Tarjeta', 'Fiado'])
-    expect(l.map((i) => i.atajo)).toEqual(['1', '2', '3', '4', '5'])
+    expect(l.map((i) => i.atajo)).toEqual(['Alt+1', 'Alt+2', 'Alt+3', 'Alt+4', 'Alt+5'])
   })
 })
 

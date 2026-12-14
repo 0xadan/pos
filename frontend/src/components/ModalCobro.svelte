@@ -597,7 +597,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
     ELEGIR[m]()
   }
 
-  /** ↑/↓ cambian de medio (T-DIS-05, decisión 7): el vecino habilitado, sin dar la vuelta. */
+  /** ↑/↓ cambian de medio (T-DIS-05, decisión 13): el vecino habilitado, sin dar la vuelta. */
   export function moverMedio(delta: -1 | 1): void {
     if (!medioCambiable()) return
     const i = itemsMedios.findIndex((x) => x.elegido)
@@ -611,14 +611,6 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   /** Hay un solo medio y no se está cobrando: se puede cambiar de medio. */
   export function medioCambiable(): boolean {
     return !enviando && paso !== 'selector' && paso !== 'pin' && tramos.length === 1
-  }
-
-  /** 1–5 eligen medio solo con «Recibido» vacío (en efectivo) o con el foco fuera de un campo (otros medios). */
-  export function digitosEligenMedio(): boolean {
-    if (!medioCambiable()) return false
-    if (tramos[0].medio === 'EFECTIVO') return tramos[0].recibido === ''
-    const a = document.activeElement
-    return !(a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement)
   }
 
   function volverDePin(): void {

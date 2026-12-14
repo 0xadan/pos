@@ -23,7 +23,7 @@ async function vender(page: Page): Promise<void> {
   await escanearConLector(page, EAN)
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.200')
   const cobro = page.getByRole('dialog', { name: TITULO_COBRO })
-  for (const tecla of [' ', '1', 'j', 'Enter']) {
+  for (const tecla of [' ', 'Alt+1', 'j', 'Enter']) {
     await page.waitForTimeout(MS_HUMANO)
     await page.keyboard.press(tecla)
     if (tecla === ' ') await expect(cobro).toBeVisible()

@@ -67,9 +67,9 @@
   {/if}
 
   <div class="flex flex-col gap-[0.375em]">
-    <label class="text-[0.8125em] font-bold uppercase tracking-[0.05em] text-tinta-2" for="cobro-recibido-{tramoId}">Recibido en efectivo</label>
+    <label class="text-[0.8125em] font-bold uppercase leading-[normal] tracking-[0.05em] text-tinta-2" for="cobro-recibido-{tramoId}">Recibido en efectivo</label>
     <span
-      class="flex h-[4.5em] items-center justify-end rounded-[0.75em] border-[2.5px] border-foco px-[1.25em] shadow-[0_0_0_4px_var(--color-foco-halo)]"
+      class="flex h-[calc(4.5em+5px)] items-center justify-end rounded-[0.75em] border-[2.5px] border-foco px-[1.25em] shadow-[0_0_0_4px_var(--color-foco-halo)]"
     >
       <input
         id="cobro-recibido-{tramoId}"
@@ -77,7 +77,7 @@
         data-campo="recibido"
         onkeydown={onRecibidoKeydown}
         oninput={onRecibidoInput}
-        class="sin-aro w-full border-0 bg-transparent text-right text-[2.5em] font-extrabold tabular-nums text-tinta outline-0"
+        class="sin-aro w-full border-0 bg-transparent px-[2px] py-[1px] text-right text-[2.5em] font-extrabold tabular-nums text-tinta outline-0"
         type="text"
         inputmode="decimal"
         autocomplete="off"
@@ -106,7 +106,7 @@
       </div>
 
       <div class="flex flex-1 flex-col justify-center {enMixto ? 'py-[0.75em]' : 'min-h-[7em]'} rounded-[0.75em] bg-exito-fondo px-[1.25em]">
-        <span class="text-[1em] font-semibold text-exito-texto">Vuelto</span>
+        <span class="text-[1em] font-semibold leading-[normal] text-exito-texto">Vuelto</span>
         <span class="text-[3em] font-extrabold leading-[1.1] tracking-[-0.02em] tabular-nums text-exito-texto" data-testid="cobro-vuelto">{vuelto}</span>
       </div>
     </div>

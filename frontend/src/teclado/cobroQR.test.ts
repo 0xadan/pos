@@ -54,9 +54,10 @@ describe('esperando el pago con MP Point (RN-15, CP-37)', () => {
     mapa: crearMapa(ATAJOS),
   } as ContextoCaja
 
-  it('en selector, 4 elige tarjeta y en ráfaga se bloquea', () => {
-    expect(accionCaja(tecla('4'), ctxSelector)).toBe('elegir_tarjeta')
-    expect(accionCaja(tecla('4'), { ...ctxSelector, enRafaga: true })).toBe('ninguna')
+  // T-DIS-05, decisión 13: el medio se elige con Alt+1…Alt+5.
+  it('en selector, Alt+4 elige tarjeta y en ráfaga se bloquea', () => {
+    expect(accionCaja(tecla('4', { altKey: true }), ctxSelector)).toBe('elegir_tarjeta')
+    expect(accionCaja(tecla('4', { altKey: true }), { ...ctxSelector, enRafaga: true })).toBe('ninguna')
   })
 
   it('en espera Point, Esc y Alt+V cancelan y otras teclas/ráfagas no hacen nada', () => {

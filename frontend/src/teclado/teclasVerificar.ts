@@ -48,7 +48,7 @@ function teclas(grupo: GrupoTecla, defs: Def[], mods: { alt?: boolean; ctrl?: bo
   }))
 }
 
-const DIGITOS: Def[] = '0123456789'.split('').map((d) => [d, d, d >= '1' && d <= '5' ? 'Campo de código; en el cobro, medio de pago' : 'Campo de código'])
+const DIGITOS: Def[] = '0123456789'.split('').map((d) => [d, d, d >= '1' && d <= '5' ? 'Campo de código; en el cobro, el monto' : 'Campo de código'])
 
 const SECCION5_SIN_MOD: Def[] = [
   ...DIGITOS,
@@ -102,7 +102,7 @@ const MODAL: Def[] = [
   ['J', 'j', 'Justo (efectivo exacto)'],
 ]
 
-const PANEL: Def[] = [1, 2, 3, 4, 5].map((n): Def => [`Alt+${n}`, String(n), `Panel lateral, pestaña ${n}`])
+const PANEL: Def[] = [1, 2, 3, 4, 5].map((n): Def => [`Alt+${n}`, String(n), `Panel lateral, pestaña ${n}; en el cobro, medio de pago`])
 
 const BLOQUEADAS_SIN_MOD: Def[] = [
   ['F12', 'F12', 'Herramientas del navegador'],
