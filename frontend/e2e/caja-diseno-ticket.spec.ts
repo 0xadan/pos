@@ -133,13 +133,17 @@ test('ticket: último destacado, fila seleccionada, botón quitar por fila y cab
   await expect(page.locator('[data-testid="ticket-item"][data-ultimo="true"]')).toHaveCount(1)
   await expect(page.locator('[data-testid="ticket-item"][data-ultimo="true"]')).toContainText('0,250 kg')
 
-  // Fila seleccionada con ↑: cambia data-seleccionado sin perder el foco de Código.
+  // T-DIS-05: sin selección hasta tocar una fila o usar ↑/↓; ✕ y + solo en la seleccionada.
+  await expect(page.locator('[data-testid="ticket-item"][data-seleccionado="true"]')).toHaveCount(0)
+  await expect(page.getByTestId('quitar-item')).toHaveCount(0)
   await page.keyboard.press('ArrowUp')
   await expect(page.locator('[data-testid="ticket-item"][data-seleccionado="true"]')).toHaveCount(1)
+  await expect(page.getByTestId('quitar-item')).toHaveCount(1)
   expect(await enCodigo(page)).toBe('campo-codigo')
 
-  // Quitar por fila: el botón de la fila de la Coca la saca (como Supr) y vuelve el foco a Código.
+  // Quitar por fila: se selecciona la fila de la Coca, su ✕ la saca (como Supr) y vuelve el foco a Código.
   const coca = filas.filter({ hasText: 'Coca-Cola 2.25L' })
+  await coca.click()
   await expect(coca.getByTestId('quitar-item')).toBeVisible()
   await coca.getByTestId('quitar-item').click()
   await expect(filas.filter({ hasText: 'Coca-Cola 2.25L' })).toHaveCount(0)
@@ -149,8 +153,89 @@ test('ticket: último destacado, fila seleccionada, botón quitar por fila y cab
   await limpiarTicketSiExiste(page)
 })
 
-// Decisión 2: nombre y gramos del pesable en text-3xl (>= 30 px); el NORMAL, más chico.
-test('ticket: pesables con nombre y gramos a 30 px o más', async ({ page }) => {
+// T-DIS-05 (relevamiento 1.1, 1.2, 1.3, 1.4, 1.6, 1.8, 1.9): el ticket como el lienzo.
+test('ticket: orden arriba→abajo, «2×» solo si hay más de uno, sin «Último» ni precio unitario, amarillo #FFF1C2', async ({ page }) => {
+  await prepararCaja(page)
+  await escanearConLector(page, EAN_COCA)
+  await escanearConLector(page, EAN_COCA)
+  await page.reload()
+  await codigo(page).focus()
+  const filas = page.getByTestId('ticket-item')
+  await expect(filas).toHaveCount(1)
+  await expect(filas.first().getByTestId('item-cantidad')).toHaveText('2×')
+  await expect(filas.first()).toContainText('$1.500 c/u')
+  await expect(page.getByText('Último', { exact: true })).toHaveCount(0)
+  await expect(filas.first()).not.toContainText('x2')
+  await expect(filas.first()).toHaveCSS('background-color', 'rgb(255, 241, 194)')
+  await expect(filas.first()).toHaveCSS('font-weight', '700')
+
+  const queso = await asegurarProducto(page, QUESO)
+  await agregarPesable(page, queso, 250)
+  await page.reload()
+  await codigo(page).focus()
+  await expect(filas).toHaveCount(2)
+  // Arriba→abajo: la primera fila agregada queda arriba y pegada al encabezado.
+  const [yEnc, y1, y2] = await Promise.all([
+    page.getByTestId('ticket-cabecera').evaluate((el) => el.getBoundingClientRect().bottom),
+    filas.nth(0).evaluate((el) => el.getBoundingClientRect().top),
+    filas.nth(1).evaluate((el) => el.getBoundingClientRect().top),
+  ])
+  expect(y1 - yEnc).toBeLessThan(20)
+  expect(y2).toBeGreaterThan(y1)
+  await expect(filas.nth(0)).toContainText('Coca-Cola 2.25L')
+  // Una sola fila de encabezado, con el contador en lugar de «Artículo».
+  await expect(page.getByTestId('ticket-cabecera')).toContainText('2 artículos · 0,250 kg')
+  // Pesable: sin cantidad en la columna; el detalle lleva kg × precio.
+  await expect(filas.nth(1).getByTestId('item-cantidad')).toHaveText('')
+  await expect(filas.nth(1)).toContainText('0,250 kg × $10.000/kg')
+  await limpiarTicketSiExiste(page)
+})
+
+// T-DIS-05 (1.1, 1.2; decisiones 5 y 10): ✕ y + solo en la línea seleccionada, ≥ 44 px, sin robar el foco.
+test('ticket: el + suma una unidad; ✕ y + solo en la seleccionada; no aparece en pesables ni genéricos', async ({ page }) => {
+  await prepararCaja(page)
+  const queso = await asegurarProducto(page, QUESO)
+  await escanearConLector(page, EAN_COCA)
+  await agregarPesable(page, queso, 250)
+  const g = await page.request.post('/api/caja/ticket/escanear', con({ codigo: '03', origen: 'teclado', multiplicador: 1, importe_centavos: 120_000 }))
+  expect(g.status(), await g.text()).toBeLessThan(300)
+  await page.reload()
+  await codigo(page).focus()
+  const filas = page.getByTestId('ticket-item')
+  await expect(filas).toHaveCount(3)
+  await expect(page.getByTestId('item-sumar')).toHaveCount(0)
+
+  const coca = filas.filter({ hasText: 'Coca-Cola 2.25L' })
+  await coca.click()
+  await expect(page.getByTestId('item-sumar')).toHaveCount(1)
+  await expect(page.getByTestId('quitar-item')).toHaveCount(1)
+  for (const id of ['item-sumar', 'quitar-item']) {
+    const caja = await coca.getByTestId(id).boundingBox()
+    expect(caja?.width ?? 0, id).toBeGreaterThanOrEqual(44)
+    expect(caja?.height ?? 0, id).toBeGreaterThanOrEqual(44)
+  }
+  expect(await enCodigo(page)).toBe('campo-codigo')
+
+  await coca.getByTestId('item-sumar').click()
+  await expect(coca.getByTestId('item-cantidad')).toHaveText('2×')
+  await expect(page.getByTestId('boton-cobrar').getByTestId('ticket-total')).toHaveText('$6.700')
+  await expect(page.getByTestId('contador-unidades')).toHaveText('4')
+  expect(await enCodigo(page)).toBe('campo-codigo')
+  await expect(coca).toHaveAttribute('data-seleccionado', 'true')
+
+  // Pesable y genérico seleccionados: ✕ sí, + no.
+  await filas.filter({ hasText: '0,250 kg' }).click()
+  await expect(page.getByTestId('quitar-item')).toHaveCount(1)
+  await expect(page.getByTestId('item-sumar')).toHaveCount(0)
+  await filas.filter({ hasText: 'Importe libre' }).click()
+  await expect(page.getByTestId('quitar-item')).toHaveCount(1)
+  await expect(page.getByTestId('item-sumar')).toHaveCount(0)
+  await limpiarTicketSiExiste(page)
+})
+
+// Lienzo: los pesables son filas normales (kg y precio por kg en el detalle). Reemplaza la decisión 2 de
+// T-DIS-02 (30 px), que el relevamiento de T-DIS-05 (1.5) deja sin efecto.
+test('ticket: pesables como el lienzo (nombre normal y detalle «0,250 kg × $/kg»)', async ({ page }) => {
   await prepararCaja(page)
   const queso = await asegurarProducto(page, QUESO)
   await escanearConLector(page, EAN_COCA)
@@ -158,13 +243,8 @@ test('ticket: pesables con nombre y gramos a 30 px o más', async ({ page }) => 
   await page.reload()
   const filaPesable = page.getByTestId('ticket-item').filter({ hasText: '0,250 kg' })
   await expect(filaPesable).toHaveCount(1)
-  for (const id of ['item-nombre', 'item-cantidad']) {
-    const tam = await filaPesable.getByTestId(id).evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
-    expect(tam, id).toBeGreaterThanOrEqual(30)
-  }
-  const filaNormal = page.getByTestId('ticket-item').filter({ hasText: 'Coca-Cola 2.25L' })
-  const tamNormal = await filaNormal.getByTestId('item-nombre').evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
-  expect(tamNormal).toBeLessThan(30)
+  const tam = await filaPesable.getByTestId('item-nombre').evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
+  expect(tam).toBeLessThan(30)
   await limpiarTicketSiExiste(page)
 })
 

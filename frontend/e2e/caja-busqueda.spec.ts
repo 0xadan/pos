@@ -297,7 +297,7 @@ test('búsqueda: 3* + A "playadito" da x3; otra vez agrupa en x4 y el contador s
   await expect(filas(page)).toHaveCount(1)
   await page.keyboard.press('Enter')
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
-  await expect(page.getByTestId('ticket-item').first()).toContainText('x3')
+  await expect(page.getByTestId('ticket-item').first()).toContainText('3×')
   await expect(page.getByTestId('ticket-total')).toHaveText('$13.500')
   await cerroBusqueda(page)
 
@@ -305,7 +305,7 @@ test('búsqueda: 3* + A "playadito" da x3; otra vez agrupa en x4 y el contador s
   await expect(filas(page)).toHaveCount(1)
   await page.keyboard.press('Enter')
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
-  await expect(page.getByTestId('ticket-item').first()).toContainText('x4')
+  await expect(page.getByTestId('ticket-item').first()).toContainText('4×')
   await expect(page.getByTestId('ticket-total')).toHaveText('$18.000')
   await expect(page.getByTestId('contador-unidades')).toHaveText('4')
 

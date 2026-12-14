@@ -87,7 +87,7 @@ test('ticket: CP-01 multiplicador 3*, genérico 02 y agrupación no consecutiva 
   const items = page.getByTestId('ticket-item')
   await expect(items).toHaveCount(2)
   await expect(items.nth(0)).toContainText('Coca-Cola 2.25L')
-  await expect(items.nth(0)).toContainText('x4')
+  await expect(items.nth(0)).toContainText('4×')
   await expect(items.nth(0)).toContainText('$6.000')
   await expect(items.nth(1)).toContainText('Pan')
   await expect(items.nth(1)).toContainText('$1.500')
@@ -244,15 +244,16 @@ test('ticket: ↑/↓, Supr y persistencia tras recarga de página (RF-05)', asy
 
   const items = page.getByTestId('ticket-item')
   await expect(items).toHaveCount(2)
-  // Pan está seleccionado como último agregado; ↑ sube a Coca-Cola.
-  await expect(items.nth(1)).toHaveAttribute('data-seleccionado', 'true')
+  // T-DIS-05: Pan es el último agregado (amarillo) pero no se ve seleccionado; ↑ sube a Coca-Cola.
+  await expect(items.nth(1)).toHaveAttribute('data-ultimo', 'true')
+  await expect(items.nth(1)).toHaveAttribute('data-seleccionado', 'false')
   await page.keyboard.press('ArrowUp')
   await expect(items.nth(0)).toHaveAttribute('data-seleccionado', 'true')
   await expect(items.nth(1)).toHaveAttribute('data-seleccionado', 'false')
 
   // Supr sobre Coca-Cola x2 → x1.
   await page.keyboard.press('Delete')
-  await expect(items.nth(0)).toContainText('x1')
+  await expect(items.nth(0).getByTestId('item-cantidad')).toHaveText('')
   await expect(page.getByTestId('ticket-total')).toHaveText('$3.000')
 
   // ↓ baja a Pan y Supr lo borra.

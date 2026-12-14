@@ -1,10 +1,11 @@
 <script lang="ts">
   // Tarjeta del ticket en curso (T-DIS-02, tanda 2): cliente, cabecera «N artículos · kg», lista de tres
-  // columnas (Cant., Artículo, Importe) anclada abajo con column-reverse, y el Total, que es el botón
+  // columnas (Cant., Artículo, Importe) de arriba hacia abajo (T-DIS-05), y el Total, que es el botón
   // Cobrar. Solo presentación: ningún control toma el foco (RN-15).
-  import { formatearCantidadEntera, formatearKg, formatearPantalla } from '../../lib/dinero'
+  import { formatearPantalla } from '../../lib/dinero'
   import { puedeAbrirCobro, type ItemTicket, type VentaTicket } from '../../lib/ticket'
   import { textoResumenArticulos } from '../../lib/ticketResumen'
+  import { cantidadVisible, detalleLinea, puedeSumar } from '../../lib/lineaTicket'
   import { textoVentaCobrada } from '../../lib/cobroQR'
 
   let {
@@ -18,6 +19,7 @@
     onCambiarCliente,
     onSeleccionarItem,
     onQuitarItem,
+    onSumarItem,
     onCobrar,
     ultimaVenta = null,
     onCerrarUltimaVenta = () => {},
@@ -33,6 +35,8 @@
     onSeleccionarItem: (id: number) => void
     /** Quita la fila entera (el botón de cada fila). */
     onQuitarItem: (id: number) => void
+    /** Suma una unidad a la línea (solo productos comunes y packs). */
+    onSumarItem: (id: number) => void
     onCobrar: () => void
     /** Vuelto de la última venta: solo se ve con el ticket vacío. */
     ultimaVenta?: { numeroTicket: number | null; totalCentavos: number; tuvoEfectivo: boolean; vueltoCentavos: number; imprimir: boolean | null } | null
@@ -50,6 +54,14 @@
   )
   const sinFoco = (ev: Event): void => ev.preventDefault()
   let lista: HTMLUListElement | undefined = $state()
+
+  // Con filas nuevas, el último agregado a la vista (la lista crece hacia abajo).
+  $effect(() => {
+    void items.length
+    void ultimoId
+    if (!lista) return
+    lista.querySelector<HTMLElement>('[data-ultimo="true"]')?.scrollIntoView?.({ block: 'nearest' })
+  })
 
   // La fila seleccionada siempre a la vista (↑ ↓ en una lista larga).
   $effect(() => {
@@ -102,30 +114,27 @@
     </div>
   {/if}
 
-  <div class="flex shrink-0 items-center justify-between gap-[0.75em] border-b border-borde bg-suave px-[0.75em] py-[0.6em]">
-    <p class="text-[0.8em] font-bold uppercase tracking-[0.04em] text-tinta-2" data-testid="ticket-cabecera">
-      {textoResumenArticulos(items)}
-    </p>
-    <span class="sr-only">Unidades: <span data-testid="contador-unidades">{venta?.unidades ?? 0}</span></span>
-    {#if venta?.facturarManual === true}
-      <span
-        class="rounded-full bg-violeta-fondo px-[0.75em] py-[0.15em] text-[0.8125em] font-bold text-factura"
-        data-testid="ticket-factura-marca"
-      >
-        Factura
-      </span>
-    {/if}
-  </div>
-
-  <div class="grid shrink-0 grid-cols-[9.5em_minmax(0,1fr)_11em_2.75em] gap-x-[0.75em] border-b border-borde bg-suave py-[0.45em] pr-[0.75em] pl-[0.5em] text-[0.8em] font-bold uppercase tracking-[0.04em] text-tinta-2" aria-hidden="true">
-    <span>Cant.</span>
-    <span>Artículo</span>
-    <span class="text-right">Importe</span>
+  <!-- Una sola fila de encabezado, como el diseño: «Cant. · N artículos · kg · Importe». -->
+  <div class="grid shrink-0 grid-cols-[2.25em_minmax(0,1fr)_8em_2.75em] items-center gap-x-[0.75em] border-b border-borde bg-suave py-[0.6em] pr-[0.75em] pl-[0.5em] text-[0.8em] font-bold uppercase tracking-[0.04em] text-tinta-2">
+    <span class="text-right" aria-hidden="true">Cant.</span>
+    <span class="flex min-w-0 items-center gap-[0.75em] pl-[0.35em]">
+      <span class="truncate" data-testid="ticket-cabecera">{textoResumenArticulos(items)}</span>
+      {#if venta?.facturarManual === true}
+        <span
+          class="rounded-full bg-violeta-fondo px-[0.75em] py-[0.15em] text-[0.8125em] font-bold normal-case tracking-normal text-factura"
+          data-testid="ticket-factura-marca"
+        >
+          Factura
+        </span>
+      {/if}
+    </span>
+    <span class="text-right" aria-hidden="true">Importe</span>
     <span></span>
+    <span class="sr-only">Unidades: <span data-testid="contador-unidades">{venta?.unidades ?? 0}</span></span>
   </div>
 
-  <!-- column-reverse: con pocas filas quedan pegadas al Total y con muchas la lista arranca abajo. -->
-  <div class="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto">
+  <!-- De arriba hacia abajo (pedido del Dueño, aparte del lienzo, que usa column-reverse). -->
+  <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
     <ul bind:this={lista} role="listbox" aria-label="Ticket" class="m-0 list-none p-0" data-testid="ticket-lista">
       {#if items.length === 0}
         <li class="px-[0.9em] py-[1.5em] text-center text-tinta-3" role="presentation" data-testid="ticket-vacio">
@@ -162,7 +171,7 @@
         {#each items as it (it.id)}
           {@const seleccionado = it.id === seleccionadoId}
           {@const ultimo = it.id === ultimoId}
-          {@const pesable = it.tipo === 'PESABLE'}
+          {@const detalle = detalleLinea(it)}
           <li
             data-testid="ticket-item"
             data-tipo={it.tipo}
@@ -171,28 +180,17 @@
             role="option"
             aria-selected={seleccionado}
             tabindex="-1"
-            class="grid cursor-pointer grid-cols-[9.5em_minmax(0,1fr)_11em_2.75em] min-h-[3.5em] items-center gap-x-[0.75em] border-b border-[#eceae4] py-[0.35em] pr-[0.75em] pl-[0.5em] last:border-b-0 {seleccionado
-              ? 'bg-seleccion shadow-[inset_4px_0_0_var(--color-foco)]'
-              : ultimo
-                ? 'bg-destacado font-bold'
-                : 'hover:bg-suave'}"
+            class="grid min-h-[3.5em] cursor-pointer {seleccionado && puedeSumar(it) ? 'grid-cols-[2.25em_minmax(0,1fr)_8em_auto]' : 'grid-cols-[2.25em_minmax(0,1fr)_8em_2.75em]'} items-center gap-x-[0.75em] border-b border-[#eceae4] py-[0.35em] pr-[0.75em] pl-[0.5em] text-[1.0625em] {ultimo
+              ? 'font-bold'
+              : ''} {seleccionado ? 'bg-seleccion shadow-[inset_4px_0_0_var(--color-foco)]' : ultimo ? 'bg-destacado' : 'hover:bg-suave'}"
             onmousedown={sinFoco}
             onclick={() => onSeleccionarItem(it.id)}
             onkeydown={() => {}}
           >
-            <span data-testid="item-cantidad" class="whitespace-nowrap font-bold text-tinta tabular-nums {pesable ? 'text-3xl' : 'text-[1.0625em]'}">
-              {#if pesable}
-                {formatearKg(it.cantidadMilesimas)}
-              {:else}
-                x{formatearCantidadEntera(it.cantidadMilesimas)}
-              {/if}
-            </span>
+            <span data-testid="item-cantidad" class="text-right font-bold text-tinta tabular-nums">{cantidadVisible(it)}</span>
             <span class="min-w-0">
-              <span data-testid="item-nombre" class="block {pesable ? 'line-clamp-2 break-words text-3xl font-semibold leading-tight' : 'truncate text-[1.0625em]'}">
+              <span data-testid="item-nombre" class="block truncate">
                 {it.descripcion}
-                {#if it.unidadesPorPack > 1}
-                  <span class="ml-1 text-[0.75em] font-normal text-tinta-3">(pack ×{it.unidadesPorPack})</span>
-                {/if}
                 {#if it.tipo === 'AJUSTE'}
                   <span class="ml-1.5 rounded bg-superficie-2 px-1.5 py-0.5 text-xs font-semibold text-tinta-2">AJUSTE</span>
                 {:else if it.tipo === 'SENA'}
@@ -201,32 +199,50 @@
                   <span class="ml-1.5 rounded bg-exito-fondo px-1.5 py-0.5 text-xs font-semibold text-exito-texto">ENVASE</span>
                 {/if}
               </span>
-              <span class="block truncate text-[0.8em] font-normal text-tinta-2">
-                {#if pesable}
-                  {formatearPantalla(it.precioUnitarioCentavos)}/kg
-                {:else}
-                  {formatearPantalla(it.precioUnitarioCentavos)}
-                {/if}
-                {#if ultimo}<span class="ml-1 rounded bg-tinta px-1.5 py-0.5 text-[0.85em] font-bold text-white">Último</span>{/if}
-              </span>
+              {#if detalle !== ''}
+                <span data-testid="item-detalle" class="block truncate text-[0.8em] font-normal tabular-nums text-tinta-2">{detalle}</span>
+              {/if}
             </span>
-            <span class="text-right font-bold tabular-nums {pesable ? 'whitespace-nowrap text-2xl' : 'text-[1.0625em]'}">{formatearPantalla(it.importeCentavos)}</span>
-            <button
-              type="button"
-              data-testid="quitar-item"
-              tabindex="-1"
-              aria-label="Quitar {it.descripcion}"
-              title="Quitar ({teclaBorrar})"
-              class="flex size-[2.75em] items-center justify-center rounded-[8px] border border-error-borde bg-error-fondo text-error-texto hover:brightness-95 disabled:opacity-50"
-              disabled={enviando}
-              onmousedown={sinFoco}
-              onclick={(ev) => {
-                ev.stopPropagation()
-                onQuitarItem(it.id)
-              }}
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
-            </button>
+            <span class="text-right font-bold tabular-nums">{formatearPantalla(it.importeCentavos)}</span>
+            <span class="flex justify-end gap-[0.4em]">
+              {#if seleccionado}
+                {#if puedeSumar(it)}
+                  <button
+                    type="button"
+                    data-testid="item-sumar"
+                    tabindex="-1"
+                    aria-label="Sumar uno a {it.descripcion}"
+                    title="Sumar uno"
+                    class="flex size-[2.75em] min-h-[44px] min-w-[44px] items-center justify-center rounded-[8px] border border-borde bg-superficie text-tinta hover:bg-superficie-2 disabled:opacity-50"
+                    disabled={enviando}
+                    onmousedown={sinFoco}
+                    onclick={(ev) => {
+                      ev.stopPropagation()
+                      onSumarItem(it.id)
+                    }}
+                  >
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+                  </button>
+                {/if}
+                <button
+                  type="button"
+                  data-testid="quitar-item"
+                  tabindex="-1"
+                  aria-label="Quitar {it.descripcion}"
+                  title="Quitar ({teclaBorrar})"
+                  class="relative flex size-[2.75em] min-h-[44px] min-w-[44px] items-center justify-center rounded-[8px] border border-error-borde bg-error-fondo text-error-texto hover:brightness-95 disabled:opacity-50"
+                  disabled={enviando}
+                  onmousedown={sinFoco}
+                  onclick={(ev) => {
+                    ev.stopPropagation()
+                    onQuitarItem(it.id)
+                  }}
+                >
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+                  <kbd class="absolute -top-[0.6em] -right-[0.4em]">{teclaBorrar}</kbd>
+                </button>
+              {/if}
+            </span>
           </li>
         {/each}
       {/if}
@@ -237,6 +253,7 @@
   <button
     type="button"
     data-testid="boton-cobrar"
+    aria-label="Cobrar {formatearPantalla(venta?.totalFinalCentavos ?? 0)}"
     tabindex="-1"
     class="flex min-h-[4.75em] w-full shrink-0 items-center justify-between gap-[1em] bg-cobrar px-[1.25em] py-[0.5em] text-left text-white hover:bg-cobrar-oscuro disabled:cursor-not-allowed disabled:bg-superficie-2 disabled:text-tinta-3"
     disabled={!puedeAbrirCobro(venta) || enviando}
@@ -244,7 +261,7 @@
     onclick={onCobrar}
   >
     <span class="flex flex-col">
-      <span class="text-[1.125em] font-semibold">Cobrar <kbd class="bg-cobrar-oscuro! text-white! border-[#084b37]!">{teclaCobrar}</kbd></span>
+      <span class="text-[1.125em] font-semibold">Total <kbd class="bg-cobrar-oscuro! text-white! border-[#084b37]!">{teclaCobrar}</kbd></span>
       {#if hayParcial}
         <span class="text-[0.9375em] font-semibold">Falta cobrar</span>
       {/if}

@@ -38,6 +38,8 @@ export interface EstadoTicketDatos {
   cargando: boolean
   enviando: boolean
   itemSeleccionadoId: number | null
+  /** La fila está elegida a propósito (toque o ↑/↓): solo entonces se ven ✕ y + (T-DIS-05). */
+  seleccionManual: boolean
   multiplicador: number
   codigoInexistente: string | null
   aviso: string | null
@@ -63,6 +65,8 @@ export interface EstadoTicket {
   seleccionarItem(itemId: number): void
   escanear(entrada: string, origen: OrigenCodigo, importeCentavos?: number | null): Promise<ResultadoEscanear>
   suprimirSeleccionado(): Promise<void>
+  /** «+» de una línea: suma una unidad (T-DIS-05); la línea que quedó con el cambio queda elegida. */
+  sumarItem(itemId: number): Promise<void>
   crearProductoRapido(p: Omit<PedidoProductoRapido, 'multiplicador'>): Promise<boolean>
   consultarCodigo(entrada: string): Promise<ResultadoConsultaCodigo>
   agregarPesable(p: PedidoAgregarPesable): Promise<boolean>
@@ -97,6 +101,7 @@ export function crearEstadoTicket(
     cargando: false,
     enviando: false,
     itemSeleccionadoId: null,
+    seleccionManual: false,
     multiplicador: 1,
     codigoInexistente: null,
     aviso: null,
@@ -114,12 +119,17 @@ export function crearEstadoTicket(
     estado.venta = v
     estado.cuitsFactura = []
     estado.cargando = false
-    estado.itemSeleccionadoId = seleccionPorDefecto(v)
+    fijarPorDefecto(v)
     estado.multiplicador = 1
     estado.codigoInexistente = null
     estado.aviso = null
     estado.error = null
     estado.codigoError = null
+  }
+
+  function fijarPorDefecto(v: VentaTicket | null): void {
+    estado.itemSeleccionadoId = seleccionPorDefecto(v)
+    estado.seleccionManual = false
   }
 
   function limpiar(): void {
@@ -137,7 +147,7 @@ export function crearEstadoTicket(
       if (v === null || v.items.length === 0) {
         estado.itemSeleccionadoId = null
       } else if (estado.itemSeleccionadoId === null || !v.items.some((i) => i.id === estado.itemSeleccionadoId)) {
-        estado.itemSeleccionadoId = seleccionPorDefecto(v)
+        fijarPorDefecto(v)
       }
     } catch (e) {
       if (mia !== lectura) return
@@ -206,16 +216,19 @@ export function crearEstadoTicket(
       if (items.length === 0) return
       const idx = items.findIndex((i) => i.id === estado.itemSeleccionadoId)
       if (idx === -1) {
-        estado.itemSeleccionadoId = seleccionPorDefecto(estado.venta)
+        fijarPorDefecto(estado.venta)
+        estado.seleccionManual = true
         return
       }
       const siguiente = Math.max(0, Math.min(items.length - 1, idx + delta))
       estado.itemSeleccionadoId = items[siguiente].id
+      estado.seleccionManual = true
     },
 
     seleccionarItem(itemId) {
       if (!estado.venta?.items.some((i) => i.id === itemId)) return
       estado.itemSeleccionadoId = itemId
+      estado.seleccionManual = true
     },
 
     async escanear(entrada, origen, importeCentavos = null) {
@@ -259,7 +272,7 @@ export function crearEstadoTicket(
         })
         lectura++
         estado.venta = v
-        estado.itemSeleccionadoId = seleccionPorDefecto(v)
+        fijarPorDefecto(v)
         estado.multiplicador = 1
         estado.codigoInexistente = null
         estado.error = null
@@ -286,6 +299,26 @@ export function crearEstadoTicket(
         }
         estado.error = MENSAJE_GENERICO
         return 'error'
+      } finally {
+        estado.enviando = false
+      }
+    },
+
+    async sumarItem(itemId) {
+      if (estado.enviando || estado.venta === null) return
+      estado.enviando = true
+      estado.error = null
+      try {
+        const v = await cliente.sumarItem(itemId)
+        lectura++
+        estado.venta = v
+        const destino = v.ultimoItemId !== null && v.items.some((i) => i.id === v.ultimoItemId) ? v.ultimoItemId : itemId
+        estado.itemSeleccionadoId = destino
+        estado.seleccionManual = true
+        audio.ok()
+      } catch (e) {
+        audio.error()
+        estado.error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
       } finally {
         estado.enviando = false
       }
@@ -330,7 +363,7 @@ export function crearEstadoTicket(
         })
         lectura++
         estado.venta = res.venta
-        estado.itemSeleccionadoId = seleccionPorDefecto(res.venta)
+        fijarPorDefecto(res.venta)
         estado.codigoInexistente = null
         estado.multiplicador = 1
         estado.error = null
@@ -417,7 +450,7 @@ export function crearEstadoTicket(
         const v = await cliente.agregarPesable(p)
         lectura++
         estado.venta = v
-        estado.itemSeleccionadoId = seleccionPorDefecto(v)
+        fijarPorDefecto(v)
         estado.multiplicador = 1
         estado.error = null
         return true
@@ -441,7 +474,7 @@ export function crearEstadoTicket(
         const v = await cliente.agregarProducto({ productoId, multiplicador: mult })
         lectura++
         estado.venta = v
-        estado.itemSeleccionadoId = seleccionPorDefecto(v)
+        fijarPorDefecto(v)
         estado.multiplicador = 1
         estado.error = null
         return true
@@ -473,7 +506,7 @@ export function crearEstadoTicket(
         if (v === null || v.items.length === 0) {
           estado.itemSeleccionadoId = null
         } else if (estado.itemSeleccionadoId === null || !v.items.some((i) => i.id === estado.itemSeleccionadoId)) {
-          estado.itemSeleccionadoId = seleccionPorDefecto(v)
+          fijarPorDefecto(v)
         }
         estado.codigoInexistente = null
         estado.error = null
@@ -576,7 +609,7 @@ export function crearEstadoTicket(
         const v = await cliente.agregarAjuste(p)
         lectura++
         estado.venta = v
-        estado.itemSeleccionadoId = seleccionPorDefecto(v)
+        fijarPorDefecto(v)
         estado.codigoInexistente = null
         estado.error = null
         return true
@@ -598,7 +631,7 @@ export function crearEstadoTicket(
         const v = await cliente.agregarSenaEnvase(p)
         lectura++
         estado.venta = v
-        estado.itemSeleccionadoId = seleccionPorDefecto(v)
+        fijarPorDefecto(v)
         estado.codigoInexistente = null
         estado.error = null
         return true

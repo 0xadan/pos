@@ -149,9 +149,7 @@
               <div class="flex items-start justify-between gap-[0.4em]">
                 <span class="min-w-0 font-bold leading-[1.15] text-tinta">{prod.nombre}</span>
                 {#if prod.tipo === 'PESABLE' && prod.plu !== null}
-                  <span class="shrink-0 text-[0.8em] tabular-nums text-tinta-2">
-                    PLU {prod.plu}
-                  </span>
+                  <span class="shrink-0 text-[0.8em] tabular-nums text-tinta-2">{prod.plu}</span>
                 {:else if prod.tipo === 'PRECIO_LIBRE' && prod.codigoGenerico !== null}
                   <span class="shrink-0 text-[0.8em] tabular-nums text-tinta-2">
                     {prod.codigoGenerico}
@@ -162,12 +160,9 @@
               <div class="mt-[0.4em]">
                 {#if prod.tipo === 'PESABLE'}
                   {#if prod.precioKgCentavos !== null && prod.precioKgCentavos > 0}
-                    <p class="text-[0.8em] font-bold text-tinta">{formatearPantalla(prod.precioKgCentavos)}/kg</p>
-                    {#if esFiambreria}
-                      <p class="text-[0.8em] text-tinta-2">
-                        {formatearPantalla(precioCada100g(prod.precioKgCentavos))} / 100 g
-                      </p>
-                    {/if}
+                    <p class="text-[0.8em] tabular-nums text-tinta-2">
+                      {formatearPantalla(prod.precioKgCentavos)}/kg{esFiambreria ? ` · ${formatearPantalla(precioCada100g(prod.precioKgCentavos))}/100 g` : ''}
+                    </p>
                   {:else}
                     <p class="text-xs font-medium text-amber-700">Sin precio/kg</p>
                   {/if}

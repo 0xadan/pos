@@ -736,7 +736,7 @@
     {@const venta = ticket.estado.venta}
     {@const items = venta?.items ?? []}
 
-    <div class="mt-[0.5em] grid min-h-0 flex-1 grid-cols-1 gap-[0.75em] md:grid-cols-[minmax(0,1fr)_24rem] min-[1600px]:grid-cols-[minmax(0,1fr)_32rem]">
+    <div class="mt-[0.5em] grid min-h-0 flex-1 grid-cols-1 gap-[0.75em] md:grid-cols-[minmax(0,1fr)_24.5em] min-[1600px]:grid-cols-[minmax(0,1fr)_30em]">
       <div class="flex min-h-0 min-w-0 flex-col">
         <!-- La búsqueda flota bajo este contenedor: `relative`. -->
         <div class="relative shrink-0">
@@ -805,7 +805,7 @@
           <CajaTicket
             {items}
             {venta}
-            seleccionadoId={ticket.estado.itemSeleccionadoId}
+            seleccionadoId={ticket.estado.seleccionManual ? ticket.estado.itemSeleccionadoId : null}
             enviando={ticket.estado.enviando}
             {teclaCliente}
             {teclaCobrar}
@@ -816,6 +816,10 @@
               enfocarCampo()
             }}
             onQuitarItem={(id) => void quitarFila(id)}
+            onSumarItem={(id) => {
+              if (modales.abierto || ops.operandoEspera) return
+              void ticket.sumarItem(id).then(() => enfocarCampo())
+            }}
             onCobrar={() => void cobro.abrirModalCobro()}
             ultimaVenta={modales.ultimaVentaAviso}
             onCerrarUltimaVenta={() => (modales.ultimaVentaAviso = null)}

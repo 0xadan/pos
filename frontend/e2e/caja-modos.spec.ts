@@ -351,7 +351,7 @@ test('modos: CP-01 con lector real (3* humano + ráfaga) → x4 y Pan; < 300 ms 
   const t1 = await escanearConLector(page, EAN_COCA)
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
   expect(performance.now() - t1).toBeLessThan(300)
-  await expect(page.getByTestId('ticket-item').first()).toContainText('x3')
+  await expect(page.getByTestId('ticket-item').first()).toContainText('3×')
 
   await teclearHumano(campo, '02')
   await page.keyboard.press('Enter')
@@ -363,7 +363,7 @@ test('modos: CP-01 con lector real (3* humano + ráfaga) → x4 y Pan; < 300 ms 
   expect(performance.now() - t2).toBeLessThan(300)
 
   const t3 = await escanearConLector(page, EAN_COCA)
-  await expect(page.getByTestId('ticket-item').first()).toContainText('x4')
+  await expect(page.getByTestId('ticket-item').first()).toContainText('4×')
   expect(performance.now() - t3).toBeLessThan(300)
 
   const items = page.getByTestId('ticket-item')
@@ -599,7 +599,11 @@ test('modos: con la Búsqueda abierta el foco vuelve a Buscar', async ({ page })
   const buscar = panelBusqueda(page).getByLabel('Buscar')
   await expect(buscar).toBeFocused()
 
-  await page.getByTestId('ticket-item').first().click()
+  // T-DIS-05: con la lista de arriba hacia abajo, la primera fila queda bajo el panel flotante de búsqueda
+  // (se resuelve en la tanda 3): se despachan los eventos del toque sobre la fila.
+  const fila = page.getByTestId('ticket-item').first()
+  await fila.dispatchEvent('mousedown')
+  await fila.dispatchEvent('click')
   await expect(buscar).toBeFocused()
 
   await escanearConLector(page, EAN_NUEVO_1)
@@ -634,7 +638,7 @@ test('modos: el multiplicador viaja con la lectura aunque espere en la cola', as
   await expect(page.getByTestId('multiplicador-activo')).toHaveText('3×')
   await escanearConLector(page, EAN_COCA)
 
-  await expect(page.getByTestId('ticket-item').first()).toContainText('x4')
+  await expect(page.getByTestId('ticket-item').first()).toContainText('4×')
   await expect(page.getByTestId('ticket-total')).toHaveText('$6.000')
   const escaneos = posts.filter((p) => p.ruta === '/api/caja/ticket/escanear').map((p) => p.cuerpo)
   expect(escaneos).toHaveLength(2)

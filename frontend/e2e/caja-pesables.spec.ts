@@ -216,9 +216,9 @@ test('pesables: HU-02 completo (gramos, importe, CP-40 con reload, borde 0 g, RF
   const tabFiam = panel.getByRole('tab', { name: /Fiambrería/ })
   await expect(tabFiam).toHaveAttribute('aria-selected', 'true')
   const btnJamon = panel.getByRole('tabpanel').getByRole('button', { name: /Jamón cocido/ })
-  await expect(btnJamon).toContainText('PLU 101')
+  await expect(btnJamon).toContainText('101')
   await expect(btnJamon).toContainText('$12.000/kg')
-  await expect(btnJamon).toContainText('$1.200 / 100 g')
+  await expect(btnJamon).toContainText('$1.200/100 g')
 
   // 1) HU-02 "Fiambre desde el panel lateral por gramos": toque → foco en Gramos → 250 → $3.000 → Enter (< 300 ms).
   await btnJamon.click()
@@ -373,7 +373,8 @@ test('pesables: HU-18 contador 4 unidades, Supr completo en 1,500 kg, 02 — Pan
   await page.keyboard.press('Escape')
 
   // Supr borra 1,500 kg completo de una sola vez (RN-21).
-  await expect(page.getByTestId('ticket-item').nth(1)).toHaveAttribute('data-seleccionado', 'true')
+  // T-DIS-05: sin selección a la vista, Supr actúa sobre el último agregado.
+  await expect(page.getByTestId('ticket-item').nth(1)).toHaveAttribute('data-ultimo', 'true')
   await page.keyboard.press('Delete')
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
   await expect(page.getByTestId('contador-unidades')).toHaveText('3')
@@ -397,7 +398,7 @@ test('pesables: HU-18 contador 4 unidades, Supr completo en 1,500 kg, 02 — Pan
 
   await expect(page.getByTestId('ticket-item')).toHaveCount(2)
   await expect(page.getByTestId('ticket-item').nth(1)).toContainText('Pan')
-  await expect(page.getByTestId('ticket-item').nth(1)).toContainText('x2')
+  await expect(page.getByTestId('ticket-item').nth(1)).toContainText('2×')
   await expect(page.getByTestId('ticket-item').nth(1)).toContainText('$3.000')
   await expect(page.getByTestId('ticket-total')).toHaveText('$7.500')
   await expect(campoCodigo).toBeFocused()
@@ -500,7 +501,7 @@ test('pesables: Más usados (Alt+1) con NORMAL sin código y baja deshabilitada,
     await btnHielo.click()
     await expect(page.getByTestId('ticket-item')).toHaveCount(1)
     await expect(page.getByTestId('ticket-item').first()).toContainText('Hielo 2 kg')
-    await expect(page.getByTestId('ticket-item').first()).toContainText('x2')
+    await expect(page.getByTestId('ticket-item').first()).toContainText('2×')
     await expect(page.getByTestId('ticket-total')).toHaveText('$2.000')
     await expect(campoCodigo).toBeFocused()
 
@@ -511,11 +512,11 @@ test('pesables: Más usados (Alt+1) con NORMAL sin código y baja deshabilitada,
 
     await tabs.nth(5).click()
     await expect(tabs.nth(5)).toHaveAttribute('aria-selected', 'true')
-    await expect(panel.getByRole('tabpanel').getByRole('button', { name: /Aceitunas/ })).toContainText('PLU 310')
+    await expect(panel.getByRole('tabpanel').getByRole('button', { name: /Aceitunas/ })).toContainText('310')
 
     await tabs.nth(6).click()
     await expect(tabs.nth(6)).toHaveAttribute('aria-selected', 'true')
-    await expect(panel.getByRole('tabpanel').getByRole('button', { name: /Pollo arrollado/ })).toContainText('PLU 350')
+    await expect(panel.getByRole('tabpanel').getByRole('button', { name: /Pollo arrollado/ })).toContainText('350')
 
     // En modo Búsqueda, Alt+2 no cambia la pestaña activa.
     await page.keyboard.press('m')
@@ -560,7 +561,7 @@ test('pesables: regresión precio/kg = 0 sin modal ni errores, importe > 1.000 k
     await page.keyboard.press('Alt+2')
 
     const btnSinPrecio = panel.getByRole('tabpanel').getByRole('button', { name: /Queso sin precio/ })
-    await expect(btnSinPrecio).toContainText('PLU 108')
+    await expect(btnSinPrecio).toContainText('108')
     await expect(btnSinPrecio).toContainText('Sin precio/kg')
     await expect(btnSinPrecio).not.toContainText('$0/kg')
     await expect(btnSinPrecio).not.toContainText('$0 / 100 g')
@@ -717,10 +718,11 @@ for (const ancho of [1366, 1600]) {
     await expect(filas).toHaveCount(2)
     for (let i = 0; i < 2; i++) {
       const fila = filas.nth(i)
+      await fila.click() // T-DIS-05: ✕ y + solo en la fila seleccionada
       const cant = await fila.getByTestId('item-cantidad').boundingBox()
       const nombre = await fila.getByTestId('item-nombre').boundingBox()
       const quitar = await fila.getByTestId('quitar-item').boundingBox()
-      const importe = await fila.locator('span.text-right').boundingBox()
+      const importe = await fila.locator('span.text-right').nth(1).boundingBox()
       if (!cant || !nombre || !quitar || !importe) throw new Error('faltan cajas')
       expect(cant.x + cant.width).toBeLessThanOrEqual(nombre.x + 0.5)
       expect(nombre.x + nombre.width).toBeLessThanOrEqual(importe.x + 0.5)
@@ -729,10 +731,11 @@ for (const ancho of [1366, 1600]) {
         const desborda = await fila.getByTestId(id).evaluate((e) => e.scrollWidth > e.clientWidth)
         expect(desborda).toBe(false)
       }
-      const desbordaImporte = await fila.locator('span.text-right').evaluate((e) => e.scrollWidth > e.clientWidth)
+      const desbordaImporte = await fila.locator('span.text-right').nth(1).evaluate((e) => e.scrollWidth > e.clientWidth)
       expect(desbordaImporte).toBe(false)
     }
     // El botón de quitar y los demás controles de la fila miden al menos 44 px.
+    await filas.first().click()
     expect((await filas.first().getByTestId('quitar-item').boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
   })
 }
