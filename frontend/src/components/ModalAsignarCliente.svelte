@@ -1,12 +1,16 @@
 <script lang="ts">
-  // Modal de búsqueda y asignación de cliente al ticket en curso (W; RF-21,
-  // RF-71, RN-15). Modo MODAL (el lector se ignora). ↑/↓ navegan, Enter o
-  // clic asignan, Esc / Alt+V cierran. Plan T-PC1-15.
-  import { onMount } from 'svelte'
+  // «Cliente de la venta» (W; RF-21, RF-71, RN-15; plan T-PC1-15). Desde T-DIS-04 (carril A) es el lienzo
+  // Cliente: marco común de 840×640, buscador con lupa (nombre, DNI/CUIT o teléfono: GET /api/clientes?q=),
+  // filas de 72 px con avatar de iniciales, límite de fiado e insignia «Debe $X» / «✓ Al día», deudores primero
+  // (decisión 9), «+ Nuevo cliente» con un mini formulario (POST /api/clientes) que deja al cliente elegido, y
+  // el pie «Vender sin cliente» / «Asignar a <nombre>». Modo MODAL (el lector se ignora). ↑/↓ eligen, Enter o
+  // clic asignan, Esc / Alt+V cierran (o vuelven del alta a la lista, `volver()`).
+  import { onMount, tick } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearClienteClientesApi, type Cliente } from '../lib/clientesApi'
-  import { formatearPantalla } from '../lib/dinero'
+  import { iniciales, insigniaCliente, ordenarDeudoresPrimero, textoLimiteFiado } from '../lib/iniciales'
   import { api } from '../stores/sesion.svelte'
+  import MarcoModal from './marco/MarcoModal.svelte'
 
   let {
     clienteActualId = null,
@@ -25,7 +29,8 @@
   const clientesApi = crearClienteClientesApi(api)
 
   let campoBuscar: HTMLInputElement | undefined = $state()
-  let lista: HTMLUListElement | undefined = $state()
+  let campoNuevoNombre: HTMLInputElement | undefined = $state()
+  let lista: HTMLDivElement | undefined = $state()
 
   let texto = $state('')
   let clientes = $state<Cliente[]>([])
@@ -35,7 +40,14 @@
   let secuencia = 0
   let promesaVuelo: Promise<void> | null = null
 
+  // Alta de cliente dentro del modal.
+  let creando = $state(false)
+  let nuevoNombre = $state('')
+  let nuevoTelefono = $state('')
+  let guardandoNuevo = $state(false)
+
   const errorVisible = $derived(errorLocal ?? error)
+  const elegido = $derived(seleccion >= 0 && seleccion < clientes.length ? clientes[seleccion] : null)
 
   function mensajeError(e: unknown): string {
     if (e instanceof ErrorApi) {
@@ -44,23 +56,18 @@
     return MENSAJE_GENERICO
   }
 
-  function cargar(q: string): Promise<void> {
+  function cargar(q: string, elegirId: number | null = null): Promise<void> {
     const mia = ++secuencia
     cargando = true
     errorLocal = null
     const p = (async () => {
       try {
-        const res = await clientesApi.listar({ q: q.trim() || undefined })
+        const res = ordenarDeudoresPrimero(await clientesApi.listar({ q: q.trim() || undefined }))
         if (mia !== secuencia) return
         clientes = res
-        if (res.length === 0) {
-          seleccion = -1
-        } else if (q.trim() === '' && clienteActualId !== null) {
-          const idxActual = res.findIndex((c) => c.id === clienteActualId)
-          seleccion = idxActual >= 0 ? idxActual : 0
-        } else {
-          seleccion = 0
-        }
+        const preferido = elegirId ?? (q.trim() === '' ? clienteActualId : null)
+        const idx = preferido === null ? -1 : res.findIndex((c) => c.id === preferido)
+        seleccion = res.length === 0 ? -1 : Math.max(0, idx)
       } catch (e) {
         if (mia !== secuencia) return
         clientes = []
@@ -90,17 +97,19 @@
     void error
     void errorLocal
     void enviando
+    if (creando) return
     if (document.activeElement !== campoBuscar) campoBuscar?.focus()
   })
 
   $effect(() => {
     if (seleccion < 0 || !lista) return
-    const el = lista.children[seleccion] as HTMLElement | undefined
+    const el = lista.querySelectorAll('[data-testid="cliente-opcion"]')[seleccion] as HTMLElement | undefined
     el?.scrollIntoView?.({ block: 'nearest' })
   })
 
   function retenerFoco(ev: Event): void {
-    if (ev.target !== campoBuscar) ev.preventDefault()
+    const t = ev.target
+    if (!(t instanceof HTMLInputElement)) ev.preventDefault()
   }
 
   function alEscribir(ev: Event): void {
@@ -111,6 +120,7 @@
   }
 
   export function moverSeleccion(delta: -1 | 1): void {
+    if (creando) return
     if (clientes.length === 0) {
       seleccion = -1
       return
@@ -122,146 +132,235 @@
     seleccion = Math.max(0, Math.min(clientes.length - 1, seleccion + delta))
   }
 
+  async function abrirAlta(): Promise<void> {
+    if (enviando) return
+    creando = true
+    errorLocal = null
+    // Si lo buscado no parece un teléfono, va como nombre.
+    nuevoNombre = /\d/.test(texto) ? '' : texto.trim()
+    nuevoTelefono = /\d/.test(texto) ? texto.trim() : ''
+    await tick()
+    campoNuevoNombre?.focus()
+  }
+
+  /** Esc / Alt+V con el alta abierta vuelven a la lista (el modal sigue abierto). */
+  export function volver(): boolean {
+    if (!creando || guardandoNuevo) return false
+    creando = false
+    errorLocal = null
+    void tick().then(() => campoBuscar?.focus())
+    return true
+  }
+
+  async function guardarNuevo(): Promise<void> {
+    if (guardandoNuevo) return
+    const nombre = nuevoNombre.trim()
+    if (nombre === '') {
+      errorLocal = 'Escribí el nombre del cliente.'
+      campoNuevoNombre?.focus()
+      return
+    }
+    guardandoNuevo = true
+    errorLocal = null
+    try {
+      const c = await clientesApi.crear({ nombre, telefono: nuevoTelefono.trim() || null, limiteCentavos: 0 })
+      creando = false
+      texto = c.nombre
+      await cargar(c.nombre, c.id)
+      await tick()
+      campoBuscar?.focus()
+    } catch (e) {
+      errorLocal = mensajeError(e)
+    } finally {
+      guardandoNuevo = false
+    }
+  }
+
   export async function confirmar(): Promise<void> {
     if (enviando) return
+    if (creando) {
+      await guardarNuevo()
+      return
+    }
     if (promesaVuelo !== null) await promesaVuelo
-    const elegido = seleccion >= 0 && seleccion < clientes.length ? clientes[seleccion] : null
-    if (elegido === null) {
+    const c = seleccion >= 0 && seleccion < clientes.length ? clientes[seleccion] : null
+    if (c === null) {
       errorLocal = 'Elegí un cliente de la lista.'
       return
     }
     errorLocal = null
-    onAsignar(elegido.id)
+    onAsignar(c.id)
   }
+
+  const CLASE_INSIGNIA = {
+    deuda: 'bg-aviso-fondo text-aviso-texto',
+    superado: 'bg-error-fondo text-error-texto',
+    al_dia: 'bg-exito-fondo text-exito-texto',
+  } as const
 </script>
 
-<div
-  class="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/50 p-4"
-  role="presentation"
-  onmousedown={retenerFoco}
-  onpointerdown={retenerFoco}
+<MarcoModal
+  titulo="Cliente de la venta"
+  {onCerrar}
+  idTitulo="titulo-asignar-cliente"
+  tamano="h-[40em] max-w-[52.5em]"
+  cerrarDeshabilitado={enviando}
+  testid="modal-cliente"
+  alinearPie="libre"
 >
-  <div
-    class="flex max-h-full w-full max-w-2xl flex-col rounded-xl bg-white p-6 shadow-xl outline-none"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="titulo-asignar-cliente"
-  >
-    <div class="flex flex-wrap items-baseline justify-between gap-2">
-      <h2 id="titulo-asignar-cliente" class="text-2xl font-bold">Asignar cliente</h2>
-      <div class="flex items-center gap-4 text-sm">
-        <a class="font-medium text-sky-700 underline" href="#/clientes" tabindex="-1" onclick={onCerrar}>
-          Administrar clientes
-        </a>
-        <span class="text-slate-500">↑ ↓ elegir · Enter asignar · Esc cerrar</span>
-      </div>
-    </div>
-
-    <label class="mt-4 block text-base font-medium text-slate-700" for="campo-buscar-cliente">Buscar cliente</label>
-    <input
-      id="campo-buscar-cliente"
-      bind:this={campoBuscar}
-      value={texto}
-      oninput={alEscribir}
-      class="mt-1 w-full rounded-lg border border-slate-400 px-4 py-3 text-xl"
-      type="text"
-      autocomplete="off"
-      spellcheck="false"
-      placeholder="Nombre, DNI/CUIT o teléfono"
-    />
-
-    {#if errorVisible}
-      <p class="mt-3 rounded-lg bg-red-50 px-4 py-2 font-medium text-red-700" role="alert">{errorVisible}</p>
-    {/if}
-
-    <div class="mt-4 min-h-0 flex-1 overflow-y-auto rounded-lg border border-slate-200">
-      {#if cargando && clientes.length === 0}
-        <p class="px-4 py-6 text-center text-slate-500">Cargando clientes…</p>
-      {:else if clientes.length === 0}
-        <p class="px-4 py-6 text-center text-slate-600">No hay clientes que coincidan.</p>
-      {:else}
-        <ul bind:this={lista} role="listbox" aria-label="Clientes disponibles">
-          {#each clientes as c, i (c.id)}
-            {@const elegida = i === seleccion}
-            <li
-              data-testid="cliente-opcion"
-              role="option"
-              aria-selected={elegida}
-              tabindex="-1"
-              class="flex cursor-pointer items-center justify-between gap-4 border-b border-slate-100 px-4 py-3 last:border-b-0 {elegida
-                ? 'bg-amber-100 font-semibold'
-                : 'hover:bg-slate-50'}"
-              onmousedown={retenerFoco}
-              onclick={() => {
-                seleccion = i
-                if (!enviando) onAsignar(c.id)
-              }}
-              onkeydown={() => {}}
-            >
-              <div class="min-w-0">
-                <p class="truncate text-lg text-slate-900">
-                  {c.nombre}
-                  {#if c.id === clienteActualId}
-                    <span class="ml-2 rounded bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700">Actual</span>
-                  {/if}
-                </p>
-                <p class="text-sm font-normal text-slate-500">
-                  {#if c.docNro}DNI/CUIT {c.docNro}{/if}
-                  {#if c.docNro && c.telefono} · {/if}
-                  {#if c.telefono}{c.telefono}{/if}
-                  {#if !c.docNro && !c.telefono}Sin datos extra{/if}
-                </p>
-              </div>
-              <div class="shrink-0 text-right">
-                <p
-                  class="text-lg font-bold {c.estadoDeuda === 'limite_superado'
-                    ? 'text-red-700'
-                    : c.saldoCentavos > 0
-                      ? 'text-amber-800'
-                      : 'text-slate-700'}"
-                >
-                  {formatearPantalla(c.saldoCentavos)}
-                </p>
-                <p class="text-xs font-normal text-slate-500">
-                  {c.limiteCentavos > 0 ? `Límite ${formatearPantalla(c.limiteCentavos)}` : 'Sin tope'}
-                </p>
-              </div>
-            </li>
-          {/each}
-        </ul>
-      {/if}
-    </div>
-
-    <div class="mt-5 flex flex-wrap items-center justify-between gap-3">
-      <button
-        type="button"
-        class="rounded-lg border border-slate-300 px-4 py-2.5 text-base font-medium text-slate-700 disabled:opacity-50"
-        tabindex="-1"
-        disabled={enviando || clienteActualId === null}
-        onclick={() => onAsignar(null)}
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="flex min-h-0 flex-1 flex-col gap-[0.875em]" onmousedown={retenerFoco}>
+    {#if creando}
+      <form
+        class="flex flex-col gap-[0.875em]"
+        data-testid="cliente-alta"
+        onsubmit={(ev) => {
+          ev.preventDefault()
+          void guardarNuevo()
+        }}
       >
-        Quitar cliente
-      </button>
-      <div class="flex gap-3">
+        <p class="text-[1.125em] font-bold">Nuevo cliente</p>
+        <div class="flex flex-col">
+          <label class="etiqueta-campo" for="cliente-nuevo-nombre">Nombre</label>
+          <input
+            id="cliente-nuevo-nombre"
+            bind:this={campoNuevoNombre}
+            bind:value={nuevoNombre}
+            oninput={() => (errorLocal = null)}
+            class="campo-chico"
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            disabled={guardandoNuevo}
+          />
+        </div>
+        <div class="flex flex-col">
+          <label class="etiqueta-campo" for="cliente-nuevo-telefono">Teléfono (opcional)</label>
+          <input
+            id="cliente-nuevo-telefono"
+            bind:value={nuevoTelefono}
+            oninput={() => (errorLocal = null)}
+            class="campo-chico"
+            type="tel"
+            inputmode="tel"
+            autocomplete="off"
+            spellcheck="false"
+            disabled={guardandoNuevo}
+          />
+        </div>
+        {#if errorVisible}
+          <p class="font-semibold text-error" role="alert">{errorVisible}</p>
+        {/if}
+        <p class="nota-modal">El límite de fiado y los demás datos se cargan después en Clientes.</p>
+        <div class="flex gap-[0.75em]">
+          <button type="button" class="boton-secundario" tabindex="-1" disabled={guardandoNuevo} onclick={() => volver()}>Volver a la lista</button>
+          <button type="submit" class="boton-primario boton-18" tabindex="-1" disabled={guardandoNuevo}>
+            {guardandoNuevo ? 'Guardando…' : 'Guardar cliente'}
+          </button>
+        </div>
+      </form>
+    {:else}
+      <label
+        class="flex h-[calc(4em+5px)] shrink-0 items-center gap-[0.75em] rounded-[0.75em] border-[2.5px] border-borde-fuerte px-[1em] focus-within:border-foco focus-within:shadow-[0_0_0_4px_var(--color-foco-halo)]"
+      >
+        <svg class="h-[1.375em] w-[1.375em] shrink-0 text-tinta-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="7"></circle>
+          <path d="m20 20-3.5-3.5"></path>
+        </svg>
+        <span class="sr-only">Buscar cliente</span>
+        <input
+          id="campo-buscar-cliente"
+          bind:this={campoBuscar}
+          value={texto}
+          oninput={alEscribir}
+          class="sin-aro min-w-0 flex-1 border-0 bg-transparent text-[1.375em] text-tinta outline-0"
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="Buscá por nombre o teléfono"
+        />
+      </label>
+
+      {#if errorVisible}
+        <p class="font-semibold text-error" role="alert">{errorVisible}</p>
+      {/if}
+
+      <div bind:this={lista} class="flex min-h-0 flex-1 flex-col gap-[0.375em] overflow-y-auto">
+        {#if cargando && clientes.length === 0}
+          <p class="py-[1em] text-center text-tinta-2">Cargando clientes…</p>
+        {:else if clientes.length === 0}
+          <p class="py-[1em] text-center text-tinta-2">No hay clientes que coincidan.</p>
+        {:else}
+          <div class="flex flex-col gap-[0.375em]" role="listbox" aria-label="Clientes disponibles">
+            {#each clientes as c, i (c.id)}
+              {@const marcada = i === seleccion}
+              {@const ins = insigniaCliente(c)}
+              <div
+                data-testid="cliente-opcion"
+                role="option"
+                aria-selected={marcada}
+                tabindex="-1"
+                class="flex h-[4.5em] shrink-0 cursor-pointer items-center gap-[0.875em] rounded-[0.75em] px-[1em] {marcada
+                  ? 'border-[2.5px] border-foco bg-seleccion'
+                  : 'border border-borde bg-white hover:bg-fondo'}"
+                onclick={() => {
+                  seleccion = i
+                  if (!enviando) onAsignar(c.id)
+                }}
+                onkeydown={() => {}}
+              >
+                <span
+                  class="flex h-[2.75em] w-[2.75em] shrink-0 items-center justify-center rounded-full font-extrabold {marcada
+                    ? 'bg-foco text-white'
+                    : 'bg-superficie-2 text-tinta-suave'}"
+                  aria-hidden="true">{iniciales(c.nombre)}</span
+                >
+                <span class="flex min-w-0 flex-1 flex-col items-start gap-[0.125em]">
+                  <span class="flex max-w-full items-center gap-[0.5em]">
+                    <span class="truncate text-[1.125em] font-bold leading-[normal]">{c.nombre}</span>
+                    {#if c.id === clienteActualId}
+                      <span class="shrink-0 rounded-[0.5em] bg-superficie-2 px-[0.5em] py-[0.125em] text-[0.8125em] font-semibold text-tinta-suave">Actual</span>
+                    {/if}
+                  </span>
+                  <span class="text-[0.875em] leading-[normal] tabular-nums text-tinta-2">{textoLimiteFiado(c.limiteCentavos)}</span>
+                </span>
+                <span class="shrink-0 rounded-[0.5333em] px-[0.8em] py-[0.4em] text-[0.9375em] font-bold tabular-nums {CLASE_INSIGNIA[ins.tono]}"
+                  >{ins.texto}</span
+                >
+              </div>
+            {/each}
+          </div>
+        {/if}
         <button
           type="button"
-          class="rounded-lg px-4 py-2.5 text-lg disabled:opacity-60"
           tabindex="-1"
           disabled={enviando}
-          onclick={onCerrar}
+          class="h-[3.5em] shrink-0 rounded-[0.75em] border border-dashed border-borde-fuerte bg-white font-semibold text-tinta-suave hover:bg-fondo disabled:opacity-60"
+          onclick={() => void abrirAlta()}>+ Nuevo cliente</button
         >
-          Cancelar (Esc)
-        </button>
-        <button
-          type="button"
-          class="rounded-lg bg-slate-900 px-4 py-2.5 text-lg font-semibold text-white disabled:opacity-60"
-          tabindex="-1"
-          disabled={enviando || seleccion < 0}
-          onclick={() => void confirmar()}
-        >
-          {enviando ? 'Asignando…' : 'Asignar (Enter)'}
-        </button>
       </div>
-    </div>
+    {/if}
   </div>
-</div>
+
+  {#snippet pie()}
+    <button
+      type="button"
+      tabindex="-1"
+      disabled={enviando || creando}
+      class="h-[3.5em] rounded-[0.625em] px-[1.125em] font-semibold text-tinta underline underline-offset-4 hover:bg-fondo disabled:opacity-60"
+      onmousedown={(ev) => ev.preventDefault()}
+      onclick={() => (clienteActualId === null ? onCerrar() : onAsignar(null))}>Vender sin cliente</button
+    >
+    <div class="flex-1"></div>
+    <button
+      type="button"
+      class="boton-primario boton-18"
+      tabindex="-1"
+      disabled={enviando || creando || elegido === null}
+      onmousedown={(ev) => ev.preventDefault()}
+      onclick={() => void confirmar()}
+    >
+      {enviando ? 'Asignando…' : elegido ? `Asignar a ${elegido.nombre}` : 'Asignar'}
+    </button>
+  {/snippet}
+</MarcoModal>

@@ -364,7 +364,7 @@ test('búsqueda: M "facturas" (genérico 03) muestra "Precio libre" y abre el im
   await expect(filas(page).first()).toContainText('Precio libre')
   await page.keyboard.press('Enter')
   const modal = page.getByRole('dialog')
-  await expect(modal).toContainText('03 — Facturas')
+  await expect(modal.getByRole('heading')).toHaveText('Facturas · importe libre') // T-DIS-04
   await expect(panelBusqueda(page)).toHaveCount(0)
   const importe = modal.getByLabel('Importe')
   await expect(importe).toBeFocused()

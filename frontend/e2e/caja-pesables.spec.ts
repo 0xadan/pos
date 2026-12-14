@@ -12,9 +12,10 @@
 //     (disabled si activo=false); pesables muestran nombre, "PLU N", "$X/kg" y
 //     "$Y / 100 g" en Fiambrería; genéricos código y nombre; NORMAL precio.
 //   - ModalPesable: role="dialog", labels "Gramos" (foco inicial, enteros 1..1.000.000)
-//     e "Importe" (Tab alterna entre ambos), vista previa data-testid="vista-previa-pesable",
-//     botones "Confirmar (Enter)" y "Cancelar (Esc)". Error borde 0 g con role="alert".
-//   - ModalGenericoImporte: role="dialog" con título que incluye "02 — Pan".
+//     e "Importe" en pestañas «Por peso» / «Por importe» (Tab cambia de pestaña; T-DIS-04), recuadro
+//     data-testid="vista-previa-pesable" («$3.000» por peso, «250 g» por importe), botón «Agregar» y ✕
+//     «Volver a la caja». Error borde 0 g con role="alert".
+//   - ModalGenericoImporte: role="dialog" «Pan · importe libre» (T-DIS-04).
 //   - Ticket: filas PESABLE muestran "0,250 kg", "0,083 kg", "1,500 kg" sin "x"
 //     delante y "$12.000/kg"; la fila del último (data-ultimo) muestra "0,250 kg" y "$12.000/kg".
 //   - Limpieza al finalizar: da de baja PLU 101 y productos/categorías extra de
@@ -228,9 +229,8 @@ test('pesables: HU-02 completo (gramos, importe, CP-40 con reload, borde 0 g, RF
   const campoImporte = modal.getByLabel('Importe')
   await expect(campoGramos).toBeFocused()
   await teclearHumano(campoGramos, '250')
-  await expect(modal.getByTestId('vista-previa-pesable')).toContainText('0,250 kg')
-  await expect(modal.getByTestId('vista-previa-pesable')).toContainText('$3.000')
-  await expect(campoImporte).toHaveValue('3000')
+  // T-DIS-04: pestañas «Por peso» / «Por importe»; el recuadro muestra lo que sale.
+  await expect(modal.getByTestId('vista-previa-pesable')).toHaveText('$3.000')
 
   const t1 = performance.now()
   await page.keyboard.press('Enter')
@@ -259,8 +259,8 @@ test('pesables: HU-02 completo (gramos, importe, CP-40 con reload, borde 0 g, RF
   await page.keyboard.press('Tab')
   await expect(campoImporte).toBeFocused()
   await teclearHumano(campoImporte, '3000')
-  await expect(campoGramos).toHaveValue('250')
-  await expect(modal.getByTestId('vista-previa-pesable')).toContainText('$3.000')
+  await expect(campoImporte).toHaveValue('$3.000')
+  await expect(modal.getByTestId('vista-previa-pesable')).toHaveText('250 g')
 
   await page.keyboard.press('Enter')
   await expect(modal).toHaveCount(0)
@@ -285,9 +285,7 @@ test('pesables: HU-02 completo (gramos, importe, CP-40 con reload, borde 0 g, RF
   // CP-40: $1.000 → 83 g, línea por $1.000 exacto (no $996).
   await campoImporte.fill('')
   await teclearHumano(campoImporte, '1000')
-  await expect(campoGramos).toHaveValue('83')
-  await expect(modal.getByTestId('vista-previa-pesable')).toContainText('0,083 kg')
-  await expect(modal.getByTestId('vista-previa-pesable')).toContainText('$1.000')
+  await expect(modal.getByTestId('vista-previa-pesable')).toHaveText('83 g')
 
   await page.keyboard.press('Enter')
   await expect(modal).toHaveCount(0)
@@ -390,8 +388,7 @@ test('pesables: HU-18 contador 4 unidades, Supr completo en 1,500 kg, 02 — Pan
 
   const modalGen = page.getByRole('dialog')
   await expect(modalGen).toBeVisible()
-  await expect(modalGen).toContainText('02 — Pan')
-  await expect(modalGen).toContainText('×2')
+  await expect(modalGen.getByRole('heading')).toHaveText('Pan · importe libre · ×2')
   await teclearHumano(modalGen.getByLabel('Importe'), '1500')
   await page.keyboard.press('Enter')
   await expect(modalGen).toHaveCount(0)
@@ -658,12 +655,12 @@ test('pesables: RN-15 lector en ModalPesable, ayuda H con Alt+1..Alt+5 habilitad
   await expect(modal).toBeVisible()
   await expect(page.getByTestId('ticket-item')).toHaveCount(0)
 
-  // Tras editar Importe (CP-40: 1000 → 83 g) y pasar foco a Gramos, una ráfaga
+  // Tras editar Importe (CP-40: 1000 → 83 g) y pasar a la pestaña Por peso, una ráfaga
   // restaurada conserva ambos campos y ultimoEditado = 'importe' (exacto $1.000).
   await page.keyboard.press('Tab')
   await expect(campoImporte).toBeFocused()
   await teclearHumano(campoImporte, '1000')
-  await expect(campoGramos).toHaveValue('83')
+  await expect(modal.getByTestId('vista-previa-pesable')).toHaveText('83 g')
   await page.keyboard.press('Tab')
   await expect(campoGramos).toBeFocused()
 
@@ -672,8 +669,7 @@ test('pesables: RN-15 lector en ModalPesable, ayuda H con Alt+1..Alt+5 habilitad
   await expect(page.getByTestId('aviso-lector')).toHaveText('Cerrá esta ventana antes de escanear.')
   await expect.poll(() => tonosError(page)).toBeGreaterThan(antesCP40)
   await expect(campoGramos).toHaveValue('83')
-  await expect(campoImporte).toHaveValue('1000')
-  await expect(modal.getByTestId('vista-previa-pesable')).toContainText('0,083 kg · $1.000')
+  await expect(modal.getByTestId('vista-previa-pesable')).toHaveText('$1.000')
 
   await page.keyboard.press('Enter')
   await expect(modal).toHaveCount(0)

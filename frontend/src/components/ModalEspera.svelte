@@ -1,13 +1,14 @@
 <script lang="ts">
-  // Modal de tickets en espera (Q; RF-02, RF-27, RF-68, RN-15, CP-30, RNF-15).
-  // Muestra los tickets pausados ordenados del más reciente al más antiguo,
-  // con vista previa de ítems de la fila resaltada. ↑/↓ navegan, Enter o clic
-  // retoma, Esc / Alt+V cierran. Toma el foco al abrir y lo devuelve al cerrar.
-  // Plan T-PC1-14.
+  // Tickets en espera (Q; RF-02, RF-27, RF-68, RN-15, CP-30, RNF-15; plan T-PC1-14). Desde T-DIS-04 (carril A)
+  // es el lienzo Espera: marco común de 780×520, una columna de filas de 80 px (hora, «N artículos · …», total
+  // y «Retomar» en cada fila), la nota «Al retomar uno, el ticket que tenés abierto pasa a espera.» y el pie
+  // «Guardar el actual en espera» (lo mismo que F3, y vuelve a la caja). ↑/↓ mueven la fila marcada (borde azul), Enter la retoma,
+  // Esc / Alt+V cierran (teclado/caja.ts). Toma el foco al abrir y lo devuelve al cerrar.
   import { onMount } from 'svelte'
-  import { formatearCantidadEntera, formatearKg, formatearPantalla } from '../lib/dinero'
-  import { formatearHoraEspera, resumenItemsEspera } from '../lib/espera'
+  import { formatearPantalla } from '../lib/dinero'
+  import { detalleEspera, formatearHoraEspera } from '../lib/espera'
   import type { VentaTicket } from '../lib/ticket'
+  import MarcoModal from './marco/MarcoModal.svelte'
 
   let {
     tickets,
@@ -15,9 +16,10 @@
     cargando,
     enviando,
     error,
+    hayTicketActual = false,
+    onGuardarActual,
     onSeleccionar,
     onRetomar,
-    onConfirmar,
     onCerrar,
   }: {
     tickets: VentaTicket[]
@@ -25,24 +27,23 @@
     cargando: boolean
     enviando: boolean
     error: string | null
-    /** El ticket en curso tiene ítems: habilita «Guardar el actual en espera» (T-DIS-04 tanda 0; carril A). */
+    /** El ticket en curso tiene ítems: habilita «Guardar el actual en espera». */
     hayTicketActual?: boolean
     /** Pone el ticket en curso en espera (lo mismo que F3). */
     onGuardarActual?: () => void
     onSeleccionar: (indice: number) => void
     onRetomar: (id: number) => void
+    /** Enter: retoma la fila marcada. */
     onConfirmar: () => void
     onCerrar: () => void
   } = $props()
 
-  let contenedor: HTMLDivElement | undefined = $state()
-  let lista: HTMLUListElement | undefined = $state()
-
-  const seleccionado = $derived(seleccion >= 0 && seleccion < tickets.length ? tickets[seleccion] : null)
+  let dialogo: HTMLDivElement | undefined = $state()
+  let lista: HTMLDivElement | undefined = $state()
 
   onMount(() => {
     const previo = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    contenedor?.focus()
+    dialogo?.focus()
     return () => {
       if (previo?.isConnected && document.activeElement === document.body) previo.focus()
     }
@@ -59,141 +60,78 @@
   }
 </script>
 
-<div class="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/50 p-4" role="presentation">
-  <div
-    class="flex max-h-full w-full max-w-4xl flex-col rounded-xl bg-white p-6 shadow-xl outline-none"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="titulo-espera"
-    tabindex="-1"
-    bind:this={contenedor}
-  >
-    <div class="flex items-baseline justify-between gap-2">
-      <h2 id="titulo-espera" class="text-2xl font-bold">Tickets en espera</h2>
-      <span class="text-sm text-slate-500">↑ ↓ elegir · Enter retomar · Esc cerrar</span>
-    </div>
-
+<MarcoModal
+  titulo="Tickets en espera"
+  {onCerrar}
+  idTitulo="titulo-espera"
+  tamano="h-[32.5em] max-w-[48.75em]"
+  bind:dialogo
+  testid="modal-espera"
+>
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="flex min-h-0 flex-1 flex-col gap-[0.5em]" onmousedown={retenerFoco}>
     {#if error}
-      <p class="mt-3 rounded-lg bg-red-50 px-4 py-2 font-medium text-red-700" role="alert">{error}</p>
+      <p class="font-semibold text-error" role="alert">{error}</p>
     {/if}
-
     {#if cargando && tickets.length === 0}
-      <p class="mt-4 text-lg text-slate-500">Cargando…</p>
+      <p class="py-[1em] text-center text-tinta-2">Cargando…</p>
     {:else if tickets.length === 0}
-      <p class="mt-4 text-lg text-slate-600">No hay tickets en espera.</p>
+      <p class="py-[1em] text-center text-tinta-2">No hay tickets en espera.</p>
     {:else}
-      <div class="mt-4 grid min-h-0 flex-1 grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_20rem]">
-        <ul
-          bind:this={lista}
-          class="max-h-96 overflow-y-auto rounded-lg border border-slate-200"
-          role="listbox"
-          aria-label="Tickets pausados"
-        >
-          {#each tickets as t, i (t.id)}
-            {@const elegida = i === seleccion}
-            <li
-              data-testid="espera-fila"
-              role="option"
-              aria-selected={elegida}
+      <div bind:this={lista} class="flex min-h-0 flex-col gap-[0.5em] overflow-y-auto" role="listbox" aria-label="Tickets pausados">
+        {#each tickets as t, i (t.id)}
+          {@const marcada = i === seleccion}
+          <div
+            data-testid="espera-fila"
+            role="option"
+            aria-selected={marcada}
+            tabindex="-1"
+            class="flex h-[5em] shrink-0 cursor-pointer items-center gap-[1em] rounded-[0.75em] pl-[1.25em] pr-[0.75em] {marcada
+              ? 'border-[2.5px] border-foco bg-seleccion'
+              : 'border border-borde bg-suave hover:bg-fondo'}"
+            onclick={() => onSeleccionar(i)}
+            onkeydown={() => {}}
+          >
+            <div class="min-w-0 flex-1">
+              <p class="truncate text-[1.125em] font-bold leading-[normal]">
+                {formatearHoraEspera(t.fechaHora)}{#if t.cliente}<span class="font-semibold text-tinta-2"> · {t.cliente.nombre}</span>{/if}
+              </p>
+              <p class="truncate text-[0.875em] leading-[normal] tabular-nums text-tinta-2">{detalleEspera(t.items)}</p>
+            </div>
+            <span class="shrink-0 text-[1.5em] font-extrabold tabular-nums">{formatearPantalla(t.totalFinalCentavos)}</span>
+            <button
+              type="button"
               tabindex="-1"
-              class="cursor-pointer border-b border-slate-100 px-4 py-3 last:border-b-0 {elegida
-                ? 'bg-amber-100 font-semibold'
-                : 'hover:bg-slate-50'}"
-              onmousedown={retenerFoco}
-              onclick={() => {
+              disabled={enviando}
+              class="h-[3.5em] shrink-0 rounded-[0.625em] bg-tinta px-[1.25em] font-bold text-white hover:bg-black disabled:opacity-60"
+              onclick={(ev) => {
+                ev.stopPropagation()
                 onSeleccionar(i)
-                if (!enviando) onRetomar(t.id)
-              }}
-              onkeydown={() => {}}
+                onRetomar(t.id)
+              }}>Retomar</button
             >
-              <div class="flex items-baseline justify-between gap-3">
-                <div class="flex items-baseline gap-2">
-                  <span class="font-mono text-base font-bold text-slate-900">#{t.numeroTicket}</span>
-                  <span class="text-sm font-normal text-slate-500">{formatearHoraEspera(t.fechaHora)}</span>
-                  {#if t.cliente}
-                    <span class="rounded bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-800">{t.cliente.nombre}</span>
-                  {/if}
-                </div>
-                <div class="flex items-baseline gap-3">
-                  <span class="text-sm font-normal text-slate-600">
-                    {t.unidades} {t.unidades === 1 ? 'unidad' : 'unidades'}
-                  </span>
-                  <span class="text-lg font-extrabold text-slate-900">{formatearPantalla(t.totalFinalCentavos)}</span>
-                </div>
-              </div>
-              {#if t.items.length > 0}
-                <p class="mt-1 truncate text-sm font-normal text-slate-600">{resumenItemsEspera(t.items)}</p>
-              {/if}
-            </li>
-          {/each}
-        </ul>
-
-        <div
-          class="flex max-h-96 flex-col overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 p-4"
-          data-testid="espera-vista-previa"
-        >
-          {#if seleccionado}
-            <div class="flex items-baseline justify-between gap-2 border-b border-slate-200 pb-2">
-              <div>
-                <p class="text-base font-bold text-slate-900">Ticket #{seleccionado.numeroTicket}</p>
-                {#if seleccionado.cliente}
-                  <p class="text-xs font-medium text-slate-600">Cliente: {seleccionado.cliente.nombre}</p>
-                {/if}
-              </div>
-              <p class="text-sm text-slate-500">{formatearHoraEspera(seleccionado.fechaHora)}</p>
-            </div>
-            <ul class="mt-2 flex-1 divide-y divide-slate-200 text-sm">
-              {#each seleccionado.items as it (it.id)}
-                <li class="flex items-baseline justify-between gap-2 py-1.5">
-                  <div class="min-w-0">
-                    <p class="truncate font-medium text-slate-800">{it.descripcion}</p>
-                    <p class="text-xs text-slate-500">
-                      {#if it.tipo === 'PESABLE'}
-                        {formatearKg(it.cantidadMilesimas)}
-                      {:else}
-                        x{formatearCantidadEntera(it.cantidadMilesimas)}
-                      {/if}
-                      {#if it.unidadesPorPack > 1}
-                        · pack ×{it.unidadesPorPack}
-                      {/if}
-                    </p>
-                  </div>
-                  <span class="shrink-0 font-semibold text-slate-900">{formatearPantalla(it.importeCentavos)}</span>
-                </li>
-              {/each}
-            </ul>
-            <div class="mt-3 flex items-baseline justify-between border-t border-slate-200 pt-2 text-base font-bold text-slate-900">
-              <span>{seleccionado.unidades} {seleccionado.unidades === 1 ? 'unidad' : 'unidades'}</span>
-              <span>{formatearPantalla(seleccionado.totalFinalCentavos)}</span>
-            </div>
-          {:else}
-            <p class="text-sm text-slate-500">Elegí un ticket para ver sus ítems.</p>
-          {/if}
-        </div>
+          </div>
+        {/each}
       </div>
     {/if}
-
-    <div class="mt-5 flex justify-end gap-3">
-      <button
-        type="button"
-        class="rounded-lg px-4 py-2.5 text-lg"
-        tabindex="-1"
-        disabled={enviando}
-        onclick={onCerrar}
-      >
-        Cerrar (Esc)
-      </button>
-      {#if tickets.length > 0}
-        <button
-          type="button"
-          class="rounded-lg bg-slate-900 px-4 py-2.5 text-lg font-semibold text-white disabled:opacity-60"
-          tabindex="-1"
-          disabled={enviando || seleccionado === null}
-          onclick={onConfirmar}
-        >
-          {enviando ? 'Retomando…' : 'Retomar (Enter)'}
-        </button>
-      {/if}
-    </div>
+    <div class="flex-1"></div>
+    <p class="shrink-0 rounded-[0.75em] bg-fondo px-[1em] py-[0.875em] text-[0.9375em] text-tinta-suave">
+      Al retomar uno, el ticket que tenés abierto pasa a espera.
+    </p>
   </div>
-</div>
+  {#snippet pie()}
+    <button
+      type="button"
+      class="boton-secundario"
+      tabindex="-1"
+      disabled={enviando || !hayTicketActual || onGuardarActual === undefined}
+      onmousedown={(ev) => ev.preventDefault()}
+      onclick={() => {
+        // Vuelve a la caja y guarda el ticket en curso (como F3): queda vacía, lista para la próxima venta.
+        // Primero se cierra: con la pausa en vuelo la caja no deja cerrar.
+        onCerrar()
+        onGuardarActual?.()
+      }}>Guardar el actual en espera</button
+    >
+  {/snippet}
+</MarcoModal>

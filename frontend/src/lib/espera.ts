@@ -1,7 +1,7 @@
 // Cliente HTTP y helpers puros de tickets en espera (RF-02, RF-05, RNF-03,
 // RNF-09, RNF-12, RNF-15). Sin reintentos automáticos en POST. Plan T-PC1-14.
 import { ErrorApi, MENSAJE_GENERICO, type Api } from './api'
-import { formatearCantidadEntera, formatearKg } from './dinero'
+import { formatearKg } from './dinero'
 import { mapearVenta, type ItemTicket, type VentaJSON, type VentaTicket } from './ticket'
 
 export interface ResultadoListarEspera {
@@ -128,26 +128,20 @@ export function formatearHoraEspera(fechaHoraIso: string, ahora: Date = new Date
 }
 
 /**
- * Resumen corto de los ítems de un ticket en espera (sin floats, pesables en
- * "0,250 kg") truncado con "+N más".
+ * Detalle de una fila de Tickets en espera (T-DIS-04, lienzo Espera): «4 artículos · Rexona, Coca-Cola y 2 más»,
+ * «1 artículo · Jamón cocido 0,300 kg». Cuenta filas del ticket (como la cabecera de la caja); hasta 3 se nombran
+ * todas y con más, las 2 primeras y «y N más». Pesables con sus kilos, sin floats.
  */
-export function resumenItemsEspera(items: readonly ItemTicket[], max = 3): string {
-  if (items.length === 0) return ''
-  const limite = Number.isFinite(max) ? Math.max(0, Math.trunc(max)) : 3
-  const visibles = items.slice(0, limite)
-  const partes: string[] = []
-  for (const it of visibles) {
-    if (it.tipo === 'PESABLE') {
-      partes.push(`${it.descripcion} (${formatearKg(it.cantidadMilesimas)})`)
-    } else if (it.cantidadMilesimas !== 1000) {
-      partes.push(`${formatearCantidadEntera(it.cantidadMilesimas)}× ${it.descripcion}`)
-    } else {
-      partes.push(it.descripcion)
-    }
-  }
-  const restantes = items.length - visibles.length
-  if (restantes > 0) {
-    return partes.length > 0 ? `${partes.join(', ')}, +${restantes} más` : `+${restantes} más`
-  }
-  return partes.join(', ')
+export function detalleEspera(items: readonly ItemTicket[]): string {
+  const n = items.length
+  const cuantos = `${n} ${n === 1 ? 'artículo' : 'artículos'}`
+  if (n === 0) return cuantos
+  const nombre = (it: ItemTicket): string =>
+    it.tipo === 'PESABLE' ? `${it.descripcion} ${formatearKg(it.cantidadMilesimas)}` : it.descripcion
+  const nombres = items.map(nombre)
+  let lista: string
+  if (n === 1) lista = nombres[0]
+  else if (n <= 3) lista = `${nombres.slice(0, -1).join(', ')} y ${nombres[n - 1]}`
+  else lista = `${nombres.slice(0, 2).join(', ')} y ${n - 2} más`
+  return `${cuantos} · ${lista}`
 }

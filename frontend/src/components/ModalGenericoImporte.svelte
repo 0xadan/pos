@@ -1,9 +1,16 @@
 <script lang="ts">
-  // Modal de importe (> $0) para códigos genéricos 01–09 (RF-28, CP-01).
-  // Las teclas Enter, Esc y Alt+V las resuelve CajaPC.svelte con teclado/caja.ts;
-  // en modo Modal las letras van al campo (RN-15) y el foco queda retenido.
-  // Plan T-PC1-10.
-  import { formatearPantalla, parsearCentavos } from '../lib/dinero'
+  // Importe (> $0) de un código genérico 01–09 (RF-28, CP-01; plan T-PC1-10). Desde T-DIS-04 (carril A) es el
+  // lienzo Genérico: marco común de 820×500, «Fiambres · importe libre» (con «· ×N» si hay multiplicador N*,
+  // maestro §5), campo grande con el formato adentro («$2.500»), atajos $500 / $1.000 / $2.000 y teclado
+  // numérico en pantalla. Enter, Esc y Alt+V los resuelve la caja (teclado/caja.ts); en modo Modal las letras
+  // no son comandos y el foco queda en el campo (RN-15). Al padre le llega el importe sin la coma final.
+  import { ATAJOS_IMPORTE, entradaDeAtajoImporte } from '../lib/atajosValores'
+  import { conComaDecimal, entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../lib/montoEntrada'
+  import { aplicarTeclaNumerica, type TeclaNumerica } from '../lib/tecladoNumerico'
+  import { esDeRafaga } from '../teclado/lectorDom'
+  import MarcoModal from './marco/MarcoModal.svelte'
+  import CampoGrande from './marco/CampoGrande.svelte'
+  import TecladoNumerico from './marco/TecladoNumerico.svelte'
 
   let {
     codigo,
@@ -28,9 +35,12 @@
   } = $props()
 
   let campo: HTMLInputElement | undefined = $state()
+  /** Entrada canónica en pesos ("2500", "1250,5" y, mientras se escribe, "1250,"). */
+  let entrada = $state(entradaDesdeTexto(texto))
 
-  const centavos = $derived(parsearCentavos(texto))
-  const vistaPrevia = $derived(centavos === null ? '—' : formatearPantalla(centavos))
+  const titulo = $derived(
+    `${nombre ?? `Genérico ${codigo}`} · importe libre${multiplicador > 1 ? ` · ×${multiplicador}` : ''}`,
+  )
 
   $effect(() => {
     void error
@@ -41,56 +51,73 @@
   function retenerFoco(ev: Event): void {
     if (ev.target !== campo) ev.preventDefault()
   }
+
+  function poner(e: string): void {
+    entrada = e
+    texto = sinComaFinal(e)
+    onEditar()
+  }
+
+  function alEditar(ev: Event): void {
+    const el = ev.currentTarget as HTMLInputElement
+    poner(entradaDesdeTexto(el.value))
+    el.value = formatearEntrada(entrada)
+  }
+
+  function alTeclear(ev: KeyboardEvent): void {
+    // El punto del teclado numérico es la coma decimal; los puntos pegados son miles (lib/montoEntrada).
+    if (ev.key === '.' && !ev.ctrlKey && !ev.altKey && !ev.metaKey && !esDeRafaga(ev)) {
+      ev.preventDefault()
+      poner(conComaDecimal(entrada))
+    }
+  }
+
+  function teclaNumerica(t: TeclaNumerica): void {
+    if (!enviando) poner(aplicarTeclaNumerica(entrada, t))
+  }
 </script>
 
-<div
-  class="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/50"
-  role="presentation"
-  onmousedown={retenerFoco}
-  onpointerdown={retenerFoco}
+<MarcoModal
+  {titulo}
+  onCerrar={onCancelar}
+  idTitulo="titulo-generico-importe"
+  tamano="h-[31.25em] max-w-[51.25em]"
+  cerrarDeshabilitado={enviando}
+  testid="modal-generico"
 >
-  <div
-    class="w-full max-w-md rounded-xl bg-white p-8 shadow-xl"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="titulo-generico-importe"
-  >
-    <h2 id="titulo-generico-importe" class="text-2xl font-bold">
-      {#if nombre}
-        {codigo} — {nombre}
-      {:else}
-        Genérico {codigo}
-      {/if}{#if multiplicador > 1}<span class="ml-2 text-lg font-semibold text-slate-600">×{multiplicador}</span>{/if}
-    </h2>
-    <label class="mt-6 flex flex-col gap-1 text-lg font-medium" for="campo-generico-importe">Importe</label>
-    <input
-      id="campo-generico-importe"
-      bind:this={campo}
-      bind:value={texto}
-      oninput={onEditar}
-      class="w-full rounded-lg border border-slate-400 px-4 py-3 text-right text-2xl"
-      type="text"
-      inputmode="decimal"
-      autocomplete="off"
-      spellcheck="false"
-    />
-    <p class="mt-3 text-right text-3xl font-bold" data-testid="vista-previa-generico">{vistaPrevia}</p>
-    {#if error}
-      <p class="mt-3 font-medium text-red-700" role="alert">{error}</p>
-    {/if}
-    <div class="mt-6 flex justify-end gap-3">
-      <button type="button" class="rounded-lg px-4 py-3 text-lg disabled:opacity-60" tabindex="-1" disabled={enviando} onclick={onCancelar}>
-        Cancelar (Esc)
-      </button>
-      <button
-        type="button"
-        class="rounded-lg bg-slate-900 px-4 py-3 text-lg font-semibold text-white disabled:opacity-60"
-        tabindex="-1"
-        disabled={enviando}
-        onclick={onConfirmar}
-      >
-        Confirmar (Enter)
-      </button>
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="flex min-h-0 flex-1 gap-[1em]" onmousedown={retenerFoco}>
+    <div class="flex min-w-0 flex-1 flex-col gap-[0.75em]">
+      <CampoGrande
+        id="campo-generico-importe"
+        etiqueta="Importe"
+        valor={formatearEntrada(entrada)}
+        onInput={alEditar}
+        onKeydown={alTeclear}
+        bind:campo
+      />
+      <div class="grid grid-cols-3 gap-[0.5em]">
+        {#each ATAJOS_IMPORTE as a (a.rotulo)}
+          <button
+            type="button"
+            tabindex="-1"
+            disabled={enviando}
+            data-testid="atajo-valor"
+            class="h-[3.5em] rounded-[0.625em] border border-borde bg-white font-semibold tabular-nums text-tinta hover:bg-fondo disabled:opacity-60"
+            onmousedown={(ev) => ev.preventDefault()}
+            onclick={() => poner(entradaDeAtajoImporte(a))}>{a.rotulo}</button
+          >
+        {/each}
+      </div>
+      {#if error}
+        <p class="font-semibold text-error" role="alert">{error}</p>
+      {/if}
     </div>
+    <TecladoNumerico onTecla={teclaNumerica} deshabilitado={enviando} />
   </div>
-</div>
+  {#snippet pie()}
+    <button type="button" class="boton-primario" tabindex="-1" disabled={enviando} onmousedown={(ev) => ev.preventDefault()} onclick={onConfirmar}
+      >Agregar</button
+    >
+  {/snippet}
+</MarcoModal>

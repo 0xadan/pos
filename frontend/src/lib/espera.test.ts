@@ -27,11 +27,11 @@
 //   // Hora en America/Argentina/Buenos_Aires: "HH:mm" si es el mismo día BA que
 //   // ahora (default new Date()), o "dd/MM HH:mm" si es de otro día.
 //   export function formatearHoraEspera(fechaHoraIso: string, ahora?: Date): string
-//   // Resumen corto de ítems (sin floats, pesables en "0,250 kg") truncado con "+N más".
-//   export function resumenItemsEspera(items: readonly ItemTicket[], max?: number): string
+//   // Detalle de la fila: «4 artículos · Rexona, Coca-Cola y 2 más» (pesables en «0,250 kg»).
+//   export function detalleEspera(items: readonly ItemTicket[]): string
 import { describe, expect, it, vi } from 'vitest'
 import { ErrorApi, crearApi } from './api'
-import { crearClienteEspera, formatearHoraEspera, resumenItemsEspera } from './espera'
+import { crearClienteEspera, formatearHoraEspera, detalleEspera } from './espera'
 import type { ItemTicket } from './ticket'
 
 const VENTA_PAUSADA_JSON = {
@@ -231,8 +231,8 @@ describe('espera helpers: formatearHoraEspera', () => {
   })
 })
 
-// RF-02, RNF-12: resumen corto de ítems sin floats, con pesables en kg y "+N más".
-describe('espera helpers: resumenItemsEspera', () => {
+// RF-02, RNF-12, T-DIS-04 (lienzo Espera): detalle de la fila sin floats, con pesables en kg y «y N más».
+describe('espera helpers: detalleEspera', () => {
   const item = (id: number, parcial: Partial<ItemTicket>): ItemTicket => ({
     id,
     productoId: id,
@@ -245,37 +245,27 @@ describe('espera helpers: resumenItemsEspera', () => {
     ...parcial,
   })
 
-  it('devuelve vacío sin ítems y formatea cantidades/pesables sin floats', () => {
-    expect(resumenItemsEspera([])).toBe('')
-
-    const res = resumenItemsEspera([
-      item(1, { descripcion: 'Coca-Cola 2.25L', cantidadMilesimas: 3000 }),
-      item(2, { tipo: 'PESABLE', descripcion: 'Jamón cocido', cantidadMilesimas: 250 }),
-    ])
-    expect(res).toContain('Coca-Cola 2.25L')
-    expect(res).toContain('3')
-    expect(res).toContain('Jamón cocido')
-    expect(res).toContain('0,250 kg')
-    expect(res).not.toContain('0.25')
-    expect(res).not.toContain('más')
+  it('cuenta artículos y nombra hasta tres', () => {
+    expect(detalleEspera([])).toBe('0 artículos')
+    expect(detalleEspera([item(1, { tipo: 'PESABLE', descripcion: 'Jamón cocido', cantidadMilesimas: 300 })])).toBe(
+      '1 artículo · Jamón cocido 0,300 kg',
+    )
+    expect(detalleEspera([item(1, { descripcion: 'Rexona' }), item(2, { descripcion: 'Coca-Cola', cantidadMilesimas: 3000 })])).toBe(
+      '2 artículos · Rexona y Coca-Cola',
+    )
+    expect(detalleEspera([item(1, { descripcion: 'A' }), item(2, { descripcion: 'B' }), item(3, { descripcion: 'C' })])).toBe(
+      '3 artículos · A, B y C',
+    )
   })
 
-  it('trunca listas largas con "+N más"', () => {
+  it('con más de tres: las dos primeras y «y N más»', () => {
     const items = [
-      item(1, { descripcion: 'Coca-Cola 2.25L' }),
-      item(2, { descripcion: 'Pan' }),
-      item(3, { descripcion: 'Yerba Mate' }),
+      item(1, { descripcion: 'Rexona' }),
+      item(2, { descripcion: 'Coca-Cola' }),
+      item(3, { descripcion: 'Pan' }),
       item(4, { descripcion: 'Jamón cocido', tipo: 'PESABLE', cantidadMilesimas: 250 }),
-      item(5, { descripcion: 'Azúcar' }),
     ]
-
-    const conMax2 = resumenItemsEspera(items, 2)
-    expect(conMax2).toContain('Coca-Cola 2.25L')
-    expect(conMax2).toContain('Pan')
-    expect(conMax2).not.toContain('Yerba Mate')
-    expect(conMax2).toContain('+3 más')
-
-    const porDefecto = resumenItemsEspera(items)
-    expect(porDefecto).toMatch(/\+\d+ más$/)
+    expect(detalleEspera(items)).toBe('4 artículos · Rexona, Coca-Cola y 2 más')
+    expect(detalleEspera(items)).not.toContain('0.25')
   })
 })

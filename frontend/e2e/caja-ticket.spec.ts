@@ -21,12 +21,11 @@
 //   - Total del ticket: data-testid="ticket-total".
 //   - Código inexistente: oferta con texto "Ese código no existe." y botón
 //     "Crear producto ahora".
-//   - ModalGenericoImporte: role="dialog", campo "Importe", vista previa en
-//     data-testid="vista-previa-generico", botones "Confirmar (Enter)" y "Cancelar (Esc)".
-//   - ModalProductoRapido: role="dialog" con título "Crear producto ahora",
-//     campos "Código" (precargado), "Nombre", "Precio de venta", "Categoría"
-//     ("General" preseleccionada), "Marca (opcional)", "Costo (opcional)",
-//     botones "Confirmar (Enter)" y "Cancelar (Esc)".
+//   - ModalGenericoImporte (T-DIS-04): role="dialog" «Pan · importe libre», campo
+//     "Importe" con el formato adentro («$1.500»), botón «Agregar» y ✕ «Volver a la caja».
+//   - ModalProductoRapido (T-DIS-04): role="dialog" «Producto nuevo», campos
+//     «Código leído» (precargado), "Nombre", "Precio", "Categoría" ("General"
+//     preseleccionada), botón «Crear y agregar al ticket» y ✕ «Volver a la caja».
 import { expect, test } from '@playwright/test'
 import {
   EAN_COCA,
@@ -38,7 +37,9 @@ import {
   escanearConLector,
   limpiarTicketSiExiste,
   teclearHumano,
-  esperarConectada, BOTON_CREAR_PRODUCTO, RE_CODIGO_INEXISTENTE} from './ayudas'
+  esperarConectada, BOTON_CREAR_PRODUCTO, RE_CODIGO_INEXISTENTE,
+  LABEL_PRECIO, TITULO_PRODUCTO_NUEVO,
+} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -71,7 +72,7 @@ test('ticket: CP-01 multiplicador 3*, genérico 02 y agrupación no consecutiva 
   const campoImp = modalGen.getByLabel('Importe')
   await expect(campoImp).toBeFocused()
   await teclearHumano(campoImp, '1500')
-  await expect(modalGen.getByTestId('vista-previa-generico')).toHaveText('$1.500')
+  await expect(campoImp).toHaveValue('$1.500') // T-DIS-04: el formato va dentro del campo
   const t2 = performance.now()
   await page.keyboard.press('Enter')
   await expect(modalGen).toHaveCount(0)
@@ -133,7 +134,7 @@ test('ticket: CP-02 código inexistente, alerta sonora, ticket intacto y Crear p
 
   // Abre modal, prueba cancelar con Esc y luego con Alt+V.
   await btnCrear.click()
-  const modal = page.getByRole('dialog', { name: 'Crear producto ahora' })
+  const modal = page.getByRole('dialog', { name: TITULO_PRODUCTO_NUEVO })
   await expect(modal).toBeVisible()
   await expect(modal.getByLabel('Código')).toHaveValue(EAN_INEXISTENTE)
   const selectCat = modal.getByLabel('Categoría')
@@ -155,7 +156,7 @@ test('ticket: CP-02 código inexistente, alerta sonora, ticket intacto y Crear p
   await campoNombre.click()
   await teclearHumano(campoNombre, 'Alfajor fam')
   await expect(campoNombre).toHaveValue('Alfajor fam')
-  await modal.getByLabel('Precio de venta').fill('800')
+  await modal.getByLabel(LABEL_PRECIO, { exact: true }).fill('800')
   await page.keyboard.press('Enter')
 
   await expect(modal).toHaveCount(0)
