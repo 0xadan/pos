@@ -1,0 +1,32 @@
+# Estado — T-DIS-05 Fidelidad al lienzo: caja y cobro
+
+| Campo | Valor |
+| :--- | :--- |
+| Fase actual | F3 tanda 0 (backend /sumar) |
+| Próximo paso | Relevamiento lado a lado (lienzo vs app) de caja y cobro; mostrar la lista al Dueño |
+| Plan aprobado | sí (Dueño, 2026-12-13), con las decisiones 1–10 |
+| Commit base | 709935c |
+| Etapa | Rediseño |
+| Marcas | corrige T-DIS-02 y T-DIS-03; va antes de T-DIS-04 (modales) |
+
+## Pedido del Dueño (2026-12-13)
+«No respetás los diseños que hicimos», en general. Ejemplos: en la caja, al seleccionar una línea recién ahí aparecen la X de quitar y el + para sumar uno más; el ticket se llena de arriba hacia abajo (no de abajo hacia arriba).
+
+## Decisiones del Dueño (2026-12-13)
+1. Las 41 diferencias que venían de decisiones anteriores (T-DIS-02/03) pasan **como el diseño**: textos del lienzo, teclado numérico, Efectivo elegido al abrir el cobro, cobro de cuenta como el lienzo, espera de QR/transferencia/Point dibujada dentro del cobro. Excepciones: no cambia cuándo se manda la orden (sigue al confirmar) y no se copian textos que prometen algo falso («La factura se hace sola»).
+2. Los 62 desvíos de implementación se corrigen todos.
+3. Botón + en la línea seleccionada con un endpoint chico nuevo `POST /api/caja/ticket/items/{id}/sumar` (como `supr`), para productos comunes y packs; en pesables y genéricos no aparece.
+4. «Sin internet» queda para otra tarea (necesita backend).
+5. Ticket de arriba hacia abajo (pedido del Dueño, aunque el lienzo usa column-reverse); X y + solo en la línea seleccionada.
+6. Método: cada tanda termina con comparación lado a lado (lienzo vs app) hasta que coincidan.
+7. Teclado del cobro: ↑/↓ cambian de medio siempre; 1–5 eligen medio solo mientras «Recibido» está vacío (`config/atajos.json` no cambia).
+8. «Factura» con el ticket vacío: se ve como el diseño pero deshabilitada hasta el primer producto (como hoy).
+9. Esperas: cuenta regresiva como línea gris chica y «Revisar ahora» como botón secundario, con el estilo del lienzo.
+10. Botón +: igual que escanear de nuevo: agrega una unidad (misma forma, unidad o pack) al precio de hoy; si el precio es el mismo suma en la línea, si cambió crea una línea nueva.
+
+## Bitácora
+| Fecha | Quién | Fase | Nota |
+| :--- | :--- | :--- | :--- |
+| 2026-12-13 | Claude Code | F0 | Registro creado a partir del pedido del Dueño |
+| 2026-12-13 | Claude Code | F1 | Relevamiento: 19 pantallas, 112 diferencias (62 desvíos, 41 de decisiones, 7 reglas, 2 pedidos). Dueño decidió «como el diseño» |
+| 2026-12-13 | Claude Code | F2 | Plan en tandas 0–6 aprobado con las decisiones 7–10 |

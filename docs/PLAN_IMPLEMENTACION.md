@@ -171,6 +171,12 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
 - [x] **T-DIS-03 Diseño «Mostrador»: cobro y sus medios.** Aplicar el diseño de Claude Design al modal de cobro (efectivo, transferencia, QR, tarjeta, fiado, mixto), sus estados (QR vencido, rechazado, sin red) y el cobro de cuenta (ADR 0028). Sin cambiar el comportamiento.
   *Acepta:* `make test-e2e` en verde (solo cambian selectores), capturas antes/después del cobro, controles ≥ 44 px.
 
+- [ ] **T-DIS-05 Fidelidad al lienzo: caja y cobro.** Corregir las 112 diferencias del relevamiento lado a lado (`docs/tareas/T-DIS-05/01-relevamiento.md`) para que caja y cobro queden como el diseño, con las decisiones del Dueño; botón + en la línea seleccionada con `POST /api/caja/ticket/items/{id}/sumar`. Va antes de T-DIS-04.
+  *Acepta:* comparación lado a lado sin diferencias abiertas salvo las excepciones de `ESTADO.md`, `make test` y `make test-e2e` en verde.
+
+- [ ] **T-DIS-04 Diseño «Mostrador»: modales de la caja.** Aplicar el diseño de Claude Design a los modales de la caja (espera, pesable, genérico, producto rápido, cliente, cancelar, ajuste, movimientos, fondo fijo, PIN, cierres X/Z, informe, declaración, devolución y ventas, ayuda, etc.) sobre el marco común del cobro (ADR 0028). Sin cambiar el comportamiento.
+  *Acepta:* `make test-e2e` en verde (solo cambian selectores), capturas antes/después de los modales, controles ≥ 44 px.
+
 ### PC-4 — Balanza, roles y continuidad
 
 - [x] **T-PC4-01 Etiquetas de balanza y exportación de PLU.** Lectura de EAN-13 configurable (`balanza_ean`) y archivo de PLU para iTegra/Qendra (RF-03, 10.4).
