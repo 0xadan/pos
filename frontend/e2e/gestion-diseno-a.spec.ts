@@ -24,7 +24,7 @@ const YERBA: ProductoE2E = {
   precioCentavos: 450_000,
   codigos: [{ codigo: '7798006100017' }],
 }
-const QUESO: ProductoE2E = { nombre: 'Queso DisA', tipo: 'PESABLE', categoria: 'Fiambrería', plu: 377, precioKgCentavos: 1_200_000 }
+const QUESO: ProductoE2E = { nombre: 'Queso DisA', tipo: 'PESABLE', categoria: 'Fiambrería', plu: 379, precioKgCentavos: 1_200_000 } // PLU propio: modales-diseno-a usa el 377 y asegurarProducto busca pesables por PLU
 
 async function irAProductos(page: Page): Promise<void> {
   await page.goto('/#/productos')
@@ -82,7 +82,7 @@ test.describe('gestión, carril A: Productos', () => {
     await expect(filaYerba).toContainText('hoy')
     expect(await alto(page, filaYerba)).toBeGreaterThanOrEqual(56)
     const filaQueso = page.getByTestId('producto-fila').filter({ hasText: QUESO.nombre })
-    await expect(filaQueso).toContainText('377')
+    await expect(filaQueso).toContainText(String(QUESO.plu))
     await expect(filaQueso).toContainText('$12.000 / kg')
 
     await chips.getByRole('radio', { name: 'Pesables' }).click()

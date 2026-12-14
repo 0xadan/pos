@@ -5,7 +5,7 @@
 | Fase actual | F3 tanda 0 (marco de gestión y navegación) + API en paralelo |
 | Próximo paso | Lado a lado de las pantallas de gestión contra el lienzo; relevamiento con Fable; bocetos del rol disenador para lo que no tiene artboard; plan y parada del Dueño |
 | Plan aprobado | sí (2026-12-14): 01-relevamiento.md §(e) (tanda 0 en serie + carriles A Productos, B Clientes y Compras, C Configuración, D Cobros recibidos y Facturación pendiente) |
-| Commit base | 573a1cc |
+| Commit base | 25ab04e (el registro se abrió en 8757fb4, sobre 573a1cc) |
 | Etapa | Rediseño |
 | Marcas | método de T-DIS-04/05: relevamiento lado a lado, Opus programa, Fable compara, carriles en paralelo |
 
