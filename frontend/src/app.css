@@ -257,3 +257,191 @@ textarea {
     font-size: 1.25em;
   }
 }
+
+/* Pantallas de gestión (T-DIS-06 tanda 0; guía §2.1, §3; relevamiento a.3). Dentro de `.caja` (MarcoGestion):
+   medidas en em sobre el tamaño de letra de cada pieza (px ÷ font-size), así crecen ×1,25 desde 1600 px como
+   la caja. Solo tokens del @theme. En la capa components: las utilidades las pisan. */
+@layer components {
+  /* Botón de cabecera: 48 alto, padding 0 18, radio 10, 15/600; secundario blanco con borde. */
+  .boton-gestion,
+  .boton-gestion-primario,
+  .boton-gestion-cobrar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5333em;
+    height: 3.2em;
+    padding: 0 1.2em;
+    border-radius: 0.6667em;
+    border: 1px solid var(--color-borde);
+    background: var(--color-superficie);
+    color: var(--color-tinta);
+    font-size: 0.9375em;
+    font-weight: 600;
+    line-height: normal;
+    white-space: nowrap;
+    transition: background-color 120ms;
+  }
+  /* Primario: negro, 700, sin borde (uno por pantalla, el último). */
+  .boton-gestion-primario {
+    border: 0;
+    background: var(--color-tinta);
+    color: #fff;
+    font-weight: 700;
+  }
+  /* Cobrar (ClienteFicha): verde, 18/800, mismo alto 48. */
+  .boton-gestion-cobrar {
+    gap: 0.4444em;
+    height: 2.6667em;
+    padding: 0 1em;
+    border: 0;
+    border-radius: 0.5556em;
+    background: var(--color-cobrar);
+    color: #fff;
+    font-size: 1.125em;
+    font-weight: 800;
+  }
+  /* Botón chico de fila o tarjeta: 44 alto, padding 0 14, radio 8, 14/600. */
+  .boton-fila,
+  .boton-fila-peligro,
+  .boton-agregar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5em;
+    height: 3.1429em;
+    padding: 0 1em;
+    border-radius: 0.5714em;
+    border: 1px solid var(--color-borde);
+    background: var(--color-superficie);
+    color: var(--color-tinta);
+    font-size: 0.875em;
+    font-weight: 600;
+    line-height: normal;
+    white-space: nowrap;
+    transition: background-color 120ms;
+  }
+  /* Peligro secundario (Dar de baja): contorno y texto rojos. */
+  .boton-fila-peligro {
+    border-color: var(--color-error-borde);
+    color: var(--color-error);
+  }
+  /* Agregar (punteado): «+ Nuevo cliente», «+ Agregar código». */
+  .boton-agregar {
+    border: 1px dashed var(--color-borde-fuerte);
+    color: var(--color-tinta-suave);
+  }
+  .boton-gestion:hover:not(:disabled),
+  .boton-fila:hover:not(:disabled),
+  .boton-fila-peligro:hover:not(:disabled),
+  .boton-agregar:hover:not(:disabled) {
+    background: var(--color-fondo);
+  }
+  .boton-gestion:active:not(:disabled),
+  .boton-fila:active:not(:disabled) {
+    background: var(--color-superficie-2);
+    border-color: var(--color-borde-fuerte);
+  }
+  .boton-gestion-primario:hover:not(:disabled) {
+    background: #000;
+  }
+  .boton-gestion-cobrar:hover:not(:disabled) {
+    background: var(--color-cobrar-oscuro);
+  }
+  /* Deshabilitado: gris sin borde, texto tinta-3 (guía §3.1). */
+  :is(.boton-gestion, .boton-gestion-primario, .boton-gestion-cobrar, .boton-fila, .boton-fila-peligro, .boton-agregar):disabled {
+    border-color: transparent;
+    background: var(--color-superficie-2);
+    color: var(--color-tinta-3);
+    cursor: default;
+  }
+  /* Campo de gestión: 52 alto, padding 0 14, radio 10, borde fuerte, texto 17. */
+  .campo-gestion {
+    height: 3.0588em;
+    width: 100%;
+    padding: 0 0.8235em;
+    border-radius: 0.5882em;
+    border: 1px solid var(--color-borde-fuerte);
+    background: var(--color-superficie);
+    color: var(--color-tinta);
+    font-size: 1.0625em;
+    line-height: normal;
+  }
+  .campo-gestion:disabled {
+    background: var(--color-superficie-2);
+    color: var(--color-tinta-3);
+  }
+  /* Inválido: borde 2 px rojo (el mensaje va debajo, 14/600 text-error). */
+  .campo-gestion[aria-invalid='true'] {
+    border-color: var(--color-error);
+    box-shadow: 0 0 0 1px var(--color-error);
+  }
+  /* Foco de campo: borde 2,5 px azul + halo 4 px (no aro). */
+  .gestion :is(input, select, textarea):focus-visible:not(.sin-aro),
+  .campo-gestion:focus-visible,
+  .buscador-gestion:focus-within {
+    outline: none;
+    border-color: var(--color-foco);
+    box-shadow: 0 0 0 1.5px var(--color-foco), 0 0 0 5.5px var(--color-foco-halo);
+  }
+  /* Insignia de estado: padding 4×10, radio 8, 14/700; siempre con símbolo o palabra. */
+  .insignia {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2857em;
+    padding: 0.2857em 0.7143em;
+    border-radius: 0.5714em;
+    font-size: 0.875em;
+    font-weight: 700;
+    line-height: normal;
+    white-space: nowrap;
+  }
+  .insignia-exito {
+    background: var(--color-exito-fondo);
+    color: var(--color-exito-texto);
+  }
+  .insignia-info {
+    background: var(--color-info-fondo);
+    color: var(--color-info-texto);
+  }
+  .insignia-aviso {
+    background: var(--color-aviso-fondo);
+    color: var(--color-aviso-texto);
+  }
+  .insignia-error {
+    background: var(--color-error-fondo);
+    color: var(--color-error);
+  }
+  .insignia-neutra {
+    background: var(--color-superficie-2);
+    color: var(--color-tinta-suave);
+  }
+  .insignia-factura {
+    background: var(--color-violeta-fondo);
+    color: var(--color-factura);
+  }
+  /* Celda de tabla: una línea, lo que no entra con «…». */
+  .celda-gestion {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  /* Descripción bajo un título (15 tinta-2). */
+  .nota-gestion {
+    font-size: 0.9375em;
+    line-height: normal;
+    color: var(--color-tinta-2);
+  }
+  /* Tarjeta blanca de formulario o sección (relleno 20, separación 14, radio 12, borde). */
+  .tarjeta-gestion {
+    display: flex;
+    flex-direction: column;
+    gap: 0.875em;
+    padding: 1.25em;
+    border-radius: 0.75em;
+    border: 1px solid var(--color-borde);
+    background: var(--color-superficie);
+  }
+}

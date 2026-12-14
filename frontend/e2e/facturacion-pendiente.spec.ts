@@ -89,8 +89,8 @@ async function irAPendientes(page: Page): Promise<void> {
 
 async function pedirPin(page: Page): Promise<void> {
   const pin = page.getByRole('dialog', { name: 'PIN del Dueño' })
-  await pin.getByLabel('PIN').fill(PIN_E2E)
-  await pin.getByRole('button', { name: 'Confirmar' }).click()
+  await pin.getByLabel('PIN del Dueño', { exact: true }).fill(PIN_E2E)
+  await pin.getByRole('button', { name: 'Aceptar', exact: true }).click()
 }
 
 async function esperarSinTarjeta(page: Page, id: number): Promise<void> {
@@ -178,8 +178,8 @@ test('pendiente: Descartar con motivo y PIN; con PIN malo no cambia nada', async
   await motivo.getByRole('button', { name: 'Seguir' }).click()
 
   const pin = page.getByRole('dialog', { name: 'PIN del Dueño' })
-  await pin.getByLabel('PIN').fill('0000')
-  await pin.getByRole('button', { name: 'Confirmar' }).click()
+  await pin.getByLabel('PIN del Dueño', { exact: true }).fill('0000')
+  await pin.getByRole('button', { name: 'Aceptar', exact: true }).click()
   await expect(pin.getByRole('alert')).toBeVisible()
   await expect(page.getByTestId(`comprobante-pendiente-${id}`)).toBeVisible()
 

@@ -12,7 +12,7 @@
 //     textoRecordatorio, el facturado de cada CUIT y el botón «Entendido»
 //     (descarte por turno + vencimiento en localStorage); no modal.
 import { expect, test, type Page } from '@playwright/test'
-import { PIN_E2E, abrirEmparejada, asegurarTurnoAbierto, irAGestion } from './ayudas'
+import { PIN_E2E, abrirEmparejada, asegurarTurnoAbierto, irAGestion, irASeccionConfiguracion } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -41,6 +41,7 @@ async function simular(page: Page, cuerpo: unknown): Promise<void> {
 
 async function irATope(page: Page) {
   await irAGestion(page, 'Configuración')
+  await irASeccionConfiguracion(page, 'tope-anual')
   return page.getByRole('region', { name: 'Tope anual', exact: true })
 }
 
@@ -65,8 +66,8 @@ test('tope: cargar el tope de la categoría con PIN muestra el porcentaje y la a
   await region.getByLabel('Vigente desde').fill('2020-01-01')
   await region.getByRole('button', { name: 'Guardar tope' }).click()
   const pin = page.getByRole('dialog', { name: 'PIN del Dueño' })
-  await pin.getByLabel('PIN', { exact: true }).fill(PIN_E2E)
-  await pin.getByRole('button', { name: 'Confirmar' }).click()
+  await pin.getByLabel('PIN del Dueño', { exact: true }).fill(PIN_E2E)
+  await pin.getByRole('button', { name: 'Aceptar', exact: true }).click()
   await expect(region.getByRole('status')).toContainText('Tope guardado')
 
   const fila2 = region.getByRole('listitem').filter({ hasText: CUIT })

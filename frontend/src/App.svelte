@@ -4,6 +4,8 @@
   // pantallas de prueba). T-PC1-08 (a) y (b); turno en T-PC1-09; ticket en T-PC1-10.
   import { onMount } from 'svelte'
   import IndicadorConexion from './components/IndicadorConexion.svelte'
+  import MarcoGestion from './components/gestion/MarcoGestion.svelte'
+  import { esPantallaGestion } from './lib/gestion'
   import CajaPC from './views/CajaPC.svelte'
   import Clientes from './views/Clientes.svelte'
   import CobrosRecibidos from './views/CobrosRecibidos.svelte'
@@ -52,13 +54,10 @@
   })
 </script>
 
-<main class="min-h-screen bg-slate-100 text-slate-900">
-  {#if sesion.estado === 'emparejado'}
-    {#if ruta.actual === 'prueba-ram'}
-      <PruebaRam />
-    {:else if ruta.actual === 'prueba-teclas'}
-      <PruebaTeclas />
-    {:else if ruta.actual === 'clientes'}
+<!-- Pantallas de gestión (T-DIS-06 tanda 0): barra lateral y contenido en el marco común. -->
+{#if sesion.estado === 'emparejado' && esPantallaGestion(ruta.actual)}
+  <MarcoGestion activa={ruta.actual}>
+    {#if ruta.actual === 'clientes'}
       <Clientes />
     {:else if ruta.actual === 'productos'}
       <Productos />
@@ -68,16 +67,26 @@
       <Configuracion />
     {:else if ruta.actual === 'cobros-recibidos'}
       <CobrosRecibidos />
-    {:else if ruta.actual === 'facturacion-pendiente'}
-      <FacturacionPendiente />
     {:else}
-      <CajaPC />
+      <FacturacionPendiente />
     {/if}
-  {:else if sesion.estado === 'no_emparejado'}
-    <Emparejar />
-  {:else if sesion.sinConexion}
-    <div class="flex justify-center pt-24"><IndicadorConexion estado="sin_conexion" /></div>
-  {:else}
-    <p class="pt-24 text-center text-lg text-slate-600">Cargando…</p>
-  {/if}
-</main>
+  </MarcoGestion>
+{:else}
+  <main class="min-h-screen bg-slate-100 text-slate-900">
+    {#if sesion.estado === 'emparejado'}
+      {#if ruta.actual === 'prueba-ram'}
+        <PruebaRam />
+      {:else if ruta.actual === 'prueba-teclas'}
+        <PruebaTeclas />
+      {:else}
+        <CajaPC />
+      {/if}
+    {:else if sesion.estado === 'no_emparejado'}
+      <Emparejar />
+    {:else if sesion.sinConexion}
+      <div class="flex justify-center pt-24"><IndicadorConexion estado="sin_conexion" /></div>
+    {:else}
+      <p class="pt-24 text-center text-lg text-slate-600">Cargando…</p>
+    {/if}
+  </main>
+{/if}

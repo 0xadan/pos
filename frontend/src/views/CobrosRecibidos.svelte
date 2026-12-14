@@ -3,7 +3,6 @@
   // RN-23, RN-15, RNF-03, RNF-04). El lector se ignora con sonido de error.
   import { onMount } from 'svelte'
   import AvisoLector from '../components/AvisoLector.svelte'
-  import IndicadorConexion from '../components/IndicadorConexion.svelte'
   import ModalPIN from '../components/configuracion/ModalPIN.svelte'
   import { ErrorApi, MENSAJE_GENERICO } from '../lib/api'
   import {
@@ -27,7 +26,7 @@
   import { formatearPantalla } from '../lib/dinero'
   import { cobrosRecibidos } from '../stores/cobrosRecibidos.svelte'
   import { avisos, conexion } from '../stores/conexion.svelte'
-  import { api, sesion } from '../stores/sesion.svelte'
+  import { api } from '../stores/sesion.svelte'
   import { teclado } from '../stores/teclado.svelte'
   import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
   import { instalarLector } from '../teclado/lectorDom'
@@ -164,17 +163,7 @@
   })
 </script>
 
-<header class="flex items-center justify-between bg-white px-6 py-3 shadow">
-  <div class="flex items-center gap-4">
-    <span class="text-lg font-semibold">{sesion.dispositivo?.nombre ?? ''}</span>
-    <a class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-50" href="#/">
-      Volver a la caja
-    </a>
-  </div>
-  <IndicadorConexion estado={conexion.estado} />
-</header>
-
-<section class="mx-auto mt-6 max-w-6xl px-4 pb-12">
+<section class="pb-[1.5em]">
   <div class="flex flex-wrap items-center justify-between gap-4">
     <h1 class="text-3xl font-bold text-slate-900">Cobros recibidos</h1>
     <button
@@ -354,6 +343,7 @@
   {@const cbte = cobrosRecibidos.estado.cobros.find((x) => x.id === id)?.comprobante ?? null}
   <ModalPIN
     accion={(pin) => facturacion.notaCredito(id, { pin })}
+    motivo={{ para: 'Para hacer', que: 'la nota de crédito' }}
     alTerminar={(r) => {
       ncPara = null
       if (r.hecho) void cobrosRecibidos.cargar()

@@ -669,3 +669,137 @@ export const BOTON_QUITAR_DE_LA_LISTA = 'Quitar de la lista'
 export const NOMBRE_IMPRIMIR_ETIQUETAS = /^Imprimir \d+ etiquetas?$/
 export const TITULO_AYUDA = 'Teclas de la caja'
 export const TEMAS_AYUDA = ['Venta', 'Cobro y panel', 'Turno y dinero', 'Otros'] as const
+
+// --- T-DIS-06 (pantallas de gestión como el lienzo). Definidas TODAS en la tanda 0: los carriles A–D solo las leen. ---
+// Marco común (components/gestion/MarcoGestion): barra lateral «Gestión» con «Volver a la caja» y las seis pantallas
+// (enlaces con data-testid `nav-gestion-<id>` y contador `contador-nav-<id>`), cabecera con h1 y, en Configuración,
+// la sub-navegación «Secciones» (una sección por vez, en la ruta #/configuracion/<id>). El PIN de gestión es la
+// ventanita de la caja (ver `ventanaPin` e `ingresarPin` más arriba; Enter acepta, Esc cancela).
+
+/** Enlace verde de la barra lateral (también el que usaban las pantallas como «Volver a caja»). */
+export const NOMBRE_VOLVER_A_LA_CAJA = 'Volver a la caja'
+export const TESTID_VOLVER_A_LA_CAJA = 'volver-a-la-caja'
+export const TEXTO_SESION_GESTION = 'Sesión: Dueño'
+
+export type PantallaGestionE2E = 'productos' | 'clientes' | 'compras' | 'cobros-recibidos' | 'facturacion-pendiente' | 'configuracion'
+
+/** Las seis pantallas, en el orden de la barra lateral: texto del menú, h1 de hoy y ruta. */
+export const PANTALLAS_GESTION: ReadonlyArray<{ id: PantallaGestionE2E; texto: string; ruta: string }> = [
+  { id: 'productos', texto: 'Productos', ruta: '#/productos' },
+  { id: 'clientes', texto: 'Clientes', ruta: '#/clientes' },
+  { id: 'compras', texto: 'Compras', ruta: '#/compras' },
+  { id: 'cobros-recibidos', texto: 'Cobros recibidos', ruta: '#/cobros-recibidos' },
+  { id: 'facturacion-pendiente', texto: 'Facturación pendiente', ruta: '#/facturacion-pendiente' },
+  { id: 'configuracion', texto: 'Configuración', ruta: '#/configuracion' },
+]
+
+/** Subrutas que reemplazan las pestañas (relevamiento c.3). Los carriles agregan la ficha `#/productos/<id>`, etc. */
+export const RUTA_GESTION = {
+  productos: '#/productos',
+  productosAumento: '#/productos/aumento',
+  productosCategorias: '#/productos/categorias',
+  productosEtiquetas: '#/productos/etiquetas',
+  productosNuevo: '#/productos/nuevo',
+  producto: (id: number | string): string => `#/productos/${id}`,
+  clientes: '#/clientes',
+  cliente: (id: number | string): string => `#/clientes/${id}`,
+  compras: '#/compras',
+  comprasNueva: '#/compras/nueva',
+  comprasProveedores: '#/compras/proveedores',
+  compra: (id: number | string): string => `#/compras/${id}`,
+  cobrosRecibidos: '#/cobros-recibidos',
+  facturacionPendiente: '#/facturacion-pendiente',
+  configuracion: (seccion: SeccionConfiguracionE2E = 'comercio'): string => `#/configuracion/${seccion}`,
+} as const
+
+export type SeccionConfiguracionE2E =
+  | 'comercio'
+  | 'impresora'
+  | 'impresion'
+  | 'caja-y-teclas'
+  | 'genericos'
+  | 'balanza'
+  | 'pin'
+  | 'cuentas-de-cobro'
+  | 'cobros-recibidos'
+  | 'facturacion'
+  | 'tope-anual'
+  | 'opciones'
+
+/**
+ * Las 12 secciones de Configuración (decisión 3), en el orden del menú. `region`: nombre accesible de la región
+ * que muestra HOY esa sección (el carril C puede cambiarlo; si lo cambia, actualiza esta tabla en serie).
+ */
+export const SECCIONES_CONFIGURACION: ReadonlyArray<{ id: SeccionConfiguracionE2E; texto: string; region: string }> = [
+  { id: 'comercio', texto: 'Comercio', region: 'Datos del comercio' },
+  { id: 'impresora', texto: 'Impresora', region: 'Impresora' },
+  { id: 'impresion', texto: 'Impresión', region: 'Impresión' },
+  { id: 'caja-y-teclas', texto: 'Caja y teclas', region: 'Atajos' },
+  { id: 'genericos', texto: 'Genéricos', region: 'Genéricos' },
+  { id: 'balanza', texto: 'Balanza', region: 'Balanza' },
+  { id: 'pin', texto: 'PIN del Dueño', region: 'PIN del Dueño' },
+  { id: 'cuentas-de-cobro', texto: 'Cuentas de cobro', region: 'Cuentas de cobro' },
+  { id: 'cobros-recibidos', texto: 'Cobros recibidos', region: 'Cobros recibidos' },
+  { id: 'facturacion', texto: 'Facturación', region: 'CUITs' },
+  { id: 'tope-anual', texto: 'Tope anual', region: 'Tope anual' },
+  { id: 'opciones', texto: 'Opciones', region: 'Opciones' },
+]
+
+/** Barra lateral de gestión. */
+export function barraGestion(page: Page): Locator {
+  return page.getByRole('navigation', { name: 'Gestión', exact: true })
+}
+
+/** Va a una pantalla de gestión tocando la barra lateral (hay que estar ya en gestión). */
+export async function irAPantallaGestion(page: Page, id: PantallaGestionE2E): Promise<void> {
+  await page.getByTestId(`nav-gestion-${id}`).click()
+  await expect(page.getByTestId(`nav-gestion-${id}`)).toHaveAttribute('aria-current', 'page')
+}
+
+/** «Volver a la caja» de la barra lateral; espera el título de la caja. */
+export async function volverALaCaja(page: Page): Promise<void> {
+  await page.getByTestId(TESTID_VOLVER_A_LA_CAJA).click()
+  await expect(tituloCaja(page)).toBeVisible()
+}
+
+/** Sub-navegación de Configuración. */
+export function seccionesConfiguracion(page: Page): Locator {
+  return page.getByRole('navigation', { name: 'Secciones', exact: true })
+}
+
+/** Elige una sección de Configuración (por id o por texto del menú) y espera que se vea. */
+export async function irASeccionConfiguracion(page: Page, seccion: SeccionConfiguracionE2E | string): Promise<void> {
+  const s = SECCIONES_CONFIGURACION.find((x) => x.id === seccion || x.texto === seccion)
+  if (!s) throw new Error(`Sección de Configuración desconocida: ${seccion}`)
+  await page.getByTestId(`secciones-configuracion-${s.id}`).click()
+  await expect(page.getByTestId(`secciones-configuracion-${s.id}`)).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByTestId('seccion-configuracion')).toHaveAttribute('data-seccion', s.id)
+}
+
+/** Sección de Configuración que muestra la región de hoy (`region` de SECCIONES_CONFIGURACION). */
+export function seccionDeRegion(region: string): SeccionConfiguracionE2E {
+  const s = SECCIONES_CONFIGURACION.find((x) => x.region === region)
+  if (!s) throw new Error(`Región de Configuración desconocida: ${region}`)
+  return s.id
+}
+
+/** Desde la caja: menú Gestión → Configuración y, si se pide, una sección. */
+export async function irAConfiguracion(page: Page, seccion?: SeccionConfiguracionE2E | string): Promise<void> {
+  await irAGestion(page, 'Configuración')
+  await expect(page.getByRole('heading', { name: 'Configuración', exact: true, level: 1 })).toBeVisible()
+  if (seccion !== undefined) await irASeccionConfiguracion(page, seccion)
+}
+
+/**
+ * PIN del Dueño en gestión: la misma ventanita que la caja. Escribe el PIN y acepta (Enter por defecto o el
+ * teclado en pantalla). No espera que se cierre (con PIN incorrecto queda abierta con role="alert").
+ */
+export async function confirmarPinGestion(page: Page, pin: string = PIN_E2E, como: 'teclado' | 'pantalla' = 'teclado'): Promise<Locator> {
+  return ingresarPin(page, pin, como)
+}
+
+/** Cierra la ventanita del PIN sin enviar (✕). */
+export async function cancelarPinGestion(page: Page): Promise<void> {
+  await ventanaPin(page).getByTestId('ventana-pin-cerrar').click()
+  await expect(ventanaPin(page)).toHaveCount(0)
+}

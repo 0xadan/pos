@@ -1,0 +1,59 @@
+<script lang="ts">
+  // Barra lateral de gestión (T-DIS-06 tanda 0; lienzo Productos/Configuracion, guía §2.1): 248 px, «Volver a la
+  // caja» verde arriba, las seis pantallas en el orden del lienzo con su contador (azul en Cobros recibidos, ámbar
+  // en Facturación pendiente; con 0 no se ve) y, al pie, el indicador de conexión y «Sesión: Dueño». Solo
+  // presentación: los números llegan por props (MarcoGestion los saca de los stores).
+  import type { Snippet } from 'svelte'
+  import { NAV_GESTION, TEXTO_SESION, TEXTO_VOLVER_CAJA, textoContador, type ContadorNav, type PantallaGestion } from '../../lib/gestion'
+
+  interface Props {
+    activa: PantallaGestion
+    contadores: Record<ContadorNav, number>
+    /** Indicador de conexión (sobre «Sesión»). */
+    pie?: Snippet
+  }
+  let { activa, contadores, pie }: Props = $props()
+
+  const CLASE_CONTADOR: Record<ContadorNav, string> = {
+    cobros: 'bg-info-fondo text-info-texto',
+    facturacion: 'bg-aviso-fondo text-aviso-texto',
+  }
+</script>
+
+<nav
+  aria-label="Gestión"
+  data-testid="barra-gestion"
+  class="flex w-[15.5em] shrink-0 flex-col gap-[0.25em] border-r border-borde bg-superficie p-[0.75em]"
+>
+  <a
+    href="#/"
+    data-testid="volver-a-la-caja"
+    class="mb-[0.7059em] flex h-[3.2941em] items-center gap-[0.5882em] rounded-[0.7059em] bg-cobrar px-[0.8235em] text-[1.0625em] font-bold text-white no-underline transition-colors duration-[120ms] hover:bg-cobrar-oscuro"
+  >
+    <svg class="size-[1.1765em] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"
+      ><path d="M19 12H5M11 6l-6 6 6 6"></path></svg
+    >{TEXTO_VOLVER_CAJA}</a
+  >
+  {#each NAV_GESTION as item (item.id)}
+    {@const n = item.contador ? textoContador(contadores[item.contador]) : null}
+    <a
+      href={item.href}
+      aria-current={item.id === activa ? 'page' : undefined}
+      data-testid="nav-gestion-{item.id}"
+      class="flex h-[3em] items-center justify-between gap-[0.5em] rounded-[0.625em] px-[0.875em] no-underline transition-colors duration-[120ms] {item.id === activa
+        ? 'bg-tinta font-bold text-white'
+        : 'font-semibold text-tinta hover:bg-fondo'}"
+    >
+      <span class="min-w-0 truncate">{item.texto}</span>
+      {#if item.contador && n !== null}
+        <span
+          data-testid="contador-nav-{item.id}"
+          class="shrink-0 rounded-full px-[0.6154em] py-[0.1538em] text-[0.8125em] font-bold tabular-nums {CLASE_CONTADOR[item.contador]}">{n}</span
+        >
+      {/if}
+    </a>
+  {/each}
+  <div class="flex-1"></div>
+  {#if pie}<div class="flex px-[0.875em]">{@render pie()}</div>{/if}
+  <div class="px-[1em] py-[0.7143em] text-[0.875em] text-tinta-2">{TEXTO_SESION}</div>
+</nav>

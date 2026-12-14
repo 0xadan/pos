@@ -4,8 +4,8 @@
   // Reenviar, Descartar y Destrabar con PIN del Dueño. Sin atajos propios; el lector se ignora (RN-15).
   import { onMount } from 'svelte'
   import AvisoLector from '../components/AvisoLector.svelte'
-  import IndicadorConexion from '../components/IndicadorConexion.svelte'
   import ModalPIN from '../components/configuracion/ModalPIN.svelte'
+  import type { MotivoPin } from '../lib/pinGestion'
   import ModalConflictoArca from '../components/pendientes/ModalConflictoArca.svelte'
   import ModalMotivoPendiente from '../components/pendientes/ModalMotivoPendiente.svelte'
   import ModalReceptorReenvio from '../components/pendientes/ModalReceptorReenvio.svelte'
@@ -32,7 +32,6 @@
   } from '../lib/pendientesApi'
   import { avisos, conexion } from '../stores/conexion.svelte'
   import { clientePendientes, facturacionPendiente } from '../stores/facturacionPendiente.svelte'
-  import { sesion } from '../stores/sesion.svelte'
   import { teclado } from '../stores/teclado.svelte'
   import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
   import { instalarLector } from '../teclado/lectorDom'
@@ -194,19 +193,16 @@
     destrabar: 'Se consulta a ARCA si ya tiene este número y se decide qué hacer.',
   }
   const TEXTO_ACCION: Record<AccionPendiente, string> = { reenviar: 'Reenviar', descartar: 'Descartar', destrabar: 'Destrabar' }
+  // Para qué es el PIN (lienzo PIN, relevamiento 12.2).
+  const MOTIVO_PIN: Record<AccionPendiente, MotivoPin> = {
+    reenviar: { para: 'Para reenviar', que: 'la factura a ARCA' },
+    descartar: { para: 'Para descartar', que: 'el comprobante' },
+    destrabar: { para: 'Para destrabar', que: 'la serie' },
+  }
+  const MOTIVO_LEER_RECEPTOR: MotivoPin = { para: 'Para ver', que: 'los datos del cliente' }
 </script>
 
-<header class="flex items-center justify-between bg-white px-6 py-3 shadow">
-  <div class="flex items-center gap-4">
-    <span class="text-lg font-semibold">{sesion.dispositivo?.nombre ?? ''}</span>
-    <a class="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-50" href="#/">
-      Volver a la caja
-    </a>
-  </div>
-  <IndicadorConexion estado={conexion.estado} />
-</header>
-
-<section class="mx-auto mt-6 max-w-6xl px-4 pb-12">
+<section class="pb-[1.5em]">
   <div class="flex flex-wrap items-center justify-between gap-4">
     <h1 class="text-3xl font-bold text-slate-900">Facturación pendiente</h1>
     <button
@@ -332,7 +328,11 @@
 
 {#if flujo}
   {#if flujo.paso === 'pin-leer' || flujo.paso === 'pin'}
-    <ModalPIN accion={ejecutarPin} alTerminar={alTerminarPin} />
+    <ModalPIN
+      accion={ejecutarPin}
+      alTerminar={alTerminarPin}
+      motivo={flujo.paso === 'pin-leer' ? MOTIVO_LEER_RECEPTOR : flujo.confirmar ? { para: 'Para liberar', que: 'el número' } : MOTIVO_PIN[flujo.accion]}
+    />
   {:else if flujo.paso === 'receptor'}
     <ModalReceptorReenvio
       inicial={flujo.receptor}

@@ -1,12 +1,16 @@
 // Tipos y textos compartidos por las secciones de Configuración. T-PC1-24.
+// T-DIS-06 tanda 0: las clases pasan a los tokens y piezas de gestión (app.css, guía §3); el PIN pide su motivo.
 import { ErrorApi, MENSAJE_GENERICO } from '../../lib/api'
 import type { NombreSeccion } from '../../lib/configuracionApi'
+import type { MotivoPin } from '../../lib/pinGestion'
+
+export type { MotivoPin }
 
 export const GUARDADO = 'Guardado.'
 export const SIN_CAMBIOS = 'No hay cambios para guardar.'
 
-/** Pide el PIN y ejecuta; false si se canceló. */
-export type PedirPin = (accion: (pin: string) => Promise<unknown>) => Promise<boolean>
+/** Pide el PIN y ejecuta; false si se canceló. `motivo`: para qué es (por defecto «Para guardar» / «los cambios»). */
+export type PedirPin = (accion: (pin: string) => Promise<unknown>, motivo?: MotivoPin) => Promise<boolean>
 
 /** Guarda las claves cambiadas de una sección; devuelve el mensaje ('' si se canceló). */
 export type GuardarSeccion = (nombre: NombreSeccion, cambios: Record<string, unknown>) => Promise<string>
@@ -15,9 +19,14 @@ export function mensajeDe(e: unknown): string {
   return e instanceof ErrorApi ? e.message : MENSAJE_GENERICO
 }
 
-export const CLASE_SECCION = 'mt-6 rounded-xl bg-white p-5 shadow'
-export const CLASE_TITULO = 'text-xl font-bold text-slate-900'
-export const CLASE_CAMPO = 'mt-1 w-full rounded-lg border border-slate-400 px-3 py-2 disabled:bg-slate-100 disabled:text-slate-500'
-export const CLASE_BOTON = 'rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white disabled:opacity-60'
-export const CLASE_BOTON_SUAVE = 'rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-50'
+/** Tarjeta blanca de la sección (relleno 20, separación 14, radio 12, borde; sin sombra). */
+export const CLASE_SECCION = 'tarjeta-gestion'
+/** h2 de sección: 20/700. */
+export const CLASE_TITULO = 'm-0 text-[1.25em] leading-[normal] font-bold text-tinta'
+/** Campo de 52 (17 px, borde fuerte, foco azul con halo), 6 px bajo su etiqueta. */
+export const CLASE_CAMPO = 'campo-gestion mt-[0.3529em]'
+/** Primario de gestión: 48, negro, 15/700. */
+export const CLASE_BOTON = 'boton-gestion-primario'
+/** Botón chico de fila o tarjeta: 44, blanco con borde, 14/600. */
+export const CLASE_BOTON_SUAVE = 'boton-fila'
 export const AVISO_REINICIO = 'Se aplica al reiniciar el programa.'

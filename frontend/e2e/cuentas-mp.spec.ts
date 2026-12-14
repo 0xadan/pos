@@ -29,7 +29,7 @@ import {
   limpiarTicketSiExiste,
   tonosError,
   esperarConectada,
-  irAGestion, TITULO_COBRO, elegirCuenta, elegirMedio,} from './ayudas'
+  irAGestion, irASeccionConfiguracion, TITULO_COBRO, elegirCuenta, elegirMedio,} from './ayudas'
 
 const CUIT = '20123456786'
 const PIN_MALO = PIN_E2E === '0000' ? '1111' : '0000'
@@ -76,12 +76,13 @@ async function cuentaApi(page: Page, id: number): Promise<Record<string, unknown
 async function confirmarPin(page: Page, pin = PIN_E2E): Promise<void> {
   const d = page.getByRole('dialog', { name: 'PIN del Dueño' })
   await expect(d).toBeVisible()
-  await d.getByLabel('PIN', { exact: true }).fill(pin)
-  await d.getByRole('button', { name: 'Confirmar' }).click()
+  await d.getByLabel('PIN del Dueño', { exact: true }).fill(pin)
+  await d.getByRole('button', { name: 'Aceptar', exact: true }).click()
 }
 
 async function irAConfiguracion(page: Page) {
   await irAGestion(page, 'Configuración')
+  await irASeccionConfiguracion(page, 'cuentas-de-cobro')
   return page.getByRole('region', { name: 'Cuentas de cobro', exact: true })
 }
 
@@ -291,7 +292,7 @@ test('mercado pago: foco, fondo inerte y cierre con Alt+V', async ({ page }) => 
     const { modal } = await abrirDialogo(page, nombre, 'Conectar Mercado Pago')
     await modal.getByLabel('Token de Mercado Pago').fill('TEST-rechazado-e2e')
     await modal.getByRole('button', { name: 'Conectar', exact: true }).click()
-    await page.getByRole('dialog', { name: 'PIN del Dueño' }).getByRole('button', { name: 'Cancelar' }).click()
+    await page.getByRole('dialog', { name: 'PIN del Dueño' }).getByTestId('ventana-pin-cerrar').click()
     await expect.poll(() => modal.evaluate((d) => d.contains(document.activeElement))).toBe(true)
   } finally {
     await borrarCuenta(page, id)
@@ -395,6 +396,7 @@ test('mercado pago: elegir terminal Point con PIN y habilitar mp_point en Opcion
     await expect(modal.getByLabel('Terminal Point')).toHaveValue('TERM-1')
     await modal.getByRole('button', { name: 'Cerrar' }).click()
 
+    await irASeccionConfiguracion(page, 'opciones')
     const regOpciones = page.getByRole('region', { name: 'Opciones', exact: true })
     const checkPoint = regOpciones.getByTestId('flag-terminales').getByLabel('Mercado Pago Point')
     await expect(checkPoint).toBeEnabled()

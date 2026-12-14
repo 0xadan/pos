@@ -39,7 +39,7 @@ import {
   limpiarTicketSiExiste,
   tonosError,
   tonosOk,
-  irAGestion, TITULO_COBRO,} from './ayudas'
+  irAGestion, irASeccionConfiguracion, TITULO_COBRO,} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000 })
@@ -107,8 +107,8 @@ async function borrarCuenta(page: Page, id: number): Promise<void> {
 async function confirmarPin(page: Page, pin = PIN_E2E): Promise<void> {
   const d = page.getByRole('dialog', { name: 'PIN del Dueño' })
   await expect(d).toBeVisible()
-  await d.getByLabel('PIN', { exact: true }).fill(pin)
-  await d.getByRole('button', { name: 'Confirmar' }).click()
+  await d.getByLabel('PIN del Dueño', { exact: true }).fill(pin)
+  await d.getByRole('button', { name: 'Aceptar', exact: true }).click()
 }
 
 // RF-80 RN-23 CP-51 @PC-2 Acepta:
@@ -133,6 +133,7 @@ test('cobrosRecibidos_CP51: panel en Caja, filtro, sonido por cuenta y modal de 
   try {
     // 1. Configurar desde UI ambas cuentas con ver_cobros=true, A con sonido y B sin sonido (PIN RN-21).
     await irAGestion(page, 'Configuración')
+    await irASeccionConfiguracion(page, 'cuentas-de-cobro')
     const region = page.getByRole('region', { name: 'Cuentas de cobro', exact: true })
 
     const filaA = region.getByRole('listitem').filter({ hasText: nombreA })

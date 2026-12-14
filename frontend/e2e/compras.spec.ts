@@ -3,7 +3,7 @@
 //
 // Contrato de pantalla que asume la spec:
 //   - CajaPC: enlace «Compras» (href="#/compras", tabindex -1).
-//   - #/compras: h1 «Compras», enlace «Volver a caja», pestañas «Compras»,
+//   - #/compras: h1 «Compras», enlace «Volver a la caja» (barra lateral), pestañas «Compras»,
 //     «Nueva compra» y «Proveedores».
 //   - Nueva compra: «Proveedor» (select), «Fecha» (hoy por defecto), «Número de
 //     comprobante (opcional)», «Código o nombre» (con foco; Enter busca en
@@ -255,7 +255,7 @@ test('enlace desde la caja y vuelta con el ticket intacto; Y abre Pago a proveed
   await expect(page.getByRole('heading', { name: 'Compras', level: 1 })).toBeVisible()
   // En la lista, una lectura no hace nada (RN-15).
   await escanearConLector(page, EAN_COCA)
-  await page.getByRole('link', { name: 'Volver a caja' }).click()
+  await page.getByRole('link', { name: 'Volver a la caja' }).click()
   await expect(tituloCaja(page)).toBeVisible()
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
   await expect(page.getByLabel('Código')).toBeFocused()
@@ -280,7 +280,7 @@ test('ir a la caja y volver conserva el borrador de la compra', async ({ page })
   await lineaPorUnidad(page, EAN_ACEITE, ACEITE.nombre, '3', '1100')
   await expect(page.getByTestId('compra-linea')).toHaveCount(1)
 
-  await page.getByRole('link', { name: 'Volver a caja' }).click()
+  await page.getByRole('link', { name: 'Volver a la caja' }).click()
   await expect(tituloCaja(page)).toBeVisible()
   await irAGestion(page, 'Compras')
   await page.getByRole('tab', { name: 'Nueva compra' }).click()

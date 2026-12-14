@@ -1,40 +1,33 @@
-// Enrutado por hash sin librería: '#/' (inicio), '#/prueba-ram' y
-// '#/prueba-teclas' (pantallas de prueba de T-PC1-08; T-PC1-26 decide si se
-// ocultan). Cambiar el hash no recarga la página. T-PC1-08 (b).
+// Enrutado por hash sin librería: '#/' (inicio), las pantallas de gestión con sus subrutas
+// ('#/productos/aumento', '#/configuracion/impresora'; T-DIS-06 tanda 0, lib/gestion.ts) y las pantallas
+// de prueba ('#/prueba-ram', '#/prueba-teclas'). Cambiar el hash no recarga la página. T-PC1-08 (b).
+import { partesDeHash } from '../lib/gestion'
 
 export type Ruta = 'inicio' | 'clientes' | 'productos' | 'compras' | 'configuracion' | 'cobros-recibidos' | 'facturacion-pendiente' | 'prueba-ram' | 'prueba-teclas'
 
+const RUTAS = new Set<string>(['clientes', 'productos', 'compras', 'configuracion', 'cobros-recibidos', 'facturacion-pendiente', 'prueba-ram', 'prueba-teclas'])
+
 export function rutaDe(hash: string): Ruta {
-  switch (hash) {
-    case '#/clientes':
-      return 'clientes'
-    case '#/productos':
-      return 'productos'
-    case '#/compras':
-      return 'compras'
-    case '#/configuracion':
-      return 'configuracion'
-    case '#/cobros-recibidos':
-      return 'cobros-recibidos'
-    case '#/facturacion-pendiente':
-      return 'facturacion-pendiente'
-    case '#/prueba-ram':
-      return 'prueba-ram'
-    case '#/prueba-teclas':
-      return 'prueba-teclas'
-    default:
-      return 'inicio'
-  }
+  const { pantalla } = partesDeHash(hash)
+  return RUTAS.has(pantalla) ? (pantalla as Ruta) : 'inicio'
 }
 
-export const ruta = $state<{ actual: Ruta }>({ actual: rutaDe(location.hash) })
+/** `partes`: lo que sigue a la pantalla en el hash ('#/productos/12' → ['12']). */
+export const ruta = $state<{ actual: Ruta; partes: string[] }>({ actual: rutaDe(location.hash), partes: partesDeHash(location.hash).partes })
 
 /** Sigue los cambios del hash; devuelve la función que deja de seguirlos. */
 export function seguirRuta(): () => void {
   const alCambiar = () => {
     ruta.actual = rutaDe(location.hash)
+    const partes = partesDeHash(location.hash).partes
+    if (partes.join('/') !== ruta.partes.join('/')) ruta.partes = partes
   }
   alCambiar()
   window.addEventListener('hashchange', alCambiar)
   return () => window.removeEventListener('hashchange', alCambiar)
+}
+
+/** Navega a un hash de la app (sin recargar). */
+export function irA(hash: string): void {
+  if (location.hash !== hash) location.hash = hash
 }

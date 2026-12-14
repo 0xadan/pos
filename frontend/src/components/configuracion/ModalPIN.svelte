@@ -1,97 +1,83 @@
 <script lang="ts">
-  // Pide el PIN del Dueño para un cambio de Configuración (RN-21). Con PIN
-  // incorrecto sigue abierto; otro error lo recibe la sección. El lector se
-  // ignora en la vista (RN-15). T-PC1-24.
-  import { onMount } from 'svelte'
-  import { ErrorApi } from '../../lib/api'
-  import { crearAudioWeb } from '../../lib/audio'
+  // PIN del Dueño de las pantallas de gestión (T-DIS-06 tanda 0; relevamiento b.12; RN-21, RN-15). Adaptador:
+  // conserva la interfaz de antes (`accion`, `alTerminar`, `aviso`) y muestra la ventanita de la caja
+  // (marco/VentanaPin + TecladoNumerico, lienzo PIN 440×640). El PIN viaja en el MISMO pedido de la pantalla
+  // (`accion`): la validación y la auditoría siguen en el backend. Error de PIN: queda abierta con el mensaje;
+  // otro error: se cierra y lo recibe la pantalla. Enter acepta; Esc, Alt+V o ✕ cancelan (no mientras envía).
+  // La lectura del lector la deshace la guarda de ráfaga de la ventanita; la pantalla avisa con `aviso`.
+  import { ejecutarConPin, MOTIVO_PIN_POR_DEFECTO, type MotivoPin } from '../../lib/pinGestion'
   import { esTeclaVolver } from '../../lib/volver'
-  import { CLASE_BOTON, CLASE_BOTON_SUAVE, CLASE_CAMPO } from './comun'
+  import type { PedidoPin } from '../../stores/ventanaPin.svelte'
+  import VentanaPin from '../marco/VentanaPin.svelte'
 
   let {
     accion,
     alTerminar,
     aviso = '',
+    motivo = MOTIVO_PIN_POR_DEFECTO,
   }: {
     accion: (pin: string) => Promise<unknown>
     alTerminar: (r: { hecho: boolean; error?: unknown }) => void
     aviso?: string
+    /** Para qué es («Para guardar» / «los datos del comercio»). */
+    motivo?: MotivoPin
   } = $props()
 
-  const audio = crearAudioWeb()
-  let campo: HTMLInputElement | undefined = $state()
-  let pin = $state('')
   let enviando = $state(false)
-  let error = $state('')
+  let ventana: { confirmar(): Promise<void> } | undefined = $state()
+  // Error que no es de PIN: la ventanita se cierra y la pantalla lo recibe en `alTerminar`.
+  let errorPendiente: { error: unknown } | null = null
+  let terminado = false
 
-  onMount(() => {
-    const previo = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    campo?.focus()
-    return () => {
-      queueMicrotask(() => {
-        if (previo?.isConnected && document.activeElement === document.body) previo.focus()
-      })
-    }
-  })
+  const pedido: PedidoPin = {
+    get para() {
+      return motivo.para
+    },
+    get que() {
+      return motivo.que
+    },
+    enviar: async (pin) => {
+      const r = await ejecutarConPin(accion, pin)
+      if (r.tipo === 'errorPin') return { errorPin: r.mensaje }
+      if (r.tipo === 'error') errorPendiente = { error: r.error }
+      return { listo: true }
+    },
+  }
 
-  async function confirmar(ev: SubmitEvent): Promise<void> {
-    ev.preventDefault()
-    if (enviando) return
-    if (pin.trim() === '') {
-      audio.error()
-      error = 'Ingresá el PIN del Dueño.'
-      return
-    }
-    enviando = true
-    error = ''
-    try {
-      await accion(pin.trim())
-      alTerminar({ hecho: true })
-    } catch (e) {
-      if (e instanceof ErrorApi && (e.codigo === 'pin_incorrecto' || e.codigo === 'pin_formato')) {
-        audio.error()
-        error = e.message
-        pin = ''
-        campo?.focus()
-      } else {
-        alTerminar({ hecho: false, error: e })
-      }
-    } finally {
-      enviando = false
-    }
+  function terminar(): void {
+    if (terminado) return
+    terminado = true
+    const e = errorPendiente
+    errorPendiente = null
+    alTerminar(e ? { hecho: false, error: e.error } : { hecho: true })
+  }
+
+  function cancelar(): void {
+    if (enviando || terminado) return
+    terminado = true
+    alTerminar({ hecho: false })
   }
 
   function alTeclear(ev: KeyboardEvent): void {
-    if (esTeclaVolver(ev) && !enviando) {
+    if (ev.defaultPrevented || ev.isComposing) return
+    if (ev.key === 'Enter') {
       ev.preventDefault()
-      alTerminar({ hecho: false })
+      void ventana?.confirmar()
+    } else if (esTeclaVolver(ev)) {
+      ev.preventDefault()
+      cancelar()
     }
   }
 </script>
 
 <svelte:window onkeydown={alTeclear} />
 
-<div class="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/50 p-4" role="presentation">
-  <div
-    class="w-full max-w-md rounded-xl bg-white p-6 shadow-xl"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="titulo-pin-dueno"
-    tabindex="-1"
-  >
-    <h2 id="titulo-pin-dueno" class="text-2xl font-bold text-slate-900">PIN del Dueño</h2>
-    {#if error || aviso}
-      <p class="mt-3 rounded-lg bg-red-50 px-4 py-2 font-medium text-red-700" role="alert">{error || aviso}</p>
-    {/if}
-    <form onsubmit={confirmar}>
-      <label class="mt-4 block font-medium text-slate-700">
-        PIN
-        <input bind:this={campo} bind:value={pin} class={CLASE_CAMPO} type="password" inputmode="numeric" autocomplete="off" />
-      </label>
-      <div class="mt-6 flex justify-end gap-3">
-        <button type="button" class={CLASE_BOTON_SUAVE} disabled={enviando} onclick={() => alTerminar({ hecho: false })}>Cancelar</button>
-        <button type="submit" class={CLASE_BOTON} disabled={enviando}>Confirmar</button>
-      </div>
-    </form>
-  </div>
-</div>
+<VentanaPin
+  bind:this={ventana}
+  {pedido}
+  {enviando}
+  {aviso}
+  onEnviandoChange={(v) => (enviando = v)}
+  onTerminar={terminar}
+  onCancelar={cancelar}
+/>

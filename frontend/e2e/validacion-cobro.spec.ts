@@ -29,7 +29,7 @@ import {
   escanearConLector,
   limpiarTicketSiExiste,
   tonosError,
-  irAGestion, TITULO_COBRO, elegirCuenta, cuentaElegida,} from './ayudas'
+  irAGestion, irASeccionConfiguracion, TITULO_COBRO, elegirCuenta, cuentaElegida,} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 10_000 })
@@ -290,8 +290,8 @@ test('validacionCobro_RN15: el lector se ignora con sonido en el modal de cobro'
 async function confirmarPin(page: Page): Promise<void> {
   const d = page.getByRole('dialog', { name: 'PIN del Dueño' })
   await expect(d).toBeVisible()
-  await d.getByLabel('PIN', { exact: true }).fill(PIN_E2E)
-  await d.getByRole('button', { name: 'Confirmar' }).click()
+  await d.getByLabel('PIN del Dueño', { exact: true }).fill(PIN_E2E)
+  await d.getByRole('button', { name: 'Aceptar', exact: true }).click()
 }
 
 // RF-54 RN-21: rubros por CUIT desde Configuración, con PIN; vacío = todos; no se guarda sin ninguno.
@@ -300,6 +300,7 @@ test('validacionCobro_Configuracion: rubros del CUIT con PIN y aviso «Sin rubro
   await abrirEmparejada(page)
   await asegurarCuit(page, CUIT_SIN_RUBROS, 'Sin rubros e2e')
   await irAGestion(page, 'Configuración')
+  await irASeccionConfiguracion(page, 'facturacion')
   const region = page.getByRole('region', { name: 'CUITs', exact: true })
   const fila = region.getByRole('listitem').filter({ hasText: CUIT_SIN_RUBROS })
   const abrir = fila.getByRole('button', { name: 'Rubros habilitados' })

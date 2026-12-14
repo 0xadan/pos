@@ -100,7 +100,7 @@ test('configuración: la sección Balanza cambia el archivo con PIN y rige al in
   const otraCarpeta = join(carpetaBalanza(), '..', 'balanza-otra')
   const otroArchivo = join(otraCarpeta, 'plu.csv')
   await abrirEmparejada(page)
-  await page.goto('/#/configuracion')
+  await page.goto('/#/configuracion/balanza')
   await expect(page.getByRole('heading', { name: 'Configuración', exact: true })).toBeVisible()
 
   const region = page.getByRole('region', { name: 'Balanza', exact: true })
@@ -113,8 +113,8 @@ test('configuración: la sección Balanza cambia el archivo con PIN y rige al in
     await region.getByRole('button', { name: 'Guardar' }).click()
     const d = page.getByRole('dialog', { name: 'PIN del Dueño' })
     await expect(d).toBeVisible()
-    await d.getByLabel('PIN', { exact: true }).fill(PIN_E2E)
-    await d.getByRole('button', { name: 'Confirmar' }).click()
+    await d.getByLabel('PIN del Dueño', { exact: true }).fill(PIN_E2E)
+    await d.getByRole('button', { name: 'Aceptar', exact: true }).click()
     await expect(region.getByRole('status')).toContainText('Guardado.')
   }
 
@@ -125,14 +125,14 @@ test('configuración: la sección Balanza cambia el archivo con PIN y rige al in
     expect(((await r.json()) as { archivo: string }).archivo).toBe(otroArchivo)
     expect(existsSync(otroArchivo)).toBe(true)
   } finally {
-    await page.goto('/#/configuracion')
+    await page.goto('/#/configuracion/balanza')
     const c2 = page.getByRole('region', { name: 'Balanza', exact: true }).getByLabel('Archivo de PLU de la balanza')
     if ((await c2.inputValue()) !== '') {
       await c2.fill('')
       await page.getByRole('region', { name: 'Balanza', exact: true }).getByRole('button', { name: 'Guardar' }).click()
       const d = page.getByRole('dialog', { name: 'PIN del Dueño' })
-      await d.getByLabel('PIN', { exact: true }).fill(PIN_E2E)
-      await d.getByRole('button', { name: 'Confirmar' }).click()
+      await d.getByLabel('PIN del Dueño', { exact: true }).fill(PIN_E2E)
+      await d.getByRole('button', { name: 'Aceptar', exact: true }).click()
       await expect(page.getByRole('region', { name: 'Balanza', exact: true }).getByRole('status')).toContainText('Guardado.')
     }
     rmSync(otraCarpeta, { recursive: true, force: true })

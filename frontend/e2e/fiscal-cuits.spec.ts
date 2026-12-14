@@ -23,7 +23,7 @@
 //   - role="alert" con el error de validación o del backend.
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
-import { PIN_E2E, abrirEmparejada, irAGestion } from './ayudas'
+import { PIN_E2E, abrirEmparejada, irAGestion, irASeccionConfiguracion } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -59,12 +59,13 @@ async function filaApi(page: Page, cuit: string): Promise<FilaApi> {
 async function confirmarPin(page: Page, pin = PIN_E2E): Promise<void> {
   const d = page.getByRole('dialog', { name: 'PIN del Dueño' })
   await expect(d).toBeVisible()
-  await d.getByLabel('PIN', { exact: true }).fill(pin)
-  await d.getByRole('button', { name: 'Confirmar' }).click()
+  await d.getByLabel('PIN del Dueño', { exact: true }).fill(pin)
+  await d.getByRole('button', { name: 'Aceptar', exact: true }).click()
 }
 
 async function irACuits(page: Page) {
   await irAGestion(page, 'Configuración')
+  await irASeccionConfiguracion(page, 'facturacion')
   return page.getByRole('region', { name: 'CUITs', exact: true })
 }
 
@@ -109,8 +110,8 @@ test('fiscal: cargar los datos fiscales con PIN (el PIN malo no guarda) y valida
   await expect(page.getByRole('dialog', { name: 'PIN del Dueño' }).getByRole('alert')).toBeVisible()
   expect((await filaApi(page, CUIT_PARA_CARGAR)).domicilio).toBe('')
 
-  await page.getByRole('dialog', { name: 'PIN del Dueño' }).getByLabel('PIN', { exact: true }).fill(PIN_E2E)
-  await page.getByRole('dialog', { name: 'PIN del Dueño' }).getByRole('button', { name: 'Confirmar' }).click()
+  await page.getByRole('dialog', { name: 'PIN del Dueño' }).getByLabel('PIN del Dueño', { exact: true }).fill(PIN_E2E)
+  await page.getByRole('dialog', { name: 'PIN del Dueño' }).getByRole('button', { name: 'Aceptar', exact: true }).click()
   await expect(modal.getByRole('status')).toContainText('Guardado')
 
   expect(await filaApi(page, CUIT_PARA_CARGAR)).toMatchObject({

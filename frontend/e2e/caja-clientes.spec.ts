@@ -26,7 +26,7 @@
 //     a[href^="https://wa.me/"] (target="_blank", rel con noopener) si tiene
 //     teléfono; "Cerrar (Esc)".
 //   - Vista Clientes (#/clientes): heading "Clientes y cuenta corriente", enlace
-//     "Volver a caja" (#/), pestañas role="tab" ("Clientes", "Lista de deudores",
+//     "Volver a la caja" (barra lateral, #/), pestañas role="tab" ("Clientes", "Lista de deudores",
 //     "Movimientos"):
 //       - Clientes: botón "Nuevo cliente", campos "Nombre", "Teléfono",
 //         "DNI / CUIT", "Límite de fiado", "Saldo inicial" (solo al crear),
@@ -385,7 +385,7 @@ test('clientes: Acepta 2 — #/clientes ABM, movimientos BA, lista de deudores y
   await expect(filaCarlosSaldado).toHaveCount(0)
 
   // Volver a caja (#/).
-  await page.getByRole('link', { name: 'Volver a caja' }).click()
+  await page.getByRole('link', { name: 'Volver a la caja' }).click()
   await expect(tituloCaja(page)).toBeVisible()
 })
 

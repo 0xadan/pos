@@ -3,7 +3,6 @@
   // movimientos / cobro en efectivo (RF-21, RF-44, RF-71, RN-22, Sección 11,
   // RNF-12, RNF-15). Plan T-PC1-15.
   import { onMount } from 'svelte'
-  import IndicadorConexion from '../components/IndicadorConexion.svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import {
     crearClienteClientesApi,
@@ -15,8 +14,7 @@
   } from '../lib/clientesApi'
   import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../lib/dinero'
   import { urlWhatsAppPago, urlWhatsAppSaldo } from '../lib/whatsapp'
-  import { conexion } from '../stores/conexion.svelte'
-  import { api, sesion } from '../stores/sesion.svelte'
+  import { api } from '../stores/sesion.svelte'
   import { turno } from '../stores/turno.svelte'
 
   const clientesApi = crearClienteClientesApi(api)
@@ -314,17 +312,7 @@
   })
 </script>
 
-<header class="flex items-center justify-between bg-white px-6 py-3 shadow">
-  <div class="flex items-center gap-4">
-    <span class="text-lg font-semibold">{sesion.dispositivo?.nombre ?? ''}</span>
-    <a class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-50" href="#/">
-      Volver a caja
-    </a>
-  </div>
-  <IndicadorConexion estado={conexion.estado} />
-</header>
-
-<section class="mx-auto mt-6 max-w-6xl px-4 pb-12">
+<section class="pb-[1.5em]">
   <h1 class="text-3xl font-bold text-slate-900">Clientes y cuenta corriente</h1>
 
   {#if !fiadoEnabled}

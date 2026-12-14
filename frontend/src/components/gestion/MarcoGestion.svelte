@@ -1,0 +1,56 @@
+<script lang="ts">
+  // Marco de las pantallas de gestión (T-DIS-06 tanda 0; lienzo Productos, Clientes, Compras, Configuracion,
+  // CobrosRecibidos, FacturacionPendiente; guía §2.1): fondo de pantalla completa sin desplazamiento, barra
+  // lateral de 248 px y `main` con relleno 20×24 y separación 16. El contenido decide qué se desplaza (una tabla
+  // con `flex-1 min-h-0`); si no entra, se desplaza el `main` entero. Dentro de `.caja`: crece ×1,25 desde 1600 px.
+  // Contadores desde los stores que ya usa la caja (sin API nueva). Esc (o la tecla «volver») sin modal abierto
+  // y fuera de un campo: de una subpantalla a la lista; de la lista, a la caja (lib/gestion.hashAlVolver).
+  import { onMount, type Snippet } from 'svelte'
+  import { contarCobrosPendientes } from '../../lib/cobrosRecibidos'
+  import { hashAlVolver, type PantallaGestion } from '../../lib/gestion'
+  import { esTeclaVolver } from '../../lib/volver'
+  import { cobrosRecibidos } from '../../stores/cobrosRecibidos.svelte'
+  import { conexion } from '../../stores/conexion.svelte'
+  import { facturacionPendiente } from '../../stores/facturacionPendiente.svelte'
+  import { irA, ruta } from '../../stores/ruta.svelte'
+  import IndicadorConexion from '../IndicadorConexion.svelte'
+  import BarraGestion from './BarraGestion.svelte'
+
+  let { activa, children }: { activa: PantallaGestion; children: Snippet } = $props()
+
+  const contadores = $derived({
+    cobros: contarCobrosPendientes(cobrosRecibidos.estado.cobros, cobrosRecibidos.estado.cuentas),
+    facturacion: facturacionPendiente.alertas,
+  })
+
+  onMount(() => {
+    // La pantalla de Cobros recibidos ya los carga; las demás los piden una vez para el contador.
+    if (activa !== 'cobros-recibidos') void cobrosRecibidos.cargar()
+    return facturacionPendiente.observar()
+  })
+
+  function esCampo(el: Element | null): boolean {
+    return el instanceof HTMLElement && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
+  }
+
+  function alTeclear(ev: KeyboardEvent): void {
+    if (ev.defaultPrevented || ev.repeat || !esTeclaVolver(ev)) return
+    if (document.querySelector('[role="dialog"], [aria-modal="true"]') || esCampo(document.activeElement)) return
+    // Después de que todos los oyentes la vieron: si alguno la usó (cerrar un aviso, un desplegable), no se navega.
+    setTimeout(() => {
+      if (ev.defaultPrevented || document.querySelector('[role="dialog"], [aria-modal="true"]')) return
+      irA(hashAlVolver(activa, ruta.partes))
+    })
+  }
+</script>
+
+<svelte:window onkeydown={alTeclear} />
+
+<div class="caja gestion aro-foco flex h-screen bg-fondo font-caja text-tinta" data-testid="marco-gestion">
+  <BarraGestion {activa} {contadores}>
+    {#snippet pie()}<IndicadorConexion estado={conexion.estado} />{/snippet}
+  </BarraGestion>
+  <main class="flex min-h-0 min-w-0 flex-1 flex-col gap-[1em] overflow-y-auto px-[1.5em] py-[1.25em]" data-testid="contenido-gestion">
+    {@render children()}
+  </main>
+</div>

@@ -666,6 +666,9 @@
         { id: 'clientes', texto: 'Clientes', href: '#/clientes' },
         { id: 'productos', texto: 'Productos', href: '#/productos' },
         { id: 'compras', texto: 'Compras', href: '#/compras' },
+        // T-DIS-06, decisión 4 del Dueño: también desde el menú (además del aviso y el indicador).
+        { id: 'cobros-recibidos', texto: 'Cobros recibidos', href: '#/cobros-recibidos' },
+        { id: 'facturacion-pendiente', texto: 'Facturación pendiente', href: '#/facturacion-pendiente' },
         { id: 'configuracion', texto: 'Configuración', href: '#/configuracion' },
       ],
     },

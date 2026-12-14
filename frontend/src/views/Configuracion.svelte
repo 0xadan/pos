@@ -1,7 +1,8 @@
 <script lang="ts">
-  // Configuración (#/configuracion, sin tecla): cada cambio pide el PIN del
+  // Configuración (#/configuracion/<sección>, sin tecla): cada cambio pide el PIN del
   // Dueño y lo valida el backend (RN-21, RNF-10). El lector acá no hace nada
-  // más que sonar el error (RN-15). T-PC1-24.
+  // más que sonar el error (RN-15). T-PC1-24. T-DIS-06 tanda 0 (decisión 3): 12 secciones,
+  // una por vez, con la sub-navegación del lienzo; la sección vive en la ruta (lib/gestion).
   import { onMount, tick } from 'svelte'
   import Atajos from '../components/configuracion/Atajos.svelte'
   import Comercio from '../components/configuracion/Comercio.svelte'
@@ -18,8 +19,11 @@
   import Impresora from '../components/configuracion/Impresora.svelte'
   import ModalPIN from '../components/configuracion/ModalPIN.svelte'
   import PinDueno from '../components/configuracion/PinDueno.svelte'
-  import { GUARDADO, SIN_CAMBIOS, mensajeDe, type GuardarSeccion, type PedirPin } from '../components/configuracion/comun'
-  import IndicadorConexion from '../components/IndicadorConexion.svelte'
+  import TopeAnual from '../components/configuracion/TopeAnual.svelte'
+  import { GUARDADO, SIN_CAMBIOS, mensajeDe, type GuardarSeccion, type MotivoPin, type PedirPin } from '../components/configuracion/comun'
+  import CabeceraGestion from '../components/gestion/CabeceraGestion.svelte'
+  import SubNavegacion from '../components/gestion/SubNavegacion.svelte'
+  import { hrefSeccionConfiguracion, SECCIONES_CONFIGURACION, seccionConfiguracionDe } from '../lib/gestion'
   import { ErrorApi } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteCobrosRecibidos } from '../lib/cobrosRecibidos'
@@ -29,8 +33,8 @@
   import { crearClienteMP } from '../lib/cuentasMP'
   import { crearClienteCobrosFacturacion } from '../lib/cobrosFacturacion'
   import { crearClienteProductos } from '../lib/productosApi'
-  import { conexion } from '../stores/conexion.svelte'
-  import { api, sesion } from '../stores/sesion.svelte'
+  import { ruta } from '../stores/ruta.svelte'
+  import { api } from '../stores/sesion.svelte'
   import { teclado } from '../stores/teclado.svelte'
   import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
   import { instalarLector } from '../teclado/lectorDom'
@@ -58,7 +62,13 @@
   let avisoLector = $state('')
   // Cambia para remontar las secciones con datos frescos (409).
   let version = $state(0)
-  let pedido = $state<{ accion: (pin: string) => Promise<unknown>; alTerminar: (r: { hecho: boolean; error?: unknown }) => void } | null>(null)
+  let pedido = $state<{
+    accion: (pin: string) => Promise<unknown>
+    alTerminar: (r: { hecho: boolean; error?: unknown }) => void
+    motivo?: MotivoPin
+  } | null>(null)
+  const seccion = $derived(seccionConfiguracionDe(ruta.partes))
+  const itemsSecciones = SECCIONES_CONFIGURACION.map((x) => ({ ...x, href: hrefSeccionConfiguracion(x.id) }))
   // Diálogo de Mercado Pago: va fuera del fondo para poder dejarlo inerte.
   let enMP = $state<{ id: number; origen: HTMLElement } | null>(null)
   const cuentaMP = $derived(cuentas.find((c) => c.id === enMP?.id))
@@ -72,12 +82,13 @@
     ;[cuits, cuentas, fiscal] = await Promise.all([admin.listarCuits(), cuentasApi.listar({ incluirBajas: true }), fiscalApi.listar()])
   }
 
-  const pedirPin: PedirPin = (accion) =>
+  const pedirPin: PedirPin = (accion, motivo) =>
     new Promise((resolver, rechazar) => {
       errorGeneral = ''
       avisoLector = ''
       pedido = {
         accion,
+        motivo,
         alTerminar: (r) => {
           pedido = null
           if (r.error instanceof ErrorApi && r.error.codigo === 'configuracion_cambiada') {
@@ -166,51 +177,58 @@
   })
 </script>
 
-<div inert={pedido !== null || enMP !== null || enFiscal !== null}>
-  <header class="flex items-center justify-between bg-white px-6 py-3 shadow">
-    <div class="flex items-center gap-4">
-      <span class="text-lg font-semibold">{sesion.dispositivo?.nombre ?? ''}</span>
-      <a class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-50" href="#/">
-        Volver a la caja
-      </a>
+<div class="flex min-h-0 flex-1 flex-col gap-[1em]" inert={pedido !== null || enMP !== null || enFiscal !== null}>
+  <CabeceraGestion titulo="Configuración" />
+  {#if errorGeneral}
+    <p class="shrink-0 rounded-[0.75em] border border-error-borde bg-error-fondo px-[1em] py-[0.75em] font-semibold text-error-texto" role="alert">{errorGeneral}</p>
+  {/if}
+  <div class="flex min-h-0 flex-1 gap-[1em]">
+    <SubNavegacion items={itemsSecciones} activa={seccion} testid="secciones-configuracion" />
+    <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-[0.75em] overflow-y-auto" data-testid="seccion-configuracion" data-seccion={seccion}>
+      {#if config}
+        {#key version}
+          {#if seccion === 'comercio'}
+            <Comercio comercio={config.comercio} guardar={guardarSeccion} />
+          {:else if seccion === 'impresora'}
+            <Impresora impresora={config.impresora} guardar={guardarSeccion} />
+          {:else if seccion === 'impresion'}
+            <Impresion flags={config.flags} guardar={guardarSeccion} />
+          {:else if seccion === 'caja-y-teclas'}
+            {#if teclado.estado.config}
+              <Atajos
+                bind:this={editorAtajos}
+                atajos={config.atajos}
+                config={teclado.estado.config}
+                {cliente}
+                guardar={guardarSeccion}
+                {pedirPin}
+                {recargar}
+              />
+            {/if}
+          {:else if seccion === 'genericos'}
+            <Genericos {cliente} categorias={() => productosApi.listarCategorias()} {pedirPin} />
+          {:else if seccion === 'balanza'}
+            {#if config.balanza}
+              <Balanza balanza={config.balanza} flags={config.flags} guardar={guardarSeccion} />
+            {/if}
+          {:else if seccion === 'pin'}
+            <PinDueno {cliente} />
+          {:else if seccion === 'cuentas-de-cobro'}
+            <CuentasCobro {admin} {cuentas} {cuits} recargar={recargarCuentas} {pedirPin} {mp} {abrirMP} {cobrosApi} {facturacionApi} rubros={() => productosApi.listarRubros(false)} />
+          {:else if seccion === 'cobros-recibidos'}
+            {#if config.cobros_recibidos}
+              <ConfigCobrosRecibidos cobrosRecibidos={config.cobros_recibidos} guardar={guardarSeccion} />
+            {/if}
+          {:else if seccion === 'facturacion'}
+            <Cuits {admin} {cuits} recargar={recargarCuentas} {pedirPin} fiscal={fiscal.cuits} {abrirFiscal} {abrirRubros} />
+          {:else if seccion === 'tope-anual'}
+            <TopeAnual {pedirPin} />
+          {:else}
+            <Flags flags={config.flags} guardar={guardarSeccion} />
+          {/if}
+        {/key}
+      {/if}
     </div>
-    <IndicadorConexion estado={conexion.estado} />
-  </header>
-
-  <div class="mx-auto mt-6 max-w-6xl px-4 pb-12">
-    <h1 class="text-3xl font-bold text-slate-900">Configuración</h1>
-    {#if errorGeneral}
-      <p class="sticky top-0 z-10 mt-4 rounded-lg bg-red-50 px-4 py-3 font-medium text-red-700" role="alert">{errorGeneral}</p>
-    {/if}
-    {#if config}
-      {#key version}
-      <Flags flags={config.flags} guardar={guardarSeccion} />
-      <Impresion flags={config.flags} guardar={guardarSeccion} />
-      <Comercio comercio={config.comercio} guardar={guardarSeccion} />
-      <Impresora impresora={config.impresora} guardar={guardarSeccion} />
-      <Genericos {cliente} categorias={() => productosApi.listarCategorias()} {pedirPin} />
-      <Cuits {admin} {cuits} recargar={recargarCuentas} {pedirPin} fiscal={fiscal.cuits} {abrirFiscal} {abrirRubros} />
-      <CuentasCobro {admin} {cuentas} {cuits} recargar={recargarCuentas} {pedirPin} {mp} {abrirMP} {cobrosApi} {facturacionApi} rubros={() => productosApi.listarRubros(false)} />
-      {#if config.cobros_recibidos}
-        <ConfigCobrosRecibidos cobrosRecibidos={config.cobros_recibidos} guardar={guardarSeccion} />
-      {/if}
-      {#if config.balanza}
-        <Balanza balanza={config.balanza} flags={config.flags} guardar={guardarSeccion} />
-      {/if}
-      {#if teclado.estado.config}
-        <Atajos
-          bind:this={editorAtajos}
-          atajos={config.atajos}
-          config={teclado.estado.config}
-          {cliente}
-          guardar={guardarSeccion}
-          {pedirPin}
-          {recargar}
-        />
-      {/if}
-      <PinDueno {cliente} />
-      {/key}
-    {/if}
   </div>
 </div>
 
@@ -248,5 +266,5 @@
 {/if}
 
 {#if pedido}
-  <ModalPIN accion={pedido.accion} alTerminar={pedido.alTerminar} aviso={avisoLector} />
+  <ModalPIN accion={pedido.accion} alTerminar={pedido.alTerminar} aviso={avisoLector} motivo={pedido.motivo} />
 {/if}

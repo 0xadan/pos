@@ -10,7 +10,7 @@
 //     cobro-motivo-revisar. Un botón no permitido no se renderiza.
 // Supuesto del arnés falso: los cobros del token «-recibidos-<n>» llevan fecha_pago de «ahora» (>= facturar_desde).
 import { expect, test, type Page } from '@playwright/test'
-import { ORIGEN, PIN_E2E, abrirEmparejada, CUIT_FACTURABLE, prepararCuitFacturable, irAGestion } from './ayudas'
+import { ORIGEN, PIN_E2E, abrirEmparejada, CUIT_FACTURABLE, prepararCuitFacturable, irAGestion, irASeccionConfiguracion } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000 })
@@ -76,8 +76,8 @@ async function activarPorApi(page: Page, id: number, activo: boolean, rubroId: n
 async function confirmarPin(page: Page, pin = PIN_E2E): Promise<void> {
   const d = page.getByRole('dialog', { name: 'PIN del Dueño' })
   await expect(d).toBeVisible()
-  await d.getByLabel('PIN', { exact: true }).fill(pin)
-  await d.getByRole('button', { name: 'Confirmar' }).click()
+  await d.getByLabel('PIN del Dueño', { exact: true }).fill(pin)
+  await d.getByRole('button', { name: 'Aceptar', exact: true }).click()
 }
 
 // El worker fiscal emite después de la acción y la lista no se refresca sola: se recarga hasta que se cumpla.
@@ -109,6 +109,7 @@ test('cobrosFacturacion_CP48: activar con PIN, llega el cobro y sale la Factura 
     // Primera consulta sin cobros: las siguientes miran solo lo reciente (ventana corta), o sea después de activar (RN-23.2).
     await actualizarCobros(page)
     await irAGestion(page, 'Configuración')
+    await irASeccionConfiguracion(page, 'cuentas-de-cobro')
     const region = page.getByRole('region', { name: 'Cuentas de cobro', exact: true })
     const f = region.getByRole('listitem').filter({ hasText: nombre })
     await expect(f.getByTestId('facturacion-estado')).toHaveText('Apagada')
@@ -151,6 +152,7 @@ test('cobrosFacturacion_CP50: pausar con PIN, no factura y se factura a mano', a
   try {
     await activarPorApi(page, id, true, rubro)
     await irAGestion(page, 'Configuración')
+    await irASeccionConfiguracion(page, 'cuentas-de-cobro')
     const f = page.getByRole('region', { name: 'Cuentas de cobro', exact: true }).getByRole('listitem').filter({ hasText: nombre })
     await expect(f.getByTestId('facturacion-estado')).toHaveText('Activa')
     await f.getByRole('button', { name: 'Pausar facturación' }).click()
@@ -175,7 +177,7 @@ test('cobrosFacturacion_CP50: pausar con PIN, no factura y se factura a mano', a
     await expect(fila(page, '$3.500').getByTestId('boton-facturar-cobro')).toHaveCount(0)
 
     // Reanudar (PIN) no factura retroactivo: el $1.200 sigue sin factura.
-    await page.goto('/#/configuracion')
+    await page.goto('/#/configuracion/cuentas-de-cobro')
     const f2 = page.getByRole('region', { name: 'Cuentas de cobro', exact: true }).getByRole('listitem').filter({ hasText: nombre })
     await f2.getByRole('button', { name: 'Reanudar facturación' }).click()
     await confirmarPin(page)

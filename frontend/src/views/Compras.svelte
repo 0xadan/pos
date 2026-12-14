@@ -7,7 +7,6 @@
   import ListaCompras from '../components/compras/ListaCompras.svelte'
   import Proveedores from '../components/compras/Proveedores.svelte'
   import { mensajeError } from '../components/compras/errores'
-  import IndicadorConexion from '../components/IndicadorConexion.svelte'
   import { crearAudioWeb } from '../lib/audio'
   import { destinoLectura, type PestanaCompras } from '../lib/compra'
   import { crearClienteCompras } from '../lib/comprasApi'
@@ -16,8 +15,9 @@
   import { crearClienteProductos, type Categoria } from '../lib/productosApi'
   import { crearClienteProveedores, type FichaProveedor } from '../lib/proveedores'
   import { compraEnCurso, refrescarCompraSinUsar, reiniciarCompra } from '../stores/compra.svelte'
-  import { conexion } from '../stores/conexion.svelte'
-  import { api, sesion } from '../stores/sesion.svelte'
+  import { hrefGestion, pestanaDe } from '../lib/gestion'
+  import { irA, ruta } from '../stores/ruta.svelte'
+  import { api } from '../stores/sesion.svelte'
   import { teclado } from '../stores/teclado.svelte'
   import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
   import { instalarLector } from '../teclado/lectorDom'
@@ -37,7 +37,8 @@
 
   refrescarCompraSinUsar()
 
-  let pestana = $state<PestanaCompras>('compras')
+  // T-DIS-06 tanda 0: cada pestaña es una subruta (#/compras/nueva, #/compras/proveedores); el carril B las rediseña.
+  const pestana = $derived(pestanaDe(ruta.partes, PESTANAS.map((p) => p.id), 'compras'))
   let modalAbierto = $state(false)
   let proveedores = $state<FichaProveedor[]>([])
   let categorias = $state<Categoria[]>([])
@@ -58,9 +59,16 @@
   }
 
   function abrirPestana(id: PestanaCompras): void {
-    pestana = id
-    if (id === 'nueva') void cargarListas()
+    irA(id === 'compras' ? hrefGestion('compras') : hrefGestion('compras', id))
   }
+
+  // Al entrar a «Nueva compra» (botón o ruta) se refrescan proveedores y categorías, como antes.
+  let pestanaPrevia: PestanaCompras | null = null
+  $effect(() => {
+    const p = pestana
+    if (p === 'nueva' && pestanaPrevia !== null && pestanaPrevia !== 'nueva') void cargarListas()
+    pestanaPrevia = p
+  })
 
   function alLeer(codigo: string): void {
     const destino = destinoLectura({
@@ -84,17 +92,7 @@
   })
 </script>
 
-<header inert={modalAbierto} class="flex items-center justify-between bg-white px-6 py-3 shadow">
-  <div class="flex items-center gap-4">
-    <span class="text-lg font-semibold">{sesion.dispositivo?.nombre ?? ''}</span>
-    <a class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-50" href="#/">
-      Volver a caja
-    </a>
-  </div>
-  <IndicadorConexion estado={conexion.estado} />
-</header>
-
-<section class="mx-auto mt-6 max-w-6xl px-4 pb-12">
+<section class="pb-[1.5em]">
   <h1 inert={modalAbierto} class="text-3xl font-bold text-slate-900">Compras</h1>
 
   {#if errorGeneral}

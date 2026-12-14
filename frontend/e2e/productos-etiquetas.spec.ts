@@ -411,6 +411,6 @@ test('caja: el enlace Productos lleva a #/productos y se vuelve a la caja', asyn
   await enlace.click()
   await expect(page).toHaveURL(/#\/productos$/)
   await expect(page.getByRole('heading', { name: 'Productos', level: 1 })).toBeVisible()
-  await page.getByRole('link', { name: 'Volver a caja' }).click()
+  await page.getByRole('link', { name: 'Volver a la caja' }).click()
   await expect(tituloCaja(page)).toBeVisible()
 })

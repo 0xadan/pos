@@ -11,14 +11,14 @@
   import FormProducto from '../components/productos/FormProducto.svelte'
   import ListaProductos from '../components/productos/ListaProductos.svelte'
   import RubrosCategorias from '../components/productos/RubrosCategorias.svelte'
-  import IndicadorConexion from '../components/IndicadorConexion.svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearClienteEAN } from '../lib/ean'
   import { crearClienteEtiquetas } from '../lib/etiquetasApi'
   import { crearClienteProductos, type Categoria, type Rubro } from '../lib/productosApi'
   import { crearClienteProveedores, type Proveedor } from '../lib/proveedores'
-  import { conexion } from '../stores/conexion.svelte'
-  import { api, sesion } from '../stores/sesion.svelte'
+  import { hrefGestion, pestanaDe } from '../lib/gestion'
+  import { irA, ruta } from '../stores/ruta.svelte'
+  import { api } from '../stores/sesion.svelte'
   import { teclado } from '../stores/teclado.svelte'
   import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
   import { instalarLector } from '../teclado/lectorDom'
@@ -36,7 +36,8 @@
     { id: 'etiquetas', texto: 'Etiquetas' },
   ]
 
-  let pestana = $state<Pestana>('productos')
+  // T-DIS-06 tanda 0: cada pestaña es una subruta (#/productos/aumento…); el carril A las pasa a subpantallas.
+  const pestana = $derived(pestanaDe(ruta.partes, PESTANAS.map((p) => p.id), 'productos'))
   let rubros = $state<Rubro[]>([])
   let categorias = $state<Categoria[]>([])
   let proveedores = $state<Proveedor[]>([])
@@ -109,17 +110,7 @@
   })
 </script>
 
-<header class="flex items-center justify-between bg-white px-6 py-3 shadow">
-  <div class="flex items-center gap-4">
-    <span class="text-lg font-semibold">{sesion.dispositivo?.nombre ?? ''}</span>
-    <a class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-50" href="#/">
-      Volver a caja
-    </a>
-  </div>
-  <IndicadorConexion estado={conexion.estado} />
-</header>
-
-<section class="mx-auto mt-6 max-w-6xl px-4 pb-12">
+<section class="pb-[1.5em]">
   <h1 class="text-3xl font-bold text-slate-900">Productos</h1>
 
   {#if errorGeneral}
@@ -137,7 +128,7 @@
         class="rounded-lg px-4 py-2 text-base font-semibold {pestana === p.id
           ? 'bg-slate-900 text-white'
           : 'bg-white text-slate-700 hover:bg-slate-200'}"
-        onclick={() => (pestana = p.id)}
+        onclick={() => irA(p.id === 'productos' ? hrefGestion('productos') : hrefGestion('productos', p.id))}
       >
         {p.texto}
       </button>

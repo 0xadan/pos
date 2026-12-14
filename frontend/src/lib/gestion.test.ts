@@ -1,0 +1,137 @@
+// RNF-10 HU-04 (Configuración por secciones). T-DIS-06 tanda 0: marco de gestión y navegación (relevamiento §(a), §(c); decisiones 3 y 4 del Dueño).
+// Barra lateral en el orden del lienzo, subrutas en lugar de pestañas, Configuración en 12 secciones y
+// «Esc» que vuelve primero a la lista. ADR 0028: todo se llega tocando; las teclas son aceleradores.
+import { describe, expect, it } from 'vitest'
+import {
+  esPantallaGestion,
+  hashAlVolver,
+  hrefGestion,
+  hrefSeccionConfiguracion,
+  NAV_GESTION,
+  partesDeHash,
+  pestanaDe,
+  SECCION_CONFIGURACION_INICIAL,
+  SECCIONES_CONFIGURACION,
+  seccionConfiguracionDe,
+  textoContador,
+  TEXTO_SESION,
+  TEXTO_VOLVER_CAJA,
+} from './gestion'
+
+describe('NAV_GESTION', () => {
+  it('orden del lienzo, con los contadores de Cobros recibidos (info) y Facturación pendiente (aviso)', () => {
+    expect(NAV_GESTION.map((i) => i.texto)).toEqual([
+      'Productos',
+      'Clientes',
+      'Compras',
+      'Cobros recibidos',
+      'Facturación pendiente',
+      'Configuración',
+    ])
+    expect(NAV_GESTION.map((i) => i.href)).toEqual([
+      '#/productos',
+      '#/clientes',
+      '#/compras',
+      '#/cobros-recibidos',
+      '#/facturacion-pendiente',
+      '#/configuracion',
+    ])
+    expect(NAV_GESTION.find((i) => i.id === 'cobros-recibidos')?.contador).toBe('cobros')
+    expect(NAV_GESTION.find((i) => i.id === 'facturacion-pendiente')?.contador).toBe('facturacion')
+    expect(NAV_GESTION.filter((i) => i.contador !== undefined)).toHaveLength(2)
+    expect(TEXTO_VOLVER_CAJA).toBe('Volver a la caja')
+    expect(TEXTO_SESION).toBe('Sesión: Dueño')
+  })
+
+  it('reconoce las seis pantallas de gestión y nada más', () => {
+    for (const i of NAV_GESTION) expect(esPantallaGestion(i.id)).toBe(true)
+    for (const r of ['inicio', 'prueba-ram', 'prueba-teclas', '']) expect(esPantallaGestion(r)).toBe(false)
+  })
+})
+
+describe('textoContador', () => {
+  it('con 0 no se muestra; si no, el número', () => {
+    expect(textoContador(0)).toBeNull()
+    expect(textoContador(-1)).toBeNull()
+    expect(textoContador(2)).toBe('2')
+    expect(textoContador(1234)).toBe('1234')
+  })
+})
+
+describe('partesDeHash', () => {
+  it.each([
+    ['', '', []],
+    ['#/', '', []],
+    ['#/productos', 'productos', []],
+    ['#/productos/', 'productos', []],
+    ['#/productos/aumento', 'productos', ['aumento']],
+    ['#/productos/12', 'productos', ['12']],
+    ['#/clientes/7', 'clientes', ['7']],
+    ['#/configuracion/caja-y-teclas', 'configuracion', ['caja-y-teclas']],
+    ['#/compras/nueva', 'compras', ['nueva']],
+  ] as const)('%s', (hash, pantalla, partes) => {
+    expect(partesDeHash(hash)).toEqual({ pantalla, partes: [...partes] })
+  })
+})
+
+describe('hrefGestion', () => {
+  it('arma la subruta', () => {
+    expect(hrefGestion('productos')).toBe('#/productos')
+    expect(hrefGestion('productos', 'aumento')).toBe('#/productos/aumento')
+    expect(hrefGestion('clientes', 7)).toBe('#/clientes/7')
+    expect(hrefGestion('compras', 'proveedores')).toBe('#/compras/proveedores')
+  })
+})
+
+describe('hashAlVolver (Esc)', () => {
+  it('desde una subpantalla vuelve a la lista; desde la lista, a la caja', () => {
+    expect(hashAlVolver('productos', ['aumento'])).toBe('#/productos')
+    expect(hashAlVolver('clientes', ['7'])).toBe('#/clientes')
+    expect(hashAlVolver('productos', [])).toBe('#/')
+    expect(hashAlVolver('cobros-recibidos', [])).toBe('#/')
+  })
+  it('las secciones de Configuración no son subpantallas: vuelve a la caja', () => {
+    expect(hashAlVolver('configuracion', ['impresora'])).toBe('#/')
+  })
+})
+
+describe('SECCIONES_CONFIGURACION (decisión 3)', () => {
+  it('12 secciones en el orden de los bocetos, la primera es Comercio', () => {
+    expect(SECCIONES_CONFIGURACION.map((s) => s.texto)).toEqual([
+      'Comercio',
+      'Impresora',
+      'Impresión',
+      'Caja y teclas',
+      'Genéricos',
+      'Balanza',
+      'PIN del Dueño',
+      'Cuentas de cobro',
+      'Cobros recibidos',
+      'Facturación',
+      'Tope anual',
+      'Opciones',
+    ])
+    expect(new Set(SECCIONES_CONFIGURACION.map((s) => s.id)).size).toBe(12)
+    expect(SECCION_CONFIGURACION_INICIAL).toBe('comercio')
+  })
+
+  it('la sección se lee de la ruta; una desconocida o vacía entra por Comercio', () => {
+    expect(seccionConfiguracionDe([])).toBe('comercio')
+    expect(seccionConfiguracionDe(['impresora'])).toBe('impresora')
+    expect(seccionConfiguracionDe(['tope-anual'])).toBe('tope-anual')
+    expect(seccionConfiguracionDe(['no-existe'])).toBe('comercio')
+    for (const s of SECCIONES_CONFIGURACION) {
+      expect(hrefSeccionConfiguracion(s.id)).toBe(`#/configuracion/${s.id}`)
+      expect(seccionConfiguracionDe(partesDeHash(hrefSeccionConfiguracion(s.id)).partes)).toBe(s.id)
+    }
+  })
+})
+
+describe('pestanaDe', () => {
+  const PESTANAS = ['productos', 'aumento', 'categorias'] as const
+  it('la subruta elige la pestaña; sin subruta o desconocida, la de por defecto', () => {
+    expect(pestanaDe(['aumento'], PESTANAS, 'productos')).toBe('aumento')
+    expect(pestanaDe([], PESTANAS, 'productos')).toBe('productos')
+    expect(pestanaDe(['x'], PESTANAS, 'productos')).toBe('productos')
+  })
+})

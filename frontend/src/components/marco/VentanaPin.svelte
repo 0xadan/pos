@@ -25,8 +25,10 @@
     /** ✕ (Esc y Alt+V llegan por la caja). */
     onCancelar: () => void
     enviando?: boolean
+    /** Aviso de la pantalla que la abrió (lectura ignorada, para qué es la NC); el error de PIN lo tapa. */
+    aviso?: string
   }
-  let { pedido, onEnviandoChange, onTerminar, onCancelar, enviando = false }: Props = $props()
+  let { pedido, onEnviandoChange, onTerminar, onCancelar, enviando = false, aviso = '' }: Props = $props()
 
   const audio = crearAudioWeb()
   let campo: HTMLInputElement | undefined = $state()
@@ -152,6 +154,8 @@
 
   {#if error}
     <p id="ventana-pin-error" class="text-center text-[0.9375em] font-semibold text-error" role="alert">{error}</p>
+  {:else if aviso}
+    <p class="nota-modal text-center" role="status" data-testid="ventana-pin-aviso">{aviso}</p>
   {/if}
 
   <TecladoNumerico teclas={TECLAS_PIN} onTecla={alTecla} deshabilitado={enviando} testid="ventana-pin-teclado" variante="pin" />

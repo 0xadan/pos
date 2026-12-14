@@ -28,7 +28,7 @@ import {
   limpiarTicketSiExiste,
   tonosError,
   esperarConectada,
-  irAGestion, TITULO_COBRO, } from './ayudas'
+  irAGestion, irASeccionConfiguracion, TITULO_COBRO, } from './ayudas'
 import { elegirCuenta } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
@@ -365,6 +365,7 @@ test('cobroQR_configuracion: integración y vencimiento', async ({ page }) => {
   await abrirEmparejada(page)
   try {
     await irAGestion(page, 'Configuración')
+    await irASeccionConfiguracion(page, 'opciones')
     const opciones = page.getByRole('region', { name: 'Opciones', exact: true })
     const integracion = opciones.getByLabel('Integración con Mercado Pago')
     const vence = opciones.getByLabel('Vencimiento del QR (segundos)')
@@ -377,8 +378,8 @@ test('cobroQR_configuracion: integración y vencimiento', async ({ page }) => {
     await vence.fill('45')
     await opciones.getByRole('button', { name: 'Guardar' }).click()
     const pin = page.getByRole('dialog', { name: 'PIN del Dueño' })
-    await pin.getByLabel('PIN', { exact: true }).fill(PIN_E2E)
-    await pin.getByRole('button', { name: 'Confirmar' }).click()
+    await pin.getByLabel('PIN del Dueño', { exact: true }).fill(PIN_E2E)
+    await pin.getByRole('button', { name: 'Aceptar', exact: true }).click()
     await expect(pin).toHaveCount(0)
     await page.reload()
     await expect(integracion).toBeChecked()

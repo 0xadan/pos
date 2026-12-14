@@ -7,13 +7,14 @@
 //
 // Contrato de pantalla que asume la spec:
 //   - CajaPC: enlace «Configuración» (href="#/configuracion"). La vista tiene
-//     título «Configuración» y enlace «Volver a la caja»; todo en una página.
+//     título «Configuración» y enlace «Volver a la caja» (barra lateral); una sección por vez con la
+//     sub-navegación «Secciones» (T-DIS-06, decisión 3; ayudas `irAConfiguracion` y `seccionDeRegion`).
 //   - Cada parte es una región (<section aria-label>): «Opciones»,
 //     «Impresión», «Atajos», «Genéricos», «CUITs», «Cuentas de cobro».
 //   - Resultado de guardar: role="status" en la región, «Guardado.» o «No hay
 //     cambios para guardar.» (sin pedir PIN).
-//   - PIN: diálogo «PIN del Dueño», campo «PIN», botones «Confirmar» y
-//     «Cancelar». PIN incorrecto: el diálogo sigue, con role="alert".
+//   - PIN: ventanita «PIN del Dueño» de la caja (T-DIS-06): campo «PIN del Dueño», «Aceptar» y ✕.
+//     PIN incorrecto: la ventanita sigue, con role="alert".
 //   - Impresión: select «Modo de impresión» (preguntar|siempre|nunca), «Guardar».
 //   - Opciones: data-testid="flag-<clave>" por flag (impresion_* van en
 //     Impresión); los no editables, deshabilitados y con su etapa. «Guardar».
@@ -41,7 +42,12 @@ import {
   tituloCaja,
   tonosError,
   esperarConectada,
-  irAGestion, TITULO_COBRO, elegirMedio, NOMBRE_CONFIRMAR_IMPRIMIR,} from './ayudas'
+  irAConfiguracion as irAConfiguracionGestion,
+  irASeccionConfiguracion,
+  seccionDeRegion,
+  LABEL_PIN,
+  NOMBRE_ACEPTAR_PIN,
+  TITULO_COBRO, elegirMedio, NOMBRE_CONFIRMAR_IMPRIMIR,} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -61,9 +67,9 @@ async function seccion(page: Page, nombre: string): Promise<SeccionE2E> {
   return ((await r.json()) as Record<string, SeccionE2E>)[nombre]
 }
 
-async function irAConfiguracion(page: Page): Promise<void> {
-  await irAGestion(page, 'Configuración')
-  await expect(page.getByRole('heading', { name: 'Configuración', exact: true })).toBeVisible()
+// T-DIS-06: una sección por vez; se entra a la que muestra la región.
+async function irAConfiguracion(page: Page, regionNombre: string): Promise<void> {
+  await irAConfiguracionGestion(page, seccionDeRegion(regionNombre))
 }
 
 const region = (page: Page, nombre: string) => page.getByRole('region', { name: nombre, exact: true })
@@ -72,8 +78,8 @@ const dialogoPin = (page: Page) => page.getByRole('dialog', { name: 'PIN del Due
 async function confirmarPin(page: Page, pin = PIN_E2E): Promise<void> {
   const d = dialogoPin(page)
   await expect(d).toBeVisible()
-  await d.getByLabel('PIN', { exact: true }).fill(pin)
-  await d.getByRole('button', { name: 'Confirmar' }).click()
+  await d.getByLabel(LABEL_PIN, { exact: true }).fill(pin)
+  await d.getByRole('button', { name: NOMBRE_ACEPTAR_PIN, exact: true }).click()
 }
 
 async function guardarSinCambios(page: Page, r: Locator): Promise<void> {
@@ -139,7 +145,7 @@ test('configuracion: impresion_modo preguntar → siempre con PIN rige en el cob
   await expect(antesModal).toHaveCount(0)
   await limpiarTicketSiExiste(page)
 
-  await irAConfiguracion(page)
+  await irAConfiguracion(page, 'Impresión')
   const imp = region(page, 'Impresión')
   const modo = imp.getByLabel('Modo de impresión')
   await expect(modo).toHaveValue('preguntar')
@@ -180,7 +186,7 @@ test('configuracion: impresion_modo preguntar → siempre con PIN rige en el cob
 // cambios no pide PIN.
 test('configuracion: flags de etapas futuras deshabilitados y guardar sin cambios sin PIN', async ({ page }) => {
   await abrirEmparejada(page)
-  await irAConfiguracion(page)
+  await irAConfiguracion(page, 'Opciones')
   const op = region(page, 'Opciones')
   for (const [clave, etapa] of [
     ['transferencia_ventana', 'PC-2'],
@@ -201,7 +207,7 @@ test('configuracion: flags de etapas futuras deshabilitados y guardar sin cambio
 test('configuracion: CP-46 atajo prohibido rechazado y el lector no asigna teclas', async ({ page }) => {
   await contarTonosError(page)
   await abrirEmparejada(page)
-  await irAConfiguracion(page)
+  await irAConfiguracion(page, 'Atajos')
   const at = region(page, 'Atajos')
   const campo = at.getByTestId('atajo-retiro').getByRole('textbox')
   await expect(campo).toHaveValue('R')
@@ -240,7 +246,7 @@ test('configuracion: genérico 02 editado con PIN', async ({ page }) => {
     return (await r.json()) as Array<{ codigo: string; nombre: string; categoria_id: number; margen_estimado_pb: number }>
   }
   const original = (await lista()).find((g) => g.codigo === '02')!
-  await irAConfiguracion(page)
+  await irAConfiguracion(page, 'Genéricos')
   const fila = region(page, 'Genéricos').getByTestId('generico-02')
   await expect(fila.getByLabel('Nombre')).toHaveValue(original.nombre)
   try {
@@ -269,7 +275,7 @@ test('configuracion: genérico 02 editado con PIN', async ({ page }) => {
 // RF-07 RN-21: alta de CUIT y de cuenta Manual desde la pantalla.
 test('configuracion: alta de CUIT y cuenta Manual con PIN', async ({ page }) => {
   await abrirEmparejada(page)
-  await irAConfiguracion(page)
+  await irAConfiguracion(page, 'CUITs')
   const cuentas = async () => {
     const r = await page.request.get('/api/cuentas-cobro')
     return ((await r.json()) as { cuentas: Array<{ id: number; nombre: string; cuit: string; tipo: string; admite_transferencia: boolean }> }).cuentas
@@ -283,6 +289,7 @@ test('configuracion: alta de CUIT y cuenta Manual con PIN', async ({ page }) => 
     await expect(dialogoPin(page)).toHaveCount(0)
     await expect(cu.getByText('Titular Config e2e')).toBeVisible()
 
+    await irASeccionConfiguracion(page, seccionDeRegion('Cuentas de cobro'))
     const cc = region(page, 'Cuentas de cobro')
     await cc.getByLabel('Nombre', { exact: true }).fill(CUENTA)
     await cc.getByLabel('CUIT', { exact: true }).selectOption(CUIT)
@@ -317,7 +324,7 @@ test('configuracion: alta de CUIT y cuenta Manual con PIN', async ({ page }) => 
 test('configuracion: redondeo de precios desde la pantalla', async ({ page }) => {
   await abrirEmparejada(page)
   const original = (await seccion(page, 'flags')).valores.redondeo_precio_multiplo_centavos
-  await irAConfiguracion(page)
+  await irAConfiguracion(page, 'Opciones')
   const op = region(page, 'Opciones')
   const campo = op.getByTestId('flag-redondeo_precio_multiplo_centavos').getByRole('textbox')
   const guardado = async () => (await seccion(page, 'flags')).valores.redondeo_precio_multiplo_centavos
