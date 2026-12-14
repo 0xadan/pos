@@ -29,6 +29,9 @@ func TestItemSumable_Tabla(t *testing.T) {
 		{"ajuste", nuevaVenta(dominio.VentaEnCurso, dominio.ItemAjuste, 1000), 1, nil, "Esa línea no se puede sumar."},
 		{"seña", nuevaVenta(dominio.VentaEnCurso, dominio.ItemSena, 1000), 1, nil, "Esa línea no se puede sumar."},
 		{"envase", nuevaVenta(dominio.VentaEnCurso, dominio.ItemEnvase, 1000), 1, nil, "Esa línea no se puede sumar."},
+		{"producto sin ProductoID", &dominio.Venta{Estado: dominio.VentaEnCurso, Items: []dominio.ItemVenta{
+			{ID: 1, Tipo: dominio.ItemProducto, CantidadMilesimas: 1000},
+		}}, 1, nil, "Esa línea no se puede sumar."},
 		{"en 0", nuevaVenta(dominio.VentaEnCurso, dominio.ItemProducto, 0), 1, dominio.ErrNoExiste, ""},
 		{"inexistente", nuevaVenta(dominio.VentaEnCurso, dominio.ItemProducto, 1000), 99, dominio.ErrNoExiste, ""},
 		{"venta no en curso", nuevaVenta(dominio.VentaEsperandoPago, dominio.ItemProducto, 1000), 1, dominio.ErrTransicionInvalida, ""},

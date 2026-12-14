@@ -43,7 +43,7 @@
 
 <div class="flex flex-col gap-[0.875em]">
   {#if conChips}
-    <span id={idTitulo} class="text-[0.8125em] leading-[1.2] font-bold uppercase tracking-[0.05em] text-tinta-2">{titulo}</span>
+    <span id={idTitulo} class="text-[0.8125em] leading-[normal] font-bold uppercase tracking-[0.05em] text-tinta-2">{titulo}</span>
     <div
       {id}
       role="radiogroup"
@@ -74,7 +74,7 @@
       {/each}
     </div>
   {:else}
-    <label class="text-[0.8125em] leading-[1.2] font-bold uppercase tracking-[0.05em] text-tinta-2" for={id}>{titulo}</label>
+    <label class="text-[0.8125em] leading-[normal] font-bold uppercase tracking-[0.05em] text-tinta-2" for={id}>{titulo}</label>
     <select
       {id}
       value={cuentaId === null ? '' : String(cuentaId)}

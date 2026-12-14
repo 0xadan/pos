@@ -195,3 +195,18 @@ test('cobro-cc-diseno: atajos ocultos sin Alt, visibles con Alt y el cobro sigue
   await page.keyboard.press('Escape')
   await expect(d).toHaveCount(0)
 })
+
+test('cobro-cc-diseno: Esc con el buscador abierto cierra solo el buscador; el segundo Esc cierra el cobro', async ({ page }) => {
+  // RN-15 / revisión F4: el Esc del buscador no se propaga al despacho global de la caja.
+  const { d } = await abrir(page, { width: 1366, height: 768 })
+  await d.getByRole('button', { name: 'Cambiar', exact: true }).click()
+  const buscar = d.getByLabel('Buscar cliente')
+  await expect(buscar).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(d.getByLabel('Buscar cliente')).toHaveCount(0)
+  await expect(d).toBeVisible()
+  await expect(d.getByLabel(LABEL_PAGA_AHORA)).toBeFocused()
+  await expect(d.getByTestId('cc-cliente-tarjeta')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(d).toHaveCount(0)
+})

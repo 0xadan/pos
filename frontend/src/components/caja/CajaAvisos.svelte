@@ -108,7 +108,7 @@
 
 {#if actual !== null}
   <div
-    class="mt-[0.5em] flex shrink-0 flex-col gap-[0.5em] {flotante ? 'fixed inset-x-0 top-0 z-40 mx-auto max-h-[40vh] max-w-3xl overflow-y-auto px-4' : ''}"
+    class="mt-[0.75em] flex shrink-0 flex-col gap-[0.5em] {flotante ? 'fixed inset-x-0 top-0 z-40 mx-auto max-h-[40vh] max-w-3xl overflow-y-auto px-4' : ''}"
     data-testid="banda-avisos"
   >
     {#if actual === 'codigo'}

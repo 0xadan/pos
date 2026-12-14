@@ -20,7 +20,7 @@
 </script>
 
 <div class="flex w-[16.25em] shrink-0 flex-col gap-[0.5em]" data-testid="espera-medios">
-  <span class="text-[0.8125em] leading-[1.2] font-bold uppercase tracking-[0.05em] text-tinta-2">Medio de pago</span>
+  <span class="text-[0.8125em] leading-[normal] font-bold uppercase tracking-[0.05em] text-tinta-2">Medio de pago</span>
   {#each MEDIOS as m (m.id)}
     {@const elegido = m.id === medio}
     <button

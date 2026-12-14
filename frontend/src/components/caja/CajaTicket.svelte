@@ -121,7 +121,7 @@
   {/if}
 
   <!-- Una sola fila de encabezado, como el diseño: «Cant. · N artículos · kg · Importe». -->
-  <div class="grid shrink-0 grid-cols-[2.25em_minmax(0,1fr)_8em_2.75em] items-center gap-x-[0.75em] border-b border-borde bg-suave py-[0.6em] pr-[0.75em] pl-[0.5em] text-[0.8em] font-bold uppercase tracking-[0.04em] text-tinta-2">
+  <div class="grid shrink-0 grid-cols-[2.25em_minmax(0,1fr)_8em_2.75em] items-center gap-x-[0.75em] border-b border-borde bg-suave py-[0.6em] pr-[0.75em] pl-[0.5em] text-[0.8em] leading-[normal] font-bold uppercase tracking-[0.04em] text-tinta-2">
     <span class="text-right" aria-hidden="true">Cant.</span>
     <span class="flex min-w-0 items-center gap-[0.75em] pl-[0.35em]">
       <span class="truncate" data-testid="ticket-cabecera">{items.length === 0 ? 'Ticket nuevo' : textoResumenArticulos(items)}</span>
@@ -147,7 +147,7 @@
         <li class="flex flex-1 flex-col items-center justify-center gap-[1.25em] p-[1em] text-tinta-2" role="presentation" data-testid="ticket-vacio">
           {#if ultimaVenta}
             <div
-              class="flex items-center gap-[2em] rounded-[16px] bg-exito-fondo py-[1.25em] pr-[1.25em] pl-[2em] text-exito-texto"
+              class="flex items-center gap-[2em] rounded-[16px] bg-exito-fondo py-[1.25em] leading-[normal] pr-[1.25em] pl-[2em] text-exito-texto"
               data-testid="aviso-ultima-venta"
               role="status"
             >
@@ -210,7 +210,7 @@
                 {/if}
               </span>
               {#if detalle !== ''}
-                <span data-testid="item-detalle" class="block truncate text-[0.8em] font-normal tabular-nums text-tinta-2">{detalle}</span>
+                <span data-testid="item-detalle" class="block truncate text-[0.8em] leading-[1.25] font-normal tabular-nums text-tinta-2">{detalle}</span>
               {/if}
             </span>
             <span class="text-right font-bold tabular-nums">{formatearPantalla(it.importeCentavos)}</span>

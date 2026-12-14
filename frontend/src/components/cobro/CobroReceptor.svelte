@@ -27,21 +27,21 @@
 </script>
 
 {#if fijado !== null}
-  <p class="mt-[1em] rounded-[0.625em] bg-fondo px-[1em] py-[0.625em] font-medium text-tinta" data-testid="receptor-fijado">
+  <p class="rounded-[0.625em] bg-fondo px-[1em] py-[0.625em] font-medium text-tinta" data-testid="receptor-fijado">
     Cliente identificado: {TIPOS_DOCUMENTO.find((x) => x.tipo === fijado.docTipo)?.nombre ?? 'Documento'}
     {fijado.docNro}
   </p>
 {:else if !visible}
   <button
     type="button"
-    class="mt-[1em] inline-flex h-[3em] items-center rounded-[0.625em] border border-borde-fuerte bg-white px-[1em] font-semibold text-tinta hover:bg-fondo"
+    class="inline-flex h-[3em] items-center rounded-[0.625em] border border-borde-fuerte bg-white px-[1em] font-semibold text-tinta hover:bg-fondo"
     disabled={enviando}
     onclick={onAbrir}
   >
     Identificar cliente
   </button>
 {:else}
-  <fieldset class="mt-[1em] space-y-[0.75em] rounded-[0.75em] border border-borde bg-suave p-[1em]" data-testid="bloque-receptor">
+  <fieldset class="space-y-[0.75em] rounded-[0.75em] border border-borde bg-suave p-[1em]" data-testid="bloque-receptor">
     <legend class="px-[0.25em] font-bold text-tinta">Identificar cliente{obligatorio ? ' (obligatorio)' : ''}</legend>
     <div class="grid grid-cols-1 gap-[0.75em] sm:grid-cols-3">
       <label class="block">

@@ -102,3 +102,31 @@ Desvíos:
 - La nota «(Sin cliente asignado)» en Fiado se mantiene (ADR 0028).
 
 Cambios de specs: `cobro-diseno` (el caso de tanda 5 pasa a tanda 6: menú flotante sin mover la lista, un medio por vez, «Otros medios/Falta», teclado en efectivo de mixto, ↑/↓ entre tramos); `cobro-mixto-digital` (`cobro-total` = restante, «Ya pagado ✓ QR», se carga el monto del tramo visible y el otro se completa solo); `caja-cobro` y `caracterizacion-cobro-errores` (ídem: se carga el tramo que se ve o se cambia tocando el medio).
+
+## Correcciones F4 (2026-12-14)
+
+- Esc / Alt+V con el buscador de clientes abierto en el cobro de cuenta cierra solo el buscador (`ModalCobroCC.volverDelBuscador()`, llamado desde `cancelarModalActivo` en `CajaPC.svelte`); el segundo Esc cierra el cobro. Spec nueva en `e2e/cobro-cc-diseno.spec.ts` (falló antes del arreglo).
+- Vitest en `teclado/caja.test.ts`: Alt+1…5 con el cobro enviando o con `cobroMedioCambiable: false` da `ninguna` en los cinco pasos de medio (ya andaba; queda cubierto).
+- Ayuda H: «0…9 escribir el monto» sale una sola vez (solo `FILAS_MEDIO_COBRO`; `filasFijas` no la emite). Sin cambios.
+- `config/atajos.json` no admite notas: el backend (`shared/atajos/atajos.go`, `decodificar`) rechaza claves fuera de `version`/`teclas` y `teclas` debe ser exactamente el catálogo. No se tocó; Alt+1…5 en el cobro quedan documentados en la ayuda H.
+- Verificado: elegir medio es solo estado local (`ModalCobro.elegirDigital`); la orden QR/Point y la espera de transferencia nacen al confirmar. Lo prueban `cobro-qr.spec.ts` 216–229 (elegir QR + cuenta y confirmar a mano: 0 POST `/cobro-qr`) y 108–111, `cobro-point.spec.ts` 153–154 y `transferencia-automatica.spec.ts` 101–102 (la espera aparece recién tras `boton-confirmar-cobro`).
+
+### Correcciones F4 (backend)
+- `servicio/sumar_item_test.go`: `TestSumarItem_ProductoYaNoSumable` (producto desactivado; producto con tipo PESABLE) exige `datos_invalidos` con el mensaje «Ese producto ya no se puede sumar…» y ticket sin cambios. `TestSumarItem_CobroAbierto_SinTurno_Inexistente` partida en subtests.
+- `dominio/sumar_item_test.go`: caso «producto sin ProductoID» en `TestItemSumable_Tabla`.
+- Mutaciones a mano en worktree: `!ok || Tipo != NORMAL` -> `!ok` falla (caso tipo); `ProductoID == nil` -> `false` falla. La reducción a solo `Tipo != NORMAL` es equivalente (con `!ok` el producto es cero y su Tipo es «»), no se puede matar.
+
+## Correcciones del comparador (2026-12-14)
+
+Antes: `cobro-cc-diseno`, `cobro-diseno` y `caracterizacion-atajos` en verde (70) con las correcciones F4.
+
+- D1 caja: `py-[0.75em]` en la sección y `mt-[0.75em]` entre campo, avisos, ticket y barra (12 px como el lienzo). D2 barra 60 px (`min-h-[4em]`). D3 chip de modo 28×105 px. D4 encabezado del ticket y D5 detalle de línea con `leading-[normal]`/`leading-[1.25]` (30 y 17 px). D9 tarjeta del vuelto `leading-[normal]` (148 px; el lienzo 146 por métrica de fuente).
+- D7 `.con-teclas kbd` en monoespaciada, 600 y 0.8em (igual que el `kbd` global del lienzo). D8 panel de teclas 46.5em (744 px), 15 acciones en 5 filas (paso 25,7 px); «Elegir línea», «Multiplicar» y «Buscar por referencia» quedan solo en la ayuda H.
+- D12 tarjeta Manual: recuadro con `py-[1.25em]`, título `leading-[1.2]`, resumen `py-[0.5em]` y `CobroReceptor` sin `mt` (ya lo separa el `gap`): «Identificar cliente» entra entero (48 px, termina en 619).
+- D13 paneles previos al envío: el verde mide 60 px (`h-[3em]`); el texto sigue siendo «Cobrar con QR $X» / «Esperar transferencia $X» / «Cobrar con Point $X» porque el lienzo no dibuja este paso; el recuadro gris (`ResumenMedio llenar`) llena la columna.
+- D14 rótulos «Medio de pago» (espera) y de cuenta con `leading-[normal]`, igual que en efectivo.
+- D15 «Cuotas» sin flechitas (`.sin-flechas`) y «Marca» sin el indicador nativo del datalist (`.sin-indicador`) con flecha propia.
+- D16 el menú «+ Pagar una parte…» sale a la derecha del botón, sobre la columna del detalle: no tapa ningún medio.
+- Sin cambios: ✕ y «Crear producto» en 44 px; aviso ámbar de `CajaSinRed`.
+
+Lado a lado en `pos-rediseno/t-dis-05/final2/lado-<Nombre>.png` (22: caja, cobro, paneles previos, mixto con menú, esperas de QR, transferencia y Point, y rechazo). No se regeneraron `CajaSinRed`, `CobroSinRed*`, `CobroQRVencido`, `CobroFiado`, `CobroCuenta` ni `CobroMixto` (tocan solo márgenes o rótulos ya medidos en los demás). Spec y config temporales borrados.

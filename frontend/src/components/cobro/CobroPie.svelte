@@ -57,7 +57,7 @@
   type="button"
   class="flex items-center justify-center bg-cobrar font-extrabold text-white hover:bg-cobrar-oscuro disabled:opacity-60 {simple
     ? 'h-[2.3077em] min-w-[8.46em] gap-[0.46em] rounded-[0.46em] px-[1em] text-[1.625em]'
-    : 'h-[3.75em] min-w-[13.75em] gap-[0.5em] rounded-[0.75em] px-[1.5em] text-[1.25em]'}"
+    : 'h-[3em] min-w-[13.75em] gap-[0.5em] rounded-[0.6em] px-[1.25em] text-[1.25em]'}"
   tabindex="-1"
   data-testid="boton-confirmar-cobro"
   aria-label={simple ? `Cobrar ${total}` : undefined}

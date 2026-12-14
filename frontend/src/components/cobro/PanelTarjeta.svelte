@@ -35,7 +35,7 @@
   const campo = 'mt-[0.375em] h-[3em] w-full rounded-[0.625em] border border-borde bg-white px-[0.875em] text-[1.0625em] text-tinta'
 </script>
 
-<div class="flex flex-col gap-[0.875em]" data-testid="cobro-tarjeta">
+<div class="flex flex-col gap-[0.875em] {enMixto ? '' : 'flex-1'}" data-testid="cobro-tarjeta">
   {#if enMixto}
     <CabeceraMedio titulo={integrada ? 'Tarjeta con Mercado Pago Point' : 'Tarjeta (Manual)'} {enMixto} {enviando} {onQuitar} />
   {/if}
@@ -51,10 +51,11 @@
     titulo={enMixto ? '' : integrada ? 'Tarjeta con Mercado Pago Point' : 'Tarjeta (Manual)'}
     texto={!enMixto && integrada && cuentaElegida?.terminalId ? `Terminal ${cuentaElegida.terminalId}` : ''}
     centrado={false}
+    llenar={!enMixto}
   >
   <div class="grid grid-cols-1 gap-[0.75em] {integrada ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}">
     {#if !integrada}
-      <div>
+      <div class="relative">
         <label class={etiqueta} for="cobro-tarjeta-marca-{tramoId}">Marca</label>
         <input
           id="cobro-tarjeta-marca-{tramoId}"
@@ -63,12 +64,14 @@
           value={valores.marca}
           data-campo="marca"
           oninput={(ev) => onCampo('marca', ev)}
-          class={campo}
+          class="{campo} sin-indicador pr-[2.25em]"
           type="text"
           autocomplete="off"
           spellcheck="false"
           placeholder="Visa, Mastercard…"
         />
+        <!-- Flecha propia (no la nativa del datalist), como los desplegables del lienzo. -->
+        <svg class="pointer-events-none absolute right-[0.875em] bottom-[1.1em] text-tinta-2" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
         <datalist id="marcas-tarjeta-sugeridas-{tramoId}">
           {#each MARCAS_SUGERIDAS as m (m)}
             <option value={m}></option>
@@ -83,7 +86,7 @@
         value={valores.cuotas}
         data-campo="cuotas"
         oninput={(ev) => onCampo('cuotas', ev)}
-        class="{campo} text-right"
+        class="{campo} sin-flechas text-right"
         type="number"
         min="1"
         step="1"
@@ -132,7 +135,7 @@
     </div>
   {/if}
 
-  <div class="grid grid-cols-2 gap-[0.75em] rounded-[0.75em] bg-white px-[1.25em] py-[0.75em]">
+  <div class="grid grid-cols-2 gap-[0.75em] rounded-[0.75em] bg-white px-[1.25em] py-[0.5em]">
     <div>
       <span class="block text-[0.875em] text-tinta-2">Recargo cuotas</span>
       <span class="text-[1.25em] font-bold text-info-texto" data-testid="cobro-tarjeta-recargo">{recargoTexto}</span>

@@ -24,7 +24,7 @@
   const { tramoId, integrada, enMixto, enviando, monto, cuentas, cuentaId, cuentaElegida, manual, onMontoInput, onElegirCuenta, onQuitar }: Props = $props()
 </script>
 
-<div class="flex flex-col gap-[0.875em]" data-testid="cobro-qr">
+<div class="flex flex-col gap-[0.875em] {enMixto ? '' : 'flex-1'}" data-testid="cobro-qr">
   {#if enMixto}
     <CabeceraMedio titulo={integrada ? 'QR de Mercado Pago' : 'QR (Manual)'} {enMixto} {enviando} {onQuitar} />
   {/if}
@@ -37,6 +37,7 @@
   <CampoCuentaCobro id="cobro-cuenta-qr-{tramoId}" titulo="Cuenta que cobra" {cuentas} {cuentaId} elegida={cuentaElegida} sinDetalle {enviando} onElegir={onElegirCuenta} />
   {#if !enMixto}
     <ResumenMedio
+      llenar
       titulo={integrada ? 'QR de Mercado Pago' : 'QR (Manual)'}
       texto={integrada ? 'Al cobrar, que escanee el QR de la caja' : 'Confirmá cuando veas el pago en Mercado Pago'}
     />

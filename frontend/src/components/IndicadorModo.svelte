@@ -14,7 +14,7 @@
 <span
   class={modo === 'modal'
     ? 'sr-only'
-    : `inline-flex h-[1.75em] items-center gap-[0.4em] rounded-full px-[0.65em] text-[0.8em] font-extrabold tracking-[0.06em] ${color}`}
+    : `inline-flex h-[2.1875em] items-center gap-[0.4em] rounded-full px-[0.6em] text-[0.8em] font-extrabold tracking-[0.06em] ${color}`}
   data-testid="indicador-modo"
   data-modo={modo}
   aria-live="polite"

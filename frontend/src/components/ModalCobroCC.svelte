@@ -145,6 +145,13 @@
     queueMicrotask(() => campoMonto?.focus())
   }
 
+  /** Esc / Alt+V con el buscador abierto: cierra solo el buscador (true); sin buscador, false y la caja cierra el cobro. */
+  export function volverDelBuscador(): boolean {
+    if (!buscando) return false
+    cerrarBuscador()
+    return true
+  }
+
   function elegirDeudor(id: number): void {
     seleccionarDeudor(String(id))
     cerrarBuscador()

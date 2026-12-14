@@ -1669,4 +1669,17 @@ describe('teclado del cobro con un medio elegido (T-DIS-05)', () => {
     // Sin el cobro, Alt+1 sigue siendo la pestaña 1 del panel.
     expect(accionCaja(t('1', { alt: true }), ESCANEO)).toBe('cambiar_pestana')
   })
+
+  it('revisión F4: con el cobro enviando o sin poder cambiar el medio, Alt+1…Alt+5 no hacen nada', () => {
+    const pasos = ['efectivo', 'transferencia', 'qr', 'tarjeta', 'fiado'] as const
+    for (const cobroPaso of pasos) {
+      const enviando: ContextoCaja = { ...CAMBIABLE, cobroPaso, enviando: true }
+      const sinTramos: ContextoCaja = { ...CAMBIABLE, cobroPaso, cobroMedioCambiable: false }
+      for (const n of ['1', '2', '3', '4', '5']) {
+        // Ni pestaña del panel ni medio: 'ninguna'.
+        expect(accionCaja(t(n, { alt: true }), enviando), `${cobroPaso} enviando Alt+${n}`).toBe('ninguna')
+        expect(accionCaja(t(n, { alt: true }), sinTramos), `${cobroPaso} no cambiable Alt+${n}`).toBe('ninguna')
+      }
+    }
+  })
 })

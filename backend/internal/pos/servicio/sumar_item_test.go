@@ -111,27 +111,67 @@ func TestSumarItem_Pesable_Rechazado(t *testing.T) {
 
 func TestSumarItem_CobroAbierto_SinTurno_Inexistente(t *testing.T) {
 	e := nuevoEntorno(t, true)
-	if _, err := e.pos.SumarItem(conCaja(t), 1); !errors.Is(err, dominio.ErrSinTurno) {
-		t.Errorf("sin turno = %v", err)
-	}
+	t.Run("sin turno", func(t *testing.T) {
+		if _, err := e.pos.SumarItem(conCaja(t), 1); !errors.Is(err, dominio.ErrSinTurno) {
+			t.Errorf("sin turno = %v", err)
+		}
+	})
 	e.abrirTurno()
 	e.sembrarNormal("Coca-Cola 2.25L", nil, 150_000, 95_000, "7790895000997")
 	v := e.escanear("7790895000997", 1)
-	if _, err := e.pos.SumarItem(conCaja(t), 99999); !errors.Is(err, dominio.ErrNoExiste) {
-		t.Errorf("inexistente = %v", err)
+	t.Run("inexistente", func(t *testing.T) {
+		if _, err := e.pos.SumarItem(conCaja(t), 99999); !errors.Is(err, dominio.ErrNoExiste) {
+			t.Errorf("inexistente = %v", err)
+		}
+	})
+	t.Run("id cero", func(t *testing.T) {
+		if _, err := e.pos.SumarItem(conCaja(t), 0); err == nil {
+			t.Errorf("id 0 debía fallar")
+		}
+	})
+	t.Run("cobro abierto", func(t *testing.T) {
+		if _, err := e.base.Escritor().ExecContext(t.Context(), "UPDATE venta SET estado = 'EsperandoPago'"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.pos.SumarItem(conCaja(t), v.Items[0].ID); !errors.Is(err, dominio.ErrCobroEnCurso) {
+			t.Errorf("cobro abierto = %v; quiero ErrCobroEnCurso", err)
+		}
+		var cant int64
+		_ = e.base.Lector().QueryRowContext(t.Context(), "SELECT cantidad_milesimas FROM item_venta").Scan(&cant)
+		if cant != 1000 {
+			t.Errorf("cantidad = %d; quiero 1000", cant)
+		}
+	})
+}
+
+// T-DIS-05 F4: el producto cambió después de agregar la línea; «+» no suma.
+func TestSumarItem_ProductoYaNoSumable(t *testing.T) {
+	casos := []struct{ nombre, sql string }{
+		{"desactivado", "UPDATE producto SET activo = 0, deleted_at = '2026-12-01T00:00:00.000Z' WHERE id = ?"},
+		{"tipo distinto de NORMAL", "UPDATE producto SET tipo = 'PESABLE', plu = 150, precio_kg_centavos = 1200000, precio_venta_centavos = NULL WHERE id = ?"},
 	}
-	if _, err := e.pos.SumarItem(conCaja(t), 0); err == nil {
-		t.Errorf("id 0 debía fallar")
-	}
-	if _, err := e.base.Escritor().ExecContext(t.Context(), "UPDATE venta SET estado = 'EsperandoPago'"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.pos.SumarItem(conCaja(t), v.Items[0].ID); !errors.Is(err, dominio.ErrCobroEnCurso) {
-		t.Errorf("cobro abierto = %v; quiero ErrCobroEnCurso", err)
-	}
-	var cant int64
-	_ = e.base.Lector().QueryRowContext(t.Context(), "SELECT cantidad_milesimas FROM item_venta").Scan(&cant)
-	if cant != 1000 {
-		t.Errorf("cantidad = %d; quiero 1000", cant)
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			e := nuevoEntorno(t, true)
+			e.abrirTurno()
+			p := e.sembrarNormal("Coca-Cola 2.25L", nil, 150_000, 95_000, "7790895000997")
+			v := e.escanear("7790895000997", 1)
+			if _, err := e.base.Escritor().ExecContext(t.Context(), c.sql, p.ID); err != nil {
+				t.Fatal(err)
+			}
+			_, err := e.pos.SumarItem(conCaja(t), v.Items[0].ID)
+			var de *dominio.Error
+			if !errors.As(err, &de) || de.Codigo != dominio.CodigoDatosInvalidos ||
+				de.Mensaje != "Ese producto ya no se puede sumar: escanealo de nuevo." {
+				t.Fatalf("err = %v; quiero datos_invalidos «ya no se puede sumar»", err)
+			}
+			var cant int64
+			if err := e.base.Lector().QueryRowContext(t.Context(), "SELECT cantidad_milesimas FROM item_venta").Scan(&cant); err != nil {
+				t.Fatal(err)
+			}
+			if cant != 1000 || e.contar("SELECT count(*) FROM item_venta") != 1 {
+				t.Errorf("el ticket cambió: cantidad = %d", cant)
+			}
+		})
 	}
 }

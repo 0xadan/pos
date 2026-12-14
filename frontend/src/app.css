@@ -109,9 +109,23 @@ textarea {
   background: #ffe27a;
   border: 1px solid #b08a00;
   color: #1b1d1f;
-  font-family: inherit;
-  font-size: 0.75em;
-  font-weight: 700;
+  font-family: ui-monospace, 'DejaVu Sans Mono', monospace;
+  font-size: 0.8em;
+  font-weight: 600;
+}
+
+/* Campos sin los controles nativos (T-DIS-05): número sin flechitas y datalist sin su indicador. */
+.sin-flechas {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.sin-flechas::-webkit-inner-spin-button,
+.sin-flechas::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.sin-indicador::-webkit-calendar-picker-indicator {
+  display: none !important;
 }
 
 /* Aro de foco del sistema. Global cambiaría el aspecto actual: queda opt-in

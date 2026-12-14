@@ -744,7 +744,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
           {@const integ = esIntegrado(t)}
           {@const cuentaElegida = cuentaDe(t)}
           {@const recargoT = recargoDe(t)}
-          <div class="flex flex-col {medio === 'EFECTIVO' ? 'flex-1' : 'shrink-0'}" hidden={t.id !== tramoVisible?.id} data-testid="tramo-cobro" data-tramo={t.id}>
+          <div class="flex flex-col {medio === 'EFECTIVO' || (!enMixto && medio !== 'FIADO') ? 'flex-1' : 'shrink-0'}" hidden={t.id !== tramoVisible?.id} data-testid="tramo-cobro" data-tramo={t.id}>
           {#if medio === 'EFECTIVO'}
             <PanelEfectivo
               tramoId={t.id}

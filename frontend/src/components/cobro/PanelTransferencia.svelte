@@ -24,7 +24,7 @@
   const { tramoId, integrada, enMixto, enviando, monto, cuentas, cuentaId, cuentaElegida, manual, onMontoInput, onElegirCuenta, onQuitar }: Props = $props()
 </script>
 
-<div class="flex flex-col gap-[0.875em]" data-testid="cobro-transferencia">
+<div class="flex flex-col gap-[0.875em] {enMixto ? '' : 'flex-1'}" data-testid="cobro-transferencia">
   {#if enMixto}
     <CabeceraMedio titulo={integrada ? 'Transferencia con Mercado Pago' : 'Transferencia (Manual)'} {enMixto} {enviando} {onQuitar} />
     <CampoMontoMedio id="cobro-monto-transferencia-{tramoId}" etiqueta="Monto transferencia" valor={monto} onInput={onMontoInput} />
@@ -40,6 +40,7 @@
   <CampoCuentaCobro id="cobro-cuenta-transferencia-{tramoId}" titulo="Cuenta que recibe" {cuentas} {cuentaId} elegida={cuentaElegida} sinDetalle={!enMixto} {enviando} onElegir={onElegirCuenta} />
   {#if !enMixto}
     <ResumenMedio
+      llenar
       titulo={integrada ? 'Transferencia con Mercado Pago' : 'Transferencia (Manual)'}
       texto={cuentaElegida?.alias ? 'Por el monto exacto, al alias ' : cuentaElegida?.cvu ? 'Por el monto exacto, al CVU ' : 'Por el monto exacto'}
       destacado={cuentaElegida?.alias ?? cuentaElegida?.cvu ?? ''}

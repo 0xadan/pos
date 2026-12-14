@@ -98,7 +98,7 @@
   let impresionModo = $state<ImpresionModo>('preguntar')
   let impresionDefault = $state<ImpresionDefault>('no_imprimir')
   let modalClienteRef: { moverSeleccion(delta: -1 | 1): void; confirmar(): Promise<void> } | undefined = $state()
-  let modalCobroCCRef: { confirmar(): Promise<void> } | undefined = $state()
+  let modalCobroCCRef: { confirmar(): Promise<void>; volverDelBuscador(): boolean } | undefined = $state()
 
   // Cobro en efectivo/fiado/manuales (Espacio) y cancelación F11 (T-PC1-16, T-PC1-23).
   const clienteAptitud = crearClienteAptitud(api)
@@ -481,7 +481,7 @@
       case 'consultor': return ops.cerrarConsultor()
       case 'espera': return ops.cerrarEspera()
       case 'cliente': return cerrarCliente()
-      case 'cobroCC': return ops.cerrarModalCobroCC()
+      case 'cobroCC': return modalCobroCCRef?.volverDelBuscador() ? undefined : ops.cerrarModalCobroCC()
       case 'esperaQR': return void cobro.accionQR(botonesDe(esperaQR!)[0] === 'cancelar' ? 'cancelar' : 'volver')
       case 'cobro': return cobro.cerrarModalCobro()
       case 'cancelar': return ops.cerrarModalCancelar()
@@ -686,9 +686,6 @@
     { tecla: teclaMapa('recargo', 'E'), accion: 'Recargo' },
     { tecla: teclaMapa('descuento', 'D'), accion: 'Descuento' },
     { tecla: teclaEspera, accion: 'Ver en espera' },
-    { tecla: `${teclaMapa('linea_anterior', '↑')} ${teclaMapa('linea_siguiente', '↓')}`, accion: 'Elegir línea' },
-    { tecla: 'N*', accion: 'Multiplicar' },
-    { tecla: teclaMapa('buscar_referencia', 'B'), accion: 'Buscar por referencia' },
   ])
 
   function alTeclear(ev: KeyboardEvent): void {
@@ -759,7 +756,7 @@
 
 <section
   class="mx-auto flex min-h-0 w-full flex-1 flex-col px-[0.75em] {turno.estado.carga === 'abierto'
-    ? 'overflow-hidden pt-[0.5em] pb-[0.25em]'
+    ? 'overflow-hidden py-[0.75em]'
     : 'max-w-4xl overflow-y-auto pt-4 pb-10'}"
 >
   {#if teclado.estado.carga === 'error'}
@@ -796,7 +793,7 @@
     {@const venta = ticket.estado.venta}
     {@const items = venta?.items ?? []}
 
-    <div class="mt-[0.5em] grid min-h-0 flex-1 grid-cols-1 gap-[0.75em] md:max-[1599px]:grid-cols-[minmax(0,1fr)_24.5em] min-[1600px]:grid-cols-[minmax(0,1fr)_30em]">
+    <div class="grid min-h-0 flex-1 grid-cols-1 gap-[0.75em] md:max-[1599px]:grid-cols-[minmax(0,1fr)_24.5em] min-[1600px]:grid-cols-[minmax(0,1fr)_30em]">
       <div class="flex min-h-0 min-w-0 flex-col">
         <!-- Fila del campo y «Buscar»: la búsqueda se superpone a la celda del campo (PanelBusqueda). -->
         <div class="relative grid shrink-0 grid-cols-[minmax(0,1fr)_auto] gap-x-[0.5em]">
@@ -862,14 +859,14 @@
         </div>
 
         {#if ticket.estado.error && !modales.abierto}
-          <p class="mt-[0.5em] rounded-[10px] bg-error-fondo px-4 py-2 font-medium text-error-texto" role="alert">
+          <p class="mt-[0.75em] rounded-[10px] bg-error-fondo px-4 py-2 font-medium text-error-texto" role="alert">
             {ticket.estado.error}
           </p>
         {/if}
 
         {@render avisos()}
 
-        <div class="mt-[0.5em] flex min-h-0 flex-1 flex-col">
+        <div class="mt-[0.75em] flex min-h-0 flex-1 flex-col">
           <CajaTicket
             {items}
             {venta}

@@ -41,7 +41,7 @@
     </button>
     {#if abierto}
       <div
-        class="absolute bottom-[calc(100%+0.5em)] left-0 z-10 flex flex-col gap-[0.5em] rounded-[0.75em] border border-borde bg-white p-[0.5em] shadow-modal {enPie ? 'min-w-[16.25em]' : 'w-full'}"
+        class="absolute z-10 flex flex-col gap-[0.5em] rounded-[0.75em] border border-borde bg-white p-[0.5em] shadow-modal {enPie ? 'bottom-[calc(100%+0.5em)] left-0 min-w-[16.25em]' : 'bottom-0 left-[calc(100%+0.5em)] w-full'}"
         data-testid="menu-sumar-medio"
       >
         {#each medios as m (m)}
