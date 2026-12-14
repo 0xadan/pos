@@ -298,6 +298,12 @@ test.describe('gestión, carril D: Cobros recibidos y Facturación pendiente', (
       await expect(distinta).toContainText('Monto')
       await expect(distinta).toContainText('≠ Distinto')
       await expect(conflicto.locator('[data-difiere="no"]')).toHaveCount(3)
+      // El foco inicial no va a la acción de peligro: un Enter al abrir no libera el número.
+      await expect(conflicto.getByTestId('liberar-numero')).not.toBeFocused()
+      await expect(conflicto.getByTestId('conflicto-inicio')).toBeFocused()
+      await page.keyboard.press('Enter')
+      await expect(page.getByRole('dialog', { name: 'Liberar el número' })).toHaveCount(0)
+      await expect(conflicto).toBeVisible()
       await conflicto.getByTestId('liberar-numero').click()
       await expect(page.getByRole('dialog', { name: 'Liberar el número' })).toBeVisible()
       await page.keyboard.press('Escape')

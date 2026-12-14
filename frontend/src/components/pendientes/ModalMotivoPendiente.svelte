@@ -60,8 +60,8 @@
 
 <MarcoModal {titulo} onCerrar={alCancelar} tamano="h-[28.75em] max-w-[40em]" ariaCerrar="Cerrar" idTitulo="titulo-motivo-pendiente">
   {#if detalle}<p class="m-0 text-tinta-suave">{detalle}</p>{/if}
-  <form id={ID_FORM} class="flex flex-col" onsubmit={seguir}>
-    <label class="etiqueta-campo" for="campo-motivo-pendiente">Motivo</label>
+  <form id={ID_FORM} class="flex flex-col gap-[0.375em]" onsubmit={seguir}>
+    <label class="etiqueta-campo mb-0" for="campo-motivo-pendiente">Motivo</label>
     <textarea
       id="campo-motivo-pendiente"
       bind:this={campo}
@@ -73,10 +73,11 @@
       aria-describedby="aviso-motivo-pendiente"
       data-testid="campo-motivo"
     ></textarea>
-    <p id="aviso-motivo-pendiente" class="m-0 mt-[0.4286em] text-[0.875em] text-tinta-2" data-testid="aviso-motivo">{AVISO_MOTIVO}</p>
-    {#if error}<p class="m-0 mt-[0.4286em] text-[0.875em] font-semibold text-error" role="alert">{error}</p>{/if}
+    <p id="aviso-motivo-pendiente" class="m-0 text-[0.875em] text-tinta-2" data-testid="aviso-motivo">{AVISO_MOTIVO}</p>
+    {#if error}<p class="m-0 text-[0.875em] font-semibold text-error" role="alert">{error}</p>{/if}
   </form>
-  <p class="m-0 mt-auto rounded-[0.8em] bg-fondo px-[1.0667em] py-[0.8em] text-[0.9375em] text-tinta-suave">Queda registrado con el motivo.</p>
+  <!-- Boceto: el recuadro queda a 14 px del pie (su cuerpo desborda 6 px); acá se replica sin scroll. -->
+  <p class="m-0 mt-auto -mb-[0.4em] rounded-[0.8em] bg-fondo px-[1.0667em] py-[0.8em] text-[0.9375em] text-tinta-suave">Queda registrado con el motivo.</p>
   {#snippet pie()}
     <button type="submit" form={ID_FORM} class={peligro ? 'boton-peligro' : 'boton-primario boton-18'} data-testid="motivo-seguir">{textoBoton}</button>
   {/snippet}
