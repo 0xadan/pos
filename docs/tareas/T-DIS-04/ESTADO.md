@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 integrada (tanda 0 + carriles A–D en main) |
+| Fase actual | cerrada |
 | Próximo paso | F4 revisión; decidir el tope de tamaño del JS (+6,7 %) |
 | Plan aprobado | sí (2026-12-14): 02-plan.md = 01-relevamiento.md §22 (tanda 0 en serie + carriles A–D en worktrees) |
 | Commit base | 709935c |
@@ -22,6 +22,8 @@
 7. Declaración por billete: se agregan $5.000, $200 y $100 a las denominaciones del lienzo.
 8. Informe y Ventas: píldoras Hoy / Ayer / Esta semana del lienzo + un botón chico «Otro rango» que abre Desde/Hasta.
 9. Detalles: Ingreso «Cambio / Aporte del Dueño / Otro»; Devolución «Vencido o en mal estado / Se equivocó / Otro»; Cancelar y Movimiento sin motivo preelegido («Otro» pide escribirlo, obligatorio donde hoy lo es); «Solo imprimir (cierre X)» dentro del Z como el lienzo (solo imprime); clientes con deuda primero; devolución de pesables todo o nada; la ventanita de PIN dice para qué es; «a la cuenta del cliente» → «Devolvele $X por <medio>».
+10. (Reemplaza el «todo o nada» de pesables de la 9) Devolución de pesables parcial con un campo de kilos en lugar de − / + (RF-33: total o parcial). Se descarta la propuesta 0038.
+11. Se acepta el tamaño del JS: 225.495 B gzip (+7,2 % sobre T-DIS-05); es la nueva base de referencia.
 
 ## Bitácora
 | Fecha | Quién | Fase | Nota |
@@ -32,3 +34,5 @@
 | 2026-12-14 | Claude Code | F3 | Tanda 0: MarcoModal (MarcoCobro lo envuelve), TecladoNumerico único, Segmentado, Pildoras, CampoGrande, PildorasPeriodo, VentanaPin (G), montaje de CajaPC, constantes en e2e/ayudas.ts, specs por carril |
 | 2026-12-14 | Claude Code | F3 | Integración: marco compartido, CajaPC, 2 bugs (flechas de la Ayuda con style= bajo CSP, id del título de Movimiento), 18 specs ajustadas; Vitest 3440, lint, make test, e2e 420 en verde; JS gzip 224.404 B (+6,7 %, pasa el tope) |
 | 2026-12-14 | Claude Code | F4 | Correcciones de revisión del frontend (lector en Z y PIN, monedas, NC en anulación, factura omitida) y diferencias del comparador final; lado a lado recapturado |
+| 2026-12-14 | Claude Code | F7 | Dueño aprueba el cierre (decisiones 10 y 11); falta la devolución parcial de pesables con kilos |
+| 2026-12-14 | Claude Code | F7 | Devolución parcial de pesables (d7d453a); tarea cerrada |

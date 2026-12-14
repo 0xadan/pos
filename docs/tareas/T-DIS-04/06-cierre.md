@@ -53,4 +53,4 @@ T-DIS-04: modales de la caja como el diseño
 - Revisar el lado a lado de `pos-rediseno/t-dis-04/final/` contra el diseño, si quiere confirmar los desvíos.
 
 ## Aprobación
-- Dueño aprobó: pendiente · Commit: pendiente
+- Dueño aprobó: sí (2026-12-14), con las decisiones 10 (pesables parciales con kilos) y 11 (tamaño del JS aceptado). Commit: «T-DIS-04: modales de la caja como el diseño».
