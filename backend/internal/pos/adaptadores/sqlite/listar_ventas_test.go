@@ -58,7 +58,9 @@ func TestListarVentas_MediosYFactura(t *testing.T) {
 
 	sinFactura := e.NuevaVentaConPagos(fiscaltest.PagoFx{Medio: "EFECTIVO", Monto: 100_000}).ID
 
-	enTramite := ventaDeComprobante(e, e.NuevoComprobante(fiscaltest.CuitA, fiscaltest.DatosComprobante{Monto: 200_000}))
+	cbteTramite := e.NuevoComprobante(fiscaltest.CuitA, fiscaltest.DatosComprobante{Monto: 200_000})
+	eventoOutbox(e, "ComprobanteEmisionPedida", fmt.Sprintf(`{"comprobante_id":%d}`, cbteTramite), "PENDIENTE", 0)
+	enTramite := ventaDeComprobante(e, cbteTramite)
 
 	cbteFacturado := e.NuevoComprobante(fiscaltest.CuitA, fiscaltest.DatosComprobante{Monto: 300_000})
 	e.Facturar(cbteFacturado, 41)
@@ -143,5 +145,145 @@ func TestListarVentas_MediosYFactura(t *testing.T) {
 	nada, err := repo.ListarVentasEntre(t.Context(), e.Base.Lector(), servicio.FiltroVentas{TotalCentavos: &total, NumeroTicket: &num})
 	if err != nil || len(nada) != 0 {
 		t.Fatalf("total + número = %+v, %v", nada, err)
+	}
+}
+
+// emision publica un ComprobanteEmisionPedida del comprobante.
+func emision(e *fiscaltest.Entorno, cbte int64, estado string, intentos int) {
+	e.T.Helper()
+	eventoOutbox(e, "ComprobanteEmisionPedida", fmt.Sprintf(`{"comprobante_id":%d}`, cbte), estado, intentos)
+}
+
+// cierre agrega un evento cerrado (PROCESADO) con su código en ultimo_error.
+func cierre(e *fiscaltest.Entorno, evento, payload, codigo string) {
+	e.T.Helper()
+	e.SQL(`INSERT INTO outbox (evento, payload_json, estado, intentos, ultimo_error, proximo_intento, procesado_en, created_at)
+		VALUES (?, ?, 'PROCESADO', 1, ?, '2026-12-11T15:00:00.000Z', '2026-12-11T15:00:01.000Z', '2026-12-11T15:00:00.000Z')`, evento, payload, codigo)
+}
+
+// RN-04 RN-19 ADR-0045 T-DIS-04 (revisión F4): incidentes, reintentos reales, NC, eventos duplicados, medios
+// solo aprobados y facturación omitida.
+func TestListarVentas_CorreccionesF4(t *testing.T) {
+	e := fiscaltest.Nuevo(t)
+	e.Sembrar(fiscaltest.CuitA, true)
+	e.PuntoVenta(fiscaltest.CuitA, 2)
+	nuevo := func() int64 { return e.NuevoComprobante(fiscaltest.CuitA, fiscaltest.DatosComprobante{}) }
+
+	// Punto 1: PendienteCAE cuya emisión se cerró con un incidente (o sin ningún evento abierto) = serie trabada.
+	cbteConflicto := nuevo()
+	cierre(e, "ComprobanteEmisionPedida", fmt.Sprintf(`{"comprobante_id":%d}`, cbteConflicto), "conflicto_cae")
+	cbteSinEvento := nuevo()
+	// Un incidente viejo con un intento más nuevo en marcha ya no traba (igual que EmisionesAbiertas).
+	cbteDestrabado := nuevo()
+	cierre(e, "ComprobanteEmisionPedida", fmt.Sprintf(`{"comprobante_id":%d}`, cbteDestrabado), "pv_cambiado")
+	emision(e, cbteDestrabado, "PENDIENTE", 0)
+
+	// Punto 2: reintentando solo con un intento fallido.
+	cbtePend0 := nuevo()
+	emision(e, cbtePend0, "PENDIENTE", 0)
+	cbteProc1 := nuevo()
+	emision(e, cbteProc1, "EN_PROCESO", 1)
+	cbteProc2 := nuevo()
+	emision(e, cbteProc2, "EN_PROCESO", 2)
+	cbtePend1 := nuevo()
+	emision(e, cbtePend1, "PENDIENTE", 1)
+
+	// Punto 4: dos eventos abiertos del mismo comprobante cuentan una sola vez.
+	cbteDoble := nuevo()
+	emision(e, cbteDoble, "PENDIENTE", 0)
+	emision(e, cbteDoble, "EN_PROCESO", 1)
+
+	// Punto 3: NC de la venta.
+	cbteNCPend := nuevo()
+	e.Facturar(cbteNCPend, 51)
+	ncPend := e.NuevaNC(cbteNCPend, 10_000)
+	emision(e, ncPend, "PENDIENTE", 0)
+	cbteNCRech := nuevo()
+	e.Facturar(cbteNCRech, 52)
+	ncRech := e.NuevaNC(cbteNCRech, 10_000)
+	e.SQL(`UPDATE comprobante_fiscal SET estado = 'RechazadaARCA' WHERE id = ?`, ncRech)
+
+	// Pedido de facturación: primer intento en curso, y en ERROR.
+	pedidoProc1 := e.NuevaVentaConPagos(fiscaltest.PagoFx{Medio: "QR", Monto: 10_000, Cuit: fiscaltest.CuitA}).ID
+	eventoOutbox(e, "VentaFacturacionPedida", fmt.Sprintf(`{"venta_id":%d}`, pedidoProc1), "EN_PROCESO", 1)
+	pedidoError := e.NuevaVentaConPagos(fiscaltest.PagoFx{Medio: "QR", Monto: 10_000, Cuit: fiscaltest.CuitA}).ID
+	eventoOutbox(e, "VentaFacturacionPedida", fmt.Sprintf(`{"venta_id":%d}`, pedidoError), "ERROR", 3)
+
+	// Punto 7: pedido cerrado con omitido_receptor.
+	omitida := e.NuevaVentaConPagos(fiscaltest.PagoFx{Medio: "QR", Monto: 10_000, Cuit: fiscaltest.CuitA}).ID
+	cierre(e, "VentaFacturacionPedida", fmt.Sprintf(`{"venta_id":%d}`, omitida), "omitido_receptor")
+
+	// Punto 5: pagos no aprobados y la devolución por otro medio no son medios de la venta.
+	vm := e.NuevaVentaConPagos(fiscaltest.PagoFx{Medio: "EFECTIVO", Monto: 100_000},
+		fiscaltest.PagoFx{Medio: "QR", Monto: 1_000, Cuit: fiscaltest.CuitA},
+		fiscaltest.PagoFx{Medio: "TARJETA", Monto: 1_000, Cuit: fiscaltest.CuitA},
+		fiscaltest.PagoFx{Medio: "TRANSFERENCIA", Monto: 1_000, Cuit: fiscaltest.CuitA})
+	e.SQL(`UPDATE pago SET estado = 'PENDIENTE' WHERE id = ?`, vm.Pagos[1])
+	e.SQL(`UPDATE pago SET estado = 'RECHAZADO' WHERE id = ?`, vm.Pagos[2])
+	e.SQL(`UPDATE pago SET estado = 'ANULADO' WHERE id = ?`, vm.Pagos[3])
+	e.SQL(`INSERT INTO devolucion (venta_id, tipo, usuario_id, motivo, total, monto_centavos, fecha_hora, created_at)
+		VALUES (?, 'VENTA', ?, 'prueba', 0, 5000, '2026-12-11T15:00:00.000Z', '2026-12-11T15:00:00.000Z')`, vm.ID, e.Dueno)
+	e.SQL(`INSERT INTO pago (devolucion_id, turno_id, medio, monto_centavos, created_at)
+		SELECT (SELECT max(id) FROM devolucion), turno_id, 'FIADO', -5000, '2026-12-11T15:00:00.000Z' FROM venta WHERE id = ?`, vm.ID)
+
+	repo := sqlite.NuevoRepositorio(e.Base)
+	q := &contador{Ejecutor: e.Base.Lector()}
+	ventas, err := repo.ListarVentasEntre(t.Context(), q, servicio.FiltroVentas{Limite: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q.n.Load() != 2 {
+		t.Errorf("consultas = %d, quiero 2 para toda la página", q.n.Load())
+	}
+	porID := map[int64]servicio.VentaResumen{}
+	for _, v := range ventas {
+		porID[v.ID] = v
+	}
+	v := func(cbte int64) int64 { return ventaDeComprobante(e, cbte) }
+	casos := []struct {
+		nombre string
+		id     int64
+		want   dominio.EstadoFacturaVenta
+	}{
+		{"incidente conflicto_cae", v(cbteConflicto), dominio.FacturaConError},
+		{"pendiente sin evento abierto", v(cbteSinEvento), dominio.FacturaConError},
+		{"incidente viejo con reintento nuevo", v(cbteDestrabado), dominio.FacturaEnTramite},
+		{"pendiente sin intentos", v(cbtePend0), dominio.FacturaEnTramite},
+		{"primer intento en curso", v(cbteProc1), dominio.FacturaEnTramite},
+		{"segundo intento en curso", v(cbteProc2), dominio.FacturaReintentando},
+		{"pendiente tras un fallo", v(cbtePend1), dominio.FacturaReintentando},
+		{"dos eventos abiertos", v(cbteDoble), dominio.FacturaEnTramite},
+		{"NC pendiente", v(cbteNCPend), dominio.FacturaEnTramite},
+		{"NC rechazada", v(cbteNCRech), dominio.FacturaRechazada},
+		{"pedido en su primer intento", pedidoProc1, dominio.FacturaEnTramite},
+		{"pedido en ERROR", pedidoError, dominio.FacturaConError},
+		{"pedido omitido", omitida, dominio.FacturaSin},
+		{"solo efectivo aprobado", vm.ID, dominio.FacturaSin},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			vr, ok := porID[c.id]
+			if !ok {
+				t.Fatalf("falta la venta %d", c.id)
+			}
+			if got := dominio.ResumirFactura(vr.Fiscal); got != c.want {
+				t.Errorf("factura = %q (%+v), quiero %q", got, vr.Fiscal, c.want)
+			}
+		})
+	}
+	if f := porID[v(cbteDoble)].Fiscal; f.Pendientes != 1 || f.ConCAE != 0 {
+		t.Errorf("dos eventos abiertos: conteo = %+v, quiero una sola pendiente", f)
+	}
+	if f := porID[v(cbteNCPend)].Fiscal; f.ConCAE != 1 || f.Pendientes != 1 {
+		t.Errorf("NC pendiente: conteo = %+v, quiero la factura con CAE y la NC pendiente", f)
+	}
+	if !porID[omitida].Fiscal.Omitida {
+		t.Errorf("pedido omitido: Omitida = false, quiero true")
+	}
+	if porID[pedidoError].Fiscal.Omitida {
+		t.Errorf("pedido en ERROR: Omitida = true, quiero false")
+	}
+	if got := dominio.OrdenarMedios(porID[vm.ID].Medios); !slices.Equal(got, []dominio.MedioPago{"EFECTIVO"}) {
+		t.Errorf("medios = %v, quiero solo EFECTIVO", got)
 	}
 }

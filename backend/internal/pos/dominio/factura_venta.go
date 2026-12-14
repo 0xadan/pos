@@ -31,6 +31,10 @@ type ConteoFiscalVenta struct {
 	PedidoAbierto      bool
 	PedidoReintentando bool
 	PedidoConError     bool
+
+	// Omitida: un VentaFacturacionPedida de la venta se cerró con omitido_receptor (algún pago quedó sin
+	// factura a propósito). No cambia el estado: es un aviso aparte.
+	Omitida bool
 }
 
 // ResumirFactura devuelve el peor estado: rechazada, con error,

@@ -43,7 +43,7 @@ func (r *Repositorio) ListarVentasEntre(ctx context.Context, q db.Ejecutor, f se
 		v.fecha_hora, v.total_final_centavos,
 		COALESCE((SELECT SUM(d.monto_centavos) FROM devolucion d WHERE d.venta_id = v.id), 0),
 		v.estado,
-		COALESCE((SELECT group_concat(DISTINCT p.medio) FROM pago p WHERE p.venta_id = v.id AND p.estado = 'APROBADO'), '')
+		COALESCE((SELECT group_concat(DISTINCT p.medio) FROM pago p WHERE p.venta_id = v.id AND p.estado = 'APROBADO' AND p.monto_centavos > 0), '')
 		FROM venta v
 		LEFT JOIN cliente c ON c.id = v.cliente_id
 		WHERE v.estado IN ('Confirmada', 'DevueltaParcial', 'Anulada')`
@@ -123,9 +123,19 @@ func (r *Repositorio) ListarVentasEntre(ctx context.Context, q db.Ejecutor, f se
 	return out, nil
 }
 
+// cierreOmitidoReceptor es fiscal/dominio.CierreOmitidoReceptor: el VentaFacturacionPedida dejó algún pago sin
+// factura a propósito (pos no importa fiscal; solo se lee el outbox).
+const cierreOmitidoReceptor = "omitido_receptor"
+
+// conReintento: el evento abierto ya tuvo un intento fallido (el outbox suma +1 al tomarlo, así que un EN_PROCESO
+// con 1 es el primer intento en curso).
+const conReintento = `((o.estado = 'EN_PROCESO' AND o.intentos > 1) OR (o.estado = 'PENDIENTE' AND o.intentos > 0))`
+
 // conteoFiscal completa VentaResumen.Fiscal de toda la página en una sola
-// consulta: facturas (tipo 11, no descartadas) con su evento de emisión
-// abierto, y los VentaFacturacionPedida abiertos (índice outbox_abiertos).
+// consulta: una fila por comprobante (facturas y NC, no descartados) con su
+// emisión resumida por EXISTS (varios eventos no cuentan de más), una por
+// VentaFacturacionPedida abierto (índice outbox_abiertos) y una por pedido
+// cerrado con omitido_receptor (índice outbox_cierres).
 func conteoFiscal(ctx context.Context, q db.Ejecutor, ventas []servicio.VentaResumen) error {
 	if len(ventas) == 0 {
 		return nil
@@ -137,20 +147,30 @@ func conteoFiscal(ctx context.Context, q db.Ejecutor, ventas []servicio.VentaRes
 		ids = append(ids, ventas[i].ID)
 	}
 	lista := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
-	args := []any{eventoEmisionComprobante}
+	args := []any{eventoEmisionComprobante, eventoEmisionComprobante}
 	args = append(args, ids...)
 	args = append(args, servicio.EventoVentaFacturacionPedida)
 	args = append(args, ids...)
+	args = append(args, servicio.EventoVentaFacturacionPedida, cierreOmitidoReceptor)
+	args = append(args, ids...)
+	emision := `SELECT 1 FROM outbox o WHERE o.evento = ? AND o.estado <> 'PROCESADO'
+			AND json_extract(o.payload_json, '$.comprobante_id') = cf.id`
 	filas, err := q.QueryContext(ctx, `
-		SELECT cf.venta_id, cf.estado, COALESCE(o.estado, ''), COALESCE(o.intentos, 0)
+		SELECT cf.venta_id, cf.tipo_cbte, cf.estado,
+			EXISTS (`+emision+` AND o.estado IN ('PENDIENTE', 'EN_PROCESO')),
+			EXISTS (`+emision+` AND `+conReintento+`),
+			0
 		FROM comprobante_fiscal cf
-		LEFT JOIN outbox o ON o.evento = ? AND o.estado <> 'PROCESADO'
-			AND json_extract(o.payload_json, '$.comprobante_id') = cf.id
-		WHERE cf.tipo_cbte = 11 AND cf.estado <> 'Descartado' AND cf.venta_id IN (`+lista+`)
+		WHERE cf.tipo_cbte IN (11, 13) AND cf.estado <> 'Descartado' AND cf.venta_id IN (`+lista+`)
 		UNION ALL
-		SELECT json_extract(o.payload_json, '$.venta_id'), '', o.estado, o.intentos
+		SELECT json_extract(o.payload_json, '$.venta_id'), 0, 'PEDIDO', 1, `+conReintento+`, o.estado = 'ERROR'
 		FROM outbox o
 		WHERE o.evento = ? AND o.estado <> 'PROCESADO'
+			AND json_extract(o.payload_json, '$.venta_id') IN (`+lista+`)
+		UNION ALL
+		SELECT json_extract(o.payload_json, '$.venta_id'), 0, 'OMITIDO', 0, 0, 0
+		FROM outbox o
+		WHERE o.evento = ? AND o.estado = 'PROCESADO' AND o.ultimo_error IS NOT NULL AND o.ultimo_error = ?
 			AND json_extract(o.payload_json, '$.venta_id') IN (`+lista+`)`, args...)
 	if err != nil {
 		return fmt.Errorf("listar ventas: facturación: %w", err)
@@ -158,12 +178,14 @@ func conteoFiscal(ctx context.Context, q db.Ejecutor, ventas []servicio.VentaRes
 	defer filas.Close()
 	for filas.Next() {
 		var (
-			ventaID    int64
-			estadoCbte string
-			estadoEv   string
-			intentosEv int64
+			ventaID     int64
+			tipo        int64
+			estado      string
+			abierta     bool
+			reintentada bool
+			enError     bool
 		)
-		if err := filas.Scan(&ventaID, &estadoCbte, &estadoEv, &intentosEv); err != nil {
+		if err := filas.Scan(&ventaID, &tipo, &estado, &abierta, &reintentada, &enError); err != nil {
 			return fmt.Errorf("listar ventas: leer facturación: %w", err)
 		}
 		v := porID[ventaID]
@@ -171,23 +193,29 @@ func conteoFiscal(ctx context.Context, q db.Ejecutor, ventas []servicio.VentaRes
 			continue
 		}
 		c := &v.Fiscal
-		switch estadoCbte {
-		case "": // pedido de facturación abierto
+		switch estado {
+		case "PEDIDO": // VentaFacturacionPedida abierto
 			c.PedidoAbierto = true
-			c.PedidoConError = c.PedidoConError || estadoEv == "ERROR"
-			c.PedidoReintentando = c.PedidoReintentando || (estadoEv != "ERROR" && intentosEv > 0)
+			c.PedidoConError = c.PedidoConError || enError
+			c.PedidoReintentando = c.PedidoReintentando || (!enError && reintentada)
+		case "OMITIDO":
+			c.Omitida = true
 		case "PendienteCAE":
+			// Mismo criterio que la contingencia (EmisionesAbiertas): sin emisión PENDIENTE o EN_PROCESO, el
+			// comprobante quedó trabado (ERROR, o cerrado con conflicto_cae, pv_cambiado o vencido) y no sale solo.
 			c.Pendientes++
 			switch {
-			case estadoEv == "ERROR":
+			case !abierta:
 				c.ConError++
-			case estadoEv != "" && intentosEv > 0:
+			case reintentada:
 				c.Reintentando++
 			}
 		case "RechazadaARCA":
 			c.Rechazadas++
 		case "FacturadaCAE", "ConNCParcial", "AnuladaConNC":
-			c.ConCAE++
+			if tipo == 11 { // una NC con CAE no es una factura más
+				c.ConCAE++
+			}
 		}
 	}
 	return filas.Err()

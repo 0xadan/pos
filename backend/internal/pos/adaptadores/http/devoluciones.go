@@ -40,6 +40,8 @@ type ventaResumenSalida struct {
 	// T-DIS-04: medios aprobados (orden de la caja) y facturación resumida.
 	Medios  []string `json:"medios"`
 	Factura string   `json:"factura"`
+	// Revisión F4: algún pago quedó sin factura a propósito (omitido_receptor); solo va cuando es true.
+	FacturaOmitida bool `json:"factura_omitida,omitempty"`
 }
 
 type itemDevolvibleSalida struct {
@@ -143,6 +145,7 @@ func (m *manejador) listarVentas(w http.ResponseWriter, r *http.Request) {
 		out = append(out, ventaResumenSalida{
 			Medios:             medios,
 			Factura:            string(v.Factura),
+			FacturaOmitida:     v.Fiscal.Omitida,
 			ID:                 v.ID,
 			NumeroTicket:       v.NumeroTicket,
 			TurnoID:            v.TurnoID,
