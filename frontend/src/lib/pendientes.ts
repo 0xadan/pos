@@ -5,17 +5,21 @@ import { formatearPantalla } from './dinero'
 import type {
   AccionPendiente,
   ComprobantePendiente,
+  EventoPendiente,
   LadoComprobante,
   MotivoComprobante,
   MotivoEvento,
   Pendientes,
   ReceptorCompleto,
   ResultadoDestrabeTipo,
+  ResultadoReintento,
 } from './pendientesApi'
 
 export const MOTIVO_MAX = 200
 export const TIPO_NOTA_CREDITO_C = 13
 export const AVISO_MOTIVO = 'No pongas el DNI ni el CUIT en el motivo.'
+export const DESCRIPCION_PENDIENTES =
+  'Facturas que todavía no tienen CAE. Las ventas ya están cobradas; esto es solo el comprobante.'
 export const AVISO_PUNTO_VENTA = 'Antes de cambiar el punto de venta, resolvé la facturación pendiente.'
 
 const MOTIVOS: Record<MotivoComprobante, string> = {
@@ -151,4 +155,96 @@ export function opcionesCondicion(actual: number): ReadonlyArray<{ id: number; d
 export function numeroComprobante(puntoVenta: number, numero: number | null): string {
   if (numero === null) return 'sin número'
   return `${String(puntoVenta).padStart(4, '0')}-${String(numero).padStart(8, '0')}`
+}
+
+// ── T-DIS-06 carril D: tarjetas como el lienzo FacturacionPendiente y el boceto PendienteEventos ──
+
+export type EstadoTarjetaPendiente = 'aviso' | 'error' | 'info'
+
+export interface PresentacionPendiente {
+  estado: EstadoTarjetaPendiente
+  /** Símbolo del círculo de 40 px: «!», «✕», «…» (nunca solo el color). */
+  simbolo: string
+  titulo: string
+  /** Frase en lenguaje llano, del color del estado (lienzo 9.5). */
+  frase: string
+}
+
+const SIMBOLO: Record<EstadoTarjetaPendiente, string> = { aviso: '!', error: '✕', info: '…' }
+
+function presentacion(estado: EstadoTarjetaPendiente, titulo: string, frase: string): PresentacionPendiente {
+  return { estado, simbolo: SIMBOLO[estado], titulo, frase }
+}
+
+/** «Factura C · $8.300 · venta 79» (cabecera del reenvío). */
+export function resumenComprobante(c: Pick<ComprobantePendiente, 'tipoCbte' | 'montoCentavos' | 'ventaId'>): string {
+  const partes = [nombreTipoCbte(c.tipoCbte), formatearPantalla(c.montoCentavos)]
+  if (c.ventaId !== null) partes.push(`venta ${c.ventaId}`)
+  return partes.join(' · ')
+}
+
+/** «Factura C · $6.100 · venta 84 · hace 3 h». */
+export function tituloComprobante(c: Pick<ComprobantePendiente, 'tipoCbte' | 'montoCentavos' | 'ventaId' | 'creado'>, ahora: Date): string {
+  const hace = antiguedad(c.creado, ahora)
+  return hace === '' ? resumenComprobante(c) : `${resumenComprobante(c)} · ${hace}`
+}
+
+/** Círculo, título y frase de un comprobante pendiente según su motivo (7.4, ADR 0045). */
+export function presentarComprobante(c: ComprobantePendiente, ahora: Date): PresentacionPendiente {
+  const titulo = tituloComprobante(c, ahora)
+  const solo = c.reintentable === true
+  switch (c.motivo) {
+    case 'RECHAZADO': {
+      const m = c.rechazo[0]?.mensaje?.trim()
+      return presentacion('error', titulo, m ? `ARCA la rechazó: ${m}` : 'ARCA la rechazó.')
+    }
+    case 'SERIE_TRABADA':
+      return presentacion('error', titulo, 'Serie trabada: no se vuelve a probar sola.')
+    case 'VENCIDO':
+      return presentacion('error', titulo, 'Vencido: pasaron más de 5 días.')
+    case 'MAS_DE_24H':
+      return presentacion('aviso', titulo, solo ? 'Sin CAE hace más de 24 horas. Se vuelve a probar sola.' : 'Sin CAE hace más de 24 horas.')
+    default:
+      if (solo && c.intentos > 0) return presentacion('aviso', titulo, 'Reintentando: ARCA no respondió. Se vuelve a probar sola.')
+      return presentacion('info', titulo, 'En trámite. Espera la respuesta de ARCA.')
+  }
+}
+
+const ESTADO_EVENTO: Record<MotivoEvento, EstadoTarjetaPendiente> = { ERROR: 'error', SIN_PUNTO_VENTA: 'aviso', EN_ESPERA: 'info' }
+
+export function presentarEvento(e: Pick<EventoPendiente, 'motivo'>): Omit<PresentacionPendiente, 'frase'> {
+  const estado = ESTADO_EVENTO[e.motivo] ?? 'info'
+  return { estado, simbolo: SIMBOLO[estado], titulo: textoEvento(e.motivo) }
+}
+
+function nombreDocReceptor(tipo: number): string {
+  return tipo === 80 ? 'CUIT' : tipo === 86 ? 'CUIL' : 'DNI'
+}
+
+/** Tercera línea (boceto PendienteEventos): número, CUIT, punto de venta, intentos y cliente enmascarado. */
+export function datosComprobante(c: ComprobantePendiente): string {
+  const partes: string[] = []
+  if (c.numero !== null) partes.push(`N° ${numeroComprobante(c.puntoVenta, c.numero)}`)
+  partes.push(`CUIT ${c.cuit}`, `Punto de venta ${c.puntoVenta}`, `Intentos: ${c.intentos}`)
+  partes.push(`Cliente: ${nombreDocReceptor(c.receptor.docTipo)} ${c.receptor.docNroEnmascarado}`)
+  return partes.join(' · ')
+}
+
+/** «Ver detalle» solo cuando hay algo más que mostrar: el texto de ARCA, la fecha límite o Descartar. */
+export function tieneDetalle(c: ComprobantePendiente): boolean {
+  return c.rechazo.length > 0 || c.limiteFecha !== null || accionesVisibles(c).includes('descartar')
+}
+
+/** Primario de la tarjeta: «Corregir y reenviar · PIN» (en la nota de crédito el cliente no se corrige). */
+export function textoReenviar(c: ComprobantePendiente): string {
+  return puedeEditarReceptor(c) ? 'Corregir y reenviar · PIN' : 'Reenviar · PIN'
+}
+
+/** «Reintentar ahora» (API T-DIS-06 §3): solo si el backend lo marca reintentable. */
+export function puedeReintentar(c: ComprobantePendiente): boolean {
+  return c.reintentable === true
+}
+
+export function textoResultadoReintento(r: ResultadoReintento): string {
+  return r === 'ADELANTADO' ? 'Se vuelve a probar ahora.' : 'Ya se está probando. Esperá un momento.'
 }

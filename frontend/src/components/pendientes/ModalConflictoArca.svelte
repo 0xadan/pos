@@ -1,10 +1,14 @@
 <script lang="ts">
   // Conflicto al destrabar: ARCA tiene otro comprobante con ese número. Muestra lo de ARCA y lo propio lado a lado
   // y deja liberar el número con motivo y PIN (decisión 11). Documentos enmascarados. T-PC3-08.
+  // T-DIS-06 carril D: boceto ModalConflicto (760×560, MarcoModal): tabla de modal y la fila distinta en negrita
+  // con la insignia «≠ Distinto» (nunca solo el color). «Liberar el número» rojo lleno en el pie.
   import { onMount } from 'svelte'
   import { filasConflicto } from '../../lib/pendientes'
   import type { ConflictoArca } from '../../lib/pendientesApi'
   import { esTeclaVolver } from '../../lib/volver'
+  import Insignia from '../gestion/Insignia.svelte'
+  import MarcoModal from '../marco/MarcoModal.svelte'
 
   let {
     conflicto,
@@ -18,6 +22,7 @@
 
   let liberar: HTMLButtonElement | undefined = $state()
   const filas = $derived(filasConflicto(conflicto.arca, conflicto.propio))
+  const COLUMNAS = 'grid grid-cols-[10em_minmax(0,1fr)_minmax(0,1fr)_7.5em] items-center gap-[0.75em] px-[0.875em]'
 
   onMount(() => liberar?.focus())
 
@@ -31,39 +36,33 @@
 
 <svelte:window onkeydown={alTeclear} />
 
-<div class="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/50 p-4" role="presentation">
-  <div class="w-full max-w-2xl rounded-xl bg-white p-6 shadow-xl" role="dialog" aria-modal="true" aria-labelledby="titulo-conflicto-arca" tabindex="-1">
-    <h2 id="titulo-conflicto-arca" class="text-2xl font-bold text-slate-900">ARCA tiene otro comprobante con ese número</h2>
-    <p class="mt-2 text-slate-700">Compará los datos. Si no es el mismo, podés liberar el número para poder reenviar o descartar.</p>
-    <table class="mt-4 w-full border-collapse text-base" data-testid="comparacion-conflicto">
-      <thead>
-        <tr class="border-b bg-slate-50 text-left text-sm font-semibold text-slate-600">
-          <th class="px-3 py-2"></th>
-          <th class="px-3 py-2">ARCA</th>
-          <th class="px-3 py-2">Nuestro</th>
-        </tr>
-      </thead>
-      <tbody>
-        {#each filas as f (f.etiqueta)}
-          <tr class="border-b" data-difiere={f.difiere ? 'si' : 'no'}>
-            <th class="px-3 py-2 text-left font-medium text-slate-700">{f.etiqueta}</th>
-            <td class="px-3 py-2 {f.difiere ? 'font-bold text-red-700' : ''}">{f.arca}</td>
-            <td class="px-3 py-2 {f.difiere ? 'font-bold text-red-700' : ''}">{f.propio}</td>
-          </tr>
-        {/each}
-      </tbody>
-    </table>
-    <div class="mt-6 flex justify-end gap-3">
-      <button type="button" class="min-h-11 rounded-lg border border-slate-300 px-4 py-2 font-medium text-slate-800 hover:bg-slate-50" onclick={alCancelar}>Cancelar</button>
-      <button
-        bind:this={liberar}
-        type="button"
-        class="min-h-11 rounded-lg bg-red-700 px-4 py-2 font-semibold text-white"
-        data-testid="liberar-numero"
-        onclick={alLiberar}
-      >
-        Liberar el número
-      </button>
+<MarcoModal
+  titulo="ARCA tiene otro comprobante con ese número"
+  onCerrar={alCancelar}
+  tamano="h-[35em] max-w-[47.5em]"
+  ariaCerrar="Cerrar"
+  idTitulo="titulo-conflicto-arca"
+>
+  <p class="m-0 text-tinta-suave">Compará los datos. Si no es el mismo, podés liberar el número para poder reenviar o descartar.</p>
+  <div class="shrink-0 overflow-hidden rounded-[0.75em] border border-borde bg-superficie" role="table" aria-label="ARCA y nuestro" data-testid="comparacion-conflicto">
+    <div role="row" class="{COLUMNAS} border-b border-borde bg-suave py-[0.75em]">
+      <span role="columnheader"><span class="sr-only">Dato</span></span>
+      {#each ['ARCA', 'Nuestro'] as t (t)}
+        <span role="columnheader" class="text-[0.8125em] font-bold tracking-[0.04em] text-tinta-2 uppercase">{t}</span>
+      {/each}
+      <span role="columnheader"><span class="sr-only">Diferencia</span></span>
     </div>
+    {#each filas as f, i (f.etiqueta)}
+      <div role="row" class="{COLUMNAS} min-h-[3.25em] {i < filas.length - 1 ? 'border-b border-superficie-2' : ''}" data-difiere={f.difiere ? 'si' : 'no'}>
+        <span role="rowheader" class="text-tinta-2">{f.etiqueta}</span>
+        <span role="cell" class="min-w-0 tabular-nums {f.difiere ? 'font-bold' : ''}">{f.arca}</span>
+        <span role="cell" class="min-w-0 tabular-nums {f.difiere ? 'font-bold' : ''}">{f.propio}</span>
+        <span role="cell">{#if f.difiere}<Insignia tono="error" texto="≠ Distinto" />{/if}</span>
+      </div>
+    {/each}
   </div>
-</div>
+  <p class="m-0 mt-auto rounded-[0.8em] bg-fondo px-[1.0667em] py-[0.8em] text-[0.9375em] text-tinta-suave">Liberar el número pide el motivo y el PIN del Dueño.</p>
+  {#snippet pie()}
+    <button bind:this={liberar} type="button" class="boton-peligro" data-testid="liberar-numero" onclick={alLiberar}>Liberar el número</button>
+  {/snippet}
+</MarcoModal>

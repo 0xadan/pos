@@ -1,9 +1,19 @@
 <script lang="ts">
   // Pantalla completa de cobros recibidos sin venta (#/cobros-recibidos; RF-80,
   // RN-23, RN-15, RNF-03, RNF-04). El lector se ignora con sonido de error.
+  // T-DIS-06 carril D: lienzo CobrosRecibidos y bocetos CobrosRecibidos{Filtro,Vacia,SinRed}. Filtro de estado con
+  // chips; el detalle es el tipo de cobro y la operación, nunca el nombre de quien paga (RNF-03, RNF-04, CP-51).
+  // «Pausar la facturación · PIN» (relevamiento 8.3, ADR 0047): el mismo PUT por cuenta que Configuración.
   import { onMount } from 'svelte'
   import AvisoLector from '../components/AvisoLector.svelte'
   import ModalPIN from '../components/configuracion/ModalPIN.svelte'
+  import AvisoGestion from '../components/gestion/AvisoGestion.svelte'
+  import CabeceraGestion from '../components/gestion/CabeceraGestion.svelte'
+  import Chips from '../components/gestion/Chips.svelte'
+  import EstadoVacio from '../components/gestion/EstadoVacio.svelte'
+  import FilaGestion from '../components/gestion/FilaGestion.svelte'
+  import Insignia from '../components/gestion/Insignia.svelte'
+  import TablaGestion from '../components/gestion/TablaGestion.svelte'
   import { ErrorApi, MENSAJE_GENERICO } from '../lib/api'
   import {
     accionesCobro,
@@ -15,14 +25,24 @@
   } from '../lib/cobrosFacturacion'
   import { crearAudioWeb } from '../lib/audio'
   import {
-    etiquetaEstadoCobro,
     etiquetaTipoCobro,
     etiquetaVinculoCobro,
     hayCuentaSinConexion,
     ultimaConsultaVisible,
     type CobroRecibido,
-    type EstadoCobroRecibido,
   } from '../lib/cobrosRecibidos'
+  import {
+    accionFacturacionGlobal,
+    contarARevisar,
+    fechaCortaBA,
+    filtrarCobrosVista,
+    insigniaCobro,
+    lineaOperacion,
+    opcionesFiltroEstado,
+    type AccionFacturacionGlobal,
+    type FiltroEstadoVista,
+  } from '../lib/cobrosRecibidosVista'
+  import { crearClienteCuentas, type CuentaCobro } from '../lib/cuentasApi'
   import { formatearPantalla } from '../lib/dinero'
   import { cobrosRecibidos } from '../stores/cobrosRecibidos.svelte'
   import { avisos, conexion } from '../stores/conexion.svelte'
@@ -31,18 +51,19 @@
   import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
   import { instalarLector } from '../teclado/lectorDom'
 
-  const CLASE_ACCION =
-    'min-h-11 rounded-lg border border-slate-400 bg-white px-4 py-2 text-base font-semibold text-slate-900 hover:bg-slate-50 disabled:opacity-60'
   const AVISO_LECTOR = 'En esta pantalla no se puede escanear.'
+  // Lienzo: 108 / 160 / 1fr / 100 / 120 / 290 px (en em de 16).
+  const COLUMNAS = 'grid-cols-[6.75em_10em_minmax(0,1fr)_6.25em_7.5em_18.125em]'
+  const ENCABEZADOS = [
+    { texto: 'Fecha' },
+    { texto: 'Cuenta' },
+    { texto: 'Tipo y operación' },
+    { texto: 'Monto', alinear: 'derecha' as const },
+    { texto: 'Estado' },
+    { texto: 'Facturación' },
+  ]
 
   const audio = crearAudioWeb()
-
-  const formatoFechaBA = new Intl.DateTimeFormat('es-AR', {
-    timeZone: 'America/Argentina/Buenos_Aires',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  })
 
   const formatoHoraBA = new Intl.DateTimeFormat('es-AR', {
     timeZone: 'America/Argentina/Buenos_Aires',
@@ -50,12 +71,6 @@
     minute: '2-digit',
     hourCycle: 'h23',
   })
-
-  function fechaBA(iso: string): string {
-    const d = new Date(iso)
-    if (Number.isNaN(d.getTime())) return iso
-    return formatoFechaBA.format(d)
-  }
 
   function horaBA(iso: string | null): string {
     if (!iso) return ''
@@ -104,7 +119,12 @@
   }
 
   let filtroCuentaTexto = $state('')
-  let filtroEstado = $state<EstadoCobroRecibido | ''>('')
+  let filtroEstado = $state<FiltroEstadoVista>('todos')
+  let ahora = $state(new Date())
+  $effect(() => {
+    void cobrosRecibidos.estado.cobros
+    ahora = new Date()
+  })
   let avisoLector = $state<{ texto: string; marca: number } | null>(null)
   let marcaAviso = 0
 
@@ -117,13 +137,43 @@
   })
 
   const filas = $derived(
-    cobrosRecibidos.estado.cobros.filter((c) => {
-      if (!cuentasMonitoreadasIds.includes(c.cuentaCobroId)) return false
-      if (filtroCuentaId !== null && c.cuentaCobroId !== filtroCuentaId) return false
-      if (filtroEstado !== '' && c.estado !== filtroEstado) return false
-      return true
-    }),
+    filtrarCobrosVista(cobrosRecibidos.estado.cobros, { cuentas: cuentasMonitoreadasIds, cuenta: filtroCuentaId, estado: filtroEstado }),
   )
+  const aRevisar = $derived(contarARevisar(cobrosRecibidos.estado.cobros, { cuentas: cuentasMonitoreadasIds, cuenta: filtroCuentaId }))
+
+  // «Pausar / Reanudar la facturación · PIN» (8.3): un PIN, el mismo PUT por cuenta que Configuración.
+  const cuentasApi = crearClienteCuentas(api)
+  let cuentasCobro = $state<CuentaCobro[]>([])
+  let pausa = $state<AccionFacturacionGlobal | null>(null)
+  const accionGlobal = $derived(
+    accionFacturacionGlobal(
+      cuentasCobro.map((c) => ({
+        id: c.id,
+        activo: c.activo,
+        verCobros: c.verCobros,
+        rubroId: c.rubroId ?? null,
+        facturarAutomatico: c.facturarAutomatico ?? false,
+        facturarDesde: c.facturarDesde ?? null,
+        pausada: c.pausada ?? false,
+      })),
+    ),
+  )
+
+  async function leerCuentas(): Promise<void> {
+    try {
+      cuentasCobro = await cuentasApi.listar()
+    } catch {
+      // Sin la lista no se ofrece pausar; el resto de la pantalla sigue.
+    }
+  }
+
+  async function cambiarFacturacion(a: AccionFacturacionGlobal, pin: string): Promise<void> {
+    for (const c of a.cuentas) {
+      await facturacion.configurarFacturacion(c.id, { activo: a.accion === 'reanudar', rubroId: c.rubroId, pin })
+    }
+  }
+
+  let avisoHecho = $state('')
 
   const sinConexion = $derived(hayCuentaSinConexion(cuentasMonitoreadas, filtroCuentaId))
   const tokenRechazado = $derived(
@@ -136,6 +186,7 @@
   onMount(() => {
     if (teclado.estado.config === null) void teclado.cargar()
     void cobrosRecibidos.cargar()
+    void leerCuentas()
     return instalarLector<null>({
       umbralMs: () => teclado.estado.config?.lectorUmbralMs ?? UMBRAL_POR_DEFECTO_MS,
       contexto: () => null,
@@ -160,177 +211,172 @@
     if (avisos.configuracion === avisoPrevio) return
     avisoPrevio = avisos.configuracion
     void cobrosRecibidos.cargar()
+    void leerCuentas()
   })
 </script>
 
-<section class="pb-[1.5em]">
-  <div class="flex flex-wrap items-center justify-between gap-4">
-    <h1 class="text-3xl font-bold text-slate-900">Cobros recibidos</h1>
+<CabeceraGestion titulo="Cobros recibidos">
+  {#snippet acciones()}
     <button
       type="button"
-      class="rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+      class="boton-gestion"
       disabled={cobrosRecibidos.estado.actualizando}
       onclick={() => void cobrosRecibidos.actualizar()}
     >
       {cobrosRecibidos.estado.actualizando ? 'Actualizando…' : 'Actualizar'}
     </button>
-  </div>
-
-  <div class="mt-4 flex flex-wrap items-end gap-4 rounded-xl bg-white p-4 shadow">
-    <label class="block min-w-52 flex-1 font-medium text-slate-700">
-      Cuenta
-      <select
-        class="mt-1 w-full rounded-lg border border-slate-400 bg-white px-3 py-2"
-        data-testid="filtro-cuenta-cobros"
-        bind:value={filtroCuentaTexto}
-      >
-        <option value="">Todas las cuentas</option>
-        {#each cuentasMonitoreadas as cta (cta.cuentaCobroId)}
-          <option value={String(cta.cuentaCobroId)}>{cta.cuentaNombre}</option>
-        {/each}
-      </select>
-    </label>
-
-    <label class="block min-w-48 flex-1 font-medium text-slate-700">
-      Estado
-      <select
-        class="mt-1 w-full rounded-lg border border-slate-400 bg-white px-3 py-2"
-        data-testid="filtro-estado-cobros"
-        bind:value={filtroEstado}
-      >
-        <option value="">Todos los estados</option>
-        <option value="Recibido">Recibido</option>
-        <option value="ARevisar">A revisar</option>
-        <option value="AFacturar">A facturar</option>
-        <option value="NoEsVenta">No es venta</option>
-      </select>
-    </label>
-  </div>
-
-  {#if sinConexion}
-    <div
-      class="mt-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-base font-semibold text-amber-900"
-      role="status"
-      data-testid="aviso-cobros-offline"
-    >
-      Sin conexión con Mercado Pago{#if ultima} · Última consulta: {horaBA(ultima)}{:else} · Sin consultas previas{/if}
-    </div>
-  {/if}
-
-  {#if tokenRechazado}
-    <div class="mt-4 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-base font-semibold text-red-900" role="alert">
-      Mercado Pago rechazó la conexión de una cuenta. Revisala en Configuración.
-    </div>
-  {/if}
-
-  {#if errorAccion}
-    <p class="sticky top-2 z-10 mt-4 rounded-xl bg-red-50 px-4 py-3 font-medium text-red-700 shadow" role="alert" data-testid="error-accion-cobro">{errorAccion}</p>
-  {/if}
-
-  {#if cobrosRecibidos.estado.error}
-    <p class="mt-4 rounded-xl bg-red-50 px-4 py-3 font-medium text-red-700" role="alert">
-      {cobrosRecibidos.estado.error}
-    </p>
-  {/if}
-
-  <div class="mt-4 overflow-hidden rounded-xl bg-white shadow">
-    {#if cobrosRecibidos.estado.cargando && filas.length === 0}
-      <p class="px-4 py-8 text-center text-slate-500">Cargando cobros recibidos…</p>
-    {:else if filas.length === 0}
-      <p class="px-4 py-8 text-center text-slate-500">No hay cobros recibidos para mostrar.</p>
-    {:else}
-      <table class="w-full border-collapse text-base">
-        <thead>
-          <tr class="border-b bg-slate-50 text-left text-sm font-semibold text-slate-600">
-            <th class="px-4 py-3">Fecha y hora</th>
-            <th class="px-4 py-3">Cuenta</th>
-            <th class="px-4 py-3">Tipo</th>
-            <th class="px-4 py-3">Operación</th>
-            <th class="px-4 py-3 text-right">Monto</th>
-            <th class="px-4 py-3">Estado</th>
-            <th class="px-4 py-3">Facturación</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-slate-200">
-          {#each filas as c (c.id)}
-            {@const f = comoFactura(c)}
-            {@const a = accionesCobro(f, { rubroId: rubroDeCuenta(c.cuentaCobroId) }, topeCentavos)}
-            {@const fiscal = etiquetaFiscalCobro(f)}
-            <tr
-              data-testid="fila-cobro-recibido"
-              class={cobrosRecibidos.estado.resaltados.includes(c.id) ? 'bg-emerald-50' : 'hover:bg-slate-50'}
-            >
-              <td class="whitespace-nowrap px-4 py-3">
-                <span class="font-medium text-slate-900">{fechaBA(c.fechaPago)}</span>
-                <span class="ml-1.5 text-sm text-slate-600">{horaBA(c.fechaPago)}</span>
-              </td>
-              <td class="px-4 py-3 font-semibold text-slate-900">{c.cuentaNombre}</td>
-              <td class="px-4 py-3 text-slate-700">{etiquetaTipoCobro(c.tipo)}</td>
-              <td class="px-4 py-3 font-mono text-sm text-slate-800">
-                <span>{c.operacionId}</span>
-                {#if c.e2eFin}
-                  <span class="block text-xs text-slate-500">COELSA ···{c.e2eFin}</span>
-                {/if}
-              </td>
-              <td class="whitespace-nowrap px-4 py-3 text-right font-bold text-slate-900">
-                {formatearPantalla(c.montoCentavos)}
-              </td>
-              <td class="px-4 py-3">
-                <span
-                  class="inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold {c.estado === 'ARevisar'
-                    ? 'bg-amber-100 text-amber-900'
-                    : c.estado === 'NoEsVenta'
-                      ? 'bg-slate-200 text-slate-700'
-                      : 'bg-emerald-100 text-emerald-900'}"
-                >
-                  {etiquetaEstadoCobro(c.estado)}
-                </span>
-                {#if etiquetaVinculoCobro(c, c.ventaNumeroTicket)}
-                  <span class="mt-1 block text-xs font-semibold text-slate-700" data-testid="cobro-vinculo">
-                    {etiquetaVinculoCobro(c, c.ventaNumeroTicket)}
-                  </span>
-                {/if}
-              </td>
-              <td class="px-4 py-3">
-                {#if fiscal}
-                  <span class="block text-sm font-semibold text-slate-800" data-testid="cobro-factura-estado">{fiscal}</span>
-                {/if}
-                {#if c.estado === 'ARevisar' && c.motivoARevisar}
-                  <span class="block text-sm text-amber-900" data-testid="cobro-motivo-revisar">{etiquetaMotivoARevisar(c.motivoARevisar)}</span>
-                {/if}
-                {#if a.aviso}
-                  <span class="block text-sm text-slate-600" data-testid={a.aviso.includes('rubro') ? 'cobro-aviso-rubro' : 'cobro-aviso'}>{a.aviso}</span>
-                {/if}
-                <div class="mt-1 flex flex-wrap gap-2">
-                  {#if a.facturar}
-                    <button type="button" class={CLASE_ACCION} data-testid="boton-facturar-cobro" disabled={ocupado} onclick={() => void ejecutar(() => facturacion.facturar(c.id))}>
-                      Facturar
-                    </button>
-                  {/if}
-                  {#if a.noEsVenta}
-                    <button type="button" class={CLASE_ACCION} data-testid="boton-no-es-venta" disabled={ocupado} onclick={() => void ejecutar(() => facturacion.noEsVenta(c.id))}>
-                      No es venta
-                    </button>
-                  {/if}
-                  {#if a.volverARevisar}
-                    <button type="button" class={CLASE_ACCION} data-testid="boton-volver-a-revisar" disabled={ocupado} onclick={() => void ejecutar(() => facturacion.volverARevisar(c.id))}>
-                      Volver a revisar
-                    </button>
-                  {/if}
-                  {#if a.notaCredito}
-                    <button type="button" class={CLASE_ACCION} data-testid="boton-nc-cobro" disabled={ocupado} onclick={() => (ncPara = c.id)}>
-                      Nota de crédito
-                    </button>
-                  {/if}
-                </div>
-              </td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
+    {#if accionGlobal}
+      {@const a = accionGlobal}
+      <button type="button" class="boton-gestion" data-testid="boton-pausar-facturacion" onclick={() => (pausa = a)}>
+        {a.accion === 'pausar' ? 'Pausar la facturación · PIN' : 'Reanudar la facturación · PIN'}
+      </button>
     {/if}
+  {/snippet}
+</CabeceraGestion>
+<p class="nota-gestion m-0 shrink-0">Plata que entró a las cuentas sin pasar por la caja. Decidí si es una venta para facturarla.</p>
+
+{#if sinConexion}
+  <div
+    class="flex min-h-[3.25em] shrink-0 items-center gap-[0.75em] rounded-[0.75em] border border-aviso-borde bg-aviso-fondo pr-[0.5em] pl-[0.75em] leading-[normal] text-aviso-texto"
+    role="status"
+    data-testid="aviso-cobros-offline"
+  >
+    <span aria-hidden="true" class="flex size-[1.75em] shrink-0 items-center justify-center rounded-full bg-aviso font-black text-white">!</span>
+    <span class="flex-1 text-[0.9375em] tabular-nums">
+      <b>Sin conexión con Mercado Pago · {ultima ? `Última consulta: ${horaBA(ultima)}.` : 'Sin consultas previas.'}</b>
+      Lo que ya llegó se puede revisar igual.
+    </span>
   </div>
-</section>
+{/if}
+
+{#if tokenRechazado}
+  <AvisoGestion tono="error" texto="Mercado Pago rechazó la conexión de una cuenta. Revisala en Configuración." />
+{/if}
+
+{#if errorAccion}
+  <AvisoGestion tono="error" texto={errorAccion} testid="error-accion-cobro" onCerrar={() => (errorAccion = '')} />
+{/if}
+{#if avisoHecho}
+  <AvisoGestion tono="exito" texto={avisoHecho} testid="aviso-cobros" onCerrar={() => (avisoHecho = '')} />
+{/if}
+
+{#if cobrosRecibidos.estado.error}
+  <AvisoGestion tono="error" texto={cobrosRecibidos.estado.error} />
+{/if}
+
+<div class="flex shrink-0 items-center gap-[0.5em]">
+  <div class="min-w-0 flex-1">
+    <Chips
+      opciones={opcionesFiltroEstado(aRevisar)}
+      elegido={filtroEstado}
+      onElegir={(id) => (filtroEstado = id)}
+      etiqueta="Estado"
+      testid="filtro-estado-cobros"
+    />
+  </div>
+  <label
+    class="buscador-gestion relative inline-flex h-[3.2em] shrink-0 items-center gap-[0.6667em] rounded-[0.6667em] border border-borde-fuerte bg-superficie pl-[1.0667em] text-[0.9375em] leading-[normal] font-semibold"
+  >
+    <span class="font-normal text-tinta-2">Cuenta:</span>
+    <select
+      class="sin-aro h-full max-w-[16em] cursor-pointer appearance-none truncate bg-transparent pr-[2.4em] font-semibold outline-none"
+      data-testid="filtro-cuenta-cobros"
+      aria-label="Cuenta"
+      bind:value={filtroCuentaTexto}
+    >
+      <option value="">Todas las cuentas</option>
+      {#each cuentasMonitoreadas as cta (cta.cuentaCobroId)}
+        <option value={String(cta.cuentaCobroId)}>{cta.cuentaNombre}</option>
+      {/each}
+    </select>
+    <svg
+      class="pointer-events-none absolute top-1/2 right-[0.9333em] size-[1.3333em] -translate-y-1/2 text-tinta-2"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg
+    >
+  </label>
+</div>
+
+<TablaGestion
+  columnas={COLUMNAS}
+  encabezados={ENCABEZADOS}
+  etiqueta="Cobros recibidos"
+  vacia={filas.length === 0}
+  testid="tabla-cobros-recibidos"
+>
+  {#snippet vacio()}
+    {#if cobrosRecibidos.estado.cargando}
+      <EstadoVacio texto="Cargando cobros recibidos…" />
+    {:else}
+      <EstadoVacio
+        texto="No hay cobros recibidos para mostrar."
+        ayuda="Cuando entre plata a una cuenta sin pasar por la caja, aparece acá."
+        testid="cobros-vacio"
+      />
+    {/if}
+  {/snippet}
+  {#each filas as c (c.id)}
+    {@const f = comoFactura(c)}
+    {@const a = accionesCobro(f, { rubroId: rubroDeCuenta(c.cuentaCobroId) }, topeCentavos)}
+    {@const fiscal = etiquetaFiscalCobro(f)}
+    {@const fecha = fechaCortaBA(c.fechaPago, ahora)}
+    {@const ins = insigniaCobro(c)}
+    {@const vinculo = etiquetaVinculoCobro(c, c.ventaNumeroTicket)}
+    <FilaGestion columnas={COLUMNAS} resaltada={cobrosRecibidos.estado.resaltados.includes(c.id)} testid="fila-cobro-recibido">
+      <span role="cell" class="celda-gestion">{fecha.dia} <span class="text-tinta-2">{fecha.hora}</span></span>
+      <span role="cell" class="celda-gestion">{c.cuentaNombre}</span>
+      <span role="cell" class="min-w-0 py-[0.75em] leading-[normal]">
+        <span class="celda-gestion block">{etiquetaTipoCobro(c.tipo)}</span>
+        <span class="celda-gestion block text-[0.875em] text-tinta-2">{lineaOperacion(c)}</span>
+      </span>
+      <span role="cell" class="celda-gestion text-right font-bold">{formatearPantalla(c.montoCentavos)}</span>
+      <span role="cell" class="flex min-w-0 flex-col items-start gap-[0.25em] leading-[normal]">
+        <Insignia tono={ins.tono} texto={ins.texto} />
+        {#if vinculo}<span class="text-[0.875em] font-semibold text-tinta-2" data-testid="cobro-vinculo">{vinculo}</span>{/if}
+      </span>
+      <span role="cell" class="flex min-w-0 flex-col items-start gap-[0.375em] py-[0.75em]">
+        {#if c.estado === 'ARevisar' && c.motivoARevisar}
+          <span class="text-[0.875em] leading-[1.3] text-aviso-texto" data-testid="cobro-motivo-revisar">! {etiquetaMotivoARevisar(c.motivoARevisar)}</span>
+        {/if}
+        {#if fiscal}
+          <span class="text-[0.875em] leading-[1.3] text-tinta tabular-nums" data-testid="cobro-factura-estado">{fiscal}</span>
+        {/if}
+        {#if a.aviso}
+          <span class="text-[0.875em] leading-[1.3] text-tinta-2" data-testid={a.aviso.includes('rubro') ? 'cobro-aviso-rubro' : 'cobro-aviso'}>{a.aviso}</span>
+        {/if}
+        {#if a.facturar || a.noEsVenta || a.volverARevisar || a.notaCredito}
+          <span class="flex flex-wrap gap-[0.5em]">
+            {#if a.facturar}
+              <button type="button" class="boton-fila" data-testid="boton-facturar-cobro" disabled={ocupado} onclick={() => void ejecutar(() => facturacion.facturar(c.id))}>
+                Facturar
+              </button>
+            {/if}
+            {#if a.noEsVenta}
+              <button type="button" class="boton-fila" data-testid="boton-no-es-venta" disabled={ocupado} onclick={() => void ejecutar(() => facturacion.noEsVenta(c.id))}>
+                No es venta
+              </button>
+            {/if}
+            {#if a.volverARevisar}
+              <button type="button" class="boton-fila" data-testid="boton-volver-a-revisar" disabled={ocupado} onclick={() => void ejecutar(() => facturacion.volverARevisar(c.id))}>
+                Volver a revisar
+              </button>
+            {/if}
+            {#if a.notaCredito}
+              <button type="button" class="boton-fila" data-testid="boton-nc-cobro" disabled={ocupado} onclick={() => (ncPara = c.id)}>
+                Nota de crédito · PIN
+              </button>
+            {/if}
+          </span>
+        {/if}
+      </span>
+    </FilaGestion>
+  {/each}
+</TablaGestion>
 
 {#if avisoLector}
   {#key avisoLector.marca}
@@ -352,5 +398,31 @@
     aviso={cbte
       ? `Nota de crédito por ${formatearPantalla(cbte.montoCentavos)} de la factura${cbte.numero === null ? '' : ` N° ${cbte.numero}`}.`
       : 'Se emite la nota de crédito por el total de la factura.'}
+  />
+{/if}
+
+{#if pausa !== null}
+  {@const p = pausa}
+  {@const n = p.cuentas.length}
+  <ModalPIN
+    accion={(pin) => cambiarFacturacion(p, pin)}
+    motivo={{ para: p.accion === 'pausar' ? 'Para pausar' : 'Para reanudar', que: 'la facturación' }}
+    aviso={p.accion === 'pausar'
+      ? `Se pausa la facturación de ${n === 1 ? 'una cuenta' : `${n} cuentas`}. Mientras tanto no se factura nada solo.`
+      : `Se reanuda la facturación de ${n === 1 ? 'una cuenta' : `${n} cuentas`}.`}
+    alTerminar={(r) => {
+      // {@const} es derivado: se lee antes de cerrar la ventanita.
+      const hecha = p.accion
+      pausa = null
+      if (r.hecho) avisoHecho = hecha === 'pausar' ? 'Facturación pausada.' : 'Facturación reanudada.'
+      else if (r.error) {
+        audio.error()
+        errorAccion = r.error instanceof ErrorApi ? r.error.message : MENSAJE_GENERICO
+      }
+      if (r.hecho || r.error) {
+        void leerCuentas()
+        void cobrosRecibidos.cargar()
+      }
+    }}
   />
 {/if}

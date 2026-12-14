@@ -5,23 +5,31 @@
   import { onMount } from 'svelte'
   import AvisoLector from '../components/AvisoLector.svelte'
   import ModalPIN from '../components/configuracion/ModalPIN.svelte'
+  import AvisoGestion from '../components/gestion/AvisoGestion.svelte'
+  import CabeceraGestion from '../components/gestion/CabeceraGestion.svelte'
+  import EstadoVacio from '../components/gestion/EstadoVacio.svelte'
+  import TarjetaPendiente from '../components/pendientes/TarjetaPendiente.svelte'
   import type { MotivoPin } from '../lib/pinGestion'
   import ModalConflictoArca from '../components/pendientes/ModalConflictoArca.svelte'
   import ModalMotivoPendiente from '../components/pendientes/ModalMotivoPendiente.svelte'
   import ModalReceptorReenvio from '../components/pendientes/ModalReceptorReenvio.svelte'
   import { ErrorApi, MENSAJE_GENERICO } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
-  import { formatearPantalla } from '../lib/dinero'
   import {
     AVISO_PUNTO_VENTA,
+    DESCRIPCION_PENDIENTES,
     accionesVisibles,
     antiguedad,
-    nombreTipoCbte,
-    numeroComprobante,
+    datosComprobante,
+    presentarComprobante,
+    presentarEvento,
     puedeEditarReceptor,
-    textoEvento,
-    textoMotivo,
+    puedeReintentar,
+    resumenComprobante,
+    textoReenviar,
     textoResultadoDestrabe,
+    textoResultadoReintento,
+    tieneDetalle,
   } from '../lib/pendientes'
   import {
     ErrorConflictoArca,
@@ -48,7 +56,6 @@
   }
 
   const audio = crearAudioWeb()
-  const BOTON = 'min-h-11 rounded-lg px-4 py-2 font-semibold'
   const formatoFechaHora = new Intl.DateTimeFormat('es-AR', {
     timeZone: 'America/Argentina/Buenos_Aires',
     day: '2-digit',
@@ -64,6 +71,8 @@
   let avisoLector = $state<{ texto: string; marca: number } | null>(null)
   let marcaAviso = 0
   let ahora = $state(new Date())
+  let abiertos = $state<number[]>([])
+  let reintentando = $state<number | null>(null)
 
   const datos = $derived(facturacionPendiente.estado.datos)
   const vacio = $derived(datos !== null && datos.comprobantes.length + datos.eventos.length + datos.omitidos.length === 0)
@@ -106,7 +115,7 @@
 
   function fechaHora(iso: string): string {
     const d = new Date(iso)
-    return Number.isNaN(d.getTime()) ? iso : formatoFechaHora.format(d)
+    return Number.isNaN(d.getTime()) ? iso : formatoFechaHora.format(d).replace(', ', ' ')
   }
 
   function comenzar(accion: AccionPendiente, c: ComprobantePendiente): void {
@@ -176,6 +185,31 @@
     flujo = null
   }
 
+  function alternarDetalle(id: number): void {
+    abiertos = abiertos.includes(id) ? abiertos.filter((x) => x !== id) : [...abiertos, id]
+  }
+
+  // «Reintentar ahora» (API T-DIS-06 §3): sin PIN, solo adelanta el reintento automático. Un 409 trae su mensaje.
+  async function reintentar(c: ComprobantePendiente): Promise<void> {
+    const pedir = clientePendientes.reintentar
+    if (reintentando !== null || pedir === undefined) return
+    reintentando = c.id
+    aviso = null
+    try {
+      aviso = { texto: textoResultadoReintento(await pedir(c.id)), error: false }
+    } catch (e) {
+      audio.error()
+      aviso = { texto: textoError(e), error: true }
+    } finally {
+      reintentando = null
+      void facturacionPendiente.cargar()
+    }
+  }
+
+  function fechaLimite(iso: string): string {
+    return iso.split('-').reverse().join('/')
+  }
+
   function liberarNumero(): void {
     if (flujo === null) return
     flujo.confirmar = true
@@ -192,7 +226,6 @@
     descartar: 'El comprobante no se vuelve a enviar y queda como descartado.',
     destrabar: 'Se consulta a ARCA si ya tiene este número y se decide qué hacer.',
   }
-  const TEXTO_ACCION: Record<AccionPendiente, string> = { reenviar: 'Reenviar', descartar: 'Descartar', destrabar: 'Destrabar' }
   // Para qué es el PIN (lienzo PIN, relevamiento 12.2).
   const MOTIVO_PIN: Record<AccionPendiente, MotivoPin> = {
     reenviar: { para: 'Para reenviar', que: 'la factura a ARCA' },
@@ -202,126 +235,169 @@
   const MOTIVO_LEER_RECEPTOR: MotivoPin = { para: 'Para ver', que: 'los datos del cliente' }
 </script>
 
-<section class="pb-[1.5em]">
-  <div class="flex flex-wrap items-center justify-between gap-4">
-    <h1 class="text-3xl font-bold text-slate-900">Facturación pendiente</h1>
+<CabeceraGestion titulo="Facturación pendiente">
+  {#snippet acciones()}
     <button
       type="button"
-      class="{BOTON} bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-60"
+      class="boton-gestion"
       disabled={facturacionPendiente.estado.cargando}
       data-testid="actualizar-pendientes"
       onclick={() => void facturacionPendiente.cargar()}
     >
       {facturacionPendiente.estado.cargando ? 'Actualizando…' : 'Actualizar'}
     </button>
+  {/snippet}
+</CabeceraGestion>
+<p class="nota-gestion m-0 shrink-0" data-testid="aviso-pv">{DESCRIPCION_PENDIENTES} {AVISO_PUNTO_VENTA}</p>
+
+{#if aviso}
+  <AvisoGestion tono={aviso.error ? 'error' : 'exito'} texto={aviso.texto} testid="aviso-pendientes" onCerrar={() => (aviso = null)} />
+{/if}
+{#if facturacionPendiente.estado.error}
+  <AvisoGestion
+    tono="error"
+    texto={datos === null ? 'No se pudo cargar. Revisá la conexión y tocá Actualizar.' : facturacionPendiente.estado.error}
+  />
+{/if}
+
+{#if datos === null && facturacionPendiente.estado.cargando}
+  <div class="flex min-h-0 flex-1 flex-col rounded-[0.75em] border border-borde bg-superficie">
+    <EstadoVacio texto="Cargando…" />
   </div>
-  <p class="mt-2 text-slate-600" data-testid="aviso-pv">{AVISO_PUNTO_VENTA}</p>
-
-  {#if aviso}
-    <p
-      class="mt-4 rounded-xl px-4 py-3 font-medium {aviso.error ? 'bg-red-50 text-red-700' : 'bg-green-50 text-green-800'}"
-      role={aviso.error ? 'alert' : 'status'}
-      data-testid="aviso-pendientes"
-    >
-      {aviso.texto}
-    </p>
-  {/if}
-  {#if facturacionPendiente.estado.error}
-    <p class="mt-4 rounded-xl bg-red-50 px-4 py-3 font-medium text-red-700" role="alert">
-      {datos === null ? 'No se pudo cargar. Revisá la conexión y tocá Actualizar.' : facturacionPendiente.estado.error}
-    </p>
-  {/if}
-
-  {#if datos === null && facturacionPendiente.estado.cargando}
-    <p class="mt-8 text-center text-slate-500">Cargando…</p>
-  {:else if vacio}
-    <p class="mt-8 rounded-xl bg-white px-4 py-8 text-center text-lg text-slate-600 shadow" data-testid="pendientes-vacio">No hay nada pendiente.</p>
-  {/if}
-
-  {#if datos && datos.comprobantes.length > 0}
-    <h2 class="mt-8 text-xl font-bold text-slate-900">Comprobantes</h2>
-    <ul class="mt-3 space-y-3" data-testid="lista-comprobantes">
-      {#each datos.comprobantes as c (c.id)}
-        <li class="rounded-xl bg-white p-4 shadow {c.alerta ? 'border-l-4 border-red-500' : ''}" data-testid="comprobante-pendiente-{c.id}">
-          <div class="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p class="text-lg font-bold text-slate-900">
-                {nombreTipoCbte(c.tipoCbte)} {numeroComprobante(c.puntoVenta, c.numero)} · {formatearPantalla(c.montoCentavos)}
-              </p>
-              <p class="font-semibold {c.motivo === 'RECHAZADO' || c.motivo === 'VENCIDO' ? 'text-red-700' : 'text-amber-800'}" data-testid="motivo-{c.id}">
-                {textoMotivo(c.motivo)}
-              </p>
-              <p class="mt-1 text-sm text-slate-600">
-                CUIT {c.cuit} · Punto de venta {c.puntoVenta}{#if c.ventaId !== null} · Venta {c.ventaId}{/if} · {antiguedad(c.creado, ahora)}
-                · Intentos: {c.intentos}
-              </p>
-              <p class="text-sm text-slate-600">
-                Cliente: {c.receptor.docTipo === 80 ? 'CUIT' : c.receptor.docTipo === 86 ? 'CUIL' : 'DNI'} {c.receptor.docNroEnmascarado}
-              </p>
-              {#if c.limiteFecha}<p class="text-sm text-slate-600">Fecha límite: {c.limiteFecha.split('-').reverse().join('/')}</p>{/if}
-            </div>
-            <div class="flex flex-wrap gap-2">
-              {#each accionesVisibles(c) as a (a)}
+{:else if vacio}
+  <div class="flex min-h-0 flex-1 flex-col rounded-[0.75em] border border-borde bg-superficie">
+    <EstadoVacio
+      icono="check"
+      texto="No hay nada pendiente."
+      ayuda="Todas las ventas cobradas con medio digital tienen su factura."
+      testid="pendientes-vacio"
+    />
+  </div>
+{:else if datos}
+  <div class="flex min-h-0 flex-1 flex-col gap-[0.625em] overflow-y-auto" data-testid="lista-pendientes">
+    {#if datos.comprobantes.length > 0}
+      {@render grupo('Comprobantes', '')}
+      <ul class="m-0 flex list-none flex-col gap-[0.625em] p-0" data-testid="lista-comprobantes">
+        {#each datos.comprobantes as c (c.id)}
+          {@const p = presentarComprobante(c, ahora)}
+          {@const abierto = abiertos.includes(c.id)}
+          {@const visibles = accionesVisibles(c)}
+          <TarjetaPendiente
+            estado={p.estado}
+            simbolo={p.simbolo}
+            titulo={p.titulo}
+            frase={p.frase}
+            testidFrase="motivo-{c.id}"
+            datos={datosComprobante(c)}
+            detalleAbierto={abierto}
+            testid="comprobante-pendiente-{c.id}"
+          >
+            {#snippet acciones()}
+              {#if puedeReintentar(c) && clientePendientes.reintentar !== undefined}
                 <button
                   type="button"
-                  class="{BOTON} {a === 'descartar' ? 'border border-red-300 text-red-800 hover:bg-red-50' : 'bg-slate-900 text-white hover:bg-slate-800'}"
-                  data-testid="{a}-{c.id}"
-                  onclick={() => comenzar(a, c)}
+                  class="boton-gestion"
+                  disabled={reintentando !== null}
+                  data-testid="reintentar-{c.id}"
+                  onclick={() => void reintentar(c)}
                 >
-                  {TEXTO_ACCION[a]}
+                  {reintentando === c.id ? 'Reintentando…' : 'Reintentar ahora'}
+                </button>
+              {/if}
+              {#if tieneDetalle(c)}
+                <button
+                  type="button"
+                  class="boton-gestion"
+                  aria-expanded={abierto}
+                  aria-controls="detalle-pendiente-{c.id}"
+                  data-testid="ver-detalle-{c.id}"
+                  onclick={() => alternarDetalle(c.id)}
+                >
+                  {abierto ? 'Ocultar detalle' : 'Ver detalle'}
+                </button>
+              {/if}
+              {#each visibles.filter((a) => a !== 'descartar') as a (a)}
+                <button type="button" class="boton-gestion-primario" data-testid="{a}-{c.id}" onclick={() => comenzar(a, c)}>
+                  {a === 'reenviar' ? textoReenviar(c) : 'Destrabar · PIN'}
                 </button>
               {/each}
-            </div>
-          </div>
-          {#if c.rechazo.length > 0}
-            <ul class="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-900" data-testid="rechazo-{c.id}">
-              {#each c.rechazo as r, i (i)}
-                <li>ARCA dice ({r.codigo}): {r.mensaje}</li>
-              {/each}
-            </ul>
-          {/if}
-        </li>
-      {/each}
-    </ul>
-  {/if}
+            {/snippet}
+            {#snippet detalle()}
+              <div id="detalle-pendiente-{c.id}" class="flex flex-col items-start gap-[0.625em]">
+                {#if c.rechazo.length > 0}
+                  <ul
+                    class="m-0 w-full list-none rounded-[0.5714em] bg-error-fondo px-[0.8571em] py-[0.5714em] text-[0.875em] text-error-texto"
+                    data-testid="rechazo-{c.id}"
+                  >
+                    {#each c.rechazo as r, i (i)}
+                      <li>ARCA dice ({r.codigo}): {r.mensaje}</li>
+                    {/each}
+                  </ul>
+                {/if}
+                {#if c.limiteFecha}<p class="m-0 text-[0.875em] text-tinta-2">Fecha límite: {fechaLimite(c.limiteFecha)}</p>{/if}
+                {#if visibles.includes('descartar')}
+                  <button type="button" class="boton-fila-peligro" data-testid="descartar-{c.id}" onclick={() => comenzar('descartar', c)}>
+                    Descartar · PIN
+                  </button>
+                {/if}
+              </div>
+            {/snippet}
+          </TarjetaPendiente>
+        {/each}
+      </ul>
+    {/if}
 
-  {#if datos && datos.eventos.length > 0}
-    <h2 class="mt-8 text-xl font-bold text-slate-900">Eventos de facturación</h2>
-    <ul class="mt-3 space-y-3" data-testid="lista-eventos">
-      {#each datos.eventos as e (e.id)}
-        <li class="rounded-xl bg-white p-4 shadow {e.alerta ? 'border-l-4 border-red-500' : ''}" data-testid="evento-pendiente-{e.id}">
-          <p class="font-bold text-slate-900">{textoEvento(e.motivo)}</p>
-          <p class="text-sm text-slate-600">
-            {#if e.ventaId !== null}Venta {e.ventaId} · {/if}Intentos: {e.intentos} · {antiguedad(e.creado, ahora)}
-          </p>
-        </li>
-      {/each}
-    </ul>
-  {/if}
+    {#if datos.eventos.length > 0}
+      {@render grupo('Eventos de facturación', '')}
+      <ul class="m-0 flex list-none flex-col gap-[0.625em] p-0" data-testid="lista-eventos">
+        {#each datos.eventos as e (e.id)}
+          {@const p = presentarEvento(e)}
+          <TarjetaPendiente
+            estado={p.estado}
+            simbolo={p.simbolo}
+            titulo={p.titulo}
+            tonoFrase="neutro"
+            frase="{e.ventaId !== null ? `Venta ${e.ventaId} · ` : ''}Intentos: {e.intentos} · {antiguedad(e.creado, ahora)}"
+            testid="evento-pendiente-{e.id}"
+          />
+        {/each}
+      </ul>
+    {/if}
 
-  {#if datos && datos.omitidos.length > 0}
-    <h2 class="mt-8 text-xl font-bold text-slate-900">Ventas sin factura</h2>
-    <p class="text-sm text-slate-600">No se les hizo la factura porque faltaba el cliente.</p>
-    <ul class="mt-3 space-y-3" data-testid="lista-omitidos">
-      {#each datos.omitidos as o (o.eventoId)}
-        <li class="rounded-xl bg-white p-4 shadow {o.alerta ? 'border-l-4 border-red-500' : ''}" data-testid="omitido-{o.eventoId}">
-          <p class="font-bold text-slate-900">{o.ventaId !== null ? `Venta ${o.ventaId}` : 'Venta'} sin factura por falta de cliente</p>
-          <p class="text-sm text-slate-600">{fechaHora(o.creado)} · {antiguedad(o.creado, ahora)}</p>
-        </li>
-      {/each}
-    </ul>
-  {/if}
-</section>
+    {#if datos.omitidos.length > 0}
+      {@render grupo('Ventas sin factura', 'No se les hizo la factura porque faltaba el cliente.')}
+      <ul class="m-0 flex list-none flex-col gap-[0.625em] p-0" data-testid="lista-omitidos">
+        {#each datos.omitidos as o (o.eventoId)}
+          <TarjetaPendiente
+            estado="aviso"
+            simbolo="!"
+            titulo="{o.ventaId !== null ? `Venta ${o.ventaId}` : 'Venta'} sin factura por falta de cliente"
+            tonoFrase="neutro"
+            frase="{fechaHora(o.creado)} · {antiguedad(o.creado, ahora)}"
+            testid="omitido-{o.eventoId}"
+          />
+        {/each}
+      </ul>
+    {/if}
+  </div>
+{/if}
+
+{#snippet grupo(titulo: string, aclaracion: string)}
+  <h2 class="m-0 mt-[0.4615em] flex shrink-0 items-baseline gap-[0.9231em] text-[0.8125em] leading-[normal] font-bold tracking-[0.05em] text-tinta-2 uppercase">
+    {titulo}
+    {#if aclaracion}<span class="text-[1.0769em] font-normal tracking-normal normal-case">{aclaracion}</span>{/if}
+  </h2>
+{/snippet}
 
 {#if avisoLector}
   <AvisoLector texto={avisoLector.texto} marca={avisoLector.marca} onCerrar={() => (avisoLector = null)} />
 {/if}
 
 {#if consultando}
-  <div class="fixed inset-0 z-30 flex items-center justify-center bg-slate-900/50" role="status" data-testid="consultando-arca">
-    <p class="rounded-xl bg-white px-8 py-6 text-center shadow-xl">
-      <span class="block text-2xl font-bold">Consultando a ARCA…</span>
-      <span class="mt-1 block text-base font-normal text-slate-600">Puede tardar unos segundos.</span>
+  <div class="fixed inset-0 z-30 flex items-center justify-center bg-velo" role="status" data-testid="consultando-arca">
+    <p class="m-0 rounded-modal bg-superficie px-[2em] py-[1.5em] text-center leading-[normal] shadow-modal">
+      <span class="block text-[1.375em] font-bold">Consultando a ARCA…</span>
+      <span class="nota-gestion mt-[0.25em] block">Puede tardar unos segundos.</span>
     </p>
   </div>
 {/if}
@@ -337,6 +413,7 @@
     <ModalReceptorReenvio
       inicial={flujo.receptor}
       editable={puedeEditarReceptor(flujo.c)}
+      resumen={resumenComprobante(flujo.c)}
       alSeguir={(r) => {
         if (flujo) {
           flujo.receptor = r
@@ -350,7 +427,7 @@
       titulo={flujo.confirmar ? 'Liberar el número' : TITULO_MOTIVO[flujo.accion]}
       detalle={flujo.confirmar ? 'Se vuelve a consultar a ARCA y, si sigue distinto, se libera el número.' : DETALLE_MOTIVO[flujo.accion]}
       motivoInicial={flujo.motivo}
-      textoBoton="Seguir"
+      peligro={flujo.confirmar || flujo.accion === 'descartar'}
       alSeguir={(m) => {
         if (flujo) {
           flujo.motivo = m

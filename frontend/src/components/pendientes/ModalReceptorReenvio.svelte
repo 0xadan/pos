@@ -1,27 +1,33 @@
 <script lang="ts">
   // Formulario del reenvío de un comprobante rechazado: receptor precargado y editable (en la nota de crédito no
   // se edita: es el de la factura, ADR 0044). T-PC3-08, decisión 4. El lector se ignora (RN-15).
+  // T-DIS-06 carril D: boceto ModalReenviar (640×460, MarcoModal; campos de 56; «Reenviar · PIN» en el pie).
   import { onMount } from 'svelte'
   import { crearAudioWeb } from '../../lib/audio'
   import { TIPOS_DOCUMENTO } from '../../lib/cobro'
   import { opcionesCondicion, validarReceptorReenvio } from '../../lib/pendientes'
   import type { ReceptorCompleto } from '../../lib/pendientesApi'
   import { esTeclaVolver } from '../../lib/volver'
+  import MarcoModal from '../marco/MarcoModal.svelte'
 
   let {
     inicial,
     editable,
+    resumen = '',
     alSeguir,
     alCancelar,
   }: {
     inicial: ReceptorCompleto | null
     editable: boolean
+    /** «Factura C · $8.300 · venta 79» (20/700 arriba del texto). */
+    resumen?: string
     /** Receptor corregido, o null si no se edita (nota de crédito). */
     alSeguir: (receptor: ReceptorCompleto | null) => void
     alCancelar: () => void
   } = $props()
 
   const audio = crearAudioWeb()
+  const ID_FORM = 'form-receptor-reenvio'
   let campo: HTMLInputElement | undefined = $state()
   // svelte-ignore state_referenced_locally
   let docTipo = $state(String(inicial?.docTipo ?? 96))
@@ -55,47 +61,73 @@
     }
   }
 
-  const CAMPO = 'mt-1 min-h-11 w-full rounded-lg border border-slate-400 bg-white px-3 text-base disabled:bg-slate-100 disabled:text-slate-500'
+  // Campo de 56 (lienzo): `.campo-gestion` con el alto del boceto.
+  const CAMPO = 'campo-gestion h-[3.2941em]'
 </script>
 
 <svelte:window onkeydown={alTeclear} />
 
-<div class="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/50 p-4" role="presentation">
-  <div class="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl" role="dialog" aria-modal="true" aria-labelledby="titulo-receptor-reenvio" tabindex="-1">
-    <h2 id="titulo-receptor-reenvio" class="text-2xl font-bold text-slate-900">Reenviar a ARCA</h2>
-    {#if editable}
-      <p class="mt-2 text-slate-700">Corregí los datos del cliente y reenviá.</p>
-    {:else}
-      <p class="mt-2 text-slate-700" data-testid="aviso-receptor-nc">En una nota de crédito el cliente es el mismo de la factura y no se cambia.</p>
-    {/if}
-    <form onsubmit={seguir}>
-      <div class="mt-4 grid grid-cols-2 gap-3">
-        <label class="block font-medium text-slate-700">
-          Tipo de documento
-          <select class={CAMPO} bind:value={docTipo} disabled={!editable}>
+<MarcoModal titulo="Reenviar a ARCA" onCerrar={alCancelar} tamano="h-[28.75em] max-w-[40em]" ariaCerrar="Cerrar" idTitulo="titulo-receptor-reenvio">
+  {#if resumen}<p class="m-0 text-[1.25em] font-bold tabular-nums">{resumen}</p>{/if}
+  {#if editable}
+    <p class="m-0 text-[0.9375em] text-tinta-suave">Corregí los datos del cliente y reenviá.</p>
+  {:else}
+    <p class="m-0 text-[0.9375em] text-tinta-suave" data-testid="aviso-receptor-nc">En una nota de crédito el cliente es el mismo de la factura y no se cambia.</p>
+  {/if}
+  <form id={ID_FORM} class="flex flex-col gap-[0.875em]" onsubmit={seguir}>
+    <div class="grid grid-cols-[13.75em_minmax(0,1fr)] items-start gap-[0.75em]">
+      <div class="min-w-0">
+        <label class="etiqueta-campo" for="reenvio-doc-tipo">Tipo de documento</label>
+        <div class="relative">
+          <select id="reenvio-doc-tipo" class="{CAMPO} appearance-none pr-[2.4706em]" bind:value={docTipo} disabled={!editable}>
             {#each TIPOS_DOCUMENTO as t (t.tipo)}
               <option value={String(t.tipo)}>{t.nombre}</option>
             {/each}
           </select>
-        </label>
-        <label class="block font-medium text-slate-700">
-          Número de documento
-          <input bind:this={campo} bind:value={docNro} class={CAMPO} inputmode="numeric" autocomplete="off" disabled={!editable} />
-        </label>
-        <label class="col-span-2 block font-medium text-slate-700">
-          Condición frente al IVA
-          <select class={CAMPO} bind:value={condicion} disabled={!editable}>
-            {#each opcionesCondicion(Number(condicion)) as c (c.id)}
-              <option value={String(c.id)}>{c.descripcion}</option>
-            {/each}
-          </select>
-        </label>
+          {@render chevron()}
+        </div>
       </div>
-      {#if error}<p class="mt-2 font-medium text-red-700" role="alert">{error}</p>{/if}
-      <div class="mt-6 flex justify-end gap-3">
-        <button type="button" class="min-h-11 rounded-lg border border-slate-300 px-4 py-2 font-medium text-slate-800 hover:bg-slate-50" onclick={alCancelar}>Cancelar</button>
-        <button type="submit" class="min-h-11 rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white" data-testid="receptor-seguir">Reenviar</button>
+      <div class="min-w-0">
+        <label class="etiqueta-campo" for="reenvio-doc-nro">Número de documento</label>
+        <input
+          id="reenvio-doc-nro"
+          bind:this={campo}
+          bind:value={docNro}
+          class="{CAMPO} tabular-nums"
+          inputmode="numeric"
+          autocomplete="off"
+          aria-invalid={error ? 'true' : undefined}
+          disabled={!editable}
+        />
       </div>
-    </form>
-  </div>
-</div>
+    </div>
+    <div>
+      <label class="etiqueta-campo" for="reenvio-condicion">Condición frente al IVA</label>
+      <div class="relative">
+        <select id="reenvio-condicion" class="{CAMPO} appearance-none pr-[2.4706em]" bind:value={condicion} disabled={!editable}>
+          {#each opcionesCondicion(Number(condicion)) as c (c.id)}
+            <option value={String(c.id)}>{c.descripcion}</option>
+          {/each}
+        </select>
+        {@render chevron()}
+      </div>
+    </div>
+    {#if error}<p class="m-0 text-[0.875em] font-semibold text-error" role="alert">{error}</p>{/if}
+  </form>
+  {#snippet pie()}
+    <button type="submit" form={ID_FORM} class="boton-primario boton-18" data-testid="receptor-seguir">Reenviar · PIN</button>
+  {/snippet}
+</MarcoModal>
+
+{#snippet chevron()}
+  <svg
+    class="pointer-events-none absolute top-1/2 right-[0.875em] size-[1.25em] -translate-y-1/2 text-tinta-2"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg
+  >
+{/snippet}
