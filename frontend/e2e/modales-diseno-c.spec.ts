@@ -195,7 +195,28 @@ test('carril C: Z como el lienzo, solo imprimir el X y cerrar el turno', async (
   await conteo.getByRole('button', { name: BOTON_SEGUIR }).click()
   await expect(z).toBeVisible()
 
-  // Sin frase no cierra.
+  // Seguridad del Z: la frase es la única barrera. Esc la borra; Enter cierra solo desde la frase escrita.
+  await expect(z.getByLabel(LABEL_FRASE_BACKUP)).toBeFocused()
+  await z.getByLabel(LABEL_FRASE_BACKUP).fill(FRASE_BACKUP_E2E)
+  await tecla(page, 'Escape')
+  await expect(conteo).toBeVisible()
+  await campoBillete(conteo, 'Monedas').focus()
+  await tecla(page, 'Enter')
+  await expect(z).toBeVisible()
+  await expect(z.getByLabel(LABEL_FRASE_BACKUP)).toHaveValue('')
+  await tecla(page, 'Enter')
+  await expect(z.getByRole('alert')).toHaveText('Ingresá la frase del Dueño para crear el backup.')
+  await expect(z).toBeVisible()
+  // Con la frase escrita pero el foco fuera de ella, Enter no cierra: lleva el foco a la frase.
+  await z.getByLabel(LABEL_FRASE_BACKUP).fill(FRASE_BACKUP_E2E)
+  await z.focus()
+  await tecla(page, 'Enter')
+  await expect(z.getByLabel(LABEL_FRASE_BACKUP)).toBeFocused()
+  await expect(z).toBeVisible()
+  expect(posts.filter((p) => p.ruta === '/api/caja/turno/cierre-z')).toEqual([])
+  await z.getByLabel(LABEL_FRASE_BACKUP).fill('')
+
+  // Sin frase, el botón tampoco cierra.
   await z.getByRole('button', { name: BOTON_CERRAR_TURNO }).click()
   await expect(z.getByRole('alert')).toHaveText('Ingresá la frase del Dueño para crear el backup.')
   await z.getByLabel(LABEL_FRASE_BACKUP).fill(FRASE_BACKUP_E2E)
@@ -243,7 +264,7 @@ test('carril C: Informe como el lienzo con píldoras, ticket promedio, barras e 
   await expect(modal).toBeVisible()
   const caja = await modal.boundingBox()
   expect(caja?.width).toBe(960)
-  expect(caja?.height).toBe(660)
+  expect(caja?.height).toBe(680) // 660 del lienzo + 20 para que entren los cinco medios con las píldoras de período
   for (const p of PESTANAS_INFORME) await expect(modal.getByRole('tab', { name: p, exact: true })).toBeVisible()
   for (const p of PILDORAS_PERIODO) await expect(modal.getByRole('radio', { name: p, exact: true })).toBeVisible()
   await expect(modal.getByRole('radio', { name: 'Hoy', exact: true })).toHaveAttribute('aria-checked', 'true')

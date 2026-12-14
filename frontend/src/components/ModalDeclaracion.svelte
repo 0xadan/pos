@@ -87,9 +87,28 @@
     return MENSAJE_GENERICO
   }
 
+  let focoPendiente = false
+
   function marcarEnviando(v: boolean): void {
     enviando = v
     onEnviandoChange?.(v)
+    if (!v && focoPendiente) {
+      focoPendiente = false
+      void tick().then(enfocarResumen)
+    }
+  }
+
+  /** Al llegar al resumen (los campos ya habilitados): en el Z, el primer lote si hay; si no, la frase. */
+  function enfocarResumen(): void {
+    if (paso !== 'resumen') return
+    if (modo !== 'cierre_z') {
+      dialogo?.focus()
+      return
+    }
+    const primero =
+      dialogo?.querySelector<HTMLInputElement>('[data-testid="lote-declarado-input"]') ??
+      dialogo?.querySelector<HTMLInputElement>('#frase-backup')
+    primero?.focus()
   }
 
   function campoFila(i: number): HTMLInputElement | null {
@@ -139,9 +158,7 @@
       contado = c
       paso = 'resumen'
       if (modo === 'cierre_z') void contarEspera()
-      await tick()
-      if (modo === 'cierre_z') dialogo?.querySelector<HTMLInputElement>('#frase-backup')?.focus()
-      else dialogo?.focus()
+      focoPendiente = true
       return true
     } catch (e) {
       audio.error()
@@ -291,7 +308,20 @@
       }
       await declarar()
     } else if (modo === 'declaracion') onCerrar()
-    else if (!siguienteCampoZ()) await cerrar()
+    else if (!siguienteCampoZ()) await enterEnZ()
+  }
+
+  /**
+   * Seguridad del Z: la frase del backup es la única barrera antes de algo que no se deshace. Enter cierra solo
+   * con el foco en la frase; desde otro lado lleva el foco a la frase. Sin frase, la pide (cerrar() la valida).
+   */
+  async function enterEnZ(): Promise<void> {
+    const frase = dialogo?.querySelector<HTMLInputElement>('#frase-backup') ?? null
+    if (frase === null || document.activeElement !== frase) {
+      frase?.focus()
+      return
+    }
+    await cerrar()
   }
 
   /** Esc / Alt+V en el resumen del Z vuelve al conteo con lo escrito; en lo demás, cierra. */
@@ -300,6 +330,8 @@
     paso = 'conteo'
     error = null
     aviso = null
+    // Al recontar se vuelve a escribir la frase: no queda una confirmación vieja.
+    fraseBackup = ''
     void tick().then(() => enfocarFila(ultimaFila))
     return true
   }
@@ -312,7 +344,7 @@
   bind:dialogo
   {onCerrar}
   cerrarDeshabilitado={enviando}
-  claseCuerpo="flex flex-col gap-[0.875em] px-[1.5em] py-[1.25em]"
+  claseCuerpo="flex flex-col gap-[0.875em] overflow-y-auto px-[1.5em] py-[1.25em]"
   alinearPie={paso === 'resumen' && modo === 'cierre_z' ? 'libre' : 'fin'}
 >
   {#if error}
@@ -336,7 +368,7 @@
             <input
               data-fila-conteo={i}
               aria-label={f.denominacionCentavos === null ? 'Monedas' : `Billetes de ${f.rotulo}`}
-              class="h-[2.1em] w-full rounded-[0.4em] border border-borde-fuerte bg-white px-[0.6em] text-right text-[1.25em] font-bold tabular-nums text-tinta"
+              class="h-[2.2em] w-full rounded-[0.4em] border border-borde-fuerte bg-white px-[0.6em] text-right text-[1.25em] font-bold tabular-nums text-tinta"
               type="text"
               inputmode={f.denominacionCentavos === null ? 'decimal' : 'numeric'}
               autocomplete="off"
@@ -365,8 +397,8 @@
     <ResumenCierre resumen={previa.resumen} esperadoCentavos={previa.esperadoEfectivoCentavos} mostrarLotes={modo !== 'cierre_z'}>
       {#snippet extra()}
         {#if modo === 'cierre_z' && (previa?.resumen.lotesTarjeta?.length ?? 0) > 0}
-          <div class="mt-[0.5em] border-t border-superficie-2 pt-[0.5em]" data-testid="conciliacion-lotes">
-            <p class="text-[0.875em] font-semibold text-tinta-2">Conciliación de lotes de tarjeta</p>
+          <section class="shrink-0 rounded-[0.75em] border border-borde bg-suave px-[1.25em] py-[1em]" data-testid="conciliacion-lotes" aria-label="Conciliación de lotes de tarjeta">
+            <h3 class="mb-[0.6154em] text-[0.8125em] leading-none font-bold tracking-[0.05em] text-tinta-2 uppercase">Conciliación de lotes de tarjeta</h3>
             {#if resumenLotes.pendientes > 0 || resumenLotes.conDiferencia > 0}
               <p class="text-[0.8125em] font-semibold text-aviso-texto">
                 {resumenLotes.pendientes} pendiente(s), {resumenLotes.conDiferencia} con diferencia. Podés cerrar igual.
@@ -424,34 +456,38 @@
                 </div>
               </div>
             {/each}
-          </div>
+          </section>
+        {/if}
+      {/snippet}
+      {#snippet entre()}
+        {#if previa}
+      <div class="grid shrink-0 grid-cols-2 gap-[1em]">
+        <div class="rounded-[0.75em] bg-fondo px-[1.25em] py-[0.875em]">
+          <p class="text-[0.9375em] leading-[1.2] text-tinta-2">Declarado</p>
+          <p class="text-[1.875em] leading-[1.2] font-extrabold tabular-nums" data-testid="declaracion-contado">
+            {formatearPantalla(previa.contadoEfectivoCentavos)}
+          </p>
+        </div>
+        <div
+          class="rounded-[0.75em] px-[1.25em] py-[0.875em] {tipo === 'sin_diferencia'
+            ? 'bg-exito-fondo text-exito-texto'
+            : 'bg-aviso-fondo text-aviso-texto'}"
+        >
+          <p class="text-[0.9375em] leading-[1.2]">{tipo === 'sin_diferencia' ? '✓' : '!'} Diferencia</p>
+          <p class="text-[1.875em] leading-[1.2] font-extrabold tabular-nums" data-testid="declaracion-diferencia">
+            {textoDiferenciaLienzo(previa.diferenciaCentavos)}
+          </p>
+        </div>
+      </div>
+      <div class="flex shrink-0 flex-wrap items-baseline justify-between gap-x-[1em]">
+        <p class="nota-modal">{modo === 'cierre_z' ? 'Cerrar el turno no se puede deshacer.' : 'Es solo un control: no cierra el turno.'}</p>
+        {#if avisoEspera}
+          <p class="nota-modal font-semibold text-aviso-texto" data-testid="cierre-aviso-espera">{avisoEspera}</p>
+        {/if}
+      </div>
         {/if}
       {/snippet}
     </ResumenCierre>
-    <div class="grid shrink-0 grid-cols-2 gap-[1em]">
-      <div class="rounded-[0.75em] bg-fondo px-[1.25em] py-[0.875em]">
-        <p class="text-[0.9375em] text-tinta-2">Declarado</p>
-        <p class="text-[1.875em] leading-tight font-extrabold tabular-nums" data-testid="declaracion-contado">
-          {formatearPantalla(previa.contadoEfectivoCentavos)}
-        </p>
-      </div>
-      <div
-        class="rounded-[0.75em] px-[1.25em] py-[0.875em] {tipo === 'sin_diferencia'
-          ? 'bg-exito-fondo text-exito-texto'
-          : 'bg-aviso-fondo text-aviso-texto'}"
-      >
-        <p class="text-[0.9375em]">{tipo === 'sin_diferencia' ? '✓' : '!'} Diferencia</p>
-        <p class="text-[1.875em] leading-tight font-extrabold tabular-nums" data-testid="declaracion-diferencia">
-          {textoDiferenciaLienzo(previa.diferenciaCentavos)}
-        </p>
-      </div>
-    </div>
-    <div class="flex shrink-0 flex-wrap items-baseline justify-between gap-x-[1em]">
-      <p class="nota-modal">{modo === 'cierre_z' ? 'Cerrar el turno no se puede deshacer.' : 'Es solo un control: no cierra el turno.'}</p>
-      {#if avisoEspera}
-        <p class="nota-modal font-semibold text-aviso-texto" data-testid="cierre-aviso-espera">{avisoEspera}</p>
-      {/if}
-    </div>
   {/if}
 
   {#snippet pie()}
@@ -468,7 +504,7 @@
           id="frase-backup"
           bind:value={fraseBackup}
           oninput={() => (error = null)}
-          class="h-[3em] w-full max-w-[22em] rounded-[0.625em] border border-borde-fuerte bg-white px-[0.75em]"
+          class="h-[2.75em] w-full max-w-[22em] rounded-[0.625em] border border-borde-fuerte bg-white px-[0.75em]"
           type="password"
           autocomplete="off"
           spellcheck="false"

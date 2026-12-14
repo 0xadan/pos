@@ -132,9 +132,9 @@
           role="option"
           aria-selected={resaltada}
           tabindex="-1"
-          class="flex h-[5em] shrink-0 cursor-pointer items-center gap-[1em] rounded-[0.75em] pl-[1.25em] pr-[0.75em] {resaltada
-            ? 'border-2 border-foco bg-seleccion'
-            : 'border border-borde bg-suave'}"
+          class="flex h-[5em] shrink-0 cursor-pointer items-center gap-[1em] rounded-[0.75em] border pl-[1.25em] pr-[0.75em] {resaltada
+            ? 'border-foco bg-seleccion ring-1 ring-foco'
+            : 'border-borde bg-suave'}"
           onclick={() => (seleccion = i)}
           onkeydown={() => {}}
         >

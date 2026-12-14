@@ -88,7 +88,6 @@
   bind:dialogo
   {onCerrar}
   cerrarDeshabilitado={enviando}
-  claseCuerpo="flex flex-col gap-[0.875em] px-[1.5em] py-[1.25em]"
 >
   {#if error}
     <p class="shrink-0 rounded-[0.75em] bg-error-fondo px-[1em] py-[0.75em] font-semibold text-error-texto" role="alert">{error}</p>
@@ -96,9 +95,12 @@
   {#if cargando}
     <p class="py-[1.5em] text-center text-[1.125em] text-tinta-2">Cargando…</p>
   {:else if visto}
-    <ResumenCierre resumen={visto.resumen} />
+    <ResumenCierre resumen={visto.resumen}>
+      {#snippet entre()}
+        <p class="nota-modal shrink-0">No cierra el turno.</p>
+      {/snippet}
+    </ResumenCierre>
   {/if}
-  <p class="nota-modal shrink-0">No cierra el turno.</p>
   {#snippet pie()}
     <button type="button" class="boton-primario" tabindex="-1" disabled={enviando || cargando} onclick={() => void confirmar()}>
       {enviando ? 'Imprimiendo…' : visto === null && !cargando ? 'Reintentar' : 'Imprimir'}

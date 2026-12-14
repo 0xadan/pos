@@ -4,7 +4,8 @@
   // con `esperadoCentavos` (F2 y Z, después de contar) es «Efectivo en el cajón» con «Debería haber»; sin él (X,
   // arqueo ciego, maestro §10) es «Movimientos del turno», sin suma. Se conservan aunque el lienzo no los dibuje
   // (decisión 4): ventas por cuenta, lotes de tarjeta, cobros de cuenta, gastos, devoluciones en efectivo y el
-  // detalle de movimientos (RF-20, RN-22). Solo muestra lo que calculó el backend; el total vendido es la suma
+  // detalle de movimientos (RF-20, RN-22). Las tarjetas son como el lienzo; lo que no dibuja va en bloques
+  // debajo, con el scroll del cuerpo del modal (relevamiento §12.5), nunca cortado dentro de una tarjeta. Solo muestra lo que calculó el backend; el total vendido es la suma
   // entera de los medios que llegaron. Sin style= (CSP).
   import type { Snippet } from 'svelte'
   import type { ResumenTurnoCaja, TipoMovimientoCaja } from '../lib/cajaApi'
@@ -15,6 +16,7 @@
     resumen,
     esperadoCentavos = null,
     mostrarLotes = true,
+    entre,
     extra,
   }: {
     resumen: ResumenTurnoCaja
@@ -22,7 +24,9 @@
     esperadoCentavos?: number | null
     /** El Z muestra los lotes en la conciliación: acá no se repiten. */
     mostrarLotes?: boolean
-    /** Al final de «Ventas por medio» (la conciliación de lotes del Z). */
+    /** Entre las tarjetas y los bloques de detalle (Declarado / Diferencia y la nota del modal). */
+    entre?: Snippet
+    /** Bloque propio del modal entre los de detalle (la conciliación de lotes del Z). */
     extra?: Snippet
   } = $props()
 
@@ -69,12 +73,15 @@
   const efectivoVentas = $derived(medios[0].montoCentavos)
   const textoVentas = $derived(`${resumen.cantidadVentas} ${resumen.cantidadVentas === 1 ? 'venta' : 'ventas'}`)
 
-  const claseTarjeta =
-    'flex min-h-0 flex-col overflow-y-auto rounded-[0.75em] border border-borde bg-suave px-[1.25em] py-[1em]'
-  const claseTitulo = 'mb-[0.6154em] text-[0.8125em] font-bold uppercase tracking-[0.05em] text-tinta-2'
-  const claseFila = 'flex items-baseline justify-between gap-[1em] py-[0.375em] leading-[1.1875]'
-  const claseSub = 'mt-[0.5em] border-t border-superficie-2 pt-[0.5em]'
-  const claseSubtitulo = 'text-[0.875em] font-semibold text-tinta-2'
+  // Sin bloques de detalle, las tarjetas miden como el lienzo; con bloques, se achican al contenido para que el
+  // primero asome bajo la nota y se note que hay más con scroll.
+  const hayBloques = $derived(
+    (resumen.ventasPorCuenta?.length ?? 0) > 0 || (resumen.lotesTarjeta?.length ?? 0) > 0 || resumen.movimientos.length > 0,
+  )
+  const claseTarjeta = 'flex flex-col rounded-[0.75em] border border-borde bg-suave px-[1.25em] py-[1em]'
+  const claseBloque = 'shrink-0 rounded-[0.75em] border border-borde bg-suave px-[1.25em] py-[1em]'
+  const claseTitulo = 'mb-[0.6154em] text-[0.8125em] leading-none font-bold uppercase tracking-[0.05em] text-tinta-2'
+  const claseFila = 'flex items-baseline justify-between gap-[1em] py-[0.375em] leading-[1.15]'
 </script>
 
 {#snippet fila(nombre: string, importe: string, testid?: string, fuerte = false, testidImporte?: string)}
@@ -84,33 +91,14 @@
   </div>
 {/snippet}
 
-<div class="flex min-h-0 flex-1 flex-col gap-[0.5em]" data-testid="resumen-cierre">
-  <div class="grid min-h-0 flex-1 grid-cols-2 gap-[1em]">
+<div class="flex flex-col gap-[0.875em]" data-testid="resumen-cierre">
+  <div class="grid shrink-0 grid-cols-2 gap-[1em] {hayBloques ? '' : 'min-h-[20.5em]'}">
     <section class={claseTarjeta} aria-label="Ventas por medio">
       <h3 class={claseTitulo}>Ventas por medio</h3>
       {#each medios as v (v.medio)}
         {@render fila(v.nombre, formatearPantalla(v.montoCentavos), `cierre-medio-${v.nombre}`)}
       {/each}
       {@render fila(`Total vendido · ${textoVentas}`, formatearPantalla(totalVendido), 'cierre-total-vendido', true)}
-
-      {#if (resumen.ventasPorCuenta?.length ?? 0) > 0}
-        <div class={claseSub} data-testid="cierre-ventas-por-cuenta">
-          <p class={claseSubtitulo}>Por cuenta de cobro</p>
-          {#each resumen.ventasPorCuenta ?? [] as vc (vc.cuentaCobroId)}
-            {@render fila(vc.cuentaNombre, formatearPantalla(vc.montoCentavos), 'cierre-cuenta-fila')}
-          {/each}
-        </div>
-      {/if}
-
-      {#if mostrarLotes && (resumen.lotesTarjeta?.length ?? 0) > 0}
-        <div class={claseSub} data-testid="cierre-lotes-tarjeta">
-          <p class={claseSubtitulo}>Lotes de tarjeta</p>
-          {#each resumen.lotesTarjeta ?? [] as lt (`${lt.cuentaCobroId}:${lt.lote}`)}
-            {@render fila(`${lt.cuentaNombre} · Lote ${lt.lote} (${lt.cantidadPagos})`, formatearPantalla(lt.esperadoCentavos), 'cierre-lote-fila')}
-          {/each}
-        </div>
-      {/if}
-      {@render extra?.()}
     </section>
 
     <section class={claseTarjeta} aria-label={esperadoCentavos === null ? 'Movimientos del turno' : 'Efectivo en el cajón'}>
@@ -134,24 +122,47 @@
       {#if esperadoCentavos !== null}
         {@render fila('Debería haber', formatearPantalla(esperadoCentavos), undefined, true, 'declaracion-esperado')}
       {/if}
-
-      {#if resumen.movimientos.length > 0}
-        <div class={claseSub}>
-          <p class={claseSubtitulo}>Detalle</p>
-          {#each resumen.movimientos as m (m.id)}
-            <div class="{claseFila} text-[0.9375em]" data-testid="cierre-movimiento">
-              <span class="min-w-0 truncate">
-                <span class="text-tinta-2">{hora.format(new Date(m.fechaHora))}</span>
-                {ROTULO_MOV[m.tipo]}{#if m.tipo === 'PAGO_PROVEEDOR' && m.proveedorNombre}: {m.proveedorNombre}{:else if m.concepto}: {m.concepto}{/if}
-              </span>
-              <span class="shrink-0 tabular-nums">{formatearPantalla(m.montoCentavos)}</span>
-            </div>
-          {/each}
-        </div>
-      {/if}
     </section>
   </div>
+
+  {@render entre?.()}
+
   <p class="shrink-0 text-[0.875em] text-tinta-2" data-testid="cierre-turno-datos">
     Abrió {fechaHora.format(new Date(resumen.apertura))} · Hasta {fechaHora.format(new Date(resumen.hasta))} · {resumen.operador}
   </p>
+
+  {#if (resumen.ventasPorCuenta?.length ?? 0) > 0}
+    <section class={claseBloque} data-testid="cierre-ventas-por-cuenta" aria-label="Por cuenta de cobro">
+      <h3 class={claseTitulo}>Por cuenta de cobro</h3>
+      {#each resumen.ventasPorCuenta ?? [] as vc (vc.cuentaCobroId)}
+        {@render fila(vc.cuentaNombre, formatearPantalla(vc.montoCentavos), 'cierre-cuenta-fila')}
+      {/each}
+    </section>
+  {/if}
+
+  {#if mostrarLotes && (resumen.lotesTarjeta?.length ?? 0) > 0}
+    <section class={claseBloque} data-testid="cierre-lotes-tarjeta" aria-label="Lotes de tarjeta">
+      <h3 class={claseTitulo}>Lotes de tarjeta</h3>
+      {#each resumen.lotesTarjeta ?? [] as lt (`${lt.cuentaCobroId}:${lt.lote}`)}
+        {@render fila(`${lt.cuentaNombre} · Lote ${lt.lote} (${lt.cantidadPagos})`, formatearPantalla(lt.esperadoCentavos), 'cierre-lote-fila')}
+      {/each}
+    </section>
+  {/if}
+
+  {@render extra?.()}
+
+  {#if resumen.movimientos.length > 0}
+    <section class={claseBloque} aria-label="Detalle de movimientos">
+      <h3 class={claseTitulo}>Detalle de movimientos</h3>
+      {#each resumen.movimientos as m (m.id)}
+        <div class={claseFila} data-testid="cierre-movimiento">
+          <span class="min-w-0 truncate">
+            <span class="text-tinta-2">{hora.format(new Date(m.fechaHora))}</span>
+            {ROTULO_MOV[m.tipo]}{#if m.tipo === 'PAGO_PROVEEDOR' && m.proveedorNombre}: {m.proveedorNombre}{:else if m.concepto}: {m.concepto}{/if}
+          </span>
+          <span class="shrink-0 tabular-nums">{formatearPantalla(m.montoCentavos)}</span>
+        </div>
+      {/each}
+    </section>
+  {/if}
 </div>

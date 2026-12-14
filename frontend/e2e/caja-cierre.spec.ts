@@ -1051,6 +1051,8 @@ test('tarjetaConciliadaEnZ_YDevolucion: totales por cuenta en X/Z y conciliació
     // 2) Cierre Z concilia L001 con diferencia (-$500) y deja L002 pendiente: NO bloquea el cierre.
     const conteoZ = await abrirConTecla(page, 'z', TITULO_CONTEO)
     const modalZ = await declarar(page, conteoZ, '20000', TITULO_Z)
+    // Con lotes, el foco arranca en el primer lote (no en la frase).
+    await expect(modalZ.getByTestId('lote-declarado-input').first()).toBeFocused()
     await expect(modalZ.getByTestId('declaracion-diferencia')).toHaveText('Sin diferencia')
 
     await expect(modalZ.getByTestId('cierre-ventas-por-cuenta')).toBeVisible()

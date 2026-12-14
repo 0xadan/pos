@@ -203,7 +203,7 @@
 <MarcoModal
   titulo="Informe de ventas"
   idTitulo="titulo-informe-ventas"
-  tamano="h-[41.25em] max-w-[60em]"
+  tamano="h-[42.5em] max-w-[60em]"
   bind:dialogo
   {onCerrar}
   onkeydown={alTeclear}
@@ -221,21 +221,21 @@
 
   <div class="grid shrink-0 grid-cols-3 gap-[0.75em]">
     <div class="rounded-[0.75em] bg-fondo px-[1em] py-[0.75em]">
-      <p class="flex items-baseline justify-between gap-[0.5em] text-[0.875em] text-tinta-2">
+      <p class="flex items-baseline justify-between gap-[0.5em] text-[0.875em] leading-[1.2] text-tinta-2">
         <span>{rotuloVendido}</span>
         {#if informe}<span>Neto <span data-testid="informe-neto">{formatearPantalla(informe.netoCentavos)}</span></span>{/if}
       </p>
-      <p class="text-[1.75em] leading-tight font-extrabold tabular-nums" data-testid="informe-vendido">
+      <p class="text-[1.75em] leading-[1.2] font-extrabold tabular-nums" data-testid="informe-vendido">
         {informe ? formatearPantalla(informe.ventasCentavos) : '—'}
       </p>
     </div>
     <div class="rounded-[0.75em] bg-fondo px-[1em] py-[0.75em]">
-      <p class="text-[0.875em] text-tinta-2">Ventas</p>
-      <p class="text-[1.75em] leading-tight font-extrabold tabular-nums" data-testid="informe-tickets">{informe ? informe.tickets : '—'}</p>
+      <p class="text-[0.875em] leading-[1.2] text-tinta-2">Ventas</p>
+      <p class="text-[1.75em] leading-[1.2] font-extrabold tabular-nums" data-testid="informe-tickets">{informe ? informe.tickets : '—'}</p>
     </div>
     <div class="rounded-[0.75em] bg-fondo px-[1em] py-[0.75em]">
-      <p class="text-[0.875em] text-tinta-2">Ticket promedio</p>
-      <p class="text-[1.75em] leading-tight font-extrabold tabular-nums" data-testid="informe-promedio">
+      <p class="text-[0.875em] leading-[1.2] text-tinta-2">Ticket promedio</p>
+      <p class="text-[1.75em] leading-[1.2] font-extrabold tabular-nums" data-testid="informe-promedio">
         {informe?.ticketPromedioCentavos !== undefined ? formatearPantalla(informe.ticketPromedioCentavos) : '—'}
       </p>
     </div>
