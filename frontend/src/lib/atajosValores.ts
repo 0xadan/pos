@@ -21,7 +21,7 @@ export const ATAJOS_PESO: readonly AtajoPeso[] = [
   { rotulo: '1 kg', gramos: 1000 },
 ]
 
-/** Genérico (y Pesable «Por importe»): $500, $1.000 y $2.000. */
+/** Genérico: $500, $1.000 y $2.000. */
 export const ATAJOS_IMPORTE: readonly AtajoImporte[] = [
   { rotulo: '$500', centavos: 50_000 },
   { rotulo: '$1.000', centavos: 100_000 },

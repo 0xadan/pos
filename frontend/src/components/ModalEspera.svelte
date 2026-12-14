@@ -86,7 +86,7 @@
             role="option"
             aria-selected={marcada}
             tabindex="-1"
-            class="flex h-[5em] shrink-0 cursor-pointer items-center gap-[1em] rounded-[0.75em] pl-[1.25em] pr-[0.75em] {marcada
+            class="flex h-[calc(5em+2px)] shrink-0 cursor-pointer items-center gap-[1em] rounded-[0.75em] pl-[1.25em] pr-[0.75em] {marcada
               ? 'border-[2.5px] border-foco bg-seleccion'
               : 'border border-borde bg-suave hover:bg-fondo'}"
             onclick={() => onSeleccionar(i)}
@@ -115,7 +115,7 @@
       </div>
     {/if}
     <div class="flex-1"></div>
-    <p class="shrink-0 rounded-[0.75em] bg-fondo px-[1em] py-[0.875em] text-[0.9375em] text-tinta-suave">
+    <p class="shrink-0 rounded-[0.75em] bg-fondo px-[1em] py-[0.875em] text-[0.9375em] leading-[normal] text-tinta-suave">
       Al retomar uno, el ticket que tenés abierto pasa a espera.
     </p>
   </div>

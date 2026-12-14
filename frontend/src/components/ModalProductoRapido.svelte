@@ -2,11 +2,11 @@
   // «Producto nuevo» (alta rápida desde la caja; CP-02, RF-01, RN-15; plan T-PC1-10). Desde T-DIS-04 (carril A)
   // es el lienzo ProductoRapido: marco común de 860×600, banda «Código leído», Nombre y Precio en una fila,
   // Categoría (como hoy: el rubro sale de la categoría) y la nota «El resto de la ficha se completa después en
-  // Productos.»; Marca y Costo quedan para la ficha. RN-15 (CP-38): es el modal «campo_codigo»: el código se ve
+  // Productos.»; Costo opcional junto a la Categoría (CP-13) y la Marca queda para la ficha. RN-15 (CP-38): es el modal «campo_codigo»: el código se ve
   // como la banda del lienzo pero es un campo editable y una lectura del lector lo reemplaza (vía bind:codigo
   // desde la caja), sin mover el foco ni confirmar. RF-12 (CP-13, ADR 0021): consulta el EAN al abrir y con cada
   // lectura; completa solo Nombre (y la Marca, que se guarda aunque no se vea) y, si encontró, pasa el foco a
-  // Precio si el cajero sigue en Nombre; con datos de Open Food Facts muestra la atribución.
+  // Costo si el cajero sigue en Nombre; con datos de Open Food Facts muestra la atribución.
   import { onMount, tick } from 'svelte'
   import {
     ATRIBUCION_OFF,
@@ -43,7 +43,6 @@
     precioTexto: string
     categoriaId: number | null
     marca: string
-    /** Sin campo desde T-DIS-04 (el costo se carga en la ficha); se conserva el bind de la caja. */
     costoTexto: string
     multiplicador?: number
     categorias: ReadonlyArray<CategoriaActiva>
@@ -54,12 +53,12 @@
     onCancelar: () => void
     onEditar: () => void
   } = $props()
-  void costoTexto
 
   let campoNombre: HTMLInputElement | undefined = $state()
-  let campoPrecio: HTMLInputElement | undefined = $state()
+  let campoCosto: HTMLInputElement | undefined = $state()
   /** Precio en pesos como se escribe ("1850", "1850,5"); al padre le llega sin la coma final. */
   let entradaPrecio = $state(entradaDesdeTexto(precioTexto))
+  let entradaCosto = $state(entradaDesdeTexto(costoTexto))
 
   const eanApi = crearClienteEAN(api)
   let consultaEAN = 0
@@ -89,8 +88,8 @@
             : null)
       if (r.estado === 'encontrado' && rel.foco === 'costo') {
         await tick()
-        // Sin Costo en el alta rápida, lo que sigue es el Precio (solo si el cajero sigue en Nombre).
-        if (puedeMoverFocoACosto(document.activeElement, campoNombre)) campoPrecio?.focus()
+        // CP-13: con el código encontrado el foco pasa a Costo (solo si el cajero sigue en Nombre).
+        if (puedeMoverFocoACosto(document.activeElement, campoNombre)) campoCosto?.focus()
       }
     } catch {
       // Sin datos del código: se carga a mano, sin trabar la caja.
@@ -102,6 +101,25 @@
     entradaPrecio = e
     precioTexto = sinComaFinal(e)
     onEditar()
+  }
+
+  function ponerCosto(e: string): void {
+    entradaCosto = e
+    costoTexto = sinComaFinal(e)
+    onEditar()
+  }
+
+  function alEditarCosto(ev: Event): void {
+    const el = ev.currentTarget as HTMLInputElement
+    ponerCosto(entradaDesdeTexto(el.value))
+    el.value = formatearEntrada(entradaCosto)
+  }
+
+  function alTeclearCosto(ev: KeyboardEvent): void {
+    if (ev.key === '.' && !ev.ctrlKey && !ev.altKey && !ev.metaKey && !esDeRafaga(ev)) {
+      ev.preventDefault()
+      ponerCosto(conComaDecimal(entradaCosto))
+    }
   }
 
   function alEditarPrecio(ev: Event): void {
@@ -167,10 +185,42 @@
       <label class="etiqueta-campo" for="rapido-precio">Precio</label>
       <input
         id="rapido-precio"
-        bind:this={campoPrecio}
         value={formatearEntrada(entradaPrecio)}
         oninput={alEditarPrecio}
         onkeydown={alTeclearPrecio}
+        class="campo-chico text-right tabular-nums"
+        type="text"
+        inputmode="decimal"
+        autocomplete="off"
+        spellcheck="false"
+      />
+    </div>
+    <div class="flex flex-col">
+      <label class="etiqueta-campo" for="rapido-categoria">Categoría</label>
+      <select
+        id="rapido-categoria"
+        bind:value={categoriaId}
+        onchange={onEditar}
+        class="campo-chico"
+        disabled={cargandoCategorias && categorias.length === 0}
+      >
+        {#if categorias.length === 0}
+          <option value={null}>Cargando…</option>
+        {:else}
+          {#each categorias as cat (cat.id)}
+            <option value={cat.id}>{cat.nombre}</option>
+          {/each}
+        {/if}
+      </select>
+    </div>
+    <div class="flex flex-col">
+      <label class="etiqueta-campo" for="rapido-costo">Costo (opcional)</label>
+      <input
+        id="rapido-costo"
+        bind:this={campoCosto}
+        value={formatearEntrada(entradaCosto)}
+        oninput={alEditarCosto}
+        onkeydown={alTeclearCosto}
         class="campo-chico text-right tabular-nums"
         type="text"
         inputmode="decimal"
@@ -187,24 +237,6 @@
     </div>
   {/if}
 
-  <div class="flex max-w-[25em] flex-col">
-    <label class="etiqueta-campo" for="rapido-categoria">Categoría</label>
-    <select
-      id="rapido-categoria"
-      bind:value={categoriaId}
-      onchange={onEditar}
-      class="campo-chico"
-      disabled={cargandoCategorias && categorias.length === 0}
-    >
-      {#if categorias.length === 0}
-        <option value={null}>Cargando…</option>
-      {:else}
-        {#each categorias as cat (cat.id)}
-          <option value={cat.id}>{cat.nombre}</option>
-        {/each}
-      {/if}
-    </select>
-  </div>
 
   {#if error}
     <p class="font-semibold text-error" role="alert">{error}</p>

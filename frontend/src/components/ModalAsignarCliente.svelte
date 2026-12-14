@@ -261,7 +261,7 @@
       </form>
     {:else}
       <label
-        class="flex h-[calc(4em+5px)] shrink-0 items-center gap-[0.75em] rounded-[0.75em] border-[2.5px] border-borde-fuerte px-[1em] focus-within:border-foco focus-within:shadow-[0_0_0_4px_var(--color-foco-halo)]"
+        class="flex h-[4.25em] shrink-0 items-center gap-[0.75em] rounded-[0.75em] border-[2.5px] border-borde-fuerte px-[1em] focus-within:border-foco focus-within:shadow-[0_0_0_4px_var(--color-foco-halo)]"
       >
         <svg class="h-[1.375em] w-[1.375em] shrink-0 text-tinta-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
           <circle cx="11" cy="11" r="7"></circle>

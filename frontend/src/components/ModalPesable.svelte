@@ -1,7 +1,7 @@
 <script lang="ts">
   // Recuadro de pesable (RF-29, RF-63, RN-06, CP-40, HU-02; plan T-PC1-12). Desde T-DIS-04 (carril A) es el
   // lienzo Pesable: marco común de 860×600, pestañas «Por peso» / «Por importe» (un solo campo grande a la vez),
-  // atajos 100 g / 250 g / 500 g / 1 kg (o $500 / $1.000 / $2.000 por importe), recuadro con lo que sale y el
+  // atajos 100 g / 250 g / 500 g / 1 kg (solo por peso, como el lienzo), recuadro con lo que sale y el
   // teclado numérico en pantalla. RN-06 no cambia: los dos textos se calculan entre sí y se manda el último
   // editado (gramos_milesimas o importe_centavos), sea cual sea la pestaña a la vista. Tab cambia de pestaña.
   // Enter, Esc y Alt+V los resuelve la caja (teclado/caja.ts); la lectura del lector se ignora con sonido de
@@ -17,9 +17,7 @@
   } from '../lib/dinero'
   import {
     aplicarTeclaGramos,
-    ATAJOS_IMPORTE,
     ATAJOS_PESO,
-    entradaDeAtajoImporte,
     entradaGramosDesdeTexto,
     formatearGramos,
     formatearGramosEntrada,
@@ -284,26 +282,13 @@
             onKeydown={alTeclearImporte}
             bind:campo={campoImporte}
           />
-          <div class="grid grid-cols-3 gap-[0.5em]">
-            {#each ATAJOS_IMPORTE as a (a.rotulo)}
-              <button
-                type="button"
-                tabindex="-1"
-                disabled={enviando}
-                data-testid="atajo-valor"
-                class="h-[3.5em] rounded-[0.625em] border border-borde bg-white font-semibold tabular-nums text-tinta hover:bg-fondo disabled:opacity-60"
-                onmousedown={(ev) => ev.preventDefault()}
-                onclick={() => ponerImporte(entradaDeAtajoImporte(a))}>{a.rotulo}</button
-              >
-            {/each}
-          </div>
         {/if}
         {#if errorVisible}
           <p class="font-semibold text-error" role="alert">{errorVisible}</p>
         {/if}
         <div class="recuadro-resultado min-h-[5em] flex-1 gap-0">
-          <span class="font-semibold text-tinta-2">{pestana === 'peso' ? 'Importe' : 'Peso'}</span>
-          <span class="text-[2.75em] font-extrabold tracking-[-0.02em] tabular-nums" data-testid="vista-previa-pesable"
+          <span class="font-semibold leading-[normal] text-tinta-2">{pestana === 'peso' ? 'Importe' : 'Peso'}</span>
+          <span class="text-[2.75em] font-extrabold leading-[normal] tracking-[-0.02em] tabular-nums" data-testid="vista-previa-pesable"
             >{vistaPrevia === null ? '—' : pestana === 'peso' ? formatearPantalla(vistaPrevia.importe) : formatearGramos(vistaPrevia.gramos)}</span
           >
         </div>

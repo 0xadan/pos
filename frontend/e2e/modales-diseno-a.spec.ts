@@ -113,8 +113,10 @@ test('Pesable: pestañas, atajos, teclado en pantalla y recuadro (RN-06, RN-15)'
   const importe = modal.getByLabel('Importe')
   await expect(importe).toBeFocused()
   await expect(importe).toHaveValue('$250')
-  await expect(modal.getByTestId('atajo-valor')).toHaveText([...ATAJOS_IMPORTE])
-  await modal.getByTestId('atajo-valor').filter({ hasText: '$1.000' }).click()
+  // Por importe no hay atajos (el lienzo no los dibuja).
+  await expect(modal.getByTestId('atajo-valor')).toHaveCount(0)
+  await importe.fill('')
+  await teclearHumano(importe, '1000')
   await expect(importe).toHaveValue('$1.000')
   await expect(modal.getByTestId('vista-previa-pesable')).toHaveText('100 g')
 
@@ -173,7 +175,7 @@ test('Producto nuevo: código leído editable por el lector, nombre y precio en 
   const nombre = modal.getByLabel(LABEL_NOMBRE, { exact: true })
   await expect(nombre).toBeFocused()
   await expect(modal.getByLabel('Marca (opcional)')).toHaveCount(0)
-  await expect(modal.getByLabel('Costo (opcional)')).toHaveCount(0)
+  await expect(modal.getByLabel('Costo (opcional)')).toBeVisible()
   await expect(modal.getByText('El resto de la ficha se completa después en Productos.')).toBeVisible()
 
   // RN-15: con el modal de código, una lectura reemplaza el código y el foco sigue en Nombre.
@@ -191,6 +193,22 @@ test('Producto nuevo: código leído editable por el lector, nombre y precio en 
   await expect(modal).toHaveCount(0)
   await expect(page.getByTestId('ticket-item').first()).toContainText(`Galletitas A${SUFIJO}`)
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.850')
+})
+
+// CP-13 RF-12 ADR 0021: con el EAN encontrado (adaptador falso) completa el nombre y el foco pasa a Costo.
+test('Producto nuevo: CP-13 con EAN encontrado el foco pasa a Costo', async ({ page }) => {
+  await cajaLista(page)
+  await escanearConLector(page, '7790000000010')
+  await expect(page.getByText(RE_CODIGO_INEXISTENTE)).toBeVisible()
+  await page.getByRole('button', { name: BOTON_CREAR_PRODUCTO, exact: true }).click()
+  const modal = page.getByRole('dialog', { name: TITULO_PRODUCTO_NUEVO, exact: true })
+  await expect(modal.getByLabel(LABEL_NOMBRE, { exact: true })).toHaveValue('Galletitas de agua 300 g')
+  const costo = modal.getByLabel('Costo (opcional)')
+  await expect(costo).toBeFocused()
+  await teclearHumano(costo, '900')
+  await expect(costo).toHaveValue('$900')
+  await page.keyboard.press('Escape')
+  await expect(modal).toHaveCount(0)
 })
 
 test('Cliente: deudores primero, iniciales, búsqueda por teléfono y «+ Nuevo cliente» (RF-21, decisión 9)', async ({ page }) => {
