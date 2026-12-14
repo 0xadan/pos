@@ -37,6 +37,9 @@ type ventaResumenSalida struct {
 	DevueltoCentavos   int64   `json:"devuelto_centavos"`
 	RemanenteCentavos  int64   `json:"remanente_centavos"`
 	Estado             string  `json:"estado"`
+	// T-DIS-04: medios aprobados (orden de la caja) y facturación resumida.
+	Medios  []string `json:"medios"`
+	Factura string   `json:"factura"`
 }
 
 type itemDevolvibleSalida struct {
@@ -115,14 +118,31 @@ func (m *manejador) listarVentas(w http.ResponseWriter, r *http.Request) {
 		limite = int(l)
 	}
 
-	ventas, err := m.svc.ListarVentasDelPeriodo(r.Context(), q.Get("desde"), q.Get("hasta"), numPtr, limite)
+	var totalPtr *dinero.Centavos
+	if rawTotal := q.Get("total_centavos"); rawTotal != "" {
+		t, err := strconv.ParseInt(rawTotal, 10, 64)
+		if err != nil || t <= 0 {
+			m.responderFallo(w, r, dominio.DatosInvalidos("El importe no es válido."))
+			return
+		}
+		total := dinero.Centavos(t)
+		totalPtr = &total
+	}
+
+	ventas, err := m.svc.ListarVentasDelPeriodo(r.Context(), q.Get("desde"), q.Get("hasta"), numPtr, totalPtr, limite)
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return
 	}
 	out := make([]ventaResumenSalida, 0, len(ventas))
 	for _, v := range ventas {
+		medios := make([]string, 0, len(v.Medios))
+		for _, md := range v.Medios {
+			medios = append(medios, string(md))
+		}
 		out = append(out, ventaResumenSalida{
+			Medios:             medios,
+			Factura:            string(v.Factura),
 			ID:                 v.ID,
 			NumeroTicket:       v.NumeroTicket,
 			TurnoID:            v.TurnoID,

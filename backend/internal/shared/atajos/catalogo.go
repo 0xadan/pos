@@ -27,57 +27,78 @@ type Accion struct {
 	Descripcion string // texto de la ayuda H (sección 5)
 	Etapa       string // etapa en la que la acción existe: "PC-1", "PC-3"…
 	Tecla       string // tecla por defecto: "R", "F3", "Alt+W", "Espacio"…
+	Tema        Tema   // columna de la ayuda H (T-DIS-04, lienzo Ayuda)
+	Corto       string // texto corto de la ayuda H (lienzo Ayuda)
 }
+
+// Tema es la columna de la ayuda H en la que va la acción (T-DIS-04).
+type Tema string
+
+// Temas del lienzo Ayuda, en el orden de sus columnas.
+const (
+	TemaVenta       Tema = "venta"        // «Venta»
+	TemaCobroPanel  Tema = "cobro_panel"  // «Cobro y panel»
+	TemaTurnoDinero Tema = "turno_dinero" // «Turno y dinero»
+	TemaOtros       Tema = "otros"        // «Otros»
+)
+
+var temas = []Tema{TemaVenta, TemaCobroPanel, TemaTurnoDinero, TemaOtros}
+
+// Temas devuelve los temas permitidos, en el orden de las columnas.
+func Temas() []Tema { return slices.Clone(temas) }
+
+// Valido dice si el tema es uno de los del lienzo Ayuda.
+func (t Tema) Valido() bool { return slices.Contains(temas, t) }
 
 // catalogo es el orden de la ayuda y de la respuesta HTTP. Tiene que
 // coincidir con testdata/teclado/catalogo.json (vector compartido con Vitest).
 var catalogo = []Accion{
-	{"cobrar", ModoEscaneo, "Cobrar", "PC-1", "Espacio"},
-	{"buscar_articulo", ModoEscaneo, "Buscar artículo (nombre o código)", "PC-1", "A"},
-	{"buscar_nombre", ModoEscaneo, "Buscar por nombre", "PC-1", "M"},
-	{"buscar_referencia", ModoEscaneo, "Buscar por código de referencia", "PC-1", "B"},
-	{"asignar_cliente", ModoEscaneo, "Buscar / asignar cliente", "PC-1", "W"},
-	{"alternar_factura", ModoEscaneo, "Alternar Ticket ↔ Factura", "PC-3", "C"},
-	{"abrir_cajon", ModoEscaneo, "Abrir cajón sin venta", "PC-1", "G"},
-	{"ver_espera", ModoEscaneo, "Ver tickets en espera", "PC-1", "Q"},
-	{"enviar_espera", ModoEscaneo, "Enviar ticket a espera", "PC-1", "F3"},
-	{"recargo", ModoEscaneo, "Recargo", "PC-1", "E"},
-	{"descuento", ModoEscaneo, "Descuento", "PC-1", "D"},
-	{"retiro", ModoEscaneo, "Retiro de valores (sangría)", "PC-1", "R"},
-	{"pago_proveedores", ModoEscaneo, "Pago a proveedores", "PC-1", "Y"},
-	{"fondo_fijo", ModoEscaneo, "Fondo fijo (apertura)", "PC-1", "F"},
-	{"declaracion_caja", ModoEscaneo, "Declaración de caja (arqueo ciego)", "PC-1", "F2"},
-	{"cierre_x", ModoEscaneo, "Cierre X (informe sin cerrar)", "PC-1", "X"},
-	{"cierre_z", ModoEscaneo, "Cierre Z", "PC-1", "Z"},
-	{"reimprimir_cierres", ModoEscaneo, "Reimpresión de cierres", "PC-1", "F6"},
-	{"cancelar_ticket", ModoEscaneo, "Cancelar el ticket en curso", "PC-1", "F11"},
-	{"cobro_cuenta_corriente", ModoEscaneo, "Cobro de cuenta corriente", "PC-1", "Alt+W"},
-	{"etiquetas", ModoEscaneo, "Etiquetas", "PC-1", "Alt+E"},
-	{"consultar_ventas", ModoEscaneo, "Consultar ventas (reimprimir, anular, NC)", "PC-1", "Alt+T"},
-	{"reportes", ModoEscaneo, "Reportes y exportaciones", "PC-1", "Alt+Z"},
-	{"ingreso_valores", ModoEscaneo, "Ingreso de valores", "PC-1", "Alt+I"},
-	{"reimprimir_ultimo", ModoEscaneo, "Reimprimir último ticket", "PC-1", "P"},
-	{"consultar_precio", ModoEscaneo, "Consultar precio sin sumar", "PC-1", "V"},
-	{"cambiar_usuario", ModoEscaneo, "Cambiar usuario", "PC-4", "U"},
-	{"ayuda", ModoEscaneo, "Ayuda con el mapa de teclas", "PC-1", "H"},
-	{"borrar_item", ModoEscaneo, "Borrar el ítem seleccionado", "PC-1", "Supr"},
-	{"linea_anterior", ModoEscaneo, "Seleccionar línea anterior", "PC-1", "↑"},
-	{"linea_siguiente", ModoEscaneo, "Seleccionar línea siguiente", "PC-1", "↓"},
+	{"cobrar", ModoEscaneo, "Cobrar", "PC-1", "Espacio", TemaVenta, "Cobrar"},
+	{"buscar_articulo", ModoEscaneo, "Buscar artículo (nombre o código)", "PC-1", "A", TemaVenta, "Buscar por código"},
+	{"buscar_nombre", ModoEscaneo, "Buscar por nombre", "PC-1", "M", TemaVenta, "Buscar por nombre"},
+	{"buscar_referencia", ModoEscaneo, "Buscar por código de referencia", "PC-1", "B", TemaVenta, "Buscar por referencia"},
+	{"asignar_cliente", ModoEscaneo, "Buscar / asignar cliente", "PC-1", "W", TemaVenta, "Cliente"},
+	{"alternar_factura", ModoEscaneo, "Alternar Ticket ↔ Factura", "PC-3", "C", TemaVenta, "Factura"},
+	{"abrir_cajon", ModoEscaneo, "Abrir cajón sin venta", "PC-1", "G", TemaTurnoDinero, "Abrir cajón"},
+	{"ver_espera", ModoEscaneo, "Ver tickets en espera", "PC-1", "Q", TemaVenta, "Ver en espera"},
+	{"enviar_espera", ModoEscaneo, "Enviar ticket a espera", "PC-1", "F3", TemaVenta, "Enviar a espera"},
+	{"recargo", ModoEscaneo, "Recargo", "PC-1", "E", TemaVenta, "Recargo"},
+	{"descuento", ModoEscaneo, "Descuento", "PC-1", "D", TemaVenta, "Descuento"},
+	{"retiro", ModoEscaneo, "Retiro de valores (sangría)", "PC-1", "R", TemaTurnoDinero, "Retiro"},
+	{"pago_proveedores", ModoEscaneo, "Pago a proveedores", "PC-1", "Y", TemaTurnoDinero, "Pago a proveedor"},
+	{"fondo_fijo", ModoEscaneo, "Fondo fijo (apertura)", "PC-1", "F", TemaTurnoDinero, "Fondo fijo"},
+	{"declaracion_caja", ModoEscaneo, "Declaración de caja (arqueo ciego)", "PC-1", "F2", TemaTurnoDinero, "Declaración"},
+	{"cierre_x", ModoEscaneo, "Cierre X (informe sin cerrar)", "PC-1", "X", TemaTurnoDinero, "Cierre X"},
+	{"cierre_z", ModoEscaneo, "Cierre Z", "PC-1", "Z", TemaTurnoDinero, "Cierre Z"},
+	{"reimprimir_cierres", ModoEscaneo, "Reimpresión de cierres", "PC-1", "F6", TemaTurnoDinero, "Reimprimir cierres"},
+	{"cancelar_ticket", ModoEscaneo, "Cancelar el ticket en curso", "PC-1", "F11", TemaVenta, "Cancelar ticket"},
+	{"cobro_cuenta_corriente", ModoEscaneo, "Cobro de cuenta corriente", "PC-1", "Alt+W", TemaOtros, "Cobro de cuenta"},
+	{"etiquetas", ModoEscaneo, "Etiquetas", "PC-1", "Alt+E", TemaOtros, "Etiquetas"},
+	{"consultar_ventas", ModoEscaneo, "Consultar ventas (reimprimir, anular, NC)", "PC-1", "Alt+T", TemaOtros, "Consultar ventas"},
+	{"reportes", ModoEscaneo, "Reportes y exportaciones", "PC-1", "Alt+Z", TemaOtros, "Informe"},
+	{"ingreso_valores", ModoEscaneo, "Ingreso de valores", "PC-1", "Alt+I", TemaTurnoDinero, "Ingreso"},
+	{"reimprimir_ultimo", ModoEscaneo, "Reimprimir último ticket", "PC-1", "P", TemaOtros, "Reimprimir último"},
+	{"consultar_precio", ModoEscaneo, "Consultar precio sin sumar", "PC-1", "V", TemaOtros, "Consultar precio"},
+	{"cambiar_usuario", ModoEscaneo, "Cambiar usuario", "PC-4", "U", TemaOtros, "Cambiar usuario"},
+	{"ayuda", ModoEscaneo, "Ayuda con el mapa de teclas", "PC-1", "H", TemaOtros, "Ayuda"},
+	{"borrar_item", ModoEscaneo, "Borrar el ítem seleccionado", "PC-1", "Supr", TemaVenta, "Quitar línea"},
+	{"linea_anterior", ModoEscaneo, "Seleccionar línea anterior", "PC-1", "↑", TemaVenta, "Moverse por las líneas"},
+	{"linea_siguiente", ModoEscaneo, "Seleccionar línea siguiente", "PC-1", "↓", TemaVenta, "Moverse por las líneas"},
 	// RF-63: panel de genéricos.
-	{"panel_pestana_1", ModoEscaneo, "Panel lateral, pestaña 1", "PC-1", "Alt+1"},
-	{"panel_pestana_2", ModoEscaneo, "Panel lateral, pestaña 2", "PC-1", "Alt+2"},
-	{"panel_pestana_3", ModoEscaneo, "Panel lateral, pestaña 3", "PC-1", "Alt+3"},
-	{"panel_pestana_4", ModoEscaneo, "Panel lateral, pestaña 4", "PC-1", "Alt+4"},
-	{"panel_pestana_5", ModoEscaneo, "Panel lateral, pestaña 5", "PC-1", "Alt+5"},
-	{"stock_articulo", ModoBusqueda, "Stock del artículo seleccionado", "PC-6", "Alt+S"},
-	{"volver", ModoGlobal, "Volver a ventas / cancelar modal", "PC-1", "Alt+V"},
+	{"panel_pestana_1", ModoEscaneo, "Panel lateral, pestaña 1", "PC-1", "Alt+1", TemaCobroPanel, "Pestañas del panel"},
+	{"panel_pestana_2", ModoEscaneo, "Panel lateral, pestaña 2", "PC-1", "Alt+2", TemaCobroPanel, "Pestañas del panel"},
+	{"panel_pestana_3", ModoEscaneo, "Panel lateral, pestaña 3", "PC-1", "Alt+3", TemaCobroPanel, "Pestañas del panel"},
+	{"panel_pestana_4", ModoEscaneo, "Panel lateral, pestaña 4", "PC-1", "Alt+4", TemaCobroPanel, "Pestañas del panel"},
+	{"panel_pestana_5", ModoEscaneo, "Panel lateral, pestaña 5", "PC-1", "Alt+5", TemaCobroPanel, "Pestañas del panel"},
+	{"stock_articulo", ModoBusqueda, "Stock del artículo seleccionado", "PC-6", "Alt+S", TemaOtros, "Stock"},
+	{"volver", ModoGlobal, "Volver a ventas / cancelar modal", "PC-1", "Alt+V", TemaOtros, "Volver"},
 	// RF-67: billetes rápidos y Justo en el cobro.
-	{"billete_1000", ModoCobro, "Billete de $1.000", "PC-1", "F5"},
-	{"billete_2000", ModoCobro, "Billete de $2.000", "PC-1", "F6"},
-	{"billete_10000", ModoCobro, "Billete de $10.000", "PC-1", "F7"},
-	{"billete_20000", ModoCobro, "Billete de $20.000", "PC-1", "F8"},
-	{"justo", ModoCobro, "Justo (efectivo exacto)", "PC-1", "J"},
-	{"confirmar_imprimir", ModoCobro, "Confirmar e imprimir", "PC-1", "P"},
+	{"billete_1000", ModoCobro, "Billete de $1.000", "PC-1", "F5", TemaCobroPanel, "Billete $1.000"},
+	{"billete_2000", ModoCobro, "Billete de $2.000", "PC-1", "F6", TemaCobroPanel, "Billete $2.000"},
+	{"billete_10000", ModoCobro, "Billete de $10.000", "PC-1", "F7", TemaCobroPanel, "Billete $10.000"},
+	{"billete_20000", ModoCobro, "Billete de $20.000", "PC-1", "F8", TemaCobroPanel, "Billete $20.000"},
+	{"justo", ModoCobro, "Justo (efectivo exacto)", "PC-1", "J", TemaCobroPanel, "Justo"},
+	{"confirmar_imprimir", ModoCobro, "Confirmar e imprimir", "PC-1", "P", TemaCobroPanel, "Cobrar e imprimir"},
 }
 
 // fijas son las teclas del campo de código (cantidad, multiplicador,

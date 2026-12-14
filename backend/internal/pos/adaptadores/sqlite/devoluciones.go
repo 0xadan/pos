@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 
 	"pos/backend/internal/pos/dominio"
@@ -22,11 +23,18 @@ func (r *Repositorio) LeerVentaPorID(ctx context.Context, q db.Ejecutor, ventaID
 // ListarVentas devuelve ventas confirmadas, parcialmente devueltas o anuladas
 // ordenadas por fecha_hora DESC, id DESC, opcionalmente filtradas por numero_ticket.
 func (r *Repositorio) ListarVentas(ctx context.Context, q db.Ejecutor, numeroTicket *int64, limite int) ([]servicio.VentaResumen, error) {
-	return r.ListarVentasEntre(ctx, q, nil, nil, numeroTicket, limite)
+	return r.ListarVentasEntre(ctx, q, servicio.FiltroVentas{NumeroTicket: numeroTicket, Limite: limite})
 }
 
-// ListarVentasEntre es ListarVentas acotado a [desde, hasta); nil es sin límite.
-func (*Repositorio) ListarVentasEntre(ctx context.Context, q db.Ejecutor, desde, hasta *time.Time, numeroTicket *int64, limite int) ([]servicio.VentaResumen, error) {
+// eventoEmisionComprobante es fiscal/servicio.EventoComprobanteEmisionPedida
+// (pos no importa fiscal; solo se lee el outbox).
+const eventoEmisionComprobante = "ComprobanteEmisionPedida"
+
+// ListarVentasEntre lista según el filtro, con los medios de cada venta (en la
+// misma consulta, por el índice pago_venta) y el conteo fiscal de la página en
+// una segunda consulta (T-DIS-04). Sin una consulta por venta.
+func (r *Repositorio) ListarVentasEntre(ctx context.Context, q db.Ejecutor, f servicio.FiltroVentas) ([]servicio.VentaResumen, error) {
+	limite := f.Limite
 	if limite <= 0 {
 		limite = 50
 	}
@@ -34,22 +42,27 @@ func (*Repositorio) ListarVentasEntre(ctx context.Context, q db.Ejecutor, desde,
 		v.id, v.numero_ticket, v.turno_id, v.dispositivo_id, v.cliente_id, c.nombre,
 		v.fecha_hora, v.total_final_centavos,
 		COALESCE((SELECT SUM(d.monto_centavos) FROM devolucion d WHERE d.venta_id = v.id), 0),
-		v.estado
+		v.estado,
+		COALESCE((SELECT group_concat(DISTINCT p.medio) FROM pago p WHERE p.venta_id = v.id AND p.estado = 'APROBADO'), '')
 		FROM venta v
 		LEFT JOIN cliente c ON c.id = v.cliente_id
 		WHERE v.estado IN ('Confirmada', 'DevueltaParcial', 'Anulada')`
 	var args []any
-	if desde != nil {
+	if f.Desde != nil {
 		query += ` AND v.fecha_hora >= ?`
-		args = append(args, db.Fecha(*desde))
+		args = append(args, db.Fecha(*f.Desde))
 	}
-	if hasta != nil {
+	if f.Hasta != nil {
 		query += ` AND v.fecha_hora < ?`
-		args = append(args, db.Fecha(*hasta))
+		args = append(args, db.Fecha(*f.Hasta))
 	}
-	if numeroTicket != nil {
+	if f.NumeroTicket != nil {
 		query += ` AND v.numero_ticket = ?`
-		args = append(args, *numeroTicket)
+		args = append(args, *f.NumeroTicket)
+	}
+	if f.TotalCentavos != nil {
+		query += ` AND v.total_final_centavos = ?`
+		args = append(args, int64(*f.TotalCentavos))
 	}
 	query += ` ORDER BY v.fecha_hora DESC, v.id DESC LIMIT ?`
 	args = append(args, limite)
@@ -70,9 +83,10 @@ func (*Repositorio) ListarVentasEntre(ctx context.Context, q db.Ejecutor, desde,
 			totalFinal int64
 			devuelto   int64
 			estado     string
+			medios     string
 		)
 		if err := filas.Scan(&vr.ID, &vr.NumeroTicket, &vr.TurnoID, &vr.DispositivoID,
-			&cliID, &cliNombre, &fechaHora, &totalFinal, &devuelto, &estado); err != nil {
+			&cliID, &cliNombre, &fechaHora, &totalFinal, &devuelto, &estado, &medios); err != nil {
 			return nil, fmt.Errorf("leer resumen de venta: %w", err)
 		}
 		vr.ClienteID = enteroNulo(cliID)
@@ -89,12 +103,94 @@ func (*Repositorio) ListarVentasEntre(ctx context.Context, q db.Ejecutor, desde,
 		}
 		vr.RemanenteCentavos = rem
 		vr.Estado = dominio.EstadoVenta(estado)
+		vr.Medios = []dominio.MedioPago{}
+		if medios != "" {
+			for _, m := range strings.Split(medios, ",") {
+				vr.Medios = append(vr.Medios, dominio.MedioPago(m))
+			}
+		}
 		out = append(out, vr)
 	}
 	if err := filas.Err(); err != nil {
 		return nil, fmt.Errorf("listar ventas: %w", err)
 	}
+	if err := filas.Close(); err != nil {
+		return nil, fmt.Errorf("listar ventas: %w", err)
+	}
+	if err := conteoFiscal(ctx, q, out); err != nil {
+		return nil, err
+	}
 	return out, nil
+}
+
+// conteoFiscal completa VentaResumen.Fiscal de toda la página en una sola
+// consulta: facturas (tipo 11, no descartadas) con su evento de emisión
+// abierto, y los VentaFacturacionPedida abiertos (índice outbox_abiertos).
+func conteoFiscal(ctx context.Context, q db.Ejecutor, ventas []servicio.VentaResumen) error {
+	if len(ventas) == 0 {
+		return nil
+	}
+	porID := make(map[int64]*servicio.VentaResumen, len(ventas))
+	ids := make([]any, 0, len(ventas))
+	for i := range ventas {
+		porID[ventas[i].ID] = &ventas[i]
+		ids = append(ids, ventas[i].ID)
+	}
+	lista := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
+	args := []any{eventoEmisionComprobante}
+	args = append(args, ids...)
+	args = append(args, servicio.EventoVentaFacturacionPedida)
+	args = append(args, ids...)
+	filas, err := q.QueryContext(ctx, `
+		SELECT cf.venta_id, cf.estado, COALESCE(o.estado, ''), COALESCE(o.intentos, 0)
+		FROM comprobante_fiscal cf
+		LEFT JOIN outbox o ON o.evento = ? AND o.estado <> 'PROCESADO'
+			AND json_extract(o.payload_json, '$.comprobante_id') = cf.id
+		WHERE cf.tipo_cbte = 11 AND cf.estado <> 'Descartado' AND cf.venta_id IN (`+lista+`)
+		UNION ALL
+		SELECT json_extract(o.payload_json, '$.venta_id'), '', o.estado, o.intentos
+		FROM outbox o
+		WHERE o.evento = ? AND o.estado <> 'PROCESADO'
+			AND json_extract(o.payload_json, '$.venta_id') IN (`+lista+`)`, args...)
+	if err != nil {
+		return fmt.Errorf("listar ventas: facturación: %w", err)
+	}
+	defer filas.Close()
+	for filas.Next() {
+		var (
+			ventaID    int64
+			estadoCbte string
+			estadoEv   string
+			intentosEv int64
+		)
+		if err := filas.Scan(&ventaID, &estadoCbte, &estadoEv, &intentosEv); err != nil {
+			return fmt.Errorf("listar ventas: leer facturación: %w", err)
+		}
+		v := porID[ventaID]
+		if v == nil {
+			continue
+		}
+		c := &v.Fiscal
+		switch estadoCbte {
+		case "": // pedido de facturación abierto
+			c.PedidoAbierto = true
+			c.PedidoConError = c.PedidoConError || estadoEv == "ERROR"
+			c.PedidoReintentando = c.PedidoReintentando || (estadoEv != "ERROR" && intentosEv > 0)
+		case "PendienteCAE":
+			c.Pendientes++
+			switch {
+			case estadoEv == "ERROR":
+				c.ConError++
+			case estadoEv != "" && intentosEv > 0:
+				c.Reintentando++
+			}
+		case "RechazadaARCA":
+			c.Rechazadas++
+		case "FacturadaCAE", "ConNCParcial", "AnuladaConNC":
+			c.ConCAE++
+		}
+	}
+	return filas.Err()
 }
 
 // ActualizarDevueltoItem actualiza devuelto_milesimas de un ítem de una venta

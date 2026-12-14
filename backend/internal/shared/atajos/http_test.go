@@ -11,7 +11,8 @@
 // Respuesta 200 (application/json):
 //
 //	{"lector_umbral_ms": 50,
-//	 "atajos": [{"accion","tecla","modo","descripcion","etapa"}, …],  // orden del catálogo
+//	 "atajos": [{"accion","tecla","modo","descripcion","etapa","tema","corto"}, …],  // orden del catálogo
+//	 "temas": ["venta","cobro_panel","turno_dinero","otros"],  // columnas de la ayuda H (T-DIS-04)
 //	 "fijas": […], "eliminadas": […], "reservadas": […], "bloqueadas": […]}
 //
 // Sin sesión: 401 sin_sesion. Host u Origin ajenos: 403. Otro método: 405.
@@ -62,7 +63,10 @@ type respuestaTeclado struct {
 		Modo        string `json:"modo"`
 		Descripcion string `json:"descripcion"`
 		Etapa       string `json:"etapa"`
+		Tema        string `json:"tema"`
+		Corto       string `json:"corto"`
 	} `json:"atajos"`
+	Temas      []string `json:"temas"`
 	Fijas      []string `json:"fijas"`
 	Eliminadas []string `json:"eliminadas"`
 	Reservadas []string `json:"reservadas"`
@@ -117,9 +121,13 @@ func TestRutaTeclado_Forma(t *testing.T) {
 	}
 	for i, q := range v.Acciones {
 		g := r.Atajos[i]
-		if g.Accion != q.Accion || g.Tecla != q.Tecla || g.Modo != q.Modo || g.Descripcion != q.Descripcion || g.Etapa != q.Etapa {
+		if g.Accion != q.Accion || g.Tecla != q.Tecla || g.Modo != q.Modo || g.Descripcion != q.Descripcion || g.Etapa != q.Etapa ||
+			g.Tema != q.Tema || g.Corto != q.Corto {
 			t.Errorf("atajos[%d] = %+v; quiero %+v", i, g, q)
 		}
+	}
+	if !slices.Equal(r.Temas, []string{"venta", "cobro_panel", "turno_dinero", "otros"}) {
+		t.Errorf("temas = %v; quiero las 4 columnas del lienzo Ayuda en orden", r.Temas)
 	}
 	if !slices.Equal(ordenadas(r.Fijas), ordenadas(v.Fijas)) {
 		t.Errorf("fijas = %v; quiero %v", r.Fijas, v.Fijas)

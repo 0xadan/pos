@@ -28,6 +28,8 @@ type Atajo struct {
 	Modo        Modo
 	Descripcion string
 	Etapa       string
+	Tema        Tema
+	Corto       string
 }
 
 // Mapa es el mapa de atajos vigente (inmutable).
@@ -62,7 +64,8 @@ func nombre(a Accion) string { return fmt.Sprintf("«%s» [%s]", a.Descripcion, 
 func armar(teclas map[string]string) Mapa {
 	out := make([]Atajo, 0, len(catalogo))
 	for _, a := range catalogo {
-		out = append(out, Atajo{Accion: a.ID, Tecla: teclas[a.ID], Modo: a.Modo, Descripcion: a.Descripcion, Etapa: a.Etapa})
+		out = append(out, Atajo{Accion: a.ID, Tecla: teclas[a.ID], Modo: a.Modo, Descripcion: a.Descripcion, Etapa: a.Etapa,
+			Tema: a.Tema, Corto: a.Corto})
 	}
 	return Mapa{atajos: out}
 }

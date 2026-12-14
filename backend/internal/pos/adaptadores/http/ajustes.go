@@ -20,29 +20,30 @@ type agregarAjusteEntrada struct {
 	PIN         *registro.Secreto `json:"pin"`
 }
 
-func (m *manejador) agregarAjuste(w http.ResponseWriter, r *http.Request) {
+// leerPedidoAjuste valida el cuerpo de un ajuste (también el de la previa).
+func (m *manejador) leerPedidoAjuste(w http.ResponseWriter, r *http.Request) (servicio.AgregarAjustePedido, bool) {
 	var e agregarAjusteEntrada
 	if err := servidor.LeerJSON(w, r, &e); err != nil || e.Tipo == nil || e.Alcance == nil || e.Modo == nil || e.Valor == nil {
 		m.responderFallo(w, r, dominio.DatosInvalidos("Los datos del ajuste no son válidos."))
-		return
+		return servicio.AgregarAjustePedido{}, false
 	}
 	var itemID *int64
 	switch *e.Alcance {
 	case "TOTAL":
 		if e.ItemID != nil {
 			m.responderFallo(w, r, dominio.DatosInvalidos("Un ajuste al total no lleva ítem."))
-			return
+			return servicio.AgregarAjustePedido{}, false
 		}
 	case "ITEM":
 		if e.ItemID == nil || *e.ItemID <= 0 {
 			m.responderFallo(w, r, dominio.DatosInvalidos("Elegí un ítem válido para ajustar."))
-			return
+			return servicio.AgregarAjustePedido{}, false
 		}
 		id := *e.ItemID
 		itemID = &id
 	default:
 		m.responderFallo(w, r, dominio.DatosInvalidos("El alcance tiene que ser total o ítem."))
-		return
+		return servicio.AgregarAjustePedido{}, false
 	}
 
 	var desc string
@@ -53,20 +54,46 @@ func (m *manejador) agregarAjuste(w http.ResponseWriter, r *http.Request) {
 	if e.PIN != nil {
 		pin = *e.PIN
 	}
-
-	v, err := m.svc.AgregarAjuste(r.Context(), servicio.AgregarAjustePedido{
+	return servicio.AgregarAjustePedido{
 		Tipo:        dominio.TipoAjuste(*e.Tipo),
 		Modo:        dominio.ModoAjuste(*e.Modo),
 		ItemID:      itemID,
 		Valor:       *e.Valor,
 		Descripcion: desc,
 		PIN:         pin,
-	})
+	}, true
+}
+
+func (m *manejador) agregarAjuste(w http.ResponseWriter, r *http.Request) {
+	p, ok := m.leerPedidoAjuste(w, r)
+	if !ok {
+		return
+	}
+	v, err := m.svc.AgregarAjuste(r.Context(), p)
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return
 	}
 	servidor.ResponderJSON(w, http.StatusOK, respuestaVenta{Venta: salidaVenta(&v)})
+}
+
+// previaAjuste calcula el ajuste sin aplicarlo (T-DIS-04): mismo cuerpo que
+// agregarAjuste; el PIN y la descripción se ignoran.
+func (m *manejador) previaAjuste(w http.ResponseWriter, r *http.Request) {
+	p, ok := m.leerPedidoAjuste(w, r)
+	if !ok {
+		return
+	}
+	pr, err := m.svc.PreviaAjuste(r.Context(), p)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]int64{
+		"total_actual_centavos": int64(pr.TotalActualCentavos),
+		"ajuste_centavos":       int64(pr.AjusteCentavos),
+		"total_nuevo_centavos":  int64(pr.TotalNuevoCentavos),
+	})
 }
 
 type agregarSenaEnvaseEntrada struct {

@@ -44,6 +44,7 @@ type respuestaInforme struct {
 	VentasCentavos       int64                `json:"ventas_centavos"`
 	DevolucionesCentavos int64                `json:"devoluciones_centavos"`
 	NetoCentavos         int64                `json:"neto_centavos"`
+	TicketPromedio       int64                `json:"ticket_promedio_centavos"`
 	Dias                 []filaDiaSalida      `json:"dias"`
 	Medios               []filaMedioSalida    `json:"medios"`
 	Productos            []filaProductoSalida `json:"productos"`
@@ -62,6 +63,7 @@ func (m *manejador) informeVentas(w http.ResponseWriter, r *http.Request) {
 		VentasCentavos:       int64(inf.VentasCentavos),
 		DevolucionesCentavos: int64(inf.DevolucionesCentavos),
 		NetoCentavos:         int64(inf.NetoCentavos),
+		TicketPromedio:       int64(inf.TicketPromedioCentavos),
 		Dias:                 []filaDiaSalida{},
 		Medios:               []filaMedioSalida{},
 		Productos:            []filaProductoSalida{},
@@ -84,16 +86,6 @@ func (m *manejador) informeVentas(w http.ResponseWriter, r *http.Request) {
 	servidor.ResponderJSON(w, http.StatusOK, out)
 }
 
-// rotulosMedio es el texto de la columna Medio del CSV.
-var rotulosMedio = map[dominio.MedioPago]string{
-	dominio.MedioEfectivo:     "Efectivo",
-	"TRANSFERENCIA":           "Transferencia",
-	"QR":                      "QR",
-	"TARJETA":                 "Tarjeta",
-	dominio.MedioFiado:        "Fiado",
-	dominio.MedioSenasEnvases: "Señas y envases",
-}
-
 // filasCSV arma una vista con las mismas filas y orden que el JSON.
 func filasCSV(inf dominio.Informe, vista string) [][]string {
 	var filas [][]string
@@ -107,7 +99,7 @@ func filasCSV(inf dominio.Informe, vista string) [][]string {
 	case "medio":
 		filas = append(filas, []string{"Medio", "Importe"})
 		for _, f := range inf.Medios {
-			filas = append(filas, []string{rotulosMedio[f.Medio], dinero.FormatearCSV(f.MontoCentavos)})
+			filas = append(filas, []string{dominio.RotuloMedioInforme(f.Medio), dinero.FormatearCSV(f.MontoCentavos)})
 		}
 	case "producto":
 		filas = append(filas, []string{"Producto", "Cantidad", "Unidad", "Importe"})
@@ -153,4 +145,23 @@ func (m *manejador) informeVentasCSV(w http.ResponseWriter, r *http.Request) {
 	if _, err := w.Write(buf.Bytes()); err != nil {
 		m.logger.Warn("pos: no se pudo enviar el CSV", "error", err)
 	}
+}
+
+// imprimirInformeVentas imprime una vista del informe del período (T-DIS-04).
+// Cuerpo {"desde","hasta","vista"}; responde {"impreso":true}.
+func (m *manejador) imprimirInformeVentas(w http.ResponseWriter, r *http.Request) {
+	var e struct {
+		Desde string `json:"desde"`
+		Hasta string `json:"hasta"`
+		Vista string `json:"vista"`
+	}
+	if err := servidor.LeerJSON(w, r, &e); err != nil {
+		m.responderFallo(w, r, dominio.DatosInvalidos("Pedido inválido."))
+		return
+	}
+	if err := m.svc.ImprimirInformeVentas(r.Context(), e.Desde, e.Hasta, e.Vista); err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]bool{"impreso": true})
 }

@@ -9,9 +9,16 @@ import (
 
 	"pos/backend/internal/catalogo/dominio"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
 )
 
-const columnasEtiqueta = `e.id, e.producto_id, p.nombre, e.motivo, e.estado, e.impresa_en, e.created_at, e.updated_at
+// columnasEtiqueta suma el precio actual y el anterior del último cambio
+// (índice historial_precio_producto; T-DIS-04).
+const columnasEtiqueta = `e.id, e.producto_id, p.nombre, e.motivo, e.estado, e.impresa_en, e.created_at, e.updated_at,
+	p.tipo = 'PESABLE', COALESCE(p.precio_venta_centavos, p.precio_kg_centavos),
+	(SELECT h.valor_anterior_centavos FROM historial_precio h
+		WHERE h.producto_id = p.id AND h.campo = CASE p.tipo WHEN 'PESABLE' THEN 'PRECIO_KG' ELSE 'PRECIO' END
+		ORDER BY h.id DESC LIMIT 1)
 	FROM cola_etiqueta e JOIN producto p ON p.id = e.producto_id`
 
 func leerEtiqueta(f escaneable) (dominio.Etiqueta, error) {
@@ -20,9 +27,19 @@ func leerEtiqueta(f escaneable) (dominio.Etiqueta, error) {
 		motivo, estado     string
 		impresa            sql.NullString
 		creado, modificado string
+		precio, anterior   sql.NullInt64
 	)
-	if err := f.Scan(&e.ID, &e.ProductoID, &e.Nombre, &motivo, &estado, &impresa, &creado, &modificado); err != nil {
+	if err := f.Scan(&e.ID, &e.ProductoID, &e.Nombre, &motivo, &estado, &impresa, &creado, &modificado,
+		&e.Pesable, &precio, &anterior); err != nil {
 		return e, err
+	}
+	if precio.Valid {
+		v := dinero.Centavos(precio.Int64)
+		e.PrecioCentavos = &v
+	}
+	if anterior.Valid {
+		v := dinero.Centavos(anterior.Int64)
+		e.PrecioAnteriorCentavos = &v
 	}
 	e.Motivo, e.Estado = dominio.MotivoEtiqueta(motivo), dominio.EstadoEtiqueta(estado)
 	var err error

@@ -57,10 +57,12 @@ type Informe struct {
 	VentasCentavos       dinero.Centavos
 	DevolucionesCentavos dinero.Centavos
 	NetoCentavos         dinero.Centavos
-	Dias                 []FilaDiaInforme
-	Medios               []FilaMedioInforme
-	Productos            []FilaProductoInforme
-	Rubros               []FilaRubroInforme
+	// TicketPromedioCentavos = VentasCentavos / Tickets, mitad lejos de cero; 0 sin ventas (T-DIS-04).
+	TicketPromedioCentavos dinero.Centavos
+	Dias                   []FilaDiaInforme
+	Medios                 []FilaMedioInforme
+	Productos              []FilaProductoInforme
+	Rubros                 []FilaRubroInforme
 }
 
 // FilaDiaInforme resume un día local ("AAAA-MM-DD").
@@ -279,6 +281,13 @@ func ArmarInforme(d DatosInforme) (Informe, error) {
 	}
 	if a.err != nil {
 		return Informe{}, a.err
+	}
+	if a.inf.Tickets > 0 {
+		prom, err := dinero.MultiplicarDividir(int64(a.inf.VentasCentavos), 1, int64(a.inf.Tickets))
+		if err != nil {
+			return Informe{}, err
+		}
+		a.inf.TicketPromedioCentavos = dinero.Centavos(prom)
 	}
 
 	for _, f := range a.dias {

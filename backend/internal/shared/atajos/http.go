@@ -13,12 +13,15 @@ type atajoSalida struct {
 	Modo        Modo   `json:"modo"`
 	Descripcion string `json:"descripcion"`
 	Etapa       string `json:"etapa"`
+	Tema        Tema   `json:"tema"`
+	Corto       string `json:"corto"`
 }
 
 // respuestaTeclado es el cuerpo de GET /api/caja/teclado.
 type respuestaTeclado struct {
 	LectorUmbralMs int           `json:"lector_umbral_ms"`
 	Atajos         []atajoSalida `json:"atajos"`
+	Temas          []Tema        `json:"temas"` // columnas de la ayuda H, en orden (T-DIS-04)
 	Fijas          []string      `json:"fijas"`
 	Eliminadas     []string      `json:"eliminadas"`
 	Reservadas     []string      `json:"reservadas"`
@@ -35,6 +38,7 @@ func Rutas(m Mapa, umbralMs int, logger *slog.Logger) servidor.Registrador {
 	resp := respuestaTeclado{
 		LectorUmbralMs: umbralMs,
 		Atajos:         make([]atajoSalida, 0, len(m.atajos)),
+		Temas:          Temas(),
 		Fijas:          Fijas(),
 		Eliminadas:     Eliminadas(),
 		Reservadas:     Reservadas(),

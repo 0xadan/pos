@@ -59,6 +59,7 @@ import (
 	poscont "pos/backend/internal/pos/adaptadores/contabilidad"
 	posfiscal "pos/backend/internal/pos/adaptadores/fiscal"
 	poshttp "pos/backend/internal/pos/adaptadores/http"
+	posimp "pos/backend/internal/pos/adaptadores/impresora"
 	pospagos "pos/backend/internal/pos/adaptadores/pagos"
 	possqlite "pos/backend/internal/pos/adaptadores/sqlite"
 	posusuarios "pos/backend/internal/pos/adaptadores/usuarios"
@@ -466,6 +467,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		return err
 	}
 	svcCatalogo.FijarImpresoraEtiquetas(catalogoimp.NuevasEtiquetas(impEtiquetas))
+	// Informe de ventas impreso a pedido (T-DIS-04, RF-64): misma impresora y ancho que las etiquetas.
+	svcPOS.FijarImpresoraInforme(posimp.NuevoInforme(impEtiquetas))
 	// Exportación de PLU a la balanza (T-PC4-01, 10.4): destino real y manejador del outbox.
 	if err := conectarBalanza(ctx, svcCatalogo, cola, cfgBalanza, cfg.DirDatos); err != nil {
 		logger.Error("no arranca: no se pudo pedir la exportación de PLU", "error", err)

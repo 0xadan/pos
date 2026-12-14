@@ -20,7 +20,14 @@ export interface VentaResumen {
   devueltoCentavos: number
   remanenteCentavos: number
   estado: EstadoVentaListado
+  /** Medios aprobados, sin repetir, en orden EFECTIVO, TRANSFERENCIA, QR, TARJETA, FIADO (T-DIS-04). */
+  medios?: string[]
+  /** Facturación resumida de sus comprobantes (T-DIS-04). */
+  factura?: FacturaVentaListado
 }
+
+/** Peor estado fiscal de las facturas de la venta (T-DIS-04): SIN, FACTURADA, EN_TRAMITE, REINTENTANDO, CON_ERROR o RECHAZADA. */
+export type FacturaVentaListado = 'SIN' | 'FACTURADA' | 'EN_TRAMITE' | 'REINTENTANDO' | 'CON_ERROR' | 'RECHAZADA'
 
 export interface PagoVenta {
   id: number
@@ -110,6 +117,8 @@ export interface ClienteDevolucionesApi {
     desde?: string
     hasta?: string
     numeroTicket?: number | null
+    /** Total exacto en centavos (AND con los demás filtros). T-DIS-04. */
+    totalCentavos?: number | null
     limite?: number
   }): Promise<VentaResumen[]>
   reimprimirVenta(id: number): Promise<{ numero_ticket: number }>
@@ -130,6 +139,8 @@ interface VentaResumenJSON {
   devuelto_centavos: number
   remanente_centavos: number
   estado: string
+  medios?: string[]
+  factura?: FacturaVentaListado
 }
 
 interface PagoSalidaJSON {
@@ -260,6 +271,12 @@ export function crearClienteDevoluciones(api: Api): ClienteDevolucionesApi {
         }
         params.set('numero_ticket', String(op.numeroTicket))
       }
+      if (op.totalCentavos !== undefined && op.totalCentavos !== null) {
+        if (!Number.isSafeInteger(op.totalCentavos) || op.totalCentavos <= 0) {
+          throw new ErrorApi('datos_invalidos', 'El importe no es válido.', 0)
+        }
+        params.set('total_centavos', String(op.totalCentavos))
+      }
       if (op.limite !== undefined) {
         if (!Number.isSafeInteger(op.limite) || op.limite <= 0) {
           throw new ErrorApi('datos_invalidos', 'El límite de consulta no es válido.', 0)
@@ -280,6 +297,8 @@ export function crearClienteDevoluciones(api: Api): ClienteDevolucionesApi {
         devueltoCentavos: v.devuelto_centavos,
         remanenteCentavos: v.remanente_centavos,
         estado: v.estado,
+        ...(v.medios !== undefined ? { medios: v.medios } : {}),
+        ...(v.factura !== undefined ? { factura: v.factura } : {}),
       }))
     },
 

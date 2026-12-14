@@ -81,6 +81,51 @@ func coincideSnapshotTicket(snap snapshotTicket, v *dominio.Venta) bool {
 	return true
 }
 
+// PreviaAjuste es el resultado de calcular un ajuste sin aplicarlo (T-DIS-04).
+type PreviaAjuste struct {
+	TotalActualCentavos dinero.Centavos
+	AjusteCentavos      dinero.Centavos // con signo: negativo en un descuento
+	TotalNuevoCentavos  dinero.Centavos
+}
+
+// PreviaAjuste calcula el recargo o descuento sobre una copia del ticket con
+// la misma regla que AgregarAjuste (RN-08, redondeo en shared/dinero), sin
+// guardar, sin PIN y sin auditar. Solo lectura (T-DIS-04).
+func (s *Servicio) PreviaAjuste(ctx context.Context, p AgregarAjustePedido) (PreviaAjuste, error) {
+	disp, err := dispositivoDe(ctx)
+	if err != nil {
+		return PreviaAjuste{}, err
+	}
+	var out PreviaAjuste
+	err = s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		if _, err := s.turno.ExigirTurnoAbierto(ctx, q); err != nil {
+			return err
+		}
+		v, err := s.ticketEditable(ctx, q, disp.ID)
+		if err != nil {
+			return err
+		}
+		if v == nil {
+			return dominio.ErrTicketVacioCobro
+		}
+		copia := *v
+		copia.Items = append([]dominio.ItemVenta(nil), v.Items...)
+		item, err := copia.AgregarAjuste(dominio.PedidoAjuste{
+			Tipo: p.Tipo, Modo: p.Modo, ItemID: copiarInt64Ptr(p.ItemID), Valor: p.Valor,
+		}, s.ahora())
+		if err != nil {
+			return err
+		}
+		out = PreviaAjuste{
+			TotalActualCentavos: v.TotalFinalCentavos,
+			AjusteCentavos:      item.ImporteCentavos,
+			TotalNuevoCentavos:  copia.TotalFinalCentavos,
+		}
+		return nil
+	})
+	return out, err
+}
+
 // AgregarAjuste aplica un recargo (E, sin PIN, RECARGO_MANUAL) o descuento
 // (D, con PIN del Dueño fuera de tx, DESCUENTO_MANUAL) al ticket EnCurso (RF-35, RN-08, RN-21).
 func (s *Servicio) AgregarAjuste(ctx context.Context, p AgregarAjustePedido) (dominio.Venta, error) {
