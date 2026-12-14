@@ -229,13 +229,16 @@
     imprimiendo = true
     error = null
     ok = null
+    let enCola = false
     try {
       const e = await etiquetasApi.agregarProducto(id)
+      enCola = true
       const r = await etiquetasApi.imprimir([e.id])
       if (r.fallidaId !== null || r.impresas.length === 0) error = `${r.mensaje || 'La impresora no respondió.'} La etiqueta quedó en la cola.`
       else ok = 'Etiqueta impresa.'
     } catch (e) {
-      error = mensajeError(e)
+      // Si ya estaba en la cola, no se pierde: se imprime después desde «Etiquetas».
+      error = enCola ? `No se pudo imprimir: ${mensajeError(e)} La etiqueta quedó en la cola.` : mensajeError(e)
     } finally {
       imprimiendo = false
       alCambiarEtiquetas?.()
@@ -299,7 +302,7 @@
     </div>
   {/if}
 
-  <div class="grid grid-cols-4 gap-[0.875em]">
+  <div class="grid grid-cols-3 gap-[0.875em]">
     <div class="col-span-2">
       <CampoGestion etiqueta="Nombre" para="prod-nombre">
         <input id="prod-nombre" bind:this={campoNombre} bind:value={campos.nombre} class="campo-gestion" type="text" autocomplete="off" maxlength="100" />
@@ -308,16 +311,13 @@
     <CampoGestion etiqueta="Marca" para="prod-marca">
       <input id="prod-marca" bind:value={campos.marca} class="campo-gestion" type="text" autocomplete="off" maxlength="60" />
     </CampoGestion>
-    <CampoGestion etiqueta="Referencia" para="prod-referencia">
-      <input id="prod-referencia" bind:value={campos.referencia} class="campo-gestion num" type="text" inputmode="numeric" autocomplete="off" maxlength="20" />
-    </CampoGestion>
   </div>
 
-  {#if variante === 'pagina' && id !== null}
+  {#if variante === 'pagina' && id !== null && campos.tipo !== 'PESABLE'}
     <CodigosProducto bind:this={codigos} productoId={id} {productosApi} />
   {/if}
 
-  <div class="grid grid-cols-3 gap-[0.875em]">
+  <div class="grid grid-cols-4 gap-[0.875em]">
     <CampoGestion etiqueta="Categoría" para="prod-categoria">
       <Desplegable
         id="prod-categoria"
@@ -328,7 +328,7 @@
         {#each categorias as c (c.id)}<option value={String(c.id)}>{c.nombre}</option>{/each}
       </Desplegable>
     </CampoGestion>
-    <CampoGestion etiqueta="Rubro" para="prod-rubro" ayuda={campos.categoriaId === null ? undefined : 'Sale de la categoría.'}>
+    <CampoGestion etiqueta="Rubro" para="prod-rubro">
       <input id="prod-rubro" class="campo-gestion bg-fondo text-tinta-2" readonly tabindex="-1" value={rubro === '' ? '—' : rubro} />
     </CampoGestion>
     <CampoGestion etiqueta="Proveedor" para="prod-proveedor">
@@ -340,6 +340,9 @@
         <option value="">Sin proveedor</option>
         {#each proveedores as p (p.id)}<option value={String(p.id)}>{p.nombre}</option>{/each}
       </Desplegable>
+    </CampoGestion>
+    <CampoGestion etiqueta="Referencia" para="prod-referencia">
+      <input id="prod-referencia" bind:value={campos.referencia} class="campo-gestion num" type="text" inputmode="numeric" autocomplete="off" maxlength="20" />
     </CampoGestion>
   </div>
 
@@ -387,6 +390,10 @@
       <button type="button" class="boton-fila" disabled={!puedeSugerir} onclick={() => void sugerirPrecio()}>Calcular con el margen de la categoría</button>
       {#if sugerencia}<span class="text-[0.875em] text-tinta-2" role="status">{sugerencia}</span>{/if}
     </div>
+  {/if}
+
+  {#if variante === 'pagina' && id !== null && campos.tipo === 'PESABLE'}
+    <CodigosProducto bind:this={codigos} productoId={id} {productosApi} />
   {/if}
 {/snippet}
 

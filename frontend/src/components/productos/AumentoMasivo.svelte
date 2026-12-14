@@ -35,8 +35,8 @@
     { id: 'PORCENTAJE', nombre: 'Porcentaje (%)' },
     { id: 'IMPORTE', nombre: 'Importe fijo ($)' },
   ]
-  // Producto / Qué / Antes / Después (boceto ProductosAumento: 1fr / 200 / 130 / 130 px).
-  const COLUMNAS = 'grid-cols-[minmax(0,1fr)_12.5em_8.125em_8.125em]'
+  // Producto / Qué / Antes / Después (boceto ProductosAumento: 1fr / 160 / 130 / 130 px).
+  const COLUMNAS = 'grid-cols-[minmax(0,1fr)_10em_8.125em_8.125em]'
   const ENCABEZADOS = [
     { texto: 'Producto' },
     { texto: 'Qué' },
@@ -199,7 +199,7 @@
 {#if vista !== null}
   <section class="flex min-h-[16em] flex-1 flex-col overflow-hidden rounded-[0.75em] border border-borde bg-superficie" aria-labelledby="titulo-vista-previa">
     <div class="flex shrink-0 flex-col gap-[0.75em] px-[1.125em] pt-[1em] pb-[0.75em]">
-      <div class="flex items-center justify-between gap-[1em]">
+      <div class="flex items-baseline justify-between gap-[1em]">
         <h2 id="titulo-vista-previa" class="m-0 text-[1.125em] font-bold">Vista previa: {vista.filas.length} productos</h2>
         {#if tipo === 'PORCENTAJE' && vista.multiploCentavos > 0}
           <span class="nota-gestion">Los precios se redondean hacia arriba a {formatearPantalla(vista.multiploCentavos)}.</span>

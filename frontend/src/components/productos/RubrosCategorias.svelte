@@ -20,10 +20,13 @@
   }
   let { productosApi, rubros, categorias, alCambiar, alVolver }: Props = $props()
 
-  // Categoría / Rubro / Margen / acción (boceto: 1fr / 1fr / 90 / 70 px más relleno).
-  const COLS_CAT = 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_5.625em_4.375em]'
+  // Categoría / Rubro / Margen / acción (boceto: 1fr / 1fr / 90 / 90 px).
+  const COLS_CAT = 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_5.625em_5.625em]'
+  const COLS_RUBRO = 'grid-cols-[minmax(0,1fr)_5.625em]'
   const CLASE_TABLA = 'grid min-h-[3.5625em] items-center gap-[1em] border-b border-superficie-2 px-[1.125em]'
-  const CLASE_CABECERA = 'grid items-center gap-[1em] border-y border-borde bg-suave px-[1.125em] py-[0.75em] text-[0.8125em] font-bold tracking-[0.04em] text-tinta-2 uppercase'
+  // Encabezado de 40 px: el tamaño de 13 px va en cada celda, así la grilla (en em de 16) alinea con las filas.
+  const CLASE_CABECERA = 'grid h-[2.5em] items-center gap-[1em] border-y border-borde bg-suave px-[1.125em]'
+  const CLASE_TITULO_COL = 'text-[0.8125em] font-bold tracking-[0.04em] text-tinta-2 uppercase'
 
   let error = $state<string | null>(null)
   let ok = $state<string | null>(null)
@@ -133,13 +136,13 @@
   <section class="flex max-h-full w-[23.75em] shrink-0 flex-col overflow-hidden rounded-[0.75em] border border-borde bg-superficie leading-[normal]" aria-labelledby="titulo-rubros">
     <h2 id="titulo-rubros" class="m-0 shrink-0 px-[1em] py-[0.9em] text-[1.125em] font-bold">Rubros</h2>
     <div role="table" aria-labelledby="titulo-rubros" class="min-h-0 overflow-y-auto">
-      <div role="row" class="{CLASE_CABECERA} sticky top-0 grid-cols-[minmax(0,1fr)_auto]">
-        <span role="columnheader">Rubro</span><span role="columnheader"><span class="sr-only">Acciones</span></span>
+      <div role="row" class="{CLASE_CABECERA} sticky top-0 {COLS_RUBRO}">
+        <span role="columnheader" class={CLASE_TITULO_COL}>Rubro</span><span role="columnheader"><span class="sr-only">Acciones</span></span>
       </div>
       {#each rubros as r (r.id)}
-        <div role="row" class="{CLASE_TABLA} grid-cols-[minmax(0,1fr)_auto] {rubroEditando === r.id ? 'bg-seleccion' : ''}">
+        <div role="row" class="{CLASE_TABLA} {COLS_RUBRO} {rubroEditando === r.id ? 'bg-seleccion' : ''}">
           <span role="cell" class="celda-gestion">{r.nombre}</span>
-          <span role="cell"><button type="button" class="boton-fila" aria-label="Editar {r.nombre}" onclick={() => editarRubro(r)}>Editar</button></span>
+          <span role="cell" class="text-right"><button type="button" class="boton-fila" aria-label="Editar {r.nombre}" onclick={() => editarRubro(r)}>Editar</button></span>
         </div>
       {:else}
         <p class="nota-gestion m-0 px-[1.2em] py-[1em]">Sin rubros.</p>
@@ -162,9 +165,9 @@
     <h2 id="titulo-categorias" class="m-0 shrink-0 px-[1em] py-[0.9em] text-[1.125em] font-bold">Categorías</h2>
     <div role="table" aria-labelledby="titulo-categorias" class="min-h-0 overflow-y-auto">
       <div role="row" class="{CLASE_CABECERA} sticky top-0 {COLS_CAT}">
-        <span role="columnheader">Categoría</span>
-        <span role="columnheader">Rubro</span>
-        <span role="columnheader" class="text-right">Margen</span>
+        <span role="columnheader" class={CLASE_TITULO_COL}>Categoría</span>
+        <span role="columnheader" class={CLASE_TITULO_COL}>Rubro</span>
+        <span role="columnheader" class="{CLASE_TITULO_COL} text-right">Margen</span>
         <span role="columnheader"><span class="sr-only">Acciones</span></span>
       </div>
       {#each categorias as c (c.id)}
