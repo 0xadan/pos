@@ -4,7 +4,7 @@
   // teclado en pantalla. «Nuevo total» sale de POST /api/caja/ticket/ajustes/previa: el frontend no calcula el
   // ajuste. El descuento pide el PIN del Dueño en la ventanita (stores/ventanaPin) al confirmar, con el mismo pedido
   // y la misma auditoría; el recargo no. Desvío declarado: con una línea elegida en el ticket aparecen las píldoras
-  // «Todo el ticket / Solo la línea elegida» (el ajuste por ítem es del maestro; el lienzo no lo dibuja).
+  // «Todo el ticket / Solo la línea» (el ajuste por ítem es del maestro; el lienzo no lo dibuja).
   // Modo MODAL 'ignorar': una ráfaga del lector que llegó al campo se deshace.
   import { onMount, untrack } from 'svelte'
   import { api } from '../stores/sesion.svelte'
@@ -58,7 +58,7 @@
   ] as const
   const ALCANCES = [
     { id: 'TOTAL', nombre: 'Todo el ticket' },
-    { id: 'ITEM', nombre: 'Solo la línea elegida' },
+    { id: 'ITEM', nombre: 'Solo la línea' },
   ] as const
 
   let tipo = $state<TipoAjuste>(untrack(() => tipoInicial))
@@ -216,7 +216,7 @@
   <div class="flex min-h-0 flex-1 gap-[1em]">
     <div class="flex min-w-0 flex-1 flex-col gap-[0.75em]">
       <!-- Modo y, con una línea elegida, alcance en la misma fila: el cuerpo conserva las alturas del lienzo. -->
-      <div class="flex flex-wrap items-center gap-x-[1em] gap-y-[0.5em]">
+      <div class="flex flex-wrap items-center gap-[0.5em]">
         <Pildoras opciones={MODOS} elegido={modo} onElegir={elegirModo} etiqueta="Modo" testid="ajuste-modo" deshabilitado={enviando} />
         {#if itemSeleccionado !== null}
           <Pildoras opciones={ALCANCES} elegido={alcance} onElegir={elegirAlcance} etiqueta="Alcance" testid="ajuste-alcance" deshabilitado={enviando} />
@@ -227,8 +227,8 @@
         {#if alcance === 'ITEM' && itemSeleccionado !== null}
           <div class="truncate text-[0.9375em] text-tinta-2">Línea: <span class="font-semibold text-tinta">{itemSeleccionado.descripcion}</span></div>
         {/if}
-        <div class="text-[1em] tabular-nums text-tinta-2" data-testid="ajuste-previa-cuenta">{recuadro?.cuenta ?? ''}</div>
-        <div class="text-[2.125em] font-extrabold tabular-nums leading-tight" data-testid="ajuste-nuevo-total">
+        <div class="text-[1em] leading-[normal] tabular-nums text-tinta-2" data-testid="ajuste-previa-cuenta">{recuadro?.cuenta ?? ''}</div>
+        <div class="text-[2.125em] font-extrabold tabular-nums leading-[normal]" data-testid="ajuste-nuevo-total">
           {recuadro?.nuevo ?? `Nuevo total ${formatearPantalla(totalCentavos)}`}
         </div>
       </div>

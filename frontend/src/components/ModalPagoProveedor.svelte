@@ -308,7 +308,7 @@
             id="pago-factura"
             value={factura}
             oninput={alEscribirFactura}
-            class="campo-chico tabular-nums"
+            class="campo-chico px-[0.9em] tabular-nums"
             type="text"
             maxlength={MAX_FACTURA_PROVEEDOR}
             autocomplete="off"

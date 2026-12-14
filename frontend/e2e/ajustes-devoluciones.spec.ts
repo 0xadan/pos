@@ -65,7 +65,6 @@ import {
   PIN_PARA_CAJON,
   PIN_PARA_DESCUENTO,
   PIN_PARA_ENVASE,
-  ALCANCES_AJUSTE,
   BOTON_APLICAR_DESCUENTO,
   BOTON_APLICAR_RECARGO,
   LABEL_CUANTO,
@@ -205,7 +204,7 @@ test('ajustes: E sin PIN, D con PIN y Supr anula los ajustes vinculados del íte
   await expect(modalRecargo.getByRole('tab', { name: 'Recargo' })).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
   await expect(modalRecargo.getByLabel('PIN del Dueño')).toHaveCount(0)
-  await modalRecargo.getByRole('radio', { name: ALCANCES_AJUSTE[1] }).click()
+  await modalRecargo.getByRole('radio', { name: 'Solo la línea', exact: true }).click()
   await modalRecargo.getByRole('radio', { name: 'Importe' }).click()
   await modalRecargo.getByLabel(LABEL_CUANTO).fill('500')
   await expect(modalRecargo.getByLabel(LABEL_CUANTO)).toHaveValue('$500')
@@ -228,7 +227,7 @@ test('ajustes: E sin PIN, D con PIN y Supr anula los ajustes vinculados del íte
   await expect(modalDesc).toBeVisible()
   await expect(modalDesc.getByRole('tab', { name: 'Descuento' })).toHaveAttribute('aria-selected', 'true')
   await expect(modalDesc.getByText('El descuento pide el PIN del Dueño.')).toBeVisible()
-  await modalDesc.getByRole('radio', { name: ALCANCES_AJUSTE[1] }).click()
+  await modalDesc.getByRole('radio', { name: 'Solo la línea', exact: true }).click()
   await modalDesc.getByRole('radio', { name: 'Porcentaje' }).click()
   await modalDesc.getByLabel(LABEL_CUANTO).fill('10')
   await expect(modalDesc.getByLabel(LABEL_CUANTO)).toHaveValue('10 %')
