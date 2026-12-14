@@ -37,6 +37,7 @@ Las definiciones completas están en `.agents/roles/<rol>.md`. Cada herramienta 
 | `revisor-pagos` | no | F4 | Intentos de cobro, idempotencia, outbox, uso único, MP y terminales. |
 | `revisor-fiscal` | no | F4 | ARCA, RN-01/04/09/10/11/16/19, comprobantes y NC. |
 | `revisor-seguridad` | no | F4 | Secretos, cifrado, PIN, logs, auditoría RN-21, red. |
+| `disenador` | `docs/diseno/`, `../pos-rediseno/` | F2, F4 | Estilo Mostrador: guía del lienzo, boceto de pantallas sin artboard (modelo `fable`), comparación lado a lado. |
 | `revisor-caja` | no | F4 | Teclado, modos, lector, atajos, ayuda `H`, offline, mensajes y fidelidad al diseño de Claude Design. |
 | `revisor-alcance` | no | F4 | Que se hizo lo pedido y nada más; etiquetas de etapa; documento maestro. |
 | `revisor-pruebas` | no | F4 | Que las pruebas fallen de verdad si el código se rompe; mutación a mano en tareas de riesgo alto. |
@@ -123,6 +124,7 @@ Salida: `02-plan.md` (plantilla). Contenido mínimo:
 - Plan de pruebas: cada prueba con su ID (`RF-xx`, `CP-xx`, escenario) y tipo (tabla, integración, golden, Vitest, Playwright), agrupadas por tanda de F3.
 - Comandos para verificar y criterio manual para el Dueño.
 - Decisiones técnicas que merecen ADR y propuestas de cambio al documento maestro.
+- Si la tarea cambia algo visible: artboards del lienzo que aplican y, para lo que no tiene, el **boceto** de `disenador` (trabajo B), que se muestra en la Parada 1 con el plan (skill `diseno-mostrador`).
 - Revisores previstos para F4 (matriz de la sección 6).
 - Fuera de alcance explícito.
 
@@ -194,7 +196,7 @@ Con el "sí":
 
 ## 6. Matriz de revisores
 
-`revisor-alcance` y `verificador` participan **siempre**. Los demás, si el diff toca:
+`revisor-alcance` y `verificador` participan **siempre**. `disenador` (trabajo C, comparación lado a lado) participa siempre que el diff cambie algo visible en `frontend/src/`. Los demás, si el diff toca:
 
 | Revisor | Rutas | O el contenido menciona |
 | :--- | :--- | :--- |

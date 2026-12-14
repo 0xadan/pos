@@ -20,15 +20,16 @@ Fuentes: ADR 0028, `docs/diseno/CONTEXTO-CLAUDE-DESIGN.md` (§4, reglas que el d
 1. Ver qué hay: `make lienzo` lista los artboards (`Configuracion`, `Informe`, `Clientes`, `CobrosRecibidos`, `Cobro*`, `Caja*`…).
 2. Renderizarlos: `make lienzo PANTALLAS="Configuracion Informe" SALIDA=<scratchpad>/lienzo`.
 3. Capturar la app **en el mismo estado y resolución** (Playwright contra el backend e2e o `make capturas-diseno`; las dos con el candado e2e).
-4. **Comparador aparte:** un subagente nuevo (`general-purpose`, modelo `fable`) recibe solo los dos PNG de cada par y devuelve la lista de diferencias (posición, tamaño, color, texto, orden, íconos, qué aparece y cuándo). No recibe el razonamiento de quien programó.
+4. **Comparador aparte:** el rol `disenador` (modelo `fable`), trabajo C, recibe solo los dos PNG de cada par y devuelve la lista de diferencias (posición, tamaño, color, texto, orden, íconos, qué aparece y cuándo). No recibe el razonamiento de quien programó.
 5. Cada diferencia: se corrige («como el diseño» es la recomendación por defecto) o queda como **diferencia deliberada** en `ESTADO.md` → «Diferencias con el lienzo», con el motivo (cambia el comportamiento, rompe una regla de `CLAUDE.md`, el Dueño ya decidió otra cosa). Ejemplo de decisión del Dueño: el ticket se llena de arriba hacia abajo aunque el lienzo use `column-reverse`.
 6. Guardar los pares en `../pos-rediseno/<id-tarea>/` para que el Dueño los mire.
 
-## 3. Si no hay artboard (pantalla o sección nueva: PC-4 en adelante)
-- Si la pantalla que la contiene **ya está rediseñada** (caja, cobro, modales de la caja): se arma con el sistema, imitando el artboard más parecido (lista y tarjeta de `Configuracion`, tabla de `Informe` o `Ventas`, modal de `Ajuste` o `PIN`).
-- Si la pantalla que la contiene **todavía no está rediseñada** (las de gestión: Productos, Clientes, Compras, Configuración, Cobros recibidos, Facturación pendiente): se respeta el estilo de **esa** pantalla para que no quede mezclada, pero con tokens y componentes reusables, para que el rediseño de gestión la tome sin reescribirla.
-- En los dos casos se anota en `ESTADO.md` → «Pantallas sin lienzo» con la captura en 1366×768, y en «Para el Dueño» (o el control del carril): «pasarla por Claude Design».
+## 3. Si no hay artboard: boceto del diseñador
+**Todo se ve Mostrador**, tenga artboard o no (decisión del Dueño, 2026-12-14: «que todo sea acorde»). Nunca se copia el estilo viejo de una pantalla.
+1. En F2, el rol `disenador` (modelo `fable`), trabajo B, dibuja el boceto en el formato del lienzo, en `../pos-rediseno/bocetos/<ID>/`, a partir de `docs/diseno/GUIA-MOSTRADOR.md` y del artboard más parecido.
+2. El boceto se muestra en la Parada 1 con el plan. Aprobado, vale como artboard: la sección 2 se aplica igual (`make lienzo LIENZO=../pos-rediseno/bocetos/<ID>`).
+3. Si la sección nueva cae dentro de una pantalla de gestión que todavía tiene el estilo viejo, la sección va en Mostrador igual y se anota en «Para el Dueño» que esa pantalla espera su rediseño.
 
 ## 4. Revisión (F4) y cierre
-- `revisor-caja` revisa la sección 1 en todo diff visible de `frontend/src/` (no solo la caja) y que exista la comparación de la sección 2 o la nota de la sección 3.
-- El Dueño delegado no aprueba un cierre con cambios visibles sin la comparación lado a lado o la nota de «sin lienzo».
+- `revisor-caja` revisa la sección 1 en todo diff visible de `frontend/src/` (no solo la caja); `disenador` (trabajo C) hace la comparación final contra el artboard o el boceto.
+- El Dueño delegado no aprueba un plan con pantallas sin artboard ni boceto, ni un cierre con cambios visibles sin la comparación lado a lado.
