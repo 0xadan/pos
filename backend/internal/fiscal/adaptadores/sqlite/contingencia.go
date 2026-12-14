@@ -155,6 +155,24 @@ func (*Repositorio) EmisionAbierta(ctx context.Context, q db.Ejecutor, id int64)
 	return n > 0, nil
 }
 
+// EventoEmisionAbierto devuelve el ComprobanteEmisionPedida PENDIENTE o EN_PROCESO más nuevo del comprobante.
+func (*Repositorio) EventoEmisionAbierto(ctx context.Context, q db.Ejecutor, id int64) (int64, string, bool, error) {
+	var (
+		ev     int64
+		estado string
+	)
+	err := q.QueryRowContext(ctx, `SELECT id, estado FROM outbox WHERE evento = ? AND estado IN ('PENDIENTE', 'EN_PROCESO')
+		AND json_extract(payload_json, '$.comprobante_id') = ? ORDER BY id DESC LIMIT 1`,
+		servicio.EventoComprobanteEmisionPedida, id).Scan(&ev, &estado)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, "", false, nil
+	}
+	if err != nil {
+		return 0, "", false, fmt.Errorf("fiscal: leer el evento de emisión: %w", err)
+	}
+	return ev, estado, true, nil
+}
+
 func leerEventos(filas *sql.Rows) ([]servicio.FilaEvento, error) {
 	defer filas.Close()
 	var out []servicio.FilaEvento

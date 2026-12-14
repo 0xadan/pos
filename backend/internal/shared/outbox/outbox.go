@@ -506,6 +506,31 @@ func (o *Outbox) Reintentar(ctx context.Context, id int64) error {
 	return nil
 }
 
+// Adelantar pone ya el próximo intento de un evento PENDIENTE que espera su reintento (proximo_intento en el futuro) y
+// despierta al worker. No toca estado, intentos ni ultimo_error: el manejador hace lo mismo que haría al vencer la espera,
+// solo antes. false si el evento no está PENDIENTE (en proceso, en error, procesado o inexistente) o ya le toca. Un
+// evento en ERROR no se adelanta: eso es Reintentar.
+func (o *Outbox) Adelantar(ctx context.Context, id int64) (bool, error) {
+	var n int64
+	err := o.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		ahora := db.Fecha(o.reloj.Ahora())
+		r, err := tx.ExecContext(ctx, `UPDATE outbox SET proximo_intento = ?
+			WHERE id = ? AND estado = 'PENDIENTE' AND proximo_intento > ?`, ahora, id, ahora)
+		if err != nil {
+			return fmt.Errorf("outbox: adelantar %d: %w", id, err)
+		}
+		n, err = r.RowsAffected()
+		return err
+	})
+	if err != nil {
+		return false, err
+	}
+	if n == 1 {
+		o.Despertar()
+	}
+	return n == 1, nil
+}
+
 // Espera es la espera tras la falla número intento: min(2 s × 2^(intento-1), 10 min).
 // Sin azar: hay un único worker, no hace falta repartir reintentos.
 func Espera(intento int) time.Duration {

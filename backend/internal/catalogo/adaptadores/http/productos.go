@@ -127,24 +127,40 @@ type historialSalida struct {
 	FechaHora             string `json:"fecha_hora"`
 }
 
-func (m *manejador) listarProductos(w http.ResponseWriter, r *http.Request) {
+// filtroProductos lee los filtros de la lista (sin la paginación); false si ya respondió 400.
+func filtroProductos(w http.ResponseWriter, r *http.Request) (servicio.FiltroProductos, bool) {
 	q := r.URL.Query()
-	f := servicio.FiltroProductos{Tipo: dominio.Tipo(q.Get("tipo")), Texto: q.Get("texto"),
-		Marca: q.Get("marca"), Limite: MaxLimite}
+	f := servicio.FiltroProductos{Tipo: dominio.Tipo(q.Get("tipo")), Texto: q.Get("texto"), Marca: q.Get("marca")}
 	var ok bool
 	if f.CategoriaID, ok = enteroParam(w, r, "categoria_id"); !ok {
-		return
+		return f, false
 	}
 	if f.RubroID, ok = enteroParam(w, r, "rubro_id"); !ok {
-		return
+		return f, false
 	}
 	if f.ProveedorID, ok = enteroParam(w, r, "proveedor_id"); !ok {
-		return
-	}
-	if f.DesdeID, ok = enteroParam(w, r, "desde_id"); !ok {
-		return
+		return f, false
 	}
 	if f.IncluirBajas, ok = booleano(w, r, "incluir_bajas"); !ok {
+		return f, false
+	}
+	return f, true
+}
+
+// productoListaSalida es una fila de GET /api/productos: el producto y su código principal (T-DIS-06).
+type productoListaSalida struct {
+	productoSalida
+	CodigoPrincipal *string `json:"codigo_principal"`
+}
+
+func (m *manejador) listarProductos(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	f, ok := filtroProductos(w, r)
+	if !ok {
+		return
+	}
+	f.Limite = MaxLimite
+	if f.DesdeID, ok = enteroParam(w, r, "desde_id"); !ok {
 		return
 	}
 	if q.Has("limite") {
@@ -158,16 +174,31 @@ func (m *manejador) listarProductos(w http.ResponseWriter, r *http.Request) {
 		}
 		f.Limite = int(n)
 	}
-	ps, err := m.svc.Productos(r.Context(), f)
+	ps, err := m.svc.ProductosConCodigo(r.Context(), f)
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return
 	}
-	out := make([]productoSalida, 0, len(ps))
+	out := make([]productoListaSalida, 0, len(ps))
 	for _, p := range ps {
-		out = append(out, salidaProducto(p))
+		out = append(out, productoListaSalida{productoSalida: salidaProducto(p.Producto), CodigoPrincipal: p.CodigoPrincipal})
 	}
 	servidor.ResponderJSON(w, http.StatusOK, out)
+}
+
+// totalProductos es GET /api/productos/total: {"total": n} con los mismos filtros que la lista; desde_id y limite no
+// cuentan (contador de la barra lateral, T-DIS-06).
+func (m *manejador) totalProductos(w http.ResponseWriter, r *http.Request) {
+	f, ok := filtroProductos(w, r)
+	if !ok {
+		return
+	}
+	n, err := m.svc.ContarProductos(r.Context(), f)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]int{"total": n})
 }
 
 func (m *manejador) verProducto(w http.ResponseWriter, r *http.Request) {

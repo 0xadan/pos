@@ -85,6 +85,23 @@ type MovimientoCC struct {
 	CreatedAt     time.Time
 	// Receptor del abono digital (T-PC3-12); nil = Consumidor Final. Solo lo guardan los PAGO.
 	Receptor *ReceptorCC
+	// Solo lectura, en la cuenta del cliente (T-DIS-06): número de ticket de la venta (nil si no viene de una venta) y
+	// saldo después de este movimiento (ConSaldoCorrido).
+	VentaNumeroTicket    *int64
+	SaldoDespuesCentavos dinero.Centavos
+}
+
+// ConSaldoCorrido llena SaldoDespuesCentavos en una lista ordenada de la más nueva a la más vieja (fecha_hora DESC,
+// id DESC): el saldo es la suma de los montos hasta ese movimiento inclusive (el saldo es SUM(monto), 7.2).
+func ConSaldoCorrido(movs []MovimientoCC) []MovimientoCC {
+	out := make([]MovimientoCC, len(movs))
+	var saldo dinero.Centavos
+	for i := len(movs) - 1; i >= 0; i-- {
+		saldo += movs[i].MontoCentavos
+		out[i] = movs[i]
+		out[i].SaldoDespuesCentavos = saldo
+	}
+	return out
 }
 
 // ReceptorCC identifica al receptor de la factura de un cobro de cuenta (RN-09, RN-11).

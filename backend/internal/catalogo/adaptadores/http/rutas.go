@@ -53,6 +53,7 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("POST /api/categorias/{id}/reactivar", m.reactivarCategoria)
 
 		mux.HandleFunc("GET /api/productos", m.listarProductos)
+		mux.HandleFunc("GET /api/productos/total", m.totalProductos)
 		mux.HandleFunc("POST /api/productos", m.crearProducto)
 		mux.HandleFunc("GET /api/productos/{id}", m.verProducto)
 		mux.HandleFunc("PUT /api/productos/{id}", m.modificarProducto)

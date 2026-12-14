@@ -29,6 +29,8 @@ export interface Producto {
   createdAt: string
   updatedAt: string
   deletedAt: string | null
+  /** Solo en la lista (T-DIS-06): menor código de unidad o, sin unidad, menor código de pack; null sin códigos. */
+  codigoPrincipal?: string | null
 }
 
 export type DatosProducto = Omit<
@@ -43,6 +45,8 @@ export interface FiltroProductos {
   marca?: string
   proveedorId?: number | null
   incluirBajas?: boolean
+  /** Filtro por tipo (T-DIS-06: píldora «Pesables»). */
+  tipo?: TipoProducto
 }
 
 export interface CodigoBarra {
@@ -126,6 +130,8 @@ export interface ClienteProductos {
   precioSugerido(costoCentavos: number, categoriaId: number): Promise<PrecioSugerido>
   /** Exporta los PLU de los pesables al archivo de la balanza (10.4). */
   exportarPLU(): Promise<ResultadoExportacionPLU>
+  /** Total con los mismos filtros que listar, sin límite (contador de gestión, T-DIS-06). */
+  contar?(f?: FiltroProductos): Promise<number>
 }
 
 // --- validación de la respuesta ---------------------------------------------
@@ -198,6 +204,7 @@ function mapearProducto(v: unknown): Producto {
     createdAt: texto(o.created_at),
     updatedAt: texto(o.updated_at),
     deletedAt: textoONulo(o.deleted_at),
+    ...('codigo_principal' in o ? { codigoPrincipal: textoONulo(o.codigo_principal) } : {}),
   }
 }
 
@@ -281,6 +288,20 @@ function cuerpoCategoria(d: DatosCategoria): Obj {
   return { rubro_id: d.rubroId, nombre: d.nombre.trim(), margen_objetivo_pb: d.margenObjetivoPb }
 }
 
+function paramsProductos(f?: FiltroProductos): string {
+  const p = new URLSearchParams()
+  const t = f?.texto?.trim()
+  if (t) p.set('texto', t)
+  if (f?.categoriaId != null) p.set('categoria_id', String(f.categoriaId))
+  if (f?.rubroId != null) p.set('rubro_id', String(f.rubroId))
+  const marca = f?.marca?.trim()
+  if (marca) p.set('marca', marca)
+  if (f?.proveedorId != null) p.set('proveedor_id', String(f.proveedorId))
+  if (f?.incluirBajas) p.set('incluir_bajas', 'true')
+  if (f?.tipo) p.set('tipo', f.tipo)
+  return p.toString()
+}
+
 function conBajas(ruta: string, incluirBajas?: boolean): string {
   return incluirBajas ? `${ruta}?incluir_bajas=true` : ruta
 }
@@ -288,18 +309,15 @@ function conBajas(ruta: string, incluirBajas?: boolean): string {
 export function crearClienteProductos(api: Api): ClienteProductos {
   return {
     async listar(f) {
-      const p = new URLSearchParams()
-      const t = f?.texto?.trim()
-      if (t) p.set('texto', t)
-      if (f?.categoriaId != null) p.set('categoria_id', String(f.categoriaId))
-      if (f?.rubroId != null) p.set('rubro_id', String(f.rubroId))
-      const marca = f?.marca?.trim()
-      if (marca) p.set('marca', marca)
-      if (f?.proveedorId != null) p.set('proveedor_id', String(f.proveedorId))
-      if (f?.incluirBajas) p.set('incluir_bajas', 'true')
-      const qs = p.toString()
+      const qs = paramsProductos(f)
       const r = await api.pedir<unknown>('GET', qs === '' ? '/api/productos' : `/api/productos?${qs}`)
       return lista(r).map(mapearProducto)
+    },
+
+    async contar(f) {
+      const qs = paramsProductos(f)
+      const r = obj(await api.pedir<unknown>('GET', qs === '' ? '/api/productos/total' : `/api/productos/total?${qs}`))
+      return entero(r.total)
     },
 
     async ver(id) {

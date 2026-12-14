@@ -18,13 +18,65 @@ func (s *Servicio) Producto(ctx context.Context, id int64) (dominio.Producto, er
 
 // Productos lista productos en orden de id según el filtro.
 func (s *Servicio) Productos(ctx context.Context, f FiltroProductos) ([]dominio.Producto, error) {
-	if f.Tipo != "" && !f.Tipo.Valido() {
-		return nil, dominio.DatosInvalidos("Ese tipo de producto no existe.")
-	}
-	if f.Limite < 0 {
-		return nil, dominio.DatosInvalidos("El límite no puede ser negativo.")
+	if err := validarFiltro(f); err != nil {
+		return nil, err
 	}
 	return s.repo.ListarProductos(ctx, s.base.Lector(), f)
+}
+
+// ProductoConCodigo es un producto de la lista de gestión con su código principal (nil si no tiene códigos).
+type ProductoConCodigo struct {
+	dominio.Producto
+	CodigoPrincipal *string
+}
+
+// ProductosConCodigo es Productos con el código principal de cada uno, leído en la misma lectura (T-DIS-06, RF-12).
+func (s *Servicio) ProductosConCodigo(ctx context.Context, f FiltroProductos) ([]ProductoConCodigo, error) {
+	if err := validarFiltro(f); err != nil {
+		return nil, err
+	}
+	var out []ProductoConCodigo
+	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		ps, err := s.repo.ListarProductos(ctx, q, f)
+		if err != nil {
+			return err
+		}
+		ids := make([]int64, len(ps))
+		for i, p := range ps {
+			ids[i] = p.ID
+		}
+		cods, err := s.repo.CodigosPrincipales(ctx, q, ids)
+		if err != nil {
+			return err
+		}
+		out = make([]ProductoConCodigo, len(ps))
+		for i, p := range ps {
+			out[i].Producto = p
+			if c, ok := cods[p.ID]; ok {
+				out[i].CodigoPrincipal = &c
+			}
+		}
+		return nil
+	})
+	return out, err
+}
+
+// ContarProductos cuenta los productos del filtro; DesdeID y Limite no cuentan (contador de gestión, T-DIS-06).
+func (s *Servicio) ContarProductos(ctx context.Context, f FiltroProductos) (int, error) {
+	if err := validarFiltro(f); err != nil {
+		return 0, err
+	}
+	return s.repo.ContarProductos(ctx, s.base.Lector(), f)
+}
+
+func validarFiltro(f FiltroProductos) error {
+	if f.Tipo != "" && !f.Tipo.Valido() {
+		return dominio.DatosInvalidos("Ese tipo de producto no existe.")
+	}
+	if f.Limite < 0 {
+		return dominio.DatosInvalidos("El límite no puede ser negativo.")
+	}
+	return nil
 }
 
 // Historial devuelve el historial de precios de un producto en orden (RF-37).
