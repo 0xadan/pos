@@ -63,3 +63,10 @@ El alcance está congelado desde el 2026-12-11 (decisión del Dueño): hasta que
 - **C2 de PC-3 (menor, revisión de caja):** sin turno abierto, `Alt+T` (consultar ventas y devoluciones) anda por teclado pero no tiene botón; la fila de botones de C2 vive dentro de la caja con turno. Sumar el botón a la pantalla sin turno en el rediseño. El e2e de C2 tampoco cubre el caso de fiado apagado (botones ocultos).
 - **C2 de PC-3 (menor, Dueño delegado):** en `abrirModalCobroCC` la guarda `modalAbierto` corre antes del `await cuentasApi.listar()`; un doble toque rápido mientras carga podría pasar dos veces (abre el mismo modal, sin efecto de dinero). Revisar si el atajo tiene la misma ventana.
 - **T-DIS-04 (relevamiento §19.9):** unificar `cobro/CobroPin.svelte` (fiado sobre el límite) con la ventanita `marco/VentanaPin.svelte` de la caja; y, si se quiere, igualar el `aria-label` de la ✕ del cobro («Cerrar») al del lienzo («Volver a la caja»).
+| 2026-12-14 | Producto nuevo: pedir el rubro (píldoras) en vez de la categoría en lista; hace falta `rubro_id` en `POST /api/caja/ticket/producto-rapido` | T-DIS-04 | Hoy: Categoría en `<select>` (sin API nueva) |
+| 2026-12-14 | Atajos de valores configurables (100 g, 250 g, 500 g, 1 kg en el pesable; $500, $1.000, $2.000 en el genérico) | T-DIS-04 | Hoy fijos en `lib/atajosValores.ts` |
+| 2026-12-14 | Producto nuevo: mostrar la marca de Open Food Facts (hoy se guarda pero no se ve) | T-DIS-04 | Decisión 1 (ADR 0021) |
+| 2026-12-14 | Precio: elegir en la lista de varios resultados con ↑/↓ (hoy solo escribiendo más) | T-DIS-04 | No está en el lienzo |
+| 2026-12-14 | Proveedor: la factura va como concepto «Factura <texto>»; darle columna propia (exige migración) | T-DIS-04 | Carril B |
+| 2026-12-14 | Etiquetas: el campo «Sumar un producto» quedó a la derecha de la frase; ubicarlo como el lienzo si cambia el criterio | T-DIS-04 | Desvío declarado (§17.4) |
+| 2026-12-14 | Ayuda `H`: orden de las filas por el catálogo, no por el lienzo; revisar si el Dueño lo quiere igual al diseño | T-DIS-04 | Carril D |
