@@ -62,9 +62,10 @@ Las versiones exactas se anotan acá: Go y staticcheck en T-PC1-01; las demás l
 
 - `make dev`: backend + frontend en modo desarrollo con adaptadores falsos (incluidos `POS_EAN=falso`, `POS_MP=falso` y `POS_DRIVE=falso`: en desarrollo y en e2e no se consulta Open Food Facts, Mercado Pago ni Google Drive). Para probar con un token real de Mercado Pago, el backend se levanta sin `POS_MP` (ver `docs/tareas/T-PC2-02/05-verificacion.md`).
 - `make test`: pruebas unitarias y de integración (Go + Vitest). Tiene que pasar antes de cerrar una tarea.
-- `make test-e2e`: flujos de caja con Playwright (más lentos). Tiene que pasar antes de cerrar una tarea que toque la caja. Reparte las specs en 3 partes en paralelo, cada una con su backend y su puerto desde `127.0.0.1:7171` (`E2E_PARTES=N`; en CI, de a una); `make test-e2e SPEC="e2e/<archivo>.spec.ts"` corre solo esas specs. No correr dos `make test-e2e` a la vez.
+- `make test-e2e`: flujos de caja con Playwright (más lentos). Tiene que pasar antes de cerrar una tarea que toque la caja. Reparte las specs en 3 partes en paralelo, cada una con su backend y su puerto desde `127.0.0.1:7171` (`E2E_PARTES=N`; en CI, de a una); `make test-e2e SPEC="e2e/<archivo>.spec.ts"` corre solo esas specs. Nunca corren dos a la vez: un candado compartido entre worktrees (`scripts/agentes/candado.sh`) hace esperar a la segunda (igual con `make dev`).
 - `make lint`: `go vet`, `staticcheck`, `eslint`, `svelte-check`.
 - `make build`: binario + frontend compilado en `dist/`.
+- `scripts/agentes/carril.sh crear|lanzar|estado|parar|borrar`: varias tareas a la vez, cada una en su worktree con el modo autónomo (`.agents/ORQUESTADOR.md` §11). Números de migración, ADR y propuesta se reservan con `scripts/agentes/reservar.py`.
 
 Antes de la primera prueba del frontend: `make frontend-deps` (y una vez `pnpm exec playwright install chromium` en `frontend/`). `make dev` corre el backend en `127.0.0.1:7070` y Vite en `http://127.0.0.1:5173/`; `make test` suma Vitest y `scripts/interfaz/medir-ram_test.sh`; `make lint` suma eslint y svelte-check. Para medir la interfaz en la PC del local: `make paquete-medicion` (y `make build-tauri` en Mint).
 

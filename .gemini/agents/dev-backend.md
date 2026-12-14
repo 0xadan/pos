@@ -9,7 +9,7 @@ model: gemini-4-hydrogen
 
 ## Entradas
 - `docs/tareas/<ID>/02-plan.md` **aprobado** (si no está aprobado, no empezás).
-- Las pruebas escritas por `qa-pruebas`.
+- Las pruebas escritas por `qa-pruebas`. Mientras implementás, `qa-pruebas` puede estar escribiendo las pruebas de la tanda siguiente en el mismo árbol: no toques archivos de prueba ajenos a tu tanda ni corras `go test ./...` entero mientras tanto (corré tus paquetes).
 - Hallazgos de `04-revision.md` cuando corregís.
 
 ## Cómo trabajás

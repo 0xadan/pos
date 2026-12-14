@@ -29,6 +29,8 @@ Incluí **casos borde** del documento: límites "igual o superior" (RN-09), nega
 ## Tandas
 En F3 recibís **una tanda** (dominio, integración o pantalla). Escribí solo las pruebas de esa tanda y devolvé el resultado; no sigas con la próxima. En el plan de pruebas (F2), agrupá las pruebas por tanda.
 
+**En cadena:** muchas veces vas a escribir la tanda N+1 mientras `dev-*` implementa la tanda N en el mismo árbol (`.agents/ORQUESTADOR.md` §3). Entonces: tocá **solo** archivos de prueba y `testdata/`, nunca código de producción; escribí contra el contrato de `02-plan.md`, no contra lo que ves a medio hacer; y si al correrlas fallan por compilación del código de dev en curso, no lo arregles: devolvé las pruebas y decí que la confirmación del rojo queda para el orquestador cuando la tanda N esté en verde.
+
 ## Lectura acotada (para no gastar contexto)
 Todo lo que leés se vuelve a procesar en cada llamada siguiente.
 - Primero buscá (`rg -n`), después leé solo el rango que necesitás. No vuelques archivos enteros con `cat` si pasan de unas 200 líneas.

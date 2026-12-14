@@ -52,8 +52,10 @@ Las definiciones completas están en `.agents/roles/<rol>.md`. Cada herramienta 
 
 **Modo A — con subagentes** (Claude Code, Antigravity, Codex, Gemini CLI). El orquestador es la sesión principal.
 - Los roles **de solo lectura** (analista, investigador, arquitecto, revisores, verificador) se delegan como subagentes. Los revisores de F4 se pueden lanzar **en paralelo**.
-- Los roles **que editan** (qa-pruebas, dev-backend, dev-frontend, documentador) trabajan **de a uno por vez**: o como subagente secuencial o en la sesión principal. Nunca dos roles que editan en paralelo sobre las mismas rutas.
-- **Excepción, backend y frontend a la vez:** un rol que edita solo `backend/` y otro que edita solo `frontend/` pueden ir en paralelo (pruebas rojas de cada lado, implementación de la pantalla contra una API ya en verde, correcciones de F4). Condiciones: el contrato de la API está escrito en `02-plan.md`; cada uno corre solo lo suyo (`go test` de sus paquetes o `pnpm vitest run`); ninguno corre `make test-e2e`, `make build` ni `make lint`, ni toca `config/`, migraciones ajenas o el registro del otro; cada uno devuelve su bitácora al orquestador, que es el único que escribe `03-implementacion.md` y hace el commit. Cuando terminan los dos, el orquestador corre `make test` completo. Si una corrección cruza los dos lados (cambia el contrato), va de a uno.
+- **Paralelo por defecto.** Todo lo que no depende de otra cosa se lanza en el mismo mensaje: análisis e investigación de APIs (F1), arquitecto y plan de pruebas una vez que el arquitecto fijó archivos y contrato (F2), pruebas e implementación en cadena (F3, abajo), todos los revisores (F4), `make test` con `make lint` y el borrador del documentador (F5–F6). Esperar a un subagente sin adelantar otra cosa es la excepción y se justifica en `ESTADO.md`.
+- Los roles **que editan** (qa-pruebas, dev-backend, dev-frontend, documentador) pueden ir a la vez **solo si sus rutas no se pisan**: qa-pruebas escribe solo archivos de prueba (`*_test.go`, `*.test.ts`, `e2e/`, `testdata/`), dev-* solo código, documentador solo documentación. Nunca dos roles que editan las mismas rutas.
+- **Pruebas e implementación en cadena (F3):** mientras dev-* implementa la tanda N, qa-pruebas ya escribe las pruebas de la tanda N+1 contra el contrato de `02-plan.md`. Cuando la tanda N queda en verde, el orquestador corre las pruebas de N+1 y confirma que **fallan por el motivo correcto** (no por la compilación a medias de N) antes de que dev-* las tome. Así las pruebas siguen yendo primero, pero nadie espera.
+- **Backend y frontend a la vez:** un rol que edita solo `backend/` y otro que edita solo `frontend/` pueden ir en paralelo (pruebas rojas de cada lado, implementación de la pantalla contra una API ya en verde, correcciones de F4). Condiciones: el contrato de la API está escrito en `02-plan.md`; cada uno corre solo lo suyo (`go test` de sus paquetes o `pnpm vitest run`); ninguno corre `make test-e2e`, `make build` ni `make lint`, ni toca `config/`, migraciones ajenas o el registro del otro; cada uno devuelve su bitácora al orquestador, que es el único que escribe `03-implementacion.md` y hace el commit. Cuando terminan los dos, el orquestador corre `make test` completo. Si una corrección cruza los dos lados (cambia el contrato), va de a uno.
 - A cada subagente se le pasa: el ID de la tarea, la ruta `docs/tareas/<ID>/`, qué archivo tiene que escribir o devolver y los archivos de entrada (plan, diff). No se le pasa el razonamiento propio.
 
 **Modo B — secuencial** (herramienta sin subagentes, o si el Dueño lo pide). El orquestador "se pone el sombrero" de cada rol:
@@ -98,7 +100,7 @@ Se versiona en git. Plantillas en `.agents/plantillas/`.
 ### F0 — Contexto (orquestador)
 1. Correr `python3 scripts/agentes/estado.py --tarea <ID>` para ubicar la tarea (título, descripción, *Acepta*, marcas e IDs citados) y el estado del registro. **No leer todavía** `docs/analisis-funcional.md`: ese análisis lo hace `analista-requisitos` en F1 (evita leer el documento maestro dos veces).
 2. Comprobar precondiciones:
-   - Todas las tareas anteriores del plan están tildadas (dependencias). Si no, avisar y preguntar.
+   - Todas las tareas anteriores del plan están tildadas (dependencias). Si no, avisar y preguntar. Excepción: las que el Dueño repartió en **otros carriles** (§11) no cuentan, salvo que el plan diga «Depende de» o esta tarea necesite su código.
    - Regla de oro: la etapa anterior cerró su criterio (sección 9 del documento maestro).
    - `[Bloquea: pendiente N]`: leer solo ese pendiente en 10.6. Si no está resuelto → **parada** (motivo B).
    - `[Persona]`: anotar qué parte hace el Dueño; nunca simularla.
@@ -129,6 +131,7 @@ Salida: `02-plan.md` (plantilla). Contenido mínimo:
 ### F3 — Implementación con pruebas primero (qa-pruebas → dev-backend / dev-frontend)
 **Por tandas**, en este orden y salteando las que la tarea no tenga: (1) dominio (Go, pruebas de tabla), (2) integración (SQLite, API, adaptadores, golden), (3) pantalla (Vitest y Playwright). Cada tanda hace los pasos 1 a 3 antes de empezar la siguiente.
 - Cada tanda usa un **subagente nuevo** de qa-pruebas y de dev-*: no se continúa el de la tanda anterior (así el contexto no se acumula).
+- Las tandas van **en cadena** (§3): qa-pruebas de la tanda N+1 corre a la vez que dev-* de la tanda N. Si la tarea tiene backend y frontend, las dos cadenas corren a la vez (la de pantalla arranca con la API de su tanda ya en verde o con su contrato escrito en `02-plan.md`).
 - El encargo nombra la tanda, los archivos a leer y a tocar, las secciones de `02-plan.md` y los IDs del documento maestro que hacen falta.
 - Al cerrar cada tanda, anotar en `03-implementacion.md` qué quedó hecho; la siguiente arranca desde esa bitácora.
 - En modo B: hacer las tandas igual, una por vez.
@@ -138,7 +141,7 @@ Salida: `02-plan.md` (plantilla). Contenido mínimo:
 3. Refactor con las pruebas en verde.
 4. `make test` al cerrar cada tanda (y `make lint` al final). Mientras se itera, se corren solo los paquetes tocados (`go test ./internal/<módulo>/...`, `pnpm vitest run <archivo>`).
    - Playwright en F3 y en las correcciones de F4: **solo las specs tocadas o afectadas**, con `make test-e2e SPEC="e2e/<a>.spec.ts e2e/<b>.spec.ts"`. La suite entera se corre una vez, en F5.
-   - **Un solo `make test-e2e` a la vez** en la máquina (usa puertos fijos desde 7171 y recompila la interfaz embebida): lo corre el orquestador o un único subagente, nunca dos en paralelo.
+   - **Un solo `make test-e2e` a la vez** en la máquina (usa puertos fijos desde 7171 y recompila la interfaz embebida): lo corre el orquestador o un único subagente. Entre carriles lo garantiza un candado (`scripts/agentes/candado.sh`): si otro carril la está corriendo, `make test-e2e` espera su turno.
 5. Bitácora en `03-implementacion.md`: qué prueba, rojo → verde, desvíos.
 - Si el plan aprobado tiene que cambiar **en algo que el Dueño vería** (alcance, tablas, teclas, mensajes, dependencias nuevas) → parada (motivo C).
 - Dependencias nuevas fuera del stack de `CLAUDE.md` → ADR + parada.
@@ -272,3 +275,34 @@ Al parar: actualizar `ESTADO.md` (fase, motivo, pregunta exacta) y hacer **una**
 - Saltar una parada obligatoria, aunque "sea obvio".
 - Hacer `git push`, borrar ramas o reescribir historia sin pedido explícito.
 - Marcar como hecho un paso `[Persona]`.
+
+---
+
+## 11. Carriles: varias tareas a la vez
+
+Una sesión sigue trabajando **una** tarea; lo que se paraleliza son las sesiones. Cada **carril** es un worktree de git (`../pos-<carril>`) con su propio modo autónomo y una lista de tareas que eligió el Dueño. Herramienta: `scripts/agentes/carril.sh` (`crear`, `lanzar`, `estado`, `parar`, `integrar`, `borrar`).
+
+**Qué se comparte y cómo no choca:**
+
+| Recurso | Regla |
+| :--- | :--- |
+| `main` | Solo se toca con `carril.sh integrar` (candado `main`): trae main a la rama, `make test` si se había movido, `merge --no-ff` en el worktree principal. Nunca `git switch main` dentro de un carril. |
+| `make test-e2e`, `make capturas-diseno` | Candado `e2e`: una suite por vez en toda la PC (puertos 7171+ y las specs del lector fallan con carga). |
+| `make dev` | Candado `dev` (puertos 7070 y 5173). |
+| `make test`, `make lint`, `go test`, `vitest` | Libres: cada worktree tiene sus carpetas temporales. |
+| Números de migración, ADR y propuesta | Se **reservan** al aprobar el plan: `reservar.py numero <tipo> <ID>`. |
+| Zonas calientes | Se **toman** al aprobar el plan: `reservar.py zona tomar <zona> <ID>`; se sueltan al integrar. |
+| `CHANGELOG.md`, `docs/tareas/AUTONOMO.md` | Merge por unión (`.gitattributes`): las entradas de dos carriles se suman sin conflicto. |
+| `docs/PLAN_IMPLEMENTACION.md` | Cada carril tilda solo su tarea (una línea distinta): no choca. |
+
+**Zonas calientes** (archivos que dos tareas no pueden cambiar a la vez sin pisarse):
+- `caja`: `frontend/src/views/CajaPC.svelte`, `frontend/src/components/caja/`, `frontend/src/teclado/`, `frontend/src/lib/` de la caja.
+- `cobro`: `ModalCobro.svelte`, `frontend/src/components/cobro/`, `internal/pos` (cobro) e `internal/pagos`.
+- `config-atajos`: `config/atajos.json` y la ayuda `H`.
+- `plan`: cualquier cambio al plan que no sea tildar la tarea propia.
+
+**Cómo armar los carriles (Dueño u orquestador al proponerlos):**
+- Dos tareas van en carriles distintos solo si no comparten zona caliente ni hay «Depende de» entre ellas. Si comparten zona, van en el mismo carril, una detrás de otra.
+- La regla de oro sigue: no se empieza una etapa nueva hasta que la anterior cierre su criterio. Los carriles reparten tareas **de la misma etapa** (o las de diseño `T-DIS`), salvo orden del Dueño.
+- Máximo **3 carriles** en la PC de desarrollo (12 núcleos, 14 GB): más que eso solo agranda la cola de la e2e.
+- El cierre de etapa (`cierre-etapa`) lo hace una sola sesión, en el principal, cuando terminaron todos los carriles de la etapa.

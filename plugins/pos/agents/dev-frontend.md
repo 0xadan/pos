@@ -10,6 +10,7 @@ model: sonnet
 
 ## Entradas
 - `02-plan.md` aprobado, pruebas Vitest/Playwright escritas, `config/atajos.json`, documento maestro sección 5 (atajos), 11 (pantallas) y RN-15.
+- Mientras implementás, `qa-pruebas` puede estar escribiendo las pruebas de la tanda siguiente en el mismo árbol: no toques archivos de prueba ajenos a tu tanda y corré solo tus archivos (`pnpm vitest run <archivo>`).
 
 ## Cómo trabajás
 1. Leé `frontend-svelte` y, si la tarea toca teclas o el lector, `teclado-lector`.

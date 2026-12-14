@@ -11,9 +11,13 @@ DEV_DATA := $(CURDIR)/.dev-data
 DEV_CONFIG := $(DEV_DATA)/config
 VERSION  ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
+# Lo que no puede correr dos veces a la vez en la PC aunque haya varios carriles
+# (worktrees): Playwright (puertos 7171+) y make dev (7070 y 5173). El candado vive
+# en el directorio común de git (scripts/agentes/candado.sh).
+CANDADO := bash $(CURDIR)/scripts/agentes/candado.sh
 
 .PHONY: capturas-diseno comparar-capturas
-.PHONY: help dev-config frontend-deps verificar-deps dev dev-backend dev-pin dev-ia-clave test test-e2e lint fmt build build-frontend build-tauri paquete-medicion paquete-release
+.PHONY: help dev-config frontend-deps verificar-deps dev dev-backend dev-pin dev-ia-clave test test-e2e test-e2e-directo lint fmt build build-frontend build-tauri paquete-medicion paquete-release
 
 help: ## Lista los objetivos disponibles
 	@grep -hE '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -35,9 +39,9 @@ dev-config:
 	done
 
 dev: verificar-deps ## Backend (127.0.0.1:7070, datos en ./.dev-data, IA falsa) + Vite; entrar por http://127.0.0.1:5173/
-	@trap 'kill 0' EXIT INT TERM; \
+	@$(CANDADO) dev bash -c "trap 'kill 0' EXIT INT TERM; \
 		$(MAKE) --no-print-directory dev-backend & \
-		cd $(FRONTEND) && pnpm dev
+		cd $(FRONTEND) && pnpm dev"
 
 dev-backend: dev-config ## Solo el backend en modo desarrollo (datos en ./.dev-data, copia de config/, IA, impresora, EAN y Mercado Pago falsos, 127.0.0.1:7070)
 	cd $(BACKEND) && \
@@ -81,7 +85,10 @@ test: verificar-deps ## Pruebas unitarias y de integración (Go + Vitest + medir
 E2E_PARTES ?= $(if $(CI),1,3)
 SPEC ?=
 
-test-e2e: verificar-deps ## Playwright contra el backend con -tags e2e (datos temporales, 127.0.0.1:7171+) + e2e-semilla; E2E_PARTES=N partes en paralelo, SPEC=archivos para correr solo esas specs
+test-e2e: verificar-deps ## Playwright contra el backend con -tags e2e (datos temporales, 127.0.0.1:7171+) + e2e-semilla; E2E_PARTES=N partes en paralelo, SPEC=archivos para correr solo esas specs. Espera si otro carril la está corriendo
+	@$(CANDADO) e2e $(MAKE) --no-print-directory test-e2e-directo
+
+test-e2e-directo: verificar-deps
 	cd $(BACKEND) && go test -tags e2e -run E2ESemilla ./cmd/server
 ifneq ($(strip $(SPEC)),)
 	cd $(FRONTEND) && pnpm exec playwright test $(SPEC)
@@ -92,7 +99,7 @@ else
 endif
 
 capturas-diseno: verificar-deps ## Capturas de todas las pantallas para el rediseño (1366×768 y 1920×1080, datos de ejemplo, adaptadores falsos); CAPTURAS=carpeta (por defecto ../pos-rediseno/capturas)
-	cd $(FRONTEND) && POS_CAPTURAS_DIR=$(if $(CAPTURAS),$(abspath $(CAPTURAS)),$(abspath ../pos-rediseno/capturas)) pnpm exec playwright test --config diseno/playwright.config.ts
+	cd $(FRONTEND) && POS_CAPTURAS_DIR=$(if $(CAPTURAS),$(abspath $(CAPTURAS)),$(abspath ../pos-rediseno/capturas)) $(CANDADO) e2e pnpm exec playwright test --config diseno/playwright.config.ts
 
 comparar-capturas: verificar-deps ## Compara capturas pixel a pixel con máscara de ruido: ANTES1=… ANTES2=… DESPUES=… (exit ≠ 0 si hay diferencias)
 	@test -n "$(ANTES1)" -a -n "$(ANTES2)" -a -n "$(DESPUES)" || { echo "Uso: make comparar-capturas ANTES1=… ANTES2=… DESPUES=…"; exit 2; }
