@@ -8,8 +8,8 @@
 //     (flag + cuenta MP con token que admite transferencia, sin exigir caja): botón
 //     «Esperar transferencia (Enter)» y «Confirmar a mano».
 //   - Espera: data-testid="esperando-transferencia" con transf-monto, transf-cuenta (alias), transf-ventana
-//     (hora de fin «hasta HH:MM», Buenos Aires), transf-mensaje y botones «Cancelar cobro (Esc)»,
-//     «Revisar ahora» y «Pasar a Manual» (siempre).
+//     (hora de fin «hasta HH:MM», Buenos Aires), transf-mensaje y botones «Cancelar», «Ya llegó: cargar a mano»
+//     (siempre) y «Revisar ahora» (T-DIS-05, como el lienzo; transf-monto va en el pie «Esperando $X…»).
 //   - Cada candidata: data-testid="transf-tarjeta" con transf-tarjeta-monto, transf-tarjeta-hora (HH:MM:SS),
 //     transf-tarjeta-coelsa (6 caracteres), transf-tarjeta-operacion y el botón «Confirmar». Nunca
 //     muestra al pagador. Con dos o más, el cajero elige con el mouse (botón) o con ↑/↓ + Enter
@@ -29,7 +29,8 @@ import {
   leerImpresoraFalsa,
   limpiarTicketSiExiste,
   tonosError,
-  esperarConectada, TITULO_COBRO, elegirCuenta,} from './ayudas'
+  esperarConectada, TITULO_COBRO, } from './ayudas'
+import { cuentaElegida, elegirCuenta } from './ayudas-medios'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000 })
@@ -112,7 +113,7 @@ test('transferenciaAutomatica_CP06: una tarjeta a los 10 s y Confirmar cierra si
     await pedirTransferencia(page, id)
     await expect(espera(page).getByTestId('transf-monto')).toHaveText('$13.000')
     await expect(espera(page).getByTestId('transf-ventana')).toContainText(/hasta \d{2}:\d{2}/)
-    await expect(espera(page).getByRole('button', { name: 'Pasar a Manual' })).toBeVisible()
+    await expect(espera(page).getByRole('button', { name: 'Ya llegó: cargar a mano' })).toBeVisible()
     await expect(tarjetas(page)).toHaveCount(0)
 
     // RN-15: el lector se ignora con sonido de error.
@@ -219,7 +220,7 @@ test('transferenciaAutomatica_CP21: Pasar a Manual con candidata avisa en el Man
   try {
     await pedirTransferencia(page, id)
     await expect(tarjetas(page)).toHaveCount(1, { timeout: 30_000 })
-    await espera(page).getByRole('button', { name: 'Pasar a Manual' }).click()
+    await espera(page).getByRole('button', { name: 'Ya llegó: cargar a mano' }).click()
     await expect(espera(page)).toHaveCount(0)
     const panel = dialogo(page).getByTestId('cobro-transferencia')
     await expect(panel.getByTestId('aviso-transferencia-manual')).toBeVisible()
@@ -256,7 +257,7 @@ test('transferenciaAutomatica_RN03: pasada la ventana sigue abierta y Pasar a Ma
   try {
     await pedirTransferencia(page, id)
     await expect(espera(page).getByRole('button', { name: 'Revisar ahora' })).toBeVisible()
-    await expect(espera(page).getByRole('button', { name: 'Cancelar cobro (Esc)' })).toBeVisible()
+    await expect(espera(page).getByRole('button', { name: 'Cancelar', exact: true })).toBeVisible()
     await expect(tarjetas(page)).toHaveCount(0)
 
     await expect(espera(page).getByTestId('transf-mensaje')).toContainText('La ventana de búsqueda terminó', { timeout: 100_000 })
@@ -264,14 +265,14 @@ test('transferenciaAutomatica_RN03: pasada la ventana sigue abierta y Pasar a Ma
     await expect(tarjetas(page)).toHaveCount(0)
     await espera(page).getByRole('button', { name: 'Revisar ahora' }).click()
     await expect(espera(page)).toBeVisible()
-    await expect(espera(page).getByRole('button', { name: 'Cancelar cobro (Esc)' })).toBeVisible()
+    await expect(espera(page).getByRole('button', { name: 'Cancelar', exact: true })).toBeVisible()
 
-    await espera(page).getByRole('button', { name: 'Pasar a Manual' }).click()
+    await espera(page).getByRole('button', { name: 'Ya llegó: cargar a mano' }).click()
     await expect(espera(page)).toHaveCount(0)
     const panel = dialogo(page).getByTestId('cobro-transferencia')
     await expect(panel.getByTestId('aviso-transferencia-manual')).toBeVisible()
     await expect(panel.getByTestId('aviso-transferencia-candidata')).toHaveCount(0) // sin candidatas, sin aviso
-    await expect(panel.getByLabel('Cuenta de cobro')).toHaveValue(String(id))
+    await expect.poll(() => cuentaElegida(panel)).toBe(String(id))
     const resp = page.waitForResponse((x) => new URL(x.url()).pathname === '/api/caja/ticket/cobrar')
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()
     expect((await resp).status()).toBe(200)

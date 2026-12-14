@@ -7,8 +7,8 @@
 //   - Cobro → medio-qr → panel cobro-qr, «Cuenta de cobro». Con cuenta integrada:
 //     «Cobrar con QR (Enter)» y «Confirmar a mano».
 //   - Espera: data-testid="esperando-qr" con qr-monto, qr-cuenta-regresiva (m:ss),
-//     qr-mensaje y botones «Cancelar cobro (Esc)», «Verificar ahora», «Pasar a Manual»,
-//     «Generar otro QR», «Volver (Esc)».
+//     qr-mensaje y botones «Cancelar el QR», «Revisar ahora», «Ya pagó: cargar a mano»,
+//     «Generar otro QR», «Elegir otro medio» (T-DIS-05: vuelve al cobro).
 //   - Tras Manual: panel cobro-qr con aviso-qr-manual y «Confirmar (Enter)».
 //   - Caja: aviso-qr-pagado (D6) y aviso-qr-sin-venta con «Entendido» (D1) y
 //     aviso-qr-no-cobrado. Los avisos suenan y quedan por encima de los modales.
@@ -28,7 +28,8 @@ import {
   limpiarTicketSiExiste,
   tonosError,
   esperarConectada,
-  irAGestion, TITULO_COBRO, elegirCuenta,} from './ayudas'
+  irAGestion, TITULO_COBRO, } from './ayudas'
+import { elegirCuenta } from './ayudas-medios'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 10_000 })
@@ -128,12 +129,12 @@ test('cobroQR_CP05: pide el QR, recargar reabre la espera y confirma solo', asyn
     await pedirQR(page, id)
     await expect(espera(page).getByTestId('qr-monto')).toHaveText('$13.000')
     await expect(espera(page).getByTestId('qr-cuenta-regresiva')).toHaveText(/^(10:00|9:[0-5]\d)$/)
-    await expect(espera(page).getByRole('button', { name: 'Pasar a Manual' })).toHaveCount(0)
+    await expect(espera(page).getByRole('button', { name: 'Ya pagó: cargar a mano' })).toHaveCount(0)
     await expect(espera(page).getByTestId('qr-mensaje')).not.toContainText('pide esperar') // 429: no aplica
 
     await page.reload()
     await expect(espera(page)).toBeVisible()
-    await espera(page).getByRole('button', { name: 'Verificar ahora' }).click()
+    await espera(page).getByRole('button', { name: 'Revisar ahora' }).click()
 
     await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$13.000', { timeout: 20_000 })
     await expect(espera(page)).toHaveCount(0)
@@ -161,7 +162,7 @@ test('cobroQR_cancelar: el lector se ignora y se vuelve al ticket sin cobro', as
     await expect(espera(page)).toBeVisible()
     await expect(page.getByTestId('ticket-total')).toHaveText('$13.000')
 
-    await espera(page).getByRole('button', { name: 'Cancelar cobro (Esc)' }).click()
+    await espera(page).getByRole('button', { name: 'Cancelar el QR' }).click()
     await expect(espera(page)).toHaveCount(0)
     await expect(page.getByTestId('ticket-total')).toHaveText('$13.000')
     await expect(page.getByTestId('aviso-qr-no-cobrado')).toHaveCount(0)
@@ -194,7 +195,7 @@ test('cobroQR_CP36: vencido, otro QR y paga el segundo', async ({ page }) => {
     await expect(espera(page)).toBeVisible()
     const { cobro } = (await (await primero).json()) as { cobro: { numero: number } }
     await expect(espera(page).getByRole('button', { name: 'Generar otro QR' })).toBeVisible({ timeout: 45_000 })
-    await expect(espera(page).getByRole('button', { name: 'Volver (Esc)' })).toBeVisible()
+    await expect(espera(page).getByRole('button', { name: 'Elegir otro medio' })).toBeVisible()
 
     // Mismo usuario de MP: se puede reemplazar el token para que el próximo pague.
     const r = await page.request.post(`/api/cuentas-cobro/${id}/mp`, con({ token: 'TEST-qr-paga-cp36', pin: PIN_E2E }))
@@ -349,7 +350,7 @@ test('cobroQR_noCoincide: muestra el motivo una sola vez', async ({ page }) => {
         },
       }),
     )
-    await espera(page).getByRole('button', { name: 'Verificar ahora' }).click()
+    await espera(page).getByRole('button', { name: 'Revisar ahora' }).click()
     await expect(espera(page).getByTestId('qr-mensaje')).toHaveText(motivo)
     await expect(espera(page).getByText(motivo)).toHaveCount(1)
     await expect(espera(page)).not.toContainText('Mercado Pago no responde')
@@ -394,7 +395,7 @@ test('cobroQR_configuracion: integración y vencimiento', async ({ page }) => {
 // de reloj no entra en una prueba de caja.
 // Contrato de pantalla: dentro de esperando-qr, qr-mensaje (role=status, estilo
 // aviso, nunca role=alert) dice «Mercado Pago pide esperar. Volvemos a consultar
-// en N s.» con N que baja y nunca es negativo; «Pasar a Manual» solo aparece con
+// en N s.» con N que baja y nunca es negativo; «Ya pagó: cargar a mano» solo aparece con
 // sin_conexion; al salir de la espera qr-mensaje queda vacío.
 const TEXTO_ESPERA = /^Mercado Pago pide esperar\. Volvemos a consultar en \d+ s\.$/
 const MENSAJE_60S =
@@ -431,9 +432,9 @@ test('cobroQR_429_aviso: muestra el aviso de espera (no de error) con cuenta reg
     await expect(espera(page).getByRole('alert')).toHaveCount(0)
     await expect(mensaje).not.toContainText('no responde')
     // Esperar un 429 no es un corte: sin Manual, y con los botones de siempre.
-    await expect(espera(page).getByRole('button', { name: 'Pasar a Manual' })).toHaveCount(0)
-    await expect(espera(page).getByRole('button', { name: 'Cancelar cobro (Esc)' })).toBeEnabled()
-    await expect(espera(page).getByRole('button', { name: 'Verificar ahora' })).toBeEnabled()
+    await expect(espera(page).getByRole('button', { name: 'Ya pagó: cargar a mano' })).toHaveCount(0)
+    await expect(espera(page).getByRole('button', { name: 'Cancelar el QR' })).toBeEnabled()
+    await expect(espera(page).getByRole('button', { name: 'Revisar ahora' })).toBeEnabled()
     await expect(espera(page).getByTestId('qr-cuenta-regresiva')).toHaveText(/^(10:00|9:[0-5]\d)$/)
     // Con la espera ya cumplida el número no pasa a negativo.
     await expect.poll(segundos, { timeout: 15_000 }).toBeLessThanOrEqual(1)
@@ -459,7 +460,7 @@ test('cobroQR_429_salida: al salir de la espera vuelve a «Esperando el pago»',
     await expect(espera(page).getByTestId('qr-mensaje')).toHaveText('')
     await expect(espera(page).getByRole('heading', { name: 'Esperando el pago' })).toBeVisible()
     await expect(espera(page).getByText('Que el cliente escanee el QR de la caja.')).toBeVisible()
-    await expect(espera(page).getByRole('button', { name: 'Pasar a Manual' })).toHaveCount(0)
+    await expect(espera(page).getByRole('button', { name: 'Ya pagó: cargar a mano' })).toHaveCount(0)
     // El visor de PC-5 es otro: cobro_visor no mueve nada en la caja.
     enviar!(JSON.stringify({ tipo: 'cobro_visor', datos: { venta_id: cobro.venta_id, monto_centavos: 1_300_000, estado: 'Aprobado', vence_en: cobro.vence_en } }))
     // Marcador: un cobro_qr posterior con mensaje propio. Si ya se mostró, el cobro_visor
@@ -472,7 +473,7 @@ test('cobroQR_429_salida: al salir de la espera vuelve a «Esperando el pago»',
   }
 })
 
-test('cobroQR_429_60s: a los 60 s aparece «Pasar a Manual» como botón, con el mensaje nuevo', async ({ page }) => {
+test('cobroQR_429_60s: a los 60 s aparece «Ya pagó: cargar a mano» como botón, con el mensaje nuevo', async ({ page }) => {
   test.setTimeout(60_000)
   let enviar: ((m: string) => void) | undefined
   await page.routeWebSocket(/\/ws$/, (ws) => {
@@ -482,10 +483,10 @@ test('cobroQR_429_60s: a los 60 s aparece «Pasar a Manual» como botón, con el
   const id = await preparar(page, 'TEST-qr-limite5-60s')
   try {
     await pedirQR(page, id)
-    await expect(espera(page).getByRole('button', { name: 'Pasar a Manual' })).toHaveCount(0)
+    await expect(espera(page).getByRole('button', { name: 'Ya pagó: cargar a mano' })).toHaveCount(0)
     const cobro = await cobroActual(page)
     enviar!(JSON.stringify({ tipo: 'cobro_qr', datos: { ...cobro, limitado: true, sin_conexion: true, mensaje: MENSAJE_60S } }))
-    const manual = espera(page).getByRole('button', { name: 'Pasar a Manual' })
+    const manual = espera(page).getByRole('button', { name: 'Ya pagó: cargar a mano' })
     await expect(manual).toBeVisible()
     await expect(manual).toBeEnabled()
     await expect(espera(page).getByTestId('qr-mensaje')).toHaveText(MENSAJE_60S)
@@ -498,13 +499,13 @@ test('cobroQR_429_60s: a los 60 s aparece «Pasar a Manual» como botón, con el
   }
 })
 
-// RF-77: Mercado Pago no responde → Pasar a Manual y cobrar a mano.
+// RF-77: Mercado Pago no responde → «Ya pagó: cargar a mano» y cobrar a mano.
 test('cobroQR_manual: sin conexión se cobra a mano con el aviso', async ({ page }) => {
   test.setTimeout(60_000)
   const id = await preparar(page, 'TEST-qr-caido-1')
   try {
     await pedirQR(page, id)
-    await espera(page).getByRole('button', { name: 'Pasar a Manual' }).click({ timeout: 30_000 })
+    await espera(page).getByRole('button', { name: 'Ya pagó: cargar a mano' }).click({ timeout: 30_000 })
     await expect(espera(page)).toHaveCount(0)
     await expect(dialogo(page).getByTestId('aviso-qr-manual')).toContainText('Mercado Pago no responde.')
     const resp = page.waitForResponse((x) => new URL(x.url()).pathname === '/api/caja/ticket/cobrar')

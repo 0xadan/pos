@@ -1117,18 +1117,29 @@
     error={cobro.errorQR}
     onAccion={(b) => void cobro.accionQR(b)}
     onConfirmar={(id) => void cobro.confirmarTransferencia(id)}
+    onOtroMedio={() => void cobro.abrirModalCobro()}
   />
 {:else if esperaQR && esperaQR.medio === 'POINT' && botonesDe(esperaQR).length > 0}
   <EsperaPoint
     cobro={esperaQR}
     restoCentavos={cobro.restoTrasTramo(esperaQR)}
     cuenta={cobro.cuentas.find((c) => c.id === esperaQR.cuentaCobroId) ?? null}
+    cuentas={cobro.cuentas}
     enviando={cobro.operandoQR}
     error={cobro.errorQR}
     onAccion={(b) => void cobro.accionQR(b)}
+    onOtroMedio={() => void cobro.abrirModalCobro()}
   />
 {:else if esperaQR && botonesDe(esperaQR).length > 0}
-  <EsperaQR cobro={esperaQR} restoCentavos={cobro.restoTrasTramo(esperaQR)} enviando={cobro.operandoQR} error={cobro.errorQR} onAccion={(b) => void cobro.accionQR(b)} />
+  <EsperaQR
+    cobro={esperaQR}
+    restoCentavos={cobro.restoTrasTramo(esperaQR)}
+    cuentas={cobro.cuentas}
+    enviando={cobro.operandoQR}
+    error={cobro.errorQR}
+    onAccion={(b) => void cobro.accionQR(b)}
+    onOtroMedio={() => void cobro.abrirModalCobro()}
+  />
 {/if}
 
 {#if modales.cancelarAbierto}

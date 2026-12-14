@@ -12,9 +12,9 @@
 //   - ModalCobro (Espacio -> 4): panel cobro-tarjeta con título «Tarjeta con Mercado Pago Point»,
 //     «Cuenta de cobro», «Cuotas», «Recargo (%)», botones «Cobrar con Point (Enter)» (o
 //     «Cobrar con Point e imprimir (Enter)») y «Confirmar a mano».
-//   - Espera: data-testid="esperando-point" con point-monto, point-mensaje y botones
-//     «Cancelar cobro (Esc)», «Verificar ahora», «Pasar a Manual» (cuando sinConexion o
-//     requiereAccion), «Reintentar en terminal» / «Volver (Esc)».
+//   - Espera (T-DIS-05, como el lienzo): data-testid="esperando-point" con point-monto (en el pie), point-mensaje
+//     y botones «Cancelar en el Point», «Revisar ahora» («Reintentar» sin conexión), «Cargar a mano» (cuando
+//     sinConexion o requiereAccion), «Probar otra tarjeta» / «Reintentar en el Point» / «Elegir otro medio».
 //   - Tras Pasar a Manual: panel cobro-tarjeta en modo Manual con aviso-point-manual,
 //     monto completo sin recargo Point, campos Marca/Lote/Cupón y «Confirmar (Enter)».
 import { expect, test, type Page } from '@playwright/test'
@@ -30,7 +30,8 @@ import {
   leerImpresoraFalsa,
   limpiarTicketSiExiste,
   tonosError,
-  esperarConectada, TITULO_COBRO, elegirCuenta, elegirMedio,} from './ayudas'
+  esperarConectada, TITULO_COBRO, elegirMedio,} from './ayudas'
+import { elegirCuenta } from './ayudas-medios'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000 })
@@ -152,7 +153,7 @@ test('cobroPoint_flujoNormal: Espacio -> 4 con cuotas y recargo confirma PAGO TA
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()
     await expect(espera(page)).toBeVisible()
     await expect(espera(page).getByTestId('point-monto')).toHaveText('$11.500')
-    await expect(espera(page).getByRole('button', { name: 'Pasar a Manual' })).toHaveCount(0)
+    await expect(espera(page).getByRole('button', { name: 'Cargar a mano' })).toHaveCount(0)
 
     await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$11.500', { timeout: 25_000 })
     await expect(espera(page)).toHaveCount(0)
@@ -181,7 +182,7 @@ test('cobroPoint_CP22: timeout recuperado por Consultar sin segundo cobro', asyn
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()
     await expect(espera(page)).toBeVisible()
     await expect(espera(page).getByTestId('point-monto')).toHaveText('$10.000')
-    await espera(page).getByRole('button', { name: 'Verificar ahora' }).click()
+    await espera(page).getByRole('button', { name: /^(Revisar ahora|Reintentar)$/ }).click()
 
     await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$10.000', { timeout: 25_000 })
     await expect(espera(page)).toHaveCount(0)
@@ -208,7 +209,7 @@ test('cobroPoint_RN14_caido: Pasar a Manual cobra tarjeta manual por el monto co
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()
 
     await expect(espera(page)).toBeVisible()
-    await espera(page).getByRole('button', { name: 'Pasar a Manual' }).click({ timeout: 20_000 })
+    await espera(page).getByRole('button', { name: 'Cargar a mano' }).click({ timeout: 20_000 })
     await expect(espera(page)).toHaveCount(0)
 
     await expect(dialogo(page)).toBeVisible()
@@ -240,8 +241,8 @@ test('cobroPoint_RN14_actionRequired: habilita Pasar a Manual y muestra el aviso
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()
     await expect(espera(page)).toBeVisible()
     await expect(espera(page).getByTestId('point-mensaje')).toContainText('La terminal espera una acción')
-    await expect(espera(page).getByRole('button', { name: 'Pasar a Manual' })).toBeEnabled()
-    await espera(page).getByRole('button', { name: 'Pasar a Manual' }).click()
+    await expect(espera(page).getByRole('button', { name: 'Cargar a mano' })).toBeEnabled()
+    await espera(page).getByRole('button', { name: 'Cargar a mano' }).click()
     await expect(dialogo(page).getByTestId('aviso-point-manual')).toBeVisible()
     // Como en la vida real, el cajero termina la venta con la tarjeta a mano: un Timeout pasado a mano
     // deja el ticket abierto y bloquearía a los casos siguientes («tiene un cobro pasado a mano…»).
@@ -272,7 +273,7 @@ test('cobroPoint_CP37: el lector se ignora durante la espera Point sin modificar
     await expect(page.getByTestId('aviso-lector')).toHaveText('Terminá el cobro antes de escanear')
     await expect(espera(page)).toBeVisible()
 
-    await espera(page).getByRole('button', { name: 'Cancelar cobro (Esc)' }).click()
+    await espera(page).getByRole('button', { name: 'Cancelar en el Point' }).click()
     await expect(espera(page)).toHaveCount(0)
     await expect(page.getByTestId('ticket-total')).toHaveText('$10.000')
     const tRes = await page.request.get('/api/caja/ticket')

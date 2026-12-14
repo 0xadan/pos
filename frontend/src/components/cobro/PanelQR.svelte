@@ -1,9 +1,11 @@
 <script lang="ts">
-  // Detalle del cobro con QR (T-DIS-03, tanda 3). Solo presentación: los handlers llegan de ModalCobro.
+  // Detalle del cobro con QR (T-DIS-03, tanda 3; T-DIS-05, tanda 5: cuenta en chips y recuadro del lienzo).
+  // Solo presentación: los handlers llegan de ModalCobro.
   import type { CuentaCobro } from '../../lib/cobro'
   import CabeceraMedio from './CabeceraMedio.svelte'
   import CampoCuentaCobro from './CampoCuentaCobro.svelte'
   import CampoMontoMedio from './CampoMontoMedio.svelte'
+  import ResumenMedio from './ResumenMedio.svelte'
 
   interface Props {
     tramoId: number | string
@@ -23,12 +25,20 @@
 </script>
 
 <div class="flex flex-col gap-[0.875em]" data-testid="cobro-qr">
-  <CabeceraMedio titulo={integrada ? 'QR de Mercado Pago' : 'QR (Manual)'} {enMixto} {enviando} {onQuitar} />
+  {#if enMixto}
+    <CabeceraMedio titulo={integrada ? 'QR de Mercado Pago' : 'QR (Manual)'} {enMixto} {enviando} {onQuitar} />
+  {/if}
   {#if manual}
     <p class="rounded-[0.625em] bg-aviso-fondo px-[1em] py-[0.75em] font-medium text-aviso-texto" data-testid="aviso-qr-manual">{manual.aviso}</p>
   {/if}
   {#if enMixto}
     <CampoMontoMedio id="cobro-monto-qr-{tramoId}" etiqueta="Monto QR" valor={monto} onInput={onMontoInput} />
   {/if}
-  <CampoCuentaCobro id="cobro-cuenta-qr-{tramoId}" {cuentas} {cuentaId} elegida={cuentaElegida} {enviando} onElegir={onElegirCuenta} />
+  <CampoCuentaCobro id="cobro-cuenta-qr-{tramoId}" titulo="Cuenta que cobra" {cuentas} {cuentaId} elegida={cuentaElegida} sinDetalle {enviando} onElegir={onElegirCuenta} />
+  {#if !enMixto}
+    <ResumenMedio
+      titulo={integrada ? 'QR de Mercado Pago' : 'QR (Manual)'}
+      texto={integrada ? 'Al cobrar, que escanee el QR de la caja' : 'Confirmá cuando veas el pago en Mercado Pago'}
+    />
+  {/if}
 </div>

@@ -1,11 +1,13 @@
 <script lang="ts">
-  // Detalle del cobro con tarjeta: Point integrado o Manual (T-DIS-03, tanda 3). Solo presentación: los handlers
+  // Detalle del cobro con tarjeta: Point integrado o Manual (T-DIS-03, tanda 3; T-DIS-05, tanda 5: terminal en
+  // chips y recuadro del lienzo con cuotas y recargo, RF-53, o los datos del cupón, RF-77). Solo presentación: los handlers
   // y los importes (recargo y total, ya calculados con aritmética entera) llegan de ModalCobro.
   import type { CuentaCobro } from '../../lib/cobro'
   import type { CampoTramo } from '../../lib/tramosCobro'
   import CabeceraMedio from './CabeceraMedio.svelte'
   import CampoCuentaCobro from './CampoCuentaCobro.svelte'
   import CampoMontoMedio from './CampoMontoMedio.svelte'
+  import ResumenMedio from './ResumenMedio.svelte'
 
   interface Props {
     tramoId: number | string
@@ -30,19 +32,26 @@
 
   const MARCAS_SUGERIDAS = ['Visa', 'Mastercard', 'Naranja', 'Cabal', 'Amex', 'Prex', 'Visa Débito', 'Mastercard Débito']
   const etiqueta = 'block text-[0.8125em] font-bold uppercase tracking-[0.05em] text-tinta-2'
-  const campo = 'mt-[0.375em] h-[3em] w-full rounded-[0.625em] border border-borde-fuerte bg-white px-[0.875em] text-[1.0625em] text-tinta'
+  const campo = 'mt-[0.375em] h-[3em] w-full rounded-[0.625em] border border-borde bg-white px-[0.875em] text-[1.0625em] text-tinta'
 </script>
 
 <div class="flex flex-col gap-[0.875em]" data-testid="cobro-tarjeta">
-  <CabeceraMedio titulo={integrada ? 'Tarjeta con Mercado Pago Point' : 'Tarjeta (Manual)'} {enMixto} {enviando} {onQuitar} />
+  {#if enMixto}
+    <CabeceraMedio titulo={integrada ? 'Tarjeta con Mercado Pago Point' : 'Tarjeta (Manual)'} {enMixto} {enviando} {onQuitar} />
+  {/if}
   {#if manual}
     <p class="rounded-[0.625em] bg-aviso-fondo px-[1em] py-[0.75em] font-medium text-aviso-texto" data-testid="aviso-point-manual">{manual.aviso}</p>
   {/if}
   {#if enMixto}
     <CampoMontoMedio id="cobro-monto-tarjeta-{tramoId}" etiqueta="Monto tarjeta" valor={monto} onInput={onMontoInput} />
   {/if}
-  <CampoCuentaCobro id="cobro-cuenta-tarjeta-{tramoId}" {cuentas} {cuentaId} elegida={integrada ? cuentaElegida : null} conTerminal {enviando} onElegir={onElegirCuenta} />
+  <CampoCuentaCobro id="cobro-cuenta-tarjeta-{tramoId}" titulo="Terminal" {cuentas} {cuentaId} elegida={integrada ? cuentaElegida : null} conTerminal sinDetalle={!enMixto} {enviando} onElegir={onElegirCuenta} />
 
+  <ResumenMedio
+    titulo={enMixto ? '' : integrada ? 'Tarjeta con Mercado Pago Point' : 'Tarjeta (Manual)'}
+    texto={!enMixto && integrada && cuentaElegida?.terminalId ? `Terminal ${cuentaElegida.terminalId}` : ''}
+    centrado={false}
+  >
   <div class="grid grid-cols-1 gap-[0.75em] {integrada ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}">
     {#if !integrada}
       <div>
@@ -123,7 +132,7 @@
     </div>
   {/if}
 
-  <div class="grid grid-cols-2 gap-[0.75em] rounded-[0.75em] bg-fondo px-[1.25em] py-[0.75em]">
+  <div class="grid grid-cols-2 gap-[0.75em] rounded-[0.75em] bg-white px-[1.25em] py-[0.75em]">
     <div>
       <span class="block text-[0.875em] text-tinta-2">Recargo cuotas</span>
       <span class="text-[1.25em] font-bold text-info-texto" data-testid="cobro-tarjeta-recargo">{recargoTexto}</span>
@@ -133,4 +142,5 @@
       <span class="text-[1.625em] font-extrabold text-tinta" data-testid="cobro-tarjeta-total">{totalTexto}</span>
     </div>
   </div>
+  </ResumenMedio>
 </div>
