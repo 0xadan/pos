@@ -15,12 +15,12 @@
 //           menú «Más» (abrirMas): Seña
 //           menú «Más»: Envase
 //           menú «Más»: Devolver seña/envase
-//   - ModalAjuste.svelte (E / D):
-//       - role="dialog" con nombre "Aplicar recargo" (E) o "Aplicar descuento" (D).
-//       - Campos: getByLabel('Alcance') ('TOTAL' | 'ITEM'), getByLabel('Modo') ('IMPORTE' | 'PORCENTAJE'),
-//         getByLabel('Valor'), getByLabel('Descripción').
-//       - Solo en D: getByLabel('PIN del Dueño') (type="password"). En E no existe.
-//       - Errores en role="alert" dentro del modal. Enter confirma; Esc/Alt+V cierran.
+//   - ModalAjuste.svelte (E / D; T-DIS-04 carril B, como el lienzo):
+//       - role="dialog" «Ajuste del ticket» con pestañas (tab) Recargo / Descuento; E y D eligen la inicial.
+//       - Píldoras (radio) «Todo el ticket» / «Solo la línea elegida» (solo con una línea elegida) y
+//         «Porcentaje» / «Importe»; campo getByLabel('Cuánto') con la unidad adentro.
+//       - Descuento: el PIN va en la ventanita «PIN del Dueño» al apretar «Aplicar descuento»; recargo sin PIN.
+//       - Errores en role="alert". Enter confirma; Esc/Alt+V cierran.
 //   - ModalAbrirCajon.svelte (G):
 //       - role="dialog" con nombre "PIN del Dueño" (ventanita del PIN, T-DIS-04 tanda 0).
 //       - getByLabel('PIN del Dueño') (type="password", foco al abrir).
@@ -37,12 +37,10 @@
 //       - En devoluciones de ventas con medios manuales (TRANSFERENCIA, QR, TARJETA; T-PC1-23):
 //         Reparto por medio muestra inputs `#tramo-QR` / `#tramo-TRANSFERENCIA` / `#tramo-TARJETA`
 //         con etiqueta `QR` / `Transferencia` / `Tarjeta` (y muestra dichos rótulos en detalle).
-//   - ModalSenaEnvase.svelte:
-//       - Agregar (+ Seña / + Envase): role="dialog" "Agregar seña" / "Agregar envase",
-//         getByLabel('Monto') (foco al abrir), getByLabel('Cantidad'), getByLabel('Descripción').
-//       - Devolver sin ticket (Devolver seña/envase): role="dialog" "Devolver seña o envase",
-//         getByLabel('Tipo') ('SENA' | 'ENVASE'), getByLabel('Monto'),
-//         getByLabel('Motivo'), getByLabel('PIN del Dueño').
+//   - ModalSenaEnvase.svelte (T-DIS-04 carril B): role="dialog" «Seña o envase», pestañas Agregar / Devolver
+//       (la inicial según el botón), píldoras Seña / Envase, getByLabel('Importe') (foco al abrir).
+//       - Agregar: getByLabel('Cantidad') con «Uno menos» / «Uno más», getByLabel('Descripción (opcional)').
+//       - Devolver: getByLabel('Motivo'); el PIN va en la ventanita «PIN del Dueño» («Para devolver el envase»).
 //   - Lector (RN-15): los 4 modales nuevos usan TipoModal = 'ignorar' (indicador-modo = "MODAL");
 //     escanear con lector suena error y muestra [data-testid="aviso-lector"] = "Cerrá esta ventana antes de escanear.".
 import { expect, test, type Page } from '@playwright/test'
@@ -65,6 +63,17 @@ import {
   ingresarPin,
   LABEL_PIN,
   PIN_PARA_CAJON,
+  PIN_PARA_DESCUENTO,
+  PIN_PARA_ENVASE,
+  BOTON_APLICAR_DESCUENTO,
+  BOTON_APLICAR_RECARGO,
+  LABEL_CUANTO,
+  LABEL_IMPORTE,
+  LABEL_DESCRIPCION_OPCIONAL,
+  NOMBRE_AGREGAR_SENA_ENVASE,
+  NOMBRE_DEVOLVER_CON_PIN,
+  TITULO_AJUSTE,
+  TITULO_SENA_ENVASE,
   TITULO_VENTANA_PIN,
   ventanaPin,
   tonosError,
@@ -190,14 +199,20 @@ test('ajustes: E sin PIN, D con PIN y Supr anula los ajustes vinculados del íte
   // 1) Recargo con E sobre el ítem seleccionado (Galletitas $2.000 + $500 = $2.500; sin PIN).
   await pausaHumana(page)
   await page.keyboard.press('e')
-  const modalRecargo = page.getByRole('dialog', { name: 'Aplicar recargo' })
+  const modalRecargo = page.getByRole('dialog', { name: TITULO_AJUSTE })
   await expect(modalRecargo).toBeVisible()
+  await expect(modalRecargo.getByRole('tab', { name: 'Recargo' })).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
   await expect(modalRecargo.getByLabel('PIN del Dueño')).toHaveCount(0)
-  await modalRecargo.getByLabel('Alcance').selectOption('ITEM')
-  await modalRecargo.getByLabel('Modo').selectOption('IMPORTE')
-  await modalRecargo.getByLabel('Valor').fill('500')
-  await modalRecargo.getByRole('button', { name: /Aplicar/ }).click()
+  await modalRecargo.getByRole('radio', { name: 'Solo la línea', exact: true }).click()
+  await modalRecargo.getByRole('radio', { name: 'Importe' }).click()
+  await modalRecargo.getByLabel(LABEL_CUANTO).fill('500')
+  await expect(modalRecargo.getByLabel(LABEL_CUANTO)).toHaveValue('$500')
+  // «Nuevo total» del backend (POST /ajustes/previa): $5.000 + $500.
+  await expect(modalRecargo.getByTestId('ajuste-previa-cuenta')).toHaveText('$5.000 + $500')
+  await expect(modalRecargo.getByTestId('ajuste-nuevo-total')).toHaveText('Nuevo total $5.500')
+  await modalRecargo.getByRole('button', { name: BOTON_APLICAR_RECARGO, exact: true }).click()
+  await expect(ventanaPin(page)).toHaveCount(0)
 
   await expect(modalRecargo).toHaveCount(0)
   await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
@@ -208,17 +223,25 @@ test('ajustes: E sin PIN, D con PIN y Supr anula los ajustes vinculados del íte
   await page.locator('[data-testid="ticket-item"][data-tipo="PRODUCTO"]', { hasText: 'Galletitas T19 B' }).click()
   await pausaHumana(page)
   await page.keyboard.press('d')
-  const modalDesc = page.getByRole('dialog', { name: 'Aplicar descuento' })
+  const modalDesc = page.getByRole('dialog', { name: TITULO_AJUSTE })
   await expect(modalDesc).toBeVisible()
-  await modalDesc.getByLabel('Alcance').selectOption('ITEM')
-  await modalDesc.getByLabel('Modo').selectOption('PORCENTAJE')
-  await modalDesc.getByLabel('Valor').fill('10')
-  await modalDesc.getByLabel('PIN del Dueño').fill('0000')
-  await modalDesc.getByRole('button', { name: /Aplicar/ }).click()
-  await expect(modalDesc.getByRole('alert')).toBeVisible()
+  await expect(modalDesc.getByRole('tab', { name: 'Descuento' })).toHaveAttribute('aria-selected', 'true')
+  await expect(modalDesc.getByText('El descuento pide el PIN del Dueño.')).toBeVisible()
+  await modalDesc.getByRole('radio', { name: 'Solo la línea', exact: true }).click()
+  await modalDesc.getByRole('radio', { name: 'Porcentaje' }).click()
+  await modalDesc.getByLabel(LABEL_CUANTO).fill('10')
+  await expect(modalDesc.getByLabel(LABEL_CUANTO)).toHaveValue('10 %')
+  await expect(modalDesc.getByTestId('ajuste-nuevo-total')).toHaveText('Nuevo total $5.250')
+  await modalDesc.getByRole('button', { name: BOTON_APLICAR_DESCUENTO, exact: true }).click()
+  const v = ventanaPin(page)
+  await expect(v.getByTestId('ventana-pin-que')).toHaveText(PIN_PARA_DESCUENTO.que)
+  await ingresarPin(page, '0000')
+  await expect(v.getByRole('alert')).toBeVisible()
+  await expect(v.getByLabel(LABEL_PIN)).toHaveValue('')
+  await expect(page.locator('[data-testid="ticket-item"][data-tipo="AJUSTE"]')).toHaveCount(1)
 
-  await modalDesc.getByLabel('PIN del Dueño').fill(PIN_E2E)
-  await modalDesc.getByRole('button', { name: /Aplicar/ }).click()
+  await ingresarPin(page, PIN_E2E, 'pantalla')
+  await expect(v).toHaveCount(0)
   await expect(modalDesc).toHaveCount(0)
   await expect(page.locator('[data-testid="ticket-item"][data-tipo="AJUSTE"]')).toHaveCount(2)
   await expect(page.getByTestId('ticket-total')).toHaveText('$5.250')
@@ -401,23 +424,28 @@ test('señas y envases: agregar al ticket, cobrar y devolver sin ticket con PIN'
   await prepararCaja(page)
   const esperadoInicial = await efectivoEsperadoAPI(page)
 
-  // + Seña $1.500
+  // + Seña $1.500 (abre en Agregar · Seña).
   await abrirMas(page, 'sena')
-  const modalSena = page.getByRole('dialog', { name: 'Agregar seña' })
+  const modalSena = page.getByRole('dialog', { name: TITULO_SENA_ENVASE })
   await expect(modalSena).toBeVisible()
-  await expect(modalSena.getByLabel('Monto')).toBeFocused()
-  await modalSena.getByLabel('Monto').fill('1500')
-  await modalSena.getByLabel('Descripción').fill('Seña cajón')
+  await expect(modalSena.getByRole('tab', { name: 'Agregar' })).toHaveAttribute('aria-selected', 'true')
+  await expect(modalSena.getByRole('radio', { name: 'Seña' })).toHaveAttribute('aria-checked', 'true')
+  await expect(modalSena.getByLabel(LABEL_IMPORTE)).toBeFocused()
+  await modalSena.getByLabel(LABEL_IMPORTE).fill('1500')
+  await modalSena.getByLabel(LABEL_DESCRIPCION_OPCIONAL).fill('Seña cajón')
+  await expect(modalSena.getByRole('button', { name: NOMBRE_AGREGAR_SENA_ENVASE })).toHaveText('Agregar seña de $1.500')
   await page.keyboard.press('Enter')
   await expect(modalSena).toHaveCount(0)
   await expect(page.locator('[data-testid="ticket-item"][data-tipo="SENA"]')).toHaveCount(1)
 
-  // + Envase x2 a $500 = $1.000
+  // + Envase x2 a $500 = $1.000 (la cantidad con el «+»).
   await abrirMas(page, 'envase')
-  const modalEnvase = page.getByRole('dialog', { name: 'Agregar envase' })
+  const modalEnvase = page.getByRole('dialog', { name: TITULO_SENA_ENVASE })
   await expect(modalEnvase).toBeVisible()
-  await modalEnvase.getByLabel('Monto').fill('500')
-  await modalEnvase.getByLabel('Cantidad').fill('2')
+  await expect(modalEnvase.getByRole('radio', { name: 'Envase' })).toHaveAttribute('aria-checked', 'true')
+  await modalEnvase.getByLabel(LABEL_IMPORTE).fill('500')
+  await modalEnvase.getByRole('button', { name: 'Uno más' }).click()
+  await expect(modalEnvase.getByLabel('Cantidad')).toHaveValue('2')
   await page.keyboard.press('Enter')
   await expect(modalEnvase).toHaveCount(0)
   await expect(page.locator('[data-testid="ticket-item"][data-tipo="ENVASE"]')).toHaveCount(1)
@@ -440,13 +468,22 @@ test('señas y envases: agregar al ticket, cobrar y devolver sin ticket con PIN'
   // Devolver envase sin ticket ($1.000) con motivo y PIN → baja efectivo esperado $1.000 y pulsa cajón.
   const impresoraDesde = leerImpresoraFalsa().length
   await abrirMas(page, 'devolver-sena-envase')
-  const modalDevSena = page.getByRole('dialog', { name: 'Devolver seña o envase' })
+  const modalDevSena = page.getByRole('dialog', { name: TITULO_SENA_ENVASE })
   await expect(modalDevSena).toBeVisible()
-  await modalDevSena.getByLabel('Tipo').selectOption('ENVASE')
-  await modalDevSena.getByLabel('Monto').fill('1000')
+  await expect(modalDevSena.getByRole('tab', { name: 'Devolver' })).toHaveAttribute('aria-selected', 'true')
+  await modalDevSena.getByRole('radio', { name: 'Envase' }).click()
+  await modalDevSena.getByLabel(LABEL_IMPORTE).fill('1000')
   await modalDevSena.getByLabel('Motivo').fill('Devolvió envases')
-  await modalDevSena.getByLabel('PIN del Dueño').fill(PIN_E2E)
+  await expect(modalDevSena.getByRole('button', { name: NOMBRE_DEVOLVER_CON_PIN })).toHaveText('Devolver $1.000 · PIN')
   await page.keyboard.press('Enter')
+  const vPin = ventanaPin(page)
+  await expect(vPin.getByTestId('ventana-pin-que')).toHaveText(PIN_PARA_ENVASE.que)
+  // PIN incorrecto: queda en la ventanita; no se devuelve nada.
+  await ingresarPin(page, '0000')
+  await expect(vPin.getByRole('alert')).toBeVisible()
+  expect(await efectivoEsperadoAPI(page)).toBe(esperadoInicial + 250_000)
+  await ingresarPin(page, PIN_E2E)
+  await expect(vPin).toHaveCount(0)
   await expect(modalDevSena).toHaveCount(0)
 
   await expect(page.getByTestId('aviso-caja')).toBeVisible()
@@ -469,10 +506,10 @@ test('lector RN-15 y RNF-03: los 4 modales nuevos ignoran lecturas con sonido de
   await expect(page.getByTestId('ticket-total')).toHaveText('$3.000')
 
   const aperturas: Array<{ nombre: string; abrir: () => Promise<void> }> = [
-    { nombre: 'Aplicar recargo', abrir: async () => page.keyboard.press('e') },
+    { nombre: TITULO_AJUSTE, abrir: async () => page.keyboard.press('e') },
     { nombre: TITULO_VENTANA_PIN, abrir: async () => page.keyboard.press('g') },
     { nombre: 'Consultar ventas', abrir: async () => page.keyboard.press('Alt+t') },
-    { nombre: 'Agregar seña', abrir: async () => abrirMas(page, 'sena') },
+    { nombre: TITULO_SENA_ENVASE, abrir: async () => abrirMas(page, 'sena') },
   ]
 
   for (const m of aperturas) {

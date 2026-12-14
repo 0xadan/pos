@@ -16,13 +16,15 @@
 //   - Título (heading) "Caja" (ayudas.tituloCaja).
 //   - Sin turno: texto "Sin turno abierto" y botón "Abrir turno (F)"; nada de
 //     data-testid="resumen-turno".
-//   - Modal: role="dialog" con nombre "Abrir turno"; campo con etiqueta
-//     "Fondo fijo" (vacío y con foco al abrir); vista previa del importe en
-//     data-testid="vista-previa-fondo" (formatearPantalla); botón
-//     "Confirmar (Enter)" (deshabilitado mientras espera); "Cancelar (Esc)"
-//     deshabilitado mientras espera (Esc y Alt+V tampoco cierran); texto
-//     ilegible → "Ingresá un importe válido" sin pedir nada al backend; tocar
-//     fuera del campo no le saca el foco (PC táctil, F4 ronda 1).
+//   - Modal (T-DIS-04 carril B, lienzo FondoFijo): role="dialog" «Abrí el turno
+//     para vender»; campo «¿Con cuánto efectivo arranca el cajón?» (vacío y con
+//     foco al abrir) con el importe formateado adentro («$20.000»: los puntos
+//     son miles, como en el cobro); atajos $10.000 / $20.000 / $30.000 y
+//     teclado en pantalla; botón «Abrir turno con $20.000» (deshabilitado
+//     mientras espera) y ✕ «Volver a la caja» (deshabilitada mientras espera;
+//     Esc y Alt+V tampoco cierran); campo vacío → «Ingresá un importe válido»
+//     sin pedir nada al backend; tocar fuera del campo no le saca el foco (PC
+//     táctil, F4 ronda 1).
 //   - Si no se pudo leer el turno: "No se pudo saber si la caja está
 //     abierta."; Enter, F o el botón "Reintentar (Enter)" vuelven a leer.
 //   - Con turno: data-testid="resumen-turno" con el fondo ("$20.000"), el
@@ -34,7 +36,16 @@
 // (120 ms entre teclas): 4 o más caracteres de un tirón + Enter serían una
 // lectura del lector y el modal la ignoraría. Las aserciones no cambian.
 import { expect, test, type Page, type Request } from '@playwright/test'
-import { abrirEmparejada, teclearHumano, tituloCaja, esperarConectada } from './ayudas'
+import {
+  abrirEmparejada,
+  teclearHumano,
+  tituloCaja,
+  esperarConectada,
+  ATAJOS_FONDO,
+  LABEL_FONDO_FIJO,
+  NOMBRE_CERRAR_MODAL,
+  TITULO_ABRIR_TURNO,
+} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -44,19 +55,21 @@ const TXT_YA_ABIERTA = 'La caja ya está abierta.'
 const TXT_ERROR_LECTURA = 'No se pudo saber si la caja está abierta.'
 const TXT_GENERICO = 'Algo falló. Probá de nuevo.'
 const RUTA_APERTURA = '/api/caja/turno/apertura'
-const BTN_CONFIRMAR = 'Confirmar (Enter)'
-const BTN_CANCELAR = 'Cancelar (Esc)'
-
 function modal(page: Page) {
-  return page.getByRole('dialog', { name: 'Abrir turno' })
+  return page.getByRole('dialog', { name: TITULO_ABRIR_TURNO })
 }
 
 function campoFondo(page: Page) {
-  return modal(page).getByLabel('Fondo fijo')
+  return modal(page).getByLabel(LABEL_FONDO_FIJO)
 }
 
-function botonModal(page: Page, nombre: string) {
-  return modal(page).getByRole('button', { name: nombre, exact: true })
+/** «Abrir turno con $20.000» (o «Abrir turno» sin importe). */
+function botonConfirmar(page: Page) {
+  return modal(page).getByTestId('fondo-confirmar')
+}
+
+function botonCerrar(page: Page) {
+  return modal(page).getByRole('button', { name: NOMBRE_CERRAR_MODAL })
 }
 
 function resumen(page: Page) {
@@ -141,20 +154,26 @@ test('caja: Esc cancela', async ({ page }) => {
   await expect(modal(page)).toHaveCount(0)
 })
 
-// RF-20 RNF-12, riesgo de miles: «20.000» no se entiende (no abre con $20)
-// y no sale ningún pedido.
+// RF-20 RNF-12, riesgo de miles: el campo muestra el importe con formato y
+// los puntos son siempre miles («20.000» = $20.000, como en el cobro). Vacío
+// no se entiende y no sale ningún pedido; las letras no entran (RN-15, modo
+// Modal: tampoco son comandos).
 test('caja: importe ilegible', async ({ page }) => {
   await abrirEmparejada(page)
   const aperturas = contarAperturas(page)
   await page.keyboard.press('f')
   await expect(modal(page)).toBeVisible()
   await campoFondo(page).fill('20.000')
+  await expect(campoFondo(page)).toHaveValue('$20.000')
+  await expect(botonConfirmar(page)).toHaveText('Abrir turno con $20.000')
+  await campoFondo(page).fill('')
+  await expect(botonConfirmar(page)).toHaveText('Abrir turno')
   await page.keyboard.press('Enter')
   await expect(modal(page).getByText(TXT_ILEGIBLE)).toBeVisible()
   await expect(modal(page)).toBeVisible()
-  // Letras en el modal van al campo, no son comandos (RN-15, modo Modal).
-  await campoFondo(page).fill('')
   await campoFondo(page).pressSequentially('abc')
+  await expect(campoFondo(page)).toHaveValue('')
+  await expect(modal(page)).toBeVisible()
   await page.keyboard.press('Enter')
   await expect(modal(page).getByText(TXT_ILEGIBLE)).toBeVisible()
   expect(aperturas.n).toBe(0)
@@ -163,9 +182,9 @@ test('caja: importe ilegible', async ({ page }) => {
   expect((await turnoDelBackend(page)).turno).toBeNull()
 })
 
-// F4 ronda 1 (PC táctil): tocar «Confirmar (Enter)» con un importe ilegible
-// muestra el error y el campo sigue con el foco: lo tecleado entra. Tocar el
-// título o el fondo tampoco le saca el foco.
+// F4 ronda 1 (PC táctil): tocar el botón de abrir con el campo vacío muestra
+// el error y el campo sigue con el foco: lo tecleado entra. Tocar el título,
+// el fondo, un atajo o el teclado en pantalla tampoco le saca el foco.
 test.describe('caja: táctil', () => {
   test.use({ hasTouch: true })
 
@@ -174,31 +193,36 @@ test.describe('caja: táctil', () => {
     const aperturas = contarAperturas(page)
     await page.keyboard.press('f')
     await expect(campoFondo(page)).toBeFocused()
-    await teclearHumano(campoFondo(page), '20.000')
 
-    await botonModal(page, BTN_CONFIRMAR).tap()
+    await botonConfirmar(page).tap()
     await expect(modal(page).getByText(TXT_ILEGIBLE)).toBeVisible()
     await expect(campoFondo(page)).toBeFocused()
     await page.keyboard.type('5')
-    await expect(campoFondo(page)).toHaveValue('20.0005')
+    await expect(campoFondo(page)).toHaveValue('$5')
 
     // Con el mouse (también en la PC del local) pasa lo mismo.
-    await botonModal(page, BTN_CONFIRMAR).click()
+    await modal(page).getByRole('heading', { name: TITULO_ABRIR_TURNO }).tap()
     await expect(campoFondo(page)).toBeFocused()
-    await modal(page).getByRole('heading', { name: 'Abrir turno' }).tap()
-    await expect(campoFondo(page)).toBeFocused()
-    await page.mouse.click(5, 5) // fondo oscuro, fuera del cuadro
+    await page.mouse.click(5, 5) // velo, fuera del cuadro
     await expect(campoFondo(page)).toBeFocused()
     await expect(modal(page)).toBeVisible()
+    await modal(page).getByTestId('teclado-numerico').locator('[data-tecla="0"]').tap()
+    await expect(campoFondo(page)).toHaveValue('$50')
+    await expect(campoFondo(page)).toBeFocused()
+    await modal(page).getByRole('radio', { name: ATAJOS_FONDO[2] }).tap()
+    await expect(campoFondo(page)).toHaveValue('$30.000')
+    await expect(modal(page).getByRole('radio', { name: ATAJOS_FONDO[2] })).toHaveAttribute('aria-checked', 'true')
+    await expect(campoFondo(page)).toBeFocused()
     await page.keyboard.press('Backspace')
-    await expect(campoFondo(page)).toHaveValue('20.000')
+    await expect(campoFondo(page)).toHaveValue('$3.000')
+    await expect(modal(page).getByRole('radio', { name: ATAJOS_FONDO[2] })).toHaveAttribute('aria-checked', 'false')
 
     // Tocar el campo no lo bloquea (sigue editable).
     await campoFondo(page).tap()
     await expect(campoFondo(page)).toBeFocused()
     expect(aperturas.n).toBe(0)
 
-    await botonModal(page, BTN_CANCELAR).tap()
+    await botonCerrar(page).tap()
     await expect(modal(page)).toHaveCount(0)
     expect((await turnoDelBackend(page)).turno).toBeNull()
   })
@@ -222,8 +246,8 @@ test('caja: mientras espera no se cierra', async ({ page }) => {
   const pedido = page.waitForRequest((r) => new URL(r.url()).pathname === RUTA_APERTURA)
   await page.keyboard.press('Enter')
   await pedido
-  await expect(botonModal(page, BTN_CONFIRMAR)).toBeDisabled()
-  await expect(botonModal(page, BTN_CANCELAR)).toBeDisabled()
+  await expect(botonConfirmar(page)).toBeDisabled()
+  await expect(botonCerrar(page)).toBeDisabled()
   await page.keyboard.press('Escape')
   await page.keyboard.press('Alt+v')
   await expect(modal(page)).toBeVisible()
@@ -232,8 +256,8 @@ test('caja: mientras espera no se cierra', async ({ page }) => {
   await expect(modal(page).getByText(TXT_GENERICO)).toBeVisible()
   await expect(modal(page)).toBeVisible()
   await expect(campoFondo(page)).toBeFocused()
-  await expect(campoFondo(page)).toHaveValue('1000')
-  await expect(botonModal(page, BTN_CANCELAR)).toBeEnabled()
+  await expect(campoFondo(page)).toHaveValue('$1.000')
+  await expect(botonCerrar(page)).toBeEnabled()
   await page.unroute('**' + RUTA_APERTURA)
 
   await page.keyboard.press('Escape')
@@ -260,7 +284,7 @@ test('caja: Enter o F reintentan la lectura', async ({ page }) => {
   }
 })
 
-// RF-20 A2, decisión 9: 20000 se ve como $20.000; dos Enter seguidos hacen un
+// RF-20 A2, decisión 9: 20000 se ve como $20.000 adentro del campo; dos Enter seguidos hacen un
 // solo POST; queda el resumen y sobrevive a recargar; F ya no abre el modal.
 test('caja: abre con $20.000', async ({ page }) => {
   await abrirEmparejada(page)
@@ -268,7 +292,9 @@ test('caja: abre con $20.000', async ({ page }) => {
   await page.keyboard.press('f')
   await expect(campoFondo(page)).toBeFocused()
   await teclearHumano(campoFondo(page), '20000')
-  await expect(modal(page).getByTestId('vista-previa-fondo')).toHaveText('$20.000')
+  await expect(campoFondo(page)).toHaveValue('$20.000')
+  await expect(botonConfirmar(page)).toHaveText('Abrir turno con $20.000')
+  await expect(modal(page).getByRole('radio', { name: ATAJOS_FONDO[1] })).toHaveAttribute('aria-checked', 'true')
 
   const respuesta = page.waitForResponse((r) => new URL(r.url()).pathname === RUTA_APERTURA)
   await page.keyboard.press('Enter')

@@ -1,17 +1,31 @@
 <script lang="ts">
-  // Modal para agregar seña/envase al ticket en curso o devolver seña/envase
-  // sin ticket con PIN del Dueño (RF-35, RN-15, RN-21, RN-22, HU-17).
-  // Modo MODAL 'ignorar'; blindado contra ráfagas del lector con esDeRafaga.
-  import { onMount } from 'svelte'
+  // Seña o envase con el marco de Movimiento (T-DIS-04 carril B; relevamiento §20.4; RF-35, RN-15, RN-21, RN-22,
+  // HU-17): pestañas Agregar / Devolver, píldoras Seña / Envase, importe grande con teclado en pantalla.
+  // Agregar suma la línea al ticket en curso; Devolver (sin ticket) pide el motivo y el PIN del Dueño en la
+  // ventanita (stores/ventanaPin), con POST /api/caja/senas-envases/devolucion como siempre (misma auditoría).
+  // Modo MODAL 'ignorar': una ráfaga del lector que llegó a un campo se deshace.
+  import { onMount, untrack } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteDevoluciones, type ResultadoDevolucion } from '../lib/devolucionesApi'
-  import { parsearCentavos, parsearMultiplicador } from '../lib/dinero'
+  import { formatearPantalla, parsearCentavos, parsearMultiplicador } from '../lib/dinero'
+  import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../lib/montoEntrada'
+  import { crearGuardaRafaga } from '../lib/rafaga'
+  import { aplicarTeclaNumerica, type TeclaNumerica } from '../lib/tecladoNumerico'
   import type { PedidoAgregarSenaEnvase } from '../lib/ticket'
+  import { esErrorDePin } from '../lib/ventanaPin'
   import { api } from '../stores/sesion.svelte'
+  import { ventanaPin } from '../stores/ventanaPin.svelte'
   import { esDeRafaga } from '../teclado/lectorDom'
+  import CampoGrande from './marco/CampoGrande.svelte'
+  import MarcoModal from './marco/MarcoModal.svelte'
+  import Pildoras from './marco/Pildoras.svelte'
+  import Segmentado from './marco/Segmentado.svelte'
+  import TecladoNumerico from './marco/TecladoNumerico.svelte'
 
   export type ModoModalSenaEnvase = 'agregar_sena' | 'agregar_envase' | 'devolver'
+  type Accion = 'AGREGAR' | 'DEVOLVER'
+  type Tipo = 'SENA' | 'ENVASE'
 
   let {
     modo,
@@ -23,6 +37,7 @@
     onCancelar,
     onLimpiarError,
   }: {
+    /** Con qué abre (botones + Seña / + Envase y la tecla de devolver). */
     modo: ModoModalSenaEnvase
     enviandoExterno?: boolean
     errorExterno?: string | null
@@ -35,69 +50,58 @@
 
   const devolucionesApi = crearClienteDevoluciones(api)
   const audio = crearAudioWeb()
+  const ACCIONES = [
+    { id: 'AGREGAR', nombre: 'Agregar' },
+    { id: 'DEVOLVER', nombre: 'Devolver' },
+  ] as const
+  const TIPOS = [
+    { id: 'SENA', nombre: 'Seña' },
+    { id: 'ENVASE', nombre: 'Envase' },
+  ] as const
 
+  let accion = $state<Accion>(untrack(() => (modo === 'devolver' ? 'DEVOLVER' : 'AGREGAR')))
+  let tipo = $state<Tipo>(untrack(() => (modo === 'agregar_envase' ? 'ENVASE' : 'SENA')))
   let campoMonto: HTMLInputElement | undefined = $state()
   let campoCantidad: HTMLInputElement | undefined = $state()
   let campoMotivo: HTMLInputElement | undefined = $state()
-  let campoPin: HTMLInputElement | undefined = $state()
-
-  let tipoDevolver = $state<'SENA' | 'ENVASE'>('SENA')
-  let montoTexto = $state('')
+  let monto = $state('')
   let cantidadTexto = $state('1')
   let descripcion = $state('')
   let motivo = $state('')
-  let pin = $state('')
   let enviandoLocal = $state(false)
   let errorLocal = $state<string | null>(null)
 
-  const esDevolucion = $derived(modo === 'devolver')
+  const esDevolucion = $derived(accion === 'DEVOLVER')
   const enviando = $derived(enviandoLocal || enviandoExterno)
   const errorVisible = $derived(errorLocal ?? errorExterno)
-  const titulo = $derived(
-    modo === 'agregar_sena' ? 'Agregar seña' : modo === 'agregar_envase' ? 'Agregar envase' : 'Devolver seña o envase',
+  const centavos = $derived(parsearCentavos(sinComaFinal(monto)))
+  const importeBoton = $derived(centavos !== null && centavos > 0 ? ` ${formatearPantalla(centavos)}` : '')
+  const nombreTipo = $derived(tipo === 'SENA' ? 'seña' : 'envase')
+  const rotulo = $derived(
+    esDevolucion ? `Devolver${importeBoton} · PIN` : `Agregar ${nombreTipo}${importeBoton === '' ? '' : ` de${importeBoton}`}`,
   )
   const idTitulo = $derived(
-    modo === 'agregar_sena' ? 'titulo-agregar-sena' : modo === 'agregar_envase' ? 'titulo-agregar-envase' : 'titulo-devolver-sena-envase',
+    esDevolucion ? 'titulo-devolver-sena-envase' : tipo === 'SENA' ? 'titulo-agregar-sena' : 'titulo-agregar-envase',
   )
 
-  interface SnapshotEstado {
-    tipoDevolver: 'SENA' | 'ENVASE'
-    montoTexto: string
+  interface Estado {
+    monto: string
     cantidadTexto: string
     descripcion: string
     motivo: string
-    pin: string
     errorLocal: string | null
   }
-
-  let enRafaga = false
-  let candidatoPrevio: SnapshotEstado | null = null
-  let previoALaRafaga: SnapshotEstado | null = null
-
-  function capturar(): SnapshotEstado {
-    return { tipoDevolver, montoTexto, cantidadTexto, descripcion, motivo, pin, errorLocal }
-  }
-
-  function restaurarSiRafaga(
-    campo: keyof Omit<SnapshotEstado, 'errorLocal'>,
-    valorActual: string,
-    ev: Event,
-  ): boolean {
-    if (!enRafaga || previoALaRafaga === null || ev.isTrusted || valorActual !== previoALaRafaga[campo]) {
-      return false
-    }
-    tipoDevolver = previoALaRafaga.tipoDevolver
-    montoTexto = previoALaRafaga.montoTexto
-    cantidadTexto = previoALaRafaga.cantidadTexto
-    descripcion = previoALaRafaga.descripcion
-    motivo = previoALaRafaga.motivo
-    pin = previoALaRafaga.pin
-    errorLocal = previoALaRafaga.errorLocal
-    enRafaga = false
-    previoALaRafaga = null
-    candidatoPrevio = null
-    return true
-  }
+  const guarda = crearGuardaRafaga<Estado>({
+    capturar: () => ({ monto, cantidadTexto, descripcion, motivo, errorLocal }),
+    aplicar: (p) => {
+      monto = p.monto
+      cantidadTexto = p.cantidadTexto
+      descripcion = p.descripcion
+      motivo = p.motivo
+      errorLocal = p.errorLocal
+    },
+    esDeRafaga,
+  })
 
   function mensajeError(e: unknown): string {
     if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
@@ -113,38 +117,67 @@
     }
   })
 
-  function alTeclearModal(ev: KeyboardEvent): void {
-    if (esDeRafaga(ev)) {
-      if (!enRafaga) {
-        enRafaga = true
-        previoALaRafaga = candidatoPrevio ?? capturar()
-      }
-    } else if (ev.key !== 'Shift') {
-      enRafaga = false
-      previoALaRafaga = null
-      candidatoPrevio =
-        ev.key.length === 1 && !ev.ctrlKey && !ev.altKey && !ev.metaKey && !ev.repeat ? capturar() : null
-    }
-  }
-
   function limpiarErrores(): void {
     errorLocal = null
     onLimpiarError?.()
   }
 
-  export async function confirmar(): Promise<void> {
+  function alEscribirMonto(ev: Event): void {
+    const c = ev.currentTarget as HTMLInputElement
+    const e = entradaDesdeTexto(c.value)
+    if (!guarda.restaurarSi(ev, (p) => e === p.monto)) {
+      monto = e
+      limpiarErrores()
+    }
+    c.value = formatearEntrada(monto)
+  }
+
+  function editarTexto(campo: 'cantidadTexto' | 'descripcion' | 'motivo', ev: Event): void {
+    const v = (ev.currentTarget as HTMLInputElement).value
+    if (guarda.restaurarSi(ev, (p) => v === p[campo])) return
+    if (campo === 'cantidadTexto') cantidadTexto = v
+    else if (campo === 'descripcion') descripcion = v
+    else motivo = v
+    limpiarErrores()
+  }
+
+  function alTecla(t: TeclaNumerica): void {
     if (enviando) return
-    const montoCentavos = parsearCentavos(montoTexto)
-    if (montoCentavos === null || montoCentavos <= 0) {
+    monto = aplicarTeclaNumerica(monto, t)
+    limpiarErrores()
+  }
+
+  function cambiarCantidad(delta: -1 | 1): void {
+    if (enviando) return
+    const actual = parsearMultiplicador(cantidadTexto.trim() === '' ? '1' : cantidadTexto) ?? 1
+    cantidadTexto = String(Math.min(1000, Math.max(1, actual + delta)))
+    limpiarErrores()
+  }
+
+  function elegirAccion(a: Accion): void {
+    if (enviando) return
+    accion = a
+    limpiarErrores()
+    campoMonto?.focus()
+  }
+
+  function elegirTipo(t: Tipo): void {
+    if (enviando) return
+    tipo = t
+    limpiarErrores()
+  }
+
+  export async function confirmar(): Promise<void> {
+    if (enviando || ventanaPin.abierta) return
+    if (centavos === null || centavos <= 0) {
       audio.error()
-      errorLocal = 'Ingresá un monto mayor a $0.'
+      errorLocal = 'Ingresá un importe mayor a $0.'
       campoMonto?.focus()
       return
     }
 
     if (!esDevolucion) {
-      const cantLimpia = cantidadTexto.trim() === '' ? '1' : cantidadTexto
-      const cantidad = parsearMultiplicador(cantLimpia)
+      const cantidad = parsearMultiplicador(cantidadTexto.trim() === '' ? '1' : cantidadTexto)
       if (cantidad === null) {
         audio.error()
         errorLocal = 'Ingresá una cantidad entera entre 1 y 1000.'
@@ -152,11 +185,7 @@
         return
       }
       limpiarErrores()
-      const pedido: PedidoAgregarSenaEnvase = {
-        tipo: modo === 'agregar_sena' ? 'SENA' : 'ENVASE',
-        montoCentavos,
-        cantidad,
-      }
+      const pedido: PedidoAgregarSenaEnvase = { tipo, montoCentavos: centavos, cantidad }
       if (descripcion.trim() !== '') pedido.descripcion = descripcion.trim()
       await onAgregar(pedido)
       return
@@ -169,192 +198,130 @@
       campoMotivo?.focus()
       return
     }
-    const pinLimpio = pin.trim()
-    if (pinLimpio === '') {
-      audio.error()
-      errorLocal = 'Ingresá el PIN del Dueño para devolver la seña o envase.'
-      campoPin?.focus()
-      return
-    }
-
-    enviandoLocal = true
-    onEnviandoChange?.(true)
     limpiarErrores()
-    try {
-      const res = await devolucionesApi.devolverSenaEnvase({
-        tipo: tipoDevolver,
-        montoCentavos,
-        motivo: motivoLimpio,
-        pin: pinLimpio,
-      })
-      onDevuelto(res)
-    } catch (e) {
-      audio.error()
-      errorLocal = mensajeError(e)
-    } finally {
-      enviandoLocal = false
-      onEnviandoChange?.(false)
-    }
+    const tipoDevuelto = tipo
+    const montoDevuelto = centavos
+    ventanaPin.pedir({
+      para: 'Para devolver',
+      que: tipoDevuelto === 'SENA' ? 'la seña' : 'el envase',
+      enviar: async (pin) => {
+        enviandoLocal = true
+        onEnviandoChange?.(true)
+        try {
+          const res = await devolucionesApi.devolverSenaEnvase({ tipo: tipoDevuelto, montoCentavos: montoDevuelto, motivo: motivoLimpio, pin })
+          onDevuelto(res)
+          return { listo: true }
+        } catch (e) {
+          if (e instanceof ErrorApi && esErrorDePin(e.codigo)) return { errorPin: e.message }
+          audio.error()
+          errorLocal = mensajeError(e)
+          return { listo: true }
+        } finally {
+          enviandoLocal = false
+          onEnviandoChange?.(false)
+        }
+      },
+    })
   }
 </script>
 
-<div class="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/50 p-4" role="presentation">
-  <div
-    class="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl outline-none"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby={idTitulo}
-    tabindex="-1"
-    onkeydown={alTeclearModal}
-  >
-    <div class="flex items-baseline justify-between gap-2">
-      <h2 id={idTitulo} class="text-2xl font-bold text-slate-900">{titulo}</h2>
-      <span class="text-sm text-slate-500">Enter confirmar · Esc cerrar</span>
-    </div>
-
-    {#if errorVisible}
-      <p class="mt-3 rounded-lg bg-red-50 px-4 py-2 font-medium text-red-700" role="alert">{errorVisible}</p>
-    {/if}
-
-    <div class="mt-4 space-y-4">
-      {#if esDevolucion}
-        <div>
-          <label class="block text-base font-medium text-slate-700" for="sena-tipo">Tipo</label>
-          <select
-            id="sena-tipo"
-            value={tipoDevolver}
-            onchange={(ev) => {
-              const v = (ev.currentTarget as HTMLSelectElement).value as 'SENA' | 'ENVASE'
-              if (restaurarSiRafaga('tipoDevolver', v, ev)) return
-              tipoDevolver = v
-              limpiarErrores()
-            }}
-            class="mt-1 w-full rounded-lg border border-slate-400 bg-white px-3 py-2.5 text-lg"
-          >
-            <option value="SENA">Seña</option>
-            <option value="ENVASE">Envase</option>
-          </select>
-        </div>
-      {/if}
-
-      <div>
-        <label class="block text-base font-medium text-slate-700" for="sena-monto">Monto</label>
-        <input
-          id="sena-monto"
-          bind:this={campoMonto}
-          value={montoTexto}
-          oninput={(ev) => {
-            const v = (ev.currentTarget as HTMLInputElement).value
-            if (restaurarSiRafaga('montoTexto', v, ev)) return
-            montoTexto = v
-            limpiarErrores()
-          }}
-          class="mt-1 w-full rounded-lg border border-slate-400 px-4 py-2.5 text-right text-2xl"
-          type="text"
-          inputmode="decimal"
-          autocomplete="off"
-          spellcheck="false"
-        />
-      </div>
-
+<MarcoModal
+  titulo="Seña o envase"
+  onCerrar={onCancelar}
+  tamano="h-[38.75em] max-w-[53.75em]"
+  {idTitulo}
+  testid="modal-sena-envase"
+  cerrarDeshabilitado={enviando}
+  onkeydown={(ev) => guarda.alTeclear(ev)}
+>
+  <Segmentado opciones={ACCIONES} elegido={accion} onElegir={elegirAccion} etiqueta="Agregar o devolver" testid="sena-accion" deshabilitado={enviando} />
+  <div class="flex min-h-0 flex-1 gap-[1em]">
+    <div class="flex min-w-0 flex-1 flex-col gap-[0.75em]">
+      <Pildoras opciones={TIPOS} elegido={tipo} onElegir={elegirTipo} etiqueta="Tipo" testid="sena-tipo" deshabilitado={enviando} />
+      <CampoGrande id="sena-monto" etiqueta="Importe" valor={formatearEntrada(monto)} onInput={alEscribirMonto} bind:campo={campoMonto} />
       {#if !esDevolucion}
-        <div>
-          <label class="block text-base font-medium text-slate-700" for="sena-cantidad">Cantidad</label>
-          <input
-            id="sena-cantidad"
-            bind:this={campoCantidad}
-            value={cantidadTexto}
-            oninput={(ev) => {
-              const v = (ev.currentTarget as HTMLInputElement).value
-              if (restaurarSiRafaga('cantidadTexto', v, ev)) return
-              cantidadTexto = v
-              limpiarErrores()
-            }}
-            class="mt-1 w-full rounded-lg border border-slate-400 px-4 py-2.5 text-right text-lg"
-            type="text"
-            inputmode="numeric"
-            autocomplete="off"
-          />
-        </div>
-
-        <div>
-          <label class="block text-base font-medium text-slate-700" for="sena-descripcion">Descripción</label>
-          <input
-            id="sena-descripcion"
-            value={descripcion}
-            oninput={(ev) => {
-              const v = (ev.currentTarget as HTMLInputElement).value
-              if (restaurarSiRafaga('descripcion', v, ev)) return
-              descripcion = v
-              limpiarErrores()
-            }}
-            class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-lg"
-            type="text"
-            maxlength="80"
-            autocomplete="off"
-            placeholder="Opcional"
-          />
+        <div class="flex gap-[1em]">
+          <div class="flex flex-col">
+            <label class="etiqueta-campo" for="sena-cantidad">Cantidad</label>
+            <div class="flex items-center gap-[0.5em]">
+              <button
+                type="button"
+                tabindex="-1"
+                aria-label="Uno menos"
+                class="boton-secundario h-[3em] w-[3em] px-0 text-[1em]"
+                disabled={enviando}
+                onmousedown={(ev) => ev.preventDefault()}
+                onclick={() => cambiarCantidad(-1)}>−</button
+              >
+              <input
+                id="sena-cantidad"
+                bind:this={campoCantidad}
+                value={cantidadTexto}
+                oninput={(ev) => editarTexto('cantidadTexto', ev)}
+                class="campo-chico w-[3.2em] text-center tabular-nums"
+                type="text"
+                inputmode="numeric"
+                autocomplete="off"
+              />
+              <button
+                type="button"
+                tabindex="-1"
+                aria-label="Uno más"
+                class="boton-secundario h-[3em] w-[3em] px-0 text-[1em]"
+                disabled={enviando}
+                onmousedown={(ev) => ev.preventDefault()}
+                onclick={() => cambiarCantidad(1)}>+</button
+              >
+            </div>
+          </div>
+          <div class="flex min-w-0 flex-1 flex-col">
+            <label class="etiqueta-campo" for="sena-descripcion">Descripción (opcional)</label>
+            <input
+              id="sena-descripcion"
+              value={descripcion}
+              oninput={(ev) => editarTexto('descripcion', ev)}
+              class="campo-chico"
+              type="text"
+              maxlength="80"
+              autocomplete="off"
+            />
+          </div>
         </div>
       {:else}
-        <div>
-          <label class="block text-base font-medium text-slate-700" for="sena-motivo">Motivo</label>
+        <div class="flex flex-col">
+          <label class="etiqueta-campo" for="sena-motivo">Motivo</label>
           <input
             id="sena-motivo"
             bind:this={campoMotivo}
             value={motivo}
-            oninput={(ev) => {
-              const v = (ev.currentTarget as HTMLInputElement).value
-              if (restaurarSiRafaga('motivo', v, ev)) return
-              motivo = v
-              limpiarErrores()
-            }}
-            class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-lg"
+            oninput={(ev) => editarTexto('motivo', ev)}
+            class="campo-chico"
             type="text"
             maxlength="500"
             autocomplete="off"
           />
         </div>
-
-        <div>
-          <label class="block text-base font-medium text-slate-700" for="sena-pin">PIN del Dueño</label>
-          <input
-            id="sena-pin"
-            bind:this={campoPin}
-            value={pin}
-            oninput={(ev) => {
-              const v = (ev.currentTarget as HTMLInputElement).value
-              if (restaurarSiRafaga('pin', v, ev)) return
-              pin = v
-              limpiarErrores()
-            }}
-            class="mt-1 w-full rounded-lg border border-slate-400 px-4 py-2.5 text-lg"
-            type="password"
-            inputmode="numeric"
-            autocomplete="off"
-          />
-        </div>
+      {/if}
+      <div class="flex-1"></div>
+      {#if errorVisible}
+        <p class="text-[0.9375em] font-semibold text-error" role="alert">{errorVisible}</p>
+      {/if}
+      {#if esDevolucion}
+        <p class="nota-modal">Se abre el cajón al registrarlo.</p>
       {/if}
     </div>
-
-    <div class="mt-6 flex justify-end gap-3">
-      <button
-        type="button"
-        class="rounded-lg px-4 py-2.5 text-lg disabled:opacity-60"
-        tabindex="-1"
-        disabled={enviando}
-        onclick={onCancelar}
-      >
-        Cancelar (Esc)
-      </button>
-      <button
-        type="button"
-        class="rounded-lg bg-slate-900 px-4 py-2.5 text-lg font-semibold text-white disabled:opacity-60"
-        tabindex="-1"
-        disabled={enviando}
-        onclick={() => void confirmar()}
-      >
-        {enviando ? 'Enviando…' : esDevolucion ? 'Registrar devolución (Enter)' : 'Agregar (Enter)'}
-      </button>
-    </div>
+    <TecladoNumerico onTecla={alTecla} deshabilitado={enviando} />
   </div>
-</div>
+
+  {#snippet pie()}
+    <button
+      type="button"
+      tabindex="-1"
+      class="boton-primario"
+      data-testid="sena-confirmar"
+      disabled={enviando}
+      onmousedown={(ev) => ev.preventDefault()}
+      onclick={() => void confirmar()}>{enviando ? 'Enviando…' : rotulo}</button
+    >
+  {/snippet}
+</MarcoModal>

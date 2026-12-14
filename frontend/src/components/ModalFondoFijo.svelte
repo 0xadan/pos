@@ -1,15 +1,22 @@
 <script lang="ts">
-  // Modal de apertura del turno: fondo fijo con vista previa del importe
-  // (RF-20; C4: campo vacío, de $0 a $100.000.000). Las teclas (Enter, Esc,
-  // Alt+V) las maneja la vista de caja con teclado/caja.ts; acá las letras
-  // van al campo (RN-15, modo Modal). T-PC1-09.
+  // Apertura del turno con el fondo fijo, como el lienzo FondoFijo (T-DIS-04 carril B; RF-20; C4: campo vacío, de
+  // $0 a $100.000.000). Las teclas (Enter, Esc, Alt+V) las maneja la caja con teclado/caja.ts; acá las letras van
+  // al campo (RN-15, modo Modal). Atajos $10.000 / $20.000 / $30.000 y teclado en pantalla (decisión 2).
   //
-  // F4 ronda 1 (PC táctil): el campo no pierde el foco. Tocar el resto del
-  // modal (botones, título, fondo) cancela el mousedown/pointerdown, así el
-  // foco no se mueve y el click sigue llegando. Si igual lo pierde (el botón
-  // se deshabilita mientras espera), se devuelve cuando cambian `error` o
-  // `enviando`. «Cancelar» queda deshabilitado mientras espera.
-  import { formatearPantalla, parsearCentavos } from '../lib/dinero'
+  // F4 ronda 1 de T-PC1-09 (PC táctil): el campo no pierde el foco. La ✕, las píldoras y el teclado no lo toman; si
+  // se toca otra parte del modal o el velo, el foco vuelve al campo. También vuelve cuando cambian `error` o
+  // `enviando`. «El último turno cerró…» sale de GET /api/caja/cierres?limite=1 (no exige turno).
+  import { onMount } from 'svelte'
+  import { crearClienteCaja } from '../lib/cajaApi'
+  import { parsearCentavos } from '../lib/dinero'
+  import { ATAJOS_FONDO, entradaDeCentavos, rotuloConImporte, textoUltimoCierre } from '../lib/modalesDinero'
+  import { entradaDesdeTexto, formatearEntrada } from '../lib/montoEntrada'
+  import { aplicarTeclaNumerica, type TeclaNumerica } from '../lib/tecladoNumerico'
+  import { api } from '../stores/sesion.svelte'
+  import CampoGrande from './marco/CampoGrande.svelte'
+  import MarcoModal from './marco/MarcoModal.svelte'
+  import Pildoras from './marco/Pildoras.svelte'
+  import TecladoNumerico from './marco/TecladoNumerico.svelte'
 
   let {
     texto = $bindable(''),
@@ -19,6 +26,7 @@
     onCancelar,
     onEditar,
   }: {
+    /** Entrada canónica de montoEntrada («20000», «1250,5»): la que entiende validarFondo. */
     texto: string
     error: string | null
     enviando: boolean
@@ -27,66 +35,104 @@
     onEditar: () => void
   } = $props()
 
+  const caja = crearClienteCaja(api)
   let campo: HTMLInputElement | undefined = $state()
+  let dialogo: HTMLDivElement | undefined = $state()
+  let ultimoCierre = $state<string | null>(null)
 
+  // Igual que validarFondo: «20000,» todavía no se entiende.
   const centavos = $derived(parsearCentavos(texto))
-  const vistaPrevia = $derived(centavos === null ? '—' : formatearPantalla(centavos))
+  const atajo = $derived(ATAJOS_FONDO.find((a) => a.centavos === centavos)?.id ?? null)
+  const rotulo = $derived(rotuloConImporte('Abrir turno con', centavos))
 
-  // Al montar y cada vez que termina un intento (error nuevo o fin de la
-  // espera), el foco vuelve al campo.
+  onMount(() => {
+    void caja
+      .listarCierres(1)
+      .then((l) => {
+        if (l.length > 0) ultimoCierre = textoUltimoCierre(l[0].cierre, new Date())
+      })
+      .catch(() => {
+        // Sin el dato no se muestra la línea: abrir el turno no depende de esto.
+      })
+  })
+
+  // Al montar y cada vez que termina un intento (error nuevo o fin de la espera), el foco vuelve al campo.
   $effect(() => {
     void error
     void enviando
     campo?.focus()
   })
 
-  function retenerFoco(ev: Event): void {
-    if (ev.target !== campo) ev.preventDefault()
+  function devolverFoco(): void {
+    queueMicrotask(() => {
+      if (campo?.isConnected && document.activeElement !== campo) campo.focus()
+    })
+  }
+
+  function alEnfocar(ev: FocusEvent): void {
+    if (ev.target !== campo) devolverFoco()
+  }
+
+  function alDesenfocar(ev: FocusEvent): void {
+    const destino = ev.relatedTarget
+    if (destino === null || (destino instanceof Node && dialogo?.contains(destino))) devolverFoco()
+  }
+
+  function alEscribir(ev: Event): void {
+    const c = ev.currentTarget as HTMLInputElement
+    texto = entradaDesdeTexto(c.value)
+    c.value = formatearEntrada(texto)
+    onEditar()
+  }
+
+  function alTecla(t: TeclaNumerica): void {
+    if (enviando) return
+    texto = aplicarTeclaNumerica(texto, t)
+    onEditar()
+  }
+
+  function elegirAtajo(id: string): void {
+    const a = ATAJOS_FONDO.find((x) => x.id === id)
+    if (enviando || a === undefined) return
+    texto = entradaDeCentavos(a.centavos)
+    onEditar()
   }
 </script>
 
-<div
-  class="fixed inset-0 flex items-center justify-center bg-slate-900/50"
-  role="presentation"
-  onmousedown={retenerFoco}
-  onpointerdown={retenerFoco}
+<MarcoModal
+  titulo="Abrí el turno para vender"
+  onCerrar={onCancelar}
+  bind:dialogo
+  tamano="h-[37.5em] max-w-[51.25em]"
+  idTitulo="titulo-fondo-fijo"
+  testid="modal-fondo-fijo"
+  cerrarDeshabilitado={enviando}
+  onfocusin={alEnfocar}
+  onfocusout={alDesenfocar}
 >
-  <div
-    class="w-full max-w-md rounded-xl bg-white p-8 shadow-xl"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="titulo-fondo-fijo"
-  >
-    <h2 id="titulo-fondo-fijo" class="text-2xl font-bold">Abrir turno</h2>
-    <label class="mt-6 flex flex-col gap-1 text-lg font-medium" for="campo-fondo-fijo">Fondo fijo</label>
-    <input
-      id="campo-fondo-fijo"
-      bind:this={campo}
-      bind:value={texto}
-      oninput={onEditar}
-      class="w-full rounded-lg border border-slate-400 px-4 py-3 text-right text-2xl"
-      type="text"
-      inputmode="decimal"
-      autocomplete="off"
-      spellcheck="false"
-    />
-    <p class="mt-3 text-right text-3xl font-bold" data-testid="vista-previa-fondo">{vistaPrevia}</p>
-    {#if error}
-      <p class="mt-3 font-medium text-red-700" role="alert">{error}</p>
-    {/if}
-    <div class="mt-6 flex justify-end gap-3">
-      <button type="button" class="rounded-lg px-4 py-3 text-lg disabled:opacity-60" tabindex="-1" disabled={enviando} onclick={onCancelar}>
-        Cancelar (Esc)
-      </button>
-      <button
-        type="button"
-        class="rounded-lg bg-slate-900 px-4 py-3 text-lg font-semibold text-white disabled:opacity-60"
-        tabindex="-1"
-        disabled={enviando}
-        onclick={onConfirmar}
-      >
-        Confirmar (Enter)
-      </button>
+  <div class="flex min-h-0 flex-1 gap-[1em]">
+    <div class="flex min-w-0 flex-1 flex-col gap-[0.75em]">
+      {#if ultimoCierre}
+        <p class="nota-modal tabular-nums leading-[normal]" data-testid="fondo-ultimo-cierre">{ultimoCierre}</p>
+      {/if}
+      <CampoGrande id="campo-fondo-fijo" etiqueta="¿Con cuánto efectivo arranca el cajón?" valor={formatearEntrada(texto)} onInput={alEscribir} bind:campo />
+      <Pildoras opciones={ATAJOS_FONDO} elegido={atajo} onElegir={elegirAtajo} etiqueta="Importes rápidos" testid="fondo-atajo" deshabilitado={enviando} />
+      {#if error}
+        <p class="text-[0.9375em] font-semibold text-error" role="alert">{error}</p>
+      {/if}
     </div>
+    <TecladoNumerico onTecla={alTecla} deshabilitado={enviando} />
   </div>
-</div>
+
+  {#snippet pie()}
+    <button
+      type="button"
+      tabindex="-1"
+      class="boton-primario"
+      data-testid="fondo-confirmar"
+      disabled={enviando}
+      onmousedown={(ev) => ev.preventDefault()}
+      onclick={onConfirmar}>{rotulo}</button
+    >
+  {/snippet}
+</MarcoModal>

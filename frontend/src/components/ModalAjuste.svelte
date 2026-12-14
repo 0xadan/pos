@@ -1,15 +1,32 @@
 <script lang="ts">
-  // Modal para recargo (E, sin PIN) y descuento (D, con PIN del Dueño)
-  // sobre un ítem o sobre el total del ticket (RF-27, RN-08, RN-15, RN-21).
-  // Modo MODAL 'ignorar'; blindado contra ráfagas del lector con esDeRafaga.
+  // Ajuste del ticket como el lienzo Ajuste (T-DIS-04 carril B; RF-27, RN-08, RN-15, RN-21): pestañas Recargo /
+  // Descuento (E y D eligen la inicial), Porcentaje / Importe en píldoras, campo «Cuánto» con la unidad adentro y
+  // teclado en pantalla. «Nuevo total» sale de POST /api/caja/ticket/ajustes/previa: el frontend no calcula el
+  // ajuste. El descuento pide el PIN del Dueño en la ventanita (stores/ventanaPin) al confirmar, con el mismo pedido
+  // y la misma auditoría; el recargo no. Desvío declarado: con una línea elegida en el ticket aparecen las píldoras
+  // «Todo el ticket / Solo la línea» (el ajuste por ítem es del maestro; el lienzo no lo dibuja).
+  // Modo MODAL 'ignorar': una ráfaga del lector que llegó al campo se deshace.
   import { onMount, untrack } from 'svelte'
+  import { api } from '../stores/sesion.svelte'
   import { crearAudioWeb } from '../lib/audio'
-  import { parsearCentavos, parsearPuntosBasicos } from '../lib/dinero'
+  import { crearClientePreviaAjuste } from '../lib/ajustePrevia'
+  import { formatearPantalla, parsearCentavos, parsearPuntosBasicos } from '../lib/dinero'
+  import { formatearPorcentajeEntrada, textoPreviaAjuste, type PreviaAjuste } from '../lib/modalesDinero'
+  import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../lib/montoEntrada'
+  import { crearGuardaRafaga } from '../lib/rafaga'
+  import { aplicarTeclaNumerica, type TeclaNumerica } from '../lib/tecladoNumerico'
   import type { AlcanceAjuste, ModoAjuste, PedidoAgregarAjuste, TipoAjuste } from '../lib/ticket'
+  import { ventanaPin } from '../stores/ventanaPin.svelte'
   import { esDeRafaga } from '../teclado/lectorDom'
+  import CampoGrande from './marco/CampoGrande.svelte'
+  import MarcoModal from './marco/MarcoModal.svelte'
+  import Pildoras from './marco/Pildoras.svelte'
+  import Segmentado from './marco/Segmentado.svelte'
+  import TecladoNumerico from './marco/TecladoNumerico.svelte'
 
   let {
     tipoInicial,
+    totalCentavos = 0,
     itemSeleccionado = null,
     enviando = false,
     errorExterno = null,
@@ -17,9 +34,9 @@
     onCancelar,
     onLimpiarError,
   }: {
-    /** Pestaña con la que abre (E → recargo, D → descuento; T-DIS-04 tanda 0). */
+    /** Pestaña con la que abre (E → recargo, D → descuento). */
     tipoInicial: TipoAjuste
-    /** Total del ticket en centavos (para la vista previa del lienzo; carril B). */
+    /** Total del ticket en centavos (del backend; se muestra mientras no hay previa). */
     totalCentavos?: number
     itemSeleccionado?: { id: number; descripcion: string } | null
     enviando?: boolean
@@ -30,285 +47,210 @@
   } = $props()
 
   const audio = crearAudioWeb()
-  // T-DIS-04 tanda 0: un solo modal; la pestaña Recargo / Descuento (carril B) cambia `tipo` adentro.
+  const clientePrevia = crearClientePreviaAjuste(api)
+  const PESTANAS = [
+    { id: 'RECARGO', nombre: 'Recargo' },
+    { id: 'DESCUENTO', nombre: 'Descuento' },
+  ] as const
+  const MODOS = [
+    { id: 'PORCENTAJE', nombre: 'Porcentaje' },
+    { id: 'IMPORTE', nombre: 'Importe' },
+  ] as const
+  const ALCANCES = [
+    { id: 'TOTAL', nombre: 'Todo el ticket' },
+    { id: 'ITEM', nombre: 'Solo la línea' },
+  ] as const
+
   let tipo = $state<TipoAjuste>(untrack(() => tipoInicial))
-
   let campoValor: HTMLInputElement | undefined = $state()
-  let campoPin: HTMLInputElement | undefined = $state()
-
   let alcance = $state<AlcanceAjuste>('TOTAL')
-  let modo = $state<ModoAjuste>('IMPORTE')
-  let valorTexto = $state('')
-  let descripcion = $state('')
-  let pin = $state('')
+  let modo = $state<ModoAjuste>('PORCENTAJE')
+  let valor = $state('')
   let errorLocal = $state<string | null>(null)
+  let previa = $state<PreviaAjuste | null>(null)
+  let montado = true
 
   const esDescuento = $derived(tipo === 'DESCUENTO')
-  const titulo = $derived(esDescuento ? 'Aplicar descuento' : 'Aplicar recargo')
-  const idTitulo = $derived(esDescuento ? 'titulo-modal-descuento' : 'titulo-modal-recargo')
   const errorVisible = $derived(errorLocal ?? errorExterno)
+  const valorEntero = $derived(
+    modo === 'IMPORTE' ? parsearCentavos(sinComaFinal(valor)) : parsearPuntosBasicos(sinComaFinal(valor)),
+  )
+  const textoValor = $derived(modo === 'IMPORTE' ? formatearEntrada(valor) : formatearPorcentajeEntrada(valor))
+  const recuadro = $derived(previa === null ? null : textoPreviaAjuste(previa))
 
-  interface SnapshotEstado {
-    alcance: AlcanceAjuste
-    modo: ModoAjuste
-    valorTexto: string
-    descripcion: string
-    pin: string
-    errorLocal: string | null
+  function pedidoActual(): PedidoAgregarAjuste | null {
+    if (valorEntero === null || valorEntero <= 0) return null
+    if (alcance === 'ITEM' && itemSeleccionado === null) return null
+    const p: PedidoAgregarAjuste = { tipo, alcance, modo, valor: valorEntero }
+    if (alcance === 'ITEM' && itemSeleccionado !== null) p.itemId = itemSeleccionado.id
+    return p
   }
 
-  let enRafaga = false
-  let candidatoPrevio: SnapshotEstado | null = null
-  let previoALaRafaga: SnapshotEstado | null = null
-
-  function capturar(): SnapshotEstado {
-    return { alcance, modo, valorTexto, descripcion, pin, errorLocal }
-  }
-
-  function restaurarSiRafaga(
-    campo: 'valorTexto' | 'descripcion' | 'pin' | 'alcance' | 'modo',
-    valorActual: string,
-    ev: Event,
-  ): boolean {
-    if (!enRafaga || previoALaRafaga === null || ev.isTrusted || valorActual !== previoALaRafaga[campo]) {
-      return false
+  // Vista previa del backend: cada cambio pide una nueva (con una pausa corta); solo vale la última respuesta.
+  let pedidoPrevia = 0
+  $effect(() => {
+    const p = pedidoActual()
+    const n = ++pedidoPrevia
+    if (p === null) {
+      previa = null
+      return
     }
-    alcance = previoALaRafaga.alcance
-    modo = previoALaRafaga.modo
-    valorTexto = previoALaRafaga.valorTexto
-    descripcion = previoALaRafaga.descripcion
-    pin = previoALaRafaga.pin
-    errorLocal = previoALaRafaga.errorLocal
-    enRafaga = false
-    previoALaRafaga = null
-    candidatoPrevio = null
-    return true
-  }
+    const t = setTimeout(() => {
+      clientePrevia
+        .previa(p)
+        .then((r) => {
+          if (n === pedidoPrevia) previa = r
+        })
+        .catch(() => {
+          if (n === pedidoPrevia) previa = null
+        })
+    }, 120)
+    return () => clearTimeout(t)
+  })
+
+  const guarda = crearGuardaRafaga<{ valor: string; errorLocal: string | null }>({
+    capturar: () => ({ valor, errorLocal }),
+    aplicar: (p) => {
+      valor = p.valor
+      errorLocal = p.errorLocal
+    },
+    esDeRafaga,
+  })
 
   onMount(() => {
     const previo = document.activeElement instanceof HTMLElement ? document.activeElement : null
     campoValor?.focus()
     return () => {
+      montado = false
       if (previo?.isConnected && document.activeElement === document.body) previo.focus()
     }
   })
-
-  function alTeclearModal(ev: KeyboardEvent): void {
-    if (esDeRafaga(ev)) {
-      if (!enRafaga) {
-        enRafaga = true
-        previoALaRafaga = candidatoPrevio ?? capturar()
-      }
-    } else if (ev.key !== 'Shift') {
-      enRafaga = false
-      previoALaRafaga = null
-      candidatoPrevio =
-        ev.key.length === 1 && !ev.ctrlKey && !ev.altKey && !ev.metaKey && !ev.repeat ? capturar() : null
-    }
-  }
 
   function limpiarErrores(): void {
     errorLocal = null
     onLimpiarError?.()
   }
 
-  export async function confirmar(): Promise<void> {
+  function alEscribir(ev: Event): void {
+    const c = ev.currentTarget as HTMLInputElement
+    const e = entradaDesdeTexto(c.value)
+    if (!guarda.restaurarSi(ev, (p) => e === p.valor)) {
+      valor = e
+      limpiarErrores()
+    }
+    c.value = textoValor
+  }
+
+  function alTecla(t: TeclaNumerica): void {
     if (enviando) return
+    valor = aplicarTeclaNumerica(valor, t)
+    limpiarErrores()
+  }
+
+  function elegirTipo(t: TipoAjuste): void {
+    if (enviando) return
+    tipo = t
+    limpiarErrores()
+    campoValor?.focus()
+  }
+
+  function elegirModo(m: ModoAjuste): void {
+    if (enviando) return
+    modo = m
+    limpiarErrores()
+  }
+
+  function elegirAlcance(a: AlcanceAjuste): void {
+    if (enviando) return
+    alcance = a
+    limpiarErrores()
+  }
+
+  export async function confirmar(): Promise<void> {
+    if (enviando || ventanaPin.abierta) return
     if (alcance === 'ITEM' && itemSeleccionado === null) {
       audio.error()
       errorLocal = 'Elegí un ítem válido para ajustar.'
       return
     }
-
-    let valor: number | null
-    if (modo === 'IMPORTE') {
-      valor = parsearCentavos(valorTexto)
-      if (valor === null || valor <= 0) {
-        audio.error()
-        errorLocal = 'Ingresá un importe mayor a $0.'
-        campoValor?.focus()
-        return
-      }
-    } else {
-      valor = parsearPuntosBasicos(valorTexto)
-      if (valor === null || valor <= 0) {
-        audio.error()
-        errorLocal = 'Ingresá un porcentaje mayor a 0.'
-        campoValor?.focus()
-        return
-      }
-    }
-
-    if (esDescuento && pin.trim() === '') {
+    if (valorEntero === null || valorEntero <= 0) {
       audio.error()
-      errorLocal = 'Ingresá el PIN del Dueño para aplicar un descuento.'
-      campoPin?.focus()
+      errorLocal = modo === 'IMPORTE' ? 'Ingresá un importe mayor a $0.' : 'Ingresá un porcentaje mayor a 0.'
+      campoValor?.focus()
       return
     }
-
+    const pedido = pedidoActual()
+    if (pedido === null) return
     limpiarErrores()
-    const pedido: PedidoAgregarAjuste = {
-      tipo,
-      alcance,
-      modo,
-      valor,
+    if (!esDescuento) {
+      await onConfirmar(pedido)
+      return
     }
-    if (alcance === 'ITEM' && itemSeleccionado !== null) pedido.itemId = itemSeleccionado.id
-    if (descripcion.trim() !== '') pedido.descripcion = descripcion.trim()
-    if (esDescuento) pedido.pin = pin.trim()
-
-    await onConfirmar(pedido)
+    // RN-21: el descuento lleva el PIN del Dueño en el mismo pedido. Los datos ya pasaron la previa, así que un
+    // error acá es del PIN (o de la conexión): queda en la ventanita, que borra lo escrito.
+    ventanaPin.pedir({
+      para: 'Para hacer un',
+      que: 'descuento al ticket',
+      enviar: async (pin) => {
+        await onConfirmar({ ...pedido, pin })
+        if (!montado) return { listo: true }
+        const err = errorExterno
+        if (err === null) return { listo: true }
+        onLimpiarError?.()
+        return { errorPin: err }
+      },
+    })
   }
 </script>
 
-<div class="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/50 p-4" role="presentation">
-  <div
-    class="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl outline-none"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby={idTitulo}
-    tabindex="-1"
-    onkeydown={alTeclearModal}
-  >
-    <div class="flex items-baseline justify-between gap-2">
-      <h2 id={idTitulo} class="text-2xl font-bold text-slate-900">{titulo}</h2>
-      <span class="text-sm text-slate-500">Enter aplicar · Esc cerrar</span>
-    </div>
-
-    {#if errorVisible}
-      <p class="mt-3 rounded-lg bg-red-50 px-4 py-2 font-medium text-red-700" role="alert">{errorVisible}</p>
-    {/if}
-
-    <div class="mt-4 space-y-4">
-      <div class="grid grid-cols-2 gap-4">
-        <div>
-          <label class="block text-base font-medium text-slate-700" for="ajuste-alcance">Alcance</label>
-          <select
-            id="ajuste-alcance"
-            value={alcance}
-            onchange={(ev) => {
-              const v = (ev.currentTarget as HTMLSelectElement).value as AlcanceAjuste
-              if (restaurarSiRafaga('alcance', v, ev)) return
-              alcance = v
-              limpiarErrores()
-            }}
-            class="mt-1 w-full rounded-lg border border-slate-400 bg-white px-3 py-2.5 text-lg"
-          >
-            <option value="TOTAL">Total del ticket</option>
-            <option value="ITEM">Ítem seleccionado</option>
-          </select>
-        </div>
-
-        <div>
-          <label class="block text-base font-medium text-slate-700" for="ajuste-modo">Modo</label>
-          <select
-            id="ajuste-modo"
-            value={modo}
-            onchange={(ev) => {
-              const v = (ev.currentTarget as HTMLSelectElement).value as ModoAjuste
-              if (restaurarSiRafaga('modo', v, ev)) return
-              modo = v
-              limpiarErrores()
-            }}
-            class="mt-1 w-full rounded-lg border border-slate-400 bg-white px-3 py-2.5 text-lg"
-          >
-            <option value="IMPORTE">Importe ($)</option>
-            <option value="PORCENTAJE">Porcentaje (%)</option>
-          </select>
+<MarcoModal
+  titulo="Ajuste del ticket"
+  onCerrar={onCancelar}
+  tamano="h-[37.5em] max-w-[53.75em]"
+  idTitulo={esDescuento ? 'titulo-modal-descuento' : 'titulo-modal-recargo'}
+  testid="modal-ajuste"
+  cerrarDeshabilitado={enviando}
+  onkeydown={(ev) => guarda.alTeclear(ev)}
+>
+  <Segmentado opciones={PESTANAS} elegido={tipo} onElegir={elegirTipo} etiqueta="Tipo de ajuste" testid="ajuste-tipo" deshabilitado={enviando} />
+  <div class="flex min-h-0 flex-1 gap-[1em]">
+    <div class="flex min-w-0 flex-1 flex-col gap-[0.75em]">
+      <!-- Modo y, con una línea elegida, alcance en la misma fila: el cuerpo conserva las alturas del lienzo. -->
+      <div class="flex flex-wrap items-center gap-[0.5em]">
+        <Pildoras opciones={MODOS} elegido={modo} onElegir={elegirModo} etiqueta="Modo" testid="ajuste-modo" deshabilitado={enviando} />
+        {#if itemSeleccionado !== null}
+          <Pildoras opciones={ALCANCES} elegido={alcance} onElegir={elegirAlcance} etiqueta="Alcance" testid="ajuste-alcance" deshabilitado={enviando} />
+        {/if}
+      </div>
+      <CampoGrande id="ajuste-valor" etiqueta="Cuánto" valor={textoValor} onInput={alEscribir} bind:campo={campoValor} />
+      <div class="recuadro-resultado min-h-[5em] flex-1" data-testid="ajuste-previa">
+        {#if alcance === 'ITEM' && itemSeleccionado !== null}
+          <div class="truncate text-[0.9375em] text-tinta-2">Línea: <span class="font-semibold text-tinta">{itemSeleccionado.descripcion}</span></div>
+        {/if}
+        <div class="text-[1em] leading-[normal] tabular-nums text-tinta-2" data-testid="ajuste-previa-cuenta">{recuadro?.cuenta ?? ''}</div>
+        <div class="text-[2.125em] font-extrabold tabular-nums leading-[normal]" data-testid="ajuste-nuevo-total">
+          {recuadro?.nuevo ?? `Nuevo total ${formatearPantalla(totalCentavos)}`}
         </div>
       </div>
-
-      {#if alcance === 'ITEM'}
-        <p class="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">
-          {#if itemSeleccionado}
-            Ítem: <span class="font-semibold text-slate-900">{itemSeleccionado.descripcion}</span>
-          {:else}
-            No hay un ítem seleccionable para ajustar.
-          {/if}
-        </p>
+      {#if errorVisible}
+        <p class="text-[0.9375em] font-semibold text-error" role="alert">{errorVisible}</p>
       {/if}
-
-      <div>
-        <label class="block text-base font-medium text-slate-700" for="ajuste-valor">Valor</label>
-        <input
-          id="ajuste-valor"
-          bind:this={campoValor}
-          value={valorTexto}
-          oninput={(ev) => {
-            const v = (ev.currentTarget as HTMLInputElement).value
-            if (restaurarSiRafaga('valorTexto', v, ev)) return
-            valorTexto = v
-            limpiarErrores()
-          }}
-          class="mt-1 w-full rounded-lg border border-slate-400 px-4 py-2.5 text-right text-2xl"
-          type="text"
-          inputmode="decimal"
-          autocomplete="off"
-          spellcheck="false"
-          placeholder={modo === 'IMPORTE' ? 'Ej: 500' : 'Ej: 10'}
-        />
-      </div>
-
-      <div>
-        <label class="block text-base font-medium text-slate-700" for="ajuste-descripcion">Descripción</label>
-        <input
-          id="ajuste-descripcion"
-          value={descripcion}
-          oninput={(ev) => {
-            const v = (ev.currentTarget as HTMLInputElement).value
-            if (restaurarSiRafaga('descripcion', v, ev)) return
-            descripcion = v
-            limpiarErrores()
-          }}
-          class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-lg"
-          type="text"
-          maxlength="80"
-          autocomplete="off"
-          placeholder="Opcional"
-        />
-      </div>
-
       {#if esDescuento}
-        <div>
-          <label class="block text-base font-medium text-slate-700" for="ajuste-pin">PIN del Dueño</label>
-          <input
-            id="ajuste-pin"
-            bind:this={campoPin}
-            value={pin}
-            oninput={(ev) => {
-              const v = (ev.currentTarget as HTMLInputElement).value
-              if (restaurarSiRafaga('pin', v, ev)) return
-              pin = v
-              limpiarErrores()
-            }}
-            class="mt-1 w-full rounded-lg border border-slate-400 px-4 py-2.5 text-lg"
-            type="password"
-            inputmode="numeric"
-            autocomplete="off"
-          />
-        </div>
+        <p class="nota-modal">El descuento pide el PIN del Dueño.</p>
       {/if}
     </div>
-
-    <div class="mt-6 flex justify-end gap-3">
-      <button
-        type="button"
-        class="rounded-lg px-4 py-2.5 text-lg disabled:opacity-60"
-        tabindex="-1"
-        disabled={enviando}
-        onclick={onCancelar}
-      >
-        Cancelar (Esc)
-      </button>
-      <button
-        type="button"
-        class="rounded-lg bg-slate-900 px-4 py-2.5 text-lg font-semibold text-white disabled:opacity-60"
-        tabindex="-1"
-        disabled={enviando}
-        onclick={() => void confirmar()}
-      >
-        {enviando ? 'Aplicando…' : 'Aplicar (Enter)'}
-      </button>
-    </div>
+    <TecladoNumerico onTecla={alTecla} deshabilitado={enviando} />
   </div>
-</div>
+
+  {#snippet pie()}
+    <button
+      type="button"
+      tabindex="-1"
+      class="boton-primario"
+      data-testid="ajuste-confirmar"
+      disabled={enviando}
+      onmousedown={(ev) => ev.preventDefault()}
+      onclick={() => void confirmar()}>{enviando ? 'Aplicando…' : esDescuento ? 'Aplicar descuento' : 'Aplicar recargo'}</button
+    >
+  {/snippet}
+</MarcoModal>

@@ -1,16 +1,25 @@
 <script lang="ts">
-  // Pago a proveedor (Y; RF-50, @PC-1 HU-20). Modo MODAL (el lector se
-  // ignora). Tres pasos: buscar (filtro y lista de activos; ↑/↓ y Enter
-  // eligen), alta rápida con solo el nombre ("Nuevo proveedor") y datos (monto
-  // y concepto; Enter registra). Esc / Alt+V cierran. El backend valida, abre
-  // el cajón e imprime el ticket interno. Plan T-PC1-18, tanda 3.
+  // Pago a proveedor (Y) en un paso, como el lienzo Proveedor (T-DIS-04 carril B; RF-50, @PC-1 HU-20). Modo MODAL
+  // (el lector se ignora). Bajo «Proveedor»: sin proveedor elegido, el buscador con la lista (↑/↓ y Enter eligen) o
+  // el alta rápida («+ Nuevo», solo el nombre); elegido, el botón azul con «Cambiar», que vuelve a la lista sin
+  // perder el importe. Importe grande con teclado en pantalla y «Factura del proveedor (opcional)», que viaja en el
+  // concepto del movimiento (sin columna propia). Esc / Alt+V / ✕ cierran.
+  // El backend valida, abre el cajón e imprime el ticket interno.
   import { onMount, tick } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteCaja, type MovimientoCaja } from '../lib/cajaApi'
   import { parsearCentavos } from '../lib/dinero'
+  import { conceptoProveedor, MAX_FACTURA_PROVEEDOR, rotuloConImporte } from '../lib/modalesDinero'
+  import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../lib/montoEntrada'
   import { crearClienteProveedores, type Proveedor } from '../lib/proveedores'
+  import { crearGuardaRafaga } from '../lib/rafaga'
+  import { aplicarTeclaNumerica, type TeclaNumerica } from '../lib/tecladoNumerico'
   import { api } from '../stores/sesion.svelte'
+  import { esDeRafaga } from '../teclado/lectorDom'
+  import CampoGrande from './marco/CampoGrande.svelte'
+  import MarcoModal from './marco/MarcoModal.svelte'
+  import TecladoNumerico from './marco/TecladoNumerico.svelte'
 
   let {
     onHecho,
@@ -39,12 +48,31 @@
   let seleccion = $state(0)
   let elegido = $state<Proveedor | null>(null)
   let textoNombre = $state('')
-  let textoMonto = $state('')
-  let textoConcepto = $state('')
+  let monto = $state('')
+  let factura = $state('')
   let enviando = $state(false)
   let error = $state<string | null>(null)
   let errorCarga = $state(false)
   let carga: Promise<void> = Promise.resolve()
+
+  const centavos = $derived(parsearCentavos(sinComaFinal(monto)))
+  const rotulo = $derived.by(() => {
+    if (enviando) return 'Enviando…'
+    if (paso === 'buscar') return errorCarga && proveedores.length === 0 && !cargando ? 'Reintentar' : 'Elegir'
+    if (paso === 'alta') return 'Crear'
+    return rotuloConImporte('Pagar', centavos !== null && centavos > 0 ? centavos : null)
+  })
+
+  const guarda = crearGuardaRafaga<{ monto: string; factura: string; filtro: string; textoNombre: string }>({
+    capturar: () => ({ monto, factura, filtro, textoNombre }),
+    aplicar: (p) => {
+      monto = p.monto
+      factura = p.factura
+      filtro = p.filtro
+      textoNombre = p.textoNombre
+    },
+    esDeRafaga,
+  })
 
   function normalizar(s: string): string {
     return s
@@ -116,9 +144,41 @@
   }
 
   function alFiltrar(ev: Event): void {
-    filtro = (ev.currentTarget as HTMLInputElement).value
+    const v = (ev.currentTarget as HTMLInputElement).value
+    if (guarda.restaurarSi(ev, (p) => v === p.filtro)) return
+    filtro = v
     seleccion = 0
     if (!errorCarga) error = null
+  }
+
+  function alEscribirNombre(ev: Event): void {
+    const v = (ev.currentTarget as HTMLInputElement).value
+    if (guarda.restaurarSi(ev, (p) => v === p.textoNombre)) return
+    textoNombre = v
+    error = null
+  }
+
+  function alEscribirMonto(ev: Event): void {
+    const c = ev.currentTarget as HTMLInputElement
+    const e = entradaDesdeTexto(c.value)
+    if (!guarda.restaurarSi(ev, (p) => e === p.monto)) {
+      monto = e
+      error = null
+    }
+    c.value = formatearEntrada(monto)
+  }
+
+  function alEscribirFactura(ev: Event): void {
+    const v = (ev.currentTarget as HTMLInputElement).value
+    if (guarda.restaurarSi(ev, (p) => v === p.factura)) return
+    factura = v
+    error = null
+  }
+
+  function alTecla(t: TeclaNumerica): void {
+    if (enviando || paso !== 'datos') return
+    monto = aplicarTeclaNumerica(monto, t)
+    error = null
   }
 
   function abrirAlta(): void {
@@ -126,6 +186,14 @@
     error = null
     textoNombre = ''
     void irA('alta')
+  }
+
+  function cambiar(): void {
+    if (enviando) return
+    error = null
+    filtro = ''
+    seleccion = Math.max(0, proveedores.findIndex((p) => p.id === elegido?.id))
+    void irA('buscar')
   }
 
   export function moverSeleccion(delta: -1 | 1): void {
@@ -154,10 +222,9 @@
       error = 'Elegí un proveedor.'
       return
     }
-    const monto = parsearCentavos(textoMonto)
-    if (monto === null || monto <= 0) {
+    if (centavos === null || centavos <= 0) {
       audio.error()
-      error = 'Ingresá un monto mayor a $0.'
+      error = 'Ingresá un importe mayor a $0.'
       campoMonto?.focus()
       return
     }
@@ -166,8 +233,8 @@
     try {
       const m = await caja.registrarMovimiento({
         tipo: 'PAGO_PROVEEDOR',
-        montoCentavos: monto,
-        concepto: textoConcepto,
+        montoCentavos: centavos,
+        concepto: conceptoProveedor(factura),
         proveedorId: elegido.id,
       })
       onHecho(m)
@@ -197,7 +264,7 @@
       const p = filtrados[seleccion]
       if (p === undefined) {
         audio.error()
-        error = proveedores.length === 0 ? 'No hay proveedores. Creá uno con «Nuevo proveedor».' : 'No hay proveedores que coincidan.'
+        error = proveedores.length === 0 ? 'No hay proveedores. Creá uno con «+ Nuevo».' : 'No hay proveedores que coincidan.'
         return
       }
       elegir(p)
@@ -207,153 +274,126 @@
   }
 </script>
 
-<div class="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/50 p-4" role="presentation">
-  <div
-    class="flex max-h-full w-full max-w-2xl flex-col rounded-xl bg-white p-6 shadow-xl outline-none"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="titulo-pago-proveedor"
-  >
-    <div class="flex flex-wrap items-baseline justify-between gap-2">
-      <h2 id="titulo-pago-proveedor" class="text-2xl font-bold">Pago a proveedor</h2>
-      <span class="text-sm text-slate-500">
-        {paso === 'buscar' ? '↑ ↓ elegir · Enter seguir · Esc cerrar' : paso === 'alta' ? 'Enter crear · Esc cerrar' : 'Enter registrar · Esc cerrar'}
-      </span>
-    </div>
-
-    {#if error}
-      <p class="mt-3 rounded-lg bg-red-50 px-4 py-2 font-medium text-red-700" role="alert">{error}</p>
-    {/if}
-
-    {#if paso === 'buscar'}
-      <label class="mt-4 block text-base font-medium text-slate-700" for="campo-buscar-proveedor">Buscar proveedor</label>
-      <input
-        id="campo-buscar-proveedor"
-        bind:this={campoBuscar}
-        value={filtro}
-        oninput={alFiltrar}
-        class="mt-1 w-full rounded-lg border border-slate-400 px-4 py-3 text-xl"
-        type="text"
-        autocomplete="off"
-        spellcheck="false"
-        placeholder="Nombre del proveedor"
-      />
-      <div class="mt-4 min-h-0 max-h-72 flex-1 overflow-y-auto rounded-lg border border-slate-200">
-        {#if cargando}
-          <p class="px-4 py-6 text-center text-slate-500">Cargando proveedores…</p>
-        {:else if errorCarga && proveedores.length === 0}
-          <p class="px-4 py-6 text-center text-slate-600">No se pudieron cargar los proveedores.</p>
-        {:else if filtrados.length === 0}
-          <p class="px-4 py-6 text-center text-slate-600">No hay proveedores que coincidan.</p>
-        {:else}
-          <ul bind:this={lista} role="listbox" aria-label="Proveedores">
-            {#each filtrados as p, i (p.id)}
-              {@const resaltada = i === seleccion}
-              <li
-                data-testid="proveedor-fila"
-                role="option"
-                aria-selected={resaltada}
-                tabindex="-1"
-                class="cursor-pointer border-b border-slate-100 px-4 py-3 text-lg last:border-b-0 {resaltada
-                  ? 'bg-amber-100 font-semibold'
-                  : 'hover:bg-slate-50'}"
-                onclick={() => elegir(p)}
-                onkeydown={() => {}}
-              >
-                {p.nombre}
-              </li>
-            {/each}
-          </ul>
-        {/if}
-      </div>
-    {:else if paso === 'alta'}
-      <label class="mt-4 block text-base font-medium text-slate-700" for="campo-nombre-proveedor">Nombre del proveedor</label>
-      <input
-        id="campo-nombre-proveedor"
-        bind:this={campoNombre}
-        bind:value={textoNombre}
-        oninput={() => (error = null)}
-        class="mt-1 w-full rounded-lg border border-slate-400 px-4 py-3 text-xl"
-        type="text"
-        maxlength="100"
-        autocomplete="off"
-        spellcheck="false"
-      />
-    {:else}
-      <div class="mt-4 flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-4 py-3">
-        <div>
-          <p class="text-sm text-slate-500">Proveedor</p>
-          <p class="text-xl font-bold text-slate-900" data-testid="proveedor-elegido">{elegido?.nombre ?? ''}</p>
+<MarcoModal
+  titulo="Pago a proveedor"
+  onCerrar={onCerrar}
+  tamano="h-[38.75em] max-w-[53.75em]"
+  idTitulo="titulo-pago-proveedor"
+  testid="modal-pago-proveedor"
+  cerrarDeshabilitado={enviando}
+  onkeydown={(ev) => guarda.alTeclear(ev)}
+>
+  <div class="flex min-h-0 flex-1 gap-[1em]">
+    <div class="flex min-w-0 flex-1 flex-col gap-[0.75em]">
+      {#if paso === 'datos'}
+        <span class="etiqueta-campo mb-0">Proveedor</span>
+        <div class="flex gap-[0.5em]">
+          <button
+            type="button"
+            tabindex="-1"
+            class="flex h-[3.2941em] min-w-0 flex-1 items-center justify-between gap-[0.5em] rounded-[0.7059em] border-2 border-foco bg-seleccion px-[0.9412em] text-[1.0625em] font-bold text-info-texto disabled:opacity-60"
+            disabled={enviando}
+            onmousedown={(ev) => ev.preventDefault()}
+            onclick={cambiar}
+          >
+            <span class="truncate" data-testid="proveedor-elegido">{elegido?.nombre ?? ''}</span>
+            <span class="shrink-0 text-[0.8235em] font-semibold">Cambiar</span>
+          </button>
+          <button type="button" tabindex="-1" class="boton-secundario" disabled={enviando} onmousedown={(ev) => ev.preventDefault()} onclick={abrirAlta}>+ Nuevo</button>
         </div>
-        <button
-          type="button"
-          class="rounded-lg px-3 py-1.5 text-sm font-medium text-slate-700 underline disabled:opacity-60"
-          tabindex="-1"
-          disabled={enviando}
-          onclick={() => void irA('buscar')}
-        >
-          Cambiar
-        </button>
-      </div>
-      <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div>
-          <label class="block text-base font-medium text-slate-700" for="pago-monto">Monto</label>
+        <CampoGrande id="pago-monto" etiqueta="Importe" valor={formatearEntrada(monto)} onInput={alEscribirMonto} bind:campo={campoMonto} />
+        <div class="flex flex-col">
+          <label class="etiqueta-campo" for="pago-factura">Factura del proveedor (opcional)</label>
           <input
-            id="pago-monto"
-            bind:this={campoMonto}
-            bind:value={textoMonto}
-            oninput={() => (error = null)}
-            class="mt-1 w-full rounded-lg border border-slate-400 px-4 py-2.5 text-right text-2xl"
+            id="pago-factura"
+            value={factura}
+            oninput={alEscribirFactura}
+            class="campo-chico px-[0.9em] tabular-nums"
             type="text"
-            inputmode="decimal"
+            maxlength={MAX_FACTURA_PROVEEDOR}
             autocomplete="off"
             spellcheck="false"
           />
         </div>
-        <div>
-          <label class="block text-base font-medium text-slate-700" for="pago-concepto">Concepto</label>
+      {:else if paso === 'buscar'}
+        <label class="etiqueta-campo mb-0" for="campo-buscar-proveedor">Buscar proveedor</label>
+        <div class="flex gap-[0.5em]">
           <input
-            id="pago-concepto"
-            bind:value={textoConcepto}
-            oninput={() => (error = null)}
-            class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-lg"
+            id="campo-buscar-proveedor"
+            bind:this={campoBuscar}
+            value={filtro}
+            oninput={alFiltrar}
+            class="campo-chico min-w-0 flex-1"
             type="text"
-            maxlength="80"
             autocomplete="off"
-            placeholder="Opcional"
+            spellcheck="false"
+            placeholder="Nombre del proveedor"
           />
+          <button type="button" tabindex="-1" class="boton-secundario" disabled={enviando} onmousedown={(ev) => ev.preventDefault()} onclick={abrirAlta}>+ Nuevo</button>
         </div>
-      </div>
-    {/if}
-
-    <div class="mt-6 flex flex-wrap items-center justify-between gap-3">
-      {#if paso !== 'alta'}
-        <button
-          type="button"
-          class="rounded-lg border border-slate-300 px-4 py-2.5 text-base font-medium text-slate-700 disabled:opacity-50"
-          tabindex="-1"
-          disabled={enviando}
-          onclick={abrirAlta}
-        >
-          Nuevo proveedor
-        </button>
+        <div class="min-h-0 flex-1 overflow-y-auto rounded-[0.75em] border border-borde">
+          {#if cargando}
+            <p class="px-[1em] py-[1.5em] text-center text-tinta-2">Cargando proveedores…</p>
+          {:else if errorCarga && proveedores.length === 0}
+            <p class="px-[1em] py-[1.5em] text-center text-tinta-2">No se pudieron cargar los proveedores.</p>
+          {:else if filtrados.length === 0}
+            <p class="px-[1em] py-[1.5em] text-center text-tinta-2">No hay proveedores que coincidan.</p>
+          {:else}
+            <ul bind:this={lista} role="listbox" aria-label="Proveedores">
+              {#each filtrados as p, i (p.id)}
+                {@const resaltada = i === seleccion}
+                <li
+                  data-testid="proveedor-fila"
+                  role="option"
+                  aria-selected={resaltada}
+                  tabindex="-1"
+                  class="flex h-[3.2941em] cursor-pointer items-center border-b border-superficie-2 px-[0.9412em] text-[1.0625em] last:border-b-0 {resaltada
+                    ? 'bg-seleccion font-bold text-info-texto'
+                    : 'hover:bg-fondo'}"
+                  onmousedown={(ev) => ev.preventDefault()}
+                  onclick={() => elegir(p)}
+                  onkeydown={() => {}}
+                >
+                  {p.nombre}
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        </div>
       {:else}
-        <span></span>
+        <label class="etiqueta-campo mb-0" for="campo-nombre-proveedor">Nombre del proveedor</label>
+        <input
+          id="campo-nombre-proveedor"
+          bind:this={campoNombre}
+          value={textoNombre}
+          oninput={alEscribirNombre}
+          class="campo-chico"
+          type="text"
+          maxlength="100"
+          autocomplete="off"
+          spellcheck="false"
+        />
       {/if}
-      <div class="flex gap-3">
-        <button type="button" class="rounded-lg px-4 py-2.5 text-lg disabled:opacity-60" tabindex="-1" disabled={enviando} onclick={onCerrar}>
-          Cancelar (Esc)
-        </button>
-        <button
-          type="button"
-          class="rounded-lg bg-slate-900 px-4 py-2.5 text-lg font-semibold text-white disabled:opacity-60"
-          tabindex="-1"
-          disabled={enviando}
-          onclick={() => void confirmar()}
-        >
-          {#if enviando}Enviando…{:else if paso === 'buscar'}{errorCarga && proveedores.length === 0 && !cargando ? 'Reintentar (Enter)' : 'Elegir (Enter)'}{:else if paso === 'alta'}Crear (Enter){:else}Registrar (Enter){/if}
-        </button>
-      </div>
+      {#if paso !== 'buscar'}<div class="flex-1"></div>{/if}
+      {#if error}
+        <p class="text-[0.9375em] font-semibold text-error" role="alert">{error}</p>
+      {/if}
+      {#if paso === 'datos'}
+        <p class="nota-modal">Se abre el cajón al registrarlo.</p>
+      {/if}
     </div>
+    <TecladoNumerico onTecla={alTecla} deshabilitado={enviando || paso !== 'datos'} />
   </div>
-</div>
+
+  {#snippet pie()}
+    <button
+      type="button"
+      tabindex="-1"
+      class="boton-primario"
+      data-testid="proveedor-confirmar"
+      disabled={enviando}
+      onmousedown={(ev) => ev.preventDefault()}
+      onclick={() => void confirmar()}>{rotulo}</button
+    >
+  {/snippet}
+</MarcoModal>
