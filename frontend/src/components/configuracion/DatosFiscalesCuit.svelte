@@ -63,11 +63,20 @@
 
   onMount(() => {
     dialogo?.focus()
-    return () => {
-      certArchivo = ''
-      claveArchivo = ''
-    }
+    return olvidarSecretos
   })
+
+  // RNF-04 (revisión F4): certificado y clave no quedan en memoria ni en los campos después de intentar
+  // cargarlos (bien, mal o con el PIN cancelado) ni al cerrar el modal.
+  function olvidarSecretos(): void {
+    certArchivo = ''
+    claveArchivo = ''
+    certPegado = ''
+    clavePegada = ''
+    nombreCert = ''
+    nombreClave = ''
+    for (const i of dialogo?.querySelectorAll<HTMLInputElement>('input[type="file"]') ?? []) i.value = ''
+  }
 
   function empezar(): void {
     estado = ''
@@ -132,16 +141,13 @@
     }
     ocupado = true
     try {
-      if (!(await pedirPin((pin) => fiscal.cargarCertificado(cuit.cuit, cert.pem, clave.pem, pin)))) return
-      certArchivo = ''
-      claveArchivo = ''
-      certPegado = ''
-      clavePegada = ''
-      nombreCert = ''
-      nombreClave = ''
+      const hecho = await pedirPin((pin) => fiscal.cargarCertificado(cuit.cuit, cert.pem, clave.pem, pin))
+      olvidarSecretos()
+      if (!hecho) return
       await recargar()
       estado = 'Certificado cargado.'
     } catch (e) {
+      olvidarSecretos()
       error = mensajeDe(e)
     } finally {
       ocupado = false

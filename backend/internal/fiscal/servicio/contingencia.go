@@ -64,9 +64,9 @@ type RepoContingencia interface {
 	EmisionesAbiertas(ctx context.Context, q db.Ejecutor) (abiertas map[int64]bool, cierres map[int64]string, err error)
 	// EmisionAbierta dice si el comprobante ya tiene un ComprobanteEmisionPedida PENDIENTE o EN_PROCESO.
 	EmisionAbierta(ctx context.Context, q db.Ejecutor, id int64) (bool, error)
-	// EventoEmisionAbierto devuelve el ComprobanteEmisionPedida PENDIENTE o EN_PROCESO del comprobante (el más nuevo) y su
-	// estado; ok = false si no hay ninguno (serie trabada).
-	EventoEmisionAbierto(ctx context.Context, q db.Ejecutor, id int64) (eventoID int64, estado string, ok bool, err error)
+	// EventoEmisionAbierto devuelve el ComprobanteEmisionPedida PENDIENTE o EN_PROCESO del comprobante (el más nuevo);
+	// ok = false si no hay ninguno (serie trabada).
+	EventoEmisionAbierto(ctx context.Context, q db.Ejecutor, id int64) (ev EventoEmision, ok bool, err error)
 	// EventosFacturacion devuelve los eventos de facturación abiertos con intentos o en ERROR.
 	EventosFacturacion(ctx context.Context, q db.Ejecutor) ([]FilaEvento, error)
 	// Omitidos devuelve los VentaFacturacionPedida cerrados con omitido_receptor desde la fecha.

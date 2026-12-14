@@ -188,3 +188,19 @@ describe('instalar: desinstalar', () => {
     expect(unlock).toHaveBeenCalled()
   })
 })
+
+// T-DIS-06, revisión F4: el bloqueo cancela Alt+V siempre; los modales tienen que distinguir esa cancelación de la de
+// otro oyente que ya usó la tecla (lib/volver.teclaUsada).
+describe('bloqueadaPorNavegador', () => {
+  it('marca solo los eventos que canceló el bloqueo', async () => {
+    const { bloqueadaPorNavegador } = await import('./instalar')
+    const d = new DestinoFalso()
+    const quitar = instalarBloqueo({ destino: d, teclado: null })
+    const altV = d.disparar('keydown', { key: 'v', altKey: true })
+    const letra = d.disparar('keydown', { key: 'a' })
+    expect(altV.preventDefault).toHaveBeenCalled()
+    expect(bloqueadaPorNavegador(altV as unknown as Event)).toBe(true)
+    expect(bloqueadaPorNavegador(letra as unknown as Event)).toBe(false)
+    quitar()
+  })
+})

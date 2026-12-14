@@ -1,7 +1,7 @@
 <script lang="ts">
   // Diálogo de Mercado Pago de una cuenta de cobro (RF-07), con PIN (RN-21).
-  // El campo del token no se enlaza al estado: se lee y se vacía al enviar, y
-  // desaparece al cerrar (RNF-04). El lector lo ignora la vista y devuelve el
+  // El campo del token no se enlaza al estado: se lee al enviar y se vacía al
+  // conectar bien o al cerrar; si se cancela el PIN o falla, queda para reintentar (RNF-04; revisión F4). El lector lo ignora la vista y devuelve el
   // campo a como estaba (RN-15). T-PC2-02.
   // T-DIS-06: bocetos ModalConexionMP (640×460, «Conectar · PIN» en el pie) y ModalConexionMPConectada (860×580,
   // tarjetas con su botón arriba, sin pie). La ✕ reemplaza «Cerrar» (mismo nombre accesible).
@@ -92,7 +92,12 @@
   onMount(() => {
     ;(campo ?? dialogo)?.focus()
     void cargarListas()
+    return vaciarToken
   })
+
+  function vaciarToken(): void {
+    if (campo) campo.value = ''
+  }
 
   async function reemplazar(): Promise<void> {
     reemplazando = true
@@ -138,8 +143,8 @@
     ev.preventDefault()
     if (ocupado || !campo) return
     const token = campo.value.trim()
-    campo.value = ''
     if (token === '') {
+      campo.value = ''
       estado = ''
       error = 'Pegá el token de Mercado Pago.'
       return
@@ -148,6 +153,7 @@
     void ejecutar(mensaje, () =>
       pedirPin(async (pin) => {
         avisos = (await mp.conectar(cuenta.id, token, pin)).avisos
+        vaciarToken()
       }),
     )
   }

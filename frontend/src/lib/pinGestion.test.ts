@@ -13,9 +13,15 @@ describe('ejecutarConPin', () => {
     expect(accion).toHaveBeenCalledWith('7391')
   })
 
-  it.each(['pin_incorrecto', 'pin_formato', 'pin_requerido', 'pin_bloqueado'])('%s: queda abierta con el mensaje', async (codigo) => {
+  it.each(['pin_incorrecto', 'pin_formato', 'pin_requerido'])('%s: queda abierta con el mensaje', async (codigo) => {
     const accion = vi.fn().mockRejectedValue(new ErrorApi(codigo, 'El PIN no es correcto.', 403))
     expect(await ejecutarConPin(accion, '0000')).toEqual({ tipo: 'errorPin', mensaje: 'El PIN no es correcto.' })
+  })
+
+  // Revisión F4 (seguridad): con el PIN bloqueado la ventanita queda abierta pero no deja reintentar.
+  it('pin_bloqueado: queda abierta con el mensaje y marcada como bloqueada', async () => {
+    const accion = vi.fn().mockRejectedValue(new ErrorApi('pin_bloqueado', 'PIN bloqueado por 5 minutos.', 429))
+    expect(await ejecutarConPin(accion, '0000')).toEqual({ tipo: 'errorPin', mensaje: 'PIN bloqueado por 5 minutos.', bloqueado: true })
   })
 
   it('otro error vuelve a la pantalla (por ejemplo, configuración cambiada)', async () => {

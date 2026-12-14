@@ -106,7 +106,12 @@ describe('datos, detalle y botones', () => {
     expect(puedeReintentar(cbte())).toBe(false)
     expect(puedeReintentar(cbte({ reintentable: false }))).toBe(false)
     expect(puedeReintentar(cbte({ reintentable: true }))).toBe(true)
-    expect(textoResultadoReintento('ADELANTADO')).toBe('Se vuelve a probar ahora.')
-    expect(textoResultadoReintento('EN_CURSO')).toContain('Ya se está probando')
+  })
+  // Revisión F4 (fiscal): ADELANTADO no garantiza que salga ya (la serie puede estar ocupada) y EN_CURSO incluye «se
+  // probó hace menos de 30 s»: ninguno promete «ahora».
+  it('Reintentar ahora: textos llanos según la respuesta, sin prometer «ahora»', () => {
+    expect(textoResultadoReintento('ADELANTADO')).toBe('Listo: se vuelve a mandar a ARCA apenas se pueda.')
+    expect(textoResultadoReintento('EN_CURSO')).toBe('Se está probando o se probó hace un momento. Sigue probando sola.')
+    for (const r of ['ADELANTADO', 'EN_CURSO'] as const) expect(textoResultadoReintento(r)).not.toMatch(/ahora/i)
   })
 })

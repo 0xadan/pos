@@ -172,6 +172,50 @@ test.describe('gestión, carril D: Cobros recibidos y Facturación pendiente', (
     await expect(pausar).toHaveText('Reanudar la facturación · PIN')
   })
 
+  // Revisión F4 (8.3): si una cuenta falla a mitad, el aviso dice cuántas quedaron pausadas y cuáles no.
+  test('cobros recibidos: pausar a medias avisa cuáles quedaron pausadas y cuáles no', async ({ page }) => {
+    await simularCobros(page, [cobroJSON(1)], [cuentaEstado(71, 'Mercado Pago Adán'), cuentaEstado(72, 'Mercado Pago Local')])
+    await page.route(/\/api\/cuentas-cobro(\?.*)?$/, (r) =>
+      json(r, { cuentas: [cuentaCobroJSON(71, 'Mercado Pago Adán'), cuentaCobroJSON(72, 'Mercado Pago Local'), cuentaCobroJSON(74, 'MP Feria')] }),
+    )
+    await page.route(/\/api\/cuentas-cobro\/\d+\/facturacion$/, (r) =>
+      r.request().url().endsWith('/71/facturacion')
+        ? json(r, { cuenta: cuentaCobroJSON(71, 'x'), sin_cambios: false })
+        : json(r, { error: { codigo: 'sin_conexion', mensaje: 'No hay conexión con el sistema.' } }, 503),
+    )
+    await irA(page, '#/cobros-recibidos', 'Cobros recibidos')
+    await page.getByTestId('boton-pausar-facturacion').click()
+    await confirmarPinGestion(page)
+    await expect(page.getByTestId('error-accion-cobro')).toContainText(
+      'Se pausó la facturación de 1 de 3 cuentas (Mercado Pago Adán). Quedaron sin pausar: Mercado Pago Local y MP Feria.',
+    )
+    await expect(page.getByTestId('aviso-cobros')).toHaveCount(0)
+  })
+
+  // Revisión F4 (seguridad, RN-21): con el PIN bloqueado la ventanita no deja reintentar; ✕ sigue cerrando.
+  test('PIN bloqueado: «Aceptar» y el teclado quedan deshabilitados y se puede cerrar', async ({ page }) => {
+    await simularCobros(page, [cobroJSON(1)], [cuentaEstado(71, 'Mercado Pago Adán')])
+    await page.route(/\/api\/cuentas-cobro(\?.*)?$/, (r) => json(r, { cuentas: [cuentaCobroJSON(71, 'Mercado Pago Adán')] }))
+    let pedidos = 0
+    await page.route(/\/api\/cuentas-cobro\/\d+\/facturacion$/, (r) => {
+      pedidos++
+      return json(r, { error: { codigo: 'pin_bloqueado', mensaje: 'Demasiados intentos. Probá en 5 minutos.' } }, 429)
+    })
+    await irA(page, '#/cobros-recibidos', 'Cobros recibidos')
+    await page.getByTestId('boton-pausar-facturacion').click()
+    const v = await confirmarPinGestion(page)
+    await expect(v.getByRole('alert')).toHaveText('Demasiados intentos. Probá en 5 minutos.')
+    await expect(v.getByTestId('ventana-pin-aceptar')).toBeDisabled()
+    for (const b of await v.getByTestId('ventana-pin-teclado').getByRole('button').all()) await expect(b).toBeDisabled()
+    await v.getByLabel('PIN del Dueño').focus()
+    await page.keyboard.type('1234')
+    await page.keyboard.press('Enter')
+    await expect(v.getByLabel('PIN del Dueño')).toHaveValue('')
+    expect(pedidos).toBe(1)
+    await v.getByTestId('ventana-pin-cerrar').click()
+    await expect(v).toHaveCount(0)
+  })
+
   test.describe('facturación pendiente', () => {
     const comprobante = (id: number, p: Record<string, unknown> = {}) => ({
       id,
@@ -245,7 +289,7 @@ test.describe('gestión, carril D: Cobros recibidos y Facturación pendiente', (
       const boton = page.getByTestId('reintentar-1')
       expect((await boton.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
       await boton.click()
-      await expect(page.getByTestId('aviso-pendientes')).toContainText('Se vuelve a probar ahora.')
+      await expect(page.getByTestId('aviso-pendientes')).toContainText('Listo: se vuelve a mandar a ARCA apenas se pueda.')
       await boton.click()
       await expect(page.getByTestId('aviso-pendientes')).toContainText('Pasaron más de 5 días: hay que destrabarla con el PIN.')
       await expect(page.getByTestId('aviso-pendientes')).toHaveAttribute('data-tono', 'error')

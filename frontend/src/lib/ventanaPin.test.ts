@@ -2,7 +2,7 @@
 // dígitos; nada se envía solo al llegar a 4. Teclado 1 2 3 / 4 5 6 / 7 8 9 / (vacía) 0 ⌫.
 import { describe, expect, it } from 'vitest'
 import { TECLAS_PIN } from './tecladoNumerico'
-import { aplicarTeclaPin, esErrorDePin, PIN_MAX, PIN_MIN, pinDesdeTexto, pinListo, puntosPin } from './ventanaPin'
+import { aplicarTeclaPin, errorPinDe, esErrorDePin, PIN_MAX, PIN_MIN, pinDesdeTexto, pinListo, puntosPin } from './ventanaPin'
 
 describe('TECLAS_PIN', () => {
   it('orden del lienzo, con la tecla vacía', () => {
@@ -62,5 +62,13 @@ describe('esErrorDePin', () => {
   it('errores que dejan la ventanita abierta', () => {
     for (const c of ['pin_incorrecto', 'pin_requerido', 'pin_formato', 'pin_bloqueado']) expect(esErrorDePin(c)).toBe(true)
     for (const c of ['sin_conexion', 'datos_invalidos', 'sin_turno', '']) expect(esErrorDePin(c)).toBe(false)
+  })
+})
+
+// Revisión F4 (seguridad, RN-21): pin_bloqueado deshabilita «Aceptar» y el teclado de la ventanita.
+describe('errorPinDe', () => {
+  it('marca bloqueado solo con pin_bloqueado', () => {
+    expect(errorPinDe('pin_bloqueado', 'Bloqueado.')).toEqual({ errorPin: 'Bloqueado.', bloqueado: true })
+    for (const c of ['pin_incorrecto', 'pin_requerido', 'pin_formato']) expect(errorPinDe(c, 'No.')).toEqual({ errorPin: 'No.' })
   })
 })

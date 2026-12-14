@@ -6,7 +6,8 @@
 // misma auditoría) y decide qué pasa después. Nunca se guarda el PIN acá.
 
 /** Qué devuelve `enviar`: listo (se cierra la ventanita) o un error de PIN (queda abierta y se borra lo escrito). */
-export type ResultadoPin = { listo: true } | { errorPin: string }
+/** `bloqueado`: el backend respondió `pin_bloqueado`; la ventanita no deja reintentar (solo cerrar). */
+export type ResultadoPin = { listo: true } | { errorPin: string; bloqueado?: true }
 
 export interface PedidoPin {
   /** Renglón chico del lienzo: «Para hacer un», «Para», «Para devolver». */

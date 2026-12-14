@@ -9,6 +9,7 @@ import {
   insigniaCobro,
   lineaOperacion,
   opcionesFiltroEstado,
+  textoCambioParcial,
 } from './cobrosRecibidosVista'
 
 function cobro(p: Partial<CobroRecibido> = {}): CobroRecibido {
@@ -117,5 +118,19 @@ describe('accionFacturacionGlobal (8.3, ADR 0047: pausar no factura nada)', () =
   it('sin facturación configurada no hay botón', () => {
     expect(accionFacturacionGlobal([{ id: 1, ...base, rubroId: null, facturarAutomatico: false, pausada: false }])).toBeNull()
     expect(accionFacturacionGlobal([])).toBeNull()
+  })
+})
+
+// Revisión F4 (8.3): si el PUT de una cuenta falla a mitad, el aviso dice cuántas quedaron y cuáles no.
+describe('textoCambioParcial', () => {
+  it('pausar: cuántas, cuáles quedaron y cuáles no, con el motivo', () => {
+    expect(textoCambioParcial('pausar', ['MP Adán'], ['MP Local', 'MP Feria'], 'No hay conexión con el sistema.')).toBe(
+      'Se pausó la facturación de 1 de 3 cuentas (MP Adán). Quedaron sin pausar: MP Local y MP Feria. No hay conexión con el sistema.',
+    )
+  })
+  it('reanudar en plural', () => {
+    expect(textoCambioParcial('reanudar', ['A', 'B'], ['C'], 'Falló.')).toBe(
+      'Se reanudó la facturación de 2 de 3 cuentas (A y B). Quedó sin reanudar: C. Falló.',
+    )
   })
 })

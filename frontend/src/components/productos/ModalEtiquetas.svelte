@@ -4,6 +4,7 @@
   // «Imprimir N etiquetas». La lectura del lector la manda Productos con agregarCodigo (RN-15: modal con campo
   // de código). Esc y ✕ cierran. El modal Alt+E de la caja es otro (components/ModalEtiquetas.svelte).
   import { onMount, tick } from 'svelte'
+  import { esTeclaVolver, teclaUsada, usarTecla } from '../../lib/volver'
   import { textoImprimirEtiquetas, type ClienteEtiquetas } from '../../lib/etiquetasApi'
   import MarcoModal from '../marco/MarcoModal.svelte'
   import ColaEtiquetas from './ColaEtiquetas.svelte'
@@ -24,9 +25,11 @@
     cola?.enfocarCampo()
   }
 
+  // Esc o la tecla de volver (Alt+V), como los demás modales; si otro oyente ya la usó, no cierra.
   function alTeclear(ev: KeyboardEvent): void {
-    if (ev.key === 'Escape') {
-      ev.preventDefault()
+    if (teclaUsada(ev) || ev.repeat) return
+    if (esTeclaVolver(ev)) {
+      usarTecla(ev)
       onCerrar()
     }
   }

@@ -13,7 +13,7 @@ export interface MotivoPin {
 
 export const MOTIVO_PIN_POR_DEFECTO: MotivoPin = { para: 'Para guardar', que: 'los cambios' }
 
-export type DesenlacePin = { tipo: 'hecho' } | { tipo: 'errorPin'; mensaje: string } | { tipo: 'error'; error: unknown }
+export type DesenlacePin = { tipo: 'hecho' } | { tipo: 'errorPin'; mensaje: string; bloqueado?: true } | { tipo: 'error'; error: unknown }
 
 /** Corre la acción con el PIN. Error de PIN: la ventanita queda abierta; otro error: vuelve a la pantalla. */
 export async function ejecutarConPin(accion: (pin: string) => Promise<unknown>, pin: string): Promise<DesenlacePin> {
@@ -21,7 +21,9 @@ export async function ejecutarConPin(accion: (pin: string) => Promise<unknown>, 
     await accion(pin)
     return { tipo: 'hecho' }
   } catch (e) {
-    if (e instanceof ErrorApi && esErrorDePin(e.codigo)) return { tipo: 'errorPin', mensaje: e.message }
+    if (e instanceof ErrorApi && esErrorDePin(e.codigo)) {
+      return e.codigo === 'pin_bloqueado' ? { tipo: 'errorPin', mensaje: e.message, bloqueado: true } : { tipo: 'errorPin', mensaje: e.message }
+    }
     return { tipo: 'error', error: e }
   }
 }

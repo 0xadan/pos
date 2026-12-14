@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"time"
 
 	"pos/backend/internal/fiscal/dominio"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/outbox"
 )
 
 // «Reintentar ahora» de Facturación pendiente (T-DIS-06; ADR 0039, 0043 y 0045).
@@ -22,13 +24,38 @@ type AdelantadorOutbox interface {
 	Adelantar(ctx context.Context, id int64) (bool, error)
 }
 
+// EventoEmision es el ComprobanteEmisionPedida abierto de un comprobante, con lo justo para saber cuándo fue su último
+// intento (el outbox no lo guarda aparte).
+type EventoEmision struct {
+	ID       int64
+	Estado   string
+	Intentos int
+	Proximo  time.Time
+	// ConError: ultimo_error no es NULL (el último intento falló). Sin error y con proximo en el futuro, el último pase
+	// devolvió SeguirEn por serie ocupada (EsperaSerieOcupada).
+	ConError bool
+}
+
+// EsperaMinimaReintento: «Reintentar ahora» no adelanta si el último intento fue hace menos que esto (revisión F4 de
+// T-DIS-06): muchos clics no gastan los intentos del outbox ni golpean a ARCA.
+const EsperaMinimaReintento = 30 * time.Second
+
+// ultimoIntento estima cuándo terminó el último intento: proximo_intento menos la espera que puso el outbox.
+func (e EventoEmision) ultimoIntento() time.Time {
+	if !e.ConError {
+		return e.Proximo.Add(-EsperaSerieOcupada)
+	}
+	return e.Proximo.Add(-outbox.Espera(e.Intentos))
+}
+
 // ResultadoReintento dice qué hizo «Reintentar ahora».
 type ResultadoReintento string
 
 const (
 	// ReintentoAdelantado: el evento esperaba y ahora le toca; el worker ya fue despertado.
 	ReintentoAdelantado ResultadoReintento = "ADELANTADO"
-	// ReintentoEnCurso: el worker ya lo está procesando o le toca en la próxima pasada; no se tocó nada.
+	// ReintentoEnCurso: el worker ya lo está procesando, le toca en la próxima pasada o lo intentó hace menos de
+	// EsperaMinimaReintento; no se tocó nada.
 	ReintentoEnCurso ResultadoReintento = "EN_CURSO"
 )
 
@@ -48,10 +75,7 @@ func (s *Servicio) ReintentarAhora(ctx context.Context, id int64) (ResultadoRein
 	if s.adel == nil {
 		return "", errors.New("fiscal: la contingencia no está conectada al outbox")
 	}
-	var (
-		eventoID int64
-		estado   string
-	)
+	var ev EventoEmision
 	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
 		f, err := s.leerPendiente(ctx, q, id)
 		if err != nil {
@@ -68,7 +92,7 @@ func (s *Servicio) ReintentarAhora(ctx context.Context, id int64) (ResultadoRein
 			return ErrReintentoVencido
 		}
 		var ok bool
-		eventoID, estado, ok, err = s.repo.EventoEmisionAbierto(ctx, q, id)
+		ev, ok, err = s.repo.EventoEmisionAbierto(ctx, q, id)
 		if err != nil {
 			return err
 		}
@@ -80,16 +104,17 @@ func (s *Servicio) ReintentarAhora(ctx context.Context, id int64) (ResultadoRein
 	if err != nil {
 		return "", err
 	}
-	if estado != "PENDIENTE" {
+	ahora := s.reloj.Ahora()
+	if ev.Estado != "PENDIENTE" || !ev.Proximo.After(ahora) || ahora.Sub(ev.ultimoIntento()) < EsperaMinimaReintento {
 		return ReintentoEnCurso, nil
 	}
-	movido, err := s.adel.Adelantar(ctx, eventoID)
+	movido, err := s.adel.Adelantar(ctx, ev.ID)
 	if err != nil {
 		return "", err
 	}
 	if !movido {
 		return ReintentoEnCurso, nil
 	}
-	slog.Info("fiscal: reintento de emisión adelantado", "comprobante_id", id, "evento_id", eventoID)
+	slog.Info("fiscal: reintento de emisión adelantado", "comprobante_id", id, "evento_id", ev.ID)
 	return ReintentoAdelantado, nil
 }

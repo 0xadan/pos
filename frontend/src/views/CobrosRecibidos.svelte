@@ -24,6 +24,7 @@
     type CobroConFactura,
   } from '../lib/cobrosFacturacion'
   import { crearAudioWeb } from '../lib/audio'
+  import { esErrorDePin } from '../lib/ventanaPin'
   import {
     etiquetaTipoCobro,
     etiquetaVinculoCobro,
@@ -39,6 +40,7 @@
     insigniaCobro,
     lineaOperacion,
     opcionesFiltroEstado,
+    textoCambioParcial,
     type AccionFacturacionGlobal,
     type FiltroEstadoVista,
   } from '../lib/cobrosRecibidosVista'
@@ -155,6 +157,7 @@
         facturarAutomatico: c.facturarAutomatico ?? false,
         facturarDesde: c.facturarDesde ?? null,
         pausada: c.pausada ?? false,
+        nombre: c.nombre,
       })),
     ),
   )
@@ -167,9 +170,21 @@
     }
   }
 
+  /** Falló una cuenta después de cambiar otras: el aviso dice cuántas quedaron y cuáles no (revisión F4). */
+  class CambioParcial extends Error {}
+
   async function cambiarFacturacion(a: AccionFacturacionGlobal, pin: string): Promise<void> {
-    for (const c of a.cuentas) {
-      await facturacion.configurarFacturacion(c.id, { activo: a.accion === 'reanudar', rubroId: c.rubroId, pin })
+    const hechas: string[] = []
+    for (const [i, c] of a.cuentas.entries()) {
+      try {
+        await facturacion.configurarFacturacion(c.id, { activo: a.accion === 'reanudar', rubroId: c.rubroId, pin })
+      } catch (e) {
+        // Error de PIN o ninguna cambiada: lo maneja la ventanita o la pantalla como siempre.
+        if (hechas.length === 0 || (e instanceof ErrorApi && esErrorDePin(e.codigo))) throw e
+        const faltan = a.cuentas.slice(i).map((x) => x.nombre ?? `Cuenta ${x.id}`)
+        throw new CambioParcial(textoCambioParcial(a.accion, hechas, faltan, e instanceof ErrorApi ? e.message : MENSAJE_GENERICO))
+      }
+      hechas.push(c.nombre ?? `Cuenta ${c.id}`)
     }
   }
 
@@ -418,7 +433,7 @@
       if (r.hecho) avisoHecho = hecha === 'pausar' ? 'Facturación pausada.' : 'Facturación reanudada.'
       else if (r.error) {
         audio.error()
-        errorAccion = r.error instanceof ErrorApi ? r.error.message : MENSAJE_GENERICO
+        errorAccion = r.error instanceof ErrorApi || r.error instanceof CambioParcial ? r.error.message : MENSAJE_GENERICO
       }
       if (r.hecho || r.error) {
         void leerCuentas()

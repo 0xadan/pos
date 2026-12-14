@@ -245,6 +245,12 @@ export function puedeReintentar(c: ComprobantePendiente): boolean {
   return c.reintentable === true
 }
 
+/**
+ * Aviso tras «Reintentar ahora». ADELANTADO no asegura que salga ya (la serie puede estar ocupada) y EN_CURSO incluye
+ * «se probó hace menos de 30 s» (API T-DIS-06 §3): ninguno promete «ahora».
+ */
 export function textoResultadoReintento(r: ResultadoReintento): string {
-  return r === 'ADELANTADO' ? 'Se vuelve a probar ahora.' : 'Ya se está probando. Esperá un momento.'
+  return r === 'ADELANTADO'
+    ? 'Listo: se vuelve a mandar a ARCA apenas se pueda.'
+    : 'Se está probando o se probó hace un momento. Sigue probando sola.'
 }

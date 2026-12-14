@@ -131,7 +131,7 @@ test('mercado pago: conectar, elegir caja, verificar, reemplazar y quitar', asyn
     await abrirMP(page, nombre, 'Conectar…')
     await expect(campo).toHaveValue('')
 
-    // Errores cortos; el campo se vacía al enviar.
+    // Errores cortos; el token queda en el campo para reintentar (revisión F4: se vacía al conectar o al cerrar).
     for (const [token, mensaje] of [
       ['TEST-rechazado-e2e', 'Mercado Pago rechazó el token.'],
       ['TEST-sinconexion-e2e', 'No pudimos conectar con Mercado Pago. Probá de nuevo.'],
@@ -140,13 +140,16 @@ test('mercado pago: conectar, elegir caja, verificar, reemplazar y quitar', asyn
       await modal.getByRole('button', { name: 'Conectar · PIN', exact: true }).click()
       await confirmarPin(page)
       await expect(modal.getByRole('alert')).toContainText(mensaje)
-      await expect(campo).toHaveValue('')
+      await expect(campo).toHaveValue(token)
     }
 
-    // PIN malo no conecta; con el bueno sí.
+    // Cancelar el PIN no borra el token; PIN malo no conecta; con el bueno sí.
     await campo.fill(tokenDe(usuario))
     await modal.getByRole('button', { name: 'Conectar · PIN', exact: true }).click()
-    await expect(campo).toHaveValue('')
+    await page.getByRole('dialog', { name: 'PIN del Dueño' }).getByTestId('ventana-pin-cerrar').click()
+    await expect(campo).toHaveValue(tokenDe(usuario))
+    await modal.getByRole('button', { name: 'Conectar · PIN', exact: true }).click()
+    await expect(campo).toHaveValue(tokenDe(usuario))
     await confirmarPin(page, PIN_MALO)
     await expect(page.getByRole('dialog', { name: 'PIN del Dueño' }).getByRole('alert')).toBeVisible()
     expect(await cuentaApi(page, id)).toMatchObject({ tipo: 'MANUAL' })

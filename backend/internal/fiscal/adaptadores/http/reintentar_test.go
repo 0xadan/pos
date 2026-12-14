@@ -53,9 +53,11 @@ func TestRutasContingencia_Reintentar(t *testing.T) {
 	}
 
 	ahora := db.Fecha(a.Reloj.Ahora())
-	a.SQL(`INSERT INTO outbox (evento, payload_json, estado, intentos, proximo_intento, created_at) VALUES (?, ?, 'PENDIENTE', 2, ?, ?)`,
+	// Décima falla (espera de 10 min) hace 5 min: el último intento fue hace más de 30 s, se puede adelantar.
+	a.SQL(`INSERT INTO outbox (evento, payload_json, estado, intentos, proximo_intento, ultimo_error, created_at)
+		VALUES (?, ?, 'PENDIENTE', 10, ?, 'arca_incierto', ?)`,
 		servicio.EventoComprobanteEmisionPedida, fmt.Sprintf(`{"comprobante_id":%d}`, id),
-		db.Fecha(a.Reloj.Ahora().Add(10*time.Minute)), ahora)
+		db.Fecha(a.Reloj.Ahora().Add(5*time.Minute)), ahora)
 	if !a.reintentable(id) {
 		t.Error("con el evento esperando tiene que ser reintentable")
 	}

@@ -13,7 +13,7 @@
   import { crearGuardaRafaga } from '../lib/rafaga'
   import { aplicarTeclaNumerica, type TeclaNumerica } from '../lib/tecladoNumerico'
   import type { PedidoAgregarSenaEnvase } from '../lib/ticket'
-  import { esErrorDePin } from '../lib/ventanaPin'
+  import { errorPinDe, esErrorDePin } from '../lib/ventanaPin'
   import { api } from '../stores/sesion.svelte'
   import { ventanaPin } from '../stores/ventanaPin.svelte'
   import { esDeRafaga } from '../teclado/lectorDom'
@@ -212,7 +212,7 @@
           onDevuelto(res)
           return { listo: true }
         } catch (e) {
-          if (e instanceof ErrorApi && esErrorDePin(e.codigo)) return { errorPin: e.message }
+          if (e instanceof ErrorApi && esErrorDePin(e.codigo)) return errorPinDe(e.codigo, e.message)
           audio.error()
           errorLocal = mensajeError(e)
           return { listo: true }

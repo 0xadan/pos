@@ -4,11 +4,12 @@
   // lateral de 248 px y `main` con relleno 20×24 y separación 16. El contenido decide qué se desplaza (una tabla
   // con `flex-1 min-h-0`); si no entra, se desplaza el `main` entero. Dentro de `.caja`: crece ×1,25 desde 1600 px.
   // Contadores desde los stores que ya usa la caja (sin API nueva). Esc (o la tecla «volver») sin modal abierto
-  // y fuera de un campo: de una subpantalla a la lista; de la lista, a la caja (lib/gestion.hashAlVolver).
+  // y fuera de un campo: de una subpantalla a la lista; de la lista, a la caja (lib/gestion.hashAlVolver). En un
+  // campo, el primer Esc suelta el foco y el segundo vuelve.
   import { onMount, type Snippet } from 'svelte'
   import { contarCobrosPendientes } from '../../lib/cobrosRecibidos'
   import { hashAlVolver, type PantallaGestion } from '../../lib/gestion'
-  import { esTeclaVolver } from '../../lib/volver'
+  import { esTeclaVolver, teclaUsada } from '../../lib/volver'
   import { cobrosRecibidos } from '../../stores/cobrosRecibidos.svelte'
   import { conexion } from '../../stores/conexion.svelte'
   import { facturacionPendiente } from '../../stores/facturacionPendiente.svelte'
@@ -34,11 +35,19 @@
   }
 
   function alTeclear(ev: KeyboardEvent): void {
-    if (ev.defaultPrevented || ev.repeat || !esTeclaVolver(ev)) return
-    if (document.querySelector('[role="dialog"], [aria-modal="true"]') || esCampo(document.activeElement)) return
+    if (teclaUsada(ev) || ev.repeat || !esTeclaVolver(ev)) return
+    if (document.querySelector('[role="dialog"], [aria-modal="true"]')) return
+    const campo = document.activeElement
+    if (esCampo(campo)) {
+      // Con el foco en un campo, el primer Esc solo lo suelta (si nadie lo usó); el segundo ya vuelve.
+      setTimeout(() => {
+        if (!teclaUsada(ev) && document.activeElement === campo) (campo as HTMLElement).blur()
+      })
+      return
+    }
     // Después de que todos los oyentes la vieron: si alguno la usó (cerrar un aviso, un desplegable), no se navega.
     setTimeout(() => {
-      if (ev.defaultPrevented || document.querySelector('[role="dialog"], [aria-modal="true"]')) return
+      if (teclaUsada(ev) || document.querySelector('[role="dialog"], [aria-modal="true"]')) return
       irA(hashAlVolver(activa, ruta.partes))
     })
   }

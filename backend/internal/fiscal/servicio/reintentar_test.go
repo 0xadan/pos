@@ -14,15 +14,27 @@ import (
 	"pos/backend/internal/fiscal/fiscaltest"
 	"pos/backend/internal/fiscal/servicio"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/outbox"
 )
 
-// eventoEmision mete el ComprobanteEmisionPedida del comprobante con el estado y la próxima vez dados.
+// eventoEmision mete el ComprobanteEmisionPedida del comprobante con el estado y la próxima vez dados, como lo deja el
+// outbox tras su décima falla (espera de 10 min): con proximo a 5 min, el último intento fue hace 5 min.
 func (c *ct) eventoEmision(id int64, estado string, proximo time.Time) int64 {
 	c.T.Helper()
+	return c.eventoEmisionCon(id, estado, proximo, 10, "arca_incierto")
+}
+
+// eventoEmisionCon deja intentos y ultimo_error a elección ("" = NULL, como tras SeguirEn por serie ocupada).
+func (c *ct) eventoEmisionCon(id int64, estado string, proximo time.Time, intentos int, ultimoError string) int64 {
+	c.T.Helper()
 	ahora := db.Fecha(c.Reloj.Ahora())
+	var ue any
+	if ultimoError != "" {
+		ue = ultimoError
+	}
 	r, err := c.Base.Escritor().ExecContext(c.Ctx, `INSERT INTO outbox (evento, payload_json, estado, intentos, proximo_intento,
-		ultimo_error, created_at) VALUES (?, ?, ?, 3, ?, 'arca_incierto', ?)`, servicio.EventoComprobanteEmisionPedida,
-		fmt.Sprintf(`{"comprobante_id":%d}`, id), estado, db.Fecha(proximo), ahora)
+		ultimo_error, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`, servicio.EventoComprobanteEmisionPedida,
+		fmt.Sprintf(`{"comprobante_id":%d}`, id), estado, intentos, db.Fecha(proximo), ue, ahora)
 	if err != nil {
 		c.T.Fatal(err)
 	}
@@ -49,7 +61,7 @@ func (c *ct) auditadas() int {
 func TestReintentarAhora_ConsultaAntesDeReenviar(t *testing.T) {
 	c := nuevoCt(t)
 	id := c.perdido()
-	ev := c.eventoEmision(id, "PENDIENTE", c.Reloj.Ahora().Add(10*time.Minute))
+	ev := c.eventoEmision(id, "PENDIENTE", c.Reloj.Ahora().Add(5*time.Minute))
 	if pc := buscar(c.pendientes(), id); pc == nil || !pc.Reintentable {
 		t.Fatalf("en trámite con evento esperando = %+v; quiero reintentable", pc)
 	}
@@ -113,6 +125,48 @@ func TestReintentarAhora_EnCurso(t *testing.T) {
 			}
 			if got := c.proximoDe(ev); got != antes {
 				t.Errorf("proximo_intento = %s; quiero %s sin cambios", got, antes)
+			}
+		})
+	}
+}
+
+// Revisión F4 (fiscal): no se adelanta si el último intento fue hace menos de 30 s (muchos clics no gastan los
+// intentos del outbox ni golpean a ARCA). El último intento sale de proximo_intento menos la espera que puso el outbox:
+// Espera(intentos) tras una falla, EsperaSerieOcupada tras «serie ocupada» (SeguirEn, sin ultimo_error).
+func TestReintentarAhora_UltimoIntentoReciente(t *testing.T) {
+	for _, caso := range []struct {
+		nombre   string
+		intentos int
+		error    string
+		hace     time.Duration // hace cuánto fue el último intento
+		quiero   servicio.ResultadoReintento
+	}{
+		{"falló hace 10 s", 10, "arca_incierto", 10 * time.Second, servicio.ReintentoEnCurso},
+		{"falló hace 29 s", 10, "arca_incierto", 29 * time.Second, servicio.ReintentoEnCurso},
+		{"falló hace 30 s", 10, "arca_incierto", 30 * time.Second, servicio.ReintentoAdelantado},
+		{"quinta falla hace 31 s (espera 32 s)", 5, "arca_incierto", 31 * time.Second, servicio.ReintentoAdelantado},
+		{"tercera falla hace 3 s (espera 8 s)", 3, "arca_incierto", 3 * time.Second, servicio.ReintentoEnCurso},
+		{"serie ocupada hace 10 s", 0, "", 10 * time.Second, servicio.ReintentoEnCurso},
+	} {
+		t.Run(caso.nombre, func(t *testing.T) {
+			c := nuevoCt(t)
+			id := c.incierto()
+			espera := servicio.EsperaSerieOcupada
+			if caso.error != "" {
+				espera = outbox.Espera(caso.intentos)
+			}
+			ev := c.eventoEmisionCon(id, "PENDIENTE", c.Reloj.Ahora().Add(espera-caso.hace), caso.intentos, caso.error)
+			antes := c.proximoDe(ev)
+			res, err := c.svc.ReintentarAhora(c.Ctx, id)
+			if err != nil || res != caso.quiero {
+				t.Fatalf("ReintentarAhora = (%v, %v); quiero (%s, nil)", res, err, caso.quiero)
+			}
+			if caso.quiero == servicio.ReintentoEnCurso {
+				if got := c.proximoDe(ev); got != antes {
+					t.Errorf("proximo_intento = %s; quiero %s sin cambios", got, antes)
+				}
+			} else if got := c.proximoDe(ev); got != db.Fecha(c.Reloj.Ahora()) {
+				t.Errorf("proximo_intento = %s; quiero ahora", got)
 			}
 		})
 	}

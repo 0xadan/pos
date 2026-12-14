@@ -10,7 +10,9 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
   - **Clientes:** tarjetas con la deuda total; «Con deuda» muestra los deudores. La cuenta del cliente tiene **saldo corrido** y el número de ticket de cada compra; «Cobrar» abre el cobro en efectivo.
   - **Compras y Proveedores:** cargar una compra en su página, con aviso si el código no existe y si el número de factura se repite.
   - **Configuración en 12 secciones**, una por vez, con «Guardar · PIN». Las cuentas de cobro se editan en una ventana («Editar»): ahí están Mercado Pago, ver cobros, sonido y facturación automática.
-  - **Cobros recibidos** con filtros por estado y por cuenta. **Facturación pendiente** con **«Reintentar ahora»** cuando se puede.
+  - **Cobros recibidos** con filtros por estado y por cuenta. **Pausar o reanudar la facturación desde Cobros recibidos (pide PIN)**; si una cuenta falla a mitad, el aviso dice cuáles quedaron y cuáles no. **Facturación pendiente** con **«Reintentar ahora»** cuando se puede (si se probó hace menos de 30 segundos, espera).
+  - El lector en Clientes no escribe en los campos y suena el error; en Aumento masivo, Categorías o con otra ventana abierta encima, tampoco. `Alt+V` cierra las ventanas como `Esc`, y con el cursor en un campo el primer `Esc` lo suelta.
+  - **PIN bloqueado:** la ventanita lo dice y no deja volver a probar; se puede cerrar. El certificado y la clave pegados se borran al cancelar o cerrar; el token de Mercado Pago queda escrito si cancelás el PIN.
   - El menú **Gestión** de la caja suma Cobros recibidos y Facturación pendiente.
 - T-DIS-04: **todos los modales de la caja con la forma del diseño «Mostrador».** Cambia cómo se ven y cómo se tocan. Las reglas no cambian: PIN, auditoría, montos y lo que se imprime.
   - **Teclado en pantalla** en los modales con importes (pesable, genérico, ajuste, retiro e ingreso, proveedor, fondo fijo, seña y envase, declaración de caja y cobro de cuenta). También anda con el teclado de la PC.

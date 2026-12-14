@@ -23,7 +23,7 @@
   import Pildoras from './marco/Pildoras.svelte'
   import Segmentado from './marco/Segmentado.svelte'
   import TecladoNumerico from './marco/TecladoNumerico.svelte'
-  import { esErrorDePin } from '../lib/ventanaPin'
+  import { errorPinDe, esErrorDePin } from '../lib/ventanaPin'
 
   let {
     tipoInicial,
@@ -201,9 +201,10 @@
         if (!montado) return { listo: true }
         const err = errorExterno
         if (err === null) return { listo: true }
-        const dePin = codigoErrorExterno !== null && esErrorDePin(codigoErrorExterno)
+        const codigo = codigoErrorExterno
+        const dePin = codigo !== null && esErrorDePin(codigo)
         onLimpiarError?.()
-        if (dePin) return { errorPin: err }
+        if (dePin) return errorPinDe(codigo, err)
         errorLocal = err
         return { listo: true }
       },

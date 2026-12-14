@@ -31,7 +31,7 @@
   import { renglonesResumen } from '../lib/devolucionResumen'
   import { avisoFacturas, bloqueoDeVenta, debeRecargarFacturas, type EstadoFacturas } from '../lib/notaCredito'
   import { crearGuardaRafaga } from '../lib/rafaga'
-  import { esErrorDePin } from '../lib/ventanaPin'
+  import { errorPinDe, esErrorDePin } from '../lib/ventanaPin'
   import { numeroComprobante, numeroVenta } from '../lib/ventasLista'
   import { ventanaPin } from '../stores/ventanaPin.svelte'
   import { esDeRafaga } from '../teclado/lectorDom'
@@ -212,7 +212,7 @@
           onListo(res)
           return { listo: true }
         } catch (e) {
-          if (e instanceof ErrorApi && esErrorDePin(e.codigo)) return { errorPin: e.message }
+          if (e instanceof ErrorApi && esErrorDePin(e.codigo)) return errorPinDe(e.codigo, e.message)
           audio.error()
           error = mensajeError(e)
           if (e instanceof ErrorApi && debeRecargarFacturas(e.codigo, comprobantes.length)) onRecargarFacturas()

@@ -1,7 +1,7 @@
 // Modales de Configuración (T-DIS-06 carril C): Tab no sale del diálogo y Esc cierra si no hay nada en curso.
 // MarcoModal solo dibuja; esto lo ponen los modales en su `onkeydown`. Cierra con Esc o la tecla de volver (Alt+V).
 import { tick } from 'svelte'
-import { esTeclaVolver } from '../../lib/volver'
+import { esTeclaVolver, teclaUsada, usarTecla } from '../../lib/volver'
 
 export function teclaModal(ev: KeyboardEvent, dialogo: HTMLElement | undefined, cerrar: () => void, ocupado: boolean): void {
   if (ev.key === 'Tab' && dialogo !== undefined) {
@@ -21,8 +21,8 @@ export function teclaModal(ev: KeyboardEvent, dialogo: HTMLElement | undefined, 
       }
     }
   }
-  if (esTeclaVolver(ev) && !ocupado) {
-    ev.preventDefault()
+  if (esTeclaVolver(ev) && !ocupado && !teclaUsada(ev)) {
+    usarTecla(ev)
     cerrar()
   }
 }

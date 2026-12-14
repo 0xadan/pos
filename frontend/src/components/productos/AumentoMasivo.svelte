@@ -17,6 +17,7 @@
   import Desplegable from '../gestion/Desplegable.svelte'
   import FilaGestion from '../gestion/FilaGestion.svelte'
   import TablaGestion from '../gestion/TablaGestion.svelte'
+  import { teclaModal } from '../configuracion/foco'
   import MarcoModal from '../marco/MarcoModal.svelte'
   import Segmentado from '../marco/Segmentado.svelte'
 
@@ -232,10 +233,8 @@
 
 <svelte:window
   onkeydown={(ev) => {
-    if (confirmando && ev.key === 'Escape') {
-      ev.preventDefault()
-      confirmando = false
-    }
+    if (!confirmando || ev.repeat) return
+    teclaModal(ev, dialogo, () => (confirmando = false), trabajando)
   }}
 />
 

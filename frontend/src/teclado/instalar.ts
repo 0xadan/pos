@@ -33,8 +33,21 @@ function tecladoDelNavegador(): TecladoBloqueable | null {
   return nav?.keyboard && typeof nav.keyboard.lock === 'function' ? nav.keyboard : null
 }
 
+const bloqueadas = new WeakSet<Event>()
+
+/**
+ * El bloqueo canceló este evento (p. ej. Alt+V siempre). Para que un modal distinga «otro oyente ya usó la tecla»
+ * de esta cancelación (lib/volver.teclaUsada). T-DIS-06, revisión F4.
+ */
+export function bloqueadaPorNavegador(ev: Event): boolean {
+  return bloqueadas.has(ev)
+}
+
 function alTeclear(ev: Event): void {
-  if (decidir(ev as KeyboardEvent) === 'bloquear') ev.preventDefault()
+  if (decidir(ev as KeyboardEvent) === 'bloquear') {
+    bloqueadas.add(ev)
+    ev.preventDefault()
+  }
 }
 
 function cancelar(ev: Event): void {

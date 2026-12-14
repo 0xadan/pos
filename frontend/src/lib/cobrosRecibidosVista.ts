@@ -96,11 +96,26 @@ export interface CuentaParaPausar extends CuentaFacturacion {
   id: number
   activo: boolean
   verCobros?: boolean
+  /** Para el aviso de un cambio a medias. */
+  nombre?: string
 }
 
 export interface AccionFacturacionGlobal {
   accion: 'pausar' | 'reanudar'
-  cuentas: { id: number; rubroId: number }[]
+  cuentas: { id: number; rubroId: number; nombre?: string }[]
+}
+
+function listaY(nombres: readonly string[]): string {
+  return nombres.length <= 1 ? (nombres[0] ?? '') : `${nombres.slice(0, -1).join(', ')} y ${nombres[nombres.length - 1]}`
+}
+
+/** Aviso cuando el PUT de una cuenta falla después de cambiar otras (revisión F4): cuántas quedaron y cuáles no. */
+export function textoCambioParcial(accion: 'pausar' | 'reanudar', hechas: readonly string[], faltan: readonly string[], motivo: string): string {
+  const total = hechas.length + faltan.length
+  const verbo = accion === 'pausar' ? 'pausó' : 'reanudó'
+  const sin = accion === 'pausar' ? 'sin pausar' : 'sin reanudar'
+  const quedo = faltan.length === 1 ? 'Quedó' : 'Quedaron'
+  return `Se ${verbo} la facturación de ${hechas.length} de ${total} cuentas (${listaY(hechas)}). ${quedo} ${sin}: ${listaY(faltan)}. ${motivo}`
 }
 
 /**
@@ -110,7 +125,9 @@ export interface AccionFacturacionGlobal {
 export function accionFacturacionGlobal(cuentas: readonly CuentaParaPausar[]): AccionFacturacionGlobal | null {
   const vistas = cuentas.filter((c) => c.activo && c.verCobros === true && c.rubroId !== null)
   const con = (estado: 'ACTIVA' | 'PAUSADA') =>
-    vistas.filter((c) => estadoFacturacionCuenta(c) === estado).map((c) => ({ id: c.id, rubroId: c.rubroId as number }))
+    vistas
+      .filter((c) => estadoFacturacionCuenta(c) === estado)
+      .map((c) => ({ id: c.id, rubroId: c.rubroId as number, ...(c.nombre === undefined ? {} : { nombre: c.nombre }) }))
   const activas = con('ACTIVA')
   if (activas.length > 0) return { accion: 'pausar', cuentas: activas }
   const pausadas = con('PAUSADA')

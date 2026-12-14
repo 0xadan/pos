@@ -6,7 +6,7 @@
   // otro error: se cierra y lo recibe la pantalla. Enter acepta; Esc, Alt+V o ✕ cancelan (no mientras envía).
   // La lectura del lector la deshace la guarda de ráfaga de la ventanita; la pantalla avisa con `aviso`.
   import { ejecutarConPin, MOTIVO_PIN_POR_DEFECTO, type MotivoPin } from '../../lib/pinGestion'
-  import { esTeclaVolver } from '../../lib/volver'
+  import { esTeclaVolver, teclaUsada, usarTecla } from '../../lib/volver'
   import type { PedidoPin } from '../../stores/ventanaPin.svelte'
   import VentanaPin from '../marco/VentanaPin.svelte'
 
@@ -38,7 +38,7 @@
     },
     enviar: async (pin) => {
       const r = await ejecutarConPin(accion, pin)
-      if (r.tipo === 'errorPin') return { errorPin: r.mensaje }
+      if (r.tipo === 'errorPin') return r.bloqueado ? { errorPin: r.mensaje, bloqueado: true } : { errorPin: r.mensaje }
       if (r.tipo === 'error') errorPendiente = { error: r.error }
       return { listo: true }
     },
@@ -59,12 +59,12 @@
   }
 
   function alTeclear(ev: KeyboardEvent): void {
-    if (ev.defaultPrevented || ev.isComposing) return
+    if (teclaUsada(ev) || ev.isComposing) return
     if (ev.key === 'Enter') {
       ev.preventDefault()
       void ventana?.confirmar()
     } else if (esTeclaVolver(ev)) {
-      ev.preventDefault()
+      usarTecla(ev)
       cancelar()
     }
   }

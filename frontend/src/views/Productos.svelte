@@ -17,6 +17,7 @@
   import RubrosCategorias from '../components/productos/RubrosCategorias.svelte'
   import AvisoGestion from '../components/gestion/AvisoGestion.svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
+  import { crearAudioWeb } from '../lib/audio'
   import { TEXTO_BOTON_EXPORTAR_PLU } from '../lib/balanza'
   import { crearClienteEAN } from '../lib/ean'
   import { crearClienteEtiquetas } from '../lib/etiquetasApi'
@@ -34,6 +35,7 @@
   const eanApi = crearClienteEAN(api)
   const etiquetasApi = crearClienteEtiquetas(api)
   const proveedoresApi = crearClienteProveedores(api)
+  const audio = crearAudioWeb()
 
   type Vista = 'lista' | 'etiquetas' | 'nuevo' | 'ficha' | 'aumento' | 'categorias'
 
@@ -111,10 +113,20 @@
     irA(hrefGestion('productos', p.id))
   }
 
+  // RN-15: la lectura va al campo de código del alta o la ficha, a la cola de etiquetas o al buscador de la lista.
+  // Con otro diálogo abierto encima (p. ej. «Quitar código») o en Aumento masivo y Categorías, se ignora con error.
+  function hayOtroDialogo(): boolean {
+    return [...document.querySelectorAll('[role="dialog"], [aria-modal="true"]')].some(
+      (d) => d.closest('[data-testid="modal-etiquetas-gestion"]') === null,
+    )
+  }
+
   function alLeer(codigo: string): void {
-    if (vista === 'nuevo' || vista === 'ficha') form?.recibirLectura(codigo)
+    if (hayOtroDialogo()) audio.error()
+    else if (vista === 'nuevo' || vista === 'ficha') form?.recibirLectura(codigo)
     else if (vista === 'etiquetas') void cola?.agregarCodigo(codigo)
     else if (vista === 'lista') lista?.buscarCodigo(codigo)
+    else audio.error()
   }
 
   onMount(() => {

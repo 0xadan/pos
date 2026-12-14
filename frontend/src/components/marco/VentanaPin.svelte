@@ -5,12 +5,13 @@
   // el mismo pedido de siempre. Sin eco: un `input type="password"` real, invisible, tapa los puntos y tiene el
   // foco (así anda el teclado físico, `getByLabel('PIN del Dueño')` y la guarda de ráfaga). Nada se envía solo:
   // «Aceptar» o Enter (Enter llega por teclado/caja.ts → `confirmar`). Esc / ✕ cierran solo la ventanita.
+  // Con `pin_bloqueado` quedan el mensaje y la ✕: «Aceptar», el teclado y el campo se deshabilitan.
   import { onMount } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
   import { crearAudioWeb } from '../../lib/audio'
   import { crearGuardaRafaga } from '../../lib/rafaga'
   import { TECLAS_PIN, type TeclaPin } from '../../lib/tecladoNumerico'
-  import { aplicarTeclaPin, esErrorDePin, pinDesdeTexto, pinListo, puntosPin } from '../../lib/ventanaPin'
+  import { aplicarTeclaPin, errorPinDe, esErrorDePin, pinDesdeTexto, pinListo, puntosPin } from '../../lib/ventanaPin'
   import type { PedidoPin } from '../../stores/ventanaPin.svelte'
   import { esDeRafaga } from '../../teclado/lectorDom'
   import MarcoModal from './MarcoModal.svelte'
@@ -34,6 +35,8 @@
   let campo: HTMLInputElement | undefined = $state()
   let pin = $state('')
   let error = $state<string | null>(null)
+  /** `pin_bloqueado`: queda el mensaje y solo se puede cerrar (RN-21; revisión F4 de T-DIS-06). */
+  let bloqueado = $state(false)
   const puntos = $derived(puntosPin(pin))
 
   // RN-15: una ráfaga del lector que llegó a escribir en el campo se deshace (lectorDom dispara 'input').
@@ -57,13 +60,17 @@
   function alEditar(ev: Event): void {
     const valor = (ev.currentTarget as HTMLInputElement).value
     if (guarda.restaurarSi(ev, (p) => valor === p.pin)) return
+    if (bloqueado) {
+      if (campo) campo.value = pin
+      return
+    }
     pin = pinDesdeTexto(valor)
     error = null
     if (campo && campo.value !== pin) campo.value = pin
   }
 
   function alTecla(t: TeclaPin): void {
-    if (enviando) return
+    if (enviando || bloqueado) return
     pin = aplicarTeclaPin(pin, t)
     error = null
     campo?.focus()
@@ -74,9 +81,10 @@
     return MENSAJE_GENERICO
   }
 
-  function fallar(texto: string): void {
+  function fallar(texto: string, bloquear = false): void {
     audio.error()
     error = texto
+    if (bloquear) bloqueado = true
     pin = ''
     campo?.focus()
   }
@@ -85,6 +93,10 @@
   let ocupado = false
   export async function confirmar(): Promise<void> {
     if (enviando || ocupado) return
+    if (bloqueado) {
+      audio.error()
+      return
+    }
     if (!pinListo(pin)) {
       fallar(pin === '' ? 'Ingresá el PIN del Dueño.' : 'El PIN tiene de 4 a 8 números.')
       return
@@ -96,7 +108,7 @@
       const r = await pedido.enviar(pin)
       if ('errorPin' in r) {
         onEnviandoChange(false)
-        fallar(r.errorPin)
+        fallar(r.errorPin, r.bloqueado === true)
         return
       }
       onEnviandoChange(false)
@@ -104,7 +116,10 @@
       onTerminar()
     } catch (e) {
       onEnviandoChange(false)
-      fallar(e instanceof ErrorApi && esErrorDePin(e.codigo) ? e.message : mensaje(e))
+      if (e instanceof ErrorApi && esErrorDePin(e.codigo)) {
+        const r = errorPinDe(e.codigo, e.message)
+        fallar(r.errorPin, r.bloqueado === true)
+      } else fallar(mensaje(e))
     } finally {
       ocupado = false
     }
@@ -148,7 +163,7 @@
       inputmode="numeric"
       autocomplete="off"
       maxlength="8"
-      readonly={enviando}
+      readonly={enviando || bloqueado}
     />
   </div>
 
@@ -158,7 +173,7 @@
     <p class="nota-modal text-center" role="status" data-testid="ventana-pin-aviso">{aviso}</p>
   {/if}
 
-  <TecladoNumerico teclas={TECLAS_PIN} onTecla={alTecla} deshabilitado={enviando} testid="ventana-pin-teclado" variante="pin" />
+  <TecladoNumerico teclas={TECLAS_PIN} onTecla={alTecla} deshabilitado={enviando || bloqueado} testid="ventana-pin-teclado" variante="pin" />
 
   {#snippet pie()}
     <button
@@ -166,7 +181,7 @@
       tabindex="-1"
       class="boton-primario w-full"
       data-testid="ventana-pin-aceptar"
-      disabled={enviando}
+      disabled={enviando || bloqueado}
       onmousedown={(ev) => ev.preventDefault()}
       onclick={() => void confirmar()}>{enviando ? 'Verificando…' : 'Aceptar'}</button
     >

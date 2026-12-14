@@ -37,7 +37,7 @@ Rama `t-dis-06-api`. Sin migraciones, sin dependencias nuevas. Los cambios son a
 | Situación | Respuesta |
 | :--- | :--- |
 | `PendienteCAE`, no vencido, con su `ComprobanteEmisionPedida` `PENDIENTE` esperando el reintento | `200 {"resultado":"ADELANTADO"}` |
-| Ídem, pero el evento está `EN_PROCESO` o ya le toca (otro clic, el worker lo tomó) | `200 {"resultado":"EN_CURSO"}` (no toca nada) |
+| Ídem, pero el evento está `EN_PROCESO`, ya le toca (otro clic, el worker lo tomó) o el último intento fue hace menos de 30 s | `200 {"resultado":"EN_CURSO"}` (no toca nada) |
 | `PendienteCAE` sin evento abierto (serie trabada, ADR 0045 §3) | `409 serie_trabada` «Esa factura no se vuelve a probar sola: destrabala con el PIN.» |
 | `RechazadaARCA` | `409 rechazado` «ARCA rechazó esa factura: corregila y reenviala con el PIN.» |
 | Vencido (más de 5 días, ADR 0045 §2) | `409 vencido` «Pasaron más de 5 días: hay que destrabarla con el PIN.» |
@@ -48,6 +48,8 @@ Rama `t-dis-06-api`. Sin migraciones, sin dependencias nuevas. Los cambios son a
 
 **Por qué es seguro.** Solo adelanta `proximo_intento` del evento que ya estaba abierto (`outbox.Adelantar`: `UPDATE … WHERE estado = 'PENDIENTE' AND proximo_intento > ahora`; no toca estado, intentos ni `ultimo_error`). No publica eventos, no toca el comprobante ni libera números. El worker corre el mismo `Emitir`, con el candado de la serie, un número en vuelo por serie (índice de 0019) y la consulta `FECompConsultar` antes de reenviar un número guardado (ADR 0039 §4, ADR 0043). Un vencido no se adelanta. Una serie trabada o un rechazado siguen pidiendo Destrabar o Reenviar con PIN. Los eventos en `ERROR` no se tocan: siguen sin reintento manual (limitación de ADR 0045).
 
+**Último intento reciente (revisión F4).** No se adelanta si el último intento fue hace menos de 30 s (`servicio.EsperaMinimaReintento`): `200 EN_CURSO` sin tocar `proximo_intento`. El outbox no guarda la hora del último intento; se deduce de `proximo_intento` menos la espera que puso el outbox: `outbox.Espera(intentos)` si hay `ultimo_error` (falló) o `EsperaSerieOcupada` (30 s) si no lo hay (pase con `SeguirEn` por serie ocupada). Sin migración. Así muchos clics no gastan los intentos del outbox ni golpean a ARCA. El aviso del frontend no promete «ahora»: «Listo: se vuelve a mandar a ARCA apenas se pueda.» (`ADELANTADO`) o «Se está probando o se probó hace un momento. Sigue probando sola.» (`EN_CURSO`).
+
 **PIN y auditoría: no.** No hay cambio de estado (7.4) ni de datos: cambia cuándo corre el reintento automático, no qué hace. RN-21 no lo lista y ADR 0045 §6 dice que sin cambio de estado no se audita. Queda una línea `slog.Info` con `comprobante_id` y `evento_id`. Muchos clics seguidos no producen más de un intento a la vez: con el evento ya vencido o en proceso, responde `EN_CURSO`.
 
 ## Tipos del frontend (solo `lib/*Api.ts`, campos opcionales)
@@ -56,7 +58,7 @@ Rama `t-dis-06-api`. Sin migraciones, sin dependencias nuevas. Los cambios son a
 - `pendientesApi.ts`: `ComprobantePendiente.reintentable?`, `ClientePendientes.reintentar?(id)` y `ResultadoReintento`.
 
 ## Pruebas
-`lista_gestion_test.go` (catálogo HTTP), `saldo_corrido_test.go` (tabla), `cuenta_cliente_test.go` (contabilidad HTTP), `adelantar_test.go` (outbox), `reintentar_test.go` (fiscal servicio y HTTP; incluye «consulta y adopta el CAE sin reenviar» y «reenvía el mismo número»). Con `go vet`, `staticcheck` y `make lint` limpios, y `make test` en verde.
+`lista_gestion_test.go` (catálogo HTTP), `saldo_corrido_test.go` (tabla), `cuenta_cliente_test.go` (contabilidad HTTP), `adelantar_test.go` (outbox), `reintentar_test.go` (fiscal servicio y HTTP; incluye «consulta y adopta el CAE sin reenviar», «reenvía el mismo número» y, desde la revisión F4, la tabla `TestReintentarAhora_UltimoIntentoReciente`: 10 s, 29 s, 30 s, quinta falla, tercera falla y serie ocupada). Con `go vet`, `staticcheck` y `make lint` limpios, y `make test` en verde.
 
 ## Desvíos
 - El total va en una ruta aparte (`/api/productos/total`) y no en la respuesta de la lista: cambiar el arreglo por un objeto rompía a los clientes de hoy.

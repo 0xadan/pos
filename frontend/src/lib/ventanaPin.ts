@@ -13,6 +13,11 @@ export function esErrorDePin(codigo: string): boolean {
   return CODIGOS_ERROR_PIN.has(codigo)
 }
 
+/** Resultado de un error de PIN para la ventanita; con `pin_bloqueado` ya no deja reintentar (RN-21). */
+export function errorPinDe(codigo: string, mensaje: string): { errorPin: string; bloqueado?: true } {
+  return codigo === 'pin_bloqueado' ? { errorPin: mensaje, bloqueado: true } : { errorPin: mensaje }
+}
+
 /** Texto tecleado o pegado → solo dígitos, hasta 8. */
 export function pinDesdeTexto(texto: string): string {
   return texto.replace(/\D/g, '').slice(0, PIN_MAX)
