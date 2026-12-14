@@ -1,8 +1,8 @@
 // Consultar ventas y reimprimir (Alt+T; T-PC1-22; RF-47, RN-13, RN-15).
-// Fija, en ModalConsultarVentas:
-//   getByLabel('Desde') / getByLabel('Hasta') (type=date, hoy al abrir),
-//   getByLabel('Buscar Nº de ticket') y botón "Buscar";
-//   [data-testid="btn-reimprimir"] "Reimprimir (P)" en el detalle;
+// Fija, en ModalConsultarVentas (T-DIS-04, como el lienzo):
+//   píldoras Hoy / Ayer / Esta semana + «Otro rango» (#ventas-desde / #ventas-hasta);
+//   getByLabel('Buscar venta') («Número o importe»), Enter busca;
+//   botón «Reimprimir ticket y factura» en el panel de la venta;
 //   P con el foco en una [data-testid="venta-fila"] reimprime esa venta;
 //   role="status": "Reimpresión del ticket Nº N enviada."
 import { expect, test, type Page } from '@playwright/test'
@@ -14,10 +14,11 @@ import {
   escanearConLector,
   leerImpresoraFalsa,
   limpiarTicketSiExiste,
+  elegirOtroRango,
   esperarConectada, TITULO_COBRO,} from './ayudas'
+import { buscarVenta, listarPeriodo } from './consultas-d'
 
 const EAN = '7798001022019'
-const hoy = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date())
 
 async function vender(page: Page): Promise<void> {
   await escanearConLector(page, EAN)
@@ -31,7 +32,7 @@ async function vender(page: Page): Promise<void> {
   await expect(cobro).toHaveCount(0)
 }
 
-test('consultar ventas: RF-47 filtra por fecha y ticket y reimprime con botón y P', async ({ page }) => {
+test('consultar ventas: RF-47 filtra por período y número y reimprime con botón y P', async ({ page }) => {
   await abrirEmparejada(page)
   await asegurarTurnoAbierto(page)
   await limpiarTicketSiExiste(page)
@@ -50,30 +51,30 @@ test('consultar ventas: RF-47 filtra por fecha y ticket y reimprime con botón y
   await page.waitForTimeout(MS_HUMANO)
   await page.keyboard.press('Alt+t')
   const modal = page.getByRole('dialog', { name: 'Consultar ventas' })
-  await expect(modal.getByLabel('Desde')).toHaveValue(hoy())
-  await expect(modal.getByLabel('Hasta')).toHaveValue(hoy())
+  // T-DIS-04: período por píldoras (Hoy elegida al abrir) y buscador único con el foco.
+  await expect(modal.getByRole('radio', { name: 'Hoy', exact: true })).toHaveAttribute('aria-checked', 'true')
+  const buscar = modal.getByLabel('Buscar venta')
+  await expect(buscar).toBeFocused()
 
   // La venta anterior a la última (no es la que reimprime P en la caja).
   const filas = modal.getByTestId('venta-fila')
   const fila = filas.nth(1)
   const id = await fila.getAttribute('data-venta-id')
-  const numero = /Ticket #(\d+)/.exec(await fila.innerText())![1]
+  const numero = (await fila.getAttribute('data-numero'))!
+  await expect(fila).toContainText(numero.padStart(4, '0'))
 
-  // Filtro por número de ticket.
-  const buscar = modal.getByLabel('Buscar Nº de ticket')
-  await buscar.fill(numero)
-  await modal.getByRole('button', { name: 'Buscar', exact: true }).click()
+  // Filtro por número de ticket (un entero busca por número y por importe; $N no coincide con estas ventas).
+  await buscarVenta(page, numero)
   await expect(filas).toHaveCount(1)
 
-  // P escrita en el filtro no reimprime.
+  // P escrita en el buscador no reimprime.
   await buscar.fill('')
   await buscar.focus()
   await page.waitForTimeout(MS_HUMANO)
   await page.keyboard.press('p')
   await expect(buscar).toHaveValue('p')
   expect(posts).toEqual([])
-  await buscar.fill(numero)
-  await modal.getByRole('button', { name: 'Buscar', exact: true }).click()
+  await buscarVenta(page, numero)
   await expect(filas).toHaveCount(1)
 
   // P con el foco en la lista.
@@ -87,48 +88,52 @@ test('consultar ventas: RF-47 filtra por fecha y ticket y reimprime con botón y
     .poll(() => leerImpresoraFalsa().subarray(desde).includes(Buffer.from('REIMPRESI', 'latin1')), { timeout: 10_000 })
     .toBe(true)
 
-  // Botón del detalle.
+  // Botón del panel.
   await filas.first().click()
   desde = leerImpresoraFalsa().length
-  await modal.getByTestId('btn-reimprimir').click()
+  await modal.getByRole('button', { name: 'Reimprimir ticket y factura', exact: true }).click()
   await expect.poll(() => posts.length).toBe(2)
   await expect.poll(() => leerImpresoraFalsa().length, { timeout: 10_000 }).toBeGreaterThan(desde)
 
-  // Tras el botón, el foco vuelve a la fila: Enter no intenta devolver.
+  // Tras el botón, el foco vuelve a la fila: Enter solo vuelve a elegirla.
   await expect(filas.first()).toBeFocused()
   await page.waitForTimeout(MS_HUMANO)
   await page.keyboard.press('Enter')
   await expect(modal.getByTestId('venta-detalle')).toBeVisible()
   await expect(modal.getByRole('alert')).toHaveCount(0)
 
-  // P fuera de un campo de texto reimprime la venta seleccionada.
-  await modal.getByTestId('devolucion-total').focus()
+  // P fuera de un campo de texto reimprime la venta elegida.
+  await modal.focus()
   await page.waitForTimeout(MS_HUMANO)
   await page.keyboard.press('p')
   await expect.poll(() => posts.length).toBe(3)
   expect(posts[2]).toBe(`/api/ventas/${id}/reimprimir`)
 
-  // Un período sin ventas vacía la lista.
+  // Un período sin ventas vacía la lista (Otro rango).
   await buscar.fill('')
-  await modal.getByLabel('Desde').fill('2020-01-01')
-  await modal.getByLabel('Hasta').fill('2020-01-01')
-  await modal.getByRole('button', { name: 'Buscar', exact: true }).click()
+  await elegirOtroRango(modal, 'ventas', '2020-01-01', '2020-01-01')
+  await listarPeriodo(page)
   await expect(modal.getByText('No hay ventas para mostrar.')).toBeVisible()
 
   // Con número de ticket el período no limita la búsqueda.
-  await buscar.fill(numero)
-  await modal.getByRole('button', { name: 'Buscar', exact: true }).click()
+  await buscarVenta(page, numero)
   await expect(filas).toHaveCount(1)
 
   // Año a medio tipear: no se consulta.
+  await buscarVenta(page, '')
+  await expect(modal.getByText('No hay ventas para mostrar.')).toBeVisible()
   const consultas: string[] = []
   page.on('request', (r) => {
     if (new URL(r.url()).pathname === '/api/ventas') consultas.push(r.url())
   })
-  await buscar.fill('')
-  await modal.getByLabel('Desde').fill('0202-01-01')
-  await modal.getByRole('button', { name: 'Buscar', exact: true }).click()
+  await modal.locator('#ventas-desde').fill('0202-01-01')
+  await listarPeriodo(page)
   await expect(modal.getByRole('alert')).toHaveText('Completá las dos fechas.')
+  expect(consultas).toEqual([])
+
+  // Un texto que no es número ni importe avisa sin consultar.
+  await buscarVenta(page, 'abc')
+  await expect(modal.getByRole('alert')).toHaveText('Escribí un número de ticket o un importe.')
   expect(consultas).toEqual([])
 })
 

@@ -81,6 +81,10 @@ export interface FilaAyuda {
   modo: ModoAtajo
   disponible: boolean
   nota: string | null
+  /** Columna y texto corto de la ayuda H como el lienzo (T-DIS-04); ausentes con un backend viejo. */
+  tema?: Atajo['tema']
+  corto?: string
+  etapa?: string
 }
 
 export function filasAyuda(atajos: readonly Atajo[], implementadas: ReadonlySet<string>, etapaActual: string = ETAPA_ACTUAL): FilaAyuda[] {
@@ -88,7 +92,11 @@ export function filasAyuda(atajos: readonly Atajo[], implementadas: ReadonlySet<
     const disponible = implementadas.has(a.accion)
     let nota: string | null = null
     if (!disponible) nota = a.etapa !== etapaActual ? `Desde ${a.etapa}` : 'Próximamente'
-    return { accion: a.accion, tecla: a.tecla, descripcion: a.descripcion, modo: a.modo, disponible, nota }
+    const fila: FilaAyuda = { accion: a.accion, tecla: a.tecla, descripcion: a.descripcion, modo: a.modo, disponible, nota }
+    if (a.tema !== undefined) fila.tema = a.tema
+    if (a.corto !== undefined) fila.corto = a.corto
+    if (a.etapa !== undefined) fila.etapa = a.etapa
+    return fila
   })
 }
 

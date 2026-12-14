@@ -135,3 +135,13 @@ export function crearClienteEtiquetas(api: Api): ClienteEtiquetas {
     },
   }
 }
+
+/** Botón del pie del modal Alt+E (lienzo Etiquetas): «Imprimir 3 etiquetas» / «Imprimir 1 etiqueta». T-DIS-04. */
+export function textoImprimirEtiquetas(n: number): string {
+  return n === 1 ? 'Imprimir 1 etiqueta' : `Imprimir ${n} etiquetas`
+}
+
+/** Nombre de la fila: los pesables llevan «(por kilo)» (el precio es por kg). T-DIS-04. */
+export function nombreEtiqueta(e: Pick<Etiqueta, 'nombre' | 'pesable'>): string {
+  return e.pesable ? `${e.nombre} (por kilo)` : e.nombre
+}

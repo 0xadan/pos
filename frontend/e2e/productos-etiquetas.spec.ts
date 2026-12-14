@@ -329,13 +329,13 @@ test('caja: Alt+E abre la cola; Supr descarta, Esc cierra, la lectura agrega y E
 
   await pausaHumana(page)
   await page.keyboard.press('Alt+e')
-  const modal = page.getByRole('dialog', { name: 'Etiquetas' })
+  const modal = page.getByRole('dialog', { name: 'Etiquetas pendientes' })
   await expect(modal).toBeVisible()
   await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
   const lista = modal.getByRole('list', { name: 'Etiquetas pendientes' })
   const items = lista.getByRole('listitem').filter({ has: page.getByRole('checkbox') })
   await expect(items).toHaveCount(antes.length)
-  await expect(modal.getByLabel('Agregar producto')).toHaveValue('')
+  await expect(modal.getByLabel('Sumar un producto')).toHaveValue('')
 
   // Supr: descarta una.
   await pausaHumana(page)
@@ -356,7 +356,7 @@ test('caja: Alt+E abre la cola; Supr descarta, Esc cierra, la lectura agrega y E
   await escanearConLector(page, EAN_SODA)
   await expect(lista.getByRole('listitem').filter({ hasText: SODA.nombre })).toBeVisible()
   await expect(items).toHaveCount(antes.length)
-  await expect(modal.getByLabel('Agregar producto')).toHaveValue('')
+  await expect(modal.getByLabel('Sumar un producto')).toHaveValue('')
   await expect(page.getByTestId('ticket-item')).toHaveCount(0)
 
   // Enter imprime las tildadas (todas): cola vacía y bytes nuevos en la impresora falsa.
@@ -392,7 +392,7 @@ test('caja: con el cobro abierto Alt+E no abre la cola', async ({ page }) => {
   await pausaHumana(page)
   await page.keyboard.press('Alt+e')
   await page.waitForTimeout(300)
-  await expect(page.getByRole('dialog', { name: 'Etiquetas' })).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: 'Etiquetas pendientes' })).toHaveCount(0)
   await expect(cobro).toBeVisible()
 
   await page.keyboard.press('Escape')

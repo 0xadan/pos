@@ -67,14 +67,15 @@
     })
   }
 
-  const boton = 'rounded-lg border border-slate-300 px-4 py-3 text-base font-semibold text-slate-800 [&:disabled]:opacity-50'
+  const boton =
+    'inline-flex h-[3.4286em] items-center rounded-[0.7143em] border border-borde bg-white px-[1em] text-[0.875em] font-semibold text-tinta hover:bg-fondo [&:disabled]:opacity-50'
 </script>
 
-<div data-testid="comprobantes-venta" class="space-y-2 rounded-lg border border-slate-200 p-3">
-  <h4 class="text-base font-bold text-slate-900">Facturas</h4>
+<div data-testid="comprobantes-venta" class="flex flex-col gap-[0.5em]">
+  <h4 class="etiqueta-campo mb-0">Facturas</h4>
   {#if errorCarga}
-    <div data-testid="error-facturas" class="space-y-2 rounded-lg bg-amber-50 p-3" role="alert">
-      <p class="text-base font-semibold text-amber-900">No pudimos traer las facturas. Revisá la conexión y probá de nuevo.</p>
+    <div data-testid="error-facturas" class="flex flex-col gap-[0.5em] rounded-[0.75em] border border-aviso-borde bg-aviso-fondo p-[0.75em]" role="alert">
+      <p class="font-semibold text-aviso-texto">No pudimos traer las facturas. Revisá la conexión y probá de nuevo.</p>
       {#if botonReintentar}
         <button type="button" data-testid="btn-reintentar-facturas" class={boton} tabindex="-1" onclick={() => alReintentar()}>
           Reintentar
@@ -82,28 +83,28 @@
       {/if}
     </div>
   {:else if comprobantes.length === 0}
-    <p data-testid="sin-comprobantes" class="text-sm text-slate-600">Esta venta no tiene facturas.</p>
+    <p data-testid="sin-comprobantes" class="text-[0.875em] text-tinta-2">Esta venta no tiene facturas.</p>
   {:else}
     {#each comprobantes as c (c.id)}
       {@const url = enlace(c)}
       {@const con = tieneCAE(c)}
-      <div class="space-y-2 border-b pb-3 last:border-b-0 {esNC(c) ? 'ml-4 border-l-4 border-l-amber-300 pl-3' : ''}">
-        <p data-testid="comprobante-{c.id}" class="text-base font-semibold text-slate-900">
+      <div class="flex flex-col gap-[0.375em] border-b border-superficie-2 pb-[0.625em] last:border-b-0 {esNC(c) ? 'ml-[0.75em] border-l-4 border-l-aviso-borde pl-[0.625em]' : ''}">
+        <p data-testid="comprobante-{c.id}" class="text-[0.875em] font-semibold text-tinta">
           {titulo(c)} · {formatearPantalla(c.montoCentavos)} ·
           <span data-testid="estado-{c.id}">{textoEstadoFactura(c.estado)}</span> ·
           <span data-testid="entrega-{c.id}">Entregada: {c.entrega ? TEXTO_ENTREGA[c.entrega] : '—'}</span>
         </p>
         {#if esNC(c) && textoAsociado(c) !== null}
-          <p data-testid="nc-asociado-{c.id}" class="text-sm text-slate-700">{textoAsociado(c)}</p>
+          <p data-testid="nc-asociado-{c.id}" class="text-[0.875em] text-tinta-2">{textoAsociado(c)}</p>
         {/if}
         {#if !esNC(c) && c.saldoCentavos !== null}
-          <p class="text-sm text-slate-700">
+          <p class="text-[0.875em] text-tinta-2">
             NC con CAE: <span data-testid="nc-con-cae-{c.id}">{formatearPantalla(c.ncConCaeCentavos)}</span> · Saldo:
             <span data-testid="saldo-{c.id}">{formatearPantalla(c.saldoCentavos)}</span>
           </p>
         {/if}
         {#if esNC(c)}
-          <div class="flex flex-wrap gap-2">
+          <div class="flex flex-wrap gap-[0.375em]">
             <button type="button" data-testid="btn-imprimir-nc-{c.id}" class={boton} tabindex="-1" disabled={!con || ocupado} onclick={() => alImprimir(c.id)}>
               Imprimir
             </button>
@@ -115,7 +116,7 @@
             </button>
           </div>
         {:else}
-        <div class="flex flex-wrap gap-2">
+        <div class="flex flex-wrap gap-[0.375em]">
           <button
             type="button"
             data-testid="btn-imprimir-factura-{c.id}"
@@ -129,7 +130,7 @@
           {#if con && url !== null && !ocupado}
             <a
               data-testid="btn-whatsapp-factura-{c.id}"
-              class="{boton} inline-block"
+              class={boton}
               href={url}
               target="_blank"
               rel="noopener noreferrer"
@@ -157,7 +158,7 @@
             <button
               type="button"
               data-testid="btn-hacer-nc-{c.id}"
-              class="{boton} border-amber-500 bg-amber-50"
+              class="{boton} border-aviso-borde bg-aviso-fondo"
               tabindex="-1"
               disabled={ocupado}
               onclick={() => alHacerNotaCredito(c.id)}

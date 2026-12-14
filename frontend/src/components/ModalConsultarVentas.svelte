@@ -1,44 +1,32 @@
 <script lang="ts">
-  // Modal para consultar ventas recientes, buscar por número de ticket y
-  // registrar devoluciones parciales o totales (anulaciones) con motivo y
-  // PIN del Dueño (Alt+T; RF-33, RN-08, RN-15, RN-21, RN-22, HU-17, CP-41).
-  // Filtra por período y reimprime con el botón o P sobre la fila (RF-47).
-  // Modo MODAL 'ignorar'; blindado contra ráfagas del lector con esDeRafaga.
-  import { onDestroy, onMount } from 'svelte'
+  // Consultar ventas (Alt+T; RF-33, RF-47, RF-55, RN-08, RN-15, RN-21, RN-22, HU-17, CP-41) como el lienzo Ventas
+  // (T-DIS-04 carril D): 1240×592 sin pie; buscador único «Número o importe» (un entero busca por número Y por
+  // importe: dos consultas a GET /api/ventas que se unen), píldoras Hoy / Ayer / Esta semana con «Otro rango»,
+  // tabla Nº / Hora / Medio / Total / Factura y panel de la venta con Reimprimir, Devolver productos y Anular venta.
+  // La devolución es una ventana propia (ModalDevolucion) que vuelve acá con volver(); Enter llega por confirmar().
+  // Se conservan la entrega de la factura, el reintento y el acceso a Facturación pendiente. P reimprime la venta de
+  // la fila con foco o la elegida. Modo MODAL 'ignorar'; blindado contra ráfagas del lector con esDeRafaga.
+  import { onDestroy, onMount, tick } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteComprobantes, type ComprobanteVenta } from '../lib/comprobantesApi'
-  import {
-    crearClienteDevoluciones,
-    textoEstadoVenta,
-    type DetalleVenta,
-    type ResultadoDevolucion,
-    type VentaResumen,
-  } from '../lib/devolucionesApi'
-  import {
-    formatearCantidadEntera,
-    formatearKg,
-    centavosAEntrada,
-    formatearPantalla,
-  } from '../lib/dinero'
-  import { alternarFactura, eleccionesPorMedio, mediosConSaldo, alternarSinNC, formularioInicial, nombreMedio, validarDevolucion } from '../lib/devolucionForm'
-  import { fechaHoraAR as fechaHora, hoyLocal, periodoCompleto } from '../lib/fecha'
-  import {
-    avisoFacturas,
-    bloqueoDeVenta,
-    debeRecargarFacturas,
-    resultadoCargaFacturas,
-    resumenNotasCredito,
-    type EstadoFacturas,
-  } from '../lib/notaCredito'
+  import { crearClienteDevoluciones, type DetalleVenta, type ResultadoDevolucion, type VentaResumen } from '../lib/devolucionesApi'
+  import { formatearPantalla } from '../lib/dinero'
+  import { mediosConSaldo } from '../lib/devolucionForm'
+  import { hoyLocal, periodoCompleto } from '../lib/fecha'
+  import { resultadoCargaFacturas, resumenNotasCredito, type EstadoFacturas } from '../lib/notaCredito'
+  import { crearGuardaRafaga } from '../lib/rafaga'
+  import { interpretarBusqueda, unirVentas } from '../lib/ventasLista'
   import { crearVigencia } from '../lib/vigencia'
   import { api } from '../stores/sesion.svelte'
   import { esDeRafaga } from '../teclado/lectorDom'
-  import { crearGuardaRafaga } from '../lib/rafaga'
   import { idDeEvento } from '../teclado/mapa'
-  import ConsultarListaVentas from './ConsultarListaVentas.svelte'
   import ComprobantesVenta from './ComprobantesVenta.svelte'
-  import FiltroPeriodo from './FiltroPeriodo.svelte'
+  import PanelVenta from './consultar/PanelVenta.svelte'
+  import TablaVentas from './consultar/TablaVentas.svelte'
+  import MarcoModal from './marco/MarcoModal.svelte'
+  import PildorasPeriodo from './marco/PildorasPeriodo.svelte'
+  import ModalDevolucion from './ModalDevolucion.svelte'
 
   let {
     teclaReimprimir = 'P',
@@ -56,16 +44,15 @@
   const comprobantesApi = crearClienteComprobantes(api)
   const TOPE = 200
   const audio = crearAudioWeb()
+  const hoy = hoyLocal()
 
   let dialogo: HTMLDivElement | undefined = $state()
   let campoBuscar: HTMLInputElement | undefined = $state()
-  let campoMotivo: HTMLInputElement | undefined = $state()
-  let campoPin: HTMLInputElement | undefined = $state()
 
-  let desde = $state(hoyLocal())
-  let hasta = $state(hoyLocal())
+  let desde = $state(hoy)
+  let hasta = $state(hoy)
   let reimprimiendo = false
-  let filtroTicket = $state('')
+  let filtro = $state('')
   let ventas = $state<VentaResumen[]>([])
   let ventaSeleccionadaId = $state<number | null>(null)
   let detalle = $state<DetalleVenta | null>(null)
@@ -83,75 +70,49 @@
   let enviando = $state(false)
   let error = $state<string | null>(null)
   let mensajeExito = $state<string | null>(null)
-
-  let devolucionTotal = $state(false)
-  let cantidadesTexto = $state<Record<number, string>>({})
-  let tramosTexto = $state<Record<string, string>>({})
-  let motivo = $state('')
-  let pin = $state('')
-  // Nota de crédito (RF-38, T-PC3-07): factura o "Sin nota de crédito" elegida por medio, y lo que se pidió al terminar.
-  let eleccionNC = $state<Record<string, { comprobanteId: number | null; sin: boolean }>>({})
   let resumenNC = $state<string | null>(null)
   let avisoDevolucion = $state<string | null>(null)
 
-  const mediosActivos = $derived(detalle ? mediosConSaldo(detalle.mediosRemanentes) : [])
-  const esMixto = $derived(mediosActivos.length > 1)
-  const elecciones = $derived(detalle ? eleccionesPorMedio(mediosActivos, detalle.pagos, comprobantes) : {})
-  // Con un solo medio y más de una factura posible también hay que decir cuánto y contra cuál.
-  const mostrarReparto = $derived(esMixto || Object.values(elecciones).some((e) => e.modo === 'elegir'))
-  const bloqueo = $derived(bloqueoDeVenta(comprobantes))
-  const puedeDevolver = $derived(
-    detalle !== null && detalle.venta.estado !== 'Anulada' && detalle.remanenteCentavos > 0,
-  )
+  // Ventana de devolución (null = cerrada).
+  let devolucion = $state<{ anular: boolean; nc: { medio: string; comprobanteId: number; montoCentavos: number } | null } | null>(null)
+  let devolucionRef: { confirmar(): void; volver(): boolean } | undefined = $state()
+
+  const puedeDevolver = $derived(detalle !== null && detalle.venta.estado !== 'Anulada' && detalle.remanenteCentavos > 0)
+  const estadoFacturas = $derived<EstadoFacturas>(cargandoFacturas ? 'cargando' : errorFacturas ? 'error' : 'listo')
+  const ocupado = $derived(enviando || pidiendoFactura || registrandoEntrega)
 
   interface SnapshotEstado {
-    filtroTicket: string
-    cantidadesTexto: Record<number, string>
-    tramosTexto: Record<string, string>
-    motivo: string
-    pin: string
+    filtro: string
     telefono: string
     error: string | null
   }
 
-  function capturar(): SnapshotEstado {
-    return {
-      filtroTicket,
-      cantidadesTexto: { ...cantidadesTexto },
-      tramosTexto: { ...tramosTexto },
-      motivo,
-      pin,
-      telefono,
-      error,
-    }
-  }
-
-  function aplicarSnapshot(s: SnapshotEstado): void {
-    filtroTicket = s.filtroTicket
-    cantidadesTexto = { ...s.cantidadesTexto }
-    tramosTexto = { ...s.tramosTexto }
-    motivo = s.motivo
-    pin = s.pin
-    telefono = s.telefono
-    error = s.error
-  }
-
-  const guardaRafaga = crearGuardaRafaga<SnapshotEstado>({ capturar, aplicar: aplicarSnapshot, esDeRafaga })
-
-  function restaurarSiRafaga(ev: Event, coincide: (s: SnapshotEstado) => boolean): boolean {
-    return guardaRafaga.restaurarSi(ev, coincide)
-  }
+  const guardaRafaga = crearGuardaRafaga<SnapshotEstado>({
+    capturar: () => ({ filtro, telefono, error }),
+    aplicar: (s) => {
+      filtro = s.filtro
+      telefono = s.telefono
+      error = s.error
+    },
+    esDeRafaga,
+  })
 
   function mensajeError(e: unknown): string {
     if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
     return MENSAJE_GENERICO
   }
 
+  function limpiarMensajes(): void {
+    error = null
+    mensajeExito = null
+    resumenNC = null
+    avisoDevolucion = null
+  }
+
   async function reimprimir(id: number): Promise<void> {
     if (reimprimiendo || enviando) return
     reimprimiendo = true
-    error = null
-    mensajeExito = null
+    limpiarMensajes()
     try {
       const r = await devolucionesApi.reimprimirVenta(id)
       mensajeExito = `Reimpresión del ticket Nº ${r.numero_ticket} enviada.`
@@ -163,7 +124,7 @@
     }
   }
 
-  // El foco vuelve a la fila para que Enter no intente devolver.
+  // El foco vuelve a la fila para que Enter no haga otra cosa.
   function reimprimirDesdeBoton(id: number): void {
     const fila = dialogo?.querySelector<HTMLElement>(`[data-venta-id="${id}"]`)
     ;(fila ?? campoBuscar)?.focus()
@@ -176,36 +137,44 @@
     const enCampo = t instanceof HTMLTextAreaElement || (t instanceof HTMLInputElement && t.type !== 'checkbox')
     const fila = t instanceof HTMLElement ? t.dataset.ventaId : undefined
     const id = fila ? Number(fila) : detalle?.venta.id
-    if (
-      !enCampo &&
-      id !== undefined &&
-      idDeEvento(ev) === teclaReimprimir &&
-      !ev.repeat &&
-      !esDeRafaga(ev)
-    ) {
+    if (!enCampo && id !== undefined && idDeEvento(ev) === teclaReimprimir && !ev.repeat && !esDeRafaga(ev)) {
       ev.preventDefault()
       void reimprimir(id)
     }
     guardaRafaga.alTeclear(ev)
   }
 
-  // Con número de ticket se busca en todas las fechas.
-  function listar(numeroTicket: number | null): Promise<VentaResumen[]> {
-    const filtro = numeroTicket === null ? { desde, hasta } : { numeroTicket }
-    return devolucionesApi.listarVentas({ ...filtro, limite: TOPE })
+  /** La lista según el buscador: vacío = el período; un entero = por número (todas las fechas) y por importe. */
+  async function listar(): Promise<VentaResumen[] | null> {
+    const b = interpretarBusqueda(filtro)
+    if (b.tipo === 'invalida') {
+      audio.error()
+      error = 'Escribí un número de ticket o un importe.'
+      return null
+    }
+    const periodoOk = periodoCompleto(desde, hasta)
+    if (b.tipo === 'vacia') {
+      if (!periodoOk) {
+        error = 'Completá las dos fechas.'
+        return []
+      }
+      return devolucionesApi.listarVentas({ desde, hasta, limite: TOPE })
+    }
+    const [porNumero, porImporte] = await Promise.all([
+      b.numero !== null ? devolucionesApi.listarVentas({ numeroTicket: b.numero, limite: TOPE }) : Promise.resolve([]),
+      b.totalCentavos !== null && periodoOk
+        ? devolucionesApi.listarVentas({ desde, hasta, totalCentavos: b.totalCentavos, limite: TOPE })
+        : Promise.resolve([]),
+    ])
+    return unirVentas(porNumero, porImporte)
   }
 
-  async function cargarLista(numeroTicket: number | null = null): Promise<void> {
-    if (numeroTicket === null && !periodoCompleto(desde, hasta)) {
-      ventas = []
-      cargandoLista = false
-      error = 'Completá las dos fechas.'
-      return
-    }
+  async function cargarLista(): Promise<void> {
     cargandoLista = true
     error = null
     try {
-      ventas = await listar(numeroTicket)
+      const r = await listar()
+      if (r !== null) ventas = r
     } catch (e) {
       audio.error()
       error = mensajeError(e)
@@ -217,64 +186,10 @@
   async function buscar(): Promise<void> {
     if (cargandoLista || enviando) return
     mensajeExito = null
-    const limpio = filtroTicket.trim()
-    if (limpio === '') {
-      await cargarLista(null)
-      return
-    }
-    const n = Number(limpio)
-    if (!/^[0-9]+$/.test(limpio) || !Number.isSafeInteger(n) || n <= 0) {
-      audio.error()
-      error = 'Ingresá un número de ticket válido.'
-      campoBuscar?.focus()
-      return
-    }
-    await cargarLista(n)
+    await cargarLista()
   }
 
-  function reiniciarFormularioDevolucion(det: DetalleVenta): void {
-    const f = formularioInicial(det)
-    devolucionTotal = false
-    cantidadesTexto = f.cantidadesTexto
-    tramosTexto = f.tramosTexto
-    motivo = ''
-    pin = ''
-    eleccionNC = {}
-  }
-
-  function elegirFactura(medio: string, comprobanteId: number): void {
-    eleccionNC = alternarFactura(eleccionNC, medio, comprobanteId)
-    error = null
-  }
-
-  function elegirSinNC(medio: string): void {
-    eleccionNC = alternarSinNC(eleccionNC, medio)
-    error = null
-  }
-
-  // "Hacer nota de crédito" en una factura: abre el panel con esa factura elegida para su medio.
-  function hacerNotaCredito(cid: number): void {
-    const c = comprobantes.find((x) => x.id === cid)
-    if (!c || !puedeDevolver || enviando) return
-    devolucionTotal = false
-    error = null
-    mensajeExito = null
-    resumenNC = null
-    avisoDevolucion = null
-    if (c.medio !== null) {
-      eleccionNC = { ...eleccionNC, [c.medio]: { comprobanteId: c.id, sin: false } }
-      const disp = mediosActivos.find((m) => m.medio === c.medio)?.disponible ?? 0
-      if (disp > 0) tramosTexto = { ...tramosTexto, [c.medio]: centavosAEntrada(Math.min(c.saldoCentavos ?? 0, disp)) }
-    }
-    const panel = dialogo?.querySelector<HTMLElement>('[data-testid="panel-devolucion"]')
-    panel?.scrollIntoView?.({ block: 'nearest' })
-  }
-
-  async function cargarComprobantes(
-    ventaId: number,
-    token: number = vigenciaVenta.nueva(),
-    silenciosa = false,
-  ): Promise<void> {
+  async function cargarComprobantes(ventaId: number, token: number = vigenciaVenta.nueva(), silenciosa = false): Promise<void> {
     if (!silenciosa) {
       errorFacturas = false
       cargandoFacturas = true
@@ -294,19 +209,17 @@
     }
   }
 
-  const estadoFacturas = $derived<EstadoFacturas>(cargandoFacturas ? 'cargando' : errorFacturas ? 'error' : 'listo')
-  const textoAvisoFacturas = $derived(avisoFacturas(estadoFacturas))
-
-  // Si el backend pide elegir factura y no hay tarjetas en pantalla, se recarga el listado para que aparezcan.
-  function recargarSiHaceFalta(e: unknown): void {
-    if (e instanceof ErrorApi && detalle && debeRecargarFacturas(e.codigo, comprobantes.length)) {
-      void cargarComprobantes(detalle.venta.id)
-    }
-  }
-
   function limpiarTemporizadorFacturas(): void {
     if (temporizadorFacturas !== null) clearTimeout(temporizadorFacturas)
     temporizadorFacturas = null
+  }
+
+  function recargarFacturasEnUnRato(ventaId: number, silenciosa: boolean): void {
+    limpiarTemporizadorFacturas()
+    temporizadorFacturas = setTimeout(() => {
+      temporizadorFacturas = null
+      if (detalle && detalle.venta.id === ventaId) void cargarComprobantes(ventaId, undefined, silenciosa)
+    }, 1500)
   }
 
   onDestroy(() => {
@@ -318,19 +231,11 @@
   async function imprimirFactura(cid: number): Promise<void> {
     if (!detalle || pidiendoFactura || registrandoEntrega || enviando) return
     pidiendoFactura = true
-    error = null
-    mensajeExito = null
-    resumenNC = null
-    avisoDevolucion = null
+    limpiarMensajes()
     try {
       const r = await comprobantesApi.imprimir(detalle.venta.id, cid)
       mensajeExito = `Factura del ticket Nº ${r.numeroTicket} enviada a imprimir.`
-      const ventaId = detalle.venta.id
-      limpiarTemporizadorFacturas()
-      temporizadorFacturas = setTimeout(() => {
-        temporizadorFacturas = null
-        if (detalle && detalle.venta.id === ventaId) void cargarComprobantes(ventaId)
-      }, 1500)
+      recargarFacturasEnUnRato(detalle.venta.id, false)
     } catch (e) {
       audio.error()
       error = mensajeError(e)
@@ -357,7 +262,7 @@
 
   async function seleccionarVenta(id: number): Promise<void> {
     // Con una impresión o una entrega en vuelo no se cambia de venta: el aviso no puede caer sobre otra.
-    if (enviando || pidiendoFactura || registrandoEntrega) return
+    if (ocupado || devolucion !== null) return
     ventaSeleccionadaId = id
     const token = vigenciaVenta.nueva()
     limpiarTemporizadorFacturas()
@@ -366,15 +271,11 @@
     errorFacturas = false
     detalle = null
     cargandoDetalle = true
-    error = null
-    mensajeExito = null
-    resumenNC = null
-    avisoDevolucion = null
+    limpiarMensajes()
     try {
       const det = await devolucionesApi.detalleVenta(id)
       if (!vigenciaVenta.esVigente(token)) return
       detalle = det
-      reiniciarFormularioDevolucion(det)
       telefono = det.venta.cliente?.telefono ?? ''
       await cargarComprobantes(id, token)
     } catch (e) {
@@ -386,64 +287,57 @@
     }
   }
 
-  async function confirmarDevolucion(): Promise<void> {
-    if (!detalle || enviando || !puedeDevolver) return
-    const r = validarDevolucion({
-      itemsDevolvibles: detalle.itemsDevolvibles,
-      devolucionTotal,
-      cantidadesTexto,
-      mostrarReparto,
-      mediosActivos,
-      tramosTexto,
-      elecciones,
-      eleccionNC,
-      bloqueo,
-      motivo,
-      pin,
-    })
-    if (!r.ok) {
-      audio.error()
-      error = r.mensaje
-      if (r.foco === 'motivo') campoMotivo?.focus()
-      else if (r.foco === 'pin') campoPin?.focus()
-      return
-    }
+  function abrirDevolucion(anular: boolean, nc: { medio: string; comprobanteId: number; montoCentavos: number } | null = null): void {
+    if (!detalle || !puedeDevolver || ocupado) return
+    limpiarMensajes()
+    devolucion = { anular, nc }
+  }
 
-    enviando = true
-    onEnviandoChange?.(true)
-    error = null
-    mensajeExito = null
+  // «Hacer nota de crédito» en una factura: abre la devolución con esa factura elegida para su medio.
+  function hacerNotaCredito(cid: number): void {
+    const c = comprobantes.find((x) => x.id === cid)
+    if (!c || !detalle) return
+    if (c.medio === null) return abrirDevolucion(false)
+    const disp = mediosConSaldo(detalle.mediosRemanentes).find((m) => m.medio === c.medio)?.disponible ?? 0
+    abrirDevolucion(false, { medio: c.medio, comprobanteId: c.id, montoCentavos: Math.min(c.saldoCentavos ?? 0, disp) })
+  }
+
+  async function cerrarDevolucion(): Promise<void> {
+    devolucion = null
+    await tick()
+    const fila = dialogo?.querySelector<HTMLElement>(`[data-venta-id="${ventaSeleccionadaId}"]`)
+    ;(fila ?? dialogo)?.focus()
+  }
+
+  async function alDevolver(res: ResultadoDevolucion): Promise<void> {
+    if (!detalle) return
+    const ventaId = detalle.venta.id
+    await cerrarDevolucion()
     try {
-      const res = await devolucionesApi.registrarDevolucion(detalle.venta.id, r.pedido)
-      const detActualizado = await devolucionesApi.detalleVenta(detalle.venta.id)
-      detalle = detActualizado
-      reiniciarFormularioDevolucion(detActualizado)
-      const nTicket = filtroTicket.trim() !== '' && /^[0-9]+$/.test(filtroTicket.trim()) ? Number(filtroTicket.trim()) : null
-      if (nTicket !== null || periodoCompleto(desde, hasta)) ventas = await listar(nTicket)
-      mensajeExito = `Devolución registrada por ${formatearPantalla(res.devolucion.montoCentavos)}.`
-      resumenNC = resumenNotasCredito(res.notasCredito)
-      avisoDevolucion = res.aviso
-      if (res.notasCredito.length > 0) {
-        const ventaId = detalle.venta.id
-        await cargarComprobantes(ventaId)
-        limpiarTemporizadorFacturas()
-        temporizadorFacturas = setTimeout(() => {
-          temporizadorFacturas = null
-          if (detalle && detalle.venta.id === ventaId) void cargarComprobantes(ventaId, undefined, true)
-        }, 1500)
-      }
-      onDevolucionRegistrada?.(res)
+      detalle = await devolucionesApi.detalleVenta(ventaId)
+      const r = await listar()
+      if (r !== null) ventas = r
     } catch (e) {
-      audio.error()
       error = mensajeError(e)
-      recargarSiHaceFalta(e)
-    } finally {
-      enviando = false
-      onEnviandoChange?.(false)
     }
+    mensajeExito = `Devolución registrada por ${formatearPantalla(res.devolucion.montoCentavos)}.`
+    resumenNC = resumenNotasCredito(res.notasCredito)
+    avisoDevolucion = res.aviso
+    if (res.notasCredito.length > 0) {
+      await cargarComprobantes(ventaId)
+      recargarFacturasEnUnRato(ventaId, true)
+    }
+    onDevolucionRegistrada?.(res)
+  }
+
+  /** Esc o Alt+V: con la devolución abierta, vuelve a Ventas (la caja no cierra el modal). */
+  export function volver(): boolean {
+    if (devolucion === null) return false
+    return devolucionRef?.volver() ?? true
   }
 
   export async function confirmar(): Promise<void> {
+    if (devolucion !== null) return devolucionRef?.confirmar()
     if (enviando) return
     const activo = document.activeElement
     if (activo === campoBuscar || (activo instanceof HTMLElement && activo.dataset.periodo !== undefined)) {
@@ -457,19 +351,13 @@
         return
       }
     }
-    if (detalle !== null && puedeDevolver) {
-      await confirmarDevolucion()
-      return
-    }
-    if (detalle === null && ventas.length > 0) {
-      await seleccionarVenta(ventas[0].id)
-    }
+    if (detalle === null && ventas.length > 0) await seleccionarVenta(ventas[0].id)
   }
 
   onMount(() => {
     const previo = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    dialogo?.focus()
-    void cargarLista(null)
+    campoBuscar?.focus()
+    void cargarLista()
     return () => {
       onEnviandoChange?.(false)
       if (previo?.isConnected && document.activeElement === document.body) previo.focus()
@@ -477,431 +365,136 @@
   })
 </script>
 
-{#snippet eleccionFactura(medio: string)}
-  {@const el = elecciones[medio]}
-  {@const sel = eleccionNC[medio]}
-  {#if el && el.modo === 'elegir'}
-    <div data-testid="nc-eleccion-{medio}" class="mt-2 space-y-2">
-      <p class="text-xs font-semibold text-slate-700">¿Qué factura anula?</p>
-      {#each el.candidatos as k (k.comprobanteId)}
-        {@const f = comprobantes.find((x) => x.id === k.comprobanteId)}
-        <button
-          type="button"
-          data-testid="nc-factura-{medio}-{k.comprobanteId}"
-          aria-pressed={sel?.comprobanteId === k.comprobanteId}
-          class="min-h-11 w-full rounded-lg border-2 px-3 py-2 text-left text-sm font-semibold {sel?.comprobanteId === k.comprobanteId
-            ? 'border-slate-900 bg-amber-100'
-            : 'border-slate-300 bg-white'}"
-          tabindex="-1"
-          disabled={enviando}
-          onclick={() => elegirFactura(medio, k.comprobanteId)}
-        >
-          Factura C {f?.numero != null ? `${String(f.puntoVenta).padStart(5, '0')}-${String(f.numero).padStart(8, '0')}` : ''}
-          <span class="block font-normal text-slate-700">
-            Pago {formatearPantalla(k.montoCentavos)} · Saldo {formatearPantalla(k.saldoCentavos)}
-          </span>
-        </button>
-      {/each}
-      {#if el.puedeSinNotaCredito}
-        <button
-          type="button"
-          data-testid="nc-sin-{medio}"
-          aria-pressed={sel?.sin === true}
-          class="min-h-11 w-full rounded-lg border-2 px-3 py-2 text-left text-sm font-semibold {sel?.sin
-            ? 'border-slate-900 bg-amber-100'
-            : 'border-slate-300 bg-white'}"
-          tabindex="-1"
-          disabled={enviando}
-          onclick={() => elegirSinNC(medio)}
-        >
-          Sin nota de crédito
-          <span class="block font-normal text-slate-700">Para el pago que no se facturó (hasta {formatearPantalla(el.maxSinNotaCreditoCentavos)})</span>
-        </button>
-      {/if}
+{#snippet facturas()}
+  {#if comprobantes.length > 0 || errorFacturas}
+    <div class="mt-[0.75em] flex flex-col gap-[0.5em]">
+      <div>
+        <label class="etiqueta-campo" for="factura-telefono">Teléfono</label>
+        <input
+          id="factura-telefono"
+          value={telefono}
+          oninput={(ev) => {
+            const v = (ev.currentTarget as HTMLInputElement).value
+            if (guardaRafaga.restaurarSi(ev, (s) => v === s.telefono)) return
+            telefono = v
+          }}
+          class="h-[3em] w-full rounded-[0.625em] border border-borde-fuerte bg-white px-[0.75em]"
+          type="tel"
+          maxlength="30"
+          autocomplete="off"
+        />
+      </div>
+      <ComprobantesVenta
+        {comprobantes}
+        errorCarga={errorFacturas}
+        alReintentar={() => detalle && void cargarComprobantes(detalle.venta.id)}
+        {telefono}
+        ocupado={ocupado}
+        alImprimir={(cid) => void imprimirFactura(cid)}
+        alWhatsApp={(cid) => void registrarEntrega(cid, 'DIGITAL')}
+        alRechazar={(cid) => void registrarEntrega(cid, 'RECHAZADO')}
+        alHacerNotaCredito={puedeDevolver ? hacerNotaCredito : undefined}
+      />
     </div>
-  {:else if el && el.modo === 'automatica'}
-    <p data-testid="nc-auto-{medio}" class="mt-1 text-xs text-slate-600">Se anula con su factura.</p>
   {/if}
 {/snippet}
 
-<div class="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/50 p-4" role="presentation">
-  <div
-    class="flex max-h-[92vh] w-full max-w-5xl flex-col rounded-xl bg-white p-6 shadow-xl outline-none"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="titulo-consultar-ventas"
-    tabindex="-1"
-    bind:this={dialogo}
+{#if devolucion !== null && detalle !== null}
+  <ModalDevolucion
+    bind:this={devolucionRef}
+    {detalle}
+    {comprobantes}
+    {estadoFacturas}
+    {devolucionesApi}
+    anular={devolucion.anular}
+    ncInicial={devolucion.nc}
+    onReintentarFacturas={() => detalle && void cargarComprobantes(detalle.venta.id)}
+    onRecargarFacturas={() => detalle && void cargarComprobantes(detalle.venta.id)}
+    onEnviandoChange={(v) => {
+      enviando = v
+      onEnviandoChange?.(v)
+    }}
+    onListo={(res) => void alDevolver(res)}
+    onVolver={() => void cerrarDevolucion()}
+  />
+{:else}
+  <MarcoModal
+    bind:dialogo
+    titulo="Consultar ventas"
+    idTitulo="titulo-consultar-ventas"
+    {onCerrar}
+    cerrarDeshabilitado={enviando}
+    tamano="h-[37em] max-w-[77.5em]"
+    testid="modal-consultar-ventas"
+    claseCuerpo="flex flex-col gap-[0.875em] px-[1.5em] py-[1.25em]"
     onkeydown={alTeclearModal}
   >
-    <div class="flex items-baseline justify-between gap-2">
-      <h2 id="titulo-consultar-ventas" class="text-2xl font-bold text-slate-900">Consultar ventas</h2>
-      <span class="text-sm text-slate-500">Esc cerrar</span>
-    </div>
-
-    {#if error}
-      <p class="mt-3 rounded-lg bg-red-50 px-4 py-2 font-medium text-red-700" role="alert">{error}</p>
-    {/if}
-    {#if resumenNC}
-      <p data-testid="resumen-nc" class="mt-3 rounded-lg bg-emerald-50 px-4 py-2 font-medium text-emerald-800" role="status">{resumenNC}</p>
-    {/if}
-    {#if avisoDevolucion}
-      <p data-testid="aviso-devolucion" class="mt-3 rounded-lg bg-amber-50 px-4 py-2 font-medium text-amber-900" role="status">{avisoDevolucion}</p>
-    {/if}
-    {#if mensajeExito}
-      <p class="mt-3 rounded-lg bg-emerald-50 px-4 py-2 font-medium text-emerald-800" role="status">{mensajeExito}</p>
-    {/if}
-
-    <div class="mt-4 flex flex-wrap items-end gap-3">
-      <FiltroPeriodo id="ventas" bind:desde bind:hasta />
-      <div class="w-56">
-        <label class="block text-sm font-medium text-slate-700" for="ventas-buscar-ticket">Buscar Nº de ticket</label>
-        <input
-          id="ventas-buscar-ticket"
-          bind:this={campoBuscar}
-          value={filtroTicket}
-          oninput={(ev) => {
-            const v = (ev.currentTarget as HTMLInputElement).value
-            if (restaurarSiRafaga(ev, (s) => v === s.filtroTicket)) return
-            filtroTicket = v
-            error = null
-          }}
-          class="mt-1 w-full rounded-lg border border-slate-400 px-3 py-2 text-lg"
-          type="text"
-          inputmode="numeric"
-          autocomplete="off"
-          placeholder="Ej: 15"
-        />
-      </div>
-      <button
-        type="button"
-        class="rounded-lg bg-slate-900 px-4 py-2.5 text-base font-semibold text-white disabled:opacity-60"
-        tabindex="-1"
-        disabled={cargandoLista || enviando}
-        onclick={() => void buscar()}
-      >
-        Buscar
-      </button>
-      {#if filtroTicket.trim() !== ''}
-        <button
-          type="button"
-          class="rounded-lg border border-slate-300 px-3 py-2.5 text-base text-slate-700"
-          tabindex="-1"
-          disabled={cargandoLista || enviando}
-          onclick={() => {
-            filtroTicket = ''
-            void cargarLista(null)
-          }}
-        >
-          Quitar número
-        </button>
-      {/if}
-    </div>
-
-    <div class="mt-4 grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-hidden md:grid-cols-[20rem_minmax(0,1fr)]">
-      <ConsultarListaVentas
-        {ventas}
-        cargando={cargandoLista}
-        seleccionadaId={ventaSeleccionadaId}
-        tope={TOPE}
-        formatoFecha={(iso) => fechaHora.format(new Date(iso))}
-        onElegir={(id) => void seleccionarVenta(id)}
+    <div class="flex shrink-0 items-start gap-[0.5em]">
+      <input
+        id="ventas-buscar"
+        bind:this={campoBuscar}
+        aria-label="Buscar venta"
+        placeholder="Número o importe"
+        value={filtro}
+        oninput={(ev) => {
+          const v = (ev.currentTarget as HTMLInputElement).value
+          if (guardaRafaga.restaurarSi(ev, (s) => v === s.filtro)) return
+          filtro = v
+          error = null
+          if (v.trim() === '') void cargarLista()
+        }}
+        class="num h-[3.3889em] min-w-0 flex-1 rounded-[0.6667em] border border-borde-fuerte bg-white px-[0.8889em] text-[1.125em] text-tinta"
+        type="text"
+        inputmode="decimal"
+        autocomplete="off"
+        spellcheck="false"
       />
-
-      <div class="flex min-h-0 flex-col overflow-y-auto rounded-lg border border-slate-200 p-4">
-        {#if cargandoDetalle}
-          <p class="py-10 text-center text-slate-500">Cargando detalle de la venta…</p>
-        {:else if !detalle}
-          <p class="py-10 text-center text-slate-500">Elegí una venta de la lista para ver su detalle o registrar una devolución.</p>
-        {:else}
-          <div data-testid="venta-detalle" class="space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
-              <div>
-                <h3 class="text-xl font-bold text-slate-900">Ticket #{detalle.venta.numeroTicket}</h3>
-                <p class="text-sm text-slate-600">
-                  {fechaHora.format(new Date(detalle.venta.fechaHora))}
-                  {#if detalle.venta.cliente}
-                    · Cliente: <span class="font-semibold text-slate-800">{detalle.venta.cliente.nombre}</span>
-                  {/if}
-                </p>
-              </div>
-              <span
-                data-testid="venta-detalle-estado"
-                class="rounded-full px-3 py-1 text-sm font-bold {detalle.venta.estado === 'Anulada'
-                  ? 'bg-red-100 text-red-800'
-                  : detalle.venta.estado === 'DevueltaParcial'
-                    ? 'bg-amber-100 text-amber-900'
-                    : 'bg-emerald-100 text-emerald-800'}"
-              >
-                {textoEstadoVenta(detalle.venta.estado)}
-              </span>
-              <button
-                type="button"
-                data-testid="btn-reimprimir"
-                class="rounded-lg border border-slate-300 px-3 py-2 text-base font-semibold text-slate-800 disabled:opacity-60"
-                tabindex="-1"
-                disabled={enviando}
-                onclick={() => detalle && reimprimirDesdeBoton(detalle.venta.id)}
-              >
-                Reimprimir ({teclaReimprimir})
-              </button>
-            </div>
-
-            <dl class="grid grid-cols-3 gap-3 rounded-lg bg-slate-50 p-3 text-sm">
-              <div>
-                <dt class="text-slate-500">Total venta</dt>
-                <dd class="text-lg font-bold text-slate-900">{formatearPantalla(detalle.venta.totalFinalCentavos)}</dd>
-              </div>
-              <div>
-                <dt class="text-slate-500">Remanente</dt>
-                <dd class="text-lg font-bold text-slate-900">{formatearPantalla(detalle.remanenteCentavos)}</dd>
-              </div>
-              <div>
-                <dt class="text-slate-500">Pagos</dt>
-                <dd class="font-medium text-slate-800">
-                  {detalle.pagos.map((p) => `${nombreMedio(p.medio)} ${formatearPantalla(p.montoCentavos)}`).join(' · ')}
-                </dd>
-              </div>
-            </dl>
-
-            {#if comprobantes.length > 0 || errorFacturas}
-              <div class="space-y-2">
-                <div class="max-w-xs">
-                  <label class="block text-sm font-medium text-slate-700" for="factura-telefono">Teléfono</label>
-                  <input
-                    id="factura-telefono"
-                    value={telefono}
-                    oninput={(ev) => {
-                      const v = (ev.currentTarget as HTMLInputElement).value
-                      if (restaurarSiRafaga(ev, (s) => v === s.telefono)) return
-                      telefono = v
-                    }}
-                    class="mt-1 w-full rounded-lg border border-slate-400 px-3 py-2 text-base"
-                    type="tel"
-                    maxlength="30"
-                    autocomplete="off"
-                  />
-                </div>
-                <ComprobantesVenta
-                  {comprobantes}
-                  errorCarga={errorFacturas}
-                  botonReintentar={!puedeDevolver}
-                  alReintentar={() => detalle && void cargarComprobantes(detalle.venta.id)}
-                  telefono={telefono}
-                  ocupado={pidiendoFactura || enviando || registrandoEntrega}
-                  alImprimir={(cid) => void imprimirFactura(cid)}
-                  alWhatsApp={(cid) => void registrarEntrega(cid, 'DIGITAL')}
-                  alRechazar={(cid) => void registrarEntrega(cid, 'RECHAZADO')}
-                  alHacerNotaCredito={puedeDevolver ? hacerNotaCredito : undefined}
-                />
-              </div>
-            {/if}
-
-            {#if detalle.devoluciones.length > 0}
-              <div class="rounded-lg border border-slate-200 p-3">
-                <p class="text-sm font-semibold text-slate-700">Devoluciones registradas</p>
-                <ul class="mt-1 space-y-1 text-sm text-slate-600">
-                  {#each detalle.devoluciones as dev (dev.id)}
-                    <li>
-                      {fechaHora.format(new Date(dev.fechaHora))} · {formatearPantalla(dev.montoCentavos)} — {dev.motivo}
-                    </li>
-                  {/each}
-                </ul>
-              </div>
-            {/if}
-
-            {#if puedeDevolver}
-              <div data-testid="panel-devolucion" class="space-y-4 rounded-lg border border-slate-200 p-4">
-                <h4 class="text-lg font-semibold text-slate-900">Registrar devolución</h4>
-                {#if textoAvisoFacturas}
-                  <div data-testid="aviso-facturas" class="flex flex-wrap items-center gap-3 rounded-lg bg-amber-50 px-4 py-3 font-semibold text-amber-900" role="status">
-                    <span>{textoAvisoFacturas}</span>
-                    {#if estadoFacturas === 'error'}
-                      <button
-                        type="button"
-                        data-testid="btn-reintentar-facturas"
-                        tabindex="-1"
-                        class="min-h-[44px] rounded-lg border border-amber-700 bg-white px-4 py-2 text-base font-semibold text-amber-900"
-                        onclick={() => detalle && void cargarComprobantes(detalle.venta.id)}
-                      >
-                        Reintentar
-                      </button>
-                    {/if}
-                  </div>
-                {/if}
-                {#if bloqueo}
-                  <p data-testid="nc-bloqueo" class="rounded-lg bg-amber-50 px-4 py-3 font-semibold text-amber-900" role="alert">{bloqueo.mensaje}</p>
-                {/if}
-
-                <div class="flex items-center gap-2">
-                  <input
-                    id="devolucion-total"
-                    type="checkbox"
-                    data-testid="devolucion-total"
-                    class="h-5 w-5"
-                    checked={devolucionTotal}
-                    onchange={(ev) => {
-                      devolucionTotal = (ev.currentTarget as HTMLInputElement).checked
-                      error = null
-                    }}
-                  />
-                  <label class="text-base font-medium text-slate-800" for="devolucion-total">
-                    Devolución total (anular venta)
-                  </label>
-                </div>
-
-                <div class="overflow-x-auto">
-                  <table class="w-full border-collapse text-sm">
-                    <thead>
-                      <tr class="border-b bg-slate-50 text-left text-slate-600">
-                        <th class="px-2 py-2">Ítem</th>
-                        <th class="px-2 py-2 text-right">Disp.</th>
-                        <th class="px-2 py-2 text-right">Valor</th>
-                        <th class="px-2 py-2 text-right">Devolver</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {#each detalle.itemsDevolvibles as it (it.itemId)}
-                        <tr data-testid="devolucion-item" class="border-b last:border-b-0">
-                          <td class="px-2 py-2 font-medium text-slate-900">{it.descripcion}</td>
-                          <td class="px-2 py-2 text-right text-slate-600">
-                            {it.tipo === 'PESABLE' ? formatearKg(it.disponibleMilesimas) : formatearCantidadEntera(it.disponibleMilesimas)}
-                          </td>
-                          <td class="px-2 py-2 text-right text-slate-800">{formatearPantalla(it.valorTotalCentavos)}</td>
-                          <td class="px-2 py-2 text-right">
-                            <input
-                              type="text"
-                              inputmode="decimal"
-                              data-testid="devolucion-item-cantidad"
-                              disabled={devolucionTotal || it.disponibleMilesimas <= 0 || enviando}
-                              value={cantidadesTexto[it.itemId] ?? ''}
-                              oninput={(ev) => {
-                                const v = (ev.currentTarget as HTMLInputElement).value
-                                if (restaurarSiRafaga(ev, (s) => v === (s.cantidadesTexto[it.itemId] ?? ''))) return
-                                cantidadesTexto = { ...cantidadesTexto, [it.itemId]: v }
-                                error = null
-                              }}
-                              class="w-24 rounded border border-slate-400 px-2 py-1 text-right text-base disabled:bg-slate-100"
-                              placeholder="0"
-                              aria-label="Cantidad a devolver de {it.descripcion}"
-                            />
-                          </td>
-                        </tr>
-                      {/each}
-                    </tbody>
-                  </table>
-                </div>
-
-                {#if !devolucionTotal && mostrarReparto}
-                  <div class="rounded-lg bg-slate-50 p-3">
-                    <p class="text-sm font-medium text-slate-700">Reparto por medio de pago</p>
-                    <div class="mt-2 grid grid-cols-2 gap-3">
-                      {#each mediosActivos as m (m.medio)}
-                        <div>
-                          <label class="block text-xs font-medium text-slate-600" for="tramo-{m.medio}">
-                            {nombreMedio(m.medio)} (máx. {formatearPantalla(m.disponible)})
-                          </label>
-                          <input
-                            id="tramo-{m.medio}"
-                            type="text"
-                            inputmode="decimal"
-                            value={tramosTexto[m.medio] ?? ''}
-                            oninput={(ev) => {
-                              const v = (ev.currentTarget as HTMLInputElement).value
-                              if (restaurarSiRafaga(ev, (s) => v === (s.tramosTexto[m.medio] ?? ''))) return
-                              tramosTexto = { ...tramosTexto, [m.medio]: v }
-                              error = null
-                            }}
-                            class="mt-1 w-full rounded border border-slate-400 px-2 py-1.5 text-right text-base"
-                            placeholder="0"
-                          />
-                          {@render eleccionFactura(m.medio)}
-                        </div>
-                      {/each}
-                    </div>
-                  </div>
-                {/if}
-
-                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div>
-                    <label class="block text-sm font-medium text-slate-700" for="devolucion-motivo">Motivo</label>
-                    <input
-                      id="devolucion-motivo"
-                      bind:this={campoMotivo}
-                      value={motivo}
-                      oninput={(ev) => {
-                        const v = (ev.currentTarget as HTMLInputElement).value
-                        if (restaurarSiRafaga(ev, (s) => v === s.motivo)) return
-                        motivo = v
-                        error = null
-                      }}
-                      class="mt-1 w-full rounded-lg border border-slate-400 px-3 py-2 text-base"
-                      type="text"
-                      maxlength="500"
-                      autocomplete="off"
-                    />
-                  </div>
-                  <div>
-                    <label class="block text-sm font-medium text-slate-700" for="devolucion-pin">PIN del Dueño</label>
-                    <input
-                      id="devolucion-pin"
-                      bind:this={campoPin}
-                      value={pin}
-                      oninput={(ev) => {
-                        const v = (ev.currentTarget as HTMLInputElement).value
-                        if (restaurarSiRafaga(ev, (s) => v === s.pin)) return
-                        pin = v
-                        error = null
-                      }}
-                      class="mt-1 w-full rounded-lg border border-slate-400 px-3 py-2 text-base"
-                      type="password"
-                      inputmode="numeric"
-                      autocomplete="off"
-                    />
-                  </div>
-                </div>
-
-                <div class="flex justify-end">
-                  <button
-                    type="button"
-                    data-testid="btn-confirmar-devolucion"
-                    class="rounded-lg bg-slate-900 px-4 py-2.5 text-base font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
-                    tabindex="-1"
-                    disabled={enviando || bloqueo !== null}
-                    onclick={() => void confirmarDevolucion()}
-                  >
-                    {enviando ? 'Registrando…' : 'Confirmar devolución'}
-                  </button>
-                </div>
-              </div>
-            {/if}
-          </div>
-        {/if}
-      </div>
-    </div>
-
-    <div class="mt-4 flex justify-end gap-3">
+      <PildorasPeriodo id="ventas" bind:desde bind:hasta onCambio={() => void cargarLista()} />
       <a
-        class="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-4 py-2 text-lg font-medium text-slate-800 hover:bg-slate-50"
+        class="flex h-[3.5em] shrink-0 items-center px-[0.25em] text-[0.875em] font-semibold text-tinta-2 underline hover:text-tinta"
         href="#/facturacion-pendiente"
         tabindex="-1"
         aria-disabled={enviando}
         onclick={(ev) => {
           if (enviando) ev.preventDefault()
         }}
-        data-testid="ir-facturacion-pendiente"
+        data-testid="ir-facturacion-pendiente">Facturación pendiente</a
       >
-        Facturación pendiente
-      </a>
-      <button
-        type="button"
-        class="rounded-lg px-4 py-2 text-lg disabled:opacity-60"
-        tabindex="-1"
-        disabled={enviando}
-        onclick={onCerrar}
-      >
-        Cerrar (Esc)
-      </button>
     </div>
-  </div>
-</div>
+
+    {#if error}
+      <p class="shrink-0 rounded-[0.75em] bg-error-fondo px-[1em] py-[0.5em] font-semibold text-error-texto" role="alert">{error}</p>
+    {/if}
+    {#if resumenNC}
+      <p data-testid="resumen-nc" class="shrink-0 rounded-[0.75em] bg-exito-fondo px-[1em] py-[0.5em] font-semibold text-exito-texto" role="status">{resumenNC}</p>
+    {/if}
+    {#if avisoDevolucion}
+      <p data-testid="aviso-devolucion" class="shrink-0 rounded-[0.75em] bg-aviso-fondo px-[1em] py-[0.5em] font-semibold text-aviso-texto" role="status">{avisoDevolucion}</p>
+    {/if}
+    {#if mensajeExito}
+      <p class="shrink-0 rounded-[0.75em] bg-exito-fondo px-[1em] py-[0.5em] font-semibold text-exito-texto" role="status">{mensajeExito}</p>
+    {/if}
+
+    <div class="flex min-h-0 flex-1 gap-[1em]">
+      <TablaVentas
+        {ventas}
+        cargando={cargandoLista}
+        seleccionadaId={ventaSeleccionadaId}
+        tope={TOPE}
+        {hoy}
+        onElegir={(id) => void seleccionarVenta(id)}
+      />
+      <PanelVenta
+        {detalle}
+        cargando={cargandoDetalle}
+        {comprobantes}
+        {puedeDevolver}
+        {ocupado}
+        onReimprimir={() => detalle && reimprimirDesdeBoton(detalle.venta.id)}
+        onDevolver={() => abrirDevolucion(false)}
+        onAnular={() => abrirDevolucion(true)}
+        {facturas}
+      />
+    </div>
+  </MarcoModal>
+{/if}

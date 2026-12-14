@@ -3,8 +3,9 @@
 //
 // Contrato de pantalla (ModalConsultarVentas + ComprobantesVenta): en el detalle de la venta, por comprobante
 // [data-testid="comprobante-{id}"], estado-{id} («Autorizada», «Con NC parcial», «Anulada con NC»), saldo-{id}, nc-con-cae-{id},
-// nc-asociado-{id}, btn-imprimir-nc-{id}, btn-entregue-digital-{id}, btn-no-la-quiso-{id}; en el panel de devolución
-// nc-factura-{medio}-{id} (tarjetas tocables), nc-bloqueo, resumen-nc y btn-confirmar-devolucion.
+// nc-asociado-{id}, btn-imprimir-nc-{id}, btn-entregue-digital-{id}, btn-no-la-quiso-{id}; en la ventana de devolución
+// (T-DIS-04: ModalDevolucion, − / + y PIN en la ventanita) nc-factura-{medio}-{id} (tarjetas tocables), nc-bloqueo y
+// btn-confirmar-devolucion; de vuelta en Consultar ventas, resumen-nc.
 // Los comprobantes se leen de la base temporal (solo lectura): <POS_E2E_TMP>/pos-e2e-datos/pos.db.
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
@@ -18,6 +19,7 @@ import {
   leerImpresoraFalsa,
   limpiarTicketSiExiste,
 } from './ayudas'
+import { abrirDevolucion, buscarVenta, confirmarDevolucion, elegirMotivo, sumarDevolucion } from './consultas-d'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000 })
@@ -101,7 +103,7 @@ async function abrirVenta(page: Page, ventaId: number): Promise<Locator> {
   await page.keyboard.press('Alt+t')
   const modal = page.getByRole('dialog', { name: 'Consultar ventas' })
   await expect(modal).toBeVisible()
-  await modal.getByRole('button', { name: 'Buscar', exact: true }).click()
+  await buscarVenta(page, '')
   await modal.locator(`[data-testid="venta-fila"][data-venta-id="${ventaId}"]`).click()
   await expect(modal.getByTestId('comprobantes-venta')).toBeVisible()
   return modal
@@ -112,9 +114,12 @@ async function cerrarModal(page: Page): Promise<void> {
   await expect(page.getByRole('dialog', { name: 'Consultar ventas' })).toHaveCount(0)
 }
 
-async function cargarMotivoYPin(modal: Locator): Promise<void> {
-  await modal.getByLabel('Motivo').fill('Devolución NC e2e')
-  await modal.getByLabel('PIN del Dueño').fill(PIN_E2E)
+/** Devolución desde la ventana (T-DIS-04): + en cada producto (o «Anular venta»), motivo y PIN en la ventanita. */
+async function devolver(page: Page, productos: string[] | 'todo'): Promise<void> {
+  const dev = await abrirDevolucion(page, productos === 'todo' ? 'anular' : 'devolver')
+  if (productos !== 'todo') for (const p of productos) await sumarDevolucion(dev, p)
+  await elegirMotivo(dev, 'Otro', 'Devolución NC e2e')
+  await confirmarDevolucion(page, dev, PIN_E2E)
 }
 
 test.beforeEach(async ({ page }) => {
@@ -141,9 +146,7 @@ test('NC parcial y luego total: la factura pasa a Con NC parcial (saldo $7.000) 
   await expect(modal.getByTestId(`estado-${factura.id}`)).toHaveText('Autorizada')
   await expect(modal.getByTestId(`saldo-${factura.id}`)).toHaveText('$10.000')
 
-  await modal.getByTestId('devolucion-item').filter({ hasText: 'Azúcar NC 3000' }).getByTestId('devolucion-item-cantidad').fill('1')
-  await cargarMotivoYPin(modal)
-  await modal.getByTestId('btn-confirmar-devolucion').click()
+  await devolver(page, ['Azúcar NC 3000'])
   await expect(modal.getByTestId('resumen-nc')).toContainText('Se pidió la nota de crédito por $3.000')
 
   await expect.poll(() => notas(venta).filter((n) => n.cae !== null).length, { timeout: 20_000 }).toBe(1)
@@ -160,9 +163,7 @@ test('NC parcial y luego total: la factura pasa a Con NC parcial (saldo $7.000) 
   await expect(modal.getByTestId(`nc-asociado-${nc.id}`)).toBeVisible()
 
   // El resto: devolución total → segunda NC por $7.000 y la factura queda anulada.
-  await modal.getByTestId('devolucion-total').check()
-  await cargarMotivoYPin(modal)
-  await modal.getByTestId('btn-confirmar-devolucion').click()
+  await devolver(page, 'todo')
   await expect(modal.getByTestId('resumen-nc')).toContainText('Se pidió la nota de crédito por $7.000')
   await expect.poll(() => notas(venta).filter((n) => n.cae !== null).length, { timeout: 20_000 }).toBe(2)
   expect(notas(venta).map((n) => n.monto_centavos)).toEqual([300_000, 700_000])
@@ -194,9 +195,7 @@ test('NC total con dos comprobantes (transferencia + efectivo con C): una NC por
   expect(montos).toEqual([300_000, 700_000])
 
   const modal = await abrirVenta(page, venta)
-  await modal.getByTestId('devolucion-total').check()
-  await cargarMotivoYPin(modal)
-  await modal.getByTestId('btn-confirmar-devolucion').click()
+  await devolver(page, 'todo')
   await expect(modal.getByTestId('resumen-nc')).toContainText('Se pidió la nota de crédito por $10.000')
 
   await expect.poll(() => notas(venta).filter((n) => n.cae !== null).length, { timeout: 20_000 }).toBe(2)
@@ -236,22 +235,25 @@ test('elección de factura: dos transferencias, sin elegir pide elegir y con la 
   expect(f4.pago_id).not.toBe(f6.pago_id)
 
   const modal = await abrirVenta(page, venta)
-  await modal.getByTestId('devolucion-item').filter({ hasText: 'Yerba NC 4000' }).getByTestId('devolucion-item-cantidad').fill('1')
-  await expect(modal.getByTestId('nc-eleccion-TRANSFERENCIA')).toBeVisible()
-  await modal.locator('#tramo-TRANSFERENCIA').fill('4000')
-  await cargarMotivoYPin(modal)
+  const dev = await abrirDevolucion(page)
+  await sumarDevolucion(dev, 'Yerba NC 4000')
+  await expect(dev.getByTestId('nc-eleccion-TRANSFERENCIA')).toBeVisible()
+  await elegirMotivo(dev, 'Otro', 'Devolución NC e2e')
 
-  // Sin elegir: el aviso pide elegir y no sale ninguna devolución ni NC.
-  await modal.getByTestId('btn-confirmar-devolucion').click()
-  await expect(modal.getByText('Elegí la factura de Transferencia que anula la devolución.')).toBeVisible()
+  // Sin elegir: el aviso pide elegir, no se pide el PIN y no sale ninguna devolución ni NC.
+  await dev.getByTestId('btn-confirmar-devolucion').click()
+  await expect(dev.getByText('Elegí la factura de Transferencia que anula la devolución.')).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'PIN del Dueño' })).toHaveCount(0)
   expect(notas(venta)).toHaveLength(0)
 
-  // Con mouse/táctil: una tarjeta por factura; se toca la de $6.000.
-  await expect(modal.getByTestId(`nc-factura-TRANSFERENCIA-${f4.id}`)).toBeVisible()
-  const t6 = modal.getByTestId(`nc-factura-TRANSFERENCIA-${f6.id}`)
+  // Con mouse/táctil: una tarjeta por factura; se toca la de $6.000 y el recuadro dice contra cuál sale la NC.
+  await expect(dev.getByTestId(`nc-factura-TRANSFERENCIA-${f4.id}`)).toBeVisible()
+  const t6 = dev.getByTestId(`nc-factura-TRANSFERENCIA-${f6.id}`)
   await t6.click()
   await expect(t6).toHaveAttribute('aria-pressed', 'true')
-  await modal.getByTestId('btn-confirmar-devolucion').click()
+  await expect(dev.getByTestId('devolucion-resumen')).toContainText('Devolvele $4.000 por Transferencia.')
+  await expect(dev.getByTestId('devolucion-resumen')).toContainText('Sale la Nota de Crédito C por $4.000 contra la factura')
+  await confirmarDevolucion(page, dev, PIN_E2E)
   await expect(modal.getByTestId('resumen-nc')).toContainText('Se pidió la nota de crédito por $4.000')
 
   await expect.poll(() => notas(venta).filter((n) => n.cae !== null).length, { timeout: 20_000 }).toBe(1)
@@ -281,12 +283,12 @@ test('bloqueo: con una factura en trámite el botón Confirmar devolución queda
       json: lista.map((c) => ({ ...c, estado: 'PendienteCAE', cae: null, cae_vto: null, saldo_centavos: null })),
     })
   })
-  const modal = await abrirVenta(page, venta)
-  await expect(modal.getByTestId('panel-devolucion')).toBeVisible()
-  await expect(modal.getByTestId('nc-bloqueo')).toHaveText(
+  await abrirVenta(page, venta)
+  const dev = await abrirDevolucion(page)
+  await expect(dev.getByTestId('nc-bloqueo')).toHaveText(
     'Esta venta tiene una factura esperando el CAE de ARCA. Probá de nuevo cuando esté autorizada.',
   )
-  await expect(modal.getByTestId('btn-confirmar-devolucion')).toBeDisabled()
+  await expect(dev.getByTestId('btn-confirmar-devolucion')).toBeDisabled()
   expect(notas(venta)).toHaveLength(0)
 })
 
@@ -302,9 +304,7 @@ test('NC: Imprimir la reimprime sin abrir el cajón; Entregué digital y No la q
     { facturas: 1 },
   )
   let modal = await abrirVenta(page, venta)
-  await modal.getByTestId('devolucion-item').filter({ hasText: 'Azúcar NC 3000' }).getByTestId('devolucion-item-cantidad').fill('1')
-  await cargarMotivoYPin(modal)
-  await modal.getByTestId('btn-confirmar-devolucion').click()
+  await devolver(page, ['Azúcar NC 3000'])
   await expect(modal.getByTestId('resumen-nc')).toBeVisible()
   await expect.poll(() => notas(venta).filter((n) => n.cae !== null).length, { timeout: 20_000 }).toBe(1)
   const nc = notas(venta)[0]

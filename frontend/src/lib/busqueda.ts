@@ -56,6 +56,8 @@ export interface ProductoConsultado {
 export interface ClienteBusqueda {
   buscar(tipo: TipoBusqueda, texto: string): Promise<ResultadoBusqueda>
   consultarPrecio(codigo: string, origen: OrigenConsulta): Promise<ProductoConsultado>
+  /** Consultor por nombre, marca o código (GET /api/caja/consultor?q=; sin turno). T-DIS-04. */
+  consultarNombre(texto: string): Promise<ResultadoBusqueda>
 }
 
 interface FilaBusquedaJSON {
@@ -133,6 +135,17 @@ export function crearClienteBusqueda(api: Api): ClienteBusqueda {
       return { resultados: r.resultados.map(mapearFila), hayMas: r.hay_mas }
     },
 
+    async consultarNombre(texto) {
+      const limpio = texto.trim()
+      const largo = [...limpio].length
+      if (largo === 0 || largo > MAX_TEXTO_BUSQUEDA) {
+        throw new ErrorApi('datos_invalidos', TXT_TEXTO_INVALIDO, 0)
+      }
+      const q = new URLSearchParams({ q: limpio })
+      const r = await api.pedir<BusquedaJSON>('GET', `/api/caja/consultor?${q.toString()}`)
+      return { resultados: r.resultados.map(mapearFila), hayMas: r.hay_mas }
+    },
+
     async consultarPrecio(codigo, origen) {
       const limpio = codigo.trim()
       if (!PATRON_CODIGO.test(limpio)) {
@@ -182,4 +195,28 @@ export function textoPack(p: {
   if (p.tipo !== 'NORMAL' || p.unidadesPorPack <= 1 || p.precioVentaCentavos === null) return null
   const total = precioPack(p.unidadesPorPack, p.precioVentaCentavos, p.precioPackCentavos)
   return `Pack x ${p.unidadesPorPack}: ${formatearPantalla(total)}`
+}
+
+/** ¿El consultor busca por código (solo dígitos) o por nombre? T-DIS-04. */
+export function esCodigoConsultor(texto: string): boolean {
+  return PATRON_CODIGO.test(texto.trim())
+}
+
+/** Ficha del consultor desde una fila de la búsqueda por nombre (mismos datos, sin otra consulta). T-DIS-04. */
+export function productoDeFila(f: FilaBusqueda): ProductoConsultado {
+  return {
+    productoId: f.productoId,
+    nombre: f.nombre,
+    tipo: f.tipo,
+    codigoGenerico: f.codigoGenerico,
+    plu: f.plu,
+    precioVentaCentavos: f.precioVentaCentavos,
+    precioKgCentavos: f.precioKgCentavos,
+    rubroId: 0,
+    rubroNombre: f.rubroNombre,
+    categoriaNombre: f.categoriaNombre,
+    codigo: f.codigo ?? '',
+    unidadesPorPack: f.unidadesPorPack,
+    precioPackCentavos: f.precioPackCentavos,
+  }
 }
