@@ -9,6 +9,7 @@ import {
   PIN_E2E,
   abrirEmparejada,
   cancelarPinGestion,
+  confirmarPinGestion,
   irAConfiguracion,
   irASeccionConfiguracion,
   ventanaPin,
@@ -175,7 +176,7 @@ test.describe('gestión, carril C: Configuración', () => {
 
       await fila.getByRole('button', { name: 'Editar' }).click()
       const ed = page.getByRole('dialog', { name: `Cuenta: ${nombre}` })
-      for (const b of ['Guardar datos · PIN', 'Mercado Pago', 'Guardar cobros · PIN', 'Guardar facturación · PIN', 'Dar de baja · PIN']) {
+      for (const b of ['Guardar datos · PIN', 'Configurar…', 'Guardar cobros · PIN', 'Guardar facturación · PIN', 'Dar de baja · PIN']) {
         await expect(ed.getByRole('button', { name: b, exact: true })).toBeVisible()
       }
       await expect(ed.getByLabel('Ver cobros')).toBeVisible()
@@ -184,8 +185,12 @@ test.describe('gestión, carril C: Configuración', () => {
       await ed.getByRole('button', { name: 'Dar de baja · PIN' }).click()
       await expect(ventanaPin(page).getByTestId('ventana-pin-que')).toHaveText('los cambios')
       await cancelarPinGestion(page)
-      await page.keyboard.press('Escape')
+      // Al darla de baja el modal se cierra y el foco va a un control que existe (el «Editar» de esa cuenta).
+      await ed.getByRole('button', { name: 'Dar de baja · PIN' }).click()
+      await confirmarPinGestion(page)
       await expect(ed).toHaveCount(0)
+      await expect(fila.getByTestId('insignia-cuenta')).toHaveText('Dada de baja')
+      await expect(fila.getByRole('button', { name: 'Editar' })).toBeFocused()
 
       // Alta: un solo botón en el pie.
       await cc.getByRole('button', { name: '+ Conectar cuenta' }).click()
@@ -209,7 +214,16 @@ test.describe('gestión, carril C: Configuración', () => {
       const fila = items.filter({ hasText: nombre })
       await expect(fila.getByTestId('insignia-cuenta')).toHaveText('Dada de baja')
       await expect(fila.getByRole('button', { name: 'Reactivar' })).toBeVisible()
-      await expect(fila.getByRole('button', { name: 'Editar' })).toHaveCount(0)
+      // Sus datos se siguen pudiendo cambiar (como antes): «Editar» abre la cuenta con «Reactivar · PIN» y sin MP.
+      const editar = fila.getByRole('button', { name: 'Editar' })
+      await editar.click()
+      const ed = page.getByRole('dialog', { name: `Cuenta: ${nombre}` })
+      await expect(ed.getByRole('button', { name: 'Guardar datos · PIN' })).toBeVisible()
+      await expect(ed.getByRole('button', { name: 'Reactivar · PIN' })).toBeVisible()
+      await expect(ed.getByRole('button', { name: 'Dar de baja · PIN' })).toHaveCount(0)
+      await page.keyboard.press('Escape')
+      await expect(ed).toHaveCount(0)
+      await expect(editar).toBeFocused()
       // Ninguna activa después de una dada de baja.
       const textos = await items.getByTestId('insignia-cuenta').allTextContents()
       const primeraBaja = textos.indexOf('Dada de baja')

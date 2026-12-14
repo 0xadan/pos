@@ -115,18 +115,27 @@ export function insigniaCuenta(c: CuentaCobro, prueba?: 'ok' | 'fallo'): Insigni
   return { tono: 'exito', texto: '✓ Conectada' }
 }
 
-/** Segunda línea de la tarjeta de cuenta: CUIT y qué hace (medios, caja, Point, cobros sin venta). Sin datos de MP. */
+/**
+ * Segunda línea de la tarjeta de cuenta (lienzo Configuracion): CUIT y qué hace (medios, caja, Point, cobros sin venta).
+ * Sin datos de Mercado Pago. «Point» si tiene terminal elegida (el id se ve en Editar).
+ */
 export function detalleCuenta(c: CuentaCobro): string {
   const partes = [`CUIT ${c.cuit}`]
   if (!c.tieneToken) {
+    if (c.admiteTransferencia && !c.admiteQr && !c.admiteTarjeta && !c.terminalId) {
+      partes.push('Solo transferencias cargadas a mano')
+      return partes.join(' · ')
+    }
     if (c.admiteTransferencia) partes.push('Transferencias cargadas a mano')
     if (c.admiteQr) partes.push('QR')
-    if (c.admiteTarjeta) partes.push('Tarjeta')
+    if (c.terminalId) partes.push('Point')
+    else if (c.admiteTarjeta) partes.push('Tarjeta')
     return partes.join(' · ')
   }
   if (c.admiteTransferencia) partes.push('Transferencia')
   if (c.admiteQr) partes.push(c.mpExternalPosId ? 'QR de la caja' : 'QR sin caja elegida')
-  if (c.admiteTarjeta) partes.push(c.terminalId ? 'Point' : 'Tarjeta')
+  if (c.terminalId) partes.push('Point')
+  else if (c.admiteTarjeta) partes.push('Tarjeta')
   if (c.verCobros) partes.push('ve cobros sin venta')
   return partes.join(' · ')
 }

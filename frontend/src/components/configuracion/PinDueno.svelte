@@ -57,13 +57,13 @@
   <form id="form-pin-dueno" class="{CLASE_SECCION} shrink-0" onsubmit={enviar}>
     <div class="grid grid-cols-3 gap-[0.875em]">
       <CampoGestion etiqueta="PIN actual" para="pin-actual">
-        <input id="pin-actual" class="campo-gestion" type="password" inputmode="numeric" autocomplete="off" bind:value={actual} aria-invalid={campoMalo === 'actual' ? 'true' : undefined} />
+        <input id="pin-actual" class="campo-gestion h-[2.6em] rounded-[0.5em] px-[0.7em] text-[1.25em] tracking-[0.3em]" type="password" inputmode="numeric" autocomplete="off" bind:value={actual} aria-invalid={campoMalo === 'actual' ? 'true' : undefined} />
       </CampoGestion>
       <CampoGestion etiqueta="PIN nuevo" para="pin-nuevo">
-        <input id="pin-nuevo" class="campo-gestion" type="password" inputmode="numeric" autocomplete="off" bind:value={nuevo} aria-invalid={campoMalo === 'nuevo' ? 'true' : undefined} />
+        <input id="pin-nuevo" class="campo-gestion h-[2.6em] rounded-[0.5em] px-[0.7em] text-[1.25em] tracking-[0.3em]" type="password" inputmode="numeric" autocomplete="off" bind:value={nuevo} aria-invalid={campoMalo === 'nuevo' ? 'true' : undefined} />
       </CampoGestion>
       <CampoGestion etiqueta="Repetí el PIN nuevo" para="pin-repetido">
-        <input id="pin-repetido" class="campo-gestion" type="password" inputmode="numeric" autocomplete="off" bind:value={repetido} aria-invalid={campoMalo === 'repetido' ? 'true' : undefined} />
+        <input id="pin-repetido" class="campo-gestion h-[2.6em] rounded-[0.5em] px-[0.7em] text-[1.25em] tracking-[0.3em]" type="password" inputmode="numeric" autocomplete="off" bind:value={repetido} aria-invalid={campoMalo === 'repetido' ? 'true' : undefined} />
       </CampoGestion>
     </div>
     {#if error}

@@ -144,11 +144,18 @@
     enCuenta = { id, origen }
   }
 
+  // Si el origen ya no está (la lista se redibujó tras «Dar de baja»), el foco va al «Editar» de esa cuenta o,
+  // si no, a «+ Conectar cuenta».
   async function cerrarCuenta(): Promise<void> {
     const origen = enCuenta?.origen
+    const id = enCuenta?.id ?? null
     enCuenta = null
     await tick()
-    origen?.focus()
+    if (origen?.isConnected) return origen.focus()
+    const tarjeta = id === null ? null : document.querySelector(`[data-testid="cuenta-cobro-${id}"]`)
+    const editar = [...(tarjeta?.querySelectorAll('button') ?? [])].find((b) => b.textContent?.trim() === 'Editar')
+    const alta = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === '+ Conectar cuenta')
+    ;(editar ?? alta)?.focus()
   }
 
   // Desde la edición de la cuenta: se cierra y abre el de Mercado Pago; al cerrar, el foco vuelve a «Editar».

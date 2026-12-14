@@ -4,7 +4,9 @@
   // mismos campos de antes y una sola acción en el pie («Agregar · PIN»). «Editar» abre la cuenta con sus formularios
   // independientes como tarjetas `bg-suave` con su botón arriba (LEEME-2, decisión 10; sin pie): datos, Mercado Pago
   // (abre ConexionMP), cobros recibidos (ver y sonido), facturación automática (rubro, activar, pausar, reanudar) y
-  // «Dar de baja». El token nunca se muestra (RNF-04).
+  // «Dar de baja» (o «Reactivar» si ya está dada de baja: sus datos se siguen pudiendo cambiar, como antes). Los
+  // borradores de cobros y facturación se resincronizan cuando la cuenta cambia tras recargar. El token nunca se
+  // muestra (RNF-04); la terminal Point se ve por su id.
   import { onMount, untrack } from 'svelte'
   import { accionesCuenta, estadoFacturacionCuenta, type ClienteCobrosFacturacion } from '../../lib/cobrosFacturacion'
   import type { ClienteCobrosRecibidos } from '../../lib/cobrosRecibidos'
@@ -72,6 +74,16 @@
   let cobros = $state(untrack(() => ({ verCobros: cuenta?.verCobros ?? false, sonidoCobros: cuenta?.sonidoCobros ?? true })))
   let fact = $state(untrack(() => ({ activo: cuenta?.facturarAutomatico ?? false, rubroId: cuenta?.rubroId == null ? '' : String(cuenta.rubroId) })))
   let listaRubros = $state<Array<{ id: number; nombre: string }>>([])
+
+  // Tras recargar llega otro objeto de la cuenta: los borradores de cobros y facturación vuelven a lo guardado.
+  $effect(() => {
+    const c = cuenta
+    if (c === null) return
+    untrack(() => {
+      cobros = { verCobros: c.verCobros ?? false, sonidoCobros: c.sonidoCobros ?? true }
+      fact = { activo: c.facturarAutomatico ?? false, rubroId: c.rubroId == null ? '' : String(c.rubroId) }
+    })
+  })
 
   const conectada = $derived(cuenta?.tieneToken === true)
   const insignia = $derived(cuenta ? insigniaCuenta(cuenta) : null)
@@ -161,6 +173,18 @@
     const id = cuenta.id
     if (await conPin((pin) => admin.activarCuenta(id, false, pin))) onCerrar()
   }
+
+  async function reactivar(): Promise<void> {
+    if (cuenta === null) return
+    const id = cuenta.id
+    await conPin((pin) => admin.activarCuenta(id, true, pin), 'Cuenta reactivada.')
+  }
+
+  const textoMP = $derived.by(() => {
+    if (!cuenta?.tieneToken) return 'Sin conectar: los cobros se cargan a mano.'
+    const caja = cuenta.mpExternalPosId ? 'QR con caja elegida' : 'QR sin caja elegida'
+    return `${caja} · ${cuenta.terminalId ? `Terminal Point: ${cuenta.terminalId}` : 'sin terminal Point'}`
+  })
 </script>
 
 {#snippet medios()}
@@ -176,17 +200,21 @@
 
 {#snippet campos()}
   <div class="grid grid-cols-2 gap-[0.75em]">
-    <CampoGestion etiqueta="Nombre" para="cuenta-nombre">
-      <input id="cuenta-nombre" class="campo-gestion h-[2.8235em]" bind:value={form.nombre} />
-    </CampoGestion>
-    <CampoGestion etiqueta="CUIT" para="cuenta-cuit" ayuda={alta ? undefined : 'Para cambiar el CUIT, dala de baja y creá otra.'}>
-      <Desplegable id="cuenta-cuit" bind:valor={form.cuit} deshabilitado={!alta}>
-        <option value="">Elegí…</option>
-        {#each cuits.filter((c) => c.activo || c.cuit === form.cuit) as c (c.cuit)}
-          <option value={c.cuit}>{c.razonSocial} ({c.cuit})</option>
-        {/each}
-      </Desplegable>
-    </CampoGestion>
+    <div class="col-span-2">
+      <CampoGestion etiqueta="Nombre" para="cuenta-nombre">
+        <input id="cuenta-nombre" class="campo-gestion h-[2.8235em]" bind:value={form.nombre} />
+      </CampoGestion>
+    </div>
+    <div class="col-span-2 [&_select]:h-[2.8235em]">
+      <CampoGestion etiqueta="CUIT" para="cuenta-cuit" ayuda={alta ? undefined : 'Para cambiar el CUIT, dala de baja y creá otra.'}>
+        <Desplegable id="cuenta-cuit" bind:valor={form.cuit} deshabilitado={!alta}>
+          <option value="">Elegí…</option>
+          {#each cuits.filter((c) => c.activo || c.cuit === form.cuit) as c (c.cuit)}
+            <option value={c.cuit}>{c.razonSocial} ({c.cuit})</option>
+          {/each}
+        </Desplegable>
+      </CampoGestion>
+    </div>
     <CampoGestion etiqueta="Alias" para="cuenta-alias">
       <input id="cuenta-alias" class="campo-gestion h-[2.8235em]" bind:value={form.alias} />
     </CampoGestion>
@@ -238,10 +266,17 @@
           </div>
           {@render campos()}
         </form>
-        <div class="flex shrink-0 items-center justify-between gap-[0.75em] rounded-[0.75em] border border-error-borde px-[1.125em] py-[0.75em]">
-          <span class="text-[0.9375em] text-tinta-suave">Deja de ofrecerse en la caja.</span>
-          <button type="button" class="boton-fila-peligro" disabled={ocupado} onclick={() => void darDeBaja()}>Dar de baja · PIN</button>
-        </div>
+        {#if cuenta.activo}
+          <div class="flex shrink-0 items-center justify-between gap-[0.75em] rounded-[0.75em] border border-error-borde px-[1.125em] py-[0.75em]">
+            <span class="text-[0.9375em] text-tinta-suave">Deja de ofrecerse en la caja.</span>
+            <button type="button" class="boton-fila-peligro" disabled={ocupado} onclick={() => void darDeBaja()}>Dar de baja · PIN</button>
+          </div>
+        {:else}
+          <div class="flex shrink-0 items-center justify-between gap-[0.75em] rounded-[0.75em] border border-borde px-[1.125em] py-[0.75em]">
+            <span class="text-[0.9375em] text-tinta-suave">Dada de baja: no se ofrece en la caja.</span>
+            <button type="button" class={CLASE_BOTON_SUAVE} disabled={ocupado} onclick={() => void reactivar()}>Reactivar · PIN</button>
+          </div>
+        {/if}
       </div>
       <div class="flex min-w-0 flex-col gap-[1em]">
         <div class={TARJETA} role="group" aria-labelledby="titulo-cuenta-mp">
@@ -250,10 +285,12 @@
             {#if insignia}<Insignia tono={insignia.tono} texto={insignia.texto} testid="estado-mp" />{/if}
           </div>
           <div class="flex items-center justify-between gap-[0.75em]">
-            <span class="text-[0.875em] text-tinta-2">{conectada ? 'Token guardado. Caja del QR y terminal Point.' : 'Sin conectar: los cobros se cargan a mano.'}</span>
-            <button type="button" class={CLASE_BOTON_SUAVE} disabled={ocupado} onclick={() => abrirMP(cuenta.id)}>
-              {conectada ? 'Mercado Pago' : 'Conectar Mercado Pago'}
-            </button>
+            <span class="min-w-0 text-[0.875em] text-tinta-2" data-testid="cuenta-mp-detalle">{textoMP}</span>
+            {#if cuenta.activo}
+              <button type="button" class={CLASE_BOTON_SUAVE} disabled={ocupado} onclick={() => abrirMP(cuenta.id)}>
+                {conectada ? 'Configurar…' : 'Conectar…'}
+              </button>
+            {/if}
           </div>
         </div>
         {#if conectada && cuenta.activo}
@@ -270,6 +307,14 @@
           <div class={TARJETA} role="group" aria-labelledby="titulo-cuenta-fact" data-testid="facturacion-cuenta">
             <div class="flex items-center justify-between gap-[0.75em]">
               <h3 id="titulo-cuenta-fact" class="m-0 text-[1.125em] font-bold">Facturación automática</h3>
+              {#if estadoFact !== 'PAUSADA'}
+                <button type="button" class={CLASE_BOTON} disabled={ocupado} onclick={() => void configurarFacturacion(fact.activo)}>Guardar facturación · PIN</button>
+              {/if}
+            </div>
+            <div class="flex items-center justify-between gap-[0.75em]">
+              <label class="flex min-h-[2.75em] items-center gap-[0.75em]">
+                <input type="checkbox" class={CASILLA} bind:checked={fact.activo} disabled={estadoFact === 'PAUSADA'} />Facturar automáticamente
+              </label>
               <span data-testid="facturacion-estado">
                 <Insignia
                   tono={estadoFact === 'ACTIVA' ? 'exito' : estadoFact === 'PAUSADA' ? 'aviso' : 'neutra'}
@@ -277,26 +322,22 @@
                 />
               </span>
             </div>
-            <label class="flex min-h-[2.75em] items-center gap-[0.75em]">
-              <input type="checkbox" class={CASILLA} bind:checked={fact.activo} disabled={estadoFact === 'PAUSADA'} />Facturar automáticamente
-            </label>
-            <CampoGestion etiqueta="Rubro de facturación" para="cuenta-rubro">
-              <Desplegable id="cuenta-rubro" bind:valor={fact.rubroId}>
-                <option value="">Sin rubro</option>
-                {#each listaRubros as r (r.id)}
-                  <option value={String(r.id)}>{r.nombre}</option>
-                {/each}
-              </Desplegable>
-            </CampoGestion>
-            <div class="flex flex-wrap justify-end gap-[0.625em]">
+            <div class="flex items-end gap-[0.75em]">
+              <div class="min-w-0 flex-1 [&_select]:h-[2.5882em]">
+                <CampoGestion etiqueta="Rubro de facturación" para="cuenta-rubro">
+                  <Desplegable id="cuenta-rubro" bind:valor={fact.rubroId}>
+                    <option value="">Sin rubro</option>
+                    {#each listaRubros as r (r.id)}
+                      <option value={String(r.id)}>{r.nombre}</option>
+                    {/each}
+                  </Desplegable>
+                </CampoGestion>
+              </div>
               {#if accionesFact.pausar}
                 <button type="button" class={CLASE_BOTON_SUAVE} disabled={ocupado} onclick={() => void configurarFacturacion(false, true)}>Pausar facturación · PIN</button>
               {/if}
               {#if accionesFact.reanudar}
                 <button type="button" class={CLASE_BOTON_SUAVE} disabled={ocupado} onclick={() => void configurarFacturacion(true, true)}>Reanudar facturación · PIN</button>
-              {/if}
-              {#if estadoFact !== 'PAUSADA'}
-                <button type="button" class="boton-gestion" disabled={ocupado} onclick={() => void configurarFacturacion(fact.activo)}>Guardar facturación · PIN</button>
               {/if}
             </div>
           </div>

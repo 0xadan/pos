@@ -3,7 +3,7 @@
   // T-DIS-06 (lienzo Configuracion, relevamiento 7.1–7.8): «+ Conectar cuenta» arriba a la derecha; una tarjeta por
   // cuenta con su nombre, el CUIT y qué hace, la insignia «✓ Conectada» o «Manual», «Probar» (solo con Mercado Pago:
   // verifica el token sin PIN, como «Verificar de nuevo») y «Editar» (modal CuentaEditar con todo lo de antes).
-  // Las dadas de baja van al final, en gris, con «Reactivar».
+  // Las dadas de baja van al final, en gris, con «Reactivar» y también «Editar» (sus datos se pueden cambiar).
   import { detalleCuenta, insigniaCuenta } from '../../lib/configuracionVista'
   import type { crearAdminCuentas, CuentaCobro } from '../../lib/cuentasApi'
   import { textosAvisos, type crearClienteMP } from '../../lib/cuentasMP'
@@ -83,17 +83,16 @@
           <div class="truncate text-[0.875em] text-tinta-2" data-testid="detalle-cuenta">{detalleCuenta(c)}</div>
         </div>
         <Insignia tono={ins.tono} texto={ins.texto} testid="insignia-cuenta" />
-        {#if c.activo}
-          {#if c.tieneToken}
-            <button type="button" class={CLASE_BOTON_SUAVE} disabled={probando !== null} onclick={() => void probar(c)}>{probando === c.id ? 'Probando…' : 'Probar'}</button>
-          {/if}
-          <button type="button" class={CLASE_BOTON_SUAVE} onclick={(ev) => abrirCuenta(c.id, ev.currentTarget)}>Editar</button>
-        {:else}
+        {#if c.activo && c.tieneToken}
+          <button type="button" class={CLASE_BOTON_SUAVE} disabled={probando !== null} onclick={() => void probar(c)}>{probando === c.id ? 'Probando…' : 'Probar'}</button>
+        {/if}
+        {#if !c.activo}
           {#if c.tieneToken}
             <button type="button" class={CLASE_BOTON_SUAVE} onclick={() => void conPin((pin) => mp.quitar(c.id, pin))}>Quitar Mercado Pago</button>
           {/if}
           <button type="button" class={CLASE_BOTON_SUAVE} onclick={() => void conPin((pin) => admin.activarCuenta(c.id, true, pin))}>Reactivar</button>
         {/if}
+        <button type="button" class={CLASE_BOTON_SUAVE} onclick={(ev) => abrirCuenta(c.id, ev.currentTarget)}>Editar</button>
       </li>
     {/each}
   </ul>

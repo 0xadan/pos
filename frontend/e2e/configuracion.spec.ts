@@ -311,7 +311,7 @@ test('configuracion: alta de CUIT y cuenta Manual con PIN', async ({ page }) => 
 
     // RN-16 RF-07: al editar no se cambia el CUIT; sin cambios no pide PIN.
     const fila = cc.getByRole('listitem').filter({ hasText: CUENTA })
-    await expect(fila).toContainText(`CUIT ${CUIT} · Transferencias cargadas a mano`)
+    await expect(fila).toContainText(`CUIT ${CUIT} · Solo transferencias cargadas a mano`)
     await expect(fila.getByText('Manual', { exact: true })).toBeVisible()
     await expect(fila.getByRole('button', { name: 'Probar' })).toHaveCount(0)
     const editar = fila.getByRole('button', { name: 'Editar' })

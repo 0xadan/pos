@@ -126,11 +126,10 @@
         </span>
         <span class="relative flex-none">
           <input
-            class="sin-aro h-[2.9334em] min-w-[4.8em] rounded-[0.5333em] border border-b-2 border-borde-fuerte bg-superficie px-[0.8em] text-center font-mono text-[0.9375em] font-semibold text-tinta outline-none {esperando
-              ? 'w-[10em] border-[2.5px] border-foco text-transparent shadow-[0_0_0_4px_var(--color-foco-halo)]'
+            class="sin-aro field-sizing-content h-[2.75em] min-w-[4.375em] shrink-0 rounded-[0.5em] border border-b-2 border-borde-fuerte bg-superficie px-[0.6875em] text-center font-mono text-[1em] font-medium text-tinta outline-none {esperando
+              ? 'w-[9.375em] border-[2.5px] border-foco text-transparent shadow-[0_0_0_4px_var(--color-foco-halo)]'
               : ''}"
             readonly
-            size={Math.max(2, (teclas[a.accion] ?? '').length)}
             value={teclas[a.accion]}
             onkeydown={(ev) => alTeclear(a, ev)}
             onfocus={() => (enFoco = a.accion)}

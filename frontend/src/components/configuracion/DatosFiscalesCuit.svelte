@@ -218,7 +218,7 @@
       <CampoGestion etiqueta="Domicilio" para="fiscal-domicilio" error={errores.domicilio}>
         <input id="fiscal-domicilio" class="campo-gestion h-[2.8235em]" bind:value={domicilio} aria-invalid={errores.domicilio ? 'true' : undefined} />
       </CampoGestion>
-      <div class="grid grid-cols-2 gap-[0.875em]">
+      <div class="grid grid-cols-2 gap-x-[0.875em] gap-y-[0.75em]">
         <CampoGestion etiqueta="Inicio de actividades" para="fiscal-inicio" error={errores.inicioActividades}>
           <input id="fiscal-inicio" class="campo-gestion h-[2.8235em]" placeholder="AAAA-MM-DD" bind:value={inicio} aria-invalid={errores.inicioActividades ? 'true' : undefined} />
         </CampoGestion>
@@ -244,13 +244,13 @@
         {@render archivo('fiscal-crt', 'Archivo del certificado', 'Archivo del certificado (.crt)', 'Elegir .crt', nombreCert, '.crt,.pem,.cer', 'certificado')}
         {@render archivo('fiscal-key', 'Archivo de la clave', 'Archivo de la clave (.key)', 'Elegir .key', nombreClave, '.key,.pem', 'clave')}
         <CampoGestion etiqueta="Certificado (PEM)" para="fiscal-cert-pem">
-          <textarea id="fiscal-cert-pem" class="campo-gestion h-[6.2745em] resize-none py-[0.75em] font-mono text-[0.75em] placeholder:font-caja placeholder:text-[1.1765em]" placeholder="o pegalo acá" bind:value={certPegado} spellcheck="false"
+          <textarea id="fiscal-cert-pem" class="campo-gestion h-[5.9286em] resize-none px-[1em] py-[0.8571em] font-mono text-[0.875em] placeholder:font-caja" placeholder="o pegalo acá" bind:value={certPegado} spellcheck="false"
           ></textarea>
         </CampoGestion>
         <CampoGestion etiqueta="Clave privada (PEM)" para="fiscal-clave-pem">
           <textarea
             id="fiscal-clave-pem"
-            class="campo-gestion h-[6.2745em] resize-none py-[0.75em] font-mono text-[0.75em] placeholder:font-caja placeholder:text-[1.1765em]"
+            class="campo-gestion h-[5.9286em] resize-none px-[1em] py-[0.8571em] font-mono text-[0.875em] placeholder:font-caja"
             placeholder="o pegala acá"
             bind:value={clavePegada}
             spellcheck="false"

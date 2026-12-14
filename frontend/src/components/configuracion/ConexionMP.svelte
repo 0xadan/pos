@@ -246,7 +246,7 @@
         <h3 id="titulo-caja-qr" class="m-0 text-[1.125em] font-bold">Caja del QR</h3>
         <button type="button" class={CLASE_BOTON} disabled={ocupado || !listas || !sucursal || !caja} onclick={guardarCaja}>Guardar caja · PIN</button>
       </div>
-      <div class="grid grid-cols-2 gap-[0.75em]">
+      <div class="grid grid-cols-2 gap-[0.75em] [&_select]:h-[2.5882em]">
         <CampoGestion etiqueta="Sucursal" para="mp-sucursal">
           <Desplegable id="mp-sucursal" bind:valor={sucursal} deshabilitado={!listas || sucursales.length === 0} onchange={() => (caja = '')}>
             <option value="">Elegí…</option>
@@ -281,6 +281,7 @@
         <h3 id="titulo-terminal-point" class="m-0 text-[1.125em] font-bold">Terminal Point</h3>
         <button type="button" class={CLASE_BOTON} disabled={ocupado || !listas || !terminal} onclick={guardarTerminal}>Guardar terminal · PIN</button>
       </div>
+      <div class="[&_select]:h-[2.5882em]">
       <CampoGestion etiqueta="Terminal" para="mp-terminal">
         <Desplegable id="mp-terminal" etiqueta="Terminal Point" bind:valor={terminal} deshabilitado={!listas || terminales.length === 0}>
           <option value="">Elegí…</option>
@@ -289,6 +290,7 @@
           {/each}
         </Desplegable>
       </CampoGestion>
+      </div>
       {#if listas && terminalesFallo}
         <p class="m-0 text-[0.875em] font-semibold text-error" data-testid="mp-terminales-error">No pudimos traer las terminales. Probá de nuevo en un rato.</p>
       {:else if listas && terminales.length === 0}

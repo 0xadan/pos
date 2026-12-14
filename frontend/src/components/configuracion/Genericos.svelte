@@ -24,7 +24,7 @@
   } = $props()
 
   // Tabla del boceto ConfigGenericos: código, nombre, categoría, margen y los dos botones de la fila.
-  const COLUMNAS = 'grid-cols-[3.5em_minmax(0,1fr)_10.75em_7.5em_12.5em]'
+  const COLUMNAS = 'grid-cols-[3.5em_minmax(0,14em)_10.75em_7em_minmax(12.25em,1fr)]'
   const ENCABEZADOS = [{ texto: 'Código' }, { texto: 'Nombre' }, { texto: 'Categoría' }, { texto: 'Margen est.' }, { texto: '' }]
   const CODIGOS = ['01', '02', '03', '04', '05', '06', '07', '08', '09']
   const filaVacia = (): Fila => ({ codigo: '', nombre: '', categoriaId: 0, margen: '' })
@@ -143,7 +143,10 @@
       placeholder={indicacion}
       bind:value={f.margen}
     />
-    <span aria-hidden="true" class="pointer-events-none absolute top-1/2 right-[0.875em] -translate-y-1/2 text-[1.0625em] text-tinta-2">%</span>
+    <!-- «30 %» junto, como el boceto: el valor invisible empuja el signo hasta después del número. -->
+    <span aria-hidden="true" class="pointer-events-none absolute inset-y-0 left-0 flex items-center overflow-hidden pl-[0.8235em] text-[1.0625em] whitespace-pre"
+      ><span class="invisible">{f.margen || indicacion || ''}</span><span class="text-tinta-2">&nbsp;%</span></span
+    >
   </span>
 {/snippet}
 
