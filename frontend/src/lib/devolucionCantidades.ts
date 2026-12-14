@@ -1,10 +1,11 @@
 // Ventana de devolución como el lienzo (T-DIS-04 carril D; RF-33, RF-38, RN-08, HU-17). Puro, sin DOM.
 // Cantidades en milésimas e importes en centavos enteros (BigInt para el producto, como shared/dinero).
-// − / + por línea con tope «disponible» (comprado − ya devuelto); los pesables van todo o nada (decisión 9).
+// − / + por línea con tope «disponible» (comprado − ya devuelto); los pesables, parciales con un campo de kilos
+// (decisión 10, RF-33) que viaja en gramos (milésimas enteras) con el mismo tope.
 // La vista previa usa la misma cuenta que el dominio (pos/dominio/devolucion.go): por ítem,
 // MultiplicarDividir(valor, devuelto+cant, comprado) − MultiplicarDividir(valor, devuelto, comprado),
 // redondeando mitad lejos de cero. El backend recalcula y manda igual.
-import { formatearCantidadEntera, formatearKg, formatearPantalla } from './dinero'
+import { formatearCantidadEntera, formatearKg, formatearPantalla, parsearCantidadMilesimas } from './dinero'
 
 export interface ItemDevolucion {
   itemId: number
@@ -36,17 +37,30 @@ function multiplicarDividir(valor: number, num: number, den: number): number {
   return Number(q)
 }
 
-/** + : una unidad más (sin pasar lo disponible); en un pesable, todo lo disponible. */
+/** + : una unidad más (sin pasar lo disponible). Los pesables usan el campo de kilos. */
 export function sumarUno(it: ItemDevolucion, actual: number): number {
   if (it.disponibleMilesimas <= 0) return 0
-  if (esPesable(it)) return it.disponibleMilesimas
   return Math.min(actual + UNA, it.disponibleMilesimas)
 }
 
-/** − : una unidad menos (sin bajar de 0); en un pesable, nada. */
-export function restarUno(it: ItemDevolucion, actual: number): number {
-  if (esPesable(it)) return 0
+/** − : una unidad menos (sin bajar de 0). */
+export function restarUno(_it: ItemDevolucion, actual: number): number {
   return Math.max(actual - UNA, 0)
+}
+
+export const TXT_KILOS_INVALIDOS = 'Escribí los kilos así: 0,250.'
+
+/** Campo de kilos de un pesable: «1,5» → 1500 g; vacío o 0 → nada; más que lo disponible, error. */
+export function leerKilos(texto: string, disponibleMilesimas: number): { milesimas: number } | { mensaje: string } {
+  const mil = parsearCantidadMilesimas(texto, true)
+  if (mil === null) return { mensaje: TXT_KILOS_INVALIDOS }
+  if (mil > disponibleMilesimas) return { mensaje: `Podés devolver hasta ${formatearKg(Math.max(0, disponibleMilesimas))}.` }
+  return { milesimas: mil }
+}
+
+/** Texto del campo de kilos: 250 → «0,250»; 0 → vacío. */
+export function kilosAEntrada(milesimas: number): string {
+  return milesimas > 0 ? formatearKg(milesimas).replace(' kg', '') : ''
 }
 
 /** Importe que vuelve por `cant` milésimas del ítem (0 si no vuelve nada). */

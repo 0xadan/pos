@@ -22,7 +22,7 @@ Vienen de las bitácoras (`03-a.md` a `03-d.md`, `03-b`, `03-c`, `03-d`) y de la
 - **Cliente:** alta con nombre y teléfono, límite 0 («Fiado sin tope»).
 - **Espera:** «Guardar el actual en espera» deja la lista abierta y al día.
 - **Cancelar:** los números 1, 2 y 3 eligen el motivo (acelerador).
-- **Pesable:** «Por importe» sin atajos de gramos. Devolución de pesables todo o nada (ver propuesta 0038).
+- **Pesable:** «Por importe» sin atajos de gramos. La devolución de un pesable es parcial con un campo de kilos en lugar de − / + (decisión 10, RF-33).
 - **Declaración:** el conteo mide 860 px y las filas 46 px; la frase del backup va en el pie del Z (obligatoria, T-PC1-25); el Z no tiene paso de confirmación (Enter solo cierra con la frase escrita); el F2 conserva el paso «Resultado del arqueo».
 - **Z conservado (el lienzo no lo dibuja):** lotes de tarjeta, cobros de cuenta, gastos y devoluciones en efectivo, detalle de movimientos, línea de apertura y operador, aviso de tickets en espera antes y después de cerrar.
 - **X:** «Movimientos del turno» en lugar de «Debería haber»; no muestra esperado, declarado ni diferencia.
@@ -36,7 +36,6 @@ Vienen de las bitácoras (`03-a.md` a `03-d.md`, `03-b`, `03-c`, `03-d`) y de la
 
 ## Qué quedó fuera
 - **Pendiente de decisión del Dueño:** el tamaño del JS subió +6,7 % (224.404 B gzip frente a 210.380 B; el tope era +5 %, 220.899 B). Lo decide el Dueño.
-- **Propuesta 0038** (RF-33: pesable devuelto completo), para aprobar.
 - **Pendientes a `docs/ideas.md`:** rubro en el alta rápida; atajos de valores configurables; mostrar la marca de Open Food Facts; ↑/↓ en la lista de Precio; factura de proveedor con columna propia; ubicación de «Sumar un producto» en Etiquetas; orden de la ayuda.
 - **Pendiente de otro agente:** `05-verificacion.md`.
 - **Por el orquestador:** tildar T-DIS-04 en el plan con la aprobación del Dueño.
@@ -51,7 +50,6 @@ T-DIS-04: modales de la caja como el diseño
 
 ## Pasos [Persona]
 - Decidir si se acepta el aumento de +6,7 % del tamaño del JS (o se pide bajarlo).
-- Aprobar o rechazar la propuesta 0038 (devolución de pesables todo o nada).
 - Revisar el lado a lado de `pos-rediseno/t-dis-04/final/` contra el diseño, si quiere confirmar los desvíos.
 
 ## Aprobación

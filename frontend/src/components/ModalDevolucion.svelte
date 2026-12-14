@@ -1,7 +1,8 @@
 <script lang="ts">
   // Devolución de una venta (RF-33, RF-38, RN-08, RN-21, RN-22, HU-17, CP-41; ADR 0044) como el lienzo Devolución
   // (T-DIS-04 carril D): ventana propia de 900×620 que se abre desde Consultar ventas y vuelve a ella con la ✕, Esc o
-  // Alt+V. − / + por línea con tope «disponible» (los pesables, todo o nada), motivo obligatorio en píldoras
+  // Alt+V. − / + por línea con tope «disponible» (los pesables, un campo de kilos con el mismo tope: decisión 10,
+  // RF-33; la lectura del lector en ese campo se deshace con error, RN-15), motivo obligatorio en píldoras
   // («Otro» se escribe), recuadro «Devolvele $X por <medio>» (nunca afirma un reintegro automático) y la NC contra
   // la factura que corresponde, con la elección de factura cuando hay varias. El PIN del Dueño se pide en la
   // ventanita (stores/ventanaPin) y viaja en el mismo POST /api/ventas/{id}/devoluciones de siempre. «Anular venta»
@@ -13,12 +14,14 @@
   import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../lib/dinero'
   import {
     esDevolucionTotal,
+    esPesable,
+    kilosAEntrada,
+    leerKilos,
     montoDevolucion,
     montoItem,
     nada,
     restarUno,
     sumarUno,
-    textoCantidad,
     textoCompro,
     todoAlMaximo,
     type Cantidades,
@@ -78,6 +81,9 @@
   let cantidades = $state<Cantidades>({})
   let eleccionNC = $state<Record<string, { comprobanteId: number | null; sin: boolean }>>({})
   let tramosTexto = $state<Record<string, string>>({})
+  // Campo de kilos de cada pesable (texto tal cual) y su error, si no se puede leer o pasa lo disponible.
+  let kilosTexto = $state<Record<number, string>>({})
+  let errorKilos = $state<Record<number, string>>({})
   let motivo = $state<Motivo | null>(null)
   let motivoOtro = $state('')
   let error = $state<string | null>(null)
@@ -87,6 +93,9 @@
 
   onMount(() => {
     cantidades = anular ? todoAlMaximo(detalle.itemsDevolvibles) : nada(detalle.itemsDevolvibles)
+    const k: Record<number, string> = {}
+    for (const it of detalle.itemsDevolvibles) if (esPesable(it)) k[it.itemId] = kilosAEntrada(cantidades[it.itemId] ?? 0)
+    kilosTexto = k
     if (ncInicial) {
       eleccionNC = { [ncInicial.medio]: { comprobanteId: ncInicial.comprobanteId, sin: false } }
       tramosTexto = { [ncInicial.medio]: centavosAEntrada(ncInicial.montoCentavos) }
@@ -121,11 +130,12 @@
   const renglones = $derived(renglonesResumen({ montoCentavos: monto, porMedio, elecciones, eleccionNC, comprobantes, total }))
   const textoMotivo = $derived(motivo === null ? '' : motivo === 'otro' ? motivoOtro : (MOTIVOS.find((m) => m.id === motivo)?.nombre ?? ''))
 
-  const guardaRafaga = crearGuardaRafaga<{ motivoOtro: string; tramosTexto: Record<string, string> }>({
-    capturar: () => ({ motivoOtro, tramosTexto: { ...tramosTexto } }),
+  const guardaRafaga = crearGuardaRafaga<{ motivoOtro: string; tramosTexto: Record<string, string>; kilosTexto: Record<number, string> }>({
+    capturar: () => ({ motivoOtro, tramosTexto: { ...tramosTexto }, kilosTexto: { ...kilosTexto } }),
     aplicar: (s) => {
       motivoOtro = s.motivoOtro
       tramosTexto = { ...s.tramosTexto }
+      for (const it of items) if (esPesable(it)) escribirKilos(it.itemId, it.disponibleMilesimas, s.kilosTexto[it.itemId] ?? '')
     },
     esDeRafaga,
   })
@@ -137,6 +147,16 @@
 
   function cambiar(itemId: number, valor: number): void {
     cantidades = { ...cantidades, [itemId]: valor }
+    error = null
+  }
+
+  /** Campo de kilos: guarda el texto y, si se lee bien, la cantidad en gramos; si no, la marca con error. */
+  function escribirKilos(itemId: number, disponible: number, texto: string): void {
+    kilosTexto = { ...kilosTexto, [itemId]: texto }
+    const r = leerKilos(texto, disponible)
+    const { [itemId]: _, ...resto } = errorKilos
+    errorKilos = 'mensaje' in r ? { ...resto, [itemId]: r.mensaje } : resto
+    cantidades = { ...cantidades, [itemId]: 'mensaje' in r ? 0 : r.milesimas }
     error = null
   }
 
@@ -154,6 +174,13 @@
   /** Enter o el botón del pie: valida y abre la ventanita del PIN. */
   export function confirmar(): void {
     if (enviando || ventanaPin.abierta) return
+    const conError = items.find((it) => errorKilos[it.itemId])
+    if (conError) {
+      audio.error()
+      error = errorKilos[conError.itemId]
+      document.querySelector<HTMLInputElement>(`[data-testid="devolucion-item-kilos"][data-item-id="${conError.itemId}"]`)?.focus()
+      return
+    }
     const r = validarDevolucion({
       itemsDevolvibles: items,
       devolucionTotal: total,
@@ -296,31 +323,55 @@
           {it.descripcion}
           <span class="num block text-[0.8235em] text-tinta-2">{textoCompro(it)}</span>
         </span>
-        <span class="flex items-center gap-[0.375em]">
-          <button
-            type="button"
-            tabindex="-1"
-            aria-label="Menos"
-            data-testid="devolucion-menos"
-            disabled={enviando || cant <= 0}
-            class="h-[2.1818em] w-[2.1818em] rounded-[0.4545em] border border-borde bg-white text-[1.375em] disabled:opacity-40"
-            onmousedown={(ev) => ev.preventDefault()}
-            onclick={() => cambiar(it.itemId, restarUno(it, cant))}>−</button
-          >
-          <span data-testid="devolucion-item-cantidad" class="num w-[2.8em] text-center text-[1.25em] font-extrabold"
-            >{it.tipo === 'PESABLE' && cant > 0 ? textoCantidad(it, cant).replace(' kg', '') : String(cant / 1000)}</span
-          >
-          <button
-            type="button"
-            tabindex="-1"
-            aria-label="Más"
-            data-testid="devolucion-mas"
-            disabled={enviando || cant >= it.disponibleMilesimas}
-            class="h-[2.1818em] w-[2.1818em] rounded-[0.4545em] border border-borde bg-white text-[1.375em] disabled:opacity-40"
-            onmousedown={(ev) => ev.preventDefault()}
-            onclick={() => cambiar(it.itemId, sumarUno(it, cant))}>+</button
-          >
-        </span>
+        {#if esPesable(it)}
+          <span class="flex items-center gap-[0.5em]">
+            <input
+              type="text"
+              inputmode="decimal"
+              autocomplete="off"
+              aria-label="Kilos de {it.descripcion}"
+              aria-invalid={errorKilos[it.itemId] ? 'true' : undefined}
+              data-testid="devolucion-item-kilos"
+              data-item-id={it.itemId}
+              disabled={enviando || it.disponibleMilesimas <= 0}
+              class="campo-chico num text-right font-extrabold {errorKilos[it.itemId] ? 'border-2 border-error-texto' : ''}"
+              placeholder="0,000"
+              value={kilosTexto[it.itemId] ?? ''}
+              oninput={(ev) => {
+                const v = (ev.currentTarget as HTMLInputElement).value
+                if (guardaRafaga.restaurarSi(ev, (s) => v === (s.kilosTexto[it.itemId] ?? ''))) return
+                escribirKilos(it.itemId, it.disponibleMilesimas, v)
+              }}
+            />
+            <span class="text-[1.0625em] font-semibold text-tinta-2">kg</span>
+          </span>
+        {:else}
+          <span class="flex items-center gap-[0.375em]">
+            <button
+              type="button"
+              tabindex="-1"
+              aria-label="Menos"
+              data-testid="devolucion-menos"
+              disabled={enviando || cant <= 0}
+              class="h-[2.1818em] w-[2.1818em] rounded-[0.4545em] border border-borde bg-white text-[1.375em] disabled:opacity-40"
+              onmousedown={(ev) => ev.preventDefault()}
+              onclick={() => cambiar(it.itemId, restarUno(it, cant))}>−</button
+            >
+            <span data-testid="devolucion-item-cantidad" class="num w-[2.8em] text-center text-[1.25em] font-extrabold"
+              >{String(cant / 1000)}</span
+            >
+            <button
+              type="button"
+              tabindex="-1"
+              aria-label="Más"
+              data-testid="devolucion-mas"
+              disabled={enviando || cant >= it.disponibleMilesimas}
+              class="h-[2.1818em] w-[2.1818em] rounded-[0.4545em] border border-borde bg-white text-[1.375em] disabled:opacity-40"
+              onmousedown={(ev) => ev.preventDefault()}
+              onclick={() => cambiar(it.itemId, sumarUno(it, cant))}>+</button
+            >
+          </span>
+        {/if}
         <span class="num text-right text-[1.0625em] font-bold" data-testid="devolucion-item-subtotal">{sub > 0 ? formatearPantalla(sub) : ''}</span>
       </div>
     {/each}

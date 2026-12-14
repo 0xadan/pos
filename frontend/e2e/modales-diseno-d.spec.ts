@@ -8,6 +8,7 @@ import {
   BOTON_DEVOLVER_PRODUCTOS,
   BOTON_QUITAR_DE_LA_LISTA,
   BOTON_REIMPRIMIR_TICKET_FACTURA,
+  contarTonosError,
   LABEL_CODIGO_O_NOMBRE,
   MS_HUMANO,
   NOMBRE_CERRAR_MODAL,
@@ -30,14 +31,17 @@ import {
   esperarConectada,
   ingresarPin,
   limpiarTicketSiExiste,
+  tonosError,
   ventanaPin,
 } from './ayudas'
+import { AVISO_MODAL, OSC_POR_SONIDO } from './caracterizacion-ayudas'
 import { abrirDevolucion, buscarVenta, confirmarDevolucion, elegirMotivo, modalVentas, sumarDevolucion, ventanaDevolucion } from './consultas-d'
 
 const EAN_A = '7798004400011'
 const EAN_B = '7798004400028'
 const PROD_A = 'Galletitas Diseño D'
 const PROD_B = 'Mermelada Diseño D'
+const PROD_PESABLE = 'Queso pesable carril D'
 
 async function tecla(page: Page, t: string): Promise<void> {
   await page.waitForTimeout(MS_HUMANO)
@@ -177,6 +181,71 @@ test.describe('modales como el lienzo — carril D', () => {
     expect((await post).postDataJSON()).toMatchObject({ total: true, items: [], motivo: 'Vencido o en mal estado' })
     await expect(modalVentas(page).getByTestId('venta-detalle-estado')).toHaveText('Anulada')
     await expect(modalVentas(page).getByRole('button', { name: BOTON_ANULAR_VENTA, exact: true })).toBeDisabled()
+  })
+
+  // RF-33 RN-15 (decisión 10): un pesable se devuelve en parte con el campo de kilos; tope = lo disponible,
+  // importe con la cuenta del dominio y la lectura del lector en el campo se deshace con error. En efectivo, sin NC.
+  test('Devolución parcial de un pesable: 0,250 kg de 0,500 kg', async ({ page }) => {
+    const quesoId = await asegurarProducto(page, { nombre: PROD_PESABLE, tipo: 'PESABLE', categoria: 'Fiambrería', plu: 378, precioKgCentavos: 999_900 })
+    await contarTonosError(page)
+    const r = await page.request.post('/api/caja/ticket/pesables', { headers: { Origin: ORIGEN }, data: { producto_id: quesoId, gramos_milesimas: 500 } })
+    expect(r.status(), await r.text()).toBeLessThan(300)
+    await page.reload()
+    await esperarConectada(page)
+    await expect(page.getByTestId('ticket-total')).toHaveText('$4.999,50')
+    const cobro = page.getByRole('dialog', { name: TITULO_COBRO })
+    const resp = page.waitForResponse((x) => x.url().endsWith('/api/caja/ticket/cobrar') && x.request().method() === 'POST')
+    for (const t of [' ', 'Alt+1', 'j', 'Enter']) {
+      await tecla(page, t)
+      if (t === ' ') await expect(cobro).toBeVisible()
+    }
+    const v = ((await (await resp).json()) as { venta: { id: number; numero_ticket: number } }).venta
+    await expect(cobro).toHaveCount(0)
+
+    await abrirVentas(page, v.id)
+    const d = await abrirDevolucion(page)
+    const fila = d.getByTestId('devolucion-item').filter({ hasText: PROD_PESABLE })
+    await expect(fila).toContainText('Compró 0,500 kg · $4.999,50')
+    await expect(fila.getByRole('button', { name: 'Más', exact: true })).toHaveCount(0)
+    const kilos = fila.getByRole('textbox', { name: `Kilos de ${PROD_PESABLE}` })
+    expect((await kilos.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
+
+    // Tope: más de lo comprado no pasa.
+    await kilos.fill('0,6')
+    await elegirMotivo(d, 'Se equivocó')
+    await d.getByTestId('btn-confirmar-devolucion').click()
+    await expect(d.getByRole('alert')).toHaveText('Podés devolver hasta 0,500 kg.')
+    await expect(ventanaPin(page)).toHaveCount(0)
+
+    await kilos.fill('0,25')
+    await expect(fila.getByTestId('devolucion-item-subtotal')).toHaveText('$2.499,75')
+    await expect(d.getByTestId('devolucion-resumen')).toHaveText('Devolvele $2.499,75 en efectivo.')
+    await expect(d.getByTestId('btn-confirmar-devolucion')).toHaveText('Devolver $2.499,75 · PIN')
+
+    // RN-15: la lectura en el campo de kilos no lo cambia.
+    await kilos.focus()
+    await page.waitForTimeout(MS_HUMANO)
+    const tonos = await tonosError(page)
+    await escanearConLector(page, EAN_A)
+    await expect(page.getByTestId('aviso-lector')).toHaveText(AVISO_MODAL)
+    await expect.poll(() => tonosError(page)).toBe(tonos + OSC_POR_SONIDO)
+    await expect(kilos).toHaveValue('0,25')
+    await expect(d).toBeVisible()
+
+    const post = page.waitForRequest((x) => x.url().endsWith(`/api/ventas/${v.id}/devoluciones`) && x.method() === 'POST')
+    await confirmarDevolucion(page, d)
+    const cuerpo = (await post).postDataJSON() as { total: boolean; items: Array<{ cantidad_milesimas: number }> }
+    expect(cuerpo.total).toBe(false)
+    expect(cuerpo.items.map((i) => i.cantidad_milesimas)).toEqual([250])
+    await expect(modalVentas(page).getByText('Devolución registrada por $2.499,75.')).toBeVisible()
+    await expect(modalVentas(page).getByTestId('venta-detalle-estado')).toHaveText('Devuelta parcial')
+
+    // Queda 0,250 kg: el tope baja.
+    const d2 = await abrirDevolucion(page)
+    const fila2 = d2.getByTestId('devolucion-item').filter({ hasText: PROD_PESABLE })
+    await expect(fila2).toContainText('Compró 0,500 kg · quedan 0,250 kg')
+    // Baja al terminar: los paneles de otras specs no lo esperan.
+    expect((await page.request.post(`/api/productos/${quesoId}/baja`, { headers: { Origin: ORIGEN } })).status()).toBeLessThan(300)
   })
 
   // RF-30 RN-15 (lienzo Precio): «Código o nombre»; por nombre con varios resultados, una lista para elegir;
