@@ -15,7 +15,7 @@
 //   - Ticket: fila data-testid="ticket-item" «Jamón Cocido», «$1.200», «0,100 kg»; ticket-total «$1.200».
 //   - Rechazos: role="alert" con los textos del backend (no es «Ese código no existe.»),
 //     sin botón «Crear producto ahora»; ticket intacto; suena el tono de error.
-//   - Con el modal «Cobrar venta» abierto: data-testid="aviso-lector" = «Terminá el cobro antes de escanear».
+//   - Con el modal «Cobrar» abierto: data-testid="aviso-lector" = «Terminá el cobro antes de escanear».
 //   - Limpieza al terminar: da de baja «Jamón Cocido» PLU 101 y vacía el ticket.
 import { expect, test, type Page } from '@playwright/test'
 import {

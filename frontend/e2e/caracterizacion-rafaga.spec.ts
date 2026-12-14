@@ -79,17 +79,17 @@ test.afterAll(async ({ browser }) => {
 })
 
 /** Escribe 50 a mano, lanza la ráfaga y verifica que el campo conserva 50 y suena un error. */
-async function afirmarRafaga(page: Page, campo: Locator, aviso: string): Promise<void> {
+async function afirmarRafaga(page: Page, campo: Locator, aviso: string, esperado = '50'): Promise<void> {
   const posts = capturarPosts(page)
   await campo.focus()
   await campo.fill('50')
-  await expect(campo).toHaveValue('50')
+  await expect(campo).toHaveValue(esperado)
   await pausaHumana(page)
   const antes = await tonosError(page)
   await escanearConLector(page, EAN_COCA)
   await expect(page.getByTestId('aviso-lector')).toHaveText(aviso)
   await expect.poll(() => tonosError(page)).toBe(antes + OSC_POR_SONIDO)
-  await expect(campo).toHaveValue('50')
+  await expect(campo).toHaveValue(esperado)
   expect(posts.filter((p) => /\/(cobrar|devoluciones)$/.test(p.ruta))).toEqual([])
   expect(postsA(posts, '/api/caja/ticket/escanear')).toEqual([])
 }
@@ -101,7 +101,7 @@ test('ráfaga: ModalCobro conserva el efectivo recibido', async ({ page }) => {
   await ticketConCoca(page)
   await page.getByTestId('boton-cobrar').click()
   await dialogoCobro(page).getByTestId('medio-efectivo').click()
-  await afirmarRafaga(page, dialogoCobro(page).locator('[data-campo="recibido"]'), AVISO_COBRO)
+  await afirmarRafaga(page, dialogoCobro(page).locator('[data-campo="recibido"]'), AVISO_COBRO, '$50') // T-DIS-05: «Recibido» se ve con formato
   await expect(dialogoCobro(page)).toBeVisible()
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
 })

@@ -8,7 +8,7 @@
 //
 // Contrato de pantalla que asume la spec (CajaPC.svelte, ModalCobro.svelte,
 // ModalCancelarTicket.svelte):
-//   - ModalCobro (Espacio): role="dialog" con nombre "Cobrar venta":
+//   - ModalCobro (Espacio): role="dialog" con nombre "Cobrar":
 //       - Paso selector (data-testid="cobro-selector"):
 //           [data-testid="medio-efectivo"] (1 Efectivo)
 //           [data-testid="medio-transferencia"] (2 Transferencia; disabled si no hay cuenta MANUAL)
@@ -24,7 +24,7 @@
 //           [data-testid="cobro-tarjeta-recargo"] y [data-testid="cobro-tarjeta-total"].
 //           En todos los subpasos 2/3/4: la ráfaga del lector se ignora con sonido de error y [data-testid="aviso-lector"].
 //       - Paso efectivo (data-testid="cobro-efectivo"):
-//           campo con etiqueta "Efectivo recibido" (foco al entrar)
+//           campo con etiqueta "Recibido en efectivo" (foco al entrar)
 //           data-testid="cobro-vuelto" con el vuelto formateado ("$50", "$2.700", etc.)
 //           atajos F5 $1.000, F6 $2.000, F7 $10.000, F8 $20.000, J Justo, Retroceso
 //           botón "Combinar con Fiado (5)" cuando quiere sumar tramo fiado
@@ -60,7 +60,8 @@ import {
   limpiarTicketSiExiste,
   teclearHumano,
   tonosError,
-  esperarConectada, TITULO_COBRO, elegirClienteCC, elegirCuenta, elegirMedio,} from './ayudas'
+  esperarConectada, LABEL_RECIBIDO, TITULO_COBRO, elegirCuenta, elegirMedio,} from './ayudas'
+import { LABEL_PAGA_AHORA, LABEL_RECIBIDO_CC, elegirClienteCC } from './ayudas-cc'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -200,7 +201,7 @@ test('cobro: CP-04 @PC-1 HU-04 efectivo $4.950 offline sin imprimir y modos RF-4
   await pausaHumana(page)
   await elegirMedio(page, 'EFECTIVO')
   await expect(modal.getByTestId('cobro-efectivo')).toBeVisible()
-  const recibido = modal.getByLabel('Efectivo recibido')
+  const recibido = modal.getByLabel(LABEL_RECIBIDO)
   await expect(recibido).toBeFocused()
   await recibido.fill('5000')
   await expect(modal.getByTestId('cobro-vuelto')).toHaveText('$50')
@@ -333,7 +334,7 @@ test('cobro: CP-31 @PC-1 HU-18 billetes rápidos F5-F8, J, Retroceso, RNF-01 y R
 
   await pausaHumana(page)
   await page.keyboard.press('Backspace')
-  await expect(modal.getByLabel('Efectivo recibido')).toHaveValue('')
+  await expect(modal.getByLabel(LABEL_RECIBIDO)).toHaveValue('')
 
   const antesErr = await tonosError(page)
   await page.keyboard.press('Enter')
@@ -410,8 +411,8 @@ test('cobro: CP-29 @PC-1 HU-07 fiado, Alt+W con RN-22, mixto 1+5 / 5+1 y bloqueo
   const modalCC = page.getByRole('dialog', { name: 'Cobro de cuenta corriente' })
   await expect(modalCC).toBeVisible()
   await elegirClienteCC(modalCC, juan.id)
-  await modalCC.getByLabel('Monto a cobrar').fill('10000')
-  await modalCC.getByLabel('Efectivo recibido').fill('10000')
+  await modalCC.getByLabel(LABEL_PAGA_AHORA).fill('10000')
+  await modalCC.getByLabel(LABEL_RECIBIDO_CC).fill('10000')
   await page.keyboard.press('Enter')
   await expect(modalCC.getByTestId('cobro-cc-resultado')).toBeVisible()
   await page.keyboard.press('Escape')
@@ -433,7 +434,7 @@ test('cobro: CP-29 @PC-1 HU-07 fiado, Alt+W con RN-22, mixto 1+5 / 5+1 y bloqueo
   await expect(modal).toBeVisible()
   await pausaHumana(page)
   await elegirMedio(page, 'EFECTIVO')
-  await modal.getByLabel('Efectivo recibido').fill('5000')
+  await modal.getByLabel(LABEL_RECIBIDO).fill('5000')
   await modal.getByRole('button', { name: NOMBRE_SUMAR_MEDIO }).click()
   await modal.getByRole('button', { name: /Combinar con Fiado/i }).click()
   await modal.getByLabel('Monto efectivo').fill('2000')
@@ -630,13 +631,13 @@ test('cobro: efectivo recibido con punto de miles avisa cómo escribirlo', async
   await pausaHumana(page)
   await elegirMedio(page, 'EFECTIVO')
   await expect(modal.getByTestId('cobro-efectivo')).toBeVisible()
-  await modal.getByLabel('Efectivo recibido').fill('13.000')
+  await modal.getByLabel(LABEL_RECIBIDO).fill('999999999') // T-DIS-05: el campo ya formatea los puntos; lo que no se entiende es pasarse del tope
   await page.keyboard.press('Enter')
   await expect(modal).toContainText('No entendí el importe. Escribilo sin puntos: 13000 o 13000,50.')
   await expect(modal).not.toContainText('Ingresá el efectivo recibido.')
   expect(posts.filter((p) => p.ruta === '/api/caja/ticket/cobrar')).toHaveLength(0)
 
-  await modal.getByLabel('Efectivo recibido').fill('13000')
+  await modal.getByLabel(LABEL_RECIBIDO).fill('13000')
   await page.keyboard.press('Enter')
   await expect(modal).toHaveCount(0)
 })
@@ -886,7 +887,7 @@ test('cobroManualYMixto_HU16_CP39: transferencia, mixto efectivo+QR, arqueo por 
     const subQR = modal.getByTestId('cobro-qr')
     await expect(subQR).toBeVisible()
     await modal.getByLabel('Monto efectivo').fill('7000')
-    await modal.getByLabel('Efectivo recibido').fill('7000')
+    await modal.getByLabel(LABEL_RECIBIDO).fill('7000')
     await subQR.getByLabel('Monto QR').fill('13000')
     await elegirCuenta(subQR, cuentaBId)
 

@@ -4,7 +4,7 @@
 // Contrato de la interfaz (CajaTicket.svelte, CajaAccionesTicket.svelte, PanelBusqueda.svelte, CajaPC.svelte):
 //   - El Total es el botón de cobrar: data-testid="boton-cobrar" es un <button> que CONTIENE a
 //     data-testid="ticket-total" (monto) y, con un pago parcial, a data-testid="ticket-restante" con el
-//     rótulo «Falta cobrar». Click o Espacio abren «Cobrar venta». No hay otro botón «Cobrar (Espacio)».
+//     rótulo «Falta cobrar». Click o Espacio abren «Cobrar». No hay otro botón «Cobrar (Espacio)».
 //   - Lista: data-testid="ticket-lista" con filas data-testid="ticket-item". La del último agregado lleva
 //     data-ultimo="true"; la seleccionada, data-seleccionado="true" (ya existe). Cada fila tiene un botón
 //     data-testid="quitar-item" (aria-label «Quitar <nombre>») que hace lo mismo que Supr sobre esa fila.

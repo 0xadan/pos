@@ -19,7 +19,7 @@
 //     aria-selected; ↑/↓ navegan; Enter o clic asigna; botón "Quitar cliente";
 //     enlace "Administrar clientes" (#/clientes); botón "Cancelar (Esc)".
 //   - ModalCobroCC (Alt+W): role="dialog" con nombre "Cobro de cuenta corriente";
-//     selector "Cliente"; campos "Monto a cobrar" y "Efectivo recibido";
+//     tarjeta con "Cambiar" (buscador); campos "Paga ahora" y "Efectivo recibido" (T-DIS-05, e2e/ayudas-cc.ts);
 //     data-testid="cobro-cc-vuelto"; confirmar con Enter o botón
 //     "Confirmar cobro (Enter)"; tras confirmar muestra
 //     data-testid="cobro-cc-resultado" con el nuevo saldo, vuelto y enlace
@@ -53,7 +53,8 @@ import {
   tituloCaja,
   tonosError,
   esperarConectada,
-  irAGestion, elegirClienteCC,} from './ayudas'
+  irAGestion,} from './ayudas'
+import { LABEL_PAGA_AHORA, LABEL_RECIBIDO_CC, elegirClienteCC } from './ayudas-cc'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -215,8 +216,8 @@ test('clientes: @PC-1 HU-07 y Acepta 1 — W en ticket vacío, Alt+W $10.000 con
   await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
 
   await elegirClienteCC(modalCC, juan.id)
-  const campoMonto = modalCC.getByLabel('Monto a cobrar')
-  const campoRecibido = modalCC.getByLabel('Efectivo recibido')
+  const campoMonto = modalCC.getByLabel(LABEL_PAGA_AHORA)
+  const campoRecibido = modalCC.getByLabel(LABEL_RECIBIDO_CC)
   await campoMonto.fill('')
   await teclearHumano(campoMonto, '10000')
   await campoRecibido.fill('')

@@ -1619,3 +1619,34 @@ describe('tecladoCobroManualYLector: teclas 2/3/4, P inhibido y lector en subpas
     })
   })
 })
+
+// T-DIS-05, tanda 4 (decisión 7): el cobro abre con Efectivo elegido; ↑/↓ cambian de medio y 1–5 solo cuando «Recibido» está vacío.
+describe('teclado del cobro con un medio elegido (T-DIS-05)', () => {
+  const EFECTIVO: ContextoCaja = { ...ESCANEO, modalAbierto: true, cobroAbierto: true, cobroPaso: 'efectivo' }
+  const CAMBIABLE: ContextoCaja = { ...EFECTIVO, cobroMedioCambiable: true, cobroDigitosEligen: true }
+
+  it('↑/↓ cambian de medio (con un solo medio) y no con ≥ 2 medios ni en ráfaga', () => {
+    expect(accionCaja(t('ArrowUp'), CAMBIABLE)).toBe('medio_anterior')
+    expect(accionCaja(t('ArrowDown'), CAMBIABLE)).toBe('medio_siguiente')
+    expect(accionCaja(t('ArrowDown'), { ...CAMBIABLE, cobroDigitosEligen: false })).toBe('medio_siguiente')
+    expect(accionCaja(t('ArrowDown'), { ...CAMBIABLE, cobroMedioCambiable: false })).toBe('ninguna')
+    expect(accionCaja(t('ArrowDown'), EFECTIVO)).toBe('ninguna')
+    expect(accionCaja(t('ArrowDown', { repeat: true }), CAMBIABLE)).toBe('ninguna')
+    expect(accionCaja(t('ArrowDown'), { ...CAMBIABLE, enRafaga: true })).toBe('ninguna')
+  })
+
+  it('1–5 eligen medio solo si cobroDigitosEligen (Recibido vacío); con valor son dígitos', () => {
+    expect(accionCaja(t('1'), CAMBIABLE)).toBe('elegir_efectivo')
+    expect(accionCaja(t('2'), CAMBIABLE)).toBe('elegir_transferencia')
+    expect(accionCaja(t('3'), CAMBIABLE)).toBe('elegir_qr')
+    expect(accionCaja(t('4'), CAMBIABLE)).toBe('elegir_tarjeta')
+    expect(accionCaja(t('5'), CAMBIABLE)).toBe('elegir_fiado')
+    expect(accionCaja(t('2'), { ...CAMBIABLE, transferenciaHabilitada: false })).toBe('no_disponible')
+    for (const d of ['1', '2', '3', '4', '5', '0', '9']) {
+      expect(accionCaja(t(d), { ...CAMBIABLE, cobroDigitosEligen: false }), d).toBe('ninguna')
+    }
+    expect(accionCaja(t('2'), { ...CAMBIABLE, enCampoTexto: true })).toBe('ninguna')
+    expect(accionCaja(t('2'), { ...CAMBIABLE, enRafaga: true })).toBe('ninguna')
+    expect(accionCaja(t('0'), CAMBIABLE)).toBe('ninguna')
+  })
+})

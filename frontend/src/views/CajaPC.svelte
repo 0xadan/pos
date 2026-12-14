@@ -115,6 +115,9 @@
         elegirQr(): void
         elegirTarjeta(): void
         elegirFiado(): void
+        moverMedio(delta: -1 | 1): void
+        medioCambiable(): boolean
+        digitosEligenMedio(): boolean
         aplicarBillete(a: 'billete_1000' | 'billete_2000' | 'billete_10000' | 'billete_20000' | 'justo'): void
         confirmar(forzarImprimir?: boolean): Promise<void>
         mostrarAviso(mensaje: string): void
@@ -531,6 +534,8 @@
     elegir_qr: () => modalCobroRef?.elegirQr(),
     elegir_tarjeta: () => modalCobroRef?.elegirTarjeta(),
     elegir_fiado: () => modalCobroRef?.elegirFiado(),
+    medio_anterior: () => modalCobroRef?.moverMedio(-1),
+    medio_siguiente: () => modalCobroRef?.moverMedio(1),
     billete_1000: () => modalCobroRef?.aplicarBillete('billete_1000'),
     billete_2000: () => modalCobroRef?.aplicarBillete('billete_2000'),
     billete_10000: () => modalCobroRef?.aplicarBillete('billete_10000'),
@@ -690,6 +695,8 @@
       transferenciaHabilitada: cobro.transferenciaHabilitada,
       qrHabilitado: cobro.qrHabilitado,
       tarjetaHabilitada: cobro.tarjetaHabilitada,
+      cobroMedioCambiable: modalCobroRef?.medioCambiable() ?? false,
+      cobroDigitosEligen: modalCobroRef?.digitosEligenMedio() ?? false,
       enCampoTexto: cobro.enCampoTexto,
       enRafaga: esDeRafaga(ev),
     })

@@ -61,3 +61,17 @@ Pendientes y por qué:
 - El lienzo pisa «CANT9» en el encabezado; acá quedan separados (ya anotado en la tanda 2).
 - Los otros avisos de la banda (impresora, QR, tope, reimpresión) conservan su estilo; solo cambiaron de lugar (dentro de la columna del ticket, bajo el campo, con turno abierto).
 - «Total» con `Espacio` bajo el panel de teclas: se ve con Alt, como el lienzo.
+
+## Tanda 4 — cobro: base y efectivo (2026-12-13)
+
+Archivos: `lib/montoEntrada.ts` y `lib/tecladoNumerico.ts` (nuevos, con Vitest), `components/ModalCobro.svelte`, `cobro/{MarcoCobro,CobroPie,PanelEfectivo}.svelte`, `teclado/caja.ts` + `despachoCaja.ts` (acciones `medio_anterior`/`medio_siguiente`, contexto `cobroMedioCambiable`/`cobroDigitosEligen`, con tests), `views/CajaPC.svelte`. `config/atajos.json` y backend sin cambios. Captura lado a lado en `pos-rediseno/t-dis-05/t4/lado-Cobro.png` (coincide salvo datos de ejemplo y las notas «Sin cuenta»/«(Sin cliente asignado)», que se mantienen por ADR 0028); spec temporal borrado.
+
+Resueltas: 10.1 (abre con Efectivo elegido y foco en «Recibido»; desde otro medio, `elegir*` vuelve y cambia sin paso selector), 10.2 («Cobrar»), 10.3 (✕ gris 48 px), 10.4, 10.5 (monto «$25.000» mientras se escribe; se guarda como entrada canónica «25000» y viaja en los mismos centavos), 10.6 y 10.7 (teclado numérico de 12 teclas, ≥ 44 px, `tabindex=-1` y sin robar foco; billetes 2 columnas), 10.8 («Justo» verde, «Borrar» gris), 10.9 (vuelto que llena el alto), 10.10 (sin «Cambiar medio» ni «Enter cobra sin imprimir»/«Se imprimirá…»), 10.11 («Cobrar e imprimir» + verde «$X ✓», nombre accesible «Cobrar $X»; los medios integrados conservan «Cobrar con QR…», tanda 5). Pie y encabezado del marco (título 22 px, pie `bg-suave`) valen también para los demás cobros.
+
+Teclado (decisión 7): ↑/↓ cambian de medio con un solo medio (saltea los deshabilitados; no da la vuelta); 1–5 eligen medio solo con «Recibido» vacío (otros medios: con el foco fuera de un campo). Desvío: con el foco en un `<select>` las flechas siguen siendo del select. La tecla «.» escribe la coma decimal; los puntos pegados o escritos en el campo son miles («13.000» = 13000).
+
+Único toque fuera del alcance: `lib/tramosCobro.recibidoDe` ignora la coma final («1250,» mientras se escribe). Es necesario para el vuelto en vivo.
+
+Cambios de specs: `TITULO_COBRO` pasa a `/^Cobrar$/` (exacto); nuevo `LABEL_RECIBIDO` («Recibido en efectivo», en 7 specs; el cobro de cuenta sigue con «Efectivo recibido», tanda 6); `cobro-diseno` (apertura con Efectivo elegido, valor «$5.000», 5 casos nuevos); `caja-cobro` (el error de importe ahora se prueba con «999999999», porque «13.000» se formatea); `configuracion` (usa `NOMBRE_CONFIRMAR_IMPRIMIR`).
+
+Pendiente / riesgo para el Dueño: con la decisión 7, al escribir a mano un recibido que empieza con 1–5 (por ejemplo 5000) el primer dígito elige medio (el 5 intenta Fiado). Se evita con el teclado en pantalla, los billetes o «Justo»; si molesta, la alternativa es dejar 1–5 solo con Alt. En mixto el panel de efectivo no muestra teclado numérico hasta la tanda 6. `ayuda H`/`teclasVerificar` y `CHANGELOG` quedan para el cierre.

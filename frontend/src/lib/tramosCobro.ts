@@ -111,7 +111,8 @@ export function montoDe(t: TramoEd, enMixto: boolean, aCobrarCentavos: number): 
 }
 
 export function recibidoDe(t: TramoEd): number | null {
-  return t.recibido.trim() === '' ? null : parsearCentavos(t.recibido)
+  // La coma final ("1250,") existe solo mientras se escribe (lib/montoEntrada): vale lo que vale sin ella.
+  return t.recibido.trim() === '' ? null : parsearCentavos(t.recibido.replace(/,$/, ''))
 }
 
 /** Mensaje para un «efectivo recibido» que no se pudo leer (vacío o con formato que no se entiende). */

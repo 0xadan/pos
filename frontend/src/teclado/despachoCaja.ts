@@ -12,7 +12,7 @@ export const ACCIONES_DESPACHABLES: readonly AccionDespachable[] = [
   'abrir_consultor', 'elegir_resultado', 'resultado_anterior', 'resultado_siguiente', 'enviar_espera',
   'ver_espera', 'espera_anterior', 'espera_siguiente', 'abrir_asignar_cliente', 'abrir_cobro_cc',
   'cliente_anterior', 'cliente_siguiente', 'abrir_cobro', 'cancelar_ticket', 'elegir_efectivo',
-  'elegir_transferencia', 'elegir_qr', 'elegir_tarjeta', 'elegir_fiado', 'billete_1000', 'billete_2000',
+  'elegir_transferencia', 'elegir_qr', 'elegir_tarjeta', 'elegir_fiado', 'medio_anterior', 'medio_siguiente', 'billete_1000', 'billete_2000',
   'billete_10000', 'billete_20000', 'justo', 'confirmar_imprimir', 'reimprimir_ultimo', 'abrir_retiro',
   'abrir_ingreso', 'abrir_pago_proveedor', 'abrir_declaracion', 'abrir_cierre_x', 'abrir_cierre_z',
   'avisar_ticket_en_curso', 'abrir_reimprimir_cierre', 'cierre_anterior', 'cierre_siguiente',

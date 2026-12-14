@@ -50,7 +50,7 @@ import {
   MS_HUMANO,
   teclearHumano,
   tituloCaja,
-  tonosError, TITULO_COBRO, elegirMedio, BOTON_CREAR_PRODUCTO, RE_CODIGO_INEXISTENTE} from './ayudas'
+  tonosError, LABEL_RECIBIDO, TITULO_COBRO, elegirMedio, BOTON_CREAR_PRODUCTO, RE_CODIGO_INEXISTENTE} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -736,17 +736,17 @@ test('modos: CP-37 lector ignorado en ModalCobro real (selector, efectivo, fiado
   await expect.poll(() => tonosError(page)).toBeGreaterThan(tonos1)
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
 
-  // 2) Subpanel Efectivo con importe parcial: no contamina "Efectivo recibido".
+  // 2) Subpanel Efectivo con importe parcial: no contamina "Recibido en efectivo".
   await pausaHumana(page)
   await elegirMedio(page, 'EFECTIVO')
-  const recibido = modal.getByLabel('Efectivo recibido')
+  const recibido = modal.getByLabel(LABEL_RECIBIDO)
   await expect(recibido).toBeFocused()
   await teclearHumano(recibido, '2')
   const tonos2 = await tonosError(page)
   await escanearConLector(page, EAN_COCA)
   await expect(avisoLector(page)).toHaveText(AVISO_COBRO)
   await expect.poll(() => tonosError(page)).toBeGreaterThan(tonos2)
-  await expect(recibido).toHaveValue('2')
+  await expect(recibido).toHaveValue('$2')
   await expect(modal).toBeVisible()
 
   // Volver al selector para pasar a Fiado y subpaso PIN.

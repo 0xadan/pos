@@ -44,7 +44,7 @@ import {
   contarTonosError,
   escanearConLector,
   limpiarTicketSiExiste,
-  tonosError, TITULO_COBRO, elegirMedio,} from './ayudas'
+  tonosError, LABEL_RECIBIDO, TITULO_COBRO, elegirMedio,} from './ayudas'
 
 const EAN_INEXISTENTE = '7799999999990'
 const MSG_IMPRESORA = 'No se imprimió el ticket Nº 123. Revisá la impresora y apretá P para reimprimir.'
@@ -158,7 +158,7 @@ test('estados: la tarjeta de vuelto de la última venta está en el ticket vací
   await expect(modal).toBeVisible()
   await page.waitForTimeout(150)
   await elegirMedio(page, 'EFECTIVO')
-  await modal.getByLabel('Efectivo recibido').fill('2000')
+  await modal.getByLabel(LABEL_RECIBIDO).fill('2000')
   await expect(modal.getByTestId('cobro-vuelto')).toHaveText('$500')
   await page.waitForTimeout(150)
   await page.keyboard.press('Enter')
@@ -252,7 +252,7 @@ test('estados: sin conexión con el sistema, la caja sigue vendiendo en efectivo
   await expect(modal).toBeVisible()
   await page.waitForTimeout(150)
   await elegirMedio(page, 'EFECTIVO')
-  await modal.getByLabel('Efectivo recibido').fill('2000')
+  await modal.getByLabel(LABEL_RECIBIDO).fill('2000')
   await page.waitForTimeout(150)
   await page.keyboard.press('Enter')
   await expect(modal).toHaveCount(0)

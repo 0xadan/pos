@@ -3,7 +3,7 @@
 //
 // Contrato de pantalla que asume la spec (ModalCobroCC.svelte, mismo bloque que ModalCobro):
 //   - Medio digital + monto cuyo facturable alcanza el tope: aparece data-testid="bloque-receptor" (obligatorio) con
-//     «Tipo de documento», «Número de documento», «Condición frente al IVA» (5 por defecto); «Cobrar deuda» queda
+//     «Tipo de documento», «Número de documento», «Condición frente al IVA» (5 por defecto); el botón «Cobrar $X» queda
 //     deshabilitado hasta que el documento valide; sin tocar nada más el cobro sale.
 //   - Bajo el tope, o en efectivo, el bloque no existe (count 0) y el cobro sale como hoy (CP-47: 99/0/5).
 //   - Precarga: si cliente.doc_nro valida como DNI, CUIT o CUIL, el campo viene lleno; si no, vacío.
@@ -19,7 +19,9 @@ import {
   asegurarTurnoAbierto,
   contarTonosError,
   escanearConLector,
-  limpiarTicketSiExiste, elegirClienteCC,} from './ayudas'
+  limpiarTicketSiExiste,
+} from './ayudas'
+import { LABEL_PAGA_AHORA, NOMBRE_COBRAR_CC, elegirClienteCC, elegirCuentaCC, elegirMedioCC } from './ayudas-cc'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000 })
@@ -93,9 +95,9 @@ async function abrirCobroQR(page: Page, cli: { id: number; cuenta: number }, mon
   const dialogo = page.getByRole('dialog', { name: /cuenta corriente/i })
   await expect(dialogo).toBeVisible()
   await elegirClienteCC(dialogo, cli.id)
-  await dialogo.getByTestId('cc-medio').selectOption('QR')
-  await dialogo.getByTestId('cc-cuenta').selectOption(String(cli.cuenta))
-  await dialogo.getByLabel('Monto a cobrar').fill(monto)
+  await elegirMedioCC(dialogo, 'QR')
+  await elegirCuentaCC(dialogo, cli.cuenta)
+  await dialogo.getByLabel(LABEL_PAGA_AHORA).fill(monto)
   return dialogo
 }
 
@@ -114,7 +116,7 @@ test('cobro-cc-receptor: QR sobre el tope pide DNI y la factura sale con el rece
   const dialogo = await abrirCobroQR(page, cli, '10000000')
   const bloque = dialogo.getByTestId('bloque-receptor')
   await expect(bloque).toBeVisible()
-  const cobrar = dialogo.getByRole('button', { name: 'Cobrar deuda' })
+  const cobrar = dialogo.getByRole('button', { name: NOMBRE_COBRAR_CC })
   await expect(cobrar).toBeDisabled()
   await expect(bloque.getByLabel('Condición frente al IVA')).toHaveValue('5')
 
@@ -141,11 +143,11 @@ test('cobro-cc-receptor: bajo el tope no pide receptor y factura como consumidor
   const antes = comprobantes().length
   const dialogo = await abrirCobroQR(page, cli, '5000')
   await expect(dialogo.getByTestId('bloque-receptor')).toHaveCount(0)
-  await dialogo.getByTestId('cc-medio').selectOption('EFECTIVO')
+  await elegirMedioCC(dialogo, 'EFECTIVO')
   await expect(dialogo.getByTestId('bloque-receptor')).toHaveCount(0)
-  await dialogo.getByTestId('cc-medio').selectOption('QR')
-  await dialogo.getByTestId('cc-cuenta').selectOption(String(cli.cuenta))
-  await dialogo.getByRole('button', { name: 'Cobrar deuda' }).click()
+  await elegirMedioCC(dialogo, 'QR')
+  await elegirCuentaCC(dialogo, cli.cuenta)
+  await dialogo.getByRole('button', { name: NOMBRE_COBRAR_CC }).click()
   await expect(dialogo.getByTestId('cobro-cc-resultado')).toBeVisible()
   await expect.poll(() => comprobantes().length - antes, { timeout: 20_000 }).toBe(1)
   expect(comprobantes().slice(antes)[0]).toMatchObject({ monto_centavos: 500_000, doc_tipo: 99, doc_nro: '0', condicion_iva_receptor: 5 })
@@ -158,7 +160,7 @@ test('cobro-cc-receptor: el DNI del cliente viene precargado', async ({ page }) 
   const dialogo = await abrirCobroQR(page, cli, '10000000')
   const bloque = dialogo.getByTestId('bloque-receptor')
   await expect(bloque.getByLabel('Número de documento')).toHaveValue('30999888')
-  await expect(dialogo.getByRole('button', { name: 'Cobrar deuda' })).toBeEnabled()
+  await expect(dialogo.getByRole('button', { name: NOMBRE_COBRAR_CC })).toBeEnabled()
 })
 
 // Respaldo offline: si la consulta de aptitud falla, el modal cobra igual; el backend responde falta_receptor, el modal
@@ -170,7 +172,7 @@ test('cobro-cc-receptor: sin aptitud, falta_receptor abre el bloque y se reenví
   const antes = comprobantes().length
   const dialogo = await abrirCobroQR(page, cli, '10000000')
   await expect(dialogo.getByTestId('bloque-receptor')).toHaveCount(0)
-  await dialogo.getByRole('button', { name: 'Cobrar deuda' }).click()
+  await dialogo.getByRole('button', { name: NOMBRE_COBRAR_CC }).click()
   const bloque = dialogo.getByTestId('bloque-receptor')
   await expect(bloque).toBeVisible()
   await expect(dialogo.getByTestId('cobro-cc-resultado')).toHaveCount(0)
@@ -178,7 +180,7 @@ test('cobro-cc-receptor: sin aptitud, falta_receptor abre el bloque y se reenví
 
   await bloque.getByLabel('Tipo de documento').selectOption({ label: 'DNI' })
   await bloque.getByLabel('Número de documento').fill('30123456')
-  await dialogo.getByRole('button', { name: 'Cobrar deuda' }).click()
+  await dialogo.getByRole('button', { name: NOMBRE_COBRAR_CC }).click()
   await expect(dialogo.getByTestId('cobro-cc-resultado')).toBeVisible()
   await expect.poll(() => comprobantes().length - antes, { timeout: 20_000 }).toBe(1)
   expect(comprobantes().slice(antes)[0]).toMatchObject({ doc_tipo: 96, doc_nro: '30123456' })

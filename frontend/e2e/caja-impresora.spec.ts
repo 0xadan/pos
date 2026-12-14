@@ -34,7 +34,7 @@ import {
   limpiarTicketSiExiste,
   teclearHumano,
   tonosError,
-  esperarConectada, TITULO_COBRO, elegirMedio,} from './ayudas'
+  esperarConectada, LABEL_RECIBIDO, TITULO_COBRO, elegirMedio,} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -130,7 +130,7 @@ test('impresora: CP-04 @PC-1 HU-04 efectivo con Enter abre el cajón sin imprimi
   await expect(modal).toBeVisible()
   await pausaHumana(page)
   await elegirMedio(page, 'EFECTIVO')
-  const recibido = modal.getByLabel('Efectivo recibido')
+  const recibido = modal.getByLabel(LABEL_RECIBIDO)
   await expect(recibido).toBeFocused()
   await recibido.fill('5000')
   await expect(modal.getByTestId('cobro-vuelto')).toHaveText('$50')

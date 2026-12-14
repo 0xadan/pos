@@ -6,8 +6,8 @@
 //     encendida el ticket muestra data-testid="ticket-factura-marca" con el texto «Factura».
 //   - Con C, parte efectivo/fiado y más de un CUIT apto, el cobro muestra data-testid="selector-cuit-factura" (no se prueba acá:
 //     hay un solo CUIT con certificado y punto de venta en la semilla).
-//   - ModalCobroCC (Alt+W): selector «Medio» (Efectivo, Transferencia, QR, Tarjeta), «Cuenta de cobro» y botón «Cobrar deuda»
-//     (los mismos nombres accesibles de T-PC1-15, más data-testid="cc-medio" y data-testid="cc-cuenta").
+//   - ModalCobroCC (Alt+W): chips «Con» (Efectivo, Transferencia, QR, Tarjeta: cc-medio-{MEDIO}), chips de cuenta
+//     (cc-cuenta-{id}) y botón «Cobrar $X» (T-DIS-05, tanda 6; pasos en e2e/ayudas-cc.ts).
 // Los comprobantes se leen de la base temporal (solo lectura): <POS_E2E_TMP>/pos-e2e-datos/pos.db.
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
@@ -23,7 +23,8 @@ import {
   escanearConLector,
   limpiarTicketSiExiste,
   prepararCuitFacturable,
-  teclearHumano, TITULO_COBRO, elegirClienteCC, elegirMedio,} from './ayudas'
+  teclearHumano, TITULO_COBRO, elegirMedio,} from './ayudas'
+import { LABEL_PAGA_AHORA, NOMBRE_COBRAR_CC, elegirClienteCC, elegirCuentaCC, elegirMedioCC } from './ayudas-cc'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000 })
@@ -175,10 +176,10 @@ test('facturación: Alt+W con QR Manual de $5.000 sobre cargos de $3.000 y $5.00
   const dialogo = page.getByRole('dialog', { name: /cuenta corriente/i })
   await expect(dialogo).toBeVisible()
   await elegirClienteCC(dialogo, cliente.id)
-  await dialogo.getByTestId('cc-medio').selectOption('QR')
-  await dialogo.getByTestId('cc-cuenta').selectOption(String(cuenta))
-  await dialogo.getByLabel('Monto a cobrar').fill('5000')
-  await dialogo.getByRole('button', { name: 'Cobrar deuda' }).click()
+  await elegirMedioCC(dialogo, 'QR')
+  await elegirCuentaCC(dialogo, cuenta)
+  await dialogo.getByLabel(LABEL_PAGA_AHORA).fill('5000')
+  await dialogo.getByRole('button', { name: NOMBRE_COBRAR_CC }).click()
   // T-PC3-12: el cobro digital muestra el resumen y se cierra con Enter.
   await expect(dialogo.getByTestId('cobro-cc-resultado')).toBeVisible()
   await page.keyboard.press('Enter')

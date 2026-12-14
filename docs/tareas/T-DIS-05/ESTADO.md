@@ -23,6 +23,9 @@
 8. «Factura» con el ticket vacío: se ve como el diseño pero deshabilitada hasta el primer producto (como hoy).
 9. Esperas: cuenta regresiva como línea gris chica y «Revisar ahora» como botón secundario, con el estilo del lienzo.
 10. Botón +: igual que escanear de nuevo: agrega una unidad (misma forma, unidad o pack) al precio de hoy; si el precio es el mismo suma en la línea, si cambió crea una línea nueva.
+11. Pesables en el ticket: como el diseño (fila normal con el detalle de kg), deja sin efecto la decisión 2 de T-DIS-02.
+13. Teclado del cobro (reemplaza la 7): los dígitos siempre escriben el monto; el medio se cambia con ↑/↓, tocándolo o con Alt+1 a Alt+5. Cambia `config/atajos.json` y la ayuda H (aprobado por el Dueño, 2026-12-14).
+12. Método: el programador corre con Opus y un comparador aparte con Fable revisa cada lado a lado contra el lienzo antes de commitear.
 
 ## Bitácora
 | Fecha | Quién | Fase | Nota |
@@ -33,3 +36,4 @@
 | 2026-12-13 | Claude Code | F3 | Tanda 0 (backend /sumar) commiteada: make test y lint verdes. Tanda 1: ayudas TITULO_COBRO, elegirMedio, elegirCuenta, elegirClienteCC en 31 specs, 262 e2e verdes; las constantes de texto restantes se centralizan en las tandas 3 y 5 |
 | 2026-12-13 | Claude Code | F3 | Tanda 2 (caja-ticket) commiteada tras dos pasadas lado a lado: ticket arriba→abajo, X y + solo en la seleccionada, «3×», último amarillo, «Total», panel de pesables como el lienzo. Vitest 3137, lint, e2e 270. Pendiente del Dueño: pesables grandes (30 px) o como el lienzo |
 | 2026-12-13 | Claude Code | F3 | Tanda 3 (caja-estados) commiteada: cabecera, campo Código, búsqueda desplegable, vuelto, código inexistente, menús y Teclas como el lienzo (lado a lado en t-dis-05/t3). Vitest 3137, lint, e2e 176 + 161 |
+| 2026-12-14 | Claude Code | F3 | Tanda 4 (cobro-base, Opus no; modelo por defecto) y cobro de cuenta (Opus, en paralelo) commiteados juntos: vitest 3220, lint, e2e 261 (cobro) y 28 (cc). Comparador Fable: 11 diferencias en efectivo y 3 del marco común; van en la pasada siguiente con la decisión 13 |

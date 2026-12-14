@@ -41,7 +41,7 @@ import {
   tituloCaja,
   tonosError,
   esperarConectada,
-  irAGestion, TITULO_COBRO, elegirMedio,} from './ayudas'
+  irAGestion, TITULO_COBRO, elegirMedio, NOMBRE_CONFIRMAR_IMPRIMIR,} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -134,7 +134,7 @@ test('configuracion: impresion_modo preguntar → siempre con PIN rige en el cob
 
   // Control: en «preguntar» el cobro ofrece imprimir.
   const antesModal = await abrirCobro(page)
-  await expect(antesModal.getByRole('button', { name: /^Confirmar e imprimir\b/ })).toBeVisible()
+  await expect(antesModal.getByRole('button', { name: NOMBRE_CONFIRMAR_IMPRIMIR })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(antesModal).toHaveCount(0)
   await limpiarTicketSiExiste(page)
@@ -162,7 +162,7 @@ test('configuracion: impresion_modo preguntar → siempre con PIN rige en el cob
   await page.getByRole('link', { name: 'Volver a la caja' }).click()
   await expect(tituloCaja(page)).toBeVisible()
   const modal = await abrirCobro(page)
-  await expect(modal.getByRole('button', { name: /^Confirmar e imprimir\b/ })).toHaveCount(0)
+  await expect(modal.getByRole('button', { name: NOMBRE_CONFIRMAR_IMPRIMIR })).toHaveCount(0)
   const antes = leerImpresoraFalsa().length
   await page.waitForTimeout(MS_HUMANO)
   const resp = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/caja/ticket/cobrar')

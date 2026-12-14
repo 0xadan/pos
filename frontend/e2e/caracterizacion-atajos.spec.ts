@@ -132,7 +132,7 @@ async function afirmar(page: Page, e: Entrada, impresoraAntes: number): Promise<
       await expect(page.getByTestId('ticket-factura-marca')).toBeVisible()
       break
     case 'recibido':
-      await expect(page.locator('[data-campo="recibido"]')).toHaveValue(valor)
+      await expect(page.locator('[data-campo="recibido"]')).toHaveValue(`$${valor.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}`) // T-DIS-05: el recibido se ve con formato («$1.000»)
       break
     case 'venta':
       await expect(page.getByRole('dialog')).toHaveCount(0)

@@ -30,7 +30,7 @@ import {
   leerImpresoraFalsa,
   limpiarTicketSiExiste,
   tonosError,
-  esperarConectada, TITULO_COBRO, elegirCuenta, elegirMedio,} from './ayudas'
+  esperarConectada, LABEL_RECIBIDO, TITULO_COBRO, elegirCuenta, elegirMedio,} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000 })
@@ -176,7 +176,7 @@ test('mixtoDigital_QREfectivo: espera del QR, reapertura por el restante y cierr
     await expect(dialogo(page).getByTestId('tramo-cobro')).toHaveCount(2)
     await tramo(page, 0).getByLabel('Monto QR').fill('6000')
     await tramo(page, 1).getByLabel('Monto efectivo').fill('7000')
-    await tramo(page, 1).getByLabel('Efectivo recibido').fill('7000')
+    await tramo(page, 1).getByLabel(LABEL_RECIBIDO).fill('7000')
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()
 
     await expect(esperaQR(page)).toBeVisible()
@@ -184,7 +184,7 @@ test('mixtoDigital_QREfectivo: espera del QR, reapertura por el restante y cierr
     await esperarReapertura(page, '$6.000', '$7.000')
 
     await dialogo(page).getByTestId('medio-efectivo').click()
-    await dialogo(page).getByLabel('Efectivo recibido').fill('7000')
+    await dialogo(page).getByLabel(LABEL_RECIBIDO).fill('7000')
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()
     await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$13.000', { timeout: 15_000 })
     await expect(dialogo(page)).toHaveCount(0)
@@ -219,7 +219,7 @@ test('mixtoDigital_F5: recargar con un parcial aprobado deja cobrar el restante 
     await dialogo(page).getByTestId('sumar-medio-efectivo').click()
     await tramo(page, 0).getByLabel('Monto QR').fill('6000')
     await tramo(page, 1).getByLabel('Monto efectivo').fill('7000')
-    await tramo(page, 1).getByLabel('Efectivo recibido').fill('7000')
+    await tramo(page, 1).getByLabel(LABEL_RECIBIDO).fill('7000')
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()
     await esperarReapertura(page, '$6.000', '$7.000')
 
@@ -238,7 +238,7 @@ test('mixtoDigital_F5: recargar con un parcial aprobado deja cobrar el restante 
     await expect(dialogo(page).getByTestId('cobro-restante')).toHaveText('$7.000')
     await page.waitForTimeout(MS_HUMANO)
     await elegirMedio(page, 'EFECTIVO')
-    const recibido = dialogo(page).getByLabel('Efectivo recibido')
+    const recibido = dialogo(page).getByLabel(LABEL_RECIBIDO)
     await expect(recibido).toBeVisible()
     await recibido.fill('7000')
     await page.waitForTimeout(MS_HUMANO)

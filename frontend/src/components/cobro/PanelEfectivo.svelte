@@ -2,6 +2,8 @@
   // Panel de efectivo del cobro (T-DIS-03, tanda 2). Solo presentación: el vuelto y los handlers
   // llegan de ModalCobro (tramosCobro). Botones con tabindex -1 y mousedown sin foco (RN-15).
   import type { AccionBillete } from '../../lib/cobro'
+  import { formatearEntrada } from '../../lib/montoEntrada'
+  import { TECLAS_NUMERICAS, type TeclaNumerica } from '../../lib/tecladoNumerico'
 
   interface Props {
     tramoId: number | string
@@ -16,23 +18,25 @@
     onRecibidoKeydown: (ev: KeyboardEvent) => void
     onMontoInput: (ev: Event) => void
     onBillete: (accion: AccionBillete) => void
+    onTecla: (tecla: TeclaNumerica) => void
     onQuitar: () => void
   }
-  const { tramoId, recibido, monto, enMixto, enviando, vuelto, teclas, onRecibidoInput, onRecibidoKeydown, onMontoInput, onBillete, onQuitar }: Props = $props()
+  const { tramoId, recibido, monto, enMixto, enviando, vuelto, teclas, onRecibidoInput, onRecibidoKeydown, onMontoInput, onBillete, onTecla, onQuitar }: Props = $props()
 
+  // Como el lienzo: 56 px de alto (los da la grilla), 18 px, «Justo» verde claro y «Borrar» gris.
   const claseBoton =
-    'flex h-[3.5em] items-center justify-center gap-[0.5em] rounded-[0.625em] border border-borde bg-white px-[0.5em] text-[1.0625em] font-bold text-tinta hover:bg-fondo disabled:opacity-60'
+    'flex h-full items-center justify-center gap-[0.5em] rounded-[0.625em] border border-borde bg-white px-[0.5em] text-[1.125em] font-bold text-tinta hover:bg-fondo disabled:opacity-60'
   const billetes = $derived([
     { accion: 'billete_1000', texto: '$1.000', tecla: teclas.billete1000, clase: claseBoton },
     { accion: 'billete_2000', texto: '$2.000', tecla: teclas.billete2000, clase: claseBoton },
     { accion: 'billete_10000', texto: '$10.000', tecla: teclas.billete10000, clase: claseBoton },
     { accion: 'billete_20000', texto: '$20.000', tecla: teclas.billete20000, clase: claseBoton },
-    { accion: 'justo', texto: 'Justo', tecla: teclas.justo, clase: claseBoton.replace('border-borde bg-white text-tinta hover:bg-fondo', 'border-exito-borde bg-exito-fondo text-exito-texto hover:bg-exito-borde') },
-    { accion: 'retroceso', texto: 'Borrar', tecla: '', clase: claseBoton },
+    { accion: 'justo', texto: 'Justo', tecla: teclas.justo, clase: claseBoton.replace('border-borde bg-white', 'border-exito-borde bg-exito-fondo').replace('text-tinta hover:bg-fondo', 'text-exito-texto hover:bg-exito-borde') },
+    { accion: 'retroceso', texto: 'Borrar', tecla: '', clase: claseBoton.replace('text-tinta ', 'text-tinta-2 ') },
   ] as { accion: AccionBillete; texto: string; tecla: string; clase: string }[])
 </script>
 
-<div class="flex flex-col gap-[0.875em]" data-testid="cobro-efectivo">
+<div class="flex min-h-0 flex-1 flex-col gap-[0.875em]" data-testid="cobro-efectivo">
   {#if enMixto}
     <div class="flex items-end gap-[0.75em]">
       <div class="flex-1">
@@ -63,44 +67,67 @@
   {/if}
 
   <div class="flex flex-col gap-[0.375em]">
-    <label class="text-[0.8125em] font-bold uppercase tracking-[0.05em] text-tinta-2" for="cobro-recibido-{tramoId}">Efectivo recibido</label>
+    <label class="text-[0.8125em] font-bold uppercase tracking-[0.05em] text-tinta-2" for="cobro-recibido-{tramoId}">Recibido en efectivo</label>
     <span
       class="flex h-[4.5em] items-center justify-end rounded-[0.75em] border-[2.5px] border-foco px-[1.25em] shadow-[0_0_0_4px_var(--color-foco-halo)]"
     >
       <input
         id="cobro-recibido-{tramoId}"
-        value={recibido}
+        value={formatearEntrada(recibido)}
         data-campo="recibido"
         onkeydown={onRecibidoKeydown}
         oninput={onRecibidoInput}
-        class="sin-aro w-full border-0 bg-transparent text-right text-[2.5em] font-extrabold text-tinta outline-0"
+        class="sin-aro w-full border-0 bg-transparent text-right text-[2.5em] font-extrabold tabular-nums text-tinta outline-0"
         type="text"
         inputmode="decimal"
         autocomplete="off"
         spellcheck="false"
-        placeholder="0"
+        placeholder="$0"
       />
     </span>
   </div>
 
-  <div class="grid grid-cols-2 gap-[0.5em]">
-    {#each billetes as b (b.accion)}
-      <button
-        type="button"
-        tabindex="-1"
-        disabled={enviando}
-        onmousedown={(ev) => ev.preventDefault()}
-        onclick={() => onBillete(b.accion)}
-        class={b.clase}
-      >
-        {#if b.tecla}<kbd>{b.tecla}</kbd>{/if}
-        <span>{b.texto}</span>
-      </button>
-    {/each}
-  </div>
+  <div class="flex gap-[0.875em] {enMixto ? '' : 'min-h-0 flex-1'}">
+    <div class="flex min-w-0 flex-1 flex-col gap-[0.875em]">
+      <div class="grid grid-cols-2 auto-rows-[3.5em] gap-[0.5em]">
+        {#each billetes as b (b.accion)}
+          <button
+            type="button"
+            tabindex="-1"
+            disabled={enviando}
+            onmousedown={(ev) => ev.preventDefault()}
+            onclick={() => onBillete(b.accion)}
+            class={b.clase}
+          >
+            {#if b.tecla}<kbd>{b.tecla}</kbd>{/if}
+            <span class="tabular-nums">{b.texto}</span>
+          </button>
+        {/each}
+      </div>
 
-  <div class="flex flex-col justify-center rounded-[0.75em] bg-exito-fondo px-[1.25em] py-[0.75em]">
-    <span class="text-[1em] font-semibold text-exito-texto">Vuelto</span>
-    <span class="text-[3em] font-extrabold leading-[1.1] tracking-[-0.02em] text-exito-texto" data-testid="cobro-vuelto">{vuelto}</span>
+      <div class="flex flex-1 flex-col justify-center {enMixto ? 'py-[0.75em]' : 'min-h-[7em]'} rounded-[0.75em] bg-exito-fondo px-[1.25em]">
+        <span class="text-[1em] font-semibold text-exito-texto">Vuelto</span>
+        <span class="text-[3em] font-extrabold leading-[1.1] tracking-[-0.02em] tabular-nums text-exito-texto" data-testid="cobro-vuelto">{vuelto}</span>
+      </div>
+    </div>
+
+    {#if !enMixto}
+    <div class="grid w-[16.5em] shrink-0 grid-cols-3 grid-rows-4 gap-[0.5em]" data-testid="teclado-numerico">
+      {#each TECLAS_NUMERICAS as tecla (tecla)}
+        <button
+          type="button"
+          tabindex="-1"
+          disabled={enviando}
+          data-tecla={tecla}
+          aria-label={tecla === '⌫' ? 'Retroceso' : undefined}
+          onmousedown={(ev) => ev.preventDefault()}
+          onclick={() => onTecla(tecla)}
+          class="flex min-h-[2.75em] items-center justify-center rounded-[0.625em] border border-borde bg-suave font-bold text-tinta hover:bg-superficie-2 disabled:opacity-60"
+        >
+          <span class="text-[1.625em] tabular-nums">{tecla}</span>
+        </button>
+      {/each}
+    </div>
+    {/if}
   </div>
 </div>

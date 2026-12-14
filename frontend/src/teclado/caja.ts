@@ -46,6 +46,8 @@ export type AccionCaja =
   | 'elegir_qr'
   | 'elegir_tarjeta'
   | 'elegir_fiado'
+  | 'medio_anterior'
+  | 'medio_siguiente'
   | 'billete_1000'
   | 'billete_2000'
   | 'billete_10000'
@@ -115,6 +117,10 @@ export interface ContextoCaja {
   transferenciaHabilitada?: boolean
   qrHabilitado?: boolean
   tarjetaHabilitada?: boolean
+  /** Cobro con un solo medio y sin cobro en curso: ↑/↓ cambian de medio (T-DIS-05, decisión 7). */
+  cobroMedioCambiable?: boolean
+  /** Además, 1–5 eligen medio: solo mientras «Recibido» está vacío o el foco no está en un campo (decisión 7). */
+  cobroDigitosEligen?: boolean
   /** Foco en campo de texto libre (marca/lote/cupón) en cobro: inhibe P/J (T-PC1-23). */
   enCampoTexto?: boolean
   /** El modal abierto es ModalCancelarTicket F11 (va con modalAbierto: true) (T-PC1-16). */
@@ -275,6 +281,17 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
         ctx.cobroPaso === 'tarjeta' ||
         ctx.cobroPaso === 'fiado'
       ) {
+        if (!t.repeat && !ctx.enRafaga && sinMods && ctx.cobroMedioCambiable === true) {
+          if (t.key === 'ArrowUp') return 'medio_anterior'
+          if (t.key === 'ArrowDown') return 'medio_siguiente'
+          if (ctx.cobroDigitosEligen === true && !ctx.enCampoTexto) {
+            if (t.key === '1') return 'elegir_efectivo'
+            if (t.key === '2') return ctx.transferenciaHabilitada !== false ? 'elegir_transferencia' : 'no_disponible'
+            if (t.key === '3') return ctx.qrHabilitado !== false ? 'elegir_qr' : 'no_disponible'
+            if (t.key === '4') return ctx.tarjetaHabilitada !== false ? 'elegir_tarjeta' : 'no_disponible'
+            if (t.key === '5') return ctx.fiadoHabilitado !== false ? 'elegir_fiado' : 'no_disponible'
+          }
+        }
         if (!t.repeat && !ctx.enRafaga && mapa !== null) {
           const acc = accionPara(mapa, id, 'cobro')
           if (acc !== null && acc !== 'volver' && ACCIONES_IMPLEMENTADAS.has(acc) && ACCIONES_COBRO.has(acc)) {

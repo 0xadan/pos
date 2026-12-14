@@ -26,6 +26,8 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   import { accionAlTocarMedio, listaMedios } from '../lib/listaMedios'
   import { esDeRafaga } from '../teclado/lectorDom'
   import { crearGuardaRafaga } from '../lib/rafaga'
+  import { conComaDecimal, entradaDesdeTexto, formatearEntrada } from '../lib/montoEntrada'
+  import { aplicarTeclaNumerica, type TeclaNumerica } from '../lib/tecladoNumerico'
 
   const NOMBRE_DIGITAL = { TRANSFERENCIA: 'transferencia', QR: 'QR', TARJETA: 'tarjeta' } as const
 
@@ -197,7 +199,6 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
     mediosParaSumar(tramos, pagosParciales, { TRANSFERENCIA: cuentasTransferencia.length, QR: cuentasQr.length, TARJETA: cuentasTarjeta.length }),
   )
 
-  const imprimePorDefecto = $derived(resolverImpresion(impresionModo, impresionDefault, null))
   const errorVisible = $derived(errorLocal ?? errorExterno)
 
   function actualizarFocoTexto(): void {
@@ -252,6 +253,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
     if (manualQR !== null) elegirQr()
     else if (manualTransferencia !== null) elegirTransferencia()
     else if (manualPoint !== null) elegirTarjeta()
+    else elegirEfectivo() // T-DIS-05 (decisión 1): el cobro abre con Efectivo elegido
     if (manual !== null && tramos[0]) {
       tramos[0].cuentaId = manual.cuentaCobroId
       tramos[0].cuentaManual = true
@@ -278,6 +280,13 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   const alTeclearModal = guardaRafaga.alTeclear
 
   function alTeclearRecibido(t: TramoEd, ev: KeyboardEvent): void {
+    // El punto del teclado numérico es la coma decimal; los puntos pegados son miles (lib/montoEntrada).
+    if (ev.key === '.' && !ev.ctrlKey && !ev.altKey && !ev.metaKey && !esDeRafaga(ev)) {
+      ev.preventDefault()
+      t.recibido = conComaDecimal(t.recibido)
+      limpiarError()
+      return
+    }
     if (ev.key === 'Backspace' && !ev.ctrlKey && !ev.altKey && !ev.metaKey && !esDeRafaga(ev)) {
       ev.preventDefault()
       t.recibido = ''
@@ -293,7 +302,22 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
     limpiarError()
   }
 
-  const alEditarRecibido = (t: TramoEd, ev: Event): void => editar({ id: t.id, campo: 'recibido' }, ev, (v) => (t.recibido = v))
+  // «Recibido en efectivo» se ve con formato ($20.000) y se guarda como entrada canónica (20000): mismos centavos.
+  function alEditarRecibido(t: TramoEd, ev: Event): void {
+    const campo = ev.currentTarget as HTMLInputElement
+    const valor = entradaDesdeTexto(campo.value)
+    if (!intentarRestaurarTrasRafaga({ id: t.id, campo: 'recibido' }, valor, ev)) {
+      t.recibido = valor
+      limpiarError()
+    }
+    campo.value = formatearEntrada(t.recibido)
+  }
+
+  function teclaNumerica(tecla: TeclaNumerica): void {
+    if (enviando || tramoEfectivo === null) return
+    tramoEfectivo.recibido = aplicarTeclaNumerica(tramoEfectivo.recibido, tecla)
+    limpiarError()
+  }
   const alEditarPin = (ev: Event): void => editar('textoPin', ev, (v) => (textoPin = v))
   const alEditarCampoTexto = (t: TramoEd, campo: CampoTramo, ev: Event): void => editar({ id: t.id, campo }, ev, (v) => (t[campo] = v))
 
@@ -336,19 +360,36 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
 
   const fallar = (e: ErrorCobro): false => falla(e.mensaje, e.selector)
 
+  /**
+   * Elegir un medio desde otro medio (T-DIS-05): vuelve al estado de lista y deja elegir. No se puede con
+   * dos o más medios (la lista está bloqueada) ni en el PIN. false si no corresponde.
+   */
+  const yaElegido = (m: MedioPago): boolean => paso !== 'selector' && paso !== 'pin' && tramos.length === 1 && tramos[0].medio === m
+
+  function liberarParaElegir(): boolean {
+    if (enviando) return false
+    if (paso === 'selector') return true
+    if (paso === 'pin' || tramos.length >= 2) return false
+    tramos = []
+    textoPin = ''
+    cambiarPaso('selector')
+    return true
+  }
+
   export function elegirEfectivo(): void {
-    if (enviando || paso !== 'selector') return
+    if (yaElegido('EFECTIVO') || !liberarParaElegir()) return
     arrancarCon('EFECTIVO')
     enfocar('[data-campo="recibido"]')
   }
 
   /** Arranca el cobro con un medio digital; false si no hay cuentas habilitadas. */
   function elegirDigital(medio: 'TRANSFERENCIA' | 'QR' | 'TARJETA'): boolean {
-    if (enviando || paso !== 'selector') return false
+    if (enviando || yaElegido(medio) || (paso !== 'selector' && (paso === 'pin' || tramos.length >= 2))) return false
     if (cuentasDe(medio).length === 0) {
       mostrarAviso(`No hay cuentas habilitadas para ${NOMBRE_DIGITAL[medio]}.`)
       return false
     }
+    if (!liberarParaElegir()) return false
     tramos = []
     arrancarCon(medio, cuentaInicial(medio))
     return true
@@ -372,9 +413,10 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   }
 
   export function elegirFiado(): void {
-    if (enviando || paso !== 'selector') return
+    if (enviando || yaElegido('FIADO') || (paso !== 'selector' && (paso === 'pin' || tramos.length >= 2))) return
     const sinFiado = errorFiado('cobrar con')
     if (sinFiado !== null) return void mostrarAviso(sinFiado)
+    if (!liberarParaElegir()) return
     arrancarCon('FIADO')
     void tick().then(() => dialogoEl?.focus())
   }
@@ -551,17 +593,32 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
 
   // Tocar un medio de la lista: en el selector se elige; en el detalle es «Cambiar medio» + elegir (RF-06).
   function tocarMedio(m: MedioPago): void {
-    if (accionAlTocarMedio(paso) === 'cambiar') { if (itemsMedios.find((i) => i.medio === m)?.elegido) return; volverASelector() }
+    if (accionAlTocarMedio(paso) === 'cambiar' && itemsMedios.find((i) => i.medio === m)?.elegido) return
     ELEGIR[m]()
   }
 
-  function volverASelector(): void {
-    if (enviando) return
-    tramos = []
-    textoPin = ''
-    limpiarError()
-    cambiarPaso('selector')
-    void tick().then(() => dialogoEl?.focus())
+  /** ↑/↓ cambian de medio (T-DIS-05, decisión 7): el vecino habilitado, sin dar la vuelta. */
+  export function moverMedio(delta: -1 | 1): void {
+    if (!medioCambiable()) return
+    const i = itemsMedios.findIndex((x) => x.elegido)
+    for (let j = i + delta; j >= 0 && j < itemsMedios.length; j += delta) {
+      if (itemsMedios[j].deshabilitado && !itemsMedios[j].elegido) continue
+      ELEGIR[itemsMedios[j].medio]()
+      return
+    }
+  }
+
+  /** Hay un solo medio y no se está cobrando: se puede cambiar de medio. */
+  export function medioCambiable(): boolean {
+    return !enviando && paso !== 'selector' && paso !== 'pin' && tramos.length === 1
+  }
+
+  /** 1–5 eligen medio solo con «Recibido» vacío (en efectivo) o con el foco fuera de un campo (otros medios). */
+  export function digitosEligenMedio(): boolean {
+    if (!medioCambiable()) return false
+    if (tramos[0].medio === 'EFECTIVO') return tramos[0].recibido === ''
+    const a = document.activeElement
+    return !(a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement)
   }
 
   function volverDePin(): void {
@@ -573,7 +630,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
 </script>
 
 <MarcoCobro
-  titulo="Cobrar venta"
+  titulo="Cobrar"
   idTitulo="titulo-modal-cobro"
   onCerrar={onCancelar}
   cerrarDeshabilitado={enviando}
@@ -591,14 +648,14 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
       {/if}
     {/snippet}
   </CobroSelector>
-  <div class="flex min-w-0 flex-1 flex-col overflow-y-auto pr-[0.25em]">
+  <div class="-mx-[0.25em] -mt-[0.25em] flex min-w-0 flex-1 flex-col gap-[0.875em] overflow-y-auto px-[0.25em] pt-[0.25em]">
 
     {#if errorVisible}
-      <p class="mt-3 rounded-lg bg-red-50 px-4 py-2 font-medium text-red-700" role="alert">{errorVisible}</p>
+      <p class="shrink-0 rounded-lg bg-red-50 px-4 py-2 font-medium text-red-700" role="alert">{errorVisible}</p>
     {/if}
 
     {#if paso === 'selector'}
-      <p class="mt-4 text-base text-slate-600">Elegí el medio de pago:</p>
+      <p class="text-base text-slate-600">Elegí el medio de pago:</p>
     {:else if paso === 'pin'}
       <CobroPin
         {cliente}
@@ -611,7 +668,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
         onConfirmar={() => void confirmar(imprimirPendiente)}
       />
     {:else}
-      <div class="mt-4 space-y-4" data-testid="tramos-cobro">
+      <div class="flex min-h-0 flex-1 flex-col gap-[1em]" data-testid="tramos-cobro">
         {#if pedirCuitFactura}
           <div class="rounded-[0.75em] border border-factura/30 bg-violeta-fondo p-[1em]">
             <label class="block text-[0.8125em] font-bold uppercase tracking-[0.05em] text-factura" for="cuit-factura">
@@ -636,7 +693,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
           {@const integ = esIntegrado(t)}
           {@const cuentaElegida = cuentaDe(t)}
           {@const recargoT = recargoDe(t)}
-          <div data-testid="tramo-cobro" data-tramo={t.id}>
+          <div class="flex flex-col {tramos.length === 1 && medio === 'EFECTIVO' ? 'min-h-0 flex-1' : 'shrink-0'}" data-testid="tramo-cobro" data-tramo={t.id}>
           {#if medio === 'EFECTIVO'}
             <PanelEfectivo
               tramoId={t.id}
@@ -650,6 +707,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
               onRecibidoKeydown={(ev) => alTeclearRecibido(t, ev)}
               onMontoInput={(ev) => alEditarMontoMedio(t, ev)}
               onBillete={aplicarBillete}
+              onTecla={teclaNumerica}
               onQuitar={() => quitarTramo(t.id)}
             />
           {:else if medio === 'TRANSFERENCIA'}
@@ -707,29 +765,6 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
           </div>
         {/each}
 
-      </div>
-
-      <div class="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600">
-        <button
-          type="button"
-          class="underline hover:text-slate-900"
-          tabindex="-1"
-          disabled={enviando}
-          onclick={volverASelector}
-        >
-          Cambiar medio
-        </button>
-        <span>
-          {#if impresionModo === 'siempre'}
-            Se imprimirá el ticket siempre
-          {:else if impresionModo === 'nunca'}
-            Sin impresión de ticket
-          {:else if imprimePorDefecto}
-            Enter imprime ticket
-          {:else}
-            Enter cobra sin imprimir
-          {/if}
-        </span>
       </div>
 
       <CobroAvisosTope

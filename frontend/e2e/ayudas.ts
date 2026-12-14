@@ -441,11 +441,16 @@ export const NOMBRE_CANCELAR_COBRO = /^Cancelar\b/
 export const NOMBRE_CONFIRMAR_IMPRIMIR = /^Confirmar e imprimir\b|^Cobrar e imprimir\b/
 
 // T-DIS-05, tanda 1: textos y pasos del cobro que las tandas siguientes van a cambiar, en un solo lugar.
-/** Nombre accesible del diálogo de cobro (hoy «Cobrar venta»). */
-export const TITULO_COBRO = 'Cobrar venta'
+/** Nombre accesible del diálogo de cobro («Cobrar», como el lienzo; exacto para no confundirlo con otros «Cobrar…»). */
+export const TITULO_COBRO = /^Cobrar$/
+/** Campo «Recibido en efectivo» del cobro (el del cobro de cuenta sigue siendo «Efectivo recibido»: tanda 6). */
+export const LABEL_RECIBIDO = 'Recibido en efectivo'
 export type MedioCobro = 'EFECTIVO' | 'TRANSFERENCIA' | 'QR' | 'TARJETA' | 'FIADO'
 const TECLA_MEDIO: Record<MedioCobro, string> = { EFECTIVO: '1', TRANSFERENCIA: '2', QR: '3', TARJETA: '4', FIADO: '5' }
-/** Elige el medio en el cobro abierto (hoy con la tecla 1–5 del selector). */
+/**
+ * Elige el medio en el cobro abierto con la tecla 1–5. El cobro abre con Efectivo elegido y «Recibido» vacío
+ * (T-DIS-05, decisión 7): ahí 1–5 son medios; con un monto escrito serían dígitos.
+ */
 export async function elegirMedio(page: Page, medio: MedioCobro): Promise<void> {
   await page.keyboard.press(TECLA_MEDIO[medio])
 }

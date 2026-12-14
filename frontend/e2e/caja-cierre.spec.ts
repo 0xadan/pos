@@ -84,7 +84,7 @@ import {
   leerImpresoraFalsa,
   limpiarTicketSiExiste,
   tonosError,
-  esperarConectada, TITULO_COBRO, elegirMedio,} from './ayudas'
+  esperarConectada, LABEL_RECIBIDO, TITULO_COBRO, elegirMedio,} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -617,7 +617,7 @@ test('cierre: CP-45 ticket en espera pasa al turno siguiente y se cobra', async 
   await expect(cobro).toBeVisible()
   await pausaHumana(page)
   await elegirMedio(page, 'EFECTIVO')
-  await cobro.getByLabel('Efectivo recibido').fill('1500')
+  await cobro.getByLabel(LABEL_RECIBIDO).fill('1500')
   await page.keyboard.press('Enter')
   await expect(cobro).toHaveCount(0)
   await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$1.500')
@@ -886,7 +886,7 @@ test('cierre: Y reintenta carga fallida con Enter y Z limpia restos para el pró
   await expect(cobro).toBeVisible()
   await pausaHumana(page)
   await elegirMedio(page, 'EFECTIVO')
-  await cobro.getByLabel('Efectivo recibido').fill('1500')
+  await cobro.getByLabel(LABEL_RECIBIDO).fill('1500')
   await page.keyboard.press('Enter')
   await expect(cobro).toHaveCount(0)
   await expect(page.getByTestId('aviso-ultima-venta')).toBeVisible()

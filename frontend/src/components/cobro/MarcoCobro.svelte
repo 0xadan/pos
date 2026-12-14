@@ -54,8 +54,8 @@
     aria-labelledby={idTitulo}
     class="marco-cobro caja aro-foco {teclas.estado.visible ? 'con-teclas' : 'sin-teclas'} flex max-h-full w-full {tamano} flex-col overflow-hidden outline-none rounded-modal bg-white shadow-modal"
   >
-    <header class="flex h-[4.5em] shrink-0 items-center justify-between border-b border-slate-200 px-[1.5em]">
-      <h2 id={idTitulo} class="text-[1.25em] font-semibold">{titulo}</h2>
+    <header class="flex h-[4.5em] shrink-0 items-center justify-between border-b border-superficie-2 pl-[1.5em] pr-[1em]">
+      <h2 id={idTitulo} class="text-[1.375em] font-bold">{titulo}</h2>
       <div class="flex items-center gap-[0.5em]">
       <kbd>Esc</kbd>
       <button
@@ -64,7 +64,7 @@
         disabled={cerrarDeshabilitado}
         aria-label="Cerrar"
         data-testid="marco-cobro-cerrar"
-        class="flex h-[3em] w-[3em] items-center justify-center rounded-boton text-[1.25em] hover:bg-slate-100 disabled:opacity-60"
+        class="flex h-[2.4em] w-[2.4em] items-center justify-center rounded-[0.5em] bg-fondo text-[1.25em] text-tinta hover:bg-superficie-2 disabled:opacity-60"
         onmousedown={(ev) => ev.preventDefault()}
         onclick={onCerrar}>✕</button
       >
@@ -74,7 +74,7 @@
       {@render children()}
     </div>
     {#if pie}
-      <footer class="flex h-[5.5em] shrink-0 items-center gap-[0.75em] border-t border-slate-200 px-[1.5em]">
+      <footer class="flex h-[5.5em] shrink-0 items-center gap-[0.75em] border-t border-superficie-2 bg-suave px-[1.5em]">
         {@render pie()}
       </footer>
     {/if}
