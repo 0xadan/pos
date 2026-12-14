@@ -31,16 +31,17 @@ Tipos TS: `informesApi.ts`, `devolucionesApi.ts`, `etiquetasApi.ts` y `teclado.t
 { "...": "...", "medios": ["EFECTIVO", "QR"], "factura": "EN_TRAMITE" }
 ```
 
-- `medios`: pagos `APROBADO` sin repetir, en el orden `EFECTIVO, TRANSFERENCIA, QR, TARJETA, FIADO`; `[]` si no hay ninguno.
-- `factura`: el peor estado de sus facturas (tipo 11, sin las `Descartado`) y de su pedido de facturación abierto:
-  - `RECHAZADA`: alguna `RechazadaARCA`;
-  - `CON_ERROR`: la emisión o el `VentaFacturacionPedida` quedó en `ERROR` (no se reintenta sola; se ve en Facturación pendiente);
-  - `REINTENTANDO`: el evento ya tuvo intentos y sigue abierto;
-  - `EN_TRAMITE`: alguna `PendienteCAE`, o el pedido todavía sin procesar;
-  - `FACTURADA`: todas con CAE (incluye `ConNCParcial` y `AnuladaConNC`);
+- `medios`: pagos `APROBADO` de la venta con monto > 0 (sin pendientes, rechazados, anulados ni devoluciones), sin repetir, en el orden `EFECTIVO, TRANSFERENCIA, QR, TARJETA, FIADO`; `[]` si no hay ninguno.
+- `factura`: el peor estado de sus comprobantes (facturas tipo 11 y NC tipo 13, sin los `Descartado`) y de su pedido de facturación abierto:
+  - `RECHAZADA`: alguna factura o NC `RechazadaARCA`;
+  - `CON_ERROR`: alguna `PendienteCAE` sin emisión `PENDIENTE` ni `EN_PROCESO` (en `ERROR` o cerrada con incidente: `conflicto_cae`, `pv_cambiado`, `vencido`; mismo criterio que `EmisionesAbiertas` de Facturación pendiente), o el `VentaFacturacionPedida` en `ERROR`;
+  - `REINTENTANDO`: el evento abierto ya tuvo un intento fallido (`EN_PROCESO` con intentos > 1 o `PENDIENTE` con intentos > 0);
+  - `EN_TRAMITE`: alguna factura o NC `PendienteCAE` con su emisión en marcha, o el pedido todavía sin procesar;
+  - `FACTURADA`: todas las facturas con CAE (incluye `ConNCParcial` y `AnuladaConNC`; una NC con CAE no suma);
   - `SIN`: ninguna de las anteriores.
+- `factura_omitida`: `true` solo si un `VentaFacturacionPedida` de la venta se cerró con `omitido_receptor` (algún pago quedó sin factura a propósito); si no, el campo no viene. No cambia `factura`: es un aviso aparte para el frontend. TS: `VentaResumen.facturaOmitida?: boolean`.
 - `total_centavos`: total exacto (`total_final_centavos`), con AND con los demás filtros. Si no es un entero > 0: 400 `datos_invalidos` «El importe no es válido.». Para «un entero busca por número **y** por importe», el frontend hace las dos consultas y une los resultados.
-- La página sale en 2 consultas: lista + medios en una, conteo fiscal en otra. Hay prueba que lo cuenta.
+- La página sale en 2 consultas: lista + medios en una, conteo fiscal en otra (una fila por comprobante con `EXISTS` sobre su emisión: varios eventos abiertos no cuentan de más). Hay prueba que lo cuenta.
 - TS: `VentaResumen.medios?`, `VentaResumen.factura?: FacturaVentaListado`, `listarVentas({ totalCentavos })`.
 
 ## 3. Etiquetas (§17)
@@ -86,3 +87,14 @@ Tipos TS: `informesApi.ts`, `devolucionesApi.ts`, `etiquetasApi.ts` y `teclado.t
 - Go: dominio (ticket promedio, filas de la vista, resumen de factura, orden de medios, precio anterior); hardware (golden ×6, falla y un solo envío); integración SQLite (lista con 8 estados fiscales y conteo de consultas); HTTP (informe e impresión, ventas, etiquetas, teclado, previa, consultor).
 - Vitest: `src/lib/tecladoTemas.test.ts`.
 - Resultados: `go test ./...`, `make lint` y `make test` en verde; Vitest con 98 archivos y 3257 pruebas.
+
+## Correcciones F4 (backend)
+
+- Fiscal: una `PendienteCAE` trabada (sin emisión abierta: `ERROR` o cierre con `conflicto_cae`, `pv_cambiado`, `vencido`) ahora es `CON_ERROR`; antes salía `EN_TRAMITE` y `CON_ERROR` era casi inalcanzable para la emisión.
+- `REINTENTANDO` solo con un intento fallido (`EN_PROCESO` > 1, `PENDIENTE` > 0), también para el pedido.
+- Las NC (tipo 13) `PendienteCAE` y `RechazadaARCA` cuentan para el peor estado; una NC con CAE no suma a `ConCAE`.
+- Conteo por comprobante con `EXISTS` (sin `JOIN` que duplique filas con varios eventos abiertos).
+- `medios`: `p.monto_centavos > 0` además de `APROBADO`. Es defensivo: los pagos de devolución tienen `venta_id` nulo (CHECK de 0007), así que esa mutación no se puede matar.
+- Nuevo `factura_omitida` (contrato arriba). Mientras no exista otra vía para facturar el pago omitido, el aviso queda aunque después se facture a mano.
+- Pruebas: `TestListarVentas_CorreccionesF4` (14 casos), 3 casos nuevos en `TestResumirFactura`, `factura_omitida` en `TestHTTPVentas_MediosFacturaYTotal`. Mutaciones muertas a mano: `>`→`>=` en los dos reintentos, `p.estado = 'APROBADO'`→`1=1`, sin `PedidoConError`, `Pendientes` con CAE, `Rechazadas` con CAE, sin `!abierta`, solo tipo 11.
+- Resultados: `go test ./...`, `go vet`, staticcheck, eslint, Vitest de `devolucionesApi` y svelte-check en verde.

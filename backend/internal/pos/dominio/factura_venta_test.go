@@ -24,6 +24,9 @@ func TestResumirFactura(t *testing.T) {
 		{"pendiente que se reintenta", dominio.ConteoFiscalVenta{Pendientes: 1, Reintentando: 1}, dominio.FacturaReintentando},
 		{"pedido que se reintenta", dominio.ConteoFiscalVenta{PedidoAbierto: true, PedidoReintentando: true}, dominio.FacturaReintentando},
 		{"falló y no se reintenta solo", dominio.ConteoFiscalVenta{Pendientes: 1, Reintentando: 1, ConError: 1}, dominio.FacturaConError},
+		{"pedido en error y abierto", dominio.ConteoFiscalVenta{PedidoAbierto: true, PedidoConError: true}, dominio.FacturaConError},
+		{"con CAE y pendientes", dominio.ConteoFiscalVenta{ConCAE: 2, Pendientes: 1}, dominio.FacturaEnTramite},
+		{"con CAE y rechazadas", dominio.ConteoFiscalVenta{ConCAE: 2, Rechazadas: 1}, dominio.FacturaRechazada},
 		{"rechazada gana", dominio.ConteoFiscalVenta{ConCAE: 1, Rechazadas: 1, ConError: 1, Pendientes: 1}, dominio.FacturaRechazada},
 	}
 	for _, c := range casos {

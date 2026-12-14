@@ -24,6 +24,8 @@ export interface VentaResumen {
   medios?: string[]
   /** Facturación resumida de sus comprobantes (T-DIS-04). */
   factura?: FacturaVentaListado
+  /** Algún pago quedó sin factura a propósito (omitido_receptor); solo viene cuando es true (revisión F4). */
+  facturaOmitida?: boolean
 }
 
 /** Peor estado fiscal de las facturas de la venta (T-DIS-04): SIN, FACTURADA, EN_TRAMITE, REINTENTANDO, CON_ERROR o RECHAZADA. */
@@ -141,6 +143,7 @@ interface VentaResumenJSON {
   estado: string
   medios?: string[]
   factura?: FacturaVentaListado
+  factura_omitida?: boolean
 }
 
 interface PagoSalidaJSON {
@@ -299,6 +302,7 @@ export function crearClienteDevoluciones(api: Api): ClienteDevolucionesApi {
         estado: v.estado,
         ...(v.medios !== undefined ? { medios: v.medios } : {}),
         ...(v.factura !== undefined ? { factura: v.factura } : {}),
+        ...(v.factura_omitida ? { facturaOmitida: true } : {}),
       }))
     },
 
