@@ -1,16 +1,20 @@
 <script lang="ts">
   // Pide el motivo (descartar, destrabar o liberar un número) antes del PIN. T-PC3-08, decisión 10.
   // Muestra el aviso de no escribir el documento del cliente. El lector se ignora (RN-15).
+  // T-DIS-06 carril D: bocetos ModalDescartar y ModalDestrabar (640×460, MarcoModal; «Seguir · PIN» en el pie,
+  // rojo lleno si no tiene vuelta atrás). El PIN y la auditoría siguen como antes (ADR 0045).
   import { onMount } from 'svelte'
   import { crearAudioWeb } from '../../lib/audio'
   import { AVISO_MOTIVO, MOTIVO_MAX, validarMotivo } from '../../lib/pendientes'
   import { esTeclaVolver } from '../../lib/volver'
+  import MarcoModal from '../marco/MarcoModal.svelte'
 
   let {
     titulo,
     detalle = '',
     motivoInicial = '',
-    textoBoton = 'Seguir',
+    textoBoton = 'Seguir · PIN',
+    peligro = false,
     alSeguir,
     alCancelar,
   }: {
@@ -18,11 +22,14 @@
     detalle?: string
     motivoInicial?: string
     textoBoton?: string
+    /** Acción sin vuelta atrás (Descartar, Liberar el número): botón rojo lleno. */
+    peligro?: boolean
     alSeguir: (motivo: string) => void
     alCancelar: () => void
   } = $props()
 
   const audio = crearAudioWeb()
+  const ID_FORM = 'form-motivo-pendiente'
   let campo: HTMLTextAreaElement | undefined = $state()
   // svelte-ignore state_referenced_locally
   let motivo = $state(motivoInicial)
@@ -51,27 +58,27 @@
 
 <svelte:window onkeydown={alTeclear} />
 
-<div class="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/50 p-4" role="presentation">
-  <div class="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl" role="dialog" aria-modal="true" aria-labelledby="titulo-motivo-pendiente" tabindex="-1">
-    <h2 id="titulo-motivo-pendiente" class="text-2xl font-bold text-slate-900">{titulo}</h2>
-    {#if detalle}<p class="mt-2 text-slate-700">{detalle}</p>{/if}
-    <form onsubmit={seguir}>
-      <label class="mt-4 block font-medium text-slate-700">
-        Motivo
-        <textarea
-          bind:this={campo}
-          bind:value={motivo}
-          class="mt-1 min-h-24 w-full rounded-lg border border-slate-400 px-3 py-2"
-          maxlength={MOTIVO_MAX + 50}
-          data-testid="campo-motivo"
-        ></textarea>
-      </label>
-      <p class="mt-1 text-sm text-slate-600" data-testid="aviso-motivo">{AVISO_MOTIVO}</p>
-      {#if error}<p class="mt-2 font-medium text-red-700" role="alert">{error}</p>{/if}
-      <div class="mt-6 flex justify-end gap-3">
-        <button type="button" class="min-h-11 rounded-lg border border-slate-300 px-4 py-2 font-medium text-slate-800 hover:bg-slate-50" onclick={alCancelar}>Cancelar</button>
-        <button type="submit" class="min-h-11 rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white" data-testid="motivo-seguir">{textoBoton}</button>
-      </div>
-    </form>
-  </div>
-</div>
+<MarcoModal {titulo} onCerrar={alCancelar} tamano="h-[28.75em] max-w-[40em]" ariaCerrar="Cerrar" idTitulo="titulo-motivo-pendiente">
+  {#if detalle}<p class="m-0 text-tinta-suave">{detalle}</p>{/if}
+  <form id={ID_FORM} class="flex flex-col gap-[0.375em]" onsubmit={seguir}>
+    <label class="etiqueta-campo mb-0" for="campo-motivo-pendiente">Motivo</label>
+    <textarea
+      id="campo-motivo-pendiente"
+      bind:this={campo}
+      bind:value={motivo}
+      class="h-[7.0588em] w-full resize-none rounded-[0.5882em] border border-borde-fuerte bg-superficie px-[0.8235em] py-[0.7059em] text-[1.0625em] text-tinta aria-[invalid=true]:border-error placeholder:text-[0.8824em] placeholder:text-tinta-3"
+      placeholder="Escribí por qué"
+      maxlength={MOTIVO_MAX + 50}
+      aria-invalid={error ? 'true' : undefined}
+      aria-describedby="aviso-motivo-pendiente"
+      data-testid="campo-motivo"
+    ></textarea>
+    <p id="aviso-motivo-pendiente" class="m-0 text-[0.875em] text-tinta-2" data-testid="aviso-motivo">{AVISO_MOTIVO}</p>
+    {#if error}<p class="m-0 text-[0.875em] font-semibold text-error" role="alert">{error}</p>{/if}
+  </form>
+  <!-- Boceto: el recuadro queda a 14 px del pie (su cuerpo desborda 6 px); acá se replica sin scroll. -->
+  <p class="m-0 mt-auto -mb-[0.4em] rounded-[0.8em] bg-fondo px-[1.0667em] py-[0.8em] text-[0.9375em] text-tinta-suave">Queda registrado con el motivo.</p>
+  {#snippet pie()}
+    <button type="submit" form={ID_FORM} class={peligro ? 'boton-peligro' : 'boton-primario boton-18'} data-testid="motivo-seguir">{textoBoton}</button>
+  {/snippet}
+</MarcoModal>

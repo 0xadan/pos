@@ -1,0 +1,119 @@
+// Vista de la pantalla Cobros recibidos (T-DIS-06 carril D; lienzo CobrosRecibidos y bocetos CobrosRecibidos*).
+// Lógica pura: filtros, textos e insignias. RF-80, RF-81, RN-23. RNF-03, RNF-04, CP-51: nunca el nombre de quien
+// paga; el detalle es el tipo de cobro y el número de operación. El backend decide y valida todo.
+import { estadoFacturacionCuenta, type CobroConFactura, type CuentaFacturacion } from './cobrosFacturacion'
+import type { CobroRecibido, EstadoCobroRecibido } from './cobrosRecibidos'
+
+export type FiltroEstadoVista = EstadoCobroRecibido | 'todos'
+
+/** Chips del filtro de estado (boceto CobrosRecibidosFiltro): «A revisar · N» lleva la cantidad. */
+export function opcionesFiltroEstado(aRevisar: number): { id: FiltroEstadoVista; texto: string }[] {
+  return [
+    { id: 'ARevisar', texto: aRevisar > 0 ? `A revisar · ${aRevisar}` : 'A revisar' },
+    { id: 'AFacturar', texto: 'A facturar' },
+    { id: 'Recibido', texto: 'Recibido' },
+    { id: 'NoEsVenta', texto: 'No es venta' },
+    { id: 'todos', texto: 'Todos' },
+  ]
+}
+
+export interface FiltroVista {
+  /** Cuentas que se consultan (ver_cobros). */
+  cuentas: readonly number[]
+  /** Cuenta elegida en el desplegable; null = todas. */
+  cuenta: number | null
+  estado: FiltroEstadoVista
+}
+
+function deLaCuenta(c: CobroRecibido, f: Pick<FiltroVista, 'cuentas' | 'cuenta'>): boolean {
+  if (!f.cuentas.includes(c.cuentaCobroId)) return false
+  return f.cuenta === null || c.cuentaCobroId === f.cuenta
+}
+
+export function filtrarCobrosVista(cobros: readonly CobroRecibido[], f: FiltroVista): CobroRecibido[] {
+  return cobros.filter((c) => deLaCuenta(c, f) && (f.estado === 'todos' || c.estado === f.estado))
+}
+
+export function contarARevisar(cobros: readonly CobroRecibido[], f: Pick<FiltroVista, 'cuentas' | 'cuenta'>): number {
+  return cobros.filter((c) => deLaCuenta(c, f) && c.estado === 'ARevisar').length
+}
+
+const ZONA = 'America/Argentina/Buenos_Aires'
+const formatoPartes = new Intl.DateTimeFormat('es-AR', {
+  timeZone: ZONA,
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+})
+
+function partes(d: Date): Record<string, string> {
+  const r: Record<string, string> = {}
+  for (const p of formatoPartes.formatToParts(d)) r[p.type] = p.value
+  return r
+}
+
+/** «14/12» y «13:52» en hora de Buenos Aires; de otro año, «31/12/25». */
+export function fechaCortaBA(iso: string, ahora: Date): { dia: string; hora: string } {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return { dia: iso, hora: '' }
+  const p = partes(d)
+  const esteAnio = partes(ahora).year
+  const dia = p.year === esteAnio ? `${p.day}/${p.month}` : `${p.day}/${p.month}/${p.year.slice(-2)}`
+  return { dia, hora: `${p.hour}:${p.minute}` }
+}
+
+/** Segunda línea del detalle: número de operación (y final COELSA si viene). Sin datos del pagador. */
+export function lineaOperacion(c: Pick<CobroRecibido, 'operacionId' | 'e2eFin'>): string {
+  return c.e2eFin ? `Op. ${c.operacionId} · COELSA ···${c.e2eFin}` : `Op. ${c.operacionId}`
+}
+
+export type TonoInsigniaCobro = 'info' | 'exito' | 'neutra'
+
+/** Insignia de estado (relevamiento 8.7): A revisar azul; A facturar con CAE «✓» verde, sin CAE azul; el resto neutra. */
+export function insigniaCobro(c: Pick<CobroConFactura, 'estado'> & { comprobante?: CobroConFactura['comprobante'] }): {
+  tono: TonoInsigniaCobro
+  texto: string
+} {
+  switch (c.estado) {
+    case 'ARevisar':
+      return { tono: 'info', texto: 'A revisar' }
+    case 'AFacturar': {
+      const e = c.comprobante?.estado
+      const conCAE = e === 'FacturadaCAE' || e === 'ConNCParcial' || e === 'AnuladaConNC'
+      return conCAE ? { tono: 'exito', texto: '✓ A facturar' } : { tono: 'info', texto: 'A facturar' }
+    }
+    case 'NoEsVenta':
+      return { tono: 'neutra', texto: 'No es venta' }
+    default:
+      return { tono: 'neutra', texto: 'Recibido' }
+  }
+}
+
+export interface CuentaParaPausar extends CuentaFacturacion {
+  id: number
+  activo: boolean
+  verCobros?: boolean
+}
+
+export interface AccionFacturacionGlobal {
+  accion: 'pausar' | 'reanudar'
+  cuentas: { id: number; rubroId: number }[]
+}
+
+/**
+ * «Pausar la facturación» de la cabecera (relevamiento 8.3): las cuentas activas que se consultan y facturan solas.
+ * Si ninguna factura y alguna está pausada, «Reanudar». Mismo PUT por cuenta que Configuración (PIN, auditoría).
+ */
+export function accionFacturacionGlobal(cuentas: readonly CuentaParaPausar[]): AccionFacturacionGlobal | null {
+  const vistas = cuentas.filter((c) => c.activo && c.verCobros === true && c.rubroId !== null)
+  const con = (estado: 'ACTIVA' | 'PAUSADA') =>
+    vistas.filter((c) => estadoFacturacionCuenta(c) === estado).map((c) => ({ id: c.id, rubroId: c.rubroId as number }))
+  const activas = con('ACTIVA')
+  if (activas.length > 0) return { accion: 'pausar', cuentas: activas }
+  const pausadas = con('PAUSADA')
+  if (pausadas.length > 0) return { accion: 'reanudar', cuentas: pausadas }
+  return null
+}

@@ -256,7 +256,7 @@ test('cobrosRecibidos_offline_y_pantallaCompleta: tabla completa sin payer, lect
     expect(textoTabla).toContain('A revisar')
     expect(textoTabla).not.toContain('$500')
     expect(textoTabla).not.toMatch(/payer|pagador/i)
-    await expect(filas.first()).toContainText(/\d{2}\/\d{2}\/\d{4}/)
+    await expect(filas.first()).toContainText(/\d{2}\/\d{2}/) // T-DIS-06: «14/12 13:52» (boceto)
     await expect(filas.first()).toContainText(/\d{2}:\d{2}/)
     await expect(filas.first()).toContainText(/\d{5,}/)
 
