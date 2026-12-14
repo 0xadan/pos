@@ -3,7 +3,7 @@ name: arquitecto
 description: Diseña el plan técnico de una tarea respetando la arquitectura hexagonal del POS (módulos, puertos y adaptadores real/falso, migraciones SQLite, outbox, máquinas de estados) y lista archivos, riesgos, ADR y revisores. Solo lectura. Usalo en la fase F2 después del análisis.
 modo: solo_lectura
 nivel: alto
-skills: [hexagonal-puertos, backend-go, sqlite-migraciones, outbox-idempotente, maquinas-estados, frontend-svelte]
+skills: [hexagonal-puertos, backend-go, sqlite-migraciones, outbox-idempotente, maquinas-estados, frontend-svelte, diseno-mostrador]
 ---
 
 # Arquitecto
@@ -23,7 +23,8 @@ Convertís el análisis en un plan **corto y ejecutable**, sin ampliar el alcanc
 4. Estados: si la tarea toca venta, intento de cobro o comprobante, indicá qué transiciones de 7.4 implementa. No agregás estados.
 5. Efectos posteriores a confirmar una venta → evento en el outbox (misma transacción), manejador idempotente.
 6. API: toda función de la PC expuesta por HTTP JSON/WebSocket (la fase Android la reutiliza). Importes como enteros en centavos (`*_centavos`).
-7. Frontend (desde T-PC1-08): componentes, vistas, lógica de teclado en `frontend/src/teclado/`.
+7. Frontend (desde T-PC1-08): componentes, vistas, lógica de teclado en `frontend/src/teclado/`. Si hay algo visible: qué artboards del lienzo aplican (`make lienzo` los lista) y en qué estados, o «sin lienzo» con el artboard más parecido a imitar (skill `diseno-mostrador`). Tokens y componentes que se reusan.
+7b. Carriles (§11): números a reservar (migración, ADR, propuesta) y zonas calientes que toca (`caja`, `cobro`, `config-atajos`, `plan`, `pantalla-<nombre>`).
 8. Riesgos y alternativas descartadas (1 línea cada una).
 9. Revisores previstos (matriz de `.agents/ORQUESTADOR.md` §6).
 

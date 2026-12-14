@@ -19,7 +19,26 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _comun import cargar_config, leer_documento, leer_estados_tareas, leer_plan, raiz_repo, ruta_cfg, texto_de_id  # noqa: E402
 
-ORDEN_ETAPAS = ["PC-1", "PC-2", "PC-3", "PC-4", "PC-5", "PC-6", "AND-1", "AND-2", "AND-3"]
+ORDEN_ETAPAS = ["PC-1", "PC-2", "PC-3", "DIS", "PC-4", "PC-5", "PC-6", "AND-1", "AND-2", "AND-3"]
+
+
+def carriles() -> list[str]:
+    """Una línea por carril (scripts/agentes/carril.sh): nombre, estado y tareas."""
+    import re
+    import subprocess
+
+    try:
+        comun = subprocess.run(
+            ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True, text=True, check=True
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return []
+    res = []
+    for ctl in sorted(Path(comun, "pos-carriles").glob("*.md")):
+        txt = ctl.read_text(encoding="utf-8")
+        campo = lambda c: (re.search(rf"^\|\s*{c}\s*\|\s*(.*?)\s*\|", txt, re.M) or [None, "?"])[1]  # noqa: E731
+        res.append(f"{ctl.stem} ({campo('Estado')}: {campo('Tareas')})")
+    return res
 
 
 def avance(tareas: list[dict]) -> dict[str, tuple[int, int]]:
@@ -74,6 +93,9 @@ def main() -> int:
             print(f"Próxima: {proxima['id']} {proxima['titulo']} {marcas(proxima)}".rstrip() + ".")
         else:
             print()
+        cs = carriles()
+        if cs:
+            print("Carriles: " + " · ".join(cs) + ". Ver scripts/agentes/carril.sh estado.")
         print("Protocolo multiagente: .agents/ORQUESTADOR.md · Comandos: /pos:tarea <ID>, /pos:siguiente, /pos:retomar <ID>.")
         return 0
 

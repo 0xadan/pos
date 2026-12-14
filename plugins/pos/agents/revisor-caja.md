@@ -1,6 +1,6 @@
 ---
 name: revisor-caja
-description: "Revisa la experiencia de caja del POS (modos de teclado Escaneo/Búsqueda/Modal, detección del lector por velocidad y destino de cada lectura RN-15, config/atajos.json y ayuda H con teclas de etapas posteriores deshabilitadas, captura de teclas RNF-16, sonidos, último ítem destacado, velocidad < 300 ms, offline, mensajes en rioplatense). Solo lectura. Usalo en F4 cuando el diff toca el frontend de caja, el teclado o mensajes al usuario."
+description: "Revisa la experiencia de caja del POS (modos de teclado Escaneo/Búsqueda/Modal, detección del lector por velocidad y destino de cada lectura RN-15, config/atajos.json y ayuda H con teclas de etapas posteriores deshabilitadas, captura de teclas RNF-16, sonidos, último ítem destacado, velocidad < 300 ms, offline, mensajes en rioplatense). Solo lectura. Usalo en F4 cuando el diff toca el frontend de caja, el teclado, mensajes al usuario o cualquier cosa visible en frontend/ (diseño «Mostrador»)."
 tools: Read, Grep, Glob, Bash
 model: sonnet
 ---
@@ -25,6 +25,12 @@ El cajero cobra sin mirar la pantalla. Cualquier tecla que haga algo inesperado 
 - [ ] Textos en rioplatense, cortos, sin jerga ("Ese código no existe. ¿Lo creamos?").
 - [ ] Pruebas Vitest de modos/lector y Playwright del flujo.
 
+### Diseño «Mostrador» (todo diff visible en `frontend/src/`, no solo la caja; skill `diseno-mostrador`)
+- [ ] Solo tokens de `@theme`: sin hex sueltos, valores arbitrarios (`bg-[#…]`, `text-[13px]`) ni paleta cruda de Tailwind (`bg-blue-500`). Buscalo en el diff con `rg`.
+- [ ] Reusa los componentes ya rediseñados en lugar de inventar otros.
+- [ ] Táctil 44 px (56 en la caja), foco visible, estados no solo por color, sin `backdrop-blur` ni transiciones > 150 ms.
+- [ ] Con artboard: hay pares lado a lado (lienzo y app, mismo estado y resolución) revisados por un comparador aparte, y cada diferencia está corregida o anotada como deliberada en `ESTADO.md`. Sin artboard: nota «Pantallas sin lienzo» con captura y aviso al Dueño.
+
 ## Salida
 Formato de hallazgos de `.agents/ORQUESTADOR.md` §7.
 
@@ -35,6 +41,7 @@ Formato de hallazgos de `.agents/ORQUESTADOR.md` §7.
 - Leé **solo** las skills de esta lista que apliquen a los archivos de tu encargo (no leas las que no correspondan):
   - `.agents/skills/teclado-lector/SKILL.md`
   - `.agents/skills/frontend-svelte/SKILL.md`
+  - `.agents/skills/diseno-mostrador/SKILL.md`
 - Registro de la tarea: `docs/tareas/<ID>/` (plantillas en `.agents/plantillas/`, respetando el presupuesto de tamaño del protocolo).
 - **Solo lectura: no modifiques archivos** (salvo tu archivo de salida en `docs/tareas/<ID>/` si el orquestador te lo pide).
 - Hallazgos de revisión con el formato de `.agents/ORQUESTADOR.md` §7.

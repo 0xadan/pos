@@ -3,8 +3,10 @@
 # Cada tarea arranca con el contexto limpio: no arrastra lo anterior, gasta menos tokens y un corte
 # solo afecta a una iteración. El estado vive en docs/tareas/AUTONOMO.md y en cada ESTADO.md.
 #
-# Uso:   scripts/agentes/autonomo.sh <ID límite> [máximo de iteraciones, por defecto 40]
+# Uso:   scripts/agentes/autonomo.sh <ID límite> [máximo de iteraciones, por defecto 40] [etiqueta]
 # Parar: poner `| Estado | PARAR |` en docs/tareas/AUTONOMO.md (o Ctrl+C).
+# Carriles (varias tareas a la vez): no se llama directo, lo lanza scripts/agentes/carril.sh lanzar,
+# con POS_CARRIL=<nombre> y POS_CONTROL=<control del carril>; la etiqueta (carril-<nombre>) sirve para pgrep.
 # Logs:  .dev-data/autonomo/ (fuera del repositorio).
 set -u
 
@@ -13,7 +15,8 @@ cd "$RAIZ"
 
 LIMITE="${1:?Uso: scripts/agentes/autonomo.sh <ID límite, ej. T-PC3-05> [máx iteraciones]}"
 MAX="${2:-40}"
-CONTROL="docs/tareas/AUTONOMO.md"
+CONTROL="${POS_CONTROL:-docs/tareas/AUTONOMO.md}"
+CARRIL="${POS_CARRIL:-}"
 LOGS=".dev-data/autonomo"
 ESPERA_ERROR=1200        # 20 min ante un error (por ejemplo, cupo de uso agotado)
 MAX_ERRORES=9            # ~3 h seguidas de errores → termina
@@ -34,7 +37,13 @@ huella() { { git rev-parse HEAD; git status --porcelain; git diff; } | md5sum | 
 
 PROMPT="Seguí el flujo .agents/flujos/autonomo.md (modo autónomo). Donde dice {{ARGUMENTOS}}, el límite es ${LIMITE}. \
 Te lanzó scripts/agentes/autonomo.sh: hacé UNA sola iteración (una unidad de trabajo) y terminá la respuesta; \
-no uses ScheduleWakeup ni AskUserQuestion. Antes de terminar, dejá ESTADO.md y docs/tareas/AUTONOMO.md al día para que la próxima sesión retome sin tu memoria."
+no uses ScheduleWakeup ni AskUserQuestion. Antes de terminar, dejá ESTADO.md y ${CONTROL} al día para que la próxima sesión retome sin tu memoria."
+if [ -n "$CARRIL" ]; then
+  PROMPT="${PROMPT} MODO CARRIL: sos el carril «${CARRIL}» y trabajás en el worktree $(pwd). Tu control es ${CONTROL} \
+(fuera del repositorio; reemplaza a docs/tareas/AUTONOMO.md en todo el flujo). Seguí la sección «Modo carril» de \
+.agents/flujos/autonomo.md: solo las tareas de la fila Tareas del control, nunca git switch main, e integrás con \
+scripts/agentes/carril.sh integrar."
+fi
 
 errores=0
 sin_avance=0

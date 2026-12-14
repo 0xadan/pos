@@ -177,6 +177,9 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
 - [ ] **T-DIS-04 Diseño «Mostrador»: modales de la caja.** Aplicar el diseño de Claude Design a los modales de la caja (espera, pesable, genérico, producto rápido, cliente, cancelar, ajuste, movimientos, fondo fijo, PIN, cierres X/Z, informe, declaración, devolución y ventas, ayuda, etc.) sobre el marco común del cobro (ADR 0028). Sin cambiar el comportamiento.
   *Acepta:* `make test-e2e` en verde (solo cambian selectores), capturas antes/después de los modales, controles ≥ 44 px.
 
+- [ ] **T-DIS-06 Diseño «Mostrador»: pantallas de gestión.** Aplicar el diseño de Claude Design a Productos, Clientes, Compras, Configuración, Cobros recibidos y Facturación pendiente (con sus fichas, altas y subpantallas), para que toda la app se vea acorde (ADR 0028; decisión del Dueño, 2026-12-14). Lo que el lienzo no tiene sale de un boceto del rol `disenador` con `docs/diseno/GUIA-MOSTRADOR.md` (skill `diseno-mostrador`). Sin cambiar el comportamiento. Una tanda por pantalla, cada una con su zona `pantalla-<nombre>` (`.agents/ORQUESTADOR.md` §11). Depende de la guía `docs/diseno/GUIA-MOSTRADOR.md`; no depende de T-DIS-04 ni de T-DIS-05 (no toca la caja).
+  *Acepta:* comparación lado a lado contra el lienzo o el boceto aprobado sin diferencias abiertas salvo las deliberadas de `ESTADO.md`, `make test` y `make test-e2e` en verde (solo cambian selectores), controles ≥ 44 px.
+
 ### PC-4 — Balanza, roles y continuidad
 
 - [x] **T-PC4-01 Etiquetas de balanza y exportación de PLU.** Lectura de EAN-13 configurable (`balanza_ean`) y archivo de PLU para iTegra/Qendra (RF-03, 10.4).

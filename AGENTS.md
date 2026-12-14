@@ -8,9 +8,9 @@ Instrucciones para **cualquier agente de código** (Codex, Antigravity, Cursor, 
 1. **Una tarea del plan por sesión**, siguiendo `.agents/ORQUESTADOR.md` (contexto → análisis → plan 🛑 → pruebas primero → implementación → revisión → verificación → documentación → cierre 🛑).
 2. **Flujos** (`.agents/flujos/<nombre>.md`; en Antigravity `/pos-<nombre>`, Codex `$pos-<nombre>`, Claude `/pos:<nombre>`, Gemini `/pos:<nombre>`): `tarea`, `siguiente`, `retomar`, `analizar`, `planificar`, `implementar`, `revisar`, `verificar`, `cerrar`, `corregir`, `migracion`, `decision`, `proponer-cambio`, `persona`, `trazabilidad`, `estado`, `cierre-etapa`, `autonomo`.
 3. **Roles** (`.agents/roles/<rol>.md`; delegar en subagentes si hay, si no modo secuencial `▶ Rol: <rol>`):
-   - Editan (de a uno): `dev-backend`, `dev-frontend`, `documentador`, `orquestador`, `qa-pruebas`.
+   - Editan (de a uno): `dev-backend`, `dev-frontend`, `disenador`, `documentador`, `orquestador`, `qa-pruebas`.
    - Solo lectura: `analista-requisitos`, `arquitecto`, `auditor-etapa`, `cajero-simulado`, `investigador-apis`, `revisor-alcance`, `revisor-caja`, `revisor-datos`, `revisor-dinero`, `revisor-fiscal`, `revisor-pagos`, `revisor-pruebas`, `revisor-rendimiento`, `revisor-seguridad`, `verificador`.
-4. **Skills de dominio** (`.agents/skills/<skill>/SKILL.md`; leer solo las que apliquen a la tarea): `arca-wsfev1`, `backend-go`, `dinero-centavos`, `documentacion-cambios`, `escpos-tm-t20`, `frontend-svelte`, `hexagonal-puertos`, `importador-starpos`, `maquinas-estados`, `mercadopago-orders`, `outbox-idempotente`, `seguridad-secretos`, `sqlite-migraciones`, `teclado-lector`, `trazabilidad-gherkin`.
+4. **Skills de dominio** (`.agents/skills/<skill>/SKILL.md`; leer solo las que apliquen a la tarea): `arca-wsfev1`, `backend-go`, `dinero-centavos`, `diseno-mostrador`, `documentacion-cambios`, `escpos-tm-t20`, `frontend-svelte`, `hexagonal-puertos`, `importador-starpos`, `maquinas-estados`, `mercadopago-orders`, `outbox-idempotente`, `seguridad-secretos`, `sqlite-migraciones`, `teclado-lector`, `trazabilidad-gherkin`.
 5. **Registro** en `docs/tareas/<ID>/` (`ESTADO.md` es el traspaso entre agentes y herramientas).
 6. **Scripts**: `python3 scripts/agentes/guardarrailes.py --base <commit-base>`, `trazabilidad.py --tarea <ID>`, `estado.py`.
 7. **Nunca**: editar `docs/analisis-funcional.md` (proponer en `docs/propuestas/`), ampliar alcance, saltear paradas, `git push` sin pedido, secretos en repo/logs.
@@ -62,9 +62,10 @@ Las versiones exactas se anotan acá: Go y staticcheck en T-PC1-01; las demás l
 
 - `make dev`: backend + frontend en modo desarrollo con adaptadores falsos (incluidos `POS_EAN=falso`, `POS_MP=falso` y `POS_DRIVE=falso`: en desarrollo y en e2e no se consulta Open Food Facts, Mercado Pago ni Google Drive). Para probar con un token real de Mercado Pago, el backend se levanta sin `POS_MP` (ver `docs/tareas/T-PC2-02/05-verificacion.md`).
 - `make test`: pruebas unitarias y de integración (Go + Vitest). Tiene que pasar antes de cerrar una tarea.
-- `make test-e2e`: flujos de caja con Playwright (más lentos). Tiene que pasar antes de cerrar una tarea que toque la caja. Reparte las specs en 3 partes en paralelo, cada una con su backend y su puerto desde `127.0.0.1:7171` (`E2E_PARTES=N`; en CI, de a una); `make test-e2e SPEC="e2e/<archivo>.spec.ts"` corre solo esas specs. No correr dos `make test-e2e` a la vez.
+- `make test-e2e`: flujos de caja con Playwright (más lentos). Tiene que pasar antes de cerrar una tarea que toque la caja. Reparte las specs en 3 partes en paralelo, cada una con su backend y su puerto desde `127.0.0.1:7171` (`E2E_PARTES=N`; en CI, de a una); `make test-e2e SPEC="e2e/<archivo>.spec.ts"` corre solo esas specs. Nunca corren dos a la vez: un candado compartido entre worktrees (`scripts/agentes/candado.sh`) hace esperar a la segunda (igual con `make dev`).
 - `make lint`: `go vet`, `staticcheck`, `eslint`, `svelte-check`.
 - `make build`: binario + frontend compilado en `dist/`.
+- `scripts/agentes/carril.sh crear|lanzar|estado|parar|borrar`: varias tareas a la vez, cada una en su worktree con el modo autónomo (`.agents/ORQUESTADOR.md` §11). Números de migración, ADR y propuesta se reservan con `scripts/agentes/reservar.py`.
 
 Antes de la primera prueba del frontend: `make frontend-deps` (y una vez `pnpm exec playwright install chromium` en `frontend/`). `make dev` corre el backend en `127.0.0.1:7070` y Vite en `http://127.0.0.1:5173/`; `make test` suma Vitest y `scripts/interfaz/medir-ram_test.sh`; `make lint` suma eslint y svelte-check. Para medir la interfaz en la PC del local: `make paquete-medicion` (y `make build-tauri` en Mint).
 

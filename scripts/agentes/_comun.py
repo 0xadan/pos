@@ -153,7 +153,9 @@ def ids_en(texto: str) -> list[str]:
 
 def etapa_de_tarea(id_tarea: str) -> str:
     m = re.match(r"T-(PC|AND)(\d)-", id_tarea)
-    return f"{m.group(1)}-{m.group(2)}" if m else "?"
+    if m:
+        return f"{m.group(1)}-{m.group(2)}"
+    return "DIS" if id_tarea.startswith("T-DIS-") else "?"
 
 
 def leer_plan(ruta: Path) -> list[dict]:
@@ -237,14 +239,20 @@ def leer_estados_tareas(carpeta: Path) -> list[dict]:
         return res
     for estado in sorted(carpeta.glob("*/ESTADO.md")):
         txt = estado.read_text(encoding="utf-8")
-        fase = re.search(r"^\|\s*Fase actual\s*\|\s*(.+?)\s*\|", txt, re.M)
-        prox = re.search(r"^\|\s*Próximo paso\s*\|\s*(.+?)\s*\|", txt, re.M)
+        # Dos formatos: tabla (| Fase actual | … |) o lista (- Fase: …).
+        fase = re.search(r"^\|\s*Fase actual\s*\|\s*(.+?)\s*\|", txt, re.M) or re.search(
+            r"^-\s*Fase:\s*(.+?)\s*$", txt, re.M
+        )
+        prox = re.search(r"^\|\s*Próximo paso\s*\|\s*(.+?)\s*\|", txt, re.M) or re.search(
+            r"^-\s*Próximo paso:\s*(.+?)\s*$", txt, re.M
+        )
         res.append(
             {
                 "id": estado.parent.name,
                 "fase": fase.group(1) if fase else "?",
                 "proximo": prox.group(1) if prox else "?",
-                "cerrada": bool(fase and fase.group(1).lower().startswith("cerrada")),
+                # «cerrada», «F7 — cerrada», «cerrada salvo [Persona]»…
+                "cerrada": bool(fase and re.match(r"(F7\s*[—-]\s*)?cerrada\b", fase.group(1), re.I)),
             }
         )
     return res
