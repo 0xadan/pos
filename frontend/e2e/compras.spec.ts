@@ -3,27 +3,28 @@
 //
 // Contrato de pantalla que asume la spec:
 //   - CajaPC: enlace «Compras» (href="#/compras", tabindex -1).
-//   - #/compras: h1 «Compras», enlace «Volver a la caja» (barra lateral), pestañas «Compras»,
-//     «Nueva compra» y «Proveedores».
-//   - Nueva compra: «Proveedor» (select), «Fecha» (hoy por defecto), «Número de
-//     comprobante (opcional)», «Código o nombre» (con foco; Enter busca en
+//   - #/compras: h1 «Compras», enlace «Volver a la caja» (barra lateral), enlaces de cabecera
+//     «Proveedores» (#/compras/proveedores) y «+ Cargar compra» (#/compras/nueva); miga «Compras» de vuelta
+//     (T-DIS-06 carril B: subpantallas en vez de pestañas).
+//   - Cargar compra: «Proveedor» (select), «Factura (opcional)», «Fecha» (hoy por defecto),
+//     «Código o nombre» (con foco; Enter busca en
 //     GET /api/productos?texto=; un solo resultado se elige solo). La lectura
 //     del lector va ahí.
-//   - Producto elegido: data-testid="linea-nombre"; radios «Por unidad» (por
+//   - Producto elegido: data-testid="linea-nombre"; segmentado (role tab) «Por unidad» (por
 //     defecto) y «Por pack» (solo NORMAL). Unidad: «Cantidad» y «Costo unitario
 //     ($)»; pesable: «Cantidad (kg)» y «Costo por kg ($)»; pack: «Packs»,
 //     «Unidades por pack», «Costo del pack ($)» y data-testid="costo-unitario".
 //     Enter agrega la línea y devuelve el foco a «Código o nombre».
-//   - Líneas data-testid="compra-linea" con botón «Quitar»;
-//     data-testid="compra-total"; botón «Guardar compra» → «Compra guardada.».
+//   - Líneas data-testid="compra-linea" con ✕ «Quitar <producto>»;
+//     data-testid="compra-total"; botón «Guardar compra · $…» en la cabecera → «Compra guardada.».
 //   - Código desconocido: «Ese código no existe.» y botón «Crear producto» →
 //     role="dialog" «Nuevo producto» (FormProducto). Al guardar se cierra solo
 //     y deja el producto elegido; Esc lo cierra sin tocar el borrador.
 //   - 409 numero_repetido: role="dialog" «Número repetido» con el mensaje del
 //     backend y botones «Guardar igual» y «Volver».
-//   - Pestaña Compras: filas data-testid="compra-fila" (proveedor, número,
-//     total) con botón «Ver» → data-testid="compra-detalle".
-//   - Proveedores: «Nuevo proveedor», campos «Nombre», «CUIT (opcional)»,
+//   - Lista: filas data-testid="compra-fila" (proveedor, número, total); la fila abre
+//     #/compras/<id> → data-testid="compra-detalle".
+//   - Proveedores: «+ Nuevo proveedor» → modal, campos «Nombre», «CUIT (opcional)»,
 //     «Teléfono (opcional)», «Contacto (opcional)», «Días de visita (opcional)»,
 //     «Notas (opcional)», «Guardar»; filas data-testid="proveedor-fila" con
 //     «Editar», «Dar de baja» / «Reactivar»; casilla «Mostrar bajas».
@@ -71,13 +72,20 @@ async function productoAPI(page: Page, id: number) {
   return (await r.json()) as { costo_centavos: number; precio_venta_centavos: number | null }
 }
 
+/** Miga «Compras» de una subpantalla: vuelve a la lista. */
+async function volverALista(page: Page): Promise<void> {
+  await page.getByTestId('miga-gestion').getByRole('link', { name: 'Compras' }).click()
+  await expect(page.getByRole('heading', { name: 'Compras', level: 1 })).toBeVisible()
+}
+
 async function irACompras(page: Page): Promise<void> {
   await page.goto('/#/compras')
   await expect(page.getByRole('heading', { name: 'Compras', level: 1 })).toBeVisible()
 }
 
 async function nuevaCompra(page: Page, proveedor: string): Promise<void> {
-  await page.getByRole('tab', { name: 'Nueva compra' }).click()
+  await page.getByTestId('cabecera-gestion').getByRole('link', { name: '+ Cargar compra' }).click()
+  await expect(page.getByRole('heading', { name: 'Cargar compra', level: 1 })).toBeVisible()
   await page.getByLabel('Proveedor').selectOption({ label: proveedor })
   await page.getByLabel('Código o nombre').focus()
 }
@@ -100,12 +108,12 @@ test('CP-32: compra con pack y pesable actualiza costo e historial y no toca el 
   const prov = await crearProveedorAPI(page, 'Distribuidora CP32 E2E')
   await irACompras(page)
   await nuevaCompra(page, 'Distribuidora CP32 E2E')
-  await page.getByLabel('Número de comprobante (opcional)').fill('A-32')
+  await page.getByLabel('Factura (opcional)').fill('A-32')
   await page.getByLabel('Código o nombre').focus()
 
   await escanearConLector(page, EAN_ACEITE)
   await expect(page.getByTestId('linea-nombre')).toHaveText(ACEITE.nombre)
-  await page.getByLabel('Por pack').check()
+  await page.getByRole('tab', { name: 'Por pack' }).click()
   await page.getByLabel('Packs', { exact: true }).fill('2')
   await page.getByLabel('Unidades por pack').fill('12')
   await page.getByLabel('Costo del pack ($)').fill('13200')
@@ -118,7 +126,7 @@ test('CP-32: compra con pack y pesable actualiza costo e historial y no toca el 
   await teclearHumano(buscar, 'Queso Compras')
   await buscar.press('Enter')
   await expect(page.getByTestId('linea-nombre')).toHaveText(QUESO.nombre)
-  await expect(page.getByLabel('Por pack')).toHaveCount(0)
+  await expect(page.getByRole('tab', { name: 'Por pack' })).toHaveCount(0)
   await page.getByLabel('Cantidad (kg)').fill('2,350')
   await page.getByLabel('Costo por kg ($)').fill('8000')
   await page.getByLabel('Costo por kg ($)').press('Enter')
@@ -132,18 +140,18 @@ test('CP-32: compra con pack y pesable actualiza costo e historial y no toca el 
   expect((await productoAPI(page, queso)).costo_centavos).toBe(800_000)
   expect(await comprasAPI(page, prov)).toMatchObject([{ total_centavos: 4_520_000 }])
 
-  await page.getByRole('tab', { name: 'Compras', exact: true }).click()
+  await volverALista(page)
   const fila = page.getByTestId('compra-fila').filter({ hasText: 'A-32' })
   await expect(fila).toContainText('Distribuidora CP32 E2E')
   await expect(fila).toContainText('$45.200')
-  await fila.getByRole('button', { name: 'Ver' }).click()
+  await fila.click()
   await expect(page.getByTestId('compra-detalle')).toContainText(ACEITE.nombre)
   await expect(page.getByTestId('compra-detalle')).toContainText(QUESO.nombre)
 
-  await page.goto('/#/productos')
-  await page.getByLabel('Buscar productos').fill(ACEITE.nombre)
-  await page.getByRole('row').filter({ hasText: ACEITE.nombre }).getByRole('button', { name: 'Editar' }).click()
-  await expect(page.getByRole('row').filter({ hasText: 'Compra' }).filter({ hasText: '$1.100' })).toBeVisible()
+  // El historial del costo lo deja la compra (RF-65): se mira por la API (la ficha es del carril A).
+  const h = await page.request.get(`/api/productos/${aceite}/historial`)
+  expect(h.status()).toBe(200)
+  expect((await h.json()) as unknown[]).toEqual(expect.arrayContaining([expect.objectContaining({ campo: 'COSTO', valor_nuevo_centavos: 110_000 })]))
 })
 
 // RF-65 RN-15
@@ -186,7 +194,7 @@ test('número repetido pide confirmación y el doble clic guarda una sola compra
 
   const cargar = async () => {
     await nuevaCompra(page, 'Distribuidora Repetida E2E')
-    await page.getByLabel('Número de comprobante (opcional)').fill('B-7')
+    await page.getByLabel('Factura (opcional)').fill('B-7')
     await page.getByLabel('Código o nombre').focus()
     await lineaPorUnidad(page, EAN_ACEITE, ACEITE.nombre, '1', '1100')
     await expect(page.getByTestId('compra-linea')).toHaveCount(1)
@@ -197,12 +205,12 @@ test('número repetido pide confirmación y el doble clic guarda una sola compra
   await expect(page.getByText('Compra guardada.')).toBeVisible()
   expect(await comprasAPI(page, prov)).toHaveLength(1)
 
-  await page.getByRole('tab', { name: 'Compras', exact: true }).click()
+  await volverALista(page)
   await cargar()
   await page.getByRole('button', { name: 'Guardar compra' }).click()
   const aviso = page.getByRole('dialog', { name: 'Número repetido' })
   await expect(aviso).toContainText('Ya cargaste una compra de ese proveedor con ese número.')
-  await aviso.getByRole('button', { name: 'Volver' }).click()
+  await aviso.getByRole('button', { name: 'Volver', exact: true }).click()
   await expect(aviso).toHaveCount(0)
   await expect(page.getByTestId('compra-linea')).toHaveCount(1)
   expect(await comprasAPI(page, prov)).toHaveLength(1)
@@ -217,8 +225,8 @@ test('número repetido pide confirmación y el doble clic guarda una sola compra
 test('proveedores: alta, edición, baja y reactivación', async ({ page }) => {
   await abrirEmparejada(page)
   await irACompras(page)
-  await page.getByRole('tab', { name: 'Proveedores' }).click()
-  await page.getByRole('button', { name: 'Nuevo proveedor' }).click()
+  await page.getByTestId('cabecera-gestion').getByRole('link', { name: 'Proveedores' }).click()
+  await page.getByTestId('cabecera-gestion').getByRole('button', { name: '+ Nuevo proveedor' }).click()
   await page.getByLabel('Nombre').fill('Lácteos E2E')
   await page.getByLabel('Teléfono (opcional)').fill('11 5555-0000')
   await page.getByLabel('Días de visita (opcional)').fill('martes')
@@ -275,7 +283,7 @@ test('ir a la caja y volver conserva el borrador de la compra', async ({ page })
   await crearProveedorAPI(page, 'Distribuidora Borrador E2E')
   await irACompras(page)
   await nuevaCompra(page, 'Distribuidora Borrador E2E')
-  await page.getByLabel('Número de comprobante (opcional)').fill('C-1')
+  await page.getByLabel('Factura (opcional)').fill('C-1')
   await page.getByLabel('Código o nombre').focus()
   await lineaPorUnidad(page, EAN_ACEITE, ACEITE.nombre, '3', '1100')
   await expect(page.getByTestId('compra-linea')).toHaveCount(1)
@@ -283,12 +291,12 @@ test('ir a la caja y volver conserva el borrador de la compra', async ({ page })
   await page.getByRole('link', { name: 'Volver a la caja' }).click()
   await expect(tituloCaja(page)).toBeVisible()
   await irAGestion(page, 'Compras')
-  await page.getByRole('tab', { name: 'Nueva compra' }).click()
+  await page.getByTestId('cabecera-gestion').getByRole('link', { name: '+ Cargar compra' }).click()
 
   await expect(page.getByTestId('compra-linea')).toHaveCount(1)
   await expect(page.getByTestId('compra-total')).toContainText('$3.300')
   await expect(page.getByLabel('Proveedor').locator('option:checked')).toHaveText('Distribuidora Borrador E2E')
-  await expect(page.getByLabel('Número de comprobante (opcional)')).toHaveValue('C-1')
+  await expect(page.getByLabel('Factura (opcional)')).toHaveValue('C-1')
 })
 
 // RF-65: se pierde la respuesta, se corrige algo y se reintenta con la misma
@@ -299,7 +307,7 @@ test('clave repetida con otros datos: avisa y no borra las líneas', async ({ pa
   const prov = await crearProveedorAPI(page, 'Distribuidora Clave E2E')
   await irACompras(page)
   await nuevaCompra(page, 'Distribuidora Clave E2E')
-  await page.getByLabel('Número de comprobante (opcional)').fill('D-1')
+  await page.getByLabel('Factura (opcional)').fill('D-1')
   await page.getByLabel('Código o nombre').focus()
   await lineaPorUnidad(page, EAN_ACEITE, ACEITE.nombre, '1', '1100')
   await expect(page.getByTestId('compra-linea')).toHaveCount(1)
@@ -316,11 +324,11 @@ test('clave repetida con otros datos: avisa y no borra las líneas', async ({ pa
   await expect(page.getByRole('alert')).toBeVisible()
   expect(await comprasAPI(page, prov)).toHaveLength(1)
 
-  await page.getByLabel('Número de comprobante (opcional)').fill('D-2')
+  await page.getByLabel('Factura (opcional)').fill('D-2')
   await guardar.click()
   await expect(page.getByText('Esa compra ya estaba guardada con otros datos. Revisala en Compras.')).toBeVisible()
   await expect(page.getByTestId('compra-linea')).toHaveCount(1)
-  await expect(page.getByLabel('Número de comprobante (opcional)')).toHaveValue('D-2')
+  await expect(page.getByLabel('Factura (opcional)')).toHaveValue('D-2')
   await expect(page.getByText('Compra guardada.')).toHaveCount(0)
   expect(await comprasAPI(page, prov)).toHaveLength(1)
 })

@@ -1,5 +1,6 @@
 <script lang="ts">
-  // Nueva compra (RF-65, CP-32, RN-15). El borrador vive en stores/compra para
+  // Cargar compra (RF-65, CP-32, RN-15; T-DIS-06 carril B, lienzo CompraNueva y bocetos CompraCodigoInexistente,
+  // CompraNuevoProducto y CompraNumeroRepetido). Sin la casilla «Actualizar el costo»: RF-65 lo actualiza siempre (6.7). El borrador vive en stores/compra para
   // no perderse al cambiar de pestaña ni al salir a la caja. Los importes son vista previa: el backend
   // calcula al guardar. Plan T-PC1-21, tanda C.
   import { onMount, tick } from 'svelte'
@@ -21,7 +22,18 @@
   import type { ClienteEtiquetas } from '../../lib/etiquetasApi'
   import type { Categoria, ClienteProductos, Producto } from '../../lib/productosApi'
   import type { Proveedor } from '../../lib/proveedores'
+  import { hrefGestion } from '../../lib/gestion'
+  import AvisoGestion from '../gestion/AvisoGestion.svelte'
+  import Buscador from '../gestion/Buscador.svelte'
+  import CabeceraGestion from '../gestion/CabeceraGestion.svelte'
+  import Desplegable from '../gestion/Desplegable.svelte'
+  import EstadoVacio from '../gestion/EstadoVacio.svelte'
+  import FilaGestion from '../gestion/FilaGestion.svelte'
+  import TablaGestion from '../gestion/TablaGestion.svelte'
+  import MarcoModal from '../marco/MarcoModal.svelte'
+  import Segmentado from '../marco/Segmentado.svelte'
   import FormProducto from '../productos/FormProducto.svelte'
+  import ModalNumeroRepetido from './ModalNumeroRepetido.svelte'
   import { mensajeError } from './errores'
 
   interface Props {
@@ -72,7 +84,6 @@
 
   let campoBusqueda = $state<HTMLInputElement>()
   let campoCantidad = $state<HTMLInputElement>()
-  let botonVolver = $state<HTMLButtonElement>()
   let form = $state<ReturnType<typeof FormProducto>>()
 
   const total = $derived(totalBorrador(borrador))
@@ -225,8 +236,6 @@
     } catch (e) {
       if (e instanceof ErrorApi && e.codigo === 'numero_repetido') {
         repetido = e.message
-        await tick()
-        botonVolver?.focus()
       } else error = mensajeError(e)
     } finally {
       guardando = false
@@ -252,7 +261,7 @@
   }
 
   function alTeclear(ev: KeyboardEvent): void {
-    if (ev.key !== 'Escape') return
+    if (ev.key !== 'Escape' || ev.defaultPrevented) return
     if (codigoAlta !== null) void cerrarAlta()
     else if (repetido !== null) void volverDelRepetido()
     else return
@@ -261,205 +270,230 @@
 
   onMount(() => campoBusqueda?.focus())
 
-  const claseCampo = 'mt-1 w-full rounded-lg border border-slate-400 bg-white px-3 py-2 text-base'
-  const claseSecundario = 'rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold hover:bg-slate-50'
+  const nombreProveedor = $derived(proveedores.find((p) => p.id === borrador.proveedorId)?.nombre ?? '')
+  // Lienzo CompraNueva: 1fr/120/150/150, más la ✕ de 44 para quitar la línea (6.5 [CONSERVAR]).
+  const COLUMNAS = 'grid-cols-[minmax(0,1fr)_7.5em_9.375em_9.375em_2.75em]'
+  const MODOS = [
+    { id: 'UNIDAD', nombre: 'Por unidad' },
+    { id: 'PACK', nombre: 'Por pack' },
+  ] as const
 </script>
 
 <svelte:window onkeydown={alTeclear} />
 
-<div inert={modalAbierto} class="mt-5 rounded-xl border border-slate-300 bg-white p-6 shadow">
+<CabeceraGestion titulo="Cargar compra" miga={[{ texto: 'Compras', href: hrefGestion('compras') }, { texto: 'Nueva' }]}>
+  {#snippet acciones()}
+    <button
+      type="button"
+      class="boton-gestion-primario"
+      data-testid="guardar-compra"
+      disabled={guardando || borrador.lineas.length === 0}
+      onclick={() => void guardar()}>{guardando ? 'Guardando…' : `Guardar compra · ${formatearPantalla(total)}`}</button
+    >
+  {/snippet}
+</CabeceraGestion>
+
+<div inert={modalAbierto} class="contents">
   {#if conflicto}
-    <div class="mb-3 rounded-lg bg-red-50 px-4 py-2 font-medium text-red-700" role="alert">
-      <p>Esa compra ya estaba guardada con otros datos. Revisala en Compras.</p>
-      <div class="mt-2 flex flex-wrap gap-3 text-slate-800">
-        <button type="button" class={claseSecundario} disabled={guardando} onclick={() => void guardarComoNueva()}>
-          Es otra compra: guardar como nueva
-        </button>
-        <button type="button" class={claseSecundario} disabled={guardando} onclick={() => void descartar()}>
-          Descartar este borrador
-        </button>
-      </div>
-    </div>
+    <AvisoGestion tono="error" titulo="Esa compra ya estaba guardada con otros datos. Revisala en Compras." texto="Si es otra compra, guardala como nueva; si no, descartá este borrador.">
+      {#snippet accion()}
+        <button type="button" class="boton-fila border-current bg-transparent font-bold text-current" disabled={guardando} onclick={() => void guardarComoNueva()}
+          >Es otra compra: guardar como nueva</button
+        >
+        <button type="button" class="boton-fila border-current bg-transparent font-bold text-current" disabled={guardando} onclick={() => void descartar()}
+          >Descartar este borrador</button
+        >
+      {/snippet}
+    </AvisoGestion>
   {/if}
   {#if error}
-    <p class="mb-3 rounded-lg bg-red-50 px-4 py-2 font-medium text-red-700" role="alert">{error}</p>
+    <AvisoGestion tono="error" texto={error} onCerrar={() => (error = null)} />
   {/if}
   {#if ok}
-    <p class="mb-3 rounded-lg bg-emerald-50 px-4 py-2 font-medium text-emerald-800" role="status">{ok}</p>
+    <AvisoGestion tono="exito" texto={ok} onCerrar={() => (ok = null)} />
   {/if}
 
-  <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
-    <label class="block text-sm font-medium text-slate-700">
-      Proveedor
-      <select
-        class={claseCampo}
-        value={borrador.proveedorId === null ? '' : String(borrador.proveedorId)}
-        onchange={(ev) => (borrador.proveedorId = ev.currentTarget.value === '' ? null : Number(ev.currentTarget.value))}
+  <div class="grid shrink-0 grid-cols-[1.4fr_1fr_1fr] gap-[0.875em]">
+    <div class="flex min-w-0 flex-col">
+      <label class="etiqueta-campo" for="compra-proveedor">Proveedor</label>
+      <Desplegable
+        id="compra-proveedor"
+        valor={borrador.proveedorId === null ? '' : String(borrador.proveedorId)}
+        onchange={(v) => (borrador.proveedorId = v === '' ? null : Number(v))}
       >
         <option value="">Elegí uno</option>
         {#each proveedores as p (p.id)}
           <option value={String(p.id)}>{p.nombre}</option>
         {/each}
-      </select>
-    </label>
-    <label class="block text-sm font-medium text-slate-700">
-      Fecha
-      <input class={claseCampo} type="date" bind:value={borrador.fecha} />
-    </label>
-    <label class="block text-sm font-medium text-slate-700">
-      Número de comprobante (opcional)
-      <input class={claseCampo} type="text" autocomplete="off" maxlength="40" bind:value={borrador.numero} />
-    </label>
+      </Desplegable>
+    </div>
+    <div class="flex min-w-0 flex-col">
+      <label class="etiqueta-campo" for="compra-numero">Factura (opcional)</label>
+      <input id="compra-numero" class="campo-gestion" type="text" autocomplete="off" maxlength="40" bind:value={borrador.numero} />
+    </div>
+    <div class="flex min-w-0 flex-col">
+      <label class="etiqueta-campo" for="compra-fecha">Fecha</label>
+      <input id="compra-fecha" class="campo-gestion" type="date" bind:value={borrador.fecha} />
+    </div>
   </div>
 
   <form
-    class="mt-5"
+    class="flex shrink-0 {codigoDesconocido !== null ? 'buscador-invalido' : ''}"
     onsubmit={(ev) => {
       ev.preventDefault()
       void buscar()
     }}
   >
-    <label class="block text-sm font-medium text-slate-700">
-      Código o nombre
-      <input
-        bind:this={campoBusqueda}
-        bind:value={busqueda}
-        class={claseCampo}
-        type="text"
-        autocomplete="off"
-        placeholder="Escaneá o escribí y Enter"
-      />
-    </label>
+    <Buscador
+      bind:valor={busqueda}
+      bind:campo={campoBusqueda}
+      etiqueta="Código o nombre"
+      indicacion="Escaneá o buscá el producto para sumarlo"
+      testid="buscar-producto-compra"
+    />
   </form>
 
   {#if resultados.length > 0}
-    <ul class="mt-2 divide-y divide-slate-200 rounded-lg border border-slate-300">
+    <ul class="m-0 flex max-h-[15em] shrink-0 list-none flex-col overflow-y-auto rounded-[0.75em] border border-borde bg-superficie p-0" aria-label="Productos encontrados">
       {#each resultados as p (p.id)}
-        <li>
-          <button type="button" class="w-full px-3 py-2 text-left hover:bg-slate-100" onclick={() => void elegir(p)}>{p.nombre}</button>
+        <li class="border-b border-superficie-2">
+          <button type="button" class="flex min-h-[3em] w-full items-center px-[1.125em] text-left hover:bg-suave" onclick={() => void elegir(p)}>{p.nombre}</button>
         </li>
       {/each}
     </ul>
   {/if}
   {#if sinResultados}
-    <p class="mt-2 font-medium text-amber-800" role="status">No encontramos ese producto.</p>
+    <AvisoGestion tono="aviso" texto="No encontramos ese producto." onCerrar={() => (sinResultados = false)} />
   {/if}
   {#if codigoDesconocido !== null}
-    <p class="mt-2 flex items-center gap-3 font-medium text-amber-900" role="status">
-      <span>Ese código no existe.</span>
-      <button type="button" class={claseSecundario} onclick={abrirAlta}>Crear producto</button>
-    </p>
+    <AvisoGestion tono="error" texto="Ese código no existe." onCerrar={() => (codigoDesconocido = null)} testid="aviso-codigo-inexistente">
+      {#snippet accion()}
+        <button type="button" class="boton-fila border-current font-bold text-current" onclick={abrirAlta}>Crear producto</button>
+      {/snippet}
+    </AvisoGestion>
   {/if}
 
   {#if elegido !== null}
-    <form class="mt-4 rounded-lg border border-sky-300 bg-sky-50 p-4" onsubmit={(ev) => void agregar(ev)}>
-      <p class="text-lg font-bold" data-testid="linea-nombre">{elegido.nombre}</p>
-      {#if elegido.tipo === 'NORMAL'}
-        <div class="mt-2 flex gap-5">
-          <label class="flex items-center gap-2"><input type="radio" value="UNIDAD" bind:group={campos.modo} />Por unidad</label>
-          <label class="flex items-center gap-2"><input type="radio" value="PACK" bind:group={campos.modo} />Por pack</label>
-        </div>
-      {/if}
-      <div class="mt-2 flex flex-wrap items-end gap-4">
-        <label class="block text-sm font-medium text-slate-700">
-          {campos.modo === 'PACK' ? 'Packs' : pesable ? 'Cantidad (kg)' : 'Cantidad'}
+    <form class="tarjeta-gestion shrink-0" data-testid="linea-compra" onsubmit={(ev) => void agregar(ev)}>
+      <div class="flex items-center gap-[1em]">
+        <p class="m-0 min-w-0 flex-1 truncate text-[1.125em] font-bold" data-testid="linea-nombre">{elegido.nombre}</p>
+        {#if elegido.tipo === 'NORMAL'}
+          <div class="w-[22em]">
+            <Segmentado opciones={MODOS} elegido={campos.modo} onElegir={(m) => (campos.modo = m)} etiqueta="Cómo viene" testid="modo-linea" />
+          </div>
+        {/if}
+      </div>
+      <div class="flex items-end gap-[0.875em]">
+        <div class="flex min-w-0 flex-1 flex-col">
+          <label class="etiqueta-campo" for="linea-cantidad">{campos.modo === 'PACK' ? 'Packs' : pesable ? 'Cantidad (kg)' : 'Cantidad'}</label>
           <input
+            id="linea-cantidad"
             bind:this={campoCantidad}
             bind:value={campos.cantidad}
-            class={claseCampo}
+            class="campo-gestion text-right"
             type="text"
             inputmode="decimal"
             autocomplete="off"
           />
-        </label>
+        </div>
         {#if campos.modo === 'PACK'}
-          <label class="block text-sm font-medium text-slate-700">
-            Unidades por pack
-            <input bind:value={campos.unidadesPorPack} class={claseCampo} type="text" inputmode="numeric" autocomplete="off" />
-          </label>
+          <div class="flex min-w-0 flex-1 flex-col">
+            <label class="etiqueta-campo" for="linea-unidades">Unidades por pack</label>
+            <input id="linea-unidades" bind:value={campos.unidadesPorPack} class="campo-gestion text-right" type="text" inputmode="numeric" autocomplete="off" />
+          </div>
         {/if}
-        <label class="block text-sm font-medium text-slate-700">
-          {campos.modo === 'PACK' ? 'Costo del pack ($)' : pesable ? 'Costo por kg ($)' : 'Costo unitario ($)'}
-          <input bind:value={campos.costo} class={claseCampo} type="text" inputmode="decimal" autocomplete="off" />
-        </label>
-        <button type="submit" class="rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white">Agregar</button>
+        <div class="flex min-w-0 flex-1 flex-col">
+          <label class="etiqueta-campo" for="linea-costo"
+            >{campos.modo === 'PACK' ? 'Costo del pack ($)' : pesable ? 'Costo por kg ($)' : 'Costo unitario ($)'}</label
+          >
+          <input id="linea-costo" bind:value={campos.costo} class="campo-gestion text-right" type="text" inputmode="decimal" autocomplete="off" />
+        </div>
+        <button type="submit" class="boton-gestion">Agregar</button>
       </div>
       {#if campos.modo === 'PACK' && unitarioPack !== null}
-        <p class="mt-2 font-medium" data-testid="costo-unitario">Cada unidad: {formatearPantalla(unitarioPack)}</p>
+        <p class="nota-gestion m-0" data-testid="costo-unitario">Cada unidad: {formatearPantalla(unitarioPack)}</p>
       {/if}
     </form>
   {/if}
 
-  {#if borrador.lineas.length > 0}
-    <table class="mt-5 w-full text-left">
-      <thead class="text-sm text-slate-600">
-        <tr><th>Producto</th><th>Cantidad</th><th>Costo unitario</th><th>Importe</th><th></th></tr>
-      </thead>
-      <tbody>
-        {#each borrador.lineas as l (l.productoId)}
-          <tr class="border-t border-slate-200" data-testid="compra-linea">
-            <td class="py-2">{l.descripcion}</td>
-            <td>{detalleLinea(l)}</td>
-            <td>{formatearPantalla(l.costoUnitarioCentavos)}{l.pesable ? ' por kg' : ''}</td>
-            <td>{formatearPantalla(importeLinea(l.costoUnitarioCentavos, l.cantidadMilesimas))}</td>
-            <td class="text-right">
-              <button type="button" class={claseSecundario} onclick={() => (borrador = quitarLinea(borrador, l.productoId))}>Quitar</button>
-            </td>
-          </tr>
-        {/each}
-      </tbody>
-    </table>
-  {/if}
+  <TablaGestion
+    columnas={COLUMNAS}
+    encabezados={[
+      { texto: 'Producto' },
+      { texto: 'Cantidad', alinear: 'derecha' },
+      { texto: 'Costo unitario', alinear: 'derecha' },
+      { texto: 'Subtotal', alinear: 'derecha' },
+      { texto: '' },
+    ]}
+    etiqueta="Productos de la compra"
+    testid="tabla-compra-nueva"
+    vacia={borrador.lineas.length === 0}
+  >
+    {#each borrador.lineas as l (l.productoId)}
+      <FilaGestion columnas={COLUMNAS} testid="compra-linea">
+        <span role="cell" class="celda-gestion">{l.descripcion}</span>
+        <span role="cell" class="celda-gestion text-right">{detalleLinea(l)}</span>
+        <span role="cell" class="celda-gestion text-right">{formatearPantalla(l.costoUnitarioCentavos)}{l.pesable ? '/kg' : ''}</span>
+        <span role="cell" class="celda-gestion text-right">{formatearPantalla(importeLinea(l.costoUnitarioCentavos, l.cantidadMilesimas))}</span>
+        <span role="cell" class="flex justify-end">
+          <button
+            type="button"
+            class="boton-fila w-[3.1429em] px-0"
+            aria-label="Quitar {l.descripcion}"
+            onclick={() => (borrador = quitarLinea(borrador, l.productoId))}>✕</button
+          >
+        </span>
+      </FilaGestion>
+    {/each}
+    {#snippet vacio()}<EstadoVacio texto="Escaneá o buscá un producto para sumarlo a la compra." />{/snippet}
+  </TablaGestion>
 
-  <div class="mt-5 flex items-center justify-between gap-4">
-    <p class="text-2xl font-bold" data-testid="compra-total">Total: {formatearPantalla(total)}</p>
-    <button
-      type="button"
-      class="rounded-lg bg-slate-900 px-5 py-2.5 font-semibold text-white disabled:opacity-50"
-      disabled={guardando || borrador.lineas.length === 0}
-      onclick={() => void guardar()}
-    >
-      {guardando ? 'Guardando…' : 'Guardar compra'}
-    </button>
+  <div class="flex shrink-0 items-center justify-between gap-[1em] rounded-[0.75em] border border-borde bg-superficie px-[1.125em] py-[0.875em] leading-[normal]">
+    <span class="text-tinta-2">Al guardar se actualiza el costo de los productos.</span>
+    <span class="flex items-baseline gap-[0.75em]" data-testid="compra-total">
+      <span class="text-[1.0625em] text-tinta-2">Total</span>
+      <span class="text-[1.875em] font-extrabold tabular-nums">{formatearPantalla(total)}</span>
+    </span>
   </div>
 </div>
 
 {#if codigoAlta !== null}
-  <div class="fixed inset-0 z-20 overflow-y-auto bg-slate-900/50 p-4" role="presentation">
-    <div class="mx-auto max-w-4xl" role="dialog" aria-modal="true" aria-label="Nuevo producto">
-      <FormProducto
-        bind:this={form}
-        productoId={null}
-        codigoInicial={codigoAlta}
-        {categorias}
-        {proveedores}
-        {productosApi}
-        {eanApi}
-        {etiquetasApi}
-        textoVolver="Volver a la compra"
-        alCrear={alCrearEnAlta}
-        alAbrir={(id) =>
-          void productosApi.ver(id).then(productoCreado, (e) => {
-            codigoAlta = null
-            error = mensajeError(e)
-          })}
-        alCerrar={() => void cerrarAlta()}
-      />
-    </div>
-  </div>
+  <MarcoModal titulo="Nuevo producto" onCerrar={() => void cerrarAlta()} tamano="h-[38.75em] max-w-[61.25em]" ariaCerrar="Cerrar el alta" testid="modal-nuevo-producto">
+    <FormProducto
+      bind:this={form}
+      productoId={null}
+      codigoInicial={codigoAlta}
+      {categorias}
+      {proveedores}
+      {productosApi}
+      {eanApi}
+      {etiquetasApi}
+      textoVolver="Volver a la compra"
+      alCrear={alCrearEnAlta}
+      alAbrir={(id) =>
+        void productosApi.ver(id).then(productoCreado, (e) => {
+          codigoAlta = null
+          error = mensajeError(e)
+        })}
+      alCerrar={() => void cerrarAlta()}
+    />
+  </MarcoModal>
 {/if}
 
 {#if repetido !== null}
-  <div class="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/50 p-4" role="presentation">
-    <div class="w-full max-w-md rounded-xl bg-white p-6 shadow-xl" role="dialog" aria-modal="true" aria-labelledby="titulo-repetido">
-      <h2 id="titulo-repetido" class="text-xl font-bold">Número repetido</h2>
-      <p class="mt-3">{repetido}</p>
-      <div class="mt-5 flex justify-end gap-3">
-        <button bind:this={botonVolver} type="button" class={claseSecundario} onclick={() => void volverDelRepetido()}>Volver</button>
-        <button type="button" class="rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white" onclick={() => void guardar(true)}>
-          Guardar igual
-        </button>
-      </div>
-    </div>
-  </div>
+  <ModalNumeroRepetido
+    mensaje={repetido}
+    proveedor={nombreProveedor}
+    numero={borrador.numero}
+    alVolver={() => void volverDelRepetido()}
+    alGuardarIgual={() => void guardar(true)}
+  />
 {/if}
+
+<style>
+  /* Código inexistente (boceto CompraCodigoInexistente): el buscador con borde rojo de 2,5 px y halo. */
+  .buscador-invalido :global(.buscador-gestion) {
+    border: 2.5px solid var(--color-error);
+    box-shadow: 0 0 0 4px var(--color-error-borde);
+  }
+</style>

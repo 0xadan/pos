@@ -1,0 +1,163 @@
+<script lang="ts">
+  // Cuenta del cliente (T-DIS-06 carril B; lienzo ClienteFicha): subpantalla #/clientes/<id> con miga, tarjetas
+  // Debe / Límite / Le quedan, y los movimientos con el saldo corrido y el nº de ticket que calcula el backend
+  // (`saldo_despues_centavos`, `venta_numero_ticket`). «Cobrar $…» abre el cobro en efectivo; WhatsApp es secundario
+  // (el verde es solo de cobrar). RF-21, RF-44, RF-71, RN-22, Sección 11.
+  import { onMount } from 'svelte'
+  import type { Cliente, ClienteClientesApi, MovimientoCC, ResultadoCobroCC } from '../../lib/clientesApi'
+  import { columnasMovimiento, fechaHoraCorta, tarjetasCuenta, textoMovimiento } from '../../lib/clientesVista'
+  import { formatearPantalla } from '../../lib/dinero'
+  import { hrefGestion } from '../../lib/gestion'
+  import { urlWhatsAppPago, urlWhatsAppSaldo } from '../../lib/whatsapp'
+  import { turno } from '../../stores/turno.svelte'
+  import AvisoGestion from '../gestion/AvisoGestion.svelte'
+  import CabeceraGestion from '../gestion/CabeceraGestion.svelte'
+  import EstadoVacio from '../gestion/EstadoVacio.svelte'
+  import FilaGestion from '../gestion/FilaGestion.svelte'
+  import TablaGestion from '../gestion/TablaGestion.svelte'
+  import TarjetaResumen from '../gestion/TarjetaResumen.svelte'
+  import ModalCliente from './ModalCliente.svelte'
+  import ModalCobroCuenta from './ModalCobroCuenta.svelte'
+  import { mensajeError } from './errores'
+
+  interface Props {
+    id: number
+    clientesApi: ClienteClientesApi
+  }
+  let { id, clientesApi }: Props = $props()
+
+  // Lienzo ClienteFicha: 130/1fr/120/120/120.
+  const COLUMNAS = 'grid-cols-[8.125em_minmax(0,1fr)_7.5em_7.5em_7.5em]'
+
+  let cliente = $state<Cliente | null>(null)
+  let movimientos = $state<MovimientoCC[]>([])
+  let cargando = $state(true)
+  let error = $state<string | null>(null)
+  let editando = $state(false)
+  let cobrando = $state(false)
+  let ultimoCobro = $state<ResultadoCobroCC | null>(null)
+
+  const tarjetas = $derived(cliente ? tarjetasCuenta(cliente) : [])
+  const turnoAbierto = $derived(turno.estado.carga === 'abierto')
+  const debe = $derived(cliente !== null && cliente.saldoCentavos > 0)
+  const urlSaldo = $derived(cliente && debe ? urlWhatsAppSaldo(cliente.telefono, cliente.nombre, cliente.saldoCentavos) : null)
+  const miga = $derived.by(() => {
+    const datos = [cliente?.docNro ? `DNI/CUIT ${cliente.docNro}` : '', cliente?.telefono ?? ''].filter((x) => x !== '')
+    return [
+      { texto: 'Clientes', href: hrefGestion('clientes') },
+      { texto: ['Movimientos de la cuenta', ...datos].join(' · ') },
+    ]
+  })
+  const urlComprobante = $derived(
+    ultimoCobro
+      ? urlWhatsAppPago(ultimoCobro.cliente.telefono, ultimoCobro.cliente.nombre, ultimoCobro.pago.montoCentavos, ultimoCobro.saldoActualCentavos)
+      : null,
+  )
+
+  async function cargar(): Promise<void> {
+    try {
+      const r = await clientesApi.listarMovimientos(id)
+      cliente = r.cliente
+      movimientos = r.movimientos
+      error = null
+    } catch (e) {
+      error = mensajeError(e)
+    } finally {
+      cargando = false
+    }
+  }
+
+  function alCobrar(r: ResultadoCobroCC): void {
+    cobrando = false
+    ultimoCobro = r
+    void cargar()
+  }
+
+  onMount(() => {
+    void turno.cargar()
+    void cargar()
+  })
+</script>
+
+<CabeceraGestion titulo={cliente?.nombre ?? 'Cuenta del cliente'} {miga}>
+  {#snippet acciones()}
+    {#if cliente}
+      <button type="button" class="boton-gestion" onclick={() => (editando = true)}>Editar</button>
+      {#if urlSaldo !== null}
+        <a class="boton-gestion" href={urlSaldo} target="_blank" rel="noopener noreferrer">Enviar saldo por WhatsApp</a>
+      {/if}
+      {#if cliente.activo && debe}
+        <button type="button" class="boton-gestion-cobrar" disabled={!turnoAbierto} data-testid="cobrar-cuenta" onclick={() => (cobrando = true)}
+          >Cobrar {formatearPantalla(cliente.saldoCentavos)}</button
+        >
+      {/if}
+    {/if}
+  {/snippet}
+</CabeceraGestion>
+
+{#if error}
+  <AvisoGestion tono="error" texto={error} onCerrar={() => (error = null)} />
+{/if}
+{#if ultimoCobro}
+  <AvisoGestion
+    tono="exito"
+    titulo="Cobro registrado: {formatearPantalla(ultimoCobro.pago.montoCentavos)}"
+    texto="Vuelto: {formatearPantalla(ultimoCobro.pago.vueltoCentavos)} · Nuevo saldo: {formatearPantalla(ultimoCobro.saldoActualCentavos)}"
+    onCerrar={() => (ultimoCobro = null)}
+    testid="aviso-cobro"
+  >
+    {#snippet accion()}
+      {#if urlComprobante !== null}
+        <a class="boton-fila border-current bg-transparent font-bold text-current" href={urlComprobante} target="_blank" rel="noopener noreferrer">Enviar comprobante por WhatsApp</a>
+      {/if}
+    {/snippet}
+  </AvisoGestion>
+{/if}
+{#if cliente && !cliente.activo}
+  <AvisoGestion tono="info" texto="Este cliente está dado de baja. Para volver a usarlo, tocá Editar y Reactivar." />
+{:else if cliente && debe && !turnoAbierto && turno.estado.carga !== 'cargando'}
+  <AvisoGestion tono="info" texto="Abrí un turno de caja para cobrar en efectivo." />
+{/if}
+
+{#if tarjetas.length > 0}
+  <div class="grid shrink-0 {tarjetas.length === 3 ? 'grid-cols-3' : 'grid-cols-2'} gap-[0.75em]" data-testid="tarjetas-cuenta">
+    {#each tarjetas as t (t.rotulo)}
+      <TarjetaResumen rotulo={t.rotulo} cifra={t.cifra} tono={t.tono} />
+    {/each}
+  </div>
+{/if}
+
+<TablaGestion
+  columnas={COLUMNAS}
+  encabezados={[{ texto: 'Fecha' }, { texto: 'Movimiento' }, { texto: 'Compra', alinear: 'derecha' }, { texto: 'Pago', alinear: 'derecha' }, { texto: 'Saldo', alinear: 'derecha' }]}
+  etiqueta="Movimientos de la cuenta"
+  testid="tabla-movimientos"
+  vacia={!cargando && movimientos.length === 0}
+>
+  {#each movimientos as m (m.id)}
+    {@const col = columnasMovimiento(m)}
+    <FilaGestion columnas={COLUMNAS} testid="movimiento-fila">
+      <span role="cell" class="celda-gestion">{fechaHoraCorta(m.fechaHora)}</span>
+      <span role="cell" class="celda-gestion">{textoMovimiento(m)}</span>
+      <span role="cell" class="celda-gestion text-right">{col.compra}</span>
+      <span role="cell" class="celda-gestion text-right">{col.pago}</span>
+      <span role="cell" class="celda-gestion text-right">{col.saldo}</span>
+    </FilaGestion>
+  {/each}
+  {#snippet vacio()}<EstadoVacio texto="Todavía no hay movimientos." testid="movimientos-vacio" />{/snippet}
+</TablaGestion>
+
+{#if editando && cliente}
+  <ModalCliente
+    {cliente}
+    {clientesApi}
+    alGuardar={() => {
+      editando = false
+      void cargar()
+    }}
+    alCerrar={() => (editando = false)}
+  />
+{/if}
+{#if cobrando && cliente}
+  <ModalCobroCuenta {cliente} {clientesApi} {alCobrar} alCerrar={() => (cobrando = false)} />
+{/if}

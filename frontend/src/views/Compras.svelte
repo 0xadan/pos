@@ -6,7 +6,9 @@
   import FormCompra from '../components/compras/FormCompra.svelte'
   import ListaCompras from '../components/compras/ListaCompras.svelte'
   import Proveedores from '../components/compras/Proveedores.svelte'
+  import DetalleCompra from '../components/compras/DetalleCompra.svelte'
   import { mensajeError } from '../components/compras/errores'
+  import AvisoGestion from '../components/gestion/AvisoGestion.svelte'
   import { crearAudioWeb } from '../lib/audio'
   import { destinoLectura, type PestanaCompras } from '../lib/compra'
   import { crearClienteCompras } from '../lib/comprasApi'
@@ -15,8 +17,9 @@
   import { crearClienteProductos, type Categoria } from '../lib/productosApi'
   import { crearClienteProveedores, type FichaProveedor } from '../lib/proveedores'
   import { compraEnCurso, refrescarCompraSinUsar, reiniciarCompra } from '../stores/compra.svelte'
-  import { hrefGestion, pestanaDe } from '../lib/gestion'
-  import { irA, ruta } from '../stores/ruta.svelte'
+  import { compraIdDeRuta } from '../lib/comprasVista'
+  import { pestanaDe } from '../lib/gestion'
+  import { ruta } from '../stores/ruta.svelte'
   import { api } from '../stores/sesion.svelte'
   import { teclado } from '../stores/teclado.svelte'
   import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
@@ -29,16 +32,11 @@
   const etiquetasApi = crearClienteEtiquetas(api)
   const audio = crearAudioWeb()
 
-  const PESTANAS: Array<{ id: PestanaCompras; texto: string }> = [
-    { id: 'compras', texto: 'Compras' },
-    { id: 'nueva', texto: 'Nueva compra' },
-    { id: 'proveedores', texto: 'Proveedores' },
-  ]
-
   refrescarCompraSinUsar()
 
-  // T-DIS-06 tanda 0: cada pestaña es una subruta (#/compras/nueva, #/compras/proveedores); el carril B las rediseña.
-  const pestana = $derived(pestanaDe(ruta.partes, PESTANAS.map((p) => p.id), 'compras'))
+  // T-DIS-06: subpantallas con miga (#/compras/nueva, #/compras/proveedores, #/compras/<id>) en vez de pestañas.
+  const compraId = $derived(compraIdDeRuta(ruta.partes))
+  const pestana = $derived<PestanaCompras>(compraId !== null ? 'compras' : pestanaDe(ruta.partes, ['compras', 'nueva', 'proveedores'] as const, 'compras'))
   let modalAbierto = $state(false)
   let proveedores = $state<FichaProveedor[]>([])
   let categorias = $state<Categoria[]>([])
@@ -56,10 +54,6 @@
     } catch (e) {
       errorGeneral = mensajeError(e)
     }
-  }
-
-  function abrirPestana(id: PestanaCompras): void {
-    irA(id === 'compras' ? hrefGestion('compras') : hrefGestion('compras', id))
   }
 
   // Al entrar a «Nueva compra» (botón o ruta) se refrescan proveedores y categorías, como antes.
@@ -92,46 +86,30 @@
   })
 </script>
 
-<section class="pb-[1.5em]">
-  <h1 inert={modalAbierto} class="text-3xl font-bold text-slate-900">Compras</h1>
+{#if errorGeneral}
+  <AvisoGestion tono="error" texto={errorGeneral} onCerrar={() => (errorGeneral = null)} />
+{/if}
 
-  {#if errorGeneral}
-    <p class="mt-4 rounded-lg bg-red-50 px-4 py-3 text-base font-medium text-red-700" role="alert">{errorGeneral}</p>
-  {/if}
-
-  <div inert={modalAbierto} class="mt-5 flex flex-wrap gap-2 border-b border-slate-200 pb-2" role="tablist" aria-label="Secciones de compras">
-    {#each PESTANAS as p (p.id)}
-      <button
-        type="button"
-        role="tab"
-        aria-selected={pestana === p.id}
-        class="rounded-lg px-4 py-2 text-base font-semibold {pestana === p.id
-          ? 'bg-slate-900 text-white'
-          : 'bg-white text-slate-700 hover:bg-slate-200'}"
-        onclick={() => abrirPestana(p.id)}
-      >
-        {p.texto}
-      </button>
-    {/each}
-  </div>
-
-  {#if pestana === 'compras'}
-    <ListaCompras {comprasApi} {proveedores} />
-  {:else if pestana === 'nueva'}
-    <FormCompra
-      bind:this={form}
-      bind:borrador={compraEnCurso.borrador}
-      bind:modalAbierto
-      proveedores={activos}
-      {categorias}
-      {comprasApi}
-      {productosApi}
-      {eanApi}
-      {etiquetasApi}
-      alGuardar={reiniciarCompra}
-      alAbrirAlta={() => void cargarListas()}
-    />
-  {:else}
-    <Proveedores {proveedoresApi} alCambiar={() => void cargarListas()} />
-  {/if}
-</section>
+{#if compraId !== null}
+  {#key compraId}
+    <DetalleCompra id={compraId} {comprasApi} {proveedores} />
+  {/key}
+{:else if pestana === 'compras'}
+  <ListaCompras {comprasApi} {proveedores} />
+{:else if pestana === 'nueva'}
+  <FormCompra
+    bind:this={form}
+    bind:borrador={compraEnCurso.borrador}
+    bind:modalAbierto
+    proveedores={activos}
+    {categorias}
+    {comprasApi}
+    {productosApi}
+    {eanApi}
+    {etiquetasApi}
+    alGuardar={reiniciarCompra}
+    alAbrirAlta={() => void cargarListas()}
+  />
+{:else}
+  <Proveedores {proveedoresApi} alCambiar={() => void cargarListas()} />
+{/if}
