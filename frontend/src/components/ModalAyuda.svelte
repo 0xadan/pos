@@ -57,7 +57,8 @@
     'shrink-0 whitespace-nowrap rounded-[0.3846em] border border-borde-fuerte border-b-2 bg-white px-[0.5385em] py-[0.1538em] font-mono text-[0.8125em] font-semibold'
   // Las flechas no están en la fuente mono y el respaldo sale fino: se dibujan con el mismo trazo que las letras
   // (comparador, 12). El texto queda para lectores de pantalla.
-  const FLECHA: Record<string, number> = { '↑': 0, '→': 90, '↓': 180, '←': 270 }
+  // Giro con clases (la CSP no deja `style` en línea).
+  const FLECHA: Record<string, string> = { '↑': 'rotate-0', '→': 'rotate-90', '↓': 'rotate-180', '←': '-rotate-90' }
   const esFlecha = (t: string): boolean => t.split(' ').every((c) => c in FLECHA)
 </script>
 
@@ -101,7 +102,7 @@
               <span class="{CLASE_TECLA} inline-flex items-center gap-[0.3em] {f.disponible ? 'text-tinta-suave' : 'text-tinta-3'}">
                 <span class="sr-only">{f.tecla}</span>
                 {#each f.tecla.split(' ') as c, k (k)}
-                  <svg aria-hidden="true" viewBox="0 0 10 12" class="h-[1.05em] w-[0.875em]" style="transform: rotate({FLECHA[c]}deg)">
+                  <svg aria-hidden="true" viewBox="0 0 10 12" class="h-[1.05em] w-[0.875em] {FLECHA[c]}">
                     <path d="M5 11V1.5M1.5 5L5 1.5 8.5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
                   </svg>
                 {/each}

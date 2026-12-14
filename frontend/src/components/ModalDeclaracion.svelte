@@ -108,7 +108,8 @@
     const primero =
       dialogo?.querySelector<HTMLInputElement>('[data-testid="lote-declarado-input"]') ??
       dialogo?.querySelector<HTMLInputElement>('#frase-backup')
-    primero?.focus()
+    // Sin desplazar: el resumen queda arriba a la vista; al escribir en el lote, el navegador lo trae.
+    primero?.focus({ preventScroll: true })
   }
 
   function campoFila(i: number): HTMLInputElement | null {

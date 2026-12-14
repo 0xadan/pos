@@ -585,7 +585,7 @@ export const TITULO_AJUSTE = 'Ajuste del ticket'
 export const PESTANAS_AJUSTE = ['Recargo', 'Descuento'] as const
 export const MODOS_AJUSTE = ['Porcentaje', 'Importe'] as const
 /** Ajuste por ítem (desvío declarado: solo con una línea elegida). */
-export const ALCANCES_AJUSTE = ['Todo el ticket', 'Solo la línea elegida'] as const
+export const ALCANCES_AJUSTE = ['Todo el ticket', 'Solo la línea'] as const
 export const LABEL_CUANTO = 'Cuánto'
 export const BOTON_APLICAR_DESCUENTO = 'Aplicar descuento'
 export const BOTON_APLICAR_RECARGO = 'Aplicar recargo'
@@ -625,6 +625,11 @@ export const TXT_SE_ABRE_EL_CAJON = 'Se abre el cajón al registrarlo.'
 export const TITULO_DECLARACION = 'Contá el efectivo del cajón'
 export const BOTON_DECLARAR = 'Declarar'
 export const BOTON_SEGUIR = 'Seguir'
+/** F2, paso 2: resultado después de declarar. */
+export const TITULO_ARQUEO = 'Resultado del arqueo'
+export const LABEL_FRASE_BACKUP = 'Frase del Dueño para crear el backup'
+/** Frase del backup que fija e2e/servidor.sh. */
+export const FRASE_BACKUP_E2E = 'frase-backup-e2e'
 /** Filas del conteo por billete (lienzo + $5.000, $200 y $100, decisión 7). */
 export const DENOMINACIONES = ['$20.000', '$10.000', '$5.000', '$2.000', '$1.000', '$500', '$200', '$100', 'Monedas'] as const
 export const TITULO_CIERRE_Z = 'Cierre del turno'

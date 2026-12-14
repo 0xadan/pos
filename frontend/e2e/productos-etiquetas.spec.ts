@@ -45,7 +45,9 @@ import {
   teclearHumano,
   tituloCaja,
   type ProductoE2E,
-  esperarConectada, TITULO_COBRO, BOTON_CREAR_PRODUCTO, RE_CODIGO_INEXISTENTE} from './ayudas'
+  esperarConectada, TITULO_COBRO, BOTON_CREAR_PRODUCTO, RE_CODIGO_INEXISTENTE,
+  TITULO_PRODUCTO_NUEVO, LABEL_PRECIO,
+} from './ayudas'
 
 // Orden de archivo con un solo worker (playwright.config.ts). Sin 'serial': una
 // falla no saltea las siguientes (cada prueba arma lo suyo; la de Alt+E usa la
@@ -141,15 +143,16 @@ test('caja: CP-13 Crear producto ahora con EAN encontrado → nombre y marca, fo
   await expect(page.getByText(RE_CODIGO_INEXISTENTE)).toBeVisible()
   await page.getByRole('button', { name: BOTON_CREAR_PRODUCTO, exact: true }).click()
 
-  const modal = page.getByRole('dialog', { name: 'Crear producto ahora' })
+  const modal = page.getByRole('dialog', { name: TITULO_PRODUCTO_NUEVO, exact: true })
   await expect(modal.getByLabel('Código')).toHaveValue(EAN_ENCONTRADO)
   await expect(modal.getByLabel('Nombre')).toHaveValue(NOMBRE_OFF)
-  await expect(modal.getByLabel('Marca (opcional)')).toHaveValue(MARCA_OFF)
+  // T-DIS-04 carril A: sin campo Marca (la de Open Food Facts se guarda igual al crear).
+  await expect(modal.getByLabel('Marca (opcional)')).toHaveCount(0)
   await expect(modal.getByLabel('Costo (opcional)')).toBeFocused()
   // Precio a mano: el EAN no trae precio.
-  await expect(modal.getByLabel('Precio de venta')).toHaveValue('')
-  await modal.getByLabel('Precio de venta').fill('800')
-  await expect(modal.getByLabel('Precio de venta')).toHaveValue('800')
+  await expect(modal.getByLabel(LABEL_PRECIO, { exact: true })).toHaveValue('')
+  await modal.getByLabel(LABEL_PRECIO, { exact: true }).fill('800')
+  await expect(modal.getByLabel(LABEL_PRECIO, { exact: true })).toHaveValue('$800')
 
   await page.keyboard.press('Escape')
   await expect(modal).toHaveCount(0)
@@ -169,7 +172,6 @@ test('caja: CP-13 Crear producto ahora con EAN encontrado → nombre y marca, fo
   await teclearHumano(nombre, 'Galletas mías')
   await escanearConLector(page, EAN_ENCONTRADO)
   await expect(modal.getByLabel('Código')).toHaveValue(EAN_ENCONTRADO)
-  await expect(modal.getByLabel('Marca (opcional)')).toHaveValue(MARCA_OFF)
   await expect(nombre).toHaveValue('Galletas mías')
   await expect(modal).toBeVisible()
 
@@ -189,10 +191,10 @@ test('caja: Crear producto ahora no mueve el foco fuera de Precio y avisa si el 
   await escanearConLector(page, EAN_NO_ENCONTRADO)
   await expect(page.getByText(RE_CODIGO_INEXISTENTE)).toBeVisible()
   await page.getByRole('button', { name: BOTON_CREAR_PRODUCTO, exact: true }).click()
-  const modal = page.getByRole('dialog', { name: 'Crear producto ahora' })
+  const modal = page.getByRole('dialog', { name: TITULO_PRODUCTO_NUEVO, exact: true })
   await expect(modal.getByLabel('Código')).toHaveValue(EAN_NO_ENCONTRADO)
 
-  const precio = modal.getByLabel('Precio de venta')
+  const precio = modal.getByLabel(LABEL_PRECIO, { exact: true })
   await precio.focus()
   await escanearConLector(page, EAN_ENCONTRADO)
   await expect(modal.getByLabel('Nombre')).toHaveValue(NOMBRE_OFF)

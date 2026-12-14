@@ -20,7 +20,9 @@ import {
   escanearConLector,
   limpiarTicketSiExiste,
   tonosError,
-  esperarConectada, TITULO_COBRO,} from './ayudas'
+  esperarConectada, TITULO_COBRO,
+  LABEL_DESCRIPCION_OPCIONAL, LABEL_IMPORTE, TITULO_SENA_ENVASE,
+} from './ayudas'
 
 const EAN = '7798001022026'
 const hoy = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date())
@@ -85,9 +87,9 @@ test('informe: CP-42 HU-19 cuatro vistas, CSV igual a la pantalla y seña fuera 
   await escanearConLector(page, EAN)
   await expect(page.getByTestId('ticket-total')).toHaveText('$2.300')
   await abrirMas(page, 'sena')
-  const sena = page.getByRole('dialog', { name: 'Agregar seña' })
-  await sena.getByLabel('Monto').fill('1500')
-  await sena.getByLabel('Descripción').fill('Seña T22')
+  const sena = page.getByRole('dialog', { name: TITULO_SENA_ENVASE })
+  await sena.getByLabel(LABEL_IMPORTE).fill('1500')
+  await sena.getByLabel(LABEL_DESCRIPCION_OPCIONAL).fill('Seña T22')
   await page.keyboard.press('Enter')
   await expect(page.getByTestId('ticket-total')).toHaveText('$3.800')
   const cobro = page.getByRole('dialog', { name: TITULO_COBRO })

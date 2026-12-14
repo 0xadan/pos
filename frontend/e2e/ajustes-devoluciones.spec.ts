@@ -17,7 +17,7 @@
 //           menú «Más»: Devolver seña/envase
 //   - ModalAjuste.svelte (E / D; T-DIS-04 carril B, como el lienzo):
 //       - role="dialog" «Ajuste del ticket» con pestañas (tab) Recargo / Descuento; E y D eligen la inicial.
-//       - Píldoras (radio) «Todo el ticket» / «Solo la línea elegida» (solo con una línea elegida) y
+//       - Píldoras (radio) «Todo el ticket» / «Solo la línea» (solo con una línea elegida) y
 //         «Porcentaje» / «Importe»; campo getByLabel('Cuánto') con la unidad adentro.
 //       - Descuento: el PIN va en la ventanita «PIN del Dueño» al apretar «Aplicar descuento»; recargo sin PIN.
 //       - Errores en role="alert". Enter confirma; Esc/Alt+V cierran.
@@ -45,6 +45,11 @@
 //     escanear con lector suena error y muestra [data-testid="aviso-lector"] = "Cerrá esta ventana antes de escanear.".
 import { expect, test, type Page } from '@playwright/test'
 import {
+  ALCANCES_AJUSTE,
+  TITULO_ARQUEO,
+  TITULO_CLIENTE,
+  TITULO_DECLARACION,
+  TITULO_VENTAS,
   MS_HUMANO,
   ORIGEN, ORIGEN_WS,
   PIN_E2E,
@@ -78,6 +83,7 @@ import {
   ventanaPin,
   tonosError,
   esperarConectada, TITULO_COBRO, elegirMedio,} from './ayudas'
+import { abrirDevolucion, confirmarDevolucion, elegirMotivo, sumarDevolucion } from './consultas-d'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -204,7 +210,7 @@ test('ajustes: E sin PIN, D con PIN y Supr anula los ajustes vinculados del íte
   await expect(modalRecargo.getByRole('tab', { name: 'Recargo' })).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
   await expect(modalRecargo.getByLabel('PIN del Dueño')).toHaveCount(0)
-  await modalRecargo.getByRole('radio', { name: 'Solo la línea', exact: true }).click()
+  await modalRecargo.getByRole('radio', { name: ALCANCES_AJUSTE[1], exact: true }).click()
   await modalRecargo.getByRole('radio', { name: 'Importe' }).click()
   await modalRecargo.getByLabel(LABEL_CUANTO).fill('500')
   await expect(modalRecargo.getByLabel(LABEL_CUANTO)).toHaveValue('$500')
@@ -227,7 +233,7 @@ test('ajustes: E sin PIN, D con PIN y Supr anula los ajustes vinculados del íte
   await expect(modalDesc).toBeVisible()
   await expect(modalDesc.getByRole('tab', { name: 'Descuento' })).toHaveAttribute('aria-selected', 'true')
   await expect(modalDesc.getByText('El descuento pide el PIN del Dueño.')).toBeVisible()
-  await modalDesc.getByRole('radio', { name: 'Solo la línea', exact: true }).click()
+  await modalDesc.getByRole('radio', { name: ALCANCES_AJUSTE[1], exact: true }).click()
   await modalDesc.getByRole('radio', { name: 'Porcentaje' }).click()
   await modalDesc.getByLabel(LABEL_CUANTO).fill('10')
   await expect(modalDesc.getByLabel(LABEL_CUANTO)).toHaveValue('10 %')
@@ -284,8 +290,8 @@ test('devolución: CP-41 HU-17 efectivo $10.000 → devuelve ítem $3.000 con Al
   // Arqueo F2 antes de la devolución muestra esperadoAntes.
   await pausaHumana(page)
   await page.keyboard.press('F2')
-  const modalF2Antes = page.getByRole('dialog', { name: 'Declaración de caja' })
-  await modalF2Antes.getByLabel('Efectivo contado').fill('0')
+  const modalF2Antes = page.getByRole('dialog', { name: TITULO_ARQUEO })
+  await page.getByRole('dialog', { name: TITULO_DECLARACION }).getByLabel('Monedas', { exact: true }).fill('0')
   await page.keyboard.press('Enter')
   await expect(modalF2Antes.getByTestId('declaracion-esperado')).toHaveText(formatearPesos(esperadoAntes))
   await page.keyboard.press('Escape')
@@ -296,7 +302,7 @@ test('devolución: CP-41 HU-17 efectivo $10.000 → devuelve ítem $3.000 con Al
   // Alt+T → seleccionar venta reciente → devolver Azúcar ($3.000) con motivo y PIN.
   await pausaHumana(page)
   await page.keyboard.press('Alt+t')
-  const modalVentas = page.getByRole('dialog', { name: 'Consultar ventas' })
+  const modalVentas = page.getByRole('dialog', { name: TITULO_VENTAS })
   await expect(modalVentas).toBeVisible()
   await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
   await modalVentas.getByTestId('venta-fila').first().click()
@@ -305,11 +311,12 @@ test('devolución: CP-41 HU-17 efectivo $10.000 → devuelve ítem $3.000 con Al
   await expect(detalle).toBeVisible()
   await expect(detalle.getByTestId('venta-detalle-estado')).toHaveText('Confirmada')
 
-  const filaAzucar = detalle.getByTestId('devolucion-item').filter({ hasText: 'Azúcar T19 3000' })
-  await filaAzucar.getByTestId('devolucion-item-cantidad').fill('1')
-  await detalle.getByLabel('Motivo').fill('Paquete roto')
-  await detalle.getByLabel('PIN del Dueño').fill(PIN_E2E)
-  await detalle.getByTestId('btn-confirmar-devolucion').click()
+  const dev = await abrirDevolucion(page)
+  await sumarDevolucion(dev, 'Azúcar T19 3000')
+  await expect(dev.getByTestId('devolucion-resumen')).toHaveText('Devolvele $3.000 en efectivo.')
+  await elegirMotivo(dev, 'Otro', 'Paquete roto')
+  await confirmarDevolucion(page, dev)
+  await expect(dev).toHaveCount(0)
 
   await expect(detalle.getByTestId('venta-detalle-estado')).toHaveText('Devuelta parcial')
   await page.keyboard.press('Escape')
@@ -323,8 +330,8 @@ test('devolución: CP-41 HU-17 efectivo $10.000 → devuelve ítem $3.000 con Al
 
   await pausaHumana(page)
   await page.keyboard.press('F2')
-  const modalF2Despues = page.getByRole('dialog', { name: 'Declaración de caja' })
-  await modalF2Despues.getByLabel('Efectivo contado').fill('0')
+  const modalF2Despues = page.getByRole('dialog', { name: TITULO_ARQUEO })
+  await page.getByRole('dialog', { name: TITULO_DECLARACION }).getByLabel('Monedas', { exact: true }).fill('0')
   await page.keyboard.press('Enter')
   await expect(modalF2Despues.getByTestId('declaracion-esperado')).toHaveText(formatearPesos(esperadoDespues))
   await page.keyboard.press('Escape')
@@ -354,7 +361,7 @@ test('devolución: HU-17 venta fiada anulada desde Alt+T revierte saldo CC sin m
 
   await pausaHumana(page)
   await page.keyboard.press('w')
-  const modalW = page.getByRole('dialog', { name: 'Asignar cliente' })
+  const modalW = page.getByRole('dialog', { name: TITULO_CLIENTE })
   await teclearHumano(modalW.getByLabel('Buscar cliente'), 'Cliente Anulacion')
   await expect(modalW.getByTestId('cliente-opcion').first()).toBeVisible()
   await page.keyboard.press('Enter')
@@ -376,16 +383,17 @@ test('devolución: HU-17 venta fiada anulada desde Alt+T revierte saldo CC sin m
   // Alt+T → seleccionar la venta fiada → devolución total con motivo y PIN.
   await pausaHumana(page)
   await page.keyboard.press('Alt+t')
-  const modalVentas = page.getByRole('dialog', { name: 'Consultar ventas' })
+  const modalVentas = page.getByRole('dialog', { name: TITULO_VENTAS })
   await expect(modalVentas).toBeVisible()
   await modalVentas.getByTestId('venta-fila').first().click()
 
   const detalle = modalVentas.getByTestId('venta-detalle')
   await expect(detalle.getByTestId('venta-detalle-estado')).toHaveText('Confirmada')
-  await detalle.getByTestId('devolucion-total').check()
-  await detalle.getByLabel('Motivo').fill('Error de carga')
-  await detalle.getByLabel('PIN del Dueño').fill(PIN_E2E)
-  await detalle.getByTestId('btn-confirmar-devolucion').click()
+  const dev = await abrirDevolucion(page, 'anular')
+  await expect(dev.getByTestId('devolucion-resumen')).toContainText('cuenta del cliente')
+  await elegirMotivo(dev, 'Otro', 'Error de carga')
+  await confirmarDevolucion(page, dev)
+  await expect(dev).toHaveCount(0)
 
   await expect(detalle.getByTestId('venta-detalle-estado')).toHaveText('Anulada')
   await page.keyboard.press('Escape')
@@ -508,7 +516,7 @@ test('lector RN-15 y RNF-03: los 4 modales nuevos ignoran lecturas con sonido de
   const aperturas: Array<{ nombre: string; abrir: () => Promise<void> }> = [
     { nombre: TITULO_AJUSTE, abrir: async () => page.keyboard.press('e') },
     { nombre: TITULO_VENTANA_PIN, abrir: async () => page.keyboard.press('g') },
-    { nombre: 'Consultar ventas', abrir: async () => page.keyboard.press('Alt+t') },
+    { nombre: TITULO_VENTAS, abrir: async () => page.keyboard.press('Alt+t') },
     { nombre: TITULO_SENA_ENVASE, abrir: async () => abrirMas(page, 'sena') },
   ]
 
@@ -658,34 +666,35 @@ test('tarjetaConciliadaEnZ_YDevolucion: devolución Alt+T por Tarjeta Manual y Q
 
     await pausaHumana(page)
     await page.keyboard.press('Alt+t')
-    const modalVentas = page.getByRole('dialog', { name: 'Consultar ventas' })
+    const modalVentas = page.getByRole('dialog', { name: TITULO_VENTAS })
     await expect(modalVentas).toBeVisible()
 
     // Devolución total de la venta con Tarjeta Manual.
     await modalVentas.locator(`[data-testid="venta-fila"][data-venta-id="${ventaTarjetaId}"]`).click()
     const detalle = modalVentas.getByTestId('venta-detalle')
     await expect(detalle).toBeVisible()
-    await expect(detalle).toContainText('Tarjeta')
+    // T-DIS-04 carril D: el medio va en la columna «Medio» de la fila.
+    await expect(modalVentas.locator(`[data-testid="venta-fila"][data-venta-id="${ventaTarjetaId}"]`)).toContainText('Tarjeta')
     await expect(detalle).toContainText('$11.000')
-    await detalle.getByTestId('devolucion-total').check()
-    await detalle.getByLabel('Motivo').fill('Anulación tarjeta manual')
-    await detalle.getByLabel('PIN del Dueño').fill(PIN_E2E)
-    await detalle.getByTestId('btn-confirmar-devolucion').click()
+    const devTarjeta = await abrirDevolucion(page, 'anular')
+    await elegirMotivo(devTarjeta, 'Otro', 'Anulación tarjeta manual')
+    await confirmarDevolucion(page, devTarjeta)
+    await expect(devTarjeta).toHaveCount(0)
     await expect(detalle.getByTestId('venta-detalle-estado')).toHaveText('Anulada')
 
     // Devolución parcial por QR de la venta mixta ($3.000 Azúcar).
     await modalVentas.locator(`[data-testid="venta-fila"][data-venta-id="${ventaMixtaId}"]`).click()
     await expect(detalle.getByTestId('venta-detalle-estado')).toHaveText('Confirmada')
-    await detalle.getByTestId('devolucion-item').filter({ hasText: 'Azúcar T19 3000' }).getByTestId('devolucion-item-cantidad').fill('1')
-    await expect(detalle.locator('#tramo-QR')).toBeVisible()
-    await detalle.locator('#tramo-QR').fill('3000')
-    await detalle.getByLabel('Motivo').fill('Reintegro por QR')
-    await detalle.getByLabel('PIN del Dueño').fill(PIN_E2E)
+    const devQR = await abrirDevolucion(page)
+    await sumarDevolucion(devQR, 'Azúcar T19 3000')
+    await expect(devQR.locator('#tramo-QR')).toBeVisible()
+    await devQR.locator('#tramo-QR').fill('3000')
+    await elegirMotivo(devQR, 'Otro', 'Reintegro por QR')
 
     const devRespPromise = page.waitForResponse(
       (r) => r.url().endsWith(`/api/ventas/${ventaMixtaId}/devoluciones`) && r.request().method() === 'POST',
     )
-    await detalle.getByTestId('btn-confirmar-devolucion').click()
+    await confirmarDevolucion(page, devQR)
     const devResp = await devRespPromise
     expect(devResp.status()).toBe(201)
     expect((await devResp.json()) as { abrir_cajon: boolean }).toMatchObject({ abrir_cajon: false })

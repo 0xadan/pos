@@ -40,6 +40,7 @@ import {
   teclearHumano,
   tonosError,
   esperarConectada,
+  TITULO_AYUDA,
 } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
@@ -370,13 +371,14 @@ test('espera: RN-15 y CP-37 aislamiento en modal Q, Búsqueda y ayuda H', async 
 
   // 5) Ayuda H muestra Q (ver_espera) y F3 (enviar_espera) habilitadas.
   await page.keyboard.press('h')
-  const ayuda = page.getByRole('dialog', { name: 'Ayuda de teclas' })
+  const ayuda = page.getByRole('dialog', { name: TITULO_AYUDA })
   await expect(ayuda).toBeVisible()
   for (const [accion, tecla] of [
     ['ver_espera', 'Q'],
     ['enviar_espera', 'F3'],
   ]) {
-    const fila = ayuda.locator(`[data-testid="ayuda-fila"][data-accion="${accion}"]`)
+    const fila = ayuda.locator(`[data-testid="ayuda-fila"][data-acciones~="${accion}"]`)
+    await expect(fila).toHaveCount(1)
     await expect(fila).toContainText(tecla)
     await expect(fila).not.toContainText('Próximamente')
     await expect(fila).not.toHaveAttribute('aria-disabled', 'true')

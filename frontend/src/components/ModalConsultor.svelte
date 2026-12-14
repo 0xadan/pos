@@ -24,8 +24,6 @@
     cargando: boolean
     /** Código de la última consulta respondida (ficha o error) y una marca por respuesta. */
     respuesta: { codigo: string; marca: number } | null
-    /** Consultar lo escrito (Enter lo resuelve la caja). */
-    onConsultar?: () => void
     onCerrar: () => void
   } = $props()
 

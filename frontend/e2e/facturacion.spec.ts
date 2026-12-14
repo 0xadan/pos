@@ -23,7 +23,9 @@ import {
   escanearConLector,
   limpiarTicketSiExiste,
   prepararCuitFacturable,
-  teclearHumano, TITULO_COBRO, elegirMedio, LABEL_PAGA_AHORA, NOMBRE_COBRAR_CC, elegirClienteCC, elegirCuentaCC, elegirMedioCC,} from './ayudas'
+  teclearHumano, TITULO_COBRO, elegirMedio, LABEL_PAGA_AHORA, NOMBRE_COBRAR_CC, elegirClienteCC, elegirCuentaCC, elegirMedioCC,
+  TITULO_CLIENTE,
+} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000 })
@@ -231,7 +233,7 @@ test('facturación: C1 de PC-3 — marcar la factura con cliente asignado conser
 
   await page.waitForTimeout(MS_HUMANO * 3)
   await page.keyboard.press('w')
-  const modalW = page.getByRole('dialog', { name: 'Asignar cliente' })
+  const modalW = page.getByRole('dialog', { name: TITULO_CLIENTE })
   await teclearHumano(modalW.getByLabel('Buscar cliente'), nombre)
   await expect(modalW.getByTestId('cliente-opcion').first()).toBeVisible()
   await page.keyboard.press('Enter')

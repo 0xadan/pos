@@ -55,6 +55,8 @@ import {
   esperarConectada,
   irAGestion, LABEL_PAGA_AHORA, LABEL_RECIBIDO_CC, elegirClienteCC,
   BOTON_VENDER_SIN_CLIENTE, TITULO_CLIENTE,
+  TITULO_AYUDA,
+  NOMBRE_CERRAR_MODAL,
 } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
@@ -459,13 +461,14 @@ test('clientes: RN-15 y CP-37 aislamiento en modales W/Alt+W, ayuda H y offline 
   // 4) Ayuda H muestra W y Alt+W habilitadas.
   await pausaHumana(page)
   await page.keyboard.press('h')
-  const ayuda = page.getByRole('dialog', { name: 'Ayuda de teclas' })
+  const ayuda = page.getByRole('dialog', { name: TITULO_AYUDA })
   await expect(ayuda).toBeVisible()
   for (const [accion, tecla] of [
     ['asignar_cliente', 'W'],
     ['cobro_cuenta_corriente', 'Alt+W'],
   ]) {
-    const fila = ayuda.locator(`[data-testid="ayuda-fila"][data-accion="${accion}"]`)
+    const fila = ayuda.locator(`[data-testid="ayuda-fila"][data-acciones~="${accion}"]`)
+    await expect(fila).toHaveCount(1)
     await expect(fila).toContainText(tecla)
     await expect(fila).not.toContainText('Próximamente')
     await expect(fila).not.toHaveAttribute('aria-disabled', 'true')
@@ -523,7 +526,7 @@ test.describe('clientes y ventas sin teclado (C2 de PC-3)', () => {
     await consultar.tap()
     const modalV = page.getByRole('dialog', { name: 'Consultar ventas' })
     await expect(modalV).toBeVisible()
-    await modalV.getByRole('button', { name: /Cerrar/ }).first().tap()
+    await modalV.getByRole('button', { name: NOMBRE_CERRAR_MODAL }).tap()
     await expect(modalV).toHaveCount(0)
 
     await limpiarTicketYClientes(page)

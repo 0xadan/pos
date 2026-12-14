@@ -229,6 +229,7 @@ textarea {
   /* Nota al pie del cuerpo: 15 px; `mt-auto` del que llama la empuja abajo. */
   .nota-modal {
     font-size: 0.9375em;
+    line-height: normal;
     color: var(--color-tinta-2);
   }
   /* Recuadro de resultado: fondo gris, radio 12, padding 0 20. */
@@ -240,12 +241,13 @@ textarea {
     padding: 0 1.25em;
     border-radius: 0.75em;
     background: var(--color-fondo);
+    line-height: normal;
   }
-  /* Campo chico: 56 px, radio 12, borde 1 px, 20/400. */
+  /* Campo chico: 58 px como el lienzo, padding 0 18, radio 12, borde 1 px, 20/400. */
   .campo-chico {
-    height: 2.8em;
+    height: 2.9em;
     width: 100%;
-    padding: 0 0.8em;
+    padding: 0 0.9em;
     border-radius: 0.6em;
     border: 1px solid var(--color-borde-fuerte);
     background: #fff;

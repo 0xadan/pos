@@ -126,12 +126,7 @@
       tabindex="-1"
       disabled={enviando || !hayTicketActual || onGuardarActual === undefined}
       onmousedown={(ev) => ev.preventDefault()}
-      onclick={() => {
-        // Vuelve a la caja y guarda el ticket en curso (como F3): queda vacía, lista para la próxima venta.
-        // Primero se cierra: con la pausa en vuelo la caja no deja cerrar.
-        onCerrar()
-        onGuardarActual?.()
-      }}>Guardar el actual en espera</button
+      onclick={() => onGuardarActual?.()}>Guardar el actual en espera</button
     >
   {/snippet}
 </MarcoModal>

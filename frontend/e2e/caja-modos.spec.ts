@@ -50,7 +50,10 @@ import {
   MS_HUMANO,
   teclearHumano,
   tituloCaja,
-  tonosError, LABEL_RECIBIDO, TITULO_COBRO, elegirMedio, BOTON_CREAR_PRODUCTO, RE_CODIGO_INEXISTENTE} from './ayudas'
+  tonosError, LABEL_RECIBIDO, TITULO_COBRO, elegirMedio, BOTON_CREAR_PRODUCTO, RE_CODIGO_INEXISTENTE,
+  BOTON_CREAR_Y_AGREGAR, LABEL_FONDO_FIJO, LABEL_PRECIO, TITULO_ABRIR_TURNO, TITULO_AYUDA, TITULO_PRODUCTO_NUEVO,
+  MOTIVOS_CANCELAR, TITULO_CANCELAR_TICKET, TITULO_CLIENTE,
+} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -270,8 +273,8 @@ test('modos: CP-37 lector en fondo fijo → ignorado, campo intacto, no confirma
   await expect(indicador(page)).toHaveText('ESCANEO')
 
   await page.keyboard.press('f')
-  const modal = page.getByRole('dialog', { name: 'Abrir turno' })
-  const fondo = modal.getByLabel('Fondo fijo')
+  const modal = page.getByRole('dialog', { name: TITULO_ABRIR_TURNO })
+  const fondo = modal.getByLabel(LABEL_FONDO_FIJO)
   await expect(fondo).toBeFocused()
   await expect(indicador(page)).toHaveText('MODAL')
   await teclearHumano(fondo, '5')
@@ -280,7 +283,7 @@ test('modos: CP-37 lector en fondo fijo → ignorado, campo intacto, no confirma
   await escanearConLector(page, EAN_COCA)
   await expect(avisoLector(page)).toHaveText(AVISO_MODAL)
   await expect.poll(() => tonosError(page)).toBeGreaterThan(antes)
-  await expect(fondo).toHaveValue('5')
+  await expect(fondo).toHaveValue('$5')
   await expect(modal).toBeVisible()
   expect(posts.filter((p) => p.ruta === '/api/caja/turno/apertura')).toEqual([])
 
@@ -303,7 +306,7 @@ test('modos: CP-38 inexistente → Crear producto ahora → lector llena Código
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
   await page.getByRole('button', { name: BOTON_CREAR_PRODUCTO, exact: true }).click()
 
-  const modal = page.getByRole('dialog', { name: 'Crear producto ahora' })
+  const modal = page.getByRole('dialog', { name: TITULO_PRODUCTO_NUEVO, exact: true })
   const codigo = modal.getByLabel('Código')
   const nombre = modal.getByLabel('Nombre')
   await expect(codigo).toHaveValue(EAN_NUEVO_1)
@@ -402,22 +405,22 @@ test('modos: lector sin turno → "Abrí la caja con F antes de escanear."', asy
 test('modos: H abre la ayuda generada del mapa; tecla no disponible avisa', async ({ page }) => {
   await cajaLista(page)
   await ticketConCoca(page)
-  const ayuda = page.getByRole('dialog', { name: 'Ayuda de teclas' })
-  const fila = (accion: string) => ayuda.locator(`[data-testid="ayuda-fila"][data-accion="${accion}"]`)
+  const ayuda = page.getByRole('dialog', { name: TITULO_AYUDA })
+  const fila = (accion: string) => ayuda.locator(`[data-testid="ayuda-fila"][data-acciones~="${accion}"]`)
 
   await page.keyboard.press('h')
   await expect(ayuda).toBeVisible()
   await expect(indicador(page)).toHaveText('MODAL')
   await expect(fila('fondo_fijo')).toContainText('F')
-  await expect(fila('fondo_fijo')).toContainText('Fondo fijo (apertura)')
+  await expect(fila('fondo_fijo')).toContainText('Fondo fijo')
   await expect(fila('fondo_fijo')).not.toContainText('Próximamente')
   await expect(fila('buscar_nombre')).not.toContainText('Próximamente')
   // T-PC1-13 RF-30: V (consultar precio) habilitada.
   await expect(fila('consultar_precio')).toContainText('V')
-  await expect(fila('consultar_precio')).toContainText('Consultar precio sin sumar')
+  await expect(fila('consultar_precio')).toContainText('Consultar precio')
   await expect(fila('consultar_precio')).not.toContainText('Próximamente')
   // T-PC1-18 (cambio a propósito): R ya está; T-PC1-19: E (recargo) ya está; la tecla de PC-1 sin hacer pasa a Alt+Z (reportes, T-PC1-22).
-  await expect(fila('retiro')).toContainText('Retiro de valores (sangría)')
+  await expect(fila('retiro')).toContainText('Retiro')
   await expect(fila('retiro')).not.toContainText('Próximamente')
   await expect(fila('recargo')).toContainText('Recargo')
   await expect(fila('recargo')).not.toContainText('Próximamente')
@@ -425,10 +428,16 @@ test('modos: H abre la ayuda generada del mapa; tecla no disponible avisa', asyn
   // T-PC3-04 (cambio a propósito): C (factura del ticket) ya está habilitada.
   await expect(fila('alternar_factura')).toContainText('Factura')
   await expect(fila('alternar_factura')).not.toContainText('Desde PC-3')
-  await expect(fila('cambiar_usuario')).toContainText('Desde PC-4')
-  await expect(fila('stock_articulo')).toContainText('Desde PC-6')
+  // T-DIS-04 carril D: texto corto del catálogo, etapa futura «· PC-x» y deshabilitada; filas con el mismo corto unidas.
+  await expect(fila('cambiar_usuario')).toContainText('Cambiar usuario · PC-4')
+  await expect(fila('cambiar_usuario')).toHaveAttribute('aria-disabled', 'true')
+  await expect(fila('stock_articulo')).toContainText('Stock · PC-6')
+  await expect(fila('stock_articulo')).toHaveAttribute('aria-disabled', 'true')
   await expect(fila('panel_pestana_1')).toContainText('Alt+1')
-  await expect(ayuda.locator('[data-testid="ayuda-fila"]')).toHaveCount(44)
+  // Las 44 acciones del mapa están, cada una en una sola fila.
+  const acciones = (await ayuda.locator('[data-testid="ayuda-fila"]').evaluateAll((fs) => fs.map((f) => f.getAttribute('data-acciones') ?? ''))).flatMap((a) => a.split(' '))
+  expect(acciones).toHaveLength(44)
+  expect(new Set(acciones).size).toBe(44)
   for (const k of ['N', 'L', 'F9', 'F4', 'F12', 'I']) {
     await expect(ayuda.getByTestId('ayuda-eliminadas')).toContainText(k)
   }
@@ -437,14 +446,14 @@ test('modos: H abre la ayuda generada del mapa; tecla no disponible avisa', asyn
   // T-DIS-05, decisión 13: más las tres del teclado del cobro (Alt+1…Alt+5, ↑ ↓ y los dígitos del monto).
   await expect(fijas).toHaveCount(8)
   for (const [tecla, texto] of [
-    ['N*', 'Multiplicador'],
-    ['01…09 + Enter', 'Genérico de precio libre'],
-    ['Enter', 'Agregar el código escrito'],
-    ['Esc', 'Volver'],
-    [', .', 'Separador decimal'],
-    ['Alt+1…Alt+5', 'En el cobro: elegir Efectivo'],
-    ['↑ ↓', 'En el cobro: medio anterior o siguiente'],
-    ['0…9', 'En el cobro: escribir el monto'],
+    ['N*', 'Multiplicar cantidad'],
+    ['01…09', 'Genérico (importe libre)'],
+    ['Enter', 'Agregar o confirmar'],
+    ['Esc', 'Volver o limpiar'],
+    [', .', 'Decimales'],
+    ['Alt+1…5', 'Medio de pago (cobro)'],
+    ['↑ ↓', 'Otro medio (cobro)'],
+    ['0…9', 'Monto (cobro)'],
   ]) {
     await expect(fijas.filter({ hasText: tecla }).filter({ hasText: texto })).toHaveCount(1)
   }
@@ -542,7 +551,7 @@ test('modos: lectura que empieza con H con la ayuda abierta se ignora; ticket y 
   await cajaLista(page)
   await ticketConCoca(page)
   const posts = capturarPosts(page)
-  const ayuda = page.getByRole('dialog', { name: 'Ayuda de teclas' })
+  const ayuda = page.getByRole('dialog', { name: TITULO_AYUDA })
   const codigo = page.getByLabel('Código')
 
   await page.keyboard.press('h')
@@ -569,11 +578,11 @@ test('modos: lectura que empieza con H con la ayuda abierta se ignora; ticket y 
   expect(posts.filter((p) => p.ruta === '/api/caja/ticket/escanear')).toEqual([])
 })
 
-// Hallazgo 2 (RF-27): la ayuda toma el foco (se desplaza con las flechas),
-// lo que se teclea no llega al código de atrás y al cerrar el foco vuelve.
-test('modos: la ayuda toma el foco, se desplaza con flechas y lo devuelve al cerrar', async ({ page }) => {
+// Hallazgo 2 (RF-27): la ayuda toma el foco (las flechas no la sacan: desde T-DIS-04 entra entera, sin
+// desplazamiento), lo que se teclea no llega al código de atrás y al cerrar el foco vuelve.
+test('modos: la ayuda toma el foco, entra sin desplazar y lo devuelve al cerrar', async ({ page }) => {
   await cajaLista(page)
-  const ayuda = page.getByRole('dialog', { name: 'Ayuda de teclas' })
+  const ayuda = page.getByRole('dialog', { name: TITULO_AYUDA })
   const codigo = page.getByLabel('Código')
 
   await page.keyboard.press('h')
@@ -584,7 +593,7 @@ test('modos: la ayuda toma el foco, se desplaza con flechas y lo devuelve al cer
     await page.keyboard.press(k)
   }
   for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowDown')
-  await expect.poll(() => cuerpo.evaluate((e) => e.scrollTop)).toBeGreaterThan(0)
+  expect(await cuerpo.evaluate((e) => e.scrollHeight <= e.clientHeight + 1)).toBe(true)
   await expect(cuerpo).toBeFocused()
 
   await page.keyboard.press('Escape')
@@ -613,7 +622,7 @@ test('modos: con la Búsqueda abierta el foco vuelve a Buscar', async ({ page })
   await escanearConLector(page, EAN_NUEVO_1)
   await expect(page.getByText(RE_CODIGO_INEXISTENTE)).toBeVisible()
   await page.getByRole('button', { name: BOTON_CREAR_PRODUCTO, exact: true }).click()
-  const modal = page.getByRole('dialog', { name: 'Crear producto ahora' })
+  const modal = page.getByRole('dialog', { name: TITULO_PRODUCTO_NUEVO, exact: true })
   await expect(modal).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(modal).toHaveCount(0)
@@ -656,7 +665,7 @@ test('modos: lectura con el foco en Categoría no cambia la categoría', async (
   await cajaLista(page)
   await escanearConLector(page, EAN_NUEVO_2)
   await page.getByRole('button', { name: BOTON_CREAR_PRODUCTO, exact: true }).click()
-  const modal = page.getByRole('dialog', { name: 'Crear producto ahora' })
+  const modal = page.getByRole('dialog', { name: TITULO_PRODUCTO_NUEVO, exact: true })
   const categoria = modal.getByLabel('Categoría')
   await expect(categoria.locator('option:checked')).toHaveText('General')
 
@@ -675,10 +684,10 @@ test('modos: lectura mientras se confirma el alta rápida avisa', async ({ page 
   await cajaLista(page)
   await escanearConLector(page, EAN_NUEVO_3)
   await page.getByRole('button', { name: BOTON_CREAR_PRODUCTO, exact: true }).click()
-  const modal = page.getByRole('dialog', { name: 'Crear producto ahora' })
+  const modal = page.getByRole('dialog', { name: TITULO_PRODUCTO_NUEVO, exact: true })
   await modal.getByLabel('Nombre').fill('Gamma')
-  await modal.getByLabel('Precio de venta').fill('100')
-  await expect(modal.getByRole('button', { name: 'Confirmar (Enter)' })).toBeEnabled()
+  await modal.getByLabel(LABEL_PRECIO, { exact: true }).fill('100')
+  await expect(modal.getByRole('button', { name: BOTON_CREAR_Y_AGREGAR, exact: true })).toBeEnabled()
   await page.route('**/api/caja/ticket/producto-rapido', async (r) => {
     await new Promise((res) => setTimeout(res, 1000))
     await r.continue()
@@ -718,7 +727,7 @@ test('modos: CP-37 lector ignorado en ModalCobro real (selector, efectivo, fiado
 
   await ticketConCoca(page)
   await page.keyboard.press('w')
-  const modalW = page.getByRole('dialog', { name: 'Asignar cliente' })
+  const modalW = page.getByRole('dialog', { name: TITULO_CLIENTE })
   await teclearHumano(modalW.getByLabel('Buscar cliente'), 'Cliente CP37')
   await expect(modalW.getByTestId('cliente-opcion').first()).toBeVisible()
   await page.keyboard.press('Enter')
@@ -789,9 +798,10 @@ test('modos: CP-37 lector ignorado en ModalCobro real (selector, efectivo, fiado
   // 5) ModalCancelarTicket (F11): lector ignorado con AVISO_MODAL, letras escriben motivo.
   await pausaHumana(page)
   await page.keyboard.press('F11')
-  const modalCancel = page.getByRole('dialog', { name: 'Cancelar ticket' })
+  const modalCancel = page.getByRole('dialog', { name: TITULO_CANCELAR_TICKET })
   await expect(modalCancel).toBeVisible()
-  const motivo = modalCancel.getByLabel('Motivo de cancelación')
+  await modalCancel.getByRole('radio', { name: MOTIVOS_CANCELAR[2] }).click()
+  const motivo = modalCancel.getByLabel('Motivo', { exact: true })
   await teclearHumano(motivo, 'error')
   const tonos5 = await tonosError(page)
   await escanearConLector(page, EAN_COCA)

@@ -60,7 +60,9 @@ import {
   limpiarTicketSiExiste,
   teclearHumano,
   tonosError,
-  esperarConectada, LABEL_RECIBIDO, TITULO_COBRO, elegirCuenta, elegirMedio, LABEL_PAGA_AHORA, LABEL_RECIBIDO_CC, elegirClienteCC,} from './ayudas'
+  esperarConectada, LABEL_RECIBIDO, TITULO_COBRO, elegirCuenta, elegirMedio, LABEL_PAGA_AHORA, LABEL_RECIBIDO_CC, elegirClienteCC,
+  TITULO_AYUDA, TITULO_CLIENTE, TITULO_CANCELAR_TICKET, MOTIVOS_CANCELAR,
+} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -384,7 +386,7 @@ test('cobro: CP-29 @PC-1 HU-07 fiado, Alt+W con RN-22, mixto 1+5 / 5+1 y bloqueo
   // 2) W asigna Juan Pérez ($15.000 / límite $20.000) -> 5 Fiado $3.000 -> saldo $18.000, RN-22 no sube.
   await pausaHumana(page)
   await page.keyboard.press('w')
-  const modalW = page.getByRole('dialog', { name: 'Asignar cliente' })
+  const modalW = page.getByRole('dialog', { name: TITULO_CLIENTE })
   await teclearHumano(modalW.getByLabel('Buscar cliente'), juan.id ? 'Juan Cobro' : 'Juan')
   await expect(modalW.getByTestId('cliente-opcion').first()).toBeVisible()
   await page.keyboard.press('Enter')
@@ -521,7 +523,7 @@ test('cobro: CP-34 @PC-1 HU-07 RN-21 fiado sobre límite pide PIN, rechaza malo 
   await expect(page.getByTestId('ticket-total')).toHaveText('$5.000')
   await pausaHumana(page)
   await page.keyboard.press('w')
-  const modalW = page.getByRole('dialog', { name: 'Asignar cliente' })
+  const modalW = page.getByRole('dialog', { name: TITULO_CLIENTE })
   await teclearHumano(modalW.getByLabel('Buscar cliente'), 'Marta CP34')
   await expect(modalW.getByTestId('cliente-opcion').first()).toBeVisible()
   await page.keyboard.press('Enter')
@@ -658,17 +660,18 @@ test('cobro: F11 @PC-1 HU-17 cancelar con motivo y vacío, ayuda H y medios 2/3/
 
   await pausaHumana(page)
   await page.keyboard.press('F11')
-  const modalCancel = page.getByRole('dialog', { name: 'Cancelar ticket' })
+  const modalCancel = page.getByRole('dialog', { name: TITULO_CANCELAR_TICKET })
   await expect(modalCancel).toBeVisible()
   await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
-  const motivo = modalCancel.getByLabel('Motivo de cancelación')
-  await expect(motivo).toBeFocused()
-
+  // T-DIS-04 carril A: motivos en píldoras sin preelegida; «Otro» abre el campo «Motivo» (obligatorio).
   const errAntes = await tonosError(page)
   await page.keyboard.press('Enter')
   await expect.poll(() => tonosError(page)).toBeGreaterThan(errAntes)
   await expect(modalCancel).toBeVisible()
 
+  await modalCancel.getByRole('radio', { name: MOTIVOS_CANCELAR[2] }).click()
+  const motivo = modalCancel.getByLabel('Motivo', { exact: true })
+  await expect(motivo).toBeFocused()
   await teclearHumano(motivo, 'Cliente se olvidó la billetera')
   await expect(motivo).toHaveValue('Cliente se olvidó la billetera')
   await expect(page.getByTestId('panel-busqueda')).toHaveCount(0)
@@ -685,7 +688,7 @@ test('cobro: F11 @PC-1 HU-17 cancelar con motivo y vacío, ayuda H y medios 2/3/
   await expect(page.getByTestId('ticket-item')).toHaveCount(0)
   await pausaHumana(page)
   await page.keyboard.press('F11')
-  await expect(page.getByRole('dialog', { name: 'Cancelar ticket' })).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: TITULO_CANCELAR_TICKET })).toHaveCount(0)
 
   // 3) En ModalCobro: medios 2/3/4 deshabilitados; en ayuda H: acciones de T-PC1-16 y P Escaneo (T-PC1-17) habilitadas.
   await escanearConLector(page, EAN_COCA)
@@ -703,10 +706,11 @@ test('cobro: F11 @PC-1 HU-17 cancelar con motivo y vacío, ayuda H y medios 2/3/
 
   await pausaHumana(page)
   await page.keyboard.press('h')
-  const ayuda = page.getByRole('dialog', { name: 'Ayuda de teclas' })
+  const ayuda = page.getByRole('dialog', { name: TITULO_AYUDA })
   await expect(ayuda).toBeVisible()
   for (const accion of ['cobrar', 'cancelar_ticket', 'billete_1000', 'billete_2000', 'billete_10000', 'billete_20000', 'justo', 'confirmar_imprimir']) {
-    const fila = ayuda.locator(`[data-testid="ayuda-fila"][data-accion="${accion}"]`)
+    const fila = ayuda.locator(`[data-testid="ayuda-fila"][data-acciones~="${accion}"]`)
+    await expect(fila, accion).toHaveCount(1)
     await expect(fila).not.toContainText('Próximamente')
     await expect(fila).not.toHaveAttribute('aria-disabled', 'true')
   }
@@ -714,13 +718,15 @@ test('cobro: F11 @PC-1 HU-17 cancelar con motivo y vacío, ayuda H y medios 2/3/
   // T-PC1-18 (cambio a propósito): F6 (reimprimir_cierres) ya está habilitada.
   // T-PC1-19 (cambio a propósito): G (abrir_cajon) ya está habilitada; C (factura, PC-3) sigue pendiente.
   for (const accion of ['reimprimir_ultimo', 'reimprimir_cierres', 'abrir_cajon']) {
-    const fila = ayuda.locator(`[data-testid="ayuda-fila"][data-accion="${accion}"]`)
+    const fila = ayuda.locator(`[data-testid="ayuda-fila"][data-acciones~="${accion}"]`)
+    await expect(fila, accion).toHaveCount(1)
     await expect(fila, accion).not.toContainText('Próximamente')
     await expect(fila, accion).not.toHaveAttribute('aria-disabled', 'true')
   }
   // T-PC3-04 (cambio a propósito): C (alternar_factura) ya está habilitada.
-  await expect(ayuda.locator('[data-testid="ayuda-fila"][data-accion="alternar_factura"]')).not.toContainText('Desde PC-3')
-  await expect(ayuda.locator('[data-testid="ayuda-fila"][data-accion="alternar_factura"]')).not.toHaveAttribute('aria-disabled', 'true')
+  await expect(ayuda.locator('[data-testid="ayuda-fila"][data-acciones~="alternar_factura"]')).toHaveCount(1)
+  await expect(ayuda.locator('[data-testid="ayuda-fila"][data-acciones~="alternar_factura"]')).not.toContainText('PC-3')
+  await expect(ayuda.locator('[data-testid="ayuda-fila"][data-acciones~="alternar_factura"]')).not.toHaveAttribute('aria-disabled', 'true')
   await page.keyboard.press('Escape')
 })
 

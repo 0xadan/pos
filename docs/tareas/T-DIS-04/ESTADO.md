@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 tanda 0 hecha (marco común y piezas compartidas) |
-| Próximo paso | Carriles A–D en paralelo (worktrees) según 01-relevamiento §22 y 03-implementacion «Tanda 0» |
+| Fase actual | F3 integrada (tanda 0 + carriles A–D en main) |
+| Próximo paso | F4 revisión; decidir el tope de tamaño del JS (+6,7 %) |
 | Plan aprobado | sí (2026-12-14): 02-plan.md = 01-relevamiento.md §22 (tanda 0 en serie + carriles A–D en worktrees) |
 | Commit base | 709935c |
 | Etapa | Rediseño |
@@ -30,3 +30,4 @@
 | 2026-12-14 | Claude Code | F1 | Dueño: «dale, arrancá T-DIS-04»; decisiones 1–5; lado a lado de 21 modales en pos-rediseno/t-dis-04/lado-a-lado |
 | 2026-12-14 | Claude Code | F2 | Relevamiento de Fable (01-relevamiento.md: 102 visuales, 49 funciones, 34 reglas); plan aprobado y decisiones 6–9 |
 | 2026-12-14 | Claude Code | F3 | Tanda 0: MarcoModal (MarcoCobro lo envuelve), TecladoNumerico único, Segmentado, Pildoras, CampoGrande, PildorasPeriodo, VentanaPin (G), montaje de CajaPC, constantes en e2e/ayudas.ts, specs por carril |
+| 2026-12-14 | Claude Code | F3 | Integración: marco compartido, CajaPC, 2 bugs (flechas de la Ayuda con style= bajo CSP, id del título de Movimiento), 18 specs ajustadas; Vitest 3440, lint, make test, e2e 420 en verde; JS gzip 224.404 B (+6,7 %, pasa el tope) |

@@ -283,12 +283,9 @@ test('Espera: guardar el actual, filas del lienzo y «Retomar» por fila (RF-02)
   const modal = page.getByRole('dialog', { name: TITULO_ESPERA, exact: true })
   await expect(modal).toBeVisible()
   await expect(modal.getByText('Al retomar uno, el ticket que tenés abierto pasa a espera.')).toBeVisible()
-  // Guarda el actual (como F3) y vuelve a la caja vacía.
+  // Guarda el actual (como F3): la caja queda vacía y el modal sigue abierto con la lista al día.
   await modal.getByRole('button', { name: BOTON_GUARDAR_EN_ESPERA }).click()
-  await expect(modal).toHaveCount(0)
   await expect(page.getByTestId('ticket-item')).toHaveCount(0)
-
-  await page.keyboard.press('q')
   await expect(modal).toBeVisible()
   const fila = modal.getByTestId('espera-fila').filter({ hasText: '1 artículo · Coca-Cola 2.25L' }).first()
   await expect(fila).toBeVisible()

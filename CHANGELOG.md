@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Cambiado
+- T-DIS-04: **todos los modales de la caja como el diseño «Mostrador».** Pesable, genérico, producto nuevo, cliente, espera, cancelar, ajuste, retiro/ingreso, proveedor, fondo fijo, seña/envase, cierres, informe, ventas, devolución, precio, etiquetas y ayuda tienen la forma del diseño, con teclado en pantalla donde hay importes y motivos en botones. Las reglas no cambian (PIN, auditoría, montos). En **Tickets en espera**, «Guardar el actual en espera» deja la lista abierta y al día. La **ayuda (`H`)** entra entera en la pantalla, en cuatro columnas.
 - T-DIS-04 (tanda 0): **Abrir cajón (`G`)** abre directo una ventanita «PIN del Dueño» como el diseño, con teclado en pantalla (también anda el teclado de la PC) y «Aceptar». El PIN se ve como puntos; si es incorrecto avisa y podés volver a escribirlo. El cajón se abre y queda registrado igual que antes.
 - T-DIS-05: **caja y cobro como el diseño «Mostrador».** Cambia cómo se ve y cómo se toca; no cambia cuándo se cobra ni cuándo se factura.
   - **Ticket:** se llena de arriba hacia abajo y el último producto queda en amarillo. La ✕ para quitar la línea y el botón **+** aparecen solo en la línea que tocás. El **+** suma una unidad del mismo producto o pack al precio de hoy; si el precio cambió, crea una línea nueva. Los pesables son una fila más, con los kilos debajo, y no tienen **+**.

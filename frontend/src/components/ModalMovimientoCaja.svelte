@@ -152,7 +152,7 @@
   titulo="Movimiento de caja"
   onCerrar={onCerrar}
   tamano="h-[38.75em] max-w-[53.75em]"
-  idTitulo="titulo-movimiento"
+  idTitulo={tipo === 'RETIRO' ? 'titulo-retiro' : 'titulo-ingreso'}
   testid="modal-movimiento"
   cerrarDeshabilitado={enviando}
   onkeydown={(ev) => guarda.alTeclear(ev)}

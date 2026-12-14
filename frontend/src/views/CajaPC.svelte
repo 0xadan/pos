@@ -1065,7 +1065,6 @@
     error={ops.consultorError}
     cargando={ops.consultorCargando}
     respuesta={ops.consultorRespuesta}
-    onConsultar={() => void ops.consultarPrecio(ops.consultorCodigo, 'teclado')}
     onCerrar={ops.cerrarConsultor}
   />
 {/if}
@@ -1078,7 +1077,9 @@
     enviando={espera.estado.enviando || ops.operandoEspera}
     error={espera.estado.error}
     hayTicketActual={(ticket.estado.venta?.items.length ?? 0) > 0}
-    onGuardarActual={() => void ops.pausarTicket()}
+    onGuardarActual={() =>
+      // Guarda el ticket en curso (como F3) y deja el modal abierto con la lista al día (T-DIS-04, integración).
+      void ops.pausarTicket().then(() => (espera.estado.abierto ? espera.cargar() : undefined))}
     onSeleccionar={(i) => espera.seleccionar(i)}
     onRetomar={(id) => void ops.retomarTicket(id)}
     onConfirmar={() => void ops.retomarTicket()}
@@ -1196,6 +1197,7 @@
     bloqueadas={teclado.estado.config?.bloqueadas ?? []}
     reservadas={teclado.estado.config?.reservadas ?? []}
     teclaCerrar={teclaAyuda ?? 'H'}
+    onCerrar={() => (modales.ayudaAbierta = false)}
   />
 {/if}
 

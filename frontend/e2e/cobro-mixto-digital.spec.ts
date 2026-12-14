@@ -32,7 +32,9 @@ import {
   leerImpresoraFalsa,
   limpiarTicketSiExiste,
   tonosError,
-  esperarConectada, LABEL_RECIBIDO, TITULO_COBRO, elegirCuenta, elegirMedio,} from './ayudas'
+  esperarConectada, LABEL_RECIBIDO, TITULO_COBRO, elegirCuenta, elegirMedio,
+  TITULO_CANCELAR_TICKET,
+} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000 })
@@ -298,7 +300,7 @@ test('mixtoDigital_DosQR: dos cuentas, lector ignorado y F11 explica cómo segui
     await page.waitForTimeout(MS_HUMANO)
     await page.keyboard.press('F11')
     await expect(page.getByTestId('aviso-caja')).toContainText(MENSAJE_PARCIAL)
-    await expect(page.getByRole('dialog', { name: 'Cancelar ticket' })).toHaveCount(0)
+    await expect(page.getByRole('dialog', { name: TITULO_CANCELAR_TICKET })).toHaveCount(0)
     await expect(page.getByTestId('ticket-total')).toHaveText('$13.000')
 
     // Resto con el segundo QR, por el restante: dos pagos QR.

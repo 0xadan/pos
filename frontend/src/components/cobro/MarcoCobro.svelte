@@ -40,6 +40,7 @@
   {idTitulo}
   claseCuerpo={cuerpoLibre ? 'flex gap-[1.5em] overflow-hidden px-[1.5em] py-[1.25em]' : 'overflow-y-auto px-[1.5em] py-[1em]'}
   alinearPie="libre"
+  interlineadoNormal={false}
   {cerrarDeshabilitado}
   ariaCerrar="Cerrar"
   testidCerrar="marco-cobro-cerrar"

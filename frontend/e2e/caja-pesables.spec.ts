@@ -34,6 +34,7 @@ import {
   teclearHumano,
   tonosError,
   esperarConectada,
+  TITULO_AYUDA,
 } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
@@ -681,11 +682,13 @@ test('pesables: RN-15 lector en ModalPesable, ayuda H con Alt+1..Alt+5 habilitad
 
   // Ayuda H muestra Alt+1..Alt+5 habilitadas (CP-46, RNF-16).
   await page.keyboard.press('h')
-  const ayuda = page.getByRole('dialog', { name: 'Ayuda de teclas' })
+  const ayuda = page.getByRole('dialog', { name: TITULO_AYUDA })
   await expect(ayuda).toBeVisible()
   for (let i = 1; i <= 5; i++) {
-    const fila = ayuda.locator(`[data-testid="ayuda-fila"][data-accion="panel_pestana_${i}"]`)
-    await expect(fila).toContainText(`Alt+${i}`)
+    const fila = ayuda.locator(`[data-testid="ayuda-fila"][data-acciones~="panel_pestana_${i}"]`)
+    // T-DIS-04 carril D: las cinco pestañas van en una sola fila «Alt+1…5».
+    await expect(fila).toHaveCount(1)
+    await expect(fila).toContainText('Alt+1…5')
     await expect(fila).not.toContainText('Próximamente')
     await expect(fila).not.toHaveAttribute('aria-disabled', 'true')
   }

@@ -120,7 +120,7 @@
   capa="encima"
   claseCuerpo="flex flex-col gap-[0.875em] px-[1.5em] py-[1.25em]"
 >
-  <div class="text-center">
+  <div class="text-center leading-[normal]">
     <div class="nota-modal">{pedido.para}</div>
     <div class="text-[1.25em] font-bold" data-testid="ventana-pin-que">{pedido.que}</div>
   </div>

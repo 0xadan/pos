@@ -81,23 +81,23 @@ import {
   leerImpresoraFalsa,
   limpiarTicketSiExiste,
   tonosError,
-  esperarConectada, LABEL_RECIBIDO, TITULO_COBRO, elegirMedio,} from './ayudas'
+  esperarConectada, LABEL_RECIBIDO, TITULO_COBRO, elegirMedio,
+  FRASE_BACKUP_E2E, LABEL_FRASE_BACKUP, TITULO_ARQUEO, TITULO_CIERRE_Z, TITULO_DECLARACION,
+  BOTON_NUEVO_PROVEEDOR, LABEL_FONDO_FIJO, LABEL_IMPORTE, TITULO_ABRIR_TURNO, TITULO_MOVIMIENTO, TITULO_PAGO_PROVEEDOR, TITULO_REIMPRIMIR_CIERRE,
+} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
 const AVISO_MODAL = 'Cerrá esta ventana antes de escanear.'
 // T-DIS-04 carril C: conteo por billete («Contá el efectivo del cajón»), resultado del F2 y Cierre del turno.
-const TITULO_CONTEO = 'Contá el efectivo del cajón'
-const TITULO_ARQUEO = 'Resultado del arqueo'
-const TITULO_Z = 'Cierre del turno'
+const TITULO_CONTEO = TITULO_DECLARACION
+const TITULO_Z = TITULO_CIERRE_Z
 const TXT_NO_SE_DESHACE = 'Cerrar el turno no se puede deshacer.'
 const TXT_Z_CON_TICKET = 'Cobrá, cancelá o poné en espera el ticket antes de cerrar.'
 const TXT_UN_TICKET_EN_ESPERA = 'Hay 1 ticket en espera. Pasa al turno siguiente.'
 const MSG_ESPERADO_CAMBIO = 'La caja cambió mientras contabas. Revisá el resumen de nuevo.'
 const MSG_NOMBRE_REPETIDO = 'Ya hay otro con ese nombre.'
 const PROVEEDOR_HU20 = 'Distribuidora Sur'
-const FRASE_BACKUP_E2E = 'frase-backup-e2e'
-const LABEL_FRASE_BACKUP = 'Frase del Dueño para crear el backup'
 
 const PULSO_PIN2 = Buffer.from([0x1b, 0x70, 0x00, 0x19, 0xfa])
 const RUTA_MOVIMIENTOS = '/api/caja/movimientos'
@@ -339,11 +339,12 @@ test('cierre: @PC-1 HU-18 ingreso de valores con Alt+I y figura en el Cierre X',
   const posts = capturarPosts(page)
   const bytes0 = await impresoraQuieta(page)
 
-  const modal = await abrirConTecla(page, 'Alt+i', 'Ingreso a caja')
-  const monto = modal.getByLabel('Monto')
+  const modal = await abrirConTecla(page, 'Alt+i', TITULO_MOVIMIENTO)
+  const monto = modal.getByLabel(LABEL_IMPORTE)
   await expect(monto).toBeFocused()
   await monto.fill('10000')
-  await modal.getByLabel('Concepto').fill('Cambio del banco')
+  await modal.getByRole('radio', { name: 'Otro', exact: true }).click()
+  await modal.getByLabel('Otro motivo').fill('Cambio del banco')
   await page.keyboard.press('Enter')
   await expect(modal).toHaveCount(0)
   await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
@@ -404,15 +405,15 @@ test('cierre: @PC-1 HU-20 alta rápida de Distribuidora Sur en Y y pago de $40.0
   await turnoNuevo(page, 5_000_000)
   const posts = capturarPosts(page)
 
-  const y = await abrirConTecla(page, 'y', 'Pago a proveedor')
+  const y = await abrirConTecla(page, 'y', TITULO_PAGO_PROVEEDOR)
   await expect(y.getByLabel('Buscar proveedor')).toBeFocused()
-  await y.getByRole('button', { name: 'Nuevo proveedor' }).click()
+  await y.getByRole('button', { name: BOTON_NUEVO_PROVEEDOR, exact: true }).click()
   const nombre = y.getByLabel('Nombre del proveedor')
   await expect(nombre).toBeFocused()
   await nombre.fill(PROVEEDOR_HU20)
   await page.keyboard.press('Enter')
   await expect(y.getByTestId('proveedor-elegido')).toHaveText(PROVEEDOR_HU20)
-  const monto = y.getByLabel('Monto')
+  const monto = y.getByLabel(LABEL_IMPORTE)
   await expect(monto).toBeFocused()
   const alta = posts.filter((p) => p.ruta === '/api/proveedores')
   expect(alta.map((p) => p.cuerpo)).toEqual([
@@ -442,17 +443,17 @@ test('cierre: @PC-1 HU-20 alta rápida de Distribuidora Sur en Y y pago de $40.0
   await expect(r2).toHaveCount(0)
 
   // Elegir de la lista: filtro + Enter.
-  const y2 = await abrirConTecla(page, 'y', 'Pago a proveedor')
+  const y2 = await abrirConTecla(page, 'y', TITULO_PAGO_PROVEEDOR)
   await y2.getByLabel('Buscar proveedor').fill('Distri')
   const fila = y2.getByTestId('proveedor-fila').filter({ hasText: PROVEEDOR_HU20 })
   await expect(fila).toHaveCount(1)
   await expect(y2.getByTestId('proveedor-fila').first()).toHaveAttribute('aria-selected', 'true')
   await page.keyboard.press('Enter')
   await expect(y2.getByTestId('proveedor-elegido')).toHaveText(PROVEEDOR_HU20)
-  await expect(y2.getByLabel('Monto')).toBeFocused()
+  await expect(y2.getByLabel(LABEL_IMPORTE)).toBeFocused()
 
   // Alta con nombre repetido: mensaje del backend, sin cerrar el modal.
-  await y2.getByRole('button', { name: 'Nuevo proveedor' }).click()
+  await y2.getByRole('button', { name: BOTON_NUEVO_PROVEEDOR, exact: true }).click()
   await y2.getByLabel('Nombre del proveedor').fill(PROVEEDOR_HU20)
   await page.keyboard.press('Enter')
   await expect(y2.getByRole('alert')).toHaveText(MSG_NOMBRE_REPETIDO)
@@ -471,10 +472,11 @@ test('cierre: CP-15 retiro con R descuenta del arqueo', async ({ page }) => {
   const posts = capturarPosts(page)
   const bytes0 = await impresoraQuieta(page)
 
-  const r = await abrirConTecla(page, 'r', 'Retiro de caja')
-  await expect(r.getByLabel('Monto')).toBeFocused()
-  await r.getByLabel('Monto').fill('50000')
-  await r.getByLabel('Concepto').fill('Depósito en el banco')
+  const r = await abrirConTecla(page, 'r', TITULO_MOVIMIENTO)
+  await expect(r.getByLabel(LABEL_IMPORTE)).toBeFocused()
+  await r.getByLabel(LABEL_IMPORTE).fill('50000')
+  await r.getByRole('radio', { name: 'Otro', exact: true }).click()
+  await r.getByLabel('Otro motivo').fill('Depósito en el banco')
   await page.keyboard.press('Enter')
   await expect(r).toHaveCount(0)
   expect(posts.filter((p) => p.ruta === RUTA_MOVIMIENTOS).map((p) => p.cuerpo)).toEqual([
@@ -602,9 +604,9 @@ test('cierre: CP-45 ticket en espera pasa al turno siguiente y se cobra', async 
   // F abre el turno siguiente.
   await pausaHumana(page)
   await page.keyboard.press('f')
-  const apertura = page.getByRole('dialog', { name: 'Abrir turno' })
+  const apertura = page.getByRole('dialog', { name: TITULO_ABRIR_TURNO })
   await expect(apertura).toBeVisible()
-  await apertura.getByLabel('Fondo fijo').fill('20000')
+  await apertura.getByLabel(LABEL_FONDO_FIJO).fill('20000')
   await page.keyboard.press('Enter')
   await expect(apertura).toHaveCount(0)
   await expect(page.getByTestId('resumen-turno')).toBeVisible()
@@ -755,12 +757,12 @@ test('cierre: RN-15 lector ignorado en los modales de caja y Esc vuelve a Escane
   const posts = capturarPosts(page)
 
   const casos: Array<{ tecla: string; titulo: string; campo: string | null }> = [
-    { tecla: 'r', titulo: 'Retiro de caja', campo: 'Monto' },
-    { tecla: 'Alt+i', titulo: 'Ingreso a caja', campo: 'Monto' },
-    { tecla: 'y', titulo: 'Pago a proveedor', campo: 'Buscar proveedor' },
+    { tecla: 'r', titulo: TITULO_MOVIMIENTO, campo: LABEL_IMPORTE },
+    { tecla: 'Alt+i', titulo: TITULO_MOVIMIENTO, campo: LABEL_IMPORTE },
+    { tecla: 'y', titulo: TITULO_PAGO_PROVEEDOR, campo: 'Buscar proveedor' },
     { tecla: 'F2', titulo: TITULO_CONTEO, campo: 'Billetes de $20.000' },
     { tecla: 'x', titulo: 'Cierre X', campo: null },
-    { tecla: 'F6', titulo: 'Reimprimir cierre', campo: null },
+    { tecla: 'F6', titulo: TITULO_REIMPRIMIR_CIERRE, campo: null },
   ]
   for (const c of casos) {
     const modal = await abrirConTecla(page, c.tecla, c.titulo)
@@ -817,22 +819,22 @@ test('cierre: sin peticiones externas', async ({ page }) => {
   await asegurarProveedor(page, PROVEEDOR_HU20)
   await turnoNuevo(page, 5_000_000)
 
-  const r = await abrirConTecla(page, 'r', 'Retiro de caja')
-  await r.getByLabel('Monto').fill('1000')
+  const r = await abrirConTecla(page, 'r', TITULO_MOVIMIENTO)
+  await r.getByLabel(LABEL_IMPORTE).fill('1000')
   await page.keyboard.press('Enter')
   await expect(r).toHaveCount(0)
 
-  const i = await abrirConTecla(page, 'Alt+i', 'Ingreso a caja')
-  await i.getByLabel('Monto').fill('2000')
-  await i.getByLabel('Concepto').fill('Cambio')
+  const i = await abrirConTecla(page, 'Alt+i', TITULO_MOVIMIENTO)
+  await i.getByLabel(LABEL_IMPORTE).fill('2000')
+  await i.getByRole('radio', { name: 'Cambio', exact: true }).click()
   await page.keyboard.press('Enter')
   await expect(i).toHaveCount(0)
 
-  const y = await abrirConTecla(page, 'y', 'Pago a proveedor')
+  const y = await abrirConTecla(page, 'y', TITULO_PAGO_PROVEEDOR)
   await y.getByLabel('Buscar proveedor').fill('Distri')
   await page.keyboard.press('Enter')
   await expect(y.getByTestId('proveedor-elegido')).toHaveText(PROVEEDOR_HU20)
-  await y.getByLabel('Monto').fill('3000')
+  await y.getByLabel(LABEL_IMPORTE).fill('3000')
   await page.keyboard.press('Enter')
   await expect(y).toHaveCount(0)
 
@@ -870,9 +872,9 @@ test('cierre: Y reintenta carga fallida con Enter y Z limpia restos para el pró
     intentos++
     await route.continue()
   })
-  const y = await abrirConTecla(page, 'y', 'Pago a proveedor')
+  const y = await abrirConTecla(page, 'y', TITULO_PAGO_PROVEEDOR)
   await expect(y.getByRole('alert')).toBeVisible()
-  await expect(y.getByRole('button', { name: 'Reintentar (Enter)' })).toBeVisible()
+  await expect(y.getByRole('button', { name: 'Reintentar', exact: true })).toBeVisible()
   await page.keyboard.press('Enter')
   await expect(y.getByRole('alert')).toHaveCount(0)
   await expect(y.getByTestId('proveedor-fila').filter({ hasText: PROVEEDOR_HU20 })).toHaveCount(1)
@@ -904,9 +906,9 @@ test('cierre: Y reintenta carga fallida con Enter y Z limpia restos para el pró
 
   await pausaHumana(page)
   await page.keyboard.press('f')
-  const apertura = page.getByRole('dialog', { name: 'Abrir turno' })
+  const apertura = page.getByRole('dialog', { name: TITULO_ABRIR_TURNO })
   await expect(apertura).toBeVisible()
-  await apertura.getByLabel('Fondo fijo').fill('20000')
+  await apertura.getByLabel(LABEL_FONDO_FIJO).fill('20000')
   await page.keyboard.press('Enter')
   await expect(apertura).toHaveCount(0)
   await expect(page.getByTestId('resumen-turno')).toBeVisible()

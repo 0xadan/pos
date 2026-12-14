@@ -20,6 +20,8 @@ import {
   BOTON_SEGUIR,
   BOTON_SOLO_IMPRIMIR_X,
   DENOMINACIONES,
+  FRASE_BACKUP_E2E,
+  LABEL_FRASE_BACKUP,
   MS_HUMANO,
   NOMBRE_CERRAR_MODAL,
   ORIGEN,
@@ -30,6 +32,7 @@ import {
   TITULO_DECLARACION,
   TITULO_INFORME,
   TITULO_REIMPRIMIR_CIERRE,
+  TITULO_ARQUEO,
   abrirEmparejada,
   asegurarTurnoAbierto,
   elegirOtroRango,
@@ -40,9 +43,6 @@ import {
 test.use({ actionTimeout: 15_000 })
 test.describe.configure({ mode: 'serial' })
 
-const LABEL_FRASE_BACKUP = 'Frase del Dueño para crear el backup'
-const FRASE_BACKUP_E2E = 'frase-backup-e2e'
-const TITULO_ARQUEO = 'Resultado del arqueo'
 
 interface Post {
   ruta: string
@@ -155,8 +155,30 @@ test('carril C: X es arqueo ciego con el marco del Z', async ({ page }) => {
   ])
 })
 
+/** Turno nuevo por API (sin lotes de tarjeta de otras specs: con lotes el foco arranca en el primero). */
+async function turnoLimpio(page: Page): Promise<void> {
+  await limpiarTicketSiExiste(page)
+  const t = (await (await page.request.get('/api/caja/turno')).json()) as { turno: null | { id: number } }
+  if (t.turno !== null) {
+    const pv = await page.request.post('/api/caja/turno/cierre-z/previa', { headers: { Origin: ORIGEN }, data: { contado_efectivo_centavos: 0 } })
+    expect(pv.status(), await pv.text()).toBe(200)
+    const esperado = ((await pv.json()) as { esperado_efectivo_centavos: number }).esperado_efectivo_centavos
+    const z = await page.request.post('/api/caja/turno/cierre-z', {
+      headers: { Origin: ORIGEN },
+      data: { contado_efectivo_centavos: Math.max(esperado, 0), esperado_visto_centavos: esperado },
+    })
+    expect(z.status(), await z.text()).toBe(200)
+  }
+  const ap = await page.request.post('/api/caja/turno/apertura', { headers: { Origin: ORIGEN }, data: { fondo_fijo_centavos: 2_000_000 } })
+  expect(ap.status(), await ap.text()).toBe(201)
+}
+
 test('carril C: Z como el lienzo, solo imprimir el X y cerrar el turno', async ({ page }) => {
   await cajaLista(page)
+  await turnoLimpio(page)
+  await page.reload()
+  await esperarConectada(page)
+  await expect(page.getByLabel('Código')).toBeFocused()
   const posts = capturarPosts(page)
   await tecla(page, 'z')
   const conteo = page.getByRole('dialog', { name: TITULO_DECLARACION })
@@ -277,7 +299,8 @@ test('carril C: Informe como el lienzo con píldoras, ticket promedio, barras e 
   // Por medio: barras sin style= (CSP).
   await modal.getByRole('tab', { name: 'Por medio', exact: true }).click()
   await expect(modal.getByRole('tab', { name: 'Por medio', exact: true })).toHaveAttribute('aria-selected', 'true')
-  if (api.tickets > 0) await expect(modal.getByTestId('informe-barra').first()).toBeVisible()
+  // Un medio sin ventas (o con devoluciones) tiene barra de ancho 0: alcanza con que alguna se vea.
+  if (api.tickets > 0) await expect(modal.locator('[data-testid="informe-barra"]:visible').first()).toBeVisible()
   expect(await modal.locator('[style]').count()).toBe(0)
 
   // Imprimir: la vista y el período en pantalla.

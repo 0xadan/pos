@@ -37,7 +37,9 @@ import {
   escanearConLector,
   limpiarTicketSiExiste,
   teclearHumano,
-  tonosError, LABEL_RECIBIDO, TITULO_COBRO, elegirCuenta, elegirMedio,} from './ayudas'
+  tonosError, LABEL_RECIBIDO, TITULO_COBRO, elegirCuenta, elegirMedio,
+  TITULO_CLIENTE,
+} from './ayudas'
 
 const VISTAS = [
   { width: 1366, height: 768 },
@@ -388,7 +390,7 @@ async function clienteFiado(page: Page, limite: number, saldo: number, nombre: s
 async function asignarYAbrir(page: Page, nombre: string): Promise<Locator> {
   await page.waitForTimeout(150)
   await page.keyboard.press('w')
-  const w = page.getByRole('dialog', { name: 'Asignar cliente' })
+  const w = page.getByRole('dialog', { name: TITULO_CLIENTE })
   await teclearHumano(w.getByLabel('Buscar cliente'), nombre)
   await expect(w.getByTestId('cliente-opcion').first()).toBeVisible()
   await page.keyboard.press('Enter')

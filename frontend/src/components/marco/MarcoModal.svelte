@@ -23,6 +23,11 @@
     idTitulo?: string
     /** Clases del cuerpo; por defecto, columna con scroll, padding 20/24 y gap 14 del lienzo. */
     claseCuerpo?: string
+    /**
+     * Interlineado normal en el cuerpo, como el lienzo (que no fija line-height). El cobro conserva el heredado
+     * con el que se ajustó en T-DIS-03/05.
+     */
+    interlineadoNormal?: boolean
     /** Alineación del pie: a la derecha como el lienzo ('fin') o la decide el snippet ('libre'). */
     alinearPie?: 'fin' | 'libre'
     cerrarDeshabilitado?: boolean
@@ -46,6 +51,7 @@
     tamano = 'h-[37.5em] max-w-[53.75em]',
     idTitulo = `marco-modal-titulo-${Math.random().toString(36).slice(2, 8)}`,
     claseCuerpo = 'flex flex-col gap-[0.875em] overflow-y-auto px-[1.5em] py-[1.25em]',
+    interlineadoNormal = true,
     alinearPie = 'fin',
     cerrarDeshabilitado = false,
     ariaCerrar = 'Volver a la caja',
@@ -83,7 +89,7 @@
     class="marco-modal caja aro-foco {teclas.estado.visible ? 'con-teclas' : 'sin-teclas'} flex max-h-full w-full {tamano} flex-col overflow-hidden outline-none rounded-modal bg-white text-tinta shadow-modal"
   >
     <header class="flex h-[calc(4.5em+1px)] shrink-0 items-center justify-between border-b border-superficie-2 pl-[1.5em] pr-[1em]">
-      <h2 id={idTitulo} class="text-[1.375em] font-bold">{titulo}</h2>
+      <h2 id={idTitulo} class="text-[1.375em] leading-[normal] font-bold">{titulo}</h2>
       <div class="flex items-center gap-[0.5em]">
       <kbd>Esc</kbd>
       <button
@@ -98,7 +104,7 @@
       >
       </div>
     </header>
-    <div class="min-h-0 flex-1 {claseCuerpo}">
+    <div class="min-h-0 flex-1 {interlineadoNormal ? 'leading-[normal]' : ''} {claseCuerpo}">
       {@render children()}
     </div>
     {#if pie}

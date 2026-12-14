@@ -17,7 +17,10 @@ import {
   escanearConLector,
   leerImpresoraFalsa,
   limpiarTicketSiExiste,
-  tonosError, TITULO_COBRO,} from './ayudas'
+  tonosError, TITULO_COBRO,
+  LABEL_PIN, TITULO_VENTAS, ventanaPin,
+} from './ayudas'
+import { abrirDevolucion } from './consultas-d'
 import {
   AVISO_COBRO,
   AVISO_MODAL,
@@ -37,7 +40,7 @@ test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 10_000 })
 
 const dialogoCobro = (page: Page) => page.getByRole('dialog', { name: TITULO_COBRO })
-const consultar = (page: Page) => page.getByRole('dialog', { name: 'Consultar ventas' })
+const consultar = (page: Page) => page.getByRole('dialog', { name: TITULO_VENTAS })
 
 const CUIT = '20123456786'
 
@@ -143,31 +146,54 @@ async function abrirVenta(page: Page): Promise<Locator> {
   await tecla(page, 'Alt+t')
   const modal = consultar(page)
   await expect(modal).toBeVisible()
-  await modal.getByRole('button', { name: 'Buscar', exact: true }).click()
   await modal.locator(`[data-testid="venta-fila"][data-venta-id="${ventaId}"]`).click()
-  await expect(modal.getByTestId('panel-devolucion')).toBeVisible()
+  await expect(modal.getByTestId('venta-detalle')).toBeVisible()
   return modal
+}
+
+/** T-DIS-04 carril D: la devolución es una ventana aparte, abierta desde la venta elegida. */
+async function abrirDevolucionDeVenta(page: Page): Promise<Locator> {
+  await abrirVenta(page)
+  return abrirDevolucion(page)
 }
 
 test('ráfaga: Consultar ventas conserva el filtro de ticket', async ({ page }) => {
   const modal = await abrirVenta(page)
-  await afirmarRafaga(page, modal.getByLabel('Buscar Nº de ticket'), AVISO_MODAL)
+  await afirmarRafaga(page, modal.getByLabel('Buscar venta'), AVISO_MODAL)
   await expect(modal).toBeVisible()
 })
 
 test('ráfaga: Consultar ventas conserva la cantidad a devolver', async ({ page }) => {
-  const modal = await abrirVenta(page)
-  await afirmarRafaga(page, modal.getByTestId('devolucion-item-cantidad').first(), AVISO_MODAL)
+  const dev = await abrirDevolucionDeVenta(page)
+  const posts = capturarPosts(page)
+  const fila = dev.getByTestId('devolucion-item').first()
+  await fila.getByRole('button', { name: 'Más', exact: true }).click()
+  await expect(fila.getByTestId('devolucion-item-cantidad')).toHaveText('1')
+  await pausaHumana(page)
+  const antes = await tonosError(page)
+  await escanearConLector(page, EAN_COCA)
+  await expect(page.getByTestId('aviso-lector')).toHaveText(AVISO_MODAL)
+  await expect.poll(() => tonosError(page)).toBe(antes + OSC_POR_SONIDO)
+  await expect(fila.getByTestId('devolucion-item-cantidad')).toHaveText('1')
+  await expect(dev).toBeVisible()
+  expect(posts.filter((p) => /\/(cobrar|devoluciones)$/.test(p.ruta))).toEqual([])
+  expect(postsA(posts, '/api/caja/ticket/escanear')).toEqual([])
 })
 
 test('ráfaga: Consultar ventas conserva el motivo', async ({ page }) => {
-  const modal = await abrirVenta(page)
-  await afirmarRafaga(page, modal.getByLabel('Motivo'), AVISO_MODAL)
+  const dev = await abrirDevolucionDeVenta(page)
+  await dev.getByRole('radio', { name: 'Otro', exact: true }).click()
+  await afirmarRafaga(page, dev.getByLabel('Otro motivo'), AVISO_MODAL)
 })
 
 test('ráfaga: Consultar ventas conserva el PIN del Dueño', async ({ page }) => {
-  const modal = await abrirVenta(page)
-  await afirmarRafaga(page, modal.getByLabel('PIN del Dueño'), AVISO_MODAL)
+  const dev = await abrirDevolucionDeVenta(page)
+  await dev.getByTestId('devolucion-item').first().getByRole('button', { name: 'Más', exact: true }).click()
+  await dev.getByRole('radio', { name: 'Se equivocó', exact: true }).click()
+  await dev.getByTestId('btn-confirmar-devolucion').click()
+  await expect(ventanaPin(page)).toBeVisible()
+  await afirmarRafaga(page, ventanaPin(page).getByLabel(LABEL_PIN), AVISO_MODAL)
+  await expect(ventanaPin(page)).toBeVisible()
 })
 
 // P reimprime la venta elegida fuera de un campo de texto y no dentro de uno (RF-47).
@@ -176,13 +202,13 @@ test('ráfaga: P en Consultar ventas reimprime fuera de un campo y no dentro de 
   const posts = capturarPosts(page)
   const ruta = `/api/ventas/${ventaId}/reimprimir`
 
-  await modal.getByLabel('Motivo').focus()
+  await modal.getByLabel('Buscar venta').focus()
   await tecla(page, 'p')
-  await expect(modal.getByLabel('Motivo')).toHaveValue('p')
+  await expect(modal.getByLabel('Buscar venta')).toHaveValue('p')
   expect(postsA(posts, ruta)).toEqual([])
 
   const desde = leerImpresoraFalsa().length
-  await modal.getByTestId('devolucion-total').focus()
+  await modal.focus()
   await tecla(page, 'p')
   await expect.poll(() => postsA(posts, ruta).length).toBe(1)
   await expect.poll(() => leerImpresoraFalsa().length, { timeout: 10_000 }).toBeGreaterThan(desde)

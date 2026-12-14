@@ -2,7 +2,7 @@
   // Período del Informe (Alt+Z) y de Ventas (Alt+T) como el lienzo (T-DIS-04 tanda 0, decisión 8): píldoras
   // Hoy / Ayer / Esta semana y un botón chico «Otro rango» que despliega Desde / Hasta (los mismos campos de
   // fecha que tenía FiltroPeriodo, con los mismos id `{id}-desde` / `{id}-hasta`). Fechas en hora de Buenos
-  // Aires (lib/periodo.ts). Reemplaza a FiltroPeriodo.svelte (el integrador lo borra cuando nadie lo use).
+  // Aires (lib/periodo.ts). Reemplazó a FiltroPeriodo.svelte (borrado al integrar T-DIS-04).
   import { hoyLocal } from '../../lib/fecha'
   import { periodoElegido, PERIODOS_RAPIDOS, rangoDe, type PeriodoRapido } from '../../lib/periodo'
   import Pildoras from './Pildoras.svelte'
