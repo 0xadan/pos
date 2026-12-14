@@ -17,7 +17,8 @@ import {
   limpiarTicketSiExiste,
   tonosError,
   tonosOk,
-  esperarConectada, TITULO_COBRO, elegirCuenta,} from './ayudas'
+  esperarConectada, TITULO_COBRO, } from './ayudas'
+import { elegirCuenta } from './ayudas'
 import { OSC_POR_SONIDO, con } from './caracterizacion-ayudas'
 
 test.describe.configure({ mode: 'serial' })

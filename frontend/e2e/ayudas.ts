@@ -456,7 +456,24 @@ export async function elegirMedio(page: Page, medio: MedioCobro): Promise<void> 
 }
 /** Elige la cuenta de cobro dentro de un panel del cobro (hoy un `<select>` «Cuenta de cobro»). */
 export async function elegirCuenta(panel: Locator, id: number | string): Promise<void> {
-  await panel.getByLabel('Cuenta de cobro').selectOption(String(id))
+  // T-DIS-05, tanda 5: chips role="radio" (hasta 4 cuentas) o <select> (más de 4) en data-campo="cuenta".
+  const campo = panel.locator('[data-campo="cuenta"]')
+  await expect(campo).toBeVisible()
+  if ((await campo.evaluate((el) => el.tagName)) === 'SELECT') {
+    await campo.selectOption(String(id))
+    return
+  }
+  const chip = campo.locator(`[role="radio"][data-cuenta-id="${id}"]`)
+  await chip.click()
+  await expect(chip).toHaveAttribute('aria-checked', 'true')
+}
+
+/** Id de la cuenta elegida en un panel del cobro (chip marcado o valor del <select>); '' si no hay. */
+export async function cuentaElegida(panel: Locator): Promise<string> {
+  const campo = panel.locator('[data-campo="cuenta"]')
+  if ((await campo.evaluate((el) => el.tagName)) === 'SELECT') return campo.inputValue()
+  const marcado = campo.locator('[role="radio"][aria-checked="true"]')
+  return (await marcado.count()) === 1 ? ((await marcado.getAttribute('data-cuenta-id')) ?? '') : ''
 }
 // T-DIS-05, tanda 6 (cobro de cuenta Alt+W como el lienzo): textos y pasos del cobro de cuenta.
 /** Nombre accesible del diálogo. */

@@ -11,7 +11,8 @@ import {
   asegurarTurnoAbierto,
   escanearConLector,
   limpiarTicketSiExiste,
-  esperarConectada, TITULO_COBRO, elegirCuenta,} from './ayudas'
+  esperarConectada, TITULO_COBRO, } from './ayudas'
+import { elegirCuenta } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000 })

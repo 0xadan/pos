@@ -323,7 +323,7 @@ async function cuentaManualTodos(page: Page): Promise<number> {
   return ((await r.json()) as { cuenta: { id: number } }).cuenta.id
 }
 
-// ADR 0028: en los paneles de transferencia, QR y tarjeta, el select de cuenta mide ≥ 52 px y todo control ≥ 44 px.
+// ADR 0028: en los paneles de transferencia, QR y tarjeta, la cuenta (chip o select) mide ≥ 52 px y todo control ≥ 44 px.
 for (const vista of VISTAS) {
   test(`cobro: los paneles de transferencia, QR y tarjeta tienen controles táctiles a ${vista.width}x${vista.height} (tanda 3)`, async ({ page }) => {
     await contarTonosError(page)
@@ -335,8 +335,10 @@ for (const vista of VISTAS) {
         await d.getByTestId(`medio-${medio}`).click()
         const panel = d.getByTestId(`cobro-${medio}`)
         await expect(panel).toBeVisible()
-        const cuenta = panel.getByLabel('Cuenta de cobro')
-        expect((await caja(cuenta)).height, `select de cuenta de ${medio}`).toBeGreaterThanOrEqual(52)
+        // T-DIS-05 tanda 5: la cuenta va en chips (role=radio) de 52 px, o en un <select> con más de 4.
+        const campoCuenta = panel.locator('[data-campo="cuenta"]')
+        const cuenta = (await campoCuenta.evaluate((el) => el.tagName)) === 'SELECT' ? campoCuenta : campoCuenta.getByRole('radio').first()
+        expect((await caja(cuenta)).height, `cuenta de ${medio}`).toBeGreaterThanOrEqual(52)
         const controles = panel.locator('input:visible, select:visible, button:visible')
         const n = await controles.count()
         for (let i = 0; i < n; i++) {
@@ -364,78 +366,8 @@ for (const vista of VISTAS) {
   })
 }
 
-// RF-08, RF-77, ADR 0028: la espera del QR dice su estado con ícono + título + texto (no solo color),
-// con la cuenta regresiva a la vista y botones táctiles; al vencer, el ícono pasa a aviso «!».
-test('espera QR: ícono de estado, título, texto, cuenta regresiva y botones de al menos 44 px; vencido = aviso (tanda 3)', async ({ page }) => {
-  test.setTimeout(120_000)
-  const CUIT = '20123456786'
-  const con = (data: object) => ({ headers: { Origin: ORIGEN }, data })
-  const flags = async (valores: Record<string, unknown>) => {
-    const r = await page.request.get('/api/configuracion')
-    const { flags: f } = (await r.json()) as { flags: { huella: string; valores: object } }
-    const g = await page.request.put('/api/configuracion/flags', con({ huella: f.huella, valores: { ...f.valores, ...valores }, pin: PIN_E2E }))
-    expect(g.status(), await g.text()).toBe(200)
-  }
-  await contarTonosError(page)
-  await abrirEmparejada(page)
-  await asegurarTurnoAbierto(page)
-  await limpiarTicketSiExiste(page)
-  await flags({ mp_integracion_enabled: true, mp_qr_vencimiento: 'PT30S' })
-  const lista = await page.request.get('/api/cuits?incluir_bajas=1')
-  const { cuits } = (await lista.json()) as { cuits: Array<{ cuit: string }> }
-  if (!cuits.some((c) => c.cuit === CUIT)) await page.request.post('/api/cuits', con({ cuit: CUIT, razon_social: 'Almacén Don José', pin: PIN_E2E }))
-  const r = await page.request.post('/api/cuentas-cobro', con({
-    cuit: CUIT, tipo: 'MANUAL', nombre: `QR diseño ${Date.now()}`, alias: null, cvu: null, terminal_id: null,
-    admite_transferencia: false, admite_qr: true, admite_tarjeta: false, pin: PIN_E2E,
-  }))
-  expect(r.status(), await r.text()).toBe(201)
-  const id = ((await r.json()) as { cuenta: { id: number } }).cuenta.id
-  expect((await page.request.post(`/api/cuentas-cobro/${id}/mp`, con({ token: 'TEST-qr-vence-diseno', pin: PIN_E2E }))).status()).toBe(200)
-  expect((await page.request.put(`/api/cuentas-cobro/${id}/mp/caja`, con({ sucursal_id: 'S2', external_pos_id: 'CAJA2', pin: PIN_E2E }))).status()).toBe(200)
-  try {
-    await page.setViewportSize(VISTAS[0])
-    await asegurarCocaCola(page)
-    await page.reload()
-    await expect(page.getByTestId('resumen-turno')).toBeVisible()
-    await escanearConLector(page, EAN_COCA)
-    await expect(page.getByTestId('ticket-item')).toHaveCount(1)
-    await page.waitForTimeout(150)
-    await page.keyboard.press(' ')
-    const d = dialogo(page)
-    await d.getByTestId('medio-qr').click()
-    await elegirCuenta(d.getByTestId('cobro-qr'), id)
-    await d.getByTestId(TESTID_CONFIRMAR_COBRO).click()
-    const espera = page.getByTestId('esperando-qr')
-    await expect(espera).toBeVisible()
-    const icono = espera.getByTestId('estado-espera-icono')
-    await expect(icono).toHaveText('…')
-    await expect(icono).toHaveAttribute('aria-hidden', 'true')
-    await expect(icono).toHaveAttribute('data-tono', 'espera')
-    await expect(espera.getByTestId('estado-espera-titulo')).toHaveText('Esperando el pago')
-    await expect(espera.getByTestId('estado-espera-texto')).toContainText('escanee el QR')
-    await expect(espera.getByTestId('qr-cuenta-regresiva')).toHaveText(/^\d:\d\d$/)
-    for (const nombre of ['Cancelar cobro (Esc)', 'Verificar ahora']) {
-      const b = espera.getByRole('button', { name: nombre })
-      expect((await caja(b)).height, nombre).toBeGreaterThanOrEqual(44)
-    }
-    const dlg = await caja(espera)
-    expect(dlg.y + dlg.height).toBeLessThanOrEqual(768)
-    // Al vencer: aviso con «!», título y los botones de salida.
-    await expect(espera.getByRole('button', { name: 'Generar otro QR' })).toBeVisible({ timeout: 50_000 })
-    await expect(icono).toHaveText('!')
-    await expect(icono).toHaveAttribute('data-tono', 'aviso')
-    await expect(espera.getByTestId('estado-espera-titulo')).toHaveText('El QR venció')
-    expect((await caja(espera.getByRole('button', { name: 'Volver (Esc)' }))).height).toBeGreaterThanOrEqual(44)
-    await page.keyboard.press('Escape')
-    await expect(espera).toHaveCount(0)
-  } finally {
-    await page.request.post('/api/caja/ticket/cobro-qr/cancelar', con({}))
-    await limpiarTicketSiExiste(page)
-    await page.request.post(`/api/cuentas-cobro/${id}/mp/quitar`, con({ pin: PIN_E2E }))
-    await page.request.post(`/api/cuentas-cobro/${id}/baja`, con({ pin: PIN_E2E }))
-    await flags({ mp_integracion_enabled: false, mp_qr_vencimiento: 'PT10M' })
-  }
-})
+// La espera del QR (ícono, título, cuenta regresiva, botones ≥ 44 px, vencido = aviso) la cubre
+// e2e/cobro-medios-diseno.spec.ts con los textos del lienzo (T-DIS-05, tanda 5).
 
 // Tanda 4: tres cifras del fiado con los valores del cliente, banda de límite / alerta / Sin tope, controles táctiles.
 // RF-06, RN-21, CP-34, ADR 0028. Importes en centavos enteros (se parsean del texto, sin float).
@@ -713,27 +645,14 @@ test('espera Point: sin conexión = «!» ámbar con «Mercado Pago no responde�
     await expect(icono).toHaveText('!')
     await expect(icono).toHaveAttribute('data-tono', 'aviso')
     await expect(icono).toHaveAttribute('aria-hidden', 'true')
-    expect((await caja(espera.getByRole('button', { name: 'Pasar a Manual' }))).height).toBeGreaterThanOrEqual(44)
+    await expect(espera.getByTestId('estado-espera-titulo')).toHaveText('Mercado Pago no responde')
+    expect((await caja(espera.getByRole('button', { name: 'Cargar a mano' }))).height).toBeGreaterThanOrEqual(44)
   } finally {
     await limpiar()
   }
 })
 
-test('espera Point: rechazado = «✕» rojo con su título (tanda 5)', async ({ page }) => {
-  test.setTimeout(90_000)
-  const { limpiar } = await esperaPointCon(page, 'TEST-point-rechaza-diseno')
-  try {
-    const espera = page.getByTestId('esperando-point')
-    await expect(espera).toBeVisible()
-    const icono = espera.getByTestId('estado-espera-icono')
-    await expect(icono).toHaveText('✕', { timeout: 40_000 })
-    await expect(icono).toHaveAttribute('data-tono', 'error')
-    await expect(espera.getByTestId('estado-espera-titulo')).toHaveText('Cobro rechazado en terminal')
-    expect((await caja(espera.getByRole('button', { name: /^Volver/ }))).height).toBeGreaterThanOrEqual(44)
-  } finally {
-    await limpiar()
-  }
-})
+// El rechazo del Point («✕» rojo, título y botones) lo cubre e2e/cobro-medios-diseno.spec.ts (tanda 5 de T-DIS-05).
 
 // ---- T-DIS-05, tanda 4: cobro como el lienzo (efectivo al abrir, teclado numérico, monto con formato) ----
 

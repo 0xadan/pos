@@ -1,9 +1,11 @@
 <script lang="ts">
-  // Detalle de la transferencia (T-DIS-03, tanda 3). Solo presentación: los handlers llegan de ModalCobro.
+  // Detalle de la transferencia (T-DIS-03, tanda 3; T-DIS-05, tanda 5: cuenta en chips y recuadro del lienzo).
+  // Solo presentación: los handlers llegan de ModalCobro.
   import type { CuentaCobro } from '../../lib/cobro'
   import CabeceraMedio from './CabeceraMedio.svelte'
   import CampoCuentaCobro from './CampoCuentaCobro.svelte'
   import CampoMontoMedio from './CampoMontoMedio.svelte'
+  import ResumenMedio from './ResumenMedio.svelte'
 
   interface Props {
     tramoId: number | string
@@ -23,8 +25,8 @@
 </script>
 
 <div class="flex flex-col gap-[0.875em]" data-testid="cobro-transferencia">
-  <CabeceraMedio titulo={integrada ? 'Transferencia con Mercado Pago' : 'Transferencia (Manual)'} {enMixto} {enviando} {onQuitar} />
   {#if enMixto}
+    <CabeceraMedio titulo={integrada ? 'Transferencia con Mercado Pago' : 'Transferencia (Manual)'} {enMixto} {enviando} {onQuitar} />
     <CampoMontoMedio id="cobro-monto-transferencia-{tramoId}" etiqueta="Monto transferencia" valor={monto} onInput={onMontoInput} />
   {/if}
   {#if manual}
@@ -35,5 +37,12 @@
       </p>
     {/if}
   {/if}
-  <CampoCuentaCobro id="cobro-cuenta-transferencia-{tramoId}" {cuentas} {cuentaId} elegida={cuentaElegida} {enviando} onElegir={onElegirCuenta} />
+  <CampoCuentaCobro id="cobro-cuenta-transferencia-{tramoId}" titulo="Cuenta que recibe" {cuentas} {cuentaId} elegida={cuentaElegida} sinDetalle={!enMixto} {enviando} onElegir={onElegirCuenta} />
+  {#if !enMixto}
+    <ResumenMedio
+      titulo={integrada ? 'Transferencia con Mercado Pago' : 'Transferencia (Manual)'}
+      texto={cuentaElegida?.alias ? 'Por el monto exacto, al alias ' : cuentaElegida?.cvu ? 'Por el monto exacto, al CVU ' : 'Por el monto exacto'}
+      destacado={cuentaElegida?.alias ?? cuentaElegida?.cvu ?? ''}
+    />
+  {/if}
 </div>

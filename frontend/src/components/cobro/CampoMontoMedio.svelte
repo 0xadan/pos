@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Monto de un tramo digital en cobro mixto (T-DIS-03, tanda 3). Conserva id, data-campo y la edición del modal.
+  // Monto de un tramo digital en cobro mixto (T-DIS-03, tanda 3; T-DIS-05, tanda 5: 56 px como los controles del lienzo). Conserva id, data-campo y la edición del modal.
   interface Props {
     id: string
     etiqueta: string
@@ -16,7 +16,7 @@
     value={valor}
     data-campo="monto"
     oninput={onInput}
-    class="mt-[0.375em] h-[3.25em] w-full rounded-[0.625em] border border-borde-fuerte bg-white px-[1em] text-right text-[1.5em] font-bold text-tinta"
+    class="mt-[0.375em] h-[2.3333em] w-full rounded-[0.5em] border border-borde bg-white px-[0.8333em] text-right text-[1.5em] font-extrabold tabular-nums text-tinta"
     type="text"
     inputmode="decimal"
     autocomplete="off"
