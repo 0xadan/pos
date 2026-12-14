@@ -1,12 +1,16 @@
 <script lang="ts">
   // Opciones (features.json). Las de etapas futuras se ven deshabilitadas con
   // su etapa; impresion_* van en Impresión (RNF-10). T-PC1-24.
+  // T-DIS-06: boceto ConfigOpciones (dos tarjetas: «Se pueden cambiar» y «Solo lectura · se cambian en su etapa»).
   import { untrack } from 'svelte'
   import { centavosAEntrada, parsearCentavos } from '../../lib/dinero'
   import type { Configuracion } from '../../lib/configuracionApi'
   import { UMBRAL_LECTOR_MAX_MS, UMBRAL_LECTOR_MIN_MS, parsearUmbralLector, segundosAVencimiento, textoValorFlag, vencimientoASegundos, VENCIMIENTO_QR_MIN_S } from '../../lib/configuracionVista'
-  import { AVISO_REINICIO, CLASE_BOTON, CLASE_CAMPO, CLASE_SECCION, CLASE_TITULO, mensajeDe, type GuardarSeccion } from './comun'
+  import CampoGestion from '../gestion/CampoGestion.svelte'
+  import { CLASE_BOTON, CLASE_SECCION, mensajeDe, type GuardarSeccion } from './comun'
+  import AvisoReinicio from './AvisoReinicio.svelte'
   import Resultado from './Resultado.svelte'
+  import SeccionConfig from './SeccionConfig.svelte'
 
   let { flags, guardar }: { flags: Configuracion['flags']; guardar: GuardarSeccion } = $props()
 
@@ -40,6 +44,17 @@
   }
 
   const filas = $derived(flags.catalogo.filter((f) => !f.clave.startsWith('impresion_')))
+  const editables = $derived(new Set(filas.filter((f) => f.editable).map((f) => f.clave)))
+  const soloLectura = $derived(filas.filter((f) => !f.editable))
+
+  /** Casilla de 24 px (boceto ConfigOpciones). */
+  const CASILLA = 'm-0 size-[1.5em] flex-none accent-tinta'
+
+  // Sí/No en lugar de una casilla deshabilitada (LEEME-2, decisión 5).
+  function textoSoloLectura(clave: string, valor: unknown): string {
+    if (typeof valor === 'boolean') return valor ? 'Sí' : 'No'
+    return textoValorFlag(clave, valor)
+  }
 
   function inicial() {
     const v = flags.valores
@@ -115,68 +130,83 @@
   }
 </script>
 
-<section class={CLASE_SECCION} aria-label="Opciones">
-  <h2 class={CLASE_TITULO}>Opciones</h2>
-  {#if flags.pendienteReinicio}
-    <p class="mt-2 rounded-lg bg-amber-50 px-4 py-2 font-medium text-amber-900">{AVISO_REINICIO}</p>
+{#snippet casilla(clave: 'fiado_enabled' | 'agrupar_escaneos' | 'ia_module_enabled' | 'mp_integracion_enabled')}
+  {#if editables.has(clave)}
+    <label class="flex min-h-[2.75em] items-center gap-[0.75em]" data-testid="flag-{clave}">
+      <input type="checkbox" class={CASILLA} bind:checked={b[clave]} />
+      {NOMBRES[clave]}
+    </label>
   {/if}
-  <div class="mt-3 grid gap-3 md:grid-cols-2">
-    {#each filas as f (f.clave)}
-      {@const nombre = NOMBRES[f.clave] ?? f.clave}
-      <div data-testid="flag-{f.clave}">
-        {#if !f.editable}
-          {@const valor = flags.valores[f.clave]}
-          <label class="block text-slate-500">
-            {nombre} <span class="text-sm">(desde {f.etapa})</span>
-            {#if typeof valor === 'boolean'}
-              <input type="checkbox" class="ml-2 size-5" checked={valor} disabled />
-            {:else}
-              <input class={CLASE_CAMPO} value={textoValorFlag(f.clave, valor)} disabled />
-            {/if}
-          </label>
-        {:else if f.clave === 'fiado_enabled' || f.clave === 'agrupar_escaneos' || f.clave === 'ia_module_enabled' || f.clave === 'mp_integracion_enabled'}
-          <label class="flex items-center gap-2 font-medium text-slate-700">
-            <input type="checkbox" class="size-5" bind:checked={b[f.clave]} />
-            {nombre}
-          </label>
-        {:else if f.clave === 'terminales'}
-          <div class="font-medium text-slate-700">
-            <span class="block">{nombre}</span>
-            <label class="mt-1 flex items-center gap-2">
-              <input type="checkbox" class="size-5" bind:checked={b.terminales_mp_point} />
-              Mercado Pago Point
-            </label>
-          </div>
-        {:else if f.clave === 'redondeo_precio_multiplo_centavos'}
-          <label class="block font-medium text-slate-700">
-            {nombre}
-            <input class={CLASE_CAMPO} inputmode="decimal" bind:value={b.redondeo} />
-          </label>
-        {:else if f.clave === 'mp_qr_vencimiento'}
-          <label class="block font-medium text-slate-700">
-            {nombre}
-            <input class={CLASE_CAMPO} inputmode="numeric" bind:value={b.vencimiento} />
-          </label>
-        {:else if f.clave === 'lector_umbral_ms'}
-          <label class="block font-medium text-slate-700">
-            {nombre}
-            <input class={CLASE_CAMPO} inputmode="numeric" bind:value={b.umbral} />
-          </label>
-        {:else if f.clave === 'mas_usados'}
-          <div class="flex gap-3">
-            <label class="block flex-1 font-medium text-slate-700">
-              Más usados: cantidad
-              <input class={CLASE_CAMPO} inputmode="numeric" bind:value={b.cantidad} />
-            </label>
-            <label class="block flex-1 font-medium text-slate-700">
-              Más usados: días
-              <input class={CLASE_CAMPO} inputmode="numeric" bind:value={b.dias} />
-            </label>
-          </div>
-        {/if}
-      </div>
-    {/each}
+{/snippet}
+
+{#snippet campo(clave: string, id: string, etiqueta: string, inputmode: 'numeric' | 'decimal', valor: () => string, poner: (v: string) => void)}
+  <CampoGestion {etiqueta} para={id}>
+    <input {id} class="campo-gestion h-[2.8235em]" {inputmode} value={valor()} oninput={(ev) => poner(ev.currentTarget.value)} data-clave={clave} />
+  </CampoGestion>
+{/snippet}
+
+<SeccionConfig titulo="Opciones">
+  {#snippet accion()}
+    <button type="button" class={CLASE_BOTON} onclick={() => void alGuardar()}>Guardar · PIN</button>
+  {/snippet}
+  {#snippet avisos()}
+    {#if flags.pendienteReinicio}<AvisoReinicio />{/if}
+    <Resultado {estado} {error} />
+  {/snippet}
+  <div class="{CLASE_SECCION} shrink-0 gap-[0.75em] px-[1.125em] pt-[1em] pb-[1.25em]">
+    <h3 class="etiqueta-campo m-0">Se pueden cambiar</h3>
+    <div class="grid grid-cols-2 gap-x-[0.875em] gap-y-[0.75em]">
+      {#if editables.has('redondeo_precio_multiplo_centavos')}
+        <div data-testid="flag-redondeo_precio_multiplo_centavos">
+          {@render campo('redondeo_precio_multiplo_centavos', 'flag-redondeo', NOMBRES.redondeo_precio_multiplo_centavos, 'decimal', () => b.redondeo, (v) => (b.redondeo = v))}
+        </div>
+      {/if}
+      {#if editables.has('mp_qr_vencimiento')}
+        <div data-testid="flag-mp_qr_vencimiento">
+          {@render campo('mp_qr_vencimiento', 'flag-vencimiento', NOMBRES.mp_qr_vencimiento, 'numeric', () => b.vencimiento, (v) => (b.vencimiento = v))}
+        </div>
+      {/if}
+      {#if editables.has('lector_umbral_ms')}
+        <div data-testid="flag-lector_umbral_ms">
+          {@render campo('lector_umbral_ms', 'flag-umbral', NOMBRES.lector_umbral_ms, 'numeric', () => b.umbral, (v) => (b.umbral = v))}
+        </div>
+      {/if}
+      {#if editables.has('mas_usados')}
+        <div class="grid grid-cols-2 gap-[0.75em]" data-testid="flag-mas_usados">
+          {@render campo('mas_usados', 'flag-mas-cantidad', 'Más usados: cantidad', 'numeric', () => b.cantidad, (v) => (b.cantidad = v))}
+          {@render campo('mas_usados', 'flag-mas-dias', 'Más usados: días', 'numeric', () => b.dias, (v) => (b.dias = v))}
+        </div>
+      {/if}
+    </div>
+    <div class="mt-[0.5em] grid grid-cols-3 items-start gap-[0.25em]">
+      {@render casilla('fiado_enabled')}
+      {@render casilla('ia_module_enabled')}
+      {@render casilla('agrupar_escaneos')}
+      {@render casilla('mp_integracion_enabled')}
+      {#if editables.has('terminales')}
+        <label class="flex min-h-[2.75em] items-center gap-[0.75em]" data-testid="flag-terminales">
+          <input type="checkbox" class={CASILLA} bind:checked={b.terminales_mp_point} />
+          {NOMBRES.terminales}: Mercado Pago Point
+        </label>
+      {/if}
+    </div>
   </div>
-  <button type="button" class="mt-4 {CLASE_BOTON}" onclick={() => void alGuardar()}>Guardar</button>
-  <Resultado {estado} {error} />
-</section>
+  {#if soloLectura.length > 0}
+    <div class="shrink-0 overflow-hidden rounded-[0.75em] border border-borde bg-superficie">
+      <div class="border-b border-borde bg-suave px-[1.125em] py-[0.75em]">
+        <h3 class="etiqueta-campo m-0">Solo lectura · se cambian en su etapa</h3>
+      </div>
+      {#each soloLectura as f (f.clave)}
+        {@const valor = flags.valores[f.clave]}
+        <div
+          class="grid min-h-[3.2em] grid-cols-[minmax(0,1fr)_minmax(0,1fr)_6.4em] items-center gap-[1.0667em] border-b border-superficie-2 px-[1.2em] text-[0.9375em] last:border-b-0"
+          data-testid="flag-{f.clave}"
+        >
+          <span class="text-tinta-suave">{NOMBRES[f.clave] ?? f.clave}</span>
+          <span class="celda-gestion font-semibold" title={textoSoloLectura(f.clave, valor)}>{textoSoloLectura(f.clave, valor)}</span>
+          <span class="justify-self-end rounded-[0.6667em] border border-dashed border-borde-fuerte bg-superficie-2 px-[0.6667em] py-[0.1667em] text-[0.8em] font-bold whitespace-nowrap text-tinta-suave">desde {f.etapa}</span>
+        </div>
+      {/each}
+    </div>
+  {/if}
+</SeccionConfig>

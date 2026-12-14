@@ -1,10 +1,13 @@
 <script lang="ts">
   // Balanza (10.4, ADR 0025): carpeta/archivo de PLU editable con PIN (RN-21);
   // formato de PLU y etiquetas EAN solo lectura. T-PC4-01, tanda 3.
+  // T-DIS-06: boceto ConfigBalanza (campo de 52 y recuadro de datos).
   import { untrack } from 'svelte'
   import type { Seccion } from '../../lib/configuracionApi'
-  import { CLASE_BOTON, CLASE_CAMPO, CLASE_SECCION, CLASE_TITULO, mensajeDe, type GuardarSeccion } from './comun'
+  import CampoGestion from '../gestion/CampoGestion.svelte'
+  import { CLASE_BOTON, CLASE_SECCION, mensajeDe, type GuardarSeccion } from './comun'
   import Resultado from './Resultado.svelte'
+  import SeccionConfig from './SeccionConfig.svelte'
 
   let { balanza, flags, guardar }: { balanza: Seccion; flags: Seccion; guardar: GuardarSeccion } = $props()
 
@@ -31,31 +34,26 @@
   }
 </script>
 
-<section class={CLASE_SECCION} aria-label="Balanza">
-  <h2 class={CLASE_TITULO}>Balanza</h2>
-  <p class="mt-1 text-sm text-slate-600">Dónde se escribe el archivo de PLU que lee el software de la balanza. Al guardar te pide el PIN. Se aplica al instante.</p>
-  <div class="mt-3 max-w-xl">
-    <label class="block font-medium text-slate-700">
-      Archivo de PLU de la balanza
-      <input
-        class={CLASE_CAMPO}
-        data-testid="balanza-archivo-plu"
-        placeholder="/var/lib/pos/balanza/plu.csv"
-        bind:value={archivo}
-      />
-    </label>
-    <p class="mt-1 text-sm text-slate-500">Ruta completa. Vacío usa la carpeta por defecto.</p>
+<SeccionConfig titulo="Balanza" descripcion="Dónde se escribe el archivo de PLU que lee el software de la balanza. Se aplica al instante.">
+  {#snippet accion()}
+    <button type="button" data-testid="balanza-guardar" class={CLASE_BOTON} onclick={() => void alGuardar()}>Guardar · PIN</button>
+  {/snippet}
+  {#snippet avisos()}<Resultado {estado} {error} />{/snippet}
+  <div class="{CLASE_SECCION} shrink-0">
+    <div class="max-w-[36.25em]">
+      <CampoGestion etiqueta="Archivo de PLU de la balanza" para="balanza-archivo" ayuda="Ruta completa. Vacío usa la carpeta por defecto.">
+        <input id="balanza-archivo" class="campo-gestion" data-testid="balanza-archivo-plu" placeholder="/var/lib/pos/balanza/plu.csv" bind:value={archivo} />
+      </CampoGestion>
+    </div>
+    <dl class="m-0 flex flex-col rounded-[0.75em] bg-fondo px-[1em] py-[0.25em] text-[0.9375em]">
+      <div class="flex min-h-[2.4em] items-center gap-[0.75em] border-b border-superficie-2 last:border-b-0">
+        <dt class="w-[13.3333em] shrink-0 text-tinta-suave">Formato de PLU</dt>
+        <dd class="m-0 font-bold" data-testid="balanza-formato-plu">{formato}</dd>
+      </div>
+      <div class="flex min-h-[2.4em] items-center gap-[0.75em]">
+        <dt class="w-[13.3333em] shrink-0 text-tinta-suave">Etiquetas de la balanza</dt>
+        <dd class="m-0 font-bold" data-testid="balanza-ean">{resumenEan}</dd>
+      </div>
+    </dl>
   </div>
-  <dl class="mt-3 text-sm text-slate-700">
-    <div class="flex gap-2">
-      <dt class="font-medium">Formato de PLU:</dt>
-      <dd data-testid="balanza-formato-plu">{formato}</dd>
-    </div>
-    <div class="flex gap-2">
-      <dt class="font-medium">Etiquetas de la balanza:</dt>
-      <dd data-testid="balanza-ean">{resumenEan}</dd>
-    </div>
-  </dl>
-  <button type="button" data-testid="balanza-guardar" class="mt-4 {CLASE_BOTON}" onclick={() => void alGuardar()}>Guardar</button>
-  <Resultado {estado} {error} />
-</section>
+</SeccionConfig>

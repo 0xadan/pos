@@ -1,8 +1,11 @@
 <script lang="ts">
   // Cambio del PIN del Dueño (RF-26, RNF-04). El PIN no se guarda. T-PC1-24.
+  // T-DIS-06: boceto ConfigPin (tres campos de 52, error debajo, «Cambiar PIN» arriba a la derecha).
   import type { ClienteConfiguracion } from '../../lib/configuracionApi'
-  import { CLASE_BOTON, CLASE_CAMPO, CLASE_SECCION, CLASE_TITULO, mensajeDe } from './comun'
+  import CampoGestion from '../gestion/CampoGestion.svelte'
+  import { CLASE_BOTON, CLASE_SECCION, mensajeDe } from './comun'
   import Resultado from './Resultado.svelte'
+  import SeccionConfig from './SeccionConfig.svelte'
 
   let { cliente }: { cliente: ClienteConfiguracion } = $props()
 
@@ -11,19 +14,26 @@
   let repetido = $state('')
   let enviando = $state(false)
   let estado = $state('')
+  // Validación de la pantalla: debajo de los campos (boceto ConfigPin); lo que responde el backend, como aviso.
   let error = $state('')
+  let errorServidor = $state('')
+  let campoMalo = $state<'actual' | 'nuevo' | 'repetido' | null>(null)
 
   async function enviar(ev: SubmitEvent): Promise<void> {
     ev.preventDefault()
     if (enviando) return
     estado = ''
     error = ''
+    errorServidor = ''
+    campoMalo = null
     if (actual === '' || nuevo === '') {
       error = 'Completá los tres campos.'
+      campoMalo = actual === '' ? 'actual' : 'nuevo'
       return
     }
     if (nuevo !== repetido) {
       error = 'Los PIN nuevos no coinciden.'
+      campoMalo = 'repetido'
       return
     }
     enviando = true
@@ -32,31 +42,32 @@
       actual = nuevo = repetido = ''
       estado = 'PIN cambiado.'
     } catch (e) {
-      error = mensajeDe(e)
+      errorServidor = mensajeDe(e)
     } finally {
       enviando = false
     }
   }
 </script>
 
-<section class={CLASE_SECCION} aria-label="PIN del Dueño">
-  <h2 class={CLASE_TITULO}>PIN del Dueño</h2>
-  <form onsubmit={enviar}>
-    <div class="mt-3 grid gap-3 md:grid-cols-3">
-      <label class="block font-medium text-slate-700">
-        PIN actual
-        <input class={CLASE_CAMPO} type="password" inputmode="numeric" autocomplete="off" bind:value={actual} />
-      </label>
-      <label class="block font-medium text-slate-700">
-        PIN nuevo
-        <input class={CLASE_CAMPO} type="password" inputmode="numeric" autocomplete="off" bind:value={nuevo} />
-      </label>
-      <label class="block font-medium text-slate-700">
-        Repetí el PIN nuevo
-        <input class={CLASE_CAMPO} type="password" inputmode="numeric" autocomplete="off" bind:value={repetido} />
-      </label>
+<SeccionConfig titulo="PIN del Dueño" descripcion="El PIN que piden las acciones del Dueño.">
+  {#snippet accion()}
+    <button type="submit" form="form-pin-dueno" class={CLASE_BOTON} disabled={enviando}>Cambiar PIN</button>
+  {/snippet}
+  {#snippet avisos()}<Resultado {estado} error={errorServidor} />{/snippet}
+  <form id="form-pin-dueno" class="{CLASE_SECCION} shrink-0" onsubmit={enviar}>
+    <div class="grid grid-cols-3 gap-[0.875em]">
+      <CampoGestion etiqueta="PIN actual" para="pin-actual">
+        <input id="pin-actual" class="campo-gestion" type="password" inputmode="numeric" autocomplete="off" bind:value={actual} aria-invalid={campoMalo === 'actual' ? 'true' : undefined} />
+      </CampoGestion>
+      <CampoGestion etiqueta="PIN nuevo" para="pin-nuevo">
+        <input id="pin-nuevo" class="campo-gestion" type="password" inputmode="numeric" autocomplete="off" bind:value={nuevo} aria-invalid={campoMalo === 'nuevo' ? 'true' : undefined} />
+      </CampoGestion>
+      <CampoGestion etiqueta="Repetí el PIN nuevo" para="pin-repetido">
+        <input id="pin-repetido" class="campo-gestion" type="password" inputmode="numeric" autocomplete="off" bind:value={repetido} aria-invalid={campoMalo === 'repetido' ? 'true' : undefined} />
+      </CampoGestion>
     </div>
-    <button type="submit" class="mt-4 {CLASE_BOTON}" disabled={enviando}>Cambiar PIN</button>
+    {#if error}
+      <p class="m-0 text-[0.875em] font-semibold text-error" role="alert">✕ {error}</p>
+    {/if}
   </form>
-  <Resultado {estado} {error} />
-</section>
+</SeccionConfig>
