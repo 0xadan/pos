@@ -29,7 +29,7 @@ import {
   tonosError,
   esperarConectada,
   irAGestion, TITULO_COBRO, } from './ayudas'
-import { elegirCuenta } from './ayudas-medios'
+import { elegirCuenta } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 10_000 })
@@ -459,7 +459,7 @@ test('cobroQR_429_salida: al salir de la espera vuelve a «Esperando el pago»',
     enviar!(JSON.stringify({ tipo: 'cobro_qr', datos: { ...cobro, limitado: false, reintento_en: null, sin_conexion: false, mensaje: '' } }))
     await expect(espera(page).getByTestId('qr-mensaje')).toHaveText('')
     await expect(espera(page).getByRole('heading', { name: 'Esperando el pago' })).toBeVisible()
-    await expect(espera(page).getByText('Que el cliente escanee el QR de la caja.')).toBeVisible()
+    await expect(espera(page).getByTestId('estado-espera-texto')).toHaveText('Que escanee el QR de la caja')
     await expect(espera(page).getByRole('button', { name: 'Ya pagó: cargar a mano' })).toHaveCount(0)
     // El visor de PC-5 es otro: cobro_visor no mueve nada en la caja.
     enviar!(JSON.stringify({ tipo: 'cobro_visor', datos: { venta_id: cobro.venta_id, monto_centavos: 1_300_000, estado: 'Aprobado', vence_en: cobro.vence_en } }))

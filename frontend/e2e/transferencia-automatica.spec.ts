@@ -30,7 +30,7 @@ import {
   limpiarTicketSiExiste,
   tonosError,
   esperarConectada, TITULO_COBRO, } from './ayudas'
-import { cuentaElegida, elegirCuenta } from './ayudas-medios'
+import { cuentaElegida, elegirCuenta } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000 })

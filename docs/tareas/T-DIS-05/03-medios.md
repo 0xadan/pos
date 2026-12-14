@@ -14,10 +14,13 @@ Rama `t-dis-05-medios` (worktree aparte). Lado a lado en `pos-rediseno/t-dis-05/
 ## Fuera de mis archivos (mínimo, anotado)
 - `views/CajaPC.svelte`: a las tres esperas se les pasa `cuentas={cobro.cuentas}` (chips bloqueados) y `onOtroMedio={() => void cobro.abrirModalCobro()}`. Nada más.
 
-## Al mergear (lo tiene que hacer quien une las ramas)
-- `e2e/ayudas.ts` → `elegirCuenta` tiene que pasar a la versión de `e2e/ayudas-medios.ts` (re-exportarla). Hasta entonces fallan los `elegirCuenta` de `caja-cobro`, `cobro-diseno`, `cobro-mixto-digital`, `cuentas-mp` y `validacion-cobro` (siguen usando `selectOption`).
-- `e2e/cobro-diseno.spec.ts`: los casos de espera de las tandas 3 y 5 de T-DIS-03 (líneas ~366–430 y ~636–665) y el de panel de medios (`getByLabel('Cuenta de cobro')`, ~337) verifican textos y el select de antes; los reemplaza `e2e/cobro-medios-diseno.spec.ts` (mismas reglas: ícono, tono, ≥ 44 px, «Mercado Pago no responde», rechazo). Hay que borrarlos o pasarlos a los textos nuevos.
-- «Confirmar a mano» (RF-77) sigue en el pie (`CobroPie`, del otro carril); el plan lo quería como enlace en el panel.
+## Cierre tras el merge de main (segunda sesión)
+- `elegirCuenta` (chips o select) y `cuentaElegida` pasaron a `e2e/ayudas.ts`; `e2e/ayudas-medios.ts` queda solo con lo de crear y limpiar cuentas. Usos arreglados en `validacion-cobro` (con `cuentaElegida` en vez de `toHaveValue`) y en las specs propias.
+- `cobro-diseno`: el caso de paneles a 3 tamaños pasa a chips (≥ 52 px); el de Point sin conexión, a «Mercado Pago no responde» y «Cargar a mano». Se borraron «espera QR (tanda 3)» y «Point rechazado (tanda 5)»: los cubre `cobro-medios-diseno` (ícono, tono, `aria-hidden`, ≥ 44 px, vencido, rechazo). `cobro-qr`: texto «Que escanee el QR de la caja».
+- `caracterizacion-cobro-errores`: un chip no se desmarca, así que «sin cuenta» se llega como en CP-28 (ninguna cuenta apta → nada preseleccionado, tocando solo `apta` en la respuesta de aptitud). Mensajes, foco y «sin POST» verificados igual que antes.
+- Foco de los chips: el grupo ya no dibuja un recuadro alrededor de la fila (`sin-aro`); el foco se ve como halo en el chip elegido (prueba en `cobro-medios-diseno`).
+- `cobro-medios-diseno` filtra en la página el listado de cuentas a las de cada prueba (el backend compartido trae cuentas de otras specs); así el caso de chips ya no se saltea.
+- Lado a lado regenerados con el marco de la pasada 4b: coinciden salvo las excepciones de abajo. Mixto con un tramo QR o transferencia: chips y pie sin desbordes.
 
 ## Diferencias que quedan (excepciones)
 - Fondo detrás del diálogo: el lienzo pinta un marco opaco; la app usa el velo de `MarcoCobro` (otro carril).
@@ -30,3 +33,4 @@ Rama `t-dis-05-medios` (worktree aparte). Lado a lado en `pos-rediseno/t-dis-05/
 - Vitest: `lib/estadoVisualEspera.test.ts` reescrito; suite completa en verde.
 - e2e nuevo `e2e/cobro-medios-diseno.spec.ts` (chips/select, las cuatro esperas, vencido con «Elegir otro medio» que vuelve al cobro, sin red) + ayuda `e2e/ayudas-medios.ts`.
 - Specs propias actualizadas solo en textos de botones y en `elegirCuenta` (nada de lo que verifican): `cobro-qr`, `cobro-qr-serie`, `cobro-point`, `transferencia-automatica`, `caracterizacion-dedupe-qr`.
+- Cierre: vitest 3253, `make lint` en verde; e2e de las 31 specs que abren el cobro en 3 corridas (86 + 115 + 196 pasadas; las fallas de las dos primeras, arregladas y vueltas a correr en la tercera).

@@ -1,7 +1,7 @@
 <script lang="ts">
   // Cuenta que cobra (T-DIS-05, tanda 5): chips como el lienzo (role="radio", «✓» en la elegida) con hasta
   // 4 cuentas; con más, un <select> con el mismo rótulo. El contenedor lleva data-campo="cuenta" (ahí va el
-  // foco al elegir el medio): ← → cambian de chip. Los chips no roban el foco (tabindex -1, RN-15).
+  // foco al elegir el medio): ← → cambian de chip. Su foco se ve como halo en el chip elegido (sin recuadro). Los chips no roban el foco (tabindex -1, RN-15).
   // Cada chip es un <button value=id>: onElegir lee ev.currentTarget.value igual que con el <select>.
   import type { CuentaCobro } from '../../lib/cobro'
 
@@ -51,7 +51,7 @@
       data-campo="cuenta"
       tabindex="-1"
       onkeydown={alTeclear}
-      class="flex flex-wrap gap-[0.5em] outline-none"
+      class="group sin-aro flex flex-wrap gap-[0.5em] outline-none"
     >
       {#each cuentas as c (c.id)}
         {@const marcada = c.id === cuentaId}
@@ -66,7 +66,7 @@
           onmousedown={(ev) => ev.preventDefault()}
           onclick={onElegir}
           class="flex h-[3.25em] items-center rounded-full px-[1.125em] text-[1em] font-semibold disabled:cursor-default {marcada
-            ? 'border-2 border-foco bg-seleccion text-info-texto'
+            ? 'border-2 border-foco bg-seleccion text-info-texto group-focus-visible:shadow-[0_0_0_4px_var(--color-foco-halo)]'
             : 'border border-borde bg-white text-tinta enabled:hover:bg-suave'}"
         >
           {marcada ? '✓ ' : ''}{c.nombre}

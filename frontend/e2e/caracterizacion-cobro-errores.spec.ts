@@ -19,7 +19,7 @@ import {
   limpiarTicketSiExiste,
   prepararCuitFacturable,
   tonosError,
-  esperarConectada, TITULO_COBRO,} from './ayudas'
+  esperarConectada, TITULO_COBRO, elegirCuenta,} from './ayudas'
 import {
   OSC_POR_SONIDO,
   bajaCuenta,
@@ -95,6 +95,20 @@ test.afterAll(async ({ browser }) => {
     await page.close()
   }
 })
+
+/**
+ * T-DIS-05 tanda 5: la cuenta va en chips y un chip no se desmarca. «Sin cuenta» se alcanza como en CP-28:
+ * ninguna cuenta del medio es apta y el cobro no preselecciona ninguna. La respuesta del backend se toca solo
+ * en «apta» (las que no están en `aptas` pasan a no aptas, sin rubros faltantes). Va antes de abrir el cobro.
+ */
+async function soloAptas(page: Page, aptas: number[]): Promise<void> {
+  await page.route('**/api/caja/ticket/aptitud-cobro', async (route) => {
+    const real = await route.fetch()
+    const cuerpo = (await real.json()) as { cuentas?: Array<{ id: number; apta: boolean; faltantes: number[] | null }> | null }
+    cuerpo.cuentas = (cuerpo.cuentas ?? []).map((c) => (aptas.includes(c.id) ? c : { ...c, apta: false, faltantes: [] }))
+    await route.fulfill({ response: real, json: cuerpo })
+  })
+}
 
 /** Abre el cobro con una Coca-Cola ($1.500) y elige un medio (clic, con la lectura ya hecha). */
 async function abrirCobro(page: Page, medio: 'efectivo' | 'transferencia' | 'qr' | 'tarjeta' | 'fiado'): Promise<void> {
@@ -175,15 +189,15 @@ for (const [medio, nombre] of [
   ['qr', 'QR'],
 ] as const) {
   test(`cobro errores: ${nombre} sin cuenta de cobro`, async ({ page }) => {
+    await soloAptas(page, [])
     await abrirCobro(page, medio)
-    await campo(tramo(page, 0), 'cuenta').selectOption('')
     await afirmarFalla(page, `Elegí una cuenta de cobro para ${nombre}.`, campo(tramo(page, 0), 'cuenta'))
   })
 
   test(`cobro errores: ${nombre} con monto vacío y sin cuenta avisa primero el monto`, async ({ page }) => {
+    // T-DIS-05 tanda 6: se ve un tramo por vez; la cuenta queda vacía antes de sumar el efectivo.
+    await soloAptas(page, [])
     await abrirCobro(page, medio)
-    // T-DIS-05 tanda 6: se ve un tramo por vez; la cuenta se vacía antes de sumar el efectivo.
-    await campo(tramo(page, 0), 'cuenta').selectOption('')
     await sumar(page, 'efectivo')
     await afirmarFalla(page, `Ingresá un monto de ${nombre} válido.`, null)
   })
@@ -196,8 +210,8 @@ test('cobro errores: tarjeta con monto vacío', async ({ page }) => {
 })
 
 test('cobro errores: tarjeta sin cuenta de cobro', async ({ page }) => {
+  await soloAptas(page, [])
   await abrirCobro(page, 'tarjeta')
-  await campo(tramo(page, 0), 'cuenta').selectOption('')
   await afirmarFalla(page, 'Elegí una cuenta de cobro para tarjeta.', campo(tramo(page, 0), 'cuenta'))
 })
 
@@ -215,7 +229,7 @@ test('cobro errores: tarjeta con recargo negativo', async ({ page }) => {
 
 // --- ModalCobro: pedirIntegrado (Point) ---
 
-async function abrirPoint(page: Page, token: string, ean: string = EAN_COCA, total: string = '$1.500'): Promise<void> {
+async function abrirPoint(page: Page, token: string, ean: string = EAN_COCA, total: string = '$1.500', soloPointApta = false): Promise<void> {
   await contarTonosError(page)
   await abrirEmparejada(page)
   await asegurarTurnoAbierto(page)
@@ -227,6 +241,7 @@ async function abrirPoint(page: Page, token: string, ean: string = EAN_COCA, tot
   expect(mp.status(), await mp.text()).toBe(200)
   const term = await page.request.put(`/api/cuentas-cobro/${cuentaPoint}/mp/terminal`, con({ terminal_id: 'TERM-1', pin: PIN_E2E }))
   expect(term.status(), await term.text()).toBe(200)
+  if (soloPointApta) await soloAptas(page, [cuentaPoint])
   await page.reload()
   await expect(page.getByTestId('resumen-turno')).toBeVisible()
   await esperarConectada(page)
@@ -234,7 +249,7 @@ async function abrirPoint(page: Page, token: string, ean: string = EAN_COCA, tot
   await expect(page.getByTestId('ticket-total')).toHaveText(total)
   await page.getByTestId('boton-cobrar').click()
   await dialogo(page).getByTestId('medio-tarjeta').click()
-  await campo(tramo(page, 0), 'cuenta').selectOption(String(cuentaPoint))
+  await elegirCuenta(tramo(page, 0), cuentaPoint)
 }
 
 async function cerrarPoint(page: Page): Promise<void> {
@@ -285,10 +300,10 @@ test('cobro errores: Point con otro medio sin monto avisa «en cada pago» y enf
 })
 
 test('cobro errores: Point con una transferencia sin cuenta avisa «en cada pago» y enfoca su cuenta', async ({ page }) => {
-  await abrirPoint(page, 'TEST-point-ok-carac5')
+  // La transferencia sumada queda sin cuenta (ninguna apta, CP-28).
+  await abrirPoint(page, 'TEST-point-ok-carac5', EAN_COCA, '$1.500', true)
   try {
     await sumar(page, 'transferencia')
-    await campo(tramo(page, 1), 'cuenta').selectOption('')
     // T-DIS-05 tanda 6: se ve el tramo sumado; su monto completa el del primero.
     await campo(tramo(page, 1), 'monto').fill('1000')
     await expect(campo(tramo(page, 0), 'monto')).toHaveValue('500')
@@ -307,7 +322,7 @@ test('cobro errores: confirmar con el aviso de rubro pendiente', async ({ page }
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.000')
   await page.getByTestId('boton-cobrar').click()
   await dialogo(page).getByTestId('medio-transferencia').click()
-  await campo(tramo(page, 0), 'cuenta').selectOption(String(cuentaAlmacen))
+  await elegirCuenta(tramo(page, 0), cuentaAlmacen)
   const aviso = dialogo(page).getByTestId('aviso-rubro')
   await expect(aviso).toBeVisible()
   await afirmarFalla(page, 'Elegí otra cuenta o tocá «Cobrar igual».', aviso.getByRole('button').first(), 'enter')

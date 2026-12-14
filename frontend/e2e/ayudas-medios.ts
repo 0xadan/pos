@@ -1,21 +1,7 @@
 // T-DIS-05, tanda 5: ayudas de los medios digitales del cobro (transferencia, QR, tarjeta) y sus esperas.
-// La cuenta se elige con chips role="radio" (hasta 4 cuentas) o con un <select> (más de 4), en el
-// contenedor data-campo="cuenta". Backend con POS_MP=falso: nunca Mercado Pago real.
-import { expect, type Locator, type Page } from '@playwright/test'
+// elegirCuenta y cuentaElegida viven en ayudas.ts. Backend con POS_MP=falso: nunca Mercado Pago real.
+import { expect, type Page } from '@playwright/test'
 import { ORIGEN, PIN_E2E } from './ayudas'
-
-/** Elige la cuenta de cobro de un panel del cobro: chip (role=radio) o <select>, según cuántas haya. */
-export async function elegirCuenta(panel: Locator, id: number | string): Promise<void> {
-  const campo = panel.locator('[data-campo="cuenta"]')
-  await expect(campo).toBeVisible()
-  if ((await campo.evaluate((el) => el.tagName)) === 'SELECT') {
-    await campo.selectOption(String(id))
-    return
-  }
-  const chip = campo.locator(`[role="radio"][data-cuenta-id="${id}"]`)
-  await chip.click()
-  await expect(chip).toHaveAttribute('aria-checked', 'true')
-}
 
 export const CUIT_MEDIOS = '20123456786'
 const con = (data: object) => ({ headers: { Origin: ORIGEN }, data })
@@ -75,21 +61,4 @@ export async function limpiarMedios(page: Page, ids: number[]): Promise<void> {
     await page.request.post(`/api/cuentas-cobro/${id}/mp/quitar`, con({ pin: PIN_E2E }))
     await page.request.post(`/api/cuentas-cobro/${id}/baja`, con({ pin: PIN_E2E }))
   }
-}
-
-/** Ids de las cuentas activas que admiten un medio (para contar chips con lo que ya haya en el backend). */
-export async function cuentasActivasDe(page: Page, medio: 'TRANSFERENCIA' | 'QR' | 'TARJETA'): Promise<number[]> {
-  const r = await page.request.get('/api/cuentas-cobro')
-  const { cuentas } = (await r.json()) as { cuentas: Array<{ id: number; activo: boolean; admite_transferencia: boolean; admite_qr: boolean; admite_tarjeta: boolean }> }
-  return cuentas
-    .filter((c) => c.activo && (medio === 'TRANSFERENCIA' ? c.admite_transferencia : medio === 'QR' ? c.admite_qr : c.admite_tarjeta))
-    .map((c) => c.id)
-}
-
-/** Id de la cuenta elegida en un panel del cobro (chip marcado o valor del <select>); '' si no hay. */
-export async function cuentaElegida(panel: Locator): Promise<string> {
-  const campo = panel.locator('[data-campo="cuenta"]')
-  if ((await campo.evaluate((el) => el.tagName)) === 'SELECT') return campo.inputValue()
-  const marcado = campo.locator('[role="radio"][aria-checked="true"]')
-  return (await marcado.count()) === 1 ? ((await marcado.getAttribute('data-cuenta-id')) ?? '') : ''
 }

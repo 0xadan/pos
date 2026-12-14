@@ -2,7 +2,7 @@
 // RF-54 RN-09 RN-11 RN-15 RN-16 RN-21 CP-08 CP-28 @PC-3 HU-08. Backend con POS_ARCA=falso y POS_MP=falso.
 //
 // Contrato de pantalla (dev-frontend lo implementa; ninguna acción depende de atajos):
-//   - ModalCobro, Transferencia (Manual): «Cuenta de cobro» (select) llega preseleccionada con la
+//   - ModalCobro, Transferencia (Manual): la cuenta (chips, T-DIS-05) llega preseleccionada con la
 //     primera cuenta APTA (GET /api/caja/ticket/aptitud-cobro); sin cuenta apta queda en «Elegí una cuenta…».
 //   - Elegir una cuenta no apta muestra data-testid="aviso-rubro" (role="alert") con el nombre de los
 //     rubros que faltan y los botones «Cobrar igual» y «Elegir otra cuenta». «Cobrar igual» lo cierra y
@@ -29,7 +29,7 @@ import {
   escanearConLector,
   limpiarTicketSiExiste,
   tonosError,
-  irAGestion, TITULO_COBRO, elegirCuenta,} from './ayudas'
+  irAGestion, TITULO_COBRO, elegirCuenta, cuentaElegida,} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 10_000 })
@@ -114,11 +114,11 @@ test('validacionCobro_CP28: sin cuenta apta no preselecciona; la no apta avisa y
   const cuentaA = await crearCuentaTransferencia(page, CUIT_A, 'Cuenta A rubros')
   try {
     const panel = await abrirTransferencia(page, EAN_QUESO, '$1.000')
-    const cuenta = panel.getByLabel('Cuenta de cobro')
-    await expect(cuenta).toHaveValue('') // CP-28: ninguna apta, ninguna preseleccionada
+    // T-DIS-05 tanda 5: la cuenta va en chips; «ninguna elegida» = ningún chip marcado.
+    await expect.poll(() => cuentaElegida(panel)).toBe('') // CP-28: ninguna apta, ninguna preseleccionada
     await expect(page.getByTestId('aviso-rubro')).toHaveCount(0)
 
-    await cuenta.selectOption(String(cuentaA))
+    await elegirCuenta(panel, cuentaA)
     const aviso = page.getByTestId('aviso-rubro')
     await expect(aviso).toBeVisible()
     // C3: el foco pasa solo al aviso, así Enter lo activa.
@@ -131,9 +131,9 @@ test('validacionCobro_CP28: sin cuenta apta no preselecciona; la no apta avisa y
 
     await otra.click()
     await expect(aviso).toHaveCount(0)
-    await expect(cuenta).toHaveValue('')
+    await expect.poll(() => cuentaElegida(panel)).toBe('')
 
-    await cuenta.selectOption(String(cuentaA))
+    await elegirCuenta(panel, cuentaA)
     await page.getByTestId('aviso-rubro').getByRole('button', { name: 'Cobrar igual' }).click()
     await expect(page.getByTestId('aviso-rubro')).toHaveCount(0)
     await page.getByTestId('boton-confirmar-cobro').click()
@@ -174,7 +174,7 @@ test('validacionCobro_CP28: preselecciona la primera cuenta apta del medio', asy
   const cuentaB = await crearCuentaTransferencia(page, CUIT_B, 'Cuenta B orden')
   try {
     const panel = await abrirTransferencia(page, EAN_QUESO, '$1.000')
-    await expect(panel.getByLabel('Cuenta de cobro')).toHaveValue(String(cuentaB))
+    await expect.poll(() => cuentaElegida(panel)).toBe(String(cuentaB))
     await expect(page.getByTestId('aviso-rubro')).toHaveCount(0)
   } finally {
     await limpiarTicketSiExiste(page)
@@ -191,7 +191,7 @@ test('validacionCobro_CP08: el tope exige documento y condición; debajo no los 
   try {
     // Debajo del tope: sin bloque, se cobra normal.
     let panel = await abrirTransferencia(page, EAN_BAJO_TOPE, '$9.999.999,99')
-    await expect(panel.getByLabel('Cuenta de cobro')).toHaveValue(String(cuentaB))
+    await expect.poll(() => cuentaElegida(panel)).toBe(String(cuentaB))
     await expect(dialogo(page).getByTestId('bloque-receptor')).toHaveCount(0)
     await page.keyboard.press('Escape')
     await expect(dialogo(page)).toHaveCount(0)
@@ -253,7 +253,7 @@ test('validacionCobro_C2: sin aptitud, falta_receptor muestra el bloque del rece
   try {
     await page.route('**/api/caja/ticket/aptitud-cobro', (r) => r.fulfill({ status: 500, body: '{}' }))
     await abrirTransferencia(page, EAN_TOPE, '$10.000.000')
-    await expect(dialogo(page).getByLabel('Cuenta de cobro')).toHaveValue(String(cuentaB))
+    await expect.poll(() => cuentaElegida(dialogo(page))).toBe(String(cuentaB))
     await expect(dialogo(page).getByTestId('bloque-receptor')).toHaveCount(0)
     await page.getByTestId('boton-confirmar-cobro').click()
     const bloque = dialogo(page).getByTestId('bloque-receptor')

@@ -25,7 +25,8 @@ import {
   esperarConectada,
   limpiarTicketSiExiste,
 } from './ayudas'
-import { crearCuentaMedios, cuentasActivasDe, elegirCuenta, guardarFlagsMedios, limpiarMedios } from './ayudas-medios'
+import { elegirCuenta } from './ayudas'
+import { crearCuentaMedios, guardarFlagsMedios, limpiarMedios } from './ayudas-medios'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000, viewport: { width: 1366, height: 768 } })
@@ -34,7 +35,19 @@ const caja = async (loc: Locator) => (await loc.boundingBox())!
 const dialogo = (page: Page) => page.getByRole('dialog', { name: TITULO_COBRO })
 const SIN_PROMESAS = /factura se hace sola|sin internet/i
 
-async function prepararCaja(page: Page, flags: Record<string, unknown>): Promise<void> {
+/**
+ * El backend es compartido con otras specs, que dejan cuentas activas: la caja ve solo las de esta prueba
+ * (`propias`, que se van sumando), así los chips no dependen del orden. Solo filtra el listado
+ * GET /api/cuentas-cobro de la página; el backend valida igual.
+ */
+async function prepararCaja(page: Page, flags: Record<string, unknown>, propias: number[]): Promise<void> {
+  await page.route(/\/api\/cuentas-cobro(\?.*)?$/, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    const real = await route.fetch()
+    const cuerpo = (await real.json()) as { cuentas?: Array<{ id: number }> | null }
+    cuerpo.cuentas = (cuerpo.cuentas ?? []).filter((c) => propias.includes(c.id))
+    await route.fulfill({ response: real, json: cuerpo })
+  })
   await contarTonosError(page)
   await abrirEmparejada(page)
   await asegurarTurnoAbierto(page)
@@ -70,6 +83,8 @@ async function verificarMarcoEspera(espera: Locator, medio: 'transferencia' | 'q
   await expect(lista.locator('[data-testid^="espera-medio-"]')).toHaveCount(5)
   await expect(lista.getByTestId(`espera-medio-${medio}`)).toHaveAttribute('aria-current', 'true')
   for (const b of await lista.getByRole('button').all()) await expect(b).toBeDisabled()
+  // El ícono es decorativo: el estado lo dicen el título y el texto (no solo el color).
+  await expect(espera.getByTestId('estado-espera-icono')).toHaveAttribute('aria-hidden', 'true')
   const icono = await caja(espera.getByTestId('estado-espera-icono'))
   expect(Math.round(icono.width)).toBe(64)
   expect(Math.round(icono.height)).toBe(64)
@@ -91,10 +106,8 @@ async function botonesEnFila(espera: Locator, nombres: (string | RegExp)[]): Pro
 // RF-07, ADR 0028: chips por cuenta con ≤ 4; con más, el <select>. El nombre del grupo es el del lienzo.
 test('cuenta en chips (≤ 4) con su rótulo por medio, y <select> con más de 4', async ({ page }) => {
   test.setTimeout(120_000)
-  await prepararCaja(page, { mp_integracion_enabled: false })
-  const previas = await cuentasActivasDe(page, 'QR')
-  test.skip(previas.length > 2, 'Hay cuentas QR de otra spec en este backend')
   const ids: number[] = []
+  await prepararCaja(page, { mp_integracion_enabled: false }, ids)
   try {
     ids.push(await crearCuentaMedios(page, { nombre: 'QR chips A', medio: 'QR' }))
     ids.push(await crearCuentaMedios(page, { nombre: 'QR chips B', medio: 'QR' }))
@@ -103,7 +116,7 @@ test('cuenta en chips (≤ 4) con su rótulo por medio, y <select> con más de 4
     await expect(grupo).toBeVisible()
     await expect(grupo).toHaveAttribute('data-campo', 'cuenta')
     const chips = grupo.getByRole('radio')
-    await expect(chips).toHaveCount(previas.length + 2)
+    await expect(chips).toHaveCount(2)
     for (const c of await chips.all()) expect((await caja(c)).height).toBeGreaterThanOrEqual(44)
     const b = grupo.getByRole('radio', { name: /QR chips B/ })
     await b.click()
@@ -112,6 +125,15 @@ test('cuenta en chips (≤ 4) con su rótulo por medio, y <select> con más de 4
     await expect(grupo.getByRole('radio', { name: /QR chips A/ })).toHaveAttribute('aria-checked', 'false')
     // El foco sigue en el cobro (RN-15): no queda en el chip tocado.
     await expect(b).not.toBeFocused()
+    // ← → cambian de chip; el foco del grupo se ve en el chip elegido (halo), no como un recuadro alrededor de la fila.
+    await grupo.focus()
+    await page.keyboard.press('ArrowLeft')
+    const a = grupo.getByRole('radio', { name: /QR chips A/ })
+    await expect(a).toHaveAttribute('aria-checked', 'true')
+    await expect(grupo).toBeFocused()
+    await expect(grupo).toHaveCSS('outline-style', 'none')
+    await expect(a).toHaveCSS('box-shadow', /rgb\(201, 216, 242\)/)
+    await expect(b).toHaveCSS('box-shadow', 'none')
 
     // Transferencia y tarjeta: su rótulo.
     const d = dialogo(page)
@@ -145,8 +167,8 @@ test('cuenta en chips (≤ 4) con su rótulo por medio, y <select> con más de 4
 // RF-08, RN-03, RF-77: espera de la transferencia dentro del cobro, como el lienzo.
 test('espera de transferencia: marco del cobro, «Esperando la transferencia», alias y botones del lienzo', async ({ page }) => {
   test.setTimeout(90_000)
-  await prepararCaja(page, { mp_integracion_enabled: true })
   const ids: number[] = []
+  await prepararCaja(page, { mp_integracion_enabled: true }, ids)
   try {
     ids.push(await crearCuentaMedios(page, { nombre: 'Transf lienzo', medio: 'TRANSFERENCIA', alias: 'local.lienzo.mp', token: `TEST-transf-nada-lienzo${Date.now()}` }))
     const panel = await abrirCobroCon(page, 'transferencia')
@@ -174,8 +196,8 @@ test('espera de transferencia: marco del cobro, «Esperando la transferencia», 
 // «El QR venció sin pago» con «Elegir otro medio» (vuelve al cobro) y «Generar otro QR».
 test('espera de QR y QR vencido como el lienzo; «Elegir otro medio» vuelve al cobro', async ({ page }) => {
   test.setTimeout(150_000)
-  await prepararCaja(page, { mp_integracion_enabled: true, mp_qr_vencimiento: 'PT30S' })
   const ids: number[] = []
+  await prepararCaja(page, { mp_integracion_enabled: true, mp_qr_vencimiento: 'PT30S' }, ids)
   try {
     ids.push(await crearCuentaMedios(page, { nombre: 'QR lienzo', medio: 'QR', token: `TEST-qr-vence-lienzo${Date.now()}` }))
     const panel = await abrirCobroCon(page, 'qr')
@@ -216,8 +238,8 @@ test('espera de QR y QR vencido como el lienzo; «Elegir otro medio» vuelve al 
 // RF-53, RN-14: Point esperando y rechazado como el lienzo; el texto del rechazo en gris neutro (17.4).
 test('espera de Point y rechazo: «Pasá la tarjeta por el Point» y «El Point rechazó la tarjeta»', async ({ page }) => {
   test.setTimeout(120_000)
-  await prepararCaja(page, { mp_integracion_enabled: true, terminales: ['manual', 'mp_point'] })
   const ids: number[] = []
+  await prepararCaja(page, { mp_integracion_enabled: true, terminales: ['manual', 'mp_point'] }, ids)
   try {
     ids.push(await crearCuentaMedios(page, { nombre: 'Point lienzo', medio: 'TARJETA', token: `TEST-point-rechaza-lienzo${Date.now()}` }))
     const panel = await abrirCobroCon(page, 'tarjeta')
@@ -247,8 +269,8 @@ test('espera de Point y rechazo: «Pasá la tarjeta por el Point» y «El Point 
 // RF-08, RN-14: sin respuesta de Mercado Pago el título dice el problema, con «Reintentar» y cargar a mano.
 test('espera sin respuesta de Mercado Pago: «Mercado Pago no responde», «Reintentar» y «Ya pagó: cargar a mano»', async ({ page }) => {
   test.setTimeout(120_000)
-  await prepararCaja(page, { mp_integracion_enabled: true })
   const ids: number[] = []
+  await prepararCaja(page, { mp_integracion_enabled: true }, ids)
   try {
     ids.push(await crearCuentaMedios(page, { nombre: 'QR caído lienzo', medio: 'QR', token: `TEST-qr-caido-lienzo${Date.now()}` }))
     const panel = await abrirCobroCon(page, 'qr')
