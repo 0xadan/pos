@@ -21,7 +21,7 @@
   import ChipsCC from './cobrocc/ChipsCC.svelte'
   import ResumenCobroCC from './cobrocc/ResumenCobroCC.svelte'
   import TarjetaClienteCC from './cobrocc/TarjetaClienteCC.svelte'
-  import TecladoCC from './cobrocc/TecladoCC.svelte'
+  import TecladoNumerico from './marco/TecladoNumerico.svelte'
 
   let {
     clientePreseleccionadoId = null,
@@ -549,7 +549,7 @@
         {/if}
       {/if}
     </div>
-    <TecladoCC onTecla={alTecla} deshabilitado={enviando || buscando} />
+    <TecladoNumerico onTecla={alTecla} deshabilitado={enviando || buscando} testid="cc-teclado" variante="cuenta" />
     </div>
   {/if}
 

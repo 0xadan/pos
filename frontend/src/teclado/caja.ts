@@ -137,6 +137,11 @@ export interface ContextoCaja {
   fiadoHabilitado?: boolean
   /** El detector del lector marcó la tecla como parte de una ráfaga (T-PC1-11). */
   enRafaga?: boolean
+  /**
+   * La ventanita del PIN del Dueño está abierta (va con modalAbierto: true; T-DIS-04 tanda 0). Tapa al modal que
+   * la pidió: solo Esc / volver (la cierran) y Enter (Aceptar); las flechas y atajos del modal de abajo no actúan.
+   */
+  pinAbierto?: boolean
 }
 
 export interface EntradaCodigo {
@@ -260,6 +265,7 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
     if (ctx.enviando) return 'ninguna'
     if (t.key === 'Escape') return 'cancelar'
     if (esVolver(id, mapa)) return 'cancelar'
+    if (ctx.pinAbierto) return t.key === 'Enter' && !t.repeat && sinMods ? 'confirmar' : 'ninguna'
     // RN-15: con la orden abierta solo se puede cancelar o volver.
     if (ctx.esperandoQR) return 'ninguna'
     if (ctx.ayudaAbierta && !t.repeat && !ctx.enRafaga && mapa !== null && accionPara(mapa, id, 'escaneo') === 'ayuda') return 'cancelar'

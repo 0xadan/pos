@@ -86,7 +86,7 @@
     {
       "id": "2-espera",
       "paso": 2,
-      "descripcion": "cualquiera de espera, ayuda, cliente, cobroCC, cancelar, caja, ajuste, cajon, consultarVentas, informe, senaEnvase",
+      "descripcion": "cualquiera de espera, ayuda, cliente, cobroCC, cancelar, caja, ajuste, pin, consultarVentas, informe, senaEnvase",
       "entrada": {
         "banderas": [
           "espera"

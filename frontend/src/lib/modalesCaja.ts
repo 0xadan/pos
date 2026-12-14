@@ -4,6 +4,9 @@
 // las diferencias son explícitas: `reabriendo` cuenta como abierto y como modal
 // de cobro pero no actúa con Esc/Enter, el consultor no cuenta «sin consultor» y
 // `esperaQR` solo actúa al cancelar. Pura, sin runas.
+// T-DIS-04 tanda 0: la bandera `cajon` (modal de G con campo de PIN) pasa a ser `pin`, la ventanita del
+// PIN del Dueño (components/marco/VentanaPin): se abre con G o encima del modal que pide el PIN (Ajuste,
+// Devolución, Seña/Envase), así que va primera en Esc y Enter y en el tipo (la lectura se ignora con error).
 import { tipoModalCobro, type TipoModal } from '../teclado/modos'
 
 export const BANDERAS_MODAL = [
@@ -22,7 +25,7 @@ export const BANDERAS_MODAL = [
   'cancelar',
   'caja',
   'ajuste',
-  'cajon',
+  'pin',
   'consultarVentas',
   'senaEnvase',
   'informe',
@@ -49,10 +52,10 @@ interface FilaModal {
 
 // El orden de la tabla es el de Esc y Enter (el primero abierto actúa).
 const TABLA: readonly FilaModal[] = [
+  { bandera: 'pin', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: 'modal', tipo: 'ignorar' },
   { bandera: 'etiquetas', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: null, tipo: null },
   { bandera: 'informe', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: 'modal', tipo: 'ignorar' },
   { bandera: 'ajuste', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: 'modal', tipo: 'ignorar' },
-  { bandera: 'cajon', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: 'modal', tipo: 'ignorar' },
   { bandera: 'consultarVentas', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: 'modal', tipo: 'ignorar' },
   { bandera: 'senaEnvase', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: 'modal', tipo: 'ignorar' },
   { bandera: 'caja', sinConsultor: true, cancelar: true, confirmar: true, bloqueo: 'modal', tipo: 'ignorar' },
@@ -85,6 +88,8 @@ export function hayModalSinConsultor(e: EstadoModalesCaja): boolean {
 
 /** Tipo de modal para el modo de teclado y el destino de la lectura. */
 export function tipoModalCaja(e: EstadoModalesCaja): TipoModal | null {
+  // La ventanita de PIN tapa al modal que la pidió: su lectura se ignora aunque abajo haya un campo de código.
+  if (e.pin) return 'ignorar'
   if (e.rapido || e.etiquetas) return 'campo_codigo'
   if (e.consultor) return 'consultor'
   if (e.pesable) return 'pesable'

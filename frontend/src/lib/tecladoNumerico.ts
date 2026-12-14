@@ -12,3 +12,7 @@ export function aplicarTeclaNumerica(entrada: string, tecla: TeclaNumerica): str
   if (tecla === '⌫') return entradaDesdeTexto(entrada.slice(0, -1))
   return entradaDesdeTexto(entrada + tecla)
 }
+
+/** Teclado del PIN del Dueño (T-DIS-04 tanda 0, lienzo PIN): otro orden, sin «00» y con una tecla vacía. */
+export const TECLAS_PIN = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'] as const
+export type TeclaPin = (typeof TECLAS_PIN)[number]

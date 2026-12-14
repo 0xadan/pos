@@ -5,6 +5,7 @@
 import type { ModoModalSenaEnvase } from '../components/ModalSenaEnvase.svelte'
 import { hayModalAbierto, tipoModalCaja, type EstadoModalesCaja } from '../lib/modalesCaja'
 import type { TipoAjuste } from '../lib/ticket'
+import { ventanaPin } from './ventanaPin.svelte'
 import type { AvisoVentaCobrada } from './cobroCaja.svelte'
 
 export type ModalCaja = 'retiro' | 'ingreso' | 'pago_proveedor' | 'declaracion' | 'cierre_z' | 'cierre_x' | 'reimprimir_cierre'
@@ -19,6 +20,8 @@ export interface DepsModalesCaja {
   audio: { error(): void }
   externas(): BanderasExternas
   enfocarCampo(): void
+  /** POST /api/caja/cajon/abrir con el PIN de la ventanita (G; RF-39, RN-21). Tira ErrorApi si falla. */
+  abrirCajon(pin: string): Promise<unknown>
 }
 
 export function crearModalesCaja(deps: DepsModalesCaja) {
@@ -32,7 +35,6 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
   let cancelarAbierto = $state(false)
   let modalCaja = $state<ModalCaja | null>(null)
   let modalAjuste = $state<TipoAjuste | null>(null)
-  let cajonAbierto = $state(false)
   let informeAbierto = $state(false)
   let consultarVentasAbierto = $state(false)
   let modalSenaEnvase = $state<ModoModalSenaEnvase | null>(null)
@@ -49,7 +51,8 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
   let marcaAviso = 0
   let ultimaVentaAviso = $state<AvisoVentaCobrada | null>(null)
 
-  // Una sola tabla de modales (lib/modalesCaja): las 21 banderas de la pantalla.
+  // Una sola tabla de modales (lib/modalesCaja): las 21 banderas de la pantalla. `pin` es la ventanita del PIN del
+  // Dueño (stores/ventanaPin; T-DIS-04 tanda 0), que también abre G.
   const estado: EstadoModalesCaja = $derived({
     fondo: fondoAbierto,
     ...deps.externas(),
@@ -60,7 +63,7 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     cancelar: cancelarAbierto,
     caja: modalCaja !== null,
     ajuste: modalAjuste !== null,
-    cajon: cajonAbierto,
+    pin: ventanaPin.abierta,
     consultarVentas: consultarVentasAbierto,
     senaEnvase: modalSenaEnvase !== null,
     informe: informeAbierto,
@@ -90,20 +93,23 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     avisoCaja = texto
   }
 
+  // G (T-DIS-04 tanda 0, decisión 3): abre directo la ventanita del PIN; el pedido y la auditoría CAJON_ABIERTO
+  // son los de siempre. Un PIN incorrecto queda en la ventanita; el resultado sale en el aviso de la caja.
   function abrirModalCajon(): void {
     if (abierto) return
     avisoCaja = null
-    cajonAbierto = true
-  }
-
-  function cerrarModalCajon(): void {
-    if (operandoDevoluciones) return
-    cajonAbierto = false
+    ventanaPin.pedir({
+      para: 'Para',
+      que: 'abrir el cajón',
+      enviar: async (pin) => {
+        await deps.abrirCajon(pin)
+        alAbrirCajon()
+        return { listo: true }
+      },
+    })
   }
 
   function alAbrirCajon(): void {
-    cajonAbierto = false
-    operandoDevoluciones = false
     avisoCaja = 'Cajón abierto.'
     deps.enfocarCampo()
   }
@@ -173,7 +179,6 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     set modalCaja(v: ModalCaja | null) { modalCaja = v },
     get modalAjuste() { return modalAjuste },
     set modalAjuste(v: TipoAjuste | null) { modalAjuste = v },
-    get cajonAbierto() { return cajonAbierto },
     get informeAbierto() { return informeAbierto },
     get consultarVentasAbierto() { return consultarVentasAbierto },
     get modalSenaEnvase() { return modalSenaEnvase },
@@ -197,8 +202,6 @@ export function crearModalesCaja(deps: DepsModalesCaja) {
     cerrarModalCaja,
     avisarTicketEnCurso,
     abrirModalCajon,
-    cerrarModalCajon,
-    alAbrirCajon,
     abrirModalConsultarVentas,
     cerrarModalConsultarVentas,
     abrirModalInforme,

@@ -502,3 +502,165 @@ export async function elegirMedioCC(modal: Locator, medio: MedioCC): Promise<voi
 export async function elegirCuentaCC(modal: Locator, id: number | string): Promise<void> {
   await modal.getByTestId(`cc-cuenta-${id}`).click()
 }
+
+// --- T-DIS-04 (modales de la caja como el lienzo). Definidas TODAS en la tanda 0: los carriles A–D solo las leen. ---
+// Los modales pierden «Cancelar (Esc)» y el «(Enter)» de los botones: se cierran con la ✕ del marco común
+// (components/marco/MarcoModal.svelte) y el nombre accesible es el texto del lienzo.
+
+/** ✕ del marco común (el cobro conserva «Cerrar» y su testid `marco-cobro-cerrar`). */
+export const NOMBRE_CERRAR_MODAL = 'Volver a la caja'
+export const TESTID_CERRAR_MODAL = 'marco-modal-cerrar'
+
+// Ventanita del PIN del Dueño (decisión 3; lienzo PIN): G, descuento, devolución y devolución de seña/envase.
+export const TITULO_VENTANA_PIN = 'PIN del Dueño'
+/** Campo real (invisible, con foco) de la ventanita: lo usan `fill` y el teclado físico. */
+export const LABEL_PIN = 'PIN del Dueño'
+export const NOMBRE_ACEPTAR_PIN = 'Aceptar'
+export const TESTID_VENTANA_PIN = 'ventana-pin'
+/** Renglones «para qué es» de la ventanita (decisión 9). */
+export const PIN_PARA_CAJON = { para: 'Para', que: 'abrir el cajón' }
+export const PIN_PARA_DESCUENTO = { para: 'Para hacer un', que: 'descuento al ticket' }
+export const PIN_PARA_SENA = { para: 'Para devolver', que: 'la seña' }
+export const PIN_PARA_ENVASE = { para: 'Para devolver', que: 'el envase' }
+/** «Para devolver» / «$4.500» (Devolución; el importe sale del modal). */
+export const PIN_PARA_DEVOLUCION = { para: 'Para devolver' }
+
+/** La ventanita abierta (dialog «PIN del Dueño»). */
+export function ventanaPin(page: Page): Locator {
+  return page.getByRole('dialog', { name: TITULO_VENTANA_PIN })
+}
+
+/**
+ * Escribe el PIN en la ventanita y lo acepta. `como`: 'teclado' (fill + Enter, que llega por la caja como en
+ * el uso real) o 'pantalla' (teclas del teclado en pantalla + «Aceptar»). No espera que se cierre: con un
+ * PIN incorrecto la ventanita queda abierta con el error (role="alert"). Devuelve la ventanita.
+ */
+export async function ingresarPin(page: Page, pin: string = PIN_E2E, como: 'teclado' | 'pantalla' = 'teclado'): Promise<Locator> {
+  const v = ventanaPin(page)
+  await expect(v).toBeVisible()
+  const campo = v.getByLabel(LABEL_PIN)
+  await expect(campo).toBeFocused()
+  if (como === 'teclado') {
+    await campo.fill(pin)
+    await page.keyboard.press('Enter')
+  } else {
+    for (const d of pin) await v.getByTestId('ventana-pin-teclado').locator(`[data-tecla="${d}"]`).click()
+    await v.getByRole('button', { name: NOMBRE_ACEPTAR_PIN, exact: true }).click()
+  }
+  return v
+}
+
+// Carril A — venta en curso.
+/** Pesable: el título es el nombre del producto (sin PLU). */
+export const TITULO_PESABLE = (nombre: string): string => nombre
+export const PESTANAS_PESABLE = ['Por peso', 'Por importe'] as const
+export const LABEL_GRAMOS = 'Gramos'
+export const ATAJOS_PESO = ['100 g', '250 g', '500 g', '1 kg'] as const
+/** Genérico: «Fiambres · importe libre», con «· ×N» si hay multiplicador. */
+export const TITULO_GENERICO = (nombre: string, multiplicador = 1): string =>
+  multiplicador > 1 ? `${nombre} · importe libre · ×${multiplicador}` : `${nombre} · importe libre`
+export const ATAJOS_IMPORTE = ['$500', '$1.000', '$2.000'] as const
+export const BOTON_AGREGAR = 'Agregar'
+export const TITULO_PRODUCTO_NUEVO = 'Producto nuevo'
+export const BOTON_CREAR_Y_AGREGAR = 'Crear y agregar al ticket'
+export const LABEL_NOMBRE = 'Nombre'
+export const LABEL_PRECIO = 'Precio'
+export const ETIQUETA_RUBRO = 'Rubro'
+export const TITULO_CLIENTE = 'Cliente de la venta'
+export const PLACEHOLDER_BUSCAR_CLIENTE = 'Buscá por nombre o teléfono'
+export const BOTON_NUEVO_CLIENTE = '+ Nuevo cliente'
+export const BOTON_VENDER_SIN_CLIENTE = 'Vender sin cliente'
+/** «Asignar a María Gómez». */
+export const NOMBRE_ASIGNAR_A = /^Asignar a /
+export const TITULO_ESPERA = 'Tickets en espera'
+export const BOTON_RETOMAR = 'Retomar'
+export const BOTON_GUARDAR_EN_ESPERA = 'Guardar el actual en espera'
+export const TITULO_CANCELAR_TICKET = '¿Cancelar el ticket?'
+export const BOTON_CANCELAR_TICKET = 'Cancelar ticket'
+export const ETIQUETA_POR_QUE = '¿Por qué?'
+export const MOTIVOS_CANCELAR = ['El cliente no lo lleva', 'Error de carga', 'Otro'] as const
+
+// Carril B — dinero y PIN.
+export const TITULO_AJUSTE = 'Ajuste del ticket'
+export const PESTANAS_AJUSTE = ['Recargo', 'Descuento'] as const
+export const MODOS_AJUSTE = ['Porcentaje', 'Importe'] as const
+/** Ajuste por ítem (desvío declarado: solo con una línea elegida). */
+export const ALCANCES_AJUSTE = ['Todo el ticket', 'Solo la línea elegida'] as const
+export const LABEL_CUANTO = 'Cuánto'
+export const BOTON_APLICAR_DESCUENTO = 'Aplicar descuento'
+export const BOTON_APLICAR_RECARGO = 'Aplicar recargo'
+export const TITULO_MOVIMIENTO = 'Movimiento de caja'
+export const PESTANAS_MOVIMIENTO = ['Retiro', 'Ingreso'] as const
+export const LABEL_IMPORTE = 'Importe'
+export const ETIQUETA_MOTIVO = 'Motivo'
+export const MOTIVOS_RETIRO = ['Pago de un servicio', 'Cambio', 'Otro'] as const
+export const MOTIVOS_INGRESO = ['Cambio', 'Aporte del Dueño', 'Otro'] as const
+/** «Retirar $5.000» / «Ingresar $5.000». */
+export const NOMBRE_RETIRAR = /^Retirar \$/
+export const NOMBRE_INGRESAR = /^Ingresar \$/
+export const TITULO_PAGO_PROVEEDOR = 'Pago a proveedor'
+export const BOTON_NUEVO_PROVEEDOR = '+ Nuevo'
+export const BOTON_CAMBIAR = 'Cambiar'
+export const LABEL_FACTURA_PROVEEDOR = 'Factura del proveedor (opcional)'
+/** «Pagar $45.000». */
+export const NOMBRE_PAGAR = /^Pagar \$/
+export const TITULO_ABRIR_TURNO = 'Abrí el turno para vender'
+export const LABEL_FONDO_FIJO = '¿Con cuánto efectivo arranca el cajón?'
+export const ATAJOS_FONDO = ['$10.000', '$20.000', '$30.000'] as const
+/** «Abrir turno con $20.000». */
+export const NOMBRE_ABRIR_TURNO_CON = /^Abrir turno con \$/
+export const TITULO_SENA_ENVASE = 'Seña o envase'
+export const PESTANAS_SENA_ENVASE = ['Agregar', 'Devolver'] as const
+export const TIPOS_SENA_ENVASE = ['Seña', 'Envase'] as const
+export const LABEL_CANTIDAD = 'Cantidad'
+export const LABEL_DESCRIPCION_OPCIONAL = 'Descripción (opcional)'
+/** «Agregar seña de $2.000» / «Agregar envase de $500». */
+export const NOMBRE_AGREGAR_SENA_ENVASE = /^Agregar (seña|envase) de \$/
+/** «Devolver $2.000 · PIN» (Seña/Envase y Devolución). */
+export const NOMBRE_DEVOLVER_CON_PIN = /^Devolver \$.* · PIN$/
+/** Nota de los modales que abren el cajón. */
+export const TXT_SE_ABRE_EL_CAJON = 'Se abre el cajón al registrarlo.'
+
+// Carril C — cierres e informe.
+export const TITULO_DECLARACION = 'Contá el efectivo del cajón'
+export const BOTON_DECLARAR = 'Declarar'
+export const BOTON_SEGUIR = 'Seguir'
+/** Filas del conteo por billete (lienzo + $5.000, $200 y $100, decisión 7). */
+export const DENOMINACIONES = ['$20.000', '$10.000', '$5.000', '$2.000', '$1.000', '$500', '$200', '$100', 'Monedas'] as const
+export const TITULO_CIERRE_Z = 'Cierre del turno'
+export const BOTON_CERRAR_TURNO = 'Cerrar turno (cierre Z)'
+export const BOTON_SOLO_IMPRIMIR_X = 'Solo imprimir (cierre X)'
+export const TITULO_CIERRE_X = 'Cierre X'
+export const BOTON_IMPRIMIR = 'Imprimir'
+export const TITULO_REIMPRIMIR_CIERRE = 'Reimprimir cierre'
+export const TITULO_INFORME = 'Informe de ventas'
+export const PESTANAS_INFORME = ['Por día', 'Por medio', 'Por producto', 'Por rubro'] as const
+export const BOTON_DESCARGAR_CSV = 'Descargar CSV'
+/** Píldoras de período del Informe y de Ventas (components/marco/PildorasPeriodo; decisión 8). */
+export const PILDORAS_PERIODO = ['Hoy', 'Ayer', 'Esta semana'] as const
+export const BOTON_OTRO_RANGO = 'Otro rango'
+/** Elige «Otro rango» y escribe Desde / Hasta (AAAA-MM-DD). `id` = el de PildorasPeriodo ('informe' o 'ventas'). */
+export async function elegirOtroRango(modal: Locator, id: string, desde: string, hasta: string): Promise<void> {
+  const desdeCampo = modal.locator(`#${id}-desde`)
+  if (!(await desdeCampo.isVisible())) await modal.getByTestId(`${id}-otro-rango`).click()
+  await desdeCampo.fill(desde)
+  await modal.locator(`#${id}-hasta`).fill(hasta)
+}
+
+// Carril D — consultas y ayuda.
+export const TITULO_VENTAS = 'Consultar ventas'
+export const PLACEHOLDER_BUSCAR_VENTA = 'Número o importe'
+export const BOTON_REIMPRIMIR_TICKET_FACTURA = 'Reimprimir ticket y factura'
+export const BOTON_DEVOLVER_PRODUCTOS = 'Devolver productos'
+export const BOTON_ANULAR_VENTA = 'Anular venta'
+/** «Devolver de la venta 0086» (número con 4 dígitos). */
+export const TITULO_DEVOLUCION = (numero: number): string => `Devolver de la venta ${String(numero).padStart(4, '0')}`
+export const MOTIVOS_DEVOLUCION = ['Vencido o en mal estado', 'Se equivocó', 'Otro'] as const
+export const TITULO_CONSULTOR = 'Consultar precio'
+export const LABEL_CODIGO_O_NOMBRE = 'Código o nombre'
+export const TITULO_ETIQUETAS = 'Etiquetas pendientes'
+export const BOTON_QUITAR_DE_LA_LISTA = 'Quitar de la lista'
+/** «Imprimir 3 etiquetas» / «Imprimir 1 etiqueta». */
+export const NOMBRE_IMPRIMIR_ETIQUETAS = /^Imprimir \d+ etiquetas?$/
+export const TITULO_AYUDA = 'Teclas de la caja'
+export const TEMAS_AYUDA = ['Venta', 'Cobro y panel', 'Turno y dinero', 'Otros'] as const

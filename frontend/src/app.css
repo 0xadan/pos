@@ -36,6 +36,8 @@ textarea {
   --color-destacado: #fff1c2;
   --color-seleccion: #eef3fc;
   --color-suave: #faf9f6;
+  /* Texto de pestaña no elegida y notas del lienzo de los modales (T-DIS-04). */
+  --color-tinta-suave: #3a3d40;
 
   /* Tintes de aviso por familia: fondo / borde / texto */
   --color-info-fondo: #e4ecfa;
@@ -135,9 +137,119 @@ textarea {
   outline: 3px solid var(--color-foco, #1f4fa3);
   outline-offset: 2px;
 }
-/* Campos dentro del modal de cobro: foco del sistema para campos (borde azul + halo), no aro. */
-.marco-cobro :is(input, select, textarea):focus-visible:not(.sin-aro) {
+/* Campos dentro de los modales (cobro y caja, marco/MarcoModal): foco del sistema para campos (borde azul + halo), no aro. */
+.marco-modal :is(input, select, textarea):focus-visible:not(.sin-aro) {
   outline: none;
   border-color: var(--color-foco, #1f4fa3);
   box-shadow: 0 0 0 1.5px var(--color-foco, #1f4fa3), 0 0 0 5.5px var(--color-foco-halo, #c9d8f2);
+}
+
+/* Piezas de los modales de la caja (T-DIS-04 tanda 0; relevamiento «Marco común»). Medidas del lienzo en em
+   sobre el tamaño de letra de cada pieza (px ÷ font-size). En la capa components: las utilidades las pisan. */
+@layer components {
+  /* Primario: 60 px, padding 0 26, radio 12, negro, 20/700. */
+  .boton-primario {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5em;
+    height: 3em;
+    padding: 0 1.3em;
+    border-radius: 0.6em;
+    background: var(--color-tinta);
+    color: #fff;
+    font-size: 1.25em;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  /* Primario de 18 px (Cliente) y peligro (Cancelar ticket): mismo alto 60, radio 12, padding 26. */
+  .boton-primario.boton-18,
+  .boton-peligro {
+    height: 3.3333em;
+    padding: 0 1.4444em;
+    border-radius: 0.6667em;
+    font-size: 1.125em;
+  }
+  .boton-peligro {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5em;
+    background: var(--color-error);
+    color: #fff;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  /* Secundario: 56 px, padding 0 20, radio 10, borde 1 px, blanco, 16/600. */
+  .boton-secundario,
+  .boton-peligro-claro {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5em;
+    height: 3.5em;
+    padding: 0 1.25em;
+    border-radius: 0.625em;
+    border: 1px solid var(--color-borde);
+    background: #fff;
+    color: var(--color-tinta);
+    font-size: 1em;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  /* Peligro claro (Anular venta): borde y texto rojos. */
+  .boton-peligro-claro {
+    border-color: var(--color-error-borde);
+    color: var(--color-error);
+  }
+  .boton-primario:hover:not(:disabled) {
+    background: #000;
+  }
+  .boton-peligro:hover:not(:disabled) {
+    background: #8a1d17;
+  }
+  .boton-secundario:hover:not(:disabled),
+  .boton-peligro-claro:hover:not(:disabled) {
+    background: var(--color-fondo);
+  }
+  :is(.boton-primario, .boton-peligro, .boton-secundario, .boton-peligro-claro):disabled {
+    opacity: 0.6;
+  }
+  /* Rótulo de campo: 13/700 mayúsculas, espaciado .05em, 6 px sobre el campo. */
+  .etiqueta-campo {
+    display: block;
+    margin-bottom: 0.4615em;
+    font-size: 0.8125em;
+    font-weight: 700;
+    line-height: normal;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--color-tinta-2);
+  }
+  /* Nota al pie del cuerpo: 15 px; `mt-auto` del que llama la empuja abajo. */
+  .nota-modal {
+    font-size: 0.9375em;
+    color: var(--color-tinta-2);
+  }
+  /* Recuadro de resultado: fondo gris, radio 12, padding 0 20. */
+  .recuadro-resultado {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.25em;
+    padding: 0 1.25em;
+    border-radius: 0.75em;
+    background: var(--color-fondo);
+  }
+  /* Campo chico: 56 px, radio 12, borde 1 px, 20/400. */
+  .campo-chico {
+    height: 2.8em;
+    width: 100%;
+    padding: 0 0.8em;
+    border-radius: 0.6em;
+    border: 1px solid var(--color-borde-fuerte);
+    background: #fff;
+    color: var(--color-tinta);
+    font-size: 1.25em;
+  }
 }

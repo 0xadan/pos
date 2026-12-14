@@ -2,14 +2,14 @@
   // Modal para recargo (E, sin PIN) y descuento (D, con PIN del Dueño)
   // sobre un ítem o sobre el total del ticket (RF-27, RN-08, RN-15, RN-21).
   // Modo MODAL 'ignorar'; blindado contra ráfagas del lector con esDeRafaga.
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import { crearAudioWeb } from '../lib/audio'
   import { parsearCentavos, parsearPuntosBasicos } from '../lib/dinero'
   import type { AlcanceAjuste, ModoAjuste, PedidoAgregarAjuste, TipoAjuste } from '../lib/ticket'
   import { esDeRafaga } from '../teclado/lectorDom'
 
   let {
-    tipo,
+    tipoInicial,
     itemSeleccionado = null,
     enviando = false,
     errorExterno = null,
@@ -17,7 +17,10 @@
     onCancelar,
     onLimpiarError,
   }: {
-    tipo: TipoAjuste
+    /** Pestaña con la que abre (E → recargo, D → descuento; T-DIS-04 tanda 0). */
+    tipoInicial: TipoAjuste
+    /** Total del ticket en centavos (para la vista previa del lienzo; carril B). */
+    totalCentavos?: number
     itemSeleccionado?: { id: number; descripcion: string } | null
     enviando?: boolean
     errorExterno?: string | null
@@ -27,6 +30,8 @@
   } = $props()
 
   const audio = crearAudioWeb()
+  // T-DIS-04 tanda 0: un solo modal; la pestaña Recargo / Descuento (carril B) cambia `tipo` adentro.
+  let tipo = $state<TipoAjuste>(untrack(() => tipoInicial))
 
   let campoValor: HTMLInputElement | undefined = $state()
   let campoPin: HTMLInputElement | undefined = $state()

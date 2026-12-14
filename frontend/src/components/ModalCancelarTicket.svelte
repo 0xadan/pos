@@ -13,6 +13,9 @@
     onCancelar,
     onLimpiarError,
   }: {
+    /** Artículos y total del ticket para «Se borran los N artículos ($X).» (T-DIS-04 tanda 0; carril A). */
+    articulos?: number
+    totalCentavos?: number
     enviando?: boolean
     errorExterno?: string | null
     onConfirmar: (motivo: string) => Promise<void> | void

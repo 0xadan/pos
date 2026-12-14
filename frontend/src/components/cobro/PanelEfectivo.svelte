@@ -3,7 +3,8 @@
   // llegan de ModalCobro (tramosCobro). Botones con tabindex -1 y mousedown sin foco (RN-15).
   import type { AccionBillete } from '../../lib/cobro'
   import { formatearEntrada } from '../../lib/montoEntrada'
-  import { TECLAS_NUMERICAS, type TeclaNumerica } from '../../lib/tecladoNumerico'
+  import type { TeclaNumerica } from '../../lib/tecladoNumerico'
+  import TecladoNumerico from '../marco/TecladoNumerico.svelte'
 
   interface Props {
     tramoId: number | string
@@ -111,21 +112,6 @@
       </div>
     </div>
 
-    <div class="grid w-[16.5em] shrink-0 grid-cols-3 grid-rows-4 gap-[0.5em]" data-testid="teclado-numerico">
-      {#each TECLAS_NUMERICAS as tecla (tecla)}
-        <button
-          type="button"
-          tabindex="-1"
-          disabled={enviando}
-          data-tecla={tecla}
-          aria-label={tecla === '⌫' ? 'Retroceso' : undefined}
-          onmousedown={(ev) => ev.preventDefault()}
-          onclick={() => onTecla(tecla)}
-          class="flex min-h-[2.75em] items-center justify-center rounded-[0.625em] border border-borde bg-suave font-bold text-tinta hover:bg-superficie-2 disabled:opacity-60"
-        >
-          <span class="text-[1.625em] tabular-nums">{tecla}</span>
-        </button>
-      {/each}
-    </div>
+    <TecladoNumerico {onTecla} deshabilitado={enviando} />
   </div>
 </div>

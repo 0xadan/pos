@@ -19,7 +19,6 @@
   import CajaSinTurno from '../components/caja/CajaSinTurno.svelte'
   import CajaTicket from '../components/caja/CajaTicket.svelte'
   import VentanaCobrosRecibidos from '../components/caja/VentanaCobrosRecibidos.svelte'
-  import ModalAbrirCajon from '../components/ModalAbrirCajon.svelte'
   import ModalAjuste from '../components/ModalAjuste.svelte'
   import ModalAsignarCliente from '../components/ModalAsignarCliente.svelte'
   import ModalAyuda from '../components/ModalAyuda.svelte'
@@ -44,6 +43,7 @@
   import ModalInformeVentas from '../components/ModalInformeVentas.svelte'
   import ModalReimprimirCierre from '../components/ModalReimprimirCierre.svelte'
   import ModalSenaEnvase from '../components/ModalSenaEnvase.svelte'
+  import VentanaPin from '../components/marco/VentanaPin.svelte'
   import PanelBusqueda from '../components/PanelBusqueda.svelte'
   import PanelGenericos from '../components/PanelGenericos.svelte'
   import { crearAudioWeb } from '../lib/audio'
@@ -51,6 +51,8 @@
   import { cerrarMenusCaja, menusCaja } from '../lib/menusCaja.svelte'
   import { quitarFilaCompleta, TXT_NO_SE_PUDO_QUITAR } from '../lib/quitarFila'
   import { crearClienteAptitud } from '../lib/aptitudApi'
+  import { crearClienteDevoluciones } from '../lib/devolucionesApi'
+  import { resumenArticulos } from '../lib/ticketResumen'
   import { botonesDe } from '../lib/cobroQR'
   import { contarCobrosPendientes } from '../lib/cobrosRecibidos'
   import { cobroQR } from '../stores/cobroQR.svelte'
@@ -71,6 +73,7 @@
   import { teclado } from '../stores/teclado.svelte'
   import { teclasVisibles } from '../stores/teclasVisibles.svelte'
   import { turno } from '../stores/turno.svelte'
+  import { ventanaPin } from '../stores/ventanaPin.svelte'
   import { ACCIONES_IMPLEMENTADAS } from '../teclado/acciones'
   import { accionCaja } from '../teclado/caja'
   import { UMBRAL_POR_DEFECTO_MS } from '../teclado/lector'
@@ -97,7 +100,7 @@
   let fiadoHabilitado = $state(true)
   let impresionModo = $state<ImpresionModo>('preguntar')
   let impresionDefault = $state<ImpresionDefault>('no_imprimir')
-  let modalClienteRef: { moverSeleccion(delta: -1 | 1): void; confirmar(): Promise<void> } | undefined = $state()
+  let modalClienteRef: { moverSeleccion(delta: -1 | 1): void; confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
   let modalCobroCCRef: { confirmar(): Promise<void>; volverDelBuscador(): boolean } | undefined = $state()
 
   // Cobro en efectivo/fiado/manuales (Espacio) y cancelación F11 (T-PC1-16, T-PC1-23).
@@ -149,16 +152,21 @@
   ponerCambiarClienteFiado(cambiarClienteDesdeFiado)
   let modalCancelarRef: { confirmar(): Promise<void> } | undefined = $state()
 
-  // Movimientos y cierres de caja (T-PC1-18), ajustes, cajón, ventas, señas/envases (T-PC1-19) y etiquetas (T-PC1-20).
-  let modalCajaRef: { confirmar(): Promise<void>; moverSeleccion?(delta: -1 | 1): void } | undefined = $state()
-  let modalAjusteRef: { confirmar(): Promise<void> } | undefined = $state()
-  let modalAbrirCajonRef: { confirmar(): Promise<void> } | undefined = $state()
-  let modalInformeRef: { confirmar(): Promise<void> } | undefined = $state()
-  let modalConsultarVentasRef: { confirmar(): Promise<void> } | undefined = $state()
-  let modalSenaEnvaseRef: { confirmar(): Promise<void> } | undefined = $state()
+  // Movimientos y cierres de caja (T-PC1-18), ajustes, ventas, señas/envases (T-PC1-19) y etiquetas (T-PC1-20).
+  // T-DIS-04 tanda 0: `volver()` (opcional) deja que un modal con pasos adentro (Devolución sobre Ventas, alta de
+  // cliente o proveedor, conteo → resumen del Z) resuelva Esc / Alt+V: devuelve true si volvió a su paso anterior
+  // y el modal sigue abierto. Sin `volver`, Esc cierra el modal como siempre.
+  let modalCajaRef: { confirmar(): Promise<void>; moverSeleccion?(delta: -1 | 1): void; volver?(): boolean } | undefined = $state()
+  let modalAjusteRef: { confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
+  let modalInformeRef: { confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
+  let modalConsultarVentasRef: { confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
+  let modalSenaEnvaseRef: { confirmar(): Promise<void>; volver?(): boolean } | undefined = $state()
   let modalEtiquetasRef:
-    | { agregarCodigo(c: string): Promise<void>; confirmar(): Promise<void>; descartarEnFoco(): Promise<void>; campoVacio(): boolean }
+    | { agregarCodigo(c: string): Promise<void>; confirmar(): Promise<void>; descartarEnFoco(): Promise<void>; campoVacio(): boolean; volver?(): boolean }
     | undefined = $state()
+  // Ventanita del PIN del Dueño (T-DIS-04 tanda 0): una sola, encima de todo; la abren G y los modales que piden PIN.
+  let ventanaPinRef: { confirmar(): Promise<void> } | undefined = $state()
+  const devolucionesApi = crearClienteDevoluciones(api)
   let modalRapidoRef: { consultarEAN(codigo: string): Promise<void> } | undefined = $state()
 
   const audio = crearAudioWeb()
@@ -167,6 +175,7 @@
   const modales: ModalesCaja = crearModalesCaja({
     audio,
     enfocarCampo: () => enfocarCampo(),
+    abrirCajon: (pin) => devolucionesApi.abrirCajon(pin),
     externas: () => ({
       generico: entrada.genericoPendiente !== null,
       pesable: entrada.pesablePendiente !== null,
@@ -245,7 +254,8 @@
   const fijas = $derived(teclado.estado.config ? [...filasFijas(teclado.estado.config.fijas), ...FILAS_MEDIO_COBRO] : [])
   const enviandoModal = $derived(
     turno.estado.enviando || ticket.estado.enviando || espera.estado.enviando || ops.operandoEspera ||
-      modales.operandoCobroCC || cobro.operandoQR || modales.operandoCaja || modales.operandoDevoluciones,
+      modales.operandoCobroCC || cobro.operandoQR || modales.operandoCaja || modales.operandoDevoluciones ||
+      ventanaPin.enviando,
   )
   const avisoActivo = $derived(modales.avisoCaja ?? ticket.estado.aviso)
   const tieneCobrosMonitoreados = $derived(cobrosRecibidos.estado.cuentas.some((c) => c.verCobros))
@@ -470,17 +480,17 @@
 
   function cancelarModalActivo(): void {
     switch (modalActivo(modales.estado, 'cancelar')) {
-      case 'etiquetas': return modales.cerrarModalEtiquetas()
-      case 'informe': return modales.cerrarModalInforme()
-      case 'ajuste': return ops.cerrarModalAjuste()
-      case 'cajon': return modales.cerrarModalCajon()
-      case 'consultarVentas': return modales.cerrarModalConsultarVentas()
-      case 'senaEnvase': return ops.cerrarModalSenaEnvase()
-      case 'caja': return modales.cerrarModalCaja()
+      case 'pin': return ventanaPin.cancelar()
+      case 'etiquetas': return modalEtiquetasRef?.volver?.() ? undefined : modales.cerrarModalEtiquetas()
+      case 'informe': return modalInformeRef?.volver?.() ? undefined : modales.cerrarModalInforme()
+      case 'ajuste': return modalAjusteRef?.volver?.() ? undefined : ops.cerrarModalAjuste()
+      case 'consultarVentas': return modalConsultarVentasRef?.volver?.() ? undefined : modales.cerrarModalConsultarVentas()
+      case 'senaEnvase': return modalSenaEnvaseRef?.volver?.() ? undefined : ops.cerrarModalSenaEnvase()
+      case 'caja': return modalCajaRef?.volver?.() ? undefined : modales.cerrarModalCaja()
       case 'ayuda': modales.ayudaAbierta = false; return
       case 'consultor': return ops.cerrarConsultor()
       case 'espera': return ops.cerrarEspera()
-      case 'cliente': return cerrarCliente()
+      case 'cliente': return modalClienteRef?.volver?.() ? undefined : cerrarCliente()
       case 'cobroCC': return modalCobroCCRef?.volverDelBuscador() ? undefined : ops.cerrarModalCobroCC()
       case 'esperaQR': return void cobro.accionQR(botonesDe(esperaQR!)[0] === 'cancelar' ? 'cancelar' : 'volver')
       case 'cobro': return cobro.cerrarModalCobro()
@@ -495,10 +505,10 @@
 
   async function confirmarModalActivo(): Promise<void> {
     switch (modalActivo(modales.estado, 'confirmar')) {
+      case 'pin': return await ventanaPinRef?.confirmar()
       case 'etiquetas': return await modalEtiquetasRef?.confirmar()
       case 'informe': return await modalInformeRef?.confirmar()
       case 'ajuste': return await modalAjusteRef?.confirmar()
-      case 'cajon': return await modalAbrirCajonRef?.confirmar()
       case 'consultarVentas': return await modalConsultarVentasRef?.confirmar()
       case 'senaEnvase': return await modalSenaEnvaseRef?.confirmar()
       case 'caja': return await modalCajaRef?.confirmar()
@@ -719,6 +729,7 @@
       cobroMedioCambiable: modalCobroRef?.medioCambiable() ?? false,
       enCampoTexto: cobro.enCampoTexto,
       enRafaga: esDeRafaga(ev),
+      pinAbierto: ventanaPin.abierta,
     })
     if (accion === 'ninguna') return
     ev.preventDefault()
@@ -1066,6 +1077,8 @@
     cargando={espera.estado.cargando}
     enviando={espera.estado.enviando || ops.operandoEspera}
     error={espera.estado.error}
+    hayTicketActual={(ticket.estado.venta?.items.length ?? 0) > 0}
+    onGuardarActual={() => void ops.pausarTicket()}
     onSeleccionar={(i) => espera.seleccionar(i)}
     onRetomar={(id) => void ops.retomarTicket(id)}
     onConfirmar={() => void ops.retomarTicket()}
@@ -1165,6 +1178,8 @@
 {#if modales.cancelarAbierto}
   <ModalCancelarTicket
     bind:this={modalCancelarRef}
+    articulos={resumenArticulos(ticket.estado.venta?.items ?? []).articulos}
+    totalCentavos={ticket.estado.venta?.totalFinalCentavos ?? 0}
     enviando={ticket.estado.enviando}
     errorExterno={ticket.estado.error}
     onConfirmar={ops.confirmarCancelacion}
@@ -1185,15 +1200,14 @@
 {/if}
 
 {#if modales.modalCaja === 'retiro' || modales.modalCaja === 'ingreso'}
-  {#key modales.modalCaja}
-    <ModalMovimientoCaja
-      bind:this={modalCajaRef}
-      tipo={modales.modalCaja === 'retiro' ? 'RETIRO' : 'INGRESO'}
-      onHecho={() => (modales.modalCaja = null)}
-      onEnviandoChange={(v) => (modales.operandoCaja = v)}
-      onCerrar={modales.cerrarModalCaja}
-    />
-  {/key}
+  <!-- T-DIS-04 tanda 0: un solo modal con pestañas Retiro / Ingreso; R y Alt+I eligen la pestaña inicial. -->
+  <ModalMovimientoCaja
+    bind:this={modalCajaRef}
+    tipoInicial={modales.modalCaja === 'retiro' ? 'RETIRO' : 'INGRESO'}
+    onHecho={() => (modales.modalCaja = null)}
+    onEnviandoChange={(v) => (modales.operandoCaja = v)}
+    onCerrar={modales.cerrarModalCaja}
+  />
 {:else if modales.modalCaja === 'pago_proveedor'}
   <ModalPagoProveedor
     bind:this={modalCajaRef}
@@ -1223,28 +1237,20 @@
 {/if}
 
 {#if modales.modalAjuste !== null}
-  {#key modales.modalAjuste}
-    <ModalAjuste
-      bind:this={modalAjusteRef}
-      tipo={modales.modalAjuste}
-      itemSeleccionado={itemAjustableSeleccionado}
-      enviando={ticket.estado.enviando}
-      errorExterno={ticket.estado.error}
-      onConfirmar={ops.confirmarAjuste}
-      onCancelar={ops.cerrarModalAjuste}
-      onLimpiarError={() => ticket.limpiarEntrada()}
-    />
-  {/key}
-{/if}
-
-{#if modales.cajonAbierto}
-  <ModalAbrirCajon
-    bind:this={modalAbrirCajonRef}
-    onAbierto={modales.alAbrirCajon}
-    onEnviandoChange={(v) => (modales.operandoDevoluciones = v)}
-    onCerrar={modales.cerrarModalCajon}
+  <!-- T-DIS-04 tanda 0: un solo modal con pestañas Recargo / Descuento; E y D eligen la pestaña inicial. -->
+  <ModalAjuste
+    bind:this={modalAjusteRef}
+    tipoInicial={modales.modalAjuste}
+    itemSeleccionado={itemAjustableSeleccionado}
+    totalCentavos={ticket.estado.venta?.totalFinalCentavos ?? 0}
+    enviando={ticket.estado.enviando}
+    errorExterno={ticket.estado.error}
+    onConfirmar={ops.confirmarAjuste}
+    onCancelar={ops.cerrarModalAjuste}
+    onLimpiarError={() => ticket.limpiarEntrada()}
   />
 {/if}
+
 
 {#if modales.consultarVentasAbierto}
   <ModalConsultarVentas
@@ -1277,6 +1283,18 @@
 
 {#if modales.etiquetasAbierto}
   <ModalEtiquetas bind:this={modalEtiquetasRef} onCerrar={modales.cerrarModalEtiquetas} />
+{/if}
+
+<!-- Ventanita del PIN del Dueño (T-DIS-04 tanda 0): encima de todo, mientras haya un pedido (stores/ventanaPin). -->
+{#if ventanaPin.pedido}
+  <VentanaPin
+    bind:this={ventanaPinRef}
+    pedido={ventanaPin.pedido}
+    enviando={ventanaPin.enviando}
+    onEnviandoChange={(v) => ventanaPin.fijarEnviando(v)}
+    onTerminar={() => ventanaPin.terminar()}
+    onCancelar={() => ventanaPin.cancelar()}
+  />
 {/if}
 
 {#if modales.avisoLector}

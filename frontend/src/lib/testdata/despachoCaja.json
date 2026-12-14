@@ -262,7 +262,7 @@
     "accion": "abrir_cajon",
     "tecla": "G",
     "preparacion": "ninguna",
-    "observable": "dialogo:titulo-abrir-cajon",
+    "observable": "dialogo:titulo-ventana-pin",
     "modo": "MODAL"
   },
   "consultar_ventas": {

@@ -22,7 +22,7 @@
 //       - Solo en D: getByLabel('PIN del Dueño') (type="password"). En E no existe.
 //       - Errores en role="alert" dentro del modal. Enter confirma; Esc/Alt+V cierran.
 //   - ModalAbrirCajon.svelte (G):
-//       - role="dialog" con nombre "Abrir cajón".
+//       - role="dialog" con nombre "PIN del Dueño" (ventanita del PIN, T-DIS-04 tanda 0).
 //       - getByLabel('PIN del Dueño') (type="password", foco al abrir).
 //       - Errores en role="alert" dentro del modal. Al confirmar cierra y avisa en [data-testid="aviso-caja"].
 //   - ModalConsultarVentas.svelte (Alt+T):
@@ -62,6 +62,11 @@ import {
   leerImpresoraFalsa,
   limpiarTicketSiExiste,
   teclearHumano,
+  ingresarPin,
+  LABEL_PIN,
+  PIN_PARA_CAJON,
+  TITULO_VENTANA_PIN,
+  ventanaPin,
   tonosError,
   esperarConectada, TITULO_COBRO, elegirMedio,} from './ayudas'
 
@@ -367,24 +372,24 @@ test('devolución: HU-17 venta fiada anulada desde Alt+T revierte saldo CC sin m
   expect(await efectivoEsperadoAPI(page)).toBe(esperadoInicial)
 })
 
-// RF-39, RN-21: tecla G abre ModalAbrirCajon, rechaza PIN inválido y con PIN válido confirma y pulsa cajón.
+// RF-39, RN-21: tecla G abre la ventanita del PIN del Dueño (T-DIS-04 tanda 0, decisión 3), rechaza un PIN
+// incorrecto (queda abierta con el error) y con el PIN válido abre el cajón y envía el pulso.
 test('cajón: G con PIN del Dueño confirma apertura y envía pulso', async ({ page }) => {
   await prepararCaja(page)
   const impresoraDesde = leerImpresoraFalsa().length
 
   await pausaHumana(page)
   await page.keyboard.press('g')
-  const modalG = page.getByRole('dialog', { name: 'Abrir cajón' })
+  const modalG = ventanaPin(page)
   await expect(modalG).toBeVisible()
+  await expect(modalG.getByTestId('ventana-pin-que')).toHaveText(PIN_PARA_CAJON.que)
   await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
-  await expect(modalG.getByLabel('PIN del Dueño')).toBeFocused()
 
-  await modalG.getByLabel('PIN del Dueño').fill('0000')
-  await page.keyboard.press('Enter')
+  await ingresarPin(page, '0000')
   await expect(modalG.getByRole('alert')).toBeVisible()
+  await expect(modalG.getByLabel(LABEL_PIN)).toHaveValue('')
 
-  await modalG.getByLabel('PIN del Dueño').fill(PIN_E2E)
-  await page.keyboard.press('Enter')
+  await ingresarPin(page, PIN_E2E)
   await expect(modalG).toHaveCount(0)
   await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
   await expect(page.getByTestId('aviso-caja')).toContainText(/caj[oó]n/i)
@@ -465,7 +470,7 @@ test('lector RN-15 y RNF-03: los 4 modales nuevos ignoran lecturas con sonido de
 
   const aperturas: Array<{ nombre: string; abrir: () => Promise<void> }> = [
     { nombre: 'Aplicar recargo', abrir: async () => page.keyboard.press('e') },
-    { nombre: 'Abrir cajón', abrir: async () => page.keyboard.press('g') },
+    { nombre: TITULO_VENTANA_PIN, abrir: async () => page.keyboard.press('g') },
     { nombre: 'Consultar ventas', abrir: async () => page.keyboard.press('Alt+t') },
     { nombre: 'Agregar seña', abrir: async () => abrirMas(page, 'sena') },
   ]

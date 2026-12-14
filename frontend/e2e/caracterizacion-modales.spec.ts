@@ -102,7 +102,7 @@ const ABRIR: Record<string, (page: Page) => Promise<void>> = {
   cancelar: async (page) => tecla(page, 'F11'),
   caja: async (page) => tecla(page, 'r'),
   ajuste: async (page) => tecla(page, 'e'),
-  cajon: async (page) => tecla(page, 'g'),
+  pin: async (page) => tecla(page, 'g'),
   consultarVentas: async (page) => tecla(page, 'Alt+t'),
   senaEnvase: async (page) => {
     await pausaHumana(page)

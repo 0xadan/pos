@@ -25,6 +25,10 @@
     cargando: boolean
     enviando: boolean
     error: string | null
+    /** El ticket en curso tiene ítems: habilita «Guardar el actual en espera» (T-DIS-04 tanda 0; carril A). */
+    hayTicketActual?: boolean
+    /** Pone el ticket en curso en espera (lo mismo que F3). */
+    onGuardarActual?: () => void
     onSeleccionar: (indice: number) => void
     onRetomar: (id: number) => void
     onConfirmar: () => void

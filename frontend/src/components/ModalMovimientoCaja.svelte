@@ -3,7 +3,7 @@
   // HU-18). Modo MODAL (el lector se ignora). Enter registra, Esc / Alt+V
   // cierran. El backend valida, abre el cajón e imprime el ticket interno.
   // Plan T-PC1-18, tanda 3.
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteCaja, type MovimientoCaja } from '../lib/cajaApi'
@@ -11,18 +11,21 @@
   import { api } from '../stores/sesion.svelte'
 
   let {
-    tipo,
+    tipoInicial,
     onHecho,
     onEnviandoChange,
     onCerrar,
   }: {
-    tipo: 'RETIRO' | 'INGRESO'
+    /** Pestaña con la que abre (R → retiro, Alt+I → ingreso; T-DIS-04 tanda 0). */
+    tipoInicial: 'RETIRO' | 'INGRESO'
     onHecho: (m: MovimientoCaja) => void
     onEnviandoChange?: (enviando: boolean) => void
     onCerrar: () => void
   } = $props()
 
   const caja = crearClienteCaja(api)
+  // T-DIS-04 tanda 0: un solo modal; la pestaña Retiro / Ingreso (carril B) cambia `tipo` adentro.
+  let tipo = $state<'RETIRO' | 'INGRESO'>(untrack(() => tipoInicial))
   const audio = crearAudioWeb()
 
   let campoMonto: HTMLInputElement | undefined = $state()

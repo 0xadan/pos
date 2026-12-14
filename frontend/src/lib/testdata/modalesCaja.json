@@ -1,5 +1,5 @@
 {
-  "_comentario": "T-DIS-01 Tanda 0. Tabla calculada observando CajaPC.svelte en 1c8e6bc (modalAbierto, tipoModal, modalAbiertoSinConsultor, alLeer, cancelarModalActivo, confirmarModalActivo). Una fila por bandera, con la bandera sola. alLeer = paso de alLeer() (1..6) que resuelve la lectura con esa bandera sola; sinConsultor = modalAbiertoSinConsultor(); cancelar/confirmar = posicion (1 = gana) en el orden de Esc/Enter, null si no actua. Enter: ayuda solo cierra, consultor consulta el precio, esperaQR y reabriendo no actuan. No se edita despues de la Tanda 0.",
+  "_comentario": "T-DIS-01 Tanda 0. Tabla calculada observando CajaPC.svelte en 1c8e6bc (modalAbierto, tipoModal, modalAbiertoSinConsultor, alLeer, cancelarModalActivo, confirmarModalActivo). Una fila por bandera, con la bandera sola. alLeer = paso de alLeer() (1..6) que resuelve la lectura con esa bandera sola; sinConsultor = modalAbiertoSinConsultor(); cancelar/confirmar = posicion (1 = gana) en el orden de Esc/Enter, null si no actua. Enter: ayuda solo cierra, consultor consulta el precio, esperaQR y reabriendo no actuan. No se edita despues de la Tanda 0. T-DIS-04 tanda 0: la fila cajon pasa a ser pin (ventanita del PIN del Dueño, se abre con G o encima del modal que pide el PIN): primera en Esc y Enter.",
   "filas": [
     {
       "bandera": "fondo",
@@ -163,19 +163,19 @@
       "sinConsultor": true,
       "tipoModal": "ignorar",
       "alLeer": 2,
-      "cancelar": 3,
-      "confirmar": 3
+      "cancelar": 4,
+      "confirmar": 4
     },
     {
-      "bandera": "cajon",
+      "bandera": "pin",
       "abre": "G",
-      "dialogo": "titulo-abrir-cajon",
+      "dialogo": "titulo-ventana-pin",
       "modalAbierto": true,
       "sinConsultor": true,
       "tipoModal": "ignorar",
       "alLeer": 2,
-      "cancelar": 4,
-      "confirmar": 4
+      "cancelar": 1,
+      "confirmar": 1
     },
     {
       "bandera": "consultarVentas",
@@ -207,8 +207,8 @@
       "sinConsultor": true,
       "tipoModal": "ignorar",
       "alLeer": 2,
-      "cancelar": 2,
-      "confirmar": 2
+      "cancelar": 3,
+      "confirmar": 3
     },
     {
       "bandera": "etiquetas",
@@ -218,8 +218,8 @@
       "sinConsultor": true,
       "tipoModal": "campo_codigo",
       "alLeer": 4,
-      "cancelar": 1,
-      "confirmar": 1
+      "cancelar": 2,
+      "confirmar": 2
     },
     {
       "bandera": "cobrosRecibidos",

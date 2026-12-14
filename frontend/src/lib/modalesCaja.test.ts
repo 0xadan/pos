@@ -90,6 +90,16 @@ describe('modalesCaja contra modalesCaja.json, una bandera sola (T-DIS-01 F1)', 
   })
 })
 
+describe('ventanita del PIN encima de otro modal (RN-15, RN-21; T-DIS-04 tanda 0)', () => {
+  it.each(['ajuste', 'senaEnvase', 'consultarVentas', 'rapido', 'etiquetas', 'consultor', 'pesable'] as const)('sobre %s: ignora la lectura y Esc/Enter van a la ventanita', (abajo) => {
+    const e = estado('pin', abajo)
+    expect(tipoModalCaja(e)).toBe('ignorar')
+    expect(bloqueoDeLectura(e)).toBe('modal')
+    expect(modalActivo(e, 'cancelar')).toBe('pin')
+    expect(modalActivo(e, 'confirmar')).toBe('pin')
+  })
+})
+
 describe('modalesCaja contra la referencia en las 2^21 combinaciones (T-DIS-01 F1)', () => {
   const ext = (n: number): EstadoModalesCaja => {
     const e = sinBanderas()

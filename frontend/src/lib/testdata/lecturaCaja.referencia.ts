@@ -40,7 +40,7 @@ export function alLeer(codigo: string, d: DestinoLectura, c: ContextoLectura): D
     b.cancelar ||
     b.caja ||
     b.ajuste ||
-    b.cajon ||
+    b.pin ||
     b.consultarVentas ||
     b.informe ||
     b.senaEnvase ||

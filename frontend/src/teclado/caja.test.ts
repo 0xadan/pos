@@ -199,6 +199,36 @@ describe('accionCaja: modal', () => {
   })
 })
 
+// RN-21, RN-15. T-DIS-04 tanda 0: la ventanita del PIN tapa al modal que la pidió (Cliente, Proveedor, Reimprimir
+// cierre, Espera, cobro): solo Esc / Alt+V la cierran y Enter acepta; flechas, Supr y medios no llegan al de abajo.
+describe('accionCaja: ventanita del PIN encima de otro modal', () => {
+  const PIN: ContextoCaja = { ...MODAL, pinAbierto: true }
+  it('Enter acepta y Esc / Alt+V cierran', () => {
+    expect(accionCaja(t('Enter'), PIN)).toBe('confirmar')
+    expect(accionCaja(t('Enter', { repeat: true }), PIN)).toBe('ninguna')
+    expect(accionCaja(t('Escape'), PIN)).toBe('cancelar')
+    expect(accionCaja(t('v', { alt: true }), PIN)).toBe('cancelar')
+  })
+  it('las flechas y Supr no mueven el modal de abajo', () => {
+    const abajo: ContextoCaja[] = [
+      { ...PIN, clienteAbierto: true },
+      { ...PIN, esperaAbierta: true },
+      { ...PIN, pagoProveedorAbierto: true },
+      { ...PIN, reimprimirCierreAbierto: true },
+      { ...PIN, etiquetasAbierto: true, etiquetasCampoVacio: true },
+    ]
+    for (const ctx of abajo) {
+      for (const k of ['ArrowUp', 'ArrowDown', 'Delete']) expect(accionCaja(t(k), ctx), k).toBe('ninguna')
+    }
+  })
+  it('los dígitos van al campo del PIN', () => {
+    for (const k of ['1', '0', 'Backspace']) expect(accionCaja(t(k), PIN), k).toBe('ninguna')
+  })
+  it('esperando la respuesta no se cierra', () => {
+    expect(accionCaja(t('Escape'), { ...PIN, enviando: true })).toBe('ninguna')
+  })
+})
+
 // F4 ronda 1: con la apertura en vuelo el modal no se cierra (el resultado
 // tiene que verse: si falla, el cajero corrige sin volver a abrir).
 describe('accionCaja: modal esperando respuesta', () => {

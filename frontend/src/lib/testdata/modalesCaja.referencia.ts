@@ -4,6 +4,8 @@
 // `confirmarModalActivo`, como funciones puras sobre 20 banderas.
 // RN-15 ADR-0013 F1. Las banderas con `!== null` del original (genérico,
 // pesable, esperaQR, caja, ajuste, seña/envase) entran acá como booleanos.
+// T-DIS-04 tanda 0: `cajon` pasa a ser `pin` (ventanita del PIN del Dueño), que actúa primero con Esc y Enter
+// y hace ignorar la lectura aunque esté encima de un modal con campo de código.
 import { tipoModalCobro } from '../../teclado/modos'
 
 export const BANDERAS = [
@@ -22,7 +24,7 @@ export const BANDERAS = [
   'cancelar',
   'caja',
   'ajuste',
-  'cajon',
+  'pin',
   'consultarVentas',
   'senaEnvase',
   'informe',
@@ -61,7 +63,7 @@ export function modalAbierto(b: Banderas): boolean {
     b.cancelar ||
     b.caja ||
     b.ajuste ||
-    b.cajon ||
+    b.pin ||
     b.consultarVentas ||
     b.senaEnvase ||
     b.informe ||
@@ -71,6 +73,7 @@ export function modalAbierto(b: Banderas): boolean {
 }
 
 export function tipoModal(b: Banderas): TipoModalRef | null {
+  if (b.pin) return 'ignorar'
   return b.rapido || b.etiquetas
     ? 'campo_codigo'
     : b.consultor
@@ -88,7 +91,7 @@ export function tipoModal(b: Banderas): TipoModalRef | null {
               b.cancelar ||
               b.caja ||
               b.ajuste ||
-              b.cajon ||
+              b.pin ||
               b.consultarVentas ||
               b.informe ||
               b.senaEnvase ||
@@ -112,7 +115,7 @@ export function modalAbiertoSinConsultor(b: Banderas): boolean {
     b.cancelar ||
     b.caja ||
     b.ajuste ||
-    b.cajon ||
+    b.pin ||
     b.consultarVentas ||
     b.senaEnvase ||
     b.informe ||
@@ -123,10 +126,10 @@ export function modalAbiertoSinConsultor(b: Banderas): boolean {
 
 /** Bandera cuyo cierre dispara `cancelarModalActivo` (Esc), o null si no hace nada. */
 export function cancelarModalActivo(b: Banderas): Bandera | null {
-  if (b.etiquetas) return 'etiquetas'
+  if (b.pin) return 'pin'
+  else if (b.etiquetas) return 'etiquetas'
   else if (b.informe) return 'informe'
   else if (b.ajuste) return 'ajuste'
-  else if (b.cajon) return 'cajon'
   else if (b.consultarVentas) return 'consultarVentas'
   else if (b.senaEnvase) return 'senaEnvase'
   else if (b.caja) return 'caja'
@@ -151,10 +154,10 @@ export function cancelarModalActivo(b: Banderas): Bandera | null {
  * `ayuda` el original solo la cierra; con `consultor` consulta el precio.
  */
 export function confirmarModalActivo(b: Banderas): Bandera | null {
-  if (b.etiquetas) return 'etiquetas'
+  if (b.pin) return 'pin'
+  else if (b.etiquetas) return 'etiquetas'
   else if (b.informe) return 'informe'
   else if (b.ajuste) return 'ajuste'
-  else if (b.cajon) return 'cajon'
   else if (b.consultarVentas) return 'consultarVentas'
   else if (b.senaEnvase) return 'senaEnvase'
   else if (b.caja) return 'caja'
@@ -174,7 +177,7 @@ export function confirmarModalActivo(b: Banderas): Bandera | null {
 
 /** Orden de Esc (posición 0 = actúa primero); `reabriendo` no figura. */
 export const ORDEN_CANCELAR: readonly Bandera[] = [
-  'etiquetas', 'informe', 'ajuste', 'cajon', 'consultarVentas', 'senaEnvase', 'caja', 'ayuda', 'consultor', 'espera',
+  'pin', 'etiquetas', 'informe', 'ajuste', 'consultarVentas', 'senaEnvase', 'caja', 'ayuda', 'consultor', 'espera',
   'cliente', 'cobroCC', 'esperaQR', 'cobro', 'cancelar', 'fondo', 'generico', 'pesable', 'rapido', 'cobrosRecibidos',
 ]
 
