@@ -277,3 +277,20 @@ describe('validarDevolucion: pedido completo (RF-38, CP-11)', () => {
     expect(r).toMatchObject({ ok: true, pedido: { total: false, items: [{ itemId: 12, cantidadMilesimas: 1000 }], tramos: [] } })
   })
 })
+
+// T-DIS-04 (carril D, lienzo Devolución): cantidades de − / + en milésimas y PIN en la ventanita.
+describe('validarDevolucion con − / + y sin PIN (ventanita)', () => {
+  it('sin nada elegido avisa con el texto de la ventana nueva', () => {
+    const r = falla(entrada({ cantidades: { 11: 0, 12: 0 }, pin: undefined }))
+    expect(r.mensaje).toBe('Elegí con + qué productos vuelven.')
+  })
+  it('las cantidades en milésimas mandan sobre el texto; sin PIN no se valida y va vacío', () => {
+    const r = validarDevolucion(
+      entrada({ cantidades: { 11: 1000, 12: 0 }, cantidadesTexto: { 11: 'x' }, pin: undefined, mostrarReparto: false, elecciones: {} }),
+    )
+    expect(r).toEqual({ ok: true, pedido: { motivo: 'Producto roto', total: false, items: [{ itemId: 11, cantidadMilesimas: 1000 }], tramos: [], pin: '' } })
+  })
+  it('sin PIN igual exige el motivo', () => {
+    expect(falla(entrada({ cantidades: { 11: 1000 }, pin: undefined, mostrarReparto: false, motivo: ' ' })).foco).toBe('motivo')
+  })
+})

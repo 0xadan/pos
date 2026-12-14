@@ -5,7 +5,7 @@
 // nunca se desestructura. Las decisiones puras están en lib/operacionesCajaPuro.
 import type { ModoModalSenaEnvase } from '../components/ModalSenaEnvase.svelte'
 import { MENSAJE_GENERICO } from '../lib/api'
-import { mensajeConsultor, type OrigenConsulta, type ProductoConsultado } from '../lib/busqueda'
+import { esCodigoConsultor, mensajeConsultor, productoDeFila, type OrigenConsulta, type ProductoConsultado } from '../lib/busqueda'
 import type { ResultadoCierreZ } from '../lib/cajaApi'
 import { TXT_Z_CON_TICKET, textoTicketsEnEspera } from '../lib/cierre'
 import { avisoCobroCCAnotado } from '../lib/cobro'
@@ -20,6 +20,7 @@ import {
 } from '../lib/operacionesCajaPuro'
 import type { PedidoAgregarAjuste, PedidoAgregarSenaEnvase, TipoAjuste } from '../lib/ticket'
 import { clienteBusqueda } from './busqueda.svelte'
+import { consultorNombre } from './consultorNombre.svelte'
 import type { CobroCaja } from './cobroCaja.svelte'
 import type { EntradaCaja } from './entradaCaja.svelte'
 import { espera } from './espera.svelte'
@@ -104,6 +105,7 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
     consultorError = null
     consultorCargando = false
     consultorRespuesta = null
+    consultorNombre.limpiar()
     modales.consultorAbierto = true
   }
 
@@ -111,6 +113,7 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
     consultaVigente++
     modales.consultorAbierto = false
     consultorCargando = false
+    consultorNombre.limpiar()
   }
 
   async function consultarPrecio(codigo: string, origen: OrigenConsulta): Promise<void> {
@@ -118,7 +121,19 @@ export function crearOperacionesCaja(deps: DepsOperacionesCaja) {
     consultorCargando = true
     consultorError = null
     consultorProducto = null
+    consultorNombre.limpiar()
     try {
+      // T-DIS-04 (lienzo Precio): «Código o nombre»; un texto que no es código busca por nombre (sin turno).
+      if (codigo.trim() !== '' && !esCodigoConsultor(codigo)) {
+        const r = await clienteBusqueda.consultarNombre(codigo)
+        if (mia !== consultaVigente) return
+        if (r.resultados.length === 0) {
+          audio.error()
+          consultorError = 'No encontramos ese producto.'
+        } else if (r.resultados.length === 1) consultorProducto = productoDeFila(r.resultados[0])
+        else consultorNombre.fijar(r.resultados, r.hayMas)
+        return
+      }
       const p = await clienteBusqueda.consultarPrecio(codigo, origen)
       if (mia !== consultaVigente) return
       consultorProducto = p

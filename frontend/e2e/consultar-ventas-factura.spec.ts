@@ -24,6 +24,7 @@ import {
   leerImpresoraFalsa,
   limpiarTicketSiExiste,
 } from './ayudas'
+import { buscarVenta } from './consultas-d'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000 })
@@ -117,9 +118,8 @@ test('factura: ticket + Factura C impresos y entrega desde Alt+T (imprimir, What
   await page.waitForTimeout(300)
   await page.keyboard.press('Alt+t')
   const modal = page.getByRole('dialog', { name: 'Consultar ventas' })
-  await modal.getByLabel('Buscar Nº de ticket').fill(String(fila.numero_ticket))
-  await modal.getByRole('button', { name: 'Buscar', exact: true }).click()
-  await modal.getByTestId('venta-fila').first().click()
+  await buscarVenta(page, String(fila.numero_ticket))
+  await modal.locator(`[data-testid="venta-fila"][data-numero="${fila.numero_ticket}"]`).click()
   const lista = modal.getByTestId('comprobantes-venta')
   await expect(lista).toBeVisible()
   const id = fila.id
@@ -181,7 +181,7 @@ test('factura: una venta en efectivo no tiene facturas ni botones en Alt+T', asy
   await page.waitForTimeout(300)
   await page.keyboard.press('Alt+t')
   const modal = page.getByRole('dialog', { name: 'Consultar ventas' })
-  await modal.getByRole('button', { name: 'Buscar', exact: true }).click()
+  await buscarVenta(page, '')
   await modal.getByTestId('venta-fila').first().click()
   await expect(modal.getByTestId('venta-detalle')).toBeVisible()
   await expect(modal.locator('[data-testid^="btn-imprimir-factura-"]')).toHaveCount(0)
@@ -200,7 +200,7 @@ test('factura: si falla la carga de facturas avisa y deja reintentar', async ({ 
   await page.route('**/api/fiscal/comprobantes?venta_id=*', (r) => r.abort())
   await page.keyboard.press('Alt+t')
   const modal = page.getByRole('dialog', { name: 'Consultar ventas' })
-  await modal.getByRole('button', { name: 'Buscar', exact: true }).click()
+  await buscarVenta(page, '')
   await modal.getByTestId('venta-fila').first().click()
   await expect(modal.getByTestId('error-facturas')).toContainText('No pudimos traer las facturas')
   await expect(modal.getByTestId('sin-comprobantes')).toHaveCount(0)
@@ -243,7 +243,7 @@ test('factura: la lista de una venta vieja que llega tarde se descarta y al camb
   })
   await page.keyboard.press('Alt+t')
   const modal = page.getByRole('dialog', { name: 'Consultar ventas' })
-  await modal.getByRole('button', { name: 'Buscar', exact: true }).click()
+  await buscarVenta(page, '')
   const filas = modal.getByTestId('venta-fila')
   await expect(filas.nth(1)).toBeVisible()
   await filas.nth(0).click() // A: la lista queda demorada
@@ -290,7 +290,7 @@ test('factura: "No la quiere" no se duplica, no cambia de venta en vuelo y Impri
   })
   await page.keyboard.press('Alt+t')
   const modal = page.getByRole('dialog', { name: 'Consultar ventas' })
-  await modal.getByRole('button', { name: 'Buscar', exact: true }).click()
+  await buscarVenta(page, '')
   const filas = modal.getByTestId('venta-fila')
   await expect(filas.nth(1)).toBeVisible()
   await filas.nth(0).click()

@@ -8,14 +8,24 @@
   // enfocarCampo, recargar). Plan T-PC1-20, tanda C.
   import { onMount } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
-  import { textoMotivo, type ClienteEtiquetas, type Etiqueta } from '../../lib/etiquetasApi'
+  import { formatearPantalla } from '../../lib/dinero'
+  import { nombreEtiqueta, textoMotivo, type ClienteEtiquetas, type Etiqueta } from '../../lib/etiquetasApi'
 
   interface Props {
     etiquetasApi: ClienteEtiquetas
     /** Avisa la cantidad de pendientes después de cada cambio. */
     alCambiar?: (pendientes: number) => void
+    /**
+     * 'gestion' (pantalla #/productos, sin cambios) o 'caja' (modal Alt+E como el lienzo Etiquetas, T-DIS-04):
+     * filas de 60 px con precio anterior tachado y precio nuevo; los botones van en el pie del modal.
+     */
+    variante?: 'gestion' | 'caja'
+    /** Cantidad de tildadas (para el botón del pie en la caja). */
+    nTildadas?: number
+    /** Hay una operación en curso (para deshabilitar el pie en la caja). */
+    ocupada?: boolean
   }
-  let { etiquetasApi, alCambiar }: Props = $props()
+  let { etiquetasApi, alCambiar, variante = 'gestion', nTildadas = $bindable(0), ocupada = $bindable(false) }: Props = $props()
 
   let etiquetas = $state<Etiqueta[]>([])
   let destildadas = $state<number[]>([])
@@ -28,6 +38,12 @@
   let campoCodigo = $state<HTMLInputElement>()
 
   const tildadas = $derived(etiquetas.filter((e) => !destildadas.includes(e.id)).map((e) => e.id))
+  $effect(() => {
+    nTildadas = tildadas.length
+  })
+  $effect(() => {
+    ocupada = trabajando
+  })
 
   function mensajeError(e: unknown): string {
     if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
@@ -110,6 +126,28 @@
     }
   }
 
+  /** «Quitar de la lista» del modal Alt+E: descarta las tildadas (de a una, como «Descartar»). T-DIS-04. */
+  export async function quitarTildadas(): Promise<void> {
+    if (trabajando) return
+    const ids = tildadas
+    if (ids.length === 0) {
+      error = 'No hay etiquetas tildadas.'
+      return
+    }
+    trabajando = true
+    error = null
+    ok = null
+    try {
+      for (const id of ids) await etiquetasApi.descartar(id)
+      ok = ids.length === 1 ? 'Se quitó 1 etiqueta.' : `Se quitaron ${ids.length} etiquetas.`
+    } catch (e) {
+      error = mensajeError(e)
+    } finally {
+      await recargar()
+      trabajando = false
+    }
+  }
+
   /** Descarta la etiqueta con foco (o la primera), para Supr en el modal. */
   export async function descartarEnFoco(): Promise<void> {
     const id = enFoco ?? etiquetas[0]?.id
@@ -136,6 +174,62 @@
   })
 </script>
 
+{#if variante === 'caja'}
+  <div class="flex items-center gap-[1em]">
+    <p class="flex-1 text-tinta-suave">Productos con precio nuevo. Elegí cuáles imprimir para la góndola.</p>
+    <form
+      class="w-[16em] shrink-0"
+      onsubmit={(ev) => {
+        ev.preventDefault()
+        void agregarCodigo(codigo)
+      }}
+    >
+      <label class="sr-only" for="cola-codigo">Sumar un producto</label>
+      <input
+        id="cola-codigo"
+        bind:this={campoCodigo}
+        bind:value={codigo}
+        class="num h-[3.5em] w-full rounded-[0.75em] border border-borde-fuerte bg-white px-[1em] text-tinta"
+        type="text"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="Sumar: escaneá el código"
+      />
+    </form>
+  </div>
+  {#if error}
+    <p class="rounded-[0.75em] border border-aviso-borde bg-aviso-fondo px-[1em] py-[0.625em] font-semibold text-aviso-texto" role="alert">
+      ! {error}
+    </p>
+  {/if}
+  {#if ok}
+    <p class="rounded-[0.75em] bg-exito-fondo px-[1em] py-[0.625em] font-semibold text-exito-texto" role="status">✓ {ok}</p>
+  {/if}
+  <ul class="min-h-0 flex-1 overflow-y-auto rounded-[0.75em] border border-borde" aria-label="Etiquetas pendientes">
+    {#each etiquetas as e (e.id)}
+      <li class="border-b border-superficie-2 {enFoco === e.id ? 'bg-seleccion' : ''}">
+        <label class="flex h-[3.75em] items-center gap-[0.875em] px-[1em]">
+          <input
+            type="checkbox"
+            class="h-[1.5em] w-[1.5em] shrink-0 accent-tinta"
+            checked={!destildadas.includes(e.id)}
+            onchange={() => alternar(e.id)}
+            onfocus={() => (enFoco = e.id)}
+          />
+          <span class="min-w-0 flex-1 truncate text-[1.0625em]">{nombreEtiqueta(e)}</span>
+          {#if e.precioAnteriorCentavos != null}
+            <span class="num text-[0.875em] text-tinta-2 line-through">{formatearPantalla(e.precioAnteriorCentavos)}</span>
+          {/if}
+          <span class="num w-[5.5556em] shrink-0 text-right text-[1.125em] font-bold">
+            {e.precioCentavos != null ? formatearPantalla(e.precioCentavos) : ''}
+          </span>
+        </label>
+      </li>
+    {:else}
+      <li class="px-[1em] py-[1.25em] text-tinta-2">{cargando ? 'Cargando…' : 'No hay etiquetas pendientes.'}</li>
+    {/each}
+  </ul>
+{:else}
 <div class="rounded-xl border border-slate-300 bg-white p-5 shadow">
   <div class="flex flex-wrap items-end justify-between gap-3">
     <form
@@ -205,3 +299,4 @@
     {/each}
   </ul>
 </div>
+{/if}

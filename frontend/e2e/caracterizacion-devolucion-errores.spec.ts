@@ -1,10 +1,10 @@
 // T-DIS-01 Tanda 0 (caracterización, F5): los mensajes de error de confirmarDevolucion() en
 // ModalConsultarVentas.svelte en 1c8e6bc, con la venta de 2 ítems ($4.000 y $6.000) cobrada con
 // 2 transferencias de cuentas distintas del CUIT facturable (cada una con su factura). Cada caso:
-// mensaje exacto, un tono de error, ningún POST a /api/ventas/<id>/devoluciones, el modal sigue
-// abierto y el foco queda donde dice (Motivo y PIN lo toman; los demás dejan el del clic).
-// Orden del código: cantidades > medios > motivo > PIN. El bloqueo por factura en trámite no es
-// alcanzable por clic (el botón queda deshabilitado; lo cubre nota-credito.spec.ts).
+// mensaje exacto, un tono de error, ningún POST a /api/ventas/<id>/devoluciones, la ventana sigue
+// abierta y no se pide el PIN. T-DIS-04 (lienzo Devolución): ventana propia con − / + (sin cantidades
+// inválidas), motivo en píldoras y PIN en la ventanita. Orden: cantidades > factura > motivo > PIN.
+// El bloqueo por factura en trámite no es alcanzable por clic (lo cubre nota-credito.spec.ts).
 // RF-38 CP-11 RN-21 F5 @PC-3 HU-17 T-DIS-01.
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
@@ -16,8 +16,11 @@ import {
   esperarFacturasConCae,
   limpiarTicketSiExiste,
   prepararCuitFacturable,
+  ingresarPin,
   tonosError,
+  ventanaPin,
 } from './ayudas'
+import { abrirDevolucion, elegirMotivo, sumarDevolucion } from './consultas-d'
 import {
   OSC_POR_SONIDO,
   bajaCuenta,
@@ -89,106 +92,95 @@ test.afterAll(async ({ browser }) => {
   }
 })
 
-/** Caja lista y detalle de la venta sembrada abierto en Consultar ventas (Alt+T). */
+/** Caja lista, venta sembrada elegida en Consultar ventas (Alt+T) y su ventana de devolución abierta. */
 async function abrirDetalle(page: Page): Promise<Locator> {
   await cajaLista(page)
   await tecla(page, 'Alt+t')
   const modal = page.getByRole('dialog', { name: 'Consultar ventas' })
   await expect(modal).toBeVisible()
-  await modal.getByRole('button', { name: 'Buscar', exact: true }).click()
   await modal.locator(`[data-testid="venta-fila"][data-venta-id="${ventaId}"]`).click()
-  await expect(modal.getByTestId('panel-devolucion')).toBeVisible()
-  await expect(modal.getByTestId('nc-eleccion-TRANSFERENCIA')).toBeVisible()
-  return modal
+  const dev = await abrirDevolucion(page)
+  await expect(dev.getByTestId('devolucion-item')).toHaveCount(2)
+  return dev
 }
 
-const cantidad = (modal: Locator, nombre: string) =>
-  modal.getByTestId('devolucion-item').filter({ hasText: nombre }).getByTestId('devolucion-item-cantidad')
-
-/** Confirma la devolución y verifica mensaje, sonido, ningún POST, el modal abierto y el foco. */
-async function afirmarFalla(page: Page, modal: Locator, mensaje: string, foco: Locator | null): Promise<void> {
+/** Confirma la devolución y verifica mensaje, sonido, ninguna ventanita de PIN, ningún POST, la ventana abierta y el foco. */
+async function afirmarFalla(page: Page, dev: Locator, mensaje: string, foco: Locator | null): Promise<void> {
   const posts = capturarPosts(page)
   const antes = await tonosError(page)
   await pausaHumana(page)
-  const boton = modal.getByTestId('btn-confirmar-devolucion')
-  await boton.click()
-  await expect(modal.getByRole('alert').first()).toHaveText(mensaje)
+  await dev.getByTestId('btn-confirmar-devolucion').click()
+  await expect(dev.getByRole('alert').first()).toHaveText(mensaje)
   await expect.poll(() => tonosError(page)).toBe(antes + OSC_POR_SONIDO)
-  await expect(modal).toBeVisible()
+  await expect(dev).toBeVisible()
+  await expect(ventanaPin(page)).toHaveCount(0)
   expect(postsA(posts, `/api/ventas/${ventaId}/devoluciones`)).toEqual([])
   if (foco !== null) await expect(foco).toBeFocused()
-  else await expect(boton).toBeFocused()
 }
 
 test('devolución errores: sin cantidades', async ({ page }) => {
-  const modal = await abrirDetalle(page)
-  await afirmarFalla(page, modal, 'Ingresá al menos una cantidad a devolver o marcá devolución total.', null)
+  const dev = await abrirDetalle(page)
+  await afirmarFalla(page, dev, 'Elegí con + qué productos vuelven.', null)
 })
 
-test('devolución errores: cantidad mayor a lo disponible', async ({ page }) => {
-  const modal = await abrirDetalle(page)
-  await cantidad(modal, YERBA).fill('2')
-  await afirmarFalla(page, modal, `La cantidad a devolver de "${YERBA}" supera lo disponible.`, null)
+// T-DIS-04: con − / + no hay cantidades inválidas ni mayores a lo disponible: + se apaga en el tope.
+test('devolución errores: + no pasa de lo disponible y − no baja de 0', async ({ page }) => {
+  const dev = await abrirDetalle(page)
+  const fila = dev.getByTestId('devolucion-item').filter({ hasText: YERBA })
+  await expect(fila.getByRole('button', { name: 'Menos', exact: true })).toBeDisabled()
+  await sumarDevolucion(dev, YERBA)
+  await expect(fila.getByTestId('devolucion-item-cantidad')).toHaveText('1')
+  await expect(fila.getByRole('button', { name: 'Más', exact: true })).toBeDisabled()
+  await expect(fila.getByTestId('devolucion-item-subtotal')).toHaveText('$4.000')
+  await expect(dev.getByTestId('btn-confirmar-devolucion')).toHaveText('Devolver $4.000 · PIN')
+  await fila.getByRole('button', { name: 'Menos', exact: true }).click()
+  await expect(fila.getByTestId('devolucion-item-cantidad')).toHaveText('0')
 })
 
-test('devolución errores: cantidad no numérica gana a motivo y PIN vacíos', async ({ page }) => {
-  const modal = await abrirDetalle(page)
-  await cantidad(modal, YERBA).fill('abc')
-  await afirmarFalla(page, modal, `Cantidad inválida para "${YERBA}".`, null)
+test('devolución errores: cantidades vacías con motivo cargado siguen avisando las cantidades', async ({ page }) => {
+  const dev = await abrirDetalle(page)
+  await elegirMotivo(dev, 'Se equivocó')
+  await afirmarFalla(page, dev, 'Elegí con + qué productos vuelven.', null)
 })
 
-test('devolución errores: cantidades vacías con motivo y PIN cargados siguen avisando las cantidades', async ({ page }) => {
-  const modal = await abrirDetalle(page)
-  await modal.getByLabel('Motivo').fill('Orden de errores')
-  await modal.getByLabel('PIN del Dueño').fill(PIN_E2E)
-  await afirmarFalla(page, modal, 'Ingresá al menos una cantidad a devolver o marcá devolución total.', null)
+test('devolución errores: factura sin elegir (gana al motivo vacío)', async ({ page }) => {
+  const dev = await abrirDetalle(page)
+  await sumarDevolucion(dev, YERBA)
+  await afirmarFalla(page, dev, 'Elegí la factura de Transferencia que anula la devolución.', null)
 })
 
-test('devolución errores: medio sin monto (con motivo vacío avisa primero el medio)', async ({ page }) => {
-  const modal = await abrirDetalle(page)
-  await cantidad(modal, YERBA).fill('1')
-  await afirmarFalla(page, modal, 'Indicá cuánto devolver por cada medio de pago.', null)
-})
-
-test('devolución errores: monto de medio inválido', async ({ page }) => {
-  const modal = await abrirDetalle(page)
-  await cantidad(modal, YERBA).fill('1')
-  await modal.locator('#tramo-TRANSFERENCIA').fill('abc')
-  await afirmarFalla(page, modal, 'Monto inválido para Transferencia.', null)
-})
-
-test('devolución errores: factura sin elegir', async ({ page }) => {
-  const modal = await abrirDetalle(page)
-  await cantidad(modal, YERBA).fill('1')
-  await modal.locator('#tramo-TRANSFERENCIA').fill('4000')
-  await afirmarFalla(page, modal, 'Elegí la factura de Transferencia que anula la devolución.', null)
-})
-
-async function conFacturaElegida(modal: Locator): Promise<void> {
-  await cantidad(modal, YERBA).fill('1')
-  await modal.locator('#tramo-TRANSFERENCIA').fill('4000')
-  await modal.getByTestId(`nc-factura-TRANSFERENCIA-${facturaYerba}`).click()
+async function conFacturaElegida(dev: Locator): Promise<void> {
+  await sumarDevolucion(dev, YERBA)
+  await dev.getByTestId(`nc-factura-TRANSFERENCIA-${facturaYerba}`).click()
 }
 
-test('devolución errores: sin motivo enfoca Motivo (y gana al PIN vacío)', async ({ page }) => {
-  const modal = await abrirDetalle(page)
-  await conFacturaElegida(modal)
-  await afirmarFalla(page, modal, 'Ingresá un motivo de hasta 500 caracteres para registrar la devolución.', modal.getByLabel('Motivo'))
+test('devolución errores: sin motivo pide elegirlo', async ({ page }) => {
+  const dev = await abrirDetalle(page)
+  await conFacturaElegida(dev)
+  await afirmarFalla(page, dev, 'Elegí el motivo de la devolución.', null)
 })
 
-test('devolución errores: sin PIN enfoca PIN del Dueño', async ({ page }) => {
-  const modal = await abrirDetalle(page)
-  await conFacturaElegida(modal)
-  await modal.getByLabel('Motivo').fill('Sin PIN')
-  await afirmarFalla(page, modal, 'Ingresá el PIN del Dueño para registrar la devolución.', modal.getByLabel('PIN del Dueño'))
+test('devolución errores: «Otro» sin escribir enfoca el motivo', async ({ page }) => {
+  const dev = await abrirDetalle(page)
+  await conFacturaElegida(dev)
+  await dev.getByRole('radio', { name: 'Otro', exact: true }).click()
+  await afirmarFalla(page, dev, 'Ingresá un motivo de hasta 500 caracteres para registrar la devolución.', dev.getByLabel('Otro motivo'))
 })
 
-// El campo Motivo corta a 500 caracteres (maxlength): el aviso de «hasta 500» de confirmarDevolucion no se
-// alcanza por pantalla; con 501 caracteres tipeados queda un motivo de 500 y el que falta es el PIN.
-test('devolución errores: el motivo se corta en 500 caracteres y sigue el PIN', async ({ page }) => {
-  const modal = await abrirDetalle(page)
-  await conFacturaElegida(modal)
-  await modal.getByLabel('Motivo').fill('x'.repeat(501))
-  await expect(modal.getByLabel('Motivo')).toHaveValue('x'.repeat(500))
-  await afirmarFalla(page, modal, 'Ingresá el PIN del Dueño para registrar la devolución.', modal.getByLabel('PIN del Dueño'))
+// El campo «Otro motivo» corta a 500 caracteres (maxlength). Con el PIN mal, la ventanita queda abierta con el
+// error y la devolución no se registra (RN-21).
+test('devolución errores: el motivo se corta en 500 caracteres; PIN incorrecto deja la ventanita abierta', async ({ page }) => {
+  const dev = await abrirDetalle(page)
+  await conFacturaElegida(dev)
+  await elegirMotivo(dev, 'Otro', 'x'.repeat(501))
+  await expect(dev.getByLabel('Otro motivo')).toHaveValue('x'.repeat(500))
+  await dev.getByTestId('btn-confirmar-devolucion').click()
+  const v = await ingresarPin(page, '0000')
+  await expect(v.getByRole('alert')).toBeVisible()
+  await expect(v).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(v).toHaveCount(0)
+  await expect(dev).toBeVisible()
+  const r = await page.request.get(`/api/ventas/${ventaId}`)
+  expect(((await r.json()) as { devoluciones: unknown[] }).devoluciones).toEqual([])
 })

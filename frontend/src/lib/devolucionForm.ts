@@ -5,6 +5,9 @@ import type { ComprobanteVenta } from './comprobantesApi'
 import { armarTramos, eleccionDelMedio, type EleccionMedio } from './notaCredito'
 import type { PedidoDevolucionVenta } from './devolucionesApi'
 
+/** Sin nada elegido con − / + (ventana de devolución, T-DIS-04). */
+export const TXT_SIN_CANTIDAD = 'Elegí con + qué productos vuelven.'
+
 export type FocoDevolucion = 'motivo' | 'pin' | null
 
 export interface EntradaDevolucion {
@@ -18,7 +21,10 @@ export interface EntradaDevolucion {
   eleccionNC: Record<string, { comprobanteId: number | null; sin: boolean }>
   bloqueo: { mensaje: string } | null
   motivo: string
-  pin: string
+  /** PIN tecleado en el modal (flujo viejo). Sin PIN (undefined) no se valida: lo junta la ventanita (T-DIS-04). */
+  pin?: string
+  /** Cantidades en milésimas por itemId (− / + de la ventana de devolución, T-DIS-04); si está, manda sobre el texto. */
+  cantidades?: Record<number, number>
 }
 
 export type ResultadoDevolucion =
@@ -45,12 +51,12 @@ export function validarDevolucion(e: EntradaDevolucion): ResultadoDevolucion {
   if (!e.devolucionTotal) {
     for (const it of e.itemsDevolvibles) {
       if (it.disponibleMilesimas <= 0) continue
-      const mil = parsearCantidadMilesimas(e.cantidadesTexto[it.itemId] ?? '', it.tipo === 'PESABLE')
+      const mil = e.cantidades ? (e.cantidades[it.itemId] ?? 0) : parsearCantidadMilesimas(e.cantidadesTexto[it.itemId] ?? '', it.tipo === 'PESABLE')
       if (mil === null) return error(`Cantidad inválida para "${it.descripcion}".`)
       if (mil > it.disponibleMilesimas) return error(`La cantidad a devolver de "${it.descripcion}" supera lo disponible.`)
       if (mil > 0) items.push({ itemId: it.itemId, cantidadMilesimas: mil })
     }
-    if (items.length === 0) return error('Ingresá al menos una cantidad a devolver o marcá devolución total.')
+    if (items.length === 0) return error(e.cantidades ? TXT_SIN_CANTIDAD : 'Ingresá al menos una cantidad a devolver o marcá devolución total.')
   }
 
   const tramos: Array<{ medio: string; montoCentavos: number; comprobanteId?: number | null; sinNotaCredito?: boolean }> = []
@@ -80,8 +86,8 @@ export function validarDevolucion(e: EntradaDevolucion): ResultadoDevolucion {
   if (motivo === '' || [...motivo].length > 500) {
     return error('Ingresá un motivo de hasta 500 caracteres para registrar la devolución.', 'motivo')
   }
-  const pin = e.pin.trim()
-  if (pin === '') return error('Ingresá el PIN del Dueño para registrar la devolución.', 'pin')
+  const pin = e.pin === undefined ? '' : e.pin.trim()
+  if (e.pin !== undefined && pin === '') return error('Ingresá el PIN del Dueño para registrar la devolución.', 'pin')
 
   return { ok: true, pedido: { motivo, total: e.devolucionTotal, items, tramos: armarTramos(tramos), pin } }
 }

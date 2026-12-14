@@ -413,3 +413,23 @@ describe('busqueda: textoPack', () => {
     expect(textoPack({ ...base, precioVentaCentavos: null })).toBeNull()
   })
 })
+
+// RF-30 T-DIS-04 (carril D, lienzo Precio): el consultor busca también por nombre con GET /api/caja/consultor?q=
+// (anda sin turno, misma forma que la búsqueda).
+describe('busqueda API: consultarNombre', () => {
+  it('GET /api/caja/consultor?q= con el texto recortado y mapea como la búsqueda', async () => {
+    const f = fetchFalso(respuesta(200, BUSQUEDA_JSON))
+    const r = await cliente(f).consultarNombre('  yerba ')
+    const l = llamada(f)
+    expect(l.ruta).toBe('/api/caja/consultor')
+    expect(l.metodo).toBe('GET')
+    expect(l.params.get('q')).toBe('yerba')
+    expect(r.resultados[0]).toMatchObject({ productoId: 12, nombre: 'Yerba Mate 1 kg', precioVentaCentavos: 450_000 })
+  })
+  it('texto vacío no consulta', async () => {
+    const f = fetchFalso()
+    const e = await capturar(cliente(f).consultarNombre('   '))
+    expect(e.codigo).toBe('datos_invalidos')
+    expect(f).not.toHaveBeenCalled()
+  })
+})
