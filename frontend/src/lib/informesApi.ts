@@ -14,6 +14,8 @@ export interface InformeVentas {
   ventasCentavos: number
   devolucionesCentavos: number
   netoCentavos: number
+  /** Ventas / tickets, redondeado en el backend (mitad lejos de cero); 0 sin ventas. T-DIS-04. */
+  ticketPromedioCentavos?: number
   dias: Array<{
     fecha: string
     tickets: number
@@ -40,6 +42,7 @@ interface TotalesJSON {
 }
 
 interface InformeJSON extends TotalesJSON {
+  ticket_promedio_centavos?: number
   dias: Array<TotalesJSON & { fecha: string }>
   medios: Array<{ medio: string; monto_centavos: number }>
   productos: Array<{
@@ -68,6 +71,7 @@ export function crearClienteInformes(api: Api) {
       const r = await api.pedir<InformeJSON>('GET', `/api/informes/ventas?${q}`)
       return {
         ...totales(r),
+        ...(r.ticket_promedio_centavos !== undefined ? { ticketPromedioCentavos: r.ticket_promedio_centavos } : {}),
         dias: r.dias.map((d) => ({ fecha: d.fecha, ...totales(d) })),
         medios: r.medios.map((m) => ({ medio: m.medio, montoCentavos: m.monto_centavos })),
         productos: r.productos.map((p) => ({
@@ -79,6 +83,11 @@ export function crearClienteInformes(api: Api) {
         })),
         rubros: r.rubros.map((x) => ({ rubroId: x.rubro_id, nombre: x.nombre, montoCentavos: x.monto_centavos })),
       }
+    },
+
+    /** Imprime la vista del período (POST /api/informes/ventas/imprimir, T-DIS-04). 409 no_disponible si la impresora falla. */
+    async imprimir(vista: VistaInforme, { desde, hasta }: Periodo): Promise<void> {
+      await api.pedir<{ impreso: boolean }>('POST', '/api/informes/ventas/imprimir', { desde, hasta, vista })
     },
 
     urlCsv(vista: VistaInforme, { desde, hasta }: Periodo): string {

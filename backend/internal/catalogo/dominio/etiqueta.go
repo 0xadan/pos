@@ -39,6 +39,21 @@ type Etiqueta struct {
 	ImpresaEn  *time.Time
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
+	// T-DIS-04: precio actual (por kg en PESABLE; nil sin precio fijo) y el
+	// anterior del historial (nil en MANUAL, sin historial o sin anterior).
+	Pesable                bool
+	PrecioCentavos         *dinero.Centavos
+	PrecioAnteriorCentavos *dinero.Centavos
+}
+
+// SinPrecioAnteriorSiNoCorresponde deja el precio anterior solo cuando la
+// etiqueta nació de un cambio de precio y el anterior difiere del actual
+// (T-DIS-04: la caja lo muestra tachado).
+func (e *Etiqueta) SinPrecioAnteriorSiNoCorresponde() {
+	if e.Motivo == MotivoManual || e.PrecioAnteriorCentavos == nil ||
+		(e.PrecioCentavos != nil && *e.PrecioCentavos == *e.PrecioAnteriorCentavos) {
+		e.PrecioAnteriorCentavos = nil
+	}
 }
 
 // Errores de la cola de etiquetas y del aumento masivo (T-PC1-20).

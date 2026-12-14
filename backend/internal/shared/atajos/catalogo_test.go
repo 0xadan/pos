@@ -46,6 +46,8 @@ type vectorAccion struct {
 	Modo        string `json:"modo"`
 	Descripcion string `json:"descripcion"`
 	Etapa       string `json:"etapa"`
+	Tema        string `json:"tema"`
+	Corto       string `json:"corto"`
 }
 
 type vectorCatalogo struct {
@@ -93,11 +95,31 @@ func TestCatalogo_Seccion5(t *testing.T) {
 			continue
 		}
 		g := cat[i]
-		if g.ID != q.Accion || string(g.Modo) != q.Modo || g.Etapa != q.Etapa || g.Descripcion != q.Descripcion || g.Tecla != q.Tecla {
-			t.Errorf("posición %d = {%q %q %q %q %q}; quiero {%q %q %q %q %q}", i,
-				g.ID, g.Modo, g.Etapa, g.Descripcion, g.Tecla,
-				q.Accion, q.Modo, q.Etapa, q.Descripcion, q.Tecla)
+		if g.ID != q.Accion || string(g.Modo) != q.Modo || g.Etapa != q.Etapa || g.Descripcion != q.Descripcion || g.Tecla != q.Tecla ||
+			string(g.Tema) != q.Tema || g.Corto != q.Corto {
+			t.Errorf("posición %d = {%q %q %q %q %q %q %q}; quiero {%q %q %q %q %q %q %q}", i,
+				g.ID, g.Modo, g.Etapa, g.Descripcion, g.Tecla, g.Tema, g.Corto,
+				q.Accion, q.Modo, q.Etapa, q.Descripcion, q.Tecla, q.Tema, q.Corto)
 		}
+	}
+}
+
+// T-DIS-04 (lienzo Ayuda): toda acción va en una de las 4 columnas y tiene
+// texto corto; las teclas del cobro van en «Cobro y panel».
+func TestCatalogo_TemasDeLaAyuda(t *testing.T) {
+	for _, a := range atajos.Catalogo() {
+		if !a.Tema.Valido() {
+			t.Errorf("%s: tema %q no está entre %v", a.ID, a.Tema, atajos.Temas())
+		}
+		if a.Corto == "" || len([]rune(a.Corto)) > 24 {
+			t.Errorf("%s: texto corto %q vacío o largo (máx. 24)", a.ID, a.Corto)
+		}
+		if a.Modo == atajos.ModoCobro && a.Tema != atajos.TemaCobroPanel {
+			t.Errorf("%s: es del cobro y va en %q", a.ID, a.Tema)
+		}
+	}
+	if atajos.Tema("cobro").Valido() || !atajos.TemaOtros.Valido() {
+		t.Error("Tema.Valido acepta solo los 4 temas del lienzo")
 	}
 }
 

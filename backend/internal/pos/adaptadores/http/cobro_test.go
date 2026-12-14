@@ -82,6 +82,7 @@ type cobroAPI struct {
 	cat    *catservicio.Servicio
 	cont   *contservicio.Servicio
 	logBuf bytes.Buffer
+	pos    *posservicio.Servicio // T-DIS-04: para fijar puertos opcionales (impresora del informe)
 }
 
 type cfgAPICobro struct {
@@ -193,6 +194,7 @@ func nuevaAPICobro(t *testing.T, opts ...opcionAPICobro) *cobroAPI {
 	if cfg.topeReceptor != nil {
 		posSvc.ConTopeReceptor(cfg.topeReceptor, fiscaldominio.ExigeIdentificacion)
 	}
+	a.pos = posSvc
 	mux := servidor.NuevoMux("v-prueba", poshttp.Rutas(posSvc, logger))
 	a.h = servidor.ProtegerOrigen(hostPropio, sesion.Exigir(verificador{}, mux, logger), logger)
 	return a

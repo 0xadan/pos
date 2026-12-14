@@ -51,3 +51,17 @@ func (e *ImpresoraEtiquetas) ImprimirEtiqueta(ctx context.Context, d dominio.Dat
 	}
 	return nil
 }
+
+// ImprimirInformeVentas compone el informe de ventas y lo manda una sola vez,
+// con la misma impresora y ancho que las etiquetas: a pedido, sin outbox ni
+// reintento y sin pulso de cajón. RF-64, T-DIS-04.
+func (e *ImpresoraEtiquetas) ImprimirInformeVentas(ctx context.Context, d dominio.DatosInformeVentas) error {
+	b, err := dominio.ImpresoInformeVentas(d, int(e.columnas.Load()))
+	if err != nil {
+		return err
+	}
+	if err := e.imp.Enviar(ctx, b); err != nil {
+		return fmt.Errorf("imprimir informe: %w", err)
+	}
+	return nil
+}

@@ -233,6 +233,19 @@ type VentaResumen struct {
 	DevueltoCentavos   dinero.Centavos
 	RemanenteCentavos  dinero.Centavos
 	Estado             dominio.EstadoVenta
+	// T-DIS-04: medios de los pagos aprobados (orden de la caja) y facturación resumida.
+	Medios  []dominio.MedioPago
+	Fiscal  dominio.ConteoFiscalVenta
+	Factura dominio.EstadoFacturaVenta
+}
+
+// FiltroVentas acota el listado de ventas: [Desde, Hasta) (nil = sin límite),
+// número de ticket y total exacto opcionales (AND). T-DIS-04.
+type FiltroVentas struct {
+	Desde, Hasta  *time.Time
+	NumeroTicket  *int64
+	TotalCentavos *dinero.Centavos
+	Limite        int
 }
 
 // RegistroDevolucion contiene los datos necesarios para persistir pagos negativos
@@ -303,8 +316,8 @@ type Repositorio interface {
 	// LeerVentaPorID devuelve cualquier venta por ID con sus ítems activos, o nil si no existe.
 	LeerVentaPorID(ctx context.Context, q db.Ejecutor, ventaID int64) (*dominio.Venta, error)
 	// ListarVentasEntre lista ventas confirmadas, parcialmente devueltas o
-	// anuladas en [desde, hasta); nil es sin límite.
-	ListarVentasEntre(ctx context.Context, q db.Ejecutor, desde, hasta *time.Time, numeroTicket *int64, limite int) ([]VentaResumen, error)
+	// anuladas según el filtro, con sus medios y el conteo fiscal (T-DIS-04).
+	ListarVentasEntre(ctx context.Context, q db.Ejecutor, f FiltroVentas) ([]VentaResumen, error)
 	// DatosInforme lee ventas, devoluciones de venta y rubros de [desde, hasta) (RF-64).
 	DatosInforme(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) (dominio.DatosInforme, error)
 	// InsertarDevolucionItems guarda las líneas de una devolución (solo agregado).
@@ -360,6 +373,8 @@ type Servicio struct {
 	comprobantes ComprobantesVenta
 	// T-PC3-07: Nota de Crédito por devolución (nil = sin NC).
 	notas NotasCredito
+	// T-DIS-04: impresión del informe de ventas a pedido (nil = sin impresora).
+	impInforme ImpresoraInforme
 
 	qr         PagosQR
 	configQR   func() ConfigQR

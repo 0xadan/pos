@@ -95,7 +95,11 @@ func (s *Servicio) Etiquetas(ctx context.Context, estado dominio.EstadoEtiqueta)
 	if !estado.Valido() {
 		return nil, dominio.DatosInvalidos("Ese estado de etiqueta no existe.")
 	}
-	return s.repo.ListarEtiquetas(ctx, s.base.Lector(), estado)
+	ls, err := s.repo.ListarEtiquetas(ctx, s.base.Lector(), estado)
+	for i := range ls {
+		ls[i].SinPrecioAnteriorSiNoCorresponde()
+	}
+	return ls, err
 }
 
 // DescartarEtiqueta pasa una PENDIENTE a DESCARTADA (final).

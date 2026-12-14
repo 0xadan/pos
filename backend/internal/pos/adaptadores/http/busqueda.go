@@ -41,6 +41,21 @@ func (m *manejador) buscar(w http.ResponseWriter, r *http.Request) {
 		m.responderFallo(w, r, err)
 		return
 	}
+	servidor.ResponderJSON(w, http.StatusOK, salidaBusqueda(res))
+}
+
+// consultorPorNombre atiende GET /api/caja/consultor?q=… (V por nombre,
+// T-DIS-04): misma forma que la búsqueda, sin turno.
+func (m *manejador) consultorPorNombre(w http.ResponseWriter, r *http.Request) {
+	res, err := m.svc.BuscarParaConsultor(r.Context(), r.URL.Query().Get("q"))
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, salidaBusqueda(res))
+}
+
+func salidaBusqueda(res dominio.ResultadoBusqueda) respuestaBusqueda {
 	out := respuestaBusqueda{Resultados: make([]filaBusquedaSalida, 0, len(res.Filas)), HayMas: res.HayMas}
 	for _, f := range res.Filas {
 		out.Resultados = append(out.Resultados, filaBusquedaSalida{
@@ -61,7 +76,7 @@ func (m *manejador) buscar(w http.ResponseWriter, r *http.Request) {
 			CategoriaNombre:     f.CategoriaNombre,
 		})
 	}
-	servidor.ResponderJSON(w, http.StatusOK, out)
+	return out
 }
 
 type consultorSalida struct {

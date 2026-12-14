@@ -12,11 +12,22 @@ export interface Atajo {
   modo: ModoAtajo
   descripcion: string
   etapa: string
+  /** Columna de la ayuda H (T-DIS-04, lienzo Ayuda); ausente si el backend no la manda. */
+  tema?: TemaAyuda
+  /** Texto corto de la ayuda H (lienzo Ayuda). */
+  corto?: string
 }
+
+/** Columnas de la ayuda H, en el orden del lienzo: Venta, Cobro y panel, Turno y dinero, Otros. T-DIS-04. */
+export type TemaAyuda = 'venta' | 'cobro_panel' | 'turno_dinero' | 'otros'
+
+const TEMAS: ReadonlySet<string> = new Set(['venta', 'cobro_panel', 'turno_dinero', 'otros'])
 
 export interface ConfigTeclado {
   lectorUmbralMs: number
   atajos: Atajo[]
+  /** Orden de las columnas de la ayuda H (T-DIS-04); ausente con un backend viejo. */
+  temas?: TemaAyuda[]
   fijas: string[]
   eliminadas: string[]
   reservadas: string[]
@@ -43,10 +54,14 @@ function listaDeTextos(v: unknown): string[] | null {
 
 function atajoValido(v: unknown): Atajo | null {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return null
-  const { accion, tecla, modo, descripcion, etapa } = v as Record<string, unknown>
+  const { accion, tecla, modo, descripcion, etapa, tema, corto } = v as Record<string, unknown>
   if (!textoNoVacio(accion) || !textoNoVacio(tecla) || !textoNoVacio(descripcion) || !textoNoVacio(etapa)) return null
   if (typeof modo !== 'string' || !MODOS.has(modo)) return null
-  return { accion, tecla, modo: modo as ModoAtajo, descripcion, etapa }
+  const a: Atajo = { accion, tecla, modo: modo as ModoAtajo, descripcion, etapa }
+  // T-DIS-04: tema y corto son opcionales; un valor raro se ignora (la ayuda cae en «Otros»).
+  if (typeof tema === 'string' && TEMAS.has(tema)) a.tema = tema as TemaAyuda
+  if (textoNoVacio(corto)) a.corto = corto
+  return a
 }
 
 function invalida(): never {
@@ -73,7 +88,10 @@ export function validarConfigTeclado(v: unknown): ConfigTeclado {
   const reservadas = listaDeTextos(r.reservadas)
   const bloqueadas = listaDeTextos(r.bloqueadas)
   if (fijas === null || eliminadas === null || reservadas === null || bloqueadas === null) invalida()
-  return { lectorUmbralMs: u, atajos, fijas, eliminadas, reservadas, bloqueadas }
+  const config: ConfigTeclado = { lectorUmbralMs: u, atajos, fijas, eliminadas, reservadas, bloqueadas }
+  const temas = listaDeTextos(r.temas)
+  if (temas !== null && temas.every((t) => TEMAS.has(t))) config.temas = temas as TemaAyuda[]
+  return config
 }
 
 export function crearClienteTeclado(api: Api): ClienteTeclado {

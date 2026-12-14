@@ -6,308 +6,396 @@
       "tecla": "Espacio",
       "modo": "escaneo",
       "descripcion": "Cobrar",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "venta",
+      "corto": "Cobrar"
     },
     {
       "accion": "buscar_articulo",
       "tecla": "A",
       "modo": "escaneo",
       "descripcion": "Buscar artículo (nombre o código)",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "venta",
+      "corto": "Buscar por código"
     },
     {
       "accion": "buscar_nombre",
       "tecla": "M",
       "modo": "escaneo",
       "descripcion": "Buscar por nombre",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "venta",
+      "corto": "Buscar por nombre"
     },
     {
       "accion": "buscar_referencia",
       "tecla": "B",
       "modo": "escaneo",
       "descripcion": "Buscar por código de referencia",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "venta",
+      "corto": "Buscar por referencia"
     },
     {
       "accion": "asignar_cliente",
       "tecla": "W",
       "modo": "escaneo",
       "descripcion": "Buscar / asignar cliente",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "venta",
+      "corto": "Cliente"
     },
     {
       "accion": "alternar_factura",
       "tecla": "C",
       "modo": "escaneo",
       "descripcion": "Alternar Ticket ↔ Factura",
-      "etapa": "PC-3"
+      "etapa": "PC-3",
+      "tema": "venta",
+      "corto": "Factura"
     },
     {
       "accion": "abrir_cajon",
       "tecla": "G",
       "modo": "escaneo",
       "descripcion": "Abrir cajón sin venta",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "turno_dinero",
+      "corto": "Abrir cajón"
     },
     {
       "accion": "ver_espera",
       "tecla": "Q",
       "modo": "escaneo",
       "descripcion": "Ver tickets en espera",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "venta",
+      "corto": "Ver en espera"
     },
     {
       "accion": "enviar_espera",
       "tecla": "F3",
       "modo": "escaneo",
       "descripcion": "Enviar ticket a espera",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "venta",
+      "corto": "Enviar a espera"
     },
     {
       "accion": "recargo",
       "tecla": "E",
       "modo": "escaneo",
       "descripcion": "Recargo",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "venta",
+      "corto": "Recargo"
     },
     {
       "accion": "descuento",
       "tecla": "D",
       "modo": "escaneo",
       "descripcion": "Descuento",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "venta",
+      "corto": "Descuento"
     },
     {
       "accion": "retiro",
       "tecla": "R",
       "modo": "escaneo",
       "descripcion": "Retiro de valores (sangría)",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "turno_dinero",
+      "corto": "Retiro"
     },
     {
       "accion": "pago_proveedores",
       "tecla": "Y",
       "modo": "escaneo",
       "descripcion": "Pago a proveedores",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "turno_dinero",
+      "corto": "Pago a proveedor"
     },
     {
       "accion": "fondo_fijo",
       "tecla": "F",
       "modo": "escaneo",
       "descripcion": "Fondo fijo (apertura)",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "turno_dinero",
+      "corto": "Fondo fijo"
     },
     {
       "accion": "declaracion_caja",
       "tecla": "F2",
       "modo": "escaneo",
       "descripcion": "Declaración de caja (arqueo ciego)",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "turno_dinero",
+      "corto": "Declaración"
     },
     {
       "accion": "cierre_x",
       "tecla": "X",
       "modo": "escaneo",
       "descripcion": "Cierre X (informe sin cerrar)",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "turno_dinero",
+      "corto": "Cierre X"
     },
     {
       "accion": "cierre_z",
       "tecla": "Z",
       "modo": "escaneo",
       "descripcion": "Cierre Z",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "turno_dinero",
+      "corto": "Cierre Z"
     },
     {
       "accion": "reimprimir_cierres",
       "tecla": "F6",
       "modo": "escaneo",
       "descripcion": "Reimpresión de cierres",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "turno_dinero",
+      "corto": "Reimprimir cierres"
     },
     {
       "accion": "cancelar_ticket",
       "tecla": "F11",
       "modo": "escaneo",
       "descripcion": "Cancelar el ticket en curso",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "venta",
+      "corto": "Cancelar ticket"
     },
     {
       "accion": "cobro_cuenta_corriente",
       "tecla": "Alt+W",
       "modo": "escaneo",
       "descripcion": "Cobro de cuenta corriente",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "otros",
+      "corto": "Cobro de cuenta"
     },
     {
       "accion": "etiquetas",
       "tecla": "Alt+E",
       "modo": "escaneo",
       "descripcion": "Etiquetas",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "otros",
+      "corto": "Etiquetas"
     },
     {
       "accion": "consultar_ventas",
       "tecla": "Alt+T",
       "modo": "escaneo",
       "descripcion": "Consultar ventas (reimprimir, anular, NC)",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "otros",
+      "corto": "Consultar ventas"
     },
     {
       "accion": "reportes",
       "tecla": "Alt+Z",
       "modo": "escaneo",
       "descripcion": "Reportes y exportaciones",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "otros",
+      "corto": "Informe"
     },
     {
       "accion": "ingreso_valores",
       "tecla": "Alt+I",
       "modo": "escaneo",
       "descripcion": "Ingreso de valores",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "turno_dinero",
+      "corto": "Ingreso"
     },
     {
       "accion": "reimprimir_ultimo",
       "tecla": "P",
       "modo": "escaneo",
       "descripcion": "Reimprimir último ticket",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "otros",
+      "corto": "Reimprimir último"
     },
     {
       "accion": "consultar_precio",
       "tecla": "V",
       "modo": "escaneo",
       "descripcion": "Consultar precio sin sumar",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "otros",
+      "corto": "Consultar precio"
     },
     {
       "accion": "cambiar_usuario",
       "tecla": "U",
       "modo": "escaneo",
       "descripcion": "Cambiar usuario",
-      "etapa": "PC-4"
+      "etapa": "PC-4",
+      "tema": "otros",
+      "corto": "Cambiar usuario"
     },
     {
       "accion": "ayuda",
       "tecla": "H",
       "modo": "escaneo",
       "descripcion": "Ayuda con el mapa de teclas",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "otros",
+      "corto": "Ayuda"
     },
     {
       "accion": "borrar_item",
       "tecla": "Supr",
       "modo": "escaneo",
       "descripcion": "Borrar el ítem seleccionado",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "venta",
+      "corto": "Quitar línea"
     },
     {
       "accion": "linea_anterior",
       "tecla": "↑",
       "modo": "escaneo",
       "descripcion": "Seleccionar línea anterior",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "venta",
+      "corto": "Moverse por las líneas"
     },
     {
       "accion": "linea_siguiente",
       "tecla": "↓",
       "modo": "escaneo",
       "descripcion": "Seleccionar línea siguiente",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "venta",
+      "corto": "Moverse por las líneas"
     },
     {
       "accion": "panel_pestana_1",
       "tecla": "Alt+1",
       "modo": "escaneo",
       "descripcion": "Panel lateral, pestaña 1",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "cobro_panel",
+      "corto": "Pestañas del panel"
     },
     {
       "accion": "panel_pestana_2",
       "tecla": "Alt+2",
       "modo": "escaneo",
       "descripcion": "Panel lateral, pestaña 2",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "cobro_panel",
+      "corto": "Pestañas del panel"
     },
     {
       "accion": "panel_pestana_3",
       "tecla": "Alt+3",
       "modo": "escaneo",
       "descripcion": "Panel lateral, pestaña 3",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "cobro_panel",
+      "corto": "Pestañas del panel"
     },
     {
       "accion": "panel_pestana_4",
       "tecla": "Alt+4",
       "modo": "escaneo",
       "descripcion": "Panel lateral, pestaña 4",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "cobro_panel",
+      "corto": "Pestañas del panel"
     },
     {
       "accion": "panel_pestana_5",
       "tecla": "Alt+5",
       "modo": "escaneo",
       "descripcion": "Panel lateral, pestaña 5",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "cobro_panel",
+      "corto": "Pestañas del panel"
     },
     {
       "accion": "stock_articulo",
       "tecla": "Alt+S",
       "modo": "busqueda",
       "descripcion": "Stock del artículo seleccionado",
-      "etapa": "PC-6"
+      "etapa": "PC-6",
+      "tema": "otros",
+      "corto": "Stock"
     },
     {
       "accion": "volver",
       "tecla": "Alt+V",
       "modo": "global",
       "descripcion": "Volver a ventas / cancelar modal",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "otros",
+      "corto": "Volver"
     },
     {
       "accion": "billete_1000",
       "tecla": "F5",
       "modo": "cobro",
       "descripcion": "Billete de $1.000",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "cobro_panel",
+      "corto": "Billete $1.000"
     },
     {
       "accion": "billete_2000",
       "tecla": "F6",
       "modo": "cobro",
       "descripcion": "Billete de $2.000",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "cobro_panel",
+      "corto": "Billete $2.000"
     },
     {
       "accion": "billete_10000",
       "tecla": "F7",
       "modo": "cobro",
       "descripcion": "Billete de $10.000",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "cobro_panel",
+      "corto": "Billete $10.000"
     },
     {
       "accion": "billete_20000",
       "tecla": "F8",
       "modo": "cobro",
       "descripcion": "Billete de $20.000",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "cobro_panel",
+      "corto": "Billete $20.000"
     },
     {
       "accion": "justo",
       "tecla": "J",
       "modo": "cobro",
       "descripcion": "Justo (efectivo exacto)",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "cobro_panel",
+      "corto": "Justo"
     },
     {
       "accion": "confirmar_imprimir",
       "tecla": "P",
       "modo": "cobro",
       "descripcion": "Confirmar e imprimir",
-      "etapa": "PC-1"
+      "etapa": "PC-1",
+      "tema": "cobro_panel",
+      "corto": "Cobrar e imprimir"
     }
   ],
   "fijas": [

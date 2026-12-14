@@ -6,7 +6,8 @@
 // GET /api/caja/consultor/{codigo} (T-PC1-13), GET /api/caja/espera,
 // POST /api/caja/ticket/espera y POST /api/caja/espera/{id}/retomar (T-PC1-14),
 // POST /api/caja/ticket/reimprimir-ultimo (T-PC1-17), POST /api/ventas/{id}/reimprimir
-// y GET /api/informes/ventas[.csv] (T-PC1-22).
+// y GET /api/informes/ventas[.csv] (T-PC1-22). T-DIS-04: POST /api/informes/ventas/imprimir,
+// POST /api/caja/ticket/ajustes/previa y GET /api/caja/consultor?q=.
 // Importes enteros *_centavos / *_milesimas; fechas UTC 2006-01-02T15:04:05.000Z.
 package http
 
@@ -43,6 +44,7 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("POST /api/caja/ticket/producto-rapido", m.productoRapido)
 		mux.HandleFunc("GET /api/caja/busqueda", m.buscar)
 		mux.HandleFunc("GET /api/caja/consultor/{codigo}", m.consultor)
+		mux.HandleFunc("GET /api/caja/consultor", m.consultorPorNombre)
 		mux.HandleFunc("GET /api/caja/espera", m.listarEspera)
 		mux.HandleFunc("POST /api/caja/ticket/espera", m.pausarTicket)
 		mux.HandleFunc("POST /api/caja/espera/{id}/retomar", m.retomarEspera)
@@ -62,6 +64,7 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("POST /api/caja/ticket/cobro-qr/manual", m.operarCobroQR(svc.PasarCobroQRAManual))
 		mux.HandleFunc("POST /api/caja/ticket/reimprimir-ultimo", m.reimprimirUltimo)
 		mux.HandleFunc("POST /api/caja/ticket/ajustes", m.agregarAjuste)
+		mux.HandleFunc("POST /api/caja/ticket/ajustes/previa", m.previaAjuste)
 		mux.HandleFunc("POST /api/caja/ticket/senas-envases", m.agregarSenaOEnvase)
 		mux.HandleFunc("POST /api/caja/cajon/abrir", m.abrirCajon)
 		mux.HandleFunc("GET /api/ventas", m.listarVentas)
@@ -71,6 +74,7 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("POST /api/ventas/{id}/comprobantes/{cid}/imprimir", m.reimprimirComprobante)
 		mux.HandleFunc("GET /api/informes/ventas", m.informeVentas)
 		mux.HandleFunc("GET /api/informes/ventas.csv", m.informeVentasCSV)
+		mux.HandleFunc("POST /api/informes/ventas/imprimir", m.imprimirInformeVentas)
 		mux.HandleFunc("POST /api/caja/senas-envases/devolucion", m.devolverSenaEnvase)
 	}
 }

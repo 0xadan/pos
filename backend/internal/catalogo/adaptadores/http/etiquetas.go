@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"pos/backend/internal/catalogo/dominio"
+	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/servidor"
 )
 
@@ -16,11 +17,23 @@ type etiquetaSalida struct {
 	ImpresaEn  *string `json:"impresa_en"`
 	CreatedAt  string  `json:"created_at"`
 	UpdatedAt  string  `json:"updated_at"`
+	// T-DIS-04
+	Pesable                bool   `json:"pesable"`
+	PrecioCentavos         *int64 `json:"precio_centavos"`
+	PrecioAnteriorCentavos *int64 `json:"precio_anterior_centavos"`
 }
 
 func salidaEtiqueta(e dominio.Etiqueta) etiquetaSalida {
+	centavos := func(c *dinero.Centavos) *int64 {
+		if c == nil {
+			return nil
+		}
+		v := int64(*c)
+		return &v
+	}
 	return etiquetaSalida{e.ID, e.ProductoID, e.Nombre, string(e.Motivo), string(e.Estado),
-		fechaNula(e.ImpresaEn), fecha(e.CreatedAt), fecha(e.UpdatedAt)}
+		fechaNula(e.ImpresaEn), fecha(e.CreatedAt), fecha(e.UpdatedAt),
+		e.Pesable, centavos(e.PrecioCentavos), centavos(e.PrecioAnteriorCentavos)}
 }
 
 // listarEtiquetas: GET /api/etiquetas?estado= (por defecto PENDIENTE). RF-15.

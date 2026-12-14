@@ -32,6 +32,25 @@ func (s *Servicio) BuscarProductos(ctx context.Context, f dominio.FiltroBusqueda
 	return out, nil
 }
 
+// BuscarParaConsultor es el consultor de precios por nombre (V, T-DIS-04):
+// la búsqueda de artículo (nombre, marca o código) sin exigir turno, como
+// ConsultarPrecio. Solo lectura. RF-30.
+func (s *Servicio) BuscarParaConsultor(ctx context.Context, texto string) (dominio.ResultadoBusqueda, error) {
+	var out dominio.ResultadoBusqueda
+	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		r, err := s.cat.BuscarProductos(ctx, q, dominio.FiltroBusqueda{Tipo: dominio.BusquedaArticulo, Texto: texto})
+		out = r
+		return err
+	})
+	if err != nil {
+		return dominio.ResultadoBusqueda{}, err
+	}
+	if out.Filas == nil {
+		out.Filas = []dominio.FilaBusqueda{}
+	}
+	return out, nil
+}
+
 // ConsultarPrecio es el consultor de precios V (RF-30): resuelve el código
 // según RN-20 sin turno, sin tocar el ticket y sin escribir nada. Un pesable
 // sin precio por kilo se devuelve igual (la pantalla dice «Sin precio por kilo»).
