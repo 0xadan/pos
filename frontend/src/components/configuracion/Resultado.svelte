@@ -1,9 +1,14 @@
 <script lang="ts">
-  // Resultado de guardar una sección: estado y error. T-PC1-24.
+  // Resultado de guardar una sección (guía §3.9; boceto ConfigComercio): aviso verde «Guardado.», azul «No hay cambios
+  // para guardar.» (role="status") o rojo con el error (role="alert"). Vacío no ocupa lugar. T-PC1-24, T-DIS-06.
+  import AvisoGestion from '../gestion/AvisoGestion.svelte'
+  import { SIN_CAMBIOS } from './comun'
+
   let { estado = '', error = '' }: { estado?: string; error?: string } = $props()
 </script>
 
-<p class="mt-2 font-medium text-green-700" role="status">{estado}</p>
 {#if error}
-  <p class="mt-2 rounded-lg bg-red-50 px-4 py-2 font-medium text-red-700" role="alert">{error}</p>
+  <AvisoGestion tono="error" texto={error} />
+{:else if estado}
+  <AvisoGestion tono={estado === SIN_CAMBIOS ? 'info' : 'exito'} texto={estado} />
 {/if}

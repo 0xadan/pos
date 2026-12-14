@@ -7,7 +7,7 @@
 //
 // Contrato de pantalla:
 //   - Región «CUITs»: cada fila (listitem) suma, junto al CUIT, la etiqueta
-//     data-testid="alerta-certificado" («Vence en 29 días», «Certificado
+//     data-testid="alerta-certificado" («! Vence en 29 días», «Certificado
 //     vencido», «Sin certificado»; sin etiqueta con 31 días o más) y el botón
 //     «Datos fiscales».
 //   - Diálogo «Datos fiscales: <cuit>» con «Cerrar»; campos «Domicilio»,
@@ -82,7 +82,7 @@ test('fiscal: el CUIT sembrado con certificado a 29 días muestra la alerta ámb
   await abrirEmparejada(page)
   const region = await irACuits(page)
   const con = region.getByRole('listitem').filter({ hasText: CUIT_CON_CERT })
-  await expect(con.getByTestId('alerta-certificado')).toHaveText('Vence en 29 días')
+  await expect(con.getByTestId('alerta-certificado')).toHaveText('! Vence en 29 días') // T-DIS-06: la insignia lleva el símbolo
   const sin = region.getByRole('listitem').filter({ hasText: CUIT_PARA_CARGAR })
   await expect(sin.getByTestId('alerta-certificado')).toHaveText('Sin certificado')
   expect((await filaApi(page, CUIT_CON_CERT)).certificado).toMatchObject({ estado: 'POR_VENCER', dias_restantes: 29 })

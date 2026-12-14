@@ -15,9 +15,10 @@
 //     cambios para guardar.» (sin pedir PIN).
 //   - PIN: ventanita «PIN del Dueño» de la caja (T-DIS-06): campo «PIN del Dueño», «Aceptar» y ✕.
 //     PIN incorrecto: la ventanita sigue, con role="alert".
-//   - Impresión: select «Modo de impresión» (preguntar|siempre|nunca), «Guardar».
+//   - Impresión: chips «Modo de impresión» (Preguntar|Siempre|Nunca, role="radio"), «Guardar · PIN» (T-DIS-06).
 //   - Opciones: data-testid="flag-<clave>" por flag (impresion_* van en
-//     Impresión); los no editables, deshabilitados y con su etapa. «Guardar».
+//     Impresión); los no editables, en «Solo lectura» con su etapa y sin campo. «Guardar · PIN».
+//   - Cuentas de cobro: «+ Conectar cuenta» abre «Nueva cuenta de cobro»; «Editar» abre «Cuenta: <nombre>» (T-DIS-06).
 //   - Atajos: data-testid="atajo-<accion>" con un campo de texto (solo
 //     lectura) que captura la tecla apretada; rechazo en role="alert" de la
 //     región. Una lectura del lector no cambia el campo y suena el error.
@@ -147,11 +148,11 @@ test('configuracion: impresion_modo preguntar → siempre con PIN rige en el cob
 
   await irAConfiguracion(page, 'Impresión')
   const imp = region(page, 'Impresión')
-  const modo = imp.getByLabel('Modo de impresión')
-  await expect(modo).toHaveValue('preguntar')
+  const modo = imp.getByRole('radiogroup', { name: 'Modo de impresión' })
+  await expect(modo.getByRole('radio', { name: 'Preguntar' })).toHaveAttribute('aria-checked', 'true')
   await guardarSinCambios(page, imp)
 
-  await modo.selectOption('siempre')
+  await modo.getByRole('radio', { name: 'Siempre' }).click()
   await imp.getByRole('button', { name: 'Guardar' }).click()
   await confirmarPin(page, PIN_MALO)
   await expect(dialogoPin(page).getByRole('alert')).toBeVisible()
@@ -163,7 +164,7 @@ test('configuracion: impresion_modo preguntar → siempre con PIN rige en el cob
   expect((await seccion(page, 'flags')).valores.impresion_modo).toBe('siempre')
 
   await page.reload()
-  await expect(region(page, 'Impresión').getByLabel('Modo de impresión')).toHaveValue('siempre')
+  await expect(region(page, 'Impresión').getByRole('radio', { name: 'Siempre' })).toHaveAttribute('aria-checked', 'true')
 
   await page.getByRole('link', { name: 'Volver a la caja' }).click()
   await expect(tituloCaja(page)).toBeVisible()
@@ -195,8 +196,8 @@ test('configuracion: flags de etapas futuras deshabilitados y guardar sin cambio
   ]) {
     const fila = op.getByTestId(`flag-${clave}`)
     await expect(fila).toContainText(etapa)
-    await expect(fila.locator('input, select, textarea').first()).toBeDisabled()
-    await expect(fila.locator('input:enabled, select:enabled, textarea:enabled')).toHaveCount(0)
+    // T-DIS-06 (boceto ConfigOpciones): solo lectura, el valor como texto y sin campo.
+    await expect(fila.locator('input, select, textarea')).toHaveCount(0)
   }
   await expect(op.getByTestId('flag-fiado_enabled').getByRole('checkbox')).toBeEnabled()
   await guardarSinCambios(page, op)
@@ -291,12 +292,16 @@ test('configuracion: alta de CUIT y cuenta Manual con PIN', async ({ page }) => 
 
     await irASeccionConfiguracion(page, seccionDeRegion('Cuentas de cobro'))
     const cc = region(page, 'Cuentas de cobro')
-    await cc.getByLabel('Nombre', { exact: true }).fill(CUENTA)
-    await cc.getByLabel('CUIT', { exact: true }).selectOption(CUIT)
-    await cc.getByRole('checkbox', { name: 'Transferencia' }).check()
-    await cc.getByRole('button', { name: 'Agregar' }).click()
+    await cc.getByRole('button', { name: '+ Conectar cuenta' }).click()
+    const alta = page.getByRole('dialog', { name: 'Nueva cuenta de cobro' })
+    await expect(alta.getByLabel('Nombre', { exact: true })).toBeFocused()
+    await alta.getByLabel('Nombre', { exact: true }).fill(CUENTA)
+    await alta.getByLabel('CUIT', { exact: true }).selectOption(CUIT)
+    await alta.getByRole('checkbox', { name: 'Transferencia' }).check()
+    await alta.getByRole('button', { name: 'Agregar · PIN' }).click()
     await confirmarPin(page)
     await expect(dialogoPin(page)).toHaveCount(0)
+    await expect(alta).toHaveCount(0)
     await expect(cc.getByText(CUENTA)).toBeVisible()
     expect((await cuentas()).find((c) => c.nombre === CUENTA)).toMatchObject({
       cuit: CUIT,
@@ -306,11 +311,17 @@ test('configuracion: alta de CUIT y cuenta Manual con PIN', async ({ page }) => 
 
     // RN-16 RF-07: al editar no se cambia el CUIT; sin cambios no pide PIN.
     const fila = cc.getByRole('listitem').filter({ hasText: CUENTA })
-    await fila.getByRole('button', { name: 'Editar' }).click()
-    await expect(cc.getByLabel('CUIT', { exact: true })).toBeDisabled()
-    await guardarSinCambios(page, cc)
-    await cc.getByRole('button', { name: 'Cancelar' }).click()
-    await expect(cc.getByLabel('CUIT', { exact: true })).toBeEnabled()
+    await expect(fila).toContainText(`CUIT ${CUIT} · Solo transferencias cargadas a mano`)
+    await expect(fila.getByText('Manual', { exact: true })).toBeVisible()
+    await expect(fila.getByRole('button', { name: 'Probar' })).toHaveCount(0)
+    const editar = fila.getByRole('button', { name: 'Editar' })
+    await editar.click()
+    const ed = page.getByRole('dialog', { name: `Cuenta: ${CUENTA}` })
+    await expect(ed.getByLabel('CUIT', { exact: true })).toBeDisabled()
+    await guardarSinCambios(page, ed)
+    await ed.getByRole('button', { name: 'Cerrar' }).click()
+    await expect(ed).toHaveCount(0)
+    await expect(editar).toBeFocused()
   } finally {
     const op = { headers: { Origin: ORIGEN }, data: { pin: PIN_E2E } }
     for (const c of (await cuentas()).filter((c) => c.nombre === CUENTA)) {

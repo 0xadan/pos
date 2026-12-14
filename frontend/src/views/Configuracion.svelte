@@ -3,11 +3,13 @@
   // Dueño y lo valida el backend (RN-21, RNF-10). El lector acá no hace nada
   // más que sonar el error (RN-15). T-PC1-24. T-DIS-06 tanda 0 (decisión 3): 12 secciones,
   // una por vez, con la sub-navegación del lienzo; la sección vive en la ruta (lib/gestion).
+  // Carril C: cada sección como su boceto (SeccionConfig); alta y edición de cuentas en el modal CuentaEditar.
   import { onMount, tick } from 'svelte'
   import Atajos from '../components/configuracion/Atajos.svelte'
   import Comercio from '../components/configuracion/Comercio.svelte'
   import ConexionMP from '../components/configuracion/ConexionMP.svelte'
   import ConfigCobrosRecibidos from '../components/configuracion/ConfigCobrosRecibidos.svelte'
+  import CuentaEditar from '../components/configuracion/CuentaEditar.svelte'
   import CuentasCobro from '../components/configuracion/CuentasCobro.svelte'
   import RubrosCuit from '../components/configuracion/RubrosCuit.svelte'
   import DatosFiscalesCuit from '../components/configuracion/DatosFiscalesCuit.svelte'
@@ -57,6 +59,9 @@
   // Diálogo de datos fiscales: también fuera del fondo inerte.
   let enFiscal = $state<{ cuit: string; origen: HTMLElement } | null>(null)
   let enRubros = $state<{ cuit: string; origen: HTMLElement } | null>(null)
+  // Alta (id null) o edición de una cuenta de cobro (T-DIS-06, relevamiento 7.2 y 7.7).
+  let enCuenta = $state<{ id: number | null; origen: HTMLElement } | null>(null)
+  const cuentaEditada = $derived(enCuenta?.id == null ? null : (cuentas.find((c) => c.id === enCuenta?.id) ?? null))
   const cuitFiscal = $derived(fiscal.cuits.find((c) => c.cuit === enFiscal?.cuit))
   let errorGeneral = $state('')
   let avisoLector = $state('')
@@ -72,6 +77,7 @@
   // Diálogo de Mercado Pago: va fuera del fondo para poder dejarlo inerte.
   let enMP = $state<{ id: number; origen: HTMLElement } | null>(null)
   const cuentaMP = $derived(cuentas.find((c) => c.id === enMP?.id))
+  const hayModal = $derived(pedido !== null || enMP !== null || enFiscal !== null || enRubros !== null || enCuenta !== null)
   let editorAtajos = $state<ReturnType<typeof Atajos>>()
 
   async function recargar(): Promise<void> {
@@ -133,6 +139,32 @@
     origen?.focus()
   }
 
+  function abrirCuenta(id: number | null, origen: HTMLElement): void {
+    avisoLector = ''
+    enCuenta = { id, origen }
+  }
+
+  // Si el origen ya no está (la lista se redibujó tras «Dar de baja»), el foco va al «Editar» de esa cuenta o,
+  // si no, a «+ Conectar cuenta».
+  async function cerrarCuenta(): Promise<void> {
+    const origen = enCuenta?.origen
+    const id = enCuenta?.id ?? null
+    enCuenta = null
+    await tick()
+    if (origen?.isConnected) return origen.focus()
+    const tarjeta = id === null ? null : document.querySelector(`[data-testid="cuenta-cobro-${id}"]`)
+    const editar = [...(tarjeta?.querySelectorAll('button') ?? [])].find((b) => b.textContent?.trim() === 'Editar')
+    const alta = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === '+ Conectar cuenta')
+    ;(editar ?? alta)?.focus()
+  }
+
+  // Desde la edición de la cuenta: se cierra y abre el de Mercado Pago; al cerrar, el foco vuelve a «Editar».
+  function abrirMPDeCuenta(id: number): void {
+    const origen = enCuenta?.origen ?? (document.activeElement as HTMLElement)
+    enCuenta = null
+    abrirMP(id, origen)
+  }
+
   async function cerrarMP(): Promise<void> {
     const origen = enMP?.origen
     enMP = null
@@ -170,14 +202,14 @@
       contexto: () => editorAtajos?.instantanea(),
       alLeer: (_, previas) => {
         audio.error()
-        if (pedido !== null || enMP !== null || enFiscal !== null) avisoLector = AVISO_MODAL
+        if (hayModal) avisoLector = AVISO_MODAL
         if (previas) editorAtajos?.restaurarInstantanea(previas)
       },
     })
   })
 </script>
 
-<div class="flex min-h-0 flex-1 flex-col gap-[1em]" inert={pedido !== null || enMP !== null || enFiscal !== null}>
+<div class="flex min-h-0 flex-1 flex-col gap-[1em]" inert={hayModal}>
   <CabeceraGestion titulo="Configuración" />
   {#if errorGeneral}
     <p class="shrink-0 rounded-[0.75em] border border-error-borde bg-error-fondo px-[1em] py-[0.75em] font-semibold text-error-texto" role="alert">{errorGeneral}</p>
@@ -214,7 +246,7 @@
           {:else if seccion === 'pin'}
             <PinDueno {cliente} />
           {:else if seccion === 'cuentas-de-cobro'}
-            <CuentasCobro {admin} {cuentas} {cuits} recargar={recargarCuentas} {pedirPin} {mp} {abrirMP} {cobrosApi} {facturacionApi} rubros={() => productosApi.listarRubros(false)} />
+            <CuentasCobro {admin} {cuentas} recargar={recargarCuentas} {pedirPin} {mp} {abrirCuenta} />
           {:else if seccion === 'cobros-recibidos'}
             {#if config.cobros_recibidos}
               <ConfigCobrosRecibidos cobrosRecibidos={config.cobros_recibidos} guardar={guardarSeccion} />
@@ -235,6 +267,24 @@
 {#if cuentaMP}
   <div inert={pedido !== null}>
     <ConexionMP {mp} cuenta={cuentaMP} recargar={recargarCuentas} {pedirPin} aviso={pedido === null ? avisoLector : ''} onCerrar={() => void cerrarMP()} />
+  </div>
+{/if}
+
+{#if enCuenta && (enCuenta.id === null || cuentaEditada)}
+  <div inert={pedido !== null}>
+    <CuentaEditar
+      cuenta={cuentaEditada}
+      {cuits}
+      {admin}
+      recargar={recargarCuentas}
+      {pedirPin}
+      abrirMP={abrirMPDeCuenta}
+      {cobrosApi}
+      {facturacionApi}
+      rubros={() => productosApi.listarRubros(false)}
+      aviso={pedido === null ? avisoLector : ''}
+      onCerrar={() => void cerrarCuenta()}
+    />
   </div>
 {/if}
 

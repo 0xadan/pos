@@ -1,12 +1,17 @@
 <script lang="ts">
   // Tope anual por CUIT y topes por categoría (RF-11, RF-70, RN-21). Solo muestra lo que calcula el backend. T-PC3-09.
+  // T-DIS-06: boceto ConfigTopeAnual (una tarjeta por CUIT y la tarjeta «Topes por categoría»; su propia sección).
   import { onMount } from 'svelte'
   import { formatearPantalla, parsearCentavos, centavosAEntrada } from '../../lib/dinero'
   import { crearClienteTope, type ResumenTope, type TopeCategoria } from '../../lib/topeApi'
-  import { claseNivelTope, textoPorcentajePB, textoProyeccion } from '../../lib/topeVista'
+  import { insigniaTope } from '../../lib/configuracionVista'
+  import { textoProyeccion } from '../../lib/topeVista'
   import { api } from '../../stores/sesion.svelte'
-  import { CLASE_BOTON, CLASE_BOTON_SUAVE, CLASE_CAMPO, mensajeDe, type PedirPin } from './comun'
+  import CampoGestion from '../gestion/CampoGestion.svelte'
+  import Insignia from '../gestion/Insignia.svelte'
+  import { CLASE_BOTON, CLASE_BOTON_SUAVE, CLASE_SECCION, mensajeDe, type PedirPin } from './comun'
   import Resultado from './Resultado.svelte'
+  import SeccionConfig from './SeccionConfig.svelte'
 
   let { pedirPin }: { pedirPin: PedirPin } = $props()
 
@@ -80,54 +85,73 @@
   }
 </script>
 
-<div role="region" aria-label="Tope anual" class="mt-5 border-t border-slate-200 pt-4">
-  <h3 class="text-lg font-bold text-slate-900">Tope anual</h3>
+<SeccionConfig titulo="Tope anual">
+  {#snippet avisos()}
+    {#if resumen}<p class="nota-gestion m-0 shrink-0" data-testid="tope-aclaracion">{resumen.aclaracion}</p>{/if}
+    <Resultado {estado} {error} />
+  {/snippet}
   {#if resumen}
-    <p class="mt-1 text-sm text-slate-600" data-testid="tope-aclaracion">{resumen.aclaracion}</p>
-    <ul class="mt-3 divide-y divide-slate-200">
+    <ul class="m-0 flex shrink-0 list-none flex-col gap-[0.75em] p-0">
       {#each resumen.cuits as c (c.cuit)}
-        <li class="flex flex-wrap items-center gap-3 py-2">
-          <span class="font-mono">{c.cuit}</span>
-          <span class="flex-1">{c.razonSocial}{c.categoria !== '' ? ` · categoría ${c.categoria}` : ''}</span>
-          <span>Facturado: <strong data-testid="tope-facturado">{formatearPantalla(c.facturadoCentavos)}</strong></span>
-          {#if c.enTramiteCentavos > 0}
-            <span class="text-sm text-slate-600">en trámite {formatearPantalla(c.enTramiteCentavos)}</span>
-          {/if}
-          <span class="rounded-full px-3 py-1 text-sm font-semibold {claseNivelTope(c.nivel)}" data-testid="tope-porcentaje">{textoPorcentajePB(c.porcentajePB)}</span>
-          <span class="text-sm text-slate-700" data-testid="tope-proyeccion">{textoProyeccion(c.proyeccion)}</span>
-          {#if c.categoriaInvalida}<span class="text-sm text-amber-900">Categoría inválida en el CUIT</span>{/if}
+        {@const ins = insigniaTope(c.nivel, c.porcentajePB)}
+        <li class="flex items-center gap-[1em] rounded-[0.75em] border border-borde bg-superficie px-[1.125em] py-[1em] leading-[normal]">
+          <div class="min-w-0 flex-1">
+            <div class="truncate text-[1.125em] font-bold">{c.razonSocial}{c.categoria !== '' ? ` · categoría ${c.categoria}` : ''}</div>
+            <div class="mt-[0.2857em] flex flex-wrap items-center gap-[0.7143em] text-[0.875em] text-tinta-2">
+              <span class="tabular-nums">CUIT {c.cuit}</span>
+              {#if c.categoriaInvalida}<span class="text-[1.1429em]"><Insignia tono="aviso" texto="! Categoría inválida en el CUIT" /></span>{/if}
+            </div>
+          </div>
+          <div class="w-[7.5em] flex-none text-right">
+            <div class="text-[0.875em] text-tinta-2">Facturado</div>
+            <div class="text-[1.375em] font-extrabold tabular-nums" data-testid="tope-facturado">{formatearPantalla(c.facturadoCentavos)}</div>
+            {#if c.enTramiteCentavos > 0}
+              <div class="text-[0.875em] text-tinta-2 tabular-nums">en trámite {formatearPantalla(c.enTramiteCentavos)}</div>
+            {/if}
+          </div>
+          <div class="flex w-[11.875em] flex-none flex-col items-start gap-[0.375em]">
+            <Insignia tono={ins.tono} texto={ins.texto} testid="tope-porcentaje" />
+            <span class="text-[0.875em] text-tinta-2" data-testid="tope-proyeccion">{textoProyeccion(c.proyeccion)}</span>
+          </div>
         </li>
       {/each}
     </ul>
   {/if}
 
-  <h4 class="mt-4 font-semibold text-slate-800">Topes por categoría</h4>
-  <ul class="mt-2 divide-y divide-slate-200">
-    {#each topes as t (t.id)}
-      <li class="flex items-center gap-3 py-2">
-        <span class="w-24">Categoría {t.categoria}</span>
-        <span class="flex-1">{formatearPantalla(t.topeAnualCentavos)} desde {t.vigenciaDesde}</span>
-        <button type="button" class="{CLASE_BOTON_SUAVE} min-h-11" onclick={() => editar(t)}>Editar</button>
-      </li>
-    {/each}
-  </ul>
-  <form class="mt-3 flex flex-wrap items-end gap-3" onsubmit={guardar}>
-    <label class="block w-28 font-medium text-slate-700">
-      Categoría
-      <input class={CLASE_CAMPO} maxlength="1" bind:value={categoria} disabled={editando !== null} />
-    </label>
-    <label class="block flex-1 font-medium text-slate-700">
-      Tope anual (pesos)
-      <input class={CLASE_CAMPO} inputmode="decimal" bind:value={monto} />
-    </label>
-    <label class="block flex-1 font-medium text-slate-700">
-      Vigente desde
-      <input class={CLASE_CAMPO} type="date" bind:value={vigencia} />
-    </label>
-    <button type="submit" class="{CLASE_BOTON} min-h-11">Guardar tope</button>
-    {#if editando !== null}
-      <button type="button" class="{CLASE_BOTON_SUAVE} min-h-11" onclick={limpiar}>Cancelar</button>
+  <div class="{CLASE_SECCION} shrink-0 gap-[0.625em] px-[1.125em] py-[1em]">
+    <h3 id="titulo-topes-categoria" class="etiqueta-campo m-0">Topes por categoría</h3>
+    {#if topes.length === 0}
+      <p class="m-0 text-[0.9375em] text-tinta-suave">Todavía no hay topes cargados.</p>
+    {:else}
+      <ul class="m-0 flex list-none flex-col p-0">
+        {#each topes as t (t.id)}
+          <li class="flex min-h-[3.5em] items-center gap-[1em] border-b border-superficie-2 last:border-b-0">
+            <span class="w-[7.5em] font-semibold">Categoría {t.categoria}</span>
+            <span class="flex-1 tabular-nums">{formatearPantalla(t.topeAnualCentavos)} desde {t.vigenciaDesde}</span>
+            <button type="button" class={CLASE_BOTON_SUAVE} onclick={() => editar(t)}>Editar</button>
+          </li>
+        {/each}
+      </ul>
     {/if}
-  </form>
-  <Resultado {estado} {error} />
-</div>
+    <form class="grid grid-cols-[7.5em_minmax(0,1fr)_12.5em_auto] items-end gap-[0.75em]" onsubmit={guardar}>
+      <CampoGestion etiqueta="Categoría" para="tope-categoria">
+        <input id="tope-categoria" class="campo-gestion h-[2.8235em]" maxlength="1" bind:value={categoria} disabled={editando !== null} />
+      </CampoGestion>
+      <CampoGestion etiqueta="Tope anual (pesos)" para="tope-monto">
+        <span class="relative block">
+          <span aria-hidden="true" class="pointer-events-none absolute top-1/2 left-[0.8235em] -translate-y-1/2 text-[1.0625em] text-tinta-2">$</span>
+          <input id="tope-monto" class="campo-gestion h-[2.8235em] pl-[1.7em]" inputmode="decimal" bind:value={monto} />
+        </span>
+      </CampoGestion>
+      <CampoGestion etiqueta="Vigente desde" para="tope-vigencia">
+        <input id="tope-vigencia" class="campo-gestion h-[2.8235em]" type="date" bind:value={vigencia} />
+      </CampoGestion>
+      <div class="flex gap-[0.75em]">
+        {#if editando !== null}
+          <button type="button" class="boton-gestion" onclick={limpiar}>Cancelar</button>
+        {/if}
+        <button type="submit" class={CLASE_BOTON}>Guardar tope · PIN</button>
+      </div>
+    </form>
+  </div>
+</SeccionConfig>

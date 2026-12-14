@@ -3,6 +3,8 @@
   // El campo del token no se enlaza al estado: se lee y se vacía al enviar, y
   // desaparece al cerrar (RNF-04). El lector lo ignora la vista y devuelve el
   // campo a como estaba (RN-15). T-PC2-02.
+  // T-DIS-06: bocetos ModalConexionMP (640×460, «Conectar · PIN» en el pie) y ModalConexionMPConectada (860×580,
+  // tarjetas con su botón arriba, sin pie). La ✕ reemplaza «Cerrar» (mismo nombre accesible).
   import { onMount, tick } from 'svelte'
   import type { CuentaCobro } from '../../lib/cuentasApi'
   import {
@@ -13,9 +15,11 @@
     type SucursalMP,
     type TerminalMP,
   } from '../../lib/cuentasMP'
-  import { teclado } from '../../stores/teclado.svelte'
-  import { idDeEvento } from '../../teclado/mapa'
-  import { CLASE_BOTON, CLASE_BOTON_SUAVE, CLASE_CAMPO, mensajeDe, type PedirPin } from './comun'
+  import CampoGestion from '../gestion/CampoGestion.svelte'
+  import Desplegable from '../gestion/Desplegable.svelte'
+  import MarcoModal from '../marco/MarcoModal.svelte'
+  import { CLASE_BOTON, CLASE_BOTON_SUAVE, mensajeDe, type PedirPin } from './comun'
+  import { BOTON_PIE, teclaModal } from './foco'
   import Resultado from './Resultado.svelte'
 
   let {
@@ -34,12 +38,10 @@
     aviso?: string
   } = $props()
 
-  // Botones altos para táctil y con el deshabilitado a la vista.
-  const TACTIL = 'min-h-12 disabled:cursor-not-allowed disabled:opacity-50!'
-  const BOTON = `${CLASE_BOTON} ${TACTIL}`
-  const SUAVE = `${CLASE_BOTON_SUAVE} ${TACTIL}`
+  // Tarjeta de un formulario dentro del modal (LEEME-2, decisión 10): bg-suave, título y su botón arriba a la derecha.
+  const TARJETA = 'flex shrink-0 flex-col gap-[0.75em] rounded-[0.75em] border border-borde bg-suave px-[1.125em] py-[1em]'
 
-  let dialogo: HTMLElement | undefined = $state()
+  let dialogo: HTMLDivElement | undefined = $state()
   let campo: HTMLInputElement | undefined = $state()
   let botonReemplazar: HTMLButtonElement | undefined = $state()
   let cargando = $state(false)
@@ -177,116 +179,124 @@
     void ejecutar('Mercado Pago quitado.', () => pedirPin((pin) => mp.quitar(cuenta.id, pin)))
   }
 
-  // Con el PIN abierto (ocupado), Esc es del modal del PIN.
-  function alTeclear(ev: KeyboardEvent): void {
-    const volver = teclado.estado.config?.atajos.find((a) => a.accion === 'volver')?.tecla ?? 'Alt+V'
-    const id = idDeEvento(ev)
-    if ((id === 'Esc' || id === volver) && !ocupado) {
-      ev.preventDefault()
-      onCerrar()
-    }
-  }
 </script>
 
-<svelte:window onkeydown={alTeclear} />
+{#snippet formToken(id: string)}
+  <CampoGestion etiqueta="Token de Mercado Pago" para={id} ayuda="No se muestra después de guardarlo.">
+    <input {id} bind:this={campo} class="campo-gestion h-[3.2941em]" type="password" autocomplete="off" placeholder="Pegalo acá" />
+  </CampoGestion>
+{/snippet}
 
-<div class="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/50 p-4" role="presentation">
-  <div
-    bind:this={dialogo}
-    class="max-h-full w-full max-w-lg overflow-y-auto rounded-xl bg-white p-6 shadow-xl"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="titulo-conexion-mp"
-    tabindex="-1"
-  >
-    <h2 id="titulo-conexion-mp" class="text-2xl font-bold text-slate-900">Mercado Pago: {cuenta.nombre}</h2>
-    <Resultado {estado} error={error || aviso} />
-    {#if avisos.length > 0}
-      <ul class="mt-2 rounded-lg bg-amber-50 px-4 py-2 font-medium text-amber-800" data-testid="avisos-mp">
-        {#each textosAvisos(avisos) as aviso (aviso)}
-          <li>{aviso}</li>
-        {/each}
-      </ul>
-    {/if}
+{#snippet pieConectar()}
+  <button type="submit" form="form-token-mp" class={BOTON_PIE} disabled={ocupado}>Conectar · PIN</button>
+{/snippet}
 
-    {#if conectada}
-      <p class="mt-3 font-medium text-slate-900">Usuario {cuenta.mpUserId}</p>
-      <div class="mt-3 flex flex-wrap gap-3">
-        <button type="button" class={SUAVE} disabled={ocupado} onclick={verificar}>Verificar de nuevo</button>
-        <button bind:this={botonReemplazar} type="button" class={SUAVE} disabled={ocupado} onclick={() => void reemplazar()}>Reemplazar token</button>
-        <button type="button" class={SUAVE} disabled={ocupado} onclick={quitar}>Quitar Mercado Pago</button>
+<!-- Sin conectar, una sola acción en el pie; conectada, sin pie (cada tarjeta tiene su botón). -->
+<MarcoModal
+  titulo="Mercado Pago: {cuenta.nombre}"
+  pie={conectada ? undefined : pieConectar}
+  onCerrar={() => (ocupado ? undefined : onCerrar())}
+  bind:dialogo
+  tamano={conectada ? 'h-[36.25em] max-w-[53.75em]' : 'h-[28.75em] max-w-[40em]'}
+  ariaCerrar="Cerrar"
+  cerrarDeshabilitado={ocupado}
+  onkeydown={(ev) => teclaModal(ev, dialogo, onCerrar, ocupado)}
+>
+  <Resultado {estado} error={error || aviso} />
+  {#if avisos.length > 0}
+    <ul class="m-0 flex shrink-0 list-none flex-col gap-[0.25em] rounded-[0.75em] border border-aviso-borde bg-aviso-fondo px-[1em] py-[0.75em] font-semibold text-aviso-texto" data-testid="avisos-mp">
+      {#each textosAvisos(avisos) as texto (texto)}
+        <li>! {texto}</li>
+      {/each}
+    </ul>
+  {/if}
+
+  {#if !conectada}
+    <form id="form-token-mp" class="flex flex-1 flex-col" onsubmit={enviarToken}>
+      {@render formToken('mp-token')}
+      <p class="m-0 mt-auto rounded-[0.75em] bg-fondo px-[1.0667em] py-[0.6667em] text-[0.9375em] text-tinta-suave">Conectar pide el PIN del Dueño.</p>
+    </form>
+  {:else}
+    <div class="flex shrink-0 items-center gap-[1em] rounded-[0.75em] border border-borde bg-suave px-[1.125em] py-[1em]">
+      <span aria-hidden="true" class="flex size-[2.5em] shrink-0 items-center justify-center rounded-full bg-exito font-black text-white">✓</span>
+      <div class="min-w-0 flex-1">
+        <div class="text-[1.125em] font-bold">Conectada</div>
+        <div class="text-[0.875em] text-tinta-2 tabular-nums">Usuario {cuenta.mpUserId}</div>
       </div>
-    {/if}
+      <button type="button" class={CLASE_BOTON_SUAVE} disabled={ocupado} onclick={verificar}>Verificar de nuevo</button>
+      <button bind:this={botonReemplazar} type="button" class={CLASE_BOTON_SUAVE} disabled={ocupado || reemplazando} onclick={() => void reemplazar()}>Reemplazar token</button>
+      <button type="button" class="boton-fila-peligro" disabled={ocupado} onclick={quitar}>Quitar Mercado Pago</button>
+    </div>
 
-    {#if !conectada || reemplazando}
-      <form class="mt-4" onsubmit={enviarToken}>
-        <label class="block font-medium text-slate-700">
-          Token de Mercado Pago
-          <input bind:this={campo} class={CLASE_CAMPO} type="password" autocomplete="off" />
-        </label>
-        <div class="mt-3 flex flex-wrap gap-3">
-          <button type="submit" class={BOTON} disabled={ocupado}>{conectada ? 'Guardar token' : 'Conectar'}</button>
-          {#if conectada}
-            <button type="button" class={SUAVE} disabled={ocupado} onclick={() => void cancelarReemplazo()}>Cancelar</button>
-          {/if}
+    {#if reemplazando}
+      <form class={TARJETA} aria-labelledby="titulo-token-mp" onsubmit={enviarToken}>
+        <div class="flex items-center justify-between gap-[0.75em]">
+          <h3 id="titulo-token-mp" class="m-0 text-[1.125em] font-bold">Token nuevo</h3>
+          <div class="flex gap-[0.75em]">
+            <button type="button" class="boton-gestion" disabled={ocupado} onclick={() => void cancelarReemplazo()}>Cancelar</button>
+            <button type="submit" class={CLASE_BOTON} disabled={ocupado}>Guardar token · PIN</button>
+          </div>
         </div>
+        {@render formToken('mp-token-nuevo')}
       </form>
     {/if}
 
-    {#if conectada}
-      <div class="mt-4 grid gap-3 md:grid-cols-2">
-        <div class="font-medium text-slate-700">
-          <label for="mp-sucursal">Sucursal</label>
-          <select id="mp-sucursal" class={CLASE_CAMPO} bind:value={sucursal} disabled={!listas || sucursales.length === 0} onchange={() => (caja = '')}>
+    <div class={TARJETA}>
+      <div class="flex items-center justify-between gap-[0.75em]">
+        <h3 id="titulo-caja-qr" class="m-0 text-[1.125em] font-bold">Caja del QR</h3>
+        <button type="button" class={CLASE_BOTON} disabled={ocupado || !listas || !sucursal || !caja} onclick={guardarCaja}>Guardar caja · PIN</button>
+      </div>
+      <div class="grid grid-cols-2 gap-[0.75em] [&_select]:h-[2.5882em]">
+        <CampoGestion etiqueta="Sucursal" para="mp-sucursal">
+          <Desplegable id="mp-sucursal" bind:valor={sucursal} deshabilitado={!listas || sucursales.length === 0} onchange={() => (caja = '')}>
             <option value="">Elegí…</option>
             {#each sucursales as s (s.id)}
               <option value={s.id}>{s.nombre}</option>
             {/each}
-          </select>
-        </div>
-        <div class="font-medium text-slate-700">
-          <label for="mp-caja">Caja</label>
-          <select id="mp-caja" class={CLASE_CAMPO} bind:value={caja} disabled={!listas || cajas.length === 0}>
+          </Desplegable>
+        </CampoGestion>
+        <CampoGestion etiqueta="Caja" para="mp-caja">
+          <Desplegable id="mp-caja" bind:valor={caja} deshabilitado={!listas || cajas.length === 0}>
             <option value="">Elegí…</option>
             {#each cajasDeSucursal(cajas, sucursal) as c (c.externalId)}
               <option value={c.externalId}>{c.nombre}</option>
             {/each}
-          </select>
-        </div>
+          </Desplegable>
+        </CampoGestion>
       </div>
       {#if cargando}
-        <p class="mt-2 text-slate-600">Cargando…</p>
+        <p class="m-0 text-[0.875em] text-tinta-2">Cargando…</p>
       {:else if listas}
         {#if sucursales.length === 0}
-          <p class="mt-2 text-slate-600">No hay sucursales. Creala en Mercado Pago.</p>
+          <p class="m-0 text-[0.875em] text-tinta-2">No hay sucursales. Creala en Mercado Pago.</p>
         {/if}
         {#if cajas.length === 0 || (sucursal && cajasDeSucursal(cajas, sucursal).length === 0)}
-          <p class="mt-2 text-slate-600">No hay cajas. Creala en Mercado Pago.</p>
+          <p class="m-0 text-[0.875em] text-tinta-2">No hay cajas. Creala en Mercado Pago.</p>
         {/if}
       {/if}
-      <button type="button" class="{BOTON} mt-3" disabled={ocupado || !listas || !sucursal || !caja} onclick={guardarCaja}>Guardar caja</button>
-
-      <div class="mt-4 border-t border-slate-200 pt-4">
-        <div class="font-medium text-slate-700">
-          <label for="mp-terminal">Terminal Point</label>
-          <select id="mp-terminal" class={CLASE_CAMPO} bind:value={terminal} disabled={!listas || terminales.length === 0}>
-            <option value="">Elegí…</option>
-            {#each terminales as t (t.id)}
-              <option value={t.id}>{t.id} ({t.modo})</option>
-            {/each}
-          </select>
-        </div>
-        {#if listas && terminalesFallo}
-          <p class="mt-2 text-red-700" data-testid="mp-terminales-error">No pudimos traer las terminales. Probá de nuevo en un rato.</p>
-        {:else if listas && terminales.length === 0}
-          <p class="mt-2 text-slate-600">No hay terminales Point asociadas.</p>
-        {/if}
-        <button type="button" class="{BOTON} mt-3" disabled={ocupado || !listas || !terminal} onclick={guardarTerminal}>Guardar terminal</button>
-      </div>
-    {/if}
-
-    <div class="mt-6 flex justify-end">
-      <button type="button" class={SUAVE} disabled={ocupado} onclick={onCerrar}>Cerrar</button>
     </div>
-  </div>
-</div>
+
+    <div class={TARJETA}>
+      <div class="flex items-center justify-between gap-[0.75em]">
+        <h3 id="titulo-terminal-point" class="m-0 text-[1.125em] font-bold">Terminal Point</h3>
+        <button type="button" class={CLASE_BOTON} disabled={ocupado || !listas || !terminal} onclick={guardarTerminal}>Guardar terminal · PIN</button>
+      </div>
+      <div class="[&_select]:h-[2.5882em]">
+      <CampoGestion etiqueta="Terminal" para="mp-terminal">
+        <Desplegable id="mp-terminal" etiqueta="Terminal Point" bind:valor={terminal} deshabilitado={!listas || terminales.length === 0}>
+          <option value="">Elegí…</option>
+          {#each terminales as t (t.id)}
+            <option value={t.id}>{t.id} ({t.modo})</option>
+          {/each}
+        </Desplegable>
+      </CampoGestion>
+      </div>
+      {#if listas && terminalesFallo}
+        <p class="m-0 text-[0.875em] font-semibold text-error" data-testid="mp-terminales-error">No pudimos traer las terminales. Probá de nuevo en un rato.</p>
+      {:else if listas && terminales.length === 0}
+        <p class="m-0 text-[0.875em] text-tinta-2">No hay terminales Point asociadas.</p>
+      {/if}
+    </div>
+  {/if}
+
+</MarcoModal>

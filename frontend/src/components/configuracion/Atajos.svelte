@@ -2,6 +2,7 @@
   // Editor de atajos (RF-27, CP-46): el campo captura la tecla apretada; el
   // backend valida los choques al guardar. Rige al reiniciar. La vista llama a
   // restaurarInstantanea ante una lectura del lector (RN-15). T-PC1-24.
+  // T-DIS-06: boceto ConfigTeclas (tabla de 3 columnas que se lee por filas, tecla como `kbd` de 44, solo se desplaza la tabla).
   import { untrack } from 'svelte'
   import { crearAudioWeb } from '../../lib/audio'
   import type { ClienteConfiguracion, Seccion } from '../../lib/configuracionApi'
@@ -9,19 +10,16 @@
   import { CapturaTecla, TECLAS_DE_PASO } from '../../teclado/capturaTecla'
   import { ETAPA_ACTUAL } from '../../teclado/mapa'
   import {
-    AVISO_REINICIO,
     CLASE_BOTON,
-    CLASE_BOTON_SUAVE,
-    CLASE_CAMPO,
-    CLASE_SECCION,
-    CLASE_TITULO,
     GUARDADO,
     SIN_CAMBIOS,
     mensajeDe,
     type GuardarSeccion,
     type PedirPin,
   } from './comun'
+  import AvisoReinicio from './AvisoReinicio.svelte'
   import Resultado from './Resultado.svelte'
+  import SeccionConfig from './SeccionConfig.svelte'
 
   let {
     atajos,
@@ -46,6 +44,9 @@
   let estado = $state('')
   let error = $state('')
   let captura: { accion: string; c: CapturaTecla } | null = null
+  // La que espera una tecla se ve con foco y «Apretá una tecla…» (boceto ConfigTeclas); el valor no cambia hasta asignar.
+  let enFoco = $state<string | null>(null)
+
 
   export function instantanea(): Record<string, string> {
     return { ...teclas }
@@ -103,32 +104,47 @@
   }
 </script>
 
-<section class={CLASE_SECCION} aria-label="Atajos">
-  <h2 class={CLASE_TITULO}>Atajos</h2>
-  <p class="mt-1 text-slate-600">Hacé clic en un campo y apretá la tecla nueva.</p>
-  {#if atajos.pendienteReinicio}
-    <p class="mt-2 rounded-lg bg-amber-50 px-4 py-2 font-medium text-amber-900">{AVISO_REINICIO}</p>
-  {/if}
-  <div class="mt-3 grid gap-3 md:grid-cols-3">
-    {#each config.atajos as a (a.accion)}
-      <label class="block text-sm font-medium text-slate-700" data-testid="atajo-{a.accion}">
-        {a.descripcion}
-        {#if a.etapa !== ETAPA_ACTUAL}<span class="text-slate-500">(desde {a.etapa})</span>{/if}
-        <input
-          class={CLASE_CAMPO}
-          readonly
-          value={teclas[a.accion]}
-          onkeydown={(ev) => alTeclear(a, ev)}
-          onblur={() => (captura = null)}
-        />
+<SeccionConfig titulo="Caja y teclas" region="Atajos" descripcion="Hacé clic en un campo y apretá la tecla nueva.">
+  {#snippet accion()}
+    <button type="button" class="boton-gestion" onclick={() => void alRestaurar()}>Restaurar valores por defecto · PIN</button>
+    <button type="button" class={CLASE_BOTON} onclick={() => void alGuardar()}>Guardar · PIN</button>
+  {/snippet}
+  {#snippet avisos()}
+    {#if atajos.pendienteReinicio}<AvisoReinicio />{/if}
+    <Resultado {estado} {error} />
+  {/snippet}
+  <div class="grid min-h-0 flex-1 auto-rows-min grid-cols-3 overflow-y-auto rounded-[0.75em] border border-borde bg-superficie">
+    {#each config.atajos as a, i (a.accion)}
+      {@const esperando = enFoco === a.accion}
+      <label
+        class="flex min-h-[3.5em] min-w-0 items-center justify-between gap-[0.625em] border-b border-superficie-2 px-[0.875em] {i % 3 > 0 ? 'border-l' : ''}"
+        data-testid="atajo-{a.accion}"
+      >
+        <span class="min-w-0 text-[0.9375em] leading-[1.2]">
+          {a.descripcion}
+          {#if a.etapa !== ETAPA_ACTUAL}<span class="block text-[0.8em] font-semibold text-tinta-2">desde {a.etapa}</span>{/if}
+        </span>
+        <span class="relative flex-none">
+          <input
+            class="sin-aro field-sizing-content h-[2.75em] min-w-[4.375em] shrink-0 rounded-[0.5em] border border-b-2 border-borde-fuerte bg-superficie px-[0.6875em] text-center font-mono text-[1em] font-medium text-tinta outline-none {esperando
+              ? 'w-[9.375em] border-[2.5px] border-foco text-transparent shadow-[0_0_0_4px_var(--color-foco-halo)]'
+              : ''}"
+            readonly
+            value={teclas[a.accion]}
+            onkeydown={(ev) => alTeclear(a, ev)}
+            onfocus={() => (enFoco = a.accion)}
+            onblur={() => {
+              captura = null
+              enFoco = null
+            }}
+          />
+          {#if esperando}
+            <span aria-hidden="true" class="pointer-events-none absolute inset-0 flex items-center justify-center text-[0.8125em] font-bold whitespace-nowrap text-info-texto"
+              >Apretá una tecla…</span
+            >
+          {/if}
+        </span>
       </label>
     {/each}
   </div>
-  <div class="sticky bottom-0 mt-4 bg-white py-2">
-    <div class="flex gap-3">
-      <button type="button" class={CLASE_BOTON} onclick={() => void alGuardar()}>Guardar</button>
-      <button type="button" class={CLASE_BOTON_SUAVE} onclick={() => void alRestaurar()}>Restaurar valores por defecto</button>
-    </div>
-    <Resultado {estado} {error} />
-  </div>
-</section>
+</SeccionConfig>

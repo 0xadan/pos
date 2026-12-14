@@ -1,9 +1,13 @@
 <script lang="ts">
   // Modo de impresión del ticket (RF-47); rige en el cobro siguiente. T-PC1-24.
+  // T-DIS-06: boceto ConfigImpresion; los select de 2 y 3 valores pasan a chips (LEEME-2, decisión 4).
   import { untrack } from 'svelte'
   import type { Seccion } from '../../lib/configuracionApi'
-  import { CLASE_BOTON, CLASE_CAMPO, CLASE_SECCION, CLASE_TITULO, mensajeDe, type GuardarSeccion } from './comun'
+  import { CHIPS_IMPRESION_DEFAULT, CHIPS_IMPRESION_MODO } from '../../lib/configuracionVista'
+  import Chips from '../gestion/Chips.svelte'
+  import { CLASE_BOTON, CLASE_SECCION, mensajeDe, type GuardarSeccion } from './comun'
   import Resultado from './Resultado.svelte'
+  import SeccionConfig from './SeccionConfig.svelte'
 
   let { flags, guardar }: { flags: Seccion; guardar: GuardarSeccion } = $props()
 
@@ -23,25 +27,25 @@
   }
 </script>
 
-<section class={CLASE_SECCION} aria-label="Impresión">
-  <h2 class={CLASE_TITULO}>Impresión</h2>
-  <div class="mt-3 grid gap-3 md:grid-cols-2">
-    <label class="block font-medium text-slate-700">
-      Modo de impresión
-      <select class={CLASE_CAMPO} bind:value={modo}>
-        <option value="preguntar">preguntar</option>
-        <option value="siempre">siempre</option>
-        <option value="nunca">nunca</option>
-      </select>
-    </label>
-    <label class="block font-medium text-slate-700">
-      Si pregunta, Enter hace
-      <select class={CLASE_CAMPO} bind:value={porDefecto}>
-        <option value="imprimir">imprimir</option>
-        <option value="no_imprimir">no imprimir</option>
-      </select>
-    </label>
+<SeccionConfig titulo="Impresión" descripcion="Cuándo sale el ticket al confirmar una venta.">
+  {#snippet accion()}
+    <button type="button" class={CLASE_BOTON} onclick={() => void alGuardar()}>Guardar · PIN</button>
+  {/snippet}
+  {#snippet avisos()}<Resultado {estado} {error} />{/snippet}
+  <div class="{CLASE_SECCION} shrink-0 gap-[1.25em]">
+    <div>
+      <span class="etiqueta-campo">Modo de impresión</span>
+      <Chips opciones={CHIPS_IMPRESION_MODO} elegido={modo} onElegir={(id) => (modo = id)} etiqueta="Modo de impresión" testid="chips-impresion-modo" />
+    </div>
+    <div>
+      <span class="etiqueta-campo">Si pregunta, Enter hace</span>
+      <Chips
+        opciones={CHIPS_IMPRESION_DEFAULT}
+        elegido={porDefecto}
+        onElegir={(id) => (porDefecto = id)}
+        etiqueta="Si pregunta, Enter hace"
+        testid="chips-impresion-default"
+      />
+    </div>
   </div>
-  <button type="button" class="mt-4 {CLASE_BOTON}" onclick={() => void alGuardar()}>Guardar</button>
-  <Resultado {estado} {error} />
-</section>
+</SeccionConfig>

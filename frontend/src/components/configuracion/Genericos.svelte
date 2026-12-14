@@ -1,13 +1,17 @@
 <script lang="ts">
   // Genéricos 01–09 (RF-59, RN-20): nombre, categoría, margen estimado, alta
   // en códigos libres y baja, con PIN (RN-21). T-PC1-24.
+  // T-DIS-06: boceto ConfigGenericos (tabla con campos de 44, «Dar de baja» peligro secundario, tarjeta «Nuevo genérico»).
   import { onMount } from 'svelte'
   import type { ClienteConfiguracion, Generico } from '../../lib/configuracionApi'
   import { mezclarFilas, type FilaGenerico as Fila } from '../../lib/configuracionVista'
   import { parsearMargenPb } from '../../lib/formProducto'
   import type { Categoria } from '../../lib/productosApi'
-  import { CLASE_BOTON, CLASE_BOTON_SUAVE, CLASE_CAMPO, CLASE_SECCION, CLASE_TITULO, GUARDADO, SIN_CAMBIOS, mensajeDe, type PedirPin } from './comun'
+  import CampoGestion from '../gestion/CampoGestion.svelte'
+  import TablaGestion from '../gestion/TablaGestion.svelte'
+  import { CLASE_BOTON, CLASE_BOTON_SUAVE, CLASE_SECCION, GUARDADO, SIN_CAMBIOS, mensajeDe, type PedirPin } from './comun'
   import Resultado from './Resultado.svelte'
+  import SeccionConfig from './SeccionConfig.svelte'
 
   let {
     cliente,
@@ -19,6 +23,9 @@
     pedirPin: PedirPin
   } = $props()
 
+  // Tabla del boceto ConfigGenericos: código, nombre, categoría, margen y los dos botones de la fila.
+  const COLUMNAS = 'grid-cols-[3.5em_minmax(0,14em)_10.75em_7em_minmax(12.25em,1fr)]'
+  const ENCABEZADOS = [{ texto: 'Código' }, { texto: 'Nombre' }, { texto: 'Categoría' }, { texto: 'Margen est.' }, { texto: '' }]
   const CODIGOS = ['01', '02', '03', '04', '05', '06', '07', '08', '09']
   const filaVacia = (): Fila => ({ codigo: '', nombre: '', categoriaId: 0, margen: '' })
 
@@ -35,6 +42,8 @@
     const nuevos = await cliente.genericos()
     filas = mezclarFilas(filas, originales, nuevos, guardada)
     originales = nuevos
+    // El alta propone el primer código libre (boceto ConfigGenericos).
+    if (alta.codigo === '' || nuevos.some((g) => g.codigo === alta.codigo)) alta.codigo = CODIGOS.find((c) => !nuevos.some((g) => g.codigo === c)) ?? ''
   }
 
   onMount(() => {
@@ -95,55 +104,94 @@
     const d = datos(alta)
     if (d === null) return
     const codigo = alta.codigo
-    if (await conPin(codigo, (pin) => cliente.crearGenerico({ codigo, ...d }, pin))) alta = filaVacia()
+    if (await conPin(codigo, (pin) => cliente.crearGenerico({ codigo, ...d }, pin))) alta = { ...filaVacia(), codigo: libres[0] ?? '' }
   }
 </script>
 
-{#snippet campos(f: Fila)}
-  <label class="block flex-2 font-medium text-slate-700">
-    Nombre
-    <input class={CLASE_CAMPO} bind:value={f.nombre} />
-  </label>
-  <label class="block flex-2 font-medium text-slate-700">
-    Categoría
-    <select class={CLASE_CAMPO} bind:value={f.categoriaId}>
+{#snippet chevron()}
+  <svg
+    class="pointer-events-none absolute top-1/2 right-[0.75em] size-[1.25em] -translate-y-1/2 text-tinta-2"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg
+  >
+{/snippet}
+
+{#snippet categoria(f: Fila, id: string | undefined, alto: string)}
+  <span class="relative block min-w-0">
+    <select {id} class="campo-gestion {alto} appearance-none pr-[2.2em]" aria-label={id ? undefined : 'Categoría'} bind:value={f.categoriaId}>
       <option value={0}>Elegí…</option>
       {#each categorias as c (c.id)}
         <option value={c.id}>{c.nombre}</option>
       {/each}
     </select>
-  </label>
-  <label class="block flex-1 font-medium text-slate-700">
-    Margen estimado (%)
-    <input class={CLASE_CAMPO} inputmode="decimal" bind:value={f.margen} />
-  </label>
+    {@render chevron()}
+  </span>
 {/snippet}
 
-<section class={CLASE_SECCION} aria-label="Genéricos">
-  <h2 class={CLASE_TITULO}>Genéricos</h2>
-  <Resultado {estado} {error} />
-  {#each filas as f (f.codigo)}
-    <div class="mt-3 flex items-end gap-3" data-testid="generico-{f.codigo}">
-      <span class="pb-2 font-bold">{f.codigo}</span>
-      {@render campos(f)}
-      <button type="button" class={CLASE_BOTON} onclick={() => void guardar(f)}>Guardar</button>
-      <button type="button" class={CLASE_BOTON_SUAVE} onclick={() => void baja(f.codigo)}>Dar de baja</button>
-    </div>
-  {/each}
+{#snippet margen(f: Fila, id: string | undefined, alto: string, indicacion?: string)}
+  <span class="relative block min-w-0">
+    <input
+      {id}
+      class="campo-gestion {alto} pr-[2em]"
+      inputmode="decimal"
+      aria-label={id ? undefined : 'Margen estimado (%)'}
+      placeholder={indicacion}
+      bind:value={f.margen}
+    />
+    <!-- «30 %» junto, como el boceto: el valor invisible empuja el signo hasta después del número. -->
+    <span aria-hidden="true" class="pointer-events-none absolute inset-y-0 left-0 flex items-center overflow-hidden pl-[0.8235em] text-[1.0625em] whitespace-pre"
+      ><span class="invisible">{f.margen || indicacion || ''}</span><span class="text-tinta-2">&nbsp;%</span></span
+    >
+  </span>
+{/snippet}
+
+<SeccionConfig titulo="Genéricos" descripcion="Los botones de importe libre del panel de la caja. Los cambios piden el PIN del Dueño.">
+  {#snippet avisos()}<Resultado {estado} {error} />{/snippet}
+  <TablaGestion columnas={COLUMNAS} encabezados={ENCABEZADOS} etiqueta="Genéricos" llenar={false} testid="tabla-genericos">
+    {#each filas as f (f.codigo)}
+      <div role="row" class="grid {COLUMNAS} min-h-[3.8125em] items-center gap-[1em] border-b border-superficie-2 px-[1.125em] last:border-b-0" data-testid="generico-{f.codigo}">
+        <span role="cell" class="text-[1em] font-bold">{f.codigo}</span>
+        <span role="cell" class="min-w-0"><input class="campo-gestion h-[2.5882em]" aria-label="Nombre" bind:value={f.nombre} /></span>
+        <span role="cell" class="min-w-0">{@render categoria(f, undefined, 'h-[2.5882em]')}</span>
+        <span role="cell" class="min-w-0">{@render margen(f, undefined, 'h-[2.5882em]')}</span>
+        <span role="cell" class="flex justify-end gap-[0.5em]">
+          <button type="button" class={CLASE_BOTON_SUAVE} onclick={() => void guardar(f)}>Guardar</button>
+          <button type="button" class="boton-fila-peligro" onclick={() => void baja(f.codigo)}>Dar de baja</button>
+        </span>
+      </div>
+    {/each}
+  </TablaGestion>
   {#if libres.length > 0}
-    <h3 class="mt-5 font-bold text-slate-800">Nuevo genérico</h3>
-    <div class="mt-2 flex items-end gap-3">
-      <label class="block font-medium text-slate-700">
-        Código
-        <select class={CLASE_CAMPO} bind:value={alta.codigo}>
-          <option value="">—</option>
-          {#each libres as c (c)}
-            <option value={c}>{c}</option>
-          {/each}
-        </select>
-      </label>
-      {@render campos(alta)}
-      <button type="button" class={CLASE_BOTON} onclick={() => void agregar()}>Agregar</button>
+    <div class="{CLASE_SECCION} shrink-0 gap-[0.625em] px-[1.125em] py-[1em]" role="group" aria-labelledby="titulo-nuevo-generico">
+      <h3 id="titulo-nuevo-generico" class="etiqueta-campo m-0">Nuevo genérico</h3>
+      <div class="grid grid-cols-[6em_minmax(0,1fr)_12.375em_7.5em_auto] items-end gap-[0.75em]">
+        <CampoGestion etiqueta="Código" para="generico-alta-codigo">
+          <span class="relative block">
+            <select id="generico-alta-codigo" class="campo-gestion h-[2.8235em] appearance-none pr-[2.2em]" bind:value={alta.codigo}>
+              <option value="">—</option>
+              {#each libres as c (c)}
+                <option value={c}>{c}</option>
+              {/each}
+            </select>
+            {@render chevron()}
+          </span>
+        </CampoGestion>
+        <CampoGestion etiqueta="Nombre" para="generico-alta-nombre">
+          <input id="generico-alta-nombre" class="campo-gestion h-[2.8235em]" placeholder="Ej.: Pollo" bind:value={alta.nombre} />
+        </CampoGestion>
+        <CampoGestion etiqueta="Categoría" para="generico-alta-categoria">
+          {@render categoria(alta, 'generico-alta-categoria', 'h-[2.8235em]')}
+        </CampoGestion>
+        <CampoGestion etiqueta="Margen %" para="generico-alta-margen">
+          {@render margen(alta, 'generico-alta-margen', 'h-[2.8235em]', '30')}
+        </CampoGestion>
+        <button type="button" class="{CLASE_BOTON} h-[3.2em]" onclick={() => void agregar()}>Agregar</button>
+      </div>
     </div>
   {/if}
-</section>
+</SeccionConfig>

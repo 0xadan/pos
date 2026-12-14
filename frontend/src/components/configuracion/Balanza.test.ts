@@ -67,7 +67,7 @@ describe('Balanza (Configuración, ADR 0025)', () => {
     expect(texto(html('', { ...EAN, valor: 'peso', decimales: 3 }), 'balanza-ean')).toContain('peso')
   })
 
-  it('tiene un botón «Guardar» visible', () => {
-    expect(html('')).toMatch(/<button[^>]*data-testid="balanza-guardar"[^>]*>\s*Guardar\s*<\/button>/)
+  it('tiene un botón «Guardar · PIN» visible (T-DIS-06, boceto ConfigBalanza)', () => {
+    expect(html('')).toMatch(/<button[^>]*data-testid="balanza-guardar"[^>]*>\s*Guardar · PIN\s*<\/button>/)
   })
 })

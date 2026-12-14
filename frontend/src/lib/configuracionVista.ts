@@ -3,7 +3,10 @@
 import type { Generico } from './configuracionApi'
 import type { CuentaCobro, DatosCuenta } from './cuentasApi'
 import { formatearPantalla } from './dinero'
+import type { CertificadoFiscal } from './fiscalApi'
+import { alertaCertificado } from './fiscalVista'
 import { pbAEntrada } from './formProducto'
+import { textoPorcentajePB, type NivelTope } from './topeVista'
 
 export const UMBRAL_LECTOR_MIN_MS = 20
 export const UMBRAL_LECTOR_MAX_MS = 100
@@ -95,3 +98,88 @@ export function mezclarFilas(filas: FilaGenerico[], previos: Generico[], nuevos:
     return editada ? fila : filaDeGenerico(g)
   })
 }
+
+// --- T-DIS-06 carril C: textos e insignias del lienzo Configuracion y de los bocetos (LEEME-2). ---
+
+export type TonoInsigniaConfig = 'exito' | 'info' | 'aviso' | 'error' | 'neutra'
+export interface InsigniaConfig {
+  tono: TonoInsigniaConfig
+  texto: string
+}
+
+/** Insignia de la tarjeta de cuenta: «✓ Conectada» con token, «Manual» sin él; `prueba` = resultado de «Probar». */
+export function insigniaCuenta(c: CuentaCobro, prueba?: 'ok' | 'fallo'): InsigniaConfig {
+  if (!c.activo) return { tono: 'neutra', texto: 'Dada de baja' }
+  if (!c.tieneToken) return { tono: 'neutra', texto: 'Manual' }
+  if (prueba === 'fallo') return { tono: 'aviso', texto: '! Revisar conexión' }
+  return { tono: 'exito', texto: '✓ Conectada' }
+}
+
+/**
+ * Segunda línea de la tarjeta de cuenta (lienzo Configuracion): CUIT y qué hace (medios, caja, Point, cobros sin venta).
+ * Sin datos de Mercado Pago. «Point» si tiene terminal elegida (el id se ve en Editar).
+ */
+export function detalleCuenta(c: CuentaCobro): string {
+  const partes = [`CUIT ${c.cuit}`]
+  if (!c.tieneToken) {
+    if (c.admiteTransferencia && !c.admiteQr && !c.admiteTarjeta && !c.terminalId) {
+      partes.push('Solo transferencias cargadas a mano')
+      return partes.join(' · ')
+    }
+    if (c.admiteTransferencia) partes.push('Transferencias cargadas a mano')
+    if (c.admiteQr) partes.push('QR')
+    if (c.terminalId) partes.push('Point')
+    else if (c.admiteTarjeta) partes.push('Tarjeta')
+    return partes.join(' · ')
+  }
+  if (c.admiteTransferencia) partes.push('Transferencia')
+  if (c.admiteQr) partes.push(c.mpExternalPosId ? 'QR de la caja' : 'QR sin caja elegida')
+  if (c.terminalId) partes.push('Point')
+  else if (c.admiteTarjeta) partes.push('Tarjeta')
+  if (c.verCobros) partes.push('ve cobros sin venta')
+  return partes.join(' · ')
+}
+
+/** Insignia del certificado de ARCA (nunca solo color: lleva símbolo o palabra). null = vigente. */
+export function insigniaCertificado(cert: CertificadoFiscal): InsigniaConfig | null {
+  const a = alertaCertificado(cert)
+  switch (a.nivel) {
+    case 'ambar':
+      return { tono: 'aviso', texto: `! ${a.texto}` }
+    case 'rojo':
+      return { tono: 'error', texto: `✕ ${a.texto}` }
+    case 'gris':
+      return { tono: 'neutra', texto: a.texto }
+    default:
+      return null
+  }
+}
+
+/** Insignia del porcentaje del tope anual (lo calcula el backend). */
+export function insigniaTope(nivel: NivelTope, pb: number | null): InsigniaConfig {
+  if (pb === null || nivel === 'sin_tope') return { tono: 'neutra', texto: '— Sin tope' }
+  const t = textoPorcentajePB(pb)
+  if (nivel === 'amarilla') return { tono: 'aviso', texto: `! ${t}` }
+  if (nivel === 'roja') return { tono: 'error', texto: `! ${t}` }
+  if (nivel === 'superado') return { tono: 'error', texto: `✕ ${t}` }
+  return { tono: 'neutra', texto: t }
+}
+
+/** Chips de 2 o 3 valores fijos (decisión 4 de LEEME-2): mismos valores que los select de antes. */
+export const CHIPS_IMPRESION_MODO = [
+  { id: 'preguntar', texto: 'Preguntar' },
+  { id: 'siempre', texto: 'Siempre' },
+  { id: 'nunca', texto: 'Nunca' },
+] as const
+export const CHIPS_IMPRESION_DEFAULT = [
+  { id: 'imprimir', texto: 'Imprimir' },
+  { id: 'no_imprimir', texto: 'No imprimir' },
+] as const
+export const CHIPS_COLUMNAS = [
+  { id: '42', texto: '42' },
+  { id: '48', texto: '48' },
+] as const
+export const CHIPS_PIN_CAJON = [
+  { id: '2', texto: '2' },
+  { id: '5', texto: '5' },
+] as const

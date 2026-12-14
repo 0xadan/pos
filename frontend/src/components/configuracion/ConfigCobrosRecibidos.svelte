@@ -1,9 +1,12 @@
 <script lang="ts">
   // Intervalo de consulta de cobros recibidos (30–60 s, RF-80, RN-21).
+  // T-DIS-06: boceto ConfigCobrosRecibidos.
   import { untrack } from 'svelte'
   import type { Seccion } from '../../lib/configuracionApi'
-  import { CLASE_BOTON, CLASE_CAMPO, CLASE_SECCION, CLASE_TITULO, mensajeDe, type GuardarSeccion } from './comun'
+  import CampoGestion from '../gestion/CampoGestion.svelte'
+  import { CLASE_BOTON, CLASE_SECCION, mensajeDe, type GuardarSeccion } from './comun'
   import Resultado from './Resultado.svelte'
+  import SeccionConfig from './SeccionConfig.svelte'
 
   const MIN_INTERVALO_S = 30
   const MAX_INTERVALO_S = 60
@@ -35,17 +38,20 @@
   }
 </script>
 
-<section class={CLASE_SECCION} aria-label="Cobros recibidos">
-  <h2 class={CLASE_TITULO}>Cobros recibidos</h2>
-  <p class="mt-1 text-sm text-slate-600">
-    Cada cuánto consulta el sistema los cobros recibidos de las cuentas activadas (se aplica al instante).
-  </p>
-  <div class="mt-3 max-w-xs">
-    <label class="block font-medium text-slate-700">
-      Intervalo de consulta (segundos, {MIN_INTERVALO_S} a {MAX_INTERVALO_S})
-      <input class={CLASE_CAMPO} inputmode="numeric" bind:value={intervaloTexto} />
-    </label>
+<SeccionConfig titulo="Cobros recibidos" descripcion="Cada cuánto consulta el sistema los cobros recibidos de las cuentas activadas (se aplica al instante).">
+  {#snippet accion()}
+    <button type="button" class={CLASE_BOTON} onclick={() => void alGuardar()}>Guardar · PIN</button>
+  {/snippet}
+  {#snippet avisos()}<Resultado {estado} {error} />{/snippet}
+  <div class="{CLASE_SECCION} shrink-0">
+    <div class="max-w-[27.5em]">
+      <CampoGestion
+        etiqueta="Intervalo de consulta (segundos, {MIN_INTERVALO_S} a {MAX_INTERVALO_S})"
+        para="cobros-intervalo"
+        ayuda="Qué cuentas se consultan se elige en Cuentas de cobro."
+      >
+        <input id="cobros-intervalo" class="campo-gestion" inputmode="numeric" bind:value={intervaloTexto} aria-invalid={error !== '' ? 'true' : undefined} />
+      </CampoGestion>
+    </div>
   </div>
-  <button type="button" class="mt-4 {CLASE_BOTON}" onclick={() => void alGuardar()}>Guardar</button>
-  <Resultado {estado} {error} />
-</section>
+</SeccionConfig>

@@ -1,9 +1,12 @@
 <script lang="ts">
   // Encabezado del ticket (comercio.json); un dato vacío no se imprime. T-PC1-24.
+  // T-DIS-06: boceto ConfigComercio (campos de 52, «Guardar · PIN» arriba a la derecha).
   import { untrack } from 'svelte'
   import type { Seccion } from '../../lib/configuracionApi'
-  import { CLASE_BOTON, CLASE_CAMPO, CLASE_SECCION, CLASE_TITULO, mensajeDe, type GuardarSeccion } from './comun'
+  import CampoGestion from '../gestion/CampoGestion.svelte'
+  import { CLASE_BOTON, CLASE_SECCION, mensajeDe, type GuardarSeccion } from './comun'
   import Resultado from './Resultado.svelte'
+  import SeccionConfig from './SeccionConfig.svelte'
 
   let { comercio, guardar }: { comercio: Seccion; guardar: GuardarSeccion } = $props()
 
@@ -28,22 +31,22 @@
   }
 </script>
 
-<section class={CLASE_SECCION} aria-label="Datos del comercio">
-  <h2 class={CLASE_TITULO}>Datos del comercio</h2>
-  <div class="mt-3 grid gap-3 md:grid-cols-3">
-    <label class="block font-medium text-slate-700">
-      Nombre de fantasía
-      <input class={CLASE_CAMPO} bind:value={b.nombre_fantasia} />
-    </label>
-    <label class="block font-medium text-slate-700">
-      Dirección
-      <input class={CLASE_CAMPO} bind:value={b.direccion} />
-    </label>
-    <label class="block font-medium text-slate-700">
-      Teléfono
-      <input class={CLASE_CAMPO} bind:value={b.telefono} />
-    </label>
+<SeccionConfig titulo="Comercio" region="Datos del comercio" descripcion="Salen en el encabezado del ticket. Un dato vacío no se imprime.">
+  {#snippet accion()}
+    <button type="button" class={CLASE_BOTON} onclick={() => void alGuardar()}>Guardar · PIN</button>
+  {/snippet}
+  {#snippet avisos()}<Resultado {estado} {error} />{/snippet}
+  <div class="{CLASE_SECCION} shrink-0">
+    <CampoGestion etiqueta="Nombre de fantasía" para="comercio-nombre">
+      <input id="comercio-nombre" class="campo-gestion" bind:value={b.nombre_fantasia} />
+    </CampoGestion>
+    <div class="grid grid-cols-2 gap-[0.875em]">
+      <CampoGestion etiqueta="Dirección" para="comercio-direccion">
+        <input id="comercio-direccion" class="campo-gestion" bind:value={b.direccion} />
+      </CampoGestion>
+      <CampoGestion etiqueta="Teléfono" para="comercio-telefono">
+        <input id="comercio-telefono" class="campo-gestion" bind:value={b.telefono} />
+      </CampoGestion>
+    </div>
   </div>
-  <button type="button" class="mt-4 {CLASE_BOTON}" onclick={() => void alGuardar()}>Guardar</button>
-  <Resultado {estado} {error} />
-</section>
+</SeccionConfig>

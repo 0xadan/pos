@@ -1,9 +1,13 @@
 <script lang="ts">
   // Ancho del papel y pin del cajón (impresora.json, RF-39). T-PC1-24.
+  // T-DIS-06: boceto ConfigImpresora; los dos select de 2 valores pasan a chips (LEEME-2, decisión 4).
   import { untrack } from 'svelte'
   import type { Seccion } from '../../lib/configuracionApi'
-  import { CLASE_BOTON, CLASE_CAMPO, CLASE_SECCION, CLASE_TITULO, mensajeDe, type GuardarSeccion } from './comun'
+  import { CHIPS_COLUMNAS, CHIPS_PIN_CAJON } from '../../lib/configuracionVista'
+  import Chips from '../gestion/Chips.svelte'
+  import { CLASE_BOTON, CLASE_SECCION, mensajeDe, type GuardarSeccion } from './comun'
   import Resultado from './Resultado.svelte'
+  import SeccionConfig from './SeccionConfig.svelte'
 
   let { impresora, guardar }: { impresora: Seccion; guardar: GuardarSeccion } = $props()
 
@@ -23,24 +27,21 @@
   }
 </script>
 
-<section class={CLASE_SECCION} aria-label="Impresora">
-  <h2 class={CLASE_TITULO}>Impresora</h2>
-  <div class="mt-3 grid gap-3 md:grid-cols-2">
-    <label class="block font-medium text-slate-700">
-      Columnas
-      <select class={CLASE_CAMPO} bind:value={columnas}>
-        <option value={42}>42</option>
-        <option value={48}>48</option>
-      </select>
-    </label>
-    <label class="block font-medium text-slate-700">
-      Pin del cajón
-      <select class={CLASE_CAMPO} bind:value={pinCajon}>
-        <option value={2}>2</option>
-        <option value={5}>5</option>
-      </select>
-    </label>
+<SeccionConfig titulo="Impresora" descripcion="La impresora térmica de la caja. El cajón se abre a través de ella.">
+  {#snippet accion()}
+    <button type="button" class={CLASE_BOTON} onclick={() => void alGuardar()}>Guardar · PIN</button>
+  {/snippet}
+  {#snippet avisos()}<Resultado {estado} {error} />{/snippet}
+  <div class="{CLASE_SECCION} shrink-0 gap-[1.25em]">
+    <div>
+      <span class="etiqueta-campo" id="impresora-columnas">Columnas</span>
+      <Chips opciones={CHIPS_COLUMNAS} elegido={String(columnas)} onElegir={(id) => (columnas = Number(id))} etiqueta="Columnas" testid="chips-columnas" />
+      <p class="m-0 mt-[0.5714em] text-[0.875em] text-tinta-2">Letras por renglón del ticket.</p>
+    </div>
+    <div>
+      <span class="etiqueta-campo" id="impresora-pin">Pin del cajón</span>
+      <Chips opciones={CHIPS_PIN_CAJON} elegido={String(pinCajon)} onElegir={(id) => (pinCajon = Number(id))} etiqueta="Pin del cajón" testid="chips-pin-cajon" />
+      <p class="m-0 mt-[0.5714em] text-[0.875em] text-tinta-2">Si el cajón no abre, probá con el otro.</p>
+    </div>
   </div>
-  <button type="button" class="mt-4 {CLASE_BOTON}" onclick={() => void alGuardar()}>Guardar</button>
-  <Resultado {estado} {error} />
-</section>
+</SeccionConfig>
