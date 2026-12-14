@@ -2,13 +2,15 @@
   // Reimprimir cierre (F6; supuesto 6): los últimos 10 Cierres Z, el más
   // reciente primero. ↑/↓ eligen, Enter reimprime (sale con «REIMPRESIÓN»),
   // Esc / Alt+V cierran. Anda sin turno abierto. Modo MODAL (el lector se
-  // ignora). Plan T-PC1-18, tanda 3.
+  // ignora). Plan T-PC1-18, tanda 3. T-DIS-04 (relevamiento §20.2): marco tipo
+  // Espera (780 de ancho, sin pie) con filas de 80 px y «Reimprimir» por fila.
   import { onMount } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteCaja, type CierreListado } from '../lib/cajaApi'
-  import { textoDiferencia } from '../lib/cierre'
+  import { textoDiferenciaLienzo, tipoDiferencia } from '../lib/cierre'
   import { api } from '../stores/sesion.svelte'
+  import MarcoModal from './marco/MarcoModal.svelte'
 
   let {
     onReimpreso,
@@ -105,65 +107,63 @@
   }
 </script>
 
-<div class="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/50 p-4" role="presentation">
-  <div
-    class="flex max-h-full w-full max-w-xl flex-col rounded-xl bg-white p-6 shadow-xl outline-none"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="titulo-reimprimir-cierre"
-    tabindex="-1"
-    bind:this={dialogo}
-  >
-    <div class="flex items-baseline justify-between gap-2">
-      <h2 id="titulo-reimprimir-cierre" class="text-2xl font-bold">Reimprimir cierre</h2>
-      <span class="text-sm text-slate-500">↑ ↓ elegir · Enter reimprimir · Esc cerrar</span>
-    </div>
-
-    {#if error}
-      <p class="mt-3 rounded-lg bg-red-50 px-4 py-2 font-medium text-red-700" role="alert">{error}</p>
-    {/if}
-
-    <div class="mt-4 min-h-0 flex-1 overflow-y-auto rounded-lg border border-slate-200">
-      {#if cargando}
-        <p class="px-4 py-6 text-center text-slate-500">Cargando cierres…</p>
-      {:else if cierres.length === 0}
-        <p class="px-4 py-6 text-center text-slate-600">Todavía no hay cierres.</p>
-      {:else}
-        <ul bind:this={lista} role="listbox" aria-label="Cierres Z">
-          {#each cierres as c, i (c.turnoId)}
-            {@const resaltada = i === seleccion}
-            <li
-              data-testid="cierre-fila"
-              role="option"
-              aria-selected={resaltada}
-              tabindex="-1"
-              class="flex cursor-pointer items-baseline justify-between gap-4 border-b border-slate-100 px-4 py-3 text-lg last:border-b-0 {resaltada
-                ? 'bg-amber-100 font-semibold'
-                : 'hover:bg-slate-50'}"
-              onclick={() => (seleccion = i)}
-              onkeydown={() => {}}
-            >
-              <span>Cierre Z Nº {c.turnoId}</span>
-              <span class="text-base font-normal text-slate-600">{fechaHora.format(new Date(c.cierre))} · {textoDiferencia(c.diferenciaCentavos)}</span>
-            </li>
-          {/each}
-        </ul>
-      {/if}
-    </div>
-
-    <div class="mt-6 flex justify-end gap-3">
-      <button type="button" class="rounded-lg px-4 py-2.5 text-lg disabled:opacity-60" tabindex="-1" disabled={enviando} onclick={onCerrar}>
-        Cerrar (Esc)
-      </button>
-      <button
-        type="button"
-        class="rounded-lg bg-slate-900 px-4 py-2.5 text-lg font-semibold text-white disabled:opacity-60"
-        tabindex="-1"
-        disabled={enviando || cargando || cierres.length === 0}
-        onclick={() => void confirmar()}
-      >
-        {enviando ? 'Enviando…' : 'Reimprimir (Enter)'}
-      </button>
-    </div>
-  </div>
-</div>
+<MarcoModal
+  titulo="Reimprimir cierre"
+  idTitulo="titulo-reimprimir-cierre"
+  tamano="h-[27em] max-w-[48.75em]"
+  bind:dialogo
+  {onCerrar}
+  cerrarDeshabilitado={enviando}
+>
+  {#if error}
+    <p class="shrink-0 rounded-[0.75em] bg-error-fondo px-[1em] py-[0.75em] font-semibold text-error-texto" role="alert">{error}</p>
+  {/if}
+  {#if cargando}
+    <p class="py-[1.5em] text-center text-tinta-2">Cargando cierres…</p>
+  {:else if cierres.length === 0}
+    <p class="flex flex-1 items-center justify-center rounded-[0.75em] bg-fondo text-[1.125em] text-tinta-2">Todavía no hay cierres.</p>
+  {:else}
+    <ul bind:this={lista} role="listbox" aria-label="Cierres Z" class="flex flex-col gap-[0.5em]">
+      {#each cierres as c, i (c.turnoId)}
+        {@const resaltada = i === seleccion}
+        {@const tipo = tipoDiferencia(c.diferenciaCentavos)}
+        <li
+          data-testid="cierre-fila"
+          role="option"
+          aria-selected={resaltada}
+          tabindex="-1"
+          class="flex h-[5em] shrink-0 cursor-pointer items-center gap-[1em] rounded-[0.75em] border pl-[1.25em] pr-[0.75em] {resaltada
+            ? 'border-foco bg-seleccion ring-1 ring-foco'
+            : 'border-borde bg-suave'}"
+          onclick={() => (seleccion = i)}
+          onkeydown={() => {}}
+        >
+          <div class="min-w-0 flex-1">
+            <p class="truncate text-[1.125em] font-bold">Cierre Z Nº {c.turnoId} · {fechaHora.format(new Date(c.cierre))}</p>
+            <p class="flex items-center gap-[0.5em] text-[0.875em] text-tinta-2">
+              <span>Abrió {fechaHora.format(new Date(c.apertura))}</span>
+              <span>·</span>
+              <span
+                class="rounded-full px-[0.5em] font-semibold {tipo === 'sin_diferencia'
+                  ? 'bg-exito-fondo text-exito-texto'
+                  : 'bg-aviso-fondo text-aviso-texto'}">{textoDiferenciaLienzo(c.diferenciaCentavos)}</span
+              >
+            </p>
+          </div>
+          <button
+            type="button"
+            tabindex="-1"
+            class="h-[3.5em] shrink-0 rounded-[0.625em] bg-tinta px-[1.25em] font-bold text-white hover:bg-black disabled:opacity-60"
+            disabled={enviando}
+            onmousedown={(ev) => ev.preventDefault()}
+            onclick={(ev) => {
+              ev.stopPropagation()
+              seleccion = i
+              void confirmar()
+            }}>Reimprimir</button
+          >
+        </li>
+      {/each}
+    </ul>
+  {/if}
+</MarcoModal>

@@ -65,6 +65,7 @@ test('offline: informe de ventas (Alt+Z) y consultar ventas (Alt+T)', async ({ p
 
   await page.keyboard.press('Alt+t')
   const ventas = page.getByRole('dialog', { name: 'Consultar ventas' })
-  await expect(ventas.getByLabel('Desde')).toBeVisible()
+  // T-DIS-04: Ventas pasa a píldoras de período (carril D); alcanza con que abra sin error.
+  await expect(ventas).toBeVisible()
   await expect(ventas.getByRole('alert')).toHaveCount(0)
 })
