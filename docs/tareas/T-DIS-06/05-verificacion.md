@@ -51,3 +51,6 @@ Debería ver: el diseño «Mostrador» en cada pantalla, aviso y PIN donde corre
 
 ## Veredicto
 **NO LISTO**: (1) `make test-e2e` no está en verde: falla intermitente en `modales-diseno-a.spec.ts:73` (Pesable), que pasa sola y falla bajo carga; hay que endurecer la espera de esa spec y repetir la suite completa. (2) Corregir el commit base de `ESTADO.md`. (3) Confirmación del Dueño del punto 12. Los demás puntos están verificados.
+
+## Veredicto tras dd404d1 (orquestador, 2026-12-14)
+**LISTO, salvo la confirmación del Dueño.** La causa del intermitente era una colisión de PLU 377 entre specs (ver «Intermitente»), sin cambio en la app. `make test-e2e` completo en verde: 178 + 132 + 151 = 461, 0 fallas. El commit base de `ESTADO.md` está corregido. Queda para el Dueño: (1) «Pausar / Reanudar la facturación · PIN» en Cobros recibidos (CHANGELOG); (2) tamaño JS 247.316 B (+9,7 %) y CSS 13.222 B (+12,5 %) gzip.
