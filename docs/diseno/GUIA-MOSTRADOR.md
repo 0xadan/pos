@@ -250,6 +250,10 @@ Artboards `Impresos*`, `Cartel*`, `Etq*`, `Etiqueta*`, `Fiambre*`. No usan los t
 
 **«Backup a Google Drive» en Configuración** (base: `Configuracion`): ítem «Backup» al final de la sub-navegación; `h2` «Backup a Google Drive» + primaria «+ Conectar Google Drive» (o secundaria «Desconectar» si ya está); descripción de 15 px; una tarjeta de lista por backup con «Backup del 12/12 21:10» / «Subido a la carpeta POS Backups» e insignia «✓ Subido», «… Subiendo» o «! Pendiente» + botón chico «Reintentar». Conectar: modal de 640×460 con el código en un recuadro de dato (cifra 40/800) y panel de espera «Esperando que autorices…». Sin red: aviso ámbar «El backup se sube cuando vuelva la conexión.».
 
+**Desplegable** (combinación, bocetos de T-DIS-06): el lienzo no dibuja `select`. Se arma con el campo de §3.5 (52 en gestión, 56 en modal) y, a la derecha, un chevron de trazo de 20 px `tinta-2` (`m6 9 6 6 6-6`). Si cambia qué campos se ven (tipo de producto, % o $), va el segmentado de §3.2.
+
+**Subpágina de gestión** (bocetos de T-DIS-06): lo que hoy es una pestaña pasa a página con miga («Productos › Categorías y rubros»), se entra con un secundario de la cabecera de la lista y vuelve con «Volver a la lista». Un formulario corto (cliente, proveedor) va en modal de 760×520; una ficha larga (producto), en página con «Guardar» en la cabecera.
+
 **Informe de aperturas de cajón** (base: `Informe` + `Ventas`): modal de 960×660; chips «Hoy · Ayer · Esta semana»; tres tarjetas de resumen en `bg-fondo` («Aperturas», «Con venta», «Sin venta» en ámbar si hay); tabla de modal con Hora, Motivo, Usuario e insignia («Venta 0086» neutra, «! Sin venta» ámbar); pie con secundario «Imprimir».
 
 ## 8. Diferencias dentro del lienzo (las decide el Dueño)
@@ -267,3 +271,16 @@ Artboards `Impresos*`, `Cartel*`, `Etq*`, `Etiqueta*`, `Fiambre*`. No usan los t
 11. **Verde:** `Sistema` dice «verde solo para cobrar» y «Volver a la caja» es verde.
 12. **Sin artboard:** gestión en 1920×1080, modales en 1920×1080, y los estados vacío, cargando y error de las pantallas de gestión (§2.1 y §3.10 los arman por combinación).
 13. **Tokens que no coinciden con el lienzo:** `velo` (azulado y al 50 %; el lienzo, tinta al 35 %), `text-importe-xl` (700 / 800), `text-codigo` (600 / 400), `text-etiqueta` (600 / 700), `shadow-menu` (valor que el lienzo no usa).
+
+## 9. Configuración, Cobros recibidos y Facturación pendiente sin artboard (bocetos de T-DIS-06, grupo 2)
+
+Referencia: `../pos-rediseno/t-dis-06/bocetos/` (`Config*`, `Modal*`, `CobrosRecibidos*`, `Pendiente*`, `MenuGestion`; decisiones en `LEEME-2.md`).
+- **Menú de Configuración** (reemplaza «una sección nueva se agrega al final» de §2.1): Comercio, Impresora, Impresión, Caja y teclas, Genéricos, Balanza, PIN del Dueño, Cuentas de cobro, Cobros recibidos, Facturación, Tope anual, Opciones. Una sección nueva va al lado de su pariente; si no tiene, antes de Opciones. El `h2` es el nombre del menú.
+- **Sección:** fila `h2` + «Guardar · PIN» (primaria 48) arriba a la derecha; descripción 15 `tinta-2`; el formulario en una tarjeta blanca (relleno 20, separación 14). Una lista con botón por fila (Genéricos, CUITs) no lleva primaria arriba: el alta va en una tarjeta debajo («Nuevo genérico», etiqueta de grupo + campos de 48 + «Agregar») y la descripción avisa «Los cambios piden el PIN del Dueño.».
+- **Opción de 2 o 3 valores fijos:** chips de §3.2 (mín. 72 de ancho), no desplegable.
+- **Valor de solo lectura con etapa:** fila de tabla (48) con nombre, valor 600 y marca «desde PC-x» (12/700, borde punteado `borde-fuerte`, `bg-superficie-2`); los lógicos dicen «Sí/No».
+- **Tecla editable:** fila de 56 con el nombre y la tecla como `kbd` de 44 (mono 15/600); esperando: foco de campo + «Apretá una tecla…».
+- **Modal con dos formularios independientes** (datos fiscales, Mercado Pago): sin pie; cada formulario es una tarjeta `bg-suave` con título 18/700 y su botón 48 arriba a la derecha.
+- **Modal de motivo:** descripción 16 `tinta-medio`, área de texto de 120 con foco, ayuda 14 debajo y nota «Queda registrado con el motivo.»; principal «Seguir · PIN» (roja llena si descarta).
+- **Comparación lado a lado** (conflicto con ARCA): tabla de modal; la fila distinta en 700 + insignia «≠ Distinto» (`error`).
+- **Lista de gestión con grupos** (Facturación pendiente): título de etiqueta (§1.2) + aclaración 14 en la misma línea, separación 10 entre tarjetas. Vacío: el contenedor blanco ocupa el resto con ícono de trazo 28 + texto 18 + ayuda 15.

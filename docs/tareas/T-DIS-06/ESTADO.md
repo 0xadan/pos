@@ -2,14 +2,22 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F1 relevamiento lado a lado |
+| Fase actual | F3 tanda 0 (marco de gestión y navegación) + API en paralelo |
 | Próximo paso | Lado a lado de las pantallas de gestión contra el lienzo; relevamiento con Fable; bocetos del rol disenador para lo que no tiene artboard; plan y parada del Dueño |
-| Plan aprobado | no |
+| Plan aprobado | sí (2026-12-14): 01-relevamiento.md §(e) (tanda 0 en serie + carriles A Productos, B Clientes y Compras, C Configuración, D Cobros recibidos y Facturación pendiente) |
 | Commit base | 573a1cc |
 | Etapa | Rediseño |
 | Marcas | método de T-DIS-04/05: relevamiento lado a lado, Opus programa, Fable compara, carriles en paralelo |
+
+## Decisiones del Dueño (2026-12-14)
+1. Alcance: todo como el diseño, incluidas funciones nuevas (barra lateral con contadores, búsqueda y filtros de Productos, saldo corrido y nº de ticket en la cuenta del cliente, «Reintentar ahora» en Facturación pendiente) con 3 API chicas (`codigo_principal` y filtro `tipo` en `GET /api/productos`; `venta_numero_ticket` en movimientos del cliente; `POST /api/fiscal/pendientes/{id}/reintentar`). Afuera: etiqueta impresa (papel; modelos de PC-5), «Pagada / A pagar» en Compras (sin dato ni requisito), casilla «Actualizar el costo» (RF-65 lo actualiza siempre). Se respetan las [REGLA] del relevamiento (sin nombre de quien transfiere, «Dados de baja» en lugar de «Sin rubro», rubro fijo por categoría, segmentado de tipo de producto, «Sin tope»).
+2. Bocetos aprobados como referencia: `../pos-rediseno/t-dis-06/bocetos/` (42; LEEME-1 y LEEME-2).
+3. Configuración en 12 secciones (las 8 del lienzo + Impresión, Balanza, Tope anual y Opciones), una por vez con menú lateral.
+4. Detalles: Cobros recibidos y Facturación pendiente entran al menú Gestión de la caja; «Aumento masivo»; insignia roja «Debe $… · pasó el límite»; «Guardar · PIN» en Configuración; ×1,25 a 1920; «Categorías y rubros» y «Exportar a la balanza» dentro de Productos.
+5. Método de T-DIS-04: tanda 0 en serie, carriles en worktrees, Opus programa, Fable compara, revisores, suite completa.
 
 ## Bitácora
 | Fecha | Quién | Fase | Nota |
 | :--- | :--- | :--- | :--- |
 | 2026-12-14 | Claude Code | F0 | Dueño: «dale, arrancá T-DIS-06». Registro creado |
+| 2026-12-14 | Claude Code | F2 | Inventario (44 pantallas), relevamiento de Fable, 42 bocetos del rol disenador; plan y decisiones 1–5 aprobados |
