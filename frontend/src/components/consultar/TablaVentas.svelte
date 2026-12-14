@@ -32,7 +32,7 @@
 </script>
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[0.75em] border border-borde" data-testid="tabla-ventas">
-  <div class="{GRILLA} border-b border-borde px-[0.875em] py-[0.625em] text-[0.8125em] font-bold uppercase tracking-[0.04em] text-tinta-2">
+  <div class="{GRILLA} border-b border-borde px-[0.875em] py-[0.5em] font-bold uppercase text-tinta-2 [&>span]:text-[0.8125em] [&>span]:tracking-[0.04em]">
     <span>Nº</span><span>Hora</span><span>Medio</span><span class="text-right">Total</span><span>Factura</span>
   </div>
   <div class="min-h-0 flex-1 overflow-y-auto">

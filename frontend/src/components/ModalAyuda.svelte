@@ -5,7 +5,7 @@
   // fijas, las bloqueadas, las reservadas y las sin uso también se muestran. H, Esc o Alt+V la cierran (los
   // resuelve teclado/caja.ts). Toma el foco al abrir (lo tecleado no llega a otro campo) y lo devuelve al cerrar.
   import { onMount } from 'svelte'
-  import { columnasAyuda } from '../lib/ayudaColumnas'
+  import { columnasAyuda, compactarTeclas } from '../lib/ayudaColumnas'
   import type { FilaAyuda, FilaFija } from '../teclado/mapa'
   import MarcoModal from './marco/MarcoModal.svelte'
 
@@ -55,6 +55,10 @@
 
   const CLASE_TECLA =
     'shrink-0 whitespace-nowrap rounded-[0.3846em] border border-borde-fuerte border-b-2 bg-white px-[0.5385em] py-[0.1538em] font-mono text-[0.8125em] font-semibold'
+  // Las flechas no están en la fuente mono y el respaldo sale fino: se dibujan con el mismo trazo que las letras
+  // (comparador, 12). El texto queda para lectores de pantalla.
+  const FLECHA: Record<string, number> = { '↑': 0, '→': 90, '↓': 180, '←': 270 }
+  const esFlecha = (t: string): boolean => t.split(' ').every((c) => c in FLECHA)
 </script>
 
 {#snippet columna(titulo: string, contenido: import('svelte').Snippet)}
@@ -93,14 +97,25 @@
             class="flex h-[2.1333em] items-center justify-between gap-[0.5333em] text-[0.9375em] {f.disponible ? 'text-tinta' : 'text-tinta-3'}"
           >
             <span class="truncate">{f.texto}</span>
-            <span class="{CLASE_TECLA} {f.disponible ? 'text-tinta-suave' : 'text-tinta-3'}">{f.tecla}</span>
+            {#if esFlecha(f.tecla)}
+              <span class="{CLASE_TECLA} inline-flex items-center gap-[0.3em] {f.disponible ? 'text-tinta-suave' : 'text-tinta-3'}">
+                <span class="sr-only">{f.tecla}</span>
+                {#each f.tecla.split(' ') as c, k (k)}
+                  <svg aria-hidden="true" viewBox="0 0 10 12" class="h-[1.05em] w-[0.875em]" style="transform: rotate({FLECHA[c]}deg)">
+                    <path d="M5 11V1.5M1.5 5L5 1.5 8.5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                {/each}
+              </span>
+            {:else}
+              <span class="{CLASE_TECLA} {f.disponible ? 'text-tinta-suave' : 'text-tinta-3'}">{f.tecla}</span>
+            {/if}
           </div>
         {/each}
         {#if i === masCorta && sinUso.length > 0}
-          <h3 class="mt-[1.0769em] mb-[0.4615em] text-[0.8125em] font-bold uppercase tracking-[0.05em] text-tinta-2">No hacen nada</h3>
+          <h3 class="mt-[0.6154em] mb-[0.3077em] text-[0.8125em] font-bold uppercase tracking-[0.05em] text-tinta-2">No hacen nada</h3>
           {#each sinUso as g (g.testid)}
-            <p data-testid={g.testid} title={g.teclas.join(', ')} class="h-[2.1333em] truncate leading-[2.1333em] text-[0.9375em] text-tinta-3">
-              {g.texto}: {g.teclas.join(', ')}
+            <p data-testid={g.testid} class="pb-[0.2em] text-[0.875em] leading-[1.3] text-tinta-3">
+              {g.texto}: <span aria-hidden="true">{compactarTeclas(g.teclas)}</span><span class="sr-only">{g.teclas.join(', ')}</span>
             </p>
           {/each}
         {/if}

@@ -89,3 +89,22 @@ export function columnasAyuda(
   }
   return orden.map((t) => ({ tema: t, titulo: TITULO_TEMA[t], filas: cols.get(t) ?? [] }))
 }
+
+/** Lista corta de teclas para «No hacen nada»: Ctrl+0…9 si están los diez dígitos y las Ctrl+tecla simples juntas
+ *  («Ctrl+R W Q»); las demás (F12, Alt, Ctrl+Shift+Supr…) quedan como vienen. Entra en pocos renglones sin truncar. */
+export function compactarTeclas(teclas: readonly string[]): string {
+  const sueltas: string[] = []
+  const ctrl: string[] = []
+  for (const t of teclas) {
+    const m = /^Ctrl\+(.+)$/.exec(t)
+    if (m && !m[1].includes('+', 1) && !/^Shift|^Alt/.test(m[1])) ctrl.push(m[1])
+    else sueltas.push(t)
+  }
+  const digitos = '0123456789'.split('')
+  const todosDigitos = digitos.every((d) => ctrl.includes(d))
+  const resto = todosDigitos ? ctrl.filter((c) => !digitos.includes(c)) : ctrl
+  const partes = [...sueltas]
+  if (todosDigitos) partes.push('Ctrl+0…9')
+  if (resto.length > 0) partes.push(`Ctrl+${resto.join(' ')}`)
+  return partes.join(', ')
+}

@@ -85,7 +85,7 @@
       {/if}
       {#each comprobantes.filter((c) => c.tipoCbte === 11) as c (c.id)}
         {@const i = insignia(c)}
-        <span class="self-start rounded-[0.5714em] px-[0.7143em] py-[0.2857em] text-[0.875em] font-bold {CLASE_TONO[i.tono]}">{i.texto}</span>
+        <span class="rounded-[0.5714em] px-[0.7143em] py-[0.2857em] text-[0.875em] font-bold {CLASE_TONO[i.tono]}">{i.texto}</span>
       {/each}
         <div class="num text-[0.9375em] leading-[1.15] text-tinta-suave" data-testid="venta-items">
           {#each lineas as it (it.itemId)}

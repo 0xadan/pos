@@ -207,7 +207,7 @@
   {/if}
   <ul class="min-h-0 flex-1 overflow-y-auto rounded-[0.75em] border border-borde" aria-label="Etiquetas pendientes">
     {#each etiquetas as e (e.id)}
-      <li class="border-b border-superficie-2 {enFoco === e.id ? 'bg-seleccion' : ''}">
+      <li class="border-b border-superficie-2 has-[input:focus-visible]:outline-3 has-[input:focus-visible]:-outline-offset-3 has-[input:focus-visible]:outline-foco">
         <label class="flex h-[3.75em] items-center gap-[0.875em] px-[1em]">
           <input
             type="checkbox"

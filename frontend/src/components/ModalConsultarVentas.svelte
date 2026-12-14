@@ -443,7 +443,7 @@
           error = null
           if (v.trim() === '') void cargarLista()
         }}
-        class="num h-[3.1111em] min-w-0 flex-1 rounded-[0.6667em] border border-borde-fuerte bg-white px-[0.8889em] text-[1.125em] text-tinta"
+        class="num h-[3.3889em] min-w-0 flex-1 rounded-[0.6667em] border border-borde-fuerte bg-white px-[0.8889em] text-[1.125em] text-tinta"
         type="text"
         inputmode="decimal"
         autocomplete="off"

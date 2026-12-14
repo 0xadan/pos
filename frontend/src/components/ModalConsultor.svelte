@@ -75,7 +75,7 @@
         id="campo-consultor"
         bind:this={campo}
         bind:value={codigo}
-        class="num h-[2.3333em] w-full rounded-[0.5em] border border-borde-fuerte bg-white px-[0.75em] text-[1.5em] text-tinta"
+        class="num h-[2.5417em] w-full rounded-[0.5em] border border-borde-fuerte bg-white px-[0.75em] text-[1.5em] text-tinta"
         type="text"
         autocomplete="off"
         spellcheck="false"
@@ -113,14 +113,14 @@
         {/if}
         <p class="text-[0.9375em] text-tinta-2">No se suma al ticket.</p>
       {:else if lista.length > 0}
-        <ul class="w-full self-stretch overflow-y-auto py-[0.5em]" aria-label="Productos encontrados" data-testid="consultor-lista">
+        <ul class="max-h-[calc(9.75em+3px)] w-full shrink-0 self-stretch overflow-y-auto text-[1.0625em]" aria-label="Productos encontrados" data-testid="consultor-lista">
           {#each lista as f (f.productoId)}
             <li>
               <button
                 type="button"
                 tabindex="-1"
                 data-testid="consultor-opcion"
-                class="flex min-h-[3.5em] w-full items-center justify-between gap-[1em] border-b border-superficie-2 px-[0.5em] text-left text-[1.0625em] hover:bg-white"
+                class="flex h-[3.25em] w-full items-center justify-between gap-[1em] border-b border-superficie-2 px-[0.5em] text-left hover:bg-white"
                 onmousedown={(ev) => ev.preventDefault()}
                 onclick={() => (elegida = f)}
               >
@@ -131,7 +131,9 @@
           {/each}
         </ul>
         {#if consultorNombre.hayMas}
-          <p class="pb-[0.5em] text-[0.875em] text-tinta-2">Hay más: escribí un poco más del nombre.</p>
+          <p class="text-[0.875em] text-tinta-2" data-testid="consultor-hay-mas">Hay más: escribí un poco más del nombre.</p>
+        {:else if lista.length > 3}
+          <p class="text-[0.875em] text-tinta-2" data-testid="consultor-hay-mas">{lista.length} productos: deslizá para ver los {lista.length - 3} que faltan.</p>
         {/if}
       {:else if cargando}
         <p class="text-[1.125em] text-tinta-2">Consultando…</p>

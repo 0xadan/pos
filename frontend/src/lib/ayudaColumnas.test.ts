@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { Atajo } from './teclado'
-import { columnasAyuda, unirTeclas } from './ayudaColumnas'
+import { columnasAyuda, compactarTeclas, unirTeclas } from './ayudaColumnas'
 import { ETAPA_ACTUAL, FILAS_MEDIO_COBRO, filasAyuda, filasFijas } from '../teclado/mapa'
 import { ACCIONES_IMPLEMENTADAS } from '../teclado/acciones'
 
@@ -55,5 +55,23 @@ describe('columnasAyuda sin tema (backend viejo)', () => {
       [],
     )
     expect(cols[3].filas).toEqual([{ acciones: ['cobrar'], texto: 'Cobrar el ticket', tecla: 'Espacio', disponible: true, fija: false }])
+  })
+})
+
+// T-DIS-04 (comparador, 10): «Bloqueadas» entra en dos o tres renglones sin truncar (táctil: sin title).
+describe('compactarTeclas', () => {
+  it('agrupa Ctrl+0…9 y las Ctrl+letra y deja las demás', () => {
+    const t = ['F12', 'Alt', 'Ctrl+R', 'Ctrl+W', 'Ctrl++', 'Ctrl+Tab']
+    expect(compactarTeclas(t)).toBe('F12, Alt, Ctrl+R W + Tab')
+    const todas = [
+      'F12', 'Alt', 'Ctrl+R', 'Ctrl+W', 'Ctrl+Q', 'Ctrl+P', 'Ctrl+F', 'Ctrl++', 'Ctrl+-', 'Ctrl+Tab',
+      'Ctrl+1', 'Ctrl+2', 'Ctrl+3', 'Ctrl+4', 'Ctrl+5', 'Ctrl+6', 'Ctrl+7', 'Ctrl+8', 'Ctrl+9',
+      'Ctrl+0', 'Ctrl+L', 'Ctrl+T', 'Ctrl+N', 'Ctrl+U', 'Ctrl+Shift+Supr', 'Shift+F10',
+    ]
+    expect(compactarTeclas(todas)).toBe('F12, Alt, Ctrl+Shift+Supr, Shift+F10, Ctrl+0…9, Ctrl+R W Q P F + - Tab L T N U')
+  })
+  it('sin los diez dígitos no los resume', () => {
+    expect(compactarTeclas(['Ctrl+1', 'Ctrl+2'])).toBe('Ctrl+1 2')
+    expect(compactarTeclas(['N', 'L'])).toBe('N, L')
   })
 })
