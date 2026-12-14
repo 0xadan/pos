@@ -1,3 +1,4 @@
+// RF-60, HU-01, CP-01: botón + de la línea seleccionada (T-DIS-05, decisiones 3 y 10).
 package dominio_test
 
 import (

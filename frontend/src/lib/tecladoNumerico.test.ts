@@ -1,4 +1,4 @@
-// T-DIS-05 tanda 4: teclas del teclado numérico en pantalla → nuevo valor de «Recibido en efectivo».
+// RF-67, RF-06. // T-DIS-05 tanda 4: teclas del teclado numérico en pantalla → nuevo valor de «Recibido en efectivo».
 import { describe, expect, it } from 'vitest'
 import { aplicarTeclaNumerica, TECLAS_NUMERICAS } from './tecladoNumerico'
 import { formatearEntrada } from './montoEntrada'
