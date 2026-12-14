@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F7 cierre (esperando aprobación del Dueño) |
+| Fase actual | cerrada |
 | Próximo paso | Tanda 4 cobro-base con comparación lado a lado |
 | Plan aprobado | sí (Dueño, 2026-12-13), con las decisiones 1–10 |
 | Commit base | 709935c |
@@ -41,3 +41,4 @@
 | 2026-12-14 | Claude Code | F3 | Mixto (Opus) como el lienzo: «Ya pagado / Falta», menú flotante para sumar medio, teclado en el efectivo del mixto. Vitest 3241, lint, 8 specs. Fiado mergeado. Medios: detenido por el Dueño, avance guardado en t-dis-05-medios (bf5e3df) |
 | 2026-12-14 | Claude Code | F4 | Medios mergeados (fdacd8e). Revisores dinero, caja y pruebas: 0 bloqueantes; corregidos Esc en buscador CC y 2 mutaciones sobrevivientes de /sumar. Comparador Fable sobre 29 pantallas: D1–D16 corregidas (menos ✕/Crear producto en 44 px y aviso sin internet). Vitest 3254, lint, e2e 310 |
 | 2026-12-14 | Claude Code | F5/F6 | make test (Vitest 3254, Go ok), make lint, e2e 398 (136+139+123) en verde; JS gzip 210.380 B (+4,4 %), CSS 10.290 B. CHANGELOG, 06-cierre, ideas y propuesta 0037 |
+| 2026-12-14 | Claude Code | F7 | Dueño aprueba el cierre y la propuesta 0037 (maestro v3.9); botón − queda en ideas; «Cobrar con QR $X» se mantiene |

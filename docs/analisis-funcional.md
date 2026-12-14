@@ -1,7 +1,7 @@
 # Documento Funcional Maestro — Sistema POS & Gestión Comercial a Medida
 
 > **Proyecto:** Sistema de Punto de Venta (POS) y Gestión para Autoservicio, Almacén, Verdulería y Fiambrería (Reemplazo de StarPOS Market)
-> **Versión:** 3.8 (aplica la propuesta 0035: un código exacto en `CODIGO_BARRA` gana a la etiqueta de balanza y la exportación de PLU sale completa; antes, v3.7, propuestas 0032 a 0034: Nota de Crédito impresa y `DEVOLUCION_NC`, acciones fiscales de contingencia en RN-21 y criterio del tope de monotributo; antes, 0031: escenarios de identificación en el cobro de cuenta `Alt+W`; antes, 0029 y 0030: imputación FIFO de la cuenta corriente y receptor de la venta con rubros por CUIT; antes, 0022 a 0028: asistente IA, combos con piso de margen, antigüedad del fiado, búsqueda tolerante, rentabilidad neta con comisiones, conciliación del mes para el contador y pedidos a proveedores con notas de turno)
+> **Versión:** 3.9 (aplica la propuesta 0037: en el cobro los dígitos escriben el monto y el medio se elige con `Alt+1`…`Alt+5`; antes, v3.8, propuesta 0035: un código exacto en `CODIGO_BARRA` gana a la etiqueta de balanza y la exportación de PLU sale completa; antes, v3.7, propuestas 0032 a 0034: Nota de Crédito impresa y `DEVOLUCION_NC`, acciones fiscales de contingencia en RN-21 y criterio del tope de monotributo; antes, 0031: escenarios de identificación en el cobro de cuenta `Alt+W`; antes, 0029 y 0030: imputación FIFO de la cuenta corriente y receptor de la venta con rubros por CUIT; antes, 0022 a 0028: asistente IA, combos con piso de margen, antigüedad del fiado, búsqueda tolerante, rentabilidad neta con comisiones, conciliación del mes para el contador y pedidos a proveedores con notas de turno)
 > **Metodología:** Híbrida (Historias de Usuario en Gherkin + Casos de Uso Críticos)
 > **Arquitectura Objetivo:** Monolito Modular en Go (Puertos y Adaptadores) en Linux Mint + SQLite WAL + Outbox persistente + Frontend Único (Svelte; Tauri o navegador en kiosco / PWA)
 > **Propósito del Documento:** Especificación maestra de traspaso (*handoff*) lista para desarrollo por etapas sin dependencia de contexto externo.
@@ -436,7 +436,7 @@ Modo **Escaneo** (por defecto): el campo de código acepta solo números, `*`, `
 | :--- | :--- | :--- |
 | `N*` + código | Multiplicador (`3*`, `0,5*`) | StarPOS |
 | `01`, `02`… + `Enter` | Genérico de precio libre: pide el importe | StarPOS |
-| `Espacio` | Cobrar. En el modal: `1` Efectivo, `2` Transferencia, `3` QR, `4` Tarjeta, `5` Fiado (`2`, `3` y `4` en modo Manual en PC-1, RF-77); en efectivo, `F5`…`F8` billetes rápidos (se acumulan) y `J` justo; `Enter` confirma sin imprimir, `P` confirma e imprime | StarPOS |
+| `Espacio` | Cobrar. En el modal de cobro, los dígitos escriben el monto; el medio se elige con `↑`/`↓`, tocándolo o con `Alt+1` Efectivo, `Alt+2` Transferencia, `Alt+3` QR, `Alt+4` Tarjeta, `Alt+5` Fiado (`Alt+2`, `Alt+3` y `Alt+4` en modo Manual en PC-1, RF-77; un medio no disponible avisa con sonido de error y con el cobro ya enviado el medio no cambia); en efectivo, `F5`…`F8` billetes rápidos (se acumulan) y `J` justo; `Enter` confirma sin imprimir, `P` confirma e imprime | StarPOS |
 | `A` | Buscar artículo (nombre o código) | StarPOS |
 | `M` | Buscar por nombre | StarPOS |
 | `B` | Buscar por código de referencia | StarPOS |

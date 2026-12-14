@@ -48,4 +48,4 @@ T-DIS-05: fidelidad al lienzo en caja y cobro
 - Aprobar la propuesta 0037 (teclado del cobro en el documento maestro).
 
 ## Aprobación
-- Dueño aprobó: pendiente · Commit: pendiente
+- Dueño aprobó: sí (2026-12-14), junto con la propuesta 0037 (maestro v3.9). El desvío de `config/atajos.json` queda cubierto por la propuesta y por `docs/ideas.md`. Commit: el de cierre «T-DIS-05: fidelidad al lienzo en caja y cobro».

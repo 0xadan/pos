@@ -1,6 +1,6 @@
 # Propuesta 0037 — Teclado del cobro: dígitos escriben el monto, medios con Alt+1…5
 
-- Estado: propuesta (pendiente de aprobación del Dueño)
+- Estado: aprobada por el Dueño (2026-12-14) y aplicada en el documento maestro v3.9
 - Detectada en: T-DIS-05 (fidelidad al lienzo, decisión 13 del Dueño, 2026-12-14)
 - Sección del documento maestro: 5 (Mapa de Atajos de Teclado), fila «`Espacio`» y RF-27
 
