@@ -1,0 +1,189 @@
+// T-DIS-06 carril B: presentación de Clientes y de la cuenta del cliente (lienzo Clientes y ClienteFicha,
+// boceto ClientesDeudores). RF-21, RF-44, RF-71, RN-22. Importes en centavos enteros.
+import { describe, expect, it } from 'vitest'
+import type { Cliente, Deudor, MovimientoCC } from './clientesApi'
+import {
+  clienteIdDeRuta,
+  columnasMovimiento,
+  fechaHoraCorta,
+  filtrarDeudores,
+  insigniaSaldo,
+  numeroTicket,
+  resumenClientes,
+  tarjetasCuenta,
+  textoDiasDeuda,
+  textoLimite,
+  textoMovimiento,
+} from './clientesVista'
+
+function cliente(p: Partial<Cliente>): Cliente {
+  return {
+    id: 1,
+    nombre: 'María Gómez',
+    telefono: null,
+    docNro: null,
+    limiteCentavos: 0,
+    saldoCentavos: 0,
+    estadoDeuda: 'sin_deuda',
+    activo: true,
+    createdAt: '',
+    updatedAt: '',
+    deletedAt: null,
+    ...p,
+  }
+}
+
+function mov(p: Partial<MovimientoCC>): MovimientoCC {
+  return {
+    id: 1,
+    clienteId: 1,
+    ventaId: null,
+    turnoId: null,
+    usuarioId: 1,
+    tipo: 'CARGO',
+    montoCentavos: 0,
+    facturado: false,
+    nota: null,
+    fechaHora: '2026-12-12T16:41:00Z',
+    createdAt: '',
+    ...p,
+  }
+}
+
+describe('resumenClientes (3.2: tarjetas sobre GET /api/clientes)', () => {
+  it('suma la deuda de los activos y cuenta los que deben', () => {
+    const r = resumenClientes([
+      cliente({ id: 1, saldoCentavos: 1_250_000 }),
+      cliente({ id: 2, saldoCentavos: 320_000 }),
+      cliente({ id: 3, saldoCentavos: 0 }),
+      cliente({ id: 4, saldoCentavos: 999_999, activo: false }),
+      cliente({ id: 5, saldoCentavos: -5_000 }),
+    ])
+    expect(r).toEqual({ deudaCentavos: 1_570_000, conDeuda: 2, clientes: 4 })
+  })
+  it('sin clientes, todo en cero', () => {
+    expect(resumenClientes([])).toEqual({ deudaCentavos: 0, conDeuda: 0, clientes: 0 })
+  })
+})
+
+describe('insigniaSaldo (3.6 y decisión 4: «Debe $… · pasó el límite» en rojo)', () => {
+  it('al día en verde, con símbolo', () => {
+    expect(insigniaSaldo(cliente({}))).toEqual({ tono: 'exito', texto: '✓ Al día' })
+  })
+  it('deuda dentro del límite en ámbar', () => {
+    expect(insigniaSaldo(cliente({ saldoCentavos: 1_250_000, estadoDeuda: 'dentro_limite' }))).toEqual({ tono: 'aviso', texto: 'Debe $12.500' })
+  })
+  it('límite superado en rojo con texto, no solo color', () => {
+    expect(insigniaSaldo(cliente({ saldoCentavos: 6_000_050, estadoDeuda: 'limite_superado' }))).toEqual({
+      tono: 'error',
+      texto: 'Debe $60.000,50 · pasó el límite',
+    })
+  })
+})
+
+describe('textoLimite (3.7 [REGLA]: 0 es «Sin tope», no «Sin fiado»)', () => {
+  it.each([
+    [0, 'Sin tope'],
+    [5_000_000, '$50.000'],
+    [150, '$1,50'],
+  ])('%i → %s', (c, t) => expect(textoLimite(c)).toBe(t))
+})
+
+describe('tarjetasCuenta (4.2)', () => {
+  it('con límite: Debe (ámbar), Límite y Le quedan (verde)', () => {
+    expect(tarjetasCuenta(cliente({ saldoCentavos: 1_250_000, limiteCentavos: 5_000_000, estadoDeuda: 'dentro_limite' }))).toEqual([
+      { rotulo: 'Debe', cifra: '$12.500', tono: 'aviso' },
+      { rotulo: 'Límite de fiado', cifra: '$50.000', tono: 'neutro' },
+      { rotulo: 'Le quedan', cifra: '$37.500', tono: 'exito' },
+    ])
+  })
+  it('al día: la primera en blanco con «Al día»', () => {
+    expect(tarjetasCuenta(cliente({ limiteCentavos: 5_000_000 }))[0]).toEqual({ rotulo: 'Saldo', cifra: 'Al día', tono: 'neutro' })
+  })
+  it('sin tope: «Sin tope» y no va la tercera', () => {
+    const t = tarjetasCuenta(cliente({ saldoCentavos: 100 }))
+    expect(t).toHaveLength(2)
+    expect(t[1]).toEqual({ rotulo: 'Límite de fiado', cifra: 'Sin tope', tono: 'neutro' })
+  })
+  it('pasó el límite: dice por cuánto, en ámbar', () => {
+    expect(tarjetasCuenta(cliente({ saldoCentavos: 6_000_000, limiteCentavos: 5_000_000, estadoDeuda: 'limite_superado' }))[2]).toEqual({
+      rotulo: 'Pasó el límite por',
+      cifra: '$10.000',
+      tono: 'aviso',
+    })
+  })
+  it('justo en el límite: le quedan $0, sin verde', () => {
+    expect(tarjetasCuenta(cliente({ saldoCentavos: 5_000_000, limiteCentavos: 5_000_000 }))[2]).toEqual({ rotulo: 'Le quedan', cifra: '$0', tono: 'neutro' })
+  })
+  it('saldo a favor: verde', () => {
+    expect(tarjetasCuenta(cliente({ saldoCentavos: -50_000 }))[0]).toEqual({ rotulo: 'A favor', cifra: '$500', tono: 'exito' })
+  })
+})
+
+describe('movimientos (4.6 y 4.7)', () => {
+  it('número de ticket con 4 cifras', () => {
+    expect(numeroTicket(81)).toBe('0081')
+    expect(numeroTicket(12345)).toBe('12345')
+  })
+  it('cargo con ticket del backend: «Compra · ticket 0081»', () => {
+    expect(textoMovimiento(mov({ tipo: 'CARGO', ventaId: 40, ventaNumeroTicket: 81 }))).toBe('Compra · ticket 0081')
+  })
+  it('cargo sin número de ticket: la venta', () => {
+    expect(textoMovimiento(mov({ tipo: 'CARGO', ventaId: 2, ventaNumeroTicket: null }))).toBe('Compra · venta 2')
+  })
+  it('pago, saldo inicial y ajuste conservan la nota', () => {
+    expect(textoMovimiento(mov({ tipo: 'PAGO' }))).toBe('Pago')
+    expect(textoMovimiento(mov({ tipo: 'PAGO', nota: 'a cuenta' }))).toBe('Pago · a cuenta')
+    expect(textoMovimiento(mov({ tipo: 'SALDO_INICIAL' }))).toBe('Saldo inicial')
+    expect(textoMovimiento(mov({ tipo: 'AJUSTE', nota: 'devolución' }))).toBe('Ajuste · devolución')
+  })
+  it('columnas Compra / Pago / Saldo según el signo y el saldo del backend', () => {
+    expect(columnasMovimiento(mov({ montoCentavos: 420_000, saldoDespuesCentavos: 1_250_000 }))).toEqual({
+      compra: '$4.200',
+      pago: '',
+      saldo: '$12.500',
+    })
+    expect(columnasMovimiento(mov({ tipo: 'PAGO', montoCentavos: -500_000, saldoDespuesCentavos: 830_000 }))).toEqual({
+      compra: '',
+      pago: '$5.000',
+      saldo: '$8.300',
+    })
+    expect(columnasMovimiento(mov({ montoCentavos: 100 })).saldo).toBe('')
+  })
+  it('fecha corta en hora de Buenos Aires (4.8)', () => {
+    expect(fechaHoraCorta('2026-12-12T16:41:00Z')).toBe('12/12 13:41')
+    expect(fechaHoraCorta('2026-12-13T01:05:00Z')).toBe('12/12 22:05')
+    expect(fechaHoraCorta('2026-12-08T13:12:00Z')).toBe('08/12 10:12')
+    expect(fechaHoraCorta('no es fecha')).toBe('no es fecha')
+  })
+})
+
+describe('deudores (boceto ClientesDeudores)', () => {
+  const d = (nombre: string, telefono: string | null, docNro: string | null = null): Deudor => ({
+    cliente: cliente({ nombre, telefono, docNro, saldoCentavos: 100 }),
+    ultimoMovimiento: '2026-12-12T16:41:00Z',
+    diasDeuda: 3,
+  })
+  it('filtra por nombre, teléfono o DNI sin distinguir acentos ni mayúsculas', () => {
+    const lista = [d('María Gómez', '11 5555-1234'), d('Rosa Pérez', null, '30111222')]
+    expect(filtrarDeudores(lista, 'maria').map((x) => x.cliente.nombre)).toEqual(['María Gómez'])
+    expect(filtrarDeudores(lista, '5555').map((x) => x.cliente.nombre)).toEqual(['María Gómez'])
+    expect(filtrarDeudores(lista, '30111').map((x) => x.cliente.nombre)).toEqual(['Rosa Pérez'])
+    expect(filtrarDeudores(lista, '  ')).toHaveLength(2)
+  })
+  it('antigüedad', () => {
+    expect(textoDiasDeuda(0)).toBe('Hoy')
+    expect(textoDiasDeuda(1)).toBe('1 día')
+    expect(textoDiasDeuda(12)).toBe('12 días')
+  })
+})
+
+describe('clienteIdDeRuta (#/clientes/<id>)', () => {
+  it.each([
+    [[], null],
+    [['12'], 12],
+    [['0'], null],
+    [['abc'], null],
+    [['12x'], null],
+  ])('%j → %s', (partes, id) => expect(clienteIdDeRuta(partes as string[])).toBe(id))
+})
