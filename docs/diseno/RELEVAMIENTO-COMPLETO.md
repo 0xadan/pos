@@ -94,3 +94,16 @@ Quedaron fuera las referencias que no son pantallas de la app:
 - **Aumento masivo sin filtros**: la app exige un filtro.
 - **Mercado Pago sin conectar**: se capturó sobre la cuenta Manual.
 - **Cobros recibidos con una cuenta sin rubro**: no se comparó.
+
+## Decisiones del Dueño (2026-12-14)
+1. Se corrigen las diferencias altas y medias. Las bajas se corrigen solo cuando caen en el mismo archivo. Se trabaja en carriles en paralelo, con comparación de Fable y la suite completa al final.
+2. El botón de cobros recibidos de la caja va como el diseño: franja al pie del panel de productos, «Cobros recibidos sin venta» y la píldora azul «N nuevos».
+3. La caja vacía muestra lo recibido: «Cobrado $15.700 en efectivo · Vuelto $4.300».
+4. «Confirmar a mano» pasa a ser un enlace dentro del panel previo, y el pie queda con 2 botones, como el diseño.
+
+## Correcciones
+| Carril | Rama | Alcance |
+|---|---|---|
+| Caja | rel-caja | Decisiones 2 y 3, M1–M5, interlineados de `MenuCaja` y fuente de las teclas; bajas de esos archivos |
+| Cobro | rel-cobro | Decisión 4, botón verde, cobro de cuenta en Clientes como el artboard CobroCuenta, panel Point y rótulo «Terminal» |
+| Gestión | rel-gestion | Nuevo producto desde la compra, miga del cliente, ✕ de los avisos, miles en la ficha, teclas en Atajos, fecha del tope, padding y foco de los campos, aviso de Rubros; bajas de esos archivos |
