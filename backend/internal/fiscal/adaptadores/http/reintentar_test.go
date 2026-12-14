@@ -1,4 +1,4 @@
-// T-DIS-06 («Reintentar ahora»), ADR 0039, ADR 0045: contrato de POST /api/fiscal/pendientes/{id}/reintentar.
+// T-DIS-06 («Reintentar ahora»), RN-10, RN-19, CP-10, ADR 0039, ADR 0045: contrato de POST /api/fiscal/pendientes/{id}/reintentar.
 //
 //	POST /api/fiscal/pendientes/{id}/reintentar (sin cuerpo, sin PIN) -> 200 {"resultado": "ADELANTADO" | "EN_CURSO"}
 //	Errores: 404 no_existe; 409 serie_trabada, rechazado, vencido, no_pendiente.

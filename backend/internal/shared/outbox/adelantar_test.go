@@ -1,4 +1,4 @@
-// T-DIS-06 («Reintentar ahora» de Facturación pendiente): Adelantar pone ya el próximo intento de un evento PENDIENTE que
+// T-DIS-06 («Reintentar ahora» de Facturación pendiente), RNF-08, RN-19: Adelantar pone ya el próximo intento de un evento PENDIENTE que
 // espera su reintento. No toca estado, intentos, payload ni ultimo_error: cambia cuándo corre el manejador, no qué hace.
 package outbox_test
 
