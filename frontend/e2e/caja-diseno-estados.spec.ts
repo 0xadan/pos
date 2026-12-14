@@ -20,8 +20,8 @@
 //     data-testid="aviso-ultima-venta" con «Venta cobrada…: $total» y «Vuelto: $x» cuando hubo efectivo.
 //     Con ítems en el ticket no hay ticket-vacio ni aviso-ultima-venta.
 //   - Sin turno: data-testid="caja-sin-turno" con el texto «Sin turno abierto» y el botón «Abrir turno (F)»
-//     de alto >= 44 px y ancho >= 44 px; el modal «Abrir turno» tiene el campo «Fondo fijo» y los botones
-//     «Confirmar (Enter)» y «Cancelar (Esc)» también >= 44 px de alto. Se opera con click/tap, sin teclado.
+//     de alto >= 44 px y ancho >= 44 px; el modal «Abrí el turno para vender» tiene el campo del fondo y los
+//     botones «Abrir turno…» y la ✕ «Volver a la caja» también >= 44 px de alto. Se opera con click/tap, sin teclado.
 //   - Conexión: cuando anda bien, el indicador no muestra texto. Al cortarse el WebSocket, un role=status
 //     dice «Sin conexión con el sistema» (sin «Sin internet»). La caja sigue vendiendo en efectivo (RNF-03).
 //   - Código inexistente: aviso-codigo-inexistente, un tono de error (RF-31), el ticket intacto y el foco
@@ -44,7 +44,11 @@ import {
   contarTonosError,
   escanearConLector,
   limpiarTicketSiExiste,
-  tonosError, LABEL_RECIBIDO, TITULO_COBRO, elegirMedio,} from './ayudas'
+  tonosError, LABEL_RECIBIDO, TITULO_COBRO, elegirMedio,
+  LABEL_FONDO_FIJO,
+  NOMBRE_CERRAR_MODAL,
+  TITULO_ABRIR_TURNO,
+} from './ayudas'
 
 const EAN_INEXISTENTE = '7799999999990'
 const MSG_IMPRESORA = 'No se imprimió el ticket Nº 123. Revisá la impresora y apretá P para reimprimir.'
@@ -204,12 +208,12 @@ test('estados: sin turno, la apertura es usable con mouse y táctil (>= 44 px)',
   await altoMinimo(page, abrir)
   await abrir.click()
 
-  const modal = page.getByRole('dialog', { name: 'Abrir turno' })
+  const modal = page.getByRole('dialog', { name: TITULO_ABRIR_TURNO })
   await expect(modal).toBeVisible()
-  await expect(modal.getByLabel('Fondo fijo')).toBeFocused()
-  await altoMinimo(page, modal.getByLabel('Fondo fijo'))
-  await altoMinimo(page, modal.getByRole('button', { name: 'Confirmar (Enter)', exact: true }))
-  const cancelar = modal.getByRole('button', { name: 'Cancelar (Esc)', exact: true })
+  await expect(modal.getByLabel(LABEL_FONDO_FIJO)).toBeFocused()
+  await altoMinimo(page, modal.getByLabel(LABEL_FONDO_FIJO))
+  await altoMinimo(page, modal.getByRole('button', { name: /^Abrir turno/ }))
+  const cancelar = modal.getByRole('button', { name: NOMBRE_CERRAR_MODAL, exact: true })
   await altoMinimo(page, cancelar)
   await cancelar.click()
   await expect(modal).toHaveCount(0)
