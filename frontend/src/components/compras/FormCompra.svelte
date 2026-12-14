@@ -333,7 +333,20 @@
     </div>
     <div class="flex min-w-0 flex-col">
       <label class="etiqueta-campo" for="compra-fecha">Fecha</label>
-      <input id="compra-fecha" class="campo-gestion" type="date" bind:value={borrador.fecha} />
+      <!-- Campo liso como el lienzo: sin el ícono nativo; el calendario se abre al tocarlo y se escribe con el teclado. -->
+      <input
+        id="compra-fecha"
+        class="campo-gestion [&::-webkit-calendar-picker-indicator]:hidden"
+        type="date"
+        bind:value={borrador.fecha}
+        onclick={(ev) => {
+          try {
+            ev.currentTarget.showPicker()
+          } catch {
+            // Sin calendario (navegador viejo o sin gesto): se escribe la fecha igual.
+          }
+        }}
+      />
     </div>
   </div>
 
@@ -408,7 +421,8 @@
           >
           <input id="linea-costo" bind:value={campos.costo} class="campo-gestion text-right" type="text" inputmode="decimal" autocomplete="off" />
         </div>
-        <button type="submit" class="boton-gestion">Agregar</button>
+        <!-- Mismo alto que los campos (52) para que la base quede alineada. -->
+        <button type="submit" class="boton-gestion h-[3.4667em]">Agregar</button>
       </div>
       {#if campos.modo === 'PACK' && unitarioPack !== null}
         <p class="nota-gestion m-0" data-testid="costo-unitario">Cada unidad: {formatearPantalla(unitarioPack)}</p>

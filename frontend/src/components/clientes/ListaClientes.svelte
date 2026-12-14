@@ -171,7 +171,8 @@
       {@const ins = insigniaSaldo(d.cliente)}
       {@const wa = urlWhatsAppSaldo(d.cliente.telefono, d.cliente.nombre, d.cliente.saldoCentavos)}
       <FilaGestion columnas={COLUMNAS_DEUDA} testid="deudor-fila">
-        <span role="cell" class="celda-gestion py-[0.5em]">
+        <!-- Boceto ClientesDeudores: nombre + teléfono con interlineado 1,3 en una fila de 64. -->
+        <span role="cell" class="celda-gestion flex min-h-[4em] flex-col justify-center leading-[1.3]">
           <span class="block truncate font-semibold">{d.cliente.nombre}</span>
           {#if d.cliente.telefono}<span class="block truncate text-[0.875em] text-tinta-2">{d.cliente.telefono}</span>{/if}
         </span>
@@ -205,7 +206,10 @@
         <span role="cell" class="celda-gestion">{c.nombre}</span>
         <span role="cell" class="celda-gestion">{c.telefono ?? '—'}</span>
         <span role="cell" class="celda-gestion text-right">{textoLimite(c.limiteCentavos)}</span>
-        <span role="cell" class="celda-gestion"><Insignia tono={ins.tono} texto={ins.texto} /></span>
+        <!-- «Debe $… · pasó el límite» no entra en 170: baja a dos renglones en vez de cortarse. -->
+        <span role="cell" class="celda-gestion py-[0.375em] whitespace-normal [&_.insignia]:whitespace-normal [&_.insignia]:leading-[1.3]"
+          ><Insignia tono={ins.tono} texto={ins.texto} /></span
+        >
         <span role="cell" class="flex justify-end">
           {#if !c.activo}
             <button

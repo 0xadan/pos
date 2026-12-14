@@ -121,7 +121,7 @@
 >
   <div class="flex min-h-0 flex-1 gap-[1em]">
     <div class="flex min-w-0 flex-1 flex-col gap-[0.75em]">
-      <div class="flex items-center gap-[0.875em] rounded-[0.75em] border-2 border-foco bg-seleccion px-[1em] py-[0.875em]">
+      <div class="flex h-[5em] shrink-0 items-center gap-[0.875em] rounded-[0.75em] border-2 border-foco bg-seleccion px-[1em]">
         <span aria-hidden="true" class="flex size-[2.75em] shrink-0 items-center justify-center rounded-full bg-foco font-extrabold text-white">{iniciales(cliente.nombre)}</span>
         <div class="min-w-0">
           <div class="truncate text-[1.125em] font-bold">{cliente.nombre}</div>
@@ -166,11 +166,16 @@
       type="button"
       data-testid="cobro-cuenta-confirmar"
       aria-label="Cobrar {montoCentavos !== null ? formatearPantalla(montoCentavos) : ''}"
-      class="inline-flex h-[2.3077em] items-center gap-[0.5em] rounded-[0.4615em] bg-cobrar px-[1em] text-[1.625em] font-extrabold whitespace-nowrap text-white tabular-nums hover:bg-cobrar-oscuro disabled:opacity-60"
+      class="inline-flex h-[2.5em] items-center gap-[0.4167em] rounded-[0.5em] bg-cobrar px-[1.0833em] text-[1.5em] font-extrabold whitespace-nowrap text-white tabular-nums hover:bg-cobrar-oscuro disabled:opacity-60"
       disabled={!puede}
       onclick={() => void cobrar()}
     >
-      {enviando ? 'Cobrando…' : `${montoCentavos !== null && montoCentavos > 0 ? formatearPantalla(montoCentavos) : '$0'} ✓`}
+      {#if enviando}Cobrando…{:else}
+        {montoCentavos !== null && montoCentavos > 0 ? formatearPantalla(montoCentavos) : '$0'}
+        <svg class="size-[1em]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"
+          ><path d="M5 12l5 5L20 7"></path></svg
+        >
+      {/if}
     </button>
   {/snippet}
 </MarcoModal>
