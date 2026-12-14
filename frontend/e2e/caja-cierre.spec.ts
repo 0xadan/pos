@@ -84,8 +84,7 @@ import {
   leerImpresoraFalsa,
   limpiarTicketSiExiste,
   tonosError,
-  esperarConectada,
-} from './ayudas'
+  esperarConectada, TITULO_COBRO, elegirMedio,} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -614,10 +613,10 @@ test('cierre: CP-45 ticket en espera pasa al turno siguiente y se cobra', async 
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
   await pausaHumana(page)
   await page.keyboard.press(' ')
-  const cobro = page.getByRole('dialog', { name: 'Cobrar venta' })
+  const cobro = page.getByRole('dialog', { name: TITULO_COBRO })
   await expect(cobro).toBeVisible()
   await pausaHumana(page)
-  await page.keyboard.press('1')
+  await elegirMedio(page, 'EFECTIVO')
   await cobro.getByLabel('Efectivo recibido').fill('1500')
   await page.keyboard.press('Enter')
   await expect(cobro).toHaveCount(0)
@@ -883,10 +882,10 @@ test('cierre: Y reintenta carga fallida con Enter y Z limpia restos para el pró
   await escanearConLector(page, EAN_COCA)
   await pausaHumana(page)
   await page.keyboard.press(' ')
-  const cobro = page.getByRole('dialog', { name: 'Cobrar venta' })
+  const cobro = page.getByRole('dialog', { name: TITULO_COBRO })
   await expect(cobro).toBeVisible()
   await pausaHumana(page)
-  await page.keyboard.press('1')
+  await elegirMedio(page, 'EFECTIVO')
   await cobro.getByLabel('Efectivo recibido').fill('1500')
   await page.keyboard.press('Enter')
   await expect(cobro).toHaveCount(0)

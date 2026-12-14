@@ -19,8 +19,7 @@ import {
   asegurarTurnoAbierto,
   contarTonosError,
   escanearConLector,
-  limpiarTicketSiExiste,
-} from './ayudas'
+  limpiarTicketSiExiste, elegirClienteCC,} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000 })
@@ -93,7 +92,7 @@ async function abrirCobroQR(page: Page, cli: { id: number; cuenta: number }, mon
   await page.keyboard.press('Alt+w')
   const dialogo = page.getByRole('dialog', { name: /cuenta corriente/i })
   await expect(dialogo).toBeVisible()
-  await dialogo.getByLabel('Cliente').selectOption(String(cli.id))
+  await elegirClienteCC(dialogo, cli.id)
   await dialogo.getByTestId('cc-medio').selectOption('QR')
   await dialogo.getByTestId('cc-cuenta').selectOption(String(cli.cuenta))
   await dialogo.getByLabel('Monto a cobrar').fill(monto)

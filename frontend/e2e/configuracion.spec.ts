@@ -41,8 +41,7 @@ import {
   tituloCaja,
   tonosError,
   esperarConectada,
-  irAGestion,
-} from './ayudas'
+  irAGestion, TITULO_COBRO, elegirMedio,} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -89,10 +88,10 @@ async function abrirCobro(page: Page): Promise<Locator> {
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
   await page.waitForTimeout(MS_HUMANO)
   await page.keyboard.press(' ')
-  const modal = page.getByRole('dialog', { name: 'Cobrar venta' })
+  const modal = page.getByRole('dialog', { name: TITULO_COBRO })
   await expect(modal).toBeVisible()
   await page.waitForTimeout(MS_HUMANO)
-  await page.keyboard.press('1')
+  await elegirMedio(page, 'EFECTIVO')
   await page.waitForTimeout(MS_HUMANO)
   await page.keyboard.press('j')
   return modal

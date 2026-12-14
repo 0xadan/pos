@@ -26,8 +26,7 @@ import {
   contarTonosError,
   escanearConLector,
   limpiarTicketSiExiste,
-  tonosError,
-} from './ayudas'
+  tonosError, TITULO_COBRO,} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -114,7 +113,7 @@ test('etiqueta de balanza: importe $1.200 de Jamón Cocido, rechazos y cobro abi
   // RN-15: con el cobro abierto la ráfaga se ignora, con sonido y aviso.
   await page.waitForTimeout(MS_HUMANO)
   await page.keyboard.press(' ')
-  const modal = page.getByRole('dialog', { name: 'Cobrar venta' })
+  const modal = page.getByRole('dialog', { name: TITULO_COBRO })
   await expect(modal).toBeVisible()
   const tonos1 = await tonosError(page)
   await escanearConLector(page, ETIQUETA_JAMON_1200)

@@ -22,8 +22,7 @@ import {
   escanearConLector,
   leerImpresoraFalsa,
   limpiarTicketSiExiste,
-  prepararCuitFacturable,
-} from './ayudas'
+  prepararCuitFacturable, TITULO_COBRO,} from './ayudas'
 import { bajaCuenta, cajaLista, con, crearCuenta, idEnFoco, leerTabla, simularSinTurno, tecla, ticketConCoca } from './caracterizacion-ayudas'
 
 test.describe.configure({ mode: 'serial' })
@@ -85,7 +84,7 @@ async function preparar(page: Page, prep: string): Promise<void> {
     case 'cobro_efectivo_justo':
       await ticketConCoca(page)
       await tecla(page, ' ')
-      await expect(page.getByRole('dialog', { name: 'Cobrar venta' })).toBeVisible()
+      await expect(page.getByRole('dialog', { name: TITULO_COBRO })).toBeVisible()
       await tecla(page, '1')
       await expect(page.locator('[data-campo="recibido"]')).toBeVisible()
       if (prep === 'cobro_efectivo_justo') {

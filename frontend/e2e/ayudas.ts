@@ -427,3 +427,21 @@ export const TESTID_CERRAR_COBRO = 'marco-cobro-cerrar'
 /** Nombre de «Cancelar» y de «Confirmar e imprimir» sin atajo (RegExp: el <kbd> oculto no cuenta). */
 export const NOMBRE_CANCELAR_COBRO = /^Cancelar\b/
 export const NOMBRE_CONFIRMAR_IMPRIMIR = /^Confirmar e imprimir\b|^Cobrar e imprimir\b/
+
+// T-DIS-05, tanda 1: textos y pasos del cobro que las tandas siguientes van a cambiar, en un solo lugar.
+/** Nombre accesible del diálogo de cobro (hoy «Cobrar venta»). */
+export const TITULO_COBRO = 'Cobrar venta'
+export type MedioCobro = 'EFECTIVO' | 'TRANSFERENCIA' | 'QR' | 'TARJETA' | 'FIADO'
+const TECLA_MEDIO: Record<MedioCobro, string> = { EFECTIVO: '1', TRANSFERENCIA: '2', QR: '3', TARJETA: '4', FIADO: '5' }
+/** Elige el medio en el cobro abierto (hoy con la tecla 1–5 del selector). */
+export async function elegirMedio(page: Page, medio: MedioCobro): Promise<void> {
+  await page.keyboard.press(TECLA_MEDIO[medio])
+}
+/** Elige la cuenta de cobro dentro de un panel del cobro (hoy un `<select>` «Cuenta de cobro»). */
+export async function elegirCuenta(panel: Locator, id: number | string): Promise<void> {
+  await panel.getByLabel('Cuenta de cobro').selectOption(String(id))
+}
+/** Elige el cliente en el cobro de cuenta (hoy un `<select>` «Cliente»). */
+export async function elegirClienteCC(modal: Locator, id: number | string): Promise<void> {
+  await modal.getByLabel('Cliente').selectOption(String(id))
+}

@@ -23,8 +23,7 @@ import {
   escanearConLector,
   limpiarTicketSiExiste,
   prepararCuitFacturable,
-  teclearHumano,
-} from './ayudas'
+  teclearHumano, TITULO_COBRO, elegirClienteCC, elegirMedio,} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000 })
@@ -175,7 +174,7 @@ test('facturación: Alt+W con QR Manual de $5.000 sobre cargos de $3.000 y $5.00
   await page.keyboard.press('Alt+w')
   const dialogo = page.getByRole('dialog', { name: /cuenta corriente/i })
   await expect(dialogo).toBeVisible()
-  await dialogo.getByLabel('Cliente').selectOption(String(cliente.id))
+  await elegirClienteCC(dialogo, cliente.id)
   await dialogo.getByTestId('cc-medio').selectOption('QR')
   await dialogo.getByTestId('cc-cuenta').selectOption(String(cuenta))
   await dialogo.getByLabel('Monto a cobrar').fill('5000')
@@ -212,7 +211,7 @@ test('facturación: con 2 CUIT aptos el selector aparece enfocado y pide elegir 
   await expect(page.getByTestId('ticket-factura-marca')).toHaveText(/Factura/)
   await page.getByRole('button', { name: /^Cobrar/ }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
-  await page.keyboard.press('1')
+  await elegirMedio(page, 'EFECTIVO')
   const selector = page.getByTestId('selector-cuit-factura')
   await expect(selector).toBeVisible()
   await expect(selector).toBeFocused()
@@ -246,10 +245,10 @@ test('facturación: C1 de PC-3 — marcar la factura con cliente asignado conser
   await expect(page.getByTestId('cliente-ticket')).toContainText(`Cliente: ${nombre}`)
 
   await page.getByRole('button', { name: /^Cobrar/ }).click()
-  const modal = page.getByRole('dialog', { name: 'Cobrar venta' })
+  const modal = page.getByRole('dialog', { name: TITULO_COBRO })
   await expect(modal).toBeVisible()
   await page.waitForTimeout(MS_HUMANO)
-  await page.keyboard.press('5')
+  await elegirMedio(page, 'FIADO')
   await expect(modal.getByTestId('cobro-fiado')).toBeVisible()
   await expect(modal.getByText(/Sin cliente asignado|Asigná un cliente/)).toHaveCount(0)
   await page.waitForTimeout(MS_HUMANO)

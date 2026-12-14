@@ -18,8 +18,7 @@ import {
   escanearConLector,
   limpiarTicketSiExiste,
   tonosError,
-  esperarConectada,
-} from './ayudas'
+  esperarConectada, TITULO_COBRO,} from './ayudas'
 
 const EAN = '7798001022026'
 const hoy = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date())
@@ -83,7 +82,7 @@ test('informe: CP-42 HU-19 cuatro vistas, CSV igual a la pantalla y seña fuera 
   await sena.getByLabel('Descripción').fill('Seña T22')
   await page.keyboard.press('Enter')
   await expect(page.getByTestId('ticket-total')).toHaveText('$3.800')
-  const cobro = page.getByRole('dialog', { name: 'Cobrar venta' })
+  const cobro = page.getByRole('dialog', { name: TITULO_COBRO })
   for (const tecla of [' ', '1', 'j', 'Enter']) {
     await page.waitForTimeout(MS_HUMANO)
     await page.keyboard.press(tecla)

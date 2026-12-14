@@ -53,8 +53,7 @@ import {
   tituloCaja,
   tonosError,
   esperarConectada,
-  irAGestion,
-} from './ayudas'
+  irAGestion, elegirClienteCC,} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -215,7 +214,7 @@ test('clientes: @PC-1 HU-07 y Acepta 1 — W en ticket vacío, Alt+W $10.000 con
   await expect(modalCC).toBeVisible()
   await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
 
-  await modalCC.getByLabel('Cliente').selectOption(String(juan.id))
+  await elegirClienteCC(modalCC, juan.id)
   const campoMonto = modalCC.getByLabel('Monto a cobrar')
   const campoRecibido = modalCC.getByLabel('Efectivo recibido')
   await campoMonto.fill('')

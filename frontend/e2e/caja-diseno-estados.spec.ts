@@ -35,8 +35,7 @@ import {
   contarTonosError,
   escanearConLector,
   limpiarTicketSiExiste,
-  tonosError,
-} from './ayudas'
+  tonosError, TITULO_COBRO, elegirMedio,} from './ayudas'
 
 const EAN_INEXISTENTE = '7799999999990'
 const TXT_CODIGO = 'Ese código no existe.'
@@ -129,10 +128,10 @@ test('estados: la tarjeta de vuelto de la última venta está en el ticket vací
   await expect(page.getByTestId('ticket-vacio')).toHaveCount(0)
   await page.waitForTimeout(150) // pausa humana: Espacio justo después del lector sería ráfaga
   await page.keyboard.press(' ')
-  const modal = page.getByRole('dialog', { name: 'Cobrar venta' })
+  const modal = page.getByRole('dialog', { name: TITULO_COBRO })
   await expect(modal).toBeVisible()
   await page.waitForTimeout(150)
-  await page.keyboard.press('1')
+  await elegirMedio(page, 'EFECTIVO')
   await modal.getByLabel('Efectivo recibido').fill('2000')
   await expect(modal.getByTestId('cobro-vuelto')).toHaveText('$500')
   await page.waitForTimeout(150)
@@ -216,10 +215,10 @@ test('estados: sin conexión con el sistema, la caja sigue vendiendo en efectivo
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
   await page.waitForTimeout(150)
   await page.keyboard.press(' ')
-  const modal = page.getByRole('dialog', { name: 'Cobrar venta' })
+  const modal = page.getByRole('dialog', { name: TITULO_COBRO })
   await expect(modal).toBeVisible()
   await page.waitForTimeout(150)
-  await page.keyboard.press('1')
+  await elegirMedio(page, 'EFECTIVO')
   await modal.getByLabel('Efectivo recibido').fill('2000')
   await page.waitForTimeout(150)
   await page.keyboard.press('Enter')

@@ -8,7 +8,7 @@
 //   - Los <kbd> están ocultos sin Alt y visibles con Alt mantenido.
 //   - Controles visibles ≥ 44 px.
 import { expect, test, type Page } from '@playwright/test'
-import { ORIGEN, abrirEmparejada, asegurarProducto, asegurarTurnoAbierto, contarTonosError, escanearConLector, limpiarTicketSiExiste } from './ayudas'
+import { ORIGEN, abrirEmparejada, asegurarProducto, asegurarTurnoAbierto, contarTonosError, escanearConLector, limpiarTicketSiExiste, elegirClienteCC } from './ayudas'
 
 test.use({ actionTimeout: 15_000 })
 const con = (data: object) => ({ headers: { Origin: ORIGEN }, data })
@@ -38,7 +38,7 @@ async function abrir(page: Page, vista: { width: number; height: number }) {
   await page.keyboard.press('Alt+w')
   const d = page.getByRole('dialog', { name: 'Cobro de cuenta corriente' })
   await expect(d).toBeVisible()
-  await d.getByLabel('Cliente').selectOption(String(id))
+  await elegirClienteCC(d, id)
   return d
 }
 

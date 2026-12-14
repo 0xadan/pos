@@ -30,8 +30,7 @@ import {
   leerImpresoraFalsa,
   limpiarTicketSiExiste,
   tonosError,
-  esperarConectada,
-} from './ayudas'
+  esperarConectada, TITULO_COBRO, elegirCuenta, elegirMedio,} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000 })
@@ -107,7 +106,7 @@ async function limpiar(page: Page, id: number): Promise<void> {
 }
 
 const espera = (page: Page) => page.getByTestId('esperando-point')
-const dialogo = (page: Page) => page.getByRole('dialog', { name: 'Cobrar venta' })
+const dialogo = (page: Page) => page.getByRole('dialog', { name: TITULO_COBRO })
 
 async function abrirPointPorTeclado(page: Page, id: number): Promise<void> {
   await escanearConLector(page, EAN)
@@ -116,10 +115,10 @@ async function abrirPointPorTeclado(page: Page, id: number): Promise<void> {
   await page.keyboard.press(' ')
   await expect(dialogo(page)).toBeVisible()
   await page.waitForTimeout(MS_HUMANO)
-  await page.keyboard.press('4')
+  await elegirMedio(page, 'TARJETA')
   const panel = dialogo(page).getByTestId('cobro-tarjeta')
   await expect(panel).toBeVisible()
-  await panel.getByLabel('Cuenta de cobro').selectOption(String(id))
+  await elegirCuenta(panel, id)
 }
 
 async function ultimaVentaDetalle(page: Page) {

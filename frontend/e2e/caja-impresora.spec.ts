@@ -34,8 +34,7 @@ import {
   limpiarTicketSiExiste,
   teclearHumano,
   tonosError,
-  esperarConectada,
-} from './ayudas'
+  esperarConectada, TITULO_COBRO, elegirMedio,} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -127,10 +126,10 @@ test('impresora: CP-04 @PC-1 HU-04 efectivo con Enter abre el cajón sin imprimi
   await expect(page.getByTestId('ticket-total')).toHaveText('$4.950')
   await pausaHumana(page)
   await page.keyboard.press(' ')
-  const modal = page.getByRole('dialog', { name: 'Cobrar venta' })
+  const modal = page.getByRole('dialog', { name: TITULO_COBRO })
   await expect(modal).toBeVisible()
   await pausaHumana(page)
-  await page.keyboard.press('1')
+  await elegirMedio(page, 'EFECTIVO')
   const recibido = modal.getByLabel('Efectivo recibido')
   await expect(recibido).toBeFocused()
   await recibido.fill('5000')
@@ -267,7 +266,7 @@ test('impresora: RF-47 RF-39 el aviso de la impresora no bloquea la caja', async
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
   await pausaHumana(page)
   await page.keyboard.press(' ')
-  const modal = page.getByRole('dialog', { name: 'Cobrar venta' })
+  const modal = page.getByRole('dialog', { name: TITULO_COBRO })
   await expect(modal).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(modal).toHaveCount(0)

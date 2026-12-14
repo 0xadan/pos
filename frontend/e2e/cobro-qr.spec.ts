@@ -28,8 +28,7 @@ import {
   limpiarTicketSiExiste,
   tonosError,
   esperarConectada,
-  irAGestion,
-} from './ayudas'
+  irAGestion, TITULO_COBRO, elegirCuenta,} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 10_000 })
@@ -95,14 +94,14 @@ async function limpiar(page: Page, id: number): Promise<void> {
 }
 
 const espera = (page: Page) => page.getByTestId('esperando-qr')
-const dialogo = (page: Page) => page.getByRole('dialog', { name: 'Cobrar venta' })
+const dialogo = (page: Page) => page.getByRole('dialog', { name: TITULO_COBRO })
 
 async function elegirQR(page: Page, id: number): Promise<void> {
   await escanearConLector(page, EAN)
   await expect(page.getByTestId('ticket-total')).toHaveText('$13.000')
   await page.getByTestId('boton-cobrar').click()
   await dialogo(page).getByTestId('medio-qr').click()
-  await dialogo(page).getByTestId('cobro-qr').getByLabel('Cuenta de cobro').selectOption(String(id))
+  await elegirCuenta(dialogo(page).getByTestId('cobro-qr'), id)
 }
 
 async function pedirQR(page: Page, id: number): Promise<void> {
@@ -169,7 +168,7 @@ test('cobroQR_cancelar: el lector se ignora y se vuelve al ticket sin cobro', as
 
     await page.getByTestId('boton-cobrar').click()
     await dialogo(page).getByTestId('medio-qr').click()
-    await dialogo(page).getByTestId('cobro-qr').getByLabel('Cuenta de cobro').selectOption(String(id))
+    await elegirCuenta(dialogo(page).getByTestId('cobro-qr'), id)
     await page.getByTestId('boton-confirmar-cobro').click()
     await expect(espera(page)).toBeVisible()
     await page.waitForTimeout(120)

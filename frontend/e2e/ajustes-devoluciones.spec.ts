@@ -63,8 +63,7 @@ import {
   limpiarTicketSiExiste,
   teclearHumano,
   tonosError,
-  esperarConectada,
-} from './ayudas'
+  esperarConectada, TITULO_COBRO, elegirMedio,} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -242,10 +241,10 @@ test('devolución: CP-41 HU-17 efectivo $10.000 → devuelve ítem $3.000 con Al
 
   await pausaHumana(page)
   await page.keyboard.press(' ')
-  const modalCobro = page.getByRole('dialog', { name: 'Cobrar venta' })
+  const modalCobro = page.getByRole('dialog', { name: TITULO_COBRO })
   await expect(modalCobro).toBeVisible()
   await pausaHumana(page)
-  await page.keyboard.press('1')
+  await elegirMedio(page, 'EFECTIVO')
   await pausaHumana(page)
   await page.keyboard.press('j')
   await pausaHumana(page)
@@ -335,9 +334,9 @@ test('devolución: HU-17 venta fiada anulada desde Alt+T revierte saldo CC sin m
 
   await pausaHumana(page)
   await page.keyboard.press(' ')
-  const modalCobro = page.getByRole('dialog', { name: 'Cobrar venta' })
+  const modalCobro = page.getByRole('dialog', { name: TITULO_COBRO })
   await pausaHumana(page)
-  await page.keyboard.press('5')
+  await elegirMedio(page, 'FIADO')
   await expect(modalCobro.getByTestId('cobro-fiado')).toBeVisible()
   await pausaHumana(page)
   await page.keyboard.press('Enter')
@@ -422,9 +421,9 @@ test('señas y envases: agregar al ticket, cobrar y devolver sin ticket con PIN'
   // Cobrar en efectivo ($2.500)
   await pausaHumana(page)
   await page.keyboard.press(' ')
-  const modalCobro = page.getByRole('dialog', { name: 'Cobrar venta' })
+  const modalCobro = page.getByRole('dialog', { name: TITULO_COBRO })
   await pausaHumana(page)
-  await page.keyboard.press('1')
+  await elegirMedio(page, 'EFECTIVO')
   await pausaHumana(page)
   await page.keyboard.press('j')
   await pausaHumana(page)

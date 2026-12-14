@@ -39,8 +39,7 @@ import {
   asegurarTurnoAbierto,
   escanearConLector,
   limpiarTicketSiExiste,
-  teclearHumano,
-} from './ayudas'
+  teclearHumano, TITULO_COBRO,} from './ayudas'
 
 const codigo = (page: Page) => page.locator('#campo-codigo')
 const enCodigo = (page: Page) => page.evaluate(() => document.activeElement?.id ?? '')
@@ -73,7 +72,7 @@ test('ticket: el Total es el botón Cobrar (click y Espacio) y «Falta cobrar» 
   await expect(page.getByRole('button', { name: /Cobrar \(Espacio\)/ })).toHaveCount(0)
 
   await cobrar.getByTestId('ticket-total').click()
-  const dialogo = page.getByRole('dialog', { name: 'Cobrar venta' })
+  const dialogo = page.getByRole('dialog', { name: TITULO_COBRO })
   await expect(dialogo).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(dialogo).toHaveCount(0)
@@ -316,7 +315,7 @@ for (const vista of [{ width: 1366, height: 768 }, { width: 1920, height: 1080 }
     // Solo scrollea la lista, no la página.
     expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)).toBe(true)
     await cobrar.click()
-    await expect(page.getByRole('dialog', { name: 'Cobrar venta' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: TITULO_COBRO })).toBeVisible()
     await page.keyboard.press('Escape')
     await limpiarTicketSiExiste(page)
   })

@@ -16,8 +16,7 @@ import {
   escanearConLector,
   limpiarTicketSiExiste,
   teclearHumano,
-  tonosError,
-} from './ayudas'
+  tonosError, TITULO_COBRO,} from './ayudas'
 import {
   AVISO_COBRO,
   AVISO_MODAL,
@@ -252,7 +251,7 @@ test('modales: Enter cierra la ayuda y no cierra fondo ni genérico con el campo
 test('modales: el foco vuelve a Código tras cobrar en efectivo y tras Esc en Búsqueda', async ({ page }) => {
   await cajaLista(page)
   await ticketConCoca(page)
-  const cobro = page.getByRole('dialog', { name: 'Cobrar venta' })
+  const cobro = page.getByRole('dialog', { name: TITULO_COBRO })
   await tecla(page, ' ')
   await expect(cobro).toBeVisible()
   await tecla(page, '1')

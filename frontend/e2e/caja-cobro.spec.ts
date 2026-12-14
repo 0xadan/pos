@@ -60,8 +60,7 @@ import {
   limpiarTicketSiExiste,
   teclearHumano,
   tonosError,
-  esperarConectada,
-} from './ayudas'
+  esperarConectada, TITULO_COBRO, elegirClienteCC, elegirCuenta, elegirMedio,} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -193,13 +192,13 @@ test('cobro: CP-04 @PC-1 HU-04 efectivo $4.950 offline sin imprimir y modos RF-4
 
   await pausaHumana(page)
   await page.keyboard.press(' ')
-  const modal = page.getByRole('dialog', { name: 'Cobrar venta' })
+  const modal = page.getByRole('dialog', { name: TITULO_COBRO })
   await expect(modal).toBeVisible()
   await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
   await expect(modal.getByTestId('cobro-selector')).toBeVisible()
 
   await pausaHumana(page)
-  await page.keyboard.press('1')
+  await elegirMedio(page, 'EFECTIVO')
   await expect(modal.getByTestId('cobro-efectivo')).toBeVisible()
   const recibido = modal.getByLabel('Efectivo recibido')
   await expect(recibido).toBeFocused()
@@ -230,7 +229,7 @@ test('cobro: CP-04 @PC-1 HU-04 efectivo $4.950 offline sin imprimir y modos RF-4
   await page.keyboard.press(' ')
   await expect(modal).toBeVisible()
   await pausaHumana(page)
-  await page.keyboard.press('1')
+  await elegirMedio(page, 'EFECTIVO')
   await pausaHumana(page)
   await page.keyboard.press('j')
   await pausaHumana(page)
@@ -263,7 +262,7 @@ test('cobro: CP-04 @PC-1 HU-04 efectivo $4.950 offline sin imprimir y modos RF-4
     await page.keyboard.press(' ')
     await expect(modal).toBeVisible()
     await pausaHumana(page)
-    await page.keyboard.press('1')
+    await elegirMedio(page, 'EFECTIVO')
     await pausaHumana(page)
     await page.keyboard.press('j')
     await pausaHumana(page)
@@ -292,10 +291,10 @@ test('cobro: CP-31 @PC-1 HU-18 billetes rápidos F5-F8, J, Retroceso, RNF-01 y R
   await expect(page.getByTestId('ticket-total')).toHaveText('$7.300')
   await pausaHumana(page)
   await page.keyboard.press(' ')
-  const modal = page.getByRole('dialog', { name: 'Cobrar venta' })
+  const modal = page.getByRole('dialog', { name: TITULO_COBRO })
   await expect(modal).toBeVisible()
   await pausaHumana(page)
-  await page.keyboard.press('1')
+  await elegirMedio(page, 'EFECTIVO')
   await expect(modal.getByTestId('cobro-efectivo')).toBeVisible()
 
   await pausaHumana(page)
@@ -315,7 +314,7 @@ test('cobro: CP-31 @PC-1 HU-18 billetes rápidos F5-F8, J, Retroceso, RNF-01 y R
   await page.keyboard.press(' ')
   await expect(modal).toBeVisible()
   await pausaHumana(page)
-  await page.keyboard.press('1')
+  await elegirMedio(page, 'EFECTIVO')
   await expect(modal.getByTestId('cobro-efectivo')).toBeVisible()
 
   await pausaHumana(page)
@@ -373,11 +372,11 @@ test('cobro: CP-29 @PC-1 HU-07 fiado, Alt+W con RN-22, mixto 1+5 / 5+1 y bloqueo
   await expect(page.getByTestId('ticket-total')).toHaveText('$3.000')
   await pausaHumana(page)
   await page.keyboard.press(' ')
-  const modal = page.getByRole('dialog', { name: 'Cobrar venta' })
+  const modal = page.getByRole('dialog', { name: TITULO_COBRO })
   await expect(modal).toBeVisible()
   const errAntes = await tonosError(page)
   await pausaHumana(page)
-  await page.keyboard.press('5')
+  await elegirMedio(page, 'FIADO')
   await expect.poll(() => tonosError(page)).toBeGreaterThan(errAntes)
   await expect(modal.getByTestId('cobro-fiado')).toHaveCount(0)
   await page.keyboard.press('Escape')
@@ -395,7 +394,7 @@ test('cobro: CP-29 @PC-1 HU-07 fiado, Alt+W con RN-22, mixto 1+5 / 5+1 y bloqueo
   await page.keyboard.press(' ')
   await expect(modal).toBeVisible()
   await pausaHumana(page)
-  await page.keyboard.press('5')
+  await elegirMedio(page, 'FIADO')
   await expect(modal.getByTestId('cobro-fiado')).toBeVisible()
   await expect(modal.getByTestId('cobro-alerta-limite')).toHaveCount(0)
   await pausaHumana(page)
@@ -410,7 +409,7 @@ test('cobro: CP-29 @PC-1 HU-07 fiado, Alt+W con RN-22, mixto 1+5 / 5+1 y bloqueo
   await page.keyboard.press('Alt+w')
   const modalCC = page.getByRole('dialog', { name: 'Cobro de cuenta corriente' })
   await expect(modalCC).toBeVisible()
-  await modalCC.getByLabel('Cliente').selectOption(String(juan.id))
+  await elegirClienteCC(modalCC, juan.id)
   await modalCC.getByLabel('Monto a cobrar').fill('10000')
   await modalCC.getByLabel('Efectivo recibido').fill('10000')
   await page.keyboard.press('Enter')
@@ -433,7 +432,7 @@ test('cobro: CP-29 @PC-1 HU-07 fiado, Alt+W con RN-22, mixto 1+5 / 5+1 y bloqueo
   await page.keyboard.press(' ')
   await expect(modal).toBeVisible()
   await pausaHumana(page)
-  await page.keyboard.press('1')
+  await elegirMedio(page, 'EFECTIVO')
   await modal.getByLabel('Efectivo recibido').fill('5000')
   await modal.getByRole('button', { name: NOMBRE_SUMAR_MEDIO }).click()
   await modal.getByRole('button', { name: /Combinar con Fiado/i }).click()
@@ -464,7 +463,7 @@ test('cobro: CP-29 @PC-1 HU-07 fiado, Alt+W con RN-22, mixto 1+5 / 5+1 y bloqueo
   await page.keyboard.press(' ')
   await expect(modal).toBeVisible()
   await pausaHumana(page)
-  await page.keyboard.press('5')
+  await elegirMedio(page, 'FIADO')
   await modal.getByRole('button', { name: NOMBRE_SUMAR_MEDIO }).click()
   await modal.getByRole('button', { name: /Combinar con Efectivo/i }).click()
   await modal.getByLabel('Monto fiado').fill('1000')
@@ -527,10 +526,10 @@ test('cobro: CP-34 @PC-1 HU-07 RN-21 fiado sobre límite pide PIN, rechaza malo 
 
   await pausaHumana(page)
   await page.keyboard.press(' ')
-  const modal = page.getByRole('dialog', { name: 'Cobrar venta' })
+  const modal = page.getByRole('dialog', { name: TITULO_COBRO })
   await expect(modal).toBeVisible()
   await pausaHumana(page)
-  await page.keyboard.press('5')
+  await elegirMedio(page, 'FIADO')
   await expect(modal.getByTestId('cobro-alerta-limite')).toBeVisible()
   await pausaHumana(page)
   await page.keyboard.press('Enter')
@@ -572,7 +571,7 @@ test('cobro: CP-34 @PC-1 HU-07 RN-21 fiado sobre límite pide PIN, rechaza malo 
   await page.keyboard.press(' ')
   await expect(modal).toBeVisible()
   await pausaHumana(page)
-  await page.keyboard.press('5')
+  await elegirMedio(page, 'FIADO')
   await modal.getByRole('button', { name: NOMBRE_SUMAR_MEDIO }).click()
   await modal.getByRole('button', { name: /Combinar con Efectivo/i }).click()
   await modal.getByLabel('Monto fiado').fill('1500')
@@ -598,10 +597,10 @@ test('cobro: CP-43 RF-40 cobro exacto $1.130 sin redondeo', async ({ page }) => 
 
   await pausaHumana(page)
   await page.keyboard.press(' ')
-  const modal = page.getByRole('dialog', { name: 'Cobrar venta' })
+  const modal = page.getByRole('dialog', { name: TITULO_COBRO })
   await expect(modal).toBeVisible()
   await pausaHumana(page)
-  await page.keyboard.press('1')
+  await elegirMedio(page, 'EFECTIVO')
   await pausaHumana(page)
   await page.keyboard.press('j')
   await pausaHumana(page)
@@ -625,11 +624,11 @@ test('cobro: efectivo recibido con punto de miles avisa cómo escribirlo', async
 
   await escanearConLector(page, ean)
   await page.keyboard.press(' ')
-  const modal = page.getByRole('dialog', { name: 'Cobrar venta' })
+  const modal = page.getByRole('dialog', { name: TITULO_COBRO })
   await expect(modal).toBeVisible()
   await expect(modal.getByTestId('cobro-selector')).toBeVisible()
   await pausaHumana(page)
-  await page.keyboard.press('1')
+  await elegirMedio(page, 'EFECTIVO')
   await expect(modal.getByTestId('cobro-efectivo')).toBeVisible()
   await modal.getByLabel('Efectivo recibido').fill('13.000')
   await page.keyboard.press('Enter')
@@ -689,7 +688,7 @@ test('cobro: F11 @PC-1 HU-17 cancelar con motivo y vacío, ayuda H y medios 2/3/
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
   await pausaHumana(page)
   await page.keyboard.press(' ')
-  const modal = page.getByRole('dialog', { name: 'Cobrar venta' })
+  const modal = page.getByRole('dialog', { name: TITULO_COBRO })
   await expect(modal).toBeVisible()
   for (const medio of ['Transferencia', 'QR', 'Tarjeta']) {
     const btn = modal.getByRole('button', { name: new RegExp(medio, 'i') })
@@ -843,15 +842,15 @@ test('cobroManualYMixto_HU16_CP39: transferencia, mixto efectivo+QR, arqueo por 
 
     await pausaHumana(page)
     await page.keyboard.press(' ')
-    const modal = page.getByRole('dialog', { name: 'Cobrar venta' })
+    const modal = page.getByRole('dialog', { name: TITULO_COBRO })
     await expect(modal).toBeVisible()
     await expect(modal.getByTestId('medio-transferencia')).toBeEnabled()
 
     await pausaHumana(page)
-    await page.keyboard.press('2')
+    await elegirMedio(page, 'TRANSFERENCIA')
     const subTransf = modal.getByTestId('cobro-transferencia')
     await expect(subTransf).toBeVisible()
-    await subTransf.getByLabel('Cuenta de cobro').selectOption(String(cuentaBId))
+    await elegirCuenta(subTransf, cuentaBId)
 
     // RN-15: ráfaga del lector ignorada en subpaso 2 con sonido y aviso.
     const errAntes2 = await tonosError(page)
@@ -879,7 +878,7 @@ test('cobroManualYMixto_HU16_CP39: transferencia, mixto efectivo+QR, arqueo por 
     await page.keyboard.press(' ')
     await expect(modal).toBeVisible()
     await pausaHumana(page)
-    await page.keyboard.press('1')
+    await elegirMedio(page, 'EFECTIVO')
     await expect(modal.getByTestId('cobro-efectivo')).toBeVisible()
 
     await modal.getByRole('button', { name: NOMBRE_SUMAR_MEDIO }).click()
@@ -889,7 +888,7 @@ test('cobroManualYMixto_HU16_CP39: transferencia, mixto efectivo+QR, arqueo por 
     await modal.getByLabel('Monto efectivo').fill('7000')
     await modal.getByLabel('Efectivo recibido').fill('7000')
     await subQR.getByLabel('Monto QR').fill('13000')
-    await subQR.getByLabel('Cuenta de cobro').selectOption(String(cuentaBId))
+    await elegirCuenta(subQR, cuentaBId)
 
     // RN-15: ráfaga del lector ignorada en subpaso 3 con sonido y aviso.
     const errAntes3 = await tonosError(page)
@@ -961,14 +960,14 @@ test('tarjetaConciliadaEnZ_YDevolucion: tarjeta manual con recargo AJUSTE, P lib
 
     await pausaHumana(page)
     await page.keyboard.press(' ')
-    const modal = page.getByRole('dialog', { name: 'Cobrar venta' })
+    const modal = page.getByRole('dialog', { name: TITULO_COBRO })
     await expect(modal).toBeVisible()
     await pausaHumana(page)
-    await page.keyboard.press('4')
+    await elegirMedio(page, 'TARJETA')
     const subTarjeta = modal.getByTestId('cobro-tarjeta')
     await expect(subTarjeta).toBeVisible()
 
-    await subTarjeta.getByLabel('Cuenta de cobro').selectOption(String(cuentaTarjetaId))
+    await elegirCuenta(subTarjeta, cuentaTarjetaId)
     const campoMarca = subTarjeta.getByLabel('Marca')
     await campoMarca.fill('')
     await teclearHumano(campoMarca, 'Prex')

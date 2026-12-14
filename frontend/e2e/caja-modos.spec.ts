@@ -50,8 +50,7 @@ import {
   MS_HUMANO,
   teclearHumano,
   tituloCaja,
-  tonosError,
-} from './ayudas'
+  tonosError, TITULO_COBRO, elegirMedio,} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -722,7 +721,7 @@ test('modos: CP-37 lector ignorado en ModalCobro real (selector, efectivo, fiado
   // 1) Selector de medios: lectura ignorada con AVISO_COBRO.
   await pausaHumana(page)
   await page.keyboard.press(' ')
-  const modal = page.getByRole('dialog', { name: 'Cobrar venta' })
+  const modal = page.getByRole('dialog', { name: TITULO_COBRO })
   await expect(modal).toBeVisible()
   await expect(indicador(page)).toHaveText('MODAL')
   await expect(modal.getByTestId('cobro-selector')).toBeVisible()
@@ -735,7 +734,7 @@ test('modos: CP-37 lector ignorado en ModalCobro real (selector, efectivo, fiado
 
   // 2) Subpanel Efectivo con importe parcial: no contamina "Efectivo recibido".
   await pausaHumana(page)
-  await page.keyboard.press('1')
+  await elegirMedio(page, 'EFECTIVO')
   const recibido = modal.getByLabel('Efectivo recibido')
   await expect(recibido).toBeFocused()
   await teclearHumano(recibido, '2')
@@ -755,7 +754,7 @@ test('modos: CP-37 lector ignorado en ModalCobro real (selector, efectivo, fiado
 
   // 3) Subpanel Fiado: lector ignorado con AVISO_COBRO.
   await pausaHumana(page)
-  await page.keyboard.press('5')
+  await elegirMedio(page, 'FIADO')
   await expect(modal.getByTestId('cobro-fiado')).toBeVisible()
   const tonos3 = await tonosError(page)
   await escanearConLector(page, EAN_COCA)

@@ -17,8 +17,7 @@ import {
   limpiarTicketSiExiste,
   tonosError,
   tonosOk,
-  esperarConectada,
-} from './ayudas'
+  esperarConectada, TITULO_COBRO, elegirCuenta,} from './ayudas'
 import { OSC_POR_SONIDO, con } from './caracterizacion-ayudas'
 
 test.describe.configure({ mode: 'serial' })
@@ -94,7 +93,7 @@ async function limpiar(page: Page, id: number): Promise<void> {
   await guardarFlags(page, { mp_integracion_enabled: false, mp_qr_vencimiento: 'PT10M' })
 }
 
-const dialogo = (page: Page) => page.getByRole('dialog', { name: 'Cobrar venta' })
+const dialogo = (page: Page) => page.getByRole('dialog', { name: TITULO_COBRO })
 
 /** Escanea, abre el cobro y pide el cobro en espera; devuelve el JSON del cobro creado. */
 async function pedir(page: Page, medio: 'QR' | 'TRANSFERENCIA', id: number): Promise<Record<string, unknown>> {
@@ -104,12 +103,12 @@ async function pedir(page: Page, medio: 'QR' | 'TRANSFERENCIA', id: number): Pro
   const creado = page.waitForResponse((x) => x.request().method() === 'POST' && /\/cobro-(qr|transferencia)$/.test(x.url()))
   if (medio === 'QR') {
     await dialogo(page).getByTestId('medio-qr').click()
-    await dialogo(page).getByTestId('cobro-qr').getByLabel('Cuenta de cobro').selectOption(String(id))
+    await elegirCuenta(dialogo(page).getByTestId('cobro-qr'), id)
     await page.getByTestId('boton-confirmar-cobro').click()
     await expect(page.getByTestId('esperando-qr')).toBeVisible()
   } else {
     await dialogo(page).getByTestId('medio-transferencia').click()
-    await dialogo(page).getByTestId('cobro-transferencia').getByLabel('Cuenta de cobro').selectOption(String(id))
+    await elegirCuenta(dialogo(page).getByTestId('cobro-transferencia'), id)
     await page.getByTestId('boton-confirmar-cobro').click()
     await expect(page.getByTestId('esperando-transferencia')).toBeVisible()
   }

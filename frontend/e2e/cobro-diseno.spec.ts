@@ -37,8 +37,7 @@ import {
   escanearConLector,
   limpiarTicketSiExiste,
   teclearHumano,
-  tonosError,
-} from './ayudas'
+  tonosError, TITULO_COBRO, elegirCuenta, elegirMedio,} from './ayudas'
 
 const VISTAS = [
   { width: 1366, height: 768 },
@@ -46,7 +45,7 @@ const VISTAS = [
 ] as const
 const MEDIOS = ['efectivo', 'transferencia', 'qr', 'tarjeta', 'fiado'] as const
 
-const dialogo = (page: Page) => page.getByRole('dialog', { name: 'Cobrar venta' })
+const dialogo = (page: Page) => page.getByRole('dialog', { name: TITULO_COBRO })
 const caja = async (loc: Locator) => (await loc.boundingBox())!
 
 async function abrirCobro(page: Page, vista: { width: number; height: number } = VISTAS[0], yaEmparejada = false): Promise<Locator> {
@@ -70,7 +69,7 @@ async function abrirCobro(page: Page, vista: { width: number; height: number } =
 
 async function aEfectivo(page: Page, d: Locator): Promise<Locator> {
   await page.waitForTimeout(150)
-  await page.keyboard.press('1')
+  await elegirMedio(page, 'EFECTIVO')
   await expect(d.getByTestId('cobro-efectivo')).toBeVisible()
   const recibido = d.getByLabel('Efectivo recibido')
   await expect(recibido).toBeFocused()
@@ -404,7 +403,7 @@ test('espera QR: ícono de estado, título, texto, cuenta regresiva y botones de
     await page.keyboard.press(' ')
     const d = dialogo(page)
     await d.getByTestId('medio-qr').click()
-    await d.getByTestId('cobro-qr').getByLabel('Cuenta de cobro').selectOption(String(id))
+    await elegirCuenta(d.getByTestId('cobro-qr'), id)
     await d.getByTestId(TESTID_CONFIRMAR_COBRO).click()
     const espera = page.getByTestId('esperando-qr')
     await expect(espera).toBeVisible()
@@ -467,7 +466,7 @@ async function asignarYAbrir(page: Page, nombre: string): Promise<Locator> {
   const d = dialogo(page)
   await expect(d).toBeVisible()
   await page.waitForTimeout(150)
-  await page.keyboard.press('5')
+  await elegirMedio(page, 'FIADO')
   await expect(d.getByTestId('cobro-fiado')).toBeVisible()
   return d
 }
@@ -616,7 +615,7 @@ async function esperaPointCon(page: Page, token: string): Promise<{ id: number; 
   const d = dialogo(page)
   await expect(d).toBeVisible()
   await d.getByTestId('medio-tarjeta').click()
-  await d.getByTestId('cobro-tarjeta').getByLabel('Cuenta de cobro').selectOption(String(id))
+  await elegirCuenta(d.getByTestId('cobro-tarjeta'), id)
   await d.getByTestId(TESTID_CONFIRMAR_COBRO).click()
   return {
     id,

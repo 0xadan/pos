@@ -29,8 +29,7 @@ import {
   limpiarTicketSiExiste,
   tonosError,
   esperarConectada,
-  irAGestion,
-} from './ayudas'
+  irAGestion, TITULO_COBRO, elegirCuenta,} from './ayudas'
 
 const CUIT = '20123456786'
 const PIN_MALO = PIN_E2E === '0000' ? '1111' : '0000'
@@ -241,11 +240,11 @@ test('mercado pago: transferencia y QR a mano con la cuenta conectada', async ({
       await expect(page.getByTestId('ticket-total')).toHaveText('$13.000')
       await page.waitForTimeout(MS_HUMANO)
       await page.keyboard.press(' ')
-      const modal = page.getByRole('dialog', { name: 'Cobrar venta' })
+      const modal = page.getByRole('dialog', { name: TITULO_COBRO })
       await expect(modal).toBeVisible()
       await page.waitForTimeout(MS_HUMANO)
       await page.keyboard.press(tecla)
-      await modal.getByTestId(panel).getByLabel('Cuenta de cobro').selectOption(String(id))
+      await elegirCuenta(modal.getByTestId(panel), id)
       const resp = page.waitForResponse((x) => new URL(x.url()).pathname === '/api/caja/ticket/cobrar')
       await page.waitForTimeout(MS_HUMANO)
       await page.keyboard.press('Enter')

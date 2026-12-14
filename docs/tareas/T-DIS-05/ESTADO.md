@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 tanda 0 (backend /sumar) |
-| Próximo paso | Relevamiento lado a lado (lienzo vs app) de caja y cobro; mostrar la lista al Dueño |
+| Fase actual | F3 tanda 2 (caja-ticket) |
+| Próximo paso | Tanda 2 caja-ticket con comparación lado a lado |
 | Plan aprobado | sí (Dueño, 2026-12-13), con las decisiones 1–10 |
 | Commit base | 709935c |
 | Etapa | Rediseño |
@@ -30,3 +30,4 @@
 | 2026-12-13 | Claude Code | F0 | Registro creado a partir del pedido del Dueño |
 | 2026-12-13 | Claude Code | F1 | Relevamiento: 19 pantallas, 112 diferencias (62 desvíos, 41 de decisiones, 7 reglas, 2 pedidos). Dueño decidió «como el diseño» |
 | 2026-12-13 | Claude Code | F2 | Plan en tandas 0–6 aprobado con las decisiones 7–10 |
+| 2026-12-13 | Claude Code | F3 | Tanda 0 (backend /sumar) commiteada: make test y lint verdes. Tanda 1: ayudas TITULO_COBRO, elegirMedio, elegirCuenta, elegirClienteCC en 31 specs, 262 e2e verdes; las constantes de texto restantes se centralizan en las tandas 3 y 5 |

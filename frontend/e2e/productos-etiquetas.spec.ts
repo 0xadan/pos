@@ -45,8 +45,7 @@ import {
   teclearHumano,
   tituloCaja,
   type ProductoE2E,
-  esperarConectada,
-} from './ayudas'
+  esperarConectada, TITULO_COBRO,} from './ayudas'
 
 // Orden de archivo con un solo worker (playwright.config.ts). Sin 'serial': una
 // falla no saltea las siguientes (cada prueba arma lo suyo; la de Alt+E usa la
@@ -387,7 +386,7 @@ test('caja: con el cobro abierto Alt+E no abre la cola', async ({ page }) => {
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
   await pausaHumana(page)
   await page.keyboard.press(' ')
-  const cobro = page.getByRole('dialog', { name: 'Cobrar venta' })
+  const cobro = page.getByRole('dialog', { name: TITULO_COBRO })
   await expect(cobro).toBeVisible()
 
   await pausaHumana(page)

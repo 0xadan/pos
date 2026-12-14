@@ -39,8 +39,7 @@ import {
   limpiarTicketSiExiste,
   tonosError,
   tonosOk,
-  irAGestion,
-} from './ayudas'
+  irAGestion, TITULO_COBRO,} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000 })
@@ -195,7 +194,7 @@ test('cobrosRecibidos_CP51: panel en Caja, filtro, sonido por cuenta y modal de 
     await escanearConLector(page, EAN_COCA)
     await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
     await page.getByTestId('boton-cobrar').click()
-    const modalCobro = page.getByRole('dialog', { name: 'Cobrar venta' })
+    const modalCobro = page.getByRole('dialog', { name: TITULO_COBRO })
     await expect(modalCobro).toBeVisible()
 
     const okConModal = await tonosOk(page)

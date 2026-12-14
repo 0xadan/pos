@@ -29,8 +29,7 @@ import {
   leerImpresoraFalsa,
   limpiarTicketSiExiste,
   tonosError,
-  esperarConectada,
-} from './ayudas'
+  esperarConectada, TITULO_COBRO, elegirCuenta,} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000 })
@@ -91,7 +90,7 @@ async function limpiar(page: Page, id: number): Promise<void> {
 }
 
 const espera = (page: Page) => page.getByTestId('esperando-transferencia')
-const dialogo = (page: Page) => page.getByRole('dialog', { name: 'Cobrar venta' })
+const dialogo = (page: Page) => page.getByRole('dialog', { name: TITULO_COBRO })
 const tarjetas = (page: Page) => espera(page).getByTestId('transf-tarjeta')
 
 async function pedirTransferencia(page: Page, id: number): Promise<void> {
@@ -99,7 +98,7 @@ async function pedirTransferencia(page: Page, id: number): Promise<void> {
   await expect(page.getByTestId('ticket-total')).toHaveText('$13.000')
   await page.getByTestId('boton-cobrar').click()
   await dialogo(page).getByTestId('medio-transferencia').click()
-  await dialogo(page).getByTestId('cobro-transferencia').getByLabel('Cuenta de cobro').selectOption(String(id))
+  await elegirCuenta(dialogo(page).getByTestId('cobro-transferencia'), id)
   await page.getByTestId('boton-confirmar-cobro').click()
   await expect(espera(page)).toBeVisible()
 }

@@ -11,8 +11,7 @@ import {
   asegurarTurnoAbierto,
   escanearConLector,
   limpiarTicketSiExiste,
-  esperarConectada,
-} from './ayudas'
+  esperarConectada, TITULO_COBRO, elegirCuenta,} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000 })
@@ -55,7 +54,7 @@ async function crearCuentaConCaja(page: Page): Promise<number> {
   return id
 }
 
-const dialogo = (page: Page) => page.getByRole('dialog', { name: 'Cobrar venta' })
+const dialogo = (page: Page) => page.getByRole('dialog', { name: TITULO_COBRO })
 
 // CP-05, CP-21, RF-08, RN-03: cinco ventas seguidas, cada una con un solo pago QR.
 test('serieQR_CP05_CP21: cinco cobros QR seguidos confirman solos, uno por venta', async ({ page }) => {
@@ -76,7 +75,7 @@ test('serieQR_CP05_CP21: cinco cobros QR seguidos confirman solos, uno por venta
       await expect(page.getByTestId('ticket-total')).toHaveText('$5.000')
       await page.getByTestId('boton-cobrar').click()
       await dialogo(page).getByTestId('medio-qr').click()
-      await dialogo(page).getByTestId('cobro-qr').getByLabel('Cuenta de cobro').selectOption(String(id))
+      await elegirCuenta(dialogo(page).getByTestId('cobro-qr'), id)
       await page.getByTestId('boton-confirmar-cobro').click()
       await expect(page.getByTestId('esperando-qr')).toBeVisible()
       // Sin cancelar, sin "Verificar ahora" ni confirmar a mano: el seguidor lo cierra solo.

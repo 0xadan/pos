@@ -17,8 +17,7 @@ import {
   escanearConLector,
   leerImpresoraFalsa,
   limpiarTicketSiExiste,
-  tonosError,
-} from './ayudas'
+  tonosError, TITULO_COBRO,} from './ayudas'
 import {
   AVISO_COBRO,
   AVISO_MODAL,
@@ -37,7 +36,7 @@ import {
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 10_000 })
 
-const dialogoCobro = (page: Page) => page.getByRole('dialog', { name: 'Cobrar venta' })
+const dialogoCobro = (page: Page) => page.getByRole('dialog', { name: TITULO_COBRO })
 const consultar = (page: Page) => page.getByRole('dialog', { name: 'Consultar ventas' })
 
 const CUIT = '20123456786'

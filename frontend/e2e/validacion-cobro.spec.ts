@@ -29,8 +29,7 @@ import {
   escanearConLector,
   limpiarTicketSiExiste,
   tonosError,
-  irAGestion,
-} from './ayudas'
+  irAGestion, TITULO_COBRO, elegirCuenta,} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 10_000 })
@@ -43,7 +42,7 @@ const EAN_TOPE = '7798002000028'
 const EAN_BAJO_TOPE = '7798002000035'
 const con = (data: object) => ({ headers: { Origin: ORIGEN }, data })
 
-const dialogo = (page: Page) => page.getByRole('dialog', { name: 'Cobrar venta' })
+const dialogo = (page: Page) => page.getByRole('dialog', { name: TITULO_COBRO })
 
 async function alto(l: Locator): Promise<number> {
   const caja = await l.boundingBox()
@@ -153,7 +152,7 @@ test('validacionCobro_C3: Enter en el aviso de rubro equivale a «Cobrar igual»
   const cuentaA = await crearCuentaTransferencia(page, CUIT_A, 'Cuenta A enter')
   try {
     const panel = await abrirTransferencia(page, EAN_QUESO, '$1.000')
-    await panel.getByLabel('Cuenta de cobro').selectOption(String(cuentaA))
+    await elegirCuenta(panel, cuentaA)
     const aviso = page.getByTestId('aviso-rubro')
     await expect(aviso.getByRole('button', { name: 'Cobrar igual' })).toBeFocused()
     await page.keyboard.press('Enter')

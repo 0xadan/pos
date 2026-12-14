@@ -19,8 +19,7 @@ import {
   limpiarTicketSiExiste,
   prepararCuitFacturable,
   tonosError,
-  esperarConectada,
-} from './ayudas'
+  esperarConectada, TITULO_COBRO,} from './ayudas'
 import {
   OSC_POR_SONIDO,
   bajaCuenta,
@@ -42,7 +41,7 @@ const CUIT_ALMACEN = '20333333334' // solo Almacén (como validacion-cobro.spec.
 const EAN_QUESO = '7798002099011'
 const EAN_LINGOTE = '7798002099028'
 
-const dialogo = (page: Page) => page.getByRole('dialog', { name: 'Cobrar venta' })
+const dialogo = (page: Page) => page.getByRole('dialog', { name: TITULO_COBRO })
 const tramo = (page: Page, n: number) => dialogo(page).getByTestId('tramo-cobro').nth(n)
 const confirmar = (page: Page) => dialogo(page).getByTestId('boton-confirmar-cobro')
 const alerta = (page: Page) => dialogo(page).locator('p[role="alert"]')

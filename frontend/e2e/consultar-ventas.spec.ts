@@ -14,8 +14,7 @@ import {
   escanearConLector,
   leerImpresoraFalsa,
   limpiarTicketSiExiste,
-  esperarConectada,
-} from './ayudas'
+  esperarConectada, TITULO_COBRO,} from './ayudas'
 
 const EAN = '7798001022019'
 const hoy = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date())
@@ -23,7 +22,7 @@ const hoy = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentin
 async function vender(page: Page): Promise<void> {
   await escanearConLector(page, EAN)
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.200')
-  const cobro = page.getByRole('dialog', { name: 'Cobrar venta' })
+  const cobro = page.getByRole('dialog', { name: TITULO_COBRO })
   for (const tecla of [' ', '1', 'j', 'Enter']) {
     await page.waitForTimeout(MS_HUMANO)
     await page.keyboard.press(tecla)
