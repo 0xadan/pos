@@ -15,10 +15,9 @@
 //     enfocable (tabindex="-1", foco al abrir); indicador-modo = "MODAL".
 //     - Lista vacía: texto "No hay tickets en espera.".
 //     - Lista no vacía: filas data-testid="espera-fila" (más reciente arriba)
-//       con aria-selected="true"|"false", mostrando #numero_ticket, hora BA,
-//       unidades, total en $ y resumen corto de productos.
-//     - Vista previa de la fila resaltada: data-testid="espera-vista-previa".
-//     - ↑/↓ navegan; Enter o clic retoma; Esc / Alt+V cierran sin tocar ticket.
+//       con aria-selected="true"|"false", mostrando hora BA, «N artículos · …»
+//       y total en $ (lienzo Espera, T-DIS-04), con «Retomar» en cada fila.
+//     - ↑/↓ navegan; Enter o «Retomar» retoman; Esc / Alt+V cierran sin tocar ticket.
 //   - F3 con ticket vacío o vaciado por Supr: audio.error() y aviso
 //     "No hay ítems en el ticket para enviar a espera.".
 import { expect, test, type Page } from '@playwright/test'
@@ -192,17 +191,10 @@ test('espera: @PC-1 HU-03 pausar ticket de 4 ítems con F3, atender otro y retom
   const filas = modal.getByTestId('espera-fila')
   await expect(filas).toHaveCount(1)
   await expect(filas.first()).toHaveAttribute('aria-selected', 'true')
-  await expect(filas.first()).toContainText(/#\d+/)
   await expect(filas.first()).toContainText(/\d{2}:\d{2}/)
   await expect(filas.first()).toContainText('$12.500')
-  await expect(filas.first()).toContainText('10')
-  await expect(filas.first()).toContainText('Coca-Cola')
-
-  const preview = modal.getByTestId('espera-vista-previa')
-  await expect(preview).toContainText('Coca-Cola 2.25L')
-  await expect(preview).toContainText('Cerveza Quilmes lata 473')
-  await expect(preview).toContainText('Pan')
-  await expect(preview).toContainText('Jamón cocido')
+  // T-DIS-04 (lienzo Espera): «4 artículos · …, … y 2 más», sin panel de vista previa.
+  await expect(filas.first()).toContainText('4 artículos · Coca-Cola 2.25L, Cerveza Quilmes lata 473 y 2 más')
 
   const tRetoma = performance.now()
   await page.keyboard.press('Enter')
@@ -272,7 +264,7 @@ test('espera: CP-30 2 tickets pausados sobreviven recarga y nuevo contexto sin r
 
   await page.keyboard.press('ArrowDown')
   await expect(filas.nth(1)).toHaveAttribute('aria-selected', 'true')
-  await expect(modal.getByTestId('espera-vista-previa')).toContainText('Coca-Cola 2.25L')
+  await expect(filas.nth(1)).toContainText('Coca-Cola 2.25L')
 
   await page.keyboard.press('ArrowUp')
   await expect(filas.nth(0)).toHaveAttribute('aria-selected', 'true')
@@ -284,10 +276,10 @@ test('espera: CP-30 2 tickets pausados sobreviven recarga y nuevo contexto sin r
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
   await expect(page.getByTestId('indicador-espera')).toHaveText('1')
 
-  // Clic en el indicador abre Q; retomar por clic en la fila también funciona.
+  // Clic en el indicador abre Q; «Retomar» en la fila también funciona (T-DIS-04).
   await page.getByTestId('indicador-espera').click()
   await expect(modal).toBeVisible()
-  await modal.getByTestId('espera-fila').first().click()
+  await modal.getByTestId('espera-fila').first().getByRole('button', { name: 'Retomar', exact: true }).click()
   await expect(modal).toHaveCount(0)
   await expect(page.getByTestId('ticket-total')).toHaveText('$2.000')
   await expect(page.getByTestId('indicador-espera')).toHaveText('1')

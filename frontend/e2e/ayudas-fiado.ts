@@ -4,7 +4,7 @@ import { expect, type Locator, type Page } from '@playwright/test'
 import { ORIGEN, TITULO_COBRO, teclearHumano } from './ayudas'
 
 export const dialogoCobro = (page: Page): Locator => page.getByRole('dialog', { name: TITULO_COBRO })
-export const dialogoCliente = (page: Page): Locator => page.getByRole('dialog', { name: 'Asignar cliente' })
+export const dialogoCliente = (page: Page): Locator => page.getByRole('dialog', { name: 'Cliente de la venta' })
 
 /** Da de alta un cliente con límite y saldo inicial (centavos) y devuelve su id. */
 export async function crearClienteFiado(page: Page, nombre: string, limite: number, saldo: number): Promise<number> {

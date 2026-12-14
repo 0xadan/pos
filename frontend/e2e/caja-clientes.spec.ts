@@ -14,10 +14,10 @@
 //     muestra data-testid="aviso-deuda-cliente" con
 //     data-estado-deuda="dentro_limite" | "limite_superado" y el saldo en $.
 //   - resumen-turno NO muestra "Efectivo esperado" (arqueo ciego F2).
-//   - ModalAsignarCliente (W): role="dialog" con nombre "Asignar cliente";
+//   - ModalAsignarCliente (W): role="dialog" «Cliente de la venta» (T-DIS-04);
 //     campo "Buscar cliente" con foco; filas data-testid="cliente-opcion" con
-//     aria-selected; ↑/↓ navegan; Enter o clic asigna; botón "Quitar cliente";
-//     enlace "Administrar clientes" (#/clientes); botón "Cancelar (Esc)".
+//     aria-selected; ↑/↓ navegan; Enter o clic asigna; «Vender sin cliente»;
+//     ✕ «Volver a la caja».
 //   - ModalCobroCC (Alt+W): role="dialog" con nombre "Cobro de cuenta corriente";
 //     tarjeta con "Cambiar" (buscador); campos "Paga ahora" y "Efectivo recibido" (T-DIS-05, e2e/ayudas-cc.ts);
 //     data-testid="cobro-cc-vuelto"; confirmar con Enter o botón
@@ -53,7 +53,9 @@ import {
   tituloCaja,
   tonosError,
   esperarConectada,
-  irAGestion, LABEL_PAGA_AHORA, LABEL_RECIBIDO_CC, elegirClienteCC,} from './ayudas'
+  irAGestion, LABEL_PAGA_AHORA, LABEL_RECIBIDO_CC, elegirClienteCC,
+  BOTON_VENDER_SIN_CLIENTE, TITULO_CLIENTE,
+} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -181,7 +183,7 @@ test('clientes: @PC-1 HU-07 y Acepta 1 — W en ticket vacío, Alt+W $10.000 con
 
   // 1) W en ticket vacío (0 ítems) asigna a Juan y muestra aviso amarillo no bloqueante.
   await page.keyboard.press('w')
-  const modalW = page.getByRole('dialog', { name: 'Asignar cliente' })
+  const modalW = page.getByRole('dialog', { name: TITULO_CLIENTE })
   await expect(modalW).toBeVisible()
   await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
 
@@ -271,7 +273,7 @@ test('clientes: RF-71 límite superado en rojo, F3/Q conserva cliente y quitar c
 
   // Asignar María en ticket vacío -> estado limite_superado (rojo).
   await page.keyboard.press('w')
-  const modalW = page.getByRole('dialog', { name: 'Asignar cliente' })
+  const modalW = page.getByRole('dialog', { name: TITULO_CLIENTE })
   await teclearHumano(modalW.getByLabel('Buscar cliente'), 'maria')
   await expect(modalW.getByTestId('cliente-opcion').filter({ hasText: 'María Límite' }).first()).toBeVisible()
   await page.keyboard.press('Enter')
@@ -307,7 +309,7 @@ test('clientes: RF-71 límite superado en rojo, F3/Q conserva cliente y quitar c
   await pausaHumana(page)
   await page.keyboard.press('w')
   await expect(modalW).toBeVisible()
-  await modalW.getByRole('button', { name: 'Quitar cliente' }).click()
+  await modalW.getByRole('button', { name: BOTON_VENDER_SIN_CLIENTE }).click()
   await expect(modalW).toHaveCount(0)
   await expect(page.getByTestId('cliente-ticket')).toHaveCount(0)
 })
@@ -404,7 +406,7 @@ test('clientes: RN-15 y CP-37 aislamiento en modales W/Alt+W, ayuda H y offline 
   await prepararCajaClientes(page)
   const posts = capturarPosts(page)
   const indicador = page.getByTestId('indicador-modo')
-  const modalW = page.getByRole('dialog', { name: 'Asignar cliente' })
+  const modalW = page.getByRole('dialog', { name: TITULO_CLIENTE })
   const modalCC = page.getByRole('dialog', { name: 'Cobro de cuenta corriente' })
 
   // 1) En modal W: letras escriben en Buscar cliente y lector se ignora con sonido y aviso.
@@ -490,7 +492,7 @@ test.describe('clientes y ventas sin teclado (C2 de PC-3)', () => {
     await expect(asignar).toBeVisible()
     expect((await asignar.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
     await asignar.tap()
-    const modalW = page.getByRole('dialog', { name: 'Asignar cliente' })
+    const modalW = page.getByRole('dialog', { name: TITULO_CLIENTE })
     await expect(modalW).toBeVisible()
     await modalW.getByLabel('Buscar cliente').fill(nombre)
     const opcion = modalW.getByTestId('cliente-opcion').filter({ hasText: nombre }).first()
