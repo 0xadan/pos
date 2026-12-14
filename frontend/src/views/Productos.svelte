@@ -1,22 +1,29 @@
 <script lang="ts">
-  // Pantalla de gestión de productos (RF-12, RF-13, RF-15, RF-40, CP-13,
-  // sección 11). Pestañas Productos / Categorías y rubros / Aumento /
-  // Etiquetas. Sin modos de la caja: la lectura del lector va al campo de
-  // código de la pestaña abierta (alta → consulta del EAN; cola → agrega la
-  // etiqueta; lista → busca el código). Plan T-PC1-20, tanda C.
+  // Pantalla de gestión de productos (RF-12, RF-13, RF-15, RF-40, CP-13, sección 11) como el lienzo Productos y
+  // los bocetos de T-DIS-06 (carril A; relevamiento b.1, b.2, b.10 y c.3). Subpantallas con miga en vez de
+  // pestañas: lista (#/productos), ficha (#/productos/<id>), alta (#/productos/nuevo), Aumento masivo
+  // (#/productos/aumento) y Categorías y rubros (#/productos/categorias, desde «Más»). «Etiquetas · N» abre la
+  // cola en un modal (#/productos/etiquetas). «Exportar a la balanza» va en «Más» y su resultado bajo la cabecera.
+  // Sin modos de la caja: la lectura del lector va al campo de código de lo que está abierto (alta → consulta
+  // del EAN; ficha → «Agregar código»; cola → agrega la etiqueta; lista → busca el código). RN-15.
   import { onMount } from 'svelte'
+  import CabeceraGestion from '../components/gestion/CabeceraGestion.svelte'
+  import MenuMas from '../components/gestion/MenuMas.svelte'
   import AumentoMasivo from '../components/productos/AumentoMasivo.svelte'
   import ExportarPLU from '../components/productos/ExportarPLU.svelte'
-  import ColaEtiquetas from '../components/productos/ColaEtiquetas.svelte'
   import FormProducto from '../components/productos/FormProducto.svelte'
   import ListaProductos from '../components/productos/ListaProductos.svelte'
+  import ModalEtiquetas from '../components/productos/ModalEtiquetas.svelte'
   import RubrosCategorias from '../components/productos/RubrosCategorias.svelte'
+  import AvisoGestion from '../components/gestion/AvisoGestion.svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
+  import { TEXTO_BOTON_EXPORTAR_PLU } from '../lib/balanza'
   import { crearClienteEAN } from '../lib/ean'
   import { crearClienteEtiquetas } from '../lib/etiquetasApi'
-  import { crearClienteProductos, type Categoria, type Rubro } from '../lib/productosApi'
+  import { hrefGestion } from '../lib/gestion'
+  import { crearClienteProductos, type Categoria, type Producto, type Rubro } from '../lib/productosApi'
+  import { textoBotonEtiquetas, textoCantidadProductos } from '../lib/productosVista'
   import { crearClienteProveedores, type Proveedor } from '../lib/proveedores'
-  import { hrefGestion, pestanaDe } from '../lib/gestion'
   import { irA, ruta } from '../stores/ruta.svelte'
   import { api } from '../stores/sesion.svelte'
   import { teclado } from '../stores/teclado.svelte'
@@ -28,29 +35,36 @@
   const etiquetasApi = crearClienteEtiquetas(api)
   const proveedoresApi = crearClienteProveedores(api)
 
-  type Pestana = 'productos' | 'categorias' | 'aumento' | 'etiquetas'
-  const PESTANAS: Array<{ id: Pestana; texto: string }> = [
-    { id: 'productos', texto: 'Productos' },
-    { id: 'categorias', texto: 'Categorías y rubros' },
-    { id: 'aumento', texto: 'Aumento' },
-    { id: 'etiquetas', texto: 'Etiquetas' },
-  ]
+  type Vista = 'lista' | 'etiquetas' | 'nuevo' | 'ficha' | 'aumento' | 'categorias'
 
-  // T-DIS-06 tanda 0: cada pestaña es una subruta (#/productos/aumento…); el carril A las pasa a subpantallas.
-  const pestana = $derived(pestanaDe(ruta.partes, PESTANAS.map((p) => p.id), 'productos'))
+  const parte = $derived(ruta.partes[0])
+  const vista = $derived<Vista>(
+    parte === undefined
+      ? 'lista'
+      : parte === 'etiquetas' || parte === 'nuevo' || parte === 'aumento' || parte === 'categorias'
+        ? parte
+        : /^[1-9][0-9]*$/.test(parte)
+          ? 'ficha'
+          : 'lista',
+  )
+  const fichaId = $derived(vista === 'ficha' ? Number(parte) : null)
+
   let rubros = $state<Rubro[]>([])
   let categorias = $state<Categoria[]>([])
   let proveedores = $state<Proveedor[]>([])
   let errorGeneral = $state<string | null>(null)
-
-  // Formulario: null = cerrado; 'nuevo' = alta; número = edición.
-  let formAbierto = $state<'nuevo' | number | null>(null)
-  let codigoInicial = $state('')
-  let formClave = $state(0)
+  let total = $state<number | null>(null)
+  let pendientesEtiquetas = $state(0)
+  let exportando = $state(false)
+  let codigoNuevo = $state('')
+  /** Recién creado: la ruta pasa de «nuevo» a su id sin rearmar la ficha (se ve «Producto guardado.»). */
+  let recienCreado = $state<number | null>(null)
+  const claveFicha = $derived(vista === 'nuevo' || (fichaId !== null && fichaId === recienCreado) ? 'nuevo' : String(fichaId))
 
   let lista = $state<ReturnType<typeof ListaProductos>>()
   let form = $state<ReturnType<typeof FormProducto>>()
-  let cola = $state<ReturnType<typeof ColaEtiquetas>>()
+  let cola = $state<ReturnType<typeof ModalEtiquetas>>()
+  let exportar = $state<ReturnType<typeof ExportarPLU>>()
 
   function mensajeError(e: unknown): string {
     if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
@@ -59,11 +73,7 @@
 
   async function cargarListas(): Promise<void> {
     try {
-      const [r, c, p] = await Promise.all([
-        productosApi.listarRubros(),
-        productosApi.listarCategorias(),
-        proveedoresApi.listarActivos(),
-      ])
+      const [r, c, p] = await Promise.all([productosApi.listarRubros(), productosApi.listarCategorias(), proveedoresApi.listarActivos()])
       rubros = r
       categorias = c
       proveedores = p
@@ -73,35 +83,44 @@
     }
   }
 
+  async function contarEtiquetas(): Promise<void> {
+    try {
+      pendientesEtiquetas = (await etiquetasApi.pendientes()).length
+    } catch {
+      // El contador es informativo: si falla, queda el último.
+    }
+  }
+
+  function aLaLista(): void {
+    irA(hrefGestion('productos'))
+  }
+
   function abrirNuevo(codigo = ''): void {
-    codigoInicial = codigo
-    formAbierto = 'nuevo'
-    formClave++
+    codigoNuevo = codigo
+    recienCreado = null
+    irA(hrefGestion('productos', 'nuevo'))
   }
 
   function abrir(id: number): void {
-    codigoInicial = ''
-    formAbierto = id
-    formClave++
+    recienCreado = null
+    irA(hrefGestion('productos', id))
   }
 
-  function cerrarForm(): void {
-    formAbierto = null
-    void lista?.recargar()
+  function alCrear(p: Producto): void {
+    recienCreado = p.id
+    irA(hrefGestion('productos', p.id))
   }
 
   function alLeer(codigo: string): void {
-    if (pestana === 'productos') {
-      if (formAbierto !== null && form) form.recibirLectura(codigo)
-      else lista?.buscarCodigo(codigo)
-    } else if (pestana === 'etiquetas') {
-      void cola?.agregarCodigo(codigo)
-    }
+    if (vista === 'nuevo' || vista === 'ficha') form?.recibirLectura(codigo)
+    else if (vista === 'etiquetas') void cola?.agregarCodigo(codigo)
+    else if (vista === 'lista') lista?.buscarCodigo(codigo)
   }
 
   onMount(() => {
     if (teclado.estado.config === null) void teclado.cargar()
     void cargarListas()
+    void contarEtiquetas()
     return instalarLector<null>({
       umbralMs: () => teclado.estado.config?.lectorUmbralMs ?? UMBRAL_POR_DEFECTO_MS,
       contexto: () => null,
@@ -110,65 +129,62 @@
   })
 </script>
 
-<section class="pb-[1.5em]">
-  <h1 class="text-3xl font-bold text-slate-900">Productos</h1>
-
-  {#if errorGeneral}
-    <p class="mt-4 rounded-lg bg-red-50 px-4 py-3 text-base font-medium text-red-700" role="alert">{errorGeneral}</p>
-  {/if}
-
-  <ExportarPLU {productosApi} />
-
-  <div class="mt-5 flex flex-wrap gap-2 border-b border-slate-200 pb-2" role="tablist" aria-label="Secciones de productos">
-    {#each PESTANAS as p (p.id)}
-      <button
-        type="button"
-        role="tab"
-        aria-selected={pestana === p.id}
-        class="rounded-lg px-4 py-2 text-base font-semibold {pestana === p.id
-          ? 'bg-slate-900 text-white'
-          : 'bg-white text-slate-700 hover:bg-slate-200'}"
-        onclick={() => irA(p.id === 'productos' ? hrefGestion('productos') : hrefGestion('productos', p.id))}
-      >
-        {p.texto}
-      </button>
-    {/each}
-  </div>
-
-  {#if pestana === 'productos'}
-    {#if formAbierto !== null}
-      {#key formClave}
-        <FormProducto
-          bind:this={form}
-          productoId={formAbierto === 'nuevo' ? null : formAbierto}
-          {codigoInicial}
-          {categorias}
-          {proveedores}
-          {productosApi}
-          {eanApi}
-          {etiquetasApi}
-          alAbrir={abrir}
-          alCerrar={cerrarForm}
-        />
-      {/key}
-    {:else}
-      <ListaProductos
-        bind:this={lista}
-        {productosApi}
-        {rubros}
-        {categorias}
-        {proveedores}
-        alAbrir={abrir}
-        alNuevo={abrirNuevo}
+{#if vista === 'lista' || vista === 'etiquetas'}
+  <CabeceraGestion titulo="Productos" subtitulo={total === null ? undefined : textoCantidadProductos(total)}>
+    {#snippet acciones()}
+      <MenuMas
+        items={[
+          { id: 'categorias', texto: 'Categorías y rubros', href: hrefGestion('productos', 'categorias') },
+          { id: 'exportar', texto: TEXTO_BOTON_EXPORTAR_PLU, deshabilitado: exportando, onElegir: () => void exportar?.exportar() },
+        ]}
+        testid="productos-mas"
       />
-    {/if}
-  {:else if pestana === 'categorias'}
-    <RubrosCategorias {productosApi} {rubros} {categorias} alCambiar={cargarListas} />
-  {:else if pestana === 'aumento'}
-    <AumentoMasivo {productosApi} {rubros} {categorias} {proveedores} />
-  {:else}
-    <div class="mt-5">
-      <ColaEtiquetas bind:this={cola} {etiquetasApi} />
-    </div>
+      <a class="boton-gestion" href={hrefGestion('productos', 'aumento')}>Aumento masivo</a>
+      <a class="boton-gestion" href={hrefGestion('productos', 'etiquetas')} data-testid="boton-etiquetas">{textoBotonEtiquetas(pendientesEtiquetas)}</a>
+      <a class="boton-gestion-primario" href={hrefGestion('productos', 'nuevo')} onclick={() => (codigoNuevo = '')}>+ Nuevo producto</a>
+    {/snippet}
+  </CabeceraGestion>
+  <ExportarPLU bind:this={exportar} {productosApi} bind:enVuelo={exportando} />
+  {#if errorGeneral}
+    <AvisoGestion tono="error" texto={errorGeneral} />
   {/if}
-</section>
+  <ListaProductos
+    bind:this={lista}
+    {productosApi}
+    {rubros}
+    {categorias}
+    {proveedores}
+    alAbrir={abrir}
+    alNuevo={abrirNuevo}
+    alContar={(n) => (total = n)}
+  />
+  {#if vista === 'etiquetas'}
+    <ModalEtiquetas bind:this={cola} {etiquetasApi} onCerrar={aLaLista} alCambiar={(n) => (pendientesEtiquetas = n)} />
+  {/if}
+{:else if vista === 'nuevo' || vista === 'ficha'}
+  {#if errorGeneral}
+    <AvisoGestion tono="error" texto={errorGeneral} />
+  {/if}
+  {#key claveFicha}
+    <FormProducto
+      bind:this={form}
+      variante="pagina"
+      productoId={fichaId}
+      codigoInicial={vista === 'nuevo' ? codigoNuevo : ''}
+      {categorias}
+      {rubros}
+      {proveedores}
+      {productosApi}
+      {eanApi}
+      {etiquetasApi}
+      alAbrir={abrir}
+      alCerrar={aLaLista}
+      {alCrear}
+      alCambiarEtiquetas={() => void contarEtiquetas()}
+    />
+  {/key}
+{:else if vista === 'categorias'}
+  <RubrosCategorias {productosApi} {rubros} {categorias} alCambiar={cargarListas} alVolver={aLaLista} />
+{:else}
+  <AumentoMasivo {productosApi} {rubros} {categorias} {proveedores} alVolver={aLaLista} alCambiarEtiquetas={() => void contarEtiquetas()} />
+{/if}

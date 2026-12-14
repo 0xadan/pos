@@ -1,11 +1,30 @@
 <script lang="ts">
-  // Lista de productos con búsqueda y filtros combinables (texto, categoría,
-  // rubro, marca, proveedor, bajas). RF-12, RF-13. Plan T-PC1-20, tanda C.
+  // Lista de productos como el lienzo Productos (T-DIS-06 carril A; relevamiento b.1). Buscador «Nombre o
+  // código», chips Todos / Pesables / Dados de baja (1.6: no hay «Sin rubro»), botón «Filtros» que despliega
+  // categoría, rubro, marca y proveedor (1.4, no se pierde ninguno) y la tabla Código / Producto / Rubro /
+  // Precio / Precio cambiado (1.7). La fila entera abre la ficha (1.10). La lista llega de a 500 (desde_id):
+  // «Mostrar más» pide la siguiente. El total sale de GET /api/productos/total. RF-12, RF-13.
   import { onMount } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
-  import { formatearPantalla } from '../../lib/dinero'
-  import type { Categoria, ClienteProductos, Producto, Rubro } from '../../lib/productosApi'
+  import { PAGINA_PRODUCTOS, type Categoria, type ClienteProductos, type FiltroProductos, type Producto, type Rubro } from '../../lib/productosApi'
+  import {
+    CHIPS_LISTA,
+    codigoDeFila,
+    filtroDeChip,
+    precioDeFila,
+    rubroDeCategoria,
+    textoPrecioCambiado,
+    type ChipLista,
+  } from '../../lib/productosVista'
   import type { Proveedor } from '../../lib/proveedores'
+  import AvisoGestion from '../gestion/AvisoGestion.svelte'
+  import Buscador from '../gestion/Buscador.svelte'
+  import CampoGestion from '../gestion/CampoGestion.svelte'
+  import Chips from '../gestion/Chips.svelte'
+  import Desplegable from '../gestion/Desplegable.svelte'
+  import EstadoVacio from '../gestion/EstadoVacio.svelte'
+  import FilaGestion from '../gestion/FilaGestion.svelte'
+  import TablaGestion from '../gestion/TablaGestion.svelte'
 
   interface Props {
     productosApi: ClienteProductos
@@ -14,40 +33,127 @@
     proveedores: Proveedor[]
     alAbrir: (id: number) => void
     alNuevo: (codigo?: string) => void
+    /** Total con los filtros de ahora (contador bajo el título); null si no se pudo contar. */
+    alContar?: (total: number | null) => void
   }
-  let { productosApi, rubros, categorias, proveedores, alAbrir, alNuevo }: Props = $props()
+  let { productosApi, rubros, categorias, proveedores, alAbrir, alNuevo, alContar }: Props = $props()
+
+  // 150 / 1fr / 130 / 130 / 140 px del lienzo, sobre 16 px.
+  const COLUMNAS = 'grid-cols-[9.375em_minmax(0,1fr)_8.125em_8.125em_8.75em]'
+  const ENCABEZADOS = [
+    { texto: 'Código' },
+    { texto: 'Producto' },
+    { texto: 'Rubro' },
+    { texto: 'Precio', alinear: 'derecha' as const },
+    { texto: 'Precio cambiado' },
+  ]
+  /** Con «Dados de baja» se siguen pidiendo páginas hasta juntar esta cantidad (o terminar). */
+  const MINIMO_BAJAS = 50
 
   let texto = $state('')
-  let categoriaId = $state<number | null>(null)
-  let rubroId = $state<number | null>(null)
+  let chip = $state<ChipLista>('todos')
+  let filtrosAbiertos = $state(false)
+  let categoriaId = $state('')
+  let rubroId = $state('')
   let marca = $state('')
-  let proveedorId = $state<number | null>(null)
-  let incluirBajas = $state(false)
+  let proveedorId = $state('')
   let productos = $state<Producto[]>([])
+  let hayMas = $state(false)
+  let ultimoId = $state<number | null>(null)
   let cargando = $state(false)
   let error = $state<string | null>(null)
   let codigoLeido = $state<string | null>(null)
+  let campoBuscar = $state<HTMLInputElement>()
   let pedido = 0
 
-  const nombreCategoria = $derived(new Map(categorias.map((c) => [c.id, c.nombre])))
+  const filtrosActivos = $derived([categoriaId, rubroId, proveedorId].filter((v) => v !== '').length + (marca.trim() !== '' ? 1 : 0))
+  const ahora = new Date()
 
-  function precioTexto(p: Producto): string {
-    if (p.tipo === 'PESABLE' && p.precioKgCentavos !== null) return `${formatearPantalla(p.precioKgCentavos)}/kg`
-    if (p.tipo === 'PRECIO_LIBRE') return 'Precio libre'
-    return p.precioVentaCentavos === null ? '—' : formatearPantalla(p.precioVentaCentavos)
+  function mensajeError(e: unknown): string {
+    if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
+    return MENSAJE_GENERICO
+  }
+
+  function numeroDe(v: string): number | null {
+    return v === '' ? null : Number(v)
+  }
+
+  function filtro(): { api: FiltroProductos; soloBajas: boolean } {
+    const c = filtroDeChip(chip)
+    return {
+      api: {
+        texto,
+        categoriaId: numeroDe(categoriaId),
+        rubroId: numeroDe(rubroId),
+        marca,
+        proveedorId: numeroDe(proveedorId),
+        incluirBajas: c.incluirBajas,
+        tipo: c.tipo,
+      },
+      soloBajas: c.soloBajas,
+    }
+  }
+
+  /** Pide páginas desde `desde` hasta juntar `minimo` filas visibles o terminar. */
+  async function pedirPaginas(f: FiltroProductos, soloBajas: boolean, desde: number | null, minimo: number) {
+    const juntadas: Producto[] = []
+    let ultimo = desde
+    let mas = true
+    while (mas && juntadas.length < minimo) {
+      const pagina = await productosApi.listar(ultimo === null ? f : { ...f, desdeId: ultimo })
+      mas = pagina.length >= PAGINA_PRODUCTOS
+      if (pagina.length > 0) ultimo = pagina[pagina.length - 1].id
+      juntadas.push(...(soloBajas ? pagina.filter((p) => !p.activo) : pagina))
+    }
+    return { juntadas, ultimo, mas }
+  }
+
+  async function contar(f: FiltroProductos, soloBajas: boolean): Promise<number | null> {
+    if (!productosApi.contar) return null
+    try {
+      if (!soloBajas) return await productosApi.contar(f)
+      const [todos, activos] = await Promise.all([productosApi.contar(f), productosApi.contar({ ...f, incluirBajas: false })])
+      return todos - activos
+    } catch {
+      return null
+    }
   }
 
   export async function recargar(): Promise<void> {
     const mio = ++pedido
     cargando = true
+    const { api: f, soloBajas } = filtro()
+    void contar(f, soloBajas).then((n) => {
+      if (mio === pedido) alContar?.(n)
+    })
     try {
-      const r = await productosApi.listar({ texto, categoriaId, rubroId, marca, proveedorId, incluirBajas })
+      const r = await pedirPaginas(f, soloBajas, null, soloBajas ? MINIMO_BAJAS : 1)
       if (mio !== pedido) return
-      productos = r
+      productos = r.juntadas
+      ultimoId = r.ultimo
+      hayMas = r.mas
       error = null
     } catch (e) {
       if (mio !== pedido) return
-      error = e instanceof ErrorApi ? (e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message) : MENSAJE_GENERICO
+      error = mensajeError(e)
+    } finally {
+      if (mio === pedido) cargando = false
+    }
+  }
+
+  async function mostrarMas(): Promise<void> {
+    if (cargando || !hayMas) return
+    const mio = ++pedido
+    cargando = true
+    const { api: f, soloBajas } = filtro()
+    try {
+      const r = await pedirPaginas(f, soloBajas, ultimoId, soloBajas ? MINIMO_BAJAS : 1)
+      if (mio !== pedido) return
+      productos = [...productos, ...r.juntadas]
+      ultimoId = r.ultimo
+      hayMas = r.mas
+    } catch (e) {
+      if (mio === pedido) error = mensajeError(e)
     } finally {
       if (mio === pedido) cargando = false
     }
@@ -60,13 +166,21 @@
     void recargar()
   }
 
+  export function enfocarBuscador(): void {
+    campoBuscar?.focus()
+  }
+
   function cambio(): void {
     codigoLeido = null
     void recargar()
   }
 
-  function numeroDe(v: string): number | null {
-    return v === '' ? null : Number(v)
+  function limpiarFiltros(): void {
+    categoriaId = ''
+    rubroId = ''
+    marca = ''
+    proveedorId = ''
+    cambio()
   }
 
   onMount(() => {
@@ -74,139 +188,82 @@
   })
 </script>
 
-<div class="mt-5 flex flex-wrap items-end justify-between gap-4">
-  <div class="flex flex-wrap items-end gap-3">
-    <input
-      aria-label="Buscar productos"
-      bind:value={texto}
-      oninput={cambio}
-      class="w-72 rounded-lg border border-slate-400 bg-white px-3 py-2 text-base"
-      type="text"
-      autocomplete="off"
-      placeholder="Nombre, marca, referencia o código"
-    />
-    <select
-      aria-label="Filtrar por categoría"
-      class="rounded-lg border border-slate-400 bg-white px-3 py-2 text-base"
-      value={categoriaId === null ? '' : String(categoriaId)}
-      onchange={(ev) => {
-        categoriaId = numeroDe(ev.currentTarget.value)
-        cambio()
-      }}
-    >
-      <option value="">Todas las categorías</option>
-      {#each categorias as c (c.id)}
-        <option value={String(c.id)}>{c.nombre}</option>
-      {/each}
-    </select>
-    <select
-      aria-label="Filtrar por rubro"
-      class="rounded-lg border border-slate-400 bg-white px-3 py-2 text-base"
-      value={rubroId === null ? '' : String(rubroId)}
-      onchange={(ev) => {
-        rubroId = numeroDe(ev.currentTarget.value)
-        cambio()
-      }}
-    >
-      <option value="">Todos los rubros</option>
-      {#each rubros as r (r.id)}
-        <option value={String(r.id)}>{r.nombre}</option>
-      {/each}
-    </select>
-    <input
-      aria-label="Filtrar por marca"
-      bind:value={marca}
-      oninput={cambio}
-      class="w-40 rounded-lg border border-slate-400 bg-white px-3 py-2 text-base"
-      type="text"
-      autocomplete="off"
-      placeholder="Marca"
-    />
-    <select
-      aria-label="Filtrar por proveedor"
-      class="rounded-lg border border-slate-400 bg-white px-3 py-2 text-base"
-      value={proveedorId === null ? '' : String(proveedorId)}
-      onchange={(ev) => {
-        proveedorId = numeroDe(ev.currentTarget.value)
-        cambio()
-      }}
-    >
-      <option value="">Todos los proveedores</option>
-      {#each proveedores as p (p.id)}
-        <option value={String(p.id)}>{p.nombre}</option>
-      {/each}
-    </select>
-    <label class="flex items-center gap-2 py-2 text-sm font-medium text-slate-700">
-      <input type="checkbox" bind:checked={incluirBajas} onchange={cambio} />
-      Mostrar dados de baja
-    </label>
-  </div>
+<div class="flex shrink-0 items-center gap-[0.75em]">
+  <Buscador bind:valor={texto} bind:campo={campoBuscar} etiqueta="Buscar productos" indicacion="Nombre o código" testid="buscar-productos" oninput={cambio} />
+  <Chips opciones={CHIPS_LISTA} elegido={chip} etiqueta="Mostrar" testid="chips-productos" onElegir={(c) => {
+    chip = c
+    cambio()
+  }} />
   <button
     type="button"
-    class="rounded-lg bg-slate-900 px-4 py-2.5 text-base font-semibold text-white hover:bg-slate-800"
-    onclick={() => alNuevo()}
+    class="boton-gestion h-[3.2em] rounded-full"
+    aria-expanded={filtrosAbiertos}
+    aria-controls="filtros-productos"
+    data-testid="boton-filtros"
+    onclick={() => (filtrosAbiertos = !filtrosAbiertos)}>{filtrosActivos > 0 ? `Filtros · ${filtrosActivos}` : 'Filtros'}</button
   >
-    Nuevo producto
-  </button>
 </div>
 
+{#if filtrosAbiertos}
+  <div id="filtros-productos" class="tarjeta-gestion shrink-0 flex-row items-end gap-[0.875em]" data-testid="filtros-productos">
+    <div class="grid min-w-0 flex-1 grid-cols-4 gap-[0.875em]">
+      <CampoGestion etiqueta="Categoría" para="lista-categoria">
+        <Desplegable id="lista-categoria" bind:valor={categoriaId} onchange={cambio}>
+          <option value="">Todas</option>
+          {#each categorias as c (c.id)}<option value={String(c.id)}>{c.nombre}</option>{/each}
+        </Desplegable>
+      </CampoGestion>
+      <CampoGestion etiqueta="Rubro" para="lista-rubro">
+        <Desplegable id="lista-rubro" bind:valor={rubroId} onchange={cambio}>
+          <option value="">Todos</option>
+          {#each rubros as r (r.id)}<option value={String(r.id)}>{r.nombre}</option>{/each}
+        </Desplegable>
+      </CampoGestion>
+      <CampoGestion etiqueta="Marca" para="lista-marca">
+        <input id="lista-marca" class="campo-gestion" bind:value={marca} oninput={cambio} type="text" autocomplete="off" placeholder="Cualquiera" />
+      </CampoGestion>
+      <CampoGestion etiqueta="Proveedor" para="lista-proveedor">
+        <Desplegable id="lista-proveedor" bind:valor={proveedorId} onchange={cambio}>
+          <option value="">Todos</option>
+          {#each proveedores as p (p.id)}<option value={String(p.id)}>{p.nombre}</option>{/each}
+        </Desplegable>
+      </CampoGestion>
+    </div>
+    <button type="button" class="boton-gestion" disabled={filtrosActivos === 0} onclick={limpiarFiltros}>Limpiar</button>
+  </div>
+{/if}
+
 {#if error}
-  <p class="mt-4 rounded-lg bg-red-50 px-4 py-3 text-base font-medium text-red-700" role="alert">{error}</p>
+  <AvisoGestion tono="error" texto={error} />
 {/if}
 
 {#if codigoLeido !== null && !cargando && productos.length === 0 && error === null}
-  <div class="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3">
-    <span class="font-medium text-amber-900">Ese código no está cargado.</span>
-    <button
-      type="button"
-      class="rounded-lg bg-slate-900 px-3 py-1.5 font-semibold text-white hover:bg-slate-800"
-      onclick={() => alNuevo(codigoLeido ?? '')}
-    >
-      Crear producto con ese código
-    </button>
-  </div>
+  <AvisoGestion tono="aviso" texto="Ese código no está cargado." testid="codigo-no-cargado">
+    {#snippet accion()}
+      <button type="button" class="boton-fila border-current bg-transparent" onclick={() => alNuevo(codigoLeido ?? '')}>Crear producto con ese código</button>
+    {/snippet}
+  </AvisoGestion>
 {/if}
 
-<div class="mt-4 overflow-x-auto rounded-xl border border-slate-300 bg-white shadow">
-  <table class="w-full text-left text-base">
-    <thead class="bg-slate-100 text-sm text-slate-700">
-      <tr>
-        <th class="px-4 py-2">Nombre</th>
-        <th class="px-4 py-2">Marca</th>
-        <th class="px-4 py-2">Categoría</th>
-        <th class="px-4 py-2 text-right">Costo</th>
-        <th class="px-4 py-2 text-right">Precio</th>
-        <th class="px-4 py-2"><span class="sr-only">Acciones</span></th>
-      </tr>
-    </thead>
-    <tbody>
-      {#each productos as p (p.id)}
-        <tr class="border-t border-slate-200 {p.activo ? '' : 'text-slate-500'}">
-          <td class="px-4 py-2 font-medium">
-            {p.nombre}
-            {#if !p.activo}<span class="ml-2 text-sm">(de baja)</span>{/if}
-          </td>
-          <td class="px-4 py-2">{p.marca ?? ''}</td>
-          <td class="px-4 py-2">{nombreCategoria.get(p.categoriaId) ?? ''}</td>
-          <td class="px-4 py-2 text-right tabular-nums">{formatearPantalla(p.costoCentavos)}</td>
-          <td class="px-4 py-2 text-right font-semibold tabular-nums">{precioTexto(p)}</td>
-          <td class="px-4 py-2 text-right">
-            <button
-              type="button"
-              class="rounded-lg border border-slate-300 px-3 py-1 text-sm font-medium hover:bg-slate-50"
-              onclick={() => alAbrir(p.id)}
-            >
-              Editar
-            </button>
-          </td>
-        </tr>
-      {:else}
-        <tr>
-          <td class="px-4 py-6 text-center text-slate-500" colspan="6">
-            {cargando ? 'Cargando…' : 'No hay productos con esos filtros.'}
-          </td>
-        </tr>
-      {/each}
-    </tbody>
-  </table>
-</div>
+<TablaGestion columnas={COLUMNAS} encabezados={ENCABEZADOS} etiqueta="Productos" testid="tabla-productos" vacia={productos.length === 0}>
+  {#snippet vacio()}
+    <EstadoVacio texto={cargando ? 'Cargando…' : 'No hay productos con esos filtros.'} />
+  {/snippet}
+  {#each productos as p (p.id)}
+    <FilaGestion columnas={COLUMNAS} etiqueta={p.nombre} testid="producto-fila" onElegir={() => alAbrir(p.id)}>
+      <span role="cell" class="celda-gestion num">{codigoDeFila(p)}</span>
+      <span role="cell" class="celda-gestion {p.activo ? '' : 'text-tinta-2'}">
+        {p.nombre}{#if p.marca}<span class="text-tinta-2">&nbsp;· {p.marca}</span>{/if}
+        {#if !p.activo}<span class="insignia insignia-neutra ml-[0.5em]">De baja</span>{/if}
+      </span>
+      <span role="cell" class="celda-gestion">{rubroDeCategoria(p.categoriaId, categorias, rubros)}</span>
+      <span role="cell" class="celda-gestion num text-right {p.tipo === 'PRECIO_LIBRE' ? 'text-tinta-2' : ''}">{precioDeFila(p)}</span>
+      <span role="cell" class="celda-gestion">{textoPrecioCambiado(p.precioActualizadoEn, ahora)}</span>
+    </FilaGestion>
+  {/each}
+  {#if hayMas}
+    <div class="flex justify-center p-[0.75em]">
+      <button type="button" class="boton-agregar" disabled={cargando} onclick={() => void mostrarMas()}>Mostrar más</button>
+    </div>
+  {/if}
+</TablaGestion>

@@ -1,0 +1,56 @@
+<script lang="ts">
+  // «Etiquetas pendientes» desde «Etiquetas · N» de Productos (T-DIS-06 carril A; lienzo Etiquetas, relevamiento
+  // b.10): MarcoModal de 820×560 con ColaEtiquetas variante 'gestion' y, en el pie, «Quitar de la lista» e
+  // «Imprimir N etiquetas». La lectura del lector la manda Productos con agregarCodigo (RN-15: modal con campo
+  // de código). Esc y ✕ cierran. El modal Alt+E de la caja es otro (components/ModalEtiquetas.svelte).
+  import { onMount, tick } from 'svelte'
+  import { textoImprimirEtiquetas, type ClienteEtiquetas } from '../../lib/etiquetasApi'
+  import MarcoModal from '../marco/MarcoModal.svelte'
+  import ColaEtiquetas from './ColaEtiquetas.svelte'
+
+  interface Props {
+    etiquetasApi: ClienteEtiquetas
+    onCerrar: () => void
+    alCambiar?: (pendientes: number) => void
+  }
+  let { etiquetasApi, onCerrar, alCambiar }: Props = $props()
+
+  let cola = $state<ReturnType<typeof ColaEtiquetas>>()
+  let nTildadas = $state(0)
+  let ocupada = $state(false)
+
+  export async function agregarCodigo(c: string): Promise<void> {
+    await cola?.agregarCodigo(c)
+    cola?.enfocarCampo()
+  }
+
+  function alTeclear(ev: KeyboardEvent): void {
+    if (ev.key === 'Escape') {
+      ev.preventDefault()
+      onCerrar()
+    }
+  }
+
+  onMount(() => {
+    void tick().then(() => cola?.enfocarCampo())
+  })
+</script>
+
+<svelte:window onkeydown={alTeclear} />
+
+<MarcoModal
+  titulo="Etiquetas pendientes"
+  idTitulo="titulo-etiquetas-gestion"
+  {onCerrar}
+  ariaCerrar="Cerrar"
+  tamano="h-[35em] max-w-[51.25em]"
+  testid="modal-etiquetas-gestion"
+>
+  <ColaEtiquetas bind:this={cola} {etiquetasApi} variante="gestion" {alCambiar} bind:nTildadas bind:ocupada />
+  {#snippet pie()}
+    <button type="button" class="boton-secundario" disabled={ocupada || nTildadas === 0} onclick={() => void cola?.quitarTildadas()}>Quitar de la lista</button>
+    <button type="button" class="boton-primario" disabled={ocupada || nTildadas === 0} onclick={() => void cola?.imprimirTildadas()}
+      >{textoImprimirEtiquetas(nTildadas)}</button
+    >
+  {/snippet}
+</MarcoModal>

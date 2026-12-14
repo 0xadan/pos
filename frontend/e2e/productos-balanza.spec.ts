@@ -6,10 +6,11 @@
 // el archivo vive en <POS_E2E_TMP>/pos-e2e-datos/balanza/plu.csv (ruta por defecto).
 //
 // Contrato de pantalla que asume la spec:
-//   - Productos (#/productos): botón role="button" «Exportar a la balanza» (data-testid="exportar-plu"),
-//     visible sin cambiar de pestaña. Resultado en data-testid="exportar-plu-resultado" (role="status"):
-//     «Listo: se exportaron N pesables a <ruta>/plu.csv.» o «El archivo ya estaba al día.». Mientras el pedido
-//     está en vuelo el botón queda disabled: un doble clic hace una sola llamada a POST /api/balanza/plu/exportar.
+//   - Productos (#/productos): T-DIS-06 carril A (relevamiento c.3): «Exportar a la balanza» es un ítem
+//     (role="menuitem") del menú «Más» de la cabecera. Resultado bajo la cabecera, en
+//     data-testid="exportar-plu-resultado" (avisos role="status"): «Listo: se exportaron N pesables a
+//     <ruta>/plu.csv.» o «El archivo ya estaba al día.». Mientras el pedido está en vuelo el ítem queda
+//     deshabilitado: una sola llamada a POST /api/balanza/plu/exportar.
 //     Una falla se muestra con role="alert" (cubierta en cmd/server/balanza_test.go y los Vitest).
 //   - Configuración (#/configuracion): región «Balanza» (aria-label) con el campo «Archivo de PLU de la balanza»
 //     y «Guardar»; con cambios pide el PIN (diálogo «PIN del Dueño», campo «PIN», «Confirmar»); resultado «Guardado.».
@@ -63,18 +64,31 @@ test('exportar a la balanza: botón, resultado, al día, doble clic y regeneraci
 
   await page.goto('/#/productos')
   await expect(page.getByRole('heading', { name: 'Productos', exact: true })).toBeVisible()
-  const boton = page.getByRole('button', { name: 'Exportar a la balanza' })
+  const mas = page.getByRole('button', { name: 'Más' })
+  const item = page.getByRole('menu', { name: 'Más' }).getByRole('menuitem', { name: 'Exportar a la balanza' })
   const resultado = page.getByTestId('exportar-plu-resultado')
-  await expect(boton).toBeVisible()
-  await expect(boton).toBeEnabled()
+  const boton = {
+    async click(): Promise<void> {
+      await mas.click()
+      await expect(item).toBeEnabled()
+      await item.click()
+    },
+  }
 
-  // Un doble clic = una sola llamada.
+  // En vuelo, el ítem queda deshabilitado: una sola llamada.
   let llamadas = 0
+  let soltar: () => void = () => {}
+  const enVuelo = new Promise<void>((r) => (soltar = r))
   await page.route('**/api/balanza/plu/exportar', async (ruta) => {
     llamadas++
+    if (llamadas === 1) await enVuelo
     await ruta.continue()
   })
-  await boton.dblclick()
+  await boton.click()
+  await mas.click()
+  await expect(item).toBeDisabled()
+  await page.keyboard.press('Escape')
+  soltar()
   await expect(resultado).toContainText(/Listo: se exportó 1 pesable a .*plu\.csv\.|Listo: se exportaron \d+ pesables a .*plu\.csv\./)
   expect(llamadas).toBe(1)
   expect(leerPLU()).toContain('PLU;NOMBRE;PRECIO_KG;TIPO\r\n')

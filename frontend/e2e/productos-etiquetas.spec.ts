@@ -125,11 +125,10 @@ async function irAProductos(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { name: 'Productos', level: 1 })).toBeVisible()
 }
 
-/** Pestaña Productos → «Nuevo producto»: el campo de código queda con foco. */
+/** Lista → «+ Nuevo producto» (T-DIS-06: página #/productos/nuevo): el campo de código queda con foco. */
 async function nuevoProducto(page: Page): Promise<void> {
-  await page.getByRole('tab', { name: 'Productos' }).click()
-  await page.getByRole('button', { name: 'Nuevo producto' }).click()
-  await expect(page.getByRole('heading', { name: 'Nuevo producto' })).toBeVisible()
+  await page.getByRole('link', { name: '+ Nuevo producto' }).click()
+  await expect(page.getByRole('heading', { name: 'Nuevo producto', level: 1 })).toBeVisible()
   await expect(page.getByLabel('Código de barras')).toBeFocused()
 }
 
@@ -223,13 +222,13 @@ test('productos: CP-13 lector con EAN encontrado → nombre y marca, foco en cos
   await expect(page.getByLabel('Código de barras')).toHaveValue(EAN_ENCONTRADO)
   await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue(NOMBRE_OFF)
   await expect(page.getByLabel('Marca', { exact: true })).toHaveValue(MARCA_OFF)
-  const costo = page.getByLabel('Costo ($)', { exact: true })
+  const costo = page.getByLabel('Costo', { exact: true })
   await expect(costo).toBeFocused()
-  await expect(page.getByLabel('Precio ($)', { exact: true })).toHaveValue('')
+  await expect(page.getByLabel('Precio de venta', { exact: true })).toHaveValue('')
 
   await costo.fill('500')
   await page.getByLabel('Categoría', { exact: true }).selectOption({ label: 'General' })
-  await page.getByLabel('Precio ($)', { exact: true }).fill('800')
+  await page.getByLabel('Precio de venta', { exact: true }).fill('800')
   await page.getByRole('button', { name: 'Guardar' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Producto guardado.' })).toBeVisible()
 
@@ -255,7 +254,7 @@ test('productos: EAN sin conexión → aviso, campos vacíos y se guarda igual',
 
   await nombre.fill('Producto sin datos E2E')
   await page.getByLabel('Categoría', { exact: true }).selectOption({ label: 'General' })
-  await page.getByLabel('Precio ($)', { exact: true }).fill('700')
+  await page.getByLabel('Precio de venta', { exact: true }).fill('700')
   await page.getByRole('button', { name: 'Guardar' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Producto guardado.' })).toBeVisible()
 
@@ -278,10 +277,10 @@ test('productos: aumento +10% Bebidas con vista previa, aplicar, historial y col
   expect(await precioAPI(page, idGaseosa)).toBe(125_000)
 
   await irAProductos(page)
-  await page.getByRole('tab', { name: 'Aumento' }).click()
-  await expect(page.getByRole('heading', { name: 'Aumento masivo' })).toBeVisible()
+  await page.getByRole('link', { name: 'Aumento masivo' }).click()
+  await expect(page.getByRole('heading', { name: 'Aumento masivo', level: 1 })).toBeVisible()
   await page.locator('#aum-categoria').selectOption({ label: 'Bebidas' })
-  await page.getByLabel('Porcentaje (%)').check()
+  await page.getByRole('tablist', { name: 'Tipo de aumento' }).getByRole('tab', { name: 'Porcentaje (%)' }).click()
   await page.getByLabel('Aumento (%)').fill('10')
   await page.getByRole('button', { name: 'Ver vista previa' }).click()
 
@@ -294,29 +293,30 @@ test('productos: aumento +10% Bebidas con vista previa, aplicar, historial y col
   await expect(filaGaseosa).toContainText('$1.375')
   await expect(page.getByRole('row').filter({ hasText: SODA.nombre })).toHaveCount(0)
 
-  page.once('dialog', (d) => void d.accept())
-  await page.getByRole('button', { name: 'Aplicar aumento' }).click()
+  // T-DIS-06: la confirmación es un modal (antes, confirm() del navegador).
+  await page.getByTestId('cabecera-gestion').getByRole('button', { name: 'Aplicar aumento' }).click()
+  await page.getByRole('dialog', { name: 'Aplicar aumento' }).getByRole('button', { name: 'Aplicar aumento' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Listo: 2 precios actualizados.' })).toBeVisible()
   expect(await precioAPI(page, idAgua)).toBe(110_000)
   expect(await precioAPI(page, idGaseosa)).toBe(137_500)
 
   // Historial del Agua: origen «Aumento», $1.000 → $1.100.
-  await page.getByRole('tab', { name: 'Productos' }).click()
+  await page.getByTestId('cabecera-gestion').getByRole('button', { name: 'Volver a la lista' }).click()
   await page.getByLabel('Buscar productos').fill(AGUA.nombre)
-  const filaLista = page.getByRole('row').filter({ hasText: AGUA.nombre })
+  const filaLista = page.getByTestId('producto-fila').filter({ hasText: AGUA.nombre })
   await expect(filaLista).toContainText('$1.100')
-  await filaLista.getByRole('button', { name: 'Editar' }).click()
-  const historial = page.locator('div').filter({ has: page.getByRole('heading', { name: 'Historial de precios' }) }).last()
-  const filaHist = historial.getByRole('row').filter({ hasText: 'Aumento' })
+  await filaLista.click()
+  const filaHist = page.getByTestId('historial-fila').filter({ hasText: 'Aumento' })
   await expect(filaHist).toHaveCount(1)
-  await expect(filaHist).toContainText('$1.000')
+  await expect(filaHist).toContainText('antes $1.000')
   await expect(filaHist).toContainText('$1.100')
 
-  // Cola: las dos de Bebidas, motivo «Aumento»; la Soda no.
-  await page.getByRole('tab', { name: 'Etiquetas' }).click()
+  // Cola («Etiquetas · N», T-DIS-06): las dos de Bebidas con el precio anterior tachado y el nuevo; la Soda no.
+  await page.getByTestId('cabecera-gestion').getByRole('button', { name: 'Volver a la lista' }).click()
+  await page.getByTestId('boton-etiquetas').click()
   const lista = page.getByRole('list', { name: 'Etiquetas pendientes' })
-  await expect(lista.getByRole('listitem').filter({ hasText: AGUA.nombre })).toContainText('Aumento')
-  await expect(lista.getByRole('listitem').filter({ hasText: GASEOSA.nombre })).toContainText('Aumento')
+  await expect(lista.getByRole('listitem').filter({ hasText: AGUA.nombre })).toContainText(/\$1\.000.*\$1\.100/)
+  await expect(lista.getByRole('listitem').filter({ hasText: GASEOSA.nombre })).toContainText(/\$1\.250.*\$1\.375/)
   await expect(lista.getByRole('listitem').filter({ hasText: SODA.nombre })).toHaveCount(0)
 })
 

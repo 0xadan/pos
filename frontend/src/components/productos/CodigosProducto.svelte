@@ -1,11 +1,15 @@
 <script lang="ts">
-  // Códigos de barras de un producto: unidad y packs con precio propio
-  // opcional (RF-12). La lectura del lector llena "Agregar código". Plan
-  // T-PC1-20, tanda C.
+  // Códigos de barras de un producto como el lienzo ProductoFicha (T-DIS-06 carril A; relevamiento 2.6): chips
+  // de 44 con ✕ y «+ Agregar código» punteado, que despliega los tres campos de hoy (código, unidades del pack y
+  // precio del pack opcional). El pack se lee en el chip («7790… · pack ×6 · $8.500»). Quitar pide confirmar en
+  // un modal (no confirm() del navegador). La lectura del lector llena «Agregar código» (RN-15). RF-12.
   import { onMount, tick } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
-  import { formatearPantalla, parsearCentavos, parsearMultiplicador } from '../../lib/dinero'
+  import { parsearCentavos, parsearMultiplicador } from '../../lib/dinero'
   import type { ClienteProductos, CodigoBarra } from '../../lib/productosApi'
+  import { textoPrecioPack } from '../../lib/productosVista'
+  import CampoGestion from '../gestion/CampoGestion.svelte'
+  import MarcoModal from '../marco/MarcoModal.svelte'
 
   interface Props {
     productoId: number
@@ -14,12 +18,20 @@
   let { productoId, productosApi }: Props = $props()
 
   let codigos = $state<CodigoBarra[]>([])
+  let abierto = $state(false)
   let nuevo = $state('')
   let unidades = $state('1')
   let precioPack = $state('')
   let error = $state<string | null>(null)
   let trabajando = $state(false)
+  let aQuitar = $state<string | null>(null)
   let campoNuevo = $state<HTMLInputElement>()
+
+  // El modal toma el foco al abrirse: así Esc lo cierra (MarcoModal no enfoca solo).
+  let dialogo = $state<HTMLDivElement>()
+  $effect(() => {
+    dialogo?.focus()
+  })
 
   function mensajeError(e: unknown): string {
     if (e instanceof ErrorApi) return e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
@@ -34,9 +46,15 @@
     }
   }
 
+  async function abrir(): Promise<void> {
+    abierto = true
+    await tick()
+    campoNuevo?.focus()
+  }
+
   export function recibirLectura(codigo: string): void {
     nuevo = codigo
-    void tick().then(() => campoNuevo?.focus())
+    void abrir()
   }
 
   async function agregar(ev: SubmitEvent): Promise<void> {
@@ -65,6 +83,7 @@
       nuevo = ''
       unidades = '1'
       precioPack = ''
+      abierto = false
       await cargar()
     } catch (e) {
       error = mensajeError(e)
@@ -73,14 +92,20 @@
     }
   }
 
-  async function quitar(codigo: string): Promise<void> {
-    if (!confirm(`¿Quitar el código ${codigo}?`)) return
+  async function quitar(): Promise<void> {
+    const codigo = aQuitar
+    if (codigo === null || trabajando) return
+    trabajando = true
     error = null
     try {
       await productosApi.quitarCodigo(codigo)
+      aQuitar = null
       await cargar()
     } catch (e) {
+      aQuitar = null
       error = mensajeError(e)
+    } finally {
+      trabajando = false
     }
   }
 
@@ -89,45 +114,74 @@
   })
 </script>
 
-<div class="rounded-xl border border-slate-300 bg-white p-5 shadow">
-  <h3 class="text-lg font-bold text-slate-900">Códigos de barras</h3>
-  {#if error}
-    <p class="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700" role="alert">{error}</p>
-  {/if}
-  <ul class="mt-3 divide-y divide-slate-200">
+<div class="flex flex-col leading-[normal]" data-testid="codigos-producto">
+  <span class="etiqueta-campo" id="titulo-codigos">Códigos</span>
+  <ul class="m-0 flex list-none flex-wrap items-center gap-[0.5em] p-0" aria-labelledby="titulo-codigos">
     {#each codigos as c (c.codigo)}
-      <li class="flex items-center justify-between gap-3 py-2">
-        <span>
-          <span class="font-mono">{c.codigo}</span>
-          {#if c.unidadesPorPack > 1}
-            <span class="ml-2 text-sm text-slate-600">
-              Pack x{c.unidadesPorPack}{c.precioPackCentavos !== null ? ` a ${formatearPantalla(c.precioPackCentavos)}` : ''}
-            </span>
-          {/if}
-        </span>
-        <button type="button" class="rounded-lg border border-slate-300 px-2 py-1 text-sm hover:bg-slate-50" onclick={() => void quitar(c.codigo)}>
-          Quitar
-        </button>
+      <li class="num flex h-[2.75em] items-center gap-[0.25em] rounded-full bg-fondo pl-[0.875em]" data-testid="codigo-chip">
+        {textoPrecioPack(c)}
+        <button
+          type="button"
+          aria-label="Quitar código {c.codigo}"
+          class="flex size-[2.75em] items-center justify-center rounded-full"
+          onclick={() => (aQuitar = c.codigo)}
+          ><span aria-hidden="true" class="flex size-[2em] items-center justify-center rounded-full bg-superficie-2 text-[0.875em]">✕</span></button
+        >
       </li>
     {:else}
-      <li class="py-2 text-sm text-slate-500">Sin códigos.</li>
+      <li class="nota-gestion">Sin códigos.</li>
     {/each}
+    {#if !abierto}
+      <li>
+        <button type="button" class="boton-agregar h-[2.9333em] rounded-full text-[0.9375em]" onclick={() => void abrir()}>+ Agregar código</button>
+      </li>
+    {/if}
   </ul>
-  <form class="mt-3 flex flex-wrap items-end gap-2" onsubmit={(ev) => void agregar(ev)}>
-    <div>
-      <label class="block text-xs font-medium text-slate-700" for="cod-nuevo">Agregar código</label>
-      <input id="cod-nuevo" bind:this={campoNuevo} bind:value={nuevo} class="mt-1 w-44 rounded-lg border border-slate-400 px-2 py-1.5 font-mono" type="text" autocomplete="off" />
-    </div>
-    <div>
-      <label class="block text-xs font-medium text-slate-700" for="cod-unidades">Unidades</label>
-      <input id="cod-unidades" bind:value={unidades} class="mt-1 w-20 rounded-lg border border-slate-400 px-2 py-1.5" type="text" inputmode="numeric" autocomplete="off" />
-    </div>
-    <div>
-      <label class="block text-xs font-medium text-slate-700" for="cod-pack">Precio pack ($, opcional)</label>
-      <input id="cod-pack" bind:value={precioPack} class="mt-1 w-32 rounded-lg border border-slate-400 px-2 py-1.5" type="text" inputmode="decimal" autocomplete="off" />
-    </div>
-    <button type="submit" class="rounded-lg bg-slate-900 px-3 py-1.5 font-semibold text-white hover:bg-slate-800 disabled:opacity-50" disabled={trabajando}>
-      Agregar
-    </button>
-  </form>
+  {#if error}
+    <p class="m-0 mt-[0.4286em] text-[0.875em] font-semibold text-error" role="alert">✕ {error}</p>
+  {/if}
+  {#if abierto}
+    <form class="mt-[0.875em] grid grid-cols-[minmax(0,1fr)_7em_minmax(0,1fr)_auto] items-end gap-[0.875em]" onsubmit={(ev) => void agregar(ev)}>
+      <CampoGestion etiqueta="Agregar código" para="cod-nuevo">
+        <input id="cod-nuevo" bind:this={campoNuevo} bind:value={nuevo} class="campo-gestion num" type="text" autocomplete="off" spellcheck="false" />
+      </CampoGestion>
+      <CampoGestion etiqueta="Unidades" para="cod-unidades">
+        <input id="cod-unidades" bind:value={unidades} class="campo-gestion num text-right" type="text" inputmode="numeric" autocomplete="off" />
+      </CampoGestion>
+      <CampoGestion etiqueta="Precio pack ($, opcional)" para="cod-pack">
+        <input id="cod-pack" bind:value={precioPack} class="campo-gestion num text-right" type="text" inputmode="decimal" autocomplete="off" />
+      </CampoGestion>
+      <div class="flex gap-[0.5em]">
+        <button type="button" class="boton-gestion h-[3.4667em]" onclick={() => (abierto = false)}>Cancelar</button>
+        <button type="submit" class="boton-gestion h-[3.4667em]" disabled={trabajando}>Agregar</button>
+      </div>
+    </form>
+  {/if}
 </div>
+
+<svelte:window
+  onkeydown={(ev) => {
+    if (aQuitar !== null && ev.key === 'Escape') {
+      ev.preventDefault()
+      aQuitar = null
+    }
+  }}
+/>
+
+{#if aQuitar !== null}
+  <MarcoModal
+    titulo="Quitar código"
+    onCerrar={() => (aQuitar = null)}
+    ariaCerrar="Cerrar"
+    tamano="h-[22em] max-w-[40em]"
+    testid="modal-quitar-codigo"
+    bind:dialogo
+  >
+    <p class="m-0 text-[1.25em] font-bold">¿Quitar el código <span class="num">{aQuitar}</span>?</p>
+    <p class="nota-modal mt-auto">El producto queda; solo deja de leerse con ese código.</p>
+    {#snippet pie()}
+      <button type="button" class="boton-secundario" onclick={() => (aQuitar = null)}>Volver</button>
+      <button type="button" class="boton-peligro" disabled={trabajando} onclick={() => void quitar()}>Quitar código</button>
+    {/snippet}
+  </MarcoModal>
+{/if}

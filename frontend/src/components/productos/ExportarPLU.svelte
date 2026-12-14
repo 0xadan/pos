@@ -1,18 +1,20 @@
 <script lang="ts">
-  // Botón «Exportar a la balanza» (10.4, ADR 0028): visible, con mouse/táctil,
-  // sin atajo. Un pedido por vez. T-PC4-01, tanda 3.
+  // «Exportar a la balanza» (10.4, ADR 0028) en el menú «Más» de Productos (T-DIS-06 carril A; relevamiento c.3;
+  // bocetos ProductosExportarPLU y ProductosExportarPLUAlDia): el resultado va como aviso de una línea bajo la
+  // cabecera (✓ verde «Listo: …», ! ámbar «N pesables sin precio por kilo…»; error en rojo), con ✕ para cerrarlo.
+  // Un pedido por vez: mientras está en vuelo, `enVuelo` deshabilita el ítem del menú. T-PC4-01, tanda 3.
   import { ErrorApi, MENSAJE_GENERICO } from '../../lib/api'
-  import { TEXTO_BOTON_EXPORTAR_PLU, mensajeExportacionPLU } from '../../lib/balanza'
+  import { MENSAJE_PLU_AL_DIA, mensajeExportacionPLU } from '../../lib/balanza'
   import type { ClienteProductos } from '../../lib/productosApi'
+  import AvisoGestion from '../gestion/AvisoGestion.svelte'
 
-  let { productosApi }: { productosApi: ClienteProductos } = $props()
+  let { productosApi, enVuelo = $bindable(false) }: { productosApi: ClienteProductos; enVuelo?: boolean } = $props()
 
-  let enVuelo = $state(false)
   let principal = $state('')
   let aviso = $state<string | null>(null)
   let error = $state('')
 
-  async function exportar(): Promise<void> {
+  export async function exportar(): Promise<void> {
     if (enVuelo) return
     enVuelo = true
     principal = ''
@@ -30,21 +32,14 @@
   }
 </script>
 
-<div class="mt-4 flex flex-wrap items-center gap-3">
-  <button
-    type="button"
-    data-testid="exportar-plu"
-    class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-base font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
-    disabled={enVuelo}
-    onclick={() => void exportar()}
-  >
-    {TEXTO_BOTON_EXPORTAR_PLU}
-  </button>
-  <div data-testid="exportar-plu-resultado" aria-live="polite" class="text-base">
-    {#if principal}<p class="font-medium text-green-700">{principal}</p>{/if}
-    {#if aviso}<p class="font-medium text-amber-700">{aviso}</p>{/if}
-  </div>
-  {#if error}
-    <p class="rounded-lg bg-red-50 px-4 py-2 font-medium text-red-700" role="alert">{error}</p>
+<div class="contents" data-testid="exportar-plu-resultado" aria-live="polite">
+  {#if principal}
+    <AvisoGestion tono={principal === MENSAJE_PLU_AL_DIA ? 'info' : 'exito'} texto={principal} onCerrar={() => (principal = '')} />
+  {/if}
+  {#if aviso}
+    <AvisoGestion tono="aviso" texto={aviso} onCerrar={() => (aviso = null)} />
   {/if}
 </div>
+{#if error}
+  <AvisoGestion tono="error" texto={error} onCerrar={() => (error = '')} />
+{/if}
