@@ -63,16 +63,17 @@ describe('listaMedios: medio elegido según el paso', () => {
     const l = listaMedios(con({ paso: 'qr', medios: ['QR'] }))
     expect(l.filter((i) => i.elegido).map((i) => i.medio)).toEqual(['QR'])
   })
-  it('mixto (RF-06): con tramos Efectivo y Fiado, los dos están elegidos', () => {
-    const l = listaMedios(con({ paso: 'fiado', medios: ['EFECTIVO', 'FIADO'], cliente: { nombre: 'Doña Rosa' } }))
-    expect(l.filter((i) => i.elegido).map((i) => i.medio)).toEqual(['EFECTIVO', 'FIADO'])
+  // T-DIS-05 tanda 6 (16.3): en mixto se marca solo el medio que se ve en el panel.
+  it('mixto (RF-06): con tramos Efectivo y Fiado, solo el que se ve está elegido', () => {
+    const l = listaMedios(con({ paso: 'fiado', medios: ['EFECTIVO', 'FIADO'], visible: 'FIADO', cliente: { nombre: 'Doña Rosa' } }))
+    expect(l.filter((i) => i.elegido).map((i) => i.medio)).toEqual(['FIADO'])
   })
   it('paso PIN: siguen elegidos los medios de los tramos (el PIN es del fiado sobre el límite)', () => {
     const l = listaMedios(con({ paso: 'pin', medios: ['FIADO'], cliente: { nombre: 'Doña Rosa' } }))
     expect(l.filter((i) => i.elegido).map((i) => i.medio)).toEqual(['FIADO'])
   })
   it('un medio repetido en dos tramos cuenta una sola vez', () => {
-    const l = listaMedios(con({ paso: 'tarjeta', medios: ['TARJETA', 'TARJETA'] }))
+    const l = listaMedios(con({ paso: 'tarjeta', medios: ['TARJETA', 'TARJETA'], visible: 'TARJETA' }))
     expect(l.filter((i) => i.elegido)).toHaveLength(1)
   })
 })
@@ -120,13 +121,22 @@ describe('listaMedios: enviando bloquea todo (RN-15, nada se toca mientras se co
 })
 
 describe('listaMedios: mixto y PIN no dejan tocar la lista (corrección ronda 1)', () => {
-  it('con 2 tramos los 5 medios quedan deshabilitados y los elegidos se siguen viendo', () => {
-    const l = listaMedios(con({ paso: 'fiado', medios: ['EFECTIVO', 'FIADO'], cliente: { nombre: 'Doña Rosa' } }))
-    expect(l.every((i) => i.deshabilitado)).toBe(true)
-    expect(l.filter((i) => i.elegido).map((i) => i.medio)).toEqual(['EFECTIVO', 'FIADO'])
+  // T-DIS-05 tanda 6: con 2 tramos la lista no suma ni cambia medios (punteados), pero los medios que tienen
+  // tramo se pueden tocar para verlo en el panel (un medio por vez).
+  it('con 2 tramos se bloquean los medios sin tramo; los que tienen tramo siguen tocables', () => {
+    const l = listaMedios(con({ paso: 'fiado', medios: ['EFECTIVO', 'FIADO'], visible: 'FIADO', cliente: { nombre: 'Doña Rosa' } }))
+    expect(l.filter((i) => i.deshabilitado).map((i) => i.medio)).toEqual(['TRANSFERENCIA', 'QR', 'TARJETA'])
+    expect(l.filter((i) => i.conTramo).map((i) => i.medio)).toEqual(['EFECTIVO', 'FIADO'])
+    expect(l.filter((i) => i.elegido).map((i) => i.medio)).toEqual(['FIADO'])
   })
-  it('con 2 tramos del mismo medio también se deshabilita', () => {
-    expect(listaMedios(con({ paso: 'tarjeta', medios: ['TARJETA', 'TARJETA'] })).every((i) => i.deshabilitado)).toBe(true)
+  it('con 2 tramos del mismo medio: ese medio tocable y elegido, los demás bloqueados', () => {
+    const l = listaMedios(con({ paso: 'tarjeta', medios: ['TARJETA', 'TARJETA'], visible: 'TARJETA' }))
+    expect(l.filter((i) => !i.deshabilitado).map((i) => i.medio)).toEqual(['TARJETA'])
+    expect(l.filter((i) => i.elegido).map((i) => i.medio)).toEqual(['TARJETA'])
+  })
+  it('con 2 tramos y enviando, todo deshabilitado', () => {
+    const l = listaMedios(con({ paso: 'efectivo', medios: ['EFECTIVO', 'QR'], visible: 'EFECTIVO', enviando: true }))
+    expect(l.every((i) => i.deshabilitado)).toBe(true)
   })
   it('con 1 tramo sigue tocable (cambiar medio)', () => {
     expect(listaMedios(con({ paso: 'efectivo', medios: ['EFECTIVO'] })).every((i) => !i.deshabilitado)).toBe(true)

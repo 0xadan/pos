@@ -8,12 +8,21 @@
   interface Props {
     items: ItemMedio[]
     onTocar: (medio: MedioPago) => void
-    /** «Ya pagado / Falta» (cobro con parciales): textos ya formateados. */
-    pagado?: { ya: string; falta: string } | null
+    /**
+     * «Ya pagado / Falta» como el lienzo (T-DIS-05 tanda 6): pagos aprobados, los otros tramos de este cobro y
+     * lo que cubre el medio que se ve. Textos ya formateados; null con un solo medio y sin parciales.
+     */
+    resumen?: {
+      pagados: { etiqueta: string; monto: string }[]
+      yaPagado: string
+      otros: { etiqueta: string; monto: string }[]
+      falta: string
+    } | null
     /** Abajo de todo: «+ Pagar una parte con otro medio». */
     sumar?: Snippet
   }
-  const { items, onTocar, pagado = null, sumar }: Props = $props()
+  const ROTULO = 'text-[0.8125em] font-bold uppercase tracking-[0.05em] text-tinta-2'
+  const { items, onTocar, resumen = null, sumar }: Props = $props()
 </script>
 
 <div class="flex w-[16.25em] shrink-0 flex-col gap-[0.5em]" data-testid="cobro-selector">
@@ -39,14 +48,25 @@
     </button>
   {/each}
   <div class="flex-1"></div>
-  {#if pagado}
-    <div class="flex flex-col gap-[0.375em] rounded-[0.75em] bg-fondo px-[0.875em] py-[0.75em]">
-      <span class="text-[0.8125em] font-bold uppercase tracking-[0.05em] text-tinta-2">Ya pagado</span>
-      <div class="flex justify-between text-[1em] font-bold tabular-nums text-exito-texto">
-        <span>✓ Ya cobrado</span><span data-testid="cobro-ya-cobrado">{pagado.ya}</span>
-      </div>
+  {#if resumen}
+    <div class="flex flex-col gap-[0.375em] rounded-[0.75em] bg-fondo px-[0.875em] py-[0.75em] leading-[normal]" data-testid="cobro-resumen">
+      {#if resumen.pagados.length > 0}
+        <span class={ROTULO}>Ya pagado</span>
+        {#each resumen.pagados as p, i (i)}
+          <div class="flex justify-between text-[1em] font-bold tabular-nums text-exito-texto" data-testid="cobro-pagado"><span>✓ {p.etiqueta}</span><span data-testid={resumen.pagados.length === 1 ? 'cobro-ya-cobrado' : undefined}>{p.monto}</span></div>
+        {/each}
+        {#if resumen.pagados.length > 1}
+          <div class="flex justify-between text-[0.875em] font-semibold tabular-nums text-exito-texto"><span>En total</span><span data-testid="cobro-ya-cobrado">{resumen.yaPagado}</span></div>
+        {/if}
+      {/if}
+      {#if resumen.otros.length > 0}
+        <span class={ROTULO}>Otros medios</span>
+        {#each resumen.otros as o, i (i)}
+          <div class="flex justify-between text-[1em] font-semibold tabular-nums text-tinta" data-testid="cobro-otro-medio"><span>{o.etiqueta}</span><span>{o.monto}</span></div>
+        {/each}
+      {/if}
       <div class="flex justify-between border-t border-borde pt-[0.375em] text-[1.125em] font-extrabold tabular-nums text-tinta">
-        <span>Falta</span><span data-testid="cobro-restante">{pagado.falta}</span>
+        <span>Falta</span><span data-testid="cobro-restante">{resumen.falta}</span>
       </div>
     </div>
   {/if}

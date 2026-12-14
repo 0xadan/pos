@@ -38,28 +38,28 @@
 
 <div class="flex min-h-0 flex-1 flex-col gap-[0.875em]" data-testid="cobro-efectivo">
   {#if enMixto}
-    <div class="flex items-end gap-[0.75em]">
-      <div class="flex-1">
-        <label class="block text-[0.8125em] font-bold uppercase tracking-[0.05em] text-tinta-2" for="cobro-monto-efectivo-{tramoId}">Monto efectivo</label>
-        <input
-          id="cobro-monto-efectivo-{tramoId}"
-          value={monto}
-          data-campo="monto"
-          oninput={onMontoInput}
-          class="mt-[0.375em] h-[3.25em] w-full rounded-[0.625em] border border-borde-fuerte bg-white px-[1em] text-right text-[1.5em] font-bold text-tinta"
-          type="text"
-          inputmode="decimal"
-          autocomplete="off"
-          spellcheck="false"
-        />
-      </div>
+    <!-- Mixto (T-DIS-05 tanda 6): la parte en efectivo en una sola fila de 48 px, para que el resto quede como el
+         efectivo simple del lienzo (Recibido, billetes, vuelto y teclado numérico). -->
+    <div class="flex shrink-0 items-center gap-[0.75em]">
+      <label class="shrink-0 text-[0.8125em] font-bold uppercase leading-[normal] tracking-[0.05em] text-tinta-2" for="cobro-monto-efectivo-{tramoId}">Monto efectivo</label>
+      <input
+        id="cobro-monto-efectivo-{tramoId}"
+        value={monto}
+        data-campo="monto"
+        oninput={onMontoInput}
+        class="h-[2.4em] min-w-0 flex-1 rounded-[0.5em] border border-borde-fuerte bg-white px-[0.8em] text-right text-[1.25em] font-bold tabular-nums text-tinta"
+        type="text"
+        inputmode="decimal"
+        autocomplete="off"
+        spellcheck="false"
+      />
       <button
         type="button"
         tabindex="-1"
         disabled={enviando}
         onmousedown={(ev) => ev.preventDefault()}
         onclick={onQuitar}
-        class="inline-flex h-[3em] items-center px-[1em] text-[1em] font-medium text-tinta-2 underline hover:text-tinta"
+        class="inline-flex h-[3em] shrink-0 items-center rounded-[0.625em] border border-borde bg-white px-[1em] text-[1em] font-semibold text-tinta hover:bg-fondo disabled:opacity-60"
       >
         Quitar
       </button>
@@ -87,7 +87,7 @@
     </span>
   </div>
 
-  <div class="flex gap-[0.875em] {enMixto ? '' : 'min-h-0 flex-1'}">
+  <div class="flex min-h-0 flex-1 gap-[0.875em]">
     <div class="flex min-w-0 flex-1 flex-col gap-[0.875em]">
       <div class="grid grid-cols-2 auto-rows-[3.5em] gap-[0.5em]">
         {#each billetes as b (b.accion)}
@@ -105,13 +105,12 @@
         {/each}
       </div>
 
-      <div class="flex flex-1 flex-col justify-center {enMixto ? 'py-[0.75em]' : 'min-h-[7em]'} rounded-[0.75em] bg-exito-fondo px-[1.25em]">
+      <div class="flex flex-1 flex-col justify-center {enMixto ? 'min-h-[5.5em]' : 'min-h-[7em]'} rounded-[0.75em] bg-exito-fondo px-[1.25em]">
         <span class="text-[1em] font-semibold leading-[normal] text-exito-texto">Vuelto</span>
         <span class="text-[3em] font-extrabold leading-[1.1] tracking-[-0.02em] tabular-nums text-exito-texto" data-testid="cobro-vuelto">{vuelto}</span>
       </div>
     </div>
 
-    {#if !enMixto}
     <div class="grid w-[16.5em] shrink-0 grid-cols-3 grid-rows-4 gap-[0.5em]" data-testid="teclado-numerico">
       {#each TECLAS_NUMERICAS as tecla (tecla)}
         <button
@@ -128,6 +127,5 @@
         </button>
       {/each}
     </div>
-    {/if}
   </div>
 </div>
