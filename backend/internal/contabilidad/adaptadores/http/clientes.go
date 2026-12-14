@@ -46,9 +46,17 @@ type movimientoCCSalida struct {
 	CreatedAt     string  `json:"created_at"`
 }
 
+// movimientoCuentaSalida es una fila de la cuenta del cliente (T-DIS-06): el movimiento, el número de ticket de su
+// venta (null si no viene de una venta) y el saldo después del movimiento.
+type movimientoCuentaSalida struct {
+	movimientoCCSalida
+	VentaNumeroTicket    *int64 `json:"venta_numero_ticket"`
+	SaldoDespuesCentavos int64  `json:"saldo_despues_centavos"`
+}
+
 type respuestaMovimientos struct {
-	Cliente     clienteSalida        `json:"cliente"`
-	Movimientos []movimientoCCSalida `json:"movimientos"`
+	Cliente     clienteSalida            `json:"cliente"`
+	Movimientos []movimientoCuentaSalida `json:"movimientos"`
 }
 
 type deudorSalida struct {
@@ -291,9 +299,10 @@ func (m *manejador) movimientosCliente(w http.ResponseWriter, r *http.Request) {
 		m.responderFallo(w, r, err)
 		return
 	}
-	out := make([]movimientoCCSalida, 0, len(movs))
+	out := make([]movimientoCuentaSalida, 0, len(movs))
 	for _, mv := range movs {
-		out = append(out, salidaMovimientoCC(mv))
+		out = append(out, movimientoCuentaSalida{movimientoCCSalida: salidaMovimientoCC(mv),
+			VentaNumeroTicket: mv.VentaNumeroTicket, SaldoDespuesCentavos: int64(mv.SaldoDespuesCentavos)})
 	}
 	servidor.ResponderJSON(w, http.StatusOK, respuestaMovimientos{
 		Cliente:     salidaCliente(cli),

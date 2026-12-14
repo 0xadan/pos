@@ -122,8 +122,8 @@ func (*Repositorio) LeerProducto(ctx context.Context, q db.Ejecutor, id int64) (
 	return p, nil
 }
 
-// ListarProductos lista en orden de id según el filtro.
-func (*Repositorio) ListarProductos(ctx context.Context, q db.Ejecutor, f servicio.FiltroProductos) ([]dominio.Producto, error) {
+// condicionesProductos arma el WHERE del filtro de productos, sin la paginación (DesdeID y Limite).
+func condicionesProductos(f servicio.FiltroProductos) ([]string, []any) {
 	var (
 		cond []string
 		args []any
@@ -157,6 +157,12 @@ func (*Repositorio) ListarProductos(ctx context.Context, q db.Ejecutor, f servic
 			OR EXISTS (SELECT 1 FROM codigo_barra cb WHERE cb.producto_id = producto.id AND cb.codigo = ?))`)
 		args = append(args, patron, patron, patron, t)
 	}
+	return cond, args
+}
+
+// ListarProductos lista en orden de id según el filtro.
+func (*Repositorio) ListarProductos(ctx context.Context, q db.Ejecutor, f servicio.FiltroProductos) ([]dominio.Producto, error) {
+	cond, args := condicionesProductos(f)
 	if f.DesdeID != 0 {
 		cond = append(cond, "id > ?")
 		args = append(args, f.DesdeID)
@@ -184,6 +190,54 @@ func (*Repositorio) ListarProductos(ctx context.Context, q db.Ejecutor, f servic
 		ps = append(ps, p)
 	}
 	return ps, filas.Err()
+}
+
+// ContarProductos cuenta los productos del filtro sin la paginación (DesdeID y Limite no cuentan).
+func (*Repositorio) ContarProductos(ctx context.Context, q db.Ejecutor, f servicio.FiltroProductos) (int, error) {
+	cond, args := condicionesProductos(f)
+	consulta := "SELECT count(*) FROM producto"
+	if len(cond) > 0 {
+		consulta += " WHERE " + strings.Join(cond, " AND ")
+	}
+	var n int
+	if err := q.QueryRowContext(ctx, consulta, args...).Scan(&n); err != nil {
+		return 0, fmt.Errorf("contar productos: %w", err)
+	}
+	return n, nil
+}
+
+// CodigosPrincipales devuelve, en una sola consulta, el código principal de cada producto pedido: el menor código de
+// unidad (unidades_por_pack = 1) o, si solo tiene packs, el menor código de pack. Los productos sin códigos no vuelven.
+func (*Repositorio) CodigosPrincipales(ctx context.Context, q db.Ejecutor, ids []int64) (map[int64]string, error) {
+	out := make(map[int64]string, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	marcas := strings.Repeat("?,", len(ids)-1) + "?"
+	filas, err := q.QueryContext(ctx, `SELECT producto_id, codigo FROM (
+			SELECT producto_id, codigo, row_number() OVER (PARTITION BY producto_id
+				ORDER BY unidades_por_pack <> 1, codigo) AS orden
+			FROM codigo_barra WHERE producto_id IN (`+marcas+`))
+		WHERE orden = 1`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("leer códigos principales: %w", err)
+	}
+	defer filas.Close()
+	for filas.Next() {
+		var (
+			id  int64
+			cod string
+		)
+		if err := filas.Scan(&id, &cod); err != nil {
+			return nil, fmt.Errorf("leer código principal: %w", err)
+		}
+		out[id] = cod
+	}
+	return out, filas.Err()
 }
 
 // escaparLike escapa los comodines de LIKE con la barra invertida.

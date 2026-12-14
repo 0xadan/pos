@@ -43,6 +43,7 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("PUT /api/fiscal/topes/{id}", m.editarTope)
 		// T-PC3-08: contingencia fiscal.
 		mux.HandleFunc("GET /api/fiscal/pendientes", m.pendientes)
+		mux.HandleFunc("POST /api/fiscal/pendientes/{id}/reintentar", m.reintentar) // T-DIS-06
 		mux.HandleFunc("POST /api/fiscal/comprobantes/{id}/receptor", m.receptor)
 		mux.HandleFunc("POST /api/fiscal/comprobantes/{id}/reenviar", m.reenviar)
 		mux.HandleFunc("POST /api/fiscal/comprobantes/{id}/descartar", m.descartar)

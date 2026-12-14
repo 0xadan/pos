@@ -7,6 +7,7 @@ import type { EstadoComprobante } from './comprobantesApi'
 export type MotivoComprobante = 'MAS_DE_24H' | 'RECHAZADO' | 'SERIE_TRABADA' | 'VENCIDO' | 'EN_TRAMITE'
 export type MotivoEvento = 'SIN_PUNTO_VENTA' | 'ERROR' | 'EN_ESPERA'
 export type AccionPendiente = 'reenviar' | 'descartar' | 'destrabar'
+export type ResultadoReintento = 'ADELANTADO' | 'EN_CURSO'
 export type ResultadoDestrabeTipo = 'FACTURADO' | 'REENCOLADO' | 'LIBERADO'
 
 export interface ReceptorEnmascarado {
@@ -46,6 +47,8 @@ export interface ComprobantePendiente {
   rechazo: RechazoARCA[]
   acciones: AccionPendiente[]
   alerta: boolean
+  /** T-DIS-06: «Reintentar ahora» disponible (PendienteCAE no vencido con su reintento automático en marcha). */
+  reintentable?: boolean
 }
 
 export interface EventoPendiente {
@@ -110,6 +113,8 @@ export interface ClientePendientes {
   reenviar(id: number, pin: string, receptor: ReceptorCompleto | null): Promise<void>
   descartar(id: number, pin: string, motivo: string): Promise<void>
   destrabar(id: number, pin: string, motivo: string, confirmarConflicto?: boolean): Promise<ResultadoDestrabe>
+  /** T-DIS-06: adelanta el reintento automático (sin PIN). EN_CURSO = ya se estaba probando. */
+  reintentar?(id: number): Promise<ResultadoReintento>
 }
 
 interface LadoJSON {
@@ -140,6 +145,7 @@ interface ComprobanteJSON {
   rechazo?: RechazoARCA[] | null
   acciones?: AccionPendiente[] | null
   alerta: boolean
+  reintentable?: boolean
 }
 
 interface ListadoJSON {
@@ -181,6 +187,7 @@ function comprobante(c: ComprobanteJSON): ComprobantePendiente {
     rechazo: (c.rechazo ?? []).map((r) => ({ codigo: r.codigo, mensaje: r.mensaje })),
     acciones: c.acciones ?? [],
     alerta: c.alerta,
+    ...(c.reintentable !== undefined ? { reintentable: c.reintentable } : {}),
   }
 }
 
@@ -246,6 +253,12 @@ export function crearClientePendientes(api: Api): ClientePendientes {
       exigirId(id)
       await api.pedir('POST', `${base(id)}/descartar`, { pin, motivo: motivo.trim() })
     },
+    async reintentar(id) {
+      exigirId(id)
+      const r = await api.pedir<{ resultado: ResultadoReintento }>('POST', `/api/fiscal/pendientes/${id}/reintentar`, {})
+      return r.resultado
+    },
+
     async destrabar(id, pin, motivo, confirmarConflicto) {
       exigirId(id)
       const cuerpo: { pin: string; motivo: string; confirmar_conflicto?: boolean } = { pin, motivo: motivo.trim() }

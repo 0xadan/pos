@@ -326,10 +326,12 @@ func (*Repositorio) InsertarMovimientoCC(ctx context.Context, q db.Ejecutor, m d
 // ListarMovimientosCC devuelve los movimientos de un cliente en orden fecha_hora DESC, id DESC.
 func (*Repositorio) ListarMovimientosCC(ctx context.Context, q db.Ejecutor, clienteID int64) ([]dominio.MovimientoCC, error) {
 	filas, err := q.QueryContext(ctx, `SELECT
-		id, cliente_id, venta_id, turno_id, usuario_id, tipo, monto_centavos, facturado, nota, fecha_hora, created_at
-		FROM movimiento_cc
-		WHERE cliente_id = ?
-		ORDER BY fecha_hora DESC, id DESC`, clienteID)
+		m.id, m.cliente_id, m.venta_id, m.turno_id, m.usuario_id, m.tipo, m.monto_centavos, m.facturado, m.nota,
+		m.fecha_hora, m.created_at, v.numero_ticket
+		FROM movimiento_cc m
+		LEFT JOIN venta v ON v.id = m.venta_id
+		WHERE m.cliente_id = ?
+		ORDER BY m.fecha_hora DESC, m.id DESC`, clienteID)
 	if err != nil {
 		return nil, fmt.Errorf("listar movimientos CC del cliente %d: %w", clienteID, err)
 	}
@@ -344,13 +346,15 @@ func (*Repositorio) ListarMovimientosCC(ctx context.Context, q db.Ejecutor, clie
 			monto, fact     int64
 			nota            sql.NullString
 			fechaHora, creo string
+			ticket          sql.NullInt64
 		)
 		if err := filas.Scan(&m.ID, &m.ClienteID, &ventaID, &turno, &m.UsuarioID,
-			&tipo, &monto, &fact, &nota, &fechaHora, &creo); err != nil {
+			&tipo, &monto, &fact, &nota, &fechaHora, &creo, &ticket); err != nil {
 			return nil, fmt.Errorf("leer movimiento CC: %w", err)
 		}
 		m.VentaID = int64Nulo(ventaID)
 		m.TurnoID = int64Nulo(turno)
+		m.VentaNumeroTicket = int64Nulo(ticket)
 		m.Nota = textoNulo(nota)
 		m.Tipo = dominio.TipoMovimientoCC(tipo)
 		m.MontoCentavos = dinero.Centavos(monto)

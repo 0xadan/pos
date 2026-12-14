@@ -45,6 +45,7 @@ type pendienteSalida struct {
 	Rechazo       []rechazoSalida           `json:"rechazo"`
 	Acciones      []string                  `json:"acciones"`
 	Alerta        bool                      `json:"alerta"`
+	Reintentable  bool                      `json:"reintentable"` // T-DIS-06: «Reintentar ahora»
 }
 
 type eventoSalida struct {
@@ -84,7 +85,7 @@ func (m *manejador) pendientes(w http.ResponseWriter, r *http.Request) {
 			TipoCbte: c.TipoCbte, Numero: c.Numero, FechaCbte: c.FechaCbte, LimiteFecha: c.LimiteFecha, MontoCentavos: c.MontoCentavos,
 			Estado: c.Estado, Intentos: c.Intentos, Creado: db.Fecha(c.Creado), Motivo: c.Motivo, Codigo: c.Codigo,
 			Receptor: receptorEnmascaradoSalida{DocTipo: c.Receptor.DocTipo, DocNroEnmascarado: c.Receptor.DocNroEnmascarado, CondicionIVA: c.Receptor.CondicionIVA},
-			Rechazo:  rech, Acciones: c.Acciones, Alerta: c.Alerta})
+			Rechazo:  rech, Acciones: c.Acciones, Alerta: c.Alerta, Reintentable: c.Reintentable})
 	}
 	es := make([]eventoSalida, 0, len(p.Eventos))
 	for _, e := range p.Eventos {
@@ -105,6 +106,21 @@ func idDe(w http.ResponseWriter, r *http.Request) (int64, bool) {
 		return 0, false
 	}
 	return id, true
+}
+
+// POST /api/fiscal/pendientes/{id}/reintentar (T-DIS-06): adelanta el reintento automático de la emisión. Sin cuerpo
+// ni PIN: no cambia estado (ver servicio.ReintentarAhora). 200 {resultado: ADELANTADO | EN_CURSO}.
+func (m *manejador) reintentar(w http.ResponseWriter, r *http.Request) {
+	id, ok := idDe(w, r)
+	if !ok {
+		return
+	}
+	res, err := m.svc.ReintentarAhora(r.Context(), id)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]string{"resultado": string(res)})
 }
 
 type receptorEntrada struct {

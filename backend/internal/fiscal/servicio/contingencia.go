@@ -64,6 +64,9 @@ type RepoContingencia interface {
 	EmisionesAbiertas(ctx context.Context, q db.Ejecutor) (abiertas map[int64]bool, cierres map[int64]string, err error)
 	// EmisionAbierta dice si el comprobante ya tiene un ComprobanteEmisionPedida PENDIENTE o EN_PROCESO.
 	EmisionAbierta(ctx context.Context, q db.Ejecutor, id int64) (bool, error)
+	// EventoEmisionAbierto devuelve el ComprobanteEmisionPedida PENDIENTE o EN_PROCESO del comprobante (el más nuevo) y su
+	// estado; ok = false si no hay ninguno (serie trabada).
+	EventoEmisionAbierto(ctx context.Context, q db.Ejecutor, id int64) (eventoID int64, estado string, ok bool, err error)
 	// EventosFacturacion devuelve los eventos de facturación abiertos con intentos o en ERROR.
 	EventosFacturacion(ctx context.Context, q db.Ejecutor) ([]FilaEvento, error)
 	// Omitidos devuelve los VentaFacturacionPedida cerrados con omitido_receptor desde la fecha.
@@ -80,8 +83,10 @@ type RepoContingencia interface {
 
 // ConContingencia conecta la contingencia: el Emisor (candado de la serie y cliente de ARCA), el manejador de facturación
 // (para calcular los eventos sin punto de venta) y el outbox.
+// Si pub también adelanta eventos (el outbox real), «Reintentar ahora» queda conectado.
 func (s *Servicio) ConContingencia(e *Emisor, m *ManejadorFacturacion, pub PublicadorOutbox) *Servicio {
 	s.emi, s.fact, s.pub = e, m, pub
+	s.adel, _ = pub.(AdelantadorOutbox)
 	return s
 }
 
@@ -116,6 +121,8 @@ type PendienteComprobante struct {
 	Rechazo       []dominio.MotivoARCA
 	Acciones      []string
 	Alerta        bool
+	// Reintentable: PendienteCAE no vencido con su evento de emisión abierto («Reintentar ahora», T-DIS-06).
+	Reintentable bool
 }
 
 // PendienteEvento es un evento de facturación en espera o con error.
@@ -262,6 +269,7 @@ func armarPendiente(f FilaPendiente, abierta bool, cierre string, ahora time.Tim
 	if p.Alerta = vencido || trabado || mas24; p.Alerta {
 		p.Acciones = append(p.Acciones, "destrabar")
 	}
+	p.Reintentable = !trabado && !vencido
 	return p
 }
 

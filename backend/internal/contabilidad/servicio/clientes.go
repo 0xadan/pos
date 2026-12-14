@@ -166,7 +166,7 @@ func (s *Servicio) MovimientosCliente(ctx context.Context, id int64) (dominio.Cl
 	if err != nil {
 		return dominio.Cliente{}, nil, err
 	}
-	return cli, movs, nil
+	return cli, dominio.ConSaldoCorrido(movs), nil
 }
 
 // ListarDeudores devuelve los clientes activos con saldo > 0 y al menos minDias

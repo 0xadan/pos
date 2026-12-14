@@ -36,6 +36,10 @@ export interface MovimientoCC {
   nota: string | null
   fechaHora: string
   createdAt: string
+  /** Solo en la cuenta del cliente (T-DIS-06): ticket de la venta (null si no viene de una venta). */
+  ventaNumeroTicket?: number | null
+  /** Solo en la cuenta del cliente (T-DIS-06): saldo después de este movimiento, en centavos. */
+  saldoDespuesCentavos?: number
 }
 
 export interface PagoCC {
@@ -164,6 +168,8 @@ interface MovimientoCCJSON {
   nota: string | null
   fecha_hora: string
   created_at: string
+  venta_numero_ticket?: number | null
+  saldo_despues_centavos?: number
 }
 
 interface PagoCCJSON {
@@ -232,6 +238,8 @@ function mapearMovimiento(m: MovimientoCCJSON): MovimientoCC {
     nota: m.nota,
     fechaHora: m.fecha_hora,
     createdAt: m.created_at,
+    ...(m.venta_numero_ticket !== undefined ? { ventaNumeroTicket: m.venta_numero_ticket } : {}),
+    ...(m.saldo_despues_centavos !== undefined ? { saldoDespuesCentavos: m.saldo_despues_centavos } : {}),
   }
 }
 
