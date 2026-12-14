@@ -21,6 +21,8 @@ export interface EntradaResumen {
   elecciones: Record<string, EleccionMedio>
   eleccionNC: Record<string, { comprobanteId: number | null; sin: boolean }>
   comprobantes: ComprobanteVenta[]
+  /** Devolución total o «Anular venta»: el backend emite una NC por cada factura con saldo (ADR 0044). */
+  total?: boolean
 }
 
 function renglonMedio(medio: string, monto: number): RenglonResumen {
@@ -30,16 +32,14 @@ function renglonMedio(medio: string, monto: number): RenglonResumen {
   return { antes: 'Devolvele ', negrita: `${m} por ${nombreMedio(medio)}`, despues: '.' }
 }
 
-function facturaDe(medio: string, e: EntradaResumen): { id: number; saldo: number } | null {
+function facturasDe(medio: string, e: EntradaResumen): Array<{ id: number; saldo: number }> {
   const el = e.elecciones[medio]
-  if (!el || el.modo === 'ninguna') return null
-  if (el.modo === 'automatica') {
-    const k = el.candidatos[0]
-    return k ? { id: k.comprobanteId, saldo: k.saldoCentavos } : null
-  }
+  if (!el || el.modo === 'ninguna') return []
+  const todas = el.candidatos.filter((k) => k.saldoCentavos > 0).map((k) => ({ id: k.comprobanteId, saldo: k.saldoCentavos }))
+  if (e.total) return todas
+  if (el.modo === 'automatica') return todas.slice(0, 1)
   const elegida = e.eleccionNC[medio]?.comprobanteId ?? null
-  const k = el.candidatos.find((c) => c.comprobanteId === elegida)
-  return k ? { id: k.comprobanteId, saldo: k.saldoCentavos } : null
+  return todas.filter((k) => k.id === elegida)
 }
 
 /** Renglones del recuadro: qué devolver por cada medio y la NC que sale (si la hay). */
@@ -50,11 +50,15 @@ export function renglonesResumen(e: EntradaResumen): RenglonResumen[] {
   if (conMonto.length === 0) r.push({ antes: 'Se devuelven ', negrita: formatearPantalla(e.montoCentavos), despues: '.' })
   for (const p of conMonto) r.push(renglonMedio(p.medio, p.montoCentavos))
   for (const p of conMonto) {
-    const f = facturaDe(p.medio, e)
-    if (f === null) continue
-    const c = e.comprobantes.find((x) => x.id === f.id)
-    const numero = c && c.numero !== null ? ` contra la factura ${numeroComprobante(c.puntoVenta, c.numero)}` : ''
-    r.push({ antes: 'Sale la ', negrita: 'Nota de Crédito C', despues: ` por ${formatearPantalla(Math.min(p.montoCentavos, f.saldo))}${numero}.` })
+    let resto = p.montoCentavos
+    for (const f of facturasDe(p.medio, e)) {
+      if (resto <= 0) break
+      const nc = Math.min(resto, f.saldo)
+      resto -= nc
+      const c = e.comprobantes.find((x) => x.id === f.id)
+      const numero = c && c.numero !== null ? ` contra la factura ${numeroComprobante(c.puntoVenta, c.numero)}` : ''
+      r.push({ antes: 'Sale la ', negrita: 'Nota de Crédito C', despues: ` por ${formatearPantalla(nc)}${numero}.` })
+    }
   }
   return r
 }

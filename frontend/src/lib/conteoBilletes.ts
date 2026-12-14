@@ -3,6 +3,7 @@
 // (`contado_efectivo_centavos`); el detalle por billete no se guarda. Todo en centavos enteros, sin float.
 // Puro, sin DOM ni red.
 import { parsearCentavos } from './dinero'
+import { entradaDesdeTexto, sinComaFinal } from './montoEntrada'
 
 export interface FilaConteo {
   id: string
@@ -42,8 +43,10 @@ export function parsearCantidadBilletes(texto: string): number | null {
 /** Subtotal de la fila en centavos (cantidad × billete, o el importe de Monedas); null si el texto no vale. */
 export function subtotalFila(fila: FilaConteo, texto: string): number | null {
   if (fila.denominacionCentavos === null) {
+    // Como los demás importes (montoEntrada): el punto es de miles y la coma el decimal («2.50» = $250).
     if (texto.trim() === '') return 0
-    return parsearCentavos(texto)
+    const e = entradaDesdeTexto(texto)
+    return e === '' ? null : parsearCentavos(sinComaFinal(e))
   }
   const n = parsearCantidadBilletes(texto)
   return n === null ? null : n * fila.denominacionCentavos

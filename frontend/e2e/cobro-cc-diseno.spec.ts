@@ -13,7 +13,7 @@
 //   - Pie: botón verde cobro-cc-confirmar «$X ✓» (nombre «Cobrar $X», cobro-cc-total) con <kbd>Enter</kbd> oculto sin Alt.
 //   - Controles visibles ≥ 44 px.
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { ORIGEN, abrirEmparejada, asegurarProducto, asegurarTurnoAbierto, contarTonosError, escanearConLector, limpiarTicketSiExiste, LABEL_PAGA_AHORA, LABEL_RECIBIDO_CC, TESTID_COBRAR_CC, TITULO_COBRO_CC, elegirClienteCC, elegirMedioCC } from './ayudas'
+import { ORIGEN, abrirEmparejada, asegurarProducto, asegurarTurnoAbierto, contarTonosError, escanearConLector, tonosError, limpiarTicketSiExiste, LABEL_PAGA_AHORA, LABEL_RECIBIDO_CC, TESTID_COBRAR_CC, TITULO_COBRO_CC, elegirClienteCC, elegirMedioCC } from './ayudas'
 
 test.use({ actionTimeout: 15_000 })
 const con = (data: object) => ({ headers: { Origin: ORIGEN }, data })
@@ -209,4 +209,27 @@ test('cobro-cc-diseno: Esc con el buscador abierto cierra solo el buscador; el s
   await expect(d.getByTestId('cc-cliente-tarjeta')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(d).toHaveCount(0)
+})
+
+test('cobro-cc-diseno: una lectura en «Paga ahora» y en la nota no los ensucia ni cobra (RN-15, T-DIS-04 F4)', async ({ page }) => {
+  const { d } = await abrir(page, { width: 1366, height: 768 })
+  const cobros: string[] = []
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && /cuenta-corriente|cobro-cc|\/cobros?$/.test(new URL(r.url()).pathname)) cobros.push(r.url())
+  })
+  // Sin cuenta con tarjeta en la semilla: los campos de tarjeta usan el mismo manejador que la nota (alEscribirTexto).
+  for (const [id, valor] of [['#cc-monto', '$12'], ['#cc-nota', '12']] as const) {
+    const campo = d.locator(id)
+    await campo.fill('12')
+    await expect(campo).toHaveValue(valor)
+    await campo.focus()
+    await page.waitForTimeout(150)
+    const antes = await tonosError(page)
+    await escanearConLector(page, '7790001000017')
+    await expect.poll(() => tonosError(page), { message: id }).toBeGreaterThan(antes)
+    await expect(campo, id).toHaveValue(valor)
+  }
+  await page.waitForTimeout(300)
+  await expect(d).toBeVisible()
+  expect(cobros).toEqual([])
 })

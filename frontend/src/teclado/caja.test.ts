@@ -227,6 +227,12 @@ describe('accionCaja: ventanita del PIN encima de otro modal', () => {
   it('esperando la respuesta no se cierra', () => {
     expect(accionCaja(t('Escape'), { ...PIN, enviando: true })).toBe('ninguna')
   })
+  // T-DIS-04 F4 (RN-15): el Enter que cierra una ráfaga del lector nunca envía el PIN ni confirma el modal.
+  it('Enter de una ráfaga no acepta el PIN ni confirma el modal de abajo', () => {
+    expect(accionCaja(t('Enter'), { ...PIN, enRafaga: true })).toBe('ninguna')
+    expect(accionCaja(t('Enter'), { ...MODAL, enRafaga: true })).toBe('ninguna')
+    expect(accionCaja(t('Enter'), MODAL)).toBe('confirmar')
+  })
 })
 
 // F4 ronda 1: con la apertura en vuelo el modal no se cierra (el resultado

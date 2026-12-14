@@ -33,9 +33,13 @@ import {
   TITULO_INFORME,
   TITULO_REIMPRIMIR_CIERRE,
   TITULO_ARQUEO,
+  EAN_COCA,
   abrirEmparejada,
   asegurarTurnoAbierto,
+  contarTonosError,
   elegirOtroRango,
+  escanearConLector,
+  tonosError,
   esperarConectada,
   limpiarTicketSiExiste,
 } from './ayudas'
@@ -174,6 +178,7 @@ async function turnoLimpio(page: Page): Promise<void> {
 }
 
 test('carril C: Z como el lienzo, solo imprimir el X y cerrar el turno', async ({ page }) => {
+  await contarTonosError(page)
   await cajaLista(page)
   await turnoLimpio(page)
   await page.reload()
@@ -242,6 +247,18 @@ test('carril C: Z como el lienzo, solo imprimir el X y cerrar el turno', async (
   await z.getByRole('button', { name: BOTON_CERRAR_TURNO }).click()
   await expect(z.getByRole('alert')).toHaveText('Ingresá la frase del Dueño para crear el backup.')
   await z.getByLabel(LABEL_FRASE_BACKUP).fill(FRASE_BACKUP_E2E)
+
+  // T-DIS-04 F4 (RN-15): una lectura del lector con el foco en la frase ya escrita no la ensucia ni cierra el turno.
+  await expect(z.getByLabel(LABEL_FRASE_BACKUP)).toBeFocused()
+  await page.waitForTimeout(MS_HUMANO)
+  const tonos = await tonosError(page)
+  await escanearConLector(page, EAN_COCA)
+  await expect.poll(() => tonosError(page)).toBeGreaterThan(tonos)
+  await page.waitForTimeout(300)
+  await expect(z).toBeVisible()
+  await expect(z.getByLabel(LABEL_FRASE_BACKUP)).toHaveValue(FRASE_BACKUP_E2E)
+  expect(posts.filter((p) => p.ruta === '/api/caja/turno/cierre-z')).toEqual([])
+
   await z.getByRole('button', { name: BOTON_CERRAR_TURNO }).click()
   await expect(z).toHaveCount(0)
   await expect(page.getByText('Sin turno abierto')).toBeVisible()

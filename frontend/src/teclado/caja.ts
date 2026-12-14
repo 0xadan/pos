@@ -265,7 +265,8 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
     if (ctx.enviando) return 'ninguna'
     if (t.key === 'Escape') return 'cancelar'
     if (esVolver(id, mapa)) return 'cancelar'
-    if (ctx.pinAbierto) return t.key === 'Enter' && !t.repeat && sinMods ? 'confirmar' : 'ninguna'
+    // RN-15: el Enter de una ráfaga del lector nunca envía el PIN (la lectura se ignora con error).
+    if (ctx.pinAbierto) return t.key === 'Enter' && !t.repeat && !ctx.enRafaga && sinMods ? 'confirmar' : 'ninguna'
     // RN-15: con la orden abierta solo se puede cancelar o volver.
     if (ctx.esperandoQR) return 'ninguna'
     if (ctx.ayudaAbierta && !t.repeat && !ctx.enRafaga && mapa !== null && accionPara(mapa, id, 'escaneo') === 'ayuda') return 'cancelar'
@@ -325,7 +326,7 @@ export function accionCaja(t: TeclaCaja, ctx: ContextoCaja): AccionCaja {
         return 'ninguna'
       }
     }
-    if (t.key === 'Enter' && !t.repeat && sinMods) return 'confirmar'
+    if (t.key === 'Enter' && !t.repeat && !ctx.enRafaga && sinMods) return 'confirmar'
     return 'ninguna'
   }
 

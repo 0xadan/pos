@@ -38,6 +38,8 @@ textarea {
   --color-suave: #faf9f6;
   /* Texto de pestaña no elegida y notas del lienzo de los modales (T-DIS-04). */
   --color-tinta-suave: #3a3d40;
+  /* Borde de los puntos vacíos del PIN (lienzo PIN). */
+  --color-punto-vacio: #8c8b87;
 
   /* Tintes de aviso por familia: fondo / borde / texto */
   --color-info-fondo: #e4ecfa;

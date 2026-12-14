@@ -14,8 +14,10 @@
   import { formatearPantalla } from '../lib/dinero'
   import { centavosDeEntradaCC, entradaDeCentavosCC, filtrarDeudoresCC, lineaSaldoCC } from '../lib/cobroCuentaVista'
   import { entradaDesdeTexto, formatearEntrada } from '../lib/montoEntrada'
+  import { crearGuardaRafaga } from '../lib/rafaga'
   import { aplicarTeclaNumerica, type TeclaNumerica } from '../lib/tecladoNumerico'
   import { api } from '../stores/sesion.svelte'
+  import { esDeRafaga } from '../teclado/lectorDom'
   import MarcoCobro from './cobro/MarcoCobro.svelte'
   import BuscadorClienteCC from './cobrocc/BuscadorClienteCC.svelte'
   import ChipsCC from './cobrocc/ChipsCC.svelte'
@@ -115,7 +117,45 @@
   })
 
   /** Escribe en un campo de monto con formato (el cursor queda al final). */
+  // RN-15: una ráfaga del lector en cualquier campo (monto, recibido, tarjeta, documento, nota) se deshace con el
+  // error que había, como en el cobro.
+  type CamposCC = { monto: string; recibido: string; nota: string; marca: string; cuotas: string; lote: string; cupon: string; doc: string; error: string | null }
+  const guarda = crearGuardaRafaga<CamposCC>({
+    capturar: () => ({
+      monto: entradaMonto,
+      recibido: entradaRecibido,
+      nota: textoNota,
+      marca: textoMarca,
+      cuotas: textoCuotas,
+      lote: textoLote,
+      cupon: textoCupon,
+      doc: docNro,
+      error,
+    }),
+    aplicar: (p) => {
+      entradaMonto = p.monto
+      entradaRecibido = p.recibido
+      textoNota = p.nota
+      textoMarca = p.marca
+      textoCuotas = p.cuotas
+      textoLote = p.lote
+      textoCupon = p.cupon
+      docNro = p.doc
+      error = p.error
+    },
+    esDeRafaga,
+  })
+
+  /** Campos de texto con bind:value: si el input es la vuelta atrás de una ráfaga, se restaura todo. */
+  function alEscribirTexto(ev: Event): void {
+    guarda.restaurarSi(ev, () => true)
+  }
+
   function alEscribir(ev: Event & { currentTarget: HTMLInputElement }, campo: 'monto' | 'recibido'): void {
+    if (guarda.restaurarSi(ev, () => true)) {
+      ev.currentTarget.value = formatearEntrada(campo === 'monto' ? entradaMonto : entradaRecibido)
+      return
+    }
     const e = entradaDesdeTexto(ev.currentTarget.value)
     if (campo === 'monto') entradaMonto = e
     else entradaRecibido = e
@@ -342,6 +382,7 @@
   cuerpoLibre
   cerrarDeshabilitado={enviando}
   {onCerrar}
+  onkeydown={(ev) => guarda.alTeclear(ev)}
 >
   {#if resultado !== null}
     <ResumenCobroCC {resultado} nombreMedio={MEDIOS.find((m) => m.id === resultado?.pago.medio)?.nombre ?? resultado.pago.medio} />
@@ -482,13 +523,13 @@
               <label class="flex h-[3em] min-w-0 items-center gap-[0.5em] rounded-[0.625em] border border-borde bg-white px-[0.75em] focus-within:border-2 focus-within:border-foco">
                 <span class="shrink-0 text-[0.75em] font-bold uppercase tracking-[0.05em] text-tinta-2">{c.et}</span>
                 {#if c.id === 'cc-marca'}
-                  <input id={c.id} class="sin-aro h-full w-full min-w-0 border-0 bg-transparent text-tinta outline-none" bind:value={textoMarca} autocomplete="off" />
+                  <input id={c.id} class="sin-aro h-full w-full min-w-0 border-0 bg-transparent text-tinta outline-none" bind:value={textoMarca} oninput={alEscribirTexto} autocomplete="off" />
                 {:else if c.id === 'cc-cuotas'}
-                  <input id={c.id} class="sin-aro h-full w-full min-w-0 border-0 bg-transparent text-tinta outline-none" bind:value={textoCuotas} inputmode="numeric" autocomplete="off" />
+                  <input id={c.id} class="sin-aro h-full w-full min-w-0 border-0 bg-transparent text-tinta outline-none" bind:value={textoCuotas} oninput={alEscribirTexto} inputmode="numeric" autocomplete="off" />
                 {:else if c.id === 'cc-lote'}
-                  <input id={c.id} class="sin-aro h-full w-full min-w-0 border-0 bg-transparent text-tinta outline-none" bind:value={textoLote} autocomplete="off" />
+                  <input id={c.id} class="sin-aro h-full w-full min-w-0 border-0 bg-transparent text-tinta outline-none" bind:value={textoLote} oninput={alEscribirTexto} autocomplete="off" />
                 {:else}
-                  <input id={c.id} class="sin-aro h-full w-full min-w-0 border-0 bg-transparent text-tinta outline-none" bind:value={textoCupon} autocomplete="off" />
+                  <input id={c.id} class="sin-aro h-full w-full min-w-0 border-0 bg-transparent text-tinta outline-none" bind:value={textoCupon} oninput={alEscribirTexto} autocomplete="off" />
                 {/if}
               </label>
             {/each}
@@ -525,6 +566,7 @@
                   data-texto-libre="true"
                   disabled={enviando}
                   bind:value={docNro}
+                  oninput={alEscribirTexto}
                 />
               </label>
               <label class="block text-[0.8125em] font-bold text-tinta-2">
@@ -559,6 +601,7 @@
         <input
           id="cc-nota"
           bind:value={textoNota}
+          oninput={alEscribirTexto}
           aria-label="Nota (opcional)"
           class="h-[3em] w-[22em] min-w-0 rounded-[0.625em] border border-borde bg-white px-[0.875em] text-tinta"
           type="text"

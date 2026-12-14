@@ -11,7 +11,9 @@
   import { parsearCentavos } from '../lib/dinero'
   import { ATAJOS_FONDO, entradaDeCentavos, rotuloConImporte, textoUltimoCierre } from '../lib/modalesDinero'
   import { entradaDesdeTexto, formatearEntrada } from '../lib/montoEntrada'
+  import { crearGuardaRafaga } from '../lib/rafaga'
   import { aplicarTeclaNumerica, type TeclaNumerica } from '../lib/tecladoNumerico'
+  import { esDeRafaga } from '../teclado/lectorDom'
   import { api } from '../stores/sesion.svelte'
   import CampoGrande from './marco/CampoGrande.svelte'
   import MarcoModal from './marco/MarcoModal.svelte'
@@ -78,11 +80,23 @@
     if (destino === null || (destino instanceof Node && dialogo?.contains(destino))) devolverFoco()
   }
 
+  // RN-15: una ráfaga del lector en el campo se deshace (como Movimiento).
+  const guarda = crearGuardaRafaga<{ texto: string }>({
+    capturar: () => ({ texto }),
+    aplicar: (p) => {
+      texto = p.texto
+    },
+    esDeRafaga,
+  })
+
   function alEscribir(ev: Event): void {
     const c = ev.currentTarget as HTMLInputElement
-    texto = entradaDesdeTexto(c.value)
+    const e = entradaDesdeTexto(c.value)
+    if (!guarda.restaurarSi(ev, (p) => e === entradaDesdeTexto(p.texto))) {
+      texto = e
+      onEditar()
+    }
     c.value = formatearEntrada(texto)
-    onEditar()
   }
 
   function alTecla(t: TeclaNumerica): void {
@@ -109,6 +123,7 @@
   cerrarDeshabilitado={enviando}
   onfocusin={alEnfocar}
   onfocusout={alDesenfocar}
+  onkeydown={(ev) => guarda.alTeclear(ev)}
 >
   <div class="flex min-h-0 flex-1 gap-[1em]">
     <div class="flex min-w-0 flex-1 flex-col gap-[0.75em]">

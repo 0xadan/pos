@@ -2,7 +2,7 @@
 // columnas Medio y Factura (siempre ícono + texto) y número con 4 dígitos.
 import { describe, expect, it } from 'vitest'
 import type { VentaResumen } from './devolucionesApi'
-import { insigniaEstadoVenta, insigniaFactura, interpretarBusqueda, numeroComprobante, numeroVenta, textoArticulos, textoMedios, unirVentas } from './ventasLista'
+import { insigniaEstadoVenta, insigniaFactura, insigniasFactura, interpretarBusqueda, numeroComprobante, numeroVenta, textoArticulos, textoMedios, unirVentas } from './ventasLista'
 
 describe('interpretarBusqueda', () => {
   it('vacío lista el período', () => {
@@ -58,6 +58,15 @@ describe('lista', () => {
     expect(insigniaFactura('CON_ERROR')).toEqual({ texto: '✕ Con error', tono: 'error' })
     expect(insigniaFactura('SIN')).toEqual({ texto: 'Sin factura', tono: 'gris' })
     expect(insigniaFactura(undefined)).toEqual({ texto: 'Sin factura', tono: 'gris' })
+  })
+  // T-DIS-04 F4 (03-api «Correcciones F4»): `factura_omitida` es un aviso aparte del peor estado.
+  it('pago omitido a propósito: «Sin facturar (omitida)», solo o junto al estado', () => {
+    const omitida = { texto: '! Sin facturar (omitida)', tono: 'aviso' }
+    expect(insigniasFactura('SIN', true)).toEqual([omitida])
+    expect(insigniasFactura(undefined, true)).toEqual([omitida])
+    expect(insigniasFactura('FACTURADA', true)).toEqual([{ texto: '✓ Facturada', tono: 'exito' }, omitida])
+    expect(insigniasFactura('CON_ERROR', undefined)).toEqual([{ texto: '✕ Con error', tono: 'error' }])
+    expect(insigniasFactura('SIN', false)).toEqual([{ texto: 'Sin factura', tono: 'gris' }])
   })
   it('estado de la venta solo si no es la normal', () => {
     expect(insigniaEstadoVenta('Confirmada')).toBeNull()

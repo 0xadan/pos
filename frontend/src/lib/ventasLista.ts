@@ -80,6 +80,18 @@ export function insigniaFactura(f: FacturaVentaListado | undefined): { texto: st
   }
 }
 
+const INSIGNIA_OMITIDA = { texto: '! Sin facturar (omitida)', tono: 'aviso' } as const
+
+/**
+ * Insignias de la columna Factura con el aviso `factura_omitida` (algún pago quedó sin factura a propósito): sin
+ * otro estado, reemplaza a «Sin factura»; con otro, va al lado.
+ */
+export function insigniasFactura(f: FacturaVentaListado | undefined, omitida: boolean | undefined): Array<{ texto: string; tono: TonoInsignia }> {
+  if (!omitida) return [insigniaFactura(f)]
+  if (f === undefined || f === 'SIN') return [{ ...INSIGNIA_OMITIDA }]
+  return [insigniaFactura(f), { ...INSIGNIA_OMITIDA }]
+}
+
 /** Estado de la venta solo cuando no es la normal (no se puede devolver dos veces). */
 export function insigniaEstadoVenta(estado: string): string | null {
   if (estado === 'Anulada') return 'Anulada'

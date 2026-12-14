@@ -144,7 +144,7 @@
               <span>Abrió {fechaHora.format(new Date(c.apertura))}</span>
               <span>·</span>
               <span
-                class="rounded-full px-[0.5em] font-semibold {tipo === 'sin_diferencia'
+                class="rounded-full px-[0.5em] py-[0.2857em] font-semibold {tipo === 'sin_diferencia'
                   ? 'bg-exito-fondo text-exito-texto'
                   : 'bg-aviso-fondo text-aviso-texto'}">{textoDiferenciaLienzo(c.diferenciaCentavos)}</span
               >

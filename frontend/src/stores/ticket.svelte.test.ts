@@ -779,3 +779,19 @@ describe('ticket store: cuitsFactura (T-PC3-04)', () => {
     expect(s.estado.cuitsFactura).toEqual([])
   })
 })
+
+// T-DIS-04 F4 (RN-21): el Ajuste distingue un error de PIN (queda en la ventanita) de otro (va al modal) por el código.
+describe('ticket store: agregarAjuste guarda el código del error', () => {
+  it('codigoError con el código del backend y limpio al reintentar bien', async () => {
+    const agregarAjuste = vi
+      .fn()
+      .mockRejectedValueOnce(new ErrorApi('ajuste_invalido', 'El descuento no puede superar el total.', 400))
+      .mockResolvedValueOnce(ventaCon([], null, 0, 0))
+    const s = crearEstadoTicket({ ...clienteFalso(), agregarAjuste }, crearAudioFalso())
+    const pedido = { tipo: 'DESCUENTO', alcance: 'TOTAL', modo: 'IMPORTE', valor: 100, pin: '1234' } as const
+    expect(await s.agregarAjuste(pedido)).toBe(false)
+    expect(s.estado.codigoError).toBe('ajuste_invalido')
+    expect(await s.agregarAjuste(pedido)).toBe(true)
+    expect(s.estado.codigoError).toBeNull()
+  })
+})

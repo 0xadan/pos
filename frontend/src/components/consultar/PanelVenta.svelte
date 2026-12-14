@@ -7,7 +7,7 @@
   import type { Snippet } from 'svelte'
   import type { ComprobanteVenta } from '../../lib/comprobantesApi'
   import { formatearPantalla } from '../../lib/dinero'
-  import { textoEstadoVenta, type DetalleVenta } from '../../lib/devolucionesApi'
+  import { textoEstadoVenta, type DetalleVenta, type VentaResumen } from '../../lib/devolucionesApi'
   import { textoCantidad } from '../../lib/devolucionCantidades'
   import { fechaHoraAR } from '../../lib/fecha'
   import { CLASE_TONO, numeroComprobante, numeroVenta, textoArticulos, type TonoInsignia } from '../../lib/ventasLista'
@@ -22,8 +22,11 @@
     onDevolver,
     onAnular,
     facturas,
+    resumen = null,
   }: {
     detalle: DetalleVenta | null
+    /** Fila del listado de la venta: trae el estado fiscal resumido y `factura_omitida` (03-api, Correcciones F4). */
+    resumen?: VentaResumen | null
     cargando: boolean
     comprobantes: ComprobanteVenta[]
     puedeDevolver: boolean
@@ -55,6 +58,34 @@
   }
 
   const lineas = $derived(detalle?.itemsDevolvibles ?? [])
+
+  // Indicio de que hay más abajo (la entrega de la factura queda bajo el pliegue en 1366 × 768): una franja fija al
+  // pie del área con scroll, con fondo, que tapa lo que asoma (sin rótulos cortados) y lleva hasta el final.
+  let zonaScroll: HTMLDivElement | undefined = $state()
+  let hayMas = $state(false)
+  function medir(): void {
+    const el = zonaScroll
+    hayMas = el !== undefined && el.scrollHeight - el.scrollTop - el.clientHeight > 4
+  }
+  $effect(() => {
+    const el = zonaScroll
+    if (!el) return
+    void detalle
+    void comprobantes
+    const ro = new ResizeObserver(medir)
+    ro.observe(el)
+    for (const hijo of el.children) ro.observe(hijo)
+    const mo = new MutationObserver(medir)
+    mo.observe(el, { childList: true, subtree: true })
+    medir()
+    return () => {
+      ro.disconnect()
+      mo.disconnect()
+    }
+  })
+  function irAlFinal(): void {
+    zonaScroll?.scrollTo({ top: zonaScroll.scrollHeight })
+  }
 </script>
 
 <div class="flex w-[21.25em] shrink-0 flex-col gap-[0.625em] rounded-[0.75em] border border-borde bg-suave p-[1em]" data-testid="panel-venta">
@@ -75,7 +106,8 @@
           <span class="sr-only" data-testid="venta-detalle-estado">{textoEstadoVenta(detalle.venta.estado)}</span>
         {/if}
       </div>
-      <div class="flex min-h-[6em] flex-1 flex-col gap-[0.625em] overflow-y-auto" data-testid="panel-venta-scroll">
+      <div class="relative flex min-h-[6em] flex-1 flex-col">
+      <div bind:this={zonaScroll} onscroll={medir} class="flex min-h-0 flex-1 flex-col gap-[0.625em] overflow-y-auto" data-testid="panel-venta-scroll">
       {#if detalle.venta.estado !== 'Confirmada'}
         <span
           data-testid="venta-detalle-estado"
@@ -87,6 +119,16 @@
         {@const i = insignia(c)}
         <span class="rounded-[0.5714em] px-[0.7143em] py-[0.2857em] text-[0.875em] font-bold {CLASE_TONO[i.tono]}">{i.texto}</span>
       {/each}
+      {#if resumen?.id === detalle.venta.id && resumen.factura === 'CON_ERROR'}
+        <span data-testid="venta-detalle-factura-error" class="rounded-[0.5714em] px-[0.7143em] py-[0.2857em] text-[0.875em] font-bold {CLASE_TONO.error}"
+          >✕ Factura con error: revisala en Facturación pendiente</span
+        >
+      {/if}
+      {#if resumen?.id === detalle.venta.id && resumen.facturaOmitida}
+        <span data-testid="venta-detalle-factura-omitida" class="rounded-[0.5714em] px-[0.7143em] py-[0.2857em] text-[0.875em] font-bold {CLASE_TONO.aviso}"
+          >! Sin facturar (omitida)</span
+        >
+      {/if}
         <div class="num text-[0.9375em] leading-[1.15] text-tinta-suave" data-testid="venta-items">
           {#each lineas as it (it.itemId)}
             <div>
@@ -103,6 +145,17 @@
           </div>
         {/if}
         {@render facturas()}
+      </div>
+      {#if hayMas}
+        <button
+          type="button"
+          tabindex="-1"
+          data-testid="panel-venta-mas"
+          class="absolute inset-x-0 bottom-0 flex h-[2.25em] items-center justify-center gap-[0.375em] border-t border-borde bg-suave text-[0.875em] font-semibold text-info-texto underline"
+          onmousedown={(ev) => ev.preventDefault()}
+          onclick={irAlFinal}>↓ {comprobantes.length > 0 ? 'Entrega de la factura' : 'Hay más abajo'}</button
+        >
+      {/if}
       </div>
       <button type="button" tabindex="-1" data-testid="btn-reimprimir" class="boton-secundario w-full" disabled={ocupado} onclick={onReimprimir}
         >Reimprimir ticket y factura</button

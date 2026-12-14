@@ -66,7 +66,7 @@
           {#if tecla === '⌫'}
             <svg class="h-[1em] w-[1em]" viewBox="0 0 24 24" aria-hidden="true">
               <path fill="currentColor" d="M22 4H8.5a1 1 0 0 0-.77.36l-5.5 7a1 1 0 0 0 0 1.28l5.5 7A1 1 0 0 0 8.5 20H22a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1Z" />
-              <path stroke="#FAF9F6" stroke-width="2.2" stroke-linecap="round" d="M11.5 8.5l7 7m0-7l-7 7" />
+              <path class="stroke-suave" stroke-width="2.2" stroke-linecap="round" d="M11.5 8.5l7 7m0-7l-7 7" />
             </svg>
           {:else}
             {tecla}

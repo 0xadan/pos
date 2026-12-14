@@ -241,6 +241,19 @@ test('ajustes: E sin PIN, D con PIN y Supr anula los ajustes vinculados del íte
   await modalDesc.getByRole('button', { name: BOTON_APLICAR_DESCUENTO, exact: true }).click()
   const v = ventanaPin(page)
   await expect(v.getByTestId('ventana-pin-que')).toHaveText(PIN_PARA_DESCUENTO.que)
+  // T-DIS-04 F4: un error que no es del PIN (acá, el total cambió) cierra la ventanita y se ve en el modal, con lo
+  // tecleado intacto, como Devolución y Seña.
+  await page.route('**/api/caja/ticket/ajustes', (r) =>
+    r.request().method() === 'POST'
+      ? r.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: { codigo: 'ajuste_supera_total', mensaje: 'El descuento supera el total del ticket.' } }) })
+      : r.fallback(),
+  { times: 1 })
+  await ingresarPin(page, PIN_E2E)
+  await expect(v).toHaveCount(0)
+  await expect(modalDesc.getByRole('alert')).toHaveText('El descuento supera el total del ticket.')
+  await expect(modalDesc.getByLabel(LABEL_CUANTO)).toHaveValue('10 %')
+  await expect(page.locator('[data-testid="ticket-item"][data-tipo="AJUSTE"]')).toHaveCount(1)
+  await modalDesc.getByRole('button', { name: BOTON_APLICAR_DESCUENTO, exact: true }).click()
   await ingresarPin(page, '0000')
   await expect(v.getByRole('alert')).toBeVisible()
   await expect(v.getByLabel(LABEL_PIN)).toHaveValue('')

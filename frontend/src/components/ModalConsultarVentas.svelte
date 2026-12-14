@@ -494,6 +494,7 @@
         onDevolver={() => abrirDevolucion(false)}
         onAnular={() => abrirDevolucion(true)}
         {facturas}
+        resumen={ventas.find((v) => v.id === ventaSeleccionadaId) ?? null}
       />
     </div>
   </MarcoModal>

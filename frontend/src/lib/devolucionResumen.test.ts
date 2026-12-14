@@ -34,4 +34,31 @@ describe('renglonesResumen', () => {
   it('mixto sin reparto todavía: el total a secas', () => {
     expect(texto(renglonesResumen({ montoCentavos: 100_000, porMedio: [], elecciones: {}, eleccionNC: {}, comprobantes: [] }))).toEqual(['Se devuelven $1.000.'])
   })
+  // T-DIS-04 F4 (ADR 0044): en la devolución total (o «Anular venta») el backend emite una NC por cada factura con
+  // saldo del medio, aunque haya que elegir en la parcial: la vista previa las lista todas.
+  it('devolución total con varias facturas del mismo medio: una NC por cada una con saldo', () => {
+    const F2 = { id: 8, numero: 413, puntoVenta: 1 } as ComprobanteVenta
+    const elegir: EleccionMedio = {
+      ...AUTO,
+      medio: 'QR',
+      modo: 'elegir',
+      candidatos: [
+        { comprobanteId: 7, pagoId: 1, montoCentavos: 300_000, saldoCentavos: 300_000 },
+        { comprobanteId: 8, pagoId: 2, montoCentavos: 200_000, saldoCentavos: 150_000 },
+      ],
+    }
+    const r = renglonesResumen({
+      montoCentavos: 450_000,
+      porMedio: [{ medio: 'QR', montoCentavos: 450_000 }],
+      elecciones: { QR: elegir },
+      eleccionNC: {},
+      comprobantes: [FACTURA, F2],
+      total: true,
+    })
+    expect(texto(r)).toEqual([
+      'Devolvele $4.500 por QR.',
+      'Sale la Nota de Crédito C por $3.000 contra la factura 00001-00000412.',
+      'Sale la Nota de Crédito C por $1.500 contra la factura 00001-00000413.',
+    ])
+  })
 })

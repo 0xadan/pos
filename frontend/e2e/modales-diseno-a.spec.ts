@@ -259,6 +259,24 @@ test('Cliente: deudores primero, iniciales, búsqueda por teléfono y «+ Nuevo 
   const nuevoNombre = alta.getByLabel('Nombre')
   await expect(nuevoNombre).toBeFocused()
   await teclearHumano(nuevoNombre, `Nuevo Carril${SUFIJO}`)
+  // T-DIS-04 F4 (RN-15): una lectura en el nombre o el teléfono no los ensucia ni guarda el cliente.
+  const altas: string[] = []
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/clientes') altas.push(r.url())
+  })
+  for (const campo of [nuevoNombre, alta.getByLabel('Teléfono (opcional)')]) {
+    const valor = await campo.inputValue()
+    await campo.focus()
+    await page.waitForTimeout(150)
+    const antes = await tonosError(page)
+    await escanearConLector(page, '7790001000017')
+    await expect.poll(() => tonosError(page)).toBeGreaterThan(antes)
+    await expect(campo).toHaveValue(valor)
+  }
+  await page.waitForTimeout(300)
+  expect(altas).toEqual([])
+  await nuevoNombre.focus()
+  await page.waitForTimeout(150)
   await page.keyboard.press('Enter')
   await expect(alta).toHaveCount(0)
   await expect(modal.getByRole('button', { name: NOMBRE_ASIGNAR_A })).toHaveText(`Asignar a Nuevo Carril${SUFIJO}`)

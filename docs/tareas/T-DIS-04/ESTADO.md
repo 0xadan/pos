@@ -31,3 +31,4 @@
 | 2026-12-14 | Claude Code | F2 | Relevamiento de Fable (01-relevamiento.md: 102 visuales, 49 funciones, 34 reglas); plan aprobado y decisiones 6–9 |
 | 2026-12-14 | Claude Code | F3 | Tanda 0: MarcoModal (MarcoCobro lo envuelve), TecladoNumerico único, Segmentado, Pildoras, CampoGrande, PildorasPeriodo, VentanaPin (G), montaje de CajaPC, constantes en e2e/ayudas.ts, specs por carril |
 | 2026-12-14 | Claude Code | F3 | Integración: marco compartido, CajaPC, 2 bugs (flechas de la Ayuda con style= bajo CSP, id del título de Movimiento), 18 specs ajustadas; Vitest 3440, lint, make test, e2e 420 en verde; JS gzip 224.404 B (+6,7 %, pasa el tope) |
+| 2026-12-14 | Claude Code | F4 | Correcciones de revisión del frontend (lector en Z y PIN, monedas, NC en anulación, factura omitida) y diferencias del comparador final; lado a lado recapturado |

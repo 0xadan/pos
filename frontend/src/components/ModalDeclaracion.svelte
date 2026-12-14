@@ -16,6 +16,8 @@
   import { FILAS_CONTEO, subtotalFila, totalContado, type TextosConteo } from '../lib/conteoBilletes'
   import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../lib/dinero'
   import { crearClienteEspera } from '../lib/espera'
+  import { crearGuardaRafaga } from '../lib/rafaga'
+  import { esDeRafaga } from '../teclado/lectorDom'
   import { api } from '../stores/sesion.svelte'
   import MarcoModal from './marco/MarcoModal.svelte'
   import ResumenCierre from './ResumenCierre.svelte'
@@ -54,6 +56,20 @@
   let fraseBackup = $state('')
   let enEspera = $state(0)
   let ultimaFila = 0
+
+  // RN-15: una ráfaga del lector en el conteo, un lote o la frase se deshace (como Movimiento). Su Enter no llega a
+  // confirmar (lectorDom lo corta y teclado/caja.ts no confirma un Enter de ráfaga): el turno no se cierra.
+  type EstadoCampos = { textos: TextosConteo; lotes: Record<string, { textoDeclarado: string; conciliado: boolean }>; frase: string; error: string | null }
+  const guarda = crearGuardaRafaga<EstadoCampos>({
+    capturar: () => ({ textos: { ...textos }, lotes: { ...lotesEstado }, frase: fraseBackup, error }),
+    aplicar: (p) => {
+      textos = { ...p.textos }
+      lotesEstado = { ...p.lotes }
+      fraseBackup = p.frase
+      error = p.error
+    },
+    esDeRafaga,
+  })
 
   const conteo = $derived(totalContado(textos))
   const titulo = $derived(
@@ -347,6 +363,7 @@
   cerrarDeshabilitado={enviando}
   claseCuerpo="flex flex-col gap-[0.875em] overflow-y-auto px-[1.5em] py-[1.25em]"
   alinearPie={paso === 'resumen' && modo === 'cierre_z' ? 'libre' : 'fin'}
+  onkeydown={(ev) => guarda.alTeclear(ev)}
 >
   {#if error}
     <p class="shrink-0 rounded-[0.75em] bg-error-fondo px-[1em] py-[0.75em] font-semibold text-error-texto" role="alert">{error}</p>
@@ -377,7 +394,9 @@
               disabled={enviando}
               value={textos[f.id] ?? ''}
               oninput={(ev) => {
-                textos = { ...textos, [f.id]: ev.currentTarget.value }
+                const v = ev.currentTarget.value
+                if (guarda.restaurarSi(ev, (p) => v === (p.textos[f.id] ?? ''))) return
+                textos = { ...textos, [f.id]: v }
                 error = null
               }}
               onkeydown={(ev) => alTeclearFila(ev, i)}
@@ -424,7 +443,9 @@
                     disabled={enviando}
                     value={est.textoDeclarado}
                     oninput={(ev) => {
-                      lotesEstado = { ...lotesEstado, [k]: { ...est, textoDeclarado: ev.currentTarget.value } }
+                      const v = ev.currentTarget.value
+                      if (guarda.restaurarSi(ev, (p) => v === (p.lotes[k]?.textoDeclarado ?? ''))) return
+                      lotesEstado = { ...lotesEstado, [k]: { ...est, textoDeclarado: v } }
                       error = null
                     }}
                     class="h-[2.5em] w-[8em] rounded-[0.5em] border border-borde-fuerte bg-white px-[0.625em] text-right tabular-nums"
@@ -463,14 +484,14 @@
       {#snippet entre()}
         {#if previa}
       <div class="grid shrink-0 grid-cols-2 gap-[1em]">
-        <div class="rounded-[0.75em] bg-fondo px-[1.25em] py-[0.875em]">
+        <div class="rounded-[0.75em] bg-fondo px-[1.25em] py-[0.78125em]">
           <p class="text-[0.9375em] leading-[1.2] text-tinta-2">Declarado</p>
           <p class="text-[1.875em] leading-[1.2] font-extrabold tabular-nums" data-testid="declaracion-contado">
             {formatearPantalla(previa.contadoEfectivoCentavos)}
           </p>
         </div>
         <div
-          class="rounded-[0.75em] px-[1.25em] py-[0.875em] {tipo === 'sin_diferencia'
+          class="rounded-[0.75em] px-[1.25em] py-[0.78125em] {tipo === 'sin_diferencia'
             ? 'bg-exito-fondo text-exito-texto'
             : 'bg-aviso-fondo text-aviso-texto'}"
         >
@@ -503,8 +524,13 @@
         <label class="etiqueta-campo" for="frase-backup">Frase del Dueño para crear el backup</label>
         <input
           id="frase-backup"
-          bind:value={fraseBackup}
-          oninput={() => (error = null)}
+          value={fraseBackup}
+          oninput={(ev) => {
+            const v = ev.currentTarget.value
+            if (guarda.restaurarSi(ev, (p) => v === p.frase)) return
+            fraseBackup = v
+            error = null
+          }}
           class="h-[2.75em] w-full max-w-[22em] rounded-[0.625em] border border-borde-fuerte bg-white px-[0.75em]"
           type="password"
           autocomplete="off"

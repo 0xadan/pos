@@ -37,7 +37,7 @@
 <div class="flex flex-col">
   <label class="etiqueta-campo" for={id}>{etiqueta}</label>
   <span
-    class="flex h-[calc(4.5em+5px)] items-center gap-[0.5em] rounded-[0.75em] border-[2.5px] border-borde-fuerte px-[1.25em] focus-within:border-foco focus-within:shadow-[0_0_0_4px_var(--color-foco-halo)]"
+    class="flex h-[calc(4.5em+4px)] items-center gap-[0.5em] rounded-[0.75em] border-[2.5px] border-borde-fuerte px-[1.25em] focus-within:border-foco focus-within:shadow-[0_0_0_4px_var(--color-foco-halo)]"
   >
     <input
       {id}

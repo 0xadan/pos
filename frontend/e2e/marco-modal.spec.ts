@@ -136,6 +136,21 @@ test('ventanita de PIN: la lectura del lector se ignora con error y no escribe; 
   await expect(v.getByLabel('PIN del Dueño')).toHaveValue('7')
   await expect(page.getByTestId('ticket-item')).toHaveCount(0)
 
+  // T-DIS-04 F4 (RN-15): con un PIN válido ya escrito, la lectura no lo envía (su Enter no es «Aceptar»).
+  const pedidos: string[] = []
+  page.on('request', (r) => {
+    if (r.url().includes('/api/caja/cajon/abrir')) pedidos.push(r.method())
+  })
+  await v.getByLabel('PIN del Dueño').fill(PIN_E2E)
+  await page.waitForTimeout(150)
+  const antes2 = await tonosError(page)
+  await escanearConLector(page, EAN_COCA)
+  await expect.poll(() => tonosError(page)).toBeGreaterThan(antes2)
+  await page.waitForTimeout(300)
+  expect(pedidos).toEqual([])
+  await expect(v).toBeVisible()
+  await expect(v.getByLabel('PIN del Dueño')).toHaveValue(PIN_E2E)
+
   await v.getByRole('button', { name: 'Volver a la caja' }).click()
   await expect(v).toHaveCount(0)
 

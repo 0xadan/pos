@@ -1247,6 +1247,7 @@
     totalCentavos={ticket.estado.venta?.totalFinalCentavos ?? 0}
     enviando={ticket.estado.enviando}
     errorExterno={ticket.estado.error}
+    codigoErrorExterno={ticket.estado.codigoError}
     onConfirmar={ops.confirmarAjuste}
     onCancelar={ops.cerrarModalAjuste}
     onLimpiarError={() => ticket.limpiarEntrada()}

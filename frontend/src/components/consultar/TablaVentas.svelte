@@ -4,7 +4,7 @@
   // un botón con foco (P reimprime la de la fila con foco). Una venta devuelta o anulada lo dice en Medio. Solo vista.
   import { formatearPantalla } from '../../lib/dinero'
   import type { VentaResumen } from '../../lib/devolucionesApi'
-  import { CLASE_TONO, insigniaEstadoVenta, insigniaFactura, numeroVenta, textoMedios } from '../../lib/ventasLista'
+  import { CLASE_TONO, insigniaEstadoVenta, insigniasFactura, numeroVenta, textoMedios } from '../../lib/ventasLista'
 
   let {
     ventas,
@@ -32,7 +32,7 @@
 </script>
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[0.75em] border border-borde" data-testid="tabla-ventas">
-  <div class="{GRILLA} border-b border-borde px-[0.875em] py-[0.5em] font-bold uppercase text-tinta-2 [&>span]:text-[0.8125em] [&>span]:tracking-[0.04em]">
+  <div class="{GRILLA} border-b border-borde px-[0.875em] py-[0.625em] font-bold uppercase text-tinta-2 [&>span]:text-[0.8125em] [&>span]:tracking-[0.04em]">
     <span>Nº</span><span>Hora</span><span>Medio</span><span class="text-right">Total</span><span>Factura</span>
   </div>
   <div class="min-h-0 flex-1 overflow-y-auto">
@@ -43,7 +43,7 @@
     {:else}
       {#each ventas as v (v.id)}
         {@const elegida = v.id === seleccionadaId}
-        {@const f = insigniaFactura(v.factura)}
+        {@const fs = insigniasFactura(v.factura, v.facturaOmitida)}
         {@const estado = insigniaEstadoVenta(v.estado)}
         {@const fecha = new Date(v.fechaHora)}
         <button
@@ -53,7 +53,7 @@
           data-venta-id={v.id}
           data-numero={v.numeroTicket}
           aria-current={elegida ? 'true' : undefined}
-          class="{GRILLA} num min-h-[3.25em] w-full items-center border-b border-superficie-2 px-[0.875em] text-left outline-none focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-foco {elegida
+          class="{GRILLA} num min-h-[calc(3.25em+1px)] w-full items-center border-b border-superficie-2 px-[0.875em] text-left outline-none focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-foco {elegida
             ? 'bg-seleccion shadow-[inset_0.25em_0_0_var(--color-foco)]'
             : 'hover:bg-suave'}"
           onclick={() => onElegir(v.id)}
@@ -70,8 +70,10 @@
             {/if}
           </span>
           <span class="truncate text-right {v.estado === 'Anulada' ? 'text-tinta-2 line-through' : ''}">{formatearPantalla(v.totalFinalCentavos)}</span>
-          <span class="truncate">
-            <span data-testid="venta-fila-factura" class="inline-flex rounded-[0.5714em] px-[0.7143em] py-[0.2857em] text-[0.875em] font-bold {CLASE_TONO[f.tono]}">{f.texto}</span>
+          <span class="flex min-w-0 flex-wrap gap-[0.25em]">
+            {#each fs as f (f.texto)}
+              <span data-testid="venta-fila-factura" class="inline-flex truncate rounded-[0.5714em] px-[0.7143em] py-[0.2857em] text-[0.875em] font-bold {CLASE_TONO[f.tono]}">{f.texto}</span>
+            {/each}
           </span>
         </button>
       {/each}

@@ -248,7 +248,7 @@
                 type="button"
                 tabindex="-1"
                 aria-label="Uno menos"
-                class="boton-secundario h-[3em] w-[3em] px-0 text-[1em]"
+                class="h-[2.1818em] w-[2.1818em] shrink-0 rounded-[0.4545em] border border-borde bg-white text-[1.375em] disabled:opacity-40"
                 disabled={enviando}
                 onmousedown={(ev) => ev.preventDefault()}
                 onclick={() => cambiarCantidad(-1)}>−</button
@@ -267,7 +267,7 @@
                 type="button"
                 tabindex="-1"
                 aria-label="Uno más"
-                class="boton-secundario h-[3em] w-[3em] px-0 text-[1em]"
+                class="h-[2.1818em] w-[2.1818em] shrink-0 rounded-[0.4545em] border border-borde bg-white text-[1.375em] disabled:opacity-40"
                 disabled={enviando}
                 onmousedown={(ev) => ev.preventDefault()}
                 onclick={() => cambiarCantidad(1)}>+</button

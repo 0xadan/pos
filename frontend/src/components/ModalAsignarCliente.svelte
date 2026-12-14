@@ -9,7 +9,9 @@
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearClienteClientesApi, type Cliente } from '../lib/clientesApi'
   import { iniciales, insigniaCliente, ordenarDeudoresPrimero, textoLimiteFiado } from '../lib/iniciales'
+  import { crearGuardaRafaga } from '../lib/rafaga'
   import { api } from '../stores/sesion.svelte'
+  import { esDeRafaga } from '../teclado/lectorDom'
   import MarcoModal from './marco/MarcoModal.svelte'
 
   let {
@@ -45,6 +47,17 @@
   let nuevoNombre = $state('')
   let nuevoTelefono = $state('')
   let guardandoNuevo = $state(false)
+
+  // RN-15: una ráfaga del lector en el alta (nombre o teléfono) se deshace, con el error que había.
+  const guarda = crearGuardaRafaga<{ nombre: string; telefono: string; error: string | null }>({
+    capturar: () => ({ nombre: nuevoNombre, telefono: nuevoTelefono, error: errorLocal }),
+    aplicar: (p) => {
+      nuevoNombre = p.nombre
+      nuevoTelefono = p.telefono
+      errorLocal = p.error
+    },
+    esDeRafaga,
+  })
 
   const errorVisible = $derived(errorLocal ?? error)
   const elegido = $derived(seleccion >= 0 && seleccion < clientes.length ? clientes[seleccion] : null)
@@ -207,6 +220,7 @@
   cerrarDeshabilitado={enviando}
   testid="modal-cliente"
   alinearPie="libre"
+  onkeydown={(ev) => guarda.alTeclear(ev)}
 >
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="flex min-h-0 flex-1 flex-col gap-[0.875em]" onmousedown={retenerFoco}>
@@ -225,8 +239,13 @@
           <input
             id="cliente-nuevo-nombre"
             bind:this={campoNuevoNombre}
-            bind:value={nuevoNombre}
-            oninput={() => (errorLocal = null)}
+            value={nuevoNombre}
+            oninput={(ev) => {
+              const v = ev.currentTarget.value
+              if (guarda.restaurarSi(ev, (p) => v === p.nombre)) return
+              nuevoNombre = v
+              errorLocal = null
+            }}
             class="campo-chico"
             type="text"
             autocomplete="off"
@@ -238,8 +257,13 @@
           <label class="etiqueta-campo" for="cliente-nuevo-telefono">Teléfono (opcional)</label>
           <input
             id="cliente-nuevo-telefono"
-            bind:value={nuevoTelefono}
-            oninput={() => (errorLocal = null)}
+            value={nuevoTelefono}
+            oninput={(ev) => {
+              const v = ev.currentTarget.value
+              if (guarda.restaurarSi(ev, (p) => v === p.telefono)) return
+              nuevoTelefono = v
+              errorLocal = null
+            }}
             class="campo-chico"
             type="tel"
             inputmode="tel"

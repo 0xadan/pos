@@ -107,7 +107,8 @@
       {#if esperadoCentavos !== null}
         {@render fila('Efectivo de ventas', formatearPantalla(efectivoVentas))}
       {/if}
-      {#if resumen.cobrosCcEfectivoCentavos !== 0}
+      <!-- En el X (relevamiento §20.1) se ven siempre; en F2 y Z, solo si hubo (la tarjeta del Z no crece). -->
+      {#if esperadoCentavos === null || resumen.cobrosCcEfectivoCentavos !== 0}
         {@render fila('Cobros de cuenta', formatearPantalla(resumen.cobrosCcEfectivoCentavos))}
       {/if}
       {@render fila('Retiros', importeEgreso(resumen.retirosCentavos))}
@@ -116,7 +117,7 @@
       {#if resumen.gastosCentavos !== 0}
         {@render fila('Gastos', importeEgreso(resumen.gastosCentavos))}
       {/if}
-      {#if resumen.devolucionesEfectivoCentavos !== 0}
+      {#if esperadoCentavos === null || resumen.devolucionesEfectivoCentavos !== 0}
         {@render fila('Devoluciones en efectivo', importeEgreso(resumen.devolucionesEfectivoCentavos))}
       {/if}
       {#if esperadoCentavos !== null}

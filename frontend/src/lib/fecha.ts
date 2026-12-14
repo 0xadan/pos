@@ -1,6 +1,8 @@
-/** Hoy en Buenos Aires, como AAAA-MM-DD. */
-export function hoyLocal(): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date())
+import { fechaEnAR } from './periodo'
+
+/** Hoy en Buenos Aires, como AAAA-MM-DD (nunca el día de la máquina). `ahora` se inyecta en pruebas. */
+export function hoyLocal(ahora: Date = new Date()): string {
+  return fechaEnAR(ahora)
 }
 
 /** Las dos fechas completas: al tipear el año, el campo pasa por 0002, 0020… */

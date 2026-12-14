@@ -118,7 +118,7 @@
     if (total) return mediosActivos.map((m) => ({ medio: m.medio, montoCentavos: m.disponible }))
     return mediosActivos.map((m) => ({ medio: m.medio, montoCentavos: parsearCentavos(tramosTexto[m.medio] ?? '') ?? 0 }))
   })
-  const renglones = $derived(renglonesResumen({ montoCentavos: monto, porMedio, elecciones, eleccionNC, comprobantes }))
+  const renglones = $derived(renglonesResumen({ montoCentavos: monto, porMedio, elecciones, eleccionNC, comprobantes, total }))
   const textoMotivo = $derived(motivo === null ? '' : motivo === 'otro' ? motivoOtro : (MOTIVOS.find((m) => m.id === motivo)?.nombre ?? ''))
 
   const guardaRafaga = crearGuardaRafaga<{ motivoOtro: string; tramosTexto: Record<string, string> }>({
@@ -290,7 +290,7 @@
       <div
         data-testid="devolucion-item"
         data-item-id={it.itemId}
-        class="grid min-h-[4em] grid-cols-[minmax(0,1fr)_11em_6.875em] items-center gap-[0.875em] border-b border-superficie-2 px-[1em] {cant > 0 ? 'bg-seleccion' : ''}"
+        class="grid min-h-[calc(4em+1px)] grid-cols-[minmax(0,1fr)_11em_6.875em] items-center gap-[0.875em] border-b border-superficie-2 bg-seleccion px-[1em]"
       >
         <span class="text-[1.0625em] leading-[1.2]">
           {it.descripcion}

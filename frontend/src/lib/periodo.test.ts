@@ -1,6 +1,8 @@
 // RF-64, RF-47. T-DIS-04 tanda 0 (decisión 8): píldoras Hoy / Ayer / Esta semana y «Otro rango» del Informe y de Ventas.
 // Fechas AAAA-MM-DD en hora de Buenos Aires; la semana arranca el lunes. Aritmética de calendario pura.
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { hoyLocal } from './fecha'
 import { fechaEnAR, PERIODOS_RAPIDOS, periodoElegido, rangoDe, restarDias, rotuloPeriodo } from './periodo'
 
 describe('fechaEnAR', () => {
@@ -58,5 +60,18 @@ describe('textos', () => {
     expect(rotuloPeriodo('ayer')).toBe('ayer')
     expect(rotuloPeriodo('semana')).toBe('esta semana')
     expect(rotuloPeriodo('otro')).toBe('en el período')
+  })
+})
+
+// T-DIS-04 F4: «Hoy» de las píldoras es el día de Buenos Aires, no el de la máquina.
+describe('hoyLocal y PildorasPeriodo', () => {
+  it('hoyLocal es fechaEnAR del instante (inyectable)', () => {
+    expect(hoyLocal(new Date('2026-12-15T02:30:00Z'))).toBe('2026-12-14')
+    expect(hoyLocal(new Date('2026-12-15T03:00:00Z'))).toBe('2026-12-15')
+  })
+  it('PildorasPeriodo toma hoy de hoyLocal y no arma fechas con new Date() local', () => {
+    const fuente = readFileSync(new URL('../components/marco/PildorasPeriodo.svelte', import.meta.url), 'utf8')
+    expect(fuente).toMatch(/hoy = hoyLocal\(\)/)
+    expect(fuente).not.toMatch(/new Date\(|getDate\(|toISOString\(/)
   })
 })

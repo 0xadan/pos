@@ -63,6 +63,15 @@ describe('conteoBilletes: subtotalFila', () => {
     expect(subtotalFila(monedas, '')).toBe(0)
     expect(subtotalFila(monedas, 'x')).toBeNull()
   })
+
+  // T-DIS-04 F4: Monedas se lee como los demás importes (montoEntrada): el punto es de miles, la coma el decimal.
+  it('Monedas: el punto es separador de miles, como en el cobro y el Ajuste', () => {
+    expect(subtotalFila(monedas, '2.50')).toBe(25_000)
+    expect(subtotalFila(monedas, '1.250')).toBe(125_000)
+    expect(subtotalFila(monedas, '$1.250,5')).toBe(125_050)
+    expect(subtotalFila(monedas, '2,')).toBe(200)
+    expect(subtotalFila(monedas, '2,5')).toBe(250)
+  })
   it('el resultado es siempre un entero', () => {
     for (const f of FILAS_CONTEO) expect(Number.isSafeInteger(subtotalFila(f, '3'))).toBe(true)
   })

@@ -115,7 +115,7 @@
       </div>
     {/if}
     <div class="flex-1"></div>
-    <p class="shrink-0 rounded-[0.75em] bg-fondo px-[1em] py-[0.875em] text-[0.9375em] leading-[normal] text-tinta-suave">
+    <p class="shrink-0 rounded-[0.75em] bg-fondo px-[1em] py-[calc(0.875em+1px)] text-[0.9375em] leading-[normal] text-tinta-suave">
       Al retomar uno, el ticket que tenés abierto pasa a espera.
     </p>
   </div>

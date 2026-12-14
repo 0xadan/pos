@@ -23,6 +23,7 @@
   import Pildoras from './marco/Pildoras.svelte'
   import Segmentado from './marco/Segmentado.svelte'
   import TecladoNumerico from './marco/TecladoNumerico.svelte'
+  import { esErrorDePin } from '../lib/ventanaPin'
 
   let {
     tipoInicial,
@@ -30,6 +31,7 @@
     itemSeleccionado = null,
     enviando = false,
     errorExterno = null,
+    codigoErrorExterno = null,
     onConfirmar,
     onCancelar,
     onLimpiarError,
@@ -41,6 +43,8 @@
     itemSeleccionado?: { id: number; descripcion: string } | null
     enviando?: boolean
     errorExterno?: string | null
+    /** Código del error del backend: solo los de PIN quedan en la ventanita (lib/ventanaPin.esErrorDePin). */
+    codigoErrorExterno?: string | null
     onConfirmar: (pedido: PedidoAgregarAjuste) => Promise<void> | void
     onCancelar: () => void
     onLimpiarError?: () => void
@@ -186,8 +190,9 @@
       await onConfirmar(pedido)
       return
     }
-    // RN-21: el descuento lleva el PIN del Dueño en el mismo pedido. Los datos ya pasaron la previa, así que un
-    // error acá es del PIN (o de la conexión): queda en la ventanita, que borra lo escrito.
+    // RN-21: el descuento lleva el PIN del Dueño en el mismo pedido. Un error de PIN queda en la ventanita, que borra
+    // lo escrito; otro (p. ej. mayor al total, sin conexión) cierra la ventanita y se ve en el modal, como Devolución
+    // y Seña.
     ventanaPin.pedir({
       para: 'Para hacer un',
       que: 'descuento al ticket',
@@ -196,8 +201,11 @@
         if (!montado) return { listo: true }
         const err = errorExterno
         if (err === null) return { listo: true }
+        const dePin = codigoErrorExterno !== null && esErrorDePin(codigoErrorExterno)
         onLimpiarError?.()
-        return { errorPin: err }
+        if (dePin) return { errorPin: err }
+        errorLocal = err
+        return { listo: true }
       },
     })
   }
