@@ -302,6 +302,7 @@ Una sesión sigue trabajando **una** tarea; lo que se paraleliza son las sesione
 - `cobro`: `ModalCobro.svelte`, `frontend/src/components/cobro/`, `internal/pos` (cobro) e `internal/pagos`.
 - `config-atajos`: `config/atajos.json` y la ayuda `H`.
 - `plan`: cualquier cambio al plan que no sea tildar la tarea propia.
+- `pantalla-<nombre>`: una pantalla de gestión con lo suyo (`views/<Nombre>.svelte` y `components/<nombre>/`): `pantalla-productos`, `pantalla-clientes`, `pantalla-compras`, `pantalla-configuracion`, `pantalla-cobros-recibidos`, `pantalla-facturacion-pendiente`. Una tarea que agrega una sección a esa pantalla (por ejemplo Backup en Configuración) y T-DIS-06 la toman por turno.
 
 **Cómo armar los carriles (Dueño u orquestador al proponerlos):**
 - Dos tareas van en carriles distintos solo si no comparten zona caliente ni hay «Depende de» entre ellas. Si comparten zona, van en el mismo carril, una detrás de otra.

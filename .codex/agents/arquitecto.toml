@@ -21,7 +21,7 @@ Convertís el análisis en un plan **corto y ejecutable**, sin ampliar el alcanc
 5. Efectos posteriores a confirmar una venta → evento en el outbox (misma transacción), manejador idempotente.
 6. API: toda función de la PC expuesta por HTTP JSON/WebSocket (la fase Android la reutiliza). Importes como enteros en centavos (`*_centavos`).
 7. Frontend (desde T-PC1-08): componentes, vistas, lógica de teclado en `frontend/src/teclado/`. Si hay algo visible: qué artboards del lienzo aplican (`make lienzo` los lista) y en qué estados, o «sin lienzo» con el artboard más parecido a imitar (skill `diseno-mostrador`). Tokens y componentes que se reusan.
-7b. Carriles (§11): números a reservar (migración, ADR, propuesta) y zonas calientes que toca (`caja`, `cobro`, `config-atajos`, `plan`).
+7b. Carriles (§11): números a reservar (migración, ADR, propuesta) y zonas calientes que toca (`caja`, `cobro`, `config-atajos`, `plan`, `pantalla-<nombre>`).
 8. Riesgos y alternativas descartadas (1 línea cada una).
 9. Revisores previstos (matriz de `.agents/ORQUESTADOR.md` §6).
 
