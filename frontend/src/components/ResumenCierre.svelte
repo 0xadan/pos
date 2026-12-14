@@ -1,12 +1,30 @@
 <script lang="ts">
-  // Totales y movimientos del turno, compartido por el Cierre X, F2 y el Cierre
-  // Z (RF-20, RN-22, propuesta 0010). Solo muestra lo que calculó el backend;
-  // no tiene el efectivo esperado (arqueo ciego: lo agrega el modal del F2/Z
-  // después de declarar). Plan T-PC1-18, tanda 3.
+  // Totales y movimientos del turno como el lienzo del Cierre del turno (T-DIS-04 carril C; relevamiento §12 y
+  // §20.1): dos tarjetas a la par. «Ventas por medio» igual en X, F2 y Z. La segunda depende de si ya se declaró:
+  // con `esperadoCentavos` (F2 y Z, después de contar) es «Efectivo en el cajón» con «Debería haber»; sin él (X,
+  // arqueo ciego, maestro §10) es «Movimientos del turno», sin suma. Se conservan aunque el lienzo no los dibuje
+  // (decisión 4): ventas por cuenta, lotes de tarjeta, cobros de cuenta, gastos, devoluciones en efectivo y el
+  // detalle de movimientos (RF-20, RN-22). Solo muestra lo que calculó el backend; el total vendido es la suma
+  // entera de los medios que llegaron. Sin style= (CSP).
+  import type { Snippet } from 'svelte'
   import type { ResumenTurnoCaja, TipoMovimientoCaja } from '../lib/cajaApi'
+  import { importeEgreso } from '../lib/cierre'
   import { formatearPantalla } from '../lib/dinero'
 
-  let { resumen }: { resumen: ResumenTurnoCaja } = $props()
+  let {
+    resumen,
+    esperadoCentavos = null,
+    mostrarLotes = true,
+    extra,
+  }: {
+    resumen: ResumenTurnoCaja
+    /** Efectivo esperado (RN-22) que ya calculó el backend; null en el X (arqueo ciego). */
+    esperadoCentavos?: number | null
+    /** El Z muestra los lotes en la conciliación: acá no se repiten. */
+    mostrarLotes?: boolean
+    /** Al final de «Ventas por medio» (la conciliación de lotes del Z). */
+    extra?: Snippet
+  } = $props()
 
   const hora = new Intl.DateTimeFormat('es-AR', {
     timeZone: 'America/Argentina/Buenos_Aires',
@@ -24,13 +42,14 @@
     hour12: false,
   })
 
-  const ROTULO_MEDIO: Readonly<Record<string, string>> = {
-    EFECTIVO: 'Ventas en efectivo',
-    FIADO: 'Ventas fiado',
-    TRANSFERENCIA: 'Ventas por transferencia',
-    QR: 'Ventas con QR',
-    TARJETA: 'Ventas con tarjeta',
-  }
+  // Orden y nombres del lienzo; los cinco siempre (como el impreso, con $0).
+  const MEDIOS: ReadonlyArray<[string, string]> = [
+    ['EFECTIVO', 'Efectivo'],
+    ['TRANSFERENCIA', 'Transferencia'],
+    ['QR', 'QR'],
+    ['TARJETA', 'Tarjeta'],
+    ['FIADO', 'Fiado'],
+  ]
   const ROTULO_MOV: Readonly<Record<TipoMovimientoCaja, string>> = {
     INGRESO: 'Ingreso',
     RETIRO: 'Retiro',
@@ -38,98 +57,101 @@
     GASTO: 'Gasto',
   }
 
-  function rotuloMedio(medio: string): string {
-    return ROTULO_MEDIO[medio] ?? `Ventas ${medio.toLowerCase()}`
-  }
-
   const medios = $derived.by(() => {
     const m = new Map(resumen.ventasPorMedio.map((v) => [v.medio, v.montoCentavos]))
-    // Efectivo y fiado siempre (como el impreso); los demás, si vinieron.
-    const filas = [
-      { medio: 'EFECTIVO', montoCentavos: m.get('EFECTIVO') ?? 0 },
-      { medio: 'FIADO', montoCentavos: m.get('FIADO') ?? 0 },
-    ]
+    const filas = MEDIOS.map(([medio, nombre]) => ({ medio, nombre, montoCentavos: m.get(medio) ?? 0 }))
     for (const v of resumen.ventasPorMedio) {
-      if (v.medio !== 'EFECTIVO' && v.medio !== 'FIADO') filas.push(v)
+      if (!MEDIOS.some(([medio]) => medio === v.medio)) filas.push({ medio: v.medio, nombre: v.medio, montoCentavos: v.montoCentavos })
     }
     return filas
   })
+  const totalVendido = $derived(medios.reduce((s, v) => s + v.montoCentavos, 0))
+  const efectivoVentas = $derived(medios[0].montoCentavos)
+  const textoVentas = $derived(`${resumen.cantidadVentas} ${resumen.cantidadVentas === 1 ? 'venta' : 'ventas'}`)
+
+  const claseTarjeta =
+    'flex min-h-0 flex-col overflow-y-auto rounded-[0.75em] border border-borde bg-suave px-[1.25em] py-[1em]'
+  const claseTitulo = 'mb-[0.6154em] text-[0.8125em] font-bold uppercase tracking-[0.05em] text-tinta-2'
+  const claseFila = 'flex items-baseline justify-between gap-[1em] py-[0.375em] leading-[1.1875]'
+  const claseSub = 'mt-[0.5em] border-t border-superficie-2 pt-[0.5em]'
+  const claseSubtitulo = 'text-[0.875em] font-semibold text-tinta-2'
 </script>
 
-<div class="rounded-lg border border-slate-200" data-testid="resumen-cierre">
-  <dl class="grid grid-cols-[1fr_auto] gap-x-6 gap-y-1.5 px-4 py-3 text-base">
-    <dt class="text-slate-600">Apertura</dt>
-    <dd class="text-right">{fechaHora.format(new Date(resumen.apertura))}</dd>
-    <dt class="text-slate-600">Hasta</dt>
-    <dd class="text-right">{fechaHora.format(new Date(resumen.hasta))}</dd>
-    <dt class="text-slate-600">Operador</dt>
-    <dd class="text-right">{resumen.operador}</dd>
-    <dt class="text-slate-600">Fondo fijo</dt>
-    <dd class="text-right font-semibold">{formatearPantalla(resumen.fondoFijoCentavos)}</dd>
-    <dt class="text-slate-600">Cantidad de ventas</dt>
-    <dd class="text-right">{resumen.cantidadVentas}</dd>
-    {#each medios as v (v.medio)}
-      <dt class="text-slate-600">{rotuloMedio(v.medio)}</dt>
-      <dd class="text-right font-semibold">{formatearPantalla(v.montoCentavos)}</dd>
-    {/each}
-    <dt class="text-slate-600">Cobros de cuenta corriente</dt>
-    <dd class="text-right font-semibold">{formatearPantalla(resumen.cobrosCcEfectivoCentavos)}</dd>
-    <dt class="text-slate-600">Ingresos</dt>
-    <dd class="text-right font-semibold">{formatearPantalla(resumen.ingresosCentavos)}</dd>
-    <dt class="text-slate-600">Retiros</dt>
-    <dd class="text-right font-semibold">{formatearPantalla(resumen.retirosCentavos)}</dd>
-    <dt class="text-slate-600">Pagos a proveedores</dt>
-    <dd class="text-right font-semibold">{formatearPantalla(resumen.pagosProveedorCentavos)}</dd>
-    {#if resumen.gastosCentavos !== 0}
-      <dt class="text-slate-600">Gastos</dt>
-      <dd class="text-right font-semibold">{formatearPantalla(resumen.gastosCentavos)}</dd>
-    {/if}
-    <dt class="text-slate-600">Devoluciones en efectivo</dt>
-    <dd class="text-right font-semibold">{formatearPantalla(resumen.devolucionesEfectivoCentavos)}</dd>
-  </dl>
+{#snippet fila(nombre: string, importe: string, testid?: string, fuerte = false, testidImporte?: string)}
+  <div class="{claseFila} {fuerte ? 'font-bold' : ''}" data-testid={testid}>
+    <span class="min-w-0 truncate">{nombre}</span>
+    <span class="shrink-0 tabular-nums" data-testid={testidImporte}>{importe}</span>
+  </div>
+{/snippet}
 
-  {#if (resumen.ventasPorCuenta?.length ?? 0) > 0}
-    <div class="border-t border-slate-200 px-4 py-3" data-testid="cierre-ventas-por-cuenta">
-      <p class="text-sm font-semibold text-slate-700">Ventas por cuenta</p>
-      <ul class="mt-1 space-y-1">
-        {#each resumen.ventasPorCuenta ?? [] as vc (vc.cuentaCobroId)}
-          <li class="flex items-baseline justify-between gap-4 text-base" data-testid="cierre-cuenta-fila">
-            <span class="min-w-0 truncate text-slate-700">{vc.cuentaNombre}</span>
-            <span class="shrink-0 font-semibold">{formatearPantalla(vc.montoCentavos)}</span>
-          </li>
-        {/each}
-      </ul>
-    </div>
-  {/if}
+<div class="flex min-h-0 flex-1 flex-col gap-[0.5em]" data-testid="resumen-cierre">
+  <div class="grid min-h-0 flex-1 grid-cols-2 gap-[1em]">
+    <section class={claseTarjeta} aria-label="Ventas por medio">
+      <h3 class={claseTitulo}>Ventas por medio</h3>
+      {#each medios as v (v.medio)}
+        {@render fila(v.nombre, formatearPantalla(v.montoCentavos), `cierre-medio-${v.nombre}`)}
+      {/each}
+      {@render fila(`Total vendido · ${textoVentas}`, formatearPantalla(totalVendido), 'cierre-total-vendido', true)}
 
-  {#if (resumen.lotesTarjeta?.length ?? 0) > 0}
-    <div class="border-t border-slate-200 px-4 py-3" data-testid="cierre-lotes-tarjeta">
-      <p class="text-sm font-semibold text-slate-700">Lotes de tarjeta</p>
-      <ul class="mt-1 space-y-1">
-        {#each resumen.lotesTarjeta ?? [] as lt (`${lt.cuentaCobroId}:${lt.lote}`)}
-          <li class="flex items-baseline justify-between gap-4 text-base" data-testid="cierre-lote-fila">
-            <span class="min-w-0 truncate text-slate-700">{lt.cuentaNombre} · Lote {lt.lote} ({lt.cantidadPagos})</span>
-            <span class="shrink-0 font-semibold">{formatearPantalla(lt.esperadoCentavos)}</span>
-          </li>
-        {/each}
-      </ul>
-    </div>
-  {/if}
+      {#if (resumen.ventasPorCuenta?.length ?? 0) > 0}
+        <div class={claseSub} data-testid="cierre-ventas-por-cuenta">
+          <p class={claseSubtitulo}>Por cuenta de cobro</p>
+          {#each resumen.ventasPorCuenta ?? [] as vc (vc.cuentaCobroId)}
+            {@render fila(vc.cuentaNombre, formatearPantalla(vc.montoCentavos), 'cierre-cuenta-fila')}
+          {/each}
+        </div>
+      {/if}
 
-  {#if resumen.movimientos.length > 0}
-    <div class="border-t border-slate-200 px-4 py-3">
-      <p class="text-sm font-semibold text-slate-700">Movimientos</p>
-      <ul class="mt-1 space-y-1">
-        {#each resumen.movimientos as m (m.id)}
-          <li class="flex items-baseline justify-between gap-4 text-base" data-testid="cierre-movimiento">
-            <span class="min-w-0 truncate">
-              <span class="text-slate-500">{hora.format(new Date(m.fechaHora))}</span>
-              {ROTULO_MOV[m.tipo]}{#if m.tipo === 'PAGO_PROVEEDOR' && m.proveedorNombre}: {m.proveedorNombre}{:else if m.concepto}: {m.concepto}{/if}
-            </span>
-            <span class="shrink-0 font-semibold">{formatearPantalla(m.montoCentavos)}</span>
-          </li>
-        {/each}
-      </ul>
-    </div>
-  {/if}
+      {#if mostrarLotes && (resumen.lotesTarjeta?.length ?? 0) > 0}
+        <div class={claseSub} data-testid="cierre-lotes-tarjeta">
+          <p class={claseSubtitulo}>Lotes de tarjeta</p>
+          {#each resumen.lotesTarjeta ?? [] as lt (`${lt.cuentaCobroId}:${lt.lote}`)}
+            {@render fila(`${lt.cuentaNombre} · Lote ${lt.lote} (${lt.cantidadPagos})`, formatearPantalla(lt.esperadoCentavos), 'cierre-lote-fila')}
+          {/each}
+        </div>
+      {/if}
+      {@render extra?.()}
+    </section>
+
+    <section class={claseTarjeta} aria-label={esperadoCentavos === null ? 'Movimientos del turno' : 'Efectivo en el cajón'}>
+      <h3 class={claseTitulo}>{esperadoCentavos === null ? 'Movimientos del turno' : 'Efectivo en el cajón'}</h3>
+      {@render fila('Fondo fijo', formatearPantalla(resumen.fondoFijoCentavos))}
+      {#if esperadoCentavos !== null}
+        {@render fila('Efectivo de ventas', formatearPantalla(efectivoVentas))}
+      {/if}
+      {#if resumen.cobrosCcEfectivoCentavos !== 0}
+        {@render fila('Cobros de cuenta', formatearPantalla(resumen.cobrosCcEfectivoCentavos))}
+      {/if}
+      {@render fila('Retiros', importeEgreso(resumen.retirosCentavos))}
+      {@render fila('Pagos a proveedores', importeEgreso(resumen.pagosProveedorCentavos))}
+      {@render fila('Ingresos', formatearPantalla(resumen.ingresosCentavos))}
+      {#if resumen.gastosCentavos !== 0}
+        {@render fila('Gastos', importeEgreso(resumen.gastosCentavos))}
+      {/if}
+      {#if resumen.devolucionesEfectivoCentavos !== 0}
+        {@render fila('Devoluciones en efectivo', importeEgreso(resumen.devolucionesEfectivoCentavos))}
+      {/if}
+      {#if esperadoCentavos !== null}
+        {@render fila('Debería haber', formatearPantalla(esperadoCentavos), undefined, true, 'declaracion-esperado')}
+      {/if}
+
+      {#if resumen.movimientos.length > 0}
+        <div class={claseSub}>
+          <p class={claseSubtitulo}>Detalle</p>
+          {#each resumen.movimientos as m (m.id)}
+            <div class="{claseFila} text-[0.9375em]" data-testid="cierre-movimiento">
+              <span class="min-w-0 truncate">
+                <span class="text-tinta-2">{hora.format(new Date(m.fechaHora))}</span>
+                {ROTULO_MOV[m.tipo]}{#if m.tipo === 'PAGO_PROVEEDOR' && m.proveedorNombre}: {m.proveedorNombre}{:else if m.concepto}: {m.concepto}{/if}
+              </span>
+              <span class="shrink-0 tabular-nums">{formatearPantalla(m.montoCentavos)}</span>
+            </div>
+          {/each}
+        </div>
+      {/if}
+    </section>
+  </div>
+  <p class="shrink-0 text-[0.875em] text-tinta-2" data-testid="cierre-turno-datos">
+    Abrió {fechaHora.format(new Date(resumen.apertura))} · Hasta {fechaHora.format(new Date(resumen.hasta))} · {resumen.operador}
+  </p>
 </div>

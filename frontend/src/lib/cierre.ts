@@ -34,3 +34,16 @@ export function textoTicketsEnEspera(n: number): string | null {
   if (n === 1) return 'Hay 1 ticket en espera. Pasa al turno siguiente.'
   return `Hay ${n} tickets en espera. Pasan al turno siguiente.`
 }
+
+/** Diferencia como el lienzo del Cierre del turno: 'Faltan $300' | 'Sobran $100' | 'Sin diferencia' (T-DIS-04). */
+export function textoDiferenciaLienzo(diferenciaCentavos: number): string {
+  const tipo = tipoDiferencia(diferenciaCentavos)
+  if (tipo === 'sin_diferencia') return 'Sin diferencia'
+  const importe = formatearPantalla(Math.abs(diferenciaCentavos))
+  return tipo === 'sobrante' ? `Sobran ${importe}` : `Faltan ${importe}`
+}
+
+/** Egreso del cajón (retiros, pagos, gastos, devoluciones) como el lienzo: '− $5.000'; '$0' sin signo (T-DIS-04). */
+export function importeEgreso(centavos: number): string {
+  return centavos > 0 ? `− ${formatearPantalla(centavos)}` : formatearPantalla(centavos)
+}

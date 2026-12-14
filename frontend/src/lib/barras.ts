@@ -1,0 +1,13 @@
+// Barras del Informe de ventas (T-DIS-04 carril C; relevamiento §13.5). Sin style= (CSP): el ancho es una de
+// PASOS_BARRA + 1 clases fijas. El paso es la parte del total, de a 5 %, con aritmética entera (redondeo a la
+// mitad hacia arriba; es solo dibujo, no dinero). Puro.
+export const PASOS_BARRA = 20
+
+/** Paso de 0 a PASOS_BARRA de `monto` sobre `total` (centavos enteros). Negativos y total ≤ 0 → 0. */
+export function pasoBarra(monto: number, total: number): number {
+  if (!Number.isSafeInteger(monto) || !Number.isSafeInteger(total)) throw new RangeError('centavos no enteros')
+  if (monto <= 0 || total <= 0) return 0
+  if (monto >= total) return PASOS_BARRA
+  // monto * 2 * PASOS_BARRA cabe en un entero seguro para importes de hasta 10^10 centavos.
+  return Math.floor((monto * 2 * PASOS_BARRA + total) / (2 * total))
+}

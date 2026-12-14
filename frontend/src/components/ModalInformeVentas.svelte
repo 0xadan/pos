@@ -1,26 +1,41 @@
 <script lang="ts">
   // Informe básico de ventas (Alt+Z; RF-64, CP-42, HU-19). Modo MODAL
-  // 'ignorar'. La tabla tiene las mismas columnas, filas y orden que el CSV.
-  // ←/→ cambian de vista. T-PC1-22.
-  import { onMount, tick } from 'svelte'
+  // 'ignorar'. Las filas tienen las mismas columnas, filas y orden que el CSV.
+  // ←/→ cambian de vista. T-PC1-22. T-DIS-04 carril C (relevamiento §13,
+  // decisión 8): como el lienzo (960×660): segmentado de vistas, píldoras de
+  // período + «Otro rango», «Vendido», «Ventas» y «Ticket promedio» (del
+  // backend), barras por medio, producto y rubro con una escala fija de clases
+  // (sin style=, CSP), «Descargar CSV» e «Imprimir» (POST
+  // /api/informes/ventas/imprimir, sin cajón).
+  import { onMount } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
   import { formatearCantidadEntera, formatearPantalla } from '../lib/dinero'
+  import { pasoBarra } from '../lib/barras'
   import { hoyLocal, periodoCompleto } from '../lib/fecha'
   import { crearClienteInformes, type InformeVentas, type Periodo, type VistaInforme } from '../lib/informesApi'
+  import { periodoElegido, rotuloPeriodo } from '../lib/periodo'
   import { api } from '../stores/sesion.svelte'
-  import FiltroPeriodo from './FiltroPeriodo.svelte'
+  import MarcoModal from './marco/MarcoModal.svelte'
+  import PildorasPeriodo from './marco/PildorasPeriodo.svelte'
+  import Segmentado from './marco/Segmentado.svelte'
 
   let { onCerrar }: { onCerrar: () => void } = $props()
 
   const informes = crearClienteInformes(api)
   const audio = crearAudioWeb()
 
-  const VISTAS: Array<{ vista: VistaInforme; nombre: string; columnas: string[]; textos: number }> = [
-    { vista: 'dia', nombre: 'Día', columnas: ['Fecha', 'Tickets', 'Ventas', 'Devoluciones', 'Neto'], textos: 1 },
-    { vista: 'medio', nombre: 'Medio', columnas: ['Medio', 'Importe'], textos: 1 },
-    { vista: 'producto', nombre: 'Producto', columnas: ['Producto', 'Cantidad', 'Unidad', 'Importe'], textos: 1 },
-    { vista: 'rubro', nombre: 'Rubro', columnas: ['Rubro', 'Importe'], textos: 1 },
+  const VISTAS: Array<{ id: VistaInforme; nombre: string }> = [
+    { id: 'dia', nombre: 'Por día' },
+    { id: 'medio', nombre: 'Por medio' },
+    { id: 'producto', nombre: 'Por producto' },
+    { id: 'rubro', nombre: 'Por rubro' },
+  ]
+  const COLUMNAS_DIA = ['Fecha', 'Tickets', 'Ventas', 'Devoluciones', 'Neto']
+  // Escala fija del ancho de las barras (lib/barras.ts: 0 a 20, de a 5 %). Literales para que Tailwind las vea.
+  const ANCHOS = [
+    'w-0', 'w-[5%]', 'w-[10%]', 'w-[15%]', 'w-[20%]', 'w-[25%]', 'w-[30%]', 'w-[35%]', 'w-[40%]', 'w-[45%]', 'w-[50%]',
+    'w-[55%]', 'w-[60%]', 'w-[65%]', 'w-[70%]', 'w-[75%]', 'w-[80%]', 'w-[85%]', 'w-[90%]', 'w-[95%]', 'w-full',
   ]
   const MEDIOS: Record<string, string> = {
     EFECTIVO: 'Efectivo',
@@ -33,18 +48,23 @@
 
   let dialogo: HTMLDivElement | undefined = $state()
   let botonCsv: HTMLButtonElement | undefined = $state()
+  const hoy = hoyLocal()
 
-  let desde = $state(hoyLocal())
-  let hasta = $state(hoyLocal())
+  let desde = $state(hoy)
+  let hasta = $state(hoy)
   let vista = $state<VistaInforme>('dia')
   let informe = $state<InformeVentas | null>(null)
   // Período del informe en pantalla: el CSV sale con este, no con lo que se está editando.
   let periodo = $state<Periodo | null>(null)
   let error = $state<string | null>(null)
   let aviso = $state<string | null>(null)
+  let imprimiendo = $state(false)
   let pedido = 0
 
-  const actual = $derived(VISTAS.find((v) => v.vista === vista) ?? VISTAS[0])
+  // «Vendido hoy / ayer / esta semana / en el período», según lo que está en pantalla.
+  const rotuloVendido = $derived(
+    `Vendido ${rotuloPeriodo(periodo === null ? 'otro' : periodoElegido(periodo.desde, periodo.hasta, hoy))}`,
+  )
 
   function fechaCorta(iso: string): string {
     const [a, m, d] = iso.split('-')
@@ -56,30 +76,46 @@
     return milesimas < 0 ? `-${texto}` : texto
   }
 
-  const filas = $derived.by((): string[][] => {
+  const filasDia = $derived.by((): string[][] => {
     if (informe === null) return []
-    if (vista === 'dia') {
-      return informe.dias.map((d) => [
-        fechaCorta(d.fecha),
-        String(d.tickets),
-        formatearPantalla(d.ventasCentavos),
-        formatearPantalla(d.devolucionesCentavos),
-        formatearPantalla(d.netoCentavos),
-      ])
-    }
+    return informe.dias.map((d) => [
+      fechaCorta(d.fecha),
+      String(d.tickets),
+      formatearPantalla(d.ventasCentavos),
+      formatearPantalla(d.devolucionesCentavos),
+      formatearPantalla(d.netoCentavos),
+    ])
+  })
+
+  interface FilaBarra {
+    clave: string
+    nombre: string
+    /** Cantidad y unidad (solo por producto), como columnas del CSV. */
+    detalle: [string, string] | null
+    montoCentavos: number
+  }
+
+  const filasBarra = $derived.by((): FilaBarra[] => {
+    if (informe === null) return []
     if (vista === 'medio') {
-      return informe.medios.map((m) => [MEDIOS[m.medio] ?? m.medio, formatearPantalla(m.montoCentavos)])
+      return informe.medios.map((m) => ({ clave: m.medio, nombre: MEDIOS[m.medio] ?? m.medio, detalle: null, montoCentavos: m.montoCentavos }))
     }
     if (vista === 'producto') {
-      return informe.productos.map((p) => [
-        p.nombre,
-        cantidad(p.cantidadMilesimas),
-        p.unidad,
-        formatearPantalla(p.montoCentavos),
-      ])
+      return informe.productos.map((p, i) => ({
+        clave: `${p.productoId ?? 'x'}-${i}`,
+        nombre: p.nombre,
+        detalle: [cantidad(p.cantidadMilesimas), p.unidad],
+        montoCentavos: p.montoCentavos,
+      }))
     }
-    return informe.rubros.map((r) => [r.nombre, formatearPantalla(r.montoCentavos)])
+    if (vista === 'rubro') {
+      return informe.rubros.map((r, i) => ({ clave: `${r.rubroId ?? 'x'}-${i}`, nombre: r.nombre, detalle: null, montoCentavos: r.montoCentavos }))
+    }
+    return []
   })
+  // La barra es la parte de lo positivo (las devoluciones de señas restan y van sin barra).
+  const totalBarras = $derived(filasBarra.reduce((s, f) => s + Math.max(f.montoCentavos, 0), 0))
+  const sinFilas = $derived(informe !== null && (vista === 'dia' ? filasDia.length === 0 : filasBarra.length === 0))
 
   async function cargar(): Promise<void> {
     const n = ++pedido
@@ -115,12 +151,26 @@
     aviso = `Descargando ventas-${vista}-${periodo.desde}-a-${periodo.hasta}.csv (carpeta Descargas)`
   }
 
-  async function elegir(v: VistaInforme, enfocar = false): Promise<void> {
+  function elegir(v: VistaInforme): void {
     vista = v
     aviso = null
-    if (!enfocar) return
-    await tick()
-    document.getElementById(`informe-tab-${v}`)?.focus()
+  }
+
+  async function imprimir(): Promise<void> {
+    if (periodo === null || imprimiendo) return
+    imprimiendo = true
+    error = null
+    aviso = null
+    try {
+      await informes.imprimir(vista, periodo)
+      aviso = 'Informe impreso.'
+    } catch (e) {
+      audio.error()
+      if (e instanceof ErrorApi) error = e.codigo === 'sin_conexion' ? MENSAJE_SIN_CONEXION : e.message
+      else error = MENSAJE_GENERICO
+    } finally {
+      imprimiendo = false
+    }
   }
 
   function alTeclear(ev: KeyboardEvent): void {
@@ -128,16 +178,15 @@
     // En las fechas las flechas son del campo.
     if (ev.target instanceof HTMLInputElement || ev.altKey || ev.ctrlKey || ev.metaKey) return
     ev.preventDefault()
-    const i = VISTAS.findIndex((v) => v.vista === vista)
+    const i = VISTAS.findIndex((v) => v.id === vista)
     const paso = ev.key === 'ArrowRight' ? 1 : VISTAS.length - 1
-    void elegir(VISTAS[(i + paso) % VISTAS.length].vista, true)
+    elegir(VISTAS[(i + paso) % VISTAS.length].id)
   }
 
   /** Enter (lo reparte la caja). */
   export async function confirmar(): Promise<void> {
     const activo = document.activeElement
     if (activo === botonCsv) descargar()
-    else if (activo instanceof HTMLElement && activo.dataset.vista) await elegir(activo.dataset.vista as VistaInforme)
     else await cargar()
   }
 
@@ -151,97 +200,98 @@
   })
 </script>
 
-<div class="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/50 p-4" role="presentation">
-  <div
-    class="flex max-h-[92vh] w-full max-w-4xl flex-col rounded-xl bg-white p-6 shadow-xl outline-none"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="titulo-informe-ventas"
-    tabindex="-1"
-    bind:this={dialogo}
-    onkeydown={alTeclear}
-  >
-    <div class="flex items-baseline justify-between gap-2">
-      <h2 id="titulo-informe-ventas" class="text-2xl font-bold text-slate-900">Informe de ventas</h2>
-      <span class="text-sm text-slate-500">← → cambiar vista · Esc cerrar</span>
+<MarcoModal
+  titulo="Informe de ventas"
+  idTitulo="titulo-informe-ventas"
+  tamano="h-[41.25em] max-w-[60em]"
+  bind:dialogo
+  {onCerrar}
+  onkeydown={alTeclear}
+  claseCuerpo="flex flex-col gap-[0.875em] px-[1.5em] py-[1.25em]"
+>
+  <Segmentado opciones={VISTAS} elegido={vista} onElegir={elegir} etiqueta="Vistas del informe" testid="informe-vista" />
+  <PildorasPeriodo id="informe" bind:desde bind:hasta {hoy} onCambio={() => void cargar()} />
+
+  {#if error}
+    <p class="shrink-0 rounded-[0.75em] bg-error-fondo px-[1em] py-[0.75em] font-semibold text-error-texto" role="alert">{error}</p>
+  {/if}
+  {#if aviso}
+    <p class="shrink-0 rounded-[0.75em] bg-exito-fondo px-[1em] py-[0.75em] font-semibold text-exito-texto" role="status">{aviso}</p>
+  {/if}
+
+  <div class="grid shrink-0 grid-cols-3 gap-[0.75em]">
+    <div class="rounded-[0.75em] bg-fondo px-[1em] py-[0.75em]">
+      <p class="flex items-baseline justify-between gap-[0.5em] text-[0.875em] text-tinta-2">
+        <span>{rotuloVendido}</span>
+        {#if informe}<span>Neto <span data-testid="informe-neto">{formatearPantalla(informe.netoCentavos)}</span></span>{/if}
+      </p>
+      <p class="text-[1.75em] leading-tight font-extrabold tabular-nums" data-testid="informe-vendido">
+        {informe ? formatearPantalla(informe.ventasCentavos) : '—'}
+      </p>
     </div>
-
-    {#if error}
-      <p class="mt-3 rounded-lg bg-red-50 px-4 py-2 font-medium text-red-700" role="alert">{error}</p>
-    {/if}
-    {#if aviso}
-      <p class="mt-3 rounded-lg bg-emerald-50 px-4 py-2 font-medium text-emerald-800" role="status">{aviso}</p>
-    {/if}
-
-    <div class="mt-4 flex flex-wrap items-end gap-3">
-      <FiltroPeriodo id="informe" bind:desde bind:hasta onCambio={() => void cargar()} />
-      {#if informe}
-        <div class="ml-auto text-right">
-          <p class="text-sm text-slate-500">Neto · {informe.tickets} tickets</p>
-          <p data-testid="informe-neto" class="text-3xl font-bold text-slate-900">
-            {formatearPantalla(informe.netoCentavos)}
-          </p>
-        </div>
-      {/if}
+    <div class="rounded-[0.75em] bg-fondo px-[1em] py-[0.75em]">
+      <p class="text-[0.875em] text-tinta-2">Ventas</p>
+      <p class="text-[1.75em] leading-tight font-extrabold tabular-nums" data-testid="informe-tickets">{informe ? informe.tickets : '—'}</p>
     </div>
-
-    <div class="mt-4 flex gap-2" role="tablist" aria-label="Vistas del informe">
-      {#each VISTAS as v (v.vista)}
-        <button
-          type="button"
-          role="tab"
-          id="informe-tab-{v.vista}"
-          data-vista={v.vista}
-          aria-selected={v.vista === vista}
-          class="rounded-lg px-4 py-2 text-base font-semibold {v.vista === vista
-            ? 'bg-slate-900 text-white'
-            : 'bg-slate-100 text-slate-700'}"
-          onclick={() => void elegir(v.vista)}
-        >
-          {v.nombre}
-        </button>
-      {/each}
-    </div>
-
-    <div class="mt-3 min-h-48 flex-1 overflow-y-auto rounded-lg border border-slate-200" role="tabpanel">
-      {#if informe}
-        <table data-testid="informe-tabla" class="w-full border-collapse text-base">
-          <thead>
-            <tr class="border-b bg-slate-50 text-slate-600">
-              {#each actual.columnas as columna, i (columna)}
-                <th class="px-3 py-2 {i < actual.textos ? 'text-left' : 'text-right'}">{columna}</th>
-              {/each}
-            </tr>
-          </thead>
-          <tbody>
-            {#each filas as fila, f (f)}
-              <tr class="border-b last:border-b-0">
-                {#each fila as celda, i (i)}
-                  <td class="px-3 py-2 {i < actual.textos ? 'text-left' : 'text-right'}">{celda}</td>
-                {/each}
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-        {#if filas.length === 0}
-          <p class="px-4 py-6 text-center text-slate-600">No hay ventas en el período.</p>
-        {/if}
-      {:else if !error}
-        <p class="px-4 py-6 text-center text-slate-500">Cargando informe…</p>
-      {/if}
-    </div>
-
-    <div class="mt-4 flex justify-between gap-3">
-      <button
-        type="button"
-        bind:this={botonCsv}
-        class="rounded-lg bg-slate-900 px-4 py-2.5 text-base font-semibold text-white disabled:opacity-60"
-        disabled={periodo === null}
-        onclick={descargar}
-      >
-        Descargar CSV
-      </button>
-      <button type="button" class="rounded-lg px-4 py-2 text-lg" tabindex="-1" onclick={onCerrar}>Cerrar (Esc)</button>
+    <div class="rounded-[0.75em] bg-fondo px-[1em] py-[0.75em]">
+      <p class="text-[0.875em] text-tinta-2">Ticket promedio</p>
+      <p class="text-[1.75em] leading-tight font-extrabold tabular-nums" data-testid="informe-promedio">
+        {informe?.ticketPromedioCentavos !== undefined ? formatearPantalla(informe.ticketPromedioCentavos) : '—'}
+      </p>
     </div>
   </div>
-</div>
+
+  <div class="min-h-0 flex-1 overflow-y-auto rounded-[0.75em] border border-borde px-[1em] py-[0.5em]" role="tabpanel" aria-label="Detalle del informe">
+    {#if informe && vista === 'dia'}
+      <table data-testid="informe-tabla" class="w-full border-collapse">
+        <thead>
+          <tr class="h-[3em] border-b border-superficie-2 text-left text-[0.8125em] font-bold tracking-[0.05em] text-tinta-2 uppercase">
+            {#each COLUMNAS_DIA as columna, i (columna)}
+              <th class={i === 0 ? 'text-left' : 'text-right'}>{columna}</th>
+            {/each}
+          </tr>
+        </thead>
+        <tbody>
+          {#each filasDia as fila, f (f)}
+            <tr class="h-[3em] border-b border-superficie-2 last:border-b-0">
+              {#each fila as celda, i (i)}
+                <td class="tabular-nums {i === 0 ? 'text-left' : 'text-right'} {i === fila.length - 1 ? 'font-bold' : ''}">{celda}</td>
+              {/each}
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    {:else if informe}
+      <ul data-testid="informe-barras">
+        {#each filasBarra as f (f.clave)}
+          <li class="grid h-[3em] grid-cols-[8.75em_1fr_6.875em] items-center gap-[0.875em]" data-testid="informe-fila">
+            <span class="flex min-w-0 flex-col leading-tight">
+              <span class="truncate font-semibold" data-celda title={f.nombre}>{f.nombre}</span>
+              {#if f.detalle}
+                <span class="text-[0.8125em] text-tinta-2"><span data-celda>{f.detalle[0]}</span> <span data-celda>{f.detalle[1]}</span></span>
+              {/if}
+            </span>
+            <span class="h-[1.25em] rounded-[0.25em] bg-superficie-2">
+              <span class="block h-full rounded-[0.25em] bg-foco {ANCHOS[pasoBarra(f.montoCentavos, totalBarras)]}" data-testid="informe-barra"></span>
+            </span>
+            <span class="text-right font-bold tabular-nums" data-celda>{formatearPantalla(f.montoCentavos)}</span>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    {#if sinFilas}
+      <p class="px-[1em] py-[1.5em] text-center text-tinta-2">No hay ventas en el período.</p>
+    {:else if !informe && !error}
+      <p class="px-[1em] py-[1.5em] text-center text-tinta-2">Cargando informe…</p>
+    {/if}
+  </div>
+
+  {#snippet pie()}
+    <button type="button" bind:this={botonCsv} class="boton-secundario" disabled={periodo === null} onclick={descargar}>
+      Descargar CSV
+    </button>
+    <button type="button" class="boton-secundario" tabindex="-1" disabled={periodo === null || imprimiendo} onclick={() => void imprimir()}>
+      {imprimiendo ? 'Imprimiendo…' : 'Imprimir'}
+    </button>
+  {/snippet}
+</MarcoModal>

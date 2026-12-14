@@ -1,9 +1,11 @@
 // Informe básico de ventas (Alt+Z; T-PC1-22; RF-64, CP-42, RF-35, RN-15, HU-19).
 // Fija, en ModalInformeVentas:
-//   role="dialog" "Informe de ventas"; getByLabel('Desde'/'Hasta') (type=date, hoy);
-//   role="tab" "Día" | "Medio" | "Producto" | "Rubro" (aria-selected), ←/→ cambian;
-//   [data-testid="informe-neto"]; [data-testid="informe-tabla"] (<table>) con los
-//   mismos encabezados, columnas, filas y orden que el CSV; botón "Descargar CSV".
+//   role="dialog" "Informe de ventas"; píldora "Hoy" (role=radio) y, tras «Otro rango»
+//   (data-testid="informe-otro-rango"), getByLabel('Desde'/'Hasta') (type=date);
+//   role="tab" "Por día" | "Por medio" | "Por producto" | "Por rubro" (aria-selected), ←/→ cambian;
+//   [data-testid="informe-neto"]; Por día: [data-testid="informe-tabla"] (<table>) con los
+//   mismos encabezados, columnas, filas y orden que el CSV; las demás vistas, barras
+//   [data-testid="informe-fila"] con las celdas del CSV en [data-celda] (T-DIS-04); botón "Descargar CSV".
 //   La fecha se muestra DD/MM/AAAA; importes con formatearPantalla.
 import { readFileSync } from 'node:fs'
 import { expect, test, type Locator, type Page } from '@playwright/test'
@@ -35,9 +37,15 @@ function normalizar(celda: string): string {
   return s
 }
 
-async function filasPantalla(modal: Locator): Promise<string[][]> {
-  const filas = await modal.getByTestId('informe-tabla').locator('tr').all()
-  return Promise.all(filas.map(async (f) => (await f.locator('th, td').allInnerTexts()).map(normalizar)))
+/** Por día es una tabla con encabezado; las demás vistas son barras (T-DIS-04): sus celdas son las del CSV sin el encabezado. */
+async function filasPantalla(modal: Locator, vista: string): Promise<string[][]> {
+  if (vista === 'dia') {
+    const filas = await modal.getByTestId('informe-tabla').locator('tr').all()
+    // textContent: el encabezado se ve en mayúsculas (CSS) pero el texto es el del CSV.
+    return Promise.all(filas.map(async (f) => (await f.locator('th, td').allTextContents()).map(normalizar)))
+  }
+  const filas = await modal.getByTestId('informe-fila').all()
+  return Promise.all(filas.map(async (f) => (await f.locator('[data-celda]').allInnerTexts()).map(normalizar)))
 }
 
 async function descargarCSV(page: Page, modal: Locator, vista: string): Promise<string[][]> {
@@ -97,8 +105,8 @@ test('informe: CP-42 HU-19 cuatro vistas, CSV igual a la pantalla y seña fuera 
   const modal = page.getByRole('dialog', { name: 'Informe de ventas' })
   await expect(modal).toBeVisible()
   await expect(page.getByTestId('indicador-modo')).toHaveText('MODAL')
-  await expect(modal.getByLabel('Desde')).toHaveValue(hoy())
-  await expect(modal.getByLabel('Hasta')).toHaveValue(hoy())
+  // T-DIS-04: el período arranca en la píldora «Hoy» (Desde / Hasta quedan detrás de «Otro rango»).
+  await expect(modal.getByRole('radio', { name: 'Hoy', exact: true })).toHaveAttribute('aria-checked', 'true')
   const neto = await netoAPI(page)
   await expect
     .poll(async () => normalizar(await modal.getByTestId('informe-neto').innerText()))
@@ -111,8 +119,8 @@ test('informe: CP-42 HU-19 cuatro vistas, CSV igual a la pantalla y seña fuera 
   await expect(page.getByTestId('aviso-lector')).toHaveText('Cerrá esta ventana antes de escanear.')
 
   const tab = (name: string) => modal.getByRole('tab', { name, exact: true })
-  await tab('Día').focus()
-  for (const [i, [nombre, vista]] of [['Día', 'dia'], ['Medio', 'medio'], ['Producto', 'producto'], ['Rubro', 'rubro']].entries()) {
+  await tab('Por día').focus()
+  for (const [i, [nombre, vista]] of [['Por día', 'dia'], ['Por medio', 'medio'], ['Por producto', 'producto'], ['Por rubro', 'rubro']].entries()) {
     if (i > 0) {
       await page.waitForTimeout(MS_HUMANO)
       await page.keyboard.press('ArrowRight')
@@ -120,7 +128,7 @@ test('informe: CP-42 HU-19 cuatro vistas, CSV igual a la pantalla y seña fuera 
     await expect(tab(nombre)).toHaveAttribute('aria-selected', 'true')
     const csv = await descargarCSV(page, modal, vista)
     expect(csv.length, vista).toBeGreaterThan(1)
-    expect(await filasPantalla(modal), vista).toEqual(csv)
+    expect(await filasPantalla(modal, vista), vista).toEqual(vista === 'dia' ? csv : csv.slice(1))
     if (vista === 'medio') {
       const senas = csv.find((f) => f[0] === 'Señas y envases')
       expect(Number(senas?.[1])).toBeLessThan(0)
@@ -133,13 +141,14 @@ test('informe: CP-42 HU-19 cuatro vistas, CSV igual a la pantalla y seña fuera 
     await tab(nombre).focus()
   }
   await page.keyboard.press('ArrowLeft')
-  await expect(tab('Producto')).toHaveAttribute('aria-selected', 'true')
+  await expect(tab('Por producto')).toHaveAttribute('aria-selected', 'true')
   // Año a medio tipear: ni consulta ni sonido de error.
   const consultas: string[] = []
   page.on('request', (r) => {
     if (r.url().includes('/api/informes/')) consultas.push(r.url())
   })
   const tonos = await tonosError(page)
+  await modal.getByTestId('informe-otro-rango').click()
   await modal.getByLabel('Desde').fill('0002-01-01')
   await expect(modal.getByRole('alert')).toHaveText('Completá las dos fechas.')
   expect(consultas).toEqual([])

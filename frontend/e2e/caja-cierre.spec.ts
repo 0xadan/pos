@@ -12,8 +12,8 @@
 //
 // Contrato de pantalla que asume la spec (CajaPC.svelte y los modales nuevos):
 //   - Títulos (hueco 17 a): role="dialog" con nombre "Retiro de caja" (R),
-//     "Ingreso a caja" (Alt+I), "Pago a proveedor" (Y), "Declaración de caja"
-//     (F2), "Cierre X" (X), "Cierre Z" (Z), "Reimprimir cierre" (F6). Con
+//     "Ingreso a caja" (Alt+I), "Pago a proveedor" (Y), "Contá el efectivo del cajón"
+//     (F2 y Z), "Cierre X" (X), "Reimprimir cierre" (F6). Con
 //     cualquiera abierto, indicador-modo = "MODAL"; Esc / Alt+V cierran sin
 //     pedir nada y vuelven a "ESCANEO" sin tocar el ticket.
 //   - ModalMovimientoCaja (R / Alt+I): campo "Monto" (foco al abrir) y campo
@@ -27,29 +27,26 @@
 //     hace POST /api/proveedores y deja el proveedor elegido (foco en "Monto");
 //     un nombre repetido muestra el mensaje del backend (role="alert").
 //     Campos "Monto" y "Concepto"; Enter con proveedor elegido y monto confirma.
-//   - ModalDeclaracion (F2 "Declaración de caja" y Z "Cierre Z"):
-//       paso 1: campo "Efectivo contado" (foco); no muestra el esperado
-//               (data-testid="declaracion-esperado" no existe todavía).
-//       Enter → POST /api/caja/turno/cierre-z/previa → paso 2:
-//               data-testid="declaracion-esperado" ("$30.000"),
+//   - ModalDeclaracion (F2 y Z; T-DIS-04 carril C, como el lienzo):
+//       paso 1 «Contá el efectivo del cajón»: tabla por billete (campos "Billetes de $20.000" … "Billetes de $100"
+//               y "Monedas", importe); foco en el primero; no muestra el esperado. Enter pasa a la fila siguiente;
+//               Enter en "Monedas" (o «Declarar» / «Seguir») → POST /api/caja/turno/cierre-z/previa con el total.
+//       F2, paso 2 «Resultado del arqueo»: data-testid="declaracion-esperado" ("$30.000"),
 //               data-testid="declaracion-contado", data-testid="declaracion-diferencia"
-//               ("Sin diferencia" / "Faltante $200" / "Sobrante $100") y el
-//               resumen (data-testid="resumen-cierre").
-//       F2, paso 2: Enter o Esc cierran; no guarda nada.
-//       Z, paso 2: Enter → paso 3 con el texto "¿Cerrar la caja? Después hay que
-//               abrirla con F."; Enter → POST /api/caja/turno/cierre-z → cierra
-//               el modal, la caja queda "Sin turno abierto" y, si hubo tickets
-//               en espera, avisa "Hay 1 ticket en espera. Pasa al turno
-//               siguiente." (plural: "Hay N tickets en espera. Pasan al turno
-//               siguiente."). 409 esperado_cambio → vuelve al paso 2 con el
-//               resumen actualizado y el mensaje del backend (role="alert");
-//               no cierra hasta confirmar de nuevo.
+//               ("Sin diferencia" / "Faltan $200" / "Sobran $100") y el resumen (data-testid="resumen-cierre").
+//               Enter o Esc cierran; no guarda nada.
+//       Z, paso 2 «Cierre del turno»: lo mismo, la nota "Cerrar el turno no se puede deshacer." y la frase del
+//               backup en el pie; Enter con la frase → POST /api/caja/turno/cierre-z → cierra el modal, la caja
+//               queda "Sin turno abierto" y, si hubo tickets en espera, avisa "Hay 1 ticket en espera. Pasa al turno
+//               siguiente." (también antes de cerrar, data-testid="cierre-aviso-espera"). Sin frase, la pide.
+//               409 esperado_cambio → resumen actualizado y el mensaje del backend (role="alert"); no cierra hasta
+//               confirmar de nuevo. Esc vuelve al conteo.
 //   - Z con un ticket en curso con ítems: no abre el modal; aviso
 //     "Cobrá, cancelá o poné en espera el ticket antes de cerrar." (role="alert").
 //   - ModalCierreX (X): POST /api/caja/turno/cierre-x {imprimir:false, hasta:null}
 //     al abrir; resumen data-testid="resumen-cierre" con filas
 //     data-testid="cierre-movimiento" (concepto o proveedor e importe). Ningún
-//     texto "esperado", "diferencia" ni "contado". Enter → POST cierre-x
+//     texto "esperado", "diferencia" ni "contado" (sin «Debería haber»). Enter → POST cierre-x
 //     {imprimir:true, hasta:<el hasta de lo que se vio>} y cierra; Esc cierra sin imprimir.
 //   - ModalReimprimirCierre (F6, con o sin turno): filas data-testid="cierre-fila"
 //     (más reciente primero, aria-selected="true" la resaltada, texto con
@@ -69,7 +66,7 @@
 // Bytes que se buscan en el archivo (config/impresora.json: 48 columnas,
 // pin 2; golden en testdata/escpos/): pulso ESC p 0 25 250; "Nº" = N + 0xA7 y
 // "Ó" = 0xE0 en PC858.
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
   EAN_COCA,
   MS_HUMANO,
@@ -89,7 +86,11 @@ import {
 test.describe.configure({ mode: 'serial' })
 
 const AVISO_MODAL = 'Cerrá esta ventana antes de escanear.'
-const TXT_CERRAR_CAJA = '¿Cerrar la caja? Después hay que abrirla con F.'
+// T-DIS-04 carril C: conteo por billete («Contá el efectivo del cajón»), resultado del F2 y Cierre del turno.
+const TITULO_CONTEO = 'Contá el efectivo del cajón'
+const TITULO_ARQUEO = 'Resultado del arqueo'
+const TITULO_Z = 'Cierre del turno'
+const TXT_NO_SE_DESHACE = 'Cerrar el turno no se puede deshacer.'
 const TXT_Z_CON_TICKET = 'Cobrá, cancelá o poné en espera el ticket antes de cerrar.'
 const TXT_UN_TICKET_EN_ESPERA = 'Hay 1 ticket en espera. Pasa al turno siguiente.'
 const MSG_ESPERADO_CAMBIO = 'La caja cambió mientras contabas. Revisá el resumen de nuevo.'
@@ -302,6 +303,19 @@ async function abrirConTecla(page: Page, tecla: string, titulo: string) {
   return modal
 }
 
+/**
+ * T-DIS-04: escribe el contado en «Monedas» (es un importe; la tabla por billete la cubre
+ * modales-diseno-c) y Enter en esa última fila declara. Devuelve el diálogo del paso 2.
+ */
+async function declarar(page: Page, conteo: Locator, pesos: string, titulo: string): Promise<Locator> {
+  await conteo.getByLabel('Monedas', { exact: true }).fill(pesos)
+  await pausaHumana(page)
+  await page.keyboard.press('Enter')
+  const paso2 = page.getByRole('dialog', { name: titulo })
+  await expect(paso2).toBeVisible()
+  return paso2
+}
+
 test.afterAll(async ({ browser }) => {
   const page = await browser.newPage()
   try {
@@ -365,17 +379,15 @@ test('cierre: @PC-1 HU-18 ingreso de valores con Alt+I y figura en el Cierre X',
   expect(contar(impresoX, PULSO_PIN2)).toBe(0)
 
   // F2: arqueo ciego; paso 1 sin esperado, paso 2 con esperado y diferencia.
-  const f2 = await abrirConTecla(page, 'F2', 'Declaración de caja')
-  const contado = f2.getByLabel('Efectivo contado')
-  await expect(contado).toBeFocused()
+  const f2 = await abrirConTecla(page, 'F2', TITULO_CONTEO)
+  await expect(f2.getByLabel('Billetes de $20.000')).toBeFocused()
   await expect(f2.getByTestId('declaracion-esperado')).toHaveCount(0)
   await expect(f2).not.toContainText('$30.000')
-  await contado.fill('30000')
+  const r2 = await declarar(page, f2, '30000', TITULO_ARQUEO)
+  await expect(r2.getByTestId('declaracion-esperado')).toHaveText('$30.000')
+  await expect(r2.getByTestId('declaracion-diferencia')).toHaveText('Sin diferencia')
   await page.keyboard.press('Enter')
-  await expect(f2.getByTestId('declaracion-esperado')).toHaveText('$30.000')
-  await expect(f2.getByTestId('declaracion-diferencia')).toHaveText('Sin diferencia')
-  await page.keyboard.press('Enter')
-  await expect(f2).toHaveCount(0)
+  await expect(r2).toHaveCount(0)
   await expect(page.getByTestId('resumen-turno')).toBeVisible()
   expect(posts.filter((p) => p.ruta === RUTA_CIERRE_Z)).toEqual([])
   expect(posts.filter((p) => p.ruta === '/api/caja/turno/cierre-z/previa').map((p) => p.cuerpo)).toEqual([
@@ -422,13 +434,12 @@ test('cierre: @PC-1 HU-20 alta rápida de Distribuidora Sur en Y y pago de $40.0
   await expect(x).toHaveCount(0)
 
   // F2: $50.000 − $40.000 = $10.000.
-  const f2 = await abrirConTecla(page, 'F2', 'Declaración de caja')
-  await f2.getByLabel('Efectivo contado').fill('10000')
-  await page.keyboard.press('Enter')
-  await expect(f2.getByTestId('declaracion-esperado')).toHaveText('$10.000')
-  await expect(f2.getByTestId('declaracion-diferencia')).toHaveText('Sin diferencia')
+  const f2 = await abrirConTecla(page, 'F2', TITULO_CONTEO)
+  const r2 = await declarar(page, f2, '10000', TITULO_ARQUEO)
+  await expect(r2.getByTestId('declaracion-esperado')).toHaveText('$10.000')
+  await expect(r2.getByTestId('declaracion-diferencia')).toHaveText('Sin diferencia')
   await page.keyboard.press('Escape')
-  await expect(f2).toHaveCount(0)
+  await expect(r2).toHaveCount(0)
 
   // Elegir de la lista: filtro + Enter.
   const y2 = await abrirConTecla(page, 'y', 'Pago a proveedor')
@@ -473,20 +484,17 @@ test('cierre: CP-15 retiro con R descuenta del arqueo', async ({ page }) => {
   const impreso = await esperarImpreso(page, bytes0, latin1('RETIRO DE CAJA'))
   expect(contar(impreso, PULSO_PIN2)).toBe(1)
 
-  const f2 = await abrirConTecla(page, 'F2', 'Declaración de caja')
-  await f2.getByLabel('Efectivo contado').fill('30000')
+  const f2 = await abrirConTecla(page, 'F2', TITULO_CONTEO)
+  const r2 = await declarar(page, f2, '30000', TITULO_ARQUEO)
+  await expect(r2.getByTestId('declaracion-esperado')).toHaveText('$30.000')
+  await expect(r2.getByTestId('declaracion-diferencia')).toHaveText('Sin diferencia')
   await page.keyboard.press('Enter')
-  await expect(f2.getByTestId('declaracion-esperado')).toHaveText('$30.000')
-  await expect(f2.getByTestId('declaracion-diferencia')).toHaveText('Sin diferencia')
-  await page.keyboard.press('Enter')
-  await expect(f2).toHaveCount(0)
+  await expect(r2).toHaveCount(0)
 
-  const z = await abrirConTecla(page, 'z', 'Cierre Z')
-  await z.getByLabel('Efectivo contado').fill('30000')
-  await page.keyboard.press('Enter')
+  const conteoZ = await abrirConTecla(page, 'z', TITULO_CONTEO)
+  const z = await declarar(page, conteoZ, '30000', TITULO_Z)
   await expect(z.getByTestId('declaracion-diferencia')).toHaveText('Sin diferencia')
-  await page.keyboard.press('Enter')
-  await expect(z.getByText(TXT_CERRAR_CAJA)).toBeVisible()
+  await expect(z.getByText(TXT_NO_SE_DESHACE)).toBeVisible()
   await z.getByLabel(LABEL_FRASE_BACKUP).fill(FRASE_BACKUP_E2E)
   const bytesZ = await impresoraQuieta(page)
   await page.keyboard.press('Enter')
@@ -500,7 +508,7 @@ test('cierre: CP-15 retiro con R descuenta del arqueo', async ({ page }) => {
 // Criterio «Z con diferencia calculada» (RN-22, RF-20, supuesto 10): turno
 // completo del plan — fondo $50.000; efectivo $1.700 pagado con $2.000;
 // fiado $2.500; cobro CC en efectivo $3.000; Alt+I $10.000; R $5.000; Y
-// $40.000 → esperado $19.700. Contado $19.500 → «Faltante $200» → Enter →
+// $40.000 → esperado $19.700. Contado $19.500 → «Faltan $200» → Enter →
 // confirmación con frase de backup (T-PC1-25) → Enter → la caja pide F.
 test('cierre: Z con diferencia calculada', async ({ page }) => {
   await prepararCaja(page)
@@ -536,21 +544,21 @@ test('cierre: Z con diferencia calculada', async ({ page }) => {
   await expect(page.getByLabel('Código')).toBeFocused()
   const posts = capturarPosts(page)
 
-  const z = await abrirConTecla(page, 'z', 'Cierre Z')
-  const contado = z.getByLabel('Efectivo contado')
-  await expect(contado).toBeFocused()
-  await expect(z.getByTestId('declaracion-esperado')).toHaveCount(0)
-  await contado.fill('19500')
-  await page.keyboard.press('Enter')
+  const conteoZ = await abrirConTecla(page, 'z', TITULO_CONTEO)
+  await expect(conteoZ.getByLabel('Billetes de $20.000')).toBeFocused()
+  await expect(conteoZ.getByTestId('declaracion-esperado')).toHaveCount(0)
+  const z = await declarar(page, conteoZ, '19500', TITULO_Z)
   await expect(z.getByTestId('declaracion-esperado')).toHaveText('$19.700')
   await expect(z.getByTestId('declaracion-contado')).toHaveText('$19.500')
-  await expect(z.getByTestId('declaracion-diferencia')).toHaveText('Faltante $200')
+  await expect(z.getByTestId('declaracion-diferencia')).toHaveText('Faltan $200')
   await expect(z.getByTestId('resumen-cierre')).toContainText('$50.000')
   await expect(z.getByTestId('resumen-cierre')).toContainText(PROVEEDOR_HU20)
   // Todavía no cerró.
   expect(await turnoAbiertoId(page)).toBe(turno)
+  // Enter sin frase no cierra: la pide.
   await page.keyboard.press('Enter')
-  await expect(z.getByText(TXT_CERRAR_CAJA)).toBeVisible()
+  await expect(z.getByRole('alert')).toHaveText('Ingresá la frase del Dueño para crear el backup.')
+  expect(await turnoAbiertoId(page)).toBe(turno)
   await z.getByLabel(LABEL_FRASE_BACKUP).fill(FRASE_BACKUP_E2E)
   await page.keyboard.press('Enter')
   await expect(z).toHaveCount(0)
@@ -580,12 +588,11 @@ test('cierre: CP-45 ticket en espera pasa al turno siguiente y se cobra', async 
   await page.keyboard.press('F3')
   await expect(page.getByTestId('indicador-espera')).toHaveText('1')
 
-  const z = await abrirConTecla(page, 'z', 'Cierre Z')
-  await z.getByLabel('Efectivo contado').fill('20000')
-  await page.keyboard.press('Enter')
+  const conteoZ = await abrirConTecla(page, 'z', TITULO_CONTEO)
+  const z = await declarar(page, conteoZ, '20000', TITULO_Z)
   await expect(z.getByTestId('declaracion-diferencia')).toHaveText('Sin diferencia')
-  await page.keyboard.press('Enter')
-  await expect(z.getByText(TXT_CERRAR_CAJA)).toBeVisible()
+  // El aviso de RF-20 / CP-45 también se ve antes de cerrar.
+  await expect(z.getByTestId('cierre-aviso-espera')).toHaveText(TXT_UN_TICKET_EN_ESPERA)
   await z.getByLabel(LABEL_FRASE_BACKUP).fill(FRASE_BACKUP_E2E)
   await page.keyboard.press('Enter')
   await expect(z).toHaveCount(0)
@@ -655,7 +662,7 @@ test('cierre: Z con ticket en curso avisa y no cierra', async ({ page }) => {
   expect(await turnoAbiertoId(page)).toBe(turno)
 
   // F2 sí anda con el ticket en curso (supuesto 12) y no lo toca.
-  const f2 = await abrirConTecla(page, 'F2', 'Declaración de caja')
+  const f2 = await abrirConTecla(page, 'F2', TITULO_CONTEO)
   await page.keyboard.press('Escape')
   await expect(f2).toHaveCount(0)
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
@@ -671,27 +678,23 @@ test('cierre: esperado cambiado entre F2 y Enter vuelve a mostrar el resumen', a
   const turno = await turnoNuevo(page, 2_000_000)
   const posts = capturarPosts(page)
 
-  const z = await abrirConTecla(page, 'z', 'Cierre Z')
-  await z.getByLabel('Efectivo contado').fill('20000')
-  await page.keyboard.press('Enter')
+  const conteoZ = await abrirConTecla(page, 'z', TITULO_CONTEO)
+  const z = await declarar(page, conteoZ, '20000', TITULO_Z)
   await expect(z.getByTestId('declaracion-esperado')).toHaveText('$20.000')
   await expect(z.getByTestId('declaracion-diferencia')).toHaveText('Sin diferencia')
 
   // Un cobro en efectivo de $1.500 por API mientras el resumen está a la vista.
   await venderAPI(page, EAN_COCA, [{ medio: 'EFECTIVO', monto_centavos: 150_000, efectivo_recibido_centavos: 150_000 }])
 
-  await page.keyboard.press('Enter')
-  await expect(z.getByText(TXT_CERRAR_CAJA)).toBeVisible()
   await z.getByLabel(LABEL_FRASE_BACKUP).fill(FRASE_BACKUP_E2E)
   await page.keyboard.press('Enter')
   await expect(z.getByRole('alert')).toHaveText(MSG_ESPERADO_CAMBIO)
   await expect(z.getByTestId('declaracion-esperado')).toHaveText('$21.500')
-  await expect(z.getByTestId('declaracion-diferencia')).toHaveText('Faltante $1.500')
+  await expect(z.getByTestId('declaracion-diferencia')).toHaveText('Faltan $1.500')
   await expect(z).toBeVisible()
   expect(await turnoAbiertoId(page)).toBe(turno)
 
-  await page.keyboard.press('Enter')
-  await expect(z.getByText(TXT_CERRAR_CAJA)).toBeVisible()
+  // La frase sigue escrita: Enter confirma con el esperado nuevo.
   await page.keyboard.press('Enter')
   await expect(z).toHaveCount(0)
   await expect(page.getByText('Sin turno abierto')).toBeVisible()
@@ -755,7 +758,7 @@ test('cierre: RN-15 lector ignorado en los modales de caja y Esc vuelve a Escane
     { tecla: 'r', titulo: 'Retiro de caja', campo: 'Monto' },
     { tecla: 'Alt+i', titulo: 'Ingreso a caja', campo: 'Monto' },
     { tecla: 'y', titulo: 'Pago a proveedor', campo: 'Buscar proveedor' },
-    { tecla: 'F2', titulo: 'Declaración de caja', campo: 'Efectivo contado' },
+    { tecla: 'F2', titulo: TITULO_CONTEO, campo: 'Billetes de $20.000' },
     { tecla: 'x', titulo: 'Cierre X', campo: null },
     { tecla: 'F6', titulo: 'Reimprimir cierre', campo: null },
   ]
@@ -786,12 +789,12 @@ test('cierre: RN-15 lector ignorado en los modales de caja y Esc vuelve a Escane
   await page.reload()
   await expect(page.getByTestId('resumen-turno')).toBeVisible()
   await expect(page.getByLabel('Código')).toBeFocused()
-  const z = await abrirConTecla(page, 'z', 'Cierre Z')
+  const z = await abrirConTecla(page, 'z', TITULO_CONTEO)
   const antesZ = await tonosError(page)
   await escanearConLector(page, EAN_COCA)
   await expect(page.getByTestId('aviso-lector')).toHaveText(AVISO_MODAL)
   await expect.poll(() => tonosError(page)).toBeGreaterThan(antesZ)
-  await expect(z.getByLabel('Efectivo contado')).toHaveValue('')
+  await expect(z.getByLabel('Billetes de $20.000')).toHaveValue('')
   await page.keyboard.press('Escape')
   await expect(z).toHaveCount(0)
   await expect(page.getByTestId('ticket-item')).toHaveCount(0)
@@ -841,12 +844,11 @@ test('cierre: sin peticiones externas', async ({ page }) => {
   await page.keyboard.press('Enter')
   await expect(x).toHaveCount(0)
 
-  const f2 = await abrirConTecla(page, 'F2', 'Declaración de caja')
-  await f2.getByLabel('Efectivo contado').fill('48000')
-  await page.keyboard.press('Enter')
-  await expect(f2.getByTestId('declaracion-diferencia')).toHaveText('Sin diferencia')
+  const f2 = await abrirConTecla(page, 'F2', TITULO_CONTEO)
+  const r2 = await declarar(page, f2, '48000', TITULO_ARQUEO)
+  await expect(r2.getByTestId('declaracion-diferencia')).toHaveText('Sin diferencia')
   await page.keyboard.press('Escape')
-  await expect(f2).toHaveCount(0)
+  await expect(r2).toHaveCount(0)
 
   expect(ajenas).toEqual([])
 })
@@ -892,12 +894,9 @@ test('cierre: Y reintenta carga fallida con Enter y Z limpia restos para el pró
   await expect(page.getByTestId('aviso-ultima-venta')).toBeVisible()
 
   await page.locator('#campo-codigo').fill('12')
-  const z = await abrirConTecla(page, 'z', 'Cierre Z')
-  await z.getByLabel('Efectivo contado').fill('21500')
-  await page.keyboard.press('Enter')
+  const conteoZ = await abrirConTecla(page, 'z', TITULO_CONTEO)
+  const z = await declarar(page, conteoZ, '21500', TITULO_Z)
   await expect(z.getByTestId('declaracion-diferencia')).toHaveText('Sin diferencia')
-  await page.keyboard.press('Enter')
-  await expect(z.getByText(TXT_CERRAR_CAJA)).toBeVisible()
   await z.getByLabel(LABEL_FRASE_BACKUP).fill(FRASE_BACKUP_E2E)
   await page.keyboard.press('Enter')
   await expect(z).toHaveCount(0)
@@ -1050,9 +1049,8 @@ test('tarjetaConciliadaEnZ_YDevolucion: totales por cuenta en X/Z y conciliació
     await expect(modalX).toHaveCount(0)
 
     // 2) Cierre Z concilia L001 con diferencia (-$500) y deja L002 pendiente: NO bloquea el cierre.
-    const modalZ = await abrirConTecla(page, 'z', 'Cierre Z')
-    await modalZ.getByLabel('Efectivo contado').fill('20000')
-    await page.keyboard.press('Enter')
+    const conteoZ = await abrirConTecla(page, 'z', TITULO_CONTEO)
+    const modalZ = await declarar(page, conteoZ, '20000', TITULO_Z)
     await expect(modalZ.getByTestId('declaracion-diferencia')).toHaveText('Sin diferencia')
 
     await expect(modalZ.getByTestId('cierre-ventas-por-cuenta')).toBeVisible()
@@ -1067,8 +1065,13 @@ test('tarjetaConciliadaEnZ_YDevolucion: totales por cuenta en X/Z y conciliació
     const filaL002 = panelLotes.getByTestId('conciliacion-lote-fila').filter({ hasText: 'L002' })
     await expect(filaL002.getByTestId('lote-conciliado-check')).not.toBeChecked()
 
+    // Enter en un lote pasa al siguiente y del último a la frase (no cierra).
+    await filaL001.getByTestId('lote-declarado-input').focus()
     await page.keyboard.press('Enter')
-    await expect(modalZ.getByText(TXT_CERRAR_CAJA)).toBeVisible()
+    await expect(filaL002.getByTestId('lote-declarado-input')).toBeFocused()
+    await pausaHumana(page)
+    await page.keyboard.press('Enter')
+    await expect(modalZ.getByLabel(LABEL_FRASE_BACKUP)).toBeFocused()
     await modalZ.getByLabel(LABEL_FRASE_BACKUP).fill(FRASE_BACKUP_E2E)
 
     const zRespPromise = page.waitForResponse(

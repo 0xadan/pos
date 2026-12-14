@@ -18,7 +18,15 @@
 //   export const TXT_CERRAR_CAJA = '¿Cerrar la caja? Después hay que abrirla con F.'
 //   export const TXT_Z_CON_TICKET = 'Cobrá, cancelá o poné en espera el ticket antes de cerrar.'
 import { describe, expect, it } from 'vitest'
-import { TXT_CERRAR_CAJA, TXT_Z_CON_TICKET, textoDiferencia, textoTicketsEnEspera, tipoDiferencia } from './cierre'
+import {
+  TXT_CERRAR_CAJA,
+  TXT_Z_CON_TICKET,
+  importeEgreso,
+  textoDiferencia,
+  textoDiferenciaLienzo,
+  textoTicketsEnEspera,
+  tipoDiferencia,
+} from './cierre'
 
 // Turno «completo» del plan: esperado $19.700.
 describe('cierre: textoDiferencia y tipoDiferencia (RF-20, supuesto 10)', () => {
@@ -81,4 +89,23 @@ describe('cierre: textos fijos del Cierre Z', () => {
       expect(s.toLowerCase()).not.toMatch(/backup|respaldo|copia de seguridad/)
     }
   })
+})
+
+// T-DIS-04 carril C: textos del lienzo del Cierre del turno («Faltan $300») y egresos con «− $5.000».
+describe('cierre: textoDiferenciaLienzo (T-DIS-04, relevamiento §12.6)', () => {
+  const casos: Array<[number, string]> = [
+    [-30_000, 'Faltan $300'],
+    [10_000, 'Sobran $100'],
+    [0, 'Sin diferencia'],
+    [-1, 'Faltan $0,01'],
+  ]
+  for (const [c, t] of casos) it(`${c} → ${t}`, () => expect(textoDiferenciaLienzo(c)).toBe(t))
+  it('centavos no enteros → RangeError', () => expect(() => textoDiferenciaLienzo(1.5)).toThrow(RangeError))
+})
+
+describe('cierre: importeEgreso (T-DIS-04, relevamiento §12.10)', () => {
+  it('con importe: menos tipográfico y espacio', () => expect(importeEgreso(500_000)).toBe('− $5.000'))
+  it('cero: sin signo', () => expect(importeEgreso(0)).toBe('$0'))
+  it('con centavos', () => expect(importeEgreso(4_500_050)).toBe('− $45.000,50'))
+  it('negativo (no debería venir): se muestra tal cual', () => expect(importeEgreso(-100)).toBe('-$1'))
 })
