@@ -16,8 +16,9 @@
     /** Avisa la cantidad de pendientes después de cada cambio. */
     alCambiar?: (pendientes: number) => void
     /**
-     * 'gestion' (pantalla #/productos, sin cambios) o 'caja' (modal Alt+E como el lienzo Etiquetas, T-DIS-04):
-     * filas de 60 px con precio anterior tachado y precio nuevo; los botones van en el pie del modal.
+     * Las dos como el lienzo Etiquetas (filas de 60 px con precio anterior tachado y precio nuevo; los botones van
+     * en el pie del modal): 'caja' (modal Alt+E, T-DIS-04) y 'gestion' (modal «Etiquetas · N» de Productos,
+     * T-DIS-06), que suma el motivo en gris cuando no hay precio anterior (relevamiento 10.4).
      */
     variante?: 'gestion' | 'caja'
     /** Cantidad de tildadas (para el botón del pie en la caja). */
@@ -174,129 +175,57 @@
   })
 </script>
 
-{#if variante === 'caja'}
-  <div class="flex items-center gap-[1em]">
-    <p class="flex-1 text-tinta-suave">Productos con precio nuevo. Elegí cuáles imprimir para la góndola.</p>
-    <form
-      class="w-[16em] shrink-0"
-      onsubmit={(ev) => {
-        ev.preventDefault()
-        void agregarCodigo(codigo)
-      }}
-    >
-      <label class="sr-only" for="cola-codigo">Sumar un producto</label>
-      <input
-        id="cola-codigo"
-        bind:this={campoCodigo}
-        bind:value={codigo}
-        class="num h-[3.5em] w-full rounded-[0.75em] border border-borde-fuerte bg-white px-[1em] text-tinta"
-        type="text"
-        autocomplete="off"
-        spellcheck="false"
-        placeholder="Sumar: escaneá el código"
-      />
-    </form>
-  </div>
-  {#if error}
-    <p class="rounded-[0.75em] border border-aviso-borde bg-aviso-fondo px-[1em] py-[0.625em] font-semibold text-aviso-texto" role="alert">
-      ! {error}
-    </p>
-  {/if}
-  {#if ok}
-    <p class="rounded-[0.75em] bg-exito-fondo px-[1em] py-[0.625em] font-semibold text-exito-texto" role="status">✓ {ok}</p>
-  {/if}
-  <ul class="min-h-0 flex-1 overflow-y-auto rounded-[0.75em] border border-borde" aria-label="Etiquetas pendientes">
-    {#each etiquetas as e (e.id)}
-      <li class="border-b border-superficie-2 has-[input:focus-visible]:outline-3 has-[input:focus-visible]:-outline-offset-3 has-[input:focus-visible]:outline-foco">
-        <label class="flex h-[3.75em] items-center gap-[0.875em] px-[1em]">
-          <input
-            type="checkbox"
-            class="h-[1.5em] w-[1.5em] shrink-0 accent-tinta"
-            checked={!destildadas.includes(e.id)}
-            onchange={() => alternar(e.id)}
-            onfocus={() => (enFoco = e.id)}
-          />
-          <span class="min-w-0 flex-1 truncate text-[1.0625em]">{nombreEtiqueta(e)}</span>
-          {#if e.precioAnteriorCentavos != null}
-            <span class="num text-[0.875em] text-tinta-2 line-through">{formatearPantalla(e.precioAnteriorCentavos)}</span>
-          {/if}
-          <span class="num w-[5.5556em] shrink-0 text-right text-[1.125em] font-bold">
-            {e.precioCentavos != null ? formatearPantalla(e.precioCentavos) : ''}
-          </span>
-        </label>
-      </li>
-    {:else}
-      <li class="px-[1em] py-[1.25em] text-tinta-2">{cargando ? 'Cargando…' : 'No hay etiquetas pendientes.'}</li>
-    {/each}
-  </ul>
-{:else}
-<div class="rounded-xl border border-slate-300 bg-white p-5 shadow">
-  <div class="flex flex-wrap items-end justify-between gap-3">
-    <form
-      class="flex flex-wrap items-end gap-2"
-      onsubmit={(ev) => {
-        ev.preventDefault()
-        void agregarCodigo(codigo)
-      }}
-    >
-      <div>
-        <label class="block text-sm font-medium text-slate-700" for="cola-codigo">Agregar producto</label>
-        <input
-          id="cola-codigo"
-          bind:this={campoCodigo}
-          bind:value={codigo}
-          class="mt-1 w-56 rounded-lg border border-slate-400 px-3 py-2 font-mono"
-          type="text"
-          autocomplete="off"
-          placeholder="Código del producto"
-        />
-      </div>
-      <button type="submit" class="rounded-lg border border-slate-400 px-3 py-2 font-semibold hover:bg-slate-50 disabled:opacity-50" disabled={trabajando}>
-        Agregar
-      </button>
-    </form>
-    <button
-      type="button"
-      class="rounded-lg bg-slate-900 px-4 py-2.5 font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
-      disabled={trabajando || tildadas.length === 0}
-      onclick={() => void imprimirTildadas()}
-    >
-      Imprimir tildadas ({tildadas.length})
-    </button>
-  </div>
-
-  {#if error}
-    <p class="mt-3 rounded-lg bg-red-50 px-3 py-2 font-medium text-red-700" role="alert">{error}</p>
-  {/if}
-  {#if ok}
-    <p class="mt-3 rounded-lg bg-emerald-50 px-3 py-2 font-medium text-emerald-800" role="status">{ok}</p>
-  {/if}
-
-  <ul class="mt-4 divide-y divide-slate-200" aria-label="Etiquetas pendientes">
-    {#each etiquetas as e (e.id)}
-      <li class="flex items-center justify-between gap-3 py-2 {enFoco === e.id ? 'bg-sky-50' : ''}">
-        <label class="flex flex-1 items-center gap-3">
-          <input
-            type="checkbox"
-            checked={!destildadas.includes(e.id)}
-            onchange={() => alternar(e.id)}
-            onfocus={() => (enFoco = e.id)}
-          />
-          <span class="font-medium">{e.nombre}</span>
-          <span class="text-sm text-slate-600">{textoMotivo(e.motivo)}</span>
-        </label>
-        <button
-          type="button"
-          class="rounded-lg border border-slate-300 px-2 py-1 text-sm hover:bg-slate-50 disabled:opacity-50"
-          disabled={trabajando}
-          onclick={() => void descartar(e.id)}
-        >
-          Descartar
-        </button>
-      </li>
-    {:else}
-      <li class="py-3 text-slate-500">{cargando ? 'Cargando…' : 'No hay etiquetas pendientes.'}</li>
-    {/each}
-  </ul>
+<div class="flex items-center gap-[1em]">
+  <p class="flex-1 text-tinta-suave">Productos con precio nuevo. Elegí cuáles imprimir para la góndola.</p>
+  <form
+    class="w-[16em] shrink-0"
+    onsubmit={(ev) => {
+      ev.preventDefault()
+      void agregarCodigo(codigo)
+    }}
+  >
+    <label class="sr-only" for="cola-codigo">Sumar un producto</label>
+    <input
+      id="cola-codigo"
+      bind:this={campoCodigo}
+      bind:value={codigo}
+      class="num h-[3.5em] w-full rounded-[0.75em] border border-borde-fuerte bg-white px-[1em] text-tinta"
+      type="text"
+      autocomplete="off"
+      spellcheck="false"
+      placeholder="Sumar: escaneá el código"
+    />
+  </form>
 </div>
+{#if error}
+  <p class="rounded-[0.75em] border border-aviso-borde bg-aviso-fondo px-[1em] py-[0.625em] font-semibold text-aviso-texto" role="alert">
+    ! {error}
+  </p>
 {/if}
+{#if ok}
+  <p class="rounded-[0.75em] bg-exito-fondo px-[1em] py-[0.625em] font-semibold text-exito-texto" role="status">✓ {ok}</p>
+{/if}
+<ul class="min-h-0 flex-1 overflow-y-auto rounded-[0.75em] border border-borde" aria-label="Etiquetas pendientes">
+  {#each etiquetas as e (e.id)}
+    <li class="border-b border-superficie-2 has-[input:focus-visible]:outline-3 has-[input:focus-visible]:-outline-offset-3 has-[input:focus-visible]:outline-foco">
+      <label class="flex h-[3.75em] items-center gap-[0.875em] px-[1em]">
+        <input
+          type="checkbox"
+          class="h-[1.5em] w-[1.5em] shrink-0 accent-tinta"
+          checked={!destildadas.includes(e.id)}
+          onchange={() => alternar(e.id)}
+          onfocus={() => (enFoco = e.id)}
+        />
+        <span class="min-w-0 flex-1 truncate text-[1.0625em]">{nombreEtiqueta(e)}{#if variante === 'gestion' && e.precioAnteriorCentavos == null}<span class="text-[0.8824em] text-tinta-2">&nbsp;· {textoMotivo(e.motivo)}</span>{/if}</span>
+        {#if e.precioAnteriorCentavos != null}
+          <span class="num text-[0.875em] text-tinta-2 line-through">{formatearPantalla(e.precioAnteriorCentavos)}</span>
+        {/if}
+        <span class="num w-[5.5556em] shrink-0 text-right text-[1.125em] font-bold">
+          {e.precioCentavos != null ? formatearPantalla(e.precioCentavos) : ''}
+        </span>
+      </label>
+    </li>
+  {:else}
+    <li class="px-[1em] py-[1.25em] text-tinta-2">{cargando ? 'Cargando…' : 'No hay etiquetas pendientes.'}</li>
+  {/each}
+</ul>

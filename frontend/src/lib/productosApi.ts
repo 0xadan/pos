@@ -47,7 +47,12 @@ export interface FiltroProductos {
   incluirBajas?: boolean
   /** Filtro por tipo (T-DIS-06: píldora «Pesables»). */
   tipo?: TipoProducto
+  /** Página siguiente: ids mayores que este (la lista trae hasta 500 por pedido, en orden de id). */
+  desdeId?: number
 }
+
+/** Tope de la lista por pedido (backend: `limite` 1–500, por defecto 500). */
+export const PAGINA_PRODUCTOS = 500
 
 export interface CodigoBarra {
   codigo: string
@@ -299,6 +304,7 @@ function paramsProductos(f?: FiltroProductos): string {
   if (f?.proveedorId != null) p.set('proveedor_id', String(f.proveedorId))
   if (f?.incluirBajas) p.set('incluir_bajas', 'true')
   if (f?.tipo) p.set('tipo', f.tipo)
+  if (f?.desdeId != null) p.set('desde_id', String(f.desdeId))
   return p.toString()
 }
 
@@ -315,7 +321,7 @@ export function crearClienteProductos(api: Api): ClienteProductos {
     },
 
     async contar(f) {
-      const qs = paramsProductos(f)
+      const qs = paramsProductos(f ? { ...f, desdeId: undefined } : f)
       const r = obj(await api.pedir<unknown>('GET', qs === '' ? '/api/productos/total' : `/api/productos/total?${qs}`))
       return entero(r.total)
     },

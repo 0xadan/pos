@@ -174,6 +174,21 @@ describe('productosApi: lista con filtros nuevos (RF-12, RF-13)', () => {
     const f = fetchFalso(respuesta(200, { productos: [] }))
     await expect(productos(f).listar()).rejects.toBeInstanceOf(ErrorApi)
   })
+
+  // T-DIS-06 carril A: la lista trae hasta 500 por pedido (página siguiente con desde_id); el contador va por
+  // /api/productos/total con los mismos filtros y sin desde_id.
+  it('página siguiente con desde_id y tipo', async () => {
+    const f = fetchFalso(respuesta(200, []))
+    await productos(f).listar({ tipo: 'PESABLE', desdeId: 500 })
+    expect(consulta(llamada(f, 0).url)).toEqual({ tipo: 'PESABLE', desde_id: '500' })
+  })
+
+  it('contar: /api/productos/total sin desde_id', async () => {
+    const f = fetchFalso(respuesta(200, { total: 4012 }))
+    expect(await productos(f).contar!({ incluirBajas: true, desdeId: 9 })).toBe(4012)
+    expect(llamada(f, 0).url.split('?')[0]).toBe('/api/productos/total')
+    expect(Object.fromEntries(new URL(llamada(f, 0).url, 'http://local').searchParams)).toEqual({ incluir_bajas: 'true' })
+  })
 })
 
 describe('productosApi: ABM, historial y códigos (RF-12, CP-13)', () => {

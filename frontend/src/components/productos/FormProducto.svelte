@@ -1,5 +1,10 @@
 <script lang="ts">
-  // Alta y edición de producto (RF-12, RF-40, CP-13). En el alta, el código
+  // Alta y edición de producto (RF-12, RF-40, CP-13). T-DIS-06 carril A: como el lienzo ProductoFicha y los
+  // bocetos ProductoAlta y ProductoFichaPesable. Variante 'pagina' (#/productos/<id> y #/productos/nuevo): h1
+  // con el nombre y miga «Productos › Ficha», «Volver a la lista», «Imprimir etiqueta» y «Guardar» en la cabecera,
+  // formulario a la izquierda e historial de 300 px a la derecha; códigos como chips; «Dar de baja» al pie.
+  // Variante 'embebido' (modal de Compras): la misma tarjeta con su título, «Volver» y «Guardar».
+  // Rubro fijo por la categoría (2.7) y tipo en un segmentado de tres (2.10). En el alta, el código
   // de barras (tipeado o leído con el lector) consulta el EAN con Enter:
   // rellena solo los campos vacíos, atribuye a Open Food Facts si el dato vino
   // de ahí y deja el foco en costo. Sin conexión, aviso suave y se guarda
@@ -10,9 +15,16 @@
   import { centavosAEntrada, parsearCentavos } from '../../lib/dinero'
   import { ATRIBUCION_OFF, URL_OFF, rellenarDesdeEAN, type ClienteEAN } from '../../lib/ean'
   import type { ClienteEtiquetas } from '../../lib/etiquetasApi'
-  import { CAMPOS_VACIOS, camposDesdeProducto, datosDesdeCampos, textoSugerencia, type CamposProducto } from '../../lib/formProducto'
-  import type { Categoria, ClienteProductos, Producto } from '../../lib/productosApi'
+  import { CAMPOS_VACIOS, camposDesdeProducto, datosDesdeCampos, pbAEntrada, textoSugerencia, type CamposProducto } from '../../lib/formProducto'
+  import type { Categoria, ClienteProductos, Producto, Rubro, TipoProducto } from '../../lib/productosApi'
   import type { Proveedor } from '../../lib/proveedores'
+  import { rubroDeCategoria } from '../../lib/productosVista'
+  import AvisoGestion from '../gestion/AvisoGestion.svelte'
+  import CabeceraGestion from '../gestion/CabeceraGestion.svelte'
+  import CampoGestion from '../gestion/CampoGestion.svelte'
+  import Desplegable from '../gestion/Desplegable.svelte'
+  import Segmentado from '../marco/Segmentado.svelte'
+  import CampoConUnidad from './CampoConUnidad.svelte'
   import CodigosProducto from './CodigosProducto.svelte'
   import HistorialPrecio from './HistorialPrecio.svelte'
 
@@ -29,6 +41,12 @@
     /** Se llama al crear el producto; conCodigo es false si el código falló. */
     alCrear?: (p: Producto, conCodigo: boolean) => void
     textoVolver?: string
+    /** 'pagina' (pantalla de Productos, con cabecera e historial) o 'embebido' (modal de Compras). */
+    variante?: 'pagina' | 'embebido'
+    /** Para mostrar el rubro fijo de la categoría. */
+    rubros?: Rubro[]
+    /** La cola de etiquetas cambió (contador «Etiquetas · N»). */
+    alCambiarEtiquetas?: () => void
   }
   let {
     productoId,
@@ -42,7 +60,16 @@
     alCerrar,
     alCrear,
     textoVolver = 'Volver a la lista',
+    variante = 'embebido',
+    rubros = [],
+    alCambiarEtiquetas,
   }: Props = $props()
+
+  const TIPOS: readonly { id: TipoProducto; nombre: string }[] = [
+    { id: 'NORMAL', nombre: 'Por unidad' },
+    { id: 'PESABLE', nombre: 'Pesable (por kg)' },
+    { id: 'PRECIO_LIBRE', nombre: 'Precio libre' },
+  ]
 
   // svelte-ignore state_referenced_locally
   let id = $state<number | null>(productoId)
@@ -67,6 +94,10 @@
   let codigos = $state<ReturnType<typeof CodigosProducto>>()
 
   const costoCentavos = $derived(parsearCentavos(campos.costo))
+  const rubro = $derived(rubroDeCategoria(campos.categoriaId, categorias, rubros))
+  const margenCategoria = $derived(categorias.find((c) => c.id === campos.categoriaId)?.margenObjetivoPb ?? null)
+  const titulo = $derived(id === null ? 'Nuevo producto' : (producto?.nombre ?? 'Producto'))
+  let imprimiendo = $state(false)
   const puedeSugerir = $derived(
     campos.tipo !== 'PRECIO_LIBRE' && campos.categoriaId !== null && costoCentavos !== null && costoCentavos > 0,
   )
@@ -141,6 +172,7 @@
 
   async function guardar(ev: SubmitEvent): Promise<void> {
     ev.preventDefault()
+    ev.stopPropagation()
     if (guardando) return
     error = null
     ok = null
@@ -191,19 +223,23 @@
     }
   }
 
-  async function aLaCola(): Promise<void> {
-    if (id === null) return
+  /** «Imprimir etiqueta» (2.3): la suma a la cola y la imprime; si la impresora falla, queda en la cola (ADR 0021). */
+  async function imprimirEtiqueta(): Promise<void> {
+    if (id === null || imprimiendo) return
+    imprimiendo = true
     error = null
+    ok = null
     try {
-      await etiquetasApi.agregarProducto(id)
-      ok = 'Etiqueta agregada a la cola.'
+      const e = await etiquetasApi.agregarProducto(id)
+      const r = await etiquetasApi.imprimir([e.id])
+      if (r.fallidaId !== null || r.impresas.length === 0) error = `${r.mensaje || 'La impresora no respondió.'} La etiqueta quedó en la cola.`
+      else ok = 'Etiqueta impresa.'
     } catch (e) {
       error = mensajeError(e)
+    } finally {
+      imprimiendo = false
+      alCambiarEtiquetas?.()
     }
-  }
-
-  function numeroDe(v: string): number | null {
-    return v === '' ? null : Number(v)
   }
 
   onMount(() => {
@@ -215,25 +251,20 @@
   })
 </script>
 
-<form class="mt-5 rounded-xl border border-slate-300 bg-white p-6 shadow" onsubmit={(ev) => void guardar(ev)}>
-  <div class="flex items-center justify-between gap-4">
-    <h2 class="text-xl font-bold text-slate-900">{id === null ? 'Nuevo producto' : 'Editar producto'}</h2>
-    <button type="button" class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50" onclick={alCerrar}>
-      {textoVolver}
-    </button>
-  </div>
 
+{#snippet aviso()}
   {#if error}
-    <p class="mt-3 rounded-lg bg-red-50 px-4 py-2 font-medium text-red-700" role="alert">{error}</p>
+    <AvisoGestion tono="error" texto={error} onCerrar={() => (error = null)} />
   {/if}
   {#if ok}
-    <p class="mt-3 rounded-lg bg-emerald-50 px-4 py-2 font-medium text-emerald-800" role="status">{ok}</p>
+    <AvisoGestion tono="exito" texto={ok} onCerrar={() => (ok = null)} />
   {/if}
+{/snippet}
 
+{#snippet campos_()}
   {#if id === null}
-    <div class="mt-4">
-      <label class="block text-sm font-medium text-slate-700" for="prod-codigo">Código de barras</label>
-      <div class="mt-1 flex flex-wrap items-center gap-3">
+    <div class="grid grid-cols-3 gap-[0.875em]">
+      <CampoGestion etiqueta="Código de barras" para="prod-codigo">
         <input
           id="prod-codigo"
           bind:this={campoCodigo}
@@ -244,146 +275,167 @@
               void consultarEAN()
             }
           }}
-          class="w-64 rounded-lg border border-slate-400 px-3 py-2 font-mono text-base"
+          class="campo-gestion num"
           type="text"
           inputmode="numeric"
           autocomplete="off"
+          spellcheck="false"
           placeholder="Escaneá o escribí y Enter"
         />
-        {#if consultando}<span class="text-sm text-slate-600" role="status">Buscando datos…</span>{/if}
+      </CampoGestion>
+      <div class="col-span-2 flex flex-wrap items-end gap-[0.75em] pb-[0.875em] text-[0.875em]">
+        {#if consultando}<span class="text-tinta-2" role="status">Buscando datos…</span>{/if}
         {#if atribucionOFF}
-          <a class="text-sm text-sky-800 underline" href={URL_OFF} target="_blank" rel="noopener noreferrer">{ATRIBUCION_OFF}</a>
+          <a class="text-info-texto underline" href={URL_OFF} target="_blank" rel="noopener noreferrer">{ATRIBUCION_OFF}</a>
+        {/if}
+        {#if avisoEAN}<span class="font-semibold text-aviso-texto" role="status">{avisoEAN}</span>{/if}
+        {#if existenteId !== null}
+          <span class="flex items-center gap-[0.75em] font-semibold text-aviso-texto" role="status">
+            Ese código ya es de un producto.
+            <button type="button" class="boton-fila" onclick={() => existenteId !== null && alAbrir(existenteId)}>Abrirlo</button>
+          </span>
         {/if}
       </div>
-      {#if avisoEAN}
-        <p class="mt-2 text-sm font-medium text-amber-800" role="status">{avisoEAN}</p>
-      {/if}
-      {#if existenteId !== null}
-        <p class="mt-2 flex items-center gap-3 text-sm font-medium text-amber-900" role="status">
-          Ese código ya es de un producto.
-          <button
-            type="button"
-            class="rounded-lg border border-slate-300 px-3 py-1 font-semibold hover:bg-slate-50"
-            onclick={() => existenteId !== null && alAbrir(existenteId)}
-          >
-            Abrirlo
-          </button>
-        </p>
-      {/if}
     </div>
   {/if}
 
-  <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-    <div class="lg:col-span-2">
-      <label class="block text-sm font-medium text-slate-700" for="prod-nombre">Nombre</label>
-      <input id="prod-nombre" bind:this={campoNombre} bind:value={campos.nombre} class="mt-1 w-full rounded-lg border border-slate-400 px-3 py-2 text-base" type="text" autocomplete="off" maxlength="100" />
+  <div class="grid grid-cols-4 gap-[0.875em]">
+    <div class="col-span-2">
+      <CampoGestion etiqueta="Nombre" para="prod-nombre">
+        <input id="prod-nombre" bind:this={campoNombre} bind:value={campos.nombre} class="campo-gestion" type="text" autocomplete="off" maxlength="100" />
+      </CampoGestion>
     </div>
-    <div>
-      <label class="block text-sm font-medium text-slate-700" for="prod-marca">Marca</label>
-      <input id="prod-marca" bind:value={campos.marca} class="mt-1 w-full rounded-lg border border-slate-400 px-3 py-2 text-base" type="text" autocomplete="off" maxlength="60" />
-    </div>
-    <div>
-      <label class="block text-sm font-medium text-slate-700" for="prod-categoria">Categoría</label>
-      <select
+    <CampoGestion etiqueta="Marca" para="prod-marca">
+      <input id="prod-marca" bind:value={campos.marca} class="campo-gestion" type="text" autocomplete="off" maxlength="60" />
+    </CampoGestion>
+    <CampoGestion etiqueta="Referencia" para="prod-referencia">
+      <input id="prod-referencia" bind:value={campos.referencia} class="campo-gestion num" type="text" inputmode="numeric" autocomplete="off" maxlength="20" />
+    </CampoGestion>
+  </div>
+
+  {#if variante === 'pagina' && id !== null}
+    <CodigosProducto bind:this={codigos} productoId={id} {productosApi} />
+  {/if}
+
+  <div class="grid grid-cols-3 gap-[0.875em]">
+    <CampoGestion etiqueta="Categoría" para="prod-categoria">
+      <Desplegable
         id="prod-categoria"
-        class="mt-1 w-full rounded-lg border border-slate-400 bg-white px-3 py-2 text-base"
-        value={campos.categoriaId === null ? '' : String(campos.categoriaId)}
-        onchange={(ev) => (campos.categoriaId = numeroDe(ev.currentTarget.value))}
+        valor={campos.categoriaId === null ? '' : String(campos.categoriaId)}
+        onchange={(v) => (campos.categoriaId = v === '' ? null : Number(v))}
       >
         <option value="">Elegí una</option>
-        {#each categorias as c (c.id)}
-          <option value={String(c.id)}>{c.nombre}</option>
-        {/each}
-      </select>
-    </div>
-    <div>
-      <label class="block text-sm font-medium text-slate-700" for="prod-proveedor">Proveedor</label>
-      <select
+        {#each categorias as c (c.id)}<option value={String(c.id)}>{c.nombre}</option>{/each}
+      </Desplegable>
+    </CampoGestion>
+    <CampoGestion etiqueta="Rubro" para="prod-rubro" ayuda={campos.categoriaId === null ? undefined : 'Sale de la categoría.'}>
+      <input id="prod-rubro" class="campo-gestion bg-fondo text-tinta-2" readonly tabindex="-1" value={rubro === '' ? '—' : rubro} />
+    </CampoGestion>
+    <CampoGestion etiqueta="Proveedor" para="prod-proveedor">
+      <Desplegable
         id="prod-proveedor"
-        class="mt-1 w-full rounded-lg border border-slate-400 bg-white px-3 py-2 text-base"
-        value={campos.proveedorId === null ? '' : String(campos.proveedorId)}
-        onchange={(ev) => (campos.proveedorId = numeroDe(ev.currentTarget.value))}
+        valor={campos.proveedorId === null ? '' : String(campos.proveedorId)}
+        onchange={(v) => (campos.proveedorId = v === '' ? null : Number(v))}
       >
         <option value="">Sin proveedor</option>
-        {#each proveedores as p (p.id)}
-          <option value={String(p.id)}>{p.nombre}</option>
-        {/each}
-      </select>
-    </div>
-    <div>
-      <label class="block text-sm font-medium text-slate-700" for="prod-referencia">Referencia</label>
-      <input id="prod-referencia" bind:value={campos.referencia} class="mt-1 w-full rounded-lg border border-slate-400 px-3 py-2 text-base" type="text" inputmode="numeric" autocomplete="off" maxlength="20" />
-    </div>
-    <div>
-      <label class="block text-sm font-medium text-slate-700" for="prod-tipo">Tipo</label>
-      <select id="prod-tipo" bind:value={campos.tipo} class="mt-1 w-full rounded-lg border border-slate-400 bg-white px-3 py-2 text-base">
-        <option value="NORMAL">Por unidad</option>
-        <option value="PESABLE">Pesable (por kg)</option>
-        <option value="PRECIO_LIBRE">Precio libre</option>
-      </select>
-    </div>
-    <div>
-      <label class="block text-sm font-medium text-slate-700" for="prod-costo">Costo{campos.tipo === 'PESABLE' ? ' por kg' : ''} ($)</label>
-      <input id="prod-costo" bind:this={campoCosto} bind:value={campos.costo} class="mt-1 w-full rounded-lg border border-slate-400 px-3 py-2 text-base" type="text" inputmode="decimal" autocomplete="off" placeholder="0" />
-    </div>
+        {#each proveedores as p (p.id)}<option value={String(p.id)}>{p.nombre}</option>{/each}
+      </Desplegable>
+    </CampoGestion>
+  </div>
+
+  <div class="flex flex-col">
+    <span class="etiqueta-campo">Tipo</span>
+    <Segmentado opciones={TIPOS} elegido={campos.tipo} etiqueta="Tipo de producto" testid="tipo-producto" onElegir={(t) => (campos.tipo = t)} />
+  </div>
+
+  <div class="grid grid-cols-3 gap-[0.875em]">
+    <CampoGestion etiqueta={campos.tipo === 'PESABLE' ? 'Costo por kg' : 'Costo'} para="prod-costo">
+      <CampoConUnidad id="prod-costo" bind:valor={campos.costo} bind:campo={campoCosto} prefijo="$" placeholder="0" />
+    </CampoGestion>
     {#if campos.tipo === 'NORMAL'}
-      <div>
-        <label class="block text-sm font-medium text-slate-700" for="prod-precio">Precio ($)</label>
-        <input id="prod-precio" bind:value={campos.precio} class="mt-1 w-full rounded-lg border border-slate-400 px-3 py-2 text-base" type="text" inputmode="decimal" autocomplete="off" />
-      </div>
+      <CampoGestion etiqueta="Margen" para="prod-margen-categoria">
+        <input
+          id="prod-margen-categoria"
+          class="campo-gestion num bg-fondo text-tinta-2"
+          readonly
+          tabindex="-1"
+          value={margenCategoria === null ? '—' : `${pbAEntrada(margenCategoria)} %`}
+        />
+      </CampoGestion>
+      <CampoGestion etiqueta="Precio de venta" para="prod-precio">
+        <CampoConUnidad id="prod-precio" bind:valor={campos.precio} prefijo="$" grande />
+      </CampoGestion>
     {:else if campos.tipo === 'PESABLE'}
-      <div>
-        <label class="block text-sm font-medium text-slate-700" for="prod-preciokg">Precio por kg ($)</label>
-        <input id="prod-preciokg" bind:value={campos.precioKg} class="mt-1 w-full rounded-lg border border-slate-400 px-3 py-2 text-base" type="text" inputmode="decimal" autocomplete="off" />
-      </div>
-      <div>
-        <label class="block text-sm font-medium text-slate-700" for="prod-plu">PLU (100 a 399)</label>
-        <input id="prod-plu" bind:value={campos.plu} class="mt-1 w-full rounded-lg border border-slate-400 px-3 py-2 text-base" type="text" inputmode="numeric" autocomplete="off" maxlength="3" />
-      </div>
+      <CampoGestion etiqueta="Precio por kg" para="prod-preciokg">
+        <CampoConUnidad id="prod-preciokg" bind:valor={campos.precioKg} prefijo="$" grande />
+      </CampoGestion>
+      <CampoGestion etiqueta="PLU (100 a 399)" para="prod-plu">
+        <input id="prod-plu" bind:value={campos.plu} class="campo-gestion num" type="text" inputmode="numeric" autocomplete="off" maxlength="3" />
+      </CampoGestion>
     {:else}
-      <div>
-        <label class="block text-sm font-medium text-slate-700" for="prod-generico">Código genérico (01 a 09)</label>
-        <input id="prod-generico" bind:value={campos.codigoGenerico} class="mt-1 w-full rounded-lg border border-slate-400 px-3 py-2 text-base" type="text" inputmode="numeric" autocomplete="off" maxlength="2" />
-      </div>
-      <div>
-        <label class="block text-sm font-medium text-slate-700" for="prod-margen">Margen estimado (%)</label>
-        <input id="prod-margen" bind:value={campos.margen} class="mt-1 w-full rounded-lg border border-slate-400 px-3 py-2 text-base" type="text" inputmode="decimal" autocomplete="off" />
-      </div>
+      <CampoGestion etiqueta="Código genérico (01 a 09)" para="prod-generico">
+        <input id="prod-generico" bind:value={campos.codigoGenerico} class="campo-gestion num" type="text" inputmode="numeric" autocomplete="off" maxlength="2" />
+      </CampoGestion>
+      <CampoGestion etiqueta="Margen estimado (%)" para="prod-margen">
+        <CampoConUnidad id="prod-margen" bind:valor={campos.margen} sufijo="%" />
+      </CampoGestion>
     {/if}
   </div>
 
   {#if campos.tipo !== 'PRECIO_LIBRE'}
-    <div class="mt-3 flex flex-wrap items-center gap-3">
-      <button
-        type="button"
-        class="rounded-lg border border-slate-400 px-3 py-1.5 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50"
-        disabled={!puedeSugerir}
-        onclick={() => void sugerirPrecio()}
-      >
-        Calcular con el margen de la categoría
-      </button>
-      {#if sugerencia}<span class="text-sm text-slate-700" role="status">{sugerencia}</span>{/if}
+    <div class="flex flex-wrap items-center gap-[0.75em]">
+      <button type="button" class="boton-fila" disabled={!puedeSugerir} onclick={() => void sugerirPrecio()}>Calcular con el margen de la categoría</button>
+      {#if sugerencia}<span class="text-[0.875em] text-tinta-2" role="status">{sugerencia}</span>{/if}
     </div>
   {/if}
+{/snippet}
 
-  <div class="mt-6 flex flex-wrap gap-3">
-    <button type="submit" class="rounded-lg bg-slate-900 px-5 py-2.5 text-base font-semibold text-white hover:bg-slate-800 disabled:opacity-50" disabled={guardando}>
-      {guardando ? 'Guardando…' : 'Guardar'}
-    </button>
-    {#if id !== null && producto !== null}
-      <button type="button" class="rounded-lg border border-slate-300 px-4 py-2.5 text-base font-medium hover:bg-slate-50" onclick={() => void aLaCola()}>
-        Agregar etiqueta a la cola
-      </button>
-      <button type="button" class="rounded-lg border border-slate-300 px-4 py-2.5 text-base font-medium hover:bg-slate-50" onclick={() => void cambiarActivo()}>
-        {producto.activo ? 'Dar de baja' : 'Reactivar'}
-      </button>
+{#if variante === 'pagina'}
+  <CabeceraGestion
+    {titulo}
+    idTitulo="titulo-producto"
+    miga={[
+      { texto: 'Productos', href: '#/productos' },
+      { texto: id === null ? 'Nuevo' : 'Ficha' },
+    ]}
+  >
+    {#snippet acciones()}
+      <button type="button" class="boton-gestion" onclick={alCerrar}>{textoVolver}</button>
+      {#if id !== null && producto !== null}
+        <button type="button" class="boton-gestion" disabled={imprimiendo} onclick={() => void imprimirEtiqueta()}>Imprimir etiqueta</button>
+      {/if}
+      <button type="submit" form="form-producto" class="boton-gestion-primario" disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar'}</button>
+    {/snippet}
+  </CabeceraGestion>
+  {@render aviso()}
+  <div class="flex min-h-0 flex-1 gap-[1em]">
+    <form
+      id="form-producto"
+      class="tarjeta-gestion min-h-0 min-w-0 flex-1 overflow-y-auto"
+      aria-labelledby="titulo-producto"
+      onsubmit={(ev) => void guardar(ev)}
+    >
+      {@render campos_()}
+      {#if id !== null && producto !== null}
+        <div class="mt-auto flex pt-[0.25em]">
+          <button type="button" class="boton-fila-peligro" onclick={() => void cambiarActivo()}>{producto.activo ? 'Dar de baja' : 'Reactivar'}</button>
+        </div>
+      {/if}
+    </form>
+    {#if id !== null}
+      <HistorialPrecio productoId={id} {productosApi} version={versionHistorial} />
     {/if}
   </div>
-</form>
-
-{#if id !== null}
-  <div class="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-2">
-    <CodigosProducto bind:this={codigos} productoId={id} {productosApi} />
-    <HistorialPrecio productoId={id} {productosApi} version={versionHistorial} />
-  </div>
+{:else}
+  <form class="tarjeta-gestion" onsubmit={(ev) => void guardar(ev)}>
+    <div class="flex items-center justify-between gap-[1em]">
+      <h2 class="m-0 text-[1.375em] font-bold">{id === null ? 'Nuevo producto' : 'Editar producto'}</h2>
+      <button type="button" class="boton-gestion" onclick={alCerrar}>{textoVolver}</button>
+    </div>
+    {@render aviso()}
+    {@render campos_()}
+    <div class="flex justify-end">
+      <button type="submit" class="boton-gestion-primario" disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar'}</button>
+    </div>
+  </form>
 {/if}

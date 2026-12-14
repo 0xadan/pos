@@ -3,25 +3,55 @@
   // % o $, vista previa obligatoria (antes/después, aviso de packs) y aplicar
   // con la huella de esa vista. Si los precios cambiaron en el medio, el
   // backend responde 409 y hay que volver a mirar la vista previa. El cálculo
-  // y el redondeo los hace el backend. Plan T-PC1-20, tanda C.
+  // y el redondeo los hace el backend. Plan T-PC1-20, tanda C. T-DIS-06 carril A (bocetos ProductosAumento y
+  // ProductosAumentoConfirmar; LEEME-1 §8): página «Aumento masivo» con miga, «Aplicar aumento» primaria en la
+  // cabecera, tipo en un segmentado, vista previa en tabla y confirmación en un modal (no confirm()).
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
   import { formatearFilaAumento, validarAumento, type PedidoAumento, type TipoAumento } from '../../lib/aumento'
   import { formatearPantalla } from '../../lib/dinero'
   import type { Categoria, ClienteProductos, Rubro, VistaAumento } from '../../lib/productosApi'
   import type { Proveedor } from '../../lib/proveedores'
+  import AvisoGestion from '../gestion/AvisoGestion.svelte'
+  import CabeceraGestion from '../gestion/CabeceraGestion.svelte'
+  import CampoGestion from '../gestion/CampoGestion.svelte'
+  import Desplegable from '../gestion/Desplegable.svelte'
+  import FilaGestion from '../gestion/FilaGestion.svelte'
+  import TablaGestion from '../gestion/TablaGestion.svelte'
+  import MarcoModal from '../marco/MarcoModal.svelte'
+  import Segmentado from '../marco/Segmentado.svelte'
 
   interface Props {
     productosApi: ClienteProductos
     rubros: Rubro[]
     categorias: Categoria[]
     proveedores: Proveedor[]
+    alVolver: () => void
+    /** La cola de etiquetas cambió (contador «Etiquetas · N»). */
+    alCambiarEtiquetas?: () => void
   }
-  let { productosApi, rubros, categorias, proveedores }: Props = $props()
+  let { productosApi, rubros, categorias, proveedores, alVolver, alCambiarEtiquetas }: Props = $props()
 
-  let categoriaId = $state<number | null>(null)
-  let rubroId = $state<number | null>(null)
+  const TIPOS: readonly { id: TipoAumento; nombre: string }[] = [
+    { id: 'PORCENTAJE', nombre: 'Porcentaje (%)' },
+    { id: 'IMPORTE', nombre: 'Importe fijo ($)' },
+  ]
+  // Producto / Qué / Antes / Después (boceto ProductosAumento: 1fr / 200 / 130 / 130 px).
+  const COLUMNAS = 'grid-cols-[minmax(0,1fr)_12.5em_8.125em_8.125em]'
+  const ENCABEZADOS = [
+    { texto: 'Producto' },
+    { texto: 'Qué' },
+    { texto: 'Antes', alinear: 'derecha' as const },
+    { texto: 'Después', alinear: 'derecha' as const },
+  ]
+
+  let categoriaTxt = $state('')
+  let rubroTxt = $state('')
   let marca = $state('')
-  let proveedorId = $state<number | null>(null)
+  let proveedorTxt = $state('')
+  const categoriaId = $derived(numeroDe(categoriaTxt))
+  const rubroId = $derived(numeroDe(rubroTxt))
+  const proveedorId = $derived(numeroDe(proveedorTxt))
+  let confirmando = $state(false)
   let tipo = $state<TipoAumento>('PORCENTAJE')
   let valor = $state('')
 
@@ -36,6 +66,12 @@
   const claveActual = $derived(JSON.stringify([categoriaId, rubroId, marca.trim(), proveedorId, tipo, valor.trim()]))
   const vistaVigente = $derived(vista !== null && pedidoVista !== null && claveVista === claveActual)
   const filas = $derived(vista === null ? [] : vista.filas.map((f) => ({ id: f.productoId, clave: `${f.productoId}-${f.campo}`, ...formatearFilaAumento(f) })))
+
+  // El modal toma el foco al abrirse: así Esc lo cierra (MarcoModal no enfoca solo).
+  let dialogo = $state<HTMLDivElement>()
+  $effect(() => {
+    dialogo?.focus()
+  })
 
   function mensajeError(e: unknown): string {
     if (!(e instanceof ErrorApi)) return MENSAJE_GENERICO
@@ -81,9 +117,14 @@
     }
   }
 
+  function pedirConfirmacion(): void {
+    if (trabajando || !vistaVigente || vista === null) return
+    confirmando = true
+  }
+
   async function aplicar(): Promise<void> {
     if (trabajando || !vistaVigente || vista === null || pedidoVista === null) return
-    if (!confirm(`¿Aplicar el aumento a ${vista.filas.length} productos?`)) return
+    confirmando = false
     trabajando = true
     error = null
     try {
@@ -91,6 +132,7 @@
       ok = `Listo: ${r.cambiados} precios actualizados. Las etiquetas quedaron en la cola.`
       vista = null
       pedidoVista = null
+      alCambiarEtiquetas?.()
     } catch (e) {
       error = mensajeError(e)
       if (e instanceof ErrorApi && (e.codigo === 'vista_previa_vencida' || e.codigo === 'nada_para_aumentar')) vista = null
@@ -100,109 +142,116 @@
   }
 </script>
 
-<form class="mt-5 rounded-xl border border-slate-300 bg-white p-6 shadow" onsubmit={(ev) => void previsualizar(ev)}>
-  <h2 class="text-xl font-bold text-slate-900">Aumento masivo</h2>
-  <p class="mt-1 text-sm text-slate-600">Se aplica a los productos que cumplen todos los filtros elegidos.</p>
 
-  <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-    <div>
-      <label class="block text-sm font-medium text-slate-700" for="aum-categoria">Categoría</label>
-      <select id="aum-categoria" class="mt-1 w-full rounded-lg border border-slate-400 bg-white px-3 py-2"
-        value={categoriaId === null ? '' : String(categoriaId)} onchange={(ev) => (categoriaId = numeroDe(ev.currentTarget.value))}>
+<CabeceraGestion titulo="Aumento masivo" idTitulo="titulo-aumento" miga={[{ texto: 'Productos', href: '#/productos' }, { texto: 'Aumento masivo' }]}>
+  {#snippet acciones()}
+    <button type="button" class="boton-gestion" onclick={alVolver}>Volver a la lista</button>
+    <button type="button" class="boton-gestion-primario" disabled={trabajando || !vistaVigente} onclick={pedirConfirmacion}>Aplicar aumento</button>
+  {/snippet}
+</CabeceraGestion>
+
+{#if error}
+  <AvisoGestion tono="error" texto={error} onCerrar={() => (error = null)} />
+{/if}
+{#if ok}
+  <AvisoGestion tono="exito" texto={ok} onCerrar={() => (ok = null)} />
+{/if}
+
+<form class="tarjeta-gestion shrink-0" aria-labelledby="titulo-aumento" onsubmit={(ev) => void previsualizar(ev)}>
+  <p class="nota-gestion m-0">Se aplica a los productos que cumplen todos los filtros elegidos.</p>
+  <div class="grid grid-cols-4 gap-[0.875em]">
+    <CampoGestion etiqueta="Categoría" para="aum-categoria">
+      <Desplegable id="aum-categoria" bind:valor={categoriaTxt}>
         <option value="">Cualquiera</option>
         {#each categorias as c (c.id)}<option value={String(c.id)}>{c.nombre}</option>{/each}
-      </select>
-    </div>
-    <div>
-      <label class="block text-sm font-medium text-slate-700" for="aum-rubro">Rubro</label>
-      <select id="aum-rubro" class="mt-1 w-full rounded-lg border border-slate-400 bg-white px-3 py-2"
-        value={rubroId === null ? '' : String(rubroId)} onchange={(ev) => (rubroId = numeroDe(ev.currentTarget.value))}>
+      </Desplegable>
+    </CampoGestion>
+    <CampoGestion etiqueta="Rubro" para="aum-rubro">
+      <Desplegable id="aum-rubro" bind:valor={rubroTxt}>
         <option value="">Cualquiera</option>
         {#each rubros as r (r.id)}<option value={String(r.id)}>{r.nombre}</option>{/each}
-      </select>
-    </div>
-    <div>
-      <label class="block text-sm font-medium text-slate-700" for="aum-marca">Marca</label>
-      <input id="aum-marca" bind:value={marca} class="mt-1 w-full rounded-lg border border-slate-400 px-3 py-2" type="text" autocomplete="off" placeholder="Cualquiera" />
-    </div>
-    <div>
-      <label class="block text-sm font-medium text-slate-700" for="aum-proveedor">Proveedor</label>
-      <select id="aum-proveedor" class="mt-1 w-full rounded-lg border border-slate-400 bg-white px-3 py-2"
-        value={proveedorId === null ? '' : String(proveedorId)} onchange={(ev) => (proveedorId = numeroDe(ev.currentTarget.value))}>
+      </Desplegable>
+    </CampoGestion>
+    <CampoGestion etiqueta="Marca" para="aum-marca">
+      <input id="aum-marca" bind:value={marca} class="campo-gestion" type="text" autocomplete="off" placeholder="Cualquiera" />
+    </CampoGestion>
+    <CampoGestion etiqueta="Proveedor" para="aum-proveedor">
+      <Desplegable id="aum-proveedor" bind:valor={proveedorTxt}>
         <option value="">Cualquiera</option>
         {#each proveedores as p (p.id)}<option value={String(p.id)}>{p.nombre}</option>{/each}
-      </select>
-    </div>
+      </Desplegable>
+    </CampoGestion>
   </div>
-
-  <div class="mt-4 flex flex-wrap items-end gap-4">
-    <fieldset class="flex gap-4">
-      <legend class="sr-only">Tipo de aumento</legend>
-      <label class="flex items-center gap-2 font-medium"><input type="radio" bind:group={tipo} value="PORCENTAJE" /> Porcentaje (%)</label>
-      <label class="flex items-center gap-2 font-medium"><input type="radio" bind:group={tipo} value="IMPORTE" /> Importe fijo ($)</label>
-    </fieldset>
-    <div>
-      <label class="block text-sm font-medium text-slate-700" for="aum-valor">{tipo === 'PORCENTAJE' ? 'Aumento (%)' : 'Aumento ($)'}</label>
-      <input id="aum-valor" bind:value={valor} class="mt-1 w-32 rounded-lg border border-slate-400 px-3 py-2" type="text" inputmode="decimal" autocomplete="off" />
+  <div class="flex items-end gap-[0.875em]">
+    <div class="flex w-[22.5em] flex-col">
+      <span class="etiqueta-campo">Tipo de aumento</span>
+      <Segmentado opciones={TIPOS} elegido={tipo} etiqueta="Tipo de aumento" testid="tipo-aumento" onElegir={(t) => (tipo = t)} />
     </div>
-    <button type="submit" class="rounded-lg bg-slate-900 px-4 py-2.5 font-semibold text-white hover:bg-slate-800 disabled:opacity-50" disabled={trabajando}>
-      Ver vista previa
-    </button>
+    <div class="w-[11.25em]">
+      <CampoGestion etiqueta={tipo === 'PORCENTAJE' ? 'Aumento (%)' : 'Aumento ($)'} para="aum-valor">
+        <input id="aum-valor" bind:value={valor} class="campo-gestion num text-right" type="text" inputmode="decimal" autocomplete="off" />
+      </CampoGestion>
+    </div>
+    <button type="submit" class="boton-gestion h-[3.4667em]" disabled={trabajando}>Ver vista previa</button>
   </div>
-
-  {#if error}
-    <p class="mt-4 rounded-lg bg-red-50 px-4 py-2 font-medium text-red-700" role="alert">{error}</p>
-  {/if}
-  {#if ok}
-    <p class="mt-4 rounded-lg bg-emerald-50 px-4 py-2 font-medium text-emerald-800" role="status">{ok}</p>
-  {/if}
 </form>
 
 {#if vista !== null}
-  <div class="mt-5 rounded-xl border border-slate-300 bg-white p-6 shadow">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <h3 class="text-lg font-bold text-slate-900">Vista previa: {vista.filas.length} productos</h3>
-      <button
-        type="button"
-        class="rounded-lg bg-emerald-700 px-4 py-2.5 font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
-        disabled={trabajando || !vistaVigente}
-        onclick={() => void aplicar()}
-      >
-        Aplicar aumento
-      </button>
+  <section class="flex min-h-[16em] flex-1 flex-col overflow-hidden rounded-[0.75em] border border-borde bg-superficie" aria-labelledby="titulo-vista-previa">
+    <div class="flex shrink-0 flex-col gap-[0.75em] px-[1.125em] pt-[1em] pb-[0.75em]">
+      <div class="flex items-center justify-between gap-[1em]">
+        <h2 id="titulo-vista-previa" class="m-0 text-[1.125em] font-bold">Vista previa: {vista.filas.length} productos</h2>
+        {#if tipo === 'PORCENTAJE' && vista.multiploCentavos > 0}
+          <span class="nota-gestion">Los precios se redondean hacia arriba a {formatearPantalla(vista.multiploCentavos)}.</span>
+        {/if}
+      </div>
+      {#if !vistaVigente}
+        <AvisoGestion tono="aviso" texto="Cambiaste los datos: mirá la vista previa de nuevo." />
+      {/if}
+      {#if vista.packsConPrecio > 0}
+        <AvisoGestion
+          tono="aviso"
+          texto={`${vista.packsConPrecio === 1 ? 'Hay 1 pack' : `Hay ${vista.packsConPrecio} packs`} con precio propio: no se aumentan. Revisalos a mano.`}
+        />
+      {/if}
     </div>
-    {#if !vistaVigente}
-      <p class="mt-2 text-sm font-medium text-amber-800" role="status">Cambiaste los datos: mirá la vista previa de nuevo.</p>
-    {/if}
-    {#if tipo === 'PORCENTAJE' && vista.multiploCentavos > 0}
-      <p class="mt-2 text-sm text-slate-600">Los precios se redondean hacia arriba a {formatearPantalla(vista.multiploCentavos)}.</p>
-    {/if}
-    {#if vista.packsConPrecio > 0}
-      <p class="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900" role="status">
-        {vista.packsConPrecio === 1 ? 'Hay 1 pack' : `Hay ${vista.packsConPrecio} packs`} con precio propio: no se aumentan. Revisalos a mano.
-      </p>
-    {/if}
-    <div class="mt-3 max-h-[28rem] overflow-y-auto">
-      <table class="w-full text-left text-base">
-        <thead class="sticky top-0 bg-white text-sm text-slate-600">
-          <tr>
-            <th class="py-1 pr-2">Producto</th>
-            <th class="py-1 pr-2">Qué</th>
-            <th class="py-1 pr-2 text-right">Antes</th>
-            <th class="py-1 text-right">Después</th>
-          </tr>
-        </thead>
-        <tbody>
-          {#each filas as f (f.clave)}
-            <tr class="border-t border-slate-200">
-              <td class="py-1 pr-2">{f.nombre}</td>
-              <td class="py-1 pr-2 text-sm text-slate-600">{f.campo}</td>
-              <td class="py-1 pr-2 text-right tabular-nums">{f.antes}</td>
-              <td class="py-1 text-right font-semibold tabular-nums">{f.despues}</td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
+    <div class="flex min-h-0 flex-1 flex-col [&>[role=table]]:rounded-none [&>[role=table]]:border-x-0 [&>[role=table]]:border-b-0">
+      <TablaGestion columnas={COLUMNAS} encabezados={ENCABEZADOS} etiqueta="Vista previa" testid="tabla-aumento">
+        {#each filas as f (f.clave)}
+          <FilaGestion columnas={COLUMNAS}>
+            <span role="cell" class="celda-gestion">{f.nombre}</span>
+            <span role="cell" class="celda-gestion">{f.campo}</span>
+            <span role="cell" class="celda-gestion num text-right">{f.antes}</span>
+            <span role="cell" class="celda-gestion num text-right font-bold">{f.despues}</span>
+          </FilaGestion>
+        {/each}
+      </TablaGestion>
     </div>
-  </div>
+  </section>
+{/if}
+
+<svelte:window
+  onkeydown={(ev) => {
+    if (confirmando && ev.key === 'Escape') {
+      ev.preventDefault()
+      confirmando = false
+    }
+  }}
+/>
+
+{#if confirmando && vista !== null}
+  <MarcoModal
+    titulo="Aplicar aumento"
+    onCerrar={() => (confirmando = false)}
+    ariaCerrar="Cerrar"
+    tamano="h-[28.75em] max-w-[40em]"
+    testid="modal-aplicar-aumento"
+    bind:dialogo
+  >
+    <p class="m-0 text-[1.25em] font-bold">¿Aplicar el aumento a {vista.filas.length === 1 ? '1 producto' : `${vista.filas.length} productos`}?</p>
+    <p class="nota-modal mt-auto">Las etiquetas quedan en la cola para imprimir.</p>
+    {#snippet pie()}
+      <button type="button" class="boton-primario" disabled={trabajando} onclick={() => void aplicar()}>Aplicar aumento</button>
+    {/snippet}
+  </MarcoModal>
 {/if}
