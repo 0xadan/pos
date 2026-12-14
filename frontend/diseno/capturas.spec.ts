@@ -193,7 +193,7 @@ test('05 producto inexistente', async ({ page }) => {
   await escanearConLector(page, '7799999000071')
   await page.waitForTimeout(400)
   await foto(page, 'caja-codigo-inexistente', 'Aviso: el código escaneado no existe')
-  await page.getByRole('button', { name: 'Crear producto ahora' }).click({ timeout: 3_000 }).catch(() => {})
+  await page.getByRole('button', { name: 'Crear producto', exact: true }).click({ timeout: 3_000 }).catch(() => {})
   await foto(page, 'modal-producto-rapido', 'Crear producto ahora desde la caja')
 })
 
