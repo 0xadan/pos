@@ -38,8 +38,7 @@ import {
   escanearConLector,
   limpiarTicketSiExiste,
   teclearHumano,
-  esperarConectada,
-} from './ayudas'
+  esperarConectada, BOTON_CREAR_PRODUCTO, RE_CODIGO_INEXISTENTE} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -126,8 +125,8 @@ test('ticket: CP-02 código inexistente, alerta sonora, ticket intacto y Crear p
 
   // Ingresa código inexistente: oferta visible, ticket intacto, audio local sin errores.
   await escanearConLector(page, EAN_INEXISTENTE)
-  await expect(page.getByText('Ese código no existe.')).toBeVisible()
-  const btnCrear = page.getByRole('button', { name: 'Crear producto ahora' })
+  await expect(page.getByText(RE_CODIGO_INEXISTENTE)).toBeVisible()
+  const btnCrear = page.getByRole('button', { name: BOTON_CREAR_PRODUCTO, exact: true })
   await expect(btnCrear).toBeVisible()
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
@@ -198,7 +197,7 @@ test('ticket: PLU 101 y genérico 07 sin cargar avisan sin alta rápida ni borra
   await teclearHumano(campoCodigo, '101')
   await page.keyboard.press('Enter')
   await expect(page.getByRole('alert')).toContainText('No hay un pesable cargado con el PLU 101.')
-  await expect(page.getByRole('button', { name: 'Crear producto ahora' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: BOTON_CREAR_PRODUCTO, exact: true })).toHaveCount(0)
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
 
@@ -209,7 +208,7 @@ test('ticket: PLU 101 y genérico 07 sin cargar avisan sin alta rápida ni borra
   await teclearHumano(campoCodigo, '07')
   await page.keyboard.press('Enter')
   await expect(page.getByRole('alert')).toContainText('No hay un genérico cargado con el código 07.')
-  await expect(page.getByRole('button', { name: 'Crear producto ahora' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: BOTON_CREAR_PRODUCTO, exact: true })).toHaveCount(0)
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
 

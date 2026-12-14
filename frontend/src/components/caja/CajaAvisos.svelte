@@ -112,23 +112,31 @@
     data-testid="banda-avisos"
   >
     {#if actual === 'codigo'}
+      <!-- Lienzo CajaError (T-DIS-05): aviso rojo bajo el campo, dentro de la columna del ticket. -->
       <div
-        class="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-aviso-borde bg-aviso-fondo px-4 py-3 text-aviso-texto"
+        class="flex min-h-[3.25em] items-center gap-[0.75em] rounded-[12px] border border-error-borde bg-error-fondo py-[0.25em] pr-[0.5em] pl-[0.75em] text-error-texto"
         role="alert"
         data-testid="aviso-codigo-inexistente"
       >
-        <p class="text-lg font-medium">
-          Ese código no existe.
-          <span class="font-mono text-base font-normal">({codigoInexistente})</span>
-        </p>
-        <div class="flex items-center gap-2">
-          <button type="button" class="min-h-[44px] rounded-lg bg-tinta px-4 py-2 text-base font-semibold text-white" tabindex="-1" onclick={onCrearProducto}>
-            Crear producto ahora
-          </button>
-          <button type="button" class="min-h-[44px] rounded-lg px-3 py-2 text-sm text-aviso-texto underline" tabindex="-1" onclick={onDescartarCodigo}>
-            Descartar (Esc)
-          </button>
-        </div>
+        <span class="flex size-[1.75em] flex-none items-center justify-center rounded-full bg-error text-[0.9em] font-black text-white" aria-hidden="true">✕</span>
+        <span class="min-w-0 flex-1 text-[0.9375em]"><b>No existe el código {codigoInexistente}.</b> No se agregó nada al ticket.</span>
+        <button
+          type="button"
+          class="min-h-[44px] flex-none rounded-[8px] border border-current bg-white px-[0.9em] text-[0.875em] font-bold text-inherit"
+          tabindex="-1"
+          onmousedown={(ev) => ev.preventDefault()}
+          onclick={onCrearProducto}
+        >
+          Crear producto
+        </button>
+        <button
+          type="button"
+          class="flex size-[2.75em] min-h-[44px] min-w-[44px] flex-none items-center justify-center rounded-[8px] text-[1.1em] text-inherit"
+          tabindex="-1"
+          aria-label="Cerrar aviso"
+          onmousedown={(ev) => ev.preventDefault()}
+          onclick={onDescartarCodigo}
+        >✕</button>
       </div>
     {:else if actual === 'impresora'}
       <AvisoImpresora avisos={avisosImpresora} onCerrar={onCerrarImpresora} />

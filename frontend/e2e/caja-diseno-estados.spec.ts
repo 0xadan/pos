@@ -7,8 +7,9 @@
 //     mayor prioridad (QR > error de código > impresora > tope > reimpresión > informativos; ronda 1 de F4); los demás
 //     avisos activos no están en el DOM. Los data-testid y textos de cada aviso actual se conservan, ahora
 //     DENTRO de la banda:
-//       código inexistente  -> data-testid="aviso-codigo-inexistente", texto «Ese código no existe.» + el
-//                              código entre paréntesis y los botones «Crear producto ahora» y «Descartar (Esc)»
+//       código inexistente  -> data-testid="aviso-codigo-inexistente", como el lienzo (T-DIS-05): aviso rojo bajo
+//                              el campo, «No existe el código N. No se agregó nada al ticket.», botón
+//                              «Crear producto» y ✕ «Cerrar aviso»
 //       impresora           -> data-testid="aviso-impresora" (contenedor) y "aviso-impresora-ticket" / "-cajon" / "-caja"
 //       QR                  -> "aviso-qr-pagado", "aviso-qr-sin-venta", "aviso-qr-no-cobrado"
 //       tope                -> los de AvisoTope (sin testid propio: se identifica por su texto)
@@ -27,7 +28,15 @@
 //     sigue en el campo Código (#campo-codigo).
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test'
 import {
+  BOTON_CERRAR_AVISO,
+  BOTON_CREAR_PRODUCTO,
+  BOTON_REIMPRIMIR,
+  BOTON_BUSCAR,
   EAN_COCA,
+  TXT_CODIGO_INEXISTENTE,
+  TXT_ESCANEA_EMPEZAR,
+  TXT_NADA_AGREGADO,
+  TXT_PLACEHOLDER_CODIGO,
   TXT_SIN_CONEXION,
   abrirEmparejada,
   asegurarCocaCola,
@@ -38,10 +47,10 @@ import {
   tonosError, TITULO_COBRO, elegirMedio,} from './ayudas'
 
 const EAN_INEXISTENTE = '7799999999990'
-const TXT_CODIGO = 'Ese código no existe.'
 const MSG_IMPRESORA = 'No se imprimió el ticket Nº 123. Revisá la impresora y apretá P para reimprimir.'
 
 const banda = (page: Page) => page.getByTestId('banda-avisos')
+const codigoCampo = (page: Page) => page.locator('#campo-codigo')
 const enCodigo = (page: Page) => page.evaluate(() => document.activeElement?.id ?? '')
 
 async function prepararCaja(page: Page): Promise<void> {
@@ -70,10 +79,21 @@ test('estados: código inexistente en la banda, con tono de error y foco en Cód
 
   await escanearConLector(page, EAN_INEXISTENTE)
   const aviso = banda(page).getByTestId('aviso-codigo-inexistente')
-  await expect(aviso).toContainText(TXT_CODIGO)
-  await expect(aviso).toContainText(EAN_INEXISTENTE)
-  await expect(aviso.getByRole('button', { name: 'Crear producto ahora' })).toBeVisible()
-  await expect(aviso.getByRole('button', { name: /Descartar/ })).toBeVisible()
+  await expect(aviso).toContainText(TXT_CODIGO_INEXISTENTE(EAN_INEXISTENTE))
+  await expect(aviso).toContainText(TXT_NADA_AGREGADO)
+  await expect(aviso.getByRole('button', { name: BOTON_CREAR_PRODUCTO, exact: true })).toBeVisible()
+  await expect(aviso.getByRole('button', { name: BOTON_CERRAR_AVISO })).toBeVisible()
+  // Lienzo (CajaError): el aviso va bajo el campo, dentro de la columna del ticket (no a todo el ancho),
+  // el campo queda con el código y el borde rojo hasta la próxima lectura.
+  const cajaAviso = (await aviso.boundingBox())!
+  const cajaCampo = (await page.getByTestId('campo-codigo-caja').boundingBox())!
+  const cajaPanel = (await page.getByTestId('panel-lateral').boundingBox())!
+  expect(cajaAviso.y).toBeGreaterThanOrEqual(cajaCampo.y + cajaCampo.height - 1)
+  expect(cajaAviso.x + cajaAviso.width).toBeLessThanOrEqual(cajaPanel.x)
+  await expect(page.getByTestId('campo-codigo-caja')).toHaveAttribute('data-error', 'true')
+  expect(await page.getByTestId('campo-codigo-caja').evaluate((el) => getComputedStyle(el).borderTopColor)).toBe('rgb(164, 35, 28)')
+  await expect(codigoCampo(page)).toHaveAttribute('placeholder', EAN_INEXISTENTE)
+  await expect(codigoCampo(page)).toHaveValue('')
   await expect(page.getByTestId('banda-avisos')).toHaveCount(1)
   // Un tono de error (RF-31) son 2 notas 'sawtooth' (audio.error()): +2 en el contador, no +1.
   expect(await tonosError(page)).toBe(antes + 2)
@@ -84,6 +104,8 @@ test('estados: código inexistente en la banda, con tono de error y foco en Cód
   // Descartar devuelve la banda a «sin avisos» y el foco sigue en Código.
   await page.keyboard.press('Escape')
   await expect(banda(page)).toHaveCount(0)
+  await expect(page.getByTestId('campo-codigo-caja')).not.toHaveAttribute('data-error', 'true')
+  await expect(codigoCampo(page)).toHaveAttribute('placeholder', TXT_PLACEHOLDER_CODIGO)
   expect(await enCodigo(page)).toBe('campo-codigo')
 })
 
@@ -107,7 +129,7 @@ test('estados: una sola banda; el error de código le gana a la impresora', asyn
   await expect(page.getByLabel('Código')).toBeFocused()
 
   await escanearConLector(page, EAN_INEXISTENTE)
-  await expect(banda(page).getByTestId('aviso-codigo-inexistente')).toContainText(TXT_CODIGO)
+  await expect(banda(page).getByTestId('aviso-codigo-inexistente')).toContainText(TXT_CODIGO_INEXISTENTE(EAN_INEXISTENTE))
   await expect(page.getByTestId('banda-avisos')).toHaveCount(1)
   await expect(page.getByTestId('aviso-impresora-ticket')).toHaveCount(0)
 
@@ -122,6 +144,10 @@ test('estados: la tarjeta de vuelto de la última venta está en el ticket vací
   await prepararCaja(page)
   await expect(page.getByTestId('ticket-vacio')).toBeVisible()
   await expect(page.getByTestId('aviso-ultima-venta')).toHaveCount(0)
+  // Lienzo (CajaVacia): «Ticket nuevo» en el encabezado y el ícono con «Escaneá un producto…».
+  await expect(page.getByTestId('ticket-cabecera')).toHaveText('Ticket nuevo')
+  await expect(page.getByTestId('ticket-vacio')).toContainText(TXT_ESCANEA_EMPEZAR)
+  await expect(page.getByTestId('ticket-vacio')).not.toContainText('Todavía no hay ítems')
 
   await escanearConLector(page, EAN_COCA)
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
@@ -139,8 +165,15 @@ test('estados: la tarjeta de vuelto de la última venta está en el ticket vací
   await expect(modal).toHaveCount(0)
 
   const tarjeta = page.getByTestId('ticket-vacio').getByTestId('aviso-ultima-venta')
-  await expect(tarjeta).toContainText('$1.500')
-  await expect(tarjeta).toContainText('Vuelto: $500')
+  await expect(tarjeta).toContainText('Vuelto')
+  await expect(tarjeta.getByTestId('ultima-venta-vuelto')).toHaveText('$500')
+  // El vuelto es el protagonista: 4 em (64 px a 16 px de base), verde del lienzo.
+  const tam = await tarjeta.getByTestId('ultima-venta-vuelto').evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
+  expect(tam).toBeGreaterThanOrEqual(60)
+  await expect(tarjeta).toContainText(/Cobrado \$1\.500 en efectivo · \d{2}:\d{2}/)
+  const reimprimir = tarjeta.getByRole('button', { name: BOTON_REIMPRIMIR })
+  expect((await reimprimir.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await expect(tarjeta.getByRole('button', { name: 'Cerrar' })).toHaveCount(0)
   // No está en la banda de avisos.
   await expect(banda(page).getByTestId('aviso-ultima-venta')).toHaveCount(0)
   await expect(page.getByTestId('aviso-ultima-venta')).toHaveCount(1)
@@ -229,4 +262,97 @@ test('estados: sin conexión con el sistema, la caja sigue vendiendo en efectivo
   // Se libera: reconecta sola y el indicador vuelve a callar.
   cortado = false
   await expect(page.getByText(TXT_SIN_CONEXION)).toHaveCount(0, { timeout: 45_000 })
+})
+
+// T-DIS-05 tanda 3 (lienzo Main/CajaBusqueda): botón «Buscar» con la tecla A, campo con el texto del lienzo y
+// búsqueda como desplegable sobre el campo principal («Nombre»), con el pie del lienzo.
+test('campo: placeholder y botón «Buscar» del lienzo; Buscar abre el desplegable sobre el campo «Nombre»', async ({ page }) => {
+  await prepararCaja(page)
+  await expect(codigoCampo(page)).toHaveAttribute('placeholder', TXT_PLACEHOLDER_CODIGO)
+  const peso = await codigoCampo(page).evaluate((el) => getComputedStyle(el).fontWeight)
+  expect(Number(peso)).toBeLessThan(600)
+  await expect(page.getByRole('button', { name: 'Buscar por nombre' })).toHaveCount(0)
+  const boton = page.getByTestId('boton-buscar-nombre')
+  await expect(boton).toContainText(BOTON_BUSCAR)
+  await expect(boton).toBeEnabled()
+  expect((await boton.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+
+  await boton.click()
+  await expect(page.getByTestId('indicador-modo')).toHaveText('BÚSQUEDA')
+  const panel = page.getByTestId('panel-busqueda')
+  await expect(panel).toBeVisible()
+  // El campo principal cambia de rol: etiqueta «Nombre», fondo crema y borde ámbar (no hay otro campo aparte).
+  await expect(page.getByTestId('campo-busqueda-caja')).toContainText('Nombre')
+  expect(await page.getByTestId('campo-busqueda-caja').evaluate((el) => getComputedStyle(el).borderTopColor)).toBe('rgb(178, 106, 0)')
+  const campo = (await page.getByTestId('campo-busqueda-caja').boundingBox())!
+  const codigoCaja = (await page.getByTestId('campo-codigo-caja').boundingBox())!
+  expect(Math.abs(campo.y - codigoCaja.y)).toBeLessThan(2)
+  await expect(panel.getByLabel('Buscar')).toBeFocused()
+  await panel.getByLabel('Buscar').fill('coca')
+  const lista = page.getByTestId('lista-busqueda')
+  await expect(lista.getByTestId('resultado-busqueda').first()).toBeVisible()
+  // Pie del lienzo.
+  await expect(lista).toContainText('Tocá uno para agregarlo · Esc vuelve a escanear')
+  // Cada fila: nombre y precio, sin referencia ni código de barras.
+  const fila = lista.getByTestId('resultado-busqueda').first()
+  await expect(fila).toContainText('$')
+  await expect(fila).not.toContainText('Ref.')
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+  await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
+  expect(await enCodigo(page)).toBe('campo-codigo')
+})
+
+// Lienzo CajaMas / CajaCierres: «pide PIN» donde corresponde, Cancelar ticket en rojo, grupos y textos cortos,
+// «Fondo fijo» en Turno.
+test('menús: Más con «pide PIN» y Caja y cierres con los grupos y textos del lienzo', async ({ page }) => {
+  await prepararCaja(page)
+  await page.getByTestId('boton-mas').click()
+  const mas = page.getByTestId('menu-mas')
+  await expect(mas.getByTestId('menu-item-descuento')).toContainText('pide PIN')
+  await expect(mas.getByTestId('menu-item-recargo')).not.toContainText('pide PIN')
+  expect(await mas.getByTestId('menu-item-cancelar-ticket').evaluate((el) => getComputedStyle(el).color)).toBe('rgb(164, 35, 28)')
+  await page.keyboard.press('Escape')
+
+  await page.getByRole('button', { name: 'Caja y cierres' }).click()
+  const menu = page.getByTestId('menu-caja-y-cierres')
+  const textos = (await menu.locator('button, a').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim())
+  const esperados = ['Retiro', 'Ingreso', 'Pago a proveedor', 'Abrir cajón pide PIN', 'Consultar ventas', 'Reimprimir último', 'Cobro de cuenta', 'Consultar precio', 'Fondo fijo', 'Declaración', 'Cierre X', 'Cierre Z', 'Reimprimir cierre', 'Informe de ventas', 'Etiquetas', 'Ayuda']
+  expect(textos).toEqual(esperados)
+  for (const g of ['Dinero de la caja', 'Ventas', 'Turno', 'Otros']) await expect(menu).toContainText(g)
+  await page.keyboard.press('Escape')
+})
+
+// Lienzo CajaTeclas: con Alt el botón «Teclas» se pinta amarillo; el panel va centrado, con las 15 acciones del
+// lienzo, y no atrapa toques.
+test('teclas: Alt pinta el botón amarillo y el panel centrado lista las acciones del lienzo', async ({ page }) => {
+  await prepararCaja(page)
+  const boton = page.getByTestId('boton-teclas')
+  expect(await boton.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 255, 255)')
+  await page.keyboard.down('Alt')
+  const panel = page.getByTestId('teclas-visibles')
+  await expect(panel).toBeVisible()
+  expect(await boton.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 226, 122)')
+  for (const t of ['Retiro', 'Ingreso', 'Pago a proveedor', 'Cierre X', 'Cierre Z', 'Declaración', 'Abrir cajón', 'Reimprimir último', 'Consultar precio', 'Cobro de cuenta', 'Consultar ventas', 'Cancelar ticket', 'Recargo', 'Descuento', 'Ver en espera']) {
+    await expect(panel).toContainText(t)
+  }
+  const p = (await panel.boundingBox())!
+  const ancho = page.viewportSize()!.width
+  expect(Math.abs(p.x + p.width / 2 - ancho / 2)).toBeLessThan(4)
+  expect(await panel.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none')
+  await page.keyboard.up('Alt')
+  await expect(panel).toHaveCount(0)
+})
+
+// Lienzo (barra de acciones): sin íconos y sin fila de enlaces bajo la barra; los enlaces de prueba van a Gestión.
+test('barra: botones solo con texto y sin enlaces de prueba bajo la barra; las pruebas están en Gestión', async ({ page }) => {
+  await prepararCaja(page)
+  for (const id of ['boton-asignar-cliente', 'boton-factura', 'boton-espera', 'boton-mas']) {
+    await expect(page.getByTestId(id).locator('svg')).toHaveCount(0)
+  }
+  await expect(page.getByRole('link', { name: 'Prueba de memoria' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Gestión' }).click()
+  await expect(page.getByTestId('menu-gestion').getByRole('link', { name: 'Prueba de memoria' })).toBeVisible()
+  await expect(page.getByTestId('menu-gestion').getByRole('link', { name: 'Prueba de teclas' })).toBeVisible()
+  await page.keyboard.press('Escape')
 })

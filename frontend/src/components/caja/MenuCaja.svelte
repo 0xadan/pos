@@ -2,6 +2,8 @@
   export interface ItemMenuCaja {
     id: string
     texto: string
+    /** Nota chica («pide PIN»): en el menú de la cabecera va debajo del texto, en el «Más» a la derecha. */
+    nota?: string
     /** Atajo; se ve solo con Alt o con el botón «Teclas». */
     tecla?: string
     /** Enlace de navegación (Gestión). Sin href es un botón. */
@@ -112,8 +114,8 @@
 
   // Diseño: cada opción es una baldosa de 4 em de alto; el menú es un panel ancho con grupos.
   const claseItemLista =
-    'flex h-[3.5em] w-full items-center gap-[0.6em] rounded-[10px] px-[0.9em] text-left text-[1.0625em] font-semibold text-tinta hover:bg-suave aria-disabled:cursor-not-allowed aria-disabled:text-tinta-3'
-  const clasePeligro = 'mt-[0.35em] bg-error-fondo text-error-texto hover:brightness-95'
+    'flex h-[3.5em] w-full items-center gap-[0.6em] rounded-[10px] px-[0.9em] text-left text-[1.0625em] font-semibold hover:bg-suave aria-disabled:cursor-not-allowed aria-disabled:text-tinta-3'
+  const clasePeligro = 'mt-[0.35em] bg-error-fondo text-error hover:brightness-95'
   const claseItem =
     'flex h-[4em] w-full flex-col items-start justify-center gap-[0.1em] rounded-[12px] border border-borde bg-suave px-[0.9em] text-left font-semibold text-tinta hover:bg-superficie-2 aria-disabled:cursor-not-allowed aria-disabled:text-tinta-3'
 </script>
@@ -177,13 +179,16 @@
                   tabindex="-1"
                   data-testid="menu-item-{item.id}"
                   role={rolItem}
-                  class={variante === 'barra' ? `${claseItemLista} ${item.peligro ? clasePeligro : ''}` : claseItem}
+                  class={variante === 'barra' ? `${claseItemLista} ${item.peligro ? clasePeligro : 'text-tinta'}` : claseItem}
                   aria-disabled={item.deshabilitado ? 'true' : undefined}
                   disabled={item.deshabilitado}
                   onmousedown={sinFoco}
                   onclick={() => elegir(item)}
                 >
                   <span class={variante === 'barra' ? 'flex-1' : ''}>{item.texto}</span>
+                  {#if item.nota}
+                    <span class={variante === 'barra' ? 'text-[0.8125em] font-semibold opacity-80' : 'text-[0.75em] font-semibold text-aviso-texto'}>{item.nota}</span>
+                  {/if}
                   {#if item.tecla}<kbd>{item.tecla}</kbd>{/if}
                 </button>
               {/if}

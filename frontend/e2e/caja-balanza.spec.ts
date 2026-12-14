@@ -26,7 +26,7 @@ import {
   contarTonosError,
   escanearConLector,
   limpiarTicketSiExiste,
-  tonosError, TITULO_COBRO,} from './ayudas'
+  tonosError, TITULO_COBRO, BOTON_CREAR_PRODUCTO} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -94,7 +94,7 @@ test('etiqueta de balanza: importe $1.200 de Jamón Cocido, rechazos y cobro abi
   const tonos0 = await tonosError(page)
   await escanearConLector(page, ETIQUETA_INVALIDA)
   await expect(page.getByRole('alert')).toContainText('La etiqueta de la balanza no se leyó bien. Escaneala de nuevo.')
-  await expect(page.getByRole('button', { name: 'Crear producto ahora' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: BOTON_CREAR_PRODUCTO, exact: true })).toHaveCount(0)
   await expect.poll(() => tonosError(page)).toBeGreaterThan(tonos0)
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.200')
@@ -104,7 +104,7 @@ test('etiqueta de balanza: importe $1.200 de Jamón Cocido, rechazos y cobro abi
   // PLU sin pesable cargado: aviso sin alta rápida.
   await escanearConLector(page, ETIQUETA_PLU_201)
   await expect(page.getByRole('alert')).toContainText('No hay un pesable cargado con el PLU 201.')
-  await expect(page.getByRole('button', { name: 'Crear producto ahora' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: BOTON_CREAR_PRODUCTO, exact: true })).toHaveCount(0)
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.200')
   await page.keyboard.press('Escape')

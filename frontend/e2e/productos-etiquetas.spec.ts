@@ -45,7 +45,7 @@ import {
   teclearHumano,
   tituloCaja,
   type ProductoE2E,
-  esperarConectada, TITULO_COBRO,} from './ayudas'
+  esperarConectada, TITULO_COBRO, BOTON_CREAR_PRODUCTO, RE_CODIGO_INEXISTENTE} from './ayudas'
 
 // Orden de archivo con un solo worker (playwright.config.ts). Sin 'serial': una
 // falla no saltea las siguientes (cada prueba arma lo suyo; la de Alt+E usa la
@@ -138,8 +138,8 @@ test('caja: CP-13 Crear producto ahora con EAN encontrado → nombre y marca, fo
   await cajaLista(page)
 
   await escanearConLector(page, EAN_ENCONTRADO)
-  await expect(page.getByText('Ese código no existe.')).toBeVisible()
-  await page.getByRole('button', { name: 'Crear producto ahora' }).click()
+  await expect(page.getByText(RE_CODIGO_INEXISTENTE)).toBeVisible()
+  await page.getByRole('button', { name: BOTON_CREAR_PRODUCTO, exact: true }).click()
 
   const modal = page.getByRole('dialog', { name: 'Crear producto ahora' })
   await expect(modal.getByLabel('Código')).toHaveValue(EAN_ENCONTRADO)
@@ -160,8 +160,8 @@ test('caja: CP-13 Crear producto ahora con EAN encontrado → nombre y marca, fo
   await pausaHumana(page)
   await page.getByLabel('Código').focus()
   await escanearConLector(page, EAN_NO_ENCONTRADO)
-  await expect(page.getByText('Ese código no existe.')).toBeVisible()
-  await page.getByRole('button', { name: 'Crear producto ahora' }).click()
+  await expect(page.getByText(RE_CODIGO_INEXISTENTE)).toBeVisible()
+  await page.getByRole('button', { name: BOTON_CREAR_PRODUCTO, exact: true }).click()
   await expect(modal.getByLabel('Código')).toHaveValue(EAN_NO_ENCONTRADO)
   const nombre = modal.getByLabel('Nombre')
   await expect(nombre).toBeFocused()
@@ -187,8 +187,8 @@ test('caja: Crear producto ahora no mueve el foco fuera de Precio y avisa si el 
   await asegurarCocaCola(page)
 
   await escanearConLector(page, EAN_NO_ENCONTRADO)
-  await expect(page.getByText('Ese código no existe.')).toBeVisible()
-  await page.getByRole('button', { name: 'Crear producto ahora' }).click()
+  await expect(page.getByText(RE_CODIGO_INEXISTENTE)).toBeVisible()
+  await page.getByRole('button', { name: BOTON_CREAR_PRODUCTO, exact: true }).click()
   const modal = page.getByRole('dialog', { name: 'Crear producto ahora' })
   await expect(modal.getByLabel('Código')).toHaveValue(EAN_NO_ENCONTRADO)
 

@@ -24,10 +24,15 @@ async function prepararCaja(page: Page): Promise<void> {
 }
 
 // RF-20, T-DIS-02 decisión 1: «Abrió Dueño · 00:54» (la hora se enmascara: depende de cuándo se abrió).
-test('cabecera: resumen del turno «Abrió <nombre> · hh:mm» como dato chico', async ({ page }) => {
+// T-DIS-05 (lienzo, decisión 1): el lienzo no muestra el resumen del turno; queda en la cabecera solo para
+// lectores de pantalla (sr-only, 1×1 px) y como señal de las specs.
+test('cabecera: resumen del turno «Abrió <nombre> · hh:mm» solo para lectores de pantalla', async ({ page }) => {
   await prepararCaja(page)
   const resumen = page.getByTestId('resumen-turno')
-  await expect(resumen).toBeVisible()
+  await expect(resumen).toHaveCount(1)
+  const caja = await resumen.boundingBox()
+  expect(caja?.width ?? 0).toBeLessThanOrEqual(1)
+  expect(caja?.height ?? 0).toBeLessThanOrEqual(1)
   const texto = ((await resumen.textContent()) ?? '').replace(/\s+/g, ' ').trim()
   expect(texto.replace(/\d{2}:\d{2}/, 'hh:mm')).toMatch(/Abrió \S.* · hh:mm/)
   // Dato chico en la cabecera: dentro del header, no una franja aparte.
@@ -183,17 +188,18 @@ async function prepararCajaSinConectado(page: Page): Promise<void> {
 }
 
 // T-DIS-02 F4 ronda 1 (caja M-7): el panel de teclas no tapa el botón Cobrar en 1366x768.
-test('teclas: el panel no tapa el botón Cobrar en 1366x768', async ({ page }) => {
+// T-DIS-05 (lienzo CajaTeclas): el panel va centrado abajo y cubre parte del ticket (como el diseño), pero no
+// atrapa toques: Cobrar sigue clickeable.
+test('teclas: el panel no atrapa toques sobre el botón Cobrar en 1366x768', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 })
   await prepararCaja(page)
   await page.getByTestId('boton-teclas').click()
-  const panel = await page.getByTestId('teclas-visibles').boundingBox()
-  const cobrar = await page.getByTestId('boton-cobrar').boundingBox()
-  expect(panel).not.toBeNull()
-  expect(cobrar).not.toBeNull()
-  if (!panel || !cobrar) return
-  const seSuperponen = panel.x < cobrar.x + cobrar.width && cobrar.x < panel.x + panel.width && panel.y < cobrar.y + cobrar.height && cobrar.y < panel.y + panel.height
-  expect(seSuperponen).toBe(false)
+  const panel = page.getByTestId('teclas-visibles')
+  await expect(panel).toBeVisible()
+  expect(await panel.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none')
+  const cobrar = (await page.getByTestId('boton-cobrar').boundingBox())!
+  const punto = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-testid]')?.getAttribute('data-testid') ?? '', { x: cobrar.x + cobrar.width / 2, y: cobrar.y + cobrar.height / 2 })
+  expect(punto).toBe('boton-cobrar')
 })
 
 // T-DIS-02 F4 ronda 1 (caja I-3): con un menú desplegado la lectura se ignora con tono de error, y una

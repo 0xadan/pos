@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 tanda 3 (caja-estados) |
-| Próximo paso | Tanda 3 caja-estados con comparación lado a lado |
+| Fase actual | F3 tanda 4 (cobro-base) |
+| Próximo paso | Tanda 4 cobro-base con comparación lado a lado |
 | Plan aprobado | sí (Dueño, 2026-12-13), con las decisiones 1–10 |
 | Commit base | 709935c |
 | Etapa | Rediseño |
@@ -32,3 +32,4 @@
 | 2026-12-13 | Claude Code | F2 | Plan en tandas 0–6 aprobado con las decisiones 7–10 |
 | 2026-12-13 | Claude Code | F3 | Tanda 0 (backend /sumar) commiteada: make test y lint verdes. Tanda 1: ayudas TITULO_COBRO, elegirMedio, elegirCuenta, elegirClienteCC en 31 specs, 262 e2e verdes; las constantes de texto restantes se centralizan en las tandas 3 y 5 |
 | 2026-12-13 | Claude Code | F3 | Tanda 2 (caja-ticket) commiteada tras dos pasadas lado a lado: ticket arriba→abajo, X y + solo en la seleccionada, «3×», último amarillo, «Total», panel de pesables como el lienzo. Vitest 3137, lint, e2e 270. Pendiente del Dueño: pesables grandes (30 px) o como el lienzo |
+| 2026-12-13 | Claude Code | F3 | Tanda 3 (caja-estados) commiteada: cabecera, campo Código, búsqueda desplegable, vuelto, código inexistente, menús y Teclas como el lienzo (lado a lado en t-dis-05/t3). Vitest 3137, lint, e2e 176 + 161 |

@@ -22,7 +22,8 @@
     onSumarItem,
     onCobrar,
     ultimaVenta = null,
-    onCerrarUltimaVenta = () => {},
+    onReimprimirUltima = () => {},
+    teclaReimprimir = 'P',
   }: {
     items: ItemTicket[]
     venta: VentaTicket | null
@@ -39,8 +40,10 @@
     onSumarItem: (id: number) => void
     onCobrar: () => void
     /** Vuelto de la última venta: solo se ve con el ticket vacío. */
-    ultimaVenta?: { numeroTicket: number | null; totalCentavos: number; tuvoEfectivo: boolean; vueltoCentavos: number; imprimir: boolean | null } | null
-    onCerrarUltimaVenta?: () => void
+    ultimaVenta?: { numeroTicket: number | null; totalCentavos: number; tuvoEfectivo: boolean; soloEfectivo?: boolean; vueltoCentavos: number; imprimir: boolean | null } | null
+    /** «Reimprimir» (P) en la tarjeta de la última venta. */
+    onReimprimirUltima?: () => void
+    teclaReimprimir?: string
   } = $props()
 
   // El último ítem agregado (o el último de la lista) va en amarillo.
@@ -53,6 +56,9 @@
     venta !== null && (venta.pagosParciales ?? []).some((p) => p.pasadoManual !== true) && (venta.restanteCentavos ?? 0) > 0,
   )
   const sinFoco = (ev: Event): void => ev.preventDefault()
+  // Hora de la última venta (Buenos Aires): se toma cuando aparece la tarjeta.
+  const horaFmt = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hour12: false })
+  const horaUltima = $derived(ultimaVenta ? horaFmt.format(new Date()) : '')
   let lista: HTMLUListElement | undefined = $state()
 
   // Con filas nuevas, el último agregado a la vista (la lista crece hacia abajo).
@@ -118,7 +124,7 @@
   <div class="grid shrink-0 grid-cols-[2.25em_minmax(0,1fr)_8em_2.75em] items-center gap-x-[0.75em] border-b border-borde bg-suave py-[0.6em] pr-[0.75em] pl-[0.5em] text-[0.8em] font-bold uppercase tracking-[0.04em] text-tinta-2">
     <span class="text-right" aria-hidden="true">Cant.</span>
     <span class="flex min-w-0 items-center gap-[0.75em] pl-[0.35em]">
-      <span class="truncate" data-testid="ticket-cabecera">{textoResumenArticulos(items)}</span>
+      <span class="truncate" data-testid="ticket-cabecera">{items.length === 0 ? 'Ticket nuevo' : textoResumenArticulos(items)}</span>
       {#if venta?.facturarManual === true}
         <span
           class="rounded-full bg-violeta-fondo px-[0.75em] py-[0.15em] text-[0.8125em] font-bold normal-case tracking-normal text-factura"
@@ -135,37 +141,41 @@
 
   <!-- De arriba hacia abajo (pedido del Dueño, aparte del lienzo, que usa column-reverse). -->
   <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
-    <ul bind:this={lista} role="listbox" aria-label="Ticket" class="m-0 list-none p-0" data-testid="ticket-lista">
+    <ul bind:this={lista} role="listbox" aria-label="Ticket" class="m-0 list-none p-0 {items.length === 0 ? 'flex flex-1 flex-col' : ''}" data-testid="ticket-lista">
       {#if items.length === 0}
-        <li class="px-[0.9em] py-[1.5em] text-center text-tinta-3" role="presentation" data-testid="ticket-vacio">
-          <p>Todavía no hay ítems en este ticket.</p>
-          <p class="mt-[0.25em] text-[0.875em]">Escaneá o escribí un código para empezar.</p>
+        <!-- Lienzo CajaVacia (T-DIS-05): tarjeta verde con el vuelto y, debajo, el ícono con la invitación. -->
+        <li class="flex flex-1 flex-col items-center justify-center gap-[1.25em] p-[1em] text-tinta-2" role="presentation" data-testid="ticket-vacio">
           {#if ultimaVenta}
             <div
-              class="mx-auto mt-[1em] flex max-w-[28em] flex-wrap items-center justify-between gap-[0.75em] rounded-[12px] border border-exito-borde bg-exito-fondo px-[1em] py-[0.75em] text-left text-exito-texto"
+              class="flex items-center gap-[2em] rounded-[16px] bg-exito-fondo py-[1.25em] pr-[1.25em] pl-[2em] text-exito-texto"
               data-testid="aviso-ultima-venta"
               role="status"
             >
-              <div class="flex flex-wrap items-baseline gap-x-[1em] gap-y-[0.25em]">
-                <span class="font-bold">{textoVentaCobrada(ultimaVenta.numeroTicket)}: {formatearPantalla(ultimaVenta.totalCentavos)}</span>
-                {#if ultimaVenta.tuvoEfectivo}
-                  <span class="text-[1.25em] font-extrabold">Vuelto: {formatearPantalla(ultimaVenta.vueltoCentavos)}</span>
-                {/if}
-                {#if ultimaVenta.imprimir !== null}
-                  <span class="text-[0.8em]">{ultimaVenta.imprimir ? 'Con impresión' : 'Sin impresión'}</span>
-                {/if}
+              <div>
+                <div class="text-[1.125em] font-bold">{ultimaVenta.tuvoEfectivo ? 'Vuelto' : textoVentaCobrada(ultimaVenta.numeroTicket)}</div>
+                <div class="text-[4em] leading-none font-extrabold tracking-[-0.02em] tabular-nums" data-testid="ultima-venta-vuelto">
+                  {formatearPantalla(ultimaVenta.tuvoEfectivo ? ultimaVenta.vueltoCentavos : ultimaVenta.totalCentavos)}
+                </div>
+                <div class="mt-[0.4em] text-[0.9375em] tabular-nums">
+                  Cobrado {formatearPantalla(ultimaVenta.totalCentavos)}{ultimaVenta.soloEfectivo ? ' en efectivo' : ''} · {horaUltima}
+                </div>
               </div>
               <button
                 type="button"
-                class="min-h-[44px] rounded-[8px] px-[0.9em] text-[0.875em] font-semibold hover:bg-white/60"
+                data-testid="ultima-venta-reimprimir"
+                class="h-[3.5em] min-h-[44px] rounded-[12px] border border-exito-borde bg-white px-[1.1em] font-bold text-exito-texto hover:brightness-95"
                 tabindex="-1"
-                onmousedown={(ev) => ev.preventDefault()}
-                onclick={onCerrarUltimaVenta}
+                onmousedown={sinFoco}
+                onclick={onReimprimirUltima}
               >
-                Cerrar
+                Reimprimir <kbd>{teclaReimprimir}</kbd>
               </button>
             </div>
           {/if}
+          <div class="flex items-center gap-[0.6em] text-[1.125em]">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#6F7276" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 6v12M6 6v12M9 6v12M12 6v12M15 6v12M18 6v12M21 6v12"></path></svg>
+            Escaneá un producto para empezar otra venta
+          </div>
         </li>
       {:else}
         {#each items as it (it.id)}

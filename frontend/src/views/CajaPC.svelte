@@ -566,31 +566,40 @@
   // Menús de la cabecera (T-DIS-02). Hacen lo mismo que el atajo: las funciones validan igual.
   const conTurno = $derived(turno.estado.carga === 'abierto')
   const conOSinTurno = $derived(turno.estado.carga === 'abierto' || turno.estado.carga === 'sin_turno')
+  // Grupos, orden y textos cortos del lienzo (CajaCierres, T-DIS-05). «pide PIN» avisa lo que sí lo pide (RN-21).
   const gruposCaja = $derived<GrupoMenuCaja[]>([
     {
       titulo: 'Dinero de la caja',
       items: [
         { id: 'retiro', texto: 'Retiro', tecla: teclaMapa('retiro', 'R'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('retiro') },
-        { id: 'ingreso', texto: 'Ingreso de valores', tecla: teclaMapa('ingreso_valores', 'Alt+I'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('ingreso') },
+        { id: 'ingreso', texto: 'Ingreso', tecla: teclaMapa('ingreso_valores', 'Alt+I'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('ingreso') },
         { id: 'pago-proveedor', texto: 'Pago a proveedor', tecla: teclaMapa('pago_proveedores', 'Y'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('pago_proveedor') },
-        { id: 'abrir-cajon', texto: 'Abrir cajón', tecla: teclaMapa('abrir_cajon', 'G'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalCajon() },
+        { id: 'abrir-cajon', texto: 'Abrir cajón', nota: 'pide PIN', tecla: teclaMapa('abrir_cajon', 'G'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalCajon() },
       ],
     },
     {
       titulo: 'Ventas',
       items: [
         { id: 'consultar-ventas', texto: 'Consultar ventas', tecla: teclaConsultarVentas, deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalConsultarVentas() },
+        { id: 'reimprimir-ultimo', texto: 'Reimprimir último', tecla: teclaMapa('reimprimir_ultimo', 'P'), deshabilitado: !conOSinTurno, onElegir: () => void impresora.reimprimirUltimo() },
         ...(fiadoHabilitado
           ? [{ id: 'cobro-cuenta', texto: 'Cobro de cuenta', tecla: teclaCobroCC, deshabilitado: !conTurno, onElegir: () => void ops.abrirModalCobroCC() }]
           : []),
-        { id: 'reimprimir-ultimo', texto: 'Reimprimir último ticket', tecla: teclaMapa('reimprimir_ultimo', 'P'), deshabilitado: !conOSinTurno, onElegir: () => void impresora.reimprimirUltimo() },
-        { id: 'informe-ventas', texto: 'Informe de ventas', tecla: teclaMapa('reportes', 'Alt+Z'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalInforme() },
+        { id: 'consultor', texto: 'Consultar precio', tecla: teclaMapa('consultar_precio', 'V'), onElegir: () => ops.abrirConsultor() },
       ],
     },
     {
       titulo: 'Turno',
       items: [
-        { id: 'declaracion', texto: 'Declaración de caja', tecla: teclaMapa('declaracion_caja', 'F2'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('declaracion') },
+        {
+          id: 'fondo-fijo',
+          texto: 'Fondo fijo',
+          tecla: teclaMapa('fondo_fijo', 'F'),
+          deshabilitado: !conOSinTurno,
+          // Con el turno abierto el backend no deja abrir otro: se avisa igual que su respuesta.
+          onElegir: () => (conTurno ? (modales.avisoCaja = 'Ya hay un turno abierto.') : ops.abrirModalFondo()),
+        },
+        { id: 'declaracion', texto: 'Declaración', tecla: teclaMapa('declaracion_caja', 'F2'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('declaracion') },
         { id: 'cierre-x', texto: 'Cierre X', tecla: teclaMapa('cierre_x', 'X'), deshabilitado: !conTurno, onElegir: () => modales.abrirModalCaja('cierre_x') },
         {
           id: 'cierre-z',
@@ -599,15 +608,15 @@
           deshabilitado: !conTurno,
           onElegir: () => ((ticket.estado.venta?.items.length ?? 0) > 0 ? ops.avisarTicketEnCurso() : modales.abrirModalCaja('cierre_z')),
         },
-        { id: 'reimprimir-cierres', texto: 'Reimprimir cierres', tecla: teclaMapa('reimprimir_cierres', 'F6'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalCaja('reimprimir_cierre') },
       ],
     },
     {
       titulo: 'Otros',
       items: [
+        { id: 'reimprimir-cierres', texto: 'Reimprimir cierre', tecla: teclaMapa('reimprimir_cierres', 'F6'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalCaja('reimprimir_cierre') },
+        { id: 'informe-ventas', texto: 'Informe de ventas', tecla: teclaMapa('reportes', 'Alt+Z'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalInforme() },
         { id: 'etiquetas', texto: 'Etiquetas', tecla: teclaMapa('etiquetas', 'Alt+E'), deshabilitado: !conOSinTurno, onElegir: () => modales.abrirModalEtiquetas() },
-        { id: 'consultor', texto: 'Consultor de precios', tecla: teclaMapa('consultar_precio', 'V'), onElegir: () => ops.abrirConsultor() },
-        { id: 'ayuda', texto: 'Ayuda de teclas', tecla: teclaMapa('ayuda', 'H'), onElegir: () => (modales.ayudaAbierta = true) },
+        { id: 'ayuda', texto: 'Ayuda', tecla: teclaMapa('ayuda', 'H'), onElegir: () => (modales.ayudaAbierta = true) },
       ],
     },
   ])
@@ -621,20 +630,36 @@
         { id: 'configuracion', texto: 'Configuración', href: '#/configuracion' },
       ],
     },
+    // Salieron de la pantalla de caja (T-DIS-05: el lienzo no tiene la fila de enlaces bajo la barra).
+    {
+      titulo: 'Ayuda',
+      items: [
+        { id: 'prueba-ram', texto: 'Prueba de memoria', href: '#/prueba-ram' },
+        { id: 'prueba-teclas', texto: 'Prueba de teclas', href: '#/prueba-teclas' },
+      ],
+    },
   ]
-  // Atajos que no tienen botón (panel de teclas visibles).
+  // Panel de teclas (lienzo CajaTeclas, T-DIS-05): las 15 acciones del lienzo y, al final, las de hoy que no
+  // tienen otro lugar a la vista (elegir línea, multiplicar, buscar por referencia).
   const filasTeclas = $derived([
-    { tecla: teclaMapa('buscar_articulo', 'A'), accion: 'Buscar artículo' },
-    { tecla: teclaMapa('buscar_nombre', 'M'), accion: 'Buscar por nombre' },
-    { tecla: teclaMapa('buscar_referencia', 'B'), accion: 'Buscar por referencia' },
-    { tecla: `${teclaMapa('linea_anterior', '↑')} ${teclaMapa('linea_siguiente', '↓')}`, accion: 'Elegir línea' },
-    { tecla: teclaMapa('borrar_item', 'Supr'), accion: 'Borrar una unidad' },
-    { tecla: 'N*', accion: 'Multiplicar' },
+    { tecla: teclaMapa('retiro', 'R'), accion: 'Retiro' },
+    { tecla: teclaMapa('ingreso_valores', 'Alt+I'), accion: 'Ingreso' },
+    { tecla: teclaMapa('pago_proveedores', 'Y'), accion: 'Pago a proveedor' },
+    { tecla: teclaMapa('cierre_x', 'X'), accion: 'Cierre X' },
+    { tecla: teclaMapa('cierre_z', 'Z'), accion: 'Cierre Z' },
+    { tecla: teclaMapa('declaracion_caja', 'F2'), accion: 'Declaración' },
+    { tecla: teclaMapa('abrir_cajon', 'G'), accion: 'Abrir cajón' },
+    { tecla: teclaMapa('reimprimir_ultimo', 'P'), accion: 'Reimprimir último' },
+    { tecla: teclaMapa('consultar_precio', 'V'), accion: 'Consultar precio' },
+    { tecla: teclaCobroCC, accion: 'Cobro de cuenta' },
+    { tecla: teclaConsultarVentas, accion: 'Consultar ventas' },
+    { tecla: teclaMapa('cancelar_ticket', 'F11'), accion: 'Cancelar ticket' },
     { tecla: teclaMapa('recargo', 'E'), accion: 'Recargo' },
     { tecla: teclaMapa('descuento', 'D'), accion: 'Descuento' },
-    { tecla: teclaMapa('cancelar_ticket', 'F11'), accion: 'Cancelar ticket' },
-    { tecla: 'Alt+1…5', accion: 'Pestañas del panel' },
-    { tecla: 'Esc', accion: 'Limpiar' },
+    { tecla: teclaEspera, accion: 'Ver en espera' },
+    { tecla: `${teclaMapa('linea_anterior', '↑')} ${teclaMapa('linea_siguiente', '↓')}`, accion: 'Elegir línea' },
+    { tecla: 'N*', accion: 'Multiplicar' },
+    { tecla: teclaMapa('buscar_referencia', 'B'), accion: 'Buscar por referencia' },
   ])
 
   function alTeclear(ev: KeyboardEvent): void {
@@ -691,6 +716,7 @@
   conexion={conexion.estado}
   turno={turno.estado.carga === 'abierto' ? turno.estado.turno : null}
   teclasFijas={teclasVisibles.estado.fijo}
+  teclasVisibles={teclasVisibles.estado.visible}
   {gruposCaja}
   {gruposGestion}
   onAlternarTeclas={() => teclasVisibles.alternar()}
@@ -713,39 +739,50 @@
     </div>
   {/if}
 
-  <CajaAvisos
-    modalAbierto={modales.abierto}
-    codigoInexistente={ticket.estado.codigoInexistente}
-    avisosImpresora={impresora.estado.avisos}
-    qrPagados={cobroQR.estado.pagados}
-    qrSinVenta={cobroQR.estado.sinVenta}
-    qrNoCobrado={cobro.noCobradoQR}
-    {resumenTope}
-    turnoId={turno.estado.turno?.id ?? null}
-    mensajeReimpresion={impresora.estado.mensaje}
-    avisoCaja={avisoActivo}
-    onCrearProducto={entrada.abrirModalRapido}
-    onDescartarCodigo={entrada.limpiarTodoEntrada}
-    onCerrarImpresora={(objeto) => impresora.cerrarAviso(objeto)}
-    onEntendidoQR={(id) => void cobro.entenderPagoQR(id)}
-    onCerrarNoCobrado={() => (cobro.noCobradoQR = null)}
-    onCerrarAvisoCaja={cerrarAvisoActivo}
-  />
+  <!-- Con el turno abierto el aviso va dentro de la columna del ticket, bajo el campo (lienzo, T-DIS-05). -->
+  {#snippet avisos()}
+    <CajaAvisos
+      modalAbierto={modales.abierto}
+      codigoInexistente={ticket.estado.codigoInexistente}
+      avisosImpresora={impresora.estado.avisos}
+      qrPagados={cobroQR.estado.pagados}
+      qrSinVenta={cobroQR.estado.sinVenta}
+      qrNoCobrado={cobro.noCobradoQR}
+      {resumenTope}
+      turnoId={turno.estado.turno?.id ?? null}
+      mensajeReimpresion={impresora.estado.mensaje}
+      avisoCaja={avisoActivo}
+      onCrearProducto={entrada.abrirModalRapido}
+      onDescartarCodigo={entrada.limpiarTodoEntrada}
+      onCerrarImpresora={(objeto) => impresora.cerrarAviso(objeto)}
+      onEntendidoQR={(id) => void cobro.entenderPagoQR(id)}
+      onCerrarNoCobrado={() => (cobro.noCobradoQR = null)}
+      onCerrarAvisoCaja={cerrarAvisoActivo}
+    />
+  {/snippet}
+  {#if turno.estado.carga !== 'abierto'}{@render avisos()}{/if}
 
   {#if turno.estado.carga === 'abierto' && turno.estado.turno}
     {@const venta = ticket.estado.venta}
     {@const items = venta?.items ?? []}
 
-    <div class="mt-[0.5em] grid min-h-0 flex-1 grid-cols-1 gap-[0.75em] md:grid-cols-[minmax(0,1fr)_24.5em] min-[1600px]:grid-cols-[minmax(0,1fr)_30em]">
+    <div class="mt-[0.5em] grid min-h-0 flex-1 grid-cols-1 gap-[0.75em] md:max-[1599px]:grid-cols-[minmax(0,1fr)_24.5em] min-[1600px]:grid-cols-[minmax(0,1fr)_30em]">
       <div class="flex min-h-0 min-w-0 flex-col">
-        <!-- La búsqueda flota bajo este contenedor: `relative`. -->
-        <div class="relative shrink-0">
+        <!-- Fila del campo y «Buscar»: la búsqueda se superpone a la celda del campo (PanelBusqueda). -->
+        <div class="relative grid shrink-0 grid-cols-[minmax(0,1fr)_auto] gap-x-[0.5em]">
           <label class="sr-only" for="campo-codigo">Código</label>
-          <div class="flex items-stretch gap-[0.5em]">
-            <div class="relative flex min-w-0 flex-1 items-center gap-[0.75em] rounded-[12px] border-[2.5px] px-[1em] {busquedaAbierta ? 'border-aviso bg-[#fff8ec] shadow-[0_0_0_4px_#f5d9a8]' : 'border-foco bg-superficie shadow-[0_0_0_4px_#c9d8f2]'}">
-              <span class="text-[0.8em] font-bold uppercase tracking-[0.05em] text-tinta-2" aria-hidden="true">Código</span>
-              <div class="relative min-w-0 flex-1">
-{#if ticket.estado.multiplicador > 1}
+          <div
+            class="relative col-start-1 row-start-1 flex min-h-[4em] min-w-0 items-center gap-[0.75em] rounded-[12px] border-[2.5px] bg-superficie px-[1em] {busquedaAbierta
+              ? 'invisible'
+              : ''} {ticket.estado.codigoInexistente !== null
+              ? 'border-error shadow-[0_0_0_4px_#f2c9c5]'
+              : 'border-foco shadow-[0_0_0_4px_#c9d8f2]'}"
+            data-testid="campo-codigo-caja"
+            data-error={ticket.estado.codigoInexistente !== null ? 'true' : 'false'}
+          >
+            <span class="text-[0.8em] font-bold uppercase tracking-[0.05em] text-tinta-2" aria-hidden="true">Código</span>
+            <div class="relative min-w-0 flex-1">
+              {#if ticket.estado.multiplicador > 1}
                 <span
                   class="absolute top-1/2 left-[0.5em] z-10 -translate-y-1/2 rounded-[8px] bg-tinta px-[0.6em] py-[0.15em] text-[1.25em] font-bold text-white"
                   data-testid="multiplicador-activo"
@@ -759,37 +796,30 @@
                 value={entrada.entradaCodigo}
                 onkeydown={entrada.alTeclearCodigo}
                 oninput={entrada.alEditarCodigo}
-                class="h-[2.4em] w-full min-w-0 border-0 bg-transparent text-[1.5em] font-semibold tracking-wide outline-none focus:outline-none {ticket.estado.multiplicador > 1
-                  ? 'pl-[2.6em]'
-                  : ''}"
+                class="sin-aro h-[2.4em] w-full min-w-0 border-0 bg-transparent text-[1.5em] outline-none focus:outline-none {ticket.estado.codigoInexistente !== null
+                  ? 'placeholder:text-tinta'
+                  : 'placeholder:text-tinta-3'} {ticket.estado.multiplicador > 1 ? 'pl-[2.6em]' : ''}"
                 type="text"
                 inputmode="decimal"
                 autocomplete="off"
                 spellcheck="false"
-                placeholder="Escaneá o ingresá un código (ej: 3*779..., 02 o 101)"
+                placeholder={ticket.estado.codigoInexistente ?? 'Escaneá o escribí un código'}
               />
-</div>
             </div>
-            <button
-              type="button"
-              class="flex min-h-[4em] shrink-0 items-center gap-[0.5em] rounded-[12px] border border-borde bg-superficie px-[1em] font-semibold text-tinta hover:bg-superficie-2 disabled:cursor-not-allowed disabled:opacity-40"
-              data-testid="boton-buscar-nombre"
-              tabindex="-1"
-              disabled={modales.abierto || ops.operandoEspera || busquedaAbierta}
-              onmousedown={(ev) => ev.preventDefault()}
-              onclick={busq.abrirBusquedaPorNombre}
-            >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>
-              <span>Buscar por nombre</span>
-              <kbd>M</kbd>
-            </button>
           </div>
-
-          {#if ticket.estado.error && !modales.abierto}
-            <p class="mt-[0.5em] rounded-[10px] bg-error-fondo px-4 py-2 font-medium text-error-texto" role="alert">
-              {ticket.estado.error}
-            </p>
-          {/if}
+          <button
+            type="button"
+            class="col-start-2 row-start-1 flex min-h-[4em] shrink-0 items-center gap-[0.5em] rounded-[12px] border border-borde bg-superficie px-[1.1em] font-semibold text-tinta hover:bg-superficie-2 disabled:cursor-not-allowed disabled:opacity-40"
+            data-testid="boton-buscar-nombre"
+            tabindex="-1"
+            disabled={modales.abierto || ops.operandoEspera}
+            onmousedown={(ev) => ev.preventDefault()}
+            onclick={busq.abrirBusquedaPorNombre}
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>
+            <span>Buscar</span>
+            <kbd>{teclaMapa('buscar_articulo', 'A')}</kbd>
+          </button>
 
           {#if busquedaAbierta}
             <PanelBusqueda
@@ -800,6 +830,14 @@
             />
           {/if}
         </div>
+
+        {#if ticket.estado.error && !modales.abierto}
+          <p class="mt-[0.5em] rounded-[10px] bg-error-fondo px-4 py-2 font-medium text-error-texto" role="alert">
+            {ticket.estado.error}
+          </p>
+        {/if}
+
+        {@render avisos()}
 
         <div class="mt-[0.5em] flex min-h-0 flex-1 flex-col">
           <CajaTicket
@@ -822,7 +860,8 @@
             }}
             onCobrar={() => void cobro.abrirModalCobro()}
             ultimaVenta={modales.ultimaVentaAviso}
-            onCerrarUltimaVenta={() => (modales.ultimaVentaAviso = null)}
+            onReimprimirUltima={() => void impresora.reimprimirUltimo()}
+            teclaReimprimir={teclaMapa('reimprimir_ultimo', 'P')}
           />
         </div>
 
@@ -905,15 +944,8 @@
     <p class="mt-10 text-center text-lg text-slate-600">Cargando…</p>
   {/if}
 
-  <div class="flex shrink-0 items-center justify-center gap-[1.5em] pt-[0.25em] text-[0.8125em] text-tinta-3 {turno.estado.carga === 'abierto' ? '' : 'mt-6'}">
-    {#if teclaAyuda}
-      <p class="font-medium" data-testid="pie-caja">{teclaAyuda} Ayuda</p>
-    {/if}
-    <nav class="flex justify-center gap-[1.5em]">
-      <a class="underline" href="#/prueba-ram" tabindex="-1">Prueba de memoria</a>
-      <a class="underline" href="#/prueba-teclas" tabindex="-1">Prueba de teclas</a>
-    </nav>
-  </div>
+  <!-- El lienzo no dibuja la fila «H Ayuda · Pruebas»: la ayuda está en «Caja y cierres» y las pruebas en Gestión. -->
+  {#if teclaAyuda}<p class="sr-only" data-testid="pie-caja">{teclaAyuda} Ayuda</p>{/if}
 </section>
 </div>
 

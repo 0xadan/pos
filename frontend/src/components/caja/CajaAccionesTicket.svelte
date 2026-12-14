@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Barra de acciones del ticket (T-DIS-02, tanda 2): Cliente, Factura, En espera y Más. Seña, Envase,
+  // Barra de acciones del ticket (T-DIS-02, tanda 2; T-DIS-05: solo texto, sin íconos): Cliente, Factura, En espera y Más. Seña, Envase,
   // Devolver seña/envase, Recargo, Descuento y Cancelar ticket viven en «Más». Ningún control toma el
   // foco (RN-15): el lector sigue escribiendo en Código. Los atajos se ven con Alt o «Teclas». Solo
   // presentación: cada botón llama a lo mismo que su atajo.
@@ -63,7 +63,7 @@
       titulo: '',
       items: [
         { id: 'recargo', texto: 'Recargo', tecla: 'E', deshabilitado: enviando, onElegir: () => onAjuste('RECARGO') },
-        { id: 'descuento', texto: 'Descuento', tecla: 'D', deshabilitado: enviando, onElegir: () => onAjuste('DESCUENTO') },
+        { id: 'descuento', texto: 'Descuento', nota: 'pide PIN', tecla: 'D', deshabilitado: enviando, onElegir: () => onAjuste('DESCUENTO') },
         { id: 'sena', texto: 'Seña', deshabilitado: enviando, onElegir: () => onSenaEnvase('agregar_sena') },
         { id: 'envase', texto: 'Envase', deshabilitado: enviando, onElegir: () => onSenaEnvase('agregar_envase') },
         { id: 'devolver-sena-envase', texto: 'Devolver seña/envase', deshabilitado: enviando, onElegir: () => onSenaEnvase('devolver') },
@@ -89,7 +89,6 @@
     onmousedown={sinFoco}
     onclick={onAsignarCliente}
   >
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"></path></svg>
     <span>Cliente</span>
     <kbd>{teclaCliente}</kbd>
   </button>
@@ -104,7 +103,6 @@
     onmousedown={sinFoco}
     onclick={onAlternarFactura}
   >
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"></path><path d="M9 8h6M9 12h6"></path></svg>
     <span>Factura</span>
     <kbd>{teclaFactura}</kbd>
   </button>
@@ -118,7 +116,6 @@
     onmousedown={sinFoco}
     onclick={onEspera}
   >
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
     <span>En espera</span>
     <kbd>{teclaEspera}</kbd>
     {#if cantidadEspera > 0}
@@ -157,7 +154,6 @@
         onmousedown={noFoco}
         onclick={alternar}
       >
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"></circle><circle cx="12" cy="12" r="2"></circle><circle cx="19" cy="12" r="2"></circle></svg>
         <span>Más</span>
       </button>
     {/snippet}

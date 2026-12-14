@@ -59,8 +59,7 @@ import {
   limpiarTicketSiExiste,
   teclearHumano,
   tituloCaja,
-  tonosError,
-} from './ayudas'
+  tonosError, BOTON_CREAR_PRODUCTO} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -227,8 +226,9 @@ test('búsqueda: M "yerba" muestra filas, ↓ + Enter y clic agregan', async ({ 
   await expect(filas(page).nth(1)).toContainText('Yerba Mate Playadito 1 kg')
   await expect(filas(page).nth(1)).toContainText('Playadito')
   await expect(filas(page).nth(1)).toContainText('$4.500')
-  await expect(filas(page).nth(1)).toContainText('9101')
-  await expect(filas(page).nth(1)).toContainText('7793704000928')
+  // T-DIS-05 (lienzo CajaBusqueda): cada fila es nombre, marca en gris y precio; sin referencia ni código.
+  await expect(filas(page).nth(1)).not.toContainText('9101')
+  await expect(filas(page).nth(1)).not.toContainText('7793704000928')
   await expect(filas(page).nth(2)).toContainText('Yerba Rosamonte 500 g')
   await expect(filas(page).nth(0)).toHaveAttribute('aria-selected', 'true')
   await expect(panelBusqueda(page).getByRole('listbox')).toBeVisible()
@@ -423,7 +423,7 @@ test('búsqueda: sin resultados Enter suena error y no ofrece alta', async ({ pa
   await expect(panelBusqueda(page)).toBeVisible()
   await expect(indicador(page)).toHaveText('BÚSQUEDA')
   await expect(panelBusqueda(page).getByLabel('Buscar')).toHaveValue('zzzz')
-  await expect(page.getByRole('button', { name: 'Crear producto ahora' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: BOTON_CREAR_PRODUCTO, exact: true })).toHaveCount(0)
   await expect(page.getByTestId('ticket-item')).toHaveCount(0)
   expect(posts(ps)).toEqual([])
   await page.keyboard.press('Escape')
@@ -551,7 +551,7 @@ test('consultor: fichas de inexistente, PLU 101, sin precio, 02 y pack', async (
 
   await consultar(EAN_INEXISTENTE)
   await expect(modal.getByRole('alert')).toHaveText(TXT_NO_ENCONTRADO)
-  await expect(page.getByRole('button', { name: 'Crear producto ahora' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: BOTON_CREAR_PRODUCTO, exact: true })).toHaveCount(0)
   await expect(modal).toBeVisible()
 
   await consultar('101')

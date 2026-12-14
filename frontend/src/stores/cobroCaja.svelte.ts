@@ -19,6 +19,8 @@ export interface AvisoVentaCobrada {
   totalCentavos: number
   vueltoCentavos: number
   tuvoEfectivo: boolean
+  /** Todos los pagos fueron en efectivo (el lienzo dice «Cobrado $X en efectivo»). */
+  soloEfectivo?: boolean
   imprimir: boolean | null
 }
 
@@ -160,6 +162,7 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
       totalCentavos: res.venta.totalFinalCentavos || totalPrevio,
       vueltoCentavos: res.vueltoCentavos,
       tuvoEfectivo: res.pagos.some((p) => p.medio === 'EFECTIVO'),
+      soloEfectivo: res.pagos.length > 0 && res.pagos.every((p) => p.medio === 'EFECTIVO'),
       imprimir: res.imprimir,
     })
     cobroAbierto = false

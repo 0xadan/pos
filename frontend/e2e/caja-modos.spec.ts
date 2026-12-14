@@ -50,7 +50,7 @@ import {
   MS_HUMANO,
   teclearHumano,
   tituloCaja,
-  tonosError, TITULO_COBRO, elegirMedio,} from './ayudas'
+  tonosError, TITULO_COBRO, elegirMedio, BOTON_CREAR_PRODUCTO, RE_CODIGO_INEXISTENTE} from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -299,9 +299,9 @@ test('modos: CP-38 inexistente → Crear producto ahora → lector llena Código
   await ticketConCoca(page)
 
   await escanearConLector(page, EAN_NUEVO_1)
-  await expect(page.getByText('Ese código no existe.')).toBeVisible()
+  await expect(page.getByText(RE_CODIGO_INEXISTENTE)).toBeVisible()
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
-  await page.getByRole('button', { name: 'Crear producto ahora' }).click()
+  await page.getByRole('button', { name: BOTON_CREAR_PRODUCTO, exact: true }).click()
 
   const modal = page.getByRole('dialog', { name: 'Crear producto ahora' })
   const codigo = modal.getByLabel('Código')
@@ -515,7 +515,7 @@ test('modos: lectura que empieza con A en Escaneo llega entera; ticket y total i
   await expect(page.getByText(TXT_INVALIDO)).toBeVisible()
   await expect(panelBusqueda(page)).toBeVisible()
   await expect(buscar).toHaveValue('')
-  await expect(page.getByText('Ese código no existe.')).toHaveCount(0)
+  await expect(page.getByText(RE_CODIGO_INEXISTENTE)).toHaveCount(0)
   await expect(page.getByTestId('ticket-item')).toHaveCount(1)
   await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
 
@@ -607,8 +607,8 @@ test('modos: con la Búsqueda abierta el foco vuelve a Buscar', async ({ page })
   await expect(buscar).toBeFocused()
 
   await escanearConLector(page, EAN_NUEVO_1)
-  await expect(page.getByText('Ese código no existe.')).toBeVisible()
-  await page.getByRole('button', { name: 'Crear producto ahora' }).click()
+  await expect(page.getByText(RE_CODIGO_INEXISTENTE)).toBeVisible()
+  await page.getByRole('button', { name: BOTON_CREAR_PRODUCTO, exact: true }).click()
   const modal = page.getByRole('dialog', { name: 'Crear producto ahora' })
   await expect(modal).toBeVisible()
   await page.keyboard.press('Escape')
@@ -651,7 +651,7 @@ test('modos: el multiplicador viaja con la lectura aunque espere en la cola', as
 test('modos: lectura con el foco en Categoría no cambia la categoría', async ({ page }) => {
   await cajaLista(page)
   await escanearConLector(page, EAN_NUEVO_2)
-  await page.getByRole('button', { name: 'Crear producto ahora' }).click()
+  await page.getByRole('button', { name: BOTON_CREAR_PRODUCTO, exact: true }).click()
   const modal = page.getByRole('dialog', { name: 'Crear producto ahora' })
   const categoria = modal.getByLabel('Categoría')
   await expect(categoria.locator('option:checked')).toHaveText('General')
@@ -670,7 +670,7 @@ test('modos: lectura con el foco en Categoría no cambia la categoría', async (
 test('modos: lectura mientras se confirma el alta rápida avisa', async ({ page }) => {
   await cajaLista(page)
   await escanearConLector(page, EAN_NUEVO_3)
-  await page.getByRole('button', { name: 'Crear producto ahora' }).click()
+  await page.getByRole('button', { name: BOTON_CREAR_PRODUCTO, exact: true }).click()
   const modal = page.getByRole('dialog', { name: 'Crear producto ahora' })
   await modal.getByLabel('Nombre').fill('Gamma')
   await modal.getByLabel('Precio de venta').fill('100')

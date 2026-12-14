@@ -362,11 +362,13 @@ test('búsqueda: la lista de resultados es flotante bajo el campo Código', asyn
   await teclearHumano(panel.getByLabel('Buscar'), 'coca')
   await expect(page.getByTestId('resultado-busqueda').first()).toBeVisible()
 
-  const posicion = await panel.evaluate((el) => getComputedStyle(el).position)
+  // T-DIS-05: el campo principal pasa a «Nombre» y el desplegable (lista-busqueda) flota bajo él.
+  const lista = page.getByTestId('lista-busqueda')
+  const posicion = await lista.evaluate((el) => getComputedStyle(el).position)
   expect(['absolute', 'fixed']).toContain(posicion)
-  const campo = await codigo(page).boundingBox()
-  const lista = await panel.boundingBox()
-  expect(lista!.y).toBeGreaterThanOrEqual(campo!.y + campo!.height - 2)
+  const campo = await page.getByTestId('campo-busqueda-caja').boundingBox()
+  const listaCaja = await lista.boundingBox()
+  expect(listaCaja!.y).toBeGreaterThanOrEqual(campo!.y + campo!.height - 2)
   const despues = await total.boundingBox()
   const filaDespues = await page.getByTestId('ticket-item').first().boundingBox()
   expect(despues!.y).toBeCloseTo(antes!.y, 0)

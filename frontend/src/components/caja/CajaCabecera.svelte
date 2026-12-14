@@ -16,6 +16,7 @@
     turno,
     conexion,
     teclasFijas,
+    teclasVisibles,
     gruposCaja,
     gruposGestion,
     onAlternarTeclas,
@@ -28,6 +29,8 @@
     conexion: ComponentProps<typeof IndicadorConexion>['estado']
     /** Teclas fijadas con el botón (aria-pressed). */
     teclasFijas: boolean
+    /** Teclas a la vista (fijas o con Alt): el botón se pinta amarillo, como el lienzo. */
+    teclasVisibles: boolean
     gruposCaja: GrupoMenuCaja[]
     gruposGestion: GrupoMenuCaja[]
     onAlternarTeclas: () => void
@@ -52,7 +55,8 @@
   <div class="flex min-w-0 items-center gap-[0.6em]">
     <h1 class="text-[1.25em] font-bold tracking-[-0.01em] text-tinta">Caja</h1>
     <IndicadorModo {modo} />
-    {#if nombre}<span class="truncate text-[0.8em] text-tinta-3">{nombre}</span>{/if}
+    <!-- El lienzo no los dibuja: quedan para lectores de pantalla (T-DIS-05, decisión 1). -->
+    {#if nombre}<span class="sr-only">{nombre}</span>{/if}
     {#if turno}<CajaResumenTurno {turno} />{/if}
   </div>
   <div class="flex-1"></div>
@@ -65,7 +69,7 @@
       data-testid="boton-teclas"
       aria-pressed={teclasFijas}
       title="Ver teclas (mantené Alt)"
-      class="flex size-[2.75em] items-center justify-center rounded-[8px] border border-borde text-tinta hover:brightness-95 {teclasFijas
+      class="flex size-[2.75em] items-center justify-center rounded-[8px] border border-borde text-tinta hover:brightness-95 {teclasVisibles
         ? 'bg-tecla-fondo'
         : 'bg-superficie'}"
       onmousedown={sinFoco}

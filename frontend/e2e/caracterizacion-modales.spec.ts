@@ -16,7 +16,7 @@ import {
   escanearConLector,
   limpiarTicketSiExiste,
   teclearHumano,
-  tonosError, TITULO_COBRO,} from './ayudas'
+  tonosError, TITULO_COBRO, BOTON_CREAR_PRODUCTO, RE_CODIGO_INEXISTENTE} from './ayudas'
 import {
   AVISO_COBRO,
   AVISO_MODAL,
@@ -67,8 +67,8 @@ const ABRIR: Record<string, (page: Page) => Promise<void>> = {
   },
   rapido: async (page) => {
     await escanearConLector(page, EAN_INEXISTENTE)
-    await expect(page.getByText('Ese código no existe.')).toBeVisible()
-    await page.getByRole('button', { name: 'Crear producto ahora' }).click()
+    await expect(page.getByText(RE_CODIGO_INEXISTENTE)).toBeVisible()
+    await page.getByRole('button', { name: BOTON_CREAR_PRODUCTO, exact: true }).click()
   },
   // T-DIS-02: el botón de cobros recibidos solo aparece con una cuenta con «Ver cobros»; se simula el listado.
   cobrosRecibidos: async (page) => {

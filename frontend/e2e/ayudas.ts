@@ -35,6 +35,18 @@ export const ORIGEN = `http://127.0.0.1:${PUERTO_E2E}`
 export const ORIGEN_WS = `ws://127.0.0.1:${PUERTO_E2E}`
 
 export const TXT_SIN_CONEXION = 'Sin conexión con el sistema'
+// T-DIS-05 tanda 3: textos del lienzo de la caja (aviso de código inexistente, estado vacío, búsqueda).
+/** «No existe el código N.» (el aviso agrega «No se agregó nada al ticket.»). */
+export const TXT_CODIGO_INEXISTENTE = (codigo: string): string => `No existe el código ${codigo}.`
+/** Cualquier «No existe el código N.» (para las specs que no conocen el código). */
+export const RE_CODIGO_INEXISTENTE = /No existe el código \d+\./
+export const TXT_NADA_AGREGADO = 'No se agregó nada al ticket.'
+export const BOTON_CREAR_PRODUCTO = 'Crear producto'
+export const BOTON_CERRAR_AVISO = 'Cerrar aviso'
+export const BOTON_BUSCAR = 'Buscar'
+export const BOTON_REIMPRIMIR = 'Reimprimir'
+export const TXT_ESCANEA_EMPEZAR = 'Escaneá un producto para empezar otra venta'
+export const TXT_PLACEHOLDER_CODIGO = 'Escaneá o escribí un código'
 
 /**
  * Espera la conexión en vivo: el indicador no dice nada cuando anda bien (T-DIS-02, decisión 4), así

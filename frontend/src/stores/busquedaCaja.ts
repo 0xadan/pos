@@ -41,11 +41,11 @@ export function crearBusquedaCaja(deps: DepsBusquedaCaja) {
     buscador.cerrar()
   }
 
-  // Botón «Buscar por nombre» (ADR 0028): abre la misma búsqueda por nombre
-  // que la tecla M, para usarla sin teclado.
+  // Botón «Buscar» (ADR 0028; lienzo, T-DIS-05): abre la búsqueda de artículo
+  // (nombre, marca, referencia o código) como la tecla A, para usarla sin teclado.
   function abrirBusquedaPorNombre(): void {
     if (deps.bloqueado() || busquedaAbierta()) return
-    buscador.abrir('nombre')
+    buscador.abrir('articulo')
   }
 
   // Enter en Búsqueda (RF-01, RF-27): espera la búsqueda pendiente y agrega la
