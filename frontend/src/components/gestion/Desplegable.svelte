@@ -13,8 +13,12 @@
     deshabilitado?: boolean
     testid?: string
     onchange?: (valor: string) => void
+    /** Alto: 52 (gestión), 48 o 44 (dentro de modales, bocetos ModalConexionMP y Cuenta). */
+    alto?: 52 | 48 | 44
   }
-  let { valor = $bindable(), id, etiqueta, children, deshabilitado = false, testid, onchange }: Props = $props()
+  let { valor = $bindable(), id, etiqueta, children, deshabilitado = false, testid, onchange, alto = 52 }: Props = $props()
+
+  const ALTO: Record<52 | 48 | 44, string> = { 52: '', 48: 'h-[2.8235em]', 44: 'h-[2.5882em]' }
 </script>
 
 <div class="relative min-w-0">
@@ -24,7 +28,7 @@
     aria-label={etiqueta}
     disabled={deshabilitado}
     data-testid={testid}
-    class="campo-gestion appearance-none pr-[2.4706em]"
+    class="campo-gestion appearance-none pr-[2.4706em] {ALTO[alto]}"
     onchange={() => onchange?.(valor)}
   >
     {@render children()}

@@ -319,7 +319,9 @@ for (const [n, hash, nombre, descripcion] of PANTALLAS) {
 test('36 ficha de producto', async ({ page }) => {
   await entrar(page)
   await page.goto('/#/productos')
-  await page.getByRole('row', { name: /Yerba Mate Playadito/ }).getByRole('button', { name: 'Editar' }).click({ timeout: 5_000 }).catch(() => {})
+  // T-DIS-06: la fila entera abre la ficha (#/productos/<id>); ya no hay botón «Editar».
+  await page.getByTestId('producto-fila').filter({ hasText: /Yerba Mate Playadito/ }).first().click({ timeout: 5_000 })
+  await expect(page).toHaveURL(/#\/productos\/\d+$/)
   await page.waitForTimeout(800)
   await foto(page, 'producto-ficha', 'Ficha de un producto: códigos, precio, historial', true)
 })
@@ -327,15 +329,18 @@ test('36 ficha de producto', async ({ page }) => {
 test('37 cliente con deuda', async ({ page }) => {
   await entrar(page)
   await page.goto('/#/clientes')
-  await page.getByRole('row', { name: /María Gómez/ }).getByRole('button', { name: 'Ver movimientos' }).click({ timeout: 5_000 }).catch(() => {})
+  // T-DIS-06: la fila abre la cuenta del cliente (#/clientes/<id>).
+  await page.getByTestId('cliente-fila').filter({ hasText: /María Gómez/ }).first().click({ timeout: 5_000 })
+  await expect(page).toHaveURL(/#\/clientes\/\d+$/)
   await page.waitForTimeout(800)
   await foto(page, 'cliente-ficha', 'Cliente con saldo: movimientos y límite', true)
 })
 
 test('38 nueva compra', async ({ page }) => {
   await entrar(page)
-  await page.goto('/#/compras')
-  await page.getByRole('button', { name: /nueva compra/i }).first().click({ timeout: 5_000 }).catch(() => {})
+  // T-DIS-06: «Cargar compra» es la subpantalla #/compras/nueva.
+  await page.goto('/#/compras/nueva')
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   await page.waitForTimeout(800)
   await foto(page, 'compra-nueva', 'Carga manual de una compra', true)
 })

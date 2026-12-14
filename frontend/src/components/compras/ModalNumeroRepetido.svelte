@@ -37,7 +37,7 @@
   </div>
 
   {#snippet pie()}
-    <button bind:this={botonVolver} type="button" class="boton-secundario" onclick={alVolver}>Volver</button>
+    <button bind:this={botonVolver} type="button" class="boton-secundario boton-60" onclick={alVolver}>Volver</button>
     <button type="button" class="boton-primario" onclick={alGuardarIgual}>Guardar igual</button>
   {/snippet}
 </MarcoModal>

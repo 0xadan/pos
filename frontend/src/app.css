@@ -54,6 +54,7 @@ textarea {
   --color-error-fondo: #fbe7e5;
   --color-error-borde: #e3a39e;
   --color-error-texto: #7e1a15;
+  --color-error-halo: #f2c9c5;
   --color-violeta-fondo: #eee9f8;
   --color-tecla-fondo: #ffe27a;
   --color-tecla-borde: #b08a00;
@@ -146,6 +147,34 @@ textarea {
   box-shadow: 0 0 0 1.5px var(--color-foco, #1f4fa3), 0 0 0 5.5px var(--color-foco-halo, #c9d8f2);
 }
 
+/* Foco de campo en gestión (lienzo ProductoFicha): borde 2,5 px azul + halo 4 px #C9D8F2, no el aro doble de
+   `.aro-foco`. Fuera de capa y con más especificidad que `.aro-foco :focus-visible:not(.sin-aro)` para ganarle; los
+   botones siguen con el aro. Buscador inválido (CompraCodigoInexistente): borde 2,5 px rojo + halo, también con foco. */
+.gestion :is(input, select, textarea):focus-visible:not(.sin-aro),
+:is(.gestion, .aro-foco, .marco-modal) .campo-gestion:focus-visible:not(.sin-aro),
+.campo-gestion:focus-visible:not(.sin-aro),
+.buscador-gestion:focus-within {
+  outline: none;
+  border-color: var(--color-foco);
+  box-shadow:
+    0 0 0 1.5px var(--color-foco),
+    0 0 0 5.5px var(--color-foco-halo);
+}
+.buscador-gestion.buscador-invalido,
+.buscador-gestion.buscador-invalido:focus-within {
+  border-color: var(--color-error);
+  box-shadow:
+    0 0 0 1.5px var(--color-error),
+    0 0 0 5.5px var(--color-error-halo);
+}
+/* Indicación dentro de los campos de gestión y de los modales: #757575 como el lienzo (Chromium), no la mezcla
+   al 50 % de la base de Tailwind. */
+.gestion ::placeholder,
+.marco-modal ::placeholder {
+  color: #757575;
+  opacity: 1;
+}
+
 /* Piezas de los modales de la caja (T-DIS-04 tanda 0; relevamiento «Marco común»). Medidas del lienzo en em
    sobre el tamaño de letra de cada pieza (px ÷ font-size). En la capa components: las utilidades las pisan. */
 @layer components {
@@ -198,6 +227,14 @@ textarea {
     font-size: 1em;
     font-weight: 600;
     white-space: nowrap;
+  }
+  /* Secundario grande de los modales de gestión (CompraNumeroRepetido): 60 px, 17/600, padding 0 24, radio 10.
+     La caja sigue con el de 56. */
+  .boton-secundario.boton-60 {
+    height: 3.5294em;
+    padding: 0 1.4118em;
+    border-radius: 0.5882em;
+    font-size: 1.0625em;
   }
   /* Peligro claro (Anular venta): borde y texto rojos. */
   .boton-peligro-claro {
@@ -375,14 +412,6 @@ textarea {
   .campo-gestion[aria-invalid='true'] {
     border-color: var(--color-error);
     box-shadow: 0 0 0 1px var(--color-error);
-  }
-  /* Foco de campo: borde 2,5 px azul + halo 4 px (no aro). */
-  .gestion :is(input, select, textarea):focus-visible:not(.sin-aro),
-  .campo-gestion:focus-visible,
-  .buscador-gestion:focus-within {
-    outline: none;
-    border-color: var(--color-foco);
-    box-shadow: 0 0 0 1.5px var(--color-foco), 0 0 0 5.5px var(--color-foco-halo);
   }
   /* Insignia de estado: padding 4×10, radio 8, 14/700; siempre con símbolo o palabra. */
   .insignia {

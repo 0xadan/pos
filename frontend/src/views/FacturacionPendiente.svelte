@@ -261,18 +261,15 @@
 {/if}
 
 {#if datos === null && facturacionPendiente.estado.cargando}
-  <div class="flex min-h-0 flex-1 flex-col rounded-[0.75em] border border-borde bg-superficie">
-    <EstadoVacio texto="Cargando…" />
-  </div>
+  <EstadoVacio texto="Cargando…" tarjeta />
 {:else if vacio}
-  <div class="flex min-h-0 flex-1 flex-col rounded-[0.75em] border border-borde bg-superficie">
-    <EstadoVacio
-      icono="check"
-      texto="No hay nada pendiente."
-      ayuda="Todas las ventas cobradas con medio digital tienen su factura."
-      testid="pendientes-vacio"
-    />
-  </div>
+  <EstadoVacio
+    icono="check"
+    tarjeta
+    texto="No hay nada pendiente."
+    ayuda="Todas las ventas cobradas con medio digital tienen su factura."
+    testid="pendientes-vacio"
+  />
 {:else if datos}
   <div class="flex min-h-0 flex-1 flex-col gap-[0.625em] overflow-y-auto" data-testid="lista-pendientes">
     {#if datos.comprobantes.length > 0}

@@ -27,7 +27,7 @@
     {#if miga && miga.length > 0}
       <nav aria-label="Miga" class="nota-gestion" data-testid="miga-gestion">
         {#each miga as paso, i (i)}
-          {#if i > 0}<span aria-hidden="true"> › </span>{/if}
+          {#if i > 0}<span aria-hidden="true">&nbsp;›</span>{/if}
           {#if paso.href && i < miga.length - 1}<a href={paso.href} class="text-tinta-2 underline-offset-2 hover:underline">{paso.texto}</a
             >{:else}<span aria-current={i === miga.length - 1 ? 'page' : undefined}>{paso.texto}</span>{/if}
         {/each}

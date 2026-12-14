@@ -205,9 +205,9 @@
         <input id="cuenta-nombre" class="campo-gestion h-[2.8235em]" bind:value={form.nombre} />
       </CampoGestion>
     </div>
-    <div class="col-span-2 [&_select]:h-[2.8235em]">
+    <div class="col-span-2">
       <CampoGestion etiqueta="CUIT" para="cuenta-cuit" ayuda={alta ? undefined : 'Para cambiar el CUIT, dala de baja y creá otra.'}>
-        <Desplegable id="cuenta-cuit" bind:valor={form.cuit} deshabilitado={!alta}>
+        <Desplegable alto={48} id="cuenta-cuit" bind:valor={form.cuit} deshabilitado={!alta}>
           <option value="">Elegí…</option>
           {#each cuits.filter((c) => c.activo || c.cuit === form.cuit) as c (c.cuit)}
             <option value={c.cuit}>{c.razonSocial} ({c.cuit})</option>
@@ -323,9 +323,9 @@
               </span>
             </div>
             <div class="flex items-end gap-[0.75em]">
-              <div class="min-w-0 flex-1 [&_select]:h-[2.5882em]">
+              <div class="min-w-0 flex-1">
                 <CampoGestion etiqueta="Rubro de facturación" para="cuenta-rubro">
-                  <Desplegable id="cuenta-rubro" bind:valor={fact.rubroId}>
+                  <Desplegable alto={44} id="cuenta-rubro" bind:valor={fact.rubroId}>
                     <option value="">Sin rubro</option>
                     {#each listaRubros as r (r.id)}
                       <option value={String(r.id)}>{r.nombre}</option>

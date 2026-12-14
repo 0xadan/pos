@@ -2,14 +2,14 @@
 // RF-81 RN-23 RN-21 CP-48 CP-50 (sin escenario Gherkin @PC-3: hueco 1 del plan). POS_MP=falso y POS_ARCA=falso.
 //
 // Contrato de pantalla (ver docs/tareas/T-PC3-11/03-pruebas-frontend.md):
-//   Configuración -> Cuentas de cobro: en la fila de cada cuenta conectada a MP, checkbox «Facturar automáticamente»,
-//     select «Rubro de facturación», botón «Guardar facturación» (PIN del Dueño), y con la opción activa
+//   Configuración -> Cuentas de cobro: «Editar» en la tarjeta de la cuenta abre «Cuenta: <nombre>» (T-DIS-06) con el
+//     checkbox «Facturar automáticamente», select «Rubro de facturación», botón «Guardar facturación» (PIN del Dueño), y con la opción activa
 //     botones «Pausar facturación» / «Reanudar facturación» (PIN). data-testid="facturacion-estado" = Apagada | Activa | Pausada.
 //   #/cobros-recibidos, fila data-testid="fila-cobro-recibido": cobro-factura-estado (texto fiscal),
 //     boton-facturar-cobro, boton-no-es-venta, boton-volver-a-revisar, boton-nc-cobro (pide PIN),
 //     cobro-motivo-revisar. Un botón no permitido no se renderiza.
 // Supuesto del arnés falso: los cobros del token «-recibidos-<n>» llevan fecha_pago de «ahora» (>= facturar_desde).
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { ORIGEN, PIN_E2E, abrirEmparejada, CUIT_FACTURABLE, prepararCuitFacturable, irAGestion, irASeccionConfiguracion } from './ayudas'
 
 test.describe.configure({ mode: 'serial' })
@@ -97,6 +97,19 @@ async function irACobros(page: Page, cuentaId: number): Promise<void> {
 
 const fila = (page: Page, monto: string) => page.getByTestId('fila-cobro-recibido').filter({ hasText: monto })
 
+/** T-DIS-06: la facturación de la cuenta está en «Editar» → diálogo «Cuenta: <nombre>». */
+async function abrirCuenta(page: Page, nombre: string): Promise<Locator> {
+  await page
+    .getByRole('region', { name: 'Cuentas de cobro', exact: true })
+    .getByRole('listitem')
+    .filter({ hasText: nombre })
+    .getByRole('button', { name: 'Editar' })
+    .click()
+  const d = page.getByRole('dialog', { name: `Cuenta: ${nombre}` })
+  await expect(d).toBeVisible()
+  return d
+}
+
 // RF-81 RN-23.1 RN-21 CP-48: activar con PIN desde Configuración; el cobro nuevo sale como Factura C;
 // un «Otro ingreso» no se factura.
 test('cobrosFacturacion_CP48: activar con PIN, llega el cobro y sale la Factura C', async ({ page }) => {
@@ -110,8 +123,7 @@ test('cobrosFacturacion_CP48: activar con PIN, llega el cobro y sale la Factura 
     await actualizarCobros(page)
     await irAGestion(page, 'Configuración')
     await irASeccionConfiguracion(page, 'cuentas-de-cobro')
-    const region = page.getByRole('region', { name: 'Cuentas de cobro', exact: true })
-    const f = region.getByRole('listitem').filter({ hasText: nombre })
+    const f = await abrirCuenta(page, nombre)
     await expect(f.getByTestId('facturacion-estado')).toHaveText('Apagada')
 
     await f.getByLabel('Facturar automáticamente').check()
@@ -153,7 +165,7 @@ test('cobrosFacturacion_CP50: pausar con PIN, no factura y se factura a mano', a
     await activarPorApi(page, id, true, rubro)
     await irAGestion(page, 'Configuración')
     await irASeccionConfiguracion(page, 'cuentas-de-cobro')
-    const f = page.getByRole('region', { name: 'Cuentas de cobro', exact: true }).getByRole('listitem').filter({ hasText: nombre })
+    const f = await abrirCuenta(page, nombre)
     await expect(f.getByTestId('facturacion-estado')).toHaveText('Activa')
     await f.getByRole('button', { name: 'Pausar facturación' }).click()
     await confirmarPin(page)
@@ -178,7 +190,7 @@ test('cobrosFacturacion_CP50: pausar con PIN, no factura y se factura a mano', a
 
     // Reanudar (PIN) no factura retroactivo: el $1.200 sigue sin factura.
     await page.goto('/#/configuracion/cuentas-de-cobro')
-    const f2 = page.getByRole('region', { name: 'Cuentas de cobro', exact: true }).getByRole('listitem').filter({ hasText: nombre })
+    const f2 = await abrirCuenta(page, nombre)
     await f2.getByRole('button', { name: 'Reanudar facturación' }).click()
     await confirmarPin(page)
     await expect(f2.getByTestId('facturacion-estado')).toHaveText('Activa')

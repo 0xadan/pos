@@ -34,13 +34,13 @@
   {#snippet avisos()}<Resultado {estado} {error} />{/snippet}
   <div class="{CLASE_SECCION} shrink-0 gap-[1.25em]">
     <div>
-      <span class="etiqueta-campo" id="impresora-columnas">Columnas</span>
-      <Chips opciones={CHIPS_COLUMNAS} elegido={String(columnas)} onElegir={(id) => (columnas = Number(id))} etiqueta="Columnas" testid="chips-columnas" />
+      <span class="etiqueta-campo mb-[0.6154em]" id="impresora-columnas">Columnas</span>
+      <Chips anchoMinimo opciones={CHIPS_COLUMNAS} elegido={String(columnas)} onElegir={(id) => (columnas = Number(id))} etiqueta="Columnas" testid="chips-columnas" />
       <p class="m-0 mt-[0.5714em] text-[0.875em] text-tinta-2">Letras por renglón del ticket.</p>
     </div>
     <div>
-      <span class="etiqueta-campo" id="impresora-pin">Pin del cajón</span>
-      <Chips opciones={CHIPS_PIN_CAJON} elegido={String(pinCajon)} onElegir={(id) => (pinCajon = Number(id))} etiqueta="Pin del cajón" testid="chips-pin-cajon" />
+      <span class="etiqueta-campo mb-[0.6154em]" id="impresora-pin">Pin del cajón</span>
+      <Chips anchoMinimo opciones={CHIPS_PIN_CAJON} elegido={String(pinCajon)} onElegir={(id) => (pinCajon = Number(id))} etiqueta="Pin del cajón" testid="chips-pin-cajon" />
       <p class="m-0 mt-[0.5714em] text-[0.875em] text-tinta-2">Si el cajón no abre, probá con el otro.</p>
     </div>
   </div>

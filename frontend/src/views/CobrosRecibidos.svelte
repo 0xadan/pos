@@ -314,6 +314,7 @@
       <EstadoVacio texto="Cargando cobros recibidos…" />
     {:else}
       <EstadoVacio
+        icono="tarjeta"
         texto="No hay cobros recibidos para mostrar."
         ayuda="Cuando entre plata a una cuenta sin pasar por la caja, aparece acá."
         testid="cobros-vacio"

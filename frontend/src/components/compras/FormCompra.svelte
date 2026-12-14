@@ -351,7 +351,7 @@
   </div>
 
   <form
-    class="flex shrink-0 {codigoDesconocido !== null ? 'buscador-invalido' : ''}"
+    class="flex shrink-0"
     onsubmit={(ev) => {
       ev.preventDefault()
       void buscar()
@@ -363,6 +363,7 @@
       etiqueta="Código o nombre"
       indicacion="Escaneá o buscá el producto para sumarlo"
       testid="buscar-producto-compra"
+      invalido={codigoDesconocido !== null}
     />
   </form>
 
@@ -503,11 +504,3 @@
     alGuardarIgual={() => void guardar(true)}
   />
 {/if}
-
-<style>
-  /* Código inexistente (boceto CompraCodigoInexistente): el buscador con borde rojo de 2,5 px y halo. */
-  .buscador-invalido :global(.buscador-gestion) {
-    border: 2.5px solid var(--color-error);
-    box-shadow: 0 0 0 4px var(--color-error-borde);
-  }
-</style>

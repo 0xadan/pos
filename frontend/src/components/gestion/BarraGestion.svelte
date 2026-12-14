@@ -44,7 +44,7 @@
         ? 'bg-tinta font-bold text-white'
         : 'font-semibold text-tinta hover:bg-fondo'}"
     >
-      <span class="min-w-0 truncate">{item.texto}</span>
+      <span class="min-w-0 leading-[normal]">{item.texto}</span>
       {#if item.contador && n !== null}
         <span
           data-testid="contador-nav-{item.id}"
@@ -55,5 +55,5 @@
   {/each}
   <div class="flex-1"></div>
   {#if pie}<div class="flex px-[0.875em]">{@render pie()}</div>{/if}
-  <div class="px-[1em] py-[0.7143em] text-[0.875em] text-tinta-2">{TEXTO_SESION}</div>
+  <div class="px-[1em] py-[0.7143em] text-[0.875em] leading-[normal] text-tinta-2">{TEXTO_SESION}</div>
 </nav>

@@ -317,34 +317,45 @@ test('clientes: RF-71 límite superado en rojo, F3/Q conserva cliente y quitar c
 })
 
 // Acepta 2, RF-44, RF-71, RF-21, Sección 11, RNF-15: pantalla #/clientes con
-// ABM (baja bloqueada con saldo != $0, baja OK con $0), ficha de movimientos en
+// ABM (baja bloqueada con saldo != $0, baja OK con $0), cuenta con movimientos en
 // hora BA y lista de deudores ordenada por saldo DESC, filtro >= 7 días y wa.me.
+// T-DIS-06: lista con chips (Con deuda = deudores), la fila abre la cuenta (#/clientes/<id>),
+// alta y edición (con «Dar de baja») en modal, cobro en efectivo desde la cuenta.
 test('clientes: Acepta 2 — #/clientes ABM, movimientos BA, lista de deudores y wa.me', async ({ page }) => {
   await prepararCajaClientes(page)
 
-  // Navegar desde la barra superior de CajaPC a #/clientes.
+  // Navegar desde el menú Gestión de la caja a #/clientes.
   await irAGestion(page, 'Clientes')
-  await expect(page.getByRole('heading', { name: 'Clientes y cuenta corriente' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Clientes', level: 1 })).toBeVisible()
 
   // Alta por UI de Carlos SinTel con saldo inicial $5.000 y sin teléfono.
-  await page.getByRole('button', { name: 'Nuevo cliente' }).click()
-  await page.getByLabel('Nombre').fill('Carlos SinTel')
-  await page.getByLabel('Límite de fiado').fill('10000')
-  await page.getByLabel('Saldo inicial').fill('5000')
-  await page.getByRole('button', { name: 'Guardar cliente' }).click()
+  await page.getByTestId('cabecera-gestion').getByRole('button', { name: '+ Nuevo cliente' }).click()
+  const alta = page.getByRole('dialog', { name: 'Nuevo cliente' })
+  await alta.getByLabel('Nombre').fill('Carlos SinTel')
+  await alta.getByLabel('Límite de fiado').fill('10000')
+  await alta.getByLabel('Saldo inicial').fill('5000')
+  await alta.getByRole('button', { name: 'Guardar cliente' }).click()
+  await expect(alta).toHaveCount(0)
 
   const filaCarlos = page.getByTestId('cliente-fila').filter({ hasText: 'Carlos SinTel' }).first()
   await expect(filaCarlos).toBeVisible()
   await expect(filaCarlos).toContainText('$5.000')
 
   // Baja lógica con saldo != $0 debe rechazarse con error sin darlo de baja.
-  await filaCarlos.getByRole('button', { name: 'Dar de baja' }).click()
-  await expect(page.getByRole('alert')).toContainText(/saldo|deuda/i)
+  await filaCarlos.click()
+  await expect(page.getByRole('heading', { name: 'Carlos SinTel', level: 1 })).toBeVisible()
+  await page.getByTestId('cabecera-gestion').getByRole('button', { name: 'Editar' }).click()
+  const editar = page.getByRole('dialog', { name: 'Editar cliente' })
+  await editar.getByRole('button', { name: 'Dar de baja' }).click()
+  await expect(editar.getByRole('alert')).toContainText(/saldo|deuda/i)
+  await page.keyboard.press('Escape')
+  await expect(editar).toHaveCount(0)
+  await page.getByTestId('miga-gestion').getByRole('link', { name: 'Clientes' }).click()
   await expect(filaCarlos).toBeVisible()
 
   // Lista de deudores: María ($20.000) arriba de Juan ($5.000) / Carlos ($5.000);
   // Juan tiene enlace wa.me y Carlos muestra botón deshabilitado "Sin teléfono".
-  await page.getByRole('tab', { name: 'Lista de deudores' }).click()
+  await page.getByTestId('filtro-clientes-deuda').click()
   const filasDeudores = page.getByTestId('deudor-fila')
   await expect(filasDeudores.first()).toContainText('María Límite')
   await expect(filasDeudores.first()).toContainText('$20.000')
@@ -358,31 +369,38 @@ test('clientes: Acepta 2 — #/clientes ABM, movimientos BA, lista de deudores y
   await expect(btnSinTel).toBeDisabled()
 
   // Filtro >= 7 días oculta deudas creadas hoy.
-  await page.getByLabel('Solo 7 días o más').check()
+  await page.getByTestId('filtro-siete-dias').click()
   await expect(filasDeudores).toHaveCount(0)
-  await page.getByLabel('Solo 7 días o más').uncheck()
+  await page.getByTestId('filtro-siete-dias').click()
   await expect(filasDeudores.filter({ hasText: 'Carlos SinTel' })).toHaveCount(1)
 
-  // Ver movimientos de Juan Pérez en hora America/Argentina/Buenos_Aires.
-  await page.getByRole('tab', { name: 'Clientes' }).click()
-  await page.getByTestId('cliente-fila').filter({ hasText: 'Juan Pérez' }).first().getByRole('button', { name: 'Ver movimientos' }).click()
+  // Movimientos de Juan Pérez en hora America/Argentina/Buenos_Aires (el pago en la columna Pago).
+  await filaDeudorJuan.getByRole('button', { name: 'Ver movimientos' }).click()
+  await expect(page.getByRole('heading', { name: 'Juan Pérez', level: 1 })).toBeVisible()
   const movs = page.getByTestId('movimiento-fila')
   await expect(movs).toHaveCount(2)
-  await expect(movs.nth(0)).toContainText('-$10.000')
+  await expect(movs.nth(0)).toContainText('Pago')
+  await expect(movs.nth(0)).toContainText('$10.000')
   await expect(movs.nth(1)).toContainText('$15.000')
   await expect(movs.first()).toContainText(/\d{2}:\d{2}/)
 
-  // Saldar Carlos SinTel desde su ficha y darlo de baja con saldo $0 OK.
-  await page.getByRole('tab', { name: 'Clientes' }).click()
-  await page.getByTestId('cliente-fila').filter({ hasText: 'Carlos SinTel' }).first().getByRole('button', { name: 'Ver movimientos' }).click()
-  await page.getByLabel('Monto a cobrar').fill('5000')
-  await page.getByRole('button', { name: 'Registrar cobro' }).click()
+  // Saldar Carlos SinTel desde su cuenta y darlo de baja con saldo $0 OK.
+  await page.getByTestId('miga-gestion').getByRole('link', { name: 'Clientes' }).click()
+  await page.getByTestId('filtro-clientes-todos').click()
+  await page.getByTestId('cliente-fila').filter({ hasText: 'Carlos SinTel' }).first().click()
+  await page.getByTestId('cobrar-cuenta').click()
+  const cobro = page.getByRole('dialog', { name: 'Cobro de cuenta corriente' })
+  await expect(cobro.getByLabel('Paga ahora')).toHaveValue('$5.000')
+  await expect(cobro.getByTestId('cobro-cuenta-estado')).toHaveText('✓ Queda al día.')
+  await cobro.getByTestId('cobro-cuenta-confirmar').click()
+  await expect(cobro).toHaveCount(0)
   await expect(page.getByTestId('movimiento-fila')).toHaveCount(2)
 
-  await page.getByRole('tab', { name: 'Clientes' }).click()
-  const filaCarlosSaldado = page.getByTestId('cliente-fila').filter({ hasText: 'Carlos SinTel' }).first()
-  await filaCarlosSaldado.getByRole('button', { name: 'Dar de baja' }).click()
-  await expect(filaCarlosSaldado).toHaveCount(0)
+  await page.getByTestId('cabecera-gestion').getByRole('button', { name: 'Editar' }).click()
+  await editar.getByRole('button', { name: 'Dar de baja' }).click()
+  await expect(editar).toHaveCount(0)
+  await page.getByTestId('miga-gestion').getByRole('link', { name: 'Clientes' }).click()
+  await expect(page.getByTestId('cliente-fila').filter({ hasText: 'Carlos SinTel' })).toHaveCount(0)
 
   // Volver a caja (#/).
   await page.getByRole('link', { name: 'Volver a la caja' }).click()

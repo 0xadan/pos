@@ -1,6 +1,7 @@
 <script lang="ts">
-  // Buscador de gestión (lienzo Productos, guía §3.5): 52 alto, radio 12, borde fuerte, lupa de 20 px y texto 17.
-  // Con foco: borde 2,5 px azul + halo. `campo` queda ligado para enfocarlo desde la pantalla.
+  // Buscador de gestión (lienzo Productos, guía §3.5): 54 alto (52 + el borde), radio 12, borde fuerte, lupa de 20 px y texto 17.
+  // Con foco: borde 2,5 px azul + halo. Inválido (boceto CompraCodigoInexistente): borde 2,5 px rojo + halo #F2C9C5,
+  // también con foco. `campo` queda ligado para enfocarlo desde la pantalla.
   interface Props {
     valor: string
     /** Indicación dentro del campo (no es la etiqueta). */
@@ -8,15 +9,17 @@
     /** Nombre accesible. */
     etiqueta?: string
     testid?: string
+    /** Lo escrito no sirve (código inexistente): borde rojo y `aria-invalid`. */
+    invalido?: boolean
     campo?: HTMLInputElement
     oninput?: (valor: string) => void
     onkeydown?: (ev: KeyboardEvent) => void
   }
-  let { valor = $bindable(), indicacion = 'Nombre o código', etiqueta = 'Buscar', testid, campo = $bindable(), oninput, onkeydown }: Props = $props()
+  let { valor = $bindable(), indicacion = 'Nombre o código', etiqueta = 'Buscar', testid, invalido = false, campo = $bindable(), oninput, onkeydown }: Props = $props()
 </script>
 
 <label
-  class="flex h-[3.25em] min-w-0 flex-1 items-center gap-[0.625em] rounded-[0.75em] border border-borde-fuerte bg-superficie px-[1em] buscador-gestion"
+  class="flex h-[3.375em] min-w-0 flex-1 items-center gap-[0.625em] rounded-[0.75em] border border-borde-fuerte bg-superficie px-[1em] buscador-gestion {invalido ? 'buscador-invalido' : ''}"
 >
   <svg class="size-[1.25em] shrink-0 text-tinta-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"
     ><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg
@@ -25,6 +28,7 @@
     bind:this={campo}
     bind:value={valor}
     aria-label={etiqueta}
+    aria-invalid={invalido ? 'true' : undefined}
     placeholder={indicacion}
     data-testid={testid}
     type="search"

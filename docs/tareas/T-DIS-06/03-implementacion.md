@@ -27,3 +27,15 @@ Cada carril escribe solo su `e2e/gestion-diseno-<a|b|c|d>.spec.ts` (hoy un `desc
 2. Un error `pin_requerido`/`pin_bloqueado` ahora deja la ventanita abierta con el mensaje (como en la caja); antes cerraba y lo mostraba la sección. El PIN se valida 4–8 dígitos antes de enviar (igual que el backend).
 3. Menú Gestión de la caja: Clientes, Productos, Compras, Cobros recibidos, Facturación pendiente, Configuración (decisión 4).
 4. No se agregaron tokens de texto en px (`titulo-pantalla`, `cifra`, `nota`): todo va en em para escalar ×1,25; `text-etiqueta` no se tocó (lo usa la caja).
+
+## Integración (2026-12-14, dev-frontend)
+
+Compartidos (rojo → verde en `components/gestion/gestion.test.ts`, +9 casos):
+- `CabeceraGestion`: miga «Productos › Ficha» (`&nbsp;›&nbsp;`). `FilaGestion`: 57. `Buscador`: 54 y `invalido` (borde 2,5 rojo + halo `--color-error-halo` #F2C9C5, `aria-invalid`); `FormCompra` deja su `<style>` local.
+- `app.css`: `::placeholder` #757575 en `.gestion` y `.marco-modal`; el foco de campo (borde 2,5 + halo #C9D8F2) sale de la capa y le gana a `.aro-foco :focus-visible` (los botones siguen con el aro). `.boton-secundario.boton-60` (60, 17 px, relleno 24) para «Número repetido»; la caja sigue con el de 56.
+- `AvisoGestion` de un renglón: relleno 0 8 0 12, texto 15 en negrita, ✕ 18. `BarraGestion`: el ítem no se corta (dos renglones) y `leading-normal` en «Sesión: Dueño». `EstadoVacio`: ícono a la izquierda del título, `tarjeta` (PendienteVacia, tilde en círculo) e ícono `tarjeta` (CobrosRecibidosVacia).
+- `Chips anchoMinimo` (72) en Impresora e Impresión, con rótulo a 8 px. `CampoGestion`: ayuda a 14 px (lienzo ProductoFicha; el boceto ConfigBalanza dice 6). `Desplegable alto={44|48}` reemplaza las clases locales de ConexionMP y CuentaEditar.
+
+Specs: `caja-clientes` «Acepta 2» reescrita con el contrato nuevo (mismas verificaciones: alta, baja rechazada con saldo, deudores, 7 días, wa.me, movimientos BA, cobro y baja con $0); `gestion-marco` (subpantallas con miga en vez de pestañas); `compras` («Precio de venta»); `cobros-recibidos` y `cobros-recibidos-facturacion` (todo dentro de «Editar» → «Cuenta: <nombre>»); `diseno/capturas` 36–38 (fila → ficha y cuenta; `#/compras/nueva`).
+
+Pruebas: Vitest 3595 (120 archivos) y Go en verde; `make lint` limpio. `make test-e2e` completa: parte 1 178, parte 2 125, parte 3 143 + 2 fallas por tiempo con carga (`modales-diseno-a` Pesable, `productos-etiquetas` CP-13) y 6 sin correr detrás; esas dos specs solas: 15 en verde. Lado a lado de control en `../pos-rediseno/t-dis-06/integracion/lado-*.png`.

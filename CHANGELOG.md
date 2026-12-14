@@ -4,6 +4,14 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Cambiado
+- T-DIS-06: **pantallas de gestión con el diseño «Mostrador».** Cambia cómo se ven y cómo se tocan; las reglas, el PIN y la auditoría no cambian.
+  - **Barra lateral** a la izquierda con «Volver a la caja», Productos, Clientes, Compras, Cobros recibidos (con cuántos hay para revisar), Facturación pendiente (con cuántas faltan) y Configuración. `Esc` vuelve un paso.
+  - **Productos:** buscador, filtros (Pesables, Dados de baja, categoría, rubro, marca y proveedor) y la ficha en su propia página. **«Aumento masivo»** con vista previa y confirmación. «Categorías y rubros» y «Exportar a la balanza» están en «Más».
+  - **Clientes:** tarjetas con la deuda total; «Con deuda» muestra los deudores. La cuenta del cliente tiene **saldo corrido** y el número de ticket de cada compra; «Cobrar» abre el cobro en efectivo.
+  - **Compras y Proveedores:** cargar una compra en su página, con aviso si el código no existe y si el número de factura se repite.
+  - **Configuración en 12 secciones**, una por vez, con «Guardar · PIN». Las cuentas de cobro se editan en una ventana («Editar»): ahí están Mercado Pago, ver cobros, sonido y facturación automática.
+  - **Cobros recibidos** con filtros por estado y por cuenta. **Facturación pendiente** con **«Reintentar ahora»** cuando se puede.
+  - El menú **Gestión** de la caja suma Cobros recibidos y Facturación pendiente.
 - T-DIS-04: **todos los modales de la caja con la forma del diseño «Mostrador».** Cambia cómo se ven y cómo se tocan. Las reglas no cambian: PIN, auditoría, montos y lo que se imprime.
   - **Teclado en pantalla** en los modales con importes (pesable, genérico, ajuste, retiro e ingreso, proveedor, fondo fijo, seña y envase, declaración de caja y cobro de cuenta). También anda con el teclado de la PC.
   - **Ventanita del PIN:** se abre sola cuando algo lo pide, con teclado y los números como puntos. Dice para qué es. Si el PIN está mal, avisa y podés volver a escribirlo. **`G` (abrir cajón) abre directo esta ventanita.**

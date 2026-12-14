@@ -5,8 +5,14 @@ import { createRawSnippet } from 'svelte'
 import { render } from 'svelte/server'
 import { describe, expect, it } from 'vitest'
 import { SECCIONES_CONFIGURACION, hrefSeccionConfiguracion } from '../../lib/gestion'
+import AvisoGestion from './AvisoGestion.svelte'
 import BarraGestion from './BarraGestion.svelte'
+import Buscador from './Buscador.svelte'
 import CabeceraGestion from './CabeceraGestion.svelte'
+import CampoGestion from './CampoGestion.svelte'
+import Chips from './Chips.svelte'
+import Desplegable from './Desplegable.svelte'
+import EstadoVacio from './EstadoVacio.svelte'
 import FilaGestion from './FilaGestion.svelte'
 import Insignia from './Insignia.svelte'
 import SubNavegacion from './SubNavegacion.svelte'
@@ -56,6 +62,63 @@ describe('CabeceraGestion', () => {
     expect(texto(h)).toBe('Categorías y rubros Productos › Categorías y rubros')
     expect(h).toMatch(/<a[^>]*href="#\/productos"[^>]*>Productos<\/a>/)
     expect(h).toMatch(/aria-current="page"[^>]*>Categorías y rubros</)
+  })
+  it('miga: «Productos › Ficha» con espacio a los dos lados del separador (integración)', () => {
+    const h = render(CabeceraGestion, { props: { titulo: 'Leche', miga: [{ texto: 'Productos', href: '#/productos' }, { texto: 'Ficha' }] } }).body
+    // Un espacio duro antes de «›» (Svelte recorta el común) y uno solo después (el blanco entre los bloques).
+    const sep = h.replace(/<!--[^>]*-->/g, '').match(/<span aria-hidden="true">([^<]*)<\/span>(\s*)</)
+    expect(sep?.[1]).toMatch(/^(&nbsp;|\u00a0)›$/)
+    expect(sep?.[2]).toBe(' ')
+  })
+})
+
+describe('Compartidos de gestión (integración T-DIS-06)', () => {
+  it('BarraGestion: el ítem activo con contador no se corta (dos renglones, sin truncate)', () => {
+    const h = render(BarraGestion, { props: { activa: 'facturacion-pendiente', contadores: { cobros: 0, facturacion: 2 } } }).body
+    const activo = h.match(/<a[^>]*aria-current="page"[^>]*>[\s\S]*?<\/a>/)?.[0] ?? ''
+    expect(activo).toContain('Facturación pendiente')
+    expect(activo).not.toContain('truncate')
+  })
+  it('Buscador: 54 de alto e inválido con aria-invalid y la clase propia', () => {
+    const ok = render(Buscador, { props: { valor: '' } }).body
+    expect(ok).toContain('h-[3.375em]')
+    expect(ok).not.toContain('aria-invalid="true"')
+    const mal = render(Buscador, { props: { valor: '779', invalido: true } }).body
+    expect(mal).toContain('aria-invalid="true"')
+    expect(mal).toContain('buscador-invalido')
+  })
+  it('FilaGestion: 57 de alto (56 + la línea)', () => {
+    const h = render(FilaGestion, { props: { columnas: 'grid-cols-[1fr]', children: fragmento('<span>a</span>') } }).body
+    expect(h).toContain('min-h-[3.5625em]')
+  })
+  it('AvisoGestion de un renglón: relleno 0 8 0 12 y texto 15 en negrita', () => {
+    const h = render(AvisoGestion, { props: { tono: 'error', texto: 'Ese código no existe.' } }).body
+    expect(h).toContain('pl-[0.75em]')
+    expect(h).toContain('pr-[0.5em]')
+    expect(h).toMatch(/<b[^>]*text-\[0\.9375em\][^>]*>Ese código no existe\.<\/b>/)
+  })
+  it('EstadoVacio: el ícono a la izquierda del título; en tarjeta si se pide; check con círculo', () => {
+    const h = render(EstadoVacio, { props: { texto: 'No hay nada pendiente.', icono: 'check', tarjeta: true } }).body
+    expect(h).toMatch(/data-testid="vacio-titulo"[^>]*>\s*<svg[\s\S]*?<circle[\s\S]*?<\/svg>\s*No hay nada pendiente\./)
+    expect(h).toContain('rounded-[0.75em] border border-borde bg-superficie')
+    const t = render(EstadoVacio, { props: { texto: 'x', icono: 'tarjeta' } }).body
+    expect(t).toContain('<rect')
+    expect(t).not.toContain('border-borde bg-superficie')
+  })
+  it('Chips: ancho mínimo de 72 a pedido', () => {
+    const op = [{ id: 'a', texto: '42' }]
+    expect(render(Chips, { props: { opciones: op, elegido: 'a', onElegir: () => {}, etiqueta: 'C' } }).body).not.toContain('min-w-[4.8em]')
+    expect(render(Chips, { props: { opciones: op, elegido: 'a', onElegir: () => {}, etiqueta: 'C', anchoMinimo: true } }).body).toContain('min-w-[4.8em]')
+  })
+  it('Desplegable: variante de 44 y de 48 para modales', () => {
+    const op = fragmento('<option value="1">Uno</option>')
+    expect(render(Desplegable, { props: { valor: '1', children: op, alto: 44 } }).body).toContain('h-[2.5882em]')
+    expect(render(Desplegable, { props: { valor: '1', children: op, alto: 48 } }).body).toContain('h-[2.8235em]')
+    expect(render(Desplegable, { props: { valor: '1', children: op } }).body).not.toMatch(/h-\[2\.(5882|8235)em\]/)
+  })
+  it('CampoGestion: la ayuda a 14 px del campo (lienzo ProductoFicha)', () => {
+    const h = render(CampoGestion, { props: { etiqueta: 'Archivo', para: 'a', ayuda: 'Ruta completa.', children: fragmento('<input id="a">') } }).body
+    expect(h).toMatch(/id="a-ayuda"[^>]*mt-\[1em\]|mt-\[1em\][^>]*id="a-ayuda"|class="[^"]*mt-\[1em\][^"]*"[^>]*>Ruta completa/)
   })
 })
 

@@ -79,20 +79,32 @@ test.describe('gestión: marco y navegación', () => {
     await expect(page.getByRole('heading', { name: 'Facturación pendiente', level: 1 })).toBeVisible()
   })
 
-  test('pestañas como subrutas y Esc: de la subruta a la lista y de la lista a la caja', async ({ page }) => {
+  test('subpantallas con miga y Esc: de la subruta a la lista y de la lista a la caja', async ({ page }) => {
     await abrirEmparejada(page)
+    // T-DIS-06 carril A: Aumento masivo y Categorías y rubros son páginas con miga (ya no pestañas).
     await page.goto(`/${RUTA_GESTION.productosAumento}`)
-    await expect(page.getByRole('tab', { name: 'Aumento' })).toHaveAttribute('aria-selected', 'true')
-    await page.getByRole('tab', { name: 'Categorías y rubros' }).click()
+    await expect(page.getByRole('heading', { name: 'Aumento masivo', level: 1 })).toBeVisible()
+    await expect(page.getByTestId('miga-gestion')).toContainText(/Productos\s*›\s*Aumento masivo/)
+    await page.getByTestId('miga-gestion').getByRole('link', { name: 'Productos' }).click()
+    await expect(page).toHaveURL(/#\/productos$/)
+    await page.getByTestId('cabecera-gestion').getByRole('button', { name: 'Más' }).click()
+    await page.getByRole('menuitem', { name: 'Categorías y rubros' }).click()
     await expect(page).toHaveURL(/#\/productos\/categorias$/)
+    await expect(page.getByRole('heading', { name: 'Categorías y rubros', level: 1 })).toBeVisible()
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
     await page.keyboard.press('Escape')
     await expect(page).toHaveURL(/#\/productos$/)
-    await expect(page.getByRole('tab', { name: 'Productos' })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('heading', { name: 'Productos', level: 1 })).toBeVisible()
 
+    // Carril B: Proveedores es subpantalla de Compras con miga.
     await page.goto(`/${RUTA_GESTION.comprasProveedores}`)
-    await expect(page.getByRole('tab', { name: 'Proveedores' })).toHaveAttribute('aria-selected', 'true')
-    await page.getByRole('tab', { name: 'Compras' }).click()
+    await expect(page.getByRole('heading', { name: 'Proveedores', level: 1 })).toBeVisible()
+    await page.getByTestId('miga-gestion').getByRole('link', { name: 'Compras' }).click()
+    await expect(page).toHaveURL(/#\/compras$/)
+    await page.goto(`/${RUTA_GESTION.comprasProveedores}`)
+    await expect(page.getByRole('heading', { name: 'Proveedores', level: 1 })).toBeVisible()
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+    await page.keyboard.press('Escape')
     await expect(page).toHaveURL(/#\/compras$/)
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
     await page.keyboard.press('Escape')

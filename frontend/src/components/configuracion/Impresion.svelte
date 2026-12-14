@@ -34,12 +34,12 @@
   {#snippet avisos()}<Resultado {estado} {error} />{/snippet}
   <div class="{CLASE_SECCION} shrink-0 gap-[1.25em]">
     <div>
-      <span class="etiqueta-campo">Modo de impresión</span>
-      <Chips opciones={CHIPS_IMPRESION_MODO} elegido={modo} onElegir={(id) => (modo = id)} etiqueta="Modo de impresión" testid="chips-impresion-modo" />
+      <span class="etiqueta-campo mb-[0.6154em]">Modo de impresión</span>
+      <Chips anchoMinimo opciones={CHIPS_IMPRESION_MODO} elegido={modo} onElegir={(id) => (modo = id)} etiqueta="Modo de impresión" testid="chips-impresion-modo" />
     </div>
     <div>
-      <span class="etiqueta-campo">Si pregunta, Enter hace</span>
-      <Chips
+      <span class="etiqueta-campo mb-[0.6154em]">Si pregunta, Enter hace</span>
+      <Chips anchoMinimo
         opciones={CHIPS_IMPRESION_DEFAULT}
         elegido={porDefecto}
         onElegir={(id) => (porDefecto = id)}

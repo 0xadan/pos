@@ -246,9 +246,9 @@
         <h3 id="titulo-caja-qr" class="m-0 text-[1.125em] font-bold">Caja del QR</h3>
         <button type="button" class={CLASE_BOTON} disabled={ocupado || !listas || !sucursal || !caja} onclick={guardarCaja}>Guardar caja · PIN</button>
       </div>
-      <div class="grid grid-cols-2 gap-[0.75em] [&_select]:h-[2.5882em]">
+      <div class="grid grid-cols-2 gap-[0.75em]">
         <CampoGestion etiqueta="Sucursal" para="mp-sucursal">
-          <Desplegable id="mp-sucursal" bind:valor={sucursal} deshabilitado={!listas || sucursales.length === 0} onchange={() => (caja = '')}>
+          <Desplegable alto={44} id="mp-sucursal" bind:valor={sucursal} deshabilitado={!listas || sucursales.length === 0} onchange={() => (caja = '')}>
             <option value="">Elegí…</option>
             {#each sucursales as s (s.id)}
               <option value={s.id}>{s.nombre}</option>
@@ -256,7 +256,7 @@
           </Desplegable>
         </CampoGestion>
         <CampoGestion etiqueta="Caja" para="mp-caja">
-          <Desplegable id="mp-caja" bind:valor={caja} deshabilitado={!listas || cajas.length === 0}>
+          <Desplegable alto={44} id="mp-caja" bind:valor={caja} deshabilitado={!listas || cajas.length === 0}>
             <option value="">Elegí…</option>
             {#each cajasDeSucursal(cajas, sucursal) as c (c.externalId)}
               <option value={c.externalId}>{c.nombre}</option>
@@ -281,9 +281,9 @@
         <h3 id="titulo-terminal-point" class="m-0 text-[1.125em] font-bold">Terminal Point</h3>
         <button type="button" class={CLASE_BOTON} disabled={ocupado || !listas || !terminal} onclick={guardarTerminal}>Guardar terminal · PIN</button>
       </div>
-      <div class="[&_select]:h-[2.5882em]">
+      <div>
       <CampoGestion etiqueta="Terminal" para="mp-terminal">
-        <Desplegable id="mp-terminal" etiqueta="Terminal Point" bind:valor={terminal} deshabilitado={!listas || terminales.length === 0}>
+        <Desplegable alto={44} id="mp-terminal" etiqueta="Terminal Point" bind:valor={terminal} deshabilitado={!listas || terminales.length === 0}>
           <option value="">Elegí…</option>
           {#each terminales as t (t.id)}
             <option value={t.id}>{t.id} ({t.modo})</option>
