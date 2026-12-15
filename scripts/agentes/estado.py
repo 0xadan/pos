@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -75,8 +76,12 @@ def main() -> int:
         print(f"No encontré tareas en {cfg['rutas']['plan']}.")
         return 1
     doc = leer_documento(ruta_cfg(raiz, cfg, "documento_maestro"))
-    abiertas = [e for e in leer_estados_tareas(ruta_cfg(raiz, cfg, "registro_tareas")) if not e["cerrada"]]
-    proxima = next((t for t in tareas if not t["hecha"]), None)
+    estados = leer_estados_tareas(ruta_cfg(raiz, cfg, "registro_tareas"))
+    abiertas = [e for e in estados if not e["cerrada"]]
+    # «cerrada salvo [Frontend]» o «[Persona]»: sin tildar, pero no es la próxima tarea a trabajar.
+    salvo = {e["id"]: e["fase"] for e in estados if re.search(r"cerrada salvo", e["fase"], re.I)}
+    pantalla = [i for i, f in salvo.items() if re.search(r"\[frontend\]", f, re.I)]
+    proxima = next((t for t in tareas if not t["hecha"] and t["id"] not in salvo), None)
     etapa_actual = proxima["etapa"] if proxima else "terminado"
     av = avance(tareas)
 
@@ -93,9 +98,11 @@ def main() -> int:
             print(f"Próxima: {proxima['id']} {proxima['titulo']} {marcas(proxima)}".rstrip() + ".")
         else:
             print()
+        if pantalla:
+            print(f"Backend listo, falta la pantalla: {', '.join(pantalla)} (docs/tareas/FRONTEND-PENDIENTE.md).")
         cs = carriles()
         if cs:
-            print("Carriles: " + " · ".join(cs) + ". Ver scripts/agentes/carril.sh estado.")
+            print("Carriles: " + " · ".join(cs) + ". Ver make autonomo-estado.")
         print("Protocolo multiagente: .agents/ORQUESTADOR.md · Comandos: /pos:tarea <ID>, /pos:siguiente, /pos:retomar <ID>.")
         return 0
 

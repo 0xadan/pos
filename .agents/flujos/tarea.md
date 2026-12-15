@@ -10,6 +10,8 @@ Sos el **orquestador** (`.agents/roles/orquestador.md`). Seguí `.agents/ORQUEST
 
 Si no se indicó una tarea, corré `python3 scripts/agentes/estado.py`, proponé la primera no tildada y preguntá si arrancamos con esa.
 
+**Modo:** corré `python3 scripts/agentes/autonomia.py valor modo`. Si dice `backend`, aplicá `.agents/ORQUESTADOR.md` §12.2 en cada fase (sin pantalla, contrato de la API en el plan, e2e solo si cambia un contrato que ya existía, cierre `cerrada salvo [Frontend]` con su entrada en `docs/tareas/FRONTEND-PENDIENTE.md`) y anotá el modo en `ESTADO.md`.
+
 ## Pasos
 1. **F0 Contexto** — Leé `CLAUDE.md`, la entrada de {{ARGUMENTOS}} en `docs/PLAN_IMPLEMENTACION.md` y todas las secciones del documento maestro que cita (`python3 scripts/agentes/estado.py --tarea {{ARGUMENTOS}}` te da la lista de IDs). Verificá dependencias, `[Bloquea]`, `[Persona]` y `git status`. Creá `docs/tareas/{{ARGUMENTOS}}/ESTADO.md` desde `.agents/plantillas/estado.md` y anotá el commit base (`git rev-parse HEAD`). Si el registro ya existe, seguí el flujo `retomar`.
 2. **F1 Análisis** — Delegá en `analista-requisitos` (y en `investigador-apis` si hay API externa o librería dudosa). Salida: `01-analisis.md`. Si hay preguntas bloqueantes, pará y preguntá.

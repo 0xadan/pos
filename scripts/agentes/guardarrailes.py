@@ -51,7 +51,7 @@ class Hallazgo:
         return f"[{self.nivel}] {donde} — {self.mensaje}"
 
 
-IGNORAR_DIRS = ("node_modules/", "dist/", "vendor/", ".git/", "plugins/", ".codex/", ".gemini/", ".agents/agents/", "build/", "target/")
+IGNORAR_DIRS = ("node_modules/", "dist/", "vendor/", ".git/", "plugins/", ".agents/agents/", "build/", "target/")
 EXT_TEXTO = (".go", ".ts", ".js", ".svelte", ".sql", ".json", ".toml", ".yaml", ".yml", ".md", ".sh", ".py", ".txt", ".csv", ".env", ".service", ".rules", ".html", ".css", ".mjs", ".cjs")
 NOMBRES_SECRETOS = re.compile(r"(\.pem|\.key|\.p12|\.pfx|\.crt\.key|(^|/)\.env(\..+)?|(^|/)clave-datos[^/]*)$", re.I)
 PERMITIR = "guardarrailes:permitir"

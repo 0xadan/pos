@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# Modo autónomo EN PARALELO, hasta donde digas (como autonomo.sh <límite>, pero con varios carriles).
+# Modo autónomo: la única forma de trabajar el plan sin el Dueño. Uno o varios carriles a la vez.
 #
-#   scripts/agentes/paralelo.sh <límite> [--carriles N] [--tag-dueno] [--fondo]
-#     <límite>       ID (T-PC5-03) o etapa entera (PC-4 = todas sus tareas y su cierre)
-#     --carriles N   trabajadores a la vez (por defecto 3; más que eso solo alarga la cola de la e2e)
-#     --tag-dueno    el tag etapa-… lo ponés vos: al cerrar una etapa la corrida espera tu tag
-#                    (sin esto, lo pone el Dueño delegado, como en PC-2 y PC-3)
+#   scripts/agentes/paralelo.sh [<límite>] [--carriles N] [--tag-dueno] [--fondo]      (= make autonomo)
+#     Sin argumentos usa .agents/config/autonomia.json (nivel, límite, modo, carriles, hora de corte):
+#     se cambia con /pos:autonomia o `python3 scripts/agentes/autonomia.py poner …`, también con la
+#     corrida andando (vale desde la próxima vuelta; los carriles, desde el próximo lanzamiento).
+#     <límite>       ID (T-PC5-03) o etapa entera (PC-4 = todas sus tareas y su cierre); pisa al archivo
+#     --carriles N   trabajadores a la vez (1 a 4; 1 = en serie)
+#     --tag-dueno    el tag de etapa lo ponés vos aunque el nivel sea 4
 #     --fondo        corre en segundo plano; log en .dev-data/autonomo/paralelo.log
 #
 #   scripts/agentes/carril.sh estado    cómo va (tareas en curso, zonas, preguntas para vos)
@@ -29,32 +31,36 @@ CONTROL="$CTRL/CONTROL.md"
 VIGILAR="${POS_VIGILAR:-300}"
 RELANZAR_MAX=3600
 
-LIMITE="" ; N=3 ; TAG="Dueño delegado" ; FONDO=0
+au() { python3 "$S/autonomia.py" valor "$1"; }
+regla() { python3 "$S/autonomia.py" reglas | python3 -c "import json,sys; print(json.load(sys.stdin)['$1'])"; }
+LIMITE="" ; LIMITE_FIJO=0 ; N="$(au carriles)" ; TAG="" ; FONDO=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --carriles) N="${2:?}"; shift ;;
     --tag-dueno) TAG="Dueño" ;;
     --fondo) FONDO=1 ;;
     -*) echo "Opción desconocida: $1" >&2; exit 2 ;;
-    *) LIMITE="${1^^}" ;;
+    *) LIMITE="${1^^}"; LIMITE_FIJO=1 ;;
   esac
   shift
 done
-[ -n "$LIMITE" ] || { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
-[[ "$N" =~ ^[1-6]$ ]] || { echo "--carriles entre 1 y 6." >&2; exit 2; }
+[ "$(regla corrida)" = "True" ] || { echo "Autonomía en nivel 1 (Con vos): no hay corrida sin vos. Subí el nivel con /pos:autonomia o trabajá con /pos:tarea." >&2; exit 2; }
+[ -n "$LIMITE" ] || LIMITE="$(au limite)"
+[ -n "$TAG" ] || { [ "$(regla tag_etapa)" = "delegado" ] && TAG="Dueño delegado" || TAG="Dueño"; }
+[[ "$N" =~ ^[1-4]$ ]] || { echo "--carriles entre 1 y 4." >&2; exit 2; }
 python3 "$S/cola.py" global "$LIMITE" >/dev/null   # valida el límite
 
 if [ $FONDO = 1 ]; then
   mkdir -p .dev-data/autonomo
-  args=("$LIMITE" --carriles "$N"); [ "$TAG" = "Dueño" ] && args+=(--tag-dueno)
+  args=(--carriles "$N"); [ $LIMITE_FIJO = 1 ] && args+=("$LIMITE"); [ "$TAG" = "Dueño" ] && args+=(--tag-dueno)
   nohup "$0" "${args[@]}" >>.dev-data/autonomo/paralelo.log 2>&1 </dev/null &
   echo "Corrida en segundo plano (pid $!) hasta $LIMITE con $N carriles. Log: $RAIZ/.dev-data/autonomo/paralelo.log"
-  echo "Ver cómo va: scripts/agentes/carril.sh estado · Frenar: scripts/agentes/carril.sh parar"
+  echo "Ver cómo va: make autonomo-estado · Frenar: make autonomo-parar"
   exit 0
 fi
 if [ -z "${POS_PARALELO_INHIBIDO:-}" ] && command -v systemd-inhibit >/dev/null; then
   export POS_PARALELO_INHIBIDO=1
-  exec systemd-inhibit --what=idle:sleep:handle-lid-switch --who="POS en paralelo" --why="Tareas del POS en curso" "$0" "$LIMITE" --carriles "$N" $([ "$TAG" = "Dueño" ] && echo --tag-dueno)
+  exec systemd-inhibit --what=idle:sleep:handle-lid-switch --who="POS en paralelo" --why="Tareas del POS en curso" "$0" --carriles "$N" $([ $LIMITE_FIJO = 1 ] && echo "$LIMITE") $([ "$TAG" = "Dueño" ] && echo --tag-dueno)
 fi
 
 mkdir -p "$CTRL" "$COMUN/pos-candados"
@@ -82,10 +88,10 @@ Lo podés editar: \`Estado\` en \`PARAR\` frena todo; en «Decisiones del Dueño
 | Carriles | $N |
 | Tag de etapa | $TAG |
 
+El nivel de autonomía y el modo (backend, completo, frontend) se leen en cada iteración de \`.agents/config/autonomia.json\`.
+
 ## Decisiones del Dueño
-- Valen también las de \`docs/tareas/AUTONOMO.md\` → «Decisiones del Dueño real»; si chocan, mandan las de acá.
-- Todo lo visible en estilo Mostrador (skill \`diseno-mostrador\`). Las inconsistencias de \`docs/diseno/GUIA-MOSTRADOR.md\` §8 las resuelve el Dueño delegado con la opción que use la mayoría de los artboards, y las anota en «Para el Dueño».
-- Pasos [Persona] y servicios reales: se deja todo preparado y la tarea queda «cerrada salvo [Persona]», sin tildar. Cambios al documento maestro: solo propuestas.
+- Valen también las de \`docs/tareas/AUTONOMO.md\` → «Decisiones del Dueño»; si chocan, mandan las de acá.
 
 ## Para el Dueño
 
@@ -97,7 +103,22 @@ fi
 
 carriles=(); for i in $(seq 1 "$N"); do carriles+=("c$i"); done
 for c in "${carriles[@]}"; do "$S/carril.sh" crear "$c"; done
-log "Corrida hasta $LIMITE con ${#carriles[@]} carriles (tag de etapa: $TAG)."
+log "Corrida hasta $LIMITE con ${#carriles[@]} carriles (tag de etapa: $TAG). $(python3 "$S/autonomia.py" breve)"
+
+# Hora de corte (autonomia.json): la próxima vez que el reloj marque esa hora, PARAR.
+corte_txt="" ; corte_seg=0
+corte() {
+  local h; h="$(au hora_corte)"
+  if [ "$h" != "$corte_txt" ]; then
+    corte_txt="$h"; corte_seg=0
+    if [ -n "$h" ]; then
+      corte_seg="$(date -d "today $h" +%s)"
+      [ "$corte_seg" -le "$(date +%s)" ] && corte_seg="$(date -d "tomorrow $h" +%s)"
+      log "Hora de corte: $h."
+    fi
+  fi
+  [ "$corte_seg" -gt 0 ] && [ "$(date +%s)" -ge "$corte_seg" ]
+}
 
 lanzar() {
   local c="$1" ahora antes cuando
@@ -120,7 +141,16 @@ while :; do
       python3 "$S/reservar.py" liberar "$id" >/dev/null && log "$id tildada en main: libero sus zonas." || true
   done
 
+  # La autonomía se puede cambiar con la corrida andando.
+  if [ $LIMITE_FIJO = 0 ] && [ "$(au limite)" != "$LIMITE" ]; then
+    LIMITE="$(au limite)"; poner Límite "$LIMITE"; log "Límite nuevo: $LIMITE."
+  fi
   estado="$(campo "$CONTROL" Estado)"
+  if [ "$estado" = "ACTIVO" ] && { corte || [ "$(regla corrida)" != "True" ]; }; then
+    poner Estado PARAR; estado=PARAR
+    python3 "$S/cola.py" nota "Bitácora" "PARAR: hora de corte o autonomía en nivel 1."
+    log "PARAR: hora de corte o autonomía en nivel 1. Cada carril termina su fase."
+  fi
   vivos=0; for c in "${carriles[@]}"; do corriendo "$c" && vivos=$((vivos + 1)); done
 
   if [ "$estado" != "ACTIVO" ]; then

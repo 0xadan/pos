@@ -14,4 +14,5 @@ description: "Muestra cuál es la próxima tarea del plan, si está bloqueada o 
    - Tareas con registro abierto en `docs/tareas/` (fase en que quedaron) → si hay alguna, recomendá `retomar` antes de empezar otra.
    - La primera tarea no tildada: ID, título, criterio *Acepta*.
    - Marcas: `[Persona]` (qué tiene que hacer el Dueño) y `[Bloquea: pendiente N]` (texto del pendiente de 10.6 del documento maestro y si parece resuelto).
+   - Modo y nivel de autonomía (`python3 scripts/agentes/autonomia.py breve`); en modo backend una tarea `cerrada salvo [Frontend]` cuenta como hecha.
 3. Preguntá: "¿Arrancamos con <ID>?". Si dice que sí, seguí el flujo `tarea` con ese ID.

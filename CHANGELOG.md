@@ -4,6 +4,12 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Cambiado
+- **Forma de trabajo de los agentes (kit v2).** No cambia nada de la caja.
+  - **Backend primero:** de PC-4 a PC-6 cada tarea cierra su parte interna y deja anotada su pantalla en `docs/tareas/FRONTEND-PENDIENTE.md`. Las pantallas se hacen después, con el diseño de Claude Design, cuando el Dueño lo diga.
+  - **Autonomía regulable:** un solo archivo (`.agents/config/autonomia.json`, comando `/pos:autonomia`) dice hasta dónde trabajan los agentes sin el Dueño: 4 niveles, límite, carriles y hora de corte. `/pos:aprobar` muestra juntos los planes y preguntas que esperan.
+  - **Una sola corrida:** `make autonomo`, `make autonomo-estado` y `make autonomo-parar`, con 1 a 4 carriles a la vez.
+  - **Más frenos sin el Dueño presente:** los carriles no pueden hacer `git push`, borrar a lo bruto ni tocar pantallas en modo backend.
+  - Se quitaron los adaptadores de Codex y Gemini (nunca se usaron) y la bitácora vieja pasó a `docs/tareas/historial/`.
 - **Relevamiento del diseño:** se repasaron todas las pantallas contra el diseño «Mostrador» y se corrigió lo que no coincidía.
   - **Caja:** al pie del panel aparece una franja con los cobros recibidos sin venta. Con la caja vacía se ve lo recibido en efectivo. Las medidas quedan como en el diseño.
   - **Cobro:** «Confirmar a mano» es un enlace en el panel y se llega con `Tab`. El cobro de cuenta en Clientes es igual al de la caja.

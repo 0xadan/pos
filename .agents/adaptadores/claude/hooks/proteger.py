@@ -5,8 +5,10 @@
 - Migraciones ya commiteadas
 - Archivos de secretos
 - Archivos generados por scripts/agentes/generar.py
+- frontend/ cuando la corrida es un carril (POS_CARRIL) y el modo es «backend» (autonomia.json)
 Salida 2 = bloquear; el motivo va por stderr y Claude lo ve.
 """
+import os
 import sys
 from pathlib import Path
 
@@ -24,6 +26,11 @@ if not rel:
 try:
     guardarrailes, cfg = cargar_guardarrailes(raiz)
     motivo = guardarrailes.motivo_protegido(rel, raiz, cfg)
+    if not motivo and os.environ.get("POS_CARRIL") and rel.startswith("frontend/") and not rel.startswith("frontend/e2e/"):
+        import autonomia  # scripts/agentes/autonomia.py (lo deja en el path cargar_guardarrailes)
+
+        if autonomia.cargar()["modo"] == "backend":
+            motivo = "Modo backend primero: los carriles no tocan frontend/ (salvo frontend/e2e/ si una spec existente cambió por el contrato). Anotá la pantalla en docs/tareas/FRONTEND-PENDIENTE.md."
 except Exception as e:  # nunca romper la sesión por un error del hook
     print(f"(hook proteger: {e})", file=sys.stderr)
     sys.exit(0)

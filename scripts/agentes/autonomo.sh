@@ -1,23 +1,26 @@
 #!/usr/bin/env bash
-# Modo autónomo con una sesión NUEVA de Claude Code por iteración (flujo .agents/flujos/autonomo.md).
-# Cada tarea arranca con el contexto limpio: no arrastra lo anterior, gasta menos tokens y un corte
-# solo afecta a una iteración. El estado vive en docs/tareas/AUTONOMO.md y en cada ESTADO.md.
+# Trabajador de un carril del modo autónomo: una sesión NUEVA de Claude Code por iteración
+# (flujo .agents/flujos/autonomo.md). Cada unidad de trabajo arranca con el contexto limpio.
 #
-# Uso:   scripts/agentes/autonomo.sh <ID límite> [máximo de iteraciones, por defecto 40] [etiqueta]
-# Parar: poner `| Estado | PARAR |` en docs/tareas/AUTONOMO.md (o Ctrl+C).
-# En paralelo: no se llama directo, lo lanza scripts/agentes/paralelo.sh (vía carril.sh lanzar) con
-# POS_CARRIL=<carril> y POS_CONTROL=<control compartido>. Antes de cada iteración pide su unidad de
-# trabajo a scripts/agentes/cola.py; si la cola dice ESPERAR o FIN, sale sin abrir una sesión.
-# Logs:  .dev-data/autonomo/ (fuera del repositorio).
+# No se llama directo: lo lanza scripts/agentes/paralelo.sh (vía carril.sh lanzar) con
+# POS_CARRIL=<carril> y POS_CONTROL=<control compartido>, dentro del worktree del carril.
+# Antes de cada iteración pide su unidad de trabajo a scripts/agentes/cola.py; si la cola
+# dice ESPERAR o FIN, sale sin abrir una sesión (paralelo.sh lo relanza cuando algo cambia).
+#
+# Uso:   POS_CARRIL=c1 POS_CONTROL=<ruta> scripts/agentes/autonomo.sh [máximo de iteraciones, 40] [etiqueta]
+# Logs:  .dev-data/autonomo/ del worktree del carril (fuera del repositorio).
 set -u
 
 RAIZ="$(git rev-parse --show-toplevel)"
 cd "$RAIZ"
 
-LIMITE="${1:?Uso: scripts/agentes/autonomo.sh <ID límite, ej. T-PC3-05> [máx iteraciones]}"
-MAX="${2:-40}"
-CONTROL="${POS_CONTROL:-docs/tareas/AUTONOMO.md}"
 CARRIL="${POS_CARRIL:-}"
+CONTROL="${POS_CONTROL:-}"
+if [ -z "$CARRIL" ] || [ -z "$CONTROL" ]; then
+  echo "autonomo.sh es el trabajador de un carril: lanzá la corrida con «make autonomo» (scripts/agentes/paralelo.sh)." >&2
+  exit 2
+fi
+MAX="${1:-40}"
 LOGS=".dev-data/autonomo"
 ESPERA_ERROR=1200        # 20 min ante un error (por ejemplo, cupo de uso agotado)
 MAX_ERRORES=9            # ~3 h seguidas de errores → termina
@@ -26,49 +29,36 @@ MAX_SIN_AVANCE=2         # iteraciones seguidas sin ningún cambio → termina
 mkdir -p "$LOGS"
 command -v claude >/dev/null || { echo "Falta el comando claude." >&2; exit 1; }
 
-# Evita que la PC se suspenda mientras corre (si systemd-inhibit existe).
-if [ -z "${POS_AUTONOMO_INHIBIDO:-}" ] && command -v systemd-inhibit >/dev/null; then
-  export POS_AUTONOMO_INHIBIDO=1
-  exec systemd-inhibit --what=idle:sleep:handle-lid-switch --who="POS autónomo" \
-    --why="Tareas del POS en curso" "$0" "$@"
-fi
+campo() { { grep -m1 -E "^\| *$1 *\|" "$CONTROL" 2>/dev/null || true; } | awk -F'|' '{gsub(/^ +| +$/, "", $3); print $3}'; }
+huella() { { git rev-parse HEAD; git status --porcelain; git diff; git for-each-ref refs/heads; } | md5sum | cut -d' ' -f1; }
 
-estado() { grep -m1 -E '^\| *Estado *\|' "$CONTROL" | awk -F'|' '{gsub(/ /, "", $3); print $3}'; }
-huella() { { git rev-parse HEAD; git status --porcelain; git diff; } | md5sum | cut -d' ' -f1; }
-
-PROMPT="Seguí el flujo .agents/flujos/autonomo.md (modo autónomo). Donde dice {{ARGUMENTOS}}, el límite es ${LIMITE}. \
-Te lanzó scripts/agentes/autonomo.sh: hacé UNA sola iteración (una unidad de trabajo) y terminá la respuesta; \
-no uses ScheduleWakeup ni AskUserQuestion. Antes de terminar, dejá ESTADO.md y ${CONTROL} al día para que la próxima sesión retome sin tu memoria."
-if [ -n "$CARRIL" ]; then
-  PROMPT="${PROMPT} MODO CARRIL: sos el carril «${CARRIL}» y trabajás en el worktree $(pwd), en paralelo con otros carriles. \
-Tu control es ${CONTROL} (fuera del repositorio; reemplaza a docs/tareas/AUTONOMO.md en todo el flujo). Seguí la sección \
-«Modo carril» de .agents/flujos/autonomo.md: nunca git switch main, integrás con scripts/agentes/carril.sh integrar y \
-escribís en el control solo con scripts/agentes/cola.py nota."
-fi
 errores=0
 sin_avance=0
 for i in $(seq 1 "$MAX"); do
-  e="$(estado)"
+  e="$(campo Estado)"
   if [ "$e" != "ACTIVO" ]; then
     echo "$(date '+%F %T') Estado: ${e:-desconocido}. Termino."
     break
   fi
+  LIMITE="$(campo Límite)"
+  unidad="$(python3 scripts/agentes/cola.py tomar "$CARRIL" "$LIMITE")"
+  case "$unidad" in
+    ESPERAR*|FIN*) echo "$(date '+%F %T') Cola: $unidad. El carril $CARRIL se detiene (paralelo.sh lo relanza cuando haga falta)."; break ;;
+  esac
 
-  prompt_it="$PROMPT"
-  if [ -n "$CARRIL" ]; then
-    unidad="$(python3 scripts/agentes/cola.py tomar "$CARRIL" "$LIMITE")"
-    case "$unidad" in
-      ESPERAR*|FIN*) echo "$(date '+%F %T') Cola: $unidad. El carril $CARRIL se detiene (paralelo.sh lo relanza cuando haga falta)."; break ;;
-    esac
-    prompt_it="$PROMPT TU UNIDAD DE TRABAJO EN ESTA ITERACIÓN (te la asignó la cola): $unidad."
-  fi
+  PROMPT="Seguí el flujo .agents/flujos/autonomo.md (modo autónomo). Sos el carril «${CARRIL}» y trabajás en el worktree $(pwd). \
+TU UNIDAD DE TRABAJO (te la asignó la cola; no elijas otra): ${unidad}. Límite de la corrida: ${LIMITE}. \
+Control compartido: ${CONTROL} (fuera del repositorio; se escribe solo con scripts/agentes/cola.py nota). \
+Autonomía vigente: $(python3 scripts/agentes/autonomia.py reglas). Tag de etapa según el control: $(campo 'Tag de etapa'). \
+Hacé UNA sola unidad de trabajo y terminá la respuesta; no uses ScheduleWakeup ni AskUserQuestion. \
+Antes de terminar dejá ESTADO.md al día para que la próxima sesión retome sin tu memoria."
 
   antes="$(huella)"
-  log="$LOGS/$(date '+%Y%m%d-%H%M%S')-iter-$i.log"
-  echo "$(date '+%F %T') Iteración $i (límite $LIMITE) → $log"
+  log="$LOGS/$(date '+%Y%m%d-%H%M%S')-$CARRIL-iter-$i.log"
+  echo "$(date '+%F %T') Iteración $i: $unidad (límite $LIMITE) → $log"
 
   inicio=$SECONDS
-  claude -p --permission-mode bypassPermissions "$prompt_it" >"$log" 2>&1
+  claude -p --permission-mode bypassPermissions "$PROMPT" >"$log" 2>&1
   rc=$?
   echo "$(date '+%F %T') Iteración $i: $(( (SECONDS - inicio) / 60 )) min."
 
@@ -90,7 +80,8 @@ for i in $(seq 1 "$MAX"); do
     sin_avance=$((sin_avance + 1))
     echo "$(date '+%F %T') La iteración no cambió nada ($sin_avance/$MAX_SIN_AVANCE)."
     if [ $sin_avance -ge $MAX_SIN_AVANCE ]; then
-      echo "Sin avance. Termino: revisá $CONTROL y el último log."
+      python3 scripts/agentes/cola.py nota "Para el Dueño" "Carril $CARRIL: dos iteraciones sin avance en $unidad. Mirá $RAIZ/$log."
+      echo "Sin avance. Termino: revisá el último log."
       break
     fi
   else
@@ -98,4 +89,4 @@ for i in $(seq 1 "$MAX"); do
   fi
 done
 
-echo "Fin. Resumen en $CONTROL"
+echo "Fin del carril $CARRIL. Ver: make autonomo-estado"

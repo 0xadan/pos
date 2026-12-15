@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 parte (a) cerrada y verificada; parte (b) frontend pendiente (T-DIS-01 ya cerró: se puede hacer) |
-| Próximo paso | Parte (b), ya desbloqueada (T-DIS-01 tildada en el plan) = BackupDrive.svelte en Configuración, backupsApi.ts, backupDrive.ts, Vitest, e2e con POS_DRIVE=falso; revisores caja/alcance; verificación con make test-e2e; cierre con aprobación; tildar T-PC4-03 |
+| Fase actual | cerrada salvo [Frontend] (backend hecho y verificado; la pantalla está en `docs/tareas/FRONTEND-PENDIENTE.md`) y [Persona] (app de Google Cloud) |
+| Próximo paso | Cuando el Dueño abra la fase de frontend: `BackupDrive.svelte` en Configuración con el diseño de Claude Design, Vitest, e2e con `POS_DRIVE=falso`, revisores caja/alcance, cierre y tilde. |
 | Plan aprobado | sí (Dueño, 2026-12-12): partición en (a) backend y (b) frontend+cierre; (b) espera a T-DIS-01; commits por ruta; sin make test-e2e mientras la otra sesión pueda correrlo |
 | Commit base | 157d58be4ac56675759a8f17281df1e1d5868717 |
 | Etapa | PC-4 |
@@ -25,3 +25,4 @@
 | 2026-12-12 | Claude Code | F3 | Tandas A y B verdes; tanda C: pruebas rojas escritas, C1 (migración, repo, falso, registro, config, Z sin frase) en implementación. Dueño ordenó modo autónomo (AUTONOMO.md → ACTIVO, límite T-PC4-03); sin ramas por la sesión paralela de T-DIS-01 |
 | 2026-12-12 | Claude Code (autónomo) | F3-F6 | Parte (a) backend: 3 commits (453ca2e, 1db97a7, 9241821), revisión 2 rondas sin bloqueantes, make test y make lint verdes, doc (ADR 0051, propuesta 0036, persona.md, CHANGELOG, CLAUDE.md). Parte (b) bloqueada por dependencia con T-DIS-01 (acordado con el Dueño). Sin tildar en el plan |
 | 2026-12-14 | Claude Code | — | T-DIS-01 está tildada: la parte (b) ya no espera. No toca la caja (Configuración); puede ir en un carril propio mientras sigue T-DIS-05. |
+| 2026-12-14 | Claude Code | — | Modo «backend primero» (decisión del Dueño): la tarea queda `cerrada salvo [Frontend]`; cuenta como hecha para la cola en modo backend. |

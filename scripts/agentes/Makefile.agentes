@@ -4,7 +4,24 @@
 BASE ?= HEAD
 TAREA ?=
 
-.PHONY: agentes agentes-check guardarrailes trazabilidad estado hooks-agentes
+FONDO ?=
+
+.PHONY: agentes agentes-check guardarrailes trazabilidad estado hooks-agentes autonomia autonomo autonomo-estado autonomo-parar test-agentes
+
+autonomia: ## Hasta dónde trabajan los agentes sin vos (nivel, límite, modo, carriles); se cambia con /pos:autonomia
+	@python3 scripts/agentes/autonomia.py ver
+
+autonomo: ## Lanza la corrida autónoma según .agents/config/autonomia.json (FONDO=1 en segundo plano)
+	scripts/agentes/paralelo.sh $(if $(FONDO),--fondo,)
+
+autonomo-estado: ## Cómo va la corrida: carriles, tareas en curso, bloqueadas y lo que te espera
+	@scripts/agentes/carril.sh estado
+
+autonomo-parar: ## Frena la corrida: cada carril termina la fase en curso y no arranca otra
+	@scripts/agentes/carril.sh parar
+
+test-agentes: ## Pruebas del kit de agentes (cola, autonomía, hooks)
+	python3 -B -m unittest discover -s scripts/agentes -p '*_test.py'
 
 agentes: ## Regenera AGENTS.md y los adaptadores (Claude, Antigravity, Codex, Gemini)
 	python3 scripts/agentes/generar.py
