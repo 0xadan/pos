@@ -136,10 +136,19 @@ func (b *Base) Escritor() *sql.DB { return b.escritor }
 // Lector devuelve el pool de lectura (solo consulta).
 func (b *Base) Lector() *sql.DB { return b.lector }
 
-// Cerrar cierra el pool de lectura y después la conexión de escritura: el
-// último cierre hace el checkpoint y borra el -wal.
+// Cerrar cierra el pool de lectura y después la conexión de escritura. Antes
+// de cerrar el escritor hace el checkpoint a mano: si database/sql descartó la
+// conexión de escritura (una transacción con el ctx cancelado), la última en
+// cerrarse sería una de solo lectura y el -wal quedaría sin borrar. El pool abre
+// una conexión nueva para el checkpoint.
 func (b *Base) Cerrar() error {
-	return errors.Join(b.lector.Close(), b.escritor.Close())
+	errLector := b.lector.Close()
+	b.escritor.SetMaxIdleConns(1)
+	_, errCheckpoint := b.escritor.ExecContext(context.WithoutCancel(context.Background()), "PRAGMA wal_checkpoint(TRUNCATE)")
+	if errCheckpoint != nil {
+		errCheckpoint = fmt.Errorf("checkpoint al cerrar la base: %w", errCheckpoint)
+	}
+	return errors.Join(errLector, errCheckpoint, b.escritor.Close())
 }
 
 // prepararArchivo exige que pos.db, -wal y -shm, si existen, sean archivos

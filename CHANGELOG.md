@@ -80,6 +80,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - Los precios calculados (costo + margen o aumento por %) se redondean **siempre hacia arriba de a $50**. Por ejemplo, $1.587,60 queda en $1.600.
 
 ### Corregido
+- Auditoría PC-4 (H1): al apagar el servidor la base ahora siempre queda cerrada limpia (sin el archivo `pos.db-wal` suelto). Antes, si el apagado cortaba una escritura en curso, el último cierre era de solo lectura y no borraba el `-wal`; no se perdían datos, pero la prueba de apagado fallaba casi siempre.
 - Auditoría PC-3 (H2): las reglas de cuándo un cobro recibido se factura solo (tipo de cobro, venta vinculada, cuenta activa, fecha de activación, tope y plazo de 5 días) y sus estados están atadas entre la parte de cobros y la de facturación con una prueba común. Si alguien cambia una sin la otra, falla antes de que se facture un cobro que no correspondía. No cambia nada en pantalla.
 - Auditoría PC-3 (H3): la regla del tope de consumidor final (desde el tope, igual o superior, hay que identificar al cliente; con tope 0 nunca) ahora está escrita en un solo lugar y la usan la caja, los cobros recibidos y la facturación. La pantalla se prueba contra los mismos casos que el sistema, así que no pueden quedar distintas. Lo que ves no cambia.
 - Auditoría PC-3 (cajero C2): en la caja hay botones «Asignar cliente (W)», «Cobro de cuenta (Alt+W)» y «Consultar ventas (Alt+T)», cómodos para el dedo, para usarlos sin teclado.
