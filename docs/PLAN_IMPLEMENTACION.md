@@ -196,8 +196,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* escenario "Informe de aperturas de cajón y anulaciones" de HU-19.
 - [ ] **T-PC4-08 Notas para el turno siguiente.** Notas o pendientes que ve quien abre el turno, sin bloquear la venta; se marcan hechas con usuario y hora (RF-91). Depende de T-PC4-02 (usuarios Cajero).
   *Acepta:* escenario «Nota para el turno siguiente» de HU-06 (CP-72).
-- [ ] **T-PC4-06 Dos semanas sin StarPOS.** Apagar StarPOS.
-  *Acepta:* criterio de PC-4 (doc sección 9).
+> **T-PC4-06 (dos semanas sin StarPOS) pasó a «Validación física final»** (decisión del Dueño, 2026-12-15): no se programa, se hace en el local con la app completa.
 
 ### PC-5 — Ofertas, analítica y costos
 
@@ -228,30 +227,31 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
 
 ### PC-6 — Compras inteligentes y control
 
+> **Orden (decisión del Dueño, 2026-12-15):** primero lo que protege los datos y los pendientes menores; stock opcional (T-PC6-04) y borradores del asistente (T-PC6-09) van al final.
+
+- [ ] **T-PC6-10 Repetición de una jornada real.** Prueba automática que reproduce contra el POS las 59 ventas de los exportes de StarPOS de `testdata/starpos/` (cabecera, detalle y pie; doc 1.6): abre turno, carga cada venta con sus líneas y su medio (digitales en modo Manual, «Vale Ofertas» como «Otro»), hace el arqueo y el Cierre Z. No agrega funciones al sistema: solo pruebas y datos de prueba. *(Agregada el 2026-12-11 por decisión del Dueño: reemplaza con pruebas lo que se pueda del piloto.)*
+  *Acepta:* el total de cada venta y el total por medio coinciden al centavo con los exportes; el efectivo esperado del cierre coincide con RN-22; corre dentro de `make test` en la PC de desarrollo. Los `VENTAS_*.csv` son ventas reales y no se versionan (`.gitignore`): donde no están (CI), la prueba se saltea con un aviso claro y corre una versión reducida con ventas inventadas del mismo formato.
+- [ ] **T-PC6-11 Pruebas de fallas.** Pruebas de integración que cortan el proceso (`kill -9`) a mitad de una venta, de un cobro abierto y de la entrega del outbox, y simulan disco lleno, base bloqueada y reloj corrido; restauración automática de un backup en una carpeta limpia. Si aparece un error, se corrige en esta tarea con su prueba (RNF-11, RNF-13, RNF-14, RN-07, RN-10, RN-12). No agrega funciones.
+  *Acepta:* después de cada corte no hay venta a medio confirmar, ningún pago ni comprobante duplicado y el outbox entrega lo pendiente una sola vez en su efecto; el backup restaurado abre y sus totales coinciden con el original.
+- [ ] **T-PC6-13 Pendientes menores de PC-3, PC-4 y PC-5.** Los hallazgos MENOR de `docs/tareas/AUDITORIA-PC-4.md` (H6–H8 y H10–H14) y de `docs/tareas/AUDITORIA-PC-5.md` (H4–H13, H17–H20 y H22), más «Quitar fondo» solo para el Dueño y con tope diario de usos (decisión del Dueño, 2026-12-15, `docs/ideas.md`). Sin requisitos nuevos. Va antes de T-PC6-08.
+  *Acepta:* cada hallazgo corregido con su prueba o descartado con el motivo anotado en la auditoría; «Quitar fondo» da 403 al Cajero y rechaza el uso que pasa el tope diario.
 - [ ] **T-PC6-01 IA de listas de corredores.** RF-17.
   *Acepta:* comparación entre dos proveedores con el adaptador falso; nada se aplica sin confirmar.
 - [ ] **T-PC6-02 Lista de reposición.** RF-18 y RF-90 (armado y envío del pedido por `wa.me`).
   *Acepta:* escenario de HU-14.
 - [ ] **T-PC6-03 Agenda de proveedores.** Pagos pendientes con vencimiento y aviso (RF-43); pedido desde la agenda, vínculo con la compra y comparación con lo recibido (RF-90).
   *Acepta:* un pago pendiente que vence mañana aparece en los avisos, y «Faltantes al recibir la compra» (CP-71).
-- [ ] **T-PC6-04 Stock opcional.** Global, por categoría o producto; `Alt+S` en la búsqueda (RF-19, RN-05).
-  *Acepta:* con stock apagado no se bloquea ni se descuenta; con stock activo se descuenta al confirmar.
 - [ ] **T-PC6-05 Vencimientos y precios desactualizados.** RF-36 y RF-45.
   *Acepta:* parte de precio desactualizado de HU-15.
 - [ ] **T-PC6-06 Tablero de auditoría.** RF-46.
   *Acepta:* parte de auditoría de HU-15.
-- [ ] **T-PC6-07 Adaptador Payway integrado.** Si hay credenciales (RF-53). **[Bloquea: pendiente 5]**
-  *Acepta:* CP-22 con Payway.
-- [ ] **T-PC6-09 Asistente IA: borradores.** Etiquetas en la cola, ofertas en borrador, carteles, compra «a revisar» desde la foto de una boleta y lista de reposición, siempre confirmados por el Dueño (RF-83, RN-24). Va antes de T-PC6-08 y depende de T-PC5-01 a 03, T-PC5-09, T-PC6-01 y T-PC6-02.
-  *Acepta:* CP-54 y el escenario `@PC-6` de HU-23.
-- [ ] **T-PC6-10 Repetición de una jornada real.** Prueba automática que reproduce contra el POS las 59 ventas de los exportes de StarPOS de `testdata/starpos/` (cabecera, detalle y pie; doc 1.6): abre turno, carga cada venta con sus líneas y su medio (digitales en modo Manual, «Vale Ofertas» como «Otro»), hace el arqueo y el Cierre Z. No agrega funciones al sistema: solo pruebas y datos de prueba. *(Agregada el 2026-12-11 por decisión del Dueño: reemplaza con pruebas lo que se pueda del piloto.)*
-  *Acepta:* el total de cada venta y el total por medio coinciden al centavo con los exportes; el efectivo esperado del cierre coincide con RN-22; corre dentro de `make test` en la PC de desarrollo. Los `VENTAS_*.csv` son ventas reales y no se versionan (`.gitignore`): donde no están (CI), la prueba se saltea con un aviso claro y corre una versión reducida con ventas inventadas del mismo formato.
-- [ ] **T-PC6-11 Pruebas de fallas.** Pruebas de integración que cortan el proceso (`kill -9`) a mitad de una venta, de un cobro abierto y de la entrega del outbox, y simulan disco lleno, base bloqueada y reloj corrido; restauración automática de un backup en una carpeta limpia. Si aparece un error, se corrige en esta tarea con su prueba (RNF-11, RNF-13, RNF-14, RN-07, RN-10, RN-12). No agrega funciones.
-  *Acepta:* después de cada corte no hay venta a medio confirmar, ningún pago ni comprobante duplicado y el outbox entrega lo pendiente una sola vez en su efecto; el backup restaurado abre y sus totales coinciden con el original.
+> **T-PC6-07 (Payway integrado) se sacó del alcance** (decisión del Dueño, 2026-12-15; propuesta 0039). Las tarjetas van por Point o por el modo Manual, que ya están.
 - [ ] **T-PC6-12 Diagnóstico para la puesta en marcha.** Comando `pos-server diagnostico` que en la PC del local revisa y deja un informe de texto, sin secretos: impresora y regla `udev` (sin imprimir, salvo que se pida la página de prueba), CUPS sin tomar la impresora, permisos de `/var/lib/pos`, NTP y zona horaria, espacio en disco, RAM del backend con 4.000 productos y un ticket de 50 ítems, tiempos de búsqueda y de escritura en el disco, y último backup (RNF-01, RNF-02, RNF-04, RNF-05, RNF-15, sección 13). Solo lee: no cambia nada del sistema.
   *Acepta:* con adaptadores falsos y carpetas temporales, el informe marca ✅/❌ cada punto y una prueba cubre cada ❌ posible; ningún secreto aparece en el informe.
-- [ ] **T-PC6-13 Pendientes menores de PC-3, PC-4 y PC-5.** Los hallazgos MENOR de `docs/tareas/AUDITORIA-PC-4.md` (H6–H8 y H10–H14) y de `docs/tareas/AUDITORIA-PC-5.md` (H4–H13, H17–H20 y H22), más «Quitar fondo» solo para el Dueño y con tope diario de usos (decisión del Dueño, 2026-12-15, `docs/ideas.md`). Sin requisitos nuevos. Va antes de T-PC6-08.
-  *Acepta:* cada hallazgo corregido con su prueba o descartado con el motivo anotado en la auditoría; «Quitar fondo» da 403 al Cajero y rechaza el uso que pasa el tope diario.
+- [ ] **T-PC6-04 Stock opcional.** Global, por categoría o producto; `Alt+S` en la búsqueda (RF-19, RN-05).
+  *Acepta:* con stock apagado no se bloquea ni se descuenta; con stock activo se descuenta al confirmar.
+- [ ] **T-PC6-09 Asistente IA: borradores.** Etiquetas en la cola, ofertas en borrador, carteles, compra «a revisar» desde la foto de una boleta y lista de reposición, siempre confirmados por el Dueño (RF-83, RN-24). Va antes de T-PC6-08 y depende de T-PC5-01 a 03, T-PC5-09, T-PC6-01 y T-PC6-02.
+  *Acepta:* CP-54 y el escenario `@PC-6` de HU-23.
 - [ ] **T-PC6-08 Revisión final.** Todos los RF de la fase PC cerrados y todos los escenarios `@PC-1` a `@PC-6` en verde. **Versión PC completa.**
   *Acepta:* criterio de PC-6 (doc sección 9).
 
@@ -291,4 +291,4 @@ Después de cerrar las tareas técnicas y Android, hacer una sola sesión de pue
 - Cargar certificados reales y completar homologación y producción fiscal.
 - Verificar Mercado Pago con cuentas y transferencias reales.
 - Hacer 50 cobros QR seguidos y un piloto de una semana con StarPOS de respaldo.
-- Confirmar dos semanas operando sin StarPOS.
+- Confirmar dos semanas operando sin StarPOS y recién ahí apagarlo (era T-PC4-06; criterio de PC-4, doc sección 9).
