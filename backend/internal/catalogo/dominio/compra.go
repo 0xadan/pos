@@ -41,6 +41,10 @@ type ItemCompra struct {
 // OrigenCompraManual es COMPRA.origen de la carga a mano (7.2).
 const OrigenCompraManual = "MANUAL"
 
+// OrigenCompraBoletaIA es COMPRA.origen de la carga a partir de la foto de una boleta leída
+// por la IA (RF-41, T-PC5-09).
+const OrigenCompraBoletaIA = "BOLETA_IA"
+
 // Compra es una compra a un proveedor (COMPRA, 7.2).
 type Compra struct {
 	ID          int64
@@ -51,8 +55,10 @@ type Compra struct {
 	NumeroComprobante *string
 	TotalCentavos     dinero.Centavos
 	Origen            string
-	CreatedAt         time.Time
-	Items             []ItemCompra
+	// ArchivoPath es la foto de la boleta (relativa a la carpeta de datos); nil en la compra manual.
+	ArchivoPath *string
+	CreatedAt   time.Time
+	Items       []ItemCompra
 }
 
 const milesimasPorUnidad = 1000

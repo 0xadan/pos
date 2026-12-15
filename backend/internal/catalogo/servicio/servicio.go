@@ -174,6 +174,8 @@ type Repositorio interface {
 	// no. LeerCompra da dominio.ErrNoExiste.
 	LeerCompra(ctx context.Context, q db.Ejecutor, id int64) (dominio.Compra, error)
 	LeerCompraPorClave(ctx context.Context, q db.Ejecutor, clave string) (dominio.Compra, bool, error)
+	// LeerCompraPorArchivo busca la compra de una foto de boleta (archivo_path; T-PC5-09).
+	LeerCompraPorArchivo(ctx context.Context, q db.Ejecutor, archivoPath string) (dominio.Compra, bool, error)
 	ListarCompras(ctx context.Context, q db.Ejecutor, f FiltroCompras) ([]dominio.Compra, error)
 	ExisteNumeroCompra(ctx context.Context, q db.Ejecutor, proveedorID int64, numero string) (bool, error)
 	InsertarCompra(ctx context.Context, q db.Ejecutor, c dominio.Compra, clave string) (int64, error)
@@ -250,8 +252,10 @@ type Servicio struct {
 	// multiplo es redondeo_precio_multiplo_centavos (RF-40): solo para el
 	// aumento por % y costo + margen.
 	multiplo dinero.Centavos
-	impEtiq  ImpresoraEtiquetas // nil = sin impresora de etiquetas
-	muEtiq   sync.Mutex         // una tanda de impresión de etiquetas a la vez
+	// alertaCostoPB es alerta_costo_pb (RF-72): suba de costo que dispara la alerta; <= 0 = sin alertas.
+	alertaCostoPB dinero.PuntosBasicos
+	impEtiq       ImpresoraEtiquetas // nil = sin impresora de etiquetas
+	muEtiq        sync.Mutex         // una tanda de impresión de etiquetas a la vez
 
 	// T-PC4-01: exportación de PLU a la balanza (10.4).
 	balanza estadoBalanza
@@ -268,6 +272,10 @@ type Servicio struct {
 // FijarRedondeoPrecio fija el múltiplo del redondeo del precio calculado
 // (features.json, RF-40). Se llama al armar.
 func (s *Servicio) FijarRedondeoPrecio(multiplo dinero.Centavos) { s.multiplo = multiplo }
+
+// FijarAlertaCosto fija el umbral de la alerta de costo (features.json, alerta_costo_pb; RF-72).
+// Se llama al armar.
+func (s *Servicio) FijarAlertaCosto(pb dinero.PuntosBasicos) { s.alertaCostoPB = pb }
 
 // FijarImpresoraEtiquetas fija el adaptador de impresión de etiquetas (RF-15).
 // Se llama al armar.

@@ -1,0 +1,311 @@
+package http
+
+import (
+	"errors"
+	"io"
+	"net/http"
+	"strconv"
+
+	"pos/backend/internal/compras_ia/dominio"
+	"pos/backend/internal/compras_ia/servicio"
+	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/servidor"
+	"pos/backend/internal/shared/usuarios"
+)
+
+// Mensajes de la lectura de boletas (plan T-PC5-09, «Contrato de la API»).
+const (
+	msjElegiProveedor   = "Elegí el proveedor."
+	msjBoletaInvalida   = "Esa imagen no se puede leer. Subí una foto JPG o PNG."
+	msjBoletaMuyGrande  = "La foto es muy pesada (hasta 10 MB)."
+	msjLeyendoBoleta    = "Ya se está leyendo una boleta. Esperá que termine."
+	msjTopeLecturas     = "Llegaste al tope de lecturas de hoy. Cargá la compra a mano."
+	msjBoletaNoExiste   = "Esa boleta no existe. Leela de nuevo."
+	msjBoletaVencida    = "Pasaron más de 24 horas desde que leíste la boleta. Leela de nuevo."
+	msjBoletaIAApagada  = "La IA está desactivada. Cargá la compra a mano."
+	msjBoletaIASinNet   = "No se pudo conectar con la IA. Probá más tarde o cargala a mano."
+	msjBoletaRepetida   = "Esa misma foto ya se cargó como compra. Confirmá si es otra compra."
+	formatoFechaCompras = "2006-01-02T15:04:05.000Z07:00"
+)
+
+type productoLineaJSON struct {
+	ID          int64  `json:"id"`
+	Nombre      string `json:"nombre"`
+	Tipo        string `json:"tipo"`
+	CategoriaID int64  `json:"categoria_id"`
+}
+
+type candidatoJSON struct {
+	ID     int64  `json:"id"`
+	Nombre string `json:"nombre"`
+}
+
+type propuestaJSON struct {
+	Modo              string `json:"modo"`
+	CantidadMilesimas int64  `json:"cantidad_milesimas"`
+	CostoUnitario     int64  `json:"costo_unitario_centavos"`
+	Packs             int64  `json:"packs"`
+	UnidadesPorPack   int64  `json:"unidades_por_pack"`
+	CostoPack         int64  `json:"costo_pack_centavos"`
+}
+
+type revisionJSON struct {
+	ProductoID       int64  `json:"producto_id"`
+	CostoAnterior    int64  `json:"costo_anterior_centavos"`
+	CostoNuevo       int64  `json:"costo_nuevo_centavos"`
+	SubaPB           *int64 `json:"suba_pb"`
+	VariacionGrande  bool   `json:"variacion_grande"`
+	FactorSospechoso bool   `json:"factor_sospechoso"`
+	AlertaCosto      bool   `json:"alerta_costo"`
+	MargenActualPB   *int64 `json:"margen_actual_pb"`
+	MargenObjetivoPB int64  `json:"margen_objetivo_pb"`
+	MargenBajo       bool   `json:"margen_bajo"`
+	PrecioVigente    *int64 `json:"precio_vigente_centavos"`
+	PrecioSugerido   *int64 `json:"precio_sugerido_centavos"`
+}
+
+type lineaLeidaJSON struct {
+	Indice            int                `json:"indice"`
+	Descripcion       string             `json:"descripcion"`
+	Codigo            *string            `json:"codigo"`
+	PrecioTexto       *string            `json:"precio_texto"`
+	CantidadTexto     *string            `json:"cantidad_texto"`
+	PackTexto         *string            `json:"pack_texto"`
+	UnidadPack        *int64             `json:"unidad_pack"`
+	PrecioCosto       *int64             `json:"precio_costo_centavos"`
+	CantidadMilesimas *int64             `json:"cantidad_milesimas"`
+	Confianza         *int               `json:"confianza"`
+	Dudosa            bool               `json:"dudosa"`
+	Tildable          bool               `json:"tildable"`
+	Motivos           []string           `json:"motivos"`
+	Producto          *productoLineaJSON `json:"producto"`
+	Candidatos        []candidatoJSON    `json:"candidatos"`
+	Propuesta         *propuestaJSON     `json:"propuesta"`
+	Revision          *revisionJSON      `json:"revision"`
+}
+
+type yaCargadaJSON struct {
+	CompraID int64 `json:"compra_id"`
+}
+
+type lecturaJSON struct {
+	BoletaToken          string           `json:"boleta_token"`
+	ProveedorID          int64            `json:"proveedor_id"`
+	Lineas               []lineaLeidaJSON `json:"lineas"`
+	Descartadas          int              `json:"descartadas"`
+	YaCargada            *yaCargadaJSON   `json:"ya_cargada"`
+	LecturasRestantesHoy int              `json:"lecturas_restantes_hoy"`
+}
+
+func entero[T ~int64](v *T) *int64 {
+	if v == nil {
+		return nil
+	}
+	n := int64(*v)
+	return &n
+}
+
+func aRevisionJSON(r servicio.RevisionCosto) revisionJSON {
+	return revisionJSON{
+		ProductoID: r.ProductoID, CostoAnterior: int64(r.CostoAnterior), CostoNuevo: int64(r.CostoNuevo),
+		SubaPB: entero(r.SubaPB), VariacionGrande: r.VariacionGrande, FactorSospechoso: r.FactorSospechoso,
+		AlertaCosto: r.AlertaCosto, MargenActualPB: entero(r.MargenActualPB), MargenObjetivoPB: int64(r.MargenObjetivoPB),
+		MargenBajo: r.MargenBajo, PrecioVigente: entero(r.PrecioVigente), PrecioSugerido: entero(r.PrecioSugerido),
+	}
+}
+
+func aLineaLeidaJSON(l servicio.LineaLeida) lineaLeidaJSON {
+	out := lineaLeidaJSON{
+		Indice: l.Indice, Descripcion: l.Descripcion, Codigo: l.Codigo, PrecioTexto: l.PrecioTexto,
+		CantidadTexto: l.CantidadTexto, PackTexto: l.PackTexto, UnidadPack: l.UnidadPack,
+		PrecioCosto: entero(l.PrecioCostoCentavos), CantidadMilesimas: entero(l.CantidadMilesimas),
+		Confianza: l.Confianza, Dudosa: l.Dudosa, Tildable: l.Tildable, Motivos: l.Motivos,
+		Candidatos: make([]candidatoJSON, 0, len(l.Candidatos)),
+	}
+	if out.Motivos == nil {
+		out.Motivos = []string{}
+	}
+	if l.Producto != nil {
+		out.Producto = &productoLineaJSON{ID: l.Producto.ID, Nombre: l.Producto.Nombre, Tipo: l.Producto.Tipo, CategoriaID: l.Producto.CategoriaID}
+	}
+	for _, c := range l.Candidatos {
+		out.Candidatos = append(out.Candidatos, candidatoJSON{ID: c.ID, Nombre: c.Nombre})
+	}
+	if p := l.Propuesta; p != nil {
+		out.Propuesta = &propuestaJSON{Modo: p.Modo, CantidadMilesimas: int64(p.CantidadMilesimas), CostoUnitario: int64(p.CostoUnitario),
+			Packs: p.Packs, UnidadesPorPack: p.UnidadesPorPack, CostoPack: int64(p.CostoPack)}
+	}
+	if l.Revision != nil {
+		r := aRevisionJSON(*l.Revision)
+		out.Revision = &r
+	}
+	return out
+}
+
+// leerBoleta: POST /api/compras/boleta/leer?proveedor_id=N con la foto cruda (RF-41).
+func (m *manejador) leerBoleta(w http.ResponseWriter, r *http.Request) {
+	prov, err := strconv.ParseInt(r.URL.Query().Get("proveedor_id"), 10, 64)
+	if err != nil || prov < 1 {
+		servidor.ResponderError(w, http.StatusBadRequest, "datos_invalidos", msjElegiProveedor)
+		return
+	}
+	foto, err := io.ReadAll(http.MaxBytesReader(w, r.Body, servicio.MaxBoletaBytes))
+	if err != nil {
+		if _, grande := errors.AsType[*http.MaxBytesError](err); grande {
+			servidor.ResponderError(w, http.StatusRequestEntityTooLarge, "boleta_muy_grande", msjBoletaMuyGrande)
+			return
+		}
+		servidor.ResponderError(w, http.StatusBadRequest, "boleta_invalida", msjBoletaInvalida)
+		return
+	}
+	res, err := m.svc.LeerBoleta(r.Context(), prov, foto)
+	if err != nil {
+		m.responderErrorBoleta(w, err)
+		return
+	}
+	out := lecturaJSON{
+		BoletaToken: res.Token, ProveedorID: res.ProveedorID, Descartadas: res.Descartadas,
+		LecturasRestantesHoy: res.LecturasRestantesHoy, Lineas: make([]lineaLeidaJSON, 0, len(res.Lineas)),
+	}
+	if res.YaCargada != nil {
+		out.YaCargada = &yaCargadaJSON{CompraID: *res.YaCargada}
+	}
+	for _, l := range res.Lineas {
+		out.Lineas = append(out.Lineas, aLineaLeidaJSON(l))
+	}
+	servidor.ResponderJSON(w, http.StatusOK, out)
+}
+
+type lineaConfirmarEntrada struct {
+	ProductoID      int64            `json:"producto_id"`
+	Modo            string           `json:"modo"`
+	Cantidad        dinero.Milesimas `json:"cantidad_milesimas"`
+	CostoUnitario   dinero.Centavos  `json:"costo_unitario_centavos"`
+	Packs           int64            `json:"packs"`
+	UnidadesPorPack int64            `json:"unidades_por_pack"`
+	CostoPack       dinero.Centavos  `json:"costo_pack_centavos"`
+}
+
+type confirmarEntrada struct {
+	ClaveSolicitud        string                  `json:"clave_solicitud"`
+	BoletaToken           string                  `json:"boleta_token"`
+	ProveedorID           int64                   `json:"proveedor_id"`
+	Fecha                 string                  `json:"fecha"`
+	NumeroComprobante     *string                 `json:"numero_comprobante"`
+	AceptarNumeroRepetido bool                    `json:"aceptar_numero_repetido"`
+	AceptarBoletaRepetida bool                    `json:"aceptar_boleta_repetida"`
+	Lineas                []lineaConfirmarEntrada `json:"lineas"`
+}
+
+type itemCompraJSON struct {
+	ProductoID      int64  `json:"producto_id"`
+	Descripcion     string `json:"descripcion"`
+	Cantidad        int64  `json:"cantidad_milesimas"`
+	UnidadesPorPack int64  `json:"unidades_por_pack"`
+	CostoUnitario   int64  `json:"costo_unitario_centavos"`
+}
+
+type compraConfirmadaJSON struct {
+	ID                int64            `json:"id"`
+	ProveedorID       int64            `json:"proveedor_id"`
+	UsuarioID         int64            `json:"usuario_id"`
+	Fecha             string           `json:"fecha"`
+	NumeroComprobante *string          `json:"numero_comprobante"`
+	TotalCentavos     int64            `json:"total_centavos"`
+	Origen            string           `json:"origen"`
+	ArchivoPath       *string          `json:"archivo_path"`
+	CreatedAt         string           `json:"created_at"`
+	Items             []itemCompraJSON `json:"items,omitempty"`
+	AlertasCosto      []revisionJSON   `json:"alertas_costo"`
+	AvisoFoto         *string          `json:"aviso_foto"`
+}
+
+// confirmarBoleta: POST /api/compras/boleta/confirmar. 201, o 200 si la clave ya se había usado.
+func (m *manejador) confirmarBoleta(w http.ResponseWriter, r *http.Request) {
+	var e confirmarEntrada
+	if err := servidor.LeerJSON(w, r, &e); err != nil {
+		servidor.ResponderError(w, http.StatusBadRequest, "datos_invalidos", msjDatosInvalidos)
+		return
+	}
+	lineas := make([]servicio.LineaConfirmada, len(e.Lineas))
+	for i, l := range e.Lineas {
+		lineas[i] = servicio.LineaConfirmada{
+			ProductoID: l.ProductoID, Modo: l.Modo, CantidadMilesimas: l.Cantidad, CostoUnitario: l.CostoUnitario,
+			Packs: l.Packs, UnidadesPorPack: l.UnidadesPorPack, CostoPack: l.CostoPack,
+		}
+	}
+	res, err := m.svc.ConfirmarBoleta(r.Context(), servicio.PedidoConfirmacion{
+		ClaveSolicitud: e.ClaveSolicitud, BoletaToken: e.BoletaToken, ProveedorID: e.ProveedorID, Fecha: e.Fecha,
+		NumeroComprobante: e.NumeroComprobante, AceptarNumeroRepetido: e.AceptarNumeroRepetido,
+		AceptarBoletaRepetida: e.AceptarBoletaRepetida, Lineas: lineas,
+	})
+	if err != nil {
+		m.responderErrorBoleta(w, err)
+		return
+	}
+	c := res.Compra
+	out := compraConfirmadaJSON{
+		ID: c.ID, ProveedorID: c.ProveedorID, UsuarioID: c.UsuarioID, Fecha: c.Fecha, NumeroComprobante: c.NumeroComprobante,
+		TotalCentavos: int64(c.TotalCentavos), Origen: c.Origen, ArchivoPath: c.ArchivoPath,
+		CreatedAt: c.CreatedAt.UTC().Format(formatoFechaCompras), AlertasCosto: make([]revisionJSON, 0, len(res.Alertas)),
+	}
+	for _, it := range c.Items {
+		out.Items = append(out.Items, itemCompraJSON{ProductoID: it.ProductoID, Descripcion: it.Descripcion,
+			Cantidad: int64(it.CantidadMilesimas), UnidadesPorPack: it.UnidadesPorPack, CostoUnitario: int64(it.CostoUnitario)})
+	}
+	for _, a := range res.Alertas {
+		out.AlertasCosto = append(out.AlertasCosto, aRevisionJSON(a))
+	}
+	if res.AvisoFoto != "" {
+		aviso := res.AvisoFoto
+		out.AvisoFoto = &aviso
+	}
+	estado := http.StatusOK
+	if res.Nueva {
+		estado = http.StatusCreated
+	}
+	servidor.ResponderJSON(w, estado, out)
+}
+
+// estadoCompra es el estado HTTP de un error de la compra o del proveedor.
+func estadoCompra(codigo string) int {
+	switch codigo {
+	case "padre_inactivo", "numero_repetido", "boleta_ya_cargada":
+		return http.StatusConflict
+	case "no_existe":
+		return http.StatusNotFound
+	}
+	return http.StatusBadRequest
+}
+
+func (m *manejador) responderErrorBoleta(w http.ResponseWriter, err error) {
+	if usuarios.ResponderBloqueado(w, err) {
+		return
+	}
+	if e, ok := errors.AsType[*dominio.ErrorCompra](err); ok {
+		servidor.ResponderError(w, estadoCompra(e.Codigo), e.Codigo, e.Mensaje)
+		return
+	}
+	switch {
+	case errors.Is(err, dominio.ErrBoletaInvalida):
+		servidor.ResponderError(w, http.StatusBadRequest, "boleta_invalida", msjBoletaInvalida)
+	case errors.Is(err, dominio.ErrBoletaMuyGrande):
+		servidor.ResponderError(w, http.StatusRequestEntityTooLarge, "boleta_muy_grande", msjBoletaMuyGrande)
+	case errors.Is(err, dominio.ErrLeyendoBoleta):
+		servidor.ResponderError(w, http.StatusConflict, "leyendo_boleta", msjLeyendoBoleta)
+	case errors.Is(err, dominio.ErrTopeLecturas):
+		servidor.ResponderError(w, http.StatusTooManyRequests, "tope_lecturas", msjTopeLecturas)
+	case errors.Is(err, dominio.ErrBoletaNoExiste):
+		servidor.ResponderError(w, http.StatusNotFound, "boleta_no_existe", msjBoletaNoExiste)
+	case errors.Is(err, dominio.ErrBoletaVencida):
+		servidor.ResponderError(w, http.StatusGone, "boleta_vencida", msjBoletaVencida)
+	case errors.Is(err, dominio.ErrBoletaRepetida):
+		servidor.ResponderError(w, http.StatusConflict, "boleta_repetida", msjBoletaRepetida)
+	case errors.Is(err, dominio.ErrIADesactivada):
+		servidor.ResponderError(w, http.StatusConflict, "ia_desactivada", msjBoletaIAApagada)
+	case errors.Is(err, dominio.ErrLLMNoDisponible):
+		servidor.ResponderError(w, http.StatusServiceUnavailable, "ia_no_disponible", msjBoletaIASinNet)
+	default:
+		m.responderErrorSugerir(w, err)
+	}
+}

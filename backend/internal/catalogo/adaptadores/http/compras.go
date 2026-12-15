@@ -52,6 +52,7 @@ type compraSalida struct {
 	NumeroComprobante *string            `json:"numero_comprobante"`
 	TotalCentavos     dinero.Centavos    `json:"total_centavos"`
 	Origen            string             `json:"origen"`
+	ArchivoPath       *string            `json:"archivo_path"`
 	CreatedAt         string             `json:"created_at"`
 	Items             []itemCompraSalida `json:"items,omitempty"`
 }
@@ -59,7 +60,7 @@ type compraSalida struct {
 func salidaCompra(c dominio.Compra) compraSalida {
 	out := compraSalida{
 		ID: c.ID, ProveedorID: c.ProveedorID, UsuarioID: c.UsuarioID, Fecha: c.Fecha,
-		NumeroComprobante: c.NumeroComprobante, TotalCentavos: c.TotalCentavos, Origen: c.Origen,
+		NumeroComprobante: c.NumeroComprobante, TotalCentavos: c.TotalCentavos, Origen: c.Origen, ArchivoPath: c.ArchivoPath,
 		CreatedAt: fecha(c.CreatedAt),
 	}
 	for _, it := range c.Items {
@@ -111,7 +112,7 @@ func (m *manejador) registrarCompra(w http.ResponseWriter, r *http.Request) {
 	for _, l := range e.Lineas {
 		lineas = append(lineas, dominio.LineaCompra(l))
 	}
-	c, nueva, err := m.svc.RegistrarCompra(r.Context(), servicio.PedidoCompra{
+	c, nueva, alertas, err := m.svc.RegistrarCompraConAlertas(r.Context(), servicio.PedidoCompra{
 		ClaveSolicitud: e.ClaveSolicitud, ProveedorID: e.ProveedorID, Fecha: e.Fecha,
 		NumeroComprobante: e.NumeroComprobante, AceptarNumeroRepetido: e.AceptarNumeroRepetido,
 		Lineas: lineas,
@@ -124,5 +125,86 @@ func (m *manejador) registrarCompra(w http.ResponseWriter, r *http.Request) {
 	if nueva {
 		estado = http.StatusCreated
 	}
-	servidor.ResponderJSON(w, estado, salidaCompra(c))
+	servidor.ResponderJSON(w, estado, compraConAlertasSalida{
+		compraSalida: salidaCompra(c), AlertasCosto: salidasRevision(alertas),
+	})
+}
+
+// compraConAlertasSalida es la respuesta del alta: la compra y las alertas de costo de RF-72
+// ([] si la clave ya se había usado o ninguna línea alerta).
+type compraConAlertasSalida struct {
+	compraSalida
+	AlertasCosto []RevisionCostoSalida `json:"alertas_costo"`
+}
+
+// RevisionCostoSalida es la Revisión de la API (RF-72, T-PC5-09).
+type RevisionCostoSalida struct {
+	ProductoID       int64  `json:"producto_id"`
+	CostoAnterior    int64  `json:"costo_anterior_centavos"`
+	CostoNuevo       int64  `json:"costo_nuevo_centavos"`
+	SubaPB           *int64 `json:"suba_pb"`
+	VariacionGrande  bool   `json:"variacion_grande"`
+	FactorSospechoso bool   `json:"factor_sospechoso"`
+	AlertaCosto      bool   `json:"alerta_costo"`
+	MargenActualPB   *int64 `json:"margen_actual_pb"`
+	MargenObjetivoPB int64  `json:"margen_objetivo_pb"`
+	MargenBajo       bool   `json:"margen_bajo"`
+	PrecioVigente    *int64 `json:"precio_vigente_centavos"`
+	PrecioSugerido   *int64 `json:"precio_sugerido_centavos"`
+}
+
+func entero[T ~int64](v *T) *int64 {
+	if v == nil {
+		return nil
+	}
+	n := int64(*v)
+	return &n
+}
+
+// SalidaRevisionCosto pasa una revisión del dominio a su forma de la API.
+func SalidaRevisionCosto(r dominio.RevisionCosto) RevisionCostoSalida {
+	return RevisionCostoSalida{
+		ProductoID: r.ProductoID, CostoAnterior: int64(r.CostoAnterior), CostoNuevo: int64(r.CostoNuevo),
+		SubaPB: entero(r.SubaPB), VariacionGrande: r.VariacionGrande, FactorSospechoso: r.FactorSospechoso,
+		AlertaCosto: r.AlertaCosto, MargenActualPB: entero(r.MargenActualPB), MargenObjetivoPB: int64(r.MargenObjetivoPB),
+		MargenBajo: r.MargenBajo, PrecioVigente: entero(r.PrecioVigente), PrecioSugerido: entero(r.PrecioSugerido),
+	}
+}
+
+func salidasRevision(rs []dominio.RevisionCosto) []RevisionCostoSalida {
+	out := make([]RevisionCostoSalida, 0, len(rs))
+	for _, r := range rs {
+		out = append(out, SalidaRevisionCosto(r))
+	}
+	return out
+}
+
+type revisarCostosEntrada struct {
+	Lineas []struct {
+		ProductoID    int64           `json:"producto_id"`
+		CostoUnitario dinero.Centavos `json:"costo_unitario_centavos"`
+	} `json:"lineas"`
+}
+
+var camposRevisarCostos = map[string]bool{"lineas": false}
+
+// revisarCostos es la vista previa de las alertas de costo (RF-72): solo lectura.
+func (m *manejador) revisarCostos(w http.ResponseWriter, r *http.Request) {
+	var e revisarCostosEntrada
+	if !leerCompleto(w, r, &e, camposRevisarCostos) {
+		return
+	}
+	lineas := make([]servicio.LineaRevisionCosto, 0, len(e.Lineas))
+	for _, l := range e.Lineas {
+		lineas = append(lineas, servicio.LineaRevisionCosto{ProductoID: l.ProductoID, CostoUnitario: l.CostoUnitario})
+	}
+	res, err := m.svc.RevisarCostos(r.Context(), lineas)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{
+		"umbral_pb": int64(res.UmbralPB), "multiplo_centavos": int64(res.MultiploCentavos),
+		"revisiones": salidasRevision(res.Revisiones),
+	})
 }
