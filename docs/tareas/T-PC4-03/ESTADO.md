@@ -3,6 +3,7 @@
 | Campo | Valor |
 | :--- | :--- |
 | Fase actual | cerrada salvo [Frontend] (backend hecho y verificado; la pantalla está en `docs/tareas/FRONTEND-PENDIENTE.md`) y [Persona] (app de Google Cloud) |
+| Diseño | sin diseño |
 | Próximo paso | Cuando el Dueño abra la fase de frontend: `BackupDrive.svelte` en Configuración con el diseño de Claude Design, Vitest, e2e con `POS_DRIVE=falso`, revisores caja/alcance, cierre y tilde. |
 | Plan aprobado | sí (Dueño, 2026-12-12): partición en (a) backend y (b) frontend+cierre; (b) espera a T-DIS-01; commits por ruta; sin make test-e2e mientras la otra sesión pueda correrlo |
 | Commit base | 157d58be4ac56675759a8f17281df1e1d5868717 |

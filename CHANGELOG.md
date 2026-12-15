@@ -7,6 +7,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - **Forma de trabajo de los agentes (kit v2).** No cambia nada de la caja.
   - **Backend primero:** de PC-4 a PC-6 cada tarea cierra su parte interna y deja anotada su pantalla en `docs/tareas/FRONTEND-PENDIENTE.md`. Las pantallas se hacen después, con el diseño de Claude Design, cuando el Dueño lo diga.
   - **Autonomía regulable:** un solo archivo (`.agents/config/autonomia.json`, comando `/pos:autonomia`) dice hasta dónde trabajan los agentes sin el Dueño: 4 niveles, límite, carriles y hora de corte. `/pos:aprobar` muestra juntos los planes y preguntas que esperan.
+  - **Pantallas con tu aprobación:** antes de programar una pantalla, el diseñador la dibuja en estilo Mostrador y vos la aprobás o pedís cambios con `/pos:disenar`. Sin tu aprobación no se programa.
   - **Una sola corrida:** `make autonomo`, `make autonomo-estado` y `make autonomo-parar`, con 1 a 4 carriles a la vez.
   - **Más frenos sin el Dueño presente:** los carriles no pueden hacer `git push`, borrar a lo bruto ni tocar pantallas en modo backend.
   - Se quitaron los adaptadores de Codex y Gemini (nunca se usaron) y la bitácora vieja pasó a `docs/tareas/historial/`.
