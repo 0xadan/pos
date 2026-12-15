@@ -90,3 +90,35 @@ func TestConciliacion_HTTP(t *testing.T) {
 		t.Errorf("paquete: %d %v %d bytes", code, cab, len(cuerpo))
 	}
 }
+
+// H16 (CIERRE-PC-5): una NC rechazada sale con "nota_credito": true y el id de la NC; la factura con CAE no la trae.
+func TestConciliacion_HTTP_NCTrabada(t *testing.T) {
+	a := nuevaAPIConc(t)
+	f := a.NuevoComprobante(fiscaltest.CuitA, fiscaltest.DatosComprobante{Monto: 120_000})
+	a.Facturar(f, 1)
+	nc := a.NuevaNC(f, 50_000)
+	a.SQL(`UPDATE comprobante_fiscal SET estado = 'RechazadaARCA' WHERE id = ?`, nc)
+
+	r := a.get("/api/fiscal/conciliacion?mes=2026-12").quiere(t, http.StatusOK)
+	var out struct {
+		Inconsistencias []map[string]any `json:"inconsistencias"`
+	}
+	if err := json.Unmarshal(r.cuerpo, &out); err != nil {
+		t.Fatalf("JSON %s: %v", r.cuerpo, err)
+	}
+	var de []map[string]any
+	for _, i := range out.Inconsistencias {
+		if i["comprobante_id"] == float64(nc) {
+			de = append(de, i)
+		}
+	}
+	if len(de) != 1 || de[0]["tipo"] != "rechazado" || de[0]["nota_credito"] != true || de[0]["monto_centavos"] != float64(50_000) ||
+		de[0]["cuit"] != fiscaltest.CuitA || de[0]["pantalla"] != "contingencia" {
+		t.Fatalf("inconsistencias = %s; quiero la NC %d rechazada con nota_credito", r.cuerpo, nc)
+	}
+	for _, i := range out.Inconsistencias {
+		if _, ok := i["nota_credito"]; ok && i["comprobante_id"] != float64(nc) {
+			t.Errorf("nota_credito en una inconsistencia que no es de NC: %v", i)
+		}
+	}
+}

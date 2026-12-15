@@ -134,6 +134,9 @@ func (*Repositorio) DatosConciliacion(ctx context.Context, q db.Ejecutor, mes do
 	if err := leerTramos(ctx, q, desde, hasta, e.Devoluciones, indice); err != nil {
 		return e, err
 	}
+	if e.NCSinCAE, err = leerNCSinCAE(ctx, q, desde, hasta); err != nil {
+		return e, err
+	}
 
 	filas, err = q.QueryContext(ctx, `SELECT cc.id, cc.cuit, cc.nombre, COALESCE(k.ultima_consulta_en, ''), COALESCE(k.estado_consulta, '')
 		FROM cuenta_cobro cc LEFT JOIN cobro_recibido_consulta k ON k.cuenta_cobro_id = cc.id
@@ -200,4 +203,36 @@ func leerTramos(ctx context.Context, q db.Ejecutor, desde, hasta string, devs []
 		}
 	}
 	return filas.Err()
+}
+
+// leerNCSinCAE trae las NC nacidas en el mes que siguen sin CAE (PendienteCAE o RechazadaARCA), con su devolución, para
+// que la conciliación las reporte como inconsistencia de su CUIT (H16 de PC-5).
+func leerNCSinCAE(ctx context.Context, q db.Ejecutor, desde, hasta string) ([]dominio.NCConc, error) {
+	cs, err := leerComprobantes(ctx, q, `SELECT `+colsComprobante+fromComprobante+`
+		WHERE c.tipo_cbte = 13 AND c.estado IN ('PendienteCAE', 'RechazadaARCA') AND c.created_at >= ?1 AND c.created_at < ?2 ORDER BY c.id`, desde, hasta)
+	if err != nil || len(cs) == 0 {
+		return nil, err
+	}
+	filas, err := q.QueryContext(ctx, `SELECT n.nota_credito_id, n.devolucion_id FROM devolucion_nc n JOIN comprobante_fiscal c ON c.id = n.nota_credito_id
+		WHERE c.tipo_cbte = 13 AND c.estado IN ('PendienteCAE', 'RechazadaARCA') AND c.created_at >= ?1 AND c.created_at < ?2`, desde, hasta)
+	if err != nil {
+		return nil, fmt.Errorf("fiscal: conciliación, devoluciones de NC: %w", err)
+	}
+	defer filas.Close()
+	dev := map[int64]int64{}
+	for filas.Next() {
+		var nc, d int64
+		if err := filas.Scan(&nc, &d); err != nil {
+			return nil, fmt.Errorf("fiscal: conciliación, leer devolución de NC: %w", err)
+		}
+		dev[nc] = d
+	}
+	if err := filas.Err(); err != nil {
+		return nil, err
+	}
+	out := make([]dominio.NCConc, 0, len(cs))
+	for _, c := range cs {
+		out = append(out, dominio.NCConc{ComprobanteConc: c, DevolucionID: dev[c.ID]})
+	}
+	return out, nil
 }
