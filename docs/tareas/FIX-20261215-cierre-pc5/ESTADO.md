@@ -1,6 +1,6 @@
 # Estado — CIERRE-PC-5 (modo backend)
 
-Fase actual: auditoría integrada; H1, H2 y H14 corregidos (iteraciones 3, 4 y 5); falta H3 (IMPORTANTE), e2e entera, rendimiento, CIERRE-PC-5.md y tag
+Fase actual: auditoría integrada; H1, H2, H14 corregidos y H3 hecho (iteraciones 3 a 6); faltan H15 y H16 (IMPORTANTES nuevos de la revisión H3), e2e entera, rendimiento, CIERRE-PC-5.md y tag
 
 ## Hecho (iteración 1, carril c2, 2026-12-15)
 - Paso 2: las 12 tareas de PC-5 están `F7 — cerrada salvo [Frontend]` (T-PC5-09 tildada por error, ver H2).
@@ -19,8 +19,12 @@ Fase actual: auditoría integrada; H1, H2 y H14 corregidos (iteraciones 3, 4 y 5
 ## Hecho (iteración 5, carril c2)
 - H14 en `corregir/pc-5-3`: `TestBusquedaTolerante_4000Productos_RNF01` ya no mide el reloj; afirma que «yerva playadito 1 kg» trae «Yerba Playadito 1 kg» primero entre 4.001 productos (mutación: con `Tolerante: false` falla con `[]`). Nuevo `BenchmarkBusquedaTolerante_RNF01` (4.000 productos, 5.000 códigos, config de fábrica): 20,3 / 18,9 / 25,8 ms por búsqueda (Ryzen 5 5500U, load 3–6) → insumo para `RENDIMIENTO-PC-5.md` (cubre la parte de benchmark de H11). `make lint` ✅ (svelte-check 924, 0/0). `make test` ✅ en 9 min 06 s (Go 99 paquetes ok, Vitest 122 archivos / 3669, kit 31 OK, instalación ok). CHANGELOG «Corregido». Dueño delegado APROBADO (repitió la prueba, la mutación y el benchmark: 19,4 / 18,2 / 25,2 ms). Revisores: ninguno aparte (solo cambia una prueba; mutación a mano).
 
+## Hecho (iteración 6, carril c2)
+- H3 en `corregir/pc-5-4`: revisión tardía de T-PC5-08 y T-PC5-11 con `revisor-dinero`, `-fiscal`, `-seguridad`, `-datos` y `-pruebas` (8 mutaciones, 1 sobrevivió). Resultado en `AUDITORIA-PC-5.md` → «Revisión H3»: 0 BLOQUEANTE, **2 IMPORTANTE nuevos (H15 devoluciones juzgadas por venta y no por pago; H16 NC trabada invisible)**, 4 MENOR (H17 índices a medir, H18 caché de más vendidos, H19 varios de conciliación, H20 borde de 24 h). El carril verificó H15 y H16 leyendo el código. Solo documentos: sin `make test` (no hay código cambiado).
+
 ## Próximo paso (orden)
-4. H3: `/pos:revisar` de T-PC5-08 (dinero, datos, fiscal, seguridad) y T-PC5-11 (datos, pruebas, rendimiento); lo que salga IMPORTANTE se corrige igual.
-5. `make test` y `make test-e2e` enteros en verde; `revisor-rendimiento` sin carga → `RENDIMIENTO-PC-5.md`.
+4. H15 en `corregir/pc-5-5` (flujo `corregir`: prueba que falla primero con venta mixta de dos CUIT y devolución de un solo pago; revisor-fiscal y revisor-pruebas; Dueño delegado).
+4b. H16 en `corregir/pc-5-6` (NC `RechazadaARCA` o `PendienteCAE` > 24 h → inconsistencia de su CUIT).
+5. `make test` y `make test-e2e` enteros en verde; `revisor-rendimiento` sin carga → `RENDIMIENTO-PC-5.md` (incluye T-PC5-11 y medir H17 con historia de varios años).
 6. `CIERRE-PC-5.md` (modelo: `CIERRE-PC-4.md`; criterio de la sección 9: oferta en < 5 min, ≥ 50% con costo real y rentabilidad neta con comisiones → validación final), Dueño delegado, tag `backend-pc-5`, `cola.py terminar CIERRE-PC-5`.
-Menores H4–H13 → tarea «menores» que suma el Dueño.
+Menores H4–H13 y H17–H20 → tarea «menores» que suma el Dueño.
