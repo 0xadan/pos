@@ -2,13 +2,18 @@
   // Cobro de la cuenta en efectivo desde la cuenta del cliente (T-DIS-06 carril B, relevamiento 4.3; base lienzo
   // CobroCuenta, 860×620 con teclado numérico). Solo efectivo, como antes: los otros medios siguen en la caja con
   // Alt+W. Mismo POST /api/clientes/{id}/pagos; el backend valida la deuda y el turno. RF-71, RN-22, RNF-12.
+  // Relevamiento completo: la disposición del modal de la caja (lado 37) con sus piezas (tarjeta, chips «Con»,
+  // «Efectivo recibido» y «Vuelto», nota en el pie). En «Con» va solo el chip Efectivo, con el aviso de la caja al lado.
   import { onMount } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
   import type { Cliente, ClienteClientesApi, ResultadoCobroCC } from '../../lib/clientesApi'
   import { centavosAEntrada, formatearPantalla, parsearCentavos } from '../../lib/dinero'
-  import { iniciales } from '../../lib/iniciales'
+  import { vueltoTextoCC } from '../../lib/cobroCuentaVista'
   import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from '../../lib/montoEntrada'
   import { aplicarTeclaNumerica, type TeclaNumerica } from '../../lib/tecladoNumerico'
+  import ChipsCC from '../cobrocc/ChipsCC.svelte'
+  import RecibidoVueltoCC from '../cobrocc/RecibidoVueltoCC.svelte'
+  import TarjetaClienteCC from '../cobrocc/TarjetaClienteCC.svelte'
   import CampoGrande from '../marco/CampoGrande.svelte'
   import MarcoModal from '../marco/MarcoModal.svelte'
   import TecladoNumerico from '../marco/TecladoNumerico.svelte'
@@ -38,12 +43,11 @@
     if (montoCentavos === null || montoCentavos <= 0) return null
     if (montoCentavos > cliente.saldoCentavos) return { tono: 'error', texto: `No puede pasar la deuda (${formatearPantalla(cliente.saldoCentavos)}).` }
     if (recibidoCentavos !== null && recibidoCentavos < montoCentavos) return { tono: 'error', texto: 'Falta efectivo.' }
-    const vuelto = recibidoCentavos === null ? 0 : recibidoCentavos - montoCentavos
     const resto = cliente.saldoCentavos - montoCentavos
-    const partes = [resto === 0 ? '✓ Queda al día.' : `Le queda debiendo ${formatearPantalla(resto)}.`]
-    if (vuelto > 0) partes.push(`Vuelto: ${formatearPantalla(vuelto)}`)
-    return { tono: resto === 0 ? 'exito' : 'aviso', texto: partes.join(' ') }
+    // El vuelto va en su recuadro, como en la caja (Alt+W).
+    return { tono: resto === 0 ? 'exito' : 'aviso', texto: resto === 0 ? '✓ Queda al día.' : `Le queda debiendo ${formatearPantalla(resto)}.` }
   })
+  const vueltoTexto = $derived(vueltoTextoCC(montoCentavos, recibidoCentavos))
   const puede = $derived(estado !== null && estado.tono !== 'error' && !enviando)
 
   function mensaje(e: unknown): string {
@@ -113,7 +117,7 @@
 <MarcoModal
   titulo="Cobro de cuenta corriente"
   onCerrar={alCerrar}
-  tamano="h-[38.75em] max-w-[53.75em]"
+  tamano="h-[38.75em] max-w-[56.25em]"
   ariaCerrar="Volver a la cuenta"
   testid="modal-cobro-cuenta"
   cerrarDeshabilitado={enviando}
@@ -121,34 +125,14 @@
 >
   <div class="flex min-h-0 flex-1 gap-[1em]">
     <div class="flex min-w-0 flex-1 flex-col gap-[0.75em]">
-      <div class="flex h-[5em] shrink-0 items-center gap-[0.875em] rounded-[0.75em] border-2 border-foco bg-seleccion px-[1em]">
-        <span aria-hidden="true" class="flex size-[2.75em] shrink-0 items-center justify-center rounded-full bg-foco font-extrabold text-white">{iniciales(cliente.nombre)}</span>
-        <div class="min-w-0">
-          <div class="truncate text-[1.125em] font-bold">{cliente.nombre}</div>
-          <div class="text-[0.9375em] font-bold text-aviso-texto">Debe {formatearPantalla(cliente.saldoCentavos)}</div>
-        </div>
-      </div>
+      <TarjetaClienteCC nombre={cliente.nombre} deudaCentavos={cliente.saldoCentavos} deshabilitado={enviando} />
       <div onfocusin={() => (activo = 'monto')}>
         <CampoGrande id="cobro-cc-monto" etiqueta="Paga ahora" valor={formatearEntrada(monto)} onInput={(ev) => alEscribir(ev, 'monto')} bind:campo={campoMonto} />
       </div>
-      <div class="grid grid-cols-2 gap-[0.875em]">
-        <div class="flex min-w-0 flex-col" onfocusin={() => (activo = 'recibido')}>
-          <label class="etiqueta-campo" for="cobro-cc-recibido">Efectivo recibido</label>
-          <input
-            id="cobro-cc-recibido"
-            value={formatearEntrada(recibido)}
-            oninput={(ev) => alEscribir(ev, 'recibido')}
-            class="campo-chico h-[2.8em] text-right tabular-nums"
-            type="text"
-            inputmode="decimal"
-            autocomplete="off"
-            placeholder="Exacto"
-          />
-        </div>
-        <div class="flex min-w-0 flex-col">
-          <label class="etiqueta-campo" for="cobro-cc-nota">Nota (opcional)</label>
-          <input id="cobro-cc-nota" bind:value={nota} class="campo-chico h-[2.8em]" type="text" autocomplete="off" maxlength="200" />
-        </div>
+      <span class="shrink-0 text-[0.8125em] font-bold uppercase tracking-[0.05em] text-tinta-2">Con</span>
+      <div class="flex shrink-0 flex-wrap items-center gap-x-[0.875em] gap-y-[0.5em]">
+        <ChipsCC etiqueta="Con" testid="cobro-cuenta-medio" opciones={[{ id: 'EFECTIVO', nombre: 'Efectivo' }]} elegido="EFECTIVO" deshabilitado={enviando} onElegir={() => {}} />
+        <p class="m-0 text-[0.875em] text-tinta-3">Para otro medio, usá la caja (Alt+W).</p>
       </div>
       {#if estado}
         <p class="m-0 text-[0.9375em] font-bold {TONO[estado.tono]}" data-testid="cobro-cuenta-estado" role={estado.tono === 'error' ? 'alert' : 'status'}>{estado.texto}</p>
@@ -156,12 +140,30 @@
       {#if error}
         <p class="m-0 text-[0.9375em] font-semibold text-error" role="alert">✕ {error}</p>
       {/if}
-      <p class="nota-modal mt-auto">Solo efectivo. Para cobrar con otro medio, usá la caja (Alt+W).</p>
+      <RecibidoVueltoCC
+        id="cobro-cc-recibido"
+        valor={formatearEntrada(recibido)}
+        activo={activo === 'recibido'}
+        {vueltoTexto}
+        onInput={(ev) => alEscribir(ev, 'recibido')}
+        onFocus={() => (activo = 'recibido')}
+      />
     </div>
     <TecladoNumerico onTecla={alTecla} deshabilitado={enviando} testid="teclado-cobro-cuenta" />
   </div>
 
   {#snippet pie()}
+    <input
+      id="cobro-cc-nota"
+      bind:value={nota}
+      aria-label="Nota (opcional)"
+      class="h-[3em] w-[22em] min-w-0 rounded-[0.625em] border border-borde bg-white px-[0.875em] text-tinta"
+      type="text"
+      autocomplete="off"
+      maxlength="200"
+      placeholder="Nota (opcional): ej. abono parcial"
+    />
+    <div class="flex-1"></div>
     <button
       type="button"
       data-testid="cobro-cuenta-confirmar"

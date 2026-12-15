@@ -18,7 +18,7 @@
   const { titulo, texto = '', destacado = '', centrado = true, llenar = false, children }: Props = $props()
 </script>
 
-<div class="flex flex-col gap-[0.625em] rounded-[0.875em] bg-fondo px-[1.5em] {centrado ? 'items-center py-[1.5em] text-center' : 'py-[1.25em]'} {llenar ? 'flex-1' : ''} {llenar && centrado ? 'justify-center' : ''}">
+<div class="flex flex-col gap-[0.625em] rounded-[0.875em] bg-fondo px-[1.5em] py-[1.25em] {centrado ? 'items-center text-center' : ''} {llenar ? 'flex-1' : ''} {llenar && centrado ? 'justify-center' : ''}">
   {#if titulo}
     <h3 class="text-[1.5em] leading-[1.2] font-bold text-tinta">{titulo}</h3>
   {/if}

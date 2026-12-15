@@ -136,3 +136,19 @@ Specs ajustadas:
 - `caja-diseno-estados`: texto de lo recibido, y una prueba nueva del M4.
 - `caja-cobro`: $5.000 recibidos.
 - `caja-diseno-ticket` y `cobros-recibidos`: «N nuevos» y el nombre accesible.
+
+## Carril cobro (rel-cobro)
+Corregido:
+- **Decisión 4** (23, 27, 31): «Confirmar a mano» es un enlace dentro del panel previo (`cobro/EnlaceAMano.svelte`, 44 px de alto, sin robar el foco) y el pie queda con «Cobrar con … e imprimir» y el verde. Mismo comportamiento (`confirmar(false, true)`; con Point pide primero los datos de la tarjeta); no tenía tecla. En un mixto cuyo tramo visible no es el de Mercado Pago, el enlace va al pie de la columna del tramo, para que siga a mano.
+- **Botón verde** con Mercado Pago: «Cobrar con QR $X ✓» (texto aprobado) con el «✓» y la letra del lienzo (26 px, 60 px de alto), igual que el de efectivo (`CobroPie.svelte`).
+- **Panel previo de Point** centrado como QR y transferencia; los campos y el total siguen a todo el ancho. El recuadro (`ResumenMedio`) pasa a 20 px arriba y abajo en todos los medios, para que el enlace entre sin empujar «Identificar cliente».
+- **Rótulo «Terminal»** solo si alguna cuenta de la lista cobra con Point; si no, «Cuenta que cobra» (`rotuloCuentaTarjeta` en `lib/tramosCobro.ts`).
+- **Cobrar la cuenta desde Clientes** (38) con la disposición de la caja (37) y sus piezas: `TarjetaClienteCC` (sin «Cambiar»: `onCambiar` opcional), `ChipsCC` en «Con», `RecibidoVueltoCC` (nuevo, compartido; el vuelto sale de `vueltoTextoCC`, movido de `ModalCobroCC`) y la nota en el pie. En «Con» va solo el chip Efectivo, con «Para otro medio, usá la caja (Alt+W).» al lado: Gestión cobra solo efectivo (T-DIS-06/03-b) y mostrar Transferencia, QR o Tarjeta deshabilitados sugeriría que se pueden prender ahí. La línea de estado ya no repite el vuelto. La guarda del lector de `Clientes.svelte` (RN-15) no cambia. El modal de la caja no cambia de comportamiento.
+
+Lado a lado nuevos: `../pos-rediseno/relevamiento/correcciones/cobro/lado-{23,27,31,32,37,38}-*.png`.
+
+No corregido: los corrimientos de 1 px por la métrica de la fuente (bajas ya declaradas).
+
+Specs ajustadas: `cobro-medios-diseno` (tarjeta con cuenta Manual: «Cuenta que cobra»), `gestion-diseno-b` (estado sin «Vuelto:», recuadro del vuelto, chip Efectivo y nota en el pie) y `cobro-qr` (enlace dentro del panel, pie sin «Confirmar a mano», verde con «✓» y 26 px). Vitest: `rotuloCuentaTarjeta` y `vueltoTextoCC`.
+
+Ajustes tras la comparación de Fable: el cobro de cuenta de Clientes mide 900 px como el de la caja; «Confirmar a mano» se alcanza con Tab y Enter confirma a mano (sin tecla nueva; e2e `cobro-qr` «teclado»); en mixto queda un solo enlace en el DOM (e2e `cobro-mixto-digital`); `CobroPie` ya no recibe `aMano`; en Clientes el error del servidor se muestra sin borrar la línea de estado. Los 2 chips de la primera captura 37 eran dato de la captura (solo había una cuenta de tarjeta activa); con cuentas de los tres medios salen los 4.

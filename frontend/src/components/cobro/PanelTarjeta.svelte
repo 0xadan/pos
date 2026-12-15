@@ -7,6 +7,7 @@
   import CabeceraMedio from './CabeceraMedio.svelte'
   import CampoCuentaCobro from './CampoCuentaCobro.svelte'
   import CampoMontoMedio from './CampoMontoMedio.svelte'
+  import EnlaceAMano from './EnlaceAMano.svelte'
   import ResumenMedio from './ResumenMedio.svelte'
 
   interface Props {
@@ -27,8 +28,12 @@
     onElegirCuenta: (ev: Event) => void
     onCampo: (campo: CampoTramo, ev: Event) => void
     onQuitar: () => void
+    /** «Confirmar a mano» dentro del panel (con Mercado Pago); null sin él. */
+    onAMano?: (() => void) | null
+    /** «Terminal» si alguna cuenta cobra con Point; si no, «Cuenta que cobra» (rotuloCuentaTarjeta). */
+    rotuloCuenta?: string
   }
-  const { tramoId, integrada, enMixto, enviando, monto, cuentas, cuentaId, cuentaElegida, manual, valores, recargoTexto, totalTexto, onMontoInput, onElegirCuenta, onCampo, onQuitar }: Props = $props()
+  const { tramoId, integrada, enMixto, enviando, monto, cuentas, cuentaId, cuentaElegida, manual, valores, recargoTexto, totalTexto, onMontoInput, onElegirCuenta, onCampo, onQuitar, onAMano = null, rotuloCuenta = 'Terminal' }: Props = $props()
 
   const MARCAS_SUGERIDAS = ['Visa', 'Mastercard', 'Naranja', 'Cabal', 'Amex', 'Prex', 'Visa Débito', 'Mastercard Débito']
   const etiqueta = 'block text-[0.8125em] font-bold uppercase tracking-[0.05em] text-tinta-2'
@@ -45,15 +50,15 @@
   {#if enMixto}
     <CampoMontoMedio id="cobro-monto-tarjeta-{tramoId}" etiqueta="Monto tarjeta" valor={monto} onInput={onMontoInput} />
   {/if}
-  <CampoCuentaCobro id="cobro-cuenta-tarjeta-{tramoId}" titulo="Terminal" {cuentas} {cuentaId} elegida={integrada ? cuentaElegida : null} conTerminal sinDetalle={!enMixto} {enviando} onElegir={onElegirCuenta} />
+  <CampoCuentaCobro id="cobro-cuenta-tarjeta-{tramoId}" titulo={rotuloCuenta} {cuentas} {cuentaId} elegida={integrada ? cuentaElegida : null} conTerminal sinDetalle={!enMixto} {enviando} onElegir={onElegirCuenta} />
 
   <ResumenMedio
     titulo={enMixto ? '' : integrada ? 'Tarjeta con Mercado Pago Point' : 'Tarjeta (Manual)'}
     texto={!enMixto && integrada && cuentaElegida?.terminalId ? `Terminal ${cuentaElegida.terminalId}` : ''}
-    centrado={false}
+    centrado={integrada && !enMixto}
     llenar={!enMixto}
   >
-  <div class="grid grid-cols-1 gap-[0.75em] {integrada ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}">
+  <div class="grid w-full grid-cols-1 gap-[0.75em] text-left {integrada ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}">
     {#if !integrada}
       <div class="relative">
         <label class={etiqueta} for="cobro-tarjeta-marca-{tramoId}">Marca</label>
@@ -135,7 +140,7 @@
     </div>
   {/if}
 
-  <div class="grid grid-cols-2 gap-[0.75em] rounded-[0.75em] bg-white px-[1.25em] py-[0.5em]">
+  <div class="grid w-full grid-cols-2 gap-[0.75em] rounded-[0.75em] bg-white px-[1.25em] py-[0.5em] text-left">
     <div>
       <span class="block text-[0.875em] text-tinta-2">Recargo cuotas</span>
       <span class="text-[1.25em] font-bold text-info-texto" data-testid="cobro-tarjeta-recargo">{recargoTexto}</span>
@@ -145,5 +150,6 @@
       <span class="text-[1.625em] font-extrabold text-tinta" data-testid="cobro-tarjeta-total">{totalTexto}</span>
     </div>
   </div>
+  {#if onAMano}<EnlaceAMano {enviando} {onAMano} />{/if}
   </ResumenMedio>
 </div>

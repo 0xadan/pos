@@ -221,8 +221,43 @@ test('cobroQR_confirmarAMano: no crea orden', async ({ page }) => {
       if (r.method() === 'POST' && r.url().endsWith('/cobro-qr')) ordenes++
     })
     await elegirQR(page, id)
+    // Decisión 4 del relevamiento completo: «Confirmar a mano» es un enlace dentro del panel previo (≥ 44 px) y el
+    // pie queda con 2 botones; el verde lleva «Cobrar con QR $X», el «✓» y la letra del lienzo (26 px).
+    const enlace = page.getByTestId('cobro-qr').getByRole('button', { name: 'Confirmar a mano' })
+    await expect(enlace).toBeVisible()
+    expect((await enlace.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
+    const pie = dialogo(page).locator('footer')
+    await expect(pie.getByRole('button', { name: 'Confirmar a mano' })).toHaveCount(0)
+    const verde = pie.getByTestId('boton-confirmar-cobro')
+    await expect(verde).toContainText(/^Cobrar con QR.*\$[\d.]+/)
+    await expect(verde.locator('svg')).toHaveCount(1)
+    await expect(verde).toHaveCSS('font-size', '26px')
     const resp = page.waitForResponse((x) => new URL(x.url()).pathname === '/api/caja/ticket/cobrar')
-    await page.getByRole('button', { name: 'Confirmar a mano' }).click()
+    await enlace.click()
+    const cobro = await resp
+    expect(cobro.status()).toBe(200)
+    expect(cobro.request().postDataJSON()).toMatchObject({ pagos: [{ medio: 'QR', cuenta_cobro_id: id }] })
+    expect(ordenes).toBe(0)
+  } finally {
+    await limpiar(page, id)
+  }
+})
+
+// Relevamiento completo, decisión 4 (ADR 0028, RN-15): «Confirmar a mano» se alcanza con Tab y Enter confirma a mano.
+test('cobroQR_confirmarAMano_teclado: Tab hasta el enlace y Enter, sin orden', async ({ page }) => {
+  const id = await preparar(page, 'TEST-qr-vence-manotab')
+  try {
+    let ordenes = 0
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && r.url().endsWith('/cobro-qr')) ordenes++
+    })
+    await elegirQR(page, id)
+    const enlace = page.getByTestId('cobro-qr').getByRole('button', { name: 'Confirmar a mano' })
+    const resp = page.waitForResponse((x) => new URL(x.url()).pathname === '/api/caja/ticket/cobrar')
+    await expect(dialogo(page).getByTestId('boton-confirmar-a-mano')).toHaveCount(1)
+    for (let i = 0; i < 12 && !(await enlace.evaluate((e) => e === document.activeElement)); i++) await page.keyboard.press('Tab')
+    await expect(enlace).toBeFocused()
+    await page.keyboard.press('Enter')
     const cobro = await resp
     expect(cobro.status()).toBe(200)
     expect(cobro.request().postDataJSON()).toMatchObject({ pagos: [{ medio: 'QR', cuenta_cobro_id: id }] })
