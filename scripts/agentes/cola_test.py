@@ -34,12 +34,12 @@ PLAN = """
 """
 
 
-def ctx(nivel=3, modo="backend", tags=("etapa-pc-2", "etapa-pc-3"), salvo=None, hechas=()):
+def ctx(nivel=3, modo="backend", tags=("etapa-pc-2", "etapa-pc-3"), salvo=None, hechas=(), diseno=None):
     tareas = cola.leer_plan(PLAN)
     for t in tareas:
         t["hecha"] = t["hecha"] or t["id"] in hechas
     datos = dict(autonomia.DEFECTO, nivel=nivel, modo=modo)
-    return {"tareas": tareas, "tags": set(tags), "salvo": lambda i: (salvo or {}).get(i), "reglas": autonomia.reglas(datos), "fuera": {"T-PC4-06", "T-PC6-08"}}
+    return {"tareas": tareas, "tags": set(tags), "salvo": lambda i: (salvo or {}).get(i), "diseno": lambda i: (diseno or {}).get(i, ""), "reglas": autonomia.reglas(datos), "fuera": {"T-PC4-06", "T-PC6-08"}}
 
 
 def vacio():
@@ -63,7 +63,7 @@ class Cola(unittest.TestCase):
     def test_cerrada_salvo_frontend_cuenta_solo_en_modo_backend(self):
         salvo = {"T-PC4-02": "frontend"}
         self.assertEqual(cola.decidir(None, "PC-4", vacio(), ctx(salvo=salvo)), "T-PC4-03")
-        self.assertEqual(cola.decidir(None, "PC-4", vacio(), ctx(modo="completo", salvo=salvo)), "T-PC4-02")
+        self.assertEqual(cola.decidir(None, "PC-4", vacio(), ctx(modo="completo", salvo=salvo, diseno={"T-PC4-02": "aprobado"})), "T-PC4-02")
 
     def test_cerrada_salvo_persona_cuenta_siempre(self):
         self.assertEqual(cola.decidir(None, "PC-4", vacio(), ctx(modo="completo", salvo={"T-PC4-02": "persona"})), "T-PC4-03")
@@ -123,6 +123,32 @@ class Cola(unittest.TestCase):
         deps = {t["id"]: t["deps"] for t in cola.leer_plan(PLAN)}
         self.assertEqual(deps["T-PC4-08"], {"T-PC4-02"})
         self.assertEqual(deps["T-PC5-12"], {"T-PC5-06"})
+
+
+class Diseno(unittest.TestCase):
+    PANTALLAS = {"T-PC4-02": "frontend", "T-PC4-03": "frontend", "T-PC4-07": "frontend", "T-PC4-08": "frontend"}
+
+    def test_modo_diseno_reparte_las_pantallas_sin_diseno(self):
+        d = vacio()
+        c = ctx(modo="diseno", salvo=self.PANTALLAS, diseno={"T-PC4-02": "aprobado", "T-PC4-03": "para aprobar"})
+        self.assertEqual(cola.decidir("c1", "PC-5", d, c), "T-PC4-07")
+        self.assertEqual(cola.decidir("c2", "PC-5", d, c), "T-PC4-08")  # sin orden de etapas ni dependencias
+        self.assertTrue(cola.decidir("c3", "PC-5", d, c).startswith("ESPERAR"))
+
+    def test_modo_diseno_termina_avisando_lo_que_espera_al_dueno(self):
+        todo = {i: "para aprobar" for i in self.PANTALLAS}
+        self.assertEqual(cola.decidir(None, "PC-5", vacio(), ctx(modo="diseno", salvo=self.PANTALLAS, diseno=todo)),
+                         "FIN diseños para aprobar (/pos:disenar): T-PC4-02, T-PC4-03, T-PC4-07, T-PC4-08")
+        self.assertEqual(cola.decidir(None, "PC-5", vacio(), ctx(modo="diseno")), "FIN no hay pantallas sin diseño")
+
+    def test_modo_frontend_solo_programa_lo_aprobado_por_el_dueno(self):
+        d = vacio()
+        c = ctx(modo="frontend", salvo=self.PANTALLAS, hechas=("T-PC4-06",), diseno={"T-PC4-03": "aprobado", "T-PC4-02": "para aprobar"})
+        self.assertEqual(cola.decidir("c1", "PC-4", d, c), "T-PC4-03")
+        self.assertTrue(cola.decidir("c2", "PC-4", d, c).startswith("ESPERAR"))
+        d2 = vacio()
+        nada = ctx(modo="frontend", salvo=self.PANTALLAS, hechas=("T-PC4-06",), diseno={"T-PC4-02": "para aprobar"})
+        self.assertTrue(cola.decidir("c1", "PC-4", d2, nada).startswith("FIN pantallas sin diseño aprobado"))
 
 
 class Autonomia(unittest.TestCase):

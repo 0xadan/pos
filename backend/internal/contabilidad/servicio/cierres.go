@@ -124,6 +124,7 @@ func (s *Servicio) PreviaZ(ctx context.Context, contado dinero.Centavos) (domini
 	if err != nil {
 		return dominio.PreviaCierre{}, err
 	}
+	out.Avisos = s.avisosSinFallar(ctx)
 	return out, nil
 }
 
@@ -235,6 +236,8 @@ func (s *Servicio) CerrarZConLotesFrase(ctx context.Context, contado, esperadoVi
 	if err != nil {
 		return dominio.ResultadoCierreZ{}, err
 	}
+	// Los avisos se calculan antes del backup de este Z: el de backup habla del Z anterior (RF-75).
+	out.Avisos = s.avisosSinFallar(ctx)
 	if s.crearBackup != nil {
 		_ = s.crearBackup(ctx, out.Resumen.TurnoID, frase)
 	}

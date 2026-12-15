@@ -1,0 +1,4 @@
+# Revisión — T-PC4-05
+- Alcance: sin bloqueantes. IMPORTANTE motivo vacío en cajón/descuento → aceptado (Dueño delegado, motivo A), declarado en CHANGELOG, ideas y FRONTEND-PENDIENTE. IMPORTANTE aperturas de la prueba de hardware (origen consola) → corregido (filtro `origen = 'caja'` + prueba). MENORES: comentario de rutas.go corregido; constantes de acción duplicadas, se mantienen (dominio no importa servicio).
+- Datos: sin bloqueantes. IMPORTANTE índice por `fecha_hora` → diferido: la migración exige numeración sin huecos y 0035/0036 son de otros carriles; anotado en docs/ideas.md.
+- Pruebas: 4 mutaciones; 3 sobrevivían (borde `<`, `csvseguro.Celda`, JOIN del autorizante) → se agregaron pruebas de borde de medianoche local, usuario ≠ autorizante, autorizante ausente y CSV con `=`. Corregido.

@@ -9,10 +9,15 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
   - Se cambia de operador sin perder el ticket. Con el Dueño ya verificado, las acciones con PIN no lo vuelven a pedir.
   - Cinco PIN incorrectos seguidos bloquean 5 minutos y avisan cuánto falta. Todo queda auditado con quién lo hizo y quién lo autorizó.
   - Un Cajero que cobra con transferencia o tarjeta a mano necesita el PIN del Dueño.
+- T-PC4-04: **avisos de salud y resumen diario (solo la parte interna; la pantalla se hace después).**
+  - La API avisa si el último backup no se subió a Drive o no se pudo crear, si el disco tiene poco espacio libre (menos del 10 %, configurable en `config/salud.json`), si el certificado de ARCA está por vencer o vencido y si hay comprobantes sin CAE hace más de 24 h. Los mismos avisos vienen en la previa y en el resultado del Cierre Z (el del backup habla del Z anterior).
+  - Después del Z, una ruta arma el resumen del turno (ventas por medio, diferencia de caja, porcentaje del tope por CUIT y estado del backup) con el texto y el enlace de WhatsApp listos. Todo sale de la base y del disco local: anda sin internet. El ticket del Z no cambia.
+
 ### Cambiado
 - **Forma de trabajo de los agentes (kit v2).** No cambia nada de la caja.
   - **Backend primero:** de PC-4 a PC-6 cada tarea cierra su parte interna y deja anotada su pantalla en `docs/tareas/FRONTEND-PENDIENTE.md`. Las pantallas se hacen después, con el diseño de Claude Design, cuando el Dueño lo diga.
   - **Autonomía regulable:** un solo archivo (`.agents/config/autonomia.json`, comando `/pos:autonomia`) dice hasta dónde trabajan los agentes sin el Dueño: 4 niveles, límite, carriles y hora de corte. `/pos:aprobar` muestra juntos los planes y preguntas que esperan.
+  - **Pantallas con tu aprobación:** antes de programar una pantalla, el diseñador la dibuja en estilo Mostrador y vos la aprobás o pedís cambios con `/pos:disenar`. Sin tu aprobación no se programa.
   - **Una sola corrida:** `make autonomo`, `make autonomo-estado` y `make autonomo-parar`, con 1 a 4 carriles a la vez.
   - **Más frenos sin el Dueño presente:** los carriles no pueden hacer `git push`, borrar a lo bruto ni tocar pantallas en modo backend.
   - Se quitaron los adaptadores de Codex y Gemini (nunca se usaron) y la bitácora vieja pasó a `docs/tareas/historial/`.
@@ -76,6 +81,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - Auditoría PC-2 (H2): los nombres que el cobro y la búsqueda de pagos usados comparten (el id del pago de Mercado Pago y el aviso pendiente) ahora están fijados en un solo lugar y con una prueba. Si alguien cambia uno sin el otro, falla antes de que un mismo pago se pueda usar en dos ventas.
 
 ### Agregado
+- **Informe de control (T-PC4-05, solo la parte interna).** Lista las aperturas de cajón sin venta (`G`), las anulaciones y devoluciones, y los descuentos de un período, con fecha, usuario, autorizante y motivo, más el total por usuario. Se baja también en CSV. La pantalla queda para cuando se hagan las pantallas de PC-4. Hoy el motivo solo existe en las anulaciones: en el cajón y en los descuentos sale vacío.
 - T-PC4-03 (parte a): el backup del Cierre Z ya tiene lo necesario para subirse a **Google Drive**, en una carpeta «POS Backups». Una vez conectada la cuenta, cada Z con internet sube solo el archivo cifrado; sin internet queda pendiente y sale al volver la red. Por ahora no se sube nada: la conexión se hace desde Configuración, y esa pantalla llega en la segunda parte de esta tarea.
 - T-PC4-01: **etiquetas de balanza y exportación de PLU** (balanza etiquetadora, PC-4).
   - **Etiquetas en la caja:** al leer la etiqueta EAN-13 de la balanza (la que empieza con 20), la caja agrega el pesable con el importe o el peso que trae la etiqueta. El precio sale del precio por kg vigente y la cantidad se calcula al gramo. Si la etiqueta tiene mal el dígito verificador, o no trae el valor, avisa con sonido de error y no agrega nada.

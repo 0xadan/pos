@@ -12,7 +12,7 @@ Este kit hace que **cualquier agente de código** (Claude Code, Antigravity, Cur
 │ CLAUDE.md                reglas          │     │ AGENTS.md            Antigravity, Cursor  │
 │ .agents/ORQUESTADOR.md   protocolo       │     │                      y otras              │
 │ .agents/roles/*.md       21 roles        │ ──▶ │ plugins/pos/         plugin Claude Code   │
-│ .agents/flujos/*.md      20 comandos     │     │ .agents/agents/      subagentes Antigravity│
+│ .agents/flujos/*.md      21 comandos     │     │ .agents/agents/      subagentes Antigravity│
 │ .agents/skills/*/        16 skills       │ generar.py │ .agents/skills/pos-*  comandos como skills│
 │ .agents/rules/*.md       reglas por glob │     │                                           │
 │ .agents/plantillas/      registro        │     │                                           │
@@ -120,6 +120,7 @@ Invocación: Claude Code `/pos:<nombre>` · Antigravity `/pos-<nombre>`.
 | `estado` | Tablero del proyecto: avance, tareas abiertas, propuestas pendientes. | `/pos:estado` |
 | `cierre-etapa <etapa>` | Antes de pasar de PC-1 a PC-2 (regla de oro). | `/pos:cierre-etapa PC-1` |
 | `autonomia [cambio]` | **Hasta dónde trabajan sin vos**: nivel 1 a 4, límite, modo y carriles. | `/pos:autonomia nivel 4 hasta PC-6` |
+| `disenar [ID]` | **Ver y aprobar el diseño de las pantallas** antes de que se programen. | `/pos:disenar` |
 | `aprobar [ID]` | Los planes y preguntas que la corrida dejó esperándote, todos juntos. | `/pos:aprobar` |
 | `autonomo` | Lo usa la corrida (`make autonomo`); no se llama a mano. | — |
 
@@ -138,7 +139,7 @@ Invocación: Claude Code `/pos:<nombre>` · Antigravity `/pos-<nombre>`.
 2. Lanzá: `make autonomo` (o `make autonomo FONDO=1`). Ver cómo va: `make autonomo-estado`. Frenar: `make autonomo-parar`.
 3. Al volver: `make autonomo-estado` muestra «Para el Dueño»; `/pos:aprobar` resuelve lo que espera.
 
-**Backend primero.** Con `modo: backend` cada tarea cierra su parte de Go y API, queda `cerrada salvo [Frontend]` y anota su pantalla en `docs/tareas/FRONTEND-PENDIENTE.md`. Cuando quieras empezar las pantallas con Claude Design: `/pos:autonomia modo frontend`. Detalle en `.agents/ORQUESTADOR.md` §12.
+**Backend primero.** Con `modo: backend` cada tarea cierra su parte de Go y API, queda `cerrada salvo [Frontend]` y anota su pantalla en `docs/tareas/FRONTEND-PENDIENTE.md`. Cuando quieras empezar las pantallas: `/pos:autonomia modo diseno` y `make autonomo` (el diseñador las dibuja en estilo Mostrador), después `/pos:disenar` para verlas en Claude Design y aprobarlas o pedir cambios, y recién ahí `/pos:autonomia modo frontend`, que solo programa lo que aprobaste. Detalle en `.agents/ORQUESTADOR.md` §12.
 
 ---
 

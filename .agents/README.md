@@ -6,7 +6,7 @@ Todo lo de esta carpeta es independiente de la herramienta. Guía de uso: `docs/
 | :--- | :--- | :--- |
 | `ORQUESTADOR.md` | Protocolo de fases, paradas, matriz de revisores, formato de hallazgos | sí |
 | `roles/` | Los 21 roles (subagentes) en formato neutral | sí |
-| `flujos/` | Los 20 comandos en formato neutral (`{{ARGUMENTOS}}`) | sí |
+| `flujos/` | Los 21 comandos en formato neutral (`{{ARGUMENTOS}}`) | sí |
 | `skills/<nombre>/` | Skills de dominio (formato Agent Skills) | sí |
 | `skills/pos-*/` | Comandos convertidos a skills | **no** (generado) |
 | `agents/` | Subagentes de Antigravity | **no** (generado) |

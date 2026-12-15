@@ -2,6 +2,8 @@
 
 Cada tarea que cierra su backend en modo `backend` (`.agents/ORQUESTADOR.md` §12) deja acá lo que falta en pantalla. Es la entrada para el diseño en Claude Design y, después, para `dev-frontend`. El contrato de cada ruta está en `docs/tareas/<ID>/02-plan.md` → «Contrato de la API».
 
+**Primero el diseño, después el código** (§12.3): cada pantalla se dibuja en estilo Mostrador (`modo: diseno`), el Dueño la aprueba o pide cambios con `/pos:disenar`, y recién entonces se programa (`modo: frontend`). El estado del diseño está en la fila `Diseño` del `ESTADO.md` de cada tarea.
+
 Una entrada por tarea, siempre con este formato (se agregan al final; dos carriles a la vez no chocan):
 
 ```
@@ -26,3 +28,15 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Teclas: habilitar `cambiar_usuario` = `U` en `config/atajos.json` y en la ayuda `H`.
 - Falta probar en pantalla: HU-03 @PC-4 «Cambiar operador sin perder el ticket» (U, PIN y después Q) y «Acción sensible bloqueada para Cajero» (modal de PIN en D, G y anulación); CP-20; que con el Dueño verificado no aparezca el modal de PIN; el mensaje de bloqueo con la espera.
 - Notas para el diseño: ocultar a los Cajeros los menús vedados (Compras, Fiscal, Importar, Aumento, historial); el formulario de producto del Cajero no manda costo ni margen (el alta rápida manda costo 0 o nada); estados de error 403, 429 y pin_requerido; el selector de usuario muestra «bloqueado hasta HH:MM».
+## T-PC4-04 — Resumen diario y avisos de salud
+- Pantalla o sección: banda de avisos en la caja (al abrir el turno), lista de avisos en la previa y el resultado del Cierre Z, botón «Enviar resumen» tras el Z y en la lista de cierres (F6).
+- Rutas: `GET /api/salud/avisos`, `POST /api/caja/turno/cierre-z/previa` y `POST /api/caja/turno/cierre-z` (campo `avisos`), `GET /api/caja/cierres/{id}/resumen-diario`.
+- Teclas: ninguna.
+- Falta probar en pantalla: `@PC-4` HU-19 «Aviso de backup fallido» y «Resumen diario por WhatsApp» (Playwright, `POS_DRIVE=falso`).
+- Notas para el diseño: dos niveles (advertencia, grave); sin avisos no se muestra nada; el resumen se abre en `wa.me` sin teléfono y se puede copiar el texto. Contrato completo en `docs/tareas/T-PC4-04/02-plan.md`. El 404 de un cierre que no existe o sigue abierto usa el código `no_existe`.
+## T-PC4-05 — Informe de aperturas de cajón y anulaciones
+- Pantalla o sección: «Informe de control» dentro de Informes (junto al informe de ventas), con el mismo selector de período.
+- Rutas: `GET /api/informes/control?desde&hasta`, `GET /api/informes/control.csv?desde&hasta`.
+- Teclas: ninguna.
+- Falta probar en pantalla: escenario `@PC-4` «Informe de aperturas de cajón y anulaciones» (HU-19) con Playwright: 3 aperturas sin venta y 2 anulaciones en la semana, cada evento con fecha, usuario, autorizante y motivo; bajar el CSV.
+- Notas para el diseño: resumen arriba (cajones, anulaciones, descuentos, importes) y total por usuario; tabla de eventos con tipo, fecha y hora, usuario, autorizante, motivo y importe; estado vacío «Sin eventos en el período». El motivo puede venir vacío (cajón y descuento): mostrar «—».

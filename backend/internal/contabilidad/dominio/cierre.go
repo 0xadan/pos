@@ -91,6 +91,7 @@ type PreviaCierre struct {
 	EsperadoCentavos   dinero.Centavos
 	ContadoCentavos    dinero.Centavos
 	DiferenciaCentavos dinero.Centavos
+	Avisos             []Aviso
 }
 
 // ResultadoCierreZ es el turno recién cerrado.
@@ -104,6 +105,7 @@ type ResultadoCierreZ struct {
 	ConciliacionesLote []ConciliacionLote
 	LotesPendientes    int
 	LotesConDiferencia int
+	Avisos             []Aviso
 }
 
 // ImpresionCierre es lo que hace falta para imprimir un X o un Z.
