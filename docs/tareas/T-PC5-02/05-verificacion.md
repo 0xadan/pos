@@ -28,7 +28,7 @@ Diff contra `91ca488`: 18 archivos, +1063 / −9, sin migración nueva. Existent
 - [x] Secretos: ninguno nuevo. Backend en `127.0.0.1`: sin cambios.
 - [x] Registros de solo agregado: `publicada_en` es un UPDATE sobre `oferta`; FINALIZADA da 409 por el trigger de 0039.
 - [x] Ayuda `H` y atajos: N/A (`FRONTEND-PENDIENTE`: «Teclas: ninguna»).
-- [ ] `CHANGELOG.md`: pendiente del documentador (F6).
+- [x] `CHANGELOG.md`: entrada agregada por el documentador (F6).
 - [x] ADR: N/A (sin decisión técnica nueva). Documento maestro sin cambios (no aparece en el diff).
 - [x] Registro `docs/tareas/T-PC5-02/`: 01 a 04, ESTADO y este 05.
 - [x] `FRONTEND-PENDIENTE.md`: entrada de T-PC5-02 (línea 135).

@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F4 — revisión (ronda 1) |
-| Próximo paso | Juntar hallazgos de alcance, datos, dinero y seguridad en 04-revision.md; corregir; F5 verificador |
+| Fase actual | F7 — cerrada salvo [Frontend] |
+| Próximo paso | Pantalla «Publicar» de Ofertas cuando el Dueño pase a `modo: diseno` / `frontend` (ver FRONTEND-PENDIENTE.md) |
 | Plan aprobado | sí (Dueño delegado, 2026-12-15) |
 | Commit base | 91ca488 (merge de main con T-PC5-01; el registro F1 nació sobre 7924ead) |
 | Etapa | PC-5 |
@@ -11,7 +11,7 @@
 | Modo | backend (nivel 4, carril c1) |
 | Riesgo | normal |
 | Diseño | no aplica (modo backend; pantalla diferida) |
-| Revisores previstos | revisor-alcance, revisor-datos, revisor-dinero, revisor-seguridad, verificador |
+| Revisores | revisor-alcance, revisor-datos, revisor-dinero, revisor-seguridad (1 ronda, 0 bloqueantes, 0 importantes), verificador |
 
 ## Preguntas abiertas
 - Motivo B: la parte de backend (datos para dibujar, texto propuesto, registrar `publicada_en`) lee y escribe la oferta de T-PC5-01, que todavía no tiene código ni migración reservada. Opciones: (a) esperar a T-PC5-01 y seguir (la que tomo); (b) inventar un esquema propio (descartada: chocaría con su migración).
@@ -30,3 +30,7 @@
 | 2026-12-15 | Dueño delegado | Parada 1 | APROBADO. |
 | 2026-12-15 | qa-pruebas | F3 | Pruebas rojas: dominio, servicio, permisos y cmd/server (03-pruebas.md). |
 | 2026-12-15 | dev-backend | F3 | Implementación en verde: make test (Go 83 ok) y make lint en verde. Commit 94c8752. |
+| 2026-12-15 | revisores (alcance, datos, dinero, seguridad) | F4 | Ronda 1: solo menores; corregidos truncado a ms y RowsAffected == 1 (04-revision.md). |
+| 2026-12-15 | verificador | F5 | make test (Go 96 ok, Vitest 3669) y make lint verdes; trazabilidad 4/4. |
+| 2026-12-15 | documentador | F6 | CHANGELOG, marca en el plan y 06-cierre.md. |
+| 2026-12-15 | Dueño delegado | Parada 2 | APROBADO (corrió las 6 pruebas de la tarea). |
