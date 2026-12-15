@@ -98,3 +98,10 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Falta probar en pantalla: HU-12 `@PC-5` «La rentabilidad neta descuenta la comisión» y «Mapa de productos»; CP-66 y CP-67.
 - Notas para el diseño: la categoría `SIN_CLASIFICAR` no se lista salvo que el producto haya vendido; `capital_parado` no existe todavía (lo suma T-PC6-04).
 
+## T-PC5-12 — Combos sugeridos y resultado de ofertas
+- Pantalla o sección: «Combos sugeridos» dentro de Ofertas (Dueño): lista de sugerencias con productos, tickets, frecuencia, descuento máximo seguro y propuesto, marca de costo real o estimado y botón «Crear borrador»; y panel «Resultado» en cada oferta.
+- Rutas: `GET /api/ofertas/sugerencias`, `POST /api/ofertas/sugerencias/aceptar` (`{disparadores, complemento_id}`; 201 con la oferta en BORRADOR), `GET /api/ofertas/{id}/resultado`. Contrato en `docs/tareas/T-PC5-12/02-plan.md`. Todas son del Dueño (403 `sin_permiso` para el Cajero); ninguna pide PIN.
+- Teclas: ninguna.
+- Mensajes: 409 `sugerencia_ya_aceptada`, `oferta_solapada`, `oferta_sin_resultado` («Esa oferta todavía es un borrador: no tiene resultado.») y los demás del plan.
+- Falta probar en pantalla: HU-11 `@PC-5` «Combo sugerido desde las ventas» y CP-61 (Playwright: ver la sugerencia 120/35, crear el borrador y ver que la caja no cambia hasta activarlo).
+- Notas para el diseño: mostrar el resultado como «real» solo cuando `final` es verdadero (antes, «parcial»); marcas visibles «costo estimado» y «bajo el piso» (`conjunto.cumple_piso`); sugerencia solapada (`solapa_con_oferta_id`) no aceptable.

@@ -144,7 +144,7 @@ func armarGrupo(ids []int64, tickets int, porProducto map[int64]int, pares map[p
 		a, b := g.Disparadores[0], g.Disparadores[1]
 		g.TicketsDisparadores = pares[parProductos{min(a, b), max(a, b)}]
 	}
-	// Los números son chicos: la división no desborda.
+	// Invariante: TicketsDisparadores > 0 (el grupo salió de ContarCombos con al menos un ticket), así que no divide por cero ni desborda.
 	pb, _ := dinero.MultiplicarDividirHaciaCero(int64(tickets), 10_000, int64(g.TicketsDisparadores))
 	g.FrecuenciaPB = pb
 	return g

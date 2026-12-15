@@ -21,6 +21,9 @@ El maestro pide sugerir combos a partir de lo que se compra junto (RF-85 a) y me
 - **Título por plantilla** («D1 + D2 → C» con los nombres del catálogo); la IA queda para T-PC6-09.
 - **Resultado parcial**: una oferta en curso devuelve `final:false`; no hay corte por fecha ni comparación contra un período anterior.
 - Grupos de hasta 3 productos; un grupo con más no se analiza.
+- **Devoluciones sin detalle de líneas** no restan del resultado de una oferta (solo las devoluciones con líneas); si existieran, el resultado quedaría algo sobrestimado.
+- **Conjunto**: suma todas las líneas de cada producto disparador de las ventas de la oferta, aunque sean de otra oferta.
+- **Sin índice nuevo en `oferta_aviso(oferta_id)`**: el conteo de avisos recorre la tabla (una fila por venta y oferta, chica). Se agrega con una migración si el volumen lo pide.
 
 ## Consecuencias
 Sin migración ni dependencias nuevas, y sin red ni IA (CP-61). El costo es una lectura de 90 días a pedido; con el HDD del local es una consulta indexada. Si el Dueño quiere pesables o más de 3 productos, hay que decidir cantidad y piso por kg primero.
