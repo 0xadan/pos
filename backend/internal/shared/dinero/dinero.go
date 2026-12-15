@@ -37,9 +37,9 @@ func MultiplicarDividir(a, b, d int64) (int64, error) {
 	return multiplicarDividir(a, b, d, true)
 }
 
-// multiplicarDividirTruncado devuelve a×b/d truncado hacia cero, con el mismo
-// cálculo a 128 bits. Solo lo usa Prorratear (RN-08).
-func multiplicarDividirTruncado(a, b, d int64) (int64, error) {
+// MultiplicarDividirHaciaCero devuelve a×b/d truncado hacia cero, con el mismo
+// cálculo a 128 bits (RN-08, RN-25). d tiene que ser positivo.
+func MultiplicarDividirHaciaCero(a, b, d int64) (int64, error) {
 	return multiplicarDividir(a, b, d, false)
 }
 
@@ -135,7 +135,7 @@ func MultiplicarDividirHaciaArriba(a, b, d int64) (int64, error) {
 // ProporcionPB devuelve parte/total en puntos básicos, truncado hacia cero
 // (80 % exacto; 79,99 % no llega a 80). total tiene que ser positivo.
 func ProporcionPB(parte, total Centavos) (PuntosBasicos, error) {
-	q, err := multiplicarDividirTruncado(int64(parte), 10_000, int64(total))
+	q, err := MultiplicarDividirHaciaCero(int64(parte), 10_000, int64(total))
 	if err != nil {
 		return 0, err
 	}

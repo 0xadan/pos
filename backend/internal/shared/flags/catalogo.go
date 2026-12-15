@@ -50,6 +50,7 @@ var catalogo = []Flag{
 	{Clave: "precio_desactualizado_dias", Etapa: "PC-6"},
 	{Clave: "pendiente_cae_alerta_horas", Etapa: "PC-3"},
 	{Clave: "cert_arca_alerta_dias", Etapa: "PC-3"},
+	{Clave: "oferta_margen_minimo_pb", Etapa: "PC-5"},
 }
 
 // Catalogo devuelve una entrada por clave de Features, en orden (copia).

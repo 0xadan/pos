@@ -1558,3 +1558,66 @@ func TestTicket_SuprCascadaAjustes(t *testing.T) {
 		}
 	})
 }
+
+// RF-60 hueco 13 (T-PC5-01, tanda 1): se agrupan los escaneos con mismo producto,
+// precio, pack y MISMA oferta; el AJUSTE de oferta no impide agrupar, uno propio
+// del cajero sí. Necesita ProductoTicket.OfertaID *int64 (ver ofertas_test.go).
+// Las pruebas existentes de agrupación siguen valiendo tal cual: una línea con
+// OfertaID no agrupa con un producto sin oferta.
+func TestRF60_AgrupaMismaOferta(t *testing.T) {
+	yogur := func(oferta *int64) dominio.ProductoTicket {
+		return dominio.ProductoTicket{ProductoID: 50, RubroID: 1, Nombre: "Yogur", Tipo: "NORMAL",
+			PrecioVentaCentavos: ptrCentavos(200_000), CostoCentavos: 120_000, CostoReal: true,
+			UnidadesPorPack: 1, OfertaID: oferta}
+	}
+	lineaOferta := func(oferta *int64, tieneAjuste bool) dominio.ItemVenta {
+		return dominio.ItemVenta{ID: 1, ProductoID: ptrID(50), Tipo: dominio.ItemProducto, Descripcion: "Yogur",
+			CantidadMilesimas: 1000, UnidadesPorPack: 1, PrecioUnitarioCentavos: 200_000, ImporteCentavos: 200_000,
+			OfertaID: oferta, TieneAjuste: tieneAjuste}
+	}
+	casos := []struct {
+		nombre   string
+		linea    dominio.ItemVenta
+		producto dominio.ProductoTicket
+		agrupa   bool
+	}{
+		{"misma oferta agrupa", lineaOferta(ptrID(7), false), yogur(ptrID(7)), true},
+		{"oferta distinta no agrupa", lineaOferta(ptrID(7), false), yogur(ptrID(8)), false},
+		{"línea con oferta y producto sin oferta no agrupa", lineaOferta(ptrID(7), false), yogur(nil), false},
+		{"línea sin oferta y producto con oferta no agrupa", lineaOferta(nil, false), yogur(ptrID(7)), false},
+		{"sin oferta ni ajuste agrupa (como siempre)", lineaOferta(nil, false), yogur(nil), true},
+		{"ajuste propio del cajero impide agrupar", lineaOferta(ptrID(7), true), yogur(ptrID(7)), false},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			v := &dominio.Venta{Estado: dominio.VentaEnCurso, Items: []dominio.ItemVenta{c.linea}}
+			if err := v.RecalcularTotales(); err != nil {
+				t.Fatal(err)
+			}
+			it, agrupado, err := v.AgregarProducto(c.producto, 1, true, tRef)
+			if err != nil || agrupado != c.agrupa {
+				t.Fatalf("agrupado=%v err=%v; quiero agrupado=%v", agrupado, err, c.agrupa)
+			}
+			if c.agrupa && (len(v.Items) != 1 || it.CantidadMilesimas != 2000 || it.ImporteCentavos != 400_000) {
+				t.Errorf("agrupada: items=%d cantidad=%d importe=%d", len(v.Items), it.CantidadMilesimas, it.ImporteCentavos)
+			}
+			if !c.agrupa && len(v.Items) != 2 {
+				t.Errorf("items = %d; quiero 2 líneas", len(v.Items))
+			}
+		})
+	}
+
+	t.Run("un AJUSTE de oferta sobre la línea no impide agrupar ni marca TieneAjuste", func(t *testing.T) {
+		v := &dominio.Venta{Estado: dominio.VentaEnCurso, Items: []dominio.ItemVenta{
+			lineaOferta(ptrID(7), false),
+			{ID: 2, Tipo: dominio.ItemAjuste, ItemAjustadoID: ptrID(1), OfertaID: ptrID(7), CantidadMilesimas: 1000,
+				UnidadesPorPack: 1, PrecioUnitarioCentavos: -10_000, ImporteCentavos: -10_000},
+		}}
+		if err := v.RecalcularTotales(); err != nil {
+			t.Fatal(err)
+		}
+		if _, agrupado, err := v.AgregarProducto(yogur(ptrID(7)), 1, true, tRef); err != nil || !agrupado {
+			t.Fatalf("agrupado=%v err=%v; quiero agrupado", agrupado, err)
+		}
+	})
+}

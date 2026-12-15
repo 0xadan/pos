@@ -1,0 +1,528 @@
+package dominio
+
+import (
+	"time"
+
+	"pos/backend/internal/shared/dinero"
+)
+
+// Ofertas en la línea de venta (RF-14, RN-18, RN-08). Todo es puro: pos no
+// importa el módulo ofertas; el servicio le pasa OfertaTicket ya filtradas.
+
+// TipoOferta es el tipo de oferta tal como lo ve el ticket.
+type TipoOferta string
+
+const (
+	OfertaPrecio   TipoOferta = "PRECIO"
+	OfertaCantidad TipoOferta = "CANTIDAD"
+	OfertaCombo    TipoOferta = "COMBO"
+	OfertaCruzada  TipoOferta = "CRUZADA"
+)
+
+// RolOferta es el rol de un producto dentro de la oferta.
+type RolOferta string
+
+const (
+	RolItem        RolOferta = "ITEM"
+	RolDisparador  RolOferta = "DISPARADOR"
+	RolComplemento RolOferta = "COMPLEMENTO"
+)
+
+// Mensajes al cajero.
+const (
+	MsgOfertaNetoCero   = "Ese producto tiene un descuento que, con la oferta, lo deja en $0 o menos: sacá el descuento primero."
+	MsgAjusteOfertaSupr = "El descuento de la oferta se quita solo: sacá el producto que lo da."
+)
+
+// ItemOfertaTicket es un producto de la oferta.
+type ItemOfertaTicket struct {
+	ProductoID           int64
+	Rol                  RolOferta
+	CantidadMilesimas    dinero.Milesimas // unidades (1000 = 1) o gramos (pesable: 1 = 1 g)
+	PrecioNormalCentavos dinero.Centavos  // por unidad o por kg, al leer la oferta
+}
+
+// OfertaTicket es lo que el puerto Ofertas le da a pos, ya filtrada por el servicio.
+type OfertaTicket struct {
+	ID                int64
+	Titulo            string
+	Tipo              TipoOferta
+	PrecioCentavos    dinero.Centavos
+	CantidadMinima    int64
+	DescuentoCentavos dinero.Centavos
+	DescuentoPB       dinero.PuntosBasicos
+	VigenciaDesde     time.Time
+	// Vigente: ACTIVA y dentro de su vigencia ahora. Una oferta que solo está porque
+	// ya hay líneas suyas en el ticket (finalizada o vencida) va en falso: no etiqueta líneas nuevas.
+	Vigente bool
+	Items   []ItemOfertaTicket
+}
+
+// AvisoCruzada es la propuesta de venta cruzada (RF-84).
+type AvisoCruzada struct {
+	OfertaID                     int64
+	Titulo                       string
+	DescuentoCentavos            dinero.Centavos
+	ComplementoProductoID        int64
+	ComplementoCantidadMilesimas dinero.Milesimas
+}
+
+// masReciente dice si a le gana a b como «la más reciente» (desde, después ID).
+func masReciente(a, b OfertaTicket) bool {
+	if !a.VigenciaDesde.Equal(b.VigenciaDesde) {
+		return a.VigenciaDesde.After(b.VigenciaDesde)
+	}
+	return a.ID > b.ID
+}
+
+// ConOferta devuelve p con la oferta PRECIO, CANTIDAD o COMBO que le toca y que
+// conviene a nivel unidad (AD-1): la de VigenciaDesde mayor (empate: mayor ID).
+// En PRECIO además pone el precio de la oferta. Si ninguna conviene, vuelve igual.
+func (p ProductoTicket) ConOferta(ofertas []OfertaTicket) ProductoTicket {
+	if p.Tipo != "NORMAL" || p.PrecioVentaCentavos == nil || p.PrecioPackCentavos != nil || p.UnidadesPorPack > 1 {
+		return p
+	}
+	var mejor *OfertaTicket
+	for i := range ofertas {
+		o := ofertas[i]
+		if !incluye(o, p.ProductoID) || !convieneUnidad(o, p) {
+			continue
+		}
+		if mejor == nil || masReciente(o, *mejor) {
+			mejor = &ofertas[i]
+		}
+	}
+	if mejor == nil {
+		return p
+	}
+	id := mejor.ID
+	p.OfertaID = &id
+	if mejor.Tipo == OfertaPrecio {
+		precio := mejor.PrecioCentavos
+		p.PrecioVentaCentavos = &precio
+	}
+	return p
+}
+
+func incluye(o OfertaTicket, productoID int64) bool {
+	if o.Tipo == OfertaCruzada {
+		return false
+	}
+	for _, it := range o.Items {
+		if it.ProductoID == productoID {
+			return true
+		}
+	}
+	return false
+}
+
+// convieneUnidad dice si la oferta baja el precio con el precio vigente de p.
+func convieneUnidad(o OfertaTicket, p ProductoTicket) bool {
+	switch o.Tipo {
+	case OfertaPrecio:
+		return o.PrecioCentavos < *p.PrecioVentaCentavos
+	case OfertaCantidad:
+		normal, err := dinero.ImporteLinea(*p.PrecioVentaCentavos, dinero.Milesimas(o.CantidadMinima*1000))
+		return err == nil && o.PrecioCentavos < normal
+	case OfertaCombo:
+		var normal dinero.Centavos
+		for _, it := range o.Items {
+			precio := it.PrecioNormalCentavos
+			if it.ProductoID == p.ProductoID {
+				precio = *p.PrecioVentaCentavos
+			}
+			imp, err := dinero.ImporteLinea(precio, it.CantidadMilesimas)
+			if err != nil {
+				return false
+			}
+			normal += imp
+		}
+		return o.PrecioCentavos < normal
+	}
+	return false
+}
+
+func (it ItemVenta) activaDeProducto() bool {
+	return (it.Tipo == ItemProducto || it.Tipo == ItemPesable) && it.CantidadMilesimas > 0 && it.ProductoID != nil
+}
+
+// ajusteDeLinea es lo que AplicarOfertas quiere dejar sobre una línea.
+type ajusteDeLinea struct {
+	lineaID int64
+	monto   dinero.Centavos // negativo
+}
+
+// otrosAjustes suma los ajustes activos de la línea que no son de la oferta ofertaID.
+func (v *Venta) otrosAjustes(lineaID, ofertaID int64) (dinero.Centavos, error) {
+	var suma dinero.Centavos
+	for _, a := range v.Items {
+		if a.Tipo != ItemAjuste || a.CantidadMilesimas <= 0 || a.ItemAjustadoID == nil || *a.ItemAjustadoID != lineaID {
+			continue
+		}
+		if a.OfertaID != nil && *a.OfertaID == ofertaID {
+			continue
+		}
+		var err error
+		if suma, err = sumarCentavos(suma, a.ImporteCentavos); err != nil {
+			return 0, err
+		}
+	}
+	return suma, nil
+}
+
+func (v *Venta) lineasConOferta(ofertaID int64) []ItemVenta {
+	var out []ItemVenta
+	for _, it := range v.Items {
+		if it.activaDeProducto() && it.OfertaID != nil && *it.OfertaID == ofertaID && it.UnidadesPorPack <= 1 {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
+func (v *Venta) unidadesDe(productoID int64) dinero.Milesimas {
+	var total dinero.Milesimas
+	for _, it := range v.Items {
+		if it.activaDeProducto() && *it.ProductoID == productoID {
+			total += it.CantidadMilesimas
+		}
+	}
+	return total
+}
+
+// precioMinimoLineas devuelve el menor precio unitario de las líneas del producto.
+func precioMinimoLineas(lineas []ItemVenta, productoID int64) (dinero.Centavos, bool) {
+	var min dinero.Centavos
+	var hay bool
+	for _, l := range lineas {
+		if *l.ProductoID != productoID {
+			continue
+		}
+		if !hay || l.PrecioUnitarioCentavos < min {
+			min, hay = l.PrecioUnitarioCentavos, true
+		}
+	}
+	return min, hay
+}
+
+// deseadoCantidadCombo calcula el reparto de CANTIDAD y COMBO (AD-1, AD-3).
+func (v *Venta) deseadoCantidadCombo(o OfertaTicket) ([]ajusteDeLinea, error) {
+	lineas := v.lineasConOferta(o.ID)
+	if len(lineas) == 0 || len(o.Items) == 0 {
+		return nil, nil
+	}
+	var juegos int64 = -1
+	var normalConjunto dinero.Centavos
+	for _, it := range o.Items {
+		precio, hay := precioMinimoLineas(lineas, it.ProductoID)
+		if !hay {
+			return nil, nil
+		}
+		var unidades dinero.Milesimas
+		for _, l := range lineas {
+			if *l.ProductoID == it.ProductoID {
+				unidades += l.CantidadMilesimas
+			}
+		}
+		cantidad := it.CantidadMilesimas
+		if o.Tipo == OfertaCantidad {
+			cantidad = dinero.Milesimas(o.CantidadMinima * 1000)
+		}
+		if cantidad <= 0 {
+			return nil, nil
+		}
+		j := int64(unidades / cantidad)
+		if juegos < 0 || j < juegos {
+			juegos = j
+		}
+		imp, err := dinero.ImporteLinea(precio, cantidad)
+		if err != nil {
+			return nil, err
+		}
+		normalConjunto += imp
+	}
+	if juegos <= 0 || normalConjunto <= o.PrecioCentavos {
+		return nil, nil
+	}
+	porJuego := normalConjunto - o.PrecioCentavos
+	total, err := multiplicarEnteros(juegos, int64(porJuego))
+	if err != nil {
+		return nil, err
+	}
+	pesos := make([]dinero.Centavos, len(lineas))
+	for i, l := range lineas {
+		pesos[i] = l.ImporteCentavos
+	}
+	partes, err := dinero.Prorratear(dinero.Centavos(-total), pesos)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ajusteDeLinea, 0, len(lineas))
+	for i, l := range lineas {
+		otros, err := v.otrosAjustes(l.ID, o.ID)
+		if err != nil {
+			return nil, err
+		}
+		if l.ImporteCentavos+otros+partes[i] <= 0 {
+			return nil, DatosInvalidos(MsgOfertaNetoCero)
+		}
+		if partes[i] != 0 {
+			out = append(out, ajusteDeLinea{l.ID, partes[i]})
+		}
+	}
+	return out, nil
+}
+
+// vecesCruzada devuelve cuántos juegos completos de disparadores hay en el ticket.
+func (v *Venta) vecesCruzada(o OfertaTicket) int64 {
+	veces := int64(-1)
+	for _, it := range o.Items {
+		if it.Rol != RolDisparador || it.CantidadMilesimas <= 0 {
+			continue
+		}
+		j := int64(v.unidadesDe(it.ProductoID) / it.CantidadMilesimas)
+		if veces < 0 || j < veces {
+			veces = j
+		}
+	}
+	if veces < 0 {
+		return 0
+	}
+	return veces
+}
+
+// deseadoCruzada calcula el descuento sobre el complemento (RN-18). El
+// descuento por juego se aplica al primer complemento de la oferta.
+func (v *Venta) deseadoCruzada(o OfertaTicket) ([]ajusteDeLinea, error) {
+	veces := v.vecesCruzada(o)
+	if veces <= 0 {
+		return nil, nil
+	}
+	var comp *ItemOfertaTicket
+	for i := range o.Items {
+		if o.Items[i].Rol == RolComplemento {
+			comp = &o.Items[i]
+			break
+		}
+	}
+	if comp == nil || comp.CantidadMilesimas <= 0 {
+		return nil, nil
+	}
+	var lineas []ItemVenta
+	var enTicket dinero.Milesimas
+	for _, l := range v.Items {
+		if l.activaDeProducto() && *l.ProductoID == comp.ProductoID && l.OfertaID == nil {
+			lineas = append(lineas, l)
+			enTicket += l.CantidadMilesimas
+		}
+	}
+	pedido, err := multiplicarEnteros(veces, int64(comp.CantidadMilesimas))
+	if err != nil {
+		return nil, err
+	}
+	restante := dinero.Milesimas(pedido)
+	if enTicket < restante {
+		restante = enTicket
+	}
+
+	var out []ajusteDeLinea
+	var cantAcum dinero.Milesimas
+	var impAcum, descAnterior dinero.Centavos
+	for _, l := range lineas {
+		if restante <= 0 {
+			break
+		}
+		q := l.CantidadMilesimas
+		if q > restante {
+			q = restante
+		}
+		restante -= q
+		cantAcum += q
+		imp := l.ImporteCentavos
+		if q != l.CantidadMilesimas {
+			if imp, err = dinero.ImporteLinea(l.PrecioUnitarioCentavos, q); err != nil {
+				return nil, err
+			}
+		}
+		impAcum += imp
+
+		var acumulado int64
+		if o.DescuentoPB > 0 {
+			acumulado, err = dinero.MultiplicarDividirHaciaCero(int64(impAcum), int64(o.DescuentoPB), 10_000)
+		} else {
+			acumulado, err = dinero.MultiplicarDividirHaciaCero(int64(o.DescuentoCentavos), int64(cantAcum), int64(comp.CantidadMilesimas))
+		}
+		if err != nil {
+			return nil, err
+		}
+		parte := dinero.Centavos(acumulado) - descAnterior
+		descAnterior = dinero.Centavos(acumulado)
+
+		otros, err := v.otrosAjustes(l.ID, o.ID)
+		if err != nil {
+			return nil, err
+		}
+		if tope := l.ImporteCentavos + otros - 1; parte > tope { // la línea nunca queda en $0
+			parte = tope
+		}
+		if parte > 0 {
+			out = append(out, ajusteDeLinea{l.ID, -parte})
+		}
+	}
+	return out, nil
+}
+
+// soloConservados deja, de lo deseado de una oferta ya no vigente, lo que no crea ni agranda
+// un ajuste activo existente sobre la misma línea (lo puesto se mantiene, nada nuevo).
+func (v *Venta) soloConservados(ofertaID int64, d []ajusteDeLinea) []ajusteDeLinea {
+	out := make([]ajusteDeLinea, 0, len(d))
+	usado := make([]bool, len(v.Items))
+	for _, x := range d {
+		for i := range v.Items {
+			a := v.Items[i]
+			if usado[i] || a.Tipo != ItemAjuste || a.CantidadMilesimas <= 0 || a.OfertaID == nil || *a.OfertaID != ofertaID ||
+				a.ItemAjustadoID == nil || *a.ItemAjustadoID != x.lineaID {
+				continue
+			}
+			if x.monto >= a.ImporteCentavos { // descuentos negativos: no más grande que el existente
+				usado[i] = true
+				out = append(out, x)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// AplicarOfertas recalcula desde cero los AJUSTE de las ofertas pasadas (los de
+// otras ofertas no se tocan) y devuelve los cambios: primero los anulados
+// (cantidad 0) y después los nuevos. Es idempotente. Si una línea quedara con
+// neto <= 0 devuelve un error de datos inválidos y la venta no cambia.
+func (v *Venta) AplicarOfertas(ofertas []OfertaTicket, ahora time.Time) ([]ItemVenta, error) {
+	if v.Estado != VentaEnCurso {
+		return nil, ErrTransicionInvalida
+	}
+	deseados := make(map[int64][]ajusteDeLinea, len(ofertas))
+	for _, o := range ofertas {
+		var d []ajusteDeLinea
+		var err error
+		switch o.Tipo {
+		case OfertaCantidad, OfertaCombo:
+			d, err = v.deseadoCantidadCombo(o)
+		case OfertaCruzada:
+			d, err = v.deseadoCruzada(o)
+		}
+		if err != nil {
+			return nil, err
+		}
+		if o.Tipo == OfertaCruzada && !o.Vigente {
+			d = v.soloConservados(o.ID, d)
+		}
+		deseados[o.ID] = d
+	}
+
+	prevItems := make([]ItemVenta, len(v.Items))
+	copy(prevItems, v.Items)
+	prevBruto, prevAjustes, prevFinal := v.TotalBrutoCentavos, v.AjustesCentavos, v.TotalFinalCentavos
+
+	var anulados, nuevos []ItemVenta
+	proximoID := v.siguienteItemID()
+	for _, o := range ofertas {
+		d := deseados[o.ID]
+		usado := make([]bool, len(d))
+		for i := range v.Items {
+			a := &v.Items[i]
+			if a.Tipo != ItemAjuste || a.CantidadMilesimas <= 0 || a.OfertaID == nil || *a.OfertaID != o.ID {
+				continue
+			}
+			igual := false
+			for j := range d {
+				if !usado[j] && a.ItemAjustadoID != nil && d[j].lineaID == *a.ItemAjustadoID && d[j].monto == a.ImporteCentavos {
+					usado[j], igual = true, true
+					break
+				}
+			}
+			if !igual {
+				a.CantidadMilesimas, a.ImporteCentavos = 0, 0
+				anulados = append(anulados, *a)
+			}
+		}
+		for j := range d {
+			if usado[j] {
+				continue
+			}
+			ofertaID, lineaID := o.ID, d[j].lineaID
+			nuevos = append(nuevos, ItemVenta{
+				ID: proximoID, VentaID: v.ID, OfertaID: &ofertaID, ItemAjustadoID: &lineaID,
+				Tipo: ItemAjuste, Descripcion: "Oferta: " + o.Titulo,
+				CantidadMilesimas: 1000, UnidadesPorPack: 1,
+				PrecioUnitarioCentavos: d[j].monto, ImporteCentavos: d[j].monto,
+				CreatedAt: ahora.UTC().Truncate(time.Millisecond),
+			})
+			proximoID++
+		}
+	}
+	v.Items = append(v.Items, nuevos...)
+	if err := v.RecalcularTotales(); err != nil {
+		v.Items = prevItems
+		v.TotalBrutoCentavos, v.AjustesCentavos, v.TotalFinalCentavos = prevBruto, prevAjustes, prevFinal
+		return nil, err
+	}
+	return append(anulados, nuevos...), nil
+}
+
+// AvisoCruzada devuelve como mucho un candidato: la CRUZADA más reciente con los
+// disparadores completos y sin el complemento en el ticket (RF-84). Nada con el
+// cobro abierto.
+func (v *Venta) AvisoCruzada(ofertas []OfertaTicket) *AvisoCruzada {
+	if v.Estado != VentaEnCurso {
+		return nil
+	}
+	var mejor *OfertaTicket
+	for i := range ofertas {
+		o := ofertas[i]
+		if o.Tipo != OfertaCruzada || v.vecesCruzada(o) < 1 || !v.sinComplemento(o) {
+			continue
+		}
+		if mejor == nil || masReciente(o, *mejor) {
+			mejor = &ofertas[i]
+		}
+	}
+	if mejor == nil {
+		return nil
+	}
+	for _, it := range mejor.Items {
+		if it.Rol != RolComplemento {
+			continue
+		}
+		desc := mejor.DescuentoCentavos
+		if mejor.DescuentoPB > 0 {
+			imp, err := dinero.ImporteLinea(it.PrecioNormalCentavos, it.CantidadMilesimas)
+			if err != nil {
+				return nil
+			}
+			d, err := dinero.MultiplicarDividirHaciaCero(int64(imp), int64(mejor.DescuentoPB), 10_000)
+			if err != nil {
+				return nil
+			}
+			desc = dinero.Centavos(d)
+		}
+		return &AvisoCruzada{OfertaID: mejor.ID, Titulo: mejor.Titulo, DescuentoCentavos: desc,
+			ComplementoProductoID: it.ProductoID, ComplementoCantidadMilesimas: it.CantidadMilesimas}
+	}
+	return nil
+}
+
+func (v *Venta) sinComplemento(o OfertaTicket) bool {
+	hay := false
+	for _, it := range o.Items {
+		if it.Rol != RolComplemento {
+			continue
+		}
+		hay = true
+		if v.unidadesDe(it.ProductoID) > 0 {
+			return false
+		}
+	}
+	return hay
+}

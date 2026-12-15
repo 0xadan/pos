@@ -434,3 +434,44 @@ func TestProporcionPB(t *testing.T) {
 		})
 	}
 }
+
+// RNF-12 RN-25 (T-PC5-01, tanda 1): a×b/d truncado hacia cero, exportado.
+//
+// Firma a implementar en dinero.go (hoy es la privada multiplicarDividirTruncado;
+// se exporta y se conserva el comportamiento, sin overflow a 128 bits):
+//
+//	func MultiplicarDividirHaciaCero(a, b, d int64) (int64, error)
+//
+// d <= 0 → ErrDivisorInvalido; ErrDesborde si el resultado no entra en int64.
+func TestMultiplicarDividirHaciaCero(t *testing.T) {
+	casos := []struct {
+		nombre  string
+		a, b, d int64
+		quiere  int64
+		err     error
+	}{
+		{"exacto", 40, 225, 60, 150, nil},
+		{"2,5 trunca a 2 (no 3)", 5, 1, 2, 2, nil},
+		{"0,99 trunca a 0", 99, 1, 100, 0, nil},
+		{"negativo -2,5 trunca a -2 (no -3)", -5, 1, 2, -2, nil},
+		{"negativo por b", 5, -1, 2, -2, nil},
+		{"dos negativos dan positivo", -5, -1, 2, 2, nil},
+		{"cero", 0, 5, 3, 0, nil},
+		{"producto de 128 bits sin overflow", math.MaxInt64, 4, 8, (1 << 62) - 1, nil},
+		{"el mínimo int64 entra", math.MinInt64, 1, 1, math.MinInt64, nil},
+		{"divisor cero", 1, 1, 0, 0, dinero.ErrDivisorInvalido},
+		{"divisor negativo", 1, 1, -1, 0, dinero.ErrDivisorInvalido},
+		{"no entra en int64", math.MaxInt64, 2, 1, 0, dinero.ErrDesborde},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			got, err := dinero.MultiplicarDividirHaciaCero(c.a, c.b, c.d)
+			if !errors.Is(err, c.err) {
+				t.Fatalf("error = %v, quiere %v", err, c.err)
+			}
+			if err == nil && got != c.quiere {
+				t.Fatalf("= %d, quiere %d", got, c.quiere)
+			}
+		})
+	}
+}

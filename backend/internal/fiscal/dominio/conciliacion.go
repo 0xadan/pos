@@ -1,0 +1,400 @@
+package dominio
+
+import (
+	"cmp"
+	"regexp"
+	"slices"
+	"time"
+
+	"pos/backend/internal/shared/dinero"
+)
+
+// Conciliación del mes para el contador (T-PC5-08, RF-89, RF-48, RN-04, RN-19, RN-23, RN-02, CP-68, CP-69).
+// Todo es lógica pura sobre datos ya guardados: no consulta a Mercado Pago ni a ARCA y no cambia nada.
+
+// HorasPendienteVencido es lo que puede esperar un comprobante PendienteCAE antes de ser una inconsistencia (RN-19).
+const HorasPendienteVencido = 24
+
+// Tipos de inconsistencia (RF-89 a, b, c, d).
+const (
+	IncSinComprobante    = "sin_comprobante"    // (a) pago digital sin comprobante con CAE
+	IncPendienteVencido  = "pendiente_vencido"  // (a) PendienteCAE de más de 24 h
+	IncRechazado         = "rechazado"          // (a) RechazadaARCA sin resolver
+	IncDescartado        = "descartado"         // (a) descartado por el Dueño, sin otro comprobante
+	IncCobroSinFactura   = "cobro_sin_factura"  // (b) cobro recibido sin venta, sin factura vigente y sin «No es venta»
+	IncMontoDistinto     = "monto_distinto"     // (c) el comprobante no coincide con su pago o cobro
+	IncDevolucionSinNC   = "devolucion_sin_nc"  // (d) devolución de un pago facturado sin Nota de Crédito
+	AccionFacturar       = "facturar"           // acciones sugeridas: la conciliación nunca las ejecuta
+	AccionMarcarNoVenta  = "marcar_no_es_venta" //
+	AccionRevisar        = "revisar"            //
+	PantallaComprobantes = "comprobantes"       // pantallas que ya existen para resolver cada caso
+	PantallaContingencia = "contingencia"       //
+	PantallaCobros       = "cobros_recibidos"   //
+	PantallaDevoluciones = "devoluciones"       //
+)
+
+var reMes = regexp.MustCompile(`^[0-9]{4}-(0[1-9]|1[0-2])$`)
+
+// Mes es un mes calendario en hora de Argentina, «AAAA-MM».
+type Mes string
+
+// ErrMesInvalido: el mes no tiene la forma AAAA-MM.
+var ErrMesInvalido = &Error{CodigoDatosInvalidos, "Elegí un mes con la forma AAAA-MM (por ejemplo 2026-11)."}
+
+// ParsearMes valida «AAAA-MM».
+func ParsearMes(s string) (Mes, error) {
+	if !reMes.MatchString(s) || s < "2000-01" {
+		return "", ErrMesInvalido
+	}
+	return Mes(s), nil
+}
+
+func (m Mes) inicio() time.Time {
+	t, _ := time.Parse("2006-01", string(m))
+	return t
+}
+
+// Dias devuelve el primer día del mes y el primero del siguiente («AAAA-MM-DD»): [desde, hasta).
+func (m Mes) Dias() (desde, hasta string) {
+	return m.inicio().Format("2006-01-02"), m.inicio().AddDate(0, 1, 0).Format("2006-01-02")
+}
+
+// InstantesUTC devuelve [desde, hasta) como instantes UTC (el mes de Argentina empieza a las 03:00 UTC, sin horario de verano).
+func (m Mes) InstantesUTC() (desde, hasta string) {
+	const f = "2006-01-02T15:04:05.000Z"
+	d := m.inicio().Add(3 * time.Hour)
+	return d.Format(f), d.AddDate(0, 1, 0).Format(f)
+}
+
+// MesDeInstante devuelve el mes de Argentina de un instante UTC guardado («2026-12-01T02:50:00.000Z» es noviembre).
+func MesDeInstante(utc string) Mes {
+	t, err := time.Parse("2006-01-02T15:04:05.000Z", utc)
+	if err != nil {
+		return ""
+	}
+	return Mes(t.Add(-3 * time.Hour).Format("2006-01"))
+}
+
+// MesDeDia devuelve el mes de un día «AAAA-MM-DD».
+func MesDeDia(dia string) Mes {
+	if len(dia) < 7 {
+		return ""
+	}
+	return Mes(dia[:7])
+}
+
+// PagoConc es un pago digital (Transferencia, QR o Tarjeta) de una venta o de la cuenta corriente, o su devolución.
+type PagoConc struct {
+	ID, VentaID, MovimientoCCID, DevolucionID int64
+	Medio, CUIT, Cuenta, Fecha                string // Fecha: instante UTC de created_at
+	Monto                                     dinero.Centavos
+	// FacturableCC es lo imputado a cargos no facturados (RN-01); solo aplica a un pago de cuenta corriente.
+	FacturableCC dinero.Centavos
+}
+
+// ComprobanteConc es un comprobante (Factura o NC) tal como está guardado.
+type ComprobanteConc struct {
+	ID, PagoID, VentaID, CobroRecibidoID, AsociadoID int64
+	CUIT, Estado, Numero, FechaCbte, CAE, Creado     string // Numero ya viene como «0002-00000015»
+	PuntoVenta, TipoCbte, DocTipo, Condicion         int
+	DocNro, NumeroAsociado                           string // NumeroAsociado: el de la factura que anula una NC
+	Monto                                            dinero.Centavos
+	// Medio del pago del que nace ("" si es una C de efectivo o fiado, un cobro recibido o una NC).
+	Medio string
+}
+
+// EsNC dice si es una Nota de Crédito C.
+func (c ComprobanteConc) EsNC() bool { return c.TipoCbte == 13 }
+
+// ConCAE dice si el comprobante tiene CAE (cuenta como facturado).
+func (c ComprobanteConc) ConCAE() bool { return c.CAE != "" }
+
+// CobroConc es un cobro recibido sin venta (RN-23).
+type CobroConc struct {
+	ID, PagoID                  int64
+	CUIT, Cuenta, Estado, Fecha string
+	Monto                       dinero.Centavos
+}
+
+// DevolucionConc es una devolución del mes con lo que hay que saber de sus medios y sus NC.
+type DevolucionConc struct {
+	ID, VentaID            int64
+	Fecha, CUIT            string
+	Monto, DigitalDevuelto dinero.Centavos
+	Facturada              bool // el pago digital devuelto tenía comprobante con CAE
+	NotasDeCredito         int
+}
+
+// ConsultaCuenta es la última consulta de una cuenta con cobros recibidos (RF-80).
+type ConsultaCuenta struct {
+	CuentaID             int64
+	CUIT, Nombre, Ultima string // Ultima vacía = todavía no consultó
+	EstadoConsulta       string
+}
+
+// EntradaConciliacion son los datos del mes que lee el repositorio, sin interpretar.
+type EntradaConciliacion struct {
+	Mes   Mes
+	Ahora time.Time
+	// Pagos: pagos digitales aprobados del mes (positivos) y devoluciones digitales del mes (negativos).
+	Pagos []PagoConc
+	// ComprobantesDePagos: los comprobantes tipo 11 de esos pagos, de cualquier mes.
+	ComprobantesDePagos  []ComprobanteConc
+	Cobros               []CobroConc
+	ComprobantesDeCobros []ComprobanteConc
+	// ConCAE: todos los comprobantes con CAE cuya fecha_cbte cae en el mes (facturas y NC), de cualquier origen.
+	ConCAE       []ComprobanteConc
+	Devoluciones []DevolucionConc
+	Consultas    []ConsultaCuenta
+}
+
+// Referencia dice de qué nace una inconsistencia.
+type Referencia struct {
+	PagoID, VentaID, CobroRecibidoID, ComprobanteID, DevolucionID int64
+}
+
+// Inconsistencia es un caso para revisar, con la acción sugerida y la pantalla que ya existe para resolverlo.
+type Inconsistencia struct {
+	Tipo, CUIT, Detalle string
+	Acciones            []string
+	Pantalla            string
+	Ref                 Referencia
+	Fecha               string // día «AAAA-MM-DD» del pago, cobro o devolución
+	Monto               dinero.Centavos
+	MontoComprobante    *dinero.Centavos
+}
+
+// FacturadoOtroMes es un pago del mes cuyo comprobante tiene fecha de otro mes: no es una inconsistencia.
+type FacturadoOtroMes struct {
+	CUIT        string
+	PagoID      int64
+	Monto       dinero.Centavos
+	Comprobante int64
+	FechaCbte   string
+}
+
+// TotalesCuit son los números de un CUIT en el mes (RF-89 e).
+type TotalesCuit struct {
+	CUIT string
+	// Facturas y NC con CAE del mes por fecha_cbte; Facturado = Facturas − NC. PorC: parte de Facturas por «C» (efectivo o fiado).
+	Facturas, NotasCredito, Facturado, FacturadoPorC dinero.Centavos
+	// CobradoDigital: pagos digitales − devoluciones digitales + cobros recibidos que no son «No es venta».
+	CobradoDigital       dinero.Centavos
+	CantFacturas, CantNC int
+}
+
+// Resultado es la conciliación completa; con los mismos datos da siempre lo mismo.
+type Resultado struct {
+	Mes             Mes
+	Totales         []TotalesCuit
+	Inconsistencias []Inconsistencia
+	OtroMes         []FacturadoOtroMes
+	NotasCredito    []ComprobanteConc
+	Devoluciones    []DevolucionConc
+	Consultas       []ConsultaCuenta
+}
+
+func dia(utc string) string {
+	t, err := time.Parse("2006-01-02T15:04:05.000Z", utc)
+	if err != nil {
+		return ""
+	}
+	return t.Add(-3 * time.Hour).Format("2006-01-02")
+}
+
+func vigente(c ComprobanteConc) bool { return c.TipoCbte == 11 && c.Estado != "Descartado" }
+
+func conCAEEstado(estado string) bool {
+	return estado == "FacturadaCAE" || estado == "ConNCParcial" || estado == "AnuladaConNC"
+}
+
+// pendienteVencido: PendienteCAE de más de 24 h desde que nació (RN-19).
+func pendienteVencido(c ComprobanteConc, ahora time.Time) bool {
+	t, err := time.Parse("2006-01-02T15:04:05.000Z", c.Creado)
+	return err == nil && c.Estado == "PendienteCAE" && ahora.Sub(t) > HorasPendienteVencido*time.Hour
+}
+
+// juzgar devuelve la inconsistencia de un origen (pago o cobro) según su comprobante, o nil. esperado es lo que tiene que
+// facturar ese origen; otroMes se completa si el comprobante tiene CAE y es de otro mes.
+func juzgar(inc Inconsistencia, esperado dinero.Centavos, cs []ComprobanteConc, mes Mes, ahora time.Time, sinFactura string) (*Inconsistencia, *ComprobanteConc) {
+	var vig *ComprobanteConc
+	descartado := false
+	for i := range cs {
+		switch {
+		case vigente(cs[i]):
+			if vig == nil {
+				vig = &cs[i]
+			}
+		case cs[i].TipoCbte == 11:
+			descartado = true
+		}
+	}
+	inc.Monto = esperado
+	switch {
+	case vig == nil && descartado:
+		inc.Tipo, inc.Acciones, inc.Pantalla = IncDescartado, []string{AccionFacturar}, PantallaComprobantes
+		inc.Detalle = "El comprobante fue descartado por el Dueño y no hay otro."
+		return &inc, nil
+	case vig == nil:
+		inc.Tipo = sinFactura
+		inc.Acciones, inc.Pantalla = []string{AccionFacturar}, PantallaComprobantes
+		inc.Detalle = "Cobrado sin comprobante con CAE."
+		if sinFactura == IncCobroSinFactura {
+			inc.Acciones, inc.Pantalla = []string{AccionFacturar, AccionMarcarNoVenta}, PantallaCobros
+			inc.Detalle = "Cobro recibido sin venta, sin factura y sin la marca «No es venta»."
+		}
+		return &inc, nil
+	}
+	inc.Ref.ComprobanteID = vig.ID
+	m := vig.Monto
+	inc.MontoComprobante = &m
+	switch {
+	case vig.Estado == "RechazadaARCA":
+		inc.Tipo, inc.Acciones, inc.Pantalla = IncRechazado, []string{AccionRevisar}, PantallaContingencia
+		inc.Detalle = "ARCA rechazó el comprobante y sigue sin resolver."
+		return &inc, nil
+	case pendienteVencido(*vig, ahora):
+		inc.Tipo, inc.Acciones, inc.Pantalla = IncPendienteVencido, []string{AccionRevisar}, PantallaContingencia
+		inc.Detalle = "El comprobante sigue en trámite hace más de 24 horas."
+		return &inc, nil
+	case vig.Monto != esperado:
+		inc.Tipo, inc.Acciones, inc.Pantalla = IncMontoDistinto, []string{AccionRevisar}, PantallaComprobantes
+		inc.Detalle = "El monto del comprobante no es el del cobro."
+		return &inc, nil
+	}
+	if vig.ConCAE() && conCAEEstado(vig.Estado) && MesDeDia(vig.FechaCbte) != mes {
+		return nil, vig
+	}
+	return nil, nil
+}
+
+// Conciliar cruza los cobros digitales con los comprobantes del mes (RF-89). No decide nada por nadie: solo informa.
+func Conciliar(e EntradaConciliacion) Resultado {
+	r := Resultado{Mes: e.Mes, NotasCredito: []ComprobanteConc{}, Inconsistencias: []Inconsistencia{}, OtroMes: []FacturadoOtroMes{},
+		Devoluciones: e.Devoluciones, Consultas: e.Consultas}
+	tot := map[string]*TotalesCuit{}
+	de := func(cuit string) *TotalesCuit {
+		if tot[cuit] == nil {
+			tot[cuit] = &TotalesCuit{CUIT: cuit}
+		}
+		return tot[cuit]
+	}
+	porPago := map[int64][]ComprobanteConc{}
+	for _, c := range e.ComprobantesDePagos {
+		porPago[c.PagoID] = append(porPago[c.PagoID], c)
+	}
+	porCobro := map[int64][]ComprobanteConc{}
+	for _, c := range e.ComprobantesDeCobros {
+		porCobro[c.CobroRecibidoID] = append(porCobro[c.CobroRecibidoID], c)
+	}
+	ahora := e.Ahora.UTC()
+
+	for _, p := range e.Pagos {
+		if !esDigital(p.Medio) {
+			continue
+		}
+		cuit := p.CUIT
+		cs := porPago[p.ID]
+		if cuit == "" {
+			for _, c := range cs {
+				if vigente(c) {
+					cuit = c.CUIT
+				}
+			}
+		}
+		de(cuit).CobradoDigital += p.Monto // las devoluciones traen monto negativo
+		if p.DevolucionID != 0 {
+			continue
+		}
+		esperado := p.Monto
+		if p.MovimientoCCID != 0 {
+			// Un cobro de cuenta corriente solo factura lo imputado a cargos no facturados (RN-01).
+			esperado = p.FacturableCC
+			if esperado == 0 {
+				continue
+			}
+		}
+		inc := Inconsistencia{CUIT: cuit, Fecha: dia(p.Fecha), Ref: Referencia{PagoID: p.ID, VentaID: p.VentaID}}
+		malo, otro := juzgar(inc, esperado, cs, e.Mes, ahora, IncSinComprobante)
+		if malo != nil {
+			r.Inconsistencias = append(r.Inconsistencias, *malo)
+		}
+		if otro != nil {
+			r.OtroMes = append(r.OtroMes, FacturadoOtroMes{CUIT: cuit, PagoID: p.ID, Monto: esperado, Comprobante: otro.ID, FechaCbte: otro.FechaCbte})
+		}
+	}
+
+	for _, c := range e.Cobros {
+		// Un cobro vinculado a una venta (pago_id) se cuenta una sola vez, por el pago (RF-89, RN-23).
+		if c.PagoID != 0 || c.Estado == "NoEsVenta" {
+			continue
+		}
+		de(c.CUIT).CobradoDigital += c.Monto
+		cs := porCobro[c.ID]
+		// Una factura anulada con NC es una resolución del Dueño: no se vuelve a reclamar.
+		anulada := false
+		for _, x := range cs {
+			if vigente(x) && x.Estado == "AnuladaConNC" {
+				anulada = true
+			}
+		}
+		if anulada {
+			continue
+		}
+		inc := Inconsistencia{CUIT: c.CUIT, Fecha: dia(c.Fecha), Ref: Referencia{CobroRecibidoID: c.ID}}
+		malo, otro := juzgar(inc, c.Monto, cs, e.Mes, ahora, IncCobroSinFactura)
+		if malo != nil {
+			r.Inconsistencias = append(r.Inconsistencias, *malo)
+		}
+		if otro != nil {
+			r.OtroMes = append(r.OtroMes, FacturadoOtroMes{CUIT: c.CUIT, Monto: c.Monto, Comprobante: otro.ID, FechaCbte: otro.FechaCbte})
+		}
+	}
+
+	for _, d := range e.Devoluciones {
+		if d.DigitalDevuelto > 0 && d.Facturada && d.NotasDeCredito == 0 {
+			r.Inconsistencias = append(r.Inconsistencias, Inconsistencia{Tipo: IncDevolucionSinNC, CUIT: d.CUIT, Fecha: dia(d.Fecha),
+				Detalle: "Se devolvió un pago facturado y no hay Nota de Crédito.", Acciones: []string{AccionRevisar}, Pantalla: PantallaDevoluciones,
+				Monto: d.DigitalDevuelto, Ref: Referencia{DevolucionID: d.ID, VentaID: d.VentaID}})
+		}
+	}
+
+	for _, c := range e.ConCAE {
+		t := de(c.CUIT)
+		if c.EsNC() {
+			t.NotasCredito += c.Monto
+			t.CantNC++
+			r.NotasCredito = append(r.NotasCredito, c)
+			continue
+		}
+		t.Facturas += c.Monto
+		t.CantFacturas++
+		// «C» a pedido: efectivo o fiado de una venta, sin pago digital detrás.
+		if c.VentaID != 0 && c.PagoID == 0 {
+			t.FacturadoPorC += c.Monto
+		}
+	}
+	for _, c := range e.Consultas {
+		de(c.CUIT)
+	}
+	for _, t := range tot {
+		t.Facturado = t.Facturas - t.NotasCredito
+		r.Totales = append(r.Totales, *t)
+	}
+	slices.SortFunc(r.Totales, func(a, b TotalesCuit) int { return cmp.Compare(a.CUIT, b.CUIT) })
+	slices.SortFunc(r.Inconsistencias, func(a, b Inconsistencia) int {
+		return cmp.Or(cmp.Compare(a.CUIT, b.CUIT), cmp.Compare(a.Fecha, b.Fecha), cmp.Compare(a.Tipo, b.Tipo),
+			cmp.Compare(a.Ref.PagoID, b.Ref.PagoID), cmp.Compare(a.Ref.CobroRecibidoID, b.Ref.CobroRecibidoID), cmp.Compare(a.Ref.DevolucionID, b.Ref.DevolucionID))
+	})
+	slices.SortFunc(r.OtroMes, func(a, b FacturadoOtroMes) int {
+		return cmp.Or(cmp.Compare(a.CUIT, b.CUIT), cmp.Compare(a.PagoID, b.PagoID), cmp.Compare(a.Comprobante, b.Comprobante))
+	})
+	slices.SortFunc(r.NotasCredito, func(a, b ComprobanteConc) int {
+		return cmp.Or(cmp.Compare(a.CUIT, b.CUIT), cmp.Compare(a.FechaCbte, b.FechaCbte), cmp.Compare(a.ID, b.ID))
+	})
+	slices.SortFunc(r.Devoluciones, func(a, b DevolucionConc) int { return cmp.Compare(a.ID, b.ID) })
+	slices.SortFunc(r.Consultas, func(a, b ConsultaCuenta) int {
+		return cmp.Or(cmp.Compare(a.CUIT, b.CUIT), cmp.Compare(a.CuentaID, b.CuentaID))
+	})
+	return r
+}
