@@ -14,6 +14,9 @@ import (
 type FiltroBusqueda struct {
 	Tipo  dominio.TipoBusqueda
 	Texto string
+	// TurnoID es el turno abierto de la caja (0 = sin turno, como el
+	// consultor): los más vendidos se recalculan cuando cambia (RF-87).
+	TurnoID int64
 }
 
 // FilaBusqueda es un producto encontrado, listo para mostrar y agregar.
@@ -54,15 +57,19 @@ type FiltroCandidatos struct {
 	Palabras          []string
 	PrefijoReferencia string
 	PrefijoBarra      string
+	// TodosPorNombre: con Palabras, devuelve todos los vendibles (búsqueda
+	// tolerante, RF-87); el servicio confirma en Go.
+	TodosPorNombre bool
 }
 
 // CandidatoBusqueda es un producto vendible que puede coincidir. PorCodigo:
 // coincidió por prefijo de referencia o de CODIGO_BARRA.
 type CandidatoBusqueda struct {
-	ProductoID int64
-	Nombre     string
-	Marca      *string
-	PorCodigo  bool
+	ProductoID  int64
+	Nombre      string
+	Marca       *string
+	CategoriaID int64
+	PorCodigo   bool
 }
 
 // soloDigitos dice si s tiene solo dígitos ASCII (y al menos uno).
@@ -99,10 +106,26 @@ func (s *Servicio) BuscarProductos(ctx context.Context, q db.Ejecutor, f FiltroB
 	// los exactos aparte, por índice (revisión F4, ronda 1).
 	var f2 FiltroCandidatos
 	porNombre := f.Tipo != dominio.BusquedaReferencia
-	var palabras []string
+	tolerante := porNombre && s.busq.Tolerante
+	var (
+		palabras []string
+		sinon    dominio.Sinonimos
+	)
 	if porNombre {
 		palabras = dominio.Palabras(texto)
 		f2.Palabras = palabras
+		f2.TodosPorNombre = tolerante
+	}
+	if tolerante {
+		lista, err := s.repo.ListarSinonimos(ctx, q, true)
+		if err != nil {
+			return ResultadoBusqueda{}, err
+		}
+		sinon = dominio.ArmarSinonimos(lista)
+	}
+	vendidos, err := s.masVendidos(ctx, q, f.TurnoID)
+	if err != nil {
+		return ResultadoBusqueda{}, err
 	}
 	digitos := f.Tipo != dominio.BusquedaNombre && soloDigitos(texto)
 	if digitos {
@@ -153,15 +176,13 @@ func (s *Servicio) BuscarProductos(ctx context.Context, q db.Ejecutor, f FiltroB
 			if !porNombre {
 				continue
 			}
-			conMarca := normal
-			if c.Marca != nil {
-				conMarca += " " + dominio.NormalizarTexto(*c.Marca)
-			}
-			if !dominio.CoincideTodas(palabras, conMarca) {
+			var ok bool
+			pb := dominio.NuevoProductoBuscable(normal, c.Marca, c.CategoriaID)
+			if co, ok = dominio.CoincidenciaNombrePorPalabras(palabras, pb, tolerante, sinon); !ok {
 				continue
 			}
 		}
-		cands = append(cands, dominio.Candidato{ProductoID: c.ProductoID, Nombre: c.Nombre, Coincidencia: co, Normal: normal})
+		cands = append(cands, dominio.Candidato{ProductoID: c.ProductoID, Nombre: c.Nombre, Coincidencia: co, Normal: normal, Vendidos: vendidos[c.ProductoID]})
 	}
 
 	elegidos, hayMas := dominio.OrdenarYRecortar(cands, dominio.TopeBusqueda)

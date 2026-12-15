@@ -1,0 +1,132 @@
+// Package servicio implementa los casos de uso de ofertas (RF-14, RF-84, RN-18, RN-25):
+// ABM con piso de margen, activar y finalizar, alertas de piso y lectura para la caja.
+// Sin red ni IA: solo SQLite y el reloj (CP-61).
+package servicio
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"pos/backend/internal/ofertas/dominio"
+	"pos/backend/internal/shared/auditoria"
+	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/registro"
+	"pos/backend/internal/shared/reloj"
+)
+
+// AccionOfertaBajoPiso es la acción de auditoría de una oferta guardada o activada
+// bajo el piso de margen con el PIN del Dueño (RN-25, RN-21).
+const AccionOfertaBajoPiso = "OFERTA_BAJO_PISO"
+
+// Acciones devuelve las acciones de auditoría que usa el módulo.
+func Acciones() []string { return []string{AccionOfertaBajoPiso} }
+
+// ErrSinDispositivo: el pedido no vino de un dispositivo emparejado.
+var ErrSinDispositivo = dominio.NuevoError("sin_dispositivo", "Este equipo no está emparejado.")
+
+// Estado de una oferta (7.2).
+type Estado string
+
+// Estados de la oferta: BORRADOR → ACTIVA → FINALIZADA (final).
+const (
+	EstadoBorrador   Estado = "BORRADOR"
+	EstadoActiva     Estado = "ACTIVA"
+	EstadoFinalizada Estado = "FINALIZADA"
+)
+
+// AutorizadorPIN valida el PIN del Dueño fuera de toda transacción (RN-21).
+type AutorizadorPIN interface {
+	VerificarDueno(ctx context.Context, accion string, operadorID, dispositivoID int64, pin registro.Secreto) (int64, error)
+}
+
+// Catalogo da los datos vigentes de los productos: precio normal, costo (real o no),
+// margen estimado (del producto o de su categoría), tipo y nombre. Un producto
+// ausente o dado de baja no está en el mapa.
+type Catalogo interface {
+	ProductosParaOferta(ctx context.Context, q db.Ejecutor, ids []int64) (map[int64]dominio.ItemOferta, error)
+}
+
+// Guardada es la oferta tal como está en la base: los ítems solo llevan producto, cantidad y rol.
+type Guardada struct {
+	ID int64
+	dominio.Oferta
+	Estado    Estado
+	Origen    string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// Conflicto es un producto que ya está en otra oferta ACTIVA con vigencia superpuesta.
+type Conflicto struct {
+	ProductoID int64
+	OfertaID   int64
+	Titulo     string
+}
+
+// Aviso es una fila de OFERTA_AVISO (RF-84): uno por oferta y venta.
+type Aviso struct {
+	ID         int64
+	OfertaID   int64
+	VentaID    int64
+	UsuarioID  int64
+	MostradoEn time.Time
+	Aceptado   bool
+}
+
+// Repositorio persiste las ofertas y sus avisos. Todo corre en el ejecutor de quien llama.
+type Repositorio interface {
+	Insertar(ctx context.Context, q db.Ejecutor, g Guardada, ahora time.Time) (int64, error)
+	// Actualizar reescribe los campos y los ítems (no el estado ni el origen).
+	Actualizar(ctx context.Context, q db.Ejecutor, g Guardada, ahora time.Time) error
+	ActualizarTituloYHasta(ctx context.Context, q db.Ejecutor, id int64, titulo string, hasta, ahora time.Time) error
+	CambiarEstado(ctx context.Context, q db.Ejecutor, id int64, estado Estado, ahora time.Time) error
+	Leer(ctx context.Context, q db.Ejecutor, id int64) (Guardada, bool, error)
+	Listar(ctx context.Context, q db.Ejecutor, estado Estado) ([]Guardada, error)
+	// Solapadas devuelve los productos de la lista que están en otra oferta ACTIVA
+	// (distinta de excluirID) cuya vigencia se superpone con [desde, hasta]; con
+	// incluirBorradores también los de ofertas en BORRADOR.
+	Solapadas(ctx context.Context, q db.Ejecutor, productoIDs []int64, desde, hasta time.Time, excluirID int64, incluirBorradores bool) ([]Conflicto, error)
+	// Duplicada busca una venta cruzada BORRADOR o ACTIVA (sin mirar la vigencia) con exactamente
+	// esos disparadores y ese complemento (RF-85 a).
+	Duplicada(ctx context.Context, q db.Ejecutor, disparadores []int64, complemento int64) (Conflicto, bool, error)
+	// ContarAvisos devuelve los avisos mostrados y los aceptados de la oferta (RF-85 b).
+	ContarAvisos(ctx context.Context, q db.Ejecutor, ofertaID int64) (mostrados, aceptados int, err error)
+	TieneVentas(ctx context.Context, q db.Ejecutor, id int64) (bool, error)
+	LeerAviso(ctx context.Context, q db.Ejecutor, ventaID, ofertaID int64) (Aviso, bool, error)
+	InsertarAviso(ctx context.Context, q db.Ejecutor, a Aviso, ahora time.Time) (int64, error)
+	AceptarAviso(ctx context.Context, q db.Ejecutor, id int64) error
+}
+
+// Servicio junta los casos de uso de ofertas.
+type Servicio struct {
+	base     *db.Base
+	repo     Repositorio
+	cat      Catalogo
+	reloj    reloj.Reloj
+	aud      *auditoria.Servicio
+	pin      AutorizadorPIN
+	margenPB dinero.PuntosBasicos
+	ventas   Ventas
+	combos   dominio.ConfigCombos
+}
+
+// Nuevo arma el servicio. margenMinimoPB es el margen por defecto de las ofertas
+// (flag oferta_margen_minimo_pb).
+func Nuevo(base *db.Base, repo Repositorio, cat Catalogo, rel reloj.Reloj, aud *auditoria.Servicio,
+	pin AutorizadorPIN, margenMinimoPB dinero.PuntosBasicos) *Servicio {
+	return &Servicio{base: base, repo: repo, cat: cat, reloj: rel, aud: aud, pin: pin, margenPB: margenMinimoPB}
+}
+
+func (s *Servicio) ahora() time.Time { return s.reloj.Ahora().UTC().Truncate(time.Millisecond) }
+
+// enLectura corre fn con q, o con una lectura propia si q es nil.
+func (s *Servicio) enLectura(ctx context.Context, q db.Ejecutor, fn func(q db.Ejecutor) error) error {
+	if q != nil {
+		return fn(q)
+	}
+	return s.base.EnLectura(ctx, fn)
+}
+
+var errSinOperador = errors.New("ofertas: pedido sin operador")

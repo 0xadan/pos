@@ -18,7 +18,7 @@ El Dueño no está: **nunca uses AskUserQuestion ni esperes una respuesta.** Tod
    - una tarea `T-…`: nueva (flujo `tarea`) o con registro abierto (flujo `retomar`);
    - `CIERRE-<etapa>`: sección 6.
 3. Árbol: nunca `git switch main` (main vive en el worktree principal). Tarea nueva: `git switch -c tarea/<ID> main`; si la rama existe, `git switch tarea/<ID>`. Fuera de una tarea el worktree queda en `git switch --detach main`. Cambios sin commitear que no son de tu unidad → bloquear (motivo F).
-4. Una tarea anterior del plan sin tildar que no figura como dependencia no te frena. Si en F1 descubrís que necesitás su código, bloqueá (motivo B).
+4. Una tarea anterior del plan sin tildar que no figura como dependencia no te frena. Si en F1 descubrís que necesitás su código: agregá «Depende de <otra ID>.» a la entrada de tu tarea en `docs/PLAN_IMPLEMENTACION.md` (commit en tu rama, se integra con ella) y bloqueá con el motivo exacto `espera <otra ID>: <qué necesitás>` (sección 5). No es una pregunta para el Dueño.
 
 ## 2. Qué decidís solo (autonomía vigente)
 | Campo | Valor | Qué hacés |
@@ -50,6 +50,7 @@ Flujo `tarea` (F0 a F7) en **modo A**, con estos reemplazos:
   2. `scripts/agentes/carril.sh integrar tarea/<ID> "Merge <ID>: <título corto>"`. Trae `main` a la rama, corre `make test` si `main` se había movido, mergea con `--no-ff` en el principal, borra la rama, libera tus reservas y avisa a la cola.
   3. Salidas de `integrar`: `4` conflicto con main → sección 5; `5` `make test` en rojo con main adentro → corregilo en tu rama como ronda de F4 y volvé a integrar; `6` el principal tiene cambios que chocan → un reintento después de trabajar otra cosa de tu unidad; si sigue, bloquear.
   4. `python3 scripts/agentes/cola.py nota "Bitácora" "<ID>: <resultado en una línea>"`.
+  5. Las tareas que esperaban la tuya (`cola.py estado`) se destraban solas. Si alguna quedó bloqueada con un motivo que no nombra tu ID, destrabala vos con `python3 scripts/agentes/cola.py desbloquear <otra ID>`: nunca le dejes al Dueño una nota pidiéndole que la destrabe.
 
 ## 4. Dueño delegado
 Subagente `general-purpose` con `model: "fable"` y un prompt nuevo (sin tu razonamiento):
@@ -65,8 +66,8 @@ Para acortar las vueltas, pasale al `arquitecto` estos mismos criterios **antes*
 ## 5. Conflictos al integrar y bloqueos
 - **Conflicto aditivo** (los dos lados agregan líneas y no se contradicen) en archivos de cableado o de registro — `backend/cmd/server/main.go` y el registro de rutas, `CLAUDE.md`, `CHANGELOG.md`, `docs/PLAN_IMPLEMENTACION.md`, `docs/tareas/*.md`, `config/*.json`: `git merge main` en tu rama, conservá **los dos lados**, `make test` y `make lint`, commit `Merge main en tarea/<ID>` y volvé a `integrar`.
 - Cualquier otro conflicto (la misma función cambiada por dos tareas, una migración, lógica de dominio) → `git merge --abort` y bloquear (motivo F).
-- **Bloquear** (motivos B, C, D, F, G, o `PARAR` del delegado) frena **esa tarea**, no la corrida: `ESTADO.md` con fase, motivo y la pregunta exacta con opciones (y cuál tomarías); commit parcial en `tarea/<ID>` (`<ID>: avance parcial (F<n>)`, no se integra); `git switch --detach main`; `python3 scripts/agentes/cola.py bloquear <ID> "<motivo>"` y `python3 scripts/agentes/cola.py nota "Para el Dueño" "<ID>: <pregunta y opciones>"`. Sin commit en main. El Dueño la destraba con `cola.py desbloquear <ID>`.
-- **Esperar la migración de otra tarea** (el runner no admite huecos) no es una pregunta para el Dueño: dejá la tarea lista en su rama y bloqueala con el motivo exacto `espera la migración NNNN de <otra ID>`. La cola la destraba sola cuando esa migración llega a main; no escribas nota en «Para el Dueño».
+- **Bloquear** (motivos C, D, F, G, o `PARAR` del delegado) frena **esa tarea**, no la corrida: `ESTADO.md` con fase, motivo y la pregunta exacta con opciones (y cuál tomarías); commit parcial en `tarea/<ID>` (`<ID>: avance parcial (F<n>)`, no se integra); `git switch --detach main`; `python3 scripts/agentes/cola.py bloquear <ID> "<motivo>"` y `python3 scripts/agentes/cola.py nota "Para el Dueño" "<ID>: <pregunta y opciones>"`. Sin commit en main. El Dueño la destraba con `cola.py desbloquear <ID>`.
+- **Esperar a otra tarea** (motivo B) o **su migración** (el runner no admite huecos) no es una pregunta para el Dueño: commit de lo hecho en tu rama, `git switch --detach main` y bloqueá con el motivo exacto `espera <otra ID>: <qué necesitás>` o `espera la migración NNNN de <otra ID>`. La cola la destraba sola cuando esa tarea o esa migración llega a main; no escribas nota en «Para el Dueño». Vale también para `CIERRE-<etapa>` (`cola.py bloquear CIERRE-PC-4 "espera la migración 0039 de T-PC5-01"`): mientras espera, la cola te da otro trabajo y después te devuelve el cierre. Nunca gastes iteraciones vacías esperando.
 - **Notas resueltas:** si una nota de «Para el Dueño» ya no hace falta (lo resolviste vos o ya pasó), sacala con `python3 scripts/agentes/cola.py nota-hecha "<texto que la identifica>"`. `cola.py nota` no repite una nota igual a otra de la misma sección.
 - **Temporales:** usá `$TMPDIR` (es de la iteración y el script lo borra al terminar). Nunca carpetas fijas en `/tmp`.
 

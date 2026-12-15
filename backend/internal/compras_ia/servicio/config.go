@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"regexp"
 	"strings"
 )
 
@@ -16,7 +17,14 @@ const (
 	loteMin, loteMax       = 1, 100
 	timeoutMin, timeoutMax = 5, 300
 	tokensMin, tokensMax   = 256, 65536
+	cupoMin, cupoMax       = 1, 200 // asistente.cupo_diario (RN-24)
+
+	// Boletas (T-PC5-09, RF-41, RN-24).
+	boletaConfianzaMin, boletaConfianzaMax = 1, 100
+	boletaLecturasMin, boletaLecturasMax   = 1, 500
 )
+
+var modeloImagenRe = regexp.MustCompile(`^[a-z0-9.-]{1,64}$`)
 
 // Config es la configuración de la IA (config/ia.json). Es comparable.
 type Config struct {
@@ -26,6 +34,13 @@ type Config struct {
 	Lote            int
 	TimeoutSegundos int
 	MaxOutputTokens int
+	ModeloImagen    string // RF-56; opcional en ia.json
+	CupoDiario      int    // consultas del asistente por día local (RN-24); bloque opcional "asistente"
+
+	// BoletaConfianzaMinima: bajo este valor (1 a 100) una línea leída es dudosa.
+	BoletaConfianzaMinima int
+	// BoletaLecturasPorDia: tope de lecturas de boleta por día local (1 a 500).
+	BoletaLecturasPorDia int
 }
 
 // ConfigPorDefecto son los valores del config/ia.json del repositorio.
@@ -37,6 +52,11 @@ func ConfigPorDefecto() Config {
 		Lote:            50,
 		TimeoutSegundos: 60,
 		MaxOutputTokens: 8192,
+		ModeloImagen:    "gemini-nano-banana-3",
+		CupoDiario:      30,
+
+		BoletaConfianzaMinima: 80,
+		BoletaLecturasPorDia:  30,
 	}
 }
 
@@ -48,6 +68,29 @@ type configJSON struct {
 	Lote            *int    `json:"lote"`
 	TimeoutSegundos *int    `json:"timeout_segundos"`
 	MaxOutputTokens *int    `json:"max_output_tokens"`
+	ModeloImagen    *string `json:"modelo_imagen"`
+	// Asistente es el bloque opcional; "null" se distingue de la ausencia.
+	Asistente json.RawMessage `json:"asistente"`
+
+	// RawMessage distingue ausente (nil) de null.
+	BoletaConfianzaMinima json.RawMessage `json:"boleta_confianza_minima"`
+	BoletaLecturasPorDia  json.RawMessage `json:"boleta_lecturas_por_dia"`
+}
+
+type asistenteJSON struct {
+	CupoDiario json.RawMessage `json:"cupo_diario"`
+}
+
+// opcionalEntero lee un entero opcional: ausente = def; null o no entero = error.
+func opcionalEntero(raw json.RawMessage, def int, campo string) (int, error) {
+	if raw == nil {
+		return def, nil
+	}
+	var v int
+	if err := json.Unmarshal(raw, &v); err != nil || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+		return 0, fmt.Errorf("%s tiene que ser un entero", campo)
+	}
+	return v, nil
 }
 
 // CargarConfig lee config/ia.json. Sin archivo, devuelve ConfigPorDefecto.
@@ -81,6 +124,26 @@ func CargarConfig(ruta string) (Config, error) {
 		Lote:            *cj.Lote,
 		TimeoutSegundos: *cj.TimeoutSegundos,
 		MaxOutputTokens: *cj.MaxOutputTokens,
+		ModeloImagen:    ConfigPorDefecto().ModeloImagen,
+		CupoDiario:      ConfigPorDefecto().CupoDiario,
+
+		BoletaConfianzaMinima: ConfigPorDefecto().BoletaConfianzaMinima,
+		BoletaLecturasPorDia:  ConfigPorDefecto().BoletaLecturasPorDia,
+	}
+	if cj.Asistente != nil {
+		if err := c.leerAsistente(cj.Asistente); err != nil {
+			return Config{}, fmt.Errorf("config ia %s: %w", ruta, err)
+		}
+	}
+	if cj.ModeloImagen != nil {
+		c.ModeloImagen = *cj.ModeloImagen
+	}
+	var errB error
+	if c.BoletaConfianzaMinima, errB = opcionalEntero(cj.BoletaConfianzaMinima, c.BoletaConfianzaMinima, "boleta_confianza_minima"); errB != nil {
+		return Config{}, fmt.Errorf("config ia %s: %w", ruta, errB)
+	}
+	if c.BoletaLecturasPorDia, errB = opcionalEntero(cj.BoletaLecturasPorDia, c.BoletaLecturasPorDia, "boleta_lecturas_por_dia"); errB != nil {
+		return Config{}, fmt.Errorf("config ia %s: %w", ruta, errB)
 	}
 	if err := c.validar(); err != nil {
 		return Config{}, fmt.Errorf("config ia %s: %w", ruta, err)
@@ -88,10 +151,34 @@ func CargarConfig(ruta string) (Config, error) {
 	return c, nil
 }
 
+func (c *Config) leerAsistente(b json.RawMessage) error {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	var a asistenteJSON
+	if err := dec.Decode(&a); err != nil {
+		return fmt.Errorf("asistente: %w", err)
+	}
+	if bytes.Equal(bytes.TrimSpace(b), []byte("null")) {
+		return errors.New("asistente: tiene que ser un objeto")
+	}
+	if a.CupoDiario != nil {
+		var n int // un null, un decimal o un texto no entran en un int
+		if bytes.Equal(bytes.TrimSpace(a.CupoDiario), []byte("null")) || json.Unmarshal(a.CupoDiario, &n) != nil {
+			return errors.New("asistente.cupo_diario tiene que ser un entero")
+		}
+		c.CupoDiario = n
+	}
+	return nil
+}
+
 func (c Config) validar() error {
 	switch {
 	case strings.TrimSpace(c.Modelo) == "":
 		return errors.New("modelo vacío")
+	case !modeloImagenRe.MatchString(c.ModeloImagen):
+		return errors.New("modelo_imagen no es válido")
+	case c.CupoDiario < cupoMin || c.CupoDiario > cupoMax:
+		return fmt.Errorf("asistente.cupo_diario fuera de %d a %d", cupoMin, cupoMax)
 	case strings.TrimSpace(c.APIRevision) == "":
 		return errors.New("api_revision vacía")
 	case !strings.HasPrefix(c.Endpoint, "https://") || len(c.Endpoint) == len("https://"):
@@ -100,6 +187,10 @@ func (c Config) validar() error {
 		return fmt.Errorf("lote fuera de %d a %d", loteMin, loteMax)
 	case c.TimeoutSegundos < timeoutMin || c.TimeoutSegundos > timeoutMax:
 		return fmt.Errorf("timeout_segundos fuera de %d a %d", timeoutMin, timeoutMax)
+	case c.BoletaConfianzaMinima < boletaConfianzaMin || c.BoletaConfianzaMinima > boletaConfianzaMax:
+		return fmt.Errorf("boleta_confianza_minima fuera de %d a %d", boletaConfianzaMin, boletaConfianzaMax)
+	case c.BoletaLecturasPorDia < boletaLecturasMin || c.BoletaLecturasPorDia > boletaLecturasMax:
+		return fmt.Errorf("boleta_lecturas_por_dia fuera de %d a %d", boletaLecturasMin, boletaLecturasMax)
 	case c.MaxOutputTokens < tokensMin || c.MaxOutputTokens > tokensMax:
 		return fmt.Errorf("max_output_tokens fuera de %d a %d", tokensMin, tokensMax)
 	}

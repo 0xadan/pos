@@ -11,6 +11,7 @@ import (
 
 	"pos/backend/internal/compras_ia/adaptadores/falso"
 	"pos/backend/internal/compras_ia/adaptadores/gemini"
+	"pos/backend/internal/compras_ia/adaptadores/herramientas"
 	iasqlite "pos/backend/internal/compras_ia/adaptadores/sqlite"
 	"pos/backend/internal/compras_ia/dominio"
 	ia "pos/backend/internal/compras_ia/servicio"
@@ -49,7 +50,7 @@ var errArgumentos = errors.New("argumentos desconocidos")
 // armarIA arma el servicio de la IA con el adaptador del LLM elegido por
 // POS_LLM. Lo comparten el servidor y llm-clave (que no lee el catálogo:
 // catalogo puede ir nil).
-func armarIA(ctx context.Context, ini *arranque, llm string, cfgIA ia.Config, habilitada bool, catalogo ia.LectorCatalogo, logger *slog.Logger) (*ia.Servicio, error) {
+func armarIA(ctx context.Context, ini *arranque, llm string, cfgIA ia.Config, habilitada bool, catalogo ia.LectorCatalogo, fotos ia.FotosCatalogo, boletas ia.CatalogoBoleta, archivoBoletas ia.ArchivoBoletas, logger *slog.Logger) (*ia.Servicio, error) {
 	cif, err := cifrado.NuevoCifrador(ini.clave)
 	if err != nil {
 		return nil, err
@@ -59,25 +60,72 @@ func armarIA(ctx context.Context, ini *arranque, llm string, cfgIA ia.Config, ha
 	case config.LLMFalso:
 		puerto = falso.Nuevo()
 	default:
-		puerto = gemini.Nuevo(gemini.Config{
-			Endpoint:        cfgIA.Endpoint,
-			Modelo:          cfgIA.Modelo,
-			APIRevision:     cfgIA.APIRevision,
-			MaxOutputTokens: cfgIA.MaxOutputTokens,
-		}, &http.Client{Timeout: time.Duration(cfgIA.TimeoutSegundos) * time.Second}, logger)
+		puerto = clienteGemini(cfgIA, logger)
 	}
-	return ia.Nuevo(ia.Deps{
+	d := ia.Deps{
 		Base:         ini.base,
 		Reloj:        reloj.Sistema{},
 		Auditoria:    ini.auditoria,
 		Almacen:      iasqlite.NuevoAlmacenClave(cif),
 		Catalogo:     catalogo,
+		Fotos:        fotos,
 		LLM:          puerto,
 		Autorizador:  ini.usuarios,
 		Config:       cfgIA,
 		IAHabilitada: habilitada,
 		DuenoID:      ini.dueno.ID,
 		Logger:       logger,
+	}
+	// Boletas (T-PC5-09, RF-41): solo el servidor las cablea; llm-clave no lee boletas.
+	if boletas != nil && archivoBoletas != nil {
+		d.Boletas, d.ArchivoBoletas, d.Lecturas = boletas, archivoBoletas, iasqlite.NuevoLecturas(ini.base)
+	}
+	return ia.Nuevo(d), nil
+}
+
+// clienteGemini arma el cliente de Gemini con la configuración de ia.json.
+func clienteGemini(cfgIA ia.Config, logger *slog.Logger) *gemini.Cliente {
+	return gemini.Nuevo(gemini.Config{
+		Endpoint:        cfgIA.Endpoint,
+		Modelo:          cfgIA.Modelo,
+		ModeloImagen:    cfgIA.ModeloImagen,
+		APIRevision:     cfgIA.APIRevision,
+		MaxOutputTokens: cfgIA.MaxOutputTokens,
+	}, &http.Client{Timeout: time.Duration(cfgIA.TimeoutSegundos) * time.Second}, logger)
+}
+
+// armarAsistente arma el asistente de consultas (RF-82, RN-24) con las funciones
+// de lectura sobre los servicios ya armados. POS_LLM=falso usa el modelo falso
+// (sin red); con otro valor, Gemini por el endpoint Interactions de ia.json.
+func armarAsistente(ini *arranque, llm string, cfgIA ia.Config, asistenteHabilitado, iaHabilitada bool, dep herramientas.Dependencias, logger *slog.Logger) (*ia.Asistente, error) {
+	cif, err := cifrado.NuevoCifrador(ini.clave)
+	if err != nil {
+		return nil, err
+	}
+	catalogo, err := dominio.NuevoCatalogoAsistente(herramientas.Todas(dep)...)
+	if err != nil {
+		return nil, err
+	}
+	var conv dominio.Conversador
+	switch llm {
+	case config.LLMFalso:
+		conv = falso.NuevoConversador()
+	default:
+		conv = clienteGemini(cfgIA, logger)
+	}
+	return ia.NuevoAsistente(ia.DepsAsistente{
+		Base:                ini.base,
+		Reloj:               reloj.Sistema{},
+		Repo:                iasqlite.NuevoRepoAsistente(),
+		Almacen:             iasqlite.NuevoAlmacenClave(cif),
+		Conversador:         conv,
+		Catalogo:            catalogo,
+		Verificador:         ini.usuarios,
+		AsistenteHabilitado: asistenteHabilitado,
+		IAHabilitada:        iaHabilitada,
+		Config:              cfgIA,
+		DuenoID:             ini.dueno.ID,
+		Logger:              logger,
 	}), nil
 }
 
@@ -125,7 +173,7 @@ func runLLMClave(ctx context.Context, getenv func(string) string, lector LectorP
 		return usuarios.ErrPINSinConfigurar
 	}
 	// La configuración de la IA no hace falta para la clave: valores por defecto.
-	svc, err := armarIA(ctx, ini, cfg.LLM, ia.ConfigPorDefecto(), false, nil, logger)
+	svc, err := armarIA(ctx, ini, cfg.LLM, ia.ConfigPorDefecto(), false, nil, nil, nil, nil, logger)
 	if err != nil {
 		logger.Error("IA por terminal: no se pudo preparar el servicio", "error", err)
 		fmt.Fprintln(stderr, txtClaveIANoCambio)

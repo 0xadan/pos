@@ -59,6 +59,7 @@ func aProductoPanel(p catservicio.ProductoPanel) dominio.ProductoPanel {
 		RubroID:             p.RubroID,
 		RubroNombre:         p.RubroNombre,
 		Activo:              p.Activo,
+		FotoURL:             catdominio.URLFoto(p.ProductoID, p.FotoPath),
 	}
 }
 
@@ -211,8 +212,9 @@ func (a *Adaptador) CrearProductoConCodigoTx(ctx context.Context, tx db.Ejecutor
 // BuscarProductos busca en el catálogo por texto (A, M, B; RF-01).
 func (a *Adaptador) BuscarProductos(ctx context.Context, q db.Ejecutor, f dominio.FiltroBusqueda) (dominio.ResultadoBusqueda, error) {
 	r, err := a.svc.BuscarProductos(ctx, q, catservicio.FiltroBusqueda{
-		Tipo:  catdominio.TipoBusqueda(f.Tipo),
-		Texto: f.Texto,
+		Tipo:    catdominio.TipoBusqueda(f.Tipo),
+		Texto:   f.Texto,
+		TurnoID: f.TurnoID,
 	})
 	if err != nil {
 		return dominio.ResultadoBusqueda{}, traducirError(err)

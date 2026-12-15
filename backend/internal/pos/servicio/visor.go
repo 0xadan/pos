@@ -1,0 +1,100 @@
+package servicio
+
+import (
+	"context"
+	"errors"
+
+	"pos/backend/internal/pos/dominio"
+	"pos/backend/internal/shared/dinero"
+)
+
+// Estados de lo que muestra el visor del cliente (RF-52).
+const (
+	VisorVacio         = "vacio"
+	VisorEnCurso       = "en_curso"
+	VisorEsperandoPago = "esperando_pago"
+
+	avisoTicketVisor = "ticket_visor"
+)
+
+// VisorItem es una línea del ticket tal como la ve el cliente: sin ids, costos ni marcas internas.
+type VisorItem struct {
+	Descripcion            string           `json:"descripcion"`
+	CantidadMilesimas      dinero.Milesimas `json:"cantidad_milesimas"`
+	PrecioUnitarioCentavos dinero.Centavos  `json:"precio_unitario_centavos"`
+	ImporteCentavos        dinero.Centavos  `json:"importe_centavos"`
+}
+
+// VisorTicket es el mensaje WS ticket_visor y la respuesta de GET /api/visor/ticket (RF-52).
+// Solo lectura y sin datos del cliente, del operador ni de la cuenta de cobro.
+type VisorTicket struct {
+	Estado        string          `json:"estado"`
+	Items         []VisorItem     `json:"items"`
+	TotalCentavos dinero.Centavos `json:"total_centavos"`
+	// CobroQR es el cobro con QR abierto; el visor muestra «Escaneá el QR de la caja».
+	CobroQR *VisorQR `json:"cobro_qr"`
+}
+
+// ConVisor activa el visor del cliente: av recibe los avisos y activo dice si el flag
+// visor_cliente_enabled está encendido (se lee en cada uso, así que el cambio rige sin reiniciar).
+func (s *Servicio) ConVisor(av AvisadorQR, activo func() bool) *Servicio {
+	s.avisadorVisor, s.visorActivo = av, activo
+	return s
+}
+
+// VisorActivo dice si el visor del cliente está encendido (RNF-10).
+func (s *Servicio) VisorActivo() bool { return s.visorActivo != nil && s.visorActivo() }
+
+// VistaVisor arma lo que ve el cliente del ticket de este dispositivo (RF-52). Sin turno o
+// sin ticket devuelve el estado vacío, no un error.
+func (s *Servicio) VistaVisor(ctx context.Context) (VisorTicket, error) {
+	vacio := VisorTicket{Estado: VisorVacio, Items: []VisorItem{}}
+	v, err := s.TicketEnCurso(ctx)
+	if err != nil {
+		if _, ok := errors.AsType[*dominio.Error](err); ok {
+			return vacio, nil
+		}
+		return vacio, err
+	}
+	if v == nil {
+		return vacio, nil
+	}
+	out := VisorTicket{Estado: VisorEnCurso, Items: make([]VisorItem, 0, len(v.Items)), TotalCentavos: v.TotalFinalCentavos}
+	if v.Estado == dominio.VentaEsperandoPago {
+		out.Estado = VisorEsperandoPago
+	}
+	for _, it := range v.Items {
+		out.Items = append(out.Items, VisorItem{it.Descripcion, it.CantidadMilesimas, it.PrecioUnitarioCentavos, it.ImporteCentavos})
+	}
+	i, err := s.intentoActual(ctx)
+	if err != nil {
+		return vacio, err
+	}
+	if i != nil {
+		q := s.vistaQR(*i)
+		out.CobroQR = &VisorQR{VentaID: q.VentaID, MontoCentavos: q.MontoCentavos, Estado: q.Estado, VenceEn: q.VenceEn}
+	}
+	return out, nil
+}
+
+// AvisarVisor manda el ticket actual al visor por WebSocket. No hace nada con el flag apagado y
+// nunca falla la operación de caja que lo llama: si la vista no se puede armar, no avisa.
+func (s *Servicio) AvisarVisor(ctx context.Context) {
+	if !s.VisorActivo() || s.avisadorVisor == nil {
+		return
+	}
+	v, err := s.VistaVisor(ctx)
+	if err != nil {
+		return
+	}
+	_ = s.avisadorVisor.Publicar(avisoTicketVisor, v)
+}
+
+// avisarVisorVacio avisa que el ticket ya no está en pantalla (la venta se confirmó sola, por ejemplo
+// al llegar el pago QR). Respeta el flag.
+func (s *Servicio) avisarVisorVacio() {
+	if !s.VisorActivo() || s.avisadorVisor == nil {
+		return
+	}
+	_ = s.avisadorVisor.Publicar(avisoTicketVisor, VisorTicket{Estado: VisorVacio, Items: []VisorItem{}})
+}

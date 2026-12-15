@@ -254,7 +254,6 @@ func contarCortes(reg []cortes.Llamada) map[cortes.Corte]int {
 
 // Criterio PC-3, RN-10, CP-24, RN-16 (dos CUIT), RN-19, RF-38 (NC), CP-23 "Cien comprobantes con cortes de red".
 func TestCien_CortesOutboxCeroDuplicados(t *testing.T) {
-	inicio := time.Now()
 	plan := cortes.Plan{Semilla: 20261212, PorCien: map[cortes.Corte]int{
 		cortes.PerderRespuesta: 10, cortes.CortarAntes: 10, cortes.Colgar: 6, cortes.RechazarSinEnviar: 6, cortes.TARechazado: 4}}
 	res := correrCien(t, plan, []int{25, 75})
@@ -295,9 +294,8 @@ func TestCien_CortesOutboxCeroDuplicados(t *testing.T) {
 			}
 		}
 	}
-	if d := time.Since(inicio); d > 20*time.Second {
-		t.Errorf("la corrida de 100 tardó %v; quiero menos de 20 s", d)
-	}
+	// Sin tope de reloj real (H2 de la auditoría PC-4): depende de la máquina y de la carga. La corrida acotada
+	// la garantiza el timeout de go test; la cantidad de pasos del outbox se verifica arriba con los cortes y la numeración.
 }
 
 // Criterio PC-3, RN-10, RN-16: control sin cortes; mismos montos y misma numeración que la corrida con cortes.

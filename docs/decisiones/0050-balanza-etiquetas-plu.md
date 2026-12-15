@@ -39,7 +39,7 @@ Además, el maestro (RN-20.1) dice que un EAN con prefijo de balanza es etiqueta
 3. **Ruta limpia**: se exige `filepath.Clean`, extensión `.csv` o `.txt`, y se rechazan rutas dentro de `DirSecretos`, `DirConfig` o de la base. Se valida al arrancar (corta) y al guardar la sección (PUT 400).
 4. **Escritura atómica**: temporal en la misma carpeta, fsync, rename, fsync de la carpeta. Si el contenido no cambió, no se escribe.
 5. **Outbox** con `PublicarSiNoHayPendiente` (agrupa solo contra `PENDIENTE`, en la misma transacción que el cambio). Política `PoliticaPLU` **sin tope de intentos**: si la carpeta de red está caída, el pedido sigue vivo hasta que se pueda escribir. Al arrancar con balanza conectada y al cambiar la ruta en caliente también se pide la exportación.
-6. **Lectura de etiqueta**: prefijo de `balanza_ean.prefijos` y EAN de 13 dígitos. Primero se busca el código exacto en `CODIGO_BARRA` de un producto activo: si existe, **gana el producto** (decisión del Dueño, 2026-12-12; se aparta de RN-20.1 literal, ver propuesta 0035). Si no existe, el **dígito verificador es obligatorio**: inválido = rechazo con `etiqueta_balanza_invalida` y aviso, sin agregar nada. PLU fuera de 100–399 o sin pesable activo = `plu_no_cargado`. Sin precio por kg = `ErrPesableSinPrecio`. Sin valor en la etiqueta: «La etiqueta de la balanza no trae el valor.» (un solo texto, no se distingue importe de peso).
+6. **Lectura de etiqueta**: prefijo de `balanza_ean.prefijos` y EAN de 13 dígitos. Primero se busca el código exacto en `CODIGO_BARRA` de un producto activo: si existe, **gana el producto** (decisión del Dueño, 2026-12-12; se aparta de RN-20.1 literal; propuesta 0035 aprobada y aplicada, maestro v3.8). Si no existe, el **dígito verificador es obligatorio**: inválido = rechazo con `etiqueta_balanza_invalida` y aviso, sin agregar nada. PLU fuera de 100–399 o sin pesable activo = `plu_no_cargado`. Sin precio por kg = `ErrPesableSinPrecio`. Sin valor en la etiqueta: «La etiqueta de la balanza no trae el valor.» (un solo texto, no se distingue importe de peso).
 7. **Importe o peso**: `FormatoBalanza` lee `valor` (importe o peso), `valor_digitos` y `decimales` de `features.json`; solo enteros. La cantidad se deriva al gramo (RN-06) y el importe de la etiqueta se toma tal cual.
 8. **Exportar sin PIN**: RN-21 no lista la exportación de PLU; es idempotente y sale del catálogo, sin cambiar datos del Dueño. **Cambiar la carpeta sí pide PIN** (cambia dónde se escribe el archivo y queda en la auditoría).
 9. **Peso en vivo por puerto serie**: fuera de la fase PC (RF-03, `balanza_serie_enabled`).
@@ -52,7 +52,7 @@ Además, el maestro (RN-20.1) dice que un EAN con prefijo de balanza es etiqueta
 - La lectura de etiquetas sigue las reglas de RN-15 (modal de cobro e interfaz de pesable: se ignora con sonido de error).
 - No hay teclas nuevas: `config/atajos.json` y la ayuda `H` no cambian.
 - Cambios en `CLAUDE.md`: línea de Balanza en Hardware (referencia a este ADR y a `config/balanza.json`).
-- Cambio en el documento maestro: **pendiente** (propuesta 0035). Hasta que se apruebe, el código sigue la decisión 6 y el maestro dice lo contrario.
+- Cambio en el documento maestro: propuesta 0035, aprobada y aplicada (maestro v3.8); el código y el maestro coinciden.
 
 ## Cómo se revierte
 - Quitar la publicación del outbox (`ManejadorPLU`, `PedirExportacionPLU`) y el cableado en `cmd/server/balanza.go`; la lectura de etiqueta queda detrás de `balanza_ean`.

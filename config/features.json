@@ -15,6 +15,7 @@
   "reparto_enabled": false,
   "visor_cliente_enabled": false,
   "ia_module_enabled": true,
+  "asistente_enabled": false,
   "multi_cuit_enabled": true,
   "terminales": ["manual"],
   "mp_integracion_enabled": false,
@@ -23,9 +24,11 @@
   "agrupar_escaneos": true,
   "lector_umbral_ms": 50,
   "mas_usados": { "cantidad": 16, "dias": 7 },
+  "busqueda": { "tolerante": true, "dias_mas_vendidos": 30 },
   "pin_intentos_max": 5,
   "alerta_costo_pb": 1000,
   "precio_desactualizado_dias": 30,
   "pendiente_cae_alerta_horas": 24,
-  "cert_arca_alerta_dias": 30
+  "cert_arca_alerta_dias": 30,
+  "oferta_margen_minimo_pb": 1500
 }

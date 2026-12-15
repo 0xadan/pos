@@ -146,6 +146,8 @@ type CobroIntegrado struct {
 	Tramo     int // posición en Tramos
 	IntentoID int64
 	IDExterno string
+	// ComisionReal es la comisión que informó MP del pago externo (RN-26); nil si no llegó.
+	ComisionReal *dinero.Centavos
 }
 
 // PagoRegistrado representa un pago de venta ya guardado en la base.
@@ -323,6 +325,13 @@ type Repositorio interface {
 	ListarVentasEntre(ctx context.Context, q db.Ejecutor, f FiltroVentas) ([]VentaResumen, error)
 	// DatosInforme lee ventas, devoluciones de venta y rubros de [desde, hasta) (RF-64).
 	DatosInforme(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) (dominio.DatosInforme, error)
+	// DatosRentabilidad y ProductosMapa leen lo que necesitan la rentabilidad neta y el mapa (RF-22, RN-26).
+	DatosRentabilidad(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) (dominio.DatosRentabilidad, error)
+	ProductosMapa(ctx context.Context, q db.Ejecutor) ([]dominio.ProductoMapa, error)
+	// ProductosPorTicket, VentasDeOferta y DatosRentabilidadVentas alimentan combos sugeridos y el resultado de una oferta (T-PC5-12).
+	ProductosPorTicket(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) ([]dominio.TicketProductos, error)
+	VentasDeOferta(ctx context.Context, q db.Ejecutor, ofertaID int64) ([]int64, error)
+	DatosRentabilidadVentas(ctx context.Context, q db.Ejecutor, ids []int64) (dominio.DatosRentabilidad, error)
 	// EventosControl lee de LOG_AUDITORIA los cajones sin venta, las devoluciones
 	// y los descuentos de [desde, hasta), con nombres de usuario y autorizante (RF-76).
 	EventosControl(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) ([]dominio.FilaAuditoriaControl, error)
@@ -377,6 +386,11 @@ type Servicio struct {
 
 	// T-PC3-06: pertenencia y CAE de los comprobantes de una venta (botón "Imprimir factura").
 	comprobantes ComprobantesVenta
+	// T-PC5-01: ofertas en la línea de venta (nil = sin ofertas).
+	ofertas Ofertas
+	// T-PC5-06: comisiones de cobro y umbrales del mapa (RF-22, RN-26).
+	comisiones Comisiones
+	cfgMapa    dominio.ConfigRentabilidad
 	// T-PC3-07: Nota de Crédito por devolución (nil = sin NC).
 	notas NotasCredito
 	// T-DIS-04: impresión del informe de ventas a pedido (nil = sin impresora).
@@ -385,7 +399,10 @@ type Servicio struct {
 	qr         PagosQR
 	configQR   func() ConfigQR
 	avisadorQR AvisadorQR
-	coordMP    CoordinadorCuentaMP
+	// visor del cliente (RF-52)
+	avisadorVisor AvisadorQR
+	visorActivo   func() bool
+	coordMP       CoordinadorCuentaMP
 	// poller: estado por cuenta y lock por intento del cobro con QR (ADR 0031).
 	poller   pollerQR
 	muMarcas sync.Mutex

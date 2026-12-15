@@ -20,7 +20,7 @@ const activoVendible = `p.activo = 1 AND p.deleted_at IS NULL AND c.deleted_at I
 // EXPLAIN mire el SQL real). Parámetros numerados: ?1 prefijo de
 // referencia, ?2 prefijo de CODIGO_BARRA, ?3… un patrón LIKE por palabra.
 const (
-	selectCandidatos = `SELECT p.id, p.nombre, p.marca, `
+	selectCandidatos = `SELECT p.id, p.nombre, p.marca, p.categoria_id, `
 	fromCandidatos   = `
 		FROM producto p
 		JOIN categoria c ON c.id = p.categoria_id
@@ -70,6 +70,11 @@ func consultaCandidatos(f servicio.FiltroCandidatos) (string, []any) {
 	if len(palabras) > 0 {
 		porPalabras = "(" + strings.Join(palabras, " AND ") + ")"
 	}
+	if f.TodosPorNombre && len(palabras) > 0 {
+		// Búsqueda tolerante (RF-87): un error de tipeo o un sinónimo no se
+		// prefiltra con LIKE; pasan todos los vendibles y confirma el servicio.
+		porPalabras = "1"
+	}
 
 	// por_codigo (SELECT) y alternativas (WHERE).
 	var porCodigo, alternativas []string
@@ -118,7 +123,7 @@ func (*Repositorio) ListarCandidatos(ctx context.Context, q db.Ejecutor, f servi
 			marca     sql.NullString
 			porCodigo int64
 		)
-		if err := filas.Scan(&c.ProductoID, &c.Nombre, &marca, &porCodigo); err != nil {
+		if err := filas.Scan(&c.ProductoID, &c.Nombre, &marca, &c.CategoriaID, &porCodigo); err != nil {
 			return nil, fmt.Errorf("leer candidato de búsqueda: %w", err)
 		}
 		c.Marca = textoNulo(marca)

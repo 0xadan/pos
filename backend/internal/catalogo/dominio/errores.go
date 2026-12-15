@@ -27,11 +27,13 @@ var (
 	ErrCodigoGenericoRepetido = &Error{"codigo_generico_repetido", "Ese código genérico ya lo tiene otro producto."}
 	ErrPLURepetido            = &Error{"plu_repetido", "Ese PLU ya lo tiene otro producto."}
 	ErrNombreRepetido         = &Error{"nombre_repetido", "Ya hay otro con ese nombre."}
+	ErrSinonimoRepetido       = &Error{"sinonimo_repetido", "Ese sinónimo ya está cargado."}
 	ErrTieneActivos           = &Error{"tiene_activos", "Todavía tiene cosas activas adentro: primero dalas de baja."}
 	ErrPadreInactivo          = &Error{CodigoPadreInactivo, "Está dentro de algo dado de baja: reactivalo primero."}
 	ErrFaltaDueno             = &Error{"falta_dueno", "Primero configurá el PIN del Dueño."}
 	ErrCodigoBarraRepetido    = &Error{"codigo_barra_repetido", "Ese código de barras ya está cargado."}
 	ErrNumeroRepetido         = &Error{"numero_repetido", "Ya cargaste una compra de ese proveedor con ese número."}
+	ErrBoletaYaCargada        = &Error{"boleta_ya_cargada", "Esa boleta ya se cargó como compra."}
 	ErrPINIncorrecto          = &Error{"pin_incorrecto", "PIN incorrecto."}
 	ErrPINFormato             = &Error{"pin_formato", "El PIN tiene que tener de 4 a 8 números."}
 	// Variantes de padre_inactivo con mensaje propio (T-PC1-05 b).

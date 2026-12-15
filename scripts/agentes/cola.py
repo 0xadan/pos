@@ -17,7 +17,9 @@ Uso:
   cola.py esperar-zona <carril> <ID> <zona>
   cola.py bloquear <ID> <motivo>         # la tarea sale de la cola hasta que el Dueño la destrabe
                                          # (motivo «plan para aprobar» = espera /pos:aprobar, nivel 2;
-                                         #  motivo «espera la migración NNNN …» = se destraba sola cuando NNNN está en main)
+                                         #  motivo «espera la migración NNNN …» = se destraba sola cuando NNNN está en main;
+                                         #  motivo «espera T-XXX-NN: …» o «motivo B: … T-XXX-NN …» = se destraba sola
+                                         #  cuando esas tareas están hechas o integradas; <ID> puede ser CIERRE-<etapa>)
   cola.py desbloquear <ID>
   cola.py terminar <ID|CIERRE-etapa>     # integrada en main (o cierre hecho)
   cola.py global <límite>                # como tomar, sin tomar nada: ¿queda trabajo?
@@ -154,6 +156,26 @@ def destrabar_migraciones(c: dict, en_main: set[str]) -> list[str]:
     return listas
 
 
+# Esperar a otra tarea (motivo B): «espera T-PC5-01: …» o «motivo B: … de T-PC5-01 …». Se levanta sola
+# cuando todas las tareas que nombra están hechas o integradas en main. Las preguntas al Dueño
+# (motivos C, D, F, G, «plan para aprobar») no empiezan así y siguen esperándolo.
+RE_ESPERA_TAREA = re.compile(r"^\s*(?:espera\b(?!\s+(?:la\s+)?migraci)|(?:motivo\s+)?B\b)", re.I)
+
+
+def destrabar_tareas(c: dict, lista: "callable[[str], bool]") -> list[str]:
+    """Levanta los bloqueos «espera <ID>» o de motivo B cuando las tareas que nombran ya están en main."""
+    listas = []
+    for i, m in c["bloqueadas"].items():
+        if not RE_ESPERA_TAREA.match(m):
+            continue
+        otras = [x for x in ids_de(m) if x != i]
+        if otras and all(lista(x) for x in otras):
+            listas.append(i)
+    for i in listas:
+        del c["bloqueadas"][i]
+    return listas
+
+
 def nombre_tag(e: str, backend: bool) -> str:
     return f"{'backend' if backend else 'etapa'}-{e.lower()}"
 
@@ -204,6 +226,8 @@ def decidir(carril: str | None, limite: str, datos: dict, ctx: dict | None = Non
         return marca == "persona" or (marca == "frontend" and backend)
 
     hecha = {t["id"]: lista(t) for t in tareas}
+    destrabar_tareas(c, lambda x: hecha.get(x, False) or x in integ)
+    bloq = set(c["bloqueadas"])
 
     def cerrada(e: str) -> bool:
         return e == "PC-1" or f"etapa-{e.lower()}" in t_tags or (backend and f"backend-{e.lower()}" in t_tags)
@@ -233,7 +257,7 @@ def decidir(carril: str | None, limite: str, datos: dict, ctx: dict | None = Non
                 v["estado"] = "activa"
                 return i
         for e, v in c["cierres"].items():
-            if v.get("carril") == carril and v.get("estado") == "activa":
+            if v.get("carril") == carril and v.get("estado") == "activa" and f"CIERRE-{e}" not in bloq:
                 return f"CIERRE-{e}"
 
     # Cierre de etapa: todas sus tareas hechas, sin tag, la etapa entera dentro del límite y nadie haciéndolo.
@@ -242,6 +266,8 @@ def decidir(carril: str | None, limite: str, datos: dict, ctx: dict | None = Non
         if modo == "diseno" or not de_e or cerrada(e) or max(de_e) > idx or all(tareas[i]["id"] in fuera for i in de_e):
             continue
         if all(hecha[tareas[i]["id"]] for i in de_e) and all(cerrada(p) for p in ORDEN[: ORDEN.index(e)]):
+            if f"CIERRE-{e}" in bloq:
+                continue  # espera una migración u otra tarea: no se lo da a nadie mientras tanto
             v = c["cierres"].get(e)
             if v and v.get("estado") == "hecho":
                 continue  # hecho, falta el tag
@@ -273,7 +299,7 @@ def decidir(carril: str | None, limite: str, datos: dict, ctx: dict | None = Non
                 c["tomadas"][t["id"]] = {"carril": carril, "estado": "activa", "fecha": ahora}
             return t["id"]
 
-    cierre_activo = any(v.get("estado") == "activa" for v in c["cierres"].values())
+    cierre_activo = any(v.get("estado") == "activa" and f"CIERRE-{e}" not in bloq for e, v in c["cierres"].items())
     falta_tag = [e for e, v in c["cierres"].items() if v.get("estado") == "hecho" and not cerrada(e)]
     por_aprobar = [t["id"] for t in tareas[: idx + 1] if ctx["salvo"](t["id"]) == "frontend" and diseno(t["id"]) == "para aprobar"]
     if modo == "diseno" and not pendientes:
@@ -287,7 +313,9 @@ def decidir(carril: str | None, limite: str, datos: dict, ctx: dict | None = Non
         return "ESPERAR otras tareas o un cierre en curso"
     planes = [i for i, m in c["bloqueadas"].items() if m.lower().startswith("plan")]
     trabadas = [t["id"] for t in pendientes if t["id"] in bloqueadas or any(d in bloqueadas for d in t["deps"])]
-    if trabadas and all(i in planes or any(d in planes for d in next(t for t in tareas if t["id"] == i)["deps"]) for i in trabadas):
+    trabadas += [i for i in bloqueadas if i.startswith("CIERRE-")]
+    deps_de = {t["id"]: t["deps"] for t in tareas}
+    if trabadas and all(i in planes or any(d in planes for d in deps_de.get(i, ())) for i in trabadas):
         return f"FIN planes para aprobar (/pos:aprobar): {', '.join(planes[:6])}"
     sin_diseno = [t["id"] for t in pendientes if modo in ("frontend", "completo") and ctx["salvo"](t["id"]) == "frontend" and diseno(t["id"]) != "aprobado"]
     if sin_diseno and not trabadas:
