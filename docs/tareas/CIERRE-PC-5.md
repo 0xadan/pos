@@ -25,7 +25,7 @@ Aprobado por el **Dueño delegado** (modo autónomo). Falta el OK del Dueño rea
 ## Para la validación final (en la PC del local)
 - Medir la primera búsqueda del turno, la conciliación y la rentabilidad con la historia real, más lo heredado de PC-4 (COMMIT en HDD, RSS con ticket de 50 ítems, deudores, build).
 - «Oferta en menos de 5 minutos» con las pantallas; «≥ 50% con costo real» con datos del local.
-- Decisiones del Dueño pendientes (H13 b): AD-2 y AD-4 (ADR 0054), costos a Gemini (ADR 0058 #5), confirmar ADR 0058 y 0059, propuestas 0036 y 0038, visor sin dispositivo VISOR propio (T-PC5-05), «Quitar fondo» sin tope y abierto al Cajero; sumar al plan la tarea «menores PC-3+PC-4+PC-5».
+- Decisiones del Dueño (2026-12-15): AD-2 y AD-4 confirmadas (ADR 0054); costos y márgenes salen a Gemini (ADR 0058 #5); propuestas 0036 y 0038 aprobadas y aplicadas (maestro v3.10); el visor usa la sesión de la caja, sin dispositivo VISOR propio hasta la fase Android (T-PC5-05); «Quitar fondo» solo para el Dueño y con tope diario, y la tarea T-PC6-13 junta los menores de PC-3, PC-4 y PC-5. Sigue abierto: el formato de Interactions con function calling (ADR 0059) se comprueba en la primera consulta real.
 
 ## Confirmación del Dueño delegado
 **VEREDICTO: APROBADO** (Dueño delegado, 2026-12-15). Comprobó por su cuenta la trazabilidad (45/45), las pruebas de H1, H14, H15 y H16, `guardarrailes.py --todo` (0 errores) y que el maestro no se tocó desde `backend-pc-4`. R1 tiene poco margen: medirlo sí o sí en la PC del local antes de instalar. Tag `backend-pc-5` sobre el commit de este cierre. Falta el OK del Dueño real.

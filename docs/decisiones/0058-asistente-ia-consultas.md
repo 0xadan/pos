@@ -1,6 +1,6 @@
 # 0058 — Asistente IA de consultas: ubicación, puertos, límites, catálogo y API
 
-- Estado: aceptada (2026-12-15, Dueño delegado; backend). La decisión de costos (punto 4) queda para confirmar del Dueño. Pantalla en `docs/tareas/FRONTEND-PENDIENTE.md`.
+- Estado: aceptada (2026-12-15, Dueño delegado; backend). El Dueño confirmó el 2026-12-15 que los costos y márgenes salen al proveedor (punto 5). Pantalla en `docs/tareas/FRONTEND-PENDIENTE.md`.
 - Tarea: T-PC5-10
 - Requisitos: RF-82, RN-24, RN-21, RNF-06; CP-52, CP-53, CP-55, CP-56, CP-57; HU-23 (`@PC-5`). Migración 0045 (7.2: `ASISTENTE_CONVERSACION`, `ASISTENTE_MENSAJE`, `ASISTENTE_PASO`).
 
@@ -37,7 +37,7 @@ Las decisiones de cada punto se tomaron como «la opción más conservadora» de
    - **No entran:** `reposicion_sugerida` (T-PC6-04), clientes, fiado y cuenta corriente, auditoría, receptor fiscal, secretos, ni la cuenta de cobro más allá del nombre. El nombre de la cuenta de cobro es texto libre que escribe el Dueño: el sistema no usa alias, CVU ni CUIT como nombre para la IA.
    - Las herramientas dependen de servicios que exigen dispositivo en el `ctx`; el servicio pasa el `ctx` de la petición.
 
-5. **Costos y márgenes salen al proveedor.** RN-24 no veda costos (solo secretos y clientes). Los costos salen en `rentabilidad`, `compras_resumen`, `comparar_costos` y el campo costo de `historial_precio_costo`. Se evaluó una llave `asistente.enviar_costos: false` (apagada por defecto) y no se implementó: el costo no es un secreto ni un dato de cliente, y el Dueño puede pedir la llave más adelante. **Pendiente de confirmación del Dueño:** si prefiere que no salgan, se agrega la llave en `config/ia.json`, se quita el campo costo y se apagan esas cuatro funciones; el contrato de la API no cambia. Una prueba (`TestHerramientas_ListaBlanca`) fija que las 11 funciones se declaran.
+5. **Costos y márgenes salen al proveedor.** RN-24 no veda costos (solo secretos y clientes). Los costos salen en `rentabilidad`, `compras_resumen`, `comparar_costos` y el campo costo de `historial_precio_costo`. Se evaluó una llave `asistente.enviar_costos: false` (apagada por defecto) y no se implementó: el costo no es un secreto ni un dato de cliente, y el Dueño puede pedir la llave más adelante. **Confirmado por el Dueño (2026-12-15): salen.** Si más adelante prefiere que no salgan, se agrega la llave en `config/ia.json`, se quita el campo costo y se apagan esas cuatro funciones; el contrato de la API no cambia. Una prueba (`TestHerramientas_ListaBlanca`) fija que las 11 funciones se declaran.
 
 6. **Cupo** (RNF-06): cuentan los pedidos del día local que **llegaron al proveedor**, incluidos los que terminan en `SIN_CONEXION`, `CLAVE_RECHAZADA` o `RESPUESTA_INVALIDA`. Los rechazados antes (flags, clave, 400, 403, 409, 429) no consumen cupo. El cupo se renueva al cambiar de día local. Lo fija `TestAsistente_CupoDiario`.
 
