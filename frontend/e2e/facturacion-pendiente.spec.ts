@@ -59,6 +59,8 @@ async function prepararFiscal(page: Page): Promise<number> {
 async function ventaRechazada(page: Page, cuenta: number, ean: string, nombre: string, precio: number): Promise<number> {
   await asegurarProducto(page, { nombre, precioCentavos: precio, codigos: [{ codigo: ean }] })
   await escanearConLector(page, ean)
+  // El escaneo viaja por el WebSocket: se espera a que el ítem esté en el ticket antes de cobrar por la API.
+  await expect(page.getByRole('listbox', { name: 'Ticket' }).getByRole('option', { name: new RegExp(nombre) })).toHaveCount(1)
   const cobro = await page.request.post(
     '/api/caja/ticket/cobrar',
     con({

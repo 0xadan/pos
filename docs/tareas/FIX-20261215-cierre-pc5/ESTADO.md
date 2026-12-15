@@ -1,6 +1,6 @@
 # Estado — CIERRE-PC-5 (modo backend)
 
-Fase actual: auditoría integrada; H1, H2, H14, H15 y H16 corregidos y H3 hecho (iteraciones 3 a 8); no quedan IMPORTANTES; falta e2e entera, rendimiento, CIERRE-PC-5.md y tag
+Fase actual: auditoría integrada; H1, H2, H14, H15, H16 y H21 corregidos y H3 hecho (iteraciones 3 a 9); no quedan IMPORTANTES; falta `make test` + e2e entera en verde, rendimiento, CIERRE-PC-5.md y tag
 
 ## Hecho (iteración 1, carril c2, 2026-12-15)
 - Paso 2: las 12 tareas de PC-5 están `F7 — cerrada salvo [Frontend]` (T-PC5-09 tildada por error, ver H2).
@@ -27,6 +27,9 @@ Fase actual: auditoría integrada; H1, H2, H14, H15 y H16 corregidos y H3 hecho 
 
 ## Hecho (iteración 8, carril c2)
 - H16 en `corregir/pc-5-6`: `leerNCSinCAE` trae las NC (tipo 13) nacidas en el mes (`created_at`) en `PendienteCAE` o `RechazadaARCA`, con su devolución (`devolucion_nc`); `Conciliar` las reporta como `rechazado` o `pendiente_vencido` (> 24 h) de su CUIT, pantalla `contingencia`, `Inconsistencia.NotaCredito` → JSON `nota_credito: true` (campo nuevo, omitido en las demás; nota en FRONTEND-PENDIENTE y precisión en ADR 0056 #5). Una devolución con NC trabada no suma `devolucion_sin_nc`. Prueba roja primero (3 casos fallaban). Pruebas: 5 casos de estado/tiempo (incluye 24 h justas), filtro por CUIT, mes siguiente, NC de cobro recibido, contrato HTTP. Mutaciones (`>=` 24 h; sacar `RechazadaARCA` de la consulta): mueren. revisor-fiscal: 0 bloq/0 imp, 4 menores (tomado: `Scan` sin chequear en la prueba; el resto a H19/menores: CSV sin columna de comprobante, consulta doble, «Vencido» de 5 días no distinguido). `make test` ✅ (Go 99 ok, Vitest 122/3669; 7 min 35 s), `make lint` ✅ (svelte-check 924, 0/0). Dueño delegado APROBADO (reprodujo el rojo contra e8b4e5e en una copia y corrió fiscal/servicio H15+H16, http, dominio y sqlite en verde).
+
+## Hecho (iteración 9, carril c2)
+- `make test-e2e` entera (565 s, load 1–6): 458 ✅, 2 ❌, 3 sin correr. (1) `facturacion-pendiente.spec.ts:118` falla siempre (2/2): `ventaRechazada` cobra por la API antes de que el escaneo (WebSocket) llegue al ticket → 409 `ticket_vacio` → **H21 IMPORTANTE**, corregido en `corregir/pc-5-7` (espera la opción del producto en el listbox «Ticket»; spec sola 3/3 ✅). (2) `caja-cobro.spec.ts:810` intermitente (modal «Cobrar» no cerró en 5 s con 3 partes en paralelo; sola pasa) → **H22 MENOR**, sin tocar. `make lint` ✅ (svelte-check 924, 0/0). CHANGELOG «Corregido» (H21).
 
 ## Próximo paso (orden)
 5. `make test` y `make test-e2e` enteros en verde; `revisor-rendimiento` sin carga → `RENDIMIENTO-PC-5.md` (incluye T-PC5-11 y medir H17 con historia de varios años).
