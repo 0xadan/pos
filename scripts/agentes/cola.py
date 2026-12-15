@@ -4,14 +4,19 @@
 Cada carril le pide a la cola su próxima unidad de trabajo. La cola respeta el orden del
 plan, las dependencias escritas en el plan («Depende de …», «Va después de …», «Va antes
 de …»), la regla de oro (no se empieza una etapa hasta que la anterior tenga su tag
-`etapa-…`; PC-1 cuenta como cerrada y las T-DIS no tienen etapa que cerrar) y que una
-tarea o un cierre de etapa los hace un solo carril. El estado vive en el directorio común
+`etapa-…`, o `backend-…` en modo backend; PC-1 cuenta como cerrada y las T-DIS no tienen
+etapa que cerrar) y que una tarea o un cierre de etapa los hace un solo carril. El nivel de
+autonomía y el modo salen de .agents/config/autonomia.json (scripts/agentes/autonomia.py):
+en modo backend una tarea «cerrada salvo [Frontend]» cuenta como hecha y no entran las de
+«fuera_de_backend» ni la fase Android; en nivel 4 se adelantan tareas de la etapa siguiente
+mientras se audita la anterior. El estado vive en el directorio común
 de git (lo comparten todos los worktrees) y se lee el plan de la rama main.
 
 Uso:
   cola.py tomar <carril> <límite>        # imprime: <ID> | CIERRE-<etapa> | ESPERAR <motivo> | FIN <motivo>
   cola.py esperar-zona <carril> <ID> <zona>
   cola.py bloquear <ID> <motivo>         # la tarea sale de la cola hasta que el Dueño la destrabe
+                                         # (motivo «plan para aprobar» = espera /pos:aprobar, nivel 2)
   cola.py desbloquear <ID>
   cola.py terminar <ID|CIERRE-etapa>     # integrada en main (o cierre hecho)
   cola.py global <límite>                # como tomar, sin tomar nada: ¿queda trabajo?
@@ -29,6 +34,7 @@ from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import autonomia  # noqa: E402
 from reservar import dir_comun, reservas  # noqa: E402
 
 ORDEN = ["PC-1", "PC-2", "PC-3", "PC-4", "PC-5", "PC-6", "AND-1", "AND-2", "AND-3"]
@@ -68,9 +74,9 @@ def ids_de(frase: str) -> list[str]:
     return res
 
 
-def leer_plan() -> list[dict]:
+def leer_plan(texto: str | None = None) -> list[dict]:
     tareas: list[dict] = []
-    for linea in git("show", "main:docs/PLAN_IMPLEMENTACION.md").splitlines():
+    for linea in (git("show", "main:docs/PLAN_IMPLEMENTACION.md") if texto is None else texto).splitlines():
         m = RE_TAREA.match(linea)
         if m:
             tareas.append({"id": m.group(2), "hecha": m.group(1) != " ", "etapa": etapa(m.group(2)), "texto": m.group(5), "deps": set()})
@@ -88,18 +94,26 @@ def leer_plan() -> list[dict]:
     return tareas
 
 
-def salvo_persona(id_: str) -> bool:
+def marca_salvo(id_: str) -> str | None:
+    """«frontend» o «persona» si el registro de la tarea en main dice «cerrada salvo […]»."""
     txt = git("show", f"main:docs/tareas/{id_}/ESTADO.md")
     m = re.search(r"^(?:\|\s*Fase actual\s*\||-\s*Fase:)(.*)$", txt, re.M)
-    return bool(m and re.search(r"cerrada salvo", m.group(1), re.I))
+    if not m or not re.search(r"cerrada salvo", m.group(1), re.I):
+        return None
+    return "frontend" if re.search(r"\[frontend\]", m.group(1), re.I) else "persona"
 
 
 def tags() -> set[str]:
-    return set(git("tag", "-l", "etapa-*").split())
+    return set(git("tag", "-l", "etapa-*", "backend-*").split())
 
 
-def cerrada(e: str, t: set[str]) -> bool:
-    return e == "PC-1" or f"etapa-{e.lower()}" in t
+def contexto() -> dict:
+    """Todo lo que la decisión lee de afuera (plan, tags, registros, autonomía): las pruebas lo reemplazan."""
+    return {"tareas": leer_plan(), "tags": tags(), "salvo": marca_salvo, "reglas": autonomia.reglas(), "fuera": set(autonomia.cargar()["fuera_de_backend"])}
+
+
+def nombre_tag(e: str, backend: bool) -> str:
+    return f"{'backend' if backend else 'etapa'}-{e.lower()}"
 
 
 def indice_limite(tareas: list[dict], limite: str) -> int:
@@ -120,13 +134,34 @@ def cola_de(datos: dict) -> dict:
     return c
 
 
-def decidir(carril: str | None, limite: str, datos: dict) -> str:
+def decidir(carril: str | None, limite: str, datos: dict, ctx: dict | None = None) -> str:
+    ctx = ctx or contexto()
     c = cola_de(datos)
-    tareas = leer_plan()
-    t_tags = tags()
+    tareas, t_tags, r = ctx["tareas"], ctx["tags"], ctx["reglas"]
+    backend = r["modo"] == "backend"
     idx = indice_limite(tareas, limite)
-    hecha = {t["id"]: t["hecha"] or salvo_persona(t["id"]) for t in tareas}
     ahora = datetime.now().isoformat(timespec="seconds")
+
+    # Modo backend: no entran las tareas que son solo pantalla o solo del Dueño, ni la fase Android (PWA).
+    fuera = {t["id"] for t in tareas if backend and (t["id"] in ctx["fuera"] or t["etapa"].startswith("AND"))}
+
+    def lista(t: dict) -> bool:
+        if t["hecha"] or t["id"] in fuera:
+            return True
+        marca = ctx["salvo"](t["id"])
+        return marca == "persona" or (marca == "frontend" and backend)
+
+    hecha = {t["id"]: lista(t) for t in tareas}
+
+    def cerrada(e: str) -> bool:
+        return e == "PC-1" or f"etapa-{e.lower()}" in t_tags or (backend and f"backend-{e.lower()}" in t_tags)
+
+    def previas_listas(e: str) -> bool:
+        """Regla de oro. Con «adelanta_etapa» (nivel 4) alcanza con que las etapas anteriores tengan todas sus tareas cerradas."""
+        previas = ORDEN[: ORDEN.index(e)]
+        if r["adelanta_etapa"]:
+            return all(hecha[t["id"]] for t in tareas if t["etapa"] in previas)
+        return all(cerrada(p) for p in previas)
 
     # Lo que ya integró el carril (o el Dueño a mano) se limpia solo.
     for i in [i for i in c["tomadas"] if hecha.get(i)]:
@@ -150,9 +185,9 @@ def decidir(carril: str | None, limite: str, datos: dict) -> str:
     # Cierre de etapa: todas sus tareas hechas, sin tag, la etapa entera dentro del límite y nadie haciéndolo.
     for e in ORDEN:
         de_e = [i for i, t in enumerate(tareas) if t["etapa"] == e]
-        if not de_e or cerrada(e, t_tags) or max(de_e) > idx:
+        if not de_e or cerrada(e) or max(de_e) > idx or all(tareas[i]["id"] in fuera for i in de_e):
             continue
-        if all(hecha[tareas[i]["id"]] for i in de_e) and all(cerrada(p, t_tags) for p in ORDEN[: ORDEN.index(e)]):
+        if all(hecha[tareas[i]["id"]] for i in de_e) and all(cerrada(p) for p in ORDEN[: ORDEN.index(e)]):
             v = c["cierres"].get(e)
             if v and v.get("estado") == "hecho":
                 continue  # hecho, falta el tag
@@ -171,10 +206,7 @@ def decidir(carril: str | None, limite: str, datos: dict) -> str:
             return False
         if not all(hecha.get(d, True) for d in t["deps"]):
             return False
-        if t["etapa"] != "DIS":
-            if not all(cerrada(p, t_tags) for p in ORDEN[: ORDEN.index(t["etapa"])]):
-                return False
-        return True
+        return t["etapa"] == "DIS" or previas_listas(t["etapa"])
 
     for t in pendientes:
         if elegible(t):
@@ -182,19 +214,25 @@ def decidir(carril: str | None, limite: str, datos: dict) -> str:
                 c["tomadas"][t["id"]] = {"carril": carril, "estado": "activa", "fecha": ahora}
             return t["id"]
 
-    if not pendientes and not any(v.get("estado") == "activa" for v in c["cierres"].values()):
-        falta_tag = [e for e, v in c["cierres"].items() if v.get("estado") == "hecho" and not cerrada(e, t_tags)]
-        return "FIN " + (f"falta tu tag de {', '.join(falta_tag)}" if falta_tag else "límite alcanzado")
+    cierre_activo = any(v.get("estado") == "activa" for v in c["cierres"].values())
+    falta_tag = [e for e, v in c["cierres"].items() if v.get("estado") == "hecho" and not cerrada(e)]
+    if not pendientes and not cierre_activo:
+        return "FIN " + (f"falta tu tag {', '.join(nombre_tag(e, backend) for e in falta_tag)}" if falta_tag else "límite alcanzado")
 
     # ¿Hay algo que se va a destrabar solo (otra tarea en curso, un cierre en curso, una zona)?
-    en_curso = bool(c["tomadas"]) or bool(externas & {t["id"] for t in pendientes}) or any(v.get("estado") == "activa" for v in c["cierres"].values())
+    en_curso = bool(c["tomadas"]) or bool(externas & {t["id"] for t in pendientes}) or cierre_activo
     if en_curso:
         return "ESPERAR otras tareas o un cierre en curso"
+    planes = [i for i, m in c["bloqueadas"].items() if m.lower().startswith("plan")]
     trabadas = [t["id"] for t in pendientes if t["id"] in bloqueadas or any(d in bloqueadas for d in t["deps"])]
+    if trabadas and all(i in planes or any(d in planes for d in next(t for t in tareas if t["id"] == i)["deps"]) for i in trabadas):
+        return f"FIN planes para aprobar (/pos:aprobar): {', '.join(planes[:6])}"
     if trabadas:
         return f"FIN bloqueadas para el Dueño: {', '.join(trabadas[:6])}"
-    sin_tag = [e for e in ORDEN if not cerrada(e, t_tags) and any(t["etapa"] == e for t in tareas[: idx + 1])]
-    return f"FIN la etapa {sin_tag[0]} espera su tag" if sin_tag else "FIN nada elegible"
+    if falta_tag:
+        return f"FIN falta tu tag {', '.join(nombre_tag(e, backend) for e in falta_tag)}"
+    sin_tag = [e for e in ORDEN if not cerrada(e) and any(t["etapa"] == e for t in tareas[: idx + 1])]
+    return f"FIN la etapa {sin_tag[0]} espera su tag ({nombre_tag(sin_tag[0], backend)})" if sin_tag else "FIN nada elegible"
 
 
 def control() -> Path:

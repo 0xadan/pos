@@ -73,11 +73,12 @@ dev-ia-clave: dev-config ## Carga la clave de la IA en ./.dev-data (pide clave y
 		POS_LOG_NIVEL=info \
 		go run ./cmd/server llm-clave $(ARGS)
 
-test: verificar-deps ## Pruebas unitarias y de integración (Go + Vitest + medir-ram.sh + instalacion_test.sh)
+test: verificar-deps ## Pruebas unitarias y de integración (Go + Vitest + medir-ram.sh + instalacion_test.sh + kit de agentes)
 	cd $(BACKEND) && go test ./...
 	cd $(FRONTEND) && pnpm test
 	bash scripts/interfaz/medir-ram_test.sh
 	bash scripts/mint/instalacion_test.sh
+	python3 -B -m unittest discover -s scripts/agentes -p '*_test.py'
 
 # Partes en paralelo de make test-e2e (cada una con su backend y su puerto).
 # En CI va de a una. SPEC corre solo esas specs, en un proceso:

@@ -24,6 +24,7 @@ Convertís el análisis en un plan **corto y ejecutable**, sin ampliar el alcanc
 5. Efectos posteriores a confirmar una venta → evento en el outbox (misma transacción), manejador idempotente.
 6. API: toda función de la PC expuesta por HTTP JSON/WebSocket (la fase Android la reutiliza). Importes como enteros en centavos (`*_centavos`).
 7. Frontend (desde T-PC1-08): componentes, vistas, lógica de teclado en `frontend/src/teclado/`. Si hay algo visible: qué artboards del lienzo aplican (`make lienzo` los lista) y en qué estados, o «sin lienzo» con el artboard más parecido a imitar (skill `diseno-mostrador`). Tokens y componentes que se reusan.
+7a. **Modo backend** (`.agents/ORQUESTADOR.md` §12.2): no planifiques archivos de `frontend/`. Completá «Contrato de la API» (cada ruta con cuerpo, respuesta, errores con su mensaje en rioplatense, PIN o permiso, y eventos de WebSocket) y «Pantalla diferida». El contrato tiene que alcanzar para diseñar y programar la pantalla sin leer el Go.
 7b. Carriles (§11): números a reservar (migración, ADR, propuesta) y zonas calientes que toca (`caja`, `cobro`, `config-atajos`, `plan`, `pantalla-<nombre>`).
 8. Riesgos y alternativas descartadas (1 línea cada una).
 9. Revisores previstos (matriz de `.agents/ORQUESTADOR.md` §6).
@@ -32,6 +33,7 @@ Convertís el análisis en un plan **corto y ejecutable**, sin ampliar el alcanc
 Las secciones de diseño de `docs/tareas/<ID>/02-plan.md` (plantilla `.agents/plantillas/plan.md`). El plan de pruebas lo completa `qa-pruebas`. Devolvé un resumen de 10 líneas.
 
 ## Criterios de un buen plan
+- Pasa a la primera la revisión del Dueño (o del Dueño delegado): hace exactamente lo que pide la tarea, cada escenario y CP en alcance tiene prueba, respeta `CLAUDE.md` y no inventa requisitos. Revisalo vos antes de entregarlo.
 - Cabe en una sesión. Si no cabe, proponé partir la tarea (y el orquestador lo pregunta).
 - Cada archivo tiene un porqué.
 - Nada de dependencias nuevas fuera del stack de `CLAUDE.md` sin ADR.

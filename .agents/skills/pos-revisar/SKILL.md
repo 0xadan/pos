@@ -1,6 +1,6 @@
 ---
 name: pos-revisar
-description: "Revisión multiagente de los cambios (de una tarea, del working tree o de un rango git) con los revisores especialistas que correspondan según la matriz — dinero, datos, pagos, fiscal, seguridad, caja y alcance. Se invoca a pedido: /pos-revisar (Antigravity), $pos-revisar (Codex)."
+description: "Revisión multiagente de los cambios (de una tarea, del working tree o de un rango git) con los revisores especialistas que correspondan según la matriz — dinero, datos, pagos, fiscal, seguridad, caja y alcance. Se invoca a pedido: /pos-revisar (Antigravity)."
 ---
 <!-- GENERADO por scripts/agentes/generar.py desde .agents/flujos/revisar.md. No editar a mano: editá la fuente y regenerá. -->
 

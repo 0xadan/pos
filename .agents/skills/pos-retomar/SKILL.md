@@ -1,6 +1,6 @@
 ---
 name: pos-retomar
-description: "Retoma una tarea que quedó a medias (en esta u otra herramienta o agente) leyendo su registro en docs/tareas/<ID>/ESTADO.md y continúa desde el próximo paso. Se invoca a pedido: /pos-retomar (Antigravity), $pos-retomar (Codex)."
+description: "Retoma una tarea que quedó a medias (en esta u otra herramienta o agente) leyendo su registro en docs/tareas/<ID>/ESTADO.md y continúa desde el próximo paso. Se invoca a pedido: /pos-retomar (Antigravity)."
 ---
 <!-- GENERADO por scripts/agentes/generar.py desde .agents/flujos/retomar.md. No editar a mano: editá la fuente y regenerá. -->
 

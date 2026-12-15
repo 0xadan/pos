@@ -1,6 +1,6 @@
 ---
 name: pos-persona
-description: "Prepara la guía paso a paso para la parte [Persona] de una tarea, lo que solo puede hacer el Dueño (medir RAM, imprimir en la TM-T20 real, transferencias reales, instalar en la PC del local, restaurar en otra PC), y registra el resultado que informa. Se invoca a pedido: /pos-persona (Antigravity), $pos-persona (Codex)."
+description: "Prepara la guía paso a paso para la parte [Persona] de una tarea, lo que solo puede hacer el Dueño (medir RAM, imprimir en la TM-T20 real, transferencias reales, instalar en la PC del local, restaurar en otra PC), y registra el resultado que informa. Se invoca a pedido: /pos-persona (Antigravity)."
 ---
 <!-- GENERADO por scripts/agentes/generar.py desde .agents/flujos/persona.md. No editar a mano: editá la fuente y regenerá. -->
 

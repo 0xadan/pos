@@ -1,6 +1,6 @@
 ---
 name: pos-planificar
-description: "Fases de contexto, análisis y plan de una tarea, terminando en la parada de aprobación del plan. No escribe código. Se invoca a pedido: /pos-planificar (Antigravity), $pos-planificar (Codex)."
+description: "Fases de contexto, análisis y plan de una tarea, terminando en la parada de aprobación del plan. No escribe código. Se invoca a pedido: /pos-planificar (Antigravity)."
 ---
 <!-- GENERADO por scripts/agentes/generar.py desde .agents/flujos/planificar.md. No editar a mano: editá la fuente y regenerá. -->
 

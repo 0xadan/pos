@@ -1,6 +1,6 @@
 ---
 name: pos-migracion
-description: "Crea una migración SQL nueva y segura (numerada, solo hacia adelante, con tablas y columnas del modelo 7.2, índices únicos y protección de tablas de solo agregado) con su prueba de integración. Se invoca a pedido: /pos-migracion (Antigravity), $pos-migracion (Codex)."
+description: "Crea una migración SQL nueva y segura (numerada, solo hacia adelante, con tablas y columnas del modelo 7.2, índices únicos y protección de tablas de solo agregado) con su prueba de integración. Se invoca a pedido: /pos-migracion (Antigravity)."
 ---
 <!-- GENERADO por scripts/agentes/generar.py desde .agents/flujos/migracion.md. No editar a mano: editá la fuente y regenerá. -->
 

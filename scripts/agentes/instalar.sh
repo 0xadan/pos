@@ -34,12 +34,6 @@ Listo. Próximos pasos según la herramienta:
   Antigravity   abrí la carpeta   → toma AGENTS.md, .agents/rules, .agents/skills y .agents/agents solo.
                 Después: /pos-siguiente  o  /pos-tarea T-PC1-01
 
-  Codex CLI     codex             → toma AGENTS.md, .agents/skills y .codex/agents solo.
-                Después: $pos-tarea T-PC1-01
-
-  Gemini CLI    gemini            → toma AGENTS.md (vía .gemini/settings.json), .gemini/commands y .gemini/agents.
-                Después: /pos:tarea T-PC1-01
-
   Otra          pedile: "Leé AGENTS.md y seguí .agents/flujos/tarea.md con T-PC1-01"
 
 Guía completa: docs/agentes/GUIA.md

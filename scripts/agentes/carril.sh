@@ -44,13 +44,14 @@ cmd_lanzar() {
   mkdir -p "$r/.dev-data/autonomo"
   cd "$r"
   POS_CARRIL="$n" POS_CONTROL="$CONTROL" \
-    nohup "$r/scripts/agentes/autonomo.sh" "$(campo "$CONTROL" Límite)" 40 "carril-$n" \
+    nohup "$r/scripts/agentes/autonomo.sh" 40 "carril-$n" \
     >>"$r/.dev-data/autonomo/carril-$n.log" 2>&1 </dev/null &
   echo $! >"$CTRL_DIR/$n.pid"
 }
 
 cmd_estado() {
-  if [ ! -f "$CONTROL" ]; then echo "No hay una corrida en paralelo. Empezala con: scripts/agentes/paralelo.sh <límite>"; return 0; fi
+  if [ ! -f "$CONTROL" ]; then python3 "$SCRIPTS/autonomia.py" breve; echo "No hay una corrida. Empezala con: make autonomo"; return 0; fi
+  python3 "$SCRIPTS/autonomia.py" breve
   echo "Corrida: $(campo "$CONTROL" Estado) · límite $(campo "$CONTROL" Límite) · tag de etapa: $(campo "$CONTROL" 'Tag de etapa')"
   local n rama
   for n in $(carriles); do

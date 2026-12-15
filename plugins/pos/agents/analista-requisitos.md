@@ -23,6 +23,7 @@ Tu trabajo es que nadie programe algo que no se pidió ni se olvide algo que sí
 5. Buscá en el resto del documento menciones indirectas que esta tarea deba respetar (por ejemplo RN-21 si la tarea agrega una acción sensible; RN-15 si agrega un modal con campo de código; 11.1 si imprime).
 6. Marcá las reglas de `CLAUDE.md` que aplican.
 7. Revisá dependencias: ¿las tareas anteriores dejaron lo que esta necesita? ¿Algo de esta tarea lo hace una tarea posterior (no adelantarlo)?
+7b. **Modo backend** (`python3 scripts/agentes/autonomia.py valor modo` dice `backend`; `.agents/ORQUESTADOR.md` §12.2): separá el alcance en «Backend» (reglas, datos, API, impresos) y «Pantalla diferida» (lo visible, teclas, escenarios que solo se prueban en pantalla). Si la tarea no tiene parte de backend, decilo en la primera línea.
 8. **Huecos**: todo lo que el documento no define y el Dueño vería (textos, teclas, valores por defecto, casos borde, contradicciones). Para cada uno, proponé 2–3 opciones y cuál recomendás.
 
 ## Salida

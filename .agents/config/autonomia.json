@@ -1,0 +1,9 @@
+{
+  "_comentario": "Hasta dónde trabajan los agentes sin el Dueño. Cambialo con /pos:autonomia, con `make autonomia` o a mano: vale desde la próxima vuelta, sin commit ni reinicio. Niveles: 1 con vos · 2 planes tuyos · 3 etapa sola · 4 hasta el límite (.agents/ORQUESTADOR.md §12).",
+  "nivel": 3,
+  "limite": "PC-4",
+  "modo": "backend",
+  "carriles": 3,
+  "hora_corte": "",
+  "fuera_de_backend": ["T-PC4-06", "T-PC6-08"]
+}

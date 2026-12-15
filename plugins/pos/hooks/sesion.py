@@ -20,5 +20,14 @@ try:
         print(r.stdout.strip())
 except (OSError, subprocess.TimeoutExpired):
     pass
+try:
+    r = subprocess.run(
+        [sys.executable, str(raiz / "scripts" / "agentes" / "autonomia.py"), "breve"],
+        cwd=raiz, capture_output=True, text=True, timeout=10,
+    )
+    if r.stdout.strip():
+        print(r.stdout.strip() + " Cambiar: /pos:autonomia.")
+except (OSError, subprocess.TimeoutExpired):
+    pass
 print("Recordá: una tarea por sesión, paradas en el plan y en el cierre, nunca editar docs/analisis-funcional.md.")
 sys.exit(0)

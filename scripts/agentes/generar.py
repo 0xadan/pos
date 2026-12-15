@@ -11,13 +11,11 @@ Fuentes (se editan a mano):
   .agents/config/agentes.json   mapeo de modelos y herramientas
 
 Salidas (NO se editan: se regeneran):
-  AGENTS.md                               Codex, Antigravity, Cursor, Gemini y otros
+  AGENTS.md                               Antigravity, Cursor y otras herramientas
   .agents/agents/*.md                     subagentes de Antigravity
-  .agents/skills/pos-<flujo>/SKILL.md     comandos como skills (Antigravity /pos-…, Codex $pos-…, Gemini)
+  .agents/skills/pos-<flujo>/SKILL.md     comandos como skills (Antigravity /pos-…)
   plugins/pos/…                           plugin de Claude Code (agentes, comandos, skills, hooks)
   .claude-plugin/marketplace.json         marketplace local para instalar el plugin
-  .codex/agents/*.toml                    subagentes de Codex
-  .gemini/agents/*.md, .gemini/commands/pos/*.toml, .gemini/settings.json
 
 Uso:
   python3 scripts/agentes/generar.py            # genera / actualiza
@@ -38,7 +36,6 @@ from _comun import cargar_config, leer_frontmatter, raiz_repo, yaml_escalar  # n
 
 MANIFIESTO = ".agents/.generado.json"
 AVISO_MD = "<!-- GENERADO por scripts/agentes/generar.py desde {fuente}. No editar a mano: editá la fuente y regenerá. -->"
-AVISO_TOML = "# GENERADO por scripts/agentes/generar.py desde {fuente}. No editar a mano."
 
 
 # ---------------------------------------------------------------------------
@@ -151,12 +148,12 @@ def gen_agents_md(raiz: Path, roles, flujos, skills, cfg) -> dict[str, str]:
     contenido = f"""<!-- GENERADO por scripts/agentes/generar.py desde CLAUDE.md y .agents/. No editar a mano: editá las fuentes y regenerá. -->
 # AGENTS.md — POS a medida
 
-Instrucciones para **cualquier agente de código** (Codex, Antigravity, Cursor, Gemini CLI, Copilot, OpenCode…). Claude Code lee `CLAUDE.md` y el plugin `pos`. Las reglas son las mismas: la sección "Reglas del proyecto" de abajo es copia exacta de `CLAUDE.md`.
+Instrucciones para **cualquier agente de código** (Antigravity, Cursor, Copilot, OpenCode…). Claude Code lee `CLAUDE.md` y el plugin `pos`. Las reglas son las mismas: la sección "Reglas del proyecto" de abajo es copia exacta de `CLAUDE.md`.
 
 ## Cómo se trabaja en este repositorio
 
 1. **Una tarea del plan por sesión**, siguiendo `.agents/ORQUESTADOR.md` (contexto → análisis → plan 🛑 → pruebas primero → implementación → revisión → verificación → documentación → cierre 🛑).
-2. **Flujos** (`.agents/flujos/<nombre>.md`; en Antigravity `/pos-<nombre>`, Codex `$pos-<nombre>`, Claude `/pos:<nombre>`, Gemini `/pos:<nombre>`): {lista_flujos}.
+2. **Flujos** (`.agents/flujos/<nombre>.md`; en Antigravity `/pos-<nombre>`, Claude `/pos:<nombre>`): {lista_flujos}.
 3. **Roles** (`.agents/roles/<rol>.md`; delegar en subagentes si hay, si no modo secuencial `▶ Rol: <rol>`):
    - Editan (de a uno): {roles_edita}.
    - Solo lectura: {roles_lectura}.
@@ -198,10 +195,10 @@ def gen_antigravity(raiz: Path, roles, flujos, skills, cfg) -> dict[str, str]:
             fm += ["skills:", *[f"  - skills/{s}" for s in r["skills"]]]
         fm.append("---")
         salida[f".agents/agents/{r['name']}.md"] = "\n".join(fm) + "\n" + AVISO_MD.format(fuente=r["fuente"]) + "\n\n" + r["cuerpo"] + pie_subagente(r)
-    # Flujos como skills (sirven para Antigravity, Codex y Gemini, que leen .agents/skills)
+    # Flujos como skills (para Antigravity, que lee .agents/skills)
     for f in flujos:
         nombre = f"pos-{f['name']}"
-        desc = f"{f['description']} Se invoca a pedido: /{nombre} (Antigravity), ${nombre} (Codex)."
+        desc = f"{f['description']} Se invoca a pedido: /{nombre} (Antigravity)."
         if len(desc) > 1024:
             desc = desc[:1020] + "…"
         argumento = f["argumento"] or "(sin argumento)"
@@ -283,79 +280,9 @@ def gen_claude(raiz: Path, roles, flujos, skills, cfg) -> dict[str, str | bytes]
     return salida
 
 
-def toml_cadena_multilinea(texto: str) -> str:
-    if "'''" not in texto:
-        return "'''\n" + texto + "'''"
-    esc = texto.replace("\\", "\\\\").replace('"""', '\\"\\"\\"')
-    return '"""\n' + esc + '"""'
-
-
-def gen_codex(raiz: Path, roles, flujos, skills, cfg) -> dict[str, str]:
-    salida = {}
-    esfuerzo = cfg["codex"]["esfuerzo"]
-    for r in roles:
-        if r["principal"]:
-            continue
-        instrucciones = r["cuerpo"] + pie_subagente(r)
-        salida[f".codex/agents/{r['name']}.toml"] = (
-            AVISO_TOML.format(fuente=r["fuente"])
-            + "\n"
-            + f"name = {json.dumps(r['name'])}\n"
-            + f"description = {json.dumps(r['description'], ensure_ascii=False)}\n"
-            + f"model_reasoning_effort = {json.dumps(esfuerzo[r['nivel']])}\n"
-            + f"developer_instructions = {toml_cadena_multilinea(instrucciones)}\n"
-        )
-    return salida
-
-
-def gen_gemini(raiz: Path, roles, flujos, skills, cfg) -> dict[str, str]:
-    salida = {}
-    gm = cfg["gemini"]
-    for r in roles:
-        if r["principal"]:
-            continue
-        fm = "\n".join(
-            [
-                "---",
-                f"name: {r['name']}",
-                f"description: {yaml_escalar(r['description'])}",
-                f"model: {gm['modelos'][r['nivel']]}",
-                "---",
-            ]
-        )
-        salida[f".gemini/agents/{r['name']}.md"] = fm + "\n" + AVISO_MD.format(fuente=r["fuente"]) + "\n\n" + r["cuerpo"] + pie_subagente(r)
-    for f in flujos:
-        prompt = cuerpo_flujo(f, "{{args}}")
-        salida[f".gemini/commands/pos/{f['name']}.toml"] = (
-            AVISO_TOML.format(fuente=f["fuente"])
-            + "\n"
-            + f"description = {json.dumps(f['description'], ensure_ascii=False)}\n"
-            + f"prompt = {toml_cadena_multilinea(prompt)}\n"
-        )
-    # settings.json: que Gemini lea AGENTS.md (se fusiona con lo que ya exista)
-    ruta = raiz / ".gemini" / "settings.json"
-    actual = {}
-    if ruta.exists():
-        try:
-            actual = json.loads(ruta.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
-            actual = {}
-    ctx = actual.setdefault("context", {})
-    nombres = ctx.get("fileName", [])
-    if isinstance(nombres, str):
-        nombres = [nombres]
-    if "AGENTS.md" not in nombres:
-        nombres = ["AGENTS.md", *nombres]
-    ctx["fileName"] = nombres
-    salida[".gemini/settings.json"] = json.dumps(actual, ensure_ascii=False, indent=2) + "\n"
-    return salida
-
-
 GENERADORES = {
     "claude": gen_claude,
     "antigravity": gen_antigravity,
-    "codex": gen_codex,
-    "gemini": gen_gemini,
 }
 
 
@@ -384,15 +311,7 @@ def main() -> int:
     roles, flujos, skills = leer_roles(raiz), leer_flujos(raiz), leer_skills_dominio(raiz)
     salida: dict[str, str | bytes] = {}
     salida.update(gen_agents_md(raiz, roles, flujos, skills, cfg))
-    # Las skills pos-* las necesitan Antigravity, Codex y Gemini: se generan si hay alguno de ellos
-    if any(d in destinos for d in ("antigravity", "codex", "gemini")):
-        ag = gen_antigravity(raiz, roles, flujos, skills, cfg)
-        if "antigravity" not in destinos:
-            ag = {k: v for k, v in ag.items() if k.startswith(".agents/skills/")}
-        salida.update(ag)
     for d in destinos:
-        if d == "antigravity":
-            continue
         salida.update(GENERADORES[d](raiz, roles, flujos, skills, cfg))
 
     ruta_manifiesto = raiz / MANIFIESTO

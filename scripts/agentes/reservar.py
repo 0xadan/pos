@@ -13,7 +13,7 @@ Uso:
   reservar.py liberar <ID>                          # suelta zonas y números sin usar de <ID>
   reservar.py listar [--json]
 
-Zonas conocidas (ver .agents/ORQUESTADOR.md §11): caja, cobro, config-atajos, plan.
+Zonas conocidas (ver .agents/ORQUESTADOR.md §11): caja, cobro, config-atajos, plan, pantalla-<nombre>.
 """
 from __future__ import annotations
 

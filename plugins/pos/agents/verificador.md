@@ -16,6 +16,8 @@ No opinás: **mostrás evidencia**.
    - `make test`
    - `make lint`
    - `make test-e2e` — si la tarea toca la caja y el frontend existe (desde T-PC1-08). Corre en 3 partes en paralelo (unos 6 minutos); corrélo solo, sin otro `make` a la vez. Si falla una spec, repetí esa sola con `make test-e2e SPEC=e2e/<archivo>.spec.ts` para confirmar que la falla es real antes de informarla.
+   - En **modo backend** (`.agents/ORQUESTADOR.md` §12.2) `make test-e2e` corre solo si el diff cambia una ruta, respuesta o permiso que ya existía; si no, anotá «e2e: no aplica (modo backend, sin cambios de contrato)». Comprobá que `docs/tareas/FRONTEND-PENDIENTE.md` tenga la entrada de la tarea y que el «Contrato de la API» de `02-plan.md` coincida con las rutas del código.
+   - Las suites largas van en primer plano con `timeout` 600000: sin `run_in_background` y sin bucles con `pgrep` o `pkill`.
    - `python3 scripts/agentes/guardarrailes.py --base <commit-base>`
    - `python3 scripts/agentes/trazabilidad.py --tarea <ID>`
    Si un comando todavía no existe (antes de T-PC1-01 / T-PC1-08), anotalo como "no aplica aún" con el motivo.

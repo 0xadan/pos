@@ -1,6 +1,6 @@
 # Guía del kit multiagente del POS
 
-Este kit hace que **cualquier agente de código** (Claude Code, Antigravity, Codex, Gemini CLI, Cursor…) trabaje el proyecto igual: una tarea del plan por vez, con un orquestador que delega en especialistas, pruebas primero, revisión independiente, verificación con evidencia y dos paradas para que vos apruebes.
+Este kit hace que **cualquier agente de código** (Claude Code, Antigravity, Cursor…) trabaje el proyecto igual: una tarea del plan por vez, con un orquestador que delega en especialistas, pruebas primero, revisión independiente, verificación con evidencia y dos paradas para que vos apruebes.
 
 ---
 
@@ -9,13 +9,13 @@ Este kit hace que **cualquier agente de código** (Claude Code, Antigravity, Cod
 ```text
             FUENTE (se edita a mano)                         GENERADO (no se edita)
 ┌──────────────────────────────────────────┐     ┌───────────────────────────────────────────┐
-│ CLAUDE.md                reglas          │     │ AGENTS.md            Codex, Antigravity,  │
-│ .agents/ORQUESTADOR.md   protocolo       │     │                      Cursor, Gemini…      │
-│ .agents/roles/*.md       16 roles        │ ──▶ │ plugins/pos/         plugin Claude Code   │
-│ .agents/flujos/*.md      17 comandos     │     │ .agents/agents/      subagentes Antigravity│
-│ .agents/skills/*/        15 skills       │ generar.py │ .agents/skills/pos-*  comandos como skills│
-│ .agents/rules/*.md       reglas por glob │     │ .codex/agents/       subagentes Codex     │
-│ .agents/plantillas/      registro        │     │ .gemini/…            Gemini CLI           │
+│ CLAUDE.md                reglas          │     │ AGENTS.md            Antigravity, Cursor  │
+│ .agents/ORQUESTADOR.md   protocolo       │     │                      y otras              │
+│ .agents/roles/*.md       21 roles        │ ──▶ │ plugins/pos/         plugin Claude Code   │
+│ .agents/flujos/*.md      20 comandos     │     │ .agents/agents/      subagentes Antigravity│
+│ .agents/skills/*/        16 skills       │ generar.py │ .agents/skills/pos-*  comandos como skills│
+│ .agents/rules/*.md       reglas por glob │     │                                           │
+│ .agents/plantillas/      registro        │     │                                           │
 │ .agents/config/agentes.json  modelos     │     └───────────────────────────────────────────┘
 └──────────────────────────────────────────┘
         + scripts/agentes/  (generador, guardarraíles, trazabilidad, estado, hooks de git)
@@ -71,16 +71,6 @@ No hay que instalar nada: al abrir la carpeta toma
 - Elegí `orquestador` como agente principal en `/agents` para que delegue en los demás.
 - Si tu versión de Antigravity tiene más herramientas para subagentes (por ejemplo `write_to_file`), agregalas en `.agents/config/agentes.json` → `antigravity.herramientas` y regenerá. Un nombre mal escrito puede colgar al subagente: usá solo nombres que figuren en la documentación.
 
-### Codex CLI
-Toma `AGENTS.md`, `.agents/skills/` y `.codex/agents/` solo.
-- Comandos: `$pos-tarea T-PC1-02` (o `/skills` para elegir).
-- Subagentes: pedile "usá subagentes" o dejá que el flujo `pos-tarea` lo pida; los custom agents están en `.codex/agents/*.toml`.
-
-### Gemini CLI
-Toma `AGENTS.md` (por `.gemini/settings.json`), `.gemini/commands/pos/` y `.gemini/agents/`; las skills las lee de `.agents/skills/`.
-- Comandos: `/pos:tarea T-PC1-02`. `/commands reload` si regeneraste con la sesión abierta.
-- Subagentes: `@revisor-dinero …` o `/agents`.
-
 ### Cualquier otra herramienta (Cursor, Copilot, OpenCode, Aider…)
 Casi todas leen `AGENTS.md`. Si no tienen comandos ni subagentes, pedí:
 > Leé `AGENTS.md` y `.agents/ORQUESTADOR.md` y seguí `.agents/flujos/tarea.md` con T-PC1-02, en modo secuencial.
@@ -108,7 +98,7 @@ Si cortás a la mitad (o se te acaban los créditos de una herramienta), abrí o
 
 ## 5. Comandos (flujos)
 
-Invocación: Claude Code `/pos:<nombre>` · Antigravity `/pos-<nombre>` · Codex `$pos-<nombre>` · Gemini `/pos:<nombre>`.
+Invocación: Claude Code `/pos:<nombre>` · Antigravity `/pos-<nombre>`.
 
 | Comando | Cuándo usarlo | Ejemplo |
 | :--- | :--- | :--- |
@@ -117,7 +107,7 @@ Invocación: Claude Code `/pos:<nombre>` · Antigravity `/pos-<nombre>` · Codex
 | `retomar <ID>` | Una tarea quedó a medias (en esta u otra herramienta). | `/pos-retomar T-PC1-03` |
 | `analizar <ID>` | Ver alcance y preguntas de una tarea antes de decidir encararla. | `/pos:analizar T-PC1-17` |
 | `planificar <ID>` | Solo hasta el plan aprobado (para implementar otro día u otra herramienta). | `/pos:planificar T-PC1-10` |
-| `implementar <ID>` | Con el plan ya aprobado: pruebas, código, revisión, verificación, cierre. | `$pos-implementar T-PC1-10` |
+| `implementar <ID>` | Con el plan ya aprobado: pruebas, código, revisión, verificación, cierre. | `/pos:implementar T-PC1-10` |
 | `revisar [ID o rango]` | Revisión multiagente de cambios (de una tarea, de `main..HEAD` o sin commitear). | `/pos:revisar main..HEAD` |
 | `verificar <ID>` | Definición de terminado con evidencia. | `/pos:verificar T-PC1-10` |
 | `cerrar <ID>` | Documentación, parada de cierre, tilde y commit. | `/pos:cerrar T-PC1-10` |
@@ -129,6 +119,26 @@ Invocación: Claude Code `/pos:<nombre>` · Antigravity `/pos-<nombre>` · Codex
 | `trazabilidad [ID/etapa]` | Qué requisitos tienen pruebas y cuáles no. | `/pos:trazabilidad PC-1` |
 | `estado` | Tablero del proyecto: avance, tareas abiertas, propuestas pendientes. | `/pos:estado` |
 | `cierre-etapa <etapa>` | Antes de pasar de PC-1 a PC-2 (regla de oro). | `/pos:cierre-etapa PC-1` |
+| `autonomia [cambio]` | **Hasta dónde trabajan sin vos**: nivel 1 a 4, límite, modo y carriles. | `/pos:autonomia nivel 4 hasta PC-6` |
+| `aprobar [ID]` | Los planes y preguntas que la corrida dejó esperándote, todos juntos. | `/pos:aprobar` |
+| `autonomo` | Lo usa la corrida (`make autonomo`); no se llama a mano. | — |
+
+### Trabajar sin estar presente
+
+1. Elegí el nivel y el límite: `/pos:autonomia` (o `make autonomia` para verlo).
+
+   | Nivel | Decide solo | Frena y te espera |
+   | :--- | :--- | :--- |
+   | 1 · Con vos | Nada | Plan y cierre de cada tarea |
+   | 2 · Planes tuyos | Implementa, revisa, cierra e integra lo que aprobaste; prepara los planes siguientes | Cada plan (`/pos:aprobar`) y el cierre de etapa |
+   | 3 · Etapa sola | Además aprueba planes y cierres y corrige la auditoría | Al terminar cada etapa, hasta que pongas el tag |
+   | 4 · Hasta el límite | Además pone el tag, encadena etapas y adelanta la siguiente | Solo el límite o la hora de corte |
+
+   Nunca decide solo: el documento maestro, `git push`, credenciales y servicios reales, pasos `[Persona]`, dependencias nuevas, borrar datos, sumar alcance.
+2. Lanzá: `make autonomo` (o `make autonomo FONDO=1`). Ver cómo va: `make autonomo-estado`. Frenar: `make autonomo-parar`.
+3. Al volver: `make autonomo-estado` muestra «Para el Dueño»; `/pos:aprobar` resuelve lo que espera.
+
+**Backend primero.** Con `modo: backend` cada tarea cierra su parte de Go y API, queda `cerrada salvo [Frontend]` y anota su pantalla en `docs/tareas/FRONTEND-PENDIENTE.md`. Cuando quieras empezar las pantallas con Claude Design: `/pos:autonomia modo frontend`. Detalle en `.agents/ORQUESTADOR.md` §12.
 
 ---
 
@@ -157,7 +167,7 @@ Invocación: Claude Code `/pos:<nombre>` · Antigravity `/pos-<nombre>` · Codex
 | `verificador` | — | F5 | siempre |
 | `documentador` | docs | F6 | siempre |
 
-Podés llamarlos sueltos: "usá el `revisor-dinero` sobre `git diff`" (Claude Code), `@revisor-dinero` (Gemini/Antigravity CLI), "usá el agente revisor-dinero" (Codex).
+Podés llamarlos sueltos: "usá el `revisor-dinero` sobre `git diff`" (Claude Code), `@revisor-dinero` (Antigravity).
 
 Modelos: en `.agents/config/agentes.json`. Por defecto en Claude Code: `opus` para analista, arquitecto, pruebas, desarrollo y revisores críticos; `sonnet` para revisor de caja, alcance, investigador y verificador; `haiku` para el documentador. Cambialo ahí y regenerá.
 
@@ -189,7 +199,7 @@ Se cargan solas cuando el tema aparece (o las nombrás). Todas en `.agents/skill
 
 ## 8. Guardarraíles (tres capas)
 
-1. **Hooks de Claude Code** (plugin): bloquean al momento de editar y revisan cada archivo escrito.
+1. **Hooks de Claude Code** (plugin): bloquean al momento de editar y revisan cada archivo escrito. En los carriles de la corrida autónoma frenan además `git push`, `reset --hard`, `rm -rf`, `sudo` y las ediciones de `frontend/` en modo backend; en toda sesión, las esperas con `pgrep -f`. La lista de prohibidos de `.claude/settings.json` está versionada para que la tenga cada worktree.
 2. **Hooks de git** (para todas las herramientas y para vos):
    - `pre-commit`: adaptadores al día + `guardarrailes.py --staged`.
    - `commit-msg`: el mensaje empieza con el ID (`T-PC1-10: …`), o `Agentes:` / `Docs:`.
@@ -215,7 +225,11 @@ python3 scripts/agentes/trazabilidad.py --id CP-40
 python3 scripts/agentes/guardarrailes.py --base <commit>   # o --staged / --todo / --archivos a.go
 python3 scripts/agentes/generar.py                    # regenerar adaptadores
 python3 scripts/agentes/generar.py --check            # ¿están al día?
-python3 scripts/agentes/generar.py --destinos claude,antigravity   # solo algunos
+python3 scripts/agentes/generar.py --destinos claude              # solo algunos
+python3 scripts/agentes/autonomia.py ver              # nivel, límite, modo (poner <campo> <valor> para cambiar)
+python3 scripts/agentes/cola.py estado                # tareas en curso, bloqueadas y cierres de la corrida
+scripts/agentes/paralelo.sh · carril.sh · autonomo.sh # corrida autónoma (make autonomo / autonomo-estado / autonomo-parar)
+make test-agentes                                     # pruebas del kit (cola, autonomía, hooks)
 ```
 
 ---
@@ -254,7 +268,6 @@ Protocolo multiagente en `.agents/ORQUESTADOR.md`; comandos `/pos:…` del plugi
 | Claude Code no muestra `/pos:…` | `/plugin` → ver que `pos` esté habilitado; reiniciar. Probar `claude --plugin-dir ./plugins/pos` |
 | Antigravity no ve los comandos | `/skills reload` (CLI) o nueva conversación; revisar Customizations |
 | Un subagente de Antigravity se cuelga | Revisar `antigravity.herramientas` en `agentes.json` (nombres exactos) |
-| Gemini no ve un comando nuevo | `/commands reload` |
 | El hook bloquea un archivo que sí tengo que editar | Si es generado, editá la fuente; si es una migración commiteada, creá otra; si es el documento maestro, `proponer-cambio` |
 | Un falso positivo de guardarraíles | `guardarrailes:permitir <motivo>` en esa línea (queda en el código y se revisa) |
 | La herramienta no tiene subagentes | Usa el modo secuencial del protocolo (anuncia `▶ Rol: …`) |

@@ -1,6 +1,6 @@
 # Protocolo del Orquestador — POS a medida
 
-Este es el protocolo que sigue **cualquier agente** (Claude Code, Antigravity, Codex, Gemini, Cursor u otro) cuando trabaja en una tarea de `docs/PLAN_IMPLEMENTACION.md`. Es independiente de la herramienta: los adaptadores de cada una (comandos, subagentes, skills) solo lo invocan.
+Este es el protocolo que sigue **cualquier agente** (Claude Code, Antigravity u otro) cuando trabaja en una tarea de `docs/PLAN_IMPLEMENTACION.md`. Es independiente de la herramienta: los adaptadores de cada una (comandos, subagentes, skills) solo lo invocan.
 
 Las reglas del proyecto están en `CLAUDE.md` (copiadas en `AGENTS.md`). Este protocolo no las reemplaza: las aplica en un orden fijo.
 
@@ -11,7 +11,8 @@ Las reglas del proyecto están en `CLAUDE.md` (copiadas en `AGENTS.md`). Este pr
 1. **Una tarea por sesión.** Una tarea = una entrada `T-XXX-NN` del plan.
 2. **El documento maestro manda** (`docs/analisis-funcional.md`). Si algo no está ahí, se **pregunta**; no se inventan requisitos ni se amplía el alcance.
 3. **Nunca se edita el documento maestro.** Si hace falta un cambio, se escribe una propuesta en `docs/propuestas/` y se espera la aprobación del Dueño.
-4. **Dos paradas obligatorias:** después del plan (aprobación) y antes del commit (cierre). Fuera de esas, se para solo por los motivos de la sección 8.
+4. **Dos paradas obligatorias:** después del plan (aprobación) y antes del commit (cierre). Fuera de esas, se para solo por los motivos de la sección 8. Quién responde cada parada sin el Dueño presente lo fija el nivel de autonomía (§12).
+4b. **Backend primero** mientras `autonomia.json` diga `modo: backend` (§12.2): la tarea cierra su parte de Go y API y la pantalla queda anotada.
 5. **Pruebas primero.** Cada requisito que se cierra tiene una prueba que cita su ID (`// RF-63`, `// CP-40`) y falla antes de implementar.
 6. **La revisión es independiente.** El revisor mira el diff, el plan y el documento maestro, no el razonamiento del que implementó.
 7. **Todo queda escrito** en `docs/tareas/<ID>/`, para que otro agente u otra herramienta pueda retomar donde quedó.
@@ -51,7 +52,7 @@ Las definiciones completas están en `.agents/roles/<rol>.md`. Cada herramienta 
 
 ## 3. Modos de ejecución
 
-**Modo A — con subagentes** (Claude Code, Antigravity, Codex, Gemini CLI). El orquestador es la sesión principal.
+**Modo A — con subagentes** (Claude Code, Antigravity). El orquestador es la sesión principal.
 - Los roles **de solo lectura** (analista, investigador, arquitecto, revisores, verificador) se delegan como subagentes. Los revisores de F4 se pueden lanzar **en paralelo**.
 - **Paralelo por defecto.** Todo lo que no depende de otra cosa se lanza en el mismo mensaje: análisis e investigación de APIs (F1), arquitecto y plan de pruebas una vez que el arquitecto fijó archivos y contrato (F2), pruebas e implementación en cadena (F3, abajo), todos los revisores (F4), `make test` con `make lint` y el borrador del documentador (F5–F6). Esperar a un subagente sin adelantar otra cosa es la excepción y se justifica en `ESTADO.md`.
 - Los roles **que editan** (qa-pruebas, dev-backend, dev-frontend, documentador) pueden ir a la vez **solo si sus rutas no se pisan**: qa-pruebas escribe solo archivos de prueba (`*_test.go`, `*.test.ts`, `e2e/`, `testdata/`), dev-* solo código, documentador solo documentación. Nunca dos roles que editan las mismas rutas.
@@ -282,7 +283,7 @@ Al parar: actualizar `ESTADO.md` (fase, motivo, pregunta exacta) y hacer **una**
 
 ## 11. Carriles: varias tareas a la vez
 
-Una sesión sigue trabajando **una** unidad de trabajo; lo que se paraleliza son las sesiones. `scripts/agentes/paralelo.sh <límite> [--carriles N] [--tag-dueno]` es el modo autónomo en paralelo: crea N **carriles** (worktrees `../pos-c1`, `../pos-c2`…), cada uno con `autonomo.sh` en «modo carril», y los vigila hasta el límite. Qué hace cada carril lo decide la **cola** (`scripts/agentes/cola.py`): orden del plan, dependencias escritas en el plan («Depende de», «Va después/antes de», con rangos), regla de oro (una etapa empieza cuando la anterior tiene su tag; las `T-DIS` no tienen etapa que cerrar), una tarea o un cierre por carril, y las tareas con zona tomada por otra sesión quedan afuera. Ver cómo va: `scripts/agentes/carril.sh estado`; frenar: `carril.sh parar`.
+Una sesión sigue trabajando **una** unidad de trabajo; lo que se paraleliza son las sesiones. `make autonomo` (`scripts/agentes/paralelo.sh [<límite>] [--carriles N] [--tag-dueno] [--fondo]`) es el único modo autónomo: lee límite, carriles, nivel y modo de `.agents/config/autonomia.json` (§12) y crea N **carriles** (worktrees `../pos-c1`, `../pos-c2`…), cada uno con `autonomo.sh` en «modo carril», y los vigila hasta el límite. Qué hace cada carril lo decide la **cola** (`scripts/agentes/cola.py`): orden del plan, dependencias escritas en el plan («Depende de», «Va después/antes de», con rangos), regla de oro (una etapa empieza cuando la anterior tiene su tag; las `T-DIS` no tienen etapa que cerrar), una tarea o un cierre por carril, y las tareas con zona tomada por otra sesión quedan afuera. Ver cómo va: `make autonomo-estado`; frenar: `make autonomo-parar`. Con 1 carril trabaja en serie.
 
 **Qué se comparte y cómo no choca:**
 
@@ -294,7 +295,7 @@ Una sesión sigue trabajando **una** unidad de trabajo; lo que se paraleliza son
 | `make test`, `make lint`, `go test`, `vitest` | Libres: cada worktree tiene sus carpetas temporales. |
 | Números de migración, ADR y propuesta | Se **reservan** al aprobar el plan: `reservar.py numero <tipo> <ID>`. |
 | Zonas calientes | Se **toman** al aprobar el plan: `reservar.py zona tomar <zona> <ID>`; se sueltan al integrar. |
-| `CHANGELOG.md`, `docs/tareas/AUTONOMO.md` | Merge por unión (`.gitattributes`): las entradas de dos carriles se suman sin conflicto. |
+| `CHANGELOG.md`, `docs/tareas/AUTONOMO.md`, `docs/tareas/FRONTEND-PENDIENTE.md` | Merge por unión (`.gitattributes`): las entradas de dos carriles se suman sin conflicto. |
 | `docs/PLAN_IMPLEMENTACION.md` | Cada carril tilda solo su tarea (una línea distinta): no choca. |
 
 **Zonas calientes** (archivos que dos tareas no pueden cambiar a la vez sin pisarse):
@@ -309,4 +310,43 @@ Una sesión sigue trabajando **una** unidad de trabajo; lo que se paraleliza son
 - Dos tareas que comparten zona caliente pueden estar en curso a la vez: la segunda adelanta lo que no toca la zona y espera.
 - La regla de oro sigue: una etapa no empieza hasta que la anterior tiene su tag. El cierre de etapa lo hace un solo carril cuando todas sus tareas están cerradas.
 - Una tarea que hacés vos en otra sesión: tomá su zona (`reservar.py zona tomar <zona> <ID>`) y la cola no la ofrece; la zona se suelta sola cuando la tarea queda tildada en main.
-- Máximo **3 carriles** en la PC de desarrollo (12 núcleos, 14 GB): más que eso solo agranda la cola de la e2e.
+- **3 carriles** por defecto y 4 como máximo en la PC de desarrollo (12 núcleos, 14 GB). En modo backend casi no se usa el candado de la e2e, así que los carriles no se esperan.
+- **Conflictos al integrar:** un choque aditivo en archivos de cableado o de registro (`backend/cmd/server/main.go`, registro de rutas, `CLAUDE.md`, `CHANGELOG.md`, el plan, `docs/tareas/*.md`, `config/*.json`) lo resuelve el carril conservando los dos lados y corriendo `make test`; cualquier otro conflicto de código bloquea la tarea (flujo `autonomo`, sección 5).
+
+---
+
+## 12. Autonomía y modo «backend primero»
+
+Dos decisiones del Dueño viven en `.agents/config/autonomia.json` y se leen en cada iteración (`python3 scripts/agentes/autonomia.py ver`; se cambian con el flujo `autonomia`). Valen sin commit ni reinicio.
+
+### 12.1 Niveles de autonomía
+
+| Nivel | Decide solo | Frena y espera al Dueño |
+| :--- | :--- | :--- |
+| 1 · Con vos | Nada: no hay corrida desatendida | Plan y cierre de cada tarea (flujo `tarea`) |
+| 2 · Planes tuyos | Implementa, revisa, cierra e integra las tareas con plan aprobado; mientras, prepara los planes de las siguientes | Cada plan (flujo `aprobar`) y el cierre de etapa |
+| 3 · Etapa sola | Además aprueba planes y cierres (Dueño delegado; abogado del diablo en riesgo alto), elige la opción conservadora ante un hueco del maestro y corrige la auditoría | Al terminar cada etapa: deja la auditoría hecha y espera el tag del Dueño para empezar la siguiente |
+| 4 · Hasta el límite | Además pone el tag de etapa, encadena etapas y adelanta tareas de la siguiente mientras se audita la anterior | Solo el límite o la hora de corte |
+
+**En ningún nivel** un agente decide solo: editar el documento maestro, `git push`, usar credenciales o servicios reales, dar por hecho un paso `[Persona]`, sumar una dependencia fuera del stack, una operación destructiva (motivo F) o sumar alcance. En esos casos la tarea se bloquea con la pregunta escrita y la corrida sigue con otra.
+
+Los otros campos: `limite` (un ID o una etapa entera), `carriles` (1 a 4), `hora_corte` (la corrida pone `PARAR` a esa hora) y `modo`.
+
+### 12.2 Modo `backend` (decisión del Dueño, 2026-12-14)
+
+Con `modo: backend` cada tarea hace **solo su parte de Go y API**. La pantalla se diseña después en Claude Design y se implementa cuando el Dueño lo diga (`modo: frontend`). Cambios al protocolo:
+
+| Fase | En modo backend |
+| :--- | :--- |
+| F1 | El analista separa «Backend» de «Pantalla diferida» (lo visible, teclas, escenarios que solo se prueban en pantalla). |
+| F2 | El arquitecto escribe en `02-plan.md` el **Contrato de la API**: cada ruta con método, cuerpo, respuesta, errores con su mensaje al usuario y eventos de WebSocket. Es lo que después reciben Claude Design y `dev-frontend`: tiene que alcanzar para hacer la pantalla sin leer el Go. Sin `disenador`. |
+| F3 | Solo tandas de dominio e integración. Cada ruta nueva tiene prueba de integración en Go (incluidos permisos, PIN y errores). Sin `dev-frontend`, Vitest ni Playwright. Nadie edita `frontend/` (lo frena un hook en los carriles), salvo `frontend/e2e/` cuando una spec existente cambia por el contrato. |
+| F4 | Matriz de §6 sin `revisor-caja` ni `disenador`. |
+| F5 | `make test` y `make lint`. `make test-e2e` entera **solo** si el diff cambia una ruta, respuesta o permiso que ya existía (lo dice `git diff <commit-base>` sobre archivos que no son nuevos); si no, se anota «e2e: no aplica (modo backend, sin cambios de contrato)». |
+| F6 | CHANGELOG y ADR. `config/atajos.json` y la ayuda `H` quedan para la pantalla. |
+| F7 | Entrada en `docs/tareas/FRONTEND-PENDIENTE.md` (formato en ese archivo). La tarea **no se tilda**: `ESTADO.md` → `cerrada salvo [Frontend]` (y `[Persona]` si además lo tiene). Para la cola cuenta como hecha. |
+
+- **Tarea sin parte de backend** (solo pantalla): F1 lo detecta; se escribe la entrada en `FRONTEND-PENDIENTE.md`, `ESTADO.md` → `cerrada salvo [Frontend] (sin parte de backend)` y se cierra sin F3 a F5.
+- **Fuera del modo backend:** las tareas de `fuera_de_backend` (hoy T-PC4-06 y T-PC6-08) y la fase Android; la cola no las ofrece.
+- **Cierre de etapa:** flujo `cierre-etapa` sin `cajero-simulado`; el tag es `backend-<etapa>` (`backend-pc-4`) y alcanza para la regla de oro en modo backend. El tag `etapa-<etapa>` se pone cuando la etapa tenga sus pantallas.
+- **Modo `frontend`** (cuando el Dueño lo diga): las tareas `cerrada salvo [Frontend]` vuelven a la cola y se retoman por pantalla, con el diseño de Claude Design, zonas `pantalla-<nombre>`, e2e y comparación con el lienzo.

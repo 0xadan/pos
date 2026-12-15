@@ -1,6 +1,6 @@
 ---
 name: pos-cerrar
-description: "Cierra una tarea verificada — documentación (CHANGELOG, atajos, ADR), parada de aprobación, tilde en el plan y commit con el ID de la tarea. Se invoca a pedido: /pos-cerrar (Antigravity), $pos-cerrar (Codex)."
+description: "Cierra una tarea verificada — documentación (CHANGELOG, atajos, ADR), parada de aprobación, tilde en el plan y commit con el ID de la tarea. Se invoca a pedido: /pos-cerrar (Antigravity)."
 ---
 <!-- GENERADO por scripts/agentes/generar.py desde .agents/flujos/cerrar.md. No editar a mano: editá la fuente y regenerá. -->
 

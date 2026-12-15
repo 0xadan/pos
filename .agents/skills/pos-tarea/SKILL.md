@@ -1,6 +1,6 @@
 ---
 name: pos-tarea
-description: "Trabaja una tarea completa del plan (T-PC1-05, T-PC2-03…) con el protocolo multiagente — contexto, análisis, plan con aprobación, pruebas primero, implementación, revisión, verificación, documentación y cierre con aprobación. Se invoca a pedido: /pos-tarea (Antigravity), $pos-tarea (Codex)."
+description: "Trabaja una tarea completa del plan (T-PC1-05, T-PC2-03…) con el protocolo multiagente — contexto, análisis, plan con aprobación, pruebas primero, implementación, revisión, verificación, documentación y cierre con aprobación. Se invoca a pedido: /pos-tarea (Antigravity)."
 ---
 <!-- GENERADO por scripts/agentes/generar.py desde .agents/flujos/tarea.md. No editar a mano: editá la fuente y regenerá. -->
 
@@ -11,6 +11,8 @@ description: "Trabaja una tarea completa del plan (T-PC1-05, T-PC2-03…) con el
 Sos el **orquestador** (`.agents/roles/orquestador.md`). Seguí `.agents/ORQUESTADOR.md` completo, fase por fase.
 
 Si no se indicó una tarea, corré `python3 scripts/agentes/estado.py`, proponé la primera no tildada y preguntá si arrancamos con esa.
+
+**Modo:** corré `python3 scripts/agentes/autonomia.py valor modo`. Si dice `backend`, aplicá `.agents/ORQUESTADOR.md` §12.2 en cada fase (sin pantalla, contrato de la API en el plan, e2e solo si cambia un contrato que ya existía, cierre `cerrada salvo [Frontend]` con su entrada en `docs/tareas/FRONTEND-PENDIENTE.md`) y anotá el modo en `ESTADO.md`.
 
 ## Pasos
 1. **F0 Contexto** — Leé `CLAUDE.md`, la entrada de <argumento> en `docs/PLAN_IMPLEMENTACION.md` y todas las secciones del documento maestro que cita (`python3 scripts/agentes/estado.py --tarea <argumento>` te da la lista de IDs). Verificá dependencias, `[Bloquea]`, `[Persona]` y `git status`. Creá `docs/tareas/<argumento>/ESTADO.md` desde `.agents/plantillas/estado.md` y anotá el commit base (`git rev-parse HEAD`). Si el registro ya existe, seguí el flujo `retomar`.
