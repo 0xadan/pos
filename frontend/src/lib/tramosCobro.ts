@@ -106,6 +106,15 @@ export function esIntegradoTramo(
   return false
 }
 
+/** Rótulo de la cuenta en tarjeta: «Terminal» solo si alguna cobra con Point (lienzo CobroTarjeta). */
+export function rotuloCuentaTarjeta(
+  cuentas: readonly CuentaCobro[],
+  f: { qrIntegrado: boolean; pointIntegrado: boolean; manualPoint: boolean },
+): 'Terminal' | 'Cuenta que cobra' {
+  const conPoint = !f.manualPoint && cuentas.some((c) => usaPointIntegrado(f.qrIntegrado, f.pointIntegrado, c))
+  return conPoint ? 'Terminal' : 'Cuenta que cobra'
+}
+
 export function montoDe(t: TramoEd, enMixto: boolean, aCobrarCentavos: number): number | null {
   return enMixto ? parsearCentavos(t.monto) : aCobrarCentavos
 }

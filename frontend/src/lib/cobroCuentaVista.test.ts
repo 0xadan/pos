@@ -1,7 +1,7 @@
 // T-DIS-05, tanda 6: cobro de cuenta (Alt+W) como el lienzo. RF-21, RNF-12 (centavos enteros), ADR 0028.
 // Entrada en pesos con formato mientras se escribe, teclado numérico, línea de saldo, iniciales y buscador.
 import { describe, expect, it } from 'vitest'
-import { centavosDeEntradaCC, entradaDeCentavosCC, filtrarDeudoresCC, inicialesCC, lineaSaldoCC } from './cobroCuentaVista'
+import { centavosDeEntradaCC, entradaDeCentavosCC, filtrarDeudoresCC, inicialesCC, lineaSaldoCC, vueltoTextoCC } from './cobroCuentaVista'
 // Pasada 4b: el cobro de cuenta usa la entrada y el teclado del cobro; los vectores de la tanda 6 siguen valiendo.
 import { entradaDesdeTexto as entradaCC, formatearEntrada as formatearEntradaCC } from './montoEntrada'
 import { TECLAS_NUMERICAS as TECLAS_CC, aplicarTeclaNumerica as aplicarTeclaCC } from './tecladoNumerico'
@@ -116,5 +116,24 @@ describe('filtrarDeudoresCC', () => {
     expect(filtrarDeudoresCC(lista, 'jo mar').map((x) => x.cliente.id)).toEqual([3])
     expect(filtrarDeudoresCC(lista, 'MARÍA').map((x) => x.cliente.id)).toEqual([1])
     expect(filtrarDeudoresCC(lista, 'zzz')).toEqual([])
+  })
+})
+
+// Relevamiento completo (T-DIS-05): el «Vuelto» de la caja (Alt+W) y el de Gestión salen de la misma función.
+// RF-21, RF-71, RNF-12: centavos enteros.
+describe('vueltoTextoCC', () => {
+  it('sin monto: «—»', () => {
+    expect(vueltoTextoCC(null, 1000)).toBe('—')
+    expect(vueltoTextoCC(0, 1000)).toBe('—')
+  })
+  it('sin recibido (exacto): $0', () => {
+    expect(vueltoTextoCC(1_250_000, null)).toBe('$0')
+  })
+  it('recibido menor: «Falta efectivo»', () => {
+    expect(vueltoTextoCC(1_250_000, 1_249_999)).toBe('Falta efectivo')
+  })
+  it('recibido mayor: la diferencia, con centavos', () => {
+    expect(vueltoTextoCC(123_450, 200_000)).toBe('$765,50')
+    expect(vueltoTextoCC(500_000, 1_000_000)).toBe('$5.000')
   })
 })

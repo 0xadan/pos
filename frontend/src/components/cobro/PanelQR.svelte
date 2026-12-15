@@ -5,6 +5,7 @@
   import CabeceraMedio from './CabeceraMedio.svelte'
   import CampoCuentaCobro from './CampoCuentaCobro.svelte'
   import CampoMontoMedio from './CampoMontoMedio.svelte'
+  import EnlaceAMano from './EnlaceAMano.svelte'
   import ResumenMedio from './ResumenMedio.svelte'
 
   interface Props {
@@ -20,8 +21,10 @@
     onMontoInput: (ev: Event) => void
     onElegirCuenta: (ev: Event) => void
     onQuitar: () => void
+    /** «Confirmar a mano» dentro del panel (con Mercado Pago); null sin él. */
+    onAMano?: (() => void) | null
   }
-  const { tramoId, integrada, enMixto, enviando, monto, cuentas, cuentaId, cuentaElegida, manual, onMontoInput, onElegirCuenta, onQuitar }: Props = $props()
+  const { tramoId, integrada, enMixto, enviando, monto, cuentas, cuentaId, cuentaElegida, manual, onMontoInput, onElegirCuenta, onQuitar, onAMano = null }: Props = $props()
 </script>
 
 <div class="flex flex-col gap-[0.875em] {enMixto ? '' : 'flex-1'}" data-testid="cobro-qr">
@@ -40,6 +43,10 @@
       llenar
       titulo={integrada ? 'QR de Mercado Pago' : 'QR (Manual)'}
       texto={integrada ? 'Al cobrar, que escanee el QR de la caja' : 'Confirmá cuando veas el pago en Mercado Pago'}
-    />
+    >
+      {#if onAMano}<EnlaceAMano {enviando} {onAMano} />{/if}
+    </ResumenMedio>
+  {:else if onAMano}
+    <EnlaceAMano {enviando} {onAMano} />
   {/if}
 </div>

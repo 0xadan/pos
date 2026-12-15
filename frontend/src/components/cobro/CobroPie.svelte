@@ -1,11 +1,11 @@
 <script lang="ts">
-  // Pie del cobro (T-DIS-03, tanda 1): botón verde con el monto adentro, «Confirmar e imprimir» y
-  // «Confirmar a mano». Cancelar es la ✕ del marco. Solo presentación; los atajos van en <kbd> ocultos.
+  // Pie del cobro (T-DIS-03, tanda 1): botón verde con el monto adentro y «Cobrar e imprimir», 2 botones como
+  // el lienzo; «Confirmar a mano» va como enlace en el panel previo (EnlaceAMano, decisión 4 del relevamiento
+  // completo). Cancelar es la ✕ del marco. Solo presentación; los atajos van en <kbd> ocultos.
   import type { ImpresionModo } from '../../lib/clientesApi'
 
   interface Props {
     enviando: boolean
-    mostrarAMano: boolean
     impresionModo: ImpresionModo
     /** «Confirmar» o «Cobrar», según el medio. */
     etiqueta: string
@@ -18,9 +18,10 @@
     totalConRecargo: string | null
     onConfirmar: (imprimir: boolean, aMano?: boolean) => void
   }
-  const { enviando, mostrarAMano, impresionModo, etiqueta, teclaImprimir, bloqueado, enDetalle, total, totalConRecargo, onConfirmar }: Props = $props()
+  const { enviando, impresionModo, etiqueta, teclaImprimir, bloqueado, enDetalle, total, totalConRecargo, onConfirmar }: Props = $props()
 
-  // Efectivo y fiado (etiqueta «Confirmar»): como el lienzo, «Cobrar e imprimir» y el verde «$X ✓».
+  // Efectivo y fiado (etiqueta «Confirmar»): como el lienzo, «Cobrar e imprimir» y el verde «$X ✓». Con Mercado
+  // Pago el verde lleva el verbo aprobado («Cobrar con QR $X ✓»), con la letra y el «✓» del lienzo.
   const simple = $derived(etiqueta === 'Confirmar')
   const verbo = $derived(simple ? 'Cobrar' : etiqueta)
 </script>
@@ -30,18 +31,6 @@
     <span data-testid="cobro-total-con-recargo">Total a cobrar: {totalConRecargo}</span>
   {/if}
 </div>
-{#if mostrarAMano}
-  <button
-    type="button"
-    class="h-[3.5295em] rounded-[0.706em] border border-borde bg-white px-[1.294em] text-[1.0625em] font-semibold text-tinta hover:bg-fondo disabled:opacity-60"
-    tabindex="-1"
-    disabled={enviando}
-    data-testid="boton-confirmar-a-mano"
-    onclick={() => onConfirmar(false, true)}
-  >
-    Confirmar a mano
-  </button>
-{/if}
 {#if impresionModo === 'preguntar' && enDetalle}
   <button
     type="button"
@@ -55,9 +44,7 @@
 {/if}
 <button
   type="button"
-  class="flex items-center justify-center bg-cobrar font-extrabold text-white hover:bg-cobrar-oscuro disabled:opacity-60 {simple
-    ? 'h-[2.3077em] min-w-[8.46em] gap-[0.46em] rounded-[0.46em] px-[1em] text-[1.625em]'
-    : 'h-[3em] min-w-[13.75em] gap-[0.5em] rounded-[0.6em] px-[1.25em] text-[1.25em]'}"
+  class="flex h-[2.3077em] min-w-[8.46em] items-center justify-center gap-[0.46em] rounded-[0.46em] bg-cobrar px-[1em] text-[1.625em] font-extrabold whitespace-nowrap text-white hover:bg-cobrar-oscuro disabled:opacity-60"
   tabindex="-1"
   data-testid="boton-confirmar-cobro"
   aria-label={simple ? `Cobrar ${total}` : undefined}
@@ -71,7 +58,7 @@
   {/if}
   <kbd>Enter</kbd>
   <span data-testid="cobro-total" class="tabular-nums">{total}</span>
-  {#if simple && !enviando}
+  {#if !enviando}
     <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"></path></svg>
   {/if}
 </button>

@@ -22,6 +22,14 @@ export interface LineaSaldoCC {
   texto: string
 }
 
+/** «Vuelto» del cobro de cuenta en efectivo: «—» sin monto, $0 si es exacto, «Falta efectivo» si no alcanza. */
+export function vueltoTextoCC(montoCentavos: number | null, recibidoCentavos: number | null): string {
+  if (montoCentavos === null || montoCentavos <= 0) return '—'
+  if (recibidoCentavos === null) return formatearPantalla(0)
+  if (recibidoCentavos < montoCentavos) return 'Falta efectivo'
+  return formatearPantalla(recibidoCentavos - montoCentavos)
+}
+
 /** Línea debajo de los medios: cómo queda la cuenta si paga `montoCentavos`. */
 export function lineaSaldoCC(deudaCentavos: number, montoCentavos: number | null): LineaSaldoCC | null {
   if (montoCentavos === null || montoCentavos <= 0) return null

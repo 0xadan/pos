@@ -5,7 +5,7 @@
 // Contrato de pantalla:
 //   - Panel del medio: la cuenta se elige con chips role="radio" (aria-checked, ≥ 44 px, «✓» en la elegida)
 //     dentro de un role="radiogroup" con data-campo="cuenta" y nombre «Cuenta que recibe» (transferencia),
-//     «Cuenta que cobra» (QR) o «Terminal» (tarjeta); con más de 4 cuentas, un <select> con ese mismo nombre.
+//     «Cuenta que cobra» (QR, y tarjeta sin Point) o «Terminal» (tarjeta con Point); con más de 4 cuentas, un <select> con ese mismo nombre.
 //   - Espera (esperando-qr / -transferencia / -point): diálogo «Cobrar» de 65 em con la lista de medios
 //     (el del cobro marcado con aria-current, todos deshabilitados) y el panel de estado: ícono de 64 px,
 //     título y texto del lienzo, botones en una fila; «Revisar ahora» y la cuenta regresiva como línea chica
@@ -145,7 +145,8 @@ test('cuenta en chips (≤ 4) con su rótulo por medio, y <select> con más de 4
     panel = await abrirCobroCon(page, 'transferencia')
     await expect(panel.getByRole('radiogroup', { name: 'Cuenta que recibe' })).toBeVisible()
     await dialogo(page).getByTestId('medio-tarjeta').click()
-    await expect(dialogo(page).getByTestId('cobro-tarjeta').getByRole('radiogroup', { name: 'Terminal' })).toBeVisible()
+    // Relevamiento completo: sin Point (cuenta Manual) el rótulo no dice «Terminal».
+    await expect(dialogo(page).getByTestId('cobro-tarjeta').getByRole('radiogroup', { name: 'Cuenta que cobra' })).toBeVisible()
     await page.keyboard.press('Escape')
     await limpiarTicketSiExiste(page)
 

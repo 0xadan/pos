@@ -140,7 +140,12 @@ test.describe('gestión, carril B: Clientes y Compras', () => {
     await expect(cobro.getByLabel('Paga ahora')).toHaveValue('$8.000')
     await cobro.getByLabel('Paga ahora').fill('5000')
     await cobro.getByLabel('Efectivo recibido').fill('10000')
-    await expect(cobro.getByTestId('cobro-cuenta-estado')).toContainText('Le queda debiendo $3.000. Vuelto: $5.000')
+    // Relevamiento completo: el vuelto va en su recuadro, como en la caja (Alt+W); «Con» muestra solo Efectivo.
+    await expect(cobro.getByTestId('cobro-cuenta-estado')).toHaveText('Le queda debiendo $3.000.')
+    await expect(cobro.getByTestId('cobro-cc-vuelto')).toHaveText('$5.000')
+    await expect(cobro.getByRole('radiogroup', { name: 'Con' }).getByRole('radio')).toHaveText(['Efectivo'])
+    await expect(cobro.getByRole('radio', { name: 'Efectivo' })).toHaveAttribute('aria-checked', 'true')
+    await expect(cobro.locator('footer').getByLabel('Nota (opcional)')).toBeVisible()
     await cobro.getByTestId('cobro-cuenta-confirmar').click()
     await expect(cobro).toHaveCount(0)
     await expect(page.getByTestId('aviso-cobro')).toContainText('Cobro registrado: $5.000')

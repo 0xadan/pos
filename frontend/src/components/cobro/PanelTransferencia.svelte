@@ -5,6 +5,7 @@
   import CabeceraMedio from './CabeceraMedio.svelte'
   import CampoCuentaCobro from './CampoCuentaCobro.svelte'
   import CampoMontoMedio from './CampoMontoMedio.svelte'
+  import EnlaceAMano from './EnlaceAMano.svelte'
   import ResumenMedio from './ResumenMedio.svelte'
 
   interface Props {
@@ -20,8 +21,10 @@
     onMontoInput: (ev: Event) => void
     onElegirCuenta: (ev: Event) => void
     onQuitar: () => void
+    /** «Confirmar a mano» dentro del panel (con Mercado Pago); null sin él. */
+    onAMano?: (() => void) | null
   }
-  const { tramoId, integrada, enMixto, enviando, monto, cuentas, cuentaId, cuentaElegida, manual, onMontoInput, onElegirCuenta, onQuitar }: Props = $props()
+  const { tramoId, integrada, enMixto, enviando, monto, cuentas, cuentaId, cuentaElegida, manual, onMontoInput, onElegirCuenta, onQuitar, onAMano = null }: Props = $props()
 </script>
 
 <div class="flex flex-col gap-[0.875em] {enMixto ? '' : 'flex-1'}" data-testid="cobro-transferencia">
@@ -44,6 +47,10 @@
       titulo={integrada ? 'Transferencia con Mercado Pago' : 'Transferencia (Manual)'}
       texto={cuentaElegida?.alias ? 'Por el monto exacto, al alias ' : cuentaElegida?.cvu ? 'Por el monto exacto, al CVU ' : 'Por el monto exacto'}
       destacado={cuentaElegida?.alias ?? cuentaElegida?.cvu ?? ''}
-    />
+    >
+      {#if onAMano}<EnlaceAMano {enviando} {onAMano} />{/if}
+    </ResumenMedio>
+  {:else if onAMano}
+    <EnlaceAMano {enviando} {onAMano} />
   {/if}
 </div>

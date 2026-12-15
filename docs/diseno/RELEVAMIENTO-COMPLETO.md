@@ -107,3 +107,17 @@ Quedaron fuera las referencias que no son pantallas de la app:
 | Caja | rel-caja | Decisiones 2 y 3, M1–M5, interlineados de `MenuCaja` y fuente de las teclas; bajas de esos archivos |
 | Cobro | rel-cobro | Decisión 4, botón verde, cobro de cuenta en Clientes como el artboard CobroCuenta, panel Point y rótulo «Terminal» |
 | Gestión | rel-gestion | Nuevo producto desde la compra, miga del cliente, ✕ de los avisos, miles en la ficha, teclas en Atajos, fecha del tope, padding y foco de los campos, aviso de Rubros; bajas de esos archivos |
+
+## Carril cobro (rel-cobro)
+Corregido:
+- **Decisión 4** (23, 27, 31): «Confirmar a mano» es un enlace dentro del panel previo (`cobro/EnlaceAMano.svelte`, 44 px de alto, sin robar el foco) y el pie queda con «Cobrar con … e imprimir» y el verde. Mismo comportamiento (`confirmar(false, true)`; con Point pide primero los datos de la tarjeta); no tenía tecla. En un mixto cuyo tramo visible no es el de Mercado Pago, el enlace va al pie de la columna del tramo, para que siga a mano.
+- **Botón verde** con Mercado Pago: «Cobrar con QR $X ✓» (texto aprobado) con el «✓» y la letra del lienzo (26 px, 60 px de alto), igual que el de efectivo (`CobroPie.svelte`).
+- **Panel previo de Point** centrado como QR y transferencia; los campos y el total siguen a todo el ancho. El recuadro (`ResumenMedio`) pasa a 20 px arriba y abajo en todos los medios, para que el enlace entre sin empujar «Identificar cliente».
+- **Rótulo «Terminal»** solo si alguna cuenta de la lista cobra con Point; si no, «Cuenta que cobra» (`rotuloCuentaTarjeta` en `lib/tramosCobro.ts`).
+- **Cobrar la cuenta desde Clientes** (38) con la disposición de la caja (37) y sus piezas: `TarjetaClienteCC` (sin «Cambiar»: `onCambiar` opcional), `ChipsCC` en «Con», `RecibidoVueltoCC` (nuevo, compartido; el vuelto sale de `vueltoTextoCC`, movido de `ModalCobroCC`) y la nota en el pie. En «Con» va solo el chip Efectivo, con «Para otro medio, usá la caja (Alt+W).» al lado: Gestión cobra solo efectivo (T-DIS-06/03-b) y mostrar Transferencia, QR o Tarjeta deshabilitados sugeriría que se pueden prender ahí. La línea de estado ya no repite el vuelto. La guarda del lector de `Clientes.svelte` (RN-15) no cambia. El modal de la caja no cambia de comportamiento.
+
+Lado a lado nuevos: `../pos-rediseno/relevamiento/correcciones/cobro/lado-{23,27,31,32,37,38}-*.png`.
+
+No corregido: los corrimientos de 1 px por la métrica de la fuente (bajas ya declaradas).
+
+Specs ajustadas: `cobro-medios-diseno` (tarjeta con cuenta Manual: «Cuenta que cobra»), `gestion-diseno-b` (estado sin «Vuelto:», recuadro del vuelto, chip Efectivo y nota en el pie) y `cobro-qr` (enlace dentro del panel, pie sin «Confirmar a mano», verde con «✓» y 26 px). Vitest: `rotuloCuentaTarjeta` y `vueltoTextoCC`.

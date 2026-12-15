@@ -28,6 +28,7 @@
 //   recargoTotal(tramos: TramoEd[], aCobrarCentavos: number): number | null   // suma de recargos de TARJETA; null si alguno inválido
 //   mediosParaSumar(tramos, parciales: PagoParcialCobro[], cuentasPorMedio: { TRANSFERENCIA: number; QR: number; TARJETA: number }): MedioPago[]
 //   etiquetaSumar(m), testidSumar(m), etiquetaPrincipal(medioIntegrado: MedioPago | null)
+//   rotuloCuentaTarjeta(cuentas, f: { qrIntegrado; pointIntegrado; manualPoint: boolean }): 'Terminal' | 'Cuenta que cobra'
 import { describe, expect, it } from 'vitest'
 import type { AptitudCobro, CuentaCobro, MedioPago, TramoCobroInput } from './cobro'
 import { formatearPantalla } from './dinero'
@@ -37,6 +38,7 @@ import {
   cuentaInicial,
   etiquetaPrincipal,
   etiquetaSumar,
+  rotuloCuentaTarjeta,
   mediosParaSumar,
   mensajeRecibidoInvalido,
   montoDe,
@@ -448,5 +450,24 @@ describe('cuentaInicial', () => {
     const ap2 = apt([{ id: 4, apta: true, faltantes: [] }, { id: 5, apta: true, faltantes: [] }])
     expect(cuentaInicial('QR', [], [manual(4), mp(5)], ap2, true, false)).toBe(5)
     expect(cuentaInicial('TRANSFERENCIA', [], [manual(4), manual(5)], ap2, false, false)).toBe(4)
+  })
+})
+
+// T-DIS-05, relevamiento completo: «Terminal» solo si alguna cuenta de la lista cobra con Point;
+// con cuentas Manual (o Point apagado) el rótulo es «Cuenta que cobra». RF-53, RF-77.
+describe('rotuloCuentaTarjeta', () => {
+  const point = { id: 1, tipo: 'MP', tieneToken: true, admiteTarjeta: true, terminalId: 'TERM-1' } as unknown as CuentaCobro
+  const manual = { id: 2, tipo: 'MANUAL' } as unknown as CuentaCobro
+  const prendido = { qrIntegrado: true, pointIntegrado: true, manualPoint: false }
+  it('con una cuenta Point: «Terminal», aunque haya otra Manual', () => {
+    expect(rotuloCuentaTarjeta([point, manual], prendido)).toBe('Terminal')
+  })
+  it('solo cuentas Manual: «Cuenta que cobra»', () => {
+    expect(rotuloCuentaTarjeta([manual], prendido)).toBe('Cuenta que cobra')
+  })
+  it('Point apagado o pasado a Manual: «Cuenta que cobra»', () => {
+    expect(rotuloCuentaTarjeta([point], { ...prendido, pointIntegrado: false })).toBe('Cuenta que cobra')
+    expect(rotuloCuentaTarjeta([point], { ...prendido, qrIntegrado: false })).toBe('Cuenta que cobra')
+    expect(rotuloCuentaTarjeta([point], { ...prendido, manualPoint: true })).toBe('Cuenta que cobra')
   })
 })

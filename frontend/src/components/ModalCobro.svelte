@@ -15,10 +15,10 @@ import { aplicarBilleteRapido, cuentasParaMedio, resolverImpresion, restanteCobr
   import type { PedidoCobrar } from '../lib/ticket'
   import { mostrarConfirmarAMano, primerTramoIntegrado, puedeSumarMedio, type PedidoQR } from '../lib/cobroQR'
 import { avisoPendiente as calcularAvisoPendiente, avisosTope as calcularAvisosTope, cuitDeC, derivarReceptor, errorCuitFactura, errorFiscalAlConfirmar, faltaAlgoFiscal as hayFaltaFiscal, montoComprobante as calcularMontoComprobante, rubrosConfirmados as calcularRubrosConfirmados, rubrosConfirmadosC as calcularRubrosConfirmadosC, } from '../lib/fiscalCobro'
-import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POINT, esIntegradoTramo, etiquetaPrincipal, mediosParaSumar, montoDe as montoPuro, nuevoTramo as nuevoTramoEd, recargoDe as recargoPuro, recargoTotal, recibidoDe, validarIntegrado, vueltoTextoDe as vueltoPuro, pasoDeMedio, valorPrevio, type CampoTramo, type ClaveCampo, type ErrorCobro, type EstadoEdicion, type TramoEd, } from '../lib/tramosCobro'
+import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POINT, esIntegradoTramo, etiquetaPrincipal, mediosParaSumar, montoDe as montoPuro, rotuloCuentaTarjeta, nuevoTramo as nuevoTramoEd, recargoDe as recargoPuro, recargoTotal, recibidoDe, validarIntegrado, vueltoTextoDe as vueltoPuro, pasoDeMedio, valorPrevio, type CampoTramo, type ClaveCampo, type ErrorCobro, type EstadoEdicion, type TramoEd, } from '../lib/tramosCobro'
   import type { PasoCobro, PropsModalCobro } from './cobro/propsCobro'
   import CobroAvisosTope from './cobro/CobroAvisosTope.svelte'
-  import PanelEfectivo from './cobro/PanelEfectivo.svelte'; import CobroPie from './cobro/CobroPie.svelte'; import PanelTransferencia from './cobro/PanelTransferencia.svelte'; import PanelQR from './cobro/PanelQR.svelte'; import PanelTarjeta from './cobro/PanelTarjeta.svelte'
+  import PanelEfectivo from './cobro/PanelEfectivo.svelte'; import CobroPie from './cobro/CobroPie.svelte'; import EnlaceAMano from './cobro/EnlaceAMano.svelte'; import PanelTransferencia from './cobro/PanelTransferencia.svelte'; import PanelQR from './cobro/PanelQR.svelte'; import PanelTarjeta from './cobro/PanelTarjeta.svelte'
   import CobroPin from './cobro/CobroPin.svelte'; import PanelFiado from './cobro/PanelFiado.svelte'; import CobroReceptor from './cobro/CobroReceptor.svelte'
   import CobroSelector from './cobro/CobroSelector.svelte'
   import CobroSumar from './cobro/CobroSumar.svelte'
@@ -772,6 +772,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
               cuentaId={t.cuentaId}
               {cuentaElegida}
               manual={manualTransferencia}
+              onAMano={mostrarAMano && integ ? () => void confirmar(false, true) : null}
               onMontoInput={(ev) => alEditarMontoMedio(t, ev)}
               onElegirCuenta={(ev) => alElegirCuenta(t, ev)}
               onQuitar={() => quitarTramo(t.id)}
@@ -787,6 +788,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
               cuentaId={t.cuentaId}
               {cuentaElegida}
               manual={manualQR}
+              onAMano={mostrarAMano && integ ? () => void confirmar(false, true) : null}
               onMontoInput={(ev) => alEditarMontoMedio(t, ev)}
               onElegirCuenta={(ev) => alElegirCuenta(t, ev)}
               onQuitar={() => quitarTramo(t.id)}
@@ -802,6 +804,8 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
               cuentaId={t.cuentaId}
               {cuentaElegida}
               manual={manualPoint}
+              rotuloCuenta={rotuloCuentaTarjeta(cuentasTarjeta, { qrIntegrado, pointIntegrado, manualPoint: manualPoint !== null })}
+              onAMano={mostrarAMano && integ ? () => void confirmar(false, true) : null}
               valores={t}
               recargoTexto={recargoT === null ? '—' : formatearPantalla(recargoT)}
               totalTexto={recargoT === null || montoDe(t) === null ? '—' : formatearPantalla((montoDe(t) ?? 0) + recargoT)}
@@ -815,6 +819,10 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
           {/if}
           </div>
         {/each}
+        {#if mostrarAMano && tramoVisible && !esIntegrado(tramoVisible)}
+          <!-- Mixto con el tramo de Mercado Pago en otro panel: el enlace sigue a mano (decisión 4). -->
+          <EnlaceAMano {enviando} onAMano={() => void confirmar(false, true)} />
+        {/if}
 
       </div>
 
@@ -853,7 +861,6 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
     {/if}
     <CobroPie
       {enviando}
-      {mostrarAMano}
       {impresionModo}
       etiqueta={etiquetaPrincipal(medioIntegrado)}
       teclaImprimir={teclas.confirmarImprimir}
