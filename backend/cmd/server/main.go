@@ -581,6 +581,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		pagoshttp.Rutas(svcPagos, logger),
 		backupshttp.Rutas(svcBackups, logger),
 		fiscalhttp.Rutas(svcFiscal, logger),
+		fiscalhttp.RutasConciliacion(fiscalservicio.NuevoConciliador(base, repoFiscal, svcFiscal, reloj.Sistema{}), logger), // T-PC5-08
 		poshttp.Rutas(svcPOS, logger),
 		ofertashttp.Rutas(svcOfertas, logger),
 		atajos.Rutas(mapaAtajos, features.LectorUmbralMs, logger),

@@ -81,3 +81,11 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Teclas: ninguna.
 - Falta probar en pantalla: HU-13 @PC-5 «QR en segunda pantalla» y CP-16 (Playwright con dos páginas: cobrar con `3` QR y ver ítems, total y «Escaneá el QR de la caja»).
 - Notas para el diseño: estados vacío («¡Bienvenido!»), en curso (lista y total grande), esperando pago con QR (aviso «Escaneá el QR de la caja» y monto), sin conexión (reconectar y pedir el estado). El texto del aviso lo pone el frontend. Pendiente (decisión conservadora, sin ampliar alcance): emparejar un dispositivo tipo VISOR con token propio (RNF-04) no se hizo; hoy el visor usa la sesión de «Caja PC».
+
+## T-PC5-08 — Conciliación del mes y paquete para el contador
+- Pantalla o sección: «Conciliación del mes» (Dueño): selector de mes y de CUIT («Todos»); por CUIT, facturado (facturas − NC), «C» a pedido aparte, cobrado digital y avance del tope anual (con la aclaración de qué mide); lista de inconsistencias con su acción sugerida (botones que abren la pantalla que ya existe: Alt+T comprobantes, contingencia, cobros recibidos, devoluciones); «facturado en otro mes», NC y devoluciones del mes; hora de la última consulta de cada cuenta; botones «Descargar CSV» (un CUIT) y «Descargar paquete del mes».
+- Rutas: `GET /api/fiscal/conciliacion?mes=AAAA-MM[&cuit=]`, `GET /api/fiscal/exportacion/comprobantes?mes=&cuit=` (CSV), `GET /api/fiscal/exportacion/paquete?mes=[&cuit=]` (ZIP). Contrato en `docs/tareas/T-PC5-08/02-plan.md`.
+- Teclas: ninguna en esta tarea.
+- Mensajes: 400 `datos_invalidos` («Elegí un mes con la forma AAAA-MM (por ejemplo 2026-11).», «Elegí un CUIT.»). Los textos de cada tipo de inconsistencia los pone el frontend a partir de `tipo` (`sin_comprobante`, `pendiente_vencido`, `rechazado`, `descartado`, `cobro_sin_factura`, `monto_distinto`, `devolucion_sin_nc`); `detalle` trae una frase corta de respaldo.
+- Falta probar en pantalla: HU-12 `@PC-5` (conciliación), CP-68 y CP-69 (Playwright: ver las cinco inconsistencias y descargar el paquete).
+- Notas para el diseño: la pantalla nunca ejecuta nada; las acciones solo navegan. El resumen y la pantalla muestran los mismos totales.
