@@ -35,6 +35,7 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 	m := &manejador{svc: svc, logger: logger}
 	return func(mux *http.ServeMux) {
 		mux.HandleFunc("GET /api/caja/panel", m.panel)
+		mux.HandleFunc("GET /api/visor/ticket", m.visorTicket)
 		mux.HandleFunc("GET /api/caja/ticket", m.verTicket)
 		mux.HandleFunc("GET /api/caja/ticket/codigo/{codigo}", m.consultarCodigo)
 		mux.HandleFunc("POST /api/caja/ticket/escanear", m.escanear)
