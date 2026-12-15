@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- T-PC4-08: **notas para el turno siguiente** (solo por dentro; la pantalla llega después). Cualquier usuario puede dejar una nota o pendiente de hasta 200 caracteres. Al abrir el turno la respuesta trae las pendientes, que no impiden vender ni cobrar. Al marcarla hecha quedan el usuario y la hora y no vuelve a aparecer; las que no se marcan siguen apareciendo. Las notas no se borran y se pueden consultar las hechas. Funciona sin internet.
 - T-PC4-02: **usuarios Cajero y cambio de operador** (solo por dentro; la pantalla llega después). No cambia lo que ves hoy.
   - El Dueño puede dar de alta Cajeros con su PIN; el Cajero vende, cobra y cierra, pero no ve ni carga costos, ni toca facturación, compras ni importaciones.
   - Se cambia de operador sin perder el ticket. Con el Dueño ya verificado, las acciones con PIN no lo vuelven a pedir.
