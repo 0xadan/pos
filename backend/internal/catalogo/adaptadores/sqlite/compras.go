@@ -12,19 +12,21 @@ import (
 )
 
 const columnasCompra = `id, proveedor_id, usuario_id, fecha, numero_comprobante,
-	total_centavos, origen, created_at`
+	total_centavos, origen, archivo_path, created_at`
 
 func leerCompra(f escaneable) (dominio.Compra, error) {
 	var (
-		c      dominio.Compra
-		numero sql.NullString
-		creado string
+		c       dominio.Compra
+		numero  sql.NullString
+		archivo sql.NullString
+		creado  string
 	)
 	if err := f.Scan(&c.ID, &c.ProveedorID, &c.UsuarioID, &c.Fecha, &numero,
-		&c.TotalCentavos, &c.Origen, &creado); err != nil {
+		&c.TotalCentavos, &c.Origen, &archivo, &creado); err != nil {
 		return c, err
 	}
 	c.NumeroComprobante = textoNulo(numero)
+	c.ArchivoPath = textoNulo(archivo)
 	var err error
 	c.CreatedAt, err = db.LeerFecha(creado)
 	return c, err
@@ -69,6 +71,20 @@ func (r *Repositorio) LeerCompraPorClave(ctx context.Context, q db.Ejecutor, cla
 	}
 	if err != nil {
 		return dominio.Compra{}, false, fmt.Errorf("buscar compra por clave: %w", err)
+	}
+	c, err := r.LeerCompra(ctx, q, id)
+	return c, err == nil, err
+}
+
+// LeerCompraPorArchivo busca la compra de una foto de boleta (archivo_path).
+func (r *Repositorio) LeerCompraPorArchivo(ctx context.Context, q db.Ejecutor, archivoPath string) (dominio.Compra, bool, error) {
+	var id int64
+	err := q.QueryRowContext(ctx, "SELECT id FROM compra WHERE archivo_path = ?", archivoPath).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return dominio.Compra{}, false, nil
+	}
+	if err != nil {
+		return dominio.Compra{}, false, fmt.Errorf("buscar compra por archivo: %w", err)
 	}
 	c, err := r.LeerCompra(ctx, q, id)
 	return c, err == nil, err
@@ -121,9 +137,13 @@ func (*Repositorio) ExisteNumeroCompra(ctx context.Context, q db.Ejecutor, prove
 func (*Repositorio) InsertarCompra(ctx context.Context, q db.Ejecutor, c dominio.Compra, clave string) (int64, error) {
 	f := db.Fecha(c.CreatedAt)
 	r, err := q.ExecContext(ctx, `INSERT INTO compra (proveedor_id, usuario_id, fecha, numero_comprobante,
-		total_centavos, origen, clave_solicitud, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		c.ProveedorID, c.UsuarioID, c.Fecha, texto(c.NumeroComprobante), c.TotalCentavos, c.Origen, clave, f)
+		total_centavos, origen, archivo_path, clave_solicitud, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		c.ProveedorID, c.UsuarioID, c.Fecha, texto(c.NumeroComprobante), c.TotalCentavos, c.Origen,
+		texto(c.ArchivoPath), clave, f)
 	if err != nil {
+		if e := traducirUnico(err); errors.Is(e, dominio.ErrBoletaYaCargada) {
+			return 0, e
+		}
 		return 0, fmt.Errorf("insertar compra: %w", err)
 	}
 	id, err := r.LastInsertId()

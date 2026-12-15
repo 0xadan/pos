@@ -33,6 +33,12 @@ type MasUsados struct {
 	Dias     int `json:"dias"`
 }
 
+// Busqueda configura la búsqueda por nombre de la caja (RF-87).
+type Busqueda struct {
+	Tolerante       bool `json:"tolerante"`         // errores de tipeo y sinónimos; apagada vuelve a RF-01
+	DiasMasVendidos int  `json:"dias_mas_vendidos"` // ventana del orden por más vendidos, 1 a 365
+}
+
 // Features son los feature flags de 10.5.
 type Features struct {
 	PoliticaFacturacion             string               `json:"politica_facturacion"`
@@ -59,6 +65,7 @@ type Features struct {
 	AgruparEscaneos                 bool                 `json:"agrupar_escaneos"`
 	LectorUmbralMs                  int                  `json:"lector_umbral_ms"`
 	MasUsados                       MasUsados            `json:"mas_usados"`
+	Busqueda                        Busqueda             `json:"busqueda"` // si falta vale {tolerante: true, dias_mas_vendidos: 30}
 	PinIntentosMax                  int                  `json:"pin_intentos_max"`
 	AlertaCostoPB                   int                  `json:"alerta_costo_pb"`
 	PrecioDesactualizadoDias        int                  `json:"precio_desactualizado_dias"`
@@ -69,6 +76,7 @@ type Features struct {
 
 const (
 	claveFiadoPlazoDias      = "fiado_plazo_dias"
+	claveBusqueda            = "busqueda"
 	fiadoPlazoDiasPorDefecto = 30
 
 	claveOfertaMargenMinimoPB      = "oferta_margen_minimo_pb"
@@ -111,6 +119,12 @@ func Decodificar(b []byte) (Features, error) {
 	}
 	if _, hay := crudo[claveFiadoPlazoDias]; !hay {
 		f.FiadoPlazoDias = fiadoPlazoDiasPorDefecto
+	}
+	if _, hay := crudo[claveBusqueda]; !hay {
+		f.Busqueda = Busqueda{Tolerante: true, DiasMasVendidos: 30}
+	}
+	if f.Busqueda.DiasMasVendidos < 1 || f.Busqueda.DiasMasVendidos > 365 {
+		return Features{}, fmt.Errorf("busqueda.dias_mas_vendidos tiene que estar entre 1 y 365 (es %d)", f.Busqueda.DiasMasVendidos)
 	}
 	if _, hay := crudo[claveOfertaMargenMinimoPB]; !hay {
 		f.OfertaMargenMinimoPB = ofertaMargenMinimoPBPorDefecto
@@ -188,8 +202,8 @@ func exigirCampos(crudo []byte, tipo reflect.Type, ruta string) error {
 		campo := tipo.Field(i)
 		clave := campo.Tag.Get("json")
 		valor, ok := m[clave]
-		if !ok && ruta == "" && (clave == claveFiadoPlazoDias || clave == claveOfertaMargenMinimoPB) {
-			continue // claves opcionales: si faltan valen 30 y 1500
+		if !ok && ruta == "" && (clave == claveFiadoPlazoDias || clave == claveBusqueda || clave == claveOfertaMargenMinimoPB) {
+			continue // claves opcionales: si faltan valen 30, {tolerante, 30} y 1500
 		}
 		if !ok || string(bytes.TrimSpace(valor)) == "null" {
 			return fmt.Errorf("falta el campo %s", ruta+clave)
