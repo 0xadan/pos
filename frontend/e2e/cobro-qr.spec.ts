@@ -243,6 +243,30 @@ test('cobroQR_confirmarAMano: no crea orden', async ({ page }) => {
   }
 })
 
+// Relevamiento completo, decisión 4 (ADR 0028, RN-15): «Confirmar a mano» se alcanza con Tab y Enter confirma a mano.
+test('cobroQR_confirmarAMano_teclado: Tab hasta el enlace y Enter, sin orden', async ({ page }) => {
+  const id = await preparar(page, 'TEST-qr-vence-manotab')
+  try {
+    let ordenes = 0
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && r.url().endsWith('/cobro-qr')) ordenes++
+    })
+    await elegirQR(page, id)
+    const enlace = page.getByTestId('cobro-qr').getByRole('button', { name: 'Confirmar a mano' })
+    const resp = page.waitForResponse((x) => new URL(x.url()).pathname === '/api/caja/ticket/cobrar')
+    await expect(dialogo(page).getByTestId('boton-confirmar-a-mano')).toHaveCount(1)
+    for (let i = 0; i < 12 && !(await enlace.evaluate((e) => e === document.activeElement)); i++) await page.keyboard.press('Tab')
+    await expect(enlace).toBeFocused()
+    await page.keyboard.press('Enter')
+    const cobro = await resp
+    expect(cobro.status()).toBe(200)
+    expect(cobro.request().postDataJSON()).toMatchObject({ pagos: [{ medio: 'QR', cuenta_cobro_id: id }] })
+    expect(ordenes).toBe(0)
+  } finally {
+    await limpiar(page, id)
+  }
+})
+
 // D6, D1, H1, H6: el falso no produce el pago tardío, se simulan GET y WS.
 test('cobroQR_avisos: suenan, quedan sobre el cobro y «Entendido» se guarda', async ({ page }) => {
   const pagado = 'El cliente ya pagó $13.000 con QR, no le cobres de otra forma'

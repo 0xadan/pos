@@ -121,3 +121,5 @@ Lado a lado nuevos: `../pos-rediseno/relevamiento/correcciones/cobro/lado-{23,27
 No corregido: los corrimientos de 1 px por la métrica de la fuente (bajas ya declaradas).
 
 Specs ajustadas: `cobro-medios-diseno` (tarjeta con cuenta Manual: «Cuenta que cobra»), `gestion-diseno-b` (estado sin «Vuelto:», recuadro del vuelto, chip Efectivo y nota en el pie) y `cobro-qr` (enlace dentro del panel, pie sin «Confirmar a mano», verde con «✓» y 26 px). Vitest: `rotuloCuentaTarjeta` y `vueltoTextoCC`.
+
+Ajustes tras la comparación de Fable: el cobro de cuenta de Clientes mide 900 px como el de la caja; «Confirmar a mano» se alcanza con Tab y Enter confirma a mano (sin tecla nueva; e2e `cobro-qr` «teclado»); en mixto queda un solo enlace en el DOM (e2e `cobro-mixto-digital`); `CobroPie` ya no recibe `aMano`; en Clientes el error del servidor se muestra sin borrar la línea de estado. Los 2 chips de la primera captura 37 eran dato de la captura (solo había una cuenta de tarjeta activa); con cuentas de los tres medios salen los 4.

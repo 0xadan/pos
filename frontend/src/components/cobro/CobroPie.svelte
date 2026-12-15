@@ -16,7 +16,7 @@
     total: string
     /** «Total a cobrar» con recargo de tarjeta, si hay. */
     totalConRecargo: string | null
-    onConfirmar: (imprimir: boolean, aMano?: boolean) => void
+    onConfirmar: (imprimir: boolean) => void
   }
   const { enviando, impresionModo, etiqueta, teclaImprimir, bloqueado, enDetalle, total, totalConRecargo, onConfirmar }: Props = $props()
 

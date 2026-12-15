@@ -117,7 +117,7 @@
 <MarcoModal
   titulo="Cobro de cuenta corriente"
   onCerrar={alCerrar}
-  tamano="h-[38.75em] max-w-[53.75em]"
+  tamano="h-[38.75em] max-w-[56.25em]"
   ariaCerrar="Volver a la cuenta"
   testid="modal-cobro-cuenta"
   cerrarDeshabilitado={enviando}
@@ -134,10 +134,11 @@
         <ChipsCC etiqueta="Con" testid="cobro-cuenta-medio" opciones={[{ id: 'EFECTIVO', nombre: 'Efectivo' }]} elegido="EFECTIVO" deshabilitado={enviando} onElegir={() => {}} />
         <p class="m-0 text-[0.875em] text-tinta-3">Para otro medio, usá la caja (Alt+W).</p>
       </div>
+      {#if estado}
+        <p class="m-0 text-[0.9375em] font-bold {TONO[estado.tono]}" data-testid="cobro-cuenta-estado" role={estado.tono === 'error' ? 'alert' : 'status'}>{estado.texto}</p>
+      {/if}
       {#if error}
         <p class="m-0 text-[0.9375em] font-semibold text-error" role="alert">✕ {error}</p>
-      {:else if estado}
-        <p class="m-0 text-[0.9375em] font-bold {TONO[estado.tono]}" data-testid="cobro-cuenta-estado" role={estado.tono === 'error' ? 'alert' : 'status'}>{estado.texto}</p>
       {/if}
       <RecibidoVueltoCC
         id="cobro-cc-recibido"

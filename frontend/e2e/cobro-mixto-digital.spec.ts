@@ -181,6 +181,8 @@ test('mixtoDigital_QREfectivo: espera del QR, reapertura por el restante y cierr
     await dialogo(page).getByRole('button', { name: NOMBRE_SUMAR_MEDIO }).click()
     await dialogo(page).getByTestId('sumar-medio-efectivo').click()
     await expect(dialogo(page).getByTestId('tramo-cobro')).toHaveCount(2)
+    // Relevamiento completo, decisión 4: un solo «Confirmar a mano» en el DOM, aunque el tramo QR no esté a la vista.
+    await expect(dialogo(page).getByTestId('boton-confirmar-a-mano')).toHaveCount(1)
     await tramo(page, 1).getByLabel('Monto efectivo').fill('7000')
     await expect(tramo(page, 0).getByLabel('Monto QR')).toHaveValue('6000')
     await tramo(page, 1).getByLabel(LABEL_RECIBIDO).fill('7000')
@@ -276,6 +278,7 @@ test('mixtoDigital_DosQR: dos cuentas, lector ignorado y F11 explica cómo segui
     await dialogo(page).getByTestId('sumar-medio-qr').click()
     await expect(dialogo(page).getByTestId('tramo-cobro')).toHaveCount(2)
     await elegirCuenta(tramo(page, 1), cuentaB)
+    await expect(dialogo(page).getByTestId('boton-confirmar-a-mano')).toHaveCount(1)
     await tramo(page, 1).getByLabel('Monto QR').fill('7000')
     await expect(tramo(page, 0).getByLabel('Monto QR')).toHaveValue('6000')
     await dialogo(page).getByTestId('boton-confirmar-cobro').click()

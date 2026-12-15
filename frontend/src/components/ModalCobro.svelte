@@ -560,6 +560,9 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
         return
       }
     }
+    // Enter con el foco en «Confirmar a mano» (se llega con Tab): confirma a mano, no manda la orden.
+    const foco = document.activeElement
+    if (!aMano && foco instanceof HTMLElement && foco.dataset.testid === 'boton-confirmar-a-mano') aMano = true
     const errorFiscal = errorFiscalAlConfirmar({ avisoPendiente, receptorBloquea: receptor.bloquea, docNro })
     if (errorFiscal !== null) {
       fallar(errorFiscal)
@@ -772,7 +775,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
               cuentaId={t.cuentaId}
               {cuentaElegida}
               manual={manualTransferencia}
-              onAMano={mostrarAMano && integ ? () => void confirmar(false, true) : null}
+              onAMano={mostrarAMano && integ && t.id === tramoVisible?.id ? () => void confirmar(false, true) : null}
               onMontoInput={(ev) => alEditarMontoMedio(t, ev)}
               onElegirCuenta={(ev) => alElegirCuenta(t, ev)}
               onQuitar={() => quitarTramo(t.id)}
@@ -788,7 +791,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
               cuentaId={t.cuentaId}
               {cuentaElegida}
               manual={manualQR}
-              onAMano={mostrarAMano && integ ? () => void confirmar(false, true) : null}
+              onAMano={mostrarAMano && integ && t.id === tramoVisible?.id ? () => void confirmar(false, true) : null}
               onMontoInput={(ev) => alEditarMontoMedio(t, ev)}
               onElegirCuenta={(ev) => alElegirCuenta(t, ev)}
               onQuitar={() => quitarTramo(t.id)}
@@ -805,7 +808,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
               {cuentaElegida}
               manual={manualPoint}
               rotuloCuenta={rotuloCuentaTarjeta(cuentasTarjeta, { qrIntegrado, pointIntegrado, manualPoint: manualPoint !== null })}
-              onAMano={mostrarAMano && integ ? () => void confirmar(false, true) : null}
+              onAMano={mostrarAMano && integ && t.id === tramoVisible?.id ? () => void confirmar(false, true) : null}
               valores={t}
               recargoTexto={recargoT === null ? '—' : formatearPantalla(recargoT)}
               totalTexto={recargoT === null || montoDe(t) === null ? '—' : formatearPantalla((montoDe(t) ?? 0) + recargoT)}
@@ -868,7 +871,7 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
       enDetalle={paso !== 'selector' && paso !== 'pin'}
       total={formatearPantalla(aCobrarCentavos)}
       totalConRecargo={hayTarjeta && recargoTotalPreview !== null && recargoTotalPreview > 0 ? formatearPantalla(totalACobrarPreview) : null}
-      onConfirmar={(imprimir, aMano) => void confirmar(imprimir, aMano)}
+      onConfirmar={(imprimir) => void confirmar(imprimir)}
     />
   {/snippet}
 </MarcoCobro>
