@@ -52,6 +52,7 @@ var Permitidas = map[string]bool{
 	"GET /api/caja/cierres/{id}/resumen-diario":           true,
 	"GET /api/salud/avisos":                               true,
 	"GET /api/notas-turno":                                true,
+	"GET /api/visor/ticket":                               true,
 	"POST /api/notas-turno":                               true,
 	"POST /api/notas-turno/{id}/hecha":                    true,
 	"GET /api/backups":                                    true,

@@ -466,6 +466,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// Plazo general del fiado (T-PC4-07, RF-86): rige al instante.
 	svcContabilidad.ConPlazoFiado(func() int { return vigentes.Actual().FiadoPlazoDias })
 	svcPOS.ConCobroQR(pospagos.Nuevo(svcPagos), func() pos.ConfigQR { return configQR(vigentes.Actual()) }, difusor)
+	svcPOS.ConVisor(difusor, func() bool { return vigentes.Actual().VisorClienteEnabled })
 	impresora, rutaImpresora := impresoraDe(cfg)
 	// Facturas impresas y marca de entrega (T-PC3-06, RF-55): un solo adaptador sobre fiscal y el outbox.
 	fuenteFacturas := hwfiscal.Nuevo(base, svcFiscal)
@@ -589,7 +590,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 
 	// Host y Origin se comparan contra la dirección real (ADR 0003) antes que
 	// la sesión: un pedido ajeno da 403 aunque traiga cookie.
-	h := servidor.ProtegerOrigen(addr, sesion.Exigir(svcSesion, permisos.Aplicar(ini.usuarios, mux), logger), logger)
+	h := servidor.ProtegerOrigen(addr, sesion.Exigir(svcSesion, poshttp.AvisarVisor(svcPOS, permisos.Aplicar(ini.usuarios, mux)), logger), logger)
 	srv := servidor.Nuevo(h, logger)
 	// Shutdown no cierra las conexiones secuestradas (WebSocket).
 	srv.RegisterOnShutdown(difusor.Cerrar)
