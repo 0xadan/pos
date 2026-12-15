@@ -71,12 +71,16 @@ type Features struct {
 	PrecioDesactualizadoDias        int                  `json:"precio_desactualizado_dias"`
 	PendienteCAEAlertaHoras         int                  `json:"pendiente_cae_alerta_horas"`
 	CertArcaAlertaDias              int                  `json:"cert_arca_alerta_dias"`
+	OfertaMargenMinimoPB            int                  `json:"oferta_margen_minimo_pb"` // margen mínimo sobre costo de una oferta, en puntos básicos, 0 a 10000 (RN-25); si falta vale 1500
 }
 
 const (
 	claveFiadoPlazoDias      = "fiado_plazo_dias"
 	claveBusqueda            = "busqueda"
 	fiadoPlazoDiasPorDefecto = 30
+
+	claveOfertaMargenMinimoPB      = "oferta_margen_minimo_pb"
+	ofertaMargenMinimoPBPorDefecto = 1500
 )
 
 // Cargar lee y valida el archivo de flags en ruta (ver Decodificar). Si
@@ -121,6 +125,12 @@ func Decodificar(b []byte) (Features, error) {
 	}
 	if f.Busqueda.DiasMasVendidos < 1 || f.Busqueda.DiasMasVendidos > 365 {
 		return Features{}, fmt.Errorf("busqueda.dias_mas_vendidos tiene que estar entre 1 y 365 (es %d)", f.Busqueda.DiasMasVendidos)
+	}
+	if _, hay := crudo[claveOfertaMargenMinimoPB]; !hay {
+		f.OfertaMargenMinimoPB = ofertaMargenMinimoPBPorDefecto
+	}
+	if f.OfertaMargenMinimoPB > 10_000 {
+		return Features{}, fmt.Errorf("%s tiene que estar entre 0 y 10000 (es %d)", claveOfertaMargenMinimoPB, f.OfertaMargenMinimoPB)
 	}
 	if f.FiadoPlazoDias < 1 || f.FiadoPlazoDias > 365 {
 		return Features{}, fmt.Errorf("%s tiene que estar entre 1 y 365 (es %d)", claveFiadoPlazoDias, f.FiadoPlazoDias)
@@ -192,8 +202,8 @@ func exigirCampos(crudo []byte, tipo reflect.Type, ruta string) error {
 		campo := tipo.Field(i)
 		clave := campo.Tag.Get("json")
 		valor, ok := m[clave]
-		if !ok && ruta == "" && (clave == claveFiadoPlazoDias || clave == claveBusqueda) {
-			continue // claves opcionales: si faltan valen 30 y {tolerante, 30}
+		if !ok && ruta == "" && (clave == claveFiadoPlazoDias || clave == claveBusqueda || clave == claveOfertaMargenMinimoPB) {
+			continue // claves opcionales: si faltan valen 30, {tolerante, 30} y 1500
 		}
 		if !ok || string(bytes.TrimSpace(valor)) == "null" {
 			return fmt.Errorf("falta el campo %s", ruta+clave)

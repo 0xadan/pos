@@ -1,0 +1,7 @@
+{
+  "margen_alto_pb": 2500,
+  "margen_bajo_pb": 1000,
+  "gancho_ticket_factor_pb": 13000,
+  "frecuencia_corte_pb": 2000,
+  "inmovilizado_alta_dias": 60
+}

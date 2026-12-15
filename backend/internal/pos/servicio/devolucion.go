@@ -164,6 +164,9 @@ func (s *Servicio) RegistrarDevolucion(ctx context.Context, p DevolverVentaPedid
 		if err != nil {
 			return err
 		}
+		if err := s.controlarDevolucionConOferta(ctx, q, v, resPre); err != nil {
+			return err
+		}
 		if s.notas != nil { // bloqueos y reparto de la NC antes de pedir el PIN
 			if err := s.notas.Planificar(ctx, q, pedidoNotaCredito(p.VentaID, reqDom, resPre, dispMedios)); err != nil {
 				return err

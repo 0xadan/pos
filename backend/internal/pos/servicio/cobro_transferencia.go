@@ -51,6 +51,9 @@ type CandidataTransferencia struct {
 	MontoCentavos dinero.Centavos `json:"monto_centavos"`
 	Creado        time.Time       `json:"creado"`
 	E2EFin        string          `json:"e2e_fin"`
+	// ComisionCentavos es la comisión real que informó MP (RN-26, ADR 0055); nil si no llegó.
+	// Es interno: nunca sale por la API de la caja (cobro_qr.go lo quita).
+	ComisionCentavos *dinero.Centavos `json:"comision_centavos,omitempty"`
 }
 
 // PedidoCobroTransferencia inicia el cobro por transferencia automática, por el total.
@@ -324,6 +327,7 @@ func (s *Servicio) confirmarTransferencia(ctx context.Context, i *IntentoQR, pag
 		nueva.Candidatas, nueva.Status, nueva.PagoID = nil, "processed", strconv.FormatInt(pagoID, 10)
 		nueva.MontoCentavos = r.Candidatas[elegida].MontoCentavos
 		nueva.IDExterno = idExterno
+		nueva.ComisionCentavos = r.Candidatas[elegida].ComisionCentavos
 		intentos, err := s.qr.IntentosDeVenta(ctx, tx, v.ID)
 		if err != nil {
 			return err

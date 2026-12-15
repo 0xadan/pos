@@ -45,7 +45,8 @@ const features105 = `{
   "alerta_costo_pb": 1000,
   "precio_desactualizado_dias": 30,
   "pendiente_cae_alerta_horas": 24,
-  "cert_arca_alerta_dias": 30
+  "cert_arca_alerta_dias": 30,
+  "oferta_margen_minimo_pb": 1500
 }`
 
 // esperado105 son los valores de 10.5 ya tipados.
@@ -80,6 +81,7 @@ var esperado105 = flags.Features{
 	PrecioDesactualizadoDias:        30,
 	PendienteCAEAlertaHoras:         24,
 	CertArcaAlertaDias:              30,
+	OfertaMargenMinimoPB:            1500,
 }
 
 func compararCampos(t *testing.T, got, quiero flags.Features) {

@@ -211,7 +211,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* foto cargada desde archivo y desde webcam, con el fondo quitado por el adaptador falso.
 - [ ] **T-PC5-05 Visor cliente.** *(cerrada salvo [Frontend]: backend listo, falta la pantalla `/visor-cliente`)* Segunda pantalla por WebSocket (RF-52).
   *Acepta:* CP-16.
-- [ ] **T-PC5-06 Ranking, rentabilidad neta y mapa de productos.** Real y estimada, con ajustes prorrateados, comisiones de cobro por cuenta y medio, y clasificación Estrella / Gancho / Inmovilizado / A revisar (RF-22, RN-17, RN-08, RN-26).
+- [ ] **T-PC5-06 Ranking, rentabilidad neta y mapa de productos.** *(cerrada salvo [Frontend]: backend listo, falta la pantalla de rentabilidad y mapa)* Real y estimada, con ajustes prorrateados, comisiones de cobro por cuenta y medio, y clasificación Estrella / Gancho / Inmovilizado / A revisar (RF-22, RN-17, RN-08, RN-26).
   *Acepta:* el ranking distingue ganancia real de estimada y suma igual que el informe de ventas; CP-66, CP-67 y los escenarios `@PC-5` de HU-12.
 - [ ] **T-PC5-10 Asistente IA: consultas.** Asistente en lenguaje natural para consultas, con funciones de lectura de un catálogo cerrado (RF-82, RN-24). Va después de T-PC5-06 y depende de T-PC4-02 (roles).
   *Acepta:* CP-52, CP-53 y CP-55 a CP-57, y el escenario `@PC-5` de HU-23.
@@ -221,7 +221,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* escenario "Combo sugerido desde las ventas" de HU-11.
 - [ ] **T-PC5-07 Mermas y consumo interno.** RF-51.
   *Acepta:* CP-15 (parte de merma).
-- [ ] **T-PC5-08 Exportación mensual por CUIT y conciliación del mes.** CSV/Excel de comprobantes por CUIT, conciliación de cobros digitales contra comprobantes y paquete del mes para el contador (RF-48, RF-89). Depende de PC-3 (T-PC3-04, T-PC3-07, T-PC3-08, T-PC3-09 y T-PC3-11).
+- [ ] **T-PC5-08 Exportación mensual por CUIT y conciliación del mes.** *(cerrada salvo [Frontend]: backend listo, falta la pantalla de conciliación)* CSV/Excel de comprobantes por CUIT, conciliación de cobros digitales contra comprobantes y paquete del mes para el contador (RF-48, RF-89). Depende de PC-3 (T-PC3-04, T-PC3-07, T-PC3-08, T-PC3-09 y T-PC3-11).
   *Acepta:* el CSV de cada CUIT suma facturas − NC del mes; CP-68, CP-69 y el escenario `@PC-5` de HU-12.
 - [ ] **T-PC5-09 IA de boletas y alerta de costo.** RF-41 y RF-72.
   *Acepta:* CP-17 y escenario `@PC-5` de HU-20.

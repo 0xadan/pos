@@ -63,6 +63,18 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Notas para el diseño: contrato y mensajes exactos en `docs/tareas/T-PC5-04/02-plan.md`; sin foto, el botón queda como hoy.
 
 
+## T-PC5-01 — Ofertas en caja
+- Pantalla o sección: ABM de ofertas del Dueño (lista con «vigente», «costo estimado» y «bajo el piso»; formulario por tipo con simulador en vivo vía `/simular`; forzar bajo el piso con PIN) y aviso de alertas de piso (CP-60). En la caja: tarjeta de venta cruzada no bloqueante (una a la vez, sin sonido, oculta con el cobro abierto), con «Agregar» (pesable → recuadro con la cantidad sugerida); no volver a mostrar una tarjeta cerrada; línea de oferta y su ajuste en el ticket. Tecla de acceso y ayuda `H` (`config-atajos`) se definen con la pantalla.
+- Rutas: `GET /api/ofertas?estado=`, `GET /api/ofertas/{id}`, `POST /api/ofertas`, `PUT /api/ofertas/{id}`, `POST /api/ofertas/{id}/activar`, `POST /api/ofertas/{id}/finalizar`, `POST /api/ofertas/simular`, `GET /api/ofertas/alertas`; caja: `GET /api/caja/ofertas/aviso`, `POST /api/caja/ofertas/aviso/mostrado` y `POST /api/caja/ofertas/aviso/aceptado` (ambos con `{oferta_id}`; responden `{aviso_id}`). Contrato completo en `docs/tareas/T-PC5-01/02-plan.md` → «Contrato de la API».
+- Teclas: ninguna en esta tarea (la tecla de acceso se define con la pantalla).
+- Mensajes que hay que mostrar tal cual:
+  - 409 `oferta_incompleta` (devolución parcial de una oferta, AD-2): «Ese producto entró en la oferta "<título>": devolvé todo lo de esa oferta junto y volvé a cobrar lo que el cliente se queda.»
+  - Neto ≤ 0 al escanear (la operación se rechaza y el ticket no cambia; bloquea el escaneo siguiente de ese producto): «Ese producto tiene un descuento que, con la oferta, lo deja en $0 o menos: sacá el descuento primero.»
+  - 409 `bajo_piso`: «La oferta queda por debajo del margen mínimo (15 %). El descuento máximo seguro es $420.» (PRECIO/CANTIDAD/COMBO: «El precio mínimo seguro es $X.»). 409 `pin_requerido`: «Ingresá el PIN del Dueño para guardar la oferta bajo el margen mínimo.»
+  - 409 `oferta_solapada`: «<producto> ya está en la oferta "<título>" en esas fechas. Terminala o cambiá las fechas.»; 409 `oferta_con_ventas`: «Esa oferta ya tuvo ventas: terminala y creá una nueva.»; 409 `oferta_finalizada`: «Esa oferta ya terminó: no se puede editar.»
+  - 409 `aviso_no_corresponde`: «Ese aviso ya no corresponde.»; 404 `sin_ticket`: «No hay un ticket abierto.»
+- Falta probar en pantalla: `@PC-5` HU-11 «La oferta se aplica en caja», «Venta cruzada con piso de margen» y «No se guarda una oferta por debajo del piso»; CP-26, CP-59 y CP-61 (Playwright).
+- Notas para el diseño: estados de la oferta (borrador, activa, vigente o vencida, finalizada); el simulador muestra margen en $ y %, costo real o estimado y «ventas extra cada 100»; la tarjeta de cruzada se cierra y no vuelve; «costo estimado» y «bajo el piso» como marcas visibles en la lista; las ofertas con ventas solo dejan editar título y fin de vigencia (el formulario lo explica).
 ## T-PC5-05 — Visor cliente
 - Pantalla o sección: pantalla nueva `/visor-cliente` (`views/VisorCliente.svelte`), segunda pantalla de solo lectura, sin teclado ni controles; usa la sesión del navegador de la caja (misma cookie).
 - Rutas: `GET /api/visor/ticket` (estado inicial y al reconectar; 404 `visor_apagado` con el flag apagado) y mensaje WS `ticket_visor` `{estado: vacio|en_curso|esperando_pago, items[{descripcion, cantidad_milesimas, precio_unitario_centavos, importe_centavos}], total_centavos, cobro_qr: {venta_id, monto_centavos, estado, vence_en} | null}`; `cobro_visor` (T-PC2-04) sigue cambiando el estado del QR.
@@ -76,4 +88,19 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Teclas: ninguna.
 - Falta probar en pantalla: `@PC-5` HU-01 «Búsqueda con un error de tipeo» (`M` + «yerva playadito» en menos de 300 ms desde la última tecla) y «Búsqueda por sinónimo» (cargar «cloro» ↔ «lavandina», `M` + «cloro»), CP-64 y CP-65.
 - Notas para el diseño: los sinónimos se editan solo creando y activando o desactivando (sin PUT); la palabra se guarda sin tildes ni mayúsculas. Contrato en `docs/tareas/T-PC5-11/02-plan.md`.
+## T-PC5-08 — Conciliación del mes y paquete para el contador
+- Pantalla o sección: «Conciliación del mes» (Dueño): selector de mes y de CUIT («Todos»); por CUIT, facturado (facturas − NC), «C» a pedido aparte, cobrado digital y avance del tope anual (con la aclaración de qué mide); lista de inconsistencias con su acción sugerida (botones que abren la pantalla que ya existe: Alt+T comprobantes, contingencia, cobros recibidos, devoluciones); «facturado en otro mes», NC y devoluciones del mes; hora de la última consulta de cada cuenta; botones «Descargar CSV» (un CUIT) y «Descargar paquete del mes».
+- Rutas: `GET /api/fiscal/conciliacion?mes=AAAA-MM[&cuit=]`, `GET /api/fiscal/exportacion/comprobantes?mes=&cuit=` (CSV), `GET /api/fiscal/exportacion/paquete?mes=[&cuit=]` (ZIP). Contrato en `docs/tareas/T-PC5-08/02-plan.md`.
+- Teclas: ninguna en esta tarea.
+- Mensajes: 400 `datos_invalidos` («Elegí un mes con la forma AAAA-MM (por ejemplo 2026-11).», «Elegí un CUIT.»). Los textos de cada tipo de inconsistencia los pone el frontend a partir de `tipo` (`sin_comprobante`, `pendiente_vencido`, `rechazado`, `descartado`, `cobro_sin_factura`, `monto_distinto`, `devolucion_sin_nc`); `detalle` trae una frase corta de respaldo.
+- Falta probar en pantalla: HU-12 `@PC-5` (conciliación), CP-68 y CP-69 (Playwright: ver las cinco inconsistencias y descargar el paquete).
+- Notas para el diseño: la pantalla nunca ejecuta nada; las acciones solo navegan. El resumen y la pantalla muestran los mismos totales.
+
+## T-PC5-06 — Ranking, rentabilidad neta y mapa de productos
+- Pantalla o sección: «Rentabilidad» en Informes (Dueño): selector de período, ranking por producto y por rubro con ganancia, comisión y neta, marcas «real» o «estimada» (`ganancia_tipo`, `comision_tipo`), totales, comisiones aparte (cuenta corriente, cobros recibidos, ventas sin productos) y avisos de cuentas sin comisión; «Mapa de productos» (30 o 60 días) con los cuatro grupos; y en Configuración › Cuentas de cobro, «Comisiones» por medio y cuotas con historial y alta con PIN.
+- Rutas: `GET /api/informes/rentabilidad?desde=&hasta=`, `GET /api/informes/mapa-productos?dias=30|60`, `GET` y `POST /api/cuentas-cobro/{id}/comisiones`. Contrato en `docs/tareas/T-PC5-06/02-plan.md`. Todas son del Dueño.
+- Teclas: ninguna.
+- Mensajes: 400 `datos_invalidos` («Elegí 30 o 60 días.», «Esa fecha no es válida.», «Elegí un período de hasta un año.», los de la comisión del plan), 409 `cuenta_inactiva`, `pin_requerido`; los textos de los avisos vienen en `avisos[].mensaje`.
+- Falta probar en pantalla: HU-12 `@PC-5` «La rentabilidad neta descuenta la comisión» y «Mapa de productos»; CP-66 y CP-67.
+- Notas para el diseño: la categoría `SIN_CLASIFICAR` no se lista salvo que el producto haya vendido; `capital_parado` no existe todavía (lo suma T-PC6-04).
 

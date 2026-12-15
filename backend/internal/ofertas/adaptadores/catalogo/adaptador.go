@@ -1,0 +1,71 @@
+// Package catalogo conecta ofertas/servicio.Catalogo con el módulo catálogo sin
+// que ofertas dependa de sus tablas (RNF-07, RNF-08).
+package catalogo
+
+import (
+	"context"
+
+	catdominio "pos/backend/internal/catalogo/dominio"
+	catservicio "pos/backend/internal/catalogo/servicio"
+	"pos/backend/internal/ofertas/dominio"
+	"pos/backend/internal/ofertas/servicio"
+	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
+)
+
+// Adaptador implementa servicio.Catalogo sobre *catservicio.Servicio.
+type Adaptador struct{ svc *catservicio.Servicio }
+
+var _ servicio.Catalogo = (*Adaptador)(nil)
+
+// Nuevo arma el adaptador.
+func Nuevo(svc *catservicio.Servicio) *Adaptador { return &Adaptador{svc: svc} }
+
+// ProductosParaOferta devuelve nombre, tipo, precio normal, costo y margen estimado
+// (del producto o, si no tiene, el objetivo de su categoría, RN-17). Los pesables van
+// por kilo (RN-06). Un producto ausente o dado de baja no está en el mapa.
+func (a *Adaptador) ProductosParaOferta(ctx context.Context, q db.Ejecutor, ids []int64) (map[int64]dominio.ItemOferta, error) {
+	out := make(map[int64]dominio.ItemOferta, len(ids))
+	categorias := map[int64]dinero.PuntosBasicos{}
+	for _, id := range ids {
+		pv, ok, err := a.svc.BuscarActivoPorID(ctx, q, id)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			continue
+		}
+		p := pv.Producto
+		it := dominio.ItemOferta{ProductoID: p.ID, Nombre: p.Nombre, CostoCentavos: p.CostoCentavos, CostoReal: p.CostoReal}
+		switch p.Tipo {
+		case catdominio.TipoNormal:
+			it.TipoProducto = dominio.TipoProductoNormal
+			if p.PrecioVentaCentavos != nil {
+				it.PrecioNormalCentavos = *p.PrecioVentaCentavos
+			}
+		case catdominio.TipoPesable:
+			it.TipoProducto = dominio.TipoProductoPesable
+			if p.PrecioKgCentavos != nil {
+				it.PrecioNormalCentavos = *p.PrecioKgCentavos
+			}
+		default:
+			it.TipoProducto = dominio.TipoProductoPrecioLibre
+		}
+		if p.MargenEstimadoPB != nil {
+			it.MargenEstimadoPB = *p.MargenEstimadoPB
+		} else {
+			pb, visto := categorias[p.CategoriaID]
+			if !visto {
+				c, err := a.svc.Categoria(ctx, p.CategoriaID)
+				if err != nil {
+					return nil, err
+				}
+				pb = c.MargenObjetivoPB
+				categorias[p.CategoriaID] = pb
+			}
+			it.MargenEstimadoPB = pb
+		}
+		out[id] = it
+	}
+	return out, nil
+}

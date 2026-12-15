@@ -82,7 +82,7 @@ const columnasItem = `iv.id, iv.venta_id, iv.producto_id, iv.rubro_id, iv.oferta
 	iv.tipo, iv.descripcion, iv.cantidad_milesimas, iv.unidades_por_pack,
 	iv.precio_unitario_centavos, iv.importe_centavos, iv.costo_unitario_centavos,
 	iv.costo_estimado, iv.devuelto_milesimas, iv.created_at,
-	EXISTS (SELECT 1 FROM item_venta aj WHERE aj.item_ajustado_id = iv.id AND aj.cantidad_milesimas > 0)`
+	EXISTS (SELECT 1 FROM item_venta aj WHERE aj.item_ajustado_id = iv.id AND aj.cantidad_milesimas > 0 AND aj.oferta_id IS NULL)`
 
 type escaner interface {
 	Scan(dest ...any) error
