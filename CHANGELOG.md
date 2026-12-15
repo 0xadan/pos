@@ -4,6 +4,11 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- T-PC4-02: **usuarios Cajero y cambio de operador** (solo por dentro; la pantalla llega después). No cambia lo que ves hoy.
+  - El Dueño puede dar de alta Cajeros con su PIN; el Cajero vende, cobra y cierra, pero no ve ni carga costos, ni toca facturación, compras ni importaciones.
+  - Se cambia de operador sin perder el ticket. Con el Dueño ya verificado, las acciones con PIN no lo vuelven a pedir.
+  - Cinco PIN incorrectos seguidos bloquean 5 minutos y avisan cuánto falta. Todo queda auditado con quién lo hizo y quién lo autorizó.
+  - Un Cajero que cobra con transferencia o tarjeta a mano necesita el PIN del Dueño.
 - T-PC4-04: **avisos de salud y resumen diario (solo la parte interna; la pantalla se hace después).**
   - La API avisa si el último backup no se subió a Drive o no se pudo crear, si el disco tiene poco espacio libre (menos del 10 %, configurable en `config/salud.json`), si el certificado de ARCA está por vencer o vencido y si hay comprobantes sin CAE hace más de 24 h. Los mismos avisos vienen en la previa y en el resultado del Cierre Z (el del backup habla del Z anterior).
   - Después del Z, una ruta arma el resumen del turno (ventas por medio, diferencia de caja, porcentaje del tope por CUIT y estado del backup) con el texto y el enlace de WhatsApp listos. Todo sale de la base y del disco local: anda sin internet. El ticket del Z no cambia.

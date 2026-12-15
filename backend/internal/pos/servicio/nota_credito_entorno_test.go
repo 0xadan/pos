@@ -344,3 +344,5 @@ func (e *entornoNC) ventaEstado(id int64) string {
 	}
 	return s.String
 }
+
+func (p *pinGancho) DuenoVerificado(context.Context) bool { return false }

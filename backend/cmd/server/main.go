@@ -73,11 +73,13 @@ import (
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/flags"
 	"pos/backend/internal/shared/outbox"
+	"pos/backend/internal/shared/permisos"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/servidor"
 	"pos/backend/internal/shared/sesion"
 	"pos/backend/internal/shared/tiemporeal"
+	"pos/backend/internal/shared/usuarios"
 	"pos/backend/internal/shared/web"
 )
 
@@ -313,6 +315,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		logger.Error("no arranca: configuración de mas_usados inválida", "error", err)
 		return err
 	}
+	svcContabilidad.ConPIN(ini.usuarios)
 	// Movimientos y cierres de caja (T-PC1-18): pulso e impresos por el outbox.
 	svcContabilidad.ConOutbox(cola)
 	// Backup del Cierre Z (RN-07, RF-25, T-PC4-03): el backup local se crea después del commit del Z y se anota;
@@ -551,6 +554,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	genericos := catalogo.NuevosGenericos(svcCatalogo, catalogousuarios.Nuevo(ini.usuarios))
 	mux := servidor.NuevoMux(version,
 		sesion.Rutas(svcSesion, difusor, logger),
+		usuarios.Rutas(ini.usuarios, logger),
 		tiemporeal.Rutas(difusor, svcSesion, version, tiemporeal.Opciones{}, logger),
 		web.Rutas(web.Interfaz(), addr),
 		catalogohttp.RutasConRegistro(svcCatalogo, logger),
@@ -567,7 +571,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 
 	// Host y Origin se comparan contra la dirección real (ADR 0003) antes que
 	// la sesión: un pedido ajeno da 403 aunque traiga cookie.
-	h := servidor.ProtegerOrigen(addr, sesion.Exigir(svcSesion, mux, logger), logger)
+	h := servidor.ProtegerOrigen(addr, sesion.Exigir(svcSesion, permisos.Aplicar(ini.usuarios, mux), logger), logger)
 	srv := servidor.Nuevo(h, logger)
 	// Shutdown no cierra las conexiones secuestradas (WebSocket).
 	srv.RegisterOnShutdown(difusor.Cerrar)

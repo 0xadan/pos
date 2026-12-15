@@ -2,6 +2,7 @@ package servicio
 
 import (
 	"context"
+	"pos/backend/internal/shared/operador"
 	"strconv"
 
 	"pos/backend/internal/pos/dominio"
@@ -605,6 +606,7 @@ func (s *Servicio) obtenerOCrearEnCurso(ctx context.Context, tx db.Ejecutor, tur
 	if err != nil {
 		return nil, err
 	}
+	usuarioID = operador.ID(ctx, usuarioID)
 	numero, err := s.repo.SiguienteNumeroTicket(ctx, tx)
 	if err != nil {
 		return nil, err
@@ -697,6 +699,7 @@ func (s *Servicio) SuprimirItem(ctx context.Context, itemID int64) (dominio.Vent
 		if err != nil {
 			return err
 		}
+		usuarioID = operador.ID(ctx, usuarioID)
 		entID := actualizado.ID
 		if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
 			UsuarioID:     usuarioID,

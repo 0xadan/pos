@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"pos/backend/internal/shared/operador"
 	"strings"
 	"time"
 
@@ -223,7 +224,7 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 		preTotal = v.TotalFinalCentavos
 		preClienteID = copiarInt64Ptr(v.ClienteID)
 		preCantItems = len(v.Items)
-		operadorID = v.UsuarioID
+		operadorID = operador.ID(ctx, v.UsuarioID)
 		superaLimite = resPre.SuperaLimiteFiado
 		return nil
 	})
@@ -231,19 +232,24 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 		return ResultadoCobro{}, err
 	}
 
-	var autorizadoPor *int64
-	if superaLimite {
-		if strings.TrimSpace(string(p.PIN)) == "" {
-			return ResultadoCobro{}, dominio.ErrPINRequerido
+	// Con un Cajero, confirmar a mano un cobro digital pide el PIN del Dueño
+	// (RF-77, RN-21); si además hace falta autorizar el fiado, es un solo PIN.
+	var autorizadoPor, autorizaManual *int64
+	pideManual := resPre.IncluyeDigital && esCajero(ctx)
+	if superaLimite || pideManual {
+		accion, faltante := AccionFiadoSobreLimite, error(dominio.ErrPINRequerido)
+		if !superaLimite {
+			accion = AccionCobroDigitalManual
+			faltante = dominio.PINRequerido("Ingresá el PIN del Dueño para confirmar el cobro a mano.")
 		}
-		if s.pin == nil {
-			return ResultadoCobro{}, dominio.ErrFaltaDueno
-		}
-		duenoID, err := s.pin.VerificarDueno(ctx, AccionFiadoSobreLimite, operadorID, disp.ID, p.PIN)
+		duenoID, err := s.autorizarDueno(ctx, accion, operadorID, disp.ID, p.PIN, faltante)
 		if err != nil {
 			return ResultadoCobro{}, err
 		}
 		autorizadoPor = &duenoID
+		if pideManual {
+			autorizaManual = &duenoID
+		}
 	}
 
 	// TerminalTarjeta siempre fuera de EnTransaccion (RNF-08, plan T-PC1-23).
@@ -426,7 +432,7 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 		pagos, err := s.cobros.RegistrarCobroVenta(ctx, tx, RegistroCobroVenta{
 			VentaID:            v.ID,
 			TurnoID:            turnoID,
-			UsuarioID:          v.UsuarioID,
+			UsuarioID:          operador.ID(ctx, v.UsuarioID),
 			ClienteID:          v.ClienteID,
 			TotalFinalCentavos: v.TotalFinalCentavos,
 			Tramos:             tramosTodos,
@@ -449,7 +455,7 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 		if res.SuperaLimiteFiado {
 			entID := v.ID
 			if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
-				UsuarioID:     v.UsuarioID,
+				UsuarioID:     operador.ID(ctx, v.UsuarioID),
 				AutorizadoPor: autorizadoPor,
 				DispositivoID: disp.ID,
 				Accion:        AccionFiadoSobreLimite,
@@ -484,10 +490,10 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 					})
 				}
 			}
-			// RN-21: en PC-1 el cobro digital manual se audita sin PIN (AutorizadoPor = nil).
+			// RN-21: el cobro digital manual lleva el autorizante solo si lo confirma un Cajero.
 			if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
-				UsuarioID:     v.UsuarioID,
-				AutorizadoPor: nil,
+				UsuarioID:     operador.ID(ctx, v.UsuarioID),
+				AutorizadoPor: autorizaManual,
 				DispositivoID: disp.ID,
 				Accion:        AccionCobroDigitalManual,
 				Entidad:       entidadVenta,
@@ -578,7 +584,7 @@ func (s *Servicio) CancelarTicket(ctx context.Context, motivo string) (dominio.V
 			}
 			entID := v.ID
 			if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
-				UsuarioID:     v.UsuarioID,
+				UsuarioID:     operador.ID(ctx, v.UsuarioID),
 				AutorizadoPor: nil, // RN-21: cancelar ticket con ítems se audita sin PIN
 				DispositivoID: disp.ID,
 				Accion:        AccionTicketCancelado,

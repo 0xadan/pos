@@ -1749,3 +1749,5 @@ func TestCobroTarjetaManual_DosCuentasRecargoDistinto_Hallazgo1(t *testing.T) {
 		}
 	})
 }
+
+func (p *pinConHookModificacion) DuenoVerificado(context.Context) bool { return false }

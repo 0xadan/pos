@@ -15,6 +15,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"pos/backend/internal/shared/usuarios"
 
 	"pos/backend/internal/pos/dominio"
 	"pos/backend/internal/pos/servicio"
@@ -98,6 +99,9 @@ func estadoDe(codigo string) int {
 }
 
 func (m *manejador) responderFallo(w http.ResponseWriter, r *http.Request, err error) {
+	if usuarios.ResponderBloqueado(w, err) {
+		return
+	}
 	if e, ok := errors.AsType[*dominio.Error](err); ok {
 		servidor.ResponderError(w, estadoDe(e.Codigo), e.Codigo, e.Mensaje)
 		return

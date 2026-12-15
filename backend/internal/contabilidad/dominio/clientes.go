@@ -1,6 +1,7 @@
 package dominio
 
 import (
+	"pos/backend/internal/shared/registro"
 	"strconv"
 	"strings"
 	"time"
@@ -271,6 +272,8 @@ type PedidoCobroCC struct {
 	Cupon         *string
 	// Receptor (T-PC3-12): se guarda solo si el cobro es digital y la regla del tope lo pide o el tope está apagado.
 	Receptor *ReceptorCC
+	// PIN del Dueño: lo pide un Cajero para confirmar un cobro digital a mano (RF-77, RN-21). Nunca se loguea.
+	PIN registro.Secreto
 }
 
 // ResultadoValidacionCobroCC son los importes verificados de un cobro CC.

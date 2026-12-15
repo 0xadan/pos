@@ -37,7 +37,7 @@ func (a *Adaptador) VerificarDueno(ctx context.Context, accion string, operadorI
 		switch {
 		case errors.Is(err, sharedusuarios.ErrFormatoPIN):
 			return 0, &dominio.Error{Codigo: dominio.CodigoPINFormato, Mensaje: "El PIN tiene que tener entre 4 y 6 números."}
-		case errors.Is(err, sharedusuarios.ErrPINIncorrecto):
+		case errors.Is(err, sharedusuarios.ErrPINIncorrecto) && !sharedusuarios.EsBloqueo(err):
 			return 0, &dominio.Error{Codigo: dominio.CodigoPINIncorrecto, Mensaje: "El PIN del Dueño no coincide."}
 		case errors.Is(err, sharedusuarios.ErrSinDueno), errors.Is(err, sharedusuarios.ErrPINSinConfigurar):
 			return 0, &dominio.Error{Codigo: dominio.CodigoFaltaDueno, Mensaje: "Falta configurar el PIN del Dueño."}
@@ -47,3 +47,6 @@ func (a *Adaptador) VerificarDueno(ctx context.Context, accion string, operadorI
 	}
 	return aut.AutorizadoPor, nil
 }
+
+// DuenoVerificado dice si el Dueño entró con su PIN en este dispositivo (RF-32).
+func (a *Adaptador) DuenoVerificado(ctx context.Context) bool { return a.svc.Exento(ctx) }

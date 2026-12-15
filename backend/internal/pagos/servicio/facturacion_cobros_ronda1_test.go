@@ -208,3 +208,5 @@ func TestFacturarAMano_ReglaRN09Inyectada(t *testing.T) {
 		t.Errorf("eventos = %d; quiero 1", n)
 	}
 }
+
+func (p pinConHook) DuenoVerificado(context.Context) bool { return false }

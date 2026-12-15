@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"path"
+	"strconv"
 	"strings"
 
 	"pos/backend/internal/shared/registro"
@@ -186,7 +187,13 @@ func (m *manejador) emparejar(w http.ResponseWriter, r *http.Request) {
 
 // responderError traduce los errores de Emparejar (mismos códigos que la IA).
 func (m *manejador) responderError(w http.ResponseWriter, err error) {
+	var bloq usuarios.ErrPINBloqueado
 	switch {
+	case errors.As(err, &bloq):
+		seg := bloq.Segundos(m.svc.reloj.Ahora())
+		w.Header().Set("Retry-After", strconv.Itoa(seg))
+		servidor.ResponderError(w, http.StatusTooManyRequests, "pin_bloqueado",
+			"Demasiados intentos. Probá de nuevo en "+strconv.Itoa(max(1, (seg+59)/60))+" min.")
 	case errors.Is(err, usuarios.ErrFormatoPIN):
 		servidor.ResponderError(w, http.StatusBadRequest, "pin_formato", usuarios.ErrFormatoPIN.Error())
 	case errors.Is(err, usuarios.ErrPINIncorrecto):

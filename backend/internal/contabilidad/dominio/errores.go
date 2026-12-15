@@ -53,3 +53,6 @@ var (
 	ErrMovimientoNoExiste = &Error{CodigoNoExiste, "Ese movimiento no existe."}
 	ErrCuponRepetido      = &Error{"cupon_repetido", "Ese cupón ya se cargó en ese lote y cuenta."}
 )
+
+// PINRequerido es un pin_requerido con el mensaje de la acción (RN-21).
+func PINRequerido(mensaje string) *Error { return &Error{"pin_requerido", mensaje} }

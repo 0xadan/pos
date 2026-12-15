@@ -7,6 +7,7 @@ package servicio
 import (
 	"context"
 	"errors"
+	"pos/backend/internal/shared/operador"
 	"reflect"
 	"strings"
 	"sync"
@@ -38,6 +39,8 @@ func Acciones() []string {
 // VerificadorPIN valida el PIN del Dueño fuera de una transacción (RN-21).
 type VerificadorPIN interface {
 	VerificarDueno(ctx context.Context, accion string, operadorID, dispositivoID int64, pin registro.Secreto) (int64, error)
+	// DuenoVerificado: el Dueño entró con su PIN en este dispositivo (RF-32).
+	DuenoVerificado(ctx context.Context) bool
 }
 
 // Repositorio persiste CUITs de monotributo y cuentas de cobro.
@@ -161,7 +164,8 @@ func (s *Servicio) verificarPIN(ctx context.Context, pin registro.Secreto, mensa
 	}); err != nil {
 		return sesion.Dispositivo{}, 0, 0, err
 	}
-	if strings.TrimSpace(string(pin)) == "" {
+	operadorID = operador.ID(ctx, operadorID)
+	if strings.TrimSpace(string(pin)) == "" && !(s.pin != nil && s.pin.DuenoVerificado(ctx)) {
 		return sesion.Dispositivo{}, 0, 0, dominio.PINRequerido(mensajeRequerido)
 	}
 	if s.pin == nil {

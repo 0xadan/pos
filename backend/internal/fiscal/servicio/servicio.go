@@ -18,6 +18,8 @@ import (
 // Devuelve los errores tipados dominio.ErrPIN*.
 type VerificadorPIN interface {
 	VerificarDueno(ctx context.Context, accion string, operadorID, dispositivoID int64, pin registro.Secreto) (int64, error)
+	// DuenoVerificado: el Dueño entró con su PIN en este dispositivo (RF-32).
+	DuenoVerificado(ctx context.Context) bool
 }
 
 // Repositorio persiste las columnas fiscales de cuit_monotributo. El alta, la

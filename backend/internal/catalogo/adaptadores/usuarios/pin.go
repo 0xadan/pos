@@ -25,7 +25,7 @@ func (a adaptador) VerificarDueno(ctx context.Context, accion string, operadorID
 	switch {
 	case errors.Is(err, sharedusuarios.ErrFormatoPIN):
 		return 0, dominio.ErrPINFormato
-	case errors.Is(err, sharedusuarios.ErrPINIncorrecto):
+	case errors.Is(err, sharedusuarios.ErrPINIncorrecto) && !sharedusuarios.EsBloqueo(err):
 		return 0, dominio.ErrPINIncorrecto
 	case errors.Is(err, sharedusuarios.ErrSinDueno), errors.Is(err, sharedusuarios.ErrPINSinConfigurar):
 		return 0, dominio.ErrFaltaDueno

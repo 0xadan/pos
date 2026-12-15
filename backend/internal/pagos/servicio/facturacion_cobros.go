@@ -3,6 +3,7 @@ package servicio
 import (
 	"context"
 	"errors"
+	"pos/backend/internal/shared/operador"
 	"time"
 
 	"pos/backend/internal/pagos/dominio"
@@ -199,7 +200,7 @@ func (s *Servicio) contextoAuditoria(ctx context.Context) (sesion.Dispositivo, i
 		operadorID, err = s.repo.DuenoConPIN(ctx, q)
 		return err
 	})
-	return disp, operadorID, err
+	return disp, operador.ID(ctx, operadorID), err
 }
 
 func (s *Servicio) auditarCobro(ctx context.Context, tx db.Ejecutor, disp sesion.Dispositivo, operadorID int64, accion string, cobroID int64, detalle map[string]any) error {
