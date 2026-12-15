@@ -5,7 +5,7 @@
 | Fase actual | F4 — revisión (ronda 1) |
 | Próximo paso | Juntar hallazgos de alcance, datos, dinero y seguridad en 04-revision.md; corregir; F5 verificador |
 | Plan aprobado | sí (Dueño delegado, 2026-12-15) |
-| Commit base | 7924eadaa4e2bfceac8fb6d39bca8a4002e78836 |
+| Commit base | 91ca488 (merge de main con T-PC5-01; el registro F1 nació sobre 7924ead) |
 | Etapa | PC-5 |
 | Marcas | ninguna |
 | Modo | backend (nivel 4, carril c1) |
