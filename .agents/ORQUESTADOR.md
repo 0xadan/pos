@@ -191,7 +191,7 @@ Con el "sí":
 2. `git add` de los archivos de la tarea (nunca `git add -A` a ciegas: revisar `git status`).
 3. `git commit` con el mensaje aprobado (en español, imperativo, con el ID).
 4. `ESTADO.md` → `fase: cerrada`.
-5. **Nunca `git push`** salvo que el Dueño lo pida.
+5. **Nunca `git push`** salvo que el Dueño lo pida. Excepción autorizada (2026-12-15): `carril.sh integrar` sube `main` sola después de cada integración.
 
 ---
 
@@ -329,7 +329,7 @@ Dos decisiones del Dueño viven en `.agents/config/autonomia.json` y se leen en 
 | 3 · Etapa sola | Además aprueba planes y cierres (Dueño delegado; abogado del diablo en riesgo alto), elige la opción conservadora ante un hueco del maestro y corrige la auditoría | Al terminar cada etapa: deja la auditoría hecha y espera el tag del Dueño para empezar la siguiente |
 | 4 · Hasta el límite | Además pone el tag de etapa, encadena etapas y adelanta tareas de la siguiente mientras se audita la anterior | Solo el límite o la hora de corte |
 
-**En ningún nivel** un agente decide solo: aprobar el diseño de una pantalla (§12.3), editar el documento maestro, `git push`, usar credenciales o servicios reales, dar por hecho un paso `[Persona]`, sumar una dependencia fuera del stack, una operación destructiva (motivo F) o sumar alcance. En esos casos la tarea se bloquea con la pregunta escrita y la corrida sigue con otra.
+**En ningún nivel** un agente decide solo: aprobar el diseño de caja, cobro, ofertas o cierre (§12.3), editar el documento maestro, hacer `git push` a mano (`main` la sube `carril.sh integrar`), usar credenciales o servicios reales, dar por hecho un paso `[Persona]`, sumar una dependencia fuera del stack, una operación destructiva (motivo F) o sumar alcance. En esos casos la tarea se bloquea con la pregunta escrita y la corrida sigue con otra.
 
 Los otros campos: `limite` (un ID o una etapa entera), `carriles` (1 a 4), `hora_corte` (la corrida pone `PARAR` a esa hora) y `modo`.
 
@@ -348,7 +348,7 @@ Con `modo: backend` cada tarea hace **solo su parte de Go y API**. La pantalla s
 | F7 | Entrada en `docs/tareas/FRONTEND-PENDIENTE.md` (formato en ese archivo). La tarea **no se tilda**: `ESTADO.md` → `cerrada salvo [Frontend]` (y `[Persona]` si además lo tiene). Para la cola cuenta como hecha. |
 
 - **Tarea sin parte de backend** (solo pantalla): F1 lo detecta; se escribe la entrada en `FRONTEND-PENDIENTE.md`, `ESTADO.md` → `cerrada salvo [Frontend] (sin parte de backend)` y se cierra sin F3 a F5.
-- **Fuera del modo backend:** las tareas de `fuera_de_backend` (hoy T-PC4-06 y T-PC6-08) y la fase Android; la cola no las ofrece.
+- **Fuera del modo backend:** las tareas de `fuera_de_backend` (hoy T-PC6-08) y la fase Android; la cola no las ofrece.
 - **Cierre de etapa:** flujo `cierre-etapa` sin `cajero-simulado`; el tag es `backend-<etapa>` (`backend-pc-4`) y alcanza para la regla de oro en modo backend. El tag `etapa-<etapa>` se pone cuando la etapa tenga sus pantallas.
 - **Después del backend** (cuando el Dueño lo diga): primero `modo: diseno` y recién con su aprobación `modo: frontend` (§12.3).
 
@@ -359,10 +359,10 @@ Las pantallas de `docs/tareas/FRONTEND-PENDIENTE.md` pasan por dos fases, con un
 | Paso | Modo | Qué pasa | Quién decide |
 | :--- | :--- | :--- | :--- |
 | 1. Diseño | `diseno` | Un carril por pantalla: el `disenador` dibuja en estilo Mostrador todos los estados (flujo `disenar`, parte A). No se edita `frontend/`. La tarea queda `Diseño: para aprobar`. | Nadie: se prepara |
-| 2. Compuerta | — | El Dueño ve los diseños en el lienzo de Claude Design y con el flujo `disenar` aprueba o pide cambios; los cambios vuelven al paso 1. | **Solo el Dueño** |
+| 2. Compuerta | — | El Dueño ve los diseños en el lienzo de Claude Design y con el flujo `disenar` aprueba o pide cambios; los cambios vuelven al paso 1. | El Dueño; las secundarias, también el Dueño delegado |
 | 3. Código | `frontend` | La cola ofrece solo las tareas con `Diseño: aprobado`. Se programan por pantalla (zonas `pantalla-<nombre>`, Vitest, e2e) y se comparan lado a lado contra el diseño aprobado (skill `diseno-mostrador`). Al cerrar se tilda la tarea. | Según el nivel de autonomía |
 
 - El diseño aprobado vale como artboard del lienzo: «parecido» no alcanza, cada diferencia se corrige o se lista para el Dueño.
-- El Dueño delegado **nunca** aprueba un diseño, en ningún nivel. Sí aprueba el plan y el cierre de la tarea de código, que tiene que seguir el diseño aprobado.
-- En modo `completo` vale lo mismo: lo visible de una tarea se diseña y lo aprueba el Dueño antes de F3.
+- **Quién aprueba (decisión del Dueño, 2026-12-15):** todo lo que se ve en **caja, cobro, ofertas o cierre** lo aprueba **solo el Dueño**. Las demás pantallas son secundarias y desde el nivel 3 las puede aprobar el Dueño delegado, mirando cada PNG al lado de su artboard base; si una pantalla mezcla las dos cosas o hay duda, la aprueba el Dueño. El Dueño puede reabrir cualquiera. El delegado también aprueba el plan y el cierre de la tarea de código, que tiene que seguir el diseño aprobado.
+- En modo `completo` vale lo mismo: lo visible de una tarea se diseña y se aprueba, con la misma regla, antes de F3.
 - Cuando una etapa tiene todas sus pantallas programadas se hace su cierre completo (con `cajero-simulado`) y se pone el tag `etapa-<etapa>`.

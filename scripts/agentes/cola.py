@@ -109,7 +109,8 @@ def marca_salvo(id_: str) -> str | None:
 
 def diseno_de(id_: str) -> str:
     """Estado del diseño de la pantalla de una tarea (fila «Diseño» de su ESTADO.md en main):
-    «aprobado», «para aprobar» o «» (sin diseño o con cambios pedidos). Solo el Dueño lo aprueba (/pos:disenar)."""
+    «aprobado», «para aprobar» o «» (sin diseño o con cambios pedidos). Lo aprueba el Dueño (/pos:disenar) o,
+    en una pantalla secundaria, el Dueño delegado (.agents/ORQUESTADOR.md §12.3)."""
     m = re.search(r"^\|\s*Diseño\s*\|(.*)$", git("show", f"main:docs/tareas/{id_}/ESTADO.md"), re.M)
     v = m.group(1).lower() if m else ""
     return "aprobado" if re.search(r"\baprobado\b", v) else "para aprobar" if "para aprobar" in v else ""

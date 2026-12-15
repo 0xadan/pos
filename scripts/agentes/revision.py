@@ -5,7 +5,8 @@ Uso: revision.py <ID>      # en el worktree de la rama; salida 7 si falta
 
 Vale para las ramas tarea/<ID> que cambian código (backend/, frontend/ o config/). Pide
 docs/tareas/<ID>/04-revision.md commiteado, con una línea «Revisores: alcance, datos, …» que nombre a los que
-revisaron de verdad: «alcance» siempre y «datos» si hay migraciones (.agents/ORQUESTADOR.md §6).
+revisaron de verdad: «alcance» siempre, «datos» si hay migraciones y los de POR_RUTA cuando cambia código de
+dinero, pagos, fiscal o seguridad (.agents/ORQUESTADOR.md §6).
 T-PC5-05, 07, 08 y 11 entraron sin F4 el 2026-12-15 y en la 08 el Cajero podía bajar DNI y CUIT de clientes.
 """
 from __future__ import annotations
@@ -15,6 +16,13 @@ import subprocess
 import sys
 
 ROLES = {"alcance", "caja", "datos", "dinero", "fiscal", "pagos", "pruebas", "rendimiento", "seguridad"}
+# Segunda mirada obligatoria donde un error cuesta plata o abre datos. Las pruebas (_test.go) no cuentan.
+POR_RUTA = [
+    (re.compile(r"backend/internal/shared/dinero/"), {"dinero", "pruebas"}),
+    (re.compile(r"backend/internal/pagos/"), {"pagos", "pruebas"}),
+    (re.compile(r"backend/internal/fiscal/"), {"fiscal", "pruebas"}),
+    (re.compile(r"backend/internal/shared/(cifrado|permisos|usuarios|sesion)/"), {"seguridad"}),
+]
 RE_REVISORES = re.compile(r"^[\s*_>|-]*Revisores\b[^:|\n]*[:|](.*)$", re.I | re.M)
 
 
@@ -23,6 +31,11 @@ def faltan(archivos: list[str], texto: str) -> set[str] | None:
     if not any(a.startswith(("backend/", "frontend/", "config/")) for a in archivos):
         return None
     pedidos = {"alcance"} | ({"datos"} if any(re.match(r"backend/migrations/\d{4}_.+\.sql$", a) for a in archivos) else set())
+    for a in archivos:
+        if not a.endswith("_test.go"):
+            for ruta, roles in POR_RUTA:
+                if ruta.match(a):
+                    pedidos |= roles
     nombrados = {r for linea in RE_REVISORES.findall(texto) for r in re.findall(r"[a-z]+", linea.lower()) if r in ROLES}
     return pedidos - nombrados
 

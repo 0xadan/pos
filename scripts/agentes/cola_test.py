@@ -372,6 +372,12 @@ class Revision(unittest.TestCase):
         self.assertEqual(revision.faltan(mig, "Revisores: alcance"), {"datos"})
         self.assertEqual(revision.faltan(mig, "Revisores: alcance, datos"), set())
 
+    def test_dinero_pagos_fiscal_y_permisos_piden_su_especialista(self):
+        for ruta, roles in (("shared/dinero/a.go", {"dinero", "pruebas"}), ("pagos/servicio/a.go", {"pagos", "pruebas"}),
+                            ("fiscal/wsfe/a.go", {"fiscal", "pruebas"}), ("shared/permisos/a.go", {"seguridad"})):
+            self.assertEqual(revision.faltan([f"backend/internal/{ruta}"], "Revisores: alcance"), roles)
+        self.assertEqual(revision.faltan(["backend/internal/pagos/a_test.go"], "Revisores: alcance"), set())
+
     def test_sin_codigo_no_hace_falta(self):
         self.assertIsNone(revision.faltan(["docs/tareas/T-PC6-01/ESTADO.md", "CHANGELOG.md"], ""))
 
@@ -492,6 +498,24 @@ class Integrar(unittest.TestCase):
         self.assertEqual(self.leer("backend/migrations/0002_x.sql"), "CREATE TABLE x3 (id INTEGER);\n")
         self.assertEqual(self.leer("backend/migrations/0003_x.sql"), "CREATE TABLE x4 (id INTEGER);\n")
 
+    def test_sube_main_al_integrar(self):
+        remoto = Path(self._d.name) / "remoto.git"
+        self.git("init", "-q", "--bare", "-b", "main", str(remoto))
+        self.git("remote", "add", "origin", str(remoto))
+        self.tarea()
+        r = self.integrar()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.git("rev-parse", "main", cwd=remoto), self.git("rev-parse", "main"))
+        self.assertEqual(self.git("branch", "--format=%(refname:short)", cwd=remoto).split(), ["main"])
+
+    def test_si_no_puede_subir_main_integra_igual(self):
+        self.git("remote", "add", "origin", str(Path(self._d.name) / "no-existe.git"))
+        self.tarea()
+        r = self.integrar()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("No se pudo subir main", r.stderr)
+        self.leer("backend/migrations/0002_merma.sql")
+
     def test_sin_revision_no_integra(self):
         self.tarea(revisores="")
         antes = self.git("rev-parse", "main")
@@ -504,6 +528,20 @@ class Integrar(unittest.TestCase):
         self.env["POS_RENUMERAR"] = "1"
         self.git("mv", "backend/migrations/0001_inicial.sql", "backend/migrations/0009_inicial.sql", cwd=self.carril)
         self.assertNotEqual(self.correr("git", "commit", "-q", "-m", "x", cwd=self.carril).returncode, 0)
+
+
+class TemporalesEnMemoria(unittest.TestCase):
+    def test_usa_la_memoria_limpia_al_salir_y_conserva_el_codigo(self):
+        with tempfile.TemporaryDirectory() as base:
+            env = {k: v for k, v in os.environ.items() if k not in ("CI", "POS_TMP_DISCO")} | {"POS_TMP_MEMORIA": base}
+            cmd = ["bash", str(AQUI / "tmp-rapido.sh"), "bash", "-c", 'echo "$TMPDIR $GOTMPDIR"; touch "$TMPDIR/x"; exit 3']
+            r = subprocess.run(cmd, env=env, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 3)
+            if shutil.disk_usage(base).free > 3 * 2**30:
+                tmp, gotmp = r.stdout.split()
+                self.assertTrue(tmp.startswith(base + "/pos-test."), r.stdout)
+                self.assertEqual(gotmp, tmp)  # t.TempDir() de Go sale de GOTMPDIR
+            self.assertEqual(os.listdir(base), [])
 
 
 class PluginAlDia(unittest.TestCase):

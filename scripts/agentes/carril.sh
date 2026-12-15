@@ -73,12 +73,24 @@ cmd_parar() {
   echo "PARAR: cada carril termina la fase en curso y no arranca otra iteración."
 }
 
+# Sube main a GitHub después de integrar (autorizado por el Dueño el 2026-12-15). Es el único push de la corrida:
+# solo main, nunca forzado. Si falla (sin red, main remoto adelantado) avisa y la corrida sigue.
+subir_main() {
+  git -C "$PRINCIPAL" remote get-url origin >/dev/null 2>&1 || return 0
+  if GIT_TERMINAL_PROMPT=0 timeout 120 git -C "$PRINCIPAL" push --quiet origin refs/heads/main:refs/heads/main; then
+    echo "main subida a GitHub."
+  else
+    echo "No se pudo subir main a GitHub; se reintenta en la próxima integración." >&2
+    [ ! -f "$CONTROL" ] || python3 "$SCRIPTS/cola.py" nota "Para el Dueño" "main no se pudo subir a GitHub; se reintenta en la próxima integración." || true
+  fi
+}
+
 # Integra <rama> (checkout en ESTE worktree) en main, de a un carril por vez:
 # 0) una tarea que cambia código necesita su revisión F4 (revision.py);
 # 1) trae main a la rama y le da a las migraciones nuevas el número que sigue en main (migraciones.py);
 #    si main se movió o cambió un número, corre make test acá antes de integrar;
 # 2) merge --no-ff en el worktree principal (git nunca pisa cambios sin commitear: si chocan, falla sin tocar nada);
-# 3) deja este worktree en main (detached), borra la rama, libera reservas y avisa a la cola.
+# 3) deja este worktree en main (detached), borra la rama, sube main a GitHub, libera reservas y avisa a la cola.
 # Salidas: 0 ok · 4 conflicto con main · 5 make test rojo tras traer main · 6 el principal no puede mergear ·
 #          7 falta la revisión · 8 no se pudo renumerar una migración.
 cmd_integrar() {
@@ -105,6 +117,7 @@ cmd_integrar() {
     '
   git switch --detach main
   git branch -d "$rama"
+  subir_main
   if [ -n "$id" ]; then
     python3 "$SCRIPTS/reservar.py" liberar "$id" >/dev/null
     python3 "$SCRIPTS/cola.py" terminar "$id" >/dev/null

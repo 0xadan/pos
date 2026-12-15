@@ -8,7 +8,7 @@ description: "Compuerta de diseño del Dueño — dibuja en estilo Mostrador (ro
 
 # Diseño de pantallas <argumento>
 
-Regla (`.agents/ORQUESTADOR.md` §12.3): **primero el diseño, después el código.** El diseño de cada pantalla lo aprueba **solo el Dueño**, en cualquier nivel de autonomía; el Dueño delegado nunca. El estado vive en la fila `Diseño` del `ESTADO.md` de la tarea: `sin diseño` → `para aprobar` → `aprobado (Dueño, <fecha>)`, o `cambios pedidos: …`.
+Regla (`.agents/ORQUESTADOR.md` §12.3): **primero el diseño, después el código.** Caja, cobro, ofertas y cierre los aprueba **solo el Dueño**. Las demás pantallas las puede aprobar también el Dueño delegado desde el nivel 3 (decisión del Dueño, 2026-12-15). El estado vive en la fila `Diseño` del `ESTADO.md` de la tarea: `sin diseño` → `para aprobar` → `aprobado (Dueño, <fecha>)` o `aprobado (Dueño delegado, <fecha>)`, o `cambios pedidos: …`.
 
 ## A. Dibujar (lo hace un carril en `modo: diseno`, o esta sesión si el Dueño lo pide para una pantalla)
 1. Leé la entrada de la tarea en `docs/tareas/FRONTEND-PENDIENTE.md` y el «Contrato de la API» de su `02-plan.md`. Si la fila `Diseño` dice `cambios pedidos`, leé esos cambios: se corrige el boceto que ya existe, no se empieza de cero.
@@ -16,10 +16,10 @@ Regla (`.agents/ORQUESTADOR.md` §12.3): **primero el diseño, después el códi
 3. Renderizá: `make lienzo LIENZO=../pos-rediseno/bocetos/<ID> PANTALLAS="…"`. Mirá cada PNG al lado del artboard en que se basó: si se distingue del estilo del lienzo, vuelve al `disenador`. Máximo 2 vueltas.
 4. Escribí `docs/tareas/<ID>/diseno.md` (≤ 40 líneas): lista de artboards con su estado y su PNG, artboard base de cada uno, patrones de la guía usados, **decisiones que tomó el diseñador** (lo que la entrada no definía) y preguntas para el Dueño.
 5. `ESTADO.md` → fila `Diseño`: `para aprobar (<n> artboards, ../pos-rediseno/bocetos/<ID>/)`.
-6. En un carril: rama `diseno/<ID>`, commit `<ID>: diseño de la pantalla para aprobar` e integrar con `scripts/agentes/carril.sh integrar diseno/<ID> "Merge <ID>: diseño para aprobar"`. **No se toca `frontend/`** (lo frena un hook) y no se pide la aprobación al Dueño delegado.
+6. En un carril: rama `diseno/<ID>`, commit `<ID>: diseño de la pantalla para aprobar` e integrar con `scripts/agentes/carril.sh integrar diseno/<ID> "Merge <ID>: diseño para aprobar"`. **No se toca `frontend/`** (lo frena un hook). Si ningún artboard es de caja, cobro, ofertas ni cierre y el nivel es 3 o 4, antes de integrar pedile el veredicto al Dueño delegado (flujo `autonomo`, sección 4, «Diseño»): con `APROBADO`, fila `Diseño` → `aprobado (Dueño delegado, <fecha>)` y los artboards quedan igual listados para que el Dueño los vea.
 
 ## B. Mostrar y aprobar (sesión con el Dueño)
-1. Listá lo que espera: tareas con `Diseño | para aprobar` (`grep -l "| Diseño | para aprobar" docs/tareas/*/ESTADO.md`).
+1. Listá primero lo que aprobó el Dueño delegado desde la última vez (puede reabrirlo) y después lo que espera: tareas con `Diseño | para aprobar` (`grep -l "| Diseño | para aprobar" docs/tareas/*/ESTADO.md`).
 2. Publicá los artboards en el lienzo de Claude Design del Dueño (artefacto «Mostrador»; pedile el enlace si no lo tenés): una sección por tarea, con el título de la pantalla y un artboard por estado. Si no hay herramienta para publicar, mostrá los PNG con su ruta completa.
 3. Por cada pantalla mostrá: los PNG (leelos y mostralos), qué puede hacer el Dueño ahí en 3 líneas, las decisiones del diseñador y sus preguntas. Preguntá una vez por pantalla: **aprobar**, **cambios** (cuáles) o **después**.
 4. Anotá la respuesta en `ESTADO.md` de la tarea y hacé el commit en `main`:

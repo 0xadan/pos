@@ -135,11 +135,12 @@ Invocación: Claude Code `/pos:<nombre>` · Antigravity `/pos-<nombre>`.
    | 3 · Etapa sola | Además aprueba planes y cierres y corrige la auditoría | Al terminar cada etapa, hasta que pongas el tag |
    | 4 · Hasta el límite | Además pone el tag, encadena etapas y adelanta la siguiente | Solo el límite o la hora de corte |
 
-   Nunca decide solo: el documento maestro, `git push`, credenciales y servicios reales, pasos `[Persona]`, dependencias nuevas, borrar datos, sumar alcance.
+   Nunca decide solo: el diseño de caja, cobro, ofertas y cierre, el documento maestro, credenciales y servicios reales, pasos `[Persona]`, dependencias nuevas, borrar datos, sumar alcance.
 2. Lanzá: `make autonomo` (o `make autonomo FONDO=1`). Ver cómo va: `make autonomo-estado`. Frenar: `make autonomo-parar`.
+   Después de cada integración la corrida sube `main` a GitHub sola, y ninguna etapa se cierra sin el CI en verde.
 3. Al volver: `make autonomo-estado` muestra «Para el Dueño»; `/pos:aprobar` resuelve lo que espera.
 
-**Backend primero.** Con `modo: backend` cada tarea cierra su parte de Go y API, queda `cerrada salvo [Frontend]` y anota su pantalla en `docs/tareas/FRONTEND-PENDIENTE.md`. Cuando quieras empezar las pantallas: `/pos:autonomia modo diseno` y `make autonomo` (el diseñador las dibuja en estilo Mostrador), después `/pos:disenar` para verlas en Claude Design y aprobarlas o pedir cambios, y recién ahí `/pos:autonomia modo frontend`, que solo programa lo que aprobaste. Detalle en `.agents/ORQUESTADOR.md` §12.
+**Backend primero.** Con `modo: backend` cada tarea cierra su parte de Go y API, queda `cerrada salvo [Frontend]` y anota su pantalla en `docs/tareas/FRONTEND-PENDIENTE.md`. Cuando quieras empezar las pantallas: `/pos:autonomia modo diseno` y `make autonomo` (el diseñador las dibuja en estilo Mostrador), después `/pos:disenar` para verlas en Claude Design y aprobarlas o pedir cambios, y recién ahí `/pos:autonomia modo frontend`, que solo programa lo aprobado (caja, cobro, ofertas y cierre, solo por vos; las secundarias, también por el Dueño delegado). Detalle en `.agents/ORQUESTADOR.md` §12.
 
 ---
 

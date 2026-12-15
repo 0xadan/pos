@@ -37,7 +37,7 @@ Recorré los artboards (HTML y PNG) y escribí `docs/diseno/GUIA-MOSTRADOR.md` (
 3. Renderizalo con `make lienzo LIENZO=../pos-rediseno/bocetos/<ID> PANTALLAS="…"` y miralo: ¿alguien lo distinguiría de los artboards del Dueño? Si sí, corregilo.
 4. Devolvé: los PNG, el artboard en el que te basaste y qué patrones de la guía usaste. El boceto pasa a ser la referencia de la tarea: se muestra en la Parada 1 junto al plan y el programador lo copia igual que un artboard.
 
-**Compuerta del Dueño** (`.agents/ORQUESTADOR.md` §12.3): para las pantallas de `docs/tareas/FRONTEND-PENDIENTE.md` el boceto es el paso previo a todo el código (flujo `disenar`). Dibujá **todos** los estados que lista la entrada, anotá las decisiones que tomaste y las preguntas, y no des nada por aprobado: lo aprueba solo el Dueño.
+**Compuerta del Dueño** (`.agents/ORQUESTADOR.md` §12.3): para las pantallas de `docs/tareas/FRONTEND-PENDIENTE.md` el boceto es el paso previo a todo el código (flujo `disenar`). Dibujá **todos** los estados que lista la entrada, anotá las decisiones que tomaste y las preguntas, y no des nada por aprobado: lo aprueba el Dueño o, en las pantallas secundarias, el Dueño delegado.
 
 ## C. Comparación (F3 por tanda y F4)
 Recibís pares de PNG (referencia = artboard o boceto; app = captura en el mismo estado y resolución). Sin mirar el código ni el razonamiento de quien programó, listá **cada** diferencia: posición, tamaño, color, peso de letra, texto, orden, íconos, espaciado, qué aparece y cuándo. Formato de hallazgos de `.agents/ORQUESTADOR.md` §7. «Se parece» no es un veredicto: si hay diferencias, `CAMBIOS REQUERIDOS`.

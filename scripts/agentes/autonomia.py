@@ -36,7 +36,7 @@ FRENA = {
     3: "al terminar cada etapa: deja la auditoría hecha y espera tu tag para empezar la siguiente",
     4: "solo en el límite o a la hora de corte",
 }
-NUNCA = "editar el documento maestro, git push, credenciales o servicios reales, pasos [Persona], dependencias fuera del stack, borrar datos o reescribir historia, sumar alcance"
+NUNCA = "aprobar el diseño de caja, cobro, ofertas o cierre, editar el documento maestro, git push a mano (main la sube sola carril.sh integrar), credenciales o servicios reales, pasos [Persona], dependencias fuera del stack, borrar datos o reescribir historia, sumar alcance"
 RE_LIMITE = re.compile(r"^(T-(PC[1-6]|AND[1-3]|DIS)-\d{2}|PC-[1-6]|AND-[1-3])$")
 
 
@@ -104,9 +104,9 @@ def guardar(campo: str, valor: str) -> str:
 def texto_modo(m: str) -> str:
     return {
         "backend": "backend primero (Go y API; las pantallas se anotan en docs/tareas/FRONTEND-PENDIENTE.md)",
-        "diseno": "diseño (el diseñador dibuja las pantallas pendientes en estilo Mostrador; no se programa nada hasta que las apruebes con /pos:disenar)",
+        "diseno": "diseño (el diseñador dibuja las pantallas pendientes en estilo Mostrador; no se programa nada con el diseño sin aprobar: vos con /pos:disenar; las secundarias, también el Dueño delegado)",
         "completo": "completo (backend y pantalla en la misma tarea)",
-        "frontend": "frontend (se programan solo las pantallas con diseño aprobado por vos)",
+        "frontend": "frontend (se programan solo las pantallas con diseño aprobado)",
     }[m]
 
 

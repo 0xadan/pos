@@ -7,6 +7,10 @@ Lo leen los carriles en cada iteración (`.agents/flujos/autonomo.md`). **Manten
 - Pendientes tuyos: `docs/tareas/PARA-EL-DUENO.md`.
 
 ## Decisiones del Dueño
+- (2026-12-15) **Orden:** primero la app completa, después se lleva al local a probar. Entra todo el plan menos Payway (T-PC6-07, fuera); stock (T-PC6-04) y borradores del asistente (T-PC6-09) van al final de PC-6. T-PC4-06 pasa a la validación final.
+- (2026-12-15) **Diseño en Claude Design; el código, después de aprobado.** Caja, cobro, ofertas y cierre los aprueba solo el Dueño; las secundarias, también el Dueño delegado.
+- (2026-12-15) **GitHub:** `carril.sh integrar` sube `main` sola. Ningún otro push.
+- (2026-12-15) **Cierre Z sin la frase del Dueño:** la frase se pide solo para restaurar (RNF-04). Falta implementarlo.
 - (2026-12-14) **Backend primero.** PC-4 a PC-6 se hacen en modo `backend`: cada tarea cierra su parte de Go y API y queda `cerrada salvo [Frontend]`; la pantalla se anota en `docs/tareas/FRONTEND-PENDIENTE.md`. El frontend empieza cuando el Dueño lo diga, con el diseño hecho en Claude Design.
 - (2026-12-12) Pasos `[Persona]` y servicios reales: se hace todo lo automatizable con adaptadores falsos y la tarea queda `cerrada salvo [Persona]`, sin tildar. Nunca ARCA de producción ni credenciales reales.
 - (2026-12-11) Alcance congelado: las ideas nuevas van a `docs/ideas.md`. Los cambios al documento maestro son solo propuestas.

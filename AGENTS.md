@@ -26,7 +26,7 @@ Sistema de punto de venta para un almacén, verdulería y fiambrería en Argenti
 
 ## Documentos que mandan
 
-- `docs/analisis-funcional.md`: documento maestro (v3.3). Es la fuente de verdad de requisitos (`RF-XX`), reglas (`RN-XX`), casos de uso y pruebas (`CP-XX`).
+- `docs/analisis-funcional.md`: documento maestro (v3.11). Es la fuente de verdad de requisitos (`RF-XX`), reglas (`RN-XX`), casos de uso y pruebas (`CP-XX`).
 - `docs/PLAN_IMPLEMENTACION.md`: lista de tareas en orden. **Trabajar una tarea por sesión.**
 - `docs/decisiones/`: decisiones técnicas registradas (`0001-interfaz-pc.md`, …). Si una decisión cambia algo de este archivo, se actualiza este archivo.
 - `CHANGELOG.md`: anotar cada cambio visible.
@@ -68,12 +68,12 @@ Las versiones exactas se anotan acá: Go y staticcheck en T-PC1-01; las demás l
 ## Comandos
 
 - `make dev`: backend + frontend en modo desarrollo con adaptadores falsos (incluidos `POS_EAN=falso`, `POS_MP=falso` y `POS_DRIVE=falso`: en desarrollo y en e2e no se consulta Open Food Facts, Mercado Pago ni Google Drive). Para probar con un token real de Mercado Pago, el backend se levanta sin `POS_MP` (ver `docs/tareas/T-PC2-02/05-verificacion.md`).
-- `make test`: pruebas unitarias y de integración (Go + Vitest + pruebas del kit de agentes). Tiene que pasar antes de cerrar una tarea.
+- `make test`: pruebas unitarias y de integración (Go + Vitest + pruebas del kit de agentes). Tiene que pasar antes de cerrar una tarea. Las de Go usan temporales en memoria (`scripts/agentes/tmp-rapido.sh`; `POS_TMP_DISCO=1` los deja en disco).
 - `make test-e2e`: flujos de caja con Playwright (más lentos). Tiene que pasar antes de cerrar una tarea que toque la caja. Reparte las specs en 3 partes en paralelo, cada una con su backend y su puerto desde `127.0.0.1:7171` (`E2E_PARTES=N`; en CI, de a una); `make test-e2e SPEC="e2e/<archivo>.spec.ts"` corre solo esas specs. Nunca corren dos a la vez: un candado compartido entre worktrees (`scripts/agentes/candado.sh`) hace esperar a la segunda (igual con `make dev`).
 - `make lint`: `go vet`, `staticcheck`, `eslint`, `svelte-check`.
 - `make build`: binario + frontend compilado en `dist/`.
 - `make autonomo` (`scripts/agentes/paralelo.sh [<límite>] [--carriles N] [--tag-dueno] [--fondo]`): la corrida autónoma, con 1 a 4 carriles en worktrees y una cola compartida (`cola.py`) que respeta orden, dependencias y regla de oro (`.agents/ORQUESTADOR.md` §11). Nivel de autonomía (1 a 4), límite, modo y carriles salen de `.agents/config/autonomia.json` (`/pos:autonomia`, `make autonomia`; §12). `make autonomo-estado` y `make autonomo-parar` para seguirla o frenarla; `/pos:aprobar` para los planes y preguntas que esperan al Dueño. Números de migración, ADR y propuesta se reservan con `scripts/agentes/reservar.py`.
-- **Backend primero** (decisión del Dueño, 2026-12-14): mientras `autonomia.json` diga `modo: backend`, cada tarea cierra su parte de Go y API con el contrato escrito en `02-plan.md`, queda `cerrada salvo [Frontend]` y anota su pantalla en `docs/tareas/FRONTEND-PENDIENTE.md`. Las pantallas se hacen cuando el Dueño lo diga y siempre en este orden: `modo: diseno` (el diseñador las dibuja en estilo Mostrador), aprobación del Dueño con `/pos:disenar` (nunca del Dueño delegado) y recién entonces `modo: frontend`, que solo programa lo aprobado (`.agents/ORQUESTADOR.md` §12.3). El cierre de etapa pone el tag `backend-pc-N`.
+- **Backend primero** (decisión del Dueño, 2026-12-14): mientras `autonomia.json` diga `modo: backend`, cada tarea cierra su parte de Go y API con el contrato escrito en `02-plan.md`, queda `cerrada salvo [Frontend]` y anota su pantalla en `docs/tareas/FRONTEND-PENDIENTE.md`. Las pantallas se hacen cuando el Dueño lo diga y siempre en este orden: `modo: diseno` (el diseñador las dibuja en estilo Mostrador), aprobación con `/pos:disenar` (caja, cobro, ofertas y cierre, solo el Dueño; las secundarias, también el Dueño delegado) y recién entonces `modo: frontend`, que solo programa lo aprobado (`.agents/ORQUESTADOR.md` §12.3). El cierre de etapa pone el tag `backend-pc-N`.
 
 Antes de la primera prueba del frontend: `make frontend-deps` (y una vez `pnpm exec playwright install chromium` en `frontend/`). `make dev` corre el backend en `127.0.0.1:7070` y Vite en `http://127.0.0.1:5173/`; `make test` suma Vitest y `scripts/interfaz/medir-ram_test.sh`; `make lint` suma eslint y svelte-check. Para medir la interfaz en la PC del local: `make paquete-medicion` (y `make build-tauri` en Mint).
 
