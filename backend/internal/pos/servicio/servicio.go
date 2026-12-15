@@ -328,6 +328,10 @@ type Repositorio interface {
 	// DatosRentabilidad y ProductosMapa leen lo que necesitan la rentabilidad neta y el mapa (RF-22, RN-26).
 	DatosRentabilidad(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) (dominio.DatosRentabilidad, error)
 	ProductosMapa(ctx context.Context, q db.Ejecutor) ([]dominio.ProductoMapa, error)
+	// ProductosPorTicket, VentasDeOferta y DatosRentabilidadVentas alimentan combos sugeridos y el resultado de una oferta (T-PC5-12).
+	ProductosPorTicket(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) ([]dominio.TicketProductos, error)
+	VentasDeOferta(ctx context.Context, q db.Ejecutor, ofertaID int64) ([]int64, error)
+	DatosRentabilidadVentas(ctx context.Context, q db.Ejecutor, ids []int64) (dominio.DatosRentabilidad, error)
 	// EventosControl lee de LOG_AUDITORIA los cajones sin venta, las devoluciones
 	// y los descuentos de [desde, hasta), con nombres de usuario y autorizante (RF-76).
 	EventosControl(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) ([]dominio.FilaAuditoriaControl, error)
