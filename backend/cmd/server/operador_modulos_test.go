@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -243,5 +244,60 @@ func TestOperadorModulos_ReimpresionALaVozDelCajero(t *testing.T) {
 	}
 	if usuario != ana {
 		t.Errorf("TICKET_REIMPRESO a nombre de %d; quiero Ana (%d)", usuario, ana)
+	}
+}
+
+// RN-21 / RF-26: un Cajero no sube el límite de fiado sin el PIN del Dueño, y queda auditado (H3 de PC-4).
+func TestOperadorModulos_LimiteFiadoDelCajeroPidePIN(t *testing.T) {
+	c := arrancarOperador(t)
+	sD, bD := c.post("/api/clientes", map[string]any{"nombre": "Cli Límite", "limite_centavos": 100_000})
+	var cli struct {
+		Cliente struct {
+			ID int64 `json:"id"`
+		} `json:"cliente"`
+	}
+	if sD != http.StatusCreated || json.Unmarshal(bD, &cli) != nil {
+		t.Fatalf("alta del Dueño = %d %s", sD, bD)
+	}
+	ana := c.cajeroEnCaja()
+	ruta := "/api/clientes/" + strconv.FormatInt(cli.Cliente.ID, 10)
+	cuerpo := func(limite int64, pin string) map[string]any {
+		m := map[string]any{"nombre": "Cli Límite", "limite_centavos": limite}
+		if pin != "" {
+			m["pin"] = pin
+		}
+		return m
+	}
+	if s, b := c.pedir("PUT", ruta, cuerpo(900_000, ""), nil); s != http.StatusConflict || codigoDe(b) != "pin_requerido" {
+		t.Fatalf("subir el límite sin PIN = %d %s", s, b)
+	}
+	if s, b := c.pedir("PUT", ruta, cuerpo(900_000, pinMalo), nil); s != http.StatusForbidden {
+		t.Fatalf("subir el límite con PIN malo = %d %s", s, b)
+	}
+	if s, b := c.pedir("POST", "/api/clientes", cuerpo(500_000, ""), nil); s != http.StatusConflict || codigoDe(b) != "pin_requerido" {
+		t.Fatalf("alta con límite sin PIN = %d %s", s, b)
+	}
+	// Sin cambiar el límite no pide PIN.
+	if s, b := c.pedir("PUT", ruta, cuerpo(100_000, ""), nil); s != http.StatusOK {
+		t.Fatalf("editar sin cambiar el límite = %d %s", s, b)
+	}
+	if s, b := c.pedir("PUT", ruta, cuerpo(900_000, pinBueno), nil); s != http.StatusOK {
+		t.Fatalf("subir el límite con PIN del Dueño = %d %s", s, b)
+	}
+	base := abrirBase(t, c.dir)
+	defer func() { _ = base.Cerrar() }()
+	var usuario int64
+	var aut sql.NullInt64
+	var n int
+	if err := base.Lector().QueryRowContext(t.Context(),
+		"SELECT count(*) FROM log_auditoria WHERE accion = 'LIMITE_FIADO_CAMBIADO'").Scan(&n); err != nil || n != 1 {
+		t.Fatalf("auditorías LIMITE_FIADO_CAMBIADO = %d (%v); quiero 1 (solo la suba del Cajero)", n, err)
+	}
+	if err := base.Lector().QueryRowContext(t.Context(),
+		"SELECT usuario_id, autorizado_por FROM log_auditoria WHERE accion = 'LIMITE_FIADO_CAMBIADO' ORDER BY id DESC LIMIT 1").Scan(&usuario, &aut); err != nil {
+		t.Fatal(err)
+	}
+	if usuario != ana || !aut.Valid || aut.Int64 == ana {
+		t.Errorf("LIMITE_FIADO_CAMBIADO: usuario=%d autorizado_por=%v; quiero Ana y el Dueño", usuario, aut)
 	}
 }

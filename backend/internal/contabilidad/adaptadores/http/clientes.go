@@ -232,12 +232,13 @@ func (m *manejador) listarClientes(w http.ResponseWriter, r *http.Request) {
 }
 
 type crearClienteEntrada struct {
-	Nombre               *string         `json:"nombre"`
-	Telefono             *string         `json:"telefono"`
-	DocNro               *string         `json:"doc_nro"`
-	LimiteCentavos       *int64          `json:"limite_centavos"`
-	SaldoInicialCentavos *int64          `json:"saldo_inicial_centavos"`
-	PlazoDias            json.RawMessage `json:"plazo_dias"`
+	Nombre               *string          `json:"nombre"`
+	Telefono             *string          `json:"telefono"`
+	DocNro               *string          `json:"doc_nro"`
+	LimiteCentavos       *int64           `json:"limite_centavos"`
+	SaldoInicialCentavos *int64           `json:"saldo_inicial_centavos"`
+	PlazoDias            json.RawMessage  `json:"plazo_dias"`
+	PIN                  registro.Secreto `json:"pin"`
 }
 
 func (m *manejador) crearCliente(w http.ResponseWriter, r *http.Request) {
@@ -266,6 +267,7 @@ func (m *manejador) crearCliente(w http.ResponseWriter, r *http.Request) {
 		DocNro:               e.DocNro,
 		LimiteCentavos:       limite,
 		SaldoInicialCentavos: saldoInicial,
+		PIN:                  e.PIN,
 	})
 	if err != nil {
 		m.responderFallo(w, r, err)
@@ -289,11 +291,12 @@ func (m *manejador) obtenerCliente(w http.ResponseWriter, r *http.Request) {
 }
 
 type actualizarClienteEntrada struct {
-	Nombre         *string         `json:"nombre"`
-	Telefono       *string         `json:"telefono"`
-	DocNro         *string         `json:"doc_nro"`
-	LimiteCentavos *int64          `json:"limite_centavos"`
-	PlazoDias      json.RawMessage `json:"plazo_dias"`
+	Nombre         *string          `json:"nombre"`
+	Telefono       *string          `json:"telefono"`
+	DocNro         *string          `json:"doc_nro"`
+	LimiteCentavos *int64           `json:"limite_centavos"`
+	PlazoDias      json.RawMessage  `json:"plazo_dias"`
+	PIN            registro.Secreto `json:"pin"`
 }
 
 func (m *manejador) actualizarCliente(w http.ResponseWriter, r *http.Request) {
@@ -323,6 +326,7 @@ func (m *manejador) actualizarCliente(w http.ResponseWriter, r *http.Request) {
 		Telefono:       e.Telefono,
 		DocNro:         e.DocNro,
 		LimiteCentavos: limite,
+		PIN:            e.PIN,
 	})
 	if err != nil {
 		m.responderFallo(w, r, err)

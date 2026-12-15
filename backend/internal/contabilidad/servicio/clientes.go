@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"pos/backend/internal/shared/operador"
+	"pos/backend/internal/shared/registro"
 	"slices"
 	"sort"
 	"time"
@@ -33,6 +34,10 @@ func (s *Servicio) CrearCliente(ctx context.Context, d dominio.DatosCliente) (do
 	if err != nil {
 		return dominio.Cliente{}, err
 	}
+	autoriza, err := s.autorizarCambioLimite(ctx, validado.LimiteCentavos, 0, validado.PIN)
+	if err != nil {
+		return dominio.Cliente{}, err
+	}
 	var out dominio.Cliente
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		var usuarioID int64
@@ -47,6 +52,9 @@ func (s *Servicio) CrearCliente(ctx context.Context, d dominio.DatosCliente) (do
 		ahora := s.reloj.Ahora().UTC().Truncate(time.Millisecond)
 		id, err := s.repo.InsertarCliente(ctx, tx, validado, ahora)
 		if err != nil {
+			return err
+		}
+		if err := s.auditarLimite(ctx, tx, id, 0, validado.LimiteCentavos, autoriza); err != nil {
 			return err
 		}
 		if validado.SaldoInicialCentavos > 0 {
@@ -151,10 +159,21 @@ func (s *Servicio) ActualizarCliente(ctx context.Context, id int64, d dominio.Da
 	if err != nil {
 		return dominio.Cliente{}, err
 	}
+	previo, err := s.repo.ObtenerClientePorID(ctx, s.base.Lector(), id)
+	if err != nil {
+		return dominio.Cliente{}, err
+	}
+	autoriza, err := s.autorizarCambioLimite(ctx, validado.LimiteCentavos, previo.LimiteCentavos, validado.PIN)
+	if err != nil {
+		return dominio.Cliente{}, err
+	}
 	var out dominio.Cliente
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		ahora := s.reloj.Ahora().UTC().Truncate(time.Millisecond)
 		if err := s.repo.ActualizarCliente(ctx, tx, id, validado, ahora); err != nil {
+			return err
+		}
+		if err := s.auditarLimite(ctx, tx, id, previo.LimiteCentavos, validado.LimiteCentavos, autoriza); err != nil {
 			return err
 		}
 		cli, err := s.repo.ObtenerClientePorID(ctx, tx, id)
@@ -469,7 +488,51 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 	return out, nil
 }
 
-// TODO PC-4: RN-21 pide PIN del Dueño si el operador es Cajero; hoy el operador es siempre el Dueño (ADR 0040).
+// autorizarCambioLimite pide el PIN del Dueño si un Cajero fija o cambia el límite de fiado (RN-21).
+// Devuelve quién autorizó (nil si no hubo cambio o si opera el Dueño).
+func (s *Servicio) autorizarCambioLimite(ctx context.Context, nuevo, previo dinero.Centavos, pin registro.Secreto) (*int64, error) {
+	if nuevo == previo {
+		return nil, nil
+	}
+	op, ok := operador.De(ctx)
+	if !ok || op.Rol != "CAJERO" {
+		return nil, nil
+	}
+	id, err := s.autorizarLimiteFiado(ctx, op.UsuarioID, pin)
+	if err != nil {
+		return nil, err
+	}
+	return &id, nil
+}
+
+type detalleLimiteFiado struct {
+	ClienteID        int64           `json:"cliente_id"`
+	AnteriorCentavos dinero.Centavos `json:"anterior_centavos"`
+	NuevoCentavos    dinero.Centavos `json:"nuevo_centavos"`
+}
+
+// auditarLimite deja LIMITE_FIADO_CAMBIADO en la tx cuando un Cajero cambió el límite con el PIN del Dueño (RN-21).
+func (s *Servicio) auditarLimite(ctx context.Context, tx db.Ejecutor, clienteID int64, previo, nuevo dinero.Centavos, autorizo *int64) error {
+	if nuevo == previo || autorizo == nil {
+		return nil // solo el cambio de un Cajero deja rastro; el del Dueño no (RN-21)
+	}
+	disp, ok := sesion.DispositivoDe(ctx)
+	if !ok {
+		return ErrSinDispositivo
+	}
+	usuarioID, err := s.repo.DuenoConPIN(ctx, tx)
+	if err != nil {
+		return err
+	}
+	usuarioID = operador.ID(ctx, usuarioID)
+	_, err = s.aud.Registrar(ctx, tx, auditoria.Entrada{
+		UsuarioID: usuarioID, AutorizadoPor: autorizo, DispositivoID: disp.ID,
+		Accion: AccionLimiteFiadoCambiado, Entidad: "cliente", EntidadID: &clienteID,
+		Detalle: detalleLimiteFiado{ClienteID: clienteID, AnteriorCentavos: previo, NuevoCentavos: nuevo},
+	})
+	return err
+}
+
 // detalleCobroDigitalCC es el detalle de auditoría de COBRO_DIGITAL_MANUAL (sin datos de tarjeta).
 type detalleCobroDigitalCC struct {
 	ClienteID     int64           `json:"cliente_id"`

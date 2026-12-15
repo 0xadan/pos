@@ -47,6 +47,8 @@ type DatosCliente struct {
 	// PlazoDias es el plazo propio de pago (1 a 365); nil = usa el general. Solo se guarda con CambiarPlazo.
 	PlazoDias    *int
 	CambiarPlazo bool
+	// PIN del Dueño: lo pide un Cajero al fijar o cambiar el límite de fiado (RN-21). No se guarda.
+	PIN registro.Secreto
 }
 
 // Cliente es una ficha de CLIENTE con su saldo actual y estado de deuda.
@@ -357,6 +359,7 @@ func ValidarCliente(d DatosCliente) (DatosCliente, error) {
 		SaldoInicialCentavos: d.SaldoInicialCentavos,
 		PlazoDias:            d.PlazoDias,
 		CambiarPlazo:         d.CambiarPlazo,
+		PIN:                  d.PIN,
 	}, nil
 }
 
