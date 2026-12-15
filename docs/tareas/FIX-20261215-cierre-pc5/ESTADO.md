@@ -1,6 +1,6 @@
 # Estado — CIERRE-PC-5 (modo backend)
 
-Fase actual: auditoría integrada; H1, H2, H14, H15, H16 y H21 corregidos y H3 hecho (iteraciones 3 a 9); no quedan IMPORTANTES; falta `make test` + e2e entera en verde, rendimiento, CIERRE-PC-5.md y tag
+Fase actual: cierre escrito (`CIERRE-PC-5.md`, `RENDIMIENTO-PC-5.md`); esperando confirmación del Dueño delegado, tag `backend-pc-5` y `cola.py terminar CIERRE-PC-5`
 
 ## Hecho (iteración 1, carril c2, 2026-12-15)
 - Paso 2: las 12 tareas de PC-5 están `F7 — cerrada salvo [Frontend]` (T-PC5-09 tildada por error, ver H2).
@@ -31,7 +31,11 @@ Fase actual: auditoría integrada; H1, H2, H14, H15, H16 y H21 corregidos y H3 h
 ## Hecho (iteración 9, carril c2)
 - `make test-e2e` entera (565 s, load 1–6): 458 ✅, 2 ❌, 3 sin correr. (1) `facturacion-pendiente.spec.ts:118` falla siempre (2/2): `ventaRechazada` cobra por `page.request` antes de que el `POST /api/caja/ticket/escanear` que mandó la página llegue al ticket → 409 `ticket_vacio` → **H21 IMPORTANTE**, corregido en `corregir/pc-5-7` (espera la opción del producto en el listbox «Ticket»; spec sola 3/3 ✅). (2) `caja-cobro.spec.ts:810` (aserción en `:914`) intermitente (modal «Cobrar» no cerró en 5 s con 3 partes en paralelo; sola pasa) → **H22 MENOR**, sin tocar. `make lint` ✅ (svelte-check 924, 0/0). CHANGELOG «Corregido» (H21). Dueño delegado: CAMBIOS (la causa escrita decía WebSocket; es una carrera entre dos POST) → corregido el texto (442e606) → segunda vuelta: **APROBADO** (Dueño delegado: solo texto y prueba; la caja no tiene la carrera por `abrirModalCobro`, `cobroCaja.svelte.ts:107-120`; H22 queda MENOR).
 
+## Hecho (iteración 10, carril c2, rama `cierre/PC-5-final` desde `334734d`)
+- `make test` ✅ (7 min 07 s; Go 99 ok, Vitest 122/3669, instalación ok, kit 31 OK). `make lint` ✅ (svelte-check 924, 0/0). `make test-e2e` ✅ entera en una corrida: 179 + 133 + 151 = 463, 0 fallas (9 min 43 s; H22 no volvió).
+- `revisor-rendimiento` (load 2–3, 1 núcleo, base de 3 años) → `RENDIMIENTO-PC-5.md`: 0 bloqueantes; H11 cumplido (11–15 ms); H17 medido (320 ms; 170 con índices); M2 primera búsqueda del turno 44–46 ms → R1 de PC-5 diferido con condición; R2 (índices conciliación) diferido con condición (`docs/ideas.md`).
+- `CIERRE-PC-5.md` escrito; menores de PC-5 a `ideas.md` para la tarea «menores».
+
 ## Próximo paso (orden)
-5. `make test` y `make test-e2e` enteros en verde (si H22 vuelve a fallar, corregirlo antes del tag); `revisor-rendimiento` sin carga → `RENDIMIENTO-PC-5.md` (incluye T-PC5-11 y medir H17 con historia de varios años).
-6. `CIERRE-PC-5.md` (modelo: `CIERRE-PC-4.md`; criterio de la sección 9: oferta en < 5 min, ≥ 50% con costo real y rentabilidad neta con comisiones → validación final), Dueño delegado, tag `backend-pc-5`, `cola.py terminar CIERRE-PC-5`.
-Menores H4–H13 y H17–H20 → tarea «menores» que suma el Dueño.
+6. Dueño delegado sobre el cierre → tag `backend-pc-5` en el principal → `cola.py terminar CIERRE-PC-5`.
+Menores H4–H13, H17–H20 y H22 → tarea «menores» que suma el Dueño.
