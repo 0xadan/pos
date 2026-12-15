@@ -40,6 +40,8 @@ const (
 type Usuarios interface {
 	Dueno(ctx context.Context) (usuarios.Usuario, error)
 	RequierePIN(ctx context.Context, s usuarios.Solicitud) (usuarios.Autorizacion, error)
+	// OlvidarVerificacion saca la marca de Dueño verificado del dispositivo.
+	OlvidarVerificacion(dispositivoID int64)
 }
 
 // Servicio empareja dispositivos y verifica tokens.
@@ -90,6 +92,7 @@ func (s *Servicio) Emparejar(ctx context.Context, pin registro.Secreto) (Emparej
 		OperadorID:    dueno.ID,
 		DispositivoID: disp.ID,
 		PIN:           pin,
+		SiemprePIN:    true, // emparejar nunca se exime (supuesto 10)
 	})
 	if err != nil {
 		return Emparejamiento{}, fmt.Errorf("autorizar el emparejamiento: %w", err)
@@ -138,6 +141,7 @@ func (s *Servicio) Emparejar(ctx context.Context, pin registro.Secreto) (Emparej
 	if err != nil {
 		return Emparejamiento{}, err
 	}
+	s.usu.OlvidarVerificacion(disp.ID)
 	return Emparejamiento{Token: tok, Dispositivo: disp, Reemparejado: reemparejado}, nil
 }
 
