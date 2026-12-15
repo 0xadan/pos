@@ -69,7 +69,17 @@ func (m *manejador) abrirTurno(w http.ResponseWriter, r *http.Request) {
 		m.responderFallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusCreated, salidaTurno(&t))
+	// RF-91: las notas pendientes viajan con la apertura para el aviso que no bloquea. Si no se pueden
+	// leer, el turno ya está abierto: se abre igual, sin aviso, y se anota en el registro.
+	notas, err := m.svc.ListarNotas(r.Context(), dominio.NotasPendientes)
+	if err != nil {
+		m.logger.Error("contabilidad: notas pendientes al abrir el turno", "error", err)
+		notas = nil
+	}
+	servidor.ResponderJSON(w, http.StatusCreated, struct {
+		respuestaTurno
+		NotasPendientes []notaSalida `json:"notas_pendientes"`
+	}{salidaTurno(&t), salidaNotas(notas)})
 }
 
 type productoMasUsadoSalida struct {

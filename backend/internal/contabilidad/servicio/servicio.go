@@ -105,6 +105,17 @@ type Repositorio interface {
 	ListarPagosDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) ([]dominio.Pago, error)
 	// DisponiblePorMedioDeVenta devuelve el remanente devolvible por medio de una venta.
 	DisponiblePorMedioDeVenta(ctx context.Context, q db.Ejecutor, ventaID int64) (map[string]dinero.Centavos, error)
+	// Notas para el turno siguiente (T-PC4-08, RF-91).
+
+	// InsertarNota agrega una nota pendiente y devuelve su id.
+	InsertarNota(ctx context.Context, q db.Ejecutor, texto string, usuarioID, dispositivoID int64, ahora time.Time) (int64, error)
+	// ListarNotas devuelve las notas según el filtro, de la más vieja a la más nueva (las hechas, de la última a la primera).
+	ListarNotas(ctx context.Context, q db.Ejecutor, f dominio.FiltroNotas) ([]dominio.NotaTurno, error)
+	// MarcarNotaHecha la pasa de pendiente a hecha; ErrNotaNoExiste o ErrNotaYaHecha.
+	MarcarNotaHecha(ctx context.Context, q db.Ejecutor, id, usuarioID int64, ahora time.Time) error
+	// ObtenerNota devuelve una nota con los nombres; ErrNotaNoExiste si no está.
+	ObtenerNota(ctx context.Context, q db.Ejecutor, id int64) (dominio.NotaTurno, error)
+
 	// EfectivoEsperadoTurno calcula el efectivo esperado (RN-22) del turno indicado.
 	EfectivoEsperadoTurno(ctx context.Context, q db.Ejecutor, turnoID int64) (dominio.EfectivoEsperadoTurno, error)
 

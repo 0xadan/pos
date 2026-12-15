@@ -43,6 +43,9 @@ var Vedadas = map[string]bool{
 var Permitidas = map[string]bool{
 	"GET /api/caja/cierres/{id}/resumen-diario":           true,
 	"GET /api/salud/avisos":                               true,
+	"GET /api/notas-turno":                                true,
+	"POST /api/notas-turno":                               true,
+	"POST /api/notas-turno/{id}/hecha":                    true,
 	"GET /api/backups":                                    true,
 	"GET /api/backups/drive":                              true,
 	"POST /api/backups/drive/conectar":                    true,
