@@ -110,6 +110,8 @@ type Servicio struct {
 	margenPB dinero.PuntosBasicos
 	ventas   Ventas
 	combos   dominio.ConfigCombos
+	pubRepo  RepositorioPublicacion
+	fotos    FotosProductos
 }
 
 // Nuevo arma el servicio. margenMinimoPB es el margen por defecto de las ofertas
@@ -128,5 +130,7 @@ func (s *Servicio) enLectura(ctx context.Context, q db.Ejecutor, fn func(q db.Ej
 	}
 	return s.base.EnLectura(ctx, fn)
 }
+
+var errSinPublicacion = errors.New("ofertas: publicación sin cablear")
 
 var errSinOperador = errors.New("ofertas: pedido sin operador")
