@@ -17,7 +17,7 @@ VERSION  ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev
 CANDADO := bash $(CURDIR)/scripts/agentes/candado.sh
 
 .PHONY: capturas-diseno comparar-capturas lienzo
-.PHONY: help dev-config frontend-deps verificar-deps dev dev-backend dev-pin dev-ia-clave test test-e2e test-e2e-directo lint fmt build build-frontend build-tauri paquete-medicion paquete-release
+.PHONY: test-race help dev-config frontend-deps verificar-deps dev dev-backend dev-pin dev-ia-clave test test-e2e test-e2e-directo lint fmt build build-frontend build-tauri paquete-medicion paquete-release
 
 help: ## Lista los objetivos disponibles
 	@grep -hE '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -79,6 +79,9 @@ test: verificar-deps ## Pruebas unitarias y de integración (Go + Vitest + medir
 	bash scripts/interfaz/medir-ram_test.sh
 	bash scripts/mint/instalacion_test.sh
 	python3 -B -m unittest discover -s scripts/agentes -p '*_test.py'
+
+test-race: ## Compuerta -race de fiscal, pos y pagos (lenta; sin tope de reloj en las pruebas)
+	cd $(BACKEND) && go test -race -timeout 45m ./internal/fiscal/... ./internal/pos/... ./internal/pagos/...
 
 # Partes en paralelo de make test-e2e (cada una con su backend y su puerto).
 # En CI va de a una. SPEC corre solo esas specs, en un proceso:
