@@ -13,12 +13,13 @@ type Ofertas interface {
 }
 
 type dtoOferta struct {
-	ID                int64  `json:"id"`
-	Titulo            string `json:"titulo"`
-	Tipo              string `json:"tipo"`
-	PrecioCentavos    int64  `json:"precio_centavos,omitempty"`
-	Precio            string `json:"precio,omitempty"`
-	CantidadMinima    int64  `json:"cantidad_minima,omitempty"`
+	ID             int64  `json:"id"`
+	Titulo         string `json:"titulo"`
+	Tipo           string `json:"tipo"`
+	PrecioCentavos int64  `json:"precio_centavos,omitempty"`
+	Precio         string `json:"precio,omitempty"`
+	// UnidadesMinimas es N de «llevando N pagás $X»: unidades enteras, no milésimas.
+	UnidadesMinimas   int64  `json:"unidades_minimas,omitempty"`
 	DescuentoCentavos int64  `json:"descuento_centavos,omitempty"`
 	Descuento         string `json:"descuento,omitempty"`
 	DescuentoPB       int64  `json:"descuento_pb,omitempty"`
@@ -39,7 +40,7 @@ func ofertasVigentes(d Dependencias) dominio.Herramienta {
 				if !o.Vigente {
 					continue
 				}
-				x := dtoOferta{ID: o.ID, Titulo: o.Titulo, Tipo: string(o.Tipo), CantidadMinima: o.CantidadMinima,
+				x := dtoOferta{ID: o.ID, Titulo: o.Titulo, Tipo: string(o.Tipo), UnidadesMinimas: o.CantidadMinima,
 					DescuentoPB: int64(o.DescuentoPB), VigenciaDesde: dia(o.VigenciaDesde), VigenciaHasta: dia(o.VigenciaHasta)}
 				if o.PrecioCentavos != 0 {
 					x.PrecioCentavos, x.Precio = int64(o.PrecioCentavos), texto(o.PrecioCentavos)

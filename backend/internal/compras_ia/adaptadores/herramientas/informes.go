@@ -241,6 +241,8 @@ func rentabilidad(d Dependencias) dominio.Herramienta {
 			}
 			if varios != nil {
 				out.Productos = append(out.Productos, dtoFilaRent{Nombre: sinProducto, dtoImportesRent: importesRent(*varios)})
+				// Se reubica por su ganancia neta (el orden del ranking) antes de recortar.
+				slices.SortStableFunc(out.Productos, func(x, y dtoFilaRent) int { return cmp.Compare(y.NetaCentavos, x.NetaCentavos) })
 			}
 			out.Rubros, _ = recortar(out.Rubros, maxFilasRank)
 			var rec bool

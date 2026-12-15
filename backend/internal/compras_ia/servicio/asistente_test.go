@@ -21,6 +21,7 @@ import (
 	posdominio "pos/backend/internal/pos/dominio"
 	posservicio "pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/registro"
 )
 
 // verificadorFalso es el Dueño verificado (o no) del dispositivo.
@@ -594,5 +595,115 @@ func TestAsistente_ErroresDelProveedor(t *testing.T) {
 		if err != nil || r.Respuesta.Estado != quiero || r.Respuesta.Texto == "" {
 			t.Errorf("%v: respuesta = %+v, %v; quiero %s", e, r.Respuesta, err, quiero)
 		}
+	}
+}
+
+// Rechazo de una función fuera del catálogo: paso RECHAZADA con mensaje, sin pánico.
+func TestAsistente_RechazoFueraDeCatalogoConMensaje(t *testing.T) {
+	a := nuevoAsistente(t, []dominio.Herramienta{nuevaHerr("contar", nil)}, nil)
+	a.conv.Guion = []dominio.RespuestaTurno{llamada("borrar_todo", nil), {Texto: "no puedo"}}
+	r, err := a.preguntar("borrá todo")
+	if err != nil || len(r.Pasos) != 1 {
+		t.Fatalf("err = %v; pasos = %+v", err, r.Pasos)
+	}
+	var m map[string]string
+	if p := r.Pasos[0]; p.Estado != dominio.PasoRechazada || json.Unmarshal([]byte(p.ResultadoJSON), &m) != nil || m["error"] == "" {
+		t.Errorf("paso = %+v", p)
+	}
+}
+
+// registrador anota el orden entre el paso guardado y los turnos al modelo.
+type registrador struct {
+	mu      sync.Mutex
+	eventos []string
+}
+
+func (r *registrador) anotar(e string) { r.mu.Lock(); r.eventos = append(r.eventos, e); r.mu.Unlock() }
+
+type repoRegistra struct {
+	servicio.RepoAsistente
+	r *registrador
+}
+
+func (p repoRegistra) InsertarPaso(ctx context.Context, tx db.Ejecutor, x dominio.PasoAsistente) (int64, error) {
+	p.r.anotar("paso")
+	return p.RepoAsistente.InsertarPaso(ctx, tx, x)
+}
+
+type convRegistra struct {
+	dominio.Conversador
+	r *registrador
+}
+
+func (c convRegistra) Turno(ctx context.Context, k registro.Secreto, p dominio.PedidoTurno) (dominio.RespuestaTurno, error) {
+	c.r.anotar("turno")
+	return c.Conversador.Turno(ctx, k, p)
+}
+
+// El paso se inserta antes de devolverle el resultado al modelo.
+func TestAsistente_PasoSeRegistraAntesDelSiguienteTurno(t *testing.T) {
+	rg := &registrador{}
+	a := nuevoAsistente(t, []dominio.Herramienta{nuevaHerr("contar", nil)}, func(d *servicio.DepsAsistente) {
+		d.Repo = repoRegistra{d.Repo, rg}
+		d.Conversador = convRegistra{d.Conversador, rg}
+	})
+	a.conv.Guion = []dominio.RespuestaTurno{llamada("contar", map[string]any{}), {Texto: "listo"}}
+	if _, err := a.preguntar("hola"); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(rg.eventos, ","); got != "turno,paso,turno" {
+		t.Errorf("orden = %s; quiero turno,paso,turno", got)
+	}
+}
+
+// Si falló el mensaje final, dos pedidos del Dueño seguidos no viajan juntos.
+func TestAsistente_HistorialSinDuenoSeguido(t *testing.T) {
+	a := nuevoAsistente(t, []dominio.Herramienta{nuevaHerr("contar", nil)}, nil)
+	r, err := a.preguntar("uno")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Un pedido huérfano (sin respuesta) en la misma conversación.
+	err = a.base.EnTransaccion(a.ctx, func(tx db.Ejecutor) error {
+		_, err := sqlite.NuevoRepoAsistente().InsertarMensaje(a.ctx, tx, dominio.MensajeAsistente{
+			ConversacionID: r.ConversacionID, Rol: dominio.RolDueno, Texto: "huérfano", CreadoEn: a.reloj.Ahora().UTC()})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = a.svc.Consultar(a.ctx, servicio.PedidoConsulta{ConversacionID: &r.ConversacionID, Texto: "tres"}); err != nil {
+		t.Fatal(err)
+	}
+	peds := a.conv.Pedidos()
+	h := peds[len(peds)-1].Historial
+	for i := 1; i < len(h); i++ {
+		if h[i].Tipo == dominio.EntradaDueno && h[i-1].Tipo == dominio.EntradaDueno {
+			t.Fatalf("dos DUENO seguidos: %+v", h)
+		}
+	}
+	if h[len(h)-1].Texto != "tres" || h[len(h)-2].Tipo != dominio.EntradaAsistente {
+		t.Errorf("historial = %+v", h)
+	}
+}
+
+// Exento por turno: si se desverifica a mitad de consulta, no sale el segundo turno.
+func TestAsistente_DesverificadoAMitadNoHaceOtroTurno(t *testing.T) {
+	var a *entAsist
+	h := nuevaHerr("contar", func(context.Context, dominio.Argumentos) (dominio.Resultado, error) {
+		a.ver.ok = false
+		return dominio.Resultado{Datos: map[string]int{"ok": 1}, Filas: 1}, nil
+	})
+	a = nuevoAsistente(t, []dominio.Herramienta{h}, nil)
+	a.conv.Guion = []dominio.RespuestaTurno{llamada("contar", map[string]any{}), {Texto: "no debería llegar"}}
+	r, err := a.preguntar("hola")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.conv.Cuenta() != 1 {
+		t.Errorf("turnos al proveedor = %d; quiero 1", a.conv.Cuenta())
+	}
+	if r.Respuesta.Estado == dominio.MensajeRespondido {
+		t.Errorf("estado = %s", r.Respuesta.Estado)
 	}
 }

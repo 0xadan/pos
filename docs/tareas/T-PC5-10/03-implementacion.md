@@ -26,3 +26,10 @@ Desvíos / decisiones menores:
 3. Un pedido cortado por el cliente (se cae la conexión) queda `CANCELADO`.
 4. `Cancelar` entre el chequeo de «uno por vez» y el primer turno contesta `sin_consulta_en_curso` (ventana de microsegundos).
 5. La prueba CP-52 del servicio compara contra un `Rentabilidad` falso del mismo período; la prueba de `cmd/server` lo hace contra el endpoint real con ventas reales.
+
+## Ronda 1 de revisión (correcciones)
+- `rentabilidad`: «Sin producto / varios» se reubica por ganancia neta antes de recortar a 20 (`productos_mas_vendidos` ya ordenaba por monto antes de recortar; se agregó prueba de tabla para ambas).
+- Historial del modelo: los DUENO consecutivos sin respuesta se descartan (queda el más reciente, y el último previo del Dueño no se duplica con el pedido nuevo).
+- Bucle: antes de cada turno al proveedor se vuelve a chequear `Exento`; si se desverificó, corta como CANCELADO (sin texto propio para ese caso).
+- Pruebas nuevas: rechazo RECHAZADA con mensaje, orden turno→paso→turno, nombre con instrucción como dato, desverificación a mitad. `ErrTextoConDocumento` y `caja_turno_actual` (sin fondo/efectivo/cajero) ya estaban cubiertas por `TestAsistente_TextoDelPedido` y la lista blanca/`prohibidos`.
+- `ofertas_vigentes`: el campo JSON `cantidad_minima` pasa a `unidades_minimas` (unidades enteras, N de «llevando N»); se actualizó la lista blanca de la prueba.

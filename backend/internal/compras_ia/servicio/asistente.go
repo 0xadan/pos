@@ -333,7 +333,16 @@ func (s *Asistente) Consultar(ctx context.Context, p PedidoConsulta) (RespuestaC
 			if m.Rol == dominio.RolAsistente {
 				tipo = dominio.EntradaAsistente
 			}
+			// Un pedido sin respuesta (falló el mensaje final) seguido de otro del
+			// Dueño: queda solo el más reciente.
+			if n := len(hist); n > 0 && tipo == dominio.EntradaDueno && hist[n-1].Tipo == dominio.EntradaDueno {
+				hist = hist[:n-1]
+			}
 			hist = append(hist, dominio.Entrada{Tipo: tipo, Texto: m.Texto})
+		}
+		// El pedido nuevo se suma después: si el último previo es del Dueño, tampoco queda doble.
+		if n := len(hist); n > 0 && hist[n-1].Tipo == dominio.EntradaDueno {
+			hist = hist[:n-1]
 		}
 	}
 	if !s.tomar() {
@@ -435,6 +444,10 @@ func (s *Asistente) bucle(ctx context.Context, clave registro.Secreto, pedido do
 	for turno := 0; turno < dominio.MaxTurnos; turno++ {
 		if run.Err() != nil {
 			return corte(), "", pasos, nil
+		}
+		// Cada turno al proveedor exige al Dueño todavía verificado.
+		if s.d.Verificador == nil || !s.d.Verificador.Exento(ctx) {
+			return dominio.MensajeCancelado, "", pasos, nil
 		}
 		resp, err := s.d.Conversador.Turno(run, clave, dominio.PedidoTurno{
 			Instruccion: instruccion, Historial: hist, Herramientas: declaraciones,
