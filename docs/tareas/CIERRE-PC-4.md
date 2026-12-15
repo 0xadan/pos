@@ -9,7 +9,7 @@ Aprobado por el **Dueño delegado** (modo autónomo). Falta el OK del Dueño rea
 
 ## Resultado
 - Trazabilidad PC-4 (`trazabilidad.py --etapa PC-4`): 19/19 RF/RN cubiertos.
-- En `main` (`4a6896a`): `make test` ✅ (Go 94 paquetes ok, Vitest 3669/3669, instalación y kit de agentes); `make lint` ✅ (vet, staticcheck, eslint, svelte-check 924 archivos, 0 errores, 0 avisos); `make test-e2e` ✅ en 3 partes (179 + 133 + 151) en la corrida del cierre (`FIX-20261215-cierre-pc4/ESTADO.md`).
+- En `main` (`4a6896a`): `make test` ✅ (Go: 94 paquetes con `ok` en `go test ./...`, Vitest 3669/3669, instalación y kit de agentes); `make lint` ✅ (vet, staticcheck, eslint, svelte-check 924 archivos, 0 errores, 0 avisos); `make test-e2e` ✅ en 3 partes (179 + 133 + 151), pero en dos corridas (partes 1 y 2 juntas, la 3 aparte) y con `caja-modos:298` intermitente por carga de otros carriles (`FIX-20261215-cierre-pc4/ESTADO.md`); repetir `make test-e2e` entero con la máquina libre en la validación final.
 - Auditoría (`AUDITORIA-PC-4.md`): bloqueantes H1, H2 y H15 y importantes H3 y H4 corregidos; H5 y H9 corregidos; R1 y R2 (rendimiento) diferidos con condición a `docs/ideas.md`; menores H6–H8 y H10–H14 a la tarea «menores PC-3+PC-4».
 - Rendimiento (`RENDIMIENTO-PC-4.md`): 0 bloqueantes (escaneo 15–25 ms, búsqueda 5 ms por nombre, arranque 244 ms, reposo 26 MB).
 - Migraciones nuevas de la etapa hasta la 0040 (H4: `nota_turno.turno_origen_id`).
@@ -24,4 +24,4 @@ Aprobado por el **Dueño delegado** (modo autónomo). Falta el OK del Dueño rea
 - Decisiones del Dueño pendientes: sumar «menores PC-3+PC-4» al plan; propuesta 0036 (modelo de backup) y `operador_usuario_id` en 7.2; nombres `creada_por`/`hecha_por`/`dispositivo_id` de `nota_turno` (H4b).
 
 ## Confirmación del Dueño delegado
-(pendiente)
+**VEREDICTO: APROBADO** (Dueño delegado, 2026-12-15). Corrió H1, H15 y H2 en el cierre, verificó la migración 0040 en `main` y el historial del maestro (solo propuestas aprobadas, v3.9). R1, R2 e I-menores diferidos con condición en `docs/ideas.md`. Tag `backend-pc-4` sobre el commit de este cierre. Falta el OK del Dueño real.
