@@ -136,6 +136,11 @@ func (s *Servicio) EscanearCodigo(ctx context.Context, p EscanearPedido) (domini
 			return err
 		}
 		ahora := s.ahora()
+		ofertas, err := s.ofertasDelTicket(ctx, tx, v)
+		if err != nil {
+			return err
+		}
+		prod = prod.ConOferta(vigentesDe(ofertas))
 		var (
 			item     dominio.ItemVenta
 			agrupado bool
@@ -156,6 +161,9 @@ func (s *Servicio) EscanearCodigo(ctx context.Context, p EscanearPedido) (domini
 			return err
 		}
 		if err := s.guardarItemYActualizarVenta(ctx, tx, v, item, agrupado); err != nil {
+			return err
+		}
+		if err := s.aplicarOfertas(ctx, tx, v, ofertas); err != nil {
 			return err
 		}
 		if err := s.hidratarCliente(ctx, tx, v); err != nil {
@@ -399,6 +407,10 @@ func (s *Servicio) AgregarPesable(ctx context.Context, p AgregarPesablePedido) (
 		if err != nil {
 			return err
 		}
+		ofertas, err := s.ofertasDelTicket(ctx, tx, v)
+		if err != nil {
+			return err
+		}
 		var item dominio.ItemVenta
 		if p.GramosMilesimas != nil {
 			item, err = v.AgregarPesablePorGramos(prod, *p.GramosMilesimas, s.ahora())
@@ -409,6 +421,9 @@ func (s *Servicio) AgregarPesable(ctx context.Context, p AgregarPesablePedido) (
 			return err
 		}
 		if err := s.guardarItemYActualizarVenta(ctx, tx, v, item, false); err != nil {
+			return err
+		}
+		if err := s.aplicarOfertas(ctx, tx, v, ofertas); err != nil {
 			return err
 		}
 		if err := s.hidratarCliente(ctx, tx, v); err != nil {
@@ -456,11 +471,19 @@ func (s *Servicio) AgregarProductoPorID(ctx context.Context, p AgregarProductoPe
 		if err != nil {
 			return err
 		}
+		ofertas, err := s.ofertasDelTicket(ctx, tx, v)
+		if err != nil {
+			return err
+		}
+		prod = prod.ConOferta(vigentesDe(ofertas))
 		item, agrupado, err := v.AgregarProducto(prod, p.Multiplicador, s.agruparEscaneos, s.ahora())
 		if err != nil {
 			return err
 		}
 		if err := s.guardarItemYActualizarVenta(ctx, tx, v, item, agrupado); err != nil {
+			return err
+		}
+		if err := s.aplicarOfertas(ctx, tx, v, ofertas); err != nil {
 			return err
 		}
 		if err := s.hidratarCliente(ctx, tx, v); err != nil {
@@ -691,7 +714,14 @@ func (s *Servicio) SuprimirItem(ctx context.Context, itemID int64) (dominio.Vent
 				}
 			}
 		}
+		ofertas, err := s.ofertasDelTicket(ctx, tx, v)
+		if err != nil {
+			return err
+		}
 		if err := s.repo.ActualizarTotalesVenta(ctx, tx, *v); err != nil {
+			return err
+		}
+		if err := s.aplicarOfertas(ctx, tx, v, ofertas); err != nil {
 			return err
 		}
 
@@ -781,11 +811,19 @@ func (s *Servicio) SumarItem(ctx context.Context, itemID int64) (dominio.Venta, 
 		if !ok || prod.Tipo != "NORMAL" {
 			return dominio.DatosInvalidos("Ese producto ya no se puede sumar: escanealo de nuevo.")
 		}
+		ofertas, err := s.ofertasDelTicket(ctx, tx, v)
+		if err != nil {
+			return err
+		}
+		prod = prod.ConOferta(vigentesDe(ofertas))
 		item, agrupado, err := v.AgregarProducto(prod, 1, s.agruparEscaneos, s.ahora())
 		if err != nil {
 			return err
 		}
 		if err := s.guardarItemYActualizarVenta(ctx, tx, v, item, agrupado); err != nil {
+			return err
+		}
+		if err := s.aplicarOfertas(ctx, tx, v, ofertas); err != nil {
 			return err
 		}
 		if err := s.hidratarCliente(ctx, tx, v); err != nil {

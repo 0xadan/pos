@@ -54,3 +54,30 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Teclas: ninguna.
 - Falta probar en pantalla: `@PC-4` HU-07 «Lista de deudores con saldo vencido» y «Aviso al asignar con W» (no bloquea, sin sonido de error), CP-63 (texto del `wa.me` «… tiene $X vencidos»; botón deshabilitado sin teléfono; nunca envía solo).
 - Notas para el diseño: tramos 0–30, 31–60 y más de 60; «Vencido» = `vencido_centavos > 0`; `ModalCobroCC` (`Alt+W`) no cambia y conserva el orden por saldo. Contrato completo en `docs/tareas/T-PC4-07/02-plan.md`. `dias_deuda` de cada deudor es desde el último movimiento; `min_dias` y `orden=antiguedad` usan `antiguedad.dias_deuda_mas_vieja`.
+
+## T-PC5-04 — Fotos de productos
+- Pantalla o sección: ficha del producto (Gestión de productos) con miniatura, «Subir foto» (`.jpg,.png`), «Sacar con la webcam» (`getUserMedia` → canvas → `toBlob('image/jpeg')` → misma subida), «Quitar fondo» (espera de hasta 45 s y aviso de que la foto se manda a Google; deshabilitado mientras espera o si ya no tiene fondo), «Quitar foto» y vista antes/después; foto opcional en los botones de pesables del panel de caja (RF-63).
+- Rutas: `POST /api/productos/{id}/foto` (cuerpo binario), `GET /api/productos/{id}/foto`, `DELETE /api/productos/{id}/foto`, `POST /api/productos/{id}/foto/quitar-fondo`; `foto_url` en el producto y en cada botón de `GET /api/caja/panel`.
+- Teclas: ninguna.
+- Falta probar en pantalla: subir desde archivo y desde webcam y ver el resultado con el fondo quitado (adaptador falso, `POS_LLM=falso`); mensajes de error del contrato.
+- Notas para el diseño: contrato y mensajes exactos en `docs/tareas/T-PC5-04/02-plan.md`; sin foto, el botón queda como hoy.
+
+
+## T-PC5-01 — Ofertas en caja
+- Pantalla o sección: ABM de ofertas del Dueño (lista con «vigente», «costo estimado» y «bajo el piso»; formulario por tipo con simulador en vivo vía `/simular`; forzar bajo el piso con PIN) y aviso de alertas de piso (CP-60). En la caja: tarjeta de venta cruzada no bloqueante (una a la vez, sin sonido, oculta con el cobro abierto), con «Agregar» (pesable → recuadro con la cantidad sugerida); no volver a mostrar una tarjeta cerrada; línea de oferta y su ajuste en el ticket. Tecla de acceso y ayuda `H` (`config-atajos`) se definen con la pantalla.
+- Rutas: `GET /api/ofertas?estado=`, `GET /api/ofertas/{id}`, `POST /api/ofertas`, `PUT /api/ofertas/{id}`, `POST /api/ofertas/{id}/activar`, `POST /api/ofertas/{id}/finalizar`, `POST /api/ofertas/simular`, `GET /api/ofertas/alertas`; caja: `GET /api/caja/ofertas/aviso`, `POST /api/caja/ofertas/aviso/mostrado` y `POST /api/caja/ofertas/aviso/aceptado` (ambos con `{oferta_id}`; responden `{aviso_id}`). Contrato completo en `docs/tareas/T-PC5-01/02-plan.md` → «Contrato de la API».
+- Teclas: ninguna en esta tarea (la tecla de acceso se define con la pantalla).
+- Mensajes que hay que mostrar tal cual:
+  - 409 `oferta_incompleta` (devolución parcial de una oferta, AD-2): «Ese producto entró en la oferta "<título>": devolvé todo lo de esa oferta junto y volvé a cobrar lo que el cliente se queda.»
+  - Neto ≤ 0 al escanear (la operación se rechaza y el ticket no cambia; bloquea el escaneo siguiente de ese producto): «Ese producto tiene un descuento que, con la oferta, lo deja en $0 o menos: sacá el descuento primero.»
+  - 409 `bajo_piso`: «La oferta queda por debajo del margen mínimo (15 %). El descuento máximo seguro es $420.» (PRECIO/CANTIDAD/COMBO: «El precio mínimo seguro es $X.»). 409 `pin_requerido`: «Ingresá el PIN del Dueño para guardar la oferta bajo el margen mínimo.»
+  - 409 `oferta_solapada`: «<producto> ya está en la oferta "<título>" en esas fechas. Terminala o cambiá las fechas.»; 409 `oferta_con_ventas`: «Esa oferta ya tuvo ventas: terminala y creá una nueva.»; 409 `oferta_finalizada`: «Esa oferta ya terminó: no se puede editar.»
+  - 409 `aviso_no_corresponde`: «Ese aviso ya no corresponde.»; 404 `sin_ticket`: «No hay un ticket abierto.»
+- Falta probar en pantalla: `@PC-5` HU-11 «La oferta se aplica en caja», «Venta cruzada con piso de margen» y «No se guarda una oferta por debajo del piso»; CP-26, CP-59 y CP-61 (Playwright).
+- Notas para el diseño: estados de la oferta (borrador, activa, vigente o vencida, finalizada); el simulador muestra margen en $ y %, costo real o estimado y «ventas extra cada 100»; la tarjeta de cruzada se cierra y no vuelve; «costo estimado» y «bajo el piso» como marcas visibles en la lista; las ofertas con ventas solo dejan editar título y fin de vigencia (el formulario lo explica).
+## T-PC5-05 — Visor cliente
+- Pantalla o sección: pantalla nueva `/visor-cliente` (`views/VisorCliente.svelte`), segunda pantalla de solo lectura, sin teclado ni controles; usa la sesión del navegador de la caja (misma cookie).
+- Rutas: `GET /api/visor/ticket` (estado inicial y al reconectar; 404 `visor_apagado` con el flag apagado) y mensaje WS `ticket_visor` `{estado: vacio|en_curso|esperando_pago, items[{descripcion, cantidad_milesimas, precio_unitario_centavos, importe_centavos}], total_centavos, cobro_qr: {venta_id, monto_centavos, estado, vence_en} | null}`; `cobro_visor` (T-PC2-04) sigue cambiando el estado del QR.
+- Teclas: ninguna.
+- Falta probar en pantalla: HU-13 @PC-5 «QR en segunda pantalla» y CP-16 (Playwright con dos páginas: cobrar con `3` QR y ver ítems, total y «Escaneá el QR de la caja»).
+- Notas para el diseño: estados vacío («¡Bienvenido!»), en curso (lista y total grande), esperando pago con QR (aviso «Escaneá el QR de la caja» y monto), sin conexión (reconectar y pedir el estado). El texto del aviso lo pone el frontend. Pendiente (decisión conservadora, sin ampliar alcance): emparejar un dispositivo tipo VISOR con token propio (RNF-04) no se hizo; hoy el visor usa la sesión de «Caja PC».

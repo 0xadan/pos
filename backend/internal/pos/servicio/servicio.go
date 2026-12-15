@@ -377,6 +377,8 @@ type Servicio struct {
 
 	// T-PC3-06: pertenencia y CAE de los comprobantes de una venta (botón "Imprimir factura").
 	comprobantes ComprobantesVenta
+	// T-PC5-01: ofertas en la línea de venta (nil = sin ofertas).
+	ofertas Ofertas
 	// T-PC3-07: Nota de Crédito por devolución (nil = sin NC).
 	notas NotasCredito
 	// T-DIS-04: impresión del informe de ventas a pedido (nil = sin impresora).
@@ -385,7 +387,10 @@ type Servicio struct {
 	qr         PagosQR
 	configQR   func() ConfigQR
 	avisadorQR AvisadorQR
-	coordMP    CoordinadorCuentaMP
+	// visor del cliente (RF-52)
+	avisadorVisor AvisadorQR
+	visorActivo   func() bool
+	coordMP       CoordinadorCuentaMP
 	// poller: estado por cuenta y lock por intento del cobro con QR (ADR 0031).
 	poller   pollerQR
 	muMarcas sync.Mutex

@@ -6,7 +6,7 @@
 // GET /api/caja/consultor/{codigo} (T-PC1-13), GET /api/caja/espera,
 // POST /api/caja/ticket/espera y POST /api/caja/espera/{id}/retomar (T-PC1-14),
 // POST /api/caja/ticket/reimprimir-ultimo (T-PC1-17), POST /api/ventas/{id}/reimprimir
-// y GET /api/informes/ventas[.csv] (T-PC1-22). T-DIS-04: POST /api/informes/ventas/imprimir,
+// y GET /api/informes/ventas[.csv] (T-PC1-22). T-PC5-01: GET /api/caja/ofertas/aviso y POST .../aviso/{mostrado,aceptado} (RF-84). T-DIS-04: POST /api/informes/ventas/imprimir,
 // POST /api/caja/ticket/ajustes/previa y GET /api/caja/consultor?q=. T-PC4-05: GET /api/informes/control[.csv] (RF-76).
 // Importes enteros *_centavos / *_milesimas; fechas UTC 2006-01-02T15:04:05.000Z.
 package http
@@ -35,6 +35,7 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 	m := &manejador{svc: svc, logger: logger}
 	return func(mux *http.ServeMux) {
 		mux.HandleFunc("GET /api/caja/panel", m.panel)
+		mux.HandleFunc("GET /api/visor/ticket", m.visorTicket)
 		mux.HandleFunc("GET /api/caja/ticket", m.verTicket)
 		mux.HandleFunc("GET /api/caja/ticket/codigo/{codigo}", m.consultarCodigo)
 		mux.HandleFunc("POST /api/caja/ticket/escanear", m.escanear)
@@ -79,6 +80,9 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("GET /api/informes/control", m.informeControl)
 		mux.HandleFunc("GET /api/informes/control.csv", m.informeControlCSV)
 		mux.HandleFunc("POST /api/caja/senas-envases/devolucion", m.devolverSenaEnvase)
+		mux.HandleFunc("GET /api/caja/ofertas/aviso", m.avisoOferta)
+		mux.HandleFunc("POST /api/caja/ofertas/aviso/mostrado", m.marcarAviso(false))
+		mux.HandleFunc("POST /api/caja/ofertas/aviso/aceptado", m.marcarAviso(true))
 	}
 }
 

@@ -27,5 +27,6 @@
   "alerta_costo_pb": 1000,
   "precio_desactualizado_dias": 30,
   "pendiente_cae_alerta_horas": 24,
-  "cert_arca_alerta_dias": 30
+  "cert_arca_alerta_dias": 30,
+  "oferta_margen_minimo_pb": 1500
 }

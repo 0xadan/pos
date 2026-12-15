@@ -1,0 +1,30 @@
+# Estado — T-PC5-04 Fotos de productos desde la PC
+
+| Campo | Valor |
+| :--- | :--- |
+| Fase actual | F7 — cerrada salvo [Frontend] |
+| Próximo paso | integrar con carril.sh; luego la pantalla (FRONTEND-PENDIENTE) |
+| Plan aprobado | sí (Dueño delegado, 2026-12-15, vuelta 2 con C1–C9) |
+| Commit base | 7924ead |
+| Etapa | PC-5 |
+| Marcas | ninguna |
+| Modo | backend (nivel 4, carril c3) |
+| Riesgo | alto (migración) |
+| Diseño | no aplica (modo backend; pantalla diferida) |
+| Revisores | revisor-alcance, revisor-datos, revisor-seguridad (revisor-pruebas pendiente para el cierre de etapa) |
+
+## Preguntas abiertas
+- (ninguna)
+
+## Decisiones tomadas en la tarea
+- (Dueño delegado) H1–H9 de 01-analisis.md con la opción conservadora (ver 02-plan.md); OFF fuera, fotos fuera del backup, sin redimensionar, solo JPEG/PNG.
+- (Dueño delegado + abogado del diablo) C1–C9 en 02-plan.md: no se borran archivos, 409 quitando_fondo / ya_sin_fondo, WithoutCancel, recodificar sin EXIF aplicando orientación, tope 4096×4096, modelo_imagen validado, fsync de carpeta.
+- Para el Dueño: tope diario de IA y «quitar fondo solo Dueño» no entran (serían requisitos nuevos); respaldo OFF de RF-56 sin tarea.
+
+## Bitácora
+| Fecha | Herramienta / agente | Fase | Nota |
+| :--- | :--- | :--- | :--- |
+| 2026-12-15 | Claude Code (carril c3, autónomo) | F0 | Inicio; rama tarea/T-PC5-04 desde main 7924ead |
+| 2026-12-15 | analista-requisitos + investigador-apis | F1 | 01-analisis.md; hueco 4 (modelo de imagen) resuelto por la investigación |
+| 2026-12-15 | arquitecto + Dueño delegado + abogado del diablo | F2 | Plan aprobado en la vuelta 2 (C1–C9). Riesgo alto |
+| 2026-12-15 | carril c3 | F3–F7 | Implementación, revisión (3 revisores, 1 ronda), docs; integrada |

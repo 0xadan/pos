@@ -116,6 +116,9 @@ type ProductoTicket struct {
 	UnidadesPorPack     int64
 	PrecioPackCentavos  *dinero.Centavos
 
+	// T-PC5-01: la oferta que le toca a la línea que nace (ConOferta, RN-18).
+	OfertaID *int64
+
 	// T-PC4-01: solo el consultor V con una etiqueta de la balanza (RF-03).
 	ImporteEtiquetaCentavos *dinero.Centavos
 	GramosEtiquetaMilesimas *dinero.Milesimas
@@ -202,6 +205,13 @@ func sumarCentavos(a, b dinero.Centavos) (dinero.Centavos, error) {
 	return a + b, nil
 }
 
+func mismaOferta(a, b *int64) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
+}
+
 func (v *Venta) siguienteItemID() int64 {
 	var maxID int64
 	for _, it := range v.Items {
@@ -246,7 +256,8 @@ func (v *Venta) tieneItemsNoAjusteActivos() bool {
 func (v *Venta) actualizarTieneAjuste(itemID int64) {
 	tiene := false
 	for _, it := range v.Items {
-		if it.Tipo == ItemAjuste && it.CantidadMilesimas > 0 &&
+		// Solo cuentan los ajustes propios del cajero: el de una oferta no (RF-60).
+		if it.Tipo == ItemAjuste && it.CantidadMilesimas > 0 && it.OfertaID == nil &&
 			it.ItemAjustadoID != nil && *it.ItemAjustadoID == itemID {
 			tiene = true
 			break
@@ -343,7 +354,7 @@ func (v *Venta) AgregarProducto(p ProductoTicket, multiplicador int64, agrupar b
 			if it.PrecioUnitarioCentavos != precioUnitario || it.UnidadesPorPack != unidadesPorPackLinea {
 				continue
 			}
-			if it.OfertaID != nil || it.TieneAjuste {
+			if !mismaOferta(it.OfertaID, p.OfertaID) || it.TieneAjuste {
 				continue
 			}
 			if it.CantidadMilesimas > dinero.Milesimas(math.MaxInt64)-cantidadAgregar {
@@ -380,6 +391,7 @@ func (v *Venta) AgregarProducto(p ProductoTicket, multiplicador int64, agrupar b
 		VentaID:                v.ID,
 		ProductoID:             &prodID,
 		RubroID:                &rubroID,
+		OfertaID:               p.OfertaID,
 		Tipo:                   ItemProducto,
 		Descripcion:            p.Nombre,
 		CantidadMilesimas:      cantidadAgregar,
@@ -576,6 +588,9 @@ func (v *Venta) SuprimirItem(itemID int64) (ItemVenta, error) {
 		}
 		if v.Items[i].CantidadMilesimas <= 0 {
 			return ItemVenta{}, ErrNoExiste
+		}
+		if v.Items[i].Tipo == ItemAjuste && v.Items[i].OfertaID != nil {
+			return ItemVenta{}, DatosInvalidos(MsgAjusteOfertaSupr)
 		}
 		prevItems := make([]ItemVenta, len(v.Items))
 		copy(prevItems, v.Items)

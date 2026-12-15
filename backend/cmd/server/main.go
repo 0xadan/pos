@@ -22,6 +22,7 @@ import (
 	backupssqlite "pos/backend/internal/backups/adaptadores/sqlite"
 	backupsservicio "pos/backend/internal/backups/servicio"
 	catalogofalso "pos/backend/internal/catalogo/adaptadores/falso"
+	catalogofotos "pos/backend/internal/catalogo/adaptadores/fotos"
 	catalogohttp "pos/backend/internal/catalogo/adaptadores/http"
 	catalogoimp "pos/backend/internal/catalogo/adaptadores/impresora"
 	"pos/backend/internal/catalogo/adaptadores/openfoodfacts"
@@ -48,6 +49,11 @@ import (
 	hwpos "pos/backend/internal/hardware/adaptadores/pos"
 	hwtiemporeal "pos/backend/internal/hardware/adaptadores/tiemporeal"
 	hwservicio "pos/backend/internal/hardware/servicio"
+	ofertascatalogo "pos/backend/internal/ofertas/adaptadores/catalogo"
+	ofertashttp "pos/backend/internal/ofertas/adaptadores/http"
+	ofertassqlite "pos/backend/internal/ofertas/adaptadores/sqlite"
+	ofertasusuarios "pos/backend/internal/ofertas/adaptadores/usuarios"
+	ofertas "pos/backend/internal/ofertas/servicio"
 	pagosfalso "pos/backend/internal/pagos/adaptadores/falso"
 	pagoshttp "pos/backend/internal/pagos/adaptadores/http"
 	pagosmanual "pos/backend/internal/pagos/adaptadores/manual"
@@ -61,6 +67,7 @@ import (
 	posfiscal "pos/backend/internal/pos/adaptadores/fiscal"
 	poshttp "pos/backend/internal/pos/adaptadores/http"
 	posimp "pos/backend/internal/pos/adaptadores/impresora"
+	posofertas "pos/backend/internal/pos/adaptadores/ofertas"
 	pospagos "pos/backend/internal/pos/adaptadores/pagos"
 	possqlite "pos/backend/internal/pos/adaptadores/sqlite"
 	posusuarios "pos/backend/internal/pos/adaptadores/usuarios"
@@ -296,11 +303,18 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcCatalogo := catalogo.NuevoConConfig(base, catalogosqlite.NuevoRepositorio(base), reloj.Sistema{}, ini.auditoria, cfgImportador)
 	svcCatalogo.FijarConsultorEAN(consultorEANDe(cfg.EAN))
 	logger.Info("consulta EAN", "modo", cfg.EAN)
+	// Fotos de productos (RF-56): carpeta propia (se crea al guardar la primera, 10.1), fuera del backup (ADR 0053).
+	dirFotos := filepath.Join(cfg.DirDatos, "fotos")
+	svcCatalogo.FijarArchivosFoto(catalogofotos.Nuevo(dirFotos))
 	// Aumento por % y costo + margen (RF-40, T-PC1-20).
 	svcCatalogo.FijarRedondeoPrecio(dinero.Centavos(features.RedondeoPrecioMultiploCentavos))
 
+	// Ofertas (T-PC5-01, RF-14, RN-25): el margen mínimo por defecto sale del flag oferta_margen_minimo_pb.
+	svcOfertas := ofertas.Nuevo(base, ofertassqlite.NuevoRepositorio(base), ofertascatalogo.Nuevo(svcCatalogo),
+		reloj.Sistema{}, ini.auditoria, ofertasusuarios.Nuevo(ini.usuarios), dinero.PuntosBasicos(features.OfertaMargenMinimoPB))
+
 	// IA (compras_ia): antes de escuchar, para no dejar el listener abierto si falla.
-	svcIA, err := armarIA(ctx, ini, cfg.LLM, cfgIA, features.IAModuleEnabled, lectorcat.NuevoLector(svcCatalogo), logger)
+	svcIA, err := armarIA(ctx, ini, cfg.LLM, cfgIA, features.IAModuleEnabled, lectorcat.NuevoLector(svcCatalogo), lectorcat.NuevoFotos(svcCatalogo), logger)
 	if err != nil {
 		logger.Error("no arranca: no se pudo preparar la IA", "error", err)
 		return err
@@ -398,6 +412,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		features.ImpresionModo, features.ImpresionDefault).ConPagos(pospagos.Nuevo(svcPagos)).
 		ConCoordinadorCuentaMP(limiteMP)
 	svcPagos.ConAlReconectarMP(svcPOS.CuentaReconectada)
+	svcPOS.ConOfertas(posofertas.Nuevo(svcOfertas)) // T-PC5-01: ofertas en la línea de venta
 
 	// Política de facturación (T-PC3-04, ADR 0040): una sola implementación (RN-01). Una clave desconocida corta el arranque.
 	clavePolitica := features.PoliticaFacturacion
@@ -451,6 +466,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// Plazo general del fiado (T-PC4-07, RF-86): rige al instante.
 	svcContabilidad.ConPlazoFiado(func() int { return vigentes.Actual().FiadoPlazoDias })
 	svcPOS.ConCobroQR(pospagos.Nuevo(svcPagos), func() pos.ConfigQR { return configQR(vigentes.Actual()) }, difusor)
+	svcPOS.ConVisor(difusor, func() bool { return vigentes.Actual().VisorClienteEnabled })
 	impresora, rutaImpresora := impresoraDe(cfg)
 	// Facturas impresas y marca de entrega (T-PC3-06, RF-55): un solo adaptador sobre fiscal y el outbox.
 	fuenteFacturas := hwfiscal.Nuevo(base, svcFiscal)
@@ -566,6 +582,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		backupshttp.Rutas(svcBackups, logger),
 		fiscalhttp.Rutas(svcFiscal, logger),
 		poshttp.Rutas(svcPOS, logger),
+		ofertashttp.Rutas(svcOfertas, logger),
 		atajos.Rutas(mapaAtajos, features.LectorUmbralMs, logger),
 		flags.Rutas(vigentes, logger),
 		configuracion.Rutas(svcConfig, avisarConfiguracion(difusor, logger), logger),
@@ -573,7 +590,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 
 	// Host y Origin se comparan contra la dirección real (ADR 0003) antes que
 	// la sesión: un pedido ajeno da 403 aunque traiga cookie.
-	h := servidor.ProtegerOrigen(addr, sesion.Exigir(svcSesion, permisos.Aplicar(ini.usuarios, mux), logger), logger)
+	h := servidor.ProtegerOrigen(addr, sesion.Exigir(svcSesion, poshttp.AvisarVisor(svcPOS, permisos.Aplicar(ini.usuarios, mux)), logger), logger)
 	srv := servidor.Nuevo(h, logger)
 	// Shutdown no cierra las conexiones secuestradas (WebSocket).
 	srv.RegisterOnShutdown(difusor.Cerrar)
