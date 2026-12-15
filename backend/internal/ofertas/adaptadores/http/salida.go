@@ -1,0 +1,91 @@
+package http
+
+import (
+	"pos/backend/internal/ofertas/dominio"
+	"pos/backend/internal/ofertas/servicio"
+	"pos/backend/internal/shared/db"
+)
+
+type itemSalida struct {
+	ProductoID        int64  `json:"producto_id"`
+	Nombre            string `json:"nombre"`
+	TipoProducto      string `json:"tipo_producto"`
+	CantidadMilesimas int64  `json:"cantidad_milesimas"`
+	Rol               string `json:"rol"`
+}
+
+type evaluacionSalida struct {
+	PrecioNormalCentavos          int64  `json:"precio_normal_centavos"`
+	PrecioOfertaCentavos          int64  `json:"precio_oferta_centavos"`
+	DescuentoCentavos             int64  `json:"descuento_centavos"`
+	CostoTotalCentavos            int64  `json:"costo_total_centavos"`
+	CostoEstimado                 bool   `json:"costo_estimado"`
+	MargenCentavos                int64  `json:"margen_centavos"`
+	MargenPB                      *int64 `json:"margen_pb"`
+	MargenSinOfertaCentavos       int64  `json:"margen_sin_oferta_centavos"`
+	MargenRequeridoCentavos       int64  `json:"margen_requerido_centavos"`
+	CumplePiso                    bool   `json:"cumple_piso"`
+	DescuentoMaximoSeguroCentavos int64  `json:"descuento_maximo_seguro_centavos"`
+	VentasExtraCada100            *int64 `json:"ventas_extra_cada_100"`
+	NoAlcanza                     bool   `json:"no_alcanza"`
+}
+
+type ofertaSalida struct {
+	ID                int64            `json:"id"`
+	Titulo            string           `json:"titulo"`
+	Tipo              string           `json:"tipo"`
+	Estado            string           `json:"estado"`
+	Origen            string           `json:"origen"`
+	PrecioCentavos    *int64           `json:"precio_centavos"`
+	CantidadMinima    *int64           `json:"cantidad_minima"`
+	DescuentoCentavos *int64           `json:"descuento_centavos"`
+	DescuentoPB       *int64           `json:"descuento_pb"`
+	MargenMinimoPB    int64            `json:"margen_minimo_pb"`
+	VigenciaDesde     string           `json:"vigencia_desde"`
+	VigenciaHasta     string           `json:"vigencia_hasta"`
+	Vigente           bool             `json:"vigente"`
+	Items             []itemSalida     `json:"items"`
+	Evaluacion        evaluacionSalida `json:"evaluacion"`
+	CreatedAt         string           `json:"created_at"`
+	UpdatedAt         string           `json:"updated_at"`
+}
+
+// nulable devuelve nil para el cero (ausente en la oferta).
+func nulable(n int64) *int64 {
+	if n == 0 {
+		return nil
+	}
+	return &n
+}
+
+func aEvaluacion(e dominio.Evaluacion) evaluacionSalida {
+	s := evaluacionSalida{
+		PrecioNormalCentavos: int64(e.PrecioNormalCentavos), PrecioOfertaCentavos: int64(e.PrecioOfertaCentavos),
+		DescuentoCentavos: int64(e.DescuentoCentavos), CostoTotalCentavos: int64(e.CostoTotalCentavos),
+		CostoEstimado: e.CostoEstimado, MargenCentavos: int64(e.MargenCentavos),
+		MargenSinOfertaCentavos: int64(e.MargenSinOfertaCentavos), MargenRequeridoCentavos: int64(e.MargenRequeridoCentavos),
+		CumplePiso: e.CumplePiso, DescuentoMaximoSeguroCentavos: int64(e.DescuentoMaximoSeguroCentavos),
+		VentasExtraCada100: e.VentasExtraCada100, NoAlcanza: e.NoAlcanza,
+	}
+	if e.MargenPB != nil {
+		v := int64(*e.MargenPB)
+		s.MargenPB = &v
+	}
+	return s
+}
+
+func aSalida(o servicio.Oferta) ofertaSalida {
+	items := make([]itemSalida, 0, len(o.Items))
+	for _, it := range o.Items {
+		items = append(items, itemSalida{ProductoID: it.ProductoID, Nombre: it.Nombre, TipoProducto: it.TipoProducto,
+			CantidadMilesimas: int64(it.CantidadMilesimas), Rol: string(it.Rol)})
+	}
+	return ofertaSalida{
+		ID: o.ID, Titulo: o.Titulo, Tipo: string(o.Tipo), Estado: string(o.Estado), Origen: o.Origen,
+		PrecioCentavos: nulable(int64(o.PrecioCentavos)), CantidadMinima: nulable(o.CantidadMinima),
+		DescuentoCentavos: nulable(int64(o.DescuentoCentavos)), DescuentoPB: nulable(int64(o.DescuentoPB)),
+		MargenMinimoPB: int64(o.MargenMinimoPB), VigenciaDesde: db.Fecha(o.VigenciaDesde), VigenciaHasta: db.Fecha(o.VigenciaHasta),
+		Vigente: o.Vigente, Items: items, Evaluacion: aEvaluacion(o.Evaluacion),
+		CreatedAt: db.Fecha(o.CreatedAt), UpdatedAt: db.Fecha(o.UpdatedAt),
+	}
+}

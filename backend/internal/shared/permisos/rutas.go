@@ -35,6 +35,14 @@ var Vedadas = map[string]bool{
 	"POST /api/catalogo/importar/starpos":               true,
 	"POST /api/catalogo/importar/starpos/previsualizar": true,
 	"POST /api/catalogo/importar/starpos/exportar":      true,
+	"GET /api/ofertas":                                  true,
+	"GET /api/ofertas/{id}":                             true,
+	"POST /api/ofertas":                                 true,
+	"PUT /api/ofertas/{id}":                             true,
+	"POST /api/ofertas/{id}/activar":                    true,
+	"POST /api/ofertas/{id}/finalizar":                  true,
+	"POST /api/ofertas/simular":                         true,
+	"GET /api/ofertas/alertas":                          true,
 }
 
 // Permitidas son los patrones que el Cajero sí puede usar. Una prueba recorre todos los
@@ -54,6 +62,9 @@ var Permitidas = map[string]bool{
 	"POST /api/backups/{id}/reintentar":                   true,
 	"POST /api/balanza/plu/exportar":                      true,
 	"GET /api/caja/busqueda":                              true,
+	"GET /api/caja/ofertas/aviso":                         true,
+	"POST /api/caja/ofertas/aviso/mostrado":               true,
+	"POST /api/caja/ofertas/aviso/aceptado":               true,
 	"POST /api/caja/cajon/abrir":                          true,
 	"GET /api/caja/cierres":                               true,
 	"POST /api/caja/cierres/{id}/reimprimir":              true,

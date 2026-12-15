@@ -452,9 +452,11 @@ func TestOfertas_SinSolapes(t *testing.T) {
 	od := e.crear(d)
 	_, err = e.svc.Activar(e.ctx, od.ID, servicio.Forzado{})
 	quiere(t, err, "oferta_solapada", msg)
-	// Una FINALIZADA libera el producto.
-	if _, err := e.svc.Finalizar(e.ctx, oa.ID); err != nil {
-		t.Fatal(err)
+	// Una FINALIZADA libera el producto (también la que quedó contigua, ob).
+	for _, id := range []int64{oa.ID, ob.ID} {
+		if _, err := e.svc.Finalizar(e.ctx, id); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if o, err := e.svc.Activar(e.ctx, od.ID, servicio.Forzado{}); err != nil || o.Estado != servicio.EstadoActiva {
 		t.Errorf("activar tras finalizar la otra = %+v, %v", o, err)

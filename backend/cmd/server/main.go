@@ -48,6 +48,11 @@ import (
 	hwpos "pos/backend/internal/hardware/adaptadores/pos"
 	hwtiemporeal "pos/backend/internal/hardware/adaptadores/tiemporeal"
 	hwservicio "pos/backend/internal/hardware/servicio"
+	ofertascatalogo "pos/backend/internal/ofertas/adaptadores/catalogo"
+	ofertashttp "pos/backend/internal/ofertas/adaptadores/http"
+	ofertassqlite "pos/backend/internal/ofertas/adaptadores/sqlite"
+	ofertasusuarios "pos/backend/internal/ofertas/adaptadores/usuarios"
+	ofertas "pos/backend/internal/ofertas/servicio"
 	pagosfalso "pos/backend/internal/pagos/adaptadores/falso"
 	pagoshttp "pos/backend/internal/pagos/adaptadores/http"
 	pagosmanual "pos/backend/internal/pagos/adaptadores/manual"
@@ -298,6 +303,10 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	logger.Info("consulta EAN", "modo", cfg.EAN)
 	// Aumento por % y costo + margen (RF-40, T-PC1-20).
 	svcCatalogo.FijarRedondeoPrecio(dinero.Centavos(features.RedondeoPrecioMultiploCentavos))
+
+	// Ofertas (T-PC5-01, RF-14, RN-25): el margen mínimo por defecto sale del flag oferta_margen_minimo_pb.
+	svcOfertas := ofertas.Nuevo(base, ofertassqlite.NuevoRepositorio(base), ofertascatalogo.Nuevo(svcCatalogo),
+		reloj.Sistema{}, ini.auditoria, ofertasusuarios.Nuevo(ini.usuarios), dinero.PuntosBasicos(features.OfertaMargenMinimoPB))
 
 	// IA (compras_ia): antes de escuchar, para no dejar el listener abierto si falla.
 	svcIA, err := armarIA(ctx, ini, cfg.LLM, cfgIA, features.IAModuleEnabled, lectorcat.NuevoLector(svcCatalogo), logger)
@@ -566,6 +575,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		backupshttp.Rutas(svcBackups, logger),
 		fiscalhttp.Rutas(svcFiscal, logger),
 		poshttp.Rutas(svcPOS, logger),
+		ofertashttp.Rutas(svcOfertas, logger),
 		atajos.Rutas(mapaAtajos, features.LectorUmbralMs, logger),
 		flags.Rutas(vigentes, logger),
 		configuracion.Rutas(svcConfig, avisarConfiguracion(difusor, logger), logger),
