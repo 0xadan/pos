@@ -199,3 +199,19 @@ Specs ajustadas:
 - `fiscal-tope.spec.ts`: «01/01/2020».
 - `modales-diseno-c.spec.ts`: compara contra `ticket_promedio_pesos`.
 - `gestion-diseno-a.spec.ts`: suma los casos «12.50», «3,300» (inválido) y «1.234.567», y verifica que con el foco se edita sin miles.
+
+## Integración y verificación
+En `main` tras los tres carriles (879de11), con un último arreglo:
+- **«.» del teclado numérico con selección** (bajas del comparador en `CampoConUnidad`): con todo el texto elegido, como queda al entrar con Tab, el «.» reemplaza la selección por «0,» (antes se tragaba si había coma, o dejaba «,» y luego «,5», inválido). Con cursor en el medio o al principio pone la coma («0,» si no queda nada antes). Lógica en `comaEnCursor` (`lib/montoEntrada.ts`), con Vitest.
+
+| Verificación | Resultado |
+|---|---|
+| `make test` | ✅ Go 7230 pruebas, 0 fallas · Vitest 3669 en 122 archivos |
+| `make lint` | ✅ go vet, staticcheck, eslint, svelte-check (0 errores, 0 avisos) |
+| `make test-e2e` (suite completa) | ✅ parte 1: 179 · parte 2: 133 · parte 3: 151 = 463, 0 fallas, 0 intermitentes (574 s) |
+| `make capturas-diseno` | ✅ 76 pasos |
+| `make build` (gzip) | ✅ JS 250.586 B (base 247.316, +3.270, +1,3 %) · CSS 13.457 B (base 13.222, +235, +1,8 %) |
+
+Queda abierto:
+- **Orden de los medios del Informe**: hay que ordenarlos en el backend, para que la pantalla, el CSV (CP-42) y la impresión sigan iguales. Lo decide el Dueño.
+- **Bajas no corregidas** (decisión 1): las de archivos fuera del alcance de cada carril (ficha pesable, vacío de Cobros recibidos, importes a la derecha de la ficha pesable), «Calcular con el margen» 7 px fuera de su columna como en el boceto, y los corrimientos de 1 px por la métrica de la fuente.
