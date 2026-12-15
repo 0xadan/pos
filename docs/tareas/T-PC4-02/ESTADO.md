@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F7 — integrando; main sumó rutas (informes/control vedadas al Cajero; resumen-diario y salud/avisos permitidas) |
+| Fase actual | F7 — cerrada salvo [Frontend] (cierre aprobado por el Dueño delegado, 2026-12-15) |
 | Próximo paso | Nada: pantalla en FRONTEND-PENDIENTE.md |
 | Plan aprobado | sí (Dueño, 2026-12-14) |
 | Commit base | b929cb730fb86216e77d3b288cce22d06139bead |
