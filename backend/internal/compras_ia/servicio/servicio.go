@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"pos/backend/internal/shared/operador"
+	"sync"
 	"time"
 
 	"pos/backend/internal/compras_ia/dominio"
@@ -60,28 +61,40 @@ type Autorizador interface {
 
 // Deps son las dependencias del servicio.
 type Deps struct {
-	Base         *db.Base
-	Reloj        reloj.Reloj
-	Auditoria    *auditoria.Servicio
-	Almacen      AlmacenClave
-	Catalogo     LectorCatalogo
-	LLM          dominio.LLM
-	Autorizador  Autorizador
-	Config       Config
-	IAHabilitada bool
-	DuenoID      int64
-	Logger       *slog.Logger
+	Base      *db.Base
+	Reloj     reloj.Reloj
+	Auditoria *auditoria.Servicio
+	Almacen   AlmacenClave
+	Catalogo  LectorCatalogo
+	LLM       dominio.LLM
+	Fotos     FotosCatalogo // RF-56; nil si no se cablea
+	// Boletas (T-PC5-09, RF-41): nil si no se cablean; sin ellas la lectura de boletas no está.
+	Boletas        CatalogoBoleta
+	ArchivoBoletas ArchivoBoletas
+	Lecturas       RegistroLecturas
+	Autorizador    Autorizador
+	Config         Config
+	IAHabilitada   bool
+	DuenoID        int64
+	Logger         *slog.Logger
 }
 
 // Servicio es el caso de uso de la IA.
-type Servicio struct{ d Deps }
+type Servicio struct {
+	d Deps
+
+	mu      sync.Mutex
+	enVuelo map[int64]struct{} // productos con quitar fondo en curso
+
+	leyendoBoleta bool // una lectura de boleta a la vez (RN-24)
+}
 
 // Nuevo arma el servicio. Sin Logger usa slog.Default().
 func Nuevo(d Deps) *Servicio {
 	if d.Logger == nil {
 		d.Logger = slog.Default()
 	}
-	return &Servicio{d: d}
+	return &Servicio{d: d, enVuelo: map[int64]struct{}{}}
 }
 
 // EstadoIA es lo que se muestra de la IA: nunca la clave.

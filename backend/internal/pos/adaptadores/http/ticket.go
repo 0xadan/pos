@@ -267,6 +267,7 @@ type productoPanelSalida struct {
 	RubroID             int64   `json:"rubro_id"`
 	RubroNombre         string  `json:"rubro_nombre"`
 	Activo              bool    `json:"activo"`
+	FotoURL             *string `json:"foto_url"`
 }
 
 type categoriaPanelSalida struct {
@@ -299,6 +300,7 @@ func salidaProductoPanel(p dominio.ProductoPanel) productoPanelSalida {
 		RubroID:             p.RubroID,
 		RubroNombre:         p.RubroNombre,
 		Activo:              p.Activo,
+		FotoURL:             p.FotoURL,
 	}
 }
 

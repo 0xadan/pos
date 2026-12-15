@@ -346,6 +346,7 @@ func (s *Servicio) ConsultarCobrosCuenta(ctx context.Context, cuentaID int64) er
 				Estado:        estado,
 				E2EFin:        dominio.FinE2E(p.E2EID, 6),
 				CreatedAt:     ahora,
+				ComisionReal:  p.ComisionCentavos,
 			})
 			if err != nil {
 				return err

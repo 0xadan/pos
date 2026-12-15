@@ -37,6 +37,7 @@ var catalogo = []Flag{
 	{Clave: "reparto_enabled", Etapa: "PC-6"},
 	{Clave: "visor_cliente_enabled", Etapa: "PC-5"},
 	{"ia_module_enabled", "PC-1", true, AplicaReinicio},
+	{"asistente_enabled", "PC-5", true, AplicaReinicio},
 	{Clave: "multi_cuit_enabled", Etapa: "PC-3"},
 	{"terminales", "PC-2", true, AplicaInstante},
 	{"mp_integracion_enabled", "PC-2", true, AplicaInstante},
@@ -45,11 +46,13 @@ var catalogo = []Flag{
 	{"agrupar_escaneos", "PC-1", true, AplicaReinicio},
 	{"lector_umbral_ms", "PC-1", true, AplicaReinicio},
 	{"mas_usados", "PC-1", true, AplicaReinicio},
+	{"busqueda", "PC-5", true, AplicaReinicio},
 	{Clave: "pin_intentos_max", Etapa: "PC-4"},
 	{Clave: "alerta_costo_pb", Etapa: "PC-5"},
 	{Clave: "precio_desactualizado_dias", Etapa: "PC-6"},
 	{Clave: "pendiente_cae_alerta_horas", Etapa: "PC-3"},
 	{Clave: "cert_arca_alerta_dias", Etapa: "PC-3"},
+	{Clave: "oferta_margen_minimo_pb", Etapa: "PC-5"},
 }
 
 // Catalogo devuelve una entrada por clave de Features, en orden (copia).

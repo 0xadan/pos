@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strconv"
+	"strings"
 	"testing"
 
 	"pos/backend/internal/shared/flags"
@@ -32,6 +33,7 @@ const features105 = `{
   "reparto_enabled": false,
   "visor_cliente_enabled": false,
   "ia_module_enabled": true,
+  "asistente_enabled": false,
   "multi_cuit_enabled": true,
   "terminales": ["manual"],
   "mp_integracion_enabled": false,
@@ -40,11 +42,13 @@ const features105 = `{
   "agrupar_escaneos": true,
   "lector_umbral_ms": 50,
   "mas_usados": { "cantidad": 16, "dias": 7 },
+  "busqueda": { "tolerante": true, "dias_mas_vendidos": 30 },
   "pin_intentos_max": 5,
   "alerta_costo_pb": 1000,
   "precio_desactualizado_dias": 30,
   "pendiente_cae_alerta_horas": 24,
-  "cert_arca_alerta_dias": 30
+  "cert_arca_alerta_dias": 30,
+  "oferta_margen_minimo_pb": 1500
 }`
 
 // esperado105 son los valores de 10.5 ya tipados.
@@ -65,6 +69,7 @@ var esperado105 = flags.Features{
 	RepartoEnabled:                  false,
 	VisorClienteEnabled:             false,
 	IAModuleEnabled:                 true,
+	AsistenteEnabled:                false,
 	MultiCUITEnabled:                true,
 	Terminales:                      []string{"manual"},
 	MPIntegracionEnabled:            false,
@@ -73,11 +78,13 @@ var esperado105 = flags.Features{
 	AgruparEscaneos:                 true,
 	LectorUmbralMs:                  50,
 	MasUsados:                       flags.MasUsados{Cantidad: 16, Dias: 7},
+	Busqueda:                        flags.Busqueda{Tolerante: true, DiasMasVendidos: 30},
 	PinIntentosMax:                  5,
 	AlertaCostoPB:                   1000,
 	PrecioDesactualizadoDias:        30,
 	PendienteCAEAlertaHoras:         24,
 	CertArcaAlertaDias:              30,
+	OfertaMargenMinimoPB:            1500,
 }
 
 func compararCampos(t *testing.T, got, quiero flags.Features) {
@@ -467,4 +474,49 @@ func TestFlags_FiadoPlazoDias(t *testing.T) {
 			t.Errorf("config/features.json fiado_plazo_dias = %v; quiero 30", crudo["fiado_plazo_dias"])
 		}
 	})
+}
+
+// RF-87: busqueda es opcional (si falta vale tolerante y 30 días) y la ventana va de 1 a 365.
+func TestFlags_Busqueda_RF87(t *testing.T) {
+	sin := mutar(t, func(m map[string]any) { delete(m, "busqueda") })
+	f, err := flags.Decodificar(sin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !f.Busqueda.Tolerante || f.Busqueda.DiasMasVendidos != 30 {
+		t.Errorf("por defecto = %+v", f.Busqueda)
+	}
+	for _, dias := range []json.Number{"0", "366"} {
+		b := mutar(t, func(m map[string]any) { m["busqueda"] = map[string]any{"tolerante": true, "dias_mas_vendidos": dias} })
+		if _, err := flags.Decodificar(b); err == nil {
+			t.Errorf("dias_mas_vendidos %s tendría que fallar", dias)
+		}
+	}
+}
+
+// RN-24, 10.5: asistente_enabled es opcional (si falta vale false) y el repo lo trae apagado.
+func TestFeatures_AsistenteEnabled(t *testing.T) {
+	sin := strings.Replace(features105, "  \"asistente_enabled\": false,\n", "", 1)
+	if sin == features105 {
+		t.Fatal("no se pudo quitar la clave")
+	}
+	f, err := flags.Decodificar([]byte(sin))
+	if err != nil || f.AsistenteEnabled {
+		t.Errorf("sin la clave: %v, %v; quiero false sin error", f.AsistenteEnabled, err)
+	}
+	f, err = flags.Decodificar([]byte(strings.Replace(features105, `"asistente_enabled": false`, `"asistente_enabled": true`, 1)))
+	if err != nil || !f.AsistenteEnabled {
+		t.Errorf("con true: %v, %v", f.AsistenteEnabled, err)
+	}
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "config", "features.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var crudo map[string]any
+	if err := json.Unmarshal(b, &crudo); err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := crudo["asistente_enabled"].(bool); !ok || v {
+		t.Errorf("config/features.json asistente_enabled = %v; quiero false", crudo["asistente_enabled"])
+	}
 }

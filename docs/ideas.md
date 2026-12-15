@@ -72,3 +72,13 @@ El alcance está congelado desde el 2026-12-11 (decisión del Dueño): hasta que
 | 2026-12-14 | Ayuda `H`: orden de las filas por el catálogo, no por el lienzo; revisar si el Dueño lo quiere igual al diseño | T-DIS-04 | Carril D |
 | 2026-12-14 | Pedir y guardar un motivo al abrir el cajón con `G` y al dar un descuento con `D`, para que el informe de control (RF-76) lo muestre | T-PC4-05 | Hoy solo las anulaciones tienen motivo |
 | 2026-12-14 | Índice por fecha_hora en log_auditoria (el informe de control recorre la tabla; hoy sin índice) — migración cuando 0035/0036 estén integradas | T-PC4-05 | Revisor de datos |
+| 2026-12-15 | Ofertas por kg para pesables («tomate a $X/kg»): hoy solo van en venta cruzada porque la etiqueta de la balanza trae el importe impreso (RN-06) | T-PC5-01 | Dueño delegado |
+| 2026-12-15 | Devolución parcial de una oferta (1 de 2 yogures 2x$3.500) con recálculo del descuento; hoy se devuelve toda la oferta junta | T-PC5-01 | Abogado del diablo (AD-2) |
+| 2026-12-15 | Varias ventas cruzadas con el mismo disparador (pan→cheddar y pan→manteca a la vez); hoy un producto está en una sola oferta vigente | T-PC5-01 | Dueño delegado (AD-4) |
+| 2026-12-15 | Limpieza de fotos huérfanas en `fotos/` (hoy nunca se borran) y fotos dentro del backup | T-PC5-04 | ADR 0053 |
+| 2026-12-15 | Respaldo de Open Food Facts para la foto del producto (RF-56) | T-PC5-04 | H1 del análisis |
+| 2026-12-15 | Tope diario de «Quitar fondo» y que solo el Dueño pueda pedirlo | T-PC5-04 | Gasto de IA; requisito nuevo |
+| 2026-12-15 | **R1 de PC-4 (diferido con condición):** búsqueda por artículo con prefijo de un dígito o «779» tarda 30–45 ms en 1 núcleo cargado (presupuesto 50 ms). Si en la PC del local pasa de 40 ms, exigir mínimo 2–3 caracteres o tope de filas antes de materializarlas, antes de instalar | RENDIMIENTO-PC-4 I1 | Dueño delegado |
+| 2026-12-15 | **R2 de PC-4 (diferido con condición):** `ListarDeudores` sin paginar (61 ms con 8.000 movimientos; ~0,9 s con 100.000). Paginar o acumular por tramos en SQL cuando la pantalla de deudores se diseñe (`modo: diseno`) o si en el local pasa de 300 ms | RENDIMIENTO-PC-4 I2 | Dueño delegado |
+| 2026-12-15 | **Menores H6–H8, H10–H14 de PC-4:** sumar al plan la tarea «menores PC-3+PC-4» (detalle en `AUDITORIA-PC-4.md`) | AUDITORIA-PC-4 | Pendiente del Dueño |
+| 2026-12-15 | Pesables y genéricos en combos sugeridos (hoy fuera: el ticket los trae en milésimas y el piso por kg necesita una cantidad que el análisis no fija); también grupos de más de 3 productos | T-PC5-12 | ADR 0060 |

@@ -360,3 +360,36 @@ func TestBuscarPagos_ExternalReferenceYOrderID_RF80(t *testing.T) {
 		t.Errorf("los logs expusieron datos del pagador: %s", logs.String())
 	}
 }
+
+// RN-26: la comisión real sale de fee_details (solo fee_payer collector), en
+// centavos exactos; ausente, vacía o ilegible = nil y el pago se conserva.
+func TestBuscarPagos_FeeDetails(t *testing.T) {
+	pago := func(id int, fee string) string {
+		return `{"id":` + strconv.Itoa(id) + `,"status":"approved","transaction_amount":13000.00,"date_created":"2026-12-09T12:03:10.000-03:00"` + fee + `}`
+	}
+	cuerpo := `{"paging":{"total":7,"limit":30,"offset":0},"results":[` + strings.Join([]string{
+		pago(1, `,"fee_details":[{"type":"mercadopago_fee","amount":128.7,"fee_payer":"collector"},{"type":"financing_fee","amount":0.31,"fee_payer":"collector"},{"type":"x","amount":50,"fee_payer":"payer"}]`),
+		pago(2, `,"fee_details":[{"type":"x","amount":50,"fee_payer":"payer"}]`),
+		pago(3, `,"fee_details":[]`),
+		pago(4, ``),
+		pago(5, `,"fee_details":[{"type":"mercadopago_fee","amount":"abc","fee_payer":"collector"}]`),
+		pago(6, `,"fee_details":[{"type":"mercadopago_fee","amount":1.005,"fee_payer":"collector"}]`),
+		pago(7, `,"fee_details":"roto"`),
+	}, ",") + `]}`
+	c := pagosHTTP(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(cuerpo)) }, 0)
+	pagos, err := c.BuscarPagos(t.Context(), centinela, filtroTransferencias)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pagos) != 7 {
+		t.Fatalf("pagos = %d; quiero 7 (ninguno se descarta por su fee_details)", len(pagos))
+	}
+	if p := pagos[0].ComisionCentavos; p == nil || *p != 12_901 {
+		t.Errorf("pago 1 = %v; quiero 12901 (128,70 + 0,31 del collector)", p)
+	}
+	for i := 1; i < 7; i++ {
+		if pagos[i].ComisionCentavos != nil {
+			t.Errorf("pago %d = %d; quiero nil", i+1, *pagos[i].ComisionCentavos)
+		}
+	}
+}

@@ -18,6 +18,7 @@ import (
 
 type manejador struct {
 	svc    *servicio.Servicio
+	conc   *servicio.Conciliador // T-PC5-08
 	logger *slog.Logger
 }
 

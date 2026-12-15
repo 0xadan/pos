@@ -1,0 +1,105 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	"pos/backend/internal/compras_ia/dominio"
+	"pos/backend/internal/compras_ia/servicio"
+	"pos/backend/internal/shared/db"
+)
+
+// Lecturas guarda los pedidos de lectura de boletas y su resultado en lectura_boleta y
+// lectura_boleta_resultado, de solo agregado (RN-24, T-PC5-09).
+type Lecturas struct{ base *db.Base }
+
+var _ servicio.RegistroLecturas = (*Lecturas)(nil)
+
+// NuevoLecturas arma el registro sobre la base.
+func NuevoLecturas(base *db.Base) *Lecturas { return &Lecturas{base: base} }
+
+// RegistrarPedido cuenta y guarda en la misma transacción: el tope no se pasa con pedidos a la vez.
+func (l *Lecturas) RegistrarPedido(ctx context.Context, p servicio.PedidoLectura, desde, hasta time.Time, tope int) (int64, int, error) {
+	var id int64
+	var usadas int
+	err := l.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		if err := tx.QueryRowContext(ctx,
+			"SELECT count(*) FROM lectura_boleta WHERE fecha_hora >= ? AND fecha_hora < ?",
+			db.Fecha(desde), db.Fecha(hasta)).Scan(&usadas); err != nil {
+			return fmt.Errorf("contar las lecturas del día: %w", err)
+		}
+		if usadas >= tope {
+			return dominio.ErrTopeLecturas
+		}
+		ahora := db.Fecha(p.FechaHora)
+		res, err := tx.ExecContext(ctx, `INSERT INTO lectura_boleta
+			(boleta_token, proveedor_id, usuario_id, dispositivo_id, sha256_imagen, funcion, modelo, fecha_hora, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			p.Token, p.ProveedorID, p.UsuarioID, p.DispositivoID, p.SHA256, p.Funcion, p.Modelo, ahora, ahora)
+		if err != nil {
+			return fmt.Errorf("registrar la lectura de la boleta: %w", err)
+		}
+		if id, err = res.LastInsertId(); err != nil {
+			return err
+		}
+		usadas++
+		return nil
+	})
+	if err != nil {
+		return 0, 0, err
+	}
+	return id, usadas, nil
+}
+
+// RegistrarResultado guarda el resultado de un pedido.
+func (l *Lecturas) RegistrarResultado(ctx context.Context, lecturaID int64, codigo string, lineas, descartadas int, ahora time.Time) error {
+	return l.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO lectura_boleta_resultado (lectura_id, codigo, lineas, descartadas, created_at)
+			VALUES (?, ?, ?, ?, ?)`, lecturaID, codigo, lineas, descartadas, db.Fecha(ahora))
+		if err != nil {
+			return fmt.Errorf("registrar el resultado de la lectura: %w", err)
+		}
+		return nil
+	})
+}
+
+// PorToken busca el pedido de un token.
+func (l *Lecturas) PorToken(ctx context.Context, token string) (servicio.LecturaRegistrada, bool, error) {
+	var r servicio.LecturaRegistrada
+	var fecha string
+	err := l.base.Lector().QueryRowContext(ctx,
+		"SELECT id, proveedor_id, sha256_imagen, fecha_hora FROM lectura_boleta WHERE boleta_token = ?", token).
+		Scan(&r.ID, &r.ProveedorID, &r.SHA256, &fecha)
+	if errors.Is(err, sql.ErrNoRows) {
+		return servicio.LecturaRegistrada{}, false, nil
+	}
+	if err != nil {
+		return servicio.LecturaRegistrada{}, false, fmt.Errorf("leer la lectura de la boleta: %w", err)
+	}
+	if r.FechaHora, err = time.Parse("2006-01-02T15:04:05.000Z", fecha); err != nil {
+		return servicio.LecturaRegistrada{}, false, fmt.Errorf("fecha de la lectura: %w", err)
+	}
+	return r, true, nil
+}
+
+// TokensPorSHA devuelve los tokens de las lecturas de esa imagen, de la más vieja a la más nueva.
+func (l *Lecturas) TokensPorSHA(ctx context.Context, sha string) ([]string, error) {
+	filas, err := l.base.Lector().QueryContext(ctx,
+		"SELECT boleta_token FROM lectura_boleta WHERE sha256_imagen = ? ORDER BY id", sha)
+	if err != nil {
+		return nil, fmt.Errorf("buscar lecturas de la imagen: %w", err)
+	}
+	defer filas.Close()
+	var out []string
+	for filas.Next() {
+		var t string
+		if err := filas.Scan(&t); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, filas.Err()
+}

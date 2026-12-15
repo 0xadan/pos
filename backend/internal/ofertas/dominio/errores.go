@@ -1,0 +1,41 @@
+package dominio
+
+// CodigoDatosInvalidos es el código de un error de validación de la oferta.
+const CodigoDatosInvalidos = "datos_invalidos"
+
+// Error es un error de dominio con código estable y mensaje para el usuario.
+type Error struct {
+	Codigo  string
+	Mensaje string
+}
+
+func (e *Error) Error() string { return e.Codigo + ": " + e.Mensaje }
+
+func datosInvalidos(mensaje string) error {
+	return &Error{Codigo: CodigoDatosInvalidos, Mensaje: mensaje}
+}
+
+// Códigos estables de los errores del servicio de ofertas.
+const (
+	CodigoNoExiste           = "no_existe"
+	CodigoBajoPiso           = "bajo_piso"
+	CodigoPINRequerido       = "pin_requerido"
+	CodigoPINIncorrecto      = "pin_incorrecto"
+	CodigoPINFormato         = "pin_formato"
+	CodigoFaltaDueno         = "falta_dueno"
+	CodigoOfertaSolapada     = "oferta_solapada"
+	CodigoOfertaFinalizada   = "oferta_finalizada"
+	CodigoOfertaConVentas    = "oferta_con_ventas"
+	CodigoTransicionInvalida = "transicion_invalida"
+	CodigoAvisoNoCorresponde = "aviso_no_corresponde"
+	CodigoSugerenciaVencida  = "sugerencia_vencida"
+	CodigoSinMargen          = "sin_margen"
+	CodigoSugerenciaYaHecha  = "sugerencia_ya_aceptada"
+	CodigoOfertaSinResultado = "oferta_sin_resultado"
+)
+
+// NuevoError arma un error de dominio con código y mensaje.
+func NuevoError(codigo, mensaje string) *Error { return &Error{Codigo: codigo, Mensaje: mensaje} }
+
+// DatosInvalidos arma un error de validación (400).
+func DatosInvalidos(mensaje string) *Error { return datosInvalidos(mensaje).(*Error) }

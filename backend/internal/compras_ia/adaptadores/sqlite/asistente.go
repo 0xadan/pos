@@ -1,0 +1,225 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	"pos/backend/internal/compras_ia/dominio"
+	"pos/backend/internal/shared/db"
+)
+
+// RepoAsistente guarda y lee el registro del asistente (RF-82, RN-24): tres
+// tablas de solo agregado. Las escrituras van en la transacción de quien llama;
+// las lecturas, por el pool de lectura.
+type RepoAsistente struct{}
+
+// NuevoRepoAsistente arma el repositorio.
+func NuevoRepoAsistente() *RepoAsistente { return &RepoAsistente{} }
+
+// NuevaConversacion abre una conversación del Dueño en un dispositivo.
+func (RepoAsistente) NuevaConversacion(ctx context.Context, tx db.Ejecutor, usuarioID, dispositivoID int64, ahora time.Time) (int64, error) {
+	r, err := tx.ExecContext(ctx,
+		"INSERT INTO asistente_conversacion (usuario_id, dispositivo_id, created_at) VALUES (?, ?, ?)",
+		usuarioID, dispositivoID, db.Fecha(ahora))
+	if err != nil {
+		return 0, fmt.Errorf("guardar la conversación del asistente: %w", err)
+	}
+	return r.LastInsertId()
+}
+
+// ConversacionExiste dice si hay una conversación con ese id.
+func (RepoAsistente) ConversacionExiste(ctx context.Context, q db.Ejecutor, id int64) (bool, error) {
+	var n int
+	err := q.QueryRowContext(ctx, "SELECT 1 FROM asistente_conversacion WHERE id = ?", id).Scan(&n)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("buscar la conversación del asistente: %w", err)
+	}
+	return true, nil
+}
+
+// InsertarMensaje guarda un pedido (sin estado) o una respuesta (con estado).
+func (RepoAsistente) InsertarMensaje(ctx context.Context, tx db.Ejecutor, m dominio.MensajeAsistente) (int64, error) {
+	var estado, modelo any
+	if m.Estado != "" {
+		estado = string(m.Estado)
+	}
+	if m.Modelo != "" {
+		modelo = m.Modelo
+	}
+	r, err := tx.ExecContext(ctx,
+		`INSERT INTO asistente_mensaje (conversacion_id, rol, texto, estado, modelo, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?)`,
+		m.ConversacionID, string(m.Rol), m.Texto, estado, modelo, db.Fecha(m.CreadoEn))
+	if err != nil {
+		return 0, fmt.Errorf("guardar el mensaje del asistente: %w", err)
+	}
+	return r.LastInsertId()
+}
+
+// InsertarPaso guarda una función pedida por el modelo.
+func (RepoAsistente) InsertarPaso(ctx context.Context, tx db.Ejecutor, p dominio.PasoAsistente) (int64, error) {
+	rec := 0
+	if p.Recortado {
+		rec = 1
+	}
+	r, err := tx.ExecContext(ctx,
+		`INSERT INTO asistente_paso (conversacion_id, mensaje_id, numero, herramienta, argumentos_json,
+			estado, resultado_json, filas, recortado, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		p.ConversacionID, p.MensajeID, p.Numero, p.Herramienta, p.ArgumentosJSON,
+		string(p.Estado), p.ResultadoJSON, p.Filas, rec, db.Fecha(p.CreadoEn))
+	if err != nil {
+		return 0, fmt.Errorf("guardar el paso del asistente: %w", err)
+	}
+	return r.LastInsertId()
+}
+
+// ContarPedidos cuenta los pedidos del Dueño en [desde, hasta) (el cupo diario).
+func (RepoAsistente) ContarPedidos(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) (int, error) {
+	var n int
+	err := q.QueryRowContext(ctx,
+		"SELECT COUNT(*) FROM asistente_mensaje WHERE rol = 'DUENO' AND created_at >= ? AND created_at < ?",
+		db.Fecha(desde), db.Fecha(hasta)).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("contar los pedidos del asistente: %w", err)
+	}
+	return n, nil
+}
+
+const colsMensaje = "id, conversacion_id, rol, texto, COALESCE(estado, ''), COALESCE(modelo, ''), created_at"
+
+type escaneable interface{ Scan(...any) error }
+
+func leerMensaje(s escaneable) (dominio.MensajeAsistente, error) {
+	var m dominio.MensajeAsistente
+	var rol, estado, creado string
+	if err := s.Scan(&m.ID, &m.ConversacionID, &rol, &m.Texto, &estado, &m.Modelo, &creado); err != nil {
+		return m, err
+	}
+	m.Rol, m.Estado = dominio.RolMensaje(rol), dominio.EstadoMensaje(estado)
+	t, err := db.LeerFecha(creado)
+	if err != nil {
+		return m, err
+	}
+	m.CreadoEn = t
+	return m, nil
+}
+
+// UltimosMensajes devuelve hasta limite mensajes de la conversación, los más
+// nuevos, en orden cronológico.
+func (RepoAsistente) UltimosMensajes(ctx context.Context, q db.Ejecutor, conversacionID int64, limite int) ([]dominio.MensajeAsistente, error) {
+	filas, err := q.QueryContext(ctx,
+		"SELECT "+colsMensaje+" FROM asistente_mensaje WHERE conversacion_id = ? ORDER BY id DESC LIMIT ?",
+		conversacionID, limite)
+	if err != nil {
+		return nil, fmt.Errorf("leer el historial del asistente: %w", err)
+	}
+	defer filas.Close()
+	var out []dominio.MensajeAsistente
+	for filas.Next() {
+		m, err := leerMensaje(filas)
+		if err != nil {
+			return nil, fmt.Errorf("leer el historial del asistente: %w", err)
+		}
+		out = append([]dominio.MensajeAsistente{m}, out...)
+	}
+	return out, filas.Err()
+}
+
+// Conversaciones lista de la más nueva a la más vieja, con id < antesDeID (0 = desde la última).
+func (RepoAsistente) Conversaciones(ctx context.Context, q db.Ejecutor, antesDeID int64, limite int) ([]dominio.ResumenConversacion, error) {
+	const consulta = `
+SELECT c.id, c.created_at,
+	COALESCE((SELECT substr(texto, 1, 120) FROM asistente_mensaje m WHERE m.conversacion_id = c.id AND m.rol = 'DUENO' ORDER BY m.id LIMIT 1), ''),
+	(SELECT COUNT(*) FROM asistente_mensaje m WHERE m.conversacion_id = c.id),
+	COALESCE((SELECT estado FROM asistente_mensaje m WHERE m.conversacion_id = c.id AND m.rol = 'ASISTENTE' ORDER BY m.id DESC LIMIT 1), '')
+FROM asistente_conversacion c
+WHERE (? = 0 OR c.id < ?)
+ORDER BY c.id DESC LIMIT ?`
+	filas, err := q.QueryContext(ctx, consulta, antesDeID, antesDeID, limite)
+	if err != nil {
+		return nil, fmt.Errorf("listar las conversaciones del asistente: %w", err)
+	}
+	defer filas.Close()
+	var out []dominio.ResumenConversacion
+	for filas.Next() {
+		var r dominio.ResumenConversacion
+		var creado, estado string
+		if err := filas.Scan(&r.ID, &creado, &r.PrimeraPregunta, &r.Mensajes, &estado); err != nil {
+			return nil, fmt.Errorf("listar las conversaciones del asistente: %w", err)
+		}
+		t, err := db.LeerFecha(creado)
+		if err != nil {
+			return nil, err
+		}
+		r.CreadoEn, r.UltimoEstado = t, dominio.EstadoMensaje(estado)
+		out = append(out, r)
+	}
+	return out, filas.Err()
+}
+
+// Conversacion lee una conversación con sus mensajes y los pasos de cada pedido.
+// dominio.ErrConversacionNoExiste si no está.
+func (RepoAsistente) Conversacion(ctx context.Context, q db.Ejecutor, id int64) (dominio.ConversacionCompleta, error) {
+	var c dominio.ConversacionCompleta
+	var creado string
+	err := q.QueryRowContext(ctx, "SELECT id, created_at FROM asistente_conversacion WHERE id = ?", id).Scan(&c.ID, &creado)
+	if errors.Is(err, sql.ErrNoRows) {
+		return c, dominio.ErrConversacionNoExiste
+	}
+	if err != nil {
+		return c, fmt.Errorf("leer la conversación del asistente: %w", err)
+	}
+	if c.CreadoEn, err = db.LeerFecha(creado); err != nil {
+		return c, err
+	}
+	filas, err := q.QueryContext(ctx, "SELECT "+colsMensaje+" FROM asistente_mensaje WHERE conversacion_id = ? ORDER BY id", id)
+	if err != nil {
+		return c, fmt.Errorf("leer los mensajes del asistente: %w", err)
+	}
+	for filas.Next() {
+		m, err := leerMensaje(filas)
+		if err != nil {
+			_ = filas.Close()
+			return c, fmt.Errorf("leer los mensajes del asistente: %w", err)
+		}
+		c.Mensajes = append(c.Mensajes, dominio.MensajeConPasos{MensajeAsistente: m})
+	}
+	if err := filas.Err(); err != nil {
+		_ = filas.Close()
+		return c, err
+	}
+	_ = filas.Close()
+
+	pasos, err := q.QueryContext(ctx,
+		`SELECT id, conversacion_id, mensaje_id, numero, herramienta, argumentos_json, estado, resultado_json,
+			filas, recortado, created_at FROM asistente_paso WHERE conversacion_id = ? ORDER BY mensaje_id, numero`, id)
+	if err != nil {
+		return c, fmt.Errorf("leer los pasos del asistente: %w", err)
+	}
+	defer pasos.Close()
+	for pasos.Next() {
+		var p dominio.PasoAsistente
+		var estado, creado string
+		var rec int
+		if err := pasos.Scan(&p.ID, &p.ConversacionID, &p.MensajeID, &p.Numero, &p.Herramienta, &p.ArgumentosJSON,
+			&estado, &p.ResultadoJSON, &p.Filas, &rec, &creado); err != nil {
+			return c, fmt.Errorf("leer los pasos del asistente: %w", err)
+		}
+		p.Estado, p.Recortado = dominio.EstadoPaso(estado), rec == 1
+		if p.CreadoEn, err = db.LeerFecha(creado); err != nil {
+			return c, err
+		}
+		for i := range c.Mensajes {
+			if c.Mensajes[i].ID == p.MensajeID {
+				c.Mensajes[i].Pasos = append(c.Mensajes[i].Pasos, p)
+			}
+		}
+	}
+	return c, pasos.Err()
+}

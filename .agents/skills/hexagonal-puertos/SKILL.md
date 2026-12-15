@@ -32,6 +32,7 @@ internal/catalogo/
 | `Impresora` (incluye pulso de cajón) | ESC/POS en `/dev/epson-pos` | escribe bytes a archivo (golden) | PC-1 |
 | `CatalogoEAN` | Open Food Facts (con `CACHE_EAN`) | respuestas fijas | PC-1 |
 | `LLM` | proveedor elegido | respuestas fijas | PC-1 |
+| `Conversador` (asistente, ADR 0058/0059) | Gemini Interactions con function calling | falso por palabras clave o guion | PC-5 |
 | `TerminalTarjeta` | Manual (PC-1), MP Point (PC-2), Payway (PC-6) | aprueba/rechaza/timeout programable | PC-1 |
 | `MercadoPago` | API de Orders/Payments | servidor falso programable | PC-2 |
 | `ARCA` (WSAA/WSFEv1) | homologación / producción | falso con numeración y fallas | PC-3 |

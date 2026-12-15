@@ -159,3 +159,30 @@ func TestParsearFiltroNotas(t *testing.T) {
 		t.Errorf("filtro inválido: %v", err)
 	}
 }
+
+// RF-91, maestro 7.2 (CAJA_TURNO ||--o{ NOTA_TURNO): la nota guarda el turno abierto al escribirla,
+// o nada si no había turno; el dato no se cambia después.
+func TestCrearNota_GuardaElTurnoDeOrigen(t *testing.T) {
+	e := nuevoEntorno(t)
+	sin, err := e.svc.CrearNota(conCaja(t), "Sin turno")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sin.TurnoOrigenID != 0 {
+		t.Errorf("sin turno abierto, TurnoOrigenID = %d; quiero 0", sin.TurnoOrigenID)
+	}
+	tu := e.abrir(0)
+	con, err := e.svc.CrearNota(conCaja(t), "Con turno")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if con.TurnoOrigenID != tu.ID {
+		t.Errorf("TurnoOrigenID = %d; quiero %d", con.TurnoOrigenID, tu.ID)
+	}
+	if _, err := e.base.Escritor().ExecContext(t.Context(), "UPDATE nota_turno SET turno_origen_id = NULL WHERE id = ?", con.ID); err == nil {
+		t.Error("la base permitió cambiar el turno de origen")
+	}
+	if _, err := e.base.Escritor().ExecContext(t.Context(), "UPDATE nota_turno SET turno_origen_id = ? WHERE id = ?", tu.ID, sin.ID); err == nil {
+		t.Error("la base permitió poner turno de origen después")
+	}
+}

@@ -434,3 +434,78 @@ func TestProporcionPB(t *testing.T) {
 		})
 	}
 }
+
+// RNF-12 RN-25 (T-PC5-01, tanda 1): a×b/d truncado hacia cero, exportado.
+//
+// Firma a implementar en dinero.go (hoy es la privada multiplicarDividirTruncado;
+// se exporta y se conserva el comportamiento, sin overflow a 128 bits):
+//
+//	func MultiplicarDividirHaciaCero(a, b, d int64) (int64, error)
+//
+// d <= 0 → ErrDivisorInvalido; ErrDesborde si el resultado no entra en int64.
+func TestMultiplicarDividirHaciaCero(t *testing.T) {
+	casos := []struct {
+		nombre  string
+		a, b, d int64
+		quiere  int64
+		err     error
+	}{
+		{"exacto", 40, 225, 60, 150, nil},
+		{"2,5 trunca a 2 (no 3)", 5, 1, 2, 2, nil},
+		{"0,99 trunca a 0", 99, 1, 100, 0, nil},
+		{"negativo -2,5 trunca a -2 (no -3)", -5, 1, 2, -2, nil},
+		{"negativo por b", 5, -1, 2, -2, nil},
+		{"dos negativos dan positivo", -5, -1, 2, 2, nil},
+		{"cero", 0, 5, 3, 0, nil},
+		{"producto de 128 bits sin overflow", math.MaxInt64, 4, 8, (1 << 62) - 1, nil},
+		{"el mínimo int64 entra", math.MinInt64, 1, 1, math.MinInt64, nil},
+		{"divisor cero", 1, 1, 0, 0, dinero.ErrDivisorInvalido},
+		{"divisor negativo", 1, 1, -1, 0, dinero.ErrDivisorInvalido},
+		{"no entra en int64", math.MaxInt64, 2, 1, 0, dinero.ErrDesborde},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			got, err := dinero.MultiplicarDividirHaciaCero(c.a, c.b, c.d)
+			if !errors.Is(err, c.err) {
+				t.Fatalf("error = %v, quiere %v", err, c.err)
+			}
+			if err == nil && got != c.quiere {
+				t.Fatalf("= %d, quiere %d", got, c.quiere)
+			}
+		})
+	}
+}
+
+// RN-17, RF-40: el margen es recargo sobre el costo.
+func TestCostoPorMargen(t *testing.T) {
+	casos := []struct {
+		nombre  string
+		importe dinero.Centavos
+		margen  dinero.PuntosBasicos
+		want    dinero.Centavos
+		err     error
+	}{
+		{"margen 0 devuelve el importe", 1_000_000, 0, 1_000_000, nil},
+		{"30 % sobre costo: 13000 → 10000", 1_300_000, 3000, 1_000_000, nil},
+		{"margen 250 % (> 10.000 pb)", 3_500_000, 25_000, 1_000_000, nil},
+		{"redondeo mitad lejos de cero hacia arriba", 3, 10_000, 2, nil}, // 3/2 = 1,5 → 2
+		{"redondeo hacia abajo", 10, 3000, 8, nil},                       // 100000/13000 = 7,69 → 8
+		{"redondeo 7,6 → 8", 1, 3000, 1, nil},                            // 0,77 → 1
+		{"importe negativo (devolución)", -1_300_000, 3000, -1_000_000, nil},
+		{"margen que anula el divisor", 100, -10_000, 0, dinero.ErrDivisorInvalido},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			got, err := dinero.CostoPorMargen(c.importe, c.margen)
+			if c.err != nil {
+				if !errors.Is(err, c.err) {
+					t.Fatalf("err = %v; quiero %v", err, c.err)
+				}
+				return
+			}
+			if err != nil || got != c.want {
+				t.Fatalf("got %d, %v; quiero %d", got, err, c.want)
+			}
+		})
+	}
+}

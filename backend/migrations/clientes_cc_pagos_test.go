@@ -129,6 +129,7 @@ func TestClientes0007_ColumnasIndicesYCheck(t *testing.T) {
 			{"lote", "TEXT", 0, 0},
 			{"cupon", "TEXT", 0, 0},
 			{"created_at", "TEXT", 1, 0},
+			{"comision_real_centavos", "INTEGER", 0, 0}, // 0041
 		},
 	}
 	for tabla, quiero := range esperadas {

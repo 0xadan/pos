@@ -26,6 +26,9 @@ const AccionTurnoAbierto = "TURNO_ABIERTO"
 // hasta que haya Cajero, T-PC3-04). La misma acción la usa pos para el cobro digital manual de una venta.
 const AccionCobroDigitalManual = "COBRO_DIGITAL_MANUAL"
 
+// AccionLimiteFiadoCambiado es fijar o cambiar el límite de fiado de un cliente (RN-21: un Cajero pide el PIN del Dueño).
+const AccionLimiteFiadoCambiado = "LIMITE_FIADO_CAMBIADO"
+
 // EventoCobroCCFacturacionPedida pide crear la factura de un cobro de cuenta corriente: {pago_id}. Lo consume fiscal.
 const EventoCobroCCFacturacionPedida = "CobroCCFacturacionPedida"
 
@@ -42,7 +45,7 @@ const (
 // Acciones devuelve el catálogo de acciones de este módulo para auditoria.NuevoServicio.
 func Acciones() []string {
 	return []string{AccionTurnoAbierto, AccionRetiroCaja, AccionIngresoCaja, AccionPagoProveedor,
-		AccionCierreX, AccionCierreZ, AccionCierreReimpreso, AccionCobroDigitalManual}
+		AccionCierreX, AccionCierreZ, AccionCierreReimpreso, AccionCobroDigitalManual, AccionLimiteFiadoCambiado}
 }
 
 // entidadTurno es LOG_AUDITORIA.entidad de la apertura.
@@ -110,13 +113,24 @@ type Repositorio interface {
 	// Notas para el turno siguiente (T-PC4-08, RF-91).
 
 	// InsertarNota agrega una nota pendiente y devuelve su id.
-	InsertarNota(ctx context.Context, q db.Ejecutor, texto string, usuarioID, dispositivoID int64, ahora time.Time) (int64, error)
+	InsertarNota(ctx context.Context, q db.Ejecutor, texto string, usuarioID, dispositivoID, turnoOrigenID int64, ahora time.Time) (int64, error)
 	// ListarNotas devuelve las notas según el filtro, de la más vieja a la más nueva (las hechas, de la última a la primera).
 	ListarNotas(ctx context.Context, q db.Ejecutor, f dominio.FiltroNotas) ([]dominio.NotaTurno, error)
 	// MarcarNotaHecha la pasa de pendiente a hecha; ErrNotaNoExiste o ErrNotaYaHecha.
 	MarcarNotaHecha(ctx context.Context, q db.Ejecutor, id, usuarioID int64, ahora time.Time) error
 	// ObtenerNota devuelve una nota con los nombres; ErrNotaNoExiste si no está.
 	ObtenerNota(ctx context.Context, q db.Ejecutor, id int64) (dominio.NotaTurno, error)
+
+	// Mermas y consumo interno (T-PC5-07, RF-51).
+
+	// ProductoParaMerma lee lo necesario de un producto; ErrProductoNoExiste si no está.
+	ProductoParaMerma(ctx context.Context, q db.Ejecutor, id int64) (dominio.ProductoMerma, error)
+	// InsertarMerma agrega una baja (solo agregado) y devuelve su id.
+	InsertarMerma(ctx context.Context, q db.Ejecutor, m dominio.MermaConsumo, dispositivoID int64) (int64, error)
+	// ObtenerMerma devuelve una baja con los nombres; ErrMermaNoExiste si no está.
+	ObtenerMerma(ctx context.Context, q db.Ejecutor, id int64) (dominio.MermaConsumo, error)
+	// ListarMermas devuelve las bajas con fecha en [desde, hasta), la más nueva primero.
+	ListarMermas(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) ([]dominio.MermaConsumo, error)
 
 	// EfectivoEsperadoTurno calcula el efectivo esperado (RN-22) del turno indicado.
 	EfectivoEsperadoTurno(ctx context.Context, q db.Ejecutor, turnoID int64) (dominio.EfectivoEsperadoTurno, error)

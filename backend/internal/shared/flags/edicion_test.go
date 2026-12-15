@@ -67,13 +67,15 @@ func TestCatalogo_RNF10(t *testing.T) {
 		"impresion_modo": flags.AplicaInstante, "impresion_default": flags.AplicaInstante,
 		"fiado_enabled": flags.AplicaReinicio, "agrupar_escaneos": flags.AplicaReinicio,
 		"lector_umbral_ms": flags.AplicaReinicio, "mas_usados": flags.AplicaReinicio,
-		"redondeo_precio_multiplo_centavos": flags.AplicaReinicio, "ia_module_enabled": flags.AplicaReinicio,
+		"redondeo_precio_multiplo_centavos": flags.AplicaReinicio, "ia_module_enabled": flags.AplicaReinicio, "asistente_enabled": flags.AplicaReinicio,
 		// T-PC2-03, decisión 6: se editan en Configuración.
 		"mp_integracion_enabled": flags.AplicaInstante, "mp_qr_vencimiento": flags.AplicaInstante,
 		// T-PC2-06: habilitación de Point en Configuración.
 		"terminales": flags.AplicaInstante,
 		// T-PC4-07: plazo general del fiado (RF-86).
 		"fiado_plazo_dias": flags.AplicaInstante,
+		// T-PC5-11: búsqueda tolerante y ventana de más vendidos (RF-87).
+		"busqueda": flags.AplicaReinicio,
 	}
 	cat := map[string]flags.Flag{}
 	for _, f := range flags.Catalogo() {

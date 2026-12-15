@@ -149,6 +149,57 @@ class Cola(unittest.TestCase):
         cola.decidir(None, "PC-4", d, c)
         self.assertIn("T-PC4-08", d["cola"]["bloqueadas"])
 
+    def test_espera_por_otra_tarea_se_destraba_sola(self):
+        # T-PC5-02/03 (2026-12-15): bloqueadas «motivo B … de T-PC5-01»; T-PC5-01 entró a main a las 07:14
+        # y la corrida terminó a las 10:44 con «FIN bloqueadas para el Dueño».
+        for motivo in ("motivo B: necesita la tabla de ofertas de T-PC5-01 (desbloquear cuando T-PC5-01 esté en main)",
+                       "B: necesita el dominio de T-PC5-01",
+                       "espera T-PC5-01: usa su tabla oferta"):
+            d = vacio()
+            d["cola"]["bloqueadas"] = {"T-PC5-12": motivo}
+            c = ctx(nivel=4, hechas=PC4 + ("T-PC4-03", "T-PC5-06"), tags=("etapa-pc-2", "etapa-pc-3", "backend-pc-4"))
+            d["cola"]["tomadas"]["T-PC5-01"] = {"carril": "c2", "estado": "activa", "fecha": ""}
+            self.assertTrue(cola.decidir("c1", "PC-5", d, c).startswith("ESPERAR"), motivo)
+            self.assertIn("T-PC5-12", d["cola"]["bloqueadas"], motivo)
+            c["integradas"] = {"T-PC5-01"}  # su merge llegó a main
+            self.assertEqual(cola.decidir("c1", "PC-5", d, c), "T-PC5-12", motivo)
+            self.assertNotIn("T-PC5-12", d["cola"]["bloqueadas"], motivo)
+        # Las preguntas al Dueño no se destraban aunque nombren una tarea ya hecha.
+        for motivo in ("motivo G: propuesta 0038 al maestro (ver T-PC5-01)", "plan para aprobar", "motivo D: ¿como en T-PC5-01?"):
+            d = vacio()
+            d["cola"]["bloqueadas"] = {"T-PC5-12": motivo}
+            c = ctx(nivel=4, hechas=PC4 + ("T-PC4-03", "T-PC5-01", "T-PC5-06"), tags=("etapa-pc-2", "etapa-pc-3", "backend-pc-4"))
+            cola.decidir(None, "PC-5", d, c)
+            self.assertIn("T-PC5-12", d["cola"]["bloqueadas"], motivo)
+        # Un motivo B sin tarea nombrada sigue esperando al Dueño.
+        d = vacio()
+        d["cola"]["bloqueadas"] = {"T-PC5-12": "motivo B: falta código de otra tarea"}
+        c = ctx(nivel=4, hechas=PC4 + ("T-PC4-03", "T-PC5-01", "T-PC5-06"), tags=("etapa-pc-2", "etapa-pc-3", "backend-pc-4"))
+        self.assertTrue(cola.decidir(None, "PC-5", d, c).startswith("FIN bloqueadas para el Dueño"))
+
+    def test_cierre_de_etapa_esperando_migracion_no_se_repite(self):
+        # CIERRE-PC-4 (2026-12-15): esperaba la 0039 de T-PC5-01 y la cola se lo daba a c1 una y otra vez.
+        d = vacio()
+        c = ctx(nivel=4, hechas=PC4 + ("T-PC4-03",))
+        self.assertEqual(cola.decidir("c1", "PC-5", d, c), "CIERRE-PC-4")
+        self.assertEqual(cola.decidir("c2", "PC-5", d, c), "T-PC5-01")
+        d["cola"]["bloqueadas"]["CIERRE-PC-4"] = "espera la migración 0039 de T-PC5-01"
+        self.assertEqual(cola.decidir("c1", "PC-5", d, c), "T-PC5-06")  # c1 hace otra cosa mientras
+        self.assertTrue(cola.decidir("c3", "PC-5", d, c).startswith("ESPERAR"))
+        c["migraciones"] = {"0039"}
+        self.assertEqual(cola.decidir("c3", "PC-5", d, c), "ESPERAR otras tareas o un cierre en curso")
+        self.assertNotIn("CIERRE-PC-4", d["cola"]["bloqueadas"])
+        # El cierre sigue siendo de c1: se lo devuelve cuando termina lo que tiene.
+        del d["cola"]["tomadas"]["T-PC5-06"]
+        self.assertEqual(cola.decidir("c1", "PC-5", d, c), "CIERRE-PC-4")
+
+    def test_cierre_bloqueado_por_el_dueno_termina_la_corrida_con_aviso(self):
+        d = vacio()
+        c = ctx(nivel=3, hechas=PC4 + ("T-PC4-03",))
+        self.assertEqual(cola.decidir("c1", "PC-5", d, c), "CIERRE-PC-4")
+        d["cola"]["bloqueadas"]["CIERRE-PC-4"] = "motivo D: ¿apagar StarPOS?"
+        self.assertEqual(cola.decidir(None, "PC-5", d, c), "FIN bloqueadas para el Dueño: CIERRE-PC-4")
+
     def test_dependencias_del_plan_real(self):
         deps = {t["id"]: t["deps"] for t in cola.leer_plan(PLAN)}
         self.assertEqual(deps["T-PC4-08"], {"T-PC4-02"})

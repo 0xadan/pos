@@ -22,6 +22,7 @@ import (
 	backupssqlite "pos/backend/internal/backups/adaptadores/sqlite"
 	backupsservicio "pos/backend/internal/backups/servicio"
 	catalogofalso "pos/backend/internal/catalogo/adaptadores/falso"
+	catalogofotos "pos/backend/internal/catalogo/adaptadores/fotos"
 	catalogohttp "pos/backend/internal/catalogo/adaptadores/http"
 	catalogoimp "pos/backend/internal/catalogo/adaptadores/impresora"
 	"pos/backend/internal/catalogo/adaptadores/openfoodfacts"
@@ -29,7 +30,9 @@ import (
 	catalogousuarios "pos/backend/internal/catalogo/adaptadores/usuarios"
 	catalogodom "pos/backend/internal/catalogo/dominio"
 	catalogo "pos/backend/internal/catalogo/servicio"
+	boletasdisco "pos/backend/internal/compras_ia/adaptadores/boletas"
 	lectorcat "pos/backend/internal/compras_ia/adaptadores/catalogo"
+	"pos/backend/internal/compras_ia/adaptadores/herramientas"
 	iahttp "pos/backend/internal/compras_ia/adaptadores/http"
 	ia "pos/backend/internal/compras_ia/servicio"
 	contabilidaddisco "pos/backend/internal/contabilidad/adaptadores/disco"
@@ -48,6 +51,12 @@ import (
 	hwpos "pos/backend/internal/hardware/adaptadores/pos"
 	hwtiemporeal "pos/backend/internal/hardware/adaptadores/tiemporeal"
 	hwservicio "pos/backend/internal/hardware/servicio"
+	ofertascatalogo "pos/backend/internal/ofertas/adaptadores/catalogo"
+	ofertashttp "pos/backend/internal/ofertas/adaptadores/http"
+	ofertassqlite "pos/backend/internal/ofertas/adaptadores/sqlite"
+	ofertasusuarios "pos/backend/internal/ofertas/adaptadores/usuarios"
+	ofertasventas "pos/backend/internal/ofertas/adaptadores/ventas"
+	ofertas "pos/backend/internal/ofertas/servicio"
 	pagosfalso "pos/backend/internal/pagos/adaptadores/falso"
 	pagoshttp "pos/backend/internal/pagos/adaptadores/http"
 	pagosmanual "pos/backend/internal/pagos/adaptadores/manual"
@@ -61,6 +70,7 @@ import (
 	posfiscal "pos/backend/internal/pos/adaptadores/fiscal"
 	poshttp "pos/backend/internal/pos/adaptadores/http"
 	posimp "pos/backend/internal/pos/adaptadores/impresora"
+	posofertas "pos/backend/internal/pos/adaptadores/ofertas"
 	pospagos "pos/backend/internal/pos/adaptadores/pagos"
 	possqlite "pos/backend/internal/pos/adaptadores/sqlite"
 	posusuarios "pos/backend/internal/pos/adaptadores/usuarios"
@@ -237,6 +247,16 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	var cobrosVigentes atomic.Pointer[pagosdominio.ConfigCobrosRecibidos]
 	cobrosVigentes.Store(&cfgCobrosRecibidos)
 
+	cfgRentabilidad, err := cargarConfigRentabilidad(filepath.Join(cfg.DirConfig, "rentabilidad.json"))
+	if err != nil {
+		logger.Error("no arranca: rentabilidad.json no es válido", "error", err)
+		return err
+	}
+	cfgCombos, err := cargarConfigCombos(filepath.Join(cfg.DirConfig, "combos.json"))
+	if err != nil {
+		logger.Error("no arranca: combos.json no es válido", "error", err)
+		return err
+	}
 	cfgBalanza, err := cargarConfigBalanza(filepath.Join(cfg.DirConfig, "balanza.json"))
 	if err != nil {
 		logger.Error("no arranca: balanza.json inválido", "error", err)
@@ -296,15 +316,29 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcCatalogo := catalogo.NuevoConConfig(base, catalogosqlite.NuevoRepositorio(base), reloj.Sistema{}, ini.auditoria, cfgImportador)
 	svcCatalogo.FijarConsultorEAN(consultorEANDe(cfg.EAN))
 	logger.Info("consulta EAN", "modo", cfg.EAN)
+	// Fotos de productos (RF-56): carpeta propia (se crea al guardar la primera, 10.1), fuera del backup (ADR 0053).
+	dirFotos := filepath.Join(cfg.DirDatos, "fotos")
+	svcCatalogo.FijarArchivosFoto(catalogofotos.Nuevo(dirFotos))
 	// Aumento por % y costo + margen (RF-40, T-PC1-20).
 	svcCatalogo.FijarRedondeoPrecio(dinero.Centavos(features.RedondeoPrecioMultiploCentavos))
+	// Alerta de costo (RF-72, T-PC5-09): suba que dispara la alerta; <= 0 la apaga.
+	svcCatalogo.FijarAlertaCosto(dinero.PuntosBasicos(features.AlertaCostoPB))
+	// Fotos de boletas (RF-41, ADR 0057): carpeta propia 0700 (se crea al guardar la primera), fuera del backup.
+	discoBoletas := boletasdisco.ParaServicio(boletasdisco.Nuevo(cfg.DirDatos))
+	svcCatalogo.FijarBusqueda(catalogo.ConfigBusqueda{Tolerante: features.Busqueda.Tolerante, DiasMasVendidos: features.Busqueda.DiasMasVendidos})
+
+	// Ofertas (T-PC5-01, RF-14, RN-25): el margen mínimo por defecto sale del flag oferta_margen_minimo_pb.
+	svcOfertas := ofertas.Nuevo(base, ofertassqlite.NuevoRepositorio(base), ofertascatalogo.Nuevo(svcCatalogo),
+		reloj.Sistema{}, ini.auditoria, ofertasusuarios.Nuevo(ini.usuarios), dinero.PuntosBasicos(features.OfertaMargenMinimoPB))
 
 	// IA (compras_ia): antes de escuchar, para no dejar el listener abierto si falla.
-	svcIA, err := armarIA(ctx, ini, cfg.LLM, cfgIA, features.IAModuleEnabled, lectorcat.NuevoLector(svcCatalogo), logger)
+	svcIA, err := armarIA(ctx, ini, cfg.LLM, cfgIA, features.IAModuleEnabled, lectorcat.NuevoLector(svcCatalogo), lectorcat.NuevoFotos(svcCatalogo),
+		lectorcat.NuevoBoleta(svcCatalogo), discoBoletas, logger)
 	if err != nil {
 		logger.Error("no arranca: no se pudo preparar la IA", "error", err)
 		return err
 	}
+	svcIA.PurgarBoletas(ctx) // fotos leídas hace más de 24 horas y sin compra
 
 	// Contabilidad (T-PC1-09, T-PC1-10, T-PC1-15): turno de caja, Más usados y
 	// clientes / cuenta corriente (ADR 0011, 10.5). Con mas_usados inválido no
@@ -398,6 +432,9 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		features.ImpresionModo, features.ImpresionDefault).ConPagos(pospagos.Nuevo(svcPagos)).
 		ConCoordinadorCuentaMP(limiteMP)
 	svcPagos.ConAlReconectarMP(svcPOS.CuentaReconectada)
+	svcPOS.ConOfertas(posofertas.Nuevo(svcOfertas))                 // T-PC5-01: ofertas en la línea de venta
+	svcPOS.ConComisiones(pospagos.Nuevo(svcPagos), cfgRentabilidad) // T-PC5-06: rentabilidad neta y mapa (RF-22, RN-26)
+	svcOfertas.ConVentas(ofertasventas.Nuevo(svcPOS), cfgCombos)    // T-PC5-12: combos sugeridos y resultado de ofertas (RF-85)
 
 	// Política de facturación (T-PC3-04, ADR 0040): una sola implementación (RN-01). Una clave desconocida corta el arranque.
 	clavePolitica := features.PoliticaFacturacion
@@ -451,6 +488,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// Plazo general del fiado (T-PC4-07, RF-86): rige al instante.
 	svcContabilidad.ConPlazoFiado(func() int { return vigentes.Actual().FiadoPlazoDias })
 	svcPOS.ConCobroQR(pospagos.Nuevo(svcPagos), func() pos.ConfigQR { return configQR(vigentes.Actual()) }, difusor)
+	svcPOS.ConVisor(difusor, func() bool { return vigentes.Actual().VisorClienteEnabled })
 	impresora, rutaImpresora := impresoraDe(cfg)
 	// Facturas impresas y marca de entrega (T-PC3-06, RF-55): un solo adaptador sobre fiscal y el outbox.
 	fuenteFacturas := hwfiscal.Nuevo(base, svcFiscal)
@@ -553,6 +591,14 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// Avisos de salud y resumen diario (RF-75, RF-58, T-PC4-04): solo lectura, sin salir a la red.
 	svcContabilidad.ConSalud(contabilidaddisco.Statfs{}, cfg.DirDatos, fuenteBackupsSalud{svc: svcBackups},
 		fuenteFiscalSalud{svc: svcFiscal}, cfgSalud)
+	// Asistente IA de consultas (T-PC5-10, RF-82, RN-24): funciones de lectura sobre los servicios ya armados.
+	svcAsistente, err := armarAsistente(ini, cfg.LLM, cfgIA, features.AsistenteEnabled, features.IAModuleEnabled,
+		herramientas.Dependencias{Informes: svcPOS, Buscador: svcPOS, Catalogo: svcCatalogo, Compras: svcCatalogo,
+			Ofertas: svcOfertas, Cobros: svcPagos, Turnos: svcContabilidad, Reloj: reloj.Sistema{}}, logger)
+	if err != nil {
+		logger.Error("no arranca: no se pudo preparar el asistente", "error", err)
+		return err
+	}
 	genericos := catalogo.NuevosGenericos(svcCatalogo, catalogousuarios.Nuevo(ini.usuarios))
 	mux := servidor.NuevoMux(version,
 		sesion.Rutas(svcSesion, difusor, logger),
@@ -561,11 +607,14 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		web.Rutas(web.Interfaz(), addr),
 		catalogohttp.RutasConRegistro(svcCatalogo, logger),
 		iahttp.Rutas(svcIA, logger),
+		iahttp.RutasAsistente(svcAsistente, logger), // T-PC5-10
 		contabilidadhttp.Rutas(svcContabilidad, logger),
 		pagoshttp.Rutas(svcPagos, logger),
 		backupshttp.Rutas(svcBackups, logger),
 		fiscalhttp.Rutas(svcFiscal, logger),
+		fiscalhttp.RutasConciliacion(fiscalservicio.NuevoConciliador(base, repoFiscal, svcFiscal, reloj.Sistema{}), logger), // T-PC5-08
 		poshttp.Rutas(svcPOS, logger),
+		ofertashttp.Rutas(svcOfertas, logger),
 		atajos.Rutas(mapaAtajos, features.LectorUmbralMs, logger),
 		flags.Rutas(vigentes, logger),
 		configuracion.Rutas(svcConfig, avisarConfiguracion(difusor, logger), logger),
@@ -573,7 +622,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 
 	// Host y Origin se comparan contra la dirección real (ADR 0003) antes que
 	// la sesión: un pedido ajeno da 403 aunque traiga cookie.
-	h := servidor.ProtegerOrigen(addr, sesion.Exigir(svcSesion, permisos.Aplicar(ini.usuarios, mux), logger), logger)
+	h := servidor.ProtegerOrigen(addr, sesion.Exigir(svcSesion, poshttp.AvisarVisor(svcPOS, permisos.Aplicar(ini.usuarios, mux)), logger), logger)
 	srv := servidor.Nuevo(h, logger)
 	// Shutdown no cierra las conexiones secuestradas (WebSocket).
 	srv.RegisterOnShutdown(difusor.Cerrar)

@@ -194,7 +194,7 @@ func TestCompra_ClaveRepetida(t *testing.T) {
 	e := nuevoEntorno(t, true)
 	y := e.yerbaConCosto()
 	p := pedido("clave-1", e.proveedor("Sur"), porUnidad(y.ID, 1000, 320000))
-	p.NumeroComprobante = ptr("A-1")
+	p.NumeroComprobante = ptr("9201")
 	c := e.comprar(p)
 	historial := len(e.historial(y.ID))
 	otra, nueva, err := e.svc.RegistrarCompra(conCaja(t), p)
@@ -215,7 +215,7 @@ func TestCompra_NumeroRepetido(t *testing.T) {
 	linea := porUnidad(y.ID, 1000, 320000)
 	con := func(clave string, prov int64) servicio.PedidoCompra {
 		p := pedido(clave, prov, linea)
-		p.NumeroComprobante = ptr("A-1")
+		p.NumeroComprobante = ptr("9201")
 		return p
 	}
 	e.comprar(con("c1", sur))

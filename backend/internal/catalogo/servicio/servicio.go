@@ -89,6 +89,7 @@ type ProductoPanel struct {
 	RubroID             int64
 	RubroNombre         string
 	Activo              bool
+	FotoPath            *string
 }
 
 // Repositorio es el puerto de persistencia del catálogo. Cada método recibe
@@ -128,6 +129,8 @@ type Repositorio interface {
 	BuscarActivoPackPorID(ctx context.Context, q db.Ejecutor, id, unidadesPorPack int64) (ProductoParaVenta, bool, error)
 	ListarProductosPanel(ctx context.Context, q db.Ejecutor) ([]ProductoPanel, error)
 	LeerProductosPanelPorIDs(ctx context.Context, q db.Ejecutor, ids []int64) ([]ProductoPanel, error)
+	// FijarFoto cambia foto_path si sigue valiendo anterior (CAS, RF-56); false = no coincidió.
+	FijarFoto(ctx context.Context, q db.Ejecutor, id int64, anterior, nuevo *string) (bool, error)
 
 	// Búsqueda de la caja (T-PC1-13, RF-01). Solo productos vendibles.
 	// ListarCandidatos: una fila por producto que coincide por prefijo de
@@ -137,6 +140,15 @@ type Repositorio interface {
 	// LeerResultadosBusqueda: fichas de los ids vendibles (en cualquier orden),
 	// con el primer código de unidad del producto y la unidad (sin pack).
 	LeerResultadosBusqueda(ctx context.Context, q db.Ejecutor, ids []int64) ([]FilaBusqueda, error)
+
+	// Sinónimos de búsqueda y más vendidos (T-PC5-11, RF-87).
+	LeerSinonimo(ctx context.Context, q db.Ejecutor, id int64) (dominio.Sinonimo, error)
+	ListarSinonimos(ctx context.Context, q db.Ejecutor, soloActivos bool) ([]dominio.Sinonimo, error)
+	// InsertarSinonimo: uno repetido da dominio.ErrSinonimoRepetido.
+	InsertarSinonimo(ctx context.Context, q db.Ejecutor, d dominio.DatosSinonimo, ahora time.Time) (int64, error)
+	FijarActivoSinonimo(ctx context.Context, q db.Ejecutor, id int64, activo bool, ahora time.Time) error
+	// MasVendidos: tickets distintos por producto desde «desde».
+	MasVendidos(ctx context.Context, q db.Ejecutor, desde time.Time) (map[int64]int, error)
 
 	// ContarCodigos cuenta los códigos de barras de un producto.
 	ContarCodigos(ctx context.Context, q db.Ejecutor, productoID int64) (int, error)
@@ -162,6 +174,8 @@ type Repositorio interface {
 	// no. LeerCompra da dominio.ErrNoExiste.
 	LeerCompra(ctx context.Context, q db.Ejecutor, id int64) (dominio.Compra, error)
 	LeerCompraPorClave(ctx context.Context, q db.Ejecutor, clave string) (dominio.Compra, bool, error)
+	// LeerCompraPorArchivo busca la compra de una foto de boleta (archivo_path; T-PC5-09).
+	LeerCompraPorArchivo(ctx context.Context, q db.Ejecutor, archivoPath string) (dominio.Compra, bool, error)
 	ListarCompras(ctx context.Context, q db.Ejecutor, f FiltroCompras) ([]dominio.Compra, error)
 	ExisteNumeroCompra(ctx context.Context, q db.Ejecutor, proveedorID int64, numero string) (bool, error)
 	InsertarCompra(ctx context.Context, q db.Ejecutor, c dominio.Compra, clave string) (int64, error)
@@ -238,16 +252,30 @@ type Servicio struct {
 	// multiplo es redondeo_precio_multiplo_centavos (RF-40): solo para el
 	// aumento por % y costo + margen.
 	multiplo dinero.Centavos
-	impEtiq  ImpresoraEtiquetas // nil = sin impresora de etiquetas
-	muEtiq   sync.Mutex         // una tanda de impresión de etiquetas a la vez
+	// alertaCostoPB es alerta_costo_pb (RF-72): suba de costo que dispara la alerta; <= 0 = sin alertas.
+	alertaCostoPB dinero.PuntosBasicos
+	impEtiq       ImpresoraEtiquetas // nil = sin impresora de etiquetas
+	muEtiq        sync.Mutex         // una tanda de impresión de etiquetas a la vez
 
 	// T-PC4-01: exportación de PLU a la balanza (10.4).
 	balanza estadoBalanza
+
+	// RF-87: búsqueda tolerante y orden por más vendidos.
+	busq ConfigBusqueda
+	vend cacheVendidos
+
+	// RF-56: fotos de productos.
+	fotos  ArchivosFoto // nil = sin carpeta de fotos
+	muFoto sync.Mutex   // una escritura de foto a la vez
 }
 
 // FijarRedondeoPrecio fija el múltiplo del redondeo del precio calculado
 // (features.json, RF-40). Se llama al armar.
 func (s *Servicio) FijarRedondeoPrecio(multiplo dinero.Centavos) { s.multiplo = multiplo }
+
+// FijarAlertaCosto fija el umbral de la alerta de costo (features.json, alerta_costo_pb; RF-72).
+// Se llama al armar.
+func (s *Servicio) FijarAlertaCosto(pb dinero.PuntosBasicos) { s.alertaCostoPB = pb }
 
 // FijarImpresoraEtiquetas fija el adaptador de impresión de etiquetas (RF-15).
 // Se llama al armar.
@@ -264,7 +292,7 @@ func Nuevo(b *db.Base, repo Repositorio, r reloj.Reloj, aud *auditoria.Servicio)
 
 // NuevoConConfig arma el servicio inyectando la configuración del importador StarPOS.
 func NuevoConConfig(b *db.Base, repo Repositorio, r reloj.Reloj, aud *auditoria.Servicio, cfg dominio.ConfigImportador) *Servicio {
-	return &Servicio{base: b, repo: repo, reloj: r, aud: aud, cfgImp: cfg}
+	return &Servicio{base: b, repo: repo, reloj: r, aud: aud, cfgImp: cfg, busq: ConfigBusquedaPorDefecto()}
 }
 
 // ConfigImportador devuelve la configuración vigente del importador StarPOS.

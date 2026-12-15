@@ -61,7 +61,7 @@ func columnasDe(t *testing.T, b *db.Base, tabla string) map[string]columna {
 }
 
 // 7.2 y plan: columnas de las seis tablas, sin las de etapas futuras
-// (controla_stock, stock_milesimas, foto_path, nota_vencimiento; resolución 14).
+// (controla_stock, stock_milesimas, nota_vencimiento; resolución 14).
 func TestCatalogo_Columnas(t *testing.T) {
 	b := abrir(t)
 	fechas := []columna{
@@ -110,6 +110,7 @@ func TestCatalogo_Columnas(t *testing.T) {
 			{"margen_estimado_pb", "INTEGER", 0, 0},
 			{"precio_actualizado_en", "TEXT", 1, 0},
 			{"activo", "INTEGER", 1, 0},
+			{"foto_path", "TEXT", 0, 0}, // migración 0038 (RF-56)
 		}, fechas...), true},
 		// Borrado real (parte b): no se exige el juego exacto de columnas.
 		"codigo_barra": {[]columna{
@@ -160,7 +161,7 @@ func TestCatalogo_Columnas(t *testing.T) {
 					t.Errorf("%s.%s pk = %d; quiero %d", tabla, c.nombre, h.pk, c.pk)
 				}
 			}
-			for _, futura := range []string{"controla_stock", "stock_milesimas", "foto_path", "nota_vencimiento"} {
+			for _, futura := range []string{"controla_stock", "stock_milesimas", "nota_vencimiento"} { // foto_path llegó con 0038 (T-PC5-04)
 				if _, ok := hay[futura]; ok {
 					t.Errorf("%s.%s es de una etapa futura; no va en 0002", tabla, futura)
 				}

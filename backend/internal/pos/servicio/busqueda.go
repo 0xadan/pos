@@ -13,9 +13,11 @@ import (
 func (s *Servicio) BuscarProductos(ctx context.Context, f dominio.FiltroBusqueda) (dominio.ResultadoBusqueda, error) {
 	var out dominio.ResultadoBusqueda
 	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
-		if _, err := s.turno.ExigirTurnoAbierto(ctx, q); err != nil {
+		turno, err := s.turno.ExigirTurnoAbierto(ctx, q)
+		if err != nil {
 			return err
 		}
+		f.TurnoID = turno
 		r, err := s.cat.BuscarProductos(ctx, q, f)
 		if err != nil {
 			return err
