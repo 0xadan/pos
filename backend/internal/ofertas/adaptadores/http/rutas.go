@@ -6,11 +6,13 @@ package http
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
 
+	"pos/backend/internal/ofertas/adaptadores/cartel"
 	"pos/backend/internal/ofertas/dominio"
 	"pos/backend/internal/ofertas/servicio"
 	"pos/backend/internal/shared/db"
@@ -39,6 +41,7 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("GET /api/ofertas/sugerencias", m.sugerencias)
 		mux.HandleFunc("POST /api/ofertas/sugerencias/aceptar", m.aceptarSugerencia)
 		mux.HandleFunc("GET /api/ofertas/{id}/resultado", m.resultado)
+		mux.HandleFunc("GET /api/ofertas/{id}/cartel.pdf", m.cartel)
 		mux.HandleFunc("GET /api/ofertas/{id}", m.ver)
 		mux.HandleFunc("PUT /api/ofertas/{id}", m.modificar)
 		mux.HandleFunc("POST /api/ofertas/{id}/activar", m.activar)
@@ -171,6 +174,29 @@ func (m *manejador) ver(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	servidor.ResponderJSON(w, http.StatusOK, aSalida(o))
+}
+
+// cartel devuelve el cartel A4 de la oferta como PDF (RF-16); los errores van en JSON.
+func (m *manejador) cartel(w http.ResponseWriter, r *http.Request) {
+	id, ok := m.id(w, r)
+	if !ok {
+		return
+	}
+	c, err := m.svc.Cartel(r.Context(), id)
+	if err != nil {
+		m.fallo(w, r, err)
+		return
+	}
+	pdf, err := cartel.Generar(c)
+	if err != nil {
+		m.fallo(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`inline; filename="cartel-oferta-%d.pdf"`, id))
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(pdf)
 }
 
 func (m *manejador) crear(w http.ResponseWriter, r *http.Request) {

@@ -55,6 +55,7 @@ var Vedadas = map[string]bool{
 	"GET /api/ofertas/sugerencias":                      true,
 	"POST /api/ofertas/sugerencias/aceptar":             true,
 	"GET /api/ofertas/{id}/resultado":                   true,
+	"GET /api/ofertas/{id}/cartel.pdf":                  true,
 	"GET /api/cuentas-cobro/{id}/comisiones":            true,
 	"POST /api/cuentas-cobro/{id}/comisiones":           true,
 	"GET /api/informes/rentabilidad":                    true,
