@@ -320,7 +320,7 @@ func (s *Servicio) confirmarIntegrado(ctx context.Context, tx db.Ejecutor, v *do
 	)
 	imprimir := actual.Imprimir // basta con que lo haya pedido cualquier tramo
 	agregar := func(i IntentoQR, r respuestaIntento) {
-		integrados = append(integrados, CobroIntegrado{Tramo: len(tramos), IntentoID: i.ID, IDExterno: r.IDExterno})
+		integrados = append(integrados, CobroIntegrado{Tramo: len(tramos), IntentoID: i.ID, IDExterno: r.IDExterno, ComisionReal: r.ComisionCentavos})
 		tramos = append(tramos, tramoDeIntento(i, r))
 	}
 	for _, i := range intentos {

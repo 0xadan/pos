@@ -36,7 +36,13 @@ func (s *Servicio) CrearNota(ctx context.Context, texto string) (dominio.NotaTur
 			return err
 		}
 		ahora := s.reloj.Ahora().UTC().Truncate(time.Millisecond)
-		id, err := s.repo.InsertarNota(ctx, tx, texto, usuario, disp.ID, ahora)
+		var turno int64
+		if t, err := s.repo.TurnoAbierto(ctx, tx); err != nil {
+			return err
+		} else if t != nil {
+			turno = t.ID
+		}
+		id, err := s.repo.InsertarNota(ctx, tx, texto, usuario, disp.ID, turno, ahora)
 		if err != nil {
 			return err
 		}

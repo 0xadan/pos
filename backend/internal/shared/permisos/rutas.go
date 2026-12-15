@@ -46,6 +46,10 @@ var Vedadas = map[string]bool{
 	"POST /api/ofertas/{id}/finalizar":                  true,
 	"POST /api/ofertas/simular":                         true,
 	"GET /api/ofertas/alertas":                          true,
+	"GET /api/cuentas-cobro/{id}/comisiones":            true,
+	"POST /api/cuentas-cobro/{id}/comisiones":           true,
+	"GET /api/informes/rentabilidad":                    true,
+	"GET /api/informes/mapa-productos":                  true,
 }
 
 // Permitidas son los patrones que el Cajero sí puede usar. Una prueba recorre todos los
@@ -178,6 +182,9 @@ var Permitidas = map[string]bool{
 	"GET /api/fiscal/pendientes":                          true,
 	"POST /api/fiscal/pendientes/{id}/reintentar":         true,
 	"GET /api/fiscal/tope":                                true,
+	"GET /api/fiscal/conciliacion":                        true,
+	"GET /api/fiscal/exportacion/comprobantes":            true,
+	"GET /api/fiscal/exportacion/paquete":                 true,
 	"POST /api/ia/categorizacion/sugerir":                 true,
 	"PUT /api/ia/clave":                                   true,
 	"POST /api/ia/clave/borrar":                           true,

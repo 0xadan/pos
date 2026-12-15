@@ -175,7 +175,7 @@ func (a *Adaptador) BuscarTransferencias(ctx context.Context, intentoID int64, d
 	out := make([]servicio.CandidataTransferencia, 0, len(pagos))
 	for _, p := range pagos {
 		out = append(out, servicio.CandidataTransferencia{ID: p.ID, MontoCentavos: p.Monto, Creado: p.Creado.UTC(),
-			E2EFin: pagosdominio.FinE2E(p.E2EID, 6)})
+			E2EFin: pagosdominio.FinE2E(p.E2EID, 6), ComisionCentavos: p.ComisionCentavos})
 	}
 	return out, nil
 }

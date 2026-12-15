@@ -94,6 +94,9 @@ type Repositorio interface {
 	ConfigurarFacturacionCuenta(ctx context.Context, tx db.Ejecutor, id int64, activo bool, desde *time.Time, rubroID *int64, ahora time.Time) (dominio.CuentaCobro, error)
 	RubroHabilitado(ctx context.Context, q db.Ejecutor, cuit string, rubroID int64) (bool, error)
 	RubroExiste(ctx context.Context, q db.Ejecutor, rubroID int64) (bool, error)
+
+	InsertarComision(ctx context.Context, tx db.Ejecutor, cuentaID int64, d dominio.DatosComision, vigenteDesde time.Time, usuarioID int64, ahora time.Time) (dominio.ComisionCobro, error)
+	ListarComisiones(ctx context.Context, q db.Ejecutor, cuentaID int64) ([]dominio.ComisionCobro, error)
 }
 
 // Servicio orquesta los casos de uso de pagos.

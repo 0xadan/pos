@@ -146,6 +146,8 @@ type CobroIntegrado struct {
 	Tramo     int // posición en Tramos
 	IntentoID int64
 	IDExterno string
+	// ComisionReal es la comisión que informó MP del pago externo (RN-26); nil si no llegó.
+	ComisionReal *dinero.Centavos
 }
 
 // PagoRegistrado representa un pago de venta ya guardado en la base.
@@ -323,6 +325,9 @@ type Repositorio interface {
 	ListarVentasEntre(ctx context.Context, q db.Ejecutor, f FiltroVentas) ([]VentaResumen, error)
 	// DatosInforme lee ventas, devoluciones de venta y rubros de [desde, hasta) (RF-64).
 	DatosInforme(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) (dominio.DatosInforme, error)
+	// DatosRentabilidad y ProductosMapa leen lo que necesitan la rentabilidad neta y el mapa (RF-22, RN-26).
+	DatosRentabilidad(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) (dominio.DatosRentabilidad, error)
+	ProductosMapa(ctx context.Context, q db.Ejecutor) ([]dominio.ProductoMapa, error)
 	// EventosControl lee de LOG_AUDITORIA los cajones sin venta, las devoluciones
 	// y los descuentos de [desde, hasta), con nombres de usuario y autorizante (RF-76).
 	EventosControl(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) ([]dominio.FilaAuditoriaControl, error)
@@ -379,6 +384,9 @@ type Servicio struct {
 	comprobantes ComprobantesVenta
 	// T-PC5-01: ofertas en la línea de venta (nil = sin ofertas).
 	ofertas Ofertas
+	// T-PC5-06: comisiones de cobro y umbrales del mapa (RF-22, RN-26).
+	comisiones Comisiones
+	cfgMapa    dominio.ConfigRentabilidad
 	// T-PC3-07: Nota de Crédito por devolución (nil = sin NC).
 	notas NotasCredito
 	// T-DIS-04: impresión del informe de ventas a pedido (nil = sin impresora).

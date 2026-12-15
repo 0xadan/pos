@@ -245,6 +245,11 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	var cobrosVigentes atomic.Pointer[pagosdominio.ConfigCobrosRecibidos]
 	cobrosVigentes.Store(&cfgCobrosRecibidos)
 
+	cfgRentabilidad, err := cargarConfigRentabilidad(filepath.Join(cfg.DirConfig, "rentabilidad.json"))
+	if err != nil {
+		logger.Error("no arranca: rentabilidad.json no es válido", "error", err)
+		return err
+	}
 	cfgBalanza, err := cargarConfigBalanza(filepath.Join(cfg.DirConfig, "balanza.json"))
 	if err != nil {
 		logger.Error("no arranca: balanza.json inválido", "error", err)
@@ -419,7 +424,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		features.ImpresionModo, features.ImpresionDefault).ConPagos(pospagos.Nuevo(svcPagos)).
 		ConCoordinadorCuentaMP(limiteMP)
 	svcPagos.ConAlReconectarMP(svcPOS.CuentaReconectada)
-	svcPOS.ConOfertas(posofertas.Nuevo(svcOfertas)) // T-PC5-01: ofertas en la línea de venta
+	svcPOS.ConOfertas(posofertas.Nuevo(svcOfertas))                 // T-PC5-01: ofertas en la línea de venta
+	svcPOS.ConComisiones(pospagos.Nuevo(svcPagos), cfgRentabilidad) // T-PC5-06: rentabilidad neta y mapa (RF-22, RN-26)
 
 	// Política de facturación (T-PC3-04, ADR 0040): una sola implementación (RN-01). Una clave desconocida corta el arranque.
 	clavePolitica := features.PoliticaFacturacion
@@ -588,6 +594,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		pagoshttp.Rutas(svcPagos, logger),
 		backupshttp.Rutas(svcBackups, logger),
 		fiscalhttp.Rutas(svcFiscal, logger),
+		fiscalhttp.RutasConciliacion(fiscalservicio.NuevoConciliador(base, repoFiscal, svcFiscal, reloj.Sistema{}), logger), // T-PC5-08
 		poshttp.Rutas(svcPOS, logger),
 		ofertashttp.Rutas(svcOfertas, logger),
 		atajos.Rutas(mapaAtajos, features.LectorUmbralMs, logger),
