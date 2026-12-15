@@ -3,7 +3,7 @@
 | Campo | Valor |
 | :--- | :--- |
 | Fase actual | F7 — cerrada salvo [Frontend] |
-| Próximo paso | la pantalla (FRONTEND-PENDIENTE). Si la migración 0043 aún no llegó a main: la tarea espera las 0040 (CIERRE-PC-4-H4), 0041 (T-PC5-06) y 0042 (T-PC5-11) |
+| Próximo paso | la pantalla (docs/tareas/FRONTEND-PENDIENTE.md). Migración 0043 integrada tras la 0042 |
 | Plan aprobado | sí (Dueño delegado = el carril, decisiones conservadoras en 02-plan.md; sin subagentes) |
 | Etapa | PC-5 |
 | Modo | backend (nivel 4, carril c2) |

@@ -219,7 +219,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
   *Acepta:* CP-64, CP-65 y los escenarios `@PC-5` de HU-01.
 - [ ] **T-PC5-12 Combos sugeridos y resultado de ofertas.** Combos sugeridos desde las ventas (RF-85 a) y resultado real de cada oferta al terminar su vigencia (RF-85 b). Depende de T-PC5-06: usa su rentabilidad real o estimada (RF-85, RN-25).
   *Acepta:* escenario "Combo sugerido desde las ventas" de HU-11.
-- [ ] **T-PC5-07 Mermas y consumo interno.** RF-51.
+- [ ] **T-PC5-07 Mermas y consumo interno.** *(cerrada salvo [Frontend]: backend listo, falta la pantalla)* RF-51.
   *Acepta:* CP-15 (parte de merma).
 - [ ] **T-PC5-08 Exportación mensual por CUIT y conciliación del mes.** *(cerrada salvo [Frontend]: backend listo, falta la pantalla de conciliación)* CSV/Excel de comprobantes por CUIT, conciliación de cobros digitales contra comprobantes y paquete del mes para el contador (RF-48, RF-89). Depende de PC-3 (T-PC3-04, T-PC3-07, T-PC3-08, T-PC3-09 y T-PC3-11).
   *Acepta:* el CSV de cada CUIT suma facturas − NC del mes; CP-68, CP-69 y el escenario `@PC-5` de HU-12.
