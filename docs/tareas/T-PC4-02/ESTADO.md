@@ -2,9 +2,9 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F2 — esperando aprobación del Dueño (plan escrito; la sesión se cortó por cupo antes de la consulta de qa-pruebas: revisar que el plan de pruebas esté completo) |
-| Próximo paso | El Dueño aprueba o pide cambios con `/pos:aprobar`; después F3 |
-| Plan aprobado | no |
+| Fase actual | F2 — plan aprobado |
+| Próximo paso | F3: qa-pruebas completa «Plan de pruebas» de 02-plan.md y escribe las pruebas que fallan, antes de implementar |
+| Plan aprobado | sí (Dueño, 2026-12-14) |
 | Commit base | b929cb730fb86216e77d3b288cce22d06139bead |
 | Etapa | PC-4 |
 | Marcas | ninguna |
@@ -16,7 +16,7 @@
 - (ninguna)
 
 ## Decisiones tomadas en la tarea
-- (ninguna)
+- (Dueño) Plan aprobado con los supuestos 1 a 15 tal como están. La sección «Plan de pruebas» de 02-plan.md estaba vacía: qa-pruebas la completa al empezar F3, antes de implementar.
 
 ## Bitácora
 | Fecha | Herramienta / agente | Fase | Nota |

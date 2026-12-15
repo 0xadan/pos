@@ -1,6 +1,6 @@
 # Plan — T-PC4-02 Usuarios Cajero, roles y cambio de operador
 
-Estado: **esperando aprobación del Dueño** (autonomía nivel 2)
+Estado: aprobado (2026-12-14)
 
 ## Resumen (lo que ve el Dueño)
 El Dueño puede dar de alta, dar de baja y cambiarle el PIN a cada Cajero, siempre con su propio PIN y con auditoría. La caja guarda quién está operando en cada dispositivo. Con `POST /api/operador` (la tecla `U`, que llega con la pantalla) se elige un usuario y se ingresa su PIN, y el ticket en espera no se pierde.
