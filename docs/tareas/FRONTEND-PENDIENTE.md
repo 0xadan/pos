@@ -28,3 +28,9 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Teclas: ninguna.
 - Falta probar en pantalla: `@PC-4` HU-19 «Aviso de backup fallido» y «Resumen diario por WhatsApp» (Playwright, `POS_DRIVE=falso`).
 - Notas para el diseño: dos niveles (advertencia, grave); sin avisos no se muestra nada; el resumen se abre en `wa.me` sin teléfono y se puede copiar el texto. Contrato completo en `docs/tareas/T-PC4-04/02-plan.md`. El 404 de un cierre que no existe o sigue abierto usa el código `no_existe`.
+## T-PC4-05 — Informe de aperturas de cajón y anulaciones
+- Pantalla o sección: «Informe de control» dentro de Informes (junto al informe de ventas), con el mismo selector de período.
+- Rutas: `GET /api/informes/control?desde&hasta`, `GET /api/informes/control.csv?desde&hasta`.
+- Teclas: ninguna.
+- Falta probar en pantalla: escenario `@PC-4` «Informe de aperturas de cajón y anulaciones» (HU-19) con Playwright: 3 aperturas sin venta y 2 anulaciones en la semana, cada evento con fecha, usuario, autorizante y motivo; bajar el CSV.
+- Notas para el diseño: resumen arriba (cajones, anulaciones, descuentos, importes) y total por usuario; tabla de eventos con tipo, fecha y hora, usuario, autorizante, motivo y importe; estado vacío «Sin eventos en el período». El motivo puede venir vacío (cajón y descuento): mostrar «—».
