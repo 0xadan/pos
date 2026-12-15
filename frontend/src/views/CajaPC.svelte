@@ -956,7 +956,7 @@
             <span>Cobros recibidos sin venta</span>
             {#if cobrosPendientes > 0}
               <span
-                class="rounded-full bg-info-fondo px-[0.55em] py-[0.1em] text-[0.85em] text-info-texto tabular-nums"
+                class="rounded-full bg-info-fondo px-[0.55em] py-[0.1em] text-[0.85em] leading-[normal] text-info-texto tabular-nums"
                 data-testid="contador-cobros-recibidos">{textoCobrosNuevos(cobrosPendientes)}</span
               >
             {/if}

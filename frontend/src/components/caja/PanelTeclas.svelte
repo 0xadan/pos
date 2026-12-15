@@ -17,7 +17,7 @@
     {#each filas as fila (fila.tecla + fila.accion)}
       <li class="flex justify-between gap-[0.5em]">
         <span>{fila.accion}</span>
-        <span class="whitespace-nowrap rounded-tecla border border-b-2 border-tecla-borde bg-tecla-fondo px-[0.45em] py-[0.2em] font-mono text-[0.8em] font-semibold text-tinta shadow-[0_1px_3px_rgba(27,29,31,0.25)]">{fila.tecla}</span>
+        <span class="whitespace-nowrap rounded-[5px] border border-b-2 border-tecla-borde bg-tecla-fondo px-[0.45em] py-[0.1em] font-caja-mono text-[0.8em] font-semibold text-tinta shadow-[0_1px_3px_rgba(27,29,31,0.25)]">{fila.tecla}</span>
       </li>
     {/each}
   </ul>
