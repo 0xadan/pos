@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — implementación |
-| Próximo paso | qa-pruebas escribe las pruebas del plan (rojas), dev-backend implementa |
+| Fase actual | F4 — revisión (ronda 1) |
+| Próximo paso | Juntar hallazgos de alcance, datos, dinero y seguridad en 04-revision.md; corregir; F5 verificador |
 | Plan aprobado | sí (Dueño delegado, 2026-12-15) |
 | Commit base | 7924eadaa4e2bfceac8fb6d39bca8a4002e78836 |
 | Etapa | PC-5 |
@@ -28,3 +28,5 @@
 | 2026-12-15 | Claude Code (carril c1, autónomo) | F1→F2 | T-PC5-01 integrada en main: `git merge main` sin conflictos y `cola.py desbloquear`. Ojo: el trigger `oferta_estados` aborta cualquier UPDATE sobre una oferta FINALIZADA (afecta registrar `publicada_en`). |
 | 2026-12-15 | arquitecto | F2 | 02-plan.md: GET /api/ofertas/{id}/publicacion y POST /api/ofertas/{id}/publicada, sin migración, archivos nuevos publicacion.go. |
 | 2026-12-15 | Dueño delegado | Parada 1 | APROBADO. |
+| 2026-12-15 | qa-pruebas | F3 | Pruebas rojas: dominio, servicio, permisos y cmd/server (03-pruebas.md). |
+| 2026-12-15 | dev-backend | F3 | Implementación en verde: make test (Go 83 ok) y make lint en verde. Commit 94c8752. |

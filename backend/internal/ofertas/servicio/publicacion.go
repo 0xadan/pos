@@ -123,7 +123,7 @@ func (s *Servicio) MarcarPublicada(ctx context.Context, id int64) (Publicada, er
 	if s.pubRepo == nil {
 		return Publicada{}, errSinPublicacion
 	}
-	ahora := s.ahora()
+	ahora := s.ahora().UTC().Truncate(time.Millisecond) // lo mismo que guarda la base
 	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		g, ok, err := s.repo.Leer(ctx, tx, id)
 		if err != nil {

@@ -35,8 +35,12 @@ func (r *Repositorio) LeerPublicada(ctx context.Context, q db.Ejecutor, id int64
 
 // MarcarPublicada guarda la fecha; no toca updated_at ni ningún otro campo.
 func (r *Repositorio) MarcarPublicada(ctx context.Context, q db.Ejecutor, id int64, ahora time.Time) error {
-	if _, err := q.ExecContext(ctx, `UPDATE oferta SET publicada_en = ? WHERE id = ? AND deleted_at IS NULL`, db.Fecha(ahora), id); err != nil {
+	res, err := q.ExecContext(ctx, `UPDATE oferta SET publicada_en = ? WHERE id = ? AND deleted_at IS NULL`, db.Fecha(ahora), id)
+	if err != nil {
 		return fmt.Errorf("marcar publicada: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		return fmt.Errorf("marcar publicada: filas afectadas %d: %v", n, err)
 	}
 	return nil
 }
