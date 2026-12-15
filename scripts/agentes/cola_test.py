@@ -288,26 +288,57 @@ class FrenoDeComandos(unittest.TestCase):
                   "cat <<'EOT' > a.md\nnunca git push ni rm -rf\nEOT", "make test"):
             self.assertIsNone(proteger_bash.motivo(c, True), c)
 
-    def test_rm_rf_solo_adentro_de_la_carpeta_de_la_iteracion(self):
-        # /tmp/mut-pc3-11-r2 (4,3 GB) y /tmp/auditpc5b quedaron porque el agente no podía borrar sus copias.
-        tmp = "/home/x/.cache/pos-tmp/c2/20261215-iter-4"
-        for c in ('rm -rf "$TMPDIR/mut"', "rm -rf $TMPDIR/mut $TMPDIR/out", "rm -rf ${TMPDIR}/copia",
-                  f"rm -rf {tmp}/mut", "rm -fr $TMPDIR/mut/*", "cd backend && rm -rf \"$TMPDIR/a\" && go test ./..."):
-            self.assertIsNone(proteger_bash.motivo(c, True, tmp), c)
-        for c in ("rm -rf /tmp/mut", "rm -rf $TMPDIR", "rm -rf $TMPDIR/", "rm -rf $TMPDIR/..", "rm -rf $TMPDIR/../c1",
-                  "rm -rf $OTRA/x", "rm -rf $TMPDIR/$X", "rm -rf $TMPDIR/a dist", "rm -rf dist", "rm -rf ~/.cache/pos-tmp",
-                  "rm -rf /home/x/.cache/pos-tmp/c1/iter/mut", "rm -rf $TMPDIR/a; rm -rf dist"):
-            self.assertIsNotNone(proteger_bash.motivo(c, True, tmp), c)
-        self.assertIsNotNone(proteger_bash.motivo('rm -rf "$TMPDIR/mut"', True, None))  # sin carpeta de iteración
-
     def test_en_un_carril_nada_en_rutas_fijas_de_tmp(self):
-        tmp = "/home/x/.cache/pos-tmp/c2/iter"
+        # /tmp/mut-pc3-11-r2 (4,3 GB) y /tmp/auditpc5b quedaron para siempre fuera de la carpeta de la iteración.
         for c in ("cp -r backend /tmp/mutdir", "go test ./... > /tmp/maketest-pc5.log", "mkdir -p /tmp/auditpc5b", "cd /tmp/x && ls"):
-            self.assertIsNotNone(proteger_bash.motivo(c, True, tmp), c)
+            self.assertIsNotNone(proteger_bash.motivo(c, True), c)
         for c in ('cp -r backend "$TMPDIR/mutdir"', "go test ./... > $TMPDIR/test.log", "ls /tmp", "df -h /tmp",
-                  "cat /tmp/claude-1000/x", "cola.py nota Bitácora 'borrar /tmp/x a mano'"):
-            self.assertIsNone(proteger_bash.motivo(c, True, tmp), c)
+                  "cat /tmp/claude-1000/x", "cola.py nota Bitácora 'borrar /tmp/x a mano'",
+                  'scripts/agentes/borrar-tmp.sh "$TMPDIR/mut"'):
+            self.assertIsNone(proteger_bash.motivo(c, True), c)
         self.assertIsNone(proteger_bash.motivo("cp a /tmp/x", False))  # con el Dueño no se frena
+
+
+class BorrarTmp(unittest.TestCase):
+    """scripts/agentes/borrar-tmp.sh: lo único que borra recursivo en un carril, y solo adentro de $TMPDIR."""
+
+    def setUp(self):
+        self.raiz = Path(tempfile.mkdtemp())
+        self.base = self.raiz / "pos-tmp"
+        self.tmp = self.base / "c2" / "20261215-iter-4"
+        (self.tmp / "mut" / "sub").mkdir(parents=True)
+        (self.tmp / "mut" / "sub" / "a.go").write_text("x")
+        (self.tmp / "mut" / "sub").chmod(0o555)  # como el caché de módulos de Go
+        self.afuera = self.raiz / "afuera"
+        self.afuera.mkdir()
+        (self.tmp / "enlace").symlink_to(self.afuera)
+
+    def tearDown(self):
+        import shutil
+        for p in self.raiz.rglob("*"):
+            if p.is_dir() and not p.is_symlink():
+                p.chmod(0o755)
+        shutil.rmtree(self.raiz)
+
+    def correr(self, *rutas, tmpdir=None):
+        import subprocess
+        env = dict(os.environ, POS_TMP_BASE=str(self.base), TMPDIR=str(tmpdir or self.tmp))
+        return subprocess.run(["bash", str(AQUI / "borrar-tmp.sh"), *rutas], env=env, capture_output=True, text=True).returncode
+
+    def test_borra_adentro_aunque_sea_de_solo_lectura(self):
+        self.assertEqual(self.correr(str(self.tmp / "mut")), 0)
+        self.assertFalse((self.tmp / "mut").exists())
+
+    def test_rechaza_lo_de_afuera_sin_borrar_nada(self):
+        for rutas in ([str(self.afuera)], [str(self.tmp)], [str(self.tmp) + "/"], [str(self.tmp / "..")],
+                      [str(self.tmp / "enlace")], [str(self.tmp / "mut"), str(self.afuera)], []):
+            self.assertEqual(self.correr(*rutas), 2, rutas)
+            self.assertTrue((self.tmp / "mut").exists(), rutas)
+            self.assertTrue(self.afuera.exists(), rutas)
+
+    def test_rechaza_un_tmpdir_que_no_es_de_una_iteracion(self):
+        self.assertEqual(self.correr(str(self.afuera / "x"), tmpdir=self.afuera), 2)
+        self.assertEqual(self.correr(str(self.base / "c2" / "x"), tmpdir=self.base / "c2"), 2)
 
     def test_fuera_de_un_carril_solo_frena_las_esperas_colgadas(self):
         self.assertIsNone(proteger_bash.motivo("git push", False))
