@@ -219,3 +219,29 @@ func TestOperadorModulos_CobroManualDelCajeroPidePIN(t *testing.T) {
 		t.Errorf("COBRO_DIGITAL_MANUAL: usuario=%d autorizado_por=%v; quiero Ana y el Dueño", usuario, aut)
 	}
 }
+
+// RF-32 / RN-21: la reimpresión (P) queda a nombre del Cajero que la pidió, no del Dueño.
+func TestOperadorModulos_ReimpresionALaVozDelCajero(t *testing.T) {
+	c := arrancarOperador(t)
+	c.conTurnoYProducto()
+	c.ticketConItems(1)
+	ana := c.cajeroEnCaja()
+	if s, b := c.post("/api/caja/ticket/cobrar", map[string]any{
+		"pagos": []map[string]any{{"medio": "EFECTIVO", "monto_centavos": 300_000, "efectivo_recibido_centavos": 300_000}},
+	}); s != http.StatusOK {
+		t.Fatalf("cobrar = %d %s", s, b)
+	}
+	if s, b := c.post("/api/caja/ticket/reimprimir-ultimo", map[string]any{}); s != http.StatusOK && s != http.StatusAccepted && s != http.StatusNoContent {
+		t.Fatalf("reimprimir = %d %s", s, b)
+	}
+	base := abrirBase(t, c.dir)
+	defer func() { _ = base.Cerrar() }()
+	var usuario int64
+	if err := base.Lector().QueryRowContext(t.Context(),
+		"SELECT usuario_id FROM log_auditoria WHERE accion = 'TICKET_REIMPRESO' ORDER BY id DESC LIMIT 1").Scan(&usuario); err != nil {
+		t.Fatal(err)
+	}
+	if usuario != ana {
+		t.Errorf("TICKET_REIMPRESO a nombre de %d; quiero Ana (%d)", usuario, ana)
+	}
+}
