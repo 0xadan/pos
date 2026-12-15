@@ -53,3 +53,16 @@ export function conComaDecimal(entrada: string): string {
   if (entrada.includes(',')) return entrada
   return `${entrada === '' ? '0' : entrada},`
 }
+
+/**
+ * La tecla «.» del teclado numérico en un campo con cursor o selección (CampoConUnidad): pone la coma decimal
+ * donde está el cursor o en lugar de lo elegido, con «0» adelante si no queda nada antes («,5» no se entiende).
+ * Si ya hay una coma fuera de lo elegido, no cambia nada. Devuelve el texto nuevo y el cursor tras la coma.
+ */
+export function comaEnCursor(texto: string, inicio: number, fin: number): { texto: string; cursor: number } | null {
+  const antes = texto.slice(0, inicio)
+  const despues = texto.slice(fin)
+  if (antes.includes(',') || despues.includes(',')) return null
+  const coma = antes === '' ? '0,' : ','
+  return { texto: `${antes}${coma}${despues}`, cursor: antes.length + coma.length }
+}

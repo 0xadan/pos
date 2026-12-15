@@ -5,11 +5,11 @@
   // foco se ve con miles («3.300»); con el foco se edita la entrada sin miles («3300») y lo tecleado no se reescribe,
   // así el cursor no salta. Al salir, si se entiende (lib/formProducto, centavosDeCampo: «3.300», «12.50»,
   // «3.300,50»), queda la entrada canónica; si no, se marca en rojo con el aviso debajo y no se corrige en silencio.
-  // El «.» del teclado numérico es la coma decimal (conComaDecimal, como el cobro y el producto rápido). Relevamiento
+  // El «.» del teclado numérico es la coma decimal (comaEnCursor: con todo elegido, como al entrar con Tab, queda «0,»). Relevamiento
   // completo 76/77. `modal`: recuadro de 56 y texto 20 de los modales (boceto CompraNuevoProducto); `derecha`: el
   // número a la derecha.
   import { digitosAntes, entradaCanonica, importeCampoValido, importeVisible, posicionTrasDigitos } from '../../lib/formProducto'
-  import { conComaDecimal } from '../../lib/montoEntrada'
+  import { comaEnCursor } from '../../lib/montoEntrada'
 
   interface Props {
     id: string
@@ -81,17 +81,12 @@
   function alTeclear(ev: KeyboardEvent): void {
     if (ev.code !== 'NumpadDecimal' || ev.ctrlKey || ev.altKey || ev.metaKey) return
     ev.preventDefault()
-    if (valor.includes(',')) return
     const c = ev.currentTarget as HTMLInputElement
-    const pos = c.selectionStart ?? valor.length
-    if (pos >= valor.length) {
-      valor = conComaDecimal(valor)
-      c.value = valor
-    } else {
-      valor = `${valor.slice(0, pos)},${valor.slice(c.selectionEnd ?? pos)}`
-      c.value = valor
-      c.setSelectionRange(pos + 1, pos + 1)
-    }
+    const r = comaEnCursor(c.value, c.selectionStart ?? c.value.length, c.selectionEnd ?? c.value.length)
+    if (r === null) return
+    valor = r.texto
+    c.value = valor
+    c.setSelectionRange(r.cursor, r.cursor)
   }
 </script>
 

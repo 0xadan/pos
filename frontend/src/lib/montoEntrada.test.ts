@@ -1,7 +1,7 @@
 // T-DIS-05 tanda 4: el monto que se escribe en pesos (RNF-12: sin float; el valor sale en centavos enteros).
 import { describe, expect, it } from 'vitest'
 import { parsearCentavos } from './dinero'
-import { conComaDecimal, entradaDesdeTexto, formatearEntrada, sinComaFinal } from './montoEntrada'
+import { comaEnCursor, conComaDecimal, entradaDesdeTexto, formatearEntrada, sinComaFinal } from './montoEntrada'
 
 describe('entradaDesdeTexto', () => {
   it.each([
@@ -69,5 +69,34 @@ describe('coma', () => {
     expect(conComaDecimal('1250')).toBe('1250,')
     expect(conComaDecimal('1250,5')).toBe('1250,5')
     expect(conComaDecimal('')).toBe('0,')
+  })
+})
+
+// Relevamiento completo, bajas del comparador: el «.» numérico con todo elegido (como queda al entrar con Tab).
+describe('comaEnCursor', () => {
+  it.each([
+    // todo elegido: reemplaza por «0,» haya coma o no
+    ['3300,50', 0, 7, { texto: '0,', cursor: 2 }],
+    ['3300', 0, 4, { texto: '0,', cursor: 2 }],
+    // cursor al final o en el medio
+    ['3300', 4, 4, { texto: '3300,', cursor: 5 }],
+    ['3300', 2, 2, { texto: '33,00', cursor: 3 }],
+    ['50', 0, 0, { texto: '0,50', cursor: 2 }],
+    ['', 0, 0, { texto: '0,', cursor: 2 }],
+    // parte elegida
+    ['3300', 2, 4, { texto: '33,', cursor: 3 }],
+    ['12,50', 2, 5, { texto: '12,', cursor: 3 }],
+  ])('%s [%i,%i]', (t, i, f, esperado) => {
+    expect(comaEnCursor(t, i, f)).toEqual(esperado)
+  })
+
+  it('con una coma fuera de lo elegido no cambia nada', () => {
+    expect(comaEnCursor('12,50', 5, 5)).toBeNull()
+    expect(comaEnCursor('12,50', 0, 1)).toBeNull()
+  })
+
+  it('«0,» y después «5» se entiende como 50 centavos', () => {
+    const r = comaEnCursor('3300', 0, 4)!
+    expect(parsearCentavos(`${r.texto}5`)).toBe(50)
   })
 })

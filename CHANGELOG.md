@@ -4,6 +4,10 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Cambiado
+- **Relevamiento del diseño:** se repasaron todas las pantallas contra el diseño «Mostrador» y se corrigió lo que no coincidía.
+  - **Caja:** al pie del panel aparece una franja con los cobros recibidos sin venta. Con la caja vacía se ve lo recibido en efectivo. Las medidas quedan como en el diseño.
+  - **Cobro:** «Confirmar a mano» es un enlace en el panel y se llega con `Tab`. El cobro de cuenta en Clientes es igual al de la caja.
+  - **Gestión:** «Nuevo producto» se abre desde la compra más simple. En la ficha los importes llevan punto de miles (el punto es de miles solo con grupos de tres: «3.300»). La fecha del tope sale como dd/mm/aaaa. El ticket promedio va en pesos enteros, redondeado por el sistema. Con todo el importe elegido, el «.» del teclado numérico lo reemplaza por «0,».
 - T-DIS-06: **pantallas de gestión con el diseño «Mostrador».** Cambia cómo se ven y cómo se tocan; las reglas, el PIN y la auditoría no cambian.
   - **Barra lateral** a la izquierda con «Volver a la caja», Productos, Clientes, Compras, Cobros recibidos (con cuántos hay para revisar), Facturación pendiente (con cuántas faltan) y Configuración. `Esc` vuelve un paso.
   - **Productos:** buscador, filtros (Pesables, Dados de baja, categoría, rubro, marca y proveedor) y la ficha en su propia página. **«Aumento masivo»** con vista previa y confirmación. «Categorías y rubros» y «Exportar a la balanza» están en «Más».
