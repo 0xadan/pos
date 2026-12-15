@@ -3,6 +3,7 @@ package servicio
 import (
 	"context"
 	"errors"
+	"pos/backend/internal/shared/operador"
 	"strings"
 	"time"
 
@@ -72,7 +73,8 @@ func (s *Servicio) verificarPINPara(ctx context.Context, pin registro.Secreto, a
 	}); err != nil {
 		return sesion.Dispositivo{}, 0, 0, err
 	}
-	if strings.TrimSpace(string(pin)) == "" {
+	operadorID = operador.ID(ctx, operadorID)
+	if strings.TrimSpace(string(pin)) == "" && !(s.pin != nil && s.pin.DuenoVerificado(ctx)) {
 		return sesion.Dispositivo{}, 0, 0, dominio.ErrPINRequerido
 	}
 	if s.pin == nil {

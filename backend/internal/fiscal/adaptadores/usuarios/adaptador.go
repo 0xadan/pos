@@ -30,10 +30,13 @@ func (a *Adaptador) VerificarDueno(ctx context.Context, accion string, operadorI
 		return aut.AutorizadoPor, nil
 	case errors.Is(err, sharedusuarios.ErrFormatoPIN):
 		return 0, dominio.ErrPINFormato
-	case errors.Is(err, sharedusuarios.ErrPINIncorrecto):
+	case errors.Is(err, sharedusuarios.ErrPINIncorrecto) && !sharedusuarios.EsBloqueo(err):
 		return 0, dominio.ErrPINIncorrecto
 	case errors.Is(err, sharedusuarios.ErrSinDueno), errors.Is(err, sharedusuarios.ErrPINSinConfigurar):
 		return 0, dominio.ErrFaltaDueno
 	}
 	return 0, err
 }
+
+// DuenoVerificado dice si el Dueño entró con su PIN en este dispositivo (RF-32).
+func (a *Adaptador) DuenoVerificado(ctx context.Context) bool { return a.svc.Exento(ctx) }

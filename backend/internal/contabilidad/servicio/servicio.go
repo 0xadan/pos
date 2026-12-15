@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"pos/backend/internal/shared/usuarios"
 	"time"
 
 	"pos/backend/internal/contabilidad/dominio"
@@ -172,6 +173,8 @@ type Servicio struct {
 	fiadoEnabled bool
 	pub          PublicadorOutbox
 	crearBackup  func(context.Context, int64, registro.Secreto) error
+	pin          AutorizadorPIN
+	salud        *salud
 
 	// Receptor del cobro de cuenta (T-PC3-12): inyectadas para no importar fiscal.
 	topeReceptor    func() dinero.Centavos
@@ -204,6 +207,18 @@ func (s *Servicio) ConOutbox(pub PublicadorOutbox) *Servicio {
 // ConBackup conecta la copia local que se crea después de confirmar el Cierre Z.
 func (s *Servicio) ConBackup(crear func(context.Context, int64, registro.Secreto) error) *Servicio {
 	s.crearBackup = crear
+	return s
+}
+
+// AutorizadorPIN es el puerto del PIN del Dueño (RN-21); lo cumple *usuarios.Servicio.
+type AutorizadorPIN interface {
+	RequierePIN(ctx context.Context, sol usuarios.Solicitud) (usuarios.Autorizacion, error)
+}
+
+// ConPIN conecta la verificación del PIN del Dueño que pide un Cajero al confirmar
+// a mano un cobro digital de cuenta (RF-77). Sin ella ese cobro falla cerrado.
+func (s *Servicio) ConPIN(p AutorizadorPIN) *Servicio {
+	s.pin = p
 	return s
 }
 

@@ -196,6 +196,9 @@ func datosInvalidos(w stdhttp.ResponseWriter) {
 // fallo traduce un error del servicio. Los mensajes son cortos y nunca llevan
 // el texto de un error de Google (puede traer secretos).
 func (m *manejador) fallo(w stdhttp.ResponseWriter, err error) {
+	if usuarios.ResponderBloqueado(w, err) {
+		return
+	}
 	var lim dominio.ErrLimite
 	switch {
 	case errors.Is(err, usuarios.ErrFormatoPIN):

@@ -414,7 +414,7 @@ func TestUsuario_NoExponeElHash(t *testing.T) {
 	for i := range tipo.NumField() {
 		campos = append(campos, tipo.Field(i).Name)
 	}
-	if want := []string{"ID", "Nombre", "Rol", "TienePIN", "Activo"}; !slices.Equal(campos, want) {
+	if want := []string{"ID", "Nombre", "Rol", "TienePIN", "Activo", "BloqueadoHasta"}; !slices.Equal(campos, want) {
 		t.Errorf("campos de Usuario = %v; quiero %v", campos, want)
 	}
 }
@@ -648,8 +648,8 @@ func TestRequierePIN_SinDueno(t *testing.T) {
 	}
 }
 
-// b22 — Hueco 7 (el bloqueo es de PC-4), contrato 6: los rechazos no tocan
-// intentos_fallidos ni bloqueado_hasta; cada uno deja su fila.
+// b22 — T-PC4-02 reemplaza el hueco 7 de PC-1: un PIN incorrecto suma un intento
+// (2 de 3 rechazos: el de formato no suma) y no llega al bloqueo; cada rechazo deja su fila.
 func TestRequierePIN_NoTocaIntentosFallidos(t *testing.T) {
 	e := nuevoEntorno(t)
 	id := e.duenoConPIN()
@@ -663,11 +663,12 @@ func TestRequierePIN_NoTocaIntentosFallidos(t *testing.T) {
 		}
 	}
 	despues := e.usuarios()[0]
+	antes.intentos = 2 // lo único que cambia
 	if despues != antes {
 		t.Errorf("la fila del Dueño cambió:\nantes   %+v\ndespués %+v", antes, despues)
 	}
-	if despues.intentos != 0 || despues.bloqueado.Valid {
-		t.Errorf("intentos_fallidos %d, bloqueado_hasta %v; quiero 0 y NULL", despues.intentos, despues.bloqueado)
+	if despues.intentos != 2 || despues.bloqueado.Valid {
+		t.Errorf("intentos_fallidos %d, bloqueado_hasta %v; quiero 2 y NULL", despues.intentos, despues.bloqueado)
 	}
 	if n := len(e.auditoria()) - filas; n != 3 {
 		t.Errorf("hay %d filas nuevas de auditoría; quiero 3", n)

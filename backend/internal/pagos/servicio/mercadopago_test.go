@@ -775,3 +775,5 @@ func TestAlReconectarMP_Avisa_H12d(t *testing.T) {
 		t.Fatalf("avisadas = %v; quiero la cuenta %d dos veces", avisadas, c.ID)
 	}
 }
+
+func (p *pinDoble) DuenoVerificado(context.Context) bool { return false }

@@ -3,6 +3,7 @@ package servicio
 import (
 	"context"
 	"errors"
+	"pos/backend/internal/shared/operador"
 	"time"
 
 	"pos/backend/internal/contabilidad/dominio"
@@ -65,6 +66,7 @@ func (s *Servicio) CierreX(ctx context.Context, imprimir bool, hasta *time.Time)
 		if err != nil {
 			return err
 		}
+		usuario = operador.ID(ctx, usuario)
 		ahora := s.ahoraMs()
 		corte := ahora
 		if hasta != nil {
@@ -122,6 +124,7 @@ func (s *Servicio) PreviaZ(ctx context.Context, contado dinero.Centavos) (domini
 	if err != nil {
 		return dominio.PreviaCierre{}, err
 	}
+	out.Avisos = s.avisosSinFallar(ctx)
 	return out, nil
 }
 
@@ -176,6 +179,7 @@ func (s *Servicio) CerrarZConLotesFrase(ctx context.Context, contado, esperadoVi
 		if err != nil {
 			return err
 		}
+		usuario = operador.ID(ctx, usuario)
 		cierre := s.ahoraMs()
 		r, err := s.repo.ResumenTurno(ctx, tx, turnoID, cierre)
 		if err != nil {
@@ -232,6 +236,8 @@ func (s *Servicio) CerrarZConLotesFrase(ctx context.Context, contado, esperadoVi
 	if err != nil {
 		return dominio.ResultadoCierreZ{}, err
 	}
+	// Los avisos se calculan antes del backup de este Z: el de backup habla del Z anterior (RF-75).
+	out.Avisos = s.avisosSinFallar(ctx)
 	if s.crearBackup != nil {
 		_ = s.crearBackup(ctx, out.Resumen.TurnoID, frase)
 	}
@@ -266,6 +272,7 @@ func (s *Servicio) ReimprimirCierre(ctx context.Context, turnoID int64) error {
 		if err != nil {
 			return err
 		}
+		usuario = operador.ID(ctx, usuario)
 		if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
 			UsuarioID: usuario, DispositivoID: disp.ID, Accion: AccionCierreReimpreso,
 			Entidad: entidadTurno, EntidadID: &turnoID, Detalle: detalleReimpresion{TurnoID: turnoID},

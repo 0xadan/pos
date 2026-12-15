@@ -1,0 +1,167 @@
+package usuarios
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+	"unicode/utf8"
+
+	"pos/backend/internal/shared/auditoria"
+	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/registro"
+)
+
+const maxNombre = 40
+
+// CrearCajero da de alta un Cajero con PIN y audita USUARIO_CREADO (RF-26 PC-4).
+// aut es la autorización del Dueño (RequierePIN); operadorID es quien opera.
+func (s *Servicio) CrearCajero(ctx context.Context, nombre string, pin registro.Secreto, aut Autorizacion, operadorID, dispositivoID int64) (Usuario, error) {
+	nombre = strings.TrimSpace(nombre)
+	if n := utf8.RuneCountInString(nombre); n < 1 || n > maxNombre {
+		return Usuario{}, ErrNombreInvalido
+	}
+	if err := ValidarFormatoPIN(pin); err != nil {
+		return Usuario{}, err
+	}
+	phc, err := s.hash.Hashear(pin)
+	if err != nil {
+		return Usuario{}, err
+	}
+	var u Usuario
+	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		rows, err := tx.QueryContext(ctx, "SELECT nombre FROM usuario WHERE activo = 1 AND deleted_at IS NULL")
+		if err != nil {
+			return fmt.Errorf("buscar nombres: %w", err)
+		}
+		repetido := false
+		for rows.Next() {
+			var n string
+			if err := rows.Scan(&n); err != nil {
+				_ = rows.Close()
+				return fmt.Errorf("buscar nombres: %w", err)
+			}
+			repetido = repetido || strings.EqualFold(n, nombre)
+		}
+		err = rows.Err()
+		_ = rows.Close()
+		if err != nil {
+			return fmt.Errorf("buscar nombres: %w", err)
+		}
+		if repetido {
+			return ErrNombreRepetido
+		}
+		ahora := db.Fecha(s.reloj.Ahora())
+		r, err := tx.ExecContext(ctx, `INSERT INTO usuario (nombre, rol, pin_hash, activo, created_at, updated_at)
+			VALUES (?, ?, ?, 1, ?, ?)`, nombre, rolCajero, phc, ahora, ahora)
+		if err != nil {
+			return fmt.Errorf("crear el Cajero: %w", err)
+		}
+		id, err := r.LastInsertId()
+		if err != nil {
+			return fmt.Errorf("crear el Cajero: %w", err)
+		}
+		u = Usuario{ID: id, Nombre: nombre, Rol: rolCajero, TienePIN: true, Activo: true}
+		return s.auditarUsuario(ctx, tx, AccionUsuarioCreado, aut, operadorID, dispositivoID, id, map[string]string{"nombre": nombre})
+	})
+	if err != nil {
+		return Usuario{}, err
+	}
+	return u, nil
+}
+
+func (s *Servicio) auditarUsuario(ctx context.Context, tx db.Ejecutor, accion string, aut Autorizacion, operadorID, dispositivoID, id int64, detalle any) error {
+	por := aut.AutorizadoPor
+	_, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
+		UsuarioID: operadorID, AutorizadoPor: &por, DispositivoID: dispositivoID,
+		Accion: accion, Entidad: entidadAudito, EntidadID: &id, Detalle: detalle,
+	})
+	return err
+}
+
+// cajeroActivo trae el rol de un usuario activo; ErrNoExiste si no hay; ErrEsDueno si es el Dueño.
+func cajeroActivo(ctx context.Context, tx db.Ejecutor, id int64) error {
+	var rol string
+	err := tx.QueryRowContext(ctx, "SELECT rol FROM usuario WHERE id = ? AND activo = 1 AND deleted_at IS NULL", id).Scan(&rol)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNoExiste
+	}
+	if err != nil {
+		return fmt.Errorf("buscar el usuario: %w", err)
+	}
+	if rol == rolDueno {
+		return ErrEsDueno
+	}
+	return nil
+}
+
+// DarDeBajaCajero da de baja (activo = 0) a un Cajero, deja en NULL el operador de
+// los dispositivos que lo tenían y audita USUARIO_DESACTIVADO. No tiene vuelta atrás.
+func (s *Servicio) DarDeBajaCajero(ctx context.Context, id int64, aut Autorizacion, operadorID, dispositivoID int64) error {
+	return s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		if err := cajeroActivo(ctx, tx, id); err != nil {
+			return err
+		}
+		ahora := db.Fecha(s.reloj.Ahora())
+		if _, err := tx.ExecContext(ctx, "UPDATE usuario SET activo = 0, updated_at = ? WHERE id = ?", ahora, id); err != nil {
+			return fmt.Errorf("dar de baja al Cajero: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE dispositivo SET operador_usuario_id = NULL, updated_at = ? WHERE operador_usuario_id = ?", ahora, id); err != nil {
+			return fmt.Errorf("limpiar el operador de los dispositivos: %w", err)
+		}
+		return s.auditarUsuario(ctx, tx, AccionUsuarioDesactivado, aut, operadorID, dispositivoID, id, nil)
+	})
+}
+
+// CambiarPINCajero cambia el PIN de un Cajero, limpia su contador y su bloqueo
+// y audita USUARIO_PIN_CAMBIADO (sin el PIN).
+func (s *Servicio) CambiarPINCajero(ctx context.Context, id int64, nuevo registro.Secreto, aut Autorizacion, operadorID, dispositivoID int64) error {
+	if err := ValidarFormatoPIN(nuevo); err != nil {
+		return err
+	}
+	phc, err := s.hash.Hashear(nuevo)
+	if err != nil {
+		return err
+	}
+	return s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		if err := cajeroActivo(ctx, tx, id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE usuario SET pin_hash = ?, intentos_fallidos = 0, bloqueado_hasta = NULL, updated_at = ?
+			WHERE id = ?`, phc, db.Fecha(s.reloj.Ahora()), id); err != nil {
+			return fmt.Errorf("cambiar el PIN del Cajero: %w", err)
+		}
+		return s.auditarUsuario(ctx, tx, AccionUsuarioPINCambiado, aut, operadorID, dispositivoID, id, nil)
+	})
+}
+
+// ListarActivos trae los usuarios activos: el Dueño primero y después por nombre.
+// BloqueadoHasta es nil si el bloqueo ya venció.
+func (s *Servicio) ListarActivos(ctx context.Context) ([]Usuario, error) {
+	rows, err := s.base.Lector().QueryContext(ctx, `SELECT id, nombre, rol, pin_hash IS NOT NULL, bloqueado_hasta FROM usuario
+		WHERE activo = 1 AND deleted_at IS NULL ORDER BY (rol <> 'DUENO'), nombre COLLATE NOCASE, id`)
+	if err != nil {
+		return nil, fmt.Errorf("listar usuarios: %w", err)
+	}
+	defer rows.Close()
+	ahora := s.reloj.Ahora()
+	var out []Usuario
+	for rows.Next() {
+		u := Usuario{Activo: true}
+		var h sql.NullString
+		if err := rows.Scan(&u.ID, &u.Nombre, &u.Rol, &u.TienePIN, &h); err != nil {
+			return nil, fmt.Errorf("listar usuarios: %w", err)
+		}
+		if h.Valid {
+			if t, err := db.LeerFecha(h.String); err == nil && ahora.Before(t) {
+				u.BloqueadoHasta = &t
+			}
+		}
+		out = append(out, u)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("listar usuarios: %w", err)
+	}
+	return out, nil
+}

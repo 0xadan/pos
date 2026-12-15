@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"pos/backend/internal/shared/usuarios"
 	"strconv"
 
 	"pos/backend/internal/pagos/dominio"
@@ -72,6 +73,9 @@ func estadoDe(codigo string) int {
 }
 
 func (m *manejador) responderFallo(w http.ResponseWriter, r *http.Request, err error) {
+	if usuarios.ResponderBloqueado(w, err) {
+		return
+	}
 	if errors.Is(err, dominio.ErrTransicionCobroRecibido) {
 		servidor.ResponderError(w, http.StatusConflict, "transicion_no_permitida", "Ese cobro no se puede pasar a ese estado.")
 		return

@@ -173,6 +173,7 @@ type previaSalida struct {
 	EsperadoEfectivoCentavos int64         `json:"esperado_efectivo_centavos"`
 	ContadoEfectivoCentavos  int64         `json:"contado_efectivo_centavos"`
 	DiferenciaCentavos       int64         `json:"diferencia_centavos"`
+	Avisos                   []avisoSalida `json:"avisos"`
 }
 
 func (m *manejador) previaZ(w http.ResponseWriter, r *http.Request) {
@@ -189,6 +190,7 @@ func (m *manejador) previaZ(w http.ResponseWriter, r *http.Request) {
 	servidor.ResponderJSON(w, http.StatusOK, previaSalida{
 		Resumen: salidaResumen(p.Resumen), EsperadoEfectivoCentavos: int64(p.EsperadoCentavos),
 		ContadoEfectivoCentavos: int64(p.ContadoCentavos), DiferenciaCentavos: int64(p.DiferenciaCentavos),
+		Avisos: salidaAvisos(p.Avisos),
 	})
 }
 
@@ -228,6 +230,7 @@ type cierreZSalida struct {
 	LotesPendientes          int                      `json:"lotes_pendientes"`
 	LotesConDiferencia       int                      `json:"lotes_con_diferencia"`
 	ConciliacionesLote       []conciliacionLoteSalida `json:"conciliaciones_lote"`
+	Avisos                   []avisoSalida            `json:"avisos"`
 }
 
 func (m *manejador) cierreZ(w http.ResponseWriter, r *http.Request) {
@@ -282,6 +285,7 @@ func (m *manejador) cierreZ(w http.ResponseWriter, r *http.Request) {
 		EsperadoEfectivoCentavos: int64(z.EsperadoCentavos), ContadoEfectivoCentavos: int64(z.ContadoCentavos),
 		DiferenciaCentavos: int64(z.DiferenciaCentavos), Cierre: db.Fecha(z.Cierre), TicketsEnEspera: z.TicketsEnEspera,
 		LotesPendientes: z.LotesPendientes, LotesConDiferencia: z.LotesConDiferencia, ConciliacionesLote: conc,
+		Avisos: salidaAvisos(z.Avisos),
 	})
 }
 

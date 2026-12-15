@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"pos/backend/internal/shared/usuarios"
 
 	"pos/backend/internal/contabilidad/dominio"
 	"pos/backend/internal/contabilidad/servicio"
@@ -38,6 +39,8 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("POST /api/caja/turno/cierre-z", m.cierreZ)
 		mux.HandleFunc("GET /api/caja/cierres", m.listarCierres)
 		mux.HandleFunc("POST /api/caja/cierres/{id}/reimprimir", m.reimprimirCierre)
+		mux.HandleFunc("GET /api/caja/cierres/{id}/resumen-diario", m.resumenDiario)
+		mux.HandleFunc("GET /api/salud/avisos", m.avisosSalud)
 		mux.HandleFunc("GET /api/clientes", m.listarClientes)
 		mux.HandleFunc("POST /api/clientes", m.crearCliente)
 		mux.HandleFunc("GET /api/clientes/deudores", m.listarDeudores)
@@ -55,13 +58,18 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 // 404 no existe, 409 conflicto) o, si es otro error, 500 con un mensaje genérico
 // y el detalle solo en el registro.
 func (m *manejador) responderFallo(w http.ResponseWriter, r *http.Request, err error) {
+	if usuarios.ResponderBloqueado(w, err) {
+		return
+	}
 	if e, ok := errors.AsType[*dominio.Error](err); ok {
 		estado := http.StatusConflict
 		switch e.Codigo {
-		case dominio.CodigoDatosInvalidos, dominio.ErrFaltaReceptor.Codigo:
+		case dominio.CodigoDatosInvalidos, dominio.ErrFaltaReceptor.Codigo, "pin_formato":
 			estado = http.StatusBadRequest
 		case dominio.CodigoNoExiste:
 			estado = http.StatusNotFound
+		case "pin_incorrecto":
+			estado = http.StatusForbidden
 		}
 		servidor.ResponderError(w, estado, e.Codigo, e.Mensaje)
 		return

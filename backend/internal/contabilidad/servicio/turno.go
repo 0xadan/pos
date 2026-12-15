@@ -3,6 +3,7 @@ package servicio
 import (
 	"context"
 	"fmt"
+	"pos/backend/internal/shared/operador"
 	"time"
 
 	"pos/backend/internal/contabilidad/dominio"
@@ -33,6 +34,7 @@ func (s *Servicio) AbrirTurno(ctx context.Context, fondo dinero.Centavos) (domin
 		if err != nil {
 			return err
 		}
+		usuario = operador.ID(ctx, usuario)
 		if err := dominio.ValidarFondoFijo(fondo); err != nil {
 			return err
 		}

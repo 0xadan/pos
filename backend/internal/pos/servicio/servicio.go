@@ -270,6 +270,9 @@ type RegistradorDevoluciones interface {
 // VerificadorPIN es el puerto de autorización por PIN del Dueño (RN-21).
 type VerificadorPIN interface {
 	VerificarDueno(ctx context.Context, accion string, operadorID, dispositivoID int64, pin registro.Secreto) (int64, error)
+	// DuenoVerificado dice si el Dueño entró con su PIN en este dispositivo y
+	// por eso ninguna acción de RN-21 le pide el PIN de nuevo (RF-32).
+	DuenoVerificado(ctx context.Context) bool
 }
 
 // PublicadorOutbox es el puerto de publicación transaccional de eventos posteriores.
@@ -320,6 +323,9 @@ type Repositorio interface {
 	ListarVentasEntre(ctx context.Context, q db.Ejecutor, f FiltroVentas) ([]VentaResumen, error)
 	// DatosInforme lee ventas, devoluciones de venta y rubros de [desde, hasta) (RF-64).
 	DatosInforme(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) (dominio.DatosInforme, error)
+	// EventosControl lee de LOG_AUDITORIA los cajones sin venta, las devoluciones
+	// y los descuentos de [desde, hasta), con nombres de usuario y autorizante (RF-76).
+	EventosControl(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) ([]dominio.FilaAuditoriaControl, error)
 	// InsertarDevolucionItems guarda las líneas de una devolución (solo agregado).
 	InsertarDevolucionItems(ctx context.Context, tx db.Ejecutor, devolucionID int64, items []dominio.ItemADevolver, creado time.Time) error
 	// ActualizarDevueltoItem actualiza devuelto_milesimas de un ítem (antes de anular la venta).

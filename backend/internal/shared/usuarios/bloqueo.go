@@ -1,0 +1,212 @@
+package usuarios
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	"pos/backend/internal/shared/auditoria"
+	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/registro"
+)
+
+// Bloqueo por PIN incorrecto (RN-21, supuesto 3 del plan T-PC4-02).
+const (
+	MaxIntentos     = 5
+	DuracionBloqueo = 5 * time.Minute
+)
+
+// ErrPINBloqueado: el usuario está bloqueado hasta Hasta. Cumple
+// errors.Is(err, ErrPINIncorrecto), así una traducción vieja falla cerrada.
+type ErrPINBloqueado struct {
+	Hasta time.Time
+	// Espera es lo que faltaba al responder (para Retry-After sin otro reloj).
+	Espera time.Duration
+}
+
+func (e ErrPINBloqueado) Error() string {
+	return "Demasiados intentos. Probá de nuevo en unos minutos."
+}
+
+// Is hace que un bloqueo cuente como PIN incorrecto.
+func (e ErrPINBloqueado) Is(objetivo error) bool { return objetivo == ErrPINIncorrecto }
+
+// Segundos son los segundos que faltan desde ahora, redondeados hacia arriba (0 si ya venció).
+func (e ErrPINBloqueado) Segundos(ahora time.Time) int {
+	d := e.Hasta.Sub(ahora)
+	if d <= 0 {
+		return 0
+	}
+	return int((d + time.Second - 1) / time.Second)
+}
+
+const motivoBloqueado = "bloqueado"
+
+// marcaBloqueo identifica un rechazo «bloqueado» ya auditado.
+type marcaBloqueo struct{ sujeto, dispositivo int64 }
+
+// pedido es una verificación de PIN.
+type pedido struct {
+	accion      string
+	actorID     int64 // usuario de la fila de auditoría
+	dispositivo int64
+	pin         registro.Secreto
+	duenoID     int64  // dueño del PIN (entidad auditada)
+	phc         string // hash contra el que se verifica
+	sujetoID    int64  // a quien le cuentan los intentos
+}
+
+type estadoIntentos struct {
+	intentos int64
+	hasta    *time.Time
+}
+
+func (e estadoIntentos) bloqueado(ahora time.Time) bool {
+	return e.hasta != nil && ahora.Before(*e.hasta)
+}
+
+func leerEstado(ctx context.Context, q db.Ejecutor, id int64) (estadoIntentos, error) {
+	var e estadoIntentos
+	var h sql.NullString
+	err := q.QueryRowContext(ctx, "SELECT intentos_fallidos, bloqueado_hasta FROM usuario WHERE id = ?", id).Scan(&e.intentos, &h)
+	if errors.Is(err, sql.ErrNoRows) {
+		return e, nil
+	}
+	if err != nil {
+		return e, fmt.Errorf("leer los intentos de PIN: %w", err)
+	}
+	if h.Valid {
+		t, err := db.LeerFecha(h.String)
+		if err != nil {
+			return e, fmt.Errorf("leer el bloqueo de PIN: %w", err)
+		}
+		e.hasta = &t
+	}
+	return e, nil
+}
+
+// verificarPIN es la verificación genérica: bloqueo, Argon2 fuera de la
+// transacción y cuenta de intentos dentro de ella (una sola conexión de escritura).
+func (s *Servicio) verificarPIN(ctx context.Context, p pedido) error {
+	st, err := leerEstado(ctx, s.base.Lector(), p.sujetoID)
+	if err != nil {
+		return err
+	}
+	if st.bloqueado(s.reloj.Ahora()) {
+		return s.rechazoBloqueado(ctx, nil, p, *st.hasta)
+	}
+	if err := ValidarFormatoPIN(p.pin); err != nil {
+		return s.rechazarSolo(ctx, p, motivoFormato, ErrFormatoPIN)
+	}
+	ok, err := s.hash.Verificar(p.pin, p.phc)
+	if err != nil {
+		return err
+	}
+	if ok && st.intentos == 0 && st.hasta == nil {
+		return nil
+	}
+	var resultado error
+	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		st, err := leerEstado(ctx, tx, p.sujetoID)
+		if err != nil {
+			return err
+		}
+		ahora := s.reloj.Ahora()
+		if st.bloqueado(ahora) {
+			resultado = s.rechazoBloqueado(ctx, tx, p, *st.hasta)
+			return nil
+		}
+		if ok {
+			_, err := tx.ExecContext(ctx, "UPDATE usuario SET intentos_fallidos = 0, bloqueado_hasta = NULL WHERE id = ?", p.sujetoID)
+			if err != nil {
+				return fmt.Errorf("limpiar los intentos de PIN: %w", err)
+			}
+			return nil
+		}
+		if st.hasta != nil { // el bloqueo ya venció: el contador arranca de nuevo
+			st.intentos = 0
+		}
+		st.intentos++
+		var hasta any
+		bloquea := st.intentos >= MaxIntentos
+		var venceTxt string
+		if bloquea {
+			venceTxt = db.Fecha(ahora.Add(DuracionBloqueo))
+			hasta = venceTxt
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE usuario SET intentos_fallidos = ?, bloqueado_hasta = ? WHERE id = ?",
+			st.intentos, hasta, p.sujetoID); err != nil {
+			return fmt.Errorf("sumar un intento de PIN: %w", err)
+		}
+		id := p.duenoID
+		if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
+			UsuarioID: p.actorID, DispositivoID: p.dispositivo, Accion: AccionPINRechazado,
+			Entidad: entidadAudito, EntidadID: &id,
+			Detalle: detalleRechazo{AccionSolicitada: p.accion, Motivo: motivoIncorrecto},
+		}); err != nil {
+			return err
+		}
+		if bloquea {
+			sujeto := p.sujetoID
+			if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
+				UsuarioID: p.actorID, DispositivoID: p.dispositivo, Accion: AccionUsuarioBloqueado,
+				Entidad: entidadAudito, EntidadID: &sujeto,
+				Detalle: map[string]string{"hasta": venceTxt},
+			}); err != nil {
+				return err
+			}
+		}
+		resultado = ErrPINIncorrecto
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	return resultado
+}
+
+// rechazoBloqueado devuelve ErrPINBloqueado y audita como mucho un rechazo
+// «bloqueado» por usuario, dispositivo y bloqueo. Con tx nil usa su propia transacción.
+func (s *Servicio) rechazoBloqueado(ctx context.Context, tx db.Ejecutor, p pedido, hasta time.Time) error {
+	errB := ErrPINBloqueado{Hasta: hasta, Espera: hasta.Sub(s.reloj.Ahora())}
+	m := marcaBloqueo{sujeto: p.sujetoID, dispositivo: p.dispositivo}
+	s.mm.Lock()
+	ya := s.marcas[m].Equal(hasta)
+	s.marcas[m] = hasta
+	s.mm.Unlock()
+	if ya {
+		return errB
+	}
+	id := p.duenoID
+	e := auditoria.Entrada{
+		UsuarioID: p.actorID, DispositivoID: p.dispositivo, Accion: AccionPINRechazado,
+		Entidad: entidadAudito, EntidadID: &id,
+		Detalle: detalleRechazo{AccionSolicitada: p.accion, Motivo: motivoBloqueado},
+	}
+	var err error
+	if tx != nil {
+		_, err = s.aud.Registrar(ctx, tx, e)
+	} else {
+		_, err = s.aud.RegistrarSolo(ctx, e)
+	}
+	if err != nil {
+		return errors.Join(errB, err)
+	}
+	return errB
+}
+
+// rechazarSolo audita un rechazo (formato) en su propia transacción.
+func (s *Servicio) rechazarSolo(ctx context.Context, p pedido, motivo string, motivoErr error) error {
+	id := p.duenoID
+	_, err := s.aud.RegistrarSolo(ctx, auditoria.Entrada{
+		UsuarioID: p.actorID, DispositivoID: p.dispositivo, Accion: AccionPINRechazado,
+		Entidad: entidadAudito, EntidadID: &id,
+		Detalle: detalleRechazo{AccionSolicitada: p.accion, Motivo: motivo},
+	})
+	if err != nil {
+		return errors.Join(motivoErr, err)
+	}
+	return motivoErr
+}

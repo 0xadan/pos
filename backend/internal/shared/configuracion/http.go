@@ -145,6 +145,9 @@ func datosInvalidos(w http.ResponseWriter) {
 }
 
 func (m *manejador) fallo(w http.ResponseWriter, r *http.Request, seccion string, err error) {
+	if usuarios.ResponderBloqueado(w, err) {
+		return
+	}
 	responder := func(estado int, codigo, mensaje string) {
 		servidor.ResponderError(w, estado, codigo, mensaje)
 	}

@@ -257,6 +257,7 @@ func TestEsquema_Columnas(t *testing.T) {
 			{"created_at", "TEXT", 1, 0},
 			{"updated_at", "TEXT", 1, 0},
 			{"deleted_at", "TEXT", 0, 0},
+			{"operador_usuario_id", "INTEGER", 0, 0}, // 0035
 		},
 		"outbox": {
 			{"id", "INTEGER", -1, 1},
