@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F1 — análisis |
-| Próximo paso | Escribir 01-analisis.md (analista + investigador de Gemini para quitar fondo) |
+| Fase actual | F2 — plan |
+| Próximo paso | arquitecto escribe 02-plan.md con contrato de la API; después qa-pruebas; Parada 1 con Dueño delegado + abogado del diablo |
 | Plan aprobado | no |
 | Commit base | 7924ead |
 | Etapa | PC-5 |
@@ -23,3 +23,4 @@
 | Fecha | Herramienta / agente | Fase | Nota |
 | :--- | :--- | :--- | :--- |
 | 2026-12-15 | Claude Code (carril c3, autónomo) | F0 | Inicio; rama tarea/T-PC5-04 desde main 7924ead |
+| 2026-12-15 | analista-requisitos + investigador-apis | F1 | 01-analisis.md; hueco 4 (modelo de imagen) resuelto por la investigación |
