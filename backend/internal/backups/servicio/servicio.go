@@ -137,6 +137,8 @@ type Servicio struct {
 	sesiones  map[int64]string // URL de sesion de subida por backup (credencial: solo memoria)
 	carpetaOK string           // carpeta creada o confirmada en esta vida del proceso
 	despertar chan struct{}
+
+	sondeos sync.WaitGroup // sondeos automaticos en marcha (Detener los espera)
 }
 
 func Nuevo(d Deps) *Servicio {
