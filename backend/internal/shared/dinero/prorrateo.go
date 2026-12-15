@@ -34,7 +34,7 @@ func Prorratear(ajuste Centavos, pesos []Centavos) ([]Centavos, error) {
 	// la suma no desborda y el resto tiene el signo del ajuste.
 	var suma Centavos
 	for i, p := range pesos {
-		v, err := multiplicarDividirTruncado(int64(ajuste), int64(p), total)
+		v, err := MultiplicarDividirHaciaCero(int64(ajuste), int64(p), total)
 		if err != nil {
 			return nil, err
 		}

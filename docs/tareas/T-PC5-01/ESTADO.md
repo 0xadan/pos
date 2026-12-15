@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — implementación, tanda 1 (dominio) |
-| Próximo paso | Tanda 1: qa-pruebas escribe las pruebas de dominio (en curso) → dev-backend; después tanda 2 (integración) |
+| Fase actual | F3 — implementación, tanda 2 (integración) por empezar; tanda 1 (dominio) hecha |
+| Próximo paso | Tanda 2: qa-pruebas escribe las pruebas de integración del plan (migración 0039, servicio ofertas, HTTP, pos/servicio, cmd/server, permisos) → dev-backend. Reservar antes con reservar.py numero migracion|adr T-PC5-01 (ya reservadas: 0039 y ADR 0054). Después F4 (revisores), F5, F6 (ADR 0054, CHANGELOG, ideas, FRONTEND-PENDIENTE), F7 |
 | Plan aprobado | sí (Dueño delegado, vuelta 2, 2026-12-15) |
 | Commit base | 7924eadaa4e2bfceac8fb6d39bca8a4002e78836 |
 | Etapa | PC-5 |
@@ -31,3 +31,4 @@
 | 2026-12-15 | abogado del diablo (fable) | F2 | CAMBIOS: AD-1 no cobrar de más si el precio normal baja; AD-2 devolución parcial deja juego incompleto con descuento; AD-3 todo el descuento en la línea ancla; AD-4 dos ofertas combinadas bajo el piso sin PIN. Aplicados en 02-plan.md (vuelta 1) |
 | 2026-12-15 | abogado del diablo (fable) | F2 | Vuelta 2: AD-1/3/4 resueltos; CAMBIOS AD-5 (oferta con ventas no se reconfigura: solo título y acortar vigencia). Aplicado; con eso APROBADO según el propio abogado |
 | 2026-12-15 | Dueño delegado (fable) | F2 | Vuelta 2: APROBADO con obs.: una oferta por línea (gana la puesta), mensaje oferta_incompleta con la salida, AD-2/AD-4 visibles (ADR, CHANGELOG, AUTONOMO, FRONTEND-PENDIENTE, ideas). Aplicadas |
+| 2026-12-15 | qa-pruebas + dev-backend | F3 tanda 1 | Dominio en verde (dinero, ofertas/dominio, pos/dominio; go vet limpio). Decisiones del dev: ConOferta no asigna oferta a packs; AplicarOfertas usa el precio real de la línea (el menor si hay varios); cruzada con varios complementos: descuento por juego solo al primero (revisar en F4); AplicarOfertas devuelve ErrTransicionInvalida si la venta no está EnCurso. Falta correr go test ./internal/pos/... completo (excede 5 min en este equipo: correr con timeout 600000) |
