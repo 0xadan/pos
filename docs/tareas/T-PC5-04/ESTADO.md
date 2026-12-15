@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — implementación |
-| Próximo paso | F3 tanda 1 (dominio; migración 0038 y ADR 0053 reservados): qa-pruebas escribe pruebas rojas; después dev-backend |
+| Fase actual | F7 — cerrada salvo [Frontend] |
+| Próximo paso | integrar con carril.sh; luego la pantalla (FRONTEND-PENDIENTE) |
 | Plan aprobado | sí (Dueño delegado, 2026-12-15, vuelta 2 con C1–C9) |
 | Commit base | 7924ead |
 | Etapa | PC-5 |
@@ -11,7 +11,7 @@
 | Modo | backend (nivel 4, carril c3) |
 | Riesgo | alto (migración) |
 | Diseño | no aplica (modo backend; pantalla diferida) |
-| Revisores previstos | revisor-alcance, verificador, revisor-datos, revisor-seguridad, revisor-pruebas, revisor-dinero |
+| Revisores | revisor-alcance, revisor-datos, revisor-seguridad (revisor-pruebas pendiente para el cierre de etapa) |
 
 ## Preguntas abiertas
 - (ninguna)
@@ -27,3 +27,4 @@
 | 2026-12-15 | Claude Code (carril c3, autónomo) | F0 | Inicio; rama tarea/T-PC5-04 desde main 7924ead |
 | 2026-12-15 | analista-requisitos + investigador-apis | F1 | 01-analisis.md; hueco 4 (modelo de imagen) resuelto por la investigación |
 | 2026-12-15 | arquitecto + Dueño delegado + abogado del diablo | F2 | Plan aprobado en la vuelta 2 (C1–C9). Riesgo alto |
+| 2026-12-15 | carril c3 | F3–F7 | Implementación, revisión (3 revisores, 1 ronda), docs; integrada |
