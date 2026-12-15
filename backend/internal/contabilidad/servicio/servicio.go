@@ -26,6 +26,9 @@ const AccionTurnoAbierto = "TURNO_ABIERTO"
 // hasta que haya Cajero, T-PC3-04). La misma acción la usa pos para el cobro digital manual de una venta.
 const AccionCobroDigitalManual = "COBRO_DIGITAL_MANUAL"
 
+// AccionLimiteFiadoCambiado es fijar o cambiar el límite de fiado de un cliente (RN-21: un Cajero pide el PIN del Dueño).
+const AccionLimiteFiadoCambiado = "LIMITE_FIADO_CAMBIADO"
+
 // EventoCobroCCFacturacionPedida pide crear la factura de un cobro de cuenta corriente: {pago_id}. Lo consume fiscal.
 const EventoCobroCCFacturacionPedida = "CobroCCFacturacionPedida"
 
@@ -42,7 +45,7 @@ const (
 // Acciones devuelve el catálogo de acciones de este módulo para auditoria.NuevoServicio.
 func Acciones() []string {
 	return []string{AccionTurnoAbierto, AccionRetiroCaja, AccionIngresoCaja, AccionPagoProveedor,
-		AccionCierreX, AccionCierreZ, AccionCierreReimpreso, AccionCobroDigitalManual}
+		AccionCierreX, AccionCierreZ, AccionCierreReimpreso, AccionCobroDigitalManual, AccionLimiteFiadoCambiado}
 }
 
 // entidadTurno es LOG_AUDITORIA.entidad de la apertura.
