@@ -132,6 +132,12 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Falta probar en pantalla: HU-11 `@PC-5` «Combo sugerido desde las ventas» y CP-61 (Playwright: ver la sugerencia 120/35, crear el borrador y ver que la caja no cambia hasta activarlo).
 - Notas para el diseño: mostrar el resultado como «real» solo cuando `final` es verdadero (antes, «parcial»); marcas visibles «costo estimado» y «bajo el piso» (`conjunto.cumple_piso`); sugerencia solapada (`solapa_con_oferta_id`) no aceptable.
 
+## T-PC5-03 — Carteles A4/PDF
+- Pantalla o sección: botón «Cartel A4» en cada oferta de la pantalla de Ofertas (lista y detalle), solo para el Dueño.
+- Rutas: `GET /api/ofertas/{id}/cartel.pdf` (abre el PDF inline para ver e imprimir). Contrato en `docs/tareas/T-PC5-03/02-plan.md` → «Contrato de la API».
+- Teclas: ninguna (si el Dueño quiere una, se define con la pantalla en `config/atajos.json`).
+- Falta probar en pantalla: aceptación de RF-16 (sin escenario ni CP propio; Playwright: abrir el cartel de una oferta desde la lista y ver que la respuesta es `application/pdf`). En Tauri, verificar si el webview muestra el PDF o hay que abrirlo con el visor del sistema.
+- Notas para el diseño: el cartel sale para cualquier estado (borrador, activa, terminada), así que el botón va siempre habilitado. Estados: cargando, error (`no_existe`: «Esa oferta no existe.»; `error_interno`: «Algo falló. Probá de nuevo.») y sin comercio (el cartel sale sin encabezado). El texto del cartel no se puede editar desde la pantalla.
 ## T-PC5-02 — Diseñador de imagen
 - Pantalla o sección: «Publicar» dentro de Ofertas (solo Dueño): selector de formato Posteo 1080×1350 / Estado 1080×1920 (RF-73) y de plantilla (oferta única, combo, grilla, fin de semana), vista previa en canvas con el nombre del comercio (`nombre_fantasia` de `GET /api/configuracion`), foto sin fondo o plantilla sin foto, precio y `vigencia_texto`; texto editable que arranca con `texto_propuesto`; botones «Copiar imagen», «Copiar texto» y «Abrir WhatsApp Web» (`https://web.whatsapp.com`, lo abre el navegador o Tauri, nunca el backend). Al copiar o abrir WhatsApp Web llama a `POST …/publicada` y muestra «Publicada el dd/mm hh:mm» (Buenos Aires).
 - Rutas: `GET /api/ofertas/{id}/publicacion`, `POST /api/ofertas/{id}/publicada`, `GET /api/productos/{id}/foto` (existente), `GET /api/configuracion` (existente).

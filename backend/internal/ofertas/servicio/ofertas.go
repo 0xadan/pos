@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -186,14 +185,7 @@ func (s *Servicio) controlarSolape(ctx context.Context, q db.Ejecutor, o dominio
 	return nil
 }
 
-func porcentaje(pb dinero.PuntosBasicos) string {
-	if pb%100 == 0 {
-		return strconv.Itoa(int(pb)/100) + " %"
-	}
-	ent, dec := int(pb)/100, int(pb)%100
-	txt := strconv.Itoa(ent) + "," + fmt.Sprintf("%02d", dec)
-	return strings.TrimSuffix(txt, "0") + " %"
-}
+func porcentaje(pb dinero.PuntosBasicos) string { return dominio.FormatearPorcentaje(pb) }
 
 // autorizarPiso decide qué pasa con una oferta que no cumple el piso: sin forzar es 409;
 // forzada pide el PIN del Dueño (fuera de la transacción, RN-21). Si cumple, devuelve nil.
