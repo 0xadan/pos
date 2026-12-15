@@ -22,6 +22,7 @@ import (
 	backupssqlite "pos/backend/internal/backups/adaptadores/sqlite"
 	backupsservicio "pos/backend/internal/backups/servicio"
 	catalogofalso "pos/backend/internal/catalogo/adaptadores/falso"
+	catalogofotos "pos/backend/internal/catalogo/adaptadores/fotos"
 	catalogohttp "pos/backend/internal/catalogo/adaptadores/http"
 	catalogoimp "pos/backend/internal/catalogo/adaptadores/impresora"
 	"pos/backend/internal/catalogo/adaptadores/openfoodfacts"
@@ -296,11 +297,14 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcCatalogo := catalogo.NuevoConConfig(base, catalogosqlite.NuevoRepositorio(base), reloj.Sistema{}, ini.auditoria, cfgImportador)
 	svcCatalogo.FijarConsultorEAN(consultorEANDe(cfg.EAN))
 	logger.Info("consulta EAN", "modo", cfg.EAN)
+	// Fotos de productos (RF-56): carpeta propia (se crea al guardar la primera, 10.1), fuera del backup (ADR 0053).
+	dirFotos := filepath.Join(cfg.DirDatos, "fotos")
+	svcCatalogo.FijarArchivosFoto(catalogofotos.Nuevo(dirFotos))
 	// Aumento por % y costo + margen (RF-40, T-PC1-20).
 	svcCatalogo.FijarRedondeoPrecio(dinero.Centavos(features.RedondeoPrecioMultiploCentavos))
 
 	// IA (compras_ia): antes de escuchar, para no dejar el listener abierto si falla.
-	svcIA, err := armarIA(ctx, ini, cfg.LLM, cfgIA, features.IAModuleEnabled, lectorcat.NuevoLector(svcCatalogo), logger)
+	svcIA, err := armarIA(ctx, ini, cfg.LLM, cfgIA, features.IAModuleEnabled, lectorcat.NuevoLector(svcCatalogo), lectorcat.NuevoFotos(svcCatalogo), logger)
 	if err != nil {
 		logger.Error("no arranca: no se pudo preparar la IA", "error", err)
 		return err

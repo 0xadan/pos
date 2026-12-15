@@ -49,7 +49,7 @@ var errArgumentos = errors.New("argumentos desconocidos")
 // armarIA arma el servicio de la IA con el adaptador del LLM elegido por
 // POS_LLM. Lo comparten el servidor y llm-clave (que no lee el catálogo:
 // catalogo puede ir nil).
-func armarIA(ctx context.Context, ini *arranque, llm string, cfgIA ia.Config, habilitada bool, catalogo ia.LectorCatalogo, logger *slog.Logger) (*ia.Servicio, error) {
+func armarIA(ctx context.Context, ini *arranque, llm string, cfgIA ia.Config, habilitada bool, catalogo ia.LectorCatalogo, fotos ia.FotosCatalogo, logger *slog.Logger) (*ia.Servicio, error) {
 	cif, err := cifrado.NuevoCifrador(ini.clave)
 	if err != nil {
 		return nil, err
@@ -62,6 +62,7 @@ func armarIA(ctx context.Context, ini *arranque, llm string, cfgIA ia.Config, ha
 		puerto = gemini.Nuevo(gemini.Config{
 			Endpoint:        cfgIA.Endpoint,
 			Modelo:          cfgIA.Modelo,
+			ModeloImagen:    cfgIA.ModeloImagen,
 			APIRevision:     cfgIA.APIRevision,
 			MaxOutputTokens: cfgIA.MaxOutputTokens,
 		}, &http.Client{Timeout: time.Duration(cfgIA.TimeoutSegundos) * time.Second}, logger)
@@ -72,6 +73,7 @@ func armarIA(ctx context.Context, ini *arranque, llm string, cfgIA ia.Config, ha
 		Auditoria:    ini.auditoria,
 		Almacen:      iasqlite.NuevoAlmacenClave(cif),
 		Catalogo:     catalogo,
+		Fotos:        fotos,
 		LLM:          puerto,
 		Autorizador:  ini.usuarios,
 		Config:       cfgIA,
@@ -125,7 +127,7 @@ func runLLMClave(ctx context.Context, getenv func(string) string, lector LectorP
 		return usuarios.ErrPINSinConfigurar
 	}
 	// La configuración de la IA no hace falta para la clave: valores por defecto.
-	svc, err := armarIA(ctx, ini, cfg.LLM, ia.ConfigPorDefecto(), false, nil, logger)
+	svc, err := armarIA(ctx, ini, cfg.LLM, ia.ConfigPorDefecto(), false, nil, nil, logger)
 	if err != nil {
 		logger.Error("IA por terminal: no se pudo preparar el servicio", "error", err)
 		fmt.Fprintln(stderr, txtClaveIANoCambio)
