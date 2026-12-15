@@ -1,6 +1,6 @@
 ---
 name: pos-siguiente
-description: "Muestra cuál es la próxima tarea del plan, si está bloqueada o necesita al Dueño, el avance de la etapa y si hay alguna tarea a medio hacer; ofrece arrancarla. Se invoca a pedido: /pos-siguiente (Antigravity), $pos-siguiente (Codex)."
+description: "Muestra cuál es la próxima tarea del plan, si está bloqueada o necesita al Dueño, el avance de la etapa y si hay alguna tarea a medio hacer; ofrece arrancarla. Se invoca a pedido: /pos-siguiente (Antigravity)."
 ---
 <!-- GENERADO por scripts/agentes/generar.py desde .agents/flujos/siguiente.md. No editar a mano: editá la fuente y regenerá. -->
 

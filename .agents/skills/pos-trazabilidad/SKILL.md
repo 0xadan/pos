@@ -1,6 +1,6 @@
 ---
 name: pos-trazabilidad
-description: "Informe de trazabilidad — qué RF, CP y escenarios del documento maestro tienen pruebas que los citan, por tarea o por etapa, y cuáles faltan. Se invoca a pedido: /pos-trazabilidad (Antigravity), $pos-trazabilidad (Codex)."
+description: "Informe de trazabilidad — qué RF, CP y escenarios del documento maestro tienen pruebas que los citan, por tarea o por etapa, y cuáles faltan. Se invoca a pedido: /pos-trazabilidad (Antigravity)."
 ---
 <!-- GENERADO por scripts/agentes/generar.py desde .agents/flujos/trazabilidad.md. No editar a mano: editá la fuente y regenerá. -->
 

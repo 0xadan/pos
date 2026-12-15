@@ -1,6 +1,6 @@
 ---
 name: pos-cierre-etapa
-description: "Verifica si una etapa (PC-1…PC-6, AND-1…AND-3) cumple su criterio de cierre de la sección 9 del documento maestro antes de empezar la siguiente — tareas tildadas, escenarios de la etapa en verde, trazabilidad y pasos [Persona]. Se invoca a pedido: /pos-cierre-etapa (Antigravity), $pos-cierre-etapa (Codex)."
+description: "Verifica si una etapa (PC-1…PC-6, AND-1…AND-3) cumple su criterio de cierre de la sección 9 del documento maestro antes de empezar la siguiente — tareas tildadas, escenarios de la etapa en verde, trazabilidad y pasos [Persona]. Se invoca a pedido: /pos-cierre-etapa (Antigravity)."
 ---
 <!-- GENERADO por scripts/agentes/generar.py desde .agents/flujos/cierre-etapa.md. No editar a mano: editá la fuente y regenerá. -->
 

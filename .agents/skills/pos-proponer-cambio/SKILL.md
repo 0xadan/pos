@@ -1,6 +1,6 @@
 ---
 name: pos-proponer-cambio
-description: "Redacta una propuesta de cambio al documento maestro (docs/analisis-funcional.md) en docs/propuestas/ con el texto actual, el texto propuesto, el motivo y el impacto, y espera la aprobación del Dueño sin editar el documento. Se invoca a pedido: /pos-proponer-cambio (Antigravity), $pos-proponer-cambio (Codex)."
+description: "Redacta una propuesta de cambio al documento maestro (docs/analisis-funcional.md) en docs/propuestas/ con el texto actual, el texto propuesto, el motivo y el impacto, y espera la aprobación del Dueño sin editar el documento. Se invoca a pedido: /pos-proponer-cambio (Antigravity)."
 ---
 <!-- GENERADO por scripts/agentes/generar.py desde .agents/flujos/proponer-cambio.md. No editar a mano: editá la fuente y regenerá. -->
 

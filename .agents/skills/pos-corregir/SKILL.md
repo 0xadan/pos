@@ -1,6 +1,6 @@
 ---
 name: pos-corregir
-description: "Corrige un error encontrado (en la caja, en una prueba o en el piloto) reproduciéndolo primero con una prueba que falla, sin ampliar el alcance, con revisión y verificación. Se invoca a pedido: /pos-corregir (Antigravity), $pos-corregir (Codex)."
+description: "Corrige un error encontrado (en la caja, en una prueba o en el piloto) reproduciéndolo primero con una prueba que falla, sin ampliar el alcance, con revisión y verificación. Se invoca a pedido: /pos-corregir (Antigravity)."
 ---
 <!-- GENERADO por scripts/agentes/generar.py desde .agents/flujos/corregir.md. No editar a mano: editá la fuente y regenerá. -->
 

@@ -1,6 +1,6 @@
 ---
 name: pos-verificar
-description: "Verificación de la definición de terminado de una tarea — make test, make lint, make test-e2e, guardarraíles, trazabilidad de RF/CP y checklist — con evidencia en 05-verificacion.md. Se invoca a pedido: /pos-verificar (Antigravity), $pos-verificar (Codex)."
+description: "Verificación de la definición de terminado de una tarea — make test, make lint, make test-e2e, guardarraíles, trazabilidad de RF/CP y checklist — con evidencia en 05-verificacion.md. Se invoca a pedido: /pos-verificar (Antigravity)."
 ---
 <!-- GENERADO por scripts/agentes/generar.py desde .agents/flujos/verificar.md. No editar a mano: editá la fuente y regenerá. -->
 

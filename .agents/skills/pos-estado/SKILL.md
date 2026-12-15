@@ -1,6 +1,6 @@
 ---
 name: pos-estado
-description: "Tablero del proyecto — avance por etapa, tareas abiertas en docs/tareas con su fase, pendientes del documento maestro que bloquean tareas próximas, propuestas y decisiones sin resolver. Se invoca a pedido: /pos-estado (Antigravity), $pos-estado (Codex)."
+description: "Tablero del proyecto — avance por etapa, tareas abiertas en docs/tareas con su fase, pendientes del documento maestro que bloquean tareas próximas, propuestas y decisiones sin resolver. Se invoca a pedido: /pos-estado (Antigravity)."
 ---
 <!-- GENERADO por scripts/agentes/generar.py desde .agents/flujos/estado.md. No editar a mano: editá la fuente y regenerá. -->
 

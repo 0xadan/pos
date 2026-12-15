@@ -1,6 +1,6 @@
 # Protocolo del Orquestador — POS a medida
 
-Este es el protocolo que sigue **cualquier agente** (Claude Code, Antigravity, Codex, Gemini, Cursor u otro) cuando trabaja en una tarea de `docs/PLAN_IMPLEMENTACION.md`. Es independiente de la herramienta: los adaptadores de cada una (comandos, subagentes, skills) solo lo invocan.
+Este es el protocolo que sigue **cualquier agente** (Claude Code, Antigravity u otro) cuando trabaja en una tarea de `docs/PLAN_IMPLEMENTACION.md`. Es independiente de la herramienta: los adaptadores de cada una (comandos, subagentes, skills) solo lo invocan.
 
 Las reglas del proyecto están en `CLAUDE.md` (copiadas en `AGENTS.md`). Este protocolo no las reemplaza: las aplica en un orden fijo.
 
@@ -51,7 +51,7 @@ Las definiciones completas están en `.agents/roles/<rol>.md`. Cada herramienta 
 
 ## 3. Modos de ejecución
 
-**Modo A — con subagentes** (Claude Code, Antigravity, Codex, Gemini CLI). El orquestador es la sesión principal.
+**Modo A — con subagentes** (Claude Code, Antigravity). El orquestador es la sesión principal.
 - Los roles **de solo lectura** (analista, investigador, arquitecto, revisores, verificador) se delegan como subagentes. Los revisores de F4 se pueden lanzar **en paralelo**.
 - **Paralelo por defecto.** Todo lo que no depende de otra cosa se lanza en el mismo mensaje: análisis e investigación de APIs (F1), arquitecto y plan de pruebas una vez que el arquitecto fijó archivos y contrato (F2), pruebas e implementación en cadena (F3, abajo), todos los revisores (F4), `make test` con `make lint` y el borrador del documentador (F5–F6). Esperar a un subagente sin adelantar otra cosa es la excepción y se justifica en `ESTADO.md`.
 - Los roles **que editan** (qa-pruebas, dev-backend, dev-frontend, documentador) pueden ir a la vez **solo si sus rutas no se pisan**: qa-pruebas escribe solo archivos de prueba (`*_test.go`, `*.test.ts`, `e2e/`, `testdata/`), dev-* solo código, documentador solo documentación. Nunca dos roles que editan las mismas rutas.

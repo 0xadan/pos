@@ -1,6 +1,6 @@
 ---
 name: pos-implementar
-description: "Implementa una tarea con el plan ya aprobado, con pruebas primero, y la lleva por revisión y verificación hasta la parada de cierre. Se invoca a pedido: /pos-implementar (Antigravity), $pos-implementar (Codex)."
+description: "Implementa una tarea con el plan ya aprobado, con pruebas primero, y la lleva por revisión y verificación hasta la parada de cierre. Se invoca a pedido: /pos-implementar (Antigravity)."
 ---
 <!-- GENERADO por scripts/agentes/generar.py desde .agents/flujos/implementar.md. No editar a mano: editá la fuente y regenerá. -->
 

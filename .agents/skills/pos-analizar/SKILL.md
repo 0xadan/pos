@@ -1,6 +1,6 @@
 ---
 name: pos-analizar
-description: "Solo la fase de análisis de una tarea — requisitos en alcance, escenarios, CP, reglas y huecos — sin planificar ni programar. Útil para revisar una tarea antes de decidir encararla. Se invoca a pedido: /pos-analizar (Antigravity), $pos-analizar (Codex)."
+description: "Solo la fase de análisis de una tarea — requisitos en alcance, escenarios, CP, reglas y huecos — sin planificar ni programar. Útil para revisar una tarea antes de decidir encararla. Se invoca a pedido: /pos-analizar (Antigravity)."
 ---
 <!-- GENERADO por scripts/agentes/generar.py desde .agents/flujos/analizar.md. No editar a mano: editá la fuente y regenerá. -->
 

@@ -1,6 +1,6 @@
 ---
 name: pos-tarea
-description: "Trabaja una tarea completa del plan (T-PC1-05, T-PC2-03…) con el protocolo multiagente — contexto, análisis, plan con aprobación, pruebas primero, implementación, revisión, verificación, documentación y cierre con aprobación. Se invoca a pedido: /pos-tarea (Antigravity), $pos-tarea (Codex)."
+description: "Trabaja una tarea completa del plan (T-PC1-05, T-PC2-03…) con el protocolo multiagente — contexto, análisis, plan con aprobación, pruebas primero, implementación, revisión, verificación, documentación y cierre con aprobación. Se invoca a pedido: /pos-tarea (Antigravity)."
 ---
 <!-- GENERADO por scripts/agentes/generar.py desde .agents/flujos/tarea.md. No editar a mano: editá la fuente y regenerá. -->
 

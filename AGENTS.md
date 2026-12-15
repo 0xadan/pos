@@ -1,12 +1,12 @@
 <!-- GENERADO por scripts/agentes/generar.py desde CLAUDE.md y .agents/. No editar a mano: editá las fuentes y regenerá. -->
 # AGENTS.md — POS a medida
 
-Instrucciones para **cualquier agente de código** (Codex, Antigravity, Cursor, Gemini CLI, Copilot, OpenCode…). Claude Code lee `CLAUDE.md` y el plugin `pos`. Las reglas son las mismas: la sección "Reglas del proyecto" de abajo es copia exacta de `CLAUDE.md`.
+Instrucciones para **cualquier agente de código** (Antigravity, Cursor, Copilot, OpenCode…). Claude Code lee `CLAUDE.md` y el plugin `pos`. Las reglas son las mismas: la sección "Reglas del proyecto" de abajo es copia exacta de `CLAUDE.md`.
 
 ## Cómo se trabaja en este repositorio
 
 1. **Una tarea del plan por sesión**, siguiendo `.agents/ORQUESTADOR.md` (contexto → análisis → plan 🛑 → pruebas primero → implementación → revisión → verificación → documentación → cierre 🛑).
-2. **Flujos** (`.agents/flujos/<nombre>.md`; en Antigravity `/pos-<nombre>`, Codex `$pos-<nombre>`, Claude `/pos:<nombre>`, Gemini `/pos:<nombre>`): `tarea`, `siguiente`, `retomar`, `analizar`, `planificar`, `implementar`, `revisar`, `verificar`, `cerrar`, `corregir`, `migracion`, `decision`, `proponer-cambio`, `persona`, `trazabilidad`, `estado`, `cierre-etapa`, `autonomo`.
+2. **Flujos** (`.agents/flujos/<nombre>.md`; en Antigravity `/pos-<nombre>`, Claude `/pos:<nombre>`): `tarea`, `siguiente`, `retomar`, `analizar`, `planificar`, `implementar`, `revisar`, `verificar`, `cerrar`, `corregir`, `migracion`, `decision`, `proponer-cambio`, `persona`, `trazabilidad`, `estado`, `cierre-etapa`, `autonomo`.
 3. **Roles** (`.agents/roles/<rol>.md`; delegar en subagentes si hay, si no modo secuencial `▶ Rol: <rol>`):
    - Editan (de a uno): `dev-backend`, `dev-frontend`, `disenador`, `documentador`, `orquestador`, `qa-pruebas`.
    - Solo lectura: `analista-requisitos`, `arquitecto`, `auditor-etapa`, `cajero-simulado`, `investigador-apis`, `revisor-alcance`, `revisor-caja`, `revisor-datos`, `revisor-dinero`, `revisor-fiscal`, `revisor-pagos`, `revisor-pruebas`, `revisor-rendimiento`, `revisor-seguridad`, `verificador`.

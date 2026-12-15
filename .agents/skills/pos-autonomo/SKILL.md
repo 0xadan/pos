@@ -1,6 +1,6 @@
 ---
 name: pos-autonomo
-description: "Trabaja las tareas del plan en serie sin el Dueño presente (pensado para /loop) — un Dueño delegado con Fable aprueba plan y cierre, cada tarea se mergea a main local y el loop se detiene en el límite o ante algo que solo el Dueño puede resolver. Se invoca a pedido: /pos-autonomo (Antigravity), $pos-autonomo (Codex)."
+description: "Trabaja las tareas del plan en serie sin el Dueño presente (pensado para /loop) — un Dueño delegado con Fable aprueba plan y cierre, cada tarea se mergea a main local y el loop se detiene en el límite o ante algo que solo el Dueño puede resolver. Se invoca a pedido: /pos-autonomo (Antigravity)."
 ---
 <!-- GENERADO por scripts/agentes/generar.py desde .agents/flujos/autonomo.md. No editar a mano: editá la fuente y regenerá. -->
 

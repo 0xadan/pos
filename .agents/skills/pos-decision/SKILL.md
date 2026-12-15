@@ -1,6 +1,6 @@
 ---
 name: pos-decision
-description: "Registra una decisión técnica como ADR numerado en docs/decisiones/ (contexto, opciones, decisión, consecuencias) y actualiza CLAUDE.md si la decisión lo cambia. Se invoca a pedido: /pos-decision (Antigravity), $pos-decision (Codex)."
+description: "Registra una decisión técnica como ADR numerado en docs/decisiones/ (contexto, opciones, decisión, consecuencias) y actualiza CLAUDE.md si la decisión lo cambia. Se invoca a pedido: /pos-decision (Antigravity)."
 ---
 <!-- GENERADO por scripts/agentes/generar.py desde .agents/flujos/decision.md. No editar a mano: editá la fuente y regenerá. -->
 

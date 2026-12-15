@@ -2,9 +2,7 @@
   "_comentario": "Mapeo de los roles neutrales (.agents/roles) a cada herramienta. Lo usa scripts/agentes/generar.py. Después de cambiarlo, correr: python3 scripts/agentes/generar.py",
   "destinos": [
     "claude",
-    "antigravity",
-    "codex",
-    "gemini"
+    "antigravity"
   ],
   "rutas": {
     "documento_maestro": "docs/analisis-funcional.md",
@@ -17,7 +15,7 @@
   },
   "claude": {
     "plugin": "pos",
-    "version": "1.0.0",
+    "version": "2.0.0",
     "modelos": {
       "alto": "opus",
       "medio": "sonnet",
@@ -44,7 +42,7 @@
         "WebFetch"
       ]
     },
-    "_nota_fable": "nivel fable: roles de criterio visual (disenador). En las otras herramientas equivale a alto."
+    "_nota_fable": "nivel fable: roles de criterio visual (disenador). En Antigravity equivale a alto."
   },
   "antigravity": {
     "_nota": "Nombres de herramientas documentados por Antigravity. Un nombre mal escrito puede colgar al subagente: si tu versión tiene write_to_file u otras, agregalas acá y regenerá.",
@@ -72,24 +70,6 @@
     "commandExecutionPolicy": {
       "solo_lectura": "sandbox",
       "edita": "auto"
-    }
-  },
-  "codex": {
-    "_nota": "Sin modelo explícito: hereda el de la sesión. Solo se ajusta el esfuerzo de razonamiento.",
-    "esfuerzo": {
-      "alto": "high",
-      "medio": "medium",
-      "rapido": "low",
-      "fable": "high"
-    }
-  },
-  "gemini": {
-    "_nota": "IDs de la API de Gemini vigentes al 2026-12-02 (aistudio.google.com/docs/models). gemini-4-argon queda deprecado el 2026-12-15 (pasa a carbon). Si la cuenta no tiene acceso a un modelo, poner \"inherit\" y regenerar.",
-    "modelos": {
-      "alto": "gemini-4-carbon",
-      "medio": "gemini-4-hydrogen",
-      "rapido": "gemini-3.5-flash-lite",
-      "fable": "gemini-4-carbon"
     }
   },
   "guardarrailes": {
