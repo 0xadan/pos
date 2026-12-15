@@ -258,7 +258,10 @@ test.describe('modales como el lienzo — carril D', () => {
     await page.keyboard.type('Diseño D', { delay: MS_HUMANO })
     await tecla(page, 'Enter')
     const lista = m.getByTestId('consultor-opcion')
-    await expect(lista).toHaveCount(2)
+    // La búsqueda es tolerante (RF-87): «D» alcanza como prefijo de «diseño», así que un producto de otra spec
+    // («Fiado diseño CC») también aparece. Se pide que estén los dos de esta spec, no que sean los únicos.
+    await expect(lista.filter({ hasText: PROD_A })).toHaveCount(1)
+    await expect(lista.filter({ hasText: PROD_B })).toHaveCount(1)
     await lista.filter({ hasText: PROD_B }).click()
     await expect(m.getByTestId('ficha-consultor')).toContainText(PROD_B)
     await expect(m.getByTestId('ficha-consultor')).toContainText('$1.300')
