@@ -16,6 +16,9 @@ const (
 type FiltroBusqueda struct {
 	Tipo  TipoBusqueda
 	Texto string
+	// TurnoID es el turno abierto (lo pone el servicio): los más vendidos se
+	// recalculan al abrir la caja (RF-87).
+	TurnoID int64
 }
 
 // FilaBusqueda es un producto encontrado por la búsqueda de la caja. Si
