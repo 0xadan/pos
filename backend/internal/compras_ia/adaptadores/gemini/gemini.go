@@ -301,3 +301,9 @@ func leerRespuesta(crudo []byte) ([]dominio.SugerenciaCruda, error) {
 	}
 	return sug, nil
 }
+
+// QuitarFondo todavía no está implementado (RF-56).
+// TODO(T-PC5-04 tanda 2): llamar al modelo de imagen.
+func (c *Cliente) QuitarFondo(_ context.Context, _ registro.Secreto, _ dominio.ImagenEntrada) ([]byte, error) {
+	return nil, dominio.ErrLLMNoDisponible
+}

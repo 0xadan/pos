@@ -29,8 +29,12 @@ type Llamada struct {
 type LLM struct {
 	Responder func(context.Context, registro.Secreto, dominio.PedidoCategorizacion) ([]dominio.SugerenciaCruda, error)
 
-	mu       sync.Mutex
-	llamadas []Llamada
+	// ResponderFondo programa QuitarFondo (RF-56).
+	ResponderFondo func(context.Context, registro.Secreto, dominio.ImagenEntrada) ([]byte, error)
+
+	mu            sync.Mutex
+	llamadas      []Llamada
+	llamadasFondo []LlamadaFondo
 }
 
 var _ dominio.LLM = (*LLM)(nil)

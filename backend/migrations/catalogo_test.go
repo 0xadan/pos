@@ -160,7 +160,7 @@ func TestCatalogo_Columnas(t *testing.T) {
 					t.Errorf("%s.%s pk = %d; quiero %d", tabla, c.nombre, h.pk, c.pk)
 				}
 			}
-			for _, futura := range []string{"controla_stock", "stock_milesimas", "foto_path", "nota_vencimiento"} {
+			for _, futura := range []string{"controla_stock", "stock_milesimas", "nota_vencimiento"} { // foto_path llegó con 0038 (T-PC5-04)
 				if _, ok := hay[futura]; ok {
 					t.Errorf("%s.%s es de una etapa futura; no va en 0002", tabla, futura)
 				}

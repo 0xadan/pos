@@ -40,4 +40,6 @@ type SugerenciaCruda struct {
 // ErrLLMClaveRechazada, ErrLLMNoDisponible, ErrLLMRespuestaInvalida.
 type LLM interface {
 	SugerirCategorias(ctx context.Context, clave registro.Secreto, p PedidoCategorizacion) ([]SugerenciaCruda, error)
+	// QuitarFondo devuelve la foto sin fondo como PNG sin validar (RF-56).
+	QuitarFondo(ctx context.Context, clave registro.Secreto, img ImagenEntrada) ([]byte, error)
 }
