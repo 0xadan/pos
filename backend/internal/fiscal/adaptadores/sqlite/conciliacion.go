@@ -158,13 +158,15 @@ const facturaDelPago = `c.tipo_cbte = 11 AND c.cae IS NOT NULL
 	AND (c.pago_id = o.id OR c.cobro_recibido_id IN (SELECT r.id FROM cobro_recibido r WHERE r.pago_id = o.id))`
 
 // leerTramos completa, por cada devolución del mes, lo devuelto de cada medio digital y lo juzga contra las facturas
-// de los pagos aprobados de ese medio en la venta y contra sus NC (devolucion_nc.comprobante_id), H15 de PC-5.
+// de los pagos aprobados de ese medio en la venta y contra sus NC (devolucion_nc.comprobante_id), H15 de PC-5. El pago
+// negativo no identifica a su pago de origen (su cuenta es la del último pago del medio), así que con dos pagos del
+// mismo medio en cuentas de CUIT distintos el tramo sale bajo el menor CUIT.
 func leerTramos(ctx context.Context, q db.Ejecutor, desde, hasta string, devs []dominio.DevolucionConc, indice map[int64]int) error {
 	filas, err := q.QueryContext(ctx, `SELECT d.id, p.medio, -SUM(p.monto_centavos),
 			COALESCE((SELECT min(c.cuit) FROM pago o JOIN comprobante_fiscal c ON `+facturaDelPago+`
 				WHERE o.venta_id = d.venta_id AND o.medio = p.medio AND o.estado = 'APROBADO'), ''),
-			(SELECT count(*) FROM pago o WHERE o.venta_id = d.venta_id AND o.medio = p.medio AND o.estado = 'APROBADO'
-				AND NOT EXISTS (SELECT 1 FROM comprobante_fiscal c WHERE `+facturaDelPago+`)),
+			COALESCE((SELECT SUM(o.monto_centavos) FROM pago o WHERE o.venta_id = d.venta_id AND o.medio = p.medio AND o.estado = 'APROBADO'
+				AND NOT EXISTS (SELECT 1 FROM comprobante_fiscal c WHERE `+facturaDelPago+`)), 0),
 			EXISTS (SELECT 1 FROM devolucion_nc n JOIN pago o ON o.venta_id = d.venta_id AND o.medio = p.medio AND o.estado = 'APROBADO'
 				JOIN comprobante_fiscal c ON c.id = n.comprobante_id AND (c.pago_id = o.id OR c.cobro_recibido_id IN (SELECT r.id FROM cobro_recibido r WHERE r.pago_id = o.id))
 				WHERE n.devolucion_id = d.id)
@@ -176,7 +178,7 @@ func leerTramos(ctx context.Context, q db.Ejecutor, desde, hasta string, devs []
 	}
 	defer filas.Close()
 	for filas.Next() {
-		var id, dev, sinFactura int64
+		var id, dev, sinFactura int64 // sinFactura: lo cobrado del medio en pagos sin factura con CAE
 		var t dominio.TramoDevolucion
 		if err := filas.Scan(&id, &t.Medio, &dev, &t.CUIT, &sinFactura, &t.ConNC); err != nil {
 			return fmt.Errorf("fiscal: conciliación, leer tramo: %w", err)
@@ -185,7 +187,9 @@ func leerTramos(ctx context.Context, q db.Ejecutor, desde, hasta string, devs []
 		if !ok {
 			continue
 		}
-		t.Devuelto, t.Facturado = dinero.Centavos(dev), t.CUIT != "" && sinFactura == 0
+		// Lo devuelto salió de un pago facturado si supera lo que se cobró del medio sin factura: hasta ese monto, la
+		// devolución sin NC es legítima (`sin_nota_credito`; si pasa, la API responde 409 corresponde_nota_credito).
+		t.Devuelto, t.Facturado = dinero.Centavos(dev), t.CUIT != "" && dev > sinFactura
 		d := &devs[i]
 		d.Tramos = append(d.Tramos, t)
 		if t.Facturado {

@@ -122,3 +122,79 @@ func TestConciliacion_H15_DevolucionSeJuzgaPorPago(t *testing.T) {
 		})
 	}
 }
+
+// Una devolución con dos tramos (transferencia de A y QR de B, ninguno con NC) da dos inconsistencias, cada una bajo su
+// CUIT, y la devolución aparece en la lista filtrada por cualquiera de los dos.
+func TestConciliacion_H15_DevolucionConDosTramos(t *testing.T) {
+	e := nuevoEntornoConc(t)
+	v := e.NuevaVentaConPagos(fiscaltest.PagoFx{Medio: "TRANSFERENCIA", Monto: 300_000, Cuit: fiscaltest.CuitA},
+		fiscaltest.PagoFx{Medio: "QR", Monto: 200_000, Cuit: fiscaltest.CuitB})
+	e.facturaDePago(v.ID, v.Pagos[0], fiscaltest.CuitA, 300_000, false)
+	e.facturaDePago(v.ID, v.Pagos[1], fiscaltest.CuitB, 200_000, false)
+	dev := e.devolver(v.ID, "TRANSFERENCIA", fiscaltest.CuitA, 100_000, 0)
+	f := db.Fecha(e.Reloj.Ahora())
+	e.SQL(`INSERT INTO pago (devolucion_id, turno_id, cuenta_cobro_id, medio, monto_centavos, created_at)
+		VALUES (?, (SELECT id FROM caja_turno LIMIT 1), (SELECT id FROM cuenta_cobro WHERE cuit = ? ORDER BY id LIMIT 1), 'QR', -150000, ?)`,
+		dev, fiscaltest.CuitB, f)
+
+	got := sinNC(e.conciliar("2026-12", "").Inconsistencias)
+	if len(got) != 2 || got[0].CUIT != fiscaltest.CuitA || got[0].Monto != 100_000 || got[1].CUIT != fiscaltest.CuitB || got[1].Monto != 150_000 {
+		t.Fatalf("devolucion_sin_nc = %+v; quiero A por 100000 y B por 150000", got)
+	}
+	for _, cuit := range []string{fiscaltest.CuitA, fiscaltest.CuitB} {
+		c := e.conciliar("2026-12", cuit)
+		if n := len(sinNC(c.Inconsistencias)); n != 1 {
+			t.Errorf("filtrando por %s: %d devoluciones sin NC; quiero 1", cuit, n)
+		}
+		if len(c.Devoluciones) != 1 || c.Devoluciones[0].ID != dev {
+			t.Errorf("filtrando por %s: devoluciones = %+v; quiero la %d", cuit, c.Devoluciones, dev)
+		}
+	}
+}
+
+// Dos QR de B en la venta, uno facturado ($2.000) y otro sin factura ($1.000): devolver hasta lo no facturado sin NC es
+// legítimo (`sin_nota_credito`, ADR 0044 #8); devolver más, no.
+func TestConciliacion_H15_MedioConUnPagoSinFactura(t *testing.T) {
+	for _, c := range []struct {
+		devuelto int64
+		reporta  bool
+	}{{100_000, false}, {100_001, true}, {150_000, true}} {
+		e := nuevoEntornoConc(t)
+		v := e.NuevaVentaConPagos(fiscaltest.PagoFx{Medio: "QR", Monto: 200_000, Cuit: fiscaltest.CuitB},
+			fiscaltest.PagoFx{Medio: "QR", Monto: 100_000, Cuit: fiscaltest.CuitB})
+		e.facturaDePago(v.ID, v.Pagos[0], fiscaltest.CuitB, 200_000, false)
+		e.devolver(v.ID, "QR", fiscaltest.CuitB, c.devuelto, 0)
+		got := sinNC(e.conciliar("2026-12", "").Inconsistencias)
+		if !c.reporta && len(got) != 0 {
+			t.Errorf("devuelto %d: devolucion_sin_nc = %+v; quiero ninguna", c.devuelto, got)
+		}
+		if c.reporta && (len(got) != 1 || got[0].CUIT != fiscaltest.CuitB || got[0].Monto != dinero.Centavos(c.devuelto)) {
+			t.Errorf("devuelto %d: devolucion_sin_nc = %+v; quiero una de B", c.devuelto, got)
+		}
+	}
+}
+
+// El pago QR se facturó por su cobro recibido vinculado (la factura lleva cobro_recibido_id, no pago_id): devolverlo sin
+// NC es una inconsistencia de su CUIT, y con la NC contra esa factura deja de serlo.
+func TestConciliacion_H15_FacturaDelCobroRecibidoVinculado(t *testing.T) {
+	for _, conNC := range []bool{false, true} {
+		e := nuevoEntornoConc(t)
+		v := e.NuevaVentaConPagos(fiscaltest.PagoFx{Medio: "QR", Monto: 200_000, Cuit: fiscaltest.CuitB})
+		e.CobroRecibidoFacturado(v.Pagos[0], fiscaltest.CuitB)
+		var fc int64
+		e.Base.Lector().QueryRowContext(t.Context(), `SELECT max(id) FROM comprobante_fiscal`).Scan(&fc)
+		e.emitir(fc, e.Reloj.Ahora().UTC().Format("2006-01-02"))
+		contra := int64(0)
+		if conNC {
+			contra = fc
+		}
+		e.devolver(v.ID, "QR", fiscaltest.CuitB, 200_000, contra)
+		got := sinNC(e.conciliar("2026-12", "").Inconsistencias)
+		if conNC && len(got) != 0 {
+			t.Errorf("con NC: devolucion_sin_nc = %+v; quiero ninguna", got)
+		}
+		if !conNC && (len(got) != 1 || got[0].CUIT != fiscaltest.CuitB || got[0].Monto != 200_000) {
+			t.Errorf("sin NC: devolucion_sin_nc = %+v; quiero una de B por 200000", got)
+		}
+	}
+}

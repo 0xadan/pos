@@ -133,8 +133,8 @@ type TramoDevolucion struct {
 	Medio    string
 	Devuelto dinero.Centavos
 	CUIT     string // el menor CUIT de las facturas con CAE de los pagos del medio
-	// Facturado: todos los pagos aprobados del medio en la venta tienen factura con CAE, así que lo devuelto salió de un
-	// pago facturado. Si alguno no la tiene, la devolución sin NC puede ser legítima (`sin_nota_credito`, ADR 0044 #8).
+	// Facturado: lo devuelto supera lo cobrado del medio en pagos sin factura con CAE, así que salió de un pago
+	// facturado. Hasta ese monto la devolución sin NC puede ser legítima (`sin_nota_credito`, ADR 0044 #8).
 	Facturado bool
 	ConNC     bool // la devolución tiene una NC contra la factura de algún pago del medio
 }
