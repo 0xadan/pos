@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — implementación (plan aprobado) |
-| Próximo paso | Tandas 1 a 7 del plan (migración 0045, dominio, herramientas, servicio, Gemini, HTTP, docs). Si 0042–0044 no están en main al integrar: bloquear con «espera la migración 0045 de T-PC5-10»... (la 0045 es mía; esperan las 0042–0044 de otras tareas) |
+| Fase actual | F7 — cerrada salvo [Frontend] (falta integrar: espera las migraciones 0042–0044 en main) |
+| Próximo paso | Quitar los placeholders 0042..0044_reserva_tmp.sql (sin versionar), traer main con las 0042–0044 y `carril.sh integrar tarea/T-PC5-10 "Merge T-PC5-10: asistente IA de consultas"` |
 | Plan aprobado | sí (Dueño delegado, vuelta 2, 2026-12-15) |
 | Commit base | 5b02f987b1aa8db152252e1ce189b668ea657e07 |
 | Etapa | PC-5 |

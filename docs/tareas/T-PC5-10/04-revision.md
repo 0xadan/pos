@@ -1,0 +1,4 @@
+# Revisión — T-PC5-10 (ronda 1)
+Revisores: alcance, seguridad, datos, pruebas (6 mutaciones, 0 sobrevivieron), dinero. Sin BLOQUEANTE.
+Corregidos (commit «correcciones de la revisión»): IMPORTANTE dinero (fila «Sin producto / varios» reubicada por neta antes de recortar), IMPORTANTE datos (DUENO consecutivos en el historial), MENOR seguridad (Exento por turno), MENOR pruebas (rechazo fuera de catálogo, orden paso→resultado, nombre con instrucción como dato), MENOR `cantidad_minima` → `unidades_minimas`.
+Aceptados sin cambio: `resultado_json` sin CHECK de largo en la base (el tope lo pone el servicio; migración nueva solo si hace falta), lecturas sueltas de `Conversacion` sin snapshot (tablas de solo agregado), llamada 7 sin paso registrado (el plan dice «sin ejecutar»), nombre de cuenta de cobro es texto libre (anotado en ADR 0058), el texto «Cancelaste la consulta.» cuando se desverifica a mitad de pedido.
