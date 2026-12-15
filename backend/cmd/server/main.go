@@ -66,6 +66,7 @@ import (
 	posfiscal "pos/backend/internal/pos/adaptadores/fiscal"
 	poshttp "pos/backend/internal/pos/adaptadores/http"
 	posimp "pos/backend/internal/pos/adaptadores/impresora"
+	posofertas "pos/backend/internal/pos/adaptadores/ofertas"
 	pospagos "pos/backend/internal/pos/adaptadores/pagos"
 	possqlite "pos/backend/internal/pos/adaptadores/sqlite"
 	posusuarios "pos/backend/internal/pos/adaptadores/usuarios"
@@ -407,6 +408,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		features.ImpresionModo, features.ImpresionDefault).ConPagos(pospagos.Nuevo(svcPagos)).
 		ConCoordinadorCuentaMP(limiteMP)
 	svcPagos.ConAlReconectarMP(svcPOS.CuentaReconectada)
+	svcPOS.ConOfertas(posofertas.Nuevo(svcOfertas)) // T-PC5-01: ofertas en la línea de venta
 
 	// Política de facturación (T-PC3-04, ADR 0040): una sola implementación (RN-01). Una clave desconocida corta el arranque.
 	clavePolitica := features.PoliticaFacturacion

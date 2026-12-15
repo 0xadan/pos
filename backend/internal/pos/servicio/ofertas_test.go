@@ -130,6 +130,15 @@ func quiereError(t *testing.T, err error, codigo, mensaje string) {
 	}
 }
 
+// quiereErrorOferta es quiereError para los errores del módulo ofertas.
+func quiereErrorOferta(t *testing.T, err error, codigo, mensaje string) {
+	t.Helper()
+	var de *ofdominio.Error
+	if !errors.As(err, &de) || de.Codigo != codigo || (mensaje != "" && de.Mensaje != mensaje) {
+		t.Fatalf("err = %v; quiero %s / %q", err, codigo, mensaje)
+	}
+}
+
 // CP-59 RN-18 @PC-5 HU-11: quitar el disparador quita el descuento y el total vuelve al normal; el ajuste de
 // oferta no se suprime a mano.
 func TestCP59_SuprDisparadorQuitaElAjusteDeOferta(t *testing.T) {
@@ -385,15 +394,15 @@ func TestDevolucion_ConAjusteDeOferta(t *testing.T) {
 		cambio := ped
 		cambio.PrecioCentavos = 340_000
 		_, err = ofs.Modificar(ctxDueno(e.entornoCobro), o.ID, cambio)
-		quiereError(t, err, "oferta_con_ventas", msg)
+		quiereErrorOferta(t, err, "oferta_con_ventas", msg)
 		cambio = ped
 		cambio.CantidadMinima = 3
 		_, err = ofs.Modificar(ctxDueno(e.entornoCobro), o.ID, cambio)
-		quiereError(t, err, "oferta_con_ventas", msg)
+		quiereErrorOferta(t, err, "oferta_con_ventas", msg)
 		cambio = ped
 		cambio.VigenciaHasta = ped.VigenciaHasta.Add(24 * time.Hour) // alargar tampoco
 		_, err = ofs.Modificar(ctxDueno(e.entornoCobro), o.ID, cambio)
-		quiereError(t, err, "oferta_con_ventas", msg)
+		quiereErrorOferta(t, err, "oferta_con_ventas", msg)
 
 		cambio = ped
 		cambio.Titulo = "2 Yogures (promo de diciembre)"

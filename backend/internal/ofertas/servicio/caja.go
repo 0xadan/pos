@@ -90,3 +90,32 @@ func (s *Servicio) AvisoDe(ctx context.Context, ventaID, ofertaID int64) (Aviso,
 	})
 	return a, ok, err
 }
+
+// ParaCaja devuelve la oferta id en cualquier estado, con los precios normales de hoy y
+// sin evaluar el piso, para que el ticket mantenga lo ya puesto (hueco 12) y la
+// devolución la lea tal como era (AD-2). Vigente dice si hoy aplica a líneas nuevas.
+// q nil = una lectura propia.
+func (s *Servicio) ParaCaja(ctx context.Context, q db.Ejecutor, id int64) (Oferta, bool, error) {
+	var (
+		out Oferta
+		ok  bool
+	)
+	err := s.enLectura(ctx, q, func(q db.Ejecutor) error {
+		g, hay, err := s.repo.Leer(ctx, q, id)
+		if err != nil || !hay {
+			return err
+		}
+		items, err := s.resolverItems(ctx, q, g.Items, false)
+		if err != nil {
+			return err
+		}
+		g.Items = items
+		ahora := s.ahora()
+		out = Oferta{ID: g.ID, Oferta: g.Oferta, Estado: g.Estado, Origen: g.Origen,
+			Vigente:   g.Estado == EstadoActiva && !ahora.Before(g.VigenciaDesde) && !ahora.After(g.VigenciaHasta),
+			CreatedAt: g.CreatedAt, UpdatedAt: g.UpdatedAt}
+		ok = true
+		return nil
+	})
+	return out, ok, err
+}

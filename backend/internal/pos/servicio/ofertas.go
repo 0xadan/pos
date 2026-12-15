@@ -1,0 +1,291 @@
+package servicio
+
+import (
+	"context"
+	"slices"
+	"strconv"
+
+	"pos/backend/internal/pos/dominio"
+	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
+)
+
+// AvisoOferta es la fila de OFERTA_AVISO de una venta y una oferta (RF-84).
+type AvisoOferta struct {
+	ID       int64
+	OfertaID int64
+	VentaID  int64
+	Aceptado bool
+}
+
+// Ofertas es el puerto a las ofertas (T-PC5-01, RF-14, RN-18). nil = sin ofertas:
+// el ticket se comporta como antes. Sin red ni IA: solo la base y el reloj.
+type Ofertas interface {
+	// Aplicables devuelve las ofertas ACTIVA vigentes ahora más las de presentes (ids
+	// de item_venta.oferta_id del ticket, aunque estén finalizadas o vencidas: lo puesto
+	// se mantiene), con los precios normales de hoy. q es la transacción del ticket.
+	Aplicables(ctx context.Context, q db.Ejecutor, presentes []int64) ([]dominio.OfertaTicket, error)
+	// Oferta devuelve una oferta en cualquier estado: la devolución la lee tal como era (AD-2).
+	Oferta(ctx context.Context, q db.Ejecutor, id int64) (dominio.OfertaTicket, bool, error)
+	MarcarAviso(ctx context.Context, ventaID, ofertaID int64, aceptado bool) (AvisoOferta, error)
+	AvisoDe(ctx context.Context, ventaID, ofertaID int64) (AvisoOferta, bool, error)
+}
+
+// ConOfertas configura el puerto Ofertas (nil = sin ofertas).
+func (s *Servicio) ConOfertas(o Ofertas) *Servicio {
+	s.ofertas = o
+	return s
+}
+
+// ofertasDelTicket lee las ofertas que cuentan para el ticket v: las vigentes y las ya puestas.
+func (s *Servicio) ofertasDelTicket(ctx context.Context, q db.Ejecutor, v *dominio.Venta) ([]dominio.OfertaTicket, error) {
+	if s.ofertas == nil {
+		return nil, nil
+	}
+	var presentes []int64
+	for _, it := range v.Items {
+		if it.OfertaID != nil && !slices.Contains(presentes, *it.OfertaID) {
+			presentes = append(presentes, *it.OfertaID)
+		}
+	}
+	return s.ofertas.Aplicables(ctx, q, presentes)
+}
+
+// vigentesDe deja las ofertas que aplican a líneas nuevas.
+func vigentesDe(ofertas []dominio.OfertaTicket) []dominio.OfertaTicket {
+	out := make([]dominio.OfertaTicket, 0, len(ofertas))
+	for _, o := range ofertas {
+		if o.Vigente {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+// aplicarOfertas recalcula los ajustes de oferta del ticket y los guarda en la misma
+// transacción: anula (cantidad 0, sin borrar) los que ya no van y agrega los nuevos.
+// Actualiza los totales solo si algo cambió. Si una línea quedara en $0 o menos, falla
+// y la transacción entera se deshace.
+func (s *Servicio) aplicarOfertas(ctx context.Context, tx db.Ejecutor, v *dominio.Venta, ofertas []dominio.OfertaTicket) error {
+	if s.ofertas == nil || len(ofertas) == 0 {
+		return nil
+	}
+	cambios, err := v.AplicarOfertas(ofertas, s.ahora())
+	if err != nil {
+		return err
+	}
+	if len(cambios) == 0 {
+		return nil
+	}
+	var nuevos int
+	for _, c := range cambios {
+		if c.CantidadMilesimas == 0 {
+			if err := s.repo.ActualizarCantidadItem(ctx, tx, c); err != nil {
+				return err
+			}
+			continue
+		}
+		nuevos++
+	}
+	// Los nuevos van al final de v.Items, en el mismo orden que en cambios.
+	base := len(v.Items) - nuevos
+	for i := range nuevos {
+		item := v.Items[base+i]
+		item.VentaID = v.ID
+		id, err := s.repo.InsertarItem(ctx, tx, item)
+		if err != nil {
+			return err
+		}
+		v.Items[base+i].ID, v.Items[base+i].VentaID = id, v.ID
+	}
+	return s.repo.ActualizarTotalesVenta(ctx, tx, *v)
+}
+
+// controlarDevolucionConOferta aplica AD-2: una devolución parcial que toca una oferta con
+// AJUSTE (cantidad, combo o cruzada) tiene que devolver todo lo de esa oferta junto.
+func (s *Servicio) controlarDevolucionConOferta(ctx context.Context, q db.Ejecutor, v *dominio.Venta, res dominio.ResumenDevolucion) error {
+	if s.ofertas == nil || res.Total {
+		return nil
+	}
+	nuevoDevuelto := make(map[int64]dinero.Milesimas, len(res.Items))
+	for _, it := range res.Items {
+		nuevoDevuelto[it.ItemID] = it.NuevoDevueltoMilesimas
+	}
+	var conAjuste []int64
+	for _, it := range v.Items {
+		if it.Tipo == dominio.ItemAjuste && it.OfertaID != nil && it.CantidadMilesimas > 0 && !slices.Contains(conAjuste, *it.OfertaID) {
+			conAjuste = append(conAjuste, *it.OfertaID)
+		}
+	}
+	for _, ofertaID := range conAjuste {
+		o, ok, err := s.ofertas.Oferta(ctx, q, ofertaID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			continue
+		}
+		var lineas []dominio.ItemVenta
+		for _, it := range v.Items {
+			if it.Tipo == dominio.ItemAjuste || it.CantidadMilesimas <= 0 || it.ProductoID == nil {
+				continue
+			}
+			if o.Tipo == dominio.OfertaCruzada {
+				if !ofertaIncluyeProducto(o, *it.ProductoID) {
+					continue
+				}
+			} else if it.OfertaID == nil || *it.OfertaID != ofertaID {
+				continue
+			}
+			lineas = append(lineas, it)
+		}
+		tocada := false
+		for _, l := range lineas {
+			if _, ok := nuevoDevuelto[l.ID]; ok {
+				tocada = true
+			}
+		}
+		if !tocada {
+			continue
+		}
+		for _, l := range lineas {
+			devuelto, ok := nuevoDevuelto[l.ID]
+			if !ok {
+				devuelto = l.DevueltoMilesimas
+			}
+			if devuelto < l.CantidadMilesimas {
+				return &dominio.Error{Codigo: dominio.CodigoOfertaIncompleta, Mensaje: `Ese producto entró en la oferta "` + o.Titulo + `": devolvé todo lo de esa oferta junto y volvé a cobrar lo que el cliente se queda.`}
+			}
+		}
+	}
+	return nil
+}
+
+func ofertaIncluyeProducto(o dominio.OfertaTicket, productoID int64) bool {
+	for _, it := range o.Items {
+		if it.ProductoID == productoID {
+			return true
+		}
+	}
+	return false
+}
+
+// ComplementoAviso es el producto que la venta cruzada propone sumar.
+type ComplementoAviso struct {
+	ProductoID        int64
+	Nombre            string
+	Tipo              string
+	PLU               *int64
+	CantidadMilesimas dinero.Milesimas
+}
+
+// AvisoCaja es la propuesta de venta cruzada para el ticket en curso (RF-84).
+type AvisoCaja struct {
+	OfertaID          int64
+	Titulo            string
+	Texto             string
+	DescuentoCentavos dinero.Centavos
+	YaMostrado        bool
+	Complemento       ComplementoAviso
+}
+
+// candidatoAviso calcula la venta cruzada que corresponde al ticket EnCurso del dispositivo
+// (nil si no hay ticket, el cobro está abierto o no hay candidata). Solo lectura.
+func (s *Servicio) candidatoAviso(ctx context.Context, q db.Ejecutor, dispositivoID int64) (*dominio.Venta, *dominio.AvisoCruzada, error) {
+	if s.ofertas == nil {
+		return nil, nil, nil
+	}
+	v, err := s.repo.LeerEnCurso(ctx, q, dispositivoID)
+	if err != nil || v == nil {
+		return nil, nil, err
+	}
+	ofertas, err := s.ofertasDelTicket(ctx, q, v)
+	if err != nil {
+		return nil, nil, err
+	}
+	return v, v.AvisoCruzada(vigentesDe(ofertas)), nil
+}
+
+// AvisoCruzada devuelve la propuesta de venta cruzada del ticket en curso o nil (RF-84).
+func (s *Servicio) AvisoCruzada(ctx context.Context) (*AvisoCaja, error) {
+	disp, err := dispositivoDe(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out *AvisoCaja
+	err = s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		if _, err := s.turno.ExigirTurnoAbierto(ctx, q); err != nil {
+			return err
+		}
+		v, cand, err := s.candidatoAviso(ctx, q, disp.ID)
+		if err != nil || cand == nil {
+			return err
+		}
+		prod, ok, err := s.cat.BuscarActivoPorID(ctx, q, cand.ComplementoProductoID)
+		if err != nil || !ok {
+			return err
+		}
+		_, mostrado, err := s.ofertas.AvisoDe(ctx, v.ID, cand.OfertaID)
+		if err != nil {
+			return err
+		}
+		out = &AvisoCaja{
+			OfertaID: cand.OfertaID, Titulo: cand.Titulo, DescuentoCentavos: cand.DescuentoCentavos, YaMostrado: mostrado,
+			Texto: textoAviso(prod, cand),
+			Complemento: ComplementoAviso{ProductoID: prod.ProductoID, Nombre: prod.Nombre, Tipo: prod.Tipo, PLU: prod.PLU,
+				CantidadMilesimas: cand.ComplementoCantidadMilesimas},
+		}
+		return nil
+	})
+	return out, err
+}
+
+func textoAviso(prod dominio.ProductoTicket, cand *dominio.AvisoCruzada) string {
+	cantidad := ""
+	if prod.Tipo == "PESABLE" {
+		cantidad = strconv.FormatInt(int64(cand.ComplementoCantidadMilesimas), 10) + " g de "
+	} else if cand.ComplementoCantidadMilesimas != 1000 && cand.ComplementoCantidadMilesimas%1000 == 0 {
+		cantidad = strconv.FormatInt(int64(cand.ComplementoCantidadMilesimas)/1000, 10) + " x "
+	}
+	return "Sumá " + cantidad + prod.Nombre + " y llevate " + dinero.FormatearPantalla(cand.DescuentoCentavos) + " menos."
+}
+
+// MarcarAvisoCruzada registra que se mostró (o aceptó) la venta cruzada en el ticket en curso.
+// Es idempotente: una fila por venta y oferta. Sin ticket abierto: sin_ticket.
+func (s *Servicio) MarcarAvisoCruzada(ctx context.Context, ofertaID int64, aceptado bool) (AvisoOferta, error) {
+	disp, err := dispositivoDe(ctx)
+	if err != nil {
+		return AvisoOferta{}, err
+	}
+	if s.ofertas == nil {
+		return AvisoOferta{}, dominio.ErrSinTicketCobro
+	}
+	var ventaID int64
+	err = s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		if _, err := s.turno.ExigirTurnoAbierto(ctx, q); err != nil {
+			return err
+		}
+		v, cand, err := s.candidatoAviso(ctx, q, disp.ID)
+		if err != nil {
+			return err
+		}
+		if v == nil {
+			return dominio.ErrSinTicketCobro
+		}
+		ventaID = v.ID
+		if cand != nil && cand.OfertaID == ofertaID {
+			return nil
+		}
+		// Ya mostrada en esta venta: seguir con «mostrado» o «aceptado» es idempotente.
+		if _, hay, err := s.ofertas.AvisoDe(ctx, v.ID, ofertaID); err != nil {
+			return err
+		} else if hay {
+			return nil
+		}
+		return &dominio.Error{Codigo: dominio.CodigoAvisoNoCorresponde, Mensaje: "Ese aviso ya no corresponde."}
+	})
+	if err != nil {
+		return AvisoOferta{}, err
+	}
+	return s.ofertas.MarcarAviso(ctx, ventaID, ofertaID, aceptado)
+}

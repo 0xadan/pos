@@ -377,6 +377,8 @@ type Servicio struct {
 
 	// T-PC3-06: pertenencia y CAE de los comprobantes de una venta (botón "Imprimir factura").
 	comprobantes ComprobantesVenta
+	// T-PC5-01: ofertas en la línea de venta (nil = sin ofertas).
+	ofertas Ofertas
 	// T-PC3-07: Nota de Crédito por devolución (nil = sin NC).
 	notas NotasCredito
 	// T-DIS-04: impresión del informe de ventas a pedido (nil = sin impresora).
