@@ -69,3 +69,11 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Teclas: ninguna.
 - Falta probar en pantalla: HU-13 @PC-5 «QR en segunda pantalla» y CP-16 (Playwright con dos páginas: cobrar con `3` QR y ver ítems, total y «Escaneá el QR de la caja»).
 - Notas para el diseño: estados vacío («¡Bienvenido!»), en curso (lista y total grande), esperando pago con QR (aviso «Escaneá el QR de la caja» y monto), sin conexión (reconectar y pedir el estado). El texto del aviso lo pone el frontend. Pendiente (decisión conservadora, sin ampliar alcance): emparejar un dispositivo tipo VISOR con token propio (RNF-04) no se hizo; hoy el visor usa la sesión de «Caja PC».
+
+## T-PC5-11 — Sinónimos de búsqueda
+- Pantalla o sección: «Sinónimos de búsqueda» en Configuración o Productos (solo Dueño): lista con término, equivalente o categoría, sentido (↔ / →) y activo; alta de palabra («cloro» ↔ «lavandina», un solo sentido o ambos) y de categoría («fiambre» → Fiambrería); botón para activar y desactivar. La búsqueda de la caja no cambia de pantalla: los resultados llegan mejor ordenados.
+- Rutas: `GET /api/sinonimos?solo_activos=`, `POST /api/sinonimos` (`termino`, `tipo` PALABRA|CATEGORIA, `equivalente`, `categoria_id`, `ambos_sentidos`; todos obligatorios, los que no aplican en `null`/`false`), `POST /api/sinonimos/{id}/activar` y `/desactivar`. Errores: 400 `datos_invalidos` (una sola palabra por lado), 409 `sinonimo_repetido`, 409 `padre_inactivo` (categoría dada de baja), 404 `no_existe`. `PUT /api/configuracion/flags` acepta `busqueda` (`tolerante`, `dias_mas_vendidos` de 1 a 365; aplica al reiniciar) y `Flags.svelte` necesita su etiqueta.
+- Teclas: ninguna.
+- Falta probar en pantalla: `@PC-5` HU-01 «Búsqueda con un error de tipeo» (`M` + «yerva playadito» en menos de 300 ms desde la última tecla) y «Búsqueda por sinónimo» (cargar «cloro» ↔ «lavandina», `M` + «cloro»), CP-64 y CP-65.
+- Notas para el diseño: los sinónimos se editan solo creando y activando o desactivando (sin PUT); la palabra se guarda sin tildes ni mayúsculas. Contrato en `docs/tareas/T-PC5-11/02-plan.md`.
+

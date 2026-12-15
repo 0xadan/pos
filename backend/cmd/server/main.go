@@ -302,6 +302,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcCatalogo.FijarArchivosFoto(catalogofotos.Nuevo(dirFotos))
 	// Aumento por % y costo + margen (RF-40, T-PC1-20).
 	svcCatalogo.FijarRedondeoPrecio(dinero.Centavos(features.RedondeoPrecioMultiploCentavos))
+	svcCatalogo.FijarBusqueda(catalogo.ConfigBusqueda{Tolerante: features.Busqueda.Tolerante, DiasMasVendidos: features.Busqueda.DiasMasVendidos})
 
 	// IA (compras_ia): antes de escuchar, para no dejar el listener abierto si falla.
 	svcIA, err := armarIA(ctx, ini, cfg.LLM, cfgIA, features.IAModuleEnabled, lectorcat.NuevoLector(svcCatalogo), lectorcat.NuevoFotos(svcCatalogo), logger)
