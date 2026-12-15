@@ -776,9 +776,16 @@ func TestSQLite_DevolucionesYContabilidad(t *testing.T) {
 // Contrato asumido: Repositorio.MovimientosParaAntiguedad(ctx, q, ids []int64) (map[int64][]dominio.MovimientoCC, error),
 // de más viejo a más nuevo (fecha_hora ASC, id ASC), solo con los ids pedidos.
 func TestRepositorio_PlazoYMovimientosAntiguedad(t *testing.T) {
-	b, usuario, _ := abrirBase(t)
+	b, usuario, caja := abrirBase(t)
 	repo := sqlite.NuevoRepositorio(b)
 	t0 := time.Date(2026, 12, 2, 0, 30, 0, 0, time.UTC)
+	// CARGO y PAGO exigen turno (CHECK de movimiento_cc).
+	turnoMov, err := repo.InsertarTurno(t.Context(), b.Escritor(), usuario, caja, dominio.Turno{
+		Estado: dominio.EstadoAbierto, FondoFijoCentavos: 0, Apertura: t0,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	sinPlazo, err := repo.InsertarCliente(t.Context(), b.Escritor(), dominio.DatosCliente{Nombre: "General"}, t0)
 	if err != nil {
@@ -840,7 +847,7 @@ func TestRepositorio_PlazoYMovimientosAntiguedad(t *testing.T) {
 	ins := func(cli int64, tipo dominio.TipoMovimientoCC, monto int64, f time.Time) int64 {
 		t.Helper()
 		id, err := repo.InsertarMovimientoCC(t.Context(), b.Escritor(), dominio.MovimientoCC{
-			ClienteID: cli, UsuarioID: usuario, Tipo: tipo, MontoCentavos: dinero.Centavos(monto), FechaHora: f, CreatedAt: t0,
+			ClienteID: cli, TurnoID: &turnoMov, UsuarioID: usuario, Tipo: tipo, MontoCentavos: dinero.Centavos(monto), FechaHora: f, CreatedAt: t0,
 		})
 		if err != nil {
 			t.Fatal(err)

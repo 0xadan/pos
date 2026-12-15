@@ -63,15 +63,20 @@ func escanearClienteConSaldo(s escaner, extra ...any) (dominio.Cliente, error) {
 		limite, saldo, activo int64
 		creado, actualizado   string
 		borrado               sql.NullString
+		plazo                 sql.NullInt64
 	)
-	dest := make([]any, 0, 10+len(extra))
-	dest = append(dest, &c.ID, &c.Nombre, &tel, &doc, &limite, &activo, &creado, &actualizado, &borrado, &saldo)
+	dest := make([]any, 0, 11+len(extra))
+	dest = append(dest, &c.ID, &c.Nombre, &tel, &doc, &limite, &activo, &creado, &actualizado, &borrado, &plazo, &saldo)
 	dest = append(dest, extra...)
 	if err := s.Scan(dest...); err != nil {
 		return dominio.Cliente{}, err
 	}
 	c.Telefono = textoNulo(tel)
 	c.DocNro = textoNulo(doc)
+	if plazo.Valid {
+		p := int(plazo.Int64)
+		c.PlazoDias = &p
+	}
 	c.LimiteCentavos = dinero.Centavos(limite)
 	c.SaldoCentavos = dinero.Centavos(saldo)
 	c.EstadoDeuda = dominio.EvaluarEstadoDeuda(c.SaldoCentavos, c.LimiteCentavos)
@@ -97,9 +102,9 @@ func escanearClienteConSaldo(s escaner, extra ...any) (dominio.Cliente, error) {
 func (*Repositorio) InsertarCliente(ctx context.Context, q db.Ejecutor, d dominio.DatosCliente, ahora time.Time) (int64, error) {
 	f := db.Fecha(ahora)
 	res, err := q.ExecContext(ctx, `INSERT INTO cliente
-		(nombre, telefono, doc_nro, limite_centavos, activo, created_at, updated_at, deleted_at)
-		VALUES (?, ?, ?, ?, 1, ?, ?, NULL)`,
-		d.Nombre, textoPtr(d.Telefono), textoPtr(d.DocNro), int64(d.LimiteCentavos), f, f)
+		(nombre, telefono, doc_nro, limite_centavos, activo, created_at, updated_at, deleted_at, plazo_dias)
+		VALUES (?, ?, ?, ?, 1, ?, ?, NULL, ?)`,
+		d.Nombre, textoPtr(d.Telefono), textoPtr(d.DocNro), int64(d.LimiteCentavos), f, f, intPtr(d.PlazoDias))
 	if err != nil {
 		if esDocRepetido(err) {
 			return 0, dominio.ErrDocRepetido
@@ -112,7 +117,7 @@ func (*Repositorio) InsertarCliente(ctx context.Context, q db.Ejecutor, d domini
 // ObtenerClientePorID lee un cliente con su saldo actual (SUM(movimiento_cc)).
 func (*Repositorio) ObtenerClientePorID(ctx context.Context, q db.Ejecutor, id int64) (dominio.Cliente, error) {
 	c, err := escanearClienteConSaldo(q.QueryRowContext(ctx, `SELECT
-		c.id, c.nombre, c.telefono, c.doc_nro, c.limite_centavos, c.activo, c.created_at, c.updated_at, c.deleted_at,
+		c.id, c.nombre, c.telefono, c.doc_nro, c.limite_centavos, c.activo, c.created_at, c.updated_at, c.deleted_at, c.plazo_dias,
 		COALESCE((SELECT SUM(m.monto_centavos) FROM movimiento_cc m WHERE m.cliente_id = c.id), 0)
 		FROM cliente c
 		WHERE c.id = ?`, id))
@@ -169,7 +174,7 @@ func coincideCliente(c dominio.Cliente, palabras []string) bool {
 // normalizado sin mayúsculas ni tildes sobre nombre, DNI/CUIT y teléfono.
 func (*Repositorio) ListarClientes(ctx context.Context, q db.Ejecutor, incluirBajas bool, texto string) ([]dominio.Cliente, error) {
 	query := `SELECT
-		c.id, c.nombre, c.telefono, c.doc_nro, c.limite_centavos, c.activo, c.created_at, c.updated_at, c.deleted_at,
+		c.id, c.nombre, c.telefono, c.doc_nro, c.limite_centavos, c.activo, c.created_at, c.updated_at, c.deleted_at, c.plazo_dias,
 		COALESCE((SELECT SUM(m.monto_centavos) FROM movimiento_cc m WHERE m.cliente_id = c.id), 0)
 		FROM cliente c`
 	if !incluirBajas {
@@ -223,10 +228,15 @@ func (*Repositorio) ActualizarCliente(ctx context.Context, q db.Ejecutor, id int
 	if !activo {
 		return dominio.ErrClienteInactivo
 	}
+	cambiar := 0
+	if d.CambiarPlazo {
+		cambiar = 1
+	}
 	res, err := q.ExecContext(ctx, `UPDATE cliente
-		SET nombre = ?, telefono = ?, doc_nro = ?, limite_centavos = ?, updated_at = ?
+		SET nombre = ?, telefono = ?, doc_nro = ?, limite_centavos = ?, updated_at = ?,
+		    plazo_dias = CASE WHEN ? = 1 THEN ? ELSE plazo_dias END
 		WHERE id = ? AND activo = 1`,
-		d.Nombre, textoPtr(d.Telefono), textoPtr(d.DocNro), int64(d.LimiteCentavos), db.Fecha(ahora), id)
+		d.Nombre, textoPtr(d.Telefono), textoPtr(d.DocNro), int64(d.LimiteCentavos), db.Fecha(ahora), cambiar, intPtr(d.PlazoDias), id)
 	if err != nil {
 		if esDocRepetido(err) {
 			return dominio.ErrDocRepetido
@@ -377,13 +387,13 @@ func (*Repositorio) ListarMovimientosCC(ctx context.Context, q db.Ejecutor, clie
 // ListarDeudores devuelve clientes activos con saldo > 0 ordenados por saldo DESC, id ASC.
 func (*Repositorio) ListarDeudores(ctx context.Context, q db.Ejecutor) ([]dominio.Deudor, error) {
 	filas, err := q.QueryContext(ctx, `SELECT
-		c.id, c.nombre, c.telefono, c.doc_nro, c.limite_centavos, c.activo, c.created_at, c.updated_at, c.deleted_at,
+		c.id, c.nombre, c.telefono, c.doc_nro, c.limite_centavos, c.activo, c.created_at, c.updated_at, c.deleted_at, c.plazo_dias,
 		SUM(m.monto_centavos) AS saldo_centavos,
 		MAX(m.fecha_hora) AS ultimo_movimiento
 		FROM cliente c
 		JOIN movimiento_cc m ON m.cliente_id = c.id
 		WHERE c.activo = 1
-		GROUP BY c.id
+		GROUP BY c.id, c.plazo_dias
 		HAVING saldo_centavos > 0
 		ORDER BY saldo_centavos DESC, c.id ASC`)
 	if err != nil {
@@ -600,4 +610,44 @@ func (*Repositorio) EfectivoEsperadoTurno(ctx context.Context, q db.Ejecutor, tu
 		return dominio.EfectivoEsperadoTurno{}, err
 	}
 	return dominio.NuevoEfectivoEsperadoTurno(turnoID, c), nil
+}
+
+// MovimientosParaAntiguedad devuelve los movimientos de los clientes pedidos, por cliente, en orden fecha_hora ASC, id ASC.
+func (*Repositorio) MovimientosParaAntiguedad(ctx context.Context, q db.Ejecutor, ids []int64) (map[int64][]dominio.MovimientoCC, error) {
+	out := make(map[int64][]dominio.MovimientoCC, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	marcas := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	filas, err := q.QueryContext(ctx, `SELECT id, cliente_id, venta_id, tipo, monto_centavos, fecha_hora
+		FROM movimiento_cc WHERE cliente_id IN (`+marcas+`)
+		ORDER BY cliente_id, fecha_hora ASC, id ASC`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("movimientos para antigüedad: %w", err)
+	}
+	defer filas.Close()
+	for filas.Next() {
+		var (
+			m       dominio.MovimientoCC
+			venta   sql.NullInt64
+			tipo    string
+			monto   int64
+			fechaTx string
+		)
+		if err := filas.Scan(&m.ID, &m.ClienteID, &venta, &tipo, &monto, &fechaTx); err != nil {
+			return nil, fmt.Errorf("leer movimiento para antigüedad: %w", err)
+		}
+		m.VentaID = int64Nulo(venta)
+		m.Tipo = dominio.TipoMovimientoCC(tipo)
+		m.MontoCentavos = dinero.Centavos(monto)
+		if m.FechaHora, err = db.LeerFecha(fechaTx); err != nil {
+			return nil, fmt.Errorf("movimiento %d fecha_hora: %w", m.ID, err)
+		}
+		out[m.ClienteID] = append(out[m.ClienteID], m)
+	}
+	return out, filas.Err()
 }

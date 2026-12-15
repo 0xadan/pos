@@ -11,6 +11,7 @@ import (
 	"pos/backend/internal/pos/dominio"
 	"pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/registro"
 )
 
@@ -53,7 +54,7 @@ func TestCobroFiado_ConVencido_CP63(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, err := e.pos.CobrarTicket(conCaja(t), servicio.CobrarPedido{
-			Tramos: []dominio.TramoCobro{{Medio: dominio.MedioFiado, MontoCentavos: monto}}, PIN: pin,
+			Tramos: []dominio.TramoCobro{{Medio: dominio.MedioFiado, MontoCentavos: dinero.Centavos(monto)}}, PIN: pin,
 		})
 		return err
 	}
