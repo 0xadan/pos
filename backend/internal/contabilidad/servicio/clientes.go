@@ -309,7 +309,7 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 			CreatedAt:      ahora,
 		}
 		if digital {
-			pago.CuentaCobroID, pago.AprobadoManual = p.CuentaCobroID, true
+			pago.CuentaCobroID, pago.AprobadoManual, pago.AutorizadoPor = p.CuentaCobroID, true, autorizo
 			if val.Medio == "TARJETA" {
 				pago.MarcaTarjeta, pago.Cuotas, pago.Lote, pago.Cupon = p.MarcaTarjeta, p.Cuotas, p.Lote, p.Cupon
 			}

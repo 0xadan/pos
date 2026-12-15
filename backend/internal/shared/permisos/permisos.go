@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strings"
 
 	"pos/backend/internal/shared/operador"
 	"pos/backend/internal/shared/servidor"
@@ -95,7 +96,7 @@ func buscarCostos(v any, cerosOk bool) bool {
 	case map[string]any:
 		for k, h := range x {
 			if esClaveCosto(k) && h != nil {
-				if n, ok := h.(json.Number); ok && cerosOk && k == claveCostoCentavo && n.String() == "0" {
+				if n, ok := h.(json.Number); ok && cerosOk && strings.EqualFold(k, claveCostoCentavo) && n.String() == "0" {
 					continue
 				}
 				return true

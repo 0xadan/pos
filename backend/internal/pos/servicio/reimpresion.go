@@ -7,6 +7,7 @@ import (
 	"pos/backend/internal/pos/dominio"
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/operador"
 )
 
 // ResultadoReimpresion es la venta cuyo ticket se pidió reimprimir.
@@ -92,13 +93,13 @@ func (s *Servicio) reimprimir(ctx context.Context, desdeConsulta bool, comproban
 				return err
 			}
 		}
-		operador, err := s.repo.DuenoConPIN(ctx, tx)
+		duenoID, err := s.repo.DuenoConPIN(ctx, tx)
 		if err != nil {
 			return err
 		}
 		entID := v.ID
 		if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
-			UsuarioID:     operador,
+			UsuarioID:     operador.ID(ctx, duenoID),
 			AutorizadoPor: nil, // RN-21: la reimpresión se audita sin PIN
 			DispositivoID: disp.ID,
 			Accion:        AccionTicketReimpreso,

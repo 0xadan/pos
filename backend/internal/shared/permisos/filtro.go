@@ -6,6 +6,7 @@ import (
 	"mime"
 	"net/http"
 	"strconv"
+	"strings"
 )
 
 // ClavesCosto son las claves de costo y margen que el Cajero no ve ni manda.
@@ -16,7 +17,7 @@ var ClavesCosto = []string{
 
 func esClaveCosto(k string) bool {
 	for _, c := range ClavesCosto {
-		if c == k {
+		if strings.EqualFold(c, k) {
 			return true
 		}
 	}

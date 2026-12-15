@@ -29,7 +29,7 @@ func De(ctx context.Context) (Operador, bool) {
 // ID devuelve el usuario operador del momento o defecto si no hay operador
 // (workers, subcomandos, pruebas viejas).
 func ID(ctx context.Context, defecto int64) int64 {
-	if op, ok := De(ctx); ok {
+	if op, ok := De(ctx); ok && op.UsuarioID != 0 {
 		return op.UsuarioID
 	}
 	return defecto

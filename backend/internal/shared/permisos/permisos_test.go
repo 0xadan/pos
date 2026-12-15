@@ -198,6 +198,8 @@ func TestFiltroCuerpo_ClaveNoNula403(t *testing.T) {
 		{`{"nombre":"x","costo_centavos":0}`, 403},
 		{`{"a":{"b":[{"margen_objetivo_pb":10}]}}`, 403},
 		{`{"sumar_iva_al_costo":false}`, 403},
+		{`{"Costo_Centavos":150000}`, 403}, // encoding/json no distingue mayúsculas
+		{`{"a":{"MARGEN_ESTIMADO_PB":5}}`, 403},
 		{`{"nombre":"x","costo_centavos":null}`, 200},
 		{`{"nombre":"x"}`, 200},
 		{`no es json`, 200}, // el manejador lo rechaza como siempre
@@ -280,5 +282,20 @@ func TestVedadasSonPatronesValidos(t *testing.T) {
 	}
 	if permisos.Vedadas["GET /api/proveedores"] {
 		t.Error("GET /api/proveedores no se veda (la usa Y)")
+	}
+}
+
+// RF-26: las rutas de costos, fiscal y compras quedan vedadas; esta lista está escrita a
+// mano para que mover una de Vedadas a Permitidas por error haga fallar la prueba.
+func TestVedadas_ListaFijaDeRutasCriticas(t *testing.T) {
+	for _, p := range []string{
+		"POST /api/cuits", "POST /api/fiscal/cuits/{cuit}/certificado", "POST /api/fiscal/topes",
+		"GET /api/compras", "POST /api/compras", "POST /api/catalogo/aumento",
+		"POST /api/catalogo/precio-sugerido", "GET /api/productos/{id}/historial",
+		"POST /api/catalogo/importar/starpos", "POST /api/proveedores",
+	} {
+		if !permisos.Vedadas[p] || permisos.Permitidas[p] {
+			t.Errorf("%s tiene que estar vedada al Cajero", p)
+		}
 	}
 }
