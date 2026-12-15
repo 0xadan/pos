@@ -16,11 +16,13 @@ Uso:
   cola.py tomar <carril> <límite>        # imprime: <ID> | CIERRE-<etapa> | ESPERAR <motivo> | FIN <motivo>
   cola.py esperar-zona <carril> <ID> <zona>
   cola.py bloquear <ID> <motivo>         # la tarea sale de la cola hasta que el Dueño la destrabe
-                                         # (motivo «plan para aprobar» = espera /pos:aprobar, nivel 2)
+                                         # (motivo «plan para aprobar» = espera /pos:aprobar, nivel 2;
+                                         #  motivo «espera la migración NNNN …» = se destraba sola cuando NNNN está en main)
   cola.py desbloquear <ID>
   cola.py terminar <ID|CIERRE-etapa>     # integrada en main (o cierre hecho)
   cola.py global <límite>                # como tomar, sin tomar nada: ¿queda trabajo?
-  cola.py nota <sección> <texto>         # agrega una línea al control compartido
+  cola.py nota <sección> <texto>         # agrega una línea al control compartido (no repite una igual)
+  cola.py nota-hecha <texto>             # pasa a «Bitácora» las notas de «Para el Dueño» que contienen <texto>
   cola.py estado
 
 <límite> es un ID (T-PC4-06) o una etapa (PC-4 = hasta su última tarea y su cierre).
@@ -115,9 +117,41 @@ def tags() -> set[str]:
     return set(git("tag", "-l", "etapa-*", "backend-*").split())
 
 
+RE_MERGE = re.compile(r"^Merge (T-(?:PC[1-6]|AND[1-3]|DIS)-\d{2})\b(.*)$")
+
+
+def integradas() -> set[str]:
+    """Tareas cuyo merge de cierre ya está en main («Merge T-PC4-02: …», lo que deja carril.sh integrar).
+    No cuentan los merges de diseño ni los de main hacia una rama."""
+    res = set()
+    for linea in git("log", "main", "--first-parent", "--merges", "--format=%s").splitlines():
+        m = RE_MERGE.match(linea)
+        if m and "diseño" not in m.group(2).lower():
+            res.add(m.group(1))
+    return res
+
+
+def migraciones() -> set[str]:
+    """Números (NNNN) de las migraciones que ya están en main."""
+    return {m.group(1) for n in git("ls-tree", "--name-only", "main", "backend/migrations/").splitlines()
+            if (m := re.match(r"(\d{4})_", Path(n).name))}
+
+
 def contexto() -> dict:
     """Todo lo que la decisión lee de afuera (plan, tags, registros, autonomía): las pruebas lo reemplazan."""
-    return {"tareas": leer_plan(), "tags": tags(), "salvo": marca_salvo, "diseno": diseno_de, "reglas": autonomia.reglas(), "fuera": set(autonomia.cargar()["fuera_de_backend"])}
+    return {"tareas": leer_plan(), "tags": tags(), "salvo": marca_salvo, "diseno": diseno_de, "reglas": autonomia.reglas(),
+            "fuera": set(autonomia.cargar()["fuera_de_backend"]), "integradas": integradas(), "migraciones": migraciones()}
+
+
+RE_ESPERA_MIGRACION = re.compile(r"^\s*espera\s+(?:la\s+)?migraci[oó]n\s+(\d{4})", re.I)
+
+
+def destrabar_migraciones(c: dict, en_main: set[str]) -> list[str]:
+    """Levanta los bloqueos «espera (la) migración NNNN …» cuando esa migración ya está en main."""
+    listas = [i for i, m in c["bloqueadas"].items() if (x := RE_ESPERA_MIGRACION.match(m)) and x.group(1) in en_main]
+    for i in listas:
+        del c["bloqueadas"][i]
+    return listas
 
 
 def nombre_tag(e: str, backend: bool) -> str:
@@ -145,6 +179,7 @@ def cola_de(datos: dict) -> dict:
 def decidir(carril: str | None, limite: str, datos: dict, ctx: dict | None = None) -> str:
     ctx = ctx or contexto()
     c = cola_de(datos)
+    destrabar_migraciones(c, ctx.get("migraciones", set()))
     tareas, t_tags, r = ctx["tareas"], ctx["tags"], ctx["reglas"]
     backend = r["modo"] == "backend"
     modo = r["modo"]
@@ -155,9 +190,13 @@ def decidir(carril: str | None, limite: str, datos: dict, ctx: dict | None = Non
     # Modo backend: no entran las tareas que son solo pantalla o solo del Dueño, ni la fase Android (PWA).
     fuera = {t["id"] for t in tareas if backend and (t["id"] in ctx["fuera"] or t["etapa"].startswith("AND"))}
 
+    integ = ctx.get("integradas", set())
+
     def lista(t: dict) -> bool:
         if t["hecha"] or t["id"] in fuera:
             return True
+        if backend and t["id"] in integ:
+            return True  # su merge de cierre ya está en main, aunque su ESTADO.md no lo diga todavía
         marca = ctx["salvo"](t["id"])
         if modo == "diseno":
             # Solo hay trabajo en las pantallas pendientes que todavía no tienen diseño (o tienen cambios pedidos).
@@ -261,6 +300,37 @@ def decidir(carril: str | None, limite: str, datos: dict, ctx: dict | None = Non
     return f"FIN la etapa {sin_tag[0]} espera su tag ({nombre_tag(sin_tag[0], backend)})" if sin_tag else "FIN nada elegible"
 
 
+def agregar_nota(txt: str, seccion: str, texto: str, cuando: str) -> str:
+    """Agrega «- (cuando) texto» al principio de la sección, salvo que ya haya una nota con el mismo texto."""
+    marca = f"## {seccion}\n"
+    texto = " ".join(texto.split())
+    inicio = txt.find(marca)
+    if inicio >= 0:
+        fin = txt.find("\n## ", inicio + len(marca))
+        cuerpo = txt[inicio : fin if fin >= 0 else len(txt)]
+        if any(re.sub(r"^- \([^)]*\) ", "", l.strip()) == texto for l in cuerpo.splitlines()):
+            return txt
+    linea = f"- ({cuando}) {texto}\n"
+    return txt.replace(marca, marca + linea, 1) if inicio >= 0 else txt + f"\n{marca}{linea}"
+
+
+def nota_hecha(txt: str, buscar: str, cuando: str) -> tuple[str, int]:
+    """Pasa de «Para el Dueño» a «Bitácora» las notas que contienen <buscar>, marcadas como resueltas."""
+    lineas = txt.splitlines(keepends=True)
+    sec, quedan, movidas = "", [], []
+    for l in lineas:
+        if l.startswith("## "):
+            sec = l[3:].strip()
+        if sec == "Para el Dueño" and l.startswith("- ") and buscar in l:
+            movidas.append(l.rstrip("\n"))
+        else:
+            quedan.append(l)
+    txt = "".join(quedan)
+    for l in movidas:
+        txt = agregar_nota(txt, "Bitácora", f"(resuelta {cuando}) {re.sub(r'^- \([^)]*\) ', '', l)}", cuando)
+    return txt, len(movidas)
+
+
 def control() -> Path:
     return dir_comun() / "pos-carriles" / "CONTROL.md"
 
@@ -296,11 +366,12 @@ def main() -> int:
             print(f"{x} terminada.")
         elif cmd == "nota" and len(a) >= 3:
             p = control()
-            txt = p.read_text(encoding="utf-8")
-            marca = f"## {a[1]}\n"
-            linea = f"- ({datetime.now():%Y-%m-%d %H:%M}) {' '.join(a[2:])}\n"
-            txt = txt.replace(marca, marca + linea, 1) if marca in txt else txt + f"\n{marca}{linea}"
+            p.write_text(agregar_nota(p.read_text(encoding="utf-8"), a[1], " ".join(a[2:]), f"{datetime.now():%Y-%m-%d %H:%M}"), encoding="utf-8")
+        elif cmd == "nota-hecha" and len(a) >= 2:
+            p = control()
+            txt, n = nota_hecha(p.read_text(encoding="utf-8"), " ".join(a[1:]), f"{datetime.now():%Y-%m-%d %H:%M}")
             p.write_text(txt, encoding="utf-8")
+            print(f"{n} nota(s) resuelta(s).")
         elif cmd == "estado":
             for i, v in sorted(c["tomadas"].items()):
                 print(f"en curso: {i} ({v['carril']}, {v['estado']})")

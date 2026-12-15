@@ -119,6 +119,36 @@ class Cola(unittest.TestCase):
         c = ctx(salvo={"T-PC4-03": "frontend"}, hechas=("T-PC4-02",))
         self.assertEqual(cola.decidir(None, "T-PC4-02", d, c), "FIN límite alcanzado")
 
+    def test_integrada_en_main_cuenta_como_hecha_en_modo_backend(self):
+        # T-PC4-02 (2026-12-15): el merge estaba en main pero su ESTADO.md decía «F7 — integrando»;
+        # la cola la volvía a ofrecer y la corrida se trababa.
+        c = ctx(salvo={"T-PC4-03": "frontend"})
+        c["integradas"] = {"T-PC4-02"}
+        self.assertEqual(cola.decidir("c1", "PC-4", vacio(), c), "T-PC4-07")
+        # En modo completo el merge del backend no alcanza: falta la pantalla.
+        comp = ctx(modo="completo", salvo={"T-PC4-03": "persona"}, diseno={"T-PC4-02": "aprobado"})
+        comp["integradas"] = {"T-PC4-02"}
+        self.assertEqual(cola.decidir(None, "PC-4", vacio(), comp), "T-PC4-02")
+
+    def test_espera_por_migracion_se_destraba_sola(self):
+        # T-PC4-08 (2026-12-15) esperaba la 0036 de T-PC4-07; sin el desbloqueo la cola decía «FIN bloqueadas para el Dueño».
+        for motivo in ("espera la migración 0036 de T-PC4-07 (el runner no admite huecos); integrar después",
+                       "espera migración 0036 de T-PC4-07 (runner exige contiguas)"):
+            d = vacio()
+            d["cola"]["bloqueadas"] = {"T-PC4-08": motivo}
+            c = ctx(hechas=("T-PC4-02", "T-PC4-07"), salvo={"T-PC4-03": "frontend"})
+            self.assertTrue(cola.decidir(None, "PC-4", d, c).startswith("FIN bloqueadas"), motivo)
+            c["migraciones"] = {"0035", "0036"}
+            self.assertEqual(cola.decidir("c1", "PC-4", d, c), "T-PC4-08", motivo)
+            self.assertNotIn("T-PC4-08", d["cola"]["bloqueadas"])
+        # Una pregunta para el Dueño no se destraba por una migración.
+        d = vacio()
+        d["cola"]["bloqueadas"] = {"T-PC4-08": "motivo D: ¿la nota la ve el Cajero? (cita la migración 0036)"}
+        c = ctx(hechas=("T-PC4-02", "T-PC4-07"), salvo={"T-PC4-03": "frontend"})
+        c["migraciones"] = {"0036"}
+        cola.decidir(None, "PC-4", d, c)
+        self.assertIn("T-PC4-08", d["cola"]["bloqueadas"])
+
     def test_dependencias_del_plan_real(self):
         deps = {t["id"]: t["deps"] for t in cola.leer_plan(PLAN)}
         self.assertEqual(deps["T-PC4-08"], {"T-PC4-02"})
@@ -149,6 +179,22 @@ class Diseno(unittest.TestCase):
         d2 = vacio()
         nada = ctx(modo="frontend", salvo=self.PANTALLAS, hechas=("T-PC4-06",), diseno={"T-PC4-02": "para aprobar"})
         self.assertTrue(cola.decidir("c1", "PC-4", d2, nada).startswith("FIN pantallas sin diseño aprobado"))
+
+
+class Notas(unittest.TestCase):
+    CONTROL = "# Control\n\n## Para el Dueño\n\n## Bitácora\n"
+
+    def test_no_repite_y_se_marcan_hechas(self):
+        txt = cola.agregar_nota(self.CONTROL, "Para el Dueño", "Borrar a mano /tmp/mut-pc3-11-r2 (4,3 GB).", "2026-12-15 00:30")
+        txt = cola.agregar_nota(txt, "Para el Dueño", "Borrar a mano /tmp/mut-pc3-11-r2 (4,3 GB).", "2026-12-15 00:44")
+        self.assertEqual(txt.count("mut-pc3-11-r2"), 1)
+        txt = cola.agregar_nota(txt, "Para el Dueño", "T-PC4-05: el motivo sale vacío.", "2026-12-15 00:50")
+        txt, n = cola.nota_hecha(txt, "mut-pc3-11-r2", "2026-12-15 01:00")
+        self.assertEqual(n, 1)
+        dueno = txt.split("## Para el Dueño")[1].split("## Bitácora")[0]
+        self.assertNotIn("mut-pc3-11-r2", dueno)
+        self.assertIn("T-PC4-05", dueno)
+        self.assertIn("(resuelta 2026-12-15 01:00)", txt.split("## Bitácora")[1])
 
 
 class Autonomia(unittest.TestCase):

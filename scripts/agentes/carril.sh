@@ -43,6 +43,10 @@ cmd_lanzar() {
   local r; r="$(ruta "$n")"
   mkdir -p "$r/.dev-data/autonomo"
   cd "$r"
+  # Un carril quieto (sin rama de tarea y limpio) arranca desde el main actual: así corre los scripts al día.
+  if [ -z "$(git symbolic-ref --short -q HEAD)" ] && [ -z "$(git status --porcelain)" ]; then
+    git switch --detach -q main
+  fi
   POS_CARRIL="$n" POS_CONTROL="$CONTROL" \
     nohup "$r/scripts/agentes/autonomo.sh" 40 "carril-$n" \
     >>"$r/.dev-data/autonomo/carril-$n.log" 2>&1 </dev/null &

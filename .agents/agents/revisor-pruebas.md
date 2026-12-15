@@ -35,11 +35,11 @@ ID, `02-plan.md` (plan de pruebas) y el diff acotado a archivos de prueba y al c
 - [ ] Cada ID citado (`// RF-xx`, `// CP-xx`) corresponde a lo que la prueba comprueba de verdad.
 
 ## Prueba de mutación a mano
-Nunca en el árbol de trabajo: usá una copia temporal.
-1. `git worktree add --detach <carpeta temporal> HEAD` y copiá ahí los cambios sin commitear (`git diff HEAD | git -C <carpeta> apply`).
+Nunca en el árbol de trabajo: usá una copia temporal **dentro de `$TMPDIR`** (`carpeta="$(mktemp -d "${TMPDIR:-/tmp}/mut-XXXX")"`). En la corrida autónoma `$TMPDIR` es propio de la iteración y el script lo borra al terminar, aunque vos no puedas.
+1. `git worktree add --detach "$carpeta/arbol" HEAD` y copiá ahí los cambios sin commitear (`git diff HEAD | git -C "$carpeta/arbol" apply`).
 2. Elegí hasta **5 mutaciones** en el código nuevo de mayor riesgo: cambiar `>=` por `>`, sacar una condición, invertir un signo, saltear una transición, devolver `nil` antes de guardar, quitar la consulta previa al reintento.
 3. Por cada una: aplicala, corré solo el paquete afectado (`go test ./ruta/...` o `pnpm vitest run <archivo>`) y anotá si alguna prueba falló. Deshacela antes de la siguiente.
-4. Al terminar: `git worktree remove --force <carpeta temporal>`.
+4. Al terminar: `git worktree remove --force "$carpeta/arbol"`.
 Una mutación que sobrevive (todas las pruebas siguen en verde) es un hallazgo `IMPORTANTE`; si es de dinero, idempotencia o fiscal, `BLOQUEANTE`.
 
 ## Salida

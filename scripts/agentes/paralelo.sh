@@ -69,6 +69,9 @@ flock -n 8 || { echo "Ya hay una corrida en paralelo." >&2; exit 1; }
 command -v claude >/dev/null || { echo "Falta el comando claude." >&2; exit 1; }
 
 log() { echo "$(date '+%F %T') $*"; }
+avisar() { command -v notify-send >/dev/null && notify-send -a "POS" "POS · corrida" "$1" 2>/dev/null || true; }
+# Huella de «Para el Dueño»: si cambia, hay algo nuevo para el Dueño.
+para_dueno() { awk '/^## Para el Dueño/{f=1;next} /^## /{f=0} f && NF' "$CONTROL" 2>/dev/null | md5sum | cut -d' ' -f1; }
 campo() { { grep -m1 -E "^\| *$2 *\|" "$1" 2>/dev/null || true; } | awk -F'|' '{gsub(/^ +| +$/, "", $3); print $3}'; }
 poner() { sed -i -E "s/^(\| *$1 *\|).*/\1 $2 |/" "$CONTROL"; }
 corriendo() { local pid; pid="$(cat "$CTRL/$1.pid" 2>/dev/null || true)"; [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; }
@@ -100,6 +103,10 @@ EOT
 else
   poner Estado ACTIVO; poner Límite "$LIMITE"; poner Carriles "$N"; poner "Tag de etapa" "$TAG"
 fi
+
+# Temporales de iteraciones viejas (autonomo.sh borra los suyos; quedan los de una corrida cortada).
+find "${POS_TMP_BASE:-$HOME/.cache/pos-tmp}" -mindepth 2 -maxdepth 2 -mtime +2 -exec rm -rf {} + 2>/dev/null || true
+git worktree prune 2>/dev/null || true
 
 carriles=(); for i in $(seq 1 "$N"); do carriles+=("c$i"); done
 for c in "${carriles[@]}"; do "$S/carril.sh" crear "$c"; done
@@ -133,7 +140,13 @@ lanzar() {
   log "Carril $c en marcha."
 }
 
+aviso_dueno="$(para_dueno)"
 while :; do
+  ahora_dueno="$(para_dueno)"
+  if [ "$ahora_dueno" != "$aviso_dueno" ]; then
+    aviso_dueno="$ahora_dueno"
+    avisar "Hay algo nuevo para vos: make autonomo-estado"
+  fi
   # Zonas de tareas que ya están tildadas en main (por ejemplo, una que hiciste en otra sesión).
   python3 "$S/reservar.py" listar --json | python3 -c 'import json,sys; print("\n".join(sorted({v["tarea"] for v in json.load(sys.stdin)["zonas"].values()})))' |
   while read -r id; do
@@ -154,13 +167,14 @@ while :; do
   vivos=0; for c in "${carriles[@]}"; do corriendo "$c" && vivos=$((vivos + 1)); done
 
   if [ "$estado" != "ACTIVO" ]; then
-    [ $vivos -eq 0 ] && { log "Estado $estado: termino."; exit 0; }
+    [ $vivos -eq 0 ] && { log "Estado $estado: termino."; avisar "Corrida detenida ($estado)."; exit 0; }
   else
     global="$(python3 "$S/cola.py" global "$LIMITE")"
     if [[ "$global" == FIN* ]] && [ $vivos -eq 0 ]; then
       poner Estado TERMINADO
       python3 "$S/cola.py" nota "Bitácora" "Corrida terminada: ${global#FIN }."
       log "Terminado: ${global#FIN }."
+      avisar "Corrida terminada: ${global#FIN }."
       "$S/carril.sh" estado
       exit 0
     fi
