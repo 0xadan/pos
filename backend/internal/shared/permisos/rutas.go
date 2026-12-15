@@ -17,6 +17,8 @@ var Vedadas = map[string]bool{
 	"GET /api/fiscal/topes":                             true,
 	"POST /api/fiscal/topes":                            true,
 	"PUT /api/fiscal/topes/{id}":                        true,
+	"GET /api/informes/control":                         true,
+	"GET /api/informes/control.csv":                     true,
 	"GET /api/compras":                                  true,
 	"GET /api/compras/{id}":                             true,
 	"POST /api/compras":                                 true,
@@ -39,6 +41,8 @@ var Vedadas = map[string]bool{
 // patrones del servidor y falla si alguno no está en Vedadas ni acá: una ruta nueva
 // obliga a decidir (el filtro de costos igual actúa sobre las permitidas).
 var Permitidas = map[string]bool{
+	"GET /api/caja/cierres/{id}/resumen-diario":           true,
+	"GET /api/salud/avisos":                               true,
 	"GET /api/backups":                                    true,
 	"GET /api/backups/drive":                              true,
 	"POST /api/backups/drive/conectar":                    true,
