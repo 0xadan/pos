@@ -126,8 +126,12 @@ func (s *Servicio) QuitarFoto(ctx context.Context, productoID int64) error {
 		if actual.FotoPath == nil {
 			return nil
 		}
-		if _, err := s.repo.FijarFoto(ctx, tx, productoID, actual.FotoPath, nil); err != nil {
+		ok, err := s.repo.FijarFoto(ctx, tx, productoID, actual.FotoPath, nil)
+		if err != nil {
 			return fmt.Errorf("quitar foto del producto %d: %w", productoID, err)
+		}
+		if !ok {
+			return ErrFotoCambio
 		}
 		return nil
 	})

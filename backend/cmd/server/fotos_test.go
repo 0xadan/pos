@@ -1,5 +1,5 @@
 // RF-56 (fotos de productos y quitar fondo con IA, ADR 0053): el servidor
-// arranca con POS_LLM=falso, crea <POS_DIR_DATOS>/fotos (0700), sube una
+// arranca con POS_LLM=falso, sube una
 // foto, la lee, le quita el fondo con el LLM falso y la saca. Nunca llama a
 // Gemini real.
 package main
@@ -52,8 +52,8 @@ func TestRun_FotosDeProductos(t *testing.T) {
 	c := clienteAPI{t: t, addr: e.addr, client: &http.Client{Timeout: 10 * time.Second}}
 	c.cookie = sembrarSesion(t, dir)
 
-	if fi, err := os.Stat(filepath.Join(dir, "fotos")); err != nil || !fi.IsDir() || fi.Mode().Perm() != 0o700 {
-		t.Fatalf("la carpeta fotos/ no está o no es 0700: %v %v", fi, err)
+	if _, err := os.Stat(filepath.Join(dir, "fotos")); err == nil {
+		t.Fatal("el arranque no crea fotos/ (10.1): se crea al guardar la primera")
 	}
 
 	h := map[string]string{"Origin": "http://" + e.addr}
@@ -109,6 +109,9 @@ func TestRun_FotosDeProductos(t *testing.T) {
 	s, _, cuerpo = c.pedirBinario("POST", ruta+"/quitar-fondo", nil)
 	if s != http.StatusConflict || !strings.Contains(string(cuerpo), "ya_sin_fondo") {
 		t.Errorf("segundo quitar-fondo = %d %s; quiero 409 ya_sin_fondo", s, cuerpo)
+	}
+	if fi, err := os.Stat(filepath.Join(dir, "fotos")); err != nil || !fi.IsDir() || fi.Mode().Perm() != 0o700 {
+		t.Errorf("fotos/ después de subir: %v %v; quiero 0700", fi, err)
 	}
 	if s, _, _ := c.pedirBinario("DELETE", ruta, nil); s != http.StatusNoContent {
 		t.Errorf("DELETE foto = %d; quiero 204", s)

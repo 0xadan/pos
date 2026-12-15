@@ -54,3 +54,11 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Teclas: ninguna.
 - Falta probar en pantalla: `@PC-4` HU-07 «Lista de deudores con saldo vencido» y «Aviso al asignar con W» (no bloquea, sin sonido de error), CP-63 (texto del `wa.me` «… tiene $X vencidos»; botón deshabilitado sin teléfono; nunca envía solo).
 - Notas para el diseño: tramos 0–30, 31–60 y más de 60; «Vencido» = `vencido_centavos > 0`; `ModalCobroCC` (`Alt+W`) no cambia y conserva el orden por saldo. Contrato completo en `docs/tareas/T-PC4-07/02-plan.md`. `dias_deuda` de cada deudor es desde el último movimiento; `min_dias` y `orden=antiguedad` usan `antiguedad.dias_deuda_mas_vieja`.
+
+## T-PC5-04 — Fotos de productos
+- Pantalla o sección: ficha del producto (Gestión de productos) con miniatura, «Subir foto» (`.jpg,.png`), «Sacar con la webcam» (`getUserMedia` → canvas → `toBlob('image/jpeg')` → misma subida), «Quitar fondo» (espera de hasta 45 s y aviso de que la foto se manda a Google; deshabilitado mientras espera o si ya no tiene fondo), «Quitar foto» y vista antes/después; foto opcional en los botones de pesables del panel de caja (RF-63).
+- Rutas: `POST /api/productos/{id}/foto` (cuerpo binario), `GET /api/productos/{id}/foto`, `DELETE /api/productos/{id}/foto`, `POST /api/productos/{id}/foto/quitar-fondo`; `foto_url` en el producto y en cada botón de `GET /api/caja/panel`.
+- Teclas: ninguna.
+- Falta probar en pantalla: subir desde archivo y desde webcam y ver el resultado con el fondo quitado (adaptador falso, `POS_LLM=falso`); mensajes de error del contrato.
+- Notas para el diseño: contrato y mensajes exactos en `docs/tareas/T-PC5-04/02-plan.md`; sin foto, el botón queda como hoy.
+

@@ -297,12 +297,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcCatalogo := catalogo.NuevoConConfig(base, catalogosqlite.NuevoRepositorio(base), reloj.Sistema{}, ini.auditoria, cfgImportador)
 	svcCatalogo.FijarConsultorEAN(consultorEANDe(cfg.EAN))
 	logger.Info("consulta EAN", "modo", cfg.EAN)
-	// Fotos de productos (RF-56): carpeta propia, fuera del backup (ADR 0053).
+	// Fotos de productos (RF-56): carpeta propia (se crea al guardar la primera, 10.1), fuera del backup (ADR 0053).
 	dirFotos := filepath.Join(cfg.DirDatos, "fotos")
-	if err := os.MkdirAll(dirFotos, 0o700); err != nil {
-		logger.Error("no arranca: no se pudo crear la carpeta de fotos", "error", err)
-		return err
-	}
 	svcCatalogo.FijarArchivosFoto(catalogofotos.Nuevo(dirFotos))
 	// Aumento por % y costo + margen (RF-40, T-PC1-20).
 	svcCatalogo.FijarRedondeoPrecio(dinero.Centavos(features.RedondeoPrecioMultiploCentavos))

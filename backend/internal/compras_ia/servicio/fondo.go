@@ -10,6 +10,9 @@ import (
 
 // PlazoQuitarFondo es el plazo propio de la llamada a la IA (RF-56): no
 // hereda el del cliente ni su cancelación.
+// maxFotoAIA acota lo que se arma en memoria para el pedido a la IA.
+const maxFotoAIA = 24 << 20
+
 const PlazoQuitarFondo = 45 * time.Second
 
 // FotoActual es la foto vigente de un producto. Formato: "jpeg" o "png".
@@ -58,6 +61,9 @@ func (s *Servicio) QuitarFondo(ctx context.Context, productoID int64) (FotoGuard
 		}
 	}
 
+	if len(foto.Bytes) > maxFotoAIA {
+		return FotoGuardada{}, dominio.ErrLLMRespuestaInvalida
+	}
 	llmCtx, cancelar := context.WithTimeout(context.WithoutCancel(ctx), PlazoQuitarFondo)
 	defer cancelar()
 	mime := "image/jpeg"
