@@ -42,4 +42,7 @@ type LLM interface {
 	SugerirCategorias(ctx context.Context, clave registro.Secreto, p PedidoCategorizacion) ([]SugerenciaCruda, error)
 	// QuitarFondo devuelve la foto sin fondo como PNG sin validar (RF-56).
 	QuitarFondo(ctx context.Context, clave registro.Secreto, img ImagenEntrada) ([]byte, error)
+	// LeerBoleta devuelve las líneas de la foto de una boleta como texto
+	// literal, sin validar ni convertir (RF-41, RN-24). Son datos hostiles.
+	LeerBoleta(ctx context.Context, clave registro.Secreto, img ImagenEntrada) ([]LineaBoletaCruda, error)
 }

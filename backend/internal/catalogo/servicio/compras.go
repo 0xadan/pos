@@ -22,6 +22,10 @@ type PedidoCompra struct {
 	NumeroComprobante     *string
 	AceptarNumeroRepetido bool
 	Lineas                []dominio.LineaCompra
+	// Origen es COMPRA.origen: "" = MANUAL; "BOLETA_IA" para la compra de una boleta leída por la IA.
+	Origen string
+	// ArchivoPath es la foto de la boleta (relativa); solo con origen BOLETA_IA. Un archivo, una compra.
+	ArchivoPath *string
 }
 
 // FiltroCompras filtra la lista. Los ceros son "sin filtro"; Desde y Hasta
@@ -61,12 +65,42 @@ func (s *Servicio) Compras(ctx context.Context, f FiltroCompras) ([]dominio.Comp
 	return s.repo.ListarCompras(ctx, s.base.Lector(), f)
 }
 
+// CompraPorArchivo devuelve la compra cargada con esa foto de boleta, si hay una (T-PC5-09).
+func (s *Servicio) CompraPorArchivo(ctx context.Context, archivoPath string) (dominio.Compra, bool, error) {
+	return s.repo.LeerCompraPorArchivo(ctx, s.base.Lector(), archivoPath)
+}
+
 // RegistrarCompra guarda la compra y actualiza los costos en una sola
 // transacción. nueva es false si la clave ya se había usado: devuelve la
 // compra guardada y no escribe nada.
 func (s *Servicio) RegistrarCompra(ctx context.Context, p PedidoCompra) (c dominio.Compra, nueva bool, err error) {
+	c, nueva, _, err = s.RegistrarCompraConAlertas(ctx, p)
+	return c, nueva, err
+}
+
+// RegistrarCompraConAlertas es RegistrarCompra más las alertas de costo de RF-72: las líneas
+// cuyo costo nuevo subió más que el umbral o dejó el margen por debajo del objetivo, en el
+// orden de la compra. Si la clave ya se había usado no hay alertas.
+func (s *Servicio) RegistrarCompraConAlertas(ctx context.Context, p PedidoCompra) (c dominio.Compra, nueva bool, alertas []dominio.RevisionCosto, err error) {
 	if p.ClaveSolicitud == "" {
-		return dominio.Compra{}, false, dominio.DatosInvalidos("Falta la clave de la solicitud.")
+		return dominio.Compra{}, false, nil, dominio.DatosInvalidos("Falta la clave de la solicitud.")
+	}
+	origen := dominio.OrigenCompraManual
+	var archivo *string
+	switch p.Origen {
+	case "", dominio.OrigenCompraManual:
+		if p.ArchivoPath != nil {
+			return dominio.Compra{}, false, nil, dominio.DatosInvalidos("Una compra a mano no lleva archivo.")
+		}
+	case dominio.OrigenCompraBoletaIA:
+		origen = dominio.OrigenCompraBoletaIA
+		if p.ArchivoPath == nil || strings.TrimSpace(*p.ArchivoPath) == "" {
+			return dominio.Compra{}, false, nil, dominio.DatosInvalidos("Falta la foto de la boleta.")
+		}
+		a := *p.ArchivoPath
+		archivo = &a
+	default:
+		return dominio.Compra{}, false, nil, dominio.DatosInvalidos("Ese origen de compra no es válido.")
 	}
 	var numero *string
 	if p.NumeroComprobante != nil {
@@ -75,6 +109,7 @@ func (s *Servicio) RegistrarCompra(ctx context.Context, p PedidoCompra) (c domin
 		}
 	}
 	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		alertas = nil
 		quien, err := s.actor(ctx, tx)
 		if err != nil {
 			return err
@@ -101,7 +136,15 @@ func (s *Servicio) RegistrarCompra(ctx context.Context, p PedidoCompra) (c domin
 				return dominio.ErrNumeroRepetido
 			}
 		}
-		items, err := s.itemsCompra(ctx, tx, p.Lineas)
+		if archivo != nil {
+			if _, ya, err := s.repo.LeerCompraPorArchivo(ctx, tx, *archivo); err != nil || ya {
+				if err == nil {
+					err = dominio.ErrBoletaYaCargada
+				}
+				return err
+			}
+		}
+		items, previos, err := s.itemsCompra(ctx, tx, p.Lineas)
 		if err != nil {
 			return err
 		}
@@ -111,19 +154,30 @@ func (s *Servicio) RegistrarCompra(ctx context.Context, p PedidoCompra) (c domin
 		}
 		id, err := s.repo.InsertarCompra(ctx, tx, dominio.Compra{
 			ProveedorID: p.ProveedorID, UsuarioID: quien.UsuarioID, Fecha: p.Fecha,
-			NumeroComprobante: numero, TotalCentavos: total, Origen: dominio.OrigenCompraManual,
+			NumeroComprobante: numero, TotalCentavos: total, Origen: origen, ArchivoPath: archivo,
 			CreatedAt: ahora, Items: items,
 		}, p.ClaveSolicitud)
 		if err != nil {
 			return err
 		}
 		lote := fmt.Sprintf("compra-%d", id)
-		for _, it := range items {
+		origenPrecio := dominio.OrigenCompra
+		if origen == dominio.OrigenCompraBoletaIA {
+			origenPrecio = dominio.OrigenBoletaIA
+		}
+		for i, it := range items {
 			if it.CostoUnitario > 0 {
 				costo := it.CostoUnitario
 				if _, err := s.cambiarPreciosTx(ctx, tx, it.ProductoID,
-					dominio.PreciosACambiar{CostoCentavos: &costo}, dominio.OrigenCompra, lote); err != nil {
+					dominio.PreciosACambiar{CostoCentavos: &costo}, origenPrecio, lote); err != nil {
 					return err
+				}
+				r, err := s.revisarProducto(ctx, tx, previos[i], it.CostoUnitario)
+				if err != nil {
+					return err
+				}
+				if r.AlertaCosto || r.MargenBajo {
+					alertas = append(alertas, r)
 				}
 			}
 			if err := s.repo.AsignarProveedorSiFalta(ctx, tx, it.ProductoID, p.ProveedorID, ahora); err != nil {
@@ -135,31 +189,37 @@ func (s *Servicio) RegistrarCompra(ctx context.Context, p PedidoCompra) (c domin
 		return err
 	})
 	if err != nil {
-		return dominio.Compra{}, false, fmt.Errorf("registrar compra: %w", err)
+		return dominio.Compra{}, false, nil, fmt.Errorf("registrar compra: %w", err)
 	}
-	return c, nueva, nil
+	if !nueva {
+		alertas = nil
+	}
+	return c, nueva, alertas, nil
 }
 
 // itemsCompra valida cada línea contra su producto, que tiene que estar activo.
-func (s *Servicio) itemsCompra(ctx context.Context, tx db.Ejecutor, lineas []dominio.LineaCompra) ([]dominio.ItemCompra, error) {
+// Devuelve también los productos como estaban antes de la compra (costo anterior, RF-72).
+func (s *Servicio) itemsCompra(ctx context.Context, tx db.Ejecutor, lineas []dominio.LineaCompra) ([]dominio.ItemCompra, []dominio.Producto, error) {
 	items := make([]dominio.ItemCompra, 0, len(lineas))
+	previos := make([]dominio.Producto, 0, len(lineas))
 	for _, l := range lineas {
 		prod, err := s.repo.LeerProducto(ctx, tx, l.ProductoID)
 		if errors.Is(err, dominio.ErrNoExiste) {
-			return nil, dominio.DatosInvalidos("Ese producto no existe.")
+			return nil, nil, dominio.DatosInvalidos("Ese producto no existe.")
 		}
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if !prod.Activo {
-			return nil, dominio.ErrProductoDeBaja
+			return nil, nil, dominio.ErrProductoDeBaja
 		}
 		it, err := dominio.NormalizarLinea(l, prod.Tipo)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		it.Descripcion = prod.Nombre
 		items = append(items, it)
+		previos = append(previos, prod)
 	}
-	return items, nil
+	return items, previos, nil
 }

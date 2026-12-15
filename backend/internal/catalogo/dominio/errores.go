@@ -32,6 +32,7 @@ var (
 	ErrFaltaDueno             = &Error{"falta_dueno", "Primero configurá el PIN del Dueño."}
 	ErrCodigoBarraRepetido    = &Error{"codigo_barra_repetido", "Ese código de barras ya está cargado."}
 	ErrNumeroRepetido         = &Error{"numero_repetido", "Ya cargaste una compra de ese proveedor con ese número."}
+	ErrBoletaYaCargada        = &Error{"boleta_ya_cargada", "Esa boleta ya se cargó como compra."}
 	ErrPINIncorrecto          = &Error{"pin_incorrecto", "PIN incorrecto."}
 	ErrPINFormato             = &Error{"pin_formato", "El PIN tiene que tener de 4 a 8 números."}
 	// Variantes de padre_inactivo con mensaje propio (T-PC1-05 b).

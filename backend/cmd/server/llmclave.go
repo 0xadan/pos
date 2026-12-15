@@ -49,7 +49,7 @@ var errArgumentos = errors.New("argumentos desconocidos")
 // armarIA arma el servicio de la IA con el adaptador del LLM elegido por
 // POS_LLM. Lo comparten el servidor y llm-clave (que no lee el catálogo:
 // catalogo puede ir nil).
-func armarIA(ctx context.Context, ini *arranque, llm string, cfgIA ia.Config, habilitada bool, catalogo ia.LectorCatalogo, fotos ia.FotosCatalogo, logger *slog.Logger) (*ia.Servicio, error) {
+func armarIA(ctx context.Context, ini *arranque, llm string, cfgIA ia.Config, habilitada bool, catalogo ia.LectorCatalogo, fotos ia.FotosCatalogo, boletas ia.CatalogoBoleta, archivoBoletas ia.ArchivoBoletas, logger *slog.Logger) (*ia.Servicio, error) {
 	cif, err := cifrado.NuevoCifrador(ini.clave)
 	if err != nil {
 		return nil, err
@@ -67,7 +67,7 @@ func armarIA(ctx context.Context, ini *arranque, llm string, cfgIA ia.Config, ha
 			MaxOutputTokens: cfgIA.MaxOutputTokens,
 		}, &http.Client{Timeout: time.Duration(cfgIA.TimeoutSegundos) * time.Second}, logger)
 	}
-	return ia.Nuevo(ia.Deps{
+	d := ia.Deps{
 		Base:         ini.base,
 		Reloj:        reloj.Sistema{},
 		Auditoria:    ini.auditoria,
@@ -80,7 +80,12 @@ func armarIA(ctx context.Context, ini *arranque, llm string, cfgIA ia.Config, ha
 		IAHabilitada: habilitada,
 		DuenoID:      ini.dueno.ID,
 		Logger:       logger,
-	}), nil
+	}
+	// Boletas (T-PC5-09, RF-41): solo el servidor las cablea; llm-clave no lee boletas.
+	if boletas != nil && archivoBoletas != nil {
+		d.Boletas, d.ArchivoBoletas, d.Lecturas = boletas, archivoBoletas, iasqlite.NuevoLecturas(ini.base)
+	}
+	return ia.Nuevo(d), nil
 }
 
 // runLLMClave es `pos-server llm-clave [borrar]`: con el PIN del Dueño ya
@@ -127,7 +132,7 @@ func runLLMClave(ctx context.Context, getenv func(string) string, lector LectorP
 		return usuarios.ErrPINSinConfigurar
 	}
 	// La configuración de la IA no hace falta para la clave: valores por defecto.
-	svc, err := armarIA(ctx, ini, cfg.LLM, ia.ConfigPorDefecto(), false, nil, nil, logger)
+	svc, err := armarIA(ctx, ini, cfg.LLM, ia.ConfigPorDefecto(), false, nil, nil, nil, nil, logger)
 	if err != nil {
 		logger.Error("IA por terminal: no se pudo preparar el servicio", "error", err)
 		fmt.Fprintln(stderr, txtClaveIANoCambio)

@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F2 — plan aprobado (Parada 1) |
-| Próximo paso | F3 — implementación según 02-plan.md |
+| Fase actual | F4 — revisión (implementación hecha; docs escritas) |
+| Próximo paso | resolver hallazgos de F4, F5 (make test, lint, e2e), F7 integrar. Migraciones 0040_provisoria..0043_provisoria son locales y sin commitear: borrarlas antes del merge (espera 0041-0043 de otras tareas) |
 | Plan aprobado | sí (Dueño delegado, Parada 1) |
 | Commit base | 47b3de8a63a0cd64c68682d9670c3278d23ef295 |
 | Etapa | PC-5 |

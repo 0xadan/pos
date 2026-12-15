@@ -23,3 +23,24 @@ var (
 	ErrYaSinFondo       = errors.New("la foto ya no tiene fondo")
 	ErrProductoNoExiste = errors.New("el producto no existe")
 )
+
+// Lectura de boletas (RF-41, RN-24).
+var (
+	ErrBoletaInvalida = errors.New("la imagen de la boleta no es válida")
+	ErrLeyendoBoleta  = errors.New("ya se está leyendo una boleta")
+	ErrBoletaNoExiste = errors.New("la boleta no existe")
+	ErrBoletaVencida  = errors.New("pasaron más de 24 horas desde que se leyó la boleta")
+	ErrBoletaRepetida = errors.New("esa misma foto ya se cargó como compra")
+	ErrTopeLecturas   = errors.New("se llegó al tope de lecturas de boletas de hoy")
+	// ErrBoletaMuyGrande: la foto pasa de 10 MiB.
+	ErrBoletaMuyGrande = errors.New("la foto de la boleta es muy pesada")
+)
+
+// ErrorCompra es un error del catálogo al registrar la compra o validar el proveedor, ya
+// traducido por el adaptador: lleva el código de API y el mensaje para el Dueño (T-PC5-09).
+type ErrorCompra struct {
+	Codigo  string
+	Mensaje string
+}
+
+func (e *ErrorCompra) Error() string { return e.Codigo + ": " + e.Mensaje }

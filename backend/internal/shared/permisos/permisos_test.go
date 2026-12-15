@@ -293,6 +293,8 @@ func TestVedadas_ListaFijaDeRutasCriticas(t *testing.T) {
 		"GET /api/compras", "POST /api/compras", "POST /api/catalogo/aumento",
 		"POST /api/catalogo/precio-sugerido", "GET /api/productos/{id}/historial",
 		"POST /api/catalogo/importar/starpos", "POST /api/proveedores",
+		// T-PC5-09 (RN-24, RF-72): leer boletas con IA, confirmarlas y revisar costos son del Dueño.
+		"POST /api/compras/boleta/leer", "POST /api/compras/boleta/confirmar", "POST /api/compras/revisar-costos",
 	} {
 		if !permisos.Vedadas[p] || permisos.Permitidas[p] {
 			t.Errorf("%s tiene que estar vedada al Cajero", p)

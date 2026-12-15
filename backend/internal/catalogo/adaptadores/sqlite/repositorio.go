@@ -74,6 +74,8 @@ func traducirUnico(err error) error {
 		return dominio.ErrPLURepetido
 	case strings.Contains(m, "codigo_barra.codigo"):
 		return dominio.ErrCodigoBarraRepetido
+	case strings.Contains(m, "compra.archivo_path"):
+		return dominio.ErrBoletaYaCargada
 	case strings.Contains(m, ".nombre"):
 		return dominio.ErrNombreRepetido
 	}

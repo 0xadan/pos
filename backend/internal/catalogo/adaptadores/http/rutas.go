@@ -83,6 +83,7 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		// T-PC1-21: compras manuales (RF-65).
 		mux.HandleFunc("GET /api/compras", m.listarCompras)
 		mux.HandleFunc("POST /api/compras", m.registrarCompra)
+		mux.HandleFunc("POST /api/compras/revisar-costos", m.revisarCostos)
 		mux.HandleFunc("GET /api/compras/{id}", m.verCompra)
 
 		// T-PC1-06: importador StarPOS (CSV).
