@@ -1,6 +1,6 @@
 # Estado — CIERRE-PC-5 (modo backend)
 
-Fase actual: auditoría integrada; H1 y H2 corregidos (iteraciones 3 y 4); faltan H14 y H3 (IMPORTANTE, uno por iteración), e2e entera, rendimiento, CIERRE-PC-5.md y tag
+Fase actual: auditoría integrada; H1, H2 y H14 corregidos (iteraciones 3, 4 y 5); falta H3 (IMPORTANTE), e2e entera, rendimiento, CIERRE-PC-5.md y tag
 
 ## Hecho (iteración 1, carril c2, 2026-12-15)
 - Paso 2: las 12 tareas de PC-5 están `F7 — cerrada salvo [Frontend]` (T-PC5-09 tildada por error, ver H2).
@@ -16,8 +16,10 @@ Fase actual: auditoría integrada; H1 y H2 corregidos (iteraciones 3 y 4); falta
 ## Hecho (iteración 4, carril c2)
 - H2 en `corregir/pc-5-2`: T-PC5-09 destildada; nota «(cerrada salvo [Frontend]: …)» en 01, 04, 09, 10 y 12 (fiel a FRONTEND-PENDIENTE). `cola.py` (`lista` en `decidir`): una tarea tildada con `cerrada salvo [Frontend]` sigue ofreciendo su pantalla fuera del modo backend; prueba `test_tildada_por_error_con_pantalla_pendiente_se_ofrece_igual` (falla con el `cola.py` de main, 27/27 OK con el arreglo). `make test` ✅ (Go en verde, Vitest 3669, kit 27 OK; 8 min 42 s). Dueño delegado APROBADO. Menor sugerido para la tarea de menores: que `guardarrailes.py` avise de `[x]` con `cerrada salvo [Frontend]`.
 
+## Hecho (iteración 5, carril c2)
+- H14 en `corregir/pc-5-3`: `TestBusquedaTolerante_4000Productos_RNF01` ya no mide el reloj; afirma que «yerva playadito 1 kg» trae «Yerba Playadito 1 kg» primero entre 4.001 productos (mutación: con `Tolerante: false` falla con `[]`). Nuevo `BenchmarkBusquedaTolerante_RNF01` (4.000 productos, 5.000 códigos, config de fábrica): 20,3 / 18,9 / 25,8 ms por búsqueda (Ryzen 5 5500U, load 3–6) → insumo para `RENDIMIENTO-PC-5.md` (cubre la parte de benchmark de H11). `make lint` ✅ (svelte-check 924, 0/0). `make test` ✅ en 9 min 06 s (Go 99 paquetes ok, Vitest 122 archivos / 3669, kit 31 OK, instalación ok). CHANGELOG «Corregido». Dueño delegado APROBADO (repitió la prueba, la mutación y el benchmark: 19,4 / 18,2 / 25,2 ms). Revisores: ninguno aparte (solo cambia una prueba; mutación a mano).
+
 ## Próximo paso (orden)
-3. H14 en `corregir/pc-5-3`: sacar el umbral de 50 ms de `make test` (benchmark con 4.000 productos o `POS_MEDIR=1`; une con H11).
 4. H3: `/pos:revisar` de T-PC5-08 (dinero, datos, fiscal, seguridad) y T-PC5-11 (datos, pruebas, rendimiento); lo que salga IMPORTANTE se corrige igual.
 5. `make test` y `make test-e2e` enteros en verde; `revisor-rendimiento` sin carga → `RENDIMIENTO-PC-5.md`.
 6. `CIERRE-PC-5.md` (modelo: `CIERRE-PC-4.md`; criterio de la sección 9: oferta en < 5 min, ≥ 50% con costo real y rentabilidad neta con comisiones → validación final), Dueño delegado, tag `backend-pc-5`, `cola.py terminar CIERRE-PC-5`.

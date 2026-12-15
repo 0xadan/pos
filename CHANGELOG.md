@@ -102,6 +102,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - Los precios calculados (costo + margen o aumento por %) se redondean **siempre hacia arriba de a $50**. Por ejemplo, $1.587,60 queda en $1.600.
 
 ### Corregido
+- Auditoría PC-5 (H14): las pruebas automáticas ya no fallan cuando la computadora está muy ocupada. La prueba de la búsqueda con 4.000 productos ahora comprueba que encuentra lo que se tipeó mal y lo pone primero; el tiempo (menos de 50 ms) se mide aparte, a mano. Medido hoy: entre 19 y 26 ms por búsqueda con 4.000 productos y 5.000 códigos. La caja no cambia.
 - Auditoría PC-5 (H2): el plan ya no da por terminada la «IA de boletas y alerta de costo» (T-PC5-09): le falta la pantalla, como a las demás tareas de PC-5, y ahora queda anotado en cada una. La cola de los agentes ofrece la pantalla de una tarea aunque esté tildada por error.
 - Auditoría PC-5 (H1): la conciliación del mes y sus descargas (planilla de comprobantes y paquete para el contador) ahora son solo del Dueño; un Cajero recibe «Esto lo puede hacer solo el Dueño.» (`GET /api/fiscal/conciliacion`, `/exportacion/comprobantes` y `/exportacion/paquete`). Antes un Cajero podía bajar los documentos de los clientes de todo el mes.
 - Auditoría PC-4 (H4): las notas para el turno siguiente ahora guardan el turno que estaba abierto cuando se escribieron (o nada, si no había), como dice el modelo de datos. Migración 0040; las notas viejas quedan sin ese dato.
