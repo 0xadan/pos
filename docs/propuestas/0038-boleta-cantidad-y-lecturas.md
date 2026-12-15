@@ -1,6 +1,6 @@
 # Propuesta 0038 — Boletas con IA: `cantidad` en el JSON y registro de lecturas
 
-- Estado: pendiente de aprobación del Dueño
+- Estado: aprobada y aplicada (2026-12-15, Dueño; maestro v3.10)
 - Detectada en: T-PC5-09
 - Sección del documento maestro: CU-03 (JSON de la lectura), 7.2 (modelo de datos) y RN-24
 

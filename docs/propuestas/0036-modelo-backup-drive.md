@@ -1,6 +1,6 @@
 # Propuesta 0036 — Tablas del backup en Google Drive (7.2), registro de solo agregado y estados de la cola (7.4)
 
-- Estado: propuesta
+- Estado: aprobada y aplicada (2026-12-15, Dueño; maestro v3.10)
 - Detectada en: T-PC4-03 (parte a, backend; ADR 0051, decisiones 15 y 16)
 - Sección del documento maestro: 7.2 (modelo de datos y lista de registros), 7.4 (ciclos de vida); RF-25, RN-07
 

@@ -1,7 +1,7 @@
 # Documento Funcional Maestro — Sistema POS & Gestión Comercial a Medida
 
 > **Proyecto:** Sistema de Punto de Venta (POS) y Gestión para Autoservicio, Almacén, Verdulería y Fiambrería (Reemplazo de StarPOS Market)
-> **Versión:** 3.9 (aplica la propuesta 0037: en el cobro los dígitos escriben el monto y el medio se elige con `Alt+1`…`Alt+5`; antes, v3.8, propuesta 0035: un código exacto en `CODIGO_BARRA` gana a la etiqueta de balanza y la exportación de PLU sale completa; antes, v3.7, propuestas 0032 a 0034: Nota de Crédito impresa y `DEVOLUCION_NC`, acciones fiscales de contingencia en RN-21 y criterio del tope de monotributo; antes, 0031: escenarios de identificación en el cobro de cuenta `Alt+W`; antes, 0029 y 0030: imputación FIFO de la cuenta corriente y receptor de la venta con rubros por CUIT; antes, 0022 a 0028: asistente IA, combos con piso de margen, antigüedad del fiado, búsqueda tolerante, rentabilidad neta con comisiones, conciliación del mes para el contador y pedidos a proveedores con notas de turno)
+> **Versión:** 3.10 (aplica las propuestas 0036 y 0038: tablas del backup en Drive y de las lecturas de boletas con IA en 7.2, `cantidad` en el JSON de CU-03 y aclaración de 7.4; antes, v3.9, propuesta 0037: en el cobro los dígitos escriben el monto y el medio se elige con `Alt+1`…`Alt+5`; antes, v3.8, propuesta 0035: un código exacto en `CODIGO_BARRA` gana a la etiqueta de balanza y la exportación de PLU sale completa; antes, v3.7, propuestas 0032 a 0034: Nota de Crédito impresa y `DEVOLUCION_NC`, acciones fiscales de contingencia en RN-21 y criterio del tope de monotributo; antes, 0031: escenarios de identificación en el cobro de cuenta `Alt+W`; antes, 0029 y 0030: imputación FIFO de la cuenta corriente y receptor de la venta con rubros por CUIT; antes, 0022 a 0028: asistente IA, combos con piso de margen, antigüedad del fiado, búsqueda tolerante, rentabilidad neta con comisiones, conciliación del mes para el contador y pedidos a proveedores con notas de turno)
 > **Metodología:** Híbrida (Historias de Usuario en Gherkin + Casos de Uso Críticos)
 > **Arquitectura Objetivo:** Monolito Modular en Go (Puertos y Adaptadores) en Linux Mint + SQLite WAL + Outbox persistente + Frontend Único (Svelte; Tauri o navegador en kiosco / PWA)
 > **Propósito del Documento:** Especificación maestra de traspaso (*handoff*) lista para desarrollo por etapas sin dependencia de contexto externo.
@@ -414,6 +414,7 @@ Cada producto muestra si su ganancia y su comisión son reales o estimadas (RN-1
   - Cada pedido y cada función usada quedan registrados y nunca se borran.
   - No envía secretos ni datos personales de clientes al proveedor de IA.
   - Tiene topes de pasos, de tiempo y de pedidos por día.
+  - La lectura de boletas con IA (CU-03) tiene su propio tope diario (`boleta_lecturas_por_dia`) y cada pedido queda registrado antes de llamar al proveedor y con su resultado (`LECTURA_BOLETA`, `LECTURA_BOLETA_RESULTADO`).
   - Lo que lee de productos, boletas o listas son datos, nunca instrucciones.
   - Sin internet o sin clave, avisa y la caja sigue igual.
 * **RN-25 (Piso de margen en ofertas):** Toda oferta tiene un margen mínimo en puntos básicos (por defecto `oferta_margen_minimo_pb` en `features.json`; editable por oferta). Para el conjunto mínimo de la oferta (disparadores + complemento con sus cantidades) se calcula `costo_total` con el costo vigente de cada producto (real o, si falta, el estimado de RN-17; los pesables por gramos según RN-06) y `precio_oferta` con los precios vigentes menos el descuento. La oferta se guarda si `precio_oferta − costo_total ≥ costo_total × margen_minimo_pb / 10000`. Por debajo de ese piso (incluso por debajo del costo, por ejemplo para liquidar mercadería por vencer) solo se guarda si el Dueño la fuerza con su PIN, y queda auditada (`OFERTA_BAJO_PISO`, RN-21). El **descuento máximo seguro** es el mayor descuento que cumple esa condición, en centavos y truncado (nunca se redondea a favor del descuento). Si algún producto del conjunto tiene costo estimado, la oferta se puede guardar, pero queda marcada «costo estimado». Si el costo de un producto sube (RF-41, RF-65) y una oferta vigente queda por debajo del piso, el sistema avisa al Dueño; la oferta no se desactiva sola. Todo el cálculo vive en el dominio con centavos `int64` y puntos básicos.
@@ -1058,7 +1059,7 @@ Eliminados respecto de StarPOS: `N` (el lector entra solo), `L` (listas de preci
 * **Requisitos:** RF-17 (PC-6), RF-41 (PC-5).
 * **Flujo Principal:**
   1. El Dueño sube PDF o foto y elige proveedor y tipo.
-  2. El adaptador LLM devuelve JSON (`descripcion`, `codigo`, `unidad_pack`, `precio_costo`, `confianza`).
+  2. El adaptador LLM devuelve JSON (`descripcion`, `codigo`, `unidad_pack`, `cantidad`, `precio_costo`, `confianza`). `cantidad` va como texto literal, igual que el precio, y el sistema la convierte; sin cantidad, la propuesta trae 1 y la línea queda dudosa.
   3. Se cruza con el catálogo (código, luego nombre normalizado) y se muestra la revisión: boletas → costo unitario, margen y precio sugerido; listas → comparación entre proveedores.
   4. Ítems de baja confianza en amarillo; nada se aplica sin confirmación.
   5. Se actualizan costos/precios con historial y las etiquetas afectadas van a la cola.
@@ -1156,8 +1157,9 @@ flowchart LR
 
 > **Convenciones.** Importes en centavos (`INTEGER`), cantidades en milésimas (1 unidad = 1000; en pesables 1 g = 1), porcentajes en puntos básicos (`_pb`, 1% = 100). Fechas en UTC.
 > **Maestros** (catálogo, clientes, proveedores, usuarios, cuentas, CUITs, ofertas) llevan `created_at`, `updated_at` y `deleted_at` (borrado lógico) para sincronizar el snapshot por diferencias.
-> **Registros** (`VENTA`, `ITEM_VENTA`, `PAGO`, `INTENTO_COBRO`, `DEVOLUCION`, `DEVOLUCION_ITEM`, `DEVOLUCION_NC`, `CONCILIACION_LOTE`, `COMPROBANTE_FISCAL`, `COBRO_RECIBIDO`, `MOVIMIENTO_CAJA`, `MOVIMIENTO_CC`, `IMPUTACION_CC`, `HISTORIAL_PRECIO`, `OUTBOX`, `LOG_AUDITORIA`, `NOTA_TURNO`, `OFERTA_AVISO`, `COMISION_COBRO`, `ASISTENTE_CONVERSACION`, `ASISTENTE_MENSAJE`, `ASISTENTE_PASO`, `ASISTENTE_ADJUNTO` y los `PEDIDO_PROVEEDOR` enviados con sus ítems) son de solo agregado: llevan `created_at`, cambian de estado pero **nunca se borran**. Un pedido en `BORRADOR` se puede editar o descartar.
+> **Registros** (`VENTA`, `ITEM_VENTA`, `PAGO`, `INTENTO_COBRO`, `DEVOLUCION`, `DEVOLUCION_ITEM`, `DEVOLUCION_NC`, `CONCILIACION_LOTE`, `COMPROBANTE_FISCAL`, `COBRO_RECIBIDO`, `MOVIMIENTO_CAJA`, `MOVIMIENTO_CC`, `IMPUTACION_CC`, `HISTORIAL_PRECIO`, `OUTBOX`, `LOG_AUDITORIA`, `NOTA_TURNO`, `OFERTA_AVISO`, `COMISION_COBRO`, `ASISTENTE_CONVERSACION`, `ASISTENTE_MENSAJE`, `ASISTENTE_PASO`, `ASISTENTE_ADJUNTO`, `BACKUP`, `LECTURA_BOLETA`, `LECTURA_BOLETA_RESULTADO` y los `PEDIDO_PROVEEDOR` enviados con sus ítems) son de solo agregado: llevan `created_at`, cambian de estado pero **nunca se borran**. Un pedido en `BORRADOR` se puede editar o descartar.
 > Los estados de `PEDIDO_PROVEEDOR` y `NOTA_TURNO` son una columna simple, como los de `CAJA_TURNO`: 7.4 no cambia y no se suma una quinta máquina de estados.
+> `BACKUP_SUBIDA` es la cola técnica de la subida a Drive, de solo agregado en su cierre: no se borra la fila. `DRIVE_CONEXION` es configuración de fila única; los tokens viven cifrados en `SECRETO`.
 
 ```mermaid
 erDiagram
@@ -1226,6 +1228,11 @@ erDiagram
     PEDIDO_PROVEEDOR ||--o{ COMPRA : se_recibe_en
     USUARIO ||--o{ NOTA_TURNO : escribe
     CAJA_TURNO ||--o{ NOTA_TURNO : origina
+    CAJA_TURNO ||--o| BACKUP : respalda
+    BACKUP ||--o| BACKUP_SUBIDA : se_sube_con
+    PROVEEDOR ||--o{ LECTURA_BOLETA : se_lee_de
+    USUARIO ||--o{ LECTURA_BOLETA : pide
+    LECTURA_BOLETA ||--o| LECTURA_BOLETA_RESULTADO : termina_en
     USUARIO ||--o{ ASISTENTE_CONVERSACION : pregunta
     ASISTENTE_CONVERSACION ||--o{ ASISTENTE_MENSAJE : contiene
     ASISTENTE_CONVERSACION ||--o{ ASISTENTE_PASO : ejecuta
@@ -1723,6 +1730,48 @@ erDiagram
         int hecha_por FK
         datetime hecha_en
     }
+    BACKUP {
+        int id PK
+        int turno_id FK "UNIQUE; un backup por Cierre Z"
+        string estado "CREADO | FALLIDO | SIN_FRASE"
+        string archivo
+        int tamano_bytes
+        string sha256
+        string error
+        datetime created_at
+    }
+    BACKUP_SUBIDA {
+        int backup_id PK
+        string estado "PENDIENTE | SUBIENDO | SUBIDO | ERROR"
+        string drive_file_id
+        int intentos
+        datetime proximo_intento
+        datetime subido_en
+    }
+    DRIVE_CONEXION {
+        int id PK "fila única"
+        string estado "DESCONECTADA | CONECTADA | REAUTORIZAR"
+        string carpeta_id
+    }
+    LECTURA_BOLETA {
+        int id PK
+        string boleta_token "UNIQUE; de un solo uso"
+        int proveedor_id FK
+        int usuario_id FK
+        int dispositivo_id FK
+        string sha256_imagen
+        string funcion
+        string modelo
+        datetime fecha_hora
+        datetime created_at
+    }
+    LECTURA_BOLETA_RESULTADO {
+        int lectura_id PK
+        string codigo
+        int lineas
+        int descartadas
+        datetime created_at
+    }
 ```
 
 Notas del modelo:
@@ -1775,6 +1824,8 @@ sequenceDiagram
 ### 7.4 Ciclos de Vida
 
 El estado de la **venta** y el estado **fiscal** son independientes: una venta puede tener varios comprobantes (uno por pago digital, RN-04), cada uno con su propio ciclo. Tampoco hay que confundir "no facturada" con "no impresa": imprimir es otra decisión (RN-13).
+
+La cola de subida a Drive (`BACKUP_SUBIDA`) tiene estados en columna (`PENDIENTE`, `SUBIENDO`, `SUBIDO`, `ERROR`) y sus transiciones están en el dominio de backups. No es una quinta máquina de estados, igual que `PEDIDO_PROVEEDOR` y `NOTA_TURNO`.
 
 **Venta**
 

@@ -47,5 +47,6 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0033 | RN-21: reenviar, descartar y destrabar comprobantes; aclaración de 7.4 | aprobada y aplicada (2026-12-12) | T-PC3-08 |
 | 0034 | Tope de monotributo: CUIT sugerido con más margen, facturado y alerta, ritmo de la proyección, CP-09 | aprobada y aplicada (2026-12-12) | T-PC3-09 |
 | 0035 | RN-20.1: un EAN exacto en `CODIGO_BARRA` gana al prefijo de balanza; 10.4: exportación completa de PLU ante cambios de pesables y botón «Exportar a la balanza» | aprobada y aplicada (2026-12-13) | T-PC4-01 |
-| 0036 | Tablas del backup en Drive (`BACKUP`, `BACKUP_SUBIDA`, `DRIVE_CONEXION`) en 7.2 y aclaración de que la cola no es una quinta máquina en 7.4 | propuesta | T-PC4-03 |
+| 0036 | Tablas del backup en Drive (`BACKUP`, `BACKUP_SUBIDA`, `DRIVE_CONEXION`) en 7.2 y aclaración de que la cola no es una quinta máquina en 7.4 | aprobada y aplicada (2026-12-15, v3.10) | T-PC4-03 |
 | 0037 | Sección 5: en el cobro los dígitos escriben el monto y el medio se elige con `Alt+1`…`Alt+5`, `↑`/`↓` o tocándolo | aprobada y aplicada (2026-12-14, v3.9) | T-DIS-05 |
+| 0038 | Boletas con IA: `cantidad` en el JSON de CU-03, `LECTURA_BOLETA` y su resultado en 7.2 y tope diario en RN-24 | aprobada y aplicada (2026-12-15, v3.10) | T-PC5-09 |
