@@ -2,24 +2,38 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F1 — análisis |
-| Próximo paso | Analista (01-analisis.md), luego arquitecto + qa (02-plan.md) |
-| Plan aprobado | no |
+| Fase actual | F2 — plan aprobado (Parada 1) |
+| Próximo paso | F3 — implementación según 02-plan.md |
+| Plan aprobado | sí (Dueño delegado, Parada 1) |
 | Commit base | 47b3de8a63a0cd64c68682d9670c3278d23ef295 |
 | Etapa | PC-5 |
 | Marcas | ninguna |
 | Modo | backend (nivel 4) |
-| Riesgo | por definir (toca costos y precios sugeridos) |
+| Riesgo | alto (costos y precios sugeridos, datos hostiles del LLM, clave de IA, archivos, migración) |
 | Diseño | no aplica (modo backend) |
-| Revisores previstos | revisor-alcance, revisor-dinero, revisor-datos, revisor-seguridad, revisor-pruebas |
+| Revisores previstos | revisor-alcance, verificador, revisor-dinero, revisor-datos, revisor-seguridad, revisor-pruebas |
+| Reservas | ADR 0057, migración 0044, propuesta 0038 |
 
 ## Preguntas abiertas
 - (ninguna)
 
 ## Decisiones tomadas en la tarea
-- (ninguna)
+1. Alerta RF-72 si la suba es estrictamente mayor al umbral, en enteros; umbral ≤ 0 = sin alertas (Dueño delegado).
+2. Base = costo vigente antes de aplicar; anterior 0 = sin alerta; costo nuevo 0 se omite de `alertas_costo` (Dueño delegado).
+3. Alerta derivada sin tabla: revisión de boleta, vista previa y respuesta de alta de compra (Dueño delegado).
+4. Precio sugerido = `PrecioDesdeCosto` con el margen objetivo de la categoría; desborde = `null` (Dueño delegado).
+5. Margen bajo = recargo sobre costo menor al margen objetivo; solo informa (Dueño delegado).
+6. Solo JPEG/PNG ≤ 10 MiB, una imagen; PDF fuera (Dueño delegado).
+7. Cruce por código exige nombre concordante (si no, `codigo_sin_nombre`, nunca exacto); luego nombre normalizado; ambiguo nunca se elige solo; producto repetido = 2ª línea dudosa y no tildable (Dueño delegado).
+8. Pack: unitario por `NormalizarLinea`; pesable con pack ≥ 2 = `pack_invalido`, no tildable (Dueño delegado).
+9. Dudosa por confianza < 80, sin cruce, ambiguo, sin costo/cantidad, pack inválido, repetido, variación > umbral en cualquier sentido o factor ≥ 10 (Dueño delegado).
+10. Foto pendiente → `boletas/<token>`; orden compra → mover (idempotente); purga 24 h solo de pendientes no confirmados; tardía = 410 (Dueño delegado).
+11. La lectura no va a LOG_AUDITORIA (cero filas); el cambio de costo de `BOLETA_IA` sí (`COSTO_CAMBIADO`, RN-21). Lecturas registradas en tablas propias con tope diario `boleta_lecturas_por_dia` (RN-24), migración 0044 (Dueño delegado).
+12. Ofertas bajo piso por `GET /api/ofertas/alertas` existente (Dueño delegado).
+13. `cantidad` en el JSON del LLM como texto literal (parseo a centavos/milésimas en Go, `shared/dinero`); en ADR 0057 y propuesta 0038, sin tocar el maestro. Token de un solo uso (índice único en `compra.archivo_path`) + hash de imagen. ADR 0057 y la línea «Red» de CLAUDE.md en el mismo commit que el código (`store:false`, una por vez, sin reintento, `x-goog-api-key`, `boletas/` fuera del backup); la boleta solo cambia costos y no encola etiquetas (Dueño delegado).
 
 ## Bitácora
 | Fecha | Herramienta / agente | Fase | Nota |
 | :--- | :--- | :--- | :--- |
 | 2026-12-15 | Claude Code (carril c2) | F0 | Inicio; rama tarea/T-PC5-09 |
+| 2026-12-15 | arquitecto | F2 | Plan ajustado por la Parada 1 (Dueño delegado + abogado del diablo a–i); aprobado (Dueño delegado) |
