@@ -53,8 +53,9 @@
     }
   })
 
+  // Misma pila de fuente que las teclas de la caja (`--font-caja-mono`, app.css): 13 px (0,8667 de la fila de 15) y 24 px de alto como el lienzo (17 px de línea).
   const CLASE_TECLA =
-    'shrink-0 whitespace-nowrap rounded-[0.3846em] border border-borde-fuerte border-b-2 bg-white px-[0.5385em] py-[0.1538em] font-mono text-[0.8125em] font-semibold'
+    'shrink-0 whitespace-nowrap rounded-[0.3846em] border border-borde-fuerte border-b-2 bg-white px-[0.5385em] py-[0.1538em] font-caja-mono text-[0.8667em] leading-[1.3077] font-semibold'
   // Las flechas no están en la fuente mono y el respaldo sale fino: se dibujan con el mismo trazo que las letras
   // (comparador, 12). El texto queda para lectores de pantalla.
   // Giro con clases (la CSP no deja `style` en línea).

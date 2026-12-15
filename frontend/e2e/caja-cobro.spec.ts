@@ -213,7 +213,7 @@ test('cobro: CP-04 @PC-1 HU-04 efectivo $4.950 offline sin imprimir y modos RF-4
   await expect(page.getByTestId('indicador-modo')).toHaveText('ESCANEO')
   await expect(page.getByTestId('ticket-item')).toHaveCount(0)
   await expect(page.getByTestId('ticket-total')).toHaveText('$0')
-  await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$4.950')
+  await expect(page.getByTestId('aviso-ultima-venta')).toContainText('Cobrado $5.000 en efectivo') // lo recibido (relevamiento completo, decisión 3)
   await expect(page.getByTestId('aviso-ultima-venta')).toContainText('$50')
 
   const cobro1 = posts.filter((p) => p.ruta === '/api/caja/ticket/cobrar').at(-1)

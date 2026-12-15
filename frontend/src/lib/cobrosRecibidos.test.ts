@@ -24,6 +24,7 @@ import {
   etiquetaTipoCobro,
   etiquetaVinculoCobro,
   contarCobrosPendientes,
+  textoCobrosNuevos,
   evaluarAvisoCobrosNuevos,
   filtrarCobrosPanel,
   fusionarCobrosRecibidos,
@@ -462,5 +463,13 @@ describe('contarCobrosPendientes (T-DIS-02, botón de la caja)', () => {
     ]
     expect(contarCobrosPendientes(cobros, cuentas)).toBe(2)
     expect(contarCobrosPendientes([], cuentas)).toBe(0)
+  })
+})
+
+describe('textoCobrosNuevos (relevamiento completo, decisión 2)', () => {
+  it('singular y plural como la píldora del lienzo', () => {
+    expect(textoCobrosNuevos(1)).toBe('1 nuevo')
+    expect(textoCobrosNuevos(2)).toBe('2 nuevos')
+    expect(textoCobrosNuevos(9)).toBe('9 nuevos')
   })
 })

@@ -107,3 +107,32 @@ Quedaron fuera las referencias que no son pantallas de la app:
 | Caja | rel-caja | Decisiones 2 y 3, M1–M5, interlineados de `MenuCaja` y fuente de las teclas; bajas de esos archivos |
 | Cobro | rel-cobro | Decisión 4, botón verde, cobro de cuenta en Clientes como el artboard CobroCuenta, panel Point y rótulo «Terminal» |
 | Gestión | rel-gestion | Nuevo producto desde la compra, miga del cliente, ✕ de los avisos, miles en la ficha, teclas en Atajos, fecha del tope, padding y foco de los campos, aviso de Rubros; bajas de esos archivos |
+
+## Carril caja
+Rama `rel-caja`. Lado a lado nuevos en `../pos-rediseno/relevamiento/correcciones/caja/` (01–08, 14, 16, 20, 44).
+
+Corregido:
+- **Decisión 2**: «Cobros recibidos sin venta» es una franja al pie del panel de productos (3 em, `PanelGenericos` con `pie`). Lleva la píldora azul «N nuevos» (`info-fondo`/`info-texto`, `textoCobrosNuevos`), que no se ve sin pendientes. Se mantienen el testid, el comportamiento y el deshabilitado con un modal abierto.
+- **Decisión 3**: la tarjeta de la caja vacía muestra el vuelto y «Cobrado $15.700 en efectivo · hh:mm». Lo recibido es `efectivo_recibido_centavos`, que devuelve el backend al cobrar. Si falta el dato, se usa el total más el vuelto (`lib/ultimaVenta.ts`).
+  - Mixto con efectivo: «Cobrado $total · recibido $X en efectivo».
+  - Sin efectivo: queda «Venta #N cobrada» con el total.
+- **M1**: las acciones del ticket son una grilla de 4 columnas iguales; el envoltorio de `MenuCaja` es una celda.
+- **M2**: panel lateral de 25 em.
+- **M3**: la tecla `Espacio` va a la derecha del monto, después de la flecha.
+- **M4**: un `ResizeObserver` vuelve a mostrar la fila elegida, o la última, cuando la lista cambia de alto.
+- **M5**: el menú «Más» mide 22 em. Los rótulos y las baldosas de `MenuCaja` usan `leading-[normal]`, así que Caja y cierres y Gestión quedan con la altura del lienzo.
+- **Teclas**: `.con-teclas kbd` usa `var(--font-caja-mono)`. En la Ayuda las teclas van con `font-caja-mono`, 13 px y 24 px de alto.
+- **Bajas**:
+  - Cabecera de 53 px.
+  - Píldora de modo: 1,75 em, relleno de 0,65 em y texto de 0,8 em.
+  - Contador de En espera: es una píldora y va antes de F3.
+  - Ícono ✕ de la banda: 1,75 em. La banda de error mide 3,25 em más el borde.
+  - «Más» abierto: sin fondo gris.
+  - Teclado del PIN: el hueco es una tecla vacía, solo en la variante `pin`.
+
+No corregido: nada del alcance. Lo que difiere en las capturas viene de los datos y de desvíos ya aprobados: el aviso de transferencia, «Facturación pendiente», los pesables del panel y el menú Gestión con más pantallas.
+
+Specs ajustadas:
+- `caja-diseno-estados`: texto de lo recibido, y una prueba nueva del M4.
+- `caja-cobro`: $5.000 recibidos.
+- `caja-diseno-ticket` y `cobros-recibidos`: «N nuevos» y el nombre accesible.

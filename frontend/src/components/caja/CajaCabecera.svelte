@@ -51,7 +51,8 @@
   const sinFoco = (ev: Event): void => ev.preventDefault()
 </script>
 
-<header class="relative flex h-[3.25em] shrink-0 items-center gap-[0.75em] border-b border-borde bg-superficie px-[0.75em]">
+<!-- El lienzo mide 3,25 em más el borde (53 px). -->
+<header class="relative flex h-[calc(3.25em+1px)] shrink-0 items-center gap-[0.75em] border-b border-borde bg-superficie px-[0.75em]">
   <div class="flex min-w-0 items-center gap-[0.6em]">
     <h1 class="text-[1.25em] font-bold tracking-[-0.01em] text-tinta">Caja</h1>
     <IndicadorModo {modo} />

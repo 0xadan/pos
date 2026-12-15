@@ -114,7 +114,8 @@ textarea {
   background: #ffe27a;
   border: 1px solid #b08a00;
   color: #1b1d1f;
-  font-family: ui-monospace, 'DejaVu Sans Mono', monospace;
+  /* Una sola pila para todas las teclas (caja, ayuda H): la de @theme. */
+  font-family: var(--font-caja-mono);
   font-size: 0.8em;
   font-weight: 600;
 }

@@ -13,14 +13,9 @@ import type { PasoCobro } from '../components/ModalCobro.svelte'
 import { cobroQR } from './cobroQR.svelte'
 import { api } from './sesion.svelte'
 import { ticket } from './ticket.svelte'
+import type { DatosUltimaVenta } from '../lib/ultimaVenta'
 
-export interface AvisoVentaCobrada {
-  numeroTicket: number | null
-  totalCentavos: number
-  vueltoCentavos: number
-  tuvoEfectivo: boolean
-  /** Todos los pagos fueron en efectivo (el lienzo dice «Cobrado $X en efectivo»). */
-  soloEfectivo?: boolean
+export interface AvisoVentaCobrada extends DatosUltimaVenta {
   imprimir: boolean | null
 }
 
@@ -163,6 +158,7 @@ export function crearCobroCaja(deps: DepsCobroCaja) {
       vueltoCentavos: res.vueltoCentavos,
       tuvoEfectivo: res.pagos.some((p) => p.medio === 'EFECTIVO'),
       soloEfectivo: res.pagos.length > 0 && res.pagos.every((p) => p.medio === 'EFECTIVO'),
+      efectivoRecibidoCentavos: res.efectivoRecibidoCentavos,
       imprimir: res.imprimir,
     })
     cobroAbierto = false

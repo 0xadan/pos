@@ -19,8 +19,9 @@
 //     Alt/Teclas). «Más» abre data-testid="menu-mas" con role=menuitem: «Recargo», «Descuento»,
 //     «Cancelar ticket», «Seña», «Envase» y «Devolver seña/envase». Abrirlo no saca el foco de Código; Esc lo
 //     cierra y devuelve el foco a Código.
-//   - Cobros recibidos sin venta: botón data-testid="boton-cobros-recibidos" con contador
-//     data-testid="contador-cobros-recibidos" (cantidad de cobros pendientes); al tocarlo abre un
+//   - Cobros recibidos sin venta: franja al pie del panel de productos, data-testid="boton-cobros-recibidos"
+//     («Cobros recibidos sin venta») con la píldora data-testid="contador-cobros-recibidos" («N nuevos», no
+//     se ve sin pendientes; relevamiento completo, decisión 2); al tocarlo abre un
 //     role=dialog de nombre «Cobros recibidos» (data-testid="ventana-cobros-recibidos") con la lista
 //     (cobro-recibido-item) y, por cobro, los botones «Facturar» y «No es venta». Ya no hay panel
 //     panel-cobros-recibidos en la caja. Esc cierra y devuelve el foco a Código.
@@ -331,7 +332,9 @@ test('cobros recibidos: botón con contador abre una ventana con Facturar y No e
     await expect(page.getByTestId('panel-cobros-recibidos')).toHaveCount(0)
     const boton = page.getByTestId('boton-cobros-recibidos')
     await expect(boton).toBeVisible()
-    await expect(page.getByTestId('contador-cobros-recibidos')).toHaveText('3')
+    await expect(page.getByTestId('contador-cobros-recibidos')).toHaveText('3 nuevos')
+    await expect(boton).toHaveAccessibleName(/^Cobros recibidos sin venta/)
+    await expect(page.getByTestId('panel-lateral').getByTestId('boton-cobros-recibidos')).toBeVisible()
 
     await boton.click()
     const ventana = page.getByRole('dialog', { name: 'Cobros recibidos' })

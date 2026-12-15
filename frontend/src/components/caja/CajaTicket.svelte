@@ -6,7 +6,7 @@
   import { puedeAbrirCobro, type ItemTicket, type VentaTicket } from '../../lib/ticket'
   import { textoResumenArticulos } from '../../lib/ticketResumen'
   import { cantidadVisible, detalleLinea, puedeSumar } from '../../lib/lineaTicket'
-  import { textoVentaCobrada } from '../../lib/cobroQR'
+  import { textoUltimaVenta, type DatosUltimaVenta } from '../../lib/ultimaVenta'
 
   let {
     items,
@@ -40,7 +40,7 @@
     onSumarItem: (id: number) => void
     onCobrar: () => void
     /** Vuelto de la última venta: solo se ve con el ticket vacío. */
-    ultimaVenta?: { numeroTicket: number | null; totalCentavos: number; tuvoEfectivo: boolean; soloEfectivo?: boolean; vueltoCentavos: number; imprimir: boolean | null } | null
+    ultimaVenta?: DatosUltimaVenta | null
     /** «Reimprimir» (P) en la tarjeta de la última venta. */
     onReimprimirUltima?: () => void
     teclaReimprimir?: string
@@ -59,6 +59,7 @@
   // Hora de la última venta (Buenos Aires): se toma cuando aparece la tarjeta.
   const horaFmt = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hour12: false })
   const horaUltima = $derived(ultimaVenta ? horaFmt.format(new Date()) : '')
+  const textoUltima = $derived(ultimaVenta ? textoUltimaVenta(ultimaVenta, horaUltima) : null)
   let lista: HTMLUListElement | undefined = $state()
 
   // Con filas nuevas, el último agregado a la vista (la lista crece hacia abajo).
@@ -67,6 +68,24 @@
     void ultimoId
     if (!lista) return
     lista.querySelector<HTMLElement>('[data-ultimo="true"]')?.scrollIntoView?.({ block: 'nearest' })
+  })
+
+  // Cuando aparece o se va una banda (error, aviso, cliente), la lista cambia de alto: se vuelve a mostrar
+  // la fila elegida o, si no hay, la última (relevamiento completo, M4).
+  let desplazable: HTMLDivElement | undefined = $state()
+  $effect(() => {
+    const caja = desplazable
+    if (!caja || typeof ResizeObserver === 'undefined') return
+    let alto = caja.clientHeight
+    const obs = new ResizeObserver(() => {
+      if (caja.clientHeight === alto) return
+      alto = caja.clientHeight
+      const fila =
+        caja.querySelector<HTMLElement>('[data-seleccionado="true"]') ?? caja.querySelector<HTMLElement>('[data-ultimo="true"]')
+      fila?.scrollIntoView?.({ block: 'nearest' })
+    })
+    obs.observe(caja)
+    return () => obs.disconnect()
   })
 
   // La fila seleccionada siempre a la vista (↑ ↓ en una lista larga).
@@ -140,25 +159,23 @@
   </div>
 
   <!-- De arriba hacia abajo (pedido del Dueño, aparte del lienzo, que usa column-reverse). -->
-  <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
+  <div bind:this={desplazable} class="flex min-h-0 flex-1 flex-col overflow-y-auto" data-testid="ticket-desplazable">
     <ul bind:this={lista} role="listbox" aria-label="Ticket" class="m-0 list-none p-0 {items.length === 0 ? 'flex flex-1 flex-col' : ''}" data-testid="ticket-lista">
       {#if items.length === 0}
         <!-- Lienzo CajaVacia (T-DIS-05): tarjeta verde con el vuelto y, debajo, el ícono con la invitación. -->
         <li class="flex flex-1 flex-col items-center justify-center gap-[1.25em] p-[1em] text-tinta-2" role="presentation" data-testid="ticket-vacio">
-          {#if ultimaVenta}
+          {#if textoUltima}
             <div
               class="flex items-center gap-[2em] rounded-[16px] bg-exito-fondo py-[1.25em] leading-[normal] pr-[1.25em] pl-[2em] text-exito-texto"
               data-testid="aviso-ultima-venta"
               role="status"
             >
               <div>
-                <div class="text-[1.125em] font-bold">{ultimaVenta.tuvoEfectivo ? 'Vuelto' : textoVentaCobrada(ultimaVenta.numeroTicket)}</div>
+                <div class="text-[1.125em] font-bold">{textoUltima.rotulo}</div>
                 <div class="text-[4em] leading-none font-extrabold tracking-[-0.02em] tabular-nums" data-testid="ultima-venta-vuelto">
-                  {formatearPantalla(ultimaVenta.tuvoEfectivo ? ultimaVenta.vueltoCentavos : ultimaVenta.totalCentavos)}
+                  {formatearPantalla(textoUltima.importeCentavos)}
                 </div>
-                <div class="mt-[0.4em] text-[0.9375em] tabular-nums">
-                  Cobrado {formatearPantalla(ultimaVenta.totalCentavos)}{ultimaVenta.soloEfectivo ? ' en efectivo' : ''} · {horaUltima}
-                </div>
+                <div class="mt-[0.4em] text-[0.9375em] tabular-nums" data-testid="ultima-venta-detalle">{textoUltima.detalle}</div>
               </div>
               <button
                 type="button"
@@ -271,7 +288,7 @@
     onclick={onCobrar}
   >
     <span class="flex flex-col">
-      <span class="text-[1.125em] font-semibold">Total <kbd class="bg-cobrar-oscuro! text-white! border-[#084b37]!">{teclaCobrar}</kbd></span>
+      <span class="text-[1.125em] font-semibold">Total</span>
       {#if hayParcial}
         <span class="text-[0.9375em] font-semibold">Falta cobrar</span>
       {/if}
@@ -286,6 +303,8 @@
       {/if}
     </span>
     <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
+    <!-- Lienzo Main: la tecla va a la derecha del monto, después de la flecha (relevamiento completo, M3). -->
+    <kbd class="bg-cobrar-oscuro! text-white! border-[#084b37]!">{teclaCobrar}</kbd>
     </span>
   </button>
 </div>

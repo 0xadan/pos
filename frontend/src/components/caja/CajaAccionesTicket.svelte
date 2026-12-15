@@ -74,12 +74,13 @@
 
   const sinFoco = (ev: Event): void => ev.preventDefault()
   const clase =
-    'flex min-h-[4em] w-full min-w-0 flex-1 items-center justify-center gap-[0.5em] rounded-[12px] border px-[0.75em] text-[0.9375em] font-semibold disabled:cursor-not-allowed disabled:opacity-50'
+    'flex min-h-[4em] w-full min-w-0 items-center justify-center gap-[0.5em] rounded-[12px] border px-[0.75em] text-[0.9375em] font-semibold disabled:cursor-not-allowed disabled:opacity-50'
   const claseNeutra = 'border-borde bg-superficie text-tinta hover:bg-superficie-2'
   const facturaActiva = $derived(venta?.facturarManual === true)
 </script>
 
-<div class="mt-[0.75em] flex shrink-0 items-stretch gap-[0.5em]" data-testid="barra-acciones">
+<!-- Lienzo Main: 4 columnas iguales (relevamiento completo, M1). -->
+<div class="mt-[0.75em] grid shrink-0 grid-cols-4 gap-[0.5em]" data-testid="barra-acciones">
   <button
     type="button"
     data-testid={venta?.cliente ? 'boton-cliente' : 'boton-asignar-cliente'}
@@ -117,13 +118,13 @@
     onclick={onEspera}
   >
     <span>En espera</span>
-    <kbd>{teclaEspera}</kbd>
+    <!-- Lienzo Main: primero el contador (píldora; 1,4 em de contenido más el relleno) y después la tecla. -->
     {#if cantidadEspera > 0}
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
       <span
         data-testid="indicador-espera"
         title="Ver tickets en espera ({teclaVerEspera})"
-        class="inline-flex min-w-[1.4em] items-center justify-center rounded-full bg-tinta px-[0.3em] text-[0.85em] font-bold text-white tabular-nums"
+        class="inline-block min-w-[2em] rounded-full bg-tinta px-[0.3em] text-center text-[0.85em] leading-[normal] text-white tabular-nums"
         onmousedown={sinFoco}
         onclick={(ev) => {
           ev.stopPropagation()
@@ -131,6 +132,7 @@
         }}>{cantidadEspera}</span
       >
     {/if}
+    <kbd>{teclaEspera}</kbd>
   </button>
 
   <MenuCaja
@@ -150,7 +152,7 @@
         tabindex="-1"
         aria-haspopup="menu"
         aria-expanded={abierto}
-        class="{clase} {abierto ? 'border-borde-fuerte bg-superficie-2 text-tinta' : claseNeutra}"
+        class="{clase} {claseNeutra}"
         onmousedown={noFoco}
         onclick={alternar}
       >
