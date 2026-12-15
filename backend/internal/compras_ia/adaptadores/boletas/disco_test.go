@@ -180,7 +180,7 @@ func TestArchivoBoletas_Purga(t *testing.T) {
 		envejecer(t, r, 10*dia)
 	}
 
-	borradas, movidas, err := d.Purgar(ahora, dia, func(tok string) bool { return tok == tokConfirmado })
+	borradas, movidas, err := d.Purgar(ahora, dia, func(tok string) (bool, error) { return tok == tokConfirmado, nil })
 	if err != nil || borradas != 2 || movidas != 1 {
 		t.Fatalf("Purgar = %d borradas, %d movidas, %v; quiero 2, 1 y sin error", borradas, movidas, err)
 	}
@@ -197,9 +197,18 @@ func TestArchivoBoletas_Purga(t *testing.T) {
 			t.Errorf("la purga tocó %s", r)
 		}
 	}
+	// Un error al consultar la compra conserva la foto (no se borra ante la duda).
+	if err := d.GuardarPendiente(tokViejo, "jpg", []byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	envejecer(t, pend(tokViejo), dia+time.Hour)
+	errLectura := errors.New("base ocupada")
+	if b, m, err := d.Purgar(ahora, dia, func(string) (bool, error) { return false, errLectura }); !errors.Is(err, errLectura) || b != 0 || m != 0 || !existe(pend(tokViejo)) {
+		t.Errorf("con error de lectura: %d, %d, %v, existe=%v; quiero 0, 0, error y la foto intacta", b, m, err, existe(pend(tokViejo)))
+	}
 	// Sin la carpeta de pendientes no es un error.
 	d2, _ := nuevoDisco(t)
-	if b, m, err := d2.Purgar(ahora, dia, func(string) bool { return false }); err != nil || b != 0 || m != 0 {
+	if b, m, err := d2.Purgar(ahora, dia, func(string) (bool, error) { return false, nil }); err != nil || b != 0 || m != 0 {
 		t.Errorf("Purgar sin carpeta = %d, %d, %v", b, m, err)
 	}
 }
@@ -216,7 +225,7 @@ func TestArchivoBoletas_PurgaYMoverConcurrentes(t *testing.T) {
 		}
 		envejecer(t, filepath.Join(dir, "boletas", "pendientes", toks[i]+".jpg"), 48*time.Hour)
 	}
-	confirmado := func(string) bool { return true }
+	confirmado := func(string) (bool, error) { return true, nil }
 	var wg sync.WaitGroup
 	errs := make(chan error, 2*n)
 	for _, tok := range toks {

@@ -33,6 +33,7 @@ const (
 	MotivoRepetido         = "repetido"
 	MotivoVariacionGrande  = "variacion_grande"
 	MotivoFactorSospechoso = "factor_sospechoso"
+	MotivoUnidadDistinta   = "unidad_distinta"
 )
 
 // LineaBoletaCruda es una línea tal como la dijo el LLM: texto literal, sin
@@ -52,6 +53,7 @@ type LineaBoleta struct {
 	PrecioCostoCentavos                           *dinero.Centavos
 	CantidadMilesimas                             *dinero.Milesimas
 	Confianza                                     *int
+	UnidadCantidad                                string // "", "u", "kg" o "g" (lo que dijo la boleta)
 	Dudosa, Tildable                              bool
 	Motivos                                       []string
 }
@@ -67,6 +69,7 @@ type LecturaBoleta struct {
 type ContextoLinea struct {
 	Cruce                                      string
 	Pesable, VariacionGrande, FactorSospechoso bool
+	ConProducto                                bool // la línea cruzó con un producto (habilita el chequeo de unidad)
 }
 
 // ValidarLecturaBoleta convierte y valida las líneas crudas (RN-24). Una
@@ -101,8 +104,10 @@ func ValidarLecturaBoleta(crudas []LineaBoletaCruda, confianzaMinima int) Lectur
 		}
 		l.CantidadTexto = textoNumero(c.CantidadTexto)
 		if l.CantidadTexto != nil {
-			if mil, _, err := ParsearCantidadBoleta(*l.CantidadTexto); err == nil && mil >= 1 && mil <= maxCantidadMilesi {
+			if mil, unidad, err := ParsearCantidadBoleta(*l.CantidadTexto); err == nil && mil >= 1 && mil <= maxCantidadMilesi &&
+				!(unidad != "" && unidad != "u" && milesAmbiguos.MatchString(*l.CantidadTexto)) {
 				l.CantidadMilesimas = &mil
+				l.UnidadCantidad = unidad
 			}
 		}
 		l.PackTexto = textoNumero(c.PackTexto)
@@ -142,6 +147,12 @@ func ClasificarLinea(l LineaBoleta, c ContextoLinea, confianzaMinima int) LineaB
 	if c.Pesable && l.UnidadPack != nil && *l.UnidadPack >= 2 {
 		agregar(MotivoPackInvalido)
 	}
+	// La unidad de la boleta tiene que ser la del producto ya cruzado (500 g de algo que se vende por unidad).
+	if c.ConProducto && c.Cruce == "" && l.UnidadCantidad != "" {
+		if (c.Pesable && l.UnidadCantidad == "u") || (!c.Pesable && l.UnidadCantidad != "u") {
+			agregar(MotivoUnidadDistinta)
+		}
+	}
 	if c.VariacionGrande {
 		agregar(MotivoVariacionGrande)
 	}
@@ -155,11 +166,13 @@ func ClasificarLinea(l LineaBoleta, c ContextoLinea, confianzaMinima int) LineaB
 }
 
 var (
-	cantidadRe  = regexp.MustCompile(`^([0-9][0-9.,]*)\s*(kg|gr|g|un|u)?$`)
-	packXRe     = regexp.MustCompile(`^(?:[a-záéíóúñ]+\s+)?x\s*([0-9]+)$`)
-	packUnidRe  = regexp.MustCompile(`^([0-9]+)\s*(?:un|u)$`)
-	errCantidad = errors.New("cantidad no válida")
-	errPack     = errors.New("pack no válido")
+	// «1.250 kg»: con unidad de peso, punto + 3 dígitos sin coma es ambiguo (¿1,250 kg o 1250 kg?).
+	milesAmbiguos = regexp.MustCompile(`^[0-9]+\.[0-9]{3}\s*[a-z]+$`)
+	cantidadRe    = regexp.MustCompile(`^([0-9][0-9.,]*)\s*(kg|gr|g|un|u)?$`)
+	packXRe       = regexp.MustCompile(`^(?:[a-záéíóúñ]+\s+)?x\s*([0-9]+)$`)
+	packUnidRe    = regexp.MustCompile(`^([0-9]+)\s*(?:un|u)$`)
+	errCantidad   = errors.New("cantidad no válida")
+	errPack       = errors.New("pack no válido")
 )
 
 // ParsearCantidadBoleta convierte «5 kg», «500 g», «3» o «2,350» en milésimas

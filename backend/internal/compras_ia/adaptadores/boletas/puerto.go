@@ -35,6 +35,6 @@ func (p *Puerto) Ubicar(token string) (servicio.UbicacionFoto, string, error) {
 func (p *Puerto) Mover(token string) (string, error) { return p.d.Mover(token) }
 
 // Purgar borra los pendientes vencidos sin compra.
-func (p *Puerto) Purgar(ahora time.Time, maxEdad time.Duration, confirmado func(string) bool) (int, int, error) {
+func (p *Puerto) Purgar(ahora time.Time, maxEdad time.Duration, confirmado func(string) (bool, error)) (int, int, error) {
 	return p.d.Purgar(ahora, maxEdad, confirmado)
 }

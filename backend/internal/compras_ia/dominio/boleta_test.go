@@ -286,6 +286,10 @@ func TestClasificarLinea(t *testing.T) {
 			modificar: func(l *dominio.LineaBoleta) { l.UnidadPack = nil; l.PackTexto = nil }},
 		{nombre: "pesable con pack 1", c: dominio.ContextoLinea{Pesable: true}, tildable: true,
 			modificar: func(l *dominio.LineaBoleta) { u := int64(1); l.UnidadPack = &u }},
+		{nombre: "unidad de peso en producto por unidad", c: dominio.ContextoLinea{ConProducto: true}, motivos: []string{dominio.MotivoUnidadDistinta}, tildable: true,
+			modificar: func(l *dominio.LineaBoleta) { l.UnidadCantidad = "g" }},
+		{nombre: "unidades en pesable", c: dominio.ContextoLinea{Pesable: true, ConProducto: true}, motivos: []string{dominio.MotivoUnidadDistinta}, tildable: true,
+			modificar: func(l *dominio.LineaBoleta) { l.UnidadCantidad = "u"; l.UnidadPack = nil; l.PackTexto = nil }},
 		{nombre: "variación grande con confianza 95", c: dominio.ContextoLinea{VariacionGrande: true}, motivos: []string{dominio.MotivoVariacionGrande}, tildable: true},
 		{nombre: "factor sospechoso (x12)", c: dominio.ContextoLinea{VariacionGrande: true, FactorSospechoso: true},
 			motivos: []string{dominio.MotivoVariacionGrande, dominio.MotivoFactorSospechoso}, tildable: true},
@@ -321,5 +325,17 @@ func TestClasificarLinea(t *testing.T) {
 	again := dominio.ClasificarLinea(got, dominio.ContextoLinea{Cruce: "sin_cruce"}, 80)
 	if len(again.Motivos) != len(got.Motivos) {
 		t.Errorf("clasificar dos veces duplicó motivos: %v", again.Motivos)
+	}
+}
+
+// Revisión de dinero: «1.250 kg» es ambiguo (¿1,250 kg o 1250 kg?): sin cantidad y dudosa.
+func TestValidarLecturaBoleta_PesoAmbiguo(t *testing.T) {
+	l := validar1(t, lineaCruda("Queso", "", "$ 9.000", "1.250 kg", "", 95))
+	if l.CantidadMilesimas != nil || !tiene(l, dominio.MotivoSinCantidad) {
+		t.Errorf("«1.250 kg» = %+v; quiero sin cantidad y dudosa", l)
+	}
+	l = validar1(t, lineaCruda("Queso", "", "$ 9.000", "1,250 kg", "", 95))
+	if l.CantidadMilesimas == nil || *l.CantidadMilesimas != 1250 {
+		t.Errorf("«1,250 kg» = %+v; quiero 1250 milésimas", l)
 	}
 }

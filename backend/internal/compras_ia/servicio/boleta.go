@@ -200,7 +200,7 @@ type ArchivoBoletas interface {
 	Mover(token string) (string, error)
 	// Purgar borra los pendientes de más de maxEdad salvo los que confirmado dice que ya
 	// tienen compra (esos los mueve).
-	Purgar(ahora time.Time, maxEdad time.Duration, confirmado func(token string) bool) (borradas, movidas int, err error)
+	Purgar(ahora time.Time, maxEdad time.Duration, confirmado func(token string) (bool, error)) (borradas, movidas int, err error)
 }
 
 // PedidoLectura es un pedido de lectura que se registra antes de llamar a la IA (RN-24).
@@ -435,6 +435,7 @@ func (s *Servicio) revisarLineas(ctx context.Context, lineas []dominio.LineaBole
 		ctxLinea := dominio.ContextoLinea{Cruce: c.Motivo}
 		if c.Producto != nil {
 			ctxLinea.Pesable = c.Producto.Tipo == tipoPesable
+			ctxLinea.ConProducto = true
 		}
 		r, hayPropuesta := porLinea[i]
 		if hayPropuesta && r.Revision != nil {
@@ -527,9 +528,9 @@ func (s *Servicio) compraDeImagen(ctx context.Context, sha, excepto string) (*in
 
 // purgarPendientes borra las fotos leídas hace más de 24 horas y sin compra. Un fallo no frena la lectura.
 func (s *Servicio) purgarPendientes(ctx context.Context, ahora time.Time) {
-	borradas, movidas, err := s.d.ArchivoBoletas.Purgar(ahora, VigenciaPendiente, func(token string) bool {
+	borradas, movidas, err := s.d.ArchivoBoletas.Purgar(ahora, VigenciaPendiente, func(token string) (bool, error) {
 		_, ok, err := s.compraDeToken(ctx, token)
-		return err == nil && ok
+		return ok, err
 	})
 	if err != nil {
 		s.d.Logger.Warn("ia: no se pudieron purgar las fotos pendientes", "error", err)

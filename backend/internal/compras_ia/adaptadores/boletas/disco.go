@@ -164,7 +164,7 @@ func (d *Disco) mover(token string) (string, error) {
 // Purgar borra los pendientes de más de maxEdad (estrictamente) y mueve a
 // boletas/ los que confirmado dice que ya figuran en una compra. Solo toca
 // archivos con nombre de token dentro de boletas/pendientes/.
-func (d *Disco) Purgar(ahora time.Time, maxEdad time.Duration, confirmado func(token string) bool) (borradas, movidas int, err error) {
+func (d *Disco) Purgar(ahora time.Time, maxEdad time.Duration, confirmado func(token string) (bool, error)) (borradas, movidas int, err error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	entradas, err := os.ReadDir(d.carpetaPendientes())
@@ -190,7 +190,18 @@ func (d *Disco) Purgar(ahora time.Time, maxEdad time.Duration, confirmado func(t
 		if ahora.Sub(info.ModTime()) <= maxEdad {
 			continue
 		}
-		if confirmado != nil && confirmado(m[1]) {
+		var esConfirmado bool
+		if confirmado != nil {
+			var errConf error
+			esConfirmado, errConf = confirmado(m[1])
+			if errConf != nil { // ante la duda (error de lectura) la foto se conserva
+				if primero == nil {
+					primero = errConf
+				}
+				continue
+			}
+		}
+		if esConfirmado {
 			if _, errMover := d.mover(m[1]); errMover != nil {
 				if primero == nil {
 					primero = errMover
