@@ -1,6 +1,6 @@
 # Estado — CIERRE-PC-5 (modo backend)
 
-Fase actual: cierre escrito (`CIERRE-PC-5.md`, `RENDIMIENTO-PC-5.md`); esperando confirmación del Dueño delegado, tag `backend-pc-5` y `cola.py terminar CIERRE-PC-5`
+Fase actual: cerrado — Dueño delegado APROBADO, tag `backend-pc-5`; falta el OK del Dueño real
 
 ## Hecho (iteración 1, carril c2, 2026-12-15)
 - Paso 2: las 12 tareas de PC-5 están `F7 — cerrada salvo [Frontend]` (T-PC5-09 tildada por error, ver H2).
@@ -36,6 +36,8 @@ Fase actual: cierre escrito (`CIERRE-PC-5.md`, `RENDIMIENTO-PC-5.md`); esperando
 - `revisor-rendimiento` (load 2–3, 1 núcleo, base de 3 años) → `RENDIMIENTO-PC-5.md`: 0 bloqueantes; H11 cumplido (11–15 ms); H17 medido (320 ms; 170 con índices); M2 primera búsqueda del turno 44–46 ms → R1 de PC-5 diferido con condición; R2 (índices conciliación) diferido con condición (`docs/ideas.md`).
 - `CIERRE-PC-5.md` escrito; menores de PC-5 a `ideas.md` para la tarea «menores».
 
-## Próximo paso (orden)
-6. Dueño delegado sobre el cierre → tag `backend-pc-5` en el principal → `cola.py terminar CIERRE-PC-5`.
+- Dueño delegado: **APROBADO** (trazabilidad 45/45, pruebas de H1/H14/H15/H16, guardarraíles 0 errores, maestro intacto). Observación: R1 con poco margen, medir en el local.
+
+## Próximo paso
+Ninguno en el cierre (tag `backend-pc-5` puesto, `cola.py terminar CIERRE-PC-5`).
 Menores H4–H13, H17–H20 y H22 → tarea «menores» que suma el Dueño.
