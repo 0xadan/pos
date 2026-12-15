@@ -9,7 +9,7 @@ Uso:
   autonomia.py breve                    # una línea (inicio de sesión)
   autonomia.py valor <campo>            # valor crudo (para scripts)
   autonomia.py reglas                   # JSON con lo que el nivel permite (para scripts y flujos)
-  autonomia.py poner <campo> <valor>    # nivel 1-4 · limite T-PC5-03|PC-5 · modo backend|completo|frontend
+  autonomia.py poner <campo> <valor>    # nivel 1-4 · limite T-PC5-03|PC-5 · modo backend|diseno|frontend|completo
                                         # carriles 1-4 · hora_corte 07:30 (o «no»)
 """
 from __future__ import annotations
@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 
 DEFECTO = {"nivel": 3, "limite": "PC-4", "modo": "backend", "carriles": 3, "hora_corte": "", "fuera_de_backend": ["T-PC4-06", "T-PC6-08"]}
-MODOS = ("backend", "completo", "frontend")
+MODOS = ("backend", "diseno", "frontend", "completo")
 NOMBRES = {1: "Con vos", 2: "Planes tuyos", 3: "Etapa sola", 4: "Hasta el límite"}
 DECIDE = {
     1: "nada: no hay corrida desatendida",
@@ -104,8 +104,9 @@ def guardar(campo: str, valor: str) -> str:
 def texto_modo(m: str) -> str:
     return {
         "backend": "backend primero (Go y API; las pantallas se anotan en docs/tareas/FRONTEND-PENDIENTE.md)",
+        "diseno": "diseño (el diseñador dibuja las pantallas pendientes en estilo Mostrador; no se programa nada hasta que las apruebes con /pos:disenar)",
         "completo": "completo (backend y pantalla en la misma tarea)",
-        "frontend": "frontend (pantallas pendientes, con el diseño de Claude Design)",
+        "frontend": "frontend (se programan solo las pantallas con diseño aprobado por vos)",
     }[m]
 
 

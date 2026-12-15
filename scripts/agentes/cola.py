@@ -103,13 +103,21 @@ def marca_salvo(id_: str) -> str | None:
     return "frontend" if re.search(r"\[frontend\]", m.group(1), re.I) else "persona"
 
 
+def diseno_de(id_: str) -> str:
+    """Estado del diseño de la pantalla de una tarea (fila «Diseño» de su ESTADO.md en main):
+    «aprobado», «para aprobar» o «» (sin diseño o con cambios pedidos). Solo el Dueño lo aprueba (/pos:disenar)."""
+    m = re.search(r"^\|\s*Diseño\s*\|(.*)$", git("show", f"main:docs/tareas/{id_}/ESTADO.md"), re.M)
+    v = m.group(1).lower() if m else ""
+    return "aprobado" if re.search(r"\baprobado\b", v) else "para aprobar" if "para aprobar" in v else ""
+
+
 def tags() -> set[str]:
     return set(git("tag", "-l", "etapa-*", "backend-*").split())
 
 
 def contexto() -> dict:
     """Todo lo que la decisión lee de afuera (plan, tags, registros, autonomía): las pruebas lo reemplazan."""
-    return {"tareas": leer_plan(), "tags": tags(), "salvo": marca_salvo, "reglas": autonomia.reglas(), "fuera": set(autonomia.cargar()["fuera_de_backend"])}
+    return {"tareas": leer_plan(), "tags": tags(), "salvo": marca_salvo, "diseno": diseno_de, "reglas": autonomia.reglas(), "fuera": set(autonomia.cargar()["fuera_de_backend"])}
 
 
 def nombre_tag(e: str, backend: bool) -> str:
@@ -139,6 +147,8 @@ def decidir(carril: str | None, limite: str, datos: dict, ctx: dict | None = Non
     c = cola_de(datos)
     tareas, t_tags, r = ctx["tareas"], ctx["tags"], ctx["reglas"]
     backend = r["modo"] == "backend"
+    modo = r["modo"]
+    diseno = ctx.get("diseno") or (lambda i: "")
     idx = indice_limite(tareas, limite)
     ahora = datetime.now().isoformat(timespec="seconds")
 
@@ -149,6 +159,9 @@ def decidir(carril: str | None, limite: str, datos: dict, ctx: dict | None = Non
         if t["hecha"] or t["id"] in fuera:
             return True
         marca = ctx["salvo"](t["id"])
+        if modo == "diseno":
+            # Solo hay trabajo en las pantallas pendientes que todavía no tienen diseño (o tienen cambios pedidos).
+            return not (marca == "frontend" and diseno(t["id"]) == "")
         return marca == "persona" or (marca == "frontend" and backend)
 
     hecha = {t["id"]: lista(t) for t in tareas}
@@ -159,6 +172,8 @@ def decidir(carril: str | None, limite: str, datos: dict, ctx: dict | None = Non
     def previas_listas(e: str) -> bool:
         """Regla de oro. Con «adelanta_etapa» (nivel 4) alcanza con que las etapas anteriores tengan todas sus tareas cerradas."""
         previas = ORDEN[: ORDEN.index(e)]
+        if modo == "diseno":
+            return True  # dibujar no depende del orden de las etapas
         if r["adelanta_etapa"]:
             return all(hecha[t["id"]] for t in tareas if t["etapa"] in previas)
         return all(cerrada(p) for p in previas)
@@ -185,7 +200,7 @@ def decidir(carril: str | None, limite: str, datos: dict, ctx: dict | None = Non
     # Cierre de etapa: todas sus tareas hechas, sin tag, la etapa entera dentro del límite y nadie haciéndolo.
     for e in ORDEN:
         de_e = [i for i, t in enumerate(tareas) if t["etapa"] == e]
-        if not de_e or cerrada(e) or max(de_e) > idx or all(tareas[i]["id"] in fuera for i in de_e):
+        if modo == "diseno" or not de_e or cerrada(e) or max(de_e) > idx or all(tareas[i]["id"] in fuera for i in de_e):
             continue
         if all(hecha[tareas[i]["id"]] for i in de_e) and all(cerrada(p) for p in ORDEN[: ORDEN.index(e)]):
             v = c["cierres"].get(e)
@@ -204,7 +219,12 @@ def decidir(carril: str | None, limite: str, datos: dict, ctx: dict | None = Non
     def elegible(t: dict) -> bool:
         if t["id"] in c["tomadas"] or t["id"] in bloqueadas or t["id"] in externas:
             return False
+        if modo == "diseno":
+            return True
         if not all(hecha.get(d, True) for d in t["deps"]):
+            return False
+        # Compuerta del Dueño: una pantalla pendiente no se programa sin su diseño aprobado.
+        if modo in ("frontend", "completo") and ctx["salvo"](t["id"]) == "frontend" and diseno(t["id"]) != "aprobado":
             return False
         return t["etapa"] == "DIS" or previas_listas(t["etapa"])
 
@@ -216,6 +236,9 @@ def decidir(carril: str | None, limite: str, datos: dict, ctx: dict | None = Non
 
     cierre_activo = any(v.get("estado") == "activa" for v in c["cierres"].values())
     falta_tag = [e for e, v in c["cierres"].items() if v.get("estado") == "hecho" and not cerrada(e)]
+    por_aprobar = [t["id"] for t in tareas[: idx + 1] if ctx["salvo"](t["id"]) == "frontend" and diseno(t["id"]) == "para aprobar"]
+    if modo == "diseno" and not pendientes:
+        return "FIN " + (f"diseños para aprobar (/pos:disenar): {', '.join(por_aprobar[:8])}" if por_aprobar else "no hay pantallas sin diseño")
     if not pendientes and not cierre_activo:
         return "FIN " + (f"falta tu tag {', '.join(nombre_tag(e, backend) for e in falta_tag)}" if falta_tag else "límite alcanzado")
 
@@ -227,6 +250,9 @@ def decidir(carril: str | None, limite: str, datos: dict, ctx: dict | None = Non
     trabadas = [t["id"] for t in pendientes if t["id"] in bloqueadas or any(d in bloqueadas for d in t["deps"])]
     if trabadas and all(i in planes or any(d in planes for d in next(t for t in tareas if t["id"] == i)["deps"]) for i in trabadas):
         return f"FIN planes para aprobar (/pos:aprobar): {', '.join(planes[:6])}"
+    sin_diseno = [t["id"] for t in pendientes if modo in ("frontend", "completo") and ctx["salvo"](t["id"]) == "frontend" and diseno(t["id"]) != "aprobado"]
+    if sin_diseno and not trabadas:
+        return f"FIN pantallas sin diseño aprobado (modo diseno y /pos:disenar): {', '.join(sin_diseno[:8])}"
     if trabadas:
         return f"FIN bloqueadas para el Dueño: {', '.join(trabadas[:6])}"
     if falta_tag:

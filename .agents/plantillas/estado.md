@@ -10,6 +10,7 @@
 | Marcas | [Persona]: … / [Bloquea]: … / ninguna |
 | Modo | backend / completo (de `.agents/config/autonomia.json` al empezar) |
 | Riesgo | alto / normal (se anota al terminar F2) |
+| Diseño | no aplica / sin diseño / para aprobar / aprobado (Dueño, <fecha>) / cambios pedidos: … |
 | Revisores previstos | revisor-alcance, verificador, … |
 
 ## Preguntas abiertas

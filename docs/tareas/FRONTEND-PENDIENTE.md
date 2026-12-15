@@ -2,6 +2,8 @@
 
 Cada tarea que cierra su backend en modo `backend` (`.agents/ORQUESTADOR.md` §12) deja acá lo que falta en pantalla. Es la entrada para el diseño en Claude Design y, después, para `dev-frontend`. El contrato de cada ruta está en `docs/tareas/<ID>/02-plan.md` → «Contrato de la API».
 
+**Primero el diseño, después el código** (§12.3): cada pantalla se dibuja en estilo Mostrador (`modo: diseno`), el Dueño la aprueba o pide cambios con `/pos:disenar`, y recién entonces se programa (`modo: frontend`). El estado del diseño está en la fila `Diseño` del `ESTADO.md` de cada tarea.
+
 Una entrada por tarea, siempre con este formato (se agregan al final; dos carriles a la vez no chocan):
 
 ```

@@ -29,7 +29,10 @@ try:
     if not motivo and os.environ.get("POS_CARRIL") and rel.startswith("frontend/") and not rel.startswith("frontend/e2e/"):
         import autonomia  # scripts/agentes/autonomia.py (lo deja en el path cargar_guardarrailes)
 
-        if autonomia.cargar()["modo"] == "backend":
+        modo = autonomia.cargar()["modo"]
+        if modo == "diseno":
+            motivo = "Modo diseño: no se programa ninguna pantalla hasta que el Dueño apruebe su diseño (/pos:disenar)."
+        elif modo == "backend":
             motivo = "Modo backend primero: los carriles no tocan frontend/ (salvo frontend/e2e/ si una spec existente cambió por el contrato). Anotá la pantalla en docs/tareas/FRONTEND-PENDIENTE.md."
 except Exception as e:  # nunca romper la sesión por un error del hook
     print(f"(hook proteger: {e})", file=sys.stderr)

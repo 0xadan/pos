@@ -28,8 +28,10 @@ El Dueño no está: **nunca uses AskUserQuestion ni esperes una respuesta.** Tod
 | `cierre` | `delegado` | La Parada 2 la resuelve el Dueño delegado. |
 | `tag_etapa` | `delegado` / `dueno` | Quién pone el tag al cerrar una etapa (sección 6). Si el control dice `Tag de etapa: Dueño`, manda el control. |
 | `modo` | `backend` / `completo` | En `backend` seguí `.agents/ORQUESTADOR.md` §12: sin pantalla, sin e2e por tarea, cierre `cerrada salvo [Frontend]`. |
+| `modo` | `diseno` | Tu unidad es **dibujar** la pantalla de esa tarea: flujo `disenar`, parte A, y nada más (sin plan, sin código, sin Dueño delegado). Queda `Diseño: para aprobar`. |
+| `modo` | `frontend` | Tu unidad es la pantalla de una tarea `cerrada salvo [Frontend]` con `Diseño: aprobado` (§12.3): flujo `retomar`, plan de pantalla sobre el contrato de la API y el diseño aprobado, zonas `pantalla-<nombre>`, e2e, comparación lado a lado. Al cerrar se tilda la tarea. Sin diseño aprobado por el Dueño → bloquear. |
 
-**Nunca decidís solo, en ningún nivel:** editar el documento maestro (escribí la propuesta y bloqueá, motivo G), `git push`, credenciales o servicios reales, pasos `[Persona]`, dependencias fuera del stack de `CLAUDE.md` (ADR en borrador y bloqueá, motivo C), operaciones destructivas (motivo F) y sumar alcance (va a `docs/ideas.md`).
+**Nunca decidís solo, en ningún nivel:** aprobar el diseño de una pantalla (solo el Dueño, flujo `disenar`), editar el documento maestro (escribí la propuesta y bloqueá, motivo G), `git push`, credenciales o servicios reales, pasos `[Persona]`, dependencias fuera del stack de `CLAUDE.md` (ADR en borrador y bloqueá, motivo C), operaciones destructivas (motivo F) y sumar alcance (va a `docs/ideas.md`).
 
 ## 3. Trabajar la tarea
 Flujo `tarea` (F0 a F7) en **modo A**, con estos reemplazos:

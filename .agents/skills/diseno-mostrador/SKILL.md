@@ -27,7 +27,7 @@ Fuentes: ADR 0028, `docs/diseno/CONTEXTO-CLAUDE-DESIGN.md` (§4, reglas que el d
 ## 3. Si no hay artboard: boceto del diseñador
 **Todo se ve Mostrador**, tenga artboard o no (decisión del Dueño, 2026-12-14: «que todo sea acorde»). Nunca se copia el estilo viejo de una pantalla.
 1. En F2, el rol `disenador` (modelo `fable`), trabajo B, dibuja el boceto en el formato del lienzo, en `../pos-rediseno/bocetos/<ID>/`, a partir de `docs/diseno/GUIA-MOSTRADOR.md` y del artboard más parecido.
-2. El boceto se muestra en la Parada 1 con el plan. Aprobado, vale como artboard: la sección 2 se aplica igual (`make lienzo LIENZO=../pos-rediseno/bocetos/<ID>`).
+2. El boceto se muestra en la Parada 1 con el plan; para las pantallas de `docs/tareas/FRONTEND-PENDIENTE.md` va antes, por el flujo `disenar`. **Lo aprueba solo el Dueño** (nunca el Dueño delegado; `.agents/ORQUESTADOR.md` §12.3). Aprobado, vale como artboard: la sección 2 se aplica igual (`make lienzo LIENZO=../pos-rediseno/bocetos/<ID>`).
 3. Si la sección nueva cae dentro de una pantalla de gestión que todavía tiene el estilo viejo, la sección va en Mostrador igual y se anota en «Para el Dueño» que esa pantalla espera su rediseño.
 
 ## 4. Revisión (F4) y cierre

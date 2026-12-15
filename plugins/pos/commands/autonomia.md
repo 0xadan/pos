@@ -1,5 +1,5 @@
 ---
-description: "Muestra y cambia hasta dónde trabajan los agentes sin el Dueño — nivel de autonomía (1 a 4), límite (tarea o etapa), modo (backend, completo, frontend), carriles y hora de corte — y explica cómo lanzar, seguir y frenar la corrida."
+description: "Muestra y cambia hasta dónde trabajan los agentes sin el Dueño — nivel de autonomía (1 a 4), límite (tarea o etapa), modo (backend, diseno, frontend, completo), carriles y hora de corte — y explica cómo lanzar, seguir y frenar la corrida."
 argument-hint: "(vacío para ver; o lo que querés cambiar, ej. «nivel 4», «hasta PC-6», «cortá a las 7:30»)"
 ---
 <!-- GENERADO por scripts/agentes/generar.py desde .agents/flujos/autonomia.md. No editar a mano: editá la fuente y regenerá. -->
@@ -20,12 +20,12 @@ El archivo que manda es `.agents/config/autonomia.json` (se lee del worktree pri
 3. **Con argumento o con su respuesta:** traducilo a uno o más cambios y aplicalos:
    - `python3 scripts/agentes/autonomia.py poner nivel 1|2|3|4`
    - `python3 scripts/agentes/autonomia.py poner limite <T-PC5-03 | PC-5>`
-   - `python3 scripts/agentes/autonomia.py poner modo backend|completo|frontend`
+   - `python3 scripts/agentes/autonomia.py poner modo backend|diseno|frontend|completo`
    - `python3 scripts/agentes/autonomia.py poner carriles 1|2|3|4` (vale al lanzar la próxima corrida)
    - `python3 scripts/agentes/autonomia.py poner hora_corte 07:30` (o `no`)
 4. Avisos antes de aplicar (preguntá solo si corresponde):
    - **Nivel 4:** encadena etapas y pone los tags sin él. Recomendalo recién después de una etapa entera en nivel 3 sin sorpresas.
-   - **`modo: frontend`:** antes tiene que estar el diseño de Claude Design para lo que lista `docs/tareas/FRONTEND-PENDIENTE.md`. Si no está, ofrecé armar el contexto para Claude Design con esa lista y los contratos de cada `02-plan.md`.
+   - **Pantallas** (`.agents/ORQUESTADOR.md` §12.3): primero `modo: diseno` (el diseñador dibuja todo lo de `docs/tareas/FRONTEND-PENDIENTE.md`), después el Dueño aprueba con `/pos:disenar`, y recién ahí `modo: frontend`, que solo programa lo aprobado. Si pide `frontend` con pantallas sin aprobar, avisale cuáles faltan.
    - **`modo: completo`** con tareas `cerrada salvo [Frontend]`: esas tareas vuelven a la cola para terminar su pantalla.
 5. Mostrá cómo quedó (`autonomia.py ver`) y los tres comandos: `make autonomo` (lanzar; `make autonomo FONDO=1` en segundo plano), `make autonomo-estado` (ver) y `make autonomo-parar` (frenar: cada carril termina su fase). **No lances la corrida** salvo que el Dueño lo pida.
 6. El archivo `.agents/config/autonomia.json` queda modificado sin commit: ofrecé el commit `Agentes: autonomía nivel N hasta <límite>` si el Dueño quiere dejarlo guardado.
