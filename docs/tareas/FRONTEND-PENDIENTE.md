@@ -40,6 +40,14 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Teclas: ninguna.
 - Falta probar en pantalla: escenario `@PC-4` «Informe de aperturas de cajón y anulaciones» (HU-19) con Playwright: 3 aperturas sin venta y 2 anulaciones en la semana, cada evento con fecha, usuario, autorizante y motivo; bajar el CSV.
 - Notas para el diseño: resumen arriba (cajones, anulaciones, descuentos, importes) y total por usuario; tabla de eventos con tipo, fecha y hora, usuario, autorizante, motivo y importe; estado vacío «Sin eventos en el período». El motivo puede venir vacío (cajón y descuento): mostrar «—».
+
+## T-PC4-08 — Notas para el turno siguiente
+- Pantalla o sección: aviso al abrir el turno (no bloquea; con el aviso a la vista el lector y el cobro siguen andando), con un botón «Hecha» por nota; alta de notas (campo de hasta 200 caracteres) y lista de notas hechas.
+- Rutas: `GET /api/notas-turno?estado=pendientes|hechas|todas`, `POST /api/notas-turno`, `POST /api/notas-turno/{id}/hecha`; `POST /api/caja/turno/apertura` trae `notas_pendientes`.
+- Teclas: ninguna.
+- Falta probar en pantalla: `@PC-4` HU-06 «Nota para el turno siguiente» y CP-72 (Playwright): nota «Controlar vencimiento de lácteos», abrir el turno con `F`, ver el aviso, escanear y cobrar con el aviso a la vista, marcarla hecha y que no vuelva.
+- Notas para el diseño: contador de pendientes; cada nota con quién y cuándo la dejó; las hechas muestran quién y cuándo. Contrato completo en `docs/tareas/T-PC4-08/02-plan.md`.
+
 ## T-PC4-07 — Antigüedad del fiado y saldo vencido
 - Pantalla o sección: lista de deudores de clientes (columnas por tramo y marca «Vencido»), aviso al asignar con `W` (`ModalAsignarCliente`), campo «Plazo de pago (días)» en la ficha del cliente y etiqueta de `fiado_plazo_dias` en `Flags.svelte`.
 - Rutas: `GET /api/clientes?q=` y `GET /api/clientes/{id}` (campos `plazo_dias`, `plazo_efectivo_dias`, `antiguedad`), `GET /api/clientes/deudores?min_dias&orden=saldo|antiguedad`, `POST`/`PUT /api/clientes` (`plazo_dias`), `PUT /api/configuracion/flags` (`fiado_plazo_dias`).

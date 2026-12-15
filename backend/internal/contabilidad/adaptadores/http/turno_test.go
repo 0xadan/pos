@@ -231,7 +231,8 @@ func TestPostApertura_201(t *testing.T) {
 		t.Fatalf("respuesta sin turno.id: %s", r.cuerpo)
 	}
 	quiero := `{"turno":` + a.turnoJSON(c.Turno.ID, 2_000_000) + `}`
-	r.quiereJSON(t, quiero)
+	// T-PC4-08 (RF-91): la apertura suma el aviso de notas pendientes; el GET del turno no.
+	r.quiereJSON(t, `{"turno":`+a.turnoJSON(c.Turno.ID, 2_000_000)+`,"notas_pendientes":[]}`)
 	if !strings.Contains(string(r.cuerpo), `"apertura":"2026-12-02T00:30:00.000Z"`) {
 		t.Errorf("apertura sin el formato UTC con milisegundos: %s", r.cuerpo)
 	}
