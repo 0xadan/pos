@@ -5,7 +5,7 @@
   import { formatearPantalla, parsearCentavos, centavosAEntrada } from '../../lib/dinero'
   import { crearClienteTope, type ResumenTope, type TopeCategoria } from '../../lib/topeApi'
   import { insigniaTope } from '../../lib/configuracionVista'
-  import { textoProyeccion } from '../../lib/topeVista'
+  import { fechaDesdeTexto, textoDesdeFecha, textoProyeccion } from '../../lib/topeVista'
   import { api } from '../../stores/sesion.svelte'
   import CampoGestion from '../gestion/CampoGestion.svelte'
   import Insignia from '../gestion/Insignia.svelte'
@@ -45,7 +45,7 @@
     editando = t
     categoria = t.categoria
     monto = centavosAEntrada(t.topeAnualCentavos)
-    vigencia = t.vigenciaDesde
+    vigencia = textoDesdeFecha(t.vigenciaDesde)
     estado = ''
     error = ''
   }
@@ -64,16 +64,18 @@
       error = 'La categoría va de la A a la K.'
       return
     }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(vigencia)) {
-      error = 'Ingresá la fecha desde la que vale.'
+    // Boceto ConfigTopeAnual: «dd/mm/aaaa» escrito, no el date nativo; a la API va AAAA-MM-DD.
+    const desde = fechaDesdeTexto(vigencia)
+    if (desde === null) {
+      error = 'Ingresá la fecha desde la que vale (dd/mm/aaaa).'
       return
     }
     const previo = editando
     try {
       const hecho = await pedirPin((pin) =>
         previo === null
-          ? cliente.crearTope({ categoria: cat, topeAnualCentavos: centavos, vigenciaDesde: vigencia }, pin)
-          : cliente.editarTope(previo.id, { topeAnualCentavos: centavos, vigenciaDesde: vigencia }, pin),
+          ? cliente.crearTope({ categoria: cat, topeAnualCentavos: centavos, vigenciaDesde: desde }, pin)
+          : cliente.editarTope(previo.id, { topeAnualCentavos: centavos, vigenciaDesde: desde }, pin),
       )
       if (!hecho) return
       limpiar()
@@ -144,7 +146,7 @@
         </span>
       </CampoGestion>
       <CampoGestion etiqueta="Vigente desde" para="tope-vigencia">
-        <input id="tope-vigencia" class="campo-gestion h-[2.8235em]" type="date" bind:value={vigencia} />
+        <input id="tope-vigencia" class="campo-gestion num h-[2.8235em]" type="text" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="dd/mm/aaaa" bind:value={vigencia} />
       </CampoGestion>
       <div class="flex gap-[0.75em]">
         {#if editando !== null}

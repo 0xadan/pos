@@ -107,3 +107,41 @@ Quedaron fuera las referencias que no son pantallas de la app:
 | Caja | rel-caja | Decisiones 2 y 3, M1–M5, interlineados de `MenuCaja` y fuente de las teclas; bajas de esos archivos |
 | Cobro | rel-cobro | Decisión 4, botón verde, cobro de cuenta en Clientes como el artboard CobroCuenta, panel Point y rótulo «Terminal» |
 | Gestión | rel-gestion | Nuevo producto desde la compra, miga del cliente, ✕ de los avisos, miles en la ficha, teclas en Atajos, fecha del tope, padding y foco de los campos, aviso de Rubros; bajas de esos archivos |
+
+## Carril gestión (rel-gestion)
+Corregido:
+- **68, Nuevo producto desde la compra**: `FormProducto` tiene la variante `modal` (reemplaza a `embebido`), que arma el modal entero como el boceto CompraNuevoProducto:
+  - un solo título;
+  - la ✕ «Volver a la compra»;
+  - filas de tres con campos de 56 y texto de 20: Código y Nombre; Marca, Categoría y Proveedor; Referencia y Tipo; Costo, Precio y «Calcular con el margen de la categoría»;
+  - el pie «Guardar» de `MarcoModal`, siempre a la vista.
+
+  Sin Rubro ni Margen. Se mantienen las validaciones, la consulta EAN, CP-13 y la lectura del lector en el código (RN-15). En pesable se suma el PLU; en precio libre, el genérico y el margen. `Desplegable` suma `modal` (56 px).
+- **43**: la miga de la cuenta es solo «Clientes › Movimientos de la cuenta». El teléfono y el DNI quedan en «Editar», porque el lienzo no los muestra en la cuenta.
+- **AvisoGestion**: la ✕ mide 44 (`size-[2.4444em]`), así que el aviso de un renglón mide 52.
+- **76/77, miles**: Costo, Precio y Precio por kg se ven como «3.300» y aceptan «3.300», «3300» y «3.300,50». Se usa `CampoConUnidad importe` con `lib/montoEntrada` y `centavosDeCampo` en `lib/formProducto.ts`, siempre en centavos enteros.
+- **89**: las teclas de Atajos usan `font-caja-mono` 15/600, 44 de alto y 72 de ancho mínimo. Las filas miden 57.
+- **95**: «Vigente desde» es un campo de texto «dd/mm/aaaa». `fechaDesdeTexto` lo valida (la fecha tiene que existir) y lo pasa a AAAA-MM-DD; al editar, `textoDesdeFecha`.
+- **Campos de gestión**: `input.campo-gestion` y `CampoConUnidad` dejan el texto a 16 px del borde, y el input de `Buscador` suma 2 px. El foco dibuja el borde de 2,5 hacia adentro (inset 1,5) con un halo de 4: el campo no crece. El inválido del buscador sigue igual.
+- **98**: en Rubros habilitados la lista se desplaza sola, y «Marcá al menos un rubro.» queda fijo sobre el pie.
+- **Bajas**:
+  - Genéricos: separación de 12 como el boceto (`TablaGestion` suma `separacion`), así que el nombre arranca donde el boceto; además, la indicación «30» va sin «%».
+  - Proveedores: 15 px entre «Editar» y «Dar de baja».
+  - Cobros recibidos: la línea «Op. …» pasa a un segundo renglón en vez de cortarse.
+  - Informe: el ticket promedio va en pesos enteros (`formatearPantallaPesos`, mitad lejos de cero, solo presentación) y los medios siguen el orden del Z (Efectivo, Transferencia, QR, Tarjeta, Fiado).
+
+No corregido o sin verificar:
+- **Informe**: la captura salió sin ventas. El orden y el promedio entero los cubren Vitest (`formatearPantallaPesos`) y `modales-diseno-c.spec.ts`.
+- **Rubros**: la semilla tiene 4 rubros, así que no desborda. Que el aviso quede a la vista lo verifica `gestion-diseno-c.spec.ts`.
+- **Calcular con el margen**: en el modal, el botón pasa 7 px de su columna, igual que en el boceto.
+- **Bajas de otros archivos**, como la ficha pesable y el vacío de Cobros recibidos: quedan sin tocar, según la decisión 1.
+
+Lado a lado en `../pos-rediseno/relevamiento/correcciones/gestion/`: 43, 50, 53, 67, 68, 70, 76, 78, 89, 90, 95 y 98.
+
+Specs ajustadas:
+- `compras.spec.ts`: el rótulo «Precio» del modal.
+- `gestion-diseno-a.spec.ts`: «4.500» con miles.
+- `gestion-diseno-b.spec.ts`: la miga exacta.
+- `gestion-diseno-c.spec.ts`: suma el aviso de Rubros a la vista.
+- `fiscal-tope.spec.ts`: «01/01/2020».
+- `modales-diseno-c.spec.ts`: promedio entero.

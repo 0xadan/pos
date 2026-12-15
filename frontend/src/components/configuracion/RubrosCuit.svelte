@@ -93,7 +93,8 @@
       <span class="text-[0.9375em]"><strong>Sin rubros cargados:</strong> se pueden facturar todos los rubros.</span>
     </div>
   {/if}
-  <ul class="m-0 grid shrink-0 list-none grid-cols-2 gap-[0.625em] p-0">
+  <!-- La lista se desplaza sola y el aviso queda fijo sobre el pie aunque haya muchos rubros (relevamiento completo 98). -->
+  <ul class="m-0 grid min-h-0 list-none content-start grid-cols-2 gap-[0.625em] overflow-y-auto p-0" data-testid="lista-rubros">
     {#each lista as r (r.id)}
       <li>
         <label class="flex min-h-[3.5em] items-center gap-[0.75em] rounded-[0.75em] border px-[1em] font-semibold {marcados.includes(r.id) ? 'border-2 border-foco bg-seleccion' : 'border-borde bg-superficie'}">
@@ -110,7 +111,7 @@
       </li>
     {/each}
   </ul>
-  <div class="mt-auto flex flex-col gap-[0.5em]">
+  <div class="mt-auto flex shrink-0 flex-col gap-[0.5em]">
     {#if cargado && marcados.length === 0}
       <p class="m-0 text-[0.875em] font-semibold text-error" role="alert">✕ Marcá al menos un rubro.</p>
     {/if}

@@ -15,8 +15,10 @@
     onchange?: (valor: string) => void
     /** Alto: 52 (gestión), 48 o 44 (dentro de modales, bocetos ModalConexionMP y Cuenta). */
     alto?: 52 | 48 | 44
+    /** Recuadro de 56 y texto 20 de los modales de la caja (boceto CompraNuevoProducto); ignora `alto`. */
+    modal?: boolean
   }
-  let { valor = $bindable(), id, etiqueta, children, deshabilitado = false, testid, onchange, alto = 52 }: Props = $props()
+  let { valor = $bindable(), id, etiqueta, children, deshabilitado = false, testid, onchange, alto = 52, modal = false }: Props = $props()
 
   const ALTO: Record<52 | 48 | 44, string> = { 52: '', 48: 'h-[2.8235em]', 44: 'h-[2.5882em]' }
 </script>
@@ -28,13 +30,13 @@
     aria-label={etiqueta}
     disabled={deshabilitado}
     data-testid={testid}
-    class="campo-gestion appearance-none pr-[2.4706em] {ALTO[alto]}"
+    class={modal ? 'campo-chico h-[2.8em] appearance-none pr-[2.9em]' : `campo-gestion appearance-none pr-[2.4706em] ${ALTO[alto]}`}
     onchange={() => onchange?.(valor)}
   >
     {@render children()}
   </select>
   <svg
-    class="pointer-events-none absolute top-1/2 right-[0.875em] size-[1.25em] -translate-y-1/2 text-tinta-2"
+    class="pointer-events-none absolute top-1/2 {modal ? 'right-[1.125em]' : 'right-[0.875em]'} size-[1.25em] -translate-y-1/2 text-tinta-2"
     viewBox="0 0 24 24"
     fill="none"
     stroke="currentColor"

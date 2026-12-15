@@ -117,7 +117,7 @@
     {#each config.atajos as a, i (a.accion)}
       {@const esperando = enFoco === a.accion}
       <label
-        class="flex min-h-[3.5em] min-w-0 items-center justify-between gap-[0.625em] border-b border-superficie-2 px-[0.875em] {i % 3 > 0 ? 'border-l' : ''}"
+        class="flex min-h-[calc(3.5em+1px)] min-w-0 items-center justify-between gap-[0.625em] border-b border-superficie-2 px-[0.875em] {i % 3 > 0 ? 'border-l' : ''}"
         data-testid="atajo-{a.accion}"
       >
         <span class="min-w-0 text-[0.9375em] leading-[1.2]">
@@ -126,8 +126,8 @@
         </span>
         <span class="relative flex-none">
           <input
-            class="sin-aro field-sizing-content h-[2.75em] min-w-[4.375em] shrink-0 rounded-[0.5em] border border-b-2 border-borde-fuerte bg-superficie px-[0.6875em] text-center font-mono text-[1em] font-medium text-tinta outline-none {esperando
-              ? 'w-[9.375em] border-[2.5px] border-foco text-transparent shadow-[0_0_0_4px_var(--color-foco-halo)]'
+            class="sin-aro field-sizing-content h-[2.9334em] min-w-[4.8em] shrink-0 rounded-[0.5333em] border border-b-2 border-borde-fuerte bg-superficie px-[0.8em] text-center font-caja-mono text-[0.9375em] font-semibold text-tinta outline-none {esperando
+              ? 'w-[10em] border-[2.5px] border-foco text-transparent shadow-[0_0_0_4px_var(--color-foco-halo)]'
               : ''}"
             readonly
             value={teclas[a.accion]}

@@ -30,7 +30,6 @@
   import EstadoVacio from '../gestion/EstadoVacio.svelte'
   import FilaGestion from '../gestion/FilaGestion.svelte'
   import TablaGestion from '../gestion/TablaGestion.svelte'
-  import MarcoModal from '../marco/MarcoModal.svelte'
   import Segmentado from '../marco/Segmentado.svelte'
   import FormProducto from '../productos/FormProducto.svelte'
   import ModalNumeroRepetido from './ModalNumeroRepetido.svelte'
@@ -473,26 +472,26 @@
 </div>
 
 {#if codigoAlta !== null}
-  <MarcoModal titulo="Nuevo producto" onCerrar={() => void cerrarAlta()} tamano="h-[38.75em] max-w-[61.25em]" ariaCerrar="Cerrar el alta" testid="modal-nuevo-producto">
-    <FormProducto
-      bind:this={form}
-      productoId={null}
-      codigoInicial={codigoAlta}
-      {categorias}
-      {proveedores}
-      {productosApi}
-      {eanApi}
-      {etiquetasApi}
-      textoVolver="Volver a la compra"
-      alCrear={alCrearEnAlta}
-      alAbrir={(id) =>
-        void productosApi.ver(id).then(productoCreado, (e) => {
-          codigoAlta = null
-          error = mensajeError(e)
-        })}
-      alCerrar={() => void cerrarAlta()}
-    />
-  </MarcoModal>
+  <FormProducto
+    bind:this={form}
+    variante="modal"
+    testid="modal-nuevo-producto"
+    productoId={null}
+    codigoInicial={codigoAlta}
+    {categorias}
+    {proveedores}
+    {productosApi}
+    {eanApi}
+    {etiquetasApi}
+    textoVolver="Volver a la compra"
+    alCrear={alCrearEnAlta}
+    alAbrir={(id) =>
+      void productosApi.ver(id).then(productoCreado, (e) => {
+        codigoAlta = null
+        error = mensajeError(e)
+      })}
+    alCerrar={() => void cerrarAlta()}
+  />
 {/if}
 
 {#if repetido !== null}

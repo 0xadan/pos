@@ -310,8 +310,9 @@ test('carril C: Informe como el lienzo con píldoras, ticket promedio, barras e 
   await expect(modal.getByText('Vendido hoy')).toBeVisible()
   await expect(modal.getByTestId('informe-tickets')).toHaveText(String(api.tickets))
   const promedio = api.ticket_promedio_centavos
-  const pesos = new Intl.NumberFormat('es-AR').format(Math.trunc(promedio / 100))
-  await expect(modal.getByTestId('informe-promedio')).toContainText(`$${pesos}`)
+  // Relevamiento completo 50: en pesos enteros, como el lienzo (mitad lejos de cero).
+  const pesos = new Intl.NumberFormat('es-AR').format(Math.round(promedio / 100))
+  await expect(modal.getByTestId('informe-promedio')).toHaveText(`$${pesos}`)
 
   // Por medio: barras sin style= (CSP).
   await modal.getByRole('tab', { name: 'Por medio', exact: true }).click()

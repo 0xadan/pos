@@ -1,7 +1,7 @@
 // RF-12 RF-40 CP-13: textos del formulario de producto ↔ DatosProducto en
 // centavos y puntos básicos enteros (sin float). Plan T-PC1-20, tanda C.
 import { describe, expect, it } from 'vitest'
-import { CAMPOS_VACIOS, camposDesdeProducto, datosDesdeCampos, parsearMargenPb, pbAEntrada, textoSugerencia } from './formProducto'
+import { CAMPOS_VACIOS, camposDesdeProducto, centavosDeCampo, datosDesdeCampos, importeVisible, parsearMargenPb, pbAEntrada, textoSugerencia } from './formProducto'
 import type { Producto } from './productosApi'
 
 const BASE = { ...CAMPOS_VACIOS, nombre: ' Galletitas ', categoriaId: 3 }
@@ -31,7 +31,30 @@ describe('datosDesdeCampos', () => {
   it('costo vacío es 0; precio vacío o inválido se rechaza', () => {
     expect(datosDesdeCampos({ ...BASE, precio: '10' })).toMatchObject({ ok: true, datos: { costoCentavos: 0 } })
     expect(datosDesdeCampos({ ...BASE, precio: '' }).ok).toBe(false)
-    expect(datosDesdeCampos({ ...BASE, precio: '1.250,5' }).ok).toBe(false)
+    expect(datosDesdeCampos({ ...BASE, precio: 'abc' }).ok).toBe(false)
+    expect(datosDesdeCampos({ ...BASE, costo: 'x', precio: '1' })).toMatchObject({ ok: false, error: 'El costo no es válido.' })
+  })
+
+  it('importes con separador de miles (relevamiento 76/77): «3.300» y «3300» son lo mismo', () => {
+    expect(centavosDeCampo('3.300')).toBe(330_000)
+    expect(centavosDeCampo('3300')).toBe(330_000)
+    expect(centavosDeCampo('3.300,50')).toBe(330_050)
+    expect(centavosDeCampo('1.234.567')).toBe(123_456_700)
+    expect(centavosDeCampo('1.250,5')).toBe(125_050)
+    expect(centavosDeCampo('1250,')).toBe(125_000)
+    expect(centavosDeCampo('')).toBeNull()
+    expect(datosDesdeCampos({ ...BASE, costo: '1.234.567', precio: '3.300,50' })).toMatchObject({
+      ok: true,
+      datos: { costoCentavos: 123_456_700, precioVentaCentavos: 330_050 },
+    })
+  })
+
+  it('importeVisible agrupa de a tres sin «$»', () => {
+    expect(importeVisible('3300')).toBe('3.300')
+    expect(importeVisible('1234567')).toBe('1.234.567')
+    expect(importeVisible('3300,5')).toBe('3.300,5')
+    expect(importeVisible('1250,')).toBe('1.250,')
+    expect(importeVisible('')).toBe('')
   })
 
   it('pesable lleva precio por kg y PLU, sin precio por unidad', () => {

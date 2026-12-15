@@ -146,7 +146,7 @@ test.describe('gestión, carril A: Productos', () => {
     const tipo = page.getByRole('tablist', { name: 'Tipo de producto' })
     await expect(tipo.getByRole('tab')).toHaveText(['Por unidad', 'Pesable (por kg)', 'Precio libre'])
     await expect(tipo.getByRole('tab', { name: 'Por unidad' })).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByLabel('Precio de venta')).toHaveValue('4500')
+    await expect(page.getByLabel('Precio de venta')).toHaveValue('4.500') // relevamiento completo 76: con miles
     await tipo.getByRole('tab', { name: 'Pesable (por kg)' }).click()
     await expect(page.getByLabel('PLU (100 a 399)')).toBeVisible()
     await expect(page.getByLabel('Costo por kg')).toBeVisible()

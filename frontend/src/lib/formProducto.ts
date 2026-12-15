@@ -3,6 +3,7 @@
 // vuelta. Solo valida lo que hace falta para armar el pedido; las reglas
 // (tipo, PLU, genéricos, topes) las valida el backend igual. Plan T-PC1-20, tanda C.
 import { centavosAEntrada, formatearPantalla, parsearCentavos } from './dinero'
+import { entradaDesdeTexto, formatearEntrada, sinComaFinal } from './montoEntrada'
 import type { DatosProducto, Producto, TipoProducto } from './productosApi'
 
 export interface CamposProducto {
@@ -60,6 +61,21 @@ export function textoSugerencia(margenPb: number, multiploCentavos: number): str
   return `Margen ${pbAEntrada(margenPb)}%${redondeo}. Podés cambiarlo.`
 }
 
+/**
+ * Importe de un campo del producto (costo, precio, precio por kg) → centavos enteros, o null si no hay número.
+ * Los puntos son separadores de miles y la coma, el decimal (lib/montoEntrada): «3.300» y «3300» → 330.000,
+ * «3.300,50» → 330.050. Sin float.
+ */
+export function centavosDeCampo(texto: string): number | null {
+  const e = sinComaFinal(entradaDesdeTexto(texto))
+  return e === '' ? null : parsearCentavos(e)
+}
+
+/** Entrada canónica → texto del campo con miles, sin «$» (el recuadro lo dibuja aparte): "3300" → "3.300". */
+export function importeVisible(entrada: string): string {
+  return formatearEntrada(entrada).replace(/^\$/, '')
+}
+
 function opcional(s: string): string | null {
   const t = s.trim()
   return t === '' ? null : t
@@ -85,7 +101,7 @@ export function camposDesdeProducto(p: Producto): CamposProducto {
 export function datosDesdeCampos(c: CamposProducto): { ok: true; datos: DatosProducto } | { ok: false; error: string } {
   if (c.nombre.trim() === '') return { ok: false, error: 'Falta el nombre.' }
   if (c.categoriaId === null) return { ok: false, error: 'Falta la categoría.' }
-  const costo = c.costo.trim() === '' ? 0 : parsearCentavos(c.costo)
+  const costo = c.costo.trim() === '' ? 0 : centavosDeCampo(c.costo)
   if (costo === null) return { ok: false, error: 'El costo no es válido.' }
   const datos: DatosProducto = {
     referencia: opcional(c.referencia),
@@ -102,11 +118,11 @@ export function datosDesdeCampos(c: CamposProducto): { ok: true; datos: DatosPro
     margenEstimadoPb: null,
   }
   if (c.tipo === 'NORMAL') {
-    const p = parsearCentavos(c.precio)
+    const p = centavosDeCampo(c.precio)
     if (p === null) return { ok: false, error: 'Ingresá el precio.' }
     datos.precioVentaCentavos = p
   } else if (c.tipo === 'PESABLE') {
-    const p = parsearCentavos(c.precioKg)
+    const p = centavosDeCampo(c.precioKg)
     if (p === null) return { ok: false, error: 'Ingresá el precio por kg.' }
     if (!/^[0-9]{3}$/.test(c.plu.trim())) return { ok: false, error: 'El PLU va de 100 a 399.' }
     datos.precioKgCentavos = p

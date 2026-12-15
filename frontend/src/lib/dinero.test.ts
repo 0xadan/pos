@@ -39,6 +39,7 @@ import {
   formatearCantidadEntera,
   formatearKg,
   formatearPantalla,
+  formatearPantallaPesos,
   gramosPorImporte,
   importeLinea,
   parsearCantidadMilesimas,
@@ -568,5 +569,17 @@ describe('recargoCuotasYValidacionManual: calcularRecargoCuotas (vectores recarg
     expect(() => calcularRecargoCuotas(100_000, 10.5)).toThrow(RangeError)
     expect(() => calcularRecargoCuotas(Number.NaN, 0)).toThrow(RangeError)
     expect(() => calcularRecargoCuotas(MAX_IMPORTE_CENTAVOS, 1)).toThrow(RangeError)
+  })
+})
+
+// Relevamiento completo 50: el ticket promedio del Informe se ve en pesos enteros, mitad lejos de cero.
+describe('formatearPantallaPesos', () => {
+  it('redondea al peso entero', () => {
+    expect(formatearPantallaPesos(276_322)).toBe('$2.763')
+    expect(formatearPantallaPesos(789_286)).toBe('$7.893')
+    expect(formatearPantallaPesos(150)).toBe('$2')
+    expect(formatearPantallaPesos(149)).toBe('$1')
+    expect(formatearPantallaPesos(-150)).toBe('-$2')
+    expect(formatearPantallaPesos(0)).toBe('$0')
   })
 })

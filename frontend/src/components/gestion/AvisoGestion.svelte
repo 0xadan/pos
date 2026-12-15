@@ -39,6 +39,6 @@
   </div>
   {#if accion}{@render accion()}{/if}
   {#if onCerrar}
-    <button type="button" aria-label="Cerrar aviso" class="flex size-[2.75em] shrink-0 items-center justify-center rounded-[0.5em] text-[1.125em] hover:bg-superficie/60" onclick={onCerrar}>✕</button>
+    <button type="button" aria-label="Cerrar aviso" class="flex size-[2.4444em] shrink-0 items-center justify-center rounded-[0.4444em] text-[1.125em] hover:bg-superficie/60" onclick={onCerrar}>✕</button>
   {/if}
 </div>

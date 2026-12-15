@@ -70,6 +70,16 @@ export function formatearPantalla(centavos: number): string {
 }
 
 /**
+ * Formato de pantalla redondeado al peso entero (mitad lejos de cero), para promedios que el lienzo muestra sin
+ * centavos («Ticket promedio $2.763»). Solo presentación: el importe sigue en centavos.
+ */
+export function formatearPantallaPesos(centavos: number): string {
+  exigirEnteroSeguro(centavos, 'centavos')
+  const pesos = aEnteroSeguro(dividirRedondeandoBig(BigInt(centavos), 100n), 'pesos')
+  return formatearPantalla(pesos * 100)
+}
+
+/**
  * Texto del cajero → centavos enteros, o null si no se entiende o está fuera
  * de 0..MAX_IMPORTE_CENTAVOS. Acepta espacios alrededor y ',' o '.' como
  * separador decimal con 1 o 2 decimales. Todo con aritmética entera sobre el

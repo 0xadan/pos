@@ -24,7 +24,9 @@
   } = $props()
 
   // Tabla del boceto ConfigGenericos: código, nombre, categoría, margen y los dos botones de la fila.
-  const COLUMNAS = 'grid-cols-[3.5em_minmax(0,14em)_10.75em_7em_minmax(12.25em,1fr)]'
+  // Separación de 12 como el boceto (relevamiento completo 90): el nombre arranca a 86 y las demás columnas quedan
+  // donde estaban.
+  const COLUMNAS = 'grid-cols-[3.5em_minmax(0,14.5em)_11em_7.25em_minmax(12.25em,1fr)]'
   const ENCABEZADOS = [{ texto: 'Código' }, { texto: 'Nombre' }, { texto: 'Categoría' }, { texto: 'Margen est.' }, { texto: '' }]
   const CODIGOS = ['01', '02', '03', '04', '05', '06', '07', '08', '09']
   const filaVacia = (): Fila => ({ codigo: '', nombre: '', categoriaId: 0, margen: '' })
@@ -143,18 +145,21 @@
       placeholder={indicacion}
       bind:value={f.margen}
     />
-    <!-- «30 %» junto, como el boceto: el valor invisible empuja el signo hasta después del número. -->
-    <span aria-hidden="true" class="pointer-events-none absolute inset-y-0 left-0 flex items-center overflow-hidden pl-[0.8235em] text-[1.0625em] whitespace-pre"
-      ><span class="invisible">{f.margen || indicacion || ''}</span><span class="text-tinta-2">&nbsp;%</span></span
-    >
+    <!-- «30 %» junto, como el boceto: el valor invisible empuja el signo hasta después del número. Vacío, solo la
+         indicación «30», sin «%» (boceto ConfigGenericos, Nuevo genérico). -->
+    {#if f.margen !== ''}
+      <span aria-hidden="true" class="pointer-events-none absolute inset-y-0 left-0 flex items-center overflow-hidden pl-[0.9412em] text-[1.0625em] whitespace-pre"
+        ><span class="invisible">{f.margen}</span><span class="text-tinta-2">&nbsp;%</span></span
+      >
+    {/if}
   </span>
 {/snippet}
 
 <SeccionConfig titulo="Genéricos" descripcion="Los botones de importe libre del panel de la caja. Los cambios piden el PIN del Dueño.">
   {#snippet avisos()}<Resultado {estado} {error} />{/snippet}
-  <TablaGestion columnas={COLUMNAS} encabezados={ENCABEZADOS} etiqueta="Genéricos" llenar={false} testid="tabla-genericos">
+  <TablaGestion columnas={COLUMNAS} separacion="gap-[0.75em]" encabezados={ENCABEZADOS} etiqueta="Genéricos" llenar={false} testid="tabla-genericos">
     {#each filas as f (f.codigo)}
-      <div role="row" class="grid {COLUMNAS} min-h-[3.8125em] items-center gap-[1em] border-b border-superficie-2 px-[1.125em] last:border-b-0" data-testid="generico-{f.codigo}">
+      <div role="row" class="grid {COLUMNAS} min-h-[3.8125em] items-center gap-[0.75em] border-b border-superficie-2 px-[1.125em] last:border-b-0" data-testid="generico-{f.codigo}">
         <span role="cell" class="text-[1em] font-bold">{f.codigo}</span>
         <span role="cell" class="min-w-0"><input class="campo-gestion h-[2.5882em]" aria-label="Nombre" bind:value={f.nombre} /></span>
         <span role="cell" class="min-w-0">{@render categoria(f, undefined, 'h-[2.5882em]')}</span>

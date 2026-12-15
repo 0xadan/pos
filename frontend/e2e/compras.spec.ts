@@ -178,7 +178,7 @@ test('código desconocido: alta en modal sin perder el borrador; Esc cierra solo
   await page.getByRole('button', { name: 'Crear producto' }).click()
   await modal.getByLabel('Nombre').fill('Fideos Compras E2E')
   await modal.getByLabel('Categoría').selectOption({ label: 'General' })
-  await modal.getByLabel('Precio de venta').fill('900')
+  await modal.getByLabel('Precio', { exact: true }).fill('900')
   await modal.getByRole('button', { name: 'Guardar' }).click()
   await expect(modal).toHaveCount(0)
   await expect(page.getByTestId('linea-nombre')).toHaveText('Fideos Compras E2E')
@@ -354,7 +354,7 @@ for (const [via, sufijo, ean] of [
     const modal = page.getByRole('dialog', { name: 'Nuevo producto' })
     await modal.getByLabel('Nombre').fill(nombre)
     await modal.getByLabel('Categoría').selectOption({ label: 'General' })
-    await modal.getByLabel('Precio de venta').fill('900')
+    await modal.getByLabel('Precio', { exact: true }).fill('900')
     await modal.getByRole('button', { name: 'Guardar' }).click()
     await expect(modal).toContainText('El producto se guardó, pero el código no')
 

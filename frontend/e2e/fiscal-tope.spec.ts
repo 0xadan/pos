@@ -63,7 +63,7 @@ test('tope: cargar el tope de la categoría con PIN muestra el porcentaje y la a
   await expect(region.getByTestId('tope-aclaracion')).toContainText('ingresos brutos')
   await region.getByLabel('Categoría').fill('C')
   await region.getByLabel('Tope anual (pesos)').fill('10000000')
-  await region.getByLabel('Vigente desde').fill('2020-01-01')
+  await region.getByLabel('Vigente desde').fill('01/01/2020')
   await region.getByRole('button', { name: 'Guardar tope' }).click()
   const pin = page.getByRole('dialog', { name: 'PIN del Dueño' })
   await pin.getByLabel('PIN del Dueño', { exact: true }).fill(PIN_E2E)
