@@ -232,6 +232,15 @@ class Diseno(unittest.TestCase):
         self.assertTrue(cola.decidir("c1", "PC-4", d2, nada).startswith("FIN pantallas sin diseño aprobado"))
 
 
+    def test_tildada_por_error_con_pantalla_pendiente_se_ofrece_igual(self):
+        # H2 de PC-5: T-PC5-09 quedó [x] con «cerrada salvo [Frontend]» y la cola nunca ofrecía su pantalla.
+        c = ctx(modo="diseno", salvo={"T-PC4-07": "frontend"}, hechas=("T-PC4-07",))
+        self.assertEqual(cola.decidir("c1", "PC-5", vacio(), c), "T-PC4-07")
+        # en modo backend sigue contando como hecha
+        b = ctx(salvo={"T-PC4-07": "frontend"}, hechas=("T-PC4-02", "T-PC4-07"))
+        self.assertNotEqual(cola.decidir("c1", "PC-4", vacio(), b), "T-PC4-07")
+
+
 class Notas(unittest.TestCase):
     CONTROL = "# Control\n\n## Para el Dueño\n\n## Bitácora\n"
 

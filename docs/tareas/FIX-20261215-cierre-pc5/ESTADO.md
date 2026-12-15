@@ -1,6 +1,6 @@
 # Estado — CIERRE-PC-5 (modo backend)
 
-Fase actual: auditoría integrada; H1 corregido (iteración 3); faltan H2, H14 y H3 (IMPORTANTE, uno por iteración), e2e entera, rendimiento, CIERRE-PC-5.md y tag
+Fase actual: auditoría integrada; H1 y H2 corregidos (iteraciones 3 y 4); faltan H14 y H3 (IMPORTANTE, uno por iteración), e2e entera, rendimiento, CIERRE-PC-5.md y tag
 
 ## Hecho (iteración 1, carril c2, 2026-12-15)
 - Paso 2: las 12 tareas de PC-5 están `F7 — cerrada salvo [Frontend]` (T-PC5-09 tildada por error, ver H2).
@@ -13,8 +13,10 @@ Fase actual: auditoría integrada; H1 corregido (iteración 3); faltan H2, H14 y
 ## Hecho (iteración 3, carril c2)
 - H1 en `corregir/pc-5-1`: las 3 rutas de conciliación y exportación pasaron a `Vedadas`; prueba `shared/permisos/conciliacion_test.go` (falló primero con 200 para el Cajero, ahora 403 `sin_permiso` y el Dueño 200). revisor-seguridad sin hallazgos; Dueño delegado APROBADO (corrió la prueba contra el `rutas.go` viejo: falla). `make test` ✅ (Vitest 3669), `make lint` ✅. CHANGELOG «Corregido».
 
+## Hecho (iteración 4, carril c2)
+- H2 en `corregir/pc-5-2`: T-PC5-09 destildada; nota «(cerrada salvo [Frontend]: …)» en 01, 04, 09, 10 y 12 (fiel a FRONTEND-PENDIENTE). `cola.py` (`lista` en `decidir`): una tarea tildada con `cerrada salvo [Frontend]` sigue ofreciendo su pantalla fuera del modo backend; prueba `test_tildada_por_error_con_pantalla_pendiente_se_ofrece_igual` (falla con el `cola.py` de main, 27/27 OK con el arreglo). `make test` ✅ (Go en verde, Vitest 3669, kit 27 OK; 8 min 42 s). Dueño delegado APROBADO. Menor sugerido para la tarea de menores: que `guardarrailes.py` avise de `[x]` con `cerrada salvo [Frontend]`.
+
 ## Próximo paso (orden)
-2. H2 en `corregir/pc-5-2`: destildar T-PC5-09 en el plan y sumar la nota «(cerrada salvo [Frontend]: …)» a 01, 04, 09, 10 y 12.
 3. H14 en `corregir/pc-5-3`: sacar el umbral de 50 ms de `make test` (benchmark con 4.000 productos o `POS_MEDIR=1`; une con H11).
 4. H3: `/pos:revisar` de T-PC5-08 (dinero, datos, fiscal, seguridad) y T-PC5-11 (datos, pruebas, rendimiento); lo que salga IMPORTANTE se corrige igual.
 5. `make test` y `make test-e2e` enteros en verde; `revisor-rendimiento` sin carga → `RENDIMIENTO-PC-5.md`.

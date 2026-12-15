@@ -215,11 +215,15 @@ def decidir(carril: str | None, limite: str, datos: dict, ctx: dict | None = Non
     integ = ctx.get("integradas", set())
 
     def lista(t: dict) -> bool:
-        if t["hecha"] or t["id"] in fuera:
+        if t["id"] in fuera:
             return True
-        if backend and t["id"] in integ:
-            return True  # su merge de cierre ya está en main, aunque su ESTADO.md no lo diga todavía
         marca = ctx["salvo"](t["id"])
+        if t["hecha"]:
+            # Una tarea tildada por error con la pantalla pendiente (H2 de PC-5) sigue ofreciendo su pantalla.
+            if not (marca == "frontend" and not backend):
+                return True
+        elif backend and t["id"] in integ:
+            return True  # su merge de cierre ya está en main, aunque su ESTADO.md no lo diga todavía
         if modo == "diseno":
             # Solo hay trabajo en las pantallas pendientes que todavía no tienen diseño (o tienen cambios pedidos).
             return not (marca == "frontend" and diseno(t["id"]) == "")
