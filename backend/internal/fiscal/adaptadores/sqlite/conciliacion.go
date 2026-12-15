@@ -109,21 +109,21 @@ func (*Repositorio) DatosConciliacion(ctx context.Context, q db.Ejecutor, mes do
 
 	filas, err = q.QueryContext(ctx, `SELECT d.id, COALESCE(d.venta_id, 0), d.fecha_hora, d.monto_centavos,
 			COALESCE((SELECT -SUM(p.monto_centavos) FROM pago p WHERE p.devolucion_id = d.id AND p.medio IN `+digitales+` AND p.estado = 'APROBADO'), 0),
-			COALESCE((SELECT min(c.cuit) FROM comprobante_fiscal c JOIN pago p ON p.id = c.pago_id
-				WHERE c.venta_id = d.venta_id AND c.tipo_cbte = 11 AND c.cae IS NOT NULL AND p.medio IN `+digitales+`), ''),
 			(SELECT count(*) FROM devolucion_nc n WHERE n.devolucion_id = d.id)
 		FROM devolucion d WHERE d.fecha_hora >= ?1 AND d.fecha_hora < ?2 ORDER BY d.id`, desde, hasta)
 	if err != nil {
 		return e, fmt.Errorf("fiscal: conciliación, devoluciones: %w", err)
 	}
+	indice := map[int64]int{}
 	for filas.Next() {
 		var d dominio.DevolucionConc
 		var m, dig int64
-		if err := filas.Scan(&d.ID, &d.VentaID, &d.Fecha, &m, &dig, &d.CUIT, &d.NotasDeCredito); err != nil {
+		if err := filas.Scan(&d.ID, &d.VentaID, &d.Fecha, &m, &dig, &d.NotasDeCredito); err != nil {
 			filas.Close()
 			return e, fmt.Errorf("fiscal: conciliación, leer devolución: %w", err)
 		}
-		d.Monto, d.DigitalDevuelto, d.Facturada = dinero.Centavos(m), dinero.Centavos(dig), d.CUIT != ""
+		d.Monto, d.DigitalDevuelto = dinero.Centavos(m), dinero.Centavos(dig)
+		indice[d.ID] = len(e.Devoluciones)
 		e.Devoluciones = append(e.Devoluciones, d)
 	}
 	if err := filas.Err(); err != nil {
@@ -131,6 +131,9 @@ func (*Repositorio) DatosConciliacion(ctx context.Context, q db.Ejecutor, mes do
 		return e, err
 	}
 	filas.Close()
+	if err := leerTramos(ctx, q, desde, hasta, e.Devoluciones, indice); err != nil {
+		return e, err
+	}
 
 	filas, err = q.QueryContext(ctx, `SELECT cc.id, cc.cuit, cc.nombre, COALESCE(k.ultima_consulta_en, ''), COALESCE(k.estado_consulta, '')
 		FROM cuenta_cobro cc LEFT JOIN cobro_recibido_consulta k ON k.cuenta_cobro_id = cc.id
@@ -147,4 +150,50 @@ func (*Repositorio) DatosConciliacion(ctx context.Context, q db.Ejecutor, mes do
 		e.Consultas = append(e.Consultas, c)
 	}
 	return e, filas.Err()
+}
+
+// facturaDelPago es la condición «el comprobante c es la Factura C con CAE del pago o»: la de la venta (c.pago_id) o la
+// de un cobro recibido vinculado a ese pago (cobro_recibido.pago_id), como en LeerNC.
+const facturaDelPago = `c.tipo_cbte = 11 AND c.cae IS NOT NULL
+	AND (c.pago_id = o.id OR c.cobro_recibido_id IN (SELECT r.id FROM cobro_recibido r WHERE r.pago_id = o.id))`
+
+// leerTramos completa, por cada devolución del mes, lo devuelto de cada medio digital y lo juzga contra las facturas
+// de los pagos aprobados de ese medio en la venta y contra sus NC (devolucion_nc.comprobante_id), H15 de PC-5.
+func leerTramos(ctx context.Context, q db.Ejecutor, desde, hasta string, devs []dominio.DevolucionConc, indice map[int64]int) error {
+	filas, err := q.QueryContext(ctx, `SELECT d.id, p.medio, -SUM(p.monto_centavos),
+			COALESCE((SELECT min(c.cuit) FROM pago o JOIN comprobante_fiscal c ON `+facturaDelPago+`
+				WHERE o.venta_id = d.venta_id AND o.medio = p.medio AND o.estado = 'APROBADO'), ''),
+			(SELECT count(*) FROM pago o WHERE o.venta_id = d.venta_id AND o.medio = p.medio AND o.estado = 'APROBADO'
+				AND NOT EXISTS (SELECT 1 FROM comprobante_fiscal c WHERE `+facturaDelPago+`)),
+			EXISTS (SELECT 1 FROM devolucion_nc n JOIN pago o ON o.venta_id = d.venta_id AND o.medio = p.medio AND o.estado = 'APROBADO'
+				JOIN comprobante_fiscal c ON c.id = n.comprobante_id AND (c.pago_id = o.id OR c.cobro_recibido_id IN (SELECT r.id FROM cobro_recibido r WHERE r.pago_id = o.id))
+				WHERE n.devolucion_id = d.id)
+		FROM devolucion d JOIN pago p ON p.devolucion_id = d.id
+		WHERE d.venta_id IS NOT NULL AND p.medio IN `+digitales+` AND p.estado = 'APROBADO' AND d.fecha_hora >= ?1 AND d.fecha_hora < ?2
+		GROUP BY d.id, p.medio ORDER BY d.id, p.medio`, desde, hasta)
+	if err != nil {
+		return fmt.Errorf("fiscal: conciliación, tramos de devoluciones: %w", err)
+	}
+	defer filas.Close()
+	for filas.Next() {
+		var id, dev, sinFactura int64
+		var t dominio.TramoDevolucion
+		if err := filas.Scan(&id, &t.Medio, &dev, &t.CUIT, &sinFactura, &t.ConNC); err != nil {
+			return fmt.Errorf("fiscal: conciliación, leer tramo: %w", err)
+		}
+		i, ok := indice[id]
+		if !ok {
+			continue
+		}
+		t.Devuelto, t.Facturado = dinero.Centavos(dev), t.CUIT != "" && sinFactura == 0
+		d := &devs[i]
+		d.Tramos = append(d.Tramos, t)
+		if t.Facturado {
+			d.Facturada = true
+		}
+		if t.CUIT != "" && (d.CUIT == "" || t.CUIT < d.CUIT) {
+			d.CUIT = t.CUIT
+		}
+	}
+	return filas.Err()
 }

@@ -119,10 +119,38 @@ type CobroConc struct {
 // DevolucionConc es una devolución del mes con lo que hay que saber de sus medios y sus NC.
 type DevolucionConc struct {
 	ID, VentaID            int64
-	Fecha, CUIT            string
+	Fecha, CUIT            string // CUIT: el menor de los tramos devueltos con factura (vacío si ninguno la tenía)
 	Monto, DigitalDevuelto dinero.Centavos
-	Facturada              bool // el pago digital devuelto tenía comprobante con CAE
+	Facturada              bool // algún pago digital devuelto tenía comprobante con CAE
 	NotasDeCredito         int
+	// Tramos: lo devuelto por cada medio digital, juzgado contra las facturas de los pagos de ese medio (H15 de PC-5).
+	Tramos []TramoDevolucion
+}
+
+// TramoDevolucion es lo que una devolución devolvió de un medio digital. El pago negativo no apunta a su pago de
+// origen: el origen son los pagos aprobados del mismo medio en la venta (ADR 0044 #8).
+type TramoDevolucion struct {
+	Medio    string
+	Devuelto dinero.Centavos
+	CUIT     string // el menor CUIT de las facturas con CAE de los pagos del medio
+	// Facturado: todos los pagos aprobados del medio en la venta tienen factura con CAE, así que lo devuelto salió de un
+	// pago facturado. Si alguno no la tiene, la devolución sin NC puede ser legítima (`sin_nota_credito`, ADR 0044 #8).
+	Facturado bool
+	ConNC     bool // la devolución tiene una NC contra la factura de algún pago del medio
+}
+
+// SinNC dice si el tramo devolvió un pago facturado sin su Nota de Crédito (ADR 0056 #5).
+func (t TramoDevolucion) SinNC() bool { return t.Devuelto > 0 && t.Facturado && !t.ConNC }
+
+// CUITs son los CUIT de los tramos con factura, sin repetir.
+func (d DevolucionConc) CUITs() []string {
+	var out []string
+	for _, t := range d.Tramos {
+		if t.CUIT != "" && !slices.Contains(out, t.CUIT) {
+			out = append(out, t.CUIT)
+		}
+	}
+	return out
 }
 
 // ConsultaCuenta es la última consulta de una cuenta con cobros recibidos (RF-80).
@@ -351,11 +379,14 @@ func Conciliar(e EntradaConciliacion) Resultado {
 		}
 	}
 
+	// Una inconsistencia por medio devuelto sin su NC, con el CUIT de la factura de ese pago (RN-16), no por venta (H15).
 	for _, d := range e.Devoluciones {
-		if d.DigitalDevuelto > 0 && d.Facturada && d.NotasDeCredito == 0 {
-			r.Inconsistencias = append(r.Inconsistencias, Inconsistencia{Tipo: IncDevolucionSinNC, CUIT: d.CUIT, Fecha: dia(d.Fecha),
-				Detalle: "Se devolvió un pago facturado y no hay Nota de Crédito.", Acciones: []string{AccionRevisar}, Pantalla: PantallaDevoluciones,
-				Monto: d.DigitalDevuelto, Ref: Referencia{DevolucionID: d.ID, VentaID: d.VentaID}})
+		for _, t := range d.Tramos {
+			if t.SinNC() {
+				r.Inconsistencias = append(r.Inconsistencias, Inconsistencia{Tipo: IncDevolucionSinNC, CUIT: t.CUIT, Fecha: dia(d.Fecha),
+					Detalle: "Se devolvió un pago facturado y no hay Nota de Crédito.", Acciones: []string{AccionRevisar}, Pantalla: PantallaDevoluciones,
+					Monto: t.Devuelto, Ref: Referencia{DevolucionID: d.ID, VentaID: d.VentaID}})
+			}
 		}
 	}
 
