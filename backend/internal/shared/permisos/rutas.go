@@ -4,6 +4,8 @@ package permisos
 // «Rutas vedadas al Cajero»). Se comparan con el patrón que devuelve mux.Handler.
 var Vedadas = map[string]bool{
 	"GET /api/cuits":                                    true,
+	"POST /api/mermas":                                  true,
+	"GET /api/mermas":                                   true,
 	"POST /api/cuits":                                   true,
 	"PUT /api/cuits/{cuit}":                             true,
 	"POST /api/cuits/{cuit}/baja":                       true,

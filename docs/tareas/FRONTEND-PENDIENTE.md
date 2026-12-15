@@ -81,3 +81,10 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Teclas: ninguna.
 - Falta probar en pantalla: HU-13 @PC-5 «QR en segunda pantalla» y CP-16 (Playwright con dos páginas: cobrar con `3` QR y ver ítems, total y «Escaneá el QR de la caja»).
 - Notas para el diseño: estados vacío («¡Bienvenido!»), en curso (lista y total grande), esperando pago con QR (aviso «Escaneá el QR de la caja» y monto), sin conexión (reconectar y pedir el estado). El texto del aviso lo pone el frontend. Pendiente (decisión conservadora, sin ampliar alcance): emparejar un dispositivo tipo VISOR con token propio (RNF-04) no se hizo; hoy el visor usa la sesión de «Caja PC».
+
+## T-PC5-07 — Mermas y consumo interno
+- Pantalla o sección: sección «Mermas y consumo» del Dueño (analítica): formulario «Dar de baja» (buscar producto, tipo, cantidad, motivo) y listado por período con totales.
+- Rutas: `POST /api/mermas`, `GET /api/mermas?desde=&hasta=`. Solo Dueño (vedadas al Cajero). Contrato y mensajes exactos en `docs/tareas/T-PC5-07/02-plan.md`.
+- Teclas: ninguna.
+- Falta probar en pantalla: CP-15 (parte de merma): dar de baja y ver el costo en el resumen del período.
+- Notas para el diseño: período por defecto = mes en curso; aviso «costo estimado» cuando `costo_estimado`; cantidad entera para productos por unidad y en kg/g para pesables; estados vacío y error.

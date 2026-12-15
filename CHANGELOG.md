@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- T-PC5-07: **mermas y consumo interno** (solo por dentro; la pantalla llega después). El Dueño puede dar de baja mercadería como merma (se perdió o venció) o consumo interno (se usó en el local), con producto, cantidad y motivo. Cada baja guarda el costo del momento, quién la cargó y cuándo, y no se puede editar ni borrar. El listado por período suma el costo de la merma y del consumo (lo que resta de la ganancia) y avisa si algún costo es estimado. Los productos de precio libre no se pueden dar de baja. Todavía no descuenta stock (apagado hasta la etapa PC-6). Funciona sin internet.
 - T-PC5-01: **ofertas en caja** (solo por dentro; la pantalla llega después). Se pueden armar ofertas por API: precio fijo («2 yogures a $3.500»), por cantidad, combo (varios productos juntos) y venta cruzada (llevás pan y te descuentan el queso). Cada oferta tiene vigencia, y se puede activar, finalizar y simular antes de guardarla.
   - La caja aplica la oferta sola al escanear: sin internet y sin IA. Si quitás un producto que daba la oferta, el descuento se quita también.
   - Con una venta cruzada, la caja muestra un aviso una sola vez por venta y se queda registrado si lo mostró y si lo aceptaste. El aviso no bloquea nada.
