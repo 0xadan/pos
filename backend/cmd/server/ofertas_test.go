@@ -389,3 +389,180 @@ func TestPermisos_RutasOfertas(t *testing.T) {
 		t.Errorf("Cajero POST aviso/mostrado = %d %s; no debe ser 403 (es una ruta de caja)", s, b)
 	}
 }
+
+// ---- T-PC5-12 (tanda 4): combos sugeridos y resultado de ofertas por HTTP, de punta a punta ----
+//
+// API de producción que dev-backend tiene que crear/cablear (cmd/server/main.go, combos.go, ofertas/adaptadores/http, permisos):
+//
+//	GET  /api/ofertas/sugerencias            → 200 {"dias","desde","hasta","tickets_periodo","minimo_tickets","margen_minimo_pb","sugerencias":[S]}
+//	POST /api/ofertas/sugerencias/aceptar    {"disparadores":[ids],"complemento_id"} → 201 {"oferta": …} (BORRADOR, SUGERIDA, CRUZADA)
+//	GET  /api/ofertas/{id}/resultado         → 200 R (409 oferta_sin_resultado con un BORRADOR)
+//	Las tres, vedadas al Cajero (403 sin_permiso). svcOfertas.ConVentas(ofventas.Nuevo(svcPOS), cfgCombos) después de crear svcPOS;
+//	config/combos.json (cargarConfigCombos / decodificarConfigCombos, ver combos_test.go).
+
+type sugerenciaHTTP struct {
+	Titulo       string `json:"titulo"`
+	Disparadores []struct {
+		ProductoID int64 `json:"producto_id"`
+	} `json:"disparadores"`
+	Complemento struct {
+		ProductoID int64 `json:"producto_id"`
+	} `json:"complemento"`
+	TicketsGrupo          int    `json:"tickets_grupo"`
+	DescuentoMaximoSeguro int64  `json:"descuento_maximo_seguro_centavos"`
+	DescuentoPropuesto    int64  `json:"descuento_propuesto_centavos"`
+	Aceptable             bool   `json:"aceptable"`
+	OfertaExistenteID     *int64 `json:"oferta_existente_id"`
+	SolapaConOfertaID     *int64 `json:"solapa_con_oferta_id"`
+}
+
+func (c cajaOfertas) cobrarEfectivo(monto int64) {
+	c.t.Helper()
+	s, b := c.post("/api/caja/ticket/cobrar", map[string]any{"pagos": []map[string]any{
+		{"medio": "EFECTIVO", "monto_centavos": monto, "efectivo_recibido_centavos": monto}}})
+	if s != http.StatusOK {
+		c.t.Fatalf("cobrar %d = %d %s", monto, s, b)
+	}
+}
+
+// RF-85 a, RF-85 b, CP-61 @PC-5 HU-11 «Combo sugerido desde las ventas»: 5 ventas de hamburguesa + pan + cheddar por la caja →
+// sugerencia → aceptar (BORRADOR sin efecto en la caja) → activar → vender con el descuento → resultado.
+func TestCombos_PuntaAPunta(t *testing.T) {
+	c := arrancarOfertas(t)
+	hamb := c.producto("Hamburguesa", "NORMAL", 170_000, 120_000, "7795200000028", 0)
+	pan := c.producto("Pan", "NORMAL", 102_000, 80_000, "7795200000035", 0)
+	feta := c.producto("Cheddar feta", "NORMAL", 100_000, 60_000, "7795200000042", 0)
+	for range 5 {
+		for _, cod := range []string{"7795200000028", "7795200000035", "7795200000042"} {
+			c.escanear(cod, 1)
+		}
+		c.cobrarEfectivo(372_000)
+	}
+
+	s, b := c.get("/api/ofertas/sugerencias")
+	if s != http.StatusOK {
+		t.Fatalf("GET sugerencias = %d %s", s, b)
+	}
+	var lista struct {
+		Dias           int              `json:"dias"`
+		TicketsPeriodo int              `json:"tickets_periodo"`
+		MinimoTickets  int              `json:"minimo_tickets"`
+		MargenMinimoPB int              `json:"margen_minimo_pb"`
+		Sugerencias    []sugerenciaHTTP `json:"sugerencias"`
+	}
+	if err := json.Unmarshal(b, &lista); err != nil || lista.Dias != 90 || lista.TicketsPeriodo != 5 || lista.MinimoTickets != 5 || lista.MargenMinimoPB != 1500 {
+		t.Fatalf("encabezado = %s (%v)", b, err)
+	}
+	var sug *sugerenciaHTTP
+	for i, g := range lista.Sugerencias {
+		if g.Titulo == "Hamburguesa + Pan → Cheddar feta" {
+			sug = &lista.Sugerencias[i]
+		}
+	}
+	if sug == nil || len(sug.Disparadores) != 2 || sug.Complemento.ProductoID != feta || sug.TicketsGrupo != 5 || !sug.Aceptable ||
+		sug.DescuentoMaximoSeguro != 73_000 || sug.DescuentoPropuesto != 36_500 {
+		t.Fatalf("sugerencia = %+v en %s", sug, b)
+	}
+
+	// Aceptar: un BORRADOR SUGERIDA/CRUZADA; el cliente no manda el descuento.
+	cuerpo := map[string]any{"disparadores": []int64{hamb, pan}, "complemento_id": feta}
+	s, b = c.post("/api/ofertas/sugerencias/aceptar", cuerpo)
+	if s != http.StatusCreated {
+		t.Fatalf("POST aceptar = %d %s", s, b)
+	}
+	var acept struct {
+		Oferta struct {
+			ID                int64  `json:"id"`
+			Estado            string `json:"estado"`
+			Origen            string `json:"origen"`
+			Tipo              string `json:"tipo"`
+			DescuentoCentavos int64  `json:"descuento_centavos"`
+		} `json:"oferta"`
+	}
+	if err := json.Unmarshal(b, &acept); err != nil || acept.Oferta.Estado != "BORRADOR" || acept.Oferta.Origen != "SUGERIDA" ||
+		acept.Oferta.Tipo != "CRUZADA" || acept.Oferta.DescuentoCentavos != 36_500 {
+		t.Fatalf("oferta aceptada = %s (%v)", b, err)
+	}
+	id := acept.Oferta.ID
+	if s, b = c.post("/api/ofertas/sugerencias/aceptar", cuerpo); s != http.StatusConflict || codigoDe(b) != "sugerencia_ya_aceptada" {
+		t.Fatalf("segunda aceptación = %d %s; quiero 409 sugerencia_ya_aceptada", s, b)
+	}
+	if s, b = c.get(fmt.Sprintf("/api/ofertas/%d/resultado", id)); s != http.StatusConflict || codigoDe(b) != "oferta_sin_resultado" {
+		t.Fatalf("resultado de un borrador = %d %s; quiero 409 oferta_sin_resultado", s, b)
+	}
+
+	// Un borrador no toca la caja: escanear H, P y C no genera ningún ajuste.
+	c.escanear("7795200000028", 1)
+	c.escanear("7795200000035", 1)
+	v := c.escanear("7795200000042", 1)
+	for _, it := range v.Items {
+		if it.Tipo == "AJUSTE" {
+			t.Fatalf("el borrador generó un ajuste: %+v", it)
+		}
+	}
+	if v.TotalFinalCentavos != 372_000 {
+		t.Fatalf("total con borrador = %d; quiero 372.000", v.TotalFinalCentavos)
+	}
+	if s, b = c.post("/api/caja/ticket/cancelar", map[string]any{"motivo": "Prueba de combo"}); s != http.StatusOK {
+		t.Fatalf("cancelar = %d %s", s, b)
+	}
+
+	// Activar (cumple el piso: sin PIN) y vender con el descuento de $365.
+	if s, b = c.post(fmt.Sprintf("/api/ofertas/%d/activar", id), nil); s != http.StatusOK {
+		t.Fatalf("activar = %d %s", s, b)
+	}
+	c.escanear("7795200000028", 1)
+	c.escanear("7795200000035", 1)
+	v = c.escanear("7795200000042", 1)
+	const total = 372_000 - 36_500
+	if v.TotalFinalCentavos != total {
+		t.Fatalf("total con la oferta = %d; quiero %d", v.TotalFinalCentavos, total)
+	}
+	c.cobrarEfectivo(total)
+
+	s, b = c.get(fmt.Sprintf("/api/ofertas/%d/resultado", id))
+	if s != http.StatusOK {
+		t.Fatalf("GET resultado = %d %s", s, b)
+	}
+	var r struct {
+		OfertaID        int64  `json:"oferta_id"`
+		Estado          string `json:"estado"`
+		Final           bool   `json:"final"`
+		VentasAsociadas int    `json:"ventas_asociadas"`
+		Oferta          struct {
+			MontoCentavos    int64 `json:"monto_centavos"`
+			GananciaCentavos int64 `json:"ganancia_centavos"`
+		} `json:"oferta"`
+		Conjunto struct {
+			MontoCentavos           int64 `json:"monto_centavos"`
+			CostoCentavos           int64 `json:"costo_centavos"`
+			MargenRequeridoCentavos int64 `json:"margen_requerido_centavos"`
+			CumplePiso              bool  `json:"cumple_piso"`
+		} `json:"conjunto"`
+	}
+	if err := json.Unmarshal(b, &r); err != nil {
+		t.Fatalf("resultado = %s (%v)", b, err)
+	}
+	// La oferta: el cheddar con $365 menos ($635, costo $600); el conjunto: los tres ($3.355, costo $2.600, requerido $390).
+	if r.OfertaID != id || r.Estado != "ACTIVA" || r.Final || r.VentasAsociadas != 1 || r.Oferta.MontoCentavos != 63_500 || r.Oferta.GananciaCentavos != 3_500 ||
+		r.Conjunto.MontoCentavos != total || r.Conjunto.CostoCentavos != 260_000 || r.Conjunto.MargenRequeridoCentavos != 39_000 || !r.Conjunto.CumplePiso {
+		t.Fatalf("resultado = %s", b)
+	}
+}
+
+// RN-21 @PC-5: combos sugeridos y resultado son del Dueño (Cajero: 403 sin_permiso).
+func TestCombos_CajeroSinPermiso(t *testing.T) {
+	c := arrancarOfertas(t)
+	c.cajeroEnCaja()
+	for _, r := range []struct{ metodo, ruta string }{
+		{"GET", "/api/ofertas/sugerencias"}, {"POST", "/api/ofertas/sugerencias/aceptar"}, {"GET", "/api/ofertas/1/resultado"},
+	} {
+		var cuerpo any
+		if r.metodo != "GET" {
+			cuerpo = map[string]any{}
+		}
+		if s, b := c.pedir(r.metodo, r.ruta, cuerpo, c.origin); s != http.StatusForbidden || codigoDe(b) != "sin_permiso" {
+			t.Errorf("Cajero %s %s = %d %s; quiero 403 sin_permiso", r.metodo, r.ruta, s, b)
+		}
+	}
+}

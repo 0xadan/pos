@@ -171,7 +171,7 @@ func idsDe(o dominio.Oferta) []int64 {
 // controlarSolape rechaza una oferta cuyo producto ya está en otra ACTIVA con vigencia
 // superpuesta (AD-4).
 func (s *Servicio) controlarSolape(ctx context.Context, q db.Ejecutor, o dominio.Oferta, excluirID int64) error {
-	cs, err := s.repo.Solapadas(ctx, q, idsDe(o), o.VigenciaDesde, o.VigenciaHasta, excluirID)
+	cs, err := s.repo.Solapadas(ctx, q, idsDe(o), o.VigenciaDesde, o.VigenciaHasta, excluirID, false)
 	if err != nil || len(cs) == 0 {
 		return err
 	}
@@ -252,6 +252,11 @@ func (s *Servicio) auditarPiso(ctx context.Context, tx db.Ejecutor, a *autorizac
 
 // Crear da de alta una oferta ACTIVA (por defecto) o en BORRADOR (RF-14, RN-25).
 func (s *Servicio) Crear(ctx context.Context, p PedidoOferta) (Oferta, error) {
+	return s.crear(ctx, p, "MANUAL", nil)
+}
+
+// crear es Crear con el origen de la oferta y controles extra dentro de la transacción de escritura.
+func (s *Servicio) crear(ctx context.Context, p PedidoOferta, origen string, enTx func(tx db.Ejecutor, o dominio.Oferta) error) (Oferta, error) {
 	estado := p.Estado
 	switch estado {
 	case "":
@@ -288,8 +293,13 @@ func (s *Servicio) Crear(ctx context.Context, p PedidoOferta) (Oferta, error) {
 				return err
 			}
 		}
+		if enTx != nil {
+			if err := enTx(tx, o); err != nil {
+				return err
+			}
+		}
 		var err error
-		id, err = s.repo.Insertar(ctx, tx, Guardada{Oferta: o, Estado: estado, Origen: "MANUAL"}, s.ahora())
+		id, err = s.repo.Insertar(ctx, tx, Guardada{Oferta: o, Estado: estado, Origen: origen}, s.ahora())
 		if err != nil {
 			return err
 		}
