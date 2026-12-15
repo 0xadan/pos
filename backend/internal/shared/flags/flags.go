@@ -51,6 +51,7 @@ type Features struct {
 	RepartoEnabled                  bool                 `json:"reparto_enabled"`
 	VisorClienteEnabled             bool                 `json:"visor_cliente_enabled"`
 	IAModuleEnabled                 bool                 `json:"ia_module_enabled"`
+	AsistenteEnabled                bool                 `json:"asistente_enabled"` // asistente IA de consultas (RN-24); si falta vale false
 	MultiCUITEnabled                bool                 `json:"multi_cuit_enabled"`
 	Terminales                      []string             `json:"terminales"`
 	MPIntegracionEnabled            bool                 `json:"mp_integracion_enabled"`
@@ -70,6 +71,8 @@ type Features struct {
 const (
 	claveFiadoPlazoDias      = "fiado_plazo_dias"
 	fiadoPlazoDiasPorDefecto = 30
+
+	claveAsistenteEnabled = "asistente_enabled"
 
 	claveOfertaMargenMinimoPB      = "oferta_margen_minimo_pb"
 	ofertaMargenMinimoPBPorDefecto = 1500
@@ -188,8 +191,8 @@ func exigirCampos(crudo []byte, tipo reflect.Type, ruta string) error {
 		campo := tipo.Field(i)
 		clave := campo.Tag.Get("json")
 		valor, ok := m[clave]
-		if !ok && ruta == "" && (clave == claveFiadoPlazoDias || clave == claveOfertaMargenMinimoPB) {
-			continue // claves opcionales: si faltan valen 30 y 1500
+		if !ok && ruta == "" && (clave == claveFiadoPlazoDias || clave == claveOfertaMargenMinimoPB || clave == claveAsistenteEnabled) {
+			continue // claves opcionales: si faltan valen 30, 1500 y false
 		}
 		if !ok || string(bytes.TrimSpace(valor)) == "null" {
 			return fmt.Errorf("falta el campo %s", ruta+clave)

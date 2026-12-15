@@ -1,0 +1,552 @@
+// RF-82, RN-24: las 11 funciones de lectura del asistente solo dejan salir datos
+// de lista blanca (T-PC5-10, tanda 3).
+package herramientas_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	catdominio "pos/backend/internal/catalogo/dominio"
+	catservicio "pos/backend/internal/catalogo/servicio"
+	"pos/backend/internal/compras_ia/adaptadores/herramientas"
+	"pos/backend/internal/compras_ia/dominio"
+	condominio "pos/backend/internal/contabilidad/dominio"
+	ofdominio "pos/backend/internal/ofertas/dominio"
+	ofservicio "pos/backend/internal/ofertas/servicio"
+	pagdominio "pos/backend/internal/pagos/dominio"
+	posdominio "pos/backend/internal/pos/dominio"
+	posservicio "pos/backend/internal/pos/servicio"
+	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/reloj"
+)
+
+// --- fakes ---
+
+type fakeInformes struct {
+	inf          posdominio.Informe
+	rent         posservicio.ResultadoRentabilidad
+	desde, hasta string
+}
+
+func (f *fakeInformes) InformeVentas(_ context.Context, d, h string) (posdominio.Informe, error) {
+	f.desde, f.hasta = d, h
+	return f.inf, nil
+}
+
+func (f *fakeInformes) Rentabilidad(_ context.Context, d, h string) (posservicio.ResultadoRentabilidad, error) {
+	f.desde, f.hasta = d, h
+	return f.rent, nil
+}
+
+type fakeBuscador struct{ r posdominio.ResultadoBusqueda }
+
+func (f fakeBuscador) BuscarParaConsultor(context.Context, string) (posdominio.ResultadoBusqueda, error) {
+	return f.r, nil
+}
+
+type fakeCatalogo struct {
+	hist []catdominio.HistorialPrecio
+	etq  []catdominio.Etiqueta
+}
+
+func (f fakeCatalogo) Historial(context.Context, int64) ([]catdominio.HistorialPrecio, error) {
+	return f.hist, nil
+}
+
+func (f fakeCatalogo) Etiquetas(context.Context, catdominio.EstadoEtiqueta) ([]catdominio.Etiqueta, error) {
+	return f.etq, nil
+}
+
+type fakeCompras struct {
+	lista  []catdominio.Compra
+	porID  map[int64]catdominio.Compra
+	provs  []catdominio.Proveedor
+	filtro catservicio.FiltroCompras
+}
+
+func (f *fakeCompras) Compras(_ context.Context, fl catservicio.FiltroCompras) ([]catdominio.Compra, error) {
+	f.filtro = fl
+	return f.lista, nil
+}
+
+func (f *fakeCompras) Compra(_ context.Context, id int64) (catdominio.Compra, error) {
+	return f.porID[id], nil
+}
+
+func (f *fakeCompras) Proveedores(context.Context, bool) ([]catdominio.Proveedor, error) {
+	return f.provs, nil
+}
+
+type fakeOfertas struct{ os []ofservicio.Oferta }
+
+func (f fakeOfertas) Ofertas(context.Context, ofservicio.Estado) ([]ofservicio.Oferta, error) {
+	return f.os, nil
+}
+
+type fakeCobros struct{ cs []pagdominio.CobroRecibido }
+
+func (f fakeCobros) ListarCobrosRecibidos(context.Context, int64, pagdominio.EstadoCobroRecibido, int) ([]pagdominio.CobroRecibido, []pagdominio.EstadoConsultaCuenta, error) {
+	return f.cs, nil, nil
+}
+
+type fakeTurnos struct{ t *condominio.Turno }
+
+func (f fakeTurnos) TurnoAbierto(context.Context) (*condominio.Turno, error) { return f.t, nil }
+
+// ahora: 2026-12-15 12:00 UTC = 09:00 en Buenos Aires.
+var ahora = time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+
+func id64(n int64) *int64 { return &n }
+
+func cen(n int64) *dinero.Centavos { c := dinero.Centavos(n); return &c }
+
+// entorno arma datos con marcas que NO tienen que salir.
+type entorno struct {
+	inf *fakeInformes
+	cmp *fakeCompras
+	dep herramientas.Dependencias
+}
+
+func nuevoEntorno() *entorno {
+	marca := "Marolio"
+	e := &entorno{}
+	e.inf = &fakeInformes{
+		inf: posdominio.Informe{
+			Tickets: 3, VentasCentavos: 300000, DevolucionesCentavos: 10000, NetoCentavos: 290000, TicketPromedioCentavos: 100000,
+			Dias: []posdominio.FilaDiaInforme{{Fecha: "2026-12-14", Tickets: 3, VentasCentavos: 300000, DevolucionesCentavos: 10000, NetoCentavos: 290000}},
+			Medios: []posdominio.FilaMedioInforme{
+				{Medio: posdominio.MedioEfectivo, MontoCentavos: 100000},
+				{Medio: posdominio.MedioQR, MontoCentavos: 90000},
+				{Medio: posdominio.MedioFiado, MontoCentavos: 123456},
+				{Medio: posdominio.MedioSenasEnvases, MontoCentavos: 777},
+			},
+			Rubros: []posdominio.FilaRubroInforme{{RubroID: id64(1), Nombre: "Almacén", MontoCentavos: 200000}},
+		},
+		rent: posservicio.ResultadoRentabilidad{Rentabilidad: posdominio.Rentabilidad{
+			Totales: posdominio.ImportesRentabilidad{MontoCentavos: 500000, CostoCentavos: 300000, GananciaCentavos: 200000, ComisionCentavos: 5000, NetaCentavos: 195000},
+			Productos: []posdominio.FilaProductoRentabilidad{
+				{ProductoID: id64(10), Nombre: "Yerba 1 kg", CantidadMilesimas: 12000, Unidad: "u", Tickets: 4, ImportesRentabilidad: posdominio.ImportesRentabilidad{MontoCentavos: 120000, CostoCentavos: 80000, GananciaCentavos: 40000, NetaCentavos: 40000}},
+				{ProductoID: id64(11), Nombre: "Aceite", CantidadMilesimas: 5000, Unidad: "u", ImportesRentabilidad: posdominio.ImportesRentabilidad{MontoCentavos: 250000, CostoCentavos: 100000, GananciaCentavos: 150000, NetaCentavos: 150000}},
+				{Nombre: "Fiado de Juan Pérez DNI 30111222", ImportesRentabilidad: posdominio.ImportesRentabilidad{MontoCentavos: 5000, NetaCentavos: 5000}},
+				{Nombre: "Otro texto libre del cajero", ImportesRentabilidad: posdominio.ImportesRentabilidad{MontoCentavos: 7000, NetaCentavos: 7000}},
+			},
+			Rubros:                  []posdominio.FilaRubroRentabilidad{{RubroID: id64(1), Nombre: "Almacén", ImportesRentabilidad: posdominio.ImportesRentabilidad{MontoCentavos: 400000, NetaCentavos: 100000}}},
+			CuentaCorrienteCentavos: 424242,
+			Avisos:                  []posdominio.AvisoComision{{CuentaCobroID: 9, Cuenta: "MP Principal", Mensaje: "AVISO-INTERNO"}},
+		}},
+	}
+	e.cmp = &fakeCompras{
+		lista: []catdominio.Compra{
+			{ID: 2, ProveedorID: 7, UsuarioID: 99, Fecha: "2026-12-10", TotalCentavos: 50000, NumeroComprobante: ptr("FAC-SECRETA-1")},
+			{ID: 1, ProveedorID: 8, UsuarioID: 99, Fecha: "2026-12-01", TotalCentavos: 30000},
+		},
+		porID: map[int64]catdominio.Compra{
+			2: {ID: 2, ProveedorID: 7, Fecha: "2026-12-10", Items: []catdominio.ItemCompra{{ProductoID: 10, Descripcion: "Yerba", CostoUnitario: 8500}, {ProductoID: 11, CostoUnitario: 9000}}},
+			1: {ID: 1, ProveedorID: 8, Fecha: "2026-12-01", Items: []catdominio.ItemCompra{{ProductoID: 10, Descripcion: "Yerba", CostoUnitario: 8000}}},
+		},
+		provs: []catdominio.Proveedor{
+			{ID: 7, DatosProveedor: catdominio.DatosProveedor{Nombre: "Distribuidora Sur", CUIT: ptr("30-CUIT-PROV"), Telefono: ptr("TEL-PROV-123")}},
+			{ID: 8, DatosProveedor: catdominio.DatosProveedor{Nombre: "Mayorista Norte", Notas: ptr("NOTA-PROV")}},
+		},
+	}
+	e.dep = herramientas.Dependencias{
+		Informes: e.inf,
+		Buscador: fakeBuscador{posdominio.ResultadoBusqueda{Filas: []posdominio.FilaBusqueda{{
+			ProductoID: 10, Nombre: "Yerba 1 kg", Marca: &marca, Tipo: "NORMAL", PrecioVentaCentavos: cen(12000),
+			CodigoGenerico: ptr("CODGEN"), Referencia: ptr("REF-INT"), Codigo: ptr("7790001"), RubroNombre: "Almacén", CategoriaNombre: "Yerbas",
+		}}}},
+		Catalogo: fakeCatalogo{
+			hist: []catdominio.HistorialPrecio{{ID: 1, ProductoID: 10, UsuarioID: 77, Campo: catdominio.CampoCosto, ValorAnteriorCentavos: cen(7000), ValorNuevoCentavos: cen(8000), Origen: "MANUAL", FechaHora: ahora}},
+			etq:  []catdominio.Etiqueta{{ID: 5, ProductoID: 10, Nombre: "Yerba 1 kg", Motivo: "PRECIO", Estado: catdominio.EtiquetaPendiente, PrecioCentavos: cen(12000), PrecioAnteriorCentavos: cen(11000)}},
+		},
+		Compras: e.cmp,
+		Ofertas: fakeOfertas{[]ofservicio.Oferta{
+			{ID: 3, Oferta: ofdominio.Oferta{Titulo: "2x1 yerba", Tipo: ofdominio.TipoPrecio, PrecioCentavos: 20000, MargenMinimoPB: 1500,
+				VigenciaDesde: ahora, VigenciaHasta: ahora.AddDate(0, 0, 3), Items: []ofdominio.ItemOferta{{ProductoID: 10, CostoCentavos: 8000, CostoReal: true}}},
+				Estado: ofservicio.EstadoActiva, Vigente: true, Origen: "MANUAL", Evaluacion: ofdominio.Evaluacion{}},
+			{ID: 4, Oferta: ofdominio.Oferta{Titulo: "Vencida"}, Estado: ofservicio.EstadoActiva, Vigente: false},
+		}},
+		Cobros: fakeCobros{[]pagdominio.CobroRecibido{
+			{ID: 1, CuentaCobroID: 2, CuentaNombre: "MP Principal", IDExterno: "MP-ID-SECRETO", OperacionID: "OPERACION-X", E2EFin: "E2E-Y", Monto: 150000,
+				FechaPago: ahora.Add(-24 * time.Hour), Tipo: pagdominio.TipoCobroTransferenciaCVU, Estado: pagdominio.CobroRecibidoARevisar,
+				MotivoARevisar: "MOTIVO-INTERNO", ComisionReal: cen(555), VentaNumeroTicket: id64(4242)},
+			{ID: 2, CuentaNombre: "Vieja", Monto: 1, FechaPago: ahora.AddDate(0, -3, 0), Tipo: pagdominio.TipoCobroOtroIngreso, Estado: pagdominio.CobroRecibidoNoEsVenta},
+		}},
+		Turnos: fakeTurnos{&condominio.Turno{ID: 1, Estado: "ABIERTO", FondoFijoCentavos: 777700, Apertura: ahora.Add(-3 * time.Hour), UsuarioID: 5, UsuarioNombre: "Cajera Ana", DispositivoID: 1, DispositivoNombre: "Caja PC"}},
+		Reloj:  reloj.NuevoFalso(ahora),
+	}
+	return e
+}
+
+func ptr[T any](v T) *T { return &v }
+
+func ejecutar(t *testing.T, e *entorno, nombre string, args map[string]any) (dominio.Resultado, string) {
+	t.Helper()
+	cat, err := dominio.NuevoCatalogoAsistente(herramientas.Todas(e.dep)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, ok := cat.Buscar(nombre)
+	if !ok {
+		t.Fatalf("falta %s", nombre)
+	}
+	va, err := dominio.ValidarArgumentos(h.Declaracion(), args)
+	if err != nil {
+		t.Fatalf("%s: %v", nombre, err)
+	}
+	r, err := h.Ejecutar(t.Context(), va)
+	if err != nil {
+		t.Fatalf("%s: %v", nombre, err)
+	}
+	b, err := json.Marshal(r.Datos)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r, string(b)
+}
+
+func claves(t *testing.T, js string) map[string]bool {
+	t.Helper()
+	var v any
+	if err := json.Unmarshal([]byte(js), &v); err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]bool{}
+	var rec func(any)
+	rec = func(x any) {
+		switch x := x.(type) {
+		case map[string]any:
+			for k, v := range x {
+				out[k] = true
+				rec(v)
+			}
+		case []any:
+			for _, v := range x {
+				rec(v)
+			}
+		}
+	}
+	rec(v)
+	return out
+}
+
+var rangoSemana = map[string]any{"desde": "2026-12-09", "hasta": "2026-12-15"}
+
+// llamadas de cada función con argumentos válidos.
+var casos = []struct {
+	nombre string
+	args   map[string]any
+	// permitidas son las únicas claves JSON que pueden aparecer (lista blanca).
+	permitidas []string
+}{
+	{dominio.HerrVentasResumen, rangoSemana, []string{"desde", "hasta", "tickets", "ventas_centavos", "ventas", "devoluciones_centavos", "devoluciones", "neto_centavos", "neto", "ticket_promedio_centavos", "ticket_promedio", "dias", "medios", "rubros", "fecha", "nombre", "monto_centavos", "monto"}},
+	{dominio.HerrProductosMasVendidos, map[string]any{"dias": int64(7)}, []string{"desde", "hasta", "productos", "producto_id", "producto", "unidad", "cantidad_milesimas", "cantidad", "monto_centavos", "monto"}},
+	{dominio.HerrBuscarProducto, map[string]any{"texto": "yerba"}, []string{"productos", "hay_mas", "producto_id", "nombre", "marca", "rubro", "categoria", "tipo", "precio_centavos", "precio", "precio_kg_centavos", "precio_kg"}},
+	{dominio.HerrHistorialPrecioCosto, map[string]any{"producto_id": int64(10)}, []string{"producto_id", "cambios", "fecha", "campo", "anterior_centavos", "anterior", "nuevo_centavos", "nuevo", "origen"}},
+	{dominio.HerrEtiquetasPendientes, map[string]any{}, []string{"etiquetas", "producto_id", "nombre", "motivo", "precio_centavos", "precio"}},
+	{dominio.HerrOfertasVigentes, map[string]any{}, []string{"ofertas", "id", "titulo", "tipo", "precio_centavos", "precio", "cantidad_minima", "descuento_centavos", "descuento", "descuento_pb", "vigencia_desde", "vigencia_hasta"}},
+	{dominio.HerrCobrosRecibidos, rangoSemana, []string{"cobros", "cuenta", "monto_centavos", "monto", "fecha", "tipo", "estado"}},
+	{dominio.HerrCajaTurnoActual, map[string]any{}, []string{"abierto", "abierto_desde"}},
+	{dominio.HerrRentabilidad, rangoSemana, []string{"desde", "hasta", "totales", "rubros", "productos", "producto_id", "nombre", "monto_centavos", "monto", "costo_centavos", "costo", "ganancia_centavos", "ganancia", "comision_centavos", "comision", "neta_centavos", "neta", "estimada"}},
+	{dominio.HerrComprasResumen, rangoSemana, []string{"desde", "hasta", "cantidad", "total_centavos", "total", "por_proveedor", "proveedor", "compras", "id", "fecha", "totales", "total_centavos"}},
+	{dominio.HerrCompararCostos, map[string]any{"producto_id": int64(10)}, []string{"producto_id", "desde", "hasta", "proveedores", "proveedor", "fecha", "costo_unitario_centavos", "costo_unitario"}},
+}
+
+// prohibidos son datos que el modelo nunca tiene que ver (RN-24).
+var prohibidos = []string{
+	"FIADO", "Fiado", "SENAS", "123456", "$1.234,56", "424242", "30111222", "Juan", "texto libre", "Otro texto",
+	"MP-ID-SECRETO", "OPERACION-X", "E2E-Y", "MOTIVO-INTERNO", "555", "4242", "AVISO-INTERNO",
+	"777700", "7.777", "Cajera", "Ana", "Caja PC",
+	"CUIT-PROV", "TEL-PROV", "NOTA-PROV", "FAC-SECRETA",
+	"CODGEN", "REF-INT", "7790001", "mp_user", "token", "pin", "clave",
+}
+
+// RN-24: lista blanca de datos; arqueo ciego (RN-22); sin clientes ni fiado.
+func TestHerramientas_ListaBlanca(t *testing.T) {
+	e := nuevoEntorno()
+	if n := len(herramientas.Todas(e.dep)); n != 11 {
+		t.Fatalf("hay %d herramientas; quiero 11", n)
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			_, js := ejecutar(t, e, c.nombre, c.args)
+			for _, p := range prohibidos {
+				if strings.Contains(js, p) {
+					t.Errorf("la salida contiene %q: %s", p, js)
+				}
+			}
+			for k := range claves(t, js) {
+				if !slices.Contains(c.permitidas, k) {
+					t.Errorf("clave %q fuera de la lista blanca: %s", k, js)
+				}
+			}
+		})
+	}
+}
+
+// RN-24: las 11 son de lectura, con nombres distintos y declaradas siempre.
+func TestHerramientas_Declaraciones(t *testing.T) {
+	hs := herramientas.Todas(nuevoEntorno().dep)
+	vistos := map[string]bool{}
+	for _, h := range hs {
+		d := h.Declaracion()
+		if d.Clase != dominio.ClaseLectura || d.Descripcion == "" || vistos[d.Nombre] {
+			t.Errorf("declaración inválida: %+v", d)
+		}
+		vistos[d.Nombre] = true
+	}
+	for _, c := range casos {
+		if !vistos[c.nombre] {
+			t.Errorf("falta %s", c.nombre)
+		}
+	}
+	if _, err := dominio.NuevoCatalogoAsistente(hs...); err != nil {
+		t.Error(err)
+	}
+}
+
+// RN-24: las interfaces angostas solo declaran métodos de lectura de una lista blanca.
+func TestHerramientas_SoloMetodosDeLectura(t *testing.T) {
+	permitidos := map[string][]string{
+		"Informes": {"InformeVentas", "Rentabilidad"},
+		"Buscador": {"BuscarParaConsultor"},
+		"Catalogo": {"Historial", "Etiquetas"},
+		"Compras":  {"Compras", "Compra", "Proveedores"},
+		"Ofertas":  {"Ofertas"},
+		"Cobros":   {"ListarCobrosRecibidos"},
+		"Turnos":   {"TurnoAbierto"},
+	}
+	entradas, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	vistas := map[string]bool{}
+	for _, en := range entradas {
+		n := en.Name()
+		if en.IsDir() || !strings.HasSuffix(n, ".go") || strings.HasSuffix(n, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), n, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range f.Decls {
+			gd, ok := d.(*ast.GenDecl)
+			if !ok {
+				continue
+			}
+			for _, sp := range gd.Specs {
+				ts, ok := sp.(*ast.TypeSpec)
+				if !ok {
+					continue
+				}
+				it, ok := ts.Type.(*ast.InterfaceType)
+				if !ok || !ts.Name.IsExported() {
+					continue
+				}
+				quiero, hay := permitidos[ts.Name.Name]
+				if !hay {
+					t.Errorf("interfaz %s no está en la lista blanca", ts.Name.Name)
+					continue
+				}
+				vistas[ts.Name.Name] = true
+				for _, m := range it.Methods.List {
+					for _, nom := range m.Names {
+						if !slices.Contains(quiero, nom.Name) {
+							t.Errorf("%s.%s no está permitido", ts.Name.Name, nom.Name)
+						}
+					}
+				}
+			}
+		}
+	}
+	for k := range permitidos {
+		if !vistas[k] {
+			t.Errorf("no se encontró la interfaz %s", k)
+		}
+	}
+}
+
+// RF-82, RF-22, CP-52: el ranking sale de Rentabilidad sin recalcular.
+func TestHerramientas_MasVendidosDesdeRentabilidad(t *testing.T) {
+	e := nuevoEntorno()
+	r, js := ejecutar(t, e, dominio.HerrProductosMasVendidos, map[string]any{"dias": int64(7), "limite": int64(10)})
+	if e.inf.desde != "2026-12-09" || e.inf.hasta != "2026-12-15" {
+		t.Errorf("período = %s..%s; quiero 2026-12-09..2026-12-15 (día local)", e.inf.desde, e.inf.hasta)
+	}
+	var out struct {
+		Productos []struct {
+			ProductoID *int64 `json:"producto_id"`
+			Producto   string `json:"producto"`
+			Cantidad   int64  `json:"cantidad_milesimas"`
+			Monto      int64  `json:"monto_centavos"`
+			Texto      string `json:"monto"`
+		} `json:"productos"`
+	}
+	if err := json.Unmarshal([]byte(js), &out); err != nil {
+		t.Fatal(err)
+	}
+	// Orden por monto desc: Aceite 250000, Yerba 120000, varios 12000 (5000 + 7000).
+	if len(out.Productos) != 3 || r.Filas != 3 {
+		t.Fatalf("filas = %d; %s", len(out.Productos), js)
+	}
+	for i, quiero := range []struct {
+		nombre string
+		cant   int64
+		monto  int64
+	}{{"Aceite", 5000, 250000}, {"Yerba 1 kg", 12000, 120000}, {"Sin producto / varios", 0, 12000}} {
+		p := out.Productos[i]
+		if p.Producto != quiero.nombre || p.Cantidad != quiero.cant || p.Monto != quiero.monto {
+			t.Errorf("fila %d = %+v; quiero %+v", i, p, quiero)
+		}
+	}
+	if out.Productos[0].Texto != "$2.500" {
+		t.Errorf("texto = %q; quiero $2.500", out.Productos[0].Texto)
+	}
+	// Con límite 2 se corta y avisa.
+	r2, _ := ejecutar(t, e, dominio.HerrProductosMasVendidos, map[string]any{"limite": int64(2)})
+	if r2.Filas != 2 || !r2.Recortado {
+		t.Errorf("limite 2: filas=%d recortado=%v", r2.Filas, r2.Recortado)
+	}
+}
+
+// RF-64: ventas_resumen no manda fiado ni señas, pero sí los demás medios.
+func TestHerramientas_VentasSinFiado(t *testing.T) {
+	_, js := ejecutar(t, nuevoEntorno(), dominio.HerrVentasResumen, rangoSemana)
+	var out struct {
+		Medios []struct{ Nombre string } `json:"medios"`
+		Neto   int64                     `json:"neto_centavos"`
+	}
+	if err := json.Unmarshal([]byte(js), &out); err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Medios) != 2 || out.Medios[0].Nombre != "EFECTIVO" || out.Medios[1].Nombre != "QR" || out.Neto != 290000 {
+		t.Errorf("medios = %+v neto = %d", out.Medios, out.Neto)
+	}
+}
+
+// RF-22, RN-26: rentabilidad con totales y sin recalcular.
+func TestHerramientas_Rentabilidad(t *testing.T) {
+	e := nuevoEntorno()
+	_, js := ejecutar(t, e, dominio.HerrRentabilidad, rangoSemana)
+	var out struct {
+		Totales struct {
+			Monto     int64  `json:"monto_centavos"`
+			Costo     int64  `json:"costo_centavos"`
+			Ganancia  int64  `json:"ganancia_centavos"`
+			Comision  int64  `json:"comision_centavos"`
+			Neta      int64  `json:"neta_centavos"`
+			NetaTexto string `json:"neta"`
+		}
+		Productos []struct{ Nombre string }
+	}
+	if err := json.Unmarshal([]byte(js), &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.Totales.Monto != 500000 || out.Totales.Costo != 300000 || out.Totales.Ganancia != 200000 || out.Totales.Comision != 5000 || out.Totales.Neta != 195000 || out.Totales.NetaTexto != "$1.950" {
+		t.Errorf("totales = %+v", out.Totales)
+	}
+	if len(out.Productos) != 3 || out.Productos[2].Nombre != "Sin producto / varios" {
+		t.Errorf("productos = %+v", out.Productos)
+	}
+	if e.inf.desde != "2026-12-09" || e.inf.hasta != "2026-12-15" {
+		t.Errorf("período = %s..%s", e.inf.desde, e.inf.hasta)
+	}
+}
+
+// RF-82: compras_resumen junta por proveedor con nombre y sin datos de contacto.
+func TestHerramientas_ComprasResumen(t *testing.T) {
+	e := nuevoEntorno()
+	_, js := ejecutar(t, e, dominio.HerrComprasResumen, map[string]any{"desde": "2026-12-01", "hasta": "2026-12-15"})
+	var out struct {
+		Total      int64  `json:"total_centavos"`
+		TotalTexto string `json:"total"`
+		Cantidad   int
+		PorProv    []struct {
+			Proveedor string
+			Compras   int
+			Total     int64 `json:"total_centavos"`
+		} `json:"por_proveedor"`
+	}
+	if err := json.Unmarshal([]byte(js), &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.Total != 80000 || out.TotalTexto != "$800" || out.Cantidad != 2 || len(out.PorProv) != 2 ||
+		out.PorProv[0].Proveedor != "Distribuidora Sur" || out.PorProv[0].Total != 50000 {
+		t.Errorf("salida = %+v", out)
+	}
+	if e.cmp.filtro.Desde != "2026-12-01" || e.cmp.filtro.Hasta != "2026-12-15" {
+		t.Errorf("filtro = %+v", e.cmp.filtro)
+	}
+}
+
+// RF-82: comparar_costos devuelve el último costo por proveedor, del más barato al más caro.
+func TestHerramientas_CompararCostos(t *testing.T) {
+	e := nuevoEntorno()
+	_, js := ejecutar(t, e, dominio.HerrCompararCostos, map[string]any{"producto_id": int64(10)})
+	var out struct {
+		Proveedores []struct {
+			Proveedor string
+			Fecha     string
+			Costo     int64  `json:"costo_unitario_centavos"`
+			Texto     string `json:"costo_unitario"`
+		}
+	}
+	if err := json.Unmarshal([]byte(js), &out); err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Proveedores) != 2 || out.Proveedores[0].Proveedor != "Mayorista Norte" || out.Proveedores[0].Costo != 8000 ||
+		out.Proveedores[1].Proveedor != "Distribuidora Sur" || out.Proveedores[1].Texto != "$85" {
+		t.Errorf("proveedores = %+v", out.Proveedores)
+	}
+	if e.cmp.filtro.Desde != "2026-09-17" || e.cmp.filtro.Hasta != "2026-12-15" {
+		t.Errorf("ventana = %+v; quiero 90 días hasta hoy", e.cmp.filtro)
+	}
+	// Un producto sin compras da lista vacía, no error.
+	_, js = ejecutar(t, e, dominio.HerrCompararCostos, map[string]any{"producto_id": int64(999)})
+	if !strings.Contains(js, `"proveedores":[]`) {
+		t.Errorf("sin compras = %s", js)
+	}
+}
+
+// RN-24: un rango inválido es un error de argumentos, no una consulta.
+func TestHerramientas_RangoInvalido(t *testing.T) {
+	e := nuevoEntorno()
+	cat, _ := dominio.NuevoCatalogoAsistente(herramientas.Todas(e.dep)...)
+	for _, a := range []map[string]any{
+		{"desde": "2026-12-10", "hasta": "2026-12-09"},
+		{"desde": "2026-01-01", "hasta": "2026-12-15"},
+	} {
+		h, _ := cat.Buscar(dominio.HerrVentasResumen)
+		va, err := dominio.ValidarArgumentos(h.Declaracion(), a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.Ejecutar(t.Context(), va); !errors.Is(err, dominio.ErrArgumentosInvalidos) {
+			t.Errorf("%v: err = %v", a, err)
+		}
+	}
+	// 92 días justos sí.
+	if _, err := mustEjecutar(t, cat, dominio.HerrVentasResumen, map[string]any{"desde": "2026-09-15", "hasta": "2026-12-15"}); err != nil {
+		t.Errorf("92 días: %v", err)
+	}
+}
+
+func mustEjecutar(t *testing.T, cat *dominio.CatalogoAsistente, n string, a map[string]any) (dominio.Resultado, error) {
+	t.Helper()
+	h, _ := cat.Buscar(n)
+	va, err := dominio.ValidarArgumentos(h.Declaracion(), a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h.Ejecutar(t.Context(), va)
+}

@@ -17,6 +17,7 @@ const (
 	loteMin, loteMax       = 1, 100
 	timeoutMin, timeoutMax = 5, 300
 	tokensMin, tokensMax   = 256, 65536
+	cupoMin, cupoMax       = 1, 200 // asistente.cupo_diario (RN-24)
 )
 
 var modeloImagenRe = regexp.MustCompile(`^[a-z0-9.-]{1,64}$`)
@@ -30,6 +31,7 @@ type Config struct {
 	TimeoutSegundos int
 	MaxOutputTokens int
 	ModeloImagen    string // RF-56; opcional en ia.json
+	CupoDiario      int    // consultas del asistente por día local (RN-24); bloque opcional "asistente"
 }
 
 // ConfigPorDefecto son los valores del config/ia.json del repositorio.
@@ -42,6 +44,7 @@ func ConfigPorDefecto() Config {
 		TimeoutSegundos: 60,
 		MaxOutputTokens: 8192,
 		ModeloImagen:    "gemini-nano-banana-3",
+		CupoDiario:      30,
 	}
 }
 
@@ -54,6 +57,12 @@ type configJSON struct {
 	TimeoutSegundos *int    `json:"timeout_segundos"`
 	MaxOutputTokens *int    `json:"max_output_tokens"`
 	ModeloImagen    *string `json:"modelo_imagen"`
+	// Asistente es el bloque opcional; "null" se distingue de la ausencia.
+	Asistente json.RawMessage `json:"asistente"`
+}
+
+type asistenteJSON struct {
+	CupoDiario json.RawMessage `json:"cupo_diario"`
 }
 
 // CargarConfig lee config/ia.json. Sin archivo, devuelve ConfigPorDefecto.
@@ -88,6 +97,12 @@ func CargarConfig(ruta string) (Config, error) {
 		TimeoutSegundos: *cj.TimeoutSegundos,
 		MaxOutputTokens: *cj.MaxOutputTokens,
 		ModeloImagen:    ConfigPorDefecto().ModeloImagen,
+		CupoDiario:      ConfigPorDefecto().CupoDiario,
+	}
+	if cj.Asistente != nil {
+		if err := c.leerAsistente(cj.Asistente); err != nil {
+			return Config{}, fmt.Errorf("config ia %s: %w", ruta, err)
+		}
 	}
 	if cj.ModeloImagen != nil {
 		c.ModeloImagen = *cj.ModeloImagen
@@ -98,12 +113,34 @@ func CargarConfig(ruta string) (Config, error) {
 	return c, nil
 }
 
+func (c *Config) leerAsistente(b json.RawMessage) error {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	var a asistenteJSON
+	if err := dec.Decode(&a); err != nil {
+		return fmt.Errorf("asistente: %w", err)
+	}
+	if bytes.Equal(bytes.TrimSpace(b), []byte("null")) {
+		return errors.New("asistente: tiene que ser un objeto")
+	}
+	if a.CupoDiario != nil {
+		var n int // un null, un decimal o un texto no entran en un int
+		if bytes.Equal(bytes.TrimSpace(a.CupoDiario), []byte("null")) || json.Unmarshal(a.CupoDiario, &n) != nil {
+			return errors.New("asistente.cupo_diario tiene que ser un entero")
+		}
+		c.CupoDiario = n
+	}
+	return nil
+}
+
 func (c Config) validar() error {
 	switch {
 	case strings.TrimSpace(c.Modelo) == "":
 		return errors.New("modelo vacío")
 	case !modeloImagenRe.MatchString(c.ModeloImagen):
 		return errors.New("modelo_imagen no es válido")
+	case c.CupoDiario < cupoMin || c.CupoDiario > cupoMax:
+		return fmt.Errorf("asistente.cupo_diario fuera de %d a %d", cupoMin, cupoMax)
 	case strings.TrimSpace(c.APIRevision) == "":
 		return errors.New("api_revision vacía")
 	case !strings.HasPrefix(c.Endpoint, "https://") || len(c.Endpoint) == len("https://"):

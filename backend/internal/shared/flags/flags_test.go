@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strconv"
+	"strings"
 	"testing"
 
 	"pos/backend/internal/shared/flags"
@@ -32,6 +33,7 @@ const features105 = `{
   "reparto_enabled": false,
   "visor_cliente_enabled": false,
   "ia_module_enabled": true,
+  "asistente_enabled": false,
   "multi_cuit_enabled": true,
   "terminales": ["manual"],
   "mp_integracion_enabled": false,
@@ -66,6 +68,7 @@ var esperado105 = flags.Features{
 	RepartoEnabled:                  false,
 	VisorClienteEnabled:             false,
 	IAModuleEnabled:                 true,
+	AsistenteEnabled:                false,
 	MultiCUITEnabled:                true,
 	Terminales:                      []string{"manual"},
 	MPIntegracionEnabled:            false,
@@ -469,4 +472,31 @@ func TestFlags_FiadoPlazoDias(t *testing.T) {
 			t.Errorf("config/features.json fiado_plazo_dias = %v; quiero 30", crudo["fiado_plazo_dias"])
 		}
 	})
+}
+
+// RN-24, 10.5: asistente_enabled es opcional (si falta vale false) y el repo lo trae apagado.
+func TestFeatures_AsistenteEnabled(t *testing.T) {
+	sin := strings.Replace(features105, "  \"asistente_enabled\": false,\n", "", 1)
+	if sin == features105 {
+		t.Fatal("no se pudo quitar la clave")
+	}
+	f, err := flags.Decodificar([]byte(sin))
+	if err != nil || f.AsistenteEnabled {
+		t.Errorf("sin la clave: %v, %v; quiero false sin error", f.AsistenteEnabled, err)
+	}
+	f, err = flags.Decodificar([]byte(strings.Replace(features105, `"asistente_enabled": false`, `"asistente_enabled": true`, 1)))
+	if err != nil || !f.AsistenteEnabled {
+		t.Errorf("con true: %v, %v", f.AsistenteEnabled, err)
+	}
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "config", "features.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var crudo map[string]any
+	if err := json.Unmarshal(b, &crudo); err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := crudo["asistente_enabled"].(bool); !ok || v {
+		t.Errorf("config/features.json asistente_enabled = %v; quiero false", crudo["asistente_enabled"])
+	}
 }

@@ -23,3 +23,10 @@ var (
 	ErrYaSinFondo       = errors.New("la foto ya no tiene fondo")
 	ErrProductoNoExiste = errors.New("el producto no existe")
 )
+
+// Asistente IA de consultas (RF-82, RN-24).
+var (
+	ErrArgumentosInvalidos = errors.New("los argumentos de la función no son válidos")
+	ErrCatalogoVacio       = errors.New("el catálogo del asistente está vacío")
+	ErrHerramientaInvalida = errors.New("la función del asistente no es válida")
+)

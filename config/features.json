@@ -15,6 +15,7 @@
   "reparto_enabled": false,
   "visor_cliente_enabled": false,
   "ia_module_enabled": true,
+  "asistente_enabled": false,
   "multi_cuit_enabled": true,
   "terminales": ["manual"],
   "mp_integracion_enabled": false,

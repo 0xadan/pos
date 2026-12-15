@@ -5,5 +5,6 @@
   "lote": 50,
   "timeout_segundos": 60,
   "max_output_tokens": 8192,
-  "modelo_imagen": "gemini-nano-banana-3"
+  "modelo_imagen": "gemini-nano-banana-3",
+  "asistente": { "cupo_diario": 30 }
 }
