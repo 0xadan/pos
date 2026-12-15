@@ -201,29 +201,29 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
 
 ### PC-5 — Ofertas, analítica y costos
 
-- [ ] **T-PC5-01 Ofertas en caja.** Precio, combo, cantidad y vigencia aplicados al escanear, convivencia con la agrupación de RF-60; venta cruzada con aviso en caja (RF-84), piso de margen (RN-25) y simulador (RF-85 b) (RF-14, RN-18).
+- [ ] **T-PC5-01 Ofertas en caja.** *(cerrada salvo [Frontend]: backend listo, falta el ABM de ofertas y la tarjeta de venta cruzada en la caja)* Precio, combo, cantidad y vigencia aplicados al escanear, convivencia con la agrupación de RF-60; venta cruzada con aviso en caja (RF-84), piso de margen (RN-25) y simulador (RF-85 b) (RF-14, RN-18).
   *Acepta:* CP-26, CP-58 a CP-61 y escenario "La oferta se aplica en caja" de HU-11.
 - [ ] **T-PC5-02 Diseñador de imagen.** *(cerrada salvo [Frontend]: backend listo, falta la pantalla «Publicar» de Ofertas)* Plantillas de posteo y de Estado, copiar imagen y texto, abrir WhatsApp Web (RF-57, RF-73).
   *Acepta:* escenario "Publicar una oferta desde la PC" de HU-11 y HU-22.
 - [ ] **T-PC5-03 Carteles A4/PDF.** *(cerrada salvo [Frontend]: backend listo, falta el botón «Cartel A4» en Ofertas)* Desde las ofertas (RF-16).
   *Acepta:* PDF A4 de una oferta con producto, precio y vigencia.
-- [ ] **T-PC5-04 Fotos de productos desde la PC.** Archivo o webcam, quitar fondo con el adaptador LLM (falso en pruebas) (RF-56).
+- [ ] **T-PC5-04 Fotos de productos desde la PC.** *(cerrada salvo [Frontend]: backend listo, falta la foto en la ficha del producto)* Archivo o webcam, quitar fondo con el adaptador LLM (falso en pruebas) (RF-56).
   *Acepta:* foto cargada desde archivo y desde webcam, con el fondo quitado por el adaptador falso.
 - [ ] **T-PC5-05 Visor cliente.** *(cerrada salvo [Frontend]: backend listo, falta la pantalla `/visor-cliente`)* Segunda pantalla por WebSocket (RF-52).
   *Acepta:* CP-16.
 - [ ] **T-PC5-06 Ranking, rentabilidad neta y mapa de productos.** *(cerrada salvo [Frontend]: backend listo, falta la pantalla de rentabilidad y mapa)* Real y estimada, con ajustes prorrateados, comisiones de cobro por cuenta y medio, y clasificación Estrella / Gancho / Inmovilizado / A revisar (RF-22, RN-17, RN-08, RN-26).
   *Acepta:* el ranking distingue ganancia real de estimada y suma igual que el informe de ventas; CP-66, CP-67 y los escenarios `@PC-5` de HU-12.
-- [ ] **T-PC5-10 Asistente IA: consultas.** Asistente en lenguaje natural para consultas, con funciones de lectura de un catálogo cerrado (RF-82, RN-24). Va después de T-PC5-06 y depende de T-PC4-02 (roles).
+- [ ] **T-PC5-10 Asistente IA: consultas.** *(cerrada salvo [Frontend]: backend listo, falta el modal «Asistente»)* Asistente en lenguaje natural para consultas, con funciones de lectura de un catálogo cerrado (RF-82, RN-24). Va después de T-PC5-06 y depende de T-PC4-02 (roles).
   *Acepta:* CP-52, CP-53 y CP-55 a CP-57, y el escenario `@PC-5` de HU-23.
 - [ ] **T-PC5-11 Búsqueda tolerante y sinónimos.** *(cerrada salvo [Frontend]: backend listo, falta la pantalla de sinónimos)* RF-87.
   *Acepta:* CP-64, CP-65 y los escenarios `@PC-5` de HU-01.
-- [ ] **T-PC5-12 Combos sugeridos y resultado de ofertas.** Combos sugeridos desde las ventas (RF-85 a) y resultado real de cada oferta al terminar su vigencia (RF-85 b). Depende de T-PC5-06: usa su rentabilidad real o estimada (RF-85, RN-25).
+- [ ] **T-PC5-12 Combos sugeridos y resultado de ofertas.** *(cerrada salvo [Frontend]: backend listo, falta «Combos sugeridos» y el panel «Resultado» en Ofertas)* Combos sugeridos desde las ventas (RF-85 a) y resultado real de cada oferta al terminar su vigencia (RF-85 b). Depende de T-PC5-06: usa su rentabilidad real o estimada (RF-85, RN-25).
   *Acepta:* escenario "Combo sugerido desde las ventas" de HU-11.
 - [ ] **T-PC5-07 Mermas y consumo interno.** *(cerrada salvo [Frontend]: backend listo, falta la pantalla)* RF-51.
   *Acepta:* CP-15 (parte de merma).
 - [ ] **T-PC5-08 Exportación mensual por CUIT y conciliación del mes.** *(cerrada salvo [Frontend]: backend listo, falta la pantalla de conciliación)* CSV/Excel de comprobantes por CUIT, conciliación de cobros digitales contra comprobantes y paquete del mes para el contador (RF-48, RF-89). Depende de PC-3 (T-PC3-04, T-PC3-07, T-PC3-08, T-PC3-09 y T-PC3-11).
   *Acepta:* el CSV de cada CUIT suma facturas − NC del mes; CP-68, CP-69 y el escenario `@PC-5` de HU-12.
-- [x] **T-PC5-09 IA de boletas y alerta de costo.** RF-41 y RF-72.
+- [ ] **T-PC5-09 IA de boletas y alerta de costo.** *(cerrada salvo [Frontend]: backend listo, falta «Leer boleta» y las alertas de costo en Compras)* RF-41 y RF-72.
   *Acepta:* CP-17 y escenario `@PC-5` de HU-20.
 
 ### PC-6 — Compras inteligentes y control
