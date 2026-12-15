@@ -32,6 +32,7 @@ import (
 	lectorcat "pos/backend/internal/compras_ia/adaptadores/catalogo"
 	iahttp "pos/backend/internal/compras_ia/adaptadores/http"
 	ia "pos/backend/internal/compras_ia/servicio"
+	contabilidaddisco "pos/backend/internal/contabilidad/adaptadores/disco"
 	contabilidadhttp "pos/backend/internal/contabilidad/adaptadores/http"
 	contabilidadsqlite "pos/backend/internal/contabilidad/adaptadores/sqlite"
 	contabilidaddominio "pos/backend/internal/contabilidad/dominio"
@@ -224,6 +225,11 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	cfgCobrosRecibidos, err := pagos.CargarConfigCobrosRecibidos(filepath.Join(cfg.DirConfig, "cobros_recibidos.json"))
 	if err != nil {
 		logger.Error("no arranca: cobros_recibidos.json inválido", "error", err)
+		return err
+	}
+	cfgSalud, err := cargarConfigSalud(filepath.Join(cfg.DirConfig, "salud.json"))
+	if err != nil {
+		logger.Error("no arranca: salud.json inválido", "error", err)
 		return err
 	}
 	var cobrosVigentes atomic.Pointer[pagosdominio.ConfigCobrosRecibidos]
@@ -539,6 +545,9 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		logger.Error("no arranca: no se pudo preparar la configuración", "error", err)
 		return err
 	}
+	// Avisos de salud y resumen diario (RF-75, RF-58, T-PC4-04): solo lectura, sin salir a la red.
+	svcContabilidad.ConSalud(contabilidaddisco.Statfs{}, cfg.DirDatos, fuenteBackupsSalud{svc: svcBackups},
+		fuenteFiscalSalud{svc: svcFiscal}, cfgSalud)
 	genericos := catalogo.NuevosGenericos(svcCatalogo, catalogousuarios.Nuevo(ini.usuarios))
 	mux := servidor.NuevoMux(version,
 		sesion.Rutas(svcSesion, difusor, logger),

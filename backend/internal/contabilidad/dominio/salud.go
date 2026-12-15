@@ -1,0 +1,341 @@
+package dominio
+
+import (
+	"errors"
+	"fmt"
+	"math/bits"
+	"strconv"
+	"strings"
+	"time"
+
+	"pos/backend/internal/shared/dinero"
+)
+
+// Niveles y códigos de los avisos de salud (RF-75). Son estables: la API y la pantalla los usan.
+const (
+	NivelAdvertencia = "advertencia"
+	NivelGrave       = "grave"
+
+	CodigoBackupNoSubido       = "BACKUP_NO_SUBIDO"
+	CodigoBackupNoCreado       = "BACKUP_NO_CREADO"
+	CodigoDiscoCasiLleno       = "DISCO_CASI_LLENO"
+	CodigoCertificadoPorVencer = "CERTIFICADO_POR_VENCER"
+	CodigoCertificadoVencido   = "CERTIFICADO_VENCIDO"
+	CodigoPendienteCAE         = "PENDIENTE_CAE"
+)
+
+// diasAlertaCertificado es el umbral de RF-09 (30 días o menos). Se repite acá para no importar fiscal.
+const diasAlertaCertificado = 30
+
+const formatoFecha = "2006-01-02T15:04:05.000Z"
+
+// Aviso es un problema de salud del sistema que el Dueño tiene que ver.
+type Aviso struct {
+	Codigo string
+	Nivel  string
+	Texto  string
+	Datos  map[string]any
+}
+
+// EstadoBackup es lo que contabilidad sabe de un backup (lo arma cmd/server desde backups).
+type EstadoBackup struct {
+	TurnoID      int64
+	Estado       string // CREADO | FALLIDO | SIN_FRASE
+	EstadoSubida string // PENDIENTE | SUBIENDO | SUBIDO | ERROR; vacío = sin cola
+	Intentos     int
+	Reautorizar  bool // conexión Drive en REAUTORIZAR
+}
+
+// subidaSinTerminar: la subida no llegó a Drive y hay motivo para avisar.
+func (b *EstadoBackup) noSubido() bool {
+	switch b.EstadoSubida {
+	case "ERROR":
+		return true
+	case "PENDIENTE":
+		return b.Intentos >= 1 || b.Reautorizar
+	case "SUBIENDO":
+		return b.Reautorizar
+	}
+	return false
+}
+
+// AvisoBackup mira el último backup; nil = sin aviso (o sin backups).
+func AvisoBackup(b *EstadoBackup) *Aviso {
+	if b == nil {
+		return nil
+	}
+	switch b.Estado {
+	case "FALLIDO":
+		return &Aviso{CodigoBackupNoCreado, NivelGrave, "El último backup no se pudo crear",
+			map[string]any{"turno_id": b.TurnoID, "estado": b.Estado}}
+	case "SIN_FRASE":
+		return &Aviso{CodigoBackupNoCreado, NivelGrave, "El último backup no se hizo: faltó la frase del Dueño",
+			map[string]any{"turno_id": b.TurnoID, "estado": b.Estado}}
+	}
+	if b.noSubido() {
+		return &Aviso{CodigoBackupNoSubido, NivelAdvertencia, "El último backup no se subió a Drive",
+			map[string]any{"turno_id": b.TurnoID}}
+	}
+	return nil
+}
+
+// EstadoBackupResumen es el backup.estado del resumen diario.
+func EstadoBackupResumen(b *EstadoBackup) string {
+	switch {
+	case b == nil:
+		return "SIN_DATO"
+	case b.Estado == "FALLIDO":
+		return "NO_CREADO"
+	case b.Estado == "SIN_FRASE":
+		return "SIN_FRASE"
+	case b.EstadoSubida == "":
+		return "LOCAL"
+	case b.EstadoSubida == "SUBIDO":
+		return "SUBIDO"
+	case b.noSubido():
+		return "NO_SUBIDO"
+	}
+	return "PENDIENTE"
+}
+
+// TextoBackupResumen es la frase del renglón del backup en el resumen.
+func TextoBackupResumen(estado string) string {
+	switch estado {
+	case "SUBIDO":
+		return "Subido a Drive"
+	case "PENDIENTE":
+		return "Subida a Drive pendiente"
+	case "NO_SUBIDO":
+		return "No se subió a Drive"
+	case "LOCAL":
+		return "Copia local creada"
+	case "NO_CREADO":
+		return "No se pudo crear"
+	case "SIN_FRASE":
+		return "No se hizo: faltó la frase del Dueño"
+	}
+	return "Sin dato del backup"
+}
+
+// PorcentajeTexto muestra puntos básicos como porcentaje con 1 decimal truncado: 8050 → "80,5 %".
+func PorcentajeTexto(pb int) string {
+	if pb < 0 {
+		pb = 0
+	}
+	ent, dec := pb/100, (pb%100)/10
+	if dec == 0 {
+		return strconv.Itoa(ent) + " %"
+	}
+	return fmt.Sprintf("%d,%d %%", ent, dec)
+}
+
+// AvisoDisco avisa si el espacio libre es menor que minPB (puntos básicos del total).
+func AvisoDisco(libre, total uint64, minPB int) *Aviso {
+	if total == 0 {
+		return nil
+	}
+	hi, lo := bits.Mul64(libre, 10000)
+	if hi >= total { // libre > total: dato absurdo, no avisa
+		return nil
+	}
+	pb, _ := bits.Div64(hi, lo, total)
+	if pb >= uint64(minPB) {
+		return nil
+	}
+	return &Aviso{CodigoDiscoCasiLleno, NivelAdvertencia,
+		fmt.Sprintf("Queda poco espacio en el disco (%s libre)", PorcentajeTexto(int(pb))),
+		map[string]any{"libre_pb": int(pb), "libre_bytes": libre, "total_bytes": total}}
+}
+
+// CertificadoCUIT es el vencimiento del certificado de un CUIT activo.
+type CertificadoCUIT struct {
+	CUIT        string
+	RazonSocial string
+	Vence       time.Time
+}
+
+var zonaBuenosAires = time.FixedZone("America/Argentina/Buenos_Aires", -3*60*60)
+
+// AvisoCertificado avisa a 30 días o menos del vencimiento y cuando ya venció; vence cero = sin certificado.
+func AvisoCertificado(cuit, razon string, vence, ahora time.Time) *Aviso {
+	if vence.IsZero() {
+		return nil
+	}
+	venceStr := vence.UTC().Format(formatoFecha)
+	if !vence.After(ahora) {
+		return &Aviso{CodigoCertificadoVencido, NivelGrave,
+			fmt.Sprintf("El certificado de ARCA de %s está vencido", razon),
+			map[string]any{"cuit": cuit, "vence": venceStr}}
+	}
+	v, a := vence.In(zonaBuenosAires), ahora.In(zonaBuenosAires)
+	dv := time.Date(v.Year(), v.Month(), v.Day(), 0, 0, 0, 0, time.UTC)
+	da := time.Date(a.Year(), a.Month(), a.Day(), 0, 0, 0, 0, time.UTC)
+	dias := int(dv.Sub(da) / (24 * time.Hour))
+	if dias > diasAlertaCertificado {
+		return nil
+	}
+	cuando := fmt.Sprintf("vence en %d días", dias)
+	switch dias {
+	case 0:
+		cuando = "vence hoy"
+	case 1:
+		cuando = "vence en 1 día"
+	}
+	return &Aviso{CodigoCertificadoPorVencer, NivelAdvertencia,
+		fmt.Sprintf("El certificado de ARCA de %s %s", razon, cuando),
+		map[string]any{"cuit": cuit, "vence": venceStr, "dias": dias}}
+}
+
+// AvisoPendienteCAE avisa si hay comprobantes sin CAE hace más de 24 h.
+func AvisoPendienteCAE(cantidad int) *Aviso {
+	if cantidad <= 0 {
+		return nil
+	}
+	texto := fmt.Sprintf("Hay %d comprobantes sin CAE hace más de 24 h", cantidad)
+	if cantidad == 1 {
+		texto = "Hay 1 comprobante sin CAE hace más de 24 h"
+	}
+	return &Aviso{CodigoPendienteCAE, NivelAdvertencia, texto, map[string]any{"cantidad": cantidad}}
+}
+
+// ConfigSalud es config/salud.json.
+type ConfigSalud struct {
+	DiscoLibreMinPB int
+}
+
+// ConfigSaludPorDefecto es lo que rige sin archivo.
+func ConfigSaludPorDefecto() ConfigSalud { return ConfigSalud{DiscoLibreMinPB: 1000} }
+
+// ParsearConfigSalud decodifica salud.json; vacío = defecto. Campo faltante, desconocido o fuera de 1 a 5000: error.
+// El dominio no importa encoding/json: el archivo es un objeto plano con un único entero.
+func ParsearConfigSalud(datos []byte) (ConfigSalud, error) {
+	t := strings.TrimSpace(string(datos))
+	if t == "" {
+		return ConfigSaludPorDefecto(), nil
+	}
+	errForma := errors.New("salud.json inválido: tiene que ser {\"disco_libre_min_pb\": número}")
+	if len(t) < 2 || t[0] != '{' || t[len(t)-1] != '}' {
+		return ConfigSalud{}, errForma
+	}
+	cuerpo := strings.TrimSpace(t[1 : len(t)-1])
+	if cuerpo == "" {
+		return ConfigSalud{}, errors.New("salud.json: falta disco_libre_min_pb")
+	}
+	if strings.Contains(cuerpo, ",") {
+		return ConfigSalud{}, errors.New("salud.json: solo se admite disco_libre_min_pb")
+	}
+	clave, valor, ok := strings.Cut(cuerpo, ":")
+	if !ok || strings.TrimSpace(clave) != `"disco_libre_min_pb"` {
+		return ConfigSalud{}, errors.New("salud.json: solo se admite disco_libre_min_pb")
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(valor))
+	if err != nil {
+		return ConfigSalud{}, errors.New("salud.json: disco_libre_min_pb tiene que ser un número entero")
+	}
+	if n < 1 || n > 5000 {
+		return ConfigSalud{}, errors.New("salud.json: disco_libre_min_pb tiene que estar entre 1 y 5000")
+	}
+	return ConfigSalud{DiscoLibreMinPB: n}, nil
+}
+
+// TopeCUIT es el porcentaje del tope anual de un CUIT; PorcentajePB nil = sin tope cargado.
+type TopeCUIT struct {
+	CUIT         string
+	RazonSocial  string
+	PorcentajePB *int
+}
+
+// BackupResumen es el estado del backup del turno en el resumen.
+type BackupResumen struct {
+	Estado string
+	Texto  string
+}
+
+// ResumenDiario es el resumen del turno cerrado, con el texto y el enlace listos.
+type ResumenDiario struct {
+	TurnoID            int64
+	Cierre             time.Time
+	VentasPorMedio     []VentasMedio
+	DiferenciaCentavos dinero.Centavos
+	Topes              []TopeCUIT
+	Backup             BackupResumen
+	Texto              string
+	URLWhatsApp        string
+}
+
+// DatosResumen es lo que necesita TextoResumen.
+type DatosResumen struct {
+	Cierre             time.Time
+	VentasPorMedio     []VentasMedio
+	DiferenciaCentavos dinero.Centavos
+	Topes              []TopeCUIT
+	TextoBackup        string
+}
+
+func etiquetaMedio(m string) string {
+	switch m {
+	case "EFECTIVO":
+		return "Efectivo"
+	case "TRANSFERENCIA":
+		return "Transferencia"
+	case "QR":
+		return "QR"
+	case "TARJETA":
+		return "Tarjeta"
+	case "FIADO":
+		return "Fiado"
+	}
+	return m
+}
+
+// TextoResumen arma el mensaje del resumen del Cierre Z. Sin datos de clientes ni secretos.
+func TextoResumen(d DatosResumen) string {
+	var b strings.Builder
+	b.WriteString("Resumen del cierre Z del " + d.Cierre.In(zonaBuenosAires).Format("02/01/2006 15:04") + "\n")
+	b.WriteString("Ventas por medio:\n")
+	if len(d.VentasPorMedio) == 0 {
+		b.WriteString("- sin ventas\n")
+	}
+	for _, v := range d.VentasPorMedio {
+		b.WriteString("- " + etiquetaMedio(v.Medio) + ": " + dinero.FormatearPantalla(v.MontoCentavos) + "\n")
+	}
+	veredicto := "sin diferencia"
+	switch {
+	case d.DiferenciaCentavos > 0:
+		veredicto = "sobrante"
+	case d.DiferenciaCentavos < 0:
+		veredicto = "faltante"
+	}
+	b.WriteString("Diferencia de caja: " + dinero.FormatearPantalla(d.DiferenciaCentavos) + " (" + veredicto + ")\n")
+	if len(d.Topes) > 0 {
+		b.WriteString("Tope anual por CUIT:\n")
+	}
+	for _, t := range d.Topes {
+		pct := "sin tope cargado"
+		if t.PorcentajePB != nil {
+			pct = PorcentajeTexto(*t.PorcentajePB)
+		}
+		b.WriteString("- " + t.RazonSocial + " (" + t.CUIT + "): " + pct + "\n")
+	}
+	b.WriteString("Backup: " + d.TextoBackup)
+	return b.String()
+}
+
+// EnlaceWhatsApp arma https://wa.me/?text=<texto>, sin teléfono: codificación porcentual de los bytes UTF-8
+// (espacio = %20, nunca +).
+func EnlaceWhatsApp(texto string) string {
+	const hex = "0123456789ABCDEF"
+	var b strings.Builder
+	b.WriteString("https://wa.me/?text=")
+	for i := 0; i < len(texto); i++ {
+		c := texto[i]
+		if c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '_' || c == '.' || c == '~' {
+			b.WriteByte(c)
+			continue
+		}
+		b.WriteByte('%')
+		b.WriteByte(hex[c>>4])
+		b.WriteByte(hex[c&15])
+	}
+	return b.String()
+}

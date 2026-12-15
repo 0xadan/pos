@@ -1,0 +1,167 @@
+package servicio
+
+import (
+	"context"
+	"log/slog"
+	"slices"
+	"strings"
+
+	"pos/backend/internal/contabilidad/dominio"
+	"pos/backend/internal/shared/db"
+)
+
+// Disco es el puerto que mide el espacio de la partición de ruta.
+type Disco interface {
+	Espacio(ruta string) (libre, total uint64, err error)
+}
+
+// FuenteBackups es lo que contabilidad lee de backups (lo implementa cmd/server).
+type FuenteBackups interface {
+	// Ultimo devuelve el último backup registrado; nil = no hay.
+	Ultimo(ctx context.Context) (*dominio.EstadoBackup, error)
+	// DeTurno devuelve el backup de un Z; nil = sin dato.
+	DeTurno(ctx context.Context, turnoID int64) (*dominio.EstadoBackup, error)
+}
+
+// FuenteFiscal es lo que contabilidad lee de fiscal (lo implementa cmd/server).
+type FuenteFiscal interface {
+	// Certificados devuelve el vencimiento de los CUIT activos con certificado.
+	Certificados(ctx context.Context) ([]dominio.CertificadoCUIT, error)
+	// PendientesCAE cuenta los comprobantes sin CAE hace más de 24 h.
+	PendientesCAE(ctx context.Context) (int, error)
+	// Topes devuelve el % del tope anual de cada CUIT.
+	Topes(ctx context.Context) ([]dominio.TopeCUIT, error)
+}
+
+// salud agrupa lo conectado con ConSalud.
+type salud struct {
+	disco     Disco
+	rutaDatos string
+	backups   FuenteBackups
+	fiscal    FuenteFiscal
+	cfg       dominio.ConfigSalud
+}
+
+// ConSalud conecta las fuentes de los avisos de salud (RF-75). Sin esto, los avisos salen vacíos.
+func (s *Servicio) ConSalud(d Disco, rutaDatos string, b FuenteBackups, f FuenteFiscal, cfg dominio.ConfigSalud) *Servicio {
+	s.salud = &salud{disco: d, rutaDatos: rutaDatos, backups: b, fiscal: f, cfg: cfg}
+	return s
+}
+
+// omitida registra que una fuente falló (solo código de la fuente; nunca rutas ni secretos).
+func omitida(fuente string, err error) {
+	slog.Warn("salud: fuente omitida", "fuente", fuente, "error", err.Error())
+}
+
+// Avisos junta los avisos de salud: graves primero y después por código. Una fuente que falla se omite.
+// Siempre devuelve una lista (vacía si no hay problemas).
+func (s *Servicio) Avisos(ctx context.Context) ([]dominio.Aviso, error) {
+	out := []dominio.Aviso{}
+	h := s.salud
+	if h == nil {
+		return out, nil
+	}
+	if h.backups != nil {
+		if b, err := h.backups.Ultimo(ctx); err != nil {
+			omitida("backups", err)
+		} else if a := dominio.AvisoBackup(b); a != nil {
+			out = append(out, *a)
+		}
+	}
+	if h.disco != nil {
+		if libre, total, err := h.disco.Espacio(h.rutaDatos); err != nil {
+			omitida("disco", err)
+		} else if a := dominio.AvisoDisco(libre, total, h.cfg.DiscoLibreMinPB); a != nil {
+			out = append(out, *a)
+		}
+	}
+	if h.fiscal != nil {
+		if certs, err := h.fiscal.Certificados(ctx); err != nil {
+			omitida("certificados", err)
+		} else {
+			ahora := s.reloj.Ahora()
+			for _, c := range certs {
+				if a := dominio.AvisoCertificado(c.CUIT, c.RazonSocial, c.Vence, ahora); a != nil {
+					out = append(out, *a)
+				}
+			}
+		}
+		if n, err := h.fiscal.PendientesCAE(ctx); err != nil {
+			omitida("comprobantes", err)
+		} else if a := dominio.AvisoPendienteCAE(n); a != nil {
+			out = append(out, *a)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b dominio.Aviso) int {
+		if ga, gb := a.Nivel == dominio.NivelGrave, b.Nivel == dominio.NivelGrave; ga != gb {
+			if ga {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(a.Codigo, b.Codigo)
+	})
+	return out, ctx.Err()
+}
+
+// avisosSinFallar es para la previa y el Z: un fallo nunca frena el cierre.
+func (s *Servicio) avisosSinFallar(ctx context.Context) []dominio.Aviso {
+	av, err := s.Avisos(ctx)
+	if err != nil {
+		omitida("avisos", err)
+		return []dominio.Aviso{}
+	}
+	return av
+}
+
+// ResumenDiario arma el resumen de un turno cerrado (RF-58): ventas por medio, diferencia de caja, % de tope por
+// CUIT y estado del backup, con el texto y el enlace de WhatsApp. Solo lectura. Abierto o inexistente: ErrCierreNoExiste.
+func (s *Servicio) ResumenDiario(ctx context.Context, turnoID int64) (dominio.ResumenDiario, error) {
+	var cierre dominio.CierreTurno
+	var resumen dominio.ResumenTurno
+	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		var err error
+		if cierre, err = s.repo.ObtenerCierre(ctx, q, turnoID); err != nil {
+			return err
+		}
+		resumen, err = s.repo.ResumenTurno(ctx, q, turnoID, cierre.Cierre)
+		return err
+	})
+	if err != nil {
+		return dominio.ResumenDiario{}, err
+	}
+	medios := resumen.VentasPorMedio
+	if medios == nil {
+		medios = []dominio.VentasMedio{}
+	}
+	topes := []dominio.TopeCUIT{}
+	var bk *dominio.EstadoBackup
+	if h := s.salud; h != nil {
+		if h.fiscal != nil {
+			if t, err := h.fiscal.Topes(ctx); err != nil {
+				omitida("topes", err)
+			} else if t != nil {
+				topes = t
+			}
+		}
+		if h.backups != nil {
+			var err error
+			if bk, err = h.backups.DeTurno(ctx, turnoID); err != nil {
+				omitida("backups", err)
+				bk = nil
+			}
+		}
+	}
+	estado := dominio.EstadoBackupResumen(bk)
+	r := dominio.ResumenDiario{
+		TurnoID: turnoID, Cierre: cierre.Cierre, VentasPorMedio: medios,
+		DiferenciaCentavos: cierre.DiferenciaCentavos, Topes: topes,
+		Backup: dominio.BackupResumen{Estado: estado, Texto: dominio.TextoBackupResumen(estado)},
+	}
+	r.Texto = dominio.TextoResumen(dominio.DatosResumen{
+		Cierre: r.Cierre, VentasPorMedio: medios, DiferenciaCentavos: r.DiferenciaCentavos,
+		Topes: topes, TextoBackup: r.Backup.Texto,
+	})
+	r.URLWhatsApp = dominio.EnlaceWhatsApp(r.Texto)
+	return r, nil
+}
