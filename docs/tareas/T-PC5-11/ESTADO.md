@@ -9,7 +9,7 @@
 | Modo | backend (nivel 4, carril c3) |
 | Riesgo | medio (migración nueva, orden de resultados de la caja; sin dinero) |
 | Diseño | no aplica (modo backend; pantalla diferida) |
-| Revisores | ninguno (sin subagentes; pruebas propias y lint). Si el Dueño quiere revisión: `/pos:revisar` |
+| Revisores | ninguno (sin subagentes; pruebas propias y lint). Si el Dueño quiere revisión: `/pos:revisar`; después: revisión tardía H3 de PC-5: revisor-datos y -pruebas (sin importantes; menores H18); rendimiento en RENDIMIENTO-PC-5 |
 
 ## Qué quedó
 - Código y pruebas listos; `make lint` verde; `make test` corrido con la migración numerada 0039 (ver bitácora de `AUTONOMO.md`).
