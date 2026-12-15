@@ -43,7 +43,9 @@ func TestConciliacion_H16_NCTrabadaEsInconsistencia(t *testing.T) {
 			fQ := e.facturaDePago(v.ID, v.Pagos[1], fiscaltest.CuitB, 200_000, false)
 			dev := e.devolver(v.ID, "QR", fiscaltest.CuitB, 80_000, fQ)
 			var nc int64
-			e.Base.Lector().QueryRowContext(t.Context(), `SELECT nota_credito_id FROM devolucion_nc WHERE devolucion_id = ?`, dev).Scan(&nc)
+			if err := e.Base.Lector().QueryRowContext(t.Context(), `SELECT nota_credito_id FROM devolucion_nc WHERE devolucion_id = ?`, dev).Scan(&nc); err != nil || nc == 0 {
+				t.Fatalf("NC de la devolución %d: %d, %v", dev, nc, err)
+			}
 			switch c.estado {
 			case "Rechazada":
 				e.SQL(`UPDATE comprobante_fiscal SET estado = 'RechazadaARCA' WHERE id = ?`, nc)
@@ -92,7 +94,9 @@ func TestConciliacion_H16_NCDeCobroRecibidoRechazada(t *testing.T) {
 	v := e.NuevaVentaConPagos(fiscaltest.PagoFx{Medio: "QR", Monto: 200_000, Cuit: fiscaltest.CuitB})
 	e.CobroRecibidoFacturado(v.Pagos[0], fiscaltest.CuitB)
 	var fc, cobro int64
-	e.Base.Lector().QueryRowContext(t.Context(), `SELECT id, cobro_recibido_id FROM comprobante_fiscal ORDER BY id DESC LIMIT 1`).Scan(&fc, &cobro)
+	if err := e.Base.Lector().QueryRowContext(t.Context(), `SELECT id, cobro_recibido_id FROM comprobante_fiscal ORDER BY id DESC LIMIT 1`).Scan(&fc, &cobro); err != nil || cobro == 0 {
+		t.Fatalf("factura del cobro: %d, %v", cobro, err)
+	}
 	e.emitir(fc, e.Reloj.Ahora().UTC().Format("2006-01-02"))
 	nc := e.NuevaNC(fc, 200_000)
 	e.SQL(`UPDATE comprobante_fiscal SET estado = 'RechazadaARCA' WHERE id = ?`, nc)
