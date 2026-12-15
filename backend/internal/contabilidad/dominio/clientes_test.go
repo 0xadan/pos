@@ -928,3 +928,42 @@ func TestValidarCobroVenta_MixtoDigitalPorCuenta(t *testing.T) {
 		})
 	}
 }
+
+// 7.2, 10.5, RF-86: el plazo propio del cliente va de 1 a 365 días; nil = usa el general.
+func TestValidarCliente_Plazo(t *testing.T) {
+	casos := []struct {
+		nombre string
+		plazo  *int
+		cambia bool
+		ok     bool
+	}{
+		{"nil con cambio: usa el general", nil, true, true},
+		{"nil sin cambio", nil, false, true},
+		{"1 ok", ptr(1), true, true},
+		{"365 ok", ptr(365), true, true},
+		{"0 inválido", ptr(0), true, false},
+		{"366 inválido", ptr(366), true, false},
+		{"negativo inválido", ptr(-5), true, false},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			got, err := dominio.ValidarCliente(dominio.DatosCliente{Nombre: "Juan", PlazoDias: c.plazo, CambiarPlazo: c.cambia})
+			if c.ok {
+				if err != nil {
+					t.Fatalf("ValidarCliente = %v; quiero nil", err)
+				}
+				if (got.PlazoDias == nil) != (c.plazo == nil) || (c.plazo != nil && *got.PlazoDias != *c.plazo) {
+					t.Errorf("PlazoDias = %v; quiero %v", got.PlazoDias, c.plazo)
+				}
+				return
+			}
+			var de *dominio.Error
+			if !errors.As(err, &de) || de.Codigo != dominio.CodigoDatosInvalidos {
+				t.Fatalf("ValidarCliente = %v; quiero Error(%s)", err, dominio.CodigoDatosInvalidos)
+			}
+			if de.Mensaje != "El plazo de pago tiene que estar entre 1 y 365 días." {
+				t.Errorf("mensaje = %q", de.Mensaje)
+			}
+		})
+	}
+}

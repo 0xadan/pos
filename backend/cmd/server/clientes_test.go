@@ -211,3 +211,84 @@ func TestRun_FiadoDeshabilitadoPorConfig(t *testing.T) {
 		t.Errorf("POST /api/caja/ticket/cliente con fiado_enabled=false = %d %s; quiero 409 no_disponible", s, b)
 	}
 }
+
+// escribirPlazoFiado fija (o quita, con 0) fiado_plazo_dias en el features.json de la carpeta de configuración.
+func escribirPlazoFiado(t *testing.T, dirConfig string, dias int) {
+	t.Helper()
+	ruta := filepath.Join(dirConfig, "features.json")
+	b, err := os.ReadFile(ruta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatal(err)
+	}
+	if dias == 0 {
+		delete(m, "fiado_plazo_dias")
+	} else {
+		m["fiado_plazo_dias"] = json.RawMessage(fmt.Sprint(dias))
+	}
+	if b, err = json.Marshal(m); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ruta, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// RF-86, 10.5 (T-PC4-07): el servidor real conecta ConPlazoFiado con los flags vigentes. Con 45 en features.json el
+// cliente (ficha y lista de deudores) trae plazo_efectivo_dias 45; con la clave ausente, 30 (por defecto).
+func TestServer_DeudoresPlazoDeFeatures(t *testing.T) {
+	for _, c := range []struct {
+		nombre string
+		dias   int
+		want   int
+	}{{"45 en features.json", 45, 45}, {"clave ausente: 30 por defecto", 0, 30}} {
+		t.Run(c.nombre, func(t *testing.T) {
+			env, dir := envBase(t)
+			escribirPlazoFiado(t, env["POS_DIR_CONFIG"], c.dias)
+			fijarPINPrevio(t, env)
+			e := arrancar(t, env)
+			defer apagar(t, e)
+			cli := clienteAPI{t: t, addr: e.addr, client: &http.Client{Timeout: 5 * time.Second}}
+			cli.cookie = sembrarSesion(t, dir)
+			origin := map[string]string{"Origin": "http://" + e.addr}
+
+			s, b := cli.pedir("POST", "/api/clientes", map[string]any{"nombre": "Juan Pérez", "limite_centavos": 2_000_000, "saldo_inicial_centavos": 1_500_000}, origin)
+			if s != http.StatusCreated {
+				t.Fatalf("POST /api/clientes = %d %s", s, b)
+			}
+			var alta struct {
+				Cliente struct {
+					ID                int64 `json:"id"`
+					PlazoEfectivoDias int   `json:"plazo_efectivo_dias"`
+				} `json:"cliente"`
+			}
+			if err := json.Unmarshal(b, &alta); err != nil || alta.Cliente.PlazoEfectivoDias != c.want {
+				t.Fatalf("alta = %s (%v); quiero plazo_efectivo_dias %d", b, err, c.want)
+			}
+			s, b = cli.pedir("GET", "/api/clientes/deudores?orden=antiguedad", nil, nil)
+			if s != http.StatusOK {
+				t.Fatalf("GET deudores = %d %s", s, b)
+			}
+			var deud struct {
+				Deudores []struct {
+					Cliente struct {
+						ID                int64 `json:"id"`
+						PlazoEfectivoDias int   `json:"plazo_efectivo_dias"`
+						Antiguedad        struct {
+							Tramo0a30 int64 `json:"tramo_0_30_centavos"`
+							Vencido   int64 `json:"vencido_centavos"`
+						} `json:"antiguedad"`
+					} `json:"cliente"`
+				} `json:"deudores"`
+			}
+			if err := json.Unmarshal(b, &deud); err != nil || len(deud.Deudores) != 1 || deud.Deudores[0].Cliente.ID != alta.Cliente.ID ||
+				deud.Deudores[0].Cliente.PlazoEfectivoDias != c.want || deud.Deudores[0].Cliente.Antiguedad.Tramo0a30 != 1_500_000 ||
+				deud.Deudores[0].Cliente.Antiguedad.Vencido != 0 {
+				t.Errorf("deudores = %s (%v); quiero Juan con plazo %d, 15.000 en 0-30 y sin vencido", b, err, c.want)
+			}
+		})
+	}
+}
