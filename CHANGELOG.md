@@ -3,6 +3,12 @@
 Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Sin publicar]
+### Agregado
+- T-PC4-02: **usuarios Cajero y cambio de operador** (solo por dentro; la pantalla llega después). No cambia lo que ves hoy.
+  - El Dueño puede dar de alta Cajeros con su PIN; el Cajero vende, cobra y cierra, pero no ve ni carga costos, ni toca facturación, compras ni importaciones.
+  - Se cambia de operador sin perder el ticket. Con el Dueño ya verificado, las acciones con PIN no lo vuelven a pedir.
+  - Cinco PIN incorrectos seguidos bloquean 5 minutos y avisan cuánto falta. Todo queda auditado con quién lo hizo y quién lo autorizó.
+  - Un Cajero que cobra con transferencia o tarjeta a mano necesita el PIN del Dueño.
 ### Cambiado
 - **Forma de trabajo de los agentes (kit v2).** No cambia nada de la caja.
   - **Backend primero:** de PC-4 a PC-6 cada tarea cierra su parte interna y deja anotada su pantalla en `docs/tareas/FRONTEND-PENDIENTE.md`. Las pantallas se hacen después, con el diseño de Claude Design, cuando el Dueño lo diga.

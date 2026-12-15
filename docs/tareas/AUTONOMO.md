@@ -15,3 +15,4 @@ Lo leen los carriles en cada iteración (`.agents/flujos/autonomo.md`). **Manten
 ## Bitácora
 | Fecha | Unidad | Resultado | Commit | Pruebas | Tiempo y notas |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| 2026-12-15 | T-PC4-02 | cerrada salvo [Frontend] | (merge) | lint verde; go test verde salvo 2 que fallan igual en main; vitest verde | 5 revisores, 1 bloqueante corregido (costos con mayúsculas); riesgo alto: PIN, migración y cobros |

@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 terminada (tandas 1 a 3). Falta F4 (revisión), F5 (verificación), F6 (docs) y F7 (cierre) |
-| Próximo paso | F4: revisores (alcance, seguridad, datos, pagos, dinero, fiscal, pruebas; riesgo alto → abogado del diablo no aplica, el plan ya pasó) sobre `git diff b929cb7`. Luego F5 (`make test`, `make lint`, `make test-e2e` ENTERA: cambian contratos), F6 (ADR 0052 `docs/decisiones/0052-usuarios-cajero-operador.md`, CHANGELOG, entrada en `docs/tareas/FRONTEND-PENDIENTE.md` con el borrador de 02-plan.md, tildar plan, cierre) y F7 (`carril.sh integrar`). Reservado: migración 0035, ADR 0052, zona cobro tomada |
+| Fase actual | F7 — cerrada salvo [Frontend]; integrando a main |
+| Próximo paso | Nada: pantalla en FRONTEND-PENDIENTE.md |
 | Plan aprobado | sí (Dueño, 2026-12-14) |
 | Commit base | b929cb730fb86216e77d3b288cce22d06139bead |
 | Etapa | PC-4 |
