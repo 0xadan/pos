@@ -11,7 +11,7 @@ Fase actual: auditoría integrada; H1 corregido (iteración 3); faltan H2, H14 y
 - Paso 5: `docs/tareas/AUDITORIA-PC-5.md`: 0 BLOQUEANTE, 4 IMPORTANTE (H1, H2, H3, H14), 10 MENOR.
 
 ## Hecho (iteración 3, carril c2)
-- H1 en `corregir/pc-5-1`: las 3 rutas de conciliación y exportación pasaron a `Vedadas`; prueba `shared/permisos/conciliacion_test.go` (falló primero con 200 para el Cajero, ahora 403 `sin_permiso` y el Dueño 200). Revisor de seguridad y Dueño delegado: ver commit. CHANGELOG «Corregido».
+- H1 en `corregir/pc-5-1`: las 3 rutas de conciliación y exportación pasaron a `Vedadas`; prueba `shared/permisos/conciliacion_test.go` (falló primero con 200 para el Cajero, ahora 403 `sin_permiso` y el Dueño 200). revisor-seguridad sin hallazgos; Dueño delegado APROBADO (corrió la prueba contra el `rutas.go` viejo: falla). `make test` ✅ (Vitest 3669), `make lint` ✅. CHANGELOG «Corregido».
 
 ## Próximo paso (orden)
 2. H2 en `corregir/pc-5-2`: destildar T-PC5-09 en el plan y sumar la nota «(cerrada salvo [Frontend]: …)» a 01, 04, 09, 10 y 12.
