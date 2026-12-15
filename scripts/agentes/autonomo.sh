@@ -33,7 +33,6 @@ command -v claude >/dev/null || { echo "Falta el comando claude." >&2; exit 1; }
 
 campo() { { grep -m1 -E "^\| *$1 *\|" "$CONTROL" 2>/dev/null || true; } | awk -F'|' '{gsub(/^ +| +$/, "", $3); print $3}'; }
 huella() { { git rev-parse HEAD; git status --porcelain; git diff; git for-each-ref refs/heads; } | md5sum | cut -d' ' -f1; }
-avisar() { command -v notify-send >/dev/null && notify-send -a "POS" "POS · carril $CARRIL" "$1" 2>/dev/null || true; }
 
 # Cupo agotado: «You've hit your 5-hour limit · resets 11:10pm (America/Argentina/Buenos_Aires)».
 # Imprime los segundos a esperar (hasta la hora + 2 min) o nada si el log no es de cupo.
@@ -103,7 +102,6 @@ Antes de terminar dejá ESTADO.md al día para que la próxima sesión retome si
   cupo="$(espera_cupo "$log")"
   if [ -n "$cupo" ]; then
     echo "$(date '+%F %T') Cupo de uso agotado: espero $((cupo / 60)) min (hasta $(date -d "+$cupo sec" '+%H:%M')) y sigo."
-    [ "$cupo" -gt 1800 ] && avisar "Cupo agotado: sigo a las $(date -d "+$cupo sec" '+%H:%M')."
     dormir "$cupo" || { echo "$(date '+%F %T') Estado: $(campo Estado). Termino."; break; }
     continue   # no cuenta como error ni como iteración sin avance
   fi
@@ -114,7 +112,6 @@ Antes de terminar dejá ESTADO.md al día para que la próxima sesión retome si
     tail -n 5 "$log"
     if [ $errores -ge $MAX_ERRORES ]; then
       python3 scripts/agentes/cola.py nota "Para el Dueño" "Carril $CARRIL: $MAX_ERRORES errores seguidos en $unidad. Mirá $RAIZ/$log."
-      avisar "Se detuvo por errores en $unidad."
       echo "Demasiados errores seguidos. Termino."
       break
     fi
@@ -137,7 +134,6 @@ Antes de terminar dejá ESTADO.md al día para que la próxima sesión retome si
     fi
     if [ $sin_avance -ge $MAX_SIN_AVANCE ]; then
       python3 scripts/agentes/cola.py nota "Para el Dueño" "Carril $CARRIL: dos iteraciones sin avance en $unidad. Mirá $RAIZ/$log."
-      avisar "Se detuvo sin avance en $unidad."
       echo "Sin avance. Termino: revisá el último log."
       break
     fi
