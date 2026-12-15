@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F6 — hecha; espera la migración 0041 en main para integrar (luego F7) |
-| Próximo paso | cuando 0039, 0040 y 0041 estén en main: `git switch tarea/T-PC5-11`, `git merge main`, `make test` y `make lint`, `scripts/agentes/carril.sh integrar tarea/T-PC5-11 "Merge T-PC5-11: búsqueda tolerante y sinónimos"`, bitácora |
+| Fase actual | F7 — cerrada salvo [Frontend] |
+| Próximo paso | ninguno; falta solo la pantalla de sinónimos (FRONTEND-PENDIENTE.md) |
 | Plan aprobado | sí (decisión conservadora del carril, sin subagentes; ver `02-plan.md`) |
 | Etapa | PC-5 |
 | Modo | backend (nivel 4, carril c3) |
