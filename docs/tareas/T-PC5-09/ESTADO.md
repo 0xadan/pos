@@ -3,7 +3,7 @@
 | Campo | Valor |
 | :--- | :--- |
 | Fase actual | F7 — cerrada salvo [Frontend] |
-| Próximo paso | ninguno (pantalla pendiente en FRONTEND-PENDIENTE.md) |
+| Próximo paso | integrar con carril.sh integrar tarea/T-PC5-09 cuando lleguen a main las migraciones 0042 (T-PC5-11) y 0043 (T-PC5-07); todo lo demás está listo y verificado (rama ya con main adentro) |
 | Plan aprobado | sí (Dueño delegado, Parada 1) |
 | Commit base | 47b3de8a63a0cd64c68682d9670c3278d23ef295 |
 | Etapa | PC-5 |
@@ -38,3 +38,4 @@
 | 2026-12-15 | Claude Code (carril c2) | F0 | Inicio; rama tarea/T-PC5-09 |
 | 2026-12-15 | arquitecto | F2 | Plan ajustado por la Parada 1 (Dueño delegado + abogado del diablo a–i); aprobado (Dueño delegado) |
 | 2026-12-15 | Claude Code (carril c2) | F5-F7 | make test y lint en verde; cerrada salvo [Frontend] |
+| 2026-12-15 | Claude Code (carril c2) | F7 | integrar dio código 5: hueco de migraciones 0042/0043 (otras tareas); bloqueada hasta que lleguen |
