@@ -78,7 +78,7 @@ Orden: graves primero, después por código.
 | `GET /api/salud/avisos` | — | `{ "avisos": [Aviso] }` (vacío = `[]`) | `401` sesión (existente); `500 interno` «No se pudieron revisar los avisos. Probá de nuevo.» | sesión |
 | `POST /api/caja/turno/cierre-z/previa` | igual que hoy | igual que hoy + `"avisos": [Aviso]` | sin cambios | sin cambios |
 | `POST /api/caja/turno/cierre-z` | igual que hoy | igual que hoy + `"avisos": [Aviso]` (calculados antes del backup de este Z) | sin cambios | sin cambios |
-| `GET /api/caja/cierres/{id}/resumen-diario` | `id` = `turno_id` | ver abajo | `400 id_invalido` «Ese cierre no es válido.»; `404 cierre_no_existe` (mensaje existente de `ErrCierreNoExiste`) si no existe o sigue abierto; `500` | sesión |
+| `GET /api/caja/cierres/{id}/resumen-diario` | `id` = `turno_id` | ver abajo | `400 id_invalido` «Ese cierre no es válido.»; `404 no_existe` (mensaje existente de `ErrCierreNoExiste`) si no existe o sigue abierto; `500` | sesión |
 
 Respuesta del resumen:
 ```json
