@@ -1,0 +1,150 @@
+package sqlite
+
+import (
+	"context"
+	"fmt"
+
+	"pos/backend/internal/fiscal/dominio"
+	"pos/backend/internal/fiscal/servicio"
+	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/dinero"
+)
+
+var _ servicio.RepoConciliacion = (*Repositorio)(nil)
+
+const digitales = `('TRANSFERENCIA', 'QR', 'TARJETA')`
+
+const colsComprobante = `c.id, COALESCE(c.pago_id, 0), COALESCE(c.venta_id, 0), COALESCE(c.cobro_recibido_id, 0), COALESCE(c.cbte_asociado_id, 0),
+	c.cuit, c.estado, COALESCE(printf('%04d-%08d', c.punto_venta, c.numero), ''), COALESCE(c.fecha_cbte, ''), COALESCE(c.cae, ''), c.created_at,
+	c.punto_venta, c.tipo_cbte, c.doc_tipo, c.condicion_iva_receptor, c.doc_nro, c.monto_centavos,
+	COALESCE(printf('%04d-%08d', a.punto_venta, a.numero), ''), COALESCE(p.medio, '')`
+
+const fromComprobante = ` FROM comprobante_fiscal c LEFT JOIN comprobante_fiscal a ON a.id = c.cbte_asociado_id LEFT JOIN pago p ON p.id = c.pago_id`
+
+func leerComprobantes(ctx context.Context, q db.Ejecutor, consulta string, args ...any) ([]dominio.ComprobanteConc, error) {
+	filas, err := q.QueryContext(ctx, consulta, args...)
+	if err != nil {
+		return nil, fmt.Errorf("fiscal: conciliación, comprobantes: %w", err)
+	}
+	defer filas.Close()
+	out := []dominio.ComprobanteConc{}
+	for filas.Next() {
+		var c dominio.ComprobanteConc
+		var monto int64
+		if err := filas.Scan(&c.ID, &c.PagoID, &c.VentaID, &c.CobroRecibidoID, &c.AsociadoID, &c.CUIT, &c.Estado, &c.Numero, &c.FechaCbte,
+			&c.CAE, &c.Creado, &c.PuntoVenta, &c.TipoCbte, &c.DocTipo, &c.Condicion, &c.DocNro, &monto, &c.NumeroAsociado, &c.Medio); err != nil {
+			return nil, fmt.Errorf("fiscal: conciliación, leer comprobante: %w", err)
+		}
+		c.Monto = dinero.Centavos(monto)
+		out = append(out, c)
+	}
+	return out, filas.Err()
+}
+
+// DatosConciliacion lee, solo de la base local, lo que RF-89 cruza para el mes (hora de Argentina). No escribe nada.
+func (*Repositorio) DatosConciliacion(ctx context.Context, q db.Ejecutor, mes dominio.Mes) (dominio.EntradaConciliacion, error) {
+	e := dominio.EntradaConciliacion{Mes: mes}
+	desde, hasta := mes.InstantesUTC()
+	dDesde, dHasta := mes.Dias()
+
+	filas, err := q.QueryContext(ctx, `SELECT p.id, COALESCE(p.venta_id, 0), COALESCE(p.movimiento_cc_id, 0), COALESCE(p.devolucion_id, 0), p.medio,
+			COALESCE(cc.cuit, ''), COALESCE(cc.nombre, ''), p.created_at, p.monto_centavos,
+			COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_cc i WHERE i.abono_movimiento_id = p.movimiento_cc_id AND i.facturable = 1), 0)
+		FROM pago p LEFT JOIN cuenta_cobro cc ON cc.id = p.cuenta_cobro_id
+		WHERE p.medio IN `+digitales+` AND p.estado = 'APROBADO' AND p.created_at >= ?1 AND p.created_at < ?2 ORDER BY p.id`, desde, hasta)
+	if err != nil {
+		return e, fmt.Errorf("fiscal: conciliación, pagos: %w", err)
+	}
+	for filas.Next() {
+		var p dominio.PagoConc
+		var m, f int64
+		if err := filas.Scan(&p.ID, &p.VentaID, &p.MovimientoCCID, &p.DevolucionID, &p.Medio, &p.CUIT, &p.Cuenta, &p.Fecha, &m, &f); err != nil {
+			filas.Close()
+			return e, fmt.Errorf("fiscal: conciliación, leer pago: %w", err)
+		}
+		p.Monto, p.FacturableCC = dinero.Centavos(m), dinero.Centavos(f)
+		e.Pagos = append(e.Pagos, p)
+	}
+	if err := filas.Err(); err != nil {
+		filas.Close()
+		return e, err
+	}
+	filas.Close()
+
+	if e.ComprobantesDePagos, err = leerComprobantes(ctx, q, `SELECT `+colsComprobante+fromComprobante+`
+		WHERE c.tipo_cbte = 11 AND p.medio IN `+digitales+` AND p.estado = 'APROBADO' AND p.created_at >= ?1 AND p.created_at < ?2 ORDER BY c.id`, desde, hasta); err != nil {
+		return e, err
+	}
+
+	filas, err = q.QueryContext(ctx, `SELECT r.id, COALESCE(r.pago_id, 0), cc.cuit, cc.nombre, r.estado, r.fecha_pago, r.monto_centavos
+		FROM cobro_recibido r JOIN cuenta_cobro cc ON cc.id = r.cuenta_cobro_id
+		WHERE r.fecha_pago >= ?1 AND r.fecha_pago < ?2 ORDER BY r.id`, desde, hasta)
+	if err != nil {
+		return e, fmt.Errorf("fiscal: conciliación, cobros recibidos: %w", err)
+	}
+	for filas.Next() {
+		var c dominio.CobroConc
+		var m int64
+		if err := filas.Scan(&c.ID, &c.PagoID, &c.CUIT, &c.Cuenta, &c.Estado, &c.Fecha, &m); err != nil {
+			filas.Close()
+			return e, fmt.Errorf("fiscal: conciliación, leer cobro: %w", err)
+		}
+		c.Monto = dinero.Centavos(m)
+		e.Cobros = append(e.Cobros, c)
+	}
+	if err := filas.Err(); err != nil {
+		filas.Close()
+		return e, err
+	}
+	filas.Close()
+
+	if e.ComprobantesDeCobros, err = leerComprobantes(ctx, q, `SELECT `+colsComprobante+fromComprobante+`
+		WHERE c.tipo_cbte = 11 AND c.cobro_recibido_id IN (SELECT id FROM cobro_recibido WHERE fecha_pago >= ?1 AND fecha_pago < ?2) ORDER BY c.id`, desde, hasta); err != nil {
+		return e, err
+	}
+	if e.ConCAE, err = leerComprobantes(ctx, q, `SELECT `+colsComprobante+fromComprobante+`
+		WHERE c.cae IS NOT NULL AND c.fecha_cbte >= ?1 AND c.fecha_cbte < ?2 ORDER BY c.cuit, c.fecha_cbte, c.id`, dDesde, dHasta); err != nil {
+		return e, err
+	}
+
+	filas, err = q.QueryContext(ctx, `SELECT d.id, COALESCE(d.venta_id, 0), d.fecha_hora, d.monto_centavos,
+			COALESCE((SELECT -SUM(p.monto_centavos) FROM pago p WHERE p.devolucion_id = d.id AND p.medio IN `+digitales+` AND p.estado = 'APROBADO'), 0),
+			COALESCE((SELECT min(c.cuit) FROM comprobante_fiscal c JOIN pago p ON p.id = c.pago_id
+				WHERE c.venta_id = d.venta_id AND c.tipo_cbte = 11 AND c.cae IS NOT NULL AND p.medio IN `+digitales+`), ''),
+			(SELECT count(*) FROM devolucion_nc n WHERE n.devolucion_id = d.id)
+		FROM devolucion d WHERE d.fecha_hora >= ?1 AND d.fecha_hora < ?2 ORDER BY d.id`, desde, hasta)
+	if err != nil {
+		return e, fmt.Errorf("fiscal: conciliación, devoluciones: %w", err)
+	}
+	for filas.Next() {
+		var d dominio.DevolucionConc
+		var m, dig int64
+		if err := filas.Scan(&d.ID, &d.VentaID, &d.Fecha, &m, &dig, &d.CUIT, &d.NotasDeCredito); err != nil {
+			filas.Close()
+			return e, fmt.Errorf("fiscal: conciliación, leer devolución: %w", err)
+		}
+		d.Monto, d.DigitalDevuelto, d.Facturada = dinero.Centavos(m), dinero.Centavos(dig), d.CUIT != ""
+		e.Devoluciones = append(e.Devoluciones, d)
+	}
+	if err := filas.Err(); err != nil {
+		filas.Close()
+		return e, err
+	}
+	filas.Close()
+
+	filas, err = q.QueryContext(ctx, `SELECT cc.id, cc.cuit, cc.nombre, COALESCE(k.ultima_consulta_en, ''), COALESCE(k.estado_consulta, '')
+		FROM cuenta_cobro cc LEFT JOIN cobro_recibido_consulta k ON k.cuenta_cobro_id = cc.id
+		WHERE cc.activo = 1 AND cc.ver_cobros = 1 ORDER BY cc.cuit, cc.id`)
+	if err != nil {
+		return e, fmt.Errorf("fiscal: conciliación, consultas: %w", err)
+	}
+	defer filas.Close()
+	for filas.Next() {
+		var c dominio.ConsultaCuenta
+		if err := filas.Scan(&c.CuentaID, &c.CUIT, &c.Nombre, &c.Ultima, &c.EstadoConsulta); err != nil {
+			return e, fmt.Errorf("fiscal: conciliación, leer consulta: %w", err)
+		}
+		e.Consultas = append(e.Consultas, c)
+	}
+	return e, filas.Err()
+}
