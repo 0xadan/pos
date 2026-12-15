@@ -59,7 +59,8 @@ func idDe(t *testing.T, b []byte, clave string) int64 {
 		t.Fatalf("%s: %v", b, err)
 	}
 	var cuerpo struct {
-		ID int64 `json:"id"`
+		ID      int64 `json:"id"`
+		AvisoID int64 `json:"aviso_id"`
 	}
 	if clave != "" {
 		if err := json.Unmarshal(m[clave], &cuerpo); err != nil {
@@ -67,6 +68,9 @@ func idDe(t *testing.T, b []byte, clave string) int64 {
 		}
 	} else if err := json.Unmarshal(b, &cuerpo); err != nil {
 		t.Fatal(err)
+	}
+	if cuerpo.ID <= 0 {
+		cuerpo.ID = cuerpo.AvisoID
 	}
 	if cuerpo.ID <= 0 {
 		t.Fatalf("sin id en %s", b)

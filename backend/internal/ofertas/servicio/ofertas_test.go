@@ -79,6 +79,8 @@ type entorno struct {
 	svc   *servicio.Servicio
 	dueno int64
 	ctx   context.Context
+	aud   *auditoria.Servicio
+	usu   *usuarios.Servicio
 
 	hamburguesa, pan, pan2, yogur, yogur2, queso, cheddar int64 // productos
 }
@@ -108,7 +110,7 @@ func nuevoEntorno(t *testing.T) *entorno {
 		t.Fatal(err)
 	}
 	cat := catservicio.Nuevo(b, catsqlite.NuevoRepositorio(b), r, aud)
-	e := &entorno{t: t, base: b, reloj: r, cat: cat, dueno: d.ID, ctx: ctx}
+	e := &entorno{t: t, base: b, reloj: r, cat: cat, dueno: d.ID, ctx: ctx, aud: aud, usu: usu}
 	e.svc = servicio.Nuevo(b, ofsqlite.NuevoRepositorio(b), ofcatalogo.Nuevo(cat), r, aud, ofusuarios.Nuevo(usu), 1500)
 	var catID int64
 	if err := b.Lector().QueryRowContext(t.Context(), `SELECT c.id FROM categoria c JOIN rubro ru ON ru.id = c.rubro_id

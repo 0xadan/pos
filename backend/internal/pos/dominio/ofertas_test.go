@@ -123,7 +123,7 @@ func ofCombo() dominio.OfertaTicket {
 }
 
 func ofCruzada(id int64, descCent int64, descPB int64) dominio.OfertaTicket {
-	return dominio.OfertaTicket{ID: id, Titulo: "Pan con queso", Tipo: dominio.OfertaCruzada,
+	return dominio.OfertaTicket{ID: id, Titulo: "Pan con queso", Tipo: dominio.OfertaCruzada, Vigente: true,
 		DescuentoCentavos: dinero.Centavos(descCent), DescuentoPB: dinero.PuntosBasicos(descPB),
 		VigenciaDesde: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC),
 		Items:         []dominio.ItemOfertaTicket{ofItem(ofPan, dominio.RolDisparador, 1000, 100_000), ofItem(ofQueso, dominio.RolComplemento, 100, 1_200_000)}}
@@ -603,4 +603,74 @@ func TestAplicarOfertas_UnaOfertaPorLinea(t *testing.T) {
 			t.Errorf("total = %d; quiero 220000", v.TotalFinalCentavos)
 		}
 	})
+}
+
+// Borde: precio de la oferta == precio normal del conjunto: no se aplica ni genera AJUSTE de $0.
+func TestAplicarOfertas_PrecioIgualAlNormalNoAjusta(t *testing.T) {
+	t.Run("CANTIDAD", func(t *testing.T) {
+		v := ofVenta(t, ofLinea(1, ofYogur, ptrID(7), 2, 200_000))
+		cambios, err := v.AplicarOfertas([]dominio.OfertaTicket{ofYogures(7, 400_000)}, ofAhora)
+		ofSinCambios(t, cambios, err)
+		if len(ofAjustes(v, 7)) != 0 || v.TotalFinalCentavos != 400_000 {
+			t.Errorf("ajustes=%d total=%d; quiero 0 y 400000", len(ofAjustes(v, 7)), v.TotalFinalCentavos)
+		}
+	})
+	t.Run("COMBO", func(t *testing.T) {
+		o := ofCombo()
+		o.PrecioCentavos = 330_000
+		v := ofVenta(t, ofLinea(1, ofFideo, ptrID(8), 1, 180_000), ofLinea(2, ofSalsa, ptrID(8), 1, 150_000))
+		cambios, err := v.AplicarOfertas([]dominio.OfertaTicket{o}, ofAhora)
+		ofSinCambios(t, cambios, err)
+		if len(ofAjustes(v, 8)) != 0 {
+			t.Errorf("ajustes=%d; quiero 0", len(ofAjustes(v, 8)))
+		}
+	})
+	t.Run("PRECIO no marca la oferta del producto", func(t *testing.T) {
+		normal := dinero.Centavos(200_000)
+		p := dominio.ProductoTicket{ProductoID: ofYogur, Tipo: "NORMAL", PrecioVentaCentavos: &normal, UnidadesPorPack: 1}
+		o := dominio.OfertaTicket{ID: 7, Tipo: dominio.OfertaPrecio, PrecioCentavos: 200_000,
+			Items: []dominio.ItemOfertaTicket{ofItem(ofYogur, dominio.RolItem, 1000, 200_000)}}
+		if got := p.ConOferta([]dominio.OfertaTicket{o}); got.OfertaID != nil {
+			t.Errorf("OfertaID = %v; quiero nil con precio igual al normal", *got.OfertaID)
+		}
+	})
+}
+
+// Una CRUZADA ya vencida no vuelve a dar descuento: solo conserva lo puesto.
+func TestAplicarOfertas_CruzadaVencidaNoCreaNiAgranda(t *testing.T) {
+	vigente := ofCruzada(9, 30_000, 0)
+	vigente.Vigente = true
+	vencida := vigente
+	vencida.Vigente = false
+
+	v := ofVenta(t, ofLinea(1, ofPan, nil, 1, 100_000), ofPesable(2, ofQueso, nil, 100, 1_200_000))
+	if _, err := v.AplicarOfertas([]dominio.OfertaTicket{vigente}, ofAhora); err != nil {
+		t.Fatal(err)
+	}
+	// vencida con el ajuste puesto: se mantiene.
+	cambios, err := v.AplicarOfertas([]dominio.OfertaTicket{vencida}, ofAhora)
+	ofSinCambios(t, cambios, err)
+	if v.TotalFinalCentavos != 190_000 {
+		t.Fatalf("total = %d; quiero 190000", v.TotalFinalCentavos)
+	}
+	// quitar el disparador anula el ajuste...
+	if _, err := v.SuprimirItem(1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := v.AplicarOfertas([]dominio.OfertaTicket{vencida}, ofAhora); err != nil {
+		t.Fatal(err)
+	}
+	if len(ofAjustes(v, 9)) != 0 || v.TotalFinalCentavos != 120_000 {
+		t.Fatalf("ajustes=%d total=%d; quiero 0 y 120000", len(ofAjustes(v, 9)), v.TotalFinalCentavos)
+	}
+	// ...y re-escanear el disparador con la cruzada vencida no la revive.
+	v.Items = append(v.Items, ofLinea(5, ofPan, nil, 1, 100_000))
+	if err := v.RecalcularTotales(); err != nil {
+		t.Fatal(err)
+	}
+	cambios, err = v.AplicarOfertas([]dominio.OfertaTicket{vencida}, ofAhora)
+	ofSinCambios(t, cambios, err)
+	if len(ofAjustes(v, 9)) != 0 || v.TotalFinalCentavos != 220_000 {
+		t.Errorf("ajustes=%d total=%d; quiero 0 y 220000", len(ofAjustes(v, 9)), v.TotalFinalCentavos)
+	}
 }

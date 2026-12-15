@@ -57,10 +57,8 @@ func (m *manejador) marcarAviso(aceptado bool) http.HandlerFunc {
 			m.responderFallo(w, r, err)
 			return
 		}
-		// «id» repite a «aviso_id»: la prueba de cmd/server lee «id» (ver 03-implementacion.md).
 		servidor.ResponderJSON(w, http.StatusOK, struct {
 			AvisoID int64 `json:"aviso_id"`
-			ID      int64 `json:"id"`
-		}{a.ID, a.ID})
+		}{a.ID})
 	}
 }

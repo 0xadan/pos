@@ -113,6 +113,7 @@ func TestOferta_ValidarPorTipo(t *testing.T) {
 
 		{"CANTIDAD con 1 unidad mínima", dominio.TipoCantidad, func(o *dominio.Oferta) { o.CantidadMinima = 1 }, "Una oferta por cantidad lleva un producto y 2 o más unidades."},
 		{"CANTIDAD con dos productos", dominio.TipoCantidad, func(o *dominio.Oferta) { o.Items = append(o.Items, itemNormal(51, dominio.RolItem, 1000, 100)) }, "Una oferta por cantidad lleva un producto y 2 o más unidades."},
+		{"CANTIDAD con cantidad desmedida", dominio.TipoCantidad, func(o *dominio.Oferta) { o.CantidadMinima = 1 << 62 }, "Esa cantidad es demasiado grande."},
 		{"CANTIDAD en $0", dominio.TipoCantidad, func(o *dominio.Oferta) { o.PrecioCentavos = 0 }, "El precio de la oferta tiene que ser mayor a $0."},
 
 		{"COMBO con un solo producto", dominio.TipoCombo, func(o *dominio.Oferta) { o.Items = o.Items[:1] }, "Un combo lleva al menos dos productos distintos."},

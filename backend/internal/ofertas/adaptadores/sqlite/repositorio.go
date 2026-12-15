@@ -89,9 +89,15 @@ func (r *Repositorio) Actualizar(ctx context.Context, q db.Ejecutor, g servicio.
 
 // ActualizarTituloYHasta cambia solo el título y el fin de la vigencia.
 func (r *Repositorio) ActualizarTituloYHasta(ctx context.Context, q db.Ejecutor, id int64, titulo string, hasta, ahora time.Time) error {
-	_, err := q.ExecContext(ctx, `UPDATE oferta SET titulo = ?, vigencia_hasta = ?, updated_at = ? WHERE id = ?`,
-		titulo, db.Fecha(hasta), db.Fecha(ahora), id)
-	return err
+	res, err := q.ExecContext(ctx, `UPDATE oferta SET titulo = ?, vigencia_hasta = ?, updated_at = ?
+		WHERE id = ? AND estado <> 'FINALIZADA'`, titulo, db.Fecha(hasta), db.Fecha(ahora), id)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err == nil && n == 0 {
+		return fmt.Errorf("actualizar oferta %d: no existe o ya terminó", id)
+	}
+	return nil
 }
 
 // CambiarEstado pasa la oferta de estado (los triggers cuidan las transiciones).

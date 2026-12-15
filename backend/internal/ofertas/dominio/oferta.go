@@ -111,6 +111,9 @@ func (o Oferta) Validar() error {
 		if len(o.Items) != 1 || o.CantidadMinima < 2 {
 			return datosInvalidos("Una oferta por cantidad lleva un producto y 2 o más unidades.")
 		}
+		if o.CantidadMinima > 100_000 {
+			return datosInvalidos("Esa cantidad es demasiado grande.")
+		}
 		if o.PrecioCentavos <= 0 {
 			return datosInvalidos(msgPrecio)
 		}

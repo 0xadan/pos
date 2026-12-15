@@ -372,6 +372,28 @@ func (v *Venta) deseadoCruzada(o OfertaTicket) ([]ajusteDeLinea, error) {
 	return out, nil
 }
 
+// soloConservados deja, de lo deseado de una oferta ya no vigente, lo que no crea ni agranda
+// un ajuste activo existente sobre la misma línea (lo puesto se mantiene, nada nuevo).
+func (v *Venta) soloConservados(ofertaID int64, d []ajusteDeLinea) []ajusteDeLinea {
+	out := make([]ajusteDeLinea, 0, len(d))
+	usado := make([]bool, len(v.Items))
+	for _, x := range d {
+		for i := range v.Items {
+			a := v.Items[i]
+			if usado[i] || a.Tipo != ItemAjuste || a.CantidadMilesimas <= 0 || a.OfertaID == nil || *a.OfertaID != ofertaID ||
+				a.ItemAjustadoID == nil || *a.ItemAjustadoID != x.lineaID {
+				continue
+			}
+			if x.monto >= a.ImporteCentavos { // descuentos negativos: no más grande que el existente
+				usado[i] = true
+				out = append(out, x)
+				break
+			}
+		}
+	}
+	return out
+}
+
 // AplicarOfertas recalcula desde cero los AJUSTE de las ofertas pasadas (los de
 // otras ofertas no se tocan) y devuelve los cambios: primero los anulados
 // (cantidad 0) y después los nuevos. Es idempotente. Si una línea quedara con
@@ -392,6 +414,9 @@ func (v *Venta) AplicarOfertas(ofertas []OfertaTicket, ahora time.Time) ([]ItemV
 		}
 		if err != nil {
 			return nil, err
+		}
+		if o.Tipo == OfertaCruzada && !o.Vigente {
+			d = v.soloConservados(o.ID, d)
 		}
 		deseados[o.ID] = d
 	}

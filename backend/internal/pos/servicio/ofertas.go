@@ -44,7 +44,7 @@ func (s *Servicio) ofertasDelTicket(ctx context.Context, q db.Ejecutor, v *domin
 	}
 	var presentes []int64
 	for _, it := range v.Items {
-		if it.OfertaID != nil && !slices.Contains(presentes, *it.OfertaID) {
+		if it.OfertaID != nil && it.CantidadMilesimas > 0 && !slices.Contains(presentes, *it.OfertaID) {
 			presentes = append(presentes, *it.OfertaID)
 		}
 	}

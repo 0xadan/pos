@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F4 — ronda 1 de revisión recibida (4 informes, sin bloqueantes); falta la corrección de los importantes |
-| Próximo paso | Leer hallazgos de los revisores (si no llegaron, relanzarlos), corregir BLOQUEANTE/IMPORTANTE (máx. 2 rondas), F5 verificación (make test, lint; e2e entera por el plan), F6 (ADR 0054, CHANGELOG, docs/ideas.md, FRONTEND-PENDIENTE, AUTONOMO.md con AD-2/AD-4), F7. OJO migración: 0039 necesita la 0038 de T-PC5-04 (el runner no admite huecos); en el worktree hay backend/migrations/0038_temporal.sql SIN versionar solo para probar: NO commitear; al integrar, si 0038 no está en main, bloquear con «espera la migración 0038 de T-PC5-04» |
+| Fase actual | F7 — cerrada salvo [Frontend] |
+| Próximo paso | Ninguno (pantalla de ofertas en FRONTEND-PENDIENTE.md) |
 | Plan aprobado | sí (Dueño delegado, vuelta 2, 2026-12-15) |
 | Commit base | 7924eadaa4e2bfceac8fb6d39bca8a4002e78836 |
 | Etapa | PC-5 |
@@ -11,6 +11,7 @@
 | Modo | backend (nivel 4, carril c2) |
 | Riesgo | alto (dinero en la línea de venta + migración) |
 | Diseño | no aplica (modo backend: pantalla diferida) |
+| Revisores (reales) | alcance, datos, dinero, pruebas, seguridad; 1 ronda |
 | Revisores previstos | revisor-alcance, verificador, revisor-dinero, revisor-datos, revisor-pruebas, revisor-seguridad |
 
 ## Preguntas abiertas

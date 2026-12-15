@@ -361,6 +361,11 @@ func (s *Servicio) Modificar(ctx context.Context, id int64, p PedidoOferta) (Ofe
 		if actual.Estado == EstadoFinalizada {
 			return errFinalizada("Esa oferta ya terminó: no se puede editar.")
 		}
+		if conVentas, err := s.repo.TieneVentas(ctx, tx, id); err != nil {
+			return err
+		} else if conVentas {
+			return dominio.NuevoError(dominio.CodigoOfertaConVentas, "Esa oferta ya tuvo ventas: terminala y creá una nueva.")
+		}
 		if actual.Estado == EstadoActiva {
 			if err := s.controlarSolape(ctx, tx, o, id); err != nil {
 				return err
