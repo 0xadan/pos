@@ -15,3 +15,4 @@ Lo leen los carriles en cada iteración (`.agents/flujos/autonomo.md`). **Manten
 ## Bitácora
 | Fecha | Unidad | Resultado | Commit | Pruebas | Tiempo y notas |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| 2026-12-15 | T-PC4-04 | cerrada salvo [Frontend] | ver `git log` de `tarea/T-PC4-04` | Go 76 paquetes ok, lint limpio, Vitest 3669 ok | revisión: 3 importantes corregidos; `/tmp` sin cuota por copia ajena (no se borró) |

@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F7 — cierre (Dueño delegado pendiente) |
-| Próximo paso | Dueño delegado del cierre, commit, carril.sh integrar |
+| Fase actual | F7 — cerrada salvo [Frontend] (cierre APROBADO por el Dueño delegado, 2026-12-15) |
+| Próximo paso | Solo la pantalla (FRONTEND-PENDIENTE.md) cuando el Dueño pase a modo diseno/frontend |
 | Plan aprobado | sí (Dueño delegado, 2026-12-14, tras 1 vuelta de CAMBIOS aplicada) |
 | Commit base | 7066a0f7894a6bab3c3e80e8751ea6567143eb0e |
 | Etapa | PC-4 |
@@ -17,7 +17,8 @@
 - (ninguna)
 
 ## Decisiones tomadas en la tarea
-- (ninguna)
+- 404 del resumen con código `no_existe` (Dueño delegado)
+- Parser de `salud.json` a mano: el dominio no puede importar `encoding/json`
 
 ## Bitácora
 | Fecha | Herramienta / agente | Fase | Nota |
