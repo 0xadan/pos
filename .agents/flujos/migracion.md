@@ -7,7 +7,7 @@ argumento: "<qué cambia en el esquema, ej. 'tablas de turno de caja'>"
 # Migración: {{ARGUMENTOS}}
 
 1. Leé `.agents/skills/sqlite-migraciones/SKILL.md` y el modelo 7.2 del documento maestro.
-2. Listá `backend/migrations/` y tomá el próximo número (`NNNN_descripcion.sql`, 4 dígitos). **Nunca edites una migración existente**: si una está mal, se corrige con otra nueva.
+2. Listá `backend/migrations/` y tomá el próximo número de tu árbol (`NNNN_descripcion.sql`, 4 dígitos). En un carril es provisorio: `carril.sh integrar` pone el definitivo y corrige las citas `NNNN_descripcion` y «migración NNNN». **Nunca edites una migración existente**: si una está mal, se corrige con otra nueva.
 3. Escribí la migración:
    - Nombres de tablas y columnas iguales a 7.2; importes `INTEGER NOT NULL` en centavos.
    - Maestros con `created_at`, `updated_at`, `deleted_at`; registros con `created_at`.

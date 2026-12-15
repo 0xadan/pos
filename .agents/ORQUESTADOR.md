@@ -81,7 +81,7 @@ Se versiona en git. Plantillas en `.agents/plantillas/`.
 | `01-analisis.md` | analista-requisitos | Requisitos en alcance y fuera de alcance, escenarios, CP, reglas, huecos. |
 | `02-plan.md` | arquitecto + qa-pruebas | Archivos, pruebas trazadas, migraciones, riesgos, revisores previstos. |
 | `03-implementacion.md` | dev-* / qa-pruebas | Bitácora: prueba roja → verde, desvíos del plan. |
-| `04-revision.md` | orquestador (consolida) | Hallazgos de cada revisor y cómo se resolvieron. |
+| `04-revision.md` | orquestador (consolida) | Línea `Revisores: alcance, …` con los que revisaron (sin ella no se integra), hallazgos y cómo se resolvieron. |
 | `05-verificacion.md` | verificador | Salida resumida de los comandos y checklist de terminado. |
 | `06-cierre.md` | documentador | Entrada de CHANGELOG, mensaje de commit, pasos [Persona] pendientes. |
 
@@ -289,11 +289,12 @@ Una sesión sigue trabajando **una** unidad de trabajo; lo que se paraleliza son
 
 | Recurso | Regla |
 | :--- | :--- |
-| `main` | Solo se toca con `carril.sh integrar` (candado `main`): trae main a la rama, `make test` si se había movido, `merge --no-ff` en el worktree principal. Nunca `git switch main` dentro de un carril. |
+| `main` | Solo se toca con `carril.sh integrar` (candado `main`): exige la revisión F4 de las `tarea/*` con código (`revision.py`), trae main a la rama, numera sus migraciones, `make test` si algo cambió, `merge --no-ff` en el worktree principal. Nunca `git switch main` dentro de un carril. |
 | `make test-e2e`, `make capturas-diseno` | Candado `e2e`: una suite por vez en toda la PC (puertos 7171+ y las specs del lector fallan con carga). |
 | `make dev` | Candado `dev` (puertos 7070 y 5173). |
 | `make test`, `make lint`, `go test`, `vitest` | Libres: cada worktree tiene sus carpetas temporales. |
-| Números de migración, ADR y propuesta | Se **reservan** al aprobar el plan: `reservar.py numero <tipo> <ID>`. |
+| Números de ADR y propuesta | Se **reservan** al aprobar el plan: `reservar.py numero <tipo> <ID>`. |
+| Números de migración | Provisorios en la rama (el que sigue en su árbol); el definitivo lo pone `carril.sh integrar` (`migraciones.py`). Nadie espera a otro por un número. |
 | Zonas calientes | Se **toman** al aprobar el plan: `reservar.py zona tomar <zona> <ID>`; se sueltan al integrar. |
 | `CHANGELOG.md`, `docs/tareas/AUTONOMO.md`, `docs/tareas/FRONTEND-PENDIENTE.md` | Merge por unión (`.gitattributes`): las entradas de dos carriles se suman sin conflicto. |
 | `docs/PLAN_IMPLEMENTACION.md` | Cada carril tilda solo su tarea (una línea distinta): no choca. |

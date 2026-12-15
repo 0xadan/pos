@@ -210,6 +210,10 @@ def archivos_cambiados(raiz: Path, modo: str, base: str | None) -> list[tuple[st
     return res
 
 
+def en_main(raiz: Path, ruta: str) -> bool:
+    return bool(git(raiz, "ls-tree", "--name-only", "main", "--", ruta, check=False).strip())
+
+
 def leer(raiz: Path, ruta: str, staged: bool) -> str | None:
     if staged:
         try:
@@ -264,7 +268,9 @@ def main() -> int:
         if ruta.startswith(("backend/", "frontend/")) and estado != "D":
             rutas_codigo = True
         # Por estado
-        if ruta.startswith("backend/migrations/") and ruta.endswith(".sql") and estado in ("M", "D", "R"):
+        # El renombre que hace migraciones.py al integrar vale: son migraciones de la rama, que main no tiene.
+        if (ruta.startswith("backend/migrations/") and ruta.endswith(".sql") and estado in ("M", "D", "R")
+                and not (os.environ.get("POS_RENUMERAR") == "1" and not en_main(raiz, ruta))):
             hallazgos.append(Hallazgo("ERROR", ruta, 0, "migración existente modificada/borrada/renombrada: solo hacia adelante, creá una nueva"))
         if ruta == cfg["rutas"]["documento_maestro"] and estado != "A" and os.environ.get("POS_DOC_APROBADO") != "1":
             hallazgos.append(Hallazgo("ERROR", ruta, 0, "documento maestro modificado sin aprobación (POS_DOC_APROBADO=1 solo con la propuesta aprobada)"))

@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -19,6 +21,7 @@ sys.path.insert(0, str(AQUI.parents[1] / ".agents" / "adaptadores" / "claude" / 
 import autonomia  # noqa: E402
 import cola  # noqa: E402
 import proteger_bash  # noqa: E402
+import revision  # noqa: E402
 
 PLAN = """
 - [x] **T-PC3-10 Homologación.** Hecha.
@@ -354,6 +357,193 @@ class BorrarTmp(unittest.TestCase):
         self.assertIsNotNone(proteger_bash.motivo('until ! pgrep -f "playwright test"; do sleep 5; done', False))
         self.assertIsNotNone(proteger_bash.motivo("pkill -f playwright", False))
         self.assertIsNone(proteger_bash.motivo("pgrep -f playwright", False))
+
+
+class Revision(unittest.TestCase):
+    """revision.py: una tarea con código no entra a main sin F4 (T-PC5-05, 07, 08 y 11, 2026-12-15)."""
+
+    def test_pide_alcance_y_datos_segun_lo_que_cambia(self):
+        go, mig = ["backend/internal/pos/a.go"], ["backend/internal/pos/a.go", "backend/migrations/0046_x.sql"]
+        self.assertEqual(revision.faltan(go, ""), {"alcance"})
+        self.assertEqual(revision.faltan(go, "Revisores: ninguno (solo el carril)"), {"alcance"})
+        self.assertEqual(revision.faltan(go, "Sin revisión de alcance; pruebas en verde"), {"alcance"})
+        self.assertEqual(revision.faltan(go, "# Revisión\n\nRevisores: alcance, dinero\n"), set())
+        self.assertEqual(revision.faltan(go, "- **Revisores (ronda 1):** `revisor-alcance`, `revisor-pruebas`"), set())
+        self.assertEqual(revision.faltan(mig, "Revisores: alcance"), {"datos"})
+        self.assertEqual(revision.faltan(mig, "Revisores: alcance, datos"), set())
+
+    def test_sin_codigo_no_hace_falta(self):
+        self.assertIsNone(revision.faltan(["docs/tareas/T-PC6-01/ESTADO.md", "CHANGELOG.md"], ""))
+
+
+class Integrar(unittest.TestCase):
+    """carril.sh integrar en un repositorio temporal, con los scripts y el hook de pre-commit de verdad."""
+
+    def setUp(self):
+        self._d = tempfile.TemporaryDirectory()
+        self.raiz = Path(self._d.name) / "pos"
+        self.carril = Path(self._d.name) / "pos-c1"
+        self.raiz.mkdir()
+        # Dentro de un hook de git, GIT_DIR e índice apuntan al repositorio real: nunca heredarlos.
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        self.env.update(GIT_AUTHOR_NAME="p", GIT_AUTHOR_EMAIL="p@p", GIT_COMMITTER_NAME="p", GIT_COMMITTER_EMAIL="p@p",
+                        GIT_CONFIG_GLOBAL=os.devnull, POS_INTEGRAR_PRUEBA="true")
+        self.git("init", "-q", "-b", "main")
+        agentes = self.raiz / "scripts" / "agentes"
+        agentes.mkdir(parents=True)
+        for f in AQUI.glob("*.*"):
+            if f.suffix in (".py", ".sh"):
+                shutil.copy2(f, agentes / f.name)
+        shutil.copytree(AQUI.parents[1] / ".agents" / "config", self.raiz / ".agents" / "config")
+        self.poner("docs/PLAN_IMPLEMENTACION.md", "- [ ] **T-PC5-07 Mermas.** RF-51.\n")
+        self.poner("docs/notas.md", "De main: la migración 0002 va a ser otra.\n")
+        self.poner("backend/migrations/0001_inicial.sql", "CREATE TABLE a (id INTEGER);\n")
+        self.commit("Docs: base")
+        # Solo los guardarraíles: la copia no tiene adaptadores generados que comparar.
+        hook = self.raiz / ".git" / "hooks" / "pre-commit"
+        hook.parent.mkdir(exist_ok=True)
+        hook.write_text("#!/bin/sh\nexec python3 -B scripts/agentes/guardarrailes.py --staged\n")
+        hook.chmod(0o755)
+        self.git("worktree", "add", "-q", "-b", "tarea/T-PC5-07", str(self.carril), "main")
+
+    def tearDown(self):
+        self._d.cleanup()
+
+    def correr(self, *cmd, cwd=None):
+        return subprocess.run(cmd, cwd=cwd or self.raiz, env=self.env, capture_output=True, text=True)
+
+    def git(self, *args, cwd=None):
+        r = self.correr("git", *args, cwd=cwd)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        return r.stdout
+
+    def poner(self, ruta, texto, base=None):
+        p = (base or self.raiz) / ruta
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(texto, encoding="utf-8")
+
+    def commit(self, msj, cwd=None):
+        self.git("add", "-A", cwd=cwd)
+        self.git("commit", "-q", "-m", msj, cwd=cwd)
+
+    def integrar(self):
+        return self.correr("bash", "scripts/agentes/carril.sh", "integrar", "tarea/T-PC5-07", "Merge T-PC5-07: mermas", cwd=self.carril)
+
+    def tarea(self, revisores="alcance, datos"):
+        """Dos migraciones en la rama (0002 y 0003) con citas, más la revisión."""
+        self.poner("backend/migrations/0002_merma.sql", "-- migración 0002 (ADR 0002)\nCREATE TABLE merma (id INTEGER);\n", self.carril)
+        self.poner("backend/migrations/0003_consumo.sql", "CREATE TABLE consumo (id INTEGER);\n", self.carril)
+        self.poner("backend/migrations/merma_test.go", "// 0002_merma.sql y 0003_consumo.sql\n"
+                   "q := \"version = 2 AND nombre = '0002_merma.sql'\"\nif n >= \"0003\" {}\n", self.carril)
+        self.poner("backend/internal/pos/cupon_test.go", "Cupon: \"0002\"\n", self.carril)
+        self.poner("docs/tareas/T-PC5-07/02-plan.md", "Migración 0002 y migración 0003; ver ADR 0003.\n", self.carril)
+        self.poner("docs/notas.md", "De main: la migración 0002 va a ser otra.\nDe la rama: migración 0002.\n", self.carril)
+        if revisores:
+            self.poner("docs/tareas/T-PC5-07/04-revision.md", f"# Revisión\n\nRevisores: {revisores}\n", self.carril)
+        self.commit("T-PC5-07: mermas", self.carril)
+
+    def leer(self, ruta):
+        return self.git("show", f"main:{ruta}")
+
+    def test_dos_tareas_con_el_mismo_numero_entran_sin_esperarse(self):
+        self.tarea()
+        self.poner("backend/migrations/0002_sinonimo.sql", "CREATE TABLE sinonimo (id INTEGER);\n")
+        self.poner("docs/otra.md", "La migración 0002 es la de sinónimos.\n")
+        self.commit("T-PC5-11: sinónimos")
+        r = self.integrar()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("0002 → 0003, 0003 → 0004", r.stdout)
+        sql = [l for l in self.git("ls-tree", "--name-only", "main", "backend/migrations/").split() if l.endswith(".sql")]
+        self.assertEqual([Path(l).name for l in sql], ["0001_inicial.sql", "0002_sinonimo.sql", "0003_merma.sql", "0004_consumo.sql"])
+        self.assertIn("-- migración 0003 (ADR 0002)\n", self.leer("backend/migrations/0003_merma.sql"))
+        self.assertEqual(self.leer("backend/migrations/merma_test.go"), "// 0003_merma.sql y 0004_consumo.sql\n"
+                         "q := \"version = 3 AND nombre = '0003_merma.sql'\"\nif n >= \"0004\" {}\n")
+        self.assertEqual(self.leer("docs/tareas/T-PC5-07/02-plan.md"), "Migración 0003 y migración 0004; ver ADR 0003.\n")
+        # Lo que no es de la rama o no es una migración queda igual.
+        self.assertEqual(self.leer("docs/notas.md"), "De main: la migración 0002 va a ser otra.\nDe la rama: migración 0003.\n")
+        self.assertEqual(self.leer("docs/otra.md"), "La migración 0002 es la de sinónimos.\n")
+        self.assertEqual(self.leer("backend/internal/pos/cupon_test.go"), "Cupon: \"0002\"\n")
+
+    def test_sin_choque_no_renumera(self):
+        self.tarea()
+        r = self.integrar()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("renumeradas", r.stdout)
+        self.leer("backend/migrations/0003_consumo.sql")
+
+    def test_si_renumera_y_make_test_falla_no_integra(self):
+        self.tarea()
+        self.poner("backend/migrations/0002_sinonimo.sql", "CREATE TABLE sinonimo (id INTEGER);\n")
+        self.commit("T-PC5-11: sinónimos")
+        antes = self.git("rev-parse", "main")
+        self.env["POS_INTEGRAR_PRUEBA"] = "false"
+        self.assertEqual(self.integrar().returncode, 5)
+        self.assertEqual(self.git("rev-parse", "main"), antes)
+
+    def test_cierra_huecos_aunque_se_repita_la_descripcion_y_vuelve_a_probar(self):
+        for n in (3, 4):
+            self.poner(f"backend/migrations/000{n}_x.sql", f"CREATE TABLE x{n} (id INTEGER);\n", self.carril)
+        self.poner("docs/tareas/T-PC5-07/04-revision.md", "Revisores: alcance, datos\n", self.carril)
+        self.commit("T-PC5-07: mermas", self.carril)
+        self.env["POS_INTEGRAR_PRUEBA"] = "false"  # main no se movió, pero cambió un número: se prueba igual
+        self.assertEqual(self.integrar().returncode, 5)
+        self.env["POS_INTEGRAR_PRUEBA"] = "true"
+        self.assertEqual(self.integrar().returncode, 0)
+        self.assertEqual(self.leer("backend/migrations/0002_x.sql"), "CREATE TABLE x3 (id INTEGER);\n")
+        self.assertEqual(self.leer("backend/migrations/0003_x.sql"), "CREATE TABLE x4 (id INTEGER);\n")
+
+    def test_sin_revision_no_integra(self):
+        self.tarea(revisores="")
+        antes = self.git("rev-parse", "main")
+        r = self.integrar()
+        self.assertEqual(r.returncode, 7, r.stdout + r.stderr)
+        self.assertIn("alcance, datos", r.stderr)
+        self.assertEqual(self.git("rev-parse", "main"), antes)
+
+    def test_una_migracion_de_main_sigue_sin_poder_renombrarse(self):
+        self.env["POS_RENUMERAR"] = "1"
+        self.git("mv", "backend/migrations/0001_inicial.sql", "backend/migrations/0009_inicial.sql", cwd=self.carril)
+        self.assertNotEqual(self.correr("git", "commit", "-q", "-m", "x", cwd=self.carril).returncode, 0)
+
+
+class PluginAlDia(unittest.TestCase):
+    """plugin-al-dia.sh con un «claude» falso: compara contenido, no versión."""
+
+    def setUp(self):
+        self._d = tempfile.TemporaryDirectory()
+        d = Path(self._d.name)
+        self.copia, self.fuente = d / "cache", AQUI.parents[1] / "plugins" / "pos"
+        shutil.copytree(self.fuente, self.copia)
+        (d / "cfg" / "plugins").mkdir(parents=True)
+        (d / "cfg" / "plugins" / "installed_plugins.json").write_text(
+            json.dumps({"plugins": {"pos@pos-local": [{"scope": "user", "installPath": str(self.copia)}]}}))
+        self.llamadas = d / "llamadas"
+        (d / "bin").mkdir()
+        self.claude = d / "bin" / "claude"
+        self.env = dict(os.environ, CLAUDE_CONFIG_DIR=str(d / "cfg"), PATH=f"{d / 'bin'}:{os.environ['PATH']}")
+
+    def tearDown(self):
+        self._d.cleanup()
+
+    def correr(self, instala=True):
+        copiar = f'[ "$2" = install ] && cp -r "{self.fuente}/." "{self.copia}/"' if instala else "true"
+        self.claude.write_text(f'#!/bin/sh\necho "$*" >> "{self.llamadas}"\n{copiar}\nexit 0\n')
+        self.claude.chmod(0o755)
+        return subprocess.run(["bash", str(AQUI / "plugin-al-dia.sh")], env=self.env, capture_output=True, text=True).returncode
+
+    def test_igual_no_toca_nada(self):
+        self.assertEqual(self.correr(), 0)
+        self.assertFalse(self.llamadas.exists())
+
+    def test_distinto_reinstala(self):
+        (self.copia / "hooks" / "proteger_bash.py").unlink()
+        self.assertEqual(self.correr(), 0)
+        self.assertIn("plugin install pos@pos-local", self.llamadas.read_text())
+        self.assertTrue((self.copia / "hooks" / "proteger_bash.py").exists())
+
+    def test_si_no_puede_avisa_con_error(self):
+        (self.copia / "hooks" / "proteger_bash.py").unlink()
+        self.assertEqual(self.correr(instala=False), 1)
 
 
 if __name__ == "__main__":

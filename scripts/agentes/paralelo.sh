@@ -111,6 +111,10 @@ find /tmp -mindepth 1 -maxdepth 1 -user "$(id -u)" -mtime +1 \
   -exec rm -rf {} + 2>/dev/null || true
 git worktree prune 2>/dev/null || true
 
+# Los carriles usan la copia instalada del plugin, no la del repo. Si no se puede actualizar, la corrida sigue
+# (settings.json frena lo destructivo igual), pero queda anotado.
+"$S/plugin-al-dia.sh" || python3 "$S/cola.py" nota "Para el Dueño" "El plugin pos instalado no es el del repo y no pude actualizarlo: corré scripts/agentes/plugin-al-dia.sh."
+
 carriles=(); for i in $(seq 1 "$N"); do carriles+=("c$i"); done
 for c in "${carriles[@]}"; do "$S/carril.sh" crear "$c"; done
 log "Corrida hasta $LIMITE con ${#carriles[@]} carriles (tag de etapa: $TAG). $(python3 "$S/autonomia.py" breve)"

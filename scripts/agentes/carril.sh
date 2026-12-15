@@ -74,21 +74,31 @@ cmd_parar() {
 }
 
 # Integra <rama> (checkout en ESTE worktree) en main, de a un carril por vez:
-# 1) trae main a la rama; si main se movió, corre make test acá antes de integrar;
+# 0) una tarea que cambia código necesita su revisión F4 (revision.py);
+# 1) trae main a la rama y le da a las migraciones nuevas el número que sigue en main (migraciones.py);
+#    si main se movió o cambió un número, corre make test acá antes de integrar;
 # 2) merge --no-ff en el worktree principal (git nunca pisa cambios sin commitear: si chocan, falla sin tocar nada);
 # 3) deja este worktree en main (detached), borra la rama, libera reservas y avisa a la cola.
-# Salidas: 0 ok · 4 conflicto con main · 5 make test rojo tras traer main · 6 el principal no puede mergear.
+# Salidas: 0 ok · 4 conflicto con main · 5 make test rojo tras traer main · 6 el principal no puede mergear ·
+#          7 falta la revisión · 8 no se pudo renumerar una migración.
 cmd_integrar() {
   local rama="${1:?Falta la rama}" mensaje="${2:?Falta el mensaje del merge}"
   [ "$(git symbolic-ref --short -q HEAD)" = "$rama" ] || { echo "Este worktree no está en $rama." >&2; exit 2; }
   [ -z "$(git status --porcelain)" ] || { echo "Hay cambios sin commitear en $rama." >&2; exit 2; }
   [ "$(git -C "$PRINCIPAL" symbolic-ref --short -q HEAD)" = "main" ] || { echo "El worktree principal ($PRINCIPAL) no está en main." >&2; exit 6; }
   local id; id="$(grep -oE 'T-(PC[1-6]|AND[1-3]|DIS)-[0-9]{2}' <<<"$rama" | head -1 || true)"
-  POS_RAMA="$rama" POS_MSJ="$mensaje" POS_PRINCIPAL="$PRINCIPAL" \
+  if [[ "$rama" == tarea/* ]] && [ -n "$id" ]; then python3 "$SCRIPTS/revision.py" "$id" || exit 7; fi
+  POS_SCRIPTS="$SCRIPTS" POS_RAMA="$rama" POS_MSJ="$mensaje" POS_PRINCIPAL="$PRINCIPAL" \
     bash "$SCRIPTS/candado.sh" main bash -euo pipefail -c '
+      probar=0
       if ! git merge-base --is-ancestor main HEAD; then
         echo "main avanzó: lo traigo a $POS_RAMA y corro make test antes de integrar."
         git merge --no-edit main || { git merge --abort; echo "Conflicto con main." >&2; exit 4; }
+        probar=1
+      fi
+      numeros="$(python3 "$POS_SCRIPTS/migraciones.py" renumerar)" || exit 8
+      if [ -n "$numeros" ]; then echo "Migraciones renumeradas al integrar: $numeros."; probar=1; fi
+      if [ $probar = 1 ]; then
         ${POS_INTEGRAR_PRUEBA:-make --no-print-directory test} >/dev/null 2>&1 || { echo "make test en rojo con main adentro (quedó el merge en $POS_RAMA para corregir)." >&2; exit 5; }
       fi
       git -C "$POS_PRINCIPAL" merge --no-ff "$POS_RAMA" -m "$POS_MSJ" || { git -C "$POS_PRINCIPAL" merge --abort 2>/dev/null || true; echo "El worktree principal no pudo mergear (cambios sin commitear que chocan)." >&2; exit 6; }

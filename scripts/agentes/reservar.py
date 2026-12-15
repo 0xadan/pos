@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Reservas compartidas entre carriles (worktrees) que trabajan tareas a la vez.
 
-Dos tareas en paralelo no pueden tomar el mismo número de migración, ADR o propuesta,
+Dos tareas en paralelo no pueden tomar el mismo número de ADR o propuesta,
 ni tocar a la vez una zona caliente (la pantalla de caja, el teclado, atajos.json).
 Las reservas viven en el directorio común de git (lo comparten todos los worktrees,
 no se versionan y no dan conflictos de merge).
 
 Uso:
-  reservar.py numero migracion|adr|propuesta <ID>   # imprime el número reservado (0031)
+  reservar.py numero adr|propuesta <ID>             # imprime el número reservado (0031)
+  reservar.py numero migracion <ID>                 # el que sigue en ESTE árbol, sin reservar: el definitivo
+                                                    # lo pone carril.sh integrar (migraciones.py)
   reservar.py zona tomar <zona> <ID>                # exit 3 si la tiene otra tarea
   reservar.py zona soltar <zona> <ID>
   reservar.py liberar <ID>                          # suelta zonas y números sin usar de <ID>
@@ -80,7 +82,15 @@ def numeros_usados(tipo: str) -> set[int]:
     return usados
 
 
+def siguiente_migracion(carpeta: Path) -> int:
+    patron = CARPETAS["migracion"][1]
+    return max((int(m.group(1)) for p in carpeta.iterdir() if (m := patron.match(p.name))), default=0) + 1
+
+
 def cmd_numero(tipo: str, tarea: str) -> int:
+    if tipo == "migracion":
+        print(f"{siguiente_migracion(Path(git('rev-parse', '--show-toplevel').strip()) / CARPETAS[tipo][0]):04d}")
+        return 0
     with reservas() as datos:
         res = datos["numeros"].setdefault(tipo, {})
         ocupados = numeros_usados(tipo) | {int(n) for n in res}
