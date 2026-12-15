@@ -15,4 +15,11 @@ var (
 	ErrIADesactivada        = errors.New("la IA está desactivada")
 	// ErrPedidoInvalido: categoría, desde o límite fuera de rango al sugerir.
 	ErrPedidoInvalido = errors.New("el pedido de sugerencias no es válido")
+
+	// Quitar el fondo de la foto (RF-56).
+	ErrSinFoto          = errors.New("el producto no tiene foto")
+	ErrFotoCambio       = errors.New("la foto cambió mientras se quitaba el fondo")
+	ErrQuitandoFondo    = errors.New("ya se está quitando el fondo de esta foto")
+	ErrYaSinFondo       = errors.New("la foto ya no tiene fondo")
+	ErrProductoNoExiste = errors.New("el producto no existe")
 )

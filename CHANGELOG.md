@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- T-PC5-04: **fotos de productos y quitar el fondo con IA** (solo por dentro; la pantalla llega después). Cada producto puede tener una foto JPG o PNG (de hasta 5 MB y 4096 píxeles por lado), subida desde un archivo o sacada con la webcam; se puede reemplazar o quitar. La foto sale también en los botones de pesables del panel de caja. «Quitar fondo» es un botón aparte: manda la foto a Google (Gemini, con la clave de IA), cuesta unos USD 0,03 por imagen y, si falla, no hay clave o la IA está apagada, queda la foto original. Las fotos se guardan sin datos de cámara ni ubicación, en la carpeta `fotos/` de los datos, y **no entran en el backup**: al restaurar en otra PC hay que volver a cargarlas.
 - T-PC4-08: **notas para el turno siguiente** (solo por dentro; la pantalla llega después). Cualquier usuario puede dejar una nota o pendiente de hasta 200 caracteres. Al abrir el turno la respuesta trae las pendientes, que no impiden vender ni cobrar. Al marcarla hecha quedan el usuario y la hora y no vuelve a aparecer; las que no se marcan siguen apareciendo. Las notas no se borran y se pueden consultar las hechas. Funciona sin internet.
 - T-PC4-02: **usuarios Cajero y cambio de operador** (solo por dentro; la pantalla llega después). No cambia lo que ves hoy.
   - El Dueño puede dar de alta Cajeros con su PIN; el Cajero vende, cobra y cierra, pero no ve ni carga costos, ni toca facturación, compras ni importaciones.

@@ -39,6 +39,7 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) func(*http.ServeMux) {
 		mux.HandleFunc("PUT /api/ia/clave", m.guardarClave)
 		mux.HandleFunc("POST /api/ia/clave/borrar", m.borrarClave)
 		mux.HandleFunc("POST /api/ia/categorizacion/sugerir", m.sugerir)
+		mux.HandleFunc("POST /api/productos/{id}/foto/quitar-fondo", m.quitarFondo)
 	}
 }
 

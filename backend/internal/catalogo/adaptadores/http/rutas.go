@@ -62,6 +62,11 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("POST /api/productos/{id}/reactivar", m.reactivarProducto)
 		mux.HandleFunc("GET /api/productos/{id}/historial", m.historial)
 
+		// T-PC5-04: foto del producto (RF-56).
+		mux.HandleFunc("POST /api/productos/{id}/foto", m.subirFoto)
+		mux.HandleFunc("GET /api/productos/{id}/foto", m.verFoto)
+		mux.HandleFunc("DELETE /api/productos/{id}/foto", m.quitarFoto)
+
 		// Parte b: códigos de barras (sin GET por ahora: T-PC1-10/20) y proveedores.
 		mux.HandleFunc("GET /api/productos/{id}/codigos", m.codigosProducto)
 		mux.HandleFunc("POST /api/productos/{id}/codigos", m.agregarCodigo)

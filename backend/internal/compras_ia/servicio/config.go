@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"regexp"
 	"strings"
 )
 
@@ -18,6 +19,8 @@ const (
 	tokensMin, tokensMax   = 256, 65536
 )
 
+var modeloImagenRe = regexp.MustCompile(`^[a-z0-9.-]{1,64}$`)
+
 // Config es la configuración de la IA (config/ia.json). Es comparable.
 type Config struct {
 	Modelo          string
@@ -26,6 +29,7 @@ type Config struct {
 	Lote            int
 	TimeoutSegundos int
 	MaxOutputTokens int
+	ModeloImagen    string // RF-56; opcional en ia.json
 }
 
 // ConfigPorDefecto son los valores del config/ia.json del repositorio.
@@ -37,6 +41,7 @@ func ConfigPorDefecto() Config {
 		Lote:            50,
 		TimeoutSegundos: 60,
 		MaxOutputTokens: 8192,
+		ModeloImagen:    "gemini-nano-banana-3",
 	}
 }
 
@@ -48,6 +53,7 @@ type configJSON struct {
 	Lote            *int    `json:"lote"`
 	TimeoutSegundos *int    `json:"timeout_segundos"`
 	MaxOutputTokens *int    `json:"max_output_tokens"`
+	ModeloImagen    *string `json:"modelo_imagen"`
 }
 
 // CargarConfig lee config/ia.json. Sin archivo, devuelve ConfigPorDefecto.
@@ -81,6 +87,10 @@ func CargarConfig(ruta string) (Config, error) {
 		Lote:            *cj.Lote,
 		TimeoutSegundos: *cj.TimeoutSegundos,
 		MaxOutputTokens: *cj.MaxOutputTokens,
+		ModeloImagen:    ConfigPorDefecto().ModeloImagen,
+	}
+	if cj.ModeloImagen != nil {
+		c.ModeloImagen = *cj.ModeloImagen
 	}
 	if err := c.validar(); err != nil {
 		return Config{}, fmt.Errorf("config ia %s: %w", ruta, err)
@@ -92,6 +102,8 @@ func (c Config) validar() error {
 	switch {
 	case strings.TrimSpace(c.Modelo) == "":
 		return errors.New("modelo vacío")
+	case !modeloImagenRe.MatchString(c.ModeloImagen):
+		return errors.New("modelo_imagen no es válido")
 	case strings.TrimSpace(c.APIRevision) == "":
 		return errors.New("api_revision vacía")
 	case !strings.HasPrefix(c.Endpoint, "https://") || len(c.Endpoint) == len("https://"):

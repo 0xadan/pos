@@ -16,7 +16,7 @@ import (
 
 const columnasProducto = `id, referencia, nombre, marca, categoria_id, proveedor_id, tipo, codigo_generico, plu,
 	costo_centavos, costo_real, precio_venta_centavos, precio_kg_centavos, margen_estimado_pb,
-	precio_actualizado_en, activo, created_at, updated_at, deleted_at`
+	precio_actualizado_en, activo, created_at, updated_at, deleted_at, foto_path`
 
 func texto(s *string) any {
 	if s == nil {
@@ -53,7 +53,7 @@ func columnasProductoPrefijo(prefijo string) string {
 		"id", "referencia", "nombre", "marca", "categoria_id", "proveedor_id", "tipo",
 		"codigo_generico", "plu", "costo_centavos", "costo_real", "precio_venta_centavos",
 		"precio_kg_centavos", "margen_estimado_pb", "precio_actualizado_en", "activo",
-		"created_at", "updated_at", "deleted_at",
+		"created_at", "updated_at", "deleted_at", "foto_path",
 	}
 	for i, c := range cols {
 		cols[i] = prefijo + c
@@ -74,12 +74,12 @@ func leerProductoConExtras(f escaneable, extras ...any) (dominio.Producto, error
 		tipo                      string
 		costo, costoReal, activo  int64
 		actualizado, creado, modi string
-		baja                      sql.NullString
+		baja, foto                sql.NullString
 	)
 	dest := []any{
 		&p.ID, &ref, &p.Nombre, &marca, &p.CategoriaID, &proveedor, &tipo, &gen, &plu,
 		&costo, &costoReal, &precio, &precioKg, &mg,
-		&actualizado, &activo, &creado, &modi, &baja,
+		&actualizado, &activo, &creado, &modi, &baja, &foto,
 	}
 	dest = append(dest, extras...)
 	if err := f.Scan(dest...); err != nil {
@@ -97,6 +97,7 @@ func leerProductoConExtras(f escaneable, extras ...any) (dominio.Producto, error
 	p.PrecioKgCentavos = enteroNulo[dinero.Centavos](precioKg)
 	p.MargenEstimadoPB = enteroNulo[dinero.PuntosBasicos](mg)
 	p.Activo = activo == 1
+	p.FotoPath = textoNulo(foto)
 	var err error
 	if p.PrecioActualizadoEn, err = db.LeerFecha(actualizado); err != nil {
 		return p, err
@@ -363,7 +364,8 @@ func (*Repositorio) BuscarActivoPorID(ctx context.Context, q db.Ejecutor, id int
 const selectProductoPanel = `SELECT p.id, p.nombre, p.tipo, p.codigo_generico, p.plu,
 	p.precio_venta_centavos, p.precio_kg_centavos,
 	p.categoria_id, c.nombre, c.rubro_id, r.nombre,
-	(p.activo = 1 AND p.deleted_at IS NULL AND c.deleted_at IS NULL AND r.deleted_at IS NULL)
+	(p.activo = 1 AND p.deleted_at IS NULL AND c.deleted_at IS NULL AND r.deleted_at IS NULL),
+	p.foto_path
 	FROM producto p
 	JOIN categoria c ON c.id = p.categoria_id
 	JOIN rubro r ON r.id = c.rubro_id`
@@ -377,15 +379,17 @@ func leerProductoPanel(f escaneable) (servicio.ProductoPanel, error) {
 		precioVta sql.NullInt64
 		precioKg  sql.NullInt64
 		activo    int64
+		foto      sql.NullString
 	)
 	if err := f.Scan(
 		&p.ProductoID, &p.Nombre, &tipo, &gen, &plu,
 		&precioVta, &precioKg,
 		&p.CategoriaID, &p.CategoriaNombre, &p.RubroID, &p.RubroNombre,
-		&activo,
+		&activo, &foto,
 	); err != nil {
 		return p, err
 	}
+	p.FotoPath = textoNulo(foto)
 	p.Tipo = dominio.Tipo(tipo)
 	p.CodigoGenerico = textoNulo(gen)
 	p.PLU = enteroNulo[int64](plu)
@@ -449,4 +453,15 @@ func (*Repositorio) AsignarProveedorSiFalta(ctx context.Context, q db.Ejecutor, 
 		return fmt.Errorf("asignar proveedor al producto %d: %w", productoID, err)
 	}
 	return nil
+}
+
+// FijarFoto cambia foto_path solo si sigue valiendo anterior (CAS; nil = sin
+// foto). Devuelve false si otra escritura la cambió o el producto no existe.
+func (*Repositorio) FijarFoto(ctx context.Context, q db.Ejecutor, id int64, anterior, nuevo *string) (bool, error) {
+	res, err := q.ExecContext(ctx, "UPDATE producto SET foto_path = ? WHERE id = ? AND foto_path IS ?", texto(nuevo), id, texto(anterior))
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
 }

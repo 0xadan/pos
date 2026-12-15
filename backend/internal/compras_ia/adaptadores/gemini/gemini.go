@@ -28,6 +28,7 @@ const maxRespuesta = 1 << 20
 type Config struct {
 	Endpoint        string
 	Modelo          string
+	ModeloImagen    string // RF-56
 	APIRevision     string
 	MaxOutputTokens int
 }

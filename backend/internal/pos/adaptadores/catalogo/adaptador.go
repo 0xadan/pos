@@ -59,6 +59,7 @@ func aProductoPanel(p catservicio.ProductoPanel) dominio.ProductoPanel {
 		RubroID:             p.RubroID,
 		RubroNombre:         p.RubroNombre,
 		Activo:              p.Activo,
+		FotoURL:             catdominio.URLFoto(p.ProductoID, p.FotoPath),
 	}
 }
 
