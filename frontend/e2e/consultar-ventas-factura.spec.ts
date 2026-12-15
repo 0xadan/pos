@@ -21,6 +21,7 @@ import {
   asegurarProducto,
   asegurarTurnoAbierto,
   escanearConLector,
+  filaUltimo,
   leerImpresoraFalsa,
   limpiarTicketSiExiste,
 } from './ayudas'
@@ -173,6 +174,7 @@ test('factura: ticket + Factura C impresos y entrega desde Alt+T (imprimir, What
 test('factura: una venta en efectivo no tiene facturas ni botones en Alt+T', async ({ page }) => {
   await asegurarProducto(page, { nombre: 'Aceite Factura Impresa', precioCentavos: 495_000, codigos: [{ codigo: EAN }] })
   await escanearConLector(page, EAN)
+  await expect(filaUltimo(page)).toBeVisible()
   const cobro = await page.request.post(
     '/api/caja/ticket/cobrar',
     con({ pagos: [{ medio: 'EFECTIVO', monto_centavos: 495_000, efectivo_recibido_centavos: 500_000 }], imprimir: false }),
@@ -191,6 +193,7 @@ test('factura: una venta en efectivo no tiene facturas ni botones en Alt+T', asy
 test('factura: si falla la carga de facturas avisa y deja reintentar', async ({ page }) => {
   await asegurarProducto(page, { nombre: 'Aceite Factura Impresa', precioCentavos: 495_000, codigos: [{ codigo: EAN }] })
   await escanearConLector(page, EAN)
+  await expect(filaUltimo(page)).toBeVisible()
   const cobro = await page.request.post(
     '/api/caja/ticket/cobrar',
     con({ pagos: [{ medio: 'EFECTIVO', monto_centavos: 495_000, efectivo_recibido_centavos: 500_000 }], imprimir: false }),
@@ -221,6 +224,7 @@ async function dosVentasEnEfectivo(page: Page): Promise<void> {
   await asegurarProducto(page, { nombre: 'Aceite Factura Impresa', precioCentavos: 495_000, codigos: [{ codigo: EAN }] })
   for (let i = 0; i < 2; i++) {
     await escanearConLector(page, EAN)
+    await expect(filaUltimo(page)).toBeVisible()
     const cobro = await page.request.post(
       '/api/caja/ticket/cobrar',
       con({ pagos: [{ medio: 'EFECTIVO', monto_centavos: 495_000, efectivo_recibido_centavos: 500_000 }], imprimir: false }),

@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | hecha en la rama; sin integrar (espera migraciones 0038 y 0039) |
-| Próximo paso | Cuando 0038 (T-PC5-04) y 0039 (T-PC5-01) estén en main: `cola.py desbloquear CIERRE-PC-4`, `git merge main` en `corregir/pc-4-4`, `make test`, `carril.sh integrar corregir/pc-4-4 "Merge corregir PC-4 H4: turno de origen de las notas"` |
+| Fase actual | F7 — cerrada (integrada a main, 6ff3e01) |
+| Próximo paso | ninguno |
 | Rama | `corregir/pc-4-4` |
 | Riesgo | bajo (migración aditiva, columna nullable) |
 
