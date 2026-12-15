@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F7 — cerrada salvo [Frontend] (falta integrar: espera las migraciones 0042–0044 en main) |
-| Próximo paso | Quitar los placeholders 0042..0044_reserva_tmp.sql (sin versionar), traer main con las 0042–0044 y `carril.sh integrar tarea/T-PC5-10 "Merge T-PC5-10: asistente IA de consultas"` |
+| Fase actual | F7 — cerrada salvo [Frontend] |
+| Próximo paso | Pantalla «Asistente» (FRONTEND-PENDIENTE.md) cuando el Dueño lo diga; confirmar con el Dueño si los costos pueden salir a Gemini (ADR 0058) |
 | Plan aprobado | sí (Dueño delegado, vuelta 2, 2026-12-15) |
 | Commit base | 5b02f987b1aa8db152252e1ce189b668ea657e07 |
 | Etapa | PC-5 |
