@@ -124,6 +124,7 @@ func (a *Adaptador) RegistrarCobroVenta(ctx context.Context, tx db.Ejecutor, ped
 		intentoID, idExterno := in.IntentoID, in.IDExterno
 		tramos[in.Tramo].AprobadoManual = false
 		tramos[in.Tramo].IntentoCobroID, tramos[in.Tramo].IDExterno = &intentoID, &idExterno
+		tramos[in.Tramo].ComisionRealCentavos = in.ComisionReal
 	}
 	res, err := a.svc.RegistrarCobroVentaEnTx(ctx, tx, contdominio.PedidoCobroVentaTx{
 		VentaID:            pedido.VentaID,

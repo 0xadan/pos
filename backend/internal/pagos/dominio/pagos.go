@@ -24,6 +24,9 @@ type PagoMP struct {
 	CollectorID       int64
 	ExternalReference string
 	OrderID           string
+	// ComisionCentavos es la comisión que MP le cobra al vendedor (fee_details
+	// con fee_payer collector, RN-26). nil = MP no la informó o no se entiende.
+	ComisionCentavos *dinero.Centavos
 }
 
 // FiltroPagos acota la búsqueda de pagos.
