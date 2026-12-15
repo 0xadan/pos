@@ -1,15 +1,21 @@
 package servicio_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
-	"time"
 
+	"pos/backend/internal/catalogo/adaptadores/sqlite"
 	"pos/backend/internal/catalogo/dominio"
 	"pos/backend/internal/catalogo/servicio"
+	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/reloj"
+	"pos/backend/migrations"
 )
 
 // Pruebas de la búsqueda tolerante (RF-87, CP-64, CP-65, T-PC5-11).
@@ -211,23 +217,50 @@ func TestMasVendidos_RecalculaPorTurno_RF87(t *testing.T) {
 	quiereNombres(t, "turno nuevo: recalcula", e.nombres(t, dominio.BusquedaNombre, "coca", 2), "Coca B", "Coca A")
 }
 
-// CP-64 / RNF-01: con 4.000 productos la búsqueda tolerante responde en menos de 50 ms.
+// CP-64 / RNF-01: con 4.000 productos la búsqueda tolerante encuentra lo que
+// se tipeó mal y lo pone primero. El tiempo (< 50 ms) no se afirma acá: depende
+// de la carga de la máquina y ponía `make test` en rojo sin error (H14 de
+// AUDITORIA-PC-5); se mide a mano con BenchmarkBusquedaTolerante_RNF01.
 func TestBusquedaTolerante_4000Productos_RNF01(t *testing.T) {
 	e := nuevoEntorno(t, true)
 	e.normal("Yerba Playadito 1 kg", nil, nil, 100) // categoría General
 	sembrarMasivo(t, e.base, 4000, 0)
-	if _, err := e.svc.CrearSinonimo(conCaja(t), dominio.DatosSinonimo{Termino: "mate", Tipo: dominio.SinonimoPalabra, Equivalente: "cebada", AmbosSentidos: true}); err != nil {
-		t.Fatal(err)
+	got := e.nombres(t, dominio.BusquedaArticulo, "yerva playadito 1 kg", 1)
+	if len(got) == 0 || got[0] != "Yerba Playadito 1 kg" {
+		t.Fatalf("yerva playadito 1 kg entre 4.000: %q; quiero «Yerba Playadito 1 kg» primero", got)
 	}
-	var peor time.Duration
-	for range 5 {
-		ini := time.Now()
-		if _, err := e.svc.BuscarProductos(t.Context(), nil, servicio.FiltroBusqueda{Tipo: dominio.BusquedaArticulo, Texto: "yerva mate", TurnoID: 1}); err != nil {
-			t.Fatal(err)
-		}
-		peor = max(peor, time.Since(ini))
+	if n := e.contar("SELECT count(*) FROM producto WHERE activo = 1"); n < 4001 {
+		t.Fatalf("productos activos = %d; quiero 4.001", n)
 	}
-	if peor > 50*time.Millisecond {
-		t.Errorf("peor búsqueda %v; objetivo < 50 ms", peor)
+}
+
+// RNF-01 con la búsqueda tolerante prendida (la de fábrica): 4.000 productos y
+// 5.000 códigos, objetivo < 50 ms por búsqueda (H11 y H14 de AUDITORIA-PC-5).
+// Se corre a mano, sin otra carga, y se anota en RENDIMIENTO-PC-5.md:
+//
+//	cd backend && go test -run '^$' -bench BusquedaTolerante_RNF01 -benchtime 50x ./internal/catalogo/servicio/
+func BenchmarkBusquedaTolerante_RNF01(b *testing.B) {
+	base, err := db.Abrir(b.Context(), filepath.Join(b.TempDir(), "pos.db"), migrations.Archivos)
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.Cleanup(func() { _ = base.Cerrar() })
+	r := reloj.NuevoFalso(inicio)
+	svc := servicio.Nuevo(base, sqlite.NuevoRepositorio(base), r, auditoria.NuevoServicio(r, base, servicio.Acciones()...))
+	svc.FijarBusqueda(servicio.ConfigBusquedaPorDefecto())
+	sembrarMasivo(b, base, 4000, 5000)
+	casos := []servicio.FiltroBusqueda{
+		{Tipo: dominio.BusquedaArticulo, Texto: "yerva mate"},
+		{Tipo: dominio.BusquedaNombre, Texto: "galetitas arcor"},
+		{Tipo: dominio.BusquedaArticulo, Texto: "7"},
+	}
+	for _, f := range casos {
+		b.Run(string(f.Tipo)+"_"+strings.ReplaceAll(f.Texto, " ", "_"), func(b *testing.B) {
+			for b.Loop() {
+				if _, err := svc.BuscarProductos(context.Background(), nil, f); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 	}
 }
