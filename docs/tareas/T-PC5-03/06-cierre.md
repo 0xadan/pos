@@ -33,4 +33,4 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 - (ninguno)
 
 ## Aprobación
-- Dueño aprobó: pendiente · Commit: pendiente
+- Dueño delegado aprobó (2026-12-15, Parada 2) · Commit: el de cierre en tarea/T-PC5-03
