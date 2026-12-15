@@ -53,7 +53,7 @@ func driveDe(modo, dirDatos string, base *db.Base, secretos *backupssqlite.Secre
 }
 
 // correrSubidorDrive lanza el worker de subidas a Drive y devuelve la función
-// que lo para y espera a que termine (se puede llamar más de una vez).
+// que lo para y espera a que termine, junto con el sondeo de la conexión (se puede llamar más de una vez).
 func correrSubidorDrive(ctx context.Context, svc *backupsservicio.Servicio) func() {
 	ctx, cancelar := context.WithCancel(ctx)
 	fin := make(chan struct{})
@@ -61,5 +61,5 @@ func correrSubidorDrive(ctx context.Context, svc *backupsservicio.Servicio) func
 		defer close(fin)
 		svc.Correr(ctx, tickSubidorDrive)
 	}()
-	return func() { cancelar(); <-fin }
+	return func() { cancelar(); <-fin; svc.Detener() }
 }

@@ -104,7 +104,11 @@ func (s *Servicio) Conectar(ctx context.Context, pin registro.Secreto, cli *domi
 	s.mu.Unlock()
 
 	if s.d.SondeoAutomatico {
-		go s.sondeoAutomatico(bg, c)
+		s.sondeos.Add(1)
+		go func() {
+			defer s.sondeos.Done()
+			s.sondeoAutomatico(bg, c)
+		}()
 	}
 	return c.ConexionEnCurso, nil
 }
@@ -263,6 +267,13 @@ func (s *Servicio) Cancelar() {
 	if s.curso != nil {
 		s.cerrarCurso(s.curso)
 	}
+}
+
+// Detener es el apagado: cancela la conexion en curso y espera a que termine
+// el sondeo automatico, para que no escriba con la base cerrandose.
+func (s *Servicio) Detener() {
+	s.Cancelar()
+	s.sondeos.Wait()
 }
 
 // Desconectar (PIN) borra los 3 secretos, pasa a DESCONECTADA, audita
