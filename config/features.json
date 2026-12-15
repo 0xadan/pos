@@ -10,6 +10,7 @@
   "balanza_serie_enabled": false,
   "balanza_ean": { "prefijos": ["20"], "plu_digitos": 5, "valor": "importe", "valor_digitos": 5, "decimales": 0 },
   "fiado_enabled": true,
+  "fiado_plazo_dias": 30,
   "listas_precios_enabled": false,
   "reparto_enabled": false,
   "visor_cliente_enabled": false,

@@ -72,6 +72,8 @@ func TestCatalogo_RNF10(t *testing.T) {
 		"mp_integracion_enabled": flags.AplicaInstante, "mp_qr_vencimiento": flags.AplicaInstante,
 		// T-PC2-06: habilitación de Point en Configuración.
 		"terminales": flags.AplicaInstante,
+		// T-PC4-07: plazo general del fiado (RF-86).
+		"fiado_plazo_dias": flags.AplicaInstante,
 	}
 	cat := map[string]flags.Flag{}
 	for _, f := range flags.Catalogo() {

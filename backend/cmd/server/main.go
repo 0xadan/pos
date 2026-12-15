@@ -448,6 +448,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// vuelve a PENDIENTE (RNF-08) y arranca el worker.
 	// Cobro con QR (T-PC2-03): flag y vencimiento rigen al instante.
 	vigentes := flags.NuevoVigente(features)
+	// Plazo general del fiado (T-PC4-07, RF-86): rige al instante.
+	svcContabilidad.ConPlazoFiado(func() int { return vigentes.Actual().FiadoPlazoDias })
 	svcPOS.ConCobroQR(pospagos.Nuevo(svcPagos), func() pos.ConfigQR { return configQR(vigentes.Actual()) }, difusor)
 	impresora, rutaImpresora := impresoraDe(cfg)
 	// Facturas impresas y marca de entrega (T-PC3-06, RF-55): un solo adaptador sobre fiscal y el outbox.

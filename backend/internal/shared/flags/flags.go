@@ -46,6 +46,7 @@ type Features struct {
 	BalanzaSerieEnabled             bool                 `json:"balanza_serie_enabled"`
 	BalanzaEAN                      BalanzaEAN           `json:"balanza_ean"`
 	FiadoEnabled                    bool                 `json:"fiado_enabled"`
+	FiadoPlazoDias                  int                  `json:"fiado_plazo_dias"` // plazo general de pago del fiado, 1 a 365 (RF-86); si falta vale 30
 	ListasPreciosEnabled            bool                 `json:"listas_precios_enabled"`
 	RepartoEnabled                  bool                 `json:"reparto_enabled"`
 	VisorClienteEnabled             bool                 `json:"visor_cliente_enabled"`
@@ -64,6 +65,11 @@ type Features struct {
 	PendienteCAEAlertaHoras         int                  `json:"pendiente_cae_alerta_horas"`
 	CertArcaAlertaDias              int                  `json:"cert_arca_alerta_dias"`
 }
+
+const (
+	claveFiadoPlazoDias      = "fiado_plazo_dias"
+	fiadoPlazoDiasPorDefecto = 30
+)
 
 // Cargar lee y valida el archivo de flags en ruta (ver Decodificar). Si
 // falla, el servicio no arranca.
@@ -94,6 +100,16 @@ func Decodificar(b []byte) (Features, error) {
 	}
 	if err := exigirCampos(b, reflect.TypeFor[Features](), ""); err != nil {
 		return Features{}, err
+	}
+	var crudo map[string]json.RawMessage
+	if err := json.Unmarshal(b, &crudo); err != nil {
+		return Features{}, err
+	}
+	if _, hay := crudo[claveFiadoPlazoDias]; !hay {
+		f.FiadoPlazoDias = fiadoPlazoDiasPorDefecto
+	}
+	if f.FiadoPlazoDias < 1 || f.FiadoPlazoDias > 365 {
+		return Features{}, fmt.Errorf("%s tiene que estar entre 1 y 365 (es %d)", claveFiadoPlazoDias, f.FiadoPlazoDias)
 	}
 	if err := sinNegativos(reflect.ValueOf(f), ""); err != nil {
 		return Features{}, err
@@ -162,6 +178,9 @@ func exigirCampos(crudo []byte, tipo reflect.Type, ruta string) error {
 		campo := tipo.Field(i)
 		clave := campo.Tag.Get("json")
 		valor, ok := m[clave]
+		if !ok && ruta == "" && clave == claveFiadoPlazoDias {
+			continue // única clave opcional: si falta vale 30
+		}
 		if !ok || string(bytes.TrimSpace(valor)) == "null" {
 			return fmt.Errorf("falta el campo %s", ruta+clave)
 		}

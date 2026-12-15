@@ -95,6 +95,8 @@ type Repositorio interface {
 	ListarMovimientosCC(ctx context.Context, q db.Ejecutor, clienteID int64) ([]dominio.MovimientoCC, error)
 	// ListarDeudores devuelve los clientes activos con saldo > 0 ordenados por saldo DESC, id ASC.
 	ListarDeudores(ctx context.Context, q db.Ejecutor) ([]dominio.Deudor, error)
+	// MovimientosParaAntiguedad devuelve los movimientos de esos clientes (fecha_hora ASC, id ASC) para RF-86.
+	MovimientosParaAntiguedad(ctx context.Context, q db.Ejecutor, ids []int64) (map[int64][]dominio.MovimientoCC, error)
 	// InsertarPagoCC agrega un registro de pago vinculado a un movimiento de CC.
 	InsertarPagoCC(ctx context.Context, q db.Ejecutor, p dominio.Pago) (int64, error)
 	// InsertarPagoVenta agrega un registro de pago vinculado a una venta (solo agregado).
@@ -175,6 +177,7 @@ type Servicio struct {
 	crearBackup  func(context.Context, int64, registro.Secreto) error
 	pin          AutorizadorPIN
 	salud        *salud
+	plazoFiado   func() int
 
 	// Receptor del cobro de cuenta (T-PC3-12): inyectadas para no importar fiscal.
 	topeReceptor    func() dinero.Centavos
@@ -188,6 +191,26 @@ func (s *Servicio) ConReceptorCC(tope func() dinero.Centavos, exige func(monto, 
 	validar func(ctx context.Context, q db.Ejecutor, r dominio.ReceptorCC) error) *Servicio {
 	s.topeReceptor, s.exigeReceptor, s.validarReceptor = tope, exige, validar
 	return s
+}
+
+// plazoFiadoPorDefecto es el valor de fiado_plazo_dias (10.5) cuando no se conecta el flag.
+const plazoFiadoPorDefecto = 30
+
+// ConPlazoFiado conecta el plazo general de pago del fiado (fiado_plazo_dias), que se lee en cada llamada.
+// Sin él, vale 30.
+func (s *Servicio) ConPlazoFiado(f func() int) *Servicio {
+	s.plazoFiado = f
+	return s
+}
+
+func (s *Servicio) plazoGeneral() int {
+	if s.plazoFiado == nil {
+		return plazoFiadoPorDefecto
+	}
+	if p := s.plazoFiado(); p >= 1 && p <= 365 {
+		return p
+	}
+	return plazoFiadoPorDefecto
 }
 
 // errSinReceptorCC: el servicio se armó sin ConReceptorCC (error de armado, 500).

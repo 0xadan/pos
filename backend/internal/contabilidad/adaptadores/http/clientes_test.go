@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"pos/backend/internal/contabilidad/adaptadores/falso"
 	contabilidadhttp "pos/backend/internal/contabilidad/adaptadores/http"
@@ -416,4 +417,145 @@ func TestHTTP_Clientes_CobroCC_EfectivoEsperadoYFlags(t *testing.T) {
 			t.Errorf("%s %s con fiado_enabled=false = %s; quiero no_disponible", c.metodo, c.ruta, cod)
 		}
 	}
+}
+
+type antiguedadJSON struct {
+	Tramo0a30   int64   `json:"tramo_0_30_centavos"`
+	Tramo31a60  int64   `json:"tramo_31_60_centavos"`
+	TramoMas60  int64   `json:"tramo_mas_60_centavos"`
+	Vencido     int64   `json:"vencido_centavos"`
+	DiasMasVie  int     `json:"dias_deuda_mas_vieja"`
+	MasViejaDes *string `json:"deuda_mas_vieja_desde"`
+}
+
+type clienteAntJSON struct {
+	ID                int64          `json:"id"`
+	SaldoCentavos     int64          `json:"saldo_centavos"`
+	PlazoDias         *int           `json:"plazo_dias"`
+	PlazoEfectivoDias int            `json:"plazo_efectivo_dias"`
+	Antiguedad        antiguedadJSON `json:"antiguedad"`
+}
+
+func (a *api) cliente(t *testing.T, r respuesta) clienteAntJSON {
+	t.Helper()
+	var c struct {
+		Cliente clienteAntJSON `json:"cliente"`
+	}
+	if err := json.Unmarshal(r.cuerpo, &c); err != nil {
+		t.Fatalf("JSON inválido: %v (%s)", err, r.cuerpo)
+	}
+	return c.Cliente
+}
+
+// movAntes inserta un movimiento con fecha apertura − dias (el turno hay que abrirlo antes).
+func (a *api) movAntes(cliente int64, tipo string, monto int64, dias int) {
+	a.t.Helper()
+	var turno int64
+	if err := a.base.Lector().QueryRowContext(a.t.Context(), `SELECT id FROM caja_turno WHERE estado = 'ABIERTO'`).Scan(&turno); err != nil {
+		a.t.Fatal(err)
+	}
+	f := db.Fecha(apertura.Add(-time.Duration(dias) * 24 * time.Hour))
+	if _, err := a.base.Escritor().ExecContext(a.t.Context(), `INSERT INTO movimiento_cc
+		(cliente_id, turno_id, usuario_id, tipo, monto_centavos, facturado, fecha_hora, created_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?)`,
+		cliente, turno, a.dueno, tipo, monto, f, f); err != nil {
+		a.t.Fatal(err)
+	}
+}
+
+// RF-86, CP-62, @PC-4 HU-07 (T-PC4-07): contrato de antigüedad y plazo. La ficha trae plazo_dias (null = general),
+// plazo_efectivo_dias y antiguedad; POST/PUT aceptan plazo_dias (PUT: ausente no cambia, null = general, 0/366 → 400);
+// deudores acepta min_dias y orden (inválido → 400).
+func TestHTTP_ClienteAntiguedadYPlazo(t *testing.T) {
+	a := nuevaAPIConFiado(t, true, true)
+	a.post("/api/caja/turno/apertura", `{"fondo_fijo_centavos":2000000}`).quiere(t, http.StatusCreated)
+
+	juan := a.cliente(t, a.post("/api/clientes", `{"nombre":"Juan Pérez","limite_centavos":2000000}`).quiere(t, http.StatusCreated))
+	if juan.PlazoDias != nil || juan.PlazoEfectivoDias != 30 {
+		t.Errorf("alta sin plazo = %v / %d; quiero null y 30", juan.PlazoDias, juan.PlazoEfectivoDias)
+	}
+	a.movAntes(juan.ID, "CARGO", 1_000_000, 70)
+	a.movAntes(juan.ID, "CARGO", 500_000, 40)
+	a.movAntes(juan.ID, "CARGO", 300_000, 5)
+	a.movAntes(juan.ID, "PAGO", -1_200_000, 1)
+	ruta := fmt.Sprintf("/api/clientes/%d", juan.ID)
+
+	r := a.get(ruta).quiere(t, http.StatusOK)
+	if conDecimalesHTTP.Match(r.cuerpo) {
+		t.Errorf("GET cliente con decimales: %s", r.cuerpo)
+	}
+	desde := db.Fecha(apertura.Add(-40 * 24 * time.Hour))
+	got := a.cliente(t, r)
+	if got.Antiguedad.MasViejaDes == nil || *got.Antiguedad.MasViejaDes != desde {
+		t.Errorf("deuda_mas_vieja_desde = %v; quiero %s", got.Antiguedad.MasViejaDes, desde)
+	}
+	if got.Antiguedad.Tramo0a30 != 300_000 || got.Antiguedad.Tramo31a60 != 300_000 || got.Antiguedad.TramoMas60 != 0 ||
+		got.Antiguedad.Vencido != 300_000 || got.Antiguedad.DiasMasVie != 40 {
+		t.Errorf("antiguedad = %+v; quiero 300000/300000/0, vencido 300000, 40 días", got.Antiguedad)
+	}
+	for _, clave := range []string{`"tramo_0_30_centavos"`, `"tramo_31_60_centavos"`, `"tramo_mas_60_centavos"`, `"vencido_centavos"`,
+		`"dias_deuda_mas_vieja"`, `"deuda_mas_vieja_desde"`, `"plazo_dias"`, `"plazo_efectivo_dias"`} {
+		if !strings.Contains(string(r.cuerpo), clave) {
+			t.Errorf("falta %s en %s", clave, r.cuerpo)
+		}
+	}
+	// La lista y los movimientos traen lo mismo.
+	var lista struct {
+		Clientes []clienteAntJSON `json:"clientes"`
+	}
+	if err := json.Unmarshal(a.get("/api/clientes?q=perez").quiere(t, http.StatusOK).cuerpo, &lista); err != nil || len(lista.Clientes) != 1 || lista.Clientes[0].Antiguedad.Vencido != 300_000 {
+		t.Errorf("lista = %+v, %v", lista, err)
+	}
+	var mov struct {
+		Cliente clienteAntJSON `json:"cliente"`
+	}
+	if err := json.Unmarshal(a.get(ruta+"/movimientos").quiere(t, http.StatusOK).cuerpo, &mov); err != nil || mov.Cliente.Antiguedad.Vencido != 300_000 {
+		t.Errorf("movimientos.cliente = %+v, %v", mov.Cliente, err)
+	}
+
+	// PUT: ausente no cambia; número fija el plazo propio (vencido baja a 0 con 60); null vuelve al general.
+	a.put(ruta, `{"nombre":"Juan Pérez","limite_centavos":2000000,"plazo_dias":60}`).quiere(t, http.StatusOK)
+	p := a.cliente(t, a.get(ruta).quiere(t, http.StatusOK))
+	if p.PlazoDias == nil || *p.PlazoDias != 60 || p.PlazoEfectivoDias != 60 || p.Antiguedad.Vencido != 0 {
+		t.Errorf("con plazo 60 = %+v; quiero propio 60 y vencido 0", p)
+	}
+	a.put(ruta, `{"nombre":"Juan A. Pérez","limite_centavos":2000000}`).quiere(t, http.StatusOK)
+	p = a.cliente(t, a.get(ruta).quiere(t, http.StatusOK))
+	if p.PlazoDias == nil || *p.PlazoDias != 60 {
+		t.Errorf("PUT sin plazo_dias lo cambió: %v; quiero 60", p.PlazoDias)
+	}
+	a.put(ruta, `{"nombre":"Juan A. Pérez","limite_centavos":2000000,"plazo_dias":null}`).quiere(t, http.StatusOK)
+	p = a.cliente(t, a.get(ruta).quiere(t, http.StatusOK))
+	if p.PlazoDias != nil || p.PlazoEfectivoDias != 30 || p.Antiguedad.Vencido != 300_000 {
+		t.Errorf("PUT con null = %+v; quiero general 30 y vencido 300000", p)
+	}
+	const msjPlazo = "El plazo de pago tiene que estar entre 1 y 365 días."
+	for _, mal := range []string{"0", "366"} {
+		a.put(ruta, `{"nombre":"Juan","limite_centavos":0,"plazo_dias":`+mal+`}`).
+			quiereError(t, http.StatusBadRequest, "datos_invalidos", msjPlazo)
+		a.post("/api/clientes", `{"nombre":"Otro `+mal+`","plazo_dias":`+mal+`}`).
+			quiereError(t, http.StatusBadRequest, "datos_invalidos", msjPlazo)
+	}
+	conPlazo := a.cliente(t, a.post("/api/clientes", `{"nombre":"Con Plazo","plazo_dias":45}`).quiere(t, http.StatusCreated))
+	if conPlazo.PlazoDias == nil || *conPlazo.PlazoDias != 45 || conPlazo.PlazoEfectivoDias != 45 {
+		t.Errorf("POST con plazo 45 = %+v", conPlazo)
+	}
+
+	// Deudores: orden y min_dias.
+	var deud struct {
+		Deudores []struct {
+			Cliente   clienteAntJSON `json:"cliente"`
+			DiasDeuda int            `json:"dias_deuda"`
+		} `json:"deudores"`
+	}
+	if err := json.Unmarshal(a.get("/api/clientes/deudores?min_dias=30&orden=antiguedad").quiere(t, http.StatusOK).cuerpo, &deud); err != nil ||
+		len(deud.Deudores) != 1 || deud.Deudores[0].Cliente.ID != juan.ID || deud.Deudores[0].Cliente.Antiguedad.DiasMasVie != 40 || deud.Deudores[0].DiasDeuda != 1 {
+		t.Errorf("deudores min_dias=30 = %+v, %v; quiero solo Juan (40 d, dias_deuda 1)", deud, err)
+	}
+	if err := json.Unmarshal(a.get("/api/clientes/deudores?min_dias=41").quiere(t, http.StatusOK).cuerpo, &deud); err != nil || len(deud.Deudores) != 0 {
+		t.Errorf("deudores min_dias=41 = %+v, %v; quiero vacío", deud, err)
+	}
+	a.get("/api/clientes/deudores?orden=saldo").quiere(t, http.StatusOK)
+	a.get("/api/clientes/deudores?orden=alfabetico").quiereError(t, http.StatusBadRequest, "datos_invalidos", "El orden de la lista no es válido.")
+	a.get("/api/clientes/deudores?min_dias=-1").quiereError(t, http.StatusBadRequest, "datos_invalidos", "Los días mínimos no son válidos.")
+	a.get("/api/clientes/deudores?min_dias=abc").quiereError(t, http.StatusBadRequest, "datos_invalidos", "Los días mínimos no son válidos.")
 }

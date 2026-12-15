@@ -1,6 +1,8 @@
 package http
 
 import (
+	"bytes"
+	"encoding/json"
 	"net/http"
 	"pos/backend/internal/shared/registro"
 	"strconv"
@@ -23,6 +25,36 @@ type clienteSalida struct {
 	CreatedAt      string  `json:"created_at"`
 	UpdatedAt      string  `json:"updated_at"`
 	DeletedAt      *string `json:"deleted_at"`
+
+	PlazoDias         *int             `json:"plazo_dias"`
+	PlazoEfectivoDias int              `json:"plazo_efectivo_dias"`
+	Antiguedad        antiguedadSalida `json:"antiguedad"`
+}
+
+type antiguedadSalida struct {
+	Tramo0a30Centavos  int64   `json:"tramo_0_30_centavos"`
+	Tramo31a60Centavos int64   `json:"tramo_31_60_centavos"`
+	TramoMas60Centavos int64   `json:"tramo_mas_60_centavos"`
+	VencidoCentavos    int64   `json:"vencido_centavos"`
+	DiasDeudaMasVieja  int     `json:"dias_deuda_mas_vieja"`
+	DeudaMasViejaDesde *string `json:"deuda_mas_vieja_desde"`
+}
+
+// plazoDeJSON interpreta plazo_dias: ausente = no cambia; null = usa el general; número = propio.
+// El rango lo valida el dominio.
+func plazoDeJSON(raw json.RawMessage) (plazo *int, cambiar bool, err error) {
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 {
+		return nil, false, nil
+	}
+	if string(raw) == "null" {
+		return nil, true, nil
+	}
+	var n int
+	if err := json.Unmarshal(raw, &n); err != nil {
+		return nil, false, dominio.DatosInvalidos("El plazo de pago tiene que estar entre 1 y 365 días.")
+	}
+	return &n, true, nil
 }
 
 type respuestaCliente struct {
@@ -112,6 +144,26 @@ func salidaCliente(c dominio.Cliente) clienteSalida {
 		CreatedAt:      db.Fecha(c.CreatedAt),
 		UpdatedAt:      db.Fecha(c.UpdatedAt),
 		DeletedAt:      deleted,
+
+		PlazoDias:         c.PlazoDias,
+		PlazoEfectivoDias: c.PlazoEfectivoDias,
+		Antiguedad:        salidaAntiguedad(c.Antiguedad),
+	}
+}
+
+func salidaAntiguedad(a dominio.Antiguedad) antiguedadSalida {
+	var desde *string
+	if a.DeudaMasViejaDesde != nil {
+		f := db.Fecha(*a.DeudaMasViejaDesde)
+		desde = &f
+	}
+	return antiguedadSalida{
+		Tramo0a30Centavos:  int64(a.Tramo0a30Centavos),
+		Tramo31a60Centavos: int64(a.Tramo31a60Centavos),
+		TramoMas60Centavos: int64(a.TramoMas60Centavos),
+		VencidoCentavos:    int64(a.VencidoCentavos),
+		DiasDeudaMasVieja:  a.DiasDeudaMasVieja,
+		DeudaMasViejaDesde: desde,
 	}
 }
 
@@ -180,11 +232,12 @@ func (m *manejador) listarClientes(w http.ResponseWriter, r *http.Request) {
 }
 
 type crearClienteEntrada struct {
-	Nombre               *string `json:"nombre"`
-	Telefono             *string `json:"telefono"`
-	DocNro               *string `json:"doc_nro"`
-	LimiteCentavos       *int64  `json:"limite_centavos"`
-	SaldoInicialCentavos *int64  `json:"saldo_inicial_centavos"`
+	Nombre               *string         `json:"nombre"`
+	Telefono             *string         `json:"telefono"`
+	DocNro               *string         `json:"doc_nro"`
+	LimiteCentavos       *int64          `json:"limite_centavos"`
+	SaldoInicialCentavos *int64          `json:"saldo_inicial_centavos"`
+	PlazoDias            json.RawMessage `json:"plazo_dias"`
 }
 
 func (m *manejador) crearCliente(w http.ResponseWriter, r *http.Request) {
@@ -200,7 +253,14 @@ func (m *manejador) crearCliente(w http.ResponseWriter, r *http.Request) {
 	if e.SaldoInicialCentavos != nil {
 		saldoInicial = dinero.Centavos(*e.SaldoInicialCentavos)
 	}
+	plazo, cambiar, err := plazoDeJSON(e.PlazoDias)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
 	c, err := m.svc.CrearCliente(r.Context(), dominio.DatosCliente{
+		PlazoDias:            plazo,
+		CambiarPlazo:         cambiar,
 		Nombre:               *e.Nombre,
 		Telefono:             e.Telefono,
 		DocNro:               e.DocNro,
@@ -229,10 +289,11 @@ func (m *manejador) obtenerCliente(w http.ResponseWriter, r *http.Request) {
 }
 
 type actualizarClienteEntrada struct {
-	Nombre         *string `json:"nombre"`
-	Telefono       *string `json:"telefono"`
-	DocNro         *string `json:"doc_nro"`
-	LimiteCentavos *int64  `json:"limite_centavos"`
+	Nombre         *string         `json:"nombre"`
+	Telefono       *string         `json:"telefono"`
+	DocNro         *string         `json:"doc_nro"`
+	LimiteCentavos *int64          `json:"limite_centavos"`
+	PlazoDias      json.RawMessage `json:"plazo_dias"`
 }
 
 func (m *manejador) actualizarCliente(w http.ResponseWriter, r *http.Request) {
@@ -250,7 +311,14 @@ func (m *manejador) actualizarCliente(w http.ResponseWriter, r *http.Request) {
 	if e.LimiteCentavos != nil {
 		limite = dinero.Centavos(*e.LimiteCentavos)
 	}
+	plazo, cambiar, err := plazoDeJSON(e.PlazoDias)
+	if err != nil {
+		m.responderFallo(w, r, err)
+		return
+	}
 	c, err := m.svc.ActualizarCliente(r.Context(), id, dominio.DatosCliente{
+		PlazoDias:      plazo,
+		CambiarPlazo:   cambiar,
 		Nombre:         *e.Nombre,
 		Telefono:       e.Telefono,
 		DocNro:         e.DocNro,
@@ -321,7 +389,7 @@ func (m *manejador) listarDeudores(w http.ResponseWriter, r *http.Request) {
 		}
 		minDias = n
 	}
-	lista, err := m.svc.ListarDeudores(r.Context(), minDias)
+	lista, err := m.svc.ListarDeudores(r.Context(), minDias, r.URL.Query().Get("orden"))
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return

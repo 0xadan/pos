@@ -769,3 +769,121 @@ func TestSQLite_DevolucionesYContabilidad(t *testing.T) {
 		t.Fatalf("DisponiblePorMedioDeVenta = %+v; quiero EFECTIVO=300000, FIADO=0", disp)
 	}
 }
+
+// RF-86, 7.2 (T-PC4-07): plazo_dias ida y vuelta, sin CambiarPlazo no cambia y movimientos para antigüedad
+// ordenados por fecha_hora, id.
+//
+// Contrato asumido: Repositorio.MovimientosParaAntiguedad(ctx, q, ids []int64) (map[int64][]dominio.MovimientoCC, error),
+// de más viejo a más nuevo (fecha_hora ASC, id ASC), solo con los ids pedidos.
+func TestRepositorio_PlazoYMovimientosAntiguedad(t *testing.T) {
+	b, usuario, caja := abrirBase(t)
+	repo := sqlite.NuevoRepositorio(b)
+	t0 := time.Date(2026, 12, 2, 0, 30, 0, 0, time.UTC)
+	// CARGO y PAGO exigen turno (CHECK de movimiento_cc).
+	turnoMov, err := repo.InsertarTurno(t.Context(), b.Escritor(), usuario, caja, dominio.Turno{
+		Estado: dominio.EstadoAbierto, FondoFijoCentavos: 0, Apertura: t0,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sinPlazo, err := repo.InsertarCliente(t.Context(), b.Escritor(), dominio.DatosCliente{Nombre: "General"}, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conPlazo, err := repo.InsertarCliente(t.Context(), b.Escritor(), dominio.DatosCliente{
+		Nombre: "Propio", PlazoDias: ptr(45), CambiarPlazo: true,
+	}, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otro, err := repo.InsertarCliente(t.Context(), b.Escritor(), dominio.DatosCliente{Nombre: "Otro"}, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	plazo := func(id int64) *int {
+		t.Helper()
+		c, err := repo.ObtenerClientePorID(t.Context(), b.Lector(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c.PlazoDias
+	}
+	if p := plazo(sinPlazo); p != nil {
+		t.Errorf("plazo sin plazo = %d; quiero nil", *p)
+	}
+	if p := plazo(conPlazo); p == nil || *p != 45 {
+		t.Errorf("plazo propio = %v; quiero 45", p)
+	}
+
+	// Sin CambiarPlazo, actualizar otros datos no toca plazo_dias.
+	if err := repo.ActualizarCliente(t.Context(), b.Escritor(), conPlazo, dominio.DatosCliente{Nombre: "Propio 2"}, t0); err != nil {
+		t.Fatal(err)
+	}
+	if p := plazo(conPlazo); p == nil || *p != 45 {
+		t.Errorf("plazo tras actualizar sin CambiarPlazo = %v; quiero 45", p)
+	}
+	// Con CambiarPlazo y nil vuelve al general; con valor lo fija.
+	if err := repo.ActualizarCliente(t.Context(), b.Escritor(), conPlazo, dominio.DatosCliente{Nombre: "Propio 2", CambiarPlazo: true}, t0); err != nil {
+		t.Fatal(err)
+	}
+	if p := plazo(conPlazo); p != nil {
+		t.Errorf("plazo tras CambiarPlazo con nil = %d; quiero nil", *p)
+	}
+	if err := repo.ActualizarCliente(t.Context(), b.Escritor(), conPlazo, dominio.DatosCliente{Nombre: "Propio 2", PlazoDias: ptr(90), CambiarPlazo: true}, t0); err != nil {
+		t.Fatal(err)
+	}
+	if p := plazo(conPlazo); p == nil || *p != 90 {
+		t.Errorf("plazo tras fijar 90 = %v; quiero 90", p)
+	}
+	// Las listas también lo traen.
+	lista, err := repo.ListarClientes(t.Context(), b.Lector(), false, "Propio")
+	if err != nil || len(lista) != 1 || lista[0].PlazoDias == nil || *lista[0].PlazoDias != 90 {
+		t.Errorf("ListarClientes = %+v, %v; quiero plazo 90", lista, err)
+	}
+
+	// Movimientos: insertados fuera de orden, con empate de fecha_hora.
+	ins := func(cli int64, tipo dominio.TipoMovimientoCC, monto int64, f time.Time) int64 {
+		t.Helper()
+		id, err := repo.InsertarMovimientoCC(t.Context(), b.Escritor(), dominio.MovimientoCC{
+			ClienteID: cli, TurnoID: &turnoMov, UsuarioID: usuario, Tipo: tipo, MontoCentavos: dinero.Centavos(monto), FechaHora: f, CreatedAt: t0,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	reciente := ins(conPlazo, dominio.MovCargo, 300_000, t0)
+	viejoB := ins(conPlazo, dominio.MovCargo, 100_000, t0.Add(-72*time.Hour))
+	viejoA := ins(conPlazo, dominio.MovSaldoInicial, 200_000, t0.Add(-72*time.Hour))
+	pago := ins(conPlazo, dominio.MovPago, -50_000, t0.Add(time.Hour))
+	delOtro := ins(otro, dominio.MovCargo, 70_000, t0)
+
+	mapa, err := repo.MovimientosParaAntiguedad(t.Context(), b.Lector(), []int64{conPlazo, sinPlazo})
+	if err != nil {
+		t.Fatalf("MovimientosParaAntiguedad: %v", err)
+	}
+	if _, hay := mapa[otro]; hay {
+		t.Errorf("el mapa trae un cliente no pedido (%d, mov %d)", otro, delOtro)
+	}
+	var ids []int64
+	for _, m := range mapa[conPlazo] {
+		ids = append(ids, m.ID)
+	}
+	want := []int64{viejoB, viejoA, reciente, pago}
+	if len(ids) != len(want) {
+		t.Fatalf("ids = %v; quiero %v", ids, want)
+	}
+	for i := range want {
+		if ids[i] != want[i] {
+			t.Fatalf("ids = %v; quiero %v (fecha_hora ASC, id ASC)", ids, want)
+		}
+	}
+	if len(mapa[sinPlazo]) != 0 {
+		t.Errorf("movimientos del cliente sin movimientos = %v; quiero vacío", mapa[sinPlazo])
+	}
+	if got, err := repo.MovimientosParaAntiguedad(t.Context(), b.Lector(), nil); err != nil || len(got) != 0 {
+		t.Errorf("sin ids = %v, %v; quiero vacío", got, err)
+	}
+}

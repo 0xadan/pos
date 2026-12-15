@@ -40,3 +40,9 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Teclas: ninguna.
 - Falta probar en pantalla: escenario `@PC-4` «Informe de aperturas de cajón y anulaciones» (HU-19) con Playwright: 3 aperturas sin venta y 2 anulaciones en la semana, cada evento con fecha, usuario, autorizante y motivo; bajar el CSV.
 - Notas para el diseño: resumen arriba (cajones, anulaciones, descuentos, importes) y total por usuario; tabla de eventos con tipo, fecha y hora, usuario, autorizante, motivo y importe; estado vacío «Sin eventos en el período». El motivo puede venir vacío (cajón y descuento): mostrar «—».
+## T-PC4-07 — Antigüedad del fiado y saldo vencido
+- Pantalla o sección: lista de deudores de clientes (columnas por tramo y marca «Vencido»), aviso al asignar con `W` (`ModalAsignarCliente`), campo «Plazo de pago (días)» en la ficha del cliente y etiqueta de `fiado_plazo_dias` en `Flags.svelte`.
+- Rutas: `GET /api/clientes?q=` y `GET /api/clientes/{id}` (campos `plazo_dias`, `plazo_efectivo_dias`, `antiguedad`), `GET /api/clientes/deudores?min_dias&orden=saldo|antiguedad`, `POST`/`PUT /api/clientes` (`plazo_dias`), `PUT /api/configuracion/flags` (`fiado_plazo_dias`).
+- Teclas: ninguna.
+- Falta probar en pantalla: `@PC-4` HU-07 «Lista de deudores con saldo vencido» y «Aviso al asignar con W» (no bloquea, sin sonido de error), CP-63 (texto del `wa.me` «… tiene $X vencidos»; botón deshabilitado sin teléfono; nunca envía solo).
+- Notas para el diseño: tramos 0–30, 31–60 y más de 60; «Vencido» = `vencido_centavos > 0`; `ModalCobroCC` (`Alt+W`) no cambia y conserva el orden por saldo. Contrato completo en `docs/tareas/T-PC4-07/02-plan.md`. `dias_deuda` de cada deudor es desde el último movimiento; `min_dias` y `orden=antiguedad` usan `antiguedad.dias_deuda_mas_vieja`.
