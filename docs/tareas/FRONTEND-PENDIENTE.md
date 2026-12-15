@@ -47,6 +47,7 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Teclas: ninguna.
 - Falta probar en pantalla: `@PC-4` HU-06 «Nota para el turno siguiente» y CP-72 (Playwright): nota «Controlar vencimiento de lácteos», abrir el turno con `F`, ver el aviso, escanear y cobrar con el aviso a la vista, marcarla hecha y que no vuelva.
 - Notas para el diseño: contador de pendientes; cada nota con quién y cuándo la dejó; las hechas muestran quién y cuándo. Contrato completo en `docs/tareas/T-PC4-08/02-plan.md`.
+
 ## T-PC4-07 — Antigüedad del fiado y saldo vencido
 - Pantalla o sección: lista de deudores de clientes (columnas por tramo y marca «Vencido»), aviso al asignar con `W` (`ModalAsignarCliente`), campo «Plazo de pago (días)» en la ficha del cliente y etiqueta de `fiado_plazo_dias` en `Flags.svelte`.
 - Rutas: `GET /api/clientes?q=` y `GET /api/clientes/{id}` (campos `plazo_dias`, `plazo_efectivo_dias`, `antiguedad`), `GET /api/clientes/deudores?min_dias&orden=saldo|antiguedad`, `POST`/`PUT /api/clientes` (`plazo_dias`), `PUT /api/configuracion/flags` (`fiado_plazo_dias`).
