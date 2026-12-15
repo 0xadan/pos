@@ -48,9 +48,9 @@ func (s *Servicio) ConSalud(d Disco, rutaDatos string, b FuenteBackups, f Fuente
 	return s
 }
 
-// omitida registra que una fuente falló (solo código de la fuente; nunca rutas ni secretos).
-func omitida(fuente string, err error) {
-	slog.Warn("salud: fuente omitida", "fuente", fuente, "error", err.Error())
+// omitida registra que una fuente falló (solo el nombre de la fuente; nunca el texto del error, que puede traer rutas).
+func omitida(fuente string, _ error) {
+	slog.Warn("salud: fuente omitida", "fuente", fuente)
 }
 
 // Avisos junta los avisos de salud: graves primero y después por código. Una fuente que falla se omite.

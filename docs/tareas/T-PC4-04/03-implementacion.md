@@ -22,3 +22,8 @@ Solo archivos de prueba; sin código de producción. Cada archivo lleva el contr
 - El plan dice `404 cierre_no_existe`, pero `ErrCierreNoExiste` ya tiene código `no_existe` (igual que `reimprimir`). Las pruebas usan `no_existe` y el mensaje «Ese cierre no existe.»; avisar si se quiere otro código.
 - El corte de 24 h de `PendienteCAE` (23 h no, 24 h sí) depende de `fiscal.Pendientes().Alerta`: no se prueba en `contabilidad` (la fuente falsa ya devuelve la cuenta filtrada). Queda para la prueba del adaptador de `cmd/server/salud.go` en la tanda de implementación.
 - Los golden del Z no cambian (decisión 5): no se tocaron.
+
+## Tanda 2 — implementación (verde)
+- Código en `contabilidad` (dominio `salud.go`, servicio `salud.go`, `ConSalud`, avisos en previa y Z después del commit y antes del backup), adaptadores `disco` (Statfs) y `falso/disco.go`, rutas `GET /api/salud/avisos` y `GET /api/caja/cierres/{id}/resumen-diario`, cableado en `cmd/server/salud.go` y `main.go`, `config/salud.json`.
+- Desvíos del plan (Dueño delegado): el 404 usa el código `no_existe` (el de `ErrCierreNoExiste` ya existente), no `cierre_no_existe`; `TestAvisos_PendienteCAE` usa fuente falsa y el corte de 24 h lo da `fiscal.Pendientes().Alerta` (la cuenta del adaptador se prueba en `cmd/server/salud_test.go`).
+- Ronda 1 de revisión aplicada: el log de una fuente omitida ya no escribe el texto del error; `ParsearConfigSalud` rechaza `+5`; pruebas nuevas de config (texto, decimal, signo, saltos de línea, dos objetos) y de las reglas de los adaptadores (`TestSaludAdaptadores_Reglas`).

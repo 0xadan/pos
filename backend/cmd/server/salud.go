@@ -8,6 +8,7 @@ import (
 
 	backupsservicio "pos/backend/internal/backups/servicio"
 	contabilidaddominio "pos/backend/internal/contabilidad/dominio"
+	fiscaldominio "pos/backend/internal/fiscal/dominio"
 	fiscalservicio "pos/backend/internal/fiscal/servicio"
 )
 
@@ -84,13 +85,18 @@ func (f fuenteFiscalSalud) Certificados(ctx context.Context) ([]contabilidaddomi
 	if err != nil {
 		return nil, err
 	}
+	return certificadosActivos(cuits), nil
+}
+
+// certificadosActivos deja solo los CUIT activos con certificado cargado.
+func certificadosActivos(cuits []fiscaldominio.CuitFiscal) []contabilidaddominio.CertificadoCUIT {
 	out := []contabilidaddominio.CertificadoCUIT{}
 	for _, c := range cuits {
 		if c.Activo && !c.CertVence.IsZero() {
 			out = append(out, contabilidaddominio.CertificadoCUIT{CUIT: c.CUIT, RazonSocial: c.RazonSocial, Vence: c.CertVence})
 		}
 	}
-	return out, nil
+	return out
 }
 
 func (f fuenteFiscalSalud) PendientesCAE(ctx context.Context) (int, error) {
@@ -98,13 +104,7 @@ func (f fuenteFiscalSalud) PendientesCAE(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	n := 0
-	for _, c := range p.Comprobantes {
-		if c.Alerta {
-			n++
-		}
-	}
-	return n, nil
+	return contarAlertasCAE(p.Comprobantes), nil
 }
 
 func (f fuenteFiscalSalud) Topes(ctx context.Context) ([]contabilidaddominio.TopeCUIT, error) {
@@ -122,4 +122,15 @@ func (f fuenteFiscalSalud) Topes(ctx context.Context) ([]contabilidaddominio.Top
 		out = append(out, t)
 	}
 	return out, nil
+}
+
+// contarAlertasCAE cuenta los comprobantes con alerta (sin CAE hace 24 h o más).
+func contarAlertasCAE(cs []fiscalservicio.PendienteComprobante) int {
+	n := 0
+	for _, c := range cs {
+		if c.Alerta {
+			n++
+		}
+	}
+	return n
 }

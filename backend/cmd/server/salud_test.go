@@ -7,6 +7,11 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
+
+	backupsservicio "pos/backend/internal/backups/servicio"
+	fiscaldominio "pos/backend/internal/fiscal/dominio"
+	fiscalservicio "pos/backend/internal/fiscal/servicio"
 )
 
 func TestArranque_SaludJSONInvalido(t *testing.T) {
@@ -38,5 +43,35 @@ func TestArranque_SaludSinArchivoMontaLaRuta(t *testing.T) {
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Errorf("GET /api/salud/avisos sin sesión = %d; quiero 401 (ruta montada)", resp.StatusCode)
+	}
+}
+
+// RF-75: reglas de los adaptadores de salud (qué CUIT cuentan, qué comprobantes alertan, qué se copia del backup).
+func TestSaludAdaptadores_Reglas(t *testing.T) {
+	vence := time.Date(2027, 1, 10, 0, 0, 0, 0, time.UTC)
+	cuits := []fiscaldominio.CuitFiscal{
+		{CUIT: "20111111112", RazonSocial: "Activo con cert", Activo: true, CertVence: vence},
+		{CUIT: "20222222223", RazonSocial: "Inactivo con cert", Activo: false, CertVence: vence},
+		{CUIT: "20333333334", RazonSocial: "Activo sin cert", Activo: true},
+	}
+	got := certificadosActivos(cuits)
+	if len(got) != 1 || got[0].CUIT != "20111111112" || !got[0].Vence.Equal(vence) {
+		t.Errorf("certificadosActivos = %+v; quiero solo el CUIT 20111111112", got)
+	}
+
+	cs := []fiscalservicio.PendienteComprobante{{Alerta: true}, {Alerta: false}, {Alerta: true}}
+	if n := contarAlertasCAE(cs); n != 2 {
+		t.Errorf("contarAlertasCAE = %d; quiero 2", n)
+	}
+
+	b := backupsservicio.Backup{TurnoID: 7, Estado: "CREADO",
+		Subida: &backupsservicio.Subida{Estado: "PENDIENTE", Intentos: 3}}
+	e := estadoBackupDe(b, true)
+	if e.TurnoID != 7 || e.Estado != "CREADO" || e.EstadoSubida != "PENDIENTE" || e.Intentos != 3 || !e.Reautorizar {
+		t.Errorf("estadoBackupDe = %+v", e)
+	}
+	sinCola := estadoBackupDe(backupsservicio.Backup{TurnoID: 8, Estado: "CREADO"}, false)
+	if sinCola.EstadoSubida != "" || sinCola.Intentos != 0 || sinCola.Reautorizar {
+		t.Errorf("estadoBackupDe sin cola = %+v; quiero EstadoSubida vacío", sinCola)
 	}
 }

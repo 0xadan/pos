@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — implementación |
-| Próximo paso | Análisis (analista-requisitos) y plan con Contrato de la API (arquitecto + qa) |
+| Fase actual | F7 — cierre (Dueño delegado pendiente) |
+| Próximo paso | Dueño delegado del cierre, commit, carril.sh integrar |
 | Plan aprobado | sí (Dueño delegado, 2026-12-14, tras 1 vuelta de CAMBIOS aplicada) |
 | Commit base | 7066a0f7894a6bab3c3e80e8751ea6567143eb0e |
 | Etapa | PC-4 |

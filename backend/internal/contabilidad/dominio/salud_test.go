@@ -209,6 +209,11 @@ func TestConfigSalud(t *testing.T) {
 		{"campo desconocido", `{"disco_libre_min_pb": 1000, "otro": 1}`, 0, true},
 		{"no es JSON", `{`, 0, true},
 		{"falta el campo", `{}`, 0, true},
+		{"texto", `{"disco_libre_min_pb": "x"}`, 0, true},
+		{"decimal", `{"disco_libre_min_pb": 10.5}`, 0, true},
+		{"signo más", `{"disco_libre_min_pb": +5}`, 0, true},
+		{"con saltos de línea", "{\n  \"disco_libre_min_pb\": 700\n}\n", 700, false},
+		{"dos objetos", `{"disco_libre_min_pb": 700} {}`, 0, true},
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {

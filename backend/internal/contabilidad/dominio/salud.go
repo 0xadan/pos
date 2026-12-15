@@ -228,8 +228,9 @@ func ParsearConfigSalud(datos []byte) (ConfigSalud, error) {
 	if !ok || strings.TrimSpace(clave) != `"disco_libre_min_pb"` {
 		return ConfigSalud{}, errors.New("salud.json: solo se admite disco_libre_min_pb")
 	}
-	n, err := strconv.Atoi(strings.TrimSpace(valor))
-	if err != nil {
+	v := strings.TrimSpace(valor)
+	n, err := strconv.Atoi(v)
+	if err != nil || strings.TrimLeft(v, "0123456789") != "" { // JSON no admite el signo +
 		return ConfigSalud{}, errors.New("salud.json: disco_libre_min_pb tiene que ser un número entero")
 	}
 	if n < 1 || n > 5000 {

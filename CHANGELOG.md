@@ -3,6 +3,11 @@
 Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Sin publicar]
+### Agregado
+- T-PC4-04: **avisos de salud y resumen diario (solo la parte interna; la pantalla se hace después).**
+  - La API avisa si el último backup no se subió a Drive o no se pudo crear, si el disco tiene poco espacio libre (menos del 10 %, configurable en `config/salud.json`), si el certificado de ARCA está por vencer o vencido y si hay comprobantes sin CAE hace más de 24 h. Los mismos avisos vienen en la previa y en el resultado del Cierre Z (el del backup habla del Z anterior).
+  - Después del Z, una ruta arma el resumen del turno (ventas por medio, diferencia de caja, porcentaje del tope por CUIT y estado del backup) con el texto y el enlace de WhatsApp listos. Todo sale de la base y del disco local: anda sin internet. El ticket del Z no cambia.
+
 ### Cambiado
 - **Forma de trabajo de los agentes (kit v2).** No cambia nada de la caja.
   - **Backend primero:** de PC-4 a PC-6 cada tarea cierra su parte interna y deja anotada su pantalla en `docs/tareas/FRONTEND-PENDIENTE.md`. Las pantallas se hacen después, con el diseño de Claude Design, cuando el Dueño lo diga.
