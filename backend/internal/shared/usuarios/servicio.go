@@ -6,9 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
+	"time"
 
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/db"
+	"pos/backend/internal/shared/operador"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/reloj"
 )
@@ -18,16 +21,22 @@ const (
 	AccionPINRechazado        = "PIN_RECHAZADO"
 	AccionPINDuenoConfigurado = "PIN_DUENO_CONFIGURADO"
 	AccionPINDuenoCambiado    = "PIN_DUENO_CAMBIADO"
+	AccionUsuarioCreado       = "USUARIO_CREADO"
+	AccionUsuarioDesactivado  = "USUARIO_DESACTIVADO"
+	AccionUsuarioPINCambiado  = "USUARIO_PIN_CAMBIADO"
+	AccionUsuarioBloqueado    = "USUARIO_BLOQUEADO"
 )
 
 // Acciones devuelve el catálogo de este paquete para auditoria.NuevoServicio.
 func Acciones() []string {
-	return []string{AccionPINRechazado, AccionPINDuenoConfigurado, AccionPINDuenoCambiado}
+	return []string{AccionPINRechazado, AccionPINDuenoConfigurado, AccionPINDuenoCambiado,
+		AccionUsuarioCreado, AccionUsuarioDesactivado, AccionUsuarioPINCambiado, AccionUsuarioBloqueado}
 }
 
 // Valores de la tabla usuario.
 const (
 	rolDueno      = "DUENO"
+	rolCajero     = "CAJERO"
 	nombreDueno   = "Dueño"
 	entidadAudito = "usuario"
 )
@@ -51,6 +60,8 @@ type Usuario struct {
 	Rol      string
 	TienePIN bool
 	Activo   bool
+	// BloqueadoHasta solo viene en ListarActivos y es nil si no hay bloqueo vigente.
+	BloqueadoHasta *time.Time
 }
 
 // Servicio maneja al Dueño y su PIN.
@@ -59,11 +70,18 @@ type Servicio struct {
 	reloj reloj.Reloj
 	hash  *Hasheador
 	aud   *auditoria.Servicio
+
+	mu          sync.RWMutex    // verificados y la escritura de dispositivo.operador_usuario_id
+	verificados map[int64]int64 // dispositivo -> Dueño verificado
+
+	mm     sync.Mutex
+	marcas map[marcaBloqueo]time.Time // rechazos «bloqueado» ya auditados
 }
 
 // NuevoServicio arma el servicio. La auditoría tiene que aceptar Acciones().
 func NuevoServicio(b *db.Base, r reloj.Reloj, h *Hasheador, a *auditoria.Servicio) *Servicio {
-	return &Servicio{base: b, reloj: r, hash: h, aud: a}
+	return &Servicio{base: b, reloj: r, hash: h, aud: a,
+		verificados: map[int64]int64{}, marcas: map[marcaBloqueo]time.Time{}}
 }
 
 // consultaDueno trae los Dueños sin baja lógica (pueden tener activo = 0).
@@ -197,7 +215,7 @@ func (s *Servicio) FijarPINDueno(ctx context.Context, pin registro.Secreto, disp
 			return ErrPINYaConfigurado
 		}
 		ahora := db.Fecha(s.reloj.Ahora())
-		r, err := tx.ExecContext(ctx, `UPDATE usuario SET pin_hash = ?, updated_at = ?
+		r, err := tx.ExecContext(ctx, `UPDATE usuario SET pin_hash = ?, updated_at = ?, intentos_fallidos = 0, bloqueado_hasta = NULL
 			WHERE id = ? AND pin_hash IS NULL`, phc, ahora, f.ID)
 		if err != nil {
 			return fmt.Errorf("guardar el PIN del Dueño: %w", err)
@@ -275,6 +293,8 @@ type Solicitud struct {
 	OperadorID    int64  // en PC-1 = Dueño
 	DispositivoID int64
 	PIN           registro.Secreto
+	// SiemprePIN ignora la exención del Dueño verificado (emparejar, cambiar su PIN).
+	SiemprePIN bool
 }
 
 // Autorizacion es el resultado de un PIN correcto: la acción la guarda en su
@@ -289,18 +309,17 @@ type detalleRechazo struct {
 
 // RequierePIN verifica el PIN del Dueño para una acción sensible.
 //
-// Se llama ANTES de abrir la transacción de la acción: un rechazo se audita
-// con su propia transacción (RegistrarSolo) y, como hay una sola conexión de
-// escritura, adentro de otra transacción espera hasta que venza ctx.
+// Se llama ANTES de abrir la transacción de la acción (la verificación usa la
+// única conexión de escritura).
 //
-//   - Sin Dueño, o Dueño inactivo (activo = 0): ErrSinDueno, sin auditoría
-//     ni Argon2 (RN-21: un usuario desactivado no autoriza). Dueño sin PIN: ErrPINSinConfigurar (sin auditoría).
-//   - Formato inválido: ErrFormatoPIN, auditado (motivo "formato"), sin Argon2.
-//   - PIN incorrecto: ErrPINIncorrecto, auditado (motivo "incorrecto").
+//   - Dueño verificado en este dispositivo y sin SiemprePIN: autoriza sin PIN (Exento).
+//   - Sin Dueño, o Dueño inactivo: ErrSinDueno. Dueño sin PIN: ErrPINSinConfigurar.
+//   - Bloqueado: ErrPINBloqueado. Con un Cajero operando, los intentos y el bloqueo
+//     cuentan contra ese Cajero (supuesto 11), no contra el Dueño.
+//   - Formato inválido: ErrFormatoPIN, auditado, sin intento. Incorrecto: ErrPINIncorrecto,
+//     auditado, suma un intento; el 5.º bloquea 5 minutos.
 //   - pin_hash guardado dañado: ErrHashInvalido, sin auditoría.
-//   - PIN correcto: Autorizacion del Dueño, sin fila propia.
-//
-// No toca intentos_fallidos ni bloqueado_hasta (el bloqueo es de PC-4).
+//   - PIN correcto: Autorizacion del Dueño, y el contador del sujeto vuelve a 0.
 func (s *Servicio) RequierePIN(ctx context.Context, sol Solicitud) (Autorizacion, error) {
 	if strings.TrimSpace(sol.Accion) == "" {
 		return Autorizacion{}, errAccionVacia
@@ -315,33 +334,18 @@ func (s *Servicio) RequierePIN(ctx context.Context, sol Solicitud) (Autorizacion
 	if !d.pinHash.Valid {
 		return Autorizacion{}, ErrPINSinConfigurar
 	}
-	if err := ValidarFormatoPIN(sol.PIN); err != nil {
-		return Autorizacion{}, s.rechazar(ctx, sol, d.ID, motivoFormato, ErrFormatoPIN)
+	if !sol.SiemprePIN && s.Exento(ctx) {
+		return Autorizacion{AutorizadoPor: d.ID}, nil
 	}
-	ok, err := s.hash.Verificar(sol.PIN, d.pinHash.String)
-	if err != nil {
+	sujeto := d.ID
+	if op, ok := operador.De(ctx); ok && op.Rol == rolCajero && op.UsuarioID != 0 {
+		sujeto = op.UsuarioID
+	}
+	if err := s.verificarPIN(ctx, pedido{
+		accion: sol.Accion, actorID: sol.OperadorID, dispositivo: sol.DispositivoID, pin: sol.PIN,
+		duenoID: d.ID, phc: d.pinHash.String, sujetoID: sujeto,
+	}); err != nil {
 		return Autorizacion{}, err
 	}
-	if !ok {
-		return Autorizacion{}, s.rechazar(ctx, sol, d.ID, motivoIncorrecto, ErrPINIncorrecto)
-	}
 	return Autorizacion{AutorizadoPor: d.ID}, nil
-}
-
-// rechazar audita PIN_RECHAZADO y devuelve motivoErr (unido al error de la
-// auditoría, si falló).
-func (s *Servicio) rechazar(ctx context.Context, sol Solicitud, duenoID int64, motivo string, motivoErr error) error {
-	id := duenoID
-	_, err := s.aud.RegistrarSolo(ctx, auditoria.Entrada{
-		UsuarioID:     sol.OperadorID,
-		DispositivoID: sol.DispositivoID,
-		Accion:        AccionPINRechazado,
-		Entidad:       entidadAudito,
-		EntidadID:     &id,
-		Detalle:       detalleRechazo{AccionSolicitada: sol.Accion, Motivo: motivo},
-	})
-	if err != nil {
-		return errors.Join(motivoErr, err)
-	}
-	return motivoErr
 }

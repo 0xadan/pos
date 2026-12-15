@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F2 — plan aprobado |
-| Próximo paso | F3: qa-pruebas completa «Plan de pruebas» de 02-plan.md y escribe las pruebas que fallan, antes de implementar |
+| Fase actual | F3 — tanda 1 hecha (dominio shared + migración 0035) |
+| Próximo paso | F3 tanda 2: rutas /api/operador y /api/usuarios*, shared/permisos (vedadas+filtro de costos), main.go; con pruebas primero (qa-pruebas) y luego dev-backend. Después tanda 3 (módulos). Reservado: migración 0035, ADR 0052, zona cobro tomada |
 | Plan aprobado | sí (Dueño, 2026-12-14) |
 | Commit base | b929cb730fb86216e77d3b288cce22d06139bead |
 | Etapa | PC-4 |
@@ -22,3 +22,4 @@
 | Fecha | Herramienta / agente | Fase | Nota |
 | :--- | :--- | :--- | :--- |
 | 2026-12-14 | Claude Code (carril c1, modo autónomo) | F0 | Inicio. Rama `tarea/T-PC4-02` desde main `b929cb7`. Sin dependencias pendientes ni marcas. |
+| 2026-12-14 | carril c1 | F3 | Tanda 1 hecha: pruebas + implementación en verde (go test ./...). 3 pruebas viejas ajustadas (servicio_test x2, esquema_test). Plan de pruebas completo en 02-plan.md. |

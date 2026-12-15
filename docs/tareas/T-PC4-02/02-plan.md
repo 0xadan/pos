@@ -174,7 +174,35 @@ Objeto `usuario` = `{"id":2,"nombre":"Ana","rol":"CAJERO","bloqueado_hasta":null
 ```
 
 ## Plan de pruebas
-<!-- PLAN-DE-PRUEBAS -->
+### Tanda 1 — dominio en `shared` (escrita)
+| Prueba | Tipo | Cubre | Archivo |
+| :--- | :--- | :--- | :--- |
+| `TestBloqueo_QuintoFalloBloquea`, `_VencidoReiniciaContador`, `_FormatoNoSumaIntentos` | tabla | RN-21, RF-26 PC-4 (sup. 3) | `shared/usuarios/bloqueo_test.go` |
+| `TestBloqueo_PINCorrectoDuranteBloqueo`, `_LimiteExactoCincoMinutos`, `TestErrPINBloqueado_SegundosRedondeaArriba` | reloj falso | RN-21 (5:00 exacto, `Retry-After`, `Is` incorrecto, sin Argon2) | ídem |
+| `TestBloqueo_UnSoloRechazoBloqueadoPorDispositivo`, `_ConcurrenteCuentaExactamenteCinco` | concurrencia | RN-21 (sup. 3 ajuste 4) | ídem |
+| `TestBloqueo_CajeroPidiendoPINDuenoSeBloqueaElCajero`, `_DuenoOperandoCuentaContraElDueno` | integración | RN-21, CP-20 (sup. 11) | ídem |
+| `TestCrearCajero_*`, `TestDarDeBajaCajero*`, `TestCambiarPINCajero*`, `TestListarActivos`, `TestAcciones_CatalogoUsuarios` | integración | RF-26 PC-4, RN-21 (sup. 1, 5, 13) | `shared/usuarios/cajeros_test.go` |
+| `TestOperadorDe_*`, `TestCambiarOperador_*` | integración | RF-32, HU-03 @PC-4 (sup. 7 a 9, 11, 12) | `shared/usuarios/operador_test.go` |
+| `TestExento_*`, `TestVerificados_*` | integración | RN-21, CP-20 (sup. 10) | ídem |
+| `TestConDe_IdaYVuelta`, `TestID_OperadorODefecto` | tabla | RN-21 (atribución) | `shared/operador/operador_test.go` |
+| `TestOperadorDispositivo0035_*` | migración | RF-32 (sup. 8) | `migrations/operador_dispositivo_test.go` |
+
+### Tanda 2 — rutas y permisos (a escribir)
+| Prueba | Tipo | Cubre | Archivo |
+| :--- | :--- | :--- | :--- |
+| `/api/operador` (GET, POST, salir) y `/api/usuarios*` con códigos 400/403/409/429 y `Retry-After` | integración HTTP | RF-32, RN-21, HU-03 | `shared/usuarios/http_test.go` |
+| Vedadas por patrón, `ClavesCosto` en respuesta y cuerpo, `producto-rapido` con `0` (sup. 14) | integración HTTP | RF-26 PC-4, sec. 3 | `shared/permisos/*_test.go` |
+| Todos los patrones del mux real clasificados («Cajero sí/no») | recorrido del mux | RF-26 (sup. 2, segunda mirada 6) | `cmd/server/permisos_test.go` |
+
+### Tanda 3 — módulos (a escribir)
+| Prueba | Tipo | Cubre | Archivo |
+| :--- | :--- | :--- | :--- |
+| HU-03 «Cambiar operador sin perder el ticket» (4 ítems, Cajero, mismo ticket) | integración API | HU-03 @PC-4, RF-32 | `cmd/server/operador_test.go` |
+| HU-03 «Acción sensible bloqueada para Cajero» (`D`, `G`, devolución: usuario Cajero, autorizante Dueño) | integración API | HU-03 @PC-4, CP-20, RN-21 | ídem |
+| Cobro manual con Cajero exige PIN; con Dueño no; un solo PIN con fiado sobre límite (sup. 15) | integración API | RF-77, RF-53, RN-21 | ídem |
+| 429 `pin_bloqueado` en cada manejador y regresión PC-1 con el Dueño sin verificar | integración API | RN-21 | ídem |
+
+Se corre `make test-e2e` entera en F5 (cambian contratos de rutas existentes).
 
 ## Verificación
 - `make test`, `make lint` y **`make test-e2e` entera**: hay cambios de contrato en rutas que ya existían.
