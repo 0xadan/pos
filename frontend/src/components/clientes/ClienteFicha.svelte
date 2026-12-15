@@ -41,13 +41,9 @@
   const turnoAbierto = $derived(turno.estado.carga === 'abierto')
   const debe = $derived(cliente !== null && cliente.saldoCentavos > 0)
   const urlSaldo = $derived(cliente && debe ? urlWhatsAppSaldo(cliente.telefono, cliente.nombre, cliente.saldoCentavos) : null)
-  const miga = $derived.by(() => {
-    const datos = [cliente?.docNro ? `DNI/CUIT ${cliente.docNro}` : '', cliente?.telefono ?? ''].filter((x) => x !== '')
-    return [
-      { texto: 'Clientes', href: hrefGestion('clientes') },
-      { texto: ['Movimientos de la cuenta', ...datos].join(' · ') },
-    ]
-  })
+  // Lienzo ClienteFicha: solo «Clientes › Movimientos de la cuenta» (relevamiento completo 43); el teléfono y el
+  // DNI/CUIT se ven y se cambian en «Editar», como el lienzo, que no los muestra en la cuenta.
+  const miga = [{ texto: 'Clientes', href: hrefGestion('clientes') }, { texto: 'Movimientos de la cuenta' }]
   const urlComprobante = $derived(
     ultimoCobro
       ? urlWhatsAppPago(ultimoCobro.cliente.telefono, ultimoCobro.cliente.nombre, ultimoCobro.pago.montoCentavos, ultimoCobro.saldoActualCentavos)

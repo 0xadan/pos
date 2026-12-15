@@ -60,3 +60,26 @@ export function avisoNivelCuit(cuit: string, nivel: NivelTope, pb: number | null
   if (nivel === 'superado') return `${cap(quien)} ya llegó al tope anual.`
   return null
 }
+
+/**
+ * «Vigente desde» escrito como dd/mm/aaaa (boceto ConfigTopeAnual) → AAAA-MM-DD, la fecha que espera la API.
+ * Acepta 1 o 2 dígitos en día y mes y «/», «-» o «.» como separador; null si no es una fecha que exista.
+ */
+export function fechaDesdeTexto(texto: string): string | null {
+  const m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(texto.trim())
+  if (m === null) return null
+  const dia = Number(m[1])
+  const mes = Number(m[2])
+  const anio = Number(m[3])
+  if (anio < 1900 || mes < 1 || mes > 12 || dia < 1) return null
+  const bisiesto = (anio % 4 === 0 && anio % 100 !== 0) || anio % 400 === 0
+  const dias = [31, bisiesto ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mes - 1]
+  if (dia > dias) return null
+  return `${m[3]}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`
+}
+
+/** AAAA-MM-DD de la API → dd/mm/aaaa del campo; lo que no entiende vuelve igual. */
+export function textoDesdeFecha(fecha: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(fecha)
+  return m === null ? fecha : `${m[3]}/${m[2]}/${m[1]}`
+}

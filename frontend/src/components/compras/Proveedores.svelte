@@ -84,7 +84,8 @@
     <TarjetaLista titulo={p.nombre} detalle={detalleProveedor(p) || undefined} testid="proveedor-fila">
       {#snippet acciones()}
         {#if !p.activo}<Insignia tono="neutra" texto="De baja" />{/if}
-        <button type="button" class="boton-fila" onclick={() => (editando = { id: p.id, datos: { ...p } })}>Editar</button>
+        <!-- Boceto Proveedores: 15 entre «Editar» y «Dar de baja» (10 del contenedor + 5; relevamiento completo 70). -->
+        <button type="button" class="boton-fila mr-[0.3571em]" onclick={() => (editando = { id: p.id, datos: { ...p } })}>Editar</button>
         <button type="button" class="boton-fila" disabled={ocupado} onclick={() => void bajaOAlta(p)}>{p.activo ? 'Dar de baja' : 'Reactivar'}</button>
       {/snippet}
     </TarjetaLista>

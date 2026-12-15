@@ -1,6 +1,6 @@
 <script lang="ts">
   // Buscador de gestión (lienzo Productos, guía §3.5): 54 alto (52 + el borde), radio 12, borde fuerte, lupa de 20 px y texto 17.
-  // Con foco: borde 2,5 px azul + halo. Inválido (boceto CompraCodigoInexistente): borde 2,5 px rojo + halo #F2C9C5,
+  // Con foco: borde 2,5 px azul hacia adentro + halo. El input lleva el padding nativo de 2 px del lienzo. Inválido (boceto CompraCodigoInexistente): borde 2,5 px rojo + halo #F2C9C5,
   // también con foco. `campo` queda ligado para enfocarlo desde la pantalla.
   interface Props {
     valor: string
@@ -33,7 +33,7 @@
     data-testid={testid}
     type="search"
     autocomplete="off"
-    class="sin-aro min-w-0 flex-1 border-0 bg-transparent text-[1.0625em] outline-none [&::-webkit-search-cancel-button]:hidden"
+    class="sin-aro min-w-0 flex-1 border-0 bg-transparent px-[0.1176em] text-[1.0625em] outline-none [&::-webkit-search-cancel-button]:hidden"
     oninput={() => oninput?.(valor)}
     {onkeydown}
   />

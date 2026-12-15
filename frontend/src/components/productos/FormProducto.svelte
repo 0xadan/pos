@@ -3,7 +3,9 @@
   // bocetos ProductoAlta y ProductoFichaPesable. Variante 'pagina' (#/productos/<id> y #/productos/nuevo): h1
   // con el nombre y miga «Productos › Ficha», «Volver a la lista», «Imprimir etiqueta» y «Guardar» en la cabecera,
   // formulario a la izquierda e historial de 300 px a la derecha; códigos como chips; «Dar de baja» al pie.
-  // Variante 'embebido' (modal de Compras): la misma tarjeta con su título, «Volver» y «Guardar».
+  // Variante 'modal' (Cargar compra, boceto CompraNuevoProducto; relevamiento completo 68): el modal entero con un
+  // solo título, formulario plano en filas de tres (código y nombre; marca, categoría y proveedor; referencia y
+  // tipo; costo, precio y «Calcular…»), la ✕ «Volver a la compra» y el pie «Guardar» siempre visible.
   // Rubro fijo por la categoría (2.7) y tipo en un segmentado de tres (2.10). En el alta, el código
   // de barras (tipeado o leído con el lector) consulta el EAN con Enter:
   // rellena solo los campos vacíos, atribuye a Open Food Facts si el dato vino
@@ -12,10 +14,10 @@
   // backend (costo + margen, redondeado al múltiplo). Plan T-PC1-20, tanda C.
   import { onMount, tick } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../../lib/api'
-  import { centavosAEntrada, parsearCentavos } from '../../lib/dinero'
+  import { centavosAEntrada } from '../../lib/dinero'
   import { ATRIBUCION_OFF, URL_OFF, rellenarDesdeEAN, type ClienteEAN } from '../../lib/ean'
   import type { ClienteEtiquetas } from '../../lib/etiquetasApi'
-  import { CAMPOS_VACIOS, camposDesdeProducto, datosDesdeCampos, pbAEntrada, textoSugerencia, type CamposProducto } from '../../lib/formProducto'
+  import { CAMPOS_VACIOS, camposDesdeProducto, centavosDeCampo, datosDesdeCampos, pbAEntrada, textoSugerencia, type CamposProducto } from '../../lib/formProducto'
   import type { Categoria, ClienteProductos, Producto, Rubro, TipoProducto } from '../../lib/productosApi'
   import type { Proveedor } from '../../lib/proveedores'
   import { rubroDeCategoria } from '../../lib/productosVista'
@@ -23,6 +25,7 @@
   import CabeceraGestion from '../gestion/CabeceraGestion.svelte'
   import CampoGestion from '../gestion/CampoGestion.svelte'
   import Desplegable from '../gestion/Desplegable.svelte'
+  import MarcoModal from '../marco/MarcoModal.svelte'
   import Segmentado from '../marco/Segmentado.svelte'
   import CampoConUnidad from './CampoConUnidad.svelte'
   import CodigosProducto from './CodigosProducto.svelte'
@@ -41,8 +44,10 @@
     /** Se llama al crear el producto; conCodigo es false si el código falló. */
     alCrear?: (p: Producto, conCodigo: boolean) => void
     textoVolver?: string
-    /** 'pagina' (pantalla de Productos, con cabecera e historial) o 'embebido' (modal de Compras). */
-    variante?: 'pagina' | 'embebido'
+    /** 'pagina' (pantalla de Productos, con cabecera e historial) o 'modal' (alta desde Cargar compra). */
+    variante?: 'pagina' | 'modal'
+    /** data-testid del modal. */
+    testid?: string
     /** Para mostrar el rubro fijo de la categoría. */
     rubros?: Rubro[]
     /** La cola de etiquetas cambió (contador «Etiquetas · N»). */
@@ -60,10 +65,14 @@
     alCerrar,
     alCrear,
     textoVolver = 'Volver a la lista',
-    variante = 'embebido',
+    variante = 'modal',
+    testid,
     rubros = [],
     alCambiarEtiquetas,
   }: Props = $props()
+
+  /** Campo de los modales de la caja: 56 alto, padding 0 18 + 2 nativos del input, radio 12, texto 20 (boceto CompraNuevoProducto). */
+  const CAMPO_MODAL = 'campo-chico h-[2.8em] px-[1em]'
 
   const TIPOS: readonly { id: TipoProducto; nombre: string }[] = [
     { id: 'NORMAL', nombre: 'Por unidad' },
@@ -93,7 +102,7 @@
   let campoCosto = $state<HTMLInputElement>()
   let codigos = $state<ReturnType<typeof CodigosProducto>>()
 
-  const costoCentavos = $derived(parsearCentavos(campos.costo))
+  const costoCentavos = $derived(centavosDeCampo(campos.costo))
   const rubro = $derived(rubroDeCategoria(campos.categoriaId, categorias, rubros))
   const margenCategoria = $derived(categorias.find((c) => c.id === campos.categoriaId)?.margenObjetivoPb ?? null)
   const titulo = $derived(id === null ? 'Nuevo producto' : (producto?.nombre ?? 'Producto'))
@@ -264,6 +273,143 @@
   {/if}
 {/snippet}
 
+{#snippet estadoEAN()}
+  {#if consultando}<span class="text-tinta-2" role="status">Buscando datos…</span>{/if}
+  {#if atribucionOFF}
+    <a class="text-info-texto underline" href={URL_OFF} target="_blank" rel="noopener noreferrer">{ATRIBUCION_OFF}</a>
+  {/if}
+  {#if avisoEAN}<span class="font-semibold text-aviso-texto" role="status">{avisoEAN}</span>{/if}
+  {#if existenteId !== null}
+    <span class="flex items-center gap-[0.75em] font-semibold text-aviso-texto" role="status">
+      Ese código ya es de un producto.
+      <button type="button" class="boton-fila" onclick={() => existenteId !== null && alAbrir(existenteId)}>Abrirlo</button>
+    </span>
+  {/if}
+{/snippet}
+
+{#snippet calcular()}
+  <button type="button" class="boton-gestion h-[3.7333em] px-[1.0667em]" disabled={!puedeSugerir} onclick={() => void sugerirPrecio()}
+    >Calcular con el margen de la categoría</button
+  >
+{/snippet}
+
+{#snippet camposModal()}
+  <!-- Boceto CompraNuevoProducto: filas de tres columnas, campos de 56 y texto 20, gap 14. -->
+  <div class="grid grid-cols-3 gap-[0.875em]">
+    <div class="flex min-w-0 flex-col">
+      <label class="etiqueta-campo" for="prod-codigo">Código de barras</label>
+      <input
+        id="prod-codigo"
+        bind:this={campoCodigo}
+        bind:value={codigo}
+        onkeydown={(ev) => {
+          if (ev.key === 'Enter') {
+            ev.preventDefault()
+            void consultarEAN()
+          }
+        }}
+        class="{CAMPO_MODAL} num"
+        type="text"
+        inputmode="numeric"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="Escaneá o escribí y Enter"
+      />
+    </div>
+    <div class="col-span-2 flex min-w-0 flex-col">
+      <label class="etiqueta-campo" for="prod-nombre">Nombre</label>
+      <input id="prod-nombre" bind:this={campoNombre} bind:value={campos.nombre} class={CAMPO_MODAL} type="text" autocomplete="off" maxlength="100" />
+    </div>
+  </div>
+  {#if consultando || atribucionOFF || avisoEAN || existenteId !== null}
+    <div class="flex flex-wrap items-center gap-[0.75em] text-[0.875em]">{@render estadoEAN()}</div>
+  {/if}
+
+  <div class="grid grid-cols-3 gap-[0.875em]">
+    <div class="flex min-w-0 flex-col">
+      <label class="etiqueta-campo" for="prod-marca">Marca</label>
+      <input id="prod-marca" bind:value={campos.marca} class={CAMPO_MODAL} type="text" autocomplete="off" maxlength="60" />
+    </div>
+    <div class="flex min-w-0 flex-col">
+      <label class="etiqueta-campo" for="prod-categoria">Categoría</label>
+      <Desplegable
+        id="prod-categoria"
+        modal
+        valor={campos.categoriaId === null ? '' : String(campos.categoriaId)}
+        onchange={(v) => (campos.categoriaId = v === '' ? null : Number(v))}
+      >
+        <option value="">Elegí una</option>
+        {#each categorias as c (c.id)}<option value={String(c.id)}>{c.nombre}</option>{/each}
+      </Desplegable>
+    </div>
+    <div class="flex min-w-0 flex-col">
+      <label class="etiqueta-campo" for="prod-proveedor">Proveedor</label>
+      <Desplegable
+        id="prod-proveedor"
+        modal
+        valor={campos.proveedorId === null ? '' : String(campos.proveedorId)}
+        onchange={(v) => (campos.proveedorId = v === '' ? null : Number(v))}
+      >
+        <option value="">Sin proveedor</option>
+        {#each proveedores as p (p.id)}<option value={String(p.id)}>{p.nombre}</option>{/each}
+      </Desplegable>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-3 gap-[0.875em]">
+    <div class="flex min-w-0 flex-col">
+      <label class="etiqueta-campo" for="prod-referencia">Referencia</label>
+      <input id="prod-referencia" bind:value={campos.referencia} class="{CAMPO_MODAL} num" type="text" inputmode="numeric" autocomplete="off" maxlength="20" />
+    </div>
+    <div class="col-span-2 flex min-w-0 flex-col">
+      <span class="etiqueta-campo">Tipo</span>
+      <Segmentado opciones={TIPOS} elegido={campos.tipo} etiqueta="Tipo de producto" testid="tipo-producto" onElegir={(t) => (campos.tipo = t)} />
+    </div>
+  </div>
+
+  <div class="grid grid-cols-3 gap-[0.875em]">
+    <div class="flex min-w-0 flex-col">
+      <label class="etiqueta-campo" for="prod-costo">{campos.tipo === 'PESABLE' ? 'Costo por kg' : 'Costo'}</label>
+      <CampoConUnidad id="prod-costo" bind:valor={campos.costo} bind:campo={campoCosto} placeholder="0" importe modal derecha />
+    </div>
+    {#if campos.tipo === 'PRECIO_LIBRE'}
+      <div class="flex min-w-0 flex-col">
+        <label class="etiqueta-campo" for="prod-generico">Código genérico (01 a 09)</label>
+        <input id="prod-generico" bind:value={campos.codigoGenerico} class="{CAMPO_MODAL} num" type="text" inputmode="numeric" autocomplete="off" maxlength="2" />
+      </div>
+      <div class="flex min-w-0 flex-col">
+        <label class="etiqueta-campo" for="prod-margen">Margen estimado (%)</label>
+        <CampoConUnidad id="prod-margen" bind:valor={campos.margen} sufijo="%" modal derecha />
+      </div>
+    {:else if campos.tipo === 'PESABLE'}
+      <!-- Pesable: el PLU ocupa el lugar de «Calcular…», que baja a su propio renglón sin rótulo, así todo entra en
+           los 460 del cuerpo a 1366×768 sin desplazar (relevamiento completo 68). -->
+      <div class="flex min-w-0 flex-col">
+        <label class="etiqueta-campo" for="prod-preciokg">Precio por kg</label>
+        <CampoConUnidad id="prod-preciokg" bind:valor={campos.precioKg} importe modal derecha />
+      </div>
+      <div class="flex min-w-0 flex-col">
+        <label class="etiqueta-campo" for="prod-plu">PLU (100 a 399)</label>
+        <input id="prod-plu" bind:value={campos.plu} class="{CAMPO_MODAL} num" type="text" inputmode="numeric" autocomplete="off" maxlength="3" />
+      </div>
+    {:else}
+      <div class="flex min-w-0 flex-col">
+        <label class="etiqueta-campo" for="prod-precio">Precio</label>
+        <CampoConUnidad id="prod-precio" bind:valor={campos.precio} importe modal derecha />
+      </div>
+      <div class="flex items-end">{@render calcular()}</div>
+    {/if}
+  </div>
+  {#if campos.tipo === 'PESABLE'}
+    <div class="flex items-center gap-[0.75em]">
+      {@render calcular()}
+      {#if sugerencia}<span class="text-[0.875em] text-tinta-2" role="status">{sugerencia}</span>{/if}
+    </div>
+  {:else if sugerencia && campos.tipo === 'NORMAL'}
+    <p class="m-0 text-[0.875em] text-tinta-2" role="status">{sugerencia}</p>
+  {/if}
+{/snippet}
+
 {#snippet campos_()}
   {#if id === null}
     <div class="grid grid-cols-3 gap-[0.875em]">
@@ -287,17 +433,7 @@
         />
       </CampoGestion>
       <div class="col-span-2 flex flex-wrap items-end gap-[0.75em] pb-[0.875em] text-[0.875em]">
-        {#if consultando}<span class="text-tinta-2" role="status">Buscando datos…</span>{/if}
-        {#if atribucionOFF}
-          <a class="text-info-texto underline" href={URL_OFF} target="_blank" rel="noopener noreferrer">{ATRIBUCION_OFF}</a>
-        {/if}
-        {#if avisoEAN}<span class="font-semibold text-aviso-texto" role="status">{avisoEAN}</span>{/if}
-        {#if existenteId !== null}
-          <span class="flex items-center gap-[0.75em] font-semibold text-aviso-texto" role="status">
-            Ese código ya es de un producto.
-            <button type="button" class="boton-fila" onclick={() => existenteId !== null && alAbrir(existenteId)}>Abrirlo</button>
-          </span>
-        {/if}
+        {@render estadoEAN()}
       </div>
     </div>
   {/if}
@@ -353,7 +489,7 @@
 
   <div class="grid grid-cols-3 gap-[0.875em]">
     <CampoGestion etiqueta={campos.tipo === 'PESABLE' ? 'Costo por kg' : 'Costo'} para="prod-costo">
-      <CampoConUnidad id="prod-costo" bind:valor={campos.costo} bind:campo={campoCosto} prefijo="$" placeholder="0" />
+      <CampoConUnidad id="prod-costo" bind:valor={campos.costo} bind:campo={campoCosto} prefijo="$" placeholder="0" importe />
     </CampoGestion>
     {#if campos.tipo === 'NORMAL'}
       <CampoGestion etiqueta="Margen" para="prod-margen-categoria">
@@ -366,11 +502,11 @@
         />
       </CampoGestion>
       <CampoGestion etiqueta="Precio de venta" para="prod-precio">
-        <CampoConUnidad id="prod-precio" bind:valor={campos.precio} prefijo="$" grande />
+        <CampoConUnidad id="prod-precio" bind:valor={campos.precio} prefijo="$" grande importe />
       </CampoGestion>
     {:else if campos.tipo === 'PESABLE'}
       <CampoGestion etiqueta="Precio por kg" para="prod-preciokg">
-        <CampoConUnidad id="prod-preciokg" bind:valor={campos.precioKg} prefijo="$" grande />
+        <CampoConUnidad id="prod-preciokg" bind:valor={campos.precioKg} prefijo="$" grande importe />
       </CampoGestion>
       <CampoGestion etiqueta="PLU (100 a 399)" para="prod-plu">
         <input id="prod-plu" bind:value={campos.plu} class="campo-gestion num" type="text" inputmode="numeric" autocomplete="off" maxlength="3" />
@@ -434,15 +570,19 @@
     {/if}
   </div>
 {:else}
-  <form class="tarjeta-gestion" onsubmit={(ev) => void guardar(ev)}>
-    <div class="flex items-center justify-between gap-[1em]">
-      <h2 class="m-0 text-[1.375em] font-bold">{id === null ? 'Nuevo producto' : 'Editar producto'}</h2>
-      <button type="button" class="boton-gestion" onclick={alCerrar}>{textoVolver}</button>
-    </div>
-    {@render aviso()}
-    {@render campos_()}
-    <div class="flex justify-end">
-      <button type="submit" class="boton-gestion-primario" disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar'}</button>
-    </div>
-  </form>
+  <MarcoModal
+    titulo="Nuevo producto"
+    onCerrar={alCerrar}
+    tamano="h-[38.75em] max-w-[61.25em]"
+    ariaCerrar={textoVolver}
+    {testid}
+  >
+    <form id="form-producto-modal" class="contents" onsubmit={(ev) => void guardar(ev)}>
+      {@render aviso()}
+      {@render camposModal()}
+    </form>
+    {#snippet pie()}
+      <button type="submit" form="form-producto-modal" class="boton-primario" disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar'}</button>
+    {/snippet}
+  </MarcoModal>
 {/if}

@@ -152,3 +152,50 @@ No corregido: los corrimientos de 1 px por la métrica de la fuente (bajas ya de
 Specs ajustadas: `cobro-medios-diseno` (tarjeta con cuenta Manual: «Cuenta que cobra»), `gestion-diseno-b` (estado sin «Vuelto:», recuadro del vuelto, chip Efectivo y nota en el pie) y `cobro-qr` (enlace dentro del panel, pie sin «Confirmar a mano», verde con «✓» y 26 px). Vitest: `rotuloCuentaTarjeta` y `vueltoTextoCC`.
 
 Ajustes tras la comparación de Fable: el cobro de cuenta de Clientes mide 900 px como el de la caja; «Confirmar a mano» se alcanza con Tab y Enter confirma a mano (sin tecla nueva; e2e `cobro-qr` «teclado»); en mixto queda un solo enlace en el DOM (e2e `cobro-mixto-digital`); `CobroPie` ya no recibe `aMano`; en Clientes el error del servidor se muestra sin borrar la línea de estado. Los 2 chips de la primera captura 37 eran dato de la captura (solo había una cuenta de tarjeta activa); con cuentas de los tres medios salen los 4.
+
+## Carril gestión (rel-gestion)
+Corregido:
+- **68, Nuevo producto desde la compra**: `FormProducto` tiene la variante `modal` (reemplaza a `embebido`), que arma el modal entero como el boceto CompraNuevoProducto:
+  - un solo título;
+  - la ✕ «Volver a la compra»;
+  - en pesable, el PLU ocupa el lugar de «Calcular…», que baja a su propio renglón, y todo entra sin desplazar a 1366×768;
+  - filas de tres con campos de 56 y texto de 20: Código y Nombre; Marca, Categoría y Proveedor; Referencia y Tipo; Costo, Precio y «Calcular con el margen de la categoría»;
+  - el pie «Guardar» de `MarcoModal`, siempre a la vista.
+
+  Sin Rubro ni Margen. Se mantienen las validaciones, la consulta EAN, CP-13 y la lectura del lector en el código (RN-15). En pesable se suma el PLU; en precio libre, el genérico y el margen. `Desplegable` suma `modal` (56 px).
+- **43**: la miga de la cuenta es solo «Clientes › Movimientos de la cuenta». El teléfono y el DNI quedan en «Editar», porque el lienzo no los muestra en la cuenta.
+- **AvisoGestion**: la ✕ mide 44 (`size-[2.4444em]`) y el relleno es de 3 px (`py-[0.1875em]`), así que el aviso de un renglón mide 52 con botón o sin él.
+- **76/77, miles**: Costo, Precio y Precio por kg se ven como «3.300» fuera del foco. Con el foco se editan sin miles y no se reescribe lo tecleado, así el cursor no salta. Siempre en centavos enteros.
+  - **Regla del punto** (segunda vuelta, por Fable), en `centavosDeCampo` de `lib/formProducto.ts`:
+    - el punto es de miles solo si el entero cumple `^\d{1,3}(\.\d{3})+`, con o sin «,dd»;
+    - si no, un solo punto es decimal: «12.50» = $12,50;
+    - más de 2 decimales, mezclas o letras son inválidos: el campo queda en rojo con el aviso, sin corregirse solo.
+  - El «.» del teclado numérico es la coma (`conComaDecimal`).
+  - `parsearCentavos` y `lib/montoEntrada` no cambian.
+- **89**: las teclas de Atajos usan `font-caja-mono` 15/600, 44 de alto y 72 de ancho mínimo. Las filas miden 57.
+- **95**: «Vigente desde» es un campo de texto «dd/mm/aaaa». `fechaDesdeTexto` lo valida (la fecha tiene que existir) y lo pasa a AAAA-MM-DD; al editar, `textoDesdeFecha`.
+- **Campos de gestión**: `input.campo-gestion` y `CampoConUnidad` dejan el texto a 16 px del borde, y el input de `Buscador` suma 2 px. El foco dibuja el borde de 2,5 hacia adentro (inset 1,5) con un halo de 4: el campo no crece. El buscador inválido conserva el borde rojo hacia afuera, como el boceto 67.
+- **98**: en Rubros habilitados la lista se desplaza sola, y «Marcá al menos un rubro.» queda fijo sobre el pie.
+- **Bajas**:
+  - Genéricos: separación de 12 como el boceto (`TablaGestion` suma `separacion`), así que el nombre arranca donde el boceto; además, la indicación «30» va sin «%».
+  - Proveedores: 15 px entre «Editar» y «Dar de baja».
+  - Cobros recibidos: la línea «Op. …» pasa a un segundo renglón en vez de cortarse.
+  - Informe: el ticket promedio va en pesos enteros. Los pesos los calcula el backend (`ticket_promedio_pesos`, `shared/dinero`, mitad lejos de cero). Se redondea una sola vez desde el promedio exacto: $2762,495 da 2762, no 2763 como daría el doble redondeo. El CSV y la impresión no cambian.
+
+No corregido o sin verificar:
+- **Rubros**: la semilla tiene 4 rubros, así que no desborda. Que el aviso quede a la vista lo verifica `gestion-diseno-c.spec.ts`.
+- **Calcular con el margen**: en el modal, el botón pasa 7 px de su columna, igual que en el boceto.
+- **Orden de los medios del Informe**: no se cambió. Ordenarlos en el frontend rompía CP-42 (`informe-ventas.spec.ts`: el CSV es igual a la pantalla), y el CSV no se toca. Para seguir el orden del Z hay que ordenar en el backend, que alcanza a la pantalla, el CSV y la impresión: lo decide el Dueño. El lado a lado 50 se sacó con el orden del frontend, que después se revirtió.
+- **77, importes a la derecha de la ficha pesable**: no se tocó, porque el lienzo ProductoFicha los alinea a la izquierda.
+- **Bajas de otros archivos**, como la ficha pesable y el vacío de Cobros recibidos: quedan sin tocar, según la decisión 1.
+
+Lado a lado en `../pos-rediseno/relevamiento/correcciones/gestion/`: 43, 50 (con ventas simuladas), 53, 67, 68, 68b (pesable), 70, 74, 76, 77, 78, 89, 90, 95 y 98.
+
+Specs ajustadas:
+- `compras.spec.ts`: el rótulo «Precio» del modal.
+- `gestion-diseno-a.spec.ts`: «4.500» con miles.
+- `gestion-diseno-b.spec.ts`: la miga exacta.
+- `gestion-diseno-c.spec.ts`: suma el aviso de Rubros a la vista.
+- `fiscal-tope.spec.ts`: «01/01/2020».
+- `modales-diseno-c.spec.ts`: compara contra `ticket_promedio_pesos`.
+- `gestion-diseno-a.spec.ts`: suma los casos «12.50», «3,300» (inválido) y «1.234.567», y verifica que con el foco se edita sin miles.

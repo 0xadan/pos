@@ -570,3 +570,4 @@ describe('recargoCuotasYValidacionManual: calcularRecargoCuotas (vectores recarg
     expect(() => calcularRecargoCuotas(MAX_IMPORTE_CENTAVOS, 1)).toThrow(RangeError)
   })
 })
+

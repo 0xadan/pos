@@ -13,6 +13,8 @@ import {
   claseNivelTope,
   claveDescarteRecordatorio,
   avisoNivelCuit,
+  fechaDesdeTexto,
+  textoDesdeFecha,
   textoPorcentajePB,
   textoProyeccion,
   textoRecordatorio,
@@ -100,5 +102,24 @@ describe('avisoNivelCuit (T-PC3-09, RF-11)', () => {
   })
   it('con razón social la nombra en vez del CUIT', () => {
     expect(avisoNivelCuit('20111111112', 'superado', 10100, 'Almacén Pérez')).toBe('Almacén Pérez ya llegó al tope anual.')
+  })
+})
+
+// RF-70 (relevamiento completo 95): «Vigente desde» como texto dd/mm/aaaa, sin el date nativo.
+describe('fecha del tope', () => {
+  it('fechaDesdeTexto pasa dd/mm/aaaa a AAAA-MM-DD', () => {
+    expect(fechaDesdeTexto('01/01/2020')).toBe('2020-01-01')
+    expect(fechaDesdeTexto(' 5/3/2026 ')).toBe('2026-03-05')
+    expect(fechaDesdeTexto('29/02/2024')).toBe('2024-02-29')
+    expect(fechaDesdeTexto('31-12-2025')).toBe('2025-12-31')
+  })
+  it('fechaDesdeTexto rechaza lo que no es una fecha', () => {
+    for (const t of ['', '2020-01-01', '29/02/2025', '31/04/2026', '00/01/2026', '01/13/2026', '1/1/26', 'aa/bb/cccc']) {
+      expect(fechaDesdeTexto(t)).toBeNull()
+    }
+  })
+  it('textoDesdeFecha vuelve a dd/mm/aaaa', () => {
+    expect(textoDesdeFecha('2020-01-01')).toBe('01/01/2020')
+    expect(fechaDesdeTexto(textoDesdeFecha('2026-12-14'))).toBe('2026-12-14')
   })
 })

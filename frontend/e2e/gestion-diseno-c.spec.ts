@@ -148,6 +148,10 @@ test.describe('gestión, carril C: Configuración', () => {
     const mr = page.getByRole('dialog', { name: `Rubros habilitados: ${CUIT}` })
     await expect(mr.getByRole('button', { name: 'Guardar rubros · PIN' })).toBeVisible()
     await expect(mr.getByRole('button', { name: 'Cerrar' })).toBeVisible()
+    // Relevamiento completo 98: sin rubros marcados, el aviso queda a la vista sobre el pie aunque la lista desborde.
+    await expect(mr.getByRole('checkbox').first()).toBeVisible()
+    for (const c of await mr.getByRole('checkbox', { checked: true }).all()) await c.uncheck()
+    await expect(mr.getByText('Marcá al menos un rubro.')).toBeInViewport({ ratio: 1 })
     await mr.getByRole('button', { name: 'Cerrar' }).click()
     await expect(mr).toHaveCount(0)
     await expect(rubros).toBeFocused()

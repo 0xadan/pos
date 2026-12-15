@@ -348,7 +348,8 @@
       <span role="cell" class="celda-gestion">{c.cuentaNombre}</span>
       <span role="cell" class="min-w-0 py-[0.75em] leading-[normal]">
         <span class="celda-gestion block">{etiquetaTipoCobro(c.tipo)}</span>
-        <span class="celda-gestion block text-[0.875em] text-tinta-2">{lineaOperacion(c)}</span>
+        <!-- «Op. … · COELSA ···1234» entero: pasa a un segundo renglón en vez de cortarse (relevamiento completo 53). -->
+        <span class="block min-w-0 text-[0.875em] break-words text-tinta-2 tabular-nums" data-testid="cobro-operacion">{lineaOperacion(c)}</span>
       </span>
       <span role="cell" class="celda-gestion text-right font-bold">{formatearPantalla(c.montoCentavos)}</span>
       <span role="cell" class="flex min-w-0 flex-col items-start gap-[0.25em] leading-[normal]">

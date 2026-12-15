@@ -236,7 +236,8 @@
     <div class="rounded-[0.75em] bg-fondo px-[1em] py-[0.6875em]">
       <p class="text-[0.875em] leading-[1.2] text-tinta-2">Ticket promedio</p>
       <p class="text-[1.75em] leading-[1.2] font-extrabold tabular-nums" data-testid="informe-promedio">
-        {informe?.ticketPromedioCentavos !== undefined ? formatearPantalla(informe.ticketPromedioCentavos) : '—'}
+        <!-- Pesos enteros que redondea el backend (ticket_promedio_pesos); acá solo se les da formato. -->
+        {informe?.ticketPromedioPesos !== undefined ? formatearPantalla(informe.ticketPromedioPesos * 100) : '—'}
       </p>
     </div>
   </div>

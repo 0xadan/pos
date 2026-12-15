@@ -1,7 +1,7 @@
 // RF-12 RF-40 CP-13: textos del formulario de producto ↔ DatosProducto en
 // centavos y puntos básicos enteros (sin float). Plan T-PC1-20, tanda C.
 import { describe, expect, it } from 'vitest'
-import { CAMPOS_VACIOS, camposDesdeProducto, datosDesdeCampos, parsearMargenPb, pbAEntrada, textoSugerencia } from './formProducto'
+import { CAMPOS_VACIOS, camposDesdeProducto, centavosDeCampo, datosDesdeCampos, digitosAntes, entradaCanonica, posicionTrasDigitos, importeCampoValido, importeVisible, parsearMargenPb, pbAEntrada, textoSugerencia } from './formProducto'
 import type { Producto } from './productosApi'
 
 const BASE = { ...CAMPOS_VACIOS, nombre: ' Galletitas ', categoriaId: 3 }
@@ -31,7 +31,101 @@ describe('datosDesdeCampos', () => {
   it('costo vacío es 0; precio vacío o inválido se rechaza', () => {
     expect(datosDesdeCampos({ ...BASE, precio: '10' })).toMatchObject({ ok: true, datos: { costoCentavos: 0 } })
     expect(datosDesdeCampos({ ...BASE, precio: '' }).ok).toBe(false)
-    expect(datosDesdeCampos({ ...BASE, precio: '1.250,5' }).ok).toBe(false)
+    expect(datosDesdeCampos({ ...BASE, precio: 'abc' }).ok).toBe(false)
+    expect(datosDesdeCampos({ ...BASE, costo: 'x', precio: '1' })).toMatchObject({ ok: false, error: 'El costo no es válido.' })
+  })
+
+  // Relevamiento completo 76/77 (corrección de Fable): el punto es de miles SOLO si el entero cumple ^\d{1,3}(\.\d{3})+
+  // (con o sin ,dd); si no, y sin coma, sigue siendo decimal como siempre. Lo ambiguo o con letras es inválido.
+  it.each([
+    ['3.300', 330_000],
+    ['3300', 330_000],
+    ['3.300,50', 330_050],
+    ['3.300,5', 330_050],
+    ['1.234.567', 123_456_700],
+    ['1.234.567,89', 123_456_789],
+    ['1.250', 125_000],
+    ['12.50', 1_250],
+    ['12.5', 1_250],
+    ['3.30', 330],
+    ['0.5', 50],
+    ['1250,5', 125_050],
+    ['1250,50', 125_050],
+    ['1250,', 125_000],
+    [' 900 ', 90_000],
+    ['0', 0],
+    ['007', 700],
+  ])('centavosDeCampo(%j) = %d', (texto, centavos) => {
+    expect(centavosDeCampo(texto)).toBe(centavos)
+    expect(importeCampoValido(texto)).toBe(true)
+  })
+
+  it.each([
+    '3,300',
+    '1,234.50',
+    '1.234.5',
+    '1.23.456',
+    '12.345.67',
+    '1234.567',
+    '12.500,123',
+    '3.30,5',
+    'abc12',
+    '12abc',
+    '$3300',
+    '-100',
+    '1 000',
+    ',5',
+    '.5',
+    '3..300',
+    '1000000000',
+  ])('centavosDeCampo(%j) es inválido, sin normalizar en silencio', (texto) => {
+    expect(centavosDeCampo(texto)).toBeNull()
+    expect(importeCampoValido(texto)).toBe(false)
+  })
+
+  it('vacío no es inválido (el campo decide si hace falta)', () => {
+    expect(centavosDeCampo('  ')).toBeNull()
+    expect(importeCampoValido('  ')).toBe(true)
+  })
+
+  it('entradaCanonica deja la entrada sin miles para editar', () => {
+    expect(entradaCanonica('3.300')).toBe('3300')
+    expect(entradaCanonica('12.50')).toBe('12,50')
+    expect(entradaCanonica('1.234.567,8')).toBe('1234567,80')
+    expect(entradaCanonica('abc')).toBeNull()
+  })
+
+  it('datosDesdeCampos usa el mismo parseo y avisa el inválido', () => {
+    expect(datosDesdeCampos({ ...BASE, costo: '1.234.567', precio: '3.300,50' })).toMatchObject({
+      ok: true,
+      datos: { costoCentavos: 123_456_700, precioVentaCentavos: 330_050 },
+    })
+    expect(datosDesdeCampos({ ...BASE, costo: '12.50', precio: '3.30' })).toMatchObject({
+      ok: true,
+      datos: { costoCentavos: 1_250, precioVentaCentavos: 330 },
+    })
+    expect(datosDesdeCampos({ ...BASE, precio: '3,300' })).toEqual({ ok: false, error: 'El precio no es válido.' })
+    expect(datosDesdeCampos({ ...BASE, tipo: 'PESABLE', precioKg: '1,234.50', plu: '101' })).toEqual({
+      ok: false,
+      error: 'El precio por kg no es válido.',
+    })
+  })
+
+  it('el cursor queda junto a los mismos dígitos al cambiar el formato', () => {
+    // «1.2|34.567» → «12|34567»
+    expect(digitosAntes('1.234.567', 3)).toBe(2)
+    expect(posicionTrasDigitos('1234567', 2)).toBe(2)
+    // «12|34567» → «1.2|34.567»
+    expect(posicionTrasDigitos('1.234.567', 2)).toBe(3)
+    expect(posicionTrasDigitos('3.300', 0)).toBe(0)
+    expect(posicionTrasDigitos('3.300', 9)).toBe(5)
+  })
+
+  it('importeVisible agrupa de a tres sin «$»', () => {
+    expect(importeVisible('3300')).toBe('3.300')
+    expect(importeVisible('1234567')).toBe('1.234.567')
+    expect(importeVisible('3300,5')).toBe('3.300,5')
+    expect(importeVisible('')).toBe('')
   })
 
   it('pesable lleva precio por kg y PLU, sin precio por unidad', () => {

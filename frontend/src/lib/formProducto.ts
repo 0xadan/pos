@@ -3,6 +3,7 @@
 // vuelta. Solo valida lo que hace falta para armar el pedido; las reglas
 // (tipo, PLU, genéricos, topes) las valida el backend igual. Plan T-PC1-20, tanda C.
 import { centavosAEntrada, formatearPantalla, parsearCentavos } from './dinero'
+import { formatearEntrada } from './montoEntrada'
 import type { DatosProducto, Producto, TipoProducto } from './productosApi'
 
 export interface CamposProducto {
@@ -60,6 +61,41 @@ export function textoSugerencia(margenPb: number, multiploCentavos: number): str
   return `Margen ${pbAEntrada(margenPb)}%${redondeo}. Podés cambiarlo.`
 }
 
+// Importe de un campo del producto (costo, precio, precio por kg). Relevamiento completo 76/77, regla de Fable:
+//   - el punto es separador de miles SOLO si el entero cumple ^\d{1,3}(\.\d{3})+ («3.300», «1.234.567», «3.300,50»);
+//   - sin puntos de miles, la coma es el decimal («3300,5»);
+//   - un solo punto que no cumple el patrón de miles, y sin coma, es decimal como siempre («12.50» = $12,50);
+//   - más de 2 decimales, mezclas ambiguas («1.234.5», «1,234.50») o letras: inválido (nunca se normaliza en silencio).
+// Todo sobre texto y enteros (parsearCentavos), sin float.
+const PATRON_MILES = /^(\d{1,3}(?:\.\d{3})+)(?:,(\d{0,2}))?$/
+const PATRON_COMA = /^(\d+)(?:,(\d{0,2}))?$/
+const PATRON_PUNTO = /^(\d+)\.(\d{1,2})$/
+
+/** Texto del campo → centavos enteros; null si está vacío o no es un importe válido. */
+export function centavosDeCampo(texto: string): number | null {
+  const t = texto.trim()
+  const m = PATRON_MILES.exec(t) ?? PATRON_COMA.exec(t) ?? PATRON_PUNTO.exec(t)
+  if (m === null) return null
+  const decimales = m[2] ?? ''
+  return parsearCentavos(decimales === '' ? m[1].replaceAll('.', '') : `${m[1].replaceAll('.', '')},${decimales}`)
+}
+
+/** Vacío o un importe que se entiende. */
+export function importeCampoValido(texto: string): boolean {
+  return texto.trim() === '' || centavosDeCampo(texto) !== null
+}
+
+/** Texto válido → entrada canónica para editar («3300», «12,50»); null si no se entiende. */
+export function entradaCanonica(texto: string): string | null {
+  const c = centavosDeCampo(texto)
+  return c === null ? null : centavosAEntrada(c)
+}
+
+/** Entrada canónica → texto del campo con miles, sin «$» (el recuadro lo dibuja aparte): "3300" → "3.300". */
+export function importeVisible(entrada: string): string {
+  return formatearEntrada(entrada).replace(/^\$/, '')
+}
+
 function opcional(s: string): string | null {
   const t = s.trim()
   return t === '' ? null : t
@@ -85,7 +121,7 @@ export function camposDesdeProducto(p: Producto): CamposProducto {
 export function datosDesdeCampos(c: CamposProducto): { ok: true; datos: DatosProducto } | { ok: false; error: string } {
   if (c.nombre.trim() === '') return { ok: false, error: 'Falta el nombre.' }
   if (c.categoriaId === null) return { ok: false, error: 'Falta la categoría.' }
-  const costo = c.costo.trim() === '' ? 0 : parsearCentavos(c.costo)
+  const costo = c.costo.trim() === '' ? 0 : centavosDeCampo(c.costo)
   if (costo === null) return { ok: false, error: 'El costo no es válido.' }
   const datos: DatosProducto = {
     referencia: opcional(c.referencia),
@@ -102,12 +138,14 @@ export function datosDesdeCampos(c: CamposProducto): { ok: true; datos: DatosPro
     margenEstimadoPb: null,
   }
   if (c.tipo === 'NORMAL') {
-    const p = parsearCentavos(c.precio)
-    if (p === null) return { ok: false, error: 'Ingresá el precio.' }
+    if (c.precio.trim() === '') return { ok: false, error: 'Ingresá el precio.' }
+    const p = centavosDeCampo(c.precio)
+    if (p === null) return { ok: false, error: 'El precio no es válido.' }
     datos.precioVentaCentavos = p
   } else if (c.tipo === 'PESABLE') {
-    const p = parsearCentavos(c.precioKg)
-    if (p === null) return { ok: false, error: 'Ingresá el precio por kg.' }
+    if (c.precioKg.trim() === '') return { ok: false, error: 'Ingresá el precio por kg.' }
+    const p = centavosDeCampo(c.precioKg)
+    if (p === null) return { ok: false, error: 'El precio por kg no es válido.' }
     if (!/^[0-9]{3}$/.test(c.plu.trim())) return { ok: false, error: 'El PLU va de 100 a 399.' }
     datos.precioKgCentavos = p
     datos.plu = Number(c.plu.trim())
@@ -120,4 +158,19 @@ export function datosDesdeCampos(c: CamposProducto): { ok: true; datos: DatosPro
     datos.margenEstimadoPb = m
   }
   return { ok: true, datos }
+}
+
+/** Cuántos dígitos hay antes de la posición `pos` (para no mover el cursor al cambiar el formato). */
+export function digitosAntes(texto: string, pos: number): number {
+  return texto.slice(0, pos).replace(/\D/g, '').length
+}
+
+/** Posición justo después del dígito número `n` (0 = al principio); al final si no hay tantos. */
+export function posicionTrasDigitos(texto: string, n: number): number {
+  if (n <= 0) return 0
+  let vistos = 0
+  for (let i = 0; i < texto.length; i++) {
+    if (/\d/.test(texto[i]) && ++vistos === n) return i + 1
+  }
+  return texto.length
 }

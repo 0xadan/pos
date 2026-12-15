@@ -23,8 +23,10 @@
     testid?: string
     /** El contenedor ocupa el resto y desplaza adentro (por defecto); false: alto según el contenido. */
     llenar?: boolean
+    /** Separación entre columnas, clase literal; por defecto 16 (`gap-[1em]`). Las filas usan la misma. */
+    separacion?: string
   }
-  let { columnas, encabezados, etiqueta, children, vacio, vacia = false, testid, llenar = true }: Props = $props()
+  let { columnas, encabezados, etiqueta, children, vacio, vacia = false, testid, llenar = true, separacion = 'gap-[1em]' }: Props = $props()
 
   const ALINEAR = { izquierda: 'text-left', derecha: 'text-right', centro: 'text-center' } as const
 </script>
@@ -38,7 +40,7 @@
   <div role="rowgroup" class="sticky top-0 z-[1]">
     <div
       role="row"
-      class="grid {columnas} gap-[1em] border-b border-borde bg-suave px-[1.125em] py-[0.75em] leading-[normal]"
+      class="grid {columnas} {separacion} border-b border-borde bg-suave px-[1.125em] py-[0.75em] leading-[normal]"
     >
       {#each encabezados as e, i (i)}
         <span role="columnheader" class="celda-gestion text-[0.8125em] font-bold tracking-[0.04em] text-tinta-2 uppercase {ALINEAR[e.alinear ?? 'izquierda']}"

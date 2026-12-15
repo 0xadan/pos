@@ -102,7 +102,7 @@ test.describe('gestión, carril B: Clientes y Compras', () => {
     // «Ver movimientos» abre la cuenta.
     await deudorCarlos.getByRole('button', { name: 'Ver movimientos' }).click()
     await expect(page.getByRole('heading', { name: carlos, level: 1 })).toBeVisible()
-    await expect(page.getByTestId('miga-gestion')).toContainText(/Clientes\s*›\s*Movimientos de la cuenta/)
+    await expect(page.getByTestId('miga-gestion')).toHaveText(/^\s*Clientes\s*›\s*Movimientos de la cuenta\s*$/)
   })
 
   // RF-21 RF-44 RF-71 RN-22 (lienzo ClienteFicha): tarjetas, saldo corrido del backend, cobro en efectivo, edición y baja.
