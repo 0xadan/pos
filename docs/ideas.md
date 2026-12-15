@@ -70,3 +70,5 @@ El alcance está congelado desde el 2026-12-11 (decisión del Dueño): hasta que
 | 2026-12-14 | Proveedor: la factura va como concepto «Factura <texto>»; darle columna propia (exige migración) | T-DIS-04 | Carril B |
 | 2026-12-14 | Etiquetas: el campo «Sumar un producto» quedó a la derecha de la frase; ubicarlo como el lienzo si cambia el criterio | T-DIS-04 | Desvío declarado (§17.4) |
 | 2026-12-14 | Ayuda `H`: orden de las filas por el catálogo, no por el lienzo; revisar si el Dueño lo quiere igual al diseño | T-DIS-04 | Carril D |
+| 2026-12-14 | Pedir y guardar un motivo al abrir el cajón con `G` y al dar un descuento con `D`, para que el informe de control (RF-76) lo muestre | T-PC4-05 | Hoy solo las anulaciones tienen motivo |
+| 2026-12-14 | Índice por fecha_hora en log_auditoria (el informe de control recorre la tabla; hoy sin índice) — migración cuando 0035/0036 estén integradas | T-PC4-05 | Revisor de datos |
