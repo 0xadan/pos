@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — implementación, tanda 2 (integración) por empezar; tanda 1 (dominio) hecha |
-| Próximo paso | Tanda 2: qa-pruebas escribe las pruebas de integración del plan (migración 0039, servicio ofertas, HTTP, pos/servicio, cmd/server, permisos) → dev-backend. Reservar antes con reservar.py numero migracion|adr T-PC5-01 (ya reservadas: 0039 y ADR 0054). Después F4 (revisores), F5, F6 (ADR 0054, CHANGELOG, ideas, FRONTEND-PENDIENTE), F7 |
+| Fase actual | F4 — revisión (ronda 1 lanzada: dinero, datos, seguridad+alcance, pruebas); tandas 1, 2a y 2b hechas y commiteadas |
+| Próximo paso | Leer hallazgos de los revisores (si no llegaron, relanzarlos), corregir BLOQUEANTE/IMPORTANTE (máx. 2 rondas), F5 verificación (make test, lint; e2e entera por el plan), F6 (ADR 0054, CHANGELOG, docs/ideas.md, FRONTEND-PENDIENTE, AUTONOMO.md con AD-2/AD-4), F7. OJO migración: 0039 necesita la 0038 de T-PC5-04 (el runner no admite huecos); en el worktree hay backend/migrations/0038_temporal.sql SIN versionar solo para probar: NO commitear; al integrar, si 0038 no está en main, bloquear con «espera la migración 0038 de T-PC5-04» |
 | Plan aprobado | sí (Dueño delegado, vuelta 2, 2026-12-15) |
 | Commit base | 7924eadaa4e2bfceac8fb6d39bca8a4002e78836 |
 | Etapa | PC-5 |
@@ -32,3 +32,4 @@
 | 2026-12-15 | abogado del diablo (fable) | F2 | Vuelta 2: AD-1/3/4 resueltos; CAMBIOS AD-5 (oferta con ventas no se reconfigura: solo título y acortar vigencia). Aplicado; con eso APROBADO según el propio abogado |
 | 2026-12-15 | Dueño delegado (fable) | F2 | Vuelta 2: APROBADO con obs.: una oferta por línea (gana la puesta), mensaje oferta_incompleta con la salida, AD-2/AD-4 visibles (ADR, CHANGELOG, AUTONOMO, FRONTEND-PENDIENTE, ideas). Aplicadas |
 | 2026-12-15 | qa-pruebas + dev-backend | F3 tanda 1 | Dominio en verde (dinero, ofertas/dominio, pos/dominio; go vet limpio). Decisiones del dev: ConOferta no asigna oferta a packs; AplicarOfertas usa el precio real de la línea (el menor si hay varios); cruzada con varios complementos: descuento por juego solo al primero (revisar en F4); AplicarOfertas devuelve ErrTransicionInvalida si la venta no está EnCurso. Falta correr go test ./internal/pos/... completo (excede 5 min en este equipo: correr con timeout 600000) |
+| 2026-12-15 | qa+dev-backend | F3 tandas 2a y 2b | Módulo ofertas (0039, servicio, HTTP, permisos, flag), pos (ConOfertas, aviso, devolución AD-2). make test: verde salvo 3 preexistentes ajenas (TestRunCreaYMigraLaBase y TestRunApagadoOrdenado por pos.db-wal pendiente punto 6; TestCien_CortesOutboxCeroDuplicados 31 s vs 20 s bajo carga). make lint verde. Desvíos en 03-implementacion.md |
