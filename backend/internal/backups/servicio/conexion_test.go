@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"pos/backend/internal/backups/adaptadores/falso"
+	bsqlite "pos/backend/internal/backups/adaptadores/sqlite"
 	"pos/backend/internal/backups/dominio"
 	"pos/backend/internal/backups/servicio"
 	"pos/backend/internal/shared/auditoria"
@@ -435,5 +436,33 @@ func TestConectar_ConSubidaEnVuelo_GuardaSinEsperar(t *testing.T) {
 	<-subio
 	if s := e.subida(id); s.estado != "SUBIDO" {
 		t.Errorf("subida = %+v; quiero SUBIDO", s)
+	}
+}
+
+// H5 PC-4: el apagado cancela la conexión en curso y espera al sondeo automático.
+func TestDetener_EsperaAlSondeoAutomatico(t *testing.T) {
+	e := nuevoEntorno(t)
+	svc := servicio.Nuevo(servicio.Deps{
+		Base: e.base, Reloj: e.reloj, Auditoria: auditoria.NuevoServicio(e.reloj, e.base, append(usuarios.Acciones(), auditoria.AccionConfiguracionCambiada)...),
+		Autorizador: e.aut, Repo: bsqlite.NuevoRepositorio(), Secretos: bsqlite.NuevoSecretos(e.cifrador),
+		Auth: e.drv, Archivos: e.drv, DirBackups: e.dirBackups, DuenoID: e.dueno,
+		SondeoAutomatico: true,
+	})
+	cli := &dominio.ClienteOAuth{ClientID: clienteID, ClientSecret: clienteSecreto}
+	if _, err := svc.Conectar(conCaja(t), pinBueno, cli); err != nil {
+		t.Fatalf("Conectar = %v", err)
+	}
+	hecho := make(chan struct{})
+	go func() { svc.Detener(); close(hecho) }()
+	select {
+	case <-hecho:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Detener no volvió: el sondeo automático sigue en marcha")
+	}
+	if est, _ := svc.Estado(conCaja(t)); est.Conexion != nil {
+		t.Error("quedó una conexión en curso después de Detener")
+	}
+	if n := e.drv.Llamadas(falso.OpSondear); n != 0 {
+		t.Errorf("sondeó %d veces después de Detener; quiero 0", n)
 	}
 }
