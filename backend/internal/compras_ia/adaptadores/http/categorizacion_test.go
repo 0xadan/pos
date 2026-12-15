@@ -28,6 +28,7 @@ import (
 	"strings"
 	"testing"
 
+	catfotos "pos/backend/internal/catalogo/adaptadores/fotos"
 	catsqlite "pos/backend/internal/catalogo/adaptadores/sqlite"
 	catservicio "pos/backend/internal/catalogo/servicio"
 	lectorcat "pos/backend/internal/compras_ia/adaptadores/catalogo"
@@ -55,6 +56,7 @@ const (
 type apiCat struct {
 	*api
 	llm      *falso.LLM
+	cat      *catservicio.Servicio
 	cifrador *cifrado.Cifrador
 }
 
@@ -83,8 +85,10 @@ func nuevaAPICat(t *testing.T, iaHabilitada bool) *apiCat {
 	a := &apiCat{api: &api{t: t, base: b, aut: &autorizadorFalso{dueno: u.ID}, log: &bytes.Buffer{}}, llm: falso.Nuevo(), cifrador: c}
 	logger := slog.New(slog.NewTextHandler(a.log, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	catSvc := catservicio.Nuevo(b, catsqlite.NuevoRepositorio(b), r, auditoria.NuevoServicio(r, b, catservicio.Acciones()...))
+	catSvc.FijarArchivosFoto(catfotos.Nuevo(filepath.Join(t.TempDir(), "fotos")))
+	a.cat = catSvc
 	svc := servicio.Nuevo(servicio.Deps{
-		Base: b, Reloj: r, Auditoria: aud, Almacen: sqlite.NuevoAlmacenClave(c), Catalogo: lectorcat.NuevoLector(catSvc),
+		Base: b, Reloj: r, Auditoria: aud, Almacen: sqlite.NuevoAlmacenClave(c), Catalogo: lectorcat.NuevoLector(catSvc), Fotos: lectorcat.NuevoFotos(catSvc),
 		LLM: a.llm, Autorizador: a.aut, Config: servicio.ConfigPorDefecto(), IAHabilitada: iaHabilitada,
 		DuenoID: u.ID, Logger: logger,
 	})

@@ -75,3 +75,6 @@ El alcance está congelado desde el 2026-12-11 (decisión del Dueño): hasta que
 | 2026-12-15 | Ofertas por kg para pesables («tomate a $X/kg»): hoy solo van en venta cruzada porque la etiqueta de la balanza trae el importe impreso (RN-06) | T-PC5-01 | Dueño delegado |
 | 2026-12-15 | Devolución parcial de una oferta (1 de 2 yogures 2x$3.500) con recálculo del descuento; hoy se devuelve toda la oferta junta | T-PC5-01 | Abogado del diablo (AD-2) |
 | 2026-12-15 | Varias ventas cruzadas con el mismo disparador (pan→cheddar y pan→manteca a la vez); hoy un producto está en una sola oferta vigente | T-PC5-01 | Dueño delegado (AD-4) |
+| 2026-12-15 | Limpieza de fotos huérfanas en `fotos/` (hoy nunca se borran) y fotos dentro del backup | T-PC5-04 | ADR 0053 |
+| 2026-12-15 | Respaldo de Open Food Facts para la foto del producto (RF-56) | T-PC5-04 | H1 del análisis |
+| 2026-12-15 | Tope diario de «Quitar fondo» y que solo el Dueño pueda pedirlo | T-PC5-04 | Gasto de IA; requisito nuevo |

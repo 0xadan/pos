@@ -148,8 +148,12 @@ func simularMigracionFutura(t *testing.T, rutaDB string) {
 
 func crearWALResiduales(t *testing.T, rutaDB string) {
 	t.Helper()
-	for _, sufijo := range []string{"-wal", "-shm"} {
-		if err := os.WriteFile(rutaDB+sufijo, []byte("resto-wal-n1"), 0o600); err != nil {
+	// El -wal es basura corta (SQLite lo ignora); el -shm es un índice vacío del
+	// tamaño real (32 KiB): uno de 12 bytes no es un resto posible de un cierre
+	// caído y SQLite no puede escribir con él (disk I/O error).
+	contenidos := map[string][]byte{"-wal": []byte("resto-wal-n1"), "-shm": make([]byte, 32*1024)}
+	for sufijo, contenido := range contenidos {
+		if err := os.WriteFile(rutaDB+sufijo, contenido, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}

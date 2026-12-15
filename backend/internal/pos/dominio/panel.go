@@ -24,6 +24,7 @@ type ProductoPanel struct {
 	RubroID             int64
 	RubroNombre         string
 	Activo              bool
+	FotoURL             *string // foto opcional del botón (RF-56, RF-63)
 }
 
 // CategoriaPanel agrupa los botones de una categoría activa en el panel lateral.

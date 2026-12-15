@@ -326,6 +326,39 @@ func TestCerrar_CierraTodo(t *testing.T) {
 	}
 }
 
+// ADR 0005 (cierre limpio), auditoría PC-4 H1: si database/sql descarta la
+// conexión del escritor (una tx con el ctx cancelado), el pool queda con 0
+// conexiones de escritura y solo las de lectura al llegar a Cerrar. Igual tiene
+// que quedar la base sin -wal y con lo confirmado.
+func TestCerrar_SinConexionDeEscrituraNoDejaWAL(t *testing.T) {
+	b, ruta := abrir(t, fsPrueba())
+	ctx := context.WithoutCancel(t.Context())
+	b.Escritor().SetMaxIdleConns(0) // la conexión se descarta al soltarla
+	err := b.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		_, err := tx.ExecContext(ctx, "INSERT INTO prueba (nombre) VALUES ('Ana')")
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := b.Escritor().Stats().OpenConnections; n != 0 {
+		t.Fatalf("el escritor tiene %d conexiones abiertas; quiero 0", n)
+	}
+	if n := contar(t, b.Lector(), "SELECT count(*) FROM prueba"); n != 1 {
+		t.Fatalf("lector ve %d filas; quiero 1", n)
+	}
+	if err := b.Cerrar(); err != nil {
+		t.Fatalf("Cerrar: %v", err)
+	}
+	if _, err := os.Stat(ruta + "-wal"); !os.IsNotExist(err) {
+		t.Errorf("después de Cerrar quedó pos.db-wal (err=%v); quiero cierre limpio", err)
+	}
+	b2 := abrirEn(t, ruta, fsPrueba())
+	if n := contar(t, b2.Lector(), "SELECT count(*) FROM prueba"); n != 1 {
+		t.Errorf("al reabrir hay %d filas; quiero 1", n)
+	}
+}
+
 // RF-74, CP-33, RNF-04: AbrirExistenteSinMigrar abre una base existente
 // verificando dueño, permisos 0600 y PRAGMAs sin correr Migrar: tolera bases
 // con migraciones más nuevas (ErrBaseMasNueva), rechaza permisos abiertos y

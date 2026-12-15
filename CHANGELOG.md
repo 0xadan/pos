@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- T-PC5-04: **fotos de productos y quitar el fondo con IA** (solo por dentro; la pantalla llega después). Cada producto puede tener una foto JPG o PNG (de hasta 5 MB y 4096 píxeles por lado), subida desde un archivo o sacada con la webcam; se puede reemplazar o quitar. La foto sale también en los botones de pesables del panel de caja. «Quitar fondo» es un botón aparte: manda la foto a Google (Gemini, con la clave de IA), cuesta unos USD 0,03 por imagen y, si falla, no hay clave o la IA está apagada, queda la foto original. Las fotos se guardan sin datos de cámara ni ubicación, en la carpeta `fotos/` de los datos, y **no entran en el backup**: al restaurar en otra PC hay que volver a cargarlas.
 - T-PC4-08: **notas para el turno siguiente** (solo por dentro; la pantalla llega después). Cualquier usuario puede dejar una nota o pendiente de hasta 200 caracteres. Al abrir el turno la respuesta trae las pendientes, que no impiden vender ni cobrar. Al marcarla hecha quedan el usuario y la hora y no vuelve a aparecer; las que no se marcan siguen apareciendo. Las notas no se borran y se pueden consultar las hechas. Funciona sin internet.
 - T-PC4-02: **usuarios Cajero y cambio de operador** (solo por dentro; la pantalla llega después). No cambia lo que ves hoy.
   - El Dueño puede dar de alta Cajeros con su PIN; el Cajero vende, cobra y cierra, pero no ve ni carga costos, ni toca facturación, compras ni importaciones.
@@ -23,6 +24,8 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
   - Después del Z, una ruta arma el resumen del turno (ventas por medio, diferencia de caja, porcentaje del tope por CUIT y estado del backup) con el texto y el enlace de WhatsApp listos. Todo sale de la base y del disco local: anda sin internet. El ticket del Z no cambia.
 
 ### Cambiado
+- Auditoría PC-4 (H2): la prueba de los cien comprobantes con cortes de red ya no depende de la velocidad de la máquina, y hay un comando nuevo `make test-race` para la revisión lenta de carreras. No cambia la caja.
+- Auditoría PC-4 (H15): la prueba de restaurar y volver atrás armaba un archivo auxiliar de la base con un tamaño imposible y fallaba tras el arreglo de H1; ahora usa uno realista. No cambia la caja.
 - **Forma de trabajo de los agentes (kit v2).** No cambia nada de la caja.
   - **Backend primero:** de PC-4 a PC-6 cada tarea cierra su parte interna y deja anotada su pantalla en `docs/tareas/FRONTEND-PENDIENTE.md`. Las pantallas se hacen después, con el diseño de Claude Design, cuando el Dueño lo diga.
   - **Autonomía regulable:** un solo archivo (`.agents/config/autonomia.json`, comando `/pos:autonomia`) dice hasta dónde trabajan los agentes sin el Dueño: 4 niveles, límite, carriles y hora de corte. `/pos:aprobar` muestra juntos los planes y preguntas que esperan.
@@ -80,6 +83,9 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - Los precios calculados (costo + margen o aumento por %) se redondean **siempre hacia arriba de a $50**. Por ejemplo, $1.587,60 queda en $1.600.
 
 ### Corregido
+- T-PC4-03: al apagar el programa mientras se está conectando Google Drive, ahora se corta y se espera esa conexión antes de cerrar la base (H5 PC-4).
+- Auditoría PC-4 (H3): un Cajero ya no puede fijar ni subir el límite de fiado de un cliente sin el PIN del Dueño (`pin` en `POST /api/clientes` y `PUT /api/clientes/{id}`); el cambio queda auditado como `LIMITE_FIADO_CAMBIADO` con quién lo hizo y quién lo autorizó. Si el límite no cambia no pide PIN, y el Dueño sigue sin PIN.
+- Auditoría PC-4 (H1): al apagar el servidor la base ahora siempre queda cerrada limpia (sin el archivo `pos.db-wal` suelto). Antes, si el apagado cortaba una escritura en curso, el último cierre era de solo lectura y no borraba el `-wal`; no se perdían datos, pero la prueba de apagado fallaba casi siempre.
 - Auditoría PC-3 (H2): las reglas de cuándo un cobro recibido se factura solo (tipo de cobro, venta vinculada, cuenta activa, fecha de activación, tope y plazo de 5 días) y sus estados están atadas entre la parte de cobros y la de facturación con una prueba común. Si alguien cambia una sin la otra, falla antes de que se facture un cobro que no correspondía. No cambia nada en pantalla.
 - Auditoría PC-3 (H3): la regla del tope de consumidor final (desde el tope, igual o superior, hay que identificar al cliente; con tope 0 nunca) ahora está escrita en un solo lugar y la usan la caja, los cobros recibidos y la facturación. La pantalla se prueba contra los mismos casos que el sistema, así que no pueden quedar distintas. Lo que ves no cambia.
 - Auditoría PC-3 (cajero C2): en la caja hay botones «Asignar cliente (W)», «Cobro de cuenta (Alt+W)» y «Consultar ventas (Alt+T)», cómodos para el dedo, para usarlos sin teclado.
