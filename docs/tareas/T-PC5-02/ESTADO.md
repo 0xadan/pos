@@ -2,13 +2,13 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F1 — bloqueada (motivo B: espera T-PC5-01) |
-| Próximo paso | Cuando T-PC5-01 esté integrada en main (tabla `oferta`, dominio y API): `git merge main` en esta rama, `cola.py desbloquear T-PC5-02` y seguir con F2 (plan con «Contrato de la API» sobre el esquema real de T-PC5-01) |
+| Fase actual | F2 — plan en curso |
+| Próximo paso | Arquitecto escribe 02-plan.md (contrato de la API sobre 0039_ofertas) y Parada 1 con el Dueño delegado |
 | Plan aprobado | no |
 | Commit base | 7924eadaa4e2bfceac8fb6d39bca8a4002e78836 |
 | Etapa | PC-5 |
 | Marcas | ninguna |
-| Modo | backend (nivel 4, carril c3) |
+| Modo | backend (nivel 4, carril c1) |
 | Riesgo | (se anota al terminar F2) |
 | Diseño | no aplica (modo backend; pantalla diferida) |
 | Revisores previstos | revisor-alcance, revisor-datos, verificador |
@@ -24,3 +24,4 @@
 | :--- | :--- | :--- | :--- |
 | 2026-12-15 | Claude Code (carril c3, autónomo) | F0 | Inicio. `backend/internal/ofertas` vacío y sin tabla `oferta`: la hace T-PC5-01 (carril c2, en curso). |
 | 2026-12-15 | analista-requisitos | F1 | 01-analisis.md: backend chico (GET datos de publicación, POST publicada); necesita la tabla `oferta` de T-PC5-01 → bloqueo motivo B. |
+| 2026-12-15 | Claude Code (carril c1, autónomo) | F1→F2 | T-PC5-01 integrada en main: `git merge main` sin conflictos y `cola.py desbloquear`. Ojo: el trigger `oferta_estados` aborta cualquier UPDATE sobre una oferta FINALIZADA (afecta registrar `publicada_en`). |
