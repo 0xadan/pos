@@ -3,6 +3,7 @@
   // texto de la familia; círculo de 28 con el símbolo, texto (de un renglón: 15 en negrita con relleno 0 8 0 12, bocetos CompraCodigoInexistente y ExportarPLU;
   // de dos: título 700 + detalle 14) y, a la
   // derecha, una acción de 44 (`.boton-fila` con borde currentColor) y ✕ de 44 para cerrar. No flota ni tapa.
+  // De un renglón mide 52: 44 + 3 + 3 + el borde de 1 arriba y abajo (relevamiento completo 67, 74).
   import type { Snippet } from 'svelte'
 
   export type TonoAviso = 'info' | 'exito' | 'aviso' | 'error'
@@ -28,7 +29,7 @@
 </script>
 
 <div
-  class="flex shrink-0 items-center gap-[0.75em] rounded-[0.75em] border leading-[normal] {titulo ? 'px-[1em] py-[0.875em]' : 'min-h-[3.25em] py-[0.25em] pr-[0.5em] pl-[0.75em]'} {CLASE[tono]}"
+  class="flex shrink-0 items-center gap-[0.75em] rounded-[0.75em] border leading-[normal] {titulo ? 'px-[1em] py-[0.875em]' : 'min-h-[3.25em] py-[0.1875em] pr-[0.5em] pl-[0.75em]'} {CLASE[tono]}"
   role={tono === 'error' ? 'alert' : 'status'}
   data-testid={testid}
   data-tono={tono}

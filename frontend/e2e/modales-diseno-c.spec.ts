@@ -295,7 +295,7 @@ test('carril C: Informe como el lienzo con píldoras, ticket promedio, barras e 
   const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date())
   const api = (await (await page.request.get(`${ORIGEN}/api/informes/ventas?desde=${hoy}&hasta=${hoy}`)).json()) as {
     tickets: number
-    ticket_promedio_centavos: number
+    ticket_promedio_pesos: number
   }
   const posts = capturarPosts(page)
   await tecla(page, 'Alt+z')
@@ -309,9 +309,8 @@ test('carril C: Informe como el lienzo con píldoras, ticket promedio, barras e 
   await expect(modal.getByRole('radio', { name: 'Hoy', exact: true })).toHaveAttribute('aria-checked', 'true')
   await expect(modal.getByText('Vendido hoy')).toBeVisible()
   await expect(modal.getByTestId('informe-tickets')).toHaveText(String(api.tickets))
-  const promedio = api.ticket_promedio_centavos
-  // Relevamiento completo 50: en pesos enteros, como el lienzo (mitad lejos de cero).
-  const pesos = new Intl.NumberFormat('es-AR').format(Math.round(promedio / 100))
+  // Relevamiento completo 50: en pesos enteros, como el lienzo; los redondea el backend (ticket_promedio_pesos).
+  const pesos = new Intl.NumberFormat('es-AR').format(api.ticket_promedio_pesos)
   await expect(modal.getByTestId('informe-promedio')).toHaveText(`$${pesos}`)
 
   // Por medio: barras sin style= (CSP).

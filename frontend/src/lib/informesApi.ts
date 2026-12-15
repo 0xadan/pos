@@ -16,6 +16,8 @@ export interface InformeVentas {
   netoCentavos: number
   /** Ventas / tickets, redondeado en el backend (mitad lejos de cero); 0 sin ventas. T-DIS-04. */
   ticketPromedioCentavos?: number
+  /** El mismo promedio en pesos enteros, redondeado una vez en el backend desde el exacto (lo que muestra el Informe). */
+  ticketPromedioPesos?: number
   dias: Array<{
     fecha: string
     tickets: number
@@ -43,6 +45,7 @@ interface TotalesJSON {
 
 interface InformeJSON extends TotalesJSON {
   ticket_promedio_centavos?: number
+  ticket_promedio_pesos?: number
   dias: Array<TotalesJSON & { fecha: string }>
   medios: Array<{ medio: string; monto_centavos: number }>
   productos: Array<{
@@ -72,6 +75,7 @@ export function crearClienteInformes(api: Api) {
       return {
         ...totales(r),
         ...(r.ticket_promedio_centavos !== undefined ? { ticketPromedioCentavos: r.ticket_promedio_centavos } : {}),
+        ...(r.ticket_promedio_pesos !== undefined ? { ticketPromedioPesos: r.ticket_promedio_pesos } : {}),
         dias: r.dias.map((d) => ({ fecha: d.fecha, ...totales(d) })),
         medios: r.medios.map((m) => ({ medio: m.medio, montoCentavos: m.monto_centavos })),
         productos: r.productos.map((p) => ({

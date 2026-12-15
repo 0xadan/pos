@@ -10,7 +10,7 @@
   import { onMount } from 'svelte'
   import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
   import { crearAudioWeb } from '../lib/audio'
-  import { formatearCantidadEntera, formatearPantalla, formatearPantallaPesos } from '../lib/dinero'
+  import { formatearCantidadEntera, formatearPantalla } from '../lib/dinero'
   import { pasoBarra } from '../lib/barras'
   import { hoyLocal, periodoCompleto } from '../lib/fecha'
   import { crearClienteInformes, type InformeVentas, type Periodo, type VistaInforme } from '../lib/informesApi'
@@ -98,10 +98,7 @@
   const filasBarra = $derived.by((): FilaBarra[] => {
     if (informe === null) return []
     if (vista === 'medio') {
-      // Orden del Z y del lienzo Informe (Efectivo, Transferencia, QR, Tarjeta, Fiado); lo desconocido, al final.
-      const orden = Object.keys(MEDIOS)
-      const lugar = (m: string): number => (orden.includes(m) ? orden.indexOf(m) : orden.length)
-      return [...informe.medios].sort((a, b) => lugar(a.medio) - lugar(b.medio)).map((m) => ({ clave: m.medio, nombre: MEDIOS[m.medio] ?? m.medio, detalle: null, montoCentavos: m.montoCentavos }))
+      return informe.medios.map((m) => ({ clave: m.medio, nombre: MEDIOS[m.medio] ?? m.medio, detalle: null, montoCentavos: m.montoCentavos }))
     }
     if (vista === 'producto') {
       return informe.productos.map((p, i) => ({
@@ -239,7 +236,8 @@
     <div class="rounded-[0.75em] bg-fondo px-[1em] py-[0.6875em]">
       <p class="text-[0.875em] leading-[1.2] text-tinta-2">Ticket promedio</p>
       <p class="text-[1.75em] leading-[1.2] font-extrabold tabular-nums" data-testid="informe-promedio">
-        {informe?.ticketPromedioCentavos !== undefined ? formatearPantallaPesos(informe.ticketPromedioCentavos) : '—'}
+        <!-- Pesos enteros que redondea el backend (ticket_promedio_pesos); acá solo se les da formato. -->
+        {informe?.ticketPromedioPesos !== undefined ? formatearPantalla(informe.ticketPromedioPesos * 100) : '—'}
       </p>
     </div>
   </div>

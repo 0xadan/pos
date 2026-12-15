@@ -57,6 +57,10 @@ func TestHTTPInforme_TicketPromedio(t *testing.T) {
 	if p := string(leer()["ticket_promedio_centavos"]); p != "100001" {
 		t.Fatalf("ticket_promedio_centavos = %q, quiero 100001", p)
 	}
+	// Relevamiento completo 50: $1000,005 en pesos enteros, redondeado en el backend.
+	if p := string(leer()["ticket_promedio_pesos"]); p != "1000" {
+		t.Fatalf("ticket_promedio_pesos = %q, quiero 1000", p)
+	}
 }
 
 // RF-64 T-DIS-04: imprime la vista pedida con la impresora falsa, una vez.

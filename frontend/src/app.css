@@ -151,7 +151,8 @@ textarea {
    `.aro-foco`. Fuera de capa y con más especificidad que `.aro-foco :focus-visible:not(.sin-aro)` para ganarle; los
    botones siguen con el aro. Buscador inválido (CompraCodigoInexistente): borde 2,5 px rojo + halo, también con foco.
    El borde de 2,5 px va hacia adentro (1 px del borde + 1,5 px inset), como el boceto con box-sizing: el campo no
-   crece y el texto no se mueve; afuera solo el halo de 4 (relevamiento completo, campos de Gestión). */
+   crece y el texto no se mueve; afuera solo el halo de 4 (relevamiento completo, campos de Gestión). El buscador
+   inválido no: su borde rojo va hacia afuera, como el boceto. */
 .gestion :is(input, select, textarea):focus-visible:not(.sin-aro),
 :is(.gestion, .aro-foco, .marco-modal) .campo-gestion:focus-visible:not(.sin-aro),
 .campo-gestion:focus-visible:not(.sin-aro),
@@ -162,12 +163,13 @@ textarea {
     inset 0 0 0 1.5px var(--color-foco),
     0 0 0 4px var(--color-foco-halo);
 }
+/* El inválido va hacia afuera, como el boceto CompraCodigoInexistente (interior de 52). */
 .buscador-gestion.buscador-invalido,
 .buscador-gestion.buscador-invalido:focus-within {
   border-color: var(--color-error);
   box-shadow:
-    inset 0 0 0 1.5px var(--color-error),
-    0 0 0 4px var(--color-error-halo);
+    0 0 0 1.5px var(--color-error),
+    0 0 0 5.5px var(--color-error-halo);
 }
 /* Indicación dentro de los campos de gestión y de los modales: #757575 como el lienzo (Chromium), no la mezcla
    al 50 % de la base de Tailwind. */

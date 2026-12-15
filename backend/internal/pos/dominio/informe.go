@@ -59,10 +59,13 @@ type Informe struct {
 	NetoCentavos         dinero.Centavos
 	// TicketPromedioCentavos = VentasCentavos / Tickets, mitad lejos de cero; 0 sin ventas (T-DIS-04).
 	TicketPromedioCentavos dinero.Centavos
-	Dias                   []FilaDiaInforme
-	Medios                 []FilaMedioInforme
-	Productos              []FilaProductoInforme
-	Rubros                 []FilaRubroInforme
+	// TicketPromedioPesos = VentasCentavos / (Tickets × 100), en pesos enteros, redondeado una sola vez desde el
+	// promedio exacto con shared/dinero (mitad lejos de cero); 0 sin ventas. Es lo que muestra el Informe.
+	TicketPromedioPesos int64
+	Dias                []FilaDiaInforme
+	Medios              []FilaMedioInforme
+	Productos           []FilaProductoInforme
+	Rubros              []FilaRubroInforme
 }
 
 // FilaDiaInforme resume un día local ("AAAA-MM-DD").
@@ -288,6 +291,11 @@ func ArmarInforme(d DatosInforme) (Informe, error) {
 			return Informe{}, err
 		}
 		a.inf.TicketPromedioCentavos = dinero.Centavos(prom)
+		pesos, err := dinero.MultiplicarDividir(int64(a.inf.VentasCentavos), 1, int64(a.inf.Tickets)*100)
+		if err != nil {
+			return Informe{}, err
+		}
+		a.inf.TicketPromedioPesos = pesos
 	}
 
 	for _, f := range a.dias {

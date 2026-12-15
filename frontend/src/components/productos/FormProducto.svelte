@@ -287,6 +287,12 @@
   {/if}
 {/snippet}
 
+{#snippet calcular()}
+  <button type="button" class="boton-gestion h-[3.7333em] px-[1.0667em]" disabled={!puedeSugerir} onclick={() => void sugerirPrecio()}
+    >Calcular con el margen de la categoría</button
+  >
+{/snippet}
+
 {#snippet camposModal()}
   <!-- Boceto CompraNuevoProducto: filas de tres columnas, campos de 56 y texto 20, gap 14. -->
   <div class="grid grid-cols-3 gap-[0.875em]">
@@ -375,37 +381,32 @@
         <label class="etiqueta-campo" for="prod-margen">Margen estimado (%)</label>
         <CampoConUnidad id="prod-margen" bind:valor={campos.margen} sufijo="%" modal derecha />
       </div>
-    {:else}
+    {:else if campos.tipo === 'PESABLE'}
+      <!-- Pesable: el PLU ocupa el lugar de «Calcular…», que baja a su propio renglón sin rótulo, así todo entra en
+           los 460 del cuerpo a 1366×768 sin desplazar (relevamiento completo 68). -->
       <div class="flex min-w-0 flex-col">
-        {#if campos.tipo === 'PESABLE'}
-          <label class="etiqueta-campo" for="prod-preciokg">Precio por kg</label>
-          <CampoConUnidad id="prod-preciokg" bind:valor={campos.precioKg} importe modal derecha />
-        {:else}
-          <label class="etiqueta-campo" for="prod-precio">Precio</label>
-          <CampoConUnidad id="prod-precio" bind:valor={campos.precio} importe modal derecha />
-        {/if}
+        <label class="etiqueta-campo" for="prod-preciokg">Precio por kg</label>
+        <CampoConUnidad id="prod-preciokg" bind:valor={campos.precioKg} importe modal derecha />
       </div>
-      <div class="flex items-end">
-        <button
-          type="button"
-          class="boton-gestion h-[3.7333em] px-[1.0667em]"
-          disabled={!puedeSugerir}
-          onclick={() => void sugerirPrecio()}>Calcular con el margen de la categoría</button
-        >
-      </div>
-    {/if}
-  </div>
-  {#if sugerencia && campos.tipo !== 'PRECIO_LIBRE'}
-    <p class="m-0 text-[0.875em] text-tinta-2" role="status">{sugerencia}</p>
-  {/if}
-
-  {#if campos.tipo === 'PESABLE'}
-    <div class="grid grid-cols-3 gap-[0.875em]">
       <div class="flex min-w-0 flex-col">
         <label class="etiqueta-campo" for="prod-plu">PLU (100 a 399)</label>
         <input id="prod-plu" bind:value={campos.plu} class="{CAMPO_MODAL} num" type="text" inputmode="numeric" autocomplete="off" maxlength="3" />
       </div>
+    {:else}
+      <div class="flex min-w-0 flex-col">
+        <label class="etiqueta-campo" for="prod-precio">Precio</label>
+        <CampoConUnidad id="prod-precio" bind:valor={campos.precio} importe modal derecha />
+      </div>
+      <div class="flex items-end">{@render calcular()}</div>
+    {/if}
+  </div>
+  {#if campos.tipo === 'PESABLE'}
+    <div class="flex items-center gap-[0.75em]">
+      {@render calcular()}
+      {#if sugerencia}<span class="text-[0.875em] text-tinta-2" role="status">{sugerencia}</span>{/if}
     </div>
+  {:else if sugerencia && campos.tipo === 'NORMAL'}
+    <p class="m-0 text-[0.875em] text-tinta-2" role="status">{sugerencia}</p>
   {/if}
 {/snippet}
 

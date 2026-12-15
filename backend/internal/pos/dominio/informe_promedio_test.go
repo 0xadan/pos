@@ -84,3 +84,51 @@ func TestFilasVistaInforme(t *testing.T) {
 		})
 	}
 }
+
+// RF-64, relevamiento completo 50: el Informe muestra el promedio en pesos enteros. Se redondea una sola vez desde
+// el promedio exacto (VentasCentavos / Tickets / 100), mitad lejos de cero; nunca desde el ya redondeado al centavo.
+func TestArmarInforme_TicketPromedioPesos(t *testing.T) {
+	venta := func(importe int64) dominio.VentaInforme {
+		return ventaInf(t, mediodia(5), []dominio.ItemVenta{itemInf(1, dominio.ItemProducto, 1, 1, "Yerba", 1000, importe)})
+	}
+	casos := []struct {
+		nombre  string
+		ventas  []int64
+		esperar int64
+	}{
+		{"sin ventas da cero", nil, 0},
+		{"exacto", []int64{276_300}, 2763},
+		// 552.499 / 2 = 276.249,5 centavos = $2762,495: el exacto baja a 2762 (redondear antes al centavo daría
+		// 276.250 y después 2763, el doble redondeo que se evita).
+		{"2762,495 baja sin doble redondeo", []int64{276_249, 276_250}, 2762},
+		{"2762,50 sube", []int64{276_250}, 2763},
+		{"1,50 sube", []int64{150}, 2},
+		{"1,495 promedio baja", []int64{149, 150}, 1},
+		{"0,49 baja", []int64{49}, 0},
+		{"lienzo 240.400 en 87 ventas", repetir(87, 240_400_00/87, 240_400_00%87), 2763},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			var vs []dominio.VentaInforme
+			for _, v := range c.ventas {
+				vs = append(vs, venta(v))
+			}
+			inf := armar(t, vs)
+			if int64(inf.TicketPromedioPesos) != c.esperar {
+				t.Errorf("ticket promedio en pesos = %d, quiero %d", inf.TicketPromedioPesos, c.esperar)
+			}
+		})
+	}
+}
+
+// repetir arma n importes que suman n×base + resto (el resto se reparte de a un centavo).
+func repetir(n int, base, resto int64) []int64 {
+	out := make([]int64, n)
+	for i := range out {
+		out[i] = base
+		if int64(i) < resto {
+			out[i]++
+		}
+	}
+	return out
+}

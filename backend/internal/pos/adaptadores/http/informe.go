@@ -45,6 +45,7 @@ type respuestaInforme struct {
 	DevolucionesCentavos int64                `json:"devoluciones_centavos"`
 	NetoCentavos         int64                `json:"neto_centavos"`
 	TicketPromedio       int64                `json:"ticket_promedio_centavos"`
+	TicketPromedioPesos  int64                `json:"ticket_promedio_pesos"`
 	Dias                 []filaDiaSalida      `json:"dias"`
 	Medios               []filaMedioSalida    `json:"medios"`
 	Productos            []filaProductoSalida `json:"productos"`
@@ -64,6 +65,7 @@ func (m *manejador) informeVentas(w http.ResponseWriter, r *http.Request) {
 		DevolucionesCentavos: int64(inf.DevolucionesCentavos),
 		NetoCentavos:         int64(inf.NetoCentavos),
 		TicketPromedio:       int64(inf.TicketPromedioCentavos),
+		TicketPromedioPesos:  inf.TicketPromedioPesos,
 		Dias:                 []filaDiaSalida{},
 		Medios:               []filaMedioSalida{},
 		Productos:            []filaProductoSalida{},
