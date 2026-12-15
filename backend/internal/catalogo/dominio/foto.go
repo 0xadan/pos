@@ -10,6 +10,7 @@ import (
 	"image"
 	"image/jpeg"
 	"image/png"
+	"strings"
 
 	"pos/backend/internal/shared/imagen"
 )
@@ -194,4 +195,32 @@ func orientar(im image.Image, o int) image.Image {
 		}
 	}
 	return dst
+}
+
+// HashFoto devuelve el hash (16 hex) de un nombre de foto p<id>-<hash>.<ext>.
+func HashFoto(nombre string) string {
+	i := strings.IndexByte(nombre, '-')
+	j := strings.LastIndexByte(nombre, '.')
+	if i < 0 || j < i {
+		return ""
+	}
+	return nombre[i+1 : j]
+}
+
+// FormatoDeNombreFoto es "jpeg" o "png" según la extensión del nombre.
+func FormatoDeNombreFoto(nombre string) string {
+	if strings.HasSuffix(nombre, ".png") {
+		return "png"
+	}
+	return "jpeg"
+}
+
+// URLFoto es la dirección de la foto de un producto (con el hash para
+// refrescar la caché); nil si no tiene foto.
+func URLFoto(productoID int64, fotoPath *string) *string {
+	if fotoPath == nil {
+		return nil
+	}
+	u := fmt.Sprintf("/api/productos/%d/foto?v=%s", productoID, HashFoto(*fotoPath))
+	return &u
 }

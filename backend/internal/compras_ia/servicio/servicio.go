@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"pos/backend/internal/shared/operador"
+	"sync"
 	"time"
 
 	"pos/backend/internal/compras_ia/dominio"
@@ -66,6 +67,7 @@ type Deps struct {
 	Almacen      AlmacenClave
 	Catalogo     LectorCatalogo
 	LLM          dominio.LLM
+	Fotos        FotosCatalogo // RF-56; nil si no se cablea
 	Autorizador  Autorizador
 	Config       Config
 	IAHabilitada bool
@@ -74,14 +76,19 @@ type Deps struct {
 }
 
 // Servicio es el caso de uso de la IA.
-type Servicio struct{ d Deps }
+type Servicio struct {
+	d Deps
+
+	mu      sync.Mutex
+	enVuelo map[int64]struct{} // productos con quitar fondo en curso
+}
 
 // Nuevo arma el servicio. Sin Logger usa slog.Default().
 func Nuevo(d Deps) *Servicio {
 	if d.Logger == nil {
 		d.Logger = slog.Default()
 	}
-	return &Servicio{d: d}
+	return &Servicio{d: d, enVuelo: map[int64]struct{}{}}
 }
 
 // EstadoIA es lo que se muestra de la IA: nunca la clave.

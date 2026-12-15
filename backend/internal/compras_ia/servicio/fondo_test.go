@@ -58,7 +58,7 @@ type entornoFondo struct {
 func nuevoEntornoFondo(t *testing.T, ajustar func(*servicio.Deps)) *entornoFondo {
 	t.Helper()
 	e := nuevoEntorno(t)
-	cat := catservicio.Nuevo(e.base, catsqlite.NewRepositorioPlaceholder(e.base), e.reloj,
+	cat := catservicio.Nuevo(e.base, catsqlite.NuevoRepositorio(e.base), e.reloj,
 		auditoria.NuevoServicio(e.reloj, e.base, catservicio.Acciones()...))
 	cat.FijarArchivosFoto(catfotos.Nuevo(filepath.Join(t.TempDir(), "fotos")))
 	d := servicio.Deps{

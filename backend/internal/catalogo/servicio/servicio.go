@@ -89,6 +89,7 @@ type ProductoPanel struct {
 	RubroID             int64
 	RubroNombre         string
 	Activo              bool
+	FotoPath            *string
 }
 
 // Repositorio es el puerto de persistencia del catálogo. Cada método recibe
@@ -128,6 +129,8 @@ type Repositorio interface {
 	BuscarActivoPackPorID(ctx context.Context, q db.Ejecutor, id, unidadesPorPack int64) (ProductoParaVenta, bool, error)
 	ListarProductosPanel(ctx context.Context, q db.Ejecutor) ([]ProductoPanel, error)
 	LeerProductosPanelPorIDs(ctx context.Context, q db.Ejecutor, ids []int64) ([]ProductoPanel, error)
+	// FijarFoto cambia foto_path si sigue valiendo anterior (CAS, RF-56); false = no coincidió.
+	FijarFoto(ctx context.Context, q db.Ejecutor, id int64, anterior, nuevo *string) (bool, error)
 
 	// Búsqueda de la caja (T-PC1-13, RF-01). Solo productos vendibles.
 	// ListarCandidatos: una fila por producto que coincide por prefijo de
@@ -243,6 +246,10 @@ type Servicio struct {
 
 	// T-PC4-01: exportación de PLU a la balanza (10.4).
 	balanza estadoBalanza
+
+	// RF-56: fotos de productos.
+	fotos  ArchivosFoto // nil = sin carpeta de fotos
+	muFoto sync.Mutex   // una escritura de foto a la vez
 }
 
 // FijarRedondeoPrecio fija el múltiplo del redondeo del precio calculado

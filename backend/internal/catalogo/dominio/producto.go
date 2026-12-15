@@ -57,6 +57,8 @@ type Producto struct {
 	CreatedAt           time.Time
 	UpdatedAt           time.Time
 	DeletedAt           *time.Time
+	// FotoPath es el nombre del archivo de la foto en la carpeta de fotos (RF-56); nil = sin foto.
+	FotoPath *string
 }
 
 // Precios devuelve los importes del producto que llevan historial.
