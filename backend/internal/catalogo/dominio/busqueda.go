@@ -127,7 +127,13 @@ type Coincidencia int
 const (
 	CoincidenciaCodigoExacto  Coincidencia = iota // referencia o CODIGO_BARRA igual al texto
 	CoincidenciaCodigoPrefijo                     // referencia o CODIGO_BARRA que empieza con el texto
-	CoincidenciaNombre                            // por palabras en nombre y marca
+	CoincidenciaNombre                            // por palabras en nombre y marca (RF-01; con tolerante apagado, todo cae acá)
+	// Con la búsqueda tolerante (RF-87) «por nombre» se abre en cuatro, de la
+	// mejor a la peor; las palabras exactas son las de CoincidenciaNombre.
+	CoincidenciaNombreExacta    // todas las palabras son palabras del producto
+	CoincidenciaNombrePrefijo   // alguna es el comienzo de una palabra del producto
+	CoincidenciaNombreContenida // alguna está dentro de una palabra (como en RF-01)
+	CoincidenciaNombreTolerante // alguna por error de tipeo o por sinónimo
 )
 
 // Candidato es un producto que coincide con la búsqueda.
@@ -138,6 +144,9 @@ type Candidato struct {
 	// Normal es NormalizarTexto(Nombre) si quien llama ya lo calculó (vacío:
 	// lo calcula OrdenarYRecortar). Evita normalizar dos veces.
 	Normal string
+	// Vendidos son los tickets distintos de los últimos días con este
+	// producto (RF-87): dentro de cada coincidencia, el que más vendió va primero.
+	Vendidos int
 }
 
 // OrdenarYRecortar deja un candidato por producto (el de mejor coincidencia),
@@ -169,6 +178,7 @@ func OrdenarYRecortar(cs []Candidato, tope int) (salida []Candidato, hayMas bool
 	slices.SortFunc(unicos, func(a, b clave) int {
 		return cmp.Or(
 			cmp.Compare(a.Coincidencia, b.Coincidencia),
+			cmp.Compare(b.Vendidos, a.Vendidos),
 			strings.Compare(a.normal, b.normal),
 			cmp.Compare(a.ProductoID, b.ProductoID),
 		)
@@ -182,4 +192,155 @@ func OrdenarYRecortar(cs []Candidato, tope int) (salida []Candidato, hayMas bool
 		salida[i] = u.Candidato
 	}
 	return salida, hayMas
+}
+
+// ---- Búsqueda tolerante (RF-87, T-PC5-11) ----
+
+// ErroresPermitidos son los errores de tipeo que admite una palabra buscada
+// (RF-87): de 1 a 3 letras o con algún número, ninguno; de 4 a 7, uno; de 8
+// o más, dos. La palabra ya viene normalizada.
+func ErroresPermitidos(palabra string) int {
+	n := utf8.RuneCountInString(palabra)
+	for _, r := range palabra {
+		if r >= '0' && r <= '9' {
+			return 0
+		}
+	}
+	switch {
+	case n <= 3:
+		return 0
+	case n <= 7:
+		return 1
+	default:
+		return 2
+	}
+}
+
+// DistanciaTipeo dice si a y b están a max errores o menos: letra de más, de
+// menos, cambiada o dos letras seguidas invertidas (Damerau con
+// transposición adyacente). Devuelve la distancia y si entra en max.
+func DistanciaTipeo(a, b string, max int) (int, bool) {
+	ra, rb := []rune(a), []rune(b)
+	if d := len(ra) - len(rb); d > max || -d > max {
+		return 0, false
+	}
+	prev2 := make([]int, len(rb)+1)
+	prev := make([]int, len(rb)+1)
+	cur := make([]int, len(rb)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(ra); i++ {
+		cur[0] = i
+		menor := cur[0]
+		for j := 1; j <= len(rb); j++ {
+			costo := 1
+			if ra[i-1] == rb[j-1] {
+				costo = 0
+			}
+			v := min(prev[j]+1, cur[j-1]+1, prev[j-1]+costo)
+			if i > 1 && j > 1 && ra[i-1] == rb[j-2] && ra[i-2] == rb[j-1] {
+				v = min(v, prev2[j-2]+1)
+			}
+			cur[j] = v
+			menor = min(menor, v)
+		}
+		if menor > max {
+			return 0, false
+		}
+		prev2, prev, cur = prev, cur, prev2
+	}
+	d := prev[len(rb)]
+	return d, d <= max
+}
+
+// Sinonimos son los sinónimos activos ya normalizados (RF-87). Palabras lleva,
+// por cada palabra, las que la reemplazan (las dos direcciones ya
+// expandidas); Categorias, por cada palabra, las categorías a las que lleva.
+type Sinonimos struct {
+	Palabras   map[string][]string
+	Categorias map[string][]int64
+}
+
+// ProductoBuscable es lo que la búsqueda mira de un producto.
+type ProductoBuscable struct {
+	Palabras    []string // nombre y marca normalizados, separados por espacios
+	CategoriaID int64
+}
+
+// NuevoProductoBuscable parte nombre y marca (ya normalizados o no) en palabras.
+func NuevoProductoBuscable(nombre string, marca *string, categoriaID int64) ProductoBuscable {
+	t := NormalizarTexto(nombre)
+	if marca != nil {
+		t += " " + NormalizarTexto(*marca)
+	}
+	return ProductoBuscable{Palabras: strings.Fields(t), CategoriaID: categoriaID}
+}
+
+// nivelPalabra mide una palabra buscada contra las del producto: 0 exacta, 1
+// prefijo, 2 contenida; ok=false si no coincide sin errores.
+func nivelPalabra(buscada string, palabras []string) (nivel int, ok bool) {
+	nivel = 3
+	for _, w := range palabras {
+		switch {
+		case w == buscada:
+			return 0, true
+		case strings.HasPrefix(w, buscada):
+			nivel = min(nivel, 1)
+		case strings.Contains(w, buscada):
+			nivel = min(nivel, 2)
+		}
+	}
+	return nivel, nivel < 3
+}
+
+// CoincidenciaNombrePorPalabras clasifica un producto contra las palabras
+// buscadas: todas tienen que coincidir y gana la peor (RF-87). Con
+// tolerante=false solo cuenta lo de RF-01 (contenida) y todo es
+// CoincidenciaNombre. ok=false si el producto no coincide.
+func CoincidenciaNombrePorPalabras(buscadas []string, p ProductoBuscable, tolerante bool, sin Sinonimos) (Coincidencia, bool) {
+	if len(buscadas) == 0 {
+		return 0, false
+	}
+	peor := CoincidenciaNombreExacta
+	for _, b := range buscadas {
+		c, ok := coincidenciaPalabra(b, p, tolerante, sin)
+		if !ok {
+			return 0, false
+		}
+		peor = max(peor, c)
+	}
+	if !tolerante {
+		return CoincidenciaNombre, true
+	}
+	return peor, true
+}
+
+func coincidenciaPalabra(b string, p ProductoBuscable, tolerante bool, sin Sinonimos) (Coincidencia, bool) {
+	if n, ok := nivelPalabra(b, p.Palabras); ok {
+		return CoincidenciaNombreExacta + Coincidencia(n), true
+	}
+	if !tolerante {
+		return 0, false
+	}
+	if e := ErroresPermitidos(b); e > 0 {
+		for _, w := range p.Palabras {
+			if _, ok := DistanciaTipeo(b, w, e); ok {
+				return CoincidenciaNombreTolerante, true
+			}
+		}
+	}
+	for _, eq := range sin.Palabras[b] {
+		if _, ok := nivelPalabra(eq, p.Palabras); ok {
+			return CoincidenciaNombreTolerante, true
+		}
+	}
+	if p.CategoriaID != 0 {
+		for _, c := range sin.Categorias[b] {
+			if c == p.CategoriaID {
+				return CoincidenciaNombreTolerante, true
+			}
+		}
+	}
+	return 0, false
 }

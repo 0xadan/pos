@@ -27,6 +27,7 @@ var (
 	ErrCodigoGenericoRepetido = &Error{"codigo_generico_repetido", "Ese código genérico ya lo tiene otro producto."}
 	ErrPLURepetido            = &Error{"plu_repetido", "Ese PLU ya lo tiene otro producto."}
 	ErrNombreRepetido         = &Error{"nombre_repetido", "Ya hay otro con ese nombre."}
+	ErrSinonimoRepetido       = &Error{"sinonimo_repetido", "Ese sinónimo ya está cargado."}
 	ErrTieneActivos           = &Error{"tiene_activos", "Todavía tiene cosas activas adentro: primero dalas de baja."}
 	ErrPadreInactivo          = &Error{CodigoPadreInactivo, "Está dentro de algo dado de baja: reactivalo primero."}
 	ErrFaltaDueno             = &Error{"falta_dueno", "Primero configurá el PIN del Dueño."}

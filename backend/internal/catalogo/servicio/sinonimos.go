@@ -1,0 +1,118 @@
+package servicio
+
+import (
+	"context"
+	"fmt"
+	"sync"
+	"time"
+
+	"pos/backend/internal/catalogo/dominio"
+	"pos/backend/internal/shared/db"
+)
+
+// ConfigBusqueda es features.json → busqueda (RF-87).
+type ConfigBusqueda struct {
+	Tolerante       bool // errores de tipeo y sinónimos; apagado vuelve a RF-01
+	DiasMasVendidos int  // ventana del orden por más vendidos
+}
+
+// ConfigBusquedaPorDefecto es la de config/features.json.
+func ConfigBusquedaPorDefecto() ConfigBusqueda {
+	return ConfigBusqueda{Tolerante: true, DiasMasVendidos: 30}
+}
+
+// FijarBusqueda fija la configuración de la búsqueda por nombre. Se llama al
+// armar, antes de atender pedidos.
+func (s *Servicio) FijarBusqueda(c ConfigBusqueda) {
+	if c.DiasMasVendidos < 1 {
+		c.DiasMasVendidos = ConfigBusquedaPorDefecto().DiasMasVendidos
+	}
+	s.busq = c
+}
+
+// cacheVendidos son los tickets por producto, recalculados al abrir la caja:
+// cuando cambia el turno (RF-87).
+type cacheVendidos struct {
+	mu    sync.Mutex
+	turno int64
+	datos map[int64]int
+}
+
+// masVendidos devuelve los tickets distintos por producto de los últimos
+// dias_mas_vendidos días. Se recalcula cuando cambia el turno; sin turno
+// (consultor) se usa lo calculado, o se calcula la primera vez.
+func (s *Servicio) masVendidos(ctx context.Context, q db.Ejecutor, turno int64) (map[int64]int, error) {
+	c := &s.vend
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.datos != nil && (turno == 0 || turno == c.turno) {
+		return c.datos, nil
+	}
+	desde := s.ahora().AddDate(0, 0, -s.busq.DiasMasVendidos)
+	d, err := s.repo.MasVendidos(ctx, q, desde)
+	if err != nil {
+		return nil, err
+	}
+	c.datos = d
+	if turno != 0 {
+		c.turno = turno
+	}
+	return d, nil
+}
+
+// Sinonimos lista los sinónimos (RF-87); con soloActivos, sin los apagados.
+func (s *Servicio) Sinonimos(ctx context.Context, soloActivos bool) ([]dominio.Sinonimo, error) {
+	return s.repo.ListarSinonimos(ctx, s.base.Lector(), soloActivos)
+}
+
+// CrearSinonimo carga un sinónimo activo. Una CATEGORIA exige una categoría
+// activa. Rige desde la próxima búsqueda.
+func (s *Servicio) CrearSinonimo(ctx context.Context, d dominio.DatosSinonimo) (dominio.Sinonimo, error) {
+	d, err := d.Validar()
+	if err != nil {
+		return dominio.Sinonimo{}, err
+	}
+	var x dominio.Sinonimo
+	err = s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		if d.Tipo == dominio.SinonimoCategoria {
+			c, err := s.repo.LeerCategoria(ctx, tx, d.CategoriaID)
+			if err != nil {
+				return err
+			}
+			if !c.Activo {
+				return dominio.ErrPadreInactivo
+			}
+		}
+		id, err := s.repo.InsertarSinonimo(ctx, tx, d, s.ahora())
+		if err != nil {
+			return err
+		}
+		x, err = s.repo.LeerSinonimo(ctx, tx, id)
+		return err
+	})
+	if err != nil {
+		return dominio.Sinonimo{}, fmt.Errorf("crear sinónimo: %w", err)
+	}
+	return x, nil
+}
+
+// FijarSinonimoActivo prende o apaga un sinónimo; apagado deja de aplicarse en
+// la próxima búsqueda (CP-65).
+func (s *Servicio) FijarSinonimoActivo(ctx context.Context, id int64, activo bool) (dominio.Sinonimo, error) {
+	var x dominio.Sinonimo
+	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		if _, err := s.repo.LeerSinonimo(ctx, tx, id); err != nil {
+			return err
+		}
+		if err := s.repo.FijarActivoSinonimo(ctx, tx, id, activo, s.ahora().Truncate(time.Millisecond)); err != nil {
+			return err
+		}
+		var err error
+		x, err = s.repo.LeerSinonimo(ctx, tx, id)
+		return err
+	})
+	if err != nil {
+		return dominio.Sinonimo{}, fmt.Errorf("sinónimo %d: %w", id, err)
+	}
+	return x, nil
+}

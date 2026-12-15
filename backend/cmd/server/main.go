@@ -318,6 +318,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcCatalogo.FijarAlertaCosto(dinero.PuntosBasicos(features.AlertaCostoPB))
 	// Fotos de boletas (RF-41, ADR 0057): carpeta propia 0700 (se crea al guardar la primera), fuera del backup.
 	discoBoletas := boletasdisco.ParaServicio(boletasdisco.Nuevo(cfg.DirDatos))
+	svcCatalogo.FijarBusqueda(catalogo.ConfigBusqueda{Tolerante: features.Busqueda.Tolerante, DiasMasVendidos: features.Busqueda.DiasMasVendidos})
 
 	// Ofertas (T-PC5-01, RF-14, RN-25): el margen mínimo por defecto sale del flag oferta_margen_minimo_pb.
 	svcOfertas := ofertas.Nuevo(base, ofertassqlite.NuevoRepositorio(base), ofertascatalogo.Nuevo(svcCatalogo),

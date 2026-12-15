@@ -76,6 +76,8 @@ func traducirUnico(err error) error {
 		return dominio.ErrCodigoBarraRepetido
 	case strings.Contains(m, "compra.archivo_path"):
 		return dominio.ErrBoletaYaCargada
+	case strings.Contains(m, "sinonimo_unico"):
+		return dominio.ErrSinonimoRepetido
 	case strings.Contains(m, ".nombre"):
 		return dominio.ErrNombreRepetido
 	}
@@ -112,4 +114,11 @@ func (*Repositorio) Dueno(ctx context.Context, q db.Ejecutor) (int64, bool, erro
 		return 0, false, fmt.Errorf("buscar el Dueño: %w", err)
 	}
 	return id, tienePIN, nil
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }

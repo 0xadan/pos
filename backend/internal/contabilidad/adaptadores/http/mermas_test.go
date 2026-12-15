@@ -1,0 +1,171 @@
+// API de mermas y consumo interno (T-PC5-07): RF-51, CP-15.
+package http_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"testing"
+)
+
+type bajaJSON struct {
+	ID                    int64  `json:"id"`
+	Producto              string `json:"producto"`
+	Tipo                  string `json:"tipo"`
+	CantidadMilesimas     int64  `json:"cantidad_milesimas"`
+	CostoUnitarioCentavos int64  `json:"costo_unitario_centavos"`
+	CostoCentavos         int64  `json:"costo_centavos"`
+	CostoReal             bool   `json:"costo_real"`
+	Motivo                string `json:"motivo"`
+	Usuario               string `json:"usuario"`
+	FechaHora             string `json:"fecha_hora"`
+}
+
+type listaBajas struct {
+	Desde, Hasta  string
+	Mermas        []bajaJSON `json:"mermas"`
+	CostoMerma    int64      `json:"costo_merma_centavos"`
+	CostoConsumo  int64      `json:"costo_consumo_centavos"`
+	CostoTotal    int64      `json:"costo_total_centavos"`
+	CostoEstimado bool       `json:"costo_estimado"`
+	PorProducto   []struct {
+		ProductoID        int64  `json:"producto_id"`
+		Tipo              string `json:"tipo"`
+		CantidadMilesimas int64  `json:"cantidad_milesimas"`
+		CostoCentavos     int64  `json:"costo_centavos"`
+	} `json:"por_producto"`
+}
+
+// productoMerma inserta un producto con costo y devuelve su id.
+func (a *api) productoMerma(nombre, tipo string, costo int64, real int) int64 {
+	a.t.Helper()
+	f := "2026-11-01T12:00:00.000Z"
+	var cat int64
+	if err := a.base.Lector().QueryRowContext(a.t.Context(), "SELECT id FROM categoria ORDER BY id LIMIT 1").Scan(&cat); err != nil {
+		a.t.Fatal(err)
+	}
+	extra, vals := "precio_venta_centavos", "100000"
+	if tipo == "PESABLE" {
+		extra, vals = "plu, precio_kg_centavos", "150, 100000"
+	}
+	if tipo == "PRECIO_LIBRE" {
+		extra, vals = "codigo_generico, margen_estimado_pb", "'09', 3000"
+	}
+	r, err := a.base.Escritor().ExecContext(a.t.Context(), fmt.Sprintf(`INSERT INTO producto (nombre, categoria_id, tipo, %s,
+		costo_centavos, costo_real, precio_actualizado_en, activo, created_at, updated_at)
+		VALUES (?, ?, ?, %s, ?, ?, ?, 1, ?, ?)`, extra, vals), nombre, cat, tipo, costo, real, f, f, f)
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	id, _ := r.LastInsertId()
+	return id
+}
+
+func bajaDe(t *testing.T, r respuesta) bajaJSON {
+	t.Helper()
+	var b bajaJSON
+	if err := json.Unmarshal(r.cuerpo, &b); err != nil {
+		t.Fatalf("cuerpo %s: %v", r.cuerpo, err)
+	}
+	return b
+}
+
+// RF-51 CP-15: merma y consumo interno guardan el costo del momento, el operador y la hora, y el resumen del
+// período suma lo que resta de la ganancia, por tipo y por producto.
+func TestMermas_FlujoYResumen_CP15(t *testing.T) {
+	a := nuevaAPI(t, true)
+	leche := a.productoMerma("Leche 1L", "NORMAL", 70000, 1)
+	jamon := a.productoMerma("Jamón cocido", "PESABLE", 40001, 0)
+
+	b := bajaDe(t, a.post("/api/mermas", fmt.Sprintf(`{"producto_id":%d,"tipo":"MERMA","cantidad_milesimas":2000,"motivo":" Vencida "}`, leche)).quiere(t, 201))
+	if b.Producto != "Leche 1L" || b.Tipo != "MERMA" || b.CantidadMilesimas != 2000 || b.CostoUnitarioCentavos != 70000 ||
+		b.CostoCentavos != 140000 || !b.CostoReal || b.Motivo != "Vencida" || b.Usuario != "Dueño" || b.FechaHora != "2026-12-02T00:30:00.000Z" {
+		t.Errorf("baja = %+v", b)
+	}
+	// 0,5 kg × $400,01 = $200,005 → 20001 centavos (mitad lejos de cero).
+	c := bajaDe(t, a.post("/api/mermas", fmt.Sprintf(`{"producto_id":%d,"tipo":"CONSUMO_INTERNO","cantidad_milesimas":500,"motivo":"Merienda"}`, jamon)).quiere(t, 201))
+	if c.CostoCentavos != 20001 || c.CostoReal {
+		t.Errorf("consumo = %+v", c)
+	}
+	// El costo cambia después: la baja guardada no se mueve.
+	if _, err := a.base.Escritor().ExecContext(t.Context(), "UPDATE producto SET costo_centavos = 99999 WHERE id = ?", leche); err != nil {
+		t.Fatal(err)
+	}
+
+	var l listaBajas
+	_ = json.Unmarshal(a.get("/api/mermas").quiere(t, 200).cuerpo, &l)
+	if l.Desde != "2026-12-01" || l.Hasta != "2026-12-01" || len(l.Mermas) != 2 || l.Mermas[0].ID != c.ID ||
+		l.CostoMerma != 140000 || l.CostoConsumo != 20001 || l.CostoTotal != 160001 || !l.CostoEstimado ||
+		l.Mermas[1].CostoUnitarioCentavos != 70000 {
+		t.Errorf("lista = %+v", l)
+	}
+	if len(l.PorProducto) != 2 || l.PorProducto[0].ProductoID != leche || l.PorProducto[0].CostoCentavos != 140000 ||
+		l.PorProducto[1].Tipo != "CONSUMO_INTERNO" || l.PorProducto[1].CantidadMilesimas != 500 {
+		t.Errorf("por producto = %+v", l.PorProducto)
+	}
+
+	// Período sin bajas: listas vacías (no null) y ceros.
+	r := a.get("/api/mermas?desde=2026-01-01&hasta=2026-01-31").quiere(t, 200)
+	var v listaBajas
+	_ = json.Unmarshal(r.cuerpo, &v)
+	if len(v.Mermas) != 0 || v.CostoTotal != 0 || v.CostoEstimado || !contiene(r.cuerpo, `"mermas":[]`) || !contiene(r.cuerpo, `"por_producto":[]`) {
+		t.Errorf("vacío = %s", r.cuerpo)
+	}
+}
+
+func contiene(b []byte, s string) bool {
+	return len(b) >= len(s) && string(b) != "" && indice(string(b), s) >= 0
+}
+
+func indice(a, b string) int {
+	for i := 0; i+len(b) <= len(a); i++ {
+		if a[i:i+len(b)] == b {
+			return i
+		}
+	}
+	return -1
+}
+
+// RF-51: errores con mensaje en rioplatense.
+func TestMermas_Errores(t *testing.T) {
+	a := nuevaAPI(t, true)
+	leche := a.productoMerma("Leche 1L", "NORMAL", 70000, 1)
+	libre := a.productoMerma("Varios", "PRECIO_LIBRE", 0, 0)
+	baja := a.productoMerma("Viejo", "NORMAL", 100, 1)
+	if _, err := a.base.Escritor().ExecContext(t.Context(), "UPDATE producto SET activo = 0, deleted_at = '2026-11-02T00:00:00.000Z' WHERE id = ?", baja); err != nil {
+		t.Fatal(err)
+	}
+	pedir := func(prod int64, tipo string, cant int64, motivo string) respuesta {
+		return a.post("/api/mermas", fmt.Sprintf(`{"producto_id":%d,"tipo":%q,"cantidad_milesimas":%d,"motivo":%q}`, prod, tipo, cant, motivo))
+	}
+	pedir(leche, "OTRO", 1000, "x").quiereError(t, 400, "datos_invalidos", "El tipo tiene que ser merma o consumo interno.")
+	pedir(leche, "MERMA", 0, "x").quiereError(t, 400, "datos_invalidos", "La cantidad tiene que ser mayor a cero.")
+	pedir(leche, "MERMA", -1000, "x").quiereError(t, 400, "datos_invalidos", "La cantidad tiene que ser mayor a cero.")
+	pedir(leche, "MERMA", 1500, "x").quiereError(t, 400, "datos_invalidos", "Este producto se cuenta por unidad: poné una cantidad entera.")
+	pedir(leche, "MERMA", 1000, "  ").quiereError(t, 400, "datos_invalidos", "Escribí el motivo.")
+	pedir(leche, "MERMA", 1000, string(make([]byte, 0))+fmt.Sprintf("%0121d", 0)).quiereError(t, 400, "datos_invalidos", "El motivo puede tener hasta 120 caracteres.")
+	pedir(0, "MERMA", 1000, "x").quiereError(t, 400, "datos_invalidos", "Elegí un producto.")
+	pedir(9999, "MERMA", 1000, "x").quiereError(t, 404, "no_existe", "Ese producto no existe.")
+	pedir(baja, "MERMA", 1000, "x").quiereError(t, 409, "producto_inactivo", "Ese producto está dado de baja.")
+	pedir(libre, "MERMA", 1000, "x").quiereError(t, 409, "producto_no_aplica", "Ese producto no se puede dar de baja: es de precio libre.")
+	a.post("/api/mermas", `no es json`).quiere(t, 400)
+	a.get("/api/mermas?desde=2026-02-01&hasta=2026-01-01").quiereError(t, 400, "datos_invalidos", "El período tiene que ser fechas AAAA-MM-DD, con «desde» no posterior a «hasta».")
+	a.get("/api/mermas?desde=ayer").quiere(t, 400)
+	var l listaBajas
+	_ = json.Unmarshal(a.get("/api/mermas").quiere(t, 200).cuerpo, &l)
+	if len(l.Mermas) != 0 {
+		t.Errorf("los rechazos no guardan nada: %+v", l.Mermas)
+	}
+}
+
+// RN-21 / CLAUDE.md: la tabla es de solo agregado.
+func TestMermas_SoloAgregado(t *testing.T) {
+	a := nuevaAPI(t, true)
+	leche := a.productoMerma("Leche 1L", "NORMAL", 70000, 1)
+	b := bajaDe(t, a.post("/api/mermas", fmt.Sprintf(`{"producto_id":%d,"tipo":"MERMA","cantidad_milesimas":1000,"motivo":"Rota"}`, leche)).quiere(t, 201))
+	if _, err := a.base.Escritor().ExecContext(t.Context(), "UPDATE merma_consumo SET motivo = 'otro' WHERE id = ?", b.ID); err == nil {
+		t.Error("UPDATE debería fallar")
+	}
+	if _, err := a.base.Escritor().ExecContext(t.Context(), "DELETE FROM merma_consumo WHERE id = ?", b.ID); err == nil {
+		t.Error("DELETE debería fallar")
+	}
+}

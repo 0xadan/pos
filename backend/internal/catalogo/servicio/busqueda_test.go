@@ -362,6 +362,9 @@ func TestBuscarProductos_TopeHayMas_RF01(t *testing.T) {
 // encuentra los "Jamón" con acento y "mananita" los "Mañanita".
 func TestBuscarProductos_ARTICULOS1_RF01(t *testing.T) {
 	e := nuevoEntorno(t, true)
+	// Esto es RF-01 puro: con la búsqueda tolerante (RF-87) «jamon» también
+	// trae «jabón» (un error de tipeo), y eso lo prueban busqueda_tolerante_test.go.
+	e.svc.FijarBusqueda(servicio.ConfigBusqueda{Tolerante: false, DiasMasVendidos: 30})
 	if _, err := e.svc.ImportarStarPOS(conCaja(t), leerCSVRepo(t, "ARTICULOS1.csv"), dominio.OpcionesImportacion{}); err != nil {
 		t.Fatalf("ImportarStarPOS: %v", err)
 	}

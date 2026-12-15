@@ -141,6 +141,15 @@ type Repositorio interface {
 	// con el primer código de unidad del producto y la unidad (sin pack).
 	LeerResultadosBusqueda(ctx context.Context, q db.Ejecutor, ids []int64) ([]FilaBusqueda, error)
 
+	// Sinónimos de búsqueda y más vendidos (T-PC5-11, RF-87).
+	LeerSinonimo(ctx context.Context, q db.Ejecutor, id int64) (dominio.Sinonimo, error)
+	ListarSinonimos(ctx context.Context, q db.Ejecutor, soloActivos bool) ([]dominio.Sinonimo, error)
+	// InsertarSinonimo: uno repetido da dominio.ErrSinonimoRepetido.
+	InsertarSinonimo(ctx context.Context, q db.Ejecutor, d dominio.DatosSinonimo, ahora time.Time) (int64, error)
+	FijarActivoSinonimo(ctx context.Context, q db.Ejecutor, id int64, activo bool, ahora time.Time) error
+	// MasVendidos: tickets distintos por producto desde «desde».
+	MasVendidos(ctx context.Context, q db.Ejecutor, desde time.Time) (map[int64]int, error)
+
 	// ContarCodigos cuenta los códigos de barras de un producto.
 	ContarCodigos(ctx context.Context, q db.Ejecutor, productoID int64) (int, error)
 	LeerCodigo(ctx context.Context, q db.Ejecutor, codigo string) (dominio.CodigoBarra, error)
@@ -251,6 +260,10 @@ type Servicio struct {
 	// T-PC4-01: exportación de PLU a la balanza (10.4).
 	balanza estadoBalanza
 
+	// RF-87: búsqueda tolerante y orden por más vendidos.
+	busq ConfigBusqueda
+	vend cacheVendidos
+
 	// RF-56: fotos de productos.
 	fotos  ArchivosFoto // nil = sin carpeta de fotos
 	muFoto sync.Mutex   // una escritura de foto a la vez
@@ -279,7 +292,7 @@ func Nuevo(b *db.Base, repo Repositorio, r reloj.Reloj, aud *auditoria.Servicio)
 
 // NuevoConConfig arma el servicio inyectando la configuración del importador StarPOS.
 func NuevoConConfig(b *db.Base, repo Repositorio, r reloj.Reloj, aud *auditoria.Servicio, cfg dominio.ConfigImportador) *Servicio {
-	return &Servicio{base: b, repo: repo, reloj: r, aud: aud, cfgImp: cfg}
+	return &Servicio{base: b, repo: repo, reloj: r, aud: aud, cfgImp: cfg, busq: ConfigBusquedaPorDefecto()}
 }
 
 // ConfigImportador devuelve la configuración vigente del importador StarPOS.
