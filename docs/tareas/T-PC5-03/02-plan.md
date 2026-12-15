@@ -18,7 +18,7 @@ Por API, el Dueño pide el cartel de una oferta y recibe un PDF A4 vertical de u
 | `backend/internal/ofertas/adaptadores/http/rutas.go` | M | `GET /api/ofertas/{id}/cartel.pdf` |
 | `backend/internal/shared/permisos/rutas.go` (+ `ofertas_test.go`) | M | La ruta nueva en `Vedadas` (como el resto del ABM de ofertas) |
 | `backend/cmd/server/main.go`, `backend/cmd/server/ofertas_test.go` | M | `svcOfertas.ConComercio(comercio.NombreFantasia)`; prueba HTTP punta a punta |
-| `docs/decisiones/0061-carteles-pdf-propio.md`, `CHANGELOG.md` | N/M | ADR del escritor PDF propio; cambio visible |
+| `docs/decisiones/0061-escritor-pdf-propio.md`, `CHANGELOG.md` | N/M | ADR del escritor PDF propio; cambio visible |
 
 ## Diseño
 - **Módulos:** `ofertas` (contenido y ruta) y `shared/pdf` (formato). No hay sistema externo: generar un PDF es serializar, como armar JSON o ESC/POS, así que no hay puerto ni adaptador falso. Offline: nada sale de la PC.
