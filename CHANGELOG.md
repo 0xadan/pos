@@ -91,6 +91,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - Los precios calculados (costo + margen o aumento por %) se redondean **siempre hacia arriba de a $50**. Por ejemplo, $1.587,60 queda en $1.600.
 
 ### Corregido
+- Auditoría PC-4 (H4): las notas para el turno siguiente ahora guardan el turno que estaba abierto cuando se escribieron (o nada, si no había), como dice el modelo de datos. Migración 0040; las notas viejas quedan sin ese dato.
 - T-PC4-03: al apagar el programa mientras se está conectando Google Drive, ahora se corta y se espera esa conexión antes de cerrar la base (H5 PC-4).
 - Auditoría PC-4 (H3): un Cajero ya no puede fijar ni subir el límite de fiado de un cliente sin el PIN del Dueño (`pin` en `POST /api/clientes` y `PUT /api/clientes/{id}`); el cambio queda auditado como `LIMITE_FIADO_CAMBIADO` con quién lo hizo y quién lo autorizó. Si el límite no cambia no pide PIN, y el Dueño sigue sin PIN.
 - Auditoría PC-4 (H1): al apagar el servidor la base ahora siempre queda cerrada limpia (sin el archivo `pos.db-wal` suelto). Antes, si el apagado cortaba una escritura en curso, el último cierre era de solo lectura y no borraba el `-wal`; no se perdían datos, pero la prueba de apagado fallaba casi siempre.

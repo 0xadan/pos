@@ -12,9 +12,9 @@ import (
 )
 
 // InsertarNota agrega una nota pendiente (RF-91).
-func (*Repositorio) InsertarNota(ctx context.Context, q db.Ejecutor, texto string, usuarioID, dispositivoID int64, ahora time.Time) (int64, error) {
-	res, err := q.ExecContext(ctx, `INSERT INTO nota_turno (texto, creada_por, dispositivo_id, creada_en)
-		VALUES (?, ?, ?, ?)`, texto, usuarioID, dispositivoID, db.Fecha(ahora))
+func (*Repositorio) InsertarNota(ctx context.Context, q db.Ejecutor, texto string, usuarioID, dispositivoID, turnoOrigenID int64, ahora time.Time) (int64, error) {
+	res, err := q.ExecContext(ctx, `INSERT INTO nota_turno (texto, creada_por, dispositivo_id, turno_origen_id, creada_en)
+		VALUES (?, ?, ?, ?, ?)`, texto, usuarioID, dispositivoID, nuloSiCero(turnoOrigenID), db.Fecha(ahora))
 	if err != nil {
 		return 0, fmt.Errorf("guardar la nota: %w", err)
 	}
@@ -22,7 +22,7 @@ func (*Repositorio) InsertarNota(ctx context.Context, q db.Ejecutor, texto strin
 }
 
 const selectNota = `SELECT n.id, n.texto, n.creada_por, uc.nombre, n.creada_en,
-	COALESCE(n.hecha_por, 0), COALESCE(uh.nombre, ''), COALESCE(n.hecha_en, '')
+	COALESCE(n.hecha_por, 0), COALESCE(uh.nombre, ''), COALESCE(n.hecha_en, ''), COALESCE(n.turno_origen_id, 0)
 	FROM nota_turno n
 	JOIN usuario uc ON uc.id = n.creada_por
 	LEFT JOIN usuario uh ON uh.id = n.hecha_por`
@@ -32,7 +32,7 @@ func leerNota(sc interface{ Scan(...any) error }) (dominio.NotaTurno, error) {
 		n             dominio.NotaTurno
 		creada, hecha string
 	)
-	if err := sc.Scan(&n.ID, &n.Texto, &n.CreadaPorID, &n.CreadaPor, &creada, &n.HechaPorID, &n.HechaPor, &hecha); err != nil {
+	if err := sc.Scan(&n.ID, &n.Texto, &n.CreadaPorID, &n.CreadaPor, &creada, &n.HechaPorID, &n.HechaPor, &hecha, &n.TurnoOrigenID); err != nil {
 		return n, err
 	}
 	var err error
@@ -98,4 +98,11 @@ func (r *Repositorio) MarcarNotaHecha(ctx context.Context, q db.Ejecutor, id, us
 		return err
 	}
 	return dominio.ErrNotaYaHecha
+}
+
+func nuloSiCero(id int64) any {
+	if id == 0 {
+		return nil
+	}
+	return id
 }

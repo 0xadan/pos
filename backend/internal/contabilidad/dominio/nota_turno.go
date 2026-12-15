@@ -17,9 +17,11 @@ type NotaTurno struct {
 	CreadaPorID int64
 	CreadaPor   string
 	CreadaEn    time.Time
-	HechaPorID  int64
-	HechaPor    string
-	HechaEn     time.Time
+	// TurnoOrigenID es el turno abierto al escribirla; 0 si no había.
+	TurnoOrigenID int64
+	HechaPorID    int64
+	HechaPor      string
+	HechaEn       time.Time
 }
 
 // Hecha dice si la nota ya se marcó.
