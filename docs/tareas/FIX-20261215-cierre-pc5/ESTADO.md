@@ -1,6 +1,6 @@
 # Estado — CIERRE-PC-5 (modo backend)
 
-Fase actual: auditoría integrada; H1, H2, H14 corregidos y H3 hecho (iteraciones 3 a 6); faltan H15 y H16 (IMPORTANTES nuevos de la revisión H3), e2e entera, rendimiento, CIERRE-PC-5.md y tag
+Fase actual: auditoría integrada; H1, H2, H14 y H15 corregidos y H3 hecho (iteraciones 3 a 7); falta H16 (IMPORTANTE de la revisión H3), e2e entera, rendimiento, CIERRE-PC-5.md y tag
 
 ## Hecho (iteración 1, carril c2, 2026-12-15)
 - Paso 2: las 12 tareas de PC-5 están `F7 — cerrada salvo [Frontend]` (T-PC5-09 tildada por error, ver H2).
@@ -22,8 +22,10 @@ Fase actual: auditoría integrada; H1, H2, H14 corregidos y H3 hecho (iteracione
 ## Hecho (iteración 6, carril c2)
 - H3 en `corregir/pc-5-4`: revisión tardía de T-PC5-08 y T-PC5-11 con `revisor-dinero`, `-fiscal`, `-seguridad`, `-datos` y `-pruebas` (8 mutaciones, 1 sobrevivió). Resultado en `AUDITORIA-PC-5.md` → «Revisión H3»: 0 BLOQUEANTE, **2 IMPORTANTE nuevos (H15 devoluciones juzgadas por venta y no por pago; H16 NC trabada invisible)**, 4 MENOR (H17 índices a medir, H18 caché de más vendidos, H19 varios de conciliación, H20 borde de 24 h). El carril verificó H15 y H16 leyendo el código. Solo documentos: sin `make test` (no hay código cambiado).
 
+## Hecho (iteración 7, carril c2)
+- H15 en `corregir/pc-5-5`: la devolución sin NC se juzga por medio digital devuelto (`leerTramos` en `fiscal/adaptadores/sqlite/conciliacion.go`, `TramoDevolucion` y `SinNC` en el dominio, filtro por `CUITs()` en el servicio). Tramo facturado = lo devuelto supera lo cobrado del medio sin Factura C con CAE (propia o del cobro recibido vinculado); con NC = alguna `devolucion_nc` contra la factura de un pago del medio; CUIT = el menor de esas facturas (el pago negativo no identifica su origen). Prueba roja primero: 3 de 5 casos fallaban (CUIT A en vez de B, falso positivo con factura descartada, NC contra otra factura tapaba el QR). Contrato JSON sin cambios de campos; nota de semántica en FRONTEND-PENDIENTE y precisión en ADR 0056 #5. revisor-fiscal: 0 bloq/0 imp (menores tomados: facturado por monto, casos nuevos, ADR); revisor-pruebas: 3 mutaciones sobrevivían → se sumaron 3 pruebas (dos tramos, medio con un pago sin factura con borde 100000/100001, cobro recibido vinculado) y las 4 mutaciones (filtro, `dev > sinFactura` quitado y `>=`, rama cobro recibido) mueren. `make test` ✅ (Go 99 ok, Vitest 122/3669, kit 31 OK; 487 s), `make lint` ✅ (svelte-check 924, 0/0). Dueño delegado APROBADO (comprobó la prueba roja contra main y `go test ./internal/fiscal/...` en verde en la rama; observación menor para H19: `sinFactura` no descuenta devoluciones anteriores sin NC).
+
 ## Próximo paso (orden)
-4. H15 en `corregir/pc-5-5` (flujo `corregir`: prueba que falla primero con venta mixta de dos CUIT y devolución de un solo pago; revisor-fiscal y revisor-pruebas; Dueño delegado).
 4b. H16 en `corregir/pc-5-6` (NC `RechazadaARCA` o `PendienteCAE` > 24 h → inconsistencia de su CUIT).
 5. `make test` y `make test-e2e` enteros en verde; `revisor-rendimiento` sin carga → `RENDIMIENTO-PC-5.md` (incluye T-PC5-11 y medir H17 con historia de varios años).
 6. `CIERRE-PC-5.md` (modelo: `CIERRE-PC-4.md`; criterio de la sección 9: oferta en < 5 min, ≥ 50% con costo real y rentabilidad neta con comisiones → validación final), Dueño delegado, tag `backend-pc-5`, `cola.py terminar CIERRE-PC-5`.
