@@ -93,7 +93,7 @@ Antes de la primera prueba del frontend: `make frontend-deps` (y una vez `pnpm e
   - ARCA (WSAA, homologación o producción según `POS_ARCA`) solo al probar la conexión de un CUIT o al pedir un TA (ADR 0037).
   - WSFEv1 (`wswhomo` o `servicios1` según `POS_ARCA`) solo al facturar, consultar un comprobante o refrescar las condiciones IVA del receptor (`FEParamGetCondicionIvaReceptor`, como máximo una vez por día y después de emitir, nunca al abrir el cobro; ADR 0038, ADR 0041).
   - Google Drive (ADR 0051) solo al conectar (pedir el código y sondear hasta que se autoriza, en `oauth2.googleapis.com`), al refrescar el access token (`oauth2.googleapis.com`), al desconectar (revocar el token, `oauth2.googleapis.com`) y, en `www.googleapis.com`, al crear la carpeta «POS Backups», subir un backup o consultar una subida; la cola sube un backup por vez y nunca dentro de la transacción del cierre.
-  - Los tokens de Drive y de WSFEv1 van únicamente en el encabezado de autorización.
+  - El access token de Drive y el de WSFEv1 viajan en el encabezado de autorización (el de WSFEv1 va en `<Auth>` del SOAP; el `refresh_token` de Drive va en el cuerpo de `/token` y `/revoke`, como exige Google); ningún token va en la URL ni en logs.
   - Gemini (`generativelanguage.googleapis.com`) recibe la foto de un producto solo cuando se pide «Quitar fondo» (RF-56, ADR 0053); la clave va únicamente en `x-goog-api-key`. Las fotos viven en `<POS_DIR_DATOS>/fotos/` y no entran en el backup.
   - El subcomando `pos-server homologacion` (ADR 0049) habla con WSAA y WSFEv1 de homologación solo al correrlo a mano, con `POS_ARCA=homologacion` (incluye `FECompUltimoAutorizado`, `FECompConsultar` y `FEParamGetCondicionIvaReceptor` dentro de la corrida); nunca abre la base del local.
 
