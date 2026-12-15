@@ -203,7 +203,7 @@ Las intervenciones físicas y las operaciones con cuentas o servicios reales se 
 
 - [ ] **T-PC5-01 Ofertas en caja.** Precio, combo, cantidad y vigencia aplicados al escanear, convivencia con la agrupación de RF-60; venta cruzada con aviso en caja (RF-84), piso de margen (RN-25) y simulador (RF-85 b) (RF-14, RN-18).
   *Acepta:* CP-26, CP-58 a CP-61 y escenario "La oferta se aplica en caja" de HU-11.
-- [ ] **T-PC5-02 Diseñador de imagen.** Plantillas de posteo y de Estado, copiar imagen y texto, abrir WhatsApp Web (RF-57, RF-73).
+- [ ] **T-PC5-02 Diseñador de imagen.** *(cerrada salvo [Frontend]: backend listo, falta la pantalla «Publicar» de Ofertas)* Plantillas de posteo y de Estado, copiar imagen y texto, abrir WhatsApp Web (RF-57, RF-73).
   *Acepta:* escenario "Publicar una oferta desde la PC" de HU-11 y HU-22.
 - [ ] **T-PC5-03 Carteles A4/PDF.** Desde las ofertas (RF-16).
   *Acepta:* PDF A4 de una oferta con producto, precio y vigencia.
