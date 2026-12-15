@@ -172,6 +172,7 @@ type Servicio struct {
 	fiadoEnabled bool
 	pub          PublicadorOutbox
 	crearBackup  func(context.Context, int64, registro.Secreto) error
+	salud        *salud
 
 	// Receptor del cobro de cuenta (T-PC3-12): inyectadas para no importar fiscal.
 	topeReceptor    func() dinero.Centavos

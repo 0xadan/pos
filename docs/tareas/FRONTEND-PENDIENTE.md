@@ -22,6 +22,12 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Falta probar en pantalla: escenario `@PC-4` «Backup del Cierre Z en Drive» y CP-19, con Playwright `configuracion-backup-drive.spec.ts` (`POS_DRIVE=falso`): conectar con PIN, ver el código y la URL, «Conectada», Z con frase y backup «Subido», Z sin red y backup «Pendiente».
 - Notas para el diseño: estados Desconectada, Esperando autorización (código grande y URL), Conectada, y error; cada backup con su estado (Pendiente, Subiendo, Subido, Falló) y el botón Reintentar. Conectar y desconectar piden PIN.
 
+## T-PC4-04 — Resumen diario y avisos de salud
+- Pantalla o sección: banda de avisos en la caja (al abrir el turno), lista de avisos en la previa y el resultado del Cierre Z, botón «Enviar resumen» tras el Z y en la lista de cierres (F6).
+- Rutas: `GET /api/salud/avisos`, `POST /api/caja/turno/cierre-z/previa` y `POST /api/caja/turno/cierre-z` (campo `avisos`), `GET /api/caja/cierres/{id}/resumen-diario`.
+- Teclas: ninguna.
+- Falta probar en pantalla: `@PC-4` HU-19 «Aviso de backup fallido» y «Resumen diario por WhatsApp» (Playwright, `POS_DRIVE=falso`).
+- Notas para el diseño: dos niveles (advertencia, grave); sin avisos no se muestra nada; el resumen se abre en `wa.me` sin teléfono y se puede copiar el texto. Contrato completo en `docs/tareas/T-PC4-04/02-plan.md`. El 404 de un cierre que no existe o sigue abierto usa el código `no_existe`.
 ## T-PC4-05 — Informe de aperturas de cajón y anulaciones
 - Pantalla o sección: «Informe de control» dentro de Informes (junto al informe de ventas), con el mismo selector de período.
 - Rutas: `GET /api/informes/control?desde&hasta`, `GET /api/informes/control.csv?desde&hasta`.

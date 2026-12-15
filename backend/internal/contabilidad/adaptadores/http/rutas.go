@@ -38,6 +38,8 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("POST /api/caja/turno/cierre-z", m.cierreZ)
 		mux.HandleFunc("GET /api/caja/cierres", m.listarCierres)
 		mux.HandleFunc("POST /api/caja/cierres/{id}/reimprimir", m.reimprimirCierre)
+		mux.HandleFunc("GET /api/caja/cierres/{id}/resumen-diario", m.resumenDiario)
+		mux.HandleFunc("GET /api/salud/avisos", m.avisosSalud)
 		mux.HandleFunc("GET /api/clientes", m.listarClientes)
 		mux.HandleFunc("POST /api/clientes", m.crearCliente)
 		mux.HandleFunc("GET /api/clientes/deudores", m.listarDeudores)
