@@ -1,0 +1,391 @@
+// RF-14 RF-84 RN-18 RN-25 RN-21 CP-26 CP-58 CP-59 CP-61 @PC-5 HU-11 T-PC5-01 (tanda 2b): ofertas en caja por HTTP
+// contra el servidor real (run), con adaptadores falsos y sin red. El reloj del proceso es el real: las vigencias se
+// arman alrededor de time.Now() (ayer a +10 días).
+//
+// API de producción que dev-backend tiene que crear/cablear (cmd/server/main.go, pos/adaptadores/http):
+//
+//	svcPOS.ConOfertas(posofertas.Nuevo(svcOfertas)) (y las rutas del ABM ya montadas en la tanda 2a), más tres rutas de caja
+//	(bajo sesion.Exigir + ProtegerOrigen + turno abierto, permitidas al Cajero en shared/permisos.Permitidas):
+//	  GET  /api/caja/ofertas/aviso            → 200 {"aviso": null | {oferta_id, titulo, texto, descuento_centavos, ya_mostrado,
+//	                                               complemento:{producto_id, nombre, tipo, plu|null, cantidad_milesimas}}}
+//	  POST /api/caja/ofertas/aviso/mostrado   {oferta_id} → 200 {"aviso_id"} (idempotente); 404 sin_ticket «No hay un ticket abierto.»;
+//	                                               409 aviso_no_corresponde «Ese aviso ya no corresponde.»
+//	  POST /api/caja/ofertas/aviso/aceptado   {oferta_id} → 200 {"aviso_id"} (mismo aviso; crea el «mostrado» si faltaba)
+//	  Supr de un AJUSTE de oferta → 400 datos_invalidos «El descuento de la oferta se quita solo: sacá el producto que lo da.»
+//	TestPermisos_TodosLosPatronesClasificados (ya existe) queda verde cuando esas tres rutas estén registradas.
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+)
+
+const formatoFecha = "2006-01-02T15:04:05.000Z"
+
+type cajaOfertas struct {
+	cajaOperador
+	e ejecucion
+}
+
+func arrancarOfertas(t *testing.T) cajaOfertas {
+	t.Helper()
+	env, dir := envBase(t)
+	fijarPINPrevio(t, env)
+	e := arrancar(t, env)
+	c := cajaOfertas{e: e, cajaOperador: cajaOperador{
+		clienteAPI: clienteAPI{t: t, addr: e.addr, client: &http.Client{Timeout: 10 * time.Second}, cookie: sembrarSesion(t, dir)},
+		origin:     map[string]string{"Origin": "http://" + e.addr},
+		dir:        dir,
+	}}
+	if s, b := c.post("/api/caja/turno/apertura", json.RawMessage(aperturaCuerpo)); s != http.StatusCreated {
+		t.Fatalf("apertura de turno = %d %s", s, b)
+	}
+	return c
+}
+
+func (c cajaOfertas) get(ruta string) (int, []byte) {
+	c.t.Helper()
+	return c.pedir("GET", ruta, nil, nil)
+}
+
+func idDe(t *testing.T, b []byte, clave string) int64 {
+	t.Helper()
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatalf("%s: %v", b, err)
+	}
+	var cuerpo struct {
+		ID      int64 `json:"id"`
+		AvisoID int64 `json:"aviso_id"`
+	}
+	if clave != "" {
+		if err := json.Unmarshal(m[clave], &cuerpo); err != nil {
+			t.Fatalf("%q en %s: %v", clave, b, err)
+		}
+	} else if err := json.Unmarshal(b, &cuerpo); err != nil {
+		t.Fatal(err)
+	}
+	if cuerpo.ID <= 0 {
+		cuerpo.ID = cuerpo.AvisoID
+	}
+	if cuerpo.ID <= 0 {
+		t.Fatalf("sin id en %s", b)
+	}
+	return cuerpo.ID
+}
+
+// producto crea un producto por la API con su código; devuelve su id. Pesable: plu y precio por kg.
+func (c cajaOfertas) producto(nombre, tipo string, precio, costo int64, codigo string, plu int) int64 {
+	c.t.Helper()
+	s, b := c.get("/api/categorias")
+	if s != http.StatusOK {
+		c.t.Fatalf("GET /api/categorias = %d %s", s, b)
+	}
+	var cats []struct {
+		ID     int64  `json:"id"`
+		Nombre string `json:"nombre"`
+	}
+	if err := json.Unmarshal(b, &cats); err != nil {
+		c.t.Fatal(err)
+	}
+	var cat int64
+	for _, k := range cats {
+		if k.Nombre == "General" {
+			cat = k.ID
+		}
+	}
+	cuerpo := map[string]any{"referencia": nil, "nombre": nombre, "marca": nil, "categoria_id": cat, "proveedor_id": nil, "tipo": tipo,
+		"codigo_generico": nil, "plu": nil, "costo_centavos": costo, "precio_venta_centavos": precio, "precio_kg_centavos": nil,
+		"margen_estimado_pb": nil}
+	if tipo == "PESABLE" {
+		cuerpo["plu"], cuerpo["precio_venta_centavos"], cuerpo["precio_kg_centavos"] = plu, nil, precio
+	}
+	s, b = c.post("/api/productos", cuerpo)
+	if s != http.StatusCreated {
+		c.t.Fatalf("POST /api/productos %s = %d %s", nombre, s, b)
+	}
+	id := idDe(c.t, b, "")
+	if codigo != "" {
+		if s, b := c.post(fmt.Sprintf("/api/productos/%d/codigos", id), map[string]any{"codigo": codigo, "unidades_por_pack": 1, "precio_pack_centavos": nil}); s != http.StatusCreated {
+			c.t.Fatalf("código de %s = %d %s", nombre, s, b)
+		}
+	}
+	return id
+}
+
+type itemOf struct {
+	Producto int64
+	Cant     int64
+	Rol      string
+}
+
+// oferta arma el cuerpo de POST /api/ofertas, vigente ahora.
+func ofertaBody(titulo, tipo string, items []itemOf, extra map[string]any) map[string]any {
+	its := make([]map[string]any, 0, len(items))
+	for _, it := range items {
+		its = append(its, map[string]any{"producto_id": it.Producto, "cantidad_milesimas": it.Cant, "rol": it.Rol})
+	}
+	m := map[string]any{"titulo": titulo, "tipo": tipo, "items": its,
+		"vigencia_desde": time.Now().UTC().Add(-24 * time.Hour).Format(formatoFecha),
+		"vigencia_hasta": time.Now().UTC().Add(10 * 24 * time.Hour).Format(formatoFecha)}
+	for k, v := range extra {
+		m[k] = v
+	}
+	return m
+}
+
+type ventaHTTP struct {
+	ID                 int64 `json:"id"`
+	TotalFinalCentavos int64 `json:"total_final_centavos"`
+	Items              []struct {
+		ID              int64  `json:"id"`
+		Tipo            string `json:"tipo"`
+		Descripcion     string `json:"descripcion"`
+		OfertaID        *int64 `json:"oferta_id"`
+		ItemAjustadoID  *int64 `json:"item_ajustado_id"`
+		ImporteCentavos int64  `json:"importe_centavos"`
+		Cantidad        int64  `json:"cantidad_milesimas"`
+	} `json:"items"`
+}
+
+func ventaDe(t *testing.T, b []byte) ventaHTTP {
+	t.Helper()
+	var r struct {
+		Venta ventaHTTP `json:"venta"`
+	}
+	if err := json.Unmarshal(b, &r); err != nil || r.Venta.ID == 0 {
+		t.Fatalf("respuesta de venta = %s (%v)", b, err)
+	}
+	return r.Venta
+}
+
+func (c cajaOfertas) escanear(codigo string, mult int) ventaHTTP {
+	c.t.Helper()
+	s, b := c.post("/api/caja/ticket/escanear", map[string]any{"codigo": codigo, "origen": "lector", "multiplicador": mult})
+	if s != http.StatusOK {
+		c.t.Fatalf("escanear %s = %d %s", codigo, s, b)
+	}
+	return ventaDe(c.t, b)
+}
+
+// CP-26 @PC-5 HU-11 («La oferta se aplica en caja»): 2 yogures con la oferta a $3.500 → el ticket marca $3.500 y la
+// venta confirmada queda asociada a la oferta (item_venta.oferta_id).
+func TestEscenarioOfertaSeAplicaEnCaja(t *testing.T) {
+	c := arrancarOfertas(t)
+	yogur := c.producto("Tregar Yogur Bebible 900ml", "NORMAL", 190_000, 110_000, "7795200000011", 0)
+	s, b := c.post("/api/ofertas", ofertaBody("2 Yogures a $3.500", "CANTIDAD", []itemOf{{yogur, 1000, "ITEM"}},
+		map[string]any{"precio_centavos": 350_000, "cantidad_minima": 2}))
+	if s != http.StatusCreated {
+		t.Fatalf("POST /api/ofertas = %d %s", s, b)
+	}
+	ofertaID := idDe(t, b, "oferta")
+
+	if v := c.escanear("7795200000011", 1); v.TotalFinalCentavos != 190_000 {
+		t.Fatalf("1 yogur = %d; quiero 190000", v.TotalFinalCentavos)
+	}
+	v := c.escanear("7795200000011", 1)
+	if v.TotalFinalCentavos != 350_000 {
+		t.Fatalf("2 yogures = %d; quiero 350000 ($3.500, no $3.800)", v.TotalFinalCentavos)
+	}
+	var ajustes, lineasConOferta int
+	for _, it := range v.Items {
+		if it.OfertaID == nil || *it.OfertaID != ofertaID || it.Cantidad == 0 {
+			continue
+		}
+		if it.Tipo == "AJUSTE" && it.ImporteCentavos == -30_000 && it.ItemAjustadoID != nil {
+			ajustes++
+		} else if it.Tipo != "AJUSTE" {
+			lineasConOferta++
+		}
+	}
+	if ajustes != 1 || lineasConOferta != 1 {
+		t.Fatalf("items = %+v; quiero la línea con oferta_id y un AJUSTE de -$300 de la oferta", v.Items)
+	}
+
+	if s, b := c.post("/api/caja/ticket/cobrar", map[string]any{"pagos": []map[string]any{
+		{"medio": "EFECTIVO", "monto_centavos": 350_000, "efectivo_recibido_centavos": 350_000}}}); s != http.StatusOK {
+		t.Fatalf("cobrar = %d %s", s, b)
+	}
+	apagar(t, c.e)
+	base := abrirBase(t, c.dir)
+	var estado string
+	var total int64
+	if err := base.Lector().QueryRowContext(t.Context(), "SELECT estado, total_final_centavos FROM venta WHERE id = ?", v.ID).Scan(&estado, &total); err != nil {
+		t.Fatal(err)
+	}
+	if estado != "Confirmada" || total != 350_000 {
+		t.Errorf("venta = %s por %d; quiero Confirmada por 350000", estado, total)
+	}
+	var n int
+	if err := base.Lector().QueryRowContext(t.Context(), "SELECT count(*) FROM item_venta WHERE venta_id = ? AND oferta_id = ?", v.ID, ofertaID).Scan(&n); err != nil || n != 2 {
+		t.Errorf("ítems de la venta con oferta_id = %d (%v); quiero 2 (línea + ajuste)", n, err)
+	}
+}
+
+type avisoHTTP struct {
+	Aviso *struct {
+		OfertaID          int64  `json:"oferta_id"`
+		Titulo            string `json:"titulo"`
+		DescuentoCentavos int64  `json:"descuento_centavos"`
+		YaMostrado        bool   `json:"ya_mostrado"`
+		Complemento       struct {
+			ProductoID        int64  `json:"producto_id"`
+			Tipo              string `json:"tipo"`
+			PLU               *int64 `json:"plu"`
+			CantidadMilesimas int64  `json:"cantidad_milesimas"`
+		} `json:"complemento"`
+	} `json:"aviso"`
+}
+
+func (c cajaOfertas) aviso() avisoHTTP {
+	c.t.Helper()
+	s, b := c.get("/api/caja/ofertas/aviso")
+	if s != http.StatusOK {
+		c.t.Fatalf("GET aviso = %d %s", s, b)
+	}
+	var a avisoHTTP
+	if err := json.Unmarshal(b, &a); err != nil {
+		c.t.Fatalf("aviso = %s (%v)", b, err)
+	}
+	return a
+}
+
+// RF-84 RN-25 RN-18 CP-59 @PC-5 HU-11 («Venta cruzada con piso de margen»): 4 hamburguesas y pan → aviso del cheddar
+// (una sola vez, «mostrado» y «aceptado» registrados); 100 g de cheddar → ajuste de -$300 de la oferta, con el margen
+// del conjunto sobre el 15 %. Quitar un disparador quita el descuento; el ajuste no se suprime a mano.
+func TestEscenarioCruzadaConPiso(t *testing.T) {
+	c := arrancarOfertas(t)
+	hamb := c.producto("Hamburguesa", "NORMAL", 170_000, 120_000, "7795200000028", 0)
+	pan := c.producto("Pan", "NORMAL", 102_000, 80_000, "7795200000035", 0)
+	cheddar := c.producto("Cheddar", "PESABLE", 1_200_000, 800_000, "", 101) // $12.000/kg, costo $8.000/kg
+	s, b := c.post("/api/ofertas", ofertaBody("Hamburguesa + pan: 100 g de cheddar con $300 menos", "CRUZADA",
+		[]itemOf{{hamb, 4000, "DISPARADOR"}, {pan, 1000, "DISPARADOR"}, {cheddar, 100, "COMPLEMENTO"}},
+		map[string]any{"descuento_centavos": 30_000}))
+	if s != http.StatusCreated {
+		t.Fatalf("POST /api/ofertas cruzada = %d %s", s, b)
+	}
+	ofertaID := idDe(t, b, "oferta")
+
+	// Sin ticket y con el disparador incompleto no hay aviso; sin ticket, «mostrado» es 404.
+	if a := c.aviso(); a.Aviso != nil {
+		t.Fatalf("aviso sin ticket = %+v; quiero null", a.Aviso)
+	}
+	if s, b := c.post("/api/caja/ofertas/aviso/mostrado", map[string]any{"oferta_id": ofertaID}); s != http.StatusNotFound || codigoDe(b) != "sin_ticket" {
+		t.Fatalf("mostrado sin ticket = %d %s; quiero 404 sin_ticket", s, b)
+	}
+	c.escanear("7795200000028", 3)
+	if a := c.aviso(); a.Aviso != nil {
+		t.Fatalf("aviso con 3 hamburguesas y sin pan = %+v; quiero null", a.Aviso)
+	}
+	c.escanear("7795200000028", 1)
+	c.escanear("7795200000035", 1)
+
+	a := c.aviso()
+	if a.Aviso == nil || a.Aviso.OfertaID != ofertaID || a.Aviso.DescuentoCentavos != 30_000 || a.Aviso.YaMostrado ||
+		a.Aviso.Complemento.ProductoID != cheddar || a.Aviso.Complemento.Tipo != "PESABLE" || a.Aviso.Complemento.CantidadMilesimas != 100 ||
+		a.Aviso.Complemento.PLU == nil || *a.Aviso.Complemento.PLU != 101 {
+		t.Fatalf("aviso = %+v; quiero la oferta, $300 de descuento y 100 g de cheddar (PLU 101) sin mostrar", a.Aviso)
+	}
+	s, b = c.post("/api/caja/ofertas/aviso/mostrado", map[string]any{"oferta_id": ofertaID})
+	if s != http.StatusOK {
+		t.Fatalf("mostrado = %d %s", s, b)
+	}
+	avisoID := idDe(t, b, "")
+	if a := c.aviso(); a.Aviso == nil || !a.Aviso.YaMostrado {
+		t.Fatalf("aviso tras mostrado = %+v; quiero ya_mostrado", a.Aviso)
+	}
+	for _, ruta := range []string{"mostrado", "aceptado"} { // idempotente, y «aceptado» es la misma fila
+		s, b = c.post("/api/caja/ofertas/aviso/"+ruta, map[string]any{"oferta_id": ofertaID})
+		if s != http.StatusOK || idDe(t, b, "") != avisoID {
+			t.Fatalf("%s = %d %s; quiero 200 con aviso_id %d", ruta, s, b, avisoID)
+		}
+	}
+
+	// «Agregar» → el cajero carga 100 g de cheddar.
+	s, b = c.post("/api/caja/ticket/pesables", map[string]any{"producto_id": cheddar, "gramos_milesimas": 100})
+	if s != http.StatusOK {
+		t.Fatalf("pesables = %d %s", s, b)
+	}
+	v := ventaDe(t, b)
+	const total = 4*170_000 + 102_000 + 120_000 - 30_000 // $8.720
+	if v.TotalFinalCentavos != total {
+		t.Fatalf("total = %d; quiero %d", v.TotalFinalCentavos, total)
+	}
+	var cheddarLinea, ajusteID int64
+	for _, it := range v.Items {
+		if it.Tipo == "PESABLE" {
+			cheddarLinea = it.ID
+		}
+	}
+	for _, it := range v.Items {
+		if it.Tipo == "AJUSTE" && it.OfertaID != nil && *it.OfertaID == ofertaID && it.Cantidad > 0 {
+			ajusteID = it.ID
+			if it.ImporteCentavos != -30_000 || it.ItemAjustadoID == nil || *it.ItemAjustadoID != cheddarLinea {
+				t.Fatalf("ajuste = %+v; quiero -$300 sobre la línea del cheddar", it)
+			}
+		}
+	}
+	if ajusteID == 0 {
+		t.Fatalf("items = %+v; falta el ajuste de la oferta sobre el cheddar", v.Items)
+	}
+	// Margen del conjunto >= 15 % del costo: costo = 4 x $1.200 + $800 + 100 g x $8.000/kg.
+	const costo = 4*120_000 + 80_000 + 80_000
+	if margen := int64(total) - costo; margen*10_000 < costo*1_500 {
+		t.Fatalf("margen $%d sobre costo $%d: bajo el piso del 15 %%", margen, costo)
+	}
+
+	// CP-59: el ajuste no se suprime a mano; quitar un disparador lo quita solo.
+	s, b = c.post(fmt.Sprintf("/api/caja/ticket/items/%d/supr", ajusteID), nil)
+	if s != http.StatusBadRequest || codigoDe(b) != "datos_invalidos" ||
+		!strings.Contains(string(b), "El descuento de la oferta se quita solo: sacá el producto que lo da.") {
+		t.Fatalf("supr del ajuste = %d %s; quiero 400 con el mensaje de la oferta", s, b)
+	}
+	var panLinea int64
+	for _, it := range v.Items {
+		if it.Descripcion == "Pan" {
+			panLinea = it.ID
+		}
+	}
+	s, b = c.post(fmt.Sprintf("/api/caja/ticket/items/%d/supr", panLinea), nil)
+	if s != http.StatusOK {
+		t.Fatalf("supr del pan = %d %s", s, b)
+	}
+	if v := ventaDe(t, b); v.TotalFinalCentavos != 4*170_000+120_000 {
+		t.Fatalf("total sin el disparador = %d; quiero %d (sin descuento)", v.TotalFinalCentavos, 4*170_000+120_000)
+	}
+
+	apagar(t, c.e)
+	base := abrirBase(t, c.dir)
+	var n, aceptado int
+	if err := base.Lector().QueryRowContext(t.Context(), "SELECT count(*), COALESCE(MAX(aceptado), 0) FROM oferta_aviso WHERE oferta_id = ?", ofertaID).Scan(&n, &aceptado); err != nil || n != 1 || aceptado != 1 {
+		t.Errorf("oferta_aviso = %d filas, aceptado %d (%v); quiero 1 fila aceptada", n, aceptado, err)
+	}
+}
+
+// RN-21 T-PC4-02 @PC-5: el ABM de ofertas es del Dueño (Cajero: 403 sin_permiso) y el aviso de la caja es de los dos.
+func TestPermisos_RutasOfertas(t *testing.T) {
+	c := arrancarOfertas(t)
+	c.cajeroEnCaja()
+	for _, r := range []struct{ metodo, ruta string }{
+		{"GET", "/api/ofertas"}, {"POST", "/api/ofertas"}, {"POST", "/api/ofertas/simular"}, {"GET", "/api/ofertas/alertas"},
+		{"GET", "/api/ofertas/1"}, {"PUT", "/api/ofertas/1"}, {"POST", "/api/ofertas/1/activar"}, {"POST", "/api/ofertas/1/finalizar"},
+	} {
+		var cuerpo any
+		if r.metodo != "GET" {
+			cuerpo = map[string]any{}
+		}
+		if s, b := c.pedir(r.metodo, r.ruta, cuerpo, c.origin); s != http.StatusForbidden || codigoDe(b) != "sin_permiso" {
+			t.Errorf("Cajero %s %s = %d %s; quiero 403 sin_permiso", r.metodo, r.ruta, s, b)
+		}
+	}
+	if s, b := c.get("/api/caja/ofertas/aviso"); s != http.StatusOK {
+		t.Errorf("Cajero GET aviso = %d %s; quiero 200", s, b)
+	}
+	if s, b := c.post("/api/caja/ofertas/aviso/mostrado", map[string]any{"oferta_id": 1}); s == http.StatusForbidden {
+		t.Errorf("Cajero POST aviso/mostrado = %d %s; no debe ser 403 (es una ruta de caja)", s, b)
+	}
+}

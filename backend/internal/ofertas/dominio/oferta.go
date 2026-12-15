@@ -1,0 +1,160 @@
+// Package dominio contiene la entidad Oferta y el piso de margen (RF-14, RN-25).
+// Es puro: sin base de datos ni red; todo el dinero va en enteros.
+package dominio
+
+import (
+	"strings"
+	"time"
+
+	"pos/backend/internal/shared/dinero"
+)
+
+// TipoOferta es el tipo de oferta (documento maestro 7.2).
+type TipoOferta string
+
+const (
+	TipoPrecio   TipoOferta = "PRECIO"
+	TipoCantidad TipoOferta = "CANTIDAD"
+	TipoCombo    TipoOferta = "COMBO"
+	TipoCruzada  TipoOferta = "CRUZADA"
+)
+
+// Rol de un producto dentro de la oferta.
+type Rol string
+
+const (
+	RolItem        Rol = "ITEM"
+	RolDisparador  Rol = "DISPARADOR"
+	RolComplemento Rol = "COMPLEMENTO"
+)
+
+// Tipos de producto que entiende la oferta.
+const (
+	TipoProductoNormal      = "NORMAL"
+	TipoProductoPesable     = "PESABLE"
+	TipoProductoPrecioLibre = "PRECIO_LIBRE"
+)
+
+// ItemOferta es un producto de la oferta con los datos que hacen falta para
+// validarla y evaluar el piso.
+type ItemOferta struct {
+	ProductoID           int64
+	Nombre               string
+	Rol                  Rol
+	CantidadMilesimas    dinero.Milesimas // unidades (1000 = 1) o gramos (pesable: 1 = 1 g)
+	TipoProducto         string
+	PrecioNormalCentavos dinero.Centavos // por unidad o por kg
+	CostoCentavos        dinero.Centavos // por unidad o por kg; vale solo si CostoReal
+	CostoReal            bool
+	MargenEstimadoPB     dinero.PuntosBasicos // margen del producto o de su categoría (RN-17)
+}
+
+// Oferta es la entidad; los ceros significan ausente.
+type Oferta struct {
+	Titulo            string
+	Tipo              TipoOferta
+	PrecioCentavos    dinero.Centavos // PRECIO, CANTIDAD (por N unidades), COMBO
+	CantidadMinima    int64           // CANTIDAD: N
+	DescuentoCentavos dinero.Centavos // CRUZADA, por juego
+	DescuentoPB       dinero.PuntosBasicos
+	MargenMinimoPB    dinero.PuntosBasicos
+	VigenciaDesde     time.Time
+	VigenciaHasta     time.Time
+	Items             []ItemOferta
+}
+
+const (
+	msgDescuento = "Indicá el descuento en pesos o en porcentaje, no los dos."
+	msgPrecio    = "El precio de la oferta tiene que ser mayor a $0."
+)
+
+// Validar controla la forma de la oferta según su tipo, sin tocar la base.
+func (o Oferta) Validar() error {
+	if strings.TrimSpace(o.Titulo) == "" {
+		return datosInvalidos("Poné un título.")
+	}
+	switch o.Tipo {
+	case TipoPrecio, TipoCantidad, TipoCombo, TipoCruzada:
+	default:
+		return datosInvalidos("Elegí un tipo de oferta válido.")
+	}
+	if !o.VigenciaHasta.After(o.VigenciaDesde) {
+		return datosInvalidos("La vigencia tiene que terminar después de empezar.")
+	}
+	if o.MargenMinimoPB < 0 || o.MargenMinimoPB > 10_000 {
+		return datosInvalidos("El margen mínimo va de 0 a 10000.")
+	}
+	for _, it := range o.Items {
+		if it.TipoProducto == TipoProductoPrecioLibre {
+			return datosInvalidos("Un producto de precio libre no puede ir en una oferta.")
+		}
+	}
+	if o.Tipo != TipoCruzada {
+		for _, it := range o.Items {
+			if it.TipoProducto == TipoProductoPesable {
+				return datosInvalidos("Los productos por peso solo van en una venta cruzada.")
+			}
+		}
+	}
+	if o.Tipo != TipoCruzada && (o.DescuentoCentavos != 0 || o.DescuentoPB != 0) {
+		return datosInvalidos(msgDescuento)
+	}
+	switch o.Tipo {
+	case TipoPrecio:
+		if len(o.Items) != 1 {
+			return datosInvalidos("Una oferta de precio lleva un solo producto.")
+		}
+		if o.PrecioCentavos <= 0 {
+			return datosInvalidos(msgPrecio)
+		}
+	case TipoCantidad:
+		if len(o.Items) != 1 || o.CantidadMinima < 2 {
+			return datosInvalidos("Una oferta por cantidad lleva un producto y 2 o más unidades.")
+		}
+		if o.CantidadMinima > 100_000 {
+			return datosInvalidos("Esa cantidad es demasiado grande.")
+		}
+		if o.PrecioCentavos <= 0 {
+			return datosInvalidos(msgPrecio)
+		}
+	case TipoCombo:
+		distintos := map[int64]bool{}
+		for _, it := range o.Items {
+			distintos[it.ProductoID] = true
+		}
+		if len(o.Items) < 2 || len(distintos) < 2 {
+			return datosInvalidos("Un combo lleva al menos dos productos distintos.")
+		}
+		if o.PrecioCentavos <= 0 {
+			return datosInvalidos(msgPrecio)
+		}
+	case TipoCruzada:
+		var hayDisparador bool
+		var complemento dinero.Centavos
+		var hayComplemento bool
+		for _, it := range o.Items {
+			switch it.Rol {
+			case RolDisparador:
+				hayDisparador = true
+			case RolComplemento:
+				hayComplemento = true
+				imp, err := dinero.ImporteLinea(it.PrecioNormalCentavos, it.CantidadMilesimas)
+				if err != nil {
+					return err
+				}
+				complemento += imp
+			}
+		}
+		if !hayDisparador || !hayComplemento {
+			return datosInvalidos("Una venta cruzada lleva al menos un disparador y un complemento.")
+		}
+		enPesos, enPB := o.DescuentoCentavos > 0, o.DescuentoPB > 0
+		if o.PrecioCentavos != 0 || enPesos == enPB || o.DescuentoCentavos < 0 || o.DescuentoPB < 0 || o.DescuentoPB > 9999 {
+			return datosInvalidos(msgDescuento)
+		}
+		if enPesos && o.DescuentoCentavos > complemento {
+			return datosInvalidos("El descuento no puede ser mayor que el precio del complemento.")
+		}
+	}
+	return nil
+}

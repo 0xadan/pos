@@ -50,6 +50,8 @@ const (
 	CodigoElegirComprobante        = "elegir_comprobante"
 	CodigoComprobanteNoCorresponde = "comprobante_no_corresponde"
 	CodigoNotaCreditoObligatoria   = "nota_credito_obligatoria"
+	CodigoOfertaIncompleta         = "oferta_incompleta"
+	CodigoAvisoNoCorresponde       = "aviso_no_corresponde"
 )
 
 // Errores fijos de caja y ticket. Se comparan con errors.Is (identidad).

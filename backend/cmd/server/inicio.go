@@ -12,6 +12,7 @@ import (
 	contabilidad "pos/backend/internal/contabilidad/servicio"
 	fiscalservicio "pos/backend/internal/fiscal/servicio"
 	hardware "pos/backend/internal/hardware/servicio"
+	ofertas "pos/backend/internal/ofertas/servicio"
 	pagos "pos/backend/internal/pagos/servicio"
 	pos "pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/auditoria"
@@ -128,6 +129,7 @@ func accionesAuditoria() []string {
 	acciones = append(acciones, hardware.Acciones()...)
 	acciones = append(acciones, pagos.Acciones()...)
 	acciones = append(acciones, fiscalservicio.Acciones()...)
+	acciones = append(acciones, ofertas.Acciones()...)
 	acciones = append(acciones,
 		auditoria.AccionConfiguracionCambiada,
 		AccionRestaurarBackup,
