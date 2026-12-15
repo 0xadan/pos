@@ -62,6 +62,12 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("POST /api/productos/{id}/reactivar", m.reactivarProducto)
 		mux.HandleFunc("GET /api/productos/{id}/historial", m.historial)
 
+		// T-PC5-11: sinónimos de búsqueda (RF-87).
+		mux.HandleFunc("GET /api/sinonimos", m.listarSinonimos)
+		mux.HandleFunc("POST /api/sinonimos", m.crearSinonimo)
+		mux.HandleFunc("POST /api/sinonimos/{id}/activar", m.fijarSinonimo(true))
+		mux.HandleFunc("POST /api/sinonimos/{id}/desactivar", m.fijarSinonimo(false))
+
 		// T-PC5-04: foto del producto (RF-56).
 		mux.HandleFunc("POST /api/productos/{id}/foto", m.subirFoto)
 		mux.HandleFunc("GET /api/productos/{id}/foto", m.verFoto)

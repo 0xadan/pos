@@ -88,3 +88,25 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Teclas: ninguna.
 - Falta probar en pantalla: CP-15 (parte de merma): dar de baja y ver el costo en el resumen del período.
 - Notas para el diseño: período por defecto = mes en curso; aviso «costo estimado» cuando `costo_estimado`; cantidad entera para productos por unidad y en kg/g para pesables; estados vacío y error.
+## T-PC5-11 — Sinónimos de búsqueda
+- Pantalla o sección: «Sinónimos de búsqueda» en Configuración o Productos (solo Dueño): lista con término, equivalente o categoría, sentido (↔ / →) y activo; alta de palabra («cloro» ↔ «lavandina», un solo sentido o ambos) y de categoría («fiambre» → Fiambrería); botón para activar y desactivar. La búsqueda de la caja no cambia de pantalla: los resultados llegan mejor ordenados.
+- Rutas: `GET /api/sinonimos?solo_activos=`, `POST /api/sinonimos` (`termino`, `tipo` PALABRA|CATEGORIA, `equivalente`, `categoria_id`, `ambos_sentidos`; todos obligatorios, los que no aplican en `null`/`false`), `POST /api/sinonimos/{id}/activar` y `/desactivar`. Errores: 400 `datos_invalidos` (una sola palabra por lado), 409 `sinonimo_repetido`, 409 `padre_inactivo` (categoría dada de baja), 404 `no_existe`. `PUT /api/configuracion/flags` acepta `busqueda` (`tolerante`, `dias_mas_vendidos` de 1 a 365; aplica al reiniciar) y `Flags.svelte` necesita su etiqueta.
+- Teclas: ninguna.
+- Falta probar en pantalla: `@PC-5` HU-01 «Búsqueda con un error de tipeo» (`M` + «yerva playadito» en menos de 300 ms desde la última tecla) y «Búsqueda por sinónimo» (cargar «cloro» ↔ «lavandina», `M` + «cloro»), CP-64 y CP-65.
+- Notas para el diseño: los sinónimos se editan solo creando y activando o desactivando (sin PUT); la palabra se guarda sin tildes ni mayúsculas. Contrato en `docs/tareas/T-PC5-11/02-plan.md`.
+## T-PC5-08 — Conciliación del mes y paquete para el contador
+- Pantalla o sección: «Conciliación del mes» (Dueño): selector de mes y de CUIT («Todos»); por CUIT, facturado (facturas − NC), «C» a pedido aparte, cobrado digital y avance del tope anual (con la aclaración de qué mide); lista de inconsistencias con su acción sugerida (botones que abren la pantalla que ya existe: Alt+T comprobantes, contingencia, cobros recibidos, devoluciones); «facturado en otro mes», NC y devoluciones del mes; hora de la última consulta de cada cuenta; botones «Descargar CSV» (un CUIT) y «Descargar paquete del mes».
+- Rutas: `GET /api/fiscal/conciliacion?mes=AAAA-MM[&cuit=]`, `GET /api/fiscal/exportacion/comprobantes?mes=&cuit=` (CSV), `GET /api/fiscal/exportacion/paquete?mes=[&cuit=]` (ZIP). Contrato en `docs/tareas/T-PC5-08/02-plan.md`.
+- Teclas: ninguna en esta tarea.
+- Mensajes: 400 `datos_invalidos` («Elegí un mes con la forma AAAA-MM (por ejemplo 2026-11).», «Elegí un CUIT.»). Los textos de cada tipo de inconsistencia los pone el frontend a partir de `tipo` (`sin_comprobante`, `pendiente_vencido`, `rechazado`, `descartado`, `cobro_sin_factura`, `monto_distinto`, `devolucion_sin_nc`); `detalle` trae una frase corta de respaldo.
+- Falta probar en pantalla: HU-12 `@PC-5` (conciliación), CP-68 y CP-69 (Playwright: ver las cinco inconsistencias y descargar el paquete).
+- Notas para el diseño: la pantalla nunca ejecuta nada; las acciones solo navegan. El resumen y la pantalla muestran los mismos totales.
+
+## T-PC5-06 — Ranking, rentabilidad neta y mapa de productos
+- Pantalla o sección: «Rentabilidad» en Informes (Dueño): selector de período, ranking por producto y por rubro con ganancia, comisión y neta, marcas «real» o «estimada» (`ganancia_tipo`, `comision_tipo`), totales, comisiones aparte (cuenta corriente, cobros recibidos, ventas sin productos) y avisos de cuentas sin comisión; «Mapa de productos» (30 o 60 días) con los cuatro grupos; y en Configuración › Cuentas de cobro, «Comisiones» por medio y cuotas con historial y alta con PIN.
+- Rutas: `GET /api/informes/rentabilidad?desde=&hasta=`, `GET /api/informes/mapa-productos?dias=30|60`, `GET` y `POST /api/cuentas-cobro/{id}/comisiones`. Contrato en `docs/tareas/T-PC5-06/02-plan.md`. Todas son del Dueño.
+- Teclas: ninguna.
+- Mensajes: 400 `datos_invalidos` («Elegí 30 o 60 días.», «Esa fecha no es válida.», «Elegí un período de hasta un año.», los de la comisión del plan), 409 `cuenta_inactiva`, `pin_requerido`; los textos de los avisos vienen en `avisos[].mensaje`.
+- Falta probar en pantalla: HU-12 `@PC-5` «La rentabilidad neta descuenta la comisión» y «Mapa de productos»; CP-66 y CP-67.
+- Notas para el diseño: la categoría `SIN_CLASIFICAR` no se lista salvo que el producto haya vendido; `capital_parado` no existe todavía (lo suma T-PC6-04).
+

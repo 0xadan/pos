@@ -210,9 +210,11 @@ type respuestaIntento struct {
 	CancelPendiente bool                 `json:"cancel_pendiente,omitempty"`
 	// T-PC2-07: el pago externo del tramo aprobado (lo mira PagoExternoUsado), el cobro pasado
 	// a mano y los datos de la tarjeta del Point, para armar el PAGO al cerrar la venta.
-	IDExterno    string          `json:"id_externo,omitempty"`
-	PasadoManual bool            `json:"pasado_manual,omitempty"`
-	Tarjeta      *tarjetaIntento `json:"tarjeta,omitempty"`
+	IDExterno string `json:"id_externo,omitempty"`
+	// Comisión real del pago externo (RN-26, ADR 0055): llega hasta PAGO.comision_real_centavos.
+	ComisionCentavos *dinero.Centavos `json:"comision_centavos,omitempty"`
+	PasadoManual     bool             `json:"pasado_manual,omitempty"`
+	Tarjeta          *tarjetaIntento  `json:"tarjeta,omitempty"`
 }
 
 // tarjetaIntento son los datos de la tarjeta que informó la terminal Point.
@@ -430,7 +432,10 @@ func (s *Servicio) vistaQR(i IntentoQR) CobroQR {
 		hasta := i.VenceEn.UTC()
 		c.Medio, c.VentanaHasta = MedioTransferenciaCobro, &hasta
 		if i.Estado == intentoCreado || i.Estado == intentoEsperando {
-			c.Candidatas = append(c.Candidatas, r.Candidatas...)
+			for _, cand := range r.Candidatas {
+				cand.ComisionCentavos = nil // dato interno: no sale por la API
+				c.Candidatas = append(c.Candidatas, cand)
+			}
 		}
 	} else if esPoint(i) {
 		c.Medio = MedioPointCobro
