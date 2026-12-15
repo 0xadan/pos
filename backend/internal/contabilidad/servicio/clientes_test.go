@@ -28,7 +28,7 @@
 //		func (s *Servicio) DarDeBajaCliente(ctx context.Context, id int64) error
 //		func (s *Servicio) ReactivarCliente(ctx context.Context, id int64) error
 //		func (s *Servicio) MovimientosCliente(ctx context.Context, id int64) (dominio.Cliente, []dominio.MovimientoCC, error)
-//		func (s *Servicio) ListarDeudores(ctx context.Context, minDias int) ([]dominio.Deudor, error)
+//		func (s *Servicio) ListarDeudores(ctx context.Context, minDias int, orden string) ([]dominio.Deudor, error)
 //		func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p dominio.PedidoCobroCC) (dominio.ResultadoCobroCC, error)
 //		func (s *Servicio) RegistrarCobroVentaEnTx(ctx context.Context, tx db.Ejecutor, p dominio.PedidoCobroVentaTx) (dominio.ResultadoCobroVenta, error) // T-PC1-16
 //		func (s *Servicio) EfectivoEsperadoTurnoAbierto(ctx context.Context) (dominio.EfectivoEsperadoTurno, error)
@@ -168,7 +168,7 @@ func TestServicioClientes_ABMSaldoInicialYBaja(t *testing.T) {
 	}
 	e.reloj.Avanzar(24 * time.Hour) // 2026-12-09 21:30 BA: Juan = 8 días, Pedro = 1 día
 
-	todosDeudores, err := e.svc.ListarDeudores(conCaja(t), 0)
+	todosDeudores, err := e.svc.ListarDeudores(conCaja(t), 0, "")
 	if err != nil {
 		t.Fatalf("ListarDeudores(0): %v", err)
 	}
@@ -179,7 +179,7 @@ func TestServicioClientes_ABMSaldoInicialYBaja(t *testing.T) {
 		t.Errorf("días deuda = [%d, %d]; quiero [1, 8]", todosDeudores[0].DiasDeuda, todosDeudores[1].DiasDeuda)
 	}
 
-	semanal, err := e.svc.ListarDeudores(conCaja(t), 7)
+	semanal, err := e.svc.ListarDeudores(conCaja(t), 7, "")
 	if err != nil {
 		t.Fatalf("ListarDeudores(7): %v", err)
 	}

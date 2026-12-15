@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"pos/backend/internal/shared/operador"
 	"slices"
+	"sort"
 	"time"
 
 	"pos/backend/internal/contabilidad/dominio"
@@ -66,7 +67,11 @@ func (s *Servicio) CrearCliente(ctx context.Context, d dominio.DatosCliente) (do
 		if err != nil {
 			return err
 		}
-		out = cli
+		cs, err := s.conAntiguedad(ctx, tx, []dominio.Cliente{cli})
+		if err != nil {
+			return err
+		}
+		out = cs[0]
 		return nil
 	})
 	if err != nil {
@@ -80,12 +85,58 @@ func (s *Servicio) ObtenerCliente(ctx context.Context, id int64) (dominio.Client
 	if id <= 0 {
 		return dominio.Cliente{}, dominio.DatosInvalidos("Ese cliente no es válido.")
 	}
-	return s.repo.ObtenerClientePorID(ctx, s.base.Lector(), id)
+	q := s.base.Lector()
+	cli, err := s.repo.ObtenerClientePorID(ctx, q, id)
+	if err != nil {
+		return dominio.Cliente{}, err
+	}
+	cs, err := s.conAntiguedad(ctx, q, []dominio.Cliente{cli})
+	if err != nil {
+		return dominio.Cliente{}, err
+	}
+	return cs[0], nil
+}
+
+// conAntiguedad llena el plazo efectivo y la antigüedad (RF-86) de cada cliente con saldo > 0, leyendo sus
+// movimientos con el ejecutor q de quien llama (lector o transacción). Devuelve una copia.
+func (s *Servicio) conAntiguedad(ctx context.Context, q db.Ejecutor, clientes []dominio.Cliente) ([]dominio.Cliente, error) {
+	out := make([]dominio.Cliente, len(clientes))
+	copy(out, clientes)
+	general := s.plazoGeneral()
+	var ids []int64
+	for i := range out {
+		out[i].PlazoEfectivoDias = general
+		if out[i].PlazoDias != nil {
+			out[i].PlazoEfectivoDias = *out[i].PlazoDias
+		}
+		if out[i].SaldoCentavos > 0 {
+			ids = append(ids, out[i].ID)
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	movs, err := s.repo.MovimientosParaAntiguedad(ctx, q, ids)
+	if err != nil {
+		return nil, err
+	}
+	ahora := s.reloj.Ahora().UTC()
+	for i := range out {
+		if out[i].SaldoCentavos > 0 {
+			out[i].Antiguedad = dominio.CalcularAntiguedad(movs[out[i].ID], out[i].PlazoEfectivoDias, ahora)
+		}
+	}
+	return out, nil
 }
 
 // ListarClientes devuelve los clientes filtrados por estado y búsqueda normalizada.
 func (s *Servicio) ListarClientes(ctx context.Context, incluirBajas bool, texto string) ([]dominio.Cliente, error) {
-	return s.repo.ListarClientes(ctx, s.base.Lector(), incluirBajas, texto)
+	q := s.base.Lector()
+	lista, err := s.repo.ListarClientes(ctx, q, incluirBajas, texto)
+	if err != nil {
+		return nil, err
+	}
+	return s.conAntiguedad(ctx, q, lista)
 }
 
 // ActualizarCliente edita nombre, teléfono, documento y límite de un cliente activo.
@@ -110,7 +161,11 @@ func (s *Servicio) ActualizarCliente(ctx context.Context, id int64, d dominio.Da
 		if err != nil {
 			return err
 		}
-		out = cli
+		cs, err := s.conAntiguedad(ctx, tx, []dominio.Cliente{cli})
+		if err != nil {
+			return err
+		}
+		out = cs[0]
 		return nil
 	})
 	if err != nil {
@@ -162,6 +217,11 @@ func (s *Servicio) MovimientosCliente(ctx context.Context, id int64) (dominio.Cl
 		if err != nil {
 			return err
 		}
+		cs, err := s.conAntiguedad(ctx, q, []dominio.Cliente{cli})
+		if err != nil {
+			return err
+		}
+		cli = cs[0]
 		movs, err = s.repo.ListarMovimientosCC(ctx, q, id)
 		return err
 	})
@@ -171,23 +231,55 @@ func (s *Servicio) MovimientosCliente(ctx context.Context, id int64) (dominio.Cl
 	return cli, dominio.ConSaldoCorrido(movs), nil
 }
 
-// ListarDeudores devuelve los clientes activos con saldo > 0 y al menos minDias
-// transcurridos en America/Argentina/Buenos_Aires desde su último movimiento.
-func (s *Servicio) ListarDeudores(ctx context.Context, minDias int) ([]dominio.Deudor, error) {
+// ListarDeudores devuelve los clientes activos con saldo > 0 y al menos minDias de deuda
+// (días de calendario de Buenos Aires de su deuda más vieja, RF-86). orden: "" o "saldo" (saldo DESC, id ASC) o
+// "antiguedad" (deuda más vieja DESC, saldo DESC, id ASC).
+func (s *Servicio) ListarDeudores(ctx context.Context, minDias int, orden string) ([]dominio.Deudor, error) {
 	if minDias < 0 {
-		return nil, dominio.DatosInvalidos("Los días mínimos no pueden ser negativos.")
+		return nil, dominio.DatosInvalidos("Los días mínimos no son válidos.")
 	}
-	todos, err := s.repo.ListarDeudores(ctx, s.base.Lector())
+	if orden != "" && orden != "saldo" && orden != "antiguedad" {
+		return nil, dominio.DatosInvalidos("El orden de la lista no es válido.")
+	}
+	var out []dominio.Deudor
+	err := s.base.EnLectura(ctx, func(q db.Ejecutor) error {
+		todos, err := s.repo.ListarDeudores(ctx, q)
+		if err != nil {
+			return err
+		}
+		clientes := make([]dominio.Cliente, len(todos))
+		for i, d := range todos {
+			clientes[i] = d.Cliente
+		}
+		clientes, err = s.conAntiguedad(ctx, q, clientes)
+		if err != nil {
+			return err
+		}
+		ahora := s.reloj.Ahora().UTC()
+		out = make([]dominio.Deudor, 0, len(todos))
+		for i, d := range todos {
+			d.Cliente = clientes[i]
+			d.DiasDeuda = dominio.CalcularDiasDeudaBA(d.UltimoMovimiento, ahora)
+			if d.Cliente.Antiguedad.DiasDeudaMasVieja >= minDias {
+				out = append(out, d)
+			}
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	ahora := s.reloj.Ahora().UTC()
-	out := make([]dominio.Deudor, 0, len(todos))
-	for _, d := range todos {
-		d.DiasDeuda = dominio.CalcularDiasDeudaBA(d.UltimoMovimiento, ahora)
-		if d.DiasDeuda >= minDias {
-			out = append(out, d)
-		}
+	if orden == "antiguedad" {
+		sort.SliceStable(out, func(i, j int) bool {
+			a, b := out[i].Cliente, out[j].Cliente
+			if a.Antiguedad.DiasDeudaMasVieja != b.Antiguedad.DiasDeudaMasVieja {
+				return a.Antiguedad.DiasDeudaMasVieja > b.Antiguedad.DiasDeudaMasVieja
+			}
+			if a.SaldoCentavos != b.SaldoCentavos {
+				return a.SaldoCentavos > b.SaldoCentavos
+			}
+			return a.ID < b.ID
+		})
 	}
 	return out, nil
 }
@@ -356,6 +448,11 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 		if err != nil {
 			return err
 		}
+		csDespues, err := s.conAntiguedad(ctx, tx, []dominio.Cliente{cliDespues})
+		if err != nil {
+			return err
+		}
+		cliDespues = csDespues[0]
 		out = dominio.ResultadoCobroCC{
 			Cliente:                  cliDespues,
 			Movimiento:               mov,

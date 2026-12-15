@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"testing"
 
 	"pos/backend/internal/shared/flags"
@@ -26,6 +27,7 @@ const features105 = `{
   "balanza_serie_enabled": false,
   "balanza_ean": { "prefijos": ["20"], "plu_digitos": 5, "valor": "importe", "valor_digitos": 5, "decimales": 0 },
   "fiado_enabled": true,
+  "fiado_plazo_dias": 30,
   "listas_precios_enabled": false,
   "reparto_enabled": false,
   "visor_cliente_enabled": false,
@@ -58,6 +60,7 @@ var esperado105 = flags.Features{
 	BalanzaSerieEnabled:             false,
 	BalanzaEAN:                      flags.BalanzaEAN{Prefijos: []string{"20"}, PLUDigitos: 5, Valor: "importe", ValorDigitos: 5, Decimales: 0},
 	FiadoEnabled:                    true,
+	FiadoPlazoDias:                  30,
 	ListasPreciosEnabled:            false,
 	RepartoEnabled:                  false,
 	VisorClienteEnabled:             false,
@@ -377,4 +380,91 @@ func TestBalanzaEAN_PrefijoMasLargoNoUltimo_RF03(t *testing.T) {
 	if _, err := flags.Cargar(escribir(t, mutar(t, armar("5")))); err == nil {
 		t.Error("Cargar con [210 20] y valor_digitos 5 (suma 14) no devolvió error")
 	}
+}
+
+// RF-86, 10.5 (T-PC4-07): fiado_plazo_dias (1 a 365, por defecto 30). Si falta en un features.json instalado vale 30
+// (única clave opcional); 0, 366, negativo o decimal cortan el arranque.
+func TestFlags_FiadoPlazoDias(t *testing.T) {
+	t.Run("si falta vale 30", func(t *testing.T) {
+		b := mutar(t, func(m map[string]any) { delete(m, "fiado_plazo_dias") })
+		f, err := flags.Cargar(escribir(t, b))
+		if err != nil || f.FiadoPlazoDias != 30 {
+			t.Fatalf("Cargar sin la clave = %d, %v; quiero 30 y nil", f.FiadoPlazoDias, err)
+		}
+		f, err = flags.Decodificar(b)
+		if err != nil || f.FiadoPlazoDias != 30 {
+			t.Fatalf("Decodificar sin la clave = %d, %v; quiero 30 y nil", f.FiadoPlazoDias, err)
+		}
+	})
+	for _, v := range []string{"1", "30", "45", "365"} {
+		t.Run("válido "+v, func(t *testing.T) {
+			f, err := flags.Cargar(escribir(t, mutar(t, func(m map[string]any) { m["fiado_plazo_dias"] = json.Number(v) })))
+			if err != nil || strconv.Itoa(f.FiadoPlazoDias) != v {
+				t.Errorf("Cargar(%s) = %d, %v", v, f.FiadoPlazoDias, err)
+			}
+		})
+	}
+	for _, v := range []string{"0", "366", "-1", "1.5", "30.0"} {
+		t.Run("inválido "+v, func(t *testing.T) {
+			b := mutar(t, func(m map[string]any) { m["fiado_plazo_dias"] = json.Number(v) })
+			if _, err := flags.Cargar(escribir(t, b)); err == nil {
+				t.Errorf("Cargar(%s) no devolvió error", v)
+			}
+			if _, err := flags.Decodificar(b); err == nil {
+				t.Errorf("Decodificar(%s) no devolvió error", v)
+			}
+		})
+	}
+	t.Run("tipo incorrecto o null", func(t *testing.T) {
+		for _, v := range []any{"30", nil, true} {
+			b := mutar(t, func(m map[string]any) { m["fiado_plazo_dias"] = v })
+			if _, err := flags.Cargar(escribir(t, b)); err == nil {
+				t.Errorf("Cargar(%v) no devolvió error", v)
+			}
+		}
+	})
+	t.Run("catálogo: etapa PC-4, editable, al instante", func(t *testing.T) {
+		var hallado bool
+		for _, f := range flags.Catalogo() {
+			if f.Clave == "fiado_plazo_dias" {
+				hallado = true
+				if f.Etapa != "PC-4" || !f.Editable || f.Aplica != flags.AplicaInstante {
+					t.Errorf("catálogo = %+v; quiero PC-4, editable, AplicaInstante", f)
+				}
+			}
+		}
+		if !hallado {
+			t.Error("fiado_plazo_dias no está en el catálogo")
+		}
+	})
+	t.Run("Serializar lo escribe siempre", func(t *testing.T) {
+		f := esperado105
+		f.FiadoPlazoDias = 45
+		b, err := flags.Serializar(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dec := json.NewDecoder(bytes.NewReader(b))
+		dec.UseNumber()
+		var crudo map[string]any
+		if err := dec.Decode(&crudo); err != nil {
+			t.Fatal(err)
+		}
+		if v, ok := crudo["fiado_plazo_dias"].(json.Number); !ok || v.String() != "45" {
+			t.Errorf("fiado_plazo_dias serializado = %v; quiero 45 (%s)", crudo["fiado_plazo_dias"], b)
+		}
+	})
+	t.Run("config/features.json del repositorio lo trae en 30", func(t *testing.T) {
+		b, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "config", "features.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var crudo map[string]any
+		if err := json.Unmarshal(b, &crudo); err != nil {
+			t.Fatal(err)
+		}
+		if v, ok := crudo["fiado_plazo_dias"].(float64); !ok || v != 30 {
+			t.Errorf("config/features.json fiado_plazo_dias = %v; quiero 30", crudo["fiado_plazo_dias"])
+		}
+	})
 }

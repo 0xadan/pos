@@ -434,3 +434,41 @@ func TestGuardar_FallaAplicar_RNF10(t *testing.T) {
 		t.Errorf("Leer = pendiente %v, huella %s; res %+v", est.PendienteReinicio, est.Huella, res)
 	}
 }
+
+// RF-86, RN-21, 10.5 (T-PC4-07): cambiar fiado_plazo_dias (1 a 365) pide el PIN del Dueño, se audita con
+// CONFIGURACION_CAMBIADA, se aplica al instante (cambia el Vigente) y fuera de rango no se guarda.
+func TestConfiguracion_GuardarPlazoFiado(t *testing.T) {
+	e := normal(t)
+	for nombre, v := range map[string]int{"0": 0, "366": 366, "-1": -1} {
+		_, err := e.svc.Guardar(e.ctx, configuracion.Pedido{
+			Seccion: "flags", Contenido: e.flagsCon(func(f *flags.Features) { f.FiadoPlazoDias = v }), Huella: e.leer("flags").Huella, PIN: pin})
+		if !errors.Is(err, configuracion.ErrDatosInvalidos) {
+			t.Errorf("plazo %s: err = %v; quiero ErrDatosInvalidos", nombre, err)
+		}
+	}
+	_, err := e.guardar("flags", e.flagsCon(func(f *flags.Features) { f.FiadoPlazoDias = 45 }), pinMalo)
+	if !errors.Is(err, usuarios.ErrPINIncorrecto) {
+		t.Fatalf("PIN malo: err = %v; quiero ErrPINIncorrecto", err)
+	}
+	if len(e.aplicados) != 0 {
+		t.Fatal("se aplicó con PIN incorrecto")
+	}
+
+	res, err := e.guardar("flags", e.flagsCon(func(f *flags.Features) { f.FiadoPlazoDias = 45 }), pin)
+	if err != nil {
+		t.Fatalf("Guardar plazo 45: %v", err)
+	}
+	if res.SinCambios || res.PendienteReinicio {
+		t.Errorf("resultado = %+v; quiero aplicado al instante", res)
+	}
+	f, err := flags.Cargar(filepath.Join(e.dir, "features.json"))
+	if err != nil || f.FiadoPlazoDias != 45 {
+		t.Errorf("persistido = %d, %v; quiero 45", f.FiadoPlazoDias, err)
+	}
+	if len(e.aplicados) != 1 || e.aplicados[0].FiadoPlazoDias != 45 {
+		t.Errorf("aplicados = %+v; quiero Vigente con 45", e.aplicados)
+	}
+	if got, want := e.auditados(), []string{"flags fiado_plazo_dias 30 45"}; !slices.Equal(got, want) {
+		t.Errorf("auditoría = %v; quiero %v", got, want)
+	}
+}

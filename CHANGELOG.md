@@ -6,6 +6,14 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 ### Agregado
 - T-PC4-08: **notas para el turno siguiente** (solo por dentro; la pantalla llega después). Cualquier usuario puede dejar una nota o pendiente de hasta 200 caracteres. Al abrir el turno la respuesta trae las pendientes, que no impiden vender ni cobrar. Al marcarla hecha quedan el usuario y la hora y no vuelve a aparecer; las que no se marcan siguen apareciendo. Las notas no se borran y se pueden consultar las hechas. Funciona sin internet.
 - T-PC4-02: **usuarios Cajero y cambio de operador** (solo por dentro; la pantalla llega después). No cambia lo que ves hoy.
+- T-PC4-07: **antigüedad del fiado y saldo vencido** (solo por dentro; la pantalla llega después). Lo que ves hoy no cambia todavía.
+  - El fiado tiene plazo de pago: por defecto 30 días para todos. Lo podés cambiar en Configuración (`fiado_plazo_dias`, entre 1 y 365 días; con PIN, como cualquier cambio de configuración).
+  - Cada cliente puede tener su propio plazo. Si lo dejás vacío, usa el general.
+  - Cada deuda se reparte en tres tramos: 0 a 30 días, 31 a 60 y más de 60. El sistema calcula cuánto está vencido, sin tocar los movimientos y sin internet.
+  - La lista de deudores puede pedirse ordenada por la deuda más vieja. El cobro de cuenta (`Alt+W`) sigue ordenado por saldo.
+  - La búsqueda de cliente (`W`) y la ficha traen el monto vencido para avisar. El aviso no bloquea la venta ni pide PIN: el límite de fiado sigue igual que antes.
+  - Cambio: el filtro de días mínimos en la lista de deudores ahora mira la deuda más vieja del cliente, no su último movimiento. El dato de «días desde el último movimiento» sigue apareciendo como antes.
+  - Nada manda recordatorios solos. El texto para WhatsApp va a salir con el monto vencido, pero siempre lo enviás vos. (solo por dentro; la pantalla llega después). No cambia lo que ves hoy.
   - El Dueño puede dar de alta Cajeros con su PIN; el Cajero vende, cobra y cierra, pero no ve ni carga costos, ni toca facturación, compras ni importaciones.
   - Se cambia de operador sin perder el ticket. Con el Dueño ya verificado, las acciones con PIN no lo vuelven a pedir.
   - Cinco PIN incorrectos seguidos bloquean 5 minutos y avisan cuánto falta. Todo queda auditado con quién lo hizo y quién lo autorizó.

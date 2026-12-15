@@ -32,6 +32,7 @@ var catalogo = []Flag{
 	{Clave: "balanza_serie_enabled", Etapa: "PC-4"},
 	{Clave: "balanza_ean", Etapa: "PC-4"},
 	{"fiado_enabled", "PC-1", true, AplicaReinicio},
+	{"fiado_plazo_dias", "PC-4", true, AplicaInstante},
 	{Clave: "listas_precios_enabled", Etapa: "PC-6"},
 	{Clave: "reparto_enabled", Etapa: "PC-6"},
 	{Clave: "visor_cliente_enabled", Etapa: "PC-5"},

@@ -19,3 +19,4 @@ Lo leen los carriles en cada iteración (`.agents/flujos/autonomo.md`). **Manten
 | 2026-12-15 | T-PC4-04 | cerrada salvo [Frontend] | ver `git log` de `tarea/T-PC4-04` | Go 76 paquetes ok, lint limpio, Vitest 3669 ok | revisión: 3 importantes corregidos; `/tmp` sin cuota por copia ajena (no se borró) |
 | 2026-12-15 | T-PC4-05 | cerrada salvo [Frontend] | (ver merge) | make test y lint verdes; Vitest 3669; 9 pruebas nuevas de Go | revisión con 3 revisores y 1 ronda; fase más larga: revisor-pruebas (mutaciones) |
 | 2026-12-15 | T-PC4-08 | cerrada salvo [Frontend]; sin integrar (espera la 0036 de T-PC4-07) | (rama tarea/T-PC4-08) | make test y lint verdes; 10 pruebas nuevas de Go | sin subagentes |
+| 2026-12-15 | T-PC4-07 | cerrada salvo [Frontend] | (ver merge) | make test y lint verdes; 91 paquetes Go, Vitest 3669; 22 pruebas nuevas | 4 revisores, 1 ronda (1 importante corregido); 9 mutaciones, 8 muertas; riesgo alto: migración 0036 y cálculo de dinero |

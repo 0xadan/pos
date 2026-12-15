@@ -90,6 +90,7 @@ func TestClientes0007_ColumnasIndicesYCheck(t *testing.T) {
 			{"created_at", "TEXT", 1, 0},
 			{"updated_at", "TEXT", 1, 0},
 			{"deleted_at", "TEXT", 0, 0},
+			{"plazo_dias", "INTEGER", 0, 0}, // 0036 (T-PC4-07)
 		},
 		"movimiento_cc": {
 			{"id", "INTEGER", -1, 1},

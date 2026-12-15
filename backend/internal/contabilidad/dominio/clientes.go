@@ -44,6 +44,9 @@ type DatosCliente struct {
 	DocNro               *string
 	LimiteCentavos       dinero.Centavos
 	SaldoInicialCentavos dinero.Centavos
+	// PlazoDias es el plazo propio de pago (1 a 365); nil = usa el general. Solo se guarda con CambiarPlazo.
+	PlazoDias    *int
+	CambiarPlazo bool
 }
 
 // Cliente es una ficha de CLIENTE con su saldo actual y estado de deuda.
@@ -59,6 +62,10 @@ type Cliente struct {
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 	DeletedAt      *time.Time
+	// PlazoDias es el plazo propio (nil = general); PlazoEfectivoDias, el que se aplica; Antiguedad, calculada (RF-86).
+	PlazoDias         *int
+	PlazoEfectivoDias int
+	Antiguedad        Antiguedad
 }
 
 // TipoMovimientoCC es MOVIMIENTO_CC.tipo (7.2).
@@ -339,12 +346,17 @@ func ValidarCliente(d DatosCliente) (DatosCliente, error) {
 	if d.SaldoInicialCentavos < 0 || d.SaldoInicialCentavos > dinero.MaxImporteCentavos {
 		return DatosCliente{}, DatosInvalidos("El saldo inicial tiene que estar entre $0 y $100.000.000.")
 	}
+	if d.PlazoDias != nil && (*d.PlazoDias < 1 || *d.PlazoDias > 365) {
+		return DatosCliente{}, DatosInvalidos("El plazo de pago tiene que estar entre 1 y 365 días.")
+	}
 	return DatosCliente{
 		Nombre:               nombre,
 		Telefono:             tel,
 		DocNro:               doc,
 		LimiteCentavos:       d.LimiteCentavos,
 		SaldoInicialCentavos: d.SaldoInicialCentavos,
+		PlazoDias:            d.PlazoDias,
+		CambiarPlazo:         d.CambiarPlazo,
 	}, nil
 }
 
