@@ -1,0 +1,27 @@
+# Cierre de etapa PC-4 (2026-12-15) — modo backend
+
+Aprobado por el **Dueño delegado** (modo autónomo). Falta el OK del Dueño real.
+
+## Criterio de la sección 9 (PC-4)
+- ✅ Lo automatizable: tareas de backend de PC-4 cerradas (`cerrada salvo [Frontend]`), con sus escenarios `@PC-4` en Go.
+- ⏳ [Persona], no bloquea: T-PC4-06 «Dos semanas sin StarPOS», app de Google Cloud de T-PC4-03 (`persona.md`) y T-PC3-10.
+- ⏳ [Frontend]: las pantallas esperan `modo: diseno` y la aprobación del Dueño (`docs/tareas/FRONTEND-PENDIENTE.md`).
+
+## Resultado
+- Trazabilidad PC-4 (`trazabilidad.py --etapa PC-4`): 19/19 RF/RN cubiertos.
+- En `main` (`4a6896a`): `make test` ✅ (Go 94 paquetes ok, Vitest 3669/3669, instalación y kit de agentes); `make lint` ✅ (vet, staticcheck, eslint, svelte-check 924 archivos, 0 errores, 0 avisos); `make test-e2e` ✅ en 3 partes (179 + 133 + 151) en la corrida del cierre (`FIX-20261215-cierre-pc4/ESTADO.md`).
+- Auditoría (`AUDITORIA-PC-4.md`): bloqueantes H1, H2 y H15 y importantes H3 y H4 corregidos; H5 y H9 corregidos; R1 y R2 (rendimiento) diferidos con condición a `docs/ideas.md`; menores H6–H8 y H10–H14 a la tarea «menores PC-3+PC-4».
+- Rendimiento (`RENDIMIENTO-PC-4.md`): 0 bloqueantes (escaneo 15–25 ms, búsqueda 5 ms por nombre, arranque 244 ms, reposo 26 MB).
+- Migraciones nuevas de la etapa hasta la 0040 (H4: `nota_turno.turno_origen_id`).
+
+## Diferidos con condición
+- R1: búsqueda por artículo con prefijo de un dígito (30–45 ms, límite 50): si en la PC del local pasa de 40 ms, mínimo de caracteres o tope de filas antes de instalar.
+- R2: `ListarDeudores` sin paginar: paginar al diseñar la pantalla o si en el local pasa de 300 ms.
+
+## Para la validación final (en la PC del local)
+- Medir búsqueda, deudores, COMMIT con `synchronous=FULL` en HDD, RSS con ticket de 50 ítems y tamaño del build.
+- Pasos [Persona] de T-PC4-03, T-PC4-06 y T-PC3-10.
+- Decisiones del Dueño pendientes: sumar «menores PC-3+PC-4» al plan; propuesta 0036 (modelo de backup) y `operador_usuario_id` en 7.2; nombres `creada_por`/`hecha_por`/`dispositivo_id` de `nota_turno` (H4b).
+
+## Confirmación del Dueño delegado
+(pendiente)
