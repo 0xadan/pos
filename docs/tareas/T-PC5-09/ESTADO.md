@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F5 — verificación (revisión hecha y corregida; falta resultado de make test-e2e, luego 05-verificacion.md, tildar plan, bitácora e integrar) |
-| Próximo paso | correr make test y make test-e2e en verde, escribir 05-verificacion.md, tildar T-PC5-09 (cerrada salvo [Frontend]), fila en AUTONOMO.md, borrar migraciones 0040-0043_provisoria.sql y carril.sh integrar (espera migraciones 0041-0043 de otras tareas) |
+| Fase actual | F7 — cerrada salvo [Frontend] |
+| Próximo paso | ninguno (pantalla pendiente en FRONTEND-PENDIENTE.md) |
 | Plan aprobado | sí (Dueño delegado, Parada 1) |
 | Commit base | 47b3de8a63a0cd64c68682d9670c3278d23ef295 |
 | Etapa | PC-5 |
@@ -37,3 +37,4 @@
 | :--- | :--- | :--- | :--- |
 | 2026-12-15 | Claude Code (carril c2) | F0 | Inicio; rama tarea/T-PC5-09 |
 | 2026-12-15 | arquitecto | F2 | Plan ajustado por la Parada 1 (Dueño delegado + abogado del diablo a–i); aprobado (Dueño delegado) |
+| 2026-12-15 | Claude Code (carril c2) | F5-F7 | make test y lint en verde; cerrada salvo [Frontend] |
