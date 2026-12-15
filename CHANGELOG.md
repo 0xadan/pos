@@ -24,6 +24,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ### Cambiado
 - Auditoría PC-4 (H2): la prueba de los cien comprobantes con cortes de red ya no depende de la velocidad de la máquina, y hay un comando nuevo `make test-race` para la revisión lenta de carreras. No cambia la caja.
+- Auditoría PC-4 (H15): la prueba de restaurar y volver atrás armaba un archivo auxiliar de la base con un tamaño imposible y fallaba tras el arreglo de H1; ahora usa uno realista. No cambia la caja.
 - **Forma de trabajo de los agentes (kit v2).** No cambia nada de la caja.
   - **Backend primero:** de PC-4 a PC-6 cada tarea cierra su parte interna y deja anotada su pantalla en `docs/tareas/FRONTEND-PENDIENTE.md`. Las pantallas se hacen después, con el diseño de Claude Design, cuando el Dueño lo diga.
   - **Autonomía regulable:** un solo archivo (`.agents/config/autonomia.json`, comando `/pos:autonomia`) dice hasta dónde trabajan los agentes sin el Dueño: 4 niveles, límite, carriles y hora de corte. `/pos:aprobar` muestra juntos los planes y preguntas que esperan.
