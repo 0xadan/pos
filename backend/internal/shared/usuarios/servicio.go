@@ -252,6 +252,7 @@ func (s *Servicio) CambiarPINDueno(ctx context.Context, actual, nuevo registro.S
 	}
 	if _, err := s.RequierePIN(ctx, Solicitud{
 		Accion: AccionPINDuenoCambiado, OperadorID: previo.ID, DispositivoID: dispositivoID, PIN: actual,
+		SiemprePIN: true, // el Dueño verificado también lo escribe (RN-21, supuesto 10)
 	}); err != nil {
 		return err
 	}

@@ -20,7 +20,11 @@ const (
 
 // ErrPINBloqueado: el usuario está bloqueado hasta Hasta. Cumple
 // errors.Is(err, ErrPINIncorrecto), así una traducción vieja falla cerrada.
-type ErrPINBloqueado struct{ Hasta time.Time }
+type ErrPINBloqueado struct {
+	Hasta time.Time
+	// Espera es lo que faltaba al responder (para Retry-After sin otro reloj).
+	Espera time.Duration
+}
 
 func (e ErrPINBloqueado) Error() string {
 	return "Demasiados intentos. Probá de nuevo en unos minutos."
@@ -166,7 +170,7 @@ func (s *Servicio) verificarPIN(ctx context.Context, p pedido) error {
 // rechazoBloqueado devuelve ErrPINBloqueado y audita como mucho un rechazo
 // «bloqueado» por usuario, dispositivo y bloqueo. Con tx nil usa su propia transacción.
 func (s *Servicio) rechazoBloqueado(ctx context.Context, tx db.Ejecutor, p pedido, hasta time.Time) error {
-	errB := ErrPINBloqueado{Hasta: hasta}
+	errB := ErrPINBloqueado{Hasta: hasta, Espera: hasta.Sub(s.reloj.Ahora())}
 	m := marcaBloqueo{sujeto: p.sujetoID, dispositivo: p.dispositivo}
 	s.mm.Lock()
 	ya := s.marcas[m].Equal(hasta)

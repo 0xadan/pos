@@ -10,6 +10,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"pos/backend/internal/shared/usuarios"
 	"strconv"
 	"time"
 	"unicode/utf8"
@@ -127,6 +128,9 @@ func estadoDe(codigo string) int {
 // responderFallo responde un error de dominio con su código o, si es otro
 // error, 500 con un mensaje genérico y el detalle solo en el registro.
 func (m *manejador) responderFallo(w http.ResponseWriter, r *http.Request, err error) {
+	if usuarios.ResponderBloqueado(w, err) {
+		return
+	}
 	if e, ok := errors.AsType[*dominio.Error](err); ok {
 		servidor.ResponderError(w, estadoDe(e.Codigo), e.Codigo, e.Mensaje)
 		return

@@ -3,6 +3,7 @@ package servicio
 import (
 	"context"
 	"errors"
+	"pos/backend/internal/shared/operador"
 	"strings"
 	"unicode/utf8"
 
@@ -182,20 +183,15 @@ func (s *Servicio) RegistrarDevolucion(ctx context.Context, p DevolverVentaPedid
 		}
 		preEstado = v.Estado
 		preYaDevuelto = yaDevuelto
-		operadorID = v.UsuarioID
+		operadorID = operador.ID(ctx, v.UsuarioID)
 		return nil
 	})
 	if err != nil {
 		return ResultadoDevolucion{}, err
 	}
 
-	if strings.TrimSpace(string(p.PIN)) == "" {
-		return ResultadoDevolucion{}, dominio.PINRequerido("Ingresá el PIN del Dueño para registrar la devolución.")
-	}
-	if s.pin == nil {
-		return ResultadoDevolucion{}, dominio.ErrFaltaDueno
-	}
-	duenoID, err := s.pin.VerificarDueno(ctx, AccionDevolucionRegistrada, operadorID, disp.ID, p.PIN)
+	duenoID, err := s.autorizarDueno(ctx, AccionDevolucionRegistrada, operadorID, disp.ID, p.PIN,
+		dominio.PINRequerido("Ingresá el PIN del Dueño para registrar la devolución."))
 	if err != nil {
 		return ResultadoDevolucion{}, err
 	}
@@ -250,7 +246,7 @@ func (s *Servicio) RegistrarDevolucion(ctx context.Context, p DevolverVentaPedid
 		dev := Devolucion{
 			VentaID:       &ventaID,
 			Tipo:          DevolucionVenta,
-			UsuarioID:     v.UsuarioID,
+			UsuarioID:     operador.ID(ctx, v.UsuarioID),
 			AutorizadoPor: autorizadoPor,
 			Motivo:        res.Motivo,
 			Total:         res.Total,
@@ -270,7 +266,7 @@ func (s *Servicio) RegistrarDevolucion(ctx context.Context, p DevolverVentaPedid
 		if err := s.devoluciones.RegistrarDevolucion(ctx, tx, RegistroDevolucion{
 			DevolucionID:  devID,
 			VentaID:       &ventaID,
-			UsuarioID:     v.UsuarioID,
+			UsuarioID:     operador.ID(ctx, v.UsuarioID),
 			ClienteID:     v.ClienteID,
 			AutorizadoPor: autorizadoPor,
 			Motivo:        res.Motivo,
@@ -304,7 +300,7 @@ func (s *Servicio) RegistrarDevolucion(ctx context.Context, p DevolverVentaPedid
 		}
 		entID := devID
 		if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
-			UsuarioID:     v.UsuarioID,
+			UsuarioID:     operador.ID(ctx, v.UsuarioID),
 			AutorizadoPor: autorizadoPor,
 			DispositivoID: disp.ID,
 			Accion:        AccionDevolucionRegistrada,
@@ -395,14 +391,10 @@ func (s *Servicio) DevolverSenaEnvaseSinTicket(ctx context.Context, p DevolverSe
 	}); err != nil {
 		return ResultadoDevolucion{}, err
 	}
+	operadorID = operador.ID(ctx, operadorID)
 
-	if strings.TrimSpace(string(p.PIN)) == "" {
-		return ResultadoDevolucion{}, dominio.PINRequerido("Ingresá el PIN del Dueño para devolver la seña o el envase.")
-	}
-	if s.pin == nil {
-		return ResultadoDevolucion{}, dominio.ErrFaltaDueno
-	}
-	duenoID, err := s.pin.VerificarDueno(ctx, AccionDevolucionRegistrada, operadorID, disp.ID, p.PIN)
+	duenoID, err := s.autorizarDueno(ctx, AccionDevolucionRegistrada, operadorID, disp.ID, p.PIN,
+		dominio.PINRequerido("Ingresá el PIN del Dueño para devolver la seña o el envase."))
 	if err != nil {
 		return ResultadoDevolucion{}, err
 	}

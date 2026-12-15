@@ -13,6 +13,7 @@ import (
 type cajaOperador struct {
 	clienteAPI
 	origin map[string]string
+	dir    string
 }
 
 func arrancarOperador(t *testing.T) cajaOperador {
@@ -23,6 +24,7 @@ func arrancarOperador(t *testing.T) cajaOperador {
 	return cajaOperador{
 		clienteAPI: clienteAPI{t: t, addr: e.addr, client: &http.Client{Timeout: 10 * time.Second}, cookie: sembrarSesion(t, dir)},
 		origin:     map[string]string{"Origin": "http://" + e.addr},
+		dir:        dir,
 	}
 }
 

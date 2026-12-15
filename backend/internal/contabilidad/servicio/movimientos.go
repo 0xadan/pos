@@ -3,6 +3,7 @@ package servicio
 import (
 	"context"
 	"fmt"
+	"pos/backend/internal/shared/operador"
 	"time"
 
 	"pos/backend/internal/contabilidad/dominio"
@@ -70,6 +71,7 @@ func (s *Servicio) RegistrarMovimiento(ctx context.Context, p dominio.PedidoMovi
 		if err != nil {
 			return err
 		}
+		usuario = operador.ID(ctx, usuario)
 
 		ahora := s.ahoraMs()
 		id, err := s.repo.InsertarMovimiento(ctx, tx, dominio.MovimientoCaja{

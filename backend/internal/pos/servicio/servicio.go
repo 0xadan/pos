@@ -270,6 +270,9 @@ type RegistradorDevoluciones interface {
 // VerificadorPIN es el puerto de autorización por PIN del Dueño (RN-21).
 type VerificadorPIN interface {
 	VerificarDueno(ctx context.Context, accion string, operadorID, dispositivoID int64, pin registro.Secreto) (int64, error)
+	// DuenoVerificado dice si el Dueño entró con su PIN en este dispositivo y
+	// por eso ninguna acción de RN-21 le pide el PIN de nuevo (RF-32).
+	DuenoVerificado(ctx context.Context) bool
 }
 
 // PublicadorOutbox es el puerto de publicación transaccional de eventos posteriores.

@@ -99,6 +99,9 @@ func (m *manejador) borrarClave(w http.ResponseWriter, r *http.Request) {
 // responderError traduce los errores del servicio. Lo inesperado va al
 // registro (los errores nunca llevan la clave) y sale como 500.
 func (m *manejador) responderError(w http.ResponseWriter, err error) {
+	if usuarios.ResponderBloqueado(w, err) {
+		return
+	}
 	switch {
 	case errors.Is(err, dominio.ErrClaveInvalida):
 		servidor.ResponderError(w, http.StatusBadRequest, "clave_invalida", msjClaveInvalida)

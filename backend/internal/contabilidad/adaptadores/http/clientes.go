@@ -2,6 +2,7 @@ package http
 
 import (
 	"net/http"
+	"pos/backend/internal/shared/registro"
 	"strconv"
 
 	"pos/backend/internal/contabilidad/dominio"
@@ -347,6 +348,8 @@ type cobroCCEntrada struct {
 	Cuotas        *int    `json:"cuotas"`
 	Lote          *string `json:"lote"`
 	Cupon         *string `json:"cupon"`
+	// PIN del Dueño: lo pide un Cajero al confirmar un cobro digital a mano (RF-77).
+	PIN registro.Secreto `json:"pin"`
 	// Receptor de la factura (T-PC3-12); nunca se loguea.
 	Receptor *struct {
 		DocTipo      int    `json:"doc_tipo"`
@@ -386,6 +389,7 @@ func (m *manejador) cobrarCC(w http.ResponseWriter, r *http.Request) {
 		Cuotas:                   e.Cuotas,
 		Lote:                     e.Lote,
 		Cupon:                    e.Cupon,
+		PIN:                      e.PIN,
 	})
 	if err != nil {
 		m.responderFallo(w, r, err)

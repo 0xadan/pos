@@ -2,7 +2,7 @@ package servicio
 
 import (
 	"context"
-	"strings"
+	"pos/backend/internal/shared/operador"
 
 	"pos/backend/internal/pos/dominio"
 	"pos/backend/internal/shared/auditoria"
@@ -162,7 +162,7 @@ func (s *Servicio) AgregarAjuste(ctx context.Context, p AgregarAjustePedido) (do
 				return dominio.ErrTicketVacioCobro
 			}
 			snap = tomarSnapshotTicket(v)
-			operadorID = v.UsuarioID
+			operadorID = operador.ID(ctx, v.UsuarioID)
 			copia := *v
 			copia.Items = append([]dominio.ItemVenta(nil), v.Items...)
 			_, err = copia.AgregarAjuste(reqDom, s.ahora())
@@ -172,13 +172,8 @@ func (s *Servicio) AgregarAjuste(ctx context.Context, p AgregarAjustePedido) (do
 			return dominio.Venta{}, err
 		}
 
-		if strings.TrimSpace(string(p.PIN)) == "" {
-			return dominio.Venta{}, dominio.PINRequerido("Ingresá el PIN del Dueño para aplicar un descuento.")
-		}
-		if s.pin == nil {
-			return dominio.Venta{}, dominio.ErrFaltaDueno
-		}
-		duenoID, err := s.pin.VerificarDueno(ctx, AccionDescuentoManual, operadorID, disp.ID, p.PIN)
+		duenoID, err := s.autorizarDueno(ctx, AccionDescuentoManual, operadorID, disp.ID, p.PIN,
+			dominio.PINRequerido("Ingresá el PIN del Dueño para aplicar un descuento."))
 		if err != nil {
 			return dominio.Venta{}, err
 		}
@@ -217,7 +212,7 @@ func (s *Servicio) AgregarAjuste(ctx context.Context, p AgregarAjustePedido) (do
 		entID := v.ID
 		itemPersistido := v.Items[len(v.Items)-1]
 		if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
-			UsuarioID:     v.UsuarioID,
+			UsuarioID:     operador.ID(ctx, v.UsuarioID),
 			AutorizadoPor: autorizadoPor,
 			DispositivoID: disp.ID,
 			Accion:        accion,

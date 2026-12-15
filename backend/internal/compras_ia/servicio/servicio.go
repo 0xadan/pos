@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"pos/backend/internal/shared/operador"
 	"time"
 
 	"pos/backend/internal/compras_ia/dominio"
@@ -180,7 +181,7 @@ func (s *Servicio) autorizar(ctx context.Context, pin registro.Secreto) (int64, 
 	}
 	aut, err := s.d.Autorizador.RequierePIN(ctx, usuarios.Solicitud{
 		Accion:        auditoria.AccionConfiguracionCambiada,
-		OperadorID:    s.d.DuenoID,
+		OperadorID:    operador.ID(ctx, s.d.DuenoID),
 		DispositivoID: disp.ID,
 		PIN:           pin,
 	})
@@ -193,7 +194,7 @@ func (s *Servicio) autorizar(ctx context.Context, pin registro.Secreto) (int64, 
 func (s *Servicio) auditar(ctx context.Context, tx db.Ejecutor, dispositivoID int64, aut usuarios.Autorizacion, operacion, origen string) error {
 	por := aut.AutorizadoPor
 	_, err := s.d.Auditoria.Registrar(ctx, tx, auditoria.Entrada{
-		UsuarioID:     s.d.DuenoID,
+		UsuarioID:     operador.ID(ctx, s.d.DuenoID),
 		AutorizadoPor: &por,
 		DispositivoID: dispositivoID,
 		Accion:        auditoria.AccionConfiguracionCambiada,

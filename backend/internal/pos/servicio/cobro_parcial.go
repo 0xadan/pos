@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"pos/backend/internal/shared/operador"
 	"strings"
 
 	"pos/backend/internal/pos/dominio"
@@ -353,7 +354,7 @@ func (s *Servicio) confirmarIntegrado(ctx context.Context, tx db.Ejecutor, v *do
 	pagos, err := s.cobros.RegistrarCobroVenta(ctx, tx, RegistroCobroVenta{
 		VentaID:            v.ID,
 		TurnoID:            turnoID,
-		UsuarioID:          v.UsuarioID,
+		UsuarioID:          operador.ID(ctx, v.UsuarioID),
 		ClienteID:          v.ClienteID,
 		TotalFinalCentavos: v.TotalFinalCentavos,
 		Tramos:             tramos,
@@ -436,7 +437,7 @@ func (s *Servicio) auditarVinculoFallido(ctx context.Context, tx db.Ejecutor, v 
 	err := conSavepoint(ctx, tx, "aud_vinculo", func() error {
 		entID := v.ID
 		_, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
-			UsuarioID:     v.UsuarioID,
+			UsuarioID:     operador.ID(ctx, v.UsuarioID),
 			DispositivoID: v.DispositivoID,
 			Accion:        AccionVinculoCobroFallido,
 			Entidad:       entidadVenta,

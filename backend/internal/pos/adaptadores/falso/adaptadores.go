@@ -453,6 +453,8 @@ type VerificadorPIN struct {
 	pinValido string
 	llamadas  int
 	falla     error
+
+	verificado bool
 }
 
 var _ servicio.VerificadorPIN = (*VerificadorPIN)(nil)
@@ -474,6 +476,20 @@ func (v *VerificadorPIN) Llamadas() int {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	return v.llamadas
+}
+
+// DuenoVerificado: el falso nunca exime del PIN, salvo que se programe.
+func (v *VerificadorPIN) DuenoVerificado(context.Context) bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.verificado
+}
+
+// MarcarVerificado programa si el Dueño figura verificado.
+func (v *VerificadorPIN) MarcarVerificado(b bool) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.verificado = b
 }
 
 // VerificarDueno valida el formato y el PIN contra pinValido.

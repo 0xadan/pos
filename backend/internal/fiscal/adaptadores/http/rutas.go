@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"pos/backend/internal/shared/usuarios"
 	"strings"
 
 	"pos/backend/internal/fiscal/dominio"
@@ -67,6 +68,9 @@ func estadoDe(codigo string) int {
 }
 
 func (m *manejador) responderFallo(w http.ResponseWriter, r *http.Request, err error) {
+	if usuarios.ResponderBloqueado(w, err) {
+		return
+	}
 	if c, ok := errors.AsType[*servicio.ConflictoARCA](err); ok {
 		responderConflicto(w, c)
 		return

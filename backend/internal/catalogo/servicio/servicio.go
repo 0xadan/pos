@@ -6,6 +6,7 @@ package servicio
 import (
 	"context"
 	"errors"
+	"pos/backend/internal/shared/operador"
 	"sync"
 	"time"
 
@@ -299,7 +300,7 @@ func (s *Servicio) actor(ctx context.Context, tx db.Ejecutor) (Actor, error) {
 	if err != nil {
 		return Actor{}, err
 	}
-	return Actor{UsuarioID: u, DispositivoID: disp.ID}, nil
+	return Actor{UsuarioID: operador.ID(ctx, u), DispositivoID: disp.ID}, nil
 }
 
 // ahora es la hora del reloj truncada a milisegundos (precisión de la base),

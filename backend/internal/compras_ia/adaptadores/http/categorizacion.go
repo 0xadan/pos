@@ -3,6 +3,7 @@ package http
 import (
 	"errors"
 	"net/http"
+	"pos/backend/internal/shared/usuarios"
 
 	"pos/backend/internal/compras_ia/dominio"
 	"pos/backend/internal/compras_ia/servicio"
@@ -119,6 +120,9 @@ func (m *manejador) sugerir(w http.ResponseWriter, r *http.Request) {
 
 // responderErrorSugerir traduce los errores de sugerir; el resto va a responderError.
 func (m *manejador) responderErrorSugerir(w http.ResponseWriter, err error) {
+	if usuarios.ResponderBloqueado(w, err) {
+		return
+	}
 	switch {
 	case errors.Is(err, dominio.ErrPedidoInvalido):
 		servidor.ResponderError(w, http.StatusBadRequest, "datos_invalidos", msjDatosInvalidos)

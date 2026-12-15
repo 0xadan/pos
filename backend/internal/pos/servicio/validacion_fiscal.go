@@ -2,6 +2,7 @@ package servicio
 
 import (
 	"context"
+	"pos/backend/internal/shared/operador"
 	"slices"
 
 	"pos/backend/internal/pos/dominio"
@@ -206,7 +207,7 @@ func (s *Servicio) auditarRubrosConfirmados(ctx context.Context, tx db.Ejecutor,
 		}
 	}
 	entID := v.ID
-	_, err = s.aud.Registrar(ctx, tx, auditoria.Entrada{UsuarioID: v.UsuarioID, DispositivoID: disp.ID, Accion: AccionRubroConfirmado,
+	_, err = s.aud.Registrar(ctx, tx, auditoria.Entrada{UsuarioID: operador.ID(ctx, v.UsuarioID), DispositivoID: disp.ID, Accion: AccionRubroConfirmado,
 		Entidad: entidadVenta, EntidadID: &entID, Detalle: det})
 	return err
 }

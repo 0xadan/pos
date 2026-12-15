@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"pos/backend/internal/shared/operador"
 	"strings"
 	"time"
 
@@ -38,7 +39,7 @@ func (s *Servicio) pedirPIN(ctx context.Context, pin registro.Secreto) (sesion.D
 		return sesion.Dispositivo{}, 0, ErrSinDispositivo
 	}
 	a, err := s.d.Autorizador.RequierePIN(ctx, usuarios.Solicitud{
-		Accion: auditoria.AccionConfiguracionCambiada, OperadorID: s.d.DuenoID, DispositivoID: disp.ID, PIN: pin,
+		Accion: auditoria.AccionConfiguracionCambiada, OperadorID: operador.ID(ctx, s.d.DuenoID), DispositivoID: disp.ID, PIN: pin,
 	})
 	if err != nil {
 		return sesion.Dispositivo{}, 0, err
@@ -49,7 +50,7 @@ func (s *Servicio) pedirPIN(ctx context.Context, pin registro.Secreto) (sesion.D
 func (s *Servicio) auditar(ctx context.Context, tx db.Ejecutor, disp sesion.Dispositivo, autorizo int64, ajuste string) error {
 	uno := int64(1)
 	_, err := s.d.Auditoria.Registrar(ctx, tx, auditoria.Entrada{
-		UsuarioID: s.d.DuenoID, AutorizadoPor: &autorizo, DispositivoID: disp.ID,
+		UsuarioID: operador.ID(ctx, s.d.DuenoID), AutorizadoPor: &autorizo, DispositivoID: disp.ID,
 		Accion: auditoria.AccionConfiguracionCambiada, Entidad: entidadConexion, EntidadID: &uno,
 		Detalle: map[string]any{"ajuste": ajuste},
 	})

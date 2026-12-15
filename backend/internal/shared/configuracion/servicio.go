@@ -15,6 +15,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"pos/backend/internal/shared/operador"
 	"reflect"
 	"slices"
 	"sync"
@@ -212,7 +213,7 @@ func (s *Servicio) Guardar(ctx context.Context, p Pedido) (Resultado, error) {
 		return Resultado{}, err
 	}
 	aut, err := s.usu.RequierePIN(ctx, usuarios.Solicitud{
-		Accion: auditoria.AccionConfiguracionCambiada, OperadorID: dueno.ID, DispositivoID: disp.ID, PIN: p.PIN,
+		Accion: auditoria.AccionConfiguracionCambiada, OperadorID: operador.ID(ctx, dueno.ID), DispositivoID: disp.ID, PIN: p.PIN,
 	})
 	if err != nil {
 		return Resultado{}, err

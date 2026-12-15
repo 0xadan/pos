@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"pos/backend/internal/shared/operador"
 	"slices"
 	"time"
 
@@ -40,6 +41,7 @@ func (s *Servicio) CrearCliente(ctx context.Context, d dominio.DatosCliente) (do
 			if err != nil {
 				return err
 			}
+			usuarioID = operador.ID(ctx, usuarioID)
 		}
 		ahora := s.reloj.Ahora().UTC().Truncate(time.Millisecond)
 		id, err := s.repo.InsertarCliente(ctx, tx, validado, ahora)
@@ -199,6 +201,14 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 	if clienteID <= 0 {
 		return dominio.ResultadoCobroCC{}, dominio.DatosInvalidos("Ese cliente no es válido.")
 	}
+	var autorizo *int64
+	if op, ok := operador.De(ctx); ok && op.Rol == "CAJERO" && p.Medio != "" && p.Medio != "EFECTIVO" {
+		id, err := s.autorizarCobroManual(ctx, op.UsuarioID, p.PIN)
+		if err != nil {
+			return dominio.ResultadoCobroCC{}, err
+		}
+		autorizo = &id
+	}
 	var out dominio.ResultadoCobroCC
 	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
 		turnoID, err := s.ExigirTurnoAbierto(ctx, tx)
@@ -209,6 +219,7 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 		if err != nil {
 			return err
 		}
+		usuarioID = operador.ID(ctx, usuarioID)
 		cliAntes, err := s.repo.ObtenerClientePorID(ctx, tx, clienteID)
 		if err != nil {
 			return err
@@ -320,6 +331,7 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 			entID := pagoID
 			if _, err := s.aud.Registrar(ctx, tx, auditoria.Entrada{
 				UsuarioID:     usuarioID,
+				AutorizadoPor: autorizo,
 				DispositivoID: disp.ID,
 				Accion:        AccionCobroDigitalManual,
 				Entidad:       "pago",

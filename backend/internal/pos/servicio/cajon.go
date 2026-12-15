@@ -3,7 +3,7 @@ package servicio
 import (
 	"context"
 	"errors"
-	"strings"
+	"pos/backend/internal/shared/operador"
 
 	"pos/backend/internal/pos/dominio"
 	"pos/backend/internal/shared/auditoria"
@@ -37,14 +37,10 @@ func (s *Servicio) AbrirCajonSinVenta(ctx context.Context, pin registro.Secreto)
 	}); err != nil {
 		return err
 	}
+	operadorID = operador.ID(ctx, operadorID)
 
-	if strings.TrimSpace(string(pin)) == "" {
-		return dominio.PINRequerido("Ingresá el PIN del Dueño para abrir el cajón.")
-	}
-	if s.pin == nil {
-		return dominio.ErrFaltaDueno
-	}
-	duenoID, err := s.pin.VerificarDueno(ctx, AccionCajonAbierto, operadorID, disp.ID, pin)
+	duenoID, err := s.autorizarDueno(ctx, AccionCajonAbierto, operadorID, disp.ID, pin,
+		dominio.PINRequerido("Ingresá el PIN del Dueño para abrir el cajón."))
 	if err != nil {
 		return err
 	}
