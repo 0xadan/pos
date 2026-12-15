@@ -46,6 +46,7 @@ var catalogo = []Flag{
 	{"agrupar_escaneos", "PC-1", true, AplicaReinicio},
 	{"lector_umbral_ms", "PC-1", true, AplicaReinicio},
 	{"mas_usados", "PC-1", true, AplicaReinicio},
+	{"busqueda", "PC-5", true, AplicaReinicio},
 	{Clave: "pin_intentos_max", Etapa: "PC-4"},
 	{Clave: "alerta_costo_pb", Etapa: "PC-5"},
 	{Clave: "precio_desactualizado_dias", Etapa: "PC-6"},

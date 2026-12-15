@@ -24,6 +24,7 @@
   "agrupar_escaneos": true,
   "lector_umbral_ms": 50,
   "mas_usados": { "cantidad": 16, "dias": 7 },
+  "busqueda": { "tolerante": true, "dias_mas_vendidos": 30 },
   "pin_intentos_max": 5,
   "alerta_costo_pb": 1000,
   "precio_desactualizado_dias": 30,

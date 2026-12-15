@@ -42,6 +42,7 @@ const features105 = `{
   "agrupar_escaneos": true,
   "lector_umbral_ms": 50,
   "mas_usados": { "cantidad": 16, "dias": 7 },
+  "busqueda": { "tolerante": true, "dias_mas_vendidos": 30 },
   "pin_intentos_max": 5,
   "alerta_costo_pb": 1000,
   "precio_desactualizado_dias": 30,
@@ -77,6 +78,7 @@ var esperado105 = flags.Features{
 	AgruparEscaneos:                 true,
 	LectorUmbralMs:                  50,
 	MasUsados:                       flags.MasUsados{Cantidad: 16, Dias: 7},
+	Busqueda:                        flags.Busqueda{Tolerante: true, DiasMasVendidos: 30},
 	PinIntentosMax:                  5,
 	AlertaCostoPB:                   1000,
 	PrecioDesactualizadoDias:        30,
@@ -472,6 +474,24 @@ func TestFlags_FiadoPlazoDias(t *testing.T) {
 			t.Errorf("config/features.json fiado_plazo_dias = %v; quiero 30", crudo["fiado_plazo_dias"])
 		}
 	})
+}
+
+// RF-87: busqueda es opcional (si falta vale tolerante y 30 días) y la ventana va de 1 a 365.
+func TestFlags_Busqueda_RF87(t *testing.T) {
+	sin := mutar(t, func(m map[string]any) { delete(m, "busqueda") })
+	f, err := flags.Decodificar(sin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !f.Busqueda.Tolerante || f.Busqueda.DiasMasVendidos != 30 {
+		t.Errorf("por defecto = %+v", f.Busqueda)
+	}
+	for _, dias := range []json.Number{"0", "366"} {
+		b := mutar(t, func(m map[string]any) { m["busqueda"] = map[string]any{"tolerante": true, "dias_mas_vendidos": dias} })
+		if _, err := flags.Decodificar(b); err == nil {
+			t.Errorf("dias_mas_vendidos %s tendría que fallar", dias)
+		}
+	}
 }
 
 // RN-24, 10.5: asistente_enabled es opcional (si falta vale false) y el repo lo trae apagado.

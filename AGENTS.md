@@ -120,6 +120,7 @@ Antes de la primera prueba del frontend: `make frontend-deps` (y una vez `pnpm e
   - El access token de Drive y el de WSFEv1 viajan en el encabezado de autorización (el de WSFEv1 va en `<Auth>` del SOAP; el `refresh_token` de Drive va en el cuerpo de `/token` y `/revoke`, como exige Google); ningún token va en la URL ni en logs.
   - Gemini (`generativelanguage.googleapis.com`) recibe la foto de un producto solo cuando se pide «Quitar fondo» (RF-56, ADR 0053); la clave va únicamente en `x-goog-api-key`. Las fotos viven en `<POS_DIR_DATOS>/fotos/` y no entran en el backup.
   - Gemini (`generativelanguage.googleapis.com`) recibe también la consulta del Dueño al asistente y los resultados de sus funciones de lectura (lista blanca de ADR 0058), solo cuando el Dueño pregunta; los costos y márgenes van en esos resultados (RN-24 no los veda). La clave va únicamente en `x-goog-api-key`.
+  - Gemini también recibe la foto de una boleta solo con la acción explícita «Leer boleta» (RF-41, ADR 0057): una por vez, sin reintento, `store:false`, clave en `x-goog-api-key`, tope diario `boleta_lecturas_por_dia`. Las fotos viven en `<POS_DIR_DATOS>/boletas/` y no entran en el backup.
   - El subcomando `pos-server homologacion` (ADR 0049) habla con WSAA y WSFEv1 de homologación solo al correrlo a mano, con `POS_ARCA=homologacion` (incluye `FECompUltimoAutorizado`, `FECompConsultar` y `FEParamGetCondicionIvaReceptor` dentro de la corrida); nunca abre la base del local.
 
 ## Hardware

@@ -74,6 +74,8 @@ func TestCatalogo_RNF10(t *testing.T) {
 		"terminales": flags.AplicaInstante,
 		// T-PC4-07: plazo general del fiado (RF-86).
 		"fiado_plazo_dias": flags.AplicaInstante,
+		// T-PC5-11: búsqueda tolerante y ventana de más vendidos (RF-87).
+		"busqueda": flags.AplicaReinicio,
 	}
 	cat := map[string]flags.Flag{}
 	for _, f := range flags.Catalogo() {

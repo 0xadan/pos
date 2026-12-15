@@ -30,6 +30,7 @@ import (
 	catalogousuarios "pos/backend/internal/catalogo/adaptadores/usuarios"
 	catalogodom "pos/backend/internal/catalogo/dominio"
 	catalogo "pos/backend/internal/catalogo/servicio"
+	boletasdisco "pos/backend/internal/compras_ia/adaptadores/boletas"
 	lectorcat "pos/backend/internal/compras_ia/adaptadores/catalogo"
 	"pos/backend/internal/compras_ia/adaptadores/herramientas"
 	iahttp "pos/backend/internal/compras_ia/adaptadores/http"
@@ -314,17 +315,24 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcCatalogo.FijarArchivosFoto(catalogofotos.Nuevo(dirFotos))
 	// Aumento por % y costo + margen (RF-40, T-PC1-20).
 	svcCatalogo.FijarRedondeoPrecio(dinero.Centavos(features.RedondeoPrecioMultiploCentavos))
+	// Alerta de costo (RF-72, T-PC5-09): suba que dispara la alerta; <= 0 la apaga.
+	svcCatalogo.FijarAlertaCosto(dinero.PuntosBasicos(features.AlertaCostoPB))
+	// Fotos de boletas (RF-41, ADR 0057): carpeta propia 0700 (se crea al guardar la primera), fuera del backup.
+	discoBoletas := boletasdisco.ParaServicio(boletasdisco.Nuevo(cfg.DirDatos))
+	svcCatalogo.FijarBusqueda(catalogo.ConfigBusqueda{Tolerante: features.Busqueda.Tolerante, DiasMasVendidos: features.Busqueda.DiasMasVendidos})
 
 	// Ofertas (T-PC5-01, RF-14, RN-25): el margen mínimo por defecto sale del flag oferta_margen_minimo_pb.
 	svcOfertas := ofertas.Nuevo(base, ofertassqlite.NuevoRepositorio(base), ofertascatalogo.Nuevo(svcCatalogo),
 		reloj.Sistema{}, ini.auditoria, ofertasusuarios.Nuevo(ini.usuarios), dinero.PuntosBasicos(features.OfertaMargenMinimoPB))
 
 	// IA (compras_ia): antes de escuchar, para no dejar el listener abierto si falla.
-	svcIA, err := armarIA(ctx, ini, cfg.LLM, cfgIA, features.IAModuleEnabled, lectorcat.NuevoLector(svcCatalogo), lectorcat.NuevoFotos(svcCatalogo), logger)
+	svcIA, err := armarIA(ctx, ini, cfg.LLM, cfgIA, features.IAModuleEnabled, lectorcat.NuevoLector(svcCatalogo), lectorcat.NuevoFotos(svcCatalogo),
+		lectorcat.NuevoBoleta(svcCatalogo), discoBoletas, logger)
 	if err != nil {
 		logger.Error("no arranca: no se pudo preparar la IA", "error", err)
 		return err
 	}
+	svcIA.PurgarBoletas(ctx) // fotos leídas hace más de 24 horas y sin compra
 
 	// Contabilidad (T-PC1-09, T-PC1-10, T-PC1-15): turno de caja, Más usados y
 	// clientes / cuenta corriente (ADR 0011, 10.5). Con mas_usados inválido no
