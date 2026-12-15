@@ -297,6 +297,27 @@ class FrenoDeComandos(unittest.TestCase):
                   "cat <<'EOT' > a.md\nnunca git push ni rm -rf\nEOT", "make test"):
             self.assertIsNone(proteger_bash.motivo(c, True), c)
 
+    def test_rm_rf_solo_adentro_de_la_carpeta_de_la_iteracion(self):
+        # /tmp/mut-pc3-11-r2 (4,3 GB) y /tmp/auditpc5b quedaron porque el agente no podía borrar sus copias.
+        tmp = "/home/x/.cache/pos-tmp/c2/20261215-iter-4"
+        for c in ('rm -rf "$TMPDIR/mut"', "rm -rf $TMPDIR/mut $TMPDIR/out", "rm -rf ${TMPDIR}/copia",
+                  f"rm -rf {tmp}/mut", "rm -fr $TMPDIR/mut/*", "cd backend && rm -rf \"$TMPDIR/a\" && go test ./..."):
+            self.assertIsNone(proteger_bash.motivo(c, True, tmp), c)
+        for c in ("rm -rf /tmp/mut", "rm -rf $TMPDIR", "rm -rf $TMPDIR/", "rm -rf $TMPDIR/..", "rm -rf $TMPDIR/../c1",
+                  "rm -rf $OTRA/x", "rm -rf $TMPDIR/$X", "rm -rf $TMPDIR/a dist", "rm -rf dist", "rm -rf ~/.cache/pos-tmp",
+                  "rm -rf /home/x/.cache/pos-tmp/c1/iter/mut", "rm -rf $TMPDIR/a; rm -rf dist"):
+            self.assertIsNotNone(proteger_bash.motivo(c, True, tmp), c)
+        self.assertIsNotNone(proteger_bash.motivo('rm -rf "$TMPDIR/mut"', True, None))  # sin carpeta de iteración
+
+    def test_en_un_carril_nada_en_rutas_fijas_de_tmp(self):
+        tmp = "/home/x/.cache/pos-tmp/c2/iter"
+        for c in ("cp -r backend /tmp/mutdir", "go test ./... > /tmp/maketest-pc5.log", "mkdir -p /tmp/auditpc5b", "cd /tmp/x && ls"):
+            self.assertIsNotNone(proteger_bash.motivo(c, True, tmp), c)
+        for c in ('cp -r backend "$TMPDIR/mutdir"', "go test ./... > $TMPDIR/test.log", "ls /tmp", "df -h /tmp",
+                  "cat /tmp/claude-1000/x", "cola.py nota Bitácora 'borrar /tmp/x a mano'"):
+            self.assertIsNone(proteger_bash.motivo(c, True, tmp), c)
+        self.assertIsNone(proteger_bash.motivo("cp a /tmp/x", False))  # con el Dueño no se frena
+
     def test_fuera_de_un_carril_solo_frena_las_esperas_colgadas(self):
         self.assertIsNone(proteger_bash.motivo("git push", False))
         self.assertIsNotNone(proteger_bash.motivo('until ! pgrep -f "playwright test"; do sleep 5; done', False))

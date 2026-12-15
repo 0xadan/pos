@@ -106,6 +106,12 @@ fi
 
 # Temporales de iteraciones viejas (autonomo.sh borra los suyos; quedan los de una corrida cortada).
 find "${POS_TMP_BASE:-$HOME/.cache/pos-tmp}" -mindepth 2 -maxdepth 2 -mtime +2 -exec rm -rf {} + 2>/dev/null || true
+# Restos de agentes en rutas fijas de /tmp (de antes del freno de proteger_bash.py): solo nombres conocidos,
+# tuyos y de más de 2 días.
+find /tmp -mindepth 1 -maxdepth 1 -user "$(id -u)" -mtime +1 \
+  \( -name 'mut*' -o -name 'audit*' -o -name 'cajero-*' -o -name 'maketest*' -o -name 'makelint*' \
+     -o -name 'e2e-*' -o -name 'race-*' -o -name 't-pc*' -o -name 'v-pc*' -o -name 'pc[0-9]*' \) \
+  -exec rm -rf {} + 2>/dev/null || true
 git worktree prune 2>/dev/null || true
 
 carriles=(); for i in $(seq 1 "$N"); do carriles+=("c$i"); done
