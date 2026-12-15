@@ -19,8 +19,9 @@ type Adaptador struct {
 }
 
 var (
-	_ servicio.Pagos   = (*Adaptador)(nil)
-	_ servicio.PagosQR = (*Adaptador)(nil)
+	_ servicio.Pagos      = (*Adaptador)(nil)
+	_ servicio.PagosQR    = (*Adaptador)(nil)
+	_ servicio.Comisiones = (*Adaptador)(nil)
 )
 
 // Nuevo arma el adaptador de pagos para pos.
@@ -80,4 +81,18 @@ func (a *Adaptador) CobrarTarjeta(ctx context.Context, p servicio.PedidoTerminal
 		Aprobado: resp.Estado == pagosdominio.TerminalAprobado,
 		Mensaje:  resp.Mensaje,
 	}, nil
+}
+
+// Tarifas devuelve todas las filas de comisión de cobro de todas las cuentas (RN-26).
+func (a *Adaptador) Tarifas(ctx context.Context) ([]dominio.TarifaComision, error) {
+	filas, err := a.svc.TodasLasComisiones(ctx)
+	if err != nil {
+		return nil, traducirError(err)
+	}
+	out := make([]dominio.TarifaComision, 0, len(filas))
+	for _, f := range filas {
+		out = append(out, dominio.TarifaComision{ID: f.ID, CuentaCobroID: f.CuentaCobroID, Medio: dominio.MedioPago(f.Medio),
+			Cuotas: f.Cuotas, PB: f.ComisionPB, VigenteDesde: f.VigenteDesde})
+	}
+	return out, nil
 }

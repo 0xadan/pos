@@ -143,13 +143,15 @@ type Pago struct {
 	AprobadoManual bool
 	IntentoCobroID *int64  // solo en un cobro integrado
 	IDExterno      *string // pago externo, único (RN-12)
-	AutorizadoPor  *int64
-	MarcaTarjeta   *string
-	Ultimos4       *string
-	Cuotas         *int
-	Lote           *string
-	Cupon          *string
-	CreatedAt      time.Time
+	// ComisionRealCentavos: comisión que informó MP (RN-26, ADR 0055); nil = no llegó. Solo se escribe en el INSERT.
+	ComisionRealCentavos *dinero.Centavos
+	AutorizadoPor        *int64
+	MarcaTarjeta         *string
+	Ultimos4             *string
+	Cuotas               *int
+	Lote                 *string
+	Cupon                *string
+	CreatedAt            time.Time
 }
 
 // TramoPagoVenta es un tramo de cobro de una venta en caja (RF-06, RF-21, RF-77).
@@ -161,6 +163,7 @@ type TramoPagoVenta struct {
 	AprobadoManual           bool
 	IntentoCobroID           *int64
 	IDExterno                *string
+	ComisionRealCentavos     *dinero.Centavos
 	MarcaTarjeta             *string
 	Ultimos4                 *string
 	Cuotas                   *int
@@ -608,21 +611,22 @@ func ValidarCobroVenta(p PedidoCobroVentaTx) (ResultadoCobroVenta, error) {
 
 		ventaID := p.VentaID
 		pagos = append(pagos, Pago{
-			VentaID:        &ventaID,
-			TurnoID:        p.TurnoID,
-			CuentaCobroID:  tr.CuentaCobroID,
-			Medio:          tr.Medio,
-			MontoCentavos:  tr.MontoCentavos,
-			VueltoCentavos: vueltoTramo,
-			Estado:         "APROBADO",
-			AprobadoManual: tr.AprobadoManual,
-			IntentoCobroID: tr.IntentoCobroID,
-			IDExterno:      tr.IDExterno,
-			MarcaTarjeta:   tr.MarcaTarjeta,
-			Ultimos4:       tr.Ultimos4,
-			Cuotas:         tr.Cuotas,
-			Lote:           tr.Lote,
-			Cupon:          tr.Cupon,
+			VentaID:              &ventaID,
+			TurnoID:              p.TurnoID,
+			CuentaCobroID:        tr.CuentaCobroID,
+			Medio:                tr.Medio,
+			MontoCentavos:        tr.MontoCentavos,
+			VueltoCentavos:       vueltoTramo,
+			Estado:               "APROBADO",
+			AprobadoManual:       tr.AprobadoManual,
+			IntentoCobroID:       tr.IntentoCobroID,
+			IDExterno:            tr.IDExterno,
+			ComisionRealCentavos: tr.ComisionRealCentavos,
+			MarcaTarjeta:         tr.MarcaTarjeta,
+			Ultimos4:             tr.Ultimos4,
+			Cuotas:               tr.Cuotas,
+			Lote:                 tr.Lote,
+			Cupon:                tr.Cupon,
 		})
 	}
 

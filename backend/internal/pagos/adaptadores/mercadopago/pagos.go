@@ -43,7 +43,9 @@ type pagoRespuesta struct {
 	DateCreated       string      `json:"date_created"`
 	CollectorID       json.Number `json:"collector_id"`
 	ExternalReference string      `json:"external_reference"`
-	Order             struct {
+	// FeeDetails se lee aparte: uno ilegible no descarta el pago (RN-26).
+	FeeDetails json.RawMessage `json:"fee_details"`
+	Order      struct {
 		ID json.RawMessage `json:"id"`
 	} `json:"order"`
 	// payer no se declara: el pagador nunca se lee.
@@ -162,6 +164,41 @@ func (c *Cliente) paginaPagos(ctx context.Context, token registro.Secreto, f dom
 	return r.Results, r.Paging.Total, nil
 }
 
+// leerComision suma en centavos exactos los fee_details que paga el vendedor
+// (fee_payer collector). Ausente, vacío, sin cargos del vendedor o ilegible: nil.
+func leerComision(crudo json.RawMessage) *dinero.Centavos {
+	crudo = bytes.TrimSpace(crudo)
+	if len(crudo) == 0 || crudo[0] != '[' {
+		return nil
+	}
+	var filas []struct {
+		Amount   json.Number `json:"amount"`
+		FeePayer string      `json:"fee_payer"`
+	}
+	d := json.NewDecoder(bytes.NewReader(crudo))
+	d.UseNumber()
+	if err := d.Decode(&filas); err != nil {
+		return nil
+	}
+	var total dinero.Centavos
+	hay := false
+	for _, f := range filas {
+		if f.FeePayer != "collector" {
+			continue
+		}
+		c, err := dinero.ParsearPuntoExacto(string(f.Amount))
+		if err != nil {
+			return nil
+		}
+		total += c
+		hay = true
+	}
+	if !hay {
+		return nil
+	}
+	return &total
+}
+
 func leerPago(crudo json.RawMessage) (dominio.PagoMP, bool) {
 	var r pagoRespuesta
 	d := json.NewDecoder(bytes.NewReader(crudo))
@@ -190,5 +227,6 @@ func leerPago(crudo json.RawMessage) (dominio.PagoMP, bool) {
 		MedioPago: r.PaymentMethodID, Operacion: r.OperationType, Monto: monto,
 		Creado: creado.UTC(), E2EID: r.PointOfInteraction.TransactionData.E2EID, CollectorID: collector,
 		ExternalReference: r.ExternalReference, OrderID: leerIDFlexible(r.Order.ID),
+		ComisionCentavos: leerComision(r.FeeDetails),
 	}, true
 }

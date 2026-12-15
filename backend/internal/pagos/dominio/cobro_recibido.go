@@ -110,6 +110,9 @@ type CobroRecibido struct {
 	VentaNumeroTicket *int64
 	E2EFin            string
 	CreatedAt         time.Time
+	// ComisionReal es la comisión que informó MP al detectar el cobro (RN-26, ADR 0055); nil si no llegó.
+	// Se guarda solo al insertar y no se lee en los listados.
+	ComisionReal *dinero.Centavos
 	// Comprobante es la Factura C vigente del cobro (solo lectura, RF-81).
 	Comprobante *ComprobanteCobro
 	// MotivoARevisar explica por qué un cobro ARevisar no se factura solo (solo lectura).

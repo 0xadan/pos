@@ -422,7 +422,7 @@ func (s *Servicio) CobrarTicket(ctx context.Context, p CobrarPedido) (ResultadoC
 			var previos []dominio.TramoCobro
 			for _, in := range intentos {
 				if r := respuestaDe(in); in.Estado == intentoAprobado && r.IDExterno != "" {
-					integrados = append(integrados, CobroIntegrado{Tramo: len(previos), IntentoID: in.ID, IDExterno: r.IDExterno})
+					integrados = append(integrados, CobroIntegrado{Tramo: len(previos), IntentoID: in.ID, IDExterno: r.IDExterno, ComisionReal: r.ComisionCentavos})
 					previos = append(previos, tramoDeIntento(in, r))
 				}
 			}

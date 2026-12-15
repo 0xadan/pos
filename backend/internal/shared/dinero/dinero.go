@@ -141,3 +141,12 @@ func ProporcionPB(parte, total Centavos) (PuntosBasicos, error) {
 	}
 	return PuntosBasicos(q), nil
 }
+
+// CostoPorMargen devuelve el costo estimado de un importe vendido con un
+// margen de recargo sobre el costo (RF-40, RN-17): importe × 10000 /
+// (10000 + margen), mitad lejos de cero. Margen 0 devuelve el importe;
+// ErrDivisorInvalido si 10000 + margen no es positivo.
+func CostoPorMargen(importe Centavos, margen PuntosBasicos) (Centavos, error) {
+	v, err := MultiplicarDividir(int64(importe), 10_000, 10_000+int64(margen))
+	return Centavos(v), err
+}

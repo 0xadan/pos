@@ -1102,3 +1102,43 @@ func TestTransferenciaIntegradaParcial(t *testing.T) {
 		}
 	})
 }
+
+// RN-26, CP-66, ADR 0055: la comisión real que informó MP llega hasta PAGO.comision_real_centavos
+// (se escribe en el INSERT) y no sale por la API de la caja.
+func TestComisionReal_TransferenciaFalsoLlegaAlPago(t *testing.T) {
+	e := nuevoEntornoTransf(t)
+	v, _ := e.vender()
+	t0 := e.reloj.Ahora()
+	fee := dinero.Centavos(12_901)
+	p := e.pago(1001, t0.Add(10*time.Second), totalTransf)
+	p.ComisionCentavos = &fee
+	e.mpp.agregar(p)
+	e.irA(t0.Add(10 * time.Second))
+	e.seguir()
+	a := e.actual()
+	quieroIDs(t, a, 1001)
+	if a.Candidatas[0].ComisionCentavos != nil {
+		t.Error("la comisión real no debe salir por la API de la caja")
+	}
+	if _, err := e.confirmar(1001); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.contar(`SELECT count(*) FROM pago WHERE venta_id = ? AND medio = 'TRANSFERENCIA' AND comision_real_centavos = 12901`, v.ID); n != 1 {
+		t.Fatalf("pago con comisión real = %d; quiero 1", n)
+	}
+}
+
+func TestComisionReal_SinDatoQuedaNull(t *testing.T) {
+	e := nuevoEntornoTransf(t)
+	v, _ := e.vender()
+	t0 := e.reloj.Ahora()
+	e.mpp.agregar(e.pago(1001, t0.Add(10*time.Second), totalTransf))
+	e.irA(t0.Add(10 * time.Second))
+	e.seguir()
+	if _, err := e.confirmar(1001); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.contar(`SELECT count(*) FROM pago WHERE venta_id = ? AND medio = 'TRANSFERENCIA' AND comision_real_centavos IS NULL`, v.ID); n != 1 {
+		t.Fatalf("pago sin dato = %d; quiero 1 con NULL", n)
+	}
+}

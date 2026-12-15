@@ -72,12 +72,28 @@ func (f *PagosMP) BuscarPagos(_ context.Context, token registro.Secreto, filtro 
 			out = append(out, dominio.PagoMP{
 				ID: int64(s>>14) + 1, Estado: "approved", Detalle: "accredited", TipoPago: "bank_transfer",
 				MedioPago: "cvu", Operacion: "account_fund", Monto: filtro.MontoSimulado,
-				Creado: inicio.Add(demoraPagoQR - time.Duration(i)*time.Second).UTC(),
-				E2EID:  fmt.Sprintf("E%021d", s%1_000_000_000_000_000_000),
+				Creado:           inicio.Add(demoraPagoQR - time.Duration(i)*time.Second).UTC(),
+				E2EID:            fmt.Sprintf("E%021d", s%1_000_000_000_000_000_000),
+				ComisionCentavos: comisionFalsa(token, filtro.MontoSimulado),
 			})
 		}
 	}
 	return append(out, f.inyectado...), nil
+}
+
+// prefijoTokenConComision: los tokens que empiezan así informan comisión real
+// (fee_details), 0,99 % del monto, para probar RN-26 sin Mercado Pago.
+const prefijoTokenConComision = "TEST-transf-fee-"
+
+func comisionFalsa(token registro.Secreto, monto dinero.Centavos) *dinero.Centavos {
+	if !strings.HasPrefix(string(token), prefijoTokenConComision) {
+		return nil
+	}
+	c, err := dinero.AplicarPorcentaje(monto, 99)
+	if err != nil {
+		return nil
+	}
+	return &c
 }
 
 func collectorDeToken(token registro.Secreto) int64 {
@@ -131,6 +147,7 @@ func simularCobrosRecibidos(token registro.Secreto, filtro dominio.FiltroPagos) 
 			Creado:      creado,
 			CollectorID: pl.collector,
 		}
+		p.ComisionCentavos = comisionFalsa(token, pl.monto)
 		if pl.conE2E {
 			p.E2EID = fmt.Sprintf("E%021d", s%1_000_000_000_000_000_000)
 		}

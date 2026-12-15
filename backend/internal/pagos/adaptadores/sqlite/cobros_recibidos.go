@@ -103,12 +103,12 @@ func (r *Repositorio) InsertarCobroRecibido(ctx context.Context, tx db.Ejecutor,
 		e2e = sql.NullString{String: c.E2EFin, Valid: true}
 	}
 	res, err := tx.ExecContext(ctx, `
-		INSERT INTO cobro_recibido (cuenta_cobro_id, id_externo, monto_centavos, fecha_pago, tipo, estado, pago_id, e2e_fin, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		INSERT INTO cobro_recibido (cuenta_cobro_id, id_externo, monto_centavos, fecha_pago, tipo, estado, pago_id, e2e_fin, created_at, comision_real_centavos)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		c.CuentaCobroID, c.IDExterno, int64(c.Monto),
 		db.Fecha(c.FechaPago.UTC().Truncate(time.Millisecond)),
 		string(c.Tipo), string(c.Estado), c.PagoID, e2e,
-		db.Fecha(c.CreatedAt.UTC().Truncate(time.Millisecond)),
+		db.Fecha(c.CreatedAt.UTC().Truncate(time.Millisecond)), comisionNull(c.ComisionReal),
 	)
 	if err != nil {
 		return dominio.CobroRecibido{}, false, fmt.Errorf("insertar cobro recibido: %w", err)
@@ -463,4 +463,12 @@ func (*Repositorio) RubroHabilitado(ctx context.Context, q db.Ejecutor, cuit str
 // RubroExiste informa si el rubro existe y no está dado de baja.
 func (*Repositorio) RubroExiste(ctx context.Context, q db.Ejecutor, rubroID int64) (bool, error) {
 	return existe(ctx, q, `SELECT 1 FROM rubro WHERE id = ? AND deleted_at IS NULL`, rubroID)
+}
+
+// comisionNull convierte la comisión real opcional en NULL o centavos.
+func comisionNull(c *dinero.Centavos) sql.NullInt64 {
+	if c == nil {
+		return sql.NullInt64{}
+	}
+	return sql.NullInt64{Int64: int64(*c), Valid: true}
 }

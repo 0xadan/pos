@@ -89,3 +89,12 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Mensajes: 400 `datos_invalidos` («Elegí un mes con la forma AAAA-MM (por ejemplo 2026-11).», «Elegí un CUIT.»). Los textos de cada tipo de inconsistencia los pone el frontend a partir de `tipo` (`sin_comprobante`, `pendiente_vencido`, `rechazado`, `descartado`, `cobro_sin_factura`, `monto_distinto`, `devolucion_sin_nc`); `detalle` trae una frase corta de respaldo.
 - Falta probar en pantalla: HU-12 `@PC-5` (conciliación), CP-68 y CP-69 (Playwright: ver las cinco inconsistencias y descargar el paquete).
 - Notas para el diseño: la pantalla nunca ejecuta nada; las acciones solo navegan. El resumen y la pantalla muestran los mismos totales.
+
+## T-PC5-06 — Ranking, rentabilidad neta y mapa de productos
+- Pantalla o sección: «Rentabilidad» en Informes (Dueño): selector de período, ranking por producto y por rubro con ganancia, comisión y neta, marcas «real» o «estimada» (`ganancia_tipo`, `comision_tipo`), totales, comisiones aparte (cuenta corriente, cobros recibidos, ventas sin productos) y avisos de cuentas sin comisión; «Mapa de productos» (30 o 60 días) con los cuatro grupos; y en Configuración › Cuentas de cobro, «Comisiones» por medio y cuotas con historial y alta con PIN.
+- Rutas: `GET /api/informes/rentabilidad?desde=&hasta=`, `GET /api/informes/mapa-productos?dias=30|60`, `GET` y `POST /api/cuentas-cobro/{id}/comisiones`. Contrato en `docs/tareas/T-PC5-06/02-plan.md`. Todas son del Dueño.
+- Teclas: ninguna.
+- Mensajes: 400 `datos_invalidos` («Elegí 30 o 60 días.», «Esa fecha no es válida.», «Elegí un período de hasta un año.», los de la comisión del plan), 409 `cuenta_inactiva`, `pin_requerido`; los textos de los avisos vienen en `avisos[].mensaje`.
+- Falta probar en pantalla: HU-12 `@PC-5` «La rentabilidad neta descuenta la comisión» y «Mapa de productos»; CP-66 y CP-67.
+- Notas para el diseño: la categoría `SIN_CLASIFICAR` no se lista salvo que el producto haya vendido; `capital_parado` no existe todavía (lo suma T-PC6-04).
+
