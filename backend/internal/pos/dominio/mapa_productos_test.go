@@ -64,7 +64,7 @@ func TestMapa_CP67_UnaCategoriaYNegativoARevisar(t *testing.T) {
 
 func TestMapa_ImporteCeroNoEstrella(t *testing.T) {
 	r := Rentabilidad{Productos: []FilaProductoRentabilidad{filaMapa(1, 5, 0, 0, 5_000)}, TicketsTotales: 1, TicketsSumaCentavos: 1_000}
-	got, _ := ClasificarMapa(r, []ProductoMapa{{ID: 1, Activo: true, CreatedAt: time.Unix(0, 0)}}, ConfigRentabilidadPorDefecto(), time.Now())
+	got, _ := ClasificarMapa(r, []ProductoMapa{{ID: 1, Activo: true, CreatedAt: time.Unix(0, 0)}}, ConfigRentabilidadPorDefecto(), time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC))
 	if got[0].Categoria == MapaEstrella || got[0].Categoria == MapaGancho {
 		t.Fatalf("%+v", got[0])
 	}
@@ -74,24 +74,114 @@ func TestMapa_UmbralesDesdeConfig(t *testing.T) {
 	r := Rentabilidad{Productos: []FilaProductoRentabilidad{filaMapa(1, 5, 10_000, 3_000, 5_000)}, TicketsTotales: 1, TicketsSumaCentavos: 1_000}
 	cfg := ConfigRentabilidadPorDefecto()
 	cfg.MargenAltoPB = 3_500
-	got, _ := ClasificarMapa(r, []ProductoMapa{{ID: 1, Activo: true, CreatedAt: time.Now()}}, cfg, time.Now())
+	got, _ := ClasificarMapa(r, []ProductoMapa{{ID: 1, Activo: true, CreatedAt: time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)}}, cfg, time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC))
 	if got[0].Categoria != MapaSinClasificar {
 		t.Fatalf("%+v", got[0])
 	}
 }
 
-func TestConfigRentabilidad_DefectoEInvalida(t *testing.T) {
-	c, err := LeerConfigRentabilidad(nil)
-	if err != nil || c != ConfigRentabilidadPorDefecto() {
-		t.Fatalf("%+v %v", c, err)
+func TestConfigRentabilidad_ValidarUmbrales(t *testing.T) {
+	if err := ConfigRentabilidadPorDefecto().Validar(); err != nil {
+		t.Fatal(err)
 	}
-	c, err = LeerConfigRentabilidad([]byte(`{"margen_alto_pb": 3000}`))
-	if err != nil || c.MargenAltoPB != 3000 || c.MargenBajoPB != 1000 {
-		t.Fatalf("%+v %v", c, err)
-	}
-	for _, mal := range []string{`{`, `{"margen_bajo_pb": 9000}`, `{"frecuencia_corte_pb": 0}`} {
-		if _, err := LeerConfigRentabilidad([]byte(mal)); err == nil {
-			t.Errorf("%s debería fallar", mal)
+	for _, mal := range []func(*ConfigRentabilidad){
+		func(c *ConfigRentabilidad) { c.MargenBajoPB = 9000 },
+		func(c *ConfigRentabilidad) { c.FrecuenciaCortePB = 0 },
+		func(c *ConfigRentabilidad) { c.GanchoTicketFactorPB = 5000 },
+	} {
+		c := ConfigRentabilidadPorDefecto()
+		mal(&c)
+		if c.Validar() == nil {
+			t.Errorf("%+v debería fallar", c)
 		}
+	}
+}
+
+// Bordes exactos de las reglas del maestro: «igual o mayor», «menor», «igual o mayor» y el corte del 20 %.
+func TestMapa_BordesExactos(t *testing.T) {
+	ahora := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	cfg := ConfigRentabilidadPorDefecto()
+	armar := func(filas []FilaProductoRentabilidad, prods []ProductoMapa) map[int64]CategoriaMapa {
+		var tot dinero.Centavos
+		var tk int
+		for _, f := range filas {
+			tot += f.SumaTicketsCentavos
+			tk += f.Tickets
+		}
+		got, err := ClasificarMapa(Rentabilidad{Productos: filas, TicketsTotales: tk, TicketsSumaCentavos: tot}, prods, cfg, ahora)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[int64]CategoriaMapa{}
+		for _, f := range got {
+			out[f.ProductoID] = f.Categoria
+		}
+		return out
+	}
+	// 10 productos de 10 tickets cada uno, ticket general 10.000; el 1 y el 2 son el 20 % superior.
+	diez := func(neta1, neta2 dinero.Centavos, suma2 dinero.Centavos) []FilaProductoRentabilidad {
+		var fs []FilaProductoRentabilidad
+		for i := int64(1); i <= 10; i++ {
+			f := filaMapa(i, 10, 10_000, 1_700, 10*10_000)
+			fs = append(fs, f)
+		}
+		fs[0].NetaCentavos = neta1
+		fs[1].NetaCentavos, fs[1].SumaTicketsCentavos = neta2, suma2
+		return fs
+	}
+	var prods []ProductoMapa
+	for i := int64(1); i <= 10; i++ {
+		prods = append(prods, ProductoMapa{ID: i, Activo: true, CreatedAt: ahora})
+	}
+	// El margen justo en 2.500 pb es Estrella; 2.499 no.
+	if c := armar(diez(2_500, 1_700, 100_000), prods); c[1] != MapaEstrella {
+		t.Errorf("margen igual al alto: %s", c[1])
+	}
+	if c := armar(diez(2_499, 1_700, 100_000), prods); c[1] != MapaSinClasificar {
+		t.Errorf("margen apenas debajo del alto: %s", c[1])
+	}
+	// Gancho: margen < 1.000 y ticket promedio >= general × 13.000 / 10.000. General fijo en 10.000 → umbral 13.000.
+	gancho := func(neta, sumaTickets dinero.Centavos) CategoriaMapa {
+		filas := diez(1_700, neta, sumaTickets)
+		got, err := ClasificarMapa(Rentabilidad{Productos: filas, TicketsTotales: 10, TicketsSumaCentavos: 100_000}, prods, cfg, ahora)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range got {
+			if f.ProductoID == 2 {
+				return f.Categoria
+			}
+		}
+		return ""
+	}
+	if c := gancho(999, 130_000); c != MapaGancho {
+		t.Errorf("ticket igual al umbral: %s", c)
+	}
+	if c := gancho(999, 129_990); c == MapaGancho {
+		t.Errorf("ticket debajo del umbral: %s", c)
+	}
+	if c := gancho(1_000, 130_000); c == MapaGancho {
+		t.Errorf("margen igual al bajo: %s", c)
+	}
+	// Corte del 20 %: el 3.º no es superior (aunque cumpla el margen); el 9.º no es inferior, el 10.º sí.
+	filas := diez(1_700, 1_700, 100_000)
+	for i := range filas {
+		filas[i].NetaCentavos = 3_000
+		filas[i].Tickets = 100 - i
+	}
+	c := armar(filas, prods)
+	if c[1] != MapaEstrella || c[2] != MapaEstrella || c[3] == MapaEstrella {
+		t.Errorf("corte superior: %v", c)
+	}
+	// Inmovilizado: el alta justo en el límite de 60 días todavía no cuenta; un instante antes sí.
+	for i := range filas {
+		filas[i].NetaCentavos = 1_700
+	}
+	prods[9].CreatedAt = ahora.AddDate(0, 0, -60)
+	prods[8].CreatedAt = ahora.AddDate(0, 0, -60).Add(-time.Second)
+	prods[7].CreatedAt = ahora.AddDate(0, 0, -60).Add(-time.Second)
+	c = armar(filas, prods)
+	if c[10] == MapaInmovilizado || c[9] != MapaInmovilizado || c[8] == MapaInmovilizado {
+		t.Errorf("inferior (9 y 10) y alta en el límite: %v", c)
 	}
 }

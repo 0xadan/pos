@@ -1,12 +1,8 @@
 package dominio
 
 import (
-	"bytes"
 	"cmp"
-	"encoding/json"
 	"errors"
-	"fmt"
-	"io"
 	"slices"
 	"time"
 
@@ -54,28 +50,17 @@ func ConfigRentabilidadPorDefecto() ConfigRentabilidad {
 	return ConfigRentabilidad{MargenAltoPB: 2500, MargenBajoPB: 1000, GanchoTicketFactorPB: 13000, FrecuenciaCortePB: 2000, InmovilizadoAltaDias: 60}
 }
 
-// LeerConfigRentabilidad parsea el JSON; los campos ausentes toman el valor inicial y uno inválido es error.
-func LeerConfigRentabilidad(datos []byte) (ConfigRentabilidad, error) {
-	cfg := ConfigRentabilidadPorDefecto()
-	if len(datos) > 0 {
-		dec := json.NewDecoder(bytes.NewReader(datos))
-		dec.DisallowUnknownFields()
-		if err := dec.Decode(&cfg); err != nil {
-			return cfg, fmt.Errorf("rentabilidad.json no es válido: %w", err)
-		}
-		if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-			return cfg, errors.New("rentabilidad.json tiene datos después del objeto")
-		}
-	}
+// Validar revisa que los umbrales tengan sentido; uno fuera de rango corta el arranque.
+func (c ConfigRentabilidad) Validar() error {
 	switch {
-	case cfg.MargenAltoPB < 0 || cfg.MargenAltoPB > 1_000_000,
-		cfg.MargenBajoPB < 0 || cfg.MargenBajoPB > cfg.MargenAltoPB,
-		cfg.GanchoTicketFactorPB < 10_000 || cfg.GanchoTicketFactorPB > 1_000_000,
-		cfg.FrecuenciaCortePB < 1 || cfg.FrecuenciaCortePB > 5_000,
-		cfg.InmovilizadoAltaDias < 0 || cfg.InmovilizadoAltaDias > 3650:
-		return cfg, fmt.Errorf("rentabilidad.json tiene un umbral fuera de rango")
+	case c.MargenAltoPB < 0 || c.MargenAltoPB > 1_000_000,
+		c.MargenBajoPB < 0 || c.MargenBajoPB > c.MargenAltoPB,
+		c.GanchoTicketFactorPB < 10_000 || c.GanchoTicketFactorPB > 1_000_000,
+		c.FrecuenciaCortePB < 1 || c.FrecuenciaCortePB > 5_000,
+		c.InmovilizadoAltaDias < 0 || c.InmovilizadoAltaDias > 3650:
+		return errors.New("rentabilidad.json tiene un umbral fuera de rango")
 	}
-	return cfg, nil
+	return nil
 }
 
 // ProductoMapa es un producto del catálogo para el mapa.

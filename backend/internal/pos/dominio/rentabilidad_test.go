@@ -59,9 +59,16 @@ func TestRentabilidad_CP66_Mixta(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want, _ := dinero.AplicarPorcentaje(200_004, 99)
-	if r.Totales.ComisionCentavos != want {
-		t.Fatalf("Σ partes = %d, quiero %d", r.Totales.ComisionCentavos, want)
+	// 200.004 × 0,99 % = 1.980,04 → $19,80 de comisión, repartida 659 + 1.321 (resto a la línea de mayor importe).
+	if r.Totales.ComisionCentavos != 1_980 {
+		t.Fatalf("Σ partes = %d, quiero 1980", r.Totales.ComisionCentavos)
+	}
+	porNombre := map[int64]dinero.Centavos{}
+	for _, p := range r.Productos {
+		porNombre[*p.ProductoID] = p.ComisionCentavos
+	}
+	if porNombre[10] != 659 || porNombre[11] != 1_321 {
+		t.Fatalf("reparto = %v, quiero 659 y 1321", porNombre)
 	}
 	d.Ventas[0].Pagos[1].ComisionReal = ptr(dinero.Centavos(1_500))
 	r, _ = ArmarRentabilidad(d)
@@ -161,5 +168,41 @@ func TestTarifaVigente_PorFechaYCuotas(t *testing.T) {
 	}
 	if v, _ := tarifaVigente(f, 7, MedioTarjeta, ptr(6), t0); v.PB != 600 {
 		t.Fatalf("6 cuotas sin fila usa 1 pago: %d", v.PB)
+	}
+}
+
+func TestTarifaVigente_EmpateYBorde(t *testing.T) {
+	f := []TarifaComision{tarifa(1, 7, MedioQR, nil, 100, t0), tarifa(2, 7, MedioQR, nil, 200, t0)}
+	if v, _ := tarifaVigente(f, 7, MedioQR, nil, t0); v.PB != 200 {
+		t.Fatalf("empate de vigencia: gana el id mayor, quedó %d", v.PB)
+	}
+	if _, ok := tarifaVigente(f, 7, MedioQR, nil, t0.Add(-time.Millisecond)); ok {
+		t.Fatal("un pago anterior a la vigencia no la usa")
+	}
+}
+
+func TestRepartir_SinPesoVaTodoALaPrimera(t *testing.T) {
+	got, err := repartir(100, []dinero.Centavos{0, -5, 0})
+	if err != nil || got[0] != 100 || got[1] != 0 || got[2] != 0 {
+		t.Fatalf("%v %v", got, err)
+	}
+	got, _ = repartir(100, []dinero.Centavos{-50, 100})
+	if got[0] != 0 || got[1] != 100 {
+		t.Fatalf("un importe negativo pesa cero: %v", got)
+	}
+}
+
+// RN-26: una devolución sin detalle de líneas revierte la comisión en «Devoluciones sin detalle».
+func TestRentabilidad_DevolucionSinLineasRevierteComision(t *testing.T) {
+	pago := PagoRentabilidad{Medio: MedioQR, CuentaCobroID: ptr(int64(7)), MontoCentavos: 1_000_000, Fecha: t0}
+	d := base()
+	d.Devoluciones = []DevolucionRentabilidad{{FechaHora: t0, MontoCentavos: 500_000, PagosVenta: []PagoRentabilidad{pago},
+		Tramos: []TramoDevolucion{{Medio: MedioQR, MontoCentavos: 500_000}}}}
+	r, err := ArmarRentabilidad(d)
+	if err != nil || len(r.Productos) != 1 || r.Productos[0].Nombre != NombreDevolucionesSinDetalle {
+		t.Fatalf("%+v %v", r.Productos, err)
+	}
+	if p := r.Productos[0]; p.MontoCentavos != -500_000 || p.ComisionCentavos != -4_950 {
+		t.Fatalf("%+v", p)
 	}
 }
