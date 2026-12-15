@@ -174,6 +174,14 @@ type EntradaConciliacion struct {
 	ConCAE       []ComprobanteConc
 	Devoluciones []DevolucionConc
 	Consultas    []ConsultaCuenta
+	// NCSinCAE: las NC nacidas en el mes que siguen PendienteCAE o RechazadaARCA (H16 de PC-5).
+	NCSinCAE []NCConc
+}
+
+// NCConc es una Nota de Crédito con la devolución que la originó (0 si anula un cobro recibido, ADR 0048).
+type NCConc struct {
+	ComprobanteConc
+	DevolucionID int64
 }
 
 // Referencia dice de qué nace una inconsistencia.
@@ -190,6 +198,7 @@ type Inconsistencia struct {
 	Fecha               string // día «AAAA-MM-DD» del pago, cobro o devolución
 	Monto               dinero.Centavos
 	MontoComprobante    *dinero.Centavos
+	NotaCredito         bool // la inconsistencia es de una Nota de Crédito trabada, no de una factura (H16)
 }
 
 // FacturadoOtroMes es un pago del mes cuyo comprobante tiene fecha de otro mes: no es una inconsistencia.
@@ -390,6 +399,24 @@ func Conciliar(e EntradaConciliacion) Resultado {
 		}
 	}
 
+	// Una NC trabada es una inconsistencia de su CUIT con el mismo criterio que una factura (RN-19, ADR 0045): la
+	// rechazada se reenvía y no se descarta; la pendiente espera 24 h (H16).
+	for _, n := range e.NCSinCAE {
+		inc := Inconsistencia{CUIT: n.CUIT, Fecha: dia(n.Creado), Acciones: []string{AccionRevisar}, Pantalla: PantallaContingencia, Monto: n.Monto, NotaCredito: true,
+			Ref: Referencia{ComprobanteID: n.ID, VentaID: n.VentaID, CobroRecibidoID: n.CobroRecibidoID, DevolucionID: n.DevolucionID}}
+		m := n.Monto
+		inc.MontoComprobante = &m
+		switch {
+		case n.Estado == string(RechazadaARCA):
+			inc.Tipo, inc.Detalle = IncRechazado, "ARCA rechazó la Nota de Crédito y sigue sin resolver."
+		case pendienteVencido(n.ComprobanteConc, ahora):
+			inc.Tipo, inc.Detalle = IncPendienteVencido, "La Nota de Crédito sigue en trámite hace más de 24 horas."
+		default:
+			continue
+		}
+		r.Inconsistencias = append(r.Inconsistencias, inc)
+	}
+
 	for _, c := range e.ConCAE {
 		t := de(c.CUIT)
 		if c.EsNC() {
@@ -415,7 +442,8 @@ func Conciliar(e EntradaConciliacion) Resultado {
 	slices.SortFunc(r.Totales, func(a, b TotalesCuit) int { return cmp.Compare(a.CUIT, b.CUIT) })
 	slices.SortFunc(r.Inconsistencias, func(a, b Inconsistencia) int {
 		return cmp.Or(cmp.Compare(a.CUIT, b.CUIT), cmp.Compare(a.Fecha, b.Fecha), cmp.Compare(a.Tipo, b.Tipo),
-			cmp.Compare(a.Ref.PagoID, b.Ref.PagoID), cmp.Compare(a.Ref.CobroRecibidoID, b.Ref.CobroRecibidoID), cmp.Compare(a.Ref.DevolucionID, b.Ref.DevolucionID))
+			cmp.Compare(a.Ref.PagoID, b.Ref.PagoID), cmp.Compare(a.Ref.CobroRecibidoID, b.Ref.CobroRecibidoID), cmp.Compare(a.Ref.DevolucionID, b.Ref.DevolucionID),
+			cmp.Compare(a.Ref.ComprobanteID, b.Ref.ComprobanteID))
 	})
 	slices.SortFunc(r.OtroMes, func(a, b FacturadoOtroMes) int {
 		return cmp.Or(cmp.Compare(a.CUIT, b.CUIT), cmp.Compare(a.PagoID, b.PagoID), cmp.Compare(a.Comprobante, b.Comprobante))

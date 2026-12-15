@@ -73,6 +73,7 @@ type inconsistenciaSalida struct {
 	CobroRecibidoID  int64    `json:"cobro_recibido_id,omitempty"`
 	ComprobanteID    int64    `json:"comprobante_id,omitempty"`
 	DevolucionID     int64    `json:"devolucion_id,omitempty"`
+	NotaCredito      bool     `json:"nota_credito,omitempty"` // la inconsistencia es de una NC trabada (H16)
 }
 
 type otroMesSalida struct {
@@ -147,7 +148,7 @@ func salidaConciliacion(c servicio.Conciliacion) conciliacionSalida {
 	for _, i := range c.Inconsistencias {
 		s := inconsistenciaSalida{Tipo: i.Tipo, CUIT: i.CUIT, Fecha: i.Fecha, Detalle: i.Detalle, Monto: i64(i.Monto), Acciones: i.Acciones,
 			Pantalla: i.Pantalla, PagoID: i.Ref.PagoID, VentaID: i.Ref.VentaID, CobroRecibidoID: i.Ref.CobroRecibidoID,
-			ComprobanteID: i.Ref.ComprobanteID, DevolucionID: i.Ref.DevolucionID}
+			ComprobanteID: i.Ref.ComprobanteID, DevolucionID: i.Ref.DevolucionID, NotaCredito: i.NotaCredito}
 		if i.MontoComprobante != nil {
 			v := i64(*i.MontoComprobante)
 			s.MontoComprobante = &v
