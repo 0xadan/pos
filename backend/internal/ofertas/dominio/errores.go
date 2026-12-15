@@ -28,6 +28,10 @@ const (
 	CodigoOfertaConVentas    = "oferta_con_ventas"
 	CodigoTransicionInvalida = "transicion_invalida"
 	CodigoAvisoNoCorresponde = "aviso_no_corresponde"
+	CodigoSugerenciaVencida  = "sugerencia_vencida"
+	CodigoSinMargen          = "sin_margen"
+	CodigoSugerenciaYaHecha  = "sugerencia_ya_aceptada"
+	CodigoOfertaSinResultado = "oferta_sin_resultado"
 )
 
 // NuevoError arma un error de dominio con código y mensaje.

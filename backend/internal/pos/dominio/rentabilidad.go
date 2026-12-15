@@ -43,6 +43,7 @@ type LineaDevolucionRentabilidad struct {
 	LineaDevolucionInforme
 	CostoUnitarioCentavos dinero.Centavos
 	CostoEstimado         bool
+	OfertaID              *int64 // la oferta de la línea o la de su AJUSTE (RF-85 b)
 }
 
 // DevolucionRentabilidad es una devolución de venta con los pagos de la venta original.
@@ -161,6 +162,10 @@ type calcRent struct {
 	prods  map[claveInforme]*acumProd
 	rubros map[claveInforme]*acumRubro
 	r      Rentabilidad
+	// incluir y incluirDev, si no son nil, dejan sumar solo las líneas que cumplen (la comisión
+	// se reparte igual entre todas las líneas de la venta). T-PC5-12.
+	incluir    func(ItemVenta) bool
+	incluirDev func(LineaDevolucionRentabilidad) bool
 }
 
 type acumProd struct {
@@ -409,6 +414,9 @@ func (c *calcRent) venta(v VentaRentabilidad) error {
 	vistos := map[claveInforme]bool{}
 	for i, l := range lineas {
 		it := porID[l.ItemID]
+		if c.incluir != nil && !c.incluir(it) {
+			continue
+		}
 		costo, gEst, err := c.costoLinea(it.ProductoID, it.CostoUnitarioCentavos, it.CostoEstimado, it.CantidadMilesimas, l.ValorTotalCentavos)
 		if err != nil {
 			return err
@@ -486,6 +494,9 @@ func (c *calcRent) devolucion(d DevolucionRentabilidad) error {
 		}
 	}
 	for i, l := range lineas {
+		if c.incluirDev != nil && !c.incluirDev(l) {
+			continue
+		}
 		costo, gEst, err := c.costoLinea(l.ProductoID, l.CostoUnitarioCentavos, l.CostoEstimado, l.CantidadMilesimas, l.MontoCentavos)
 		if err != nil {
 			return err
@@ -495,7 +506,7 @@ func (c *calcRent) devolucion(d DevolucionRentabilidad) error {
 			return err
 		}
 	}
-	if resto != 0 {
+	if resto != 0 && c.incluirDev == nil {
 		// Sin detalle de líneas: se resta el monto con costo y comisión cero salvo la comisión revertida.
 		sobra := revertida
 		if len(lineas) > 0 {
@@ -580,4 +591,152 @@ func ArmarRentabilidad(d DatosRentabilidad) (Rentabilidad, error) {
 		return cmp.Or(cmp.Compare(x.CuentaCobroID, y.CuentaCobroID), cmp.Compare(x.Medio, y.Medio), cmp.Compare(x.Mensaje, y.Mensaje))
 	})
 	return c.r, nil
+}
+
+// FiltroOferta elige las líneas de una oferta (OfertaID 0 = sin filtro).
+type FiltroOferta struct {
+	OfertaID       int64
+	Disparadores   []int64
+	MargenMinimoPB dinero.PuntosBasicos
+}
+
+// ConjuntoOferta es lo vendido de la oferta más sus disparadores, con el piso de RN-25 aplicado a lo vendido.
+type ConjuntoOferta struct {
+	ImportesRentabilidad
+	MargenRequeridoCentavos dinero.Centavos
+	CumplePiso              bool
+}
+
+// RentabilidadOferta es el resultado de una oferta (RF-85 b).
+type RentabilidadOferta struct {
+	VentasAsociadas int
+	Oferta          ImportesRentabilidad
+	Conjunto        ConjuntoOferta
+	Avisos          []AvisoComision
+}
+
+// lineasDeOferta devuelve los ids de las líneas (no AJUSTE) de la venta que son de la oferta:
+// con su oferta_id o ajustadas por un AJUSTE de la oferta.
+func lineasDeOferta(v Venta, ofertaID int64) map[int64]bool {
+	out := map[int64]bool{}
+	for _, it := range v.Items {
+		if it.Tipo == ItemAjuste {
+			if it.OfertaID != nil && *it.OfertaID == ofertaID && it.ItemAjustadoID != nil && it.CantidadMilesimas > 0 {
+				out[*it.ItemAjustadoID] = true
+			}
+			continue
+		}
+		if it.OfertaID != nil && *it.OfertaID == ofertaID {
+			out[it.ID] = true
+		}
+	}
+	return out
+}
+
+// ArmarRentabilidadOferta es ArmarRentabilidad con un filtro por oferta (RF-85 b, RN-25): la comisión
+// de cada venta se reparte entre todas sus líneas y solo suman las de la oferta (y, en el conjunto,
+// las de sus disparadores). Sin filtro coincide con ArmarRentabilidad.
+func ArmarRentabilidadOferta(d DatosRentabilidad, f FiltroOferta) (RentabilidadOferta, error) {
+	if f.OfertaID == 0 {
+		r, err := ArmarRentabilidad(d)
+		if err != nil {
+			return RentabilidadOferta{}, err
+		}
+		res := RentabilidadOferta{VentasAsociadas: r.TicketsTotales, Oferta: r.Totales, Avisos: r.Avisos}
+		res.Conjunto, err = cerrarConjunto(r.Totales, f.MargenMinimoPB)
+		return res, err
+	}
+	disp := map[int64]bool{}
+	for _, id := range f.Disparadores {
+		disp[id] = true
+	}
+	var res RentabilidadOferta
+	// Ventas asociadas: confirmadas o devueltas parcial con una línea de la oferta no devuelta del todo.
+	asociadas := map[int64]map[int64]bool{} // venta → líneas de la oferta
+	for _, v := range d.Ventas {
+		if v.Venta.Estado != VentaConfirmada && v.Venta.Estado != VentaDevueltaParcial {
+			continue
+		}
+		propias := lineasDeOferta(v.Venta, f.OfertaID)
+		vivas := false
+		for _, it := range v.Venta.Items {
+			if propias[it.ID] && it.DevueltoMilesimas < it.CantidadMilesimas {
+				vivas = true
+			}
+		}
+		if vivas {
+			res.VentasAsociadas++
+		}
+	}
+	for _, v := range d.Ventas {
+		asociadas[v.Venta.ID] = lineasDeOferta(v.Venta, f.OfertaID)
+	}
+	correr := func(conDisparadores bool) (ImportesRentabilidad, []AvisoComision, error) {
+		c := &calcRent{d: d, avisos: map[string]AvisoComision{}, prods: map[claveInforme]*acumProd{}, rubros: map[claveInforme]*acumRubro{}}
+		for _, v := range d.Ventas {
+			propias := asociadas[v.Venta.ID]
+			if len(propias) == 0 {
+				continue
+			}
+			c.incluir = func(it ItemVenta) bool {
+				if propias[it.ID] {
+					return true
+				}
+				return conDisparadores && it.ProductoID != nil && disp[*it.ProductoID]
+			}
+			if err := c.venta(v); err != nil {
+				return ImportesRentabilidad{}, nil, err
+			}
+		}
+		c.incluirDev = func(l LineaDevolucionRentabilidad) bool {
+			if l.OfertaID != nil && *l.OfertaID == f.OfertaID {
+				return true
+			}
+			return conDisparadores && l.ProductoID != nil && disp[*l.ProductoID]
+		}
+		for _, dev := range d.Devoluciones {
+			if err := c.devolucion(dev); err != nil {
+				return ImportesRentabilidad{}, nil, err
+			}
+		}
+		var tot acumRent
+		for _, p := range c.prods {
+			imp := p.cerrar()
+			if err := tot.sumar(imp.MontoCentavos, imp.CostoCentavos, imp.ComisionCentavos, imp.GananciaEstimada, imp.ComisionEstimada, imp.TuvoPagosDigitales); err != nil {
+				return ImportesRentabilidad{}, nil, err
+			}
+		}
+		var avisos []AvisoComision
+		for _, a := range c.avisos {
+			avisos = append(avisos, a)
+		}
+		slices.SortFunc(avisos, func(x, y AvisoComision) int {
+			return cmp.Or(cmp.Compare(x.CuentaCobroID, y.CuentaCobroID), cmp.Compare(x.Medio, y.Medio), cmp.Compare(x.Mensaje, y.Mensaje))
+		})
+		return tot.cerrar(), avisos, nil
+	}
+	var err error
+	if res.Oferta, res.Avisos, err = correr(false); err != nil {
+		return RentabilidadOferta{}, err
+	}
+	conj, _, err := correr(true)
+	if err != nil {
+		return RentabilidadOferta{}, err
+	}
+	res.Conjunto, err = cerrarConjunto(conj, f.MargenMinimoPB)
+	return res, err
+}
+
+func cerrarConjunto(imp ImportesRentabilidad, pb dinero.PuntosBasicos) (ConjuntoOferta, error) {
+	req, err := dinero.MultiplicarDividirHaciaArriba(int64(imp.CostoCentavos), int64(pb), 10_000)
+	if err != nil {
+		return ConjuntoOferta{}, err
+	}
+	return ConjuntoOferta{ImportesRentabilidad: imp, MargenRequeridoCentavos: dinero.Centavos(req), CumplePiso: imp.GananciaCentavos >= dinero.Centavos(req)}, nil
+}
+
+// TicketProductos son los productos distintos de una venta, con ids ascendentes (RF-85 a).
+type TicketProductos struct {
+	VentaID     int64
+	ProductoIDs []int64
 }

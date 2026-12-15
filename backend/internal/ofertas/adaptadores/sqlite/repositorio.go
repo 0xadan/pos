@@ -207,9 +207,13 @@ func (r *Repositorio) Listar(ctx context.Context, q db.Ejecutor, estado servicio
 }
 
 // Solapadas busca productos en otra oferta ACTIVA con vigencia superpuesta (AD-4).
-func (r *Repositorio) Solapadas(ctx context.Context, q db.Ejecutor, productoIDs []int64, desde, hasta time.Time, excluirID int64) ([]servicio.Conflicto, error) {
+func (r *Repositorio) Solapadas(ctx context.Context, q db.Ejecutor, productoIDs []int64, desde, hasta time.Time, excluirID int64, incluirBorradores bool) ([]servicio.Conflicto, error) {
 	if len(productoIDs) == 0 {
 		return nil, nil
+	}
+	estados := `o.estado = 'ACTIVA'`
+	if incluirBorradores {
+		estados = `o.estado IN ('ACTIVA', 'BORRADOR')`
 	}
 	marcas := strings.TrimSuffix(strings.Repeat("?,", len(productoIDs)), ",")
 	args := []any{db.Fecha(hasta), db.Fecha(desde), excluirID}
@@ -218,7 +222,7 @@ func (r *Repositorio) Solapadas(ctx context.Context, q db.Ejecutor, productoIDs 
 	}
 	rows, err := q.QueryContext(ctx, `SELECT oi.producto_id, o.id, o.titulo FROM oferta o
 		JOIN oferta_item oi ON oi.oferta_id = o.id
-		WHERE o.estado = 'ACTIVA' AND o.deleted_at IS NULL AND o.vigencia_desde <= ? AND o.vigencia_hasta >= ?
+		WHERE `+estados+` AND o.deleted_at IS NULL AND o.vigencia_desde <= ? AND o.vigencia_hasta >= ?
 		AND o.id <> ? AND oi.producto_id IN (`+marcas+`) ORDER BY o.id`, args...)
 	if err != nil {
 		return nil, err
@@ -280,4 +284,35 @@ func (r *Repositorio) InsertarAviso(ctx context.Context, q db.Ejecutor, a servic
 func (r *Repositorio) AceptarAviso(ctx context.Context, q db.Ejecutor, id int64) error {
 	_, err := q.ExecContext(ctx, `UPDATE oferta_aviso SET aceptado = 1 WHERE id = ?`, id)
 	return err
+}
+
+// Duplicada busca una CRUZADA en BORRADOR o ACTIVA con exactamente esos disparadores y ese complemento.
+func (r *Repositorio) Duplicada(ctx context.Context, q db.Ejecutor, disparadores []int64, complemento int64) (servicio.Conflicto, bool, error) {
+	if len(disparadores) == 0 {
+		return servicio.Conflicto{}, false, nil
+	}
+	marcas := strings.TrimSuffix(strings.Repeat("?,", len(disparadores)), ",")
+	args := []any{len(disparadores) + 1}
+	for _, id := range disparadores {
+		args = append(args, id)
+	}
+	args = append(args, complemento, len(disparadores)+1)
+	var c servicio.Conflicto
+	err := q.QueryRowContext(ctx, `SELECT o.id, o.titulo FROM oferta o
+		WHERE o.tipo = 'CRUZADA' AND o.estado IN ('BORRADOR', 'ACTIVA') AND o.deleted_at IS NULL
+		AND (SELECT COUNT(*) FROM oferta_item oi WHERE oi.oferta_id = o.id) = ?
+		AND (SELECT COUNT(*) FROM oferta_item oi WHERE oi.oferta_id = o.id AND
+			((oi.rol = 'DISPARADOR' AND oi.producto_id IN (`+marcas+`)) OR (oi.rol = 'COMPLEMENTO' AND oi.producto_id = ?))) = ?
+		ORDER BY o.id LIMIT 1`, args...).Scan(&c.OfertaID, &c.Titulo)
+	if errors.Is(err, sql.ErrNoRows) {
+		return servicio.Conflicto{}, false, nil
+	}
+	return c, err == nil, err
+}
+
+// ContarAvisos devuelve los avisos mostrados y aceptados de la oferta.
+func (r *Repositorio) ContarAvisos(ctx context.Context, q db.Ejecutor, ofertaID int64) (int, int, error) {
+	var mostrados, aceptados int
+	err := q.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(aceptado), 0) FROM oferta_aviso WHERE oferta_id = ?`, ofertaID).Scan(&mostrados, &aceptados)
+	return mostrados, aceptados, err
 }

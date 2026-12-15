@@ -85,8 +85,14 @@ type Repositorio interface {
 	Leer(ctx context.Context, q db.Ejecutor, id int64) (Guardada, bool, error)
 	Listar(ctx context.Context, q db.Ejecutor, estado Estado) ([]Guardada, error)
 	// Solapadas devuelve los productos de la lista que están en otra oferta ACTIVA
-	// (distinta de excluirID) cuya vigencia se superpone con [desde, hasta].
-	Solapadas(ctx context.Context, q db.Ejecutor, productoIDs []int64, desde, hasta time.Time, excluirID int64) ([]Conflicto, error)
+	// (distinta de excluirID) cuya vigencia se superpone con [desde, hasta]; con
+	// incluirBorradores también los de ofertas en BORRADOR.
+	Solapadas(ctx context.Context, q db.Ejecutor, productoIDs []int64, desde, hasta time.Time, excluirID int64, incluirBorradores bool) ([]Conflicto, error)
+	// Duplicada busca una venta cruzada BORRADOR o ACTIVA (sin mirar la vigencia) con exactamente
+	// esos disparadores y ese complemento (RF-85 a).
+	Duplicada(ctx context.Context, q db.Ejecutor, disparadores []int64, complemento int64) (Conflicto, bool, error)
+	// ContarAvisos devuelve los avisos mostrados y los aceptados de la oferta (RF-85 b).
+	ContarAvisos(ctx context.Context, q db.Ejecutor, ofertaID int64) (mostrados, aceptados int, err error)
 	TieneVentas(ctx context.Context, q db.Ejecutor, id int64) (bool, error)
 	LeerAviso(ctx context.Context, q db.Ejecutor, ventaID, ofertaID int64) (Aviso, bool, error)
 	InsertarAviso(ctx context.Context, q db.Ejecutor, a Aviso, ahora time.Time) (int64, error)
@@ -102,6 +108,8 @@ type Servicio struct {
 	aud      *auditoria.Servicio
 	pin      AutorizadorPIN
 	margenPB dinero.PuntosBasicos
+	ventas   Ventas
+	combos   dominio.ConfigCombos
 }
 
 // Nuevo arma el servicio. margenMinimoPB es el margen por defecto de las ofertas
