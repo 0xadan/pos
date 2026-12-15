@@ -8,6 +8,8 @@ var Vedadas = map[string]bool{
 	"POST /api/sinonimos/{id}/activar":                  true,
 	"POST /api/sinonimos/{id}/desactivar":               true,
 	"GET /api/cuits":                                    true,
+	"POST /api/mermas":                                  true,
+	"GET /api/mermas":                                   true,
 	"POST /api/cuits":                                   true,
 	"PUT /api/cuits/{cuit}":                             true,
 	"POST /api/cuits/{cuit}/baja":                       true,

@@ -27,3 +27,4 @@ Lo leen los carriles en cada iteración (`.agents/flujos/autonomo.md`). **Manten
 | 2026-12-15 | T-PC5-08 | cerrada salvo [Frontend] | (ver merge) | make lint verde; Go ./... verde; Vitest 3669; 8 pruebas nuevas (CP-68, CP-69) | sin subagentes ni revisores; riesgo medio (solo lectura); ADR 0056 |
 | 2026-12-15 | T-PC5-06 | cerrada salvo [Frontend] | (ver merge) | make lint verde; Go ./... verde (94 paquetes); Vitest 3669; ~30 pruebas nuevas (CP-66, CP-67) | revisor-pruebas y revisor-datos; riesgo alto; ADR 0055; migración 0041 |
 | 2026-12-15 | T-PC5-11 | cerrada salvo [Frontend] | (ver merge) | make lint verde; make test verde (Go, Vitest 3669, kit); migración 0042 con 0039-0041 ya en main | sin revisores por subagente; riesgo medio |
+| 2026-12-15 | T-PC5-07 | cerrada salvo [Frontend] | (ver merge) | make lint verde; Go verde (esquema de tablas actualizado); 3 pruebas HTTP nuevas | sin subagentes ni revisores; riesgo normal; migración 0043 |
