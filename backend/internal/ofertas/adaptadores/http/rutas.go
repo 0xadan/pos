@@ -42,6 +42,8 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("POST /api/ofertas/sugerencias/aceptar", m.aceptarSugerencia)
 		mux.HandleFunc("GET /api/ofertas/{id}/resultado", m.resultado)
 		mux.HandleFunc("GET /api/ofertas/{id}/cartel.pdf", m.cartel)
+		mux.HandleFunc("GET /api/ofertas/{id}/publicacion", m.publicacion)
+		mux.HandleFunc("POST /api/ofertas/{id}/publicada", m.publicada)
 		mux.HandleFunc("GET /api/ofertas/{id}", m.ver)
 		mux.HandleFunc("PUT /api/ofertas/{id}", m.modificar)
 		mux.HandleFunc("POST /api/ofertas/{id}/activar", m.activar)

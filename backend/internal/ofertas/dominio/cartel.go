@@ -62,28 +62,14 @@ func unir(xs []string) string {
 func textoProducto(it ItemOferta) string {
 	if it.TipoProducto == TipoProductoPesable {
 		if it.CantidadMilesimas >= 1000 {
-			return decimal(int64(it.CantidadMilesimas), 3) + " kg de " + it.Nombre
+			return decimal(int64(it.CantidadMilesimas)) + " kg de " + it.Nombre
 		}
 		return strconv.FormatInt(int64(it.CantidadMilesimas), 10) + " g de " + it.Nombre
 	}
 	if it.CantidadMilesimas == 1000 {
 		return it.Nombre
 	}
-	return decimal(int64(it.CantidadMilesimas), 3) + " x " + it.Nombre
-}
-
-// decimal escribe v / 10^dec con coma y sin ceros sobrantes.
-func decimal(v int64, dec int) string {
-	div := int64(1)
-	for range dec {
-		div *= 10
-	}
-	txt := strconv.FormatInt(v/div, 10)
-	if r := v % div; r != 0 {
-		frac := strings.TrimRight(fmt.Sprintf("%0*d", dec, r), "0")
-		txt += "," + frac
-	}
-	return txt
+	return decimal(int64(it.CantidadMilesimas)) + " x " + it.Nombre
 }
 
 func vigenciaCartel(o Oferta, zona *time.Location) string {

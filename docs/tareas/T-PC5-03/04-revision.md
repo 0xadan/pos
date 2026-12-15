@@ -15,3 +15,6 @@ Revisores: revisor-alcance, revisor-dinero, revisor-pruebas (5 mutaciones a mano
 Mutaciones: offset del xref, vigencia en UTC (dominio), pesable `>=1000`, escape de `\` → murieron; borde 0xFF → sobrevivía, ya cubierto. Zona del servicio a UTC → muere tras la corrección.
 
 Sin bloqueantes ni importantes abiertos.
+
+## Merge con main (T-PC5-02)
+Conflictos aditivos en rutas HTTP, `Vedadas` y el struct `Servicio` (se conservaron los dos lados). T-PC5-02 trajo un `decimal(n)` de milésimas en `dominio/publicacion.go`; el `decimal(v, 3)` del cartel era equivalente y se borró para usar el de main. `make test` (Go 99 ok, Vitest 3669) y `make lint` verdes con main adentro.
