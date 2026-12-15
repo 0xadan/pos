@@ -32,6 +32,7 @@ import (
 	catalogo "pos/backend/internal/catalogo/servicio"
 	boletasdisco "pos/backend/internal/compras_ia/adaptadores/boletas"
 	lectorcat "pos/backend/internal/compras_ia/adaptadores/catalogo"
+	"pos/backend/internal/compras_ia/adaptadores/herramientas"
 	iahttp "pos/backend/internal/compras_ia/adaptadores/http"
 	ia "pos/backend/internal/compras_ia/servicio"
 	contabilidaddisco "pos/backend/internal/contabilidad/adaptadores/disco"
@@ -590,6 +591,14 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// Avisos de salud y resumen diario (RF-75, RF-58, T-PC4-04): solo lectura, sin salir a la red.
 	svcContabilidad.ConSalud(contabilidaddisco.Statfs{}, cfg.DirDatos, fuenteBackupsSalud{svc: svcBackups},
 		fuenteFiscalSalud{svc: svcFiscal}, cfgSalud)
+	// Asistente IA de consultas (T-PC5-10, RF-82, RN-24): funciones de lectura sobre los servicios ya armados.
+	svcAsistente, err := armarAsistente(ini, cfg.LLM, cfgIA, features.AsistenteEnabled, features.IAModuleEnabled,
+		herramientas.Dependencias{Informes: svcPOS, Buscador: svcPOS, Catalogo: svcCatalogo, Compras: svcCatalogo,
+			Ofertas: svcOfertas, Cobros: svcPagos, Turnos: svcContabilidad, Reloj: reloj.Sistema{}}, logger)
+	if err != nil {
+		logger.Error("no arranca: no se pudo preparar el asistente", "error", err)
+		return err
+	}
 	genericos := catalogo.NuevosGenericos(svcCatalogo, catalogousuarios.Nuevo(ini.usuarios))
 	mux := servidor.NuevoMux(version,
 		sesion.Rutas(svcSesion, difusor, logger),
@@ -598,6 +607,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		web.Rutas(web.Interfaz(), addr),
 		catalogohttp.RutasConRegistro(svcCatalogo, logger),
 		iahttp.Rutas(svcIA, logger),
+		iahttp.RutasAsistente(svcAsistente, logger), // T-PC5-10
 		contabilidadhttp.Rutas(svcContabilidad, logger),
 		pagoshttp.Rutas(svcPagos, logger),
 		backupshttp.Rutas(svcBackups, logger),

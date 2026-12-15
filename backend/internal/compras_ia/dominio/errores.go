@@ -24,6 +24,28 @@ var (
 	ErrProductoNoExiste = errors.New("el producto no existe")
 )
 
+// Asistente IA de consultas (RF-82, RN-24).
+var (
+	ErrArgumentosInvalidos = errors.New("los argumentos de la función no son válidos")
+	ErrCatalogoVacio       = errors.New("el catálogo del asistente está vacío")
+	ErrHerramientaInvalida = errors.New("la función del asistente no es válida")
+)
+
+// Errores del servicio del asistente (RN-24). Los chequeos previos no registran
+// nada ni llaman al proveedor.
+var (
+	ErrDuenoSinVerificar    = errors.New("el Dueño no está verificado en este dispositivo")
+	ErrAsistenteDesactivado = errors.New("el asistente está desactivado")
+	ErrTextoPedido          = errors.New("el texto del pedido no es válido")
+	ErrTextoConDocumento    = errors.New("el pedido tiene un número de documento o teléfono")
+	ErrConversacionNoExiste = errors.New("la conversación no existe")
+	ErrAsistenteOcupado     = errors.New("el asistente está respondiendo otra consulta")
+	ErrCupoAgotado          = errors.New("se agotó el cupo diario del asistente")
+	ErrSinConsultaEnCurso   = errors.New("no hay ninguna consulta en curso")
+	ErrRegistroAsistente    = errors.New("no se pudo registrar el paso del asistente")
+	ErrPedidoListaInvalido  = errors.New("el pedido de la lista de conversaciones no es válido")
+)
+
 // Lectura de boletas (RF-41, RN-24).
 var (
 	ErrBoletaInvalida = errors.New("la imagen de la boleta no es válida")

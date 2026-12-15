@@ -59,6 +59,11 @@ var Vedadas = map[string]bool{
 	"POST /api/cuentas-cobro/{id}/comisiones":           true,
 	"GET /api/informes/rentabilidad":                    true,
 	"GET /api/informes/mapa-productos":                  true,
+	"GET /api/asistente/estado":                         true,
+	"POST /api/asistente/mensajes":                      true,
+	"POST /api/asistente/cancelar":                      true,
+	"GET /api/asistente/conversaciones":                 true,
+	"GET /api/asistente/conversaciones/{id}":            true,
 }
 
 // Permitidas son los patrones que el Cajero sí puede usar. Una prueba recorre todos los
