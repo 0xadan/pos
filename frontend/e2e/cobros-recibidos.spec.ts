@@ -211,7 +211,7 @@ test('cobrosRecibidos_CP51: panel en Caja, filtro, sonido por cuenta y modal de 
     await conectarTokenMP(page, idA, `TEST-usuario-${uidA}-recibidos-2`)
     await actualizarCobros(page)
 
-    await expect(page.getByTestId('contador-cobros-recibidos')).toHaveText('9')
+    await expect(page.getByTestId('contador-cobros-recibidos')).toHaveText('9 nuevos')
     await expect(modalCobro).toBeVisible()
     await page.waitForTimeout(300)
     expect(await tonosOk(page)).toBe(okConModal)

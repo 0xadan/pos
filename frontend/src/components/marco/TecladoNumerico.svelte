@@ -50,7 +50,8 @@
 <div class={c.grilla} data-testid={testid}>
   {#each teclas as tecla, i (i)}
     {#if tecla === ''}
-      <span aria-hidden="true"></span>
+      <!-- El lienzo PIN dibuja el hueco como una tecla vacía; los demás teclados lo dejan en blanco. -->
+      <span aria-hidden="true" class={variante === 'pin' ? 'rounded-[0.75em] border border-borde bg-suave' : ''}></span>
     {:else}
       <button
         type="button"

@@ -314,3 +314,8 @@ export function contarCobrosPendientes(
   const monitoreadas = new Set(cuentas.filter((c) => c.verCobros).map((c) => c.cuentaCobroId))
   return cobros.filter((c) => monitoreadas.has(c.cuentaCobroId) && (c.estado === 'Recibido' || c.estado === 'ARevisar')).length
 }
+
+/** Píldora del botón de la caja (lienzo Main: «2 nuevos»). */
+export function textoCobrosNuevos(n: number): string {
+  return n === 1 ? '1 nuevo' : `${n} nuevos`
+}

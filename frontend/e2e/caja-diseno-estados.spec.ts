@@ -40,6 +40,7 @@ import {
   TXT_SIN_CONEXION,
   abrirEmparejada,
   asegurarCocaCola,
+  asegurarProducto,
   asegurarTurnoAbierto,
   contarTonosError,
   escanearConLector,
@@ -113,6 +114,49 @@ test('estados: código inexistente en la banda, con tono de error y foco en Cód
   expect(await enCodigo(page)).toBe('campo-codigo')
 })
 
+// Relevamiento completo (M4, lienzo CajaError): con la lista larga, al aparecer o irse la banda el último
+// renglón sigue a la vista (la lista se achica y vuelve a correr al final).
+function conVerificador(base12: string): string {
+  const suma = [...base12].reduce((acc, d, i) => acc + Number(d) * (i % 2 === 0 ? 1 : 3), 0)
+  return base12 + String((10 - (suma % 10)) % 10)
+}
+
+async function ultimoAlaVista(page: Page): Promise<void> {
+  await expect(async () => {
+    const lista = (await page.getByTestId('ticket-desplazable').boundingBox())!
+    const fila = (await page.locator('[data-testid="ticket-item"][data-ultimo="true"]').boundingBox())!
+    expect(fila.y).toBeGreaterThanOrEqual(lista.y - 1)
+    expect(fila.y + fila.height).toBeLessThanOrEqual(lista.y + lista.height + 1)
+  }).toPass({ timeout: 3_000 })
+}
+
+test('estados: el último renglón queda a la vista cuando aparece y se va la banda de error', async ({ page }) => {
+  await prepararCaja(page)
+  const codigos: string[] = []
+  for (let i = 1; i <= 10; i++) {
+    const codigo = conVerificador(`7799900000${String(i).padStart(2, '0')}`)
+    codigos.push(codigo)
+    await asegurarProducto(page, { nombre: `Renglón M4 ${i}`, precioCentavos: 10_000 * i, codigos: [{ codigo }] })
+  }
+  for (const [i, codigo] of codigos.entries()) {
+    await escanearConLector(page, codigo)
+    await expect(page.getByTestId('ticket-item')).toHaveCount(i + 1)
+    await page.waitForTimeout(150)
+  }
+  // La lista tiene que desbordar para que la prueba diga algo.
+  const desborda = await page.getByTestId('ticket-desplazable').evaluate((el) => el.scrollHeight > el.clientHeight)
+  expect(desborda).toBe(true)
+  await ultimoAlaVista(page)
+
+  await escanearConLector(page, EAN_INEXISTENTE)
+  await expect(banda(page).getByTestId('aviso-codigo-inexistente')).toBeVisible()
+  await ultimoAlaVista(page)
+
+  await page.keyboard.press('Escape')
+  await expect(banda(page)).toHaveCount(0)
+  await ultimoAlaVista(page)
+})
+
 // Prioridad en pantalla: con error de código e impresora a la vez, solo se ve el de código; al descartarlo,
 // aparece el de la impresora (los textos y testid de cada aviso se conservan).
 test('estados: una sola banda; el error de código le gana a la impresora', async ({ page }) => {
@@ -174,7 +218,8 @@ test('estados: la tarjeta de vuelto de la última venta está en el ticket vací
   // El vuelto es el protagonista: 4 em (64 px a 16 px de base), verde del lienzo.
   const tam = await tarjeta.getByTestId('ultima-venta-vuelto').evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
   expect(tam).toBeGreaterThanOrEqual(60)
-  await expect(tarjeta).toContainText(/Cobrado \$1\.500 en efectivo · \d{2}:\d{2}/)
+  // Decisión 3 del relevamiento completo: lo recibido en efectivo, no el total ($1.500).
+  await expect(tarjeta.getByTestId('ultima-venta-detalle')).toHaveText(/^Cobrado \$2\.000 en efectivo · \d{2}:\d{2}$/)
   const reimprimir = tarjeta.getByRole('button', { name: BOTON_REIMPRIMIR })
   expect((await reimprimir.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await expect(tarjeta.getByRole('button', { name: 'Cerrar' })).toHaveCount(0)
@@ -260,7 +305,7 @@ test('estados: sin conexión con el sistema, la caja sigue vendiendo en efectivo
   await page.waitForTimeout(150)
   await page.keyboard.press('Enter')
   await expect(modal).toHaveCount(0)
-  await expect(page.getByTestId('ticket-vacio').getByTestId('aviso-ultima-venta')).toContainText('$1.500')
+  await expect(page.getByTestId('ticket-vacio').getByTestId('aviso-ultima-venta')).toContainText('Cobrado $2.000 en efectivo') // lo recibido (decisión 3)
   await expect(estado).toBeVisible()
 
   // Se libera: reconecta sola y el indicador vuelve a callar.

@@ -109,12 +109,16 @@ textarea {
 }
 .con-teclas kbd {
   display: inline-block;
-  padding: 0 0.35em;
-  border-radius: var(--radius-tecla, 6px);
+  /* Como el lienzo (CajaTeclas.dc.html): relleno, radio, borde inferior de 2 px y sombra. */
+  padding: 0.1em 0.45em;
+  border-radius: 5px;
   background: #ffe27a;
   border: 1px solid #b08a00;
+  border-bottom-width: 2px;
+  box-shadow: 0 1px 3px rgb(27 29 31 / 0.25);
   color: #1b1d1f;
-  font-family: ui-monospace, 'DejaVu Sans Mono', monospace;
+  /* Una sola pila para todas las teclas (caja, ayuda H): la de @theme. */
+  font-family: var(--font-caja-mono);
   font-size: 0.8em;
   font-weight: 600;
 }

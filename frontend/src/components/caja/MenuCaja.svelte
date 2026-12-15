@@ -112,18 +112,20 @@
     item.onElegir?.()
   }
 
-  // Diseño: cada opción es una baldosa de 4 em de alto; el menú es un panel ancho con grupos.
+  // Diseño: cada opción es una baldosa de 4 em de alto; el menú es un panel ancho con grupos. El lienzo no fija
+  // interlineado: rótulos y baldosas van con `leading-[normal]` (relevamiento completo, Caja y cierres y Gestión).
   const claseItemLista =
     'flex h-[3.5em] w-full items-center gap-[0.6em] rounded-[10px] px-[0.9em] text-left text-[1.0625em] font-semibold hover:bg-suave aria-disabled:cursor-not-allowed aria-disabled:text-tinta-3'
   const clasePeligro = 'mt-[0.35em] bg-error-fondo text-error hover:brightness-95'
   const claseItem =
-    'flex h-[4em] w-full flex-col items-start justify-center gap-[0.1em] rounded-[12px] border border-borde bg-suave px-[0.9em] text-left font-semibold text-tinta hover:bg-superficie-2 aria-disabled:cursor-not-allowed aria-disabled:text-tinta-3'
+    'flex h-[4em] w-full flex-col items-start justify-center gap-[0.1em] rounded-[12px] border border-borde bg-suave px-[0.9em] text-left leading-[normal] font-semibold text-tinta hover:bg-superficie-2 aria-disabled:cursor-not-allowed aria-disabled:text-tinta-3'
 </script>
 
 {#if abierto}
   <div class="fixed inset-0 z-20 bg-[rgba(27,29,31,0.35)]" aria-hidden="true"></div>
 {/if}
-<div class={variante === 'barra' ? 'relative min-w-0 flex-1' : 'relative'} bind:this={raiz}>
+<!-- En la barra del ticket es una celda más de la grilla de 4 columnas iguales (relevamiento completo, M1). -->
+<div class={variante === 'barra' ? 'relative flex min-w-0' : 'relative'} bind:this={raiz}>
   {#if disparador}
     {@render disparador({ abierto, alternar: onAlternar, sinFoco })}
   {:else}
@@ -152,13 +154,13 @@
       role={rolItem === 'menuitem' ? 'menu' : undefined}
       aria-label={rolItem === 'menuitem' ? etiqueta : undefined}
       class="{variante === 'barra'
-        ? 'absolute right-0 bottom-[calc(100%+0.5em)] z-30 flex max-h-[70vh] w-[21em] max-w-[calc(100vw-1.5em)] flex-col overflow-y-auto rounded-[14px] p-[0.5em]'
+        ? 'absolute right-0 bottom-[calc(100%+0.5em)] z-30 flex max-h-[70vh] w-[22em] max-w-[calc(100vw-1.5em)] flex-col overflow-y-auto rounded-[14px] p-[0.5em]'
         : 'fixed top-[3.75em] right-[0.75em] z-30 flex max-h-[85vh] w-[48em] max-w-[calc(100vw-1.5em)] flex-col gap-[1em] overflow-y-auto rounded-[16px] p-[1.25em]'} bg-superficie shadow-[0_1px_2px_rgba(27,29,31,0.12),0_12px_32px_rgba(27,29,31,0.25)]"
     >
       {#each grupos as grupo (grupo.titulo)}
         <div>
           {#if grupo.titulo}
-            <p class="mb-[0.5em] text-[0.8125em] font-bold uppercase tracking-[0.05em] text-tinta-2">{grupo.titulo}</p>
+            <p class="mb-[0.5em] text-[0.8125em] leading-[normal] font-bold uppercase tracking-[0.05em] text-tinta-2">{grupo.titulo}</p>
           {/if}
           <div class="grid {variante === 'barra' ? 'grid-cols-1 gap-0' : 'grid-cols-4 gap-[0.5em]'}">
             {#each grupo.items as item (item.id)}

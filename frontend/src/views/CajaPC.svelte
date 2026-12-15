@@ -54,7 +54,7 @@
   import { crearClienteDevoluciones } from '../lib/devolucionesApi'
   import { resumenArticulos } from '../lib/ticketResumen'
   import { botonesDe } from '../lib/cobroQR'
-  import { contarCobrosPendientes } from '../lib/cobrosRecibidos'
+  import { contarCobrosPendientes, textoCobrosNuevos } from '../lib/cobrosRecibidos'
   import { cobroQR } from '../stores/cobroQR.svelte'
   import { crearCobroCaja, type CobroCaja } from '../stores/cobroCaja.svelte'
   import { crearBusquedaCaja, type BusquedaCaja } from '../stores/busquedaCaja'
@@ -807,7 +807,7 @@
     {@const venta = ticket.estado.venta}
     {@const items = venta?.items ?? []}
 
-    <div class="grid min-h-0 flex-1 grid-cols-1 gap-[0.75em] md:max-[1599px]:grid-cols-[minmax(0,1fr)_24.5em] min-[1600px]:grid-cols-[minmax(0,1fr)_30em]">
+    <div class="grid min-h-0 flex-1 grid-cols-1 gap-[0.75em] md:max-[1599px]:grid-cols-[minmax(0,1fr)_25em] min-[1600px]:grid-cols-[minmax(0,1fr)_30em]">
       <div class="flex min-h-0 min-w-0 flex-col">
         <!-- Fila del campo y «Buscar»: la búsqueda se superpone a la celda del campo (PanelBusqueda). -->
         <div class="relative grid shrink-0 grid-cols-[minmax(0,1fr)_auto] gap-x-[0.5em]">
@@ -927,25 +927,6 @@
       </div>
 
       <div class="flex min-h-0 min-w-0 flex-col gap-[0.5em]">
-        {#if tieneCobrosMonitoreados}
-          <button
-            type="button"
-            tabindex="-1"
-            class="flex min-h-[3.5em] shrink-0 items-center justify-between gap-[0.75em] rounded-[12px] border border-borde bg-superficie px-[0.9em] font-semibold text-tinta hover:bg-superficie-2 disabled:opacity-50"
-            data-testid="boton-cobros-recibidos"
-            disabled={modales.abierto}
-            onmousedown={(ev) => ev.preventDefault()}
-            onclick={modales.abrirCobrosRecibidos}
-          >
-            <span>Cobros recibidos</span>
-            <span
-              class="inline-flex min-w-[1.75em] items-center justify-center rounded-full px-[0.5em] py-[0.1em] text-[0.9em] font-bold {cobrosPendientes > 0
-                ? 'bg-aviso-fondo text-aviso-texto'
-                : 'bg-superficie-2 text-tinta-2'}"
-              data-testid="contador-cobros-recibidos">{cobrosPendientes}</span
-            >
-          </button>
-        {/if}
         <PanelGenericos
           datos={panel.estado.panel}
           mapa={teclado.estado.mapa}
@@ -959,7 +940,28 @@
           }}
           onElegirProducto={entrada.alElegirProductoPanel}
           onReintentar={() => void panel.cargar()}
+          pie={tieneCobrosMonitoreados ? pieCobros : undefined}
         />
+        <!-- Lienzo Main: franja al pie del panel de productos con la píldora azul «N nuevos» (decisión 2 del relevamiento). -->
+        {#snippet pieCobros()}
+          <button
+            type="button"
+            tabindex="-1"
+            class="mt-[0.75em] flex h-[3em] min-h-[44px] shrink-0 items-center justify-between gap-[0.75em] rounded-[10px] border border-borde bg-superficie px-[0.9em] text-[0.9375em] font-semibold text-tinta hover:bg-superficie-2 disabled:opacity-50"
+            data-testid="boton-cobros-recibidos"
+            disabled={modales.abierto}
+            onmousedown={(ev) => ev.preventDefault()}
+            onclick={modales.abrirCobrosRecibidos}
+          >
+            <span>Cobros recibidos sin venta</span>
+            {#if cobrosPendientes > 0}
+              <span
+                class="rounded-full bg-info-fondo px-[0.55em] py-[0.1em] text-[0.85em] leading-[normal] text-info-texto tabular-nums"
+                data-testid="contador-cobros-recibidos">{textoCobrosNuevos(cobrosPendientes)}</span
+              >
+            {/if}
+          </button>
+        {/snippet}
       </div>
     </div>
   {:else if turno.estado.carga === 'sin_turno'}

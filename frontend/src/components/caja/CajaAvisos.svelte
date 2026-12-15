@@ -112,13 +112,14 @@
     data-testid="banda-avisos"
   >
     {#if actual === 'codigo'}
-      <!-- Lienzo CajaError (T-DIS-05): aviso rojo bajo el campo, dentro de la columna del ticket. -->
+      <!-- Lienzo CajaError (T-DIS-05): aviso rojo bajo el campo, dentro de la columna del ticket. Alto fijo de 3,25 em más el borde
+           como el render del lienzo; el ✕ de 2,75 em cabe justo (relevamiento completo). -->
       <div
-        class="flex min-h-[3.25em] items-center gap-[0.75em] rounded-[12px] border border-error-borde bg-error-fondo py-[0.25em] pr-[0.5em] pl-[0.75em] text-error-texto"
+        class="flex h-[calc(3.25em+2px)] items-center gap-[0.75em] rounded-[12px] border border-error-borde bg-error-fondo pr-[0.5em] pl-[0.75em] text-error-texto"
         role="alert"
         data-testid="aviso-codigo-inexistente"
       >
-        <span class="flex size-[1.75em] flex-none items-center justify-center rounded-full bg-error text-[0.9em] font-black text-white" aria-hidden="true">✕</span>
+        <span class="flex size-[1.75em] flex-none items-center justify-center rounded-full bg-error font-black text-white" aria-hidden="true">✕</span>
         <span class="min-w-0 flex-1 text-[0.9375em]"><b>No existe el código {codigoInexistente}.</b> No se agregó nada al ticket.</span>
         <button
           type="button"
