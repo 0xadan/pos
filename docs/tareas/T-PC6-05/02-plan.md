@@ -16,7 +16,7 @@ Hay un solo `UPDATE` que escribe `precio_actualizado_en` (`sqlite/productos.go:3
 ## Archivos
 | Archivo | Nuevo/Modif. | Para qué |
 | :--- | :--- | :--- |
-| `backend/migrations/0050_producto_nota_vencimiento.sql` | nuevo | `ALTER TABLE producto ADD COLUMN nota_vencimiento TEXT CHECK (nota_vencimiento IS NULL OR length(nota_vencimiento) BETWEEN 1 AND 120)` (7.2). Número provisorio reservado: 0050 |
+| `backend/migrations/0052_producto_nota_vencimiento.sql` | nuevo | `ALTER TABLE producto ADD COLUMN nota_vencimiento TEXT CHECK (nota_vencimiento IS NULL OR length(nota_vencimiento) BETWEEN 1 AND 120)` (7.2). Número provisorio reservado: 0050 |
 | `backend/migrations/catalogo_test.go` | modif. | sacar `nota_vencimiento` de «futuras» y sumarla a las columnas de `producto` (como `foto_path`) |
 | `backend/migrations/nota_vencimiento_test.go` | nuevo | CHECK de largo y NULL |
 | `backend/internal/catalogo/dominio/producto.go` | modif. | `Producto.NotaVencimiento *string`; `ValidarNotaVencimiento` (trim, vacío = nil, ≤ 120 runas, sin caracteres de control) |

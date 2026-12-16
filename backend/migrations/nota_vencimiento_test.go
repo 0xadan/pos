@@ -1,5 +1,5 @@
 // RF-36, 7.2 (PRODUCTO.nota_vencimiento): migración provisoria de T-PC6-05
-// (0050_producto_nota_vencimiento.sql; el número puede cambiar, por eso no está
+// (0052_producto_nota_vencimiento.sql; el número puede cambiar, por eso no está
 // en los nombres). Columna TEXT nula con CHECK de 1 a 120 caracteres.
 package migrations_test
 

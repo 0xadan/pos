@@ -2,7 +2,7 @@
 
 ## Qué se hizo
 - Backend de vencimientos y precios desactualizados (RF-36, RF-45, parte de precio de HU-15), modo backend: cerrada salvo [Frontend].
-- Migración provisoria `0050_producto_nota_vencimiento.sql` (columna `nota_vencimiento`, 1–120 letras); `carril.sh integrar` la renumera.
+- Migración provisoria `0052_producto_nota_vencimiento.sql` (columna `nota_vencimiento`, 1–120 letras); `carril.sh integrar` la renumera.
 - Dominio puro: `DesdeParaDesactualizado`, `DiasSinCambio` (piso de 24 h) y `ValidarNotaVencimiento`.
 - Lista de desactualizados (solo Dueño, `GET /api/productos/desactualizados`) con X en cada consulta; X editable 1–365 por Configuración con PIN y auditoría `CONFIGURACION_CAMBIADA`.
 - Nota de vencimiento por ruta propia (`PUT /api/productos/{id}/nota-vencimiento`, sin PIN); el `PUT` completo de producto no la toca.
@@ -37,7 +37,7 @@ FRONTEND-PENDIENTE.md.
 - [Frontend] Panel «Precios desactualizados», campo de nota en la ficha y X en Configuración; escenario `@PC-6` HU-15 parte de precio en Playwright (ver `docs/tareas/FRONTEND-PENDIENTE.md`).
 - [Frontend] Revisar el campo numérico de X al volverse editable (`Flags.svelte`).
 - T-PC6-06: auditoría de la anulación y cierre de HU-15 (RF-46).
-- Integración: renumerar la migración 0050 si ya hay otra con ese número.
+- Integración: renumerar la migración 0052 si ya hay otra con ese número.
 
 ## Pasos [Persona]
 - (ninguno)

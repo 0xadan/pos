@@ -6,7 +6,7 @@ Diff revisado: `5b4bf5e..edd0cb9` (backend). Ronda 1; sin BLOQUEANTE ni IMPORTAN
 
 ## revisor-alcance
 - [MENOR] CHANGELOG y FRONTEND-PENDIENTE sin la entrada → se hacen en F6.
-- [MENOR] Migración 0050 provisoria → la renumera `carril.sh integrar`.
+- [MENOR] Migración 0052 provisoria → la renumera `carril.sh integrar`.
 
 ## revisor-datos
 - [MENOR] `FijarNotaVencimiento` no marcaba `updated_at` → **corregido**: marca `updated_at` (sincronización por diferencias, RF-24) sin tocar `precio_actualizado_en`; la firma del repositorio recibe `ahora`. Prueba: `TestNotaVencimiento_GuardarYBorrar` ahora exige `updated_at`.

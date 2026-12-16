@@ -12,7 +12,7 @@ Marcas: ninguna. Modo backend (nivel 4): se cierra Go + API; la pantalla va a `F
 | RF-45 | Alerta de precio desactualizado (> X días) (Should, PC-6) | total (cálculo + lista por API) |
 | HU-15 | Panel del Dueño: 45 días sin cambiar «Arroz 1kg» → se ve como precio desactualizado | solo la mitad de precio viejo; la anulación en el tablero es T-PC6-06 (RF-46) |
 | HU-14 | Cita RF-36 en su cabecera, pero ningún escenario de HU-14 lo ejercita | sin escenario propio |
-| 7.2 PRODUCTO | `nota_vencimiento string`, `precio_actualizado_en datetime` | agregar `nota_vencimiento` (migración 0050+) |
+| 7.2 PRODUCTO | `nota_vencimiento string`, `precio_actualizado_en datetime` | agregar `nota_vencimiento` (migración 0052+) |
 | Config 9 | `precio_desactualizado_dias: 30` en `features.json` | ya existe; "configurable desde Configuración (auditado, RN-21)" |
 | RN-21 | «Cambio de configuración, feature flags» (PIN, auditado); «Cambio de precio o costo» | aplica al cambiar X; editar la nota no figura en la tabla |
 
