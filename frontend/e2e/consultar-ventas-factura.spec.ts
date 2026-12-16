@@ -102,7 +102,13 @@ test('factura: ticket + Factura C impresos y entrega desde Alt+T (imprimir, What
   expect(cobro.status(), await cobro.text()).toBe(200)
 
   // ARCA falso da el CAE; la impresora recibe el ticket y la factura (un solo trabajo) y la entrega queda IMPRESO.
-  await expect.poll(() => ultimoComprobante()?.cae ?? null, { timeout: 20_000 }).not.toBeNull()
+  // El worker crea el comprobante después del cobro: hasta entonces el último es el de antes (con su CAE).
+  // Se espera el CAE de un comprobante nuevo, no el del último que haya.
+  const caeNuevo = () => {
+    const f = ultimoComprobante()
+    return f && f.id > antes ? f.cae : null
+  }
+  await expect.poll(caeNuevo, { timeout: 20_000 }).not.toBeNull()
   const fila = ultimoComprobante()!
   expect(fila.id).toBeGreaterThan(antes)
   await expect

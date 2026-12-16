@@ -252,7 +252,9 @@ test('cobrosRecibidos_offline_y_pantallaCompleta: tabla completa sin payer, lect
     await panel.getByTestId('ver-todos-cobros').click()
 
     await expect(page).toHaveURL(/#\/cobros-recibidos$/)
-    await expect(page.getByRole('heading', { name: 'Cobros recibidos' })).toBeVisible()
+    // La URL cambia antes de que se desmonte la caja: por un instante conviven los dos h2 «Cobros recibidos»
+    // (ventana y panel) y el modo estricto falla sin reintentar. Se espera el h1 de la pantalla de gestión.
+    await expect(page.getByRole('heading', { name: 'Cobros recibidos', level: 1 })).toBeVisible()
 
     const filas = page.getByTestId('fila-cobro-recibido')
     await expect(filas).toHaveCount(3)
