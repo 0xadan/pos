@@ -142,13 +142,14 @@ func nuevoEntorno(t *testing.T) *entorno {
 // nuevoServicio arma un servicio sobre la misma base (un arranque nuevo del servidor).
 func (e *entorno) nuevoServicio(aud *auditoria.Servicio) *servicio.Servicio {
 	e.t.Helper()
-	if aud == nil {
-		aud = auditoria.NuevoServicio(e.reloj, e.base, append(usuarios.Acciones(), auditoria.AccionConfiguracionCambiada)...)
-	}
 	return servicio.Nuevo(e.deps(aud))
 }
 
+// deps son las dependencias reales del entorno (aud nil = una auditoría nueva), para cambiarles una.
 func (e *entorno) deps(aud *auditoria.Servicio) servicio.Deps {
+	if aud == nil {
+		aud = auditoria.NuevoServicio(e.reloj, e.base, append(usuarios.Acciones(), auditoria.AccionConfiguracionCambiada)...)
+	}
 	return servicio.Deps{
 		Base: e.base, Reloj: e.reloj, Auditoria: aud, Autorizador: e.aut,
 		Repo: bsqlite.NuevoRepositorio(), Secretos: bsqlite.NuevoSecretos(e.cifrador),
