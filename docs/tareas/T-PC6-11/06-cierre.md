@@ -15,7 +15,7 @@
 ## Pruebas
 - `make test`: verde (Go, Vitest, pruebas del kit de agentes: 71 de Python OK). Las pruebas de fallas corren sin tag, con temporales en memoria y adaptadores falsos.
 - `make lint`: verde en F3 (no se volvió a correr en F6, sin cambios de código desde entonces).
-- Revisión ronda 1: 25 hallazgos (A1, D1–D4, P1–P5, F1–F4, S1–S2, T1–T4); todos corregidos o anotados, salvo P5 (aceptado). Mutaciones: 3 muertas, 2 vivas y corregidas con pruebas nuevas.
+- Revisión ronda 1: 21 hallazgos (A1–A3, D1–D4, P1–P3 y P5, F1–F4, S1–S2, T1–T4); corregidos o anotados, P5 aceptado. Mutaciones: 1, 4 y 5 muertas desde el inicio; 2 y 3 vivas, muertas después con pruebas nuevas (T1 y T2).
 
 ## Entrada de CHANGELOG
 ```markdown
