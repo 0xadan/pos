@@ -21,7 +21,7 @@ const insPagoPend = `INSERT INTO pago_pendiente_proveedor
 	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 
 // RF-90 CP-71 @PC-6 HU-14 "Faltantes al recibir la compra": el vínculo compra-pedido.
-func TestMigracion0049_CompraPedido(t *testing.T) {
+func TestMigracion0051_CompraPedido(t *testing.T) {
 	b := abrir(t)
 	if n := contar(t, b, "SELECT count(*) FROM schema_migraciones WHERE version = 51 AND nombre = '0051_agenda_proveedores.sql'"); n != 1 {
 		t.Fatal("falta 0051_agenda_proveedores.sql")
@@ -96,7 +96,7 @@ func TestMigracion0049_CompraPedido(t *testing.T) {
 }
 
 // RF-43 RNF-14: pago_pendiente_proveedor.
-func TestMigracion0049_PagosPendientes(t *testing.T) {
+func TestMigracion0051_PagosPendientes(t *testing.T) {
 	ruta := filepath.Join(t.TempDir(), "pos.db")
 	b, err := db.Abrir(t.Context(), ruta, migrations.Archivos)
 	if err != nil {

@@ -7,7 +7,7 @@
 | `TestCompararPedido_FaltantesHU14_CP71` | `backend/internal/catalogo/dominio/comparacion_pedido_test.go` | RF-90, CP-71, HU-14 (36/12 vs 30; 20+10; no pedido; de más; pesable; sin compras) |
 | `TestPagoPendiente_Validaciones`, `TestPagoPendiente_Repetido` | `.../dominio/pago_pendiente_test.go` | RF-43, RNF-12 (concepto, monto, ±365, `pago_repetido`, `pago_cerrado`) |
 | `TestSituacionPago_RF43`, `TestAvisosPagos_VenceMananaRF43`, `TestDiaLocal_BordeMedianocheRF43` | `.../dominio/pago_pendiente_test.go` | RF-43 *Acepta* (ayer grave; hoy y mañana advertencia; pasado mañana, PAGADO y ANULADO nada; orden; borde 02:59Z/03:00Z) |
-| `TestMigracion0049_CompraPedido`, `TestMigracion0049_PagosPendientes` | `backend/migrations/agenda_proveedores_test.go` | RF-90, RF-43, RNF-14 (triggers de pedido válido y de anular con compras, `compra` sin UPDATE/DELETE, CHECKs, transiciones, sin REPLACE) |
+| `TestMigracion0051_CompraPedido`, `TestMigracion0049_PagosPendientes` | `backend/migrations/agenda_proveedores_test.go` | RF-90, RF-43, RNF-14 (triggers de pedido válido y de anular con compras, `compra` sin UPDATE/DELETE, CHECKs, transiciones, sin REPLACE) |
 | `TestEsquema_TablasStrict` (lista suma `pago_pendiente_proveedor`) | `backend/migrations/esquema_test.go` | RNF-14 |
 
 Contrato de dominio que fijan las pruebas (dev-backend lo implementa en `catalogo/dominio`):
