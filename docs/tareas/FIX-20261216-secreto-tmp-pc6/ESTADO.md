@@ -10,3 +10,11 @@ Con `TMPDIR=GOTMPDIR=$TMPDIR/rojo-x7391x` las dos pruebas fallan siempre, con el
 
 ## Arreglo (solo pruebas, 2 archivos)
 `exponeSecreto` saca primero las rutas que cuelgan de `os.TempDir()` y `GOTMPDIR` (hasta un espacio, comilla o `<>`) y recién después busca el secreto. El código del programa no cambia.
+
+## Verificación (sobre `07b7cead`)
+- `make test` ✅ 5 min 21 s: Go 105 paquetes `ok`, 0 FAIL; Vitest 122 archivos / 3669; medir-ram, instalación y kit ok.
+- `make lint` ✅ (vet, staticcheck, eslint, svelte-check 0/0).
+- Con `TMPDIR=GOTMPDIR=…/rojo-x7391x`: las dos pruebas que fallaban, verdes. Guardarraíles: 0 errores (1 aviso de CHANGELOG en el commit de la ronda, ya cubierto por el primero).
+
+## Revisión
+`04-revision.md`: seguridad (con alcance), 2 rondas; el IMPORTANTE de la ronda 1 y los menores, aplicados.
