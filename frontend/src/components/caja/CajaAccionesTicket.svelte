@@ -74,13 +74,13 @@
 
   const sinFoco = (ev: Event): void => ev.preventDefault()
   const clase =
-    'flex min-h-[4em] w-full min-w-0 items-center justify-center gap-[0.5em] rounded-[12px] border px-[0.75em] text-[0.9375em] font-semibold disabled:cursor-not-allowed disabled:opacity-50'
+    'flex h-full min-h-[44px] w-full min-w-0 items-center justify-center gap-[0.5em] rounded-[12px] border px-[0.75em] text-[0.9375em] font-semibold disabled:cursor-not-allowed disabled:opacity-50'
   const claseNeutra = 'border-borde bg-superficie text-tinta hover:bg-superficie-2'
   const facturaActiva = $derived(venta?.facturarManual === true)
 </script>
 
 <!-- Lienzo Main: 4 columnas iguales (relevamiento completo, M1). -->
-<div class="mt-[0.75em] grid shrink-0 grid-cols-4 gap-[0.5em]" data-testid="barra-acciones">
+<div class="mt-[0.65em] grid h-[3.5em] shrink-0 grid-cols-4 gap-[0.5em]" data-testid="barra-acciones">
   <button
     type="button"
     data-testid={venta?.cliente ? 'boton-cliente' : 'boton-asignar-cliente'}
@@ -124,7 +124,7 @@
       <span
         data-testid="indicador-espera"
         title="Ver tickets en espera ({teclaVerEspera})"
-        class="inline-block min-w-[2em] rounded-full bg-tinta px-[0.3em] text-center text-[0.85em] leading-[normal] text-white tabular-nums"
+        class="inline-block min-w-[2em] rounded-full bg-marca px-[0.3em] text-center text-[0.85em] leading-[normal] text-white tabular-nums"
         onmousedown={sinFoco}
         onclick={(ev) => {
           ev.stopPropagation()

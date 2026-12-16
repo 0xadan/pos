@@ -27,3 +27,8 @@ export function detalleLinea(it: LineaMinima): string {
 export function puedeSumar(it: LineaMinima): boolean {
   return it.tipo === 'PRODUCTO' && it.productoId !== null
 }
+
+/** T-DIS-07 (D5): el renglón elegido lleva «− cantidad +» en comunes y packs, y «Quitar» en el resto. */
+export function controlesLinea(it: LineaMinima): 'pasos' | 'quitar' {
+  return puedeSumar(it) ? 'pasos' : 'quitar'
+}

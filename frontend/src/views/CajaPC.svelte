@@ -17,6 +17,7 @@
   import type { GrupoMenuCaja } from '../components/caja/MenuCaja.svelte'
   import PanelTeclas from '../components/caja/PanelTeclas.svelte'
   import CajaSinTurno from '../components/caja/CajaSinTurno.svelte'
+  import CajaCobrar from '../components/caja/CajaCobrar.svelte'
   import CajaTicket from '../components/caja/CajaTicket.svelte'
   import VentanaCobrosRecibidos from '../components/caja/VentanaCobrosRecibidos.svelte'
   import ModalAjuste from '../components/ModalAjuste.svelte'
@@ -908,7 +909,6 @@
             seleccionadoId={ticket.estado.seleccionManual ? ticket.estado.itemSeleccionadoId : null}
             enviando={ticket.estado.enviando}
             {teclaCliente}
-            {teclaCobrar}
             {teclaBorrar}
             onCambiarCliente={ops.abrirModalCliente}
             onSeleccionarItem={(id) => {
@@ -920,7 +920,12 @@
               if (modales.abierto || ops.operandoEspera) return
               void ticket.sumarItem(id).then(() => enfocarCampo())
             }}
-            onCobrar={() => void cobro.abrirModalCobro()}
+            onRestarItem={(id) => {
+              // Igual que Supr: una unidad menos y, con una sola, quita la fila (D6).
+              if (modales.abierto || ops.operandoEspera) return
+              ticket.seleccionarItem(id)
+              void ticket.suprimirSeleccionado().then(() => enfocarCampo())
+            }}
             ultimaVenta={modales.ultimaVentaAviso}
             onReimprimirUltima={() => void impresora.reimprimirUltimo()}
             teclaReimprimir={teclaMapa('reimprimir_ultimo', 'P')}
@@ -945,6 +950,8 @@
           onSenaEnvase={ops.abrirModalSenaEnvase}
           onMenuCerrado={enfocarCampo}
         />
+
+        <CajaCobrar {venta} enviando={ticket.estado.enviando} {teclaCobrar} onCobrar={() => void cobro.abrirModalCobro()} />
       </div>
     </div>
   {:else if turno.estado.carga === 'sin_turno'}

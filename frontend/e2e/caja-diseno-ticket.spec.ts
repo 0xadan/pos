@@ -1,6 +1,11 @@
 // T-DIS-02 Tanda 2 (decisiones del Dueño 2, 3, 5 y 6): ticket, acciones, búsqueda y cobros recibidos.
 // RF-01, RF-06, RF-27, RF-28, RF-60, RF-63, RF-80, RN-15, RN-23, RNF-03, ADR 0028. Pruebas en rojo hasta implementar.
 //
+// T-DIS-07 tanda 2 (D5, D7) reemplaza lo del Total-botón, la ✕ de los comunes y el amarillo: ahora «Cobrar» es un
+// botón propio (boton-cobrar, sin ticket-total adentro), el Total vive en su tarjeta, los comunes llevan
+// − cantidad + (item-restar / item-sumar) y el resto «Quitar» (quitar-item). Lo nuevo está en
+// caja-diseno-ticket-almacen.spec.ts.
+//
 // Contrato de la interfaz (CajaTicket.svelte, CajaAccionesTicket.svelte, PanelBusqueda.svelte, CajaPC.svelte):
 //   - El Total es el botón de cobrar: data-testid="boton-cobrar" es un <button> que CONTIENE a
 //     data-testid="ticket-total" (monto) y, con un pago parcial, a data-testid="ticket-restante" con el
@@ -64,15 +69,16 @@ async function agregarPesable(page: Page, productoId: number, milesimas: number)
 }
 
 // RF-06, RN-15: el Total es el botón de cobrar.
-test('ticket: el Total es el botón Cobrar (click y Espacio) y «Falta cobrar» tras un pago parcial', async ({ page }) => {
+test('ticket: Cobrar es un botón propio (click y Espacio) y «Falta cobrar» en la tarjeta del Total tras un pago parcial', async ({ page }) => {
   await prepararCaja(page)
   await escanearConLector(page, EAN_COCA)
   const cobrar = page.getByTestId('boton-cobrar')
   await expect(cobrar).toHaveJSProperty('tagName', 'BUTTON')
-  await expect(cobrar.getByTestId('ticket-total')).toHaveText('$1.500')
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
+  await expect(cobrar.getByTestId('ticket-total')).toHaveCount(0)
   await expect(page.getByRole('button', { name: /Cobrar \(Espacio\)/ })).toHaveCount(0)
 
-  await cobrar.getByTestId('ticket-total').click()
+  await cobrar.click()
   const dialogo = page.getByRole('dialog', { name: TITULO_COBRO })
   await expect(dialogo).toBeVisible()
   await page.keyboard.press('Escape')
@@ -102,9 +108,10 @@ test('ticket: el Total es el botón Cobrar (click y Espacio) y «Falta cobrar» 
     })
   })
   await page.reload()
-  await expect(cobrar).toContainText('Falta cobrar')
-  await expect(cobrar.getByTestId('ticket-restante')).toHaveText('$1.000')
-  await expect(cobrar.getByTestId('ticket-total')).toHaveText('$1.500')
+  await expect(page.getByTestId('ticket-restante')).toHaveText('$1.000')
+  await expect(page.getByText('Falta cobrar')).toBeVisible()
+  await expect(cobrar).not.toContainText('Falta cobrar')
+  await expect(page.getByTestId('ticket-total')).toHaveText('$1.500')
   await expect(cobrar).toBeEnabled()
   await page.unroute('**/api/caja/ticket')
   await limpiarTicketSiExiste(page)
@@ -123,7 +130,7 @@ test('ticket: último destacado, fila seleccionada, botón quitar por fila y cab
   const filas = page.getByTestId('ticket-item')
   await expect(filas).toHaveCount(2)
   await expect(page.getByTestId('item-destacado')).toHaveCount(0)
-  await expect(page.getByTestId('boton-cobrar').getByTestId('ticket-total')).toHaveText('$5.500')
+  await expect(page.getByTestId('ticket-total')).toHaveText('$5.500')
 
   const cab = page.getByTestId('ticket-cabecera')
   await expect(cab).toContainText('2 artículos')
@@ -134,19 +141,23 @@ test('ticket: último destacado, fila seleccionada, botón quitar por fila y cab
   await expect(page.locator('[data-testid="ticket-item"][data-ultimo="true"]')).toHaveCount(1)
   await expect(page.locator('[data-testid="ticket-item"][data-ultimo="true"]')).toContainText('0,250 kg')
 
-  // T-DIS-05: sin selección hasta tocar una fila o usar ↑/↓; ✕ y + solo en la seleccionada.
+  // T-DIS-05: sin selección hasta tocar una fila o usar ↑/↓; los controles solo en la seleccionada.
   await expect(page.locator('[data-testid="ticket-item"][data-seleccionado="true"]')).toHaveCount(0)
   await expect(page.getByTestId('quitar-item')).toHaveCount(0)
+  await expect(page.getByTestId('item-restar')).toHaveCount(0)
   await page.keyboard.press('ArrowUp')
   await expect(page.locator('[data-testid="ticket-item"][data-seleccionado="true"]')).toHaveCount(1)
-  await expect(page.getByTestId('quitar-item')).toHaveCount(1)
+  // T-DIS-07 D5: la fila elegida lleva «Quitar» o «− cantidad +», según su tipo; una sola con controles.
+  await expect(page.locator('[data-testid="quitar-item"], [data-testid="item-restar"]')).toHaveCount(1)
   expect(await enCodigo(page)).toBe('campo-codigo')
 
-  // Quitar por fila: se selecciona la fila de la Coca, su ✕ la saca (como Supr) y vuelve el foco a Código.
+  // T-DIS-07 D5/D6: la Coca (×2) no tiene ✕: su «−» baja a 1 y, con 1, la saca (como Supr); foco a Código.
   const coca = filas.filter({ hasText: 'Coca-Cola 2.25L' })
   await coca.click()
-  await expect(coca.getByTestId('quitar-item')).toBeVisible()
-  await coca.getByTestId('quitar-item').click()
+  await expect(coca.getByTestId('quitar-item')).toHaveCount(0)
+  await coca.getByTestId('item-restar').click()
+  await expect(coca.getByTestId('item-cantidad')).toHaveText('1')
+  await coca.getByTestId('item-restar').click()
   await expect(filas.filter({ hasText: 'Coca-Cola 2.25L' })).toHaveCount(0)
   await expect(filas).toHaveCount(1)
   await expect(cab).toContainText('1 artículos')
@@ -155,7 +166,7 @@ test('ticket: último destacado, fila seleccionada, botón quitar por fila y cab
 })
 
 // T-DIS-05 (relevamiento 1.1, 1.2, 1.3, 1.4, 1.6, 1.8, 1.9): el ticket como el lienzo.
-test('ticket: orden arriba→abajo, «2×» solo si hay más de uno, sin «Último» ni precio unitario, amarillo #FFF1C2', async ({ page }) => {
+test('ticket: orden arriba→abajo, «2×» solo si hay más de uno, sin «Último» ni precio unitario, último sin fondo amarillo', async ({ page }) => {
   await prepararCaja(page)
   await escanearConLector(page, EAN_COCA)
   await escanearConLector(page, EAN_COCA)
@@ -167,7 +178,8 @@ test('ticket: orden arriba→abajo, «2×» solo si hay más de uno, sin «Últi
   await expect(filas.first()).toContainText('$1.500 c/u')
   await expect(page.getByText('Último', { exact: true })).toHaveCount(0)
   await expect(filas.first()).not.toContainText('x2')
-  await expect(filas.first()).toHaveCSS('background-color', 'rgb(255, 241, 194)')
+  // T-DIS-07 (D5): el último ya no lleva color de fondo (ni el amarillo #FFF1C2).
+  await expect(filas.first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await expect(filas.first()).toHaveCSS('font-weight', '700')
 
   const queso = await asegurarProducto(page, QUESO)
@@ -192,8 +204,8 @@ test('ticket: orden arriba→abajo, «2×» solo si hay más de uno, sin «Últi
   await limpiarTicketSiExiste(page)
 })
 
-// T-DIS-05 (1.1, 1.2; decisiones 5 y 10): ✕ y + solo en la línea seleccionada, ≥ 44 px, sin robar el foco.
-test('ticket: el + suma una unidad; ✕ y + solo en la seleccionada; no aparece en pesables ni genéricos', async ({ page }) => {
+// T-DIS-07 D5: «− cantidad +» solo en el común elegido (48 px, sin robar el foco); «Quitar» en el resto; sin ✕ en comunes.
+test('ticket: el + suma una unidad; − y + solo en el común elegido; pesables y genéricos con Quitar', async ({ page }) => {
   await prepararCaja(page)
   const queso = await asegurarProducto(page, QUESO)
   await escanearConLector(page, EAN_COCA)
@@ -205,32 +217,35 @@ test('ticket: el + suma una unidad; ✕ y + solo en la seleccionada; no aparece 
   const filas = page.getByTestId('ticket-item')
   await expect(filas).toHaveCount(3)
   await expect(page.getByTestId('item-sumar')).toHaveCount(0)
+  await expect(page.getByTestId('item-restar')).toHaveCount(0)
 
   const coca = filas.filter({ hasText: 'Coca-Cola 2.25L' })
   await coca.click()
   await expect(page.getByTestId('item-sumar')).toHaveCount(1)
-  await expect(page.getByTestId('quitar-item')).toHaveCount(1)
-  for (const id of ['item-sumar', 'quitar-item']) {
+  await expect(page.getByTestId('item-restar')).toHaveCount(1)
+  await expect(page.getByTestId('quitar-item')).toHaveCount(0)
+  for (const id of ['item-sumar', 'item-restar']) {
     const caja = await coca.getByTestId(id).boundingBox()
-    expect(caja?.width ?? 0, id).toBeGreaterThanOrEqual(44)
-    expect(caja?.height ?? 0, id).toBeGreaterThanOrEqual(44)
+    expect(caja?.width ?? 0, id).toBeGreaterThanOrEqual(48)
+    expect(caja?.height ?? 0, id).toBeGreaterThanOrEqual(48)
   }
   expect(await enCodigo(page)).toBe('campo-codigo')
 
   await coca.getByTestId('item-sumar').click()
-  await expect(coca.getByTestId('item-cantidad')).toHaveText('2×')
-  await expect(page.getByTestId('boton-cobrar').getByTestId('ticket-total')).toHaveText('$6.700')
+  await expect(coca.getByTestId('item-cantidad')).toHaveText('2')
+  await expect(page.getByTestId('ticket-total')).toHaveText('$6.700')
   await expect(page.getByTestId('contador-unidades')).toHaveText('4')
   expect(await enCodigo(page)).toBe('campo-codigo')
   await expect(coca).toHaveAttribute('data-seleccionado', 'true')
 
-  // Pesable y genérico seleccionados: ✕ sí, + no.
-  await filas.filter({ hasText: '0,250 kg' }).click()
-  await expect(page.getByTestId('quitar-item')).toHaveCount(1)
-  await expect(page.getByTestId('item-sumar')).toHaveCount(0)
-  await filas.filter({ hasText: 'Importe libre' }).click()
-  await expect(page.getByTestId('quitar-item')).toHaveCount(1)
-  await expect(page.getByTestId('item-sumar')).toHaveCount(0)
+  // Pesable y genérico seleccionados: «Quitar» sí, − y + no.
+  for (const texto of ['0,250 kg', 'Importe libre']) {
+    await filas.filter({ hasText: texto }).click()
+    await expect(page.getByTestId('quitar-item')).toHaveCount(1)
+    await expect(page.getByTestId('quitar-item')).toContainText('Quitar')
+    await expect(page.getByTestId('item-sumar')).toHaveCount(0)
+    await expect(page.getByTestId('item-restar')).toHaveCount(0)
+  }
   await limpiarTicketSiExiste(page)
 })
 
@@ -395,7 +410,7 @@ for (const vista of [{ width: 1366, height: 768 }, { width: 1920, height: 1080 }
     const caja = await cobrar.boundingBox()
     expect(caja!.y).toBeGreaterThanOrEqual(0)
     expect(caja!.y + caja!.height).toBeLessThanOrEqual(vista.height)
-    const total = await cobrar.getByTestId('ticket-total').boundingBox()
+    const total = await page.getByTestId('ticket-total').boundingBox()
     expect(total!.y + total!.height).toBeLessThanOrEqual(vista.height)
     // Solo scrollea la lista, no la página.
     expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)).toBe(true)
