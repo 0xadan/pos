@@ -36,5 +36,5 @@ Ver `CHANGELOG.md` → T-PC6-01.
 ```text
 T-PC6-01: IA de listas de corredores
 
-Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```

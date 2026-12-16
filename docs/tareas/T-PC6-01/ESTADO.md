@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F5 — verificación |
-| Próximo paso | verificador; después F6 (CHANGELOG, ADR 0067, propuesta 0042, FRONTEND-PENDIENTE, ideas.md) |
+| Fase actual | F7 — cerrada salvo [Frontend] |
+| Próximo paso | Pantalla «Listas de corredores» cuando el Dueño pase a `modo: diseno`/`frontend` (ver `docs/tareas/FRONTEND-PENDIENTE.md`); propuesta 0042 espera al Dueño |
 | Plan aprobado | sí (Dueño delegado, 2.ª vuelta, 2026-12-15; abogado del diablo: 7 hallazgos aplicados o derivados a ideas.md) |
 | Números | migración 0048 (provisoria), ADR 0067, propuesta 0042 |
 | Commit base | 605c6593a8bf72c3f19620b183616379d00c57cc |
@@ -12,7 +12,7 @@
 | Modo | backend (nivel 4, autonomia.json) |
 | Riesgo | alto |
 | Diseño | no aplica (modo backend) |
-| Revisores previstos | revisor-alcance, verificador, revisor-dinero, revisor-datos, revisor-seguridad, revisor-pruebas, revisor-rendimiento |
+| Revisores | alcance, datos, dinero, seguridad, pruebas (2 rondas, 14 mutaciones), rendimiento; verificador; Dueño delegado (plan y cierre) y abogado del diablo (plan) |
 
 ## Preguntas abiertas
 - (ninguna; las 6 definiciones conservadoras de `01-analisis.md` quedan propuestas en `02-plan.md` para validación del Dueño delegado en Parada 1)
@@ -34,3 +34,4 @@
 | 2026-12-15 | Claude Code (`claude`, carril `c3`) | F2 | Parada 1: delegado CAMBIOS (5) + abogado del diablo (7 hallazgos) → plan corregido («Cambios de la Parada 1») → delegado APROBADO |
 | 2026-12-16 | Claude Code (`claude`, `dev-backend`) | F3 | Tanda 1 b8045ce + tanda 2 0b0ff23; make test y make lint en verde |
 | 2026-12-16 | Claude Code (`claude`, 6 revisores) | F4 | Ronda 1: 1 bloqueante + 4 importantes → abb00b9; ronda 2 limpia |
+| 2026-12-16 | Claude Code (`claude`, carril `c3`) | F5–F7 | Verificación e337479 en verde; Parada 2: Dueño delegado APROBADO; cerrada salvo [Frontend] |
