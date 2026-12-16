@@ -318,7 +318,7 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 		return dominio.ResultadoCobroCC{}, err
 	}
 	var autorizo *int64
-	if op, ok := operador.De(ctx); ok && op.Rol == "CAJERO" && p.Medio != "" && p.Medio != "EFECTIVO" {
+	if op, ok := operador.De(ctx); ok && op.Rol == operador.RolCajero && p.Medio != "" && p.Medio != "EFECTIVO" {
 		id, err := s.autorizarCobroManual(ctx, op.UsuarioID, p.PIN)
 		if err != nil {
 			return dominio.ResultadoCobroCC{}, err
@@ -530,7 +530,7 @@ func (s *Servicio) autorizarCambioLimite(ctx context.Context, nuevo, previo dine
 		return nil, nil
 	}
 	op, ok := operador.De(ctx)
-	if !ok || op.Rol != "CAJERO" {
+	if !ok || op.Rol != operador.RolCajero {
 		return nil, nil
 	}
 	id, err := s.autorizarLimiteFiado(ctx, op.UsuarioID, pin)

@@ -72,6 +72,7 @@ type Deps struct {
 	Boletas        CatalogoBoleta
 	ArchivoBoletas ArchivoBoletas
 	Lecturas       RegistroLecturas
+	UsosFondo      RegistroUsosFondo // RF-56: tope diario; nil = «Quitar fondo» no disponible (falla cerrado)
 	// Listas de corredores (T-PC6-01, RF-17): nil si no se cablean.
 	Listas        CatalogoLista
 	ArchivoListas ArchivoListas

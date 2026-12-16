@@ -100,10 +100,20 @@ func (r *Repositorio) ActualizarTituloYHasta(ctx context.Context, q db.Ejecutor,
 	return nil
 }
 
-// CambiarEstado pasa la oferta de estado (los triggers cuidan las transiciones).
-func (r *Repositorio) CambiarEstado(ctx context.Context, q db.Ejecutor, id int64, estado servicio.Estado, ahora time.Time) error {
-	_, err := q.ExecContext(ctx, `UPDATE oferta SET estado = ?, updated_at = ? WHERE id = ?`, string(estado), db.Fecha(ahora), id)
-	return err
+// CambiarEstado pasa la oferta de desde a hacia (los triggers cuidan las transiciones).
+// Si ya no está en desde, no toca nada y devuelve transicion_invalida (PC-5 H10).
+func (r *Repositorio) CambiarEstado(ctx context.Context, q db.Ejecutor, id int64, desde, hacia servicio.Estado, ahora time.Time) error {
+	res, err := q.ExecContext(ctx, `UPDATE oferta SET estado = ?, updated_at = ? WHERE id = ? AND estado = ?`,
+		string(hacia), db.Fecha(ahora), id, string(desde))
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return err
+	} else if n != 1 {
+		return dominio.NuevoError(dominio.CodigoTransicionInvalida, "Esa oferta ya cambió de estado.")
+	}
+	return nil
 }
 
 type escaneable interface{ Scan(dest ...any) error }

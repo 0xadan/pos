@@ -70,6 +70,8 @@ type Drive struct {
 	sesionesN int
 	// perderProxima: PerderSesion sin sesiones abiertas pierde la proxima que se abra.
 	perderProxima bool
+	// sinSHA256: Drive no devuelve sha256Checksum (solo el de appProperties que puso el POS).
+	sinSHA256 bool
 }
 
 type archivo struct {
@@ -96,6 +98,9 @@ func NuevoDrive(dirDatos string) *Drive {
 
 // SinRed hace que toda operacion falle con ErrSinRed.
 func (d *Drive) SinRed(v bool) { d.mu.Lock(); d.sinRed = v; d.mu.Unlock() }
+
+// SinSHA256 hace que Drive no devuelva sha256Checksum en los archivos que guarda desde ahora.
+func (d *Drive) SinSHA256(v bool) { d.mu.Lock(); d.sinSHA256 = v; d.mu.Unlock() }
 
 // FallarProxima hace que la proxima llamada a op (una sola vez) devuelva err.
 func (d *Drive) FallarProxima(op Op, err error) {
@@ -220,6 +225,9 @@ func (d *Drive) guardar(a dominio.ArchivoDrive, contenido []byte) dominio.Archiv
 	h := sha256.Sum256(contenido)
 	a.Tamano = int64(len(contenido))
 	a.SHA256 = hex.EncodeToString(h[:])
+	if d.sinSHA256 {
+		a.SHA256 = ""
+	}
 	d.archivos[a.ID] = &archivo{meta: copiaMeta(a), contenido: append([]byte(nil), contenido...)}
 	if os.MkdirAll(d.dir, 0o700) == nil {
 		_ = os.WriteFile(filepath.Join(d.dir, a.ID+".posbkp"), contenido, 0o600)

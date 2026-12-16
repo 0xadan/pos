@@ -18,7 +18,7 @@ El alcance está congelado desde el 2026-12-11 (decisión del Dueño): hasta que
 | 2026-12-11 | Impreso de cierre: línea propia para los cobros digitales de cuenta corriente (hoy cuentan por cuenta y lote, no en «ventas por medio») | T-PC3-04 (R2, Dueño delegado) | ADR 0040, desvío 3 |
 | 2026-12-11 | `Alt+W` en vivo: cobrar deuda con QR o tarjeta Point (hoy solo Manual, sin consultar a Mercado Pago ni a la terminal) | T-PC3-04 (decisión 1 del Dueño delegado) | ADR 0040, punto 6 |
 | 2026-12-11 | `Alt+W` digital sin clave de idempotencia: un reintento del mismo envío puede dar dos pagos (riesgo aceptado) | T-PC3-04 (revisión, fila 6) | ADR 0040, desvío 6. Si pasa, clave por envío. **Pasó al plan: T-PC6-15** (2026-12-15) |
-| 2026-12-11 | `Alt+W` Manual: pedir PIN si el operador es Cajero (RN-21, RF-77) | T-PC3-04 (revisión, fila 7) | Pendiente para PC-4 (T-PC4-02), ADR 0040, desvío 7 |
+| 2026-12-11 | `Alt+W` Manual: pedir PIN si el operador es Cajero (RN-21, RF-77) | T-PC3-04 (revisión, fila 7) | Hecho en T-PC4-02 (PIN del Cajero en `Alt+W` Manual), ADR 0040, desvío 7 |
 | 2026-12-12 | Reembolso del pago digital por la API de Mercado Pago al devolver (hoy la devolución de transferencia, QR o tarjeta solo registra el `PAGO` negativo) | T-PC3-07 (decisión 4 del Dueño delegado) | ADR 0044, punto 8 |
 | 2026-12-12 | «Devolver igual con PIN y sin NC» cuando falta el punto de venta del CUIT (hoy la devolución se bloquea con `falta_punto_venta`) | T-PC3-07 (decisión 18) | ADR 0044, punto 9; avisar en T-PC3-10 |
 | 2026-12-12 | NC suelta (sin devolución) para facturas que quedaron sin nota de crédito, por ejemplo un fiado devuelto cuyo cargo se facturó por `Alt+W` | T-PC3-07 (decisión 11) | ADR 0044, punto 15; se apoya en T-PC3-11 |
@@ -77,7 +77,7 @@ El alcance está congelado desde el 2026-12-11 (decisión del Dueño): hasta que
 | 2026-12-15 | Varias ventas cruzadas con el mismo disparador (pan→cheddar y pan→manteca a la vez); hoy un producto está en una sola oferta vigente | T-PC5-01 | Dueño delegado (AD-4) |
 | 2026-12-15 | Limpieza de fotos huérfanas en `fotos/` (hoy nunca se borran) y fotos dentro del backup | T-PC5-04 | ADR 0053 |
 | 2026-12-15 | Respaldo de Open Food Facts para la foto del producto (RF-56) | T-PC5-04 | H1 del análisis |
-| 2026-12-15 | ~~Tope diario de «Quitar fondo» y que solo el Dueño pueda pedirlo~~ **Aprobado por el Dueño (2026-12-15):** va en la tarea T-PC6-13 | T-PC5-04 | Gasto de IA |
+| 2026-12-15 | ~~Tope diario de «Quitar fondo» y que solo el Dueño pueda pedirlo~~ **Hecha en T-PC6-13 (2026-12-16):** solo el Dueño y tope diario `foto_quitar_fondo_por_dia` en `config/ia.json` | T-PC5-04 | Gasto de IA |
 | 2026-12-15 | **R1 de PC-4 (diferido con condición):** búsqueda por artículo con prefijo de un dígito o «779» tarda 30–45 ms en 1 núcleo cargado (presupuesto 50 ms). Si en la PC del local pasa de 40 ms, exigir mínimo 2–3 caracteres o tope de filas antes de materializarlas, antes de instalar | RENDIMIENTO-PC-4 I1 | Dueño delegado |
 | 2026-12-15 | **R2 de PC-4 (diferido con condición):** `ListarDeudores` sin paginar (61 ms con 8.000 movimientos; ~0,9 s con 100.000). Paginar o acumular por tramos en SQL cuando la pantalla de deudores se diseñe (`modo: diseno`) o si en el local pasa de 300 ms | RENDIMIENTO-PC-4 I2 | Dueño delegado |
 | 2026-12-15 | **Menores H6–H8, H10–H14 de PC-4:** sumar al plan la tarea «menores PC-3+PC-4» (detalle en `AUDITORIA-PC-4.md`) | AUDITORIA-PC-4 | Pendiente del Dueño |
@@ -100,3 +100,4 @@ El alcance está congelado desde el 2026-12-11 (decisión del Dueño): hasta que
 | 2026-12-16 | Marcar qué ofertas tienen cartel colgado y avisar al terminar «Sacá el cartel de …» | T-PC5-03 (diseño) | Dueño |
 | 2026-12-16 | Etiquetas de góndola (RF-15) con el estilo de imagen de `Etq80Horizontal`, por el camino de ADR 0068 | T-PC5-03 (diseño) | Dueño |
 | 2026-12-15 | Límite del freno de producción (ADR 0066): las ventas en efectivo o fiado de prueba que no se facturaron, y los cobros recibidos de prueba marcados «No es venta», no frenan el paso a producción; se podrían facturar a mano con `C` o reabriendo el cobro. Ampliar el freno a esos datos | T-PC6-16 | Fuera de alcance (alcance nuevo); el runbook pide instalación nueva |
+| 2026-12-16 | Pool de lectura: `ofertas.Activar` toma una segunda conexión de lectura anidada (`catalogo.Servicio.Categoria` dentro de `EnLectura`); con 4 activaciones a la vez se traba (encontrado en T-PC6-13; no se tocó) | T-PC6-13 | Hallazgo de F3 |

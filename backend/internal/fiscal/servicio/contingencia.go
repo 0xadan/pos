@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -390,8 +389,7 @@ func (s *Servicio) publicarEmision(ctx context.Context, tx db.Ejecutor, id int64
 	if s.pub == nil {
 		return errors.New("fiscal: la contingencia no está conectada al outbox")
 	}
-	_, err := s.pub.Publicar(ctx, tx, EventoComprobanteEmisionPedida, map[string]int64{"comprobante_id": id})
-	return err
+	return publicarEmision(ctx, s.pub, tx, id)
 }
 
 // ReceptorCompleto devuelve el receptor sin enmascarar de un comprobante rechazado, solo con el PIN del Dueño: es lo que
@@ -644,7 +642,7 @@ func (s *Servicio) destrabarBajoCandado(ctx context.Context, id int64, confirmar
 	entrada := dominio.EntradaDestrabe{Comprobante: c, PVActual: pvActual, Creado: f.Creado, UltimoIntento: f.Actualizado,
 		Trabado: trabado, ConfirmarConflicto: confirmar, Ahora: ahora}
 	if c.Numero != 0 {
-		entrada.Consulta = s.consultarEnSuPV(ctx, c)
+		entrada.Consulta = s.emi.ConsultarEnPV(ctx, c)
 		entrada.Ahora = s.reloj.Ahora()
 	}
 	r, err := dominio.DecidirDestrabe(entrada)
@@ -660,19 +658,8 @@ func (s *Servicio) destrabarBajoCandado(ctx context.Context, id int64, confirmar
 		switch r {
 		case dominio.DestrabeFacturado:
 			resultado = "FACTURADO"
-			a := entrada.Consulta.ARCA
-			vto := a.VenceCAE
-			if len(vto) != 8 {
-				return fmt.Errorf("fiscal: vencimiento del CAE inválido: %w", dominio.ErrResultadoIncierto)
-			}
-			vto = vto[:4] + "-" + vto[4:6] + "-" + vto[6:]
-			if err := s.emi.repo.MarcarFacturada(ctx, tx, id, a.CAE, vto, "", "", ahora); err != nil {
+			if err := s.emi.AdoptarEnTx(ctx, tx, c, entrada.Consulta.ARCA, ahora); err != nil {
 				return err
-			}
-			if c.TipoCbte == 13 && c.CbteAsociadoID != 0 {
-				if err := s.emi.repo.AplicarNC(ctx, tx, c.CbteAsociadoID, ahora); err != nil {
-					return err
-				}
 			}
 		case dominio.DestrabeReencolado:
 			resultado = "REENCOLADO"
@@ -708,28 +695,9 @@ func (s *Servicio) destrabarBajoCandado(ctx context.Context, id int64, confirmar
 		return "", err
 	}
 	if resultado == "FACTURADO" {
-		s.emi.cond.Disparar(c.CUIT) // sin bloquear
+		s.emi.AvisarFacturada(c.CUIT)
 	}
 	return resultado, nil
-}
-
-// consultarEnSuPV consulta a ARCA, en el punto de venta del comprobante, si tiene ese número y cuál es el último.
-func (s *Servicio) consultarEnSuPV(ctx context.Context, c dominio.Comprobante) *dominio.ConsultaARCA {
-	red, cancel := context.WithTimeout(ctx, s.emi.plazo)
-	defer cancel()
-	a, existe, err := s.emi.cli.ConsultarEnPV(red, c.CUIT, c.PuntoVenta, c.TipoCbte, c.Numero)
-	if err != nil {
-		slog.Warn("fiscal: no se pudo consultar el comprobante para destrabar", "comprobante", c.ID)
-		return &dominio.ConsultaARCA{Fallo: true}
-	}
-	q := &dominio.ConsultaARCA{Existe: existe, ARCA: a}
-	if !existe {
-		if q.Ultimo, err = s.emi.cli.UltimoEnPV(red, c.CUIT, c.PuntoVenta, c.TipoCbte); err != nil {
-			slog.Warn("fiscal: no se pudo consultar el último número para destrabar", "comprobante", c.ID)
-			return &dominio.ConsultaARCA{Fallo: true}
-		}
-	}
-	return q
 }
 
 func conflictoDe(c dominio.Comprobante, a dominio.ComprobanteARCA) *ConflictoARCA {

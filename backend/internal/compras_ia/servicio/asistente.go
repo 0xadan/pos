@@ -82,11 +82,7 @@ func NuevoAsistente(d DepsAsistente) *Asistente {
 		d.Plazo = dominio.Plazo
 	}
 	if d.Zona == nil {
-		z, err := time.LoadLocation("America/Argentina/Buenos_Aires")
-		if err != nil {
-			z = time.FixedZone("America/Argentina/Buenos_Aires", -3*60*60)
-		}
-		d.Zona = z
+		d.Zona = reloj.ZonaAR()
 	}
 	return &Asistente{d: d}
 }

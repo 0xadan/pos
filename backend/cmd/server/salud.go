@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 
+	backupsdominio "pos/backend/internal/backups/dominio"
 	backupsservicio "pos/backend/internal/backups/servicio"
 	contabilidaddominio "pos/backend/internal/contabilidad/dominio"
 	fiscaldominio "pos/backend/internal/fiscal/dominio"
@@ -30,10 +31,38 @@ const limiteBackupsSalud = 100
 // fuenteBackupsSalud implementa contabilidad.FuenteBackups sobre backups/servicio.
 type fuenteBackupsSalud struct{ svc *backupsservicio.Servicio }
 
+// estadoBackupContabilidad mapea desde las constantes de backups; un estado desconocido pasa tal cual
+// (la prueba de contrato recorre todos los de backups).
+func estadoBackupContabilidad(e string) string {
+	switch e {
+	case backupsdominio.BackupCreado:
+		return contabilidaddominio.BackupCreado
+	case backupsdominio.BackupFallido:
+		return contabilidaddominio.BackupFallido
+	case backupsdominio.BackupSinFrase:
+		return contabilidaddominio.BackupSinFrase
+	}
+	return e
+}
+
+func estadoSubidaContabilidad(e backupsdominio.EstadoSubida) string {
+	switch e {
+	case backupsdominio.SubidaPendiente:
+		return contabilidaddominio.SubidaPendiente
+	case backupsdominio.SubidaSubiendo:
+		return contabilidaddominio.SubidaSubiendo
+	case backupsdominio.SubidaSubida:
+		return contabilidaddominio.SubidaSubido
+	case backupsdominio.SubidaError:
+		return contabilidaddominio.SubidaError
+	}
+	return string(e)
+}
+
 func estadoBackupDe(b backupsservicio.Backup, reautorizar bool) *contabilidaddominio.EstadoBackup {
-	e := &contabilidaddominio.EstadoBackup{TurnoID: b.TurnoID, Estado: b.Estado, Reautorizar: reautorizar}
+	e := &contabilidaddominio.EstadoBackup{TurnoID: b.TurnoID, Estado: estadoBackupContabilidad(b.Estado), Reautorizar: reautorizar}
 	if b.Subida != nil {
-		e.EstadoSubida = string(b.Subida.Estado)
+		e.EstadoSubida = estadoSubidaContabilidad(b.Subida.Estado)
 		e.Intentos = b.Subida.Intentos
 	}
 	return e
@@ -88,13 +117,11 @@ func (f fuenteFiscalSalud) Certificados(ctx context.Context) ([]contabilidaddomi
 	return certificadosActivos(cuits), nil
 }
 
-// certificadosActivos deja solo los CUIT activos con certificado cargado.
+// certificadosActivos arma los CUIT activos con certificado (la regla vive en fiscal/servicio).
 func certificadosActivos(cuits []fiscaldominio.CuitFiscal) []contabilidaddominio.CertificadoCUIT {
 	out := []contabilidaddominio.CertificadoCUIT{}
-	for _, c := range cuits {
-		if c.Activo && !c.CertVence.IsZero() {
-			out = append(out, contabilidaddominio.CertificadoCUIT{CUIT: c.CUIT, RazonSocial: c.RazonSocial, Vence: c.CertVence})
-		}
+	for _, c := range fiscalservicio.CertificadosActivos(cuits) {
+		out = append(out, contabilidaddominio.CertificadoCUIT{CUIT: c.CUIT, RazonSocial: c.RazonSocial, Vence: c.CertVence})
 	}
 	return out
 }
@@ -104,7 +131,7 @@ func (f fuenteFiscalSalud) PendientesCAE(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	return contarAlertasCAE(p.Comprobantes), nil
+	return fiscalservicio.ContarAlertasCAE(p.Comprobantes), nil
 }
 
 func (f fuenteFiscalSalud) Topes(ctx context.Context) ([]contabilidaddominio.TopeCUIT, error) {
@@ -122,15 +149,4 @@ func (f fuenteFiscalSalud) Topes(ctx context.Context) ([]contabilidaddominio.Top
 		out = append(out, t)
 	}
 	return out, nil
-}
-
-// contarAlertasCAE cuenta los comprobantes con alerta (sin CAE hace 24 h o más).
-func contarAlertasCAE(cs []fiscalservicio.PendienteComprobante) int {
-	n := 0
-	for _, c := range cs {
-		if c.Alerta {
-			n++
-		}
-	}
-	return n
 }

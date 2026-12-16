@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	"pos/backend/internal/fiscal/dominio"
@@ -40,12 +41,14 @@ type PublicadorOutbox interface {
 	Publicar(ctx context.Context, tx db.Ejecutor, tipo string, payload any) (int64, error)
 }
 
-// ManejadorFacturacion crea los comprobantes de VentaFacturacionPedida y CobroCCFacturacionPedida.
+// ManejadorFacturacion crea los comprobantes de VentaFacturacionPedida, CobroCCFacturacionPedida y CobroRecibidoFacturacionPedida.
 type ManejadorFacturacion struct {
 	base  *db.Base
 	pol   dominio.PoliticaFacturacion
 	pub   PublicadorOutbox
 	reloj reloj.Reloj
+	// sinCUIT recuerda los pagos de cuentas sin CUIT ya avisados: un único Warn por pago, aunque el evento se reintente.
+	sinCUIT sync.Map
 }
 
 var _ outbox.Manejador = (*ManejadorFacturacion)(nil)
@@ -134,7 +137,7 @@ func (m *ManejadorFacturacion) Manejar(ctx context.Context, ev outbox.Evento) (o
 			if err != nil {
 				return err
 			}
-			if _, err := m.pub.Publicar(ctx, tx, EventoComprobanteEmisionPedida, map[string]int64{"comprobante_id": id}); err != nil {
+			if err := publicarEmision(ctx, m.pub, tx, id); err != nil {
 				return err
 			}
 		}
@@ -252,7 +255,9 @@ func (m *ManejadorFacturacion) armar(ctx context.Context, q db.Ejecutor, pedidos
 			return plan{}, fmt.Errorf("fiscal: falta el CUIT del comprobante (venta %d, pago %d)", c.VentaID, c.PagoID)
 		}
 		if c.CUIT == "" {
-			slog.Warn("facturación: el comprobante no tiene CUIT; no se crea", "venta_id", c.VentaID, "pago_id", c.PagoID)
+			if _, ya := m.sinCUIT.LoadOrStore(c.PagoID, struct{}{}); !ya {
+				slog.Warn("facturación: el comprobante no tiene CUIT; no se crea", "venta_id", c.VentaID, "pago_id", c.PagoID)
+			}
 			continue
 		}
 		var pv sql.NullInt64

@@ -130,7 +130,7 @@ func TestArmarCartel_CantidadPesable(t *testing.T) {
 func TestArmarCartel_Vigencia(t *testing.T) {
 	casos := []struct{ nombre, cDesde, cHasta, quiero string }{
 		{"fin de día en Buenos Aires (02:59:59Z del 1/1)", "2026-12-20T03:00:00Z", "2027-01-01T02:59:59Z", "Del 20/12/2026 al 31/12/2026"},
-		{"las 03:00:00Z ya son el día siguiente", "2026-12-20T03:00:00Z", "2027-01-01T03:00:00Z", "Del 20/12/2026 al 01/01/2027"},
+		{"las 03:00:00Z (00:00 AR) cierra el día anterior: hasta inclusiva, PC-5 H5", "2026-12-20T03:00:00Z", "2027-01-01T03:00:00Z", "Del 20/12/2026 al 31/12/2026"},
 		{"un segundo antes del inicio local", "2026-12-20T02:59:59Z", "2026-12-25T10:00:00Z", "Del 19/12/2026 al 25/12/2026"},
 		{"mismo día", "2026-12-20T03:00:00Z", "2026-12-21T02:59:59.999Z", "Válida el 20/12/2026"},
 		{"mismo día a media jornada", "2026-12-20T13:00:00Z", "2026-12-20T20:00:00Z", "Válida el 20/12/2026"},

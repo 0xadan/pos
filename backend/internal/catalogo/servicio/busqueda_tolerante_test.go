@@ -7,7 +7,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"pos/backend/internal/catalogo/adaptadores/sqlite"
 	"pos/backend/internal/catalogo/dominio"
@@ -215,6 +217,41 @@ func TestMasVendidos_RecalculaPorTurno_RF87(t *testing.T) {
 	e.ventasDe(b.ID, 3, 1)
 	quiereNombres(t, "mismo turno: no recalcula", e.nombres(t, dominio.BusquedaNombre, "coca", 1), "Coca A", "Coca B")
 	quiereNombres(t, "turno nuevo: recalcula", e.nombres(t, dominio.BusquedaNombre, "coca", 2), "Coca B", "Coca A")
+}
+
+// RF-87 (H18 de PC-5): con el mismo turno, lo calculado vence a la hora; sin turno (consultor) también.
+func TestMasVendidos_VenceAlaHora_RF87(t *testing.T) {
+	e := nuevoEntorno(t, true)
+	e.svc.FijarBusqueda(servicio.ConfigBusqueda{Tolerante: true, DiasMasVendidos: 10})
+	a := e.normal("Coca A", nil, nil, 100)
+	b := e.normal("Coca B", nil, nil, 100)
+	e.ventasDe(a.ID, 1, 1)
+	quiereNombres(t, "primera vez", e.nombres(t, dominio.BusquedaNombre, "coca", 1), "Coca A", "Coca B")
+	e.ventasDe(b.ID, 3, 1)
+	e.reloj.Avanzar(servicio.VencimientoMasVendidos - time.Minute)
+	quiereNombres(t, "antes de la hora", e.nombres(t, dominio.BusquedaNombre, "coca", 1), "Coca A", "Coca B")
+	quiereNombres(t, "consultor antes de la hora", e.nombres(t, dominio.BusquedaNombre, "coca", 0), "Coca A", "Coca B")
+	e.reloj.Avanzar(2 * time.Minute)
+	quiereNombres(t, "pasada la hora, mismo turno", e.nombres(t, dominio.BusquedaNombre, "coca", 1), "Coca B", "Coca A")
+}
+
+// RF-87 (H18 de PC-5): pedidos a la vez no se pisan (se corre con -race).
+func TestMasVendidos_Concurrente_RF87(t *testing.T) {
+	e := nuevoEntorno(t, true)
+	e.normal("Coca A", nil, nil, 100)
+	e.normal("Coca B", nil, nil, 100)
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := e.svc.BuscarProductos(t.Context(), nil, servicio.FiltroBusqueda{Tipo: dominio.BusquedaNombre, Texto: "coca", TurnoID: int64(i % 3)}); err != nil {
+				t.Error(err)
+			}
+			e.reloj.Avanzar(time.Minute * 30)
+		}()
+	}
+	wg.Wait()
 }
 
 // CP-64 / RNF-01: con 4.000 productos la búsqueda tolerante encuentra lo que

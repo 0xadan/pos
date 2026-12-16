@@ -109,7 +109,7 @@ func nuevaAPI(t *testing.T, iaHabilitada bool) *api {
 	svc := servicio.Nuevo(servicio.Deps{
 		Base: b, Reloj: r, Auditoria: aud, Almacen: sqlite.NuevoAlmacenClave(c), LLM: falso.Nuevo(),
 		Autorizador: a.aut, Config: servicio.ConfigPorDefecto(), IAHabilitada: iaHabilitada,
-		DuenoID: u.ID, Logger: logger,
+		DuenoID: u.ID, Logger: logger, UsosFondo: sqlite.NuevoUsosFondo(b),
 	})
 	mux := http.NewServeMux()
 	iahttp.Rutas(svc, logger)(mux)

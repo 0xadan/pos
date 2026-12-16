@@ -60,8 +60,8 @@ func TestSaludAdaptadores_Reglas(t *testing.T) {
 	}
 
 	cs := []fiscalservicio.PendienteComprobante{{Alerta: true}, {Alerta: false}, {Alerta: true}}
-	if n := contarAlertasCAE(cs); n != 2 {
-		t.Errorf("contarAlertasCAE = %d; quiero 2", n)
+	if n := fiscalservicio.ContarAlertasCAE(cs); n != 2 {
+		t.Errorf("ContarAlertasCAE = %d; quiero 2", n)
 	}
 
 	b := backupsservicio.Backup{TurnoID: 7, Estado: "CREADO",

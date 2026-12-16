@@ -27,7 +27,7 @@ type RepoConciliacion interface {
 
 // FuenteTope da el avance del tope anual de cada CUIT (RN-02, RF-11).
 type FuenteTope interface {
-	ResumenTopes(ctx context.Context) (ResumenTope, error)
+	ResumenTopesAl(ctx context.Context, al time.Time) (ResumenTope, error)
 }
 
 // Conciliador arma la conciliación y el paquete del mes.
@@ -79,7 +79,12 @@ func (c *Conciliador) cargar(ctx context.Context, mesTexto, cuit string) (cargad
 	}
 	e.Ahora = c.reloj.Ahora()
 	r := dominio.Conciliar(e)
-	tope, err := c.topes.ResumenTopes(ctx)
+	// El tope es el del mes consultado: en un mes cerrado, la ventana de 12 meses que termina en su último día.
+	al := e.Ahora
+	if fin := mes.Fin(); fin.Before(al) {
+		al = fin
+	}
+	tope, err := c.topes.ResumenTopesAl(ctx, al)
 	if err != nil {
 		return cargado{}, err
 	}
@@ -217,6 +222,8 @@ var etiquetaInconsistencia = map[string]string{
 	dominio.IncDescartado:       "Comprobante descartado por el Dueño",
 	dominio.IncCobroSinFactura:  "Cobro recibido sin factura",
 	dominio.IncMontoDistinto:    "El monto del comprobante no coincide",
+	dominio.IncDobleComprobante: "El pago tiene más de un comprobante vigente",
+	dominio.IncCuitDistinto:     "El comprobante es de otro CUIT que la cuenta del pago",
 	dominio.IncDevolucionSinNC:  "Devolución de un pago facturado sin Nota de Crédito",
 }
 
@@ -294,6 +301,9 @@ func (c *Conciliador) Paquete(ctx context.Context, mes, cuit string) (nombre str
 	}
 	m := string(x.res.Mes)
 	for _, k := range x.res.Cuits {
+		if k.CUIT == "" { // nunca un archivo sin CUIT (H19 c)
+			continue
+		}
 		if err := agregar(fmt.Sprintf("comprobantes-%s-%s.csv", k.CUIT, m), filasComprobantes(x.entrada.ConCAE, k.CUIT)); err != nil {
 			return "", nil, err
 		}

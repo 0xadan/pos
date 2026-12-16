@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"pos/backend/internal/fiscal/adaptadores/cortes"
 	"pos/backend/internal/fiscal/dominio"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
@@ -74,7 +73,7 @@ func serieDe(e Esperado) dominio.Serie {
 // VerificarSeries compara lo sembrado y lo autorizado (RN-10, RN-16, RF-38, CP-23, CP-24) y devuelve todas las
 // fallas de contenido en el Informe; el error es solo de infraestructura. inicio es el último autorizado de cada
 // serie antes de la corrida (si falta la clave, 0). Es el mismo código para el falso y para homologación real.
-func VerificarSeries(ctx context.Context, b *db.Base, cli *ClienteWSFE, esperados []Esperado, reg []cortes.Llamada,
+func VerificarSeries(ctx context.Context, b *db.Base, cli *ClienteWSFE, esperados []Esperado, reg []dominio.Llamada,
 	inicio map[dominio.Serie]int64) (Informe, error) {
 	inf := Informe{Comprobantes: len(esperados)}
 	porSerie := map[dominio.Serie][]Esperado{}
@@ -220,10 +219,10 @@ func verificarContraARCA(ctx context.Context, cli *ClienteWSFE, e Esperado, f fi
 
 // verificarAutorizaciones compara las autorizaciones del registro (SolicitarCAE con CAE del interno) con lo
 // esperado: cantidad, biyección por monto, Σ por CUIT y condición IVA del receptor en cada una (CP-23).
-func verificarAutorizaciones(esperados []Esperado, filas map[int64]filaComprobante, reg []cortes.Llamada, inf *Informe) {
-	var auts []cortes.Llamada
+func verificarAutorizaciones(esperados []Esperado, filas map[int64]filaComprobante, reg []dominio.Llamada, inf *Informe) {
+	var auts []dominio.Llamada
 	for _, l := range reg {
-		if l.Op == cortes.OpSolicitarCAE && l.LlegoAlInterno && l.CAE != "" {
+		if l.Op == dominio.OpSolicitarCAE && l.LlegoAlInterno && l.CAE != "" {
 			auts = append(auts, l)
 		}
 	}
@@ -290,13 +289,13 @@ const (
 // SolicitarCAE incierto, lo próximo sobre ese número es consultarlo; nunca un segundo SolicitarCAE de un número que
 // llegó con CAE o que la consulta encontró; solo se vuelve a pedir tras un rechazo firme, un corte previo al envío
 // o una consulta que dijo «no existe». No depende del 10016 del falso. Vacío = bien.
-func VerificarSecuencia(reg []cortes.Llamada) []string {
+func VerificarSecuencia(reg []dominio.Llamada) []string {
 	estado := map[claveNro]estadoNro{}
 	var out []string
 	for i, l := range reg {
 		k := claveNro{dominio.Serie{CUIT: l.CUIT, PuntoVenta: l.PV, Tipo: l.Tipo}, l.Nro}
 		switch l.Op {
-		case cortes.OpSolicitarCAE:
+		case dominio.OpSolicitarCAE:
 			switch estado[k] {
 			case nroIncierto:
 				out = append(out, fmt.Sprintf("llamada %d: se volvió a pedir el número %d de %s/%d tipo %d sin consultar tras un resultado incierto", i+1, l.Nro, l.CUIT, l.PV, l.Tipo))
@@ -313,7 +312,7 @@ func VerificarSecuencia(reg []cortes.Llamada) []string {
 			default:
 				estado[k] = nroLibre
 			}
-		case cortes.OpConsultarComprobante:
+		case dominio.OpConsultarComprobante:
 			switch {
 			case l.Err != nil:
 				// La consulta no resolvió nada: el número sigue como estaba.
@@ -338,7 +337,7 @@ type OpcionesCorrida struct {
 	Base        *db.Base
 	Emisor      *Emisor                                   // el real, sobre el cliente con cortes
 	Cliente     *ClienteWSFE                              // la verdad de ARCA (sin cortes), para VerificarSeries
-	Registro    func() []cortes.Llamada                   // del decorador
+	Registro    func() []dominio.Llamada                  // del decorador
 	Esperados   []Esperado                                // la siembra (facturas de cada serie antes que sus NC)
 	Inicio      map[dominio.Serie]int64                   // último autorizado de cada serie antes de la corrida
 	Reabrir     func(ctx context.Context, id int64) error // RechazadaARCA -> PendienteCAE (RN-19)

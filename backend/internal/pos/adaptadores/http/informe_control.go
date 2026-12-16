@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/csv"
 	"net/http"
+	"pos/backend/internal/shared/reloj"
 	"strconv"
 	"time"
 
@@ -14,13 +15,7 @@ import (
 )
 
 // Informe de control (RF-76, T-PC4-05). Fechas en hora de Buenos Aires.
-var zonaControl = func() *time.Location {
-	loc, err := time.LoadLocation("America/Argentina/Buenos_Aires")
-	if err != nil {
-		return time.FixedZone("America/Argentina/Buenos_Aires", -3*60*60)
-	}
-	return loc
-}()
+var zonaControl = reloj.ZonaAR()
 
 type eventoControlSalida struct {
 	ID            int64  `json:"id"`

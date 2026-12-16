@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"net/http"
 	"strings"
 
 	"pos/backend/internal/compras_ia/dominio"
@@ -138,39 +137,9 @@ func (c *Cliente) Turno(ctx context.Context, clave registro.Secreto, p dominio.P
 		c.logger.Error("ia: no se pudo armar el turno")
 		return dominio.RespuestaTurno{}, dominio.ErrLLMNoDisponible
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.Endpoint, io.NopCloser(bytes.NewReader(cuerpo)))
+	crudo, err := c.enviar(ctx, clave, cuerpo, maxRespuesta)
 	if err != nil {
-		c.logger.Error("ia: endpoint inválido")
-		return dominio.RespuestaTurno{}, dominio.ErrLLMNoDisponible
-	}
-	req.ContentLength = int64(len(cuerpo))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Api-Revision", c.cfg.APIRevision)
-	req.Header.Set("x-goog-api-key", string(clave))
-
-	resp, err := c.http.Do(req)
-	if err != nil {
-		c.logger.Warn("ia: no se pudo conectar", "plazo_vencido", errors.Is(err, context.DeadlineExceeded))
-		return dominio.RespuestaTurno{}, dominio.ErrLLMNoDisponible
-	}
-	defer resp.Body.Close()
-	crudo, errLeer := io.ReadAll(io.LimitReader(resp.Body, maxRespuesta+1))
-
-	switch {
-	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
-		return dominio.RespuestaTurno{}, dominio.ErrLLMClaveRechazada
-	case resp.StatusCode == http.StatusBadRequest && errLeer == nil && claveInvalida(crudo):
-		return dominio.RespuestaTurno{}, dominio.ErrLLMClaveRechazada
-	case resp.StatusCode < 200 || resp.StatusCode > 299:
-		c.logger.Warn("ia: respuesta HTTP inesperada", "estado_http", resp.StatusCode)
-		return dominio.RespuestaTurno{}, dominio.ErrLLMNoDisponible
-	}
-	if errLeer != nil {
-		c.logger.Warn("ia: no se pudo leer la respuesta", "plazo_vencido", errors.Is(errLeer, context.DeadlineExceeded))
-		return dominio.RespuestaTurno{}, dominio.ErrLLMNoDisponible
-	}
-	if len(crudo) > maxRespuesta {
-		return dominio.RespuestaTurno{}, dominio.ErrLLMRespuestaInvalida
+		return dominio.RespuestaTurno{}, err
 	}
 	return leerTurno(crudo)
 }

@@ -10,11 +10,11 @@ func CostoUnitario(it ItemOferta) (dinero.Centavos, bool, error) {
 	if it.CostoReal {
 		return it.CostoCentavos, false, nil
 	}
-	v, err := dinero.MultiplicarDividirHaciaArriba(int64(it.PrecioNormalCentavos), 10_000, 10_000+int64(it.MargenEstimadoPB))
+	v, err := dinero.CostoEstimado(it.PrecioNormalCentavos, it.MargenEstimadoPB)
 	if err != nil {
 		return 0, true, err
 	}
-	return dinero.Centavos(v), true, nil
+	return v, true, nil
 }
 
 // Evaluacion es el resultado del piso de margen y del simulador (RN-25, RF-85 b).
@@ -92,11 +92,11 @@ func Evaluar(o Oferta) (Evaluacion, error) {
 		}
 		ev.MargenPB = &pb
 	}
-	r, err := dinero.MultiplicarDividirHaciaArriba(int64(ev.CostoTotalCentavos), int64(o.MargenMinimoPB), 10_000)
+	r, err := dinero.MargenRequerido(ev.CostoTotalCentavos, o.MargenMinimoPB)
 	if err != nil {
 		return ev, err
 	}
-	ev.MargenRequeridoCentavos = dinero.Centavos(r)
+	ev.MargenRequeridoCentavos = r
 	ev.CumplePiso = ev.MargenCentavos >= ev.MargenRequeridoCentavos
 	if seguro := ev.MargenSinOfertaCentavos - ev.MargenRequeridoCentavos; seguro > 0 {
 		ev.DescuentoMaximoSeguroCentavos = seguro

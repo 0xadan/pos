@@ -66,6 +66,14 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
   - Después del Z, una ruta arma el resumen del turno (ventas por medio, diferencia de caja, porcentaje del tope por CUIT y estado del backup) con el texto y el enlace de WhatsApp listos. Todo sale de la base y del disco local: anda sin internet. El ticket del Z no cambia.
 
 ### Cambiado
+- T-PC6-13: **pendientes menores de PC-3, PC-4 y PC-5** (por dentro; las pantallas que cambian llegan después). No cambia nada de la caja ni de los cobros.
+  - **«Quitar fondo» es solo tuyo.** Si entra un Cajero, le sale «Esto lo puede hacer solo el Dueño.» y no se manda nada a Google. Tiene un tope diario de fondos quitados, 30 por defecto, que cambiás en `config/ia.json` (`foto_quitar_fondo_por_dia`, entre 1 y 500). Al llegar al tope, el sistema dice «Llegaste al tope de fondos quitados de hoy. Probá mañana.». Cuenta cada pedido que sale a Google, también si Google falla; los rechazos previos (sin foto, o la foto ya no tiene fondo) no cuentan.
+  - **Conciliación del contador:** ahora marca también un pago con más de un comprobante vigente (`doble_comprobante`) y un comprobante de otro CUIT que la cuenta del pago (`cuit_distinto`). Un pago digital sin cuenta ni comprobante ya no arma un CSV vacío en el paquete del mes, y el tope que se muestra es el del mes que consultás.
+  - **Costo estimado redondeado hacia arriba:** el costo estimado de la rentabilidad redondea hacia arriba al centavo, igual que el piso de las ofertas. En el borde, la rentabilidad puede mostrar hasta 1 centavo más de costo estimado por línea. El «Resultado» de una oferta ahora coincide con el simulador en si cumple el piso o no.
+  - **Backup en Drive:** si Drive no informa la huella del archivo, se pide de nuevo; si sigue sin llegar, la subida queda rechazada y no se da por buena.
+  - **«Más vendidos»** se recalcula cada hora, aunque no cambie el turno.
+  - **Cartel y publicación** muestran el mismo último día de la oferta, también cuando termina a medianoche.
+  - Limpieza interna y pruebas nuevas sobre lo que ya funcionaba (auditorías de PC-3, PC-4 y PC-5); qué quedó afuera está en `docs/tareas/AUDITORIA-PC-*.md`.
 - Auditoría PC-4 (H2): la prueba de los cien comprobantes con cortes de red ya no depende de la velocidad de la máquina, y hay un comando nuevo `make test-race` para la revisión lenta de carreras. No cambia la caja.
 - Auditoría PC-4 (H15): la prueba de restaurar y volver atrás armaba un archivo auxiliar de la base con un tamaño imposible y fallaba tras el arreglo de H1; ahora usa uno realista. No cambia la caja.
 - **Forma de trabajo de los agentes (kit v2).** No cambia nada de la caja.
