@@ -30,4 +30,4 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 - (ninguno)
 
 ## Aprobación
-- Dueño aprobó: <fecha> · Commit: `<hash>`
+- Dueño delegado aprobó: 2026-12-16 (modo autónomo, nivel 4) · Commit: ver merge de `tarea/T-PC6-03`

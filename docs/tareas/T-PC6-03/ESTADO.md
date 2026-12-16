@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F6 — cierre (Parada 2 con el Dueño delegado) |
-| Próximo paso | veredicto del Dueño delegado sobre el cierre; si APROBADO, F7 e integrar |
+| Fase actual | F7 — cerrada salvo [Frontend] |
+| Próximo paso | pantalla «Agenda de proveedores» cuando el Dueño pase a modo diseño/frontend (FRONTEND-PENDIENTE.md) |
 | Plan aprobado | sí (Dueño delegado, vuelta 2, con ajustes del abogado del diablo) |
 | Commit base | d49bb7152b8989ff35ca0d810c7c56e3462975c4 |
 | Etapa | PC-6 |
@@ -18,6 +18,7 @@
 
 ## Decisiones tomadas en la tarea
 - Parada 1 (Dueño delegado): tabla `pago_pendiente_proveedor` con ADR 0069 y propuesta aclaratoria 0044 a 7.2; aviso en ruta propia `/api/pagos-pendientes/avisos`; sin PIN ni LOG_AUDITORIA al pagar/anular; entregas parciales siguen ENVIADO. Ajustes del abogado del diablo en 02-plan.md.
+- Parada 2 (Dueño delegado): APROBADO. Migración 0049 provisoria: `carril.sh integrar` la renumera (main ya tiene 0049_listas_proveedores).
 - Reservas: ADR 0069, propuesta 0044, migración provisoria 0049.
 
 ## Bitácora
@@ -30,3 +31,4 @@
 | 2026-12-16 | Claude Code (carril c1) | F4 | Ronda 1: alcance, datos, dinero, seguridad, pruebas (7/7 mutaciones), rendimiento. 1 importante de registro corregido. make test y make lint verdes. |
 | 2026-12-16 | Claude Code (carril c1) + verificador | F5 | VERDE: Go 101 paquetes ok, Vitest 3669, kit 71, lint 0, e2e 463/0, guardarraíles 0, trazabilidad 3/3. |
 | 2026-12-16 | Claude Code (carril c1) | F6 | CHANGELOG, ADR 0069, propuesta 0044, FRONTEND-PENDIENTE, idea y 06-cierre.md. |
+| 2026-12-16 | Dueño delegado (fable) | F7 | Parada 2: APROBADO. Cerrada salvo [Frontend]; integra con carril.sh. |
