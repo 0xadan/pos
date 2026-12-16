@@ -56,11 +56,11 @@
 ## 1. Resumen Ejecutivo y Encuadre
 
 ### 1.1 Descripción General
-Sistema de Punto de Venta (POS) y gestión operativa diseñado a medida para un **autoservicio, almacén, verdulería y fiambrería** que opera sobre una PC principal con **Linux Mint** de recursos modestos, impresora térmica **Epson TM-T20II (80 mm, USB)**, lector de código de barras, cajón de dinero, terminales de tarjeta (**Payway** y **Mercado Pago Point**) y futura **balanza etiquetadora**, complementado con acceso móvil (**PWA** en red local y fuera de red) y soporte para **segunda pantalla de cliente**.
+Sistema de Punto de Venta (POS) y gestión operativa diseñado a medida para un **autoservicio, almacén, verdulería y fiambrería** que opera sobre una PC principal con **Linux Mint** de recursos modestos, impresora térmica **Epson TM-T20II (80 mm, USB)**, lector de código de barras, cajón de dinero, terminales de tarjeta (**Mercado Pago Point**; cualquier otra, en modo Manual) y futura **balanza etiquetadora**, complementado con acceso móvil (**PWA** en red local y fuera de red) y soporte para **segunda pantalla de cliente**.
 
 El sistema reemplaza a **StarPOS Market** (v1.3.1, base PostgreSQL local), conservando sus atajos de teclado y resolviendo los dolores reales de la operación diaria en Argentina:
 - **Migración y carga rápida:** Importador desde CSV de StarPOS (con detección de formato y codificación) y categorización asistida por IA; alta de productos por código de barras con autocompletado desde API externa.
-- **Cobro ágil:** Atajos idénticos a StarPOS, genéricos de precio libre (fiambres, pan, verdulería), Mercado Pago multi-cuenta (QR estático de la caja con monto por orden, transferencias y Point) y Payway.
+- **Cobro ágil:** Atajos idénticos a StarPOS, genéricos de precio libre (fiambres, pan, verdulería), Mercado Pago multi-cuenta (QR estático de la caja con monto por orden, transferencias y Point).
 - **Facturación electrónica multi-CUIT (ARCA):** Factura C con el CUIT dueño de la cuenta que cobró, política de facturación configurable, alertas de tope anual de Monotributo y Notas de Crédito en 1 clic.
 - **Ofertas que se publican solas en caja y en WhatsApp:** La oferta es una entidad que la caja aplica al escanear y que genera una imagen lista para compartir en el canal o lista de difusión.
 - **Modo Mayorista offline (Celular):** Escaneo con cámara fuera de la red local, consulta de costos/márgenes y calculadora de pack/bulto.
@@ -106,7 +106,7 @@ El proyecto se construye en dos fases. **Primero la versión PC completa** (toda
 * **PC-3 ARCA:** Factura C y NC C multi-CUIT, condición IVA del receptor, cola CUIT/PV, idempotencia, tope anual con proyección y recordatorio de recategorización, rubros y `CUIT_RUBRO`, entrega digital.
 * **PC-4 Balanza, roles y continuidad:** etiquetas EAN-13 de balanza y exportación de PLU, usuarios Cajero y cambio de operador, backup a Drive con restauración probada, resumen diario, avisos de salud del sistema, informe de aperturas de cajón y anulaciones. **Fin de StarPOS.**
 * **PC-5 Ofertas, analítica y costos:** Ofertas (precio, combo, cantidad) aplicadas en caja, imagen para WhatsApp (canal y Estados) copiada a WhatsApp Web, carteles A4, fotos de productos desde la PC, segunda pantalla, ranking y rentabilidad, mermas, exportación por CUIT, IA de boletas, alerta de costo que subió.
-* **PC-6 Compras inteligentes y control:** IA de listas de corredores, lista de reposición, agenda de proveedores, stock opcional, vencimientos, precios desactualizados, tablero de auditoría, adaptador Payway integrado (si hay credenciales). **Versión PC completa.**
+* **PC-6 Compras inteligentes y control:** IA de listas de corredores, lista de reposición, agenda de proveedores, stock opcional, vencimientos, precios desactualizados, tablero de auditoría. **Versión PC completa.**
 
 #### Fase Android (PWA instalable desde Chrome)
 * **AND-1 PWA en red local:** acceso seguro por Tailscale (HTTPS), consulta y edición de productos, impresión remota de etiquetas, cobro desde el celular.
