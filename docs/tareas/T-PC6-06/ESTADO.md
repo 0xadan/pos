@@ -2,9 +2,9 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F2 — plan, esperando Dueño delegado |
-| Próximo paso | veredicto del Dueño delegado sobre 02-plan.md |
-| Plan aprobado | no |
+| Fase actual | F3 — implementación |
+| Próximo paso | qa-pruebas escribe las pruebas; dev-backend implementa |
+| Plan aprobado | sí (Dueño delegado, 2026-12-16, APROBADO a la primera) |
 | Commit base | 5b4bf5e3dc68adbb364bbb5120800b172356e2a1 |
 | Etapa | PC-6 |
 | Marcas | ninguna |
@@ -17,10 +17,11 @@
 - (ninguna)
 
 ## Decisiones tomadas en la tarea
-- (ninguna)
+- Parada 1: Dueño delegado APROBADO. Observaciones: revisor-seguridad debe repasar los `Detalle:` existentes (datos personales); sin índice nuevo; no sumar filtros más allá de accion/usuario_id.
 
 ## Bitácora
 | Fecha | Herramienta / agente | Fase | Nota |
 | :--- | :--- | :--- | :--- |
 | 2026-12-16 | Claude Code (motor claude, carril c3) | F0 | Inicio; rama tarea/T-PC6-06 desde main 5b4bf5e |
 | 2026-12-16 | analista-requisitos / arquitecto | F1–F2 | 01-analisis.md y 02-plan.md (sin migración, sin ADR) |
+| 2026-12-16 | Dueño delegado (fable) | F2 | Plan APROBADO |
