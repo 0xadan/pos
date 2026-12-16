@@ -88,3 +88,5 @@ El alcance está congelado desde el 2026-12-11 (decisión del Dueño): hasta que
 | 2026-12-15 | **Menores H4–H13, H17–H20 y H22 de PC-5:** sumarlos a la tarea «menores PC-3+PC-4» (detalle en `AUDITORIA-PC-5.md`) | AUDITORIA-PC-5 | Pendiente del Dueño |
 | 2026-12-15 | Mostrar en «Backup» qué cuenta de Google está conectada (pide un permiso más de Google y un cambio de backend) | T-PC4-03 (diseño) | Dueño |
 | 2026-12-15 | Subir a mano a Drive un backup de un Z hecho sin Drive conectado (hoy queda «Solo en esta PC») | T-PC4-03 (diseño) | Dueño |
+| 2026-12-15 | «Guardar imagen» en Publicar cuando el portapapeles no deja copiar la imagen (CU-04 lo prevé para el celular) | T-PC5-02 (diseño) | Dueño |
+| 2026-12-15 | Logo del comercio en las piezas de Publicar (CU-04 dice «con logo»; hoy va el nombre de fantasía) | T-PC5-02 (diseño) | Dueño |

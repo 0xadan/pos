@@ -138,6 +138,8 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Falta probar en pantalla: HU-11 `@PC-5` «Combo sugerido desde las ventas» y CP-61 (Playwright: ver la sugerencia 120/35, crear el borrador y ver que la caja no cambia hasta activarlo).
 - Notas para el diseño: mostrar el resultado como «real» solo cuando `final` es verdadero (antes, «parcial»); marcas visibles «costo estimado» y «bajo el piso» (`conjunto.cumple_piso`); sugerencia solapada (`solapa_con_oferta_id`) no aceptable.
 
+- Corrección del backend pedida por el Dueño (2026-12-15, al aprobar el diseño), antes de programar esta pantalla: `texto_propuesto` de `GET /api/ofertas/{id}/publicacion` no repite la oferta — «¡Oferta! <título>» y en otra línea `vigencia_texto` (hoy suma una segunda línea con cantidad, producto y precio). Aviso de oferta en borrador o vencida: «Esta oferta no está vigente.».
+
 ## T-PC5-03 — Carteles A4/PDF
 - Pantalla o sección: botón «Cartel A4» en cada oferta de la pantalla de Ofertas (lista y detalle), solo para el Dueño.
 - Rutas: `GET /api/ofertas/{id}/cartel.pdf` (abre el PDF inline para ver e imprimir). Contrato en `docs/tareas/T-PC5-03/02-plan.md` → «Contrato de la API».
