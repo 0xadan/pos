@@ -3,9 +3,12 @@ package http
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
+	"mime"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"pos/backend/internal/compras_ia/dominio"
 	"pos/backend/internal/compras_ia/servicio"
@@ -121,12 +124,40 @@ type cupoOut struct {
 	Total  int `json:"total"`
 }
 
+type adjuntoOut struct {
+	ID          int64 `json:"id"`
+	ProveedorID int64 `json:"proveedor_id"`
+	Bytes       int   `json:"bytes"`
+}
+
 type respuestaMensajeJSON struct {
-	ConversacionID int64        `json:"conversacion_id"`
-	Pedido         pedidoOut    `json:"pedido"`
-	Respuesta      respuestaOut `json:"respuesta"`
-	Pasos          []pasoOut    `json:"pasos"`
-	Cupo           cupoOut      `json:"cupo"`
+	ConversacionID int64            `json:"conversacion_id"`
+	Pedido         pedidoOut        `json:"pedido"`
+	Respuesta      respuestaOut     `json:"respuesta"`
+	Pasos          []pasoOut        `json:"pasos"`
+	Cupo           cupoOut          `json:"cupo"`
+	Adjunto        *adjuntoOut      `json:"adjunto"`
+	Borradores     []map[string]any `json:"borradores"`
+}
+
+// borradoresOut arma los borradores de la respuesta (RF-83): cada uno con los ids para abrirlo.
+func borradoresOut(bs []servicio.Borrador) []map[string]any {
+	out := make([]map[string]any, 0, len(bs))
+	for _, b := range bs {
+		m := map[string]any{"paso_id": b.PasoID, "tipo": b.Tipo}
+		switch b.Tipo {
+		case "ETIQUETAS":
+			m["etiqueta_ids"], m["ya_estaban"] = b.EtiquetaIDs, b.YaEstaban
+		case "OFERTA":
+			m["oferta_id"] = b.OfertaID
+		case "COMPRA_A_REVISAR":
+			m["lectura_id"], m["vence_en"] = b.LecturaID, db.Fecha(b.VenceEn)
+		case "PEDIDO":
+			m["pedido_id"], m["ya_habia"] = b.PedidoID, b.YaHabia
+		}
+		out = append(out, m)
+	}
+	return out
 }
 
 // crudoOJSON devuelve el JSON guardado o null si (por error) no es válido.
@@ -149,13 +180,78 @@ func pasosOut(ps []dominio.PasoAsistente) []pasoOut {
 	return out
 }
 
-func (m *manejadorAsistente) mensajes(w http.ResponseWriter, r *http.Request) {
-	var p pedidoMensajeJSON
-	if err := servidor.LeerJSON(w, r, &p); err != nil {
-		servidor.ResponderError(w, http.StatusBadRequest, "datos_invalidos", msjConsultaInvalida)
-		return
+// leerMultipart lee el pedido con foto (RF-83): texto, conversacion_id?, proveedor_id y foto, todo en memoria.
+// La foto se lee hasta un byte más que el máximo: el servicio decide el 413 en el orden de los chequeos.
+func leerMultipart(w http.ResponseWriter, r *http.Request) (servicio.PedidoConsulta, error) {
+	var p servicio.PedidoConsulta
+	r.Body = http.MaxBytesReader(w, r.Body, servicio.MaxBoletaBytes+(1<<20))
+	mr, err := r.MultipartReader()
+	if err != nil {
+		return p, err
 	}
-	res, err := m.svc.Consultar(r.Context(), servicio.PedidoConsulta{ConversacionID: p.ConversacionID, Texto: p.Texto})
+	for {
+		parte, err := mr.NextPart()
+		if errors.Is(err, io.EOF) {
+			return p, nil
+		}
+		if err != nil {
+			return p, err
+		}
+		switch parte.FormName() {
+		case "foto":
+			p.Foto, err = io.ReadAll(io.LimitReader(parte, servicio.MaxBoletaBytes+1))
+			if err == nil && len(p.Foto) == 0 {
+				p.Foto = []byte{0} // una foto vacía no es una imagen: boleta_invalida
+			}
+		case "texto", "conversacion_id", "proveedor_id":
+			var b []byte
+			if b, err = io.ReadAll(io.LimitReader(parte, 8<<10)); err == nil {
+				valor := strings.TrimSpace(string(b))
+				switch parte.FormName() {
+				case "texto":
+					p.Texto = string(b)
+				case "conversacion_id":
+					if valor != "" {
+						id, e := strconv.ParseInt(valor, 10, 64)
+						if e != nil || id < 1 {
+							return p, errors.New("conversacion_id inválido")
+						}
+						p.ConversacionID = &id
+					}
+				case "proveedor_id":
+					p.ProveedorID, _ = strconv.ParseInt(valor, 10, 64)
+				}
+			}
+		default:
+			_, err = io.Copy(io.Discard, io.LimitReader(parte, 8<<10))
+		}
+		if err != nil {
+			return p, err
+		}
+	}
+}
+
+func (m *manejadorAsistente) mensajes(w http.ResponseWriter, r *http.Request) {
+	var pedido servicio.PedidoConsulta
+	if tipo, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); tipo == "multipart/form-data" {
+		var err error
+		if pedido, err = leerMultipart(w, r); err != nil {
+			if _, grande := errors.AsType[*http.MaxBytesError](err); grande {
+				servidor.ResponderError(w, http.StatusRequestEntityTooLarge, "boleta_muy_grande", msjBoletaMuyGrande)
+				return
+			}
+			servidor.ResponderError(w, http.StatusBadRequest, "datos_invalidos", msjConsultaInvalida)
+			return
+		}
+	} else {
+		var p pedidoMensajeJSON
+		if err := servidor.LeerJSON(w, r, &p); err != nil {
+			servidor.ResponderError(w, http.StatusBadRequest, "datos_invalidos", msjConsultaInvalida)
+			return
+		}
+		pedido = servicio.PedidoConsulta{ConversacionID: p.ConversacionID, Texto: p.Texto}
+	}
+	res, err := m.svc.Consultar(r.Context(), pedido)
 	if err != nil {
 		m.responderError(w, err)
 		return
@@ -165,9 +261,17 @@ func (m *manejadorAsistente) mensajes(w http.ResponseWriter, r *http.Request) {
 		Pedido:         pedidoOut{ID: res.Pedido.ID, Texto: res.Pedido.Texto, CreatedAt: db.Fecha(res.Pedido.CreadoEn)},
 		Respuesta: respuestaOut{ID: res.Respuesta.ID, Texto: res.Respuesta.Texto, Estado: string(res.Respuesta.Estado),
 			CreatedAt: db.Fecha(res.Respuesta.CreadoEn)},
-		Pasos: pasosOut(res.Pasos),
-		Cupo:  cupoOut{Usados: res.Usados, Total: res.Total},
+		Pasos:   pasosOut(res.Pasos),
+		Cupo:    cupoOut{Usados: res.Usados, Total: res.Total},
+		Adjunto: adjuntoDe(res.Adjunto), Borradores: borradoresOut(res.Borradores),
 	})
+}
+
+func adjuntoDe(a *dominio.AdjuntoAsistente) *adjuntoOut {
+	if a == nil {
+		return nil
+	}
+	return &adjuntoOut{ID: a.ID, ProveedorID: a.ProveedorID, Bytes: a.Bytes}
 }
 
 func (m *manejadorAsistente) cancelar(w http.ResponseWriter, r *http.Request) {
@@ -268,6 +372,10 @@ func (m *manejadorAsistente) conversacion(w http.ResponseWriter, r *http.Request
 // (los errores nunca llevan la clave ni el texto del pedido) y sale como 500.
 func (m *manejadorAsistente) responderError(w http.ResponseWriter, err error) {
 	var ce *servicio.CupoAgotadoError
+	if e, ok := errors.AsType[*dominio.ErrorCompra](err); ok { // proveedor del adjunto
+		servidor.ResponderError(w, estadoCompra(e.Codigo), e.Codigo, e.Mensaje)
+		return
+	}
 	switch {
 	case errors.Is(err, dominio.ErrDuenoSinVerificar):
 		servidor.ResponderError(w, http.StatusForbidden, "dueno_sin_verificar", msjDuenoSinVerificar)
@@ -275,6 +383,10 @@ func (m *manejadorAsistente) responderError(w http.ResponseWriter, err error) {
 		servidor.ResponderError(w, http.StatusBadRequest, "datos_invalidos", msjConsultaConDocumento)
 	case errors.Is(err, dominio.ErrTextoPedido):
 		servidor.ResponderError(w, http.StatusBadRequest, "datos_invalidos", msjConsultaInvalida)
+	case errors.Is(err, dominio.ErrBoletaMuyGrande):
+		servidor.ResponderError(w, http.StatusRequestEntityTooLarge, "boleta_muy_grande", msjBoletaMuyGrande)
+	case errors.Is(err, dominio.ErrBoletaInvalida):
+		servidor.ResponderError(w, http.StatusBadRequest, "boleta_invalida", msjBoletaInvalida)
 	case errors.Is(err, dominio.ErrPedidoListaInvalido):
 		servidor.ResponderError(w, http.StatusBadRequest, "datos_invalidos", msjDatosInvalidos)
 	case errors.Is(err, dominio.ErrConversacionNoExiste):

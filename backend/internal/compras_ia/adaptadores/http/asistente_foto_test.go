@@ -16,7 +16,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/textproto"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -61,6 +60,10 @@ func nuevaAPIBorradores(t *testing.T) *apiBorr {
 	r := reloj.NuevoFalso(inicio)
 	aud := auditoria.NuevoServicio(r, c.base, append(usuarios.Acciones(), auditoria.AccionConfiguracionCambiada)...)
 	duenoID := c.idDe("SELECT id FROM usuario WHERE rol = 'DUENO'")
+	// Confirmar una compra exige un Dueño con PIN configurado (como en nuevoEntornoBoleta del servicio).
+	if _, err := c.base.Escritor().ExecContext(t.Context(), "UPDATE usuario SET pin_hash = '$argon2id$prueba' WHERE id = ?", duenoID); err != nil {
+		t.Fatal(err)
+	}
 	logger := slog.New(slog.NewTextHandler(c.log, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	svc := servicio.Nuevo(servicio.Deps{
 		Base: c.base, Reloj: r, Auditoria: aud, Almacen: sqlite.NuevoAlmacenClave(c.cifrador),

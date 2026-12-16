@@ -171,7 +171,7 @@ const (
 	PasoError               EstadoPaso = "ERROR"
 )
 
-// Nombres de las funciones del catálogo (11, siempre declaradas).
+// Nombres de las funciones de lectura del catálogo (12, siempre declaradas).
 const (
 	HerrVentasResumen        = "ventas_resumen"
 	HerrProductosMasVendidos = "productos_mas_vendidos"
@@ -184,4 +184,5 @@ const (
 	HerrRentabilidad         = "rentabilidad"
 	HerrComprasResumen       = "compras_resumen"
 	HerrCompararCostos       = "comparar_costos"
+	HerrArmarCartel          = "armar_cartel" // RF-83: de lectura
 )
