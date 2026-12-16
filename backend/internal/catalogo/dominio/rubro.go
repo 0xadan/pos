@@ -34,6 +34,8 @@ type DatosCategoria struct {
 	RubroID          int64
 	Nombre           string
 	MargenObjetivoPB dinero.PuntosBasicos
+	// ControlaStock: marca de stock de la categoría (RF-19); nil = conserva (alta: false).
+	ControlaStock *bool
 }
 
 // Categoria (RF-54, RN-17). Activa = sin deleted_at.
@@ -42,6 +44,7 @@ type Categoria struct {
 	RubroID          int64
 	Nombre           string
 	MargenObjetivoPB dinero.PuntosBasicos
+	ControlaStock    bool
 	Activo           bool
 	CreatedAt        time.Time
 	UpdatedAt        time.Time

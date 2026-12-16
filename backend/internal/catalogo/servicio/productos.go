@@ -13,7 +13,8 @@ import (
 
 // Producto devuelve un producto (también de baja).
 func (s *Servicio) Producto(ctx context.Context, id int64) (dominio.Producto, error) {
-	return s.repo.LeerProducto(ctx, s.base.Lector(), id)
+	p, err := s.repo.LeerProducto(ctx, s.base.Lector(), id)
+	return s.completarStock(p), err
 }
 
 // Productos lista productos en orden de id según el filtro.
@@ -21,7 +22,11 @@ func (s *Servicio) Productos(ctx context.Context, f FiltroProductos) ([]dominio.
 	if err := validarFiltro(f); err != nil {
 		return nil, err
 	}
-	return s.repo.ListarProductos(ctx, s.base.Lector(), f)
+	ps, err := s.repo.ListarProductos(ctx, s.base.Lector(), f)
+	for i := range ps {
+		ps[i] = s.completarStock(ps[i])
+	}
+	return ps, err
 }
 
 // ProductoConCodigo es un producto de la lista de gestión con su código principal (nil si no tiene códigos).
@@ -51,7 +56,7 @@ func (s *Servicio) ProductosConCodigo(ctx context.Context, f FiltroProductos) ([
 		}
 		out = make([]ProductoConCodigo, len(ps))
 		for i, p := range ps {
-			out[i].Producto = p
+			out[i].Producto = s.completarStock(p)
 			if c, ok := cods[p.ID]; ok {
 				out[i].CodigoPrincipal = &c
 			}
@@ -151,6 +156,11 @@ func (s *Servicio) CrearProducto(ctx context.Context, d dominio.DatosProducto) (
 		if err := s.sinRepetidos(ctx, tx, d, 0); err != nil {
 			return err
 		}
+		marca, err := resolverMarca(ctx, false, d.ControlaStock)
+		if err != nil {
+			return err
+		}
+		d.ControlaStock = &marca
 		ahora := s.ahora()
 		nuevo := dominio.Producto{
 			DatosProducto:       d,
@@ -176,7 +186,7 @@ func (s *Servicio) CrearProducto(ctx context.Context, d dominio.DatosProducto) (
 		return dominio.Producto{}, fmt.Errorf("crear producto: %w", err)
 	}
 	s.despertarPLU()
-	return p, nil
+	return s.completarStock(p), nil
 }
 
 // ModificarProducto reemplaza los datos del producto (PUT completo). Si
@@ -202,7 +212,7 @@ func (s *Servicio) ModificarProducto(ctx context.Context, id int64, d dominio.Da
 		return dominio.Producto{}, fmt.Errorf("modificar producto %d: %w", id, err)
 	}
 	s.despertarPLU()
-	return p, nil
+	return s.completarStock(p), nil
 }
 
 // CambiarPrecios cambia solo los precios, con el origen que corresponda
@@ -290,6 +300,12 @@ func (s *Servicio) guardar(ctx context.Context, tx db.Ejecutor, actual dominio.P
 			return dominio.Producto{}, err
 		}
 	}
+
+	marca, err := resolverMarca(ctx, actual.ControlaStock, d.ControlaStock)
+	if err != nil {
+		return dominio.Producto{}, err
+	}
+	d.ControlaStock = &marca
 
 	cambios := dominio.CambiosDePrecio(actual.Precios(), d.Precios())
 	var quien Actor

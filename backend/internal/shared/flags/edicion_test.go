@@ -76,6 +76,8 @@ func TestCatalogo_RNF10(t *testing.T) {
 		"fiado_plazo_dias": flags.AplicaInstante,
 		// T-PC5-11: búsqueda tolerante y ventana de más vendidos (RF-87).
 		"busqueda": flags.AplicaReinicio,
+		// T-PC6-04: control de stock global (RF-19, RN-05), con PIN y sin reinicio.
+		"stock_control_global": flags.AplicaInstante,
 		// T-PC6-05: días para marcar un precio como desactualizado (RF-45, RN-21).
 		"precio_desactualizado_dias": flags.AplicaInstante,
 	}

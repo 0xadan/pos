@@ -331,3 +331,18 @@ func TestVedadas_AgendaProveedores(t *testing.T) {
 		}
 	}
 }
+
+// RF-19 RN-21 @PC-6 (T-PC6-04): el ajuste manual de stock es del Dueño y está vedado al Cajero; las rutas de
+// producto y categoría siguen permitidas (el 403 de controla_stock lo da el servicio, no este filtro).
+func TestVedadas_AjusteStock(t *testing.T) {
+	const ajuste = "POST /api/productos/{id}/stock/ajuste"
+	if !permisos.Vedadas[ajuste] || permisos.Permitidas[ajuste] {
+		t.Errorf("%s tiene que estar vedada al Cajero", ajuste)
+	}
+	for _, p := range []string{"POST /api/productos", "PUT /api/productos/{id}", "POST /api/categorias", "PUT /api/categorias/{id}",
+		"GET /api/productos/{id}", "GET /api/categorias"} {
+		if permisos.Vedadas[p] {
+			t.Errorf("%s no se veda: el Cajero sigue usándola", p)
+		}
+	}
+}

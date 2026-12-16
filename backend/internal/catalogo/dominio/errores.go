@@ -51,8 +51,26 @@ var (
 	ErrProveedorDeBaja = &Error{CodigoPadreInactivo, "El proveedor está dado de baja."}
 )
 
+// Stock opcional (T-PC6-04, RF-19, RN-05).
+var (
+	ErrStockNoControlado = &Error{"stock_no_controlado", "Este producto no controla stock. Activá el control primero."}
+	ErrStockCambio       = &Error{"stock_cambio", "El stock cambió mientras lo editabas. Revisalo y probá de nuevo."}
+	ErrDuenoSinVerificar = &Error{"dueno_sin_verificar", "Entrá como Dueño con tu PIN para ajustar el stock."}
+	// ErrControlStockSinVerificar es ErrDuenoSinVerificar con el mensaje de cambiar el control de stock:
+	// errors.Is lo reconoce como ErrDuenoSinVerificar y errors.As entrega el mensaje propio.
+	ErrControlStockSinVerificar error = variante{
+		&Error{"dueno_sin_verificar", "Entrá como Dueño con tu PIN para cambiar el control de stock."}, ErrDuenoSinVerificar}
+	ErrControlStockSoloDueno = &Error{"sin_permiso", "El control de stock lo cambia solo el Dueño."}
+)
+
 // DatosInvalidos devuelve un error datos_invalidos con un mensaje que dice
 // qué corregir.
 func DatosInvalidos(mensaje string) *Error {
 	return &Error{CodigoDatosInvalidos, mensaje}
 }
+
+// variante es un error con mensaje propio que también es otro error fijo.
+type variante struct{ visible, causa *Error }
+
+func (v variante) Error() string   { return v.visible.Error() }
+func (v variante) Unwrap() []error { return []error{v.visible, v.causa} }

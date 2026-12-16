@@ -28,7 +28,7 @@ var catalogo = []Flag{
 	{Clave: "arca_tope_consumidor_final_centavos", Etapa: "PC-3"},
 	{Clave: "arca_condicion_iva_receptor_default", Etapa: "PC-3"},
 	{Clave: "monotributo_alerta_pct", Etapa: "PC-3"},
-	{Clave: "stock_control_global", Etapa: "PC-6"},
+	{"stock_control_global", "PC-6", true, AplicaInstante},
 	{Clave: "balanza_serie_enabled", Etapa: "PC-4"},
 	{Clave: "balanza_ean", Etapa: "PC-4"},
 	{"fiado_enabled", "PC-1", true, AplicaReinicio},

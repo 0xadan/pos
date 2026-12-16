@@ -60,8 +60,8 @@ func columnasDe(t *testing.T, b *db.Base, tabla string) map[string]columna {
 	return hay
 }
 
-// 7.2 y plan: columnas de las seis tablas, sin las de etapas futuras
-// (controla_stock, stock_milesimas; resolución 14).
+// 7.2 y plan: columnas de las seis tablas (foto_path llegó con 0038, nota_vencimiento con T-PC6-05,
+// controla_stock y stock_milesimas con 0054_stock_opcional, T-PC6-04).
 func TestCatalogo_Columnas(t *testing.T) {
 	b := abrir(t)
 	fechas := []columna{
@@ -82,6 +82,7 @@ func TestCatalogo_Columnas(t *testing.T) {
 			{"rubro_id", "INTEGER", 1, 0},
 			{"nombre", "TEXT", 1, 0},
 			{"margen_objetivo_pb", "INTEGER", 1, 0},
+			{"controla_stock", "INTEGER", 1, 0}, // migración 0054_stock_opcional (RF-19)
 		}, fechas...), true},
 		"proveedor": {append([]columna{
 			{"id", "INTEGER", -1, 1},
@@ -110,8 +111,10 @@ func TestCatalogo_Columnas(t *testing.T) {
 			{"margen_estimado_pb", "INTEGER", 0, 0},
 			{"precio_actualizado_en", "TEXT", 1, 0},
 			{"activo", "INTEGER", 1, 0},
-			{"foto_path", "TEXT", 0, 0},        // migración 0038 (RF-56)
-			{"nota_vencimiento", "TEXT", 0, 0}, // migración provisoria 0050 (RF-36)
+			{"foto_path", "TEXT", 0, 0},          // migración 0038 (RF-56)
+			{"nota_vencimiento", "TEXT", 0, 0},   // migración provisoria 0050 (RF-36)
+			{"controla_stock", "INTEGER", 1, 0},  // migración 0054_stock_opcional (RF-19)
+			{"stock_milesimas", "INTEGER", 1, 0}, // migración 0054_stock_opcional (RF-19)
 		}, fechas...), true},
 		// Borrado real (parte b): no se exige el juego exacto de columnas.
 		"codigo_barra": {[]columna{
@@ -160,11 +163,6 @@ func TestCatalogo_Columnas(t *testing.T) {
 				}
 				if h.pk != c.pk {
 					t.Errorf("%s.%s pk = %d; quiero %d", tabla, c.nombre, h.pk, c.pk)
-				}
-			}
-			for _, futura := range []string{"controla_stock", "stock_milesimas"} { // foto_path llegó con 0038 (T-PC5-04)
-				if _, ok := hay[futura]; ok {
-					t.Errorf("%s.%s es de una etapa futura; no va en 0002", tabla, futura)
 				}
 			}
 		})

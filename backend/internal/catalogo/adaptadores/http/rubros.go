@@ -104,6 +104,7 @@ type categoriaSalida struct {
 	RubroID          int64   `json:"rubro_id"`
 	Nombre           string  `json:"nombre"`
 	MargenObjetivoPB int64   `json:"margen_objetivo_pb"`
+	ControlaStock    bool    `json:"controla_stock"`
 	Activo           bool    `json:"activo"`
 	CreatedAt        string  `json:"created_at"`
 	UpdatedAt        string  `json:"updated_at"`
@@ -111,7 +112,7 @@ type categoriaSalida struct {
 }
 
 func salidaCategoria(c dominio.Categoria) categoriaSalida {
-	return categoriaSalida{c.ID, c.RubroID, c.Nombre, int64(c.MargenObjetivoPB), c.Activo,
+	return categoriaSalida{c.ID, c.RubroID, c.Nombre, int64(c.MargenObjetivoPB), c.ControlaStock, c.Activo,
 		fecha(c.CreatedAt), fecha(c.UpdatedAt), fechaNula(c.DeletedAt)}
 }
 
@@ -119,10 +120,12 @@ type categoriaEntrada struct {
 	RubroID          int64  `json:"rubro_id"`
 	Nombre           string `json:"nombre"`
 	MargenObjetivoPB int64  `json:"margen_objetivo_pb"`
+	ControlaStock    *bool  `json:"controla_stock"`
 }
 
 func (e categoriaEntrada) datos() dominio.DatosCategoria {
-	return dominio.DatosCategoria{RubroID: e.RubroID, Nombre: e.Nombre, MargenObjetivoPB: dinero.PuntosBasicos(e.MargenObjetivoPB)}
+	return dominio.DatosCategoria{RubroID: e.RubroID, Nombre: e.Nombre, MargenObjetivoPB: dinero.PuntosBasicos(e.MargenObjetivoPB),
+		ControlaStock: e.ControlaStock}
 }
 
 var camposCategoria = map[string]bool{"rubro_id": false, "nombre": false, "margen_objetivo_pb": false}
@@ -163,7 +166,7 @@ func (m *manejador) verCategoria(w http.ResponseWriter, r *http.Request) {
 
 func (m *manejador) crearCategoria(w http.ResponseWriter, r *http.Request) {
 	var e categoriaEntrada
-	if !leerCompleto(w, r, &e, camposCategoria) {
+	if !leerCompleto(w, r, &e, camposCategoria, "controla_stock") {
 		return
 	}
 	c, err := m.svc.CrearCategoria(r.Context(), e.datos())
@@ -180,7 +183,7 @@ func (m *manejador) modificarCategoria(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var e categoriaEntrada
-	if !leerCompleto(w, r, &e, camposCategoria) {
+	if !leerCompleto(w, r, &e, camposCategoria, "controla_stock") {
 		return
 	}
 	c, err := m.svc.ModificarCategoria(r.Context(), id, e.datos())

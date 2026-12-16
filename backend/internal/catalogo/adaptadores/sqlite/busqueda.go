@@ -175,7 +175,7 @@ const selectResultados = `SELECT p.id, p.nombre, p.marca, p.tipo,
 		p.precio_venta_centavos, p.precio_kg_centavos, p.codigo_generico, p.plu, p.referencia,
 		(SELECT cb.codigo FROM codigo_barra cb WHERE cb.producto_id = p.id
 			AND cb.unidades_por_pack = 1 ORDER BY cb.codigo LIMIT 1),
-		r.nombre, c.nombre
+		r.nombre, c.nombre, p.controla_stock, c.controla_stock, p.stock_milesimas
 		FROM producto p
 		JOIN categoria c ON c.id = p.categoria_id
 		JOIN rubro r ON r.id = c.rubro_id
@@ -201,13 +201,14 @@ func (*Repositorio) LeerResultadosBusqueda(ctx context.Context, q db.Ejecutor, i
 	defer filas.Close()
 	for filas.Next() {
 		var (
-			f                       servicio.FilaBusqueda
-			tipo                    string
-			marca, gen, ref, codigo sql.NullString
-			precio, precioKg, plu   sql.NullInt64
+			f                                 servicio.FilaBusqueda
+			tipo                              string
+			marca, gen, ref, codigo           sql.NullString
+			precio, precioKg, plu             sql.NullInt64
+			marcaStock, marcaCategoria, stock int64
 		)
 		if err := filas.Scan(&f.ProductoID, &f.Nombre, &marca, &tipo, &precio, &precioKg, &gen, &plu, &ref,
-			&codigo, &f.RubroNombre, &f.CategoriaNombre); err != nil {
+			&codigo, &f.RubroNombre, &f.CategoriaNombre, &marcaStock, &marcaCategoria, &stock); err != nil {
 			return nil, fmt.Errorf("leer fila de búsqueda: %w", err)
 		}
 		f.Marca = textoNulo(marca)
@@ -219,6 +220,7 @@ func (*Repositorio) LeerResultadosBusqueda(ctx context.Context, q db.Ejecutor, i
 		f.Referencia = textoNulo(ref)
 		f.Codigo = textoNulo(codigo)
 		f.UnidadesPorPack = 1
+		f.MarcaStock, f.MarcaStockCategoria, f.StockMilesimas = marcaStock == 1, marcaCategoria == 1, dinero.Milesimas(stock)
 		out = append(out, f)
 	}
 	return out, filas.Err()

@@ -41,6 +41,11 @@ type FilaBusqueda struct {
 	PrecioPackCentavos *dinero.Centavos
 	RubroNombre        string
 	CategoriaNombre    string
+	// Stock opcional (RF-19, T-PC6-04): las marcas y el saldo salen de la base; el servicio calcula el efectivo con el
+	// global. StockMilesimas queda en 0 si el control no es efectivo.
+	MarcaStock, MarcaStockCategoria bool
+	ControlaStockEfectivo           bool
+	StockMilesimas                  dinero.Milesimas
 }
 
 // ResultadoBusqueda son las filas (nunca nil) y si había más que el tope.
@@ -206,6 +211,10 @@ func (s *Servicio) BuscarProductos(ctx context.Context, q db.Ejecutor, f FiltroB
 		fl, ok := porID[id]
 		if !ok {
 			continue
+		}
+		fl.ControlaStockEfectivo = dominio.ControlaStockEfectivo(s.StockGlobal(), fl.MarcaStock, fl.MarcaStockCategoria, fl.Tipo)
+		if !fl.ControlaStockEfectivo {
+			fl.StockMilesimas = 0
 		}
 		if exactoID != 0 && id == exactoID {
 			cod := texto

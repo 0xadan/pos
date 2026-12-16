@@ -70,6 +70,12 @@ type ProductoMapa struct {
 	Activo    bool
 	Generico  bool // PRECIO_LIBRE: nunca Inmovilizado
 	CreatedAt time.Time
+
+	// T-PC6-04: stock opcional. ControlaStock es el efectivo (global y marca).
+	ControlaStock  bool
+	StockMilesimas dinero.Milesimas
+	CostoCentavos  dinero.Centavos
+	CostoReal      bool
 }
 
 // FilaMapa es un producto clasificado.
@@ -85,6 +91,10 @@ type FilaMapa struct {
 	GananciaEstimada       bool
 	ComisionEstimada       bool
 	ConPagosDigitales      bool
+
+	// CapitalParadoCentavos: solo Inmovilizado con control de stock; nil = sin dato.
+	CapitalParadoCentavos *dinero.Centavos
+	CapitalEstimado       bool
 }
 
 // ClasificarMapa clasifica cada producto en una sola categoría (RF-22). La
@@ -138,7 +148,7 @@ func ClasificarMapa(r Rentabilidad, productos []ProductoMapa, cfg ConfigRentabil
 
 	var out []FilaMapa
 	vistos := map[int64]bool{}
-	armar := func(id int64, nombre string, activo, generico bool, alta time.Time, tieneProducto bool) error {
+	armar := func(id int64, nombre string, activo, generico bool, alta time.Time, tieneProducto bool, prod *ProductoMapa) error {
 		v, hay := ventas[id]
 		f := FilaMapa{ProductoID: id, Nombre: nombre, Categoria: MapaSinClasificar}
 		if hay {
@@ -176,6 +186,12 @@ func ClasificarMapa(r Rentabilidad, productos []ProductoMapa, cfg ConfigRentabil
 			f.Categoria = MapaGancho
 		case tieneProducto && activo && !generico && alta.Before(limiteAlta) && (!hay || v.Tickets == 0 || inferior[id]):
 			f.Categoria = MapaInmovilizado
+			if prod != nil && prod.ControlaStock {
+				f.CapitalEstimado = !prod.CostoReal
+				if c, err := dinero.ImporteLinea(prod.CostoCentavos, max(0, prod.StockMilesimas)); err == nil {
+					f.CapitalParadoCentavos = &c
+				}
+			}
 		}
 		if f.Categoria != MapaSinClasificar || f.Tickets > 0 || f.MontoCentavos != 0 {
 			out = append(out, f)
@@ -184,13 +200,13 @@ func ClasificarMapa(r Rentabilidad, productos []ProductoMapa, cfg ConfigRentabil
 	}
 	for _, p := range productos {
 		vistos[p.ID] = true
-		if err := armar(p.ID, p.Nombre, p.Activo, p.Generico, p.CreatedAt, true); err != nil {
+		if err := armar(p.ID, p.Nombre, p.Activo, p.Generico, p.CreatedAt, true, &p); err != nil {
 			return nil, err
 		}
 	}
 	for id, v := range ventas { // vendidos que ya no están en el catálogo
 		if !vistos[id] {
-			if err := armar(id, v.Nombre, false, false, time.Time{}, false); err != nil {
+			if err := armar(id, v.Nombre, false, false, time.Time{}, false, nil); err != nil {
 				return nil, err
 			}
 		}

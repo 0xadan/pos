@@ -92,7 +92,7 @@ func (*Repositorio) FijarBajaRubro(ctx context.Context, q db.Ejecutor, id int64,
 		fechaNula(baja), db.Fecha(ahora), id))
 }
 
-const columnasCategoria = "id, rubro_id, nombre, margen_objetivo_pb, created_at, updated_at, deleted_at"
+const columnasCategoria = "id, rubro_id, nombre, margen_objetivo_pb, created_at, updated_at, deleted_at, controla_stock"
 
 func leerCategoria(f escaneable) (dominio.Categoria, error) {
 	var (
@@ -100,10 +100,12 @@ func leerCategoria(f escaneable) (dominio.Categoria, error) {
 		margen       int64
 		creado, modi string
 		baja         sql.NullString
+		marcaStock   int64
 	)
-	if err := f.Scan(&c.ID, &c.RubroID, &c.Nombre, &margen, &creado, &modi, &baja); err != nil {
+	if err := f.Scan(&c.ID, &c.RubroID, &c.Nombre, &margen, &creado, &modi, &baja, &marcaStock); err != nil {
 		return c, err
 	}
+	c.ControlaStock = marcaStock == 1
 	c.MargenObjetivoPB = dinero.PuntosBasicos(margen)
 	var err error
 	if c.CreatedAt, err = db.LeerFecha(creado); err != nil {
@@ -153,8 +155,8 @@ func (*Repositorio) ListarCategorias(ctx context.Context, q db.Ejecutor, rubroID
 // InsertarCategoria da de alta una categoría.
 func (*Repositorio) InsertarCategoria(ctx context.Context, q db.Ejecutor, d dominio.DatosCategoria, ahora time.Time) (int64, error) {
 	f := db.Fecha(ahora)
-	r, err := q.ExecContext(ctx, `INSERT INTO categoria (rubro_id, nombre, margen_objetivo_pb, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?)`, d.RubroID, d.Nombre, int64(d.MargenObjetivoPB), f, f)
+	r, err := q.ExecContext(ctx, `INSERT INTO categoria (rubro_id, nombre, margen_objetivo_pb, created_at, updated_at, controla_stock)
+		VALUES (?, ?, ?, ?, ?, ?)`, d.RubroID, d.Nombre, int64(d.MargenObjetivoPB), f, f, marcaStock(d.ControlaStock))
 	if err != nil {
 		return 0, traducirUnico(err)
 	}
@@ -163,8 +165,9 @@ func (*Repositorio) InsertarCategoria(ctx context.Context, q db.Ejecutor, d domi
 
 // ActualizarCategoria reemplaza rubro, nombre y margen objetivo.
 func (*Repositorio) ActualizarCategoria(ctx context.Context, q db.Ejecutor, id int64, d dominio.DatosCategoria, ahora time.Time) error {
-	return unaFila(q.ExecContext(ctx, `UPDATE categoria SET rubro_id = ?, nombre = ?, margen_objetivo_pb = ?, updated_at = ?
-		WHERE id = ?`, d.RubroID, d.Nombre, int64(d.MargenObjetivoPB), db.Fecha(ahora), id))
+	return unaFila(q.ExecContext(ctx, `UPDATE categoria SET rubro_id = ?, nombre = ?, margen_objetivo_pb = ?, updated_at = ?,
+		controla_stock = COALESCE(?, controla_stock) WHERE id = ?`, d.RubroID, d.Nombre, int64(d.MargenObjetivoPB), db.Fecha(ahora),
+		marcaStockNula(d.ControlaStock), id))
 }
 
 // FijarBajaCategoria da de baja (baja no nil) o reactiva (nil).
