@@ -14,12 +14,17 @@ Convención: `<CARPETA_PRIVADA>` es una carpeta de tu PC fuera de `/tmp` y de `/
 ## 1. Base limpia (obligatoria)
 La base del local no puede tener **ningún comprobante de homologación**. El tope anual suma por CUIT sin mirar el punto de venta (RF-11, RN-02), así que un CAE de homologación contaría como facturado en producción y podría reimprimirse. **No hay alternativa**: no sirve cambiar el PV ni «limpiar a mano».
 
-Chequeos de solo lectura (con el POS detenido o con una copia de la base). Los dos tienen que dar **`0`**:
+**El POS lo frena solo** (T-PC6-16, ADR 0066): la base recuerda con qué `POS_ARCA` se emitió su primer comprobante. Si la base tiene comprobantes o eventos de facturación sin procesar de `homologacion` o `falso` (o de una versión anterior, que no lo recordaba) y arrancás con `POS_ARCA=produccion`, el servicio **no arranca** y el registro dice `no arranca` con el motivo. Al revés también: una base de producción no arranca con `homologacion` ni `falso`. Mientras la base no tenga ningún comprobante ni evento de facturación pendiente, arranca con cualquier modo. Igual hacé los chequeos de abajo antes de cargar el certificado: el freno es la última red, no reemplaza este paso.
+
+Límite del freno: mira comprobantes, eventos de facturación, cobros recibidos pendientes (`Recibido`, `ARevisar`) e intentos de cobro abiertos. Ventas en efectivo o fiados de prueba sin facturar, y cobros recibidos marcados «No es venta», no lo disparan, y en producción se podrían facturar a mano (`C`, `Alt+W`, «Facturar»). Por eso la recomendación sigue siendo una **instalación nueva**.
+
+Chequeos de solo lectura (con el POS detenido o con una copia de la base). Los tres tienen que dar **`0`**:
 ```bash
 sqlite3 -readonly /var/lib/pos/pos.db 'SELECT COUNT(*) FROM comprobante_fiscal;'
-sqlite3 -readonly /var/lib/pos/pos.db "SELECT COUNT(*) FROM outbox WHERE evento IN ('VentaFacturacionPedida', 'CobroCCFacturacionPedida', 'CobroRecibidoFacturacionPedida') AND estado <> 'PROCESADO';"
+sqlite3 -readonly /var/lib/pos/pos.db "SELECT COUNT(*) FROM outbox WHERE evento IN ('VentaConfirmada', 'VentaFacturacionPedida', 'CobroCCFacturacionPedida', 'CobroRecibidoFacturacionPedida', 'ComprobanteEmisionPedida') AND estado <> 'PROCESADO';"
+sqlite3 -readonly /var/lib/pos/pos.db "SELECT (SELECT COUNT(*) FROM cobro_recibido WHERE estado IN ('Recibido', 'ARevisar')) + (SELECT COUNT(*) FROM intento_cobro WHERE estado IN ('Creado', 'EsperandoPago', 'Timeout'));"
 ```
-- El primero cuenta comprobantes fiscales. El segundo cuenta eventos de facturación sin procesar (`PENDIENTE`, `EN_PROCESO` o `ERROR`), incluidos los de cobros recibidos: un cobro pasa a `AFacturar` en la misma transacción que crea su factura (ADR 0047), así que no hace falta un chequeo aparte.
+- El primero cuenta comprobantes fiscales. El segundo cuenta eventos de facturación sin procesar (`PENDIENTE`, `EN_PROCESO` o `ERROR`), incluidos los de cobros recibidos (un cobro pasa a `AFacturar` en la misma transacción que crea su factura, ADR 0047), las ventas confirmadas que todavía no repartieron su facturación (`VentaConfirmada`) y las emisiones pedidas (`ComprobanteEmisionPedida`). El tercero cuenta cobros recibidos sin resolver y cobros abiertos en la caja. Los tres juntos son la misma cuenta que hace el POS al arrancar.
 - Si cualquiera da otro número, **no se pasa a producción**: tratá la base como una con comprobantes de homologación (abajo).
 - Si hay comprobantes de homologación, dejá la base de lado y elegí una de estas opciones:
   - **Instalación nueva**: una carpeta `/var/lib/pos` vacía, con la configuración del local cargada de nuevo.
