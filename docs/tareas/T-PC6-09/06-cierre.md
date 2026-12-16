@@ -31,7 +31,7 @@ Modo backend (§12.2): backend y API cerrados; la pantalla queda en `docs/tareas
 ```text
 T-PC6-09: asistente IA: borradores (API, cerrada salvo [Frontend])
 
-Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
 ## Pasos [Persona]
@@ -39,4 +39,4 @@ Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>
 - Decisión pendiente del Dueño, no bloquea: aprobar o rechazar la propuesta 0048 (7.2).
 
 ## Aprobación
-- Dueño aprobó: pendiente · Commit: pendiente
+- Dueño delegado: APROBADO (2026-12-16, riesgo alto) · Commit: el de cierre en `tarea/T-PC6-09`, integrado con `carril.sh integrar`
