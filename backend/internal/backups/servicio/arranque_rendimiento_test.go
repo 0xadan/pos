@@ -32,8 +32,10 @@ func TestAnotarZSinBackup_MuchosTurnosSinFila_I4(t *testing.T) {
 		t.Fatalf("AnotarZSinBackup = %v", err)
 	}
 	// Con el arreglo tarda milisegundos; la consulta por turno tardaba más de 10 s.
-	if d := time.Since(inicio); d > 3*time.Second {
-		t.Fatalf("AnotarZSinBackup tardó %v con %d turnos sin fila; quiero menos de 3 s", d, turnos)
+	d := time.Since(inicio)
+	t.Logf("AnotarZSinBackup con %d turnos sin fila: %v", turnos, d)
+	if d > time.Second {
+		t.Fatalf("AnotarZSinBackup tardó %v con %d turnos sin fila; quiero menos de 1 s", d, turnos)
 	}
 	if e.filasBackup() != 1 || e.backup(turnos).estado != "FALLIDO" || e.backup(turnos).errCorto != "fallo_crear" {
 		t.Fatalf("filas = %d, último = %+v; quiero solo el turno %d FALLIDO/fallo_crear", e.filasBackup(), e.backup(turnos), turnos)

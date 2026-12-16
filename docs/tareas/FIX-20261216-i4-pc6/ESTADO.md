@@ -1,6 +1,6 @@
 # Estado — I4 de RENDIMIENTO-PC-6 (arranque con muchos Z sin backup)
 
-Fase actual: F4 — revisión · rama `corregir/pc-6-2` · carril c1 · motor claude
+Fase actual: F5 — verificado, esperando al Dueño delegado · rama `corregir/pc-6-2` · carril c1 · motor claude
 
 ## Qué era
 `backups/adaptadores/sqlite.UltimoZSinBackup` (lo llama `AnotarZSinBackup` en el arranque, sin plazo) tenía la subconsulta de `log_auditoria` (`RESTAURAR_BACKUP` posterior al cierre) en la lista de columnas. SQLite la evaluaba para **cada** turno cerrado sin fila en `backup` antes de ordenar y quedarse con el último: con muchos turnos sin fila (base importada o restaurada) el arranque tardaba ~10 ms por turno con 50.000 filas de auditoría.
@@ -12,10 +12,12 @@ Fase actual: F4 — revisión · rama `corregir/pc-6-2` · carril c1 · motor cl
 `repositorio.go`: CTE `ultimo` con el último turno `CERRADO` (`ORDER BY cierre DESC, id DESC LIMIT 1`) y recién sobre ese turno las dos subconsultas (fila en `backup` por `turno_id`, que es `UNIQUE`, y `RESTAURAR_BACKUP` con `fecha_hora >= cierre`). Misma semántica: los 12 casos de `TestAnotarZSinBackup` siguen verdes.
 
 ## Verificación
-(pendiente)
+- `make test` ✅ (6 min 0 s; Go 105 paquetes ok, 0 FAIL; Vitest 122 archivos / 3669; kit e instalación ok).
+- `make lint` ✅ (go vet, staticcheck, eslint; svelte-check 924 archivos, 0/0).
+- La prueba nueva, tras bajar el tope a 1 s: la llamada tarda 32 ms (antes 10,97 s).
 
 ## Revisión
-(pendiente: alcance, datos)
+`04-revision.md`: alcance y datos, 0 bloqueantes / 0 importantes; el MENOR del margen del tope, aplicado.
 
 ## Dueño delegado
 (pendiente)
