@@ -5,7 +5,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 ## [Sin publicar]
 ### Agregado
 - T-PC6-17: **el instalador deja fijo el modo de ARCA y revisa la UPS** (sin pantalla; se ve al instalar).
-  - Te pregunta con qué ARCA trabaja el programa: homologación (facturas de prueba, lo que queda si apretás Enter), producción o falso. Producción solo queda si lo escribís completo o si instalás con `POS_ARCA=produccion`; nunca lo elige solo. Sin pantalla para preguntar, queda homologación y te avisa.
+  - Te pregunta con qué ARCA trabaja el programa: homologación (facturas de prueba, lo que queda si apretás Enter) o producción. Producción solo queda si lo escribís completo o si instalás con `POS_ARCA=produccion`; nunca lo elige solo. Sin pantalla para preguntar, queda homologación y te avisa.
   - Un modo mal escrito frena la instalación antes de tocar nada.
   - Volver a instalar o actualizar no cambia el modo que ya estaba. Para pasar a producción: `sudo POS_ARCA=produccion scripts/instalar.sh` y reiniciar el servicio (`docs/runbooks/produccion-arca.md`, paso 2).
   - Revisa que la UPS esté configurada (NUT) para apagar la PC sola en un corte de luz. Si no lo está, avisa y la instalación sigue.
