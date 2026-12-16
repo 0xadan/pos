@@ -240,7 +240,7 @@ type Repositorio interface {
 	LeerCargaLista(ctx context.Context, q db.Ejecutor, id int64) (dominio.CargaLista, error)
 	// ListarUltimasCotizaciones trae, de proveedores y productos activos, la última cotización de cada
 	// (producto, proveedor) por vigencia_desde e id, ordenada por nombre de producto e id.
-	ListarUltimasCotizaciones(ctx context.Context, q db.Ejecutor, f FiltroComparacion) ([]FilaCotizacion, error)
+	ListarUltimasCotizaciones(ctx context.Context, q db.Ejecutor, f FiltroComparacion, limiteProductos int) ([]FilaCotizacion, error)
 }
 
 // CandidatoAumento es un producto que entra en la selección del aumento

@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"pos/backend/internal/catalogo/dominio"
 	"pos/backend/internal/catalogo/servicio"
@@ -129,29 +131,12 @@ func (*Repositorio) InsertarCargaLista(ctx context.Context, q db.Ejecutor, c dom
 	return id, nil
 }
 
-// ListarUltimasCotizaciones usa el índice (producto_id, proveedor_id, vigencia_desde DESC, id DESC)
-// para quedarse con la última cotización de cada (producto, proveedor).
-func (*Repositorio) ListarUltimasCotizaciones(ctx context.Context, q db.Ejecutor, f servicio.FiltroComparacion) ([]servicio.FilaCotizacion, error) {
-	consulta := `
-SELECT pr.id, pr.nombre, pr.tipo, pr.costo_centavos, pr.costo_real,
-       i.id, i.proveedor_id, pv.nombre, i.codigo_proveedor, i.descripcion, i.unidades_por_pack,
-       i.precio_costo_centavos, i.vigencia_desde, i.confianza_pb
-FROM lista_proveedor_item i
-JOIN producto pr ON pr.id = i.producto_id AND pr.activo = 1
-JOIN proveedor pv ON pv.id = i.proveedor_id AND pv.activo = 1
-WHERE i.id = (SELECT i2.id FROM lista_proveedor_item i2
-              WHERE i2.producto_id = i.producto_id AND i2.proveedor_id = i.proveedor_id
-              ORDER BY i2.vigencia_desde DESC, i2.id DESC LIMIT 1)`
-	var args []any
-	if f.ProductoID > 0 {
-		consulta += " AND i.producto_id = ?"
-		args = append(args, f.ProductoID)
-	}
-	if f.Texto != "" {
-		consulta += ` AND pr.nombre LIKE ? ESCAPE '\'`
-		args = append(args, "%"+escaparLike(f.Texto)+"%")
-	}
-	consulta += " ORDER BY pr.nombre COLLATE NOCASE, pr.id, i.id"
+// ListarUltimasCotizaciones trae, para hasta limiteProductos productos (por nombre e id), la última
+// cotización de cada proveedor activo. Primero elige los productos (con alguna cotización, buscada por el
+// prefijo del índice) y después, por cada (producto, proveedor), una sola fila por el índice
+// (producto_id, proveedor_id, vigencia_desde DESC, id DESC): nunca recorre la tabla entera.
+func (*Repositorio) ListarUltimasCotizaciones(ctx context.Context, q db.Ejecutor, f servicio.FiltroComparacion, limiteProductos int) ([]servicio.FilaCotizacion, error) {
+	consulta, args := consultaUltimasCotizaciones(f, limiteProductos)
 	filas, err := q.QueryContext(ctx, consulta, args...)
 	if err != nil {
 		return nil, fmt.Errorf("listar últimas cotizaciones: %w", err)
@@ -172,4 +157,42 @@ WHERE i.id = (SELECT i2.id FROM lista_proveedor_item i2
 		out = append(out, x)
 	}
 	return out, filas.Err()
+}
+
+func consultaUltimasCotizaciones(f servicio.FiltroComparacion, limiteProductos int) (string, []any) {
+	var (
+		cond []string
+		args []any
+	)
+	ids := slices.Clone(f.ProductoIDs)
+	if f.ProductoID > 0 {
+		ids = append(ids, f.ProductoID)
+	}
+	if len(ids) > 0 {
+		cond = append(cond, "AND p.id IN ("+strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+")")
+		for _, id := range ids {
+			args = append(args, id)
+		}
+	}
+	if f.Texto != "" {
+		cond = append(cond, `AND p.nombre LIKE ? ESCAPE '\'`)
+		args = append(args, "%"+escaparLike(f.Texto)+"%")
+	}
+	args = append(args, limiteProductos)
+	return `
+WITH sel AS (
+  SELECT p.id, p.nombre, p.tipo, p.costo_centavos, p.costo_real FROM producto p
+  WHERE p.activo = 1 ` + strings.Join(cond, " ") + `
+    AND EXISTS (SELECT 1 FROM lista_proveedor_item x JOIN proveedor v ON v.id = x.proveedor_id AND v.activo = 1
+                WHERE x.producto_id = p.id)
+  ORDER BY p.nombre COLLATE NOCASE, p.id LIMIT ?)
+SELECT s.id, s.nombre, s.tipo, s.costo_centavos, s.costo_real,
+       i.id, i.proveedor_id, pv.nombre, i.codigo_proveedor, i.descripcion, i.unidades_por_pack,
+       i.precio_costo_centavos, i.vigencia_desde, i.confianza_pb
+FROM sel s
+JOIN proveedor pv ON pv.activo = 1
+JOIN lista_proveedor_item i ON i.id = (SELECT i2.id FROM lista_proveedor_item i2
+                                       WHERE i2.producto_id = s.id AND i2.proveedor_id = pv.id
+                                       ORDER BY i2.vigencia_desde DESC, i2.id DESC LIMIT 1)
+ORDER BY s.nombre COLLATE NOCASE, s.id, i.id`, args
 }

@@ -360,3 +360,27 @@ func TestServicioConfirmarLista_IdempotenciaYNoPisaCosto(t *testing.T) {
 		t.Error("alguna confirmación pisó costos (RN-17)")
 	}
 }
+
+// RF-17, revisión F4 ronda 1 (punto 4): carga guardada con el archivo sin mover; el reintento con la misma
+// clave y datos pasadas las 24 h devuelve la carga original, no «vencida». Con otros datos, clave_repetida.
+func TestConfirmarLista_ReintentoTrasVencerConCargaGuardada(t *testing.T) {
+	e := nuevoEntornoLista(t, nil)
+	e.programarLista(lecturaLista())
+	r := e.leerLista(otroPDF(11))
+	e.archivoL.fallar(true)
+	res, err := e.svc.ConfirmarLista(conCaja(t), e.pedidoLista("cv", r.Token, e.lineasGuardar()))
+	if err != nil || !res.Nueva {
+		t.Fatalf("primera confirmación = %+v, %v", res, err)
+	}
+	e.reloj.Avanzar(25 * time.Hour)
+	rep, err := e.svc.ConfirmarLista(conCaja(t), e.pedidoLista("cv", r.Token, e.lineasGuardar()))
+	if err != nil || rep.Nueva || rep.Carga.ID != res.Carga.ID {
+		t.Errorf("reintento tras 25 h = %+v, %v; quiero la carga original", rep, err)
+	}
+	cambiadas := e.lineasGuardar()
+	cambiadas[0].PrecioCostoCentavos++
+	var ec *dominio.ErrorCompra
+	if _, err := e.svc.ConfirmarLista(conCaja(t), e.pedidoLista("cv", r.Token, cambiadas)); !errors.As(err, &ec) || ec.Codigo != "clave_repetida" {
+		t.Errorf("otros datos tras 25 h = %v; quiero clave_repetida", err)
+	}
+}

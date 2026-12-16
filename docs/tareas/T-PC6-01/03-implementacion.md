@@ -16,3 +16,10 @@ Tanda 1: commit b8045ce (migración 0048, dominio, repositorio y servicio de lis
 - `gemini/boleta.go`: se extrajo `postearInteraction` y `filasModelo` (compartidos con listas); sin cambio de comportamiento.
 - `RevisarCostos` se llama en tandas de 200 (tope del catálogo) y la mejor otra cotización se busca por producto.
 - `config_test.go` (existente): se agregaron los dos campos nuevos a los valores esperados por defecto.
+
+## Correcciones de la revisión (ronda 1)
+- Hash de la solicitud: ya incluía todos los campos; se agregó `TestCatalogoListas_HashCubreCadaCampo` (un campo por vez = `ErrClaveRepetida`; otro orden de ítems = carga original).
+- `ListarUltimasCotizaciones`: reescrita (productos elegidos con `LIMIT` en SQL + una fila por (producto, proveedor) por el índice `lista_proveedor_item_ultima`); acepta lote de ids; `CompararListasPagina` devuelve `hayMas` y la API `hay_mas` (plan, punto 11). Pruebas: `EXPLAIN QUERY PLAN` sin `SCAN` de cotizaciones, y tope 500/501.
+- `mejorOtra` pasó a `mejoresOtras`: una consulta por tanda de 400 productos en vez de una por producto.
+- `ConfirmarLista`: si la lectura ya tiene carga guardada, no corre el chequeo de vencida ni de archivo repetido; el reintento con la misma clave devuelve la original (otros datos: `clave_repetida`).
+- `responderErrorLista` ya caía en un 500 genérico sin texto; se agregó la prueba (el detalle va al log) y la de `ErrTopeLecturasLista` a `429 tope_lecturas`.

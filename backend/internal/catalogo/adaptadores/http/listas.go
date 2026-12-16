@@ -44,7 +44,7 @@ func (m *manejador) compararListas(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	res, err := m.svc.CompararListas(r.Context(), servicio.FiltroComparacion{ProductoID: producto, Texto: r.URL.Query().Get("q")})
+	res, hayMas, err := m.svc.CompararListasPagina(r.Context(), servicio.FiltroComparacion{ProductoID: producto, Texto: r.URL.Query().Get("q")})
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return
@@ -72,5 +72,5 @@ func (m *manejador) compararListas(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, s)
 	}
-	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"productos": out})
+	servidor.ResponderJSON(w, http.StatusOK, map[string]any{"productos": out, "hay_mas": hayMas})
 }

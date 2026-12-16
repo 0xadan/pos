@@ -102,6 +102,7 @@ func (c cajaLista) confirmarLista(clave, token string, prov int64, lineas any, e
 }
 
 type comparacionAPI struct {
+	HayMas    *bool `json:"hay_mas"`
 	Productos []struct {
 		ProductoID          int64  `json:"producto_id"`
 		MejorProveedorID    int64  `json:"mejor_proveedor_id"`
@@ -128,6 +129,9 @@ func (c cajaLista) comparar(query string) comparacionAPI {
 	var r comparacionAPI
 	if err := json.Unmarshal(b, &r); err != nil || r.Productos == nil {
 		c.t.Fatalf("comparar = %s (%v)", b, err)
+	}
+	if r.HayMas == nil || *r.HayMas {
+		c.t.Fatalf("comparar: hay_mas = %v; quiero false presente (%s)", r.HayMas, b)
 	}
 	return r
 }

@@ -507,11 +507,17 @@ func (s *Servicio) ConfirmarLista(ctx context.Context, p PedidoConfirmacionLista
 		return ResultadoConfirmacionLista{}, dominio.ErrListaNoExiste
 	}
 	ahora := s.d.Reloj.Ahora()
-	if ubic == FotoSinArchivo || (ubic == FotoPendiente && ahora.Sub(lectura.FechaHora) > VigenciaPendiente) {
+	// Una carga ya guardada con esta lectura no vence: el reintento con la misma clave devuelve la original
+	// (o clave_repetida / lista_ya_cargada, lo decide el catálogo).
+	_, guardada, err := s.d.Listas.CargaPorToken(ctx, p.ListaToken)
+	if err != nil {
+		return ResultadoConfirmacionLista{}, err
+	}
+	if !guardada && (ubic == FotoSinArchivo || (ubic == FotoPendiente && ahora.Sub(lectura.FechaHora) > VigenciaPendiente)) {
 		return ResultadoConfirmacionLista{}, dominio.ErrListaVencida
 	}
 	// Un reintento de una lista ya archivada no vuelve a mirar si el archivo estaba repetido.
-	if !p.AceptarListaRepetida && ubic == FotoPendiente {
+	if !p.AceptarListaRepetida && ubic == FotoPendiente && !guardada {
 		otra, err := s.cargaDeArchivo(ctx, lectura.SHA256, p.ListaToken)
 		if err != nil {
 			return ResultadoConfirmacionLista{}, err

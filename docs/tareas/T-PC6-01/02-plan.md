@@ -124,5 +124,6 @@ Mandan sobre lo de arriba.
 8. **Archivo:** sin columna `archivo_path` ni campo en la API. El archivo pendiente es `listas/pendientes/<lista_token>.<ext>` y al confirmar se mueve a `listas/<lista_token>.<ext>` (después del commit; si falla, `aviso_archivo`). Fuera del backup.
 9. **RN-24 registro:** `lectura_lista` se inserta **antes** de llamar al LLM (cuenta para el tope aunque falle, como boletas) y `lectura_lista_resultado` después, también cuando falla. Explícito en `TestServicioLeerLista_TopeConcurrenciaYNoMuta`.
 10. **Propuesta al maestro (F6):** CU-03 sin `cantidad` en listas, **el paso 5 (actualizar costos/precios/etiquetas) no corre para listas** (RN-17: una cotización no es un costo real), y tablas `LECTURA_LISTA*`/`LISTA_PROVEEDOR_CARGA` en §7.2/RN-24. Sigue el mismo camino que las propuestas 0036/0038 (tablas en ADR mientras tanto).
+11. **Ronda 1 de F4:** `GET /api/compras/listas/comparar` agrega `hay_mas: bool` (true si había más de 500 productos y se cortó; el tope se aplica en SQL pidiendo 501). La consulta elige los productos y toma por (producto, proveedor) una sola fila por `lista_proveedor_item_ultima`; el filtro acepta además un lote de `producto_id` (interno).
 
 Huecos de `01-analisis.md`: #1 a #6 → opción a (Dueño delegado).

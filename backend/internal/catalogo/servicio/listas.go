@@ -50,8 +50,9 @@ type PedidoLista struct {
 // FiltroComparacion filtra la comparación; los ceros son «sin filtro». Texto busca en el nombre del
 // producto (contiene, sin distinguir mayúsculas ASCII).
 type FiltroComparacion struct {
-	ProductoID int64
-	Texto      string
+	ProductoID  int64
+	ProductoIDs []int64 // lote de productos (además de ProductoID, si viene)
+	Texto       string
 }
 
 // FilaCotizacion es una cotización con los datos del producto, tal como la lee el repositorio.
@@ -211,12 +212,18 @@ func (s *Servicio) itemsLista(ctx context.Context, tx db.Ejecutor, nuevos []Item
 // CompararListas compara, por producto, la última cotización de cada proveedor activo, normalizada a
 // costo por unidad. Orden: nombre del producto e id. Funciona sin internet.
 func (s *Servicio) CompararListas(ctx context.Context, f FiltroComparacion) ([]dominio.ComparacionProducto, error) {
+	out, _, err := s.CompararListasPagina(ctx, f)
+	return out, err
+}
+
+// CompararListasPagina es CompararListas y además avisa (hayMas) si había más de 500 productos y se cortó.
+// El tope se aplica en SQL: se piden 501 productos para saber si hubo más.
+func (s *Servicio) CompararListasPagina(ctx context.Context, f FiltroComparacion) (out []dominio.ComparacionProducto, hayMas bool, err error) {
 	f.Texto = strings.TrimSpace(f.Texto)
-	filas, err := s.repo.ListarUltimasCotizaciones(ctx, s.base.Lector(), f)
+	filas, err := s.repo.ListarUltimasCotizaciones(ctx, s.base.Lector(), f, maxProductosComparacion+1)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	var out []dominio.ComparacionProducto
 	for i := 0; i < len(filas); {
 		j := i
 		var cots []dominio.CotizacionLista
@@ -225,7 +232,10 @@ func (s *Servicio) CompararListas(ctx context.Context, f FiltroComparacion) ([]d
 		}
 		cmp, err := dominio.CompararCotizaciones(cots)
 		if err != nil {
-			return nil, fmt.Errorf("comparar cotizaciones del producto %d: %w", filas[i].ProductoID, err)
+			return nil, false, fmt.Errorf("comparar cotizaciones del producto %d: %w", filas[i].ProductoID, err)
+		}
+		if len(out) >= maxProductosComparacion {
+			return out, true, nil
 		}
 		out = append(out, dominio.ComparacionProducto{
 			ProductoID: filas[i].ProductoID, ProductoNombre: filas[i].ProductoNombre, ProductoTipo: filas[i].ProductoTipo,
@@ -233,11 +243,8 @@ func (s *Servicio) CompararListas(ctx context.Context, f FiltroComparacion) ([]d
 			ComparacionCotizaciones: cmp,
 		})
 		i = j
-		if len(out) >= maxProductosComparacion {
-			break
-		}
 	}
-	return out, nil
+	return out, false, nil
 }
 
 // CargaListaPorToken devuelve la carga guardada de esa lectura; ok es false si todavía no se confirmó.

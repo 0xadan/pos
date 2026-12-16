@@ -11,6 +11,9 @@ import (
 // tandaRevision es el tope de líneas por RevisarCostos del catálogo.
 const tandaRevision = 200
 
+// tandaComparacion es el tope de productos por consulta de comparación (el catálogo corta en 500).
+const tandaComparacion = 400
+
 // Lista implementa servicio.CatalogoLista sobre el servicio del catálogo (T-PC6-01) y traduce sus
 // errores a *dominio.ErrorCompra.
 type Lista struct {
@@ -53,36 +56,45 @@ func (l *Lista) Revisar(ctx context.Context, proveedorID int64, consultas []serv
 			}
 		}
 	}
-	mejores := map[int64]*servicio.MejorCotizacion{}
-	for i, c := range consultas {
-		m, visto := mejores[c.ProductoID]
-		if !visto {
-			var err error
-			if m, err = l.mejorOtra(ctx, proveedorID, c.ProductoID); err != nil {
-				return nil, err
-			}
-			mejores[c.ProductoID] = m
+	ids := make([]int64, 0, len(consultas))
+	visto := map[int64]bool{}
+	for _, c := range consultas {
+		if !visto[c.ProductoID] {
+			visto[c.ProductoID] = true
+			ids = append(ids, c.ProductoID)
 		}
-		out[i].MejorOtra = m
+	}
+	mejores, err := l.mejoresOtras(ctx, proveedorID, ids)
+	if err != nil {
+		return nil, err
+	}
+	for i, c := range consultas {
+		out[i].MejorOtra = mejores[c.ProductoID]
 	}
 	return out, nil
 }
 
-// mejorOtra es la cotización más barata por unidad de un proveedor distinto al dado, o nil.
-func (l *Lista) mejorOtra(ctx context.Context, proveedorID, productoID int64) (*servicio.MejorCotizacion, error) {
-	cmps, err := l.svc.CompararListas(ctx, catservicio.FiltroComparacion{ProductoID: productoID})
-	if err != nil {
-		return nil, traducirCompra(err)
-	}
-	for _, c := range cmps {
-		for _, k := range c.Cotizaciones { // de la más barata a la más cara
-			if k.ProveedorID != proveedorID {
-				return &servicio.MejorCotizacion{ProveedorID: k.ProveedorID, ProveedorNombre: k.ProveedorNombre,
-					CostoUnitarioCentavos: k.CostoUnitarioCentavos, VigenciaDesde: k.VigenciaDesde}, nil
+// mejoresOtras trae, en tandas por lote de productos (una consulta por tanda, por el índice), la
+// cotización más barata por unidad de un proveedor distinto al dado.
+func (l *Lista) mejoresOtras(ctx context.Context, proveedorID int64, ids []int64) (map[int64]*servicio.MejorCotizacion, error) {
+	out := make(map[int64]*servicio.MejorCotizacion, len(ids))
+	for desde := 0; desde < len(ids); desde += tandaComparacion {
+		lote := ids[desde:min(desde+tandaComparacion, len(ids))]
+		cmps, err := l.svc.CompararListas(ctx, catservicio.FiltroComparacion{ProductoIDs: lote})
+		if err != nil {
+			return nil, traducirCompra(err)
+		}
+		for _, c := range cmps {
+			for _, k := range c.Cotizaciones { // de la más barata a la más cara
+				if k.ProveedorID != proveedorID {
+					out[c.ProductoID] = &servicio.MejorCotizacion{ProveedorID: k.ProveedorID, ProveedorNombre: k.ProveedorNombre,
+						CostoUnitarioCentavos: k.CostoUnitarioCentavos, VigenciaDesde: k.VigenciaDesde}
+					break
+				}
 			}
 		}
 	}
-	return nil, nil
+	return out, nil
 }
 
 // CargaPorToken devuelve la carga de esa lectura, si ya se guardó.

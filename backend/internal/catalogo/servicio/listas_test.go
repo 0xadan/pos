@@ -4,10 +4,13 @@ package servicio_test
 
 import (
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 
 	"pos/backend/internal/catalogo/dominio"
 	"pos/backend/internal/catalogo/servicio"
+	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
 )
 
@@ -219,4 +222,123 @@ func TestCatalogoListas_Validaciones(t *testing.T) {
 		}
 		e.rechaza(pedidoLista("c", "t", otro, hoy, bien), "Ese producto está dado de baja.")
 	})
+}
+
+// RF-17, revisión F4 ronda 1 (punto 1): el hash de la solicitud cubre todos los campos. Con la misma
+// clave, cambiar UNO solo es clave_repetida; el mismo cuerpo con los ítems en otro orden devuelve la original.
+func TestCatalogoListas_HashCubreCadaCampo(t *testing.T) {
+	e := nuevoEntorno(t, true)
+	norte, sur := e.proveedor("Corredor Norte"), e.proveedor("Corredor Sur")
+	yerba := e.yerbaConCosto()
+	jamon := e.crear(e.jamon())
+	base := func() servicio.PedidoLista {
+		return pedidoLista("c-h", "tok-h", norte, "2026-11-30", itemLista(yerba.ID, "Y1", 12, 3_840_000), itemLista(jamon.ID, "J1", 1, 1_100_000))
+	}
+	original := e.cargar(base())
+	casos := map[string]func(p *servicio.PedidoLista){
+		"proveedor":     func(p *servicio.PedidoLista) { p.ProveedorID = sur },
+		"token":         func(p *servicio.PedidoLista) { p.ListaToken = "tok-otro" },
+		"vigencia":      func(p *servicio.PedidoLista) { p.VigenciaDesde = "2026-11-29" },
+		"producto":      func(p *servicio.PedidoLista) { p.Items[0].ProductoID = jamon.ID },
+		"código":        func(p *servicio.PedidoLista) { p.Items[0].CodigoProveedor = "Y2" },
+		"descripción":   func(p *servicio.PedidoLista) { p.Items[0].Descripcion = "Otra" },
+		"pack":          func(p *servicio.PedidoLista) { p.Items[0].UnidadesPorPack = 6 },
+		"precio":        func(p *servicio.PedidoLista) { p.Items[0].PrecioCostoCentavos++ },
+		"confianza":     func(p *servicio.PedidoLista) { p.Items[0].ConfianzaPB = 9400 },
+		"ítem de menos": func(p *servicio.PedidoLista) { p.Items = p.Items[:1] },
+	}
+	for nombre, cambiar := range casos {
+		t.Run(nombre, func(t *testing.T) {
+			p := base()
+			cambiar(&p)
+			if _, _, err := e.svc.GuardarListaProveedor(conCaja(t), p); !errors.Is(err, dominio.ErrClaveRepetida) {
+				t.Errorf("cambiar %s: err = %v; quiero ErrClaveRepetida", nombre, err)
+			}
+		})
+	}
+	t.Run("otro orden de ítems devuelve la carga original", func(t *testing.T) {
+		p := base()
+		p.Items[0], p.Items[1] = p.Items[1], p.Items[0]
+		c, nueva, err := e.svc.GuardarListaProveedor(conCaja(t), p)
+		if err != nil || nueva || c.ID != original.ID {
+			t.Errorf("= id %d nueva %v err %v; quiero la original %d", c.ID, nueva, err, original.ID)
+		}
+	})
+	if n := e.contar("SELECT count(*) FROM lista_proveedor_carga"); n != 1 {
+		t.Errorf("cargas = %d; quiero 1", n)
+	}
+}
+
+// RF-17, revisión F4 ronda 1 (punto 2): la comparación se corta en 500 productos y avisa con hayMas.
+func TestCatalogoListas_ComparacionTopeHayMas(t *testing.T) {
+	e := nuevoEntorno(t, true)
+	norte := e.proveedor("Corredor Norte")
+	cat := e.categoria("Almacén", "General")
+	sembrar := func(n int) {
+		t.Helper()
+		err := e.base.EnTransaccion(t.Context(), func(tx db.Ejecutor) error {
+			const ts = "2026-12-01T12:00:00.000Z"
+			if _, err := tx.ExecContext(t.Context(), `INSERT INTO lista_proveedor_carga (lista_token, clave_solicitud, hash_solicitud,
+				proveedor_id, usuario_id, dispositivo_id, vigencia_desde, items_guardados, created_at)
+				VALUES ('t', 'c', ?, ?, ?, 1, '2026-11-30', 1, ?)`, strings.Repeat("a", 64), norte, e.dueno, ts); err != nil {
+				return err
+			}
+			for i := 1; i <= n; i++ {
+				r, err := tx.ExecContext(t.Context(), `INSERT INTO producto (nombre, categoria_id, tipo, precio_venta_centavos,
+					precio_actualizado_en, created_at, updated_at) VALUES (?, ?, 'NORMAL', 100, ?, ?, ?)`,
+					fmt.Sprintf("Producto %04d", i), cat, ts, ts, ts)
+				if err != nil {
+					return err
+				}
+				id, _ := r.LastInsertId()
+				if _, err := tx.ExecContext(t.Context(), `INSERT INTO lista_proveedor_item (carga_id, proveedor_id, producto_id,
+					descripcion, precio_costo_centavos, vigencia_desde, confianza_pb, created_at)
+					VALUES (1, ?, ?, 'x', 1000, '2026-11-30', 9000, ?)`, norte, id, ts); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	sembrar(500)
+	res, mas, err := e.svc.CompararListasPagina(t.Context(), servicio.FiltroComparacion{})
+	if err != nil || len(res) != 500 || mas {
+		t.Fatalf("500 productos = %d, hayMas %v, err %v; quiero 500 y false", len(res), mas, err)
+	}
+	e.insertarProductoConCotizacion(norte, cat)
+	res, mas, err = e.svc.CompararListasPagina(t.Context(), servicio.FiltroComparacion{})
+	if err != nil || len(res) != 500 || !mas {
+		t.Fatalf("501 productos = %d, hayMas %v, err %v; quiero 500 y true", len(res), mas, err)
+	}
+	if res[0].ProductoNombre != "Producto 0001" {
+		t.Errorf("primero = %q; quiero el primero por nombre", res[0].ProductoNombre)
+	}
+	// Un lote de ids acota la consulta.
+	lote, mas, err := e.svc.CompararListasPagina(t.Context(), servicio.FiltroComparacion{ProductoIDs: []int64{res[0].ProductoID, res[1].ProductoID}})
+	if err != nil || len(lote) != 2 || mas {
+		t.Errorf("lote = %d, hayMas %v, err %v; quiero 2 y false", len(lote), mas, err)
+	}
+}
+
+func (e *entorno) insertarProductoConCotizacion(proveedor, cat int64) {
+	e.t.Helper()
+	const ts = "2026-12-01T12:00:00.000Z"
+	err := e.base.EnTransaccion(e.t.Context(), func(tx db.Ejecutor) error {
+		r, err := tx.ExecContext(e.t.Context(), `INSERT INTO producto (nombre, categoria_id, tipo, precio_venta_centavos,
+			precio_actualizado_en, created_at, updated_at) VALUES ('Producto 9999', ?, 'NORMAL', 100, ?, ?, ?)`, cat, ts, ts, ts)
+		if err != nil {
+			return err
+		}
+		id, _ := r.LastInsertId()
+		_, err = tx.ExecContext(e.t.Context(), `INSERT INTO lista_proveedor_item (carga_id, proveedor_id, producto_id,
+			descripcion, precio_costo_centavos, vigencia_desde, confianza_pb, created_at)
+			VALUES (1, ?, ?, 'x', 1000, '2026-11-30', 9000, ?)`, proveedor, id, ts)
+		return err
+	})
+	if err != nil {
+		e.t.Fatal(err)
+	}
 }
