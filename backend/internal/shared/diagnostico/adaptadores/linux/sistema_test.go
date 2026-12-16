@@ -1,4 +1,4 @@
-// T-PC6-12: el Sistema real sobre una raíz temporal.
+// T-PC6-12 (RNF-04, RNF-05, RNF-15): el Sistema real sobre una raíz temporal.
 package linux
 
 import (

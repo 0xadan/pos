@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F4 — revisión |
-| Próximo paso | revisores alcance y seguridad (+ pruebas) → `04-revision.md` |
+| Fase actual | F5 — verificación |
+| Próximo paso | verificador → `05-verificacion.md` (make test, make lint) |
 | Plan aprobado | sí (Dueño delegado, ronda 1 con 3 cambios aplicados, 2026-12-16) |
 | Commit base | a463c9bd5da98d3873c95ac1650aa2883194bc86 |
 | Etapa | PC-6 |
@@ -11,7 +11,7 @@
 | Modo | backend (nivel 4; carril c4, motor claude) |
 | Riesgo | normal (no toca dinero, cobros, fiscal, estados, outbox, migraciones ni cripto) |
 | Diseño | no aplica (comando de consola) |
-| Revisores previstos | alcance, seguridad, verificador |
+| Revisores | alcance, seguridad |
 
 ## Preguntas abiertas
 - Reservas: ADR 0070.
@@ -27,3 +27,4 @@
 | 2026-12-16 | arquitecto (claude) | F2 | `02-plan.md`: subcomando `diagnostico [imprimir]`, paquete `shared/diagnostico` con puertos `Sistema` y `Carga`, 13 chequeos, plan de pruebas completo, riesgo normal. |
 | 2026-12-16 | Dueño delegado (fable) | F2 | Parada 1: `CAMBIOS` (UPS ⚠, `POS_ARCA=falso` ⚠, cuatro rutas `POS_DIR_*` en la carga) aplicados en `02-plan.md`; con eso, aprobado. ADR 0070 reservado. |
 | 2026-12-16 | qa-pruebas ×2 + dev-backend ×2 (claude) | F3 | Tanda A (chequeos, 18 pruebas) y B (subcomando + carga real, 6 pruebas, ~21 s) en verde; vet/staticcheck/gofmt limpios. |
+| 2026-12-16 | revisor-alcance, revisor-seguridad, dev-backend, documentador (claude) | F4/F6 | Ronda 1: 1 importante y 8 menores corregidos (`04-revision.md`). CHANGELOG, ADR 0070, CLAUDE.md, `06-cierre.md`. |
