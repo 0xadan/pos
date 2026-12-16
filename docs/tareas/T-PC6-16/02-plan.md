@@ -5,7 +5,7 @@
 
 ## Diseño
 - Tabla `entorno_arca` de **una sola fila** (`id = 1`): `entorno TEXT NOT NULL CHECK (entorno IN ('homologacion','produccion','falso'))`, `actualizado_en TEXT NOT NULL` (UTC, mismo GLOB que el resto), `STRICT`. No es tabla de registro (es configuración que se fija sola); la migración no toca `comprobante_fiscal` ni `outbox`.
-- **Base virgen** = `SELECT count(*) FROM comprobante_fiscal` = 0 **y** ningún `outbox` con `evento IN ('VentaFacturacionPedida','CobroCCFacturacionPedida','CobroRecibidoFacturacionPedida','ComprobanteEmisionPedida') AND estado <> 'PROCESADO'` (igual que el runbook, más el de emisión).
+- **Base virgen** = `SELECT count(*) FROM comprobante_fiscal` = 0 **y** ningún `outbox` con `evento IN ('VentaConfirmada','VentaFacturacionPedida','CobroCCFacturacionPedida','CobroRecibidoFacturacionPedida','ComprobanteEmisionPedida') AND estado <> 'PROCESADO'`. `VentaConfirmada` entra entero (con o sin política: lo más simple y conservador), porque el repartidor publica `VentaFacturacionPedida` al procesarlo (abogado del diablo, ronda 1).
 - **Regla (dominio, función pura)** `dominio.DecidirEntornoARCA(guardado string, virgen bool, actual string) (registrar bool, err error)`:
   | virgen | guardado | actual | resultado |
   | :--- | :--- | :--- | :--- |
@@ -30,21 +30,21 @@
 | `backend/internal/fiscal/adaptadores/sqlite/entorno.go` (+ `_test.go`) | Virgen, lectura/escritura en una transacción |
 | `backend/cmd/server/arca.go`, `main.go` | Llamada en el arranque |
 | `backend/cmd/server/entorno_arca_test.go` | `run()` de punta a punta |
-| `docs/runbooks/produccion-arca.md` | Paso 1 al día |
+| `docs/runbooks/produccion-arca.md` | Paso 1 al día: el segundo `SELECT` suma `VentaConfirmada` y `ComprobanteEmisionPedida` (igual que el chequeo automático) |
 
 ## Pruebas (tandas)
 **Tanda 1 — dominio** (`entorno_test.go`, tabla, cita RF-09/RF-10/RF-11 y T-PC6-16): las 5 filas de la regla con los 3 modos (9 combinaciones virgen × guardado no vacío + vacío); que cada error nombre el guardado, el actual y el paso del runbook; modo desconocido → error.
 **Tanda 2 — integración:**
 - migración: inserta `homologacion`; rechaza `id = 2`, `entorno = 'otro'` y fecha sin formato; `comprobante_fiscal` y `outbox` sin cambios de esquema.
-- sqlite: base vacía registra; base con 1 `comprobante_fiscal` → no virgen; cada uno de los 4 eventos en `PENDIENTE`, `EN_PROCESO` y `ERROR` → no virgen; `PROCESADO` → virgen; otro evento (`TicketImpresionPedida`) pendiente → virgen; virgen con guardado distinto lo reescribe; base vieja + `produccion` → error y **no escribe**; error de mismatch **no escribe**.
-- `cmd/server` (`run()`, adaptadores falsos y transporte solo-loopback): A1 base con comprobante sembrado y `entorno_arca=homologacion`, `POS_ARCA=produccion` → `run` devuelve error, stderr contiene `no arranca` y `runbooks/produccion-arca.md`, no escucha; A3 igual con solo un evento `VentaFacturacionPedida` pendiente; A4 `produccion` guardado + `POS_ARCA=falso` → no arranca; A2 base nueva con `POS_ARCA=falso` arranca y queda `falso` guardado. (Arrancar de verdad con `produccion` se prueba en la capa sqlite, para no armar clientes reales en `run`.)
+- sqlite: base vacía registra; base con 1 `comprobante_fiscal` → no virgen; cada uno de los 5 eventos en `PENDIENTE`, `EN_PROCESO` y `ERROR` → no virgen; `PROCESADO` → virgen; otro evento (`TicketImpresionPedida`) pendiente → virgen; virgen con guardado distinto lo reescribe; base vieja + `produccion` → error y **no escribe**; error de mismatch **no escribe**.
+- `cmd/server` (`run()`, adaptadores falsos y transporte solo-loopback): A1 base con comprobante sembrado y `entorno_arca=homologacion`, `POS_ARCA=produccion` → `run` devuelve error, stderr contiene `no arranca` y `runbooks/produccion-arca.md`, no escucha; A3 igual con solo un evento `VentaFacturacionPedida` pendiente; A3b igual con solo un `VentaConfirmada` pendiente con política; A4 `produccion` guardado + `POS_ARCA=homologacion` (caso literal del *Acepta*; corta antes de cualquier red) y + `falso` → no arranca; en los que no arrancan, el evento sembrado sigue `PENDIENTE` con `intentos = 0` (no corrió el worker); A2 base nueva con `POS_ARCA=falso` arranca y queda `falso` guardado. (Arrancar de verdad con `produccion` se prueba en la capa sqlite, para no armar clientes reales en `run`.)
 - Que las pruebas existentes de `cmd/server` sigan en verde (todas con `falso`).
 
 ## Comandos
 `go test ./backend/internal/fiscal/... ./backend/migrations/... ./backend/cmd/server/...`, `make test`, `make lint`. e2e: no aplica (modo backend, sin cambio de contrato; las e2e arrancan con `falso` y base nueva).
 
 ## ADR y documentación
-- ADR nuevo (número reservado al aprobar): «Entorno de ARCA guardado en la base» (regla de virgen, base vieja, coincidencia exacta). Cierra el riesgo abierto del ADR 0049.
+- ADR nuevo (número reservado al aprobar): «Entorno de ARCA guardado en la base» (regla de virgen, base vieja, coincidencia exacta). Cierra el riesgo abierto del ADR 0049. Dice explícito: una base vieja con comprobantes no tiene salida a producción (hoy no hay ninguna en producción) y una base vieja arrancada en `homologacion` adopta ese modo aunque sus comprobantes fueran de `falso` (inocuo: nunca llega a producción).
 - `CLAUDE.md`: una línea en ARCA/WSAA (el arranque compara `POS_ARCA` con el entorno de la base). CHANGELOG.
 
 ## Revisores F4
