@@ -76,6 +76,7 @@ import (
 	posusuarios "pos/backend/internal/pos/adaptadores/usuarios"
 	pos "pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/atajos"
+	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/config"
 	"pos/backend/internal/shared/configuracion"
@@ -606,6 +607,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	mux := servidor.NuevoMux(version,
 		sesion.Rutas(svcSesion, difusor, logger),
 		usuarios.Rutas(ini.usuarios, logger),
+		auditoria.Rutas(ini.auditoria, logger),
 		tiemporeal.Rutas(difusor, svcSesion, version, tiemporeal.Opciones{}, logger),
 		web.Rutas(web.Interfaz(), addr),
 		catalogohttp.RutasConRegistro(svcCatalogo, logger),

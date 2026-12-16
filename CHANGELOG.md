@@ -4,6 +4,12 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- T-PC6-06: **tablero de auditoría por API** (solo por dentro; la pantalla llega después, así que por ahora se consulta con la API).
+  - Podés pedir el registro de las acciones sensibles de un período (hasta un año, con fecha de hoy en hora argentina), del más nuevo al más viejo y de a páginas.
+  - Filtros por fecha, por acción y por usuario. El filtro de usuario incluye también a los que ya dimos de baja.
+  - Cada entrada muestra quién la hizo, quién la autorizó con PIN, desde qué dispositivo y el detalle de lo que pasó, con los datos secretos ocultos.
+  - Solo lo puede consultar el Dueño. Es de solo lectura: no cambia nada y la consulta no queda registrada.
+  - Se prueba con pruebas automáticas dentro de `make test`, sin internet.
 - T-PC6-03: **agenda de proveedores: pagos pendientes, aviso de vencimiento y pedido contra recibido** (solo por dentro; la pantalla llega después). Solo lo ves vos.
   - Anotás lo que le debés a un proveedor: concepto, monto y fecha de vencimiento. Lo marcás como pagado o lo anulás. Si te equivocás, cargás otro pago: un pago ya pagado o anulado no se vuelve a abrir.
   - Marcar un pago como pagado no toca la caja: si lo pagaste en efectivo, sigue registrándose con `Y` como hasta ahora.
