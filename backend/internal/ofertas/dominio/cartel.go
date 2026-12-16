@@ -2,7 +2,6 @@ package dominio
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 
@@ -61,10 +60,7 @@ func unir(xs []string) string {
 
 func textoProducto(it ItemOferta) string {
 	if it.TipoProducto == TipoProductoPesable {
-		if it.CantidadMilesimas >= 1000 {
-			return decimal(int64(it.CantidadMilesimas)) + " kg de " + it.Nombre
-		}
-		return strconv.FormatInt(int64(it.CantidadMilesimas), 10) + " g de " + it.Nombre
+		return textoPesable(it)
 	}
 	if it.CantidadMilesimas == 1000 {
 		return it.Nombre
@@ -74,7 +70,7 @@ func textoProducto(it ItemOferta) string {
 
 func vigenciaCartel(o Oferta, zona *time.Location) string {
 	const formato = "02/01/2006"
-	d, h := o.VigenciaDesde.In(zona).Format(formato), o.VigenciaHasta.In(zona).Format(formato)
+	d, h := o.VigenciaDesde.In(zona).Format(formato), ultimoDiaVigencia(o.VigenciaHasta, zona).Format(formato)
 	if d == h {
 		return "Válida el " + d
 	}

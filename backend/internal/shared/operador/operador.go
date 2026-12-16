@@ -5,6 +5,12 @@ package operador
 
 import "context"
 
+// Roles de un operador (usuario.rol).
+const (
+	RolDueno  = "DUENO"
+	RolCajero = "CAJERO"
+)
+
 // Operador es quien está operando un dispositivo.
 type Operador struct {
 	UsuarioID       int64

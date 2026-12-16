@@ -1,6 +1,10 @@
 package dominio
 
-import "time"
+import (
+	"time"
+
+	"pos/backend/internal/shared/reloj"
+)
 
 // EstadoCert es el estado de vigencia de un certificado.
 type EstadoCert string
@@ -19,10 +23,7 @@ const DiasAlertaCertificado = 30
 // zonaBA devuelve America/Argentina/Buenos_Aires; si la base de zonas no
 // está, usa -03:00 fijo (Argentina no tiene horario de verano).
 func zonaBA() *time.Location {
-	if z, err := time.LoadLocation("America/Argentina/Buenos_Aires"); err == nil {
-		return z
-	}
-	return time.FixedZone("-03", -3*60*60)
+	return reloj.ZonaAR()
 }
 
 // EstadoCertificado informa el estado y los días calendario restantes

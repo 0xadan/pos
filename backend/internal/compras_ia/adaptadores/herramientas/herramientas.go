@@ -32,13 +32,7 @@ const (
 	sinProducto    = "Sin producto / varios"
 )
 
-var zona = func() *time.Location {
-	l, err := time.LoadLocation("America/Argentina/Buenos_Aires")
-	if err != nil {
-		return time.FixedZone("America/Argentina/Buenos_Aires", -3*60*60)
-	}
-	return l
-}()
+var zona = reloj.ZonaAR()
 
 // herramienta es una función de lectura declarada con una función.
 type herramienta struct {

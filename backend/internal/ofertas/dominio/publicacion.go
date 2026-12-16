@@ -24,7 +24,7 @@ func TextoPropuesto(o Oferta, loc *time.Location) string {
 	case TipoCruzada:
 		menos := dinero.FormatearPantalla(o.DescuentoCentavos)
 		if o.DescuentoPB != 0 {
-			menos = porcentajeTexto(o.DescuentoPB)
+			menos = FormatearPorcentaje(o.DescuentoPB)
 		}
 		desc = "Llevando " + strings.Join(textosItems(o.Items, RolDisparador), " + ") + ", " +
 			strings.Join(textosItems(o.Items, RolComplemento), " + ") + " con " + menos + " menos."
@@ -35,7 +35,7 @@ func TextoPropuesto(o Oferta, loc *time.Location) string {
 // TextoVigencia escribe la vigencia en hora local: el último día es el de hasta − 1 ms.
 func TextoVigencia(desde, hasta time.Time, loc *time.Location) string {
 	d := desde.In(loc)
-	h := hasta.Add(-time.Millisecond).In(loc)
+	h := ultimoDiaVigencia(hasta, loc)
 	if d.Year() == h.Year() && d.YearDay() == h.YearDay() {
 		return "Válido solo el " + d.Format("02/01") + "."
 	}
@@ -62,11 +62,7 @@ func textosItems(items []ItemOferta, rol Rol) []string {
 
 func textoItem(it ItemOferta) string {
 	if it.TipoProducto == TipoProductoPesable {
-		g := int64(it.CantidadMilesimas)
-		if g < 1000 {
-			return fmt.Sprintf("%d g de %s", g, it.Nombre)
-		}
-		return decimal(g) + " kg de " + it.Nombre
+		return textoPesable(it)
 	}
 	if it.CantidadMilesimas == 1000 {
 		return it.Nombre
@@ -81,12 +77,4 @@ func decimal(n int64) string {
 		return strconv.FormatInt(ent, 10)
 	}
 	return strconv.FormatInt(ent, 10) + "," + strings.TrimRight(fmt.Sprintf("%03d", frac), "0")
-}
-
-func porcentajeTexto(pb dinero.PuntosBasicos) string {
-	ent, dec := int64(pb)/100, int64(pb)%100
-	if dec == 0 {
-		return strconv.FormatInt(ent, 10) + " %"
-	}
-	return strconv.FormatInt(ent, 10) + "," + strings.TrimRight(fmt.Sprintf("%02d", dec), "0") + " %"
 }

@@ -36,15 +36,15 @@ func (s *Servicio) autorizarConPIN(ctx context.Context, accion, faltaPIN string,
 	aut, err := s.pin.RequierePIN(ctx, usuarios.Solicitud{
 		Accion: accion, OperadorID: operadorID, DispositivoID: disp.ID, PIN: pin,
 	})
-	switch {
-	case err == nil:
+	if err == nil {
 		return aut.AutorizadoPor, nil
+	}
+	if e, ok := usuarios.TraducirErrorPIN(err); ok {
+		return 0, &dominio.Error{Codigo: e.Codigo, Mensaje: e.Mensaje}
+	}
+	switch {
 	case usuarios.EsBloqueo(err):
 		return 0, err
-	case errors.Is(err, usuarios.ErrFormatoPIN):
-		return 0, &dominio.Error{Codigo: "pin_formato", Mensaje: usuarios.ErrFormatoPIN.Error()}
-	case errors.Is(err, usuarios.ErrPINIncorrecto):
-		return 0, &dominio.Error{Codigo: "pin_incorrecto", Mensaje: usuarios.ErrPINIncorrecto.Error()}
 	case errors.Is(err, usuarios.ErrSinDueno), errors.Is(err, usuarios.ErrPINSinConfigurar):
 		return 0, dominio.ErrFaltaDueno
 	}

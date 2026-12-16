@@ -52,7 +52,7 @@ El Dueño, entrado con su PIN en el dispositivo, le pregunta al asistente en len
 ## Contrato de la API (cookie `pos_sesion`; todas solo Dueño verificado; Cajero → 403 `sin_permiso` «Esto lo puede hacer solo el Dueño.»)
 | Ruta | Pide | Devuelve | Errores |
 | :--- | :--- | :--- | :--- |
-| `GET /api/asistente/estado` | — | `{disponible, motivo: null\|"desactivado"\|"ia_desactivada"\|"sin_clave"\|"clave_danada", modelo, cupo_diario, usados_hoy, max_pasos:6, plazo_segundos:90, ocupado, envia_costos, herramientas:[{nombre, descripcion}]}` | 403 `dueno_sin_verificar` |
+| `GET /api/asistente/estado` | — | `{disponible, motivo: null\|"desactivado"\|"ia_desactivada"\|"sin_clave"\|"clave_danada", modelo, cupo_diario, usados_hoy, max_pasos:6, plazo_segundos:90, ocupado, herramientas:[{nombre, descripcion}]}` | 403 `dueno_sin_verificar` |
 | `POST /api/asistente/mensajes` | `{"conversacion_id": null\|n, "texto": "…"}` | 200 `{conversacion_id, pedido:{id,texto,created_at}, respuesta:{id,texto,estado,created_at}, pasos:[{id,numero,herramienta,argumentos,estado,resultado,filas,recortado,created_at}], cupo:{usados,total}}` (los avisos sin conexión, corte, etc. vienen en `respuesta.estado` y `respuesta.texto`) | 400 `datos_invalidos`; 403 `dueno_sin_verificar`; 404 `conversacion_no_existe`; 409 `asistente_desactivado`, `ia_desactivada`, `ia_sin_clave`, `asistente_ocupado`; 429 `cupo_agotado` |
 | `POST /api/asistente/cancelar` | `{}` | 204 | 403; 409 `sin_consulta_en_curso` |
 | `GET /api/asistente/conversaciones?antes_de_id=&limite=20` (1–50) | — | `{conversaciones:[{id, created_at, primera_pregunta (≤120 letras), mensajes, ultimo_estado}], siguiente_antes_de_id}` | 400, 403 |

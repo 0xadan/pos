@@ -1,6 +1,6 @@
 # 0039 — ARCA: cola por CUIT + PV e idempotencia de la emisión (candado en memoria, red en la base)
 
-- Estado: aceptada (2026-12-11). Pendiente de confirmar en T-PC3-10 (homologación real): los supuestos de `FECompConsultar` marcados en Consecuencias. Pendiente del Dueño: cómo se destraba una serie bloqueada por un incidente (se propone en T-PC3-08).
+- Estado: aceptada (2026-12-11). Pendiente de confirmar en T-PC3-10 (homologación real): los supuestos de `FECompConsultar` marcados en Consecuencias. Cómo se destraba una serie bloqueada por un incidente: resuelto por ADR 0045 (PIN y auditoría; T-PC3-08).
 - Tarea: T-PC3-03
 - Requisitos: RN-04 (solo como restricción de datos), RN-10, RN-11, RN-19, RNF-04, CP-24
 

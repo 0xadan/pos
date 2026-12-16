@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"pos/backend/internal/shared/usuarios"
+	"slices"
 	"strconv"
 	"time"
 	"unicode/utf8"
@@ -125,6 +126,17 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		mux.HandleFunc("POST /api/pedidos/{id}/descartar", m.descartarPedido)
 		mux.HandleFunc("POST /api/pedidos/{id}/enviar", m.enviarPedido)
 
+		// T-PC6-03: agenda de proveedores (RF-90, RF-43), solo Dueño.
+		mux.HandleFunc("GET /api/pedidos/{id}/comparacion", m.compararPedido)
+		mux.HandleFunc("POST /api/pedidos/{id}/recibido", m.pedidoRecibido)
+		mux.HandleFunc("POST /api/pedidos/{id}/anular", m.anularPedido)
+		mux.HandleFunc("GET /api/pagos-pendientes", m.listarPagosPendientes)
+		mux.HandleFunc("POST /api/pagos-pendientes", m.altaPagoPendiente)
+		mux.HandleFunc("GET /api/pagos-pendientes/avisos", m.avisosPagosPendientes)
+		mux.HandleFunc("GET /api/pagos-pendientes/{id}", m.verPagoPendiente)
+		mux.HandleFunc("POST /api/pagos-pendientes/{id}/pagado", m.pagoPagado)
+		mux.HandleFunc("POST /api/pagos-pendientes/{id}/anular", m.anularPagoPendiente)
+
 		// T-PC1-07: aplicar lo confirmado de la categorización con IA.
 		mux.HandleFunc("POST /api/catalogo/categorizacion/aplicar", m.aplicarCategorizacion)
 	}
@@ -209,15 +221,15 @@ func enteroParam(w http.ResponseWriter, r *http.Request, nombre string) (int64, 
 
 // leerCompleto lee un cuerpo JSON que trae exactamente los campos indicados
 // (PUT completo, resolución 7): si falta o sobra uno, datos_invalidos. El
-// valor de campos dice si admite null.
-func leerCompleto(w http.ResponseWriter, r *http.Request, destino any, campos map[string]bool) bool {
+// valor de campos dice si admite null. Los opcionales pueden faltar (y admiten null).
+func leerCompleto(w http.ResponseWriter, r *http.Request, destino any, campos map[string]bool, opcionales ...string) bool {
 	var crudo map[string]json.RawMessage
 	if err := servidor.LeerJSON(w, r, &crudo); err != nil || crudo == nil {
 		invalido(w, "Los datos enviados no son válidos.")
 		return false
 	}
 	for k := range crudo {
-		if _, ok := campos[k]; !ok {
+		if _, ok := campos[k]; !ok && !slices.Contains(opcionales, k) {
 			invalido(w, "Sobra el dato "+recortarClave(k)+".")
 			return false
 		}

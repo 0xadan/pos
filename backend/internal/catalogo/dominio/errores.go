@@ -39,6 +39,13 @@ var (
 	// Pedidos al proveedor (T-PC6-02, RF-90).
 	ErrPedidoNoEditable = &Error{"pedido_no_editable", "Ese pedido ya se envió y no se puede editar."}
 	ErrPedidoYaEnviado  = &Error{"pedido_ya_enviado", "Ese pedido ya fue enviado."}
+	// Agenda de proveedores (T-PC6-03, RF-90, RF-43).
+	ErrSolicitudRepetida   = &Error{"solicitud_repetida", "Esa carga ya se hizo con otros datos. Actualizá la pantalla."}
+	ErrPedidoNoEnviado     = &Error{"pedido_no_enviado", "Ese pedido todavía no se envió."}
+	ErrPedidoCerrado       = &Error{"pedido_cerrado", "Ese pedido ya está cerrado."}
+	ErrPedidoOtroProveedor = &Error{"pedido_otro_proveedor", "Ese pedido es de otro proveedor."}
+	ErrPedidoAnulado       = &Error{"pedido_anulado", "Ese pedido está anulado."}
+	ErrPedidoConCompras    = &Error{"pedido_con_compras", "Ese pedido ya tiene compras: marcalo como recibido."}
 	// Variantes de padre_inactivo con mensaje propio (T-PC1-05 b).
 	ErrProductoDeBaja  = &Error{CodigoPadreInactivo, "El producto está dado de baja."}
 	ErrProveedorDeBaja = &Error{CodigoPadreInactivo, "El proveedor está dado de baja."}

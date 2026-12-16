@@ -233,11 +233,11 @@ func (m *manejador) fallo(w stdhttp.ResponseWriter, err error) {
 		return
 	}
 	var lim dominio.ErrLimite
+	if e, ok := usuarios.TraducirErrorPIN(err); ok {
+		servidor.ResponderError(w, e.Estado, e.Codigo, e.Mensaje)
+		return
+	}
 	switch {
-	case errors.Is(err, usuarios.ErrFormatoPIN):
-		servidor.ResponderError(w, stdhttp.StatusBadRequest, "pin_formato", usuarios.ErrFormatoPIN.Error())
-	case errors.Is(err, usuarios.ErrPINIncorrecto):
-		servidor.ResponderError(w, stdhttp.StatusForbidden, "pin_incorrecto", usuarios.ErrPINIncorrecto.Error())
 	case errors.Is(err, dominio.ErrFraseVacia):
 		servidor.ResponderError(w, stdhttp.StatusBadRequest, "frase_vacia", "Escribí la frase.")
 	case errors.Is(err, dominio.ErrFrasesDistintas):
