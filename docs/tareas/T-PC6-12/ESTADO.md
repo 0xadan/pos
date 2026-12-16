@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F1 — análisis |
-| Próximo paso | analista-requisitos → `01-analisis.md` |
+| Fase actual | F2 — plan |
+| Próximo paso | arquitecto + qa-pruebas → `02-plan.md` |
 | Plan aprobado | no |
 | Commit base | a463c9bd5da98d3873c95ac1650aa2883194bc86 |
 | Etapa | PC-6 |
@@ -23,3 +23,4 @@
 | Fecha | Herramienta / agente | Fase | Nota |
 | :--- | :--- | :--- | :--- |
 | 2026-12-16 | Claude Code (carril c4, motor claude, autónomo) | F0 | Inicio en `tarea/T-PC6-12` desde `main` (`a463c9b`). Tags `backend-pc-4` y `backend-pc-5` presentes. |
+| 2026-12-16 | analista-requisitos (claude) | F1 | `01-analisis.md`: 12 chequeos, solo backend (consola, sin pantalla ni API), 10 huecos con opción conservadora. |
