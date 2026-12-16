@@ -40,7 +40,7 @@ Opción C.
 9. **Mensajes** en rioplatense, con el motivo y lo que hay que hacer: uno para «comprobantes de prueba y producción», otro para «comprobantes de producción con otro POS_ARCA» y otro para «homologación ↔ falso».
 
 ## Límites (aceptados)
-- **Datos de prueba sin rastro fiscal no frenan.** Las ventas en efectivo o fiado de prueba que no se facturaron, y los cobros recibidos de prueba que no se facturaron, no son comprobantes ni eventos pendientes. En producción se podrían facturar a mano con `C`, `Alt+W` o «Facturar». Por eso el runbook sigue pidiendo una instalación nueva. Ampliar el freno a esos datos es alcance nuevo (ver `docs/ideas.md`).
+- **Datos de prueba sin rastro fiscal no frenan.** Las ventas en efectivo o fiado de prueba que no se facturaron, y los cobros recibidos de prueba marcados «No es venta» (`NoEsVenta`, que se pueden reabrir a `ARevisar`), no son comprobantes, eventos ni cobros pendientes. En producción se podrían facturar a mano con `C`, `Alt+W` o «Facturar». Por eso el runbook sigue pidiendo una instalación nueva. Ampliar el freno a esos datos es alcance nuevo (ver `docs/ideas.md`).
 - **Una base de producción virgen arrancada en `falso`** registra `falso`. Si después factura algo, queda atada a `falso` y no pasa a producción. Es lo que se quiere: en el local `falso` no sirve.
 - **No mira el CUIT ni el punto de venta.** La regla es por base y por modo.
 
@@ -50,7 +50,7 @@ Opción C.
 - `pos-server homologacion` no cambia: usa su base propia y no abre la del local.
 - `docs/runbooks/produccion-arca.md`, paso 1: el arranque frena solo; los dos `SELECT` quedan como chequeo previo.
 - `CLAUDE.md`: una oración en el bullet de ARCA/WSAA sobre la comparación con `entorno_arca`.
-- Estado del código: la regla de la sección 2 (eventos de facturación y cobros recibidos pendientes, más `intento_cobro` abierto) se implementa en la ronda 1 de revisión de T-PC6-16. Hasta que entre, el código solo cuenta los comprobantes y los cinco eventos de facturación (commit `c933473`).
+- Estado del código: la regla de la sección 2 completa (comprobantes, cinco eventos de facturación, cobros recibidos pendientes e `intento_cobro` abierto) está implementada desde la ronda 1 de revisión de T-PC6-16 (commit `fcca652`).
 
 ## Cómo se revierte
 Quitar la llamada a `verificarEntornoARCA` en `run()` (`backend/cmd/server/arca.go`). La tabla queda vacía y no afecta a nada. Quitar la oración de `CLAUDE.md` y regenerar los adaptadores. Borrar la tabla exige una migración nueva que la elimine: las migraciones aplicadas no se editan.
