@@ -3,7 +3,7 @@
 | Campo | Valor |
 | :--- | :--- |
 | Fase actual | F2 — plan para el Dueño delegado |
-| Próximo paso | Parada 1 (Dueño delegado) |
+| Próximo paso | Parada 1, ronda 2 (Dueño delegado) |
 | Plan aprobado | pendiente |
 | Commit base | 6fc70ced7ce014edc7dbf1ca1d724b63382478e6 |
 | Etapa | PC-6 |
@@ -23,3 +23,4 @@
 | Fecha | Herramienta / agente | Fase | Nota |
 | :--- | :--- | :--- | :--- |
 | 2026-12-16 | Claude Code (motor claude, carril c1) | F0–F2 | Análisis y plan por el orquestador con el código a la vista |
+| 2026-12-16 | Claude Code (motor claude, carril c1) | F2 | Dueño delegado ronda 1: CAMBIOS (stdin, producción en pruebas, A6 por checksum, unidad inválida, runbook) → aplicados al plan |

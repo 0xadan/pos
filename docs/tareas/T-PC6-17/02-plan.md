@@ -30,6 +30,13 @@
 2. A6 en `test_actualizar_y_rollback_cp33`: instalación con `POS_ARCA=falso`; después de `actualizar.sh` (éxito y rollback) la unidad sigue con `POS_ARCA=falso`.
 3. `test_instalar_idempotente_sistema`: la unidad contiene una línea `Environment=POS_ARCA=homologacion` (sin variable).
 
+## Cambios de la Parada 1 (ronda 1, Dueño delegado)
+1. **Sin colgarse en una terminal:** `instalacion_test.sh` hace `exec </dev/null` antes de `compilar_binarios`; solo A2 usa `correr_pty` para la pregunta.
+2. **Nunca el servidor en producción en las pruebas:** los casos con `produccion` (A5, A2) corren en un entorno aparte con `STUB_SYSTEMCTL_REAL_POS=0`, pasan `POS_ARCA=produccion` en línea (sin `export`) y no llaman a `primer-arranque.sh` ni arrancan el servicio.
+3. **A6:** la comparación es sobre el texto de la unidad: `sha256sum` de `pos.service` antes y después de `actualizar.sh` (éxito y rollback) igual, y la línea `Environment=POS_ARCA=falso` sigue.
+4. **A9 (nuevo):** reinstalar sin variable sobre una unidad con `POS_ARCA=prod` editado a mano → corta con ≠ 0 sin tocar la unidad (mismo `sha256sum`) ni lo demás.
+5. **Runbook paso 2:** reinstalar con `sudo POS_ARCA=produccion scripts/instalar.sh` (o elegirlo en la pregunta), después `sudo systemctl restart pos.service` y mirar en el registro la línea `ARCA` con `modo=produccion`.
+
 ## Comandos
 `bash scripts/mint/instalacion_test.sh`, `make test`, `make lint`. Sin e2e (no toca la caja).
 
