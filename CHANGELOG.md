@@ -4,6 +4,12 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- T-PC6-06: **tablero de auditoría por API** (solo por dentro; la pantalla llega después, así que por ahora se consulta con la API).
+  - Podés pedir el registro de las acciones sensibles de un período (hasta un año, con fecha de hoy en hora argentina), del más nuevo al más viejo y de a páginas.
+  - Filtros por fecha, por acción y por usuario. El filtro de usuario incluye también a los que ya dimos de baja.
+  - Cada entrada muestra quién la hizo, quién la autorizó con PIN, desde qué dispositivo y el detalle de lo que pasó, con los datos secretos ocultos.
+  - Solo lo puede consultar el Dueño. Es de solo lectura: no cambia nada y la consulta no queda registrada.
+  - Se prueba con pruebas automáticas dentro de `make test`, sin internet.
 - T-PC6-11: **pruebas de fallas y aviso del backup del Cierre Z cortado** (no cambia cómo se usa la caja).
   - Si el programa se corta justo al cerrar la caja (Cierre Z) antes de guardar el backup, al volver a abrir avisa que ese backup no se hizo. Al restaurar un backup en una PC nueva ese aviso no sale por error.
   - Se agregaron pruebas automáticas que cortan el programa de golpe (como un corte de luz) a mitad de una venta, con un cobro QR o Point abierto y durante la impresión. Después revisan que no queden ventas a medias, cobros duplicados ni tickets perdidos.
