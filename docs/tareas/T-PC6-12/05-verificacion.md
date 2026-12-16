@@ -79,5 +79,14 @@ Resultado: 5 OK, 5 fallas, 3 avisos.
 - El renglón «CUPS» solo revisa el módulo `usblp`, y CLAUDE.md dice que no se da de alta en CUPS. Ajustar la etiqueta.
 - `06-cierre.md` propone `Co-Authored-By: Claude Opus 5.5`. El commit real debe llevar la atribución vigente (Haiku 5.5).
 
+## Reverificación sobre HEAD `d720002` (después del hallazgo 11)
+| Comando | Resultado |
+| :--- | :--- |
+| `make test` | ✅ EXIT 0. Go: 103 líneas `ok` (incluye kit), 31 sin pruebas, 0 `FAIL`. Vitest: 122 archivos, 3669 pruebas. Kit: 71 pruebas, `instalacion_test` ok |
+| `make lint` | ✅ EXIT 0. eslint y svelte-check: 924 archivos, 0 errores, 0 avisos; `go vet` y `staticcheck` limpios |
+| `guardarrailes.py --base a463c9b` | ✅ 26 archivos, 0 errores, 1 aviso (el mismo de `pruebaimpresora.go:242`, fuera del diff) |
+
+La observación «RAM y búsqueda sin causa» quedó resuelta (hallazgo 11 de `04-revision.md`). La de «CUPS» queda como menor; la atribución del commit es la vigente de la sesión.
+
 ## Veredicto
 **LISTO PARA CERRAR**. `make test` y `make lint` en verde, guardarraíles sin errores y trazabilidad 5/5, con la corrida a mano del binario confirmada. Las observaciones son menores y no bloquean.
