@@ -69,7 +69,7 @@ func (a *Adaptador) ProductosParaOferta(ctx context.Context, q db.Ejecutor, ids 
 		} else {
 			pb, visto := categorias[p.CategoriaID]
 			if !visto {
-				c, err := a.svc.Categoria(ctx, p.CategoriaID)
+				c, err := a.svc.CategoriaEn(ctx, q, p.CategoriaID)
 				if err != nil {
 					return nil, err
 				}
