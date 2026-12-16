@@ -141,8 +141,8 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 
 - Corrección del backend pedida por el Dueño (2026-12-15, al aprobar el diseño), antes de programar esta pantalla: `texto_propuesto` de `GET /api/ofertas/{id}/publicacion` no repite la oferta — «¡Oferta! <título>» y en otra línea `vigencia_texto` (hoy suma una segunda línea con cantidad, producto y precio). Aviso de oferta en borrador o vencida: «Esta oferta no está vigente.».
 
-## T-PC5-03 — Carteles A4/PDF
-- Pantalla o sección: botón «Cartel A4» en cada oferta de la pantalla de Ofertas (lista y detalle), solo para el Dueño.
+## T-PC5-03 — Carteles de ofertas (A4/PDF y Epson 80 mm)
+- Pantalla o sección: botón «Cartel» en cada oferta de la pantalla de Ofertas (lista y detalle), solo para el Dueño.
 - Rutas: `GET /api/ofertas/{id}/cartel.pdf` (abre el PDF inline para ver e imprimir). Contrato en `docs/tareas/T-PC5-03/02-plan.md` → «Contrato de la API».
 - Teclas: ninguna (si el Dueño quiere una, se define con la pantalla en `config/atajos.json`).
 - Falta probar en pantalla: aceptación de RF-16 (sin escenario ni CP propio; Playwright: abrir el cartel de una oferta desde la lista y ver que la respuesta es `application/pdf`). En Tauri, verificar si el webview muestra el PDF o hay que abrirlo con el visor del sistema.
