@@ -7,6 +7,7 @@ Lo leen los carriles en cada iteración (`.agents/flujos/autonomo.md`). **Manten
 - Pendientes tuyos: `docs/tareas/PARA-EL-DUENO.md`.
 
 ## Decisiones del Dueño
+- (2026-12-15) **Motores:** los carriles pueden correr con Claude Code o Antigravity (`agy`). Las tareas de riesgo alto y los cierres de etapa, solo con Claude.
 - (2026-12-15) **Orden:** primero la app completa, después se lleva al local a probar. Entra todo el plan menos Payway (T-PC6-07, fuera); stock (T-PC6-04) y borradores del asistente (T-PC6-09) van al final de PC-6. T-PC4-06 pasa a la validación final.
 - (2026-12-15) **Diseño en Claude Design; el código, después de aprobado.** Caja, cobro, ofertas y cierre los aprueba solo el Dueño; las secundarias, también el Dueño delegado.
 - (2026-12-15) **GitHub:** `carril.sh integrar` sube `main` sola. Ningún otro push.

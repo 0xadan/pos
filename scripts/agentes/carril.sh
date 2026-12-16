@@ -42,6 +42,7 @@ cmd_lanzar() {
   corriendo "$n" && return 0
   local r; r="$(ruta "$n")"
   mkdir -p "$r/.dev-data/autonomo"
+  rm -f "$CTRL_DIR/$n.cupo"
   cd "$r"
   # Un carril quieto (sin rama de tarea y limpio) arranca desde el main actual: así corre los scripts al día.
   if [ -z "$(git symbolic-ref --short -q HEAD)" ] && [ -z "$(git status --porcelain)" ]; then
@@ -57,10 +58,17 @@ cmd_estado() {
   if [ ! -f "$CONTROL" ]; then python3 "$SCRIPTS/autonomia.py" breve; echo "No hay una corrida. Empezala con: make autonomo"; return 0; fi
   python3 "$SCRIPTS/autonomia.py" breve
   echo "Corrida: $(campo "$CONTROL" Estado) · límite $(campo "$CONTROL" Límite) · tag de etapa: $(campo "$CONTROL" 'Tag de etapa')"
-  local n rama
+  local n rama motor que hasta
   for n in $(carriles); do
     rama="$(git -C "$(ruta "$n")" symbolic-ref --short -q HEAD 2>/dev/null || echo 'sin tarea')"
-    printf '  • %-4s %-10s %s\n' "$n" "$(corriendo "$n" && echo corriendo || echo detenido)" "$rama"
+    if corriendo "$n"; then
+      motor="$(cat "$CTRL_DIR/$n.motor" 2>/dev/null || echo '?')"; que=corriendo
+      hasta="$(cat "$CTRL_DIR/$n.cupo" 2>/dev/null || true)"
+      [ -z "$hasta" ] || que="sin cupo hasta $(date -d "@$hasta" '+%d/%m %H:%M')"
+    else
+      motor="$(python3 "$SCRIPTS/autonomia.py" motor "$n")"; que=detenido
+    fi
+    printf '  • %-4s %-9s %-10s %s\n' "$n" "[$motor]" "$que" "$rama"
   done
   python3 "$SCRIPTS/cola.py" estado | sed 's/^/  /'
   python3 "$SCRIPTS/reservar.py" listar | sed 's/^/  /'
@@ -130,7 +138,7 @@ cmd_borrar() {
   corriendo "$n" && { echo "El carril $n está corriendo: pará la corrida primero." >&2; exit 1; }
   local r; r="$(ruta "$n")"
   [ -d "$r" ] && git -C "$PRINCIPAL" worktree remove "$r"
-  rm -f "$CTRL_DIR/$n.pid" "$CTRL_DIR/$n.senal"
+  rm -f "$CTRL_DIR/$n.pid" "$CTRL_DIR/$n.senal" "$CTRL_DIR/$n.motor" "$CTRL_DIR/$n.cupo"
   echo "Carril $n borrado (las ramas tarea/* que hayan quedado siguen en git)."
 }
 

@@ -1,0 +1,24 @@
+{
+  "pos-freno": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -B adaptadores/antigravity/freno.py || echo '{\"decision\":\"deny\",\"reason\":\"Falló el freno del kit del POS: no se puede seguir sin él.\"}'",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "write_file|edit_file",
+        "hooks": [
+          { "type": "command", "command": "python3 -B adaptadores/antigravity/freno.py", "timeout": 60 }
+        ]
+      }
+    ]
+  }
+}

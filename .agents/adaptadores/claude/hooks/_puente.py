@@ -49,3 +49,18 @@ def ruta_relativa(raiz: Path, ruta: str) -> str | None:
         return p.resolve().relative_to(raiz).as_posix()
     except ValueError:
         return None
+
+
+def motivo_edicion(raiz: Path, rel: str, en_carril: bool) -> str | None:
+    """Motivo para no dejar editar un archivo (lo usan proteger.py y el freno de Antigravity)."""
+    guardarrailes, cfg = cargar_guardarrailes(raiz)
+    motivo = guardarrailes.motivo_protegido(rel, raiz, cfg)
+    if not motivo and en_carril and rel.startswith("frontend/") and not rel.startswith("frontend/e2e/"):
+        import autonomia  # scripts/agentes/autonomia.py (lo deja en el path cargar_guardarrailes)
+
+        modo = autonomia.cargar()["modo"]
+        if modo == "diseno":
+            motivo = "Modo diseño: no se programa ninguna pantalla hasta que esté aprobado su diseño (/pos:disenar)."
+        elif modo == "backend":
+            motivo = "Modo backend primero: los carriles no tocan frontend/ (salvo frontend/e2e/ si una spec existente cambió por el contrato). Anotá la pantalla en docs/tareas/FRONTEND-PENDIENTE.md."
+    return motivo

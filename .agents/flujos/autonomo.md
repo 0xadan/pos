@@ -51,6 +51,12 @@ Flujo `tarea` (F0 a F7) en **modo A**, con estos reemplazos:
   4. `python3 scripts/agentes/cola.py nota "Bitácora" "<ID>: <qué cambia para el Dueño> · pruebas <números> · revisaron <roles> · <qué decidió el delegado o quedó pendiente>"`. Una sola línea, sin jerga: es el resumen que lee el Dueño al volver.
   5. Las tareas que esperaban la tuya (`cola.py estado`) se destraban solas. Si alguna quedó bloqueada con un motivo que no nombra tu ID, destrabala vos con `python3 scripts/agentes/cola.py desbloquear <otra ID>`: nunca le dejes al Dueño una nota pidiéndole que la destrabe.
 
+### Motor que no es Claude
+El prompt te dice con qué motor corrés (`claude`, `agy`…). Las reglas, los revisores y el Dueño delegado son los mismos; cambia esto:
+- Leé `AGENTS.md`. Los subagentes están en `.agents/agents/`; donde dice `model: "fable"` usá tu nivel más alto. Se lanzan siempre en este worktree (`Workspace: inherit`).
+- **Riesgo alto** (§6 del orquestador) lo implementa solo Claude. Si al terminar F2 la tarea lo es: anotá `Riesgo: alto` en `ESTADO.md`, commit del registro en `tarea/<ID>`, `git switch --detach main`, `python3 scripts/agentes/cola.py solo-claude <ID>` y terminá. Un carril con Claude la retoma desde ahí.
+- Los frenos corren como hooks (`.agents/hooks.json`, lo pone el script): si uno te bloquea, cambiá de camino como dice el mensaje; nunca lo toques.
+
 ## 4. Dueño delegado
 Subagente `general-purpose` con `model: "fable"` y un prompt nuevo (sin tu razonamiento):
 

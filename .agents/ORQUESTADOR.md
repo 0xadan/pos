@@ -331,6 +331,11 @@ Dos decisiones del Dueño viven en `.agents/config/autonomia.json` y se leen en 
 
 **En ningún nivel** un agente decide solo: aprobar el diseño de caja, cobro, ofertas o cierre (§12.3), editar el documento maestro, hacer `git push` a mano (`main` la sube `carril.sh integrar`), usar credenciales o servicios reales, dar por hecho un paso `[Persona]`, sumar una dependencia fuera del stack, una operación destructiva (motivo F) o sumar alcance. En esos casos la tarea se bloquea con la pregunta escrita y la corrida sigue con otra.
 
+**Motores** (decisión del Dueño, 2026-12-15): `motores` dice qué agente CLI corre cada carril (`["claude", "agy", "agy"]`; sin el campo, todos `claude`) y `opciones_motor`, su modelo y esfuerzo. Todos siguen los mismos flujos, revisores y frenos. Cómo se llama cada uno, sus frenos y su aviso de cupo están en un solo archivo, `scripts/agentes/motores.sh`: sumar otro CLI es agregar ahí `correr_`, `preparar_` y `cupo_`.
+- **Frenos de `agy`:** `.agents/adaptadores/antigravity/` traduce los hooks de Claude Code. Antes de cada iteración se copian al worktree y se prueba que bloqueen; si no, el carril no arranca. Si hubo cambios y el freno no corrió, el carril se para y avisa.
+- **Riesgo alto, solo Claude:** `solo_claude` lista lo que no se ofrece a otro motor (`CIERRE` = los cierres de etapa), y un carril que descubre riesgo alto en F2 la devuelve con `cola.py solo-claude <ID>`.
+- **Sin cupo:** el carril conserva su tarea y su worktree, espera hasta la hora en que vuelve el cupo (con límite semanal, reprueba cada 6 h) y sigue solo con la misma tarea. Los otros carriles no se enteran. Si la corrida se cortó mientras tanto, `make autonomo` la retoma igual. Cambiarle el motor a un carril que espera lo despierta.
+
 Los otros campos: `limite` (un ID o una etapa entera), `carriles` (1 a 4), `hora_corte` (la corrida pone `PARAR` a esa hora) y `modo`.
 
 ### 12.2 Modo `backend` (decisión del Dueño, 2026-12-14)

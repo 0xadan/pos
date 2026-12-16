@@ -43,5 +43,8 @@ backend/cmd/server/server
 # Ventas reales exportadas de StarPOS: solo en la PC
 testdata/starpos/VENTAS_*.csv
 
+# Frenos de un carril con Antigravity (los copia scripts/agentes/motores.sh en cada iteración)
+.agents/hooks.json
+
 # Configuración local de Claude Code
 .claude/settings.local.json

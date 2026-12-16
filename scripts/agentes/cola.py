@@ -9,7 +9,8 @@ etapa que cerrar) y que una tarea o un cierre de etapa los hace un solo carril. 
 autonomía y el modo salen de .agents/config/autonomia.json (scripts/agentes/autonomia.py):
 en modo backend una tarea «cerrada salvo [Frontend]» cuenta como hecha y no entran las de
 «fuera_de_backend» ni la fase Android; en nivel 4 se adelantan tareas de la etapa siguiente
-mientras se audita la anterior. El estado vive en el directorio común
+mientras se audita la anterior. Con carriles de otro motor (agy…), lo de «solo_claude» y lo que un carril
+encuentre de riesgo alto (`solo-claude`) se ofrece solo a los de claude. El estado vive en el directorio común
 de git (lo comparten todos los worktrees) y se lee el plan de la rama main.
 
 Uso:
@@ -21,6 +22,7 @@ Uso:
                                          #  motivo «espera T-XXX-NN: …» o «motivo B: … T-XXX-NN …» = se destraba sola
                                          #  cuando esas tareas están hechas o integradas; <ID> puede ser CIERRE-<etapa>)
   cola.py desbloquear <ID>
+  cola.py solo-claude <ID>               # resultó de riesgo alto: la suelta y la deja para un carril con claude
   cola.py terminar <ID|CIERRE-etapa>     # integrada en main (o cierre hecho)
   cola.py global <límite>                # como tomar, sin tomar nada: ¿queda trabajo?
   cola.py nota <sección> <texto>         # agrega una línea al control compartido (no repite una igual)
@@ -143,7 +145,8 @@ def migraciones() -> set[str]:
 def contexto() -> dict:
     """Todo lo que la decisión lee de afuera (plan, tags, registros, autonomía): las pruebas lo reemplazan."""
     return {"tareas": leer_plan(), "tags": tags(), "salvo": marca_salvo, "diseno": diseno_de, "reglas": autonomia.reglas(),
-            "fuera": set(autonomia.cargar()["fuera_de_backend"]), "integradas": integradas(), "migraciones": migraciones()}
+            "fuera": set(autonomia.cargar()["fuera_de_backend"]), "integradas": integradas(), "migraciones": migraciones(),
+            "motores": autonomia.motores(), "motor": autonomia.motor_de, "solo": set(autonomia.cargar()["solo_claude"])}
 
 
 RE_ESPERA_MIGRACION = re.compile(r"^\s*espera\s+(?:la\s+)?migraci[oó]n\s+(\d{4})", re.I)
@@ -194,7 +197,7 @@ def indice_limite(tareas: list[dict], limite: str) -> int:
 
 def cola_de(datos: dict) -> dict:
     c = datos.setdefault("cola", {})
-    for k in ("tomadas", "bloqueadas", "cierres"):
+    for k in ("tomadas", "bloqueadas", "cierres", "solo"):
         c.setdefault(k, {})
     return c
 
@@ -250,7 +253,18 @@ def decidir(carril: str | None, limite: str, datos: dict, ctx: dict | None = Non
     for i in [i for i in c["tomadas"] if hecha.get(i)]:
         del c["tomadas"][i]
 
+    # Lo de riesgo alto, solo con claude. Sin carril (global): alcanza con que alguno de los carriles lo use.
+    solo = ctx.get("solo", set()) | set(c["solo"])
+    con_claude = "claude" in ctx.get("motores", ["claude"]) if carril is None else ctx.get("motor", lambda x: "claude")(carril) == "claude"
+
+    def permitida(u: str) -> bool:
+        return con_claude or not (u in solo or ("CIERRE" in solo and u.startswith("CIERRE-")))
+
     if carril:
+        for u in [i for i, v in c["tomadas"].items() if v["carril"] == carril] + [
+                f"CIERRE-{e}" for e, v in c["cierres"].items() if v.get("carril") == carril and v.get("estado") == "activa"]:
+            if not permitida(u) and u not in bloq:
+                return f"ESPERAR {u} es solo para claude y la tiene este carril: volvé a ponerle claude"
         mias = {i: v for i, v in c["tomadas"].items() if v["carril"] == carril}
         for i, v in mias.items():
             if v["estado"] == "activa":
@@ -265,6 +279,7 @@ def decidir(carril: str | None, limite: str, datos: dict, ctx: dict | None = Non
             if v.get("carril") == carril and v.get("estado") == "activa" and f"CIERRE-{e}" not in bloq:
                 return f"CIERRE-{e}"
 
+    sin_claude: list[str] = []
     # Cierre de etapa: todas sus tareas hechas, sin tag, la etapa entera dentro del límite y nadie haciéndolo.
     for e in ORDEN:
         de_e = [i for i, t in enumerate(tareas) if t["etapa"] == e]
@@ -277,6 +292,9 @@ def decidir(carril: str | None, limite: str, datos: dict, ctx: dict | None = Non
             if v and v.get("estado") == "hecho":
                 continue  # hecho, falta el tag
             if not v:
+                if not permitida(f"CIERRE-{e}"):
+                    sin_claude.append(f"CIERRE-{e}")
+                    continue
                 if carril:
                     c["cierres"][e] = {"carril": carril, "estado": "activa", "fecha": ahora}
                 return f"CIERRE-{e}"
@@ -300,6 +318,9 @@ def decidir(carril: str | None, limite: str, datos: dict, ctx: dict | None = Non
 
     for t in pendientes:
         if elegible(t):
+            if not permitida(t["id"]):
+                sin_claude.append(t["id"])
+                continue
             if carril:
                 c["tomadas"][t["id"]] = {"carril": carril, "estado": "activa", "fecha": ahora}
             return t["id"]
@@ -309,6 +330,8 @@ def decidir(carril: str | None, limite: str, datos: dict, ctx: dict | None = Non
     por_aprobar = [t["id"] for t in tareas[: idx + 1] if ctx["salvo"](t["id"]) == "frontend" and diseno(t["id"]) == "para aprobar"]
     if modo == "diseno" and not pendientes:
         return "FIN " + (f"diseños para aprobar (/pos:disenar): {', '.join(por_aprobar[:8])}" if por_aprobar else "no hay pantallas sin diseño")
+    if sin_claude and (carril or not (c["tomadas"] or cierre_activo)):
+        return ("ESPERAR" if carril else "FIN") + f" falta un carril con claude para: {', '.join(sin_claude[:6])}"
     if not pendientes and not cierre_activo:
         return "FIN " + (f"falta tu tag {', '.join(nombre_tag(e, backend) for e in falta_tag)}" if falta_tag else "límite alcanzado")
 
@@ -390,6 +413,10 @@ def main() -> int:
         elif cmd == "desbloquear" and len(a) == 2:
             c["bloqueadas"].pop(a[1].upper(), None)
             print(f"{a[1]} vuelve a la cola.")
+        elif cmd == "solo-claude" and len(a) == 2:
+            c["tomadas"].pop(a[1].upper(), None)
+            c["solo"][a[1].upper()] = True
+            print(f"{a[1]} queda para un carril con claude.")
         elif cmd == "terminar" and len(a) == 2:
             x = a[1].upper()
             if x.startswith("CIERRE-"):
@@ -410,6 +437,8 @@ def main() -> int:
                 print(f"en curso: {i} ({v['carril']}, {v['estado']})")
             for e, v in c["cierres"].items():
                 print(f"cierre {e}: {v.get('estado')} ({v.get('carril', '?')})")
+            for i in c["solo"]:
+                print(f"solo claude: {i} (riesgo alto)")
             for i, m in c["bloqueadas"].items():
                 print(f"bloqueada: {i} — {m}")
         else:

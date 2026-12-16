@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Modo autónomo: la única forma de trabajar el plan sin el Dueño. Uno o varios carriles a la vez.
 #
-#   scripts/agentes/paralelo.sh [<límite>] [--carriles N] [--tag-dueno] [--fondo]      (= make autonomo)
+#   scripts/agentes/paralelo.sh [<límite>] [--carriles N] [--motores M] [--tag-dueno] [--fondo]   (= make autonomo)
 #     Sin argumentos usa .agents/config/autonomia.json (nivel, límite, modo, carriles, hora de corte):
 #     se cambia con /pos:autonomia o `python3 scripts/agentes/autonomia.py poner …`, también con la
 #     corrida andando (vale desde la próxima vuelta; los carriles, desde el próximo lanzamiento).
 #     <límite>       ID (T-PC5-03) o etapa entera (PC-4 = todas sus tareas y su cierre); pisa al archivo
 #     --carriles N   trabajadores a la vez (1 a 4; 1 = en serie)
+#     --motores M    agente CLI de cada carril, solo en esta corrida: claude,agy,agy (uno solo = todos)
 #     --tag-dueno    el tag de etapa lo ponés vos aunque el nivel sea 4
 #     --fondo        corre en segundo plano; log en .dev-data/autonomo/paralelo.log
 #
@@ -37,6 +38,7 @@ LIMITE="" ; LIMITE_FIJO=0 ; N="$(au carriles)" ; TAG="" ; FONDO=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --carriles) N="${2:?}"; shift ;;
+    --motores) export POS_MOTORES="${2:?}"; shift ;;
     --tag-dueno) TAG="Dueño" ;;
     --fondo) FONDO=1 ;;
     -*) echo "Opción desconocida: $1" >&2; exit 2 ;;
@@ -48,13 +50,15 @@ done
 [ -n "$LIMITE" ] || LIMITE="$(au limite)"
 [ -n "$TAG" ] || { [ "$(regla tag_etapa)" = "delegado" ] && TAG="Dueño delegado" || TAG="Dueño"; }
 [[ "$N" =~ ^[1-4]$ ]] || { echo "--carriles entre 1 y 4." >&2; exit 2; }
+export POS_CARRILES="$N"
+MOTORES="$(python3 "$S/autonomia.py" motores)"     # valida los motores
 python3 "$S/cola.py" global "$LIMITE" >/dev/null   # valida el límite
 
 if [ $FONDO = 1 ]; then
   mkdir -p .dev-data/autonomo
   args=(--carriles "$N"); [ $LIMITE_FIJO = 1 ] && args+=("$LIMITE"); [ "$TAG" = "Dueño" ] && args+=(--tag-dueno)
   nohup "$0" "${args[@]}" >>.dev-data/autonomo/paralelo.log 2>&1 </dev/null &
-  echo "Corrida en segundo plano (pid $!) hasta $LIMITE con $N carriles. Log: $RAIZ/.dev-data/autonomo/paralelo.log"
+  echo "Corrida en segundo plano (pid $!) hasta $LIMITE con $N carriles ($MOTORES). Log: $RAIZ/.dev-data/autonomo/paralelo.log"
   echo "Ver cómo va: make autonomo-estado · Frenar: make autonomo-parar"
   exit 0
 fi
@@ -66,7 +70,7 @@ fi
 mkdir -p "$CTRL" "$COMUN/pos-candados"
 exec 8>>"$COMUN/pos-candados/paralelo.lock"
 flock -n 8 || { echo "Ya hay una corrida en paralelo." >&2; exit 1; }
-command -v claude >/dev/null || { echo "Falta el comando claude." >&2; exit 1; }
+for m in ${MOTORES//,/ }; do command -v "$m" >/dev/null || { echo "Falta el comando $m (motores: $MOTORES)." >&2; exit 1; }; done
 
 log() { echo "$(date '+%F %T') $*"; }
 campo() { { grep -m1 -E "^\| *$2 *\|" "$1" 2>/dev/null || true; } | awk -F'|' '{gsub(/^ +| +$/, "", $3); print $3}'; }
@@ -111,9 +115,9 @@ find /tmp -mindepth 1 -maxdepth 1 -user "$(id -u)" -mtime +1 \
   -exec rm -rf {} + 2>/dev/null || true
 git worktree prune 2>/dev/null || true
 
-# Los carriles usan la copia instalada del plugin, no la del repo. Si no se puede actualizar, la corrida sigue
+# Los carriles con claude usan la copia instalada del plugin, no la del repo. Si no se puede actualizar, la corrida sigue
 # (settings.json frena lo destructivo igual), pero queda anotado.
-"$S/plugin-al-dia.sh" || python3 "$S/cola.py" nota "Para el Dueño" "El plugin pos instalado no es el del repo y no pude actualizarlo: corré scripts/agentes/plugin-al-dia.sh."
+[[ ",$MOTORES," != *,claude,* ]] || "$S/plugin-al-dia.sh" || python3 "$S/cola.py" nota "Para el Dueño" "El plugin pos instalado no es el del repo y no pude actualizarlo: corré scripts/agentes/plugin-al-dia.sh."
 
 carriles=(); for i in $(seq 1 "$N"); do carriles+=("c$i"); done
 for c in "${carriles[@]}"; do "$S/carril.sh" crear "$c"; done

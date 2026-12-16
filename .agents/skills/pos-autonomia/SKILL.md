@@ -1,6 +1,6 @@
 ---
 name: pos-autonomia
-description: "Muestra y cambia hasta dónde trabajan los agentes sin el Dueño — nivel de autonomía (1 a 4), límite (tarea o etapa), modo (backend, diseno, frontend, completo), carriles y hora de corte — y explica cómo lanzar, seguir y frenar la corrida. Se invoca a pedido: /pos-autonomia (Antigravity)."
+description: "Muestra y cambia hasta dónde trabajan los agentes sin el Dueño — nivel de autonomía (1 a 4), límite (tarea o etapa), modo (backend, diseno, frontend, completo), carriles, motor de cada carril (Claude Code o Antigravity) y hora de corte — y explica cómo lanzar, seguir y frenar la corrida. Se invoca a pedido: /pos-autonomia (Antigravity)."
 ---
 <!-- GENERADO por scripts/agentes/generar.py desde .agents/flujos/autonomia.md. No editar a mano: editá la fuente y regenerá. -->
 
@@ -23,9 +23,12 @@ El archivo que manda es `.agents/config/autonomia.json` (se lee del worktree pri
    - `python3 scripts/agentes/autonomia.py poner modo backend|diseno|frontend|completo`
    - `python3 scripts/agentes/autonomia.py poner carriles 1|2|3|4` (vale al lanzar la próxima corrida)
    - `python3 scripts/agentes/autonomia.py poner hora_corte 07:30` (o `no`)
+   - `python3 scripts/agentes/autonomia.py poner motores claude,agy,agy` (uno por carril, desde c1; uno solo vale para todos; `no` = todos claude). Vale desde la próxima iteración de cada carril. Solo para una corrida: `scripts/agentes/paralelo.sh --motores claude,agy,agy`
+   - `python3 scripts/agentes/autonomia.py poner modelo.agy gemini-4-neon-high` y `poner esfuerzo.agy high` (o `no` para el que trae el motor; los modelos, con `agy models`)
 4. Avisos antes de aplicar (preguntá solo si corresponde):
    - **Nivel 4:** encadena etapas y pone los tags sin él. Recomendalo recién después de una etapa entera en nivel 3 sin sorpresas.
    - **Pantallas** (`.agents/ORQUESTADOR.md` §12.3): primero `modo: diseno` (el diseñador dibuja todo lo de `docs/tareas/FRONTEND-PENDIENTE.md`), después el Dueño aprueba con `/pos:disenar`, y recién ahí `modo: frontend`, que solo programa lo aprobado. Si pide `frontend` con pantallas sin aprobar, avisale cuáles faltan.
    - **`modo: completo`** con tareas `cerrada salvo [Frontend]`: esas tareas vuelven a la cola para terminar su pantalla.
+   - **Motores:** sin ningún carril con `claude`, lo de `solo_claude` (riesgo alto y cierres) queda esperando. `agy` gasta el cupo de la cuenta de Google del Dueño y le manda el código a Google.
 5. Mostrá cómo quedó (`autonomia.py ver`) y los tres comandos: `make autonomo` (lanzar; `make autonomo FONDO=1` en segundo plano), `make autonomo-estado` (ver) y `make autonomo-parar` (frenar: cada carril termina su fase). **No lances la corrida** salvo que el Dueño lo pida.
 6. El archivo `.agents/config/autonomia.json` queda modificado sin commit: ofrecé el commit `Agentes: autonomía nivel N hasta <límite>` si el Dueño quiere dejarlo guardado.
