@@ -45,3 +45,5 @@ No hay estados nuevos, migraciones ni dependencias nuevas (`math/rand/v2`, `os/s
 - Quitar `case "homologacion"` de `backend/cmd/server/main.go`, borrar `homologacion.go` y sus pruebas, y quitar `TestMain` y `sin_arca_real_test.go`, que solo cubren este subcomando.
 - Quitar la línea de Red y Pruebas de `CLAUDE.md` y regenerar los adaptadores.
 - Los paquetes `fiscal/adaptadores/cortes` y `fiscal/servicio/homologacion.go` pueden quedar como pruebas de los verificadores, o borrarse con el subcomando.
+
+> Nota (T-PC6-16): riesgo cerrado por ADR 0066 (entorno de ARCA guardado en la base, con freno al arrancar).

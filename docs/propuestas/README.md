@@ -51,3 +51,4 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0037 | Sección 5: en el cobro los dígitos escriben el monto y el medio se elige con `Alt+1`…`Alt+5`, `↑`/`↓` o tocándolo | aprobada y aplicada (2026-12-14, v3.9) | T-DIS-05 |
 | 0038 | Boletas con IA: `cantidad` en el JSON de CU-03, `LECTURA_BOLETA` y su resultado en 7.2 y tope diario en RN-24 | aprobada y aplicada (2026-12-15, v3.10) | T-PC5-09 |
 | 0039 | Payway sale del alcance (RF-06, RF-53, RN-12, 7.1, 7.2, sección 9, pendiente 5) | aprobada y aplicada (2026-12-15, v3.11) | auditoría 2026-12-15 |
+| 0040 | `PAGO.clave_solicitud` en 7.2 y en la lista de unicidad | pendiente del Dueño | T-PC6-15 |

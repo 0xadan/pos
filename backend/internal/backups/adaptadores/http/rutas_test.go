@@ -112,7 +112,7 @@ func nuevaAPI(t *testing.T) *api {
 	}
 	a.svc = servicio.Nuevo(servicio.Deps{
 		Base: b, Reloj: a.reloj, Auditoria: aud, Autorizador: autorizadorFalso{dueno: u.ID},
-		Repo: bsqlite.NuevoRepositorio(), Secretos: bsqlite.NuevoSecretos(cif),
+		Repo: bsqlite.NuevoRepositorio(), Secretos: bsqlite.NuevoSecretos(cif), Frase: bsqlite.NuevoFrase(cif),
 		Auth: a.drv, Archivos: a.drv, DirBackups: backups, DuenoID: u.ID, Logger: logger,
 		AzarPermil: func() int { return 500 },
 	})

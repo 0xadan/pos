@@ -239,8 +239,9 @@ func (s *Servicio) CerrarZConLotesFrase(ctx context.Context, contado, esperadoVi
 	// Los avisos se calculan antes del backup de este Z: el de backup habla del Z anterior (RF-75).
 	out.Avisos = s.avisosSinFallar(ctx)
 	if s.crearBackup != nil {
-		_ = s.crearBackup(ctx, out.Resumen.TurnoID, frase)
+		out.FraseIgnorada, _ = s.crearBackup(ctx, out.Resumen.TurnoID, frase)
 	}
+	out.Backup = s.backupDelTurno(context.WithoutCancel(ctx), out.Resumen.TurnoID)
 	s.pub.Despertar()
 	return out, nil
 }

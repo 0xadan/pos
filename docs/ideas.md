@@ -95,3 +95,4 @@ El alcance está congelado desde el 2026-12-11 (decisión del Dueño): hasta que
 | 2026-12-16 | Cartel «Producto nuevo» (no es oferta): con las etiquetas de góndola | T-PC5-03 (diseño) | Dueño |
 | 2026-12-16 | Marcar qué ofertas tienen cartel colgado y avisar al terminar «Sacá el cartel de …» | T-PC5-03 (diseño) | Dueño |
 | 2026-12-16 | Etiquetas de góndola (RF-15) con el estilo de imagen de `Etq80Horizontal`, por el camino de ADR 0068 | T-PC5-03 (diseño) | Dueño |
+| 2026-12-15 | Límite del freno de producción (ADR 0066): las ventas en efectivo o fiado de prueba que no se facturaron, y los cobros recibidos de prueba marcados «No es venta», no frenan el paso a producción; se podrían facturar a mano con `C` o reabriendo el cobro. Ampliar el freno a esos datos | T-PC6-16 | Fuera de alcance (alcance nuevo); el runbook pide instalación nueva |

@@ -1,12 +1,18 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"log/slog"
+	"time"
 
 	fiscalfalso "pos/backend/internal/fiscal/adaptadores/falso"
+	fiscalsqlite "pos/backend/internal/fiscal/adaptadores/sqlite"
 	"pos/backend/internal/fiscal/adaptadores/wsaa"
 	"pos/backend/internal/fiscal/adaptadores/wsfe"
 	fiscaldominio "pos/backend/internal/fiscal/dominio"
+	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/reloj"
 )
 
@@ -65,4 +71,20 @@ func urlsARCA(modo string) (urlWSAA, urlWSFE string) {
 	default:
 		return wsaa.URLHomologacion, wsfe.URLHomologacion
 	}
+}
+
+// verificarEntornoARCA compara POS_ARCA con el entorno guardado en la base y lo
+// fija si hace falta (T-PC6-16, ADR 0066). Un entorno incompatible corta el arranque.
+func verificarEntornoARCA(ctx context.Context, base *db.Base, modo string, logger *slog.Logger) error {
+	r, err := fiscalsqlite.VerificarEntornoARCA(ctx, base, modo, time.Now().UTC())
+	if err != nil {
+		if errors.Is(err, fiscaldominio.ErrEntornoARCA) {
+			return &errInicio{mensaje: fiscaldominio.MensajeEntornoARCA(err), causa: err}
+		}
+		return err
+	}
+	if r.Registrado {
+		logger.Info("entorno de ARCA fijado", "entorno", modo)
+	}
+	return nil
 }
