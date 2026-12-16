@@ -102,6 +102,9 @@ type Repositorio interface {
 	MovimientosParaAntiguedad(ctx context.Context, q db.Ejecutor, ids []int64) (map[int64][]dominio.MovimientoCC, error)
 	// InsertarPagoCC agrega un registro de pago vinculado a un movimiento de CC.
 	InsertarPagoCC(ctx context.Context, q db.Ejecutor, p dominio.Pago) (int64, error)
+	// CobroCCPorClave devuelve el cobro de cuenta ya guardado con esa clave de envío, con los saldos de ese momento y
+	// sin la ficha del cliente; false si la clave no se usó (ADR 0062).
+	CobroCCPorClave(ctx context.Context, q db.Ejecutor, clave string) (dominio.ResultadoCobroCC, bool, error)
 	// InsertarPagoVenta agrega un registro de pago vinculado a una venta (solo agregado).
 	InsertarPagoVenta(ctx context.Context, q db.Ejecutor, p dominio.Pago) (int64, error)
 	// InsertarPagoDevolucion agrega un registro de pago negativo vinculado a una devolución (solo agregado).
@@ -199,7 +202,7 @@ type Servicio struct {
 	cfg          flags.MasUsados
 	fiadoEnabled bool
 	pub          PublicadorOutbox
-	crearBackup  func(context.Context, int64, registro.Secreto) error
+	crearBackup  func(context.Context, int64, registro.Secreto) (bool, error)
 	pin          AutorizadorPIN
 	salud        *salud
 	plazoFiado   func() int
@@ -252,8 +255,9 @@ func (s *Servicio) ConOutbox(pub PublicadorOutbox) *Servicio {
 	return s
 }
 
-// ConBackup conecta la copia local que se crea después de confirmar el Cierre Z.
-func (s *Servicio) ConBackup(crear func(context.Context, int64, registro.Secreto) error) *Servicio {
+// ConBackup conecta la copia local que se crea después de confirmar el Cierre Z. Devuelve true si la frase
+// escrita en el Z se ignoró porque ya hay una cargada (ADR 0063); el error nunca frena el cierre.
+func (s *Servicio) ConBackup(crear func(context.Context, int64, registro.Secreto) (fraseIgnorada bool, err error)) *Servicio {
 	s.crearBackup = crear
 	return s
 }

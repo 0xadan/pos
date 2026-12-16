@@ -52,6 +52,8 @@ var (
 	ErrCierreNoExiste     = &Error{CodigoNoExiste, "Ese cierre no existe."}
 	ErrMovimientoNoExiste = &Error{CodigoNoExiste, "Ese movimiento no existe."}
 	ErrCuponRepetido      = &Error{"cupon_repetido", "Ese cupón ya se cargó en ese lote y cuenta."}
+	// ErrClaveCobroRepetida: la clave del envío ya se usó para un cobro de cuenta con otros datos (ADR 0062).
+	ErrClaveCobroRepetida = &Error{"clave_repetida", "Ese cobro ya se registró con otros datos. Revisá la cuenta del cliente."}
 )
 
 // PINRequerido es un pin_requerido con el mensaje de la acción (RN-21).

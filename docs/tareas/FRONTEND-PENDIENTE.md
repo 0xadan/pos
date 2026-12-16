@@ -146,3 +146,21 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Teclas: ninguna.
 - Falta probar en pantalla: HU-11 `@PC-5` «Publicar una oferta desde la PC» (imagen y texto al portapapeles en ese orden y WhatsApp Web abierto) y HU-22 `@PC-5` «Oferta en formato Estado» (imagen 1080×1920 con foto, precio y vigencia). Sin CP de PC-5 (CP-27 es AND-3).
 - Notas para el diseño: la imagen se dibuja en el frontend y no se sube (`imagen_path` queda vacío). Avisos (texto sujeto a la aprobación del diseño): oferta en BORRADOR o no vigente («Esta oferta todavía no se aplica en caja»); FINALIZADA se puede redibujar pero no marcar como publicada (409 `oferta_finalizada`); sin portapapeles; sin internet solo falla «Abrir WhatsApp Web» (dibujar y copiar andan offline). Variantes «grilla» y «fin de semana» a definir en el diseño. Operable con mouse y táctil (ADR 0028).
+
+## T-PC6-15 — Cobro de cuenta corriente sin pagos dobles
+- Pantalla o sección: modal «Cobrar cuenta» de la caja (`components/clientes/ModalCobroCuenta.svelte`, `Alt+W`) y `lib/clientesApi.ts`. Es una pantalla de cobro: la aprueba solo el Dueño.
+- Rutas: `POST /api/clientes/{id}/pagos` con `clave_solicitud` (UUID). Contrato en `docs/tareas/T-PC6-15/02-plan.md`.
+- Teclas: ninguna nueva.
+- Falta probar en pantalla: CP-29 y CP-47 con doble toque en «Cobrar»; respuesta cortada → cerrar el modal → reabrir → un solo pago; lo mismo recargando la pantalla.
+- Notas para el diseño:
+  - La clave es por **cobro sin resolver**, no por apertura del modal. Ante un corte, timeout o 5xx se guardan clave y datos por cliente, aunque se cierre el modal o se recargue.
+  - Al reabrir con un cobro sin resolver, se reenvía lo mismo con la misma clave antes de permitir otro cobro a ese cliente. La clave se renueva solo tras un 200 o 201, o si el cajero decide hacer otro cobro después de ver el primero registrado.
+  - `200`: el cobro ya estaba hecho; se muestra como hecho. El saldo de `cliente` es el de ahora y puede diferir de `saldo_actual_centavos`.
+  - `409 clave_repetida`: avisar y ofrecer ver la cuenta; nunca reenviar solo con otra clave. Un error de PIN en un reintento no quiere decir que no se cobró.
+  - **Condición de cierre:** al mandar la clave la pantalla, la API pasa a exigirla (ADR 0062, punto 7). Hasta entonces la caja sigue expuesta al pago doble.
+## T-PC6-14 — Backup sin frase en el Cierre Z
+- Pantalla o sección: (a) sección «Frase del backup» en Configuración, junto a «Backup en Google Drive» (solo Dueño): cargar o cambiar; (b) Cierre Z (`ModalDeclaracion.svelte`): **sacar** el campo de la frase y su validación, no mandar `frase_backup` y mostrar el backup de ese Z con la respuesta. El Cierre lo aprueba solo el Dueño.
+- Rutas: `GET /api/backups/frase`, `POST /api/backups/frase`, `POST /api/caja/turno/cierre-z` (suma `backup: {estado, texto, frase_ignorada}`). Contrato en `docs/tareas/T-PC6-14/02-plan.md` → «Contrato de la API».
+- Teclas: ninguna.
+- Falta probar en pantalla: CP-44 (parte de caja): cargar la frase con PIN, cerrar el Z sin que la pida y ver «Copia local creada»; Z sin frase cargada cierra y muestra el aviso; dos frases distintas se rechazan. Las specs del cierre que hoy escriben la frase (`caja-cierre.spec.ts`, `modales-diseno-*.spec.ts`) cambian.
+- Notas para el diseño: estados «sin cargar» (aviso visible: los Cierres Z no hacen backup) y «cargada el dd/mm/aaaa» con el botón «Cambiar». El formulario pide la frase dos veces (con botón para verla) y el PIN, siempre, aunque el Dueño esté verificado. Textos a decir al cargar: «Anotala fuera de la PC: sin esta frase no se puede restaurar»; al cambiar: «Los backups de antes se abren con la frase anterior». En el Z, `SIN_FRASE` y `NO_CREADO` van como aviso grave sin frenar el cierre; la frase se carga después en Configuración (el Cajero no puede: ve solo el aviso). Cuando la pantalla deje de mandarla, retirar `frase_backup` del backend: sin frase cargada, hoy la escribe quien cierra, también un Cajero.

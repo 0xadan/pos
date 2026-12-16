@@ -81,9 +81,23 @@ func aesAEAD(k []byte) (cipher.AEAD, error) {
 	return g, nil
 }
 
-// Crear genera VACUUM INTO y un paquete cifrado. No modifica la base ni el Z.
+// Crear deriva la clave desde la frase (sal nueva) y crea el paquete con CrearConClave.
 func Crear(ctx context.Context, cfg Config, clave *cifrado.ClaveDatos, frase registro.Secreto, turnoID int64) (string, error) {
 	if frase == "" {
+		return "", ErrFraseVacia
+	}
+	cf, err := cifrado.NuevaClaveFrase(frase)
+	if err != nil {
+		return "", err
+	}
+	return CrearConClave(ctx, cfg, clave, cf, turnoID)
+}
+
+// CrearConClave genera VACUUM INTO y un paquete cifrado con la clave derivada de la frase del Dueño (ADR 0063):
+// la cabecera lleva su sal y sus parámetros, así que Restaurar lo abre con la frase. Los nonces son nuevos en
+// cada paquete. No modifica la base ni el Z.
+func CrearConClave(ctx context.Context, cfg Config, clave *cifrado.ClaveDatos, cf *cifrado.ClaveFrase, turnoID int64) (string, error) {
+	if cf == nil {
 		return "", ErrFraseVacia
 	}
 	if cfg.DirDatos == "" || cfg.DirBackups == "" {
@@ -140,15 +154,8 @@ func Crear(ctx context.Context, cfg Config, clave *cifrado.ClaveDatos, frase reg
 	}
 	plano := b.Bytes()
 
-	sal, err := randBytes(16)
-	if err != nil {
-		return "", err
-	}
-	p := cifrado.ParametrosFrase
-	k, err := cifrado.DerivarClaveFrase(frase, sal, p)
-	if err != nil {
-		return "", err
-	}
+	p := cf.Parametros()
+	k := cf.CopiaPlano()
 	defer clear(k[:])
 
 	g, err := aesAEAD(k[:])
@@ -173,7 +180,7 @@ func Crear(ctx context.Context, cfg Config, clave *cifrado.ClaveDatos, frase reg
 	sum := sha256.Sum256(cifradoPayload)
 	cab := cabecera{
 		Version: version, TurnoID: turnoID, Creado: time.Now().UTC().Format(time.RFC3339),
-		Sal: sal, Memoria: p.MemoriaKiB, Pasadas: p.Pasadas, Hilos: p.Hilos,
+		Sal: cf.Sal(), Memoria: p.MemoriaKiB, Pasadas: p.Pasadas, Hilos: p.Hilos,
 		NoncePayload: noncePayload, NonceClave: nonceClave,
 		ClaveEnvuelta: claveEnvuelta, SHA256: sum[:],
 	}
