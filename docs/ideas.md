@@ -90,3 +90,4 @@ El alcance está congelado desde el 2026-12-11 (decisión del Dueño): hasta que
 | 2026-12-15 | Subir a mano a Drive un backup de un Z hecho sin Drive conectado (hoy queda «Solo en esta PC») | T-PC4-03 (diseño) | Dueño |
 | 2026-12-15 | «Guardar imagen» en Publicar cuando el portapapeles no deja copiar la imagen (CU-04 lo prevé para el celular) | T-PC5-02 (diseño) | Dueño |
 | 2026-12-15 | Logo del comercio en las piezas de Publicar (CU-04 dice «con logo»; hoy va el nombre de fantasía) | T-PC5-02 (diseño) | Dueño |
+| 2026-12-16 | «Volver a la anterior» en el antes/después de «Quitar fondo» (se puede con las rutas de hoy, volviendo a subir la foto anterior) | T-PC5-04 (diseño) | Dueño |
