@@ -77,6 +77,8 @@ type PedidoTerminalDevolucion struct {
 // TerminalSinIntento la implementan solo las terminales que cobran sin INTENTO_COBRO: la Manual (cupón cargado a mano) y
 // la falsa de pruebas. Su clave "venta-<id>-manual" no es un UUID por intento, así que ninguna terminal integrada
 // (Point, Payway) puede cobrar por ese camino: sin intento no hay "Consultar antes de reintentar" (RN-14, PC-2 H8).
+// Ojo: un envoltorio de la terminal (log, métricas) tiene que reexponer CobraSinIntento; si no, el cobro Manual se
+// rechaza (la guarda falla cerrado).
 type TerminalSinIntento interface {
 	CobraSinIntento()
 }

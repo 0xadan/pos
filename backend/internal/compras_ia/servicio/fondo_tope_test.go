@@ -126,3 +126,17 @@ func TestQuitarFondo_TopeConcurrente(t *testing.T) {
 		t.Errorf("ok=%d tope=%d; quiero 1 y 1", ok, tope)
 	}
 }
+
+// RNF-06 (revisión F4 de T-PC6-13): sin registro de usos no se llama a la IA:
+// «Quitar fondo» falla cerrado en lugar de quedar sin tope.
+func TestQuitarFondo_SinRegistroFallaCerrado(t *testing.T) {
+	e := nuevoEntornoFondo(t, func(d *servicio.Deps) { d.UsosFondo = nil })
+	e.cargarClave()
+	id, _ := e.productoConFoto("A", jpegDeFoto(t, 20, 20))
+	if _, err := e.svc.QuitarFondo(conCaja(t), id); !errors.Is(err, dominio.ErrLLMNoDisponible) {
+		t.Fatalf("err = %v; quiero ErrLLMNoDisponible", err)
+	}
+	if n := len(e.llm.LlamadasFondo()); n != 0 {
+		t.Fatalf("la IA recibió %d pedidos sin tope", n)
+	}
+}

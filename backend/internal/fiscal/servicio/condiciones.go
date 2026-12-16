@@ -111,7 +111,7 @@ func (c *Condiciones) refrescar(cuit string) {
 		return q.QueryRowContext(ctx, `SELECT COALESCE(MAX(actualizado_at), '') FROM arca_condicion_iva`).Scan(&ultima)
 	})
 	if err != nil {
-		slog.Warn("fiscal: no se pudo leer la caché de condiciones IVA", "error", err)
+		slog.Warn("fiscal: no se pudo leer la caché de condiciones IVA", atributosError(cuit, err)...)
 		return
 	}
 	if ultima != "" {
@@ -138,7 +138,7 @@ func (c *Condiciones) refrescar(cuit string) {
 		return nil
 	})
 	if err != nil {
-		slog.Warn("fiscal: no se pudieron guardar las condiciones IVA", "error", err)
+		slog.Warn("fiscal: no se pudieron guardar las condiciones IVA", atributosError(cuit, err)...)
 	}
 }
 

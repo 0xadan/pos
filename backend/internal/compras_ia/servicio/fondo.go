@@ -95,7 +95,7 @@ func (s *Servicio) QuitarFondo(ctx context.Context, productoID int64) (FotoGuard
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 			err = dominio.ErrLLMNoDisponible
 		}
-		s.d.Logger.Warn("ia: no se pudo quitar el fondo", "producto_id", productoID, "error", err)
+		s.d.Logger.Warn("ia: no se pudo quitar el fondo", "producto_id", productoID, "motivo", motivoLLM(err))
 		return FotoGuardada{}, err
 	}
 	sf, err := dominio.ValidarFotoSinFondo(crudo)
@@ -126,7 +126,9 @@ func (s *Servicio) soltar(id int64) {
 // se confirma antes de llamar a la IA. Un error de la IA después sí cuenta.
 func (s *Servicio) registrarUsoFondo(ctx context.Context, productoID int64) error {
 	if s.d.UsosFondo == nil {
-		return nil
+		// Sin registro no hay tope: se falla cerrado en lugar de llamar a la IA
+		// sin límite (RNF-06; revisión F4 de T-PC6-13).
+		return dominio.ErrLLMNoDisponible
 	}
 	ahora := s.d.Reloj.Ahora()
 	local := ahora.In(reloj.ZonaAR())
@@ -138,4 +140,19 @@ func (s *Servicio) registrarUsoFondo(ctx context.Context, productoID int64) erro
 		u.DispositivoID = &id
 	}
 	return s.d.UsosFondo.RegistrarUso(ctx, u, desde.UTC(), hasta.UTC(), s.d.Config.FotoQuitarFondoPorDia)
+}
+
+// motivoLLM resume un error de la IA para el log sin su texto crudo, que podría
+// traer una URL o un cuerpo de respuesta (skill seguridad-secretos).
+func motivoLLM(err error) string {
+	switch {
+	case errors.Is(err, dominio.ErrLLMClaveRechazada):
+		return "clave_rechazada"
+	case errors.Is(err, dominio.ErrLLMNoDisponible):
+		return "no_disponible"
+	case errors.Is(err, dominio.ErrLLMRespuestaInvalida):
+		return "respuesta_invalida"
+	default:
+		return "otro"
+	}
 }

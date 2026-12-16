@@ -151,7 +151,15 @@ func ProporcionPB(parte, total Centavos) (PuntosBasicos, error) {
 // cobro, y se redondea HACIA ARRIBA a propósito, para no aflojar el piso de
 // margen de RN-25 ni sobrestimar la ganancia estimada (RN-17). Es la única
 // función de costo estimado: la usan el piso de ofertas y la rentabilidad.
+//
+// Se redondea por magnitud: una devolución (importe negativo) da exactamente el
+// costo de su venta con el signo cambiado, para que venta y devolución se
+// cancelen sin dejar ganancia residual.
 func CostoEstimado(importe Centavos, margen PuntosBasicos) (Centavos, error) {
+	if importe < 0 {
+		v, err := CostoEstimado(-importe, margen)
+		return -v, err
+	}
 	v, err := MultiplicarDividirHaciaArriba(int64(importe), 10_000, 10_000+int64(margen))
 	return Centavos(v), err
 }

@@ -44,7 +44,8 @@ type cacheVendidos struct {
 // masVendidos devuelve los tickets distintos por producto de los últimos
 // dias_mas_vendidos días. Se recalcula cuando cambia el turno o pasa
 // VencimientoMasVendidos; sin turno (consultor) se usa lo calculado si está vigente.
-// La consulta SQL corre sin el candado: dos pedidos a la vez pueden calcular los dos y gana el último.
+// La consulta SQL corre sin el candado: dos pedidos a la vez pueden calcular los dos; se guarda
+// el más nuevo.
 func (s *Servicio) masVendidos(ctx context.Context, q db.Ejecutor, turno int64) (map[int64]int, error) {
 	c := &s.vend
 	ahora := s.ahora()
@@ -62,9 +63,13 @@ func (s *Servicio) masVendidos(ctx context.Context, q db.Ejecutor, turno int64) 
 		return nil, err
 	}
 	c.mu.Lock()
-	c.datos, c.calculado = d, ahora
-	if turno != 0 {
-		c.turno = turno
+	// Un cálculo más viejo (de antes, o de un turno anterior) no pisa a uno más
+	// nuevo que terminó primero (revisión F4 de T-PC6-13).
+	if !c.calculado.After(ahora) && (turno == 0 || turno >= c.turno) {
+		c.datos, c.calculado = d, ahora
+		if turno != 0 {
+			c.turno = turno
+		}
 	}
 	c.mu.Unlock()
 	return d, nil

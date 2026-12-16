@@ -523,3 +523,28 @@ func TestCostoEstimado_DivisorInvalido_PC5H4(t *testing.T) {
 		t.Fatalf("got %d, %v", got, err)
 	}
 }
+
+// RN-17, PC-5 H4 (revisión F4 de T-PC6-13): la devolución de una línea con
+// costo estimado da exactamente el costo de la venta con el signo cambiado,
+// sin dejar ganancia residual (venta 100 con 2941 pb → 78; devolución → −78).
+func TestCostoEstimado_DevolucionSimetrica_RN17(t *testing.T) {
+	casos := []struct {
+		importe dinero.Centavos
+		margen  dinero.PuntosBasicos
+		costo   dinero.Centavos
+	}{
+		{100, 2941, 78},
+		{1000, 3333, 751},
+		{1, 5000, 1},
+	}
+	for _, c := range casos {
+		v, err := dinero.CostoEstimado(c.importe, c.margen)
+		if err != nil || v != c.costo {
+			t.Fatalf("venta %d/%d: %d, %v; quiero %d", c.importe, c.margen, v, err, c.costo)
+		}
+		d, err := dinero.CostoEstimado(-c.importe, c.margen)
+		if err != nil || d != -c.costo {
+			t.Fatalf("devolución %d/%d: %d, %v; quiero %d", -c.importe, c.margen, d, err, -c.costo)
+		}
+	}
+}
