@@ -11,6 +11,26 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
   - Con `sudo -u pos pos-server diagnostico imprimir` además imprime una página de prueba en la impresora.
   - Códigos de salida: 0 si no hay ❌ (los ⚠ no cuentan), 1 si hay al menos un ❌, 2 si el comando se usó mal o la configuración no se puede leer.
   - Los límites (por ejemplo, 250 ms para escribir 1 MiB y 100 MiB de memoria) se van a revisar en la PC real antes de darlo por bueno. Ver `docs/decisiones/0070-diagnostico-puesta-en-marcha.md`.
+- T-PC6-05: **vencimientos y precios desactualizados** (solo por dentro; la pantalla llega después).
+  - Cada producto puede llevar una nota corta de vencimiento (por ejemplo «vence 20/1, 6 unidades», hasta 120 letras). Se carga desde la ficha, no pide PIN y no cambia el precio ni la fecha del precio. Dejándola vacía se borra. La pueden cargar el Cajero y el Dueño.
+  - El Dueño puede pedir la lista de productos cuyo precio no se toca hace más de X días, con el más viejo primero y el total de productos afectados. Solo entran los productos normales y pesables activos; los de precio libre no. Cuenta desde el último cambio de precio: cambiarlo a mano, por porcentaje, con la importación de StarPOS o por kilo lo saca de la lista. Cambiar el costo o categorizar no lo saca. Los productos importados de StarPOS cuentan desde su alta hasta que se les cambie el precio.
+  - X es el valor `precio_desactualizado_dias` (30 por defecto). Ahora se cambia desde Configuración con tu PIN, aplica al instante y queda anotado en la auditoría.
+  - **Aviso:** `precio_desactualizado_dias` tiene que estar entre 1 y 365. Si el archivo de configuración (en producción, `/var/lib/pos/config/features.json`) tiene otro número, el programa no arranca y te dice cuál es. Revisalo antes de actualizar.
+  - Ver `docs/tareas/T-PC6-05/02-plan.md`.
+- T-PC6-06: **tablero de auditoría por API** (solo por dentro; la pantalla llega después, así que por ahora se consulta con la API).
+  - Podés pedir el registro de las acciones sensibles de un período (hasta un año, con fecha de hoy en hora argentina), del más nuevo al más viejo y de a páginas.
+  - Filtros por fecha, por acción y por usuario. El filtro de usuario incluye también a los que ya dimos de baja.
+  - Cada entrada muestra quién la hizo, quién la autorizó con PIN, desde qué dispositivo y el detalle de lo que pasó, con los datos secretos ocultos.
+  - Solo lo puede consultar el Dueño. Es de solo lectura: no cambia nada y la consulta no queda registrada.
+  - Se prueba con pruebas automáticas dentro de `make test`, sin internet.
+- T-PC6-03: **agenda de proveedores: pagos pendientes, aviso de vencimiento y pedido contra recibido** (solo por dentro; la pantalla llega después). Solo lo ves vos.
+  - Anotás lo que le debés a un proveedor: concepto, monto y fecha de vencimiento. Lo marcás como pagado o lo anulás. Si te equivocás, cargás otro pago: un pago ya pagado o anulado no se vuelve a abrir.
+  - Marcar un pago como pagado no toca la caja: si lo pagaste en efectivo, sigue registrándose con `Y` como hasta ahora.
+  - Te avisa si un pago vence hoy o mañana (advertencia) o si ya venció (grave). El aviso es solo para vos: el Cajero no lo ve.
+  - Al cargar una compra, a mano o desde una boleta, podés elegir un pedido enviado a ese proveedor. Después ves qué faltó, qué llegó de menos, qué llegó de más y qué no habías pedido. Si llegan varias partes, se suman todas. Solo compara: no cambia precios ni costos.
+  - Un pedido se cierra a mano como recibido o anulado. Si ya tiene compras cargadas, solo se puede marcar como recibido.
+  - Si cargás dos veces el mismo pago o la misma compra por un doble toque o un corte, el sistema devuelve la carga ya hecha y no la duplica.
+  - Funciona sin internet. Ver `docs/decisiones/0069-agenda-proveedores-pagos-pendientes.md`.
 - T-PC6-11: **pruebas de fallas y aviso del backup del Cierre Z cortado** (no cambia cómo se usa la caja).
   - Si el programa se corta justo al cerrar la caja (Cierre Z) antes de guardar el backup, al volver a abrir avisa que ese backup no se hizo. Al restaurar un backup en una PC nueva ese aviso no sale por error.
   - Se agregaron pruebas automáticas que cortan el programa de golpe (como un corte de luz) a mitad de una venta, con un cobro QR o Point abierto y durante la impresión. Después revisan que no queden ventas a medias, cobros duplicados ni tickets perdidos.
