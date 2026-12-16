@@ -14,3 +14,10 @@
 - Desvíos: ninguno respecto del plan. `BuenosAires` (UTC-3 fijo, sin tzdata) vive en `informe.go`. Los mensajes de falla no repiten salida de `lpstat`, valores de `POS_ARCA` inválidos, ni la línea `MONITOR`.
 - Observación: `gofmt -l` marca `chequeos_test.go` (alineación); no se tocó.
 - Pendiente: `adaptadores/linux/sistema_test.go` (tanda B).
+
+## Tanda B (integración, cmd/server) — pruebas en rojo
+- `backend/cmd/server/diagnostico_test.go`: `TestDiagnostico_CargaReal` (4.000/50, RSS y tiempos > 0, sin restos, borra `.diagnostico-viejo`, no hereda `POS_DIR_*`/`POS_MP`/`POS_EAN`/`POS_DRIVE` del proceso), `_SoloLee` (4 carpetas separadas idénticas, sin `impresora-falsa.bin`, sin marcas de `clave-datos`/token), `_Imprimir` (golden `pagina-prueba.bin`, sin `ESC p`, renglón ✅), `_Imprimir_Falla` (❌, código 1), `_Uso` (5 casos → 2; `txtUso` menciona `diagnostico`), `_FallaDeCarga` (código 1, `Medir(DirDatos, DirConfig)`).
+- Esqueleto `backend/cmd/server/diagnostico.go`: `runDiagnostico` devuelve -1 y `cargaSintetica.Medir` devuelve «sin implementar». `main.go` sin tocar.
+- Rojo: todas fallan por aserción (código -1, «sin implementar», `txtUso` sin `diagnostico`). Compila.
+- Contrato fijado: `Carga.Medir(ctx, dirTrabajo=DirDatos, dirConfig=DirConfig)`.
+- Duración de la carga real: sin medir (esqueleto); `CargaReal` y `SoloLee` la corren las dos (2×). Si pasa de ~20 s, que dev la acote (menos repeticiones por consulta), sin `testing.Short`.
