@@ -1,6 +1,6 @@
 # Propuesta 0044 — Pagos pendientes a proveedores en 7.2
 
-- Estado: para aprobar (pendiente de aprobación del Dueño)
+- Estado: aprobada y aplicada (2026-12-16, Dueño; maestro v3.13)
 - Detectada en: T-PC6-03 (ADR 0069)
 - Sección del documento maestro: 7.2 (modelo de datos: entidades y lista de registros de solo agregado); RF-43
 

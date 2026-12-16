@@ -1,6 +1,6 @@
 # Propuesta 0041 — Uso de «Quitar fondo» y operador del dispositivo (7.2)
 
-- Estado: propuesta (delegable; decisión del Dueño delegado en T-PC6-13)
+- Estado: aprobada y aplicada (2026-12-16, Dueño; maestro v3.13)
 - Detectada en: T-PC6-13 (migración `0050_pendientes_menores`, provisoria; y migración `0035_operador_dispositivo`, de T-PC4-02)
 - Sección del documento maestro: 7.2 (entidad `DISPOSITIVO` y nueva `FOTO_QUITAR_FONDO_USO`); RF-26, RF-56
 

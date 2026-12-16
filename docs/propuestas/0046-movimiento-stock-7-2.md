@@ -1,6 +1,6 @@
 # Propuesta 0046 — `MOVIMIENTO_STOCK` en 7.2 y en los registros de solo agregado
 
-- Estado: propuesta (pendiente de aprobación del Dueño)
+- Estado: aprobada y aplicada (2026-12-16, Dueño; maestro v3.13)
 - Detectada en: T-PC6-04 (stock opcional, plan aprobado por el Dueño delegado, ADR 0071)
 - Sección del documento maestro: 7.2 (Modelo de datos, `erDiagram`), nota de registros de solo agregado (después del diagrama de 7.2) y RNF-14 (durabilidad, solo agregado)
 

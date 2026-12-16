@@ -1,6 +1,6 @@
 # Propuesta 0048 — Asistente con borradores en 7.2: adjunto, revisión de la boleta y origen de la compra
 
-- Estado: para aprobar (pendiente de aprobación del Dueño; no bloquea la tarea)
+- Estado: aprobada y aplicada (2026-12-16, Dueño; maestro v3.13)
 - Detectada en: T-PC6-09 (ADR 0073)
 - Sección del documento maestro: 7.2 (modelo de datos: lista de registros, diagrama y entidades `COMPRA`, `LECTURA_BOLETA`, `ASISTENTE_ADJUNTO`); RF-83
 

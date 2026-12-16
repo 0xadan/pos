@@ -51,7 +51,11 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0037 | Sección 5: en el cobro los dígitos escriben el monto y el medio se elige con `Alt+1`…`Alt+5`, `↑`/`↓` o tocándolo | aprobada y aplicada (2026-12-14, v3.9) | T-DIS-05 |
 | 0038 | Boletas con IA: `cantidad` en el JSON de CU-03, `LECTURA_BOLETA` y su resultado en 7.2 y tope diario en RN-24 | aprobada y aplicada (2026-12-15, v3.10) | T-PC5-09 |
 | 0039 | Payway sale del alcance (RF-06, RF-53, RN-12, 7.1, 7.2, sección 9, pendiente 5) | aprobada y aplicada (2026-12-15, v3.11) | auditoría 2026-12-15 |
-| 0040 | `PAGO.clave_solicitud` en 7.2 y en la lista de unicidad | pendiente del Dueño | T-PC6-15 |
-| 0042 | Listas de corredores: CU-03 sin `cantidad` en listas, el paso 5 (costos/precios/etiquetas) no corre para listas (RN-17), tablas `LECTURA_LISTA`, `LECTURA_LISTA_RESULTADO`, `LISTA_PROVEEDOR_CARGA` en 7.2 y tope `lista_lecturas_por_dia` en RN-24 | pendiente del Dueño | T-PC6-01 |
-| 0046 | `MOVIMIENTO_STOCK` en 7.2 y en la lista de registros de solo agregado (saldo = Σ movimientos; ADR 0071) | pendiente del Dueño | T-PC6-04 |
-| 0048 | Asistente con borradores en 7.2: `ASISTENTE_ADJUNTO` con columnas, `LECTURA_BOLETA.asistente_adjunto_id`, `LECTURA_BOLETA_REVISION` (solo agregado) y compra del asistente como `BOLETA_IA` sin `asistente_paso_id` | para aprobar (no bloquea) | T-PC6-09 |
+| 0040 | `PAGO.clave_solicitud` en 7.2 y en la lista de unicidad | aprobada y aplicada (2026-12-16, v3.13) | T-PC6-15 |
+| 0041 | Uso de «Quitar fondo» (`FOTO_QUITAR_FONDO_USO`) y `DISPOSITIVO.operador_usuario_id` en 7.2 | aprobada y aplicada (2026-12-16, v3.13) | T-PC6-13 |
+| 0042 | Listas de corredores: CU-03 sin `cantidad` en listas, el paso 5 (costos/precios/etiquetas) no corre para listas (RN-17), tablas `LECTURA_LISTA`, `LECTURA_LISTA_RESULTADO`, `LISTA_PROVEEDOR_CARGA` en 7.2 y tope `lista_lecturas_por_dia` en RN-24 | aprobada y aplicada (2026-12-16, v3.13) | T-PC6-01 |
+| 0043 | Carteles de ofertas en Epson 80 mm y contenido neto del producto (RF-16, 7.2, CP-73, PC-6) | aprobada y aplicada (2026-12-16, v3.12) | T-PC5-03 / T-PC6-18 |
+| 0044 | Pagos pendientes a proveedores (`PAGO_PENDIENTE_PROVEEDOR`) en 7.2 y registros de solo agregado | aprobada y aplicada (2026-12-16, v3.13) | T-PC6-03 |
+| 0045 | Tabla `COLA_CARTEL` para carteles de ofertas en Epson 80 mm (7.2) | aprobada y aplicada (2026-12-16, v3.12) | T-PC6-18 |
+| 0046 | `MOVIMIENTO_STOCK` en 7.2 y en la lista de registros de solo agregado (saldo = Σ movimientos; ADR 0071) | aprobada y aplicada (2026-12-16, v3.13) | T-PC6-04 |
+| 0048 | Asistente con borradores en 7.2: `ASISTENTE_ADJUNTO` con columnas, `LECTURA_BOLETA.asistente_adjunto_id`, `LECTURA_BOLETA_REVISION` (solo agregado) y compra del asistente como `BOLETA_IA` sin `asistente_paso_id` | aprobada y aplicada (2026-12-16, v3.13) | T-PC6-09 |
