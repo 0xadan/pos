@@ -258,7 +258,8 @@ func totalesBaseHasta(t *testing.T, rutaDB string, maxOutbox, maxAud int64) tota
 		maxOutbox = sumarSQL(t, d, `SELECT COALESCE(MAX(id),0) FROM outbox`)
 	}
 	if maxAud == 0 {
-		maxAud = sumarSQL(t, d, `SELECT COALESCE(MAX(id),0) FROM log_auditoria`)
+		// La restauración agrega su propia fila RESTAURAR_BACKUP (RN-21): no cuenta para el tope.
+		maxAud = sumarSQL(t, d, `SELECT COALESCE(MAX(id),0) FROM log_auditoria WHERE accion <> 'RESTAURAR_BACKUP'`)
 	}
 	tt.MaxOutbox, tt.MaxAud = maxOutbox, maxAud
 	cuentaPor(tt.Outbox, `SELECT evento, count(*) FROM outbox WHERE id <= ? GROUP BY evento`, maxOutbox)

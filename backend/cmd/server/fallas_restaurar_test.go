@@ -5,6 +5,7 @@ package main
 
 import (
 	"encoding/json"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -107,6 +108,14 @@ func TestFallas_RestaurarCierreZEnCarpetaLimpia(t *testing.T) {
 	orig := totalesBaseHasta(t, rutaOrig, rest.MaxOutbox, rest.MaxAud)
 	exigirSinDiferencias(t, "totales del restaurado vs el original", orig.diferenciasDinero(rest))
 	exigirSinDiferencias(t, "outbox del restaurado vs el original (por tipo y cantidad, id ≤ máx)", orig.diferenciasOutbox(rest))
+	// RN-21: restaurar deja exactamente una fila RESTAURAR_BACKUP en la base restaurada; el resto de la auditoría
+	// es la del original hasta el corte del backup.
+	todoRest := totalesBaseHasta(t, rutaRest, rest.MaxOutbox, math.MaxInt64)
+	if n := todoRest.Auditoria["RESTAURAR_BACKUP"] - orig.Auditoria["RESTAURAR_BACKUP"]; n != 1 {
+		t.Errorf("RESTAURAR_BACKUP en el restaurado: %d de más, se esperaba 1", n)
+	}
+	audRest := totalesBaseHasta(t, rutaRest, rest.MaxOutbox, rest.MaxAud)
+	exigirSinDiferencias(t, "auditoría del restaurado vs el original (id ≤ máx)", orig.diferenciasAuditoria(audRest))
 	if rest.Ventas["Confirmada"][0] == 0 && rest.Ventas["DevueltaParcial"][0] == 0 {
 		t.Fatalf("la base restaurada no trae ventas: %+v", rest.Ventas)
 	}

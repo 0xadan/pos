@@ -73,6 +73,7 @@ type Repositorio interface {
 	ListarBackups(ctx context.Context, q db.Ejecutor, limite int) ([]dominio.Backup, error)
 	ObtenerSubida(ctx context.Context, q db.Ejecutor, backupID int64) (dominio.Subida, error)
 	ReintentarSubida(ctx context.Context, q db.Ejecutor, backupID int64, ahora time.Time) (bool, error)
+	UltimoZSinBackup(ctx context.Context, q db.Ejecutor) (int64, bool, error)
 
 	// Cola de subida (subidor.go).
 	ObtenerBackup(ctx context.Context, q db.Ejecutor, id int64) (dominio.Backup, error)

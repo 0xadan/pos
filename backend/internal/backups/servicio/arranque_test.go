@@ -51,6 +51,11 @@ func TestAnotarZSinBackup(t *testing.T) {
 			e.reloj.Avanzar(time.Hour)
 			e.registrar(6)
 		}, map[int64]string{6: "CREADO"}, ""},
+		{"Z viejo sin fila y un turno abierto posterior: se anota el Z", func(e *entorno) {
+			e.turno(5)
+			e.reloj.Avanzar(time.Hour)
+			e.turnoAbierto(6)
+		}, map[int64]string{5: "FALLIDO"}, "fallo_crear"},
 		{"Z viejo sin fila y el último sin fila: solo el último", func(e *entorno) {
 			e.turno(5)
 			e.reloj.Avanzar(time.Hour)

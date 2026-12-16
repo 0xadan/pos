@@ -47,3 +47,10 @@ Solo `*_test.go`, sin tocar producción. `go vet ./cmd/server` limpio. `go test 
 - Segundo `comparar de outbox` de la restauración ignora `PLUBalanzaExportacionPedida`: cada arranque pide una exportación de PLU (`conectarBalanza`); el restaurado arrancó una vez más. No es error del sistema.
 - Carrera tolerada en `Kill9_CobroAbierto`: el seguidor corre desde el arranque; si resolvió el intento viejo antes del pedido, el efectivo con 200 es legítimo y la prueba lo acepta (termina ahí). Observado 1 vez en ~6 corridas (Point).
 - Sin error real del sistema distinto de §8 b.
+
+## Tanda 2 — arreglo Z sin backup
+
+- `backups/servicio/arranque.go`: `AnotarZSinBackup(ctx)`. Toma el último turno CERRADO (orden `cierre DESC, id DESC`, aunque haya un turno abierto posterior); si no tiene fila en `backup`, llama a `RegistrarBackup(turno, "", errCorteZ, false)` → FALLIDO / `fallo_crear`. Idempotente (si ya hay fila, no hace nada); si el repositorio falla devuelve el error sin fila.
+- Puerto `Repositorio.UltimoZSinBackup` (solo lectura) y su implementación en `adaptadores/sqlite/repositorio.go`. Sin migraciones, rutas, estados ni dependencias.
+- `cmd/server/main.go`: llamada tras `RecuperarHuerfanos`, antes de escuchar; si falla, `slog.Error` y arranca igual.
+- Prueba agregada en `arranque_test.go`: «Z viejo sin fila y un turno abierto posterior: se anota el Z». Sin cambios a las pruebas existentes.

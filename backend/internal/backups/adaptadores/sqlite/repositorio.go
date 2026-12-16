@@ -313,3 +313,19 @@ func (*Repositorio) LimpiarCarpeta(ctx context.Context, q db.Ejecutor, ahora tim
 	_, err := q.ExecContext(ctx, `UPDATE drive_conexion SET carpeta_id = NULL, updated_at = ? WHERE id = 1`, db.Fecha(ahora))
 	return err
 }
+
+// UltimoZSinBackup devuelve el ultimo turno cerrado con Cierre Z (el de cierre mas reciente) si no
+// tiene fila en backup. false si no hay turnos cerrados o el ultimo ya tiene su fila. Solo lectura.
+func (*Repositorio) UltimoZSinBackup(ctx context.Context, q db.Ejecutor) (int64, bool, error) {
+	var id int64
+	var fila sql.NullInt64
+	err := q.QueryRowContext(ctx, `SELECT t.id, b.id FROM caja_turno t LEFT JOIN backup b ON b.turno_id = t.id
+		WHERE t.estado = 'CERRADO' ORDER BY t.cierre DESC, t.id DESC LIMIT 1`).Scan(&id, &fila)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, err
+	}
+	return id, !fila.Valid, nil
+}
