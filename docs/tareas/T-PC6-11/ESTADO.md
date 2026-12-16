@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — tanda 1 (qa-pruebas escribe las pruebas) |
-| Próximo paso | tanda 1: pruebas en cmd/server (subproceso, invariantes, bloqueo, restaurar, Z sin backup) y en pos/fiscal/backups servicio; luego tanda 2 arreglos |
+| Fase actual | F4 — revisión (ronda 1) |
+| Próximo paso | consolidar 04-revision.md con alcance, datos, pagos, fiscal, seguridad, pruebas |
 | Plan aprobado | sí (Dueño delegado, 2026-12-15, tercera consulta; abogado del diablo resuelto) |
 | Commit base | 8d94901ed223086891aa03515c2de5eb42fb7451 |
 | Etapa | PC-6 |
@@ -27,3 +27,4 @@
 | 2026-12-15 | Claude Code (motor claude, carril c2) | F0 | Inicio; rama tarea/T-PC6-11 desde main 8d94901 |
 | 2026-12-15 | analista-requisitos, arquitecto | F1–F2 | 01-analisis.md y 02-plan.md |
 | 2026-12-15 | Dueño delegado + abogado del diablo (fable) | F2 | Parada 1: vuelta 1 CAMBIOS (10 puntos), vuelta 2 CAMBIOS (Z sin backup), tercera consulta APROBADO |
+| 2026-12-16 | qa-pruebas ×2, dev-backend | F3 | tanda 1 pruebas (rojo solo Z sin backup), tanda 2 AnotarZSinBackup; make test y make lint verdes |
