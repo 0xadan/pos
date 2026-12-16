@@ -101,6 +101,12 @@ func (s *Servicio) CodigosProducto(ctx context.Context, id int64) ([]dominio.Cod
 	return s.repo.ListarCodigosProducto(ctx, s.base.Lector(), id)
 }
 
+// CodigosProductoEn lista los códigos del producto con el ejecutor de quien llama (nil = una lectura
+// propia), sin comprobar que el producto exista: para los carteles de ofertas (RF-16).
+func (s *Servicio) CodigosProductoEn(ctx context.Context, q db.Ejecutor, id int64) ([]dominio.CodigoBarra, error) {
+	return s.repo.ListarCodigosProducto(ctx, s.ejecutorLectura(q), id)
+}
+
 // categoriaActiva exige que la categoría exista y esté activa.
 func (s *Servicio) categoriaActiva(ctx context.Context, tx db.Ejecutor, id int64) error {
 	c, err := s.repo.LeerCategoria(ctx, tx, id)
@@ -306,6 +312,12 @@ func (s *Servicio) guardar(ctx context.Context, tx db.Ejecutor, actual dominio.P
 		return dominio.Producto{}, err
 	}
 	d.ControlaStock = &marca
+	if !d.ContenidoEnPedido { // sin los campos se conserva el contenido guardado (RF-16)
+		d.ContenidoMilesimas, d.UnidadContenido = actual.ContenidoMilesimas, actual.UnidadContenido
+		if d.ContenidoMilesimas != nil && d.Tipo != dominio.TipoNormal {
+			return dominio.Producto{}, dominio.DatosInvalidos(dominio.MsgContenidoAPesable)
+		}
+	}
 
 	cambios := dominio.CambiosDePrecio(actual.Precios(), d.Precios())
 	var quien Actor

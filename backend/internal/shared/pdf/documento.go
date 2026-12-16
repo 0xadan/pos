@@ -29,6 +29,7 @@ type Documento struct {
 // Pagina es una hoja A4 con su contenido.
 type Pagina struct {
 	contenido bytes.Buffer
+	imagenes  []imagenPDF
 }
 
 // Nuevo crea un documento vacío.
@@ -75,12 +76,28 @@ func (d *Documento) Bytes() []byte {
 		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
 		"<< /Producer (POS) >>",
 	)
+	// Los XObject de imagen van después de todas las páginas, así sin imágenes
+	// la numeración y los bytes son los de siempre.
+	var imgs []imagenPDF
 	for i, p := range d.paginas {
+		recursos := "/Font << /F1 3 0 R /F2 4 0 R >>"
+		if len(p.imagenes) > 0 {
+			recursos += " /XObject <<"
+			for k := range p.imagenes {
+				recursos += fmt.Sprintf(" /Im%d %d 0 R", k+1, 6+2*n+len(imgs)+k)
+			}
+			recursos += " >>"
+			imgs = append(imgs, p.imagenes...)
+		}
 		objs = append(objs,
-			fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %d %d] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents %d 0 R >>",
-				AnchoA4, AltoA4, 7+2*i),
+			fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %d %d] /Resources << %s >> /Contents %d 0 R >>",
+				AnchoA4, AltoA4, recursos, 7+2*i),
 			fmt.Sprintf("<< /Length %d >>\nstream\n%sendstream", p.contenido.Len(), p.contenido.String()),
 		)
+	}
+	for _, im := range imgs {
+		objs = append(objs, fmt.Sprintf("<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /FlateDecode /Length %d >>\nstream\n%sendstream",
+			im.ancho, im.alto, len(im.datos), im.datos))
 	}
 	var b bytes.Buffer
 	b.WriteString("%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")

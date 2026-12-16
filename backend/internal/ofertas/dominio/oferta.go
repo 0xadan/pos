@@ -47,6 +47,11 @@ type ItemOferta struct {
 	CostoCentavos        dinero.Centavos // por unidad o por kg; vale solo si CostoReal
 	CostoReal            bool
 	MargenEstimadoPB     dinero.PuntosBasicos // margen del producto o de su categoría (RN-17)
+	// Datos del cartel (RF-16): contenido neto (1 = 1 g o 1 ml; 0 = sin) con su unidad ("G", "ML") y el
+	// primer código EAN-13/EAN-8 de unidad ("" = sin código). Solo los llena el adaptador de catálogo.
+	ContenidoMilesimas int64
+	UnidadContenido    string
+	CodigoBarras       string
 }
 
 // Oferta es la entidad; los ceros significan ausente.

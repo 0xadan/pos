@@ -17,7 +17,7 @@ import (
 const columnasProducto = `id, referencia, nombre, marca, categoria_id, proveedor_id, tipo, codigo_generico, plu,
 	costo_centavos, costo_real, precio_venta_centavos, precio_kg_centavos, margen_estimado_pb,
 	precio_actualizado_en, activo, created_at, updated_at, deleted_at, foto_path, nota_vencimiento,
-	controla_stock, stock_milesimas,
+	controla_stock, stock_milesimas, contenido_milesimas, unidad_contenido,
 	COALESCE((SELECT categoria.controla_stock FROM categoria WHERE categoria.id = producto.categoria_id), 0)`
 
 func texto(s *string) any {
@@ -56,6 +56,7 @@ func columnasProductoPrefijo(prefijo string) string {
 		"codigo_generico", "plu", "costo_centavos", "costo_real", "precio_venta_centavos",
 		"precio_kg_centavos", "margen_estimado_pb", "precio_actualizado_en", "activo",
 		"created_at", "updated_at", "deleted_at", "foto_path", "nota_vencimiento", "controla_stock", "stock_milesimas",
+		"contenido_milesimas", "unidad_contenido",
 	}
 	for i, c := range cols {
 		cols[i] = prefijo + c
@@ -78,12 +79,14 @@ func leerProductoConExtras(f escaneable, extras ...any) (dominio.Producto, error
 		costo, costoReal, activo    int64
 		actualizado, creado, modi   string
 		baja, foto, nota            sql.NullString
+		contenido                   sql.NullInt64
+		unidadContenido             sql.NullString
 		marcaStock, stock, catMarca int64
 	)
 	dest := []any{
 		&p.ID, &ref, &p.Nombre, &marca, &p.CategoriaID, &proveedor, &tipo, &gen, &plu,
 		&costo, &costoReal, &precio, &precioKg, &mg,
-		&actualizado, &activo, &creado, &modi, &baja, &foto, &nota, &marcaStock, &stock, &catMarca,
+		&actualizado, &activo, &creado, &modi, &baja, &foto, &nota, &marcaStock, &stock, &contenido, &unidadContenido, &catMarca,
 	}
 	dest = append(dest, extras...)
 	if err := f.Scan(dest...); err != nil {
@@ -106,6 +109,8 @@ func leerProductoConExtras(f escaneable, extras ...any) (dominio.Producto, error
 	p.StockMilesimas = dinero.Milesimas(stock)
 	p.CategoriaControlaStock = catMarca == 1
 	p.NotaVencimiento = textoNulo(nota)
+	p.ContenidoMilesimas = enteroNulo[int64](contenido)
+	p.UnidadContenido = textoNulo(unidadContenido)
 	var err error
 	if p.PrecioActualizadoEn, err = db.LeerFecha(actualizado); err != nil {
 		return p, err
@@ -302,13 +307,15 @@ func bit(b bool) int64 {
 func (*Repositorio) InsertarProducto(ctx context.Context, q db.Ejecutor, p dominio.Producto) (int64, error) {
 	r, err := q.ExecContext(ctx, `INSERT INTO producto (referencia, nombre, marca, categoria_id, proveedor_id,
 		tipo, codigo_generico, plu, costo_centavos, costo_real, precio_venta_centavos, precio_kg_centavos,
-		margen_estimado_pb, precio_actualizado_en, activo, created_at, updated_at, deleted_at, controla_stock)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		margen_estimado_pb, precio_actualizado_en, activo, created_at, updated_at, deleted_at, controla_stock,
+		contenido_milesimas, unidad_contenido)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		texto(p.Referencia), p.Nombre, texto(p.Marca), p.CategoriaID, entero(p.ProveedorID), string(p.Tipo),
 		texto(p.CodigoGenerico), entero(p.PLU), int64(p.CostoCentavos), bit(p.CostoReal),
 		entero(p.PrecioVentaCentavos), entero(p.PrecioKgCentavos), entero(p.MargenEstimadoPB),
 		db.Fecha(p.PrecioActualizadoEn), bit(p.Activo), db.Fecha(p.CreatedAt), db.Fecha(p.UpdatedAt),
-		fechaNula(p.DeletedAt), marcaStock(p.DatosProducto.ControlaStock))
+		fechaNula(p.DeletedAt), marcaStock(p.DatosProducto.ControlaStock),
+		contenidoPedido(p.DatosProducto, p.ContenidoMilesimas), contenidoPedido(p.DatosProducto, p.UnidadContenido))
 	if err != nil {
 		return 0, traducirUnico(err)
 	}
@@ -320,11 +327,22 @@ func (*Repositorio) ActualizarProducto(ctx context.Context, q db.Ejecutor, p dom
 	return unaFila(q.ExecContext(ctx, `UPDATE producto SET referencia = ?, nombre = ?, marca = ?,
 		categoria_id = ?, proveedor_id = ?, tipo = ?, codigo_generico = ?, plu = ?, costo_centavos = ?, costo_real = ?,
 		precio_venta_centavos = ?, precio_kg_centavos = ?, margen_estimado_pb = ?,
-		precio_actualizado_en = ?, updated_at = ?, controla_stock = COALESCE(?, controla_stock) WHERE id = ?`,
+		precio_actualizado_en = ?, updated_at = ?, controla_stock = COALESCE(?, controla_stock),
+		contenido_milesimas = CASE WHEN ? THEN ? ELSE contenido_milesimas END,
+		unidad_contenido = CASE WHEN ? THEN ? ELSE unidad_contenido END WHERE id = ?`,
 		texto(p.Referencia), p.Nombre, texto(p.Marca), p.CategoriaID, entero(p.ProveedorID), string(p.Tipo),
 		texto(p.CodigoGenerico), entero(p.PLU), int64(p.CostoCentavos), bit(p.CostoReal),
 		entero(p.PrecioVentaCentavos), entero(p.PrecioKgCentavos), entero(p.MargenEstimadoPB),
-		db.Fecha(p.PrecioActualizadoEn), db.Fecha(p.UpdatedAt), marcaStockNula(p.DatosProducto.ControlaStock), p.ID))
+		db.Fecha(p.PrecioActualizadoEn), db.Fecha(p.UpdatedAt), marcaStockNula(p.DatosProducto.ControlaStock),
+		p.ContenidoEnPedido, entero(p.ContenidoMilesimas), p.ContenidoEnPedido, texto(p.UnidadContenido), p.ID))
+}
+
+// contenidoPedido es el contenido neto de un alta: solo si el pedido lo trae (si no, NULL).
+func contenidoPedido[T any](d dominio.DatosProducto, v *T) any {
+	if !d.ContenidoEnPedido || v == nil {
+		return nil
+	}
+	return *v
 }
 
 // FijarBajaProducto da de baja (baja no nil) o reactiva (nil).

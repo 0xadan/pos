@@ -85,6 +85,8 @@ var Vedadas = map[string]bool{
 	"POST /api/ofertas/sugerencias/aceptar":             true,
 	"GET /api/ofertas/{id}/resultado":                   true,
 	"GET /api/ofertas/{id}/cartel.pdf":                  true,
+	"GET /api/ofertas/{id}/cartel":                      true, // RF-16, T-PC6-18: partes del cartel
+	"GET /api/ofertas/carteles":                         true, // RF-16, T-PC6-18: lote por ids o vigentes
 	"GET /api/ofertas/{id}/publicacion":                 true,
 	"POST /api/ofertas/{id}/publicada":                  true,
 	"GET /api/cuentas-cobro/{id}/comisiones":            true,

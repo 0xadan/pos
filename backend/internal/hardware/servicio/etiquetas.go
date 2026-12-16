@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 
 	"pos/backend/internal/hardware/dominio"
+	"pos/backend/internal/shared/raster"
 )
 
 // ImpresoraEtiquetas imprime etiquetas de góndola a pedido: compone y llama
@@ -62,6 +63,21 @@ func (e *ImpresoraEtiquetas) ImprimirInformeVentas(ctx context.Context, d domini
 	}
 	if err := e.imp.Enviar(ctx, b); err != nil {
 		return fmt.Errorf("imprimir informe: %w", err)
+	}
+	return nil
+}
+
+// ImprimirCartel manda UNA copia de un cartel de ofertas como imagen (GS v 0):
+// un solo Enviar, sin pulso de cajón ni reintento. Las copias las encadena la
+// cola de carteles, una llamada por copia, para ceder la impresora entre
+// ellas. Devuelve el error de Enviar envuelto. RF-16, ADR 0068.
+func (e *ImpresoraEtiquetas) ImprimirCartel(ctx context.Context, r *raster.Mapa) error {
+	b, err := dominio.ImpresoImagen(r)
+	if err != nil {
+		return err
+	}
+	if err := e.imp.Enviar(ctx, b); err != nil {
+		return fmt.Errorf("imprimir cartel: %w", err)
 	}
 	return nil
 }
