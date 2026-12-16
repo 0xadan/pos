@@ -1,6 +1,6 @@
 # Plan — T-PC6-10 Repetición de una jornada real
 
-Estado: **borrador**
+Estado: **aprobado** (Dueño delegado, 2026-12-15)
 
 ## Resumen (lo que ve el Dueño)
 Reproduce automáticamente contra el servidor HTTP real (`cmd/server`) una jornada completa exportada de StarPOS (`;`, Windows-1252, cabecera/detalle/pie): importa catálogo, abre turno, carga ventas (incluyendo líneas repetidas y genéricos), cobra cada medio (efectivo, MP manual y Vale Ofertas) y ejecuta Cierre X, arqueo F2 y Cierre Z verificando totales por venta, por medio y efectivo esperado `RN-22` al centavo. No agrega funciones productivas, migraciones, rutas ni pantallas.
