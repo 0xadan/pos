@@ -62,10 +62,12 @@ pos_validar_modo_arca() {
 pos_modo_arca_de_unidad() {
 	local unidad="$1"
 	[[ -f "$unidad" ]] || return 0
-	sed -n 's/^[[:space:]]*Environment=POS_ARCA=\(.*\)$/\1/p' "$unidad" | tail -n 1 | tr -d '[:space:]"'
+	# Acepta también la forma con comillas: Environment="POS_ARCA=produccion".
+	sed -n 's/^[[:space:]]*Environment="\{0,1\}POS_ARCA=\(.*\)$/\1/p' "$unidad" | tail -n 1 | tr -d '[:space:]"'
 }
 
-# Elige el modo de ARCA para el servicio y lo deja en POS_ARCA_ELEGIDO.
+# Elige el modo de ARCA para el servicio y lo deja en POS_ARCA_ELEGIDO
+# (POS_ARCA_CAMBIADO=1 si la unidad instalada tenía otro).
 # Orden: POS_ARCA del entorno, el de la unidad ya instalada, la pregunta (solo con
 # terminal; Enter = homologacion) y, sin terminal, homologacion con aviso.
 pos_elegir_modo_arca() {
@@ -77,8 +79,7 @@ pos_elegir_modo_arca() {
 	elif [[ -n "$anterior" ]]; then
 		elegido="$anterior"
 	elif [[ -t 0 ]]; then
-		printf '[pos] Modo de ARCA del servicio (homologacion, produccion o falso).
-' >&2
+		printf '[pos] Modo de ARCA del servicio: homologacion (facturas de prueba) o produccion.\n' >&2
 		printf '[pos] Para facturar de verdad escribí produccion completo. [homologacion]: ' >&2
 		respuesta=""
 		IFS= read -r respuesta || true
@@ -89,7 +90,9 @@ pos_elegir_modo_arca() {
 		pos_aviso "No elegiste el modo de ARCA: queda homologacion (facturas de prueba). Para producción: POS_ARCA=produccion scripts/instalar.sh"
 	fi
 	pos_validar_modo_arca "$elegido" || return 1
+	POS_ARCA_CAMBIADO=0
 	if [[ -n "$anterior" && "$anterior" != "$elegido" ]]; then
+		POS_ARCA_CAMBIADO=1
 		pos_info "Modo de ARCA: antes $anterior, ahora $elegido."
 	else
 		pos_info "Modo de ARCA: $elegido."

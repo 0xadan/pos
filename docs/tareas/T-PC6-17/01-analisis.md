@@ -14,6 +14,7 @@
 | A5 | Reinstalar sin `POS_ARCA` con una unidad que ya dice `produccion` | La unidad sigue en `produccion` (no vuelve a `homologacion`) |
 | A6 | `scripts/actualizar.sh` | La línea `POS_ARCA` de la unidad no cambia |
 | A7 | Sin NUT (`<sistema>/nut/nut.conf` ausente o `MODE=none`, o `upsmon.conf` sin `MONITOR`/`SHUTDOWNCMD`) | Aviso claro en rioplatense y la instalación termina igual con código 0 |
+| A9 | Reinstalar sin variable sobre una unidad con un modo inválido editado a mano (`POS_ARCA=prod`) | Corta sin tocar la unidad ni lo demás (sumado en la Parada 1) |
 | A8 | NUT configurado (`MODE=standalone`/`netserver`/`netclient`, `MONITOR` y `SHUTDOWNCMD` activos) | Sin aviso de UPS; mensaje «UPS: NUT configurado» |
 
 ## Escenarios Gherkin / CP

@@ -847,12 +847,19 @@ test_instalar_modo_arca_y_ups() {
 	salida="$(POS_ARCA=falso bash "$RAIZ/scripts/instalar.sh" 2>&1)"
 	grep -qx 'Environment=POS_ARCA=falso' "$svc"
 	grep -q "antes homologacion, ahora falso" <<<"$salida" || { echo "A1: falta el cambio: $salida" >&2; return 1; }
+	grep -q "sudo systemctl restart pos.service" <<<"$salida" || { echo "A1: al cambiar de modo debe pedir reiniciar: $salida" >&2; return 1; }
+	if grep -q "primer-arranque" <<<"$salida"; then echo "A1: al cambiar de modo no manda a primer-arranque" >&2; return 1; fi
 
 	# A5: con la unidad en produccion, reinstalar sin variable la conserva.
 	POS_ARCA=produccion bash "$RAIZ/scripts/instalar.sh" >/dev/null 2>&1
 	grep -qx 'Environment=POS_ARCA=produccion' "$svc"
 	bash "$RAIZ/scripts/instalar.sh" >/dev/null 2>&1
 	grep -qx 'Environment=POS_ARCA=produccion' "$svc" || { echo "A5: reinstalar perdió produccion" >&2; return 1; }
+	# A5 con la forma entre comillas (editada a mano): también se conserva.
+	sed -i 's/^Environment=POS_ARCA=produccion$/Environment="POS_ARCA=produccion"/' "$svc"
+	salida="$(bash "$RAIZ/scripts/instalar.sh" 2>&1)"
+	grep -qx 'Environment=POS_ARCA=produccion' "$svc" || { echo "A5: con comillas perdió produccion" >&2; return 1; }
+	grep -q "Modo de ARCA: produccion." <<<"$salida" || { echo "A5: con comillas: $salida" >&2; return 1; }
 
 	# A9: unidad con un modo inválido editado a mano -> corta sin tocar la unidad.
 	sed -i 's/^Environment=POS_ARCA=.*/Environment=POS_ARCA=prod/' "$svc"

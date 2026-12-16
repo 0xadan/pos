@@ -27,6 +27,7 @@ UNIDAD_SERVICIO="$POS_DIR_SISTEMA/systemd/system/$POS_SERVICIO"
 # 0. Modo de ARCA del servicio (T-PC6-17, ADR 0037, ADR 0066): se elige y se valida
 # antes de tocar nada; un valor inválido corta la instalación.
 POS_ARCA_ELEGIDO=""
+POS_ARCA_CAMBIADO=0
 pos_elegir_modo_arca "$UNIDAD_SERVICIO" || exit 1
 
 # 1. Validar impresora sin CUPS y usblp activo antes de instalar.
@@ -174,4 +175,8 @@ if ! "$SCRIPT_DIR/mint/verificar-ups.sh"; then
 	pos_aviso "Sin UPS configurada, un corte de luz apaga la PC de golpe. Configurá NUT para que la apague ordenadamente."
 fi
 
-pos_info "Instalación lista (versión $VERSION_BIN). Ahora corré scripts/primer-arranque.sh."
+if [[ "$POS_ARCA_CAMBIADO" == "1" ]]; then
+	pos_info "Instalación lista (versión $VERSION_BIN). Reiniciá el servicio para que tome el modo de ARCA nuevo: sudo systemctl restart $POS_SERVICIO"
+else
+	pos_info "Instalación lista (versión $VERSION_BIN). Ahora corré scripts/primer-arranque.sh."
+fi
