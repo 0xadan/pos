@@ -1,6 +1,6 @@
 # Plan — T-PC6-06 Tablero de auditoría
 
-Estado: **borrador**
+Estado: aprobado (Dueño delegado, 2026-12-16)
 
 ## Resumen (lo que ve el Dueño)
 El Dueño puede consultar por API el registro de acciones sensibles (`LOG_AUDITORIA`, RN-21) de un período en hora argentina, con filtros por acción y usuario. Cada entrada trae quién la hizo, quién la autorizó con PIN, desde qué dispositivo y el detalle, del más nuevo al más viejo y de a páginas. El Cajero recibe 403. Es solo lectura: no escribe nada y no se audita la consulta. Se prueba con Go (tabla, integración con SQLite temporal y el servidor completo para HU-15). La pantalla queda diferida (modo backend).
@@ -118,3 +118,7 @@ revisor-alcance, verificador, revisor-seguridad (`shared`, `cmd/server`, auditor
 - Consulta lenta con períodos viejos en el HDD: acotada por `limite` y cursor; índice solo si el cierre de etapa lo pide.
 - Ruta sin clasificar rompe `permisos_test.go`: se agrega a `Vedadas` en la misma tanda.
 - Alternativas descartadas: poner el tablero en `pos` (mezcla caja con un registro transversal); puerto de lectura (SQLite no es externo); índice por `(accion, fecha_hora)` (sin volumen que lo justifique); exportar `rangoDias` a `shared` (toca la caja sin necesidad).
+
+## Notas posteriores a la aprobación
+- (F3) La devolución se audita con `entidad="devolucion"` y el id de la devolución; la venta viaja en `detalle.venta_id` (`pos/servicio/devolucion.go`). `TestTableroAuditoria_HU15` lo comprueba así; donde arriba dice `entidad_id` = venta, vale esto.
+- (F4, revisor-seguridad) Regla para tareas futuras: un `Detalle` de auditoría nuevo no incluye documento ni domicilio del receptor ni datos de terceros; la redacción por clave de `registro.RedactarJSON` no los frena y el tablero los mostraría.

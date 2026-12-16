@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F4 — revisión (ronda 1) |
-| Próximo paso | consolidar 04-revision.md (alcance, seguridad, datos) y corregir |
+| Fase actual | F5 — verificación |
+| Próximo paso | verificador escribe 05-verificacion.md; después documentador (F6) |
 | Plan aprobado | sí (Dueño delegado, 2026-12-16, APROBADO a la primera) |
 | Commit base | 5b4bf5e3dc68adbb364bbb5120800b172356e2a1 |
 | Etapa | PC-6 |
@@ -26,3 +26,4 @@
 | 2026-12-16 | analista-requisitos / arquitecto | F1–F2 | 01-analisis.md y 02-plan.md (sin migración, sin ADR) |
 | 2026-12-16 | Dueño delegado (fable) | F2 | Plan APROBADO |
 | 2026-12-16 | qa-pruebas / dev-backend / orquestador | F3 | Pruebas en rojo, implementación, 2 pruebas corregidas; make test y lint verdes (414df62) |
+| 2026-12-16 | revisor-alcance, revisor-datos, revisor-seguridad | F4 | Ronda 1 sin bloqueantes ni importantes de código; 04-revision.md |
