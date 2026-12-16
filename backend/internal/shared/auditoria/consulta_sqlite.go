@@ -11,16 +11,51 @@ import (
 	"pos/backend/internal/shared/registro"
 )
 
-// consultaSQL arma la consulta del tablero con sus parámetros. Aparte para que
-// la prueba del plan (I3 de RENDIMIENTO-PC-6) mire el mismo SQL que corre.
-func consultaSQL(f FiltroConsulta) (string, []any) {
+// topeOrdenPorFecha es la cantidad de filas del período hasta la que conviene
+// entrar por el índice log_auditoria_fecha (migración 0056) y ordenar por id
+// (I3 de RENDIMIENTO-PC-6, RNF-01). Con más filas, el orden por id de todo el
+// período cuesta más que recorrer la tabla por rowid y cortar en el límite.
+const topeOrdenPorFecha = 2000
+
+// usarIndiceFecha decide el plan con dos sondeos por el índice, cada uno de a lo
+// sumo topeOrdenPorFecha entradas: el índice sirve solo si el período tiene
+// menos filas que ese tope y menos que las posteriores al período (que el
+// recorrido por rowid tendría que saltear). Si no, se recorre por rowid, que es
+// el plan de siempre: nunca queda peor que antes del índice.
+func usarIndiceFecha(ctx context.Context, tx db.Ejecutor, f FiltroConsulta) (bool, error) {
+	contar := func(cond string, args ...any) (int, error) {
+		var n int
+		err := tx.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT 1 FROM log_auditoria INDEXED BY log_auditoria_fecha
+			WHERE `+cond+` LIMIT ?)`, append(args, topeOrdenPorFecha)...).Scan(&n)
+		return n, err
+	}
+	enPeriodo, err := contar("fecha_hora >= ? AND fecha_hora < ?", db.Fecha(f.Desde), db.Fecha(f.Hasta))
+	if err != nil || enPeriodo >= topeOrdenPorFecha {
+		return false, err
+	}
+	posteriores, err := contar("fecha_hora >= ?", db.Fecha(f.Hasta))
+	if err != nil {
+		return false, err
+	}
+	return posteriores > enPeriodo, nil
+}
+
+// consultaSQL arma la consulta del tablero con sus parámetros. Con porIndice
+// entra por el rango de fecha (log_auditoria_fecha) y ordena; si no, el «+»
+// deja la fecha como filtro y SQLite recorre por rowid de atrás para adelante.
+// Aparte para que la prueba del plan mire el mismo SQL que corre.
+func consultaSQL(f FiltroConsulta, porIndice bool) (string, []any) {
+	fecha := "+a.fecha_hora"
+	if porIndice {
+		fecha = "a.fecha_hora"
+	}
 	q := `SELECT a.id, a.fecha_hora, a.accion, a.usuario_id, COALESCE(u.nombre,''), a.autorizado_por, COALESCE(z.nombre,''),
 		a.dispositivo_id, COALESCE(d.nombre,''), a.entidad, a.entidad_id, a.detalle_json
 		FROM log_auditoria a
 		LEFT JOIN usuario u ON u.id = a.usuario_id
 		LEFT JOIN usuario z ON z.id = a.autorizado_por
 		LEFT JOIN dispositivo d ON d.id = a.dispositivo_id
-		WHERE a.fecha_hora >= ? AND a.fecha_hora < ?`
+		WHERE ` + fecha + ` >= ? AND ` + fecha + ` < ?`
 	args := []any{db.Fecha(f.Desde), db.Fecha(f.Hasta)}
 	if f.Accion != "" {
 		q += " AND a.accion = ?"
@@ -40,10 +75,13 @@ func consultaSQL(f FiltroConsulta) (string, []any) {
 }
 
 func (s *Servicio) consultarSQL(ctx context.Context, f FiltroConsulta) (PaginaConsulta, error) {
-	q, args := consultaSQL(f)
-
 	pag := PaginaConsulta{Entradas: []EntradaConsulta{}}
 	err := s.base.EnLectura(ctx, func(tx db.Ejecutor) error {
+		porIndice, err := usarIndiceFecha(ctx, tx, f)
+		if err != nil {
+			return err
+		}
+		q, args := consultaSQL(f, porIndice)
 		rows, err := tx.QueryContext(ctx, q, args...)
 		if err != nil {
 			return err
