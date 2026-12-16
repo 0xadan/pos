@@ -19,6 +19,13 @@ func TestExponeSecreto_IgnoraRutasTemporales(t *testing.T) {
 		{"PIN suelto", "pin=7391", true},
 		{"PIN después de la ruta", "LISTO " + ruta + " pin 7391", true},
 		{"PIN en otra ruta", "/srv/datos/7391/x", true},
+		{"PIN pegado con coma", "ruta=" + ruta + ",pin=7391", true},
+		{"PIN pegado con punto y coma", ruta + ";7391", true},
+		{"PIN pegado con &", ruta + "&pin=7391", true},
+		{"PIN pegado con dos puntos", ruta + ":7391", true},
+		{"raíz sin límite", os.TempDir() + "foo7391", true},
+		{"ruta temporal al final", "fin " + ruta, false},
+		{"PIN pegado con un carácter multibyte", ruta + "→7391", true},
 		{"sin PIN", "LISTO", false},
 	}
 	for _, c := range casos {
