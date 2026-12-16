@@ -639,8 +639,8 @@ func reproducirJornadaStarPOS(t *testing.T, arch archivosJornadaStarPOS) {
 			switch p.DescMedio {
 			case "EFECTIVO":
 				tramos = append(tramos, map[string]any{
-					"medio":                    "EFECTIVO",
-					"monto_centavos":           int64(p.TotalCentavos),
+					"medio":                      "EFECTIVO",
+					"monto_centavos":             int64(p.TotalCentavos),
 					"efectivo_recibido_centavos": int64(p.TotalCentavos),
 				})
 			case "MERCADO PAGO":
