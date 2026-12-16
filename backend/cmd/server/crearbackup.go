@@ -2,16 +2,20 @@ package main
 
 import (
 	"context"
-	"crypto/subtle"
 	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
 
 	"pos/backend/internal/backups"
+	backupssqlite "pos/backend/internal/backups/adaptadores/sqlite"
+	"pos/backend/internal/backups/dominio"
+	"pos/backend/internal/backups/servicio"
 	"pos/backend/internal/shared/auditoria"
+	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/config"
 	"pos/backend/internal/shared/registro"
+	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/usuarios"
 )
 
@@ -20,7 +24,13 @@ const (
 	txtRepetirFraseCrear = "Repetí la frase del Dueño:"
 )
 
-// runCrearBackup pide el PIN del Dueño y la frase (dos veces sin eco), genera
+// configBackup son las carpetas que entran en un backup y la de destino.
+func configBackup(cfg config.Config) backups.Config {
+	return backups.Config{DirDatos: cfg.DirDatos, DirConfig: cfg.DirConfig, DirSecretos: cfg.DirSecretos, DirBackups: cfg.DirBackups}
+}
+
+// runCrearBackup pide el PIN del Dueño y, si todavía no está cargada, la frase (dos veces sin eco), que queda
+// cargada para los Cierres Z (ADR 0063; es lo que hace el primer arranque). Genera
 // un paquete POS-BKP1 cifrado en POS_DIR_BACKUPS y audita BACKUP_CREADO (RF-74, RN-21).
 func runCrearBackup(ctx context.Context, getenv func(string) string, lector LectorPIN, stdout, stderr io.Writer) error {
 	cfg, err := config.Cargar(getenv)
@@ -65,29 +75,12 @@ func runCrearBackup(ctx context.Context, getenv func(string) string, lector Lect
 		return err
 	}
 
-	frase, err := lector.LeerPIN(ctx, txtPedirFraseCrear)
+	cf, err := claveFraseParaBackup(ctx, ini, lector, servicio.Autoria{
+		UsuarioID: ini.dueno.ID, AutorizadoPor: aut.AutorizadoPor, DispositivoID: dispID}, stdout, stderr)
 	if err != nil {
 		return err
 	}
-	if frase == "" {
-		fmt.Fprintln(stderr, "La frase no puede estar vacía.")
-		return backups.ErrFraseVacia
-	}
-	frase2, err := lector.LeerPIN(ctx, txtRepetirFraseCrear)
-	if err != nil {
-		return err
-	}
-	if subtle.ConstantTimeCompare([]byte(frase), []byte(frase2)) != 1 {
-		fmt.Fprintln(stderr, "Las dos frases no coinciden.")
-		return errors.New("las dos frases no coinciden")
-	}
-
-	ruta, err := backups.Crear(ctx, backups.Config{
-		DirDatos:    cfg.DirDatos,
-		DirConfig:   cfg.DirConfig,
-		DirSecretos: cfg.DirSecretos,
-		DirBackups:  cfg.DirBackups,
-	}, ini.clave, frase, 0)
+	ruta, err := backups.CrearConClave(ctx, configBackup(cfg), ini.clave, cf, 0)
 	if err != nil {
 		return err
 	}
@@ -110,4 +103,50 @@ func runCrearBackup(ctx context.Context, getenv func(string) string, lector Lect
 
 	fmt.Fprintf(stdout, "Backup creado en %s\n", ruta)
 	return nil
+}
+
+// claveFraseParaBackup devuelve la clave de la frase cargada. Si no hay (o la guardada no se puede leer), pide
+// la frase dos veces y la deja cargada, con su auditoría. Se guarda antes de copiar la base: así el backup ya la
+// lleva. Una falla de la base corta sin reemplazar nada.
+func claveFraseParaBackup(ctx context.Context, ini *arranque, lector LectorPIN, au servicio.Autoria, stdout, stderr io.Writer) (*cifrado.ClaveFrase, error) {
+	cif, err := cifrado.NuevoCifrador(ini.clave)
+	if err != nil {
+		return nil, err
+	}
+	alm := backupssqlite.NuevoFrase(cif)
+	cf, _, hay, err := alm.Leer(ctx, ini.base.Lector())
+	switch {
+	case errors.Is(err, dominio.ErrFraseIlegible):
+		fmt.Fprintln(stderr, "La frase cargada no se puede leer. Escribila de nuevo.")
+	case err != nil:
+		return nil, err
+	case hay:
+		return cf, nil
+	}
+	frase, err := lector.LeerPIN(ctx, txtPedirFraseCrear)
+	if err != nil {
+		return nil, err
+	}
+	if frase == "" {
+		fmt.Fprintln(stderr, "La frase no puede estar vacía.")
+		return nil, dominio.ErrFraseVacia
+	}
+	frase2, err := lector.LeerPIN(ctx, txtRepetirFraseCrear)
+	if err != nil {
+		return nil, err
+	}
+	if err := dominio.ValidarFrase(frase, frase2); err != nil {
+		if errors.Is(err, dominio.ErrFrasesDistintas) {
+			fmt.Fprintln(stderr, "Las dos frases no coinciden.")
+		} else {
+			fmt.Fprintln(stderr, "La frase no puede empezar ni terminar con espacios, llevar tabulaciones, ni pasar los 200 caracteres.")
+		}
+		return nil, err
+	}
+	if err := servicio.GuardarFrase(ctx, ini.base, reloj.Sistema{}, ini.auditoria, alm, frase, au); err != nil {
+		return nil, err
+	}
+	fmt.Fprintln(stdout, "Frase cargada: los Cierres Z hacen su backup sin pedirla.")
+	cf, _, _, err = alm.Leer(ctx, ini.base.Lector())
+	return cf, err
 }

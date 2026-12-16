@@ -3,7 +3,7 @@
 // desconexion de Drive.
 //
 // servicio.go: registro, estado, listado y reintento. conexion.go: conectar y
-// desconectar. subidor.go: el worker propio de la cola de subida (no usa el
+// desconectar. frase.go: frase del Duenio y backup del Z. subidor.go: el worker propio de la cola de subida (no usa el
 // outbox: una subida de minutos trabaria su unico worker).
 package servicio
 
@@ -23,6 +23,7 @@ import (
 
 	"pos/backend/internal/backups/dominio"
 	"pos/backend/internal/shared/auditoria"
+	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/registro"
 	"pos/backend/internal/shared/reloj"
@@ -102,6 +103,14 @@ type AlmacenSecretos interface {
 	Borrar(ctx context.Context, q db.Ejecutor) error
 }
 
+// AlmacenFrase guarda la clave derivada de la frase del Duenio, cifrada con la clave de datos (ADR 0063).
+type AlmacenFrase interface {
+	// Guardar escribe o reemplaza la clave; devuelve true si ya habia una (tambien si era ilegible).
+	Guardar(ctx context.Context, q db.Ejecutor, ahora time.Time, cf *cifrado.ClaveFrase) (reemplazo bool, err error)
+	// Leer devuelve la clave y cuando se cargo; false si no hay. Fila danada: dominio.ErrFraseIlegible.
+	Leer(ctx context.Context, q db.Ejecutor) (*cifrado.ClaveFrase, time.Time, bool, error)
+}
+
 // Deps son las dependencias del servicio.
 type Deps struct {
 	Base        *db.Base
@@ -110,11 +119,14 @@ type Deps struct {
 	Autorizador Autorizador
 	Repo        Repositorio
 	Secretos    AlmacenSecretos
-	Auth        dominio.AutorizacionDrive
-	Archivos    dominio.ArchivosDrive
-	DirBackups  string // carpeta de los .posbkp (backup.archivo es el nombre base)
-	DuenoID     int64
-	Logger      *slog.Logger
+	Frase       AlmacenFrase
+	// CrearPaquete escribe el .posbkp del turno y devuelve su ruta (backups.CrearConClave).
+	CrearPaquete func(ctx context.Context, cf *cifrado.ClaveFrase, turnoID int64) (string, error)
+	Auth         dominio.AutorizacionDrive
+	Archivos     dominio.ArchivosDrive
+	DirBackups   string // carpeta de los .posbkp (backup.archivo es el nombre base)
+	DuenoID      int64
+	Logger       *slog.Logger
 	// AzarPermil da el azar del jitter de EsperaSubida en milesimas (0..1000;
 	// 500 = sin jitter). nil = math/rand/v2. Entero para respetar la regla sin float.
 	AzarPermil func() int

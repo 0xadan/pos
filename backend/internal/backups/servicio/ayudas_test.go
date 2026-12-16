@@ -151,6 +151,7 @@ func (e *entorno) nuevoServicio(aud *auditoria.Servicio) *servicio.Servicio {
 		Auth: e.drv, Archivos: e.drv, DirBackups: e.dirBackups, DuenoID: e.dueno,
 		Logger:     slog.New(slog.NewTextHandler(e.log, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		AzarPermil: func() int { return 500 }, // sin jitter: esperas exactas
+		Frase:      bsqlite.NuevoFrase(e.cifrador), CrearPaquete: e.crearPaquete,
 	})
 }
 

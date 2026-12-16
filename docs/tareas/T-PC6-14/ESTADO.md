@@ -2,9 +2,9 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F2 — plan al Dueño delegado |
-| Próximo paso | Veredicto del delegado y del abogado del diablo; después F3 |
-| Plan aprobado | no |
+| Fase actual | F4 — revisión |
+| Próximo paso | Revisores alcance, seguridad, datos y pruebas; después make test-e2e y cierre |
+| Plan aprobado | sí (Dueño delegado, 2026-12-15, 2 vueltas; abogado del diablo: 4 objeciones aplicadas) |
 | Commit base | 605c6593a8bf72c3f19620b183616379d00c57cc |
 | Etapa | PC-6 |
 | Marcas | ninguna |
@@ -23,3 +23,4 @@
 | Fecha | Herramienta / agente | Fase | Nota |
 | :--- | :--- | :--- | :--- |
 | 2026-12-15 | Claude Code (motor claude, carril c1) | F0–F2 | Análisis y plan hechos por el orquestador (modo B), con el código a la vista |
+| 2026-12-15 | Claude Code (motor claude, carril c1) | F3 | Dos tandas en verde; `frase_distinta` → `frase_ignorada` (delegado) |
