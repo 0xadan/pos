@@ -4,6 +4,14 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- T-PC6-09: **el asistente te deja cosas preparadas, sin aplicarlas** (solo por dentro; la pantalla llega después, así que por ahora se usa con la API). Solo lo ves vos.
+  - Le podés pedir que te deje en borrador: etiquetas en la cola de `Alt+E`, una oferta, el texto de un cartel, un pedido de reposición y una compra a revisar.
+  - Adjuntás la foto de una boleta al mensaje, elegís el proveedor y pedís «cargala». La compra queda a revisar durante 24 horas; pasado ese plazo hay que leer la boleta de nuevo. Nada cambia hasta que la confirmes en su pantalla, con el PIN y la auditoría de siempre.
+  - Una oferta que arma el asistente entra en borrador: no se activa sola, y si queda debajo del margen mínimo no se guarda.
+  - Un pedido de reposición tampoco se envía: queda en borrador para que lo revises. Si ya tenías uno armado para ese proveedor, te lo muestra en vez de crear otro.
+  - Hay topes para que no se desborde: hasta 20 productos por pedido al asistente, una oferta y una boleta por pedido; por día, hasta 100 etiquetas, 5 ofertas y 5 pedidos de reposición (se cambian en `config/ia.json`).
+  - La foto de la boleta va solo al lector de boletas, nunca al asistente que conversa, y cuenta en el tope diario de boletas.
+  - Sin internet no se crea nada y la caja sigue cobrando. Ver `docs/decisiones/0073-asistente-borradores.md`.
 - T-PC6-06: **tablero de auditoría por API** (solo por dentro; la pantalla llega después, así que por ahora se consulta con la API).
   - Podés pedir el registro de las acciones sensibles de un período (hasta un año, con fecha de hoy en hora argentina), del más nuevo al más viejo y de a páginas.
   - Filtros por fecha, por acción y por usuario. El filtro de usuario incluye también a los que ya dimos de baja.

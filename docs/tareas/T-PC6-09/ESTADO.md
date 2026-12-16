@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — implementación (tanda 2: herramientas, servicios, HTTP) |
-| Próximo paso | F3 tanda 2: qa-pruebas escribe pruebas de integración (borradores, HU-23, CP-54..57, HTTP); después dev-backend |
+| Fase actual | F4 — revisión (ronda 1) |
+| Próximo paso | Juntar hallazgos de alcance, datos, seguridad, dinero, pruebas; corregir; F5 verificador; Parada 2 |
 | Plan aprobado | sí (Dueño delegado, ronda 2, 2026-12-16) |
 | Commit base | 56f8e610eb28bbd1dd39aaa2476b4f66fa3057e5 |
 | Etapa | PC-6 |
@@ -31,3 +31,4 @@
 | 2026-12-16 | Claude Code (motor claude) / Dueño delegado + abogado del diablo | F2 | Parada 1 ronda 1: CAMBIOS de ambos (10 puntos) incorporados |
 | 2026-12-16 | Claude Code (motor claude) / Dueño delegado | F2 | Parada 1 ronda 2: APROBADO; ajustes menores aplicados |
 | 2026-12-16 | Claude Code (motor claude) / qa-pruebas + dev-backend | F3 | Tanda 1 en verde (dominio, config, migración 0052); 4 pruebas viejas ajustadas a la migración |
+| 2026-12-16 | Claude Code (motor claude) / dev-backend | F3 | Tanda 2 en verde (go test, lint); F4 lanzada con 5 revisores + documentador en paralelo |
