@@ -94,3 +94,29 @@ func TestFalso_Concurrente(t *testing.T) {
 		t.Errorf("después de 1000 avances de 1 ms = %v; quiero %v", got, want)
 	}
 }
+
+// PC-5 H7: ZonaAR es única, es Buenos Aires y corta el día a las 03:00 UTC.
+func TestZonaAR_Unica(t *testing.T) {
+	z := reloj.ZonaAR()
+	if z != reloj.ZonaAR() {
+		t.Fatal("ZonaAR devuelve zonas distintas")
+	}
+	if z.String() != reloj.NombreZonaAR {
+		t.Fatalf("zona = %q", z.String())
+	}
+	casos := []struct {
+		utc  time.Time
+		dia  int
+		hora int
+	}{
+		{time.Date(2026, 12, 16, 2, 59, 59, 0, time.UTC), 15, 23},
+		{time.Date(2026, 12, 16, 3, 0, 0, 0, time.UTC), 16, 0},
+		{time.Date(2026, 7, 1, 3, 0, 0, 0, time.UTC), 1, 0},
+	}
+	for _, c := range casos {
+		l := c.utc.In(z)
+		if l.Day() != c.dia || l.Hour() != c.hora {
+			t.Errorf("%v en AR = %v", c.utc, l)
+		}
+	}
+}
