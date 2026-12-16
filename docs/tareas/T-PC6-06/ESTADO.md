@@ -2,16 +2,16 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F1 — análisis |
-| Próximo paso | analista-requisitos escribe 01-analisis.md |
+| Fase actual | F2 — plan, esperando Dueño delegado |
+| Próximo paso | veredicto del Dueño delegado sobre 02-plan.md |
 | Plan aprobado | no |
 | Commit base | 5b4bf5e3dc68adbb364bbb5120800b172356e2a1 |
 | Etapa | PC-6 |
 | Marcas | ninguna |
 | Modo | backend (nivel 4, carril c3, motor claude) |
-| Riesgo | (se anota al terminar F2) |
+| Riesgo | normal |
 | Diseño | no aplica (modo backend) |
-| Revisores previstos | revisor-alcance, revisor-seguridad, verificador |
+| Revisores previstos | revisor-alcance, revisor-seguridad, revisor-datos, verificador |
 
 ## Preguntas abiertas
 - (ninguna)
@@ -23,3 +23,4 @@
 | Fecha | Herramienta / agente | Fase | Nota |
 | :--- | :--- | :--- | :--- |
 | 2026-12-16 | Claude Code (motor claude, carril c3) | F0 | Inicio; rama tarea/T-PC6-06 desde main 5b4bf5e |
+| 2026-12-16 | analista-requisitos / arquitecto | F1–F2 | 01-analisis.md y 02-plan.md (sin migración, sin ADR) |
