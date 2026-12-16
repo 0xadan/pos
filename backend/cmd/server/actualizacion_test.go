@@ -27,6 +27,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 	"testing"
@@ -94,10 +95,37 @@ func sembrarVentaEnN(t *testing.T, env map[string]string, dir string) int64 {
 func verificarSinSecretosEnSalida(t *testing.T, donde, texto string, secretos ...string) {
 	t.Helper()
 	for _, s := range secretos {
-		if s != "" && strings.Contains(texto, s) {
+		if exponeSecreto(texto, s) {
 			t.Errorf("%s expuso un secreto (%q)", donde, s)
 		}
 	}
+}
+
+// exponeSecreto busca el secreto fuera de las rutas temporales. Los nombres de las carpetas temporales son al azar
+// y pueden traer los dígitos del PIN de prueba («…/pos-test.a7391b/…»): eso no es una fuga y hacía fallar la prueba
+// de vez en cuando (cierre de PC-6). Costo aceptado: un secreto escrito como nombre de archivo dentro de la carpeta
+// temporal no se ve; fuera de ella, o pegado a la ruta con cualquier separador, sí.
+func exponeSecreto(texto, secreto string) bool {
+	if secreto == "" {
+		return false
+	}
+	return strings.Contains(sinRutasTemporales(texto), secreto)
+}
+
+// sinRutasTemporales cambia por «<tmp>» cada ruta que cuelga de una raíz temporal absoluta: la raíz, seguida de un
+// «/» o del fin de la ruta, y sus segmentos (solo letras, dígitos, «.», «_», «-» y «+», que es lo que usan mktemp y
+// t.TempDir). Cualquier otro carácter corta la ruta, así que «ruta,pin=7391» deja el PIN a la vista.
+func sinRutasTemporales(texto string) string {
+	for _, raiz := range []string{os.TempDir(), os.Getenv("GOTMPDIR")} {
+		raiz = strings.TrimRight(raiz, "/")
+		if raiz == "" || !filepath.IsAbs(raiz) {
+			continue
+		}
+		// El carácter que corta la ruta (grupo 1) se conserva: puede ser parte de una fuga.
+		re := regexp.MustCompile(regexp.QuoteMeta(raiz) + `(?:/[A-Za-z0-9._+\-]*)*($|[^A-Za-z0-9._+\-/])`)
+		texto = re.ReplaceAllString(texto, "<tmp>${1}")
+	}
+	return texto
 }
 
 func verificarSinSecretosEnAuditoria(t *testing.T, b *db.Base, secretos ...string) {
