@@ -4,6 +4,9 @@ package main
 
 import (
 	"context"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -130,5 +133,80 @@ func TestEntornoARCA_A2_BaseNuevaConFalsoQuedaFalso(t *testing.T) {
 	var modo string
 	if err := b.Lector().QueryRowContext(t.Context(), `SELECT entorno FROM entorno_arca WHERE id = 1`).Scan(&modo); err != nil || modo != "falso" {
 		t.Errorf("entorno_arca = %q (err %v); quiero falso", modo, err)
+	}
+}
+
+// RF-09 RF-10 RF-11 (T-PC6-16, F4 ronda 1, hallazgo bloqueante de revisor-pruebas): run() verifica el entorno de
+// ARCA una sola vez, despues de inicializar y antes de outbox, worker, puertos de ARCA y servidor; y corta si falla.
+func TestArranque_OrdenVerificacionEntornoARCA(t *testing.T) {
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "main.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var run *ast.FuncDecl
+	for _, d := range f.Decls {
+		if fd, ok := d.(*ast.FuncDecl); ok && fd.Name.Name == "run" && fd.Recv == nil {
+			run = fd
+		}
+	}
+	if run == nil {
+		t.Fatal("no encontre run() en main.go")
+	}
+	pos := map[string][]token.Pos{}
+	var verif *ast.IfStmt
+	ast.Inspect(run.Body, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.CallExpr:
+			nombre := ""
+			switch fn := x.Fun.(type) {
+			case *ast.Ident:
+				nombre = fn.Name
+			case *ast.SelectorExpr:
+				nombre = fn.Sel.Name
+				if id, ok := fn.X.(*ast.Ident); ok {
+					pos[id.Name+"."+fn.Sel.Name] = append(pos[id.Name+"."+fn.Sel.Name], x.Pos())
+				}
+			}
+			pos[nombre] = append(pos[nombre], x.Pos())
+		case *ast.IfStmt:
+			if as, ok := x.Init.(*ast.AssignStmt); ok && len(as.Rhs) == 1 {
+				if c, ok := as.Rhs[0].(*ast.CallExpr); ok {
+					if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "verificarEntornoARCA" {
+						verif = x
+					}
+				}
+			}
+		}
+		return true
+	})
+	if len(pos["verificarEntornoARCA"]) != 1 || verif == nil {
+		t.Fatalf("verificarEntornoARCA se llama %d veces en run (como init de un if); quiero 1", len(pos["verificarEntornoARCA"]))
+	}
+	v := pos["verificarEntornoARCA"][0]
+	if ini := pos["inicializar"]; len(ini) != 1 || ini[0] >= v {
+		t.Errorf("verificarEntornoARCA tiene que ir despues de inicializar")
+	}
+	despues := []string{"outbox.Nuevo", "Correr", "RecuperarHuerfanos", "puertosARCA", "wsaaDe", "wsfeDe",
+		"fiscalservicio.NuevoProveedorTA", "Listen", "net.Listen", "Serve"}
+	for _, nombre := range despues {
+		for _, p := range pos[nombre] {
+			if p < v {
+				t.Errorf("%s (linea %d) corre antes de verificarEntornoARCA (linea %d)", nombre,
+					fset.Position(p).Line, fset.Position(v).Line)
+			}
+		}
+	}
+	if len(pos["outbox.Nuevo"]) == 0 || len(pos["Correr"]) == 0 {
+		t.Errorf("no encontre outbox.Nuevo o Correr en run: la prueba perdio su referencia")
+	}
+	corta := false
+	for _, st := range verif.Body.List {
+		if _, ok := st.(*ast.ReturnStmt); ok {
+			corta = true
+		}
+	}
+	if !corta {
+		t.Errorf("el if de verificarEntornoARCA tiene que cortar con return")
 	}
 }

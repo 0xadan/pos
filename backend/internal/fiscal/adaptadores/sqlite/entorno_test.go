@@ -213,3 +213,64 @@ func TestEntornoARCA_MismoEntornoNoEscribe(t *testing.T) {
 		t.Errorf("actualizado_en cambió a %q", fecha)
 	}
 }
+
+func cobroRecibido(e *fiscaltest.Entorno, estado string) {
+	e.T.Helper()
+	f := db.Fecha(ahoraEntorno)
+	e.Sembrar(fiscaltest.CuitA, true)
+	cuenta := e.CuentaCobro(fiscaltest.CuitA)
+	e.SQL(`INSERT INTO cobro_recibido (cuenta_cobro_id, id_externo, monto_centavos, fecha_pago, tipo, estado, created_at)
+		VALUES (?, 'mp:entorno', 150000, ?, 'TRANSFERENCIA_CVU', ?, ?)`, cuenta, f, estado, f)
+}
+
+func intentoCobro(e *fiscaltest.Entorno, estado string) {
+	e.T.Helper()
+	f := db.Fecha(ahoraEntorno)
+	e.Sembrar(fiscaltest.CuitA, true)
+	cuenta := e.CuentaCobro(fiscaltest.CuitA)
+	venta := e.NuevaVentaConPagos(fiscaltest.PagoFx{Medio: "EFECTIVO", Monto: 100_000}).ID
+	e.SQL(`INSERT INTO intento_cobro (venta_id, numero, medio, cuenta_cobro_id, monto_centavos, idempotency_key, external_reference,
+		estado, vence_en, imprimir, created_at) VALUES (?, 1, 'QR', ?, 100000, 'clave-1-1', 'venta-1-1', ?, ?, 0, ?)`, venta, cuenta, estado, f, f)
+}
+
+// RN-23, ADR 0047: un cobro sin facturar o un intento abierto de prueba tampoco dejan la base virgen.
+func TestEntornoARCA_CobrosEIntentosPendientes(t *testing.T) {
+	casos := []struct {
+		tabla, estado string
+		virgen        bool
+	}{
+		{"cobro", "Recibido", false}, {"cobro", "ARevisar", false}, {"cobro", "NoEsVenta", true},
+		{"intento", "Creado", false}, {"intento", "EsperandoPago", false}, {"intento", "Timeout", false},
+		{"intento", "Aprobado", true}, {"intento", "Rechazado", true}, {"intento", "Vencido", true}, {"intento", "Cancelado", true},
+	}
+	for _, c := range casos {
+		t.Run(c.tabla+"/"+c.estado, func(t *testing.T) {
+			e := fiscaltest.Nuevo(t)
+			fijar(e, "homologacion")
+			if c.tabla == "cobro" {
+				cobroRecibido(e, c.estado)
+			} else {
+				intentoCobro(e, c.estado)
+			}
+			r, err := verificar(e, "homologacion")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r.Virgen != c.virgen {
+				t.Errorf("%s %s: Virgen = %v; quiero %v", c.tabla, c.estado, r.Virgen, c.virgen)
+			}
+		})
+	}
+}
+
+func TestEntornoARCA_BaseViejaConCobroNoArrancaEnProduccion(t *testing.T) {
+	e := fiscaltest.Nuevo(t)
+	cobroRecibido(e, "Recibido")
+	_, err := verificar(e, "produccion")
+	if !errors.Is(err, dominio.ErrEntornoDesconocidoProduccion) {
+		t.Fatalf("err = %v; quiero ErrEntornoDesconocidoProduccion", err)
+	}
+	if _, _, filas := guardadoEn(e); filas != 0 {
+		t.Errorf("la tabla quedó con %d filas; quiero 0", filas)
+	}
+}

@@ -110,7 +110,7 @@ func TestMensajeEntornoARCA(t *testing.T) {
 		guardado, actual string
 		contiene         []string
 	}{
-		{"prueba a produccion", h, p, []string{"docs/runbooks/produccion-arca.md", "paso 1"}},
+		{"prueba a produccion", h, p, []string{"docs/runbooks/produccion-arca.md", "paso 1", "cobros"}},
 		{"falso a produccion", f, p, []string{"docs/runbooks/produccion-arca.md", "paso 1"}},
 		{"vieja a produccion", "", p, []string{"docs/runbooks/produccion-arca.md", "paso 1"}},
 		{"produccion a homologacion", p, h, []string{"POS_ARCA=produccion", "pos-server homologacion"}},

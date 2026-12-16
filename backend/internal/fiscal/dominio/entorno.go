@@ -58,14 +58,14 @@ func DecidirEntornoARCA(guardado string, virgen bool, actual string) (registrar 
 // MensajeEntornoARCA devuelve el texto para el usuario (rioplatense, corto).
 func MensajeEntornoARCA(err error) string {
 	if errors.Is(err, ErrEntornoDesconocidoProduccion) {
-		return "La base tiene comprobantes de prueba de ARCA (de una versión anterior) y no se puede usar en producción. " +
+		return "La base tiene comprobantes o cobros pendientes de prueba de ARCA (de una versión anterior) y no se puede usar en producción. " +
 			"Usá una instalación nueva o un backup de antes de toda prueba fiscal (docs/runbooks/produccion-arca.md, paso 1)."
 	}
 	var d *ErrEntornoDistinto
 	if errors.As(err, &d) {
 		switch {
 		case d.Actual == EntornoProduccion:
-			return fmt.Sprintf("La base tiene comprobantes de prueba de ARCA (%s) y no se puede usar en producción. "+
+			return fmt.Sprintf("La base tiene comprobantes o cobros pendientes de prueba de ARCA (%s) y no se puede usar en producción. "+
 				"Usá una instalación nueva o un backup de antes de toda prueba fiscal (docs/runbooks/produccion-arca.md, paso 1).", d.Guardado)
 		case d.Guardado == EntornoProduccion:
 			return fmt.Sprintf("La base tiene comprobantes de producción de ARCA y POS_ARCA=%s. "+

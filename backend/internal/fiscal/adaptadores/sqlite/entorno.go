@@ -14,7 +14,7 @@ import (
 type ResultadoEntorno struct {
 	Guardado   string // entorno leído antes ("" si no había)
 	Registrado bool   // se escribió el entorno actual
-	Virgen     bool   // sin comprobantes ni eventos de facturación sin procesar
+	Virgen     bool   // sin comprobantes, eventos de facturación, cobros ni intentos pendientes
 }
 
 // VerificarEntornoARCA compara el modo actual de POS_ARCA con el guardado en
@@ -29,15 +29,19 @@ func VerificarEntornoARCA(ctx context.Context, b *db.Base, actual string, ahora 
 			return err
 		}
 		// Nombres de los eventos de facturación (literales: importar pos/servicio crearía un ciclo).
-		var n int
+		// Virgen = nada que pueda facturarse con el modo de prueba. EXISTS corta en la primera fila.
+		// Cobro recibido sin venta: se factura a mano (RN-23, ADR 0047). Intento abierto: puede confirmar una venta facturable.
+		var hay bool
 		if err := tx.QueryRowContext(ctx, `SELECT
-			(SELECT count(*) FROM comprobante_fiscal) +
-			(SELECT count(*) FROM outbox WHERE estado <> 'PROCESADO' AND evento IN
-				('VentaConfirmada', 'VentaFacturacionPedida', 'CobroCCFacturacionPedida',
-				 'CobroRecibidoFacturacionPedida', 'ComprobanteEmisionPedida'))`).Scan(&n); err != nil {
+				EXISTS (SELECT 1 FROM comprobante_fiscal) OR
+				EXISTS (SELECT 1 FROM outbox WHERE estado <> 'PROCESADO' AND evento IN
+					('VentaConfirmada', 'VentaFacturacionPedida', 'CobroCCFacturacionPedida',
+					 'CobroRecibidoFacturacionPedida', 'ComprobanteEmisionPedida')) OR
+				EXISTS (SELECT 1 FROM cobro_recibido WHERE estado IN ('Recibido', 'ARevisar')) OR
+				EXISTS (SELECT 1 FROM intento_cobro WHERE estado IN ('Creado', 'EsperandoPago', 'Timeout'))`).Scan(&hay); err != nil {
 			return err
 		}
-		r.Virgen = n == 0
+		r.Virgen = !hay
 		registrar, err := dominio.DecidirEntornoARCA(r.Guardado, r.Virgen, actual)
 		if err != nil {
 			return err
