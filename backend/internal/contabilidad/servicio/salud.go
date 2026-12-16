@@ -114,6 +114,21 @@ func (s *Servicio) avisosSinFallar(ctx context.Context) []dominio.Aviso {
 	return av
 }
 
+// backupDelTurno es el estado del backup de un Z, para su respuesta y para el resumen diario. Un fallo al leerlo
+// es SIN_DATO: nunca frena el cierre.
+func (s *Servicio) backupDelTurno(ctx context.Context, turnoID int64) dominio.BackupResumen {
+	var bk *dominio.EstadoBackup
+	if h := s.salud; h != nil && h.backups != nil {
+		var err error
+		if bk, err = h.backups.DeTurno(ctx, turnoID); err != nil {
+			omitida("backups", err)
+			bk = nil
+		}
+	}
+	estado := dominio.EstadoBackupResumen(bk)
+	return dominio.BackupResumen{Estado: estado, Texto: dominio.TextoBackupResumen(estado)}
+}
+
 // ResumenDiario arma el resumen de un turno cerrado (RF-58): ventas por medio, diferencia de caja, % de tope por
 // CUIT y estado del backup, con el texto y el enlace de WhatsApp. Solo lectura. Abierto o inexistente: ErrCierreNoExiste.
 func (s *Servicio) ResumenDiario(ctx context.Context, turnoID int64) (dominio.ResumenDiario, error) {
@@ -135,7 +150,6 @@ func (s *Servicio) ResumenDiario(ctx context.Context, turnoID int64) (dominio.Re
 		medios = []dominio.VentasMedio{}
 	}
 	topes := []dominio.TopeCUIT{}
-	var bk *dominio.EstadoBackup
 	if h := s.salud; h != nil {
 		if h.fiscal != nil {
 			if t, err := h.fiscal.Topes(ctx); err != nil {
@@ -144,19 +158,11 @@ func (s *Servicio) ResumenDiario(ctx context.Context, turnoID int64) (dominio.Re
 				topes = t
 			}
 		}
-		if h.backups != nil {
-			var err error
-			if bk, err = h.backups.DeTurno(ctx, turnoID); err != nil {
-				omitida("backups", err)
-				bk = nil
-			}
-		}
 	}
-	estado := dominio.EstadoBackupResumen(bk)
 	r := dominio.ResumenDiario{
 		TurnoID: turnoID, Cierre: cierre.Cierre, VentasPorMedio: medios,
 		DiferenciaCentavos: cierre.DiferenciaCentavos, Topes: topes,
-		Backup: dominio.BackupResumen{Estado: estado, Texto: dominio.TextoBackupResumen(estado)},
+		Backup: s.backupDelTurno(ctx, turnoID),
 	}
 	r.Texto = dominio.TextoResumen(dominio.DatosResumen{
 		Cierre: r.Cierre, VentasPorMedio: medios, DiferenciaCentavos: r.DiferenciaCentavos,

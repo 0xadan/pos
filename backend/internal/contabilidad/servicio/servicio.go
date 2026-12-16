@@ -202,7 +202,7 @@ type Servicio struct {
 	cfg          flags.MasUsados
 	fiadoEnabled bool
 	pub          PublicadorOutbox
-	crearBackup  func(context.Context, int64, registro.Secreto) error
+	crearBackup  func(context.Context, int64, registro.Secreto) (bool, error)
 	pin          AutorizadorPIN
 	salud        *salud
 	plazoFiado   func() int
@@ -255,8 +255,9 @@ func (s *Servicio) ConOutbox(pub PublicadorOutbox) *Servicio {
 	return s
 }
 
-// ConBackup conecta la copia local que se crea después de confirmar el Cierre Z.
-func (s *Servicio) ConBackup(crear func(context.Context, int64, registro.Secreto) error) *Servicio {
+// ConBackup conecta la copia local que se crea después de confirmar el Cierre Z. Devuelve true si la frase
+// escrita en el Z se ignoró porque ya hay una cargada (ADR 0063); el error nunca frena el cierre.
+func (s *Servicio) ConBackup(crear func(context.Context, int64, registro.Secreto) (fraseIgnorada bool, err error)) *Servicio {
 	s.crearBackup = crear
 	return s
 }

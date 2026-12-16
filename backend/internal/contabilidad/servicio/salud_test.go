@@ -193,10 +193,10 @@ func TestCerrarZ_AvisoDelBackupAnterior(t *testing.T) {
 			s.bk.ultimo = &z1
 			llamadasAlBackup := 0
 			consultasAntes := -1
-			s.svc.ConBackup(func(context.Context, int64, registro.Secreto) error {
+			s.svc.ConBackup(func(context.Context, int64, registro.Secreto) (bool, error) {
 				llamadasAlBackup++
 				consultasAntes = s.bk.consultado
-				return nil
+				return false, nil
 			})
 			s.abrir(2_000_000)
 			res, err := s.svc.CerrarZConLotesFrase(conCaja(t), 2_000_000, 2_000_000, nil, "frase")

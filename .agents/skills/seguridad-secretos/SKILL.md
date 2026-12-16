@@ -11,9 +11,9 @@ Fuentes: `CLAUDE.md`, RNF-04, RF-26, RF-46, RN-21, 13, T-PC1-04.
 | | Clave de datos | Frase del Dueño |
 | :--- | :--- | :--- |
 | Qué es | 32 bytes aleatorios (`crypto/rand`) | texto que el Dueño guarda fuera de la PC |
-| Dónde | `/var/lib/pos/secretos/clave-datos`, `0600`, carpeta `0700`, dueño `pos` (`systemd-creds` si está) | en ningún lado del sistema |
+| Dónde | `/var/lib/pos/secretos/clave-datos`, `0600`, carpeta `0700`, dueño `pos` (`systemd-creds` si está) | en ningún lado del sistema; se guarda solo la clave que sale de ella, cifrada con la clave de datos (AAD `backup.clave_frase`, ADR 0063) |
 | Para qué | cifrar certificados, tokens, credenciales → el servicio arranca solo tras un corte | Argon2id → clave que cifra backups y **envuelve la clave de datos** dentro del backup |
-| Cuándo se pide | nunca | solo al restaurar |
+| Cuándo se pide | nunca | al cargarla (dos veces, con PIN) y al restaurar; el Cierre Z no la pide |
 Rutas configurables; en pruebas, `t.TempDir()`. Verificar permisos al arrancar (avisar si son más abiertos).
 
 ## AES-256-GCM
