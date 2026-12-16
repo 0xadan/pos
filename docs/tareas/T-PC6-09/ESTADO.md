@@ -2,9 +2,9 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F2 — plan |
-| Próximo paso | Parada 1: veredicto del Dueño delegado y abogado del diablo |
-| Plan aprobado | no |
+| Fase actual | F3 — implementación (tanda 1: dominio y migración) |
+| Próximo paso | F3 tanda 1: qa-pruebas escribe pruebas que fallan (dominio, config, migración 0052); después dev-backend |
+| Plan aprobado | sí (Dueño delegado, ronda 2, 2026-12-16) |
 | Commit base | 56f8e610eb28bbd1dd39aaa2476b4f66fa3057e5 |
 | Etapa | PC-6 |
 | Marcas | ninguna |
@@ -17,7 +17,10 @@
 - (ninguna)
 
 ## Decisiones tomadas en la tarea
-- (ninguna)
+- Huecos 1a, 2 (columnas en `cola_etiqueta` + traza en el paso), 3b, 4a, 5a, 6a, 7a, 8a, 9a, 10a (Dueño delegado, Parada 1).
+- Desvío de 7.2 → propuesta 0048 para aprobar por el Dueño; no bloquea (Dueño delegado).
+- Abogado del diablo: borradores en todo estado final, umbral 60 s, `UNIQUE(mensaje_id, numero)` en `asistente_paso`, topes diarios, errores tipados al modelo, solape y `ya_habia` dentro de la tx.
+- Reservas: ADR 0073, propuesta 0048, migración 0052 (provisoria).
 
 ## Bitácora
 | Fecha | Herramienta / agente | Fase | Nota |
@@ -25,3 +28,5 @@
 | 2026-12-16 | Claude Code (motor claude, carril c3) | F0 | Inicio; unidad asignada por la cola |
 | 2026-12-16 | Claude Code / analista-requisitos | F1 | 01-analisis.md: 5 funciones de borrador, 10 huecos sin bloqueo |
 | 2026-12-16 | Claude Code / arquitecto | F2 | 02-plan.md (migración 0052 provisoria, 5 funciones, ADR a reservar) |
+| 2026-12-16 | Claude Code (motor claude) / Dueño delegado + abogado del diablo | F2 | Parada 1 ronda 1: CAMBIOS de ambos (10 puntos) incorporados |
+| 2026-12-16 | Claude Code (motor claude) / Dueño delegado | F2 | Parada 1 ronda 2: APROBADO; ajustes menores aplicados |
