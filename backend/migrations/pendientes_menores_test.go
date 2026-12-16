@@ -4,7 +4,7 @@ package migrations_test
 
 import "testing"
 
-func TestMigracion0047_PendientesMenores(t *testing.T) {
+func TestMigracion0050_PendientesMenores(t *testing.T) {
 	f := nuevoFixtureReceptor(t)
 	b := f.b
 	if n := contar(t, b, "SELECT count(*) FROM schema_migraciones WHERE version = 50 AND nombre = '0050_pendientes_menores.sql'"); n != 1 {

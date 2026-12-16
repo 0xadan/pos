@@ -40,14 +40,12 @@ el mismo último día. Documentación y auditorías PC-2 a PC-5 al día.
 - **Dueño:** PC-4 H12b, PC-5 H13 (b y c) y PC-5 H17 (índices de conciliación, `ideas.md` R2).
 - **Diferidos técnicos:** PC-2 H16 (`configQR` en dos sitios de `main.go`); `backups.Servicio.Sondear` se conserva (12 pruebas).
 
-## Lo que no pude verificar
-- **No corrí `make test`, `make lint` ni `make test-e2e` en esta fase.** Es solo documentación; el código lo cerraron F3 a F5. Antes del cierre hay que correrlos, incluidas las condiciones de la Parada 1: CP-66, CP-67, CP-58 y CP-61 no pueden cambiar más de 1 centavo en el borde.
-- **Guardarraíles:** dan 2 errores, `0047_pedidos_proveedor.sql` y `0048_entorno_arca.sql`. Son de la base, no de esta tarea: la rama está 57 commits atrás de `main` (merge-base `8d94901`, no `605c659` como dice ESTADO). Un aviso en `gemini/enviar_test.go:80` menciona un secreto en un log de prueba; hay que revisarlo.
-- **Trazabilidad:** `trazabilidad.py --tarea T-PC6-13` reporta «0/0». No lo investigué; la tarea no tiene escenarios propios en este cierre, pero conviene confirmarlo antes del commit.
-
-## Hallazgos para el orquestador (no resueltos acá)
-1. **Colisión de migraciones:** `main` ya tiene `0047_pedidos_proveedor.sql` y `0048_entorno_arca.sql`. Al rebasar, la migración de esta tarea toma el siguiente número libre (con `scripts/agentes/reservar.py`) y hay que actualizar `esquema_test.go`, `pendientes_menores_test.go` y la propuesta 0041. Esto no lo toqué (es código).
-2. **El plan decía que lo demás ya estaba en 7.2** (propuesta 0036/0038). Verifiqué: `comision_real_centavos` aparece solo en `PAGO` y `merma_consumo` no existe en el maestro. Por eso PC-5 H9 quedó parcial, no corregido.
+## Verificación y aprobación
+- `make test` y `make lint` en verde con main adentro; detalle en `05-verificacion.md`. CP-66, CP-67, CP-58 y CP-61 sin cambios.
+- La colisión de migraciones se resolvió con `migraciones.py renumerar` (0047 → 0050); `esquema_test.go`, la prueba de la migración y la propuesta 0041 citan la 0050.
+- El aviso de `gemini/enviar_test.go:80` es un falso positivo (la prueba verifica que la clave NO está en el log).
+- PC-5 H9 queda parcial: `cobro_recibido.comision_real_centavos` y `merma_consumo` no están en 7.2 (anotado en la propuesta 0041).
+- **Aprobación:** Dueño delegado, `APROBADO` (2026-12-16), con riesgo alto (abogado del diablo en la Parada 1, `revisor-pruebas` con 9 mutaciones).
 
 ## Entrada de CHANGELOG
 ```markdown

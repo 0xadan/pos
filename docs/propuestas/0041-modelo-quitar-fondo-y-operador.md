@@ -8,7 +8,7 @@
 Dos piezas del código no tienen reflejo en 7.2:
 
 1. **`foto_quitar_fondo_uso`**: registro de solo agregado de cada pedido de «Quitar fondo» que llega al LLM. Sostiene el tope diario `foto_quitar_fondo_por_dia` (`config/ia.json`, 30 por defecto, entre 1 y 500; al pasarlo, `429 tope_quitar_fondo`). Sin tabla, el tope no tiene dónde contar y no sobrevive a un reinicio.
-2. **`dispositivo.operador_usuario_id`**: operador activo de cada dispositivo (T-PC4-02, migración 0035; índice parcial en la 0047). El maestro no lo registra en `DISPOSITIVO`.
+2. **`dispositivo.operador_usuario_id`**: operador activo de cada dispositivo (T-PC4-02, migración 0035; índice parcial en la 0050). El maestro no lo registra en `DISPOSITIVO`.
 
 ## Texto actual
 > `DISPOSITIVO { int id PK · string nombre · string tipo "CAJA | VISOR | PWA" · string token_hash · datetime ultimo_uso · boolean activo }`
@@ -27,7 +27,7 @@ No existe `FOTO_QUITAR_FONDO_USO`.
 ## Impacto
 - Requisitos / CP: RF-56 (quitar fondo y tope), RF-26 (el Cajero no puede pedirlo: `403 sin_permiso`), RN-21 (el uso no es una acción auditada; no va a `LOG_AUDITORIA`).
 - Tareas del plan: T-PC5-04 (quitar fondo), T-PC4-02 (operador), T-PC6-13 (migración 0050 y tope).
-- Código ya hecho: sí. Migraciones `0035` y `0047`; `compras_ia/adaptadores/sqlite/usos_fondo.go`; tope en `compras_ia/servicio/fondo.go`.
+- Código ya hecho: sí. Migraciones `0035` y `0050`; `compras_ia/adaptadores/sqlite/usos_fondo.go`; tope en `compras_ia/servicio/fondo.go`.
 
 ## Fuera de esta propuesta (quedan pendientes aparte)
 Hallazgos que el maestro tampoco tiene y que esta propuesta **no** cubre, para no mezclar decisiones:
@@ -42,5 +42,4 @@ Hallazgos que el maestro tampoco tiene y que esta propuesta **no** cubre, para n
 
 ## Si se aprueba
 - Se incorpora a 7.2 con la versión que corresponda y se actualiza la migración `0050` de provisoria a definitiva.
-- **Choque de numeración (T-PC6-13):** `main` ya tiene `0047_pedidos_proveedor.sql` y `0048_entorno_arca.sql`, y la rama tiene 57 commits de atraso. Al rebasar, la migración de esta tarea toma el siguiente número libre (se reserva con `scripts/agentes/reservar.py`) y esta propuesta cambia la referencia.
 - No cambia el comportamiento de ningún requisito.
