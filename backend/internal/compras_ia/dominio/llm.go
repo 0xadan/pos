@@ -45,4 +45,7 @@ type LLM interface {
 	// LeerBoleta devuelve las líneas de la foto de una boleta como texto
 	// literal, sin validar ni convertir (RF-41, RN-24). Son datos hostiles.
 	LeerBoleta(ctx context.Context, clave registro.Secreto, img ImagenEntrada) ([]LineaBoletaCruda, error)
+	// LeerLista devuelve las líneas de una lista de precios de un corredor (PDF, JPG o PNG) como
+	// texto literal, sin validar ni convertir (RF-17, RN-24). Son datos hostiles.
+	LeerLista(ctx context.Context, clave registro.Secreto, doc DocumentoEntrada) ([]LineaListaCruda, error)
 }
