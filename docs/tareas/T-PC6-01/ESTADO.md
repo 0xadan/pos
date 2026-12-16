@@ -2,9 +2,10 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F2 — plan listo (riesgo alto; pasa a solo-claude) |
-| Próximo paso | Parada 1 (Dueño delegado + abogado del diablo) y luego F3–F7 en un carril con Claude |
-| Plan aprobado | no |
+| Fase actual | F3 — implementación (tanda 1 dominio, tanda 2 integración) |
+| Próximo paso | F3: pruebas primero y código según `02-plan.md` (manda «Cambios de la Parada 1») |
+| Plan aprobado | sí (Dueño delegado, 2.ª vuelta, 2026-12-15; abogado del diablo: 7 hallazgos aplicados o derivados a ideas.md) |
+| Números | migración 0048 (provisoria), ADR 0067, propuesta 0042 |
 | Commit base | 605c6593a8bf72c3f19620b183616379d00c57cc |
 | Etapa | PC-6 |
 | Marcas | ninguna |
@@ -30,3 +31,4 @@
 | 2026-12-15 | Antigravity (`agy`, carril `c3`) | F0 | Inicio en `tarea/T-PC6-01` desde `605c659` (modo backend, nivel 4) |
 | 2026-12-15 | Antigravity (`agy`, `analista-requisitos` + `investigador-apis`) | F1 | `01-analisis.md` listo; verificado Gemini Interactions `type:"document"` para PDF |
 | 2026-12-15 | Antigravity (`agy`, `arquitecto` + `qa-pruebas`) | F2 | `02-plan.md` listo con contrato de API completo y plan de pruebas por tandas; `Riesgo: alto` → `cola.py solo-claude T-PC6-01` |
+| 2026-12-15 | Claude Code (`claude`, carril `c3`) | F2 | Parada 1: delegado CAMBIOS (5) + abogado del diablo (7 hallazgos) → plan corregido («Cambios de la Parada 1») → delegado APROBADO |
