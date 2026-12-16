@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F4 — revisión (ronda 1) |
-| Próximo paso | Revisores: alcance, datos, dinero, seguridad, pruebas, rendimiento |
+| Fase actual | F5 — verificación |
+| Próximo paso | verificador; después F6 (CHANGELOG, ADR 0067, propuesta 0042, FRONTEND-PENDIENTE, ideas.md) |
 | Plan aprobado | sí (Dueño delegado, 2.ª vuelta, 2026-12-15; abogado del diablo: 7 hallazgos aplicados o derivados a ideas.md) |
 | Números | migración 0048 (provisoria), ADR 0067, propuesta 0042 |
 | Commit base | 605c6593a8bf72c3f19620b183616379d00c57cc |
@@ -33,3 +33,4 @@
 | 2026-12-15 | Antigravity (`agy`, `arquitecto` + `qa-pruebas`) | F2 | `02-plan.md` listo con contrato de API completo y plan de pruebas por tandas; `Riesgo: alto` → `cola.py solo-claude T-PC6-01` |
 | 2026-12-15 | Claude Code (`claude`, carril `c3`) | F2 | Parada 1: delegado CAMBIOS (5) + abogado del diablo (7 hallazgos) → plan corregido («Cambios de la Parada 1») → delegado APROBADO |
 | 2026-12-16 | Claude Code (`claude`, `dev-backend`) | F3 | Tanda 1 b8045ce + tanda 2 0b0ff23; make test y make lint en verde |
+| 2026-12-16 | Claude Code (`claude`, 6 revisores) | F4 | Ronda 1: 1 bloqueante + 4 importantes → abb00b9; ronda 2 limpia |
