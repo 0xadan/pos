@@ -371,6 +371,18 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcContabilidad.ConPIN(ini.usuarios)
 	// Movimientos y cierres de caja (T-PC1-18): pulso e impresos por el outbox.
 	svcContabilidad.ConOutbox(cola)
+	// Búsqueda (RF-87, RNF-01, I1 de PC-6): «más vendidos» se calcula al abrir el turno y al
+	// arrancar (antes de escuchar), no dentro de la primera búsqueda. Con plazo; si falla, solo log.
+	svcContabilidad.ConAlAbrirTurno(func(ctx context.Context, turnoID int64) error {
+		return precalentarBusqueda(ctx, svcCatalogo, turnoID, logger)
+	})
+	var turnoAlArrancar int64
+	if t, err := svcContabilidad.TurnoAbierto(ctx); err != nil {
+		logger.Error("no se pudo leer el turno abierto para precalentar la búsqueda", "error", err)
+	} else if t != nil {
+		turnoAlArrancar = t.ID
+	}
+	_ = precalentarBusqueda(ctx, svcCatalogo, turnoAlArrancar, logger)
 	// Backup del Cierre Z (RN-07, RF-25, T-PC4-03): el backup local se crea después del commit del Z y se anota;
 	// con Drive conectado entra en la cola de subida (worker propio, no el outbox).
 	// La frase del Dueño se carga una vez (ADR 0063); sin frase deja rastro SIN_FRASE.
@@ -805,4 +817,19 @@ func terminalDe(cfg config.Config) pagosdominio.TerminalTarjeta {
 	default:
 		return pagosmanual.NuevaTerminal()
 	}
+}
+
+// plazoPrecalentado acota el precalentado de la búsqueda al arrancar y al abrir el turno (I1 de PC-6).
+const plazoPrecalentado = 3 * time.Second
+
+// precalentarBusqueda calcula «más vendidos» del turno y deja leída la búsqueda tolerante. Un error
+// (o el plazo vencido) solo va al log: la primera búsqueda lo calcula como antes.
+func precalentarBusqueda(ctx context.Context, svc *catalogo.Servicio, turnoID int64, logger *slog.Logger) error {
+	ctx, cancelar := context.WithTimeout(ctx, plazoPrecalentado)
+	defer cancelar()
+	if err := svc.PrecalentarBusqueda(ctx, turnoID); err != nil {
+		logger.Warn("no se pudo precalentar la búsqueda", "turno", turnoID, "error", err)
+		return err
+	}
+	return nil
 }
