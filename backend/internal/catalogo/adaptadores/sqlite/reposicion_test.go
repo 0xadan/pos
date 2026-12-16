@@ -142,6 +142,9 @@ func TestReposicionSQLite_RotacionYPacks(t *testing.T) {
 	s.codigo("7790387000037", azucar, 10)
 	s.compra(sur, azucar, 1, "c1")
 	s.compra(sur, azucar, 6, "c2") // la última compra (6) gana a los dos códigos (6 y 10, ambiguos)
+	// Yerba: una compra vieja con pack 6 y la última con pack 1, que no cuenta: queda el único código (12).
+	s.compra(sur, yerba, 6, "c3")
+	s.compra(sur, yerba, 1, "c4")
 	s.codigo("7790387000044", empate1, 6)
 	s.codigo("7790387000051", empate1, 12)
 
