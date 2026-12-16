@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F4 — revisión |
-| Próximo paso | ronda 2 del revisor fiscal, make test, lint y e2e entera; después cierre |
+| Fase actual | F7 — cerrada salvo [Frontend] |
+| Próximo paso | ninguno: la pantalla de Alt+W manda `clave_solicitud` (FRONTEND-PENDIENTE.md) |
 | Plan aprobado | sí (Dueño delegado, 2026-12-15) |
 | Commit base | 605c659 |
 | Etapa | PC-6 |
@@ -11,7 +11,8 @@
 | Modo | backend (nivel 4) |
 | Riesgo | alto (cobros, migración) |
 | Diseño | sin diseño (cobro: lo aprueba solo el Dueño) |
-| Revisores previstos | alcance, datos, pagos, dinero, pruebas, fiscal, verificador |
+| Revisores | alcance, datos, pagos, dinero, fiscal, pruebas (2 rondas, 0 importantes) |
+| Cierre | APROBADO (Dueño delegado, 2026-12-15) |
 
 ## Preguntas abiertas
 - (ninguna)
@@ -26,3 +27,4 @@
 | :--- | :--- | :--- | :--- |
 | 2026-12-15 | Claude Code (motor claude), carril c4 | F0–F2 | Inicio, análisis y plan |
 | 2026-12-15 | Claude Code (motor claude), carril c4 | F3 | Servicio, migración 0046, HTTP, ADR 0062 y propuesta 0040 |
+| 2026-12-15 | Claude Code (motor claude), carril c4 | F4–F7 | Revisión 2 rondas, verificación, cierre aprobado |
