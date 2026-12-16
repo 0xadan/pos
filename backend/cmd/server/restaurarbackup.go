@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"pos/backend/internal/backups"
+	backupssqlite "pos/backend/internal/backups/adaptadores/sqlite"
 	"pos/backend/internal/shared/auditoria"
 	"pos/backend/internal/shared/cifrado"
 	"pos/backend/internal/shared/config"
@@ -19,6 +20,9 @@ import (
 	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/usuarios"
 )
+
+// txtFraseRestaurada avisa que rige la frase de la época del backup restaurado (ADR 0063).
+const txtFraseRestaurada = "Desde ahora los backups usan la frase que estaba cargada en este backup. Si después la habías cambiado, volvé a cargarla."
 
 const txtUsoRestaurarBackup = "Uso: pos-server restaurar-backup [--volver-atras] <archivo>"
 
@@ -119,6 +123,7 @@ func runRestaurarBackup(ctx context.Context, getenv func(string) string, lector 
 	}); err != nil {
 		return err
 	}
+	fraseCargada := hayFraseCargada(ctx, iniNueva)
 	cerrarNueva = false
 	if err := iniNueva.base.Cerrar(); err != nil {
 		return err
@@ -129,7 +134,21 @@ func runRestaurarBackup(ctx context.Context, getenv func(string) string, lector 
 	} else {
 		fmt.Fprintln(stdout, "Backup restaurado. Reiniciá el servidor.")
 	}
+	if fraseCargada {
+		fmt.Fprintln(stdout, txtFraseRestaurada)
+	}
 	return nil
+}
+
+// hayFraseCargada dice si la base restaurada trae una frase para los Cierres Z (ADR 0063): es la de la época del
+// backup. Solo decide un aviso: si no se puede leer es false, y el próximo Z avisa.
+func hayFraseCargada(ctx context.Context, ini *arranque) bool {
+	cif, err := cifrado.NuevoCifrador(ini.clave)
+	if err != nil {
+		return false
+	}
+	_, _, hay, err := backupssqlite.NuevoFrase(cif).Leer(ctx, ini.base.Lector())
+	return err == nil && hay
 }
 
 func parsearArgsRestaurar(args []string) (volverAtras bool, paquete string, err error) {
