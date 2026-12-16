@@ -14,10 +14,12 @@
 | Revisores | alcance, seguridad |
 
 ## Preguntas abiertas
-- Reservas: ADR 0070.
+- (ninguna)
 
 ## Decisiones tomadas en la tarea
 - Reservas: ADR 0070.
+- (Dueño delegado, Parada 1) Umbrales sin cifra en el maestro: escritura 1 MiB+fsync < 250 ms, libre ≥ 5 GiB y ≥ 10 %, backup ⚠ > 48 h; UPS y `POS_ARCA=falso` = ⚠; «solo lee» = no toca nada existente ni deja restos (ADR 0070). A validar en T-PC6-08.
+- Sin pantalla ni API: la tarea se tilda al cerrar (no va a `FRONTEND-PENDIENTE.md`).
 
 ## Bitácora
 | Fecha | Herramienta / agente | Fase | Nota |

@@ -5,7 +5,7 @@
 - Paquete `shared/diagnostico` (chequeos puros, informe, puertos `Sistema` y `Carga`) y adaptadores `linux` y `falso`.
 - Medición con carga sintética real: servidor temporal en el mismo proceso, carpeta `POS_DIR_DATOS/.diagnostico-*` que se borra al final, 4.000 productos, ticket de 50 ítems, búsquedas y 20 consultas por EAN.
 - Extracción de `enviarPaginaPrueba` desde `prueba-impresora` sin cambiar su comportamiento.
-- Pruebas: 18 de tabla e informe en `shared/diagnostico` y 6 de integración en `cmd/server` (carga real, solo lectura, imprimir, uso, falla de carga). Verde con `go vet`, `staticcheck` y `gofmt`.
+- Pruebas: de tabla e informe en `shared/diagnostico` (con cada ❌ posible y el motivo de la falla de la carga), del adaptador `linux` (`TestSistemaLinux`) y de integración en `cmd/server` (carga real, solo lectura, imprimir, uso, falla de carga, restos, `POS_ARCA` igual que el servidor). Verde con `go vet`, `staticcheck` y `gofmt`.
 - Documentación: entrada de CHANGELOG, ADR 0070 (con su renglón en el índice de `docs/decisiones/README.md`), renglón en «Hardware» de `CLAUDE.md` y regeneración de `AGENTS.md` con `scripts/agentes/generar.py`.
 
 ## Qué quedó fuera
