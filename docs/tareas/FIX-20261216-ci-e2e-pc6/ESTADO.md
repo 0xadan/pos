@@ -1,6 +1,6 @@
 # Estado — dos e2e en rojo en el CI (cierre de PC-6)
 
-Fase actual: F5 — verificada; falta el veredicto del Dueño delegado e integrar · rama `corregir/pc-6-6` · carril c1 · motor claude
+Fase actual: cerrada — Dueño delegado APROBADO (flujo corregir) · rama `corregir/pc-6-6` · carril c1 · motor claude
 
 ## Qué era
 `ci-verde.sh` sobre main `b14bd603` dio rojo (run 49830657357, e2e en una sola parte, en serie): 455 pasadas y 2 fallas.
@@ -19,3 +19,6 @@ El rojo es el del CI (logs de las corridas citadas). No se reproduce de forma de
 - `make lint` ✅ (svelte-check 924, 0/0). `make test` no corre e2e: sin cambios que lo afecten (verde en `b14bd603`, 5 min 23 s, Go 105, Vitest 3669).
 - Revisión: alcance + pruebas, sin hallazgos (`04-revision.md`).
 - Después de integrar: `ci-verde.sh` sobre el nuevo main.
+
+## Dueño delegado
+VEREDICTO: APROBADO (2026-12-16). Comprobó el log del CI y los `h2`/`h1` citados en el código; acepta no repetir `make test` (el diff no toca nada que corra). Pendiente: `ci-verde.sh` sobre el nuevo main, única prueba real de que las carreras quedaron resueltas.
