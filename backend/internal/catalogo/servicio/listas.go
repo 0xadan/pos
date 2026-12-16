@@ -239,3 +239,8 @@ func (s *Servicio) CompararListas(ctx context.Context, f FiltroComparacion) ([]d
 	}
 	return out, nil
 }
+
+// CargaListaPorToken devuelve la carga guardada de esa lectura; ok es false si todavía no se confirmó.
+func (s *Servicio) CargaListaPorToken(ctx context.Context, token string) (dominio.CargaLista, bool, error) {
+	return s.repo.LeerCargaListaPorToken(ctx, s.base.Lector(), token)
+}

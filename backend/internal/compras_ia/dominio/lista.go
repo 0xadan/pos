@@ -17,6 +17,13 @@ const (
 	maxCodigoLista      = 64
 )
 
+// DocumentoEntrada es el archivo de la lista que se le manda al LLM: application/pdf, image/jpeg o
+// image/png (ya validado por su magia de bytes).
+type DocumentoEntrada struct {
+	MimeType string
+	Datos    []byte
+}
+
 // LineaListaCruda es una línea tal como la dijo el LLM: texto literal, sin convertir ni validar.
 // Confianza nil = faltaba o no era un entero.
 type LineaListaCruda struct {

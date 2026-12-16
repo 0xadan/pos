@@ -233,6 +233,8 @@ type Repositorio interface {
 	// LeerCargaListaPorClave devuelve la carga con sus ítems y el hash de la solicitud original.
 	LeerCargaListaPorClave(ctx context.Context, q db.Ejecutor, clave string) (c dominio.CargaLista, hash string, ok bool, err error)
 	ExisteCargaListaPorToken(ctx context.Context, q db.Ejecutor, token string) (bool, error)
+	// LeerCargaListaPorToken devuelve la carga de esa lectura con sus ítems; ok es false si no hay.
+	LeerCargaListaPorToken(ctx context.Context, q db.Ejecutor, token string) (c dominio.CargaLista, ok bool, err error)
 	// InsertarCargaLista guarda la cabecera y los ítems (c.Items, con CostoUnitario ya calculado y ignorado).
 	InsertarCargaLista(ctx context.Context, q db.Ejecutor, c dominio.CargaLista, clave, hash string) (int64, error)
 	LeerCargaLista(ctx context.Context, q db.Ejecutor, id int64) (dominio.CargaLista, error)

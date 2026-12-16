@@ -80,6 +80,20 @@ func (r *Repositorio) LeerCargaListaPorClave(ctx context.Context, q db.Ejecutor,
 	return c, hash, err == nil, err
 }
 
+// LeerCargaListaPorToken busca la carga de una lectura; ok es false si esa lista no se guardó.
+func (r *Repositorio) LeerCargaListaPorToken(ctx context.Context, q db.Ejecutor, token string) (dominio.CargaLista, bool, error) {
+	var id int64
+	err := q.QueryRowContext(ctx, "SELECT id FROM lista_proveedor_carga WHERE lista_token = ?", token).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return dominio.CargaLista{}, false, nil
+	}
+	if err != nil {
+		return dominio.CargaLista{}, false, fmt.Errorf("buscar carga de lista por token: %w", err)
+	}
+	c, err := r.LeerCargaLista(ctx, q, id)
+	return c, err == nil, err
+}
+
 // ExisteCargaListaPorToken dice si la lectura ya se guardó.
 func (*Repositorio) ExisteCargaListaPorToken(ctx context.Context, q db.Ejecutor, token string) (bool, error) {
 	var n int
