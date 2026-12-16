@@ -185,3 +185,59 @@ func TestMapa_BordesExactos(t *testing.T) {
 		t.Errorf("inferior (9 y 10) y alta en el límite: %v", c)
 	}
 }
+
+// RF-22 RN-17 @PC-6 (T-PC6-04): capital parado del Inmovilizado = stock × costo con shared/dinero.
+//
+// Contrato esperado: ProductoMapa suma ControlaStock bool (efectivo), StockMilesimas dinero.Milesimas,
+// CostoCentavos dinero.Centavos y CostoReal bool; FilaMapa suma CapitalParadoCentavos *dinero.Centavos
+// (nil = sin dato) y CapitalEstimado bool (= !CostoReal).
+func TestClasificarMapa_CapitalParado_RF22(t *testing.T) {
+	ahora := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	vieja := ahora.AddDate(0, 0, -200)
+	prod := func(id int64, control bool, stock dinero.Milesimas, costo dinero.Centavos, real bool) ProductoMapa {
+		return ProductoMapa{ID: id, Nombre: "P", Activo: true, CreatedAt: vieja,
+			ControlaStock: control, StockMilesimas: stock, CostoCentavos: costo, CostoReal: real}
+	}
+	const desborde = dinero.Centavos(1) << 62
+	casos := []struct {
+		nombre   string
+		p        ProductoMapa
+		capital  *dinero.Centavos
+		estimado bool
+	}{
+		{"3 unidades × $ 10,00 con costo real", prod(1, true, 3000, 1000, true), ptr(dinero.Centavos(3000)), false},
+		{"pesable 2,5 kg × $ 1.200,00 con costo estimado", prod(2, true, 2500, 120_000, false), ptr(dinero.Centavos(300_000)), true},
+		{"stock cero = capital 0 (no nil)", prod(3, true, 0, 1000, true), ptr(dinero.Centavos(0)), false},
+		{"stock negativo cuenta 0", prod(4, true, -2000, 1000, true), ptr(dinero.Centavos(0)), false},
+		{"sin control efectivo = nil", prod(5, false, 3000, 1000, true), nil, false},
+		{"desborde = nil y el mapa no falla", prod(6, true, 1_000_000_000, desborde, true), nil, false},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			got, err := ClasificarMapa(Rentabilidad{}, []ProductoMapa{c.p}, ConfigRentabilidadPorDefecto(), ahora)
+			if err != nil {
+				t.Fatalf("ClasificarMapa: %v", err)
+			}
+			if len(got) != 1 || got[0].Categoria != MapaInmovilizado {
+				t.Fatalf("filas = %+v; quiero un Inmovilizado", got)
+			}
+			f := got[0]
+			if (f.CapitalParadoCentavos == nil) != (c.capital == nil) || (c.capital != nil && *f.CapitalParadoCentavos != *c.capital) {
+				t.Errorf("CapitalParadoCentavos = %v; quiero %v", f.CapitalParadoCentavos, c.capital)
+			}
+			if c.capital != nil && f.CapitalEstimado != c.estimado {
+				t.Errorf("CapitalEstimado = %v; quiero %v", f.CapitalEstimado, c.estimado)
+			}
+		})
+	}
+	// Solo el Inmovilizado lleva capital: un A revisar con control y stock va sin capital.
+	filas := []FilaProductoRentabilidad{filaMapa(7, 5, 10_000, -100, 50_000)}
+	got, err := ClasificarMapa(Rentabilidad{Productos: filas, TicketsTotales: 5, TicketsSumaCentavos: 50_000},
+		[]ProductoMapa{prod(7, true, 3000, 1000, true)}, ConfigRentabilidadPorDefecto(), ahora)
+	if err != nil || len(got) != 1 || got[0].Categoria != MapaARevisar {
+		t.Fatalf("got = %+v, err = %v; quiero un A revisar", got, err)
+	}
+	if got[0].CapitalParadoCentavos != nil {
+		t.Errorf("A revisar con capital %d; solo el Inmovilizado lo lleva", *got[0].CapitalParadoCentavos)
+	}
+}
