@@ -91,3 +91,7 @@ El alcance está congelado desde el 2026-12-11 (decisión del Dueño): hasta que
 | 2026-12-15 | «Guardar imagen» en Publicar cuando el portapapeles no deja copiar la imagen (CU-04 lo prevé para el celular) | T-PC5-02 (diseño) | Dueño |
 | 2026-12-15 | Logo del comercio en las piezas de Publicar (CU-04 dice «con logo»; hoy va el nombre de fantasía) | T-PC5-02 (diseño) | Dueño |
 | 2026-12-16 | «Volver a la anterior» en el antes/después de «Quitar fondo» (se puede con las rutas de hoy, volviendo a subir la foto anterior) | T-PC5-04 (diseño) | Dueño |
+| 2026-12-16 | Cartel «Escalera por cantidad» (Llevando 1/2/3 o más): la oferta tiene un solo escalón | T-PC5-03 (diseño) | Dueño |
+| 2026-12-16 | Cartel «Producto nuevo» (no es oferta): con las etiquetas de góndola | T-PC5-03 (diseño) | Dueño |
+| 2026-12-16 | Marcar qué ofertas tienen cartel colgado y avisar al terminar «Sacá el cartel de …» | T-PC5-03 (diseño) | Dueño |
+| 2026-12-16 | Etiquetas de góndola (RF-15) con el estilo de imagen de `Etq80Horizontal`, por el camino de ADR 0068 | T-PC5-03 (diseño) | Dueño |
