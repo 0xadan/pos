@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F7 — Parada 2 (Dueño delegado) |
-| Próximo paso | Parada 2 con el Dueño delegado; si APROBADO: bitácora AUTONOMO.md, commit de cierre e integrar |
+| Fase actual | F7 — cerrada salvo [Frontend] y [Persona] |
+| Próximo paso | [Frontend] pantalla en T-PC5-03 (FRONTEND-PENDIENTE.md); [Persona] primera impresión real en la TM-T20II |
 | Plan aprobado | sí (Dueño delegado, 2.ª vuelta, 2026-12-16; abogado del diablo: 11 hallazgos aplicados en «Cambios de la Parada 1»; 6 precisiones de la 2.ª vuelta aplicadas) |
 | Números | propuesta 0045 (reservada); ADR 0068 (ya existe, se completa en F6); migración provisoria 0055 (`0055_carteles_contenido_neto`); CP nuevo de 0043 = CP-73 |
 | Commit base | 0efa0f42ac69b6e72869ded7ebf68facea5f47ca |
@@ -32,8 +32,9 @@
 | 2026-12-16 | Claude Code (`claude`, delegado + abogado del diablo) | F2 | Parada 1: delegado APROBADO con 4 precisiones; abogado 11 hallazgos → «Cambios de la Parada 1»; propuesta 0045 escrita; 2.ª vuelta APROBADO con 6 precisiones aplicadas al plan |
 | 2026-12-16 | Claude Code (`claude`, carril `c3`) | F2 | Bloqueada (motivo G) hasta que el Dueño aplique 0043 y decida 0045 |
 | 2026-12-16 | Claude Code (`claude`, carril `c1`) | F3 | Retomada: main trae 0043 y 0045 aplicadas (v3.12); merge de main; migración provisoria 0055; CP-73 |
-| 2026-12-16 | Claude Code (`claude`, carril `c1`) | F3 | Tanda 1 y bibliotecas commiteadas (bb25806); tandas 2 y 3 (`dev-backend`): cola `cola_cartel`, 5 rutas `/api/carteles…`, PDF; reintento de oferta vencida da `oferta_no_imprimible` (contrato) |
+| 2026-12-16 | Claude Code (`claude`, carril `c1`) | F3 | Tanda 1 y bibliotecas commiteadas (bb25806); tandas 2 y 3 (`dev-backend`): cola `cola_cartel`, 5 rutas de `/api/carteles` (7 en total), PDF; reintento de oferta vencida da `oferta_no_imprimible` (contrato) |
 | 2026-12-16 | Claude Code (`claude`, carril `c1`) | F4 | Ronda 1 lanzada: alcance, datos, dinero, pruebas, seguridad (commit 7e8fcbc + reintento con `oferta_no_imprimible`) |
 | 2026-12-16 | Claude Code (`claude`, carril `c1`) | F4 | Ronda 1: sin bloqueantes; 2 importantes corregidos (topes contra desborde en `partes.go`; doble clic a 10 s justos); `04-revision.md` |
 | 2026-12-16 | Claude Code (`claude`, carril `c1`) | F5 | make test (105 Go, 3669 Vitest, 71 Python), make lint, make test-e2e entera 463 OK, guardarraíles 0/0, trazabilidad 1/1 |
 | 2026-12-16 | Claude Code (`claude`, `documentador`) | F6 | CHANGELOG, ADR 0068, CLAUDE.md, skill escpos, ideas, FRONTEND-PENDIENTE, 06-cierre |
+| 2026-12-16 | Claude Code (`claude`, Dueño delegado) | F7 | Parada 2: APROBADO; mensajes extra del PDF aceptados. Cierre `salvo [Frontend]` y `[Persona]`, sin tildar |
