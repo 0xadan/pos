@@ -4,6 +4,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- T-PC6-10: **prueba automática de una jornada completa de StarPOS** (solo pruebas y datos de prueba; no agrega ni cambia funciones del sistema). En desarrollo, cuando están los exportes reales de StarPOS, reproduce las 59 ventas del día de punta a punta (apertura de turno, carga de productos, genéricos y líneas repetidas, cobro en efectivo, Mercado Pago manual y «Vale Ofertas», Cierre X, arqueo y Cierre Z). En `make test`, donde esos exportes no están, se saltea la parte real con aviso claro y corre siempre una jornada reducida con ventas inventadas del mismo formato. Comprueba al centavo el total de cada venta, lo cobrado por cada medio y el efectivo esperado del Cierre Z.
 - T-PC6-14: **el Cierre Z hace el backup sin pedirte la frase** (solo por dentro; la pantalla llega después). Cargás la frase una sola vez, escrita dos veces y con tu PIN, y desde ahí cada Cierre Z deja su backup solo. La frase no se guarda en la PC y se sigue pidiendo para restaurar.
   - En una instalación nueva, la frase queda cargada en el primer arranque.
   - Si no hay frase cargada, el turno cierra igual y avisa que el backup no se hizo.
