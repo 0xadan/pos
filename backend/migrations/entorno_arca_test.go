@@ -1,4 +1,4 @@
-// RF-09 RF-10 RF-11 (T-PC6-16, tanda 2): migración 0046_entorno_arca.sql.
+// RF-09 RF-10 RF-11 (T-PC6-16, tanda 2): migración 0048_entorno_arca.sql.
 // Tabla entorno_arca de una sola fila (id = 1): entorno homologacion|produccion|falso y actualizado_en UTC; nace vacía.
 package migrations_test
 
@@ -8,8 +8,8 @@ const altaEntorno = `INSERT INTO entorno_arca (id, entorno, actualizado_en) VALU
 
 func TestMigracion0046_AplicadaYVacia(t *testing.T) {
 	b := abrir(t)
-	if n := contar(t, b, "SELECT count(*) FROM schema_migraciones WHERE version = 46 AND nombre = '0046_entorno_arca.sql'"); n != 1 {
-		t.Fatal("falta 0046_entorno_arca.sql en schema_migraciones")
+	if n := contar(t, b, "SELECT count(*) FROM schema_migraciones WHERE version = 48 AND nombre = '0048_entorno_arca.sql'"); n != 1 {
+		t.Fatal("falta 0048_entorno_arca.sql en schema_migraciones")
 	}
 	if n := contar(t, b, "SELECT count(*) FROM entorno_arca"); n != 0 {
 		t.Errorf("la tabla nació con %d filas; quiero 0", n)

@@ -7,7 +7,7 @@
 ## Tanda 2 — integración
 - Rojo: `migrations/entorno_arca_test.go` (falta 0046), `fiscal/adaptadores/sqlite/entorno_test.go` (símbolos), `cmd/server/entorno_arca_test.go` (no existe la tabla al sembrar).
 - Verde:
-  - `migrations/0046_entorno_arca.sql`: tabla de una fila, STRICT, CHECK de entorno y fecha.
+  - `migrations/0048_entorno_arca.sql`: tabla de una fila, STRICT, CHECK de entorno y fecha.
   - `fiscal/adaptadores/sqlite/entorno.go`: `VerificarEntornoARCA` en una `EnTransaccion` (lee, calcula virgen con `comprobante_fiscal` + 5 eventos no procesados, decide, upsert).
   - `cmd/server/arca.go` `verificarEntornoARCA` + llamada en `run()` después de `defer cerrarBase()` y antes del outbox → `errInicio` con el mensaje del dominio.
 - Pruebas de la tarea: 78 subpruebas en verde (`-run Entorno|0046`).

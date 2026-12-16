@@ -1,4 +1,4 @@
-// RF-09 RF-10 RF-11 (T-PC6-16, tanda 2): VerificarEntornoARCA sobre SQLite real (migración 0046).
+// RF-09 RF-10 RF-11 (T-PC6-16, tanda 2): VerificarEntornoARCA sobre SQLite real (migración 0048).
 //
 // Contrato: VerificarEntornoARCA(ctx, b, actual, ahora) (ResultadoEntorno{Guardado, Registrado, Virgen}, error), en una
 // transacción. Virgen = sin comprobante_fiscal y sin outbox no PROCESADO de los 5 eventos de facturación.

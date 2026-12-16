@@ -17,7 +17,7 @@ Commit base: `724fa2b` · Verificado sobre: HEAD `78e554e`, árbol limpio · 202
 - [x] `make test` y `make lint` en verde (arriba).
 - [x] Sin ARCA producción, MP, impresora ni Google en pruebas: grep de `afip.gov`, `wswhomo`, `servicios1`, `mercadopago`, `googleapis` en los 4 tests nuevos: 0 líneas.
 - [x] Sin red ni llamadas externas: la verificación es una transacción local (`cmd/server/arca.go`); no consulta ARCA (ADR 0066 §7).
-- [x] Solo agregado: `0046_entorno_arca.sql` solo hace `CREATE TABLE`; no toca `comprobante_fiscal` ni `outbox`.
+- [x] Solo agregado: `0048_entorno_arca.sql` solo hace `CREATE TABLE`; no toca `comprobante_fiscal` ni `outbox`.
 - [x] `127.0.0.1` y secretos: `main.go` suma 6 líneas (solo la llamada); el log escribe modo y motivo, sin tokens.
 - [x] `CHANGELOG.md` (+5), ADR 0066, `CLAUDE.md`, runbook paso 1, `docs/ideas.md`, skills y `AGENTS.md` alineados.
 - [x] Documento maestro sin cambios (`git diff` vacío en `analisis-funcional.md`).

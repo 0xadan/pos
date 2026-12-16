@@ -18,7 +18,7 @@
 
 ## Decisiones tomadas en la tarea
 - Ver «Huecos» de 01-analisis.md (Dueño delegado).
-- Reservas: ADR 0066, migración 0046 (provisoria).
+- Reservas: ADR 0066, migración 0048 (provisoria).
 - Límite conocido para el ADR: datos de prueba sin rastro fiscal (efectivo, fiado, cobros sin facturar) se podrían facturar a mano en producción; ampliarlo es alcance nuevo → docs/ideas.md.
 
 ## Bitácora

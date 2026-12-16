@@ -24,7 +24,7 @@
 ## Archivos
 | Archivo | Qué |
 | :--- | :--- |
-| `backend/migrations/0046_entorno_arca.sql` | Tabla nueva (número provisorio; lo fija `carril.sh integrar`) |
+| `backend/migrations/0048_entorno_arca.sql` | Tabla nueva (número provisorio; lo fija `carril.sh integrar`) |
 | `backend/migrations/entorno_arca_test.go` | La migración: CHECK de entorno, una sola fila, no toca comprobantes |
 | `backend/internal/fiscal/dominio/entorno.go` (+ `_test.go`) | Regla pura y errores con mensaje |
 | `backend/internal/fiscal/adaptadores/sqlite/entorno.go` (+ `_test.go`) | Virgen, lectura/escritura en una transacción |
