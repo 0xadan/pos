@@ -7,6 +7,8 @@ description: Diseño «Mostrador» de Claude Design en el frontend del POS — t
 
 Fuentes: ADR 0028, `docs/diseno/CONTEXTO-CLAUDE-DESIGN.md` (§4, reglas que el diseño no puede romper), el lienzo en `../pos-rediseno/lienzo/` (fuera del repositorio) y los registros de T-DIS-02, T-DIS-03 y T-DIS-05.
 
+**Estilo vigente: «Almacén» (Dueño, 2026-12-16).** Leé primero `docs/diseno/GUIA-ALMACEN.md`: manda en colores, letra y caja. Los dibujos a comparar están en `../pos-rediseno/almacen/` (`make lienzo LIENZO=../pos-rediseno/almacen`), no en `lienzo/`; donde abajo dice «Mostrador», las formas siguen y los colores son los de Almacén.
+
 **Decisión del Dueño (2026-12-13): la implementación respeta el lienzo, no solo el estilo.** «Parecido» no alcanza: se compara lado a lado y cada diferencia se corrige o se lista para que la decida el Dueño.
 
 ## 1. Siempre (toda pantalla, con o sin artboard)

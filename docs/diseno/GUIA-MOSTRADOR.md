@@ -1,5 +1,7 @@
 # Guía de estilo «Mostrador»
 
+> **Desde el 2026-12-16 manda `GUIA-ALMACEN.md`** en colores, letra y armado de la caja. Esta guía vale para todo lo demás.
+
 Sale del lienzo de Claude Design (`../pos-rediseno/lienzo/project/*.dc.html`, exportado el 2026-12-12). Sirve para dibujar o programar una pantalla nueva que no se distinga de las del Dueño, sin abrir el lienzo. Manda el HTML del lienzo; los PNG de `lienzo/render/` son de una exportación anterior y algunos difieren (ver §8). Reglas de fondo: `CONTEXTO-CLAUDE-DESIGN.md` §4. Los estilos A, B y C (`Estilo*.dc.html`) fueron exploraciones: no son regla.
 
 **Idea en una frase** (artboard `Sistema`): fondo cálido y neutro, tinta casi negra y un solo color de acción, el verde de Cobrar; negro para confirmar lo demás, rojo claro para lo que borra, azul solo para foco y selección. Fuentes del sistema, sombras mínimas, sin animaciones largas.
