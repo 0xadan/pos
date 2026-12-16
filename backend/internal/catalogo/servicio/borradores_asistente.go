@@ -107,10 +107,6 @@ func (s *Servicio) CrearPedidoAsistente(ctx context.Context, d dominio.DatosPedi
 		if err != nil {
 			return err
 		}
-		items, err := s.armarItemsPedido(ctx, tx, d)
-		if err != nil {
-			return err
-		}
 		previos, err := s.repo.ListarPedidos(ctx, tx, FiltroPedidos{Estado: dominio.PedidoBorrador, ProveedorID: d.ProveedorID, Limite: 1})
 		if err != nil {
 			return err
@@ -118,6 +114,10 @@ func (s *Servicio) CrearPedidoAsistente(ctx context.Context, d dominio.DatosPedi
 		if len(previos) > 0 {
 			yaHabia = true
 			v, err = s.leerVistaEstricta(ctx, tx, previos[0].ID)
+			return err
+		}
+		items, err := s.armarItemsPedido(ctx, tx, d)
+		if err != nil {
 			return err
 		}
 		id, err := s.repo.InsertarPedido(ctx, tx, d.ProveedorID, act.UsuarioID, false, items, s.ahora())

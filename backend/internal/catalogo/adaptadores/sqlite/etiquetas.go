@@ -162,9 +162,13 @@ func (*Repositorio) ListarCodigosProducto(ctx context.Context, q db.Ejecutor, pr
 
 // MarcarEtiquetaAsistente fija el origen ASISTENTE y el paso de una etiqueta recién encolada (T-PC6-09).
 func (*Repositorio) MarcarEtiquetaAsistente(ctx context.Context, q db.Ejecutor, id, pasoID int64) error {
-	if _, err := q.ExecContext(ctx, `UPDATE cola_etiqueta SET origen = 'ASISTENTE', asistente_paso_id = ?
-		WHERE id = ? AND origen = 'MANUAL' AND asistente_paso_id IS NULL`, pasoID, id); err != nil {
+	res, err := q.ExecContext(ctx, `UPDATE cola_etiqueta SET origen = 'ASISTENTE', asistente_paso_id = ?
+		WHERE id = ? AND origen = 'MANUAL' AND asistente_paso_id IS NULL`, pasoID, id)
+	if err != nil {
 		return fmt.Errorf("marcar la etiqueta %d como del asistente: %w", id, err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		return fmt.Errorf("marcar la etiqueta %d como del asistente: filas afectadas %d, error %v", id, n, err)
 	}
 	return nil
 }

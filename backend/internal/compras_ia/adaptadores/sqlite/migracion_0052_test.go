@@ -104,6 +104,8 @@ func TestMigracion0052_Guardas(t *testing.T) {
 		s.debeFallar("DELETE", `DELETE FROM asistente_adjunto WHERE id = ?`, adj)
 		s.debeFallar("INSERT OR REPLACE", `INSERT OR REPLACE INTO asistente_adjunto (id, conversacion_id, mensaje_id, tipo, proveedor_id, mime, bytes, sha256, created_at)
 			VALUES (?, ?, ?, 'BOLETA', ?, 'image/png', 10, ?, ?)`, adj, s.conv, s.men1, s.proveedor, sha, f)
+		s.debeFallar("INSERT OR REPLACE con otro id y el mismo mensaje", `INSERT OR REPLACE INTO asistente_adjunto (id, conversacion_id, mensaje_id, tipo, proveedor_id, mime, bytes, sha256, created_at)
+			VALUES (?, ?, ?, 'BOLETA', ?, 'image/png', 10, ?, ?)`, adj+100, s.conv, s.men1, s.proveedor, sha, f)
 	})
 
 	t.Run("cola_etiqueta: origen y paso coherentes, transición única", func(t *testing.T) {

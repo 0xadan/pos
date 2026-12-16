@@ -69,6 +69,10 @@ El maestro (7.2) ya prevé `ASISTENTE_PASO`, `origen` y `asistente_paso_id` en `
 
 13. **Logs.** Solo ids, nombre de herramienta y estado. Nunca texto leído, foto ni argumentos.
 
+14. **Errores de borrador que ve el modelo.** Datos inválidos de una oferta: mensaje fijo «Los datos de la oferta no son válidos.» (pueden llevar nombres). Bajo el piso: el mensaje del servicio con el precio mínimo seguro, que se acepta porque RN-24 no veda costos ni márgenes. Solape: el mensaje del servicio.
+15. **Topes y reposición.** En etiquetas, el tope por pedido cuenta los productos pedidos (no las etiquetas encoladas). En la reposición, cada cantidad se acota a `MaxCantidadPedido` y, si los renglones pasan de `MaxItemsPedido`, se recortan y el resultado trae `omitidos` (cuántos quedaron afuera).
+16. **Registro robusto.** Tras un borrador OK, el asistente verifica con una lectura que el paso existe; si la transacción del otro módulo se deshizo, el paso se registra como ERROR y no cuenta como borrador.
+
 ## Consecuencias
 - La oferta que arma el asistente nunca sale activa sola ni baja el piso de margen (RN-25). Si cumple el piso queda en BORRADOR y el Dueño decide.
 - Lo que el modelo puede hacer se limita a cuatro borradores y una lectura de boleta; `TestHerramientas_ListaBlanca` (16) y `TestHerramientas_SinFuncionesProhibidas` lo fijan.

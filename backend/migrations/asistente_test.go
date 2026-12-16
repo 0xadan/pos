@@ -3,8 +3,14 @@
 package migrations_test
 
 import (
+	"io/fs"
+	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
+
+	"pos/backend/internal/shared/db"
+	"pos/backend/migrations"
 )
 
 type entornoAsistente struct {
@@ -127,5 +133,52 @@ func TestMigracionAsistente_Paso(t *testing.T) {
 		if err := ex(insertarPaso, m.args...); err == nil {
 			t.Errorf("%s: se aceptó", m.nombre)
 		}
+	}
+}
+
+// RN-24, 7.2: 0052 se aplica sobre una base 0001-0051 con pasos previos correlativos por mensaje.
+func TestMigracion0052_SobreBaseConPasos(t *testing.T) {
+	previas := fstest.MapFS{}
+	entradas, err := fs.ReadDir(migrations.Archivos, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entradas {
+		if e.Name() >= "0052" {
+			continue
+		}
+		raw, err := fs.ReadFile(migrations.Archivos, e.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		previas[e.Name()] = &fstest.MapFile{Data: raw}
+	}
+	ruta := filepath.Join(t.TempDir(), "pos.db")
+	vieja, err := db.Abrir(t.Context(), ruta, previas)
+	if err != nil {
+		t.Fatal(err)
+	}
+	usuario := nuevoUsuario(t, vieja)
+	caja := cajaPC(t, vieja)
+	conv := debeAndar(t, vieja, `INSERT INTO asistente_conversacion (usuario_id, dispositivo_id, created_at) VALUES (?, ?, ?)`, usuario, caja, ahora)
+	for range 2 {
+		m := debeAndar(t, vieja, `INSERT INTO asistente_mensaje (conversacion_id, rol, texto, created_at) VALUES (?, 'DUENO', 'ventas', ?)`, conv, ahora)
+		for n := 1; n <= 3; n++ {
+			debeAndar(t, vieja, insertarPaso, conv, m, n, "ventas_del_dia", "{}", "OK", "{}", 1, 0, ahora)
+		}
+	}
+	if err := vieja.Cerrar(); err != nil {
+		t.Fatal(err)
+	}
+	b, err := db.Abrir(t.Context(), ruta, migrations.Archivos)
+	if err != nil {
+		t.Fatalf("aplicar 0052 sobre base con pasos: %v", err)
+	}
+	t.Cleanup(func() { _ = b.Cerrar() })
+	if n := contar(t, b, "SELECT count(*) FROM asistente_paso"); n != 6 {
+		t.Errorf("pasos = %d; quiero 6", n)
+	}
+	if err := exec(t, b, insertarPaso, conv, 1, 1, "x", "{}", "OK", "{}", 0, 0, ahora); err == nil {
+		t.Error("un (mensaje, número) repetido se aceptó")
 	}
 }

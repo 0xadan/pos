@@ -334,8 +334,12 @@ func (r *Repositorio) ContarAvisos(ctx context.Context, q db.Ejecutor, ofertaID 
 
 // FijarPasoAsistente guarda el paso del asistente (una sola vez; lo exige un trigger).
 func (r *Repositorio) FijarPasoAsistente(ctx context.Context, q db.Ejecutor, id, pasoID int64) error {
-	if _, err := q.ExecContext(ctx, `UPDATE oferta SET asistente_paso_id = ? WHERE id = ? AND origen = 'ASISTENTE'`, pasoID, id); err != nil {
+	res, err := q.ExecContext(ctx, `UPDATE oferta SET asistente_paso_id = ? WHERE id = ? AND origen = 'ASISTENTE'`, pasoID, id)
+	if err != nil {
 		return fmt.Errorf("guardar el paso del asistente en la oferta %d: %w", id, err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		return fmt.Errorf("guardar el paso del asistente en la oferta %d: filas afectadas %d, error %v", id, n, err)
 	}
 	return nil
 }

@@ -31,6 +31,8 @@ type RepoAsistente interface {
 	ConversacionExiste(ctx context.Context, q db.Ejecutor, id int64) (bool, error)
 	InsertarMensaje(ctx context.Context, tx db.Ejecutor, m dominio.MensajeAsistente) (int64, error)
 	InsertarPaso(ctx context.Context, tx db.Ejecutor, p dominio.PasoAsistente) (int64, error)
+	// PasoExiste dice si hay un paso con ese id (verifica que la transacción del borrador no se deshizo).
+	PasoExiste(ctx context.Context, q db.Ejecutor, id int64) (bool, error)
 	// InsertarAdjunto guarda la foto adjunta del pedido (T-PC6-09).
 	InsertarAdjunto(ctx context.Context, tx db.Ejecutor, a dominio.AdjuntoAsistente) (int64, error)
 	// ContarBorradoresDia cuenta los borradores OK de esa función en [desde, hasta) (tope diario).
@@ -715,6 +717,11 @@ func (s *Asistente) ejecutarPaso(ctx context.Context, pedido dominio.MensajeAsis
 		return error_(dominio.PasoError, s.mensajeAlModelo(err, pedido.ID, nombre))
 	}
 	if registrado != nil {
+		// El gancho corrió, pero la transacción del otro módulo pudo deshacerse después: sin el paso en la
+		// base no hay borrador que contar ni paso OK que mostrar.
+		if hay, errLeer := s.d.Repo.PasoExiste(context.WithoutCancel(ctx), s.d.Base.Lector(), registrado.ID); errLeer != nil || !hay {
+			return error_(dominio.PasoError, msjGenerico)
+		}
 		st.usos[nombre] += s.cuentaUso(nombre, args)
 		return *registrado, []byte(registrado.ResultadoJSON), true
 	}

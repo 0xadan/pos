@@ -615,3 +615,40 @@ func TestAsistente_SinInternetConFoto_LaCajaCobra(t *testing.T) {
 		t.Errorf("el catálogo tiene que seguir andando sin internet: %v", err)
 	}
 }
+
+// RN-24: si la transacción del borrador se deshace después del gancho, no queda ni borrador ni paso OK.
+func TestBorradores_RollbackDespuesDelGancho(t *testing.T) {
+	t.Run("oferta: falla el paso siguiente al gancho", func(t *testing.T) {
+		b := nuevoBorradores(t, nil)
+		if _, err := b.base.Escritor().ExecContext(t.Context(), `CREATE TEMP TRIGGER falla_fijar BEFORE UPDATE OF asistente_paso_id ON oferta
+			BEGIN SELECT RAISE(ABORT, 'falla de prueba'); END`); err != nil {
+			t.Skipf("no se pudo inyectar el fallo: %v", err)
+		}
+		r := b.pedir("Oferta de yerba", llamada(dominio.FuncProponerOferta, argsOferta(b.prov, "Yerba", b.yerba.ID, 400000)), fin("No pude."))
+		if b.cuenta("oferta") != 0 || len(r.Borradores) != 0 {
+			t.Errorf("ofertas = %d, borradores = %+v; quiero ninguno", b.cuenta("oferta"), r.Borradores)
+		}
+		if b.idDe("SELECT count(*) FROM asistente_paso WHERE estado = 'OK'") != 0 || len(r.Pasos) != 1 || r.Pasos[0].Estado != dominio.PasoError {
+			t.Errorf("pasos = %+v; quiero un solo paso ERROR y ninguno OK en la base", r.Pasos)
+		}
+	})
+	t.Run("la transacción se deshace sin error: el paso se registra como ERROR", func(t *testing.T) {
+		var b *entBorr
+		f := fakeBorrador{fn: func(ctx context.Context, p servicio.PasoEnCurso) (dominio.Resultado, error) {
+			errRollback := errors.New("deshacer")
+			_ = b.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+				if _, err := p.Registrar(ctx, tx, dominio.Resultado{Datos: map[string]int{"ok": 1}}); err != nil {
+					return err
+				}
+				return errRollback
+			})
+			return dominio.Resultado{Datos: map[string]int{"ok": 1}, Filas: 1}, nil // el error se pierde
+		}}
+		b = nuevoBorradores(t, nil, f)
+		r := b.pedir("Etiquetas", llamada(dominio.FuncEncolarEtiquetas, map[string]any{}), fin("Listo."))
+		if len(r.Pasos) != 1 || r.Pasos[0].Estado != dominio.PasoError || len(r.Borradores) != 0 ||
+			b.idDe("SELECT count(*) FROM asistente_paso WHERE estado = 'OK'") != 0 {
+			t.Errorf("pasos = %+v, borradores = %+v; quiero un solo ERROR y ninguno OK", r.Pasos, r.Borradores)
+		}
+	})
+}

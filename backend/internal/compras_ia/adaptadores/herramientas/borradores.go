@@ -139,12 +139,14 @@ func encolarEtiquetas(d Dependencias) dominio.Herramienta {
 // --- proponer_oferta ---
 
 // traducirOferta deja pasar al modelo solo los errores de oferta de la lista cerrada: bajo el piso de
-// margen, solape y datos inválidos (mensajes del propio servicio, sin datos de boletas).
+// margen y solape (mensajes del propio servicio). Los datos inválidos pueden llevar nombres: mensaje fijo.
 func traducirOferta(err error) error {
 	if e, ok := errors.AsType[*ofdominio.Error](err); ok {
 		switch e.Codigo {
-		case ofdominio.CodigoBajoPiso, ofdominio.CodigoOfertaSolapada, ofdominio.CodigoDatosInvalidos:
+		case ofdominio.CodigoBajoPiso, ofdominio.CodigoOfertaSolapada:
 			return &dominio.ErrorAlModelo{Mensaje: e.Mensaje}
+		case ofdominio.CodigoDatosInvalidos:
+			return &dominio.ErrorAlModelo{Mensaje: "Los datos de la oferta no son válidos."}
 		}
 	}
 	return err
@@ -327,7 +329,7 @@ func proveedorPorNombre(ctx context.Context, d Dependencias, nombre string) (cat
 	return catdominio.Proveedor{}, alModelo("No encontré ese proveedor. Proveedores: %s.", nombresActivos(ps))
 }
 
-func resultadoPedido(v catservicio.PedidoVista, yaHabia bool) dominio.Resultado {
+func resultadoPedido(v catservicio.PedidoVista, yaHabia bool, omitidos int) dominio.Resultado {
 	type item struct {
 		Nombre   string `json:"nombre"`
 		Cantidad string `json:"cantidad"`
@@ -344,7 +346,7 @@ func resultadoPedido(v catservicio.PedidoVista, yaHabia bool) dominio.Resultado 
 		items = append(items, item{Nombre: it.Descripcion, Cantidad: cantidadTexto(it.Cantidad, unidad)})
 	}
 	return dominio.Resultado{Datos: map[string]any{
-		"pedido_id": v.ID, "proveedor": v.ProveedorNombre, "items": items, "total_items": len(v.Items), "ya_habia": yaHabia,
+		"pedido_id": v.ID, "proveedor": v.ProveedorNombre, "items": items, "total_items": len(v.Items), "ya_habia": yaHabia, "omitidos": omitidos,
 	}, Filas: len(items), Recortado: len(v.Items) > len(items)}
 }
 
@@ -377,6 +379,7 @@ func armarReposicion(d Dependencias) dominio.Herramienta {
 					if it.Tipo != catdominio.TipoPesable && cant%1000 != 0 { // un normal se pide en unidades enteras
 						cant += 1000 - cant%1000
 					}
+					cant = min(cant, catdominio.MaxCantidadPedido)
 					sug := it.CantidadSugerida
 					datos.Items = append(datos.Items, catdominio.DatosItemPedido{ProductoID: it.ProductoID, Cantidad: cant,
 						UnidadesPorPack: it.UnidadesPorPack, Sugerida: &sug})
@@ -385,16 +388,18 @@ func armarReposicion(d Dependencias) dominio.Herramienta {
 			if len(datos.Items) == 0 {
 				return dominio.Resultado{}, dominio.ErrBorradorSinItems
 			}
+			omitidos := 0
 			if len(datos.Items) > catdominio.MaxItemsPedido {
+				omitidos = len(datos.Items) - catdominio.MaxItemsPedido
 				datos.Items = datos.Items[:catdominio.MaxItemsPedido]
 			}
 			v, yaHabia, err := d.Reposiciones.CrearPedidoAsistente(ctx, datos,
 				func(ctx context.Context, tx db.Ejecutor, v catservicio.PedidoVista) (int64, error) {
-					return registrar(ctx, tx, p, resultadoPedido(v, false))
+					return registrar(ctx, tx, p, resultadoPedido(v, false, omitidos))
 				})
 			if err != nil {
 				return dominio.Resultado{}, err
 			}
-			return resultadoPedido(v, yaHabia), nil
+			return resultadoPedido(v, yaHabia, omitidos), nil
 		})
 }

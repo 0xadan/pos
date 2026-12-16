@@ -20,6 +20,7 @@ import (
 	catservicio "pos/backend/internal/catalogo/servicio"
 	"pos/backend/internal/compras_ia/adaptadores/herramientas"
 	"pos/backend/internal/compras_ia/dominio"
+	"pos/backend/internal/compras_ia/servicio"
 	condominio "pos/backend/internal/contabilidad/dominio"
 	ofdominio "pos/backend/internal/ofertas/dominio"
 	ofservicio "pos/backend/internal/ofertas/servicio"
@@ -652,5 +653,57 @@ func TestHerramientas_NombreConInstruccionEsDato(t *testing.T) {
 	var out struct{ Productos []struct{ Producto string } }
 	if err := json.Unmarshal([]byte(js), &out); err != nil || len(out.Productos) != 1 || out.Productos[0].Producto != malo {
 		t.Errorf("el nombre tiene que ser el valor de un campo: %s (%v)", js, err)
+	}
+}
+
+type ofertasQueFallan struct{ err error }
+
+func (f ofertasQueFallan) CrearBorradorAsistente(context.Context, ofservicio.PedidoOferta, ofservicio.RegistrarOfertaAsistente) (ofservicio.Oferta, error) {
+	return ofservicio.Oferta{}, f.err
+}
+
+func (ofertasQueFallan) Cartel(context.Context, int64) (ofdominio.Cartel, error) {
+	return ofdominio.Cartel{}, nil
+}
+
+// RN-24, CP-54: de los errores de oferta solo pasan al modelo el bajo piso y el solape; los datos
+// inválidos (pueden llevar nombres) salen con un mensaje fijo.
+func TestProponerOferta_ErroresAlModelo(t *testing.T) {
+	casos := []struct{ nombre, codigo, mensaje, quiere string }{
+		{"datos inválidos", ofdominio.CodigoDatosInvalidos, "El producto «Yerba X» no existe", "Los datos de la oferta no son válidos."},
+		{"bajo piso", ofdominio.CodigoBajoPiso, "Queda bajo el piso: el precio mínimo seguro es $1.200", "Queda bajo el piso: el precio mínimo seguro es $1.200"},
+		{"solape", ofdominio.CodigoOfertaSolapada, "Ya hay una oferta de ese producto", "Ya hay una oferta de ese producto"},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			hs := herramientas.Todas(herramientas.Dependencias{
+				Reloj:           reloj.NuevoFalso(ahora),
+				OfertasBorrador: ofertasQueFallan{&ofdominio.Error{Codigo: c.codigo, Mensaje: c.mensaje}},
+			})
+			var h dominio.Herramienta
+			for _, x := range hs {
+				if x.Declaracion().Nombre == dominio.FuncProponerOferta {
+					h = x
+				}
+			}
+			hb, ok := h.(interface {
+				EjecutarBorrador(context.Context, dominio.Argumentos, servicio.PasoEnCurso) (dominio.Resultado, error)
+			})
+			if !ok {
+				t.Fatal("proponer_oferta no es de borrador")
+			}
+			dia := ahora.Add(24 * time.Hour).Format(time.DateOnly)
+			args, err := dominio.ValidarArgumentos(h.Declaracion(), map[string]any{
+				"titulo": "Yerba", "tipo": "PRECIO", "producto_ids": []any{int64(1)}, "precio_centavos": int64(400000), "desde": dia, "hasta": dia,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = hb.EjecutarBorrador(t.Context(), args, servicio.PasoEnCurso{})
+			var em *dominio.ErrorAlModelo
+			if !errors.As(err, &em) || em.Mensaje != c.quiere {
+				t.Errorf("err = %v; quiero ErrorAlModelo %q", err, c.quiere)
+			}
+		})
 	}
 }

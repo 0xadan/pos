@@ -18,7 +18,7 @@ CREATE TABLE asistente_adjunto (
 ) STRICT;
 
 CREATE TRIGGER asistente_adjunto_sin_reemplazo BEFORE INSERT ON asistente_adjunto
-WHEN EXISTS (SELECT 1 FROM asistente_adjunto WHERE id = NEW.id)
+WHEN EXISTS (SELECT 1 FROM asistente_adjunto WHERE id = NEW.id OR mensaje_id = NEW.mensaje_id)
 BEGIN
 	SELECT RAISE(ABORT, 'asistente_adjunto es de solo agregado');
 END;

@@ -393,7 +393,7 @@ func (s *Servicio) leerBoleta(ctx context.Context, proveedorID int64, foto []byt
 			err = s.d.Lecturas.GuardarRevision(context.WithoutCancel(ctx), lecturaID, string(b), s.d.Reloj.Ahora())
 		}
 		if err != nil {
-			s.d.Logger.Error("ia: no se pudo guardar la revisión de la boleta", "lectura_id", lecturaID, "error", err)
+			s.d.Logger.Error("ia: no se pudo guardar la revisión de la boleta", "lectura_id", lecturaID)
 			return ResultadoLectura{}, fmt.Errorf("guardar la revisión de la boleta: %w", err)
 		}
 	}
