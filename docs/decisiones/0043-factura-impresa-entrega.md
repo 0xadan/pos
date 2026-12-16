@@ -1,6 +1,7 @@
 # 0043 — Factura impresa, espera del CAE, plazos ARCA y entrega digital
 
 - Estado: aceptada (2026-12-11) por el Dueño delegado (plan aprobado en la Parada 1). Los plazos de ARCA (8 s y 9 s) y el timeout de `FECAESolicitar` los decidió el Dueño el 2026-12-11.
+- Cambiado en parte por: ADR 0074 (la emisión en ARCA ya no comparte worker con la impresión; plazos y espera del CAE no cambian)
 - Tarea: T-PC3-06
 - Requisitos: RF-55 (factura impresa y entrega), RN-13 (ventana corta del ticket), RN-04 (una factura por pago digital), RN-10 y RN-11 (numeración y consulta antes de reintentar), RN-16 (CUIT emisor), RN-21 (auditoría), RF-39 y RF-47 (falla de impresión y reimpresión), CP-23 y CP-10, sección 11.1 (contenido de la factura), S9 (no enviar mensajes solos). Se apoya en ADR 0018 (ventana corta de impresión), ADR 0038 (cliente WSFEv1), ADR 0039 (cola por CUIT + PV) y ADR 0040 (un comprobante por pago digital). No cambia ADR 0038 ni 0039; solo fija sus consecuencias de plazo.
 

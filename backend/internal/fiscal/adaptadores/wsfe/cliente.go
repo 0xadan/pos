@@ -28,8 +28,8 @@ const (
 	tachado      = "***"
 )
 
-// PlazoSolicitarCAE es el timeout de FECAESolicitar (T-PC3-06, RN-13, ADR 0043). La llamada a ARCA comparte worker
-// con la impresión: se acota por debajo de la espera del CAE del ticket (10 s). Al vencer, el comprobante queda
+// PlazoSolicitarCAE es el timeout de FECAESolicitar (T-PC3-06, RN-13, ADR 0043). Se acota por debajo de la
+// espera del CAE del ticket (10 s) para que la factura llegue a salir con él. Al vencer, el comprobante queda
 // incierto y se resuelve con FECompConsultar antes de cualquier reintento (RN-10, ADR 0038/0039). Las demás
 // operaciones siguen con el timeout general.
 const PlazoSolicitarCAE = 8 * time.Second

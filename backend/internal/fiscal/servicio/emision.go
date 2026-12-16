@@ -52,7 +52,7 @@ func (e *Emisor) ConCondiciones(c *Condiciones) *Emisor {
 
 // PlazoEmision es el plazo TOTAL de las llamadas a ARCA de un Emitir (FECompUltimoAutorizado, FECAESolicitar y
 // FECompConsultar, y el TA de WSAA si hay que pedirlo). Va por debajo de la espera del CAE del ticket (10 s,
-// pos/servicio.EsperaCAE) porque la emisión comparte worker con la impresión (T-PC3-06, RN-13, ADR 0043). Al vencer,
+// pos/servicio.EsperaCAE) para que la factura llegue a salir con el ticket (T-PC3-06, RN-13, ADR 0043). Al vencer,
 // un comprobante con número guardado queda incierto y se resuelve con FECompConsultar antes de reenviar (RN-10,
 // ADR 0038/0039). Las escrituras en la base no usan este plazo.
 const PlazoEmision = 9 * time.Second

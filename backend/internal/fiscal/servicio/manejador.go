@@ -35,9 +35,10 @@ type ManejadorEmision struct{ emisor *Emisor }
 // NuevoManejadorEmision arma el manejador.
 func NuevoManejadorEmision(e *Emisor) *ManejadorEmision { return &ManejadorEmision{emisor: e} }
 
-// Registrar lo suma al outbox, sin tope de intentos: un incierto se reintenta hasta resolverse.
+// Registrar lo suma al outbox, sin tope de intentos: un incierto se reintenta hasta resolverse. Va en el carril fiscal:
+// es el único manejador que llama a ARCA y no tiene que frenar el cajón ni el ticket (ADR 0074).
 func (m *ManejadorEmision) Registrar(o *outbox.Outbox) {
-	o.Registrar(EventoComprobanteEmisionPedida, m, outbox.Politica{MaxIntentos: outbox.SinTope})
+	o.Registrar(EventoComprobanteEmisionPedida, m, outbox.Politica{MaxIntentos: outbox.SinTope, Carril: outbox.CarrilFiscal})
 }
 
 // Manejar emite el comprobante. Incierto o sin conexión: error (el outbox reintenta con espera).

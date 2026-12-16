@@ -87,6 +87,9 @@ func runRestaurarBackup(ctx context.Context, getenv func(string) string, lector 
 	}
 
 	if base != nil {
+		if err := confirmarPerdidas(ctx, base, staging, lector, stdout); err != nil {
+			return err
+		}
 		cerrar = false
 		if err := base.Cerrar(); err != nil {
 			return err

@@ -57,6 +57,7 @@ import (
 	ofertassqlite "pos/backend/internal/ofertas/adaptadores/sqlite"
 	ofertasusuarios "pos/backend/internal/ofertas/adaptadores/usuarios"
 	ofertasventas "pos/backend/internal/ofertas/adaptadores/ventas"
+	ofdom "pos/backend/internal/ofertas/dominio"
 	ofertas "pos/backend/internal/ofertas/servicio"
 	pagosfalso "pos/backend/internal/pagos/adaptadores/falso"
 	pagoshttp "pos/backend/internal/pagos/adaptadores/http"
@@ -75,6 +76,7 @@ import (
 	pospagos "pos/backend/internal/pos/adaptadores/pagos"
 	possqlite "pos/backend/internal/pos/adaptadores/sqlite"
 	posusuarios "pos/backend/internal/pos/adaptadores/usuarios"
+	posdom "pos/backend/internal/pos/dominio"
 	pos "pos/backend/internal/pos/servicio"
 	"pos/backend/internal/shared/atajos"
 	"pos/backend/internal/shared/auditoria"
@@ -248,23 +250,14 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		return err
 	}
 	cfgSalud, err := cargarConfigSalud(filepath.Join(cfg.DirConfig, "salud.json"))
-	if err != nil {
-		logger.Error("no arranca: salud.json inválido", "error", err)
-		return err
-	}
+	cfgSalud = oPorDefecto(cfgSalud, err, "salud.json", contabilidaddominio.ConfigSaludPorDefecto(), logger)
 	var cobrosVigentes atomic.Pointer[pagosdominio.ConfigCobrosRecibidos]
 	cobrosVigentes.Store(&cfgCobrosRecibidos)
 
 	cfgRentabilidad, err := cargarConfigRentabilidad(filepath.Join(cfg.DirConfig, "rentabilidad.json"))
-	if err != nil {
-		logger.Error("no arranca: rentabilidad.json no es válido", "error", err)
-		return err
-	}
+	cfgRentabilidad = oPorDefecto(cfgRentabilidad, err, "rentabilidad.json", posdom.ConfigRentabilidadPorDefecto(), logger)
 	cfgCombos, err := cargarConfigCombos(filepath.Join(cfg.DirConfig, "combos.json"))
-	if err != nil {
-		logger.Error("no arranca: combos.json no es válido", "error", err)
-		return err
-	}
+	cfgCombos = oPorDefecto(cfgCombos, err, "combos.json", ofdom.ConfigCombosPorDefecto(), logger)
 	cfgBalanza, err := cargarConfigBalanza(filepath.Join(cfg.DirConfig, "balanza.json"))
 	if err != nil {
 		logger.Error("no arranca: balanza.json inválido", "error", err)

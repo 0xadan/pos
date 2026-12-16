@@ -10,6 +10,9 @@
 //
 // Cada cambio de estado es WHERE id = ? AND estado = ? y exige una fila.
 //
+// Hay un worker por carril (ADR 0074): la emisión en ARCA no frena el cajón ni
+// el ticket. Dentro de cada carril los eventos van de a uno.
+//
 // Si con el contexto vivo falla el cierre y tampoco se puede anotar la falla
 // (la base no deja escribir), la falla queda en memoria y se anota al
 // principio de la próxima pasada: el evento no espera a un reinicio.
@@ -22,6 +25,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -71,6 +75,8 @@ type Evento struct {
 type Resultado struct {
 	Aplicar  func(ctx context.Context, tx db.Ejecutor) error // misma tx que el cierre
 	SeguirEn time.Duration                                   // >0: sigue PENDIENTE sin ser error
+	// EsperaFiscal, con SeguirEn: lo que falta lo hace el carril fiscal; si termina un evento antes, se adelanta.
+	EsperaFiscal bool
 	// Cierre es un código fijo (sin datos de terceros): el evento termina PROCESADO sin reintento y lo deja
 	// en ultimo_error, en el mismo UPDATE (un PROCESADO ya no cambia). Vacío: cierre normal.
 	Cierre string
@@ -86,9 +92,21 @@ type Preparador interface {
 	Preparar(ctx context.Context, tx db.Ejecutor, ev Evento) error
 }
 
-// Politica por tipo de evento. MaxIntentos 0 = MaxIntentosPorDefecto; SinTope = sin tope.
+// Carril separa los eventos que se procesan a la vez (ADR 0074). Dentro de un carril van de a uno y por id; entre
+// carriles no hay orden: un manejador que depende de otro carril mira su resultado y sigue después (SeguirEn).
+type Carril int
+
+const (
+	// CarrilCaja es el de siempre (por defecto): cajón, impresos y lo que solo toca la base o archivos locales.
+	CarrilCaja Carril = iota
+	// CarrilFiscal es el de las llamadas a ARCA, que pueden tardar segundos.
+	CarrilFiscal
+)
+
+// Politica por tipo de evento. MaxIntentos 0 = MaxIntentosPorDefecto; SinTope = sin tope. Carril vacío = CarrilCaja.
 type Politica struct {
 	MaxIntentos int
+	Carril      Carril
 }
 
 // tope devuelve el máximo de intentos; negativo es sin tope.
@@ -116,6 +134,11 @@ type Outbox struct {
 
 	muLib   sync.Mutex
 	liberar map[int64]liberacion // fallas sin anotar (eventos EN_PROCESO)
+
+	// esperan son los eventos que siguieron con EsperaFiscal. Solo en memoria: si se pierde, rige SeguirEn.
+	muEsperan sync.Mutex
+	esperan   map[int64]struct{}
+	fiscales  int // eventos fiscales terminados: si cambió mientras uno decidía esperar, sigue enseguida
 }
 
 // liberacion es una falla ya decidida que falta anotar en la fila EN_PROCESO.
@@ -136,6 +159,7 @@ func Nuevo(base *db.Base, r reloj.Reloj, log *slog.Logger) *Outbox {
 		despertar: make(chan struct{}, 1),
 		tipos:     map[string]registrado{},
 		liberar:   map[int64]liberacion{},
+		esperan:   map[int64]struct{}{},
 	}
 }
 
@@ -157,12 +181,15 @@ func (o *Outbox) buscar(tipo string) (registrado, bool) {
 	return r, ok
 }
 
-func (o *Outbox) nombresRegistrados() []string {
+// nombresRegistrados devuelve, en orden, los tipos registrados en esos carriles (sin carriles: todos).
+func (o *Outbox) nombresRegistrados(carriles ...Carril) []string {
 	o.mu.RLock()
 	defer o.mu.RUnlock()
 	nombres := make([]string, 0, len(o.tipos))
-	for t := range o.tipos {
-		nombres = append(nombres, t)
+	for t, r := range o.tipos {
+		if len(carriles) == 0 || slices.Contains(carriles, r.politica.Carril) {
+			nombres = append(nombres, t)
+		}
 	}
 	sort.Strings(nombres)
 	return nombres
@@ -220,17 +247,23 @@ type errAplicar struct{ err error }
 func (e errAplicar) Error() string { return e.err.Error() }
 func (e errAplicar) Unwrap() error { return e.err }
 
-// ProcesarUno toma y procesa el próximo evento vencido de un tipo registrado.
+// ProcesarUno toma y procesa el próximo evento vencido de un tipo registrado, de cualquier carril.
 // Devuelve false si no había ninguno. Las fallas de Preparar, Manejar o
 // Aplicar quedan en la fila y no son error; el error es solo de base o de
 // estado (ErrEstadoCambiado).
-func (o *Outbox) ProcesarUno(ctx context.Context) (bool, error) {
+func (o *Outbox) ProcesarUno(ctx context.Context) (bool, error) { return o.procesarUno(ctx) }
+
+// procesarUno es ProcesarUno acotado a esos carriles (sin carriles: todos).
+func (o *Outbox) procesarUno(ctx context.Context, carriles ...Carril) (bool, error) {
+	tipos := o.nombresRegistrados(carriles...)
+	if len(tipos) == 0 && len(carriles) > 0 {
+		return false, nil // un carril sin tipos no toca nada
+	}
 	// La primera lectura del reloj es la de la toma (worker_test depende de eso).
 	ahora := o.reloj.Ahora()
 	if err := o.anotarPendientes(ctx); err != nil {
 		return false, err
 	}
-	tipos := o.nombresRegistrados()
 	if len(tipos) == 0 {
 		return false, nil
 	}
@@ -282,6 +315,12 @@ func (o *Outbox) ProcesarUno(ctx context.Context) (bool, error) {
 		return hubo, err
 	}
 
+	// Ya lo tomó: si vuelve a esperar al carril fiscal, se anota de nuevo.
+	o.muEsperan.Lock()
+	delete(o.esperan, ev.ID)
+	fiscales := o.fiscales
+	o.muEsperan.Unlock()
+
 	res, errManejar := manejar(ctx, reg.manejador, ev)
 	if errManejar != nil {
 		return true, o.registrarFalla(ctx, ev, reg.politica, enProceso, errManejar)
@@ -312,6 +351,15 @@ func (o *Outbox) ProcesarUno(ctx context.Context) (bool, error) {
 	var fa errAplicar
 	switch {
 	case err == nil:
+		if res.SeguirEn > 0 && res.EsperaFiscal {
+			o.muEsperan.Lock()
+			o.esperan[ev.ID] = struct{}{}
+			yaTermino := o.fiscales != fiscales
+			o.muEsperan.Unlock()
+			if yaTermino {
+				o.seguirEsperas(ctx)
+			}
+		}
 		return true, nil
 	case errors.As(err, &fa):
 		return true, o.registrarFalla(ctx, ev, reg.politica, enProceso, fa.err)
@@ -532,7 +580,7 @@ func (o *Outbox) Adelantar(ctx context.Context, id int64) (bool, error) {
 }
 
 // Espera es la espera tras la falla número intento: min(2 s × 2^(intento-1), 10 min).
-// Sin azar: hay un único worker, no hace falta repartir reintentos.
+// Sin azar: hay un único worker por carril, no hace falta repartir reintentos.
 func Espera(intento int) time.Duration {
 	if intento < 1 {
 		intento = 1

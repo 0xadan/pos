@@ -1,5 +1,5 @@
 // RN-13 RN-10 @PC-3 (T-PC3-06, decisión del Dueño): FECAESolicitar tiene un timeout acotado (8 s, menor que la
-// espera del CAE del ticket, 10 s) porque comparte worker con la impresión. Al vencer, el comprobante queda
+// espera del CAE del ticket, 10 s) para que la factura salga con el ticket. Al vencer, el comprobante queda
 // incierto (se resuelve con FECompConsultar antes de reintentar). Las demás operaciones no cambian de timeout.
 package wsfe_test
 

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 )
 
@@ -26,6 +27,16 @@ func decodificarJSON[T configJSON](b []byte, archivo string, porDefecto T) (T, e
 		return cfg, fmt.Errorf("%s tiene datos después del objeto", archivo)
 	}
 	return cfg, cfg.Validar()
+}
+
+// oPorDefecto deja arrancar con el valor por defecto si el archivo es inválido (ADR 0075). Solo para lo que alimenta
+// informes y avisos: lo que cobra, imprime, gasta o escribe datos sigue cortando el arranque. No toca el archivo.
+func oPorDefecto[T any](cfg T, err error, archivo string, porDefecto T, logger *slog.Logger) T {
+	if err == nil {
+		return cfg
+	}
+	logger.Error("configuración inválida: se usan los valores por defecto hasta corregirla", "archivo", archivo, "error", err)
+	return porDefecto
 }
 
 // cargarJSON lee ruta con decodificarJSON; sin archivo rige el valor por defecto. nombre va en el error de lectura.
