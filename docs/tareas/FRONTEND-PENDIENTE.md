@@ -36,6 +36,8 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Teclas: ninguna.
 - Falta probar en pantalla: `@PC-4` HU-19 «Aviso de backup fallido» y «Resumen diario por WhatsApp» (Playwright, `POS_DRIVE=falso`).
 - Notas para el diseño: dos niveles (advertencia, grave); sin avisos no se muestra nada; el resumen se abre en `wa.me` sin teléfono y se puede copiar el texto. Contrato completo en `docs/tareas/T-PC4-04/02-plan.md`. El 404 de un cierre que no existe o sigue abierto usa el código `no_existe`.
+- Corrección del backend pedida por el Dueño (2026-12-15, al aprobar el diseño), antes de programar esta pantalla: textos de `contabilidad/dominio/salud.go` con punto final y sin jerga — «Hay 3 facturas trabadas hace más de 24 h.» (hoy «comprobantes sin CAE»), «Falta cargar la frase del backup.» (hoy «El último backup no se hizo: faltó la frase del Dueño», obsoleto con ADR 0063; ver si T-PC6-14 ya lo cambió); en el resumen diario, CUIT con guiones y la diferencia como «Faltan $300» / «Sobran $150». La caja no muestra en la banda el aviso `PENDIENTE_CAE` (ya está el chip «N sin facturar»); el Cierre Z sí.
+
 ## T-PC4-05 — Informe de aperturas de cajón y anulaciones
 - Pantalla o sección: «Informe de control» dentro de Informes (junto al informe de ventas), con el mismo selector de período.
 - Rutas: `GET /api/informes/control?desde&hasta`, `GET /api/informes/control.csv?desde&hasta`.
