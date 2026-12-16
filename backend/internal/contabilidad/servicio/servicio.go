@@ -102,6 +102,9 @@ type Repositorio interface {
 	MovimientosParaAntiguedad(ctx context.Context, q db.Ejecutor, ids []int64) (map[int64][]dominio.MovimientoCC, error)
 	// InsertarPagoCC agrega un registro de pago vinculado a un movimiento de CC.
 	InsertarPagoCC(ctx context.Context, q db.Ejecutor, p dominio.Pago) (int64, error)
+	// CobroCCPorClave devuelve el cobro de cuenta ya guardado con esa clave de envío, con los saldos de ese momento y
+	// sin la ficha del cliente; false si la clave no se usó (ADR 0062).
+	CobroCCPorClave(ctx context.Context, q db.Ejecutor, clave string) (dominio.ResultadoCobroCC, bool, error)
 	// InsertarPagoVenta agrega un registro de pago vinculado a una venta (solo agregado).
 	InsertarPagoVenta(ctx context.Context, q db.Ejecutor, p dominio.Pago) (int64, error)
 	// InsertarPagoDevolucion agrega un registro de pago negativo vinculado a una devolución (solo agregado).

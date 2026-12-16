@@ -303,14 +303,19 @@ func (s *Servicio) ListarDeudores(ctx context.Context, minDias int, orden string
 	return out, nil
 }
 
-// CobrarCuentaCorriente registra en una transacción un pago en efectivo de CC
-// (MOVIMIENTO_CC tipo PAGO + PAGO EFECTIVO del turno abierto, RF-21, RN-22, CP-29).
+// CobrarCuentaCorriente registra en una transacción un pago de CC, en efectivo o digital
+// (MOVIMIENTO_CC tipo PAGO + PAGO del turno abierto, RF-21, RN-22, CP-29). Con ClaveSolicitud, repetir el mismo envío
+// devuelve el primer cobro sin escribir nada, aunque la caja, la deuda o el cliente hayan cambiado (ADR 0062).
 func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p dominio.PedidoCobroCC) (dominio.ResultadoCobroCC, error) {
-	if err := s.exigirFiado(); err != nil {
-		return dominio.ResultadoCobroCC{}, err
+	fiadoErr := s.exigirFiado()
+	if fiadoErr != nil && p.ClaveSolicitud == nil {
+		return dominio.ResultadoCobroCC{}, fiadoErr
 	}
 	if clienteID <= 0 {
 		return dominio.ResultadoCobroCC{}, dominio.DatosInvalidos("Ese cliente no es válido.")
+	}
+	if err := dominio.ValidarClaveSolicitud(p.ClaveSolicitud); err != nil {
+		return dominio.ResultadoCobroCC{}, err
 	}
 	var autorizo *int64
 	if op, ok := operador.De(ctx); ok && op.Rol == "CAJERO" && p.Medio != "" && p.Medio != "EFECTIVO" {
@@ -322,6 +327,26 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 	}
 	var out dominio.ResultadoCobroCC
 	err := s.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		// Primero la clave: la única conexión de escritura pone en fila dos envíos a la vez.
+		if p.ClaveSolicitud != nil {
+			primero, ok, err := s.repo.CobroCCPorClave(ctx, tx, *p.ClaveSolicitud)
+			if err != nil {
+				return err
+			}
+			if ok {
+				sinTope := s.receptorCableado() && s.topeReceptor() == 0
+				if !dominio.EsMismoCobroCC(primero, clienteID, p, sinTope) {
+					return dominio.ErrClaveCobroRepetida
+				}
+				primero.Cliente, err = s.clienteConAntiguedad(ctx, tx, clienteID)
+				primero.Repetido = true
+				out = primero
+				return err
+			}
+		}
+		if fiadoErr != nil {
+			return fiadoErr
+		}
 		turnoID, err := s.ExigirTurnoAbierto(ctx, tx)
 		if err != nil {
 			return err
@@ -417,6 +442,7 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 			MontoCentavos:  val.MontoCentavos,
 			VueltoCentavos: val.VueltoCentavos,
 			Estado:         "APROBADO",
+			ClaveSolicitud: p.ClaveSolicitud,
 			CreatedAt:      ahora,
 		}
 		if digital {
@@ -463,15 +489,10 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 			}
 		}
 
-		cliDespues, err := s.repo.ObtenerClientePorID(ctx, tx, clienteID)
+		cliDespues, err := s.clienteConAntiguedad(ctx, tx, clienteID)
 		if err != nil {
 			return err
 		}
-		csDespues, err := s.conAntiguedad(ctx, tx, []dominio.Cliente{cliDespues})
-		if err != nil {
-			return err
-		}
-		cliDespues = csDespues[0]
 		out = dominio.ResultadoCobroCC{
 			Cliente:                  cliDespues,
 			Movimiento:               mov,
@@ -479,6 +500,7 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 			EfectivoRecibidoCentavos: val.EfectivoRecibidoCentavos,
 			SaldoAnteriorCentavos:    cliAntes.SaldoCentavos,
 			SaldoActualCentavos:      cliDespues.SaldoCentavos,
+			FacturableCentavos:       facturable,
 		}
 		return nil
 	})
@@ -486,6 +508,19 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 		return dominio.ResultadoCobroCC{}, err
 	}
 	return out, nil
+}
+
+// clienteConAntiguedad lee la ficha vigente con su saldo y antigüedad (RF-86).
+func (s *Servicio) clienteConAntiguedad(ctx context.Context, q db.Ejecutor, id int64) (dominio.Cliente, error) {
+	cli, err := s.repo.ObtenerClientePorID(ctx, q, id)
+	if err != nil {
+		return dominio.Cliente{}, err
+	}
+	cs, err := s.conAntiguedad(ctx, q, []dominio.Cliente{cli})
+	if err != nil {
+		return dominio.Cliente{}, err
+	}
+	return cs[0], nil
 }
 
 // autorizarCambioLimite pide el PIN del Dueño si un Cajero fija o cambia el límite de fiado (RN-21).

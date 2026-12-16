@@ -154,6 +154,17 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Mensajes: 409 `pedido_no_editable` («Ese pedido ya se envió y no se puede editar.»), 409 `pedido_ya_enviado` («Ese pedido ya fue enviado.»: recargar con `GET /api/pedidos/{id}`), 409 `padre_inactivo` (proveedor o producto dado de baja), 400 «Elegí entre 1 y 90 días.».
 - Falta probar en pantalla: HU-14 `@PC-6` «Reposición por rotación» y «Pedido al proveedor desde la reposición», y CP-70 (Playwright: lista 24/12, editar a 36, enviar y ver el enlace `wa.me/5491112345678`; proveedor sin teléfono con «Copiar texto»).
 - Notas para el diseño: un pedido `ENVIADO` es de solo lectura y no muestra costos; el proveedor de un borrador no se cambia (se descarta y se arma otro). WhatsApp lo abre el navegador o Tauri, nunca el backend. Operable con mouse y táctil (ADR 0028).
+## T-PC6-15 — Cobro de cuenta corriente sin pagos dobles
+- Pantalla o sección: modal «Cobrar cuenta» de la caja (`components/clientes/ModalCobroCuenta.svelte`, `Alt+W`) y `lib/clientesApi.ts`. Es una pantalla de cobro: la aprueba solo el Dueño.
+- Rutas: `POST /api/clientes/{id}/pagos` con `clave_solicitud` (UUID). Contrato en `docs/tareas/T-PC6-15/02-plan.md`.
+- Teclas: ninguna nueva.
+- Falta probar en pantalla: CP-29 y CP-47 con doble toque en «Cobrar»; respuesta cortada → cerrar el modal → reabrir → un solo pago; lo mismo recargando la pantalla.
+- Notas para el diseño:
+  - La clave es por **cobro sin resolver**, no por apertura del modal. Ante un corte, timeout o 5xx se guardan clave y datos por cliente, aunque se cierre el modal o se recargue.
+  - Al reabrir con un cobro sin resolver, se reenvía lo mismo con la misma clave antes de permitir otro cobro a ese cliente. La clave se renueva solo tras un 200 o 201, o si el cajero decide hacer otro cobro después de ver el primero registrado.
+  - `200`: el cobro ya estaba hecho; se muestra como hecho. El saldo de `cliente` es el de ahora y puede diferir de `saldo_actual_centavos`.
+  - `409 clave_repetida`: avisar y ofrecer ver la cuenta; nunca reenviar solo con otra clave. Un error de PIN en un reintento no quiere decir que no se cobró.
+  - **Condición de cierre:** al mandar la clave la pantalla, la API pasa a exigirla (ADR 0062, punto 7). Hasta entonces la caja sigue expuesta al pago doble.
 ## T-PC6-14 — Backup sin frase en el Cierre Z
 - Pantalla o sección: (a) sección «Frase del backup» en Configuración, junto a «Backup en Google Drive» (solo Dueño): cargar o cambiar; (b) Cierre Z (`ModalDeclaracion.svelte`): **sacar** el campo de la frase y su validación, no mandar `frase_backup` y mostrar el backup de ese Z con la respuesta. El Cierre lo aprueba solo el Dueño.
 - Rutas: `GET /api/backups/frase`, `POST /api/backups/frase`, `POST /api/caja/turno/cierre-z` (suma `backup: {estado, texto, frase_ignorada}`). Contrato en `docs/tareas/T-PC6-14/02-plan.md` → «Contrato de la API».
