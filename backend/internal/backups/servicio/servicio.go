@@ -205,7 +205,7 @@ func (s *Servicio) RegistrarBackup(ctx context.Context, turnoID int64, ruta stri
 		}
 		b.Estado, b.Archivo, b.TamanoBytes, b.SHA256 = BackupCreado, filepath.Base(ruta), tam, sha
 	}
-	if errCrear != nil {
+	if errCrear != nil && !errors.Is(errCrear, errCorteZ) {
 		s.d.Logger.Warn("backup: no se pudo crear el backup local", "turno", turnoID, "error", ErrorFalloCrear)
 	}
 

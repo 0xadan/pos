@@ -5,6 +5,7 @@
 package servicio_test
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -139,4 +140,79 @@ func TestFallas_AprobadoDuranteLaCaida(t *testing.T) {
 			i.quieroConfirmadoUnaVez("tras repetir")
 		})
 	}
+}
+
+// RNF-08 RNF-13 RN-12 CP-22 @PC-2 T-PC6-11 §1 b′ (ronda 1, T2) "Dos vueltas con el mismo aprobado":
+// mientras un proceso consulta la orden, otro (el reinicio, con su propio poller) ya registró el
+// pago. La consulta del primero devuelve «aprobada» sobre un intento que ya está resuelto: no
+// puede registrar otro PAGO, ni pasar el intento a «revisar» por un pago «ya usado».
+func TestFallas_AprobadoDuranteLaCaida_DosVueltasMismoPago(t *testing.T) {
+	e := nuevoEntornoPoller(t)
+	v, _ := e.vender()
+	viejo := e.pos
+	e.mp.fijar(func() { e.mp.status, e.mp.pagoID = "processed", "PAYCAIDA" })
+	e.reiniciar()
+	nuevo := e.pos
+
+	corrio := false
+	e.espia.alConsultar = func() {
+		if corrio {
+			return
+		}
+		corrio = true // el otro proceso gana la carrera: registra el pago antes de que el viejo aplique
+		if err := nuevo.SeguirCobrosQR(context.WithoutCancel(t.Context())); err != nil {
+			t.Errorf("SeguirCobrosQR del proceso nuevo: %v", err)
+		}
+	}
+	if err := viejo.SeguirCobrosQR(t.Context()); err != nil {
+		t.Fatalf("SeguirCobrosQR del proceso viejo: %v", err)
+	}
+	if !corrio {
+		t.Fatal("la carrera no se armó: el proceso viejo no consultó la orden")
+	}
+	e.quieroEstados(v.ID, "Confirmada/Aprobado")
+	if n := e.contar("SELECT count(*) FROM pago"); n != 1 {
+		t.Fatalf("PAGO = %d; quiero 1", n)
+	}
+	if n := e.contar("SELECT count(*) FROM outbox WHERE evento = ?", servicio.EventoVentaConfirmada); n != 1 {
+		t.Fatalf("VentaConfirmada = %d; quiero 1", n)
+	}
+	if n := e.contar("SELECT count(*) FROM log_auditoria WHERE accion = ?", servicio.AccionPagoQRNoCoincide); n != 0 {
+		t.Fatalf("auditorías de pago que no coincide = %d; quiero 0 (el pago es el mismo, no «otra venta»)", n)
+	}
+}
+
+// RN-12 CP-22 @PC-2 T-PC6-11 §1 b′ (ronda 1, T1): efectivo con un intento abierto y NINGÚN
+// aprobado: rechazo cobro_en_curso y 0 PAGO. Y con un tramo aprobado más otro abierto (cobro
+// parcial interrumpido por la caída) el efectivo tampoco cierra la venta.
+func TestFallas_EfectivoConIntentoAbierto_SinAprobado_YConAprobado(t *testing.T) {
+	t.Run("abierto sin aprobado", func(t *testing.T) {
+		e := nuevoEntornoQR(t)
+		v, _ := e.vender()
+		e.reiniciar()
+		_, err := e.pos.CobrarTicket(conCaja(t), servicio.CobrarPedido{Tramos: []dominio.TramoCobro{
+			{Medio: dominio.MedioEfectivo, MontoCentavos: 495_000, EfectivoRecibidoCentavos: cent(500_000)}}})
+		if codigoPos(err) != "cobro_en_curso" {
+			t.Fatalf("efectivo = %v; quiero cobro_en_curso", err)
+		}
+		e.sinPagos()
+		e.quieroEstados(v.ID, "EsperandoPago/EsperandoPago")
+	})
+	t.Run("un tramo aprobado y otro abierto", func(t *testing.T) {
+		e := nuevoEntornoQR(t)
+		cuentaB := e.segundaCuentaQR("MP B", "almacen.b")
+		v := e.escanear("7791111111111", 1)
+		e.iniciarQR(e.cuenta, 200_000)
+		e.aprobarTramo("PAY1")
+		e.mp.fijar(func() { e.mp.status = "created" })
+		e.iniciarQR(cuentaB, 100_000)
+		e.reiniciar()
+		_, err := e.pos.CobrarTicket(conCaja(t), servicio.CobrarPedido{Tramos: []dominio.TramoCobro{
+			{Medio: dominio.MedioEfectivo, MontoCentavos: 295_000, EfectivoRecibidoCentavos: cent(295_000)}}})
+		if codigoPos(err) != "cobro_en_curso" {
+			t.Fatalf("efectivo = %v; quiero cobro_en_curso", err)
+		}
+		e.sinPagos() // el tramo aprobado todavía no es PAGO: la venta no se cerró
+		e.quieroEstados(v.ID, "EsperandoPago/EsperandoPago")
+	})
 }

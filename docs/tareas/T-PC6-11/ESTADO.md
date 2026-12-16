@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F4 — revisión (ronda 1) |
-| Próximo paso | consolidar 04-revision.md con alcance, datos, pagos, fiscal, seguridad, pruebas |
+| Fase actual | F4 — ronda 1 de correcciones (A1, P1–P3, F1–F4, S1–S2, T1–T4, D2–D4) |
+| Próximo paso | terminar correcciones de 04-revision.md, make test + lint, re-revisión dirigida (ronda 2) |
 | Plan aprobado | sí (Dueño delegado, 2026-12-15, tercera consulta; abogado del diablo resuelto) |
 | Commit base | 8d94901ed223086891aa03515c2de5eb42fb7451 |
 | Etapa | PC-6 |

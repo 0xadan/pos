@@ -126,6 +126,14 @@ func TestFallas_RestaurarCierreZEnCarpetaLimpia(t *testing.T) {
 	if resp, err := http.Get("http://" + e2.addr + "/salud"); err != nil || resp.StatusCode != http.StatusOK {
 		t.Fatalf("GET /salud sobre lo restaurado = %v %v", resp, err)
 	}
+	// RN-07: el VACUUM INTO del Z es anterior a su fila de backup; arrancar sobre lo restaurado no es un corte entre el
+	// Z y su registro: ni fila FALLIDO nueva ni aviso BACKUP_NO_CREADO.
+	if n := contarSQL(t, abrirPlano(t, rutaRest), "SELECT count(*) FROM backup WHERE estado = 'FALLIDO'"); n != 0 {
+		t.Errorf("el arranque sobre lo restaurado anotó %d backup(s) FALLIDO", n)
+	}
+	if avisoBackupNoCreado(t, nuevoLlamador(e2.addr, sembrarSesion(t, dirNueva))) {
+		t.Error("el arranque sobre lo restaurado dejó el aviso BACKUP_NO_CREADO")
+	}
 	esperarOutboxDrenado(t, dirNueva)
 	esperarOutboxDrenado(t, dir)
 	verificarInvariantes(t, rutaRest, invDrenado)

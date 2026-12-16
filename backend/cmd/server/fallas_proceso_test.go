@@ -8,6 +8,7 @@ package main
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -44,7 +45,16 @@ func envProceso(t *testing.T) (map[string]string, string) {
 }
 
 // entornoDesdeCero arma el entorno del subproceso: solo lo que se nombra acá.
-func entornoDesdeCero(env map[string]string) []string {
+//
+// S1: el entorno del llamador no puede pisar los adaptadores en «falso»: si trae POS_ARCA, POS_MP, POS_DRIVE, POS_EAN,
+// POS_LLM o POS_TERMINAL con otro valor, la prueba corta (nunca se llega a internet ni a una terminal real).
+func entornoDesdeCero(t *testing.T, env map[string]string) []string {
+	t.Helper()
+	for _, k := range []string{"POS_ARCA", "POS_MP", "POS_DRIVE", "POS_EAN", "POS_LLM", "POS_TERMINAL"} {
+		if v, ok := env[k]; ok && v != "falso" {
+			t.Fatalf("el entorno del llamador trae %s=%q; el subproceso solo corre con adaptadores en «falso»", k, v)
+		}
+	}
 	dir := env["POS_DIR_DATOS"]
 	m := map[string]string{
 		"POS_DIR_DATOS":    dir,
@@ -83,7 +93,7 @@ func lanzar(t *testing.T, env map[string]string) *subproceso {
 	t.Helper()
 	bin := binarioCompartido(t)
 	cmd := exec.Command(bin)
-	cmd.Env = entornoDesdeCero(env)
+	cmd.Env = entornoDesdeCero(t, env)
 	log := &bufferSeguro{}
 	cmd.Stdout, cmd.Stderr = log, log
 	if err := cmd.Start(); err != nil {
@@ -91,7 +101,13 @@ func lanzar(t *testing.T, env map[string]string) *subproceso {
 	}
 	p := &subproceso{t: t, cmd: cmd, log: log, fin: make(chan struct{})}
 	go func() { _ = cmd.Wait(); close(p.fin) }()
-	t.Cleanup(p.matar)
+	t.Cleanup(func() {
+		p.matar()
+		// S2: ni el PIN del Dueño ni la frase salen en el log del subproceso (el PIN son 4 dígitos: se busca en las
+		// formas en que un log lo mostraría, no el número suelto).
+		verificarSinSecretosEnSalida(t, "log del subproceso", p.log.String(),
+			`"pin":"`+pinBueno+`"`, `"pin": "`+pinBueno+`"`, "pin="+pinBueno, "PIN="+pinBueno, "CENTINELA")
+	})
 	p.esperarEscucha()
 	p.afirmarAdaptadoresFalsos(env)
 	return p
@@ -116,7 +132,7 @@ func (p *subproceso) lineas() []map[string]any {
 
 func (p *subproceso) esperarEscucha() {
 	p.t.Helper()
-	limite := time.After(30 * time.Second)
+	limite := time.After(60 * time.Second)
 	tick := time.NewTicker(20 * time.Millisecond)
 	defer tick.Stop()
 	for {
@@ -131,7 +147,7 @@ func (p *subproceso) esperarEscucha() {
 			p.t.Fatalf("el subproceso terminó sin escuchar:\n%s", p.log.String())
 		case <-limite:
 			p.matar()
-			p.t.Fatalf("el subproceso no escuchó en 30 s:\n%s", p.log.String())
+			p.t.Fatalf("el subproceso no escuchó en 60 s:\n%s", p.log.String())
 		case <-tick.C:
 		}
 	}
@@ -200,13 +216,14 @@ func esperarConTope(t *testing.T, tope time.Duration, que string, cond func() bo
 	}
 }
 
-// outboxDrenado: nada EN_PROCESO ni PENDIENTE, salvo la emisión fiscal (el WSFE falso olvida la numeración al
-// reiniciarse y el número siguiente puede chocar; eso lo cubren las pruebas de fiscal/servicio en el mismo proceso).
+// outboxDrenado: nada EN_PROCESO de ningún evento (tampoco la emisión fiscal: un huérfano fiscal se tiene que
+// recuperar) y nada PENDIENTE salvo ComprobanteEmisionPedida (el WSFE falso olvida la numeración al reiniciarse y el
+// número siguiente puede chocar; eso lo cubren las pruebas de fiscal/servicio en el mismo proceso).
 func outboxDrenado(t *testing.T, rutaDB string) bool {
 	d := abrirPlano(t, rutaDB)
 	var n int
 	if err := d.QueryRowContext(t.Context(), `SELECT count(*) FROM outbox
-		WHERE evento <> 'ComprobanteEmisionPedida' AND estado IN ('PENDIENTE','EN_PROCESO')`).Scan(&n); err != nil {
+		WHERE estado = 'EN_PROCESO' OR (estado = 'PENDIENTE' AND evento <> 'ComprobanteEmisionPedida')`).Scan(&n); err != nil {
 		return false
 	}
 	return n == 0
@@ -323,7 +340,7 @@ func kill9AMitadDeVenta(t *testing.T, semilla int64) {
 		}
 		l2.debe(t, http.StatusOK, "POST", "/api/caja/ticket/cancelar", map[string]any{"motivo": "corte de prueba"})
 	}
-	esperarConTope(t, 30*time.Second, "el outbox se vacía después del rearranque", func() bool { return outboxDrenado(t, rutaDB) })
+	esperarConTope(t, 60*time.Second, "el outbox se vacía después del rearranque", func() bool { return outboxDrenado(t, rutaDB) })
 	verificarInvariantes(t, rutaDB, invComprobantes)
 }
 
@@ -406,11 +423,38 @@ func kill9CobroAbierto(t *testing.T, medio string) {
 		if n := contarSQL(t, d, `SELECT count(*) FROM pago`); n != 0 {
 			t.Errorf("el cobro rechazado dejó %d PAGO; quiero 0", n)
 		}
-	case s == http.StatusOK && contarSQL(t, d, `SELECT count(*) FROM intento_cobro WHERE estado IN `+intentoAbierto) == 0:
-		// El seguidor ya había resuelto el intento viejo antes del pedido (corre desde el arranque): el cobro era legítimo.
-		esperarConTope(t, 30*time.Second, "outbox vacío", func() bool { return outboxDrenado(t, rutaDB) })
+	case s == http.StatusOK && medio == "QR" && contarSQL(t, d, `SELECT count(*) FROM intento_cobro WHERE estado IN `+intentoAbierto) == 0:
+		// El seguidor de QR ya había vencido el intento viejo antes del pedido (corre desde el arranque): el cobro era
+		// legítimo, pero el intento viejo tiene que haber quedado Vencido/Cancelado, sin PAGO propio, y la venta se
+		// confirmó con un solo PAGO en efectivo. La base no guarda cuándo se cerró el intento: el orden «cierre antes
+		// de la confirmación» se afirma por el estado final y por la ausencia de PAGO de ese intento.
+		if n := contarSQL(t, d, `SELECT count(*) FROM intento_cobro WHERE estado IN ('Vencido','Cancelado')`); n != 1 {
+			t.Errorf("tras el 200 en efectivo: intentos Vencido/Cancelado = %d; quiero 1 (el viejo)", n)
+		}
+		if n := contarSQL(t, d, `SELECT count(*) FROM pago WHERE intento_cobro_id IS NOT NULL`); n != 0 {
+			t.Errorf("tras el 200 en efectivo: PAGO de un intento = %d; quiero 0", n)
+		}
+		if n := contarSQL(t, d, `SELECT count(*) FROM pago WHERE medio = 'EFECTIVO'`); n != 1 {
+			t.Errorf("tras el 200 en efectivo: PAGO en efectivo = %d; quiero 1", n)
+		}
+		esperarConTope(t, 60*time.Second, "outbox vacío", func() bool { return outboxDrenado(t, rutaDB) })
 		verificarInvariantes(t, rutaDB, invDrenado)
+		// CP-36 también con 200: otra venta y otro intento llevan clave y referencia nuevas.
+		sembrarNormalPorAPI(t, l2.cliente(t), "Yogur Cobro Abierto", 120_000, "7799003000028", 1, nil)
+		l2.debe(t, http.StatusOK, "POST", "/api/caja/ticket/escanear", map[string]any{"codigo": "7799003000028", "origen": "lector", "multiplicador": 1})
+		c2 := cuerpoCobro(cuenta)
+		c2["monto_centavos"] = 120_000
+		l2.debe(t, http.StatusOK, "POST", rutaCobro, c2)
+		exigirClavesNuevas(t, d)
+		l2.debe(t, http.StatusOK, "POST", "/api/caja/ticket/cobro-qr/cancelar", map[string]any{})
+		esperarConTope(t, 60*time.Second, "se cancela el intento de la otra venta", func() bool {
+			return contarSQL(t, d, `SELECT count(*) FROM intento_cobro WHERE estado IN `+intentoAbierto) == 0
+		})
+		l2.debe(t, http.StatusOK, "POST", "/api/caja/ticket/cancelar", map[string]any{"motivo": "fin de prueba"})
+		verificarInvariantes(t, rutaDB)
 		return
+	case s == http.StatusOK && medio == "Point":
+		t.Fatalf("cobrar en efectivo con un cobro Point abierto = 200 %s; el intento Point no vence solo: quiero 409 cobro_en_curso", b)
 	default:
 		t.Fatalf("cobrar en efectivo con el intento abierto = %d %s; quiero 409 cobro_en_curso", s, b)
 	}
@@ -429,9 +473,7 @@ func kill9CobroAbierto(t *testing.T, medio string) {
 
 	// 3. Intento nuevo: clave y referencia distintas (CP-36). Se cancela y la venta se termina en efectivo.
 	l2.debe(t, http.StatusOK, "POST", rutaCobro, cuerpoCobro(cuenta))
-	if n := contarSQL(t, d, `SELECT count(DISTINCT idempotency_key) + count(DISTINCT external_reference) FROM intento_cobro`); n != 4 {
-		t.Errorf("claves y referencias distintas de 2 intentos = %d; quiero 4 (CP-36)", n)
-	}
+	exigirClavesNuevas(t, d)
 	l2.debe(t, http.StatusOK, "POST", "/api/caja/ticket/cobro-qr/cancelar", map[string]any{})
 	esperarConTope(t, 30*time.Second, "se cancela el intento nuevo", func() bool {
 		return contarSQL(t, d, `SELECT count(*) FROM intento_cobro WHERE estado IN `+intentoAbierto) == 0
@@ -443,8 +485,20 @@ func kill9CobroAbierto(t *testing.T, medio string) {
 	if n := contarSQL(t, d, `SELECT count(*) FROM pago`); n != 1 {
 		t.Errorf("PAGO = %d; quiero 1", n)
 	}
-	esperarConTope(t, 30*time.Second, "outbox vacío", func() bool { return outboxDrenado(t, rutaDB) })
+	esperarConTope(t, 60*time.Second, "outbox vacío", func() bool { return outboxDrenado(t, rutaDB) })
 	verificarInvariantes(t, rutaDB, invDrenado)
+}
+
+// exigirClavesNuevas: cada intento tiene su propia clave de idempotencia y su propia referencia externa (CP-36), y
+// hay al menos 2 intentos (el viejo y el nuevo).
+func exigirClavesNuevas(t *testing.T, d *sql.DB) {
+	t.Helper()
+	n := contarSQL(t, d, `SELECT count(*) FROM intento_cobro`)
+	claves := contarSQL(t, d, `SELECT count(DISTINCT idempotency_key) FROM intento_cobro`)
+	refs := contarSQL(t, d, `SELECT count(DISTINCT external_reference) FROM intento_cobro`)
+	if n < 2 || claves != n || refs != n {
+		t.Errorf("intentos = %d, claves distintas = %d, referencias distintas = %d; quiero ≥ 2 y todas distintas (CP-36)", n, claves, refs)
+	}
 }
 
 // RNF-08 RN-13 ADR 0018 @PC-1: SIGKILL con la impresión EN_PROCESO. La impresora es una FIFO del t.TempDir() (el
@@ -478,7 +532,7 @@ func TestFallas_Kill9_OutboxEntregando(t *testing.T) {
 		l.debe(t, http.StatusOK, "POST", "/api/caja/ticket/cobrar", map[string]any{"pagos": []map[string]any{{"medio": "EFECTIVO", "monto_centavos": precio, "efectivo_recibido_centavos": precio}}, "imprimir": true})
 	}
 	d := abrirPlano(t, rutaDB)
-	esperarConTope(t, 15*time.Second, "un evento de hardware queda EN_PROCESO (FIFO llena)", func() bool {
+	esperarConTope(t, 30*time.Second, "un evento de hardware queda EN_PROCESO (FIFO llena)", func() bool {
 		return contarSQL(t, d, `SELECT count(*) FROM outbox WHERE estado = 'EN_PROCESO' AND evento IN ('CajonAperturaPedida','TicketImpresionPedida')`) > 0
 	})
 	p.matar()
@@ -490,7 +544,7 @@ func TestFallas_Kill9_OutboxEntregando(t *testing.T) {
 	p2 := lanzar(t, env)
 	_ = p2
 	var impreso []byte
-	esperarConTope(t, 40*time.Second, "el outbox se resuelve y la FIFO recibe los tickets", func() bool {
+	esperarConTope(t, 90*time.Second, "el outbox se resuelve y la FIFO recibe los tickets", func() bool {
 		impreso = append(impreso, vaciarFIFO(lector)...)
 		return outboxDrenado(t, rutaDB)
 	})

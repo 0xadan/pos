@@ -20,5 +20,6 @@ func (s *Servicio) AnotarZSinBackup(ctx context.Context) error {
 	if !falta {
 		return nil
 	}
+	s.d.Logger.Warn("backup: el Cierre Z quedó sin registro de backup (el proceso se cortó); se anota como fallido", "turno", turno)
 	return s.RegistrarBackup(ctx, turno, "", errCorteZ, false)
 }

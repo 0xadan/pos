@@ -5,6 +5,7 @@
 package servicio_test
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"strconv"
@@ -25,6 +26,11 @@ const eventoRelleno = "Relleno"
 func (e *entornoCobro) llenarDisco() {
 	e.t.Helper()
 	w := e.base.Escritor()
+	e.t.Cleanup(func() { // el tope no queda puesto aunque la prueba falle antes de liberarlo (t.Context() ya está cancelado)
+		if _, err := e.base.Escritor().ExecContext(context.Background(), "PRAGMA max_page_count = 1073741823"); err != nil {
+			e.t.Errorf("subir el tope en el cierre: %v", err)
+		}
+	})
 	var paginas int
 	if err := w.QueryRowContext(e.t.Context(), "PRAGMA page_count").Scan(&paginas); err != nil {
 		e.t.Fatal(err)

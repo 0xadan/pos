@@ -46,6 +46,20 @@ func TestAnotarZSinBackup(t *testing.T) {
 		}, map[int64]string{7: "SIN_FRASE"}, ""},
 		{"sin turnos: nada", func(e *entorno) {}, map[int64]string{}, ""},
 		{"turno abierto sin Z: nada", func(e *entorno) { e.turnoAbierto(7) }, map[int64]string{}, ""},
+		{"Z sin fila pero restaurado después del cierre: nada", func(e *entorno) {
+			e.turno(7)
+			e.reloj.Avanzar(time.Minute)
+			f := db.Fecha(e.reloj.Ahora())
+			e.exec(`INSERT INTO log_auditoria (usuario_id, dispositivo_id, accion, entidad, fecha_hora, created_at)
+				VALUES (?, ?, 'RESTAURAR_BACKUP', 'backup', ?, ?)`, e.dueno, e.caja, f, f)
+		}, map[int64]string{}, ""},
+		{"Z sin fila y restauración anterior al cierre: se anota", func(e *entorno) {
+			f := db.Fecha(e.reloj.Ahora())
+			e.exec(`INSERT INTO log_auditoria (usuario_id, dispositivo_id, accion, entidad, fecha_hora, created_at)
+				VALUES (?, ?, 'RESTAURAR_BACKUP', 'backup', ?, ?)`, e.dueno, e.caja, f, f)
+			e.reloj.Avanzar(time.Minute)
+			e.turno(7)
+		}, map[int64]string{7: "FALLIDO"}, "fallo_crear"},
 		{"Z viejo sin fila y el último con fila: nada", func(e *entorno) {
 			e.turno(5)
 			e.reloj.Avanzar(time.Hour)

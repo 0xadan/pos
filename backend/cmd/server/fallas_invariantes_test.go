@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 )
 
 // opcionInv agrega exigencias que solo valen cuando el outbox ya se vació.
@@ -160,6 +161,31 @@ func verificarInvariantes(t *testing.T, rutaDB string, opciones ...opcionInv) {
 		}
 	}
 
+	// P1: una venta confirmada, devuelta o anulada no tiene un intento abierto (Creado, EsperandoPago, Timeout), y
+	// ninguna venta tiene más de uno (el índice intento_abierto_venta lo impide; se repite acá por si se cambia).
+	if n := contarSQL(t, d, `SELECT count(*) FROM intento_cobro i JOIN venta v ON v.id = i.venta_id
+		WHERE i.estado IN ('Creado','EsperandoPago','Timeout') AND v.estado IN `+estadosConfirmada); n != 0 {
+		t.Errorf("hay %d intento(s) abierto(s) de ventas ya confirmadas; quiero 0", n)
+	}
+	if n := contarSQL(t, d, `SELECT count(*) FROM (SELECT venta_id FROM intento_cobro WHERE estado IN ('Creado','EsperandoPago','Timeout')
+		GROUP BY venta_id HAVING count(*) > 1)`); n != 0 {
+		t.Errorf("hay %d venta(s) con más de un intento abierto", n)
+	}
+	// P3: el PAGO de un intento apunta a un intento Aprobado de la misma venta y por el mismo monto; un intento
+	// Aprobado solo vive en una venta confirmada o EsperandoPago (cobro parcial: queda Aprobado hasta cerrar el resto).
+	if n := contarSQL(t, d, `SELECT count(*) FROM pago p JOIN intento_cobro i ON i.id = p.intento_cobro_id
+		WHERE i.estado <> 'Aprobado' OR i.venta_id <> p.venta_id OR i.monto_centavos <> p.monto_centavos`); n != 0 {
+		t.Errorf("hay %d PAGO(s) cuyo intento no está Aprobado o es de otra venta o de otro monto; quiero 0", n)
+	}
+	if n := contarSQL(t, d, `SELECT count(*) FROM pago p WHERE p.intento_cobro_id IS NOT NULL
+		AND NOT EXISTS (SELECT 1 FROM intento_cobro i WHERE i.id = p.intento_cobro_id)`); n != 0 {
+		t.Errorf("hay %d PAGO(s) con un intento inexistente", n)
+	}
+	if n := contarSQL(t, d, `SELECT count(*) FROM intento_cobro i JOIN venta v ON v.id = i.venta_id
+		WHERE i.estado = 'Aprobado' AND v.estado NOT IN `+estadosConfirmada[:len(estadosConfirmada)-1]+`,'EsperandoPago')`); n != 0 {
+		t.Errorf("hay %d intento(s) Aprobado(s) de ventas que no están confirmadas ni esperando el resto; quiero 0", n)
+	}
+
 	// A lo sumo una venta EnCurso por dispositivo.
 	if n := contarSQL(t, d, `SELECT count(*) FROM (SELECT dispositivo_id FROM venta WHERE estado = 'EnCurso' GROUP BY dispositivo_id HAVING count(*) > 1)`); n != 0 {
 		t.Errorf("hay %d dispositivo(s) con más de una venta EnCurso", n)
@@ -189,8 +215,15 @@ func verificarInvariantes(t *testing.T, rutaDB string, opciones ...opcionInv) {
 	}
 
 	if drenado {
-		if n := contarSQL(t, d, `SELECT count(*) FROM outbox WHERE estado = 'EN_PROCESO' AND evento <> 'ComprobanteEmisionPedida'`); n != 0 {
-			t.Errorf("eventos EN_PROCESO (fuera de la emisión fiscal) después del drenaje = %d; quiero 0", n)
+		// F3: la exclusión de la emisión fiscal vale solo para PENDIENTE; un EN_PROCESO de cualquier evento es un huérfano.
+		// Un reintento de la emisión pasa por EN_PROCESO un instante: se muestrea hasta 10 s. Un huérfano no sale solo.
+		n := contarSQL(t, d, `SELECT count(*) FROM outbox WHERE estado = 'EN_PROCESO'`)
+		for fin := time.Now().Add(10 * time.Second); n != 0 && time.Now().Before(fin); {
+			time.Sleep(25 * time.Millisecond)
+			n = contarSQL(t, d, `SELECT count(*) FROM outbox WHERE estado = 'EN_PROCESO'`)
+		}
+		if n != 0 {
+			t.Errorf("eventos EN_PROCESO después del drenaje = %d (10 s de muestreo); quiero 0", n)
 		}
 		if n := contarSQL(t, d, `SELECT count(*) FROM outbox WHERE estado = 'PENDIENTE' AND evento <> 'ComprobanteEmisionPedida'`); n != 0 {
 			t.Errorf("eventos PENDIENTE (fuera de la emisión fiscal) después del drenaje = %d; quiero 0", n)

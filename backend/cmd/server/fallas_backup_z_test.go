@@ -73,6 +73,7 @@ func TestFallas_CorteEntreZYBackup(t *testing.T) {
 	l := nuevoLlamador(e.addr, cookie)
 	l.debe(t, http.StatusNoContent, "POST", "/api/backups/frase", map[string]any{"pin": pinBueno, "frase": frase, "confirmacion": frase})
 	jornada(l, 1)
+	esperarOutboxDrenado(t, dir) // T3: lo que publicó el Z también se drena antes de apagar
 	apagar(t, e)
 	if b := leerBackups(t, rutaDB); len(b) != 1 || b[0].Estado != "CREADO" {
 		t.Fatalf("backups después del primer Z = %+v; quiero 1 CREADO", b)
@@ -80,14 +81,23 @@ func TestFallas_CorteEntreZYBackup(t *testing.T) {
 
 	// 2. El corte: el Z quedó cerrado y el proceso murió antes de registrar el backup (ni fila ni .posbkp).
 	base := abrirBase(t, dir)
+	// Una sola transacción: el trigger de solo agregado no puede quedar suelto si algo falla a mitad de la siembra.
+	tx, err := base.Escritor().BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, q := range []string{
 		`DROP TRIGGER backup_sin_delete`,
 		`DELETE FROM backup`,
 		`CREATE TRIGGER backup_sin_delete BEFORE DELETE ON backup BEGIN SELECT RAISE(ABORT, 'backup es de solo agregado'); END`,
 	} {
-		if _, err := base.Escritor().ExecContext(t.Context(), q); err != nil {
+		if _, err := tx.ExecContext(t.Context(), q); err != nil {
+			_ = tx.Rollback()
 			t.Fatalf("sembrar el corte (%s): %v", q, err)
 		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
 	}
 	if err := base.Cerrar(); err != nil {
 		t.Fatal(err)
@@ -109,11 +119,16 @@ func TestFallas_CorteEntreZYBackup(t *testing.T) {
 	if !avisoBackupNoCreado(t, l) {
 		t.Error("después de reabrir con el Z cortado no hay aviso BACKUP_NO_CREADO")
 	}
+	// T3: cada arranque pide la exportación de PLU a la balanza (PLUBalanzaExportacionPedida). Si se apaga con ese evento
+	// EN_PROCESO, el arranque siguiente depende de RecuperarHuerfanos y la prueba deja de ser sobre el backup del Z.
+	// Se espera el drenaje antes de apagar; la recuperación de huérfanos la prueban las pruebas del outbox y de proceso.
+	esperarOutboxDrenado(t, dir)
 	apagar(t, e)
 	exigirSinDiferencias(t, "el Z, sus ventas y sus totales no cambian", antes.diferenciasDinero(totalesBase(t, rutaDB)))
 
 	// 4. Un tercer arranque no agrega nada.
 	e = arrancar(t, env)
+	esperarOutboxDrenado(t, dir)
 	apagar(t, e)
 	if b := leerBackups(t, rutaDB); len(b) != 1 {
 		t.Errorf("backups después de otro arranque = %+v; quiero 1 (idempotente)", b)
@@ -126,6 +141,7 @@ func TestFallas_CorteEntreZYBackup(t *testing.T) {
 	if avisoBackupNoCreado(t, l) {
 		t.Error("después de un Z con backup CREADO sigue el aviso BACKUP_NO_CREADO")
 	}
+	esperarOutboxDrenado(t, dir) // T3: lo que publicó el Z también se drena antes de apagar
 	apagar(t, e)
 	b = leerBackups(t, rutaDB)
 	if len(b) != 2 || b[0].Estado != "FALLIDO" || b[1].Estado != "CREADO" {
@@ -134,6 +150,7 @@ func TestFallas_CorteEntreZYBackup(t *testing.T) {
 
 	// 6. Caso negativo: un Z que ya tiene su fila no cambia al arrancar.
 	e = arrancar(t, env)
+	esperarOutboxDrenado(t, dir)
 	apagar(t, e)
 	if despues := leerBackups(t, rutaDB); len(despues) != 2 || despues[0] != b[0] || despues[1] != b[1] {
 		t.Errorf("backups después de arrancar con ambos Z registrados = %+v; quiero los mismos %+v", despues, b)

@@ -54,3 +54,34 @@ Solo `*_test.go`, sin tocar producción. `go vet ./cmd/server` limpio. `go test 
 - Puerto `Repositorio.UltimoZSinBackup` (solo lectura) y su implementación en `adaptadores/sqlite/repositorio.go`. Sin migraciones, rutas, estados ni dependencias.
 - `cmd/server/main.go`: llamada tras `RecuperarHuerfanos`, antes de escuchar; si falla, `slog.Error` y arranca igual.
 - Prueba agregada en `arranque_test.go`: «Z viejo sin fila y un turno abierto posterior: se anota el Z». Sin cambios a las pruebas existentes.
+
+## Ronda 1 — A1 y D2
+- A1: la aserción nueva en `TestFallas_RestaurarCierreZEnCarpetaLimpia` (sin FALLIDO nuevo ni `BACKUP_NO_CREADO` tras arrancar sobre lo restaurado) falló de verdad: el VACUUM INTO del Z es anterior a su fila de backup, así que el Z restaurado no tenía fila y `AnotarZSinBackup` lo anotaba.
+- Arreglo mínimo (solo lectura, sin migración/ruta/estado): `UltimoZSinBackup` (repositorio sqlite) no devuelve el turno si hay una fila `RESTAURAR_BACKUP` en `log_auditoria` con `fecha_hora >= cierre` del turno. Elegida sobre «registrar la fila del backup restaurado» porque esa función no existe y habría que escribir en la base restaurada.
+- El corte real sigue detectado (un Z posterior a la restauración no queda tapado). Tabla de `arranque_test.go`: casos «restaurado después del cierre: nada» y «restauración anterior al cierre: se anota».
+- D2: `AnotarZSinBackup` loguea su propia línea (Warn, con `turno`); `RegistrarBackup` ya no emite «no se pudo crear el backup local» cuando el error es `errCorteZ`. `BackupCierreZ` sin cambios.
+
+## Ronda 1 — cmd/server
+- P1/P3/F4 (`fallas_invariantes_test.go`): 0 intentos abiertos en ventas confirmadas; ≤1 abierto por venta (ya lo impide el índice `intento_abierto_venta`, se repite por si cambia); PAGO con intento → intento Aprobado, misma venta, mismo monto; intento Aprobado solo en venta confirmada o `EsperandoPago` (cobro parcial, estado intermedio legítimo); ≤1 `ComprobanteEmisionPedida` por `comprobante_id`.
+- F3: `outboxDrenado` y el invariante drenado exigen 0 `EN_PROCESO` de cualquier evento (la exclusión de la emisión fiscal quedó solo para `PENDIENTE`); el invariante muestrea hasta 10 s porque un reintento de la emisión pasa un instante por `EN_PROCESO` (un huérfano no sale solo). Sin esa tolerancia, semilla_2 fallaba por un EN_PROCESO transitorio.
+- P2: en Point un 200 en efectivo es Fatal; en QR con 200 se exige 1 intento Vencido/Cancelado, 0 PAGO de intento, 1 PAGO efectivo y CP-36 con otra venta (`exigirClavesNuevas`: n≥2 y claves/referencias todas distintas). Límite: la base no guarda cuándo se cerró el intento, así que «cierre antes de la confirmación» se afirma por estado final y ausencia de PAGO, no por timestamps.
+- S1: `entornoDesdeCero(t, env)` corta si el llamador trae POS_ARCA/MP/DRIVE/EAN/LLM/TERMINAL ≠ falso. S2: al terminar cada subproceso se revisa su log contra el PIN (formas `"pin":"…"`, `pin=…`; el número suelto no, son 4 dígitos) y la frase.
+- T3: la prueba dependía legítimamente de `RecuperarHuerfanos`: cada arranque publica `PLUBalanzaExportacionPedida` y apagar enseguida lo deja `EN_PROCESO`. Ahora espera el drenaje antes de cada `apagar`; con `RecuperarHuerfanos` quitado de `main.go` (vía `-overlay`) pasa.
+- D3: DROP/DELETE/CREATE TRIGGER en una transacción. T4: `Kill9_OutboxEntregando` tarda 1,3–4 s solo (los 44 s eran carga/compilación); topes subidos (escucha 60 s, drenaje 60/90 s, FIFO 30 s), sin sleeps nuevos.
+- Tiempos `TestFallas` completo: 21 s (Kill9_AMitadDeVenta 5 s por semilla en paralelo, CobroAbierto 2 s, BaseBloqueada 6 s, Z 2,7 s). `go vet ./cmd/server` limpio; todo en verde.
+
+## Ronda 1 — servicios (qa-pruebas)
+Solo `*_test.go` (`fiscal/servicio/fallas_corte_test.go`, `pos/servicio/fallas_caida_test.go`, `fallas_disco_test.go`). `go test ./internal/pos/servicio ./internal/fiscal/servicio -run TestFallas -count=1` → ambos verdes (~25 s). Producción sin cambios míos (`git diff` limpio tras cada mutación).
+
+| Hallazgo | Cambio | Mutación aplicada | Resultado |
+| :--- | :--- | :--- | :--- |
+| F1 | Ventana 2 con espía de orden (`ordenWSFE`): exige `consultar` antes de `solicitar` y 1 solicitud | `emision.go`: con `Intentos==0` ir directo a `enviar` (sin `FECompConsultar`) | muere: «operaciones [solicitar]; quiero una consulta» |
+| F2 | Ventana nueva `..._CAEEmitidoProcesoMuertoSinGuardar_RN10`: paso que llama a `SolicitarCAE` del falso y hace panic; `Intentos=0`; reinicio → CAE adoptado = el de ARCA, 1 solicitud, 0 nuevas, consulta previa | misma mutación | muere: «[solicitar consultar]; quiero consultar ANTES» |
+| T1 | `TestFallas_EfectivoConIntentoAbierto_SinAprobado_YConAprobado` (abierto sin aprobado → `cobro_en_curso`, 0 PAGO; aprobado + abierto → ídem) | `cobro_parcial.go:218` sin `hayAbierto(intentos) ||` | muere por el subcaso «aprobado + abierto». El subcaso «sin aprobado» **no** distingue esa mutación (`!hayAprobado` ya rechaza); queda como regresión de la guarda completa |
+| T2 | `TestFallas_AprobadoDuranteLaCaida_DosVueltasMismoPago`: dos Servicios (viejo y reiniciado); durante la consulta del viejo (`alConsultar`) el nuevo registra el pago; el viejo recibe «aprobada» sobre intento ya resuelto → 1 PAGO, 1 `VentaConfirmada`, 0 auditorías «no coincide» | `seguidor_qr.go:346` sin `!intentoAbierto(cur)` | muere: «transición de intento no permitida: Aprobado a Cancelado». No es equivalente: sin la guarda el pago ya usado se trata como de otra venta |
+| D4 | `llenarDisco` registra en `t.Cleanup` el tope de páginas (con `context.Background()`: `t.Context()` ya está cancelado) | — | verde |
+
+## Nota de cierre de la ronda 1 (orquestador)
+- Los «rojo esperado / no compila» de la tanda 1 (`TestAnotarZSinBackup`, `TestFallas_CorteEntreZYBackup`) quedaron en verde con la tanda 2 y la ronda 1.
+- Matriz fiscal §4: se suma la ventana «CAE emitido por ARCA, proceso muerto antes de guardar (Intentos=0)» → `TestFallas_CorteFiscal_CAEEmitidoProcesoMuertoSinGuardar_RN10`; la ventana 2 ahora exige consultar antes de solicitar.
+- Límite conocido (D1): `AnotarZSinBackup` mira solo el último Z cerrado; un Z viejo sin fila seguido de un Z con backup queda sin anotar (alcance del plan, vuelta 2).
