@@ -1,6 +1,6 @@
 # Estado — I1 de RENDIMIENTO-PC-6 (primera búsqueda del turno)
 
-Fase actual: plan — esperando al Dueño delegado · rama `corregir/pc-6-3` · carril c1 · motor claude
+Fase actual: verificada — esperando el veredicto de cierre del Dueño delegado · rama `corregir/pc-6-3` · carril c1 · motor claude
 Riesgo: normal (sin migración, sin dinero, sin cobros; cambia cuándo se calcula «más vendidos»)
 
 ## Qué es
@@ -18,3 +18,17 @@ RNF-01 (< 50 ms del backend) y RF-87 («más vendidos», «recalculado al abrir 
 - Sin pruebas de tiempo (H14 de PC-5); el tiempo lo vuelve a medir `revisor-rendimiento`.
 
 Revisores previstos: alcance, rendimiento.
+
+## Dueño delegado — plan
+CAMBIOS (1 vuelta), aplicados: plazo de 3 s en el arranque y en la apertura (`plazoPrecalentado`, solo log si vence); prueba del cableado en `cmd/server` (`TestServidor_MasVendidosAlAbrirYAlArrancar_I1`, apertura y rearranque); casos turno 0, turno viejo no pisa, tolerante apagado y catálogo vacío, error del aviso no deshace la apertura; el resto (vencimiento de la hora) como MENOR en `RENDIMIENTO-PC-6.md` y `docs/ideas.md` con condición (> 40 ms en el local). Con eso, aprobado sin otra vuelta.
+
+## Hecho
+- Código: `PrecalentarBusqueda` + `calcularVendidos` (catálogo), `ConAlAbrirTurno` después del commit (contabilidad), cableado con plazo en `main.go`.
+- Pruebas: 4 en `catalogo/servicio/busqueda_precalentado_test.go`, 1 en `contabilidad/servicio/turno_precalentado_test.go`, 1 en `cmd/server/busqueda_precalentado_test.go`. Rojo mostrado por mutación (4/4 muertas, ver `04-revision.md`): el código se escribió antes que las pruebas en esta corrección.
+
+## Verificación (commit a676ff8f)
+- `make test` ✅ (5 min 38 s; Go 105 paquetes ok, 0 FAIL; Vitest 122 archivos / 3669; kit e instalación ok).
+- `make lint` ✅ (1 min 1 s; go vet, staticcheck, eslint, svelte-check 0/0).
+- Guardarraíles en cada commit: 0 errores.
+- e2e: no hace falta (la caja no cambia: mismo contrato de búsqueda y de apertura).
+- Medición del revisor de rendimiento: primera búsqueda del turno 73 → 20,6 ms; en frío 124–137 → 32–34 ms.
