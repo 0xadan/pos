@@ -1,6 +1,6 @@
 # Plan — T-PC6-18 Carteles de ofertas con los modelos del Dueño
 
-Estado: **borrador con cambios de la Parada 1** (modo backend; F3 espera que se aplique la propuesta 0043 al maestro)
+Estado: **aprobado (Dueño delegado, 2.ª vuelta, 2026-12-16) con las precisiones de abajo**; F3 espera que el Dueño aplique la propuesta 0043 al maestro y decida la 0045
 
 ## Resumen (lo que ve el Dueño)
 El backend calcula al centavo todo lo que dice un cartel (antes, precio, ahorro, % para abajo, «Llevás 3 y pagás…», precio por kilo o litro si el producto tiene contenido neto) y dice qué modelos del lienzo le sirven a cada oferta. La pantalla (T-PC5-03) dibuja el modelo y manda la imagen con la versión de los datos que usó: si la oferta cambió, el backend la rechaza. Para la Epson sale como imagen por la cola de carteles (si la impresora no responde, queda en la cola); para A4 vuelve un PDF con 1, 2 o 4 carteles por hoja. El producto suma «contenido neto» opcional (g o ml). Se prueba con `make test`: partes de los cuatro tipos, golden ESC/POS, PDF validado bit a bit y la impresora falsa.
@@ -18,6 +18,14 @@ El backend calcula al centavo todo lo que dice un cartel (antes, precio, ahorro,
 10. Trigger de inmutabilidad acotado; tope 20 pendientes; contenido neto vedado a pesables también en la base.
 11. Precio normal que baja después de imprimir: fuera de alcance (`docs/ideas.md`).
 12. Sin `make test-e2e` por tarea (§12.2): el cambio de `/api/productos` es aditivo, con campos opcionales.
+
+## Precisiones de la 2.ª vuelta (Dueño delegado, obligatorias; mandan sobre lo de arriba)
+1. **e2e en F5:** `GET/POST/PUT /api/productos` ya existen y cambian su respuesta: corre `make test-e2e` entera en F5 (ORQUESTADOR §12.3, fila F5). Deja sin efecto el «sin e2e» de los cambios.
+2. **Mensaje de `oferta_no_imprimible`:** «Esa oferta no está activa o ya venció.» (la oferta solo tiene BORRADOR, ACTIVA y FINALIZADA).
+3. **409 del PDF:** pruebas con nombre `TestCartelesPDF_VersionVieja409` y `TestCartelesPDF_OfertaNoImprimible409`.
+4. **Versión con los textos:** el hash de `version` suma nombre y presentación de cada producto (y el código de barras); `TestPartesCartel_VersionCambia` cubre el cambio de nombre.
+5. **Número del CP:** al aplicarse la 0043, `TestCPNuevo0043_…` cita el `CP-XX` asignado en el maestro.
+6. **Tope de 20 pendientes:** se cuenta y se inserta en la misma transacción de escritura del encolado (una sola conexión de escritura), con prueba de la 21.ª rechazada.
 
 ## Archivos
 | Archivo | Nuevo/Modif. | Para qué |
@@ -53,7 +61,7 @@ El backend calcula al centavo todo lo que dice un cartel (antes, precio, ahorro,
 - **Outbox:** no aplica. **Frontend:** diferido. `GET /api/ofertas/{id}/cartel.pdf` y `ArmarCartel` no cambian.
 
 ## Contrato de la API
-Todas vedadas al Cajero (403 `sin_permiso`), sin PIN ni auditoría (ADR 0068). Errores JSON `{codigo, mensaje}`. Comunes de imprimir, reintentar y PDF: 409 `cartel_desactualizado` «La oferta cambió. Armá el cartel de nuevo.»; 409 `oferta_no_imprimible` «Esa oferta está pausada o vencida.».
+Todas vedadas al Cajero (403 `sin_permiso`), sin PIN ni auditoría (ADR 0068). Errores JSON `{codigo, mensaje}`. Comunes de imprimir, reintentar y PDF: 409 `cartel_desactualizado` «La oferta cambió. Armá el cartel de nuevo.»; 409 `oferta_no_imprimible` «Esa oferta no está activa o ya venció.».
 | Ruta | Pide | Devuelve | Errores (código y mensaje) |
 | :--- | :--- | :--- | :--- |
 | `GET /api/ofertas/{id}/cartel` | — | 200 `Partes` (cualquier estado) | 400 `datos_invalidos` «El id no es válido.»; 404 `no_existe` «Esa oferta no existe.» |
@@ -103,7 +111,7 @@ Pruebas primero en cada tanda; SQLite temporal e impresora falsa.
 3. **PDF:** imagen en `shared/pdf` y `pdfprueba`, `POST /api/carteles/pdf`.
 
 ## Verificación
-- `make test` y `make lint`. Sin `make test-e2e` (modo backend, §12.2): `/api/productos` solo suma campos opcionales.
+- `make test`, `make lint` y `make test-e2e` entera (precisión 1: cambia la respuesta de `/api/productos`).
 - Criterio manual: oferta 3 × $2.500 de un producto de $1.000 con 500 g → `GET /api/ofertas/{id}/cartel` (antes $3.000, ahorro $500, 16 %, $1.666,67 por kg); PNG de 576 px con esa `version` → fila IMPRESA y bytes en `impresora-falsa.bin`.
 
 ## Decisiones
