@@ -423,8 +423,10 @@ func kill9CobroAbierto(t *testing.T, medio string) {
 		if n := contarSQL(t, d, `SELECT count(*) FROM pago`); n != 0 {
 			t.Errorf("el cobro rechazado dejó %d PAGO; quiero 0", n)
 		}
-	case s == http.StatusOK && medio == "QR" && contarSQL(t, d, `SELECT count(*) FROM intento_cobro WHERE estado IN `+intentoAbierto) == 0:
-		// El seguidor de QR ya había vencido el intento viejo antes del pedido (corre desde el arranque): el cobro era
+	case s == http.StatusOK && contarSQL(t, d, `SELECT count(*) FROM intento_cobro WHERE estado IN `+intentoAbierto) == 0:
+		// El seguidor ya había resuelto el intento viejo antes del pedido (corre desde el arranque). En QR vence por
+		// TEST-qr-vence-; en Point, el TerminalPoint falso vive en memoria y tras el SIGKILL no conoce la orden, así que
+		// la informa «expired» (falso/point.go, Consultar con o == nil); MP real la recordaría. El cobro era
 		// legítimo, pero el intento viejo tiene que haber quedado Vencido/Cancelado, sin PAGO propio, y la venta se
 		// confirmó con un solo PAGO en efectivo. La base no guarda cuándo se cerró el intento: el orden «cierre antes
 		// de la confirmación» se afirma por el estado final y por la ausencia de PAGO de ese intento.
@@ -453,8 +455,6 @@ func kill9CobroAbierto(t *testing.T, medio string) {
 		l2.debe(t, http.StatusOK, "POST", "/api/caja/ticket/cancelar", map[string]any{"motivo": "fin de prueba"})
 		verificarInvariantes(t, rutaDB)
 		return
-	case s == http.StatusOK && medio == "Point":
-		t.Fatalf("cobrar en efectivo con un cobro Point abierto = 200 %s; el intento Point no vence solo: quiero 409 cobro_en_curso", b)
 	default:
 		t.Fatalf("cobrar en efectivo con el intento abierto = %d %s; quiero 409 cobro_en_curso", s, b)
 	}
