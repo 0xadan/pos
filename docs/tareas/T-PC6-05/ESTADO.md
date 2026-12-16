@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — implementación |
-| Próximo paso | Tanda 1 (dominio, flags, migración): qa-pruebas rojo → dev-backend verde |
+| Fase actual | F4 — revisión |
+| Próximo paso | Consolidar revisores (alcance, datos, seguridad, pruebas) en 04-revision.md |
 | Plan aprobado | sí (Dueño delegado, 2026-12-16, ronda 2) |
 | Commit base | 5b4bf5e3dc68adbb364bbb5120800b172356e2a1 |
 | Etapa | PC-6 |
@@ -27,3 +27,4 @@
 | 2026-12-16 | Claude Code / analista-requisitos | F1 | 01-analisis.md: 9 huecos, todos con opción conservadora, ninguno bloqueante |
 | 2026-12-16 | arquitecto | F2 | 02-plan.md; riesgo alto por migración |
 | 2026-12-16 | Dueño delegado + abogado del diablo (fable) | Parada 1 | Ronda 1: CAMBIOS (permiso de la nota) / abogado APROBADO con 3 observaciones; ronda 2: APROBADO |
+| 2026-12-16 | qa-pruebas + dev-backend | F3 | Tandas 1 y 2 en verde (catalogo, shared, migrations) |

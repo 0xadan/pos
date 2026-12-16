@@ -91,6 +91,7 @@ type productoSalida struct {
 	UpdatedAt           string  `json:"updated_at"`
 	DeletedAt           *string `json:"deleted_at"`
 	FotoURL             *string `json:"foto_url"`
+	NotaVencimiento     *string `json:"nota_vencimiento"`
 }
 
 func salidaProducto(p dominio.Producto) productoSalida {
@@ -115,6 +116,7 @@ func salidaProducto(p dominio.Producto) productoSalida {
 		UpdatedAt:           fecha(p.UpdatedAt),
 		DeletedAt:           fechaNula(p.DeletedAt),
 		FotoURL:             dominio.URLFoto(p.ID, p.FotoPath),
+		NotaVencimiento:     p.NotaVencimiento,
 	}
 }
 

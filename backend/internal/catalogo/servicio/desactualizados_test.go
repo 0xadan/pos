@@ -10,7 +10,7 @@
 //		Dias int; ActualizadoAntesDe time.Time; Total int; Productos []ProductoDesactualizado
 //	}
 //	type ProductoDesactualizado struct {
-//		ProductoID int64; Nombre string; Tipo dominio.TipoProducto
+//		ProductoID int64; Nombre string; Tipo dominio.Tipo
 //		PrecioActualizadoEn time.Time; DiasSinCambio int
 //	}
 //
@@ -72,7 +72,7 @@ func quiereDesact(t *testing.T, got []string, quiero ...string) {
 
 // arroz es un NORMAL de Almacén/General a $2.500.
 func (e *entorno) arroz() dominio.Producto {
-	d := e.yerba("A1")
+	d := e.yerba("4001")
 	d.Nombre, d.Marca, d.PrecioVentaCentavos = "Arroz 1kg", nil, centavos(250000)
 	return e.crear(d)
 }
@@ -83,7 +83,7 @@ func TestDesactualizados_HU15_Arroz45Dias(t *testing.T) {
 	e.conX(30)
 	arroz := e.arroz()
 	e.reloj.Avanzar(35 * unDia)
-	d := e.yerba("Y1")
+	d := e.yerba("4002")
 	d.Nombre = "Yerba reciente"
 	reciente := e.crear(d) // cambiado hace 10 días al llegar a +45
 	e.reloj.Avanzar(10 * unDia)
@@ -124,9 +124,9 @@ func TestDesactualizados_LimiteXyXmas1(t *testing.T) {
 // RF-45 RF-40 RF-37: qué caminos mueven precio_actualizado_en (los que pasan por guardar) y cuáles no.
 func TestDesactualizados_Caminos(t *testing.T) {
 	const csvAlta = "referencia;nombre;barra;precio;costo;iva;categoria_nombre;marca_nombre\n" +
-		"105;Arcor Fideo 500g;;120.0;50.0;21.0;General;\n"
+		"4005;Arcor Fideo 500g;;120.0;50.0;21.0;General;\n"
 	const csvPrecioNuevo = "referencia;nombre;barra;precio;costo;iva;categoria_nombre;marca_nombre\n" +
-		"105;Arcor Fideo 500g;;135.0;50.0;21.0;General;\n"
+		"4005;Arcor Fideo 500g;;135.0;50.0;21.0;General;\n"
 	type caso struct {
 		nombre  string
 		sale    bool // true: el precio se movió y deja de figurar
@@ -200,7 +200,7 @@ func TestDesactualizados_Caminos(t *testing.T) {
 		if _, err := e.svc.ImportarStarPOS(conCaja(t), []byte(csvAlta), dominio.OpcionesImportacion{}); err != nil {
 			t.Fatal(err)
 		}
-		fideo := e.productoPorRef("105")
+		fideo := e.productoPorRef("4005")
 		e.reloj.Avanzar(40 * unDia)
 		if !e.estaDesactualizado(fideo.ID) {
 			t.Fatalf("importado figura desde el alta (hueco 4)")
@@ -222,10 +222,10 @@ func TestDesactualizados_Filtros(t *testing.T) {
 	jamon := e.crear(e.jamon()) // t0
 	e.reloj.Avanzar(5 * unDia)
 	arroz := e.arroz() // t0+5
-	d := e.yerba("Y1")
+	d := e.yerba("4002")
 	d.Nombre = "Azúcar"
 	azucar := e.crear(d) // t0+5, mismo instante que el arroz: desempata por id
-	d2 := e.yerba("Y2")
+	d2 := e.yerba("4003")
 	d2.Nombre = "Baja"
 	baja := e.crear(d2)
 	if err := e.svc.BajaProducto(conCaja(t), baja.ID); err != nil {
@@ -352,7 +352,7 @@ func TestNotaVencimiento_GuardarYBorrar(t *testing.T) {
 
 	// Importador (actualiza el precio de un producto con referencia).
 	if _, err := e.svc.ImportarStarPOS(conCaja(t), []byte("referencia;nombre;barra;precio;costo;iva;categoria_nombre;marca_nombre\n"+
-		"A1;Arroz 1kg;;99.0;50.0;21.0;General;\n"), dominio.OpcionesImportacion{ActualizarExistentes: ptr(true)}); err != nil {
+		"4001;Arroz 1kg;;99.0;50.0;21.0;General;\n"), dominio.OpcionesImportacion{ActualizarExistentes: ptr(true)}); err != nil {
 		t.Fatal(err)
 	}
 	quiereNotaVenc(t, e.notaDe(p.ID), "vence 20/1, 6 unidades")

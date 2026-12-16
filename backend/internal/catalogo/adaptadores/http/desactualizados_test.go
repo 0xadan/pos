@@ -45,11 +45,11 @@ func rutaNota(id int64) string { return fmt.Sprintf("/api/productos/%d/nota-venc
 func TestHTTP_Desactualizados(t *testing.T) {
 	a := nuevaAPI(t, true)
 	a.svc.FijarDiasPrecioDesactualizado(func() int { return 30 })
-	arroz := a.yerba("A1")
+	arroz := a.yerba("4001")
 	arroz["nombre"], arroz["marca"], arroz["precio_venta_centavos"] = "Arroz 1kg", nil, 250000
 	pa := a.pedir("POST", "/api/productos", arroz).quiere(t, http.StatusCreated).objeto(t)
 	a.reloj.Avanzar(35 * unDia)
-	reciente := a.yerba("Y1")
+	reciente := a.yerba("4002")
 	reciente["nombre"] = "Yerba reciente"
 	a.pedir("POST", "/api/productos", reciente).quiere(t, http.StatusCreated)
 	a.reloj.Avanzar(10 * unDia)
@@ -67,7 +67,7 @@ func TestHTTP_Desactualizados(t *testing.T) {
 	}
 	p, _ := ps[0].(map[string]any)
 	if num(t, p, "producto_id") != id(t, pa) || p["nombre"] != "Arroz 1kg" || p["marca"] != nil ||
-		p["referencia"] != "A1" || p["tipo"] != "NORMAL" || num(t, p, "precio_venta_centavos") != 250000 ||
+		p["referencia"] != "4001" || p["tipo"] != "NORMAL" || num(t, p, "precio_venta_centavos") != 250000 ||
 		p["precio_kg_centavos"] != nil || num(t, p, "dias_sin_cambio") != 45 ||
 		num(t, p, "categoria_id") != a.categoria("Almacén", "General") ||
 		p["categoria_nombre"] != "General" || p["rubro_nombre"] != "Almacén" {
@@ -96,7 +96,7 @@ func TestHTTP_Desactualizados(t *testing.T) {
 // RF-36: guardar, borrar, errores y la nota en GET /api/productos/{id} y en el listado.
 func TestHTTP_NotaVencimiento(t *testing.T) {
 	a := nuevaAPI(t, true)
-	p := a.pedir("POST", "/api/productos", a.yerba("Y1")).quiere(t, http.StatusCreated).objeto(t)
+	p := a.pedir("POST", "/api/productos", a.yerba("4002")).quiere(t, http.StatusCreated).objeto(t)
 	pid := id(t, p)
 	if v, ok := p["nota_vencimiento"]; !ok || v != nil {
 		t.Errorf("el alta debe traer nota_vencimiento: null; trae %v (presente %v)", v, ok)
@@ -112,8 +112,17 @@ func TestHTTP_NotaVencimiento(t *testing.T) {
 		t.Errorf("GET producto = %v", v["nota_vencimiento"])
 	}
 	l := a.pedir("GET", "/api/productos", nil).quiere(t, 200).lista(t)
-	if len(l) != 1 || l[0]["nota_vencimiento"] != "vence 20/1, 6 unidades" {
-		t.Errorf("listado = %v", l)
+	visto := false
+	for _, f := range l {
+		if num(t, f, "id") == pid {
+			visto = true
+			if f["nota_vencimiento"] != "vence 20/1, 6 unidades" {
+				t.Errorf("listado: nota = %v", f["nota_vencimiento"])
+			}
+		}
+	}
+	if !visto {
+		t.Errorf("el producto %d no está en el listado", pid)
 	}
 
 	// El PUT completo del producto no la borra.
@@ -167,7 +176,7 @@ func TestHTTP_NotaVencimiento(t *testing.T) {
 func TestHTTP_Permisos_Desactualizados(t *testing.T) {
 	a := nuevaAPI(t, true)
 	a.svc.FijarDiasPrecioDesactualizado(func() int { return 30 })
-	pid := id(t, a.pedir("POST", "/api/productos", a.yerba("Y1")).quiere(t, http.StatusCreated).objeto(t))
+	pid := id(t, a.pedir("POST", "/api/productos", a.yerba("4002")).quiere(t, http.StatusCreated).objeto(t))
 	a.reloj.Avanzar(40 * unDia)
 	mux := servidor.NuevoMux("v-prueba", catalogohttp.Rutas(a.svc))
 	for _, rol := range []string{"CAJERO", "DUENO"} {
