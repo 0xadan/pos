@@ -231,6 +231,14 @@ type cierreZSalida struct {
 	LotesConDiferencia       int                      `json:"lotes_con_diferencia"`
 	ConciliacionesLote       []conciliacionLoteSalida `json:"conciliaciones_lote"`
 	Avisos                   []avisoSalida            `json:"avisos"`
+	Backup                   backupZSalida            `json:"backup"`
+}
+
+// backupZSalida es el backup de este Z (T-PC6-14); estado y texto, como en el resumen diario.
+type backupZSalida struct {
+	Estado        string `json:"estado"`
+	Texto         string `json:"texto"`
+	FraseIgnorada bool   `json:"frase_ignorada"`
 }
 
 func (m *manejador) cierreZ(w http.ResponseWriter, r *http.Request) {
@@ -286,6 +294,7 @@ func (m *manejador) cierreZ(w http.ResponseWriter, r *http.Request) {
 		DiferenciaCentavos: int64(z.DiferenciaCentavos), Cierre: db.Fecha(z.Cierre), TicketsEnEspera: z.TicketsEnEspera,
 		LotesPendientes: z.LotesPendientes, LotesConDiferencia: z.LotesConDiferencia, ConciliacionesLote: conc,
 		Avisos: salidaAvisos(z.Avisos),
+		Backup: backupZSalida{Estado: z.Backup.Estado, Texto: z.Backup.Texto, FraseIgnorada: z.FraseIgnorada},
 	})
 }
 

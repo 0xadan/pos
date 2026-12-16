@@ -355,7 +355,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// Movimientos y cierres de caja (T-PC1-18): pulso e impresos por el outbox.
 	svcContabilidad.ConOutbox(cola)
 	// Backup del Cierre Z (RN-07, RF-25, T-PC4-03): el backup local se crea después del commit del Z y se anota;
-	// con Drive conectado entra en la cola de subida (worker propio, no el outbox). Sin frase deja rastro SIN_FRASE.
+	// con Drive conectado entra en la cola de subida (worker propio, no el outbox).
+	// La frase del Dueño se carga una vez (ADR 0063); sin frase deja rastro SIN_FRASE.
 	cifradorDrive, err := cifrado.NuevoCifrador(ini.clave)
 	if err != nil {
 		logger.Error("no arranca: no se pudo preparar el cifrado de Drive", "error", err)
@@ -366,30 +367,15 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcBackups := backupsservicio.Nuevo(backupsservicio.Deps{
 		Base: base, Reloj: reloj.Sistema{}, Auditoria: ini.auditoria, Autorizador: ini.usuarios,
 		Repo: backupssqlite.NuevoRepositorio(), Secretos: secretosDrive, Auth: drive.auth, Archivos: drive.archivos,
+		Frase: backupssqlite.NuevoFrase(cifradorDrive),
+		CrearPaquete: func(ctx context.Context, cf *cifrado.ClaveFrase, turnoID int64) (string, error) {
+			return backups.CrearConClave(ctx, configBackup(cfg), ini.clave, cf, turnoID)
+		},
 		DirBackups: cfg.DirBackups, DuenoID: ini.dueno.ID, Logger: logger,
 		SondeoAutomatico: true, InvalidarToken: drive.invalidar,
 	})
 	logger.Info("Drive", "modo", cfg.Drive)
-	svcContabilidad.ConBackup(func(ctx context.Context, turnoID int64, frase registro.Secreto) error {
-		sinFrase := frase == ""
-		var ruta string
-		var errCrear error
-		if !sinFrase {
-			ruta, errCrear = backups.Crear(ctx, backups.Config{
-				DirDatos: cfg.DirDatos, DirConfig: cfg.DirConfig,
-				DirSecretos: cfg.DirSecretos, DirBackups: cfg.DirBackups,
-			}, ini.clave, frase, turnoID)
-			if errCrear != nil {
-				logger.Error("backup del Cierre Z falló", "turno_id", turnoID, "error", errCrear)
-			} else {
-				logger.Info("backup del Cierre Z creado", "turno_id", turnoID)
-			}
-		}
-		if err := svcBackups.RegistrarBackup(context.WithoutCancel(ctx), turnoID, ruta, errCrear, sinFrase); err != nil {
-			logger.Error("backup del Cierre Z: no se pudo anotar", "turno_id", turnoID, "error", err)
-		}
-		return errCrear
-	})
+	svcContabilidad.ConBackup(svcBackups.BackupCierreZ)
 
 	// Pagos (T-PC1-23): CUITs de monotributo, cuentas de cobro Manual y terminal.
 	cifradorPagos, err := cifrado.NuevoCifrador(ini.clave)
