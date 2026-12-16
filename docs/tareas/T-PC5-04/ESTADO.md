@@ -10,7 +10,7 @@
 | Marcas | ninguna |
 | Modo | backend (nivel 4, carril c3) |
 | Riesgo | alto (migración) |
-| Diseño | no aplica (modo backend; pantalla diferida) |
+| Diseño | aprobado (Dueño, 2026-12-16) — 13 artboards, ../pos-rediseno/bocetos/T-PC5-04/ |
 | Revisores | revisor-alcance, revisor-datos, revisor-seguridad (revisor-pruebas pendiente para el cierre de etapa) |
 
 ## Preguntas abiertas

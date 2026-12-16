@@ -15,6 +15,8 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Notas para el diseño: estados (vacío, sin red, error), textos, lo que el Dueño ve.
 ```
 
+- Cambio de diseño aprobado por el Dueño (2026-12-15): el modal de PIN (`components/configuracion/ModalPIN.svelte` y sus usos, `motivo: { para, que }`) pasa a una sola línea con mayúscula («Descuento al ticket», «Datos del cliente»); se saca el «Para…». Se aplica en todas las pantallas al programar en `modo: frontend` (guía Mostrador §3.7).
+
 ## T-PC4-03 — Backup a Google Drive
 - Pantalla o sección: sección «Backup en Google Drive» dentro de Configuración (`components/configuracion/BackupDrive.svelte`, montada en `views/Configuracion.svelte`).
 - Rutas: `GET /api/backups`, `POST /api/backups/{id}/reintentar`, `GET /api/backups/drive`, `POST /api/backups/drive/conectar`, `POST /api/backups/drive/conectar/cancelar`, `POST /api/backups/drive/desconectar`.
@@ -34,6 +36,8 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Teclas: ninguna.
 - Falta probar en pantalla: `@PC-4` HU-19 «Aviso de backup fallido» y «Resumen diario por WhatsApp» (Playwright, `POS_DRIVE=falso`).
 - Notas para el diseño: dos niveles (advertencia, grave); sin avisos no se muestra nada; el resumen se abre en `wa.me` sin teléfono y se puede copiar el texto. Contrato completo en `docs/tareas/T-PC4-04/02-plan.md`. El 404 de un cierre que no existe o sigue abierto usa el código `no_existe`.
+- Corrección del backend pedida por el Dueño (2026-12-15, al aprobar el diseño), antes de programar esta pantalla: textos de `contabilidad/dominio/salud.go` con punto final y sin jerga — «Hay 3 facturas trabadas hace más de 24 h.» (hoy «comprobantes sin CAE»), «Falta cargar la frase del backup.» (hoy «El último backup no se hizo: faltó la frase del Dueño», obsoleto con ADR 0063; ver si T-PC6-14 ya lo cambió); en el resumen diario, CUIT con guiones y la diferencia como «Faltan $300» / «Sobran $150». La caja no muestra en la banda el aviso `PENDIENTE_CAE` (ya está el chip «N sin facturar»); el Cierre Z sí.
+
 ## T-PC4-05 — Informe de aperturas de cajón y anulaciones
 - Pantalla o sección: «Informe de control» dentro de Informes (junto al informe de ventas), con el mismo selector de período.
 - Rutas: `GET /api/informes/control?desde&hasta`, `GET /api/informes/control.csv?desde&hasta`.
@@ -81,6 +85,7 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Teclas: ninguna.
 - Falta probar en pantalla: HU-13 @PC-5 «QR en segunda pantalla» y CP-16 (Playwright con dos páginas: cobrar con `3` QR y ver ítems, total y «Escaneá el QR de la caja»).
 - Notas para el diseño: estados vacío («¡Bienvenido!»), en curso (lista y total grande), esperando pago con QR (aviso «Escaneá el QR de la caja» y monto), sin conexión (reconectar y pedir el estado). El texto del aviso lo pone el frontend. Pendiente (decisión conservadora, sin ampliar alcance): emparejar un dispositivo tipo VISOR con token propio (RNF-04) no se hizo; hoy el visor usa la sesión de «Caja PC».
+- **Diseño aprobado (Dueño, 2026-12-16):** sin nombre del comercio en «¡Bienvenido!»; «¡Gracias!» 5 s y aviso «Sin conexión» recién a los 5 s sin WebSocket; pesable deducido por la fracción (1,000 kg justo se ve como unidad). **Corrección de backend antes de programar:** `ticket_visor` suma los ajustes del ticket (descuento o recargo, con su importe) para mostrar «Descuento −$500» arriba del total; sin eso la suma de las filas no da el total.
 
 ## T-PC5-09 — Leer boleta y alertas de costo
 - Pantalla o sección: Compras → «Leer boleta» (subir foto + proveedor, revisión, confirmar) y alertas de costo en la compra manual.
@@ -89,18 +94,21 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Mensajes tal cual: 400 `boleta_invalida` «Esa imagen no se puede leer. Subí una foto JPG o PNG.»; 413 `boleta_muy_grande` «La foto es muy pesada (hasta 10 MB).»; 409 `ia_desactivada` «La IA está desactivada. Cargá la compra a mano.»; 409 `ia_sin_clave` «Falta cargar la clave de la IA.»; 409 `leyendo_boleta` «Ya se está leyendo una boleta. Esperá que termine.»; 429 `tope_lecturas` «Llegaste al tope de lecturas de hoy. Cargá la compra a mano.»; 503 `ia_no_disponible` «No se pudo conectar con la IA. Probá más tarde o cargala a mano.»; 404 `boleta_no_existe` «Esa boleta no existe. Leela de nuevo.»; 410 `boleta_vencida` «Pasaron más de 24 horas desde que leíste la boleta. Leela de nuevo.»; 409 `boleta_ya_cargada` «Esa boleta ya se cargó como compra.»; 409 `boleta_repetida` «Esa misma foto ya se cargó como compra. Confirmá si es otra compra.»; 400 «Ese producto está dos veces. Sumá las cantidades en una línea.»; `aviso_foto` «La compra quedó guardada, pero la foto no se pudo archivar.»
 - Falta probar en pantalla: CP-17 (dudosas en amarillo), HU-20 «Subió 15 %», HU-12 márgenes, CP-60 aviso de ofertas bajo piso (Playwright).
 - Notas para el diseño: dudosas en amarillo y sin tildar; `tildable:false` bloqueado con su motivo; el texto leído al lado del número convertido; elegir candidato; editar cantidad/costo/pack; aviso «ya cargada»; chip «Subió X %», variación grande, margen bajo y precio sugerido (botón a la ruta de precio existente); lecturas restantes hoy.
+- **Diseño aprobado (Dueño, 2026-12-16). Corrección de backend antes de programar:** cada revisión de costo suma la variación con signo en puntos básicos (hoy `suba_pb` es `null` en las bajadas), para mostrar «Bajó 22%» sin calcular porcentajes en la pantalla.
 ## T-PC5-07 — Mermas y consumo interno
 - Pantalla o sección: sección «Mermas y consumo» del Dueño (analítica): formulario «Dar de baja» (buscar producto, tipo, cantidad, motivo) y listado por período con totales.
 - Rutas: `POST /api/mermas`, `GET /api/mermas?desde=&hasta=`. Solo Dueño (vedadas al Cajero). Contrato y mensajes exactos en `docs/tareas/T-PC5-07/02-plan.md`.
 - Teclas: ninguna.
 - Falta probar en pantalla: CP-15 (parte de merma): dar de baja y ver el costo en el resumen del período.
 - Notas para el diseño: período por defecto = mes en curso; aviso «costo estimado» cuando `costo_estimado`; cantidad entera para productos por unidad y en kg/g para pesables; estados vacío y error.
+- **Diseño aprobado (Dueño, 2026-12-16). Corrección de backend antes de programar:** `GET /api/mermas` suma `pesable` en cada fila de `mermas` y de `por_producto`, para mostrar «2» o «2,000 kg» sin adivinar.
 ## T-PC5-11 — Sinónimos de búsqueda
 - Pantalla o sección: «Sinónimos de búsqueda» en Configuración o Productos (solo Dueño): lista con término, equivalente o categoría, sentido (↔ / →) y activo; alta de palabra («cloro» ↔ «lavandina», un solo sentido o ambos) y de categoría («fiambre» → Fiambrería); botón para activar y desactivar. La búsqueda de la caja no cambia de pantalla: los resultados llegan mejor ordenados.
 - Rutas: `GET /api/sinonimos?solo_activos=`, `POST /api/sinonimos` (`termino`, `tipo` PALABRA|CATEGORIA, `equivalente`, `categoria_id`, `ambos_sentidos`; todos obligatorios, los que no aplican en `null`/`false`), `POST /api/sinonimos/{id}/activar` y `/desactivar`. Errores: 400 `datos_invalidos` (una sola palabra por lado), 409 `sinonimo_repetido`, 409 `padre_inactivo` (categoría dada de baja), 404 `no_existe`. `PUT /api/configuracion/flags` acepta `busqueda` (`tolerante`, `dias_mas_vendidos` de 1 a 365; aplica al reiniciar) y `Flags.svelte` necesita su etiqueta.
 - Teclas: ninguna.
 - Falta probar en pantalla: `@PC-5` HU-01 «Búsqueda con un error de tipeo» (`M` + «yerva playadito» en menos de 300 ms desde la última tecla) y «Búsqueda por sinónimo» (cargar «cloro» ↔ «lavandina», `M` + «cloro»), CP-64 y CP-65.
 - Notas para el diseño: los sinónimos se editan solo creando y activando o desactivando (sin PUT); la palabra se guarda sin tildes ni mayúsculas. Contrato en `docs/tareas/T-PC5-11/02-plan.md`.
+- **Diseño aprobado (Dueño, 2026-12-16). Corrección de backend antes de programar:** mensajes «Va una sola palabra.» (`datos_invalidos`), «Esa categoría está dada de baja.» (`padre_inactivo`) y «Esa categoría ya no existe.» (`no_existe`).
 ## T-PC5-08 — Conciliación del mes y paquete para el contador
 - Pantalla o sección: «Conciliación del mes» (Dueño): selector de mes y de CUIT («Todos»); por CUIT, facturado (facturas − NC), «C» a pedido aparte, cobrado digital y avance del tope anual (con la aclaración de qué mide); lista de inconsistencias con su acción sugerida (botones que abren la pantalla que ya existe: Alt+T comprobantes, contingencia, cobros recibidos, devoluciones); «facturado en otro mes», NC y devoluciones del mes; hora de la última consulta de cada cuenta; botones «Descargar CSV» (un CUIT) y «Descargar paquete del mes».
 - Rutas: `GET /api/fiscal/conciliacion?mes=AAAA-MM[&cuit=]`, `GET /api/fiscal/exportacion/comprobantes?mes=&cuit=` (CSV), `GET /api/fiscal/exportacion/paquete?mes=[&cuit=]` (ZIP). Contrato en `docs/tareas/T-PC5-08/02-plan.md`.
@@ -110,6 +118,7 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Notas para el diseño: la pantalla nunca ejecuta nada; las acciones solo navegan. El resumen y la pantalla muestran los mismos totales.
 - Cambio de H15 (CIERRE-PC-5): en `devoluciones[]`, `facturada` dice si algún medio **devuelto** tenía factura con CAE y `cuit` es el menor CUIT de esos medios; con filtro por CUIT, una devolución de dos medios sale en los dos. `devolucion_sin_nc` puede venir dos veces para la misma devolución (una por medio, cada una con su CUIT y su monto).
 - Cambio de H16 (CIERRE-PC-5): `rechazado` y `pendiente_vencido` también pueden venir de una **Nota de Crédito** trabada (sin pago): `comprobante_id` es la NC, `devolucion_id` o `cobro_recibido_id` dicen qué anula, `monto_centavos` y `monto_comprobante_centavos` son los de la NC y `pantalla` es `contingencia`. Esas vienen con el campo nuevo `nota_credito: true` (se omite en las demás): el texto de la pantalla habla de «Nota de Crédito» en vez de «comprobante».
+- **Diseño aprobado (Dueño, 2026-12-16). Corrección de backend antes de programar:** en `devoluciones[]`, el estado de la Nota de Crédito (con CAE, en trámite, rechazada) y no solo la cantidad, para no mostrar «✓ Con Nota de Crédito» con una NC trabada. En pantalla, «Pedidas con C» pasa a «Facturado con C».
 
 ## T-PC5-06 — Ranking, rentabilidad neta y mapa de productos
 - Pantalla o sección: «Rentabilidad» en Informes (Dueño): selector de período, ranking por producto y por rubro con ganancia, comisión y neta, marcas «real» o «estimada» (`ganancia_tipo`, `comision_tipo`), totales, comisiones aparte (cuenta corriente, cobros recibidos, ventas sin productos) y avisos de cuentas sin comisión; «Mapa de productos» (30 o 60 días) con los cuatro grupos; y en Configuración › Cuentas de cobro, «Comisiones» por medio y cuotas con historial y alta con PIN.
@@ -118,6 +127,7 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Mensajes: 400 `datos_invalidos` («Elegí 30 o 60 días.», «Esa fecha no es válida.», «Elegí un período de hasta un año.», los de la comisión del plan), 409 `cuenta_inactiva`, `pin_requerido`; los textos de los avisos vienen en `avisos[].mensaje`.
 - Falta probar en pantalla: HU-12 `@PC-5` «La rentabilidad neta descuenta la comisión» y «Mapa de productos»; CP-66 y CP-67.
 - Notas para el diseño: la categoría `SIN_CLASIFICAR` no se lista salvo que el producto haya vendido; `capital_parado` no existe todavía (lo suma T-PC6-04).
+- **Diseño aprobado (Dueño, 2026-12-16). Corrección de backend antes de programar:** el error de la comisión fuera de rango dice «La comisión va de 0 % a 100 %.» (hoy habla de puntos básicos). La píldora «Este mes» se suma al componente de período compartido.
 
 
 ## T-PC5-10 — Asistente IA de consultas
@@ -126,6 +136,7 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Teclas: ninguna en esta tarea (el botón va en el menú; si el Dueño quiere una tecla, se define con la pantalla). En el modal, el lector se ignora con sonido de error (RN-15).
 - Falta probar en pantalla: `@PC-5` HU-23 «Consulta de más vendidos» (la respuesta coincide con el ranking de 7 días y muestra el pedido con su función) y «El asistente no cambia precios» («subí 10% el aceite» → responde que no puede; ningún precio cambia); CP-55 (aviso «No me pude conectar con la IA. Revisá internet; la caja sigue funcionando igual.», con Playwright y `POS_LLM=falso` que corta la conexión). Con el falso, la respuesta sale del resultado.
 - Notas para el diseño: estados vacío (primera consulta, con ejemplos de preguntas), en curso (con botón Cancelar y mensaje «El asistente está respondiendo…»), cupo agotado (`cupo_agotado`: «Llegaste al tope de N consultas de hoy. Mañana se renueva.»), desactivado (`asistente_desactivado`: enlace a Configuración), IA sin clave (`ia_sin_clave`) y sin conexión (`respuesta.estado = SIN_CONEXION`, mismo texto de arriba). Estados de la respuesta: `RESPONDIDO`, `CORTADO_PASOS` (más de 6 pasos), `CORTADO_TIEMPO` (más de 90 s), `CANCELADO`, `CLAVE_RECHAZADA`, `RESPUESTA_INVALIDA`; los textos exactos están en el plan. Los importes vienen ya formateados: mostrarlos tal cual. Un 400 `datos_invalidos` por número de documento o teléfono muestra «No escribas números de documento ni teléfonos en la consulta.». Solo lo ve el Dueño: un Cajero no tiene el botón y, si llega, recibe 403 `sin_permiso`.
+- **Diseño aprobado (Dueño, 2026-12-16). Correcciones de backend antes de programar:** la instrucción del sistema pide respuesta en texto plano (sin Markdown); el adaptador falso (`POS_LLM=falso`) arma una frase legible en vez de «Esto encontré: {…}».
 ## T-PC5-12 — Combos sugeridos y resultado de ofertas
 - Pantalla o sección: «Combos sugeridos» dentro de Ofertas (Dueño): lista de sugerencias con productos, tickets, frecuencia, descuento máximo seguro y propuesto, marca de costo real o estimado y botón «Crear borrador»; y panel «Resultado» en cada oferta.
 - Rutas: `GET /api/ofertas/sugerencias`, `POST /api/ofertas/sugerencias/aceptar` (`{disparadores, complemento_id}`; 201 con la oferta en BORRADOR), `GET /api/ofertas/{id}/resultado`. Contrato en `docs/tareas/T-PC5-12/02-plan.md`. Todas son del Dueño (403 `sin_permiso` para el Cajero); ninguna pide PIN.
@@ -134,18 +145,21 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Falta probar en pantalla: HU-11 `@PC-5` «Combo sugerido desde las ventas» y CP-61 (Playwright: ver la sugerencia 120/35, crear el borrador y ver que la caja no cambia hasta activarlo).
 - Notas para el diseño: mostrar el resultado como «real» solo cuando `final` es verdadero (antes, «parcial»); marcas visibles «costo estimado» y «bajo el piso» (`conjunto.cumple_piso`); sugerencia solapada (`solapa_con_oferta_id`) no aceptable.
 
-## T-PC5-03 — Carteles A4/PDF
-- Pantalla o sección: botón «Cartel A4» en cada oferta de la pantalla de Ofertas (lista y detalle), solo para el Dueño.
+
+## T-PC5-03 — Carteles de ofertas (A4/PDF y Epson 80 mm)
+- Pantalla o sección: botón «Cartel» en cada oferta de la pantalla de Ofertas (lista y detalle), solo para el Dueño.
 - Rutas: `GET /api/ofertas/{id}/cartel.pdf` (abre el PDF inline para ver e imprimir). Contrato en `docs/tareas/T-PC5-03/02-plan.md` → «Contrato de la API».
 - Teclas: ninguna (si el Dueño quiere una, se define con la pantalla en `config/atajos.json`).
 - Falta probar en pantalla: aceptación de RF-16 (sin escenario ni CP propio; Playwright: abrir el cartel de una oferta desde la lista y ver que la respuesta es `application/pdf`). En Tauri, verificar si el webview muestra el PDF o hay que abrirlo con el visor del sistema.
 - Notas para el diseño: el cartel sale para cualquier estado (borrador, activa, terminada), así que el botón va siempre habilitado. Estados: cargando, error (`no_existe`: «Esa oferta no existe.»; `error_interno`: «Algo falló. Probá de nuevo.») y sin comercio (el cartel sale sin encabezado). El texto del cartel no se puede editar desde la pantalla.
+- **Antes de programar (decisión del Dueño, 2026-12-16):** esta pantalla espera a T-PC6-18 (propuesta 0043, ADR 0068): carteles con los modelos del Dueño en Epson 80 mm (vertical, horizontal, tira) y A4 (1, 2 o 4 por hoja), datos del cartel calculados en el backend (`GET /api/ofertas/{id}/cartel`), molde dibujado en la pantalla y salida como imagen por la cola de la Epson o en PDF. Reemplaza el PDF de texto de ADR 0061. Análisis: `docs/tareas/T-PC5-03/carteles-analisis.md`.
 ## T-PC5-02 — Diseñador de imagen
 - Pantalla o sección: «Publicar» dentro de Ofertas (solo Dueño): selector de formato Posteo 1080×1350 / Estado 1080×1920 (RF-73) y de plantilla (oferta única, combo, grilla, fin de semana), vista previa en canvas con el nombre del comercio (`nombre_fantasia` de `GET /api/configuracion`), foto sin fondo o plantilla sin foto, precio y `vigencia_texto`; texto editable que arranca con `texto_propuesto`; botones «Copiar imagen», «Copiar texto» y «Abrir WhatsApp Web» (`https://web.whatsapp.com`, lo abre el navegador o Tauri, nunca el backend). Al copiar o abrir WhatsApp Web llama a `POST …/publicada` y muestra «Publicada el dd/mm hh:mm» (Buenos Aires).
 - Rutas: `GET /api/ofertas/{id}/publicacion`, `POST /api/ofertas/{id}/publicada`, `GET /api/productos/{id}/foto` (existente), `GET /api/configuracion` (existente).
 - Teclas: ninguna.
 - Falta probar en pantalla: HU-11 `@PC-5` «Publicar una oferta desde la PC» (imagen y texto al portapapeles en ese orden y WhatsApp Web abierto) y HU-22 `@PC-5` «Oferta en formato Estado» (imagen 1080×1920 con foto, precio y vigencia). Sin CP de PC-5 (CP-27 es AND-3).
 - Notas para el diseño: la imagen se dibuja en el frontend y no se sube (`imagen_path` queda vacío). Avisos (texto sujeto a la aprobación del diseño): oferta en BORRADOR o no vigente («Esta oferta todavía no se aplica en caja»); FINALIZADA se puede redibujar pero no marcar como publicada (409 `oferta_finalizada`); sin portapapeles; sin internet solo falla «Abrir WhatsApp Web» (dibujar y copiar andan offline). Variantes «grilla» y «fin de semana» a definir en el diseño. Operable con mouse y táctil (ADR 0028).
+- Corrección del backend pedida por el Dueño (2026-12-15, al aprobar el diseño), antes de programar esta pantalla: `texto_propuesto` de `GET /api/ofertas/{id}/publicacion` no repite la oferta — «¡Oferta! <título>» y en otra línea `vigencia_texto` (hoy suma una segunda línea con cantidad, producto y precio). Aviso de oferta en borrador o vencida: «Esta oferta no está vigente.».
 
 ## T-PC6-02 — Lista de reposición y pedidos al proveedor
 - Pantalla o sección: «Reposición y proveedores» (solo Dueño): lista sugerida agrupada por proveedor y «Sin proveedor» (selector de días 1–90, filtro por proveedor), armado y edición del borrador de cada proveedor (cantidades, unidades por pack, «Incluir último costo», descartar), historial de pedidos y «Enviar por WhatsApp» (abre `url_whatsapp`; si es `null`, aviso «Sin teléfono» y «Copiar texto» con `texto_vista_previa`).

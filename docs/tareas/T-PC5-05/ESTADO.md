@@ -8,7 +8,7 @@
 | Etapa | PC-5 |
 | Modo | backend (nivel 4, carril c3) |
 | Riesgo | bajo (solo lectura, sin migración, sin dinero nuevo) |
-| Diseño | no aplica (modo backend; pantalla diferida) |
+| Diseño | aprobado (Dueño, 2026-12-16) — 10 artboards, ../pos-rediseno/bocetos/T-PC5-05/ |
 | Revisores | ninguno (sin subagentes: se corrió make lint y las pruebas) |
 
 ## Decisiones tomadas en la tarea (Dueño delegado, conservadoras)

@@ -8,7 +8,7 @@
 | Etapa | PC-5 |
 | Modo | backend (nivel 4, carril c3) |
 | Riesgo | medio (cruza dinero, pero solo lectura: sin migración ni escrituras) |
-| Diseño | no aplica (modo backend; pantalla diferida) |
+| Diseño | aprobado (Dueño, 2026-12-16) — 14 artboards, ../pos-rediseno/bocetos/T-PC5-08/ |
 | Revisores | ninguno (sin subagentes: pruebas de servicio, dominio y HTTP, `make lint`, `make test`); después: revisión tardía H3 de PC-5: revisor-dinero, -fiscal, -seguridad, -datos, -pruebas (ver AUDITORIA-PC-5 «Revisión H3»; H15 y H16 importantes) |
 
 ## Decisiones tomadas (Dueño delegado, conservadoras) — ver ADR 0056

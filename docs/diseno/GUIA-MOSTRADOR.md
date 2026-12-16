@@ -179,7 +179,7 @@ Grilla de 3×4, separación 8, 264 px de ancho, alto igual al contenido de al la
 
 ### 3.7 PIN del Dueño (`PIN`)
 
-Modal de 440×640, título «PIN del Dueño». Cuerpo centrado: «Para hacer un» (15 `tinta-2`) y la acción en 20/700 («descuento al ticket»). Cuatro puntos de 20 px separados 16: lleno `bg-tinta`, vacío con borde 2 px `apagado`. Teclado propio que ocupa el resto: 3×4, radio 12, 28/700, orden `1 2 3 / 4 5 6 / 7 8 9 / (vacío) 0 ⌫`. Pie: «Aceptar» primario de 60 a todo el ancho. Dónde se anuncia antes: el botón termina en « · PIN» («Devolver $4.500 · PIN»), el ítem de menú lleva la nota «pide PIN», o una línea «El descuento pide el PIN del Dueño.».
+Modal de 440×640, título «PIN del Dueño». Cuerpo centrado: la acción en una sola línea 20/700, con mayúscula al inicio y sin «Para…» delante («Descuento al ticket», «Cobro a mano de $1.250,50»; decisión del Dueño, 2026-12-15, reemplaza el «Para hacer un / descuento al ticket» del artboard). Cuatro puntos de 20 px separados 16: lleno `bg-tinta`, vacío con borde 2 px `apagado`. Teclado propio que ocupa el resto: 3×4, radio 12, 28/700, orden `1 2 3 / 4 5 6 / 7 8 9 / (vacío) 0 ⌫`. Pie: «Aceptar» primario de 60 a todo el ancho. Dónde se anuncia antes: el botón termina en « · PIN» («Devolver $4.500 · PIN»), el ítem de menú lleva la nota «pide PIN», o una línea «El descuento pide el PIN del Dueño.».
 
 ### 3.8 Insignias de estado
 
@@ -214,6 +214,7 @@ Menú: sobre el velo, `bg-superficie`, radio 14–16, `shadow-modal`, relleno 8�
 
 ## 4. Tono de los textos
 
+- **Menos texto (decisión del Dueño, 2026-12-15; manda sobre las reglas de abajo):** una idea por aviso. No se repite lo que la pantalla ya muestra (quién opera, la hora de un botón, el título). No se explica cómo funciona el sistema ni qué hace cada rol. Sin descripciones debajo del `h2` ni subtítulos en filas que no agregan un dato. Si se puede decir en tres palabras («Demasiados intentos.», «PIN incorrecto.», «Todavía no hay cajeros.»), no se usan diez. «Qué hacer» y «primero tranquiliza» solo cuando el cajero no lo deduce solo y hay plata en juego. Toda línea empieza con mayúscula.
 - **Voseo, imperativo y corto:** «Escaneá o escribí un código», «Elegí cuáles imprimir», «Contá el efectivo del cajón», «Decidí si es una venta para facturarla».
 - **Qué pasó + qué hacer**, en dos frases con punto: «El QR venció sin pago. No se cobró nada. Podés generar otro o elegir otro medio.»
 - **Primero tranquiliza:** «La venta quedó guardada.», «Se puede seguir vendiendo.», «Las ventas ya están cobradas; esto es solo el comprobante.»

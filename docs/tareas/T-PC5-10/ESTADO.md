@@ -10,7 +10,7 @@
 | Marcas | ninguna (pantalla diferida: [Frontend]) |
 | Modo | backend (nivel 4) |
 | Riesgo | alto (migración, clave de IA, proveedor externo) — abogado del diablo hecho |
-| Diseño | no aplica (modo backend) |
+| Diseño | aprobado (Dueño, 2026-12-16) — 24 artboards, ../pos-rediseno/bocetos/T-PC5-10/ |
 | Revisores previstos | revisor-alcance, verificador, revisor-datos, revisor-seguridad, revisor-pruebas, revisor-dinero |
 | Reservas | migración 0045, ADR 0058 (asistente) y 0059 (function calling) |
 

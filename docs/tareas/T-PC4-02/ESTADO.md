@@ -11,6 +11,7 @@
 | Modo | backend (autonomía nivel 2: el plan lo aprueba el Dueño) |
 | Riesgo | (se anota al terminar F2) |
 | Revisores previstos | revisor-alcance, verificador, revisor-seguridad, revisor-datos |
+| Diseño | aprobado (Dueño, 2026-12-15) — 22 artboards en ../pos-rediseno/bocetos/T-PC4-02/, con los textos acortados |
 
 ## Preguntas abiertas
 - (ninguna)
