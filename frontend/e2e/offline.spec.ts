@@ -43,8 +43,8 @@ test('offline: solo mismo origen', async ({ page }) => {
   // Sin errores de consola (incluye 404 de recursos, p. ej. un favicon que falte).
   expect(erroresConsola).toEqual([])
 
-  // Fuentes del sistema: ninguna @font-face (ni remota ni empaquetada).
-  expect(await page.evaluate(() => [...document.fonts].map((f) => f.family))).toEqual([])
+  // T-DIS-07 (ADR 0076): la única @font-face es Inter, empaquetada (mismo origen: los pedidos ajenos ya se controlan arriba).
+  expect(await page.evaluate(() => [...document.fonts].map((f) => f.family))).toEqual(['Inter'])
 })
 
 // T-PC1-22 (RF-64, RF-47, CP-42): el informe y la consulta andan sin internet.

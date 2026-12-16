@@ -1,5 +1,17 @@
-/* Tailwind 4 y base de la caja. Fuentes del sistema (offline, sin @font-face). */
+/* Tailwind 4 y base de la caja. Estilo «Almacén» (ADR 0076, T-DIS-07): colores, radios y letra Inter.
+   La letra va incluida en la app (solo el subset latin, @fontsource-variable/inter 5.3.2, OFL en
+   docs/licencias/inter-OFL.txt); nada se baja en tiempo de ejecución y, si falta el archivo, sigue la del sistema. */
 @import 'tailwindcss';
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
 
 html,
 body {
@@ -13,17 +25,20 @@ textarea {
   user-select: text;
 }
 
-/* Sistema «Mostrador» (T-DIS-02, tanda 0). Ningún componente lo usa todavía.
+/* Sistema «Almacén» (ADR 0076; antes «Mostrador», T-DIS-02). Mismos nombres, valores de la guía §1.
    Tailwind 4 solo emite las variables de @theme que se usan. */
 @theme {
-  --color-fondo: #f4f3ef;
+  --color-fondo: #f3eee3;
   --color-superficie: #ffffff;
-  --color-superficie-2: #eceae4;
-  --color-borde: #d6d3cb;
-  --color-borde-fuerte: #c9c5bb;
-  --color-tinta: #1b1d1f;
-  --color-tinta-2: #4a4d51;
-  --color-tinta-3: #6f7276;
+  --color-superficie-2: #ede6d8;
+  --color-borde: #dcd3c1;
+  --color-borde-fuerte: #cfc4ae;
+  --color-tinta: #20251f;
+  --color-tinta-2: #50564d;
+  --color-tinta-3: #656b61;
+  /* Cabecera de la caja, menú lateral, botón primario y pestaña activa (guía Almacén §1). */
+  --color-marca: #123f33;
+  --color-marca-oscuro: #0c2d24;
   --color-cobrar: #0f7f5c;
   --color-cobrar-oscuro: #0a6247;
   --color-exito: #0e6b4f;
@@ -35,11 +50,29 @@ textarea {
   --color-factura: #5b3ba3;
   --color-destacado: #fff1c2;
   --color-seleccion: #eef3fc;
-  --color-suave: #faf9f6;
+  --color-suave: #faf7f0;
   /* Texto de pestaña no elegida y notas del lienzo de los modales (T-DIS-04). */
-  --color-tinta-suave: #3a3d40;
+  --color-tinta-suave: #3b4139;
   /* Borde de los puntos vacíos del PIN (lienzo PIN). */
-  --color-punto-vacio: #8c8b87;
+  --color-punto-vacio: #868c82;
+
+  /* Rubros: color y tinte (guía §1). Uno sin color propio usa el neutro. */
+  --color-rubro-fiambreria: #b94f78;
+  --color-rubro-fiambreria-tinte: #f9e9f0;
+  --color-rubro-panaderia: #a06a1f;
+  --color-rubro-panaderia-tinte: #f7eddc;
+  --color-rubro-verduleria: #6f8222;
+  --color-rubro-verduleria-tinte: #f0f3dd;
+  --color-rubro-almacen: #4a6fa5;
+  --color-rubro-almacen-tinte: #e8eff8;
+  --color-rubro-bebidas: #24808d;
+  --color-rubro-bebidas-tinte: #e0f1f3;
+  --color-rubro-lacteos: #7563b0;
+  --color-rubro-lacteos-tinte: #eeebf8;
+  --color-rubro-perfumeria: #7b706a;
+  --color-rubro-perfumeria-tinte: #efece9;
+  --color-rubro-neutro: #50564d;
+  --color-rubro-neutro-tinte: #ede6d8;
 
   /* Tintes de aviso por familia: fondo / borde / texto */
   --color-info-fondo: #e4ecfa;
@@ -61,7 +94,7 @@ textarea {
 
   /* Fuentes: nombres propios. No se pisa --font-sans para no mover el
      ancho del texto de las pantallas de gestión; la caja usa font-caja. */
-  --font-caja: system-ui, 'Segoe UI', Ubuntu, Cantarell, 'Noto Sans', sans-serif;
+  --font-caja: 'Inter', system-ui, 'Segoe UI', Ubuntu, Cantarell, 'Noto Sans', sans-serif;
   --font-caja-mono: ui-monospace, 'DejaVu Sans Mono', monospace;
 
   --text-importe-xl: 44px;
@@ -83,9 +116,9 @@ textarea {
 
   --radius-tecla: 6px;
   --radius-boton: 10px;
-  --radius-tarjeta: 12px;
+  --radius-tarjeta: 16px;
   --radius-panel: 14px;
-  --radius-modal: 16px;
+  --radius-modal: 20px;
 
   --shadow-menu: 0 10px 30px rgb(0 0 0 / 0.18);
   --shadow-modal: 0 1px 2px rgb(27 29 31 / 0.12), 0 12px 32px rgb(27 29 31 / 0.25);

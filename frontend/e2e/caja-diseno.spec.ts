@@ -11,7 +11,7 @@
 //   - Sin etiqueta MODAL visible (indicador-modo queda en el DOM, sin ocupar espacio), sin texto «Conectado»; «Sin conexión con el
 //     sistema» (sin «Reintentando…») cuando se corta el WebSocket.
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test'
-import { EAN_COCA, abrirEmparejada, asegurarCocaCola, asegurarTurnoAbierto, contarTonosError, escanearConLector, limpiarTicketSiExiste, tonosError } from './ayudas'
+import { EAN_COCA, abrirEmparejada, esperarLetra, asegurarCocaCola, asegurarTurnoAbierto, contarTonosError, escanearConLector, limpiarTicketSiExiste, tonosError } from './ayudas'
 
 const codigo = (page: Page) => page.locator('#campo-codigo')
 const enCodigo = (page: Page) => page.evaluate(() => document.activeElement?.id ?? '')
@@ -222,4 +222,25 @@ test('menús: con un menú abierto el lector se ignora con error y un atajo lo c
   await expect(page.getByRole('dialog')).toBeVisible()
   await expect(page.getByTestId('menu-caja-y-cierres')).toHaveCount(0)
   await page.keyboard.press('Escape')
+})
+
+// T-DIS-07 tanda 0, ADR 0076: Inter va incluida en el binario (solo el subset latin); nada sale de 127.0.0.1.
+test('letra: Inter se sirve desde el binario y la caja la usa, sin pedidos externos', async ({ page }) => {
+  const externos: string[] = []
+  const fuentes: { url: string; estado: number; tipo: string }[] = []
+  page.on('request', (r) => {
+    if (!/^(http:\/\/127\.0\.0\.1|ws:\/\/127\.0\.0\.1|data:|blob:)/.test(r.url())) externos.push(r.url())
+  })
+  page.on('response', (r) => {
+    if (r.url().endsWith('.woff2')) fuentes.push({ url: r.url(), estado: r.status(), tipo: r.headers()['content-type'] ?? '' })
+  })
+  await abrirEmparejada(page)
+  await esperarLetra(page)
+  expect(await page.evaluate(() => document.fonts.check('700 16px Inter'))).toBe(true)
+  const familia = await page.evaluate(() => getComputedStyle(document.querySelector('.caja') ?? document.body).fontFamily)
+  expect(familia.startsWith('Inter')).toBe(true)
+  expect(fuentes.length).toBe(1)
+  expect(fuentes[0].estado).toBe(200)
+  expect(fuentes[0].url).toContain('inter-latin-wght-normal')
+  expect(externos).toEqual([])
 })

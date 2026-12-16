@@ -79,6 +79,18 @@ export async function abrirEmparejada(page: Page): Promise<void> {
   await emparejar(page)
   await expect(tituloCaja(page)).toBeVisible()
   await esperarConectada(page)
+  await esperarLetra(page)
+}
+
+/**
+ * Espera a que Inter termine de cargar (T-DIS-07): las medidas de las specs no dependen de que el cambio
+ * de letra (swap) llegue a mitad de la prueba.
+ */
+export async function esperarLetra(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    await document.fonts.load('400 16px Inter')
+    await document.fonts.ready
+  })
 }
 
 /** Milisegundos entre teclas del lector simulado (muy por debajo de 50 ms). */
