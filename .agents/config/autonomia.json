@@ -1,7 +1,7 @@
 {
   "_comentario": "Hasta dónde trabajan los agentes sin el Dueño. Cambialo con /pos:autonomia, con `make autonomia` o a mano: vale desde la próxima vuelta, sin commit ni reinicio. Modos: backend · diseno · frontend · completo. Niveles: 1 con vos · 2 planes tuyos · 3 etapa sola · 4 hasta el límite (.agents/ORQUESTADOR.md §12).",
   "nivel": 4,
-  "limite": "PC-5",
+  "limite": "PC-6",
   "modo": "backend",
   "carriles": 3,
   "hora_corte": "",

@@ -27,7 +27,7 @@ sqlite3 -readonly /var/lib/pos/pos.db "SELECT COUNT(*) FROM outbox WHERE evento 
 - El subcomando `pos-server homologacion` **no escribe** en la base del local, pero la caja con `POS_ARCA=homologacion` sí. Por eso el chequeo es obligatorio aunque el subcomando haya corrido en una carpeta aparte.
 
 ## 2. Fijar `POS_ARCA=produccion`
-- **Importante:** si la variable no está, el backend usa `homologacion` por defecto. En producción tiene que estar **fijada en `produccion`** en el arranque del servicio. La fija el instalador (PC-6).
+- **Importante:** si la variable no está, el backend usa `homologacion` por defecto. En producción tiene que estar **fijada en `produccion`** en el arranque del servicio. La fija el instalador (T-PC6-17).
 - Cualquier otro valor distinto de `produccion` o `homologacion` corta el arranque (ADR 0037). `falso` no sirve en el local.
 - Después de arrancar, pedí en el registro la línea de ARCA: tiene que decir `modo=produccion` y las URL `wsaa.afip.gov.ar` (WSAA) y `servicios1.afip.gov.ar` (WSFEv1). Si dice `homologacion` o muestra `wsaahomo`/`wswhomo`, no sigas.
 
