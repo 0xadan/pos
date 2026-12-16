@@ -187,7 +187,9 @@ class Repo(unittest.TestCase):
         self.poner(".agents/config/autonomia.json", json.dumps({"nivel": 4, "limite": "PC-2", "modo": "backend", "carriles": 2}))
         self.env = LIMPIO | {"PATH": f"{self.bin}:{os.environ['PATH']}", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_AUTHOR_NAME": "p",
                              "GIT_AUTHOR_EMAIL": "p@p", "GIT_COMMITTER_NAME": "p", "GIT_COMMITTER_EMAIL": "p@p",
-                             "POS_CARRIL": "c1", "POS_CONTROL": str(self.ctrl / "CONTROL.md"), "POS_TMP_BASE": str(d / "tmp"), "POS_PAUSA": "0.1"}
+                             "POS_CARRIL": "c1", "POS_CONTROL": str(self.ctrl / "CONTROL.md"), "POS_TMP_BASE": str(d / "tmp"), "POS_PAUSA": "0.1",
+                             "TMPDIR": str(d / "tmp")}  # propio: el de un carril contiene a este repo y «../otro.txt» sería escribible
+        (d / "tmp").mkdir()
         self.correr("git", "init", "-q", "-b", "main")
         self.correr("git", "add", "-A")
         self.correr("git", "commit", "-qm", "Docs: base")

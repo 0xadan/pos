@@ -321,6 +321,7 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// Catálogo antes que la IA: el lector de la IA lee por su servicio.
 	svcCatalogo := catalogo.NuevoConConfig(base, catalogosqlite.NuevoRepositorio(base), reloj.Sistema{}, ini.auditoria, cfgImportador)
 	svcCatalogo.FijarConsultorEAN(consultorEANDe(cfg.EAN))
+	svcCatalogo.FijarComercio(comercio.NombreFantasia) // T-PC6-02: encabezado del pedido al proveedor (RF-90)
 	logger.Info("consulta EAN", "modo", cfg.EAN)
 	// Fotos de productos (RF-56): carpeta propia (se crea al guardar la primera, 10.1), fuera del backup (ADR 0053).
 	dirFotos := filepath.Join(cfg.DirDatos, "fotos")
