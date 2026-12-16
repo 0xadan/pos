@@ -4,6 +4,14 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- T-PC6-03: **agenda de proveedores: pagos pendientes, aviso de vencimiento y pedido contra recibido** (solo por dentro; la pantalla llega después). Solo lo ves vos.
+  - Anotás lo que le debés a un proveedor: concepto, monto y fecha de vencimiento. Lo marcás como pagado o lo anulás. Si te equivocás, cargás otro pago: un pago ya pagado o anulado no se vuelve a abrir.
+  - Marcar un pago como pagado no toca la caja: si lo pagaste en efectivo, sigue registrándose con `Y` como hasta ahora.
+  - Te avisa si un pago vence hoy o mañana (advertencia) o si ya venció (grave). El aviso es solo para vos: el Cajero no lo ve.
+  - Al cargar una compra, a mano o desde una boleta, podés elegir un pedido enviado a ese proveedor. Después ves qué faltó, qué llegó de menos, qué llegó de más y qué no habías pedido. Si llegan varias partes, se suman todas. Solo compara: no cambia precios ni costos.
+  - Un pedido se cierra a mano como recibido o anulado. Si ya tiene compras cargadas, solo se puede marcar como recibido.
+  - Si cargás dos veces el mismo pago o la misma compra por un doble toque o un corte, el sistema devuelve la carga ya hecha y no la duplica.
+  - Funciona sin internet. Ver `docs/decisiones/0069-agenda-proveedores-pagos-pendientes.md`.
 - T-PC6-11: **pruebas de fallas y aviso del backup del Cierre Z cortado** (no cambia cómo se usa la caja).
   - Si el programa se corta justo al cerrar la caja (Cierre Z) antes de guardar el backup, al volver a abrir avisa que ese backup no se hizo. Al restaurar un backup en una PC nueva ese aviso no sale por error.
   - Se agregaron pruebas automáticas que cortan el programa de golpe (como un corte de luz) a mitad de una venta, con un cobro QR o Point abierto y durante la impresión. Después revisan que no queden ventas a medias, cobros duplicados ni tickets perdidos.

@@ -12,21 +12,23 @@ import (
 )
 
 const columnasCompra = `id, proveedor_id, usuario_id, fecha, numero_comprobante,
-	total_centavos, origen, archivo_path, created_at`
+	total_centavos, origen, archivo_path, pedido_id, created_at`
 
 func leerCompra(f escaneable) (dominio.Compra, error) {
 	var (
 		c       dominio.Compra
 		numero  sql.NullString
 		archivo sql.NullString
+		pedido  sql.NullInt64
 		creado  string
 	)
 	if err := f.Scan(&c.ID, &c.ProveedorID, &c.UsuarioID, &c.Fecha, &numero,
-		&c.TotalCentavos, &c.Origen, &archivo, &creado); err != nil {
+		&c.TotalCentavos, &c.Origen, &archivo, &pedido, &creado); err != nil {
 		return c, err
 	}
 	c.NumeroComprobante = textoNulo(numero)
 	c.ArchivoPath = textoNulo(archivo)
+	c.PedidoID = enteroNulo[int64](pedido)
 	var err error
 	c.CreatedAt, err = db.LeerFecha(creado)
 	return c, err
@@ -137,9 +139,9 @@ func (*Repositorio) ExisteNumeroCompra(ctx context.Context, q db.Ejecutor, prove
 func (*Repositorio) InsertarCompra(ctx context.Context, q db.Ejecutor, c dominio.Compra, clave string) (int64, error) {
 	f := db.Fecha(c.CreatedAt)
 	r, err := q.ExecContext(ctx, `INSERT INTO compra (proveedor_id, usuario_id, fecha, numero_comprobante,
-		total_centavos, origen, archivo_path, clave_solicitud, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		total_centavos, origen, archivo_path, pedido_id, clave_solicitud, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		c.ProveedorID, c.UsuarioID, c.Fecha, texto(c.NumeroComprobante), c.TotalCentavos, c.Origen,
-		texto(c.ArchivoPath), clave, f)
+		texto(c.ArchivoPath), entero(c.PedidoID), clave, f)
 	if err != nil {
 		if e := traducirUnico(err); errors.Is(e, dominio.ErrBoletaYaCargada) {
 			return 0, e

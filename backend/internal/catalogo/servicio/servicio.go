@@ -229,6 +229,23 @@ type Repositorio interface {
 	// MarcarEnviado pasa un BORRADOR a ENVIADO con su texto, fecha y usuario; false si ya no es BORRADOR.
 	MarcarEnviado(ctx context.Context, q db.Ejecutor, id, usuarioID int64, incluyeCostos bool, texto string, ahora time.Time) (bool, error)
 
+	// Agenda de proveedores (T-PC6-03, RF-90, RF-43).
+	// LeerEstadoPedido: proveedor y estado de un pedido, sin renglones; dominio.ErrNoExiste si no está.
+	LeerEstadoPedido(ctx context.Context, q db.Ejecutor, id int64) (int64, dominio.EstadoPedido, error)
+	ContarComprasDePedido(ctx context.Context, q db.Ejecutor, id int64) (int64, error)
+	// CerrarPedido pasa un ENVIADO a RECIBIDO o ANULADO; false si ya no es ENVIADO.
+	CerrarPedido(ctx context.Context, q db.Ejecutor, id int64, destino dominio.EstadoPedido, ahora time.Time) (bool, error)
+	// ComprasDePedido: compras vinculadas al pedido (sin ítems), por id.
+	ComprasDePedido(ctx context.Context, q db.Ejecutor, id int64) ([]dominio.Compra, error)
+	// RecibidoDePedido: ítems de las compras vinculadas, en el orden en que se cargaron.
+	RecibidoDePedido(ctx context.Context, q db.Ejecutor, id int64) ([]dominio.CantidadProducto, error)
+	InsertarPago(ctx context.Context, q db.Ejecutor, n NuevoPago) (int64, error)
+	LeerPago(ctx context.Context, q db.Ejecutor, id int64) (PagoFila, error)
+	LeerPagoPorClave(ctx context.Context, q db.Ejecutor, clave string) (PagoFila, bool, error)
+	// ListarPagos: PENDIENTE por vence, id; los finales por cerrado_en, id descendente. Limite 0 = todos.
+	ListarPagos(ctx context.Context, q db.Ejecutor, f FiltroPagos) ([]PagoFila, error)
+	// CerrarPago pasa un PENDIENTE a PAGADO o ANULADO; false si ya no es PENDIENTE.
+	CerrarPago(ctx context.Context, q db.Ejecutor, id int64, destino string, usuarioID int64, ahora time.Time) (bool, error)
 	// Listas de precios de corredores (T-PC6-01, RF-17). Solo agregado.
 	// LeerCargaListaPorClave devuelve la carga con sus ítems y el hash de la solicitud original.
 	LeerCargaListaPorClave(ctx context.Context, q db.Ejecutor, clave string) (c dominio.CargaLista, hash string, ok bool, err error)
