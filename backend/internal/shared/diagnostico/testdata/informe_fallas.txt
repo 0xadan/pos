@@ -1,0 +1,8 @@
+Diagnóstico del POS — 1.2.3 — 16/12/2026 10:32 (hora de Buenos Aires)
+Usuario: arod · servicio: arod · sin unidad pos.service · datos: /srv/pos
+Midiendo con 4.000 productos y un ticket de 50 ítems…
+✅ OK     Impresora: /dev/impresora-prueba es un dispositivo y se puede escribir.
+❌ FALLA  Regla udev: falta /etc/udev/rules.d/99-epson-pos.rules. Corré el instalador.
+⚠ AVISO  Último backup: pos-backup-x.posbkp del 12/12/2026 18:05, 3,2 MiB (hace 4 días).
+❌ FALLA  RAM del backend: no se pudo medir.
+Resultado: 1 OK, 2 fallas, 1 aviso.
