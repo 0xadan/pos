@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"pos/backend/internal/contabilidad/adaptadores/sqlite"
 	"pos/backend/internal/contabilidad/dominio"
@@ -73,6 +74,9 @@ func esElPrimero(t *testing.T, got, primero dominio.ResultadoCobroCC) {
 	if !got.Repetido {
 		t.Error("el reintento no salió como repetido")
 	}
+	if got.FacturableCentavos != primero.FacturableCentavos {
+		t.Errorf("facturable = %d; quiero %d", got.FacturableCentavos, primero.FacturableCentavos)
+	}
 	if !reflect.DeepEqual(got.Pago, primero.Pago) {
 		t.Errorf("pago = %+v\nquiero %+v", got.Pago, primero.Pago)
 	}
@@ -115,6 +119,13 @@ func TestCobroCC_MismoEnvioUnSoloPago(t *testing.T) {
 			if segundo.SaldoAnteriorCentavos != 800_000 || segundo.SaldoActualCentavos != 500_000 || int64(segundo.EfectivoRecibidoCentavos) != c.recibido {
 				t.Errorf("saldos = %d → %d, recibido %d; quiero 800000 → 500000 y %d", segundo.SaldoAnteriorCentavos,
 					segundo.SaldoActualCentavos, segundo.EfectivoRecibidoCentavos, c.recibido)
+			}
+			facturable := int64(300_000) // el cargo no estaba facturado (RN-01)
+			if c.quiero.Eventos == 0 {
+				facturable = 0
+			}
+			if int64(segundo.FacturableCentavos) != facturable {
+				t.Errorf("facturable = %d; quiero %d", segundo.FacturableCentavos, facturable)
 			}
 			esp, err := e.svc.EfectivoEsperadoTurnoAbierto(conCaja(t))
 			if err != nil {
@@ -227,6 +238,28 @@ func TestCobroCC_ClaveConOtrosDatos(t *testing.T) {
 		}
 		e.quiereHuella("otro receptor", huellaCC{1, 1, 1, 1, 1})
 	})
+}
+
+// RN-09, ADR 0041: sin tope el receptor se guarda siempre que hay comprobante; agregarlo en un reintento es otro dato.
+// Si no hay comprobante (el cargo ya estaba facturado) se ignora, igual que en el primer envío.
+func TestCobroCC_ReceptorAgregadoSinTope(t *testing.T) {
+	for nombre, c := range map[string]struct {
+		facturado bool
+		quiero    error
+	}{"con comprobante": {false, dominio.ErrClaveCobroRepetida}, "sin comprobante": {true, nil}} {
+		t.Run(nombre, func(t *testing.T) {
+			e := nuevoCCDigital(t)
+			e.cargo(800_000, c.facturado, time.Minute)
+			cablearReceptorCC(e.svc, 0)
+			e.cobrar(conClave(e.qr(300_000), claveA))
+			antes := e.huella()
+			_, err := e.svc.CobrarCuentaCorriente(conCaja(t), e.cliente, conClave(e.qrCon(300_000, dni(dniJuan)), claveA))
+			if !errors.Is(err, c.quiero) {
+				t.Errorf("error = %v; quiero %v", err, c.quiero)
+			}
+			e.quiereHuella("receptor agregado", antes)
+		})
+	}
 }
 
 // Dos cobros iguales a propósito valen los dos: con claves distintas o sin clave (como hasta ahora).

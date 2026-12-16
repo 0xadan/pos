@@ -32,7 +32,7 @@ Si al cobrar una cuenta (`Alt+W`) se toca dos veces o se corta la respuesta y se
 ## Contrato de la API
 | Ruta | Pide | Devuelve | Errores | PIN |
 | :--- | :--- | :--- | :--- | :--- |
-| `POST /api/clientes/{id}/pagos` | lo de hoy más `"clave_solicitud"?: string` (UUID del cobro, 1 a 100 caracteres) | `201` cobro nuevo; `200` la clave ya estaba con los mismos datos: mismo cuerpo, con el primer cobro | los de hoy; `400 datos_invalidos` «La clave de la solicitud no es válida.» (vacía o larga); `409 clave_repetida` «Ese cobro ya se registró con otros datos. Revisá la cuenta del cliente.» | igual que hoy |
+| `POST /api/clientes/{id}/pagos` | lo de hoy más `"clave_solicitud"?: string` (UUID del cobro; 1 a 100 caracteres ASCII visibles, sin espacios) | `201` cobro nuevo; `200` la clave ya estaba con los mismos datos: mismo cuerpo, con el primer cobro | los de hoy; `400 datos_invalidos` «La clave de la solicitud no es válida.» (vacía, larga o con espacios); `409 clave_repetida` «Ese cobro ya se registró con otros datos. Revisá la cuenta del cliente.» | igual que hoy |
 - Con 200, `cliente` es la ficha vigente: su saldo puede diferir de `saldo_actual_centavos`, que es el del primer cobro.
 - Un error de PIN (`pin_*`, 429) en un reintento no significa que no se cobró: la clave se busca después del PIN.
 - Sin clave (o `null`): se comporta como hoy. Eventos de WebSocket: ninguno nuevo.

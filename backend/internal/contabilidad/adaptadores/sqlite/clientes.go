@@ -486,6 +486,7 @@ func (*Repositorio) CobroCCPorClave(ctx context.Context, q db.Ejecutor, clave st
 		tipo, fecha, movCreado, creado string
 		monto, vuelto, manual          int64
 		movMonto, facturado, anterior  int64
+		facturable                     int64
 	)
 	p, m := &r.Pago, &r.Movimiento
 	err := q.QueryRowContext(ctx, `SELECT
@@ -493,14 +494,15 @@ func (*Repositorio) CobroCCPorClave(ctx context.Context, q db.Ejecutor, clave st
 		p.autorizado_por, p.id_externo, p.marca_tarjeta, p.cuotas, p.lote, p.cupon, p.created_at,
 		m.id, m.cliente_id, m.turno_id, m.usuario_id, m.tipo, m.monto_centavos, m.facturado, m.nota, m.fecha_hora, m.created_at,
 		m.receptor_doc_tipo, m.receptor_doc_nro, m.receptor_condicion_iva,
-		COALESCE((SELECT SUM(a.monto_centavos) FROM movimiento_cc a WHERE a.cliente_id = m.cliente_id AND a.id < m.id), 0)
+		COALESCE((SELECT SUM(a.monto_centavos) FROM movimiento_cc a WHERE a.cliente_id = m.cliente_id AND a.id < m.id), 0),
+		COALESCE((SELECT SUM(i.monto_centavos) FROM imputacion_cc i WHERE i.abono_movimiento_id = m.id AND i.facturable = 1), 0)
 		FROM pago p
 		JOIN movimiento_cc m ON m.id = p.movimiento_cc_id
 		WHERE p.clave_solicitud = ?`, clave).Scan(
 		&p.ID, &p.TurnoID, &cuenta, &p.Medio, &monto, &vuelto, &p.Estado, &manual,
 		&autorizo, &idExterno, &marca, &cuotas, &lote, &cupon, &creado,
 		&m.ID, &m.ClienteID, &turno, &m.UsuarioID, &tipo, &movMonto, &facturado, &nota, &fecha, &movCreado,
-		&rTipo, &rNro, &rCond, &anterior)
+		&rTipo, &rNro, &rCond, &anterior, &facturable)
 	if errors.Is(err, sql.ErrNoRows) {
 		return dominio.ResultadoCobroCC{}, false, nil
 	}
@@ -527,7 +529,7 @@ func (*Repositorio) CobroCCPorClave(ctx context.Context, q db.Ejecutor, clave st
 		return dominio.ResultadoCobroCC{}, false, fmt.Errorf("movimiento %d created_at: %w", m.ID, err)
 	}
 	r.EfectivoRecibidoCentavos = p.MontoCentavos + p.VueltoCentavos
-	r.SaldoAnteriorCentavos = dinero.Centavos(anterior)
+	r.SaldoAnteriorCentavos, r.FacturableCentavos = dinero.Centavos(anterior), dinero.Centavos(facturable)
 	r.SaldoActualCentavos = r.SaldoAnteriorCentavos + m.MontoCentavos
 	return r, true, nil
 }

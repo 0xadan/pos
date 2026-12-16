@@ -308,6 +308,8 @@ type ResultadoCobroCC struct {
 	EfectivoRecibidoCentavos dinero.Centavos
 	SaldoAnteriorCentavos    dinero.Centavos
 	SaldoActualCentavos      dinero.Centavos
+	// FacturableCentavos es lo imputado a cargos sin facturar (0 en efectivo): si es mayor que 0 hay comprobante.
+	FacturableCentavos dinero.Centavos
 	// Repetido: la clave ya estaba y este es el primer cobro; no se escribió nada (ADR 0062).
 	Repetido bool
 }
@@ -469,9 +471,10 @@ func igualOpcional[T comparable](a, b *T) bool {
 }
 
 // EsMismoCobroCC dice si el pedido repite el cobro ya guardado (ADR 0062). Compara valores normalizados: textos sin
-// espacios en los extremos, medio vacío = EFECTIVO y recibido ausente = monto. El receptor se compara solo si el primer
-// cobro lo guardó: cuando no hacía falta se ignoró y no quedó con qué comparar. El PIN no se compara.
-func EsMismoCobroCC(primero ResultadoCobroCC, clienteID int64, p PedidoCobroCC) bool {
+// espacios en los extremos, medio vacío = EFECTIVO y recibido ausente = monto. El PIN no se compara.
+// El receptor se compara si el primer cobro lo guardó. Si no lo guardó, uno nuevo es otro dato solo cuando se habría
+// guardado: hay comprobante y no hay tope (sinTope, ADR 0041). Bajo el tope se ignoró y no quedó con qué comparar.
+func EsMismoCobroCC(primero ResultadoCobroCC, clienteID int64, p PedidoCobroCC, sinTope bool) bool {
 	medio := p.Medio
 	if medio == "" {
 		medio = "EFECTIVO"
@@ -491,7 +494,10 @@ func EsMismoCobroCC(primero ResultadoCobroCC, clienteID int64, p PedidoCobroCC) 
 		!igualOpcional(textoOpcional(pago.Cupon), textoOpcional(p.Cupon))) {
 		return false
 	}
-	return mov.Receptor == nil || igualOpcional(mov.Receptor, p.Receptor)
+	if mov.Receptor == nil {
+		return p.Receptor == nil || !sinTope || primero.FacturableCentavos == 0
+	}
+	return igualOpcional(mov.Receptor, p.Receptor)
 }
 
 // ValidarCobroCC valida el abono, efectivo recibido opcional y nota, y calcula

@@ -334,7 +334,8 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 				return err
 			}
 			if ok {
-				if !dominio.EsMismoCobroCC(primero, clienteID, p) {
+				sinTope := s.receptorCableado() && s.topeReceptor() == 0
+				if !dominio.EsMismoCobroCC(primero, clienteID, p, sinTope) {
 					return dominio.ErrClaveCobroRepetida
 				}
 				primero.Cliente, err = s.clienteConAntiguedad(ctx, tx, clienteID)
@@ -499,6 +500,7 @@ func (s *Servicio) CobrarCuentaCorriente(ctx context.Context, clienteID int64, p
 			EfectivoRecibidoCentavos: val.EfectivoRecibidoCentavos,
 			SaldoAnteriorCentavos:    cliAntes.SaldoCentavos,
 			SaldoActualCentavos:      cliDespues.SaldoCentavos,
+			FacturableCentavos:       facturable,
 		}
 		return nil
 	})

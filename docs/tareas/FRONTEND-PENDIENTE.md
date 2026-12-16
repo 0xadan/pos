@@ -146,6 +146,7 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Teclas: ninguna.
 - Falta probar en pantalla: HU-11 `@PC-5` «Publicar una oferta desde la PC» (imagen y texto al portapapeles en ese orden y WhatsApp Web abierto) y HU-22 `@PC-5` «Oferta en formato Estado» (imagen 1080×1920 con foto, precio y vigencia). Sin CP de PC-5 (CP-27 es AND-3).
 - Notas para el diseño: la imagen se dibuja en el frontend y no se sube (`imagen_path` queda vacío). Avisos (texto sujeto a la aprobación del diseño): oferta en BORRADOR o no vigente («Esta oferta todavía no se aplica en caja»); FINALIZADA se puede redibujar pero no marcar como publicada (409 `oferta_finalizada`); sin portapapeles; sin internet solo falla «Abrir WhatsApp Web» (dibujar y copiar andan offline). Variantes «grilla» y «fin de semana» a definir en el diseño. Operable con mouse y táctil (ADR 0028).
+
 ## T-PC6-15 — Cobro de cuenta corriente sin pagos dobles
 - Pantalla o sección: modal «Cobrar cuenta» de la caja (`components/clientes/ModalCobroCuenta.svelte`, `Alt+W`) y `lib/clientesApi.ts`. Es una pantalla de cobro: la aprueba solo el Dueño.
 - Rutas: `POST /api/clientes/{id}/pagos` con `clave_solicitud` (UUID). Contrato en `docs/tareas/T-PC6-15/02-plan.md`.

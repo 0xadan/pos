@@ -3,7 +3,7 @@
 | Campo | Valor |
 | :--- | :--- |
 | Fase actual | F4 — revisión |
-| Próximo paso | consolidar revisores en 04-revision.md; después make test, lint y e2e entera |
+| Próximo paso | ronda 2 del revisor fiscal, make test, lint y e2e entera; después cierre |
 | Plan aprobado | sí (Dueño delegado, 2026-12-15) |
 | Commit base | 605c659 |
 | Etapa | PC-6 |
