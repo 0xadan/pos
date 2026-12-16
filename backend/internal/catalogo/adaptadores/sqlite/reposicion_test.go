@@ -154,7 +154,7 @@ func TestReposicionSQLite_RotacionYPacks(t *testing.T) {
 
 	v1 := s.venta("Confirmada", dentro)
 	s.linea(v1, yerba, "PRODUCTO", 2000, 12, 0) // 2 packs de 12 = 24 unidades
-	s.linea(v1, jamon, "PESABLE", 3000, 1, 500)  // 2,5 kg netos
+	s.linea(v1, jamon, "PESABLE", 3000, 1, 500) // 2,5 kg netos
 	s.linea(v1, libre, "GENERICO", 1000, 1, 0)
 	s.linea(v1, inactivo, "PRODUCTO", 9000, 1, 0)
 	s.linea(v1, empate1, "PRODUCTO", 5000, 1, 0)
