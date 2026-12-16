@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F5 — verificación |
-| Próximo paso | Verificador: make test, make lint, make test-e2e; después Parada 2 (Dueño delegado, cierre) |
+| Fase actual | F6 — Parada 2 (cierre) |
+| Próximo paso | Veredicto del Dueño delegado sobre el cierre; si APROBADO, F7 e integrar |
 | Plan aprobado | sí (Dueño delegado, ronda 2, 2026-12-16) |
 | Commit base | 56f8e610eb28bbd1dd39aaa2476b4f66fa3057e5 |
 | Etapa | PC-6 |
@@ -33,3 +33,4 @@
 | 2026-12-16 | Claude Code (motor claude) / qa-pruebas + dev-backend | F3 | Tanda 1 en verde (dominio, config, migración 0052); 4 pruebas viejas ajustadas a la migración |
 | 2026-12-16 | Claude Code (motor claude) / dev-backend | F3 | Tanda 2 en verde (go test, lint); F4 lanzada con 5 revisores + documentador en paralelo |
 | 2026-12-16 | Claude Code (motor claude) / 5 revisores + documentador | F4 | Ronda 1: 0 bloqueantes, 2 importantes (mensaje de datos inválidos al modelo; gancho tras rollback) corregidos con pruebas; 6 mutaciones, 0 sobreviven. 0052 corregida en el lugar (solo de la rama; commit con POS_RENUMERAR=1) |
+| 2026-12-16 | Claude Code (motor claude) / verificador | F5 | make test (101 paquetes Go, Vitest 3669, Python 71), make lint y make test-e2e (463/0) en verde; guardarraíles 0/0 |
