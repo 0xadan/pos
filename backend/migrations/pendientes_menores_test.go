@@ -1,4 +1,4 @@
-// RF-56 RN-24 RN-11 PC-5 H6: migración 0047_pendientes_menores.sql (uso de quitar fondo de solo
+// RF-56 RN-24 RN-11 PC-5 H6: migración 0050_pendientes_menores.sql (uso de quitar fondo de solo
 // agregado, trigger de receptor en INSERT de venta, índices de cuit_rubro y dispositivo).
 package migrations_test
 
@@ -7,8 +7,8 @@ import "testing"
 func TestMigracion0047_PendientesMenores(t *testing.T) {
 	f := nuevoFixtureReceptor(t)
 	b := f.b
-	if n := contar(t, b, "SELECT count(*) FROM schema_migraciones WHERE version = 47 AND nombre = '0047_pendientes_menores.sql'"); n != 1 {
-		t.Fatal("falta 0047_pendientes_menores.sql en schema_migraciones")
+	if n := contar(t, b, "SELECT count(*) FROM schema_migraciones WHERE version = 50 AND nombre = '0050_pendientes_menores.sql'"); n != 1 {
+		t.Fatal("falta 0050_pendientes_menores.sql en schema_migraciones")
 	}
 
 	// (b) receptor al insertar la venta: sin receptor pasa, válido pasa, incompleto aborta.

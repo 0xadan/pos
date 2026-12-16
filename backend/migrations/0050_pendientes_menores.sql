@@ -1,4 +1,4 @@
--- 0047_pendientes_menores: pendientes menores de T-PC6-13.
+-- 0050_pendientes_menores: pendientes menores de T-PC6-13.
 -- (a) foto_quitar_fondo_uso: registro de cada «Quitar fondo» pedido (RF-56, RN-24), de solo
 --     agregado; sirve para el tope diario (foto_quitar_fondo_por_dia). Fechas: TEXT en UTC.
 -- (b) venta_receptor_forma_insert: la misma condición que venta_receptor_forma (0021), pero al INSERTAR.

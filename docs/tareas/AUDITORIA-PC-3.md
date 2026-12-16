@@ -64,7 +64,7 @@ Veredicto: CAMBIOS REQUERIDOS (0 BLOQUEANTE · 4 IMPORTANTE · 11 MENOR)
 - [MENOR · descartado (T-PC6-13: `contingencia.go` tiene 738 líneas, menos de 800; criterio del auditor)] H12 `fiscal/servicio/contingencia.go` (738) se acerca a 800 líneas. Propuesta: partirlo en `pendientes.go` (listado), `reenvio.go`, `descarte.go` y `destrabe.go`. *Chico.*
 
 ### Pendientes
-- [MENOR · ✅ mayormente corregido (T-PC6-13: R7 con un único `Warn` por pago sin CUIT; trigger `venta_receptor_forma_insert` e índice `cuit_rubro_rubro` (migración 0047); `TestEmisor_Emitir_DisparaCondiciones`; T-PC3-11 D2 con `TestReanudarSinRubroNuevo`. Arrastres de PC-2: ver AUDITORIA-PC-2)] H13 Menores de `04-revision.md` que nadie retomó:
+- [MENOR · ✅ mayormente corregido (T-PC6-13: R7 con un único `Warn` por pago sin CUIT; trigger `venta_receptor_forma_insert` e índice `cuit_rubro_rubro` (migración 0050); `TestEmisor_Emitir_DisparaCondiciones`; T-PC3-11 D2 con `TestReanudarSinRubroNuevo`. Arrastres de PC-2: ver AUDITORIA-PC-2)] H13 Menores de `04-revision.md` que nadie retomó:
   - T-PC3-04 R7: un pago digital de una cuenta sin CUIT solo deja `Warn` cada 5 min, sin tope.
   - T-PC3-05: el trigger `venta_receptor_forma` es solo `BEFORE UPDATE` (`0021:33`) y no cubre INSERT; falta el índice `cuit_rubro(rubro_id)`; `Condiciones.Disparar` después de emitir no tiene prueba propia.
   - T-PC3-11 D2: `ConfigurarFacturacionCobros` exige un rubro nuevo aunque la cuenta ya tenga uno.
