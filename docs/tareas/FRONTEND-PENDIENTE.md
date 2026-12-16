@@ -100,6 +100,7 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Teclas: ninguna.
 - Falta probar en pantalla: CP-15 (parte de merma): dar de baja y ver el costo en el resumen del período.
 - Notas para el diseño: período por defecto = mes en curso; aviso «costo estimado» cuando `costo_estimado`; cantidad entera para productos por unidad y en kg/g para pesables; estados vacío y error.
+- **Diseño aprobado (Dueño, 2026-12-16). Corrección de backend antes de programar:** `GET /api/mermas` suma `pesable` en cada fila de `mermas` y de `por_producto`, para mostrar «2» o «2,000 kg» sin adivinar.
 ## T-PC5-11 — Sinónimos de búsqueda
 - Pantalla o sección: «Sinónimos de búsqueda» en Configuración o Productos (solo Dueño): lista con término, equivalente o categoría, sentido (↔ / →) y activo; alta de palabra («cloro» ↔ «lavandina», un solo sentido o ambos) y de categoría («fiambre» → Fiambrería); botón para activar y desactivar. La búsqueda de la caja no cambia de pantalla: los resultados llegan mejor ordenados.
 - Rutas: `GET /api/sinonimos?solo_activos=`, `POST /api/sinonimos` (`termino`, `tipo` PALABRA|CATEGORIA, `equivalente`, `categoria_id`, `ambos_sentidos`; todos obligatorios, los que no aplican en `null`/`false`), `POST /api/sinonimos/{id}/activar` y `/desactivar`. Errores: 400 `datos_invalidos` (una sola palabra por lado), 409 `sinonimo_repetido`, 409 `padre_inactivo` (categoría dada de baja), 404 `no_existe`. `PUT /api/configuracion/flags` acepta `busqueda` (`tolerante`, `dias_mas_vendidos` de 1 a 365; aplica al reiniciar) y `Flags.svelte` necesita su etiqueta.
@@ -115,6 +116,7 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Notas para el diseño: la pantalla nunca ejecuta nada; las acciones solo navegan. El resumen y la pantalla muestran los mismos totales.
 - Cambio de H15 (CIERRE-PC-5): en `devoluciones[]`, `facturada` dice si algún medio **devuelto** tenía factura con CAE y `cuit` es el menor CUIT de esos medios; con filtro por CUIT, una devolución de dos medios sale en los dos. `devolucion_sin_nc` puede venir dos veces para la misma devolución (una por medio, cada una con su CUIT y su monto).
 - Cambio de H16 (CIERRE-PC-5): `rechazado` y `pendiente_vencido` también pueden venir de una **Nota de Crédito** trabada (sin pago): `comprobante_id` es la NC, `devolucion_id` o `cobro_recibido_id` dicen qué anula, `monto_centavos` y `monto_comprobante_centavos` son los de la NC y `pantalla` es `contingencia`. Esas vienen con el campo nuevo `nota_credito: true` (se omite en las demás): el texto de la pantalla habla de «Nota de Crédito» en vez de «comprobante».
+- **Diseño aprobado (Dueño, 2026-12-16). Corrección de backend antes de programar:** en `devoluciones[]`, el estado de la Nota de Crédito (con CAE, en trámite, rechazada) y no solo la cantidad, para no mostrar «✓ Con Nota de Crédito» con una NC trabada. En pantalla, «Pedidas con C» pasa a «Facturado con C».
 
 ## T-PC5-06 — Ranking, rentabilidad neta y mapa de productos
 - Pantalla o sección: «Rentabilidad» en Informes (Dueño): selector de período, ranking por producto y por rubro con ganancia, comisión y neta, marcas «real» o «estimada» (`ganancia_tipo`, `comision_tipo`), totales, comisiones aparte (cuenta corriente, cobros recibidos, ventas sin productos) y avisos de cuentas sin comisión; «Mapa de productos» (30 o 60 días) con los cuatro grupos; y en Configuración › Cuentas de cobro, «Comisiones» por medio y cuotas con historial y alta con PIN.
@@ -123,6 +125,7 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Mensajes: 400 `datos_invalidos` («Elegí 30 o 60 días.», «Esa fecha no es válida.», «Elegí un período de hasta un año.», los de la comisión del plan), 409 `cuenta_inactiva`, `pin_requerido`; los textos de los avisos vienen en `avisos[].mensaje`.
 - Falta probar en pantalla: HU-12 `@PC-5` «La rentabilidad neta descuenta la comisión» y «Mapa de productos»; CP-66 y CP-67.
 - Notas para el diseño: la categoría `SIN_CLASIFICAR` no se lista salvo que el producto haya vendido; `capital_parado` no existe todavía (lo suma T-PC6-04).
+- **Diseño aprobado (Dueño, 2026-12-16). Corrección de backend antes de programar:** el error de la comisión fuera de rango dice «La comisión va de 0 % a 100 %.» (hoy habla de puntos básicos). La píldora «Este mes» se suma al componente de período compartido.
 
 
 ## T-PC5-10 — Asistente IA de consultas
@@ -139,7 +142,6 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Falta probar en pantalla: HU-11 `@PC-5` «Combo sugerido desde las ventas» y CP-61 (Playwright: ver la sugerencia 120/35, crear el borrador y ver que la caja no cambia hasta activarlo).
 - Notas para el diseño: mostrar el resultado como «real» solo cuando `final` es verdadero (antes, «parcial»); marcas visibles «costo estimado» y «bajo el piso» (`conjunto.cumple_piso`); sugerencia solapada (`solapa_con_oferta_id`) no aceptable.
 
-- Corrección del backend pedida por el Dueño (2026-12-15, al aprobar el diseño), antes de programar esta pantalla: `texto_propuesto` de `GET /api/ofertas/{id}/publicacion` no repite la oferta — «¡Oferta! <título>» y en otra línea `vigencia_texto` (hoy suma una segunda línea con cantidad, producto y precio). Aviso de oferta en borrador o vencida: «Esta oferta no está vigente.».
 
 ## T-PC5-03 — Carteles de ofertas (A4/PDF y Epson 80 mm)
 - Pantalla o sección: botón «Cartel» en cada oferta de la pantalla de Ofertas (lista y detalle), solo para el Dueño.
@@ -154,3 +156,4 @@ Una entrada por tarea, siempre con este formato (se agregan al final; dos carril
 - Teclas: ninguna.
 - Falta probar en pantalla: HU-11 `@PC-5` «Publicar una oferta desde la PC» (imagen y texto al portapapeles en ese orden y WhatsApp Web abierto) y HU-22 `@PC-5` «Oferta en formato Estado» (imagen 1080×1920 con foto, precio y vigencia). Sin CP de PC-5 (CP-27 es AND-3).
 - Notas para el diseño: la imagen se dibuja en el frontend y no se sube (`imagen_path` queda vacío). Avisos (texto sujeto a la aprobación del diseño): oferta en BORRADOR o no vigente («Esta oferta todavía no se aplica en caja»); FINALIZADA se puede redibujar pero no marcar como publicada (409 `oferta_finalizada`); sin portapapeles; sin internet solo falla «Abrir WhatsApp Web» (dibujar y copiar andan offline). Variantes «grilla» y «fin de semana» a definir en el diseño. Operable con mouse y táctil (ADR 0028).
+- Corrección del backend pedida por el Dueño (2026-12-15, al aprobar el diseño), antes de programar esta pantalla: `texto_propuesto` de `GET /api/ofertas/{id}/publicacion` no repite la oferta — «¡Oferta! <título>» y en otra línea `vigencia_texto` (hoy suma una segunda línea con cantidad, producto y precio). Aviso de oferta en borrador o vencida: «Esta oferta no está vigente.».
