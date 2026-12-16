@@ -3,7 +3,7 @@
 Modo backend (§12.2): backend y API cerrados; la pantalla queda en `docs/tareas/FRONTEND-PENDIENTE.md`. Estado propuesto: `cerrada salvo [Frontend]`. Riesgo alto (migración, IA externa, ofertas con piso): revisión en F4 (alcance, datos, seguridad, pruebas, dinero) y verificador en F5.
 
 ## Qué se hizo
-- Migración `0052_asistente_borradores.sql` (provisoria, solo hacia adelante y de solo agregado): `asistente_adjunto`; `cola_etiqueta.origen` y `asistente_paso_id` con triggers; guardas de `oferta.asistente_paso_id`; `lectura_boleta.asistente_adjunto_id`; `lectura_boleta_revision`; `UNIQUE(mensaje_id, numero)` en `asistente_paso`.
+- Migración `0053_asistente_borradores.sql` (provisoria, solo hacia adelante y de solo agregado): `asistente_adjunto`; `cola_etiqueta.origen` y `asistente_paso_id` con triggers; guardas de `oferta.asistente_paso_id`; `lectura_boleta.asistente_adjunto_id`; `lectura_boleta_revision`; `UNIQUE(mensaje_id, numero)` en `asistente_paso`.
 - Dominio de `compras_ia`: `ClaseBorrador`, `TipoListaEnteros` (≤ 20, sin repetidos), los cinco nombres nuevos y el catálogo de 16 funciones (12 de lectura y 4 de borrador). El catálogo acepta BORRADOR solo para esos cuatro nombres.
 - Gancho en `catalogo` (`EncolarEtiquetasAsistente`, `CrearPedidoAsistente`) y `ofertas` (`CrearBorradorAsistente`): el paso y el borrador se escriben en la misma transacción (un paso por llamada).
 - Servicio del asistente: foto adjunta al pedido, topes por pedido y por día (`config/ia.json` → `asistente.borradores`), `borradores` en la respuesta desde los pasos OK en cualquier estado final, errores tipados al modelo y genérico para el resto. `cargar_boleta` corta antes de leer si quedan menos de 60 s.

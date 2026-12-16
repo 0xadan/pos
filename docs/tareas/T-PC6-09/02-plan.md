@@ -8,7 +8,7 @@ El Dueño le pide al asistente (solo él, con PIN) que deje cosas **preparadas, 
 ## Archivos
 | Archivo | N/M | Para qué |
 | :--- | :--- | :--- |
-| `backend/migrations/0052_asistente_borradores.sql` (número provisorio) | N | `asistente_adjunto`; `cola_etiqueta.origen`/`asistente_paso_id`; guardas de `oferta.asistente_paso_id`; `lectura_boleta.asistente_adjunto_id`; `lectura_boleta_revision` |
+| `backend/migrations/0053_asistente_borradores.sql` (número provisorio) | N | `asistente_adjunto`; `cola_etiqueta.origen`/`asistente_paso_id`; guardas de `oferta.asistente_paso_id`; `lectura_boleta.asistente_adjunto_id`; `lectura_boleta_revision` |
 | `compras_ia/dominio/asistente.go`, `argumentos.go`, `catalogo_asistente.go` | M | `ClaseBorrador`, `TipoListaEnteros` (≤ 20, sin repetidos), 5 nombres nuevos; el catálogo acepta BORRADOR **solo** para los 4 nombres de la lista fija |
 | `compras_ia/dominio/registro_asistente.go`, `errores.go` | M | `AdjuntoAsistente`; errores nuevos (sin adjunto, tope por pedido, sin tiempo) |
 | `compras_ia/servicio/asistente.go` | M | Foto adjunta en el pedido, `HerramientaBorrador` + `PasoEnCurso{MensajeID, Foto, Registrar, Restante}`, topes por pedido, `Borradores` en la respuesta, instrucción ampliada |
@@ -38,7 +38,7 @@ El Dueño le pide al asistente (solo él, con PIN) que deje cosas **preparadas, 
 - **Errores al modelo (CP-54):** de una función BORRADOR solo vuelve al modelo el mensaje de una **lista cerrada de errores de dominio tipados** (bajo piso, solape, proveedor ambiguo/inexistente, sin ítems, sin adjunto, sin tiempo, topes, cupo de boletas); cualquier otro error vuelve como el genérico de hoy («No se pudo hacer la consulta.»). Nunca texto leído de la boleta.
 - **Borradores en todo estado final:** `borradores` de la respuesta se arma desde los pasos OK registrados del pedido en **cualquier** estado final (`RESPONDIDO`, `CORTADO_PASOS`, `CORTADO_TIEMPO`, `CANCELADO`, `SIN_CONEXION`, `ERROR`), para que una lectura o un borrador guardado justo antes del corte siempre se pueda abrir. El cupo diario y los 6 pasos/90 s siguen igual (CP-57).
 - **Adjunto** (`POST /api/asistente/mensajes` multipart): chequeos en este orden, sin registrar nada antes: Dueño verificado → flags → clave → texto → foto (≤ 10 MiB, JPEG/PNG por bytes mágicos, proveedor activo) → conversación → ocupado → cupo. El `asistente_adjunto` se inserta en la misma tx que el pedido. Al modelo le llega, pegado al texto del Dueño, solo «[Adjunto: foto de una boleta de proveedor.]». La foto va únicamente al lector de boletas con esquema (ADR 0057), nunca al `Conversador`.
-- **Datos — migración 0052** (provisorio; reservar con `reservar.py`; triggers como 0045):
+- **Datos — migración 0053** (provisorio; reservar con `reservar.py`; triggers como 0045):
   - `asistente_adjunto(id, conversacion_id FK, mensaje_id FK UNIQUE, tipo CHECK IN ('BOLETA'), proveedor_id FK, mime CHECK IN ('image/jpeg','image/png'), bytes 1–10485760, sha256 64 hex, created_at)`. Solo agregado. Sin ruta de archivo: la foto persiste como pendiente de la lectura (`boletas/pendientes/<token>`, fuera del backup). 7.2 no da columnas → **requiere ADR**.
   - `cola_etiqueta`: `ADD COLUMN origen TEXT NOT NULL DEFAULT 'MANUAL' CHECK (origen IN ('MANUAL','ASISTENTE'))` y `ADD COLUMN asistente_paso_id INTEGER REFERENCES asistente_paso(id)` (nombres de 7.2). Triggers: al insertar, `MANUAL ⇔ paso NULL`; al actualizar, solo `(MANUAL,NULL) → (ASISTENTE,id)` y después inmutables. Índice parcial por `asistente_paso_id`.
   - `oferta.asistente_paso_id` (0039, sin FK): trigger que exige que el paso exista, solo se fija una vez y solo con `origen='ASISTENTE'`; `origen` inmutable.
@@ -111,4 +111,4 @@ revisor-alcance, revisor-datos, revisor-seguridad, revisor-pruebas, revisor-dine
 
 ## Cambios de la Parada 1
 Ronda 1: Dueño delegado `CAMBIOS` (propuesta 0048 por el desvío de 7.2; CLAUDE.md Stack y Red; FRONTEND-PENDIENTE; `vence_en`; prueba CP-57) y abogado del diablo `CAMBIOS` (borradores en todo estado final y umbral 60 s; `UNIQUE(mensaje_id, numero)`; tope diario; errores tipados al modelo; solape y `ya_habia` dentro de la tx). Todos incorporados arriba.
-Ronda 2: Dueño delegado `APROBADO`; ajustes menores aplicados (60 s en Riesgos, rangos diarios en la prueba de config, cuenta 12 + 4). Números reservados: ADR 0073, propuesta 0048, migración 0052 (provisoria).
+Ronda 2: Dueño delegado `APROBADO`; ajustes menores aplicados (60 s en Riesgos, rangos diarios en la prueba de config, cuenta 12 + 4). Números reservados: ADR 0073, propuesta 0048, migración 0053 (provisoria).

@@ -64,7 +64,7 @@ En `COLA_ETIQUETA` y `OFERTA`: sin cambios (`origen` y `asistente_paso_id` ya es
 ## Impacto
 - Requisitos / CP: RF-83 (sin cambio de texto); RF-41 (la foto del asistente sigue la regla de la lectura de boletas); RNF-14 (`ASISTENTE_ADJUNTO` y `LECTURA_BOLETA_REVISION` entran en la lista de solo agregado). CP-54, CP-56 y CP-57 sin cambio de texto. Sin estados nuevos en 7.4.
 - Tareas del plan: T-PC6-09 (implementada en backend; pantalla pendiente en `docs/tareas/FRONTEND-PENDIENTE.md`).
-- Código ya hecho: migración `0052_asistente_borradores.sql` (provisoria) con esas tablas y columnas, y `TestEsquema_TablasStrict` y `TestMigracion0052_*`. Si se aprueba, el código no cambia. Si se cambia la forma de la compra, habría que tocar el alta de compras, y eso lo decide el Dueño.
+- Código ya hecho: migración `0053_asistente_borradores.sql` (provisoria) con esas tablas y columnas, y `TestEsquema_TablasStrict` y `TestMigracion0052_*`. Si se aprueba, el código no cambia. Si se cambia la forma de la compra, habría que tocar el alta de compras, y eso lo decide el Dueño.
 
 ## Alternativas
 - No aprobar: el maestro queda sin `ASISTENTE_ADJUNTO` con columnas y con un `origen`/FK de `COMPRA` que el código no usa. No bloquea nada del código (como la 0032).

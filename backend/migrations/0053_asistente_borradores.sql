@@ -1,4 +1,4 @@
--- 0052_asistente_borradores: asistente IA, borradores (T-PC6-09, tanda 1).
+-- 0053_asistente_borradores: asistente IA, borradores (T-PC6-09, tanda 1).
 -- Documento maestro 7.2, RF-83, RN-24, ADR 0058.
 -- Fechas: TEXT en UTC con formato 2006-01-02T15:04:05.000Z, controlado con CHECK.
 -- asistente_adjunto y lectura_boleta_revision son tablas de registro: solo agregado.

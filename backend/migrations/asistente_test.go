@@ -144,7 +144,7 @@ func TestMigracion0052_SobreBaseConPasos(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, e := range entradas {
-		if e.Name() >= "0052" {
+		if e.Name() >= "0053" {
 			continue
 		}
 		raw, err := fs.ReadFile(migrations.Archivos, e.Name())

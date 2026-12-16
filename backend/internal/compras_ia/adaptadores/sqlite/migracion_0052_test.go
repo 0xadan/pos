@@ -1,4 +1,4 @@
-// RF-83 RN-24 7.2: migración 0052_asistente_borradores (T-PC6-09, tanda 1).
+// RF-83 RN-24 7.2: migración 0053_asistente_borradores (T-PC6-09, tanda 1).
 // Guardas de datos del plan, sección «Datos»: asistente_adjunto solo agregado;
 // cola_etiqueta.origen/asistente_paso_id coherentes y con transición única;
 // oferta.asistente_paso_id con paso existente, una sola vez y solo ASISTENTE;

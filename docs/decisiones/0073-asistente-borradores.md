@@ -63,7 +63,7 @@ El maestro (7.2) ya prevé `ASISTENTE_PASO`, `origen` y `asistente_paso_id` en `
 
 10. **Vínculo de pedido solo en el paso.** `PEDIDO_PROVEEDOR` no gana columnas: el vínculo con el asistente vive en el resultado del `asistente_paso` (`pedido_id`, `ya_habia`). Un pedido BORRADOR se edita o descarta como cualquier otro.
 
-11. **Datos (migración `0052_asistente_borradores.sql`, provisoria hasta el cierre).** `asistente_adjunto` (solo agregado, sin ruta de archivo); `cola_etiqueta.origen` y `asistente_paso_id` (nombres de 7.2; triggers: `MANUAL ⇔ paso NULL`, y después solo `(MANUAL,NULL) → (ASISTENTE,id)`); guardas en `oferta.asistente_paso_id` (existe, solo se fija una vez y con `origen='ASISTENTE'`); `lectura_boleta.asistente_adjunto_id`; `lectura_boleta_revision`; `UNIQUE(mensaje_id, numero)` en `asistente_paso` (un paso por número aunque el gancho y el bucle se crucen). Sin dependencias nuevas.
+11. **Datos (migración `0053_asistente_borradores.sql`, provisoria hasta el cierre).** `asistente_adjunto` (solo agregado, sin ruta de archivo); `cola_etiqueta.origen` y `asistente_paso_id` (nombres de 7.2; triggers: `MANUAL ⇔ paso NULL`, y después solo `(MANUAL,NULL) → (ASISTENTE,id)`); guardas en `oferta.asistente_paso_id` (existe, solo se fija una vez y con `origen='ASISTENTE'`); `lectura_boleta.asistente_adjunto_id`; `lectura_boleta_revision`; `UNIQUE(mensaje_id, numero)` en `asistente_paso` (un paso por número aunque el gancho y el bucle se crucen). Sin dependencias nuevas.
 
 12. **Permisos y auditoría.** Todas las rutas son solo del Dueño (`permisos.Vedadas`; Cajero → `403 sin_permiso` sin llamar a la IA). Crear un borrador **no** es acción de RN-21: cero filas en `log_auditoria`. Confirmar sigue igual (`COSTO_CAMBIADO`, `OFERTA_BAJO_PISO`, PIN).
 
@@ -83,5 +83,5 @@ El maestro (7.2) ya prevé `ASISTENTE_PASO`, `origen` y `asistente_paso_id` en `
 
 ## Cómo se revierte
 - Código: sacar las cuatro funciones de borrador del catálogo (`Todas` vuelve a 12) y la ruta multipart; los pasos ya guardados se conservan.
-- Datos: la migración `0052` es solo hacia adelante y de solo agregado; no se borra nada. Si hace falta volver atrás, se restaura el backup previo (RF-74).
+- Datos: la migración `0053` es solo hacia adelante y de solo agregado; no se borra nada. Si hace falta volver atrás, se restaura el backup previo (RF-74).
 - Un borrador ya creado queda como cualquier borrador: se descarta a mano desde su pantalla (oferta o pedido), o queda en la cola (etiquetas) hasta imprimirlo o descartarlo.
