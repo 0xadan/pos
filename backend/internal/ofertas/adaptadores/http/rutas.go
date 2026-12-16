@@ -42,6 +42,13 @@ func Rutas(svc *servicio.Servicio, logger *slog.Logger) servidor.Registrador {
 		mux.HandleFunc("POST /api/ofertas/sugerencias/aceptar", m.aceptarSugerencia)
 		mux.HandleFunc("GET /api/ofertas/{id}/resultado", m.resultado)
 		mux.HandleFunc("GET /api/ofertas/{id}/cartel.pdf", m.cartel)
+		mux.HandleFunc("GET /api/ofertas/{id}/cartel", m.partesCartel)
+		mux.HandleFunc("GET /api/ofertas/carteles", m.cartelesLote)
+		mux.HandleFunc("POST /api/carteles/imprimir", m.imprimirCartel)
+		mux.HandleFunc("GET /api/carteles", m.listarCarteles)
+		mux.HandleFunc("POST /api/carteles/pdf", m.cartelesPDF)
+		mux.HandleFunc("POST /api/carteles/{id}/imprimir", m.reintentarCartel)
+		mux.HandleFunc("POST /api/carteles/{id}/descartar", m.descartarCartel)
 		mux.HandleFunc("GET /api/ofertas/{id}/publicacion", m.publicacion)
 		mux.HandleFunc("POST /api/ofertas/{id}/publicada", m.publicada)
 		mux.HandleFunc("GET /api/ofertas/{id}", m.ver)
@@ -59,6 +66,10 @@ func estadoDe(codigo string) int {
 		return http.StatusForbidden
 	case dominio.CodigoNoExiste:
 		return http.StatusNotFound
+	case dominio.CodigoImagenInvalida:
+		return http.StatusBadRequest
+	case dominio.CodigoImagenMuyGrande:
+		return http.StatusRequestEntityTooLarge
 	default:
 		return http.StatusConflict
 	}

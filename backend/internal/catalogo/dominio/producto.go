@@ -48,6 +48,48 @@ type DatosProducto struct {
 	MargenEstimadoPB    *dinero.PuntosBasicos
 	// ControlaStock es la marca propia de stock (RF-19, T-PC6-04): nil = conserva (alta: false).
 	ControlaStock *bool
+	// Contenido neto opcional (RF-16, 7.2): 1 = 1 g o 1 ml; las dos o ninguna; solo en NORMAL.
+	// ContenidoEnPedido dice si el pedido trae el par (null y null lo saca); false = en un alta no
+	// lleva y en una modificación se conserva el guardado. En un producto leído lleva el valor guardado.
+	ContenidoMilesimas *int64
+	UnidadContenido    *string
+	ContenidoEnPedido  bool
+}
+
+// Unidades del contenido neto y su tope (1.000.000 g o ml).
+const (
+	UnidadGramos          = "G"
+	UnidadMililitros      = "ML"
+	MaxContenidoMilesimas = 1_000_000
+)
+
+const (
+	msgContenidoPar      = "Cargá el contenido y su unidad, o ninguno."
+	msgContenidoInvalido = "El contenido neto no es válido."
+	msgContenidoTipo     = "El contenido neto va solo en productos por unidad."
+	// MsgContenidoAPesable lo usa el servicio al pasar a pesable un producto que ya lo tiene.
+	MsgContenidoAPesable = "Sacá el contenido neto antes de pasarlo a pesable."
+)
+
+// validarContenido controla el contenido neto pedido (solo si vino en el pedido).
+func validarContenido(d DatosProducto) error {
+	if !d.ContenidoEnPedido {
+		return nil
+	}
+	if (d.ContenidoMilesimas == nil) != (d.UnidadContenido == nil) {
+		return DatosInvalidos(msgContenidoPar)
+	}
+	if d.ContenidoMilesimas == nil {
+		return nil
+	}
+	if *d.ContenidoMilesimas < 1 || *d.ContenidoMilesimas > MaxContenidoMilesimas ||
+		(*d.UnidadContenido != UnidadGramos && *d.UnidadContenido != UnidadMililitros) {
+		return DatosInvalidos(msgContenidoInvalido)
+	}
+	if d.Tipo != TipoNormal {
+		return DatosInvalidos(msgContenidoTipo)
+	}
+	return nil
 }
 
 // Producto es un PRODUCTO guardado (7.2), sin las columnas de etapas futuras.
@@ -200,6 +242,9 @@ func ValidarProducto(d DatosProducto) (DatosProducto, error) {
 	}
 	if d.PLU != nil && (*d.PLU < PLUMinimo || *d.PLU > PLUMaximo) {
 		return d, DatosInvalidos("El PLU va de 100 a 399.")
+	}
+	if err := validarContenido(d); err != nil {
+		return d, err
 	}
 	return d, validarTipo(d)
 }

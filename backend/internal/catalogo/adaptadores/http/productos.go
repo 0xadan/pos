@@ -1,6 +1,8 @@
 package http
 
 import (
+	"bytes"
+	"encoding/json"
 	"net/http"
 
 	"pos/backend/internal/catalogo/dominio"
@@ -29,6 +31,29 @@ type productoEntrada struct {
 	PrecioKgCentavos    *int64  `json:"precio_kg_centavos"`
 	MargenEstimadoPB    *int64  `json:"margen_estimado_pb"`
 	ControlaStock       *bool   `json:"controla_stock"`
+	// Contenido neto (RF-16): opcional; ausente = se conserva; null y null = se saca.
+	ContenidoMilesimas opcionalNulo[int64]  `json:"contenido_milesimas"`
+	UnidadContenido    opcionalNulo[string] `json:"unidad_contenido"`
+}
+
+// opcionalNulo distingue «no vino» de «vino null»: el decodificador solo lo llama si la clave está.
+type opcionalNulo[T any] struct {
+	Presente bool
+	Valor    *T
+}
+
+func (o *opcionalNulo[T]) UnmarshalJSON(b []byte) error {
+	o.Presente = true
+	if string(bytes.TrimSpace(b)) == "null" {
+		o.Valor = nil
+		return nil
+	}
+	var v T
+	if err := json.Unmarshal(b, &v); err != nil {
+		return err
+	}
+	o.Valor = &v
+	return nil
 }
 
 // camposProducto: campo → admite null.
@@ -69,6 +94,9 @@ func (e productoEntrada) datos() dominio.DatosProducto {
 		PrecioKgCentavos:    convertir[dinero.Centavos](e.PrecioKgCentavos),
 		MargenEstimadoPB:    convertir[dinero.PuntosBasicos](e.MargenEstimadoPB),
 		ControlaStock:       e.ControlaStock,
+		ContenidoMilesimas:  e.ContenidoMilesimas.Valor,
+		UnidadContenido:     e.UnidadContenido.Valor,
+		ContenidoEnPedido:   e.ContenidoMilesimas.Presente || e.UnidadContenido.Presente,
 	}
 }
 
@@ -98,6 +126,8 @@ type productoSalida struct {
 	ControlaStockEfectivo bool    `json:"controla_stock_efectivo"`
 	StockMilesimas        *int64  `json:"stock_milesimas"`
 	NotaVencimiento       *string `json:"nota_vencimiento"`
+	ContenidoMilesimas    *int64  `json:"contenido_milesimas"`
+	UnidadContenido       *string `json:"unidad_contenido"`
 }
 
 func salidaProducto(p dominio.Producto) productoSalida {
@@ -131,6 +161,8 @@ func salidaProducto(p dominio.Producto) productoSalida {
 		DeletedAt:             fechaNula(p.DeletedAt),
 		FotoURL:               dominio.URLFoto(p.ID, p.FotoPath),
 		NotaVencimiento:       p.NotaVencimiento,
+		ContenidoMilesimas:    p.ContenidoMilesimas,
+		UnidadContenido:       p.UnidadContenido,
 	}
 }
 
@@ -234,7 +266,7 @@ func (m *manejador) verProducto(w http.ResponseWriter, r *http.Request) {
 
 func (m *manejador) crearProducto(w http.ResponseWriter, r *http.Request) {
 	var e productoEntrada
-	if !leerCompleto(w, r, &e, camposProducto, "controla_stock") {
+	if !leerCompleto(w, r, &e, camposProducto, "controla_stock", "contenido_milesimas", "unidad_contenido") {
 		return
 	}
 	p, err := m.svc.CrearProducto(r.Context(), e.datos())
@@ -251,7 +283,7 @@ func (m *manejador) modificarProducto(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var e productoEntrada
-	if !leerCompleto(w, r, &e, camposProducto, "controla_stock") {
+	if !leerCompleto(w, r, &e, camposProducto, "controla_stock", "contenido_milesimas", "unidad_contenido") {
 		return
 	}
 	p, err := m.svc.ModificarProducto(r.Context(), id, e.datos())

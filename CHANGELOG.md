@@ -4,6 +4,14 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- T-PC6-18: **carteles de ofertas con los modelos del Dueño** (solo por dentro; la pantalla llega con T-PC5-03, así que por ahora se piden con la API).
+  - El cartel sale con los números ya calculados al centavo: precio, cuánto estaba antes, cuánto ahorrás, el % para abajo (nunca de más), cuánto sale cada una en las ofertas de 3 por X y el precio por kilo o litro. Si el producto tiene contenido neto (500 g, 1,5 l), también sale el precio por 100 g o 100 ml.
+  - El sistema dice qué modelos le sirven a cada oferta: en la Epson de 80 mm (vertical, horizontal o tira) y en A4 (precio, %, 2×1, segunda al 50 %, pesable, solo hoy, fiambrería o condición). Una oferta cruzada no sale en la Epson.
+  - Contenido neto opcional: al cargar un producto por unidad, podés poner su contenido en gramos o mililitros. Los pesables no lo llevan.
+  - La Epson imprime el cartel como imagen por una cola propia, que aparece en `Alt+E` junto con las etiquetas. Si la impresora no responde, el cartel queda en la cola y se reimprime cuando quieras. Un doble clic no lo imprime dos veces. Si la oferta cambió después de armar el cartel, no sale: hay que armarlo de nuevo.
+  - A4: un PDF con 1, 2 o 4 carteles por hoja.
+  - Hasta 20 carteles pendientes a la vez y hasta 10 copias de cada uno.
+  - Ver `docs/decisiones/0068-carteles-como-imagen.md`.
 - T-PC6-04: **control de stock opcional, con historial de movimientos** (solo por dentro; la pantalla llega después). Con el control apagado, que es como viene, nada cambia: la venta no descuenta ni bloquea.
   - Con el control prendido, cada producto (o categoría) que lo tenga marcado descuenta su stock al cobrar, lo repone si devolvés lo vendido y lo suma al cargar una compra o una boleta. Lo pesable descuenta en kilos.
   - La venta nunca se frena por stock: el saldo puede quedar en negativo y el cobro sigue igual, también si cobrás con QR, transferencia o tarjeta ya aprobada.

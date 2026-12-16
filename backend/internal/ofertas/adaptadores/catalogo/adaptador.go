@@ -43,6 +43,19 @@ func (a *Adaptador) ProductosParaOferta(ctx context.Context, q db.Ejecutor, ids 
 			if p.PrecioVentaCentavos != nil {
 				it.PrecioNormalCentavos = *p.PrecioVentaCentavos
 			}
+			if p.ContenidoMilesimas != nil && p.UnidadContenido != nil {
+				it.ContenidoMilesimas, it.UnidadContenido = *p.ContenidoMilesimas, *p.UnidadContenido
+			}
+			codigos, err := a.svc.CodigosProductoEn(ctx, q, id)
+			if err != nil {
+				return nil, err
+			}
+			for _, c := range codigos { // el primero de unidad que sea EAN-13 o EAN-8 válido
+				if c.UnidadesPorPack == 1 && catdominio.EsEANConsultable(c.Codigo) {
+					it.CodigoBarras = c.Codigo
+					break
+				}
+			}
 		case catdominio.TipoPesable:
 			it.TipoProducto = dominio.TipoProductoPesable
 			if p.PrecioKgCentavos != nil {

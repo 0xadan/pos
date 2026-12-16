@@ -53,6 +53,7 @@ import (
 	hwservicio "pos/backend/internal/hardware/servicio"
 	ofertascatalogo "pos/backend/internal/ofertas/adaptadores/catalogo"
 	ofertashttp "pos/backend/internal/ofertas/adaptadores/http"
+	ofertasimp "pos/backend/internal/ofertas/adaptadores/impresora"
 	ofertassqlite "pos/backend/internal/ofertas/adaptadores/sqlite"
 	ofertasusuarios "pos/backend/internal/ofertas/adaptadores/usuarios"
 	ofertasventas "pos/backend/internal/ofertas/adaptadores/ventas"
@@ -528,6 +529,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcCatalogo.FijarImpresoraEtiquetas(catalogoimp.NuevasEtiquetas(impEtiquetas))
 	// Informe de ventas impreso a pedido (T-DIS-04, RF-64): misma impresora y ancho que las etiquetas.
 	svcPOS.FijarImpresoraInforme(posimp.NuevoInforme(impEtiquetas))
+	// Carteles de ofertas como imagen (T-PC6-18, RF-16, ADR 0068): cola propia, una copia por Enviar, misma impresora.
+	svcOfertas.ConCarteles(ofertassqlite.NuevoRepositorio(base), ofertasimp.NuevoCarteles(impEtiquetas))
 	// Exportación de PLU a la balanza (T-PC4-01, 10.4): destino real y manejador del outbox.
 	if err := conectarBalanza(ctx, svcCatalogo, cola, cfgBalanza, cfg.DirDatos); err != nil {
 		logger.Error("no arranca: no se pudo pedir la exportación de PLU", "error", err)

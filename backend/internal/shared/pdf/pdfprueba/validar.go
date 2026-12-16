@@ -3,8 +3,10 @@ package pdfprueba
 
 import (
 	"bytes"
+	"compress/zlib"
 	"errors"
 	"fmt"
+	"io"
 	"regexp"
 	"strconv"
 
@@ -15,6 +17,8 @@ var (
 	reStartxref = regexp.MustCompile(`startxref\n(\d+)\n%%EOF\s*$`)
 	reLength    = regexp.MustCompile(`/Length (\d+) >>\nstream\n`)
 	reSize      = regexp.MustCompile(`/Size (\d+)`)
+	reImagen    = regexp.MustCompile(`<< /Type /XObject /Subtype /Image /Width (\d+) /Height (\d+) /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /FlateDecode /Length (\d+) >>\nstream\n`)
+	reXObj      = regexp.MustCompile(`/Im(\d+) (\d+) 0 R`)
 	reTexto     = regexp.MustCompile(`^BT /F(\d) (\d+) Tf (\d+)\.00 (\d+)\.00 Td \(`)
 )
 
@@ -74,7 +78,69 @@ func Validar(b []byte) error {
 	if bytes.Count(b, []byte("/Type /Page ")) != bytes.Count(b, []byte("/MediaBox [0 0 595 842]")) {
 		return errors.New("alguna página no es A4")
 	}
+	if _, err := Imagenes(b); err != nil {
+		return err
+	}
 	return nil
+}
+
+// Imagen es un XObject de imagen de 1 bit ya descomprimido: Datos son
+// filas de (Ancho+7)/8 bytes, bit 1 = blanco (DeviceGray).
+type Imagen struct {
+	Ancho, Alto int
+	Datos       []byte
+}
+
+// Imagenes devuelve los XObject de imagen en orden de objeto y revisa que
+// descompriman al tamaño exacto, que cada /ImN de las páginas apunte a uno
+// de ellos y que cada imagen se use una sola vez.
+func Imagenes(b []byte) ([]Imagen, error) {
+	var out []Imagen
+	numeros := map[int]bool{}
+	for _, loc := range reImagen.FindAllSubmatchIndex(b, -1) {
+		w, _ := strconv.Atoi(string(b[loc[2]:loc[3]]))
+		h, _ := strconv.Atoi(string(b[loc[4]:loc[5]]))
+		largo, _ := strconv.Atoi(string(b[loc[6]:loc[7]]))
+		ini := loc[1]
+		if ini+largo+len("endstream") > len(b) || !bytes.HasPrefix(b[ini+largo:], []byte("endstream")) {
+			return nil, errors.New("imagen: /Length no coincide con el contenido")
+		}
+		// Número del objeto: el «N 0 obj» que precede al diccionario.
+		pre := bytes.TrimSuffix(b[:loc[0]], []byte("\n"))
+		o := bytes.LastIndex(pre, []byte("\n"))
+		var num int
+		if _, err := fmt.Sscanf(string(pre[o+1:]), "%d 0 obj", &num); err != nil {
+			return nil, errors.New("imagen: no se encuentra su número de objeto")
+		}
+		numeros[num] = true
+		zr, err := zlib.NewReader(bytes.NewReader(b[ini : ini+largo]))
+		if err != nil {
+			return nil, fmt.Errorf("imagen: zlib: %w", err)
+		}
+		datos, err := io.ReadAll(zr)
+		if err != nil {
+			return nil, fmt.Errorf("imagen: descomprimir: %w", err)
+		}
+		if want := (w + 7) / 8 * h; len(datos) != want {
+			return nil, fmt.Errorf("imagen: %d bytes descomprimidos; %dx%d pide %d", len(datos), w, h, want)
+		}
+		out = append(out, Imagen{Ancho: w, Alto: h, Datos: datos})
+	}
+	usados := map[int]bool{}
+	for _, m := range reXObj.FindAllSubmatch(b, -1) {
+		n, _ := strconv.Atoi(string(m[2]))
+		if !numeros[n] {
+			return nil, fmt.Errorf("/Im%s apunta al objeto %d, que no es una imagen", m[1], n)
+		}
+		if usados[n] {
+			return nil, fmt.Errorf("el objeto imagen %d se usa dos veces", n)
+		}
+		usados[n] = true
+	}
+	if len(usados) != len(numeros) {
+		return nil, errors.New("hay imágenes que ninguna página usa")
+	}
+	return out, nil
 }
 
 // Texto es una operación de texto del contenido.

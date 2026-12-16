@@ -24,8 +24,8 @@ Fuentes: `CLAUDE.md` (Hardware), RF-04, RF-39, RF-47, RNF-05, 11.1, 13, T-PC1-17
 | Corte parcial con avance | `1D 56 42 00` |
 | Pulso de cajón (pin 2) | `1B 70 00 19 FA` |
 | Código de barras EAN-13 | `1D 6B 02` + 12/13 dígitos + `00` (o `1D 6B 43 0D` + datos) |
-| QR nativo | secuencia `1D 28 6B` (modelo 2, módulo 5, corrección M, guardar, imprimir; centrado). `GS v 0` (imagen) no se implementa (ADR 0043) |
-| Imagen raster | `1D 76 30 00 xL xH yL yH` + datos |
+| QR nativo | secuencia `1D 28 6B` (modelo 2, módulo 5, corrección M, guardar, imprimir; centrado). El QR de la factura sigue con `GS ( k` (ADR 0043) |
+| Imagen raster | `1D 76 30 00 xL xH yL yH` + datos; solo para los carteles de ofertas, 576 puntos de ancho y franjas de 128 filas (ADR 0068) |
 
 ## Texto y codificación
 - Convertir UTF-8 → PC858 con una tabla propia para los caracteres que se usan (á é í ó ú Á É Í Ó Ú ñ Ñ ü Ü ¿ ¡ ° €) y reemplazo seguro para el resto (`?`). Evitar dependencias nuevas; si se elige `golang.org/x/text/encoding/charmap` (`CodePage858`), registrar el ADR.

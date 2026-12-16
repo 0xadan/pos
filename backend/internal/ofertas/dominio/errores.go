@@ -32,6 +32,15 @@ const (
 	CodigoSinMargen          = "sin_margen"
 	CodigoSugerenciaYaHecha  = "sugerencia_ya_aceptada"
 	CodigoOfertaSinResultado = "oferta_sin_resultado"
+
+	// Carteles (RF-16, ADR 0068).
+	CodigoImagenInvalida       = "imagen_invalida"
+	CodigoImagenMuyGrande      = "imagen_muy_grande"
+	CodigoCartelDesactualizado = "cartel_desactualizado"
+	CodigoOfertaNoImprimible   = "oferta_no_imprimible"
+	CodigoCartelEnCola         = "cartel_en_cola"
+	CodigoColaLlena            = "cola_llena"
+	CodigoCartelNoPendiente    = "cartel_no_pendiente"
 )
 
 // NuevoError arma un error de dominio con código y mensaje.
