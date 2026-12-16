@@ -225,6 +225,8 @@ class FrenoAgy(Repo):
 
     def test_bloquea_ediciones_prohibidas(self):
         r = str(self.raiz)
+        # En un carril este repositorio se crea dentro de $TMPDIR, donde el freno deja escribir: se usa uno propio.
+        self.env = self.env | {"TMPDIR": str(self.raiz.parent / "tmp")}
         for h in ("write_file", "edit_file"):
             for p in ("docs/analisis-funcional.md", "backend/migrations/0001_a.sql", "frontend/src/App.svelte", ".agents/hooks.json",
                       ".agents/adaptadores/claude/hooks/proteger_bash.py", "secretos/clave-datos", "../otro.txt"):
