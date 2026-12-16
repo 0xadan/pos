@@ -13,7 +13,7 @@ import (
 	fiscalservicio "pos/backend/internal/fiscal/servicio"
 )
 
-// cargarConfigSalud lee config/salud.json (RF-75). Sin archivo rige el defecto; inválido corta el arranque.
+// cargarConfigSalud lee config/salud.json (RF-75). Sin archivo rige el defecto; inválido da error y main usa el defecto (ADR 0075).
 func cargarConfigSalud(ruta string) (contabilidaddominio.ConfigSalud, error) {
 	datos, err := os.ReadFile(ruta)
 	if errors.Is(err, os.ErrNotExist) {

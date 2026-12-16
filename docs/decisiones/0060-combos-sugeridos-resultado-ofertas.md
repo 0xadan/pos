@@ -1,6 +1,7 @@
 # 0060 — Combos sugeridos desde las ventas y resultado de ofertas
 
 - Estado: aceptada (2026-12-15; decisión del Dueño delegado, siempre la opción conservadora). Backend en T-PC5-12; pantalla pendiente (`docs/tareas/FRONTEND-PENDIENTE.md`).
+- Cambiado en parte por: ADR 0075 (un `combos.json` inválido ya no corta el arranque)
 - Tarea: T-PC5-12
 - Requisitos: RF-85 a y b, RF-84, RN-17, RN-21, RN-25; CP-58, CP-61; HU-11 @PC-5.
 
