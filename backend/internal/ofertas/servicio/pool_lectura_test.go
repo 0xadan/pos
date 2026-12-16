@@ -28,7 +28,7 @@ func tomarLectoras(t *testing.T, b *db.Base, n int) {
 func TestOfertas_UnaSolaConexionDeLectura_H1(t *testing.T) {
 	e := nuevoEntorno(t)
 	vigente := e.crear(e.yogures("2 yogures")) // yogur sin margen propio: lee la categoría
-	pb := e.combo(250000) // hamburguesa y pan, tampoco tienen margen propio
+	pb := e.combo(250000)                      // hamburguesa y pan, tampoco tienen margen propio
 	pb.Estado = servicio.EstadoBorrador
 	borrador := e.crear(pb)
 	tomarLectoras(t, e.base, 3)
@@ -39,7 +39,10 @@ func TestOfertas_UnaSolaConexionDeLectura_H1(t *testing.T) {
 	}{
 		{"PartesCartel", func(ctx context.Context) error { _, err := e.svc.PartesCartel(ctx, vigente.ID); return err }},
 		{"CartelesPorIDs", func(ctx context.Context) error { _, err := e.svc.CartelesPorIDs(ctx, []int64{vigente.ID}); return err }},
-		{"Activar", func(ctx context.Context) error { _, err := e.svc.Activar(ctx, borrador.ID, servicio.Forzado{}); return err }},
+		{"Activar", func(ctx context.Context) error {
+			_, err := e.svc.Activar(ctx, borrador.ID, servicio.Forzado{})
+			return err
+		}},
 	}
 	for _, c := range casos {
 		ctx, cancelar := context.WithTimeout(e.ctx, 3*time.Second)
