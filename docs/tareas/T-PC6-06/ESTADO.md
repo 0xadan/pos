@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F5 — verificación |
-| Próximo paso | verificador escribe 05-verificacion.md; después documentador (F6) |
+| Fase actual | F7 — cierre, esperando Dueño delegado |
+| Próximo paso | veredicto de cierre del Dueño delegado; después integrar |
 | Plan aprobado | sí (Dueño delegado, 2026-12-16, APROBADO a la primera) |
 | Commit base | 5b4bf5e3dc68adbb364bbb5120800b172356e2a1 |
 | Etapa | PC-6 |
@@ -27,3 +27,4 @@
 | 2026-12-16 | Dueño delegado (fable) | F2 | Plan APROBADO |
 | 2026-12-16 | qa-pruebas / dev-backend / orquestador | F3 | Pruebas en rojo, implementación, 2 pruebas corregidas; make test y lint verdes (414df62) |
 | 2026-12-16 | revisor-alcance, revisor-datos, revisor-seguridad | F4 | Ronda 1 sin bloqueantes ni importantes de código; 04-revision.md |
+| 2026-12-16 | verificador / documentador | F5–F6 | make test (Go 101, Vitest 3669, kit 71) y lint verdes; e2e no aplica; CHANGELOG y FRONTEND-PENDIENTE |
