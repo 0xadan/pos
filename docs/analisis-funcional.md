@@ -1,7 +1,7 @@
 # Documento Funcional Maestro — Sistema POS & Gestión Comercial a Medida
 
 > **Proyecto:** Sistema de Punto de Venta (POS) y Gestión para Autoservicio, Almacén, Verdulería y Fiambrería (Reemplazo de StarPOS Market)
-> **Versión:** 3.11 (aplica la propuesta 0039: Payway sale del alcance; antes, v3.10, propuestas 0036 y 0038: tablas del backup en Drive y de las lecturas de boletas con IA en 7.2, `cantidad` en el JSON de CU-03 y aclaración de 7.4; antes, v3.9, propuesta 0037: en el cobro los dígitos escriben el monto y el medio se elige con `Alt+1`…`Alt+5`; antes, v3.8, propuesta 0035: un código exacto en `CODIGO_BARRA` gana a la etiqueta de balanza y la exportación de PLU sale completa; antes, v3.7, propuestas 0032 a 0034: Nota de Crédito impresa y `DEVOLUCION_NC`, acciones fiscales de contingencia en RN-21 y criterio del tope de monotributo; antes, 0031: escenarios de identificación en el cobro de cuenta `Alt+W`; antes, 0029 y 0030: imputación FIFO de la cuenta corriente y receptor de la venta con rubros por CUIT; antes, 0022 a 0028: asistente IA, combos con piso de margen, antigüedad del fiado, búsqueda tolerante, rentabilidad neta con comisiones, conciliación del mes para el contador y pedidos a proveedores con notas de turno)
+> **Versión:** 3.12 (aplica las propuestas 0043 y 0045: carteles de ofertas en Epson 80 mm con los modelos del diseño del Dueño, contenido neto en `PRODUCTO` y cola propia `COLA_CARTEL`; antes, v3.11, propuesta 0039: Payway sale del alcance; antes, v3.10, propuestas 0036 y 0038: tablas del backup en Drive y de las lecturas de boletas con IA en 7.2, `cantidad` en el JSON de CU-03 y aclaración de 7.4; antes, v3.9, propuesta 0037: en el cobro los dígitos escriben el monto y el medio se elige con `Alt+1`…`Alt+5`; antes, v3.8, propuesta 0035: un código exacto en `CODIGO_BARRA` gana a la etiqueta de balanza y la exportación de PLU sale completa; antes, v3.7, propuestas 0032 a 0034: Nota de Crédito impresa y `DEVOLUCION_NC`, acciones fiscales de contingencia en RN-21 y criterio del tope de monotributo; antes, 0031: escenarios de identificación en el cobro de cuenta `Alt+W`; antes, 0029 y 0030: imputación FIFO de la cuenta corriente y receptor de la venta con rubros por CUIT; antes, 0022 a 0028: asistente IA, combos con piso de margen, antigüedad del fiado, búsqueda tolerante, rentabilidad neta con comisiones, conciliación del mes para el contador y pedidos a proveedores con notas de turno)
 > **Metodología:** Híbrida (Historias de Usuario en Gherkin + Casos de Uso Críticos)
 > **Arquitectura Objetivo:** Monolito Modular en Go (Puertos y Adaptadores) en Linux Mint + SQLite WAL + Outbox persistente + Frontend Único (Svelte; Tauri o navegador en kiosco / PWA)
 > **Propósito del Documento:** Especificación maestra de traspaso (*handoff*) lista para desarrollo por etapas sin dependencia de contexto externo.
@@ -227,7 +227,7 @@ Priorización **MoSCoW**. La columna Etapa indica en qué etapa se construye (PC
 | **RF-13** | Aumento masivo (% o $) por categoría, rubro, marca o proveedor, enviando las etiquetas afectadas a la cola de impresión. Un cambio manual del precio de venta o del precio por kg de un producto también envía su etiqueta a la cola (motivo `PRECIO_MANUAL`). Como máximo hay una etiqueta pendiente por producto. | Must | PC-1 | OBJ-04 |
 | **RF-14** | Ofertas como entidad: productos, precio o combo, precio por cantidad, **venta cruzada** (descuento en un producto complementario cuando el ticket ya tiene los productos disparadores), vigencia y **margen mínimo**; la caja aplica el precio al escanear. Al crear o editar una oferta se muestra el **simulador** (RF-85) y la oferta no se guarda por debajo del margen mínimo (RN-25). | Must | PC-5 | OBJ-04 |
 | **RF-15** | Etiquetas de góndola en Epson 80mm desde PC y, en la fase Android, desde el celular, con precio por kg/100 g en fiambres. | Must | PC-1/AND-1 | OBJ-06 |
-| **RF-16** | Carteles A4/PDF generados desde las Ofertas. | Should | PC-5 | OBJ-06 |
+| **RF-16** | Carteles de ofertas generados desde las Ofertas, con los modelos del diseño del Dueño: en la Epson 80 mm (vertical, horizontal y tira de estante, impresos como imagen) y en A4/PDF (hoja entera, de a 2 y de a 4). El cartel muestra el precio por kilo o litro cuando el producto tiene contenido neto o es pesable. Se pueden imprimir varias ofertas en lote y una «Lista de ofertas» vigentes en un ticket. | Should | PC-5/PC-6 | OBJ-06 |
 | **RF-34** | Múltiples códigos por producto, con precio de pack opcional. | Should | PC-1 | OBJ-04 |
 | **RF-36** | Nota opcional de vencimiento próximo. | Could | PC-6 | OBJ-05 |
 | **RF-37** | Historial de cambios de precio y costo. | Should | PC-1 | OBJ-04 |
@@ -1187,6 +1187,7 @@ erDiagram
     PROVEEDOR ||--o{ MOVIMIENTO_CAJA : cobra
     COMPRA ||--|{ COMPRA_ITEM : contiene
     OFERTA ||--|{ OFERTA_ITEM : contiene
+    OFERTA ||--o{ COLA_CARTEL : se_imprime_en
     OFERTA ||--o{ ITEM_VENTA : aplicada_en
 
     VENTA ||--|{ ITEM_VENTA : contiene
@@ -1273,6 +1274,8 @@ erDiagram
         boolean controla_stock
         int stock_milesimas
         string foto_path
+        int contenido_milesimas "opcional; contenido neto en g, ml o unidades de medida"
+        string unidad_contenido "G | ML | opcional"
         string nota_vencimiento
         datetime precio_actualizado_en
         boolean activo
@@ -1309,6 +1312,21 @@ erDiagram
         datetime updated_at
         string origen "MANUAL | ASISTENTE"
         int asistente_paso_id FK "NULL si no la creó el asistente"
+    }
+    COLA_CARTEL {
+        int id PK
+        int oferta_id FK "NULL = Lista de ofertas"
+        string descripcion
+        int copias "1 a 10"
+        int alto_px "imagen de 576 puntos de ancho"
+        string huella "sha256 de la imagen; una pendiente por huella"
+        string version "de las partes de la oferta al armar el cartel"
+        blob imagen_png "solo mientras está PENDIENTE"
+        string estado "PENDIENTE | IMPRESA | DESCARTADA"
+        datetime intento_en
+        datetime impresa_en
+        datetime created_at
+        datetime updated_at
     }
     RUBRO {
         int id PK
@@ -1972,6 +1990,7 @@ stateDiagram-v2
 | **CP-70** | Pedido al proveedor por `wa.me` | Proveedor con teléfono `011 15-1234-5678`; otro sin teléfono | El enlace va a `wa.me/5491112345678` con el texto de los productos y cantidades editadas, sin precios; con «Incluir último costo» aparecen los costos. El pedido queda `ENVIADO` y no se puede editar. Para el proveedor sin teléfono el botón dice «Sin teléfono» y se puede copiar el texto. | Positivo |
 | **CP-71** | Pedido contra recibido | Pedido enviado de 36 yerba y 12 azúcar; dos compras vinculadas (20 y 10 yerba) | La comparación suma las dos compras: faltan 6 yerba y 12 azúcar; un producto recibido sin pedirse figura aparte. Ningún costo, precio ni stock cambia por la comparación. | Borde |
 | **CP-72** | Nota para el turno siguiente | Una nota pendiente, turno cerrado | Al abrir el turno aparece el aviso; con el aviso a la vista el lector agrega al ticket y se puede cobrar. Al marcarla hecha queda el usuario y la hora, y no aparece en el turno siguiente; una nota sin marcar vuelve a aparecer. Funciona sin internet. | Positivo |
+| **CP-73** | Cartel 80 mm de una oferta por cantidad (RF-16) | Oferta por cantidad activa (con producto con contenido neto opcional); adaptador falso de impresora | La imagen sale por la cola `COLA_CARTEL` con `GS v 0`, el ahorro y el porcentaje coinciden al centavo con la oferta y el porcentaje se redondea para abajo; si la oferta cambió no se reimprime. Ninguna prueba usa la impresora real. | Positivo |
 
 ### 8.2 Matriz de Trazabilidad
 
@@ -1982,7 +2001,7 @@ stateDiagram-v2
 | **OBJ-03** | RF-09, 10, 11, 38, 48, 54, 55, 70, 81, 89 | RN-01, 02, 04, 09, 10, 11, 16, 19, 23 | CU-02, HU-08, HU-12, HU-21 | CP-07 a 11, 23, 24, 28, 35, 47 a 50, 68, 69 |
 | **OBJ-04** | RF-12, 13, 14, 34, 37, 40, 45, 49, 61, 62, 84, 85 | RN-18, 25 | HU-05, HU-06, HU-11 | CP-12, 13, 26, 43, 58 a 61 |
 | **OBJ-05** | RF-17, 18, 19, 36, 41, 43, 59, 65, 66, 72, 83, 90 | RN-05, 17, 24 | HU-02, HU-12, HU-14, HU-20, HU-23, CU-03 | CP-17, 32, 52 a 57, 70, 71 |
-| **OBJ-06** | RF-15, 16, 23, 56, 57, 73, 79 | RN-18 | HU-09, HU-11, HU-22, CU-04 | CP-14, 27 |
+| **OBJ-06** | RF-15, 16, 23, 56, 57, 73, 79 | RN-18 | HU-09, HU-11, HU-22, CU-04 | CP-14, 27, 73 |
 | **OBJ-07** | RF-20, 21, 22, 24, 25, 42, 44, 50, 51, 58, 64, 69, 71, 74, 75, 78, 82, 86, 91 | RN-07, 22, 24, 26 | HU-06, HU-07, HU-10, HU-12, HU-18, HU-19, HU-23 | CP-15, 18, 19, 29, 33, 42, 44, 52 a 57, 62, 63, 66, 67, 72 |
 
 ---
@@ -2000,7 +2019,7 @@ stateDiagram-v2
 | **PC-3 ARCA** | RF-04 (factura), 09, 10, 11, 38, 54, 55, 70, 81 | 100 comprobantes en homologación con cortes de red simulados y cero duplicados; luego una semana en producción. |
 | **PC-4 Balanza, roles y continuidad** | RF-03, 25 (Drive), 26 (Cajero), 32, 58, 75, 76, 86, 91 | Dos semanas sin StarPOS. **Se apaga StarPOS.** |
 | **PC-5 Ofertas, analítica y costos** | RF-14, 16, 22, 41, 48, 51, 52, 56 (PC), 57 (PC), 72, 73, 82, 84, 85, 87, 89 | Una oferta creada, aplicada en caja y publicada en menos de 5 minutos desde la PC; ≥ 50% del monto vendido con costo real; la rentabilidad neta descuenta comisiones (con aviso para las cuentas sin comisión cargada). |
-| **PC-6 Compras inteligentes y control** | RF-17, 18, 19, 36, 43, 45, 46 (tablero), 83, 90 | Lista de reposición semanal generada en minutos; todos los RF de la fase PC cerrados: **versión PC completa**. |
+| **PC-6 Compras inteligentes y control** | RF-16 (Epson 80 mm y modelos del diseño), 17, 18, 19, 36, 43, 45, 46 (tablero), 83, 90 | Lista de reposición semanal generada en minutos; todos los RF de la fase PC cerrados: **versión PC completa**. |
 
 ### Fase Android (PWA)
 

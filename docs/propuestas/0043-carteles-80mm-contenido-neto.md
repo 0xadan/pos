@@ -1,6 +1,6 @@
 # Propuesta 0043 — Carteles de ofertas en Epson 80 mm y contenido neto del producto
 
-- Estado: aprobada (Dueño, 2026-12-16); falta aplicarla al maestro
+- Estado: aprobada y aplicada (2026-12-16, Dueño; maestro v3.12, CP-73)
 - Detectada en: diseño de T-PC5-03 (`docs/tareas/T-PC5-03/carteles-analisis.md`)
 - Sección del documento maestro: RF-16, 7.2 (PRODUCTO), 9 (PC-6), historial de decisiones
 
