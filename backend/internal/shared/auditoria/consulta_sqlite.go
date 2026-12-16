@@ -11,7 +11,9 @@ import (
 	"pos/backend/internal/shared/registro"
 )
 
-func (s *Servicio) consultarSQL(ctx context.Context, f FiltroConsulta) (PaginaConsulta, error) {
+// consultaSQL arma la consulta del tablero con sus parámetros. Aparte para que
+// la prueba del plan (I3 de RENDIMIENTO-PC-6) mire el mismo SQL que corre.
+func consultaSQL(f FiltroConsulta) (string, []any) {
 	q := `SELECT a.id, a.fecha_hora, a.accion, a.usuario_id, COALESCE(u.nombre,''), a.autorizado_por, COALESCE(z.nombre,''),
 		a.dispositivo_id, COALESCE(d.nombre,''), a.entidad, a.entidad_id, a.detalle_json
 		FROM log_auditoria a
@@ -34,6 +36,11 @@ func (s *Servicio) consultarSQL(ctx context.Context, f FiltroConsulta) (PaginaCo
 	}
 	q += " ORDER BY a.id DESC LIMIT ?"
 	args = append(args, f.Limite+1)
+	return q, args
+}
+
+func (s *Servicio) consultarSQL(ctx context.Context, f FiltroConsulta) (PaginaConsulta, error) {
+	q, args := consultaSQL(f)
 
 	pag := PaginaConsulta{Entradas: []EntradaConsulta{}}
 	err := s.base.EnLectura(ctx, func(tx db.Ejecutor) error {
