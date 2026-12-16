@@ -142,11 +142,31 @@ func ProporcionPB(parte, total Centavos) (PuntosBasicos, error) {
 	return PuntosBasicos(q), nil
 }
 
-// CostoPorMargen devuelve el costo estimado de un importe vendido con un
-// margen de recargo sobre el costo (RF-40, RN-17): importe × 10000 /
-// (10000 + margen), mitad lejos de cero. Margen 0 devuelve el importe;
-// ErrDivisorInvalido si 10000 + margen no es positivo.
-func CostoPorMargen(importe Centavos, margen PuntosBasicos) (Centavos, error) {
-	v, err := MultiplicarDividir(int64(importe), 10_000, 10_000+int64(margen))
+// CostoEstimado devuelve el costo estimado de un importe vendido con un
+// margen de recargo sobre el costo (RF-40, RN-17): ⌈importe × 10000 /
+// (10000 + margen)⌉. Margen 0 devuelve el importe; ErrDivisorInvalido si
+// 10000 + margen no es positivo.
+//
+// Excepción al redondeo de shared/dinero: no es un precio de venta ni un
+// cobro, y se redondea HACIA ARRIBA a propósito, para no aflojar el piso de
+// margen de RN-25 ni sobrestimar la ganancia estimada (RN-17). Es la única
+// función de costo estimado: la usan el piso de ofertas y la rentabilidad.
+//
+// Se redondea por magnitud: una devolución (importe negativo) da exactamente el
+// costo de su venta con el signo cambiado, para que venta y devolución se
+// cancelen sin dejar ganancia residual.
+func CostoEstimado(importe Centavos, margen PuntosBasicos) (Centavos, error) {
+	if importe < 0 {
+		v, err := CostoEstimado(-importe, margen)
+		return -v, err
+	}
+	v, err := MultiplicarDividirHaciaArriba(int64(importe), 10_000, 10_000+int64(margen))
+	return Centavos(v), err
+}
+
+// MargenRequerido devuelve el margen mínimo exigido sobre un costo: ⌈costo ×
+// pb / 10000⌉, siempre hacia arriba (piso de RN-25).
+func MargenRequerido(costo Centavos, pb PuntosBasicos) (Centavos, error) {
+	v, err := MultiplicarDividirHaciaArriba(int64(costo), int64(pb), 10_000)
 	return Centavos(v), err
 }

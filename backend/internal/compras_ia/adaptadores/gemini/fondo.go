@@ -1,13 +1,9 @@
 package gemini
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
-	"io"
-	"net/http"
 
 	"pos/backend/internal/compras_ia/dominio"
 	"pos/backend/internal/shared/registro"
@@ -65,39 +61,9 @@ func (c *Cliente) QuitarFondo(ctx context.Context, clave registro.Secreto, img d
 		c.logger.Error("ia: no se pudo armar el pedido de imagen")
 		return nil, dominio.ErrLLMNoDisponible
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.Endpoint, io.NopCloser(bytes.NewReader(cuerpo)))
+	crudo, err := c.enviar(ctx, clave, cuerpo, maxRespuestaImagen)
 	if err != nil {
-		c.logger.Error("ia: endpoint inválido")
-		return nil, dominio.ErrLLMNoDisponible
-	}
-	req.ContentLength = int64(len(cuerpo))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Api-Revision", c.cfg.APIRevision)
-	req.Header.Set("x-goog-api-key", string(clave))
-
-	resp, err := c.http.Do(req)
-	if err != nil {
-		c.logger.Warn("ia: no se pudo conectar", "plazo_vencido", errors.Is(err, context.DeadlineExceeded))
-		return nil, dominio.ErrLLMNoDisponible
-	}
-	defer resp.Body.Close()
-	crudo, errLeer := io.ReadAll(io.LimitReader(resp.Body, maxRespuestaImagen+1))
-
-	switch {
-	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
-		return nil, dominio.ErrLLMClaveRechazada
-	case resp.StatusCode == http.StatusBadRequest && errLeer == nil && claveInvalida(crudo):
-		return nil, dominio.ErrLLMClaveRechazada
-	case resp.StatusCode < 200 || resp.StatusCode > 299:
-		c.logger.Warn("ia: respuesta HTTP inesperada", "estado_http", resp.StatusCode)
-		return nil, dominio.ErrLLMNoDisponible
-	}
-	if errLeer != nil {
-		c.logger.Warn("ia: no se pudo leer la respuesta", "plazo_vencido", errors.Is(errLeer, context.DeadlineExceeded))
-		return nil, dominio.ErrLLMNoDisponible
-	}
-	if len(crudo) > maxRespuestaImagen {
-		return nil, dominio.ErrLLMRespuestaInvalida
+		return nil, err
 	}
 	var r respuestaImagen
 	if json.Unmarshal(crudo, &r) != nil || r.Status == nil || *r.Status != "completed" {

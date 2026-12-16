@@ -19,6 +19,7 @@ const (
 	msjFotoCambio    = "La foto cambió mientras se quitaba el fondo. Probá de nuevo."
 	msjQuitandoFondo = "Ya se está quitando el fondo de esta foto."
 	msjYaSinFondo    = "Esta foto ya no tiene fondo."
+	msjTopeFondo     = "Llegaste al tope de fondos quitados de hoy. Probá mañana."
 )
 
 type fotoGuardadaJSON struct {
@@ -67,6 +68,8 @@ func (m *manejador) responderErrorFondo(w http.ResponseWriter, err error) {
 		servidor.ResponderError(w, http.StatusConflict, "foto_cambio", msjFotoCambio)
 	case errors.Is(err, dominio.ErrQuitandoFondo):
 		servidor.ResponderError(w, http.StatusConflict, "quitando_fondo", msjQuitandoFondo)
+	case errors.Is(err, dominio.ErrTopeQuitarFondo):
+		servidor.ResponderError(w, http.StatusTooManyRequests, "tope_quitar_fondo", msjTopeFondo)
 	case errors.Is(err, dominio.ErrYaSinFondo):
 		servidor.ResponderError(w, http.StatusConflict, "ya_sin_fondo", msjYaSinFondo)
 	default:

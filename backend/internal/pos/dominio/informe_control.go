@@ -16,7 +16,8 @@ const (
 	EventoDescuento     = "DESCUENTO"
 )
 
-// Acciones de LOG_AUDITORIA que alimentan el informe (las define pos/servicio).
+// Acciones de LOG_AUDITORIA que alimentan el informe (única definición: pos/servicio.Accion* las toma de acá;
+// hardware/servicio.AccionCajonAbierto la repite y cmd/server/contratos_test.go las compara).
 const (
 	AuditoriaCajonAbierto         = "CAJON_ABIERTO"
 	AuditoriaDevolucionRegistrada = "DEVOLUCION_REGISTRADA"

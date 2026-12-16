@@ -15,6 +15,7 @@ import (
 	"pos/backend/internal/compras_ia/dominio"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/operador"
+	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/sesion"
 )
 
@@ -45,14 +46,6 @@ const (
 	milesimasPorUnidad   = 1000
 	avisoFotoNoArchivada = "La compra quedó guardada, pero la foto no se pudo archivar."
 )
-
-var zonaBoletas = func() *time.Location {
-	loc, err := time.LoadLocation("America/Argentina/Buenos_Aires")
-	if err != nil {
-		return time.FixedZone("America/Argentina/Buenos_Aires", -3*60*60)
-	}
-	return loc
-}()
 
 // ProductoBoleta es el producto con el que cruzó una línea.
 type ProductoBoleta struct {
@@ -142,6 +135,8 @@ type PedidoCompraBoleta struct {
 	AceptarNumeroRepetido bool
 	Lineas                []LineaConfirmada
 	ArchivoPath           string
+	// PedidoID es el pedido ENVIADO del proveedor al que responde la compra (RF-90); nil = ninguno.
+	PedidoID *int64
 }
 
 // ItemCompraBoleta es un ítem guardado de la compra.
@@ -163,6 +158,7 @@ type CompraBoleta struct {
 	TotalCentavos     dinero.Centavos
 	Origen            string
 	ArchivoPath       *string
+	PedidoID          *int64
 	CreatedAt         time.Time
 	Items             []ItemCompraBoleta
 }
@@ -318,8 +314,8 @@ func (s *Servicio) LeerBoleta(ctx context.Context, proveedorID int64, foto []byt
 	}
 
 	// RN-24: el pedido queda registrado antes de llamar a la IA, con o sin error después.
-	local := ahora.In(zonaBoletas)
-	desde := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, zonaBoletas)
+	local := ahora.In(reloj.ZonaAR())
+	desde := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, reloj.ZonaAR())
 	hasta := desde.AddDate(0, 0, 1)
 	token := tokenNuevo()
 	lecturaID, usadas, err := s.d.Lecturas.RegistrarPedido(ctx, PedidoLectura{
@@ -575,6 +571,7 @@ type PedidoConfirmacion struct {
 	AceptarNumeroRepetido bool
 	AceptarBoletaRepetida bool
 	Lineas                []LineaConfirmada
+	PedidoID              *int64
 }
 
 // ResultadoConfirmacion es la compra registrada. Nueva es false si la clave ya se había usado.
@@ -629,7 +626,7 @@ func (s *Servicio) ConfirmarBoleta(ctx context.Context, p PedidoConfirmacion) (R
 	compra, nueva, alertas, err := s.d.Boletas.RegistrarCompra(ctx, PedidoCompraBoleta{
 		ClaveSolicitud: p.ClaveSolicitud, ProveedorID: p.ProveedorID, Fecha: p.Fecha,
 		NumeroComprobante: p.NumeroComprobante, AceptarNumeroRepetido: p.AceptarNumeroRepetido,
-		Lineas: p.Lineas, ArchivoPath: final,
+		Lineas: p.Lineas, ArchivoPath: final, PedidoID: p.PedidoID,
 	})
 	if err != nil {
 		return ResultadoConfirmacion{}, err

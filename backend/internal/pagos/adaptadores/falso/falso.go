@@ -20,6 +20,9 @@ type TerminalFalsa struct {
 
 var _ dominio.TerminalTarjeta = (*TerminalFalsa)(nil)
 
+// CobraSinIntento marca a la terminal falsa como apta para el cobro sin INTENTO_COBRO.
+func (*TerminalFalsa) CobraSinIntento() {}
+
 // NuevaTerminal devuelve una TerminalFalsa configurada para aprobar por defecto.
 func NuevaTerminal() *TerminalFalsa {
 	return &TerminalFalsa{}

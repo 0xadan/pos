@@ -10,32 +10,30 @@ import (
 	"sync"
 
 	"pos/backend/internal/fiscal/dominio"
-	"pos/backend/internal/shared/dinero"
 )
 
-// Corte es la falla que el decorador aplica a una llamada.
-type Corte int
+// Alias de los tipos del dominio: el decorador los produce y quien lo usa puede nombrarlos desde acá.
+type (
+	Corte   = dominio.Corte
+	Op      = dominio.Op
+	Llamada = dominio.Llamada
+)
 
 const (
-	SinCorte          Corte = iota
-	PerderRespuesta         // el interno procesa y la respuesta se pierde: resultado incierto
-	CortarAntes             // no llega al interno: sin conexión
-	Colgar                  // el interno procesa y la llamada no vuelve hasta el plazo del llamador
-	RechazarSinEnviar       // rechazo firme sin llegar al interno
-	TARechazado             // ARCA no acepta el acceso guardado; no llega al interno
+	SinCorte          = dominio.SinCorte
+	PerderRespuesta   = dominio.PerderRespuesta
+	CortarAntes       = dominio.CortarAntes
+	Colgar            = dominio.Colgar
+	RechazarSinEnviar = dominio.RechazarSinEnviar
+	TARechazado       = dominio.TARechazado
+
+	OpUltimoAutorizado     = dominio.OpUltimoAutorizado
+	OpSolicitarCAE         = dominio.OpSolicitarCAE
+	OpConsultarComprobante = dominio.OpConsultarComprobante
 )
 
 // ordenCortes fija el orden del sorteo (un mapa no tiene orden).
 var ordenCortes = []Corte{PerderRespuesta, CortarAntes, Colgar, RechazarSinEnviar, TARechazado}
-
-// Op es la operación del puerto que se decora.
-type Op string
-
-const (
-	OpUltimoAutorizado     Op = "UltimoAutorizado"
-	OpSolicitarCAE         Op = "SolicitarCAE"
-	OpConsultarComprobante Op = "ConsultarComprobante"
-)
 
 // Plan dice qué porcentaje de las llamadas sufre cada corte (0 = nunca; la suma no pasa de 100).
 type Plan struct {
@@ -47,22 +45,6 @@ type Plan struct {
 func PlanSubcomando(semilla uint64) Plan {
 	return Plan{Semilla: semilla, PorCien: map[Corte]int{
 		PerderRespuesta: 10, CortarAntes: 10, Colgar: 5, RechazarSinEnviar: 5}}
-}
-
-// Llamada es una operación registrada.
-type Llamada struct {
-	Op             Op
-	CUIT           string
-	PV, Tipo       int
-	Nro            int64
-	Monto          dinero.Centavos
-	CondicionIVA   int
-	Corte          Corte
-	LlegoAlInterno bool
-	CAE            string // lo que devolvió el interno, aunque el corte lo haya descartado
-	Existe         bool   // solo OpConsultarComprobante
-	Err            error  // lo que recibió el llamador
-	Codigos        []int  // códigos de observación que devolvió el interno (aprobado u observado/rechazado)
 }
 
 // WSFE es el decorador.

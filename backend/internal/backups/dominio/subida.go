@@ -3,6 +3,7 @@ package dominio
 import (
 	"errors"
 	"fmt"
+	"pos/backend/internal/shared/reloj"
 	"time"
 )
 
@@ -136,7 +137,7 @@ func Transicion(desde EstadoSubida, ev EventoSubida) (EstadoSubida, bool) {
 }
 
 // Argentina no tiene horario de verano: UTC-3 fijo evita depender de tzdata.
-var zonaBuenosAires = time.FixedZone("America/Argentina/Buenos_Aires", -3*60*60)
+var zonaBuenosAires = reloj.ZonaAR()
 
 // NombreRemoto: pos-backup-AAAAMMDD-turno<N>.posbkp con la fecha local de Buenos Aires.
 func NombreRemoto(turnoID int64, cuando time.Time) string {

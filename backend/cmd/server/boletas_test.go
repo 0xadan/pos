@@ -390,3 +390,102 @@ func TestAPIBoleta_Cajero403(t *testing.T) {
 		}
 	}
 }
+
+// pedidoEnviado arma y envía un pedido al proveedor con un renglón de 12 unidades; devuelve su id.
+func (c cajaBoleta) pedidoEnviado(prov, producto int64, enviar bool) int64 {
+	c.t.Helper()
+	s, b := c.post("/api/pedidos", map[string]any{"proveedor_id": prov, "incluye_costos": false, "items": []map[string]any{
+		{"producto_id": producto, "cantidad_milesimas": 12000, "unidades_por_pack": 1, "cantidad_sugerida_milesimas": nil}}})
+	if s != http.StatusCreated {
+		c.t.Fatalf("POST /api/pedidos = %d %s", s, b)
+	}
+	pid := idDe(c.t, b, "")
+	if enviar {
+		if s, b := c.post("/api/pedidos/"+strconv.FormatInt(pid, 10)+"/enviar", map[string]any{}); s != http.StatusOK {
+			c.t.Fatalf("enviar pedido = %d %s", s, b)
+		}
+	}
+	return pid
+}
+
+// HU-14 @PC-6 «Faltantes al recibir la compra», RF-90, RF-41 (T-PC6-03): la compra de boleta se vincula
+// a un pedido ENVIADO del proveedor; la clave se busca antes de validar el pedido.
+func TestBoletaConfirmada_ConPedido_RF90(t *testing.T) {
+	c := arrancarBoleta(t, "")
+	c.cargarClaveIA()
+	yerba := c.producto("Yerba Playadito 1 kg", "NORMAL", 30_000, 26_000, "7790387000013", 0)
+	c.producto("Fideos Matarazzo 500 g", "NORMAL", 200_000, 100_000, "", 0)
+	c.producto("Jamón cocido", "PESABLE", 1_200_000, 800_000, "", 101)
+	pid := strconv.FormatInt
+
+	s, b := c.post("/api/proveedores", map[string]any{"nombre": "Norte SA", "cuit": nil, "telefono": nil, "contacto": nil, "dias_visita": nil, "notas": nil})
+	if s != http.StatusCreated {
+		t.Fatalf("alta de proveedor = %d %s", s, b)
+	}
+	norte := idDe(t, b, "")
+	pEnv := c.pedidoEnviado(c.prov, yerba, true)
+	pOtro := c.pedidoEnviado(c.prov, yerba, true)
+	pBorr := c.pedidoEnviado(c.prov, yerba, false)
+	pNorte := c.pedidoEnviado(norte, yerba, true)
+	pAnul := c.pedidoEnviado(c.prov, yerba, true)
+	if s, b := c.post("/api/pedidos/"+pid(pAnul, 10)+"/anular", map[string]any{}); s != http.StatusOK {
+		t.Fatalf("anular pedido = %d %s", s, b)
+	}
+
+	l := c.leerOK(fotoBoleta)
+	lineas := lineasConfirmar(t, l)
+	for _, e := range []struct {
+		pedido int64
+		estado int
+		codigo string
+	}{
+		{9999, http.StatusBadRequest, "datos_invalidos"},
+		{pBorr, http.StatusConflict, "pedido_no_enviado"},
+		{pNorte, http.StatusConflict, "pedido_otro_proveedor"},
+		{pAnul, http.StatusConflict, "pedido_cerrado"},
+	} {
+		if s, b := c.confirmar("e-"+pid(e.pedido, 10), l.Token, lineas, map[string]any{"pedido_id": e.pedido}); s != e.estado || codigoDe(b) != e.codigo {
+			t.Errorf("confirmar con pedido %d = %d %s; quiero %d %s", e.pedido, s, b, e.estado, e.codigo)
+		}
+	}
+	if _, b := c.get("/api/compras"); strings.TrimSpace(string(b)) != "[]" {
+		t.Fatalf("los rechazos dejaron compras: %s", b)
+	}
+
+	// Con un pedido ENVIADO del proveedor: 201 y el vínculo en la compra.
+	s, b = c.confirmar("clave-pedido", l.Token, lineas, map[string]any{"pedido_id": pEnv})
+	if s != http.StatusCreated {
+		t.Fatalf("confirmar con pedido = %d %s", s, b)
+	}
+	var comp struct {
+		ID       int64  `json:"id"`
+		Origen   string `json:"origen"`
+		PedidoID *int64 `json:"pedido_id"`
+	}
+	if err := json.Unmarshal(b, &comp); err != nil || comp.Origen != "BOLETA_IA" || comp.PedidoID == nil || *comp.PedidoID != pEnv {
+		t.Fatalf("compra = %s; quiero BOLETA_IA con pedido_id %d (%v)", b, pEnv, err)
+	}
+	if _, b := c.get("/api/pedidos/" + pid(pEnv, 10) + "/comparacion"); !strings.Contains(string(b), `"origen":"BOLETA_IA"`) ||
+		!strings.Contains(string(b), `"id":`+pid(comp.ID, 10)) {
+		t.Errorf("la comparación no trae la compra de boleta: %s", b)
+	}
+
+	// Idempotencia: con el pedido ya cerrado, la misma clave y el mismo pedido devuelven 200 con la primera.
+	if s, b := c.post("/api/pedidos/"+pid(pEnv, 10)+"/recibido", map[string]any{}); s != http.StatusOK {
+		t.Fatalf("recibido = %d %s", s, b)
+	}
+	s, b = c.confirmar("clave-pedido", l.Token, lineas, map[string]any{"pedido_id": pEnv})
+	var rep struct {
+		ID       int64  `json:"id"`
+		PedidoID *int64 `json:"pedido_id"`
+	}
+	if err := json.Unmarshal(b, &rep); err != nil || s != http.StatusOK || rep.ID != comp.ID || rep.PedidoID == nil || *rep.PedidoID != pEnv {
+		t.Errorf("repetición con el pedido cerrado = %d %s; quiero 200 con la compra %d", s, b, comp.ID)
+	}
+	// La misma clave con otro pedido (o sin pedido): 409 solicitud_repetida.
+	for _, otro := range []any{pOtro, nil} {
+		if s, b := c.confirmar("clave-pedido", l.Token, lineas, map[string]any{"pedido_id": otro}); s != http.StatusConflict || codigoDe(b) != "solicitud_repetida" {
+			t.Errorf("misma clave con pedido %v = %d %s; quiero 409 solicitud_repetida", otro, s, b)
+		}
+	}
+}

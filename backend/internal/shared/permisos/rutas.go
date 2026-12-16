@@ -3,6 +3,7 @@ package permisos
 // Vedadas son los patrones exactos del mux que el Cajero no puede usar (plan T-PC4-02,
 // «Rutas vedadas al Cajero»). Se comparan con el patrón que devuelve mux.Handler.
 var Vedadas = map[string]bool{
+	"POST /api/productos/{id}/foto/quitar-fondo":        true, // RF-56, T-PC6-13: solo el Dueño (cuesta plata)
 	"GET /api/reposicion":                               true,
 	"GET /api/pedidos":                                  true,
 	"POST /api/pedidos":                                 true,
@@ -10,6 +11,15 @@ var Vedadas = map[string]bool{
 	"PUT /api/pedidos/{id}":                             true,
 	"POST /api/pedidos/{id}/descartar":                  true,
 	"POST /api/pedidos/{id}/enviar":                     true,
+	"GET /api/pedidos/{id}/comparacion":                 true,
+	"POST /api/pedidos/{id}/recibido":                   true,
+	"POST /api/pedidos/{id}/anular":                     true,
+	"GET /api/pagos-pendientes":                         true,
+	"POST /api/pagos-pendientes":                        true,
+	"GET /api/pagos-pendientes/avisos":                  true,
+	"GET /api/pagos-pendientes/{id}":                    true,
+	"POST /api/pagos-pendientes/{id}/pagado":            true,
+	"POST /api/pagos-pendientes/{id}/anular":            true,
 	"GET /api/sinonimos":                                true,
 	"POST /api/sinonimos":                               true,
 	"POST /api/sinonimos/{id}/activar":                  true,
@@ -234,7 +244,6 @@ var Permitidas = map[string]bool{
 	"POST /api/productos/{id}/foto":                       true,
 	"GET /api/productos/{id}/foto":                        true,
 	"DELETE /api/productos/{id}/foto":                     true,
-	"POST /api/productos/{id}/foto/quitar-fondo":          true,
 	"POST /api/productos/{id}/baja":                       true,
 	"GET /api/productos/{id}/codigos":                     true,
 	"POST /api/productos/{id}/codigos":                    true,

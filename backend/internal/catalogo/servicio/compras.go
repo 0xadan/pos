@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"pos/backend/internal/shared/reloj"
 	"strings"
 	"time"
 	_ "time/tzdata" // la zona de Argentina va dentro del binario
@@ -26,6 +27,9 @@ type PedidoCompra struct {
 	Origen string
 	// ArchivoPath es la foto de la boleta (relativa); solo con origen BOLETA_IA. Un archivo, una compra.
 	ArchivoPath *string
+	// PedidoID es el pedido ENVIADO del mismo proveedor al que responde la compra (RF-90); nil = ninguno.
+	// Se fija al crear la compra y no cambia.
+	PedidoID *int64
 }
 
 // FiltroCompras filtra la lista. Los ceros son "sin filtro"; Desde y Hasta
@@ -37,13 +41,7 @@ type FiltroCompras struct {
 }
 
 // zonaCompras es America/Argentina/Buenos_Aires.
-var zonaCompras = func() *time.Location {
-	loc, err := time.LoadLocation("America/Argentina/Buenos_Aires")
-	if err != nil {
-		return time.FixedZone("America/Argentina/Buenos_Aires", -3*60*60)
-	}
-	return loc
-}()
+var zonaCompras = reloj.ZonaAR()
 
 func fechaValida(f string) bool {
 	_, err := time.Parse(time.DateOnly, f)
@@ -116,11 +114,20 @@ func (s *Servicio) RegistrarCompraConAlertas(ctx context.Context, p PedidoCompra
 		}
 		previa, ok, err := s.repo.LeerCompraPorClave(ctx, tx, p.ClaveSolicitud)
 		if err != nil || ok {
+			// La clave se busca antes de validar el pedido: aunque ya esté cerrado, devuelve la primera.
+			if err == nil && !mismoPedido(previa.PedidoID, p.PedidoID) {
+				return dominio.ErrSolicitudRepetida
+			}
 			c = previa
 			return err
 		}
 		if err := s.proveedorActivo(ctx, tx, p.ProveedorID); err != nil {
 			return err
+		}
+		if p.PedidoID != nil {
+			if err := s.validarPedidoDeCompra(ctx, tx, *p.PedidoID, p.ProveedorID); err != nil {
+				return err
+			}
 		}
 		ahora := s.ahora()
 		// El formato YYYY-MM-DD se puede comparar como texto.
@@ -154,7 +161,7 @@ func (s *Servicio) RegistrarCompraConAlertas(ctx context.Context, p PedidoCompra
 		}
 		id, err := s.repo.InsertarCompra(ctx, tx, dominio.Compra{
 			ProveedorID: p.ProveedorID, UsuarioID: quien.UsuarioID, Fecha: p.Fecha,
-			NumeroComprobante: numero, TotalCentavos: total, Origen: origen, ArchivoPath: archivo,
+			NumeroComprobante: numero, TotalCentavos: total, Origen: origen, ArchivoPath: archivo, PedidoID: p.PedidoID,
 			CreatedAt: ahora, Items: items,
 		}, p.ClaveSolicitud)
 		if err != nil {
@@ -222,4 +229,11 @@ func (s *Servicio) itemsCompra(ctx context.Context, tx db.Ejecutor, lineas []dom
 		previos = append(previos, prod)
 	}
 	return items, previos, nil
+}
+
+func mismoPedido(a, b *int64) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
 }

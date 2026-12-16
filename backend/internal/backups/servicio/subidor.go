@@ -261,19 +261,17 @@ func (s *Servicio) enviar(ctx context.Context, f *os.File, ses string, desde, to
 }
 
 // confirmar compara lo que Drive tiene con el backup local (tamano y sha256).
-// Si el archivo que llega no trae esos datos, los pide con files.get.
+// Si el archivo que llega no trae el tamaño o el sha256 de Drive, los pide con files.get
+// (RF-25, H12a de PC-4). El sha256 de appProperties lo puso este mismo POS: no verifica nada, así que
+// si Drive no devuelve sha256Checksum el backup no se da por verificado (rechazado).
 func (s *Servicio) confirmar(ctx context.Context, b dominio.Backup, a dominio.ArchivoDrive) error {
-	if a.ID == "" || (a.Tamano == 0 && a.SHA256 == "") {
+	if a.ID == "" || a.Tamano == 0 || a.SHA256 == "" {
 		var err error
 		if a, err = s.d.Archivos.Obtener(ctx, b.Subida.DriveFileID); err != nil {
 			return err
 		}
 	}
-	sha := a.SHA256
-	if sha == "" {
-		sha = a.AppProperties["sha256"]
-	}
-	if a.Tamano != b.TamanoBytes || sha != b.SHA256 {
+	if a.SHA256 == "" || a.Tamano != b.TamanoBytes || a.SHA256 != b.SHA256 {
 		return dominio.ErrRechazado
 	}
 	return nil

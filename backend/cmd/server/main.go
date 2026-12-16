@@ -396,10 +396,11 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	repoPagos := pagossqlite.NuevoRepositorio(base).ConCifrador(cifradorPagos)
 	difusor := tiemporeal.NuevoDifusor()
 	limiteMP := pagos.NuevoControlLimiteMP()
+	ventanaQR := configQR(features).Ventana
 	svcPagos := pagos.Nuevo(base, repoPagos, pagosusuarios.Nuevo(ini.usuarios), reloj.Sistema{}, ini.auditoria).
 		ConTerminal(terminalDe(cfg)).ConMercadoPago(cuentasMPDe(cfg.MP)).ConOrdenesMP(ordenesMPDe(cfg.MP)).ConPagosMP(pagosMPDe(cfg.MP)).
 		ConPoint(pointDe(cfg.MP)).
-		ConVentanaVinculo(pagosdominio.VentanaVinculo{Antes: configQR(features).Ventana.Antes, Despues: configQR(features).Ventana.Despues}).
+		ConVentanaVinculo(pagosdominio.VentanaVinculo{Antes: ventanaQR.Antes, Despues: ventanaQR.Despues}).
 		ConAvisadorCobros(difusor).ConControlLimiteMP(limiteMP).
 		ConConfigCobrosRecibidos(func() pagosdominio.ConfigCobrosRecibidos { return *cobrosVigentes.Load() }).
 		// Facturación de cobros recibidos (T-PC3-11, ADR 0047): el evento va por el outbox; el tope de RN-09 se congela al publicar.
@@ -579,8 +580,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		return err
 	}
 
-	// Sesión por dispositivo y WebSocket (T-PC1-08). El usuario sigue siendo
-	// el Dueño; el dispositivo de la auditoría sale de la sesión.
+	// Sesión por dispositivo y WebSocket (T-PC1-08). El usuario es el operador del
+	// dispositivo (Dueño o Cajero, T-PC4-02); el dispositivo de la auditoría sale de la sesión.
 	addr := ln.Addr().String()
 	svcSesion := sesion.NuevoServicio(base, reloj.Sistema{}, ini.usuarios, ini.auditoria)
 	// Configuración editable (T-PC1-24): impresión, comercio, impresora y cobros

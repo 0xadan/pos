@@ -2,6 +2,7 @@ package servicio
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"sync"
@@ -110,7 +111,7 @@ func (c *Condiciones) refrescar(cuit string) {
 		return q.QueryRowContext(ctx, `SELECT COALESCE(MAX(actualizado_at), '') FROM arca_condicion_iva`).Scan(&ultima)
 	})
 	if err != nil {
-		slog.Warn("fiscal: no se pudo leer la caché de condiciones IVA", "error", err)
+		slog.Warn("fiscal: no se pudo leer la caché de condiciones IVA", atributosError(cuit, err)...)
 		return
 	}
 	if ultima != "" {
@@ -120,7 +121,7 @@ func (c *Condiciones) refrescar(cuit string) {
 	}
 	lista, err := c.fuente.CondicionesIVAReceptor(ctx, cuit, "C")
 	if err != nil || len(lista) == 0 {
-		slog.Warn("fiscal: no se pudieron actualizar las condiciones IVA; queda la caché", "cuit", cuit, "error", err)
+		slog.Warn("fiscal: no se pudieron actualizar las condiciones IVA; queda la caché", atributosError(cuit, err)...)
 		return
 	}
 	f := db.Fecha(ahora)
@@ -137,7 +138,7 @@ func (c *Condiciones) refrescar(cuit string) {
 		return nil
 	})
 	if err != nil {
-		slog.Warn("fiscal: no se pudieron guardar las condiciones IVA", "error", err)
+		slog.Warn("fiscal: no se pudieron guardar las condiciones IVA", atributosError(cuit, err)...)
 	}
 }
 
@@ -178,4 +179,19 @@ func (s *Servicio) RubrosHabilitados(ctx context.Context, q db.Ejecutor, cuit st
 // LeerBase corre fn en una lectura de la base del servicio.
 func (s *Servicio) LeerBase(ctx context.Context, fn func(q db.Ejecutor) error) error {
 	return s.base.EnLectura(ctx, fn)
+}
+
+// atributosError arma los atributos del log sin el error crudo del WSFE (puede traer URL o texto de transporte):
+// solo el código de *dominio.Error o, si no, el tipo.
+func atributosError(cuit string, err error) []any {
+	a := []any{"cuit", cuit}
+	var de *dominio.Error
+	switch {
+	case err == nil:
+	case errors.As(err, &de):
+		a = append(a, "codigo", de.Codigo)
+	default:
+		a = append(a, "tipo", fmt.Sprintf("%T", err))
+	}
+	return a
 }

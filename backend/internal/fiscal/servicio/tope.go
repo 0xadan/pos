@@ -136,7 +136,11 @@ type calculoTope struct {
 
 // calcular arma el estado de cada CUIT activo y la sugerencia (solo CUIT aptos para facturar con certificado vigente).
 func (s *Servicio) calcular(ctx context.Context, q db.Ejecutor) (calculoTope, error) {
-	ahora := s.ahora()
+	return s.calcularAl(ctx, q, s.ahora())
+}
+
+// calcularAl es calcular con la ventana de 12 meses terminada en ahora (la conciliación de un mes pasado, H19 d de PC-5).
+func (s *Servicio) calcularAl(ctx context.Context, q db.Ejecutor, ahora time.Time) (calculoTope, error) {
 	desde, hasta := dominio.VentanaTope(ahora)
 	topes, err := s.repo.ListarTopes(ctx, q)
 	if err != nil {
@@ -231,9 +235,15 @@ func diasDeRitmo(primera, desde, hasta string) (int, error) {
 
 // ResumenTopes arma el bloque «Tope anual» desde la base local.
 func (s *Servicio) ResumenTopes(ctx context.Context) (ResumenTope, error) {
+	return s.ResumenTopesAl(ctx, s.ahora())
+}
+
+// ResumenTopesAl arma el bloque «Tope anual» con la ventana de 12 meses que termina en ese instante (en hora de Buenos
+// Aires). El recordatorio sigue siendo el de hoy.
+func (s *Servicio) ResumenTopesAl(ctx context.Context, al time.Time) (ResumenTope, error) {
 	var c calculoTope
 	if err := s.base.EnLectura(ctx, func(q db.Ejecutor) (err error) {
-		c, err = s.calcular(ctx, q)
+		c, err = s.calcularAl(ctx, q, al)
 		return err
 	}); err != nil {
 		return ResumenTope{}, err

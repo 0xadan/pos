@@ -295,6 +295,8 @@ func TestVedadas_ListaFijaDeRutasCriticas(t *testing.T) {
 		"POST /api/catalogo/importar/starpos", "POST /api/proveedores",
 		// T-PC5-09 (RN-24, RF-72): leer boletas con IA, confirmarlas y revisar costos son del Dueño.
 		"POST /api/compras/boleta/leer", "POST /api/compras/boleta/confirmar", "POST /api/compras/revisar-costos",
+		// T-PC6-13 (RF-56): quitar el fondo con IA es del Dueño; subir la foto sigue permitida.
+		"POST /api/productos/{id}/foto/quitar-fondo",
 	} {
 		if !permisos.Vedadas[p] || permisos.Permitidas[p] {
 			t.Errorf("%s tiene que estar vedada al Cajero", p)
@@ -307,6 +309,21 @@ func TestVedadas_ReposicionYPedidos(t *testing.T) {
 	rutas := []string{
 		"GET /api/reposicion", "GET /api/pedidos", "POST /api/pedidos", "GET /api/pedidos/{id}",
 		"PUT /api/pedidos/{id}", "POST /api/pedidos/{id}/descartar", "POST /api/pedidos/{id}/enviar",
+	}
+	for _, p := range rutas {
+		if !permisos.Vedadas[p] || permisos.Permitidas[p] {
+			t.Errorf("%s tiene que estar vedada al Cajero y no permitida", p)
+		}
+	}
+}
+
+// RN-21 (T-PC6-03, RF-43, RF-90): la agenda de proveedores (comparación y cierre del pedido, pagos
+// pendientes y sus avisos) es solo del Dueño.
+func TestVedadas_AgendaProveedores(t *testing.T) {
+	rutas := []string{
+		"GET /api/pedidos/{id}/comparacion", "POST /api/pedidos/{id}/recibido", "POST /api/pedidos/{id}/anular",
+		"GET /api/pagos-pendientes", "POST /api/pagos-pendientes", "GET /api/pagos-pendientes/{id}",
+		"POST /api/pagos-pendientes/{id}/pagado", "POST /api/pagos-pendientes/{id}/anular", "GET /api/pagos-pendientes/avisos",
 	}
 	for _, p := range rutas {
 		if !permisos.Vedadas[p] || permisos.Permitidas[p] {

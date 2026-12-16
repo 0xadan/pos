@@ -81,7 +81,8 @@ type Repositorio interface {
 	// Actualizar reescribe los campos y los ítems (no el estado ni el origen).
 	Actualizar(ctx context.Context, q db.Ejecutor, g Guardada, ahora time.Time) error
 	ActualizarTituloYHasta(ctx context.Context, q db.Ejecutor, id int64, titulo string, hasta, ahora time.Time) error
-	CambiarEstado(ctx context.Context, q db.Ejecutor, id int64, estado Estado, ahora time.Time) error
+	// CambiarEstado pasa de desde a hacia solo si la oferta sigue en desde; si no, transicion_invalida (PC-5 H10).
+	CambiarEstado(ctx context.Context, q db.Ejecutor, id int64, desde, hacia Estado, ahora time.Time) error
 	Leer(ctx context.Context, q db.Ejecutor, id int64) (Guardada, bool, error)
 	Listar(ctx context.Context, q db.Ejecutor, estado Estado) ([]Guardada, error)
 	// Solapadas devuelve los productos de la lista que están en otra oferta ACTIVA

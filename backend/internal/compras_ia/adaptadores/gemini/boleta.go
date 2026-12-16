@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"net/http"
 	"regexp"
 	"strconv"
 
@@ -91,44 +90,10 @@ func (c *Cliente) LeerBoleta(ctx context.Context, clave registro.Secreto, img do
 	return leerBoleta(crudo)
 }
 
-// postearInteraction manda el pedido (sin reintentos) y devuelve el cuerpo crudo de una respuesta
-// 2xx de a lo sumo maxRespuesta bytes. Nada del pedido ni de la respuesta va al registro.
+// postearInteraction manda el pedido por el envío único del cliente (PC-5 H6) con el tope de
+// respuesta de boletas y listas.
 func (c *Cliente) postearInteraction(ctx context.Context, clave registro.Secreto, cuerpo []byte) ([]byte, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.Endpoint, io.NopCloser(bytes.NewReader(cuerpo)))
-	if err != nil {
-		c.logger.Error("ia: endpoint inválido")
-		return nil, dominio.ErrLLMNoDisponible
-	}
-	req.ContentLength = int64(len(cuerpo))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Api-Revision", c.cfg.APIRevision)
-	req.Header.Set("x-goog-api-key", string(clave))
-
-	resp, err := c.http.Do(req)
-	if err != nil {
-		c.logger.Warn("ia: no se pudo conectar", "plazo_vencido", errors.Is(err, context.DeadlineExceeded))
-		return nil, dominio.ErrLLMNoDisponible
-	}
-	defer resp.Body.Close()
-	crudo, errLeer := io.ReadAll(io.LimitReader(resp.Body, maxRespuesta+1))
-
-	switch {
-	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
-		return nil, dominio.ErrLLMClaveRechazada
-	case resp.StatusCode == http.StatusBadRequest && errLeer == nil && claveInvalida(crudo):
-		return nil, dominio.ErrLLMClaveRechazada
-	case resp.StatusCode < 200 || resp.StatusCode > 299:
-		c.logger.Warn("ia: respuesta HTTP inesperada", "estado_http", resp.StatusCode)
-		return nil, dominio.ErrLLMNoDisponible
-	}
-	if errLeer != nil {
-		c.logger.Warn("ia: no se pudo leer la respuesta", "plazo_vencido", errors.Is(errLeer, context.DeadlineExceeded))
-		return nil, dominio.ErrLLMNoDisponible
-	}
-	if len(crudo) > maxRespuesta {
-		return nil, dominio.ErrLLMRespuestaInvalida
-	}
-	return crudo, nil
+	return c.enviar(ctx, clave, cuerpo, maxRespuesta)
 }
 
 var enteroRe = regexp.MustCompile(`^-?[0-9]{1,9}$`)

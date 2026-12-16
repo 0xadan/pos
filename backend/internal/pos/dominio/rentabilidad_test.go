@@ -1,6 +1,9 @@
 package dominio
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -369,5 +372,41 @@ func TestArmarRentabilidadOferta_CumplePiso(t *testing.T) {
 	r, err := ArmarRentabilidadOferta(base(), FiltroOferta{OfertaID: 7, MargenMinimoPB: 1500})
 	if err != nil || r.VentasAsociadas != 0 || r.Conjunto.CostoCentavos != 0 || r.Conjunto.MargenRequeridoCentavos != 0 || !r.Conjunto.CumplePiso {
 		t.Fatalf("sin ventas = %+v, %v; quiero costo 0, requerido 0 y cumple", r, err)
+	}
+}
+
+// PC-5 H4, RN-25, RN-17: el simulador de ofertas y el resultado (cerrarConjunto)
+// coinciden en costo estimado, requerido y cumple_piso con testdata/dinero/piso_costo.json.
+func TestRentabilidadOferta_VectorCompartidoPiso_PC5H4(t *testing.T) {
+	var v struct {
+		Piso []struct {
+			Nombre    string `json:"nombre"`
+			Precio    int64  `json:"precio_centavos"`
+			Margen    int64  `json:"margen_pb"`
+			Minimo    int64  `json:"margen_minimo_pb"`
+			Costo     int64  `json:"costo_esperado_centavos"`
+			Requerido int64  `json:"requerido_esperado_centavos"`
+			Cumple    bool   `json:"cumple"`
+		} `json:"piso"`
+	}
+	datos, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "testdata", "dinero", "piso_costo.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(datos, &v); err != nil || len(v.Piso) == 0 {
+		t.Fatalf("vector inválido: %v", err)
+	}
+	for _, c := range v.Piso {
+		d := base(ventaRent([]ItemVenta{conOferta(itemRent(1, 10, dinero.Centavos(c.Precio), 0, true), 7)}))
+		d.Margenes[10] = dinero.PuntosBasicos(c.Margen)
+		r, err := ArmarRentabilidadOferta(d, FiltroOferta{OfertaID: 7, MargenMinimoPB: dinero.PuntosBasicos(c.Minimo)})
+		if err != nil {
+			t.Fatalf("%s: %v", c.Nombre, err)
+		}
+		j := r.Conjunto
+		if int64(j.CostoCentavos) != c.Costo || int64(j.MargenRequeridoCentavos) != c.Requerido || j.CumplePiso != c.Cumple {
+			t.Errorf("%s: costo %d requerido %d cumple %v; quiero %d %d %v", c.Nombre,
+				j.CostoCentavos, j.MargenRequeridoCentavos, j.CumplePiso, c.Costo, c.Requerido, c.Cumple)
+		}
 	}
 }

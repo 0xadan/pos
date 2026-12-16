@@ -259,24 +259,57 @@ func (e *Emisor) adoptar(ctx context.Context, c dominio.Comprobante, a dominio.C
 
 // facturar guarda el CAE; el vencimiento llega como AAAAMMDD.
 func (e *Emisor) facturar(ctx context.Context, c dominio.Comprobante, cae, vto, req, resp string) error {
+	err := e.escribir(ctx, func(tx db.Ejecutor, ahora time.Time) error {
+		return e.marcarFacturadaEnTx(ctx, tx, c, cae, vto, req, resp, ahora)
+	})
+	if err == nil {
+		e.AvisarFacturada(c.CUIT)
+	}
+	return err
+}
+
+// marcarFacturadaEnTx guarda el CAE dentro de la transacción de quien llama; una NC con CAE descuenta de su
+// factura en la misma transacción (7.4, T-PC3-07).
+func (e *Emisor) marcarFacturadaEnTx(ctx context.Context, tx db.Ejecutor, c dominio.Comprobante, cae, vto, req, resp string, ahora time.Time) error {
 	if len(vto) != 8 {
 		return fmt.Errorf("fiscal: vencimiento del CAE inválido: %w", dominio.ErrResultadoIncierto)
 	}
 	vto = vto[:4] + "-" + vto[4:6] + "-" + vto[6:]
-	err := e.escribir(ctx, func(tx db.Ejecutor, ahora time.Time) error {
-		if err := e.repo.MarcarFacturada(ctx, tx, c.ID, cae, vto, req, resp, ahora); err != nil {
-			return err
-		}
-		// Una NC con CAE descuenta de su factura en la misma transacción (7.4, T-PC3-07).
-		if c.TipoCbte == 13 && c.CbteAsociadoID != 0 {
-			return e.repo.AplicarNC(ctx, tx, c.CbteAsociadoID, ahora)
-		}
-		return nil
-	})
-	if err == nil {
-		e.cond.Disparar(c.CUIT) // sin bloquear y fuera de la cola de la serie
+	if err := e.repo.MarcarFacturada(ctx, tx, c.ID, cae, vto, req, resp, ahora); err != nil {
+		return err
 	}
-	return err
+	if c.TipoCbte == 13 && c.CbteAsociadoID != 0 {
+		return e.repo.AplicarNC(ctx, tx, c.CbteAsociadoID, ahora)
+	}
+	return nil
+}
+
+// AdoptarEnTx adopta el CAE que ARCA ya tiene para el comprobante, dentro de la transacción de quien llama (el
+// destrabe lo audita en la misma). Después de confirmar, quien llama avisa con AvisarFacturada.
+func (e *Emisor) AdoptarEnTx(ctx context.Context, tx db.Ejecutor, c dominio.Comprobante, a dominio.ComprobanteARCA, ahora time.Time) error {
+	return e.marcarFacturadaEnTx(ctx, tx, c, a.CAE, a.VenceCAE, "", "", ahora)
+}
+
+// AvisarFacturada refresca las condiciones IVA del CUIT, sin bloquear y fuera de la cola de la serie.
+func (e *Emisor) AvisarFacturada(cuit string) { e.cond.Disparar(cuit) }
+
+// ConsultarEnPV consulta a ARCA, en el punto de venta del comprobante, si tiene ese número y cuál es el último.
+func (e *Emisor) ConsultarEnPV(ctx context.Context, c dominio.Comprobante) *dominio.ConsultaARCA {
+	red, cancel := context.WithTimeout(ctx, e.plazo)
+	defer cancel()
+	a, existe, err := e.cli.ConsultarEnPV(red, c.CUIT, c.PuntoVenta, c.TipoCbte, c.Numero)
+	if err != nil {
+		slog.Warn("fiscal: no se pudo consultar el comprobante para destrabar", "comprobante", c.ID)
+		return &dominio.ConsultaARCA{Fallo: true}
+	}
+	q := &dominio.ConsultaARCA{Existe: existe, ARCA: a}
+	if !existe {
+		if q.Ultimo, err = e.cli.UltimoEnPV(red, c.CUIT, c.PuntoVenta, c.TipoCbte); err != nil {
+			slog.Warn("fiscal: no se pudo consultar el último número para destrabar", "comprobante", c.ID)
+			return &dominio.ConsultaARCA{Fallo: true}
+		}
+	}
+	return q
 }
 
 // conflicto: ARCA tiene ese número con otro contenido. Queda PendienteCAE con su número y la serie

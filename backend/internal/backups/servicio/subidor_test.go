@@ -368,6 +368,34 @@ func TestSubidor_DriveLleno_ErrorHastaReintentar(t *testing.T) {
 	}
 }
 
+// RF-25 (H12a de PC-4): si Drive no devuelve sha256Checksum no se da por verificado, aunque appProperties
+// traiga el sha256 que puso el mismo POS; con el sha256 de Drive, la subida queda SUBIDO.
+func TestSubidor_SinSHA256DeDrive_NoSeVerifica(t *testing.T) {
+	e := nuevoEntorno(t)
+	e.conectar()
+	id, _ := e.registrar(7)
+	e.drv.SinSHA256(true)
+	e.procesar()
+	s := e.subida(id)
+	if s.estado == "SUBIDO" {
+		t.Fatalf("subida = %+v; sin sha256Checksum de Drive no puede quedar SUBIDO", s)
+	}
+	if s.estado != "ERROR" || s.ultimoError == "" {
+		t.Errorf("subida = %+v; quiero ERROR con motivo", s)
+	}
+	if n := e.drv.Llamadas(falso.OpObtener); n < 1 {
+		t.Errorf("Obtener = %d; quiero que pida sha256Checksum con files.get", n)
+	}
+
+	e2 := nuevoEntorno(t)
+	e2.conectar()
+	id2, _ := e2.registrar(7)
+	e2.procesar()
+	if s := e2.subida(id2); s.estado != "SUBIDO" {
+		t.Errorf("con sha256 de Drive: subida = %+v; quiero SUBIDO", s)
+	}
+}
+
 // RF-25 integridad: antes de subir se verifica el archivo local (tamaño y sha256).
 func TestSubidor_ArchivoFaltanteOAlterado(t *testing.T) {
 	casos := []struct {

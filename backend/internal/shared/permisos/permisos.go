@@ -18,7 +18,6 @@ import (
 )
 
 const (
-	rolCajero         = "CAJERO"
 	rutaWS            = "/ws"
 	patronProdRapido  = "POST /api/caja/ticket/producto-rapido"
 	claveCostoCentavo = "costo_centavos"
@@ -48,7 +47,7 @@ func Aplicar(u Usuarios, mux *http.ServeMux) http.Handler {
 			return
 		}
 		r = r.WithContext(operador.Con(r.Context(), op))
-		if op.Rol != rolCajero || r.URL.Path == rutaWS {
+		if op.Rol != operador.RolCajero || r.URL.Path == rutaWS {
 			mux.ServeHTTP(w, r)
 			return
 		}

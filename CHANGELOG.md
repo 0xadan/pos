@@ -10,6 +10,14 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
   - Cada entrada muestra quién la hizo, quién la autorizó con PIN, desde qué dispositivo y el detalle de lo que pasó, con los datos secretos ocultos.
   - Solo lo puede consultar el Dueño. Es de solo lectura: no cambia nada y la consulta no queda registrada.
   - Se prueba con pruebas automáticas dentro de `make test`, sin internet.
+- T-PC6-03: **agenda de proveedores: pagos pendientes, aviso de vencimiento y pedido contra recibido** (solo por dentro; la pantalla llega después). Solo lo ves vos.
+  - Anotás lo que le debés a un proveedor: concepto, monto y fecha de vencimiento. Lo marcás como pagado o lo anulás. Si te equivocás, cargás otro pago: un pago ya pagado o anulado no se vuelve a abrir.
+  - Marcar un pago como pagado no toca la caja: si lo pagaste en efectivo, sigue registrándose con `Y` como hasta ahora.
+  - Te avisa si un pago vence hoy o mañana (advertencia) o si ya venció (grave). El aviso es solo para vos: el Cajero no lo ve.
+  - Al cargar una compra, a mano o desde una boleta, podés elegir un pedido enviado a ese proveedor. Después ves qué faltó, qué llegó de menos, qué llegó de más y qué no habías pedido. Si llegan varias partes, se suman todas. Solo compara: no cambia precios ni costos.
+  - Un pedido se cierra a mano como recibido o anulado. Si ya tiene compras cargadas, solo se puede marcar como recibido.
+  - Si cargás dos veces el mismo pago o la misma compra por un doble toque o un corte, el sistema devuelve la carga ya hecha y no la duplica.
+  - Funciona sin internet. Ver `docs/decisiones/0069-agenda-proveedores-pagos-pendientes.md`.
 - T-PC6-11: **pruebas de fallas y aviso del backup del Cierre Z cortado** (no cambia cómo se usa la caja).
   - Si el programa se corta justo al cerrar la caja (Cierre Z) antes de guardar el backup, al volver a abrir avisa que ese backup no se hizo. Al restaurar un backup en una PC nueva ese aviso no sale por error.
   - Se agregaron pruebas automáticas que cortan el programa de golpe (como un corte de luz) a mitad de una venta, con un cobro QR o Point abierto y durante la impresión. Después revisan que no queden ventas a medias, cobros duplicados ni tickets perdidos.
@@ -72,6 +80,14 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
   - Después del Z, una ruta arma el resumen del turno (ventas por medio, diferencia de caja, porcentaje del tope por CUIT y estado del backup) con el texto y el enlace de WhatsApp listos. Todo sale de la base y del disco local: anda sin internet. El ticket del Z no cambia.
 
 ### Cambiado
+- T-PC6-13: **pendientes menores de PC-3, PC-4 y PC-5** (por dentro; las pantallas que cambian llegan después). No cambia nada de la caja ni de los cobros.
+  - **«Quitar fondo» es solo tuyo.** Si entra un Cajero, le sale «Esto lo puede hacer solo el Dueño.» y no se manda nada a Google. Tiene un tope diario de fondos quitados, 30 por defecto, que cambiás en `config/ia.json` (`foto_quitar_fondo_por_dia`, entre 1 y 500). Al llegar al tope, el sistema dice «Llegaste al tope de fondos quitados de hoy. Probá mañana.». Cuenta cada pedido que sale a Google, también si Google falla; los rechazos previos (sin foto, o la foto ya no tiene fondo) no cuentan.
+  - **Conciliación del contador:** ahora marca también un pago con más de un comprobante vigente (`doble_comprobante`) y un comprobante de otro CUIT que la cuenta del pago (`cuit_distinto`). Un pago digital sin cuenta ni comprobante ya no arma un CSV vacío en el paquete del mes, y el tope que se muestra es el del mes que consultás.
+  - **Costo estimado redondeado hacia arriba:** el costo estimado de la rentabilidad redondea hacia arriba al centavo, igual que el piso de las ofertas. En el borde, la rentabilidad puede mostrar hasta 1 centavo más de costo estimado por línea. El «Resultado» de una oferta ahora coincide con el simulador en si cumple el piso o no.
+  - **Backup en Drive:** si Drive no informa la huella del archivo, se pide de nuevo; si sigue sin llegar, la subida queda rechazada y no se da por buena.
+  - **«Más vendidos»** se recalcula cada hora, aunque no cambie el turno.
+  - **Cartel y publicación** muestran el mismo último día de la oferta, también cuando termina a medianoche.
+  - Limpieza interna y pruebas nuevas sobre lo que ya funcionaba (auditorías de PC-3, PC-4 y PC-5); qué quedó afuera está en `docs/tareas/AUDITORIA-PC-*.md`.
 - Auditoría PC-4 (H2): la prueba de los cien comprobantes con cortes de red ya no depende de la velocidad de la máquina, y hay un comando nuevo `make test-race` para la revisión lenta de carreras. No cambia la caja.
 - Auditoría PC-4 (H15): la prueba de restaurar y volver atrás armaba un archivo auxiliar de la base con un tamaño imposible y fallaba tras el arreglo de H1; ahora usa uno realista. No cambia la caja.
 - **Forma de trabajo de los agentes (kit v2).** No cambia nada de la caja.

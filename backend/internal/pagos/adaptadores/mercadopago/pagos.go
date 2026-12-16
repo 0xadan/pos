@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"pos/backend/internal/shared/reloj"
 	"strconv"
 	"time"
 
@@ -25,12 +26,7 @@ const (
 )
 
 // zonaBsAs es la hora con la que Mercado Pago interpreta las fechas.
-var zonaBsAs = func() *time.Location {
-	if z, err := time.LoadLocation("America/Argentina/Buenos_Aires"); err == nil {
-		return z
-	}
-	return time.FixedZone("-03", -3*3600)
-}()
+var zonaBsAs = reloj.ZonaAR()
 
 type pagoRespuesta struct {
 	ID                json.Number `json:"id"`

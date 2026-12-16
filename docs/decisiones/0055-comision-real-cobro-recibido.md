@@ -16,3 +16,8 @@ El maestro 7.2 trae `COMISION_COBRO` y `PAGO.comision_real_centavos`, pero no un
 
 ## Consecuencias
 Sin ADR el cobro recibido no podría descontar su comisión real. Si el Dueño prefiere no tocar `cobro_recibido`, se descarta la columna y esos cobros quedan siempre estimados.
+
+## Precisión (T-PC6-13, 2026-12-16)
+- Decisión del Dueño delegado (T-PC6-13, Parada 1, opción conservadora): `dinero.CostoEstimado` (costo estimado de RN-17) redondea **hacia arriba** al centavo. Es la excepción explícita a «mitad lejos de cero» de `shared/dinero`: el costo estimado no es un precio de venta, y así no se afloja el piso de RN-25 (ofertas) ni se sobrestima la ganancia estimada de RN-17.
+- Consecuencia: la rentabilidad puede mostrar hasta 1 centavo más de costo estimado por línea en el borde. Queda anotado en el CHANGELOG.
+- `MargenRequerido` ya redondeaba hacia arriba en los dos lados (piso y simulador). Con esta precisión, `cumple_piso` coincide entre el simulador y el «Resultado» de una oferta. Vector compartido: `testdata/dinero/piso_costo.json` (precio 1000, 3333 pb → 751 ctvs).

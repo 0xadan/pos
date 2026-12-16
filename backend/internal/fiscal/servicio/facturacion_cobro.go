@@ -113,7 +113,7 @@ func (m *ManejadorFacturacion) manejarCobroRecibido(ctx context.Context, ev outb
 			if err := pasarCobro(ctx, tx, p.CobroID, "AFacturar"); err != nil {
 				return err
 			}
-			if _, err := m.pub.Publicar(ctx, tx, EventoComprobanteEmisionPedida, map[string]int64{"comprobante_id": id}); err != nil {
+			if err := publicarEmision(ctx, m.pub, tx, id); err != nil {
 				return err
 			}
 		}
