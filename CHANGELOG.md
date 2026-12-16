@@ -12,6 +12,25 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
   - El interruptor general de stock en Configuración ya se puede cambiar sin reiniciar el programa (pide el PIN).
   - El mapa de productos muestra cuánta plata tenés parada en los productos Inmovilizados que controlan stock (stock por costo). Si el costo es estimado, lo marca.
   - Cada movimiento queda guardado, con quién lo hizo y el saldo antes y después. Ver `docs/decisiones/0071-stock-opcional-movimientos.md`.
+- T-PC6-12: **diagnóstico de la PC para la puesta en marcha** (es un comando de consola; no hay pantalla).
+  - Corrés `sudo -u pos pos-server diagnostico` en la PC del local y te muestra un informe de 13 renglones: impresora, regla de udev, grupos, CUPS, carpetas y permisos, reloj y zona horaria, espacio libre, velocidad de escritura en disco, memoria del programa, velocidad de búsqueda y de la caja, último backup, UPS y modo de ARCA.
+  - Cada renglón sale con una marca: ✅ OK (todo bien), ❌ FALLA (hay que arreglarlo; dice qué hacer, por ejemplo «Corré el instalador») y ⚠ AVISO (no frena, pero conviene mirarlo, por ejemplo un backup de hace más de 48 horas, una UPS sin configurar o el modo de ARCA en simulado).
+  - Para la memoria, la búsqueda y la caja, el diagnóstico arma por sí solo una carga de prueba con 4.000 productos y un ticket de 50 ítems, en una carpeta temporal que se borra al final. No toca tus datos ni tu base, no usa internet y no imprime nada.
+  - Con `sudo -u pos pos-server diagnostico imprimir` además imprime una página de prueba en la impresora.
+  - Códigos de salida: 0 si no hay ❌ (los ⚠ no cuentan), 1 si hay al menos un ❌, 2 si el comando se usó mal o la configuración no se puede leer.
+  - Los límites (por ejemplo, 250 ms para escribir 1 MiB y 100 MiB de memoria) se van a revisar en la PC real antes de darlo por bueno. Ver `docs/decisiones/0070-diagnostico-puesta-en-marcha.md`.
+- T-PC6-05: **vencimientos y precios desactualizados** (solo por dentro; la pantalla llega después).
+  - Cada producto puede llevar una nota corta de vencimiento (por ejemplo «vence 20/1, 6 unidades», hasta 120 letras). Se carga desde la ficha, no pide PIN y no cambia el precio ni la fecha del precio. Dejándola vacía se borra. La pueden cargar el Cajero y el Dueño.
+  - El Dueño puede pedir la lista de productos cuyo precio no se toca hace más de X días, con el más viejo primero y el total de productos afectados. Solo entran los productos normales y pesables activos; los de precio libre no. Cuenta desde el último cambio de precio: cambiarlo a mano, por porcentaje, con la importación de StarPOS o por kilo lo saca de la lista. Cambiar el costo o categorizar no lo saca. Los productos importados de StarPOS cuentan desde su alta hasta que se les cambie el precio.
+  - X es el valor `precio_desactualizado_dias` (30 por defecto). Ahora se cambia desde Configuración con tu PIN, aplica al instante y queda anotado en la auditoría.
+  - **Aviso:** `precio_desactualizado_dias` tiene que estar entre 1 y 365. Si el archivo de configuración (en producción, `/var/lib/pos/config/features.json`) tiene otro número, el programa no arranca y te dice cuál es. Revisalo antes de actualizar.
+  - Ver `docs/tareas/T-PC6-05/02-plan.md`.
+- T-PC6-06: **tablero de auditoría por API** (solo por dentro; la pantalla llega después, así que por ahora se consulta con la API).
+  - Podés pedir el registro de las acciones sensibles de un período (hasta un año, con fecha de hoy en hora argentina), del más nuevo al más viejo y de a páginas.
+  - Filtros por fecha, por acción y por usuario. El filtro de usuario incluye también a los que ya dimos de baja.
+  - Cada entrada muestra quién la hizo, quién la autorizó con PIN, desde qué dispositivo y el detalle de lo que pasó, con los datos secretos ocultos.
+  - Solo lo puede consultar el Dueño. Es de solo lectura: no cambia nada y la consulta no queda registrada.
+  - Se prueba con pruebas automáticas dentro de `make test`, sin internet.
 - T-PC6-03: **agenda de proveedores: pagos pendientes, aviso de vencimiento y pedido contra recibido** (solo por dentro; la pantalla llega después). Solo lo ves vos.
   - Anotás lo que le debés a un proveedor: concepto, monto y fecha de vencimiento. Lo marcás como pagado o lo anulás. Si te equivocás, cargás otro pago: un pago ya pagado o anulado no se vuelve a abrir.
   - Marcar un pago como pagado no toca la caja: si lo pagaste en efectivo, sigue registrándose con `Y` como hasta ahora.

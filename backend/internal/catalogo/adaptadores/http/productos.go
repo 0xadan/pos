@@ -94,9 +94,10 @@ type productoSalida struct {
 	DeletedAt           *string `json:"deleted_at"`
 	FotoURL             *string `json:"foto_url"`
 	// Stock opcional (RF-19): la marca propia, si el control rige hoy y el saldo (null si no rige).
-	ControlaStock         bool   `json:"controla_stock"`
-	ControlaStockEfectivo bool   `json:"controla_stock_efectivo"`
-	StockMilesimas        *int64 `json:"stock_milesimas"`
+	ControlaStock         bool    `json:"controla_stock"`
+	ControlaStockEfectivo bool    `json:"controla_stock_efectivo"`
+	StockMilesimas        *int64  `json:"stock_milesimas"`
+	NotaVencimiento       *string `json:"nota_vencimiento"`
 }
 
 func salidaProducto(p dominio.Producto) productoSalida {
@@ -129,6 +130,7 @@ func salidaProducto(p dominio.Producto) productoSalida {
 		UpdatedAt:             fecha(p.UpdatedAt),
 		DeletedAt:             fechaNula(p.DeletedAt),
 		FotoURL:               dominio.URLFoto(p.ID, p.FotoPath),
+		NotaVencimiento:       p.NotaVencimiento,
 	}
 }
 

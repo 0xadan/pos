@@ -49,7 +49,7 @@ var catalogo = []Flag{
 	{"busqueda", "PC-5", true, AplicaReinicio},
 	{Clave: "pin_intentos_max", Etapa: "PC-4"},
 	{Clave: "alerta_costo_pb", Etapa: "PC-5"},
-	{Clave: "precio_desactualizado_dias", Etapa: "PC-6"},
+	{"precio_desactualizado_dias", "PC-6", true, AplicaInstante},
 	{Clave: "pendiente_cae_alerta_horas", Etapa: "PC-3"},
 	{Clave: "cert_arca_alerta_dias", Etapa: "PC-3"},
 	{Clave: "oferta_margen_minimo_pb", Etapa: "PC-5"},
