@@ -60,7 +60,7 @@ type Compra struct {
 	// PedidoID es el pedido ENVIADO del proveedor al que responde la compra (RF-90); nil si no hay.
 	PedidoID  *int64
 	CreatedAt time.Time
-	Items       []ItemCompra
+	Items     []ItemCompra
 }
 
 const milesimasPorUnidad = 1000
