@@ -29,3 +29,11 @@
 - Desvíos: ninguno. `internal/shared/diagnostico` sin cambios. Pruebas sin tocar.
 - Tiempos: carga real ≈ 10 s (init de base 1,2 s, import 2,3 s, apertura + 50 escaneos 0,8 s, búsquedas 1,4 s); `CargaReal` + `SoloLee` ≈ 21 s en total, en el borde del umbral de ~20 s; no se bajaron repeticiones (las búsquedas son solo 1,4 s de los 10).
 - Verde: `go test ./cmd/server/` (ok, 236 s) y `./internal/shared/diagnostico/...`, `go vet ./...`, `staticcheck`, `gofmt -l` limpios. Una corrida previa del paquete completo falló una vez (sin identificar la prueba; tenía carga de otras corridas) y la repetición pasó: posible prueba sensible a tiempos ajena a esta tanda.
+
+## Ronda 1 de F4 (dev-backend)
+- `adaptadores/linux/sistema_test.go` (`TestSistemaLinux`, `Raiz` en `t.TempDir()`): Stat, PuedeLeer/Escribir, Leer a 64 KiB, Listar, Espacio, EscribirPrueba sin restos, RSS, Ejecutar (fuera de lista, `ErrSinComando`, sin PATH ni `POS_*` heredados).
+- `chequeos_test.go`: filas nuevas (impresora sin ruta y con Stat sin permiso, `/proc/modules` ilegible, ruta de datos que no es carpeta, carpeta de backups ilegible). `TestInforme_SinSecretos` ya sembraba `Environment=POS_ARCA=homologacion POS_MP_TOKEN=MARCA-MP-TOKEN` y comprobaba la marca: sin cambios.
+- `ChequearModoARCA` vs `arcaDe`: `TestDiagnostico_ModoARCAIgualQueArcaDe` (cmd/server) recorre homologacion, produccion, falso, vacío y otros; el dominio sigue sin importar cmd/server.
+- `sistema.go`: los comandos se buscan solo en `DirsBin` (por defecto `/usr/bin`, `/bin`, `/usr/sbin`, `/sbin`), con `Env = PATH seguro + LC_ALL=C`.
+- `cmd/server/diagnostico.go`: si el contexto se cancela antes de «listo», se para el servidor y se espera `fin` (15 s) antes del `RemoveAll`. Restos `.diagnostico-*`: `limpiarRestosDiagnostico` borra solo directorios (Lstat, sin enlaces ni archivos) con más de 10 min (los más nuevos pueden ser de otra corrida en curso; evita un candado permanente en DirDatos). `TestDiagnostico_CargaReal` ahora envejece su resto sembrado.
+- Desvíos justificados del plan: umbrales en `puertos.go` (no `umbrales.go`: son constantes del puerto, usadas por chequeos e informe); la carga sintética en `cmd/server/diagnostico.go` (no `diagnostico_carga.go`: comparte `run`/helpers del paquete main y el archivo del subcomando).

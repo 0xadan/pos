@@ -36,6 +36,28 @@ var comandosPermitidos = map[string]bool{"systemctl": true, "timedatectl": true,
 // rutas de archivos (por defecto "/"); /proc/<pid> de RSS no la usa.
 type Sistema struct {
 	Raiz string
+	// DirsBin son las únicas carpetas donde se busca un comando permitido (por
+	// defecto, las del sistema). No se usa el PATH del proceso.
+	DirsBin []string
+}
+
+const pathSeguro = "/usr/bin:/bin:/usr/sbin:/sbin"
+
+var dirsBinPorDefecto = []string{"/usr/bin", "/bin", "/usr/sbin", "/sbin"}
+
+// buscarBin devuelve la ruta de un ejecutable regular de las carpetas permitidas.
+func (s *Sistema) buscarBin(cmd string) (string, bool) {
+	dirs := s.DirsBin
+	if dirs == nil {
+		dirs = dirsBinPorDefecto
+	}
+	for _, d := range dirs {
+		p := filepath.Join(d, cmd)
+		if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() && fi.Mode().Perm()&0o111 != 0 {
+			return p, true
+		}
+	}
+	return "", false
 }
 
 var _ diagnostico.Sistema = (*Sistema)(nil)
@@ -109,16 +131,17 @@ func (s *Sistema) Ejecutar(ctx context.Context, cmd string, args ...string) (str
 	if !comandosPermitidos[cmd] {
 		return "", errors.New("diagnostico: comando no permitido")
 	}
-	bin, err := exec.LookPath(cmd)
-	if err != nil {
+	bin, hay := s.buscarBin(cmd)
+	if !hay {
 		return "", diagnostico.ErrSinComando
 	}
 	ctx, cancel := context.WithTimeout(ctx, plazoComando)
 	defer cancel()
 	var out bytes.Buffer
 	c := exec.CommandContext(ctx, bin, args...)
+	c.Env = []string{"PATH=" + pathSeguro, "LC_ALL=C"} // no hereda POS_*
 	c.Stdout = &limitado{w: &out, resta: maxLectura}
-	err = c.Run()
+	err := c.Run()
 	return out.String(), err
 }
 

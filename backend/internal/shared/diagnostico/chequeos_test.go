@@ -62,6 +62,11 @@ func TestImpresora(t *testing.T) {
 			s.SinEscritura("/dev/impresora-prueba")
 		}, "/dev/impresora-prueba", d.Falla, "permiso"},
 		{"simulada", func(*falso.Sistema) {}, "falso", d.Aviso, "simulada"},
+		{"sin ruta configurada", func(*falso.Sistema) {}, "", d.Falla, "POS_IMPRESORA"},
+		{"stat sin permiso", func(s *falso.Sistema) {
+			s.Dispositivo("/dev/impresora-prueba")
+			s.Denegar("/dev/impresora-prueba")
+		}, "/dev/impresora-prueba", d.Falla, "sin permiso para verla"},
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {
@@ -147,6 +152,7 @@ func TestCUPS(t *testing.T) {
 			s.Archivo("/etc/modprobe.d/bl.conf", "# blacklist usblp\n", 0, 0, 0o644)
 		}, d.OK},
 		{"usblp no cargado", func(s *falso.Sistema) { s.Archivo("/proc/modules", "snd 1 0 - Live 0x0\n", 0, 0, 0o444) }, d.Falla},
+		{"/proc/modules ilegible", func(s *falso.Sistema) { s.SinLectura("/proc/modules") }, d.Falla},
 		{"sin lpstat es OK", func(s *falso.Sistema) { s.Comando("lpstat -v", "", d.ErrSinComando) }, d.OK},
 		{"lpstat con error y sin líneas es OK", func(s *falso.Sistema) { s.Comando("lpstat -v", "", errors.New("exit status 1")) }, d.OK},
 	}
@@ -201,6 +207,7 @@ func TestPermisos(t *testing.T) {
 		{"clave-datos de otro", func(s *falso.Sistema) { s.Archivo(clave, "x", 0, 0, 0o600) }, d.Falla, "clave-datos"},
 		{"pos.db ajena", func(s *falso.Sistema) { s.Archivo(baseDB, "", 0, 0, 0o640) }, d.Falla, "pos.db"},
 		{"sin pos.db es OK", func(s *falso.Sistema) { delete0(s, baseDB) }, d.OK, ""},
+		{"datos no es carpeta", func(s *falso.Sistema) { s.Archivo(datos, "", 1000, 1000, 0o750) }, d.Falla, datos + " no es una carpeta"},
 		{"EACCES", func(s *falso.Sistema) { s.Denegar(secretos) }, d.Falla, "corré el diagnóstico como pos"},
 	}
 	for _, c := range casos {
@@ -333,6 +340,10 @@ func TestUltimoBackup(t *testing.T) {
 		texto  []string
 	}{
 		{"sin carpeta", func(*falso.Sistema) {}, d.Falla, []string{backups}},
+		{"carpeta ilegible", func(s *falso.Sistema) {
+			s.Dir(backups, 1000, 1000, 0o750)
+			s.SinLectura(backups)
+		}, d.Falla, []string{"no se pudo leer", backups}},
 		{"sin backups (solo temporal)", func(s *falso.Sistema) {
 			s.Dir(backups, 1000, 1000, 0o750)
 			s.ArchivoDe(backups+"/.backup-x.tmp", 999, hace(1))

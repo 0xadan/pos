@@ -152,6 +152,10 @@ func TestDiagnostico_CargaReal(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(resto, "datos"), 0o700); err != nil {
 		t.Fatal(err)
 	}
+	pasado := time.Now().Add(-time.Hour) // más de 10 min: no es de otra corrida en curso
+	if err := os.Chtimes(resto, pasado, pasado); err != nil {
+		t.Fatal(err)
+	}
 
 	inicio := time.Now()
 	m, err := cargaSintetica{}.Medir(t.Context(), c.datos, c.config)
@@ -320,5 +324,56 @@ func TestDiagnostico_FallaDeCarga(t *testing.T) {
 	}
 	if carga.Trabajo != c.datos || carga.Config != c.config {
 		t.Errorf("Medir(%q, %q); quiero (%q, %q)", carga.Trabajo, carga.Config, c.datos, c.config)
+	}
+}
+
+// T-PC6-12: los restos .diagnostico-* se borran solo si son carpetas viejas.
+func TestDiagnostico_LimpiaSoloRestosViejos(t *testing.T) {
+	dir := t.TempDir()
+	ajeno := t.TempDir()
+	viejo := filepath.Join(dir, prefijoTrabajoDiagnostico+"viejo")
+	nuevo := filepath.Join(dir, prefijoTrabajoDiagnostico+"nuevo")
+	archivo := filepath.Join(dir, prefijoTrabajoDiagnostico+"archivo")
+	enlace := filepath.Join(dir, prefijoTrabajoDiagnostico+"enlace")
+	for _, d := range []string{viejo, nuevo} {
+		if err := os.Mkdir(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(archivo, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(ajeno, enlace); err != nil {
+		t.Fatal(err)
+	}
+	pasado := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(viejo, pasado, pasado); err != nil {
+		t.Fatal(err)
+	}
+	limpiarRestosDiagnostico(dir, time.Now())
+	if _, err := os.Lstat(viejo); !os.IsNotExist(err) {
+		t.Error("el resto viejo tenía que borrarse")
+	}
+	for _, p := range []string{nuevo, archivo, enlace, ajeno} {
+		if _, err := os.Lstat(p); err != nil {
+			t.Errorf("no tenía que tocar %s: %v", p, err)
+		}
+	}
+}
+
+// T-PC6-12: el chequeo de POS_ARCA y arcaDe aceptan y rechazan lo mismo.
+func TestDiagnostico_ModoARCAIgualQueArcaDe(t *testing.T) {
+	for _, v := range []string{"homologacion", "produccion", "falso", "", "otro", "Produccion", " falso"} {
+		getenv := func(k string) string {
+			if k == "POS_ARCA" {
+				return v
+			}
+			return ""
+		}
+		_, err := arcaDe(getenv)
+		r := diagnostico.ChequearModoARCA(diagnostico.Unidad{}, getenv)
+		if (err == nil) != (r.Marca != diagnostico.Falla) {
+			t.Errorf("POS_ARCA=%q: arcaDe err=%v, chequeo marca=%d", v, err, r.Marca)
+		}
 	}
 }

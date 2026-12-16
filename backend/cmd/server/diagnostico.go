@@ -97,10 +97,7 @@ type cargaSintetica struct{}
 // .diagnostico-*, todos los adaptadores falsos, sin heredar ninguna POS_* del
 // proceso), carga el catálogo con el importador real y mide. Lo borra siempre.
 func (cargaSintetica) Medir(ctx context.Context, dirTrabajo, dirConfig string) (m diagnostico.Medicion, err error) {
-	restos, _ := filepath.Glob(filepath.Join(dirTrabajo, prefijoTrabajoDiagnostico+"*"))
-	for _, r := range restos {
-		_ = os.RemoveAll(r)
-	}
+	limpiarRestosDiagnostico(dirTrabajo, time.Now())
 	raiz, err := os.MkdirTemp(dirTrabajo, prefijoTrabajoDiagnostico)
 	if err != nil {
 		return m, fmt.Errorf("no se pudo crear la carpeta temporal: %w", err)
@@ -152,6 +149,12 @@ func (cargaSintetica) Medir(ctx context.Context, dirTrabajo, dirConfig string) (
 	case err := <-fin:
 		return m, fmt.Errorf("el servidor temporal no arrancó: %w", err)
 	case <-ctx.Done():
+		// El RemoveAll del defer no puede correr con el servidor escribiendo.
+		parar()
+		select {
+		case <-fin:
+		case <-time.After(15 * time.Second):
+		}
 		return m, ctx.Err()
 	}
 	// Siempre se apaga el servidor antes de borrar la carpeta.
@@ -221,6 +224,24 @@ func (cargaSintetica) Medir(ctx context.Context, dirTrabajo, dirConfig string) (
 		return m, err
 	}
 	return m, nil
+}
+
+// edadMinimaResto: un .diagnostico-* más nuevo puede ser de otro diagnóstico en
+// curso; no se toca (así no hace falta un archivo de candado permanente en
+// DirDatos, que contradiría «no deja restos»).
+const edadMinimaResto = 10 * time.Minute
+
+// limpiarRestosDiagnostico borra los restos de corridas cortadas: solo
+// directorios reales (Lstat; nunca enlaces ni archivos) con más de 10 minutos.
+func limpiarRestosDiagnostico(dirTrabajo string, ahora time.Time) {
+	restos, _ := filepath.Glob(filepath.Join(dirTrabajo, prefijoTrabajoDiagnostico+"*"))
+	for _, r := range restos {
+		fi, err := os.Lstat(r)
+		if err != nil || !fi.IsDir() || ahora.Sub(fi.ModTime()) < edadMinimaResto {
+			continue
+		}
+		_ = os.RemoveAll(r)
+	}
 }
 
 func copiarConfigJSON(origen, destino string) error {
