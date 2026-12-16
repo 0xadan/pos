@@ -103,8 +103,9 @@ func TestMigracionAsistente_Mensaje(t *testing.T) {
 func TestMigracionAsistente_Paso(t *testing.T) {
 	e, ex, ok, _ := prepararAsistente(t)
 	ok(insertarPaso, e.conversacion, e.pedido, 6, strings.Repeat("h", 64), strings.Repeat("a", 2048), "OK", "{}", 3, 1, ahora)
-	for _, est := range []string{"RECHAZADA", "ARGUMENTOS_INVALIDOS", "ERROR"} {
-		ok(insertarPaso, e.conversacion, e.pedido, 1, "x", "{}", est, "{}", 0, 0, ahora)
+	// 0052: un paso por (mensaje, número); cada estado va con su número.
+	for i, est := range []string{"RECHAZADA", "ARGUMENTOS_INVALIDOS", "ERROR"} {
+		ok(insertarPaso, e.conversacion, e.pedido, i+1, "x", "{}", est, "{}", 0, 0, ahora)
 	}
 	malos := []struct {
 		nombre string

@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — implementación (tanda 1: dominio y migración) |
-| Próximo paso | F3 tanda 1: qa-pruebas escribe pruebas que fallan (dominio, config, migración 0052); después dev-backend |
+| Fase actual | F3 — implementación (tanda 2: herramientas, servicios, HTTP) |
+| Próximo paso | F3 tanda 2: qa-pruebas escribe pruebas de integración (borradores, HU-23, CP-54..57, HTTP); después dev-backend |
 | Plan aprobado | sí (Dueño delegado, ronda 2, 2026-12-16) |
 | Commit base | 56f8e610eb28bbd1dd39aaa2476b4f66fa3057e5 |
 | Etapa | PC-6 |
@@ -30,3 +30,4 @@
 | 2026-12-16 | Claude Code / arquitecto | F2 | 02-plan.md (migración 0052 provisoria, 5 funciones, ADR a reservar) |
 | 2026-12-16 | Claude Code (motor claude) / Dueño delegado + abogado del diablo | F2 | Parada 1 ronda 1: CAMBIOS de ambos (10 puntos) incorporados |
 | 2026-12-16 | Claude Code (motor claude) / Dueño delegado | F2 | Parada 1 ronda 2: APROBADO; ajustes menores aplicados |
+| 2026-12-16 | Claude Code (motor claude) / qa-pruebas + dev-backend | F3 | Tanda 1 en verde (dominio, config, migración 0052); 4 pruebas viejas ajustadas a la migración |

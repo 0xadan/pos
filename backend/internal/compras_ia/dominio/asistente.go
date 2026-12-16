@@ -33,8 +33,23 @@ const (
 // ClaseHerramienta clasifica una función: hoy solo existe LECTURA (RN-24).
 type ClaseHerramienta string
 
-// ClaseLectura es la única clase que acepta el catálogo.
+// ClaseLectura es la clase de las funciones que solo leen.
 const ClaseLectura ClaseHerramienta = "LECTURA"
+
+// ClaseBorrador es la clase de las funciones que dejan un borrador a revisar
+// (RF-83, RN-24); el catálogo la acepta solo para NombresBorrador.
+const ClaseBorrador ClaseHerramienta = "BORRADOR"
+
+// Nombres de las únicas funciones de clase BORRADOR.
+const (
+	FuncEncolarEtiquetas = "encolar_etiquetas"
+	FuncProponerOferta   = "proponer_oferta"
+	FuncCargarBoleta     = "cargar_boleta"
+	FuncArmarReposicion  = "armar_reposicion"
+)
+
+// NombresBorrador es la lista fija de funciones que pueden ser BORRADOR.
+var NombresBorrador = []string{FuncEncolarEtiquetas, FuncProponerOferta, FuncCargarBoleta, FuncArmarReposicion}
 
 // TipoParametro es el tipo de un argumento de una función.
 type TipoParametro string
@@ -44,12 +59,14 @@ const (
 	TipoEntero TipoParametro = "ENTERO"
 	TipoTexto  TipoParametro = "TEXTO" // hasta 100 letras
 	TipoFecha  TipoParametro = "FECHA" // AAAA-MM-DD
+	// TipoListaEnteros: lista de int64 > 0 sin repetidos; Min y Max son la cantidad de elementos.
+	TipoListaEnteros TipoParametro = "LISTA_ENTEROS"
 )
 
 // MaxTextoArgumento es el largo máximo, en letras, de un argumento de texto.
 const MaxTextoArgumento = 100
 
-// Parametro declara un argumento. Min y Max solo valen para TipoEntero.
+// Parametro declara un argumento. Min y Max valen para TipoEntero (valor) y TipoListaEnteros (cantidad).
 type Parametro struct {
 	Nombre      string
 	Descripcion string

@@ -23,6 +23,7 @@ var porDefecto = servicio.Config{
 	MaxOutputTokens: 8192,
 	ModeloImagen:    "gemini-nano-banana-3",
 	CupoDiario:      30,
+	Borradores:      servicio.BorradoresPorDefecto(), // T-PC6-09
 	// T-PC5-09 (RF-41, RN-24): boletas.
 	BoletaConfianzaMinima: 80,
 	BoletaLecturasPorDia:  30,
@@ -94,7 +95,7 @@ func TestConfigIA(t *testing.T) {
 		quiero := servicio.Config{Modelo: "otro-modelo", Endpoint: "https://ejemplo.invalid/v1beta/interactions",
 			APIRevision: "2026-06-01", Lote: 20, TimeoutSegundos: 30, MaxOutputTokens: 4096, ModeloImagen: "gemini-nano-banana-3",
 			CupoDiario: 30, BoletaConfianzaMinima: 80, BoletaLecturasPorDia: 30, FotoQuitarFondoPorDia: 30,
-			ListaConfianzaMinima: 80, ListaLecturasPorDia: 30}
+			ListaConfianzaMinima: 80, ListaLecturasPorDia: 30, Borradores: servicio.BorradoresPorDefecto()}
 		if got != quiero {
 			t.Errorf("CargarConfig = %+v; quiero %+v", got, quiero)
 		}
