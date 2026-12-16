@@ -8,6 +8,7 @@ import (
 
 	"pos/backend/internal/compras_ia/dominio"
 	"pos/backend/internal/compras_ia/servicio"
+	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/servidor"
 	"pos/backend/internal/shared/usuarios"
@@ -24,6 +25,7 @@ const (
 	msjBoletaVencida    = "Pasaron más de 24 horas desde que leíste la boleta. Leela de nuevo."
 	msjBoletaIAApagada  = "La IA está desactivada. Cargá la compra a mano."
 	msjBoletaIASinNet   = "No se pudo conectar con la IA. Probá más tarde o cargala a mano."
+	msjBoletaYaCargada  = "Esa boleta ya se cargó como compra."
 	msjBoletaRepetida   = "Esa misma foto ya se cargó como compra. Confirmá si es otra compra."
 	formatoFechaCompras = "2006-01-02T15:04:05.000Z07:00"
 )
@@ -166,6 +168,45 @@ func (m *manejador) leerBoleta(w http.ResponseWriter, r *http.Request) {
 	out := lecturaJSON{
 		BoletaToken: res.Token, ProveedorID: res.ProveedorID, Descartadas: res.Descartadas,
 		LecturasRestantesHoy: res.LecturasRestantesHoy, Lineas: make([]lineaLeidaJSON, 0, len(res.Lineas)),
+	}
+	if res.YaCargada != nil {
+		out.YaCargada = &yaCargadaJSON{CompraID: *res.YaCargada}
+	}
+	for _, l := range res.Lineas {
+		out.Lineas = append(out.Lineas, aLineaLeidaJSON(l))
+	}
+	servidor.ResponderJSON(w, http.StatusOK, out)
+}
+
+type lecturaPendienteJSON struct {
+	lecturaJSON
+	LecturaID int64  `json:"lectura_id"`
+	LeidaEn   string `json:"leida_en"`
+	VenceEn   string `json:"vence_en"`
+}
+
+// lecturaBoleta: GET /api/compras/boleta/lecturas/{id} reabre una compra a revisar dejada por el
+// asistente (RF-83, HU-23): igual a /leer más lectura_id, leida_en y vence_en (24 horas).
+func (m *manejador) lecturaBoleta(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id < 1 {
+		servidor.ResponderError(w, http.StatusNotFound, "boleta_no_existe", msjBoletaNoExiste)
+		return
+	}
+	res, err := m.svc.LecturaPendiente(r.Context(), id)
+	if err != nil {
+		if ya, ok := errors.AsType[*servicio.ErrBoletaYaCargadaCompra](err); ok {
+			servidor.ResponderJSON(w, http.StatusConflict, map[string]any{"error": map[string]any{
+				"codigo": "boleta_ya_cargada", "mensaje": msjBoletaYaCargada, "compra_id": ya.CompraID}})
+			return
+		}
+		m.responderErrorBoleta(w, err)
+		return
+	}
+	out := lecturaPendienteJSON{
+		lecturaJSON: lecturaJSON{BoletaToken: res.Token, ProveedorID: res.ProveedorID, Descartadas: res.Descartadas,
+			Lineas: make([]lineaLeidaJSON, 0, len(res.Lineas))},
+		LecturaID: res.LecturaID, LeidaEn: db.Fecha(res.LeidaEn), VenceEn: db.Fecha(res.VenceEn),
 	}
 	if res.YaCargada != nil {
 		out.YaCargada = &yaCargadaJSON{CompraID: *res.YaCargada}

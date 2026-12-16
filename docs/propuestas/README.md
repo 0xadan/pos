@@ -54,3 +54,4 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0040 | `PAGO.clave_solicitud` en 7.2 y en la lista de unicidad | pendiente del Dueño | T-PC6-15 |
 | 0042 | Listas de corredores: CU-03 sin `cantidad` en listas, el paso 5 (costos/precios/etiquetas) no corre para listas (RN-17), tablas `LECTURA_LISTA`, `LECTURA_LISTA_RESULTADO`, `LISTA_PROVEEDOR_CARGA` en 7.2 y tope `lista_lecturas_por_dia` en RN-24 | pendiente del Dueño | T-PC6-01 |
 | 0046 | `MOVIMIENTO_STOCK` en 7.2 y en la lista de registros de solo agregado (saldo = Σ movimientos; ADR 0071) | pendiente del Dueño | T-PC6-04 |
+| 0048 | Asistente con borradores en 7.2: `ASISTENTE_ADJUNTO` con columnas, `LECTURA_BOLETA.asistente_adjunto_id`, `LECTURA_BOLETA_REVISION` (solo agregado) y compra del asistente como `BOLETA_IA` sin `asistente_paso_id` | para aprobar (no bloquea) | T-PC6-09 |

@@ -21,6 +21,9 @@ type etiquetaSalida struct {
 	Pesable                bool   `json:"pesable"`
 	PrecioCentavos         *int64 `json:"precio_centavos"`
 	PrecioAnteriorCentavos *int64 `json:"precio_anterior_centavos"`
+	// T-PC6-09
+	Origen          string `json:"origen"`
+	AsistentePasoID *int64 `json:"asistente_paso_id"`
 }
 
 func salidaEtiqueta(e dominio.Etiqueta) etiquetaSalida {
@@ -33,7 +36,7 @@ func salidaEtiqueta(e dominio.Etiqueta) etiquetaSalida {
 	}
 	return etiquetaSalida{e.ID, e.ProductoID, e.Nombre, string(e.Motivo), string(e.Estado),
 		fechaNula(e.ImpresaEn), fecha(e.CreatedAt), fecha(e.UpdatedAt),
-		e.Pesable, centavos(e.PrecioCentavos), centavos(e.PrecioAnteriorCentavos)}
+		e.Pesable, centavos(e.PrecioCentavos), centavos(e.PrecioAnteriorCentavos), e.Origen, e.AsistentePasoID}
 }
 
 // listarEtiquetas: GET /api/etiquetas?estado= (por defecto PENDIENTE). RF-15.

@@ -79,6 +79,19 @@ func (RepoAsistente) InsertarPaso(ctx context.Context, tx db.Ejecutor, p dominio
 	return r.LastInsertId()
 }
 
+// PasoExiste dice si hay un paso con ese id.
+func (RepoAsistente) PasoExiste(ctx context.Context, q db.Ejecutor, id int64) (bool, error) {
+	var n int
+	err := q.QueryRowContext(ctx, "SELECT 1 FROM asistente_paso WHERE id = ?", id).Scan(&n)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("buscar el paso del asistente: %w", err)
+	}
+	return true, nil
+}
+
 // ContarPedidos cuenta los pedidos del Dueño en [desde, hasta) (el cupo diario).
 func (RepoAsistente) ContarPedidos(ctx context.Context, q db.Ejecutor, desde, hasta time.Time) (int, error) {
 	var n int
@@ -222,4 +235,34 @@ func (RepoAsistente) Conversacion(ctx context.Context, q db.Ejecutor, id int64) 
 		}
 	}
 	return c, pasos.Err()
+}
+
+// InsertarAdjunto guarda la foto adjunta de un pedido (asistente_adjunto, solo agregado). Los bytes no
+// se guardan acá: viven como foto pendiente de la lectura.
+func (RepoAsistente) InsertarAdjunto(ctx context.Context, tx db.Ejecutor, a dominio.AdjuntoAsistente) (int64, error) {
+	r, err := tx.ExecContext(ctx,
+		`INSERT INTO asistente_adjunto (conversacion_id, mensaje_id, tipo, proveedor_id, mime, bytes, sha256, created_at)
+		 VALUES (?, ?, 'BOLETA', ?, ?, ?, ?, ?)`,
+		a.ConversacionID, a.MensajeID, a.ProveedorID, a.Mime, a.Bytes, a.SHA256, db.Fecha(a.CreadoEn))
+	if err != nil {
+		return 0, fmt.Errorf("guardar el adjunto del asistente: %w", err)
+	}
+	return r.LastInsertId()
+}
+
+// ContarBorradoresDia cuenta lo que dejó el asistente con esa función en [desde, hasta), solo pasos OK:
+// en encolar_etiquetas, las etiquetas encoladas; en las demás, un paso es un borrador. Se lee fuera de la
+// transacción del borrador: es inocuo porque el asistente atiende un pedido a la vez.
+func (RepoAsistente) ContarBorradoresDia(ctx context.Context, q db.Ejecutor, herramienta string, desde, hasta time.Time) (int, error) {
+	consulta := `SELECT COUNT(*) FROM asistente_paso WHERE herramienta = ? AND estado = 'OK' AND created_at >= ? AND created_at < ?`
+	if herramienta == dominio.FuncEncolarEtiquetas {
+		consulta = `SELECT COALESCE(SUM(CASE WHEN json_valid(resultado_json)
+			THEN COALESCE(json_array_length(resultado_json, '$.encoladas'), 0) ELSE 0 END), 0)
+			FROM asistente_paso WHERE herramienta = ? AND estado = 'OK' AND created_at >= ? AND created_at < ?`
+	}
+	var n int
+	if err := q.QueryRowContext(ctx, consulta, herramienta, db.Fecha(desde), db.Fecha(hasta)).Scan(&n); err != nil {
+		return 0, fmt.Errorf("contar los borradores del asistente: %w", err)
+	}
+	return n, nil
 }

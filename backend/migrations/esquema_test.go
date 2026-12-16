@@ -210,10 +210,10 @@ func TestEsquema_TablasStrict(t *testing.T) {
 		}
 	}
 	quiero := []string{
-		"arca_condicion_iva", "asistente_conversacion", "asistente_mensaje", "asistente_paso", "backup", "backup_subida", "cache_ean", "caja_turno", "caja_turno_mas_usado",
+		"arca_condicion_iva", "asistente_adjunto", "asistente_conversacion", "asistente_mensaje", "asistente_paso", "backup", "backup_subida", "cache_ean", "caja_turno", "caja_turno_mas_usado",
 		"categoria", "cliente", "cobro_recibido", "cobro_recibido_consulta", "codigo_barra", "cola_etiqueta", "comision_cobro", "compra", "compra_item", "comprobante_fiscal", "conciliacion_lote", "cuenta_cobro", "cuit_monotributo", "cuit_rubro", "devolucion", "devolucion_item", "devolucion_nc", "dispositivo", "drive_conexion", "entorno_arca", "foto_quitar_fondo_uso", "historial_precio", "importacion_mapeo",
 		"imputacion_cc", "intento_cobro",
-		"item_venta", "lectura_boleta", "lectura_boleta_resultado", "lectura_lista", "lectura_lista_resultado", "lista_proveedor_carga", "lista_proveedor_item", "log_auditoria", "merma_consumo", "movimiento_caja", "movimiento_cc", "movimiento_stock", "nota_turno", "oferta", "oferta_aviso", "oferta_item", "outbox", "pago", "pago_pendiente_proveedor", "pedido_proveedor", "pedido_proveedor_item", "producto", "proveedor", "rubro", "schema_migraciones", "secreto", "sinonimo", "tope_monotributo", "usuario", "venta",
+		"item_venta", "lectura_boleta", "lectura_boleta_resultado", "lectura_boleta_revision", "lectura_lista", "lectura_lista_resultado", "lista_proveedor_carga", "lista_proveedor_item", "log_auditoria", "merma_consumo", "movimiento_caja", "movimiento_cc", "movimiento_stock", "nota_turno", "oferta", "oferta_aviso", "oferta_item", "outbox", "pago", "pago_pendiente_proveedor", "pedido_proveedor", "pedido_proveedor_item", "producto", "proveedor", "rubro", "schema_migraciones", "secreto", "sinonimo", "tope_monotributo", "usuario", "venta",
 	}
 	if !slices.Equal(tablas, quiero) {
 		t.Errorf("tablas = %v; quiero %v", tablas, quiero)

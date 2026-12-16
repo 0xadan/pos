@@ -54,6 +54,7 @@ var Vedadas = map[string]bool{
 	"POST /api/compras/revisar-costos":                  true,
 	"POST /api/compras/boleta/leer":                     true,
 	"POST /api/compras/boleta/confirmar":                true,
+	"GET /api/compras/boleta/lecturas/{id}":             true,
 	"POST /api/compras/listas/leer":                     true,
 	"POST /api/compras/listas/confirmar":                true,
 	"GET /api/compras/listas/comparar":                  true,

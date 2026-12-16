@@ -35,10 +35,15 @@ func (l *Lecturas) RegistrarPedido(ctx context.Context, p servicio.PedidoLectura
 			return dominio.ErrTopeLecturas
 		}
 		ahora := db.Fecha(p.FechaHora)
+		var adjunto any // las lecturas manuales no tienen adjunto del asistente
+		if p.AdjuntoID > 0 {
+			adjunto = p.AdjuntoID
+		}
 		res, err := tx.ExecContext(ctx, `INSERT INTO lectura_boleta
-			(boleta_token, proveedor_id, usuario_id, dispositivo_id, sha256_imagen, funcion, modelo, fecha_hora, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			p.Token, p.ProveedorID, p.UsuarioID, p.DispositivoID, p.SHA256, p.Funcion, p.Modelo, ahora, ahora)
+			(boleta_token, proveedor_id, usuario_id, dispositivo_id, sha256_imagen, funcion, modelo, fecha_hora, created_at,
+			 asistente_adjunto_id)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			p.Token, p.ProveedorID, p.UsuarioID, p.DispositivoID, p.SHA256, p.Funcion, p.Modelo, ahora, ahora, adjunto)
 		if err != nil {
 			return fmt.Errorf("registrar la lectura de la boleta: %w", err)
 		}
@@ -83,6 +88,50 @@ func (l *Lecturas) PorToken(ctx context.Context, token string) (servicio.Lectura
 		return servicio.LecturaRegistrada{}, false, fmt.Errorf("fecha de la lectura: %w", err)
 	}
 	return r, true, nil
+}
+
+// GuardarRevision guarda las líneas leídas de una lectura del asistente (solo agregado) para abrirlas después.
+func (l *Lecturas) GuardarRevision(ctx context.Context, lecturaID int64, lineasJSON string, ahora time.Time) error {
+	return l.base.EnTransaccion(ctx, func(tx db.Ejecutor) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO lectura_boleta_revision (lectura_id, lineas_json, created_at) VALUES (?, ?, ?)`,
+			lecturaID, lineasJSON, db.Fecha(ahora)); err != nil {
+			return fmt.Errorf("guardar la revisión de la boleta: %w", err)
+		}
+		return nil
+	})
+}
+
+// LeerRevision devuelve la revisión guardada de una lectura; ok es false si no hay (o no es del asistente).
+func (l *Lecturas) LeerRevision(ctx context.Context, lecturaID int64) (servicio.RevisionLectura, bool, error) {
+	var r servicio.RevisionLectura
+	var fecha string
+	err := l.base.Lector().QueryRowContext(ctx, `SELECT l.id, l.boleta_token, l.proveedor_id, l.sha256_imagen, l.fecha_hora, v.lineas_json
+		FROM lectura_boleta l JOIN lectura_boleta_revision v ON v.lectura_id = l.id WHERE l.id = ?`, lecturaID).
+		Scan(&r.LecturaID, &r.Token, &r.ProveedorID, &r.SHA256, &fecha, &r.LineasJSON)
+	if errors.Is(err, sql.ErrNoRows) {
+		return servicio.RevisionLectura{}, false, nil
+	}
+	if err != nil {
+		return servicio.RevisionLectura{}, false, fmt.Errorf("leer la revisión de la boleta: %w", err)
+	}
+	if r.FechaHora, err = db.LeerFecha(fecha); err != nil {
+		return servicio.RevisionLectura{}, false, fmt.Errorf("fecha de la lectura: %w", err)
+	}
+	return r, true, nil
+}
+
+// AdjuntoDeMensaje devuelve el adjunto del pedido (mensaje) del Dueño, si lo hay.
+func (l *Lecturas) AdjuntoDeMensaje(ctx context.Context, mensajeID int64) (servicio.AdjuntoLectura, bool, error) {
+	var a servicio.AdjuntoLectura
+	err := l.base.Lector().QueryRowContext(ctx,
+		"SELECT id, proveedor_id FROM asistente_adjunto WHERE mensaje_id = ?", mensajeID).Scan(&a.ID, &a.ProveedorID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return servicio.AdjuntoLectura{}, false, nil
+	}
+	if err != nil {
+		return servicio.AdjuntoLectura{}, false, fmt.Errorf("leer el adjunto del pedido: %w", err)
+	}
+	return a, true, nil
 }
 
 // TokensPorSHA devuelve los tokens de las lecturas de esa imagen, de la más vieja a la más nueva.
