@@ -24,3 +24,4 @@
 | :--- | :--- | :--- | :--- |
 | 2026-12-16 | Claude Code (carril c4, motor claude, autónomo) | F0 | Inicio en `tarea/T-PC6-12` desde `main` (`a463c9b`). Tags `backend-pc-4` y `backend-pc-5` presentes. |
 | 2026-12-16 | analista-requisitos (claude) | F1 | `01-analisis.md`: 12 chequeos, solo backend (consola, sin pantalla ni API), 10 huecos con opción conservadora. |
+| 2026-12-16 | arquitecto (claude) | F2 | `02-plan.md`: subcomando `diagnostico [imprimir]`, paquete `shared/diagnostico` con puertos `Sistema` y `Carga`, 13 chequeos, plan de pruebas completo, riesgo normal. |
