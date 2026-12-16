@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — implementación (Tanda 2: jornada HTTP sintética y real) |
-| Próximo paso | Completar Tanda 2 (`backend/cmd/server/jornada_starpos_test.go`), correr `make test` y pasar a F4 (revisión) |
+| Fase actual | F4 — revisión multiagente |
+| Próximo paso | Revisión en paralelo (`revisor-alcance`, `revisor-dinero`, `revisor-seguridad` si aplica) y consolidación en `04-revision.md` |
 | Plan aprobado | sí (Dueño delegado, 2026-12-15) |
 | Commit base | 605c6593a8bf72c3f19620b183616379d00c57cc |
 | Etapa | PC-6 |
@@ -11,7 +11,7 @@
 | Modo | backend (nivel 4, carril c2, motor agy) |
 | Riesgo | normal (solo pruebas y datos de prueba; sin cambios productivos) |
 | Diseño | no aplica (sin pantalla; solo pruebas y datos de prueba) |
-| Revisores previstos | revisor-alcance, revisor-dinero, verificador |
+| Revisores previstos | revisor-alcance, revisor-dinero, revisor-seguridad, verificador |
 
 ## Preguntas abiertas
 - (ninguna)
@@ -28,3 +28,4 @@
 | 2026-12-15 | arquitecto + qa-pruebas (subagentes) | F2 | `02-plan.md` armado (69 líneas): pruebas en `backend/cmd/server/` contra `run(...)`, fixture en `testdata/starpos/sintetico/`, riesgo normal. |
 | 2026-12-15 | Dueño delegado (subagente) | F2 | Parada 1 APROBADO en 1.ª vuelta (incluye mapeo conservador «Vale Ofertas» → `FIADO`). |
 | 2026-12-15 | qa-pruebas (subagente Tanda 1) | F3 | Tanda 1 en verde: `testdata/starpos/sintetico/*` y `jornada_starpos_parser_test.go` (0.020s; 59 reales parseadas en 0.017s). |
+| 2026-12-15 | qa-pruebas (subagente Tanda 2) | F3 | Tanda 2 en verde: `jornada_starpos_test.go` (`sintetico` 1.81s, `real_59_ventas` SKIP sin CSV y PASS 8.51s con `POS_STARPOS_VENTAS_DIR`: $460.500,00 exactos al centavo). |
