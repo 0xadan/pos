@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F4 — revisión |
-| Próximo paso | Revisores alcance, seguridad, datos y pruebas; después make test-e2e y cierre |
+| Fase actual | F7 — cerrada salvo [Frontend] |
+| Próximo paso | Pantallas de FRONTEND-PENDIENTE.md (las aprueba el Dueño) |
 | Plan aprobado | sí (Dueño delegado, 2026-12-15, 2 vueltas; abogado del diablo: 4 objeciones aplicadas) |
 | Commit base | 605c6593a8bf72c3f19620b183616379d00c57cc |
 | Etapa | PC-6 |
@@ -11,7 +11,7 @@
 | Modo | backend (nivel 4) |
 | Riesgo | alto (cripto y secretos) |
 | Diseño | sin diseño (Cierre: solo el Dueño) |
-| Revisores previstos | alcance, seguridad, datos, pruebas, verificador |
+| Revisores | alcance, seguridad, datos, pruebas (cierre: Dueño delegado APROBADO) |
 
 ## Preguntas abiertas
 - (ninguna)
@@ -24,3 +24,4 @@
 | :--- | :--- | :--- | :--- |
 | 2026-12-15 | Claude Code (motor claude, carril c1) | F0–F2 | Análisis y plan hechos por el orquestador (modo B), con el código a la vista |
 | 2026-12-15 | Claude Code (motor claude, carril c1) | F3 | Dos tandas en verde; `frase_distinta` → `frase_ignorada` (delegado) |
+| 2026-12-15 | Claude Code (motor claude, carril c1) | F4–F7 | Revisión 2 rondas, verificación verde, Dueño delegado APROBADO; integrando |
