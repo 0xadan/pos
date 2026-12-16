@@ -73,6 +73,7 @@ type Repositorio interface {
 	ListarBackups(ctx context.Context, q db.Ejecutor, limite int) ([]dominio.Backup, error)
 	ObtenerSubida(ctx context.Context, q db.Ejecutor, backupID int64) (dominio.Subida, error)
 	ReintentarSubida(ctx context.Context, q db.Ejecutor, backupID int64, ahora time.Time) (bool, error)
+	UltimoZSinBackup(ctx context.Context, q db.Ejecutor) (int64, bool, error)
 
 	// Cola de subida (subidor.go).
 	ObtenerBackup(ctx context.Context, q db.Ejecutor, id int64) (dominio.Backup, error)
@@ -204,7 +205,7 @@ func (s *Servicio) RegistrarBackup(ctx context.Context, turnoID int64, ruta stri
 		}
 		b.Estado, b.Archivo, b.TamanoBytes, b.SHA256 = BackupCreado, filepath.Base(ruta), tam, sha
 	}
-	if errCrear != nil {
+	if errCrear != nil && !errors.Is(errCrear, errCorteZ) {
 		s.d.Logger.Warn("backup: no se pudo crear el backup local", "turno", turnoID, "error", ErrorFalloCrear)
 	}
 

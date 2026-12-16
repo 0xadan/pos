@@ -536,6 +536,10 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		logger.Error("no arranca: no se pudo recuperar el outbox", "error", err)
 		return err
 	}
+	// Un Z cuyo proceso murió antes de registrar su backup queda FALLIDO (avisa); no frena el arranque.
+	if err := svcBackups.AnotarZSinBackup(ctx); err != nil {
+		logger.Error("no se pudo anotar el Z sin backup", "error", err)
+	}
 	// Subidas a Drive: lo que quedó SUBIENDO vuelve a PENDIENTE antes de arrancar el worker.
 	if err := svcBackups.RecuperarSubiendo(ctx); err != nil {
 		logger.Error("no arranca: no se pudo recuperar la cola de subidas a Drive", "error", err)
