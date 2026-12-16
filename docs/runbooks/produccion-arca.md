@@ -32,8 +32,11 @@ sqlite3 -readonly /var/lib/pos/pos.db "SELECT (SELECT COUNT(*) FROM cobro_recibi
 - El subcomando `pos-server homologacion` **no escribe** en la base del local, pero la caja con `POS_ARCA=homologacion` sí. Por eso el chequeo es obligatorio aunque el subcomando haya corrido en una carpeta aparte.
 
 ## 2. Fijar `POS_ARCA=produccion`
-- **Importante:** si la variable no está, el backend usa `homologacion` por defecto. En producción tiene que estar **fijada en `produccion`** en el arranque del servicio. La fija el instalador (T-PC6-17).
-- Cualquier otro valor distinto de `produccion` o `homologacion` corta el arranque (ADR 0037). `falso` no sirve en el local.
+- **Importante:** si la variable no está, el backend usa `homologacion` por defecto. En producción tiene que estar **fijada en `produccion`** en el arranque del servicio. La fija el instalador (T-PC6-17) como `Environment=POS_ARCA=<modo>` en `pos.service`:
+  - En una instalación nueva (sin `pos.service` todavía), el instalador pregunta el modo: Enter deja `homologacion`; para producción hay que escribir `produccion` completo. Sin terminal queda `homologacion` con un aviso.
+  - Con el servicio ya instalado **no pregunta**: conserva el modo que tiene la unidad (también al actualizar). Para cambiarlo, pasalo explícito, desde la carpeta del paquete con que instalaste la versión vigente (la que trae `pos-server` al lado de `scripts/`): `sudo POS_ARCA=produccion scripts/instalar.sh`. Muestra «Modo de ARCA: antes homologacion, ahora produccion».
+  - Después: `sudo systemctl restart pos.service` (el instalador no reinicia el servicio) y seguí con el control de abajo.
+- Un valor distinto de `homologacion`, `produccion` o `falso` corta el arranque (ADR 0037), y el instalador lo frena antes. `falso` no sirve en el local. El modo se cambia solo con el instalador, no editando `pos.service` a mano.
 - Después de arrancar, pedí en el registro la línea de ARCA: tiene que decir `modo=produccion` y las URL `wsaa.afip.gov.ar` (WSAA) y `servicios1.afip.gov.ar` (WSFEv1). Si dice `homologacion` o muestra `wsaahomo`/`wswhomo`, no sigas.
 
 ## 3. Certificado y punto de venta, por cada CUIT emisor

@@ -22,6 +22,14 @@ if [[ -z "$BINARIO" || ! -x "$BINARIO" ]]; then
 	exit 1
 fi
 
+UNIDAD_SERVICIO="$POS_DIR_SISTEMA/systemd/system/$POS_SERVICIO"
+
+# 0. Modo de ARCA del servicio (T-PC6-17, ADR 0037, ADR 0066): se elige y se valida
+# antes de tocar nada; un valor inválido corta la instalación.
+POS_ARCA_ELEGIDO=""
+POS_ARCA_CAMBIADO=0
+pos_elegir_modo_arca "$UNIDAD_SERVICIO" || exit 1
+
 # 1. Validar impresora sin CUPS y usblp activo antes de instalar.
 "$SCRIPT_DIR/mint/verificar-cups.sh"
 
@@ -112,7 +120,7 @@ udevadm trigger --subsystem-match=usbmisc || udevadm trigger || true
 # 7. Unidad systemd pos.service.
 pos_render_plantilla \
 	"$SCRIPT_DIR/mint/pos.service" \
-	"$POS_DIR_SISTEMA/systemd/system/$POS_SERVICIO" \
+	"$UNIDAD_SERVICIO" \
 	"__POS_USUARIO_SERVICIO__=$POS_USUARIO_SERVICIO" \
 	"__POS_LINK_ACTUAL__=$POS_LINK_ACTUAL" \
 	"__POS_DIR_DATOS__=$POS_DIR_DATOS" \
@@ -124,7 +132,8 @@ pos_render_plantilla \
 	"__POS_EAN__=$POS_EAN" \
 	"__POS_LLM__=$POS_LLM" \
 	"__POS_TERMINAL__=$POS_TERMINAL" \
-	"__POS_LOG_FORMATO__=$POS_LOG_FORMATO"
+	"__POS_LOG_FORMATO__=$POS_LOG_FORMATO" \
+	"__POS_ARCA__=$POS_ARCA_ELEGIDO"
 systemctl daemon-reload
 systemctl enable "$POS_SERVICIO"
 
@@ -161,4 +170,13 @@ else
 	fi
 fi
 
-pos_info "Instalación lista (versión $VERSION_BIN). Ahora corré scripts/primer-arranque.sh."
+# 10. UPS (documento maestro §13 paso 7, RNF-14): solo se revisa; si falta, avisa sin frenar.
+if ! "$SCRIPT_DIR/mint/verificar-ups.sh"; then
+	pos_aviso "Sin UPS configurada, un corte de luz apaga la PC de golpe. Configurá NUT para que la apague ordenadamente."
+fi
+
+if [[ "$POS_ARCA_CAMBIADO" == "1" ]]; then
+	pos_info "Instalación lista (versión $VERSION_BIN). Para que tome el modo de ARCA nuevo, reiniciá el servicio: sudo systemctl restart $POS_SERVICIO (si nunca corriste scripts/primer-arranque.sh, corrélo primero)."
+else
+	pos_info "Instalación lista (versión $VERSION_BIN). Ahora corré scripts/primer-arranque.sh."
+fi
