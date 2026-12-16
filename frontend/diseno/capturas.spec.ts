@@ -176,6 +176,21 @@ test('03 caja vacía', async ({ page }) => {
   await foto(page, 'caja-vacia-completa', 'Caja vacía en página completa (botones de abajo: Cobrar, seña, envase)', true)
 })
 
+// T-DIS-07 tanda 2 (dibujo CajaVacia): ticket vacío con la tarjeta del vuelto de la última venta, Total $0 y Cobrar apagado.
+test('03b caja vacia con vuelto', async ({ page }) => {
+  await cajaLista(page)
+  await limpiarTicketSiExiste(page)
+  await page.reload()
+  await esperarConectada(page)
+  await escanearConLector(page, EAN_COCA)
+  await tecla(page, 'Space')
+  await page.keyboard.press('1')
+  await page.keyboard.press('F8')
+  await page.getByTestId('boton-confirmar-cobro').click()
+  await expect(page.getByTestId('aviso-ultima-venta')).toBeVisible({ timeout: 20_000 })
+  await foto(page, 'caja-vacia-vuelto', 'Caja vacía con el vuelto de la última venta (Almacén): Total $0 y Cobrar apagado')
+})
+
 test('04 caja con ticket', async ({ page }) => {
   await cajaLista(page)
   await ticketConItems(page)
@@ -186,6 +201,29 @@ test('04 caja con ticket', async ({ page }) => {
   await tecla(page, 'c')
   await page.keyboard.press('Escape').catch(() => {})
   await foto(page, 'caja-factura', 'Ticket marcado para Factura con C')
+})
+
+// T-DIS-07 (comparación lado a lado con el dibujo Main de Almacén): panel con los genéricos 01–06 y tres pesables de
+// Fiambrería (Jamón cocido 101, Queso cremoso 102, Salame milán 103) en Más usados; ticket con varios ítems y uno elegido.
+// Los pesables nuevos se inyectan en la respuesta del panel (el snapshot de Más usados se fija al abrir el turno).
+test('04b caja main almacen', async ({ page }) => {
+  await cajaLista(page)
+  await asegurarProducto(page, PRODUCTO_JAMON)
+  await asegurarProducto(page, { nombre: 'Queso cremoso', tipo: 'PESABLE', categoria: 'Fiambrería', plu: 102, precioKgCentavos: 980_000 })
+  await asegurarProducto(page, { nombre: 'Salame milán', tipo: 'PESABLE', categoria: 'Fiambrería', plu: 103, precioKgCentavos: 1_550_000 })
+  await page.route('**/api/caja/panel', async (route) => {
+    const resp = await route.fetch()
+    const json = (await resp.json()) as { mas_usados: Array<Record<string, unknown>>; categorias: Array<{ productos: Array<Record<string, unknown>> }> }
+    const pesables = json.categorias.flatMap((c) => c.productos).filter((p) => [101, 102, 103].includes(p.plu as number))
+    for (const p of pesables) if (!json.mas_usados.some((m) => m.producto_id === p.producto_id)) json.mas_usados.push(p)
+    await route.fulfill({ status: resp.status(), contentType: 'application/json', body: JSON.stringify(json) })
+  })
+  await page.reload()
+  await esperarConectada(page)
+  await ticketConItems(page)
+  await page.keyboard.press('ArrowUp')
+  await foto(page, 'caja-main', 'Caja armada (Almacén): productos a la izquierda con píldoras por rubro, ticket a la derecha, un renglón elegido')
+  await page.unroute('**/api/caja/panel')
 })
 
 test('05 producto inexistente', async ({ page }) => {

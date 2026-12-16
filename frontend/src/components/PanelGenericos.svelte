@@ -1,12 +1,12 @@
 <script lang="ts">
-  // Panel lateral derecho de genéricos, pesables y Más usados (RF-28, RF-63,
-  // RNF-09, HU-02). Todas las pestañas y botones usan tabindex="-1" para no
-  // robar el foco del campo de código. Preparado para fotos opcionales en PC-5.
-  // Plan T-PC1-12.
-  import { formatearPantalla, precioCada100g } from '../lib/dinero'
+  // Panel de productos: píldoras por rubro y grilla de 3 columnas (RF-28, RF-63, RNF-09, HU-02;
+  // T-DIS-07, estilo Almacén). Todas las píldoras y botones usan tabindex="-1" para no robar el foco
+  // del campo de código (RN-15). Las píldoras son rubros (lib/panelRubros).
   import type { PanelLateral, ProductoPanel } from '../lib/panel'
+  import { clasesRubro } from '../lib/rubros'
   import { teclaDe, type MapaTeclas } from '../teclado/mapa'
   import type { Snippet } from 'svelte'
+  import BotonProducto from './caja/BotonProducto.svelte'
 
   const ACCIONES_PESTANA = [
     'panel_pestana_1',
@@ -39,7 +39,7 @@
     onSeleccionarPestana: (indice: number) => void
     onElegirProducto: (producto: ProductoPanel) => void
     onReintentar?: () => void
-    /** Franja al pie del panel (lienzo Main: «Cobros recibidos sin venta»). */
+    /** Franja al pie del panel (lienzo Main: pagos que no pasaron por la caja). */
     pie?: Snippet
   } = $props()
 
@@ -57,14 +57,14 @@
     return datos.categorias[pestanaActiva - 1]?.productos ?? []
   })
 
-  const tienePesables = $derived(productosActivos.some((p) => p.tipo === 'PESABLE'))
-
   function evitarFoco(ev: Event): void {
     ev.preventDefault()
   }
+
+  const PILDORA = 'flex min-h-[3.4em] items-center gap-[0.5em] rounded-full border px-[1.1em] text-[0.875em] font-semibold transition'
 </script>
 
-<aside class="flex min-h-0 flex-1 flex-col rounded-[12px] border border-borde bg-superficie p-[0.75em]" data-testid="panel-lateral" aria-label="Panel rápido de productos">
+<aside class="flex min-h-0 flex-1 flex-col" data-testid="panel-lateral" aria-label="Panel rápido de productos">
   {#if error && !datos}
     <div class="rounded-[10px] bg-error-fondo p-4 text-center text-error-texto">
       <p class="text-sm font-medium">{error}</p>
@@ -83,7 +83,7 @@
   {:else if cargando && !datos}
     <p class="py-8 text-center text-sm text-tinta-3">Cargando panel…</p>
   {:else if datos}
-    <div class="flex shrink-0 flex-wrap gap-[0.35em]" role="tablist" aria-label="Categorías del panel">
+    <div class="flex shrink-0 flex-wrap gap-[0.5em]" role="tablist" aria-label="Rubros del panel">
       <button
         type="button"
         role="tab"
@@ -91,16 +91,10 @@
         tabindex="-1"
         onmousedown={evitarFoco}
         onclick={() => onSeleccionarPestana(0)}
-        class="flex min-h-[3.15em] items-center gap-[0.4em] rounded-[8px] border px-[0.7em] text-[0.875em] font-semibold transition {pestanaActiva === 0
-          ? 'border-tinta bg-tinta text-white'
-          : 'border-borde bg-superficie text-tinta hover:bg-superficie-2'}"
+        class="{PILDORA} {pestanaActiva === 0 ? 'border-marca bg-marca text-white' : 'border-borde bg-superficie text-tinta hover:bg-superficie-2'}"
       >
         <span>Más usados</span>
-        {#if teclaMasUsados}
-          <kbd>
-            {teclaMasUsados}
-          </kbd>
-        {/if}
+        {#if teclaMasUsados}<kbd>{teclaMasUsados}</kbd>{/if}
       </button>
 
       {#each datos.categorias as cat, idx (cat.categoriaId)}
@@ -114,79 +108,31 @@
           tabindex="-1"
           onmousedown={evitarFoco}
           onclick={() => onSeleccionarPestana(indice)}
-          class="flex min-h-[3.15em] items-center gap-[0.4em] rounded-[8px] border px-[0.7em] text-[0.875em] font-semibold transition {activa
-            ? 'border-tinta bg-tinta text-white'
-            : 'border-borde bg-superficie text-tinta hover:bg-superficie-2'}"
+          class="{PILDORA} {activa ? 'border-marca bg-marca text-white' : 'border-borde bg-superficie text-tinta hover:bg-superficie-2'}"
         >
+          <span aria-hidden="true" class="inline-block h-[0.65em] w-[0.65em] flex-none rounded-[3px] {clasesRubro(cat.rubroNombre).punto}"></span>
           <span>{cat.categoriaNombre}</span>
-          {#if atajo}
-            <kbd>
-              {atajo}
-            </kbd>
-          {/if}
+          {#if atajo}<kbd>{atajo}</kbd>{/if}
         </button>
       {/each}
     </div>
 
-    <div class="mt-[0.75em] min-h-0 flex-1 overflow-y-auto" role="tabpanel">
+    <div class="mt-[0.85em] min-h-0 flex-1 overflow-y-auto" role="tabpanel">
       {#if productosActivos.length === 0}
         <p class="rounded-[10px] bg-suave px-4 py-6 text-center text-sm text-tinta-3">
           Todavía no hay productos en esta pestaña.
         </p>
       {:else}
-        <div class="grid grid-cols-2 gap-[0.5em] min-[1600px]:grid-cols-3">
+        <div class="grid grid-cols-[repeat(3,minmax(0,1fr))] auto-rows-[minmax(4.5em,7.8em)] content-start gap-[0.75em]">
           {#each productosActivos as prod (prod.productoId)}
-            {@const foto = fotosPorProducto?.get(prod.productoId) ?? null}
-            {@const esFiambreria = prod.rubroNombre.toLowerCase() === 'fiambrería'}
-            <button
-              type="button"
-              data-testid="boton-panel"
-              tabindex="-1"
-              disabled={!prod.activo || enviando}
-              onmousedown={evitarFoco}
-              onclick={() => onElegirProducto(prod)}
-              class="flex min-h-[4.5em] flex-col justify-between rounded-[10px] border border-borde bg-suave px-[0.75em] py-[0.6em] text-left transition hover:border-borde-fuerte hover:bg-superficie-2 active:bg-borde disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {#if foto}
-                <img src={foto} alt="" class="mb-2 h-16 w-full rounded-lg object-cover" />
-              {/if}
-              <div class="flex items-start justify-between gap-[0.4em]">
-                <span class="min-w-0 font-bold leading-[1.15] text-tinta">{prod.nombre}</span>
-                {#if prod.tipo === 'PESABLE' && prod.plu !== null}
-                  <span class="shrink-0 text-[0.8em] tabular-nums text-tinta-2">{prod.plu}</span>
-                {:else if prod.tipo === 'PRECIO_LIBRE' && prod.codigoGenerico !== null}
-                  <span class="shrink-0 text-[0.8em] tabular-nums text-tinta-2">
-                    {prod.codigoGenerico}
-                  </span>
-                {/if}
-              </div>
-
-              <div class="mt-[0.4em]">
-                {#if prod.tipo === 'PESABLE'}
-                  {#if prod.precioKgCentavos !== null && prod.precioKgCentavos > 0}
-                    <p class="text-[0.8em] tabular-nums text-tinta-2">
-                      {formatearPantalla(prod.precioKgCentavos)}/kg{esFiambreria ? ` · ${formatearPantalla(precioCada100g(prod.precioKgCentavos))}/100 g` : ''}
-                    </p>
-                  {:else}
-                    <p class="text-xs font-medium text-amber-700">Sin precio/kg</p>
-                  {/if}
-                {:else if prod.tipo === 'PRECIO_LIBRE'}
-                  <p class="text-[0.8em] text-tinta-2">Importe libre</p>
-                {:else if prod.precioVentaCentavos !== null}
-                  <p class="text-[0.8em] font-bold text-tinta">{formatearPantalla(prod.precioVentaCentavos)}</p>
-                {/if}
-
-                {#if !prod.activo}
-                  <p class="mt-0.5 text-xs font-medium text-tinta-3">Dado de baja</p>
-                {/if}
-              </div>
-            </button>
+            <BotonProducto
+              producto={prod}
+              foto={fotosPorProducto?.get(prod.productoId) ?? null}
+              deshabilitado={!prod.activo || enviando}
+              onElegir={onElegirProducto}
+            />
           {/each}
         </div>
-
-        {#if !tienePesables}
-          <p class="mt-3 text-center text-xs text-tinta-3">Esta pestaña todavía no tiene pesables cargados.</p>
-        {/if}
       {/if}
     </div>
   {/if}

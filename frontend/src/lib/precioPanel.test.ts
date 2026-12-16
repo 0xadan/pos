@@ -1,0 +1,45 @@
+// T-DIS-07 tanda 1, D3: $/100 g en todo pesable del panel. RF-63 RNF-12 CP-40 HU-02. Centavos enteros, sin float.
+// Contrato esperado en frontend/src/lib/precioPanel.ts:
+//   piePrecio(p: Pick<ProductoPanel,'tipo'|'precioKgCentavos'|'precioVentaCentavos'>): string
+import { describe, expect, it } from 'vitest'
+import type { ProductoPanel } from './panel'
+import { piePrecio } from './precioPanel'
+
+type P = Pick<ProductoPanel, 'tipo' | 'precioKgCentavos' | 'precioVentaCentavos'>
+const pesable = (kg: number | null): P => ({ tipo: 'PESABLE', precioKgCentavos: kg, precioVentaCentavos: null })
+
+describe('piePrecio (pie del botón de producto)', () => {
+  it('Fiambrería: Jamón cocido $12.000/kg → $1.200/100 g', () => {
+    expect(piePrecio(pesable(1_200_000))).toBe('$12.000/kg · $1.200/100 g')
+  })
+
+  it('Queso cremoso $9.800/kg → $980/100 g; Salame milán $15.500/kg → $1.550/100 g', () => {
+    expect(piePrecio(pesable(980_000))).toBe('$9.800/kg · $980/100 g')
+    expect(piePrecio(pesable(1_550_000))).toBe('$15.500/kg · $1.550/100 g')
+  })
+
+  it('Verdulería (antes sin $/100 g): $2.500/kg → $250/100 g', () => {
+    expect(piePrecio(pesable(250_000))).toBe('$2.500/kg · $250/100 g')
+  })
+
+  it('redondea el $/100 g al centavo, mitad lejos de cero (precio/kg ÷ 10)', () => {
+    expect(piePrecio(pesable(1_234_565))).toBe('$12.345,65/kg · $1.234,57/100 g') // 123.456,5 → 123.457
+    expect(piePrecio(pesable(1_234_564))).toBe('$12.345,64/kg · $1.234,56/100 g') // 123.456,4 → 123.456
+    expect(piePrecio(pesable(1))).toBe('$0,01/kg · $0/100 g')
+  })
+
+  it('pesable sin precio por kilo (null o 0) → «Sin precio/kg»', () => {
+    expect(piePrecio(pesable(null))).toBe('Sin precio/kg')
+    expect(piePrecio(pesable(0))).toBe('Sin precio/kg')
+  })
+
+  it('precio libre → «Importe libre»', () => {
+    expect(piePrecio({ tipo: 'PRECIO_LIBRE', precioKgCentavos: null, precioVentaCentavos: 0 })).toBe('Importe libre')
+  })
+
+  it('producto común → su precio; sin precio → vacío', () => {
+    expect(piePrecio({ tipo: 'NORMAL', precioKgCentavos: null, precioVentaCentavos: 100_000 })).toBe('$1.000')
+    expect(piePrecio({ tipo: 'NORMAL', precioKgCentavos: null, precioVentaCentavos: 110_050 })).toBe('$1.100,50')
+    expect(piePrecio({ tipo: 'NORMAL', precioKgCentavos: null, precioVentaCentavos: null })).toBe('')
+  })
+})

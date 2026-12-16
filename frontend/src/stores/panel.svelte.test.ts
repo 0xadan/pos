@@ -48,8 +48,10 @@ function categoria(id: number, nombre: string, atajo: string | null, productos: 
   return {
     categoriaId: id,
     categoriaNombre: nombre,
-    rubroId: 1,
-    rubroNombre: nombre === 'Fiambrería' || nombre === 'Panadería' || nombre === 'Verdulería' ? nombre : 'Almacén',
+    // T-DIS-07 D1: el store agrupa por rubro; acá cada categoría es su propio rubro (mismo id y nombre),
+    // así la forma cargada es igual a la recibida.
+    rubroId: id,
+    rubroNombre: nombre,
     atajo,
     productos,
   }
@@ -218,5 +220,32 @@ describe('panel store: seleccionarPestana', () => {
       s.seleccionarPestana(invalido)
       expect(s.estado.pestanaActiva).toBe(2)
     }
+  })
+})
+
+// T-DIS-07 tanda 1, D1: al cargar, las píldoras son rubros (agruparPorRubro) y pestanaActiva se acota a ellas.
+describe('panel store: píldoras por rubro (T-DIS-07 D1)', () => {
+  const dosDelMismoRubro: PanelLateral = {
+    turnoId: 1,
+    masUsados: [],
+    categorias: [
+      { ...categoria(3, 'Fiambrería', 'Alt+2', []), rubroId: 2, rubroNombre: 'Fiambrería' },
+      { ...categoria(2, 'Almacén', 'Alt+3', []), rubroId: 1, rubroNombre: 'Almacén' },
+      { ...categoria(6, 'Bebidas y Copetín', null, []), rubroId: 1, rubroNombre: 'Almacén' },
+    ],
+  }
+
+  it('dos categorías del mismo rubro quedan en una píldora', async () => {
+    const s = crearEstadoPanel(clienteFalso({ obtener: [dosDelMismoRubro] }))
+    await s.cargar()
+    expect(s.estado.panel?.categorias.map((c) => c.categoriaNombre)).toEqual(['Fiambrería', 'Almacén'])
+  })
+
+  it('pestanaActiva fuera de rango tras agrupar vuelve a Más usados', async () => {
+    const s = crearEstadoPanel(clienteFalso({ obtener: [PANEL_CON_6_CATEGORIAS, dosDelMismoRubro] }))
+    await s.cargar()
+    s.seleccionarPestana(5)
+    await s.cargar()
+    expect(s.estado.pestanaActiva).toBe(0)
   })
 })

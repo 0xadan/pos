@@ -45,7 +45,7 @@
   import ModalSenaEnvase from '../components/ModalSenaEnvase.svelte'
   import VentanaPin from '../components/marco/VentanaPin.svelte'
   import PanelBusqueda from '../components/PanelBusqueda.svelte'
-  import PanelGenericos from '../components/PanelGenericos.svelte'
+  import CajaColumnaProductos from '../components/caja/CajaColumnaProductos.svelte'
   import { crearAudioWeb } from '../lib/audio'
   import { crearClienteClientesApi, type ImpresionDefault, type ImpresionModo } from '../lib/clientesApi'
   import { cerrarMenusCaja, menusCaja } from '../lib/menusCaja.svelte'
@@ -54,7 +54,7 @@
   import { crearClienteDevoluciones } from '../lib/devolucionesApi'
   import { resumenArticulos } from '../lib/ticketResumen'
   import { botonesDe } from '../lib/cobroQR'
-  import { contarCobrosPendientes, textoCobrosNuevos } from '../lib/cobrosRecibidos'
+  import { contarCobrosPendientes } from '../lib/cobrosRecibidos'
   import { cobroQR } from '../stores/cobroQR.svelte'
   import { crearCobroCaja, type CobroCaja } from '../stores/cobroCaja.svelte'
   import { crearBusquedaCaja, type BusquedaCaja } from '../stores/busquedaCaja'
@@ -769,8 +769,8 @@
 {/if}
 
 <section
-  class="mx-auto flex min-h-0 w-full flex-1 flex-col px-[0.75em] {turno.estado.carga === 'abierto'
-    ? 'overflow-hidden py-[0.75em]'
+  class="mx-auto flex min-h-0 w-full flex-1 flex-col px-[1em] {turno.estado.carga === 'abierto'
+    ? 'overflow-hidden py-[1em]'
     : 'max-w-4xl overflow-y-auto pt-4 pb-10'}"
 >
   {#if teclado.estado.carga === 'error'}
@@ -807,8 +807,26 @@
     {@const venta = ticket.estado.venta}
     {@const items = venta?.items ?? []}
 
-    <div class="grid min-h-0 flex-1 grid-cols-1 gap-[0.75em] md:max-[1599px]:grid-cols-[minmax(0,1fr)_25em] min-[1600px]:grid-cols-[minmax(0,1fr)_30em]">
-      <div class="flex min-h-0 min-w-0 flex-col">
+    <div class="grid min-h-0 flex-1 grid-cols-1 gap-[1em] md:grid-cols-[minmax(0,1fr)_34.25em]">
+      <CajaColumnaProductos
+        datos={panel.estado.panel}
+        mapa={teclado.estado.mapa}
+        cargando={panel.estado.cargando}
+        error={panel.estado.error}
+        pestanaActiva={panel.estado.pestanaActiva}
+        enviando={ticket.estado.enviando}
+        onSeleccionarPestana={(idx) => {
+          panel.seleccionarPestana(idx)
+          enfocarCampo()
+        }}
+        onElegirProducto={entrada.alElegirProductoPanel}
+        onReintentar={() => void panel.cargar()}
+        mostrarCobros={tieneCobrosMonitoreados}
+        {cobrosPendientes}
+        cobrosDeshabilitado={modales.abierto}
+        onAbrirCobros={modales.abrirCobrosRecibidos}
+      >
+        {#snippet cabecera()}
         <!-- Fila del campo y «Buscar»: la búsqueda se superpone a la celda del campo (PanelBusqueda). -->
         <div class="relative grid shrink-0 grid-cols-[minmax(0,1fr)_auto] gap-x-[0.5em]">
           <label class="sr-only" for="campo-codigo">Código</label>
@@ -873,14 +891,17 @@
         </div>
 
         {#if ticket.estado.error && !modales.abierto}
-          <p class="mt-[0.75em] rounded-[10px] bg-error-fondo px-4 py-2 font-medium text-error-texto" role="alert">
+          <p class="rounded-[10px] bg-error-fondo px-4 py-2 font-medium text-error-texto" role="alert">
             {ticket.estado.error}
           </p>
         {/if}
 
         {@render avisos()}
+        {/snippet}
+      </CajaColumnaProductos>
 
-        <div class="mt-[0.75em] flex min-h-0 flex-1 flex-col">
+      <div class="flex min-h-0 min-w-0 flex-col">
+        <div class="flex min-h-0 flex-1 flex-col">
           <CajaTicket
             {items}
             {venta}
@@ -924,44 +945,6 @@
           onSenaEnvase={ops.abrirModalSenaEnvase}
           onMenuCerrado={enfocarCampo}
         />
-      </div>
-
-      <div class="flex min-h-0 min-w-0 flex-col gap-[0.5em]">
-        <PanelGenericos
-          datos={panel.estado.panel}
-          mapa={teclado.estado.mapa}
-          cargando={panel.estado.cargando}
-          error={panel.estado.error}
-          pestanaActiva={panel.estado.pestanaActiva}
-          enviando={ticket.estado.enviando}
-          onSeleccionarPestana={(idx) => {
-            panel.seleccionarPestana(idx)
-            enfocarCampo()
-          }}
-          onElegirProducto={entrada.alElegirProductoPanel}
-          onReintentar={() => void panel.cargar()}
-          pie={tieneCobrosMonitoreados ? pieCobros : undefined}
-        />
-        <!-- Lienzo Main: franja al pie del panel de productos con la píldora azul «N nuevos» (decisión 2 del relevamiento). -->
-        {#snippet pieCobros()}
-          <button
-            type="button"
-            tabindex="-1"
-            class="mt-[0.75em] flex h-[3em] min-h-[44px] shrink-0 items-center justify-between gap-[0.75em] rounded-[10px] border border-borde bg-superficie px-[0.9em] text-[0.9375em] font-semibold text-tinta hover:bg-superficie-2 disabled:opacity-50"
-            data-testid="boton-cobros-recibidos"
-            disabled={modales.abierto}
-            onmousedown={(ev) => ev.preventDefault()}
-            onclick={modales.abrirCobrosRecibidos}
-          >
-            <span>Cobros recibidos sin venta</span>
-            {#if cobrosPendientes > 0}
-              <span
-                class="rounded-full bg-info-fondo px-[0.55em] py-[0.1em] text-[0.85em] leading-[normal] text-info-texto tabular-nums"
-                data-testid="contador-cobros-recibidos">{textoCobrosNuevos(cobrosPendientes)}</span
-              >
-            {/if}
-          </button>
-        {/snippet}
       </div>
     </div>
   {:else if turno.estado.carga === 'sin_turno'}

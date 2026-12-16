@@ -4,6 +4,7 @@
 // Plan T-PC1-12.
 import { ErrorApi, MENSAJE_GENERICO, MENSAJE_SIN_CONEXION } from '../lib/api'
 import { crearClientePanel, type ClientePanel, type PanelLateral } from '../lib/panel'
+import { agruparPorRubro } from '../lib/panelRubros'
 import type { EstadoConexion } from '../lib/ws'
 import { api } from './sesion.svelte'
 import type { CargaTurno } from './turno.svelte'
@@ -48,7 +49,7 @@ export function crearEstadoPanel(cliente: ClientePanel): EstadoPanel {
     const mia = ++lectura
     estado.cargando = true
     try {
-      const p = await cliente.obtener()
+      const p = agruparPorRubro(await cliente.obtener())
       if (mia !== lectura) return
       estado.panel = p
       estado.error = null

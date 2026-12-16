@@ -468,9 +468,10 @@ test('pesables: Más usados (Alt+1) con NORMAL sin código y baja deshabilitada,
     const panel = page.getByTestId('panel-lateral')
     await expect(panel).toBeVisible()
 
-    // > 5 pestañas: Más usados (Alt+1), Fiambrería (Alt+2), Panadería (Alt+3), Verdulería (Alt+4), Almacén (Alt+5), + 2 adicionales.
+    // T-DIS-07 D1: las píldoras son rubros, no categorías. Más usados (Alt+1), Fiambrería (Alt+2), Panadería (Alt+3),
+    // Verdulería (Alt+4) y Almacén (Alt+5); «Bebidas y Copetín» y «Rotisería» (categorías del rubro Almacén) van dentro de Almacén.
     const tabs = panel.getByRole('tab')
-    await expect(tabs).toHaveCount(7)
+    await expect(tabs).toHaveCount(5)
     await expect(tabs.nth(0)).toContainText('Más usados')
     await expect(tabs.nth(0)).toContainText('Alt+1')
     await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true')
@@ -482,10 +483,7 @@ test('pesables: Más usados (Alt+1) con NORMAL sin código y baja deshabilitada,
     await expect(tabs.nth(3)).toContainText('Alt+4')
     await expect(tabs.nth(4)).toContainText('Almacén')
     await expect(tabs.nth(4)).toContainText('Alt+5')
-    await expect(tabs.nth(5)).toContainText('Bebidas y Copetín')
-    await expect(tabs.nth(5)).not.toContainText('Alt+')
-    await expect(tabs.nth(6)).toContainText('Rotisería')
-    await expect(tabs.nth(6)).not.toContainText('Alt+')
+    await expect(panel.getByRole('tab', { name: /Bebidas y Copetín|Rotisería/ })).toHaveCount(0)
 
     // En Más usados: el dado de baja está deshabilitado y el NORMAL sin código agrega respetando N*.
     const btnBaja = panel.getByRole('tabpanel').getByRole('button', { name: /Salame baja/ })
@@ -503,24 +501,21 @@ test('pesables: Más usados (Alt+1) con NORMAL sin código y baja deshabilitada,
     await expect(page.getByTestId('ticket-total')).toHaveText('$2.000')
     await expect(campoCodigo).toBeFocused()
 
-    // Alt+2..Alt+5 y clic en pestañas adicionales > 5; Alt+1 vuelve a Más usados.
+    // Alt+5 elige Almacén, que reúne las categorías del rubro (Aceitunas y Pollo arrollado); Alt+1 vuelve a Más usados.
     await page.keyboard.press('Alt+5')
     await expect(tabs.nth(4)).toHaveAttribute('aria-selected', 'true')
     await expect(campoCodigo).toBeFocused()
-
-    await tabs.nth(5).click()
-    await expect(tabs.nth(5)).toHaveAttribute('aria-selected', 'true')
     await expect(panel.getByRole('tabpanel').getByRole('button', { name: /Aceitunas/ })).toContainText('310')
-
-    await tabs.nth(6).click()
-    await expect(tabs.nth(6)).toHaveAttribute('aria-selected', 'true')
     await expect(panel.getByRole('tabpanel').getByRole('button', { name: /Pollo arrollado/ })).toContainText('350')
+    await tabs.nth(2).click()
+    await expect(tabs.nth(2)).toHaveAttribute('aria-selected', 'true')
+    await tabs.nth(4).click()
 
     // En modo Búsqueda, Alt+2 no cambia la pestaña activa.
     await page.keyboard.press('m')
     await expect(page.getByTestId('indicador-modo')).toHaveText('BÚSQUEDA')
     await page.keyboard.press('Alt+2')
-    await expect(tabs.nth(6)).toHaveAttribute('aria-selected', 'true')
+    await expect(tabs.nth(4)).toHaveAttribute('aria-selected', 'true')
     await page.keyboard.press('Escape')
 
     await page.keyboard.press('Alt+1')

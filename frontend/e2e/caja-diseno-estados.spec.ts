@@ -88,13 +88,15 @@ test('estados: código inexistente en la banda, con tono de error y foco en Cód
   await expect(aviso).toContainText(TXT_NADA_AGREGADO)
   await expect(aviso.getByRole('button', { name: BOTON_CREAR_PRODUCTO, exact: true })).toBeVisible()
   await expect(aviso.getByRole('button', { name: BOTON_CERRAR_AVISO })).toBeVisible()
-  // Lienzo (CajaError): el aviso va bajo el campo, dentro de la columna del ticket (no a todo el ancho),
+  // Lienzo (CajaError; T-DIS-07: columna de productos a la izquierda): el aviso va bajo el campo y sobre el panel, sin invadir el ticket,
   // el campo queda con el código y el borde rojo hasta la próxima lectura.
   const cajaAviso = (await aviso.boundingBox())!
   const cajaCampo = (await page.getByTestId('campo-codigo-caja').boundingBox())!
   const cajaPanel = (await page.getByTestId('panel-lateral').boundingBox())!
+  const cajaTicket = (await page.getByTestId('ticket-lista').boundingBox())!
   expect(cajaAviso.y).toBeGreaterThanOrEqual(cajaCampo.y + cajaCampo.height - 1)
-  expect(cajaAviso.x + cajaAviso.width).toBeLessThanOrEqual(cajaPanel.x)
+  expect(cajaAviso.y + cajaAviso.height).toBeLessThanOrEqual(cajaPanel.y + 1)
+  expect(cajaAviso.x + cajaAviso.width).toBeLessThanOrEqual(cajaTicket.x)
   await expect(page.getByTestId('campo-codigo-caja')).toHaveAttribute('data-error', 'true')
   expect(await page.getByTestId('campo-codigo-caja').evaluate((el) => getComputedStyle(el).borderTopColor)).toBe('rgb(164, 35, 28)')
   await expect(codigoCampo(page)).toHaveAttribute('placeholder', EAN_INEXISTENTE)

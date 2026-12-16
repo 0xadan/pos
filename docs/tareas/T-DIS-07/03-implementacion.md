@@ -30,3 +30,27 @@ Diferencias con el dibujo `Main` para el Dueño: la semilla da a «Oferta» el r
 
 **Resultados:** `make test`: solo fallan las pruebas de la tanda 1 que ya escribió qa (`iconoProducto`, `panelRubros`, `precioPanel`, `rubros`, `panel.svelte.test`); el resto pasa (3670). `make lint`: los 12 errores son de esos mismos archivos de prueba de tanda 1 (módulos que no existen aún). `make test-e2e` completo: 329 pasan; fallan `caja-diseno-armado` (4) y `caja-pesables` «Más usados… 7 pestañas» (modificada por qa a 5 píldoras), todas de tanda 1, y `offline` (ya ajustada y verde: `offline` + `caja-diseno` 16/16).
 **Capturas:** `../pos-rediseno/t-dis-07/t0/`. Revisadas caja con ticket, cobro y productos de gestión en 1366×768: sin desbordes. Anotado: el pesable del panel envuelve «$12.000/kg · $1.200/100 g» en dos líneas con Inter (el armado de la tanda 1 lo rehace).
+
+## Tanda 2 — pruebas
+Escritas antes del código (agente qa). Contrato: `boton-cobrar` pasa a ser un botón propio (sin `ticket-total` adentro); `ticket-total` y `ticket-restante` quedan en la tarjeta del Total; comunes con `item-restar`/`item-sumar` (48 px, sin `quitar-item`); pesable, ajuste, seña y envase con `quitar-item` («Quitar»).
+
+| Archivo | Cubre | Estado hoy |
+| :--- | :--- | :--- |
+| `src/lib/lineaTicket.test.ts` | `controlesLinea` (D5): común y pack `'pasos'`; pesable, genérico, ajuste, seña, envase y sin `productoId` `'quitar'` | rojo: `controlesLinea` no existe (confirmado con vitest) |
+| `e2e/caja-diseno-ticket-almacen.spec.ts` (nuevo, 5 pruebas) | último más grande, 700 y sin fondo; filas ≥ 56; `−`/`+` con `/sumar` y `/supr` (− con 1 quita, foco en Código); «Quitar» en pesable/ajuste/seña/envase; tarjeta Total, acciones radio 12, Cobrar ≥ 72 px radio 16 y deshabilitado vacío; «Falta cobrar» en la tarjeta (D7) | listadas y con eslint limpio; rojo por aserción esperado, sin correr |
+| `e2e/caja-diseno-ticket.spec.ts` (3 pruebas ajustadas) | Total ya no es el botón; `Falta cobrar` fuera de `boton-cobrar`; el último sin `rgb(255,241,194)` (ahora transparente); `−` reemplaza la ✕ del común; `item-restar` 48 px; «Quitar» en pesable y genérico | sin correr |
+| `diseno/capturas.spec.ts` | prueba nueva `03b` → `caja-vacia-vuelto`: cobra la Coca en efectivo con F8 y captura el ticket vacío con la tarjeta del vuelto (no toca `04b caja main`, de la tanda 1) | sin correr |
+
+Specs que no cambian (`ticket-total` y `boton-cobrar` siguen existiendo por separado): `caja-cobro`, `cobro-mixto-digital`, `validacion-cobro`, `ajustes-devoluciones`, `caracterizacion-*`.
+No cubierto: píldora `bg-marca` de En espera (necesita un ticket en espera; la mira la comparación con `Main`) y `caja-diseno` con 30 ítems (ya verifica Total y Cobrar sin scroll; solo hay que correrla).
+Rojo de e2e por confirmar: el orquestador lo corre cuando el candado esté libre y la tanda 1 en verde.
+
+## Tanda 1 — armado y panel de productos (dev-frontend)
+**Archivos:** `lib/{rubros,iconoProducto,precioPanel,panelRubros}.ts`; `stores/panel.svelte.ts` (1 línea: `agruparPorRubro` al cargar); `components/caja/{CajaColumnaProductos,BotonProducto,IconoProducto}.svelte` (nuevos); `components/PanelGenericos.svelte` (sin tarjeta, píldoras de rubro con punto, grilla 3 columnas, botones por `BotonProducto`; se quitó la leyenda «no tiene pesables cargados», que el lienzo no dibuja); `views/CajaPC.svelte` (columnas invertidas: productos `1fr` a la izquierda con código, avisos y pie; ticket + acciones a `34,25em` a la derecha; gap y padding 1 em; el pie de cobros y su snippet pasaron a `CajaColumnaProductos`; `CajaPC` queda ~10 líneas más corta). Sin Go ni `teclado/`. Comportamiento igual: foco en Código, `tabindex=-1` y `mousedown` sin foco, Alt+N por posición de píldora.
+**Ajustes de pruebas (justificados):**
+- `precioPanel.test.ts`: el caso `1` esperaba `$0,00/100 g`; la única función de formato (`formatearPantalla`) da `$0` para cero. Corregido a `$0/100 g`.
+- `caja-diseno-estados.spec.ts` (código inexistente): el aviso ya no está a la izquierda del panel sino sobre él, en la columna de productos; ahora se verifica `aviso.y+alto ≤ panel.y` y `aviso.x+ancho ≤ ticket.x`. Cambia la posición, no lo que verifica.
+- Supuesto de qa «sin rubro = `rubroId <= 0` o nombre vacío»: implementado también con nombre solo de espacios. Compatible con la semilla (los genéricos de «Otros» tienen rubro 0).
+**Mediciones** (`vite build`, gzip -9): JS 252.104 B (t0 250.223; tope 263.115), CSS 14.203 B (tope 16.000), woff2 48.368 B. RAM y latencia: sin cambio medible esperado, las corre la tanda 4.
+**Resultados:** Vitest 3712 verdes salvo `lineaTicket.test.ts` (tanda 2, de qa; `controlesLinea` aún no existe, también lo marca `svelte-check`, único error de `make lint`). `make test-e2e` completo: pasa todo salvo las specs de ticket de la tanda 2 (`caja-diseno-ticket`, `caja-diseno-ticket-almacen`); `caja-diseno-armado`, `caja-pesables` y `caja-diseno-estados` verdes. Capturas en `../pos-rediseno/t-dis-07/t1/` (`04-caja-main-*`).
+**Diferencias abiertas contra `Main`/`Caja1920` (columna izquierda):** fotos de Queso cremoso, Jamón y Salame (el lienzo muestra imágenes; D4: íconos hasta T-PC5-04); «Oferta» sale azul (semilla le da rubro Almacén; el dibujo la muestra neutra); falta la franja de pagos al pie (la captura no tiene cuentas con `ver_cobros`; el rótulo y el estilo son de la tanda 3); el aviso rojo «Abrí la caja con F» de la captura es de la semilla, no del armado. Cabecera, ticket, Total, Cobrar y «2 sin facturar» son de las tandas 2 y 3.
