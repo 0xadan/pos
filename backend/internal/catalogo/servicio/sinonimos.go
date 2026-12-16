@@ -44,8 +44,8 @@ type cacheVendidos struct {
 // masVendidos devuelve los tickets distintos por producto de los últimos
 // dias_mas_vendidos días. Se recalcula cuando cambia el turno o pasa
 // VencimientoMasVendidos; sin turno (consultor) se usa lo calculado si está vigente.
-// La consulta SQL corre sin el candado: dos pedidos a la vez pueden calcular los dos; se guarda
-// el más nuevo.
+// Lo normal es que ya lo haya calculado PrecalentarBusqueda al abrir el turno o al
+// arrancar (I1 de PC-6); si no llegó, se calcula acá.
 func (s *Servicio) masVendidos(ctx context.Context, q db.Ejecutor, turno int64) (map[int64]int, error) {
 	c := &s.vend
 	ahora := s.ahora()
@@ -56,7 +56,13 @@ func (s *Servicio) masVendidos(ctx context.Context, q db.Ejecutor, turno int64) 
 		return d, nil
 	}
 	c.mu.Unlock()
+	return s.calcularVendidos(ctx, q, turno, ahora)
+}
 
+// calcularVendidos corre la consulta y la guarda en la caché. La consulta corre sin
+// el candado: dos pedidos a la vez pueden calcular los dos; se guarda el más nuevo.
+func (s *Servicio) calcularVendidos(ctx context.Context, q db.Ejecutor, turno int64, ahora time.Time) (map[int64]int, error) {
+	c := &s.vend
 	desde := ahora.AddDate(0, 0, -s.busq.DiasMasVendidos)
 	d, err := s.repo.MasVendidos(ctx, q, desde)
 	if err != nil {
@@ -73,6 +79,24 @@ func (s *Servicio) masVendidos(ctx context.Context, q db.Ejecutor, turno int64) 
 	}
 	c.mu.Unlock()
 	return d, nil
+}
+
+// textoPrecalentado es el texto de la búsqueda de descarte de PrecalentarBusqueda.
+const textoPrecalentado = "precalentar"
+
+// PrecalentarBusqueda calcula «más vendidos» del turno (0 = sin turno abierto) fuera
+// de un pedido de búsqueda y corre una búsqueda de descarte que deja leídos los
+// sinónimos y los productos vendibles (RF-87 «recalculado al abrir la caja», RNF-01;
+// I1 de RENDIMIENTO-PC-6). Se llama al arrancar y al abrir el turno, con plazo; si
+// falla o no llega, la búsqueda calcula como siempre.
+func (s *Servicio) PrecalentarBusqueda(ctx context.Context, turno int64) error {
+	if _, err := s.calcularVendidos(ctx, s.base.Lector(), turno, s.ahora()); err != nil {
+		return fmt.Errorf("precalentar más vendidos: %w", err)
+	}
+	if _, err := s.BuscarProductos(ctx, nil, FiltroBusqueda{Tipo: dominio.BusquedaNombre, Texto: textoPrecalentado, TurnoID: turno}); err != nil {
+		return fmt.Errorf("precalentar búsqueda: %w", err)
+	}
+	return nil
 }
 
 // Sinonimos lista los sinónimos (RF-87); con soloActivos, sin los apagados.

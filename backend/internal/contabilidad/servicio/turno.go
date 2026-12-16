@@ -93,7 +93,20 @@ func (s *Servicio) AbrirTurno(ctx context.Context, fondo dinero.Centavos) (domin
 	if err != nil {
 		return dominio.Turno{}, err
 	}
+	// Después del commit: precalentar la búsqueda del turno nuevo (RF-87, I1 de PC-6).
+	// Un error no deshace la apertura: la búsqueda calcula sola si hace falta.
+	if s.alAbrirTurno != nil {
+		_ = s.alAbrirTurno(ctx, turno.ID)
+	}
 	return turno, nil
+}
+
+// ConAlAbrirTurno conecta lo que corre después de abrir un turno, fuera de la
+// transacción (main.go: precalentar la búsqueda del catálogo, I1 de PC-6). Lo que
+// devuelva no cambia el resultado de AbrirTurno.
+func (s *Servicio) ConAlAbrirTurno(f func(ctx context.Context, turnoID int64) error) *Servicio {
+	s.alAbrirTurno = f
+	return s
 }
 
 // TurnoAbierto devuelve el turno abierto o nil si no hay.
