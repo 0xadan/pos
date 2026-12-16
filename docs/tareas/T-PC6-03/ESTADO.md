@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F5 — verificación |
-| Próximo paso | verificador: make test, make lint, make test-e2e entera (cambia la entrada de POST /api/compras) |
+| Fase actual | F6 — cierre (Parada 2 con el Dueño delegado) |
+| Próximo paso | veredicto del Dueño delegado sobre el cierre; si APROBADO, F7 e integrar |
 | Plan aprobado | sí (Dueño delegado, vuelta 2, con ajustes del abogado del diablo) |
 | Commit base | d49bb7152b8989ff35ca0d810c7c56e3462975c4 |
 | Etapa | PC-6 |
@@ -11,7 +11,7 @@
 | Modo | backend (nivel 4, carril c1, motor claude) |
 | Riesgo | alto (migración sobre compra, importes, estados del pedido) |
 | Diseño | no aplica (modo backend; pantalla diferida) |
-| Revisores previstos | revisor-alcance, verificador, … |
+| Revisores | alcance, datos, dinero, seguridad, pruebas, rendimiento; verificador |
 
 ## Preguntas abiertas
 - (ninguna)
@@ -28,3 +28,5 @@
 | 2026-12-16 | Dueño delegado (fable) + abogado del diablo | F2 | Parada 1: APROBADO (vuelta 2, tras CAMBIOS del abogado del diablo). |
 | 2026-12-16 | Claude Code (carril c1) | F3 | Tandas 1 y 2 en verde (qa-pruebas + dev-backend). Migración 0049_agenda_proveedores. |
 | 2026-12-16 | Claude Code (carril c1) | F4 | Ronda 1: alcance, datos, dinero, seguridad, pruebas (7/7 mutaciones), rendimiento. 1 importante de registro corregido. make test y make lint verdes. |
+| 2026-12-16 | Claude Code (carril c1) + verificador | F5 | VERDE: Go 101 paquetes ok, Vitest 3669, kit 71, lint 0, e2e 463/0, guardarraíles 0, trazabilidad 3/3. |
+| 2026-12-16 | Claude Code (carril c1) | F6 | CHANGELOG, ADR 0069, propuesta 0044, FRONTEND-PENDIENTE, idea y 06-cierre.md. |
