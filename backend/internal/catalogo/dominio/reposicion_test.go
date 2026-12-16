@@ -130,4 +130,18 @@ func TestPedidoProveedor_TextoWhatsApp(t *testing.T) {
 	if err == nil {
 		t.Error("el desborde del total no dio error")
 	}
+	// Tope acumulado: cada renglón entra solo, pero la suma pasa el tope; justo en el tope, entra.
+	mitad := dinero.MaxImporteCentavos / 2
+	dos := func(c dinero.Centavos) []dominio.LineaTexto {
+		return []dominio.LineaTexto{
+			{Nombre: "A", Tipo: dominio.TipoNormal, Cantidad: 1000, UnidadesPorPack: 1, UltimoCosto: c},
+			{Nombre: "B", Tipo: dominio.TipoNormal, Cantidad: 1000, UnidadesPorPack: 1, UltimoCosto: c},
+		}
+	}
+	if _, _, err = dominio.TextoPedido("", fecha, true, dos(mitad+1)); err == nil {
+		t.Error("la suma por encima del tope no dio error")
+	}
+	if _, total, err = dominio.TextoPedido("", fecha, true, dos(mitad)); err != nil || total == nil || *total != dinero.MaxImporteCentavos {
+		t.Errorf("justo en el tope: total = %v, err = %v", total, err)
+	}
 }
