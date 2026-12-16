@@ -2,9 +2,9 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F2 — Parada 1, ronda 2 |
-| Próximo paso | Un carril con Claude retoma `tarea/T-PC6-13`: Parada 1 (Dueño delegado + abogado del diablo), reservar migración y propuesta, y ejecutar F3–F7 |
-| Plan aprobado | no |
+| Fase actual | F3 — implementación |
+| Próximo paso | F3 tandas A (dinero/ofertas/migración), B (quitar fondo + gemini + permisos), C (fiscal), D (resto PC-4/PC-5 + docs) |
+| Plan aprobado | sí (Dueño delegado, ronda 2, 2026-12-15) |
 | Commit base | 605c6593a8bf72c3f19620b183616379d00c57cc |
 | Etapa | PC-6 |
 | Marcas | ninguna (va antes de T-PC6-08) |
@@ -26,3 +26,4 @@
 | 2026-12-15 | analista-requisitos (subagente, agy) | F1 | `01-analisis.md` listo (53 líneas). Clasifica PC-3/4/5 + «Quitar fondo» solo Dueño y tope diario; detecta riesgo alto (§6). |
 | 2026-12-15 | arquitecto + qa-pruebas (subagentes, agy) | F2 | `02-plan.md` listo (T1 y T2, contrato API, 22 pruebas trazadas, destino de cada hallazgo). Confirmado `Riesgo: alto` → `cola.py solo-claude T-PC6-13`. |
 | 2026-12-15 | Claude (carril c4, motor claude) | F2 | Retoma. Parada 1 ronda 1: Dueño delegado `CAMBIOS` (recortes y precisiones) + abogado del diablo (4 objeciones). Ajustes en `02-plan.md` § «Ajustes de la Parada 1». |
+| 2026-12-15 | Dueño delegado (fable) | F2 | Parada 1 ronda 2: **APROBADO**. Condiciones: (1) dejar escrita la excepción de redondeo hacia arriba de `CostoEstimado` (Precisión en ADR 0055, línea en CLAUDE.md, CHANGELOG); (2) si se rompe CP-66/67/58/61 por más que 1 centavo de borde, parar. Reservas: migración 0047 (provisoria), propuesta 0041. |
