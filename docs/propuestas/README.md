@@ -59,3 +59,6 @@ POS_DOC_APROBADO=1 git commit -m "Docs: aplica propuesta NNNN"
 | 0045 | Tabla `COLA_CARTEL` para carteles de ofertas en Epson 80 mm (7.2) | aprobada y aplicada (2026-12-16, v3.12) | T-PC6-18 |
 | 0046 | `MOVIMIENTO_STOCK` en 7.2 y en la lista de registros de solo agregado (saldo = Σ movimientos; ADR 0071) | aprobada y aplicada (2026-12-16, v3.13) | T-PC6-04 |
 | 0048 | Asistente con borradores en 7.2: `ASISTENTE_ADJUNTO` con columnas, `LECTURA_BOLETA.asistente_adjunto_id`, `LECTURA_BOLETA_REVISION` (solo agregado) y compra del asistente como `BOLETA_IA` sin `asistente_paso_id` | aprobada y aplicada (2026-12-16, v3.13) | T-PC6-09 |
+| 0049 | La etiqueta de un producto nuevo va sola a la cola (RF-13) | aprobada y aplicada (2026-12-16, v3.14) | pedido del Dueño |
+| 0050 | Costo con impuestos: sumar IVA y otros, o usar el precio final | aprobada y aplicada (2026-12-16, v3.14) | pedido del Dueño |
+| 0051 | Modelos de etiqueta de góndola diseñados por el Dueño (subir un SVG) (RF-15) | aprobada y aplicada (2026-12-16, v3.14) | pedido del Dueño |
