@@ -29,7 +29,7 @@ Fuentes: documento maestro CU-02, RF-09/10/11/38/54/55/70, RN-01/02/04/09/10/11/
 - Importes como string con 2 decimales **desde centavos sin float**.
 
 ## Cola y orden
-Una cola por **CUIT + Punto de Venta**, procesada de a un comprobante (la numeración es secuencial). Varias colas en paralelo están bien. Un número en vuelo por CUIT + PV + tipo, con índice único en la base como red (ADR 0039). Un incidente (`CONFLICTO_CAE`, `PV_CAMBIADO`) bloquea su serie hasta que una persona la destrabe con PIN y motivo (ADR 0045).
+Una cola por **CUIT + Punto de Venta + tipo de comprobante** (ADR 0039; una NC no espera a la factura de su PV), procesada de a un comprobante (la numeración es secuencial). Varias colas en paralelo están bien. Un número en vuelo por CUIT + PV + tipo, con índice único en la base como red (ADR 0039). Un incidente (`CONFLICTO_CAE`, `PV_CAMBIADO`) bloquea su serie hasta que una persona la destrabe con PIN y motivo (ADR 0045).
 
 ## Nota de Crédito (tipo 13, ADR 0044)
 - La devolución crea la NC en su transacción y pide su emisión por outbox (`ComprobanteEmisionPedida`); ARCA nunca corre dentro de esa transacción. Su saldo queda reservado al insertarse: la suma de NC en `PendienteCAE` o `FacturadaCAE` no supera el monto de la factura (trigger 0025, ampliado en 0026).

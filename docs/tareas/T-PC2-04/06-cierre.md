@@ -25,7 +25,7 @@ Commit base: `bbb879e` · Etapa: PC-2 · Fase: F6 (documentación) completa.
 - **Límite de 429 no probado con Mercado Pago real.** Las pruebas usan `httptest` y el adaptador falso. Queda como supuesto de ADR 0031.
 - **Visor del cliente (RF-52):** sin pantalla, dispositivo ni flag (PC-5).
 - **Archivos que no son de esta tarea y no entran en el commit:**
-  - `docs/tareas/T-PC2-02/clasificar_movimientos.py` y `docs/tareas/T-PC2-02/listar_movimientos.py`: sin seguir, de T-PC2-02.
+  - `scripts/persona/clasificar_movimientos.py` y `scripts/persona/listar_movimientos.py`: sin seguir, de T-PC2-02.
   - `docs/propuestas/0021-panel-cobros-recibidos-caja.md`: propuesta del Dueño, aprobada y **sin aplicar** al documento maestro. No se toca acá.
 - **Documento maestro:** sin cambios. `docs/analisis-funcional.md` no se editó.
 - **Plan:** no se tildó la tarea. Lo hace el orquestador con la aprobación del Dueño. `ESTADO.md` (fase y bitácora de F6) también lo actualiza el orquestador.
