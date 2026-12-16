@@ -6,7 +6,7 @@ import "testing"
 
 const altaEntorno = `INSERT INTO entorno_arca (id, entorno, actualizado_en) VALUES (?, ?, ?)`
 
-func TestMigracion0046_AplicadaYVacia(t *testing.T) {
+func TestMigracion0048_AplicadaYVacia(t *testing.T) {
 	b := abrir(t)
 	if n := contar(t, b, "SELECT count(*) FROM schema_migraciones WHERE version = 48 AND nombre = '0048_entorno_arca.sql'"); n != 1 {
 		t.Fatal("falta 0048_entorno_arca.sql en schema_migraciones")
@@ -16,7 +16,7 @@ func TestMigracion0046_AplicadaYVacia(t *testing.T) {
 	}
 }
 
-func TestMigracion0046_Checks(t *testing.T) {
+func TestMigracion0048_Checks(t *testing.T) {
 	b := abrir(t)
 	casos := []struct {
 		nombre string

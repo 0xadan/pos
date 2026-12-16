@@ -5,7 +5,7 @@
 - Verde: `fiscal/dominio/entorno.go` — `DecidirEntornoARCA`, `ErrEntornoARCA` (raíz), `ErrEntornoDesconocidoProduccion`, `*ErrEntornoDistinto`, `MensajeEntornoARCA`, constantes `Entorno*`.
 
 ## Tanda 2 — integración
-- Rojo: `migrations/entorno_arca_test.go` (falta 0046), `fiscal/adaptadores/sqlite/entorno_test.go` (símbolos), `cmd/server/entorno_arca_test.go` (no existe la tabla al sembrar).
+- Rojo: `migrations/entorno_arca_test.go` (falta la migración), `fiscal/adaptadores/sqlite/entorno_test.go` (símbolos), `cmd/server/entorno_arca_test.go` (no existe la tabla al sembrar).
 - Verde:
   - `migrations/0048_entorno_arca.sql`: tabla de una fila, STRICT, CHECK de entorno y fecha.
   - `fiscal/adaptadores/sqlite/entorno.go`: `VerificarEntornoARCA` en una `EnTransaccion` (lee, calcula virgen con `comprobante_fiscal` + 5 eventos no procesados, decide, upsert).

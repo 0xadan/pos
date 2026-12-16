@@ -5,7 +5,7 @@ Mensaje de commit: `T-PC6-16: homologación separada de producción`
 Cuerpo sugerido:
 ```
 La base guarda con qué POS_ARCA emitió y no arranca si no coincide (ADR 0066).
-Tabla entorno_arca (0046, provisoria), base virgen, coincidencia exacta y freno
+Tabla entorno_arca (0048), base virgen, coincidencia exacta y freno
 al arrancar. Cierra el riesgo abierto del ADR 0049.
 ```
 

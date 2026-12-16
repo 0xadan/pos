@@ -20,7 +20,7 @@ Hace falta que la base recuerde su entorno y que el arranque lo compare con `POS
 ## Decisión
 Opción C.
 
-1. **Tabla `entorno_arca`** (migración `0048`, provisoria: la fija `carril.sh integrar`): una sola fila (`id = 1`), con `entorno` (`homologacion`, `produccion` o `falso`) y `actualizado_en` (UTC). Es configuración que se fija sola, no tabla de registro. La migración no toca `comprobante_fiscal` ni `outbox`.
+1. **Tabla `entorno_arca`** (migración `0048`): una sola fila (`id = 1`), con `entorno` (`homologacion`, `produccion` o `falso`) y `actualizado_en` (UTC). Es configuración que se fija sola, no tabla de registro. La migración no toca `comprobante_fiscal` ni `outbox`.
 2. **Base virgen** (regla ampliada en la ronda 1 de revisión de T-PC6-16). Una base es virgen si no tiene ninguna de estas cosas:
    - filas en `comprobante_fiscal`;
    - eventos de `outbox` no `PROCESADO` de `VentaConfirmada`, `VentaFacturacionPedida`, `CobroCCFacturacionPedida`, `CobroRecibidoFacturacionPedida` o `ComprobanteEmisionPedida`. `VentaConfirmada` cuenta entero, con o sin `politica`, porque el repartidor publica `VentaFacturacionPedida` al procesarlo;
