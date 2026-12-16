@@ -1,4 +1,4 @@
-// RF-90, CP-70, RNF-14 (T-PC6-02, migración 0046): pedido_proveedor y pedido_proveedor_item.
+// RF-90, CP-70, RNF-14 (T-PC6-02, migración 0047): pedido_proveedor y pedido_proveedor_item.
 // BORRADOR editable; desde ENVIADO solo agregado; ENVIADO abre a RECIBIDO|ANULADO (T-PC6-03).
 package migrations_test
 
@@ -30,8 +30,8 @@ func TestMigracion0046_ChecksEInmutabilidad(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = b.Cerrar() })
-	if n := contar(t, b, "SELECT count(*) FROM schema_migraciones WHERE version = 46 AND nombre = '0046_pedidos_proveedor.sql'"); n != 1 {
-		t.Fatal("falta 0046_pedidos_proveedor.sql")
+	if n := contar(t, b, "SELECT count(*) FROM schema_migraciones WHERE version = 47 AND nombre = '0047_pedidos_proveedor.sql'"); n != 1 {
+		t.Fatal("falta 0047_pedidos_proveedor.sql")
 	}
 	prov := nuevoProveedor(t, b, "Distribuidora Sur")
 	usuario := nuevoUsuario(t, b)

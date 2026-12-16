@@ -1,4 +1,4 @@
--- 0046_pedidos_proveedor: pedidos al proveedor armados desde la lista de reposición (T-PC6-02).
+-- 0047_pedidos_proveedor: pedidos al proveedor armados desde la lista de reposición (T-PC6-02).
 -- Documento maestro 7.2 (PEDIDO_PROVEEDOR, PEDIDO_PROVEEDOR_ITEM), RF-18, RF-90, CP-70, RNF-12, RNF-14.
 -- ADR 0064. Cantidades en milésimas, importes nunca (el costo se lee del producto al armar el texto).
 -- estado es una columna simple (no es una de las cuatro máquinas de 7.4):

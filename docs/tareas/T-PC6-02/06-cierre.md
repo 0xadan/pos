@@ -4,7 +4,7 @@ Modo backend (§12.2): backend y API cerrados; la pantalla queda en `docs/tareas
 
 ## Qué se hizo
 - `shared/whatsapp`: normalización del teléfono argentino (paridad con `frontend/src/lib/whatsapp.ts`, vectores compartidos) y enlace `wa.me` con escape de `encodeURIComponent`. Sin red.
-- Migración `0046_pedidos_proveedor` (provisoria): tablas STRICT `pedido_proveedor` y `pedido_proveedor_item`, CHECKs por estado, `ENVIADO` inmutable por triggers, solo el `BORRADOR` se borra; índice `compra_item_producto`.
+- Migración `0047_pedidos_proveedor` (provisoria): tablas STRICT `pedido_proveedor` y `pedido_proveedor_item`, CHECKs por estado, `ENVIADO` inmutable por triggers, solo el `BORRADOR` se borra; índice `compra_item_producto`.
 - Catálogo: lista de reposición por rotación (ventas netas × pack de 1 a 90 días, por proveedor y «Sin proveedor», pack sugerido) y pedidos (`BORRADOR` editable/descartable → `ENVIADO` con texto, fecha y usuario congelados). Texto de WhatsApp con nombre de fantasía, bultos, pesables en g/kg y, opcional, último costo y total estimado.
 - 7 rutas (`/api/reposicion`, `/api/pedidos*`), solo Dueño (`permisos.Vedadas`). Sin PIN ni auditoría.
 - `comercio.json` → nombre de fantasía al arrancar y al guardar la configuración.

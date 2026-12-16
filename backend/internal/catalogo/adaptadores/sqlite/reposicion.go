@@ -12,7 +12,7 @@ import (
 	"pos/backend/internal/shared/dinero"
 )
 
-// Reposición y pedidos al proveedor (T-PC6-02, RF-18, RF-90; migración 0046).
+// Reposición y pedidos al proveedor (T-PC6-02, RF-18, RF-90; migración 0047).
 
 // ListarReposicion suma por producto (cantidad - devuelto) × pack de las líneas de ventas Confirmada o
 // DevueltaParcial confirmadas en [Desde, Hasta). Las devoluciones restan; solo entran productos activos

@@ -22,7 +22,7 @@ Opción A.
 4. **Cantidades:** milésimas; un `NORMAL` se pide en unidades enteras (múltiplo de 1000); tope 999.999.999 milésimas y pack de 1 a 9999.
 5. **Texto:** `<Nombre de fantasía> — Pedido dd/mm/aaaa` (sin nombre, solo `Pedido dd/mm/aaaa`) y un renglón `- <Producto> x <cantidad>` por ítem, con «(B bultos x U)» si la cantidad es múltiplo exacto del pack y pesables en g o kg. Sin la opción «Incluir último costo» no lleva ningún importe; con ella, el último costo por unidad y el total estimado (`dinero.ImporteLinea`, con control de desborde).
 6. **Enlace:** `https://wa.me/549XXXXXXXXXX?text=<texto>` con el escape de `encodeURIComponent`; teléfono normalizado igual que `frontend/src/lib/whatsapp.ts` (vectores compartidos en `backend/internal/shared/whatsapp/testdata/telefonos.json`). Sin teléfono válido no hay enlace (`url_whatsapp: null`), nunca `wa.me/?text=`; el pedido se puede enviar igual y el texto queda para copiar (CP-70).
-7. **Estados (`PEDIDO_PROVEEDOR.estado`, columna simple, no es una máquina de 7.4):** `BORRADOR` (editable y descartable) → `ENVIADO` (inmutable: texto, fecha y usuario congelados; los costos ya no se informan) → `RECIBIDO` o `ANULADO` (los usa T-PC6-03). Triggers de la migración 0046 lo respaldan en la base.
+7. **Estados (`PEDIDO_PROVEEDOR.estado`, columna simple, no es una máquina de 7.4):** `BORRADOR` (editable y descartable) → `ENVIADO` (inmutable: texto, fecha y usuario congelados; los costos ya no se informan) → `RECIBIDO` o `ANULADO` (los usa T-PC6-03). Triggers de la migración 0047 lo respaldan en la base.
 
 ## Consecuencias
 - Todo es local y sin internet: el backend nunca abre WhatsApp, solo arma el enlace.

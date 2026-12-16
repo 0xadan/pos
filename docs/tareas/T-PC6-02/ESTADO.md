@@ -18,7 +18,7 @@
 
 ## Decisiones tomadas en la tarea
 - Las de la Parada 1 en `02-plan.md` → «Decisiones del Dueño delegado» y «Ajustes por el abogado del diablo» (Dueño delegado).
-- ADR 0064; migración provisoria `0046_pedidos_proveedor`.
+- ADR 0064; migración provisoria `0047_pedidos_proveedor`.
 
 ## Bitácora
 | Fecha | Herramienta / agente | Fase | Nota |

@@ -9,7 +9,7 @@ El Dueño consulta la lista de reposición semanal (7 días por defecto, configu
 | Archivo | Nuevo/Modif. | Para qué |
 | :--- | :--- | :--- |
 | `backend/internal/shared/whatsapp/whatsapp.go` | nuevo | `NormalizarTelefonoAR` (`549` + 10 dígitos, paridad `whatsapp.ts`) y `Enlace` (`wa.me/<tel>?text=` con `%20`) |
-| `backend/migrations/0046_pedidos_proveedor.sql` | nuevo | Tablas STRICT `pedido_proveedor` y `pedido_proveedor_item`, índices y triggers (`BORRADOR` editable; desde `ENVIADO` solo agregado; número provisorio) |
+| `backend/migrations/0047_pedidos_proveedor.sql` | nuevo | Tablas STRICT `pedido_proveedor` y `pedido_proveedor_item`, índices y triggers (`BORRADOR` editable; desde `ENVIADO` solo agregado; número provisorio) |
 | `backend/migrations/esquema_test.go` + `pedidos_proveedor_test.go` | modif./nuevo | Suma ambas tablas a `TestEsquema_TablasStrict` y prueba CHECKs, triggers de inmutabilidad y reemplazo sin `recursive_triggers` |
 | `backend/internal/catalogo/dominio/reposicion.go` | nuevo | Tipos de reposición y pedido, validaciones, armado de texto `wa.me` y total estimado con `shared/dinero` |
 | `backend/internal/catalogo/dominio/errores.go` | modif. | `ErrPedidoNoEditable` (`pedido_no_editable`) y `ErrPedidoYaEnviado` (`pedido_ya_enviado`) |
@@ -22,7 +22,7 @@ El Dueño consulta la lista de reposición semanal (7 días por defecto, configu
 
 ## Diseño
 - **Módulos:** `shared/whatsapp` (puro, sin red/BD) y `catalogo` (dueño de `PROVEEDOR`, `PRODUCTO`, `COMPRA`; deja `Reposicion` reutilizable por T-PC6-03 y T-PC6-09). Sin puertos externos ni outbox; 100 % offline.
-- **Datos (migración provisoria `0046_pedidos_proveedor.sql`):**
+- **Datos (migración provisoria `0047_pedidos_proveedor.sql`):**
   - `pedido_proveedor(id, proveedor_id FK, usuario_id FK, estado CHECK('BORRADOR','ENVIADO','RECIBIDO','ANULADO'), incluye_costos 0/1, texto_enviado, enviado_en, cerrado_en, created_at, updated_at)` STRICT; CHECKs por estado (`BORRADOR` sin `texto_enviado`/`enviado_en`/`cerrado_en`; `ENVIADO` con `texto_enviado` no vacío, `enviado_en` y sin `cerrado_en`; `RECIBIDO`/`ANULADO` con `cerrado_en`). Triggers: `_sin_reemplazo`, `_enviado_sin_delete` (`OLD.estado <> 'BORRADOR'`), `_transiciones` (`BORRADOR→BORRADOR|ENVIADO`, `ENVIADO→RECIBIDO|ANULADO` sin tocar proveedor/usuario/costos/texto/enviado_en, finales inmutables).
   - `pedido_proveedor_item(id, pedido_id FK, producto_id FK, descripcion, cantidad_milesimas > 0, unidades_por_pack >= 1, cantidad_sugerida_milesimas NULL|>0, created_at, UNIQUE(pedido_id, producto_id))` STRICT. Sin `ON DELETE CASCADE` (el servicio borra ítems antes que cabecera en `BORRADOR`). Triggers: `_sin_reemplazo` (id o `(pedido_id,producto_id)`), `_solo_borrador_{insert,update,delete}` cuando `estado <> 'BORRADOR'`.
 - **Fórmula y texto (decisiones conservadoras a validar en Parada 1):**
@@ -90,10 +90,10 @@ Trazado a `RF-18`, `RF-90`, `RN-05`, `RN-21`, `RNF-03`, `RNF-12`, `RNF-14`, `CP-
 
 ## Verificación y Decisiones
 - **Comandos:** `make test`, `make lint`. `make test-e2e`: no aplica (modo `backend`, sin cambios de contrato en rutas/permisos existentes). **`[Persona]`:** ninguna.
-- **ADR:** `docs/decisiones/NNNN-reposicion-pedidos-proveedor.md` (reservar al aprobar). **Propuestas / Dependencias / Zonas calientes:** ninguna. **Migración:** `0046_pedidos_proveedor.sql` (provisoria).
+- **ADR:** `docs/decisiones/NNNN-reposicion-pedidos-proveedor.md` (reservar al aprobar). **Propuestas / Dependencias / Zonas calientes:** ninguna. **Migración:** `0047_pedidos_proveedor.sql` (provisoria).
 
 ## Revisores previstos, Riesgo y Fuera de alcance
-- **Riesgo: alto** (§6: migración nueva `0046_pedidos_proveedor.sql`, rutas vedadas en `shared/permisos`, cálculos en `Milesimas`/`Centavos`).
+- **Riesgo: alto** (§6: migración nueva `0047_pedidos_proveedor.sql`, rutas vedadas en `shared/permisos`, cálculos en `Milesimas`/`Centavos`).
 - **Revisores previstos (F4):** `revisor-alcance`, `verificador`, `revisor-datos`, `revisor-dinero`, `revisor-seguridad`, `revisor-pruebas`, `revisor-rendimiento`.
 - **Fuera de alcance:** T-PC6-03 (agenda, RF-43, `COMPRA.pedido_id`, `RECIBIDO`/`ANULADO`, CP-71); T-PC6-04 (stock `RF-19`/`RN-05`); T-PC6-09 (borradores IA `RF-83`); T-PC6-01 (`RF-17`); T-AND2-03 (`RF-78`); `frontend/`.
 - **Riesgos:** triggers abiertos para `ENVIADO→RECIBIDO|ANULADO` de T-PC6-03; 7 rutas en `permisos.Vedadas`; paridad de `shared/whatsapp` con `whatsapp.test.ts`.
