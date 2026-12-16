@@ -21,3 +21,13 @@ Firmas asumidas (a respetar en producción):
 - Migración: `producto.nota_vencimiento TEXT` nula, CHECK 1–120.
 
 Nota: `-1`, `-30` y `1.5` ya los rechaza `Decodificar`; la prueba los conserva.
+
+## Tanda 2 — rojo
+Solo pruebas. No compilan: faltan `Servicio.FijarDiasPrecioDesactualizado`, `PreciosDesactualizados`, `CambiarNotaVencimiento` y `servicio.ListaDesactualizados` (las rutas HTTP caen después, por 404). Archivos: `catalogo/servicio/desactualizados_test.go` (HU15_Arroz45Dias, LimiteXyXmas1, Caminos, Filtros, XAlInstante, NotaVencimiento_GuardarYBorrar), `catalogo/adaptadores/http/desactualizados_test.go` (HTTP_Desactualizados, HTTP_NotaVencimiento, HTTP_Permisos_Desactualizados), `shared/configuracion/http_test.go` (`TestConfiguracion_PrecioDesactualizadoDias`: ya pasa, la tanda 1 dejó la clave editable).
+Firmas asumidas (`catalogo/servicio`):
+- `(*Servicio).FijarDiasPrecioDesactualizado(f func() int)`
+- `(*Servicio).PreciosDesactualizados(ctx, desde, limite int) (ListaDesactualizados, error)`
+- `(*Servicio).CambiarNotaVencimiento(ctx, id int64, nota *string) (dominio.Producto, error)` (recorta, vacío/nil = borra; `datos_invalidos` > 120 letras; `no_existe`)
+- `ListaDesactualizados{Dias int; ActualizadoAntesDe time.Time; Total int; Productos []ProductoDesactualizado}`; `ProductoDesactualizado{ProductoID int64; Nombre string; Tipo dominio.TipoProducto; PrecioActualizadoEn time.Time; DiasSinCambio int}` (puede tener más campos). `Total` ignora `desde`/`limite`.
+- La compra se prueba con `CambiarPrecios(..., OrigenCompra)` solo de costo (no mueve la fecha).
+- HTTP: nota con `{"nota_vencimiento": string|null}`; el listado/`GET` de producto traen `nota_vencimiento` (null en el alta).

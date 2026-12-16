@@ -110,7 +110,7 @@ func TestCatalogo_Columnas(t *testing.T) {
 			{"margen_estimado_pb", "INTEGER", 0, 0},
 			{"precio_actualizado_en", "TEXT", 1, 0},
 			{"activo", "INTEGER", 1, 0},
-			{"foto_path", "TEXT", 0, 0}, // migración 0038 (RF-56)
+			{"foto_path", "TEXT", 0, 0},        // migración 0038 (RF-56)
 			{"nota_vencimiento", "TEXT", 0, 0}, // migración provisoria 0050 (RF-36)
 		}, fechas...), true},
 		// Borrado real (parte b): no se exige el juego exacto de columnas.
