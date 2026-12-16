@@ -286,6 +286,7 @@ func reproducirJornadaStarPOS(t *testing.T, arch archivosJornadaStarPOS) {
 	env["POS_ARCA"] = "falso"
 	env["POS_EAN"] = "falso"
 	env["POS_DRIVE"] = "falso"
+	env["POS_LLM"] = "falso"
 	cfgEquiv := leerEquivalenciasStarPOS(t, env["POS_DIR_CONFIG"])
 	fijarPINPrevio(t, env)
 
@@ -754,8 +755,10 @@ func reproducirJornadaStarPOS(t *testing.T, arch archivosJornadaStarPOS) {
 	}
 
 	porMedioZ := make(map[string]int64, len(zResp.Resumen.VentasPorMedio))
+	var totalMediosZ int64
 	for _, m := range zResp.Resumen.VentasPorMedio {
-		porMedioZ[m.Medio] = m.MontoCentavos
+		porMedioZ[m.Medio] += m.MontoCentavos
+		totalMediosZ += m.MontoCentavos
 	}
 	if porMedioZ["EFECTIVO"] != totalEfectivoCSV {
 		t.Errorf("Cierre Z EFECTIVO = %d; quiero %d", porMedioZ["EFECTIVO"], totalEfectivoCSV)
@@ -766,15 +769,22 @@ func reproducirJornadaStarPOS(t *testing.T, arch archivosJornadaStarPOS) {
 	if porMedioZ["FIADO"] != totalValeCSV {
 		t.Errorf("Cierre Z FIADO = %d; quiero %d", porMedioZ["FIADO"], totalValeCSV)
 	}
+	if totalMediosZ != int64(j.TotalCentavos) {
+		t.Errorf("Cierre Z total ventas_por_medio = %d; quiero %d", totalMediosZ, j.TotalCentavos)
+	}
 
-	var cuentaMPZ int64
+	var cuentaMPZ, totalCuentasZ int64
 	for _, vc := range zResp.Resumen.VentasPorCuenta {
 		if vc.CuentaCobroID == cuentaMPID {
-			cuentaMPZ = vc.MontoCentavos
+			cuentaMPZ += vc.MontoCentavos
 		}
+		totalCuentasZ += vc.MontoCentavos
 	}
 	if cuentaMPZ != totalMPCSV {
 		t.Errorf("Cierre Z ventas_por_cuenta MP = %d; quiero %d", cuentaMPZ, totalMPCSV)
+	}
+	if totalCuentasZ != totalMPCSV {
+		t.Errorf("Cierre Z total ventas_por_cuenta = %d; quiero %d", totalCuentasZ, totalMPCSV)
 	}
 
 	// Esperar drenado del outbox incluyendo CIERRE_X / CIERRE_Z antes de apagar.
@@ -786,17 +796,25 @@ func reproducirJornadaStarPOS(t *testing.T, arch archivosJornadaStarPOS) {
 	base := abrirBase(t, dir)
 	defer func() { _ = base.Cerrar() }()
 
-	var pendOut, errOut, procOut int
+	var pendOut, errOut, procOut, ventasOut, cajaImprOut int
 	if err := base.Lector().QueryRowContext(t.Context(), `
 		SELECT
 			count(*) FILTER (WHERE estado IN ('PENDIENTE', 'EN_PROCESO')),
 			count(*) FILTER (WHERE estado = 'ERROR'),
-			count(*) FILTER (WHERE estado = 'PROCESADO')
-		FROM outbox`).Scan(&pendOut, &errOut, &procOut); err != nil {
+			count(*) FILTER (WHERE estado = 'PROCESADO'),
+			count(*) FILTER (WHERE estado = 'PROCESADO' AND evento = 'VentaConfirmada'),
+			count(*) FILTER (WHERE estado = 'PROCESADO' AND evento = 'CajaImpresionPedida')
+		FROM outbox`).Scan(&pendOut, &errOut, &procOut, &ventasOut, &cajaImprOut); err != nil {
 		t.Fatal(err)
 	}
 	if pendOut != 0 || errOut != 0 || procOut == 0 {
 		t.Errorf("outbox final = (pend=%d, err=%d, proc=%d); quiero pend=0, err=0, proc>0", pendOut, errOut, procOut)
+	}
+	if ventasOut != len(j.Ventas) {
+		t.Errorf("outbox VentaConfirmada PROCESADO = %d; quiero %d", ventasOut, len(j.Ventas))
+	}
+	if cajaImprOut != 2 {
+		t.Errorf("outbox CajaImpresionPedida PROCESADO = %d; quiero 2 (Cierre X + Cierre Z)", cajaImprOut)
 	}
 
 	var totalComp, emitidosComp int
@@ -841,6 +859,9 @@ func TestJornadaStarPOS(t *testing.T) {
 		arch, ok := cargarExportesStarPOSTest(t)
 		if !ok {
 			t.Skip("sin VENTAS_*.csv en testdata/starpos/ (no se versionan); para correrla en desarrollo usá POS_STARPOS_VENTAS_DIR=<ruta> go test -v ./cmd/server -run TestJornadaStarPOS")
+		}
+		if arch.Sintetico {
+			t.Fatalf("real_59_ventas recibió un fixture sintético (%s); apuntá POS_STARPOS_VENTAS_DIR a un exporte real", arch.Cabecera)
 		}
 		reproducirJornadaStarPOS(t, arch)
 	})

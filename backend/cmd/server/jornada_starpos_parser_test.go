@@ -5,6 +5,7 @@ package main
 import (
 	"cmp"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -264,6 +265,9 @@ func parsearMilesimasExactas(texto string) (dinero.Milesimas, error) {
 	fr, err := strconv.ParseInt(fracStr, 10, 64)
 	if err != nil {
 		return 0, fmt.Errorf("cantidad inválida %q: %w", texto, err)
+	}
+	if ent > (math.MaxInt64-fr)/1000 {
+		return 0, fmt.Errorf("cantidad fuera de rango %q", texto)
 	}
 	total := ent*1000 + fr
 	if total <= 0 {
