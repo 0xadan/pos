@@ -295,7 +295,7 @@ func TestColaCartel_DobleClicImpresaMenos10s(t *testing.T) {
 	if b.Creado || b.Cartel.ID != a.Cartel.ID || len(imp.Envios()) != 1 {
 		t.Errorf("doble clic: creado=%v envíos=%d; quiero la misma sin reimprimir", b.Creado, len(imp.Envios()))
 	}
-	e.reloj.Avanzar(2 * time.Second) // 11 s: ya es una reimpresión pedida
+	e.reloj.Avanzar(time.Second) // 10 s justos: ya no es doble clic, es una reimpresión pedida
 	c, err := e.encolar(png, 1, id, ver)
 	if err != nil {
 		t.Fatal(err)

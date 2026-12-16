@@ -396,3 +396,25 @@ func TestModelosPorTipo(t *testing.T) {
 		}
 	})
 }
+
+// RF-16: fuera de los topes de Validar (N 2..100.000, contenido ≤ 1.000.000) no se arma el cartel, así las
+// multiplicaciones N×1000 y N×contenido nunca desbordan.
+func TestPartesCartel_TopesSinDesborde(t *testing.T) {
+	grande := dominio.Oferta{Tipo: dominio.TipoCantidad, CantidadMinima: 1 << 55, PrecioCentavos: 250000,
+		Items: []dominio.ItemOferta{itemP(1, "Fideos", 100000, 1000)}}
+	if _, err := dominio.ArmarPartes(entrada(t, grande)); err == nil {
+		t.Error("una cantidad mínima absurda tiene que dar error, no un cartel con importes basura")
+	}
+	it := itemP(1, "Aceite", 100000, 1000)
+	it.ContenidoMilesimas, it.UnidadContenido = 1<<40, "ML"
+	conContenido := dominio.Oferta{Tipo: dominio.TipoCantidad, CantidadMinima: 100_000, PrecioCentavos: 250000,
+		Items: []dominio.ItemOferta{it}}
+	if _, err := dominio.ArmarPartes(entrada(t, conContenido)); err == nil {
+		t.Error("un contenido neto fuera de rango tiene que dar error")
+	}
+	it.ContenidoMilesimas = 1_000_000
+	conContenido.Items = []dominio.ItemOferta{it}
+	if _, err := dominio.ArmarPartes(entrada(t, conContenido)); err != nil {
+		t.Errorf("en el tope (100.000 × 1.000.000 ml) arma sin error: %v", err)
+	}
+}

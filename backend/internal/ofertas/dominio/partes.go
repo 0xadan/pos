@@ -146,6 +146,12 @@ func ArmarPartes(e EntradaPartes) (PartesCartel, error) {
 	return p, nil
 }
 
+// Topes que acotan las multiplicaciones del cartel (los mismos de Validar y de la migración 0055).
+const (
+	maxCantidadMinima = 100_000
+	maxContenidoNeto  = 1_000_000
+)
+
 // importesPartes llena precio, antes, ahorro, porcentaje y cada una (decisión 11: con ahorro ≤ 0 no hay
 // antes, ahorro ni %; con % < 1 no hay %).
 func importesPartes(p *PartesCartel, o Oferta) error {
@@ -158,6 +164,10 @@ func importesPartes(p *PartesCartel, o Oferta) error {
 			antes = o.Items[0].PrecioNormalCentavos
 		}
 	case TipoCantidad:
+		// Mismo tope que Validar (2..100.000): N×1000 y N×contenido (≤ 1.000.000) no desbordan int64.
+		if o.CantidadMinima < 2 || o.CantidadMinima > maxCantidadMinima {
+			return fmt.Errorf("cartel: cantidad mínima fuera de rango %d", o.CantidadMinima)
+		}
 		p.Banda = "LLEVANDO " + strconv.FormatInt(o.CantidadMinima, 10)
 		if len(o.Items) > 0 {
 			var err error
@@ -213,6 +223,9 @@ func precioUnidadPartes(p *PartesCartel, o Oferta) error {
 		if o.Tipo == TipoCantidad {
 			n = o.CantidadMinima
 			llevando = &n
+		}
+		if it.ContenidoMilesimas > maxContenidoNeto {
+			return fmt.Errorf("cartel: contenido neto fuera de rango %d", it.ContenidoMilesimas)
 		}
 		medida = n * it.ContenidoMilesimas
 		unidad = "KG"

@@ -11,8 +11,12 @@ func PorcentajeHaciaAbajo(ahorro, antes Centavos) (int64, error) {
 }
 
 // PrecioCadaUna devuelve el precio de cada unidad de una oferta por cantidad:
-// precio / n, mitad lejos de cero. n tiene que ser positivo.
+// precio / n, mitad lejos de cero. n tiene que ser positivo y el precio no
+// negativo.
 func PrecioCadaUna(precio Centavos, n int64) (Centavos, error) {
+	if precio < 0 {
+		return 0, ErrPrecioInvalido
+	}
 	v, err := MultiplicarDividir(int64(precio), 1, n)
 	return Centavos(v), err
 }

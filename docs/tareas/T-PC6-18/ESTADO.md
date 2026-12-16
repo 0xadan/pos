@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F4 — revisión |
-| Próximo paso | F4: revisores alcance, datos, dinero, pruebas (mutación), seguridad; después F5 (make test, lint, test-e2e entera) |
+| Fase actual | F5 — verificación |
+| Próximo paso | F5: make test, make lint y make test-e2e entera → 05-verificacion.md; después F6 (CHANGELOG, ADR 0068, CLAUDE.md, ideas) y Parada 2 |
 | Plan aprobado | sí (Dueño delegado, 2.ª vuelta, 2026-12-16; abogado del diablo: 11 hallazgos aplicados en «Cambios de la Parada 1»; 6 precisiones de la 2.ª vuelta aplicadas) |
 | Números | propuesta 0045 (reservada); ADR 0068 (ya existe, se completa en F6); migración provisoria 0055 (`0055_carteles_contenido_neto`); CP nuevo de 0043 = CP-73 |
 | Commit base | 0efa0f42ac69b6e72869ded7ebf68facea5f47ca |
@@ -33,3 +33,5 @@
 | 2026-12-16 | Claude Code (`claude`, carril `c3`) | F2 | Bloqueada (motivo G) hasta que el Dueño aplique 0043 y decida 0045 |
 | 2026-12-16 | Claude Code (`claude`, carril `c1`) | F3 | Retomada: main trae 0043 y 0045 aplicadas (v3.12); merge de main; migración provisoria 0055; CP-73 |
 | 2026-12-16 | Claude Code (`claude`, carril `c1`) | F3 | Tanda 1 y bibliotecas commiteadas (bb25806); tandas 2 y 3 (`dev-backend`): cola `cola_cartel`, 5 rutas `/api/carteles…`, PDF; reintento de oferta vencida da `oferta_no_imprimible` (contrato) |
+| 2026-12-16 | Claude Code (`claude`, carril `c1`) | F4 | Ronda 1 lanzada: alcance, datos, dinero, pruebas, seguridad (commit 7e8fcbc + reintento con `oferta_no_imprimible`) |
+| 2026-12-16 | Claude Code (`claude`, carril `c1`) | F4 | Ronda 1: sin bloqueantes; 2 importantes corregidos (topes contra desborde en `partes.go`; doble clic a 10 s justos); `04-revision.md` |

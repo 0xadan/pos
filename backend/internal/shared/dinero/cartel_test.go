@@ -54,6 +54,7 @@ func TestPrecioCadaUna(t *testing.T) {
 		{"precio cero", 0, 3, 0, nil},
 		{"n cero", 100, 0, 0, dinero.ErrDivisorInvalido},
 		{"n negativo", 100, -2, 0, dinero.ErrDivisorInvalido},
+		{"precio negativo", -100, 2, 0, dinero.ErrPrecioInvalido},
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {
