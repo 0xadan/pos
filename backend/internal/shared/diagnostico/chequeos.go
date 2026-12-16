@@ -279,9 +279,21 @@ func ChequearEscritura(sis Sistema, datos string) Resultado {
 	return ok(EtEscritura, fmt.Sprintf("1 MiB con fsync en %d ms.", dur.Milliseconds()))
 }
 
+// motivoCarga explica por qué no se pudo medir, sin repetir el texto del error.
+func motivoCarga(errCarga error) string {
+	switch {
+	case errors.Is(errCarga, ErrConfigCarga):
+		return "no se pudo medir: la configuración no es válida. Revisá los archivos de la carpeta de configuración."
+	case errors.Is(errCarga, context.DeadlineExceeded):
+		return "no se pudo medir: la carga de prueba tardó demasiado."
+	default:
+		return "no se pudo medir: la carga de prueba falló."
+	}
+}
+
 func ChequearRAM(sis Sistema, u Unidad, m Medicion, errCarga error) Resultado {
 	if errCarga != nil {
-		return falla(EtRAM, "no se pudo medir: la carga de prueba falló.")
+		return falla(EtRAM, motivoCarga(errCarga))
 	}
 	det := fmt.Sprintf("%s con 4.000 productos y 50 ítems (tope %s)", mib(m.RSSBytes), mib(MaxRSSBytes))
 	if u.Existe && u.MainPID > 0 {
@@ -297,7 +309,7 @@ func ChequearRAM(sis Sistema, u Unidad, m Medicion, errCarga error) Resultado {
 
 func ChequearBusqueda(m Medicion, errCarga error) Resultado {
 	if errCarga != nil {
-		return falla(EtBusqueda, "no se pudo medir: la carga de prueba falló.")
+		return falla(EtBusqueda, motivoCarga(errCarga))
 	}
 	det := fmt.Sprintf("la peor búsqueda tardó %d ms y la peor consulta a la base %d ms", m.PeorBusqueda.Milliseconds(), m.PeorSQLite.Milliseconds())
 	if m.PeorBusqueda >= MaxBusqueda || m.PeorSQLite >= MaxSQLite {

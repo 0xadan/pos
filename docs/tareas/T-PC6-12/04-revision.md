@@ -19,3 +19,8 @@ Riesgo normal (sin dinero, cobros, fiscal, estados, outbox, migraciones ni cript
 | 10 | seguridad | MENOR | Se imprime la ruta de `POS_IMPRESORA` | Aceptado: solo admite ruta absoluta o `falso` |
 
 Sin BLOQUEANTE ni IMPORTANTE abiertos.
+
+## Después de F5 (observación del verificador)
+| # | Origen | Severidad | Hallazgo | Resolución |
+| :--- | :--- | :--- | :--- | :--- |
+| 11 | verificador | MENOR | RAM y búsqueda decían «la carga de prueba falló» sin causa; el plan pedía «la configuración no es válida» | Corregido: `diagnostico.ErrConfigCarga` (config inválida o servidor temporal que no arranca) y plazo vencido con su motivo, sin repetir el texto del error; prueba «motivo …» en `TestRAMYBusqueda` y corrida a mano con config vacía |

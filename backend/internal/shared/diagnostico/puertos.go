@@ -12,6 +12,11 @@ import (
 // ErrSinComando: el comando no existe en el PATH (Ejecutar).
 var ErrSinComando = errors.New("diagnostico: comando no disponible")
 
+// ErrConfigCarga: la carga de prueba no arrancó por la configuración
+// (archivos de POS_DIR_CONFIG faltantes o inválidos). El informe dice la
+// causa sin repetir el texto del error.
+var ErrConfigCarga = errors.New("diagnostico: configuración inválida para la carga")
+
 // InfoArchivo es lo que devuelve Stat (siguiendo enlaces). Un archivo que
 // no existe devuelve un error que cumple errors.Is(err, fs.ErrNotExist); sin
 // permiso, fs.ErrPermission.

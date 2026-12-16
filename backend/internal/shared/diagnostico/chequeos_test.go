@@ -6,6 +6,7 @@ package diagnostico_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -323,6 +324,27 @@ func TestRAMYBusqueda(t *testing.T) {
 	for _, c := range busq {
 		t.Run("busqueda "+c.nombre, func(t *testing.T) {
 			esperar(t, d.ChequearBusqueda(c.m, c.err), d.EtBusqueda, c.marca)
+		})
+	}
+	// El motivo de la falla de la carga se explica sin repetir el error.
+	motivos := []struct {
+		nombre, contiene string
+		err              error
+	}{
+		{"configuración", "configuración no es válida", fmt.Errorf("%w: MARCA-ERROR", d.ErrConfigCarga)},
+		{"plazo", "tardó demasiado", fmt.Errorf("carga: %w", context.DeadlineExceeded)},
+		{"otro", "la carga de prueba falló", errors.New("MARCA-ERROR")},
+	}
+	for _, c := range motivos {
+		t.Run("motivo "+c.nombre, func(t *testing.T) {
+			for _, r := range []d.Resultado{
+				d.ChequearRAM(falso.Nuevo(), d.Unidad{}, d.Medicion{}, c.err),
+				d.ChequearBusqueda(d.Medicion{}, c.err),
+			} {
+				if r.Marca != d.Falla || !strings.Contains(r.Detalle, c.contiene) || strings.Contains(r.Detalle, "MARCA-ERROR") {
+					t.Errorf("%s: %q", r.Etiqueta, r.Detalle)
+				}
+			}
 		})
 	}
 }

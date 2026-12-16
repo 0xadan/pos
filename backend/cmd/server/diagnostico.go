@@ -115,7 +115,7 @@ func (cargaSintetica) Medir(ctx context.Context, dirTrabajo, dirConfig string) (
 		}
 	}
 	if err := copiarConfigJSON(dirConfig, dirs["config"]); err != nil {
-		return m, fmt.Errorf("la configuración no es válida: %w", err)
+		return m, fmt.Errorf("%w: %w", diagnostico.ErrConfigCarga, err)
 	}
 	env := map[string]string{
 		"POS_DIR_DATOS": dirs["datos"], "POS_DIR_CONFIG": dirs["config"],
@@ -127,7 +127,7 @@ func (cargaSintetica) Medir(ctx context.Context, dirTrabajo, dirConfig string) (
 	getenv := func(k string) string { return env[k] }
 	cfg, err := config.Cargar(getenv)
 	if err != nil {
-		return m, err
+		return m, fmt.Errorf("%w: %w", diagnostico.ErrConfigCarga, err)
 	}
 
 	pin, err := pinAleatorio()
@@ -147,7 +147,7 @@ func (cargaSintetica) Medir(ctx context.Context, dirTrabajo, dirConfig string) (
 	select {
 	case addr = <-listo:
 	case err := <-fin:
-		return m, fmt.Errorf("el servidor temporal no arrancó: %w", err)
+		return m, fmt.Errorf("%w: el servidor temporal no arrancó: %w", diagnostico.ErrConfigCarga, err)
 	case <-ctx.Done():
 		// El RemoveAll del defer no puede correr con el servidor escribiendo.
 		parar()
