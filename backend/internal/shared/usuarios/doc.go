@@ -6,6 +6,5 @@
 // en la base queda solo el pin_hash (Argon2id con un pepper que sale de la
 // clave de datos, formato PHC). Usuario no expone el hash.
 //
-// El bloqueo después de varios intentos fallidos llega en PC-4 (T-PC4-02):
-// este paquete no toca intentos_fallidos ni bloqueado_hasta.
+// El bloqueo después de varios intentos fallidos (T-PC4-02) vive en bloqueo.go.
 package usuarios

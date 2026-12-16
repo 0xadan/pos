@@ -1,6 +1,7 @@
 package dominio
 
 import (
+	"pos/backend/internal/shared/reloj"
 	"time"
 
 	"pos/backend/internal/shared/dinero"
@@ -97,7 +98,7 @@ func vigenteExacta(filas []ComisionCobro, cuenta int64, medio string, cuotas int
 }
 
 // ZonaBuenosAires es America/Argentina/Buenos_Aires (sin horario de verano).
-var ZonaBuenosAires = time.FixedZone("America/Argentina/Buenos_Aires", -3*60*60)
+var ZonaBuenosAires = reloj.ZonaAR()
 
 // ParsearDiaLocal convierte «AAAA-MM-DD» en el inicio de ese día en Buenos
 // Aires, en UTC. El bool es false si no es una fecha válida.

@@ -35,8 +35,8 @@ func Acciones() []string {
 
 // Valores de la tabla usuario.
 const (
-	rolDueno      = "DUENO"
-	rolCajero     = "CAJERO"
+	rolDueno      = operador.RolDueno
+	rolCajero     = operador.RolCajero
 	nombreDueno   = "Dueño"
 	entidadAudito = "usuario"
 )

@@ -2,7 +2,6 @@ package usuarios
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"io"
 	"log/slog"
@@ -83,9 +82,8 @@ func (m *manejador) operadorActual(w http.ResponseWriter, r *http.Request) (oper
 }
 
 func (m *manejador) responderOperador(w http.ResponseWriter, ctx context.Context, op operador.Operador) {
-	var nombre string
-	err := m.svc.base.Lector().QueryRowContext(ctx, "SELECT nombre FROM usuario WHERE id = ?", op.UsuarioID).Scan(&nombre)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	nombre, err := m.svc.NombreDe(ctx, op.UsuarioID)
+	if err != nil {
 		m.interno(w, "buscar el nombre del operador", err)
 		return
 	}

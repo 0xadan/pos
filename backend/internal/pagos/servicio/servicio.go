@@ -669,5 +669,9 @@ func (s *Servicio) CobrarTerminal(ctx context.Context, p dominio.PedidoTerminalC
 	if s.terminal == nil {
 		return dominio.RespuestaTerminal{}, dominio.ErrTerminalNoDisponible
 	}
+	// Guarda de PC-2 H8: este camino arma la clave sin INTENTO_COBRO; solo lo cobra una terminal Manual (o la falsa).
+	if _, ok := s.terminal.(dominio.TerminalSinIntento); !ok {
+		return dominio.RespuestaTerminal{}, dominio.DatosInvalidos("Esta terminal se cobra desde un intento de cobro.")
+	}
 	return s.terminal.Cobrar(ctx, p)
 }

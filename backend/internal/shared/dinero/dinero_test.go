@@ -476,36 +476,50 @@ func TestMultiplicarDividirHaciaCero(t *testing.T) {
 	}
 }
 
-// RN-17, RF-40: el margen es recargo sobre el costo.
-func TestCostoPorMargen(t *testing.T) {
-	casos := []struct {
-		nombre  string
-		importe dinero.Centavos
-		margen  dinero.PuntosBasicos
-		want    dinero.Centavos
-		err     error
-	}{
-		{"margen 0 devuelve el importe", 1_000_000, 0, 1_000_000, nil},
-		{"30 % sobre costo: 13000 → 10000", 1_300_000, 3000, 1_000_000, nil},
-		{"margen 250 % (> 10.000 pb)", 3_500_000, 25_000, 1_000_000, nil},
-		{"redondeo mitad lejos de cero hacia arriba", 3, 10_000, 2, nil}, // 3/2 = 1,5 → 2
-		{"redondeo hacia abajo", 10, 3000, 8, nil},                       // 100000/13000 = 7,69 → 8
-		{"redondeo 7,6 → 8", 1, 3000, 1, nil},                            // 0,77 → 1
-		{"importe negativo (devolución)", -1_300_000, 3000, -1_000_000, nil},
-		{"margen que anula el divisor", 100, -10_000, 0, dinero.ErrDivisorInvalido},
+// RN-17, RF-40, RN-25, PC-5 H4: costo estimado y margen requerido, ambos hacia
+// arriba; vector compartido con ofertas y pos en testdata/dinero/piso_costo.json.
+func TestCostoEstimadoVectorCompartido_PC5H4(t *testing.T) {
+	var v struct {
+		Costo []struct {
+			Nombre   string `json:"nombre"`
+			Precio   int64  `json:"precio_centavos"`
+			Margen   int64  `json:"margen_pb"`
+			Esperado int64  `json:"costo_esperado_centavos"`
+		} `json:"costo_estimado"`
+		Req []struct {
+			Nombre   string `json:"nombre"`
+			Costo    int64  `json:"costo_centavos"`
+			PB       int64  `json:"margen_minimo_pb"`
+			Esperado int64  `json:"esperado_centavos"`
+		} `json:"margen_requerido"`
 	}
-	for _, c := range casos {
-		t.Run(c.nombre, func(t *testing.T) {
-			got, err := dinero.CostoPorMargen(c.importe, c.margen)
-			if c.err != nil {
-				if !errors.Is(err, c.err) {
-					t.Fatalf("err = %v; quiero %v", err, c.err)
-				}
-				return
-			}
-			if err != nil || got != c.want {
-				t.Fatalf("got %d, %v; quiero %d", got, err, c.want)
-			}
-		})
+	datos, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "testdata", "dinero", "piso_costo.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(datos, &v); err != nil || len(v.Costo) == 0 || len(v.Req) == 0 {
+		t.Fatalf("vector inválido: %v", err)
+	}
+	for _, c := range v.Costo {
+		got, err := dinero.CostoEstimado(dinero.Centavos(c.Precio), dinero.PuntosBasicos(c.Margen))
+		if err != nil || int64(got) != c.Esperado {
+			t.Errorf("%s: got %d, %v; quiero %d", c.Nombre, got, err, c.Esperado)
+		}
+	}
+	for _, c := range v.Req {
+		got, err := dinero.MargenRequerido(dinero.Centavos(c.Costo), dinero.PuntosBasicos(c.PB))
+		if err != nil || int64(got) != c.Esperado {
+			t.Errorf("%s: got %d, %v; quiero %d", c.Nombre, got, err, c.Esperado)
+		}
+	}
+}
+
+func TestCostoEstimado_DivisorInvalido_PC5H4(t *testing.T) {
+	if _, err := dinero.CostoEstimado(100, -10_000); !errors.Is(err, dinero.ErrDivisorInvalido) {
+		t.Fatalf("err = %v", err)
+	}
+	// devolución: importe negativo exacto
+	if got, err := dinero.CostoEstimado(-1_300_000, 3000); err != nil || got != -1_000_000 {
+		t.Fatalf("got %d, %v", got, err)
 	}
 }

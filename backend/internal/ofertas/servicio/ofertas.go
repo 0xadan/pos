@@ -481,7 +481,7 @@ func (s *Servicio) Activar(ctx context.Context, id int64, f Forzado) (Oferta, er
 		if err := s.controlarSolape(ctx, tx, o, id); err != nil {
 			return err
 		}
-		if err := s.repo.CambiarEstado(ctx, tx, id, EstadoActiva, s.ahora()); err != nil {
+		if err := s.repo.CambiarEstado(ctx, tx, id, EstadoBorrador, EstadoActiva, s.ahora()); err != nil {
 			return err
 		}
 		return s.auditarPiso(ctx, tx, aut, id, o, ev, "activacion")
@@ -505,7 +505,7 @@ func (s *Servicio) Finalizar(ctx context.Context, id int64) (Oferta, error) {
 		if g.Estado == EstadoFinalizada {
 			return errFinalizada("Esa oferta ya terminó.")
 		}
-		return s.repo.CambiarEstado(ctx, tx, id, EstadoFinalizada, s.ahora())
+		return s.repo.CambiarEstado(ctx, tx, id, g.Estado, EstadoFinalizada, s.ahora())
 	})
 	if err != nil {
 		return Oferta{}, err

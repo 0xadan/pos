@@ -19,11 +19,16 @@ var rutasFoto = []string{
 	"POST /api/productos/{id}/foto",
 	"GET /api/productos/{id}/foto",
 	"DELETE /api/productos/{id}/foto",
-	"POST /api/productos/{id}/foto/quitar-fondo",
 }
 
-// RF-56 H5: clasificadas como permitidas al Cajero.
+// rutaQuitarFondo: desde T-PC6-13 solo el Dueño (RF-56, RN-24).
+const rutaQuitarFondo = "POST /api/productos/{id}/foto/quitar-fondo"
+
+// RF-56 H5 y T-PC6-13: subir, ver y borrar la foto son del Cajero; quitar el fondo, vedada.
 func TestFotosPermitidasAlCajero(t *testing.T) {
+	if permisos.Permitidas[rutaQuitarFondo] || !permisos.Vedadas[rutaQuitarFondo] {
+		t.Errorf("%q tiene que estar en Vedadas y no en Permitidas", rutaQuitarFondo)
+	}
 	for _, p := range rutasFoto {
 		if !permisos.Permitidas[p] {
 			t.Errorf("%q no está en permisos.Permitidas", p)
@@ -83,7 +88,7 @@ func TestFotosCajeroBinarioIntacto(t *testing.T) {
 	if w := pedir("DELETE", "/api/productos/1/foto", nil); w.Code != 204 {
 		t.Errorf("Cajero DELETE foto: %d", w.Code)
 	}
-	if w := pedir("POST", "/api/productos/1/foto/quitar-fondo", nil); w.Code != 200 {
-		t.Errorf("Cajero quitar-fondo: %d", w.Code)
+	if w := pedir("POST", "/api/productos/1/foto/quitar-fondo", nil); w.Code != 403 || !bytes.Contains(w.Body.Bytes(), []byte("sin_permiso")) {
+		t.Errorf("Cajero quitar-fondo: %d %s; quiero 403 sin_permiso", w.Code, w.Body)
 	}
 }

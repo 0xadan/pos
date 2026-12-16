@@ -11,6 +11,36 @@ const (
 	CodigoCorrespondeNotaCredito   = "corresponde_nota_credito"
 )
 
+// Bloqueos de una devolución por el estado fiscal de la venta o del cobro.
+var (
+	ErrComprobantePendiente = &Error{Codigo: "comprobante_pendiente", Mensaje: "Esta venta tiene una factura esperando el CAE de ARCA. Probá de nuevo cuando esté autorizada."}
+	ErrComprobanteRechazado = &Error{Codigo: "comprobante_rechazado", Mensaje: "Esta venta tiene un comprobante rechazado por ARCA. Hay que resolverlo antes de devolver."}
+	ErrNCPendiente          = &Error{Codigo: "nc_pendiente", Mensaje: "La nota de crédito anterior de esta venta todavía espera el CAE. Probá de nuevo en un rato."}
+)
+
+// BloqueoNC es el único lugar donde se decide si el estado fiscal impide devolver: una factura o NC rechazada
+// (primero), una factura pendiente de CAE y una NC pendiente. nil = no bloquea.
+func BloqueoNC(facturas []EstadoComprobante, ncRechazadas, ncPendientes int) *Error {
+	var pendiente, rechazada bool
+	for _, e := range facturas {
+		switch e {
+		case PendienteCAE:
+			pendiente = true
+		case RechazadaARCA:
+			rechazada = true
+		}
+	}
+	switch {
+	case rechazada || ncRechazadas > 0:
+		return ErrComprobanteRechazado
+	case pendiente:
+		return ErrComprobantePendiente
+	case ncPendientes > 0:
+		return ErrNCPendiente
+	}
+	return nil
+}
+
 // EstadoTrasNC dice en qué estado queda la factura según lo que suman sus NC con CAE (7.4).
 func EstadoTrasNC(monto, sumaNCconCAE dinero.Centavos) EstadoComprobante {
 	switch {

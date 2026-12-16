@@ -6,7 +6,24 @@ import (
 	"time"
 
 	"pos/backend/internal/compras_ia/dominio"
+	"pos/backend/internal/shared/operador"
+	"pos/backend/internal/shared/reloj"
+	"pos/backend/internal/shared/sesion"
 )
+
+// UsoFondo es un pedido de «Quitar fondo» que se cuenta para el tope diario.
+type UsoFondo struct {
+	ProductoID, UsuarioID int64
+	DispositivoID         *int64
+	FechaHora             time.Time
+}
+
+// RegistroUsosFondo guarda los usos de «Quitar fondo», de solo agregado (RF-56).
+type RegistroUsosFondo interface {
+	// RegistrarUso cuenta y guarda en una sola transacción corta: si en [desde, hasta) ya hay
+	// tope usos devuelve dominio.ErrTopeQuitarFondo sin guardar.
+	RegistrarUso(ctx context.Context, u UsoFondo, desde, hasta time.Time, tope int) error
+}
 
 // PlazoQuitarFondo es el plazo propio de la llamada a la IA (RF-56): no
 // hereda el del cliente ni su cancelación.
@@ -64,6 +81,9 @@ func (s *Servicio) QuitarFondo(ctx context.Context, productoID int64) (FotoGuard
 	if len(foto.Bytes) > maxFotoAIA {
 		return FotoGuardada{}, dominio.ErrLLMRespuestaInvalida
 	}
+	if err := s.registrarUsoFondo(ctx, productoID); err != nil {
+		return FotoGuardada{}, err
+	}
 	llmCtx, cancelar := context.WithTimeout(context.WithoutCancel(ctx), PlazoQuitarFondo)
 	defer cancelar()
 	mime := "image/jpeg"
@@ -100,4 +120,22 @@ func (s *Servicio) soltar(id int64) {
 	s.mu.Lock()
 	delete(s.enVuelo, id)
 	s.mu.Unlock()
+}
+
+// registrarUsoFondo cuenta el pedido contra el tope del día local y lo guarda; la transacción
+// se confirma antes de llamar a la IA. Un error de la IA después sí cuenta.
+func (s *Servicio) registrarUsoFondo(ctx context.Context, productoID int64) error {
+	if s.d.UsosFondo == nil {
+		return nil
+	}
+	ahora := s.d.Reloj.Ahora()
+	local := ahora.In(reloj.ZonaAR())
+	desde := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, reloj.ZonaAR())
+	hasta := desde.AddDate(0, 0, 1)
+	u := UsoFondo{ProductoID: productoID, UsuarioID: operador.ID(ctx, s.d.DuenoID), FechaHora: ahora}
+	if disp, ok := sesion.DispositivoDe(ctx); ok {
+		id := disp.ID
+		u.DispositivoID = &id
+	}
+	return s.d.UsosFondo.RegistrarUso(ctx, u, desde.UTC(), hasta.UTC(), s.d.Config.FotoQuitarFondoPorDia)
 }

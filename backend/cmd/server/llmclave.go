@@ -69,6 +69,7 @@ func armarIA(ctx context.Context, ini *arranque, llm string, cfgIA ia.Config, ha
 		Almacen:      iasqlite.NuevoAlmacenClave(cif),
 		Catalogo:     catalogo,
 		Fotos:        fotos,
+		UsosFondo:    iasqlite.NuevoUsosFondo(ini.base),
 		LLM:          puerto,
 		Autorizador:  ini.usuarios,
 		Config:       cfgIA,

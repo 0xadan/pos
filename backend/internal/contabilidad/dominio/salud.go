@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math/bits"
+	"pos/backend/internal/shared/reloj"
 	"strconv"
 	"strings"
 	"time"
@@ -37,6 +38,21 @@ type Aviso struct {
 	Datos  map[string]any
 }
 
+// Estados de backup que contabilidad distingue (cmd/server los mapea desde backups; hay prueba de contrato).
+const (
+	BackupCreado   = "CREADO"
+	BackupFallido  = "FALLIDO"
+	BackupSinFrase = "SIN_FRASE"
+)
+
+// Estados de la subida a Drive que contabilidad distingue.
+const (
+	SubidaPendiente = "PENDIENTE"
+	SubidaSubiendo  = "SUBIENDO"
+	SubidaSubido    = "SUBIDO"
+	SubidaError     = "ERROR"
+)
+
 // EstadoBackup es lo que contabilidad sabe de un backup (lo arma cmd/server desde backups).
 type EstadoBackup struct {
 	TurnoID      int64
@@ -49,11 +65,11 @@ type EstadoBackup struct {
 // subidaSinTerminar: la subida no llegó a Drive y hay motivo para avisar.
 func (b *EstadoBackup) noSubido() bool {
 	switch b.EstadoSubida {
-	case "ERROR":
+	case SubidaError:
 		return true
-	case "PENDIENTE":
+	case SubidaPendiente:
 		return b.Intentos >= 1 || b.Reautorizar
-	case "SUBIENDO":
+	case SubidaSubiendo:
 		return b.Reautorizar
 	}
 	return false
@@ -65,10 +81,10 @@ func AvisoBackup(b *EstadoBackup) *Aviso {
 		return nil
 	}
 	switch b.Estado {
-	case "FALLIDO":
+	case BackupFallido:
 		return &Aviso{CodigoBackupNoCreado, NivelGrave, "El último backup no se pudo crear",
 			map[string]any{"turno_id": b.TurnoID, "estado": b.Estado}}
-	case "SIN_FRASE":
+	case BackupSinFrase:
 		return &Aviso{CodigoBackupNoCreado, NivelGrave, "El último backup no se hizo: faltó la frase del Dueño",
 			map[string]any{"turno_id": b.TurnoID, "estado": b.Estado}}
 	}
@@ -84,13 +100,13 @@ func EstadoBackupResumen(b *EstadoBackup) string {
 	switch {
 	case b == nil:
 		return "SIN_DATO"
-	case b.Estado == "FALLIDO":
+	case b.Estado == BackupFallido:
 		return "NO_CREADO"
-	case b.Estado == "SIN_FRASE":
+	case b.Estado == BackupSinFrase:
 		return "SIN_FRASE"
 	case b.EstadoSubida == "":
 		return "LOCAL"
-	case b.EstadoSubida == "SUBIDO":
+	case b.EstadoSubida == SubidaSubido:
 		return "SUBIDO"
 	case b.noSubido():
 		return "NO_SUBIDO"
@@ -103,7 +119,7 @@ func TextoBackupResumen(estado string) string {
 	switch estado {
 	case "SUBIDO":
 		return "Subido a Drive"
-	case "PENDIENTE":
+	case SubidaPendiente:
 		return "Subida a Drive pendiente"
 	case "NO_SUBIDO":
 		return "No se subió a Drive"
@@ -111,7 +127,7 @@ func TextoBackupResumen(estado string) string {
 		return "Copia local creada"
 	case "NO_CREADO":
 		return "No se pudo crear"
-	case "SIN_FRASE":
+	case BackupSinFrase:
 		return "No se hizo: faltó la frase del Dueño"
 	}
 	return "Sin dato del backup"
@@ -154,7 +170,7 @@ type CertificadoCUIT struct {
 	Vence       time.Time
 }
 
-var zonaBuenosAires = time.FixedZone("America/Argentina/Buenos_Aires", -3*60*60)
+var zonaBuenosAires = reloj.ZonaAR()
 
 // AvisoCertificado avisa a 30 días o menos del vencimiento y cuando ya venció; vence cero = sin certificado.
 func AvisoCertificado(cuit, razon string, vence, ahora time.Time) *Aviso {

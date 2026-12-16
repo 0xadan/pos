@@ -2,6 +2,7 @@ package dominio
 
 import (
 	"cmp"
+	"pos/backend/internal/shared/reloj"
 	"regexp"
 	"slices"
 	"time"
@@ -23,6 +24,8 @@ const (
 	IncDescartado        = "descartado"         // (a) descartado por el Dueño, sin otro comprobante
 	IncCobroSinFactura   = "cobro_sin_factura"  // (b) cobro recibido sin venta, sin factura vigente y sin «No es venta»
 	IncMontoDistinto     = "monto_distinto"     // (c) el comprobante no coincide con su pago o cobro
+	IncDobleComprobante  = "doble_comprobante"  // el pago o cobro tiene más de una factura vigente (H19 a)
+	IncCuitDistinto      = "cuit_distinto"      // la factura es de otro CUIT que la cuenta del pago (RN-16, H19 b)
 	IncDevolucionSinNC   = "devolucion_sin_nc"  // (d) devolución de un pago facturado sin Nota de Crédito
 	AccionFacturar       = "facturar"           // acciones sugeridas: la conciliación nunca las ejecuta
 	AccionMarcarNoVenta  = "marcar_no_es_venta" //
@@ -59,11 +62,19 @@ func (m Mes) Dias() (desde, hasta string) {
 	return m.inicio().Format("2006-01-02"), m.inicio().AddDate(0, 1, 0).Format("2006-01-02")
 }
 
-// InstantesUTC devuelve [desde, hasta) como instantes UTC (el mes de Argentina empieza a las 03:00 UTC, sin horario de verano).
+// InstantesUTC devuelve [desde, hasta) como instantes UTC (el mes de Argentina empieza a las 03:00 UTC; sale de reloj.ZonaAR).
 func (m Mes) InstantesUTC() (desde, hasta string) {
 	const f = "2006-01-02T15:04:05.000Z"
-	d := m.inicio().Add(3 * time.Hour)
-	return d.Format(f), d.AddDate(0, 1, 0).Format(f)
+	y, mm, _ := m.inicio().Date()
+	d := time.Date(y, mm, 1, 0, 0, 0, 0, reloj.ZonaAR())
+	return d.UTC().Format(f), d.AddDate(0, 1, 0).UTC().Format(f)
+}
+
+// Fin devuelve el último instante del mes (hora de Argentina).
+func (m Mes) Fin() time.Time {
+	_, hasta := m.InstantesUTC()
+	t, _ := time.Parse("2006-01-02T15:04:05.000Z", hasta)
+	return t.Add(-time.Millisecond)
 }
 
 // MesDeInstante devuelve el mes de Argentina de un instante UTC guardado («2026-12-01T02:50:00.000Z» es noviembre).
@@ -72,7 +83,7 @@ func MesDeInstante(utc string) Mes {
 	if err != nil {
 		return ""
 	}
-	return Mes(t.Add(-3 * time.Hour).Format("2006-01"))
+	return Mes(t.In(reloj.ZonaAR()).Format("2006-01"))
 }
 
 // MesDeDia devuelve el mes de un día «AAAA-MM-DD».
@@ -198,7 +209,8 @@ type Inconsistencia struct {
 	Fecha               string // día «AAAA-MM-DD» del pago, cobro o devolución
 	Monto               dinero.Centavos
 	MontoComprobante    *dinero.Centavos
-	NotaCredito         bool // la inconsistencia es de una Nota de Crédito trabada, no de una factura (H16)
+	Comprobantes        []int64 // doble_comprobante: las facturas vigentes del pago
+	NotaCredito         bool    // la inconsistencia es de una Nota de Crédito trabada, no de una factura (H16)
 }
 
 // FacturadoOtroMes es un pago del mes cuyo comprobante tiene fecha de otro mes: no es una inconsistencia.
@@ -236,7 +248,7 @@ func dia(utc string) string {
 	if err != nil {
 		return ""
 	}
-	return t.Add(-3 * time.Hour).Format("2006-01-02")
+	return t.In(reloj.ZonaAR()).Format("2006-01-02")
 }
 
 func vigente(c ComprobanteConc) bool { return c.TipoCbte == 11 && c.Estado != "Descartado" }
@@ -255,10 +267,12 @@ func pendienteVencido(c ComprobanteConc, ahora time.Time) bool {
 // facturar ese origen; otroMes se completa si el comprobante tiene CAE y es de otro mes.
 func juzgar(inc Inconsistencia, esperado dinero.Centavos, cs []ComprobanteConc, mes Mes, ahora time.Time, sinFactura string) (*Inconsistencia, *ComprobanteConc) {
 	var vig *ComprobanteConc
+	var vigentes []int64
 	descartado := false
 	for i := range cs {
 		switch {
 		case vigente(cs[i]):
+			vigentes = append(vigentes, cs[i].ID)
 			if vig == nil {
 				vig = &cs[i]
 			}
@@ -283,9 +297,19 @@ func juzgar(inc Inconsistencia, esperado dinero.Centavos, cs []ComprobanteConc, 
 		return &inc, nil
 	}
 	inc.Ref.ComprobanteID = vig.ID
+	if len(vigentes) > 1 {
+		inc.Tipo, inc.Acciones, inc.Pantalla = IncDobleComprobante, []string{AccionRevisar}, PantallaComprobantes
+		inc.Detalle = "El pago tiene más de un comprobante vigente."
+		inc.Comprobantes = vigentes
+		return &inc, nil
+	}
 	m := vig.Monto
 	inc.MontoComprobante = &m
 	switch {
+	case inc.CUIT != "" && vig.CUIT != inc.CUIT:
+		inc.Tipo, inc.Acciones, inc.Pantalla = IncCuitDistinto, []string{AccionRevisar}, PantallaComprobantes
+		inc.Detalle = "El comprobante pertenece a otro CUIT que la cuenta del pago."
+		return &inc, nil
 	case vig.Estado == "RechazadaARCA":
 		inc.Tipo, inc.Acciones, inc.Pantalla = IncRechazado, []string{AccionRevisar}, PantallaContingencia
 		inc.Detalle = "ARCA rechazó el comprobante y sigue sin resolver."
@@ -339,7 +363,9 @@ func Conciliar(e EntradaConciliacion) Resultado {
 				}
 			}
 		}
-		de(cuit).CobradoDigital += p.Monto // las devoluciones traen monto negativo
+		if cuit != "" { // sin cuenta ni comprobante no hay CUIT al que sumar: queda como inconsistencia (H19 c)
+			de(cuit).CobradoDigital += p.Monto // las devoluciones traen monto negativo
+		}
 		if p.DevolucionID != 0 {
 			continue
 		}

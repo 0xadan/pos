@@ -7,6 +7,7 @@ import (
 	"pos/backend/internal/ofertas/dominio"
 	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/dinero"
+	"pos/backend/internal/shared/reloj"
 )
 
 // RepositorioPublicacion lee y guarda la última vez que se publicó una oferta (RF-57).
@@ -63,13 +64,6 @@ func (s *Servicio) ConPublicacion(repo RepositorioPublicacion, fotos FotosProduc
 	return s
 }
 
-func zonaBA() *time.Location {
-	if l, err := time.LoadLocation("America/Argentina/Buenos_Aires"); err == nil {
-		return l
-	}
-	return time.FixedZone("America/Argentina/Buenos_Aires", -3*3600)
-}
-
 // Publicacion devuelve los datos de la imagen, en cualquier estado.
 func (s *Servicio) Publicacion(ctx context.Context, id int64) (Publicacion, error) {
 	var out Publicacion
@@ -97,7 +91,7 @@ func (s *Servicio) Publicacion(ctx context.Context, id int64) (Publicacion, erro
 				return err
 			}
 		}
-		loc := zonaBA()
+		loc := reloj.ZonaAR()
 		items := make([]ItemPublicacion, 0, len(o.Items))
 		for _, it := range o.Items {
 			ip := ItemPublicacion{ProductoID: it.ProductoID, Nombre: it.Nombre, TipoProducto: it.TipoProducto,

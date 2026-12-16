@@ -2,6 +2,7 @@ package servicio
 
 import (
 	"context"
+	"pos/backend/internal/shared/reloj"
 	"time"
 	_ "time/tzdata" // la zona de Argentina va dentro del binario
 
@@ -12,13 +13,7 @@ import (
 const maxDiasPeriodo = 366
 
 // zonaInformes es America/Argentina/Buenos_Aires.
-var zonaInformes = func() *time.Location {
-	loc, err := time.LoadLocation("America/Argentina/Buenos_Aires")
-	if err != nil {
-		return time.FixedZone("America/Argentina/Buenos_Aires", -3*60*60)
-	}
-	return loc
-}()
+var zonaInformes = reloj.ZonaAR()
 
 // rangoDias convierte días locales "AAAA-MM-DD", ambos incluidos, en el rango
 // [desde 00:00, hasta+1 00:00). Un extremo vacío queda sin límite (nil).

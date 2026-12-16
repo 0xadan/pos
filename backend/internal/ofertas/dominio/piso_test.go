@@ -32,6 +32,9 @@
 package dominio_test
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"pos/backend/internal/ofertas/dominio"
@@ -238,4 +241,42 @@ func TestSimulador_MargenYVentasExtra(t *testing.T) {
 			t.Fatalf("ev = %+v err=%v; quiero descuento 3333 sobre 133333", ev, err)
 		}
 	})
+}
+
+// PC-5 H4, RN-25, RN-17: vector compartido testdata/dinero/piso_costo.json con
+// shared/dinero y pos/dominio (el costo estimado sube al centavo).
+func TestPiso_VectorCompartido_PC5H4(t *testing.T) {
+	var v struct {
+		Piso []struct {
+			Nombre    string `json:"nombre"`
+			Precio    int64  `json:"precio_centavos"`
+			Margen    int64  `json:"margen_pb"`
+			Minimo    int64  `json:"margen_minimo_pb"`
+			Costo     int64  `json:"costo_esperado_centavos"`
+			Requerido int64  `json:"requerido_esperado_centavos"`
+			Cumple    bool   `json:"cumple"`
+		} `json:"piso"`
+	}
+	datos, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "testdata", "dinero", "piso_costo.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(datos, &v); err != nil || len(v.Piso) == 0 {
+		t.Fatalf("vector inválido: %v", err)
+	}
+	for _, c := range v.Piso {
+		o := baseOferta(dominio.TipoPrecio)
+		o.PrecioCentavos = dinero.Centavos(c.Precio)
+		o.MargenMinimoPB = dinero.PuntosBasicos(c.Minimo)
+		o.Items = []dominio.ItemOferta{{ProductoID: 1, Nombre: "Q", Rol: o.Items[0].Rol, CantidadMilesimas: 1000,
+			PrecioNormalCentavos: dinero.Centavos(c.Precio), MargenEstimadoPB: dinero.PuntosBasicos(c.Margen)}}
+		ev, err := dominio.Evaluar(o)
+		if err != nil {
+			t.Fatalf("%s: %v", c.Nombre, err)
+		}
+		if int64(ev.CostoTotalCentavos) != c.Costo || int64(ev.MargenRequeridoCentavos) != c.Requerido || ev.CumplePiso != c.Cumple {
+			t.Errorf("%s: costo %d requerido %d cumple %v; quiero %d %d %v", c.Nombre,
+				ev.CostoTotalCentavos, ev.MargenRequeridoCentavos, ev.CumplePiso, c.Costo, c.Requerido, c.Cumple)
+		}
+	}
 }

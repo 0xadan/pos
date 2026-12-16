@@ -304,8 +304,8 @@ func (s *Servicio) ConfigImportador() dominio.ConfigImportador {
 // error de armado (una ruta que no pasó por sesion.Exigir): sale como 500.
 var ErrSinDispositivo = errors.New("pedido sin dispositivo de sesión")
 
-// Actor es quien hace un cambio auditado. El usuario sigue siendo el Dueño
-// (usuarios y U llegan en PC-4); el dispositivo sale de la sesión
+// Actor es quien hace un cambio auditado. El usuario es el operador del
+// contexto (Dueño o Cajero; sin operador, el Dueño); el dispositivo sale de la sesión
 // (T-PC1-08, reemplaza el criterio 21 de T-PC1-05).
 type Actor struct {
 	UsuarioID     int64

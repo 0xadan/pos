@@ -19,9 +19,9 @@ import (
 
 // Errores de bloqueo de una devolución (409).
 var (
-	ErrComprobantePendiente = &dominio.Error{Codigo: "comprobante_pendiente", Mensaje: "Esta venta tiene una factura esperando el CAE de ARCA. Probá de nuevo cuando esté autorizada."}
-	ErrComprobanteRechazado = &dominio.Error{Codigo: "comprobante_rechazado", Mensaje: "Esta venta tiene un comprobante rechazado por ARCA. Hay que resolverlo antes de devolver."}
-	ErrNCPendiente          = &dominio.Error{Codigo: "nc_pendiente", Mensaje: "La nota de crédito anterior de esta venta todavía espera el CAE. Probá de nuevo en un rato."}
+	ErrComprobantePendiente = dominio.ErrComprobantePendiente
+	ErrComprobanteRechazado = dominio.ErrComprobanteRechazado
+	ErrNCPendiente          = dominio.ErrNCPendiente
 	ErrFacturacionEnCurso   = &dominio.Error{Codigo: "facturacion_en_curso", Mensaje: "La factura de esta venta se está generando. Probá de nuevo en unos segundos."}
 	ErrFacturacionConError  = &dominio.Error{Codigo: "facturacion_con_error", Mensaje: "La factura de esta venta no se pudo generar. Revisá los CUIT de facturación y volvé a intentar."}
 )
@@ -106,7 +106,7 @@ func (s *Servicio) ReservarNCEnTx(ctx context.Context, tx db.Ejecutor, devolucio
 			return ResultadoNC{}, err
 		}
 		// Sin datos personales: solo el id del comprobante.
-		if _, err := s.pub.Publicar(ctx, tx, EventoComprobanteEmisionPedida, map[string]int64{"comprobante_id": id}); err != nil {
+		if err := publicarEmision(ctx, s.pub, tx, id); err != nil {
 			return ResultadoNC{}, err
 		}
 		out.Notas = append(out.Notas, NCReservada{ID: id, ComprobanteID: pl.ComprobanteID, MontoCentavos: pl.MontoCentavos})
@@ -119,22 +119,12 @@ func (s *Servicio) evaluarNC(ctx context.Context, q db.Ejecutor, p PedidoNC) ([]
 	if err != nil {
 		return nil, false, err
 	}
-	var factPendiente, factRechazada bool
+	estados := make([]dominio.EstadoComprobante, 0, len(datos.Facturas))
 	for _, f := range datos.Facturas {
-		switch f.Estado {
-		case dominio.PendienteCAE:
-			factPendiente = true
-		case dominio.RechazadaARCA:
-			factRechazada = true
-		}
+		estados = append(estados, f.Estado)
 	}
-	switch {
-	case factRechazada || datos.NCRechazadas > 0:
-		return nil, false, ErrComprobanteRechazado
-	case factPendiente:
-		return nil, false, ErrComprobantePendiente
-	case datos.NCPendientes > 0:
-		return nil, false, ErrNCPendiente
+	if err := dominio.BloqueoNC(estados, datos.NCRechazadas, datos.NCPendientes); err != nil {
+		return nil, false, err
 	}
 	if s.fact != nil {
 		bloqueo, conError, err := s.fact.bloqueoDeVenta(ctx, q, p.VentaID)

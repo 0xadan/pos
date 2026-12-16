@@ -15,6 +15,7 @@ import (
 	"pos/backend/internal/compras_ia/dominio"
 	"pos/backend/internal/shared/dinero"
 	"pos/backend/internal/shared/operador"
+	"pos/backend/internal/shared/reloj"
 	"pos/backend/internal/shared/sesion"
 )
 
@@ -45,14 +46,6 @@ const (
 	milesimasPorUnidad   = 1000
 	avisoFotoNoArchivada = "La compra quedó guardada, pero la foto no se pudo archivar."
 )
-
-var zonaBoletas = func() *time.Location {
-	loc, err := time.LoadLocation("America/Argentina/Buenos_Aires")
-	if err != nil {
-		return time.FixedZone("America/Argentina/Buenos_Aires", -3*60*60)
-	}
-	return loc
-}()
 
 // ProductoBoleta es el producto con el que cruzó una línea.
 type ProductoBoleta struct {
@@ -318,8 +311,8 @@ func (s *Servicio) LeerBoleta(ctx context.Context, proveedorID int64, foto []byt
 	}
 
 	// RN-24: el pedido queda registrado antes de llamar a la IA, con o sin error después.
-	local := ahora.In(zonaBoletas)
-	desde := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, zonaBoletas)
+	local := ahora.In(reloj.ZonaAR())
+	desde := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, reloj.ZonaAR())
 	hasta := desde.AddDate(0, 0, 1)
 	token := tokenNuevo()
 	lecturaID, usadas, err := s.d.Lecturas.RegistrarPedido(ctx, PedidoLectura{

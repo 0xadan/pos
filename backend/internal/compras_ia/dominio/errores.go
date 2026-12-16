@@ -54,6 +54,8 @@ var (
 	ErrBoletaVencida  = errors.New("pasaron más de 24 horas desde que se leyó la boleta")
 	ErrBoletaRepetida = errors.New("esa misma foto ya se cargó como compra")
 	ErrTopeLecturas   = errors.New("se llegó al tope de lecturas de boletas de hoy")
+	// ErrTopeQuitarFondo: se llegó al tope diario de «Quitar fondo» (RF-56).
+	ErrTopeQuitarFondo = errors.New("se llegó al tope de fondos quitados de hoy")
 	// ErrBoletaMuyGrande: la foto pasa de 10 MiB.
 	ErrBoletaMuyGrande = errors.New("la foto de la boleta es muy pesada")
 )

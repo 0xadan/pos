@@ -72,6 +72,7 @@ type Deps struct {
 	Boletas        CatalogoBoleta
 	ArchivoBoletas ArchivoBoletas
 	Lecturas       RegistroLecturas
+	UsosFondo      RegistroUsosFondo // RF-56: tope diario; nil = sin tope
 	Autorizador    Autorizador
 	Config         Config
 	IAHabilitada   bool

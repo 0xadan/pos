@@ -18,7 +18,7 @@ El alcance está congelado desde el 2026-12-11 (decisión del Dueño): hasta que
 | 2026-12-11 | Impreso de cierre: línea propia para los cobros digitales de cuenta corriente (hoy cuentan por cuenta y lote, no en «ventas por medio») | T-PC3-04 (R2, Dueño delegado) | ADR 0040, desvío 3 |
 | 2026-12-11 | `Alt+W` en vivo: cobrar deuda con QR o tarjeta Point (hoy solo Manual, sin consultar a Mercado Pago ni a la terminal) | T-PC3-04 (decisión 1 del Dueño delegado) | ADR 0040, punto 6 |
 | 2026-12-11 | `Alt+W` digital sin clave de idempotencia: un reintento del mismo envío puede dar dos pagos (riesgo aceptado) | T-PC3-04 (revisión, fila 6) | ADR 0040, desvío 6. Si pasa, clave por envío. **Pasó al plan: T-PC6-15** (2026-12-15) |
-| 2026-12-11 | `Alt+W` Manual: pedir PIN si el operador es Cajero (RN-21, RF-77) | T-PC3-04 (revisión, fila 7) | Pendiente para PC-4 (T-PC4-02), ADR 0040, desvío 7 |
+| 2026-12-11 | `Alt+W` Manual: pedir PIN si el operador es Cajero (RN-21, RF-77) | T-PC3-04 (revisión, fila 7) | Hecho en T-PC4-02 (PIN del Cajero en `Alt+W` Manual), ADR 0040, desvío 7 |
 | 2026-12-12 | Reembolso del pago digital por la API de Mercado Pago al devolver (hoy la devolución de transferencia, QR o tarjeta solo registra el `PAGO` negativo) | T-PC3-07 (decisión 4 del Dueño delegado) | ADR 0044, punto 8 |
 | 2026-12-12 | «Devolver igual con PIN y sin NC» cuando falta el punto de venta del CUIT (hoy la devolución se bloquea con `falta_punto_venta`) | T-PC3-07 (decisión 18) | ADR 0044, punto 9; avisar en T-PC3-10 |
 | 2026-12-12 | NC suelta (sin devolución) para facturas que quedaron sin nota de crédito, por ejemplo un fiado devuelto cuyo cargo se facturó por `Alt+W` | T-PC3-07 (decisión 11) | ADR 0044, punto 15; se apoya en T-PC3-11 |

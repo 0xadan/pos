@@ -239,9 +239,6 @@ func TestVentasRecientes_PendienteT_PC1_10(t *testing.T) {
 	}
 
 	t.Run("ranking real en mas-usados", func(t *testing.T) {
-		if !hayItemVenta {
-			t.Skip("pendiente migración 0006_ventas.sql")
-		}
 		env, dir2 := envBase(t)
 		fijarPINPrevio(t, env)
 		b := abrirBase(t, dir2)

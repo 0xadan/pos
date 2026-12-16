@@ -44,6 +44,19 @@ func (s *Servicio) OperadorDe(ctx context.Context, dispositivoID int64) (operado
 	return operador.Operador{UsuarioID: d.ID, Rol: rolDueno, DispositivoID: dispositivoID, DuenoVerificado: verificado}, nil
 }
 
+// NombreDe devuelve el nombre del usuario; vacío si no existe (el manejador HTTP no hace SQL).
+func (s *Servicio) NombreDe(ctx context.Context, usuarioID int64) (string, error) {
+	var nombre string
+	err := s.base.Lector().QueryRowContext(ctx, "SELECT nombre FROM usuario WHERE id = ?", usuarioID).Scan(&nombre)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("buscar el nombre del usuario: %w", err)
+	}
+	return nombre, nil
+}
+
 // Exento dice si el contexto trae al Dueño verificado en su dispositivo, que
 // la memoria confirma en este momento (no alcanza lo que diga el contexto).
 func (s *Servicio) Exento(ctx context.Context) bool {

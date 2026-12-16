@@ -15,6 +15,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -185,4 +186,32 @@ func TestCondiciones_Refresco(t *testing.T) {
 		close(f.bloqueada)
 		c.Esperar()
 	})
+}
+
+// H9 de PC-3: el log de un refresco fallido no lleva el error crudo del WSFE (URL, transporte), solo código o tipo.
+func TestCondiciones_ErrorNoSeLoguea(t *testing.T) {
+	casos := map[string]error{
+		"crudo":   errors.New(`Post "https://wswhomo.afip.gov.ar/wsfev1/service.asmx?token=SECRETO": dial tcp: lookup`),
+		"dominio": &dominio.Error{Codigo: "wsfe_caido", Mensaje: "texto https://x.test/?token=SECRETO"},
+	}
+	for nombre, causa := range casos {
+		t.Run(nombre, func(t *testing.T) {
+			e := fiscaltest.Nuevo(t)
+			c := servicio.NuevasCondiciones(e.Base, &fuenteCond{err: causa}, e.Reloj)
+			c.Disparar(fiscaltest.CuitA)
+			c.Esperar()
+			logs := e.Logs.String()
+			if !strings.Contains(logs, "no se pudieron actualizar las condiciones IVA") {
+				t.Fatalf("falta el aviso; logs: %s", logs)
+			}
+			for _, malo := range []string{"SECRETO", "wswhomo", "dial tcp"} {
+				if strings.Contains(logs, malo) {
+					t.Errorf("el log lleva %q: %s", malo, logs)
+				}
+			}
+			if nombre == "dominio" && !strings.Contains(logs, "wsfe_caido") {
+				t.Errorf("falta el código; logs: %s", logs)
+			}
+		})
+	}
 }
