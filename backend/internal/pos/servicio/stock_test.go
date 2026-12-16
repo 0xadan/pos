@@ -4,7 +4,7 @@
 //
 // Contrato que asumen estas pruebas (02-plan.md; firmas esperadas):
 //
-//	catalogo/servicio: (s *Servicio) ConStockGlobal(func() bool); AjustarStock; movimiento_stock (migración 0053)
+//	catalogo/servicio: (s *Servicio) ConStockGlobal(func() bool); AjustarStock; movimiento_stock (migración 0054)
 //	pos/servicio:
 //	  type Stock interface {
 //	      DescontarVentaTx(ctx context.Context, tx db.Ejecutor, lineas []dominio.LineaStock) error

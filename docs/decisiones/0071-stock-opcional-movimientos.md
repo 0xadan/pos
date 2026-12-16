@@ -22,7 +22,7 @@ Hacía falta decidir cómo se guarda el movimiento, cómo se mantiene el saldo s
 | Flag global | `stock_control_global` pasa a editable al instante (`AplicaInstante`), con el mismo PIN y auditoría de la pantalla de configuración | Editable al reiniciar | Prender el control sin reiniciar es lo que pidió el Dueño; se lee en cada movimiento y lectura |
 
 ## Decisión
-1. **Datos** (`0053_stock_opcional`, migración de solo hacia adelante): `producto.controla_stock` y `categoria.controla_stock` (0/1, por defecto 0); `producto.stock_milesimas` (entero, por defecto 0, con el rango ±10¹² del CHECK); tabla `movimiento_stock` de solo agregado.
+1. **Datos** (`0054_stock_opcional`, migración de solo hacia adelante): `producto.controla_stock` y `categoria.controla_stock` (0/1, por defecto 0); `producto.stock_milesimas` (entero, por defecto 0, con el rango ±10¹² del CHECK); tabla `movimiento_stock` de solo agregado.
 2. **Movimiento**: `tipo` (`VENTA`, `DEVOLUCION`, `COMPRA`, `AJUSTE`), referencia al origen (ítem de venta, devolución o compra), `delta_milesimas` distinto de 0, `stock_anterior_milesimas` y `stock_nuevo_milesimas` (`nuevo = anterior + delta`), usuario, dispositivo, motivo y clave de solicitud solo en `AJUSTE`. Las referencias se validan con un CHECK por tipo.
 3. **Saldo por trigger**: un `BEFORE INSERT` exige que el `stock_anterior` sea el saldo actual del producto; un `AFTER INSERT` fija el saldo nuevo; un `BEFORE UPDATE` sobre `stock_milesimas` aborta si el último movimiento del producto no respalda el cambio (un `UPDATE` directo no pasa); un `BEFORE INSERT` sobre `producto` aborta si nace con stock. `movimiento_stock` no admite `UPDATE`, `DELETE` ni reemplazo.
 4. **Saldos encadenados**: el servicio lee el saldo una vez por producto dentro de la transacción; cada línea del mismo producto usa como anterior el saldo que dejó la línea previa. Así dos pesables del mismo producto dan dos movimientos correlativos.
@@ -45,10 +45,10 @@ Hacía falta decidir cómo se guarda el movimiento, cómo se mantiene el saldo s
 - **La confirmación nunca se bloquea por stock.** El saldo puede quedar negativo y el aviso de desborde queda solo en el registro; el Dueño lo corrige con un ajuste.
 - **Ajuste sin PIN.** Es un riesgo aceptado por el Dueño delegado: un Dueño sin PIN verificado no puede ajustar, pero el ajuste no queda con PIN ni en `LOG_AUDITORIA`. `docs/ideas.md` lo recoge como `AJUSTE_STOCK` con PIN en RN-21.
 - **Cambios en `CLAUDE.md`:** ninguno. La regla de registros de solo agregado ya cubre `movimiento_stock` y el stock no es parte del stack.
-- **Migración provisoria.** `0053_stock_opcional` se renumera al integrar (`carril.sh integrar`). Su nombre cita el número de la tarea y el ADR no depende del número.
+- **Migración provisoria.** `0054_stock_opcional` se renumera al integrar (`carril.sh integrar`). Su nombre cita el número de la tarea y el ADR no depende del número.
 
 ## Cómo se revierte
 1. Quitar las rutas de `POST /api/productos/{id}/stock/ajuste` y los campos `controla_stock`, `stock_milesimas` y `capital_parado_centavos` de las respuestas.
 2. Quitar los enganches de `confirmarIntegrado`, `cobro.go`, `cobro_parcial.go`, `RegistrarDevolucion` y `RegistrarCompra`.
 3. Volver `stock_control_global` a editable al reiniciar (o deshabilitado hasta PC-6) en `shared/flags` y en `config/features.json`.
-4. La migración `0053_stock_opcional` no se edita ni se borra: se deja aplicada, con las columnas en cero y la tabla sin uso. Una corrección va en una migración nueva (RF-74: la vuelta atrás de una actualización restaura el backup previo).
+4. La migración `0054_stock_opcional` no se edita ni se borra: se deja aplicada, con las columnas en cero y la tabla sin uso. Una corrección va en una migración nueva (RF-74: la vuelta atrás de una actualización restaura el backup previo).

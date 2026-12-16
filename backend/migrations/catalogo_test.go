@@ -61,7 +61,7 @@ func columnasDe(t *testing.T, b *db.Base, tabla string) map[string]columna {
 }
 
 // 7.2 y plan: columnas de las seis tablas (foto_path llegó con 0038, nota_vencimiento con T-PC6-05,
-// controla_stock y stock_milesimas con 0053_stock_opcional, T-PC6-04).
+// controla_stock y stock_milesimas con 0054_stock_opcional, T-PC6-04).
 func TestCatalogo_Columnas(t *testing.T) {
 	b := abrir(t)
 	fechas := []columna{
@@ -82,7 +82,7 @@ func TestCatalogo_Columnas(t *testing.T) {
 			{"rubro_id", "INTEGER", 1, 0},
 			{"nombre", "TEXT", 1, 0},
 			{"margen_objetivo_pb", "INTEGER", 1, 0},
-			{"controla_stock", "INTEGER", 1, 0}, // migración 0053_stock_opcional (RF-19)
+			{"controla_stock", "INTEGER", 1, 0}, // migración 0054_stock_opcional (RF-19)
 		}, fechas...), true},
 		"proveedor": {append([]columna{
 			{"id", "INTEGER", -1, 1},
@@ -113,8 +113,8 @@ func TestCatalogo_Columnas(t *testing.T) {
 			{"activo", "INTEGER", 1, 0},
 			{"foto_path", "TEXT", 0, 0},          // migración 0038 (RF-56)
 			{"nota_vencimiento", "TEXT", 0, 0},   // migración provisoria 0050 (RF-36)
-			{"controla_stock", "INTEGER", 1, 0},  // migración 0053_stock_opcional (RF-19)
-			{"stock_milesimas", "INTEGER", 1, 0}, // migración 0053_stock_opcional (RF-19)
+			{"controla_stock", "INTEGER", 1, 0},  // migración 0054_stock_opcional (RF-19)
+			{"stock_milesimas", "INTEGER", 1, 0}, // migración 0054_stock_opcional (RF-19)
 		}, fechas...), true},
 		// Borrado real (parte b): no se exige el juego exacto de columnas.
 		"codigo_barra": {[]columna{

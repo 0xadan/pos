@@ -1,4 +1,4 @@
--- 0053_stock_opcional: stock opcional por producto o categoría (T-PC6-04).
+-- 0054_stock_opcional: stock opcional por producto o categoría (T-PC6-04).
 -- Documento maestro RF-19, RN-05, RNF-14, 7.2. Cantidades en milésimas (1000 = 1 unidad o 1 kg).
 -- 1) producto.controla_stock, producto.stock_milesimas y categoria.controla_stock (por defecto 0).
 -- 2) movimiento_stock: tabla de registro de solo agregado (propuesta 0046, ADR 0071).

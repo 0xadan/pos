@@ -4,7 +4,7 @@ Estado: **cerrada salvo [Frontend]** (modo backend). Revisión en `04-revision.m
 
 ## Qué se hizo
 - Backend del stock opcional (RF-19, RN-05), en modo `backend`: la pantalla queda diferida en `docs/tareas/FRONTEND-PENDIENTE.md`.
-- Migración `0053_stock_opcional` (provisoria; la renumera `carril.sh integrar`): columnas de control y de saldo en producto y categoría, tabla `movimiento_stock` de solo agregado, saldo que solo mueve un movimiento (triggers).
+- Migración `0054_stock_opcional` (provisoria; la renumera `carril.sh integrar`): columnas de control y de saldo en producto y categoría, tabla `movimiento_stock` de solo agregado, saldo que solo mueve un movimiento (triggers).
 - Con el control apagado (por defecto) nada cambia. Con el control prendido, la venta, la devolución (repone lo que descontó) y la compra (suma) mueven stock en la misma transacción. Nunca bloquean.
 - Ajuste manual de stock (`POST /api/productos/{id}/stock/ajuste`): solo Dueño verificado, con motivo y clave de solicitud, sin PIN ni `LOG_AUDITORIA`.
 - `controla_stock` de producto y categoría: solo el Dueño verificado puede cambiarlo, sin PIN.

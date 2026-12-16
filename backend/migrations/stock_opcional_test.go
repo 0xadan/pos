@@ -1,4 +1,4 @@
-// RF-19, RN-05, RNF-14, 7.2 (T-PC6-04, tanda 2, migración 0053_stock_opcional):
+// RF-19, RN-05, RNF-14, 7.2 (T-PC6-04, tanda 2, migración 0054_stock_opcional):
 // producto/categoria.controla_stock, producto.stock_milesimas y movimiento_stock
 // (solo agregado, saldo = Σ movimientos mantenido por la base).
 package migrations_test
@@ -82,8 +82,8 @@ func (f fixtureStock) debeMover(t *testing.T, tipo string, delta int64, clave st
 func TestMigracionStock_ColumnasPorDefecto(t *testing.T) {
 	f := nuevoFixtureStock(t)
 	b := f.b
-	if n := contar(t, b, "SELECT count(*) FROM schema_migraciones WHERE version = 53 AND nombre = '0053_stock_opcional.sql'"); n != 1 {
-		t.Fatal("falta 0053_stock_opcional.sql en schema_migraciones")
+	if n := contar(t, b, "SELECT count(*) FROM schema_migraciones WHERE version = 54 AND nombre = '0054_stock_opcional.sql'"); n != 1 {
+		t.Fatal("falta 0054_stock_opcional.sql en schema_migraciones")
 	}
 	for _, c := range []struct{ tabla, col string }{
 		{"producto", "controla_stock"}, {"producto", "stock_milesimas"}, {"categoria", "controla_stock"},
