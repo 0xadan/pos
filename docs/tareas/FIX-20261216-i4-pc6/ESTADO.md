@@ -1,6 +1,6 @@
 # Estado — I4 de RENDIMIENTO-PC-6 (arranque con muchos Z sin backup)
 
-Fase actual: F5 — verificado, esperando al Dueño delegado · rama `corregir/pc-6-2` · carril c1 · motor claude
+Fase actual: cerrada — Dueño delegado APROBADO (flujo corregir) · rama `corregir/pc-6-2` · carril c1 · motor claude
 
 ## Qué era
 `backups/adaptadores/sqlite.UltimoZSinBackup` (lo llama `AnotarZSinBackup` en el arranque, sin plazo) tenía la subconsulta de `log_auditoria` (`RESTAURAR_BACKUP` posterior al cierre) en la lista de columnas. SQLite la evaluaba para **cada** turno cerrado sin fila en `backup` antes de ordenar y quedarse con el último: con muchos turnos sin fila (base importada o restaurada) el arranque tardaba ~10 ms por turno con 50.000 filas de auditoría.
@@ -20,4 +20,4 @@ Fase actual: F5 — verificado, esperando al Dueño delegado · rama `corregir/p
 `04-revision.md`: alcance y datos, 0 bloqueantes / 0 importantes; el MENOR del margen del tope, aplicado.
 
 ## Dueño delegado
-(pendiente)
+APROBADO: reprodujo el rojo en una copia con el repositorio de main (10,86 s contra 1 s) y el verde (32 ms; 12 casos de `TestAnotarZSinBackup`). Queda como menor sin prueba propia el empate de `cierre` (el orden del SQL no cambió).
