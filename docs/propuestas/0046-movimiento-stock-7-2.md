@@ -40,7 +40,7 @@ Sin esa tabla, el saldo solo se podría cambiar con un `UPDATE` directo y se per
 ## Impacto
 - Requisitos / CP: RF-19, RN-05, RNF-14, HU-14 (sin CP propio de stock; las pruebas citan RF-19 y RN-05).
 - Tareas del plan: T-PC6-04 (ya implementada en backend; la pantalla queda diferida en `docs/tareas/FRONTEND-PENDIENTE.md`).
-- Código ya hecho: migración `0052_stock_opcional` (`backend/migrations/0052_stock_opcional.sql`), con triggers de saldo y de solo agregado; pruebas en `backend/migrations/stock_opcional_test.go`.
+- Código ya hecho: migración `0053_stock_opcional` (`backend/migrations/0053_stock_opcional.sql`), con triggers de saldo y de solo agregado; pruebas en `backend/migrations/stock_opcional_test.go`.
 - Si se rechaza: la migración queda igual (es de solo hacia adelante); el maestro sigue sin la tabla y ADR 0071 pasa a «reemplazada» o se ajusta.
 
 ## Alternativas
