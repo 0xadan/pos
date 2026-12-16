@@ -10,7 +10,7 @@
 | Marcas | ninguna |
 | Modo | backend (nivel 4, carril c2) |
 | Riesgo | alto (dinero en la línea de venta + migración) |
-| Diseño | no aplica (modo backend: pantalla diferida) |
+| Diseño | aprobado (Dueño, 2026-12-15) — 23 artboards en ../pos-rediseno/bocetos/T-PC5-01/ |
 | Revisores (reales) | alcance, datos, dinero, pruebas, seguridad; 1 ronda |
 | Revisores previstos | revisor-alcance, verificador, revisor-dinero, revisor-datos, revisor-pruebas, revisor-seguridad |
 

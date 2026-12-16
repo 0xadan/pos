@@ -303,3 +303,16 @@ func TestVedadas_ListaFijaDeRutasCriticas(t *testing.T) {
 		}
 	}
 }
+
+// RN-21 (T-PC6-02, RF-18, RF-90): la reposición y los pedidos al proveedor son solo del Dueño.
+func TestVedadas_ReposicionYPedidos(t *testing.T) {
+	rutas := []string{
+		"GET /api/reposicion", "GET /api/pedidos", "POST /api/pedidos", "GET /api/pedidos/{id}",
+		"PUT /api/pedidos/{id}", "POST /api/pedidos/{id}/descartar", "POST /api/pedidos/{id}/enviar",
+	}
+	for _, p := range rutas {
+		if !permisos.Vedadas[p] || permisos.Permitidas[p] {
+			t.Errorf("%s tiene que estar vedada al Cajero y no permitida", p)
+		}
+	}
+}

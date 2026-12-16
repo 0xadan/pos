@@ -12,7 +12,7 @@ Fuentes: documento maestro CU-02, RF-09/10/11/38/54/55/70, RN-01/02/04/09/10/11/
 | :--- | :--- | :--- |
 | WSAA | `https://wsaahomo.afip.gov.ar/ws/services/LoginCms` | `https://wsaa.afip.gov.ar/ws/services/LoginCms` |
 | WSFEv1 | `https://wswhomo.afip.gov.ar/wsfev1/service.asmx` | `https://servicios1.afip.gov.ar/wsfev1/service.asmx` |
-`make test` usa el **adaptador falso** (y un transporte solo-loopback en `cmd/server`); ninguna prueba automática llega a ARCA. La homologación real se usa **solo** con `pos-server homologacion` a mano, con `POS_ARCA=homologacion`, en una base propia que nunca es la del local (ADR 0049). Producción **nunca** en pruebas (guardarraíles lo bloquea).
+`make test` usa el **adaptador falso** (y un transporte solo-loopback en `cmd/server`); ninguna prueba automática llega a ARCA. La homologación real sale por dos caminos: `pos-server homologacion` a mano, con `POS_ARCA=homologacion`, en una base propia que nunca es la del local (ADR 0049); o la caja con `POS_ARCA=homologacion`, cuya base queda registrada con ese entorno (ADR 0066). Una base con comprobantes de homologación no arranca con `POS_ARCA=produccion`. El paso a producción está en `docs/runbooks/produccion-arca.md`. Producción **nunca** en pruebas (guardarraíles lo bloquea).
 
 ## WSAA
 - TRA (XML con `uniqueId`, `generationTime`, `expirationTime`, `service=wsfe`) firmado CMS/PKCS#7 con el certificado y la clave del CUIT → `loginCms` → TA (`token`, `sign`, vence ~12 h).

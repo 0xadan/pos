@@ -4,6 +4,13 @@ package permisos
 // «Rutas vedadas al Cajero»). Se comparan con el patrón que devuelve mux.Handler.
 var Vedadas = map[string]bool{
 	"POST /api/productos/{id}/foto/quitar-fondo":        true, // RF-56, T-PC6-13: solo el Dueño (cuesta plata)
+	"GET /api/reposicion":                               true,
+	"GET /api/pedidos":                                  true,
+	"POST /api/pedidos":                                 true,
+	"GET /api/pedidos/{id}":                             true,
+	"PUT /api/pedidos/{id}":                             true,
+	"POST /api/pedidos/{id}/descartar":                  true,
+	"POST /api/pedidos/{id}/enviar":                     true,
 	"GET /api/sinonimos":                                true,
 	"POST /api/sinonimos":                               true,
 	"POST /api/sinonimos/{id}/activar":                  true,

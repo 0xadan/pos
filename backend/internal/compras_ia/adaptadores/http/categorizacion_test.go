@@ -90,7 +90,7 @@ func nuevaAPICat(t *testing.T, iaHabilitada bool) *apiCat {
 	svc := servicio.Nuevo(servicio.Deps{
 		Base: b, Reloj: r, Auditoria: aud, Almacen: sqlite.NuevoAlmacenClave(c), Catalogo: lectorcat.NuevoLector(catSvc), Fotos: lectorcat.NuevoFotos(catSvc),
 		LLM: a.llm, Autorizador: a.aut, Config: servicio.ConfigPorDefecto(), IAHabilitada: iaHabilitada,
-		DuenoID: u.ID, Logger: logger,
+		DuenoID: u.ID, Logger: logger, UsosFondo: sqlite.NuevoUsosFondo(b),
 	})
 	mux := http.NewServeMux()
 	iahttp.Rutas(svc, logger)(mux)
