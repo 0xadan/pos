@@ -16,3 +16,14 @@ Símbolos a crear en `shared/auditoria` (contrato que fijan las pruebas):
 - `func (s *Servicio) Filtros(ctx context.Context) (Filtros, error)`; `type Filtros struct { Acciones []string; Usuarios []UsuarioFiltro }`; `type UsuarioFiltro struct { ID int64; Nombre, Rol string; Activo bool }` (JSON `acciones`, `usuarios`, `id`, `nombre`, `rol`, `activo`; sin otras claves)
 - `func Rutas(s *Servicio, logger *slog.Logger) servidor.Registrador`
 Además: registrar en `cmd/server/main.go` y en `permisos.Vedadas`.
+
+## Tanda 2 — implementación
+- Archivos: `backend/internal/shared/auditoria/{consulta.go,consulta_sqlite.go,http.go}` (nuevos); `backend/internal/shared/permisos/rutas.go` (2 rutas en `Vedadas`); `backend/cmd/server/main.go` (import + `auditoria.Rutas(ini.auditoria, logger)`).
+- `go test ./internal/shared/... ./cmd/server/...`: todos los paquetes de `shared` en verde (incluido `shared/auditoria` y `permisos`); en `cmd/server` falla solo `TestTableroAuditoria_HU15` (ver desvío).
+- `make lint`: verde (vet, staticcheck, eslint, svelte-check 0 errores).
+- Desvío / bloqueo: la prueba `auditoria_tablero_test.go:104` espera `entidad == "venta"` y `entidad_id == venta.ID` para `DEVOLUCION_REGISTRADA`, pero `pos/servicio/devolucion.go` (T-PC5-01) escribe `entidad = "devolucion"` y `entidad_id = id de la devolución`; el id de venta va en `detalle.venta_id`. La prueba (y el plan) parten de un supuesto equivocado. No se tocó la prueba; falta decisión del orquestador. `make test` no se corrió completo por esa falla.
+
+## Tanda 3 — correcciones del orquestador
+- `cmd/server/auditoria_tablero_test.go`: la devolución se audita con `entidad="devolucion"` y su propio id (`pos/servicio/devolucion.go`); la venta va en `detalle.venta_id`. La prueba esperaba `entidad="venta"` (supuesto equivocado del plan): se corrigió la prueba, no la acción existente.
+- `shared/auditoria/consulta_test.go`: el orden esperado del catálogo no era alfabético (el contrato lo pide alfabético); se corrigió la prueba.
+- `make test` verde (Go 101 paquetes ok, Vitest 122 archivos / 3669 pruebas); `make lint` verde (svelte-check 0 errores).

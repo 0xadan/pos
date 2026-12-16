@@ -101,7 +101,10 @@ func TestTableroAuditoria_HU15(t *testing.T) {
 	e := r.Entradas[0]
 	if e.Accion != "DEVOLUCION_REGISTRADA" || e.Usuario.ID != ana || e.Usuario.Nombre != "Ana" ||
 		e.Autorizante == nil || e.Autorizante.ID != dueno || e.Autorizante.Nombre != "Dueño" ||
-		e.Entidad != "venta" || e.EntidadID == nil || *e.EntidadID != venta.Venta.ID || e.Detalle == nil {
+		e.Entidad != "devolucion" || e.EntidadID == nil || *e.EntidadID <= 0 || e.Detalle == nil ||
+		e.Detalle["venta_id"] != float64(venta.Venta.ID) {
+		// La devolución se audita sobre su propia fila (pos/servicio/devolucion.go);
+		// la venta va en detalle.venta_id.
 		t.Errorf("entrada = %+v", e)
 	}
 	base := abrirBase(t, c.dir)

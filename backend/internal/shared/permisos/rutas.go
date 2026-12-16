@@ -34,6 +34,8 @@ var Vedadas = map[string]bool{
 	"POST /api/fiscal/topes":                            true,
 	"PUT /api/fiscal/topes/{id}":                        true,
 	"GET /api/informes/control":                         true,
+	"GET /api/auditoria":                                true,
+	"GET /api/auditoria/filtros":                        true,
 	"GET /api/informes/control.csv":                     true,
 	"GET /api/compras":                                  true,
 	"GET /api/compras/{id}":                             true,

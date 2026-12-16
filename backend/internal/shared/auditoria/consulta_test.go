@@ -308,7 +308,8 @@ func TestFiltros_CatalogoYUsuariosDeBaja(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{accionOtra, accionPrueba, "ZETA_ACCION"}; !reflect.DeepEqual(f.Acciones, want) {
+	// Alfabético: PRUEBA_ANULAR < PRUEBA_DESCUENTO < ZETA_ACCION.
+	if want := []string{accionPrueba, accionOtra, "ZETA_ACCION"}; !reflect.DeepEqual(f.Acciones, want) {
 		t.Errorf("acciones = %v; quiero %v", f.Acciones, want)
 	}
 	var vistoBeto, vistoAna bool
