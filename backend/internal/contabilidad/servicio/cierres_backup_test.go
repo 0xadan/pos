@@ -20,9 +20,9 @@ type llamadaBackup struct {
 
 func conGancho(e *entornoCaja, devuelve error) *[]llamadaBackup {
 	var llamadas []llamadaBackup
-	e.svc.ConBackup(func(_ context.Context, turnoID int64, frase registro.Secreto) error {
+	e.svc.ConBackup(func(_ context.Context, turnoID int64, frase registro.Secreto) (bool, error) {
 		llamadas = append(llamadas, llamadaBackup{turno: turnoID, frase: frase, estado: e.turno(turnoID).Estado})
-		return devuelve
+		return false, devuelve
 	})
 	return &llamadas
 }
@@ -111,5 +111,41 @@ func TestCerrarZ_QueNoSeConfirma_NoLlamaAlGancho(t *testing.T) {
 	}
 	if len(*llamadas) != 0 {
 		t.Errorf("el gancho se llamó %d veces con un Z sin confirmar; quiero 0", len(*llamadas))
+	}
+}
+
+// RN-07 RF-75 (T-PC6-14): el Z devuelve el estado de SU backup, leído después de crearlo, y si la frase escrita
+// se ignoró. Un fallo al leerlo da SIN_DATO y no rompe el Z.
+func TestCerrarZ_DevuelveSuBackup(t *testing.T) {
+	casos := []struct {
+		nombre        string
+		creado        *dominio.EstadoBackup
+		errLeer       error
+		ignorada      bool
+		estado, texto string
+	}{
+		{"creado", &dominio.EstadoBackup{TurnoID: 1, Estado: "CREADO"}, nil, false, "LOCAL", "Copia local creada"},
+		{"creado con una frase escrita de más", &dominio.EstadoBackup{TurnoID: 1, Estado: "CREADO"}, nil, true, "LOCAL", "Copia local creada"},
+		{"sin frase", &dominio.EstadoBackup{TurnoID: 1, Estado: "SIN_FRASE"}, nil, false, "SIN_FRASE", "No se hizo: faltó la frase del Dueño"},
+		{"fallido", &dominio.EstadoBackup{TurnoID: 1, Estado: "FALLIDO"}, nil, false, "NO_CREADO", "No se pudo crear"},
+		{"no se pudo leer", nil, errors.New("boom"), false, "SIN_DATO", "Sin dato del backup"},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			s := nuevaSalud(t)
+			s.bk.err = c.errLeer
+			s.svc.ConBackup(func(_ context.Context, turno int64, _ registro.Secreto) (bool, error) {
+				s.bk.porTurno[turno] = c.creado // aparece recién cuando corre el gancho
+				return c.ignorada, nil
+			})
+			s.abrir(2_000_000)
+			z, err := s.svc.CerrarZ(conCaja(t), 2_000_000, 2_000_000)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if z.Backup != (dominio.BackupResumen{Estado: c.estado, Texto: c.texto}) || z.FraseIgnorada != c.ignorada {
+				t.Errorf("backup = %+v, ignorada = %v; quiero %s %q %v", z.Backup, z.FraseIgnorada, c.estado, c.texto, c.ignorada)
+			}
+		})
 	}
 }
