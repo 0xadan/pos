@@ -1,6 +1,6 @@
 # Estado — I1 de RENDIMIENTO-PC-6 (primera búsqueda del turno)
 
-Fase actual: verificada — esperando el veredicto de cierre del Dueño delegado · rama `corregir/pc-6-3` · carril c1 · motor claude
+Fase actual: cerrada — Dueño delegado APROBADO (flujo corregir) · rama `corregir/pc-6-3` · carril c1 · motor claude
 Riesgo: normal (sin migración, sin dinero, sin cobros; cambia cuándo se calcula «más vendidos»)
 
 ## Qué es
@@ -32,3 +32,6 @@ CAMBIOS (1 vuelta), aplicados: plazo de 3 s en el arranque y en la apertura (`pl
 - Guardarraíles en cada commit: 0 errores.
 - e2e: no hace falta (la caja no cambia: mismo contrato de búsqueda y de apertura).
 - Medición del revisor de rendimiento: primera búsqueda del turno 73 → 20,6 ms; en frío 124–137 → 32–34 ms.
+
+## Dueño delegado — cierre
+APROBADO: las 6 pruebas de I1 pasan y repitió la mutación sin `ConAlAbrirTurno` en una copia (falla). Observación: la apertura suma ~70 ms (tope 3 s); medirla en el HDD del local junto con la condición de `ideas.md`.

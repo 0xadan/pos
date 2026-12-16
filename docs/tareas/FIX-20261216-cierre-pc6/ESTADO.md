@@ -1,6 +1,6 @@
 # Estado — CIERRE-PC-6 (modo backend)
 
-Fase actual: en curso — I4 corregido; faltan las correcciones I1 e I3 de rendimiento; después, volver a medir, CIERRE-PC-6.md, delegado y tag
+Fase actual: en curso — I4 e I1 corregidos; falta la corrección I3 de rendimiento; después, volver a medir, CIERRE-PC-6.md, delegado y tag
 Motor: claude · Carril: c1
 
 ## Hecho (iteración 1, carril c1, 2026-12-16)
@@ -13,7 +13,7 @@ Motor: claude · Carril: c1
 
 ## Próximo paso (una corrección por iteración, flujo `corregir`, rama `corregir/pc-6-<n>` desde main)
 1. ✅ **I4 hecho** (iteración 2, c1, claude): `corregir/pc-6-2`, registro `FIX-20261216-i4-pc6`, make test ✅ (Go 105, Vitest 3669), lint ✅, alcance + datos, Dueño delegado APROBADO. Era: reescribir la consulta de `UltimoZSinBackup` (`backups/adaptadores/sqlite/repositorio.go:328`) para elegir primero el último turno cerrado; prueba roja con muchos turnos cerrados sin fila en `backup` y mucha `log_auditoria`, tiempo acotado. Sin migración. Revisores: alcance, datos.
-2. **I1** (`corregir/pc-6-3`): «más vendidos» fuera del pedido de búsqueda (al abrir turno o al arrancar) + precalentar el índice tolerante. Revisores: alcance, rendimiento (y caja si cambia algo visible: no debería).
+2. ✅ **I1 hecho** (iteración 3, c1, claude): `corregir/pc-6-3`, registro `FIX-20261216-i1-pc6`, make test ✅ (Go 105, Vitest 3669), lint ✅, alcance + rendimiento (73 → 20,6 ms), Dueño delegado CAMBIOS en el plan y APROBADO el cierre. «Más vendidos» al abrir el turno y al arrancar; el recálculo de la hora quedó MENOR en `ideas.md`. Era: «más vendidos» fuera del pedido de búsqueda (al abrir turno o al arrancar) + precalentar el índice tolerante. Revisores: alcance, rendimiento (y caja si cambia algo visible: no debería).
 3. **I3** (`corregir/pc-6-4`): migración nueva con índice `log_auditoria(fecha_hora)` (número con `reservar.py numero migracion`), prueba de EXPLAIN. Revisores: alcance, datos.
 4. Volver a medir I1/I3/I4 (`revisor-rendimiento`, solo esas filas) y actualizar `RENDIMIENTO-PC-6.md`.
 5. `make test-e2e` entera si algo tocó la caja; `ci-verde.sh`; `CIERRE-PC-6.md` con «En corto» (I2 y los [Persona] para la validación final); Dueño delegado (cierre); tag `backend-pc-6`; `cola.py terminar CIERRE-PC-6`.
