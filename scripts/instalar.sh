@@ -176,7 +176,7 @@ if ! "$SCRIPT_DIR/mint/verificar-ups.sh"; then
 fi
 
 if [[ "$POS_ARCA_CAMBIADO" == "1" ]]; then
-	pos_info "Instalación lista (versión $VERSION_BIN). Reiniciá el servicio para que tome el modo de ARCA nuevo: sudo systemctl restart $POS_SERVICIO"
+	pos_info "Instalación lista (versión $VERSION_BIN). Para que tome el modo de ARCA nuevo, reiniciá el servicio: sudo systemctl restart $POS_SERVICIO (si nunca corriste scripts/primer-arranque.sh, corrélo primero)."
 else
 	pos_info "Instalación lista (versión $VERSION_BIN). Ahora corré scripts/primer-arranque.sh."
 fi

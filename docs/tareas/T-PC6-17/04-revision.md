@@ -12,4 +12,6 @@ Revisores: alcance, seguridad, fiscal
 ## Ronda 2 (sobre e75d4d9, solo el diff de la corrección)
 | Revisor | Veredicto | Notas |
 | :--- | :--- | :--- |
-| fiscal | (pendiente) | |
+| fiscal | APROBADO | Los 4 hallazgos resueltos; la corrección no rompe nada. MENOR opcional: si nunca se corrió `primer-arranque.sh`, el mensaje de reinicio debía recordarlo → sumado al mensaje. |
+
+Sin BLOQUEANTE ni IMPORTANTE abiertos.

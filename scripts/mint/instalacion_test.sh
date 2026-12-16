@@ -848,7 +848,7 @@ test_instalar_modo_arca_y_ups() {
 	grep -qx 'Environment=POS_ARCA=falso' "$svc"
 	grep -q "antes homologacion, ahora falso" <<<"$salida" || { echo "A1: falta el cambio: $salida" >&2; return 1; }
 	grep -q "sudo systemctl restart pos.service" <<<"$salida" || { echo "A1: al cambiar de modo debe pedir reiniciar: $salida" >&2; return 1; }
-	if grep -q "primer-arranque" <<<"$salida"; then echo "A1: al cambiar de modo no manda a primer-arranque" >&2; return 1; fi
+	if grep -q "Ahora corré scripts/primer-arranque.sh" <<<"$salida"; then echo "A1: al cambiar de modo el mensaje final debe pedir reiniciar" >&2; return 1; fi
 
 	# A5: con la unidad en produccion, reinstalar sin variable la conserva.
 	POS_ARCA=produccion bash "$RAIZ/scripts/instalar.sh" >/dev/null 2>&1

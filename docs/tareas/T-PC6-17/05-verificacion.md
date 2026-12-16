@@ -7,7 +7,7 @@ Rama `tarea/T-PC6-17`, 2026-12-16.
 | :--- | :--- |
 | `make test` (sobre 1310890) | rc=0 · Go 101 paquetes ok · Vitest 122 archivos, 3669 pruebas · `instalacion_test.sh` todo ok · kit 71 pruebas OK |
 | `make lint` (sobre 1310890) | rc=0 · go vet, staticcheck, eslint, svelte-check: 924 archivos, 0 errores, 0 avisos |
-| `bash scripts/mint/instalacion_test.sh` (sobre e75d4d9, tras las correcciones, que solo tocan scripts y docs) | 5/5 ok: `test_instalar_idempotente_sistema`, `test_instalar_modo_arca_y_ups`, `test_primer_arranque_y_empaquetado`, `test_actualizar_y_rollback_cp33`, `test_volver_atras_y_restaurar_pc_nueva` |
+| `bash scripts/mint/instalacion_test.sh` (sobre e75d4d9 y otra vez tras el menor de la ronda 2; las correcciones solo tocan scripts y docs) | 5/5 ok: `test_instalar_idempotente_sistema`, `test_instalar_modo_arca_y_ups`, `test_primer_arranque_y_empaquetado`, `test_actualizar_y_rollback_cp33`, `test_volver_atras_y_restaurar_pc_nueva` |
 | `make test-e2e` | No corresponde: no toca la caja ni `frontend/` |
 | Mutación a mano | «no conservar el modo de la unidad» (`elif false`) → muere en A5 (`FALLA test_instalar_modo_arca_y_ups`) |
 | guardarraíles | 0 errores · 0 avisos en cada commit |
