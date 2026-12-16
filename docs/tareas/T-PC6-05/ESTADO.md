@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F4 — revisión |
-| Próximo paso | Consolidar revisores (alcance, datos, seguridad, pruebas) en 04-revision.md |
+| Fase actual | F7 — cierre (esperando veredicto del Dueño delegado) |
+| Próximo paso | Dueño delegado: cierre; con APROBADO, tildar no (salvo [Frontend]), bitácora AUTONOMO.md, commit e integrar |
 | Plan aprobado | sí (Dueño delegado, 2026-12-16, ronda 2) |
 | Commit base | 5b4bf5e3dc68adbb364bbb5120800b172356e2a1 |
 | Etapa | PC-6 |
@@ -28,3 +28,5 @@
 | 2026-12-16 | arquitecto | F2 | 02-plan.md; riesgo alto por migración |
 | 2026-12-16 | Dueño delegado + abogado del diablo (fable) | Parada 1 | Ronda 1: CAMBIOS (permiso de la nota) / abogado APROBADO con 3 observaciones; ronda 2: APROBADO |
 | 2026-12-16 | qa-pruebas + dev-backend | F3 | Tandas 1 y 2 en verde (catalogo, shared, migrations) |
+| 2026-12-16 | revisores alcance, datos, seguridad, pruebas | F4 | Sin BLOQUEANTE ni IMPORTANTE; MENOR corregidos (updated_at en la nota, 2 pruebas) |
+| 2026-12-16 | verificador + documentador | F5–F6 | make test (101 paquetes Go, 3669 Vitest, 71 Python) y make lint en verde; trazabilidad 3/3; CHANGELOG y FRONTEND-PENDIENTE |
