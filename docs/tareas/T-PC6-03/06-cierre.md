@@ -3,7 +3,7 @@
 Modo backend (§12.2): backend y API cerrados; la pantalla queda en `docs/tareas/FRONTEND-PENDIENTE.md`. Riesgo alto (migración sobre `compra`, importes y estados de `PEDIDO_PROVEEDOR`).
 
 ## Qué se hizo
-- Migración `0049_agenda_proveedores` (provisoria): `compra.pedido_id` (`ADD COLUMN`, FK, índice parcial), trigger que valida el pedido al crear la compra, trigger que impide anular un pedido con compras, y tabla STRICT `pago_pendiente_proveedor` con CHECKs, transiciones (`PENDIENTE` → `PAGADO` o `ANULADO`, finales) y solo agregado.
+- Migración `0051_agenda_proveedores` (provisoria): `compra.pedido_id` (`ADD COLUMN`, FK, índice parcial), trigger que valida el pedido al crear la compra, trigger que impide anular un pedido con compras, y tabla STRICT `pago_pendiente_proveedor` con CHECKs, transiciones (`PENDIENTE` → `PAGADO` o `ANULADO`, finales) y solo agregado.
 - Catálogo: comparación pedido contra recibido (pura en dominio y solo lectura; faltantes, de menos, de más, no pedidos), cierre del pedido a mano (`RECIBIDO` o `ANULADO`, este último solo sin compras), y agenda de pagos pendientes con alta idempotente, `pago_repetido` con `aceptar_repetido`, pagar, anular y avisos de vencimiento (vence hoy o mañana: advertencia; vencido: grave; día local de Buenos Aires).
 - Compras manuales y de boleta aceptan `pedido_id` opcional (misma clave antes que el pedido; misma clave con otro pedido → `409 solicitud_repetida`).
 - 9 rutas nuevas o cambiadas, solo Dueño (`permisos.Vedadas`), sin PIN ni `LOG_AUDITORIA`, sin eventos de WebSocket.

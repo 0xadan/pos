@@ -8,7 +8,7 @@ El Dueño anota pagos pendientes a proveedores (concepto, monto, fecha de vencim
 ## Archivos
 | Archivo | Nuevo/Modif. | Para qué |
 | :--- | :--- | :--- |
-| `backend/migrations/0049_agenda_proveedores.sql` | nuevo | `compra.pedido_id` (`ADD COLUMN`, FK, índice parcial), trigger que valida el pedido al insertar la compra, trigger que impide anular un pedido con compras, tabla STRICT `pago_pendiente_proveedor` con triggers (número provisorio) |
+| `backend/migrations/0051_agenda_proveedores.sql` | nuevo | `compra.pedido_id` (`ADD COLUMN`, FK, índice parcial), trigger que valida el pedido al insertar la compra, trigger que impide anular un pedido con compras, tabla STRICT `pago_pendiente_proveedor` con triggers (número provisorio) |
 | `backend/migrations/esquema_test.go` + `agenda_proveedores_test.go` | modif./nuevo | Tabla STRICT en la lista; CHECKs, triggers y `compra_sin_update` intacto |
 | `backend/internal/catalogo/dominio/comparacion_pedido.go` (+`_test`) | nuevo | `CompararPedido(pedidos, recibidos)` pura: renglones y situación por producto |
 | `backend/internal/catalogo/dominio/pago_pendiente.go` (+`_test`) | nuevo | `PagoPendiente`, validación, `SituacionPago(vence, hoy)`, `AvisosPagos(hoy, pagos)` |
@@ -28,7 +28,7 @@ El Dueño anota pagos pendientes a proveedores (concepto, monto, fecha de vencim
 
 ## Diseño
 - **Módulo:** `catalogo` (ya es dueño de `PROVEEDOR`, `COMPRA` y `PEDIDO_PROVEEDOR`; el pago pendiente no mueve caja, así que no va a `contabilidad`). Sin puertos externos, sin outbox, sin WebSocket, sin red.
-- **Datos (`0049_agenda_proveedores.sql`, provisoria):**
+- **Datos (`0051_agenda_proveedores.sql`, provisoria):**
   - `ALTER TABLE compra ADD COLUMN pedido_id INTEGER REFERENCES pedido_proveedor (id)` (nulo en las compras viejas; `ADD COLUMN` no dispara `compra_sin_update`, precedente 0040). Índice `compra_pedido ON compra (pedido_id) WHERE pedido_id IS NOT NULL`. El vínculo se fija **al crear la compra** y nunca cambia (`compra` sigue sin `UPDATE`).
   - Trigger `compra_pedido_valido BEFORE INSERT ON compra WHEN NEW.pedido_id IS NOT NULL AND NOT EXISTS (pedido con ese id, mismo proveedor_id y estado 'ENVIADO')` → `RAISE(ABORT)` (defensa en la base; el servicio valida antes con mensajes propios).
   - Trigger `pedido_proveedor_anular_sin_compras BEFORE UPDATE ON pedido_proveedor WHEN NEW.estado = 'ANULADO' AND EXISTS (compra con ese pedido_id)` → `RAISE(ABORT)`.
@@ -89,7 +89,7 @@ Tanda 2 — integración SQLite, HTTP y permisos:
 - `make test`, `make lint` y **`make test-e2e` entera** (cambian la entrada y la respuesta de `POST /api/compras` y `/api/compras/boleta/confirmar`, rutas que ya existían; el cambio es aditivo). [Persona]: ninguna.
 
 ## Decisiones
-- ADR: `NNNN-agenda-pagos-pendientes-recepcion.md` (número con `reservar.py` al aprobar). Dependencias nuevas: ninguna. Zonas calientes: ninguna. Migración: `0049_agenda_proveedores` (provisoria; la definitiva la pone `carril.sh integrar`).
+- ADR: `NNNN-agenda-pagos-pendientes-recepcion.md` (número con `reservar.py` al aprobar). Dependencias nuevas: ninguna. Zonas calientes: ninguna. Migración: `0051_agenda_proveedores` (provisoria; la definitiva la pone `carril.sh integrar`).
 
 ## Ajustes por el abogado del diablo
 1. Idempotencia primero: en compras (manual y boleta) y pagos pendientes la clave se busca antes de validar `pedido_id` o `vence`; repetir con el pedido ya cerrado devuelve 200 con la primera compra.

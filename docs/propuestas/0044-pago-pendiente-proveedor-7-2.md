@@ -33,7 +33,7 @@ Nota bajo la lista de registros, junto a la de `PEDIDO_PROVEEDOR`:
 ## Impacto
 - Requisitos / CP: RF-43 (sin cambio de texto, solo el modelo); RNF-14 (la tabla queda en la lista de solo agregado). Sin estados nuevos en 7.4.
 - Tareas del plan: T-PC6-03 (ya implementada en backend; pantalla pendiente en `docs/tareas/FRONTEND-PENDIENTE.md`).
-- Código ya hecho: migración `0049_agenda_proveedores.sql` (provisoria) y prueba `TestEsquema_TablasStrict` con la tabla. Sin cambios de código si se aprueba.
+- Código ya hecho: migración `0051_agenda_proveedores.sql` (provisoria) y prueba `TestEsquema_TablasStrict` con la tabla. Sin cambios de código si se aprueba.
 
 ## Alternativas
 - No aprobar: el maestro queda sin la tabla y la lista de solo agregado queda incompleta. No bloquea nada del código.

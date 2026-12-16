@@ -1,4 +1,4 @@
--- 0049_agenda_proveedores: recepción contra pedido y pagos pendientes a proveedores (T-PC6-03).
+-- 0051_agenda_proveedores: recepción contra pedido y pagos pendientes a proveedores (T-PC6-03).
 -- Documento maestro RF-90, RF-43, CP-71, RNF-12, RNF-14. Importes en centavos.
 -- 1) compra.pedido_id: vínculo opcional con un pedido ENVIADO del mismo proveedor, fijado al crear la compra.
 --    ADD COLUMN no dispara compra_sin_update; después de guardada la compra, el vínculo no cambia.

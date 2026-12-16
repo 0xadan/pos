@@ -22,7 +22,7 @@ El Dueño necesita anotar lo que debe a cada proveedor con su vencimiento (RF-43
 ## Decisión
 Opción A, con estas reglas:
 
-1. **Tabla** `pago_pendiente_proveedor` (migración `0049_agenda_proveedores.sql`, provisoria hasta `carril.sh integrar`): STRICT, solo agregado, `monto_centavos` entero 1..`MaxImporte`, `vence` `AAAA-MM-DD` del día local (America/Argentina/Buenos_Aires), `clave_solicitud UNIQUE`. Sin `DELETE` ni `INSERT OR REPLACE`.
+1. **Tabla** `pago_pendiente_proveedor` (migración `0051_agenda_proveedores.sql`, provisoria hasta `carril.sh integrar`): STRICT, solo agregado, `monto_centavos` entero 1..`MaxImporte`, `vence` `AAAA-MM-DD` del día local (America/Argentina/Buenos_Aires), `clave_solicitud UNIQUE`. Sin `DELETE` ni `INSERT OR REPLACE`.
 2. **Estados** (columna simple, no es una máquina de 7.4): `PENDIENTE` → `PAGADO` o `ANULADO`. `PAGADO` y `ANULADO` son **finales**: los triggers rechazan cualquier otra transición. **Revertir** un pago marcado por error = crear otro pendiente con los datos correctos; la fila vieja queda como está.
 3. **Marcar pagado no mueve caja.** Solo cambia el estado (y `cerrado_por_usuario_id`, `cerrado_en`). Si el pago fue en efectivo, el Dueño lo registra con `Y` (RN-22), como hoy. Así no hay dos registros del mismo egreso.
 4. **Sin PIN y sin `LOG_AUDITORIA`.** RN-21 no lista estas acciones. La propia fila guarda quién cargó, quién cerró y cuándo, igual que los pedidos (propuesta 0028). Solo el Dueño las puede hacer.

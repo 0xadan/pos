@@ -38,7 +38,7 @@ Las 16 rutas de `02-plan.md` → «Contrato de la API» existen en el código (`
 - [x] Funciona sin internet: sí, no depende de red.
 - [x] RN-21 y PIN: solo Dueño (403 al Cajero), sin PIN, según contrato; `revisor-seguridad` 0 bloqueantes.
 - [x] Sin secretos: `guardarrailes.py` 0 errores.
-- [x] Tablas de registro solo agregado: migración 0049 con triggers y sin `DELETE` (`agenda_proveedores_test.go`).
+- [x] Tablas de registro solo agregado: migración 0051 con triggers y sin `DELETE` (`agenda_proveedores_test.go`).
 - [x] Backend en `127.0.0.1`: sin cambios en la configuración de red (N/A en el diff).
 - [x] `guardarrailes.py` sin errores.
 

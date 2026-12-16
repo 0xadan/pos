@@ -16,7 +16,7 @@ Texto del aviso con `dinero.FormatearPantalla` (`$150.000`, no «$ 150.000,00» 
 
 ## Evidencia de rojo
 - `go test ./internal/catalogo/dominio/`: no compila, `undefined: dominio.CantidadProducto`, `RenglonComparacion`, etc. (símbolos que aún no existen).
-- `go test ./migrations/ -run 'Migracion0049|TablasStrict'`: `falta 0049_agenda_proveedores.sql`, `pago_pendiente_proveedor no existe o no es STRICT`, y `TablasStrict` sin esa tabla. Los CHECKs y triggers solo quedan verificados cuando exista la migración (confirmar el verde en la tanda 1 de dev-backend).
+- `go test ./migrations/ -run 'Migracion0049|TablasStrict'`: `falta 0051_agenda_proveedores.sql`, `pago_pendiente_proveedor no existe o no es STRICT`, y `TablasStrict` sin esa tabla. Los CHECKs y triggers solo quedan verificados cuando exista la migración (confirmar el verde en la tanda 1 de dev-backend).
 
 ## Tanda 2 — pruebas escritas (qa-pruebas), en rojo
 
@@ -39,7 +39,7 @@ Contrato que fijan (sin pruebas de servicio aparte: el plan las cubre por HTTP; 
 - Supuesto a confirmar: los productos de la boleta se agregan al pedido sin proveedor propio; si T-PC6-02 exige que el producto sea del proveedor del pedido, ajustar el helper (no el contrato).
 
 ## Tanda 1 — dev-backend (rojo → verde)
-- `backend/migrations/0049_agenda_proveedores.sql` (provisoria): `compra.pedido_id` (`ADD COLUMN`, FK nula, índice parcial `compra_pedido`), triggers `compra_pedido_valido` (pedido ENVIADO y mismo proveedor) y `pedido_proveedor_anular_sin_compras`, tabla STRICT `pago_pendiente_proveedor` con CHECKs, `_sin_reemplazo`, `_sin_delete` y `_transiciones`. `ENVIADO→RECIBIDO|ANULADO` ya estaba abierto en 0047: no hizo falta tocar `pedido_proveedor_transiciones`.
+- `backend/migrations/0051_agenda_proveedores.sql` (provisoria): `compra.pedido_id` (`ADD COLUMN`, FK nula, índice parcial `compra_pedido`), triggers `compra_pedido_valido` (pedido ENVIADO y mismo proveedor) y `pedido_proveedor_anular_sin_compras`, tabla STRICT `pago_pendiente_proveedor` con CHECKs, `_sin_reemplazo`, `_sin_delete` y `_transiciones`. `ENVIADO→RECIBIDO|ANULADO` ya estaba abierto en 0047: no hizo falta tocar `pedido_proveedor_transiciones`.
 - `catalogo/dominio/comparacion_pedido.go` y `pago_pendiente.go` (`DiaLocal` con `LoadLocation` y respaldo `FixedZone -3`). Texto de aviso con `dinero.FormatearPantalla`.
 - Verde: `go test ./internal/catalogo/...` y migraciones 0049 + `TablasStrict`.
 - Rojo que queda (efecto de la columna nueva): `TestMigracion0011_Esquema` (`migrations/compras_test.go`) cuenta 10 columnas de `compra` y ahora son 11 (`pedido_id`). Hay que sumar `pedido_id` a esa lista (prueba de qa-pruebas; no la toqué).

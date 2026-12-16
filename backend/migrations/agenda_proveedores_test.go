@@ -1,4 +1,4 @@
-// RF-90, RF-43, RNF-14 (T-PC6-03, migración 0049): compra.pedido_id y
+// RF-90, RF-43, RNF-14 (T-PC6-03, migración 0051): compra.pedido_id y
 // pago_pendiente_proveedor.
 package migrations_test
 
@@ -23,8 +23,8 @@ const insPagoPend = `INSERT INTO pago_pendiente_proveedor
 // RF-90 CP-71 @PC-6 HU-14 "Faltantes al recibir la compra": el vínculo compra-pedido.
 func TestMigracion0049_CompraPedido(t *testing.T) {
 	b := abrir(t)
-	if n := contar(t, b, "SELECT count(*) FROM schema_migraciones WHERE version = 49 AND nombre = '0049_agenda_proveedores.sql'"); n != 1 {
-		t.Fatal("falta 0049_agenda_proveedores.sql")
+	if n := contar(t, b, "SELECT count(*) FROM schema_migraciones WHERE version = 51 AND nombre = '0051_agenda_proveedores.sql'"); n != 1 {
+		t.Fatal("falta 0051_agenda_proveedores.sql")
 	}
 	prov := nuevoProveedor(t, b, "Distribuidora Sur")
 	otroProv := nuevoProveedor(t, b, "Mayorista Norte")
