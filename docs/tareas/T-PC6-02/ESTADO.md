@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F4 — revisión |
-| Próximo paso | Cerrar F4 (pruebas y rendimiento pendientes), F5 verificación, Parada 2 con el Dueño delegado e integrar |
+| Fase actual | F7 — cerrada salvo [Frontend] |
+| Próximo paso | Pantalla en `modo: diseno` / `frontend` (ver `docs/tareas/FRONTEND-PENDIENTE.md`) |
 | Plan aprobado | sí (Dueño delegado, CAMBIOS aplicados) |
 | Commit base | 605c6593a8bf72c3f19620b183616379d00c57cc |
 | Etapa | PC-6 |
@@ -11,7 +11,7 @@
 | Modo | backend (nivel 4, carril c3, motor claude) |
 | Riesgo | alto |
 | Diseño | no aplica (modo backend; pantalla diferida) |
-| Revisores previstos | alcance, datos, dinero, seguridad, pruebas, rendimiento, verificador |
+| Revisores | alcance, datos, dinero, seguridad, pruebas (9 mutaciones), rendimiento; Dueño delegado en Parada 1 y 2 |
 
 ## Preguntas abiertas
 - (ninguna)
@@ -29,3 +29,5 @@
 | 2026-12-15 | Antigravity (`agy`, carril c3) | F2–F3 | Plan aprobado por el Dueño delegado; tandas 1 y 2 casi completas (sesión cortada sin cupo). |
 | 2026-12-15 | Claude Code (motor `claude`, carril c3, autónomo) | F3 | Retoma: corrige expectativas de la prueba SQLite, suma pruebas HTTP (HU-14/CP-70 y 403 del Cajero), ADR 0064, CHANGELOG, FRONTEND-PENDIENTE y `03-implementacion.md`. |
 | 2026-12-15 | Claude Code (carril c3) | F4 | Revisores alcance, datos, dinero, seguridad: sin bloqueantes ni importantes (salvo registro desactualizado, corregido). Pruebas y rendimiento en curso. |
+| 2026-12-15 | Claude Code (carril c3) | F4–F5 | Pruebas: mutación del tope acumulado sobrevivía → caso nuevo, muere. `make test` y `make lint` verdes (`05-verificacion.md`). |
+| 2026-12-15 | Dueño delegado (fable) | F7 | Parada 2: APROBADO. Cerrada salvo [Frontend]; integra `carril.sh integrar`. |
