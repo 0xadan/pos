@@ -1,6 +1,6 @@
 # Estado — CIERRE-PC-6 (modo backend)
 
-Fase actual: en curso — e2e entera, make test y lint verdes en `b14bd603`; CI rojo corregido (`corregir/pc-6-6`, merge `1915a209`); falta CI en verde, veredicto del delegado sobre CIERRE-PC-6.md y tag
+Fase actual: cerrada — Dueño delegado APROBADO; tag `backend-pc-6` sobre el merge de `cierre/PC-6` con el CI en verde
 Motor: claude · Carril: c1
 
 ## Hecho (iteración 1, carril c1, 2026-12-16)
@@ -20,3 +20,4 @@ Motor: claude · Carril: c1
 6. **Próximo** (en `cierre/PC-6` desde main): `make test` y `make lint` (ya verdes en la iteración 5 con el arreglo; repetir solo si main se movió), `make test-e2e` entera (I1 tocó la búsqueda que usa la caja; sin cambios en `frontend/`); `scripts/agentes/ci-verde.sh`; `CIERRE-PC-6.md` con «En corto» (criterio de la sección 9 de PC-6: «lista de reposición semanal generada en minutos; todos los RF de la fase PC cerrados: versión PC completa» → en modo backend, RF de pantalla pendientes en FRONTEND-PENDIENTE y T-PC6-08 fuera de backend; I2 y los [Persona] para la validación final; tomar como modelo `CIERRE-PC-5.md`); Dueño delegado (cierre); tag `backend-pc-6` en el principal; `cola.py terminar CIERRE-PC-6`.
 7. ✅ **Iteración 6** (c1, claude): rama `cierre/PC-6`. `make test-e2e` entera en `b14bd603`: 179 + 133 + 151 = 463, 0 fallas, 567 s. `make test` ✅ (5 min 23 s; Go 105, Vitest 3669) y `make lint` ✅. `ci-verde.sh` → **rojo** (run 49830657357: `cobros-recibidos.spec.ts:255` y `consultar-ventas-factura.spec.ts:107`, carreras de prueba que salen solo en el CI en serie). Corregido en `corregir/pc-6-6` (registro `FIX-20261216-ci-e2e-pc6`, revisor pruebas + alcance, delegado APROBADO), integrado `1915a209`. Borrador de `CIERRE-PC-6.md` y T-PC6-15 destildada (H3) en `cierre/PC-6`.
 8. **Próximo**: `scripts/agentes/ci-verde.sh` sobre main (≥ `1915a209`; con salida 3, volver a llamar). Verde → Dueño delegado (cierre) sobre `CIERRE-PC-6.md`, anotar su veredicto, integrar `cierre/PC-6` con `carril.sh integrar`, `ci-verde.sh` sobre ese merge si hace falta, tag `backend-pc-6` en el principal y `cola.py terminar CIERRE-PC-6`. Rojo → otro `corregir`.
+9. ✅ CI en verde sobre `1915a209` (run 49837589214). Dueño delegado: **APROBADO** el cierre (ver `CIERRE-PC-6.md`). Se integra `cierre/PC-6`, se espera el CI de ese merge y se pone el tag `backend-pc-6`; `cola.py terminar CIERRE-PC-6`.

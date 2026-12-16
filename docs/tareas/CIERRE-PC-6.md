@@ -43,4 +43,4 @@ Aprobado por el **Dueño delegado** (modo autónomo). Falta el OK del Dueño rea
 - Decisiones abiertas para el Dueño: propuesta para `entorno_arca` en 7.2 (H4), ajuste de stock sin PIN (ideas.md), límite del freno de ADR 0066 (ventas de prueba en efectivo o fiado), documentos atrasados (H5, H6).
 
 ## Confirmación del Dueño delegado
-(pendiente)
+**VEREDICTO: APROBADO** (Dueño delegado, 2026-12-16). Comprobó por su cuenta el CI (run 49837589214, `success` sobre `1915a209`), la trazabilidad (35/35), que el maestro solo cambió por propuestas aplicadas por el Dueño (0036 a 0048, v3.10 a v3.13) y las entradas de `FRONTEND-PENDIENTE.md`. 0 bloqueantes; ningún importante abierto. El ajuste de stock sin PIN no es un error de permisos (ruta solo del Dueño, RN-21 no lo lista, stock apagado por defecto): queda como decisión del Dueño. Tag `backend-pc-6` sobre el merge de `cierre/PC-6` en main, con el CI en verde sobre ese commit. Falta el OK del Dueño real.
