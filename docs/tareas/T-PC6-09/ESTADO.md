@@ -10,7 +10,7 @@
 | Marcas | ninguna |
 | Modo | backend (nivel 4, plan y cierre delegados) |
 | Riesgo | alto (migración, IA externa, ofertas con piso) |
-| Diseño | no aplica (modo backend; pantalla a FRONTEND-PENDIENTE) |
+| Diseño | para aprobar (25 artboards, ../pos-rediseno/bocetos/T-PC6-09/) |
 | Revisores | alcance, datos, seguridad, dinero, pruebas (6 mutaciones, 0 vivas), verificador; abogado del diablo en el plan |
 
 ## Preguntas abiertas

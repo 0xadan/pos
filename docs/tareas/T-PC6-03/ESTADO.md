@@ -10,7 +10,7 @@
 | Marcas | ninguna |
 | Modo | backend (nivel 4, carril c1, motor claude) |
 | Riesgo | alto (migración sobre compra, importes, estados del pedido) |
-| Diseño | no aplica (modo backend; pantalla diferida) |
+| Diseño | para aprobar (33 artboards, ../pos-rediseno/bocetos/T-PC6-03/) |
 | Revisores | alcance, datos, dinero, seguridad, pruebas, rendimiento; verificador |
 
 ## Preguntas abiertas
