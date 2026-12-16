@@ -27,6 +27,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 	"testing"
@@ -94,10 +95,31 @@ func sembrarVentaEnN(t *testing.T, env map[string]string, dir string) int64 {
 func verificarSinSecretosEnSalida(t *testing.T, donde, texto string, secretos ...string) {
 	t.Helper()
 	for _, s := range secretos {
-		if s != "" && strings.Contains(texto, s) {
+		if exponeSecreto(texto, s) {
 			t.Errorf("%s expuso un secreto (%q)", donde, s)
 		}
 	}
+}
+
+// exponeSecreto busca el secreto fuera de las rutas temporales. Los nombres de las carpetas temporales son al azar
+// y pueden traer los dígitos del PIN de prueba («…/pos-test.a7391b/…»): eso no es una fuga y hacía fallar la prueba
+// de vez en cuando (cierre de PC-6).
+func exponeSecreto(texto, secreto string) bool {
+	if secreto == "" {
+		return false
+	}
+	return strings.Contains(sinRutasTemporales(texto), secreto)
+}
+
+func sinRutasTemporales(texto string) string {
+	for _, raiz := range []string{os.TempDir(), os.Getenv("GOTMPDIR")} {
+		raiz = strings.TrimRight(raiz, "/")
+		if raiz == "" {
+			continue
+		}
+		texto = regexp.MustCompile(regexp.QuoteMeta(raiz)+`[^\s"'<>]*`).ReplaceAllString(texto, "<tmp>")
+	}
+	return texto
 }
 
 func verificarSinSecretosEnAuditoria(t *testing.T, b *db.Base, secretos ...string) {
