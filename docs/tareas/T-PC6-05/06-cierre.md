@@ -43,4 +43,4 @@ FRONTEND-PENDIENTE.md.
 - (ninguno)
 
 ## Aprobación
-- Dueño aprobó: <pendiente> · Commit: `<pendiente>`
+- Dueño delegado aprobó: sí (2026-12-16, VEREDICTO: APROBADO) · Commit: ver merge de `tarea/T-PC6-05`

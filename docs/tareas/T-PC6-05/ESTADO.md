@@ -2,16 +2,16 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F7 — cierre (esperando veredicto del Dueño delegado) |
-| Próximo paso | Dueño delegado: cierre; con APROBADO, tildar no (salvo [Frontend]), bitácora AUTONOMO.md, commit e integrar |
+| Fase actual | F7 — cerrada salvo [Frontend] |
+| Próximo paso | Pantalla (modo diseño/frontend): ver entrada T-PC6-05 en docs/tareas/FRONTEND-PENDIENTE.md |
 | Plan aprobado | sí (Dueño delegado, 2026-12-16, ronda 2) |
 | Commit base | 5b4bf5e3dc68adbb364bbb5120800b172356e2a1 |
 | Etapa | PC-6 |
 | Marcas | ninguna |
-| Modo | backend (nivel 4, carril c2, motor claude) |
+| Modo | backend · nivel 4 (Hasta el límite), carril c2, motor claude |
 | Riesgo | alto (migración) |
 | Diseño | no aplica (modo backend) |
-| Revisores previstos | revisor-alcance, revisor-datos, revisor-seguridad, revisor-pruebas, verificador |
+| Revisores | revisor-alcance, revisor-datos, revisor-seguridad, revisor-pruebas (8 mutaciones), verificador; Dueño delegado + abogado del diablo |
 
 ## Preguntas abiertas
 - (ninguna)
@@ -30,3 +30,4 @@
 | 2026-12-16 | qa-pruebas + dev-backend | F3 | Tandas 1 y 2 en verde (catalogo, shared, migrations) |
 | 2026-12-16 | revisores alcance, datos, seguridad, pruebas | F4 | Sin BLOQUEANTE ni IMPORTANTE; MENOR corregidos (updated_at en la nota, 2 pruebas) |
 | 2026-12-16 | verificador + documentador | F5–F6 | make test (101 paquetes Go, 3669 Vitest, 71 Python) y make lint en verde; trazabilidad 3/3; CHANGELOG y FRONTEND-PENDIENTE |
+| 2026-12-16 | Dueño delegado (fable) | Parada 2 | APROBADO; queda sin tildar (salvo [Frontend]); integrar con carril.sh |
