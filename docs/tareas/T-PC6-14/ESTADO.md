@@ -1,0 +1,27 @@
+# Estado — T-PC6-14 Backup sin frase en el Cierre Z
+
+| Campo | Valor |
+| :--- | :--- |
+| Fase actual | F7 — cerrada salvo [Frontend] |
+| Próximo paso | Pantallas de FRONTEND-PENDIENTE.md (las aprueba el Dueño) |
+| Plan aprobado | sí (Dueño delegado, 2026-12-15, 2 vueltas; abogado del diablo: 4 objeciones aplicadas) |
+| Commit base | 605c6593a8bf72c3f19620b183616379d00c57cc |
+| Etapa | PC-6 |
+| Marcas | ninguna |
+| Modo | backend (nivel 4) |
+| Riesgo | alto (cripto y secretos) |
+| Diseño | sin diseño (Cierre: solo el Dueño) |
+| Revisores | alcance, seguridad, datos, pruebas (cierre: Dueño delegado APROBADO) |
+
+## Preguntas abiertas
+- (ninguna)
+
+## Decisiones tomadas en la tarea
+- Ver «Huecos» de 01-analisis.md (1a, 2a, 3b, 4b).
+
+## Bitácora
+| Fecha | Herramienta / agente | Fase | Nota |
+| :--- | :--- | :--- | :--- |
+| 2026-12-15 | Claude Code (motor claude, carril c1) | F0–F2 | Análisis y plan hechos por el orquestador (modo B), con el código a la vista |
+| 2026-12-15 | Claude Code (motor claude, carril c1) | F3 | Dos tandas en verde; `frase_distinta` → `frase_ignorada` (delegado) |
+| 2026-12-15 | Claude Code (motor claude, carril c1) | F4–F7 | Revisión 2 rondas, verificación verde, Dueño delegado APROBADO; integrando |

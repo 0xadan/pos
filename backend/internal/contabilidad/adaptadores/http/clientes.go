@@ -422,6 +422,8 @@ type cobroCCEntrada struct {
 	Cupon         *string `json:"cupon"`
 	// PIN del Dueño: lo pide un Cajero al confirmar un cobro digital a mano (RF-77).
 	PIN registro.Secreto `json:"pin"`
+	// Clave por envío (ADR 0062): repetirla devuelve el primer cobro con 200. Opcional hasta que la mande la pantalla.
+	ClaveSolicitud *string `json:"clave_solicitud"`
 	// Receptor de la factura (T-PC3-12); nunca se loguea.
 	Receptor *struct {
 		DocTipo      int    `json:"doc_tipo"`
@@ -462,12 +464,17 @@ func (m *manejador) cobrarCC(w http.ResponseWriter, r *http.Request) {
 		Lote:                     e.Lote,
 		Cupon:                    e.Cupon,
 		PIN:                      e.PIN,
+		ClaveSolicitud:           e.ClaveSolicitud,
 	})
 	if err != nil {
 		m.responderFallo(w, r, err)
 		return
 	}
-	servidor.ResponderJSON(w, http.StatusCreated, respuestaCobroCC{
+	estado := http.StatusCreated
+	if res.Repetido {
+		estado = http.StatusOK
+	}
+	servidor.ResponderJSON(w, estado, respuestaCobroCC{
 		Cliente:                  salidaCliente(res.Cliente),
 		Movimiento:               salidaMovimientoCC(res.Movimiento),
 		Pago:                     salidaPago(res.Pago),

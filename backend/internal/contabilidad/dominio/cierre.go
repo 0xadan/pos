@@ -106,6 +106,8 @@ type ResultadoCierreZ struct {
 	LotesPendientes    int
 	LotesConDiferencia int
 	Avisos             []Aviso
+	Backup             BackupResumen // el de este Z (los Avisos hablan del anterior)
+	FraseIgnorada      bool          // escribieron una frase y ya había una cargada: rige la cargada
 }
 
 // ImpresionCierre es lo que hace falta para imprimir un X o un Z.

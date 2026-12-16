@@ -112,6 +112,15 @@ func RutasConRegistro(svc *servicio.Servicio, logger *slog.Logger) func(*http.Se
 		// T-PC4-01: exportación de PLU a la balanza (10.4).
 		mux.HandleFunc("POST /api/balanza/plu/exportar", m.exportarPLU)
 
+		// T-PC6-02: reposición y pedidos al proveedor (RF-18, RF-90), solo Dueño.
+		mux.HandleFunc("GET /api/reposicion", m.verReposicion)
+		mux.HandleFunc("GET /api/pedidos", m.listarPedidos)
+		mux.HandleFunc("POST /api/pedidos", m.crearPedido)
+		mux.HandleFunc("GET /api/pedidos/{id}", m.verPedido)
+		mux.HandleFunc("PUT /api/pedidos/{id}", m.modificarPedido)
+		mux.HandleFunc("POST /api/pedidos/{id}/descartar", m.descartarPedido)
+		mux.HandleFunc("POST /api/pedidos/{id}/enviar", m.enviarPedido)
+
 		// T-PC1-07: aplicar lo confirmado de la categorización con IA.
 		mux.HandleFunc("POST /api/catalogo/categorizacion/aplicar", m.aplicarCategorizacion)
 	}

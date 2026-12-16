@@ -8,6 +8,7 @@ import (
 	"errors"
 	"pos/backend/internal/shared/operador"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"pos/backend/internal/catalogo/dominio"
@@ -212,6 +213,21 @@ type Repositorio interface {
 	ListarEtiquetas(ctx context.Context, q db.Ejecutor, estado dominio.EstadoEtiqueta) ([]dominio.Etiqueta, error)
 	// ListarCodigosProducto: códigos de barras del producto en orden de código.
 	ListarCodigosProducto(ctx context.Context, q db.Ejecutor, productoID int64) ([]dominio.CodigoBarra, error)
+
+	// Reposición y pedidos al proveedor (T-PC6-02, RF-18, RF-90).
+	// ListarReposicion: ventas netas (cantidad - devuelto) × pack de ventas Confirmada o DevueltaParcial
+	// de la ventana, por producto activo NORMAL o PESABLE; orden vendido, tickets, nombre, id.
+	ListarReposicion(ctx context.Context, q db.Ejecutor, f FiltroReposicion) ([]FilaReposicion, error)
+	// LeerPedido trae cabecera y renglones (con el último costo del producto); dominio.ErrNoExiste si no está.
+	LeerPedido(ctx context.Context, q db.Ejecutor, id int64) (dominio.Pedido, error)
+	ListarPedidos(ctx context.Context, q db.Ejecutor, f FiltroPedidos) ([]dominio.ResumenPedido, error)
+	InsertarPedido(ctx context.Context, q db.Ejecutor, proveedorID, usuarioID int64, incluyeCostos bool, items []ItemPedidoNuevo, ahora time.Time) (int64, error)
+	// ReemplazarBorrador cambia la marca de costos y todos los renglones; false si ya no es BORRADOR.
+	ReemplazarBorrador(ctx context.Context, q db.Ejecutor, id int64, incluyeCostos bool, items []ItemPedidoNuevo, ahora time.Time) (bool, error)
+	// DescartarBorrador borra renglones y cabecera de un BORRADOR; false si ya no lo es.
+	DescartarBorrador(ctx context.Context, q db.Ejecutor, id int64) (bool, error)
+	// MarcarEnviado pasa un BORRADOR a ENVIADO con su texto, fecha y usuario; false si ya no es BORRADOR.
+	MarcarEnviado(ctx context.Context, q db.Ejecutor, id, usuarioID int64, incluyeCostos bool, texto string, ahora time.Time) (bool, error)
 }
 
 // CandidatoAumento es un producto que entra en la selección del aumento
@@ -267,6 +283,9 @@ type Servicio struct {
 	// RF-56: fotos de productos.
 	fotos  ArchivosFoto // nil = sin carpeta de fotos
 	muFoto sync.Mutex   // una escritura de foto a la vez
+
+	// RF-90: nombre de fantasía del encabezado del pedido al proveedor (comercio.json).
+	comercio atomic.Pointer[string]
 }
 
 // FijarRedondeoPrecio fija el múltiplo del redondeo del precio calculado

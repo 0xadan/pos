@@ -39,6 +39,17 @@ var (
 	errParametrosAlto = errors.New("parámetros de Argon2id por encima del tope")
 )
 
+// validar rechaza parámetros con los que argon2.IDKey entra en pánico o que pasan los topes.
+func (p ParametrosArgon2) validar() error {
+	switch {
+	case p.Pasadas == 0 || p.Hilos == 0:
+		return errParametrosNulo
+	case p.MemoriaKiB > maxMemoriaKiB || p.Pasadas > maxPasadas || p.Hilos > maxHilos:
+		return errParametrosAlto
+	}
+	return nil
+}
+
 // DerivarClaveFrase deriva 32 bytes con Argon2id desde la frase del Dueño
 // (sin secret ni datos asociados). La usa T-PC1-25 para los backups.
 func DerivarClaveFrase(frase registro.Secreto, sal []byte, p ParametrosArgon2) ([32]byte, error) {
@@ -48,10 +59,9 @@ func DerivarClaveFrase(frase registro.Secreto, sal []byte, p ParametrosArgon2) (
 		return k, errFraseVacia
 	case len(sal) < minSal:
 		return k, errSalCorta
-	case p.Pasadas == 0 || p.Hilos == 0: // argon2.IDKey entra en pánico
-		return k, errParametrosNulo
-	case p.MemoriaKiB > maxMemoriaKiB || p.Pasadas > maxPasadas || p.Hilos > maxHilos:
-		return k, errParametrosAlto
+	}
+	if err := p.validar(); err != nil {
+		return k, err
 	}
 	b := []byte(frase)
 	defer clear(b)
