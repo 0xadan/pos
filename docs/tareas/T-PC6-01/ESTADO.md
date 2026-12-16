@@ -1,0 +1,32 @@
+# Estado — T-PC6-01 IA de listas de corredores
+
+| Campo | Valor |
+| :--- | :--- |
+| Fase actual | F2 — plan listo (riesgo alto; pasa a solo-claude) |
+| Próximo paso | Parada 1 (Dueño delegado + abogado del diablo) y luego F3–F7 en un carril con Claude |
+| Plan aprobado | no |
+| Commit base | 605c6593a8bf72c3f19620b183616379d00c57cc |
+| Etapa | PC-6 |
+| Marcas | ninguna |
+| Modo | backend (nivel 4, autonomia.json) |
+| Riesgo | alto |
+| Diseño | no aplica (modo backend) |
+| Revisores previstos | revisor-alcance, verificador, revisor-dinero, revisor-datos, revisor-seguridad, revisor-pruebas, revisor-rendimiento |
+
+## Preguntas abiertas
+- (ninguna; las 6 definiciones conservadoras de `01-analisis.md` quedan propuestas en `02-plan.md` para validación del Dueño delegado en Parada 1)
+
+## Decisiones tomadas en la tarea
+- Confirmar lista guarda cotizaciones en `lista_proveedor_carga` / `lista_proveedor_item` sin pisar `producto.costo_centavos` ni precios de venta (RN-17).
+- PDF (`application/pdf`) + JPG/PNG directo a Gemini Interactions (`type: "document"` para PDF, `type: "image"` para JPG/PNG, ≤ 10 MiB, `store: false`), sin nuevas dependencias en `go.mod`.
+- Historial conservado por `vigencia_desde`; comparación normalizada a costo unitario en `shared/dinero` (`unidades_por_pack`).
+- Tope diario y registro solo agregado en `lectura_lista*`; archivos pendientes en `<POS_DIR_DATOS>/listas/pendientes/` (0600, purga 24 h, fuera del backup).
+- Campo `cantidad` no requerido en listas de corredores; propuesta al maestro prevista en F6.
+- Riesgo clasificado como **alto** (§6 del orquestador: migración nueva, dinero en `shared/dinero`, permisos e IA externa con datos hostiles): derivada a `solo-claude` al cerrar F2.
+
+## Bitácora
+| Fecha | Herramienta / agente | Fase | Nota |
+| :--- | :--- | :--- | :--- |
+| 2026-12-15 | Antigravity (`agy`, carril `c3`) | F0 | Inicio en `tarea/T-PC6-01` desde `605c659` (modo backend, nivel 4) |
+| 2026-12-15 | Antigravity (`agy`, `analista-requisitos` + `investigador-apis`) | F1 | `01-analisis.md` listo; verificado Gemini Interactions `type:"document"` para PDF |
+| 2026-12-15 | Antigravity (`agy`, `arquitecto` + `qa-pruebas`) | F2 | `02-plan.md` listo con contrato de API completo y plan de pruebas por tandas; `Riesgo: alto` → `cola.py solo-claude T-PC6-01` |
