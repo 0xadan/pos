@@ -2,25 +2,28 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F2 — plan |
-| Próximo paso | arquitecto escribe 02-plan.md; qa-pruebas el plan de pruebas |
-| Plan aprobado | no |
+| Fase actual | F3 — implementación |
+| Próximo paso | Tanda 1 (dominio, flags, migración): qa-pruebas rojo → dev-backend verde |
+| Plan aprobado | sí (Dueño delegado, 2026-12-16, ronda 2) |
 | Commit base | 5b4bf5e3dc68adbb364bbb5120800b172356e2a1 |
 | Etapa | PC-6 |
 | Marcas | ninguna |
 | Modo | backend (nivel 4, carril c2, motor claude) |
-| Riesgo | (se anota al terminar F2) |
+| Riesgo | alto (migración) |
 | Diseño | no aplica (modo backend) |
-| Revisores previstos | revisor-alcance, verificador, … |
+| Revisores previstos | revisor-alcance, revisor-datos, revisor-seguridad, revisor-pruebas, verificador |
 
 ## Preguntas abiertas
 - (ninguna)
 
 ## Decisiones tomadas en la tarea
-- (ninguna)
+- Huecos 1–9 con la opción conservadora del análisis (Dueño delegado). La nota de vencimiento tiene el mismo permiso que editar el producto (Cajero y Dueño), sin PIN; la lista de desactualizados es solo del Dueño (Dueño delegado, ronda 1: CAMBIOS → aplicado).
+- Migración provisoria 0050 (la renumera `carril.sh integrar`).
 
 ## Bitácora
 | Fecha | Herramienta / agente | Fase | Nota |
 | :--- | :--- | :--- | :--- |
 | 2026-12-16 | Claude Code (motor claude, carril c2) | F0 | Inicio en modo autónomo |
 | 2026-12-16 | Claude Code / analista-requisitos | F1 | 01-analisis.md: 9 huecos, todos con opción conservadora, ninguno bloqueante |
+| 2026-12-16 | arquitecto | F2 | 02-plan.md; riesgo alto por migración |
+| 2026-12-16 | Dueño delegado + abogado del diablo (fable) | Parada 1 | Ronda 1: CAMBIOS (permiso de la nota) / abogado APROBADO con 3 observaciones; ronda 2: APROBADO |
