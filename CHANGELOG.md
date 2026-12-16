@@ -184,6 +184,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - Los precios calculados (costo + margen o aumento por %) se redondean **siempre hacia arriba de a $50**. Por ejemplo, $1.587,60 queda en $1.600.
 
 ### Corregido
+- Rendimiento PC-6 (I4): **el programa arranca rápido aunque la base tenga muchos Cierres Z sin backup registrado** (por ejemplo, una base importada o restaurada). Al arrancar revisa si el último Z se quedó sin su backup; antes miraba la auditoría una vez por cada Z y con 1.000 tardaba más de 10 segundos. Ahora mira solo el último.
 - Auditoría PC-6 (H1): **armar carteles, activar ofertas o ver las ofertas vigentes ya no puede dejar trabada la base**. Con varios pedidos a la vez sobre productos sin margen propio, cada uno tomaba dos conexiones de lectura y podían quedar esperando todos, frenando también la búsqueda de la caja. Ahora cada pedido usa una sola.
 - Auditoría PC-5 (H21): una prueba automática de «Facturación pendiente» cobraba antes de que el producto llegara al ticket y fallaba sola. Ahora espera a ver el producto en el ticket. La caja no cambia.
 - Auditoría PC-5 (H16): en la conciliación del mes, una Nota de Crédito que ARCA rechazó, o que sigue en trámite hace más de 24 horas, ahora aparece como inconsistencia del CUIT que la emite, con su devolución o cobro. Antes no figuraba en ninguna lista y el contador no se enteraba.
