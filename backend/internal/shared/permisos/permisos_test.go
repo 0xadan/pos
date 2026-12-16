@@ -314,3 +314,18 @@ func TestVedadas_ReposicionYPedidos(t *testing.T) {
 		}
 	}
 }
+
+// RN-21 (T-PC6-03, RF-43, RF-90): la agenda de proveedores (comparación y cierre del pedido, pagos
+// pendientes y sus avisos) es solo del Dueño.
+func TestVedadas_AgendaProveedores(t *testing.T) {
+	rutas := []string{
+		"GET /api/pedidos/{id}/comparacion", "POST /api/pedidos/{id}/recibido", "POST /api/pedidos/{id}/anular",
+		"GET /api/pagos-pendientes", "POST /api/pagos-pendientes", "GET /api/pagos-pendientes/{id}",
+		"POST /api/pagos-pendientes/{id}/pagado", "POST /api/pagos-pendientes/{id}/anular", "GET /api/pagos-pendientes/avisos",
+	}
+	for _, p := range rutas {
+		if !permisos.Vedadas[p] || permisos.Permitidas[p] {
+			t.Errorf("%s tiene que estar vedada al Cajero y no permitida", p)
+		}
+	}
+}

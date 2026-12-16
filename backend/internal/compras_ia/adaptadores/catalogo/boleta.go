@@ -104,7 +104,7 @@ func (b *Boleta) RegistrarCompra(ctx context.Context, p servicio.PedidoCompraBol
 	c, nueva, alertas, err := b.svc.RegistrarCompraConAlertas(ctx, catservicio.PedidoCompra{
 		ClaveSolicitud: p.ClaveSolicitud, ProveedorID: p.ProveedorID, Fecha: p.Fecha,
 		NumeroComprobante: p.NumeroComprobante, AceptarNumeroRepetido: p.AceptarNumeroRepetido,
-		Lineas: lineas, Origen: catdominio.OrigenCompraBoletaIA, ArchivoPath: &archivo,
+		Lineas: lineas, Origen: catdominio.OrigenCompraBoletaIA, ArchivoPath: &archivo, PedidoID: p.PedidoID,
 	})
 	if err != nil {
 		return servicio.CompraBoleta{}, false, nil, traducirCompra(err)
@@ -112,7 +112,7 @@ func (b *Boleta) RegistrarCompra(ctx context.Context, p servicio.PedidoCompraBol
 	out := servicio.CompraBoleta{
 		ID: c.ID, ProveedorID: c.ProveedorID, UsuarioID: c.UsuarioID, Fecha: c.Fecha,
 		NumeroComprobante: c.NumeroComprobante, TotalCentavos: c.TotalCentavos, Origen: c.Origen,
-		ArchivoPath: c.ArchivoPath, CreatedAt: c.CreatedAt,
+		ArchivoPath: c.ArchivoPath, PedidoID: c.PedidoID, CreatedAt: c.CreatedAt,
 	}
 	for _, it := range c.Items {
 		out.Items = append(out.Items, servicio.ItemCompraBoleta{ProductoID: it.ProductoID, Descripcion: it.Descripcion,

@@ -195,6 +195,7 @@ type confirmarEntrada struct {
 	AceptarNumeroRepetido bool                    `json:"aceptar_numero_repetido"`
 	AceptarBoletaRepetida bool                    `json:"aceptar_boleta_repetida"`
 	Lineas                []lineaConfirmarEntrada `json:"lineas"`
+	PedidoID              *int64                  `json:"pedido_id"`
 }
 
 type itemCompraJSON struct {
@@ -214,6 +215,7 @@ type compraConfirmadaJSON struct {
 	TotalCentavos     int64            `json:"total_centavos"`
 	Origen            string           `json:"origen"`
 	ArchivoPath       *string          `json:"archivo_path"`
+	PedidoID          *int64           `json:"pedido_id"`
 	CreatedAt         string           `json:"created_at"`
 	Items             []itemCompraJSON `json:"items,omitempty"`
 	AlertasCosto      []revisionJSON   `json:"alertas_costo"`
@@ -237,7 +239,7 @@ func (m *manejador) confirmarBoleta(w http.ResponseWriter, r *http.Request) {
 	res, err := m.svc.ConfirmarBoleta(r.Context(), servicio.PedidoConfirmacion{
 		ClaveSolicitud: e.ClaveSolicitud, BoletaToken: e.BoletaToken, ProveedorID: e.ProveedorID, Fecha: e.Fecha,
 		NumeroComprobante: e.NumeroComprobante, AceptarNumeroRepetido: e.AceptarNumeroRepetido,
-		AceptarBoletaRepetida: e.AceptarBoletaRepetida, Lineas: lineas,
+		AceptarBoletaRepetida: e.AceptarBoletaRepetida, Lineas: lineas, PedidoID: e.PedidoID,
 	})
 	if err != nil {
 		m.responderErrorBoleta(w, err)
@@ -246,7 +248,7 @@ func (m *manejador) confirmarBoleta(w http.ResponseWriter, r *http.Request) {
 	c := res.Compra
 	out := compraConfirmadaJSON{
 		ID: c.ID, ProveedorID: c.ProveedorID, UsuarioID: c.UsuarioID, Fecha: c.Fecha, NumeroComprobante: c.NumeroComprobante,
-		TotalCentavos: int64(c.TotalCentavos), Origen: c.Origen, ArchivoPath: c.ArchivoPath,
+		TotalCentavos: int64(c.TotalCentavos), Origen: c.Origen, ArchivoPath: c.ArchivoPath, PedidoID: c.PedidoID,
 		CreatedAt: c.CreatedAt.UTC().Format(formatoFechaCompras), AlertasCosto: make([]revisionJSON, 0, len(res.Alertas)),
 	}
 	for _, it := range c.Items {
@@ -270,7 +272,8 @@ func (m *manejador) confirmarBoleta(w http.ResponseWriter, r *http.Request) {
 // estadoCompra es el estado HTTP de un error de la compra o del proveedor.
 func estadoCompra(codigo string) int {
 	switch codigo {
-	case "padre_inactivo", "numero_repetido", "boleta_ya_cargada":
+	case "padre_inactivo", "numero_repetido", "boleta_ya_cargada", "solicitud_repetida",
+		"pedido_no_enviado", "pedido_cerrado", "pedido_otro_proveedor":
 		return http.StatusConflict
 	case "no_existe":
 		return http.StatusNotFound

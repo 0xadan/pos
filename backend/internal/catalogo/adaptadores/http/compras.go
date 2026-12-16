@@ -28,6 +28,7 @@ type compraEntrada struct {
 	NumeroComprobante     *string              `json:"numero_comprobante"`
 	AceptarNumeroRepetido bool                 `json:"aceptar_numero_repetido"`
 	Lineas                []lineaCompraEntrada `json:"lineas"`
+	PedidoID              *int64               `json:"pedido_id"`
 }
 
 var camposCompra = map[string]bool{
@@ -53,6 +54,7 @@ type compraSalida struct {
 	TotalCentavos     dinero.Centavos    `json:"total_centavos"`
 	Origen            string             `json:"origen"`
 	ArchivoPath       *string            `json:"archivo_path"`
+	PedidoID          *int64             `json:"pedido_id"`
 	CreatedAt         string             `json:"created_at"`
 	Items             []itemCompraSalida `json:"items,omitempty"`
 }
@@ -61,7 +63,7 @@ func salidaCompra(c dominio.Compra) compraSalida {
 	out := compraSalida{
 		ID: c.ID, ProveedorID: c.ProveedorID, UsuarioID: c.UsuarioID, Fecha: c.Fecha,
 		NumeroComprobante: c.NumeroComprobante, TotalCentavos: c.TotalCentavos, Origen: c.Origen, ArchivoPath: c.ArchivoPath,
-		CreatedAt: fecha(c.CreatedAt),
+		PedidoID: c.PedidoID, CreatedAt: fecha(c.CreatedAt),
 	}
 	for _, it := range c.Items {
 		out.Items = append(out.Items, itemCompraSalida(it))
@@ -105,7 +107,7 @@ func (m *manejador) verCompra(w http.ResponseWriter, r *http.Request) {
 // registrarCompra responde 201, o 200 si la clave ya se había usado.
 func (m *manejador) registrarCompra(w http.ResponseWriter, r *http.Request) {
 	var e compraEntrada
-	if !leerCompleto(w, r, &e, camposCompra) {
+	if !leerCompleto(w, r, &e, camposCompra, "pedido_id") {
 		return
 	}
 	lineas := make([]dominio.LineaCompra, 0, len(e.Lineas))
@@ -115,7 +117,7 @@ func (m *manejador) registrarCompra(w http.ResponseWriter, r *http.Request) {
 	c, nueva, alertas, err := m.svc.RegistrarCompraConAlertas(r.Context(), servicio.PedidoCompra{
 		ClaveSolicitud: e.ClaveSolicitud, ProveedorID: e.ProveedorID, Fecha: e.Fecha,
 		NumeroComprobante: e.NumeroComprobante, AceptarNumeroRepetido: e.AceptarNumeroRepetido,
-		Lineas: lineas,
+		Lineas: lineas, PedidoID: e.PedidoID,
 	})
 	if err != nil {
 		m.responderFallo(w, r, err)

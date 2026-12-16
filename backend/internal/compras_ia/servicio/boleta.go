@@ -142,6 +142,8 @@ type PedidoCompraBoleta struct {
 	AceptarNumeroRepetido bool
 	Lineas                []LineaConfirmada
 	ArchivoPath           string
+	// PedidoID es el pedido ENVIADO del proveedor al que responde la compra (RF-90); nil = ninguno.
+	PedidoID *int64
 }
 
 // ItemCompraBoleta es un ítem guardado de la compra.
@@ -163,6 +165,7 @@ type CompraBoleta struct {
 	TotalCentavos     dinero.Centavos
 	Origen            string
 	ArchivoPath       *string
+	PedidoID          *int64
 	CreatedAt         time.Time
 	Items             []ItemCompraBoleta
 }
@@ -575,6 +578,7 @@ type PedidoConfirmacion struct {
 	AceptarNumeroRepetido bool
 	AceptarBoletaRepetida bool
 	Lineas                []LineaConfirmada
+	PedidoID              *int64
 }
 
 // ResultadoConfirmacion es la compra registrada. Nueva es false si la clave ya se había usado.
@@ -629,7 +633,7 @@ func (s *Servicio) ConfirmarBoleta(ctx context.Context, p PedidoConfirmacion) (R
 	compra, nueva, alertas, err := s.d.Boletas.RegistrarCompra(ctx, PedidoCompraBoleta{
 		ClaveSolicitud: p.ClaveSolicitud, ProveedorID: p.ProveedorID, Fecha: p.Fecha,
 		NumeroComprobante: p.NumeroComprobante, AceptarNumeroRepetido: p.AceptarNumeroRepetido,
-		Lineas: p.Lineas, ArchivoPath: final,
+		Lineas: p.Lineas, ArchivoPath: final, PedidoID: p.PedidoID,
 	})
 	if err != nil {
 		return ResultadoConfirmacion{}, err

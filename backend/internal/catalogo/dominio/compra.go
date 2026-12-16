@@ -57,7 +57,9 @@ type Compra struct {
 	Origen            string
 	// ArchivoPath es la foto de la boleta (relativa a la carpeta de datos); nil en la compra manual.
 	ArchivoPath *string
-	CreatedAt   time.Time
+	// PedidoID es el pedido ENVIADO del proveedor al que responde la compra (RF-90); nil si no hay.
+	PedidoID  *int64
+	CreatedAt time.Time
 	Items       []ItemCompra
 }
 

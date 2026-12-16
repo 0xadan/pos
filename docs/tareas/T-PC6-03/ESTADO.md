@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — tanda 1 (dominio y migración) |
-| Próximo paso | qa-pruebas tanda 1, luego dev-backend |
+| Fase actual | F4 — revisión |
+| Próximo paso | consolidar 04-revision.md (ronda 1) |
 | Plan aprobado | sí (Dueño delegado, vuelta 2, con ajustes del abogado del diablo) |
 | Commit base | d49bb7152b8989ff35ca0d810c7c56e3462975c4 |
 | Etapa | PC-6 |
@@ -26,3 +26,4 @@
 | 2026-12-16 | Claude Code (motor `claude`, carril c1, autónomo) | F0 | Inicio en rama `tarea/T-PC6-03` desde `main` (`d49bb71`). |
 | 2026-12-16 | Claude Code (carril c1) | F1–F2 | 01-analisis.md y 02-plan.md (arquitecto). Riesgo alto. |
 | 2026-12-16 | Dueño delegado (fable) + abogado del diablo | F2 | Parada 1: APROBADO (vuelta 2, tras CAMBIOS del abogado del diablo). |
+| 2026-12-16 | Claude Code (carril c1) | F3 | Tandas 1 y 2 en verde (qa-pruebas + dev-backend). Migración 0049_agenda_proveedores. |
