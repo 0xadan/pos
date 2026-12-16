@@ -21,7 +21,7 @@ al arrancar. Cierra el riesgo abierto del ADR 0049.
 - T-PC6-16: **la base recuerda con qué ARCA emitió sus facturas y no mezcla pruebas con producción** (sin pantalla; se ve al arrancar). Puede ser homologación, producción o falso.
   - Si la base tiene facturas de prueba o facturación pendiente, el programa no arranca en producción y te dice qué hacer. Al revés, una base de producción no arranca en modo prueba.
   - Una base sin facturas arranca con cualquier modo; cuando sale la primera factura, queda marcada con ese modo.
-  - Ojo: las ventas de prueba en efectivo o fiado que no se facturaron no lo frenan. Para pasar a producción, usá una instalación nueva (`docs/runbooks/produccion-arca.md`, paso 1).
+  - Ojo: las ventas de prueba en efectivo o fiado que no se facturaron (y los cobros marcados «No es venta») no lo frenan. Para pasar a producción, usá una instalación nueva (`docs/runbooks/produccion-arca.md`, paso 1).
   - Ver `docs/decisiones/0066-entorno-arca-en-la-base.md`.
 
 ## Pasos [Persona]
@@ -42,5 +42,3 @@ Todo sobre una copia en una carpeta temporal, nunca sobre `/var/lib/pos/pos.db`:
 
 Las pruebas automáticas cubren los mismos casos (`go test ./backend/cmd/server -run EntornoARCA`); este paso es solo para verlo a mano.
 
-## Estado de la ronda 1
-Esta versión del cierre describe la regla ampliada de la ronda 1 (cobro recibido e intento de cobro abierto). Si la ronda cambia algo, se revisa este archivo antes de commitear.

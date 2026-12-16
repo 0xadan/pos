@@ -7,7 +7,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 - T-PC6-16: **la base recuerda con qué ARCA emitió sus facturas y no mezcla pruebas con producción** (sin pantalla; se ve al arrancar). Puede ser homologación, producción o falso.
   - Si la base tiene facturas de prueba o facturación pendiente, el programa no arranca en producción y te dice qué hacer. Al revés, una base de producción no arranca en modo prueba.
   - Una base sin facturas arranca con cualquier modo; cuando sale la primera factura, queda marcada con ese modo.
-  - Ojo: las ventas de prueba en efectivo o fiado que no se facturaron no lo frenan. Para pasar a producción, usá una instalación nueva (`docs/runbooks/produccion-arca.md`, paso 1).
+  - Ojo: las ventas de prueba en efectivo o fiado que no se facturaron (y los cobros marcados «No es venta») no lo frenan. Para pasar a producción, usá una instalación nueva (`docs/runbooks/produccion-arca.md`, paso 1).
   - Ver `docs/decisiones/0066-entorno-arca-en-la-base.md`.
 - T-PC6-14: **el Cierre Z hace el backup sin pedirte la frase** (solo por dentro; la pantalla llega después). Cargás la frase una sola vez, escrita dos veces y con tu PIN, y desde ahí cada Cierre Z deja su backup solo. La frase no se guarda en la PC y se sigue pidiendo para restaurar.
   - En una instalación nueva, la frase queda cargada en el primer arranque.
