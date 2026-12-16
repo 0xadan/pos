@@ -215,6 +215,8 @@ type Repositorio interface {
 	LeerEtiquetaPendiente(ctx context.Context, q db.Ejecutor, productoID int64) (dominio.Etiqueta, bool, error)
 	InsertarEtiqueta(ctx context.Context, q db.Ejecutor, productoID int64, motivo dominio.MotivoEtiqueta, ahora time.Time) (int64, error)
 	ActualizarMotivoEtiqueta(ctx context.Context, q db.Ejecutor, id int64, motivo dominio.MotivoEtiqueta, ahora time.Time) error
+	// MarcarEtiquetaAsistente fija origen ASISTENTE y el paso del asistente (T-PC6-09).
+	MarcarEtiquetaAsistente(ctx context.Context, q db.Ejecutor, id, pasoID int64) error
 	CerrarEtiqueta(ctx context.Context, q db.Ejecutor, id int64, estado dominio.EstadoEtiqueta, impresaEn *time.Time, ahora time.Time) (bool, error)
 	ListarEtiquetas(ctx context.Context, q db.Ejecutor, estado dominio.EstadoEtiqueta) ([]dominio.Etiqueta, error)
 	// ListarCodigosProducto: códigos de barras del producto en orden de código.

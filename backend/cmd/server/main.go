@@ -605,7 +605,9 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	// Asistente IA de consultas (T-PC5-10, RF-82, RN-24): funciones de lectura sobre los servicios ya armados.
 	svcAsistente, err := armarAsistente(ini, cfg.LLM, cfgIA, features.AsistenteEnabled, features.IAModuleEnabled,
 		herramientas.Dependencias{Informes: svcPOS, Buscador: svcPOS, Catalogo: svcCatalogo, Compras: svcCatalogo,
-			Ofertas: svcOfertas, Cobros: svcPagos, Turnos: svcContabilidad, Reloj: reloj.Sistema{}}, logger)
+			Ofertas: svcOfertas, Cobros: svcPagos, Turnos: svcContabilidad, Reloj: reloj.Sistema{},
+			Etiquetas: svcCatalogo, OfertasBorrador: svcOfertas, Reposiciones: svcCatalogo, Boletas: svcIA}, // T-PC6-09, RF-83
+		svcIA, logger)
 	if err != nil {
 		logger.Error("no arranca: no se pudo preparar el asistente", "error", err)
 		return err

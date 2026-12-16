@@ -3,19 +3,20 @@ package dominio
 import (
 	"fmt"
 	"regexp"
+	"slices"
 )
 
 var nombreHerramientaRe = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 
 // CatalogoAsistente es el conjunto cerrado de funciones que el asistente puede
-// ejecutar (RN-24). Solo hay funciones de clase LECTURA; todo lo demás está
-// fuera del catálogo.
+// ejecutar (RN-24). Hay funciones de LECTURA y, solo para una lista fija de
+// cuatro nombres, de BORRADOR; todo lo demás está fuera del catálogo.
 type CatalogoAsistente struct {
 	orden []string
 	por   map[string]Herramienta
 }
 
-// NuevoCatalogoAsistente arma el catálogo. Rechaza una clase distinta de LECTURA,
+// NuevoCatalogoAsistente arma el catálogo. Rechaza una clase distinta de LECTURA o BORRADOR (esta solo para NombresBorrador),
 // un nombre inválido o repetido y una herramienta nula.
 func NuevoCatalogoAsistente(hs ...Herramienta) (*CatalogoAsistente, error) {
 	if len(hs) == 0 {
@@ -27,8 +28,14 @@ func NuevoCatalogoAsistente(hs ...Herramienta) (*CatalogoAsistente, error) {
 			return nil, fmt.Errorf("%w: nula", ErrHerramientaInvalida)
 		}
 		d := h.Declaracion()
-		if d.Clase != ClaseLectura {
-			return nil, fmt.Errorf("%w: %s no es de lectura", ErrHerramientaInvalida, d.Nombre)
+		switch d.Clase {
+		case ClaseLectura:
+		case ClaseBorrador:
+			if !slices.Contains(NombresBorrador, d.Nombre) {
+				return nil, fmt.Errorf("%w: %s no puede ser borrador", ErrHerramientaInvalida, d.Nombre)
+			}
+		default:
+			return nil, fmt.Errorf("%w: %s con clase no admitida", ErrHerramientaInvalida, d.Nombre)
 		}
 		if !nombreHerramientaRe.MatchString(d.Nombre) {
 			return nil, fmt.Errorf("%w: nombre %q", ErrHerramientaInvalida, d.Nombre)

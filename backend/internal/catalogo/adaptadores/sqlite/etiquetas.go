@@ -18,7 +18,8 @@ const columnasEtiqueta = `e.id, e.producto_id, p.nombre, e.motivo, e.estado, e.i
 	p.tipo = 'PESABLE', COALESCE(p.precio_venta_centavos, p.precio_kg_centavos),
 	(SELECT h.valor_anterior_centavos FROM historial_precio h
 		WHERE h.producto_id = p.id AND h.campo = CASE p.tipo WHEN 'PESABLE' THEN 'PRECIO_KG' ELSE 'PRECIO' END
-		ORDER BY h.id DESC LIMIT 1)
+		ORDER BY h.id DESC LIMIT 1),
+	e.origen, e.asistente_paso_id
 	FROM cola_etiqueta e JOIN producto p ON p.id = e.producto_id`
 
 func leerEtiqueta(f escaneable) (dominio.Etiqueta, error) {
@@ -28,9 +29,10 @@ func leerEtiqueta(f escaneable) (dominio.Etiqueta, error) {
 		impresa            sql.NullString
 		creado, modificado string
 		precio, anterior   sql.NullInt64
+		paso               sql.NullInt64
 	)
 	if err := f.Scan(&e.ID, &e.ProductoID, &e.Nombre, &motivo, &estado, &impresa, &creado, &modificado,
-		&e.Pesable, &precio, &anterior); err != nil {
+		&e.Pesable, &precio, &anterior, &e.Origen, &paso); err != nil {
 		return e, err
 	}
 	if precio.Valid {
@@ -40,6 +42,10 @@ func leerEtiqueta(f escaneable) (dominio.Etiqueta, error) {
 	if anterior.Valid {
 		v := dinero.Centavos(anterior.Int64)
 		e.PrecioAnteriorCentavos = &v
+	}
+	if paso.Valid {
+		v := paso.Int64
+		e.AsistentePasoID = &v
 	}
 	e.Motivo, e.Estado = dominio.MotivoEtiqueta(motivo), dominio.EstadoEtiqueta(estado)
 	var err error
@@ -152,4 +158,17 @@ func (*Repositorio) ListarCodigosProducto(ctx context.Context, q db.Ejecutor, pr
 		out = append(out, c)
 	}
 	return out, filas.Err()
+}
+
+// MarcarEtiquetaAsistente fija el origen ASISTENTE y el paso de una etiqueta recién encolada (T-PC6-09).
+func (*Repositorio) MarcarEtiquetaAsistente(ctx context.Context, q db.Ejecutor, id, pasoID int64) error {
+	res, err := q.ExecContext(ctx, `UPDATE cola_etiqueta SET origen = 'ASISTENTE', asistente_paso_id = ?
+		WHERE id = ? AND origen = 'MANUAL' AND asistente_paso_id IS NULL`, pasoID, id)
+	if err != nil {
+		return fmt.Errorf("marcar la etiqueta %d como del asistente: %w", id, err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		return fmt.Errorf("marcar la etiqueta %d como del asistente: filas afectadas %d, error %v", id, n, err)
+	}
+	return nil
 }

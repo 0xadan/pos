@@ -44,12 +44,14 @@ type PedidoOferta struct {
 type Oferta struct {
 	ID int64
 	dominio.Oferta
-	Estado     Estado
-	Origen     string
-	Vigente    bool
-	Evaluacion dominio.Evaluacion
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
+	Estado Estado
+	Origen string
+	// AsistentePasoID: ver Guardada.
+	AsistentePasoID *int64
+	Vigente         bool
+	Evaluacion      dominio.Evaluacion
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 // Forzado dice si se guarda o activa bajo el piso, con el PIN del Dueño.
@@ -154,7 +156,7 @@ func (s *Servicio) componer(ctx context.Context, q db.Ejecutor, g Guardada) (Ofe
 		return Oferta{}, err
 	}
 	ahora := s.ahora()
-	return Oferta{ID: g.ID, Oferta: g.Oferta, Estado: g.Estado, Origen: g.Origen, Evaluacion: ev,
+	return Oferta{ID: g.ID, Oferta: g.Oferta, Estado: g.Estado, Origen: g.Origen, AsistentePasoID: g.AsistentePasoID, Evaluacion: ev,
 		Vigente:   g.Estado == EstadoActiva && !ahora.Before(g.VigenciaDesde) && !ahora.After(g.VigenciaHasta),
 		CreatedAt: g.CreatedAt, UpdatedAt: g.UpdatedAt}, nil
 }
@@ -244,11 +246,13 @@ func (s *Servicio) auditarPiso(ctx context.Context, tx db.Ejecutor, a *autorizac
 
 // Crear da de alta una oferta ACTIVA (por defecto) o en BORRADOR (RF-14, RN-25).
 func (s *Servicio) Crear(ctx context.Context, p PedidoOferta) (Oferta, error) {
-	return s.crear(ctx, p, "MANUAL", nil)
+	return s.crear(ctx, p, "MANUAL", nil, nil)
 }
 
 // crear es Crear con el origen de la oferta y controles extra dentro de la transacción de escritura.
-func (s *Servicio) crear(ctx context.Context, p PedidoOferta, origen string, enTx func(tx db.Ejecutor, o dominio.Oferta) error) (Oferta, error) {
+// tras corre en la misma transacción, justo después de insertar la oferta (T-PC6-09).
+func (s *Servicio) crear(ctx context.Context, p PedidoOferta, origen string, enTx func(tx db.Ejecutor, o dominio.Oferta) error,
+	tras func(tx db.Ejecutor, id int64, o dominio.Oferta, ev dominio.Evaluacion) error) (Oferta, error) {
 	estado := p.Estado
 	switch estado {
 	case "":
@@ -294,6 +298,11 @@ func (s *Servicio) crear(ctx context.Context, p PedidoOferta, origen string, enT
 		id, err = s.repo.Insertar(ctx, tx, Guardada{Oferta: o, Estado: estado, Origen: origen}, s.ahora())
 		if err != nil {
 			return err
+		}
+		if tras != nil {
+			if err := tras(tx, id, o, ev); err != nil {
+				return err
+			}
 		}
 		return s.auditarPiso(ctx, tx, aut, id, o, ev, "alta")
 	})

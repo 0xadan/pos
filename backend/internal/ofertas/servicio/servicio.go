@@ -52,10 +52,12 @@ type Catalogo interface {
 type Guardada struct {
 	ID int64
 	dominio.Oferta
-	Estado    Estado
-	Origen    string
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	Estado Estado
+	Origen string
+	// AsistentePasoID es el paso del asistente que armó el borrador (T-PC6-09); nil si no nació de uno.
+	AsistentePasoID *int64
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 // Conflicto es un producto que ya está en otra oferta ACTIVA con vigencia superpuesta.
@@ -88,6 +90,8 @@ type Repositorio interface {
 	// Solapadas devuelve los productos de la lista que están en otra oferta ACTIVA
 	// (distinta de excluirID) cuya vigencia se superpone con [desde, hasta]; con
 	// incluirBorradores también los de ofertas en BORRADOR.
+	// FijarPasoAsistente guarda el paso del asistente en una oferta de origen ASISTENTE (T-PC6-09).
+	FijarPasoAsistente(ctx context.Context, q db.Ejecutor, id, pasoID int64) error
 	Solapadas(ctx context.Context, q db.Ejecutor, productoIDs []int64, desde, hasta time.Time, excluirID int64, incluirBorradores bool) ([]Conflicto, error)
 	// Duplicada busca una venta cruzada BORRADOR o ACTIVA (sin mirar la vigencia) con exactamente
 	// esos disparadores y ese complemento (RF-85 a).

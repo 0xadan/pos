@@ -30,6 +30,75 @@ const (
 	listaLecturasMin, listaLecturasMax   = 1, 500
 )
 
+// Borradores del asistente (T-PC6-09, RF-83): topes por pedido y por día.
+const (
+	etiquetasPedidoMin, etiquetasPedidoMax = 1, 50
+	otrosPedidoMin, otrosPedidoMax         = 1, 3
+	etiquetasDiaMin, etiquetasDiaMax       = 1, 500
+	ofertasDiaMin, ofertasDiaMax           = 1, 50
+)
+
+// BorradoresConfig es el bloque asistente.borradores de config/ia.json. Es comparable.
+type BorradoresConfig struct {
+	EtiquetasPorPedido, OfertasPorPedido, BoletasPorPedido, ReposicionesPorPedido int
+	EtiquetasPorDia, OfertasPorDia, ReposicionesPorDia                            int
+}
+
+// BorradoresPorDefecto son los valores del config/ia.json del repositorio.
+func BorradoresPorDefecto() BorradoresConfig {
+	return BorradoresConfig{
+		EtiquetasPorPedido: 20, OfertasPorPedido: 1, BoletasPorPedido: 1, ReposicionesPorPedido: 1,
+		EtiquetasPorDia: 100, OfertasPorDia: 5, ReposicionesPorDia: 5,
+	}
+}
+
+type borradoresJSON struct {
+	EtiquetasPorPedido    json.RawMessage `json:"etiquetas_por_pedido"`
+	OfertasPorPedido      json.RawMessage `json:"ofertas_por_pedido"`
+	BoletasPorPedido      json.RawMessage `json:"boletas_por_pedido"`
+	ReposicionesPorPedido json.RawMessage `json:"reposiciones_por_pedido"`
+	EtiquetasPorDia       json.RawMessage `json:"etiquetas_por_dia"`
+	OfertasPorDia         json.RawMessage `json:"ofertas_por_dia"`
+	ReposicionesPorDia    json.RawMessage `json:"reposiciones_por_dia"`
+}
+
+func (c *Config) leerBorradores(b json.RawMessage) error {
+	if bytes.Equal(bytes.TrimSpace(b), []byte("null")) {
+		return errors.New("asistente.borradores: tiene que ser un objeto")
+	}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	var j borradoresJSON
+	if err := dec.Decode(&j); err != nil {
+		return fmt.Errorf("asistente.borradores: %w", err)
+	}
+	d := &c.Borradores
+	for _, x := range []struct {
+		raw      json.RawMessage
+		destino  *int
+		clave    string
+		min, max int
+	}{
+		{j.EtiquetasPorPedido, &d.EtiquetasPorPedido, "etiquetas_por_pedido", etiquetasPedidoMin, etiquetasPedidoMax},
+		{j.OfertasPorPedido, &d.OfertasPorPedido, "ofertas_por_pedido", otrosPedidoMin, otrosPedidoMax},
+		{j.BoletasPorPedido, &d.BoletasPorPedido, "boletas_por_pedido", otrosPedidoMin, otrosPedidoMax},
+		{j.ReposicionesPorPedido, &d.ReposicionesPorPedido, "reposiciones_por_pedido", otrosPedidoMin, otrosPedidoMax},
+		{j.EtiquetasPorDia, &d.EtiquetasPorDia, "etiquetas_por_dia", etiquetasDiaMin, etiquetasDiaMax},
+		{j.OfertasPorDia, &d.OfertasPorDia, "ofertas_por_dia", ofertasDiaMin, ofertasDiaMax},
+		{j.ReposicionesPorDia, &d.ReposicionesPorDia, "reposiciones_por_dia", ofertasDiaMin, ofertasDiaMax},
+	} {
+		n, err := opcionalEntero(x.raw, *x.destino, "asistente.borradores."+x.clave)
+		if err != nil {
+			return err
+		}
+		if n < x.min || n > x.max {
+			return fmt.Errorf("asistente.borradores.%s fuera de %d a %d", x.clave, x.min, x.max)
+		}
+		*x.destino = n
+	}
+	return nil
+}
+
 var modeloImagenRe = regexp.MustCompile(`^[a-z0-9.-]{1,64}$`)
 
 // Config es la configuración de la IA (config/ia.json). Es comparable.
@@ -40,8 +109,9 @@ type Config struct {
 	Lote            int
 	TimeoutSegundos int
 	MaxOutputTokens int
-	ModeloImagen    string // RF-56; opcional en ia.json
-	CupoDiario      int    // consultas del asistente por día local (RN-24); bloque opcional "asistente"
+	ModeloImagen    string           // RF-56; opcional en ia.json
+	Borradores      BorradoresConfig // asistente.borradores (RF-83)
+	CupoDiario      int              // consultas del asistente por día local (RN-24); bloque opcional "asistente"
 
 	// BoletaConfianzaMinima: bajo este valor (1 a 100) una línea leída es dudosa.
 	BoletaConfianzaMinima int
@@ -67,6 +137,7 @@ func ConfigPorDefecto() Config {
 		MaxOutputTokens: 8192,
 		ModeloImagen:    "gemini-nano-banana-3",
 		CupoDiario:      30,
+		Borradores:      BorradoresPorDefecto(),
 
 		BoletaConfianzaMinima: 80,
 		BoletaLecturasPorDia:  30,
@@ -100,6 +171,7 @@ type configJSON struct {
 
 type asistenteJSON struct {
 	CupoDiario json.RawMessage `json:"cupo_diario"`
+	Borradores json.RawMessage `json:"borradores"`
 }
 
 // opcionalEntero lee un entero opcional: ausente = def; null o no entero = error.
@@ -147,6 +219,7 @@ func CargarConfig(ruta string) (Config, error) {
 		MaxOutputTokens: *cj.MaxOutputTokens,
 		ModeloImagen:    ConfigPorDefecto().ModeloImagen,
 		CupoDiario:      ConfigPorDefecto().CupoDiario,
+		Borradores:      BorradoresPorDefecto(),
 
 		BoletaConfianzaMinima: ConfigPorDefecto().BoletaConfianzaMinima,
 		BoletaLecturasPorDia:  ConfigPorDefecto().BoletaLecturasPorDia,
@@ -201,6 +274,9 @@ func (c *Config) leerAsistente(b json.RawMessage) error {
 			return errors.New("asistente.cupo_diario tiene que ser un entero")
 		}
 		c.CupoDiario = n
+	}
+	if a.Borradores != nil {
+		return c.leerBorradores(a.Borradores)
 	}
 	return nil
 }

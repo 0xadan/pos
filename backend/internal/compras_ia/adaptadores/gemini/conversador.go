@@ -61,6 +61,9 @@ func parametrosJSON(ps []dominio.Parametro) map[string]any {
 		switch p.Tipo {
 		case dominio.TipoEntero:
 			d = map[string]any{"type": "integer", "minimum": p.Min, "maximum": p.Max}
+		case dominio.TipoListaEnteros:
+			d = map[string]any{"type": "array", "items": map[string]any{"type": "integer", "minimum": 1},
+				"minItems": p.Min, "maxItems": p.Max}
 		case dominio.TipoFecha:
 			d = map[string]any{"type": "string", "description": "fecha AAAA-MM-DD"}
 		default:
@@ -223,6 +226,12 @@ func leerArgumentos(raw json.RawMessage) (map[string]any, error) {
 }
 
 func convertir(v any) any {
+	if l, ok := v.([]any); ok { // lista de enteros (T-PC6-09)
+		for i := range l {
+			l[i] = convertir(l[i])
+		}
+		return l
+	}
 	n, ok := v.(json.Number)
 	if !ok {
 		return v

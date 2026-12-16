@@ -385,7 +385,7 @@ func (s *Servicio) AceptarSugerencia(ctx context.Context, p PedidoSugerencia) (O
 			}
 		}
 		return nil
-	})
+	}, nil)
 }
 
 // ResultadoOferta es el resultado de una oferta: avisos, ventas y margen (RF-85 b).
