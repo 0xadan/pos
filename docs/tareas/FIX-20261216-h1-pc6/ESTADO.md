@@ -1,0 +1,16 @@
+# Estado — H1 de AUDITORIA-PC-6 (pool de lectura anidado)
+
+Fase actual: verificación (flujo corregir) · rama `corregir/pc-6-1` · carril c1 · motor claude
+
+## Qué era
+`ofertas/adaptadores/catalogo.ProductosParaOferta` recibe la `q` de un `EnLectura` y, para un producto sin `margen_estimado_pb`, leía la categoría con `catservicio.Categoria`, que pide **otra** conexión del pool de lectura (4). Con 4 pedidos a la vez (Activar, PartesCartel, CartelesPorIDs, ofertas vigentes de la caja) todos esperaban la quinta conexión hasta vencer el contexto, y con eso se frenaba la búsqueda de la caja (RNF-01).
+
+## Prueba (roja primero)
+`backend/internal/ofertas/servicio/pool_lectura_test.go` → `TestOfertas_UnaSolaConexionDeLectura_H1`: ocupa 3 de las 4 lectoras y corre PartesCartel, CartelesPorIDs y Activar con plazo de 3 s sobre productos sin margen propio. Con el código de main: los 3 con `context deadline exceeded`. Con el arreglo: verde.
+
+## Arreglo (2 archivos, interno)
+- `catalogo/servicio/rubros.go`: `CategoriaEn(ctx, q, id)` (q nil = pool de lectura, con `ejecutorLectura`); `Categoria` la usa.
+- `ofertas/adaptadores/catalogo/adaptador.go`: lee la categoría con la `q` recibida.
+
+## Verificación
+(se completa abajo)

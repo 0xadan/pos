@@ -142,7 +142,13 @@ func (s *Servicio) ReactivarRubro(ctx context.Context, id int64) error {
 
 // Categoria devuelve una categoría (también de baja).
 func (s *Servicio) Categoria(ctx context.Context, id int64) (dominio.Categoria, error) {
-	return s.repo.LeerCategoria(ctx, s.base.Lector(), id)
+	return s.CategoriaEn(ctx, nil, id)
+}
+
+// CategoriaEn es Categoria con la conexión de quien llama: dentro de una lectura o transacción
+// no pide otra conexión del pool (AUDITORIA-PC-6 H1). q nil = el pool de lectura.
+func (s *Servicio) CategoriaEn(ctx context.Context, q db.Ejecutor, id int64) (dominio.Categoria, error) {
+	return s.repo.LeerCategoria(ctx, s.ejecutorLectura(q), id)
 }
 
 // Categorias lista las categorías en orden de id; rubroID 0 = de todos los rubros.
