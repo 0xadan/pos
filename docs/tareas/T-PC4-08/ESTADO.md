@@ -10,7 +10,7 @@
 | Etapa | PC-4 |
 | Modo | backend |
 | Riesgo | normal |
-| Diseño | pendiente (FRONTEND-PENDIENTE.md) |
+| Diseño | aprobado (Dueño, 2026-12-15; me delegó las preguntas abiertas) — 16 artboards en ../pos-rediseno/bocetos/T-PC4-08/ |
 
 ## Decisiones (Dueño delegado)
 Cualquier operador deja y marca notas sin PIN; sin auditoría extra (la fila guarda usuario y hora); se pueden dejar con el turno cerrado; sin edición ni desmarcado. Ver `01-analisis.md`.
