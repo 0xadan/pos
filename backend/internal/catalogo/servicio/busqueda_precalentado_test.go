@@ -24,6 +24,13 @@ func TestPrecalentarBusqueda_MasVendidosFueraDelPedido_I1(t *testing.T) {
 	e.ventasDe(b.ID, 3, 1)
 	quiereNombres(t, "turno precalentado", e.nombres(t, dominio.BusquedaNombre, "coca", 2), "Coca A", "Coca B")
 	quiereNombres(t, "turno nuevo sin precalentar: recalcula", e.nombres(t, dominio.BusquedaNombre, "coca", 3), "Coca B", "Coca A")
+
+	// Precalentar recalcula siempre, aunque lo guardado para ese turno esté vigente.
+	e.ventasDe(a.ID, 5, 1)
+	if err := e.svc.PrecalentarBusqueda(t.Context(), 3); err != nil {
+		t.Fatal(err)
+	}
+	quiereNombres(t, "turno 3 precalentado de nuevo", e.nombres(t, dominio.BusquedaNombre, "coca", 3), "Coca A", "Coca B")
 }
 
 // RF-87 I1: al arrancar sin turno abierto se precalienta con turno 0; el consultor
