@@ -178,7 +178,8 @@ type pedido struct {
 	ComprobanteID       int64      `json:"comprobante_id"`
 }
 
-// esperaCAEPaso es cada cuánto se vuelve a mirar si llegó el CAE mientras el ticket espera (RN-13, ADR 0043).
+// esperaCAEPaso es cada cuánto se vuelve a mirar si llegó el CAE mientras el ticket espera (RN-13, ADR 0043). Con
+// EsperaFiscal, además, apenas termina una emisión (ADR 0074).
 const esperaCAEPaso = 2 * time.Second
 
 // errEsperarCAE: el ticket espera al CAE; no es un error ni gasta intentos.
@@ -281,7 +282,7 @@ func (h *manejador) Manejar(ctx context.Context, ev outbox.Evento) (outbox.Resul
 
 	datos, marca, err := h.bytes(ctx, p, ev.ID, ahora, vence)
 	if errors.Is(err, errEsperarCAE) {
-		return outbox.Resultado{SeguirEn: esperaCAEPaso}, nil
+		return outbox.Resultado{SeguirEn: esperaCAEPaso, EsperaFiscal: true}, nil
 	}
 	if err != nil {
 		var permanente errPermanente

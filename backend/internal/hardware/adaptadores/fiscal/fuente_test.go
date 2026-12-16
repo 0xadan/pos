@@ -204,6 +204,34 @@ func TestFuente_ConErrorPorFallaPreviaAReservarElNumero(t *testing.T) {
 	}
 }
 
+// RN-13, ADR 0074: con la emisión en otro carril, el ticket puede mirar mientras ARCA contesta. El primer intento EN
+// CURSO no es una falla (se sigue esperando el CAE); un reintento en curso, sí.
+func TestFuente_EmisionEnCursoNoEsFalla(t *testing.T) {
+	x := nuevoFx(t)
+	cid, venta := x.comprobante(fiscaltest.DatosComprobante{})
+	ev := x.publicar("ComprobanteEmisionPedida", map[string]any{"comprobante_id": cid})
+	for _, c := range []struct {
+		estado   string
+		intentos int
+		conError bool
+	}{
+		{"PENDIENTE", 0, false},
+		{"EN_PROCESO", 1, false},
+		{"PENDIENTE", 1, true},
+		{"EN_PROCESO", 2, true},
+		{"ERROR", 1, true},
+	} {
+		x.SQL(`UPDATE outbox SET estado = ?, intentos = ? WHERE id = ?`, c.estado, c.intentos, ev)
+		r, err := x.f.FacturasDeVenta(t.Context(), venta, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.ConError != c.conError || r.Pendientes != 1 {
+			t.Errorf("%s con %d intentos: ConError = %v, Pendientes = %d; quiero %v y 1", c.estado, c.intentos, r.ConError, r.Pendientes, c.conError)
+		}
+	}
+}
+
 // RF-55 RN-13 (revisión F4 ronda 1, datos 1; ronda 3): el estado del evento y la lista salen del mismo snapshot. El
 // gancho cierra la facturación (CAE + evento PROCESADO) justo entre las dos lecturas, de forma determinista: la
 // venta nunca puede salir "resuelta" con la lista vieja (pendientes o sin facturas).

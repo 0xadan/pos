@@ -1,6 +1,7 @@
 # 0018 — Impresora ESC/POS, repartidor de `VentaConfirmada` con ventana corta, reimpresión `P` y PC858 propia
 
 - Estado: aceptada (2026-12-06)
+- Cambiado en parte por: ADR 0074 (la emisión en ARCA ya no comparte worker con la impresora)
 - Tarea: T-PC1-17
 - Requisitos: RF-04, RF-05, RF-39, RF-47, RN-13, RN-21, RNF-05, RNF-08, CP-04, HU-04 (@PC-1), sec. 11.1, pendiente 7 (modelo de impresora, resuelto 2026-12-05)
 

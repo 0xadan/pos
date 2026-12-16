@@ -58,7 +58,8 @@ func NuevoManejadorFacturacion(b *db.Base, pol dominio.PoliticaFacturacion, pub 
 	return &ManejadorFacturacion{base: b, pol: pol, pub: pub, reloj: r}
 }
 
-// Registrar suma los tres eventos al outbox, sin tope de intentos.
+// Registrar suma los tres eventos al outbox, sin tope de intentos. Van en el carril de la caja: no llaman a ARCA y tienen
+// que quedar resueltos antes del ticket de la misma venta, que sale detrás por id (ADR 0043 y 0074).
 func (m *ManejadorFacturacion) Registrar(o *outbox.Outbox) {
 	o.Registrar(EventoVentaFacturacionPedida, m, outbox.Politica{MaxIntentos: outbox.SinTope})
 	o.Registrar(EventoCobroCCFacturacionPedida, m, outbox.Politica{MaxIntentos: outbox.SinTope})

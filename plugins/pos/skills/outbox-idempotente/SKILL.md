@@ -33,7 +33,7 @@ pasada (al arrancar, cada tick de 1 s o con Despertar()):
                 próxima pasada; con la base sin escribir, la pasada devuelve error y no entrega nada
   si se cancela el contexto (apagado): queda EN_PROCESO; RecuperarHuerfanos lo arregla al arrancar
 ```
-- Espera: `min(2 s × 2^(n-1), 10 min)` tras la falla número `n` (2, 4, …, 512 s y después 600 s). **Sin azar**: hay un único worker. Reloj inyectado.
+- Espera: `min(2 s × 2^(n-1), 10 min)` tras la falla número `n` (2, 4, …, 512 s y después 600 s). **Sin azar**: hay un único worker por carril (ADR 0074): `CarrilCaja` por defecto y `CarrilFiscal` para lo que llama a ARCA. Reloj inyectado.
 - Tope: 10 intentos por defecto (unos 17 min); cada tipo puede fijar el suyo con `Politica{MaxIntentos}`; la facturación va con `SinTope`. Un corte por apagado ya cuenta como intento (se contó en la toma).
 - Cada cambio de estado es `WHERE id=? AND estado=?` y exige una fila (si no, `ErrEstadoCambiado`).
 - `ultimo_error` se redacta (`registro.RedactarTexto`) y después se recorta a 1000 bytes sin partir caracteres. `Publicar` **rechaza** un payload con claves sensibles (también anidadas): en el payload van ids, nunca secretos. `RedactarTexto` es una heurística: no poner secretos en mensajes de texto libre.

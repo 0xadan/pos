@@ -88,11 +88,13 @@ func (f *Fuente) FacturasDeVenta(ctx context.Context, ventaID, facturacionEvento
 				continue
 			}
 			// Fallas previas a reservar el número (TA, último autorizado, serie ocupada) quedan en el evento de
-			// emisión y no suben `intentos` del comprobante.
+			// emisión y no suben `intentos` del comprobante. La emisión corre en otro carril (ADR 0074): la toma ya suma
+			// el intento, así que el primero EN_PROCESO es ARCA contestando y no una falla.
 			var n int
 			err := q.QueryRowContext(ctx, `SELECT count(*) FROM outbox WHERE evento = 'ComprobanteEmisionPedida'
 				AND json_extract(payload_json, '$.comprobante_id') = ?
-				AND (estado = 'ERROR' OR (estado != 'PROCESADO' AND (intentos > 0 OR ultimo_error IS NOT NULL)))`, c.ID).Scan(&n)
+				AND (estado = 'ERROR' OR (estado != 'PROCESADO' AND ultimo_error IS NOT NULL)
+					OR (estado = 'PENDIENTE' AND intentos > 0) OR (estado = 'EN_PROCESO' AND intentos > 1))`, c.ID).Scan(&n)
 			if err != nil {
 				return fmt.Errorf("hardware: leer el evento de emisión: %w", err)
 			}

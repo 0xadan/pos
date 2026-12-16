@@ -1,6 +1,7 @@
 # 0005 — Base SQLite, migraciones, outbox y auditoría
 
 - Estado: aceptada (2026-11-29). Implementada en las dos partes de T-PC1-03: base (`shared/db`, `shared/reloj`, `0001_inicial.sql`) el 2026-11-29; outbox, auditoría y redacción (parte b) el 2026-11-30.
+- Cambiado en parte por: ADR 0074 (hay un worker por carril, ya no uno solo)
 - Tarea: T-PC1-03 (parte a, base; parte b, cola y auditoría)
 - Requisitos: RNF-08 (entrega al menos una vez), RNF-14 (datos locales, base consistente), RNF-15 (hora en UTC), RN-21 (auditoría), RF-46 (registro de acciones), RF-74 (vuelta atrás por backup), documento maestro 7.2 (esquema) y 10.1 (rutas), `CLAUDE.md` (Stack, Arquitectura, Convenciones)
 
