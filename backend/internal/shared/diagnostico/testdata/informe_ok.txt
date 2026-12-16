@@ -1,0 +1,17 @@
+Diagnóstico del POS — 1.2.3 — 16/12/2026 10:32 (hora de Buenos Aires)
+Usuario: pos · servicio: pos · datos: /srv/pos
+Midiendo con 4.000 productos y un ticket de 50 ítems…
+✅ OK     Impresora: todo bien.
+✅ OK     Regla udev: todo bien.
+✅ OK     Grupos: todo bien.
+✅ OK     CUPS: todo bien.
+✅ OK     Carpetas y permisos: todo bien.
+✅ OK     Reloj: todo bien.
+✅ OK     Espacio en disco: todo bien.
+✅ OK     Escritura en disco: todo bien.
+✅ OK     RAM del backend: todo bien.
+✅ OK     Búsqueda: todo bien.
+✅ OK     Último backup: todo bien.
+✅ OK     UPS: todo bien.
+✅ OK     Modo de ARCA: todo bien.
+Resultado: 13 OK, 0 fallas, 0 avisos.
