@@ -135,6 +135,9 @@ func Decodificar(b []byte) (Features, error) {
 	if f.OfertaMargenMinimoPB > 10_000 {
 		return Features{}, fmt.Errorf("%s tiene que estar entre 0 y 10000 (es %d)", claveOfertaMargenMinimoPB, f.OfertaMargenMinimoPB)
 	}
+	if f.PrecioDesactualizadoDias < 1 || f.PrecioDesactualizadoDias > 365 {
+		return Features{}, fmt.Errorf("precio_desactualizado_dias tiene que estar entre 1 y 365 (es %d)", f.PrecioDesactualizadoDias)
+	}
 	if f.FiadoPlazoDias < 1 || f.FiadoPlazoDias > 365 {
 		return Features{}, fmt.Errorf("%s tiene que estar entre 1 y 365 (es %d)", claveFiadoPlazoDias, f.FiadoPlazoDias)
 	}

@@ -3,6 +3,7 @@ package dominio
 import (
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"pos/backend/internal/shared/dinero"
@@ -59,6 +60,29 @@ type Producto struct {
 	DeletedAt           *time.Time
 	// FotoPath es el nombre del archivo de la foto en la carpeta de fotos (RF-56); nil = sin foto.
 	FotoPath *string
+	// NotaVencimiento es la nota libre de vencimiento (RF-36); nil = sin nota.
+	NotaVencimiento *string
+}
+
+// ValidarNotaVencimiento recorta la nota; nil o vacía = sin nota. Hasta 120
+// runas y sin caracteres de control.
+func ValidarNotaVencimiento(n *string) (*string, error) {
+	if n == nil {
+		return nil, nil
+	}
+	t := strings.TrimSpace(*n)
+	if t == "" {
+		return nil, nil
+	}
+	if utf8.RuneCountInString(t) > 120 {
+		return nil, DatosInvalidos("La nota de vencimiento puede tener hasta 120 letras.")
+	}
+	for _, r := range t {
+		if unicode.IsControl(r) {
+			return nil, DatosInvalidos("Hay un dato que no es válido.")
+		}
+	}
+	return &t, nil
 }
 
 // Precios devuelve los importes del producto que llevan historial.

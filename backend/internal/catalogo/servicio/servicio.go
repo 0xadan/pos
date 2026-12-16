@@ -122,6 +122,12 @@ type Repositorio interface {
 	InsertarProducto(ctx context.Context, q db.Ejecutor, p dominio.Producto) (int64, error)
 	ActualizarProducto(ctx context.Context, q db.Ejecutor, p dominio.Producto) error
 	FijarBajaProducto(ctx context.Context, q db.Ejecutor, id int64, baja *time.Time, ahora time.Time) error
+	// FijarNotaVencimiento guarda la nota (nil = sin nota) y marca updated_at;
+	// no toca precios ni precio_actualizado_en.
+	FijarNotaVencimiento(ctx context.Context, q db.Ejecutor, id int64, nota *string, ahora time.Time) error
+	// ListarDesactualizados: activos NORMAL/PESABLE con precio_actualizado_en < desde, el más viejo primero.
+	ListarDesactualizados(ctx context.Context, q db.Ejecutor, desde time.Time, offset, limite int) ([]ProductoDesactualizado, error)
+	ContarDesactualizados(ctx context.Context, q db.Ejecutor, desde time.Time) (int, error)
 	BuscarActivoPorCodigoBarra(ctx context.Context, q db.Ejecutor, codigo string) (ProductoParaVenta, bool, error)
 	BuscarActivoPorReferencia(ctx context.Context, q db.Ejecutor, ref string) (ProductoParaVenta, bool, error)
 	BuscarActivoPorGenerico(ctx context.Context, q db.Ejecutor, codigo string) (ProductoParaVenta, bool, error)
@@ -318,6 +324,9 @@ type Servicio struct {
 
 	// RF-90: nombre de fantasía del encabezado del pedido al proveedor (comercio.json).
 	comercio atomic.Pointer[string]
+
+	// RF-45: días (X) sin cambio de precio para figurar como desactualizado; se lee en cada consulta.
+	diasDesact func() int
 }
 
 // FijarRedondeoPrecio fija el múltiplo del redondeo del precio calculado
