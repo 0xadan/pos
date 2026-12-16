@@ -14,18 +14,22 @@ No cambia nada en la caja. Se suman pruebas automáticas que matan el programa d
 | `backend/cmd/server/fallas_restaurar_test.go` | nuevo | Backup del Cierre Z real, restaurado en una carpeta limpia, con totales comparados y arranque. |
 | `backend/internal/pos/servicio/fallas_disco_test.go` | nuevo | Disco lleno (`PRAGMA max_page_count` en la única conexión de escritura) y base bloqueada (`BEGIN EXCLUSIVE` desde otra conexión), probados en `CobrarTicket` y en el registro del `PAGO` del seguidor QR y Point (§5 y §6). |
 | `backend/internal/pos/servicio/fallas_caida_test.go` | nuevo | «MP aprobó durante la caída»: QR y Point, un solo `PAGO`, efectivo rechazado (§1 b′). |
-| `backend/internal/contabilidad/servicio/fallas_backup_z_test.go` (o donde estén las pruebas del Z con `ConBackup`) | nuevo | Corte entre el commit del Cierre Z y `RegistrarBackup` (§8 b). |
-| `docs/ideas.md` | modif. | Anotar «backup pendiente de un Z cortado se rehace al arrancar» como función futura (§8 b). |
+| `backend/cmd/server/fallas_backup_z_test.go` | nuevo | `TestFallas_CorteEntreZYBackup` (§8 b): primero falla y después exige la fila `FALLIDO` y el aviso. |
+| `backend/internal/backups/servicio/servicio.go` (o un `arranque.go` nuevo en ese paquete) | modif./nuevo | **Arreglo (§8 b):** `AnotarZSinBackup(ctx)`. Si el último turno cerrado con Z no tiene fila en `backup`, llama al `RegistrarBackup` que ya existe con un error de corte: queda `FALLIDO` con `fallo_crear`. |
+| `backend/internal/backups/servicio/arranque_test.go` | nuevo | Prueba de tabla del arreglo: Z sin fila, Z con fila, sin turnos, turno sin Z, Z viejo sin fila con el último con fila. |
+| `backend/internal/backups/adaptadores/sqlite/repositorio.go` | modif. (si hace falta) | Consulta de solo lectura «último turno con Z y sin fila en `backup`». |
+| `backend/cmd/server/main.go` | modif. | Una llamada a `svcBackups.AnotarZSinBackup` después de migrar y antes de escuchar, junto a `RecuperarHuerfanos` (`main.go:525`). |
+| `CHANGELOG.md` | modif. | «Si el programa se corta justo al cerrar la caja, al volver a abrir avisa que ese backup no se hizo». |
+| `docs/ideas.md` | modif. | Solo la idea «rehacer al arrancar el backup del Z cortado» (§8 b). |
 | `backend/internal/pos/servicio/fallas_reloj_test.go` | nuevo | Reloj que se adelanta y se atrasa durante ventas y outbox, con `reloj.Falso`. |
 | `backend/internal/fiscal/servicio/fallas_reloj_test.go` | nuevo | Reloj atrasado respecto del último comprobante de la serie y TA vencido por un salto adelante. |
 | `backend/internal/fiscal/servicio/fallas_corte_test.go` | nuevo, solo si hace falta | Agrega solo las ventanas de corte fiscal que hoy no tienen prueba (ver Diseño §4). Si todas la tienen, no se crea. |
 | `backend/cmd/server/sin_arca_real_test.go` | modif. | `TestMain` borra la carpeta del binario compartido después de `m.Run` (no usa `t.TempDir`, porque la comparten varias pruebas). |
 | `backend/cmd/server/semilla_test.go` | modif. | `compilarSinTag` pasa a usar el binario compartido: así hay una sola compilación por corrida. |
-| `CHANGELOG.md` | modif. | Solo si se corrige algo visible. |
-| Código de producción | ninguno previsto | Solo arreglos mínimos de errores que encuentren las pruebas, cada uno con una prueba que falla antes (tanda 2). |
+| Otro código de producción | solo si aparece un error real | Arreglo mínimo con una prueba que falla antes (tanda 2). |
 
 ## Diseño
-**1. Corte real (black-box).** Se compila `./cmd/server` sin tags, igual que `make build`. El subproceso recibe un entorno armado desde cero que no hereda `os.Environ`: `POS_DIR_*` dentro de `t.TempDir()`, `POS_DIRECCION=127.0.0.1:0`, `POS_IMPRESORA=falso` (o una FIFO, ver (c)) y `POS_EAN`, `POS_MP`, `POS_ARCA`, `POS_DRIVE` y `POS_LLM` en `falso`. Lleva además `HTTP_PROXY` y `HTTPS_PROXY` apuntados a `127.0.0.1:1`, como cinturón: cualquier salida externa falla. Cada subproceso se mata en `t.Cleanup` (`Process.Kill` + `Wait`), aunque la prueba falle o se corte por `Fatal`. Como el subproceso no queda bajo el `TestMain` solo-loopback, al arrancar se afirma que **cada adaptador quedó en falso**. El fiscal se afirma por API: `GET /api/fiscal/cuits` → `"entorno":"falso"` (`fiscal/adaptadores/http/rutas.go:137`). Los demás no tienen ruta que los exponga, y agregarla sería una función nueva. Por eso se afirman con las líneas JSON del log de arranque que lee el test: `consulta EAN modo=falso`, `Drive modo=falso`, `Mercado Pago modo=falso`, `terminal tarjeta`, `ARCA modo=falso` con `wsaa`/`wsfe` sin URL externa e `impresora ruta=…` dentro del `t.TempDir()` (`cmd/server/main.go:318,376,398,399,411,523`). Si alguna falta o no dice `falso`, se mata y falla. El PIN, la sesión y el turno se preparan con las ayudas que ya existen (`fijarPINPrevio`, `sembrarSesion` y `POST /api/caja/turno/apertura`). La carga va por HTTP (`clienteAPI`). El corte es `Process.Kill()`, o sea SIGKILL. No hay ganchos en producción, ni variables nuevas, ni sleeps fijos: cada espera es «hasta que se cumpla la condición, con un tope de 10 a 15 s».
+**1. Corte real (black-box).** Se compila `./cmd/server` sin tags, igual que `make build`. El subproceso recibe un entorno armado desde cero que no hereda `os.Environ`: `POS_DIR_*` dentro de `t.TempDir()`, `POS_DIRECCION=127.0.0.1:0`, `POS_IMPRESORA=falso` (o una FIFO, ver (c)) y `POS_EAN`, `POS_MP`, `POS_ARCA`, `POS_DRIVE` y `POS_LLM` en `falso`. Lleva además `HTTP_PROXY` y `HTTPS_PROXY` apuntados a `127.0.0.1:1`, como cinturón: cualquier salida externa falla. Cada subproceso se mata en `t.Cleanup` (`Process.Kill` + `Wait`), aunque la prueba falle o se corte por `Fatal`. Como el subproceso no queda bajo el `TestMain` solo-loopback, al arrancar se afirma que **cada adaptador quedó en falso**. El fiscal se afirma por API: `GET /api/fiscal/cuits` → `"entorno":"falso"` (`fiscal/adaptadores/http/rutas.go:137`). Los demás no tienen ruta que los exponga, y agregarla sería una función nueva. Por eso se afirman con las líneas JSON del log de arranque que lee el test: `consulta EAN modo=falso`, `Drive modo=falso`, `Mercado Pago modo=falso`, `terminal tarjeta`, `ARCA modo=falso` con `wsaa`/`wsfe` sin URL externa e `impresora ruta=…` dentro del `t.TempDir()` (`cmd/server/main.go:318,376,398,399,411,523`). Si alguna falta o no dice `falso`, se mata y falla. `POS_LLM` no tiene línea de log al arrancar: lo cubren solo el entorno armado (`POS_LLM=falso`) y el proxy cerrado. El PIN, la sesión y el turno se preparan con las ayudas que ya existen (`fijarPINPrevio`, `sembrarSesion` y `POST /api/caja/turno/apertura`). La carga va por HTTP (`clienteAPI`). El corte es `Process.Kill()`, o sea SIGKILL. No hay ganchos en producción, ni variables nuevas, ni sleeps fijos: cada espera es «hasta que se cumpla la condición, con un tope de 10 a 15 s».
 - **(a) A mitad de venta** (`TestFallas_Kill9_AMitadDeVenta`, semillas fijas 1, 2 y 3). Antes de la carga se arman CUIT, PV y certificado de prueba con la ayuda de §8, más una cuenta de cobro de ese CUIT y un cliente con límite. Así las invariantes de comprobante corren sobre filas reales. Una goroutine manda en serie `escanear` + `cobrar`. Cada pedido usa un producto propio (precio único por índice) para saber a qué pedido corresponde cada venta y cuántos tramos lleva. Los medios se alternan entre efectivo, fiado y mixto efectivo + Transferencia Manual o Tarjeta Manual de esa cuenta: medios digitales que facturan (ADR 0040) y no hablan con MP. El test mata el proceso después de la respuesta número k (k ∈ [3,8]) más un retardo de 0 a 20 ms, ambos sacados de la semilla, mientras el pedido siguiente está en vuelo. Primero revisa la base con el proceso muerto, después rearranca y vuelve a revisar. Además se cumple esto: cantidad de respuestas 2xx ≤ ventas confirmadas ≤ pedidos de `cobrar` enviados. Nunca se reintenta a ciegas: después del corte, el test consulta el ticket en curso por la API antes de seguir. **Cobertura fiscal del corte:** el manejador de `VentaFacturacionPedida` solo escribe en la base. Después del rearranque se exige que se vacíe y que cada pago digital de una venta confirmada tenga **exactamente 1** comprobante. La **emisión** (`ComprobanteEmisionPedida`) no se exige vaciada, porque el WSFE falso olvida la numeración al reiniciarse (`fiscal/adaptadores/falso/wsfe.go`: `ultimoNro` en memoria) y el número siguiente choca con `comprobante_fiscal_numero`. Esa parte la cubren, en el mismo proceso, las pruebas de §3.
 - **(b) Cobro abierto** (`TestFallas_Kill9_CobroAbierto`, subcasos QR y Point). No depende del reloj de pared: QR usa el token `TEST-qr-vence-…`, que nunca aprueba, y Point usa `TEST-point-action-…`, que queda siempre pendiente con `action_required` (`pagos/adaptadores/falso/ordenes.go:23`, `point.go` `ver`). Se abre `POST /api/caja/ticket/cobro-qr` o `cobro-point` y se mata. Con el proceso muerto, el SQL muestra la venta `EsperandoPago` (no `EnCurso`: `ventaParaCobrar`, `pos/servicio/cobro_parcial.go:207`), un intento abierto y 0 `PAGO`. Al rearrancar, **antes** de terminar la venta:
   1. `cobrar` en efectivo mientras el intento sigue abierto se rechaza (`ErrCobroEnCurso`) sin crear nada.
@@ -102,12 +106,25 @@ Si algo peor aparece (turno con cierre anterior a la apertura, por ejemplo), se 
 6. `totalesBase` del original y del restaurado tienen que ser iguales: ventas por estado (cantidad y Σ), pagos por medio (cantidad y Σ), comprobantes por tipo y estado (cantidad y Σ) y saldo de cuenta corriente. El outbox se compara **por tipo y cantidad, sin estado**, y junto con la auditoría solo con `id ≤` el máximo del restaurado: entre el `VACUUM INTO` y la comparación, el original sigue procesando y agregando filas.
 7. `run` arranca sobre la carpeta restaurada y `GET /api/salud` responde 200. Después se **espera, con tope, a que se vacíe su outbox**, y recién ahí se corren `verificarInvariantes` y una segunda comparación de `totalesBase` contra el original (ventas, pagos, comprobantes y saldo de cuenta corriente iguales, y outbox por tipo y cantidad).
 
-**8 b. Corte entre el commit del Cierre Z y `RegistrarBackup`.** `BackupCierreZ` corre después del commit del Z, en el mismo pedido y no por el outbox (`backups/servicio/frase.go:94-123`, `main.go:377`). Ningún paso del arranque busca «Z sin fila en `backup`»: no hay reconciliación en `internal/backups`. `TestFallas_CorteEntreZYBackup` (en el mismo proceso, con un `ConBackup` que hace `panic` como el corte de `TestCobroQR_Reinicio_RNF08`, y después `reiniciar`) afirma lo que sí se garantiza:
-- el Z, sus ventas y sus totales quedan intactos;
-- no hay fila `backup` a medias ni un `.backup-*.tmp` tomado como backup;
-- el próximo Z crea su backup normal. Como los backups son completos, ese backup incluye los datos del Z cortado.
+**8 b. Corte entre el commit del Cierre Z y `RegistrarBackup`: es un error y se corrige** (decisión del Dueño delegado, vuelta 2). `BackupCierreZ` corre después del commit del Z, en el mismo pedido y no por el outbox (`backups/servicio/frase.go:94-123`, `main.go:377`). Si el proceso muere ahí, el Z queda cerrado sin fila en `backup` y el arranque no lo detecta. Así no hay aviso `BACKUP_NO_CREADO` (`contabilidad/dominio/salud.go:20,69`), y RN-07 y RF-75 quedan sin rastro.
 
-Lo que **no** pasa: no queda aviso de que a ese Z le falta su backup. Arreglarlo («al arrancar, rehacer o anotar como `FALLIDO` el backup del último Z que no tiene fila») es una función nueva, no la corrección de un error. Va a `docs/ideas.md` y se anota como hallazgo para el Dueño. No se implementa.
+- **Prueba** `TestFallas_CorteEntreZYBackup` (`// RN-07 RF-75`, en `cmd/server`):
+  1. `arrancar` con frase cargada, turno y ventas por API, y `apagar`.
+  2. El test cierra el Z con el servicio de contabilidad real sobre ese mismo archivo, con un `ConBackup` que hace `panic("corte")` y se recupera, igual que el corte de `TestCobroQR_Reinicio_RNF08`. Si armar ese servicio fuera del `run` resulta desproporcionado, el estado se siembra por SQL tal como lo deja el commit del Z (molde: `insertarMovimientoPendiente`, `cierre_test.go:215`), y se anota.
+  3. `arrancar` otra vez.
+
+  **Sin el arreglo falla:** 0 filas en `backup` para ese turno y ningún aviso en la ruta de salud (la que usa `salud_test.go`).
+  **Con el arreglo:**
+  - hay **exactamente 1** fila `backup` de ese turno, `FALLIDO` con `error = fallo_crear`;
+  - salud muestra `BACKUP_NO_CREADO` (`CodigoBackupNoCreado`);
+  - el Z, sus ventas y sus totales no cambian (`totalesBase` antes y después);
+  - un tercer arranque no agrega nada (lo respaldan `UNIQUE(turno_id)` y `backup_sin_reemplazo`, `0033_backup_drive.sql:9,22`);
+  - abrir un turno nuevo, venderle y cerrar su Z por API deja ese backup `CREADO` y saca el aviso.
+
+  **Caso negativo:** un Z que ya tiene su fila (`CREADO` o `SIN_FRASE`) no cambia al arrancar.
+- **Arreglo mínimo:** `AnotarZSinBackup(ctx)` en `backups/servicio`. Toma **solo el último** turno cerrado con Z; si no tiene fila en `backup`, llama al `RegistrarBackup` que ya existe (`servicio.go:191`) con `ruta=""` y un error de corte, y queda `FALLIDO`/`fallo_crear`. Los Z históricos sin fila no se tocan. No rehace el backup, no toca el Z ni sus totales, y no agrega migración, ruta, estado ni auditoría. Lo llama `run` después de migrar y de armar `svcBackups`, y antes de escuchar (junto a `RecuperarHuerfanos`, `main.go:525`). Si falla, se registra en el log con `Error` y el servidor arranca igual: el backup es informativo y no puede frenar la caja (offline primero). Si apareciera la necesidad de una migración, una ruta o un estado, se frena y se pregunta.
+- **Tabla del arreglo** (`backups/servicio/arranque_test.go`): último Z sin fila → 1 `FALLIDO`; último Z con fila → nada; sin turnos o con el último turno abierto sin Z → nada; Z viejo sin fila y último con fila → nada; dos llamadas → 1 fila.
+- **`docs/ideas.md`:** «al arrancar, rehacer el backup del Z cortado (y limpiar un `.posbkp` huérfano)». Es una función nueva y no se implementa.
 
 No se mide el plazo de 15 min de RNF-11.
 
@@ -121,7 +138,7 @@ No se mide el plazo de 15 min de RNF-11.
 
 Total: ≲ 35 s de reloj. Van en `make test` sin tag. Si en F3 la medición pasa de 40 s, se pasan a `//go:build fallas` con un destino `test-fallas` que llama `make test`. Andan igual sobre `/dev/shm`, porque SIGKILL no pierde la caché de páginas del kernel. La pérdida de luz real (lo que garantiza `synchronous=FULL`) es [Persona] y queda para T-PC6-17.
 
-- Módulos: solo pruebas en `cmd/server`, `pos/servicio` y `fiscal/servicio`. Puertos y adaptadores: sin cambios. Datos: sin migración. Estados (7.4): ninguna transición nueva; se verifican las de venta, intento y comprobante después de cada corte. Outbox: sin eventos nuevos. Frontend: no se toca.
+- Módulos: pruebas en `cmd/server`, `pos/servicio`, `fiscal/servicio`, `contabilidad` (Z y aviso de salud, solo lectura) y `backups`. El arreglo vive en `backups/servicio`, con su consulta en `backups/adaptadores/sqlite` y la llamada en `cmd/server/main.go` (§8 b). Puertos y adaptadores: sin cambios. Datos: sin migración; se usa la tabla `backup` tal como está. Estados (7.4): ninguna transición nueva; se verifican las de venta, intento y comprobante después de cada corte. Outbox: sin eventos nuevos. Frontend: no se toca.
 
 ## Contrato de la API
 **Sin cambios de API.** No se agregan ni cambian rutas, cuerpos, errores ni eventos de WebSocket. Las pruebas usan rutas que ya existen.
@@ -136,8 +153,9 @@ Ninguna. No se agrega nada a `docs/tareas/FRONTEND-PENDIENTE.md`, salvo que un a
 | `TestFallas_Kill9_CobroAbierto/{QR,Point}` | integración, subproceso | RNF-13, RN-12, CP-22, CP-36 | idem |
 | `TestFallas_AprobadoDuranteLaCaida/{QR,Point}` | integración | RNF-08, RNF-13, RN-12, CP-22 | `pos/servicio/fallas_caida_test.go` |
 | `TestFallas_RegistroPago_DiscoLlenoYBloqueo/{QR,Point}` | integración | RNF-14, RN-12 | `pos/servicio/fallas_disco_test.go` |
-| `TestFallas_CorteEntreZYBackup` | integración | RN-07, CP-19 | `contabilidad/servicio/fallas_backup_z_test.go` |
-| `TestFallas_Kill9_OutboxEntregando` | integración, subproceso | RNF-08, RN-13, ADR 0018 | idem |
+| `TestFallas_CorteEntreZYBackup` | integración, `run` | RN-07, RF-75, CP-19 | `cmd/server/fallas_backup_z_test.go` |
+| `TestAnotarZSinBackup` | tabla | RN-07, RF-75 | `backups/servicio/arranque_test.go` |
+| `TestFallas_Kill9_OutboxEntregando` | integración, subproceso | RNF-08, RN-13, ADR 0018 | `cmd/server/fallas_proceso_test.go` |
 | `TestFallas_DiscoLleno_SinVentaAMedias` | integración, SQLite | RNF-14 | `pos/servicio/fallas_disco_test.go` |
 | `TestFallas_BaseBloqueada` | integración, `run` | RNF-14 | `cmd/server/fallas_bloqueo_test.go` |
 | `TestFallas_RelojCorrido_Ventas` / `_Fiscal` | tabla | RNF-15, RN-10, CP-24 | `*/fallas_reloj_test.go` |
@@ -154,14 +172,16 @@ Cada prueba cita sus IDs en un comentario (`// RNF-14 RN-12 CP-30`). Los detalle
 
 ## Decisiones
 - ADR: ninguno. Propuestas al maestro: ninguna. Dependencias nuevas: ninguna; se usan `os/exec`, `syscall` y el driver que ya está.
-- Carriles: no se reservan números de migración, ADR ni propuesta. Zonas calientes: ninguna. Si un arreglo toca `pos/servicio/cobro*.go`, se toma `cobro`.
+- Carriles: no se reservan números de migración, ADR ni propuesta. Zonas calientes: ninguna (backups y `main.go` no son zona). Si un arreglo toca `pos/servicio/cobro*.go`, se toma `cobro`.
 - **Riesgo: alto**. Verifica el outbox, los cobros y el fiscal, y los arreglos posibles caerían ahí.
 
 ## Revisores previstos
-revisor-alcance, verificador, revisor-pruebas (riesgo alto), revisor-pagos (cobro y outbox), revisor-datos (SQL de las invariantes y transacciones), revisor-fiscal (§3, §4 y §7), revisor-seguridad (`cmd/server` y el entorno del subproceso, sin secretos ni red).
+revisor-alcance, verificador, revisor-pruebas (riesgo alto), revisor-pagos (cobro y outbox), revisor-datos (SQL de las invariantes y la consulta y la inserción del arreglo de §8 b sobre `backup`), revisor-fiscal (§3, §4 y §7), revisor-seguridad (`cmd/server`, el entorno del subproceso sin secretos ni red, y la llamada del arreglo en `main.go`).
 
 ## Fuera de alcance
-- Funciones, ganchos o variables de entorno nuevas en el binario.
+- Funciones, ganchos o variables de entorno nuevas en el binario. La única excepción es el arreglo de §8 b, que anota el error y no es una función nueva.
+- Rehacer al arrancar el backup del Z cortado y limpiar `.posbkp` huérfanos (va a `docs/ideas.md`).
+- Los Z históricos sin fila en `backup` (solo se mira el último).
 - Disco lleno del backup y del ticket.
 - Que la emisión fiscal se vacíe después de un SIGKILL entre procesos (por la limitación del falso).
 - El plazo de 15 min de RNF-11.
@@ -171,7 +191,7 @@ revisor-alcance, verificador, revisor-pruebas (riesgo alto), revisor-pagos (cobr
 ## Riesgos
 - Inestabilidad por tiempos: la mitigan las semillas fijas, invariantes que valen para cualquier punto de corte, esperas por condición con tope y la FIFO para el caso determinista.
 - El WSFE falso pierde estado al reiniciarse: en (a) se exige el comprobante (que solo usa la base), pero no la emisión, y se excluye `ComprobanteEmisionPedida` del drenaje (§1 a).
-- Z sin backup después de un corte: no se arregla acá porque sería una función nueva (§8 b, `docs/ideas.md`).
+- Arreglo de §8 b: podría marcar como `FALLIDO` un Z cuyo `.posbkp` sí llegó a escribirse antes del corte. Se acepta, porque el archivo sin fila no se puede verificar (sin tamaño ni sha256), y rehacerlo va a `docs/ideas.md`. Un error en la consulta del arranque nunca frena la caja: se registra y se sigue.
 - Subproceso huérfano o con red: se mata en `t.Cleanup`, se afirman los modos falsos al arrancar y se usan proxies cerrados (§1).
 - Que el tiempo pase el presupuesto: queda la salida con tag `fallas` (§9).
 - Que la compilación compartida deje basura: `TestMain` la borra; el `sync.Once` se crea bajo `os.TempDir()`.
@@ -188,5 +208,15 @@ revisor-alcance, verificador, revisor-pruebas (riesgo alto), revisor-pagos (cobr
 | 6 | Carrera en el paso 6 de §8 | §8 paso 6: outbox por tipo y cantidad, auditoría con `id ≤` máx. |
 | 7 | Drenaje, invariantes y totales después de restaurar | §8 paso 7 |
 | 8 | Reenvío después del éxito | §6: segundo envío → `ErrTicketVacioCobro`, nada nuevo |
-| 9 | Corte entre el Z y `RegistrarBackup` | §8 b: se prueba lo garantizado; el aviso faltante va a `docs/ideas.md` (sería una función nueva) |
+| 9 | Corte entre el Z y `RegistrarBackup` | §8 b: se corrige en esta tarea (ver vuelta 2) |
 | 10 | Subproceso fuera de solo-loopback | §1: `t.Cleanup` con Kill+Wait; fiscal por API y el resto por el log de arranque (no hay ruta que los exponga) |
+
+## Cambios de la Parada 1, vuelta 2
+| # | Pedido | Dónde quedó |
+| :--- | :--- | :--- |
+| 1 | `TestFallas_CorteEntreZYBackup` primero falla y después exige `FALLIDO`, el aviso, idempotencia, `CREADO` en el Z siguiente y el caso negativo | §8 b «Prueba» y Plan de pruebas |
+| 2 | Arreglo mínimo al arrancar, solo el último Z, con `RegistrarBackup` | §8 b «Arreglo mínimo» y la tabla `TestAnotarZSinBackup` |
+| 3 | Archivos de producción listados | Archivos (`backups/servicio`, `backups/adaptadores/sqlite`, `main.go`, `CHANGELOG.md`, `docs/ideas.md` solo para la idea) |
+| 4 | Coherencia | Módulos, Fuera de alcance, Riesgos, fila 9, revisores (`revisor-datos` y `revisor-seguridad` para el arreglo) |
+| 5 | Archivo de `Kill9_OutboxEntregando` | Plan de pruebas: `cmd/server/fallas_proceso_test.go` |
+| 6 | `POS_LLM` sin log de arranque | §1: lo cubren solo el entorno y el proxy cerrado |
