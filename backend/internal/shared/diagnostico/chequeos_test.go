@@ -57,7 +57,10 @@ func TestImpresora(t *testing.T) {
 		{"dispositivo y escribible", func(s *falso.Sistema) { s.Dispositivo("/dev/impresora-prueba") }, "/dev/impresora-prueba", d.OK, "/dev/impresora-prueba"},
 		{"no existe", func(*falso.Sistema) {}, "/dev/impresora-prueba", d.Falla, "/dev/impresora-prueba"},
 		{"es un archivo común", func(s *falso.Sistema) { s.Archivo("/dev/impresora-prueba", "", 0, 0, 0o660) }, "/dev/impresora-prueba", d.Falla, "dispositivo"},
-		{"sin permiso de escritura", func(s *falso.Sistema) { s.Dispositivo("/dev/impresora-prueba"); s.SinEscritura("/dev/impresora-prueba") }, "/dev/impresora-prueba", d.Falla, "permiso"},
+		{"sin permiso de escritura", func(s *falso.Sistema) {
+			s.Dispositivo("/dev/impresora-prueba")
+			s.SinEscritura("/dev/impresora-prueba")
+		}, "/dev/impresora-prueba", d.Falla, "permiso"},
 		{"simulada", func(*falso.Sistema) {}, "falso", d.Aviso, "simulada"},
 	}
 	for _, c := range casos {
