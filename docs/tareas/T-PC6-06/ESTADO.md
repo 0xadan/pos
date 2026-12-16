@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F3 — implementación |
-| Próximo paso | qa-pruebas escribe las pruebas; dev-backend implementa |
+| Fase actual | F4 — revisión (ronda 1) |
+| Próximo paso | consolidar 04-revision.md (alcance, seguridad, datos) y corregir |
 | Plan aprobado | sí (Dueño delegado, 2026-12-16, APROBADO a la primera) |
 | Commit base | 5b4bf5e3dc68adbb364bbb5120800b172356e2a1 |
 | Etapa | PC-6 |
@@ -25,3 +25,4 @@
 | 2026-12-16 | Claude Code (motor claude, carril c3) | F0 | Inicio; rama tarea/T-PC6-06 desde main 5b4bf5e |
 | 2026-12-16 | analista-requisitos / arquitecto | F1–F2 | 01-analisis.md y 02-plan.md (sin migración, sin ADR) |
 | 2026-12-16 | Dueño delegado (fable) | F2 | Plan APROBADO |
+| 2026-12-16 | qa-pruebas / dev-backend / orquestador | F3 | Pruebas en rojo, implementación, 2 pruebas corregidas; make test y lint verdes (414df62) |
