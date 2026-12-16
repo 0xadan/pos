@@ -705,11 +705,11 @@ import { aPedidoPago, armarTramo, cuentaInicial as cuentaInicialDe, ERRORES_POIN
   <div class="-mx-[0.25em] -mt-[0.25em] flex min-w-0 flex-1 flex-col gap-[0.875em] overflow-y-auto px-[0.25em] pt-[0.25em]">
 
     {#if errorVisible}
-      <p class="shrink-0 rounded-lg bg-red-50 px-4 py-2 font-medium text-red-700" role="alert">{errorVisible}</p>
+      <p class="shrink-0 rounded-lg bg-error-fondo px-4 py-2 font-medium text-error" role="alert">{errorVisible}</p>
     {/if}
 
     {#if paso === 'selector'}
-      <p class="text-base text-slate-600">Elegí el medio de pago:</p>
+      <p class="text-base text-tinta-2">Elegí el medio de pago:</p>
     {:else if paso === 'pin'}
       <CobroPin
         {cliente}

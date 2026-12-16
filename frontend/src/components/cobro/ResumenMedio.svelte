@@ -23,7 +23,7 @@
     <h3 class="text-[1.5em] leading-[1.2] font-bold text-tinta">{titulo}</h3>
   {/if}
   {#if texto || destacado}
-    <p class="text-[1em] text-[#3a3d40]">{texto}{#if destacado}<span class="font-semibold text-tinta">{destacado}</span>{/if}</p>
+    <p class="text-[1em] text-tinta-suave">{texto}{#if destacado}<span class="font-semibold text-tinta">{destacado}</span>{/if}</p>
   {/if}
   {@render children?.()}
 </div>

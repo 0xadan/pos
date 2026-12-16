@@ -19,8 +19,8 @@
     {#each lista as aviso (aviso.objeto)}
       <div
         class="flex items-center justify-between gap-3 rounded-lg border px-4 py-3 {aviso.estado === 'descartado'
-          ? 'border-red-300 bg-red-50 text-red-900'
-          : 'border-amber-300 bg-amber-50 text-amber-900'}"
+          ? 'border-error-borde bg-error-fondo text-error-texto'
+          : 'border-aviso-borde bg-aviso-fondo text-aviso-texto'}"
         role="alert"
         data-testid="aviso-impresora-{aviso.objeto}"
       >

@@ -254,7 +254,7 @@ test('espera de Point y rechazo: «Pasá la tarjeta por el Point» y «El Point 
     await expect(titulo).toHaveText('El Point rechazó la tarjeta', { timeout: 40_000 })
     const texto = espera.getByTestId('estado-espera-texto')
     await expect(texto).toHaveText('No se cobró nada. Probá con otra tarjeta u otro medio.')
-    await expect(texto).toHaveCSS('color', 'rgb(58, 61, 64)')
+    await expect(texto).toHaveCSS('color', 'rgb(59, 65, 57)')
     const icono = espera.getByTestId('estado-espera-icono')
     await expect(icono).toHaveText('✕')
     await expect(icono).toHaveAttribute('data-tono', 'error')

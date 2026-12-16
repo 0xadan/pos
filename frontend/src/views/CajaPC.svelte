@@ -775,7 +775,7 @@
     : 'max-w-4xl overflow-y-auto pt-4 pb-10'}"
 >
   {#if teclado.estado.carga === 'error'}
-    <div class="mt-4 flex items-center justify-between gap-3 rounded-lg bg-red-50 px-4 py-3 text-red-800" role="alert">
+    <div class="mt-4 flex items-center justify-between gap-3 rounded-lg bg-error-fondo px-4 py-3 text-error-texto" role="alert">
       <span class="text-lg font-medium">{teclado.estado.error}</span>
       <button type="button" class="rounded-lg px-3 py-2 underline" tabindex="-1" onclick={() => void teclado.cargar()}>Reintentar</button>
     </div>
@@ -970,13 +970,13 @@
     />
   {:else if turno.estado.carga === 'error'}
     <div class="mt-10 text-center">
-      <p class="text-xl text-red-700">No se pudo saber si la caja está abierta.</p>
+      <p class="text-xl text-error">No se pudo saber si la caja está abierta.</p>
       <button type="button" class="mt-4 rounded-lg px-4 py-3 text-lg underline" tabindex="-1" onclick={() => void turno.cargar()}>
         Reintentar (Enter)
       </button>
     </div>
   {:else}
-    <p class="mt-10 text-center text-lg text-slate-600">Cargando…</p>
+    <p class="mt-10 text-center text-lg text-tinta-2">Cargando…</p>
   {/if}
 
   <!-- El lienzo no dibuja la fila «H Ayuda · Pruebas»: la ayuda está en «Caja y cierres» y las pruebas en Gestión. -->

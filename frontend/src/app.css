@@ -154,11 +154,11 @@ textarea {
   /* Como el lienzo (CajaTeclas.dc.html): relleno, radio, borde inferior de 2 px y sombra. */
   padding: 0.1em 0.45em;
   border-radius: 5px;
-  background: #ffe27a;
-  border: 1px solid #b08a00;
+  background: var(--color-tecla-fondo);
+  border: 1px solid var(--color-tecla-borde);
   border-bottom-width: 2px;
   box-shadow: 0 1px 3px rgb(27 29 31 / 0.25);
-  color: #1b1d1f;
+  color: var(--color-tinta);
   /* Una sola pila para todas las teclas (caja, ayuda H): la de @theme. */
   font-family: var(--font-caja-mono);
   font-size: 0.8em;
@@ -183,14 +183,14 @@ textarea {
    (.aro-foco en la raíz de la caja) hasta que la tanda 1 lo active. */
 /* .sin-aro: campos cuyo recuadro ya dibuja el foco (p. ej. «Efectivo recibido»). */
 .aro-foco :focus-visible:not(.sin-aro) {
-  outline: 3px solid var(--color-foco, #1f4fa3);
+  outline: 3px solid var(--color-foco);
   outline-offset: 2px;
 }
 /* Campos dentro de los modales (cobro y caja, marco/MarcoModal): foco del sistema para campos (borde azul + halo), no aro. */
 .marco-modal :is(input, select, textarea):focus-visible:not(.sin-aro) {
   outline: none;
-  border-color: var(--color-foco, #1f4fa3);
-  box-shadow: 0 0 0 1.5px var(--color-foco, #1f4fa3), 0 0 0 5.5px var(--color-foco-halo, #c9d8f2);
+  border-color: var(--color-foco);
+  box-shadow: 0 0 0 1.5px var(--color-foco), 0 0 0 5.5px var(--color-foco-halo);
 }
 
 /* Foco de campo en gestión (lienzo ProductoFicha): borde 2,5 px azul + halo 4 px #C9D8F2, no el aro doble de
@@ -221,14 +221,14 @@ textarea {
    al 50 % de la base de Tailwind. */
 .gestion ::placeholder,
 .marco-modal ::placeholder {
-  color: #757575;
+  color: var(--color-tinta-3);
   opacity: 1;
 }
 
 /* Piezas de los modales de la caja (T-DIS-04 tanda 0; relevamiento «Marco común»). Medidas del lienzo en em
    sobre el tamaño de letra de cada pieza (px ÷ font-size). En la capa components: las utilidades las pisan. */
 @layer components {
-  /* Primario: 60 px, padding 0 26, radio 12, negro, 20/700. */
+  /* Primario: 60 px, padding 0 26, radio 12, verde marca, 20/700. */
   .boton-primario {
     display: inline-flex;
     align-items: center;
@@ -237,7 +237,7 @@ textarea {
     height: 3em;
     padding: 0 1.3em;
     border-radius: 0.6em;
-    background: var(--color-tinta);
+    background: var(--color-marca);
     color: #fff;
     font-size: 1.25em;
     font-weight: 700;
@@ -292,7 +292,7 @@ textarea {
     color: var(--color-error);
   }
   .boton-primario:hover:not(:disabled) {
-    background: #000;
+    background: var(--color-marca-oscuro);
   }
   .boton-peligro:hover:not(:disabled) {
     background: #8a1d17;

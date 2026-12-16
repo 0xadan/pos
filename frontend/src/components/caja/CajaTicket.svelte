@@ -189,7 +189,7 @@
             </div>
           {/if}
           <div class="flex items-center gap-[0.6em] text-[1.125em]">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#6F7276" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 6v12M6 6v12M9 6v12M12 6v12M15 6v12M18 6v12M21 6v12"></path></svg>
+            <svg class="text-tinta-3" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 6v12M6 6v12M9 6v12M12 6v12M15 6v12M18 6v12M21 6v12"></path></svg>
             Escaneá un producto para empezar otra venta
           </div>
         </li>

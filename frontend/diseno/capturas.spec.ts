@@ -105,15 +105,15 @@ async function ticketConItems(page: Page): Promise<void> {
   }
 }
 
-async function cuentaManual(page: Page): Promise<number> {
+async function cuentaManual(page: Page, nombre = 'Mercado Pago Adán'): Promise<number> {
   const r = await page.request.get('/api/cuentas-cobro?incluir_bajas=1')
   const { cuentas } = (await r.json()) as { cuentas: Array<{ id: number; nombre: string }> }
-  const existe = cuentas.find((c) => c.nombre === 'Mercado Pago Adán')
+  const existe = cuentas.find((c) => c.nombre === nombre)
   if (existe) return existe.id
   const c = (await post(page, '/api/cuentas-cobro', {
     cuit: CUIT_FACTURABLE,
     tipo: 'MANUAL',
-    nombre: 'Mercado Pago Adán',
+    nombre,
     alias: null,
     cvu: null,
     terminal_id: null,
@@ -445,7 +445,9 @@ test('44 cobros iluminado almacen', async ({ page }) => {
   const uid = String(Date.now())
   await cajaLista(page)
   await ticketConItems(page)
-  const id = await cuentaManual(page)
+  // Una cuenta propia por resolución: la del 1366 ya tiene cobros y no admite otra cuenta de Mercado Pago.
+  const ancho = page.viewportSize()?.width ?? 0
+  const id = await cuentaManual(page, ancho >= 1600 ? 'Mercado Pago Adán 1920' : 'Mercado Pago Adán')
   await post(page, `/api/cuentas-cobro/${id}/mp`, { token: `TEST-usuario-${uid}-inicial`, pin: PIN_E2E })
   await page.request.put(`/api/cuentas-cobro/${id}/cobros`, { headers: ORIGEN_HDR, data: { ver_cobros: true, sonido_cobros: false, pin: PIN_E2E } })
   await page.reload()

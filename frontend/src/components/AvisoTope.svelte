@@ -10,8 +10,8 @@
 
 {#if resumen.recordatorio}
   <div class="rounded-[12px] border border-aviso-borde bg-aviso-fondo p-[1em]" role="status" aria-label="Recategorización">
-    <p class="text-lg font-semibold text-amber-900">{textoRecordatorio(resumen.recordatorio.vence)}</p>
-    <ul class="mt-2 space-y-1 text-base text-slate-800">
+    <p class="text-lg font-semibold text-aviso-texto">{textoRecordatorio(resumen.recordatorio.vence)}</p>
+    <ul class="mt-2 space-y-1 text-base text-tinta">
       {#each resumen.cuits as c (c.cuit)}
         <li class="flex flex-wrap items-center gap-3">
           <span class="font-semibold" title={c.cuit}>{c.razonSocial || c.cuit}</span>
@@ -20,6 +20,6 @@
         </li>
       {/each}
     </ul>
-    <button type="button" class="mt-3 min-h-11 rounded-lg bg-amber-900 px-4 py-2 font-semibold text-white" tabindex="-1" onclick={onEntendido}>Entendido</button>
+    <button type="button" class="mt-3 min-h-11 rounded-lg bg-aviso-texto px-4 py-2 font-semibold text-white" tabindex="-1" onclick={onEntendido}>Entendido</button>
   </div>
 {/if}

@@ -37,7 +37,7 @@
       onmousedown={(ev) => ev.preventDefault()}
       onclick={() => onTocar(it.medio)}
       class="flex h-[3.2942em] items-center gap-[0.706em] rounded-[0.706em] border px-[0.8235em] text-left text-[1.0625em] font-semibold disabled:cursor-default {it.elegido
-        ? 'border-tinta bg-tinta text-white'
+        ? 'border-marca bg-marca text-white'
         : 'border-borde bg-white text-tinta'} {it.elegido ? '' : it.deshabilitado ? 'border-dashed bg-fondo text-tinta-3' : 'hover:bg-fondo'}"
     >
       <span class="flex-1">{it.etiqueta}</span>

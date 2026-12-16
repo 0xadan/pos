@@ -49,7 +49,7 @@
     {visual.icono}
   </div>
   <h3 class="text-[1.5em] leading-[1.2] font-bold text-tinta" data-testid="estado-espera-titulo">{visual.titulo}</h3>
-  <p class="text-[1em] leading-[1.2] tabular-nums text-[#3a3d40]" data-testid="estado-espera-texto">
+  <p class="text-[1em] leading-[1.2] tabular-nums text-tinta-suave" data-testid="estado-espera-texto">
     {visual.texto}{#if visual.destacado}<span data-testid={idDestacado}>{visual.destacado}</span>{/if}
   </p>
   {@render detalle?.()}

@@ -30,7 +30,7 @@
       aria-current={elegido ? 'true' : undefined}
       data-testid="espera-medio-{m.id}"
       class="flex h-[3.2941em] shrink-0 cursor-default items-center rounded-[0.7059em] border px-[0.8235em] text-left text-[1.0625em] font-semibold {elegido
-        ? 'border-tinta bg-tinta text-white'
+        ? 'border-marca bg-marca text-white'
         : 'border-borde bg-white text-tinta'}"
     >
       {m.nombre}
@@ -46,7 +46,7 @@
       type="button"
       tabindex="-1"
       disabled
-      class="h-[3.2em] shrink-0 cursor-default rounded-[0.6667em] border border-dashed border-borde-fuerte bg-white text-[0.9375em] font-semibold text-[#3a3d40]"
+      class="h-[3.2em] shrink-0 cursor-default rounded-[0.6667em] border border-dashed border-borde-fuerte bg-white text-[0.9375em] font-semibold text-tinta-suave"
     >
       + Pagar una parte con otro medio
     </button>

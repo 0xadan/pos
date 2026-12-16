@@ -146,22 +146,22 @@
       <AvisoImpresora avisos={avisosImpresora} onCerrar={onCerrarImpresora} />
     {:else if actual === 'qr'}
       {#each qrPagados as p (p.ventaId)}
-        <p class="rounded-xl border-2 border-amber-500 bg-amber-100 px-5 py-3 text-lg font-bold text-amber-950" role="alert" data-testid="aviso-qr-pagado">
+        <p class="rounded-xl border-2 border-aviso-borde bg-aviso-fondo px-5 py-3 text-lg font-bold text-aviso-texto" role="alert" data-testid="aviso-qr-pagado">
           {p.mensaje} (ticket #{p.numeroTicket})
         </p>
       {/each}
       {#each qrSinVenta as p (p.intentoId)}
-        <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-red-500 bg-red-50 px-5 py-3 text-lg font-bold text-red-900" role="alert" data-testid="aviso-qr-sin-venta">
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-error bg-error-fondo px-5 py-3 text-lg font-bold text-error-texto" role="alert" data-testid="aviso-qr-sin-venta">
           <span>{p.mensaje} (ticket #{p.numeroTicket})</span>
-          <button type="button" tabindex="-1" class="min-h-[44px] rounded-lg border border-red-400 bg-white px-4 py-2" onmousedown={(ev) => ev.preventDefault()} onclick={() => onEntendidoQR(p.intentoId)}>
+          <button type="button" tabindex="-1" class="min-h-[44px] rounded-lg border border-error-borde bg-white px-4 py-2" onmousedown={(ev) => ev.preventDefault()} onclick={() => onEntendidoQR(p.intentoId)}>
             Entendido
           </button>
         </div>
       {/each}
       {#if qrNoCobrado}
-        <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-red-500 bg-red-50 px-5 py-3 text-lg font-bold text-red-900" role="alert" data-testid="aviso-qr-no-cobrado">
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-error bg-error-fondo px-5 py-3 text-lg font-bold text-error-texto" role="alert" data-testid="aviso-qr-no-cobrado">
           <span>{qrNoCobrado}</span>
-          <button type="button" tabindex="-1" class="min-h-[44px] rounded-lg border border-red-400 bg-white px-4 py-2" onmousedown={(ev) => ev.preventDefault()} onclick={onCerrarNoCobrado}>
+          <button type="button" tabindex="-1" class="min-h-[44px] rounded-lg border border-error-borde bg-white px-4 py-2" onmousedown={(ev) => ev.preventDefault()} onclick={onCerrarNoCobrado}>
             Cerrar
           </button>
         </div>
@@ -170,7 +170,7 @@
       <AvisoTope resumen={resumenTope} onEntendido={topeEntendido} />
     {:else if actual === 'reimpresion' && mensajeReimpresion}
       <div
-        class="rounded-[10px] px-4 py-3 text-lg font-medium {mensajeReimpresion.error ? 'bg-error-fondo text-error-texto' : 'bg-sky-50 text-sky-900'}"
+        class="rounded-[10px] px-4 py-3 text-lg font-medium {mensajeReimpresion.error ? 'bg-error-fondo text-error-texto' : 'bg-info-fondo text-info-texto'}"
         role="status"
         data-testid="mensaje-reimpresion"
       >{mensajeReimpresion.texto}</div>
@@ -187,7 +187,7 @@
       </div>
     {/if}
     {#if ocultos > 0}
-      <p class="self-end rounded-full bg-tinta px-3 py-1 text-sm font-semibold text-white" data-testid="avisos-ocultos" aria-label={textoOcultos} title={textoOcultos}>
+      <p class="self-end rounded-full bg-marca px-3 py-1 text-sm font-semibold text-white" data-testid="avisos-ocultos" aria-label={textoOcultos} title={textoOcultos}>
         +{ocultos} {ocultos === 1 ? 'aviso' : 'avisos'}
       </p>
     {/if}

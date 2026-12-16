@@ -35,7 +35,7 @@
       disabled={enviando}
       onmousedown={sinFoco}
       onclick={() => (abierto = !abierto)}
-      class="h-[3.2em] rounded-[0.667em] border border-dashed border-borde-fuerte bg-white text-[0.9375em] font-semibold text-[#3A3D40] hover:bg-fondo disabled:opacity-60 {enPie ? 'max-w-[11em] px-[0.8em] leading-tight' : 'w-full whitespace-nowrap px-[0.4em]'}"
+      class="h-[3.2em] rounded-[0.667em] border border-dashed border-borde-fuerte bg-white text-[0.9375em] font-semibold text-tinta-suave hover:bg-fondo disabled:opacity-60 {enPie ? 'max-w-[11em] px-[0.8em] leading-tight' : 'w-full whitespace-nowrap px-[0.4em]'}"
     >
       + Pagar una parte con otro medio
     </button>

@@ -146,7 +146,7 @@
     {#each puntos as lleno, i (i)}
       <span
         aria-hidden="true"
-        class="h-[1.25em] w-[1.25em] rounded-full {lleno ? 'bg-tinta' : 'border-2 border-punto-vacio'}"
+        class="h-[1.25em] w-[1.25em] rounded-full {lleno ? 'bg-marca' : 'border-2 border-punto-vacio'}"
         data-lleno={lleno}
       ></span>
     {/each}

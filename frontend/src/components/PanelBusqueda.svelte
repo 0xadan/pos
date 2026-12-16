@@ -131,7 +131,7 @@
               aria-selected={elegida}
               tabindex="-1"
               class="flex min-h-[3em] cursor-pointer items-center justify-between gap-[1em] rounded-[8px] px-[0.75em] py-[0.3em] text-[1.0625em] {elegida
-                ? 'bg-[#fcefd9] font-bold'
+                ? 'bg-aviso-fondo font-bold'
                 : 'hover:bg-suave'}"
               onmousedown={retenerFoco}
               onclick={() => onElegir(i)}

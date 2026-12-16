@@ -24,7 +24,7 @@
   const codigo = $derived(producto.tipo === 'PESABLE' ? producto.plu : producto.tipo === 'PRECIO_LIBRE' ? producto.codigoGenerico : null)
   const pie = $derived(piePrecio(producto))
   const claseDePie = $derived(
-    producto.tipo === 'PESABLE' && pie === 'Sin precio/kg' ? 'font-medium text-amber-700' : producto.tipo === 'NORMAL' ? 'font-bold text-tinta' : 'text-tinta-2',
+    producto.tipo === 'PESABLE' && pie === 'Sin precio/kg' ? 'font-medium text-aviso' : producto.tipo === 'NORMAL' ? 'font-bold text-tinta' : 'text-tinta-2',
   )
 </script>
 

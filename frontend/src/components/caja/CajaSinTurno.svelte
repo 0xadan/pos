@@ -35,7 +35,7 @@
   <p class="text-[1.5em] font-bold text-tinta">Sin turno abierto</p>
   <button
     type="button"
-    class="min-h-[56px] min-w-[16em] rounded-[12px] bg-tinta px-[1.5em] py-[0.75em] text-[1.25em] font-semibold text-white hover:opacity-90"
+    class="min-h-[56px] min-w-[16em] rounded-[12px] bg-marca px-[1.5em] py-[0.75em] text-[1.25em] font-semibold text-white hover:opacity-90"
     tabindex="-1"
     onmousedown={(ev) => ev.preventDefault()}
     onclick={onAbrirTurno}

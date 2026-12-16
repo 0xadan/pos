@@ -26,7 +26,7 @@
   const verbo = $derived(simple ? 'Cobrar' : etiqueta)
 </script>
 
-<div class="flex-1 text-[0.875em] font-semibold text-indigo-700">
+<div class="flex-1 text-[0.875em] font-semibold text-foco">
   {#if totalConRecargo !== null}
     <span data-testid="cobro-total-con-recargo">Total a cobrar: {totalConRecargo}</span>
   {/if}
@@ -53,8 +53,8 @@
 >
   {#if enviando}
     <span>Confirmando…</span>
-  {:else if !simple}
-    <span>{etiqueta}</span>
+  {:else}
+    <span>{simple ? 'Cobrar' : etiqueta}</span>
   {/if}
   <kbd>Enter</kbd>
   <span data-testid="cobro-total" class="tabular-nums">{total}</span>

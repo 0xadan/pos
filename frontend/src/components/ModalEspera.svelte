@@ -103,7 +103,7 @@
               type="button"
               tabindex="-1"
               disabled={enviando}
-              class="h-[3.5em] shrink-0 rounded-[0.625em] bg-tinta px-[1.25em] font-bold text-white hover:bg-black disabled:opacity-60"
+              class="h-[3.5em] shrink-0 rounded-[0.625em] bg-marca px-[1.25em] font-bold text-white hover:bg-marca-oscuro disabled:opacity-60"
               onclick={(ev) => {
                 ev.stopPropagation()
                 onSeleccionar(i)
