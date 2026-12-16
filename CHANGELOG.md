@@ -185,6 +185,7 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ### Corregido
 - **Si ARCA está lento, el cajón y el ticket ya no esperan.** Antes, una factura que tardaba, o varias atrasadas al volver internet, demoraban el cajón de la venta siguiente. Ahora las facturas van por su propia cola. Ver `docs/decisiones/0074-carriles-outbox.md`.
+- **Volver atrás o restaurar un backup avisa qué se va a borrar.** Si después del backup hubo ventas, facturas enviadas a ARCA o movimientos de cuenta corriente, dice cuántos son y pide escribir VOLVER para seguir. Si no hubo nada, no pregunta.
 - **Un error en la configuración de los informes ya no impide abrir la caja** (`rentabilidad.json`, `combos.json` y `salud.json`). El programa arranca con los valores de fábrica y lo anota en el registro. Ver `docs/decisiones/0075-config-informes-no-cierra-la-caja.md`.
 - Cierre PC-6: **dos pruebas de pantalla ya no fallan seguido en el control automático de GitHub** (la de cobros recibidos miraba el título antes de que terminara de cambiar la pantalla y la de la factura impresa podía leer la factura anterior). Ahora esperan la pantalla nueva y la factura nueva. No cambia el programa.
 - Cierre PC-6: **una prueba automática ya no falla de vez en cuando sin motivo** (no cambia nada del programa). La prueba que revisa que el PIN no aparezca en los registros confundía los números al azar de una carpeta temporal con el PIN de prueba; ahora no mira esas carpetas y sigue encontrando el PIN en cualquier otro lugar.
