@@ -60,6 +60,20 @@ var (
 	ErrBoletaMuyGrande = errors.New("la foto de la boleta es muy pesada")
 )
 
+// Lectura de listas de corredores (RF-17, RN-24, T-PC6-01).
+var (
+	ErrListaInvalida     = errors.New("el archivo de la lista no es válido")
+	ErrListaMuyGrande    = errors.New("el archivo de la lista es muy pesado")
+	ErrLeyendoLista      = errors.New("ya se está leyendo una lista")
+	ErrListaNoExiste     = errors.New("la lista no existe")
+	ErrListaVencida      = errors.New("pasaron más de 24 horas desde que se leyó la lista")
+	ErrListaYaCargada    = errors.New("esa lista ya se guardó")
+	ErrListaRepetida     = errors.New("ese mismo archivo ya se cargó como lista")
+	ErrTopeLecturasLista = errors.New("se llegó al tope de lecturas de listas de hoy")
+	// ErrListaOtroProveedor: la lista se leyó para otro proveedor que el de la confirmación.
+	ErrListaOtroProveedor = errors.New("la lista se leyó para otro proveedor")
+)
+
 // ErrorCompra es un error del catálogo al registrar la compra o validar el proveedor, ya
 // traducido por el adaptador: lleva el código de API y el mensaje para el Dueño (T-PC5-09).
 type ErrorCompra struct {

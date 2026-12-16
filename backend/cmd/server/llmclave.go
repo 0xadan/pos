@@ -50,7 +50,7 @@ var errArgumentos = errors.New("argumentos desconocidos")
 // armarIA arma el servicio de la IA con el adaptador del LLM elegido por
 // POS_LLM. Lo comparten el servidor y llm-clave (que no lee el catálogo:
 // catalogo puede ir nil).
-func armarIA(ctx context.Context, ini *arranque, llm string, cfgIA ia.Config, habilitada bool, catalogo ia.LectorCatalogo, fotos ia.FotosCatalogo, boletas ia.CatalogoBoleta, archivoBoletas ia.ArchivoBoletas, logger *slog.Logger) (*ia.Servicio, error) {
+func armarIA(ctx context.Context, ini *arranque, llm string, cfgIA ia.Config, habilitada bool, catalogo ia.LectorCatalogo, fotos ia.FotosCatalogo, boletas ia.CatalogoBoleta, archivoBoletas ia.ArchivoBoletas, listas ia.CatalogoLista, archivoListas ia.ArchivoListas, logger *slog.Logger) (*ia.Servicio, error) {
 	cif, err := cifrado.NuevoCifrador(ini.clave)
 	if err != nil {
 		return nil, err
@@ -80,6 +80,10 @@ func armarIA(ctx context.Context, ini *arranque, llm string, cfgIA ia.Config, ha
 	// Boletas (T-PC5-09, RF-41): solo el servidor las cablea; llm-clave no lee boletas.
 	if boletas != nil && archivoBoletas != nil {
 		d.Boletas, d.ArchivoBoletas, d.Lecturas = boletas, archivoBoletas, iasqlite.NuevoLecturas(ini.base)
+	}
+	// Listas de corredores (T-PC6-01, RF-17): igual, solo el servidor.
+	if listas != nil && archivoListas != nil {
+		d.Listas, d.ArchivoListas, d.LecturasLista = listas, archivoListas, iasqlite.NuevoLecturasLista(ini.base)
 	}
 	return ia.Nuevo(d), nil
 }
@@ -174,7 +178,7 @@ func runLLMClave(ctx context.Context, getenv func(string) string, lector LectorP
 		return usuarios.ErrPINSinConfigurar
 	}
 	// La configuración de la IA no hace falta para la clave: valores por defecto.
-	svc, err := armarIA(ctx, ini, cfg.LLM, ia.ConfigPorDefecto(), false, nil, nil, nil, nil, logger)
+	svc, err := armarIA(ctx, ini, cfg.LLM, ia.ConfigPorDefecto(), false, nil, nil, nil, nil, nil, nil, logger)
 	if err != nil {
 		logger.Error("IA por terminal: no se pudo preparar el servicio", "error", err)
 		fmt.Fprintln(stderr, txtClaveIANoCambio)
