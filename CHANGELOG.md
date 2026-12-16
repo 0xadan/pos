@@ -4,6 +4,12 @@ Cambios visibles para el Dueño, en orden cronológico inverso. Formato basado e
 
 ## [Sin publicar]
 ### Agregado
+- T-PC6-05: **vencimientos y precios desactualizados** (solo por dentro; la pantalla llega después).
+  - Cada producto puede llevar una nota corta de vencimiento (por ejemplo «vence 20/1, 6 unidades», hasta 120 letras). Se carga desde la ficha, no pide PIN y no cambia el precio ni la fecha del precio. Dejándola vacía se borra. La pueden cargar el Cajero y el Dueño.
+  - El Dueño puede pedir la lista de productos cuyo precio no se toca hace más de X días, con el más viejo primero y el total de productos afectados. Solo entran los productos normales y pesables activos; los de precio libre no. Cuenta desde el último cambio de precio: cambiarlo a mano, por porcentaje, con la importación de StarPOS o por kilo lo saca de la lista. Cambiar el costo o categorizar no lo saca. Los productos importados de StarPOS cuentan desde su alta hasta que se les cambie el precio.
+  - X es el valor `precio_desactualizado_dias` (30 por defecto). Ahora se cambia desde Configuración con tu PIN, aplica al instante y queda anotado en la auditoría.
+  - **Aviso:** `precio_desactualizado_dias` tiene que estar entre 1 y 365. Si el archivo de configuración (en producción, `/var/lib/pos/config/features.json`) tiene otro número, el programa no arranca y te dice cuál es. Revisalo antes de actualizar.
+  - Ver `docs/tareas/T-PC6-05/02-plan.md`.
 - T-PC6-06: **tablero de auditoría por API** (solo por dentro; la pantalla llega después, así que por ahora se consulta con la API).
   - Podés pedir el registro de las acciones sensibles de un período (hasta un año, con fecha de hoy en hora argentina), del más nuevo al más viejo y de a páginas.
   - Filtros por fecha, por acción y por usuario. El filtro de usuario incluye también a los que ya dimos de baja.

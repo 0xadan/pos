@@ -520,3 +520,27 @@ func TestFeatures_AsistenteEnabled(t *testing.T) {
 		t.Errorf("config/features.json asistente_enabled = %v; quiero false", crudo["asistente_enabled"])
 	}
 }
+
+// RF-45, RN-21, 10.5 (T-PC6-05): precio_desactualizado_dias va de 1 a 365; 0, negativo
+// o más de 365 se rechazan (Decodificar es la vía del guardado de Configuración).
+func TestDecodificar_PrecioDesactualizadoDias(t *testing.T) {
+	for _, v := range []string{"1", "30", "365"} {
+		t.Run("válido "+v, func(t *testing.T) {
+			f, err := flags.Decodificar(mutar(t, func(m map[string]any) { m["precio_desactualizado_dias"] = json.Number(v) }))
+			if err != nil || strconv.Itoa(f.PrecioDesactualizadoDias) != v {
+				t.Errorf("Decodificar(%s) = %d, %v", v, f.PrecioDesactualizadoDias, err)
+			}
+		})
+	}
+	for _, v := range []string{"0", "366", "-1", "-30", "1.5"} {
+		t.Run("inválido "+v, func(t *testing.T) {
+			_, err := flags.Decodificar(mutar(t, func(m map[string]any) { m["precio_desactualizado_dias"] = json.Number(v) }))
+			if err == nil {
+				t.Fatalf("Decodificar(%s) no devolvió error", v)
+			}
+			if !strings.Contains(err.Error(), "precio_desactualizado_dias") {
+				t.Errorf("el error no nombra la clave: %v", err)
+			}
+		})
+	}
+}

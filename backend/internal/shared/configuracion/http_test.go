@@ -414,3 +414,54 @@ func TestAPIConfig_PINDueno_RF26(t *testing.T) {
 	}
 	a.sinPINEnSalidas()
 }
+
+// RF-45 RN-21 @PC-6 (T-PC6-05): X de «precios desactualizados» se cambia con PIN, aplica al
+// instante, queda auditado (CONFIGURACION_CAMBIADA) y se valida de 1 a 365.
+func TestConfiguracion_PrecioDesactualizadoDias(t *testing.T) {
+	a := nuevaAPIConfig(t)
+	const clave = "precio_desactualizado_dias"
+	if v := a.secciones()["flags"].Valores[clave]; v != float64(30) {
+		t.Fatalf("%s inicial = %v; quiero 30", clave, v)
+	}
+
+	// PIN incorrecto: 403 y nada cambia.
+	s, b := a.pedir("PUT", "/api/configuracion/flags", a.cuerpo("flags", pinMalo, map[string]any{clave: 45}), pedidoAPI{})
+	a.quiereError(s, b, http.StatusForbidden, "pin_incorrecto")
+	if v := a.secciones()["flags"].Valores[clave]; v != float64(30) || a.contar("CONFIGURACION_CAMBIADA") != 0 {
+		t.Errorf("tras PIN malo: valor %v, auditoría %d; quiero 30 y 0", v, a.contar("CONFIGURACION_CAMBIADA"))
+	}
+
+	// Fuera de rango: 400 con el PIN correcto, sin guardar ni auditar.
+	for _, malo := range []int{0, 366, -1} {
+		s, b := a.pedir("PUT", "/api/configuracion/flags", a.cuerpo("flags", pin, map[string]any{clave: malo}), pedidoAPI{})
+		a.quiereError(s, b, http.StatusBadRequest, "datos_invalidos")
+	}
+	if v := a.secciones()["flags"].Valores[clave]; v != float64(30) || a.contar("CONFIGURACION_CAMBIADA") != 0 {
+		t.Errorf("tras fuera de rango: valor %v, auditoría %d; quiero 30 y 0", v, a.contar("CONFIGURACION_CAMBIADA"))
+	}
+
+	// Con PIN: guarda, aplica al instante y audita una vez; los bordes 1 y 365 entran.
+	r := a.resultado(a.pedir("PUT", "/api/configuracion/flags", a.cuerpo("flags", pin, map[string]any{clave: 45}), pedidoAPI{}))
+	if r.SinCambios || r.PendienteReinicio {
+		t.Errorf("resultado = %+v; quiero guardado sin reinicio (aplica instante)", r)
+	}
+	if v := a.secciones()["flags"].Valores[clave]; v != float64(45) {
+		t.Errorf("%s = %v; quiero 45", clave, v)
+	}
+	if n := len(a.aplicados); n == 0 || a.aplicados[n-1].PrecioDesactualizadoDias != 45 {
+		t.Errorf("aplicados = %+v; quiero el último con 45", a.aplicados)
+	}
+	if n := a.contar("CONFIGURACION_CAMBIADA"); n != 1 {
+		t.Errorf("auditoría = %d; quiero 1", n)
+	}
+	for _, borde := range []int{1, 365} {
+		a.resultado(a.pedir("PUT", "/api/configuracion/flags", a.cuerpo("flags", pin, map[string]any{clave: borde}), pedidoAPI{}))
+		if v := a.secciones()["flags"].Valores[clave]; v != float64(borde) {
+			t.Errorf("%s = %v; quiero %d", clave, v, borde)
+		}
+	}
+	if n := a.contar("CONFIGURACION_CAMBIADA"); n != 3 {
+		t.Errorf("auditoría = %d; quiero 3", n)
+	}
+	a.sinPINEnSalidas()
+}
