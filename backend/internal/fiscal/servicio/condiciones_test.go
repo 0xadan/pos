@@ -191,7 +191,7 @@ func TestCondiciones_Refresco(t *testing.T) {
 // H9 de PC-3: el log de un refresco fallido no lleva el error crudo del WSFE (URL, transporte), solo código o tipo.
 func TestCondiciones_ErrorNoSeLoguea(t *testing.T) {
 	casos := map[string]error{
-		"crudo":   errors.New(`Post "https://wswhomo.afip.gov.ar/wsfev1/service.asmx?token=SECRETO": dial tcp: lookup`),
+		"crudo":   errors.New(`Post "https://wsfe.invalido.test/service.asmx?token=SECRETO": dial tcp: lookup`),
 		"dominio": &dominio.Error{Codigo: "wsfe_caido", Mensaje: "texto https://x.test/?token=SECRETO"},
 	}
 	for nombre, causa := range casos {

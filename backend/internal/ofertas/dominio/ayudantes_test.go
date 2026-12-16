@@ -10,7 +10,7 @@ import (
 	"pos/backend/internal/shared/reloj"
 )
 
-// PC-5 H5: un solo formateador de porcentajes, también con pb negativos.
+// RF-16, PC-5 H5: un solo formateador de porcentajes, también con pb negativos.
 func TestFormatearPorcentaje_Negativos_PC5H5(t *testing.T) {
 	for pb, quiero := range map[dinero.PuntosBasicos]string{-1250: "-12,5 %", -1205: "-12,05 %", -500: "-5 %", 1250: "12,5 %", 0: "0 %", -5: "-0,05 %"} {
 		if got := dominio.FormatearPorcentaje(pb); got != quiero {
@@ -19,7 +19,7 @@ func TestFormatearPorcentaje_Negativos_PC5H5(t *testing.T) {
 	}
 }
 
-// PC-5 H5, ADR 0054 #7: cartel y publicación cuentan igual el último día
+// RF-16, PC-5 H5, ADR 0054 #7: cartel y publicación cuentan igual el último día
 // (hasta es inclusiva: un hasta a las 00:00 AR termina el día anterior).
 func TestVigencia_CartelYPublicacionCoinciden_PC5H5(t *testing.T) {
 	zona := reloj.ZonaAR()
