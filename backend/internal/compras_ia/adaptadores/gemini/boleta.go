@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"net/http"
 	"regexp"
 	"strconv"
 
@@ -84,47 +83,24 @@ func (c *Cliente) LeerBoleta(ctx context.Context, clave registro.Secreto, img do
 		c.logger.Error("ia: no se pudo armar el pedido de boleta")
 		return nil, dominio.ErrLLMNoDisponible
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.Endpoint, io.NopCloser(bytes.NewReader(cuerpo)))
+	crudo, err := c.postearInteraction(ctx, clave, cuerpo)
 	if err != nil {
-		c.logger.Error("ia: endpoint inválido")
-		return nil, dominio.ErrLLMNoDisponible
-	}
-	req.ContentLength = int64(len(cuerpo))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Api-Revision", c.cfg.APIRevision)
-	req.Header.Set("x-goog-api-key", string(clave))
-
-	resp, err := c.http.Do(req)
-	if err != nil {
-		c.logger.Warn("ia: no se pudo conectar", "plazo_vencido", errors.Is(err, context.DeadlineExceeded))
-		return nil, dominio.ErrLLMNoDisponible
-	}
-	defer resp.Body.Close()
-	crudo, errLeer := io.ReadAll(io.LimitReader(resp.Body, maxRespuesta+1))
-
-	switch {
-	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
-		return nil, dominio.ErrLLMClaveRechazada
-	case resp.StatusCode == http.StatusBadRequest && errLeer == nil && claveInvalida(crudo):
-		return nil, dominio.ErrLLMClaveRechazada
-	case resp.StatusCode < 200 || resp.StatusCode > 299:
-		c.logger.Warn("ia: respuesta HTTP inesperada", "estado_http", resp.StatusCode)
-		return nil, dominio.ErrLLMNoDisponible
-	}
-	if errLeer != nil {
-		c.logger.Warn("ia: no se pudo leer la respuesta", "plazo_vencido", errors.Is(errLeer, context.DeadlineExceeded))
-		return nil, dominio.ErrLLMNoDisponible
-	}
-	if len(crudo) > maxRespuesta {
-		return nil, dominio.ErrLLMRespuestaInvalida
+		return nil, err
 	}
 	return leerBoleta(crudo)
 }
 
+// postearInteraction manda el pedido por el envío único del cliente (PC-5 H6) con el tope de
+// respuesta de boletas y listas.
+func (c *Cliente) postearInteraction(ctx context.Context, clave registro.Secreto, cuerpo []byte) ([]byte, error) {
+	return c.enviar(ctx, clave, cuerpo, maxRespuesta)
+}
+
 var enteroRe = regexp.MustCompile(`^-?[0-9]{1,9}$`)
 
-// leerBoleta valida el sobre y el texto JSON del modelo, campo por campo.
-func leerBoleta(crudo []byte) ([]dominio.LineaBoletaCruda, error) {
+// filasModelo valida el sobre y el texto JSON del modelo y devuelve las filas de "lineas" sin
+// interpretar (compartido por boletas y listas).
+func filasModelo(crudo []byte) ([]json.RawMessage, error) {
 	var r respuesta
 	if json.Unmarshal(crudo, &r) != nil || r.Status == nil || *r.Status != "completed" {
 		return nil, dominio.ErrLLMRespuestaInvalida
@@ -159,6 +135,34 @@ func leerBoleta(crudo []byte) ([]dominio.LineaBoletaCruda, error) {
 	if len(out.Lineas) == 0 || json.Unmarshal(out.Lineas, &filas) != nil || filas == nil {
 		return nil, dominio.ErrLLMRespuestaInvalida
 	}
+	return filas, nil
+}
+
+// campoCadena lee un campo string; otro tipo o ausente queda vacío.
+func campoCadena(campos map[string]json.RawMessage, k string) string {
+	var s string
+	if json.Unmarshal(campos[k], &s) != nil {
+		return ""
+	}
+	return s
+}
+
+// campoConfianza lee un entero chico; otro tipo o ausente es nil.
+func campoConfianza(campos map[string]json.RawMessage) *int {
+	if raw := bytes.TrimSpace(campos["confianza"]); enteroRe.Match(raw) {
+		if v, err := strconv.Atoi(string(raw)); err == nil {
+			return &v
+		}
+	}
+	return nil
+}
+
+// leerBoleta valida el sobre y el texto JSON del modelo, campo por campo.
+func leerBoleta(crudo []byte) ([]dominio.LineaBoletaCruda, error) {
+	filas, err := filasModelo(crudo)
+	if err != nil {
+		return nil, err
+	}
 	lineas := make([]dominio.LineaBoletaCruda, 0, len(filas))
 	for _, f := range filas {
 		var campos map[string]json.RawMessage
@@ -166,23 +170,11 @@ func leerBoleta(crudo []byte) ([]dominio.LineaBoletaCruda, error) {
 			lineas = append(lineas, dominio.LineaBoletaCruda{})
 			continue
 		}
-		cadena := func(k string) string {
-			var s string
-			if json.Unmarshal(campos[k], &s) != nil {
-				return ""
-			}
-			return s
-		}
-		l := dominio.LineaBoletaCruda{
-			Descripcion: cadena("descripcion"), Codigo: cadena("codigo"), PrecioTexto: cadena("precio_texto"),
-			CantidadTexto: cadena("cantidad_texto"), PackTexto: cadena("pack_texto"),
-		}
-		if raw := bytes.TrimSpace(campos["confianza"]); enteroRe.Match(raw) {
-			if v, err := strconv.Atoi(string(raw)); err == nil {
-				l.Confianza = &v
-			}
-		}
-		lineas = append(lineas, l)
+		lineas = append(lineas, dominio.LineaBoletaCruda{
+			Descripcion: campoCadena(campos, "descripcion"), Codigo: campoCadena(campos, "codigo"),
+			PrecioTexto: campoCadena(campos, "precio_texto"), CantidadTexto: campoCadena(campos, "cantidad_texto"),
+			PackTexto: campoCadena(campos, "pack_texto"), Confianza: campoConfianza(campos),
+		})
 	}
 	return lineas, nil
 }

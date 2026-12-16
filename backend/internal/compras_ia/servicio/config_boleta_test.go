@@ -48,3 +48,21 @@ func TestCargarConfigBoleta(t *testing.T) {
 		})
 	}
 }
+
+// RF-56 T-PC6-13: `foto_quitar_fondo_por_dia` (1 a 500, por defecto 30) es opcional en ia.json.
+func TestCargarConfigFotoQuitarFondoPorDia(t *testing.T) {
+	if servicio.ConfigPorDefecto().FotoQuitarFondoPorDia != 30 {
+		t.Error("el defecto tiene que ser 30")
+	}
+	if got, err := servicio.CargarConfig(escribirIA(t, iaJSONValido)); err != nil || got.FotoQuitarFondoPorDia != 30 {
+		t.Errorf("sin campo: %+v %v", got, err)
+	}
+	if got, err := servicio.CargarConfig(escribirIA(t, conBoleta(`"foto_quitar_fondo_por_dia":7`))); err != nil || got.FotoQuitarFondoPorDia != 7 {
+		t.Errorf("válido: %+v %v", got, err)
+	}
+	for _, malo := range []string{`"foto_quitar_fondo_por_dia":null`, `"foto_quitar_fondo_por_dia":0`, `"foto_quitar_fondo_por_dia":501`} {
+		if _, err := servicio.CargarConfig(escribirIA(t, conBoleta(malo))); err == nil {
+			t.Errorf("%s tenía que dar error", malo)
+		}
+	}
+}

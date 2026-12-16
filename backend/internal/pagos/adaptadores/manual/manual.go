@@ -15,6 +15,9 @@ type TerminalManual struct{}
 
 var _ dominio.TerminalTarjeta = (*TerminalManual)(nil)
 
+// CobraSinIntento marca a la terminal Manual como apta para el cobro sin INTENTO_COBRO.
+func (*TerminalManual) CobraSinIntento() {}
+
 // NuevaTerminal devuelve una instancia de TerminalManual.
 func NuevaTerminal() *TerminalManual {
 	return &TerminalManual{}

@@ -143,7 +143,9 @@ func (t transporteSoloLoopback) RoundTrip(r *http.Request) (*http.Response, erro
 
 func TestMain(m *testing.M) {
 	http.DefaultTransport = transporteSoloLoopback{base: http.DefaultTransport}
-	os.Exit(m.Run())
+	codigo := m.Run()
+	limpiarBinarioCompartido() // T-PC6-11: el binario compartido de las pruebas de subproceso
+	os.Exit(codigo)
 }
 
 // RF-09 ADR 0049 "las pruebas de cmd/server no salen a internet"

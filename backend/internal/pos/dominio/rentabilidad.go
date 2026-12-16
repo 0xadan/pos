@@ -290,7 +290,7 @@ func (c *calcRent) comisionPagos(pagos []PagoRentabilidad) (total dinero.Centavo
 
 // costoLinea devuelve el costo de una línea y si es estimado: con costo
 // congelado, costo × cantidad; sin él, el importe menos el margen estimado
-// (importe × 10000 / (10000 + margen), RF-40); sin margen, ganancia 0.
+// (⌈importe × 10000 / (10000 + margen)⌉, hacia arriba, RF-40); sin margen, ganancia 0.
 func (c *calcRent) costoLinea(productoID *int64, costoUnit dinero.Centavos, costoEst bool, cantidad dinero.Milesimas, importe dinero.Centavos) (dinero.Centavos, bool, error) {
 	if costoUnit > 0 {
 		v, err := dinero.ImporteLinea(costoUnit, cantidad)
@@ -300,7 +300,7 @@ func (c *calcRent) costoLinea(productoID *int64, costoUnit dinero.Centavos, cost
 	if productoID != nil {
 		margen = c.d.Margenes[*productoID]
 	}
-	v, err := dinero.CostoPorMargen(importe, margen)
+	v, err := dinero.CostoEstimado(importe, margen)
 	return v, true, err
 }
 
@@ -728,11 +728,11 @@ func ArmarRentabilidadOferta(d DatosRentabilidad, f FiltroOferta) (RentabilidadO
 }
 
 func cerrarConjunto(imp ImportesRentabilidad, pb dinero.PuntosBasicos) (ConjuntoOferta, error) {
-	req, err := dinero.MultiplicarDividirHaciaArriba(int64(imp.CostoCentavos), int64(pb), 10_000)
+	req, err := dinero.MargenRequerido(imp.CostoCentavos, pb)
 	if err != nil {
 		return ConjuntoOferta{}, err
 	}
-	return ConjuntoOferta{ImportesRentabilidad: imp, MargenRequeridoCentavos: dinero.Centavos(req), CumplePiso: imp.GananciaCentavos >= dinero.Centavos(req)}, nil
+	return ConjuntoOferta{ImportesRentabilidad: imp, MargenRequeridoCentavos: req, CumplePiso: imp.GananciaCentavos >= req}, nil
 }
 
 // TicketProductos son los productos distintos de una venta, con ids ascendentes (RF-85 a).

@@ -1,4 +1,4 @@
-// RF-10 RN-01 RN-16 CP-47 @PC-3 (T-PC3-04, revisión F4 ronda 1, fila 10): mutantes vivos de facturación.
+// RF-10 RN-01 RN-16 CP-47 @PC-3 (T-PC3-04): mutantes de facturación que no se detectaban.
 package servicio_test
 
 import (
@@ -95,4 +95,21 @@ func mustPolitica(t *testing.T) dominio.PoliticaFacturacion {
 		t.Fatal(err)
 	}
 	return p
+}
+
+// T-PC3-04 R7 (H13): un pago digital de una cuenta sin CUIT deja un único Warn, aunque el evento se reintente cada 5 min.
+func TestFacturacion_PagoSinCuit_UnSoloWarn(t *testing.T) {
+	f := nuevoFz(t)
+	v := f.NuevaVentaConPagos(fiscaltest.PagoFx{Medio: "QR", Monto: 800_000, Cuit: ""},
+		fiscaltest.PagoFx{Medio: "TARJETA", Monto: 1_200_000, Cuit: cuitB})
+	f.SinPuntoVenta(cuitB)
+	f.pedirVenta(v.ID, nil)
+	f.procesar()
+	for i := 0; i < 3; i++ {
+		f.Reloj.Avanzar(servicio.EsperaPuntoVentaFaltante)
+		f.procesar()
+	}
+	if n := strings.Count(f.Logs.String(), "el comprobante no tiene CUIT"); n != 1 {
+		t.Errorf("avisos de pago sin CUIT = %d; quiero 1\nlogs: %s", n, f.Logs)
+	}
 }

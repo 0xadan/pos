@@ -10,7 +10,7 @@
 | Marcas | ninguna |
 | Modo | backend (nivel 4, carril c1) |
 | Riesgo | normal |
-| Diseño | no aplica (modo backend; pantalla diferida) |
+| Diseño | aprobado (Dueño, 2026-12-15) — 18 artboards en ../pos-rediseno/bocetos/T-PC5-02/ |
 | Revisores | revisor-alcance, revisor-datos, revisor-dinero, revisor-seguridad (1 ronda, 0 bloqueantes, 0 importantes), verificador |
 
 ## Preguntas abiertas

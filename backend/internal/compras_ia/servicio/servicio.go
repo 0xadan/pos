@@ -72,11 +72,16 @@ type Deps struct {
 	Boletas        CatalogoBoleta
 	ArchivoBoletas ArchivoBoletas
 	Lecturas       RegistroLecturas
-	Autorizador    Autorizador
-	Config         Config
-	IAHabilitada   bool
-	DuenoID        int64
-	Logger         *slog.Logger
+	UsosFondo      RegistroUsosFondo // RF-56: tope diario; nil = «Quitar fondo» no disponible (falla cerrado)
+	// Listas de corredores (T-PC6-01, RF-17): nil si no se cablean.
+	Listas        CatalogoLista
+	ArchivoListas ArchivoListas
+	LecturasLista RegistroLecturasLista
+	Autorizador   Autorizador
+	Config        Config
+	IAHabilitada  bool
+	DuenoID       int64
+	Logger        *slog.Logger
 }
 
 // Servicio es el caso de uso de la IA.
@@ -87,6 +92,7 @@ type Servicio struct {
 	enVuelo map[int64]struct{} // productos con quitar fondo en curso
 
 	leyendoBoleta bool // una lectura de boleta a la vez (RN-24)
+	leyendoLista  bool // una lectura de lista a la vez (RN-24)
 }
 
 // Nuevo arma el servicio. Sin Logger usa slog.Default().

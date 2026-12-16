@@ -246,6 +246,18 @@ type Repositorio interface {
 	ListarPagos(ctx context.Context, q db.Ejecutor, f FiltroPagos) ([]PagoFila, error)
 	// CerrarPago pasa un PENDIENTE a PAGADO o ANULADO; false si ya no es PENDIENTE.
 	CerrarPago(ctx context.Context, q db.Ejecutor, id int64, destino string, usuarioID int64, ahora time.Time) (bool, error)
+	// Listas de precios de corredores (T-PC6-01, RF-17). Solo agregado.
+	// LeerCargaListaPorClave devuelve la carga con sus ítems y el hash de la solicitud original.
+	LeerCargaListaPorClave(ctx context.Context, q db.Ejecutor, clave string) (c dominio.CargaLista, hash string, ok bool, err error)
+	ExisteCargaListaPorToken(ctx context.Context, q db.Ejecutor, token string) (bool, error)
+	// LeerCargaListaPorToken devuelve la carga de esa lectura con sus ítems; ok es false si no hay.
+	LeerCargaListaPorToken(ctx context.Context, q db.Ejecutor, token string) (c dominio.CargaLista, ok bool, err error)
+	// InsertarCargaLista guarda la cabecera y los ítems (c.Items, con CostoUnitario ya calculado y ignorado).
+	InsertarCargaLista(ctx context.Context, q db.Ejecutor, c dominio.CargaLista, clave, hash string) (int64, error)
+	LeerCargaLista(ctx context.Context, q db.Ejecutor, id int64) (dominio.CargaLista, error)
+	// ListarUltimasCotizaciones trae, de proveedores y productos activos, la última cotización de cada
+	// (producto, proveedor) por vigencia_desde e id, ordenada por nombre de producto e id.
+	ListarUltimasCotizaciones(ctx context.Context, q db.Ejecutor, f FiltroComparacion, limiteProductos int) ([]FilaCotizacion, error)
 }
 
 // CandidatoAumento es un producto que entra en la selección del aumento
@@ -341,8 +353,8 @@ func (s *Servicio) ConfigImportador() dominio.ConfigImportador {
 // error de armado (una ruta que no pasó por sesion.Exigir): sale como 500.
 var ErrSinDispositivo = errors.New("pedido sin dispositivo de sesión")
 
-// Actor es quien hace un cambio auditado. El usuario sigue siendo el Dueño
-// (usuarios y U llegan en PC-4); el dispositivo sale de la sesión
+// Actor es quien hace un cambio auditado. El usuario es el operador del
+// contexto (Dueño o Cajero; sin operador, el Dueño); el dispositivo sale de la sesión
 // (T-PC1-08, reemplaza el criterio 21 de T-PC1-05).
 type Actor struct {
 	UsuarioID     int64

@@ -10,7 +10,7 @@
 | Marcas | ninguna |
 | Modo | backend |
 | Riesgo | normal (solo lectura de LOG_AUDITORIA; sin dinero nuevo ni outbox) |
-| Diseño | para pantalla pendiente (FRONTEND-PENDIENTE.md) |
+| Diseño | aprobado (Dueño, 2026-12-15) — 5 artboards en ../pos-rediseno/bocetos/T-PC4-05/ |
 | Revisores previstos | revisor-alcance, revisor-datos, revisor-pruebas, verificador |
 
 ## Preguntas abiertas

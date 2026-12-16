@@ -25,5 +25,5 @@ func (s *Servicio) autorizarDueno(ctx context.Context, accion string, operadorID
 // esCajero dice si quien opera el pedido es un Cajero.
 func esCajero(ctx context.Context) bool {
 	op, ok := operador.De(ctx)
-	return ok && op.Rol == "CAJERO"
+	return ok && op.Rol == operador.RolCajero
 }

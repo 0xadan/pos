@@ -1,6 +1,25 @@
 package dominio
 
-import "time"
+import (
+	"errors"
+	"time"
+)
+
+// ErrBackupNoExiste lo devuelve el repositorio cuando no hay backup (o cola) con ese id.
+var ErrBackupNoExiste = errors.New("backups: no existe")
+
+// Estados de backup.estado.
+const (
+	BackupCreado   = "CREADO"
+	BackupFallido  = "FALLIDO"
+	BackupSinFrase = "SIN_FRASE"
+)
+
+// EstadosBackup lista todos los estados de backup.estado (la prueba de contrato recorre esta lista).
+var EstadosBackup = []string{BackupCreado, BackupFallido, BackupSinFrase}
+
+// EstadosSubida lista todos los estados de backup_subida.estado.
+var EstadosSubida = []EstadoSubida{SubidaPendiente, SubidaSubiendo, SubidaSubida, SubidaError}
 
 // Subida es la fila de backup_subida (cola técnica de la subida a Drive).
 type Subida struct {

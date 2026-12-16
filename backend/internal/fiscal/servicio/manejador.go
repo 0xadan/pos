@@ -7,12 +7,20 @@ import (
 	"time"
 
 	"pos/backend/internal/fiscal/dominio"
+	"pos/backend/internal/shared/db"
 	"pos/backend/internal/shared/outbox"
 )
 
 // EventoComprobanteEmisionPedida pide emitir un comprobante; payload {"comprobante_id": <id>}.
-// Lo publicará T-PC3-04 (no está conectado a VentaConfirmada).
+// Lo publican la facturación (venta y cobro), la NC y la contingencia (publicarEmision).
 const EventoComprobanteEmisionPedida = "ComprobanteEmisionPedida"
+
+// publicarEmision pone el pedido de emisión en el outbox, dentro de la transacción de quien llama. Sin datos
+// personales: solo el id del comprobante.
+func publicarEmision(ctx context.Context, pub PublicadorOutbox, tx db.Ejecutor, id int64) error {
+	_, err := pub.Publicar(ctx, tx, EventoComprobanteEmisionPedida, map[string]int64{"comprobante_id": id})
+	return err
+}
 
 // EsperaSerieOcupada es lo que espera un comprobante cuando otro de su serie está en vuelo.
 const EsperaSerieOcupada = 30 * time.Second

@@ -332,6 +332,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	svcCatalogo.FijarAlertaCosto(dinero.PuntosBasicos(features.AlertaCostoPB))
 	// Fotos de boletas (RF-41, ADR 0057): carpeta propia 0700 (se crea al guardar la primera), fuera del backup.
 	discoBoletas := boletasdisco.ParaServicio(boletasdisco.Nuevo(cfg.DirDatos))
+	// Archivos de listas de corredores (RF-17, T-PC6-01): <POS_DIR_DATOS>/listas/, 0700, fuera del backup.
+	discoListas := boletasdisco.ParaServicio(boletasdisco.NuevoListas(cfg.DirDatos))
 	svcCatalogo.FijarBusqueda(catalogo.ConfigBusqueda{Tolerante: features.Busqueda.Tolerante, DiasMasVendidos: features.Busqueda.DiasMasVendidos})
 
 	// Ofertas (T-PC5-01, RF-14, RN-25): el margen mínimo por defecto sale del flag oferta_margen_minimo_pb.
@@ -341,12 +343,13 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 
 	// IA (compras_ia): antes de escuchar, para no dejar el listener abierto si falla.
 	svcIA, err := armarIA(ctx, ini, cfg.LLM, cfgIA, features.IAModuleEnabled, lectorcat.NuevoLector(svcCatalogo), lectorcat.NuevoFotos(svcCatalogo),
-		lectorcat.NuevoBoleta(svcCatalogo), discoBoletas, logger)
+		lectorcat.NuevoBoleta(svcCatalogo), discoBoletas, lectorcat.NuevoLista(svcCatalogo), discoListas, logger)
 	if err != nil {
 		logger.Error("no arranca: no se pudo preparar la IA", "error", err)
 		return err
 	}
 	svcIA.PurgarBoletas(ctx) // fotos leídas hace más de 24 horas y sin compra
+	svcIA.PurgarListas(ctx)  // archivos de listas leídos hace más de 24 horas y sin guardar
 
 	// Contabilidad (T-PC1-09, T-PC1-10, T-PC1-15): turno de caja, Más usados y
 	// clientes / cuenta corriente (ADR 0011, 10.5). Con mas_usados inválido no
@@ -392,10 +395,11 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 	repoPagos := pagossqlite.NuevoRepositorio(base).ConCifrador(cifradorPagos)
 	difusor := tiemporeal.NuevoDifusor()
 	limiteMP := pagos.NuevoControlLimiteMP()
+	ventanaQR := configQR(features).Ventana
 	svcPagos := pagos.Nuevo(base, repoPagos, pagosusuarios.Nuevo(ini.usuarios), reloj.Sistema{}, ini.auditoria).
 		ConTerminal(terminalDe(cfg)).ConMercadoPago(cuentasMPDe(cfg.MP)).ConOrdenesMP(ordenesMPDe(cfg.MP)).ConPagosMP(pagosMPDe(cfg.MP)).
 		ConPoint(pointDe(cfg.MP)).
-		ConVentanaVinculo(pagosdominio.VentanaVinculo{Antes: configQR(features).Ventana.Antes, Despues: configQR(features).Ventana.Despues}).
+		ConVentanaVinculo(pagosdominio.VentanaVinculo{Antes: ventanaQR.Antes, Despues: ventanaQR.Despues}).
 		ConAvisadorCobros(difusor).ConControlLimiteMP(limiteMP).
 		ConConfigCobrosRecibidos(func() pagosdominio.ConfigCobrosRecibidos { return *cobrosVigentes.Load() }).
 		// Facturación de cobros recibidos (T-PC3-11, ADR 0047): el evento va por el outbox; el tope de RN-09 se congela al publicar.
@@ -533,6 +537,10 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		logger.Error("no arranca: no se pudo recuperar el outbox", "error", err)
 		return err
 	}
+	// Un Z cuyo proceso murió antes de registrar su backup queda FALLIDO (avisa); no frena el arranque.
+	if err := svcBackups.AnotarZSinBackup(ctx); err != nil {
+		logger.Error("no se pudo anotar el Z sin backup", "error", err)
+	}
 	// Subidas a Drive: lo que quedó SUBIENDO vuelve a PENDIENTE antes de arrancar el worker.
 	if err := svcBackups.RecuperarSubiendo(ctx); err != nil {
 		logger.Error("no arranca: no se pudo recuperar la cola de subidas a Drive", "error", err)
@@ -571,8 +579,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, list
 		return err
 	}
 
-	// Sesión por dispositivo y WebSocket (T-PC1-08). El usuario sigue siendo
-	// el Dueño; el dispositivo de la auditoría sale de la sesión.
+	// Sesión por dispositivo y WebSocket (T-PC1-08). El usuario es el operador del
+	// dispositivo (Dueño o Cajero, T-PC4-02); el dispositivo de la auditoría sale de la sesión.
 	addr := ln.Addr().String()
 	svcSesion := sesion.NuevoServicio(base, reloj.Sistema{}, ini.usuarios, ini.auditoria)
 	// Configuración editable (T-PC1-24): impresión, comercio, impresora y cobros

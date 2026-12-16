@@ -81,13 +81,6 @@ func (s *Servicio) configCobrosRecibidos() dominio.ConfigCobrosRecibidos {
 	return c
 }
 
-func (s *Servicio) limite() *ControlLimiteMP {
-	if s.limiteMP == nil {
-		s.limiteMP = NuevoControlLimiteMP()
-	}
-	return s.limiteMP
-}
-
 func (s *Servicio) despertarPollerCobros() {
 	if s.despertarCobros == nil {
 		return
@@ -234,7 +227,7 @@ func (s *Servicio) ConsultarCobrosCuenta(ctx context.Context, cuentaID int64) er
 	if s.pagosMP == nil {
 		return dominio.ErrMPSinConexion
 	}
-	lim := s.limite()
+	lim := s.limiteMP
 	mu := lim.LockCuenta(cuentaID)
 	mu.Lock()
 	defer mu.Unlock()
@@ -479,7 +472,7 @@ func (s *Servicio) ActualizarCobrosRecibidos(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	lim := s.limite()
+	lim := s.limiteMP
 	var fallos []error
 	for _, c := range cuentas {
 		ahora := s.ahora()
@@ -511,7 +504,7 @@ func (s *Servicio) SeguirCobrosRecibidos(ctx context.Context) error {
 		return nil
 	}
 	intervalo := time.Duration(s.configCobrosRecibidos().IntervaloS) * time.Second
-	lim := s.limite()
+	lim := s.limiteMP
 	ahora := s.ahora()
 	var fallos []error
 	for _, c := range cuentas {

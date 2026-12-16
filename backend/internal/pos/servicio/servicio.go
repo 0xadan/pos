@@ -25,10 +25,10 @@ const (
 	AccionTicketCancelado      = "TICKET_CANCELADO"
 	AccionFiadoSobreLimite     = "FIADO_SOBRE_LIMITE"
 	AccionTicketReimpreso      = "TICKET_REIMPRESO"
-	AccionDescuentoManual      = "DESCUENTO_MANUAL"
+	AccionDescuentoManual      = dominio.AuditoriaDescuentoManual
 	AccionRecargoManual        = "RECARGO_MANUAL"
-	AccionDevolucionRegistrada = "DEVOLUCION_REGISTRADA"
-	AccionCajonAbierto         = "CAJON_ABIERTO"
+	AccionDevolucionRegistrada = dominio.AuditoriaDevolucionRegistrada
+	AccionCajonAbierto         = dominio.AuditoriaCajonAbierto
 	AccionCobroDigitalManual   = "COBRO_DIGITAL_MANUAL"
 	AccionCobroPointManual     = "COBRO_POINT_MANUAL"
 	AccionPagoQRSinVenta       = "PAGO_QR_SIN_VENTA"

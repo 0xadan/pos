@@ -35,7 +35,11 @@ type LLM struct {
 	// ResponderBoleta programa LeerBoleta (RF-41).
 	ResponderBoleta func(context.Context, registro.Secreto, dominio.ImagenEntrada) ([]dominio.LineaBoletaCruda, error)
 
+	// ResponderLista programa LeerLista (RF-17).
+	ResponderLista func(context.Context, registro.Secreto, dominio.DocumentoEntrada) ([]dominio.LineaListaCruda, error)
+
 	mu             sync.Mutex
+	llamadasLista  []LlamadaLista
 	llamadas       []Llamada
 	llamadasFondo  []LlamadaFondo
 	llamadasBoleta []LlamadaBoleta

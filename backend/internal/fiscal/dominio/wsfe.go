@@ -2,6 +2,7 @@ package dominio
 
 import (
 	"context"
+	"pos/backend/internal/shared/reloj"
 	"time"
 	_ "time/tzdata" // la zona de Argentina va dentro del binario
 
@@ -106,12 +107,7 @@ func NuevaNotaCreditoC(ptoVta int, nro int64, fecha time.Time, docTipo int, docN
 
 // FechaCbte devuelve la fecha yyyymmdd en Buenos Aires.
 func FechaCbte(t time.Time) string {
-	// Zona America/Argentina/Buenos_Aires; si no carga, UTC-3 fijo (sin horario de verano).
-	loc, err := time.LoadLocation("America/Argentina/Buenos_Aires")
-	if err != nil {
-		loc = time.FixedZone("ART", -3*60*60)
-	}
-	return t.In(loc).Format("20060102")
+	return t.In(reloj.ZonaAR()).Format("20060102")
 }
 
 // AuthWSFE son las credenciales de una llamada a WSFE (el TA del CUIT emisor).

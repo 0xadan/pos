@@ -87,13 +87,16 @@ func (*Repositorio) ListarBackups(ctx context.Context, q db.Ejecutor, limite int
 	return out, rows.Err()
 }
 
-// ObtenerSubida devuelve la subida de un backup; sql.ErrNoRows si no hay cola para ese id.
+// ObtenerSubida devuelve la subida de un backup; dominio.ErrBackupNoExiste si no hay cola para ese id.
 func (*Repositorio) ObtenerSubida(ctx context.Context, q db.Ejecutor, backupID int64) (dominio.Subida, error) {
 	var estado string
 	var id, prox, ue, subido sql.NullString
 	var intentos int
 	err := q.QueryRowContext(ctx, `SELECT estado, drive_file_id, intentos, proximo_intento, ultimo_error, subido_en
 		FROM backup_subida WHERE backup_id = ?`, backupID).Scan(&estado, &id, &intentos, &prox, &ue, &subido)
+	if errors.Is(err, sql.ErrNoRows) {
+		return dominio.Subida{}, dominio.ErrBackupNoExiste
+	}
 	if err != nil {
 		return dominio.Subida{}, err
 	}
@@ -179,10 +182,14 @@ func fechaOpcional(s sql.NullString) (*time.Time, error) {
 	return &t, nil
 }
 
-// ObtenerBackup devuelve un backup con su subida; sql.ErrNoRows si no existe.
+// ObtenerBackup devuelve un backup con su subida; dominio.ErrBackupNoExiste si no existe.
 func (*Repositorio) ObtenerBackup(ctx context.Context, q db.Ejecutor, id int64) (dominio.Backup, error) {
-	return leerBackup(q.QueryRowContext(ctx, "SELECT "+columnasBackup+` FROM backup b LEFT JOIN backup_subida s ON s.backup_id = b.id
+	b, err := leerBackup(q.QueryRowContext(ctx, "SELECT "+columnasBackup+` FROM backup b LEFT JOIN backup_subida s ON s.backup_id = b.id
 		WHERE b.id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return dominio.Backup{}, dominio.ErrBackupNoExiste
+	}
+	return b, err
 }
 
 // SiguienteVencida devuelve el backup PENDIENTE vencido mas nuevo (la cola sube de a una).
@@ -312,4 +319,24 @@ func (*Repositorio) GuardarCarpeta(ctx context.Context, q db.Ejecutor, id string
 func (*Repositorio) LimpiarCarpeta(ctx context.Context, q db.Ejecutor, ahora time.Time) error {
 	_, err := q.ExecContext(ctx, `UPDATE drive_conexion SET carpeta_id = NULL, updated_at = ? WHERE id = 1`, db.Fecha(ahora))
 	return err
+}
+
+// UltimoZSinBackup devuelve el ultimo turno cerrado con Cierre Z (el de cierre mas reciente) si no
+// tiene fila en backup. false si no hay turnos cerrados, el ultimo ya tiene su fila o la base se
+// restauro de un backup despues de ese cierre (RESTAURAR_BACKUP posterior: el Z es anterior a su
+// fila de backup, no hubo corte). Solo lectura.
+func (*Repositorio) UltimoZSinBackup(ctx context.Context, q db.Ejecutor) (int64, bool, error) {
+	var id int64
+	var fila sql.NullInt64
+	err := q.QueryRowContext(ctx, `SELECT t.id, COALESCE(b.id, (SELECT a.id FROM log_auditoria a
+		WHERE a.accion = 'RESTAURAR_BACKUP' AND a.fecha_hora >= t.cierre LIMIT 1))
+		FROM caja_turno t LEFT JOIN backup b ON b.turno_id = t.id
+		WHERE t.estado = 'CERRADO' ORDER BY t.cierre DESC, t.id DESC LIMIT 1`).Scan(&id, &fila)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, err
+	}
+	return id, !fila.Valid, nil
 }

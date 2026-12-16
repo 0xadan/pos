@@ -10,7 +10,7 @@
 | Marcas | [Frontend] pendiente (modo backend) |
 | Modo | backend |
 | Riesgo | alto |
-| Diseño | no aplica (modo backend) |
+| Diseño | aprobado (Dueño, 2026-12-15) — 11 artboards en ../pos-rediseno/bocetos/T-PC4-07/ |
 | Revisores previstos | revisor-alcance, revisor-datos, revisor-dinero, revisor-pruebas, verificador |
 
 ## Preguntas abiertas

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"pos/backend/internal/shared/reloj"
 	"strings"
 	"time"
 	_ "time/tzdata" // la zona de Argentina va dentro del binario
@@ -40,13 +41,7 @@ type FiltroCompras struct {
 }
 
 // zonaCompras es America/Argentina/Buenos_Aires.
-var zonaCompras = func() *time.Location {
-	loc, err := time.LoadLocation("America/Argentina/Buenos_Aires")
-	if err != nil {
-		return time.FixedZone("America/Argentina/Buenos_Aires", -3*60*60)
-	}
-	return loc
-}()
+var zonaCompras = reloj.ZonaAR()
 
 func fechaValida(f string) bool {
 	_, err := time.Parse(time.DateOnly, f)

@@ -10,7 +10,7 @@
 | Marcas | ninguna |
 | Modo | backend (nivel 4) |
 | Riesgo | alto (costos y precios sugeridos, datos hostiles del LLM, clave de IA, archivos, migración) |
-| Diseño | no aplica (modo backend) |
+| Diseño | aprobado (Dueño, 2026-12-16) — 22 artboards, ../pos-rediseno/bocetos/T-PC5-09/ |
 | Revisores previstos | revisor-alcance, verificador, revisor-dinero, revisor-datos, revisor-seguridad, revisor-pruebas |
 | Reservas | ADR 0057, migración 0044, propuesta 0038 |
 

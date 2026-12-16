@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sync"
 	"time"
 )
@@ -32,22 +33,33 @@ var (
 
 var (
 	tokenRe     = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
-	archivoRe   = regexp.MustCompile(`^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.(jpg|png)$`)
+	archivoRe   = regexp.MustCompile(`^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.([a-z]{3})$`)
 	extensiones = []string{"jpg", "png"}
+	// extensionesListas son las de las listas de corredores (T-PC6-01).
+	extensionesListas = []string{"jpg", "png", "pdf"}
 )
 
-// Disco guarda las fotos bajo <dirDatos>/boletas/ (fuera del backup). Un
+// Disco guarda los archivos bajo <dirDatos>/<carpeta>/ (boletas/ o listas/; fuera del backup). Un
 // candado comparten guardar, mover y purgar.
 type Disco struct {
-	dir string
-	mu  sync.Mutex
+	dir     string
+	carpeta string
+	exts    []string
+	mu      sync.Mutex
 }
 
-// Nuevo apunta a POS_DIR_DATOS; las carpetas se crean (0700) al usarse.
-func Nuevo(dirDatos string) *Disco { return &Disco{dir: dirDatos} }
+// Nuevo apunta a POS_DIR_DATOS para las fotos de boletas (jpg, png); las carpetas se crean (0700) al usarse.
+func Nuevo(dirDatos string) *Disco {
+	return &Disco{dir: dirDatos, carpeta: "boletas", exts: extensiones}
+}
 
-func (d *Disco) carpetaFinal() string      { return filepath.Join(d.dir, "boletas") }
-func (d *Disco) carpetaPendientes() string { return filepath.Join(d.dir, "boletas", "pendientes") }
+// NuevoListas apunta a POS_DIR_DATOS para las listas de corredores (jpg, png, pdf) en listas/ (T-PC6-01).
+func NuevoListas(dirDatos string) *Disco {
+	return &Disco{dir: dirDatos, carpeta: "listas", exts: extensionesListas}
+}
+
+func (d *Disco) carpetaFinal() string      { return filepath.Join(d.dir, d.carpeta) }
+func (d *Disco) carpetaPendientes() string { return filepath.Join(d.dir, d.carpeta, "pendientes") }
 
 func (d *Disco) crearCarpetas() error {
 	for _, c := range []string{d.carpetaFinal(), d.carpetaPendientes()} {
@@ -64,7 +76,7 @@ func (d *Disco) GuardarPendiente(token, ext string, datos []byte) error {
 	if !tokenRe.MatchString(token) {
 		return ErrTokenInvalido
 	}
-	if ext != "jpg" && ext != "png" {
+	if !slices.Contains(d.exts, ext) {
 		return errors.New("boletas: extensión no admitida")
 	}
 	d.mu.Lock()
@@ -102,14 +114,14 @@ func existe(ruta string) bool {
 // ubicar busca primero en el destino final y después en pendientes. Devuelve
 // la ruta relativa a dirDatos (con «/»).
 func (d *Disco) ubicar(token string) (Ubicacion, string, string) {
-	for _, ext := range extensiones {
+	for _, ext := range d.exts {
 		if existe(filepath.Join(d.carpetaFinal(), token+"."+ext)) {
-			return EnFinal, "boletas/" + token + "." + ext, ext
+			return EnFinal, d.carpeta + "/" + token + "." + ext, ext
 		}
 	}
-	for _, ext := range extensiones {
+	for _, ext := range d.exts {
 		if existe(filepath.Join(d.carpetaPendientes(), token+"."+ext)) {
-			return EnPendientes, "boletas/pendientes/" + token + "." + ext, ext
+			return EnPendientes, d.carpeta + "/pendientes/" + token + "." + ext, ext
 		}
 	}
 	return SinArchivo, "", ""
@@ -156,7 +168,7 @@ func (d *Disco) mover(token string) (string, error) {
 		if err := os.Chmod(destino, 0o600); err != nil {
 			return "", fmt.Errorf("boletas: permisos de la foto: %w", err)
 		}
-		return "boletas/" + token + "." + ext, nil
+		return d.carpeta + "/" + token + "." + ext, nil
 	}
 	return "", ErrSinArchivo
 }
@@ -177,7 +189,7 @@ func (d *Disco) Purgar(ahora time.Time, maxEdad time.Duration, confirmado func(t
 	var primero error
 	for _, e := range entradas {
 		m := archivoRe.FindStringSubmatch(e.Name())
-		if m == nil || !e.Type().IsRegular() {
+		if m == nil || !slices.Contains(d.exts, m[2]) || !e.Type().IsRegular() {
 			continue
 		}
 		info, errInfo := e.Info()

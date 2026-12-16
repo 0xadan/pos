@@ -46,12 +46,12 @@ Un cobro recibido por la cuenta de Mercado Pago (transferencia al CVU o envío a
 ## Consecuencias
 - `pagos` publica el evento por el outbox y no importa `fiscal`; `fiscal` emite con la política de cobro recibido (`DecidirCobroRecibido`: Factura C a Consumidor Final 99/0/5 por el monto exacto y con el CUIT de la cuenta, RN-16, RN-23.5).
 - Las facturas de cobros recibidos (sin `venta_id`) suman al tope anual del CUIT (RN-02, ADR 0046) y su NC resta.
-- El manejador es idempotente: `yaTieneComprobante` por `cobro_recibido_id` (cualquier estado; un `Descartado` no se refactura) y el índice único. Un choque del índice único no es un éxito: el adaptador lo devuelve como `ErrSerieOcupada` (revisión D5, abierta: confirmar con prueba de doble clic que el segundo evento cierra sin emitir y no bloquea la serie).
+- El manejador es idempotente: `yaTieneComprobante` por `cobro_recibido_id` (cualquier estado; un `Descartado` no se refactura) y el índice único. Un choque del índice único no es un éxito: el adaptador lo devuelve como `ErrSerieOcupada` (revisión D5, cubierta: la prueba `DobleClic409` y `yaTieneComprobante` confirman que el segundo evento cierra sin emitir y no bloquea la serie).
 - Nunca se llama a ARCA dentro de la transacción (ADR 0039). El número se guarda antes de `FECAESolicitar`.
 - Sin dependencias nuevas. Sin puertos externos nuevos.
 - Cambios en `CLAUDE.md`: una línea en «Reglas que no se rompen», junto a «Facturación por pago», que cita este ADR y el 0048.
 - Propuesta al maestro: ninguna (las acciones de RN-21 ya figuran).
-- Pendientes (no bloquean): CUIT emisor (menor F8); marca visible si falta punto de venta o certificado (F9, hueco 14); plazo de 5 días repetido en dos dominios (F9); doble clic en «Facturar» (D5, ver arriba); el worker no mira `rubro.deleted_at` (P6). Los que siguen abiertos están en `03-implementacion.md`.
+- Pendientes (no bloquean): CUIT emisor (menor F8); marca visible si falta punto de venta o certificado (F9, hueco 14); plazo de 5 días repetido en dos dominios (F9); doble clic en «Facturar» (D5, cubierta; revisado en T-PC6-13); el worker no mira `rubro.deleted_at` (P6). Los que siguen abiertos están en `03-implementacion.md`.
 
 ## Cómo se revierte
 - Código: revertir el commit de la tarea. Los cobros ya facturados conservan su comprobante (son registro, RN-19).
