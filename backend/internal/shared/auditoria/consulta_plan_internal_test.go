@@ -100,27 +100,31 @@ func sembrar(t *testing.T, b *db.Base, inicio time.Time, paso time.Duration, n i
 	}
 }
 
-// RNF-01: el índice se usa solo cuando el período tiene pocas filas y hay más
-// filas posteriores que en el período (período viejo y angosto). Un período
-// reciente o ancho sigue por rowid (I3: con el índice, un año costaba 0,5 s).
+// RNF-01: el índice se usa solo cuando el período tiene menos filas que el
+// tope y las posteriores superan costoRelativoOrden veces las del período
+// (período viejo). Un período reciente o ancho sigue por rowid (I3: con el
+// índice, un año costaba 0,5 s; por rowid, un período viejo de 4.900 filas, 0,25 s).
 func TestUsarIndiceFecha_I3(t *testing.T) {
 	b := abrirPlan(t)
 	inicio := time.Date(2024, 1, 1, 12, 0, 0, 0, time.UTC)
-	// 6.000 filas, una por hora: del 2024-01-01 al 2024-09-07.
-	sembrar(t, b, inicio, time.Hour, 6000)
-	fin := inicio.Add(6000 * time.Hour)
+	// 20.000 filas, una cada 30 minutos (48 por día): del 2024-01-01 al 2025-02-21.
+	const total = 20000
+	sembrar(t, b, inicio, 30*time.Minute, total)
+	fila := func(i int) time.Time { return inicio.Add(time.Duration(i) * 30 * time.Minute) }
 	casos := []struct {
 		nombre       string
 		desde, hasta time.Time
 		quiero       bool
 	}{
-		{"semana vieja (168 filas, 5.800 posteriores)", inicio.AddDate(0, 0, 7), inicio.AddDate(0, 0, 14), true},
+		{"semana vieja (336 filas, 19.300 posteriores)", fila(0).AddDate(0, 0, 7), fila(0).AddDate(0, 0, 14), true},
 		{"período viejo vacío", inicio.AddDate(-1, 0, 0), inicio.AddDate(-1, 0, 7), true},
-		{"semana reciente (sin posteriores)", fin.AddDate(0, 0, -7), fin.AddDate(0, 0, 1), false},
-		{"mitad vieja con 1.000 filas y más posteriores", inicio, inicio.Add(1000 * time.Hour), true},
-		{"período ancho (3.000 filas, el tope es 2.000)", inicio, inicio.Add(3000 * time.Hour), false},
-		{"período con más filas que las posteriores", inicio.Add(4500 * time.Hour), inicio.Add(5900 * time.Hour), false},
-		{"todo el rango", inicio, fin.AddDate(0, 0, 1), false},
+		{"semana reciente (sin posteriores)", fila(total).AddDate(0, 0, -7), fila(total).AddDate(0, 0, 1), false},
+		{"período viejo de 2.000 filas (16.000 posteriores, justo más de 8 veces)", fila(1999), fila(3999), true},
+		{"período viejo de 2.000 filas con 16.000 posteriores (8 veces justas: no alcanza)", fila(2000), fila(4000), false},
+		{"período viejo de 2.001 filas con 15.999 posteriores", fila(2000), fila(4001), false},
+		{"período de 10.000 filas (el tope)", fila(0), fila(10000), false},
+		{"período de 9.999 filas sin 8 veces posteriores", fila(1), fila(10000), false},
+		{"todo el rango", inicio, fila(total).AddDate(0, 0, 1), false},
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {

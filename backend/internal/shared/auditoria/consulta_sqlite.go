@@ -11,33 +11,41 @@ import (
 	"pos/backend/internal/shared/registro"
 )
 
-// topeOrdenPorFecha es la cantidad de filas del período hasta la que conviene
-// entrar por el índice log_auditoria_fecha (migración 0056) y ordenar por id
-// (I3 de RENDIMIENTO-PC-6, RNF-01). Con más filas, el orden por id de todo el
-// período cuesta más que recorrer la tabla por rowid y cortar en el límite.
-const topeOrdenPorFecha = 2000
+// Elección del plan del tablero (I3 de RENDIMIENTO-PC-6, RNF-01). Por el índice
+// log_auditoria_fecha (migración 0056) SQLite lee todas las filas del período y
+// las ordena por id; por rowid recorre de la más nueva para atrás, saltea las
+// posteriores al período y corta al juntar el límite. Ordenar una fila (con sus
+// LEFT JOIN y el detalle) cuesta unas costoRelativoOrden veces más que saltearla
+// (medido: ~2,4 µs contra ~0,3 µs). topeOrdenPorFecha acota el orden en memoria.
+const (
+	topeOrdenPorFecha  = 10000
+	costoRelativoOrden = 8
+)
 
-// usarIndiceFecha decide el plan con dos sondeos por el índice, cada uno de a lo
-// sumo topeOrdenPorFecha entradas: el índice sirve solo si el período tiene
-// menos filas que ese tope y menos que las posteriores al período (que el
-// recorrido por rowid tendría que saltear). Si no, se recorre por rowid, que es
-// el plan de siempre: nunca queda peor que antes del índice.
+// usarIndiceFecha decide el plan con dos sondeos por el índice, acotados: el
+// período se cuenta hasta topeOrdenPorFecha y las filas posteriores hasta
+// costoRelativoOrden veces el período (más una). Va por índice solo si el
+// período tiene menos filas que el tope y las posteriores superan ese múltiplo
+// (período viejo). Si no, va por rowid, el plan de siempre: nunca queda peor
+// que antes del índice. Los filtros de acción y usuario no se cuentan: con
+// ellos los dos planes leen las mismas filas de más.
 func usarIndiceFecha(ctx context.Context, tx db.Ejecutor, f FiltroConsulta) (bool, error) {
-	contar := func(cond string, args ...any) (int, error) {
+	contar := func(tope int, cond string, args ...any) (int, error) {
 		var n int
 		err := tx.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT 1 FROM log_auditoria INDEXED BY log_auditoria_fecha
-			WHERE `+cond+` LIMIT ?)`, append(args, topeOrdenPorFecha)...).Scan(&n)
+			WHERE `+cond+` LIMIT ?)`, append(args, tope)...).Scan(&n)
 		return n, err
 	}
-	enPeriodo, err := contar("fecha_hora >= ? AND fecha_hora < ?", db.Fecha(f.Desde), db.Fecha(f.Hasta))
+	enPeriodo, err := contar(topeOrdenPorFecha, "fecha_hora >= ? AND fecha_hora < ?", db.Fecha(f.Desde), db.Fecha(f.Hasta))
 	if err != nil || enPeriodo >= topeOrdenPorFecha {
 		return false, err
 	}
-	posteriores, err := contar("fecha_hora >= ?", db.Fecha(f.Hasta))
+	umbral := costoRelativoOrden * enPeriodo
+	posteriores, err := contar(umbral+1, "fecha_hora >= ?", db.Fecha(f.Hasta))
 	if err != nil {
 		return false, err
 	}
-	return posteriores > enPeriodo, nil
+	return posteriores > umbral, nil
 }
 
 // consultaSQL arma la consulta del tablero con sus parámetros. Con porIndice
