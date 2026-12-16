@@ -3,7 +3,7 @@
 ## En corto
 - El backend de PC-6 está completo: listas de corredores con IA, reposición con pedido por WhatsApp, agenda de proveedores, stock opcional, vencimientos y precios viejos, tablero de auditoría, borradores del asistente, carteles de ofertas, backup del Z sin pedir la frase, cobro de cuenta sin dobles, homologación separada de producción, instalador con ARCA y UPS, diagnóstico de la PC y pruebas de fallas.
 - Todo se usa por API; las pantallas esperan `modo: diseno` y tu aprobación (`docs/tareas/FRONTEND-PENDIENTE.md`).
-- Pruebas: `make test`, `make lint` y la e2e entera (463/0) en verde; CI en verde sobre el commit del tag.
+- Pruebas: `make test`, `make lint` y la e2e entera (463/0) en verde. El CI de GitHub dio rojo por dos pruebas de pantalla que se adelantaban; se corrigieron sin tocar el programa y el tag va sobre un commit con el CI en verde.
 - El delegado mandó corregir antes del tag 1 importante de la auditoría (H1, el pool de lectura se podía trabar con ofertas y carteles) y 3 de rendimiento (I4 arranque con muchos Z sin backup, I1 primera búsqueda del turno, I3 índice de auditoría). Hechos.
 - El delegado bajó a MENOR las 7 e2e intermitentes (H2: no fallaron en ninguna corrida entera del cierre) y dejó la memoria (I2, 73 MB de 100) para medir en el local.
 - Para vos: la «versión PC completa» de la sección 9 necesita las pantallas y T-PC6-08 (revisión final en la PC del local), que no es de backend.
@@ -26,7 +26,8 @@ Aprobado por el **Dueño delegado** (modo autónomo). Falta el OK del Dueño rea
   - `make test-e2e` ✅ **entera en una sola corrida** en `cierre/PC-6` = `b14bd603`, 3 partes: 179 + 133 + 151 = 463 pasadas, 0 fallas, 567 s. Ninguna de las 7 specs de H2 falló (tampoco en las dos corridas anteriores del cierre).
 - Auditoría (`AUDITORIA-PC-6.md`): 0 bloqueantes; H1 corregido; H2 bajado a MENOR por el delegado; H3 a H10 menores (T-PC6-15 destildada en este cierre, H3).
 - Rendimiento (`RENDIMIENTO-PC-6.md`): 0 bloqueantes; I1 (73 → 21 ms), I3 (período viejo 133–259 → 20 ms) e I4 (1.000 Z sin backup: 10,97 s → 32 ms) corregidos; I2 diferido con condición.
-- Correcciones del cierre: `FIX-20261216-h1-pc6`, `-i4-pc6`, `-i1-pc6`, `-i3-pc6` y `-secreto-tmp-pc6` (prueba intermitente del PIN hallada en el `make test` final).
+- Correcciones del cierre: `FIX-20261216-h1-pc6`, `-i4-pc6`, `-i1-pc6`, `-i3-pc6`, `-secreto-tmp-pc6` (prueba intermitente del PIN hallada en el `make test` final) y `-ci-e2e-pc6` (CI rojo en `b14bd603`: `cobros-recibidos.spec.ts:255` miraba el título antes de que se desmonte la caja, en 4 de las últimas 6 corridas, y `consultar-ventas-factura.spec.ts:107` aceptaba el CAE del comprobante anterior; solo pruebas, merge `1915a209`).
+- CI ✅ en verde sobre main `1915a209` (run 49837589214; `make lint + make test` y `make test-e2e` en una sola parte).
 - Migraciones nuevas de la etapa: 0046 a 0056 (la 0056 es de I3).
 - Documento maestro: solo cambió con las propuestas aprobadas por el Dueño (v3.10 a v3.13); ningún commit de agentes lo tocó.
 
