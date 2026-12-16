@@ -11,7 +11,7 @@
   - **Migraciones.** Van solo hacia adelante y sin huecos (0046–0055). Las tablas de registro nuevas tienen triggers de solo agregado. Ninguna migración aplicada se editó.
 
 ## auditor-etapa — PC-6
-Veredicto: CAMBIOS REQUERIDOS (0 BLOQUEANTE · 2 IMPORTANTE · 8 MENOR)
+Veredicto: CAMBIOS REQUERIDOS (0 BLOQUEANTE · 2 IMPORTANTE · 8 MENOR); H2 bajado a MENOR por el carril (ver «Seguimiento»)
 
 | # | Sev. | Archivo:línea | Hallazgo | Regla | Corrección sugerida |
 | :-- | :-- | :-- | :-- | :-- | :-- |
@@ -38,3 +38,6 @@ Veredicto: CAMBIOS REQUERIDOS (0 BLOQUEANTE · 2 IMPORTANTE · 8 MENOR)
 5. **H7** Vector de teléfonos compartido en `testdata/` y un solo codificador `wa.me`. *Chico.*
 6. **H4/H5/H6** Propuesta de `entorno_arca`; ADR, índice, contratos, FRONTEND-PENDIENTE y PARA-EL-DUENO al día. *Chico.*
 7. **H9/H10** Partir `asistente.go` y `main.go`; medir comparativa de listas y auditoría en `RENDIMIENTO-PC-6.md`. *Mediano.*
+
+## Seguimiento (carril c1)
+- **H2 → MENOR** (2026-12-16): `make test-e2e` entera con 3 partes, dos corridas en `cierre/PC-6` con `make test` recién terminado: parte 1 179/179 y parte 3 151/151 las dos veces; parte 2 133/133 en la segunda (en la primera no arrancó porque el puerto 7172 seguía tomado por la corrida anterior, cortada por el tope de 10 min de la herramienta: no es una falla de spec). Corrida limpia: **463 ✅, 0 ❌, 584 s**. Ninguna de las 7 specs de `ideas.md:107` falló. Como dice la corrección sugerida, queda MENOR; el endurecimiento sigue en `docs/ideas.md` para el modo `frontend`, que reescribe esas pantallas.
