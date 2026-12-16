@@ -1,6 +1,6 @@
 # Cierre — T-PC6-04 Stock opcional
 
-Estado del documento: **borrador**. Se escribió en paralelo a la revisión (F4); antes del cierre hay que juntar los hallazgos en `04-revision.md` y la verificación en `05-verificacion.md`.
+Estado: **cerrada salvo [Frontend]** (modo backend). Revisión en `04-revision.md`, verificación en `05-verificacion.md`.
 
 ## Qué se hizo
 - Backend del stock opcional (RF-19, RN-05), en modo `backend`: la pantalla queda diferida en `docs/tareas/FRONTEND-PENDIENTE.md`.
@@ -10,7 +10,7 @@ Estado del documento: **borrador**. Se escribió en paralelo a la revisión (F4)
 - `controla_stock` de producto y categoría: solo el Dueño verificado puede cambiarlo, sin PIN.
 - `stock_control_global` pasa a editable al instante (amplía el §4 del ADR 0025).
 - Búsqueda de caja (`Alt+S`) y mapa de productos con stock y capital parado en Inmovilizado.
-- Pruebas en Go: dominio, migración, servicio, HTTP, permisos y servidor (tabla, SQLite temporal y HTTP). `go test ./...` y `make lint` en verde según la bitácora de F3.
+- Pruebas en Go: dominio, migración, servicio, HTTP, permisos y servidor (tabla, SQLite temporal y HTTP). `make test` y `make lint` en verde; e2e en verde al repetir las specs intermitentes (`05-verificacion.md`).
 - Documentación: ADR `0071-stock-opcional-movimientos`, propuesta `0046-movimiento-stock-7-2` (pendiente del Dueño), dos ideas en `docs/ideas.md`, entrada en CHANGELOG, entrada en `FRONTEND-PENDIENTE.md` y filas en los índices de ADR y propuestas.
 - CLAUDE.md: sin cambios (la regla de registros de solo agregado ya cubre `movimiento_stock`; el stock no es parte del stack).
 
@@ -38,4 +38,4 @@ T-PC6-04: stock opcional con historial de movimientos
 - (ninguno)
 
 ## Aprobación
-- Dueño aprobó: pendiente · Commit: pendiente
+- Dueño delegado: APROBADO (2026-12-16, Parada 2; riesgo alto) · Commit: el de este cierre en `tarea/T-PC6-04`
