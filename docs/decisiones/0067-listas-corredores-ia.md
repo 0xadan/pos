@@ -37,7 +37,7 @@ El maestro no fija el formato del PDF ni cómo se separa cotización de costo re
 11. **Sin dependencias nuevas.** Gemini y la base se usan con `net/http` y `modernc.org/sqlite`, como las boletas.
 
 ### Tablas extra fuera de §7.2
-Mientras la propuesta 0042 no se aprueba, el esquema de `backend/migrations/0048_listas_proveedores.sql` (migración provisoria) tiene:
+Mientras la propuesta 0042 no se aprueba, el esquema de `backend/migrations/0049_listas_proveedores.sql` (migración provisoria) tiene:
 - `lectura_lista` (token, proveedor, usuario, dispositivo, `sha256_archivo`, `mime_type`, modelo, fecha y hora). Registro de lecturas para el tope.
 - `lectura_lista_resultado` (`lectura_id`, código, líneas, descartadas). Solo agregado.
 - `lista_proveedor_carga` (token, `clave_solicitud` UNIQUE, `hash_solicitud`, proveedor, usuario, dispositivo, `vigencia_desde`, `items_guardados > 0`).
@@ -56,5 +56,5 @@ Las tablas son STRICT, con fechas UTC `2006-01-02T15:04:05.000Z` y triggers `*_s
 
 ## Cómo se revierte
 - Quitar las rutas de `backend/internal/compras_ia/adaptadores/http/rutas.go` y `backend/internal/catalogo/adaptadores/http/rutas.go`, y las tres entradas de `permisos.Vedadas`.
-- Las tablas de la migración 0048 son solo hacia adelante: no se borran (RF-74). Quedan vacías o con cotizaciones que nadie lee.
+- Las tablas de la migración 0049 son solo hacia adelante: no se borran (RF-74). Quedan vacías o con cotizaciones que nadie lee.
 - Borrar `<POS_DIR_DATOS>/listas/` con el Dueño presente, si hace falta liberar espacio.

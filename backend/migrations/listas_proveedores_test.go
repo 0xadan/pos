@@ -1,4 +1,4 @@
-// RF-17, RN-24, CU-03 (T-PC6-01, migración 0048): lectura_lista, lectura_lista_resultado,
+// RF-17, RN-24, CU-03 (T-PC6-01, migración 0049): lectura_lista, lectura_lista_resultado,
 // lista_proveedor_carga y lista_proveedor_item (tablas fuera de 7.2: ADR de la tarea). STRICT y de solo agregado.
 package migrations_test
 
@@ -25,8 +25,8 @@ const insItemLista = `INSERT INTO lista_proveedor_item
 
 func TestMigracion_ListasProveedores_StrictYSoloAgregado(t *testing.T) {
 	b := abrir(t)
-	if n := contar(t, b, "SELECT count(*) FROM schema_migraciones WHERE version = 48 AND nombre = '0048_listas_proveedores.sql'"); n != 1 {
-		t.Fatal("falta 0048_listas_proveedores.sql")
+	if n := contar(t, b, "SELECT count(*) FROM schema_migraciones WHERE version = 49 AND nombre = '0049_listas_proveedores.sql'"); n != 1 {
+		t.Fatal("falta 0049_listas_proveedores.sql")
 	}
 	tablas := []string{"lectura_lista", "lectura_lista_resultado", "lista_proveedor_carga", "lista_proveedor_item"}
 	for _, tabla := range tablas {

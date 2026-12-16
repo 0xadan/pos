@@ -1,4 +1,4 @@
--- 0048_listas_proveedores: listas de precios de corredores leídas con IA (T-PC6-01, RF-17, CU-03,
+-- 0049_listas_proveedores: listas de precios de corredores leídas con IA (T-PC6-01, RF-17, CU-03,
 -- RN-24; tablas fuera del documento maestro 7.2: ADR de la tarea y propuesta al maestro).
 -- lectura_lista guarda cada pedido antes de llamar al LLM; lectura_lista_resultado, su resultado.
 -- lista_proveedor_carga es la confirmación del Dueño (una por lista leída, idempotente por

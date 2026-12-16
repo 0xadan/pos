@@ -20,10 +20,10 @@ Nota: `605c659..HEAD` incluye merges de T-PC6-02, 10, 14 y 15 ya integrados en l
 - [x] Riesgo alto: revisión F4 en dos rondas (`04-revision.md`).
 - [x] `make test` y `make lint` en verde; sin ARCA, MP, impresora ni Gemini reales.
 - [x] Centavos `int64`: `compras_ia/dominio/lista.go` sin `float`.
-- [x] Idempotencia: `clave_solicitud UNIQUE` en `migrations/0048_listas_proveedores.sql`; `lista_token` 409 y `lista_vencida` 410 probados en `compras_ia/servicio/lista_test.go` (`TestServicioConfirmarLista_IdempotenciaYNoPisaCosto`, `TestConfirmarLista_ReintentoTrasVencerConCargaGuardada`).
+- [x] Idempotencia: `clave_solicitud UNIQUE` en `migrations/0049_listas_proveedores.sql`; `lista_token` 409 y `lista_vencida` 410 probados en `compras_ia/servicio/lista_test.go` (`TestServicioConfirmarLista_IdempotenciaYNoPisaCosto`, `TestConfirmarLista_ReintentoTrasVencerConCargaGuardada`).
 - [x] Offline de `comparar`: `catalogo/servicio/listas.go` importa solo `dominio`, `db` y `dinero`; `catalogo/servicio/listas_test.go`.
 - [x] RN-21: sin PIN según el contrato; solo Dueño en `shared/permisos/rutas.go` (líneas 44–46). Confirmar no toca costos ni precios (`TestServicioConfirmarLista_IdempotenciaYNoPisaCosto` según plan).
-- [x] Registros solo agregado: N/A sin DELETE en el registro de cargas (migración 0048).
+- [x] Registros solo agregado: N/A sin DELETE en el registro de cargas (migración 0049).
 - [x] Backend en `127.0.0.1`: sin cambios de listener en la tarea.
 - [x] Atajos/`H`: N/A (sin teclas nuevas; `L` eliminada en el plan).
 - [x] `CHANGELOG.md`: entrada T-PC6-01 presente.

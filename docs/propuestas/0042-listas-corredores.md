@@ -17,7 +17,7 @@ RF-17 pide que la IA lea listas de corredores (PDF o foto) y compare proveedores
 - RN-24, tope propio para listas: `lista_lecturas_por_dia` (30 por defecto, de 1 a 500, en `config/ia.json`), contado por día local, independiente de `boleta_lecturas_por_dia`. Las lecturas que fallan cuentan para el tope.
 
 ## Impacto
-- Ya implementado en T-PC6-01 (migración 0048, `0048_listas_proveedores`; ADR 0067). Sin esta propuesta el maestro queda detrás del código en esos puntos.
+- Ya implementado en T-PC6-01 (migración 0049, `0049_listas_proveedores`; ADR 0067). Sin esta propuesta el maestro queda detrás del código en esos puntos.
 - Sin el paso 5 explícito, un lector podría entender que una lista de corredor actualiza costos, lo que contradice RN-17.
 - Mismo camino que las propuestas 0036 y 0038: las tablas viven en el ADR hasta que el Dueño apruebe esta propuesta.
 

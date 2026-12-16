@@ -1,6 +1,6 @@
 # Implementación — T-PC6-01 (tanda 2)
 
-Tanda 1: commit b8045ce (migración 0048, dominio, repositorio y servicio de listas en `catalogo`).
+Tanda 1: commit b8045ce (migración 0049, dominio, repositorio y servicio de listas en `catalogo`).
 
 ## Tanda 2 — lectura con IA, confirmación, comparación y API
 - Puerto `LLM.LeerLista` + `gemini/lista.go` (PDF como `document`, JPG/PNG como `image`, sin reintento) + `falso/lista.go` (`ResponderLista`; lectura fija: variante A si el último byte del archivo es par, B si es impar).

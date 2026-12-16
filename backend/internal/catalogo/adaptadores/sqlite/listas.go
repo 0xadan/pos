@@ -13,7 +13,7 @@ import (
 	"pos/backend/internal/shared/db"
 )
 
-// Listas de precios de corredores (T-PC6-01, RF-17; migración 0048). Solo agregado.
+// Listas de precios de corredores (T-PC6-01, RF-17; migración 0049). Solo agregado.
 
 const columnasCargaLista = `c.id, c.lista_token, c.proveedor_id, p.nombre, c.usuario_id, c.dispositivo_id,
 	c.vigencia_desde, c.items_guardados, c.created_at`

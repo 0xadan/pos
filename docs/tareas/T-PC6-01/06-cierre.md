@@ -3,7 +3,7 @@
 Modo backend (§12.2): backend y API cerrados; la pantalla queda en `docs/tareas/FRONTEND-PENDIENTE.md`. Estado: `cerrada salvo [Frontend]`. Riesgo alto (revisión en dos rondas, F4).
 
 ## Qué se hizo
-- Migración `0048_listas_proveedores` (provisoria): `lectura_lista`, `lectura_lista_resultado`, `lista_proveedor_carga` y `lista_proveedor_item`, STRICT y solo agregado (triggers `sin_update`, `sin_delete`, `sin_reemplazo`).
+- Migración `0049_listas_proveedores` (provisoria): `lectura_lista`, `lectura_lista_resultado`, `lista_proveedor_carga` y `lista_proveedor_item`, STRICT y solo agregado (triggers `sin_update`, `sin_delete`, `sin_reemplazo`).
 - Dominio de `catalogo`: cotizaciones por `vigencia_desde`, costo unitario y diferencia porcentual en `shared/dinero` (rechazo de costo unitario menor a un centavo).
 - Lectura con IA en `compras_ia`: PDF como `document`, JPG y PNG como `image` (Gemini `store:false`, sin reintento, ≤ 10 MiB, tope `lista_lecturas_por_dia`), validación hostil (esquema de strings, máximo 500 líneas, sin `cantidad`), cruce con el catálogo y motivos de dudosa.
 - Confirmación idempotente (`clave_solicitud` + hash; 409 `clave_repetida`), proveedor tomado de la lectura, `vigencia_desde` no futura, cero escrituras en costos, precios, historial, etiquetas o auditoría (RN-17).
