@@ -1,6 +1,6 @@
 # Estado — I3 de RENDIMIENTO-PC-6 (índice de fecha en log_auditoria)
 
-Fase actual: F7 — esperando veredicto del Dueño delegado (flujo corregir) · rama `corregir/pc-6-4` · carril c1 · motor claude · unidad CIERRE-PC-6
+Fase actual: cerrada — Dueño delegado APROBADO (flujo corregir) · rama `corregir/pc-6-4` · carril c1 · motor claude · unidad CIERRE-PC-6
 
 ## Qué era
 El tablero de auditoría (T-PC6-06, RF-46, RN-21) filtra `log_auditoria` por `fecha_hora` y ordena por `id DESC`. La tabla no tenía ningún índice: un período viejo recorría por `rowid` hacia atrás todas las filas más nuevas que el período (lineal, sin tope: tabla de solo agregado).
@@ -28,4 +28,4 @@ Períodos viejos de 1–2 semanas en 20–40 ms y uno viejo de más de 10.000 fi
 `04-revision.md`: alcance, datos y rendimiento; 3 rondas; 0 B / 0 I abiertos en el alcance de I3; residual de rendimiento como límite para el delegado.
 
 ## Dueño delegado
-(pendiente)
+APROBADO: el agregado `usarIndiceFecha` queda dentro del objetivo de I3 (el índice solo era una regresión medida; contrato sin cambios; nunca peor que main). Residual aceptado como límite (panel del Dueño, RNF-01 mide la caja). Corrió las 3 pruebas I3 en verde. Menores aceptados sin acción: texto exacto del plan en la prueba y sondeos sin los filtros.
