@@ -37,4 +37,4 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 - Ninguno en esta tarea. La revisión de los umbrales en la PC del local es T-PC6-08 (ADR 0070).
 
 ## Aprobación
-- Dueño aprobó: pendiente · Commit: pendiente
+- Dueño delegado aprobó (Parada 2, 2026-12-16) · Commit: el de cierre en `tarea/T-PC6-12`

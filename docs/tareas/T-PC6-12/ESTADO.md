@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | :--- | :--- |
-| Fase actual | F5 — verificada; Parada 2 (Dueño delegado) |
-| Próximo paso | veredicto del Dueño delegado sobre el cierre y `carril.sh integrar` |
+| Fase actual | F7 — cerrada |
+| Próximo paso | ninguno (integrada a main) |
 | Plan aprobado | sí (Dueño delegado, ronda 1 con 3 cambios aplicados, 2026-12-16) |
 | Commit base | a463c9bd5da98d3873c95ac1650aa2883194bc86 |
 | Etapa | PC-6 |
@@ -31,3 +31,4 @@
 | 2026-12-16 | qa-pruebas ×2 + dev-backend ×2 (claude) | F3 | Tanda A (chequeos, 18 pruebas) y B (subcomando + carga real, 6 pruebas, ~21 s) en verde; vet/staticcheck/gofmt limpios. |
 | 2026-12-16 | revisor-alcance, revisor-seguridad, dev-backend, documentador (claude) | F4/F6 | Ronda 1: 1 importante y 8 menores corregidos (`04-revision.md`). CHANGELOG, ADR 0070, CLAUDE.md, `06-cierre.md`. |
 | 2026-12-16 | Claude Code (carril c4, motor claude, autónomo) | F5 | Reverificación sobre HEAD: make test y make lint EXIT 0, guardarraíles 0 errores. |
+| 2026-12-16 | Dueño delegado (fable) + Claude Code (carril c4, motor claude) | F7 | Parada 2: APROBADO (comprobó go test de diagnostico y cmd/server). Tilde en el plan, bitácora y cierre. |
